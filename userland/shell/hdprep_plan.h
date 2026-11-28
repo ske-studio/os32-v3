@@ -53,11 +53,11 @@
 
 #include "platform_install_layout.h"
 
-#ifdef PLATFORM_INSTALL_LOGICAL_DRIVE
-#define HDPREP_MOUNT_DRIVE(raw) PLATFORM_INSTALL_LOGICAL_DRIVE
-#else
-#define HDPREP_MOUNT_DRIVE(raw) (raw)
-#endif
+static inline const char *hdprep_device_name(int drive)
+{
+    static const char *const names[] = {"hd0", "hd1", "hd2", "hd3"};
+    return (unsigned)drive < sizeof(names) / sizeof(names[0]) ? names[drive] : "";
+}
 
 /* 幾何の条件 (ATA の有無・総数・BIOS 幾何・BX・I/O の方式)。 */
 int hdprep_check_geom(const HdprepGeom *g);

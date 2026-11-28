@@ -263,3 +263,7 @@ cmd_format は綴り検査と HD/LOOP の識別後、HD だけ ide_write_sectors
 
 - 自動予約は構造検査後、Apple_HFS と Apple_UNIX_SVR2 が各一つの表を採用する。いずれかが複数なら NOPART。
 - 旧動的 Device は同じ unit の次の登録が成功してから解放する。割当・登録の失敗時も回収対象を保持する。
+
+### PPC 9d のレビュー直しで設計者が決めたこと
+
+- 管理 mount の場所は /hd0 のまま、マウント元と使用中の判定は選定した物理 unit の hdN に揃える。

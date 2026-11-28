@@ -25,8 +25,6 @@ typedef struct {
     u32 table_writes;      /* Changed sectors among DDR and OS32 map entries 1..3. */
 } HdprepPlan;
 
-/* The selected raw ATA unit is exported as the single hd0 partition view. */
-#define PLATFORM_INSTALL_LOGICAL_DRIVE 0
 #define PLATFORM_BOOT_COUNT 2
 #define PLATFORM_INSTALL_DICTIONARY "/cd0/FEP.DB"
 #define PLATFORM_INSTALL_ROOT_FILE "/sys/unicode.bin"

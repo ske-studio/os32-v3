@@ -299,6 +299,18 @@ static int existing_plan(int unit, InstallPlanV1 *p)
     return ambiguous || !p->boot_hfs.entry || !p->root_ext2.entry ? EXT2_ERR_NOPART : 0;
 }
 
+static int format_reserved(int drv, InstallPlanPartitionV1 root, u32 sectors)
+{
+    struct install_access access;
+    int rc = format_error(install_format_begin(&access, drv, root.start_lba, root.sectors));
+    if (!rc) {
+        rc = ext2_format_range(&ops, drv, root.start_lba, root.sectors, sectors, &access);
+        int finish = install_format_finish(&access, rc);
+        if (finish != rc) rc = format_error(finish);
+    }
+    return rc;
+}
+
 int platform_install_format_hd(int drv, u32 sectors)
 {
     if (!present(drv)) return EXT2_ERR_IO;
@@ -308,7 +320,7 @@ int platform_install_format_hd(int drv, u32 sectors)
     enum install_state state = install_format_state(drv, &owned, &root);
     if (owned) {
         if (sectors != root.sectors) return EXT2_ERR_INVAL;
-        return ext2_format_at(drv, root.start_lba, root.sectors);
+        return format_reserved(drv, root, sectors);
     }
     if (state != AVAILABLE && state != RAW_ONLY) return EXT2_ERR_BUSY;
     InstallPlanV1 plan;
@@ -324,13 +336,7 @@ int platform_install_format_hd(int drv, u32 sectors)
     u32 handle;
     rc = install_begin(&plan, &handle);
     if (rc) return format_error(rc);
-    struct install_access access;
-    rc = format_error(install_format_begin(&access, drv, root.start_lba, root.sectors));
-    if (!rc) {
-        rc = ext2_format_range(&ops, drv, root.start_lba, root.sectors, sectors, &access);
-        int finish = install_format_finish(&access, rc);
-        if (finish != rc) rc = format_error(finish);
-    }
+    rc = format_reserved(drv, root, sectors);
     if (!rc) {
         tables[drv].expected_blocks = layout.total_blocks;
         rc = format_error(install_rescan(handle));
