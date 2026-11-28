@@ -4,7 +4,7 @@ import shlex
 import subprocess
 
 from tools.ownership import Inventory
-from tests.support.media import PPC, PPC_MAKE, make
+from tests.support.media import Failure, PPC, PPC_MAKE, make
 
 
 def flags(config):
@@ -101,7 +101,9 @@ def layer_inventory(config):
     if config != "pc98":
         for declaration in make_values(config, ["KB_GENERATED_OWNERS"])["KB_GENERATED_OWNERS"]:
             path, *owner = declaration.split("|")
-            inventory.tables["OWN_GENERATED"][path] = owner
+            existing = inventory.tables["OWN_GENERATED"].setdefault(path, owner)
+            if existing != owner:
+                raise Failure(f"{config} conflicting generated owner {path}: {existing} / {owner}")
     return inventory
 
 
