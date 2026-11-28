@@ -10,10 +10,28 @@ static i32 yield(void) { ++yields; return 0; }
 static int begin_rc, open_rc, exit_code, running, stream, ends, fallback, pumps, turns, keys;
 static int poll_timeout, polled_end, close_rc, drains;
 static int resets, fallback_reason = 1;
-static int count(void) { return 1; }
+static int device_count = 1, pcm_only, pcm_stops;
+static int count(void) { return device_count; }
 static int info(u32 i, SND2_DevInfo *out)
 {
-    *out = (SND2_DevInfo){.kind = SND2_KIND_FM, .dev = 16};
+    *out = (SND2_DevInfo){.kind = pcm_only ? SND2_KIND_PCM_OUT : SND2_KIND_FM, .dev = 16};
+    return 0;
+}
+static int pcm_caps(u32 dev, SND2_Caps *out, u32 size)
+{
+    out->fmt[0] = (SND2_Fmt){44100, 16, 2, SND2_ENC_S16LE, 0};
+    return 0;
+}
+static int pcm_open_stream(const SND2_StreamDesc *desc, u32 *id)
+{
+    check(desc->dev == 16 && desc->fmt.rate == 44100, "PCM reset format");
+    *id = 42;
+    return 0;
+}
+static int pcm_close_stream(u32 id, u32 how)
+{
+    check(id == 42 && how == SND2_CLOSE_ABORT, "PCM abort");
+    ++pcm_stops;
     return 0;
 }
 static int hw_open(u32 dev, u32 *h)
@@ -150,5 +168,12 @@ void _start(void)
     expected_path = 0;
     fallback_reason = 4;
     check(boot_sound("fmtone.fdi", 0) == 4 && resets == 4, "timeout reset count");
+    table.snd2_caps = pcm_caps;
+    table.snd2_stream_open = pcm_open_stream;
+    table.snd2_stream_close = pcm_close_stream;
+    pcm_only = 1;
+    check(!sndreset_hardware(&table) && pcm_stops == 1, "PCM-only reset");
+    device_count = 0;
+    check(sndreset_hardware(&table) == OS32_ERR_NOTFOUND, "empty sound registry");
     passed();
 }

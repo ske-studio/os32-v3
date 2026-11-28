@@ -48,5 +48,23 @@ int main(void)
     interrupt_at(5*256 + 130);
     require(!snd2_caps(SND2_CAPS_PI_TRACE, &trace, sizeof trace) && trace.reserved[0] == 4,
             "frozen capture");
+    /* req115: PI at phase zero, then two 384-frame DMA advances.
+     * A burst published between observations must reach both periods. */
+    interrupt_at(6*256);
+    require(snd2_stream_write(id, samples, 3*256*PCM_FRAME_BYTES) == 3*256*PCM_FRAME_BYTES,
+            "burst accepted");
+    unsigned before = snd2_device(0)->stream.underruns;
+    frame = 6*256 + 384;
+    flags = irq_save();
+    pcm_tick();
+    irq_restore(flags);
+    interrupt_at(9*256);
+    require(snd2_device(0)->stream.underruns == before + 1,
+            "published burst lost its second period");
+    interrupt_at(10*256 + 128);
+    require(snd2_stream_write(id, samples, 256*PCM_FRAME_BYTES) == 256*PCM_FRAME_BYTES,
+            "late single period accepted");
+    interrupt_at(10*256 + 128);
+    require(snd2_device(0)->stream.seg_n[11] == 256, "PI left staged period silent");
     return 0;
 }

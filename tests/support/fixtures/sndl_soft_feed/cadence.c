@@ -64,7 +64,7 @@ static void advance(unsigned frames)
                    (previous + irq_phase) / 441;
         if (period_irq || tick || sink.written != sink.copied || dma_frame >= next_tick_sample) {
             next_tick_sample = dma_frame + 255 - hw % 256;
-            if (snd2_seg_observe(&sink, 1, hw, dma_frame * 10 / 441)) exit(4);
+            if (snd2_seg_observe(&sink, 1, hw, dma_frame * 10 / 441, period_irq)) exit(4);
         }
     }
 }

@@ -399,10 +399,13 @@ static int v86_deliver_pending(u32 *frame, int ip, int cs, int flags, int sp, in
             v86_exit_reason = V86_EXIT_TIMEOUT;
             return 1;
         }
-        /* Retain up to ten periods for a normal refill. Discard older
-         * deliveries after a long mask without moving the timeout origin. */
-        if (elapsed - v86_session.ticks > 10) v86_session.ticks = elapsed - 10;
-        if (v86_session.ticks < elapsed) v86_pic_request(0);
+        /* Bound delivery per host jiffy. Masking leaves elapsed time owed. */
+        if (elapsed != v86_session.delivery_jiffy) {
+            v86_session.delivery_jiffy = elapsed;
+            v86_session.delivered = 0;
+        }
+        if (v86_session.ticks < elapsed && v86_session.delivered < 10)
+            v86_pic_request(0);
     }
     if (!(frame[flags] & EFLAGS_IF)) return 0;
     u32 vector;
@@ -416,7 +419,10 @@ static int v86_deliver_pending(u32 *frame, int ip, int cs, int flags, int sp, in
     ++v86_irq_n;
     /* A cooperative session charges IRQ0 once, including a request held
      * across a refill or delivered after the guest unmasks the PIC. */
-    if (slice_context && irq == 0) ++v86_session.ticks;
+    if (slice_context && irq == 0) {
+        ++v86_session.ticks;
+        ++v86_session.delivered;
+    }
     return 0;
 }
 

@@ -121,6 +121,21 @@ void v86_enter(const struct v86_context *ctx)
             frame[V86I_ESP] = sizeof guest_stack;
             __real_v86_reflect_irq(frame, 0);
             require(last_irq == 12, "pending sound after mask");
+            require(tick_count - v86_session.soft_jiffy - v86_session.ticks >= 90,
+                    "masked IRQ0 debt discarded");
+            v86_pic_out(8, 0x20);
+            v86_pic_out(0, 0x20);
+            for (unsigned jiffy = 0; jiffy < 10; ++jiffy) {
+                ++tick_count;
+                for (unsigned ms = 0; ms < 10; ++ms) {
+                    frame[V86I_EFLAGS] = EFLAGS_VM | EFLAGS_IF;
+                    frame[V86I_ESP] = sizeof guest_stack;
+                    require(!v86_refill_timer_irq(frame), "IRQ0 catch-up timeout");
+                    v86_pic_out(0, 0x20);
+                }
+            }
+            require(v86_session.ticks == tick_count - v86_session.soft_jiffy,
+                    "masked IRQ0 debt not delivered");
         }
         if (clock_run) {
             /* Execute each timer handler (EOI, IRET), then spin in DOS until

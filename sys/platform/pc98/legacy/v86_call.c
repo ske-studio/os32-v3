@@ -233,6 +233,7 @@ int v86s_begin(const V86_Begin *input, u32 *sid)
     }
     for (u32 port = 0x188; port <= 0x18f; ++port) tss_iomap_deny(port);
     v86_session.ticks = 0;
+    v86_session.delivery_jiffy = v86_session.delivered = 0;
     v86_session.soft_jiffy = tick_count;
     v86_session.soft_input = 1;
     v86_mem_suspend();

@@ -371,10 +371,8 @@ int snd2_arm_observation_gap(Snd2Device *d)
 
 void snd2_advance(u32 dev)
 {
-#ifdef SND2_REFILL_DIAG
     int from_pi = (dev & SND2_ADVANCE_PI) != 0;
     dev &= ~SND2_ADVANCE_PI;
-#endif
     Snd2Device *d = snd2_device(dev);
     unsigned flags = stream_lock(TP_SND_ADVANCE);
     if (d && d->stream.owner && !d->stream.closing) {
@@ -415,7 +413,7 @@ void snd2_advance(u32 dev)
                 *pi_event = hw % s->period;
             pi_trace.current = pi_event;
 #endif
-            int observed = snd2_seg_observe(s, valid, hw, now);
+            int observed = snd2_seg_observe(s, valid, hw, now, from_pi);
 #ifdef SND2_REFILL_DIAG
             pi_trace.current = 0;
 #endif
@@ -443,7 +441,7 @@ int snd2_stream_pause(u32 id)
             d->stream.paused = 1;
             d->stream.state = SND2_ST_PAUSE;
         } else if (d->be->hw_pos(d->ctx, &hw) < 0) rc = OS32_ERR_IO;
-        else if (snd2_seg_observe(&d->stream, 1, hw, tick_clock_ms()) < 0) {
+        else if (snd2_seg_observe(&d->stream, 1, hw, tick_clock_ms(), 0) < 0) {
             d->stream.paused = 1;
             d->stream.state = SND2_ST_PAUSE;
             return resync_hw(d, flags);

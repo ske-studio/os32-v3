@@ -104,6 +104,7 @@ struct v86_session_state {
     int running;
     volatile u32 ticks;
     u32 soft_jiffy; /* session start in 100-Hz jiffies */
+    u32 delivery_jiffy, delivered;
     int soft_input;
     int soft_stop;
     int aborting;
