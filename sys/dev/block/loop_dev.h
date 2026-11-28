@@ -74,9 +74,6 @@ int loop_dev_track_id_d88(int slot, u8 trk_cyl, u8 trk_head, u16 index,
                           u8 *out_c, u8 *out_h, u8 *out_r, u8 *out_n,
                           u16 *out_spt);
 
-/* スロットの VFS fd を取得 (-1 = 未アタッチ) */
-int loop_dev_get_fd(int slot);
-
 /* フォーマット種別取得 (LOOP_FMT_*)
  * 戻り値: LOOP_FMT_*, 未アタッチの場合 LOOP_FMT_NONE */
 int loop_dev_get_format(int slot);

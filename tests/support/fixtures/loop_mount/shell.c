@@ -33,6 +33,13 @@ static KernelAPI api = {
 KernelAPI *g_api = &api;
 void shell_print_help(const char *name) { __builtin_trap(); }
 
+int shell_loop_remove(void)
+{
+    char *umount[] = {"umount", "/lo0"};
+    char *detach[] = {"losetup", "-d", "0"};
+    return cmd_umount(2, umount) || cmd_losetup(3, detach);
+}
+
 int shell_loop_lifecycle(char *image)
 {
     char *attach[] = {"losetup", image, "0"};

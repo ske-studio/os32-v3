@@ -15,6 +15,7 @@
 #include "os32_kapi_shared.h" /* O_RDONLY, SEEK_SET 等 */
 #include "kstring.h"
 #include "console.h"
+#include "kprintf.h"
 
 #ifndef ATTR_WHITE
 #define ATTR_WHITE   TATTR_WHITE
@@ -619,12 +620,16 @@ static int vfs_umount_checked_internal(const char *prefix, int management)
         /* ルートを外すと以後のパスが全部行き先を失う (シェル・ライブラリも)。 */
         if (mounts[i].prefix[0] == '/' && mounts[i].prefix[1] == '\0')
             return VFS_ERR_BUSY;
-        /* 書き戻しを**先に**、失敗を拾う。vfs_umount は ops->umount の中の
-         * sync の失敗を捨てるので、ここで見ないと「外せた = ディスクは正しい」
-         * と言えない (N6)。失敗したら外さない — 呼び手が判断する。 */
+        /* 失効した像の FD には再試行しても書き戻せない。 */
         if (mounts[i].ops->sync) {
             rc = mounts[i].ops->sync(mounts[i].fs_ctx);
-            if (rc < 0) return rc;
+            if (rc < 0) {
+                if (mounts[i].dev_type != VFS_DEV_LOOP ||
+                    !vfs_fd_is_stale(loop_dev_get_fd(mounts[i].dev_id)))
+                    return rc;
+                console_printf(ATTR_WHITE, "umount: %s: backing file lost, discarded unwritten changes\n",
+                               prefix);
+            }
         }
         vfs_fd_invalidate_mount(mounts[i].fs_ctx);
         mounts[i].ops->umount(mounts[i].fs_ctx);
