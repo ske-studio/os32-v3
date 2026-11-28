@@ -4,7 +4,7 @@
 #include "vfs.h"
 #include "kmalloc.h"
 #include "../kern/exec/exec.h"
-#include "../kern/gfx/osri/gfx_osri_view.h"
+#include "osri_view_contract.h"
 
 int kapi_osri_show(const char *path, u32 duration_ms)
 {
