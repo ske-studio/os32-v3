@@ -197,13 +197,16 @@ subsystem = "infra"
 level = "L0"
 sources = ["build/sources/ownership.mk", "make:kernel"]
 environment = "linux-cross"
-arch = { x86 = ["pc98"], ppc = ["core", "powermac"] }
+arch = { host = ["local"], x86 = ["pc98"], ppc = ["core", "powermac"] }
 needs = []
 expect = "最終リンクが対象構成の入力を採用する"
 limits = "書庫・部分リンクの内部は対象外"
 gates = ["push", "main"]
 deferred = { ledger = "LAYERS-PPC-PRODUCT", config = "powermac", gates = ["push", "main"] }
-mutations = [{ id = "pc98_guest_in_product", config = "powermac", when = "after_build", replace = "build/select.mk", old = "C_FEATURES += sys/kern/exec/legacy_guest_absent.c", new = "C_FEATURES += sys/platform/pc98/legacy/guest.c", fail = "incompatible link input sys/platform/pc98/legacy/guest.c" },
+mutations = [{ id = "fep_wrong_metadata", config = "powermac", when = "after_build", replace = "build/sources/ownership.mk", old = "ppc-powermac/fep/fep_import_stubs.S|build/out/ppc-powermac/fep/fep_imports.json", new = "ppc-powermac/fep/fep_import_stubs.S|build/out/sqlite-proto/sqlite_imports.json", fail = "ime.c -> kprintf -> build/out/ppc-powermac/fep/fep_import_stubs.S (R3)" },
+ { id = "fep_format_contract", config = "powermac", when = "after_build", replace = "build/sources/ownership.mk", old = "OWN_CONTRACT += sys/include/sqlite_format_contract.h|common", new = "# missing format contract", fail = "fep_kexports.c -> os32_sqlite_snprintf -> sys/platform/powermac/fep_imports.c (R2)" },
+ { id = "fep_format_type", config = "powermac", when = "after_build", replace = "sys/include/sqlite_format_contract.h", old = "char *os32_sqlite_snprintf(int size", new = "#ifdef FEP_RESIDENT_GENERATED_H\n#define OS32_FORMAT_SIZE long\n#else\n#define OS32_FORMAT_SIZE int\n#endif\nchar *os32_sqlite_snprintf(OS32_FORMAT_SIZE size", fail = "fep_kexports.c -> os32_sqlite_snprintf -> sys/platform/powermac/fep_imports.c (R2)" },
+ { id = "pc98_guest_in_product", config = "powermac", when = "after_build", replace = "build/select.mk", old = "C_FEATURES += sys/kern/exec/legacy_guest_absent.c", new = "C_FEATURES += sys/platform/pc98/legacy/guest.c", fail = "incompatible link input sys/platform/pc98/legacy/guest.c" },
  { id = "generated_input_cpu", config = "pc98", when = "after_build", replace = "build/sources/ownership.mk", old = "OWN_GENERATED += build/out/build_id.c|共通実装|-", new = "OWN_GENERATED += build/out/build_id.c|CPU固有実装|ppc", fail = "incompatible link input build/out/build_id.c" },
  { id = "chained_objcopy", config = "core", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "KB_C := $(C_KERNEL)", new = "KB_C := $(C_KERNEL)\nKB_GENERATED_OWNERS += $(KB_OUT)/sys/kern/machcfg.o|CPU固有実装|ppc|partial_link $(KB_OUT)/sys/kern/idle_work.o|CPU固有実装|ppc|objcopy|$(KB_OUT)/sys/kern/machcfg.o\n$(KB_OUT)/sys/kern/machcfg.o: $(KB_OUT)/sys/kern/boot_token.o\n\t$(PPC_CROSS_DIR)/bin/powerpc-elf-ld -r $< -o $@\n$(KB_OUT)/sys/kern/idle_work.o: $(KB_OUT)/sys/kern/machcfg.o\n\t$(KB_OBJCOPY) $(KB_OUT)/sys/kern/boot_token.o $@ && echo $< $@", fail = "unknown direct object build/out/ppc-kboot/sys/kern/idle_work.o" },
  { id = "wrong_cpu_object", config = "core", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "KB_C := $(C_KERNEL)", new = "KB_C := $(C_KERNEL) sys/arch/x86/kernel/double_fault.c", fail = "incompatible link input sys/arch/x86/kernel/double_fault.c" },

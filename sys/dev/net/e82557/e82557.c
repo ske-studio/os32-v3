@@ -20,7 +20,7 @@
 
 #ifdef OS32_LAN_MODULE
 #include "lan_module.h"
-extern u32 ktime_ticks(void);
+#include "ktime_contract.h"
 #define tick_count (ktime_ticks())
 #define irq_register lan_module_irq_register
 #define irq_unregister lan_module_irq_unregister

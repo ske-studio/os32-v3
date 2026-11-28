@@ -10,7 +10,7 @@ ifeq ($(wildcard $(FEP_OUT)/fep_imports.d),)
 $(FEP_GEN): fep-missing-depfile
 endif
 
-FEP_GEN_INPUTS := tools/gen_sqlite_imports.py tools/gen_kdebug_imports.py tools/module_schema.py sdk/kapi.json tools/prototypes/fep_imports.def build/fep-common.mk
+FEP_GEN_INPUTS := sys/include/ktime_contract.h sys/include/sqlite_format_contract.h tools/gen_sqlite_imports.py tools/gen_kdebug_imports.py tools/module_schema.py sdk/kapi.json tools/prototypes/fep_imports.def build/fep-common.mk
 # CI restores build/out from caches with fresh mtimes, so a stale generated
 # header can look newer than its inputs. Key the outputs on the inputs' content.
 FEP_GEN_SUM := $(shell cat $(FEP_GEN_INPUTS) 2>/dev/null | sha256sum | cut -c1-16)
