@@ -18,7 +18,7 @@ ROOT_START = 64 + 16384
 PROMPT = "OS32:/$"
 # "gui" is out of scope until the PowerMac product root has a GUI terminal
 # (ARCH_COMPAT_CONTRACT §9; os32pm 2026-11-28). PC-98 runs it in the mainline ledger.
-CASES = ("short", "long", "explicit", "groups", "empty", "broken", "tiny",
+CASES = ("groups", "long", "empty", "broken", "tiny",
          "busy", "spelling")
 
 
@@ -28,17 +28,18 @@ def create_disk(path, case, seed, *, length=None):
     capacity = ROOT_START + length + 32
     with path.open("xb") as disk:
         disk.truncate(capacity * 512)
-        if case != "empty":
-            disk.write(struct.pack(">2sHI", b"ER", 512, capacity))
-            entries = [(1, 63, b"Apple_partition_map"), (64, 16384, b"Apple_HFS"),
-                       (ROOT_START, capacity if case == "broken" else length, b"Apple_UNIX_SVR2")]
-            for index, (start, count, kind) in enumerate(entries, 1):
-                sector = bytearray(512)
-                struct.pack_into(">2s2xIII", sector, 0, b"PM", 3, start, count)
-                sector[48:48+len(kind)] = kind
-                struct.pack_into(">II", sector, 84, count, 0x33)
-                disk.seek(index * 512)
-                disk.write(sector)
+        disk.write(struct.pack(">2sHI", b"ER", 512, capacity))
+        entries = [(1, 63, b"Apple_partition_map"), (64, 16384, b"Apple_HFS"),
+                   (ROOT_START, capacity if case == "broken" else length, b"Apple_UNIX_SVR2")]
+        if case == "empty":
+            entries.pop()  # Valid APM without an approved root partition.
+        for index, (start, count, kind) in enumerate(entries, 1):
+            sector = bytearray(512)
+            struct.pack_into(">2s2xIII", sector, 0, b"PM", len(entries), start, count)
+            sector[48:48+len(kind)] = kind
+            struct.pack_into(">II", sector, 84, count, 0x33)
+            disk.seek(index * 512)
+            disk.write(sector)
         for lba in (ROOT_START - 1, ROOT_START + length):
             disk.seek(lba * 512)
             disk.write(b'\xa5' * 512)
@@ -116,8 +117,28 @@ def product(folder):
     template = folder / "manifest.json"
     if not template.exists():
         template.write_text(json.dumps(manifest))
-    make(*PPC_MAKE, "IMAGE=powermac", f"KB_OUT={folder}", f"ROOT_MANIFEST={template}", "iso")
+    # The mutation driver restores the source and its original timestamp.
+    # Recompile both providers, including the restored one, on every pass.
+    make(*PPC_MAKE, "-W", "sys/platform/powermac/install_backend.c",
+         "-W", "sys/platform/powermac/loop_boot.c", "IMAGE=powermac", f"KB_OUT={folder}", f"ROOT_MANIFEST={template}", "iso")
     return folder / "boot.iso"
+
+
+def wait_shell(vm):
+    vm.wait(lambda out: None if "Loading /sys/shell.bin" in out else "resident shell")
+    while not screen(vm, vm.deadline).endswith(PROMPT):
+        if vm.word("rshell_active", 0, vm.deadline):
+            vm.key("esc", (), vm.deadline)
+        time.sleep(.2)
+
+
+def prepare_mounted(vm, unit, mountpoint):
+    for row in shared.commands("prepare-mounted", unit=unit, mountpoint=mountpoint):
+        command(vm, *row)
+
+
+def snapshot(disk, destination):
+    subprocess.run(["cp", "--sparse=always", disk, destination], check=True)
 
 
 def exercise(iso, directory, case, seed):
@@ -128,18 +149,15 @@ def exercise(iso, directory, case, seed):
     create_disk(original, case, seed)
     disk = media / "hd0.raw"
     subprocess.run(["cp", "--sparse=always", original, disk], check=True)
-    devices = ["-nic", "none", "-usb", "-device", "usb-kbd", "-drive",
+    devices = ["-icount", "shift=auto", "-nic", "none", "-usb", "-device", "usb-kbd", "-drive",
                f"if=ide,index=0,format=raw,cache=writethrough,file={disk}"]
     with guest(iso, "7450", directory, devices=devices, deadline=time.monotonic()+240) as vm:
-        vm.wait(lambda out: None if "Loading /sys/shell.bin" in out else "resident shell")
-        while not screen(vm, vm.deadline).endswith(PROMPT):
-            if vm.word("rshell_active", 0, vm.deadline):
-                vm.key("esc", (), vm.deadline)
-            time.sleep(.2)
+        wait_shell(vm)
         mounted = case == "long"
         if mounted or case == "busy":
-            mount = next(row for row in shared.commands("short") if row[0].startswith("mount "))
-            command(vm, *mount)
+            prepare_mounted(vm, 0, "/hd0")
+            if case == "busy":
+                snapshot(disk, original)
         for line, expected in shared.commands("short" if case == "explicit" else case,
                                               mounted=mounted, explicit=case == "explicit"):
             command(vm, line, expected)
@@ -147,12 +165,7 @@ def exercise(iso, directory, case, seed):
 
 
 def prepare_unit_media(folder, iso, seed):
-    """Media for three scenarios waiting for unit/mountpoint in shared.commands.
-
-    Boot CD with these disks for hd0 mounted while formatting hd1 and hd1
-    mounted through an alias. Boot the second disk for root busy on unit 1
-    and successful format on idle unit 0.
-    """
+    """Prepare pristine drives, including a bootable product root on hd1."""
     folder.mkdir()
     create_disk(folder / "hd0.raw", "short", seed)
     root = folder / "root"
@@ -186,18 +199,71 @@ def prepare_unit_media(folder, iso, seed):
         target.write(volume)
 
 
+def exercise_units(iso, media, scenario):
+    directory = Path("evidence/7450") / scenario
+    devices = ["-icount", "shift=auto", "-nic", "none", "-usb", "-device", "usb-kbd"]
+    disks = []
+    for unit in range(2):
+        original = media / f"hd{unit}.raw"
+        disk = media.parent / f"{scenario}-hd{unit}.raw"
+        subprocess.run(["cp", "--sparse=always", original, disk], check=True)
+        disks.append((original, disk))
+        devices.extend(["-drive", f"if=ide,index={unit},format=raw,cache=writethrough,file={disk}"])
+    boot_hd1 = scenario == "hd1-root"
+    if boot_hd1:
+        devices.extend(["-prom-env", r"boot-device=/pci@f2000000/mac-io@c/ata-3@20000/disk@1:2,\LOADER.ELF"])
+    with guest(iso, "7450", directory, devices=devices, deadline=time.monotonic()+240) as vm:
+        if boot_hd1:
+            vm.elf = iso.parent / "hdd/PRODUCT.ELF"
+        wait_shell(vm)
+        if scenario == "hd0-mounted":
+            prepare_mounted(vm, 0, "/hd0")
+            original = media.parent / "hd0-mounted-before.raw"
+            snapshot(disks[0][1], original)
+            disks[0] = (original, disks[0][1])
+            for row in shared.commands("busy"):
+                command(vm, *row)
+            rows = shared.commands("short", unit=1, mountpoint="/hd1")
+        elif scenario == "hd1-alias":
+            prepare_mounted(vm, 1, "/alias")
+            original = media.parent / "alias-before.raw"
+            snapshot(disks[1][1], original)
+            disks[1] = (original, disks[1][1])
+            rows = shared.commands("busy", unit=1, mountpoint="/alias")
+        else:
+            for row in shared.commands("busy", unit=1, mountpoint="/"):
+                command(vm, *row)
+            rows = shared.commands("short")
+        for row in rows:
+            command(vm, *row)
+    compare(*disks[0], "short" if boot_hd1 else "busy")
+    compare(*disks[1], "long" if scenario == "hd0-mounted" else "busy")
+
+
 def verify():
     folder = Path(os.environ["OS32_VERIFY_OUT"]).resolve()
-    # The CI driver mutates loop_boot.c between verify calls in the same tree.
-    # Keep product objects so make rebuilds and repackages the changed provider.
     product_dir = Path("build/out/ext2-format-shell").resolve()
     product_dir.mkdir(parents=True, exist_ok=True)
     iso = product(product_dir)
     seed = create_seed(folder)
     prepare_unit_media(folder / "unit-media", iso, seed)
+    # Both default and explicit requests exceed this root. Record both outcomes
+    # so a broken cap cannot hide the explicit 4000-sector observation.
+    failures = []
+    for case in ("short", "explicit"):
+        print(f"mac99/7450 {case}", flush=True)
+        try:
+            exercise(iso, Path("evidence/7450") / case, case, seed)
+        except (Failure, ValueError) as exc:
+            failures.append(f"{case}: {exc}")
+    if failures:
+        raise Failure("\n".join(failures))
     for case in CASES:
         print(f"mac99/7450 {case}", flush=True)
         exercise(iso, Path("evidence/7450") / case, case, seed)
+    for scenario in ("hd0-mounted", "hd1-alias", "hd1-root"):
+        print(f"mac99/7450 {scenario}", flush=True)
+        exercise_units(iso, folder / "unit-media", scenario)
 
 
 if __name__ == "__main__":

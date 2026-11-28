@@ -30,6 +30,15 @@ def commands(case, mounted=False, explicit=False, *, unit=0, mountpoint='/hd0'):
     failure, or a "Usage: " prefix) are allowed. unit/mountpoint default to 0 and /hd0;
     the same rows mean the same on every machine (PC-98 can run unit=1 too).
     """
+    if case == "prepare-mounted":
+        # Publish the disposable partition, then leave a known file mounted
+        # with its descriptor closed before the acceptance transcript begins.
+        rows = commands("short", unit=unit, mountpoint=mountpoint)
+        yield next(rows)
+        yield next(rows)
+        yield f"echo {OLD} > {mountpoint}/old.txt", ()
+        yield f"cat {mountpoint}/old.txt", (OLD,)
+        return
     if case == "spelling":
         for args in ("00", "lo4", "0 0", "0 4294967296"):
             yield "format " + args, (USAGE,)
