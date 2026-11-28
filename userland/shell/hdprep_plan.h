@@ -51,7 +51,7 @@
 #define HDPREP_E_ARG          (-12) /* NULL */
 #define HDPREP_E_NO_TOTAL     (-13) /* IDENTIFY の総数 (word 60-61) が 0 = 大きさが分からない */
 
-#include "platform_install_layout.h"
+#include "sys/include/hdprep_plan_contract.h"
 
 static inline const char *hdprep_device_name(int drive)
 {
@@ -71,9 +71,6 @@ int hdprep_check_mounts(int mount_count, int root_is_hd0);
 
 /* 大きさの指定 ("" / NULL = 既定)。10 進の MiB、8〜256。 */
 int hdprep_parse_mb(const char *s, unsigned long *out_mb);
-
-/* 書く範囲を決める。g は hdprep_check_geom を通っていること。 */
-int hdprep_plan(const HdprepGeom *g, unsigned long mb, HdprepPlan *out);
 
 /* 判定の短い説明 (英語 1 行、画面に出す)。 */
 const char *hdprep_reason(int code);

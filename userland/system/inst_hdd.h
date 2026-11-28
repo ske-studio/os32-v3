@@ -60,22 +60,12 @@
 #ifndef INST_HDD_H
 #define INST_HDD_H
 
-#include "os32api.h"
+#include "sys/include/inst_hdd_contract.h"
 #include "inst_disk.h"
 
 #define INST_DRIVE        0          /* hd0 = IDE 0 = DA 80h だけ */
 #define INST_DEV          "hd0"
 #define INST_MOUNT        "/hd0"
-
-typedef struct {
-    HdprepPlan plan;
-    int        mode;          /* INST_MODE_* (erase_needed なら INST_MODE_EMPTY) */
-    int        mounts;        /* 検査の時点の dev_mount_count(0) */
-    int        umount_hd0;    /* hd0 は /hd0 に 1 つだけマウントされている (外す) */
-    int        erase_needed;  /* 表が使えない: y の後に ERASE を受けてから消す */
-    int        erase_code;    /* erase_needed の理由 (inst_classify の負の値) */
-    int        erased;        /* この実行で ERASE を受けて LBA 0/1 をゼロにした */
-} InstTarget;
 
 /* 消去の打鍵 (大文字 5 文字、完全一致。前後の空白も許さない) */
 #define INST_ERASE_WORD   "ERASE"
@@ -91,18 +81,11 @@ int  inst_hdd_check(KernelAPI *api, InstTarget *t);
 int  inst_hdd_check_media(KernelAPI *api, const InstTarget *t,
                           const u32 *asset_sizes, u32 kernel_len,
                           const InstNeed *need);
-void inst_hdd_describe(KernelAPI *api, const InstTarget *t);
 /* y の後: erase_needed なら ERASE の打鍵を求める。0 = 受けた (か不要)。
  * それ以外の入力なら表示して負 (何も書いていない)。y の後の最初の行末 1 つは
  * y の行末として読み捨てる (もう届いていても後から届いても) */
 int  inst_hdd_ask_erase(KernelAPI *api, const InstTarget *t);
-/* hd0 のマウントを外す (N6)。失敗・外れないなら負 (消去・format はしない。
- * umount を呼んだ後なら umount の sync による書き出しはあり得る)。
- * erase_needed ならその後で LBA 0/1 を 0 にして読み戻す (失敗は INCOMPLETE) */
-int  inst_hdd_release(KernelAPI *api, InstTarget *t);
 /* ext2_format_at → 区画表 → 読み戻し → マウント。失敗は INCOMPLETE */
 int  inst_hdd_prepare(KernelAPI *api, const InstTarget *t);
-/* 書いた後の失敗の表示 (展開・sync の失敗にも呼び手が使う) */
-void inst_hdd_incomplete(KernelAPI *api, const char *what, int rc);
 
 #endif /* INST_HDD_H */
