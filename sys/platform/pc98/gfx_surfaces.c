@@ -2,6 +2,9 @@
  * (第 5 段 B5: sys/hal/gfx/gfx_core_surface.inc から移した。表の値・予約の順・BB の確保・
  * 識別と probe の区別は不変。世代・lease・公開の判定は gfx/ に残る。) */
 #include "pc98.h"
+#ifdef GFX_MEASURE_DIAG
+#include "kdebug_resident_contract.h"
+#endif
 #include "display_provider.h"
 #include "gfx_internal.h"
 #include "memmap.h"
@@ -225,7 +228,9 @@ void __attribute__((cold)) display_provider_boot_reserve(int pref, void (*bind_c
     ledger_arena_freeze();
     kprintf(KLOG_ATTR, "[gfx] ledger cand=%u ok=%u display_fail=%u bb=%x top=%x\n", cand, m, display_fail,
             pfn * PAGE_SIZE, ledger_arena_top() * PAGE_SIZE);
-    (void)ledger_selfcheck("gfx");
+#ifdef GFX_MEASURE_DIAG
+    if (kdebug.state == KDEBUG_RUNNING) (void)ledger_selfcheck("gfx");
+#endif
 }
 
 /* DISPLAY の SURFACE の記録の数: 標準 planar は不連続な 4 プレーンを 1 枚ずつ。 */

@@ -1856,7 +1856,7 @@ __attribute__((weak)) int gf_v2_owns(const struct gf3_surface *a0) { (void)a0; r
 
 | ID | 観測・合格 | 変異 (候補を再ビルドし同じ台本で起動) |
 |---|---|---|
-| gfx2_guest_i1 | normal/R1 とも起動自己試験 1 回成功、gfx2_i1 の親・子 PASS、lock 中 audit が進み、終了後 leftover/audit_fail 増分 0 | 起動の自己試験呼出を落とし回数 0 |
+| gfx2_guest_i1 | 対の kdebug をロードした normal/R1 の診断像で起動自己試験 1 回成功、gfx2_i1 の親・子 PASS、lock 中 audit が進み、終了後 leftover/audit_fail 増分 0 | 起動の自己試験呼出を落とし回数 0 |
 | gfx2_guest_i2 | gfx2_i2 で混在描画の CRC と done、自分の fence が完了かつ失敗範囲外、audit_fail 増分 0 | C14 の CLIENT 別名を別 RAM に結び、混在画素の CRC 不一致 |
 | gfx2_guest_i3 | gfx2_i3 で列挙・同期画素・PEGC の mode は NOSYS、走査面未設定の flip は INVAL。画面所有者が DISPLAY lease 中に FILL して BUSY、解除後は同じ FILL が成功。終了後の gshell の画面・色も照合 | submit の DISPLAY lease_count 判定だけを省き、保持中の FILL 成功を検出 |
 
@@ -1887,7 +1887,7 @@ I3 は同じ所有者の lease 前後の rc・done・画素を記録し、gshell
 
 1. host 担当は linux-x86-cross の実行環境に qemu-user の qemu-i386 を配備し、32bit ELF の起動を prerequisite で照合する。現行 prerequisites の cross compiler 判定だけでは不足する。正常対照を先に走らせ、環境不足・仕様違反・狙った観測名付き変異 RED を別々に保存。after_build の後は verify が対象を再コンパイル・再リンクし、D1 は GUI 媒体を再生成する。正常と各変異ごとに候補の清浄な入力から専用出力先を作り、ELF/map・媒体・ログを共有しない。
 2. PM は tools/guest_tests.txt と tools/guest_acceptance.yaml の受入形式で pc98emu に候補 SHA、normal/R1 の媒体ハッシュ、PEGC 設定、起動コマンド、観測名・期待値を渡す。pc98emu は媒体の作業コピーを各起動で初期化し、NP21/W の serial 生ログ、終了値、gshell の静止画・palette、構成と媒体の識別を返す。GUI 操作は tools/ops/pc98_in2_gui.py と in2_gui_trial.py の既存入口を使う。PM が同一候補・試行との対応を確認する。
-3. I1 は normal/R1 の起動自己試験 1 回、64×64 の lock VA が gfx2 写像帯内、DISCARD ゼロ→全画素に連番を書込→子の audit 後も全値一致、子の lock 保持終了後の free/leftover/bad_free/audit_fail の前後値を記録する。親の PASS とともに件数・比較値をログに出す。自己試験省略と終了時回収省略を別媒体で確認する。
+3. I1 の写像監査は normal/R1 の診断像（GFX_MEASURE_DIAG_BUILD=1 と対の kdebug on）で実行する。起動自己試験 1 回、64×64 の lock VA が gfx2 写像帯内、DISCARD ゼロ→全画素に連番を書込→子の audit 後も全値一致、子の lock 保持終了後の free/leftover/bad_free/audit_fail の前後値を記録する。親の PASS とともに件数・比較値をログに出す。自己試験省略と終了時回収省略を別媒体で確認する。
 4. I2 は index 0・5・7 を異なる固定色にし、v1 CLIENT の対象帯を 0 で初期化して present する。NP21/W の表示採取で物理走査面の左上 64×4 が全て 0 の色であることを確認する。gfx2_i2 の v2 HOSTDATA で CLIENT 左上 64×4 を index 5、v1 gfx_fill_rect で左上 4×1 を 7、v1 present_rect で 64×4 を DISPLAY に転送する。CLIENT と DISPLAY の READBACK 各 256B を「先頭 4B が 7、残り 252B が 5」と byte 比較し CRC・done・fence を保存する。変異版は C14 が CLIENT 別名の backing を本物の v1 CLIENT から同じ寸法・pitch の独立 RAM に差し替える。v2 CLIENT は全 5、v1 present 後の DISPLAY は先頭 4B が 7、残りは 0 になる。両 READBACK は別名の観測として保存する。物理走査面は present 後の NP21/W の表示から同じ矩形を独立に採取し、先頭 4 画素が 7 の色、残りが 5 の色と照合する。別媒体で試験対象の present 転送だけを省くと、両別名は正常対照と一致し、物理走査面だけが初期色のまま不一致になる。C14 の begin/end 自体は host で呼出順を別に検査する。
 5. I3 は画面所有者 A が有効な DISPLAY sid と v1 DISPLAY の RW lease を取得する。lease 写像の対象画素を FILL 色と異なる値に設定し、同じ A がその sid に FILL を 1 件 submit する。BUSY・done=0 と写像から読んだ画素不変を照合する。surface_unlease(token) の後で同じ FILL が成功・done=1、同期 READBACK が指定色と一致することを採る。現行 submit.c の surface() は v2 の lock 状態を調べる。実装段では sid・所有者の検証後、DISPLAY 別名に対して adapter の kind と LEDGER_ROLE_DISPLAY で引く既存 v1 台帳の lease_count が非ゼロなら発行前に BUSY を返す（SHADOW の backing は CLIENT）。変異はこの lease_count 判定だけを省き、保持中の rc・done の違いを採る。既存 gfx2_i3 の同期画素往復は解除後に行う。全画面終了後は gshell の同じ静止領域・palette を開始前と別途照合する。
 6. runner 接続は独立の実装段。tests/ の環境語彙、prerequisites、pc98emu への受渡しと試行回収、証跡 reader、通常・各変異の独立した媒体生成と boot を揃える。reader は SHA・媒体ハッシュ・構成・変異名・観測値を照合し、古いログ・別媒体・欠測を拒否する。正常と全変異を往復して初めて guest_i1/i2/i3 を必須 gate に登録する。Ra266 の §13-3 は実機担当が別に採る。

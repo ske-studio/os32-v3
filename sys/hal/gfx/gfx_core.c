@@ -17,7 +17,10 @@
 #include "pgalloc.h"      /* 台帳: 予約・BB・SURFACE (TASK_T1_LEDGER §3-8) */
 #include "paging.h"       /* paging_map_phys: ⑥ の窓の写像 */
 #include "kprintf.h"
+#ifdef GFX_MEASURE_DIAG
+#include "kdebug_resident_contract.h"
 #include "kselftest.h"
+#endif
 #include "kcg_contract.h"
 #include "gui.h"
 #include "../../kern/exec/surface_query.h"

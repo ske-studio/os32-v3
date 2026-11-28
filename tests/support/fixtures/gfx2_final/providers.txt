@@ -37,7 +37,7 @@ I1 kernel gfx2_heap_free
 I1 kernel gfx2_heap_init
 I1 kernel gfx2_lock
 I1 kernel gfx2_map
-I1 kernel gfx2_map_audit
+I1 diagnostic gfx2_map_audit
 I1 kernel gfx2_map_detach
 I1 kernel gfx2_owner_release
 I1 kernel gfx2_quarantine_drain

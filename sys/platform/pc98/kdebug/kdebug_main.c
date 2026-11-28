@@ -223,6 +223,7 @@ static int gfx_trace_call(u32 op, void *buf, u32 size)
     return 0;
 }
 
+static u32 gfx_map_audit_runs;
 extern int gfx_transfer_bench(void);
 #endif
 
@@ -237,6 +238,15 @@ static i32 recovery_call(u32 op, void *buf, u32 size)
         return input_measure_record(op, buf, size);
 #endif
 #ifdef GFX_MEASURE_DIAG
+    if (op == GFX_MAP_AUDIT_DONE) {
+        gfx_map_audit_runs++;
+        return 0;
+    }
+    if (op == GFX_MAP_AUDIT_RUNS) {
+        if (!buf || size != sizeof(u32)) return OS32_ERR_INVAL;
+        *(u32 *)buf = gfx_map_audit_runs;
+        return 0;
+    }
     if (op == GFX_G5M_RUN)
         return buf || size ? OS32_ERR_INVAL : gfx_transfer_bench();
     if (op == GFX_TRACE_CONTROL || op == GFX_TRACE_EVENT ||
