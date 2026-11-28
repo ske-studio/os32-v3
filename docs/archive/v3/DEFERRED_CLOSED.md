@@ -617,3 +617,4 @@ X-2 の前半 (e8a の RO 日本語) は `accept_e11/RESULT.md` の GUI 日本�
 
 - V86-B-TIMEOUT — pc98emu req77（製品 cafe6ce、試験像 466f6f0ed）。2 回とも 327.3 秒で v86_ticks=30000、reason=4、loop_slots[0].in_use=0、その後 ver 正常。証跡 pc98emu の ~/art/req77/。
 - PPC-BOOT-DEC-RATE-LOAD (2026-11-27 完了)。ホスト負荷下の 7455 が起動中に dec_rate で停止。QEMU の起動時 DEC 処理速度。変更前の負荷下 40 回で dec_rate の再現は 0 件、うち 1 回は OpenBIOS で期限切れ。PowerPC の PM。8 ms の始点・終点対照は旧式で停止、新式で READY。三故障は両 CPU で固有 RED。変更後の負荷下 (link-sh と shell は同じ kboot-link-sh の ELF・同じ到達印を構成名ごとに) link-sh・shell は各 20/20 回全到達。証跡 ~/os32-tmp/run/ppc-decrate-impl/accept/{manifest.json,load-manifest.json,probes.log}
+- SND-EAR-1130 (2026-11-29 完了)。ユーザーが耳で確認。本線の NP21/W (rev108β1、窓 2): fmtone は途切れなし、sndl_test soft の伸び縮みは clk_mult=204 で出て 100 で消えた (U33 追記で常用を 100 に)。実機 Ra266 (2967c0c、ノートの観測ページで遠隔): fmtone・sndl_test soft の FM が 2 回とも同じように鳴った、sndl_test soft と wave 30 秒は underrun 0・PASS。rev105 との聴き比べはユーザーの判断で省いた。証跡はノートの ~/os32-tmp/evidence/2026-11-29/sound-2967c0c/。
