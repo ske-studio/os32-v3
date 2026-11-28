@@ -198,7 +198,7 @@ subsystem = "infra"
 level = "L0"
 sources = ["build/sources/ownership.mk", "make:kernel"]
 environment = "linux-cross"
-arch = { host = ["local"], x86 = ["pc98"], ppc = ["core", "powermac"] }
+arch = { x86 = ["pc98"], ppc = ["core", "powermac"] }
 needs = []
 expect = "最終リンクが対象構成の入力を採用する"
 limits = "書庫・部分リンクの内部は対象外"

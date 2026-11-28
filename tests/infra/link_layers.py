@@ -259,8 +259,12 @@ def verify_metadata_scope():
             raise Failure("second ELF accepted the first ELF's import provider")
 
 
+def verify_config(config):
+    verify(config)
+    # Host-only scene; runs with the pc98 job, which has the cross tools this check declares.
+    if config == "pc98":
+        verify_metadata_scope()
+
+
 if __name__ == "__main__":
-    if sys.argv[1] == "local":
-        main(lambda _: None, lambda _: verify_metadata_scope())
-    else:
-        main(build, verify)
+    main(build, verify_config)
