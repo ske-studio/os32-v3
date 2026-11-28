@@ -97,7 +97,7 @@ userland/shell/%.o: userland/shell/%.c $(SHELL_DEPS) | $(ABI_CONTRACT_ORDER)
 # **写さない** — BAR の種別と番地、クラス名、Header Type の切り出しは
 # カーネルと同じソースを CPL=3 用にもコンパイルして繋ぐ。復号の旧検査は撤去済み。ここを変更する際に tests/ に検査を追加する。
 PCI_DECODE_USER_OBJ = userland/shell/pci_decode_user.o
-$(PCI_DECODE_USER_OBJ): sys/dev/pci/pci_decode.c sys/dev/pci/pci_decode.h | $(ABI_CONTRACT_ORDER)
+$(PCI_DECODE_USER_OBJ): sys/dev/pci/pci_decode.c sys/dev/pci/pci_decode.h sys/include/pci_decode_contract.h | $(ABI_CONTRACT_ORDER)
 	$(CC) $(PROGRAM_FLAGS) -Idrivers -c sys/dev/pci/pci_decode.c -o $@
 
 # 区画表の共有部 (sys/fs/pc98pt.c) も同じ扱い — `hdprep` が書く区画表は
@@ -136,7 +136,7 @@ $(SH_OBJDIR)/%.o: userland/shell/%.c $(SHELL_DEPS) | $(ABI_CONTRACT_ORDER)
 
 # 常駐側と同じ sys/dev/pci/pci_decode.c を、sh.bin 用の出力先へ。
 SH_PCI_DECODE_OBJ = $(SH_OBJDIR)/pci_decode_user.o
-$(SH_PCI_DECODE_OBJ): sys/dev/pci/pci_decode.c sys/dev/pci/pci_decode.h | $(ABI_CONTRACT_ORDER)
+$(SH_PCI_DECODE_OBJ): sys/dev/pci/pci_decode.c sys/dev/pci/pci_decode.h sys/include/pci_decode_contract.h | $(ABI_CONTRACT_ORDER)
 	@mkdir -p $(SH_OBJDIR)
 	$(CC) $(PROGRAM_FLAGS) -DSHELL_AS_APP -Idrivers -c sys/dev/pci/pci_decode.c -o $@
 

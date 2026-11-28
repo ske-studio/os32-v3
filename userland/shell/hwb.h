@@ -4,8 +4,8 @@
  * cmd_hw owns source/program heap storage until unload/replacement. */
 #ifndef SHELL_HWB_H
 #define SHELL_HWB_H
-#include "sys/kern/kdebug/hwb_wire.h"
-#include "sys/kern/kdebug/probe_wire.h"
+#include "sys/include/hwb_contract.h"
+#include "sys/include/probe_contract.h"
 
 #define HWB_VARIABLES 64U
 #define HWB_ARRAY_ELEMENTS 16384U
