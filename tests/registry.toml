@@ -169,7 +169,7 @@ mutations = [{ id = "missing_translation", config = "core", when = "after_build"
 
 [[check]]
 id = "include_layers"
-ppc_seconds = { core = 12, powermac = 1 }
+ppc_seconds = { core = 12, powermac = 72 }
 spec = { path = "docs/design/tools/check_layers.md", section = "9. 構成ごとの include 直辺" }
 subsystem = "infra"
 level = "L0"
@@ -180,7 +180,6 @@ needs = []
 expect = "有効な include 直辺が所有の方向を守る"
 limits = "PC-98 のカーネル・部品・常駐シェル・sh、PowerMac core・製品構成の C と前処理アセンブリ"
 gates = ["push", "main"]
-deferred = { ledger = "LAYERS-PPC-PRODUCT", config = "powermac", gates = ["push", "main"] }
 mutations = [{ id = "sqlite_vfs_wrong_cpu", config = "powermac", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "$(KB_VFS).c|共通実装|-", new = "$(KB_VFS).c|CPU固有実装|x86", fail = "powermac R6 build/out/ppc-kboot/sqlite-cache/" },
  { id = "shell_device_header", config = "pc98", when = "after_build", replace = "userland/shell/cmd_pci.c", old = "sys/include/pci_decode_contract.h", new = "sys/dev/pci/pci_decode.h", fail = "R3 userland/shell/cmd_pci.c -> sys/dev/pci/pci_decode.h" },
  { id = "generated_owner_conflict", config = "core", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "KB_C := $(C_KERNEL)", new = "KB_C := $(C_KERNEL)\nKB_GENERATED_OWNERS += build/out/build_id.c|CPU固有実装|ppc", fail = "conflicting generated owner build/out/build_id.c" },
@@ -192,7 +191,7 @@ mutations = [{ id = "sqlite_vfs_wrong_cpu", config = "powermac", when = "after_b
 
 [[check]]
 id = "link_layers"
-ppc_seconds = { core = 58, powermac = 1 }
+ppc_seconds = { core = 58, powermac = 733 }
 spec = { path = "docs/design/tools/check_layers.md", section = "10. 最終リンクの採用とシンボル解決" }
 subsystem = "infra"
 level = "L0"
@@ -203,7 +202,6 @@ needs = []
 expect = "最終リンクが対象構成の入力を採用する"
 limits = "書庫・部分リンクの内部は対象外"
 gates = ["push", "main"]
-deferred = { ledger = "LAYERS-PPC-PRODUCT", config = "powermac", gates = ["push", "main"] }
 mutations = [{ id = "fep_wrong_metadata", config = "powermac", when = "after_build", replace = "build/sources/ownership.mk", old = "ppc-powermac/fep/fep_import_stubs.S|build/out/ppc-powermac/fep/fep_imports.json", new = "ppc-powermac/fep/fep_import_stubs.S|build/out/sqlite-proto/sqlite_imports.json", fail = "ime.c -> kprintf -> build/out/ppc-powermac/fep/fep_import_stubs.S (R3)" },
  { id = "net_link_contract", config = "powermac", when = "after_build", replace = "build/sources/ownership.mk", old = "OWN_CONTRACT += sys/hal/net/link_platform.h|common", new = "# removed net_link_contract", fail = "sys/net/link.c -> link_platform_now -> sys/platform/powermac/link_platform.c (R2)" },
  { id = "osri_view_contract", config = "powermac", when = "after_build", replace = "build/sources/ownership.mk", old = "OWN_CONTRACT += sys/include/osri_view_contract.h|common", new = "# removed osri_view_contract", fail = "sys/kapi/kapi_osri.c -> gfx_osri_view -> sys/platform/powermac/osri_view.c (R2)" },

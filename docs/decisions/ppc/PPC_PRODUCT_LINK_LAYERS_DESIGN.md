@@ -1,5 +1,5 @@
 > 出所: ~/os32-tmp/run/ppc-layers-tidy/DESIGN.final.md (astra 起草、sol・fable reviewer の 3 回の往復で確定)
-> 状態: **現行 (2026-11-28)** — PowerMac の製品構成 (IMAGE=powermac) の link_layers の違反 169 件と弱いシンボル 13 件を 0/0 にする段の確定設計。段の状態は本線の台帳 LAYERS-PPC-PRODUCT (DEFERRED_TESTS) が持つ。
+> 状態: **現行 (2026-11-28)、段は全部済み**。PowerMac 製品構成の include・link・弱シンボル違反は各 0 件。push・main で両検査の正常対照と製品変異を実行する。証拠は `~/os32-tmp/run/ppc-lk-reg/`。
 
 # PowerMac 製品構成のリンク境界
 基点 6f0202100。対象は IMAGE=powermac の製品 ELF と部品 ELF。件数の単位は最終 ELF・参照元・記号・提供元の組とする。
@@ -245,7 +245,7 @@ weak は役割ごとに登録を分ける。OWN_OPTIONAL は未定義参照も�
 各段で IMAGE=powermac の実コンパイル・実リンク入力から include_layers、link_layers を前景で実行し基点との差集合を保存する。 中間段は件数だけで合格にしない。担当群が消え、新しい辺が0であることを両方確認する。 共通・生成器に触れる段は make all、PowerMac 製品像、src_owner、build_sources、ppc_common_compile。変更した登録検査は --mutate を付ける。 統合では両機種で起動、シェル、子 exec と親復帰、FEP 辞書、媒体読出、PCI 表示、インストール計画表示を確認。両機種でネット tick、KAPI の待ち復帰と画面消去、同じ OSRI 入力・終了操作の表示と戻り値も比較する。kdebug 有無で媒体と起動を照合する。
 `tests/registry.toml` の `include_layers`・`link_layers` の製品 DEFERRED は、本線合流後に include・link 双方の通常検査と変異が通り、対象像の最終入力を網羅してから同時に外す。 既存 core・PC-98 の負例も必要。検査登録の lint と push/main の計画で製品構成の選択を確認する。
 
-link_layers の PPC 登録は core（58秒）と deferred の powermac。製品の所要は未実測。登録段で通常・変異を実測して ppc_seconds を更新し、計画した束の合計が900秒以内に収まるか確認し、超える場合は束を分ける。
+製品構成の正常対照と変異の実測から、ppc_seconds を include_layers 72 秒、link_layers 733 秒とした。束の上限は 900 秒。
 
 ## 6. 合流順
 ownership.mk を共有するため本線 wt/layers を先に取り込み、PPC の段はその main の上に載せる。PCI 宣言とシェル include R3 の10辺は本線、それ以外（userland R2・HAL 登録を含む）はこの段。PM が製品ログを再集計する。未決0件。
@@ -283,3 +283,4 @@ ownership.mk を共有するため本線 wt/layers を先に取り込み、PPC �
 
 - V86 セッションの 4 slot は整数を返すため、absent_result の既存の NOSYS を使う。
 - PC-98 が使う V86 の弱実装は C_COMMON_PC98_PENDING で選び、既存の order.mk によるリンク順を保つ。
+- 生成結果を比較した ABSENT 76 slot の内訳は、既存の 72 slot と新規の V86 セッションの 4 slot。
