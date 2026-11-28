@@ -29,6 +29,7 @@
  * ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 /* NetBSD clock.c:148-159; single integer-only periodic DEC owner. */
+#include "arch_io.h"
 #include "ppc_frame.h"
 #include "platform_of_layout.h"
 static u32 period, count;

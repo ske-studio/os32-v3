@@ -260,3 +260,7 @@ ownership.mk を共有するため本線 wt/layers を先に取り込み、PPC �
 - sol D1・fable P3-2: Clang の AST の抽出は関数型に typeof の式を残し、__builtin_choose_expr の条件が定数として畳まれない場合がある。型の変異は T(f,b,g) の式をやめ、検査器が読む側のプローブ (contract.c) を作る時だけ立つマクロ (例 -DOS32_LAYER_PROBE_<名>) で具体の型を切り替える形を基本にする。正常の型で合格・異常の型で R7 (D1)・R2 (A2) を確かめる。E1 は GCC の aux で読む側の int と提供側の u32 を確かめられるので T のままでよいが、変異を書く段の最初に 1 本で GCC・Clang の両方の結果を確かめ、畳まれなければ同じマクロの形にする。
 - fable P3-3: 検査器のホストの試験 (A1 の 2 出力、E2 の CRT の未解決) は既存の登録 ID link_layers の中の host の場面として置き、gates は ["push", "main"]。登録の外には置かない。
 - 合流順: 本線 wt/layers (共通のシェルの R3 10 辺、PCI の宣言) を先に main へ。この設計の段はその main の上で、基点を取り直して始める。段 A1・A2・B1・B2・C1・C2・D1・D2・E2 は本線の合流を待たずに着手できる物から並べる (ownership.mk の衝突は統合の時に PM が解く)。E1 と「登録」は本線の合流の後。
+
+## 段 B1・B2 の実装で設計者が決めたこと
+
+- 独立ブートの include 検索から x86 のディレクトリを外し、初期ブートの依存ヘッダに PPC の arch_io.h・ppc_frame.h・ppc_oea.h を加える。

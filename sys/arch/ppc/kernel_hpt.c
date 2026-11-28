@@ -2,6 +2,7 @@
  * 2451-2552 (ordering and old-EA reconstruction), macppc/locore.S:853-949
  * (miss gate). Single CPU/root, fixed VSIDs; no allocation or A/D writeback.
  * This kernel provider is separate from the standalone pmap.c image. */
+#include "arch_io.h"
 #include "ppc_hpt.h"
 #include "ppc_frame.h"
 #include "ppc_pd.h"
