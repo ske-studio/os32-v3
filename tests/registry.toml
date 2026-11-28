@@ -169,7 +169,7 @@ mutations = [{ id = "missing_translation", config = "core", when = "after_build"
 
 [[check]]
 id = "include_layers"
-ppc_seconds = { core = 12, powermac = 72 }
+ppc_seconds = { core = 14, powermac = 54 }
 spec = { path = "docs/design/tools/check_layers.md", section = "9. 構成ごとの include 直辺" }
 subsystem = "infra"
 level = "L0"
@@ -191,7 +191,7 @@ mutations = [{ id = "sqlite_vfs_wrong_cpu", config = "powermac", when = "after_b
 
 [[check]]
 id = "link_layers"
-ppc_seconds = { core = 58, powermac = 733 }
+ppc_seconds = { core = 68, powermac = 889 }
 spec = { path = "docs/design/tools/check_layers.md", section = "10. 最終リンクの採用とシンボル解決" }
 subsystem = "infra"
 level = "L0"
