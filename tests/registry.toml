@@ -2560,10 +2560,12 @@ sources = ["sys/platform/pc98/boot_names.c", "sys/platform/pc98/storage/ext2_med
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "ext2 上の像を lo0〜lo3 に装着して format・mount・書込み・umount・再 mount・読戻しが通り、HD と各 loop の mount 数・使用中の拒否・ISO との共存・低ヒープ時の元データ保持・HD 正常系の全要求を照合する。前景 SFS の終了で /host が外れ、再開後も旧 loop の I/O は失敗する。FAT の大小文字別名の二重装着は BUSY"
+expect = "ext2 上の像を lo0〜lo3 に装着して format・mount・書込み・umount・再 mount・読戻しが通り、HD と各 loop の mount 数・使用中の拒否・ISO との共存・低ヒープ時の元データ保持・HD 正常系の全要求を照合する。前景 SFS の終了で /host が外れ、再開後も旧 loop の I/O は失敗する。失効後の sync 失敗は通知して umount・detach・別の像の再装着が通り、有効な FD の sync 失敗は umount を断る。FAT の大小文字別名の二重装着は BUSY"
 limits = "媒体・時計・SFS の通信相手は模型。製品シェルの入口をホストで呼び、ゲスト起動と打鍵は NP21/W の受入で確認する"
 gates = ["push", "main"]
 mutations = [
+    { id = "keep_stale_loop", config = "pc98", when = "after_build", replace = "sys/fs/vfs.c", old = "!vfs_fd_is_stale(loop_dev_get_fd(mounts[i].dev_id))", new = "1", fail = "stale backing recovery" },
+    { id = "discard_live_loop", config = "pc98", when = "after_build", replace = "sys/fs/vfs.c", old = "!vfs_fd_is_stale(loop_dev_get_fd(mounts[i].dev_id))", new = "0", fail = "live backing sync error" },
     { id = "missing_loop_name", config = "pc98", when = "after_build", replace = "sys/platform/pc98/boot_names.c", old = '"lo", VFS_NAME_DIGIT_EXACT', new = '"lx", VFS_NAME_DIGIT_EXACT', fail = "loop name resolution" },
     { id = "count_loop_as_hd", config = "pc98", when = "after_build", replace = "sys/fs/vfs.c", old = "type = VFS_DEV_LOOP;", new = "type = VFS_DEV_HD;", fail = "loop mount count" },
     { id = "allow_mounted_format", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_fmt.c", old = "vfs_dev_mount_count(drive) > 0", new = "vfs_dev_mount_count(drive) > 1", fail = "mounted format" },

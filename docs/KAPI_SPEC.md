@@ -1311,6 +1311,7 @@ v46 はそれを**カーネル内の 8KB のリング (シンク)** に溜め、
   ルートも数える)。`drv` が 0〜3 の外なら `OS32_ERR_INVAL`。ルートかどうかは
   `vfs_devname("/")` で見る。
 - **`sys_umount_checked`** — FS の sync を**先に**呼び、失敗したら外さずにその負値。
+  例外: loop の像の FD が失効済み (背後の mount が強制で外れた等) なら、端末に 1 行出して未書込みの変更を捨て、`OS32_OK` を返して外す。
   `"/"` は `OS32_ERR_BUSY`、未マウントは `OS32_ERR_NOTFOUND`、NULL は
   `OS32_ERR_INVAL`。既存の `sys_umount` (void、sync の失敗を捨てる) は変えない。
 - **`hdd_geom_info`** — `HddGeom` (32 バイト、`os32_kapi_shared.h`、
