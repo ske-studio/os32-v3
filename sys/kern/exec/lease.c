@@ -7,6 +7,10 @@
 #include "lease.h"
 #include "paging_app.h"
 #include "kselftest_probe.h"
+#ifdef GFX_MEASURE_DIAG
+#include "kdebug_resident_contract.h"
+#include "gfx_measure_wire.h"
+#endif
 #include "kstring.h"
 #include "io.h"
 #include "surface_query.h"
@@ -392,7 +396,12 @@ int lease_audit_all(void)
         paging_load_cr3(paging_kernel_pd_phys());
         bad += paging_as_audit(a->as, shlib_read_page) != 0;
         bad += lease_check(a->as) != 0;
-        bad += exec_surface_map_audit(a->as) != 0;
+#ifdef GFX_MEASURE_DIAG
+        if (kdebug.state == KDEBUG_RUNNING) {
+            bad += exec_surface_map_audit(a->as) != 0;
+            kdebug.ops.dbg_call(GFX_MAP_AUDIT_DONE, 0, 0);
+        }
+#endif
         for (u32 i = 0; i < MEM_LEASE_MAX; i++) {
             const struct as_lease *l = &a->as->leases[i];
             if (l->token && l->sid < LEDGER_MAX_SURFACES) refs[l->sid]++;

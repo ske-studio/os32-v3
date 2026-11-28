@@ -1,3 +1,4 @@
+#ifdef GFX_MEASURE_DIAG
 /* HAL v2 mapping audit; called with the kernel address space and IRQs off. */
 #include "gfx2_int.h"
 #include "paging.h"
@@ -40,3 +41,4 @@ int gfx2_map_audit(const struct addrspace *as)
         if (as->lease_pt_phys[di]) have += pte_present_count(P2V(as->lease_pt_phys[di]));
     return have == want ? 0 : -1;
 }
+#endif

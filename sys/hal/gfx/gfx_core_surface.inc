@@ -197,6 +197,7 @@ void gfx_bb_phys_range(u32 *base, u32 *size)
  * owner だけ)。2 回目以降 (GUI → CUI → GUI) は同じ owner なので何もしない —
  * BB は返さず保持する (R5 (b))。revoke failure / exhausted gen prevents
  * ownership transfer; the surface stays not-ready and kernel backing survives. */
+#ifdef GFX_MEASURE_DIAG
 static void __attribute__((cold)) gfx_diag_client(const struct ledger_surface *sf,
         u32 owner, u32 gen, u32 failures, int revoke, int transfer, int regen)
 {
@@ -220,20 +221,28 @@ static void __attribute__((cold)) gfx_diag_client(const struct ledger_surface *s
     serial_puts_polled(" unready="); serial_diag_hex(gfx_surface_unready, 8);
     serial_puts_polled("\r\n");
 }
+#endif
 
 void __attribute__((cold)) gfx_client_to_gshell(void)
 {
     struct ledger_surface *sf =
         ledger_surface_find(gfx_sf_backend(), LEDGER_ROLE_CLIENT);
+#ifdef GFX_MEASURE_DIAG
     u32 owner = sf ? sf->owner : 0, gen = sf ? sf->gen : 0;
     u32 failures = gfx_reinit_fail_count;
-    int revoke = -1, transfer = -1, regen = -1;
+    int revoke = -1;
+#endif
+    int transfer = -1, regen = -1;
     if (sf && sf->owner != LEDGER_OWNER_GSHELL) {
         unsigned int flags = irq_save();
         u32 cr3 = paging_current_cr3(), sid = (u32)(sf - ledger_surfaces);
         paging_load_cr3(paging_kernel_pd_phys());
         gfx_surface_unready |= 1U << sid;
+#ifdef GFX_MEASURE_DIAG
         revoke = lease_revoke_surface(sid);
+#else
+        (void)lease_revoke_surface(sid);
+#endif
         /* Ledger operations return boolean success; diagnostics use rc=0. */
         if (!sf->lease_count && sf->gen != LEDGER_SURFACE_GEN_MAX &&
             (transfer = !ledger_surface_transfer(sid, LEDGER_OWNER_GSHELL)) == 0 &&
@@ -243,8 +252,13 @@ void __attribute__((cold)) gfx_client_to_gshell(void)
         irq_restore(flags);
     }
     v1_bridge_rebind();
-    gfx_diag_client(sf, owner, gen, failures, revoke, transfer, regen);
+#ifdef GFX_MEASURE_DIAG
+    if (kdebug.state == KDEBUG_RUNNING)
+        gfx_diag_client(sf, owner, gen, failures, revoke, transfer, regen);
+#endif
     gfx_reinit_tvram();
-    kselftest_run_audit("gui");
+#ifdef GFX_MEASURE_DIAG
+    if (kdebug.state == KDEBUG_RUNNING) kselftest_run_audit("gui");
+#endif
 }
 

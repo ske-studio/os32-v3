@@ -23,6 +23,9 @@ int  loop_dev_attach(const char *vfs_path, int slot);
 /* スロットをデタッチ (owns_fd の場合のみ fd をクローズ) */
 void loop_dev_detach(int slot);
 
+/* 装着した像の FD。空き・範囲外なら -1。 */
+int loop_dev_get_fd(int slot);
+
 /* スロット状態照会
  * 戻り値: 1=アタッチ中, 0=未使用
  * out_total: 総LBA数, out_bps: セクタサイズ(bytes) */

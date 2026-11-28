@@ -100,3 +100,13 @@ def verify(stage):
         roster = {name: "OBJECT" if image.endswith("-data") else "FUNC"
                   for _, image, name in rows if image.split("-")[0] == owner}
         validate(Path(prefix+".elf"), Path(prefix+".map"), roster)
+        if stage == "I1" and owner == "kernel":
+            if "gfx2_map_audit" in readelf("-s", prefix + ".elf").split():
+                raise Failure("display map audit in product")
+    if stage == "I1":
+        diagnostic = out / "gfx-measure-diag"
+        make("BUILD_OUT=" + str(diagnostic), "GFX_MEASURE_DIAG_BUILD=1",
+             str(diagnostic / "kernel.elf"), str(diagnostic / "r1/kernel.elf"))
+        expected = {name: "FUNC" for _, image, name in rows if image == "diagnostic"}
+        for root in (diagnostic, diagnostic / "r1"):
+            validate(root / "kernel.elf", root / "kernel.map", expected)

@@ -8,6 +8,9 @@
 #define GFX_TRACE_BOUNDARY 0x47585442U
 #define GFX_TRACE_POLICY     0x47585446U
 #define GFX_TRACE_BEGIN    0x80000000U
+/* Query from I1 acceptance, and its kernel-only completed scan event. */
+#define GFX_MAP_AUDIT_RUNS 0x474d4152U
+#define GFX_MAP_AUDIT_DONE 0x474d4144U
 #define GFX_TRACE_EVENT   0x47585445U
 
 enum gfx_trace_policy { GFX_TRACE_NORMAL, GFX_TRACE_REDRAW, GFX_TRACE_FAIL_ONCE };
