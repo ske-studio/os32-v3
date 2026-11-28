@@ -104,7 +104,6 @@ static inline unsigned long long ppc_read_tb64(void)
     return ((unsigned long long)hi << 32) | lo;
 }
 
-u32 ppc_read_tb(void);
 void ppc_write_dec(u32 value);
 void ppc_bat_reset(u32 count);
 void ppc_bat_set(u32 index, u32 lower, u32 upper);

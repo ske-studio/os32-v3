@@ -1,5 +1,6 @@
 /* Independent ppc-boot: firmware owns console and mapping until the direct
  * ESCC phase. No firmware call is made after successful direct output. */
+#include "arch_io.h"
 #include "ofw.h"
 #include "rh_observe.h"
 #include "kstring.h"

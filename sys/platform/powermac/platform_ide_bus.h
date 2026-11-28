@@ -1,6 +1,6 @@
 #pragma once
 #include "ide_boot.h"
-#include "ppc_boot.h"
+#include "arch_io.h"
 #include "ppc_mmio16.h"
 
 /* KeyLargo and Kauai taskfile layout: docs/ppc/ata.md §§2–3. */

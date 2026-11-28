@@ -31,6 +31,7 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 /* NetBSD cpu_subr.c:309-374,681-696; no powersave, HID1, L2/L3 setup. */
+#include "arch_io.h"
 #include "ppc_pmap.h"
 void ppc_cpu_setup(void)
 {

@@ -2,6 +2,7 @@
  * NetBSD macppc/dev/ofb.c:195-202 (firmware display address). No mode setting.
  * translate is the OF MMU method (phys.lo mode true, bottom to top).
  * State is owned here: no firmware access from bind/stage/phy. */
+#include "arch_io.h"
 #include "rh_observe.h"
 #ifndef KBOOT_LINK
 #define KBOOT_LINK 0

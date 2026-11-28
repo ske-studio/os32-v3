@@ -270,3 +270,7 @@ ownership.mk を共有するため本線 wt/layers を先に取り込み、PPC �
 
 - 型変異用に contract.c の前処理だけで OS32_LAYER_PROBE_CONTRACT を定義する。
 - 入口のフレーム寸法は kernel_entry.h に残し、入口の契約は各読者が直接 include する。
+
+## 段 B1・B2 の実装で設計者が決めたこと
+
+- 独立ブートの include 検索から x86 のディレクトリを外し、初期ブートの依存ヘッダに PPC の arch_io.h・ppc_frame.h・ppc_oea.h を加える。

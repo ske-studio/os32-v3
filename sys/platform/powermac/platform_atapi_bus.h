@@ -1,6 +1,6 @@
 #pragma once
 #include "ide_bus.h"
-#include "ppc_oea.h"
+#include "arch_io.h"
 #include "kboot_info.h"
 #include "kernel_boot.h"
 
