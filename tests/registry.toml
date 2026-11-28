@@ -2574,3 +2574,21 @@ mutations = [
     { id = "extra_hd_read", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_file_read_run.inc", old = "ret = ext2_read_data_blocks(ctx, phys, blocks, &dst[total_read]);", new = "ret = ext2_read_data_blocks(ctx, phys, blocks, &dst[total_read]); if (!ret) ret = ext2_read_data_blocks(ctx, phys, blocks, &dst[total_read]);", fail = "HD request sequence" },
     { id = "reuse_loop_device", config = "pc98", when = "after_build", replace = "sys/dev/block/ext2_medium_loop.c", old = "Device *dev = &devices[slot];", new = "Device *dev = &devices[0];", fail = "loop remount content" },
 ]
+
+[[check]]
+id = "input_policy_wrapper"
+spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "10.4 実装順と受渡し" }
+subsystem = "input"
+level = "L1"
+sources = ["userland/lib/input/libos32input_policy.h", "sdk/include/os32/os32_kapi_generated.h", "sdk/include/os32/os32_kapi_shared.h", "sdk/include/os32/os32_kbd_policy.h", "tests/support/fixtures/input_policy/wrapper.c", "tests/support/fixtures/input_policy/entry.S"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"], ppc = ["link-sh"] }
+needs = []
+expect = "v92 の九口が slot 340〜348 を各一回呼ぶ。正常・不正引数とも値とポインタを保持し、件数と負のエラーをそのまま返す"
+limits = "32 ビットの記録用 provider で引渡しを観測。実 provider の検査順と出力は input_policy_abi が扱う"
+gates = ["push", "main"]
+mutations = [
+    { id = "end_as_begin", config = "pc98", when = "after_build", replace = "userland/lib/input/libos32input_policy.h", old = "return api->kbd_policy_command_end();", new = "return api->kbd_policy_command_begin();", fail = "policy forwarding mismatch" },
+    { id = "reject_large_read", config = "link-sh", when = "after_build", replace = "userland/lib/input/libos32input_policy.h", old = "return api->kbd_policy_key_read(out, max);", new = "return max > 128 ? OS32_ERR_INVAL : api->kbd_policy_key_read(out, max);", fail = "policy forwarding mismatch" },
+    { id = "discard_result", config = "pc98", when = "after_build", replace = "userland/lib/input/libos32input_policy.h", old = "return api->kbd_policy_reset();", new = "api->kbd_policy_reset(); return 0;", fail = "policy forwarding mismatch" }
+]
