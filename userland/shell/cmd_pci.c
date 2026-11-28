@@ -16,7 +16,7 @@
 /* ======================================================================== */
 
 #include "shell.h"
-#include "sys/dev/pci/pci_decode.h"   /* PROGRAM_FLAGS の -I. で引く */
+#include "sys/include/pci_decode_contract.h"   /* PROGRAM_FLAGS の -I. で引く */
 #include "pci_verbose.h"          /* `lspci -v` の行づくり (純粋関数) */
 
 /* P-1: sys/dev/pci/pci.h の struct pci_dev と**同じ並び**でなければならない。

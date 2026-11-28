@@ -97,7 +97,8 @@ def observe_nasm(source, cpp, intermediate, args):
 def verify(config):
     inventory = layer_inventory(config)
     nasm = {}
-    objects, links = recipes(config, nasm=nasm)
+    goals = ("kernel", "userland/shell.elf", "userland/sh.elf") if config == "pc98" else ("kernel",)
+    objects, links = recipes(config, goals, nasm=nasm)
     edges = set()
     errors = set()
     for obj, (source, args) in objects.items():

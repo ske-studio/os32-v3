@@ -88,7 +88,7 @@ $(addprefix userland/shell/,$(SHELL_INSTALL_OBJ)): userland/shell/%.o: sys/platf
 # sys/include/memmap.h: cmd_sys.c の `mem` が常駐帯の定数を印字する (FONTPERF F3b で
 # 帯を再割りしたとき、これが無いと旧い番地を印字する shell.bin が出来た)。
 # lib/crc32_core.inc: cmd_peek.c の CRC32 (hsync・ローダと同じ核)。
-SHELL_DEPS = sys/kern/kdebug/probe_wire.h sys/kern/kdebug/hwb_wire.h userland/shell/hwb.h sys/dev/video/geforce/diag/gf_command_wire.h sys/dev/video/geforce/diag/gf_foundation_wire.h sys/dev/video/geforce/diag/gfinit_wire.h sys/kern/kdebug/recover_wire.h sdk/include/os32/ls.h userland/shell/shell.h userland/shell/hdprep_plan.h sys/fs/pc98pt.h sys/include/memmap.h lib/crc32_core.inc $(wildcard userland/shell/*.inc)
+SHELL_DEPS = sys/include/probe_contract.h sys/include/hwb_contract.h userland/shell/hwb.h sys/include/gf_command_contract.h sys/include/gf_foundation_contract.h sys/include/gfinit_contract.h sys/include/recover_contract.h sys/include/tri_command_contract.h sys/include/gf5_result_contract.h sys/include/pci_decode_contract.h sdk/include/os32/ls.h userland/shell/shell.h userland/shell/hdprep_plan.h sys/fs/pc98pt.h sys/include/memmap.h lib/crc32_core.inc $(wildcard userland/shell/*.inc)
 
 userland/shell/%.o: userland/shell/%.c $(SHELL_DEPS) | $(ABI_CONTRACT_ORDER)
 	$(CC) $(PROGRAM_FLAGS) -Iuserland/shell $(INC_libos32filer) -c $< -o $@
@@ -97,7 +97,7 @@ userland/shell/%.o: userland/shell/%.c $(SHELL_DEPS) | $(ABI_CONTRACT_ORDER)
 # **写さない** — BAR の種別と番地、クラス名、Header Type の切り出しは
 # カーネルと同じソースを CPL=3 用にもコンパイルして繋ぐ。復号の旧検査は撤去済み。ここを変更する際に tests/ に検査を追加する。
 PCI_DECODE_USER_OBJ = userland/shell/pci_decode_user.o
-$(PCI_DECODE_USER_OBJ): sys/dev/pci/pci_decode.c sys/dev/pci/pci_decode.h | $(ABI_CONTRACT_ORDER)
+$(PCI_DECODE_USER_OBJ): sys/dev/pci/pci_decode.c sys/dev/pci/pci_decode.h sys/include/pci_decode_contract.h | $(ABI_CONTRACT_ORDER)
 	$(CC) $(PROGRAM_FLAGS) -Idrivers -c sys/dev/pci/pci_decode.c -o $@
 
 # 区画表の共有部 (sys/fs/pc98pt.c) も同じ扱い — `hdprep` が書く区画表は
@@ -136,7 +136,7 @@ $(SH_OBJDIR)/%.o: userland/shell/%.c $(SHELL_DEPS) | $(ABI_CONTRACT_ORDER)
 
 # 常駐側と同じ sys/dev/pci/pci_decode.c を、sh.bin 用の出力先へ。
 SH_PCI_DECODE_OBJ = $(SH_OBJDIR)/pci_decode_user.o
-$(SH_PCI_DECODE_OBJ): sys/dev/pci/pci_decode.c sys/dev/pci/pci_decode.h | $(ABI_CONTRACT_ORDER)
+$(SH_PCI_DECODE_OBJ): sys/dev/pci/pci_decode.c sys/dev/pci/pci_decode.h sys/include/pci_decode_contract.h | $(ABI_CONTRACT_ORDER)
 	@mkdir -p $(SH_OBJDIR)
 	$(CC) $(PROGRAM_FLAGS) -DSHELL_AS_APP -Idrivers -c sys/dev/pci/pci_decode.c -o $@
 

@@ -1,7 +1,7 @@
 # T5c-4: reuse T4 function imports, VA0 packing and paired distribution.
 LAN_OUT := $(BUILD_OUT)/lan
 LAN_GEN := $(addprefix $(LAN_OUT)/,lan_imports.h lan_imports.json lan_import_slots.c lan_import_stubs.S lan_provider_types.c lan_kexports.c)
-LAN_DEF_SOURCES := sys/net/nic.h sys/include/pci_dev_contract.h sys/include/pci_contract.h sys/include/pci_bind_contract.h sys/include/lan_contract.h sys/dev/net/e82557/lan_module.h sys/dev/net/e82557/e82557.h sys/kern/irq/irq.h sys/kern/mm/dma_pool.h sys/fs/serialfs/sfs_lan.h sys/fs/serialfs/sfs_proto.h sys/fs/serialfs/sfs_client.h sys/fs/serialfs/serialfs.h sys/hal/block/dev.h sys/net/host_mailbox.h sdk/include/os32/os32_host_notice.h sys/hal/time/cpu_calibrate.h sys/dev/pci/pci.h sys/dev/pci/pci_decode.h sys/dev/pci/pci_bind.h sys/kern/init/sysconfig.h sys/fs/vfs.h sys/include/bootinfo.h sys/kern/kstring.h sys/include/kprintf.h
+LAN_DEF_SOURCES := sys/net/nic.h sys/include/pci_dev_contract.h sys/include/pci_contract.h sys/include/pci_bind_contract.h sys/include/lan_contract.h sys/dev/net/e82557/lan_module.h sys/dev/net/e82557/e82557.h sys/kern/irq/irq.h sys/kern/mm/dma_pool.h sys/fs/serialfs/sfs_lan.h sys/fs/serialfs/sfs_proto.h sys/fs/serialfs/sfs_client.h sys/fs/serialfs/serialfs.h sys/hal/block/dev.h sys/net/host_mailbox.h sdk/include/os32/os32_host_notice.h sys/hal/time/cpu_calibrate.h sys/dev/pci/pci.h sys/include/pci_decode_contract.h sys/dev/pci/pci_bind.h sys/kern/init/sysconfig.h sys/fs/vfs.h sys/include/bootinfo.h sys/kern/kstring.h sys/include/kprintf.h
 $(LAN_GEN) &: tools/gen_sqlite_imports.py tools/gen_kdebug_imports.py tools/prototypes/lan_imports.def $(LAN_DEF_SOURCES)
 	python3 tools/gen_sqlite_imports.py --module lan --out-dir $(LAN_OUT)
 
