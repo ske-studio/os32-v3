@@ -1,6 +1,7 @@
 #ifndef OS32_PPC_KERNEL_BOOT_H
 #define OS32_PPC_KERNEL_BOOT_H
 #include "types.h"
+#include "platform_kernel_entry.h"
 #include "memmap.h"
 #define PPC_BOOT_ALIAS_BYTES 0x40000U
 #if KBOOT_SH
@@ -34,6 +35,5 @@ const struct ppc_boot_devices *ppc_boot_devices(void);
 const struct pm_kboot_info *ppc_boot_info(void);
 int ppc_boot_alias_plan(u32 pa, u32 bytes, u32 va,
                         struct ppc_boot_alias *out);
-void ppc_boot_load_root(u32 root);
 
 #endif

@@ -44,7 +44,7 @@
 |印の所有|sys/kern/exec/exec_abort.inc の ring3_abort_request の CUI/shell 判定が印を立てる。同ファイルの exec_hwb_abort_take が IRQ 保存下で交換。ロード冒頭の POINT が旧印を捨てる。|
 |観測|wait・poll・fill の既存の点で ABORT。中止が来た後の要素を発行しない。block は一要求として完結。|
 
-待機中は wait/poll → sys_yield → idle_work_run → terminal_service_once → pm_terminal_poll → pm_lan_poll → pm_terminal_feed と進める。PPC の待機サービスは sys/arch/ppc/exec_kapi.c の ppc_kapi_wait_once。POINT はキューを読まない。
+待機中は wait/poll → sys_yield → idle_work_run → terminal_service_once → pm_terminal_poll → pm_lan_poll → pm_terminal_feed と進める。PPC の待機サービスは sys/arch/ppc/exec_kapi.c の arch_kapi_wait_once (宣言は arch_exec_kapi.h)。POINT はキューを読まない。
 ```c
 /* feed の discard・容量検査後。HW 実行期間は全終了経路で閉じる。 */
 if (c == 3 && resident_cui_hw_active()) { ring3_abort_request(); continue; }

@@ -265,3 +265,8 @@ ownership.mk を共有するため本線 wt/layers を先に取り込み、PPC �
 
 - 共通の時計 TU は旧定義を持つ構成に合わせ、x86 では SQLite、PowerPC では FEP のソース集合が選ぶ。SQLite 試作部品のスタブとコンパイル専用の型検証 TU は常駐定義を組み込まない。
 - 書式化の型変異には常駐表が先に読む fep_resident.h のガードを使い、常駐表の宣言だけを long に切り替える。製品のコンパイル引数と検査器の型抽出は共通のままにする。
+
+### 段 D1・D2 の実装で設計者が決めたこと
+
+- 型変異用に contract.c の前処理だけで OS32_LAYER_PROBE_CONTRACT を定義する。
+- 入口のフレーム寸法は kernel_entry.h に残し、入口の契約は各読者が直接 include する。

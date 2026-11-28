@@ -2,6 +2,7 @@
  * OpenBSD macppc/locore0.S:87,119-123 supplies the stack-chain reference.
  * No firmware calls or MSR changes belong before the later capture stage. */
 #include "kernel_entry.h"
+#include "platform_kernel_entry.h"
 #if PM_PRODUCT_BOOT
 #include "platform_handoff_layout.h"
 #endif

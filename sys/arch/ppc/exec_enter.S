@@ -1,5 +1,6 @@
 /* A USER entry changes root and privilege. A resident entry is a SysV call. */
 #include "ppc_oea.h"
+#include "platform_kernel_entry.h"
 
 .text
 .align 2
