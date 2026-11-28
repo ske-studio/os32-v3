@@ -18,8 +18,7 @@ ROOT_START = 64 + 16384
 PROMPT = "OS32:/$"
 # "gui" is out of scope until the PowerMac product root has a GUI terminal
 # (ARCH_COMPAT_CONTRACT §9; os32pm 2026-11-28). PC-98 runs it in the mainline ledger.
-CASES = ("groups", "long", "empty", "broken", "tiny",
-         "busy", "spelling")
+MORE_CASES = ("long", "empty", "broken", "tiny", "busy", "spelling")
 
 
 def create_disk(path, case, seed, *, length=None):
@@ -240,13 +239,15 @@ def exercise_units(iso, media, scenario):
     compare(*disks[1], "long" if scenario == "hd0-mounted" else "busy")
 
 
-def verify():
+def verify(more):
     folder = Path(os.environ["OS32_VERIFY_OUT"]).resolve()
     product_dir = Path("build/out/ext2-format-shell").resolve()
     product_dir.mkdir(parents=True, exist_ok=True)
     iso = product(product_dir)
     seed = create_seed(folder)
-    prepare_unit_media(folder / "unit-media", iso, seed)
+    if more:
+        verify_more(folder, iso, seed)
+        return
     # Both default and explicit requests exceed this root. Record both outcomes
     # so a broken cap cannot hide the explicit 4000-sector observation.
     failures = []
@@ -258,7 +259,13 @@ def verify():
             failures.append(f"{case}: {exc}")
     if failures:
         raise Failure("\n".join(failures))
-    for case in CASES:
+    print("mac99/7450 groups", flush=True)
+    exercise(iso, Path("evidence/7450/groups"), "groups", seed)
+
+
+def verify_more(folder, iso, seed):
+    prepare_unit_media(folder / "unit-media", iso, seed)
+    for case in MORE_CASES:
         print(f"mac99/7450 {case}", flush=True)
         exercise(iso, Path("evidence/7450") / case, case, seed)
     for scenario in ("hd0-mounted", "hd1-alias", "hd1-root"):
@@ -266,12 +273,16 @@ def verify():
         exercise_units(iso, folder / "unit-media", scenario)
 
 
-if __name__ == "__main__":
+def main(*, more=False):
     if sys.argv[2] == "verify":
         try:
-            verify()
+            verify(more)
         except (Failure, ValueError) as exc:
             sys.exit(str(exc))
         except (OSError, subprocess.CalledProcessError) as exc:
             print(exc)
             sys.exit(2)
+
+
+if __name__ == "__main__":
+    main()

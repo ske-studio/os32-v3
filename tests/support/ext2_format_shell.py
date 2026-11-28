@@ -33,9 +33,8 @@ def commands(case, mounted=False, explicit=False, *, unit=0, mountpoint='/hd0'):
     if case == "prepare-mounted":
         # Publish the disposable partition, then leave a known file mounted
         # with its descriptor closed before the acceptance transcript begins.
-        rows = commands("short", unit=unit, mountpoint=mountpoint)
-        yield next(rows)
-        yield next(rows)
+        yield f"format {unit}", (f"Formatting {unit}...", "Format complete.")
+        yield f"mount {mountpoint} hd{unit} ext2", ()
         yield f"echo {OLD} > {mountpoint}/old.txt", ()
         yield f"cat {mountpoint}/old.txt", (OLD,)
         return

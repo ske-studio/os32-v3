@@ -2579,7 +2579,7 @@ mutations = [
 
 [[check]]
 id = "ext2_format_shell"
-ppc_seconds = { powermac = 900 }
+ppc_seconds = { powermac = 475 }
 spec = { path = "docs/decisions/fs/EXT2_MEDIUM_RESOLVE_DESIGN.md", section = "4. §8 シェル受入と境界" }
 subsystem = "system"
 level = "L4"
@@ -2587,12 +2587,28 @@ sources = ["make:iso", "tests/support/ppc_vm.py", "tests/support/ext2_format_she
 environment = "qemu-ppc"
 arch = { ppc = ["powermac"] }
 needs = []
-expect = "製品シェルで HD と LOOP の初期化・再マウント・内容・拒否理由を照合し、区画表と範囲外を保つ"
+expect = "製品シェルで HD と LOOP の初期化・再マウント・内容・初期化の範囲を照合し、区画表と範囲外を保つ"
+limits = "mac99 の使い捨て IDE 像。既定長・明示長・グループ上限の単一 HD を対象とする。GUI 端末の case は PowerMac の製品 root に GUI 端末が入るまで対象外 (ARCH_COMPAT_CONTRACT §9)"
+gates = ["push", "main"]
+mutations = [
+  { id = "ppc_fmt_deny_approved", config = "powermac", when = "after_build", replace = "sys/platform/powermac/install_backend.c", old = "if (state != AVAILABLE && state != RAW_ONLY) return EXT2_ERR_BUSY;", new = "if (state != RAW_ONLY) return EXT2_ERR_BUSY;", fail = "format 0: missing Format complete." },
+  { id = "ppc_fmt_ignore_root_cap", config = "powermac", when = "after_build", replace = "sys/platform/powermac/install_backend.c", old = "if (sectors > root.sectors) sectors = root.sectors;", new = "(void)0;", fail = "format 0 4000: missing Format complete." },
+  { id = "ppc_fmt_ignore_group_cap", config = "powermac", when = "after_build", replace = "sys/platform/powermac/install_backend.c", old = "if (sectors > group_limit) sectors = group_limit;", new = "(void)group_limit;", fail = "format 0 524320: missing Format complete." },
+]
+
+[[check]]
+id = "ext2_format_shell_more"
+ppc_seconds = { powermac = 440 }
+spec = { path = "docs/decisions/fs/EXT2_MEDIUM_RESOLVE_DESIGN.md", section = "4. §8 シェル受入と境界" }
+subsystem = "system"
+level = "L4"
+sources = ["tests/system/ext2_format_shell.py", "make:iso", "tests/support/ppc_vm.py", "tests/support/ext2_format_shell.py", "sys/platform/powermac/install_backend.c", "sys/platform/powermac/loop_boot.c", "sys/fs/ext2/ext2_fmt.c", "userland/shell/cmd_sys.c"]
+environment = "qemu-ppc"
+arch = { ppc = ["powermac"] }
+needs = []
+expect = "製品シェルで HD と LOOP の初期化・再マウント・内容、未承認区画・長さ・使用中・綴りの拒否と物理 unit の選択を照合し、区画表と範囲外を保つ"
 limits = "mac99 の使い捨て IDE 像。物理 unit 1 の対象外 unit の mount、別名 mount、HDD 起動を含む。GUI 端末の case は PowerMac の製品 root に GUI 端末が入るまで対象外 (ARCH_COMPAT_CONTRACT §9)"
 gates = ["push", "main"]
 mutations = [
   { id = "ppc_fmt_skip_loop", config = "powermac", when = "after_build", replace = "sys/platform/powermac/loop_boot.c", old = "    ext2_medium_register(EXT2_MEDIUM_LOOP, &ext2_medium_loop_ops);", new = "    (void)0;", fail = "format lo0: missing Format complete." },
-  { id = "ppc_fmt_deny_approved", config = "powermac", when = "after_build", replace = "sys/platform/powermac/install_backend.c", old = "if (state != AVAILABLE && state != RAW_ONLY) return EXT2_ERR_BUSY;", new = "if (state != RAW_ONLY) return EXT2_ERR_BUSY;", fail = "format 0: missing Format complete." },
-  { id = "ppc_fmt_ignore_root_cap", config = "powermac", when = "after_build", replace = "sys/platform/powermac/install_backend.c", old = "if (sectors > root.sectors) sectors = root.sectors;", new = "(void)0;", fail = "format 0 4000: missing Format complete." },
-  { id = "ppc_fmt_ignore_group_cap", config = "powermac", when = "after_build", replace = "sys/platform/powermac/install_backend.c", old = "if (sectors > group_limit) sectors = group_limit;", new = "(void)group_limit;", fail = "format 0 524320: missing Format complete." },
 ]
