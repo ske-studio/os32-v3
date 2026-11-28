@@ -10,8 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.infra.include_layers import rule, target_wrong
 from tests.support.link_symbols import data_declarations, declarations, references, symbols
 from tests.support.media import Failure, main
-from tests.support.product import build, commands, declared_sources, private_imports, recipes
-from tools.ownership import Inventory
+from tests.support.product import build, commands, declared_sources, layer_inventory, private_imports, recipes
 
 
 def check_inputs(config, inventory, objects, links):
@@ -34,7 +33,7 @@ def check_inputs(config, inventory, objects, links):
 
 
 def verify(config):
-    inventory = Inventory(Path.cwd())
+    inventory = layer_inventory(config)
     objects, links = recipes(config)
     check_inputs(config, inventory, objects, links)
     stage = Path("build/out/check-link")

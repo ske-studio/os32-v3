@@ -3,6 +3,7 @@ from pathlib import Path
 import shlex
 import subprocess
 
+from tools.ownership import Inventory
 from tests.support.media import PPC, PPC_MAKE, make
 
 
@@ -93,6 +94,15 @@ def make_values(config, names, root=None):
     if set(values) != set(names):
         raise OSError(f"{config}: incomplete owner sets")
     return values
+
+
+def layer_inventory(config):
+    inventory = Inventory(Path.cwd())
+    if config != "pc98":
+        for declaration in make_values(config, ["KB_GENERATED_OWNERS"])["KB_GENERATED_OWNERS"]:
+            path, *owner = declaration.split("|")
+            inventory.tables["OWN_GENERATED"][path] = owner
+    return inventory
 
 
 def declared_sources(inventory, config):

@@ -39,7 +39,7 @@ $(error unsupported FEATURE_V86 on $(ARCH)-$(PLATFORM))
 endif
 include sys/conf/features/v86.mk
 else ifeq ($(FEATURE_EXEC),1)
-C_FEATURES += sys/platform/none/legacy_guest.c
+C_FEATURES += sys/kern/exec/legacy_guest_absent.c
 endif
 FEATURE_X87 ?= $(DEFAULT_FEATURE_VALUE)
 ifneq ($(words $(filter 0 1,$(FEATURE_X87))),1)

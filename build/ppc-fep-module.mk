@@ -1,5 +1,12 @@
 FEP_OUT := $(KB_OUT)/fep
 include build/fep-common.mk
+KB_GENERATED_OWNERS += $(FEP_OUT)/fep_import_slots.c|デバイス固有実装|fep
+KB_GENERATED_OWNERS += $(FEP_OUT)/fep_import_stubs.S|デバイス固有実装|fep
+KB_GENERATED_OWNERS += $(FEP_OUT)/fep_imports.h|デバイス固有実装|fep|module_import|$(FEP_OUT)/fep.elf
+KB_GENERATED_OWNERS += $(FEP_OUT)/fep_kexports.c|共通実装|-|kernel_exports
+KB_GENERATED_OWNERS += $(FEP_OUT)/fep_provider_types.c|デバイス固有実装|fep
+KB_GENERATED_OWNERS += $(FEP_OUT)/fep_providers.h|共通実装|-|ordinary
+KB_GENERATED_OWNERS += $(FEP_OUT)/fep_resident.h|共通実装|-|ordinary
 
 ifeq ($(FEATURE_FEP),1)
 KB_EXTRA += $(FEP_OUT)/fep_kexports.o

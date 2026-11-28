@@ -7,8 +7,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.media import Failure, main
-from tests.support.product import build, private_imports, recipes
-from tools.ownership import Inventory
+from tests.support.product import build, layer_inventory, private_imports, recipes
 
 
 def target_wrong(config, owner):
@@ -96,7 +95,7 @@ def observe_nasm(source, cpp, intermediate, args):
 
 
 def verify(config):
-    inventory = Inventory(Path.cwd())
+    inventory = layer_inventory(config)
     nasm = {}
     objects, links = recipes(config, nasm=nasm)
     edges = set()
