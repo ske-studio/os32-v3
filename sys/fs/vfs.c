@@ -511,8 +511,9 @@ int vfs_mount(const char *prefix, const char *dev_name, const char *fstype)
         return vfs_register_mount(prefix, dev_name, fstype, 0);
     rc = install_admit(&access, unit, INSTALL_MOUNT, 0, 0, 0);
     if (rc) return rc;
+    const char target[] = {'h', 'd', (char)('0' + unit), 0};
     if (access.generation && (!prefix || !fstype || !vfs_prefix_same(prefix, "/hd0") ||
-        kstrcmp(fstype, "ext2") || kstrcmp(dev_name, "hd0"))) {
+        kstrcmp(fstype, "ext2") || kstrcmp(dev_name, target))) {
         install_complete(&access);
         return VFS_ERR_INVAL;
     }

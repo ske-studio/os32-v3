@@ -1,4 +1,6 @@
 #include "root_boot.h"
+#include "loop_contract.h"
+#include "ide_boot.h"
 #if OS32_FEATURE_IDE
 #include "kprintf.h"
 #include "apm.h"
@@ -25,8 +27,9 @@ int pm_root_boot(const struct boot_root_image *image, int *registered)
     static const struct vfs_device_name names[] = {
 #if OS32_FEATURE_IDE
         {"cd", VFS_NAME_DIGIT_PREFIX, VFS_DEV_CD, 0, 1},
-        {"hd", VFS_NAME_DIGIT_PREFIX, VFS_DEV_HD, 0, 1},
+        {"hd", VFS_NAME_DIGIT_PREFIX, VFS_DEV_HD, 0, VFS_DEV_UNIT_MAX},
 #endif
+        {"lo", VFS_NAME_DIGIT_EXACT, VFS_DEV_LOOP, 0, LOOP_MAX_SLOTS},
         {"rd", VFS_NAME_DIGIT_PREFIX, VFS_DEV_RAM, 0, 4},
 #if KBOOT_SH
         {"COM1", VFS_NAME_EXACT, VFS_DEV_SERIAL, 0, 1},
@@ -39,7 +42,7 @@ int pm_root_boot(const struct boot_root_image *image, int *registered)
 #if OS32_FEATURE_IDE
     if (!image) {
         rc = ext2_init();
-        if (!rc) rc = vfs_mount("/", "hd0", "ext2");
+        if (!rc) rc = vfs_mount("/", pm_partition_name(pm_root_unit), "ext2");
         if (!rc) pm_partition_enable_writes();
     } else
 #endif
@@ -55,7 +58,7 @@ int pm_root_boot(const struct boot_root_image *image, int *registered)
     path_set_device_validator(dev_name_present);
     rc = path_set_drive(vfs_devname("/"));
 #if OS32_FEATURE_IDE
-    if (rc && !image) kprintf(KLOG_ATTR, "HDD root hd0 path rc=%d\r\n", rc);
+    if (rc && !image) kprintf(KLOG_ATTR, "HDD root hd%d path rc=%d\r\n", pm_root_unit, rc);
 #endif
 #if PM_LOAD_KDEBUG
     if (!rc) kdebug_load();

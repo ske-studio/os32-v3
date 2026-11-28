@@ -121,6 +121,16 @@ ci_fetch の既定は VERIFIED 以上。`--allow-built` は実機調査向け。
 
 新しい ppc-net-1 の登録重みは 834 秒（同じ run の実測の和 833.6 秒）、ppc-net-3 は 155 秒。`ppc_link_session` は 2 回の hosted で 575〜664 秒と 15% 動いたので、更新後の成功 run の束の実測を次の候補で記録し、900 秒を超えたら G13 に従って SFS の場面を別 ID に分ける。
 
+2026-11-28 夜（ext2 の format の段 9・10 の候補 e60dfcacf、run 46163822426 attempt 1、summary-1、mutate=true、全行 PASS・全必須変異 RED）。`ppc_link_session` は 670.2 秒（179.2 + 490.7）で ppc-net-1 の実測は 869.1 秒、900 秒以内に収まった。新しい mac99 の受入 `ext2_format_shell` は手元で 1,102 秒になったので G13 に従って 2 つの ID に分けた。この run で暫定の重みだった ppc-guest-1 が実測 999.4 秒になったので、下表の値にした。
+
+| 行 | 前の登録 | run 46163822426 の実測（正常 + 変異） | 新しい登録 | 前の束 | 新しい束 |
+|---|---:|---:|---:|---|---|
+| ppc_ata_guest/sh | 309 | 452.9（92.7 + 360.2） | 453 | ppc-guest-1 | ppc-guest-1 |
+| ext2_format_shell/powermac | 475（手元） | 430.7（232.6 + 198.1） | 431 | ppc-guest-2 | ppc-guest-2 |
+| ext2_format_shell_more/powermac | 440（手元） | 420.7（351.2 + 69.5） | 421 | ppc-guest-1 | ppc-guest-2 |
+
+新しい登録重みの束は ppc-guest-1 が 571 秒、ppc-guest-2 が 852 秒。
+
 **所要の目標（A1 推奨）** は全件成功の統合 push で、最初の run 作成から最後の必須ジョブ完了までの中央値を 30 分以内とする。P0-4 の成功した統合 5 push は 1,773〜2,544 秒、中央値 1,984 秒。全 20 push 中の最長は 2,999 秒、ジョブの待ち中央値は 11 秒、最大 1,671 秒だった。途中と全件、待ちと実行を分けて同じ定義で報告し、短縮のために検査を落とさない。
 
 2026-11-27 の赤の実演（run 45955692227、attempt 1）。READY の期待値を変えると PPC の像 6 構成はビルドに成功し、ppc_boot の core・link が失敗、残り 4 構成は合格した。PC-98 は計画外。checks-ppc と collect が失敗し、land_gate は rc=1。成果物には bundle と失敗した 2 構成のログ・両 CPU の証跡が残り、serial 末尾は LAN STATE まで読めた。理由欄は最初の 7450 の期限切れだけで、7455 の理由の併記 (c) は 1127h で修正予定。G6 は os32powerpc の手元の記録（ppc-tv2-ci/fix1、verified/g12.log）で照合する。
