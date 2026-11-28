@@ -2595,6 +2595,8 @@ expect = "二入口の戻り値と順序付き I/O と媒体差分が PC-98 の�
 limits = "管理なしのファイル媒体。ゲストの起動と PowerMac ATA の予約は対象外"
 gates = ["push", "main"]
 mutations = [
+    { id = "ext2_format_mounted", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_fmt.c", old = "vfs_dev_mount_count(ide_drive) > 0", new = "vfs_dev_mount_count(ide_drive) > 1", fail = "mounted HD reached partition discovery" },
+    { id = "ext2_format_bad_range", config = "pc98", when = "after_build", replace = "sys/platform/pc98/storage/ext2_medium_ide.c", old = "formatting && rc == PC98PT_ERR_RANGE", new = "0 && rc == PC98PT_ERR_RANGE", fail = "medium result" },
     { id = "ext2_select_attached", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_fmt.c", old = "loop && loop->claims(drv)", new = "loop && loop->claims(drv) && loop->present(drv)", fail = "unattached loop performed HD I/O" },
     { id = "ext2_select_early_reject", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_fmt.c", old = "u32 disk_sectors;", new = "u32 disk_sectors; if (ide_drive == 0x0604) return EXT2_ERR_INVAL;", fail = "explicit invalid drive probe sequence differs" },
     { id = "ext2_select_mask", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_fmt.c", old = "u32 disk_sectors;", new = "u32 disk_sectors; ide_drive &= 0xff;", fail = "masked drive wrote hd0" },
@@ -2612,7 +2614,37 @@ needs = []
 expect = "HD と loop の 8 種を正しい番号で format し、不正な引数では使い方を表示して formatter を呼ばない"
 limits = "KAPI 呼び出しまでを観測する。媒体への書き込みは ext2_medium_select_host が扱う"
 gates = ["push", "main"]
-mutations = [{ id = "accept_drive_suffix", config = "pc98", when = "after_build", replace = "userland/shell/cmd_sys.c", old = "*p > '3' || p[1]", new = "*p > '3'", fail = "format drive, sector count or rejection mismatch" }]
+mutations = [{ id = "format_skip_permission", config = "pc98", when = "after_build", replace = "userland/shell/cmd_sys.c", old = "drv < OS32_DRV_LOOP(0) && g_api->ide_write_sectors", new = "0 && g_api->ide_write_sectors", fail = "format drive, sector count or rejection mismatch" },
+    { id = "format_busy_reason", config = "pc98", when = "after_build", replace = "userland/shell/cmd_sys.c", old = "device busy or reservation unavailable", new = "device busy", fail = "format drive, sector count or rejection mismatch" },
+    { id = "accept_drive_suffix", config = "pc98", when = "after_build", replace = "userland/shell/cmd_sys.c", old = "*p > '3' || p[1]", new = "*p > '3'", fail = "format drive, sector count or rejection mismatch" }]
+
+[[check]]
+id = "pc98_loop_mount"
+spec = { path = "docs/design/fs/README.md", section = "vfs" }
+subsystem = "fs"
+level = "L2"
+sources = ["sys/platform/pc98/boot_names.c", "sys/platform/pc98/storage/ext2_medium_ide.c", "sys/fs/vfs.c", "sys/fs/vfs_fd.c", "sys/fs/vfs.h", "sys/fs/vfs_device.h", "sys/fs/ext2", "sys/dev/block/loop_dev.c", "sys/dev/block/ext2_medium_loop.c", "sys/include/ext2_medium_contract.h", "sys/include/loop_contract.h", "sys/fs/isofs", "sys/kern/mm/kmalloc.c", "userland/shell/cmd_mnt.c", "userland/shell/cmd_sys.c", "userland/shell/cmd_fs_shared.c", "sys/fs/serialfs", "sys/fs/fat", "lib/os_time.c", "tools/mkfat12.py", "tests/support/fixtures/loop_mount/session.c", "tests/support/fixtures/loop_mount/fat.c", "tests/support/fixtures/loop_mount/devices.S", "tests/support/fixtures/loop_mount/shell.c", "tests/support/fixtures/loop_mount/hd-io.txt", "tests/support/fixtures/loop_mount/mount.c", "tests/support/fixtures/input_policy/entry.S"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "ext2 上の像を lo0〜lo3 に装着して format・mount・書込み・umount・再 mount・読戻しが通り、HD と各 loop の mount 数・使用中の拒否・ISO との共存・低ヒープ時の元データ保持・HD 正常系の全要求を照合する。前景 SFS の終了で /host が外れ、再開後も旧 loop の I/O は失敗する。FAT の大小文字別名の二重装着は BUSY"
+limits = "媒体・時計・SFS の通信相手は模型。製品シェルの入口をホストで呼び、ゲスト起動と打鍵は NP21/W の受入で確認する"
+gates = ["push", "main"]
+mutations = [
+    { id = "missing_loop_name", config = "pc98", when = "after_build", replace = "sys/platform/pc98/boot_names.c", old = '"lo", VFS_NAME_DIGIT_EXACT', new = '"lx", VFS_NAME_DIGIT_EXACT', fail = "loop name resolution" },
+    { id = "count_loop_as_hd", config = "pc98", when = "after_build", replace = "sys/fs/vfs.c", old = "type = VFS_DEV_LOOP;", new = "type = VFS_DEV_HD;", fail = "loop mount count" },
+    { id = "allow_mounted_format", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_fmt.c", old = "vfs_dev_mount_count(drive) > 0", new = "vfs_dev_mount_count(drive) > 1", fail = "mounted format" },
+    { id = "allow_mounted_detach", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev.c", old = "vfs_dev_mount_count(OS32_DRV_LOOP(slot)) > 0", new = "vfs_dev_mount_count(OS32_DRV_LOOP(slot)) > 1", fail = "mounted detach" },
+    { id = "ignore_backing_pin", config = "pc98", when = "after_build", replace = "sys/fs/vfs.c", old = "if (vfs_fd_mount_busy(mounts[i].fs_ctx, 1)) return VFS_ERR_BUSY;", new = "if (0) return VFS_ERR_BUSY;", fail = "backing mount" },
+    { id = "block_forced_unmount", config = "pc98", when = "after_build", replace = "sys/fs/vfs.c", old = "            vfs_fd_invalidate_mount(mounts[i].fs_ctx);", new = "            if (vfs_fd_mount_busy(mounts[i].fs_ctx, 1)) return;\n            vfs_fd_invalidate_mount(mounts[i].fs_ctx);", fail = "foreground pinned unmount" },
+    { id = "allow_duplicate_path", config = "pc98", when = "after_build", replace = "sys/fs/vfs_fd.c", old = "rel_covers(f->ops, f->path, other->path)) return VFS_ERR_BUSY;", new = "0) return VFS_ERR_BUSY;", fail = "duplicate FAT image" },
+    { id = "allow_duplicate_image", config = "pc98", when = "after_build", replace = "sys/fs/vfs_fd.c", old = "other->has_ino && f->ino == other->ino", new = "0", fail = "duplicate image" },
+    { id = "truncate_before_workspace", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_file.c", old = "    ret = ext2_write_prepare(ctx);\n    if (ret != 0) return ret;\n    /* The old references are removed before freeing or building new data. */\n    ret = ext2_truncate_blocks(ctx, ino, &inode, &leaked);\n", new = "    ret = ext2_truncate_blocks(ctx, ino, &inode, &leaked);\n    if (ret == 0) ret = ext2_write_prepare(ctx);\n", fail = "low heap truncate" },
+    { id = "reserve_resident_bitmaps", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_vfs.c", old = "kzalloc(sizeof(Ext2WriteWork))", new = "kzalloc(sizeof(Ext2WriteWork) + 28 * EXT2_BLOCK_SIZE)", fail = "ISO heap budget" },
+    { id = "extra_hd_read", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_file_read_run.inc", old = "ret = ext2_read_data_blocks(ctx, phys, blocks, &dst[total_read]);", new = "ret = ext2_read_data_blocks(ctx, phys, blocks, &dst[total_read]); if (!ret) ret = ext2_read_data_blocks(ctx, phys, blocks, &dst[total_read]);", fail = "HD request sequence" },
+    { id = "reuse_loop_device", config = "pc98", when = "after_build", replace = "sys/dev/block/ext2_medium_loop.c", old = "Device *dev = &devices[slot];", new = "Device *dev = &devices[0];", fail = "loop remount content" },
+]
+
 
 [[check]]
 id = "snd2_pi_trace"

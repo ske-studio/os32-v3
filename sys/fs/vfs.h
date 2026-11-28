@@ -39,6 +39,7 @@
 #define VFS_DEV_CD      3
 #define VFS_DEV_HOSTDRV 4
 #define VFS_DEV_RAM     5
+#define VFS_DEV_LOOP    6
 
 #define VFS_MOUNT_DEV_ENCODE(t, i) ((((t) & 0xFF) << 8) | ((i) & 0xFF))
 #define VFS_MOUNT_DEV_TYPE(x)      (((x) >> 8) & 0xFF)
@@ -214,14 +215,14 @@ void vfs_umount(const char *prefix);
 /* 戻り値つきのアンマウント (KAPI sys_umount_checked、v64、票 TASK_HDD_INSTALL
  * §1-v3 N6)。**先に FS の sync を呼び、失敗したらアンマウントしない**。
  *   VFS_OK           … 書き戻してアンマウントした
- *   VFS_ERR_BUSY     … prefix が "/" (ルートは外さない)
+ *   VFS_ERR_BUSY     … ルート、または loop の像の FD を保持している
  *   VFS_ERR_NOTFOUND … その prefix はマウントされていない
  *   VFS_ERR_INVAL    … prefix が NULL
  *   sync の負値      … 書き戻せなかった (マウントは残る)
  * 既存の vfs_umount (void、sync の失敗を捨てる) は変えない ([ABI])。 */
 int  vfs_umount_checked(const char *prefix);
-/* IDE ドライブ drive (hd<drive>) を指すマウントの数 (どの prefix でも、ルートも
- * 数える)。drive が 0〜3 の外なら VFS_ERR_INVAL。KAPI dev_mount_count (v64)。 */
+/* HD 0〜3 または OS32_DRV_LOOP(slot) のマウント数。ルート・別名も数える。
+ * 対象外の番号は VFS_ERR_INVAL。KAPI dev_mount_count。 */
 int  vfs_dev_mount_count(int drive);
 int  vfs_is_mounted(const char *prefix);
 const char *vfs_fstype(const char *prefix);
@@ -386,7 +387,7 @@ int vfs_resolve_path(const char *input, char *output, int out_size);
 /* (fs_ctx, ino) の開いた FD に失効の印を付ける */
 void vfs_fd_invalidate_ino(void *fs_ctx, u32 ino);
 /* そのマウントの全 FD に失効の印を付け、fs_ctx を外す (umount の前に呼ぶ) */
-int vfs_fd_mount_busy(void *ctx);
+int vfs_fd_mount_busy(void *ctx, int pinned_only);
 int vfs_install_visible(void *ctx);
 void vfs_install_discard(u32 unit);
 int vfs_install_precheck(u32 unit);
