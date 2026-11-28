@@ -93,6 +93,7 @@ PROVIDER_GROUPS = {
         'ime_dict_suspend',
     }), frozenset(['ime.h'])),
     'v86': (frozenset({
+        'v86s_begin', 'v86s_run', 'v86s_fm_drain', 'v86s_end',
         'v86_selftest',
         'v86_disktest',
         'v86_boot',

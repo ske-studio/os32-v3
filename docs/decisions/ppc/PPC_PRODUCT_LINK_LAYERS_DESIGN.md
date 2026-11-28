@@ -274,3 +274,8 @@ ownership.mk を共有するため本線 wt/layers を先に取り込み、PPC �
 ## 段 B1・B2 の実装で設計者が決めたこと
 
 - 独立ブートの include 検索から x86 のディレクトリを外し、初期ブートの依存ヘッダに PPC の arch_io.h・ppc_frame.h・ppc_oea.h を加える。
+
+## 段 E2 の実装で設計者が決めたこと
+
+- V86 セッションの 4 slot は整数を返すため、absent_result の既存の NOSYS を使う。
+- PC-98 が使う V86 の弱実装は C_COMMON_PC98_PENDING で選び、既存の order.mk によるリンク順を保つ。
