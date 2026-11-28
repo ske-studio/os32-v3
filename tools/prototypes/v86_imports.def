@@ -97,7 +97,7 @@
     },
     {
       "symbol": "loop_dev_get_fd",
-      "source": "sys/dev/block/loop_dev.h",
+      "source": "sys/include/loop_contract.h",
       "context": "normal,exception",
       "irq": true
     },

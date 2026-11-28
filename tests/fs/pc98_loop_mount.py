@@ -56,6 +56,7 @@ def probe(flags):
                        16: "low heap setup", 17: "low heap truncate",
                        22: "foreground session attach", 23: "foreground pinned unmount",
                        24: "stale loop I/O", 25: "foreground session reuse",
+                       29: "live backing sync error", 30: "stale backing recovery",
                        26: "FAT image setup", 27: "duplicate FAT image",
                        18: "low heap write or create", 19: "low heap rename or unlink"}.get(rc, f"loop lifecycle step {rc}"))
 

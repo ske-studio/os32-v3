@@ -1,6 +1,7 @@
 /* I1 guest acceptance: mappings, audit while locked and real exec teardown. */
 #include "os32api.h"
 #include "memmap.h"
+#include "../../sys/include/gfx_measure_wire.h"
 #include <string.h>
 
 #define ATTR 0x07
@@ -107,7 +108,15 @@ static int exercise(KernelAPI *api, int leave_locked)
     /* Launch audits every live AS, including this locked parent. */
     call_rc = api->mem_stat(0, &before, sizeof(before));
     if (call_rc != (int)sizeof(before)) { failed(api, "locked-mem-before", call_rc); goto unlock; }
+    u32 scans_before, scans_after;
+    if (api->kdebug_call(GFX_MAP_AUDIT_RUNS, &scans_before, sizeof(scans_before))) {
+        failed(api, "requires gfx-measure-diag and kdebug on", 1); goto unlock;
+    }
     if (child(api, AUDIT_CHILD)) goto unlock;
+    if (api->kdebug_call(GFX_MAP_AUDIT_RUNS, &scans_after, sizeof(scans_after)) ||
+        scans_after == scans_before) {
+        failed(api, "locked-map-scan", 1); goto unlock;
+    }
     call_rc = api->mem_stat(0, &after, sizeof(after));
     if (call_rc != (int)sizeof(after)) { failed(api, "locked-mem-after", call_rc); goto unlock; }
     if (after.audit_runs <= before.audit_runs || after.audit_fail != before.audit_fail) {

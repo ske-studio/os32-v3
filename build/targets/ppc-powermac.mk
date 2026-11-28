@@ -10,6 +10,8 @@ KB_OBJCOPY := $(PPC_CROSS_DIR)/bin/powerpc-elf-objcopy
 KB_NM := $(PPC_CROSS_DIR)/bin/powerpc-elf-nm
 KB_OBJDUMP := $(PPC_CROSS_DIR)/bin/powerpc-elf-objdump
 KBOOT_TERM ?= lan
+# Generated-file owners for the layer checks (tests/support/product.py); every rule below appends.
+KB_GENERATED_OWNERS :=
 KB_ROOT_BINS ?=
 KB_EXEC := $(filter 1,$(FEATURE_EXEC))
 KB_C_LEGACY := -DKBOOT_SH=$(FEATURE_USERSHELL) -DKBOOT_LINK=$(FEATURE_LINK)
@@ -138,6 +140,10 @@ $(KB_OUT)/sys/kern/sqlite_outer.o: private KB_TU_FLAGS += -Ilib/sqlite3 -DOS32_S
 # upstream big-endian branches in a PPC-only quote include directory.
 KB_SF_INC := $(KB_OUT)/gen/softfloat
 KB_SF_HEADERS := $(addprefix $(KB_SF_INC)/,platform.h primitiveTypes.h softfloat_types.h)
+KB_GENERATED_OWNERS += $(foreach h,$(sort $(KB_SF_HEADERS) $(KB_SF_HEADERS:$(KB_OUT)/%=$(KB_BODY_OUT)/%)),$(h)|CPU固有実装|ppc|ordinary)
+KB_GENERATED_OWNERS += $(KB_VFS).c|共通実装|-
+KB_GENERATED_OWNERS += $(KB_GROUP).raw.o|CPU固有実装|ppc|partial_link
+KB_GENERATED_OWNERS += $(KB_GROUP).o|CPU固有実装|ppc|objcopy|$(KB_GROUP).raw.o
 $(KB_SF_INC)/%.h: lib/softfloat/%.h
 	@mkdir -p $(@D)
 	sed 's/^#define LITTLEENDIAN 1$$/#undef LITTLEENDIAN/' $< > $@
@@ -230,6 +236,11 @@ $(KB_OUT)/memmap_layout.h: sys/include/memmap.h tools/gen_memmap.py
 ifneq ($(KB_EXEC),)
 BUILD_ID_SRC := $(KB_OUT)/build_id.c
 include build/build-id.mk
+KB_GENERATED_OWNERS += $(BUILD_ID_SRC)|共通実装|-
+KB_GENERATED_OWNERS += $(KB_GEN)/sdk/include/os32/os32_generations.h|共通実装|-|ordinary
+KB_GENERATED_OWNERS += $(KB_GEN)/sdk/include/os32/os32_kapi_slots.h|共通実装|-|ordinary
+KB_GENERATED_OWNERS += $(KB_GEN)/sys/include/ppc_kapi_adapter_generated.h|CPU固有実装|ppc|ordinary
+KB_GENERATED_OWNERS += $(KB_GEN)/sys/kapi/kapi_generated.c|共通実装|-
 # Acceptance fixtures supply a complete generated binding tree.
 ifneq ($(wildcard $(KB_GEN)/mutant.stamp),)
 $(KB_GEN)/stamp: $(KB_GEN)/mutant.stamp
@@ -380,6 +391,9 @@ $(KB_OUT)/kdebug.bin: $(KB_OUT)/kdebug.elf $(KB_DIAG_METADATA) tools/mkmod.py to
 
 
 include build/ppc-user.mk
+ifneq ($(KB_SH_OUT),)
+KB_GENERATED_OWNERS += $(KB_SH_OUT)/crt0-stamped.S|CPU固有実装|ppc
+endif
 
 # root の像に入るユーザーのバイナリ。この make の規則 (build/ppc-user.mk、置き場 PPC_USER_OUT) が像の置き場
 # KB_SH_OUT に出すなら、そのまま組む。置き場が違う時 (link の像は置き場と profile が別) は、置き場と profile を

@@ -279,7 +279,6 @@ OWN_PLACEMENT += sys/kern/mm|共通実装
 OWN_PLACEMENT += sys/kern/module|共通実装
 OWN_PLACEMENT += sys/kern/time|共通実装
 OWN_PLACEMENT += sys/kern/v86|共通実装
-OWN_PLACEMENT += sys/platform/none|機種固有実装
 OWN_PLACEMENT += sys/platform/pc98|デバイス固有実装|機種固有実装
 OWN_HEADER += sys/platform/pc98/pc98.h|named
 OWN_HEADER += sys/platform/pc98/pegc.h|named

@@ -10,13 +10,40 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.infra.include_layers import rule, target_wrong
 from tests.support.link_symbols import data_declarations, declarations, references, symbols
 from tests.support.media import Failure, main
-from tests.support.product import build, commands, declared_sources, private_imports, recipes
-from tools.ownership import Inventory
+from tests.support.product import build, commands, declared_sources, layer_inventory, private_imports, recipe_lines, recipes
+
+
+def source_owner(config, inventory, source, output):
+    if source in inventory.paths:
+        return inventory.lookup(source)
+    declaration = inventory.tables["OWN_GENERATED"].get(source)
+    if not declaration:
+        raise Failure(f"{config} undeclared generated input {source} -> {output}")
+    return dict(kind=declaration[0], target=declaration[1], header_role=None)
 
 
 def check_inputs(config, inventory, objects, links):
     selected = declared_sources(inventory, config)
     indirect = {out for out, args in commands(config) if "-r" in args}
+    generated = inventory.tables["OWN_GENERATED"]
+    for line in recipe_lines(config):
+        if "-objcopy " not in line:
+            continue
+        # Expanded product recipes use literal tool, option and path words.
+        if not re.fullmatch(r"[a-zA-Z0-9_./=,+@%: \t-]+", line):
+            continue
+        args = line.split()
+        if len(args) < 3 or not Path(args[0]).name.endswith("-elf-objcopy"):
+            continue
+        raw, obj = args[-2:]
+        declaration = generated.get(obj, [])
+        if declaration[2:] != ["objcopy", raw]:
+            continue
+        owner = dict(zip(("kind", "target"), declaration[:2]))
+        if (raw in indirect and Path(raw).is_file()
+                and generated.get(raw) == [*declaration[:2], "partial_link"]
+                and not target_wrong(config, owner)):
+            indirect.add(obj)
     for output, inputs in links.items():
         for obj in inputs:
             if obj not in objects:
@@ -25,7 +52,7 @@ def check_inputs(config, inventory, objects, links):
                 print(f"{config} {output} indirect input {obj}")
                 continue
             source, _ = objects[obj]
-            if source in inventory.paths and target_wrong(config, inventory.lookup(source)):
+            if target_wrong(config, source_owner(config, inventory, source, output)):
                 raise Failure(f"{config} incompatible link input {source} -> {obj} -> {output}")
             if source not in selected:
                 raise Failure(f"{config} unselected link input {source} -> {output}")
@@ -34,7 +61,7 @@ def check_inputs(config, inventory, objects, links):
 
 
 def verify(config):
-    inventory = Inventory(Path.cwd())
+    inventory = layer_inventory(config)
     objects, links = recipes(config)
     check_inputs(config, inventory, objects, links)
     stage = Path("build/out/check-link")
@@ -137,18 +164,12 @@ def verify(config):
         if (inventory.tables["OWN_IMPORT_PROVIDER"].get(p) == [import_files.get(output)]
                 and symbol in imports.get(output, ())):
             continue
-        def owner(src):
-            if src in inventory.paths:
-                return inventory.lookup(src)
-            value = inventory.tables["OWN_GENERATED"].get(src)
-            if not value:
-                raise OSError(f"{config} unknown generated provider {src} -> {output}")
-            return dict(kind=value[0], target=value[1], header_role=None)
         stub = inventory.tables["OWN_STUB"].get(p, [])
         if (definition in ("W", "V") and config not in inventory.tables["OWN_OPTIONAL"].get(symbol, ())
                 and not (stub[:1] == [config] and symbol in stub[1:])):
             errors.add(f"{config} {output}: weak provider {p} for {symbol} lacks optional contract")
-        violation = rule(config, owner(r), owner(p))
+        violation = rule(config, source_owner(config, inventory, r, output),
+                         source_owner(config, inventory, p, output))
         for module, (directory, stub_source) in private.items():
             if p != str(directory / "kdebug_import_slots.c") or symbol != "kdebug_import_slots":
                 continue
