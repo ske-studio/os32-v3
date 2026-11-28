@@ -30,18 +30,14 @@ static int ih_check_mounts(KernelAPI *api, InstTarget *t)
     int rc, root_hd0;
 
     rootdev = api->vfs_devname("/");
-    root_hd0 = (rootdev && ih_streq(rootdev, INST_DEV)) ? 1 : 0;
-#ifdef PLATFORM_INSTALL_LOGICAL_DRIVE
-    t->mounts = api->dev_mount_count(PLATFORM_INSTALL_LOGICAL_DRIVE);
-#else
+    root_hd0 = (rootdev && ih_streq(rootdev, hdprep_device_name(t->plan.drive))) ? 1 : 0;
     t->mounts = api->dev_mount_count(t->plan.drive);
-#endif
     rc = hdprep_check_mounts(t->mounts, root_hd0);
     if (rc < 0) { ih_refuse(api, rc); return rc; }
     t->umount_hd0 = 0;
     if (t->mounts > 0) {
         const char *dev = api->sys_is_mounted(INST_MOUNT) ? api->vfs_devname(INST_MOUNT) : 0;
-        if (t->mounts == 1 && dev && ih_streq(dev, INST_DEV)) {
+        if (t->mounts == 1 && dev && ih_streq(dev, hdprep_device_name(t->plan.drive))) {
             t->umount_hd0 = 1;
         } else {
             api->kprintf(ATTR_RED,
@@ -211,7 +207,7 @@ int inst_hdd_prepare(KernelAPI *api, const InstTarget *t)
     if (rc != 0) return rc;
 
     /* ---- 通常のマウントで確認 (区画表 → ext2_find_partition → ext2) ---- */
-    rc = api->sys_mount(INST_MOUNT, INST_DEV, "ext2");
+    rc = api->sys_mount(INST_MOUNT, hdprep_device_name(t->plan.drive), "ext2");
     if (rc != 0) {
         inst_hdd_incomplete(api, "mount /hd0 through the new partition table failed", rc);
         return rc < 0 ? rc : -1;

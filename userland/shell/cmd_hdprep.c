@@ -29,7 +29,6 @@
 #define HDPREP_CHECK_FILE    "/hd0/.hdprep"
 #define HDPREP_CHECK_BYTES   1024
 #define HDPREP_MOUNT_POINT   "/hd0"
-#define HDPREP_DEV           "hd0"
 
 static u8 hp_file[HDPREP_CHECK_BYTES];
 static u8 hp_fback[HDPREP_CHECK_BYTES];
@@ -79,11 +78,11 @@ static int hp_ask_yes(void)
 }
 
 /* 通常のマウントで書いて読み戻して消す (R3-1 の確認) */
-static int hp_verify_mount(void)
+static int hp_verify_mount(const char *device)
 {
     int fd, n, i, rc;
 
-    rc = g_api->sys_mount(HDPREP_MOUNT_POINT, HDPREP_DEV, "ext2");
+    rc = g_api->sys_mount(HDPREP_MOUNT_POINT, device, "ext2");
     if (rc != 0) { platform_hdprep_incomplete(g_api, "mount /hd0 failed", rc); return -1; }
 
     for (i = 0; i < HDPREP_CHECK_BYTES; i++) hp_file[i] = (u8)(i * 7 + 1);
@@ -127,8 +126,8 @@ static int cmd_hdprep(int argc, char **argv)
 
     /* ---- 1. マウント ---- */
     rootdev = g_api->vfs_devname("/");
-    root_hd0 = (rootdev && hp_streq(rootdev, HDPREP_DEV)) ? 1 : 0;
-    mounts = g_api->dev_mount_count(HDPREP_MOUNT_DRIVE(g.drive));
+    root_hd0 = (rootdev && hp_streq(rootdev, hdprep_device_name(g.drive))) ? 1 : 0;
+    mounts = g_api->dev_mount_count(g.drive);
     rc = hdprep_check_mounts(mounts, root_hd0);
     if (rc < 0) { platform_hdprep_refuse(g_api, rc); return SH_STATUS_ERROR; }
 
@@ -158,7 +157,7 @@ static int cmd_hdprep(int argc, char **argv)
                 return SH_STATUS_ERROR;
             }
         }
-        if (g_api->dev_mount_count(HDPREP_MOUNT_DRIVE(p.drive)) != 0) {
+        if (g_api->dev_mount_count(p.drive) != 0) {
             platform_hdprep_refuse(g_api, HDPREP_E_STILL_MOUNTED);
             return SH_STATUS_ERROR;
         }
@@ -177,7 +176,7 @@ static int cmd_hdprep(int argc, char **argv)
     if (platform_hdprep_partition(g_api, &p) != 0) return SH_STATUS_ERROR;
 
     /* ---- 8. 通常のマウントで確認 ---- */
-    if (hp_verify_mount() != 0) return SH_STATUS_ERROR;
+    if (hp_verify_mount(hdprep_device_name(p.drive)) != 0) return SH_STATUS_ERROR;
 
 #ifdef PLATFORM_HDPREP_FINISH
     if (PLATFORM_HDPREP_FINISH(g_api, 1)) return SH_STATUS_ERROR;
