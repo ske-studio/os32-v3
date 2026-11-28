@@ -136,6 +136,7 @@ def verify(config):
         probe = stage / "contract.c"
         probe.write_text(f'#include "{Path(header).resolve()}"\n')
         args = [str(probe) if a == source else a for a in cmd]
+        args.append("-DOS32_LAYER_PROBE_CONTRACT")
         return {(name, ty) for origin, name, ty, _ in data_declarations(args, config)
                 if Path(origin).resolve() == Path(header).resolve()}
 

@@ -4,7 +4,7 @@
 /* OF-PPC 4.2.4/8.2; OpenBSD macppc/locore0.S:87; FreeBSD
  * aim/mmu_oea.c:685-695. Plan D uses software tables, never RAM BATs.
  * Static MMIO slots belong to the platform, outside the device ledger. */
-#include "../../arch/ppc/kernel_entry.h"
+#include "platform_kernel_entry.h"
 #include "../../arch/ppc/kernel_boot.h"
 #include "kernel_start.h"
 #include "../../arch/ppc/ppc_trap.h"

@@ -10,6 +10,8 @@
 /* UTF-8 の文字列 (shell_print_utf8) は fd 1 と同じ console_write の道に流す (鏡も 1 回)。 */
 #define CONSOLE_UTF8_AS_STREAM 1
 
+void platform_console_clear(void);
+
 /* fd 1 の既定の出力先 (console_stream.c)。 */
 void pm_fd1_write(const char *buf, u32 size, u8 color);
 static inline void platform_fd1_write(const char *buf, u32 size, u8 color)
