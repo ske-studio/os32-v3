@@ -1,5 +1,8 @@
 #include "snd2_int.h"
 #include "snd2_ring_math.h"
+#ifdef SND2_REFILL_DIAG
+#include "snd2_refill_diag.h"
+#endif
 #include "kstring.h"
 
 static u8 *segment(const Snd2Stream *s, u32 seg)
@@ -107,7 +110,12 @@ static void refill(Snd2Stream *s, u32 p, u32 hw, int one_segment)
         /* Publish cannot reuse a segment before advance retires it. */
         if (one_segment && seg == s->last_hw / s->period) break;
         if (s->seg_n[seg] == s->period) continue;
-        if (i == 1 && inside_margin(s, hw)) break;
+        if (i == 1 && inside_margin(s, hw)) {
+#ifdef SND2_REFILL_DIAG
+            snd2_pi_margin_break(s->lead);
+#endif
+            break;
+        }
         append(s, seg);
         if (one_segment) break;
     }

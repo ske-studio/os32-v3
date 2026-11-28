@@ -14,6 +14,11 @@ int snd2_caps(u32 dev, SND2_Caps *out, u32 size)
     }
 #endif
 #ifdef SND2_REFILL_DIAG
+    if (dev & SND2_CAPS_PI_TRACE) {
+        Snd2Device *active = snd2_device(dev & 255U);
+        if (!active || !out || size != sizeof(*out)) return OS32_ERR_INVAL;
+        return snd2_pi_caps(active, dev, out);
+    }
     if (dev & SND2_CAPS_REFILL) {
         Snd2Device *active = snd2_device(dev & ~SND2_CAPS_REFILL);
         if (!active || !out || size != sizeof(*out)) return OS32_ERR_INVAL;

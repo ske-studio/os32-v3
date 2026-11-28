@@ -519,6 +519,12 @@ static int pcm_advance(enum pcm_advance_origin origin)
 }
 
 #ifdef SND2_REFILL_DIAG
+static int hal_from_pi;
+int pcm_codec_from_pi(void)
+{
+    return hal_from_pi;
+}
+
 static u32 hal_pi, hal_ticks, hal_max_us, hal_last_us;
 
 void pcm_codec_counters(u32 *pi, u32 *ticks, u32 *max_us)
@@ -533,6 +539,7 @@ static void pcm_hal_advance(enum pcm_advance_origin origin)
 {
     ++s_in_advance;
 #ifdef SND2_REFILL_DIAG
+    hal_from_pi = origin == PCM_FROM_IRQ;
     if (g_pcm.state == PCM_ST_RUNNING) {
         u32 now = pcm_now();
         if ((hal_ticks || hal_pi) && now - hal_last_us > hal_max_us)

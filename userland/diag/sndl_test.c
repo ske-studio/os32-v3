@@ -10,6 +10,7 @@ static SND2_Pos final_pos;
 static int have_pos;
 
 #ifdef SNDL_PUMP_DIAG
+#include "../../sys/hal/sound/snd2_refill_diag.h"
 struct pump_sample {
     u32 sequence, us, played, written, queued, added, underruns;
 };
@@ -17,6 +18,81 @@ static struct pump_sample samples[8192];
 static struct pump_sample *current;
 static u32 count;
 static int need_position;
+
+static u32 diag_dev, max_pump_us;
+static int armed, captured;
+static struct {
+    u32 total, dma_step, event_stg, refill_tried, underruns, max_pump_us;
+    u32 events[SND2_PI_RING];
+} pi_dump;
+
+static int observed_open(const SND2_StreamDesc *desc, u32 *stream)
+{
+    int rc = real_api->snd2_stream_open(desc, stream);
+    if (!rc) {
+        SND2_Caps caps;
+        diag_dev = desc->dev;
+        armed = !real_api->snd2_caps(diag_dev | SND2_CAPS_PI_TRACE | SND2_PI_ARM,
+                                     &caps, sizeof caps);
+    }
+    return rc;
+}
+
+static int capture_pi(void)
+{
+    SND2_Caps caps;
+    u32 request = diag_dev | SND2_CAPS_PI_TRACE;
+    if (!armed || real_api->snd2_caps(request, &caps, sizeof caps)) return -1;
+    pi_dump.total = caps.reserved[0];
+    pi_dump.dma_step = caps.reserved[1];
+    pi_dump.event_stg = caps.reserved[2];
+    pi_dump.refill_tried = caps.reserved[3];
+    pi_dump.underruns = caps.reserved[4];
+    pi_dump.max_pump_us = max_pump_us;
+    u32 first = pi_dump.total > SND2_PI_RING ? pi_dump.total - SND2_PI_RING : 0;
+    for (u32 i = first; i < pi_dump.total;) {
+        u32 slot = i % SND2_PI_RING;
+        if (real_api->snd2_caps(request | (slot << 8), &caps, sizeof caps)) return -1;
+        for (u32 j = 0; j < SND2_PI_BATCH && i < pi_dump.total; ++j, ++i)
+            pi_dump.events[i-first] = caps.reserved[5+j];
+    }
+    return 0;
+}
+
+static void begin_sample(u32 now)
+{
+    u32 capacity = sizeof samples / sizeof samples[0];
+    if (count) {
+        u32 elapsed = now - samples[(count-1) % capacity].us;
+        if (elapsed > max_pump_us) max_pump_us = elapsed;
+    }
+    current = &samples[count % capacity];
+    *current = (struct pump_sample){.sequence=count++, .us=now};
+    need_position = 1;
+}
+
+static int write_all(int fd, const void *data, u32 bytes)
+{
+    const char *p = data;
+    while (bytes) {
+        int written = real_api->sys_write(fd, p, bytes);
+        if (written <= 0) return -1;
+        bytes -= written;
+        p += written;
+    }
+    return 0;
+}
+
+static int dump_pi(void)
+{
+    if (!captured) return -1;
+    int fd = real_api->sys_open("/host/pi.bin", KAPI_O_WRONLY | KAPI_O_CREAT | KAPI_O_TRUNC);
+    if (fd < 0) return fd;
+    u32 n = pi_dump.total < SND2_PI_RING ? pi_dump.total : SND2_PI_RING;
+    int rc = write_all(fd, &pi_dump, sizeof pi_dump - sizeof pi_dump.events + n * sizeof(u32));
+    real_api->sys_close(fd);
+    return rc;
+}
 
 static int observed_pos(u32 stream, SND2_Pos *pos)
 {
@@ -47,16 +123,9 @@ static int dump_samples(void)
     while (i < count) {
         u32 len = n - i % n;
         if (len > count - i) len = count - i;
-        char *p = (char *)&samples[i % n];
-        u32 bytes = len * sizeof *current;
-        while (bytes) {
-            int written = real_api->sys_write(fd, p, bytes);
-            if (written <= 0) {
-                real_api->sys_close(fd);
-                return -1;
-            }
-            bytes -= written;
-            p += written;
+        if (write_all(fd, &samples[i % n], len * sizeof *current)) {
+            real_api->sys_close(fd);
+            return -1;
         }
         i += len;
     }
@@ -67,6 +136,9 @@ static int dump_samples(void)
 
 static int observed_close(u32 stream, u32 how)
 {
+#ifdef SNDL_PUMP_DIAG
+    captured = capture_pi() == 0;
+#endif
     have_pos = real_api->snd2_stream_pos(stream, &final_pos) == 0;
     return real_api->snd2_stream_close(stream, how);
 }
@@ -97,9 +169,7 @@ static int soft_tone(KernelAPI *api)
 #endif
     do {
 #ifdef SNDL_PUMP_DIAG
-        current = &samples[count % (sizeof samples / sizeof samples[0])];
-        *current = (struct pump_sample){.sequence=count++, .us=now};
-        need_position = 1;
+        begin_sample(now);
 #endif
         if (sndl_pump() || api->sys_time_now(&now, &hi)) return 4;
 #ifdef SNDL_PUMP_DIAG
@@ -121,6 +191,7 @@ int main(int argc, char **argv, KernelAPI *api)
         observed_api = *api;
         observed_api.snd2_stream_close = observed_close;
 #ifdef SNDL_PUMP_DIAG
+        observed_api.snd2_stream_open = observed_open;
         observed_api.snd2_stream_pos = observed_pos;
         observed_api.snd2_stream_write = observed_write;
 #endif
@@ -128,7 +199,7 @@ int main(int argc, char **argv, KernelAPI *api)
         int rc = soft_tone(kapi);
 #ifdef SNDL_PUMP_DIAG
         current = 0;
-        if (dump_samples()) rc = 7;
+        if (dump_samples() || dump_pi()) rc = 7;
 #endif
         kapi = api;
         sndl_init(api);
