@@ -1,6 +1,7 @@
 /* Typed resident dispatch; the generated API always has callable stubs. */
 #define OS32_SQLITE_OUTER_IMPL
 #include "os32_sqlite_outer.h"
+#include "sqlite_format_contract.h"
 #include "sqlite_engine.h"
 #include "../../lib/sqlite3/generated/sqlite_facade.h"
 #include <stdarg.h>

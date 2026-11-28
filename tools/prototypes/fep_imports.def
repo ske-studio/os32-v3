@@ -311,7 +311,7 @@
       "symbol": "os32_sqlite_snprintf",
       "context": "normal",
       "irq": false,
-      "source": "lib/sqlite3/os32_sqlite_outer.h"
+      "source": "sys/include/sqlite_format_contract.h"
     },
     {
       "symbol": "os32_sqlite_step",
