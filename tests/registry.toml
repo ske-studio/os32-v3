@@ -416,7 +416,7 @@ mutations = [{ id = "skip_on_mode_check", config = "pc98", when = "after_build",
 
 [[check]]
 id = "ppc_ata_guest"
-ppc_seconds = { sh = 309 }
+ppc_seconds = { sh = 453 }
 spec = { path = "docs/design/tools/checks/tests_v2.md", section = "PowerMac の ATA ゲスト完了" }
 subsystem = "system"
 level = "L4"
@@ -2579,7 +2579,7 @@ mutations = [
 
 [[check]]
 id = "ext2_format_shell"
-ppc_seconds = { powermac = 475 }
+ppc_seconds = { powermac = 431 }
 spec = { path = "docs/decisions/fs/EXT2_MEDIUM_RESOLVE_DESIGN.md", section = "4. §8 シェル受入と境界" }
 subsystem = "system"
 level = "L4"
@@ -2598,7 +2598,7 @@ mutations = [
 
 [[check]]
 id = "ext2_format_shell_more"
-ppc_seconds = { powermac = 440 }
+ppc_seconds = { powermac = 421 }
 spec = { path = "docs/decisions/fs/EXT2_MEDIUM_RESOLVE_DESIGN.md", section = "4. §8 シェル受入と境界" }
 subsystem = "system"
 level = "L4"
