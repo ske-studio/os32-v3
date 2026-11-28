@@ -10,6 +10,8 @@ KB_OBJCOPY := $(PPC_CROSS_DIR)/bin/powerpc-elf-objcopy
 KB_NM := $(PPC_CROSS_DIR)/bin/powerpc-elf-nm
 KB_OBJDUMP := $(PPC_CROSS_DIR)/bin/powerpc-elf-objdump
 KBOOT_TERM ?= lan
+# Generated-file owners for the layer checks (tests/support/product.py); every rule below appends.
+KB_GENERATED_OWNERS :=
 KB_ROOT_BINS ?=
 KB_EXEC := $(filter 1,$(FEATURE_EXEC))
 KB_C_LEGACY := -DKBOOT_SH=$(FEATURE_USERSHELL) -DKBOOT_LINK=$(FEATURE_LINK)
@@ -138,7 +140,7 @@ $(KB_OUT)/sys/kern/sqlite_outer.o: private KB_TU_FLAGS += -Ilib/sqlite3 -DOS32_S
 # upstream big-endian branches in a PPC-only quote include directory.
 KB_SF_INC := $(KB_OUT)/gen/softfloat
 KB_SF_HEADERS := $(addprefix $(KB_SF_INC)/,platform.h primitiveTypes.h softfloat_types.h)
-KB_GENERATED_OWNERS := $(foreach h,$(sort $(KB_SF_HEADERS) $(KB_SF_HEADERS:$(KB_OUT)/%=$(KB_BODY_OUT)/%)),$(h)|CPU固有実装|ppc|ordinary)
+KB_GENERATED_OWNERS += $(foreach h,$(sort $(KB_SF_HEADERS) $(KB_SF_HEADERS:$(KB_OUT)/%=$(KB_BODY_OUT)/%)),$(h)|CPU固有実装|ppc|ordinary)
 KB_GENERATED_OWNERS += $(KB_VFS).c|共通実装|-
 KB_GENERATED_OWNERS += $(KB_GROUP).raw.o|CPU固有実装|ppc|partial_link
 KB_GENERATED_OWNERS += $(KB_GROUP).o|CPU固有実装|ppc|objcopy|$(KB_GROUP).raw.o

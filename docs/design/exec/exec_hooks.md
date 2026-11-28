@@ -20,7 +20,7 @@
 | `exec_ime` | `sys/kern/exec/exec.c` | `ime_owner_exit` | 何もしない | 機能 |
 | `exec_snd` | `sys/kern/exec/exec.c` | `snd_owner_exit` | 何もしない | 機能 |
 | `exec_shlib` | `sys/kern/exec/exec.c`・`sys/kern/exec/access_walk.c` | `shlib_addrspace_attach` ほか 4 本 | 0 | 機能 |
-| `exec_legacy` | `sys/kern/exec/exec.c` | `legacy_pinned` ほか 6 本 | 0 (`sys/platform/none/legacy_guest.c` と役が重なる) | 機能 |
+| `exec_legacy` | `sys/kern/exec/exec.c` | `legacy_pinned` ほか 6 本 | 0 (`sys/kern/exec/legacy_guest_absent.c` と役が重なる) | 機能 |
 | `exec_r1` | `sys/kern/exec/exec.c`・`sys/kern/exec/lease.c` | R1 の像 (`OS32_R1_FIXTURE`) の時だけ `r1_fixture_*` | 0 | 機能 |
 | `exec_reclaim` | `sys/kern/exec/exec.c` | `pcm_reclaim`・`host_owner_exit` | 何もしない・`platform_host_owner_exit` | 機能 (2 本で事情が違う) |
 | `exec_kapi_db` | `sys/kern/exec/exec.c` | `db_cleanup_owned` | 何もしない | 機能 |
@@ -32,7 +32,7 @@ PowerPC の空の実体のうち、提供者 (`sys/kern/serial_diag.c`・`sys/ke
 
 - フックのヘッダと空の実体は共通の場所 (`exec/`) に置き、どちらの実体を使うかは像の構成が決める。`arch/<a>/` に残るのは CPU・配置に依る 2 組だけで、契約の実装の固定名にする。
 - **この段は移すだけで、どの像の振る舞いも変えない**。x86 は生成物が不変 (`tools/build_compare.py`)、PowerPC は `.o` の中身が不変 (置き場だけ変わる)。
-- この段でしないこと (次の段): PowerPC で提供者が像に在るフックを本物に切り替える、`exec_legacy` を `platform/none` の提供者に一本化する、`exec_reclaim` の host の名前の違いを揃える。どれも PowerPC の振る舞いが変わるので、ppc-qemu の受入と一緒に 1 つずつ行う。
+- この段でしないこと (次の段): PowerPC で提供者が像に在るフックを本物に切り替える、`exec_legacy` を `sys/kern/exec/legacy_guest_absent.c` の提供者に一本化する、`exec_reclaim` の host の名前の違いを揃える。どれも PowerPC の振る舞いが変わるので、ppc-qemu の受入と一緒に 1 つずつ行う。
 
 ## 3. 形
 
