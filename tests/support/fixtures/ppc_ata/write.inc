@@ -2,6 +2,11 @@
 #include "kapi_table.h"
 #include "sys/dev/ata/ide.h"
 #include "install_apm.h"
+#include "sys/fs/fd_redirect.h"
+#include "sys/fs/ext2/ext2.h"
+#include "kmalloc.h"
+#include "io.h"
+#include "dev.h"
 #include "platform_install_management.h"
 #include "lib/crc32_core.inc"
 #include "kstring.h"
@@ -14,6 +19,21 @@ static int ata_failed(const char *stage, int rc)
 {
     kprintf(7, "ATA failed=%s rc=%d\r\n", stage, rc);
     return rc;
+}
+
+static int live_allocations(void)
+{
+    if (!ata_heap_base) return -1;
+    u32 size = kmalloc_total(), offset = 0;
+    int live = 0;
+    while (size-offset >= BLK_HDR_SIZE) {
+        const BlkHdr *block = (const BlkHdr *)(ata_heap_base+offset);
+        if (block->magic == BLK_MAGIC_USED) ++live;
+        else if (block->magic != BLK_MAGIC_FREE) return -1;
+        if (block->size > size-offset-BLK_HDR_SIZE) return -1;
+        offset += BLK_HDR_SIZE+block->size;
+    }
+    return offset == size ? live : -1;
 }
 
 static int ata_prepare(const KernelAPI *api, u32 *handle)
@@ -31,9 +51,26 @@ static int ata_prepare(const KernelAPI *api, u32 *handle)
     if (rc) return ata_failed("identify", rc);
     plan.serial_crc = identity.serial_crc;
     plan.original_table_crc = crc32_core_final(crc32_core_update(CRC32_INIT, map, 1024));
+    unsigned before = ata_commands;
+    int free_rc = api->ext2_format_at(0, PM_ROOT_START, ROOT_BLOCKS);
+    /* The asynchronous USB startup message shares this serial console. */
+    unsigned flags = irq_save();
+    kprintf(7, "ATA free=%d writes=%u\r\n", free_rc, ata_commands-before);
+    irq_restore(flags);
     rc = api->install_begin(&plan, handle);
     if (rc) return ata_failed("install_begin", rc);
-    rc = api->ext2_format_at(0, PM_ROOT_START, ROOT_BLOCKS);
+    before = ata_commands;
+    int short_at = api->ext2_format_at(0, PM_ROOT_START, 2880);
+    int short_hd = api->ext2_format(0, 2880);
+    int owner = res_owner_get();
+    res_owner_set(owner+1);
+    /* Exercise the reservation itself while the shell belongs to another owner. */
+    int other_at = ext2_format_at(0, PM_ROOT_START, ROOT_BLOCKS);
+    int other_hd = ext2_format(0, ROOT_BLOCKS);
+    res_owner_set(owner);
+    kprintf(7, "ATA active=%d,%d other=%d,%d writes=%u\r\n",
+            short_at, short_hd, other_at, other_hd, ata_commands-before);
+    rc = api->ext2_format(0, ROOT_BLOCKS);
     if (rc) return ata_failed("format", rc);
     pm_apm_header(map[0], CAPACITY);
     pm_apm_entry(map[1], 3, &plan.map);
@@ -95,5 +132,35 @@ void ata_write_report(int deny)
         kprintf(7, "ATA read=%u equal=%d\r\n", sectors[i],
                 !rc && !memcmp(check + 1, payload + (i == 2 ? 512 : 0), 512));
     }
-    kprintf(7, "ATA end=%d\r\n", api->install_end(handle, OS32_INSTALL_END_COMMIT));
+    rc = api->install_end(handle, OS32_INSTALL_END_COMMIT);
+    if (rc) { ata_failed("commit", rc); return; }
+    struct install_identity id;
+    if (platform_install_medium()->identify(0, &id)) { ata_failed("retry-id", -1); return; }
+    u8 table[2048];
+    if (ide_read_sectors(0, 0, 4, table)) { ata_failed("retry-table", -1); return; }
+    InstallPlanV1 plan = {
+        .version = 1, .size = sizeof(plan), .sector_bytes = 512, .capacity = CAPACITY,
+        .serial_crc = id.serial_crc, .original_table_sectors = 4,
+        .original_table_crc = crc32_core_final(crc32_core_update(CRC32_INIT, table, sizeof(table))),
+        .map = {1,1,PM_MAP_SECTORS,1}, .boot_hfs = {2,PM_HFS_START,PM_HFS_SECTORS,2},
+        .root_ext2 = {3,PM_ROOT_START,ROOT_BLOCKS,3}
+    };
+    Device *old = dev_find("hd0");
+    rc = api->install_begin(&plan, &handle);
+    if (rc) { ata_failed("retry-begin", rc); return; }
+    kprintf(7, "ATA end=%d\r\n", api->install_end(handle, OS32_INSTALL_END_ABORT));
+    before = ata_commands;
+    int stale = old->blk_write(old, 0, 1, payload);
+    kprintf(7, "ATA stale=%d writes=%u\r\n", stale < 0, ata_commands-before);
+    int live = 0;
+    for (int i = 0; i < 3; ++i) {
+        rc = api->ext2_format(0, ROOT_BLOCKS);
+        if (!rc) rc = api->sys_mount("/hd0", "hd0", "ext2");
+        if (!rc) rc = api->sys_umount_checked("/hd0");
+        if (rc) { ata_failed("repeat", rc); return; }
+        int now = live_allocations();
+        if (!i) live = now;
+        if (now < 0 || live != now) { ata_failed("heap", i); return; }
+    }
+    kprintf(7, "ATA retry=0 heap=stable\r\n");
 }

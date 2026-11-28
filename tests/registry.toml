@@ -420,11 +420,11 @@ ppc_seconds = { sh = 309 }
 spec = { path = "docs/design/tools/checks/tests_v2.md", section = "PowerMac の ATA ゲスト完了" }
 subsystem = "system"
 level = "L4"
-sources = ["make:all", "make:iso", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_ata", "sys/dev/ata/ide_request.inc", "sys/dev/ata/ide_pio.inc", "sys/dev/ata/ide.c", "sys/platform/powermac/ide_boot.c", "sys/platform/powermac/ide_tree.c", "sys/platform/powermac/platform_ide_bus.h", "sys/dev/ide/device_ide.c", "sys/platform/powermac/ppc_kernel.c", "userland/shell/main.c"]
+sources = ["make:all", "make:iso", "sys/platform/powermac/install_backend.c", "sys/platform/powermac/partition_view.c", "sys/platform/powermac/root_boot.c", "sys/platform/powermac/platform_install_management.h", "sys/include/install_access.h", "sys/kern/dev/install_management.c", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_ata", "sys/dev/ata/ide_request.inc", "sys/dev/ata/ide_pio.inc", "sys/dev/ata/ide.c", "sys/platform/powermac/ide_boot.c", "sys/platform/powermac/ide_tree.c", "sys/platform/powermac/platform_ide_bus.h", "sys/dev/ide/device_ide.c", "sys/platform/powermac/ppc_kernel.c", "userland/shell/main.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["sh"] }
 needs = []
-expect = "読出し・媒体なし・予約書込み・未予約拒否"
+expect = "読出し・媒体なし・予約書込み・未予約/長さ/owner 拒否時の書込数・RAW_ONLY 再試行・旧ビュー拒否・反復後のヒープ使用量"
 limits = "mac99 IDE 専用 raw"
 gates = ["push", "main"]
 mutations = [{ id = "ata_read_lba", config = "sh", when = "after_build", replace = "sys/dev/ata/ide_request.inc", old = "else rc = ide_read_one(drive, lba, dst);", new = "else rc = ide_read_one(drive, lba == 2047 ? 2046 : lba, dst);", fail = "read 2047 returned sector 2046" }, { id = "ata_write_count", config = "sh", when = "after_build", replace = "sys/dev/ata/ide.c", old = "return ide_request(unit, lba, count, 0, sectors);", new = "for (u32 i=0; i<count; ++i) { int rc=ide_request(unit,lba+i,1,0,(const u8 *)sectors+i*512); if (rc) return rc; } return 0;", fail = "correct payload used two write commands" }]

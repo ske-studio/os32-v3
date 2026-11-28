@@ -258,3 +258,8 @@ cmd_format は綴り検査と HD/LOOP の識別後、HD だけ ide_write_sectors
 - PM が反映: 本線 sol 第 3 回の P2（起動ビューを hdN 規則に、受入に物理 unit 1 起動の format 1 BUSY）と、旧 Device の寿命を参照数なしの順序に簡素化（PPC の提案を本線 sol が十分と判定）。
 - 背景のユーザー決定（2026-11-28、本線 PM 経由）: ② PowerMac の HD もシェルの format から format できる（U2 取り消し）。POLICY_DEV §10「機種の間で UX/UI を揃える」。本線の決定（PM の推奨）: mount 中は両機種 BUSY、GUI の端末からの HD の format は両機種とも書込み許可を要求。
 - 分担: 本線 9c・9f・10c（共通の列・PC-98）・手順書の追従。PPC 9a・9b・9d・10a・10b・10c（mac99）・10d。順は本線の綴りの直し → 本線 9c・9f → PPC。段 7・8 は PPC で実装済み。
+
+### PPC 9a・9b・9d の実装で設計者が決めたこと
+
+- 自動予約は構造検査後、Apple_HFS と Apple_UNIX_SVR2 が各一つの表を採用する。いずれかが複数なら NOPART。
+- 旧動的 Device は同じ unit の次の登録が成功してから解放する。割当・登録の失敗時も回収対象を保持する。

@@ -86,6 +86,10 @@ def observe(case, directory, initial):
         if case == "deny":
             expect("unreserved=-17,-17 child=73 provider_calls=0")
         else:
+            expect("free=-17 writes=0")
+            expect("active=-17,-10 other=-17,-17 writes=0")
+            expect("stale=1 writes=0")
+            expect("retry=0 heap=stable")
             metadata = raw[:2048] + raw[ROOT*512:]
             expect(f"metadata={zlib.crc32(metadata):08x}")
             expected[:2048] = raw[:2048]
@@ -120,7 +124,7 @@ def boot(cpu, case, media, disk, version):
                 attempt=os.getenv("GITHUB_RUN_ATTEMPT"), cpu=cpu, case=case,
                 origin=started, qemu=version, iso=str(iso), argv=guest_args(iso, cpu, directory, devices))))
         with (directory / "qemu-stderr.log").open("wb") as stderr, guest(
-                iso, cpu, directory, devices=devices, deadline=started + 90, stderr=stderr) as vm:
+                iso, cpu, directory, devices=devices, deadline=started + (300 if case == "write" else 90), stderr=stderr) as vm:
             vm.wait(lambda output: None if "ATA done" in output.splitlines() else "ATA done")
             vm.diagnose()
         fault = observe(case, directory, disk)

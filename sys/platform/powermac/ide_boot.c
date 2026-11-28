@@ -20,7 +20,7 @@ void pm_ide_boot(void)
 int pm_root_select(void)
 {
     IdeInfo info;
-    if (pm_root_unit < 0 || ide_get_info(pm_root_unit, &info) || info.phys_sector_size != 512)
+    if (!pm_partition_name(pm_root_unit) || ide_get_info(pm_root_unit, &info) || info.phys_sector_size != 512)
         return EXT2_ERR_IO;
     return pm_partition_register(pm_root_unit, info.total_sectors, pm_root_partition);
 }

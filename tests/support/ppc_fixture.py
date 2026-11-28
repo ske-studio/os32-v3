@@ -78,6 +78,8 @@ void ata_wait_probe(void)
         boot = PM / "ppc_kernel.c"
         report = (FIXTURE / "write.inc").read_text()
         adapter = edit(boot.read_text(), "void platform_boot_run", report + "\nvoid platform_boot_run")
+        adapter = "static unsigned char *ata_heap_base;\n" + edit(
+            adapter, "    int heap_ok = heap", "    if (heap) ata_heap_base = (u8 *)heap - BLK_HDR_SIZE;\n    int heap_ok = heap")
         adapter = edit(adapter, "        pm_exec_boot();", r'''        pm_exec_boot();
         kprintf(7, "ATA shell=%d\r\n", exec_run("/sys/shell.bin"));
         kprintf(7, "ATA done\r\n");
