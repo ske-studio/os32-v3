@@ -23,31 +23,36 @@ NEW = "r4-new-file"
 LOOP = "r4-loop-file"
 
 
-def commands(case, mounted=False, explicit=False):
-    """Yield (command, ordered output substrings). Wait for the prompt after every row."""
+def commands(case, mounted=False, explicit=False, *, unit=0, mountpoint='/hd0'):
+    """Yield (command, expected output substrings); wait for the prompt after every row.
+
+    Expectations are ordered substrings: extra lines (e.g. "Formatting 0..." before a
+    failure, or a "Usage: " prefix) are allowed. unit/mountpoint default to 0 and /hd0;
+    the same rows mean the same on every machine (PC-98 can run unit=1 too).
+    """
     if case == "spelling":
         for args in ("00", "lo4", "0 0", "0 4294967296"):
             yield "format " + args, (USAGE,)
         return
     if case in REJECTION:
-        yield "format 0", ("Format failed: " + REJECTION[case],)
+        yield f"format {unit}", ("Format failed: " + REJECTION[case],)
         return
     if mounted:
-        yield from commands("busy")
-        yield "cat /hd0/old.txt", (OLD,)
-        yield "umount /hd0", ()
+        yield from commands("busy", unit=unit, mountpoint=mountpoint)
+        yield f"cat {mountpoint}/old.txt", (OLD,)
+        yield f"umount {mountpoint}", ()
     args = " 524320" if case == "groups" else (" 4000" if explicit else "")
-    yield "format 0" + args, ("Formatting 0...", "Format complete.")
-    yield "mount /hd0 hd0 ext2", ()
-    yield "cat /hd0/old.txt", ("cat: /hd0/old.txt: No such file or directory",)
-    yield "echo " + NEW + " > /hd0/new.txt", ()
-    yield "cat /hd0/new.txt", (NEW,)
-    yield "umount /hd0", ()
-    yield "mount /hd0 hd0 ext2", ()
-    yield from commands("busy")
-    yield "cat /hd0/new.txt", (NEW,)
-    yield "cp /loop.img /hd0/loop.img", ()
-    yield "losetup /hd0/loop.img 0", ("losetup: lo0 attached: /hd0/loop.img",)
+    yield f"format {unit}" + args, (f"Formatting {unit}...", "Format complete.")
+    yield f"mount {mountpoint} hd{unit} ext2", ()
+    yield f"cat {mountpoint}/old.txt", (f"cat: {mountpoint}/old.txt: No such file or directory",)
+    yield "echo " + NEW + f" > {mountpoint}/new.txt", ()
+    yield f"cat {mountpoint}/new.txt", (NEW,)
+    yield f"umount {mountpoint}", ()
+    yield f"mount {mountpoint} hd{unit} ext2", ()
+    yield from commands("busy", unit=unit, mountpoint=mountpoint)
+    yield f"cat {mountpoint}/new.txt", (NEW,)
+    yield f"cp /loop.img {mountpoint}/loop.img", ()
+    yield f"losetup {mountpoint}/loop.img 0", (f"losetup: lo0 attached: {mountpoint}/loop.img",)
     yield "format lo0", ("Formatting lo0...", "Format complete.")
     yield "mount /loop lo0 ext2", ()
     yield "echo " + LOOP + " > /loop/new.txt", ()
@@ -56,7 +61,7 @@ def commands(case, mounted=False, explicit=False):
     yield "cat /loop/new.txt", (LOOP,)
     yield "umount /loop", ()
     yield "losetup -d 0", ("losetup: lo0 detached",)
-    yield "umount /hd0", ()
+    yield f"umount {mountpoint}", ()
 
 
 def create_pc98(case, path):
