@@ -169,18 +169,22 @@ mutations = [{ id = "missing_translation", config = "core", when = "after_build"
 
 [[check]]
 id = "include_layers"
-ppc_seconds = { core = 12 }
+ppc_seconds = { core = 12, powermac = 1 }
 spec = { path = "docs/design/tools/check_layers.md", section = "9. 構成ごとの include 直辺" }
 subsystem = "infra"
 level = "L0"
-sources = ["build/sources/ownership.mk", "make:kernel"]
+sources = ["build/sources/ownership.mk", "make:kernel", "userland/shell", "build/programs.mk"]
 environment = "linux-cross"
-arch = { x86 = ["pc98"], ppc = ["core"] }
+arch = { x86 = ["pc98"], ppc = ["core", "powermac"] }
 needs = []
 expect = "有効な include 直辺が所有の方向を守る"
-limits = "PC-98 と PowerMac core の C と前処理アセンブリ"
+limits = "PC-98 のカーネル・部品・常駐シェル・sh、PowerMac core・製品構成の C と前処理アセンブリ"
 gates = ["push", "main"]
-mutations = [{ id = "new_nasm_device_edge", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000_io.asm", old = "section .text", new = "section .text\n%include \"sys/arch/x86/kernel/cpu_flags.inc\"", fail = "R5 sys/dev/net/ne2000/ne2000_io.asm -> sys/arch/x86/kernel/cpu_flags.inc" },
+deferred = { ledger = "LAYERS-PPC-PRODUCT", config = "powermac", gates = ["push", "main"] }
+mutations = [{ id = "sqlite_vfs_wrong_cpu", config = "powermac", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "$(KB_VFS).c|共通実装|-", new = "$(KB_VFS).c|CPU固有実装|x86", fail = "powermac R6 build/out/ppc-kboot/sqlite-cache/" },
+ { id = "shell_device_header", config = "pc98", when = "after_build", replace = "userland/shell/cmd_pci.c", old = "sys/include/pci_decode_contract.h", new = "sys/dev/pci/pci_decode.h", fail = "R3 userland/shell/cmd_pci.c -> sys/dev/pci/pci_decode.h" },
+ { id = "generated_owner_conflict", config = "core", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "KB_C := $(C_KERNEL)", new = "KB_C := $(C_KERNEL)\nKB_GENERATED_OWNERS += build/out/build_id.c|CPU固有実装|ppc", fail = "conflicting generated owner build/out/build_id.c" },
+ { id = "new_nasm_device_edge", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000_io.asm", old = "section .text", new = "section .text\n%include \"sys/arch/x86/kernel/cpu_flags.inc\"", fail = "R5 sys/dev/net/ne2000/ne2000_io.asm -> sys/arch/x86/kernel/cpu_flags.inc" },
  { id = "other_component_import_macro", config = "pc98", when = "after_build", replace = "sys/kern/ime/ime.c", old = "#include \"ime.h\"", new = "#include \"ime.h\"\n#include \"sys/platform/pc98/kdebug/generated/kdebug_import_macros.h\"", fail = "private import sys/kern/ime/ime.c" },
  { id = "resident_import_macro", config = "pc98", when = "after_build", replace = "sys/kern/kdebug/kdebug_module.c", old = "#include \"kdebug_imports.h\"", new = "#include \"kdebug_imports.h\"\n#include \"sys/platform/pc98/kdebug/generated/kdebug_import_macros.h\"", fail = "private import sys/kern/kdebug/kdebug_module.c" },
  { id = "wrong_target_import_macro", config = "core", when = "after_build", replace = "sys/kern/machcfg.c", old = "#include \"kprintf.h\"", new = "#include \"kprintf.h\"\n#define KDEBUG_IMPORTS_GENERATED_H\n#include \"sys/platform/pc98/kdebug/generated/kdebug_import_macros.h\"", fail = "private import sys/kern/machcfg.c" },
@@ -188,18 +192,22 @@ mutations = [{ id = "new_nasm_device_edge", config = "pc98", when = "after_build
 
 [[check]]
 id = "link_layers"
-ppc_seconds = { core = 58 }
+ppc_seconds = { core = 58, powermac = 1 }
 spec = { path = "docs/design/tools/check_layers.md", section = "10. 最終リンクの採用とシンボル解決" }
 subsystem = "infra"
 level = "L0"
 sources = ["build/sources/ownership.mk", "make:kernel"]
 environment = "linux-cross"
-arch = { x86 = ["pc98"], ppc = ["core"] }
+arch = { x86 = ["pc98"], ppc = ["core", "powermac"] }
 needs = []
 expect = "最終リンクが対象構成の入力を採用する"
 limits = "書庫・部分リンクの内部は対象外"
 gates = ["push", "main"]
-mutations = [{ id = "wrong_cpu_object", config = "core", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "KB_C := $(C_KERNEL)", new = "KB_C := $(C_KERNEL) sys/arch/x86/kernel/double_fault.c", fail = "incompatible link input sys/arch/x86/kernel/double_fault.c" },
+deferred = { ledger = "LAYERS-PPC-PRODUCT", config = "powermac", gates = ["push", "main"] }
+mutations = [{ id = "pc98_guest_in_product", config = "powermac", when = "after_build", replace = "build/select.mk", old = "C_FEATURES += sys/kern/exec/legacy_guest_absent.c", new = "C_FEATURES += sys/platform/pc98/legacy/guest.c", fail = "incompatible link input sys/platform/pc98/legacy/guest.c" },
+ { id = "generated_input_cpu", config = "pc98", when = "after_build", replace = "build/sources/ownership.mk", old = "OWN_GENERATED += build/out/build_id.c|共通実装|-", new = "OWN_GENERATED += build/out/build_id.c|CPU固有実装|ppc", fail = "incompatible link input build/out/build_id.c" },
+ { id = "chained_objcopy", config = "core", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "KB_C := $(C_KERNEL)", new = "KB_C := $(C_KERNEL)\nKB_GENERATED_OWNERS += $(KB_OUT)/sys/kern/machcfg.o|CPU固有実装|ppc|partial_link $(KB_OUT)/sys/kern/idle_work.o|CPU固有実装|ppc|objcopy|$(KB_OUT)/sys/kern/machcfg.o\n$(KB_OUT)/sys/kern/machcfg.o: $(KB_OUT)/sys/kern/boot_token.o\n\t$(PPC_CROSS_DIR)/bin/powerpc-elf-ld -r $< -o $@\n$(KB_OUT)/sys/kern/idle_work.o: $(KB_OUT)/sys/kern/machcfg.o\n\t$(KB_OBJCOPY) $(KB_OUT)/sys/kern/boot_token.o $@ && echo $< $@", fail = "unknown direct object build/out/ppc-kboot/sys/kern/idle_work.o" },
+ { id = "wrong_cpu_object", config = "core", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "KB_C := $(C_KERNEL)", new = "KB_C := $(C_KERNEL) sys/arch/x86/kernel/double_fault.c", fail = "incompatible link input sys/arch/x86/kernel/double_fault.c" },
  { id = "private_slot_extent", config = "pc98", when = "after_build", replace = "sys/platform/pc98/kdebug/generated/kdebug_imports.h", old = "extern unsigned long kdebug_import_slots[KDEBUG_IMPORT_COUNT];", new = "extern unsigned long kdebug_import_slots[];", fail = "private slot contract" },
  { id = "provider_type", config = "core", when = "after_build", replace = "sys/arch/ppc/arch_cpu.h", old = "u32 ppc_root_current(void);", new = "#if __INCLUDE_LEVEL__ > 1\nunsigned short ppc_root_current(void);\n#else\nu32 ppc_root_current(void);\n#endif", fail = "paging.c -> ppc_root_current -> sys/arch/ppc/kernel_mmu.S" },
  { id = "provider_owner", config = "core", when = "after_build", replace = "build/sources/ownership.mk", old = "OWN_ASM_CONTRACT += sys/arch/ppc/kernel_mmu.S|sys/arch/ppc/arch_cpu.h", new = "OWN_ASM_CONTRACT += sys/arch/ppc/kernel_mmu.S|sys/arch/ppc/arch_io.h", fail = "paging.c -> ppc_root_current -> sys/arch/ppc/kernel_mmu.S" },
@@ -416,18 +424,20 @@ mutations = [{ id = "skip_on_mode_check", config = "pc98", when = "after_build",
 
 [[check]]
 id = "ppc_ata_guest"
-ppc_seconds = { sh = 309 }
+ppc_seconds = { sh = 453 }
 spec = { path = "docs/design/tools/checks/tests_v2.md", section = "PowerMac の ATA ゲスト完了" }
 subsystem = "system"
 level = "L4"
-sources = ["make:all", "make:iso", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_ata", "sys/dev/ata/ide_request.inc", "sys/dev/ata/ide_pio.inc", "sys/dev/ata/ide.c", "sys/platform/powermac/ide_boot.c", "sys/platform/powermac/ide_tree.c", "sys/platform/powermac/platform_ide_bus.h", "sys/dev/ide/device_ide.c", "sys/platform/powermac/ppc_kernel.c", "userland/shell/main.c"]
+sources = ["make:all", "make:iso", "sys/platform/powermac/install_backend.c", "sys/fs/vfs.c", "sys/platform/powermac/partition_view.c", "sys/platform/powermac/root_boot.c", "sys/platform/powermac/platform_install_management.h", "sys/include/install_access.h", "sys/kern/dev/install_management.c", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_ata", "sys/dev/ata/ide_request.inc", "sys/dev/ata/ide_pio.inc", "sys/dev/ata/ide.c", "sys/platform/powermac/ide_boot.c", "sys/platform/powermac/ide_tree.c", "sys/platform/powermac/platform_ide_bus.h", "sys/dev/ide/device_ide.c", "sys/platform/powermac/ppc_kernel.c", "userland/shell/main.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["sh"] }
 needs = []
-expect = "読出し・媒体なし・予約書込み・未予約拒否"
+expect = "読出し・媒体なし・予約書込み・未予約/長さ/owner 拒否時の書込数・RAW_ONLY 再試行・旧ビュー拒否・反復後のヒープ使用量・unit 1 の管理 mount・本人 ACTIVE の復旧 STALE→IO"
 limits = "mac99 IDE 専用 raw"
 gates = ["push", "main"]
-mutations = [{ id = "ata_read_lba", config = "sh", when = "after_build", replace = "sys/dev/ata/ide_request.inc", old = "else rc = ide_read_one(drive, lba, dst);", new = "else rc = ide_read_one(drive, lba == 2047 ? 2046 : lba, dst);", fail = "read 2047 returned sector 2046" }, { id = "ata_write_count", config = "sh", when = "after_build", replace = "sys/dev/ata/ide.c", old = "return ide_request(unit, lba, count, 0, sectors);", new = "for (u32 i=0; i<count; ++i) { int rc=ide_request(unit,lba+i,1,0,(const u8 *)sectors+i*512); if (rc) return rc; } return 0;", fail = "correct payload used two write commands" }]
+mutations = [{ id = "ata_read_lba", config = "sh", when = "after_build", replace = "sys/dev/ata/ide_request.inc", old = "else rc = ide_read_one(drive, lba, dst);", new = "else rc = ide_read_one(drive, lba == 2047 ? 2046 : lba, dst);", fail = "read 2047 returned sector 2046" }, { id = "ata_write_count", config = "sh", when = "after_build", replace = "sys/dev/ata/ide.c", old = "return ide_request(unit, lba, count, 0, sectors);", new = "for (u32 i=0; i<count; ++i) { int rc=ide_request(unit,lba+i,1,0,(const u8 *)sectors+i*512); if (rc) return rc; } return 0;", fail = "correct payload used two write commands" },
+    { id = "ata_mount_hd0_only", config = "sh", when = "after_build", replace = "sys/fs/vfs.c", old = "kstrcmp(dev_name, target)", new = "kstrcmp(dev_name, target) || unit != 0", fail = "write1 ATA failed=mount rc=-9" },
+    { id = "ata_owned_raw_error", config = "sh", when = "after_build", replace = "sys/platform/powermac/install_backend.c", old = "return format_reserved(drv, root, sectors);", new = "return ext2_format_at(drv, root.start_lba, root.sectors);", fail = "write1 owner leaked STALE" }]
 
 [[check]]
 id = "v86_timeout_image"
@@ -730,14 +740,15 @@ id = "gfx2_final_i1"
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L1"
-sources = ["make:kernel", "make:build/out/r1/kernel.elf", "make:build/out/geforce/geforce.elf", "build/sources/order.mk", "build/geforce-module.mk", "tests/support/gfx2_final.py", "tests/support/fixtures/gfx2_final/providers.txt"]
+sources = ["make:kernel", "make:build/out/r1/kernel.elf", "make:build/out/geforce/geforce.elf", "build/kernel-objects.mk", "build/sources/order.mk", "build/geforce-module.mk", "tests/support/gfx2_final.py", "tests/support/fixtures/gfx2_final/providers.txt"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = ["build/out/kernel.elf", "build/out/kernel.map", "build/out/r1/kernel.elf", "build/out/r1/kernel.map", "build/out/geforce/geforce.elf", "build/out/geforce/geforce.map"]
-expect = "I1 の名簿の全記号が配布 ELF で期待した型の強い定義に解決し、対応 map 上で仮実体の入力節の外にある"
+expect = "I1 の名簿の記号は指定像で強い定義に解決する。製品の normal/R1 には表示の写像監査がなく、診断の normal/R1 に実体がある"
 limits = "最終リンクの解決先を検査する。装置動作は別に確認する"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_final_i1_product_audit", config = "pc98", when = "after_build", replace = "build/kernel-objects.mk", old = "ifeq ($(GFX_MEASURE_DIAG_BUILD),1)", new = "ifneq ($(GFX_MEASURE_DIAG_BUILD),0)", fail = "display map audit in product" },
   { id = "gfx2_final_i1_weak_function", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/backend_reg.c", old = "struct gfx2_adapter *gfx2_active(void)", new = "struct gfx2_adapter *omitted_gfx2_active(void)", fail = "provider binding/type gfx2_active" },
   { id = "gfx2_final_i1_weak_data", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/backend_reg.c", old = "struct gfx2_adapter gfx2_adapters[GFX2_MAX_ADAPTERS];", new = "extern struct gfx2_adapter gfx2_adapters[GFX2_MAX_ADAPTERS];", fail = "provider binding/type gfx2_adapters" },
   { id = "gfx2_final_i1_named_only", config = "pc98", when = "after_build", replace = "tests/support/gfx2_final.py", old = "if placeholder[obj]:", new = "if False:", fail = "reader accepted strong placeholder" },
@@ -2628,10 +2639,12 @@ sources = ["sys/platform/pc98/boot_names.c", "sys/platform/pc98/storage/ext2_med
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "ext2 上の像を lo0〜lo3 に装着して format・mount・書込み・umount・再 mount・読戻しが通り、HD と各 loop の mount 数・使用中の拒否・ISO との共存・低ヒープ時の元データ保持・HD 正常系の全要求を照合する。前景 SFS の終了で /host が外れ、再開後も旧 loop の I/O は失敗する。FAT の大小文字別名の二重装着は BUSY"
+expect = "ext2 上の像を lo0〜lo3 に装着して format・mount・書込み・umount・再 mount・読戻しが通り、HD と各 loop の mount 数・使用中の拒否・ISO との共存・低ヒープ時の元データ保持・HD 正常系の全要求を照合する。前景 SFS の終了で /host が外れ、再開後も旧 loop の I/O は失敗する。失効後の sync 失敗は通知して umount・detach・別の像の再装着が通り、有効な FD の sync 失敗は umount を断る。FAT の大小文字別名の二重装着は BUSY"
 limits = "媒体・時計・SFS の通信相手は模型。製品シェルの入口をホストで呼び、ゲスト起動と打鍵は NP21/W の受入で確認する"
 gates = ["push", "main"]
 mutations = [
+    { id = "keep_stale_loop", config = "pc98", when = "after_build", replace = "sys/fs/vfs.c", old = "!vfs_fd_is_stale(loop_dev_get_fd(mounts[i].dev_id))", new = "1", fail = "stale backing recovery" },
+    { id = "discard_live_loop", config = "pc98", when = "after_build", replace = "sys/fs/vfs.c", old = "!vfs_fd_is_stale(loop_dev_get_fd(mounts[i].dev_id))", new = "0", fail = "live backing sync error" },
     { id = "missing_loop_name", config = "pc98", when = "after_build", replace = "sys/platform/pc98/boot_names.c", old = '"lo", VFS_NAME_DIGIT_EXACT', new = '"lx", VFS_NAME_DIGIT_EXACT', fail = "loop name resolution" },
     { id = "count_loop_as_hd", config = "pc98", when = "after_build", replace = "sys/fs/vfs.c", old = "type = VFS_DEV_LOOP;", new = "type = VFS_DEV_HD;", fail = "loop mount count" },
     { id = "allow_mounted_format", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_fmt.c", old = "vfs_dev_mount_count(drive) > 0", new = "vfs_dev_mount_count(drive) > 1", fail = "mounted format" },
@@ -2665,3 +2678,57 @@ mutations = [
  { id = "single_publish_segment", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_seg.c", old = "--copies == 0", new = "1", fail = "published burst lost its second period" },
  { id = "omit_later_skip", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_stream.c", old = "if (lead > 1) *pi_trace.current", new = "if (0) *pi_trace.current", fail = "margin break outcome" },
  { id = "last_pump_gap", config = "pc98", when = "after_build", replace = "userland/diag/sndl_test.c", old = "if (elapsed > max_pump_us) max_pump_us", new = "max_pump_us", fail = "whole-run maximum pump gap" }]
+
+[[check]]
+id = "input_policy_wrapper"
+spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "10.4 実装順と受渡し" }
+subsystem = "input"
+level = "L1"
+sources = ["userland/lib/input/libos32input_policy.h", "sdk/include/os32/os32_kapi_generated.h", "sdk/include/os32/os32_kapi_shared.h", "sdk/include/os32/os32_kbd_policy.h", "tests/support/fixtures/input_policy/wrapper.c", "tests/support/fixtures/input_policy/entry.S"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"], ppc = ["link-sh"] }
+needs = []
+expect = "v92 の九口が slot 340〜348 を各一回呼ぶ。正常・不正引数とも値とポインタを保持し、件数と負のエラーをそのまま返す"
+limits = "32 ビットの記録用 provider で引渡しを観測。実 provider の検査順と出力は input_policy_abi が扱う"
+gates = ["push", "main"]
+mutations = [
+    { id = "end_as_begin", config = "pc98", when = "after_build", replace = "userland/lib/input/libos32input_policy.h", old = "return api->kbd_policy_command_end();", new = "return api->kbd_policy_command_begin();", fail = "policy forwarding mismatch" },
+    { id = "reject_large_read", config = "link-sh", when = "after_build", replace = "userland/lib/input/libos32input_policy.h", old = "return api->kbd_policy_key_read(out, max);", new = "return max > 128 ? OS32_ERR_INVAL : api->kbd_policy_key_read(out, max);", fail = "policy forwarding mismatch" },
+    { id = "discard_result", config = "pc98", when = "after_build", replace = "userland/lib/input/libos32input_policy.h", old = "return api->kbd_policy_reset();", new = "api->kbd_policy_reset(); return 0;", fail = "policy forwarding mismatch" }
+]
+
+[[check]]
+id = "ext2_format_shell"
+ppc_seconds = { powermac = 431 }
+spec = { path = "docs/decisions/fs/EXT2_MEDIUM_RESOLVE_DESIGN.md", section = "4. §8 シェル受入と境界" }
+subsystem = "system"
+level = "L4"
+sources = ["make:iso", "tests/support/ppc_vm.py", "tests/support/ext2_format_shell.py", "sys/platform/powermac/install_backend.c", "sys/platform/powermac/loop_boot.c", "sys/fs/ext2/ext2_fmt.c", "userland/shell/cmd_sys.c"]
+environment = "qemu-ppc"
+arch = { ppc = ["powermac"] }
+needs = []
+expect = "製品シェルで HD と LOOP の初期化・再マウント・内容・初期化の範囲を照合し、区画表と範囲外を保つ"
+limits = "mac99 の使い捨て IDE 像。既定長・明示長・グループ上限の単一 HD を対象とする。GUI 端末の case は PowerMac の製品 root に GUI 端末が入るまで対象外 (ARCH_COMPAT_CONTRACT §9)"
+gates = ["push", "main"]
+mutations = [
+  { id = "ppc_fmt_deny_approved", config = "powermac", when = "after_build", replace = "sys/platform/powermac/install_backend.c", old = "if (state != AVAILABLE && state != RAW_ONLY) return EXT2_ERR_BUSY;", new = "if (state != RAW_ONLY) return EXT2_ERR_BUSY;", fail = "format 0: missing Format complete." },
+  { id = "ppc_fmt_ignore_root_cap", config = "powermac", when = "after_build", replace = "sys/platform/powermac/install_backend.c", old = "if (sectors > root.sectors) sectors = root.sectors;", new = "(void)0;", fail = "format 0 4000: missing Format complete." },
+  { id = "ppc_fmt_ignore_group_cap", config = "powermac", when = "after_build", replace = "sys/platform/powermac/install_backend.c", old = "if (sectors > group_limit) sectors = group_limit;", new = "(void)group_limit;", fail = "format 0 524320: missing Format complete." },
+]
+
+[[check]]
+id = "ext2_format_shell_more"
+ppc_seconds = { powermac = 421 }
+spec = { path = "docs/decisions/fs/EXT2_MEDIUM_RESOLVE_DESIGN.md", section = "4. §8 シェル受入と境界" }
+subsystem = "system"
+level = "L4"
+sources = ["tests/system/ext2_format_shell.py", "make:iso", "tests/support/ppc_vm.py", "tests/support/ext2_format_shell.py", "sys/platform/powermac/install_backend.c", "sys/platform/powermac/loop_boot.c", "sys/fs/ext2/ext2_fmt.c", "userland/shell/cmd_sys.c"]
+environment = "qemu-ppc"
+arch = { ppc = ["powermac"] }
+needs = []
+expect = "製品シェルで HD と LOOP の初期化・再マウント・内容、未承認区画・長さ・使用中・綴りの拒否と物理 unit の選択を照合し、区画表と範囲外を保つ"
+limits = "mac99 の使い捨て IDE 像。物理 unit 1 の対象外 unit の mount、別名 mount、HDD 起動を含む。GUI 端末の case は PowerMac の製品 root に GUI 端末が入るまで対象外 (ARCH_COMPAT_CONTRACT §9)"
+gates = ["push", "main"]
+mutations = [
+  { id = "ppc_fmt_skip_loop", config = "powermac", when = "after_build", replace = "sys/platform/powermac/loop_boot.c", old = "    ext2_medium_register(EXT2_MEDIUM_LOOP, &ext2_medium_loop_ops);", new = "    (void)0;", fail = "format lo0: missing Format complete." },
+]

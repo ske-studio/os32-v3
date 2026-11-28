@@ -22,6 +22,9 @@ i32 kdebug_call(u32 op, void *buf, u32 size)
 #ifdef INPUT_MEASURE_DIAG
     if (op == INPUT_MEASURE_USB || op == INPUT_MEASURE_FG1) return OS32_ERR_INVAL;
 #endif
+#ifdef GFX_MEASURE_DIAG
+    if (op == GFX_MAP_AUDIT_DONE) return OS32_ERR_INVAL;
+#endif
     if (op == GFX_TRACE_EVENT || op == GFX_TRACE_POLICY) return OS32_ERR_INVAL; /* kernel observation only */
 #ifdef PCM_E4_DIAG
     if (op == PCM_E4_OP_RUN) {

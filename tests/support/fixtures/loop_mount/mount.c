@@ -85,6 +85,13 @@ int bootinfo_part_geom(int drv, u16 *heads, u16 *spt)
 u32 ext2_current_time(void) { return 12345; }
 void kprintf(u8 attr, const char *fmt, ...) {}
 
+int discard_messages;
+void console_printf(u8 attr, const char *fmt, ...)
+{
+    if (!kstrcmp(fmt, "umount: %s: backing file lost, discarded unwritten changes\n"))
+        discard_messages++;
+}
+
 extern int shell_loop_lifecycle(char *image);
 
 /* Keep less than one bitmap block available on the mounted loop. */

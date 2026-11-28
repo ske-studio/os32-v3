@@ -213,8 +213,9 @@ int vfs_dev_parse(const char *name, int *dev_type, int *dev_id);
 int  vfs_mount(const char *prefix, const char *dev_name, const char *fstype);
 void vfs_umount(const char *prefix);
 /* 戻り値つきのアンマウント (KAPI sys_umount_checked、v64、票 TASK_HDD_INSTALL
- * §1-v3 N6)。**先に FS の sync を呼び、失敗したらアンマウントしない**。
- *   VFS_OK           … 書き戻してアンマウントした
+ * §1-v3 N6)。先に FS の sync を呼ぶ。loop の像の FD が失効済みなら、
+ * sync 失敗を端末で知らせ、未書込みの変更を捨てて VFS_OK を返す。
+ *   VFS_OK           … 書き戻して (失効した loop は捨てて) アンマウントした
  *   VFS_ERR_BUSY     … ルート、または loop の像の FD を保持している
  *   VFS_ERR_NOTFOUND … その prefix はマウントされていない
  *   VFS_ERR_INVAL    … prefix が NULL

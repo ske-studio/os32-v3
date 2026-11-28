@@ -495,11 +495,6 @@ __attribute__((weak)) int gfx2_cpu_visible(const struct gfx2_surf * a0)
     (void)a0;
     return 0;
 }
-__attribute__((weak)) int gfx2_map_audit(const struct addrspace * a0)
-{
-    (void)a0;
-    return 0;
-}
 __attribute__((weak)) int gfx2_sysmem_alloc(struct gfx2_surf * a0, u32 owner)
 {
     (void)a0;

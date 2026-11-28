@@ -63,13 +63,13 @@
     },
     {
       "symbol": "pci_bar_base",
-      "source": "sys/dev/pci/pci_decode.h",
+      "source": "sys/include/pci_decode_contract.h",
       "context": "normal",
       "irq": false
     },
     {
       "symbol": "pci_bar_kind",
-      "source": "sys/dev/pci/pci_decode.h",
+      "source": "sys/include/pci_decode_contract.h",
       "context": "normal",
       "irq": false
     },

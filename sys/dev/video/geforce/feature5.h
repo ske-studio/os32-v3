@@ -17,12 +17,7 @@ typedef long long i64;
 #define GF5_SENSOR_INTERVAL_US 1000000U /* Guard design §5: one second. */
 #define GF5_HEAT_COOL_SAMPLES 3U /* Guard design §6: consecutive cool samples. */
 
-enum gf5_rc {
-    GF5_OK=0, GF5_EINVAL=-501, GF5_ENOTSUP=-502, GF5_EBIOS=-503,
-    GF5_ERANGE=-504, GF5_EBUSY=-505, GF5_ETIME=-506, GF5_EIO=-507,
-    GF5_ENOMEM=-508, GF5_ESTATE=-509,
-    GF5_ENODEV=-510 /* Decoded table/wiring confirms component absence only. */
-};
+#include "gf5_result_contract.h"
 struct gf5_clock { u32 core_khz, shader_khz, mem_khz; };
 /* OS32 boot-return extension: retain raw core control/coefficient, shader
  * control and mux, rather than solving again from rounded frequencies.

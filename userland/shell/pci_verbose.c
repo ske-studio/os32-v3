@@ -9,7 +9,7 @@
 /* ======================================================================== */
 
 #include "pci_verbose.h"
-#include "sys/dev/pci/pci_decode.h"
+#include "sys/include/pci_decode_contract.h"
 
 /* 行の番号 (idx)。BAR は PV_BAR0 + n。 */
 #define PV_ID        0
