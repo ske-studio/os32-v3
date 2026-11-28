@@ -510,6 +510,7 @@ expect = "IRQ12 の共有配送と従来の IRQ 線、SOFT の文脈・入力・
 limits = "実スタブ本体を実行。特権命令・ゲストフレーム・PIC は模型"
 gates = ["push", "main"]
 mutations = [
+ { id = "stop_on_reset_error", config = "pc98", when = "after_build", replace = "userland/lib/snd/sndreset.h", old = "if (rc && !first_error) first_error = rc;", new = "if (rc) return rc;", fail = "FM reset after PCM open error" },
  { id = "skip_pcm_reset", config = "pc98", when = "after_build", replace = "userland/lib/snd/sndreset.h", old = "if (info.kind == SND2_KIND_PCM_OUT)", new = "if (0)", fail = "PCM-only reset" },
  { id = "unbounded_irq0", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = " && v86_session.delivered < 10", new = " && 1", fail = "bounded IRQ0 backlog" },
  { id = "ignore_poll_fault", config = "pc98", when = "after_build", replace = "userland/cmds/v86.c", old = "if (ex.reason == V86S_END || ex.reason == V86S_FAULT) {", new = "if (ex.reason == V86S_END) {", fail = "poll timeout result" },

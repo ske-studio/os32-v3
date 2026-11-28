@@ -10,11 +10,14 @@ static i32 yield(void) { ++yields; return 0; }
 static int begin_rc, open_rc, exit_code, running, stream, ends, fallback, pumps, turns, keys;
 static int poll_timeout, polled_end, close_rc, drains;
 static int resets, fallback_reason = 1;
-static int device_count = 1, pcm_only, pcm_stops;
+static int device_count = 1, pcm_first, pcm_stops, pcm_open_rc;
+static u32 pcm_flags = SND2_DEV_READY;
 static int count(void) { return device_count; }
 static int info(u32 i, SND2_DevInfo *out)
 {
-    *out = (SND2_DevInfo){.kind = pcm_only ? SND2_KIND_PCM_OUT : SND2_KIND_FM, .dev = 16};
+    int pcm = pcm_first && i == 0;
+    *out = (SND2_DevInfo){.kind = pcm ? SND2_KIND_PCM_OUT : SND2_KIND_FM,
+                          .flags = pcm ? pcm_flags : SND2_DEV_READY, .dev = pcm ? 1 : 16};
     return 0;
 }
 static int pcm_caps(u32 dev, SND2_Caps *out, u32 size)
@@ -24,7 +27,8 @@ static int pcm_caps(u32 dev, SND2_Caps *out, u32 size)
 }
 static int pcm_open_stream(const SND2_StreamDesc *desc, u32 *id)
 {
-    check(desc->dev == 16 && desc->fmt.rate == 44100, "PCM reset format");
+    check(desc->dev == 1 && desc->fmt.rate == 44100, "PCM reset format");
+    if (pcm_open_rc) return pcm_open_rc;
     *id = 42;
     return 0;
 }
@@ -171,8 +175,17 @@ void _start(void)
     table.snd2_caps = pcm_caps;
     table.snd2_stream_open = pcm_open_stream;
     table.snd2_stream_close = pcm_close_stream;
-    pcm_only = 1;
+    pcm_first = 1;
     check(!sndreset_hardware(&table) && pcm_stops == 1, "PCM-only reset");
+    pcm_open_rc = OS32_ERR_IO;
+    device_count = 2;
+    check(sndreset_hardware(&table) == OS32_ERR_IO && resets == 5 && pcm_stops == 1,
+          "FM reset after PCM open error");
+    device_count = 1;
+    pcm_flags = SND2_DEV_READY | SND2_DEV_FAULTED;
+    check(sndreset_hardware(&table) == OS32_ERR_NOTFOUND, "skip faulted PCM");
+    pcm_flags = 0;
+    check(sndreset_hardware(&table) == OS32_ERR_NOTFOUND, "skip unready PCM");
     device_count = 0;
     check(sndreset_hardware(&table) == OS32_ERR_NOTFOUND, "empty sound registry");
     passed();
