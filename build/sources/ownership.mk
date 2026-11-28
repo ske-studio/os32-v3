@@ -1344,3 +1344,5 @@ OWN_ASM_CONTRACT += sys/arch/ppc/sqlite_stack_ppc.S|sys/include/sqlite_stack_con
 OWN_FILE += tests/support/fixtures/ppc_link/second.c|開発・検査用実装|-
 OWN_FILE += tests/support/fixtures/shell_switch/gate.c|開発・検査用実装|-
 OWN_FILE += tests/system/shell_switch_gate.py|開発・検査用実装|-
+OWN_CONTRACT += sys/hal/net/link_platform.h|common
+OWN_CONTRACT += sys/include/osri_view_contract.h|common

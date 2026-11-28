@@ -1,5 +1,6 @@
 /* Synchronous OSRI owner. The backend owns hardware and plan restoration. */
 #include "gfx_osri_view.h"
+#include "osri_view_contract.h"
 #include "gfx_osri.h"
 #include "../../../hal/gfx/gfx_internal.h"
 #include "gfx_hal.h"
