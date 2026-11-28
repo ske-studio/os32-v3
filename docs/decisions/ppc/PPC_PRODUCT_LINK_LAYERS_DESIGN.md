@@ -278,3 +278,8 @@ ownership.mk を共有するため本線 wt/layers を先に取り込み、PPC �
 ## 段 E1 の実装で設計者が決めたこと
 
 - InstTarget を inst_target.h に置き、機種ごとに形の異なる HdprepGeom・HdprepPlan は両契約から既存の platform_install_layout.h を通じて使う。
+
+## 段 E2 の実装で設計者が決めたこと
+
+- V86 セッションの 4 slot は整数を返すため、absent_result の既存の NOSYS を使う。
+- PC-98 が使う V86 の弱実装は C_COMMON_PC98_PENDING で選び、既存の order.mk によるリンク順を保つ。

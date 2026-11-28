@@ -259,11 +259,40 @@ def verify_metadata_scope():
             raise Failure("second ELF accepted the first ELF's import provider")
 
 
+def verify_crt_resolution():
+    from unittest.mock import patch
+
+    inventory = layer_inventory("powermac")
+    reader = "sdk/crt/ppc/start.c"
+    for definition, provider in (("W", "sdk/crt/syscalls.c"), ("T", reader), ("U", None)):
+        objects = {"reader.o": (reader, [])}
+        tables = {"app.elf": {"open": definition}}
+        edges = []
+        if provider:
+            objects["provider.o"] = (provider, [])
+            tables["provider.o"] = {"open": definition}
+            edges.append(("app.elf", "reader.o", "open", "provider.o"))
+        links = {"app.elf": list(objects)}
+        with patch.multiple(sys.modules[__name__], layer_inventory=lambda _: inventory,
+                            recipes=lambda _: (objects, links), check_inputs=lambda *args: None,
+                            commands=lambda _: [], private_imports=lambda *args: [],
+                            references=lambda *args: edges, symbols=tables.__getitem__):
+            try:
+                verify("powermac")
+            except Failure as exc:
+                if provider or str(exc) != "powermac app.elf: unresolved open (U)":
+                    raise
+            else:
+                if not provider:
+                    raise Failure("accepted unresolved CRT reference")
+
+
 def verify_config(config):
     verify(config)
-    # Host-only scene; runs with the pc98 job, which has the cross tools this check declares.
+    # Host-only scenes; run with the pc98 job, which has the cross tools this check declares.
     if config == "pc98":
         verify_metadata_scope()
+        verify_crt_resolution()
 
 
 if __name__ == "__main__":
