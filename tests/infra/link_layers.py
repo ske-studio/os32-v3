@@ -3,6 +3,7 @@ import sys
 import json
 import os
 import re
+import shlex
 import subprocess
 from functools import lru_cache
 
@@ -10,12 +11,28 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.infra.include_layers import rule, target_wrong
 from tests.support.link_symbols import data_declarations, declarations, references, symbols
 from tests.support.media import Failure, main
-from tests.support.product import build, commands, declared_sources, layer_inventory, private_imports, recipes
+from tests.support.product import build, commands, declared_sources, layer_inventory, private_imports, recipe_lines, recipes
 
 
 def check_inputs(config, inventory, objects, links):
     selected = declared_sources(inventory, config)
     indirect = {out for out, args in commands(config) if "-r" in args}
+    generated = inventory.tables["OWN_GENERATED"]
+    for line in recipe_lines(config):
+        if "-objcopy " not in line:
+            continue
+        args = shlex.split(line)
+        if len(args) < 3 or not Path(args[0]).name.endswith("-elf-objcopy"):
+            continue
+        raw, obj = args[-2:]
+        declaration = generated.get(obj, [])
+        if declaration[2:] != ["objcopy", raw]:
+            continue
+        owner = dict(zip(("kind", "target"), declaration[:2]))
+        if (raw in indirect and Path(raw).is_file()
+                and generated.get(raw) == [*declaration[:2], "partial_link"]
+                and not target_wrong(config, owner)):
+            indirect.add(obj)
     for output, inputs in links.items():
         for obj in inputs:
             if obj not in objects:

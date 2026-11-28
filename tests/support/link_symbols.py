@@ -14,6 +14,11 @@ def references(config, links, folder):
         args = original.copy()
         index = args.index("-o")
         dest = folder / Path(output).name
+        if "tools/ppc/root_pair.py" in args[:index]:
+            separator = args.index("--")
+            if args[separator - 1] != output:
+                raise OSError(f"{output} mismatched root pair link output")
+            args[separator - 1] = str(dest)
         args[index + 1] = str(dest)
         mapfile = dest.with_suffix(".cref")
         gcc = any(x.endswith("-elf-gcc") for x in args)

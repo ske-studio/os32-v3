@@ -140,6 +140,8 @@ KB_SF_INC := $(KB_OUT)/gen/softfloat
 KB_SF_HEADERS := $(addprefix $(KB_SF_INC)/,platform.h primitiveTypes.h softfloat_types.h)
 KB_GENERATED_OWNERS := $(foreach h,$(sort $(KB_SF_HEADERS) $(KB_SF_HEADERS:$(KB_OUT)/%=$(KB_BODY_OUT)/%)),$(h)|CPU固有実装|ppc|ordinary)
 KB_GENERATED_OWNERS += $(KB_VFS).c|共通実装|-
+KB_GENERATED_OWNERS += $(KB_GROUP).raw.o|CPU固有実装|ppc|partial_link
+KB_GENERATED_OWNERS += $(KB_GROUP).o|CPU固有実装|ppc|objcopy|$(KB_GROUP).raw.o
 $(KB_SF_INC)/%.h: lib/softfloat/%.h
 	@mkdir -p $(@D)
 	sed 's/^#define LITTLEENDIAN 1$$/#undef LITTLEENDIAN/' $< > $@
@@ -387,6 +389,9 @@ $(KB_OUT)/kdebug.bin: $(KB_OUT)/kdebug.elf $(KB_DIAG_METADATA) tools/mkmod.py to
 
 
 include build/ppc-user.mk
+ifneq ($(KB_SH_OUT),)
+KB_GENERATED_OWNERS += $(KB_SH_OUT)/crt0-stamped.S|CPU固有実装|ppc
+endif
 
 # root の像に入るユーザーのバイナリ。この make の規則 (build/ppc-user.mk、置き場 PPC_USER_OUT) が像の置き場
 # KB_SH_OUT に出すなら、そのまま組む。置き場が違う時 (link の像は置き場と profile が別) は、置き場と profile を
