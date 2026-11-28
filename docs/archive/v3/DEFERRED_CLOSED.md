@@ -617,4 +617,12 @@ X-2 の前半 (e8a の RO 日本語) は `accept_e11/RESULT.md` の GUI 日本�
 
 - V86-B-TIMEOUT — pc98emu req77（製品 cafe6ce、試験像 466f6f0ed）。2 回とも 327.3 秒で v86_ticks=30000、reason=4、loop_slots[0].in_use=0、その後 ver 正常。証跡 pc98emu の ~/art/req77/。
 - PPC-BOOT-DEC-RATE-LOAD (2026-11-27 完了)。ホスト負荷下の 7455 が起動中に dec_rate で停止。QEMU の起動時 DEC 処理速度。変更前の負荷下 40 回で dec_rate の再現は 0 件、うち 1 回は OpenBIOS で期限切れ。PowerPC の PM。8 ms の始点・終点対照は旧式で停止、新式で READY。三故障は両 CPU で固有 RED。変更後の負荷下 (link-sh と shell は同じ kboot-link-sh の ELF・同じ到達印を構成名ごとに) link-sh・shell は各 20/20 回全到達。証跡 ~/os32-tmp/run/ppc-decrate-impl/accept/{manifest.json,load-manifest.json,probes.log}
+
+## LAYERS-PPC-PRODUCT (2026-11-28)
+
+PowerMac 製品構成の include・link・弱シンボル違反は各 0 件。両検査の正常対照が通り、製品変異は全 18 件で期待診断を検出した。push・main の延期を解除。証拠は `~/os32-tmp/run/ppc-lk-reg/`。
+
+| ID | 何を | 確かめ方 | 延期理由 | 担当 | 解除条件 |
+|---|---|---|---|---|---|
+| LAYERS-PPC-PRODUCT | include_layers・link_layers の powermac 製品構成（push・main の正常対照と変異）。**DEFERRED での登録は本線 PM の決定 (2026-11-28)** — 製品構成は今まで登録外で、登録して違反を見えるようにした | 両検査を powermac で変異込みで実行 | 共通シェルから wire ヘッダへの R3 が10辺。リンクは SQLite 部分リンクの由来確認後、カーネル・シェル・インストーラで層を越す参照と弱シンボルの契約が未解決 | 本線・PowerPC の PM | 本線の共通シェルの R3 10 辺の修正が main に入り、[PowerMac 製品構成のリンク境界](../../decisions/ppc/PPC_PRODUCT_LINK_LAYERS_DESIGN.md) の段が完了して製品構成の include_layers・link_layers の DEFERRED を両方解除したとき |
 - SND-EAR-1130 (2026-11-29 完了)。ユーザーが耳で確認。本線の NP21/W (rev108β1、窓 2): fmtone は途切れなし、sndl_test soft の伸び縮みは clk_mult=204 で出て 100 で消えた (U33 追記で常用を 100 に)。実機 Ra266 (2967c0c、ノートの観測ページで遠隔): fmtone・sndl_test soft の FM が 2 回とも同じように鳴った、sndl_test soft と wave 30 秒は underrun 0・PASS。rev105 との聴き比べはユーザーの判断で省いた。証跡はノートの ~/os32-tmp/evidence/2026-11-29/sound-2967c0c/。

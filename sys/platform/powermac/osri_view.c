@@ -1,4 +1,5 @@
 #include "gfx_hal.h"
+#include "osri_view_contract.h"
 #include "sys/kern/gfx/osri/gfx_osri.h"
 #include "sys/kern/gfx/osri/gfx_osri_view_internal.h"
 #include "sys/dev/video/of_fb/backend_of_fb.h"

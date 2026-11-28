@@ -698,16 +698,12 @@ for slot, api in enumerate(data["api"]):
         continue
     absent = TARGET == "ppc-powermac" and name in ABSENT_PROVIDER_SLOTS
     optional_loop = TARGET == "ppc-powermac" and name in ("loop_attach", "loop_detach", "loop_status")
-    if absent or optional_loop:
-        if not absent:
-            c_content += "#if defined(OS32_FEATURE_LOOP) && !OS32_FEATURE_LOOP\n"
+    if optional_loop:
+        c_content += "#if defined(OS32_FEATURE_LOOP) && !OS32_FEATURE_LOOP\n"
         for arg in get_arg_names(api.get("args", [])):
             c_content += f"    (void){arg};\n"
         if ret != "void":
             c_content += f"    return ({ret}){absent_result(api)};\n"
-        if absent:
-            c_content += "}\n\n"
-            continue
         c_content += "#else\n"
     optional_db = TARGET == "ppc-powermac" and name.startswith("db_")
     if optional_db:
@@ -719,6 +715,13 @@ for slot, api in enumerate(data["api"]):
     c_content += f"    KAPI_HIT({slot});\n"
     c_content += argument_guard_c(api)
 
+    if absent:
+        for arg in get_arg_names(api.get("args", [])):
+            c_content += f"    (void){arg};\n"
+        if ret != "void":
+            c_content += f"    return ({ret}){absent_result(api)};\n"
+        c_content += "}\n\n"
+        continue
     if "body" in api:
         lines = api["body"].split("\n")
         for line in lines:
