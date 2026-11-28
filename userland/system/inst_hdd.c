@@ -27,12 +27,12 @@ static void ih_refuse(KernelAPI *api, int code)
 static int ih_check_mounts(KernelAPI *api, InstTarget *t)
 {
     const char *rootdev;
-    int rc, root_hd0;
+    int rc, root_target;
 
     rootdev = api->vfs_devname("/");
-    root_hd0 = (rootdev && ih_streq(rootdev, hdprep_device_name(t->plan.drive))) ? 1 : 0;
+    root_target = (rootdev && ih_streq(rootdev, hdprep_device_name(t->plan.drive))) ? 1 : 0;
     t->mounts = api->dev_mount_count(t->plan.drive);
-    rc = hdprep_check_mounts(t->mounts, root_hd0);
+    rc = hdprep_check_mounts(t->mounts, root_target);
     if (rc < 0) { ih_refuse(api, rc); return rc; }
     t->umount_hd0 = 0;
     if (t->mounts > 0) {

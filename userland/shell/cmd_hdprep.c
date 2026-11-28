@@ -112,7 +112,7 @@ static int cmd_hdprep(int argc, char **argv)
     HdprepGeom g;
     HdprepPlan p;
     unsigned long mb;
-    int rc, mounts, root_hd0;
+    int rc, mounts, root_target;
     const char *rootdev;
 
     if (argc > 2) {
@@ -126,9 +126,9 @@ static int cmd_hdprep(int argc, char **argv)
 
     /* ---- 1. マウント ---- */
     rootdev = g_api->vfs_devname("/");
-    root_hd0 = (rootdev && hp_streq(rootdev, hdprep_device_name(g.drive))) ? 1 : 0;
+    root_target = (rootdev && hp_streq(rootdev, hdprep_device_name(g.drive))) ? 1 : 0;
     mounts = g_api->dev_mount_count(g.drive);
-    rc = hdprep_check_mounts(mounts, root_hd0);
+    rc = hdprep_check_mounts(mounts, root_target);
     if (rc < 0) { platform_hdprep_refuse(g_api, rc); return SH_STATUS_ERROR; }
 
     /* ---- 計画と表示 ---- */
@@ -148,7 +148,11 @@ static int cmd_hdprep(int argc, char **argv)
 
     /* ---- 4. アンマウント (書く前の最後の検査) ---- */
     if (rc == HDPREP_NEED_UMOUNT) {
-        if (g_api->sys_is_mounted(HDPREP_MOUNT_POINT)) {
+        const char *mdev = g_api->sys_is_mounted(HDPREP_MOUNT_POINT) ?
+                           g_api->vfs_devname(HDPREP_MOUNT_POINT) : 0;
+        /* /hd0 holds the selected drive only; leave an unrelated mount alone
+         * and let the count below refuse. */
+        if (mdev && hp_streq(mdev, hdprep_device_name(p.drive))) {
             int urc = g_api->sys_umount_checked(HDPREP_MOUNT_POINT);
             if (urc < 0) {
                 g_api->kprintf(ATTR_RED,
