@@ -4,6 +4,8 @@
 #include "install_medium.h"
 
 #if OS32_FEATURE_IDE
+#define PLATFORM_INSTALL_FORMAT_HD 1
+int platform_install_format_hd(int drv, u32 sectors);
 #define PLATFORM_INSTALL_VIEW_WRITE_AUTH 1
 const struct install_medium *platform_install_medium(void);
 #else

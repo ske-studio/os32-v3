@@ -14,7 +14,7 @@ from tests.support.ppc_fixture import FIXTURE, diagnostic_media
 from tests.support.ppc_vm import guest, guest_args
 
 CPUS = ("7450", "7455")
-CASES = ("normal", "absent", "write", "deny")
+CASES = ("normal", "absent", "write", "write1", "deny")
 ROOT = 16448
 READ_FAULT = "read 2047 returned sector 2046"
 WRITE_FAULT = "correct payload used two write commands"
@@ -86,6 +86,14 @@ def observe(case, directory, initial):
         if case == "deny":
             expect("unreserved=-17,-17 child=73 provider_calls=0")
         else:
+            expect("free=-17 writes=0")
+            expect("active=-17,-10 other=-17,-17 writes=0")
+            expect("stale=1 writes=0")
+            expect("retry=0 heap=stable")
+            if case == "write1":
+                identity_fault = alternate("identity=-1", "identity=-11", "owner leaked STALE")
+                if identity_fault:
+                    return identity_fault
             metadata = raw[:2048] + raw[ROOT*512:]
             expect(f"metadata={zlib.crc32(metadata):08x}")
             expected[:2048] = raw[:2048]
@@ -112,7 +120,7 @@ def boot(cpu, case, media, disk, version):
     if case != "absent":
         raw = directory / "disk.raw"
         raw.write_bytes(disk)
-        devices.extend(["-drive", f"file={raw},if=ide,index=0,format=raw,cache=writethrough"])
+        devices.extend(["-drive", f"file={raw},if=ide,index={int(case == 'write1')},format=raw,cache=writethrough"])
     started = time.monotonic()
     try:
         (directory / "boot.json").write_text(json.dumps(dict(
@@ -120,7 +128,7 @@ def boot(cpu, case, media, disk, version):
                 attempt=os.getenv("GITHUB_RUN_ATTEMPT"), cpu=cpu, case=case,
                 origin=started, qemu=version, iso=str(iso), argv=guest_args(iso, cpu, directory, devices))))
         with (directory / "qemu-stderr.log").open("wb") as stderr, guest(
-                iso, cpu, directory, devices=devices, deadline=started + 90, stderr=stderr) as vm:
+                iso, cpu, directory, devices=devices, deadline=started + (300 if case.startswith("write") else 90), stderr=stderr) as vm:
             vm.wait(lambda output: None if "ATA done" in output.splitlines() else "ATA done")
             vm.diagnose()
         fault = observe(case, directory, disk)
@@ -138,8 +146,8 @@ def verify():
     blank = bytes((ROOT + 4000)*512)
     with ThreadPoolExecutor(max_workers=2) as pool:
         jobs = {(cpu, case): pool.submit(boot, cpu, case,
-                media["read" if case in ("normal", "absent") else case],
-                blank if case == "write" else disk, version)
+                media["read" if case in ("normal", "absent") else "write" if case == "write1" else case],
+                blank if case.startswith("write") else disk, version)
                 for case in CASES for cpu in CPUS}
         results = {key: job.result() for key, job in jobs.items()}
     for status in (2, 1):
@@ -149,14 +157,16 @@ def verify():
                 return status
     faults = {key: reason for key, (_, reason) in results.items() if reason}
     if faults:
-        for fault, case in ((READ_FAULT, "normal"), (WRITE_FAULT, "write")):
-            if faults == {(cpu, case): fault for cpu in CPUS}:
+        for fault, case in ((READ_FAULT, "normal"), (WRITE_FAULT, "write"),
+                            ("owner leaked STALE", "write1")):
+            cases = (case, "write1") if case == "write" else (case,)
+            if faults == {(cpu, c): fault for cpu in CPUS for c in cases}:
                 print(f"{CPUS[0]}/{case} {fault}")
                 return 1
         cpu, case = next(iter(faults))
         print(f"{cpu}/{case} inconsistent ATA observations across CPUs or stimuli")
         return 1
-    print("ATA guest passed all eight boots")
+    print("ATA guest passed all ten boots")
     return 0
 
 

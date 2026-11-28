@@ -74,10 +74,17 @@ void ata_wait_probe(void)
         target = directory / "ide_pio.inc"
         target.write_text(edit(pio, site, "    if (src) ++ata_commands;\n" + site))
         copies[target.name] = hashlib.sha256(target.read_bytes()).hexdigest()
-        source = "unsigned ata_commands;\n" + source
+        source = "unsigned ata_commands;\nint ata_changed_identity;\n" + source
+        source = edit(source, "int ide_install_flush(u32 unit)\n{",
+                      "int ide_install_flush(u32 unit)\n{\n    if (ata_changed_identity) return IDE_ERR_IO;")
+        source = edit(source, "    return rc;\n}\n\nint ide_install_read(",
+                      "    if (!rc && ata_changed_identity) serial[0] ^= 1;\n"
+                      "    return rc;\n}\n\nint ide_install_read(")
         boot = PM / "ppc_kernel.c"
         report = (FIXTURE / "write.inc").read_text()
         adapter = edit(boot.read_text(), "void platform_boot_run", report + "\nvoid platform_boot_run")
+        adapter = "static unsigned char *ata_heap_base;\n" + edit(
+            adapter, "    int heap_ok = heap", "    if (heap) ata_heap_base = (u8 *)heap - BLK_HDR_SIZE;\n    int heap_ok = heap")
         adapter = edit(adapter, "        pm_exec_boot();", r'''        pm_exec_boot();
         kprintf(7, "ATA shell=%d\r\n", exec_run("/sys/shell.bin"));
         kprintf(7, "ATA done\r\n");

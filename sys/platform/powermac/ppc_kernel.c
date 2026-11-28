@@ -517,12 +517,12 @@ void platform_boot_services(void)
         if (rc) {
             kprintf(KBOOT_ATTR, "HDD root unit=%d partition=%u select rc=%d\r\n",
                     pm_root_unit, pm_root_partition, rc);
-            kboot_stop("hd0 select");
+            kboot_stop("HDD select");
         }
         rc = pm_root_boot(0, &registered);
         if (rc) {
-            kprintf(KBOOT_ATTR, "HDD root hd0 mount/path rc=%d\r\n", rc);
-            kboot_stop("hd0 root");
+            kprintf(KBOOT_ATTR, "HDD root hd%d mount/path rc=%d\r\n", pm_root_unit, rc);
+            kboot_stop("HDD root");
         }
 #if OS32_HOOK_IME
 #if PM_PRODUCT_BOOT

@@ -7,7 +7,6 @@
 #include "kstring.h"
 #include "vfs.h"
 
-enum install_state { AVAILABLE, PREPARING, ACTIVE, FORMATTING, TABLE_READY, VIEW, CHECKING, RECOVERING, RESTORING, RAW_ONLY };
 struct original_sector {
     u32 lba;
     u8 bytes[512];
@@ -37,6 +36,14 @@ struct pending_metadata {
     struct install_access access;
 };
 static struct pending_metadata metadata[VFS_MAX_FS];
+
+enum install_state install_format_state(u32 unit, int *owned, InstallPlanPartitionV1 *root)
+{
+    struct reservation *r = &units[unit];
+    *owned = r->state == ACTIVE && r->owner == res_owner_get();
+    if (*owned) *root = r->plan.root_ext2;
+    return r->state;
+}
 
 static int plan_valid(const InstallPlanV1 *p)
 {
