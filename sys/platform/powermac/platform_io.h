@@ -1,6 +1,6 @@
 #ifndef OS32_POWERMAC_PLATFORM_IO_H
 #define OS32_POWERMAC_PLATFORM_IO_H
-#include "ppc_boot.h"
+#include "arch_io.h"
 /* Byte ESCC MMIO aliases, not PC-98 port numbers. */
 static inline unsigned int inp(unsigned int va) { return ppc_load8(va); }
 static inline void outp(unsigned int va,unsigned int v) { ppc_store8(va,v); }

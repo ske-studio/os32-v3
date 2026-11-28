@@ -2,6 +2,7 @@
  * ESCC protocol: escc.c (NetBSD zs.c:905-923); ordering:
  * sys/arch/ppc/entry.S:86-95. PEM 7.5: real data accesses are cached,
  * so emergency output also requires DR=1 and the I/G aperture. */
+#include "arch_io.h"
 #include "kboot_log.h"
 #include "ofw.h"
 #if KBOOT_SH

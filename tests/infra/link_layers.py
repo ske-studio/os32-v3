@@ -136,6 +136,7 @@ def verify(config):
         probe = stage / "contract.c"
         probe.write_text(f'#include "{Path(header).resolve()}"\n')
         args = [str(probe) if a == source else a for a in cmd]
+        args.append("-DOS32_LAYER_PROBE_CONTRACT")
         return {(name, ty) for origin, name, ty, _ in data_declarations(args, config)
                 if Path(origin).resolve() == Path(header).resolve()}
 
@@ -223,5 +224,47 @@ def verify(config):
         raise Failure("\n".join(sorted(errors)))
 
 
+def verify_metadata_scope():
+    """Replay identical link edges with different mkmod metadata per output."""
+    from tempfile import TemporaryDirectory
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    module = sys.modules[__name__]
+    reader, stub, symbol = "ime.c", "import_stubs.S", "kprintf"
+    links = {name: ["ime.o", "stub.o"] for name in ("first.elf", "second.elf")}
+    edges = [(out, "ime.o", symbol, "stub.o") for out in links]
+    objects = {"ime.o": (reader, []), "stub.o": (stub, [])}
+    owners = {reader: dict(kind="共通実装", target="-", header_role=None),
+              stub: dict(kind="デバイス固有実装", target="fep", header_role=None)}
+    with TemporaryDirectory() as tmp:
+        recipes = []
+        for output in links:
+            path = Path(tmp) / (output + ".json")
+            path.write_text(json.dumps({"imports": [{"name": symbol}]}))
+            recipes.append((output + ".mod", ["mkmod", "--elf", output, "--metadata", str(path)]))
+        tables = {"OWN_IMPORT_PROVIDER": {stub: [str(Path(tmp) / "first.elf.json")]},
+                  "OWN_CONTRACT": {}, "OWN_STUB": {}, "OWN_OPTIONAL": {}, "OWN_ASM_CONTRACT": {}}
+        inventory = SimpleNamespace(paths=owners, tables=tables, lookup=owners.__getitem__)
+        with patch.multiple(module, layer_inventory=lambda _: inventory,
+                            recipes=lambda _: (objects, links), check_inputs=lambda *args: None,
+                            commands=lambda _: recipes, private_imports=lambda *args: [],
+                            references=lambda *args: edges, symbols=lambda _: {symbol: "T"}):
+            try:
+                verify("powermac")
+            except Failure as exc:
+                if str(exc) == f"powermac second.elf: {reader} -> {symbol} -> {stub} (R3)":
+                    return
+                raise
+            raise Failure("second ELF accepted the first ELF's import provider")
+
+
+def verify_config(config):
+    verify(config)
+    # Host-only scene; runs with the pc98 job, which has the cross tools this check declares.
+    if config == "pc98":
+        verify_metadata_scope()
+
+
 if __name__ == "__main__":
-    main(build, verify)
+    main(build, verify_config)

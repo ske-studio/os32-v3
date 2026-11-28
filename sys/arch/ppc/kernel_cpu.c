@@ -4,6 +4,7 @@
  * and NetBSD oea/pmap.c:3570 (segments/SDR1 ordering).
  * Kernel takeover only: IR=DR=EE=0, identity physical stack/data.
  * No RAM BAT is installed. Caller diagnoses identify failure before takeover. */
+#include "arch_io.h"
 #include "ppc_oea.h"
 #include "ppc_hpt.h"
 

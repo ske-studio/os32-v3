@@ -1,10 +1,10 @@
 #ifndef OS32_PPC_ARCH_CPU_H
 #define OS32_PPC_ARCH_CPU_H
 #include "ppc_oea.h"
+#include "platform_kernel_entry.h"
 void ppc_enable_translation(void);
 u32 ppc_root_current(void);
 void ppc_root_load(u32 root);
-void ppc_boot_load_root(u32 root);
 void ppc_root_flush(void);
 void ppc_user_not_available(u32 root,u32 sp,u32 entry);
 void ppc_stack_not_available(u32 *saved,u32 sp,u32 entry);

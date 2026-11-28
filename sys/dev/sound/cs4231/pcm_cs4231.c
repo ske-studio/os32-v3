@@ -23,7 +23,7 @@
 #include "tick_clock.h"  /* tick_clock_jiffy64 */
 #include "pcm_module.h"
 #ifdef OS32_PCM_MODULE
-extern u32 ktime_ticks(void);
+#include "ktime_contract.h"
 #define tick_count ktime_ticks()
 #define irq_register pcm_module_irq_register
 #define irq_unregister pcm_module_irq_unregister

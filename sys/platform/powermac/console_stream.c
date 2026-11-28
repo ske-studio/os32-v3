@@ -57,7 +57,7 @@ static int emergency_gate(void) { return 0; }
 const EmergencyOps emergency_output = { emergency_puts, emergency_gate };
 
 /* KAPI clear: local grid and terminal control bytes have separate routes. */
-void pm_console_clear(void)
+void platform_console_clear(void)
 {
     tvram_clear();
 #if !KBOOT_LINK

@@ -61,6 +61,7 @@
  */
 /* NetBSD 36eddebc oea/pmap.c:720-868; fixed wired mapping owner is OS32.
  * Keep PTE operations independent of the software mapping array for plan D. */
+#include "arch_io.h"
 #include "ppc_pmap.h"
 static struct ppc_mmu_context context;
 static struct ppc_mmu_context *current;
