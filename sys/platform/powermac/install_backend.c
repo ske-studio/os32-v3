@@ -1,6 +1,9 @@
 /* PowerMac V1 reservation backend. Keep the approved bytes through the final
  * readback so a preserved entry is checked just as strictly as a changed one. */
 #include "install_backend.h"
+#include "install_access.h"
+#include "install_management.h"
+#include "sys/fs/vfs.h"
 #include "endian_le.h"
 #include "sys/fs/ext2/ext2_layout.h"
 #include "sys/fs/ext2/ext2_priv.h"
@@ -16,7 +19,7 @@
 struct approved_table {
     u8 (*sector)[512];
     u32 count, changed[4], nchanged;
-    struct pm_partition root;
+    u32 expected_blocks;
 };
 static struct approved_table tables[IDE_MAX_DRIVES];
 static u32 word(const u8 *p)
@@ -112,14 +115,13 @@ static int validate(const InstallPlanV1 *p, int retry, u32 *changed)
     struct install_identity id;
     int rc = identify(p->raw_unit, &id);
     if (rc) return rc;
-    u32 bound_unit;
-    if (pm_install_view_unit(0, &bound_unit) && bound_unit != p->raw_unit)
-        return OS32_ERR_BUSY;
     if (id.capacity != p->capacity || id.serial_crc != p->serial_crc ||
         p->map.entry != 1 || p->original_table_sectors > PM_APM_MAX_ENTRIES+1 ||
         !ide_range_ok(p->raw_unit, 0, p->capacity)) return OS32_ERR_INVAL;
     Ext2Layout layout;
-    if (ext2_layout_plan(p->root_ext2.sectors, EXT2_MAX_GROUPS, &layout) != EXT2L_OK)
+    u32 sectors = p->root_ext2.sectors;
+    if (sectors > EXT2L_MAX_SECTORS(EXT2_MAX_GROUPS)) sectors = EXT2L_MAX_SECTORS(EXT2_MAX_GROUPS);
+    if (ext2_layout_plan(sectors, EXT2_MAX_GROUPS, &layout) != EXT2L_OK)
         return OS32_ERR_INVAL;
     struct approved_table *t = &tables[p->raw_unit];
     if (t->sector) kfree(t->sector);
@@ -153,7 +155,7 @@ static int validate(const InstallPlanV1 *p, int retry, u32 *changed)
         rc = approve_entry(t, p, i, fresh);
         if (rc) return rc;
     }
-    t->root = (struct pm_partition){p->root_ext2.start_lba, p->root_ext2.sectors};
+    t->expected_blocks = layout.total_blocks;
     *changed = t->nchanged;
     return 0;
 }
@@ -189,11 +191,9 @@ static int verify(const InstallPlanV1 *p)
     if (p->root_ext2.sectors <= EXT2_SUPER_LBA ||
         ide_install_read(p->raw_unit, p->root_ext2.start_lba+EXT2_SUPER_LBA, s))
         return OS32_ERR_IO;
-    Ext2Layout layout;
-    if (ext2_layout_plan(p->root_ext2.sectors, EXT2_MAX_GROUPS, &layout) != EXT2L_OK ||
-        le16_rd(s + EXT2_SB_MAGIC_OFF) != EXT2_SUPER_MAGIC ||
+    if (le16_rd(s + EXT2_SB_MAGIC_OFF) != EXT2_SUPER_MAGIC ||
         le32_rd(s + EXT2_SB_LOG_BLOCK_SIZE_OFF) != 0 ||
-        le32_rd(s + EXT2_SB_BLOCKS_COUNT_OFF) != layout.total_blocks)
+        le32_rd(s + EXT2_SB_BLOCKS_COUNT_OFF) != tables[p->raw_unit].expected_blocks)
         return OS32_ERR_INVAL;
     return 0;
 }
@@ -206,10 +206,8 @@ static int rescan(const InstallPlanV1 *p, u32 generation)
 
 static int find_part(int unit, u32 *start, u32 *len)
 {
-    if (!present(unit) || !tables[unit].root.sectors) return EXT2_ERR_NOPART;
-    *start = tables[unit].root.start;
-    *len = tables[unit].root.sectors;
-    return 0;
+    (void)unit; (void)start; (void)len;
+    return EXT2_ERR_INVAL;
 }
 
 static int raw_read(Device *dev, u32 lba, int count, void *out)
@@ -225,7 +223,7 @@ static int raw_write(Device *dev, int lba, int count, const void *in)
 static Device *format_device(int unit)
 {
     /* Private raw descriptors have physical coordinates, whereas the
-     * registered hd0 descriptor starts at the partition's first sector. */
+     * registered partition descriptor starts at the partition's first sector. */
     static Device raw[IDE_MAX_DRIVES];
     u32 size;
     if (capacity(unit, &size)) return 0;
@@ -237,13 +235,118 @@ static Device *format_device(int unit)
     return &raw[unit];
 }
 
+static const struct ext2_medium_ops ops = {
+    .present = present, .total_sectors = capacity, .find_part = find_part,
+    .range_ok = ide_range_ok, .dev = format_device, .after_write = ext2_read_cache_reset, .min_lba = 1
+};
+
 void pm_format_register(void)
 {
-    static const struct ext2_medium_ops ops = {
-        .present = present, .total_sectors = capacity, .find_part = find_part,
-        .range_ok = ide_range_ok, .dev = format_device, .after_write = ext2_read_cache_reset, .min_lba = 1
-    };
     ext2_medium_register(EXT2_MEDIUM_HD, &ops);
+}
+
+static int format_error(int rc)
+{
+    switch (rc) {
+    case 0: return 0;
+    case OS32_ERR_FULL:
+    case OS32_ERR_BUSY: return EXT2_ERR_BUSY;
+    case OS32_ERR_INVAL: return EXT2_ERR_INVAL;
+    case OS32_ERR_NOSPC: return EXT2_ERR_NOSPC;
+    default: return EXT2_ERR_IO;
+    }
+}
+
+static int existing_plan(int unit, InstallPlanV1 *p)
+{
+    struct install_identity id;
+    if (identify(unit, &id)) return EXT2_ERR_IO;
+    u8 s[512];
+    if (ide_install_read(unit, 0, s)) return EXT2_ERR_IO;
+    if (s[0] != 'E' || s[1] != 'R' || s[2] != 2 || s[3] ||
+        word(s+4) != id.capacity || id.capacity < 2) return EXT2_ERR_INVAL;
+    *p = (InstallPlanV1){.version = 1, .size = sizeof(*p), .sector_bytes = 512,
+                         .raw_unit = unit, .capacity = id.capacity, .serial_crc = id.serial_crc};
+    u32 crc = crc32_core_update(CRC32_INIT, s, sizeof(s));
+    struct pm_partition seen[PM_APM_MAX_ENTRIES];
+    InstallPlanPartitionV1 *parts[] = {&p->map, &p->boot_hfs, &p->root_ext2};
+    u32 count = 1;
+    int ambiguous = 0;
+    for (u32 i = 0; i < count; ++i) {
+        if (ide_install_read(unit, i+1, s)) return EXT2_ERR_IO;
+        crc = crc32_core_update(crc, s, sizeof(s));
+        if (!i) count = word(s+4);
+        if (!count || count > PM_APM_MAX_ENTRIES || count >= id.capacity ||
+            s[0] != 'P' || s[1] != 'M' || !s[48] || word(s+4) != count)
+            return EXT2_ERR_INVAL;
+        u32 start = word(s+8), len = word(s+12);
+        if (!start || !len || start >= id.capacity || len > id.capacity-start)
+            return EXT2_ERR_INVAL;
+        for (u32 j = 0; j < i; ++j)
+            if (start < seen[j].start + seen[j].sectors && seen[j].start < start + len)
+                return EXT2_ERR_INVAL;
+        seen[i] = (struct pm_partition){start, len};
+        int map = !kstrncmp((char *)s+48, pm_types[0], 32);
+        if (map != (i == 0) || (map && (start != 1 || len < count))) return EXT2_ERR_INVAL;
+        for (unsigned j = 0; j < 3; ++j) {
+            if (kstrncmp((char *)s+48, pm_types[j], 32)) continue;
+            if (parts[j]->entry) ambiguous = 1;
+            *parts[j] = (InstallPlanPartitionV1){i+1, start, len, j+1};
+        }
+    }
+    p->original_table_crc = crc32_core_final(crc);
+    p->original_table_sectors = count+1;
+    return ambiguous || !p->boot_hfs.entry || !p->root_ext2.entry ? EXT2_ERR_NOPART : 0;
+}
+
+static int format_reserved(int drv, InstallPlanPartitionV1 root, u32 sectors)
+{
+    struct install_access access;
+    int rc = format_error(install_format_begin(&access, drv, root.start_lba, root.sectors));
+    if (!rc) {
+        rc = ext2_format_range(&ops, drv, root.start_lba, root.sectors, sectors, &access);
+        int finish = install_format_finish(&access, rc);
+        if (finish != rc) rc = format_error(finish);
+    }
+    return rc;
+}
+
+int platform_install_format_hd(int drv, u32 sectors)
+{
+    if (!present(drv)) return EXT2_ERR_IO;
+    if (vfs_dev_mount_count(drv) > 0) return EXT2_ERR_BUSY;
+    InstallPlanPartitionV1 root;
+    int owned;
+    enum install_state state = install_format_state(drv, &owned, &root);
+    if (owned) {
+        if (sectors != root.sectors) return EXT2_ERR_INVAL;
+        return format_reserved(drv, root, sectors);
+    }
+    if (state != AVAILABLE && state != RAW_ONLY) return EXT2_ERR_BUSY;
+    InstallPlanV1 plan;
+    int rc = existing_plan(drv, &plan);
+    if (rc) return rc;
+    root = plan.root_ext2;
+    if (!ide_range_ok(drv, root.start_lba, root.sectors)) return EXT2_ERR_INVAL;
+    if (sectors > root.sectors) sectors = root.sectors;
+    const u32 group_limit = EXT2L_MAX_SECTORS(EXT2_MAX_GROUPS);
+    if (sectors > group_limit) sectors = group_limit;
+    Ext2Layout layout;
+    if (ext2_layout_plan(sectors, EXT2_MAX_GROUPS, &layout)) return EXT2_ERR_NOSPC;
+    u32 handle;
+    rc = install_begin(&plan, &handle);
+    if (rc) return format_error(rc);
+    rc = format_reserved(drv, root, sectors);
+    if (!rc) {
+        tables[drv].expected_blocks = layout.total_blocks;
+        rc = format_error(install_rescan(handle));
+    }
+    if (!rc) rc = format_error(install_end(handle, OS32_INSTALL_END_COMMIT));
+    if (rc) {
+        int recovery = install_end(handle, OS32_INSTALL_END_ABORT);
+        if (recovery && recovery != OS32_ERR_STALE) return format_error(recovery);
+    } else pm_format_publish(drv, handle);
+    return rc;
 }
 
 const struct install_medium *platform_install_medium(void)

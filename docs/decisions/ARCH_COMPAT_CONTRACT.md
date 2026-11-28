@@ -209,6 +209,7 @@ POLICY_DEV §10「x86 に揃える」(ユーザー決定 2026-11-20、動作実�
 | ATA Data のバイト順 (D8) | LE の 16 bit ポート | BE の窓。IDENTIFY の語はバイト交換し、セクタは媒体の並びを保つ | 残す (物理) | CPU のバイト順が違う。語の値とセクタのバイト列を別の窓口で渡す |
 | BIOS 由来のディスク幾何 (D9) | BIOS の幾何を区画表の位置の決定に使う | BIOS 由来の幾何が無く、`hdd_geom_info` は不在 | 残す (物理) | ファームウェアが違う。PowerMac の ATA はこの幾何による区画探索を行わない |
 | 旧 FM・SSG の 6 欄 | PC-98 の OPN で FM・SSG を操作する | PowerMac では不在 | 残す (物理) | [AV0・v90 の決定](sound/AV0_V90_ADDENDUM.md) は旧 6 欄を ABI に維持する。PowerMac でその機能を提供しないことは本節の機種別方針。両機種共通の FM・SSG 合成は新しい音声 API で提供する予定。 |
+| GUI の端末からの format の受入 | GUI の端末で `format 0` を打ち、書込み許可なしの表示と媒体不変を照合 (HDD 起動の受入) | 製品 root に GUI の端末がまだ無く、検査 ext2_format_shell の gui の case は対象外 | 未揃え (os32pm 2026-11-28) | UX の違いは GUI の端末そのものの有無で、format の振る舞いは同じ。PowerMac に GUI の端末が入る段で case を戻す |
 | KAPI の不在 | 全部ある | 型ごとの不在 (`sdk/kapi_target_ppc.py`) | 埋めている途中 | PPC KAPI の埋め (PPC_KAPI_FILL_DESIGN) |
 
 ## 確定 (2026-11-14、Opus 5.5 第 2 回は「確定してよい」、P3 の 4 件を PM が反映)
