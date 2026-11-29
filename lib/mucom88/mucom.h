@@ -15,7 +15,10 @@ enum { MUCOM_INVALID = -1, MUCOM_PENDING = -2 };
 uint32_t mucom_state_size(void);
 uint32_t mucom_state_align(void);
 int32_t mucom_init(void *state, uint32_t size, const uint8_t *data, uint32_t len);
-/* Through inclusive tick. Return rows written in order, zero at end.
+/* Precondition: mucom_init returned success on this same state block, and the
+ * caller has kept that block (and DATA) intact since; never call it on an
+ * uninitialized block or one whose mucom_init failed.
+ * Through inclusive tick. Return rows written in order, zero at end.
  * A pending row with zero capacity returns MUCOM_PENDING without advancing.
  * Resume at the state's cursor after a short batch. */
 int32_t mucom_next(void *state, uint32_t tick, struct mucom_event *rows, uint32_t cap);
