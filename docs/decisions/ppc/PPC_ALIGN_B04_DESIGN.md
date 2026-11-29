@@ -212,7 +212,7 @@ push・main の `ppc_product_rshell` は配布用 powermac の boot.iso を mac9
 製品側の OUT 送信と READY 送信を個別に止めた像で、それぞれの欠落を検出する。G4 実機への投入はこの検査が main に入った後とする。
 
 ## 段2　GEM 保守の寿命（PowerPC 担当）
-製品 C の差分は sys/platform/powermac/ の ppc_kernel.c、link_platform.c、link_platform.h。試験差分は検査の登録・台本・変異。共通 NIC、hostfs、シェル、agent の製品実装には変更を要しない。
+製品 C の差分は sys/platform/powermac/ の ppc_kernel.c、system.c、link_platform.c、link_platform.h。試験差分は検査の登録・台本・変異。共通 NIC、hostfs、シェル、agent の製品実装には変更を要しない。
 1. link 対応シェル像で pm_lan_start より先に pm_link_service_once を1枠登録。成功時のみ登録済みとし、LAN・USB はともに無効で始める。登録 rc を記録し、満杯ならローカル起動を続ける。
 2. 登録成功・GMAC 準備済み・LAN LOG 初期化成功が揃えば start。成功時だけ READY→ALIVE の TB 待ちで直接 poll。ALIVE 報告直後、root 選択より前に LAN を callback に渡す。以後、再 bind を含めて同じ枠を使う。
 3. /host の登録を試みた後に USB を初期化し、初期化完了後に USB 保守を独立に許可する。既存 callback の再入防止、安定した TB 読み、HW STOP の世代照合と排他を保つ。
