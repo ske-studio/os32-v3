@@ -2262,7 +2262,7 @@ sources = ["sys/hal/input/input_work.c", "sys/hal/input/input_work.h", "sys/plat
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
 needs = []
-expect = "各機種の起動表から CUI の初回・fallback・再起動は LINE_EDIT+ISIG/ICANON、GUI と子は従来文脈。初回 entry の前景と登録の世代が一致し公開 delivery_set(BYTE) が成功。同期子予約の失敗で親 CR3・heap・syscall・shell lease・AV 前景を保持。正常・fault・STOP・park 回収で同世代の表を復元する"
+expect = "各機種の起動表から CUI の初回・fallback・再起動は LINE_EDIT+ISIG/ICANON、GUI と子は従来文脈。初回 entry の前景と登録の世代が一致し公開 delivery_set(BYTE) が成功。同期子予約の失敗で親 CR3・heap・syscall・shell lease・AV 前景を保持。正常・fault・STOP・park 回収で同世代の表を復元し、組込中の同期子からは親の command_gen に戻る。GUI 切替では実行中の旧 owner を回収する"
 limits = "両 CPU の実 shell loader と lease を通し arch entry を捕捉。VFS・FP・デバイスは fixture"
 gates = ["push", "main"]
 mutations = [{ id = "fdd_running", config = "pc98", when = "after_build", replace = "sys/platform/pc98/kernel_shell_fdd.inc", old = "exec_run_shell(SYS_SHELL_BIN_FDD, 1)", new = "exec_run(SYS_SHELL_BIN_FDD)", fail = "first arch entry or failed reservation" },
@@ -2275,7 +2275,10 @@ mutations = [{ id = "fdd_running", config = "pc98", when = "after_build", replac
     { id = "omit_policy_restore", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_finish.inc", old = "ikm_policy_owner_exit(id, exec_gen);", new = "(void)exec_gen;", fail = "first arch entry or failed reservation" },
     { id = "expose_reserved_owner", config = "pc98", when = "after_build", replace = "sys/input/input_context.c", old = "context_owners[owner].state == OWNER_ACTIVE &&", new = "1 &&", fail = "owner reservation visibility or recovery" },
     { id = "omit_entry_activation", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_entry_commit.inc", old = "input_context_owner_activate(id, is_shell || (!gui_session && !gui));", new = "(void)gui_session;", fail = "first arch entry or failed reservation" },
+    { id = "lose_parent_context", config = "link-sh", when = "after_build", replace = "sys/input/input_context.c", old = "        select_foreground(next);", new = "        select_foreground(next); if (next) context_owners[next].policy.context = INPUT_CONTEXT_RUNNING;", fail = "first arch entry or failed reservation" },
     { id = "omit_park_generation", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_schedule.inc", old = "exec_notify_owned(id, EXEC_KIND_ABORTED, exec_gen);", new = "exec_notify_owned(id, EXEC_KIND_ABORTED, 0);", fail = "first arch entry or failed reservation" },
+    { id = "keep_active_shell_owner", config = "pc98", when = "after_build", replace = "sys/input/input_context.c", old = "    /* Splice every live child", new = "    if (owner == APP_ID_SHELL && entry->policy.command_active) { irq_restore(irq); return -1; }\n    /* Splice every live child", fail = "first arch entry or failed reservation" },
+    { id = "lose_parent_command_gen", config = "link-sh", when = "after_build", replace = "sys/input/input_context.c", old = "        select_foreground(next);", new = "        select_foreground(next); if (next) context_owners[next].policy.command_gen = 0;", fail = "first arch entry or failed reservation" },
     { id = "restore_unstarted_shell", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_finish.inc", old = "if (id != APP_ID_SHELL) exec_restore_context(launcher_id);", new = "exec_restore_context(launcher_id);", fail = "first arch entry or failed reservation" }]
 
 [[check]]
@@ -2692,6 +2695,26 @@ mutations = [
  { id = "single_publish_segment", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_seg.c", old = "--copies == 0", new = "1", fail = "published burst lost its second period" },
  { id = "omit_later_skip", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_stream.c", old = "if (lead > 1) *pi_trace.current", new = "if (0) *pi_trace.current", fail = "margin break outcome" },
  { id = "last_pump_gap", config = "pc98", when = "after_build", replace = "userland/diag/sndl_test.c", old = "if (elapsed > max_pump_us) max_pump_us", new = "max_pump_us", fail = "whole-run maximum pump gap" }]
+
+[[check]]
+id = "input_shell_policy"
+spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "10.4 実装順と受渡し" }
+subsystem = "input"
+level = "L1"
+sources = ["userland/shell/sh_policy.inc", "userland/shell/main.c", "userland/shell/sh_exec.inc", "userland/lib/input/libos32input_policy.h", "sys/kern/kstring_c.c", "userland/shell/sh_args.inc", "userland/shell/sh_launch.inc", "userland/shell/sh_pipe.inc", "tests/support/fixtures/input_policy/include/string.h", "tests/support/fixtures/input_policy/include/stdio.h", "tests/support/fixtures/input_policy/shell.c", "tests/support/fixtures/input_policy/entry.S"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"], ppc = ["link-sh"] }
+needs = []
+expect = "組込の前後に begin/end が各一回。明示・暗黙 source の各行は同世代。入れ子の rshell は待機中に世代を閉じ、遠隔組込を個別に囲む。拒否時の診断・失敗と NOSYS の旧入力を照合する"
+limits = "共通 dispatch の記録用 provider。同期子の exec_run 直後の親文脈は input_exec_entry が実ローダで照合する"
+gates = ["push", "main"]
+mutations = [
+    { id = "bypass_builtin", config = "pc98", when = "after_build", replace = "userland/shell/sh_exec.inc", old = "return sh_run_builtin(g_cmds[j].handler, argc, argv);", new = "return g_cmds[j].handler(argc, argv);", fail = "shell policy dispatch mismatch" },
+    { id = "skip_end", config = "pc98", when = "after_build", replace = "userland/shell/sh_policy.inc", old = "rc = input_policy_command_end(g_api);\n        sh_command_active = 0;", new = "rc = 0;\n        sh_command_active = 0;", fail = "shell policy dispatch mismatch" },
+    { id = "keep_outer_remote_generation", config = "pc98", when = "after_build", replace = "userland/shell/sh_policy.inc", old = "if (!sh_command_active) return handler(argc, argv);", new = "return handler(argc, argv);", fail = "shell policy dispatch mismatch" },
+    { id = "unwrapped_script", config = "link-sh", when = "after_build", replace = "userland/shell/sh_exec.inc", old = "argv = source_args;", new = "return script_source_file(source_args[1]);", fail = "shell policy dispatch mismatch" },
+    { id = "ignore_begin_error", config = "link-sh", when = "after_build", replace = "userland/shell/sh_policy.inc", old = "if (!rc) {", new = "if (1) {", fail = "shell policy dispatch mismatch" }
+]
 
 [[check]]
 id = "input_policy_wrapper"

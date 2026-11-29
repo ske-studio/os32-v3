@@ -6,6 +6,7 @@
 #include "config.h"
 #include "os32/help.h"
 #include <stdio.h>
+#include "sh_policy.inc"
 
 #ifdef SH_REGISTER_COMMANDS
 #include "../ppc/sh/runtime.h"
@@ -137,6 +138,7 @@ int main(int argc, char **argv, KernelAPI *api)
 
 
     /* メインループ開始 (ui.c) */
+    if (sh_enter_prompt() != 0) return SH_STATUS_ERROR;
     shell_run(argc > 1 && str_eq(argv[1], "--kcg-unavailable")
               ? "[boot] KCG unavailable -> CUI shell\n" : 0);
     /* D2(d): `exit N` の N を端末へ返す (常駐では sh_exit_code は 0 のまま —
@@ -435,7 +437,7 @@ static int execute_single(const char *cmd)
     const char *hw_body = sh_hw_body(cmd);
     if (hw_body && !sh_hw_meta(hw_body)) {
         char *hw_argv[] = {"hw", (char *)hw_body};
-        return shell_cmd_hw(2, hw_argv);
+        return sh_run_builtin(shell_cmd_hw, 2, hw_argv);
     }
 
     src = cmd;
