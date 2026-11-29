@@ -64,10 +64,12 @@ timeout 7100 codex exec -m gpt-6.2-sol -c service_tier='"priority"' -s workspace
 
 # 差分のレビュー (既定、sol の実装) — astra の read-only。対象の worktree を -C に、依頼は §5 の書式:
 timeout 1500 codex exec -m gpt-6.2-astra -s read-only -C <worktree> "<依頼文>" < /dev/null > <ログ> 2>&1
-# 差分のレビュー (astra の実装) — Agent(subagent_type: "reviewer")、model は reviewer.md の opus。読むだけ・編集禁止。
+# 差分のレビュー (astra の実装) — sol (gpt-6.2-sol) を codex の read-only で。依頼は §5 の書式、書いてよいのは報告の置き場だけ:
+timeout 1500 codex exec -m gpt-6.2-sol -s read-only -C <worktree> "<依頼文>" < /dev/null > <ログ> 2>&1
+# (例外) sol が内容のフィルタ・容量切れで止まった時、またはユーザー・PM の名指しの時だけ Agent(subagent_type: "reviewer") (Opus 5.5、使用量が重い — §6)。
 # 設計票の書き手 — astra。書くのは指定した一時ディレクトリの票だけ、リポジトリは読むだけ:
 timeout 7100 codex exec --skip-git-repo-check -m gpt-6.2-astra -s workspace-write -C ~/os32-tmp/run/<題> "<依頼文>" < /dev/null > <ログ> 2>&1
-# 設計票のレビュー — 別インスタンスの Agent(subagent_type: "reviewer")、model は opus。
+# 設計票のレビュー — sol (gpt-6.2-sol) を codex の read-only で (§0)。例外の時だけ Agent(subagent_type: "reviewer") (Opus 5.5)。
 ```
 
 **worktree の環境** (ここを外すと検査が環境のせいで落ちる):
