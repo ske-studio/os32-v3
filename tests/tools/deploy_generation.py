@@ -104,9 +104,13 @@ def verify(config):
         if run(work, second, a) == 0:
             raise Failure("existing generation replaced")
         inspect(a, old)
+        nested = a / "B"
+        if run(work, second, nested) == 0 or nested.exists() or not work.is_dir():
+            raise Failure("nested destination accepted")
+        inspect(a, old)
         empty = parent / "empty"
         empty.mkdir()
-        if run(work, second, empty) == 0:
+        if run(work, second, empty) == 0 or not empty.is_dir() or any(empty.iterdir()):
             raise Failure("existing empty destination replaced")
         if run(work, second, b) or not b.is_dir() or work.exists():
             raise Failure("B publication failed")

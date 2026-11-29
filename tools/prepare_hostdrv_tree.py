@@ -11,6 +11,12 @@ import sys
 def publish(root, destination, deploy_set):
     if root.is_symlink() or not root.is_dir():
         raise ValueError(f"作業根には実ディレクトリを指定: {root}")
+    # 全量配備の目録がある親は、すでに配信できる木。その中の追加・移動を防ぐ。
+    for path in (root, destination):
+        directory = path.parent.resolve(strict=True)
+        for parent in (directory, *directory.parents):
+            if (parent / ".deploy/manifest.txt").is_file():
+                raise ValueError(f"配備済みの木 {parent} と重なる: {path}")
     validator = Path(__file__).with_name("deploy_source_check.py")
     subprocess.run([sys.executable, "-B", validator, "--root", root,
                     "--deploy-set", deploy_set], check=True)

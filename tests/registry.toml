@@ -2983,8 +2983,9 @@ sources = ["tools/prepare_hostdrv_tree.py", "tools/deploy_source_check.py", "too
 environment = "python"
 arch = { host = ["local"] }
 needs = []
-expect = "必須行と本体の欠落・別版JSON・既存先を拒否し、同じbuild IDの各公開根で目録・inventory・実読を照合"
+expect = "必須行と本体の欠落・別版JSON・既存先・公開木内への追加を拒否し、同じbuild IDの各公開根で目録・inventory・実読を照合"
 limits = "ホストの実ディレクトリとHostFSを使用。ゲストの共有先切替は別途受入"
 gates = ["push", "main"]
 mutations = [{ id = "ignore_validation", config = "local", when = "after_build", replace = "tools/prepare_hostdrv_tree.py", old = "check=True", new = "check=False", fail = "incomplete generation accepted" },
+    { id = "ignore_overlap", config = "local", when = "after_build", replace = "tools/prepare_hostdrv_tree.py", old = "for path in (root, destination):", new = "for path in (root,):", fail = "nested destination accepted" },
     { id = "reuse_first_generation", config = "local", when = "after_build", replace = "tools/prepare_hostdrv_tree.py", old = "os.fsencode(destination)", new = "os.fsencode(destination.with_name('A'))", fail = "B publication failed" }]

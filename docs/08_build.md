@@ -522,11 +522,63 @@ U3 の予行・実機更新の準備は `make deploy-u3 HOSTDRV_DIR=<配備元�
   **名札が消えると、以後の `hsync` は KAPI の門で `manifest_absent` になり
   `--force-kapi` 無しでは 1 件も書かない** — 戻すには `make deploy` を通しで打つ。
   なお**コピーと名札の更新は原子的ではない**: 全件コピーの後・名札を書く前に
-  ホストが落ちると、配備元は新しいのに名札は古いままになる。`--expect-build` は
-  そこで断る (安全側)。復旧は `make deploy` をもう一度打つだけ。
+  ホストが落ちると、新しい本体と古い名札が混在し得る。作業根への配備をやり直し、
+  下の手順で今回の JSON と照合してから公開する。
 - 環境変数: `HOSTDRV_DIR` (既定 `/mnt/c/os32`)、`NP21W_DIR` (既定 `/tmp/np21w`)。
 - 判断と検証の進め方は本節、反映確認の手順は
   [POLICY_DEBUG.md §2](POLICY_DEBUG.md)。
+
+#### hsync に配信する全量の木を公開する
+
+対象構成で `make all` を完走する。設定 fixture と GUI の G16 を含む全量を揃え、
+次の配備までソースと構成を保つ。以下はリポジトリの根から実行する Bash の例。
+`releases` には配信中の木の外にあるディレクトリを指定する。
+
+```bash
+set -e
+releases="$HOME/os32-releases"
+mkdir -p "$releases"
+batch=$(mktemp -d "$releases/build.XXXXXXXX")
+mkdir "$batch/stage"
+```
+
+用途に応じて次のどちらか一方を実行する。HostDrv 専用なら次の 1 行。
+
+```bash
+make deploy HOSTDRV_DIR="$batch/stage"
+```
+
+U3 の予行・実機更新では、次の呼出しで起動 FD と作業根を一緒に配備する。
+この回の `fd/os32_boot.d88` または `fd/os32_boot144.img` を公開木と組にして使う。
+
+```bash
+mkdir "$batch/fd"
+make deploy-u3 HOSTDRV_DIR="$batch/stage" NP21W_DIR="$batch/fd"
+```
+
+どちらも配備成功直後、次のビルドより前に今回の JSON を保存して公開する。
+
+```bash
+cp build/out/deploy-set.json "$batch/deploy-set.json"
+python3 tools/prepare_hostdrv_tree.py --root "$batch/stage" \
+    --deploy-set "$batch/deploy-set.json" --publish "$batch/hostdrv"
+```
+
+コマンドは JSON の必須ファイルを目録・実サイズ・SHA-256 と照合し、目録の全行を
+本体のサイズ・CRC と照合する。成功すると同一 FS の未使用パスに木を移す。
+公開済みの木はそのまま保持し、次の配備は新しい作業根から始める。
+`--tag` や `--no-manifest` による作業用の部分配備は公開の対象外。
+
+CI 成果物を受け取る場合は、同じ run・attempt の一式から `hostdrv.tar.gz` と
+`deploy-set.json` を取り出す。新しい空ディレクトリに tar を展開し、上の公開コマンドの
+`--root` に展開先の内側の `hostdrv/`、`--deploy-set` に取り出した JSON を指定する。
+U3 では同じ成果物の起動 FD を使う。
+
+NP21/W は停止中に HostDrv の共有先を公開木の実パスに設定して起動する。
+LAN・シリアルは旧配信を終了し、`lanfs_host.py --root` または
+`rshell_serial.py --serve-host` にその実パスを渡して起動し直す。
+Ra266 は boot の更新、再起動、全体・sys の更新、最後の再起動と `ver` 確認まで
+同じ木を配信する。途中で配信を再開するときも同じ実パスを指定する。
 
 #### submodule (`apps/` `game/`) の扱い
 
