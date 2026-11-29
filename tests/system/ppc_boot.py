@@ -21,10 +21,6 @@ PVR = {"7400": 0x000c, "7410": 0x800c}
 DOZE, NAP, SLEEP, DPM = 0x00800000, 0x00400000, 0x00200000, 0x00100000
 
 
-def cpus(config):
-    return ("7450", "7455", "7400", "7410") if config in ("core", "powermac") else ("7450", "7455", "7400")
-
-
 READY = "KBOOT READY stage=pre-user"
 HEAP = "LINK HEAP used="
 TRAP = "FATAL trap vector=0x300 reason=0x2 addr=0x80000"
@@ -50,7 +46,7 @@ def boot(cpu, config, iso, metadata):
     return result, time.monotonic() - started
 
 
-def build(config):
+def build(config, cpus):
     ppc_build(config)
     iso = ppc_output(config) / "boot.iso"
     require(iso)
@@ -64,7 +60,7 @@ def build(config):
                     qemu=version)
     errors = []
     with ThreadPoolExecutor(max_workers=2) as pool:
-        jobs = {cpu: pool.submit(boot, cpu, config, iso, metadata) for cpu in cpus(config)}
+        jobs = {cpu: pool.submit(boot, cpu, config, iso, metadata) for cpu in cpus}
         for cpu, job in jobs.items():
             error, seconds = job.result()
             status = "PASS" if error is None else "ERROR" if isinstance(error, OSError) and not isinstance(error, TimeoutError) else "FAIL"
@@ -107,9 +103,9 @@ def missing_marker(cpu, config, output):
     return None
 
 
-def verify(config):
+def verify(config, cpus):
     errors = []
-    for cpu in cpus(config):
+    for cpu in cpus:
         try:
             path = Path(cpu) / "boot-serial.log"
             output = path.read_text(errors="replace")
@@ -128,13 +124,16 @@ def verify(config):
         raise Failure("; ".join(errors))
 
 
-if __name__ == "__main__":
-    config, phase = sys.argv[1:]
+def main(config, phase, cpus):
     try:
-        {"build": build, "verify": verify}[phase](config)
+        {"build": build, "verify": verify}[phase](config, cpus)
     except (Failure, subprocess.CalledProcessError) as exc:
         print(exc)
         sys.exit(1)
     except OSError as exc:
         print(exc)
         sys.exit(2)
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:], ("7450", "7455"))

@@ -187,10 +187,10 @@ CPU ディレクトリは sys/arch/ppc/。行数はコメントを含む概算�
 | 独立像 BAT | reset(4)、set(0,既存 L,既存 U) の順を trace。全 4 CPU で独立像の PROBES-PASS と DEC-PASSを確認 | count を 8 に変更 |
 | 電力設定 | HID0 初期値を複数与え DOZE/DPM、NAP/SLEEP、他ビットの保存と同期順を比較 | DOZE を消す |
 | 新 CPU への旧 SPR 混入 | 両像で旧 HID0 初期化・上位 BAT・L2/L3 書き込み が新経路に無いことを確認 | 最初の DBAT とストリーム停止の同期順を壊す |
-| 7400 の起動 | ppc_boot の全 6 構成で argv と CPU 別 serial を照合 | core の 7400/boot-serial.log を除去 |
+| 7400 の起動 | ppc_boot_74xx の core・powermac で argv と CPU 別 serial を照合 | core の 7400/boot-serial.log を除去 |
 | 7410 の起動 | 同じ CPU 経路を通る core と powermac を -cpu 7410 で起動し 各 run の argv と同じ run の serial にある既存 MACHCFG HID0 pvr= の生値上位 0x800c を共に要求 | ① argv だけ 7400 と交換 ② serial だけ 7400 と交換し、個別に失敗 |
 | 7450/7455 の回帰 | 同じ QEMU・ISO 条件で各 6 構成、順序・負例と既存変異を維持 | boot_wrong_config / missing_7455 |
-| 新 CPU の実効 HID0 | ppc_boot は既存 MACHCFG HID0 行（`sys/platform/powermac/ppc_kernel.c`（apply_machine_config））で DOZE と DPM が共に 1、NAP と SLEEP が共に 0 を照合（同表示に到達する構成） | DOZE を NAP に置換 |
+| 新 CPU の実効 HID0 | ppc_boot_74xx は既存 MACHCFG HID0 行（`sys/platform/powermac/ppc_kernel.c`（apply_machine_config））で DOZE と DPM が共に 1、NAP と SLEEP が共に 0 を照合（同表示に到達する構成） | DOZE を NAP に置換 |
 | machcfg | 両 CPU で MACHCFG の報告行が seed=plat … nap=0/n-a。nap7450 を有効にする設定ファイルを置いても同じ値・出所 | 新ペアで nap7450 を許すと n-a が def/file に変わり失敗。power_apply は 7450 以外で戻るため HID0 は判定に使わない |
 | 旧 SPR と同期 | 両像で 7450/7455 の SPR 操作・同期の順序と値を基準ホスト trace と完全照合 | 同期を入れ替える |
 | 旧関数のバイト | 同一コンパイラ・フラグでkernel_cpu.o・cpu_setup.o の全生バイトと relocation の完全一致 | 旧 NAP マスクの 1 bit を変更 |
@@ -206,9 +206,11 @@ CPU ディレクトリは sys/arch/ppc/。行数はコメントを含む概算�
 
 **実行単位**
 
-- `tests/system/ppc_boot.py`（CPUS）の CPU 集合を構成別にし、同ファイルの build の同時 2 台を維持。1 構成の ISO は 1 回生成して 対象 CPU で共有する。
+ユーザー指示（2026-11-29）「これは起動の部分だけを分けてシェル以降は統一して」。`ppc_boot` は 7450/7455 の 12 組、`ppc_boot_74xx` は 7400・7410 各 2 構成（core・powermac）の起動を照合し、シェル到達後の打鍵・機能試験は全 CPU 共通の台本にまとめる。
+
+- `tests/system/ppc_boot.py` に各検査の CPU 集合を渡し、同ファイルの build の同時 2 台を維持。1 構成の ISO は 1 回生成して 対象 CPU で共有する。
 - 同ファイルの missing_marker の core READY、link READY→LAN→HEAP、シェル系 Loading→EOT→HEAP、neg1 の既定 trap と READY 禁止を維持する。
-- 6 + 2 + 12 = 20 組に argv、ISO digest、CPU、case、serial を残す。各ゲスト 40 秒と CI 全体の実時間を別々に測る。同じ runner の構成別実時間で registry の ppc_seconds を更新し、CI の束割りを再生成して、7400・7410 を足した後も 7450/7455 を含む束を含め全束の重みが 900 秒の上限の内であることを要求する (本線 PM 2026-11-29: 意図は「束が詰まって G13 の分割が要る状態にしない」で、旧い束の重みを増やさないことではない)。証跡: 段 C の実測で ppc-guest-1 は 672→704 秒 (余り 196 秒)、全 13 束が 900 以内。ppc-guest-1 が 850 秒を超える時は、G13 で 74xx の構成を別の検査の ID に分ける。
+- 2 + 2 + 12 = 16 組に argv、ISO digest、CPU、case、serial を残す。各ゲスト 40 秒と CI 全体の実時間を別々に測る。同じ runner の構成別実時間で registry の ppc_seconds を更新し、CI の束割りを再生成して、7400・7410 を足した後も 7450/7455 を含む束を含め全束の重みが 900 秒の上限の内であることを要求する (本線 PM 2026-11-29: 意図は「束が詰まって G13 の分割が要る状態にしない」で、旧い束の重みを増やさないことではない)。証跡: 段 C の実測で ppc-guest-1 は 672→704 秒 (余り 196 秒)、全 13 束が 900 以内。段 F の分割後の束割りは [ci_v2 §6](../../design/tools/ci/ci_v2.md#6-全件の所要) に記録する。
 - cpu_7400.c は `sys/arch/ppc/kernel_cpu.c`（PPC_CPU_HOST_TEST）の置換マクロをコピーし、旧ファイルは変更 0 行。ホスト試験は privileged 操作のみ差し替え、製品の分岐を通す。独立像も同じ分類入力で試す。
 - -mcpu=7450 の既存フラグを維持し、新 CPU で到達する命令列を照合。コンパイラ変更による旧バイト差を混ぜない。
 - 段 A（0.5 日）基準の再現性・map・旧 12 組と独立像の基準を採取。mac99 -cpu 750 の OF 到達を確認し、到達不能なら 750 はホスト負例だけとする。
@@ -247,7 +249,7 @@ CPU ディレクトリは sys/arch/ppc/。行数はコメントを含む概算�
 4. DST と tlbsync (sol r3・fable P2-1): 逆アセンブルの単発監査は「監査した像」の証跡に限る。製品は `exec` が VFS から監査の外のコードを読み込むので、新ペアでは該当の特権 `tlbsync` の前に `dssall` を必須にする。DR の切替の前の省略の可否も同じ条件で判定する (監査の外のコードが走った後の切替は省略しない)。待機の側も、監査の外のユーザーのプログラムが DST を動かし得るので、新ペアは POW の前に毎回 dssall (表 2-22 の POW の行)。
 5. 新ペアの判定の方法 (fable P2-1・sol r3): 待機・tlbsync の前・DR の切替の前の新ペアの判定は、その場で mfpvr を読んで上位 16 bit を比べる (常駐の変数は足さない)。dssall は機種の層に直に書かず `cpu_7400.c` の 1 関数 `ppc_7400_stream_stop()` (C から呼ぶ所) にまとめ、アセンブラの所 (entry.S・takeover.S・ベクタ) だけ命令のまま。§4 の目標の文は「7450/7455 の待機・該当の経路は、mfpvr・比較・分岐の 3〜4 命令の増。永続の .data/.bss は 0 B」に直す。
 6. 常駐量と工数 (fable P3-4): 共有のファイルの変更が増えたので、常駐の見込みを 0.5–2 KiB、段 B を 1–1.5 日に見直す。実測は段 C。
-7. 7410 の照合 (sol r3): core は READY の約 2 秒後に MACHCFG HID0 と PVR の行を出すので、ppc_boot の起動の判定に同じ run の PVR 行まで待つ条件を入れる。argv と serial の個別の取り違えの変異はそのまま。
+7. 7410 の照合 (sol r3): core は READY の約 2 秒後に MACHCFG HID0 と PVR の行を出すので、ppc_boot_74xx の起動の判定に同じ run の PVR 行まで待つ条件を入れる。argv と serial の個別の取り違えの変異はそのまま。
 8. 7450/7455 のバイトの合格条件 (本線 PM 了承): (a) 変更 0 行の旧 2 ファイル kernel_cpu.o・cpu_setup.o の生バイトと relocation の完全一致 (b) ホスト試験で 7450/7455 の SPR と同期の列が基準と同じ (c) 既存の 7450/7455 の起動 12 組と既存の変異が通り、7400・7410 の構成を足した後も束の重みが上限 900 秒以内。新ペアの分岐が入る共有のファイル (entry.S・takeover.S・kernel_boot.c・kernel_dec.c・pmap.c・mmu_start.c・ベクタ・exec_resume.S・mmu.S を呼ぶ側) は、7450/7455 の経路が「足した検査と分岐のほかは命令と順が基準と同じ」ことを関数ごとの逆アセンブル (再配置の記号名で正規化) の差分で示す。旧 2 ファイルを変える必要が出たら (a) を同じ方法に置き換える。完成像の比較は参考で合否にしない。
 9. 未決 1 件 (PowerMac3,3 の機体の違い) は推奨どおり: 実機の記録が取れてから別の段を開くかを判断する (ユーザーへの諮りは本線 PM)。
 
@@ -267,3 +269,5 @@ CPU ディレクトリは sys/arch/ppc/。行数はコメントを含む概算�
 
 ### 段 D の取り込みで決めたこと (PM、2026-11-29)
 - 比べる道具 (seqcmp.py、置き場は ~/os32-tmp/run/ppc-7400-d2/) の既知の限界: 合流点で比較の式を集合にまとめるため、先行分岐の両腕で比較の値を入れ替え合流後の分岐で呼び先を選ぶ形の変更は一致と判定し得る (sol の第 3 回の確認)。実際の段 B1・B2 の変更にこの形は無く、関数 47 件・アセンブラ 24 件の比較は一致。道具は本線 PM の条件 (1) の補助なので、この形の作り込みはここで止める。
+
+ユーザー指示（2026-11-29）「これは起動の部分だけを分けてシェル以降は統一して」。`ppc_boot` は 7450/7455 の 12 組、`ppc_boot_74xx` は 7400・7410 各 2 構成（core・powermac）の起動を照合し、シェル到達後の打鍵・機能試験は全 CPU 共通の台本にまとめる。
