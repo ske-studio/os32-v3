@@ -2478,12 +2478,15 @@ sources = ["userland/diag/soft86_score.asm"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "2HD IPL の先頭セクタに左単音の音色列、タイマ B の周期・許可・始動・ack・停止命令 が入る"
+expect = "2HD IPL の先頭セクタに左単音の音色列、タイマ B の周期・許可・始動・ack・停止命令、INT 14h ベクタ、slave/master EOI、終了時の IRQ 禁止が入る"
 limits = "組立後のレジスタ列だけを確認する。OUT の実行と発音の長さはゲストで確認する"
 gates = ["push", "main"]
 mutations = [
  { id = "short_score_image", config = "pc98", when = "after_build", replace = "userland/diag/soft86_score.asm", old = "times 77*2*8*1024", new = "times 76*2*8*1024", fail = "invalid IPL geometry" },
- { id = "omit_b_ack", config = "pc98", when = "after_build", replace = "userland/diag/soft86_score.asm", old = "fm 27h, 2ah", new = "fm 27h, 0ah", fail = "missing FM write 2a27" }]
+ { id = "omit_b_ack", config = "pc98", when = "after_build", replace = "userland/diag/soft86_score.asm", old = "fm 27h, 2ah", new = "fm 27h, 0ah", fail = "missing FM write 2a27" },
+ { id = "omit_slave_eoi", config = "pc98", when = "after_build", replace = "userland/diag/soft86_score.asm", old = "out 08h, al", new = "nop", fail = "missing slave/master EOI" },
+ { id = "move_sound_vector", config = "pc98", when = "after_build", replace = "userland/diag/soft86_score.asm", old = "mov word [14h*4], sound", new = "mov word [15h*4], sound", fail = "invalid INT 14h vector" },
+ { id = "omit_irq_disable", config = "pc98", when = "after_build", replace = "userland/diag/soft86_score.asm", old = "fm 29h, 0\n", new = "nop\n", fail = "missing shutdown FM writes" }]
 
 [[check]]
 id = "sndl_soft_feed"

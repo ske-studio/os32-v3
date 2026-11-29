@@ -1,4 +1,6 @@
-; PC-98 2HD IPL. Press a key for 50 phrases (5400 timer B interrupts).
+; PC-98 2HD IPL. 52 phrases, 5616 timer B interrupts.
+; With timely delivery: 52 * 54 * 2304 * (33 + 42) / 7987200 = 60.75 s.
+%define PHRASE_COUNT 52
 bits 16
 org 0
 
@@ -65,7 +67,7 @@ start:
     fm 27h, 0ah                 ; LOAD B + enable flag B
     sti
 .wait:                          ; no I/O between IRQ entries
-    cmp byte [phrases], 50
+    cmp byte [phrases], PHRASE_COUNT
     je .pass
     mov bx, [last_irq]
     mov ax, [ticks]
@@ -112,7 +114,7 @@ sound:
     jne .ack
     mov byte [beat], 0
     inc byte [phrases]
-    cmp byte [phrases], 50
+    cmp byte [phrases], PHRASE_COUNT
     je .finish
     fm 26h, 0ddh
     fm 0a4h, 22h
@@ -167,7 +169,7 @@ tone: db 30h,1, 40h,12, 50h,31, 80h,15, 0b0h,7, 0b4h,80h, 0a4h,22h, 0a0h,69h
 key_on: db 28h,10h
 ready: db 'PRESS KEY',0
 failed: db 'FAIL TIMEOUT',0
-passed: db 'PASS 5400',0
+passed: db 'PASS 5616',0
 ticks: dw 0
 last_irq: dw 0
 phrases: db 0
