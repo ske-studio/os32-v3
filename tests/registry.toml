@@ -3392,3 +3392,27 @@ gates = ["push", "main"]
 mutations = [
     { id = "loader_tail_padding", config = "powermac", when = "after_build", replace = "build/ppc-install-boot.mk", old = "cp $< $@.tmp", new = "cp $< $@.tmp && truncate -s 131073 $@.tmp", fail = "loader exceeds 128 KiB delivery budget" },
     { id = "missing_rshell_shell", config = "powermac", when = "after_build", replace = "build/out/ppc-powermac-fd/root-manifest.json", old = "/sys/shell.bin", new = "/sys/unused.bin", fail = "missing rescue dependency SYS/SHELL.BIN" }]
+
+[[check]]
+id = "ppc_of_loader"
+spec = { path = "docs/design/platform/powermac/root_pair.md", section = "OF ローダからの引渡し" }
+subsystem = "system"
+level = "L3"
+sources = ["sys/platform/powermac/of_loader.c", "sys/platform/powermac/of_loader_elf.c", "sys/platform/powermac/of_loader_entry.S", "tests/support/fixtures/of_loader/client.c", "tests/support/fixtures/of_loader/client.ld", "tests/support/fixtures/of_loader/cd_entry.c", "tests/support/fixtures/of_loader/cd.ld", "build/ppc-install-boot.mk", "sys/platform/powermac/ofw.c", "sys/arch/ppc/ofw_note.S", "sys/kern/kstring.c", "sys/kern/kstring_c.c"]
+environment = "qemu-ppc"
+arch = { ppc = ["core"] }
+needs = []
+expect = "CD の同一ディレクトリと HDD の区画を選び、合成 ELF の配置、BSS、引渡しを照合し、短読・失敗時に確保地図と handle 数が戻る"
+limits = "mac99 CD の第2像入口と短読後の OF prompt を観測。キャッシュは命令の存在を検査。実機とリセットは別の受入"
+gates = ["push", "main"]
+mutations = [
+    { id = "loader_duplicate_va", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_elf.c", old = "(seen & (1u << root)) || ", new = "0 || ", fail = "duplicate LOAD address" },
+    { id = "loader_return_frame", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_entry.S", old = "    lwz 12,24(1)\n    mtlr 12\n    lwz 1,0(1)", new = "    nop", fail = "OF prompt missing" },
+    { id = "loader_overlap", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_elf.c", old = "if (!hdd && low->offset", new = "if (0 && low->offset", fail = "overlapping LOADs" },
+    { id = "loader_mem_wrap", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_elf.c", old = "p.memsz > (root ?", new = "0 && p.memsz > (root ?", fail = "oversized memsz" },
+    { id = "loader_short_root", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_elf.c", old = "p->filesz)) return \"short LOAD\"", new = "p->filesz) && !i) return \"short LOAD\"", fail = "truncated root" },
+    { id = "loader_claim_leak", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader.c", old = "release_image(&im);", new = "if (im.claimed != 1) release_image(&im);", fail = "second claim cleanup" },
+    { id = "loader_dirty_bss", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_elf.c", old = "0, p->memsz - p->filesz);", new = "0, 0);", fail = "CD image or BSS" },
+    { id = "loader_unpublished", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader.c", old = "publish(&im);", new = "(void)im;", fail = "missing cache publication" },
+    { id = "loader_no_handoff", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader.c", old = "*handoff = h;", new = "(void)h;", fail = "HDD handoff" },
+]

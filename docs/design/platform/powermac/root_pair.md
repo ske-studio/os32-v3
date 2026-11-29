@@ -26,3 +26,15 @@ L2 の通常の link-sh 製品にはまだ FEP・KCG からの呼び出しがな
 |---|---:|---:|---:|
 | 常駐サイズ（開始 0x100000、resident_end 0x317000） | 0x217000 | 0x275000 | 0x5E000（376 KiB） |
 | chain 末尾 | 0x382000 | 0x3E0000 | 0x5E000（376 KiB） |
+
+## OF ローダからの引渡し
+
+段 B の CD 起動では、未記入の HDD plan と block 型の bootpath から同じ区画・親ディレクトリの
+PPCKERN.ELF を開く。HDD は導入済み plan の起動区画を照合し、PRODUCT.ELF に plan と
+ディスクの絶対パスを渡す。network 型は OF に未対応を報告して戻る。
+
+入口は固定番地の低位 LOAD の先頭。CD は低位 LOAD と読み取り専用の root LOAD、HDD は低位 LOAD を要求する。
+各 LOAD のファイル区間は重ならず、memsz は対応する窓内に収まる。固定 claim と全頁の恒等対応を
+全区間で確かめてから読み、filesz から memsz までをゼロにする。途中 EOF を含む失敗では handle を閉じ、
+それまでの claim を逆順に解放して OF に復帰する。成功時は HDD の handoff を記入した後、
+全 LOAD のデータと低位 LOAD の命令キャッシュを同期し、入口に OF client を渡す。
