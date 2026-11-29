@@ -150,6 +150,7 @@ static int discarded(const Chip *s, const SND2_RegW *w)
 int sndl_chip_write(u32 handle, const SND2_RegW *w, u32 n, u32 at_us)
 {
     Chip *s = lookup(handle);
+    if (handle && handle == sndl_frame_owner) return OS32_ERR_BUSY;
     if (!s || n > 256 || (n && !w)) return OS32_ERR_INVAL;
     for (u32 i = 0; i < n; ++i) if (w[i].bank > 1) return OS32_ERR_INVAL;
     if (s->got.backend == SNDL_HW) return sound_api->snd2_chip_write(s->hw, w, n);
@@ -165,6 +166,7 @@ int sndl_chip_write(u32 handle, const SND2_RegW *w, u32 n, u32 at_us)
 int sndl_chip_read(u32 handle, u32 bank, u32 what, u32 reg)
 {
     Chip *s = lookup(handle);
+    if (handle && handle == sndl_frame_owner) return OS32_ERR_BUSY;
     if (!s || bank > 1 || reg > 255 || (what != 1 && what != 2)) return OS32_ERR_INVAL;
     if (s->fm) {
         u32 now;
@@ -205,27 +207,40 @@ int sndl_chip_prepare(struct SndlWindow *window)
     return 0;
 }
 
+static int sample_le(const unsigned char *p)
+{
+    unsigned value = p[0] | (unsigned)p[1] << 8;
+    return (int)(value ^ 0x8000) - 0x8000;
+}
+
 int sndl_chip_mix(int32_t *stereo, unsigned frames, unsigned rate, const struct SndlWindow *window)
 {
-    static int16_t pcm[4096];
+    static unsigned char pcm[8192];
     unsigned stride = rate == 22050 ? 2 : 1;
     for (unsigned i = 0; i < 8; ++i) {
         if (!slots[i].fm) continue;
-        int rc = fmv_render_part(slots[i].fm, window->now, (unsigned char *)pcm,
+        int rc = fmv_render_part(slots[i].fm, window->now, pcm,
                                  window->frames*stride, window->offset*stride, frames*stride);
         if (rc) return rc;
         for (unsigned j = 0; j < frames; ++j) {
-            stereo[2*j] += pcm[2*j*stride];
-            stereo[2*j+1] += pcm[2*j*stride+1];
+            stereo[2*j] += sample_le(pcm + 4*j*stride);
+            stereo[2*j+1] += sample_le(pcm + 4*j*stride + 2);
         }
     }
     return 0;
+}
+
+struct FmVoice *sndl_frame_voice(u32 handle)
+{
+    Chip *s = lookup(handle);
+    return s ? s->fm : 0;
 }
 
 int sndl_chip_close(u32 handle)
 {
     Chip *s = lookup(handle);
     if (!s) return OS32_ERR_INVAL;
+    if (handle == sndl_frame_owner) return OS32_ERR_BUSY;
     int rc = 0;
     if (s->fm) {
         u32 until;
@@ -243,6 +258,30 @@ int sndl_chip_close(u32 handle)
     if (!rc || !s->fm || !sndl_pcm_active()) {
         fmv_delete(s->fm);
         *s = (Chip){0};
+    }
+    return rc;
+}
+
+int sndl_frame_close(u32 handle, u32 how)
+{
+    Chip *s = lookup(handle);
+    if (!s || !s->fm || how > SND2_CLOSE_ABORT)
+        return OS32_ERR_INVAL;
+    if (how == SND2_CLOSE_DRAIN && sndl_frame_owner != handle) return OS32_ERR_INVAL;
+    int rc = sndl_frame_claim(handle);
+    if (rc) return rc;
+    rc = fmv_frame_stop(s->fm, how == SND2_CLOSE_ABORT);
+    if (rc) return rc;
+    rc = sndl_frame_release(how);
+    if (how == SND2_CLOSE_DRAIN && rc == OS32_ERR_TIMEOUT) {
+        fmv_frame_stop(s->fm, 1);
+        int abort_rc = sndl_frame_release(SND2_CLOSE_ABORT);
+        if (abort_rc) rc = abort_rc;
+    }
+    if (!rc || !sndl_pcm_active()) {
+        fmv_delete(s->fm);
+        *s = (Chip){0};
+        sndl_frame_owner = 0;
     }
     return rc;
 }
