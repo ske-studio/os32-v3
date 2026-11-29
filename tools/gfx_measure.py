@@ -192,7 +192,7 @@ def serial_trace(lines, size, pixel_format):
     """Decode a single P0a operation or a G5m sweep from its serial capture."""
     samples, observed, groups = [], defaultdict(int), []
     active = pending = frame = None
-    operation = mapping = completed_groups = None
+    operation = mapping = completed_groups = timeout_ticks = None
     for line in lines:
         fields = line.strip().split()
         if not fields:
@@ -247,6 +247,11 @@ def serial_trace(lines, size, pixel_format):
                         frame['writes'].append(dict(rect=rect, bytes=n, plane=plane, page=detail))
                 else:
                     raise ValueError('unexpected rectangle type or pixel format')
+        elif fields[0] == 'GOP1' and fields[2:3] == ['timeout_ticks']:
+            if len(fields) != 4 or operation is not None or int(fields[3]) <= 0:
+                raise ValueError('invalid GOP1 timeout')
+            operation = fields[1]
+            timeout_ticks = int(fields[3])
         elif fields[0] == 'GOP1' and len(fields) >= 3 and fields[2].isdigit():
             if pending is None or int(fields[2]) != len(samples):
                 raise ValueError('missing input trace')
@@ -291,7 +296,7 @@ def serial_trace(lines, size, pixel_format):
                                sync=int(sync)))
     if active is not None or pending is not None:
         raise ValueError('truncated input')
-    return dict(size=size, format=pixel_format, operation=operation, samples=samples,
+    return dict(size=size, format=pixel_format, operation=operation, timeout_ticks=timeout_ticks, samples=samples,
                 observed=sorted(observed), observed_counts=[[*key, observed[key]] for key in sorted(observed)],
                 groups=groups, mapping=mapping, completed_groups=completed_groups)
 

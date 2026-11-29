@@ -25,6 +25,12 @@ def verify(config):
              'GXT1 7 1 0 0 32 2 0 1', 'GXT1 pixels 4001 4001',
              'GXT1 end 0', 'GOP1 move 0 37 8 1 0']
     decoded = serial_trace(lines, [32, 2], 'PLANAR4')
+    if decoded['timeout_ticks'] is not None:
+        raise Failure('legacy trace timeout')
+    for ticks in (200, 1000):
+        tagged = serial_trace([f'GOP1 move timeout_ticks {ticks}', *lines], [32, 2], 'PLANAR4')
+        if tagged['timeout_ticks'] != ticks or tagged['samples'] != decoded['samples']:
+            raise Failure('recorded timeout ticks')
     row, = s1(decoded)
     if (row['P'] != 16 or row['bytes'] != 8 or
             decoded['samples'][0]['frames'][0]['scan'] != '01' * 64):

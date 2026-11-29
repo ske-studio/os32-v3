@@ -6,7 +6,7 @@ use crate::{gserial, ring, wm::{self, GuiState}};
 const NAMES: [&str; 6] = ["move", "scroll", "menu", "desktop", "char", "list"];
 const MAX: usize = 300;
 const WARM: u8 = 10;
-const TIMEOUT_TICKS: u32 = 200;
+const TIMEOUT_TICKS: u32 = 1000;
 const FAILED: u32 = u32::MAX;
 
 pub struct Run {
@@ -102,6 +102,7 @@ pub fn start(st: &mut GuiState, id: &[u8], op: u8, n: u16) -> Result<(), u8> {
         let w = &st.windows[i];
         st.ops.origin = (w.x, w.y); st.ops.window = w.id(i); st.ops.owner = w.owner;
     }
+    emit(st.ops.lan, id, format_args!("GOP1 {} timeout_ticks {}", NAMES[op as usize], TIMEOUT_TICKS));
     wm::gf_accept::pause(true);
     Ok(())
 }
