@@ -30,7 +30,6 @@ struct pic {
 static volatile struct pic pic_m;
 static volatile struct pic pic_s;
 static u8 soft_sound_sources;
-static int soft_sound_in_service;
 
 /* 実測用。ゲストが何を書いたかは v86_iolog にも残るが、
  * 「最終的にどういう状態になったか」はこちらで見る。 */
@@ -83,7 +82,6 @@ void v86_pic_reset(void)
     pic_init_one(&pic_m, V86_PIC_M_IMR_INIT, V86_PIC_M_BASE);
     pic_init_one(&pic_s, V86_PIC_S_IMR_INIT, V86_PIC_S_BASE);
     soft_sound_sources = 0;
-    soft_sound_in_service = 0;
     v86_pic_ocw2_n = 0;
     v86_pic_icw1_n = 0;
     v86_pic_masked_n = 0;
@@ -212,19 +210,9 @@ u32 v86_pic_in(u16 port)
     }
 }
 
-static void rearm_soft_sound(void)
-{
-    if (soft_sound_in_service && !(pic_m.isr & (1u << ICU_SLAVEID)) &&
-        !(pic_s.isr & (1u << 4))) {
-        soft_sound_in_service = 0;
-        if (soft_sound_sources) v86_pic_request(12);
-    }
-}
-
 void v86_pic_out(u16 port, u32 value)
 {
     u8 v = (u8)(value & 0xFF);
-    int command = port == V86_PIC_M_CMD || port == V86_PIC_S_CMD;
 
     switch (port) {
     case V86_PIC_M_CMD:  pic_write_cmd(&pic_m, v);  break;
@@ -233,8 +221,6 @@ void v86_pic_out(u16 port, u32 value)
     case V86_PIC_S_DATA: pic_write_data(&pic_s, v); break;
     default: break;
     }
-    if (command && (v & PIC_ICW1_INIT)) soft_sound_in_service = 0;
-    if (command) rearm_soft_sound();
 }
 
 /* Foreground emulation and IRQ entry both run with IF clear. */
@@ -289,9 +275,5 @@ void v86_pic_commit(u32 irq)
     p->irr &= (u8)~bit;
     if (!p->auto_eoi) p->isr |= bit;
     if (irq >= PIC_IRQS && !pic_m.auto_eoi) pic_m.isr |= 1u << ICU_SLAVEID;
-    if (irq == 12 && soft_sound_sources) {
-        soft_sound_in_service = 1;
-        rearm_soft_sound();
-    }
     ++v86_pic_inject_n;
 }

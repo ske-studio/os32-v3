@@ -297,7 +297,7 @@ static int v86_gp_dispatch(u32 *frame)
         return 1;
     }
 
-    if (v86_gp_emulate(frame, pc, len)) return 1;
+    if (v86_gp_emulate(frame, pc, len, opsize16)) return 1;
     /* At IOPL3 STI executes on the CPU. A successfully emulated trapped
      * instruction has completed, including one immediately after STI. */
     return v86_deliver_pending(frame, V86F_EIP, V86F_CS, V86F_EFLAGS,

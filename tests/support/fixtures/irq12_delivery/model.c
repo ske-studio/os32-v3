@@ -22,12 +22,16 @@ void tss_set_esp0(u32 esp0) {}
 int exec_setjmp(k_jmpbuf buf) { return 0; }
 static void require(int ok, const char *message);
 struct kdebug kdebug;
-static int write_tone;
+static int write_tone, clock_error;
+static unsigned long long now_us;
+enum io_case { NORMAL, CLOCK_IN, CLOCK_OUT, WORD_IN, DWORD_OUT, BLOCKED, LATE_RETRY };
+static enum io_case io_case;
+static int retry_out;
 __attribute__((section(".guest"), aligned(16)))
-static const u8 byte_out[16] = {0xee};
+static const u8 byte_out[32] = {0xee, 0xec, 0xed, 0x66, 0xef};
 int v86_bios_is_hle(u32 vector) { return 0; }
 void v86_bios_dispatch(u32 *frame, u32 vector) {}
-u32 v86_io_in(u16 port, int size) { return 255; }
+u32 v86_io_in(u16 port, int size) { require(0, "physical FM input"); return 255; }
 void v86_io_out(u16 port, int size, u32 value) { require(0, "FM port fell through"); }
 static void guest_write(u16 port, u8 value)
 {
@@ -56,6 +60,8 @@ static unsigned monotonic_ms(void)
     return ts.sec * 1000 + ts.ns / 1000000;
 }
 static int test_timer, clock_run, check_resume_timer, timeout_irq, forbid_entry;
+static int deadline_run;
+static int deadline_enable;
 int irq_exited;
 int __wrap_v86_pic_candidate(u32 *vector)
 {
@@ -69,6 +75,45 @@ void v86_enter(const struct v86_context *ctx)
 {
     require(!forbid_entry, "refill timeout entered DOS");
 
+    if (deadline_run) {
+        if (deadline_run == 1) {
+            /* Both periods fit within one 100 Hz slice. */
+            guest_write(0x188, 0x29);
+            guest_write(0x18a, deadline_enable);
+            guest_write(0x188, 0x24);
+            guest_write(0x18a, 192);
+            guest_write(0x188, 0x26);
+            guest_write(0x18a, 240);
+            guest_write(0x188, 0x27);
+            guest_write(0x18a, 15);
+        } else if (deadline_run == 2) {
+            require(ctx->cs == 0x2200 && ctx->eip == 0x14 &&
+                    (v86_pic_state(1) >> 16) == 16, deadline_enable == 3 ? "sound before VM reentry" : "A before VM reentry");
+            u32 status[V86F_GS + 1] = {0};
+            status[V86F_CS] = (u32)byte_out >> 4;
+            status[V86F_EIP] = 1;
+            status[V86F_EDX] = 0x188;
+            require(!v86_gp_handler(status) && (status[V86F_EAX] & 3) == 3,
+                    "both timer flags after slice");
+            guest_write(0x188, 0x29);
+            guest_write(0x18a, 0);
+            v86_pic_out(V86_PIC_S_CMD, 0x64);
+            v86_pic_out(V86_PIC_M_CMD, 0x67);
+            require(!(v86_pic_state(1) & 0xff00), "disabled sound output");
+            guest_write(0x18a, deadline_enable == 3 ? 2 : 1);
+            require((v86_pic_state(1) & 0xff00) == 0x1000,
+                    deadline_enable == 3 ? "late B enable" : "late A enable");
+        }
+        u32 frame[V86I_GS + 1] = {0};
+        frame[V86I_EFLAGS] = EFLAGS_VM | EFLAGS_IF;
+        frame[V86I_SS] = (u32)guest_stack >> 4;
+        frame[V86I_ESP] = sizeof guest_stack;
+        ++tick_count;
+        now_us += 10000;
+        __real_v86_reflect_irq(frame, 0);
+        require(v86_tick_and_check_timeout(), "missing deadline wake");
+        return;
+    }
     if (timeout_irq) {
         ++tick_count;
         vm = 1;
@@ -85,9 +130,45 @@ void v86_enter(const struct v86_context *ctx)
                 "foreground timer frame");
         check_resume_timer = 0;
     }
+    if (io_case != NORMAL) {
+        u32 gp[V86F_GS + 1] = {0};
+        unsigned ip = io_case == CLOCK_IN ? 1 : io_case == WORD_IN ? 2 :
+                      io_case == DWORD_OUT ? 3 : 0;
+        gp[V86F_CS] = (u32)byte_out >> 4;
+        gp[V86F_EIP] = ip;
+        gp[V86F_EAX] = 0x87654321;
+        gp[V86F_EDX] = io_case == WORD_IN ? 0x187 : 0x18a;
+        if (retry_out) now_us += 8;
+        else if (io_case >= BLOCKED)
+            for (unsigned i = 0; i < SND2_FMQ_LEN; ++i) guest_write(0x18a, 0);
+        clock_error = io_case == CLOCK_IN || io_case == CLOCK_OUT;
+        require(v86_gp_handler(gp) && gp[V86F_EIP] == ip &&
+                gp[V86F_EAX] == 0x87654321, "fault retired I/O");
+        clock_error = 0;
+        return;
+    }
     if (write_tone) {
         write_tone = 0;
+        /* Start A just before the absolute clock carries into its high word. */
+        guest_write(0x188, 0x27);
+        guest_write(0x18a, 5);
+        now_us += 12;
+        u32 status[V86F_GS + 1] = {0};
+        status[V86F_CS] = (u32)byte_out >> 4;
+        status[V86F_EIP] = 1;
+        status[V86F_EDX] = 0x188;
+        require(!v86_gp_handler(status) && !status[V86F_EAX], "clock carry");
+        now_us += 18462;
+        status[V86F_EIP] = 1;
+        require(!v86_gp_handler(status) && status[V86F_EAX] == 1, "clock carry");
         guest_write(0x188, 0x28);
+        u32 gp[V86F_GS + 1] = {0};
+        gp[V86F_CS] = (u32)byte_out >> 4;
+        gp[V86F_EIP] = 1;
+        gp[V86F_EAX] = 0xff00;
+        gp[V86F_EDX] = 0x18a;
+        require(!v86_gp_handler(gp) && gp[V86F_EIP] == 2 && gp[V86F_EAX] == 0xff28,
+                "retire byte in");
         guest_write(0x18a, 0x10);
         guest_write(0x18a, 0);
     }
@@ -191,7 +272,7 @@ static void require(int ok, const char *message)
     __asm__ volatile("int $0x80" :: "a"(1), "b"(1));
     __builtin_unreachable();
 }
-static u32 cr3 = 0x3000, now_us;
+static u32 cr3 = 0x3000;
 static int heap_busy, opens, suspends, resumes, polling_refill;
 static AppSlot caller_slot;
 static struct addrspace caller_as;
@@ -228,6 +309,8 @@ int __wrap_v86_boot_prepare(const char *path, const char *second, struct v86_con
 {
     require(cr3 == 0x4000 && !v86_session.open, "boot address space");
     ++opens;
+    v86_pic_reset();
+    v86_pic_set_imr(1, 0xff); /* Boot fixture has no sound ISR until the deadline test. */
     v86_session.open = 1;
     return 0;
 }
@@ -241,14 +324,20 @@ void v86_mem_resume(void)
 }
 void v86_session_end(void) { v86_session = (struct v86_session_state){0}; }
 void tss_iomap_deny(u16 port) { require(port >= 0x188 && port <= 0x18f, "trap port"); }
-int sys_time_now(u32 *lo, u32 *hi) { *lo = ++now_us; *hi = 0; return 0; }
+int sys_time_now(u32 *lo, u32 *hi)
+{
+    if (clock_error) return -1;
+    *lo = ++now_us;
+    *hi = now_us >> 32;
+    return 0;
+}
 
 static void soft_boots(void)
 {
     V86_Begin b = {.size = sizeof b, .flags = 1, .path = "tone.fdi"};
     V86_RunIn in = {.size = sizeof in, .slice_ms = 10};
     V86_Exit ex;
-    SND2_FmEv ev[2];
+    SND2_FmEv ev[3];
     u32 sid, last = 0, seq;
     caller_slot.state = APP_STATE_RUNNING;
     caller_slot.parent = APP_ID_SHELL;
@@ -256,13 +345,14 @@ static void soft_boots(void)
     v86_session.open = 0;
     slicing = 1;
     for (unsigned i = 0; i < 2; ++i) {
+        now_us = (((now_us >> 32) + 1) << 32) - 12;
         require(!v86s_begin(&b, &sid) && sid != last && cr3 == 0x3000, "soft restart");
         require(v86s_begin(&b, &sid) == OS32_ERR_BUSY, "soft busy");
         write_tone = 1;
         require(!v86s_run(sid, &in, &ex) && ex.reason == 1 && cr3 == 0x3000, "slice return");
-        require(v86s_fm_drain(sid, ev, 2, &seq) == 2 && seq == 2 &&
-                ev[0].reg == 0x28 && ev[0].val == 0x10 && ev[0].seq == 1 &&
-                ev[1].reg == 0x28 && !ev[1].val && ev[1].seq == 2, "key off sequence");
+        require(v86s_fm_drain(sid, ev, 3, &seq) == 3 && seq == 3 &&
+                ev[1].reg == 0x28 && ev[1].val == 0x10 && ev[1].seq == 2 &&
+                ev[2].reg == 0x28 && !ev[2].val && ev[2].seq == 3, "key off sequence");
         ++tick_count;
         require(!v86s_run(sid, &in, &ex) && ex.reason == 1 &&
                 v86s_fm_drain(sid, ev, 2, &seq) == 0, "empty slice");
@@ -279,6 +369,46 @@ static void soft_boots(void)
         last = sid;
     }
     require(opens == 2 && suspends == 6 && resumes == 4, "repeat boundaries");
+    /* Repeat with only A routed to IRQ12 while both timers expire. */
+    for (deadline_enable = 3; deadline_enable > 0; deadline_enable -= 2) {
+        require(!v86s_begin(&b, &sid), "deadline session");
+        v86_pic_reset();
+        v86_pic_set_imr(0, 0x7f);
+        v86_pic_set_imr(1, 0xef);
+        guest_ivt[2 * 0x14] = 0x14;
+        guest_ivt[2 * 0x14 + 1] = 0x2200;
+        deadline_run = 1;
+        require(!v86s_run(sid, &in, &ex) && ex.reason == V86S_SLICE, "deadline slice");
+        require(!(v86_pic_state(1) & 0xffff00), "premature deadline");
+        deadline_run = 2;
+        require(!v86s_run(sid, &in, &ex) && ex.reason == V86S_SLICE, "deadline resume");
+        deadline_run = 0;
+        require(!v86s_end(sid), "deadline session end");
+    }
+    v86_pic_reset();
+    for (io_case = CLOCK_IN; io_case <= LATE_RETRY; ++io_case) {
+        require(!v86s_begin(&b, &sid), "I/O test begin");
+        in.slice_ms = 10;
+        require(!v86s_run(sid, &in, &ex), "I/O test run");
+        if (io_case >= BLOCKED) {
+            require(ex.reason == V86S_FIFO, "full session retry");
+            in.slice_ms = 0;
+            now_us += 17415;
+            require(!v86s_run(sid, &in, &ex) && ex.reason == V86S_SLICE, "one pump window");
+            if (io_case == LATE_RETRY) {
+                require(v86s_fm_drain(sid, ev, 1, &seq) == 1, "release retry slot");
+                now_us += 17407;
+                retry_out = 1;
+                in.slice_ms = 10;
+            } else now_us += 17415;
+            require(!v86s_run(sid, &in, &ex) && ex.code == V86_EXIT_TIMEOUT,
+                    "overload session timeout");
+        } else {
+            require(ex.code == V86_EXIT_FAULT && !ex.fifo_n, "fault committed I/O");
+        }
+        require(ex.reason == V86S_FAULT && v86s_run(sid, &in, &ex) == OS32_ERR_INVAL &&
+                !v86s_end(sid), "fault session end");
+    }
 }
 static int handler(unsigned irq, void *arg)
 {
