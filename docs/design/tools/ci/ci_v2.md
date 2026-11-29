@@ -192,3 +192,5 @@ checks-<attempt>-<束> にある。全件集計の欠け・失敗・別 attempt 
 plan.json は基点、候補、run、attempt、変更パスの分類、媒体、選択した登録構成・変異と省略理由を記録する。集計は計画を再計算し、各ジョブの success / skipped と個別の結果を照合して VERIFIED を出す。取り込み時に現在の origin/main と候補から同じ選択を再計算し、計画と最新 attempt の VERIFIED 集計（終了値・実行識別・選択と省略理由・各行と変異の結果）、選択された機種の起動記録を照合する。文書だけでも両機種は今回の媒体で起動する。
 
 PC-98 の起動種別は照合済みの計画で決める（U30）。`selection.pc98=fd` は候補の os32_boot.d88 を起動し、`ver` の Commit（候補 SHA の先頭 7 桁以上）、Image CRC（16 進 8 桁）、FD loader を記録する。FD は KDEBUG を含まず selftest は不要。`distribution` は HDD 起動で整数の `selftest_fail=0` が必須。計画と異なる起動種別は拒む。
+
+PowerPC の束の割り振りの直し (重い構成から配置・hosted の実測で重みを校正) は [CI_BUNDLE_PLACEMENT_DESIGN](CI_BUNDLE_PLACEMENT_DESIGN.md) (2026-11-29 確定)。

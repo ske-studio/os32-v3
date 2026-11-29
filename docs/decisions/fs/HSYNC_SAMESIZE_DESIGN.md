@@ -25,10 +25,10 @@
 
 | 実行中に選ぶ経路 | 根拠と帰結 |
 |---|---|
-| サイズ・既知の時刻が一致 | userland/system/hsync.c:2098 の早期 return は読み取りゼロ。旧宛先が残る。現行設計 hsync_compare.md の判定9を改訂する。 |
+| サイズ・既知の時刻が一致 | userland/system/hsync.c の早期 return は読み取りゼロ。旧宛先が残る。現行設計 hsync_compare.md の判定9を改訂する。 |
 | コピーに進む | 同 :835 の目録読込は開始時に一度、:1199 で相対パスの行とコピー中の CRC を照合する。早期 return が FAIL を出すという解釈は実物と食い違う。req129 でどちらが古かったかは未確定。 |
-| inventory が得られる | hsync_inventory.inc:154 以降が今回の要求の token で木を取得。hsync.c:2107 は宛先 CRC とレコードを比較し、:1214 はコピー実読を inventory と照合する。token が固定するのはレコードで、本体の open 先はパス。単一ファイル指定では :3156 で inventory を取得しない。 |
-| 配備元を作る | tools/hostdrv_deploy.py:187 は配備先ファイルを実読し :254 はコピー済み・同一スキップ済みを含む目録を書き、:306 で目録を置換する。:425 の同期はそれより先に各本体を更新する。目録単体の置換で木全体の世代は固定できない。 |
+| inventory が得られる | hsync_inventory.inc:154 以降が今回の要求の token で木を取得。hsync.c は宛先 CRC とレコードを比較し、:1214 はコピー実読を inventory と照合する。token が固定するのはレコードで、本体の open 先はパス。単一ファイル指定では :3156 で inventory を取得しない。 |
+| 配備元を作る | tools/hostdrv_deploy.py は配備先ファイルを実読し :254 はコピー済み・同一スキップ済みを含む目録を書き、:306 で目録を置換する。:425 の同期はそれより先に各本体を更新する。目録単体の置換で木全体の世代は固定できない。 |
 
 ## 2　比較と診断の契約
 
@@ -41,7 +41,7 @@ inventory のない木や単一ファイルは :1116 のバイト比較を使う
 
 判定順は保護・型・サイズ上限 → 新規／強制／サイズ差 → 同サイズの内容比較。内容差は既存の置換経路、同内容・時刻差は MTIME、内容・時刻とも一致なら SAME。比較 I/O 失敗は FAIL。dry-run はコピー予定と時刻更新予定だけを PLAN で示す。SAME 行は詳細表示時のみ。書込みは行わず、予定があっても正常終了は 0、比較失敗は 1。既存の --verify を引き続き受理し、help と man の既定の説明を揃える。
 
-コピーの既存境界は `static int copy_body(const char *src, int fd, u32 *out_crc, u32 *out_total, const char **reason)`（hsync.c:1164）。戻す CRC は読戻し側が受ける途中状態のまま。EOF 後、目録に行があり実読長または最終 XOR 後 CRC が違えば、その場で次の詳細を一度表示し、既存の reason と -1 を返す。
+コピーの既存境界は `static int copy_body(const char *src, int fd, u32 *out_crc, u32 *out_total, const char **reason)`（hsync.c）。戻す CRC は読戻し側が受ける途中状態のまま。EOF 後、目録に行があり実読長または最終 XOR 後 CRC が違えば、その場で次の詳細を一度表示し、既存の reason と -1 を返す。
 
 ```text
   manifest path=bin/gshell.bin expected_crc=f5a8f51e expected_size=292192 actual_crc=de36cb00 actual_bytes=292192
@@ -51,7 +51,7 @@ inventory のない木や単一ファイルは :1116 のバイト比較を使う
 
 ## 3　公開する木を一つ選ぶ
 
-世代は「一度完成して検査を通した配備ディレクトリ」。同じ commit で診断バイナリだけ再ビルドできるため build ID 単独を世代キーにしない。CI は既に一時 root で検査後に hostdrv.tar.gz を作る（.github/workflows/restructure-build.yml:163）。この単位をローカル配備と利用側にも通す。
+世代は「一度完成して検査を通した配備ディレクトリ」。同じ commit で診断バイナリだけ再ビルドできるため build ID 単独を世代キーにしない。CI は既に一時 root で検査後に hostdrv.tar.gz を作る（.github/workflows/restructure-build.yml）。この単位をローカル配備と利用側にも通す。
 
 1. ローカルでは対象構成で先に `make all` を完走し、期待集合に含む `build/out/settings.v2.fixture` と GUI の G16 を含めて全量の入力を揃える。構成とソースを保ったまま空の作業根を用意する。
    - HostDrv だけの配備は `make deploy HOSTDRV_DIR=<作業根>` を実行する。
@@ -67,7 +67,7 @@ inventory のない木や単一ファイルは :1116 のバイト比較を使う
 
 実機 Ra266 は LAN 版 SerialFS を先に使う（docs/decisions/realhw/RA266.md §0）。LAN + inventory では、ゲストは同サイズ比較のために宛先を読み、ホストが返した CRC と照合する。一致したファイルの本体転送は 0 B。費用は Ra266 の LAN の実測で書く (2026-11-29、~/os32-tmp/evidence/2026-11-29/hsync-lan-measure/ — 版 2967c0c、transport=lan・82557、lanfs は常駐の版、hsync -n の予行を各 2 回): 既定 2.5・2.6 秒 (SFS 要求 351)、`--verify` (案 A の費用に当たる全件の中身の比較) 36.4・37.5 秒 (要求 19,212、平均 1.3 ms)。261 件・約 19 MB、resent・timeouts・bad_crc は 0。この実測は compare=legacy (local_crc_files=0) — 常駐の lanfs で inventory の比較が使われず、宛先と元の両方を読んでいる — ノートの常駐の写し /opt/os32/tools (2026-11-14) は inventory (TreeManifest、328cdcd11、2026-11-16) より前で、serialfs_host.py に TreeManifest が無い (PM が 2026-11-29 に確かめた)。常駐の写しの入れ替えは sudo が要りユーザーの操作。inventory が効けば元の本体の読みが無くなり減る見込み (未実測)。過去の実機の LAN の実録 (ノートの TIMES.txt): 全体の `hsync --fep-off` が 53 秒 (2026-11-06)・34〜69 秒 (2026-11-13)。2026-11-28 (sfs-deadline-ra266、版 a77e100、常駐の lanfs) の全体の hsync は 68 秒で、日時の違う 241 件を compare=legacy で中身まで比べて metadata_updated=241 — 中身の比較が全件に及ぶ時の LAN の実録で、今日の --verify の約 37 秒 (予行) と桁が合う。同じ日のシリアル (リポジトリの serve-host) の回は compare=crc で、inventory は配信側がリポジトリの版なら実機でも効く。
 
-現行の tools/lanfs_host.py:192 と tools/rshell_serial.py:695 はともに serialfs_host.HostFS を生成し、同クラスは TreeManifest を生成して仮想ファイルの stat/read を処理する（tools/serialfs_host.py:299、:482、:541）。通常の木は両経路とも inventory 対応。hsync_inventory.inc の hsi_acquire は、初回の `.os32-manifest/new` が NOTFOUND 等の非対応応答、または HMD1 識別子なしなら legacy に戻す。現行配信側でもパス長・深さ・名前長・子数の上限、生成時の FULL、一覧のサイズ超過、ゲストの確保失敗では legacy に戻り得る（同 hsi_decode、hsync.c の inventory_prepare）。タイムアウトや取得中のデータ破損は失敗。単一ファイル指定は最初から legacy を使う。
+現行の tools/lanfs_host.py と tools/rshell_serial.py はともに serialfs_host.HostFS を生成し、同クラスは TreeManifest を生成して仮想ファイルの stat/read を処理する（tools/serialfs_host.py、:482、:541）。通常の木は両経路とも inventory 対応。hsync_inventory.inc の hsi_acquire は、初回の `.os32-manifest/new` が NOTFOUND 等の非対応応答、または HMD1 識別子なしなら legacy に戻す。現行配信側でもパス長・深さ・名前長・子数の上限、生成時の FULL、一覧のサイズ超過、ゲストの確保失敗では legacy に戻り得る（同 hsi_decode、hsync.c の inventory_prepare）。タイムアウトや取得中のデータ破損は失敗。単一ファイル指定は最初から legacy を使う。
 
 
 ## 5　機種と利用者の入口
@@ -75,7 +75,7 @@ inventory のない木や単一ファイルは :1116 のバイト比較を使う
 | 項目 | PC-9821 | PowerMac G4 |
 |---|---|---|
 | コマンド・表示 | hsync bin、--verify、--root、SAME／MTIME／FAIL と上記詳細 | 提供時は同じ引数・既定・理由・詳細を使う |
-| 現在の受入経路 | NP21/W HostDrv、Ra266 SerialFS/LAN。シリアルと LAN は同じ HostFS の木で受ける | ownership.mk:1284 の hsync は pc98 登録。PPC_LAN_DESIGN.md:230 は hsync を別票にしている。現段ではホスト側契約を共用し、PPC ビルド成果物の配備入口とゲスト受入は PPC 提供段で定義する |
+| 現在の受入経路 | NP21/W HostDrv、Ra266 SerialFS/LAN。シリアルと LAN は同じ HostFS の木で受ける | ownership.mk の hsync は pc98 登録。PPC_LAN_DESIGN.md は hsync を別票にしている。現段ではホスト側契約を共用し、PPC ビルド成果物の配備入口とゲスト受入は PPC 提供段で定義する |
 | 提供者の差 | HostDrv は legacy 比較、SerialFS/LAN は inventory 対応なら CRC、非対応なら legacy | link 側にも同じ木・相対パス・CRC の意味を適用。機種別の比較関数・表示は増やさない |
 
 ## 6　段と受入
