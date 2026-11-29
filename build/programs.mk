@@ -151,6 +151,7 @@ $(SH_PC98PT_OBJ): sys/fs/pc98pt.c sys/fs/pc98pt.h | $(ABI_CONTRACT_ORDER)
 # 同じ make の中で見落とされない保証をここに置く (userland/system/*.elf の
 # install_recover.inc / hsync_protect.inc と同じ書き方)。
 userland/shell/main.o:    userland/shell/sh_exec.inc userland/shell/sh_policy.inc userland/lib/input/libos32input_policy.h
+userland/shell/ui.o $(SH_OBJDIR)/ui.o: userland/lib/input/libos32input_policy.h
 $(SH_OBJDIR)/main.o:      userland/shell/sh_exec.inc userland/shell/sh_policy.inc userland/lib/input/libos32input_policy.h
 
 userland/sh.elf: sdk/link/app.ld $(CRT0_OBJ) $(SH_OBJ) $(SH_PCI_DECODE_OBJ) $(SH_PC98PT_OBJ) $(FILER_DRAW_OBJ)

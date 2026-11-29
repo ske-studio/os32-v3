@@ -1,6 +1,7 @@
 #include "ls.h"
 #include "shell.h"
 #include "config.h"
+#include "../lib/input/libos32input_policy.h"
 
 /* ======================================================================== */
 /*  シェルメインループ・UI（履歴・補完）                                     */
@@ -21,9 +22,30 @@
 /* ------------------------------------------------------------------------ */
 #ifdef SHELL_AS_APP
 #define sh_getkey() (g_api->kbd_getkey())
+#define sh_trykey() (g_api->kbd_trygetkey())
 #else
 #define sh_getkey() (g_api->ime_getkey())
+#define sh_trykey() (g_api->ime_trygetkey())
 #endif
+
+/* Cooked keys occupy the low 16 bits. Keep Actions distinct from scan codes. */
+#define SH_ACTION 0x10000
+
+static int prompt_key(int actions)
+{
+    if (!actions) return sh_getkey();
+    for (;;) {
+        KbdPolicyAction event;
+        int rc = input_policy_action_read(g_api, &event, 1);
+        if (rc < 0) return rc;
+        if (rc) return SH_ACTION + (int)event.action;
+        int key = sh_trykey();
+        if (key != -1) return key;
+        rc = g_api->sys_yield();
+        if (rc == OS32_ERR_NOSYS) g_api->sys_halt();
+        else if (rc < 0) return rc;
+    }
+}
 
 /* 履歴ファイル名。常駐の ~/.history を sh.bin が壊さないよう別名 (D2(c))。
  * HIST_FILE_ROOM は hist_build_path が HOME をコピーするときに残す余白
@@ -573,6 +595,7 @@ void shell_run(const char *startup_notice) {
      * `/api/key text=` では気付けない = 本票の動機であるランナーが
      * 偽の結果を得る)。ESC で行を捨てたときだけ下ろす。 */
     int cmd_dropped = 0;
+    int rc;
 
     g_api->kprintf(ATTR_CYAN, "%s", "================================\n");
     g_api->kprintf(ATTR_CYAN, "%s", " OS32 External Shell Started\n");
@@ -650,6 +673,10 @@ void shell_run(const char *startup_notice) {
          * (前の行の実行が立てた印もここで拾うので、ループ末尾では見ない)。 */
         if (sh_exit_flag) break;
 #endif
+        rc = input_policy_delivery_set(g_api, KBD_POLICY_DELIVERY_ACTION);
+        if (rc && rc != OS32_ERR_NOSYS) goto policy_error;
+        int actions = rc == 0;
+        int pending_sub = 0, eof = 0;
         show_prompt();
         cmd_pos = cmd_len = cmd_buf[0] = prev_draw_len = 0;
         cmd_dropped = 0;
@@ -657,7 +684,43 @@ void shell_run(const char *startup_notice) {
         hist_idx = hist_count;
 
         for (;;) {
-            key = sh_getkey();
+            key = prompt_key(actions);
+process_key:
+            if (key < 0) {
+                rc = key;
+                if (actions) (void)input_policy_delivery_set(g_api, KBD_POLICY_DELIVERY_BYTE);
+                goto policy_error;
+            }
+            if (key == SH_ACTION + KBD_POLICY_ACTION_EOF_INPUT) {
+#ifdef __PPC__
+                eof = !cmd_len && !cmd_dropped;
+#else
+                pending_sub = !cmd_len && !cmd_dropped;
+#endif
+                if (!eof) continue;
+            } else {
+                eof = pending_sub && key < SH_ACTION && (key & 0xff) == 13;
+            }
+            pending_sub = 0;
+            if (eof) { g_api->shell_putchar('\n', ATTR_WHITE); break; }
+#ifdef __PPC__
+            /* A literal Mac ESC is an escape byte, not the line-cancel Action. */
+            if (actions && key < SH_ACTION && (key & 0xff) == 0x1b) continue;
+#endif
+            if (key == SH_ACTION + KBD_POLICY_ACTION_CANCEL_LINE) key = 0x1b;
+            if (key >= SH_ACTION) {
+                if (key == SH_ACTION + KBD_POLICY_ACTION_KILL_TO_BOL) {
+                    for (int i = cmd_pos; i <= cmd_len; ++i) cmd_buf[i - cmd_pos] = cmd_buf[i];
+                    cmd_len -= cmd_pos;
+                    cmd_pos = 0;
+                } else if (key == SH_ACTION + KBD_POLICY_ACTION_KILL_TO_EOL) {
+                    cmd_buf[cmd_pos] = 0;
+                    cmd_len = cmd_pos;
+                } else if (key != SH_ACTION + KBD_POLICY_ACTION_REDRAW) continue;
+                sh_drop_drawn();
+                redraw_line(cmd_buf, cmd_len, cmd_pos);
+                continue;
+            }
 
             if ((key & 0xFF) == 0x0D) { g_api->shell_putchar('\n', ATTR_WHITE); break; }
             if ((key & 0xFF) == 0x08) {
@@ -794,9 +857,12 @@ void shell_run(const char *startup_notice) {
                         else expect = 1;
                         /* 後続バイトを読み取る */
                         while (utf8_len < expect) {
-                            int nk = sh_getkey();
+                            int nk = prompt_key(actions);
                             u8 nb = (u8)(nk & 0xFF);
-                            if ((nb & 0xC0) != 0x80) break;
+                            if (nk < 0 || nk >= SH_ACTION || (nb & 0xC0) != 0x80) {
+                                key = nk;
+                                goto process_key;
+                            }
                             utf8_tmp[utf8_len++] = (char)nb;
                         }
                         utf8_tmp[utf8_len] = '\0';
@@ -850,6 +916,17 @@ void shell_run(const char *startup_notice) {
                 }
             }
         }
+        if (actions) {
+            rc = input_policy_delivery_set(g_api, KBD_POLICY_DELIVERY_BYTE);
+            if (rc) goto policy_error;
+        }
+        if (eof) {
+#ifdef SHELL_AS_APP
+            return;
+#else
+            continue;
+#endif
+        }
         cmd_buf[cmd_len] = 0;
         if (cmd_dropped) {
             /* T15: 打鍵を捨てた行は**実行しない / 履歴にも入れない**。
@@ -867,4 +944,8 @@ void shell_run(const char *startup_notice) {
          * 抜けると main が 0 を返して sh.bin が終わり、端末は launch_poll の
          * DONE でプロンプトへ戻る。常駐シェルには exit を登録していない。 */
     }
+    return;
+policy_error:
+    g_api->kprintf(ATTR_RED, "sh: input policy error %d\n", rc);
+    sh_exit_code = SH_STATUS_ERROR;
 }

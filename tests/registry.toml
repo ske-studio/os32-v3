@@ -2606,6 +2606,25 @@ mutations = [
 ]
 
 [[check]]
+id = "input_shell_prompt"
+spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "10.4 実装順と受渡し" }
+subsystem = "input"
+level = "L1"
+sources = ["userland/shell/ui.c", "userland/shell/sh_redraw.inc", "userland/lib/input/libos32input_policy.h", "tests/input/input_shell_policy.py", "tests/support/fixtures/input_policy/prompt.c", "tests/support/fixtures/input_policy/entry.S", "sys/kern/kstring_c.c"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"], ppc = ["link-sh"] }
+needs = []
+expect = "両シェルの prompt で Action 単独・通常キー・取消後の入力・空行と非空行の EOF・待機と拒否を照合する"
+limits = "入力 KAPI を差替えた編集ループ。物理入力は input_focus で検査する"
+gates = ["push", "main"]
+mutations = [
+    { id = "block_on_empty", config = "link-sh", when = "after_build", replace = "userland/shell/ui.c", old = "rc = g_api->sys_yield();", new = "return sh_getkey();", fail = "shell prompt mismatch" },
+    { id = "no_cancel", config = "pc98", when = "after_build", replace = "userland/shell/ui.c", old = "key = 0x1b;", new = "continue;", fail = "shell prompt mismatch" },
+    { id = "immediate_sub", config = "pc98", when = "after_build", replace = "userland/shell/ui.c", old = "pending_sub = !cmd_len && !cmd_dropped;", new = "eof = !cmd_len && !cmd_dropped;", fail = "shell prompt mismatch" },
+    { id = "nonempty_eof", config = "link-sh", when = "after_build", replace = "userland/shell/ui.c", old = "eof = !cmd_len && !cmd_dropped;", new = "eof = 1;", fail = "shell prompt mismatch" }
+]
+
+[[check]]
 id = "input_shell_policy"
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "10.4 実装順と受渡し" }
 subsystem = "input"

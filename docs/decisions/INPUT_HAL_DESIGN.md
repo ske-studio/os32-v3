@@ -383,6 +383,8 @@ R は各 ≤350 行の観測単位に分割する。既済み 7d は正常対照
 |U2 の細目（遠隔）|常駐 rshell の入力ループは個々のコマンドを受け付けるプロンプトなので世代を開かず、そこから実行する組込ごとに囲む。入れ子では待機前に外側の世代を閉じ、戻った時に後続処理用の世代を開く。lantrace は通常の組込として扱う。|
 |U2 の細目（復帰と失敗）|同期子の exec_run が戻った時には §10.2 の finish/reclaim が親の文脈・世代を復元済み。os32gui の切替成功時は sys_exit が戻らないため、旧シェルの owner 回収で実行世代を閉じる。新しい GUI は command_gen が 0 で始まる。親は exec_last_result を直ちに読む。begin が NOSYS なら旧入力で実行する。他の begin 失敗は handler を呼ばず、end 失敗と同じくエラー番号を表示し失敗を返す。|
 |U2 の細目（行編集）|profile を読む前にシェルの初期 prompt 文脈として LINE_EDIT と ISIG/ICANON を指定し、poll は通常キーと Action の両方で進む。取消は入力行と切捨て印を消す。PC-98 の SUB は Enter で確定する。canonical の EOF は空行だけで終了操作として扱い、常駐は次の prompt に戻る。NOSYS は旧入力へ戻す。|
+|U2 の細目（prompt の配送）|各 prompt で ACTION を選び、行を渡す前に BYTE へ戻す。配送設定の NOSYS は旧キー待ち。他の失敗は診断して入力を終了する。常駐は FEP、sh は端末の通常キーを使い、Action ともに空なら yield して再検査する。|
+|U2 の細目（EOF と取消）|空行の EOF_INPUT は PC-98 では直後の Enter で確定し、PowerMac では即時に確定する。非空行では編集を続ける。確定時は sh が終了し、常駐は空コマンドを実行せず次の prompt へ進む。CANCEL_LINE（PC-98 の ESC 等）は候補と編集行を消し、そのまま次の入力を受ける。Mac の単独 ESC は B §3 F9(b) に従い編集中の行を保つ。|
 |E-x / E-p 各 ≤380 行|U2 と M6/M7 後、arch adapter を exec_abort に接続。RUNNING の真正な中断だけを同世代へ配送、IME 取消と表示復帰、PC-98 CTRL+STOP と PPC Ctrl+Pause の救済を確認|
 |L 各 ≤350 行|両 E 後、input_legacy の serial/LAN/注入を sc=0 で一度だけ解釈し、peek 無副作用|
 |G[n] 各 ≤380 行|A0z・共通ラッパー後に CUI と並行。**最初に実打鍵の採取 (input_capture_key) から Key のリングへ積む結線** (input_delivery_key、採取時の評価済み世代を持つ — A0z は口の公開だけで、それまで key_read は 0 件、PM の決定 2026-11-28)。WM が評価済み Key を一度配送、独占・焦点・消費 make/break を R と同時に通す|
