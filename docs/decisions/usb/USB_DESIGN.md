@@ -725,7 +725,7 @@ void usb_service(void)
 | 1D HID と入力 | `hid_kbd.c` 240・`hid_kbd_map.c` 170・`hid_mouse.c` 110、`drivers/input/kbd_internal.h` 15 (新)・`kbd_merge.c` 100・`kbd.c` (同ファイル内 の static を外し `kbd_deliver_internal` に改名、`kbd_irq_handler()` を `kbd_merge_event` に、計 ±6 行)・`mouse_ext.c` 80・`mouse.c` (+8) | A5・F11・F11a・F12 |
 | 1E 殻と実機 | `drivers/usb/usb_resident.c` 160・`usb_module.c` 250・`usb_imports.def`・`sys/platform/pc98/usb_platform.c` 200 (usbp_input_* を含む)・`drivers/usb/usb_early_quiesce.c` 120 (常駐側の起動の早い段の静止、末尾の追記)・`pci_mmio.c` 160・`pci_resources.c` (+10)・`sys/dev/pci/pci.c` (+15)、`sys/include/memmap.h`/`sys/kern/irq/tick.h`/`tick_order.h`/`module_schema.h`/`tools/module_schema.py` (+20)、`build/*.mk`・`packages.yaml`、観測口 (下) | A7〜A11 |
 
-- 観測口 `usbstat`: 起動時と変化時に 1 行ずつ kernel のログ (シリアル) へ出す (段 1 はこれだけで受入できる)。シェルの `usbstat` は KAPI の末尾追加 1 口 (`usb_stat_get`) が要るので、1E で `os32-kapi-add` に従う (A11 で使う)。
+- 1E (h)、U36。PC-98 と PowerMac はともにシェルの `usbstat` から既存の `kdebug_call` を通し、対の kdebug 部品が実行時の状態を集計する。製品の KAPI は追加しない。両機種とも稼働 OHCI 数、ルートポート総数、子を認識したルートポート数、構成済み装置数、接続済み HID インターフェース数、失敗して完了した転送の累計を同じ順に表示する。取消と許容した短い転送を除く。部品が無い時は `usbstat: kdebug unavailable`。
 - 段 2: 2A `ehci_init.c` (起動) 220・2B `ehci_sched.c` 400・2C `ehci_done.c` 220・2D `ehci_roothub.c` 220 (A12)、2b は TT/split の別票。段 3: `umass_bbb.c` 320・`scsi_cmd.c` 200・`usb_blkdev.c` 160 (A13)。
 - 1,000 行を超えるファイルは無い。
 

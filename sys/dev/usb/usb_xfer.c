@@ -143,6 +143,10 @@ void usb_xfer_callbacks(struct usb_hc *hc)
         if (hc->scan_next == x) hc->scan_next = x->next;
         x->next = 0; x->state = XS_IDLE;
         if (x->buf.va) usbp_dma_sync(&x->buf, 0, x->actual, USBP_TO_CPU);
+#ifdef USB_STAT_DIAG
+        if (x->error != USB_X_OK && x->error != USB_X_SHORT && x->error != USB_X_CANCELLED)
+            ++hc->failed_transfers;
+#endif
         if (x->done) x->done(x);
     }
 }
