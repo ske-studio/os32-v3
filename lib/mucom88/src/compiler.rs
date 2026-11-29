@@ -25,27 +25,49 @@ impl Writer<'_> {
     }
 }
 
-fn number(input: &[u8], at: &mut usize) -> Option<u8> {
-    let start = *at;
-    let mut value = 0u8;
-    while let Some(&digit @ b'0'..=b'9') = input.get(*at) {
-        value = value.checked_mul(10)?.checked_add(digit - b'0')?;
+// REDATA skips ASCII spaces and accumulates at most five digits in DE.
+fn number(input: &[u8], at: &mut usize) -> Result<Option<u16>, ()> {
+    while input.get(*at) == Some(&b' ') {
         *at += 1;
     }
-    (*at > start).then_some(value)
+    let hex = input.get(*at) == Some(&b'$');
+    let negative = input.get(*at) == Some(&b'-');
+    if hex || negative {
+        *at += 1;
+    }
+    let start = *at;
+    let radix = if hex { 16 } else { 10 };
+    let mut value = 0u16;
+    for &byte in input[start..].iter().take(5) {
+        let Some(digit) = char::from(byte).to_digit(radix) else { break };
+        value = value.wrapping_mul(radix as u16).wrapping_add(digit as u16);
+        *at += 1;
+    }
+    // READ8 tests only decimal digits after the fifth digit, even in hex.
+    if input.get(*at).is_some_and(u8::is_ascii_digit) {
+        return Err(());
+    }
+    if *at == start && !hex {
+        return Ok(None);
+    }
+    Ok(Some(if negative { value.wrapping_neg() } else { value }))
 }
 
 fn length(input: &[u8], at: &mut usize) -> Option<u8> {
-    if input.get(*at) == Some(&b'%') {
+    let direct = input.get(*at) == Some(&b'%');
+    if direct {
         *at += 1;
-        return number(input, at);
     }
-    let mut ticks = if input.get(*at).is_some_and(u8::is_ascii_digit) {
-        let divisor = number(input, at)?;
-        if divisor > 128 {
+    let value = number(input, at).ok()?;
+    if direct {
+        return Some(value? as u8); // STLIZM returns E.
+    }
+    let mut ticks = if let Some(divisor) = value {
+        // STLIZM compares CLOCK with E, then divides by the full DE.
+        if divisor as u8 > 128 {
             return None;
         }
-        128u8.checked_div(divisor)?
+        128u16.checked_div(divisor)? as u8
     } else {
         24
     };
@@ -86,6 +108,9 @@ fn line_notes(line: &[u8], output: &mut Writer) -> Result<bool, usize> {
         let tone = pitch(letter, line, &mut at).ok_or(at)?;
         let pos = at + 1;
         let ticks = length(line, &mut at).ok_or(pos)?;
+        if ticks == 0 || ticks == 255 {
+            return Err(pos);
+        }
         if ticks >= 128 {
             output.emit(&[127, tone, 0xfd, ticks - 127, tone])
         } else {
@@ -111,9 +136,7 @@ pub fn compile(source: &[u8], dest: &mut [u8]) -> Result<usize, Location> {
                     any |= line_notes(line, &mut out)
                         .map_err(|byte| (index as u32 + 1, byte as u32))?;
                 }
-                Some(b'A'..=b'K' | b';') | None => (),
-                _ if line.iter().all(u8::is_ascii_whitespace) => (),
-                _ => return Err((index as u32 + 1, 1)),
+                _ => (), // COMPST skips non-part lines, including CP932 tags.
             }
         }
         out.emit(&[0]).ok_or(capacity)?;
@@ -150,6 +173,40 @@ mod tests {
         let mut out = [0xaa; 80];
         assert_eq!(compile(src, &mut out), Ok(expected.len()));
         assert_eq!(&out, expected, "multichannel DATA differs");
+    }
+
+    #[test]
+    fn reference_lengths_and_tag() {
+        macro_rules! compare {
+            ($name:literal) => {{
+                let src = include_bytes!(concat!("../../../tests/support/fixtures/mucom88/", $name, ".muc"));
+                let data = include_bytes!(concat!("../../../tests/support/fixtures/mucom88/", $name, ".data"));
+                let mut out = [0; 128];
+                let len = compile(src, &mut out).expect(concat!($name, " capture rejected"));
+                assert_eq!(&out[..len], data, concat!($name, " DATA differs"));
+            }};
+        }
+        compare!("lengths");
+        compare!("limit254");
+        compare!("tag");
+    }
+
+    #[test]
+    fn reserved_lengths() {
+        for src in [
+            &include_bytes!("../../../tests/support/fixtures/mucom88/limit0.muc")[..],
+            &include_bytes!("../../../tests/support/fixtures/mucom88/limit255.muc")[..],
+            b"A c%255", b"A c1.......", b"A c256",
+        ] {
+            assert_eq!(compile(src, &mut [0; 128]), Err((1, 4)), "reserved duration accepted");
+        }
+    }
+
+    #[test]
+    fn invalid_numbers() {
+        for src in [&b"A c%100001"[..], b"A c%$000001", b"A c%", b"A c%-"] {
+            assert_eq!(compile(src, &mut [0; 128]), Err((1, 4)), "invalid number accepted");
+        }
     }
 
     #[test]

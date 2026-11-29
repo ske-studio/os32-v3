@@ -2898,9 +2898,14 @@ sources = ["lib/mucom88", "tests/support/fixtures/mucom88", "rust-toolchain.toml
 environment = "linux-cross"
 arch = { host = ["local"] }
 needs = []
-expect = "単音・複数行の音高、付点、音長分割、チャンネル表を含む DATA が固定版 1.7 の採取結果と全バイト一致する"
+expect = "単音・複数行の音高、付点、音長分割、チャンネル表を含む DATA が固定版 1.7 の採取結果と全バイト一致する。CP932 タグを通し、0・255 tick と桁超過を拒否する"
 limits = "段 B の音符のみ。コンテナ、COMTBL 命令、演奏は別段"
 gates = ["push", "main"]
 mutations = [
  { id = "dotted_rounding", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "fraction /= 2", new = "fraction = fraction.div_ceil(2)", fail = "multichannel DATA differs" },
- { id = "flat_pitch", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "Some(b'-') => semitone - 1", new = "Some(b'-') => semitone + 1", fail = "multichannel DATA differs" }]
+ { id = "flat_pitch", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "Some(b'-') => semitone - 1", new = "Some(b'-') => semitone + 1", fail = "multichannel DATA differs" },
+ { id = "hex_radix", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "if hex { 16 }", new = "if hex { 10 }", fail = "lengths capture rejected" },
+ { id = "six_digits", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "iter().take(5)", new = "iter().take(6)", fail = "invalid number accepted" },
+ { id = "zero_ticks", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "ticks == 0 || ticks == 255", new = "ticks == 255", fail = "reserved duration accepted" },
+ { id = "max_ticks", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "ticks == 0 || ticks == 255", new = "ticks == 0", fail = "reserved duration accepted" },
+ { id = "reject_tag", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "_ => (), // COMPST", new = "Some(b'#') => return Err((index as u32 + 1, 1)), _ => (), // COMPST", fail = "tag capture rejected" }]

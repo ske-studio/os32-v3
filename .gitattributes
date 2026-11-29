@@ -2,4 +2,4 @@
 assets/fonts/IPA_Font_License_Agreement_v1.0.txt -text
 assets/ipadic/COPYING -text
 LICENSES/mucom88/*.txt -text
-tests/support/fixtures/mucom88/pitches.muc -text whitespace=cr-at-eol
+tests/support/fixtures/mucom88/*.muc -text whitespace=cr-at-eol
