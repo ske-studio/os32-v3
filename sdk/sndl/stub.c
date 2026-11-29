@@ -184,3 +184,13 @@ int sndl_frame_close(u32 handle, u32 how)
     if (!table || header->nfunc <= SNDL_E_FRAME_CLOSE) return OS32_ERR_NOSYS;
     return ((int (*)(u32 handle, u32 how))table[SNDL_E_FRAME_CLOSE])(handle, how);
 }
+
+int sndl_chip_open_rhythm(const SNDL_ChipReq *rq, u32 *handle, SNDL_ChipGot *got,
+                          const SNDL_Sample samples[6], int *bad_sample)
+{
+    const u32 *table = sndl_table(kapi);
+    const OS32ShlibHeader *header = (const OS32ShlibHeader *)SNDL_BASE;
+    if (!table || header->nfunc <= SNDL_E_CHIP_OPEN_RHYTHM) return OS32_ERR_NOSYS;
+    return ((int (*)(const SNDL_ChipReq *, u32 *, SNDL_ChipGot *, const SNDL_Sample *, int *))
+            table[SNDL_E_CHIP_OPEN_RHYTHM])(rq, handle, got, samples, bad_sample);
+}
