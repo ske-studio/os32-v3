@@ -82,7 +82,11 @@ int input_src_register(u8 kind, u8 origin, u16 *gen)
 { (void)kind; (void)origin; *gen = 1; return 1; }
 void input_src_release(u8 src, u16 gen) { (void)src; (void)gen; }
 int input_src_info(u8 src, u16 gen, u8 *kind, u8 *origin)
-{ *kind = INPUT_KIND_KBD; *origin = INPUT_ORIGIN_NATIVE; return src == 1 && gen == 1; }
+{
+    *kind = INPUT_KIND_KBD;
+    *origin = src == 2 ? INPUT_ORIGIN_USB : INPUT_ORIGIN_NATIVE;
+    return (src == 1 || src == 2) && gen == 1;
+}
 #endif
 
 static int check_unavailable(u8 *base, unsigned size)
@@ -291,6 +295,46 @@ static int terminal_interrupt(void)
 }
 
 #ifndef __PPC__
+static u32 applied_ime;
+int ime_apply_absolute(u32 action)
+{
+    applied_ime = action;
+    return 0;
+}
+
+static int hid_tap(u8 usage)
+{
+    KmKey key = {.src = 2, .generation = 1, .keycode = usage, .down = 1};
+    if (input_capture_key(&key)) return 1;
+    key.down = 0;
+    return input_capture_key(&key);
+}
+
+static int reset_pending_ime(void)
+{
+    static const struct InputLegacyProvider provider = {
+        .capture_ime = input_capture_ime, .flush_actions = input_ime_action_flush,
+        .read_cooked = input_read_cooked, .try_key = legacy_cooked_take
+    };
+    int key;
+    KbdPolicyAction event;
+    input_legacy_register(&provider);
+    if (km_source_bind(2, 1, KM_MAP_HID) ||
+        api.kbd_policy_context_set(INPUT_CONTEXT_LINE_EDIT, INPUT_CONTEXT_ICANON | INPUT_CONTEXT_ISIG) ||
+        api.kbd_policy_delivery_set(KBD_POLICY_DELIVERY_ACTION)) return 1;
+    /* A, LANG1, B and Escape arrive before the first read. */
+    if (hid_tap(4) || hid_tap(0x90) || hid_tap(5) || hid_tap(0x29) ||
+        api.kbd_policy_reset() || api.kbd_policy_action_read(&event, 1) ||
+        fep_read_try(&key) != IR_EMPTY || applied_ime) return 1;
+    if (hid_tap(0x91) || fep_read_try(&key) != IR_RECHECK || applied_ime != INPUT_IME_OFF ||
+        hid_tap(0x90) || fep_read_try(&key) != IR_RECHECK || applied_ime != INPUT_IME_ON ||
+        fep_read_try(&key) != IR_EMPTY) return 1;
+    km_source_unbind(2, 1);
+    input_legacy_register(0);
+    return api.kbd_policy_delivery_set(KBD_POLICY_DELIVERY_BYTE) ||
+           api.kbd_policy_context_set(INPUT_CONTEXT_RUNNING, INPUT_CONTEXT_ISIG);
+}
+
 static int terminal_bsd_keys(void)
 {
     u8 exact[] = {'I','K','M','1',2,0,16,0,1,0,0,0,0,0,0,0,
@@ -393,6 +437,7 @@ static int test_provider(void)
         return 4;
     if (terminal_interrupt()) return 99;
 #ifndef __PPC__
+    if (reset_pending_ime()) return 113;
     if (terminal_bsd_keys()) return 112;
     ikm_policy_owner_exit(1, 1);
 #endif

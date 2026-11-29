@@ -52,6 +52,8 @@ void legacy_cooked_push(u16 entry)
 
 static void discard_cooked(struct cooked_ring *q)
 {
+    const struct InputLegacyProvider *p = input_ime_provider();
+    if (p && p->flush_actions) p->flush_actions();
     if (q->count) {
         slots[q->tail].next = free_head;
         free_head = q->head;
@@ -125,10 +127,8 @@ int legacy_cooked_peek(void)
 }
 int legacy_cooked_pending(void) { return cooked->count; }
 void legacy_cooked_flush(void) {
-    const struct InputLegacyProvider *p = input_ime_provider();
     discard_cooked(cooked);
     input_delivery_discard_edit();
-    if (p && p->flush_actions) p->flush_actions();
 }
 void legacy_cooked_reset_dropped(void) { kbd_dropped = 0; }
 u32 legacy_cooked_dropped(void) { return kbd_dropped; }

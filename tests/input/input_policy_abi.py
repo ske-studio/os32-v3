@@ -129,6 +129,11 @@ def verify(config):
                         "-Isys/hal/input", "sys/hal/input/legacy_mode.c", "sys/hal/input/legacy_ring.c",
                         "sys/hal/input/legacy_keymap.c", "sys/hal/input/kbd_merge.c", "sys/hal/input/input_work.c", "sys/kern/io_work.c",
                         "sys/hal/input/keymap_state.c", fixture / "wire.c", fixture / "entry.S", wrap]
+        if not ppc:
+            (folder / "arch_io.h").write_text((fixture / "arch_io.h").read_text() +
+                "static inline int _irq_enabled(void) { return !input_test_irq; }\n")
+            command += ["-DOS32_HOOK_IME=1", "sys/input/input_ime_gate.c",
+                        "sys/kern/input_wait.c", "sys/kern/input_legacy.c"]
         runner = "qemu-ppc" if ppc else "qemu-i386"
         failure_probe = ["-DFAIL_INIT", "-Wl,--wrap=ikm_policy_init", f"-I{fixture / 'include'}",
                          "-Isdk/include", "userland/shell/ui.c", fixture / "legacy_shell.c"]
