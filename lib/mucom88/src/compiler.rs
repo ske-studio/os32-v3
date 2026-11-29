@@ -67,7 +67,7 @@ fn length(input: &[u8], at: &mut usize) -> Option<u8> {
         if divisor as u8 > 128 {
             return None;
         }
-        128u16.checked_div(divisor)? as u8
+        128u16.checked_div(divisor).unwrap_or(0) as u8
     } else {
         24
     };
@@ -108,9 +108,6 @@ fn line_notes(line: &[u8], output: &mut Writer) -> Result<bool, usize> {
         let tone = pitch(letter, line, &mut at).ok_or(at)?;
         let pos = at + 1;
         let ticks = length(line, &mut at).ok_or(pos)?;
-        if ticks == 0 || ticks == 255 {
-            return Err(pos);
-        }
         if ticks >= 128 {
             output.emit(&[127, tone, 0xfd, ticks - 127, tone])
         } else {
@@ -192,14 +189,20 @@ mod tests {
     }
 
     #[test]
-    fn reserved_lengths() {
-        for src in [
-            &include_bytes!("../../../tests/support/fixtures/mucom88/limit0.muc")[..],
-            &include_bytes!("../../../tests/support/fixtures/mucom88/limit255.muc")[..],
-            b"A c%255", b"A c1.......", b"A c256",
-        ] {
-            assert_eq!(compile(src, &mut [0; 128]), Err((1, 4)), "reserved duration accepted");
+    fn boundary_lengths() {
+        macro_rules! compare {
+            ($name:literal, $($equivalent:expr),+) => {{
+                let captured = include_bytes!(concat!("../../../tests/support/fixtures/mucom88/", $name, ".muc"));
+                let data = include_bytes!(concat!("../../../tests/support/fixtures/mucom88/", $name, ".data"));
+                for src in [captured.as_slice(), $($equivalent),+] {
+                    let mut out = [0xaa; 128];
+                    let len = compile(src, &mut out).expect(concat!($name, " capture rejected"));
+                    assert_eq!(&out[..len], data, concat!($name, " DATA differs"));
+                }
+            }};
         }
+        compare!("limit0", b"A c256d", b"A c0d");
+        compare!("limit255", b"A c%255d", b"A c1.......d");
     }
 
     #[test]
@@ -213,6 +216,5 @@ mod tests {
     fn diagnostic_byte() {
         let mut out = [0; 128];
         assert_eq!(compile(b";\x82\xa0\r\nB c!\n", &mut out), Err((2, 4)));
-        assert_eq!(compile(b"A c0", &mut out), Err((1, 4)));
     }
 }
