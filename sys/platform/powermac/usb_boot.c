@@ -15,11 +15,13 @@ extern const struct usb_hc_ops ohci_ops;
 static struct usb_hc controllers[PM_USB_CONTROLLERS];
 static u8 observed[PM_USB_CONTROLLERS][USB_DEV_MAX + 1];
 static u32 count, active, last_service_ms;
+#ifdef USB_STAT_DIAG
 void platform_usb_stat_view(struct usb_stat_view *view)
 {
     view->hosts = controllers;
     view->count = count;
 }
+#endif
 
 static void service(void)
 {

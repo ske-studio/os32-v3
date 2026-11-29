@@ -1,5 +1,5 @@
 #include "shell.h"
-#include "../../sys/include/usb_stat_wire.h"
+#include "../../sys/include/usb_stat_contract.h"
 #include "config.h"
 #include "../lib/snd/sndreset.h"
 #include "os32/help.h"

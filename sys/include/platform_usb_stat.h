@@ -1,6 +1,6 @@
 #ifndef PLATFORM_USB_STAT_H
 #define PLATFORM_USB_STAT_H
-#include "usb_stat_wire.h"
+#include "usb_stat_contract.h"
 
 struct usb_hc;
 /* Only the resident dispatcher constructs this view, with IRQs masked. */

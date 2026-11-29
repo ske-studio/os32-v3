@@ -38,6 +38,7 @@ i32 kdebug_call(u32 op, void *buf, u32 size)
     if (op == PLATFORM_HWB_ENTER || op == PLATFORM_HWB_LEAVE)
         return buf || size ? OS32_ERR_INVAL : exec_hwb_session(op);
 #endif
+#ifdef USB_STAT_DIAG
     if (op == USB_STAT_OP && kdebug.ops.dbg_call) {
         if (!buf || size != sizeof(struct usb_stat)) return OS32_ERR_INVAL;
         struct usb_stat_view view = {.out = buf};
@@ -47,6 +48,7 @@ i32 kdebug_call(u32 op, void *buf, u32 size)
         irq_restore(flags);
         return rc;
     }
+#endif
     return kdebug.ops.dbg_call ? kdebug.ops.dbg_call(op, buf, size)
                                : OS32_ERR_NOSYS;
 }

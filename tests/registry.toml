@@ -2775,7 +2775,7 @@ id = "usb_stat"
 spec = { path = "docs/decisions/usb/USB_DESIGN.md", section = "10. ファイルの割り当てと受入単位 (R1-24・R1-27)" }
 subsystem = "input"
 level = "L1"
-sources = ["sys/dev/usb/usb_xfer.c", "sys/dev/usb/usb_stat.h", "sys/dev/usb/usb_core.h", "sys/include/usb_stat_wire.h", "tests/support/fixtures/input_policy/usb_stat.c"]
+sources = ["sys/dev/usb/usb_xfer.c", "sys/dev/usb/usb_stat.h", "sys/dev/usb/usb_core.h", "sys/include/usb_stat_contract.h", "tests/support/fixtures/input_policy/usb_stat.c", "build/programs.mk", "docs/tasks/realhw/TASK_USB.md", "docs/decisions/INPUT_HAL_DESIGN.md"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -2783,6 +2783,9 @@ expect = "稼働 OHCI のポート・接続・構成済み装置・接続済み 
 limits = "ILP32 の共通集計。両ゲストのシェル表示と物理接続は USB-STAT-1"
 gates = ["push", "main"]
 mutations = [
+    { id = "product_counts_failures", config = "pc98", when = "after_build", replace = "sys/dev/usb/usb_xfer.c", old = "#ifdef USB_STAT_DIAG", new = "#if 1", fail = "USB product completion path" },
+    { id = "drop_usb_shell_dep", config = "pc98", when = "after_build", replace = "build/programs.mk", old = "SHELL_DEPS = sys/include/usb_stat_contract.h ", new = "SHELL_DEPS = ", fail = "USB shell contract dependency" },
+    { id = "restore_usb_kapi_plan", config = "pc98", when = "after_build", replace = "docs/decisions/INPUT_HAL_DESIGN.md", old = "U36 の kdebug コマンド `usbstat`", new = "usb_stat_get ABI", fail = "USB status acceptance plan" },
     { id = "count_detached_hid", config = "pc98", when = "after_build", replace = "sys/dev/usb/usb_stat.h", old = "d->ifs[f].attached && ", new = "1 && ", fail = "USB status snapshot" },
     { id = "count_cancelled_transfer", config = "pc98", when = "after_build", replace = "sys/dev/usb/usb_xfer.c", old = "&& x->error != USB_X_CANCELLED)", new = ")", fail = "USB status snapshot" }
 ]

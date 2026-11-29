@@ -1,4 +1,5 @@
 #include "os32_kapi_shared.h"
+#include "sys/dev/usb/usb_internal.h"
 #include "sys/dev/usb/usb_stat.h"
 
 /* The fixture submits no DMA buffers. */
