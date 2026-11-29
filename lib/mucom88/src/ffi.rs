@@ -49,11 +49,28 @@ pub unsafe extern "C" fn mucom_next(state: *mut u8, _tick: u32, rows: *mut Event
 }
 
 #[no_mangle]
-pub extern "C" fn mucom_compile(src: *const u8, len: u32, out: *mut u8, cap: u32,
-                                diag: Option<extern "C" fn(i32, u32, u32)>) -> i32 {
-    if (len != 0 && src.is_null()) || (cap != 0 && out.is_null()) { return -1; }
-    if let Some(report) = diag { report(-1, 1, 1); }
-    -1
+pub unsafe extern "C" fn mucom_compile(src: *const u8, len: u32, out: *mut u8, cap: u32,
+                                       diag: Option<extern "C" fn(i32, u32, u32)>) -> i32 {
+    let valid_span = |ptr: *const u8, size: u32| {
+        !ptr.is_null() && size as usize <= isize::MAX as usize
+            && (ptr as usize).checked_add(size as usize).is_some()
+    };
+    let result = if len == 0 || cap == 0 || !valid_span(src, len) || !valid_span(out, cap) {
+        Err((1, 1))
+    } else {
+        // DATA offsets are 16-bit. C may supply uninitialized storage.
+        let capacity = cap.min(u16::MAX as u32) as usize;
+        core::ptr::write_bytes(out, 0, capacity);
+        crate::compiler::compile(core::slice::from_raw_parts(src, len as usize),
+                                 core::slice::from_raw_parts_mut(out, capacity))
+    };
+    match result {
+        Ok(size) => size as i32,
+        Err((line, byte)) => {
+            if let Some(report) = diag { report(-1, line, byte); }
+            -1
+        }
+    }
 }
 
 #[cfg(feature = "guest")]

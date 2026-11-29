@@ -1,6 +1,7 @@
 #![no_std]
 
 mod ffi;
+mod compiler;
 
 #[cfg(all(feature = "guest", not(test)))]
 #[panic_handler]

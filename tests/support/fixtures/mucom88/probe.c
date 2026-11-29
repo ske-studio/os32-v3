@@ -32,5 +32,9 @@ void _start(void)
         mucom_play_empty(state, sizeof(state)) != 0 ||
         mucom_compile_input(NULL, 0, diagnostic) != MUCOM_INVALID || !diagnosed)
         _exit(1);
+    uint8_t data[67];
+    if (mucom_compile((const uint8_t *)"A c", 3, data, sizeof(data), NULL) != sizeof(data) ||
+        data[52] != 24 || data[53] != 0x50)
+        _exit(2);
     _exit(0);
 }
