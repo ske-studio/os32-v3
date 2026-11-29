@@ -6,7 +6,8 @@
 static FmVoice voice;
 static Event pool[300];
 static unsigned used, quota, level, mode, elapsed, ticks, writes;
-static unsigned timer_a;
+enum { NORMAL, STALLED, ESCAPE, SLOW_WRITE };
+static unsigned timer_a, drain_case, caller_turn;
 static unsigned played, accepted, capacity, batch, step_ms, stop_mode, closed, running;
 static uint64_t us;
 KernelAPI *sound_api;
@@ -49,11 +50,13 @@ static int position(u32 id, SND2_Pos *pos)
 static int start(u32 id) { running = 1; return 0; }
 static int publish(u32 id, const void *data, u32 bytes)
 {
-    check(!voice.closing || stop_mode == SND2_CLOSE_DRAIN, "stop submitted suffix");
+    check(!voice.closing || drain_case == STALLED || drain_case == ESCAPE || stop_mode == SND2_CLOSE_DRAIN, "stop submitted suffix");
     const unsigned char *p = data;
     unsigned n = bytes / 4;
     /* The final block can be ready while the device accepts zero bytes.
      * Release the stall on the next drain turn. */
+    if (voice.closing && (drain_case == STALLED || drain_case == ESCAPE)) return 0;
+    if (voice.closing && drain_case == SLOW_WRITE) n = 1;
     if (voice.closing == 0 && accepted + n == 514) return 0;
     if (n > batch) n = batch;
     for (unsigned i = 0; i < n; ++i, ++accepted, p += 4) {
@@ -80,8 +83,11 @@ static int close_pcm(u32 id, u32 how)
 }
 static i32 next_turn(void)
 {
+    check(!voice.closing || caller_turn, "cooperative drain");
     us += step_ms * 1000;
     unsigned retired = us*rate/1000000 - (us-step_ms*1000)*rate/1000000;
+    if (voice.closing && drain_case == STALLED) retired = 1;
+    if (voice.closing && drain_case == SLOW_WRITE) retired = 0;
     played += retired < accepted-played ? retired : accepted-played;
     return 0;
 }
@@ -132,8 +138,28 @@ static void song(unsigned interval, unsigned room, unsigned short_write, int abo
         check(!sndl_frame_commit(1,origin+e),"commit");
         if (e==514 || (abort==2 && sent<buffered)) break;
     }
-    check(!sndl_frame_close(1,stop_mode) && closed && !refs && !sndl_frame_owner,"close");
-    check(abort ? accepted==played : (played==514 && writes==259), "end frame");
+    unsigned how = stop_mode;
+    int abort_drain = drain_case == STALLED || drain_case == ESCAPE;
+    if (abort_drain) stop_mode = SND2_CLOSE_ABORT;
+    unsigned last_progress = 0;
+    int rc = sndl_frame_close(1,how);
+    if (drain_case != NORMAL) check(rc == OS32_ERR_AGAIN && !closed, "cooperative drain");
+    for (unsigned i=1; rc==OS32_ERR_AGAIN; ++i) {
+        check(i <= 600, "drain deadline");
+        unsigned previous = played;
+        caller_turn = 1;
+        next_turn();
+        caller_turn = 0;
+        if (played != previous) last_progress = i;
+        rc = sndl_frame_close(1,drain_case == ESCAPE ? SND2_CLOSE_ABORT : how);
+        if (drain_case == STALLED) {
+            int expected = (i-last_progress)*step_ms < 100 ? OS32_ERR_AGAIN : OS32_ERR_TIMEOUT;
+            check(rc == expected, "drain deadline");
+        }
+    }
+    check(rc == (drain_case == STALLED ? OS32_ERR_TIMEOUT : 0), "drain result");
+    check(closed && !refs && !sndl_frame_owner,"close");
+    check((abort || abort_drain) ? accepted==played : (played==514 && writes==259), "end frame");
 }
 void _start(void)
 {
@@ -143,5 +169,11 @@ void _start(void)
     song(2,512,13,2,44100);
     song(2,257,13,0,44100);
     song(10,44,13,0,22050);
+    drain_case = STALLED;
+    song(10,512,512,0,44100);
+    drain_case = ESCAPE;
+    song(10,512,512,0,44100);
+    drain_case = SLOW_WRITE;
+    song(10,1024,512,0,44100);
     passed();
 }

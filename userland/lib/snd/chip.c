@@ -273,6 +273,11 @@ int sndl_frame_close(u32 handle, u32 how)
     rc = fmv_frame_stop(s->fm, how == SND2_CLOSE_ABORT);
     if (rc) return rc;
     rc = sndl_frame_release(how);
+    if (how == SND2_CLOSE_DRAIN && rc == OS32_ERR_TIMEOUT) {
+        fmv_frame_stop(s->fm, 1);
+        int abort_rc = sndl_frame_release(SND2_CLOSE_ABORT);
+        if (abort_rc) rc = abort_rc;
+    }
     if (!rc || !sndl_pcm_active()) {
         fmv_delete(s->fm);
         *s = (Chip){0};

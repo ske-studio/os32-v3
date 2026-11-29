@@ -372,11 +372,12 @@ int sndl_frame_claim(u32 handle)
 }
 
 /* Retain a short publication in scratch until the HAL accepts its suffix. */
-int sndl_frame_space(u32 *frames, u32 *hz)
+static int frame_space(u32 *frames, u32 *hz, SND2_Pos *snapshot)
 {
     SND2_Pos pos;
     int rc = sound_api->snd2_stream_pos(stream, &pos);
     if (rc) return rc;
+    if (snapshot) *snapshot = pos;
     u32 queued = written - pos.played;
     if (queued > pos.cap || (pos.state != SND2_ST_IDLE && pos.state != SND2_ST_RUN))
         return OS32_ERR_IO;
@@ -397,6 +398,11 @@ int sndl_frame_space(u32 *frames, u32 *hz)
     return 0;
 }
 
+int sndl_frame_space(u32 *frames, u32 *hz)
+{
+    return frame_space(frames, hz, 0);
+}
+
 unsigned char *sndl_frame_buffer(void)
 {
     return (unsigned char *)scratch;
@@ -410,12 +416,25 @@ void sndl_frame_buffered(u32 frames)
 
 int sndl_frame_release(u32 how)
 {
+    static int waiting;
+    static u32 last_played, progress_ms;
     if (how == SND2_CLOSE_ABORT) sndl_frame_buffered(0);
-    while (sent < buffered) {
-        u32 room, hz;
-        int rc = sndl_frame_space(&room, &hz);
+    if (sent < buffered) {
+        u32 room, hz, previous = sent;
+        SND2_Pos pos;
+        int rc = frame_space(&room, &hz, &pos);
         if (rc) return rc;
-        if (sent < buffered) sound_api->sys_yield();
+        if (sent < buffered) {
+            if (!waiting || previous != sent || last_played != pos.played)
+                progress_ms = pos.time_ms;
+            waiting = 1;
+            last_played = pos.played;
+            /* At 22050 Hz three 256-frame periods plus three 10-ms HAL
+             * stop ticks fit in 70 ms. Allow 100 ms without progress. */
+            if (pos.time_ms - progress_ms >= 100) return OS32_ERR_TIMEOUT;
+            return OS32_ERR_AGAIN;
+        }
     }
+    waiting = 0;
     return close_stream(how);
 }

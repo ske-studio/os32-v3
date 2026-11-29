@@ -63,6 +63,8 @@ int sndl_chip_close(u32 handle);
 int sndl_frame_window(u32 handle, uint64_t *first, uint64_t *end, u32 *hz);
 int sndl_frame_write(u32 handle, const SND2_RegW *w, u32 n, uint64_t frame);
 int sndl_frame_commit(u32 handle, uint64_t end);
+/* DRAIN may return AGAIN. Check Esc, yield and retry, or close with ABORT.
+ * TIMEOUT reports an aborted drain after 100 ms without PCM progress. */
 int sndl_frame_close(u32 handle, u32 how);
 
 #endif

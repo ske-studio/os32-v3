@@ -2992,15 +2992,18 @@ id = "sndl_frames"
 spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "sndl への出口と時刻" }
 subsystem = "sound"
 level = "L1"
-sources = ["userland/lib/snd", "sdk/sndl/stub.c", "sdk/include/os32/sndl.h", "sdk/include/os32/os32_sndl_table.h", "tests/support/fixtures/sndl_frames"]
+sources = ["userland/lib/snd", "sdk/sndl/stub.c", "sdk/include/os32/sndl.h", "sdk/include/os32/os32_sndl_table.h", "tests/support/fixtures/sndl_frames", "lib/os32_opna", "build/os32snd.mk", "sdk/rust/i386-os32-snd.json"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "44 フレーム目の同時刻書込み・タイマ・部分提出・曲末と中断を PCM と終了位置で照合"
-limits = "OPNA・装置はモデル。実音は後段のゲスト受入"
+expect = "44 フレーム目の同時刻書込み・タイマ・部分提出・曲末の停滞と中断を PCM と終了位置で照合。実 OPNA の CSM 出力と stub の表長 19〜23 を照合"
+limits = "装置はモデル。実音は後段のゲスト受入"
 gates = ["push", "main"]
 mutations = [
  { id = "early_frame_write", config = "pc98", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "v->audio->at == i", new = "v->audio->at <= i+1", fail = "frame PCM position" },
  { id = "keep_stop_events", config = "pc98", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "if (abort) {", new = "if (0) {", fail = "stop queued events" },
  { id = "publish_after_stop", config = "pc98", when = "after_build", replace = "userland/lib/snd/pump.c", old = "if (how == SND2_CLOSE_ABORT) sndl_frame_buffered(0);", new = "(void)how;", fail = "stop submitted suffix" },
- { id = "discard_drain_suffix", config = "pc98", when = "after_build", replace = "userland/lib/snd/pump.c", old = "if (how == SND2_CLOSE_ABORT) sndl_frame_buffered(0);", new = "sndl_frame_buffered(0);", fail = "end frame" }]
+ { id = "discard_drain_suffix", config = "pc98", when = "after_build", replace = "userland/lib/snd/pump.c", old = "if (how == SND2_CLOSE_ABORT) sndl_frame_buffered(0);", new = "sndl_frame_buffered(0);", fail = "end frame" },
+ { id = "ignore_drain_deadline", config = "pc98", when = "after_build", replace = "userland/lib/snd/pump.c", old = "pos.time_ms - progress_ms >= 100", new = "0", fail = "drain deadline" },
+ { id = "short_frame_table", config = "pc98", when = "after_build", replace = "sdk/sndl/stub.c", old = "header->nfunc <= SNDL_E_FRAME_WRITE", new = "header->nfunc < SNDL_E_FRAME_WRITE", fail = "write length" },
+ { id = "silent_csm", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "s.audio.apply_csm()", new = "()", fail = "audible Timer A CSM" }]
