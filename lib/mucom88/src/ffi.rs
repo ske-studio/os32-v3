@@ -13,14 +13,16 @@ pub struct Event {
 #[cfg(feature = "layout-test")]
 #[no_mangle]
 #[link_section = ".mucom_rust"]
-pub static MUCOM_RUST_LAYOUT: [u8; 8] = {
+pub static MUCOM_RUST_LAYOUT: [u8; 13] = {
     use core::mem::offset_of;
     [size_of::<Event>() as u8, align_of::<Event>() as u8, offset_of!(Event, tick) as u8,
      offset_of!(Event, cursor) as u8, offset_of!(Event, bank) as u8, offset_of!(Event, reg) as u8,
-     offset_of!(Event, value) as u8, offset_of!(Event, reserved) as u8]
+     offset_of!(Event, value) as u8, offset_of!(Event, reserved) as u8,
+     size_of::<PcmVoice>() as u8, align_of::<PcmVoice>() as u8, offset_of!(PcmVoice, start) as u8,
+     offset_of!(PcmVoice, end) as u8, offset_of!(PcmVoice, volume) as u8]
 };
 
-use crate::driver::{Driver, COUNTER_BYTES};
+use crate::driver::{Driver, PcmVoice, COUNTER_BYTES};
 
 struct State<'a> {
     driver: Driver<'a>,
@@ -47,6 +49,34 @@ pub unsafe extern "C" fn mucom_init(state: *mut u8, size: u32, data: *const u8, 
     let copied = top.len().min(COUNTER_BYTES);
     core::ptr::copy_nonoverlapping(top.as_ptr(), counters, copied);
     counters.add(copied).write_bytes(0, COUNTER_BYTES - copied);
+    0
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mucom_pcm_table(pcm: *const u8, len: u32, out: *mut [PcmVoice; 32]) -> i32 {
+    if pcm.is_null() || out.is_null() || !out.is_aligned() || !(1024..=1024 + 262144).contains(&len) {
+        return -1;
+    }
+    let header = core::slice::from_raw_parts(pcm, 1024);
+    let mut table = [PcmVoice::default(); 32];
+    for (entry, voice) in header.chunks_exact(32).zip(&mut table) {
+        if entry[0] == 0 { continue; }
+        let word = |i| u16::from_le_bytes([entry[i], entry[i + 1]]);
+        let start = word(28);
+        let length = word(30);
+        let Some(end) = start.checked_add(length >> 2) else { return -1; };
+        if u32::from(start) * 4 + u32::from(length) > len - 1024 { return -1; }
+        *voice = PcmVoice { start, end, volume: word(26) };
+    }
+    out.write(table);
+    0
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mucom_set_pcm(state: *mut u8, table: *const [PcmVoice; 32]) -> i32 {
+    let state = state.cast::<State>();
+    if state.is_null() || !state.is_aligned() || table.is_null() || !table.is_aligned() { return -1; }
+    (*state).driver.pcm = *table;
     0
 }
 
@@ -204,6 +234,8 @@ mod tests {
             ("ssg", fixture!("ssg", ".mub"), fixture!("ssg", ".rows")),
             ("envelope", fixture!("envelope", ".mub"), fixture!("envelope", ".rows")),
             ("rhythm", fixture!("rhythm", ".mub"), fixture!("rhythm", ".rows")),
+            ("effects", fixture!("effects", ".mub"), fixture!("effects", ".rows")),
+            ("sampl1", fixture!("sampl1", ".mub"), fixture!("sampl1", ".rows")),
             ("sampl2", fixture!("sampl2", ".mub"), fixture!("sampl2", ".rows")),
             ("sampl3", fixture!("sampl3", ".mub"), fixture!("sampl3", ".rows")),
             ("note282", fixture!("note", ".mub"), fixture!("note282", ".rows")),
@@ -220,6 +252,13 @@ mod tests {
                 unsafe {
                     assert_eq!(mucom_init(ptr, mucom_state_size(), mub[start..start + len].as_ptr(), len as u32), 0,
                                "{name} init");
+                    if matches!(name, "sampl1" | "effects") {
+                        let offset = u32::from_le_bytes(mub[20..24].try_into().unwrap()) as usize;
+                        let size = u32::from_le_bytes(mub[24..28].try_into().unwrap());
+                        let mut table = [PcmVoice::default(); 32];
+                        assert_eq!(mucom_pcm_table(mub[offset..offset + size as usize].as_ptr(), size, &mut table), 0);
+                        assert_eq!(mucom_set_pcm(ptr, &table), 0);
+                    }
                     for stopping in [false, true] {
                         let call = |out, n| if stopping { mucom_stop(ptr, out, n) }
                             else { mucom_next(ptr, last, out, n) };

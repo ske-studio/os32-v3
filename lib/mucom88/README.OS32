@@ -115,5 +115,5 @@ WKGET・MSTART・REDOF の後に INT3 を送り、MSTOP まで採録した。
 REPSTF と REPENF の通常完了時に初期値を復元し、RSKIP では値を保持する。
 FMSUB、STENV、STVOL、PLLFO、REPSTF/REPENF/RSKIP の順序は ver1.2
 に従い、macro・timing・voice・lfo・repeat の ver1.2 採録と一致した。
-SSGSUB・SOFENV・PSGCOM、G の DKEYON/DKEYOF・VOLDRM・STE2 と LFOTBL を移植。参照 sampl2/3 は全拍・全行を照合する。特殊 FM・リバーブ・PCM は後段。未対応の FM 命令や DATA 範囲外の読取りは演奏時に MUCOM_INVALID を返す。
+SSGSUB・SOFENV・PSGCOM、G の DKEYON/DKEYOF・VOLDRM・STE2 と LFOTBL を移植。参照 sampl2/3 は全拍・全行を照合する。K の OTOPCM・PCMGFQ・PLAY・PCMEND、F7 の特殊 FM と FF の副命令を追加し、sampl1 と effects の全拍・全行を照合する。PCM 区画は mucom_pcm_table で解決し mucom_set_pcm で状態に写す。未対応の FM 命令や DATA 範囲外の読取りは演奏時に MUCOM_INVALID を返す。
 時間の進まない無限の巡回では元と同じく演奏が先へ進まず、mucom_next が戻らない場合がある。呼び手は CTRL+STOP で停止する。

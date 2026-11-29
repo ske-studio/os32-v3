@@ -32,6 +32,9 @@ impl Envelope {
         self.level = self.params[0];
     }
 
+    pub fn release_rate(&self) -> u8 { self.params[5] }
+    pub fn set_release(&mut self, rate: u8) { self.params[5] = rate; }
+
     pub fn release(&mut self) {
         self.flags &= 0x80;
     }

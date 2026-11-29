@@ -40,3 +40,5 @@ inner_l は `A [cLd]2`、nested_l は `A [c[Ld]2e]2`、end_l は `A cL`。同じ
 large は `A [[p3]200]200c` の160拍40,384行。第1拍の定位40,000回と直後のキーオンを含む。double は `A [c/Lp3]2` の160拍418行。
 
 ssg・envelope・rhythm・sampl2・sampl3 は段1と同じ入力と MUB8、ver1.2 bin_music の first/ から採録した。停止拍は各曲の MaxCount × 2 + 4。sampl2.muc と sampl3.muc は Copyright(C) by Yuzo Koshiro。採録・配布条件は上記と同じ。
+
+sampl1（Copyright(C) by Yuzo Koshiro）は同じ first/ の MUB8 と6148拍の採録。effects.muc は FM・SSG のリバーブと特殊 FM・PCM の追試。上記のコンパイラと mucompcm.bin で MUB8 を作り、84拍で停止した。配布条件は上記と同じ。
