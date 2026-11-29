@@ -18,13 +18,13 @@ from ppc_lan_host import UDP
 
 
 @contextmanager
-def network(usb_device="usb-kbd,id=kbd"):
+def network(usb_device="usb-kbd,id=kbd", *, icount=True):
     io = UDP("127.0.0.1:0,127.0.0.1:0")
     try:
         port = io.sock.getsockname()[1]
         yield io, ["-nic", "none", "-device", "sungem,netdev=lan,mac=52:54:00:12:34:56",
                    "-netdev", f"socket,id=lan,udp=127.0.0.1:{port},localaddr=127.0.0.1:0",
-                   "-usb", "-device", usb_device, "-icount", "shift=auto"]
+                   "-usb", "-device", usb_device, *(["-icount", "shift=auto"] if icount else [])]
     finally:
         io.sock.close()
 

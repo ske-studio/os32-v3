@@ -2847,7 +2847,7 @@ mutations = [
 
 [[check]]
 id = "ext2_format_shell"
-ppc_seconds = { powermac = 460 }
+ppc_seconds = { powermac = 507 }
 spec = { path = "docs/decisions/fs/EXT2_MEDIUM_RESOLVE_DESIGN.md", section = "4. §8 シェル受入と境界" }
 subsystem = "system"
 level = "L4"
@@ -2866,7 +2866,7 @@ mutations = [
 
 [[check]]
 id = "ext2_format_shell_more"
-ppc_seconds = { powermac = 435 }
+ppc_seconds = { powermac = 479 }
 spec = { path = "docs/decisions/fs/EXT2_MEDIUM_RESOLVE_DESIGN.md", section = "4. §8 シェル受入と境界" }
 subsystem = "system"
 level = "L4"
@@ -3344,7 +3344,7 @@ mutations = [
 
 [[check]]
 id = "b04_boot_lifetime"
-ppc_seconds = { powermac = 180, link-sh = 69 }
+ppc_seconds = { powermac = 204, link-sh = 60 }
 spec = { path = "docs/decisions/ppc/PPC_ALIGN_B04_DESIGN.md", section = "3A　起動と寿命（追加の起動台本、段2と同時に検証）" }
 subsystem = "system"
 level = "L4"
@@ -3367,7 +3367,7 @@ mutations = [
 
 [[check]]
 id = "b04_boot_peer"
-ppc_seconds = { powermac = 84 }
+ppc_seconds = { powermac = 143 }
 spec = { path = "docs/decisions/ppc/PPC_ALIGN_B04_DESIGN.md", section = "3A　起動と寿命（追加の起動台本、段2と同時に検証）" }
 subsystem = "system"
 level = "L4"
@@ -3382,7 +3382,7 @@ mutations = [{ id = "suppress_app_log", config = "powermac", when = "after_build
 
 [[check]]
 id = "ppc_fd_media"
-ppc_seconds = { powermac = 90 }
+ppc_seconds = { powermac = 33 }
 spec = { path = "docs/decisions/ppc/PPC_FD_BOOT_DESIGN.md", section = "6. サイズと起動受入" }
 subsystem = "infra"
 level = "L1"
@@ -3399,6 +3399,7 @@ mutations = [
 
 [[check]]
 id = "ppc_of_loader"
+ppc_seconds = { core = 129 }
 spec = { path = "docs/design/platform/powermac/root_pair.md", section = "OF ローダからの引渡し" }
 subsystem = "system"
 level = "L3"
@@ -3423,7 +3424,7 @@ mutations = [
 
 [[check]]
 id = "ppc_netcd"
-ppc_seconds = { link-sh = 300 }
+ppc_seconds = { link-sh = 182 }
 spec = { path = "docs/design/drivers/block/netcd.md", section = "起動の手順と設定" }
 subsystem = "system"
 level = "L4"
@@ -3440,7 +3441,7 @@ mutations = [
 
 [[check]]
 id = "ppc_netcd_host"
-ppc_seconds = { link-sh = 100 }
+ppc_seconds = { link-sh = 63 }
 spec = { path = "docs/design/drivers/block/netcd.md", section = "起動の手順と設定" }
 subsystem = "system"
 level = "L4"
@@ -3456,7 +3457,7 @@ mutations = [
 
 [[check]]
 id = "ppc_fd_boot"
-ppc_seconds = { powermac = 250 }
+ppc_seconds = { powermac = 143 }
 spec = { path = "docs/decisions/ppc/PPC_FD_BOOT_DESIGN.md", section = "6. サイズと起動受入" }
 subsystem = "system"
 level = "L4"

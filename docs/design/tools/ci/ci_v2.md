@@ -161,6 +161,23 @@ run 46297670987 の ppc-net-1 は 914 秒。B04 段 2 の直しの候補 353081e
 
 7450/7455 を含む guest-1 は8 組での 893 秒から 4 組で 871 秒となり、段 A の 672 秒を 199 秒上回る。分割後の全 16 束の重みは 900 秒以内。重み更新前後で全件 push 計画の検査・構成・必須変異が一致した。
 
+2026-11-29 の FD 起動と B04 の統合候補。run 46306762591（push、attempt 1）の旧 guest-2 は 984.9 秒。次表は成功行を使った暫定校正。FD 起動は前回の run 46300323430 の成功行（3 変異 RED）の丸め表示を使い、重みを安全側に 143 秒とした。
+
+| 検査 / 構成 | 旧重み | 正常秒 | 変異合計秒 | 新重み | 旧束 → 新束（ppc- を省略） |
+|---|---:|---:|---:|---:|---|
+| ext2_format_shell / powermac | 460 | 262.3 | 243.7 | 507 | guest-2 → guest-2 |
+| ext2_format_shell_more / powermac | 435 | 396.1 | 82.8 | 479 | guest-2 → guest-3 |
+| b04_boot_lifetime / powermac | 180 | 101.1 | 101.9 | 204 | guest-3 → guest-3 |
+| b04_boot_lifetime / link-sh | 69 | 34.4 | 25.2 | 60 | guest-3 → guest-2 |
+| b04_boot_peer / powermac | 84 | 83.5 | 58.9 | 143 | guest-3 → guest-3 |
+| ppc_fd_media / powermac | 90 | 21.1 | 11.7 | 33 | build-1 → build-1 |
+| ppc_of_loader / core | 900 | 3.9 | 125.0 | 129 | build-11 → build-11 |
+| ppc_netcd / link-sh | 300 | 93.8 | 87.7 | 182 | guest-4 → guest-4 |
+| ppc_netcd_host / link-sh | 100 | 39.2 | 23.0 | 63 | guest-3 → guest-3 |
+| ppc_fd_boot / powermac | 250 | 61.7 | 80.3 | 143 | net-3 → net-3 |
+
+全件 push の検査・構成・必須変異は更新前後で一致。新しい guest-1〜4 の登録重みは順に 871・889・889・182 秒。同じ配置で行別実測を合計すると 515.8・850.4・886.4・181.5 秒。
+
 ## §7 旧経路の停止と撤去
 
 P3 の移動で check・build・sep・selfhost-probe の起動を止める。新 CI は新登録だけを実行する。P7-4 では P0-4 の保存値と新 CI の所要・件数を [gate.md](gate.md) に記録する。

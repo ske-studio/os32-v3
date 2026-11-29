@@ -60,7 +60,8 @@ def map_check(serial, claims):
 
 def exercise(cpu, machine, host_iso, loads):
     directory = Path("evidence") / cpu
-    with network() as (io, devices), guest(FD / "fd.iso", cpu, directory,
+    # The install CD is served on the host wall clock across several link frames.
+    with network(icount=False) as (io, devices), guest(FD / "fd.iso", cpu, directory,
             devices=[*devices, "-nographic"], machine=machine, boot_file=BOOT_FILE, allow_reboot=True,
             deadline=time.monotonic()+210) as vm:
         vm.network = io
@@ -93,7 +94,7 @@ def exercise(cpu, machine, host_iso, loads):
                 def run(line, label):
                     rc, data = command(op, line, directory, f"{epoch}-{label}")
                     if rc:
-                        raise Failure(f"{line} CLI exit {rc}")
+                        raise Failure(f"{line} CLI exit {rc}, stdout={data!r}")
                     return data
 
                 version = run("ver", "ver")
@@ -106,8 +107,9 @@ def exercise(cpu, machine, host_iso, loads):
                     if not {b"SYS/", b"SBIN/"}.issubset(run("ls", "ls").split()):
                         raise Failure("missing root directories")
                     run("mount /cd0 cd0 iso9660", "mount")
-                    if run("cat /cd0/marker.txt", "cat") != MARKER:
-                        raise Failure("host CD content mismatch")
+                    content = run("cat /cd0/marker.txt", "cat")
+                    if content != MARKER:
+                        raise Failure(f"{cpu} host CD content mismatch: received {content!r}")
                     offset = serial.stat().st_size
                     # Reset may break the operator session before OUT.
                     command(op, "reboot", directory)
