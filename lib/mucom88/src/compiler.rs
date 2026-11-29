@@ -25,45 +25,78 @@ impl Writer<'_> {
     }
 }
 
-// GetTextLine converts each input tab to one ASCII space before compilation.
-fn text_byte(byte: u8) -> u8 {
-    if byte == b'\t' { b' ' } else { byte }
+// GetMultibyteCharacter, SJIS build. The original tests only the lead byte.
+fn character_size(byte: u8) -> usize {
+    if matches!(byte, 0x81..=0x9f | 0xe0..=0xff) { 2 } else { 1 }
+}
+
+// Iterate over bytes stored by StoreBasicSource, retaining their source positions.
+#[derive(Clone, Copy)]
+struct BasicText<'a> {
+    raw: &'a [u8],
+    at: usize,
+    header: bool,
+}
+
+impl Iterator for BasicText<'_> {
+    type Item = u8;
+
+    fn next(&mut self) -> Option<u8> {
+        while let Some(&byte) = self.raw.get(self.at) {
+            if self.header {
+                self.at += 1;
+                return Some(byte);
+            }
+            if byte == b';' { return None }
+            let size = character_size(byte);
+            self.at += size;
+            if size == 1 { return Some(if byte == b'\t' { b' ' } else { byte }); }
+        }
+        None
+    }
+}
+
+impl BasicText<'_> {
+    fn peek(mut self) -> Option<u8> { self.next() }
+
+    fn consume(&mut self, byte: u8) -> bool {
+        if self.peek() != Some(byte) { return false }
+        self.next();
+        true
+    }
+
+    fn column(self) -> usize {
+        let mut next = self;
+        if next.next().is_some() { next.at } else { next.at.min(self.raw.len()) + 1 }
+    }
 }
 
 // REDATA skips ASCII spaces and accumulates at most five digits in DE.
-fn number(input: &[u8], at: &mut usize) -> Result<Option<u16>, ()> {
-    while input.get(*at).copied().map(text_byte) == Some(b' ') {
-        *at += 1;
-    }
-    let hex = input.get(*at) == Some(&b'$');
-    let negative = input.get(*at) == Some(&b'-');
-    if hex || negative {
-        *at += 1;
-    }
-    let start = *at;
+fn number(input: &mut BasicText) -> Result<Option<u16>, ()> {
+    while input.consume(b' ') {}
+    let hex = input.consume(b'$');
+    let negative = !hex && input.consume(b'-');
+    let start = input.at;
     let radix = if hex { 16 } else { 10 };
     let mut value = 0u16;
-    for &byte in input[start..].iter().take(5) {
+    for byte in (*input).take(5) {
         let Some(digit) = char::from(byte).to_digit(radix) else { break };
         value = value.wrapping_mul(radix as u16).wrapping_add(digit as u16);
-        *at += 1;
+        input.next();
     }
     // READ8 tests only decimal digits after the fifth digit, even in hex.
-    if input.get(*at).is_some_and(u8::is_ascii_digit) {
+    if input.peek().is_some_and(|b| b.is_ascii_digit()) {
         return Err(());
     }
-    if *at == start && !hex {
+    if input.at == start && !hex {
         return Ok(None);
     }
     Ok(Some(if negative { value.wrapping_neg() } else { value }))
 }
 
-fn length(input: &[u8], at: &mut usize, clock: u8, count: u8) -> Option<u8> {
-    let direct = input.get(*at) == Some(&b'%');
-    if direct {
-        *at += 1;
-    }
-    let value = number(input, at).ok()?;
+fn length(input: &mut BasicText, clock: u8, count: u8) -> Option<u8> {
+    let direct = input.consume(b'%');
+    let value = number(input).ok()?;
     if direct {
         return Some(value? as u8); // STLIZM returns E.
     }
@@ -77,28 +110,27 @@ fn length(input: &[u8], at: &mut usize, clock: u8, count: u8) -> Option<u8> {
         count
     };
     let mut fraction = ticks;
-    while input.get(*at) == Some(&b'.') {
+    while input.consume(b'.') {
         fraction /= 2;
         ticks = ticks.checked_add(fraction)?;
-        *at += 1;
     }
     Some(ticks)
 }
 
-fn pitch(octave: u8, shift: i8, letter: u8, input: &[u8], at: &mut usize) -> Option<u8> {
+fn pitch(octave: u8, shift: i8, letter: u8, input: &mut BasicText) -> Option<u8> {
     let key = match letter {
         b'c' => 0, b'd' => 2, b'e' => 4, b'f' => 5,
         b'g' => 7, b'a' => 9, b'b' => 11, _ => return None,
     };
     let mut oct = octave;
-    let adjusted = match input.get(*at) {
+    let adjusted = match input.peek() {
         Some(b'+') if key == 11 => { oct = (oct + 1).min(7); 0 }
         Some(b'-') if key == 0 => { oct = oct.wrapping_sub(1); 11 }
         Some(b'+') => key + 1,
         Some(b'-') => key - 1,
         _ => key,
     };
-    if matches!(input.get(*at), Some(b'+' | b'-')) { *at += 1 }
+    if matches!(input.peek(), Some(b'+' | b'-')) { input.next(); }
     if shift != 0 {
         let note = (u16::from(oct) * 12 + u16::from(adjusted)).wrapping_add_signed(i16::from(shift));
         return Some(((note / 12) as u8).rotate_left(4) | (note % 12) as u8);
@@ -129,23 +161,14 @@ struct Part {
     shifts: [u8; 2],
 }
 
-fn required(input: &[u8], at: &mut usize) -> Option<u16> {
-    number(input, at).ok()?
+fn required(input: &mut BasicText) -> Option<u16> {
+    number(input).ok()?
 }
 
-fn take(input: &[u8], at: &mut usize, byte: u8) -> bool {
-    if input.get(*at) == Some(&byte) {
-        *at += 1;
-        true
-    } else {
-        false
-    }
-}
-
-fn parameters(line: &[u8], at: &mut usize, out: &mut Writer, count: usize) -> Option<()> {
+fn parameters(line: &mut BasicText, out: &mut Writer, count: usize) -> Option<()> {
     for _ in 0..count {
-        if !take(line, at, b',') { return None }
-        out.emit(&[required(line, at)? as u8])?;
+        if !line.consume(b',') { return None }
+        out.emit(&[required(line)? as u8])?;
     }
     Some(())
 }
@@ -179,18 +202,18 @@ impl Part {
         Some(())
     }
 
-    fn volume(&self, line: &[u8], at: &mut usize, song: &mut Song, out: &mut Writer) -> Option<()> {
-        let value = number(line, at).ok()?;
+    fn volume(&self, line: &mut BasicText, song: &mut Song, out: &mut Writer) -> Option<()> {
+        let value = number(line).ok()?;
         if self.channel == 10 && value.is_none() {
-            if !take(line, at, b'm') { return None }
-            return out.emit(&[0xff, 0xf0, required(line, at)? as u8]);
+            if !line.consume(b'm') { return None }
+            return out.emit(&[0xff, 0xf0, required(line)? as u8]);
         }
         let volume = value.map_or(song.volume_memory, |v| v as u8);
         song.volume_memory = volume;
         let bias = if self.ssg() || self.channel == 6 { 0 } else { 4 };
         out.emit(&[0xf1, volume.wrapping_add(self.volume_offset).wrapping_add(bias)])?;
         if self.channel == 6 {
-            parameters(line, at, out, 6)?;
+            parameters(line, out, 6)?;
         }
         Some(())
     }
@@ -208,15 +231,15 @@ impl Part {
         Some(())
     }
 
-    fn rest(&mut self, line: &[u8], at: &mut usize, previous: &mut u8, out: &mut Writer) -> Option<()> {
-        let direct = take(line, at, b'%');
-        let value = number(line, at).ok()?;
+    fn rest(&mut self, line: &mut BasicText, previous: &mut u8, out: &mut Writer) -> Option<()> {
+        let direct = line.consume(b'%');
+        let value = number(line).ok()?;
         let mut ticks = match value {
             Some(n) if direct => n as u8,
             Some(n) => u16::from(self.clock).checked_div(n).unwrap_or(0) as u8,
             None => self.count,
         };
-        if !(direct && value.is_some()) && take(line, at, b'.') {
+        if !(direct && value.is_some()) && line.consume(b'.') {
             ticks = ticks.wrapping_add(ticks / 2);
         }
         self.total_ticks = self.total_ticks.wrapping_add(u16::from(ticks));
@@ -244,7 +267,7 @@ struct Lines<'a> {
 }
 
 struct Line<'a> {
-    text: &'a [u8],
+    text: BasicText<'a>,
     physical: u32,
     column: usize,
     address: usize,
@@ -252,7 +275,11 @@ struct Line<'a> {
 }
 
 fn end_of_line(input: &[u8]) -> (usize, usize) {
-    let end = input.iter().position(|&b| matches!(b, b'\r' | b'\n')).unwrap_or(input.len());
+    let mut end = 0;
+    while let Some(&byte) = input.get(end) {
+        if matches!(byte, b'\r' | b'\n') { break }
+        end = (end + character_size(byte)).min(input.len());
+    }
     let size = if input[end..].starts_with(b"\r\n") { 2 } else { usize::from(end < input.len()) };
     (end, size)
 }
@@ -262,12 +289,16 @@ impl<'a> Lines<'a> {
         Self { rest: Some(source), physical: 1, column: 0, address: 1, number: 1 }
     }
 
-    fn next(&mut self) -> Option<Line<'a>> {
+    fn get_text_line(&mut self) -> Option<(&'a [u8], u32, usize)> {
         let mut input = self.rest.take()?;
         // GetTextLine scans from an initial digit to the next apostrophe or EOF,
         // even across physical line endings.
         if input.first().is_some_and(u8::is_ascii_digit) {
-            let prefix = input.iter().position(|&b| b == b'\'').map_or(input.len(), |n| n + 1);
+            let mut prefix = 0;
+            while let Some(&byte) = input.get(prefix) {
+                prefix = (prefix + character_size(byte)).min(input.len());
+                if byte == b'\'' { break }
+            }
             let mut skipped = &input[..prefix];
             while !skipped.is_empty() {
                 let (end, size) = end_of_line(skipped);
@@ -278,21 +309,25 @@ impl<'a> Lines<'a> {
             input = &input[prefix..];
         }
         let (end, size) = end_of_line(input);
-        let raw = &input[..end];
-        // StoreBasicSource strips comments before COMPST or FMCOMP sees the line.
-        let text = raw.split(|&b| b == b';').next().unwrap_or_default();
-        let next = self.address + 8 + text.len();
-        let [lo, hi] = (next as u16).to_le_bytes();
-        let [nl, nh] = self.number.to_le_bytes();
-        let line = Line { text, physical: self.physical, column: self.column, address: self.address,
-                          header: [lo, hi, nl, nh, 0x3a, 0x8f, 0xe9] };
-        self.address = next;
-        self.number = self.number.wrapping_add(1);
+        let result = (&input[..end], self.physical, self.column);
         if size != 0 {
             self.rest = Some(&input[end + size..]);
             self.physical += 1;
             self.column = 0;
         }
+        Some(result)
+    }
+
+    fn next(&mut self) -> Option<Line<'a>> {
+        let (raw, physical, column) = self.get_text_line()?;
+        let text = BasicText { raw, at: 0, header: false };
+        let next = self.address + 8 + text.count();
+        let [lo, hi] = (next as u16).to_le_bytes();
+        let [nl, nh] = self.number.to_le_bytes();
+        let line = Line { text, physical, column, address: self.address,
+                          header: [lo, hi, nl, nh, 0x3a, 0x8f, 0xe9] };
+        self.address = next;
+        self.number = self.number.wrapping_add(1);
         Some(line)
     }
 
@@ -314,7 +349,7 @@ impl<'a> Lines<'a> {
                         return following.next().map_or(0, |next| next.header[0]);
                     }
                     line.header.get(offset).copied().or_else(|| {
-                        line.text.get(offset.checked_sub(7)?).copied().map(text_byte)
+                        line.text.into_iter().nth(offset.checked_sub(7)?)
                     }).unwrap_or(0)
                 };
                 let offset = address - line.address;
@@ -329,24 +364,23 @@ impl<'a> Lines<'a> {
 #[derive(PartialEq)]
 enum LineEnd { Next, Part }
 
-fn line_notes(line: &[u8], mut at: usize, output: &mut Writer, part: &mut Part, song: &mut Song) -> Result<LineEnd, usize> {
+fn line_notes(mut line: BasicText, output: &mut Writer, part: &mut Part, song: &mut Song) -> Result<LineEnd, usize> {
     let mut last_rest = 0;
     let mut tied = false;
-    while let Some(&letter) = line.get(at) {
-        at += 1;
-        let pos = at;
-        match text_byte(letter) {
+    while let Some(letter) = line.next() {
+        let pos = line.at;
+        match letter {
             b' ' => continue,
             b'!' => return Ok(LineEnd::Part),
             b'l' | b'%' => {
                 if letter == b'%' {
-                    part.count = required(line, &mut at).ok_or(pos)? as u8;
+                    part.count = required(&mut line).ok_or(pos)? as u8;
                 } else {
-                    let n = required(line, &mut at).ok_or(pos)?;
+                    let n = required(&mut line).ok_or(pos)?;
                     if n as u8 > part.clock { return Err(pos) }
                     let mut fraction = u16::from(part.clock).checked_div(n).unwrap_or(0) as u8;
                     part.count = fraction;
-                    while take(line, &mut at, b'.') {
+                    while line.consume(b'.') {
                         fraction >>= 1;
                         part.count = part.count.wrapping_add(fraction);
                     }
@@ -354,7 +388,7 @@ fn line_notes(line: &[u8], mut at: usize, output: &mut Writer, part: &mut Part, 
                 continue;
             }
             b'o' => {
-                let value = number(line, &mut at).map_err(|_| pos)?;
+                let value = number(&mut line).map_err(|_| pos)?;
                 part.octave = value.map_or(song.octave_memory, |v| (v as u8).wrapping_sub(1));
                 if part.octave > 7 { return Err(pos) }
                 song.octave_memory = part.octave;
@@ -362,61 +396,64 @@ fn line_notes(line: &[u8], mut at: usize, output: &mut Writer, part: &mut Part, 
             b'>' if part.octave < 7 => part.octave += 1,
             b'<' if part.octave > 0 => part.octave -= 1,
             b'@' => {
-                let envelope = line.get(at + 1) == Some(&b'=');
-                let voice = if take(line, &mut at, b'"') {
+                let envelope = line.into_iter().nth(1) == Some(b'=');
+                let voice = if line.consume(b'"') {
                     if part.ssg() || matches!(part.channel, 6 | 10) { return Err(pos) }
-                    let len = line[at..].iter().position(|&b| b == b'"').ok_or(pos)?;
-                    let name = &line[at..at + len];
-                    at += len + 1;
+                    let mut name = [0; 6];
+                    let mut len = 0;
+                    while !line.consume(b'"') {
+                        *name.get_mut(len).ok_or(pos)? = line.next().ok_or(pos)?;
+                        len += 1;
+                    }
                     VOICES.chunks_exact(32).enumerate().skip(1).find(|(_, patch)| {
-                        (1..=6).contains(&len) && name.iter().copied().map(text_byte).eq(patch[26..26 + len].iter().copied())
+                        len != 0 && name[..len] == patch[26..26 + len]
                     }).filter(|(_, patch)| len == 6 || patch[26 + len] == b' ')
                         .ok_or(pos)?.0 as u8
-                } else { required(line, &mut at).ok_or(pos)? as u8 };
-                if envelope && take(line, &mut at, b'=') {
+                } else { required(&mut line).ok_or(pos)? as u8 };
+                if envelope && line.consume(b'=') {
                     if !part.ssg() || voice >= 16 { return Err(pos) }
                     let id = voice + 1;
                     let slot = song.envelopes.iter().position(|&n| n == id)
                         .or_else(|| song.envelopes.iter().position(|&n| n == 0)).ok_or(pos)?;
                     song.envelopes[slot] = id;
-                    output.emit(&[0xfc, slot as u8, required(line, &mut at).ok_or(pos)? as u8]).ok_or(pos)?;
-                    parameters(line, &mut at, output, 5).ok_or(pos)?;
+                    output.emit(&[0xfc, slot as u8, required(&mut line).ok_or(pos)? as u8]).ok_or(pos)?;
+                    parameters(&mut line, output, 5).ok_or(pos)?;
                 } else {
                     part.instrument(voice, song, output).ok_or(pos)?;
                 }
             }
             b'L' => output.offset(MU_TOP + 3 + part.channel * 4, MU_TOP),
-            b'K' | b'k' => part.shifts[usize::from(letter == b'k')] = required(line, &mut at).ok_or(pos)? as u8,
+            b'K' | b'k' => part.shifts[usize::from(letter == b'k')] = required(&mut line).ok_or(pos)? as u8,
             b'P' if part.ssg() => {
-                let index = required(line, &mut at).ok_or(pos)? as u8;
+                let index = required(&mut line).ok_or(pos)? as u8;
                 let mix = [9, 8, 1, 0].get(usize::from(index)).ok_or(pos)?;
                 output.emit(&[0xf7, *mix]).ok_or(pos)?;
             }
             b'E' if part.ssg() => {
-                output.emit(&[0xfa, required(line, &mut at).ok_or(pos)? as u8]).ok_or(pos)?;
-                parameters(line, &mut at, output, 5).ok_or(pos)?;
+                output.emit(&[0xfa, required(&mut line).ok_or(pos)? as u8]).ok_or(pos)?;
+                parameters(&mut line, output, 5).ok_or(pos)?;
             }
             b'w' | b'p' => {
                 if letter == b'w' && !part.ssg() { return Err(pos) }
-                output.emit(&[0xf8, required(line, &mut at).ok_or(pos)? as u8]).ok_or(pos)?;
+                output.emit(&[0xf8, required(&mut line).ok_or(pos)? as u8]).ok_or(pos)?;
             }
             b'D' => {
-                let value = required(line, &mut at).ok_or(pos)?;
+                let value = required(&mut line).ok_or(pos)?;
                 let [lo, hi] = if part.ssg() { value.wrapping_neg() } else { value }.to_le_bytes();
-                let plus = if take(line, &mut at, b'+') { b'+' } else { 0 };
+                let plus = if line.consume(b'+') { b'+' } else { 0 };
                 output.emit(&[0xf2, lo, hi, plus]).ok_or(pos)?;
             }
-            b'v' => part.volume(line, &mut at, song, output).ok_or(pos)?,
-            b'V' => part.volume_offset = required(line, &mut at).ok_or(pos)? as u8,
+            b'v' => part.volume(&mut line, song, output).ok_or(pos)?,
+            b'V' => part.volume_offset = required(&mut line).ok_or(pos)? as u8,
             b'(' | b')' => {
-                let step = number(line, &mut at).map_err(|_| pos)?.unwrap_or(1) as u8;
+                let step = number(&mut line).map_err(|_| pos)?.unwrap_or(1) as u8;
                 output.emit(&[0xfb, if letter == b'(' { step.wrapping_neg() } else { step }]).ok_or(pos)?;
             }
-            b't' | b'T' => part.timer(letter, required(line, &mut at).ok_or(pos)? as u8, output).ok_or(pos)?,
-            b'C' => part.clock = required(line, &mut at).ok_or(pos)? as u8,
-            b'q' => output.emit(&[0xf3, required(line, &mut at).ok_or(pos)? as u8]).ok_or(pos)?,
+            b't' | b'T' => part.timer(letter, required(&mut line).ok_or(pos)? as u8, output).ok_or(pos)?,
+            b'C' => part.clock = required(&mut line).ok_or(pos)? as u8,
+            b'q' => output.emit(&[0xf3, required(&mut line).ok_or(pos)? as u8]).ok_or(pos)?,
             b'r' => {
-                part.rest(line, &mut at, &mut last_rest, output).ok_or(pos)?;
+                part.rest(&mut line, &mut last_rest, output).ok_or(pos)?;
                 continue;
             }
             b'&' => {
@@ -430,10 +467,10 @@ fn line_notes(line: &[u8], mut at: usize, output: &mut Writer, part: &mut Part, 
                     tied = true;
                     song.last_tone
                 } else {
-                    pitch(part.octave, part.shifts[0].wrapping_add(part.shifts[1]) as i8, letter, line, &mut at).ok_or(pos)?
+                    pitch(part.octave, part.shifts[0].wrapping_add(part.shifts[1]) as i8, letter, &mut line).ok_or(pos)?
                 };
-                let pos = at + 1;
-                let mut ticks = length(line, &mut at, part.clock, part.count).ok_or(pos)?;
+                let pos = line.column();
+                let mut ticks = length(&mut line, part.clock, part.count).ok_or(pos)?;
                 part.total_ticks = part.total_ticks.wrapping_add(u16::from(ticks));
                 if tied && tone == song.last_tone {
                     output.pos -= 3;
@@ -474,23 +511,23 @@ pub fn compile(source: &[u8], dest: &mut [u8], used_voice_zero: &mut bool) -> Re
         out.offset(MU_TOP + 1 + channel * 4, MU_TOP);
         let mut lines = Lines::new(source);
         while let Some(mut line) = lines.next() {
-            if line.text.first() != Some(&(b'A' + channel as u8)) || line.text.len() < 2 {
+            if line.text.next() != Some(b'A' + channel as u8) || line.text.peek().is_none() {
                 continue;
             }
             // FMCOMP starts at the second byte and scans for 20h, even past
             // the record terminator. Continue this channel after the consumed line.
             let part_address = line.address;
             let end = loop {
-                if let Some(at) = line.text.iter().position(|&b| text_byte(b) == b' ') {
-                    break line_notes(line.text, at, &mut out, &mut part, &mut song)
+                if line.text.any(|byte| byte == b' ') {
+                    break line_notes(line.text, &mut out, &mut part, &mut song)
                         .map_err(|byte| (line.physical, (line.column + byte) as u32))?;
                 }
-                let location = (line.physical, (line.column + line.text.len()) as u32);
+                let location = (line.physical, (line.column + line.text.at.min(line.text.raw.len())) as u32);
                 line = lines.next().ok_or(location)?;
                 if let Some(at) = line.header.iter().position(|&b| b == b' ') {
                     let rest = &line.header[at + 1..];
                     let len = rest.iter().position(|&b| b == 0).unwrap_or(rest.len());
-                    let end = line_notes(&rest[..len], 0, &mut out, &mut part, &mut song)
+                    let end = line_notes(BasicText { raw: &rest[..len], at: 0, header: true }, &mut out, &mut part, &mut song)
                         .map_err(|_| location)?;
                     lines.resume(source, line.address + at + 2 + len);
                     if lines.rest.is_some() && lines.address <= part_address { return Err(location) }
@@ -643,6 +680,12 @@ mod tests {
                  b"A c!\nA ?\nB c", b"A c!\rA d\rB c");
         compare!("other_part", "other_part",
                  b"A; c\r\nB d", b"A\n\nB d");
+        compare!("sjis_link", "empty_parts", b"Ac\nxxxxxxxxxxx\x81\x40 d\nA c");
+        compare!("sjis_tag", "part_dc", b"Ac\nxxxxxxxxx\x81\x40 d\nA c", b"Ac\n#title \x82\xa0 d\nA c");
+        compare!("sjis_notes", "part_two", b"A c\x81\x40d\r\n");
+        compare!("sjis_part", "part_one", b"\x82\xa0A c\r\n");
+        assert_eq!(compile(b"10\r\n20 '\x82\xa0A c\x81\x40?", &mut [0; 128]), Err((2, 12)),
+                   "sjis source position");
         for input in [b"".as_slice(), b"AA", b"Ac", b"Ac\n", b"Ac\n; c"] {
             assert!(compile(input, &mut [0; 128]).is_err(), "missing input or separator accepted");
         }

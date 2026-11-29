@@ -10,6 +10,17 @@ Windows 版は ONION software / onitama。移植元 https://github.com/onitama/m
 * ver1.2/music.asm MSTART/WORKINIT/ENBL/STTMB/PLSET1/PLSET2/DRIVE/FDOUT/TSC、
   FMENT/SSGENT/MSTOP は初期化・tick・停止。FMCOM/PSGCOM/REPSTF/REPENF/
   PLLFO/SOFEV7/OTODRM/OTOPCM/PLAY は演奏命令、PSGOUT/PCMOUT は出力。
+* src/cmucom.cpp (ONION software / onitama、同じ固定版、U38) の C++ 前処理も
+  Rust 移植の原典。原版 1.7、SJIS 設定での生 DATA 経路の対応は次のとおり。
+  GetMultibyteCharacter (1335–1371) → compiler.rs の character_size。
+  GetTextLine (1374–1423) → Lines::get_text_line、end_of_line、BasicText::next。
+  数字で始まる行は文字単位でアポストロフィまで進み、CR/LF/CRLF を消費する。
+  StoreBasicSource (1593–1654) → Lines::next と BasicText::next。行番号は
+  1 から 1 ずつ増加。タブは空白、セミコロン以降は捨て、SJIS の単バイト
+  だけを格納する。次リンクは 7 バイトのヘッダ、格納本文、終端から求める。
+  Compile (1664–1710)、InitCompiler (1812–1825) → compile が各パートを
+  初期化してレコードを読む。元の物理位置を保持するため、本文は入力上の
+  カーソルから逐次生成する。SJIS ビルドでは ConvertUTF8Kana を通らない。
 * src/mucomvm.cpp LoadPcmFromMem は同梱 PCM 形式の参照。
 OS32 は Z80 から整数のみの Rust へ移し、ファイル入力、前景の時刻と出力を
 薄い C 層で接続する。段0は ABI のみ。PC-98 と PowerMac は本体を共有する。

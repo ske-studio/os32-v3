@@ -21,7 +21,7 @@ PC-98 と PowerMac G4 は同じ Rust で .muc をコンパイルし、同じド�
 | 同 FMCOM、PSGCOM、REPSTF、REPENF、PLLFO、SOFEV7、OTODRM、OTOPCM、PLAY | 命令、反復、LFO、包絡、各音源の発音・消音を含める。PSGOUT と PCMOUT を bank/reg/value 出力へ接続する。 |
 | src/mucomvm.cpp の LoadPcmFromMem | 同梱 .bin の表と RAM イメージの正典。common/pcmldr.asm の R_MAIN は別のディスク形式を扱う。BIOS、ディスク操作、割込みベクタは移さない。 |
 
-タグ・コメントの CP932 バイト、CRLF/LF を受ける。ソース中の命令表を仕様とし、Windows 専用拡張に依存する曲は対象命令を示して停止する。Windows の src/ はファイル外形と参照結果の確認にだけ使う。Z80 VM、Windows DLL、mucomdotnet と同梱 AMD98 は製品に含めない。
+タグ・コメントの CP932 バイト、CRLF/LF を受ける。ソース中の命令表を仕様とし、Windows 専用拡張に依存する曲は対象命令を示して停止する。原版 1.7 の BASIC レコード生成には Windows 版 src/cmucom.cpp の SJIS 前処理も移植する。その他の Windows 側コードはファイル外形と参照結果の確認に使う。Z80 VM、Windows DLL、mucomdotnet と同梱 AMD98 は製品に含めない。
 
 ## クレート、ABI とビルド
 
