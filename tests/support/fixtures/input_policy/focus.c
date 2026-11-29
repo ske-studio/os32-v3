@@ -21,6 +21,7 @@ int __wrap_input_key_pressed(u8 sc)
 void input_emit_in2(const InputEvent *e) { if (e->sc == 42) ++physical; }
 volatile u32 tick_count;
 u32 in2_time_ms(void) { return tick_count; }
+int appslot_gfx_resource_snapshot(int owner, u32 *gen) { return -1; }
 void appslot_poll_yield_reset(void) {}
 int input_src_info(u8 src, u16 gen, u8 *kind, u8 *origin)
 {

@@ -1350,3 +1350,5 @@ OWN_FILE += tests/support/fixtures/shell_switch/gate.c|開発・検査用実装|
 OWN_FILE += tests/system/shell_switch_gate.py|開発・検査用実装|-
 OWN_CONTRACT += sys/hal/net/link_platform.h|common
 OWN_CONTRACT += sys/include/osri_view_contract.h|common
+OWN_HEADER += sys/arch/x86/arch_input_interrupt.h|fixed_contract
+OWN_HEADER += sys/arch/ppc/arch_input_interrupt.h|fixed_contract

@@ -1,4 +1,5 @@
 #include "shell.h"
+#include "cmd_output.h"
 #include "config.h"
 #include <stdlib.h>
 #include "save/libos32save.h"   /* save_crc32 — CRC32 は既存実装を使う */
@@ -291,6 +292,7 @@ static int cmd_terminal(int argc, char **argv)
     g_api->kprintf(ATTR_CYAN, "%s", "Terminal mode (ESC to exit)\n");
     g_api->kprintf(ATTR_CYAN, "%s", "--------------------------------\n");
     for (;;) {
+        if (exec_cmd_interrupted()) break;
         kch = g_api->kbd_trygetchar();
         if (kch == 0x1B) break;
         if (kch >= 0) {
@@ -725,6 +727,7 @@ static int cmd_send(int argc, char **argv)
         return SH_STATUS_ERROR;
     }
     for (i = 1; i < argc; i++) {
+        if (exec_cmd_interrupted()) return SH_STATUS_ABORTED;
         g_api->serial_puts(argv[i]);
         if (i < argc - 1) g_api->serial_putchar(' ');
     }
@@ -773,6 +776,7 @@ static int cmd_hotdeploy(int argc, char **argv)
     /* ホストが書き終える前に叩かれた場合や、前回の残骸を掴んだ場合を
      * ここで落とす。CRC を必須にしているのはそのため。 */
     got = save_crc32(hd_buf, len);
+    if (exec_cmd_interrupted()) return SH_STATUS_ABORTED;
     if (got != want) {
         g_api->kprintf(ATTR_RED, "HOTDEPLOY ERR crc want=0x%08X got=0x%08X\n",
                        want, got);
@@ -873,7 +877,7 @@ static int cmd_recv(int argc, char **argv)
         /* xfer_buf 単位で読み切るまで回す。以前は sys_read が 1 回だけで、
          * 4096 バイトを超えるファイルは黙って切り詰められていた。 */
         total = 0;
-        for (;;) {
+        while (!exec_cmd_interrupted()) {
             n = g_api->sys_read(fd_in, xfer_buf, sizeof(xfer_buf));
             if (n < 0) {
                 g_api->kprintf(ATTR_RED, "%s", "recv: read failed\n");
@@ -892,6 +896,8 @@ static int cmd_recv(int argc, char **argv)
         }
         g_api->sys_close(fd_in);
         g_api->sys_close(fd_out);
+
+        if (exec_cmd_interrupted()) return SH_STATUS_ABORTED;
 
         t1 = g_api->get_tick();
         elapsed = t1 - t0;
@@ -955,7 +961,7 @@ static int cmd_push(int argc, char **argv)
      * 以前は sys_read が 1 回だけで、4KB を超えるファイルは先頭 4KB だけを
      * 送って `Sent` と報告していた。 */
     total = 0;
-    for (;;) {
+    while (!exec_cmd_interrupted()) {
         n = g_api->sys_read(fd_in, xfer_buf, sizeof(xfer_buf));
         if (n < 0) {
             g_api->kprintf(ATTR_RED, "%s", "push: read failed\n");
@@ -974,6 +980,8 @@ static int cmd_push(int argc, char **argv)
     }
     g_api->sys_close(fd_in);
     g_api->sys_close(fd_out);
+
+    if (exec_cmd_interrupted()) return SH_STATUS_ABORTED;
 
     t1 = g_api->get_tick();
     elapsed = t1 - t0;
@@ -1012,6 +1020,7 @@ static int cmd_tvdump(int argc, char **argv)
 
     for (row = 0; row < 25; row++) {
         for (col = 0; col < 80; col++) {
+            if (exec_cmd_interrupted()) return SH_STATUS_ABORTED;
             u16 ch_val = 0;
             u8 at = 0;
             g_api->tvram_readchar_at(col, row, &ch_val, &at);

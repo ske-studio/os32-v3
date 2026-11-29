@@ -20,6 +20,7 @@ void kprintf(u8 color, const char *s, ...) { (void)color; (void)s; }
 void mouse_init(void) {}
 #endif
 unsigned input_test_irq;
+int appslot_gfx_resource_snapshot(int owner, u32 *gen) { return -1; }
 volatile u32 tick_count;
 static int early;
 static void first_device(void)

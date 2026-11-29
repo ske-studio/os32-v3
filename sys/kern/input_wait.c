@@ -8,10 +8,17 @@
 int ime_apply_absolute(u32 action);
 
 /* Installed by the PC-98 provider. kboot reads its provider directly. */
-enum InputReadStep input_read_cooked(int cancel, int *key)
+enum InputReadStep input_read_cooked(int cancel, int interruptible, int *key)
 {
     int enabled = _irq_enabled();
     unsigned flags = irq_save();
+    const struct InputLegacyProvider *p = input_legacy_provider();
+    /* An IRQ can publish VINTR after foreground USB work but before the
+     * cooked read. Decide and pop under the same exclusion. */
+    if (interruptible && p->wait_pending && p->wait_pending()) {
+        irq_restore(flags);
+        return IR_INTERRUPTED;
+    }
     KbdPolicySnapshot dst;
     u32 action, popped = legacy_cooked_popped();
     enum InputReadStep step = IR_EMPTY;
@@ -24,7 +31,6 @@ enum InputReadStep input_read_cooked(int cancel, int *key)
     }
     if (apply) step = IR_RECHECK;
     else if (step != IR_RECHECK && !input_ime_action_due(popped)) {
-        const struct InputLegacyProvider *p = input_legacy_provider();
         *key = p->try_key ? p->try_key() : -1;
         if (*key >= 0) step = IR_KEY;
     }
@@ -60,6 +66,7 @@ static enum InputReadStep legacy_wait(int mode, int interruptible, int cancel, i
             return IR_KEY;
         }
         resume = 0;
+        if (interruptible && p->wait_pending && p->wait_pending()) return IR_INTERRUPTED;
         int key;
         if (gui) {
             key = p->inject_try ? p->inject_try() : -1;
@@ -68,7 +75,8 @@ static enum InputReadStep legacy_wait(int mode, int interruptible, int cancel, i
         } else {
             if (p->wait_prepare) p->wait_prepare();
             if (p->read_cooked) {
-                enum InputReadStep step = p->read_cooked(cancel, &key);
+                enum InputReadStep step = p->read_cooked(cancel, interruptible, &key);
+                if (step == IR_INTERRUPTED) return step;
                 if (step == IR_RECHECK) {
                     if (cancel) return step;
                     continue;

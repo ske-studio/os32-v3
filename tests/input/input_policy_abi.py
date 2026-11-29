@@ -118,7 +118,7 @@ def verify(config, capture=False):
                         "-I.", "-I" + tmp, "-I" + str(fixture), "-Isys/include", "-Isys/input", "-Isdk/include/os32",
                         *(["-msdata=none", "-msoft-float"] if prefix == "powerpc" else []),
                         "-DRUST_WIRE=" + wire_initializer, "-fno-builtin", "sys/kern/kstring_c.c",
-                        "-Wl,--wrap=input_display_restore_lock", "sys/input/input_interrupt.c", "sys/input/input_policy.c", "sys/input/input_delivery.c", "sys/input/input_context.c",
+                        "-Wl,--wrap=input_display_restore_drain", "-Wl,--wrap=input_display_restore_lock", "sys/input/input_interrupt.c", "sys/input/input_policy.c", "sys/input/input_delivery.c", "sys/input/input_context.c",
                         "-Isys/kern", "-Isys/kern/exec", "-Isys/kern/mm", "-D__cdecl=",
                         "-Isys/arch/" + ("ppc" if prefix == "powerpc" else "x86"),
                         "-Isys/platform/" + ("powermac" if prefix == "powerpc" else "pc98"),

@@ -687,7 +687,14 @@ int ikm_policy_action_read(u32 owner, u32 gen, KbdPolicyAction *out, u32 max)
     else if (!gen || input_context_owner_generation(owner) != gen) rc = OS32_ERR_STALE;
     else if (input_context_snapshot(&now) || now.owner != owner || in2_excl_keyboard())
         rc = OS32_ERR_BUSY;
-    else if (!input_context_action_mode(owner, gen)) rc = OS32_ERR_INVAL;
+    else if (max && input_interrupt_pending_for(owner, gen, 1)) {
+        u32 reason;
+        rc = input_interrupt_take(&now, &reason);
+        if (!rc) {
+            *out = (KbdPolicyAction){.action = reason, .command_gen = now.command_gen};
+            rc = 1;
+        }
+    } else if (!input_context_action_mode(owner, gen)) rc = OS32_ERR_INVAL;
     else rc = (int)input_delivery_read_actions(out, max);
     irq_restore(irq);
     return rc;

@@ -37,6 +37,9 @@ void ring3_fault_kill(void)
 }
 
 static AppSlot appslots[APP_SLOT_COUNT];
+int appslot_gfx_resource_snapshot(int owner, u32 *gen) { return -1; }
+static int executing;
+int appslot_cur(void) { return executing ? executing : caller; }
 int res_owner_get(void) { return caller; }
 AppSlot *appslot_get(int id) { return id == 1 || id == 2 ? &appslots[id] : 0; }
 volatile int ring3_wm_depth;
@@ -46,6 +49,7 @@ static int handler_owner;
 int gui_registered(void) { return 1; }
 int appslot_present_owner(void) { return handler_owner ? handler_owner : caller; }
 int ring3_call_from_user(void) { return user; }
+int __wrap_input_display_restore_drain(void) { return 0; }
 int __wrap_input_display_restore_lock(unsigned *flags) { *flags = irq_save(); return 0; }
 static void discard(void) {}
 
@@ -336,6 +340,18 @@ static int hid_tap(u8 usage)
 }
 
 #ifdef CHECK_EXEC_CAPTURE
+static int command_wait_pending(void)
+{
+    return input_interrupt_pending_for(1, appslots[1].exec_gen, 1);
+}
+static void unexpected_wait(void) { __builtin_trap(); }
+static void interrupt_before_pop(void)
+{
+    KbdPolicySnapshot s;
+    if (input_context_snapshot(&s) || input_interrupt_capture(&s, KBD_POLICY_ACTION_INTERRUPT))
+        __builtin_trap();
+}
+
 static int running_capture(void)
 {
     static const struct InputLegacyProvider provider = { .capture_ime = input_capture_ime };
@@ -353,6 +369,19 @@ static int running_capture(void)
     key.down = 1;
     if (input_capture_key(&key) || input_ime_cancel_take(&dst) ||
         !input_interrupt_take(&dst, &reason)) return 1;
+    key.down = 0;
+    if (input_capture_key(&key)) return 1;
+    key.down = 1;
+    key.keycode = KEY_CTRL;
+    if (input_capture_key(&key)) return 1;
+    key.keycode = 0x2b; /* Ctrl+C cancels composition once. */
+    if (input_capture_key(&key) || input_ime_cancel_take(&dst) ||
+        !input_ime_cancel_take(&dst) || !input_interrupt_take(&dst, &reason)) return 1;
+    key.down = 0;
+    if (input_capture_key(&key)) return 1;
+    key.keycode = KEY_CTRL;
+    if (input_capture_key(&key)) return 1;
+    key.keycode = KEY_STOP;
     kbd_policy_ime_state(0, 0, 0);
     key.down = 0;
     if (input_capture_key(&key)) return 1;
@@ -393,7 +422,32 @@ static int running_capture(void)
         input_interrupt_take(&dst, &reason) || reason != KBD_POLICY_ACTION_INTERRUPT ||
         legacy_cooked_take() != -1) return 1;
     key.down = 0;
-    return input_capture_key(&key) || api.kbd_policy_reset() || api.kbd_policy_command_end();
+    if (input_capture_key(&key) || api.kbd_policy_reset()) return 1;
+    key.down = 1;
+    if (input_capture_key(&key)) return 1; /* e before STOP */
+    key.down = 0;
+    if (input_capture_key(&key)) return 1;
+    key.keycode = KEY_STOP;
+    key.down = 1;
+    KbdPolicyAction event;
+    static const struct InputLegacyProvider wait = {.try_key = legacy_cooked_take,
+        .wait_step = unexpected_wait, .wait_pending = command_wait_pending,
+        .wait_prepare = interrupt_before_pop, .read_cooked = input_read_cooked};
+    input_legacy_register(&wait);
+    executing = 2;
+    if (input_capture_key(&key) || api.kbd_policy_action_read(&event, 1) != OS32_ERR_BUSY) return 1;
+    executing = 0;
+    u32 before_wait = input_interrupt_coalesced_count();
+    if (input_legacy_wait(IL_CHAR, 1) != -1 || input_interrupt_coalesced_count() != before_wait ||
+        api.kbd_policy_action_read(&event, 1) != 1 ||
+        event.action != KBD_POLICY_ACTION_INTERRUPT || event.command_gen != dst.command_gen)
+        return 1;
+    /* No request at entry: the provider publishes it just before dequeue. */
+    if (input_legacy_wait(IL_CHAR, 1) != -1 || api.kbd_policy_action_read(&event, 1) != 1) return 1;
+    input_legacy_register(0);
+    key.down = 0;
+    return input_capture_key(&key) || api.kbd_policy_command_end() ||
+           (legacy_cooked_take() & 255) != 'e' || legacy_cooked_take() != -1;
 }
 #endif
 

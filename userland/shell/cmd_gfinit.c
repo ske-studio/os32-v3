@@ -2,6 +2,7 @@
  * `gfinit prepare <sid> --mode-c --allow-write` / `gfinit run-one <sid> <main> --allow-write` (GF6200_S7_SHELL S7a/S7c)。
  * kdebug_call の私有 op (sys/include/gfinit_contract.h) を呼ぶ。試験: gfinit_owner_host.c (旧版 5c925fbcf352) */
 #include "shell.h"
+#include "cmd_output.h"
 #include "sys/include/gfinit_contract.h"
 
 #define GFINIT_KAPI_MIN 78U /* kdebug_call (slot 253) の版 */
@@ -58,6 +59,7 @@ static int gfinit_verify_file(const char *path, struct gfinit_prepare_request *p
     u32 used = 0;
     int rc = 0, comment = 0;
     for (;;) {
+        if (exec_cmd_interrupted()) { rc = -1; break; }
         char ch;
         int n = g_api->sys_read(fd, &ch, 1);
         if (n < 0) { rc = -1; break; }

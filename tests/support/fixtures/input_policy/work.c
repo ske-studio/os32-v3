@@ -30,6 +30,7 @@ u32 in2_time_ms(void) { return milliseconds; }
 void input_emit_in2(const InputEvent *e) { (void)e; ++physical; }
 void input_state_release(u8 src, u16 gen) { (void)src; (void)gen; }
 void ring3_abort_request(void) {}
+int appslot_gfx_resource_snapshot(int owner, u32 *gen) { return -1; }
 void appslot_poll_yield_reset(void) {}
 static int read_count(u32 *out, u32 *source, u32 *gen)
 {

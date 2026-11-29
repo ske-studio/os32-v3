@@ -1,6 +1,8 @@
 #include "ls.h"
+#include "cmd_output.h"
 #include "cmd_fs_shared.h"
 #include <stdio.h>
+#define printf(fmt, ...) printf((exec_cmd_interrupted(), (fmt)), ##__VA_ARGS__)
 
 struct ls_opts {
     int format_long;
@@ -9,6 +11,7 @@ struct ls_opts {
 
 static void vfs_ls_cb(const DirEntry_Ext *entry, void *ctx)
 {
+    if (exec_cmd_interrupted()) return;
     struct ls_opts *opts = (struct ls_opts *)ctx;
     int is_tty = g_api->sys_isatty(1);
 
@@ -231,3 +234,5 @@ static const ShellCmd dir_cmds[] = {
     { (const char *)0, 0, 0, 0 }
 };
 void shell_cmd_dir_init(void) { shell_register_cmds(dir_cmds); }
+
+#undef printf

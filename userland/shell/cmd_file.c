@@ -1,4 +1,5 @@
 #include "ls.h"
+#include "cmd_output.h"
 #include "cmd_fs_shared.h"
 #include <stdio.h>
 
@@ -50,6 +51,7 @@ static int do_copy_file(const char *cmd_name, const char *src, const char *dst) 
      * まで走り、中途半端な複製だけを残して原本を消していた。 */
     rc = 0;
     while (1) {
+        if (exec_cmd_interrupted()) { rc = -1; break; }
         sz = g_api->sys_read(fd_in, io_buf, IO_BUF_SIZE);
         if (sz < 0) {
             g_api->kprintf(ATTR_RED, "%s: read failed %s\n", cmd_name, src);
@@ -192,6 +194,7 @@ static int do_copy_recursive_impl(const char *src, const char *dst, int depth)
 
     /* 収集後にコピーを実行 */
     for (i = 0; i < local_count; i++) {
+        if (exec_cmd_interrupted()) { status = SH_STATUS_ABORTED; break; }
         char src_path[PATH_MAX_LEN];
         char dst_path[PATH_MAX_LEN];
 
@@ -263,7 +266,7 @@ static int cmd_cp(int argc, char **argv)
         return SH_STATUS_USAGE;
     }
 
-    for (i = file_start; i < argc - 1; i++) {
+    for (i = file_start; i < argc - 1 && !exec_cmd_interrupted(); i++) {
         const char *src = argv[i];
         if (argv[i][0] == '-') continue; /* オプションをスキップ */
 
@@ -376,7 +379,7 @@ static int cmd_mv(int argc, char **argv)
         return SH_STATUS_USAGE;
     }
 
-    for (i = 1; i < argc - 1; i++) {
+    for (i = 1; i < argc - 1 && !exec_cmd_interrupted(); i++) {
         const char *src = argv[i];
 
         if (is_dest_dir) {
@@ -404,6 +407,7 @@ static int cmd_rm(int argc, char **argv)
         return SH_STATUS_USAGE;
     }
     for (i = 1; i < argc; i++) {
+        if (exec_cmd_interrupted()) return SH_STATUS_ABORTED;
         int kind = file_kind_or_refuse("rm", argv[i]);
         if (FILE_KIND_UNKNOWN(kind)) { status = SH_STATUS_ERROR; continue; }
         if (kind == FS_KIND_DIR) {
@@ -434,7 +438,7 @@ static void cat_with_linenum(const u8 *data, int len, int *line_num, int *at_bol
     int nlen, j;
 
     i = 0;
-    while (i < len) {
+    while (i < len && !exec_cmd_interrupted()) {
         if (*at_bol) {
             /* 行番号を出力 */
             nlen = 0;
@@ -479,6 +483,7 @@ static void cat_stream(int fd, int show_linenum)
     int r;
 
     while (1) {
+        if (exec_cmd_interrupted()) break;
         r = g_api->sys_read(fd, io_buf, IO_BUF_SIZE);
         if (r <= 0) break;
 
@@ -528,7 +533,7 @@ static int cmd_cat(int argc, char **argv)
         return 0;
     }
 
-    for (i = file_start; i < argc; i++) {
+    for (i = file_start; i < argc && !exec_cmd_interrupted(); i++) {
         int fd;
 
         fd = g_api->sys_open(argv[i], KAPI_O_RDONLY);
@@ -562,7 +567,7 @@ static int cmd_cat2(int argc, char **argv)
 static int cmd_echo(int argc, char **argv)
 {
     int i;
-    for (i = 1; i < argc; i++) {
+    for (i = 1; i < argc && !exec_cmd_interrupted(); i++) {
         int l = strlen(argv[i]);
         if (l > 0) {
             g_api->sys_write(1, argv[i], l);

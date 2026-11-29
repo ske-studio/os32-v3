@@ -1,4 +1,5 @@
 #include "shell.h"
+#include "cmd_output.h"
 #include "config.h"
 #include "os32/help.h"
 
@@ -25,6 +26,7 @@ static int cmd_help(int argc, char **argv)
     cmds = shell_get_cmds(&count);
     
     for (i = 0; i < count; i++) {
+        if (exec_cmd_interrupted()) return SH_STATUS_ABORTED;
         char pad[12];
         int len = str_len(cmds[i].name);
         int p = 0;
