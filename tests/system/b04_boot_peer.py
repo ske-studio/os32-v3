@@ -1,6 +1,5 @@
 """Exercise the boot maintenance callback through LOG and the mounted /host."""
 from pathlib import Path
-import os
 import sys
 import time
 
@@ -12,7 +11,9 @@ from tests.support.ppc_vm import guest
 
 
 def build(config):
-    directory = Path(os.environ["OS32_VERIFY_OUT"])
+    # Make keeps these source paths in .d files between verification runs.
+    directory = ppc_output(config) / "b04_boot_peer"
+    directory.mkdir(parents=True, exist_ok=True)
     # Supply a bounded yielding foreground program through the fixture build slot.
     app = directory / "yield.c"
     app.write_text('''#include "os32api.h"
