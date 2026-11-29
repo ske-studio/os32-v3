@@ -38,11 +38,13 @@ def verify(config):
         run(*flags, "-Wl,--gc-sections", fixtures/"host_command.c", out/"command.o",
             out/"release/libmucom88.a", "-o", parent)
         path = 'my "song".mub'
-        for env, code, message in [({}, 7, ""), ({"LOAD_FAILED":"1"}, 1, "sound component unavailable"),
-                                   ({"LOAD_FAILED":"1","NO_PLAYER":"1"}, 1, "player launch failed")]:
+        for env, code, message in [({}, 7, ""), ({"ABORTED":"1"}, 130, ""),
+                                   ({"FAULT":"1"}, 139, "mucom: player faulted"),
+                                   ({"INVALID":"1"}, 1, "mucom: player launch failed"), ({"LOAD_FAILED":"1"}, 1, "mucom: sound component unavailable"),
+                                   ({"LOAD_FAILED":"1","NO_PLAYER":"1"}, 1, "mucom: player launch failed")]:
             child = subprocess.run([parent, "play", path], text=True, capture_output=True,
                                    env={**os.environ, **env})
-            if (child.returncode != code or message not in child.stderr or
+            if (child.returncode != code or child.stderr.strip() != message or
                 child.stdout.strip() != r'/bin/mucomplay.bin "my \"song\".mub"'):
                 raise Failure("child result or path")
         for song in [Path("lib/mucom88/sampl3.muc"), fixtures/"reference/sampl3.mub"]:
@@ -68,10 +70,47 @@ def verify(config):
             clocks += 1152 * (256 - (180 if 3 <= tick <= 32 else 210))
             if beats[tick-1] != clocks * 44100 // 7987200:
                 raise Failure("Timer B reload order")
-        lines = subprocess.check_output([player, fixtures/"reference/note.mub", "0"],
-                                        text=True, timeout=15).splitlines()
-        if lines[-1] != "drain":
-            raise Failure("natural end")
+        # The first window has no capacity. No write or commit is legal there.
+        timing = fixtures/"reference/timing.mub"
+        for hw, hz in [(False, 22050), (True, 1000000)]:
+            env = {**os.environ, "EMPTY_WINDOW": "1"}
+            if hw:
+                env["HW_CLOCK"] = "1"
+            lines = subprocess.check_output([player, timing, "2500" if hw else "45", str(hz)],
+                                            text=True, env=env, timeout=15).splitlines()
+            beats = [int(line.split()[1]) for line in lines if line.endswith(" 0 39 56")]
+            clocks = 0
+            for tick in range(1, 24):
+                clocks += 1152 * (256 - (180 if tick >= 3 else 210))
+                due = clocks * hz // 7987200
+                observed = ((due + 99) // 100) * 100 if hw else due
+                if beats[tick-1] != observed:
+                    raise Failure("Timer B deadline")
+        finite = out/"finite.muc"
+        finite.write_text("A @1 v12 o4 l4 cde\n")
+        (out/"voice.dat").write_bytes(Path("lib/mucom88/voice.dat").read_bytes())
+        for hz in (44100, 1):
+            result = subprocess.check_output([player, finite, "0", str(hz)],
+                                             text=True, timeout=15).splitlines()
+            last = int(result[-4].split()[1])
+            silence = [(40, ch) for ch in range(7)] + [(reg, 0) for reg in range(8, 11)]
+            tail = [f"row {last} 0 {reg} {val}" for reg, val in silence]
+            if result[-13:] != tail + [f"commit {last+1}", "drain pending", "drain"]:
+                raise Failure("natural end")
+            rows = [line.split() for line in result if line.startswith("row ")]
+            if hz == 44100:
+                reference_rows = [row[2:] for row in rows]
+            else:
+                beats = [row[1] for row in rows if row[2:] == ["0", "39", "56"]]
+                if len(set(beats)) == len(beats) or [row[2:] for row in rows] != reference_rows:
+                    raise Failure("same-frame FM writes")
+            if not any(line.endswith(" 0 40 240") for line in result):
+                raise Failure("finite FM key-on")
+        failed = subprocess.run([player, finite, "0"], text=True, capture_output=True,
+                                timeout=15, env={**os.environ, "DRAIN_IO":"1"})
+        if failed.returncode != 1 or failed.stdout.splitlines()[-4:] != [
+                "drain pending", "drain io", "abort", "mucom: playback failed"]:
+            raise Failure("drain I/O abort")
 
 
 if __name__ == "__main__":

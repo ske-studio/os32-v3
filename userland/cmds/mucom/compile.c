@@ -286,11 +286,22 @@ static int play_child(const char *path, KernelAPI *api)
     }
     command[used++] = '"';
     command[used] = 0;
-    int kind, code;
+    int kind = EXEC_KIND_NONE, code;
     OS32_Stat entry;
     api->exec_run(command);
-    if (!api->exec_last_result(&kind, &code) && kind == EXEC_KIND_EXITED) return code;
-    if (api->sys_stat("/bin/mucomplay.bin", &entry) == 0 && api->sys_stat("/sys/lib/libos32snd.shlib", &entry) < 0) {
+    if (!api->exec_last_result(&kind, &code)) {
+        if (kind == EXEC_KIND_EXITED) return code;
+        // Match the shell's status for an interrupted or faulted foreground job.
+        if (kind == EXEC_KIND_ABORTED) return 130;
+        if (kind == EXEC_KIND_FAULT) {
+            static const char msg[] = "mucom: player faulted\n";
+            write(2, msg, sizeof(msg)-1);
+            return 139;
+        }
+    }
+    if (kind == EXEC_KIND_NOT_FOUND &&
+        api->sys_stat("/bin/mucomplay.bin", &entry) == 0 &&
+        api->sys_stat("/sys/lib/libos32snd.shlib", &entry) < 0) {
         static const char msg[] = "mucom: sound component unavailable\n";
         write(2, msg, sizeof(msg)-1);
     } else {

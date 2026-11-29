@@ -124,7 +124,8 @@ static int perform(struct player *p)
     if (!p->soft) return sndl_chip_close(p->chip);
     do {
         rc = sndl_frame_close(p->chip, SND2_CLOSE_DRAIN);
-        if (rc != OS32_ERR_AGAIN) return rc;
+        if (!rc || rc == OS32_ERR_TIMEOUT) return rc;
+        if (rc != OS32_ERR_AGAIN) break;
         if (p->api->kbd_trygetchar() == 27) { rc = 0; break; }
         p->api->sys_yield();
     } while (1);

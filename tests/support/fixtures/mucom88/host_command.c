@@ -22,6 +22,9 @@ static int launch(const char *command)
 static int result(int *kind, int *code)
 {
     *kind = getenv("LOAD_FAILED") ? EXEC_KIND_NOT_FOUND : EXEC_KIND_EXITED;
+    if (getenv("ABORTED")) *kind = EXEC_KIND_ABORTED;
+    if (getenv("FAULT")) *kind = EXEC_KIND_FAULT;
+    if (getenv("INVALID")) *kind = EXEC_KIND_INVALID;
     *code = 7;
     return 0;
 }
