@@ -25,10 +25,10 @@ req129 の基準識別子 6d568c208、計測ツール枝 wt/gfx-g4m bfc813f9d、
 
 全組有効 50、失敗 0、hw_ops 0。PACKED8 は desktop 1.250、他 5 組 1.000。PLANAR4 は 8 画素を 4 plane 各 1 B で表すため T=2×実書込 B。増幅を示す比較は T と P（ともに px）である。
 
-1. WM の userland/gshell/src/damage.rs:32,76 は矩形を拡大・結合する。その費用は P に既に入る。計測枝 tools/gfx_measure.py:229–248 は同じ present イベントを draw と present に入れる。WM 内部の raw/snap/merge の実測ではない。
-2. sys/hal/gfx/gfx_present.c:98–103 は packed 処理の後に planar を振り分ける。sys/platform/pc98/video/gfx_vram.c:44–54 は現 dirty を present、前回の現 dirty を previous として別々に記録する。P は前者のフレーム内和集合。
-3. 同 :140–150 は現 dirty を保存し、previous を併合して非表示ページに転送し、保存した現 dirty を次回の previous にして flip。現 dirty が空でも previous が残れば実行する。sys/hal/gfx/gfx_dirty.c:6,90 の横 32px 丸めは最初の P にも入る。P 確定後は previous の追加、併合時の外接矩形化、重複矩形の反復で書込が増える。
-4. gfx_vram.c:81–115 は各行の plane 別 RAM を VRAM に 16bit 単位で写す。計測枝 decoder は矩形イベント 1 件を 4 plane に展開し、GOP1 present_bytes と総和を照合する。従って P 確定後に加算される段は PC-98 の併合・転送である。
+1. WM の userland/gshell/src/damage.rs は矩形を拡大・結合する。その費用は P に既に入る。計測枝 tools/gfx_measure.py は同じ present イベントを draw と present に入れる。WM 内部の raw/snap/merge の実測ではない。
+2. sys/hal/gfx/gfx_present.c は packed 処理の後に planar を振り分ける。sys/platform/pc98/video/gfx_vram.c は現 dirty を present、前回の現 dirty を previous として別々に記録する。P は前者のフレーム内和集合。
+3. 同 :140–150 は現 dirty を保存し、previous を併合して非表示ページに転送し、保存した現 dirty を次回の previous にして flip。現 dirty が空でも previous が残れば実行する。sys/hal/gfx/gfx_dirty.c の横 32px 丸めは最初の P にも入る。P 確定後は previous の追加、併合時の外接矩形化、重複矩形の反復で書込が増える。
+4. gfx_vram.c は各行の plane 別 RAM を VRAM に 16bit 単位で写す。計測枝 decoder は矩形イベント 1 件を 4 plane に展開し、GOP1 present_bytes と総和を照合する。従って P 確定後に加算される段は PC-98 の併合・転送である。
 
 |採用 on/run.json の第 0 入力|present → previous の実例|
 |---|---|
@@ -40,11 +40,11 @@ move・scroll・menu の採用 on ディレクトリにはこの配布時点で 
 
 ## 2　下限を判定する手順
 
-計測枝 tools/gfx_measure.py:267 の restore_bytes は面積 |previous ∪ draw|−|draw| を半分にした値。char 全体で 4879872 B、desktop 6400000 B、list 4609280 B。これは「前回だけが覆う候補」であり、古いページと今回の CLIENT の値が等しい場所を含む。on だけからは真の下限を決定できない。
+計測枝 tools/gfx_measure.py の restore_bytes は面積 |previous ∪ draw|−|draw| を半分にした値。char 全体で 4879872 B、desktop 6400000 B、list 4609280 B。これは「前回だけが覆う候補」であり、古いページと今回の CLIENT の値が等しい場所を含む。on だけからは真の下限を決定できない。
 
 ### A の採取・再現が成立する条件
 
-- 現行の FLIP イベント（gfx_vram.c:115）はコピー後、kdebug_main.c:180 の snapshot は本番入力中に限られ、既存 decoder は FLIP detail の頁だけを残す。診断の pixels 走行に独立した書込前イベントを新設する。初期表示の期待像と両物理頁を保存し、読出のため変更した A6（描画頁）を戻す。A4（表示頁）は維持する。
+- 現行の FLIP イベント（gfx_vram.c）はコピー後、kdebug_main.c の snapshot は本番入力中に限られ、既存 decoder は FLIP detail の頁だけを残す。診断の pixels 走行に独立した書込前イベントを新設する。初期表示の期待像と両物理頁を保存し、読出のため変更した A6（描画頁）を戻す。A4（表示頁）は維持する。
 - 通常・raster とも各転送の最初の store 前、描画頁を選択した時点で対象頁の全 plane と CLIENT を直接採る。コピー後の FLIP 記録と実際の切替後の走査面も対にする。各点で初期像 ID、warmup/本番/入力間の区別、入力番号、サイクル、flip 通番、表示頁・対象頁・scroll 原点を記録。区間外の時計 flip も識別する。原点ごとに論理走査行と物理行の対応を記録し、折返し・横端・全 plane を照合する。
 - 診断 before で時計表示値と invalidation の発生サイクルを記録し、pixels/reference/after に同じ列を供給する。各 flip の走査面を同時点 CLIENT と全面 reference の双方に独立照合する。compare の位置・件数照合を ID・頁・原点まで拡張し、時計を含む全画素差 0 を要求する。
 - **基準の改め (2026-11-29、PM の判断、pc98emu req135 の止めへの答え)**: req129 の raw は旧形式で時計の列 (S1 initial-clock・S1 clock) と WM cycle が無く、旧 on の再現を立証できない。照合の基準は段 A の before (今回の採取) とし、P基準・頁列は before から取る。時計の列は before から s1clock.bin を作り pixels・reference・after で再生する (4 走行が同じ時計の列を共有するので RTC を戻す必要は無い)。初期画面の一致は 4 走行の間で照らす。req129 の集計は参考として before と並べて返す (合否に使わない、大きく違えば報告)。下の「採用 on と before の突合」はこの改めで before 同士の突合に読み替える。
@@ -68,7 +68,7 @@ warmup・入力間も全 flip の順序と走査面を照合し、各 E を次�
 
 ## 3　製品方式を選ぶための診断と時間の切り分け
 
-既存の gfx_planar_present_dirty(int sync) と gfx_planar_present_raster(GFX_RasterPalTable *table)（gfx_vram.c:137,163）の flip 経路で、物理行・開始 byte・転送元行・長さを渡す行処理を試す。各行の原点折返しを保存する。非 flip・全面 reference は従来経路で照合する。
+既存の gfx_planar_present_dirty(int sync) と gfx_planar_present_raster(GFX_RasterPalTable *table)（gfx_vram.c）の flip 経路で、物理行・開始 byte・転送元行・長さを渡す行処理を試す。各行の原点折返しを保存する。非 flip・全面 reference は従来経路で照合する。
 
 |診断像で同じ列を再生する方式|測る費用|
 |---|---|
@@ -81,7 +81,7 @@ warmup・入力間も全 flip の順序と走査面を照合し、各 E を次�
 VRAM 読みが支配的なら後段の候補は頁別の RAM 影。全面なら 640×400×4 bit×2 頁で 256000 B に加え有効範囲の管理が要り、毎 store に影への書込も増える。初期化、モード・頁割当変更、直接 VRAM 書込、raster・非 flip・全面転送など影を経ない書込で該当頁を無効化する。原点変更は物理対応を検証し、不明なら無効化。無効な部分は実頁の再読か完全転送で同期してから省略する。RAM の費用・再同期込みで再測定する。
 - 代案の空 dirty 時の flip 延期は、previous を次の実描画まで保持すれば書込をまとめられるが、GOP1 の完了が commit 増を要求し、ラスタ・ページ選択・期待 flip 列にも影響する。今回の推奨は各 flip の意味を保存する。前ページの矩形を一律破棄すると交互のページに古い絵が残る。
 - char 第 0 入力は 194560 B / 2.498 s ≈ 78 kB/s。一方 desktop 平均 268800 B/入力、p50 15.286 ms。同じ装置で量と所要の順位が逆になる。比は入力全体の見掛け速度で、転送が支配的かはこの比較から決まらない。
-- 計測枝 userland/gshell/src/typical_ops.rs:130–135,152–181 は注入前から WM dirty・issued・configure・入力・ring が空で commit が進んだサイクル末までを測る。move/menu は二相。描画や INDEX8→plane 展開があれば flush より前の費用である。flush 自体には変換がなく、sys/arch/x86/arch_copy.h:4 の rep movsw を各行 4 回行う。char 典型 2 flip で320 行×4 plane×2 flip＝2560 回の inline rep movsw 実行。flip 有効時は gfx_vram.c:155 の display_wait_vsync を通らない。
+- 計測枝 userland/gshell/src/typical_ops.rs は注入前から WM dirty・issued・configure・入力・ring が空で commit が進んだサイクル末までを測る。move/menu は二相。描画や INDEX8→plane 展開があれば flush より前の費用である。flush 自体には変換がなく、sys/arch/x86/arch_copy.h の rep movsw を各行 4 回行う。char 典型 2 flip で320 行×4 plane×2 flip＝2560 回の inline rep movsw 実行。flip 有効時は gfx_vram.c の display_wait_vsync を通らない。
 - 診断像で入力ごとに「クライアント処理・描画/plane 展開」「present 内の比較＋コピー」「flip/bridge」「残る協調待ち・WM サイクル」を同一時計の差で区分する。入れ子は差し引き、待ちを残差だけで断定しない。採時走行中は RAM 集計、終了後に出力。trace off/on で観測費用を測り、製品像（kdebug 無し）と診断像（有り）の同条件の入力から表示までの外部応答 p50/p95 も並べる。予算は製品像で判定する。S1 は転送量とその変更が時間に与える影響まで。描画変換や応答待ちが支配的なら別票に時系列と p50/p95 を渡す。2.5 秒を閾値延長で合格にしない。
 
 ## 4　実装順・受入・変異
@@ -90,8 +90,8 @@ VRAM 読みが支配的なら後段の候補は頁別の RAM 影。全面なら 
 
 |段|触る場所と完了条件|行数上限|
 |---|---|---:|
-|A1　下限の採取|sys/platform/pc98/kdebug/gfx_snapshot.c と診断イベントに転送直前の描画頁を追加。計測枝 tools/gfx_measure.py で期待 CLIENT と頁を照合し L8/L16/L組 を集計。採取は pixels 走行だけ。tests/gfx/gfx_measure.py と tests/registry.toml に頁を逆に読む変異、等値の前回矩形を全量復元とする変異。§2 の初期像・書込前・切替後の採取と 3 分類を確認。診断走行は warmup・入力間も採取し、kdebug_main.c:190–201 の次の BEGIN による破棄前と走行末に区間タグ付きで排出する。試験の (D,H,E)=(0,2,3) は R=2,N=1 の混在 1 B、(1,2,3) は R=2,N=0 の復元専用 1 B (§2 の式 diff=D^E・new=H^E・R=diff&~new・N=diff&new で計算 — 2026-11-29 PM の直し、起草の例 H=1・0 は式と合わなかった)。両例とも復元下限は 1 B。|330|
-|A2　再生の時計|診断版 userland/gshell/src/taskbar.rs:222 と typical_ops.rs の計測入口で時計表示値・時計 invalidation を保存済み入力/サイクルにそろえる。before/after/reference で同じ時計更新を再生。製品の時計と操作は通常通り。診断 reference は kdebug_main.c:165–171 の入力外抑止を再生区間全体で解除し、全 flip で全面転送する。入力間に時計 flip を挿入し、その画素・頁・順序、次の入力の H、窓外の復元 B が別掲され 50 入力の分子に入らないことまで照合する。時計の 1px 差、flip 欠落、件数を保つ頁・原点ずれ、reference だけ一致して CLIENT が違う変異を落とす。|190|
+|A1　下限の採取|sys/platform/pc98/kdebug/gfx_snapshot.c と診断イベントに転送直前の描画頁を追加。計測枝 tools/gfx_measure.py で期待 CLIENT と頁を照合し L8/L16/L組 を集計。採取は pixels 走行だけ。tests/gfx/gfx_measure.py と tests/registry.toml に頁を逆に読む変異、等値の前回矩形を全量復元とする変異。§2 の初期像・書込前・切替後の採取と 3 分類を確認。診断走行は warmup・入力間も採取し、kdebug_main.c の次の BEGIN による破棄前と走行末に区間タグ付きで排出する。試験の (D,H,E)=(0,2,3) は R=2,N=1 の混在 1 B、(1,2,3) は R=2,N=0 の復元専用 1 B (§2 の式 diff=D^E・new=H^E・R=diff&~new・N=diff&new で計算 — 2026-11-29 PM の直し、起草の例 H=1・0 は式と合わなかった)。両例とも復元下限は 1 B。|330|
+|A2　再生の時計|診断版 userland/gshell/src/taskbar.rs (時計の表示) と typical_ops.rs の計測入口で時計表示値・時計 invalidation を保存済み入力/サイクルにそろえる。before/after/reference で同じ時計更新を再生。製品の時計と操作は通常通り。診断 reference は kdebug_main.c の入力外抑止を再生区間全体で解除し、全 flip で全面転送する。入力間に時計 flip を挿入し、その画素・頁・順序、次の入力の H、窓外の復元 B が別掲され 50 入力の分子に入らないことまで照合する。時計の 1px 差、flip 欠落、件数を保つ頁・原点ずれ、reference だけ一致して CLIENT が違う変異を落とす。|190|
 |B1　書込の計数|sys/include/gfx_measure_wire.h、PC-98 kdebug 診断、tools/gfx_measure.py、対応する登録試験。計測イベントで頁・plane 別の実 B をフレームごとに累積し、細切れ区間ごとのイベントで RAM を溢れさせない。旧 kind 3 の 4 plane 展開は旧ログ用。新形式は各 plane の総量を一度だけ加算し GOP1 と照合。restore_bytes の矩形推定と実測値を別項目にし、旧 compare の necessary ≤ bytes 判定に推定値を渡さない。|310|
 |B1b　方式比較|PC-98 診断部品とホスト集計、診断版 gshell (userland/gshell/src/typical_ops.rs の計測入口と WM サイクル — GOP1 を補うユーザーランド側の採時点。製品の gshell には入れない) で §3 の採時・集計を実装し、各方式の時刻内訳を測り、操作別の表と選定結果を B2 に渡す。|340|
 |B2　転送|sys/platform/pc98/video/gfx_vram.c の flip 時の行処理、tests/support/fixtures/gfx2/ の host 試験・登録。実際に書いた区間だけ present_bytes と B1 の診断に加算。全一致、1 plane のみ、横端、物理行折返し、前回だけ、重複、交互頁、raster、非 flip を照合。変異は previous 破棄、plane 3 の比較欠落、折返し 1 行ずれ、全幅の架空計上。|330|
