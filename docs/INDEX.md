@@ -397,7 +397,7 @@ OS の肥大化したコードを削る段 (表を詰める・カーネル常駐
 
 | ドキュメント | 内容 |
 |-------------|------|
-| [tasks/portability/ARM_GAUGE.md](tasks/portability/ARM_GAUGE.md) | **ARM コンパイル計測の基準値と経過** — `make check-arm-compile` (計測、合否ではない)。順序 1〜4 の前後表 (§9)。2026-09-15 時点 55/93 |
+| [tasks/portability/ARM_GAUGE.md](tasks/portability/ARM_GAUGE.md) | **ARM コンパイル計測の基準値と経過** — `make check-arm-compile` (計測、合否ではない)。順序 1〜4 の前後表 (§9)。PowerPC 対応後の下地と再計測の状況 (§11、現基点の通過本数は未計測) |
 | `docs/archive/portability/SURVEY_N1.md` | 移植性調査 (N1 起点) — 直列化とアライメント、`cli`/`sti`/`hlt` の一覧、順序 2 / 4-a の実施記録 |
 | `docs/archive/portability/TASK_KSTRING_BENCH.md` | kstring の速度実測 **受入完了 (2026-09-17)** — x86 は asm 維持、C 版は他 32 ビットアーキ向け |
 | [../arch/README.md](../arch/README.md) | **`arch/` と `platform/` の正典** — 移植の 2 軸 (CPU / 機種)、`ARCH` `PLATFORM` の選び方、新アーキテクチャの足し方 |
