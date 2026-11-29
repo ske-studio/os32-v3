@@ -123,7 +123,7 @@ static int cmd_hdprep(int argc, char **argv)
     if (rc != HDPREP_OK) { platform_hdprep_refuse(g_api, rc); return SH_STATUS_USAGE; }
 
     int drive;
-    rc = platform_hdprep_select(g_api, HDPREP_DRIVE_DEFAULT, &drive);
+    rc = platform_hdprep_select_default(g_api, &drive);
     if (rc) { platform_hdprep_refuse(g_api, rc); return SH_STATUS_ERROR; }
     if (platform_hdprep_check(g_api, drive, &g) != 0) return SH_STATUS_ERROR;
 

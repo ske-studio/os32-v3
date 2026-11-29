@@ -9,6 +9,15 @@
 void platform_hdprep_refuse(KernelAPI *api, int code);
 void platform_hdprep_incomplete(KernelAPI *api, const char *what, int rc);
 int platform_hdprep_select(KernelAPI *api, int requested, int *drive);
+/* Preserve the existing hdprep and installer refusal codes until stage 4b. */
+static inline int platform_hdprep_select_default(KernelAPI *api, int *drive)
+{
+    int rc = platform_hdprep_select(api, HDPREP_DRIVE_DEFAULT, drive);
+    if (rc == HDPREP_E_NO_HDD) return OS32_ERR_IO;
+    if (rc == HDPREP_E_AMBIGUOUS) return OS32_ERR_BUSY;
+    return rc;
+}
+
 int platform_hdprep_check(KernelAPI *api, int drive, HdprepGeom *geometry);
 void platform_hdprep_describe(KernelAPI *api, const HdprepPlan *plan);
 int platform_hdprep_probe(KernelAPI *api, const HdprepPlan *plan);

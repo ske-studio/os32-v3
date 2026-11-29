@@ -214,7 +214,7 @@ int platform_hdprep_partition(KernelAPI *api, const HdprepPlan *p)
 int platform_install_identify(KernelAPI *api)
 {
     HdprepGeom g;
-    int drive, rc = platform_hdprep_select(api, HDPREP_DRIVE_DEFAULT, &drive);
+    int drive, rc = platform_hdprep_select_default(api, &drive);
     if (rc) platform_hdprep_refuse(api, rc);
     return rc ? rc : platform_hdprep_check(api, drive, &g);
 }
@@ -222,7 +222,7 @@ int platform_install_identify(KernelAPI *api)
 int platform_install_target(KernelAPI *api, InstTarget *t)
 {
     HdprepGeom g;
-    int drive, rc = platform_hdprep_select(api, HDPREP_DRIVE_DEFAULT, &drive);
+    int drive, rc = platform_hdprep_select_default(api, &drive);
     if (!rc) rc = inspect(api, drive, &g);
     if (!rc && api->ide_write_sectors(g.drive, 0, 0, 0)) {
         api->kprintf(0x41, "%s", "Disk write not authorized. Nothing was written.\n");
