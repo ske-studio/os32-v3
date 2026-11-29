@@ -1,0 +1,31 @@
+"""Round-trip the PC-98 hdprep table through the mount partition reader."""
+from pathlib import Path
+import os
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from tests.support.media import Failure, main
+
+
+def verify(config):
+    includes = (".", "sdk/include/os32", "sys/platform/pc98", "sys/include", "sys/hal/block",
+                "sys/fs", "sys/fs/ext2", "sys/kern", "lib")
+    sources = ("tests/fs/hdprep_pc98.c", "tests/support/fixtures/input_policy/entry.S", "sys/platform/pc98/install_hdprep.c",
+               "sys/platform/pc98/install_plan.c", "userland/shell/hdprep_plan.c",
+               "sys/fs/pc98pt.c", "sys/platform/pc98/storage/ext2_medium_ide.c")
+    with tempfile.TemporaryDirectory() as tmp:
+        exe = Path(tmp) / "hdprep"
+        cc = Path(os.environ["CROSS_DIR"]) / "bin/i386-elf-gcc"
+        subprocess.run([cc, "-Os", "-nostdlib", "-ffreestanding", "-ffunction-sections",
+                        "-Wl,--gc-sections", *["-I" + i for i in includes], *sources,
+                        "-o", exe], cwd=ROOT, check=True)
+        rc = subprocess.run(["qemu-i386", exe]).returncode
+        if rc:
+            raise Failure(f"PC-98 table round trip mismatch (case {rc})")
+
+
+if __name__ == "__main__":
+    main(lambda config: None, verify)

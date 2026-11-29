@@ -675,6 +675,7 @@ expect = "初回 ESC・同 rid の設定幅と最初の期限比較周回での 
 limits = "mac99 OHCI と GEM"
 gates = ["push", "main"]
 mutations = [{ id = "rpc_ticks", config = "link-sh", when = "after_build", replace = "sys/fs/serialfs/serialfs.c", old = "#define SFS_OPERATION_TICKS 100u", new = "#define SFS_OPERATION_TICKS 50u", fail = "suppressed CALL configured for 50 ticks" }]
+
 [[check]]
 id = "ppc_usb_lanq"
 spec = { path = "docs/design/tools/checks/tests_v2.md", section = "PowerMac の半行と LAN 要求" }
@@ -689,6 +690,7 @@ expect = "ack・保留・解除後に一度だけ応答"
 limits = "serial と USB の半行"
 gates = ["push", "main"]
 mutations = [{ id = "half_line", config = "link-sh", when = "after_build", replace = "userland/shell/rshell.c", old = "    return rsh_getch(from_serial);", new = "    (void)rsh_lan_poll(); return rsh_getch(from_serial);", fail = "resumed before serial Enter" }]
+
 [[check]]
 id = "ppc_link_overflow"
 spec = { path = "docs/design/tools/checks/tests_v2.md", section = "PowerMac の長い出力" }
@@ -2724,7 +2726,6 @@ mutations = [
     { id = "reuse_loop_device", config = "pc98", when = "after_build", replace = "sys/dev/block/ext2_medium_loop.c", old = "Device *dev = &devices[slot];", new = "Device *dev = &devices[0];", fail = "loop remount content" },
 ]
 
-
 [[check]]
 id = "snd2_pi_trace"
 spec = { path = "docs/decisions/sound/V86_SOFT86_DESIGN.md", section = "最初の DOS 聴取の実装と受入" }
@@ -2938,6 +2939,7 @@ gates = ["push", "main"]
 mutations = [
  { id = "configured_accept_nap", config = "powermac", when = "after_build", replace = "sys/platform/powermac/machcfg.c", old = "*out = (struct machcfg_seed){{0, 0, 0}, 0};", new = "*out = (struct machcfg_seed){{0, 0, 0}, 1};", fail = "7400: configured NAP mismatch" },
 ]
+
 [[check]]
 id = "input_exec_capture"
 spec = { path = "docs/decisions/INPUT_E_DESIGN.md", section = "小段と受入（各段は登録・試験・所有宣言込みで差分は原則 ≤350 行、INPUT_HAL_DESIGN §10.4 の上限は各 ≤380 行）" }
@@ -3030,3 +3032,55 @@ mutations = [
     { id = "ex_skip_abort", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_abort.inc", old = "arch_input_child_interrupted(appslot_cur(), a->exec_gen))", new = "0)", fail = "foreground interrupt boundary mismatch" },
     { id = "ex_lose_typeahead", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_finish.inc", old = "if (id == interrupted_child) interrupted_child = 0;", new = "if (id == interrupted_child) { interrupted_child = 0; input_discard_stop(); }", fail = "foreground interrupt boundary mismatch" },
 ]
+
+[[check]]
+id = "hdprep_pc98"
+spec = { path = "docs/decisions/fs/HDPREP_DRIVE_DESIGN.md", section = "機種が引き受ける判定" }
+subsystem = "fs"
+level = "L2"
+sources = ["sys/platform/pc98/install_hdprep.c", "sys/platform/pc98/install_geometry.h", "sys/platform/pc98/install_plan.c", "sys/platform/pc98/platform_install_layout.h", "sys/fs/pc98pt.c", "sys/platform/pc98/storage/ext2_medium_ide.c"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "hd0〜3 の表と探りの I/O 先、mount の開始・長さ、hd2/3 の暗黙 format の NOPART および不正媒体の拒否を照合"
+limits = "模擬 KAPI とブロック装置。ゲストのシェルと実機 I/O は後段"
+gates = ["push", "main"]
+mutations = [
+    { id = "hdprep_live_geometry", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_hdprep.c", old = "geometry->table_heads = info.heads;\n        geometry->table_spt = info.sectors;", new = "geometry->table_heads = hg.ata_def_heads;\n        geometry->table_spt = hg.ata_def_spt;", fail = "PC-98 table round trip mismatch" },
+    { id = "hdprep_current_geometry", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_hdprep.c", old = "geometry->table_heads = info.heads;\n        geometry->table_spt = info.sectors;", new = "geometry->table_heads = hg.ata_cur_heads;\n        geometry->table_spt = hg.ata_cur_spt;", fail = "PC-98 table round trip mismatch" },
+]
+
+[[check]]
+id = "hsync_samesize"
+spec = { path = "docs/decisions/fs/HSYNC_SAMESIZE_DESIGN.md", section = "2　比較と診断の契約" }
+subsystem = "system"
+level = "L2"
+sources = ["userland/system/hsync.c", "userland/system/hsync_inventory.inc", "lib/crc32_core.inc", "tests/support/fixtures/hsync_samesize", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "同サイズの内容比較・時刻・dry-run・I/O失敗、inventoryと目録の事前照合を確認。強制コピー時に目録のCRC・サイズ、次にinventoryを照合し、不一致の詳細とFAIL件数、旧宛先の保持、一時ファイル削除を確認"
+limits = "ホストのファイルKAPI模擬。ゲスト媒体の実読は別の受入"
+gates = ["push", "main"]
+mutations = [{ id = "swap_manifest_crc", config = "pc98", when = "after_build", replace = "userland/system/hsync.c", old = "g_man[i].path, g_man[i].crc, g_man[i].size, actual_crc, total", new = "g_man[i].path, actual_crc, g_man[i].size, g_man[i].crc, total", fail = "wrong manifest detail for case 1" },
+    { id = "omit_manifest_size", config = "pc98", when = "after_build", replace = "userland/system/hsync.c", old = "total != g_man[i].size || actual_crc", new = "actual_crc", fail = "wrong manifest detail for case 3" },
+    { id = "trust_equal_mtime", config = "pc98", when = "after_build", replace = "userland/system/hsync.c", old = "reason = HR_SIZE;", new = "reason = HR_SIZE;\n    } else if (!g_verify && ss.st_mtime && ss.st_mtime == ds.st_mtime) { g_unchanged++; return;", fail = "wrong comparison dry-copy" },
+    { id = "omit_inventory_label", config = "pc98", when = "after_build", replace = "userland/system/hsync.c", old = "int i = g_man_valid ? man_find(dst_path) : -1;", new = "int i = -1;", fail = "wrong comparison stale-crc" },
+    { id = "omit_unlisted_manifest", config = "pc98", when = "after_build", replace = "userland/system/hsync.c", old = "ls_cb(&manifest, &fl);", new = "(void)manifest;", fail = "unlisted manifest update failed" },
+    { id = "plan_unknown_mtime", config = "pc98", when = "after_build", replace = "userland/system/hsync.c", old = "g_dry_run && ss.st_mtime != 0", new = "g_dry_run", fail = "wrong comparison dry-unknown" }]
+
+[[check]]
+id = "deploy_generation"
+spec = { path = "docs/decisions/fs/HSYNC_SAMESIZE_DESIGN.md", section = "3　公開する木を一つ選ぶ" }
+subsystem = "tools"
+level = "L2"
+sources = ["tools/prepare_hostdrv_tree.py", "tools/deploy_source_check.py", "tools/hostdrv_deploy.py", "tools/host_tree_manifest.py", "tools/serialfs_host.py"]
+environment = "python"
+arch = { host = ["local"] }
+needs = []
+expect = "必須行と本体の欠落・別版JSON・既存先・公開木内への追加を拒否し、同じbuild IDの各公開根で目録・inventory・実読を照合"
+limits = "ホストの実ディレクトリとHostFSを使用。ゲストの共有先切替は別途受入"
+gates = ["push", "main"]
+mutations = [{ id = "ignore_validation", config = "local", when = "after_build", replace = "tools/prepare_hostdrv_tree.py", old = "check=True", new = "check=False", fail = "incomplete generation accepted" },
+    { id = "ignore_overlap", config = "local", when = "after_build", replace = "tools/prepare_hostdrv_tree.py", old = "for path in (root, destination):", new = "for path in (root,):", fail = "nested destination accepted" },
+    { id = "reuse_first_generation", config = "local", when = "after_build", replace = "tools/prepare_hostdrv_tree.py", old = "os.fsencode(destination)", new = "os.fsencode(destination.with_name('A'))", fail = "B publication failed" }]

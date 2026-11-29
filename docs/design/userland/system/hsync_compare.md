@@ -1,6 +1,6 @@
 # userland/system/hsync.c — 同一判定・内容比較・コピー後の検証
 
-> 状態: **現行 (2026-11-18)** — 出所: HSYNC_IMPROVEMENT_PLAN・TASK_H3 の契約を今のソースと照らして要約
+> 状態: **現行 (2026-11-29)** — 出所: HSYNC_IMPROVEMENT_PLAN・TASK_H3 の契約を今のソースと照らして要約
 ソース: `userland/system/hsync.c` (`sync_file`・`compare_files`・`copy_body`・`verify_readback`・`apply_mtime`・`sync_directory`・`dst_dir_type_ok`・`start_point_ok`・`main`)
 
 この文書は「写すかどうかを決める」と「写したものを確かめる」を扱う。
@@ -28,8 +28,8 @@ settings.db などの保護は `hsync_protect.md` にある。HostDrv が返す 
 | 6 | 宛先が通常ファイルでない | `type_conflict` (消さない・切り詰めない) |
 | 7 | `-f` | コピー (`forced`)。省くのは比較だけで、保護・型検査・コピー後の検証は省かない |
 | 8 | サイズが違う | コピー (`size_changed`) |
-| 9 | サイズが同じで、両側の mtime が 0 でなく等しく、`--verify` が無い | **1 バイトも読まずに** `unchanged` (`size_mtime_same`) |
-| 10 | サイズが同じで、上以外 (どちらかの mtime が 0・mtime が違う・`--verify`) | 内容をバイト比較する |
+| 9 | 同サイズで inventory と配備目録の双方に行がある | サイズ・CRC が違えば `source_changed` |
+| 10 | 同サイズ | inventory 行があれば宛先実読 CRC と比較し、なければバイト比較する。目録自身にも同じ規則を使う |
 
 比較の結果:
 
@@ -39,8 +39,7 @@ settings.db などの保護は `hsync_protect.md` にある。HostDrv が返す 
   本体を書かずに mtime だけ直す (`MTIME <path> reason=mtime_only`、`metadata_updated`)。
   一致していれば `unchanged` (`content_same`)。
 
-**既定で見逃すもの**: サイズも mtime も同じで中身だけ違うファイル (時刻を保存する複製、同じ 1 秒の中の 2 回のビルドなど)。
-`--verify` は 9 を通らず全件を比較する。この見逃しは仕様で、試験はそのまま固定している。
+既定と `--verify` の判定は同じ。同サイズ・同時刻でも内容差があれば更新する。
 
 ## 内容比較 (`compare_files`)
 
@@ -98,7 +97,7 @@ settings.db などの保護は `hsync_protect.md` にある。HostDrv が返す 
 - 子のディレクトリ: `sys_mkdir` が `EXIST` を返したら宛先を stat し、ディレクトリであることを確かめてから入る
   (ext2 は種別を問わず `EXIST` を返す)。通常ファイル等は `type_conflict`、stat の失敗は `io_error`。
   dry-run は mkdir をしないが、この型検査は行う。mkdir のそれ以外の失敗は errors。
-- 明示 dir の起点: 同期を始める**前に 1 度**確かめる (空のディレクトリでは子の検査が走らないため)。
+- 明示した通常ファイルは保護判定後に inventory なしで同期する。ディレクトリの起点: 同期を始める**前に 1 度**確かめる (空のディレクトリでは子の検査が走らないため)。
   コピー元は stat 失敗 `io_error`・種別 0 `type_unknown`・ディレクトリ以外 `type_conflict` (`sys_ls` のエラー任せにしない)。
   宛先は子と同じ検査。食い違えば同期を始めず、集計行と終了コードは通常の末尾を通る (FAILED、非ゼロ)。
   通常 / dry-run / `-f` のどれでも同じ。全体同期の起点は検査しない。

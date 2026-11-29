@@ -5,6 +5,7 @@
 
 static inline void platform_install_geometry(int drive, const HddGeom *hg, HdprepGeom *g)
 {
+    g->cached_table = 0;
     g->drive = drive;
     g->ata_present   = hg->ata_present;
     g->addr_mode     = hg->addr_mode;
@@ -15,8 +16,8 @@ static inline void platform_install_geometry(int drive, const HddGeom *hg, Hdpre
     g->bios_queried  = hg->bios_queried;
     g->bios_valid    = hg->bios_valid;
     g->bios_cyl      = hg->bios_cyl;
-    g->bios_heads    = hg->bios_heads;
-    g->bios_spt      = hg->bios_spt;
+    g->table_heads    = hg->bios_heads;
+    g->table_spt      = hg->bios_spt;
     g->bios_seclen   = hg->bios_seclen;
 }
 
