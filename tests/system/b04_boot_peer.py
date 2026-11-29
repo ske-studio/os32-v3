@@ -70,6 +70,7 @@ def verify(iso):
                     op.submit("reboot", vm.deadline)
                 op.wait(lambda: op.operator.ready and op.operator.ready["mode"] == "cui"
                         and op.operator.ready["boot"] != boot, vm.deadline, "missing new shell READY")
+                previous_boot = boot
                 boot = op.operator.ready["boot"]
 
                 def seen(depth):
@@ -88,17 +89,13 @@ def verify(iso):
                 op.wait(lambda: seen(2) and vm.word("exec_nest_level", 0, vm.deadline) == 2,
                         time.monotonic()+30, "missing app LOG")
                 op.expect_once(rid, gen, None, vm.deadline)
+                if attempt:
+                    command("cat /host/write/pass0", previous_boot.encode() + b"\n")
                 name = f"write/pass{attempt}"
                 command(f"echo {boot} > /host/{name}", b"")
                 payload = boot.encode() + b"\n"
                 if (root / name).read_bytes() != payload:
                     raise Failure("saved bytes mismatch")
-                if attempt:
-                    previous = op.agent.host_generation
-                    op.restart()
-                    op.agent.allow_write = ("write",)
-                    op.wait(lambda: op.agent.host_generation != previous and op.operator.ready
-                            and op.operator.ready["boot"] == boot, vm.deadline, "peer restart")
                 command(f"cat /host/{name}", payload)
                 print("boot", boot, "LOG and /host readback", flush=True)
 
