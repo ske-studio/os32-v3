@@ -49,7 +49,7 @@ static const char *load_image(int file, int mmu, int hdd, struct loader_image *i
         if (p.type == 4) { ++notes; continue; }
         unsigned root = p.va == MEM_BOOT_STAGING_BASE;
         if (p.type != 1 || (!root && p.va != KERNEL_LOAD_ADDR) || (root && hdd) ||
-            (seen & (1u << root)) || p.pa != p.va || !p.filesz || p.filesz > p.memsz ||
+            (seen & (1u << root)) || p.pa != p.va || p.filesz < (root ? 1u : 4u) || p.filesz > p.memsz ||
             p.memsz > (root ? MEM_BOOT_STAGING_SIZE : MEM_KERNEL_IMAGE_MAX) ||
             p.offset > ~0u - p.filesz || p.flags != (root ? 4u : 7u) ||
             !p.align || (p.align & (p.align-1)) || ((p.va-p.offset) & (p.align-1)) ||
@@ -69,12 +69,11 @@ static const char *load_image(int file, int mmu, int hdd, struct loader_image *i
         struct loader_segment *p = &im->load[i];
         cell a[4] = {p->va, p->memsz, 0};
         if (ofw_call("claim", 3, 1, a) || a[3] == (cell)-1) return "claim failed";
+        ++im->claimed;
         if (a[3] != p->va) {
-            cell wrong[2] = {a[3], p->memsz};
-            ofw_call("release", 2, 0, wrong);
+            p->va = a[3]; /* release the actual claim after close */
             return "claim address mismatch";
         }
-        ++im->claimed;
         for (unsigned off = 0; off < p->memsz; off += MEM_PAGE_SIZE) {
             cell translation[3] = {p->va + off};
             if (ofw_call_method("translate", mmu, 1, 3, translation) ||

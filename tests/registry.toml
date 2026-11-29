@@ -3386,9 +3386,11 @@ environment = "qemu-ppc"
 arch = { ppc = ["core"] }
 needs = []
 expect = "CD の同一ディレクトリと HDD の区画を選び、合成 ELF の配置、BSS、引渡しを照合し、短読・失敗時に確保地図と handle 数が戻る"
-limits = "mac99 CD から合成第2像の入口まで。キャッシュは命令の存在を検査。実機とリセットは別の受入"
+limits = "mac99 CD の第2像入口と短読後の OF prompt を観測。キャッシュは命令の存在を検査。実機とリセットは別の受入"
 gates = ["push", "main"]
 mutations = [
+    { id = "loader_duplicate_va", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_elf.c", old = "(seen & (1u << root)) || ", new = "0 || ", fail = "duplicate LOAD address" },
+    { id = "loader_return_frame", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_entry.S", old = "    lwz 12,24(1)\n    mtlr 12\n    lwz 1,0(1)", new = "    nop", fail = "OF prompt missing" },
     { id = "loader_overlap", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_elf.c", old = "if (!hdd && low->offset", new = "if (0 && low->offset", fail = "overlapping LOADs" },
     { id = "loader_mem_wrap", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_elf.c", old = "p.memsz > (root ?", new = "0 && p.memsz > (root ?", fail = "oversized memsz" },
     { id = "loader_short_root", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_elf.c", old = "p->filesz)) return \"short LOAD\"", new = "p->filesz) && !i) return \"short LOAD\"", fail = "truncated root" },

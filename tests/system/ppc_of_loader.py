@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import select
+import struct
 import subprocess
 import time
 import sys
@@ -19,23 +20,38 @@ OUT = Path("build/out/loader-check")
 
 
 def build(config):
-    loader = OUT / "hdd/LOADER.ELF"
-    make("ARCH=ppc", "PLATFORM=powermac", f"KB_OUT={OUT}", str(loader))
     cd = OUT / "cd"
-    cd.mkdir(exist_ok=True)
-    (cd / "LOADER.ELF").write_bytes(loader.read_bytes())
+    cd.mkdir(parents=True, exist_ok=True)
     subprocess.run([TOOLS / "powerpc-elf-gcc", "-O2", "-ffreestanding", "-msdata=none",
                     "-msoft-float", "-nostdlib", "-no-pie", "-Isys/arch/ppc", f"-I{PM}",
                     f"-Wl,-T,{FIXTURE}/cd.ld", FIXTURE / "cd_entry.c", "sys/arch/ppc/ofw_note.S",
                     "-o", cd / "PPCKERN.ELF"], check=True)
-    subprocess.run(["genisoimage", "-quiet", "-hfs", "-r", "-part", "-no-desktop",
-                    "-o", OUT / "cd.iso", cd], check=True)
 
 
-def boot_cd():
+def cd_images():
+    # Include the current entry assembly when checking an after-build mutation.
+    loader = OUT / "hdd/LOADER.ELF"
+    make("ARCH=ppc", "PLATFORM=powermac", f"KB_OUT={OUT}", str(loader))
+    cd = OUT / "cd"
+    (cd / "LOADER.ELF").write_bytes(loader.read_bytes())
+    second = (cd / "PPCKERN.ELF").read_bytes()
+    phoff, = struct.unpack_from(">I", second, 28)
+    phsize, phnum = struct.unpack_from(">HH", second, 42)
+    loads = [struct.unpack_from(">8I", second, phoff + i * phsize) for i in range(phnum)]
+    root, = [ph for ph in loads if ph[0] == 1 and ph[6] == 4]
+    short = OUT / "short"
+    short.mkdir(exist_ok=True)
+    (short / "PPCKERN.ELF").write_bytes(second[:root[1] + root[4] - 1])
+    (short / "LOADER.ELF").write_bytes(loader.read_bytes())
+    for directory in (cd, short):
+        subprocess.run(["genisoimage", "-quiet", "-hfs", "-r", "-part", "-no-desktop",
+                        "-o", directory.with_suffix(".iso"), directory], check=True)
+
+
+def boot_cd(image, first, last, failure):
     args = ["qemu-system-ppc", "-M", "mac99,via=pmu", "-cpu", "7400", "-m", "128M",
             "-nographic", "-monitor", "none", "-serial", "stdio", "-nic", "none",
-            "-cdrom", OUT / "cd.iso", "-boot", "d", "-prom-env", r"boot-device=cd:,\LOADER.ELF"]
+            "-cdrom", image, "-boot", "d", "-prom-env", r"boot-device=cd:,\LOADER.ELF"]
     with subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT) as guest:
         try:
@@ -47,9 +63,9 @@ def boot_cd():
                     if not chunk:
                         break
                     log.extend(chunk)
-                    if b"CD second image entered" in log and b"OS32 CD loader:" in log:
+                    if first in log and last in log.partition(first)[2]:
                         return
-            raise Failure("CD entry missing: " + log.decode(errors="replace"))
+            raise Failure(failure + ": " + log.decode(errors="replace"))
         finally:
             guest.kill()
 
@@ -64,7 +80,8 @@ def verify(config):
                         "sys/kern/kstring.c", "sys/kern/kstring_c.c", "-o", elf], check=True)
         result = subprocess.run(["qemu-ppc", elf], timeout=8)
         cases = ["CD image or BSS", "HDD handoff", "overlapping LOADs", "oversized memsz",
-                 "truncated root", "second claim cleanup", "identity translation", "network selection"]
+                 "truncated root", "second claim cleanup", "identity translation", "network selection",
+                 "short entry", "second claim address", "duplicate LOAD address"]
         if result.returncode:
             code = result.returncode
             raise Failure(cases[code-1] if 1 <= code <= len(cases) else f"loader exit {code}")
@@ -72,7 +89,9 @@ def verify(config):
         if not all(f"\t{name}" in asm for name in ("dcbst", "icbi", "isync")):
             raise Failure("missing cache publication")
 
-    boot_cd()
+    cd_images()
+    boot_cd(OUT / "cd.iso", b"OS32 CD loader:", b"CD second image entered", "CD entry missing")
+    boot_cd(OUT / "short.iso", b"PPCKERN.ELF: short LOAD", b"0 > ", "OF prompt missing")
 
 
 if __name__ == "__main__":

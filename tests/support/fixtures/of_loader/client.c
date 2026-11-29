@@ -4,13 +4,14 @@
 #include "product_boot.h"
 
 extern const volatile struct pm_boot_plan pm_loader_plan;
-enum scenario { CD, HDD, OVERLAP, HUGE, EOF_ROOT, CLAIM_FAIL, BAD_MAPPING, NETWORK };
+enum scenario { CD, HDD, OVERLAP, HUGE, EOF_ROOT, CLAIM_FAIL, BAD_MAPPING, NETWORK, SHORT_ENTRY, WRONG_CLAIM, DUPLICATE_VA };
 static enum scenario test;
 static unsigned char file[8192] __attribute__((aligned(4)));
 static unsigned length, pos, claims, handles, entered, opens, wrong;
 unsigned char low[4096] __attribute__((section(".low")));
 unsigned char root[4096] __attribute__((section(".root")));
 static const char *bootpath;
+static unsigned invalid_load;
 
 static int ci(void *unused) { (void)unused; return 0; }
 void ofw_init(ppc_ci c) { wrong |= c != ci; }
@@ -23,7 +24,7 @@ int ofw_getprop(int ph, const char *key, void *buf, unsigned size)
 {
     const char *value;
     if (ph == 1 && !kstrcmp(key, "mmu")) { *(int *)buf = 3; return 4; }
-    if (ph == 1 && !kstrcmp(key, "stdout")) return -1;
+    if (ph == 1 && !kstrcmp(key, "stdout")) { *(int *)buf = 5; return 4; }
     if (ph == 1 && !kstrcmp(key, "bootpath")) value = bootpath;
     else if (ph == 2 && !kstrcmp(key, "device_type")) value = test == NETWORK ? "network" : "block";
     else return -1;
@@ -45,7 +46,11 @@ int ofw_open(const char *path)
     ++handles;
     return 4;
 }
-int ofw_write(int h, const void *p, unsigned n) { (void)h; (void)p; return n; }
+int ofw_write(int h, const void *p, unsigned n) {
+    wrong |= h != 5;
+    if (n == sizeof("invalid LOAD")-1 && !memcmp(p, "invalid LOAD", n)) invalid_load = 1;
+    return n;
+}
 int ofw_call_method(const char *name, int mmu, unsigned ni, unsigned no, cell *a)
 {
     wrong |= kstrcmp(name, "translate") || mmu != 3 || ni != 1 || no != 3;
@@ -65,14 +70,15 @@ int ofw_call(const char *name, unsigned ni, unsigned no, cell *a)
         pos += n;
         a[3] = n;
     } else if (!kstrcmp(name, "claim")) {
+        wrong |= test == SHORT_ENTRY || test == DUPLICATE_VA;
         if (test == CLAIM_FAIL && claims) { a[3] = -1; return 0; }
         wrong |= a[0] != (claims ? (unsigned)root : (unsigned)low) || a[1] > 4096;
         if (wrong) return -1;
         ++claims;
-        a[3] = a[0];
+        a[3] = a[0] + (test == WRONG_CLAIM && claims == 2 ? 4096 : 0);
     } else if (!kstrcmp(name, "close")) --handles;
     else if (!kstrcmp(name, "release")) {
-        wrong |= handles || !claims || a[0] != (claims == 2 ? (unsigned)root : (unsigned)low);
+        wrong |= handles || !claims || a[0] != (claims == 2 ? (unsigned)root + (test == WRONG_CLAIM ? 4096 : 0) : (unsigned)low);
         --claims;
     } else return -1;
     return 0;
@@ -93,7 +99,7 @@ static void entry(struct pm_product_boot *h, unsigned bytes, ppc_ci c)
 static int run(enum scenario which)
 {
     test = which;
-    wrong = claims = handles = opens = entered = 0;
+    invalid_load = wrong = claims = handles = opens = entered = 0;
     unsigned char ident[] = {127,'E','L','F',1,2,1};
     kmemset(file, 0, sizeof(file));
     kmemcpy(file, ident, sizeof(ident));
@@ -107,6 +113,11 @@ static int run(enum scenario which)
     };
     if (test == HDD) ph[1][0] = 4;
     if (test == OVERLAP) ph[1][1] = 1024;
+    if (test == SHORT_ENTRY) ph[0][4] = 3;
+    if (test == DUPLICATE_VA) {
+        ph[1][2] = ph[1][3] = (unsigned)low;
+        ph[1][6] = 7;
+    }
     if (test == HUGE) ph[0][5] = ~0u;
     kmemcpy(file+52, ph, sizeof(ph));
     *(unsigned *)(file+1024) = 0x48000002 | (unsigned)entry; /* ba entry */
@@ -121,14 +132,14 @@ static int run(enum scenario which)
         test == NETWORK ? "enet:server,LOADER.ELF" : "cd:3,\\BOOT\\LOADER.ELF";
     powermac_boot(ci);
     unsigned success = test == CD || test == HDD;
-    return wrong || handles || opens != (test != NETWORK) || entered != success ||
+    return ((test == DUPLICATE_VA || test == SHORT_ENTRY) && !invalid_load) || wrong || handles || opens != (test != NETWORK) || entered != success ||
         (!success && claims);
 }
 
 void _start(void)
 {
     unsigned result = 0;
-    for (unsigned i = CD; i <= NETWORK; ++i)
+    for (unsigned i = CD; i <= DUPLICATE_VA; ++i)
         if (run(i)) { result = i+1; break; }
     __asm__ volatile("mr 3,%0; li 0,1; sc" :: "r"(result) : "r0","r3","memory");
     __builtin_unreachable();
