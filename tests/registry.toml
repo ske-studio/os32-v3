@@ -3101,7 +3101,7 @@ sources = ["userland/cmds/mucom", "userland/lib/snd", "lib/os32_opna", "lib/muco
 environment = "linux-cross"
 arch = { host = ["local"] }
 needs = []
-expect = "全 256 KiB の転送とモード解除、soft 一括転送の RAM と途中 Esc、先頭・末尾の G/K 単独と混合 PCM の差、後半 WAV と PCM open 失敗時の解放を確認。sampl1〜3 の先頭10秒を2レートで逐次参照と全バイト比較する"
+expect = "単一呼出しの 256 KiB 上限、拒否時の RAM・位置・status 不変、線形転送末尾の stop・limit、モード解除、soft 一括転送の RAM と途中 Esc、先頭・末尾の G/K 単独と混合 PCM の差、後半 WAV と PCM open 失敗時の解放を確認。sampl1〜3 の先頭10秒を2レートで逐次参照と全バイト比較する"
 limits = "転送は qemu-i386、曲全体は同期ホスト HAL。実機での発音はゲスト受入"
 gates = ["push", "main"]
 mutations = [
@@ -3114,4 +3114,8 @@ mutations = [
  { id = "omit_upload_status", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "do status = sndl_chip_read(p->chip, 1, 1, 0);", new = "do status = 0;", fail = "missing upload status" },
  { id = "ignore_upload_escape", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "if (p->api->kbd_trygetchar() == 27) { rc = 1;", new = "if (0) { rc = 1;", fail = "upload Esc ignored" },
  { id = "skip_soft_upload_byte", config = "local", when = "after_build", replace = "lib/os32_opna/src/adpcm.rs", old = "ram[offset..offset + bytes.len()].copy_from_slice(bytes);", new = "ram[offset..offset + bytes.len()].fill(0);", fail = "soft ADPCM RAM differs" },
+ { id = "copy_through_comparator", config = "local", when = "after_build", replace = "lib/os32_opna/src/adpcm.rs", old = "end < a.stop.min(a.limit)", new = "end <= a.stop.min(a.limit)", fail = "linear comparator position" },
+ { id = "omit_bulk_mode", config = "local", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "if a.adpcm.control1 & 0x60 != 0x60", new = "if false", fail = "direct upload rejection" },
+ { id = "omit_bulk_limit", config = "local", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "count as usize > size_of::<Ram>()", new = "false", fail = "direct upload rejection" },
+ { id = "narrow_bulk_limit", config = "local", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "count as usize > size_of::<Ram>()", new = "count as usize > size_of::<Ram>() / 2", fail = "direct full upload" },
  { id = "wrong_upload_mode", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "{1,0,0x60,0}", new = "{1,0,0x20,0}", fail = "ADPCM RAM differs" }]

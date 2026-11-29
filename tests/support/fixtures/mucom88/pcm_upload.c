@@ -179,6 +179,80 @@ static void compare_ports(void)
     }
 }
 
+/* Linear addresses are in groups of four bytes. Start at byte 8 and
+ * consume one data-port byte so the bulk call starts inside a group. */
+static void setup_port(unsigned stop, unsigned limit)
+{
+    check(!opna_init(voice.state, sizeof voice.state, voice.ram, sizeof voice.ram),
+          "direct port init");
+    memset(voice.ram, 0, sizeof voice.ram);
+    opna_write(voice.state, 0x101, 0);
+    opna_write(voice.state, 0x102, 2);
+    opna_write(voice.state, 0x104, stop);
+    opna_write(voice.state, 0x10c, limit);
+    opna_write(voice.state, 0x110, 0);
+    opna_write(voice.state, 0x100, 0x60);
+    opna_write(voice.state, 0x108, 0x55);
+}
+
+static unsigned port_status(void)
+{
+    unsigned status;
+    check(!opna_status(voice.state, 1, &status), "direct port status");
+    return status;
+}
+
+static void comparator_ends(void)
+{
+    for (unsigned stop = 0; stop <= 1; ++stop) {
+        setup_port(stop ? 3 : 7, stop ? 7 : 3);
+        check(!sndl_adpcm_write(1, payload, 7), "linear port upload");
+        check(!memcmp(voice.ram + 9, payload, 7), "linear port data");
+        check((port_status() & 4) == 4 * stop, "linear comparator EOS");
+        opna_write(voice.state, 0x108, 0xe5);
+        check(voice.ram[stop ? 16 : 0] == 0xe5, "linear comparator position");
+    }
+}
+
+static void direct_upload(void)
+{
+    static unsigned char oversized[256 * 1024 + 1];
+    static unsigned char expected[OPNA_ADPCM_BYTES];
+    setup_port(3, 7);
+    opna_write(voice.state, 0x102, 0);
+    opna_write(voice.state, 0x10c, 0xff);
+    opna_write(voice.state, 0x10d, 0xff);
+    check(!sndl_adpcm_write(1, payload, 256 * 1024), "direct full upload");
+    check(!memcmp(voice.ram, payload, sizeof payload), "direct full RAM");
+
+    slots[1] = (Chip){.id=2, .hw=1};
+    enum { OVERSIZED, WRONG_MODE, EMPTY_WRONG_MODE, PENDING, AUDIO, FRAME, HARDWARE };
+    for (unsigned reason = OVERSIZED; reason <= HARDWARE; ++reason) {
+        setup_port(3, 7);
+        int wrong_mode = reason == WRONG_MODE || reason == EMPTY_WRONG_MODE;
+        if (wrong_mode) opna_write(voice.state, 0x100, 0);
+        if (reason == PENDING) voice.pending = events;
+        if (reason == AUDIO) voice.audio = events;
+        if (reason == FRAME) sndl_frame_owner = 1;
+
+        unsigned status = port_status();
+        memcpy(expected, voice.ram, sizeof expected);
+        unsigned count = reason == OVERSIZED ? sizeof oversized : 7;
+        int rc = sndl_adpcm_write(reason == HARDWARE ? 2 : 1,
+                                  oversized, reason == EMPTY_WRONG_MODE ? 0 : count);
+        check(rc == (reason >= PENDING && reason <= FRAME ? OS32_ERR_BUSY : OS32_ERR_INVAL),
+              "direct upload rejection");
+        check(!memcmp(expected, voice.ram, sizeof expected), "rejected upload RAM");
+        check(port_status() == status, "rejected upload status");
+        voice.pending = voice.audio = 0;
+        sndl_frame_owner = 0;
+        if (wrong_mode) opna_write(voice.state, 0x100, 0x60);
+        opna_write(voice.state, 0x108, 0xe5);
+        check(voice.ram[9] == 0xe5, "rejected upload position");
+    }
+    slots[1] = (Chip){0};
+}
+
 void _start(void)
 {
     static KernelAPI api = {.kbd_trygetchar=key, .sys_time_now=now, .snd2_dev_count=device_count,
@@ -207,6 +281,8 @@ void _start(void)
     opna_write(voice.state, 0x108, 0x5a);
     check(!voice.ram[4096], "upload Esc left data port active");
     compare_ports();
+    direct_upload();
+    comparator_ends();
     for (unsigned parts = 0; parts <= (G | K); ++parts) render_notes(&p, parts);
     for (unsigned note = 0; note < 2; ++note) {
         check(memcmp(audio[G|K][note], audio[K][note], 1024), "sampl1 mixed G missing");

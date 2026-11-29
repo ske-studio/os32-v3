@@ -59,9 +59,12 @@ int sndl_chip_open_rhythm(const SNDL_ChipReq *, u32 *, SNDL_ChipGot *,
                           const SNDL_Sample samples[6], int *bad_sample);
 int sndl_chip_write(u32 handle, const SND2_RegW *w, u32 n, u32 at_us);
 int sndl_chip_read(u32 handle, u32 bank, u32 what, u32 reg);
-/* Write up to 256 KiB to the soft ADPCM RAM data port in upload mode.
- * Finish pending register writes via bank 1 status before calling. Returns
- * zero on success. The caller owns the source until the call returns. */
+/* Write up to 256 KiB after a successful bank 1 status read has applied
+ * setup writes and before acquiring a frame window. Upload mode is required
+ * even for zero bytes. Success (0) consumes the data synchronously without
+ * advancing time, submitting PCM or polling status. INVAL covers invalid
+ * arguments, hardware handles and wrong mode. BUSY means queued writes or
+ * frame ownership. An older resident table returns NOSYS through the stub. */
 int sndl_adpcm_write(u32 handle, const unsigned char *data, u32 count);
 int sndl_chip_close(u32 handle);
 
