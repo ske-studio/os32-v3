@@ -561,19 +561,20 @@ def main():
             jobs = json.loads(os.environ["OS32_JOB_RESULTS"]) if "OS32_JOB_RESULTS" in os.environ else None
             if jobs is not None:
                 plan_errors.extend(job_errors(jobs, selected, expected["entries"]))
+    keys = {(row["id"], config) for row, _, config in plan}
+    filtered = dict(expected, entries=[
+        entry for entry in expected["entries"] if (entry["id"], entry["config"]) in keys])
     if args.plan_file:
         try:
-            if json.loads(args.plan_file.read_text()) != expected:
+            if json.loads(args.plan_file.read_text()) not in (expected, filtered):
                 raise ValueError("plan differs from candidate registration or run identity")
         except (OSError, ValueError) as exc:
             if args.command != "collect":
                 raise
             plan_errors.append(str(exc))
     if args.command == "plan":
-        keys = {(row["id"], config) for row, _, config in plan}
-        expected["entries"] = [entry for entry in expected["entries"] if (entry["id"], entry["config"]) in keys]
-        (args.output / "plan.json").write_text(json.dumps(expected, ensure_ascii=False, indent=2))
-        print(json.dumps(sorted({entry["bundle"] for entry in expected["entries"]})))
+        (args.output / "plan.json").write_text(json.dumps(filtered, ensure_ascii=False, indent=2))
+        print(json.dumps(sorted({entry["bundle"] for entry in filtered["entries"]})))
         return 0
     if not args.plan_file:
         (args.output / "plan.json").write_text(json.dumps(expected, ensure_ascii=False, indent=2))

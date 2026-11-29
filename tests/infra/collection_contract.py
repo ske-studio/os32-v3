@@ -11,6 +11,7 @@ from types import SimpleNamespace
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from unittest.mock import patch
 
+from tests.infra import ci
 from tests.infra.ci import clear_selected_evidence, check_prerequisites, collect, job_errors, run_bundle, selection
 from tests.support.media import Failure, main
 
@@ -182,6 +183,33 @@ def verify_placement():
           "filtered PPC placement")
 
 
+def verify_plan_files(rows, root):
+    def invoke(command, output, *options):
+        argv = ["ci", command, "--full", "--output", str(output), *map(str, options)]
+        with patch.object(sys, "argv", argv), redirect_stdout(io.StringIO()):
+            return ci.main()
+
+    full, filtered = root / "full", root / "filtered"
+    selector = ["--bundle", "ppc-guest-1"]
+    # Gate exemptions let the runner write real results without a guest image.
+    rows = [dict(row, gates=["push"]) for row in rows]
+    with (patch.object(ci, "load", return_value=rows), patch.object(ci, "snapshot"),
+          patch.object(ci, "Inventory"), patch.dict(ci.os.environ, {"OS32_CI_BASE": ""}),
+          patch.object(ci.subprocess, "check_output", return_value="fixture 0")):
+        check(invoke("plan", full) == 0 and invoke("plan", filtered, *selector) == 0,
+              "plan generation")
+        for path in (full / "plan.json", filtered / "plan.json"):
+            for command in ("run", "collect"):
+                check(invoke(command, filtered, *selector, "--plan-file", path) == 0,
+                      f"{command} rejected {path.parent.name} plan")
+        path = filtered / "plan.json"
+        damaged = json.loads(path.read_text())
+        damaged["entries"][0]["bundle"] = "host"
+        path.write_text(json.dumps(damaged))
+        check(invoke("collect", filtered, *selector, "--plan-file", path) == 2,
+              "accepted incorrect placement in filtered plan")
+
+
 def verify(config):
     for component in ("evidence", "evidence/first", "evidence/first/local"):
         verify_link(component)
@@ -203,6 +231,7 @@ def verify(config):
         rows = [dict(row, arch={cpu: [cfg]}, level="L4", environment=env)
                 for (row, cpu, cfg), env in zip(plan, ("python", "qemu-ppc-net", "qemu-ppc"))]
         rows[-1]["arch"] = {"ppc": ["test"]}
+        verify_plan_files(rows, root)
         selector = SimpleNamespace(check=None, config=None, bundle=None)
         plan = list(selection(rows, selector))
         check([bundle for _, bundle, _ in plan] == ["host", "ppc-net-1", "ppc-guest-1"],
