@@ -74,7 +74,7 @@ static int v86_gp_emulate(u32 *frame, const u8 *pc, u32 len, int opsize16)
                     save_slice(frame, V86F_EIP);
                     v86_exit_reason = V86_EXIT_FIFO;
                 } else {
-                    v86_exit_reason = V86_EXIT_FAULT;
+                    v86_exit_reason = rc == V86_SOFT_OVERLOAD ? V86_EXIT_TIMEOUT : V86_EXIT_FAULT;
                 }
                 return 1;
             }

@@ -4,6 +4,7 @@
 #include "appslot.h"
 #include "redir_access.h"
 #include "v86_mem.h"
+#include "v86_io.h"
 #include "v86.h"
 #include "v86_gcap.h"
 #include "os32_kapi_slots.h"
@@ -280,6 +281,7 @@ int v86s_run(u32 sid, const V86_RunIn *in, V86_Exit *out)
     if (v86_session.soft_stop) reason = V86_EXIT_HOTKEY;
     else if (tick_count - v86_session.soft_jiffy >= V86_TICK_LIMIT) reason = V86_EXIT_TIMEOUT;
     else if (!soft_update(&now)) reason = V86_EXIT_FAULT;
+    else if (v86_fm_overloaded(&soft->fm, now - soft->origin)) reason = V86_EXIT_TIMEOUT;
     else if (in->slice_ms) {
 #ifdef TICK_PROBE
         tick_probe_soft_begin(TP_SOFT_ENTER);
@@ -325,12 +327,13 @@ int v86s_end(u32 sid)
     return 0;
 }
 
-/* Return -1 to retry a data byte after draining the full queue. */
+/* A retry can cross the overload deadline after the run entry check. */
 int v86_soft_out(u16 port, u8 value)
 {
     if (!soft || port < 0x188 || port > 0x18f) return 0;
     unsigned long long now;
     if (!soft_update(&now)) return -2;
+    if (v86_fm_overloaded(&soft->fm, now - soft->origin)) return V86_SOFT_OVERLOAD;
     return v86_fm_out(&soft->fm, port, value, now - soft->origin,
                       (u32)now);
 }

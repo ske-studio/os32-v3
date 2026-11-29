@@ -19,7 +19,6 @@ void v86_fm_step(struct v86_fm_timer *t, unsigned long long now)
         unsigned long long late = target - t->due[i];
         t->due[i] = target + reload - (late < reload ? late : late % reload);
     }
-    t->position = now;
 }
 
 int v86_fm_out(struct v86_fm_timer *t, u16 port, u8 value,
@@ -32,7 +31,12 @@ int v86_fm_out(struct v86_fm_timer *t, u16 port, u8 value,
         return 1;
     }
     u8 reg = t->index[bank];
-    if (!snd2_fmq_push(&t->events, 1, bank, reg, value, event_us)) return -1;
+    if (!snd2_fmq_push(&t->events, 1, bank, reg, value, event_us)) {
+        if (!t->blocked) t->blocked_since = now;
+        t->blocked = 1;
+        return -1;
+    }
+    t->blocked = 0;
     if (bank) return 1;
     if (reg < 16) t->ssg[reg] = value;
     if (reg >= 0x24 && reg <= 0x26) t->setting[reg - 0x24] = value;
@@ -59,11 +63,9 @@ u8 v86_fm_in(const struct v86_fm_timer *t, u16 port)
     return reg < 16 ? t->ssg[reg] : reg;
 }
 
-void v86_fm_pump_window(struct v86_fm_timer *t, unsigned long long now)
+/* While a data OUT awaits retirement its unprocessed time grows at every
+ * frame. Two consecutive 768-frame windows at 44100 Hz expire at 34830 us. */
+int v86_fm_overloaded(const struct v86_fm_timer *t, unsigned long long now)
 {
-    unsigned long long lag = now - t->position;
-    if (lag > t->previous_lag) ++t->growing_windows;
-    else t->growing_windows = 0;
-    if (t->growing_windows >= 2) t->overloaded = 1;
-    t->previous_lag = lag;
+    return t->blocked && now - t->blocked_since >= (2u * 768 * 1000000u + 44099) / 44100;
 }

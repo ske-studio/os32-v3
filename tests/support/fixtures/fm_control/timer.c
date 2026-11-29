@@ -24,11 +24,15 @@ void _start(void)
     write_reg(0x25, 3);
     write_reg(0x26, 255);
     while (t.events.count < SND2_FMQ_LEN) write_reg(0x21, 0);
-    check(write_reg(0x27, 0x8f) == -1 && !t.mode, "full retry");
+    check(write_reg(0x27, 0x8f) == -1 && !t.mode && !t.due[0] && !t.due[1], "full retry");
+    check(!v86_fm_overloaded(&t, now + 34829), "transient overload");
+    check(write_reg(0x27, 0x8f) == -1 && v86_fm_overloaded(&t, now + 34830),
+          "sustained overload");
     SND2_FmEv ev;
     while (snd2_fmq_drain(&t.events, &ev, 1)) {}
     now += 1;
     write_reg(0x27, 0x8f);
+    check(!v86_fm_overloaded(&t, now + 34830), "retired retry");
     status(18, 0);
     status(1, 1);
     check(t.events.count == 1, "CSM");
@@ -40,6 +44,13 @@ void _start(void)
     status(251, 1);
     status(1, 3);
     check(v86_fm_sources(&t) == 3, "default enables");
+    write_reg(0x27, 0x9f);
+    status(17, 2);
+    status(1, 3);
+    status(100, 3);
+    write_reg(0x27, 0x9f);
+    status(7, 2);
+    status(1, 3);
     write_reg(0x29, 2);
     check(v86_fm_sources(&t) == 2 && t.flags == 3, "IRQ enable");
     write_reg(0x27, 0x10);
@@ -54,7 +65,8 @@ void _start(void)
     write_reg(0x25, 3);
     status(1, 1);
     write_reg(0x27, 31);
-    status(18, 1);
+    status(17, 0);
+    status(1, 1);
     status(55366, 1);
     status(1, 3);
     /* NA=920 gives exactly 1875 us. */
@@ -70,16 +82,16 @@ void _start(void)
     check(v86_fm_in(&t, 0x18a) == 255, "port A");
     write_reg(15, 0xcf);
     check(v86_fm_in(&t, 0x18a) == 0xcf, "port B");
+    write_reg(7, 0x3f);
+    v86_fm_out(&t, 0x188, 15, now, (u32)now);
+    check(v86_fm_in(&t, 0x18a) == 0xcf, "input port B");
     write_reg(0xff, 0);
     v86_fm_out(&t, 0x18c, 8, now, (u32)now);
     check(v86_fm_in(&t, 0x18a) == 1 && v86_fm_in(&t, 0x18e) == 255, "bank data");
     write_reg(0x29, 0);
     check(v86_fm_in(&t, 0x18a) == 0x29 && v86_fm_in(&t, 0x18f) == 255, "index echo");
-    v86_fm_pump_window(&t, now + 2);
-    v86_fm_pump_window(&t, now + 1);
-    v86_fm_pump_window(&t, now + 2);
-    check(!t.overloaded, "transient overload");
-    v86_fm_pump_window(&t, now + 3);
-    check(t.overloaded, "sustained overload");
+    static struct v86_fm_timer reset;
+    v86_fm_out(&reset, 0x188, 15, now, (u32)now);
+    check(!v86_fm_in(&reset, 0x18a), "reset port B");
     passed();
 }

@@ -4,9 +4,8 @@
 
 struct v86_fm_timer {
     SND2_FmQ events;
-    unsigned long long due[2], position, previous_lag;
-    u32 growing_windows;
-    int overloaded;
+    unsigned long long due[2], blocked_since;
+    int blocked;
     u8 index[2], ssg[16], setting[3], mode, flags, enable;
 };
 void v86_fm_step(struct v86_fm_timer *t, unsigned long long now);
@@ -17,5 +16,5 @@ static inline u8 v86_fm_sources(const struct v86_fm_timer *t)
 {
     return t->flags & t->enable;
 }
-void v86_fm_pump_window(struct v86_fm_timer *t, unsigned long long now);
+int v86_fm_overloaded(const struct v86_fm_timer *t, unsigned long long now);
 #endif

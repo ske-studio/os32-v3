@@ -560,6 +560,12 @@ mutations = [
  { id = "omit_soft_key_off", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "return v86_fm_out(&soft->fm,", new = "if (!value) return 1; return v86_fm_out(&soft->fm,", fail = "key off sequence" },
  { id = "retain_soft_sid", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "soft->sid = ++next_sid;", new = "soft->sid = 1;", fail = "soft restart" },
  { id = "omit_stream_release", config = "pc98", when = "after_build", replace = "userland/cmds/v86.c", old = "int close_rc = sndl_chip_close(chip);", new = "int close_rc = 0;", fail = "stream release before end" },
+ { id = "late_retry_retires", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "return V86_SOFT_OVERLOAD;", new = "(void)0;", fail = "fault retired I/O" },
+ { id = "skip_overload_exit", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "else if (v86_fm_overloaded", new = "else if (0 && v86_fm_overloaded", fail = "overload session timeout" },
+ { id = "drop_clock_high", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "((unsigned long long)hi << 32) | lo", new = "lo", fail = "clock carry" },
+ { id = "failed_in_retired", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_gp_emulate.inc", old = "int rc = v86_soft_in(port, &value);", new = "int rc = v86_soft_in(port, &value); if (rc < 0) rc = 1;", fail = "fault retired I/O" },
+ { id = "failed_out_committed", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "if (!soft_update(&now)) return -2;\n    if (v86_fm_overloaded", new = "if (!soft_update(&now)) { v86_fm_out(&soft->fm, port, value, 0, 0); return -2; }\n    if (v86_fm_overloaded", fail = "fault committed I/O" },
+ { id = "wide_physical", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_gp_emulate.inc", old = "port + width > 0x188", new = "0 && port + width > 0x188", fail = "physical FM input" },
  { id = "physical_soft_out", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_gp_emulate.inc", old = "int rc = v86_soft_out(port, (u8)frame[V86F_EAX]);", new = "int rc = 0;", fail = "FM port fell through" },
  { id = "resume_wrong_reg", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_entry.asm", old = "mov     ebp, [esi + V86_CTX_EBP]", new = "mov     ebp, [esi + V86_CTX_EBX]", fail = "resume register frame" },
  { id = "skip_low_pte", config = "pc98", when = "after_build", replace = "sys/kern/mm/paging_lowmap.inc", old = "page_tables[0][i] = pte[i];", new = "(void)pte[i];", fail = "suspend page table" },
@@ -2392,11 +2398,14 @@ expect = "両タイマの期限・即答・許可、満杯再試行とCSMイベ�
 limits = "偽時計による前景制御。実チップの周期・配線・ゲスト遅延は測らない"
 gates = ["push", "main"]
 mutations = [
+ { id = "lose_late_phase", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_fm_timer.c", old = "late : late % reload", new = "late : 0", fail = "expiry boundary" },
+ { id = "delay_new_reload", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_fm_timer.c", old = "if (reg >= 0x24 && reg <= 0x26)", new = "if (reg >= 0x24 && reg <= 0x26 && !(t->mode & (reg == 0x26 ? 2 : 1)))", fail = "expiry boundary" },
+ { id = "input_b_pins", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_fm_timer.c", old = "if (reg == 14)", new = "if (reg == 15 && !(t->ssg[7] & 128)) return 255;\n    if (reg == 14)", fail = "input port B" },
  { id = "chase_clock", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_fm_timer.c", old = "target + reload - (late < reload ? late : late % reload)", new = "target + reload", fail = "phase" },
- { id = "start_full", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_fm_timer.c", old = "return -1;", new = "{ t->mode = value; return -1; }", fail = "full retry" },
+ { id = "start_full", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_fm_timer.c", old = "return -1;", new = "{ t->due[0] = now * 104 + period(t, 0); return -1; }", fail = "full retry" },
  { id = "csm_enqueue", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_fm_timer.c", old = "u32 reload = period(t, i);", new = "if (!i && (t->mode & 0x80)) snd2_fmq_push(&t->events, 2, 0, 0, 0, now); u32 reload = period(t, i);", fail = "CSM" },
  { id = "ignore_enable", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_fm_timer.c", old = "t->enable = value & 31", new = "t->enable = 31", fail = "IRQ enable" },
- { id = "allow_overload", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_fm_timer.c", old = "t->growing_windows >= 2", new = "t->growing_windows > 2", fail = "sustained overload" }]
+ { id = "allow_overload", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_fm_timer.c", old = "2u * 768", new = "3u * 768", fail = "sustained overload" }]
 
 [[check]]
 id = "gfx_measure"
