@@ -1,31 +1,62 @@
 #include "v86_fm_timer.h"
 
-enum v86_fm_step v86_fm_step(struct v86_fm_timer *t, SND2_FmQ *q,
-                             unsigned long long now)
+/* At 7.9872 MHz the exact A and B steps are 1875/104 and 30000/104 us. */
+static u32 period(const struct v86_fm_timer *t, unsigned bank)
 {
-    if (t->overloaded) return V86_FM_OVERLOAD;
-    if (t->guest_due) return V86_FM_GUEST;
-    if (!t->target_valid) {
-        t->target = now;
-        t->target_valid = 1;
-    }
-    if (t->period_us && t->next_csm <= t->target) {
-        /* AV §9-3 kind 2 is a CSM key-on at the scheduled expiry. */
-        if (!snd2_fmq_push(q, 2, 0, 0, 0, (u32)t->next_csm))
-            return V86_FM_DRAIN;
-        t->position = t->next_csm;
-        t->next_csm += t->period_us;
-        if (t->position < t->target) return V86_FM_MORE;
-    }
-    t->position = t->target;
-    t->target_valid = 0;
-    t->guest_due = 1;
-    return V86_FM_GUEST;
+    if (bank) return (256u - t->setting[2]) * 30000u;
+    unsigned na = (t->setting[0] << 2) | (t->setting[1] & 3);
+    return (1024u - na) * 1875u;
 }
 
-void v86_fm_guest_completed(struct v86_fm_timer *t)
+void v86_fm_step(struct v86_fm_timer *t, unsigned long long now)
 {
-    t->guest_due = 0;
+    unsigned long long target = now * 104;
+    for (unsigned i = 0; i < 2; ++i) {
+        unsigned bit = 1u << i;
+        if (!(t->mode & bit) || target < t->due[i]) continue;
+        if (t->mode & (bit << 2)) t->flags |= bit;
+        u32 reload = period(t, i);
+        unsigned long long late = target - t->due[i];
+        t->due[i] = target + reload - (late < reload ? late : late % reload);
+    }
+    t->position = now;
+}
+
+int v86_fm_out(struct v86_fm_timer *t, u16 port, u8 value,
+               unsigned long long now, u32 event_us)
+{
+    unsigned bank = (port >> 2) & 1;
+    if (port & 1) return 1;
+    if (!(port & 2)) {
+        t->index[bank] = value;
+        return 1;
+    }
+    u8 reg = t->index[bank];
+    if (!snd2_fmq_push(&t->events, 1, bank, reg, value, event_us)) return -1;
+    if (bank) return 1;
+    if (reg < 16) t->ssg[reg] = value;
+    if (reg >= 0x24 && reg <= 0x26) t->setting[reg - 0x24] = value;
+    if (reg == 0x29) t->enable = value & 31;
+    if (reg == 0x27) {
+        t->flags &= ~(value >> 4);
+        for (unsigned i = 0; i < 2; ++i)
+            if ((value & ~t->mode) & (1u << i))
+                t->due[i] = now * 104 + period(t, i);
+        t->mode = value;
+    }
+    return 1;
+}
+
+u8 v86_fm_in(const struct v86_fm_timer *t, u16 port)
+{
+    if (port & 1) return 0xff;
+    if (!(port & 2)) return t->flags;
+    unsigned bank = (port >> 2) & 1;
+    u8 reg = t->index[bank];
+    if (bank) return reg == 8 ? 0xff : reg;
+    if (reg == 0xff) return 1;
+    if (reg == 14) return 0xff;
+    return reg < 16 ? t->ssg[reg] : reg;
 }
 
 void v86_fm_pump_window(struct v86_fm_timer *t, unsigned long long now)

@@ -12,7 +12,7 @@
 #include "vfs.h"
 #include "tss.h"
 #include "kprintf.h"
-#include "snd2_fmq.h"
+#include "v86_fm_timer.h"
 #include "platform_fm_probe.h"
 #include "sys.h"
 #ifdef TICK_PROBE
@@ -36,10 +36,10 @@ static struct {
 
 static struct soft_boot {
     struct v86_context ctx;
-    SND2_FmQ events;
     u32 sid;
     int finished;
-    u8 index[2];
+    struct v86_fm_timer fm;
+    unsigned long long origin;
 } *soft;
 static u32 next_sid;
 
@@ -201,6 +201,21 @@ static int terminated_path(const char *path)
     return 0;
 }
 
+static int soft_clock(unsigned long long *now)
+{
+    u32 lo, hi;
+    if (sys_time_now(&lo, &hi)) return 0;
+    *now = ((unsigned long long)hi << 32) | lo;
+    return 1;
+}
+
+static int soft_update(unsigned long long *now)
+{
+    if (!soft_clock(now)) return 0;
+    v86_fm_step(&soft->fm, *now - soft->origin);
+    return 1;
+}
+
 int v86s_begin(const V86_Begin *input, u32 *sid)
 {
     if (!input || !sid || input->size != sizeof *input || input->flags != V86S_FM_SOFT)
@@ -214,6 +229,12 @@ int v86s_begin(const V86_Begin *input, u32 *sid)
         !shared_stack(tss_get_esp0())) return OS32_ERR_BUSY;
     soft = kzalloc(sizeof *soft);
     if (!soft) return OS32_ERR_NOSPC;
+    if (!soft_clock(&soft->origin)) {
+        kfree(soft);
+        soft = 0;
+        return OS32_ERR_IO;
+    }
+    soft->fm.enable = 0x1f;
     call.cr3 = paging_current_cr3();
     call.pinned = 1;
 #ifdef TICK_PROBE
@@ -254,9 +275,11 @@ int v86s_run(u32 sid, const V86_RunIn *in, V86_Exit *out)
 {
     if (!soft_owner(sid) || !in || !out || in->size != sizeof *in ||
         in->reply_valid || soft->finished) return OS32_ERR_INVAL;
+    unsigned long long now;
     int reason = V86_EXIT_SLICE;
     if (v86_session.soft_stop) reason = V86_EXIT_HOTKEY;
     else if (tick_count - v86_session.soft_jiffy >= V86_TICK_LIMIT) reason = V86_EXIT_TIMEOUT;
+    else if (!soft_update(&now)) reason = V86_EXIT_FAULT;
     else if (in->slice_ms) {
 #ifdef TICK_PROBE
         tick_probe_soft_begin(TP_SOFT_ENTER);
@@ -272,8 +295,8 @@ int v86s_run(u32 sid, const V86_RunIn *in, V86_Exit *out)
     }
     u32 hi;
     *out = (V86_Exit){.size = sizeof *out, .code = reason};
-    out->fifo_n = soft->events.count;
-    if (sys_time_now(&out->guest_us, &hi)) return OS32_ERR_IO;
+    out->fifo_n = soft->fm.events.count;
+    if (sys_time_now(&out->guest_us, &hi)) out->code = reason = V86_EXIT_FAULT;
     if (reason == V86_EXIT_SLICE) out->reason = V86S_SLICE;
     else if (reason == V86_EXIT_FIFO) out->reason = V86S_FIFO;
     else {
@@ -288,8 +311,8 @@ int v86s_fm_drain(u32 sid, SND2_FmEv *out, u32 max, u32 *last_seq)
 {
     if (!soft_owner(sid) || max > SND2_FMQ_LEN || (max && !out) || !last_seq)
         return OS32_ERR_INVAL;
-    u32 n = snd2_fmq_drain(&soft->events, out, max);
-    *last_seq = soft->events.sequence - soft->events.count;
+    u32 n = snd2_fmq_drain(&soft->fm.events, out, max);
+    *last_seq = soft->fm.events.sequence - soft->fm.events.count;
     return (int)n;
 }
 
@@ -306,13 +329,17 @@ int v86s_end(u32 sid)
 int v86_soft_out(u16 port, u8 value)
 {
     if (!soft || port < 0x188 || port > 0x18f) return 0;
-    if (port & 1) return 1;
-    unsigned bank = (port >> 2) & 1;
-    if (!(port & 2)) {
-        soft->index[bank] = value;
-        return 1;
-    }
-    u32 now, hi;
-    if (sys_time_now(&now, &hi)) return -2;
-    return snd2_fmq_push(&soft->events, 1, bank, soft->index[bank], value, now) ? 1 : -1;
+    unsigned long long now;
+    if (!soft_update(&now)) return -2;
+    return v86_fm_out(&soft->fm, port, value, now - soft->origin,
+                      (u32)now);
+}
+
+int v86_soft_in(u16 port, u8 *value)
+{
+    if (!soft || port < 0x188 || port > 0x18f) return 0;
+    unsigned long long now;
+    if (!soft_update(&now)) return -2;
+    *value = v86_fm_in(&soft->fm, port);
+    return 1;
 }

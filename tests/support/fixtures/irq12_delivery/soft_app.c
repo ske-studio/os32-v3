@@ -77,6 +77,11 @@ static int run(u32 sid, const V86_RunIn *in, V86_Exit *ex)
 static int drain(u32 sid, SND2_FmEv *out, u32 n, u32 *seq)
 {
     ++drains;
+    if (turns == 2) {
+        *out = (SND2_FmEv){1, 0, 0x27, 0x8f, turns, 2};
+        *seq = 2;
+        return 1;
+    }
     if (turns != 1 && turns != 3) return 0;
     *out = (SND2_FmEv){1, 0, 0x28, turns == 1 ? 0x10 : 0, turns, keys + 1};
     *seq = keys + 1;
@@ -115,6 +120,10 @@ int sndl_prime_slice(void)
 int sndl_pump(void) { check(running && stream, "pump handle"); ++pumps; return 0; }
 int sndl_chip_write(u32 chip, const SND2_RegW *w, u32 n, u32 at)
 {
+    if (at == 2) {
+        check(n == 1 && !w->bank && w->reg == 0x27 && !w->val, "synth CSM");
+        return 1;
+    }
     check(n == 1 && w->bank == 0 && w->reg == 0x28 &&
           w->val == (keys ? 0 : 0x10) && at == (keys ? 3 : 1), "command key sequence");
     ++keys;

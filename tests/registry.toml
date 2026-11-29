@@ -526,7 +526,7 @@ id = "irq12_delivery"
 spec = { path = "docs/design/kernel/irq/irq.md", section = "初段の段と受入" }
 subsystem = "sound"
 level = "L2"
-sources = ["sys/dev/sound/fm", "sys/kern/mm/paging_lowmap.inc", "sys/hal/sound/snd2_fmq.c", "sys/arch/x86/kernel/isr_stub.asm", "sys/kern/irq", "sys/platform/pc98", "tests/support/fixtures/irq12_delivery", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/fm_probe/io.h", "tools/ops/kernel_includes.py", "tools/gen_sqlite_imports.py", "tools/prototypes/fm_imports.def", "userland/cmds/v86.c", "userland/lib/snd/sndreset.h", "sdk/include/os32", "tools/module_schema.py", "tools/gen_kdebug_imports.py"]
+sources = ["sys/platform/pc98/legacy/v86_fm_timer.c", "sys/platform/pc98/legacy/v86_fm_timer.h", "lib/divdi3.c", "sys/dev/sound/fm", "sys/kern/mm/paging_lowmap.inc", "sys/hal/sound/snd2_fmq.c", "sys/arch/x86/kernel/isr_stub.asm", "sys/kern/irq", "sys/platform/pc98", "tests/support/fixtures/irq12_delivery", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/fm_probe/io.h", "tools/ops/kernel_includes.py", "tools/gen_sqlite_imports.py", "tools/prototypes/fm_imports.def", "userland/cmds/v86.c", "userland/lib/snd/sndreset.h", "sdk/include/os32", "tools/module_schema.py", "tools/gen_kdebug_imports.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -556,7 +556,8 @@ mutations = [
  { id = "lose_pump_key", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/guest.c", old = "return v86_is_active() || v86_session.soft_input;", new = "return v86_is_active();", fail = "pump input owner" },
  { id = "lose_pump_stop", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "if (v86_session.soft_input) v86_session.soft_stop = 1;", new = "(void)v86_session.soft_input;", fail = "pump stop retained" },
  { id = "omit_slice_bitmap", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_mem.c", old = "kmemcpy(kernel_tss.iomap, slice_mem->iomap, TSS_IOMAP_SIZE);", new = "(void)slice_mem->iomap;", fail = "resume DOS state" },
- { id = "omit_soft_key_off", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "return snd2_fmq_push(&soft->events,", new = "if (!value) return 1; return snd2_fmq_push(&soft->events,", fail = "key off sequence" },
+ { id = "synth_csm", config = "pc98", when = "after_build", replace = "userland/cmds/v86.c", old = "w.val &= 0x40", new = "w.val &= 0xff", fail = "synth CSM" },
+ { id = "omit_soft_key_off", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "return v86_fm_out(&soft->fm,", new = "if (!value) return 1; return v86_fm_out(&soft->fm,", fail = "key off sequence" },
  { id = "retain_soft_sid", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "soft->sid = ++next_sid;", new = "soft->sid = 1;", fail = "soft restart" },
  { id = "omit_stream_release", config = "pc98", when = "after_build", replace = "userland/cmds/v86.c", old = "int close_rc = sndl_chip_close(chip);", new = "int close_rc = 0;", fail = "stream release before end" },
  { id = "physical_soft_out", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_gp_emulate.inc", old = "int rc = v86_soft_out(port, (u8)frame[V86F_EAX]);", new = "int rc = 0;", fail = "FM port fell through" },
@@ -2380,18 +2381,21 @@ mutations = [
 
 [[check]]
 id = "v86_fm_timer"
-spec = { path = "docs/decisions/sound/V86_SOFT86_DESIGN.md", section = "依存順と先に赤にする検査" }
+spec = { path = "docs/decisions/sound/V86_SOFT86_STAGE2_DESIGN.md", section = "実装の分割と変異検査" }
 subsystem = "sound"
 level = "L2"
-sources = ["sys/platform/pc98/legacy/v86_fm_timer.c", "sys/hal/sound/snd2_fmq.c", "sys/platform/pc98/legacy/v86_fm_timer.h", "sys/hal/sound/snd2_fmq.h", "tests/support/fm_control.py", "tests/support/fixtures/fm_control/timer.c", "tests/support/fixtures/fm_control/check.h", "tools/ops/kernel_includes.py"]
+sources = ["lib/divdi3.c", "sys/platform/pc98/legacy/v86_fm_timer.c", "sys/hal/sound/snd2_fmq.c", "sys/platform/pc98/legacy/v86_fm_timer.h", "sys/hal/sound/snd2_fmq.h", "tests/support/fm_control.py", "tests/support/fixtures/fm_control/timer.c", "tests/support/fixtures/fm_control/check.h", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "固定目標の再開、期限の順序、一命令進行と連続過負荷終了"
+expect = "両タイマの期限・即答・許可、満杯再試行とCSMイベントなし"
 limits = "偽時計による前景制御。実チップの周期・配線・ゲスト遅延は測らない"
 gates = ["push", "main"]
 mutations = [
- { id = "chase_clock", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_fm_timer.c", old = "if (!t->target_valid)", new = "if (1)", fail = "fixed target" },
+ { id = "chase_clock", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_fm_timer.c", old = "target + reload - (late < reload ? late : late % reload)", new = "target + reload", fail = "phase" },
+ { id = "start_full", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_fm_timer.c", old = "return -1;", new = "{ t->mode = value; return -1; }", fail = "full retry" },
+ { id = "csm_enqueue", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_fm_timer.c", old = "u32 reload = period(t, i);", new = "if (!i && (t->mode & 0x80)) snd2_fmq_push(&t->events, 2, 0, 0, 0, now); u32 reload = period(t, i);", fail = "CSM" },
+ { id = "ignore_enable", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_fm_timer.c", old = "t->enable = value & 31", new = "t->enable = 31", fail = "IRQ enable" },
  { id = "allow_overload", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_fm_timer.c", old = "t->growing_windows >= 2", new = "t->growing_windows > 2", fail = "sustained overload" }]
 
 [[check]]

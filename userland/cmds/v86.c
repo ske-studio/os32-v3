@@ -223,6 +223,8 @@ static int run_guest(const char *path, const char *second, int *guest_reason)
             if (n < 0) { rc = boot_result("v86s_fm_drain", n); break; }
             for (int i = 0; i < n; ++i) {
                 SND2_RegW w = {ev[i].bank, ev[i].reg, ev[i].val, 0};
+                /* The VM owns timer A/B. Do not start the synth timers or CSM. */
+                if (!w.bank && w.reg == 0x27) w.val &= 0x40;
                 int accepted = sndl_chip_write(chip, &w, 1, ev[i].at_us);
                 if (accepted != 1) {
                     rc = boot_result("sndl_chip_write", accepted < 0 ? accepted : OS32_ERR_IO);

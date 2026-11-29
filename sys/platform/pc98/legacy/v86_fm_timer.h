@@ -2,16 +2,20 @@
 #define V86_FM_TIMER_H
 #include "snd2_fmq.h"
 
-/* Foreground control only. All times are microseconds since session begin. */
 struct v86_fm_timer {
-    unsigned long long position, target, next_csm, previous_lag;
-    u32 period_us, growing_windows;
-    int target_valid, guest_due, overloaded;
+    SND2_FmQ events;
+    unsigned long long due[2], position, previous_lag;
+    u32 growing_windows;
+    int overloaded;
+    u8 index[2], ssg[16], setting[3], mode, flags, enable;
 };
-enum v86_fm_step { V86_FM_MORE, V86_FM_DRAIN, V86_FM_GUEST, V86_FM_OVERLOAD };
-enum v86_fm_step v86_fm_step(struct v86_fm_timer *t, SND2_FmQ *q,
-                             unsigned long long now);
-void v86_fm_guest_completed(struct v86_fm_timer *t);
-/* Call once at each completed 768-output-frame pump window. */
+void v86_fm_step(struct v86_fm_timer *t, unsigned long long now);
+int v86_fm_out(struct v86_fm_timer *t, u16 port, u8 value,
+               unsigned long long now, u32 event_us);
+u8 v86_fm_in(const struct v86_fm_timer *t, u16 port);
+static inline u8 v86_fm_sources(const struct v86_fm_timer *t)
+{
+    return t->flags & t->enable;
+}
 void v86_fm_pump_window(struct v86_fm_timer *t, unsigned long long now);
 #endif

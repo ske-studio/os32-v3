@@ -24,7 +24,7 @@ static void require(int ok, const char *message);
 struct kdebug kdebug;
 static int write_tone;
 __attribute__((section(".guest"), aligned(16)))
-static const u8 byte_out[16] = {0xee};
+static const u8 byte_out[32] = {0xee, 0xec};
 int v86_bios_is_hle(u32 vector) { return 0; }
 void v86_bios_dispatch(u32 *frame, u32 vector) {}
 u32 v86_io_in(u16 port, int size) { return 255; }
@@ -88,6 +88,13 @@ void v86_enter(const struct v86_context *ctx)
     if (write_tone) {
         write_tone = 0;
         guest_write(0x188, 0x28);
+        u32 gp[V86F_GS + 1] = {0};
+        gp[V86F_CS] = (u32)byte_out >> 4;
+        gp[V86F_EIP] = 1;
+        gp[V86F_EAX] = 0xff00;
+        gp[V86F_EDX] = 0x18a;
+        require(!v86_gp_handler(gp) && gp[V86F_EIP] == 2 && gp[V86F_EAX] == 0xff28,
+                "retire byte in");
         guest_write(0x18a, 0x10);
         guest_write(0x18a, 0);
     }

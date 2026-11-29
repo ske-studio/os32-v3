@@ -1,6 +1,17 @@
-static int v86_gp_emulate(u32 *frame, const u8 *pc, u32 len)
+static int v86_gp_emulate(u32 *frame, const u8 *pc, u32 len, int opsize16)
 {
     u16 port;
+
+    port = (u16)frame[V86F_EDX];
+    if (slice_context && port <= 0x18f && port + 3 >= 0x188) {
+        unsigned op = pc[len];
+        unsigned width = op == 0xed || op == 0xef || op == 0x6d || op == 0x6f
+                         ? (opsize16 ? 2 : 4) : 1;
+        if (port + width > 0x188 && (width > 1 || (op >= 0x6c && op <= 0x6f))) {
+            v86_exit_reason = V86_EXIT_FAULT;
+            return 1;
+        }
+    }
 
     switch (pc[len]) {
     /* ---- IN ---- */
@@ -17,6 +28,19 @@ static int v86_gp_emulate(u32 *frame, const u8 *pc, u32 len)
         return 0;
 
     case 0xEC:  /* IN AL, DX */
+        if (slice_context) {
+            u8 value;
+            int rc = v86_soft_in(port, &value);
+            if (rc < 0) {
+                v86_exit_reason = V86_EXIT_FAULT;
+                return 1;
+            }
+            if (rc) {
+                v86_set_al(frame, value);
+                v86_advance_ip(frame, len + 1);
+                return 0;
+            }
+        }
         port = (u16)(frame[V86F_EDX] & U16_MAX);
         v86_set_al(frame, v86_io_in(port, 1));
         v86_advance_ip(frame, len + 1);
