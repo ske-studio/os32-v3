@@ -3,6 +3,7 @@
 # 期待の出所: 本線 sol 6add114 第 1 回 P2 netcd
 from pathlib import Path
 import hashlib
+import os
 import re
 import subprocess
 import sys
@@ -116,8 +117,12 @@ def exercise(cpu, machine, host_iso, loads):
                     content = run("cat /cd0/marker.txt", "cat")
                     if content != MARKER:
                         raise Failure(f"{cpu} host CD content mismatch: received {content!r}")
-                    run("cp /cd0/big.bin /host/out/big.bin", "cp")
-                    copied = (directory / "out" / "big.bin").read_bytes()
+                    copy = run("cp /cd0/big.bin /host/out/big.bin", "cp")
+                    target = directory / "out" / "big.bin"
+                    if not target.exists():
+                        raise Failure(f"{cpu} cp left no host file: cp={copy!r} "
+                                      f"ls={run('ls /host/out', 'ls-out')!r} host={sorted(os.listdir(directory / 'out'))}")
+                    copied = target.read_bytes()
                     if copied != BIG:
                         raise Failure(f"{cpu} host CD stream mismatch: {len(copied)} of {len(BIG)} bytes")
                     offset = serial.stat().st_size
