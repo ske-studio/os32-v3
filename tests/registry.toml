@@ -2866,10 +2866,11 @@ sources = ["lib/mucom88", "userland/cmds/mucom", "tests/support/fixtures/mucom88
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "両 CPU の最終 ELF に未解決参照がなく、イベントのサイズ・整列・全欄位置が一致し、空呼出と診断が C に戻る。PC-98 は 386 整数命令のみ"
+expect = "両 CPU の最終 ELF に未解決参照がなく、イベントのサイズ・整列・全欄位置が一致し、空呼出と診断が C に戻る。PC-98 は 386 整数命令のみ。両機種とも FM 音色 0 を生 DATA で受け、CLI は理由を出して断る"
 limits = "qemu-user 上のリンク試験。曲の互換性と OS 上での再生は後段"
 gates = ["push", "main"]
 mutations = [
+ { id = "cli_voice_zero", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "size >= 0 && zero", new = "size >= 0 && 0", fail = "exit status 3" },
  { id = "event_bank_offset", config = "powermac", when = "after_build", replace = "lib/mucom88/src/ffi.rs", old = "bank: u8,\n    reg: u8,", new = "reg: u8,\n    bank: u8,", fail = "event layout mismatch" },
  { id = "post386", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "return mucom_next", new = "__asm__ volatile(\"bswap %%eax\" ::: \"eax\");\n    return mucom_next", fail = "bswap" }]
 
@@ -2898,7 +2899,7 @@ sources = ["lib/mucom88", "tests/support/fixtures/mucom88", "rust-toolchain.toml
 environment = "linux-cross"
 arch = { host = ["local"] }
 needs = []
-expect = "単音・複数行の音高、付点、音長分割、チャンネル表を含む DATA が固定版 1.7 の採取結果と全バイト一致する。CP932 タグを通し、0・255 tick の DATA も一致し、桁超過を拒否する。音量・音色表・オクターブ・テンポ・休符・タイ・デチューンも採取 DATA と一致する"
+expect = "単音・複数行の音高、付点、音長分割、チャンネル表を含む DATA が固定版 1.7 の採取結果と全バイト一致する。CP932 タグを通し、0・255 tick の DATA も一致し、桁超過を拒否する。音量・音色表・オクターブ・テンポ・休符・タイ・デチューンも採取 DATA と一致する。総音長の一周・行の区切りと NUL・包絡定義・名前の接頭辞も採取結果に従う"
 limits = "段 B の音符と基本 COMTBL 命令。マクロ・反復・曲中音色・コンテナ・演奏は別段"
 gates = ["push", "main"]
 mutations = [
@@ -2915,4 +2916,11 @@ mutations = [
  { id = "fm_bias", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "== 6 { 0 } else { 4 }", new = "== 6 { 0 } else { 3 }", fail = "volume DATA differs" },
  { id = "tempo_scale", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "346u16", new = "356u16", fail = "timer DATA differs" },
  { id = "restart_offset", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "MU_TOP + 3 + part.channel", new = "MU_TOP + 2 + part.channel", fail = "shift DATA differs" },
+ { id = "raw_voice_zero", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "    *used_voice_zero =", new = "    if song.voices[..used].contains(&1) { return Err(capacity); }\n    *used_voice_zero =", fail = "raw voice zero rejected" },
+ { id = "nul_end", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "source.split(|&b| b == 0).next().unwrap_or_default()", new = "source", fail = "line_end capture rejected" },
+ { id = "part_separator", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "line.iter().position(|&b| b == b' ').unwrap_or(line.len())", new = "1", fail = "line_end capture rejected" },
+ { id = "voice_prefix", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "}).filter(|(_, patch)| len == 6 || patch[26 + len] == b' ')", new = "    && (len == 6 || patch[26 + len] == b' ') })", fail = "bad_name_harp accepted" },
+ { id = "env_lookahead", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "if envelope && take", new = "if take", fail = "bad_env_0 accepted" },
+ { id = "clock_wrap", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "self.total_ticks.wrapping_add", new = "self.total_ticks.saturating_add", fail = "loop_wrap DATA differs" },
+ { id = "silent_loop", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "if part.total_ticks == 0", new = "if false", fail = "loop_zero DATA differs" },
  { id = "reject_tag", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "_ => (), // COMPST", new = "Some(b'#') => return Err((index as u32 + 1, 1)), _ => (), // COMPST", fail = "tag capture rejected" }]

@@ -44,3 +44,10 @@ OS32 は元版と同じく、0 tick を 00h、255 tick を 127+128 のタイと�
 段 B の基本命令は標準音色を使用。voice.dat は上記固定版の package/voice.dat、
 ssg.dat は common/ssgdat.asm に対応する src/bin_17/bin_ssgdat.h の256バイト。
 両者と追加試験曲の採取 DATA の由来・条件は上記の固定版と同じ。
+
+mucom_compile は ver1.2 の STCL2 と同じく FM 音色番号を下位8ビットで
+登録し、@0・@256 でも生 DATA を返す。userland/cmds/mucom のコンパイル
+入口は固定版 1.7 の CLI と同じく、コンパイル成功後に使用 FM 音色表を調べ、
+番号 0 を使った曲には診断を出して失敗を返す。SSG・リズム・PCM は対象外。
+voice_zero.data の採取では 1.7 の cmucom.cpp の badvoice による中止だけを
+無効化した。その他の今回の採取には変更のない 1.7 の CLI を使用した。

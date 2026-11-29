@@ -116,6 +116,7 @@ struct Song {
 
 struct Part {
     channel: usize,
+    total_ticks: u16,
     clock: u8,
     count: u8,
     octave: u8,
@@ -202,7 +203,7 @@ impl Part {
         Some(())
     }
 
-    fn rest(&self, line: &[u8], at: &mut usize, previous: &mut u8, out: &mut Writer) -> Option<()> {
+    fn rest(&mut self, line: &[u8], at: &mut usize, previous: &mut u8, out: &mut Writer) -> Option<()> {
         let direct = take(line, at, b'%');
         let value = number(line, at).ok()?;
         let mut ticks = match value {
@@ -213,6 +214,7 @@ impl Part {
         if !(direct && value.is_some()) && take(line, at, b'.') {
             ticks = ticks.wrapping_add(ticks / 2);
         }
+        self.total_ticks = self.total_ticks.wrapping_add(u16::from(ticks));
         if *previous != 0 {
             out.pos -= 1;
             ticks = ticks.wrapping_add(*previous);
@@ -227,7 +229,7 @@ impl Part {
 }
 
 fn line_notes(line: &[u8], output: &mut Writer, part: &mut Part, song: &mut Song) -> Result<bool, usize> {
-    let mut at = 1;
+    let mut at = line.iter().position(|&b| b == b' ').unwrap_or(line.len());
     let mut any = false;
     let mut last_rest = 0;
     let mut tied = false;
@@ -262,6 +264,7 @@ fn line_notes(line: &[u8], output: &mut Writer, part: &mut Part, song: &mut Song
             b'>' if part.octave < 7 => part.octave += 1,
             b'<' if part.octave > 0 => part.octave -= 1,
             b'@' => {
+                let envelope = line.get(at + 1) == Some(&b'=');
                 let voice = if take(line, &mut at, b'"') {
                     if part.ssg() || matches!(part.channel, 6 | 10) { return Err(pos) }
                     let len = line[at..].iter().position(|&b| b == b'"').ok_or(pos)?;
@@ -269,10 +272,10 @@ fn line_notes(line: &[u8], output: &mut Writer, part: &mut Part, song: &mut Song
                     at += len + 1;
                     VOICES.chunks_exact(32).enumerate().skip(1).find(|(_, patch)| {
                         (1..=6).contains(&len) && patch[26..].starts_with(name)
-                            && (len == 6 || patch[26 + len] == b' ')
-                    }).ok_or(pos)?.0 as u8
+                    }).filter(|(_, patch)| len == 6 || patch[26 + len] == b' ')
+                        .ok_or(pos)?.0 as u8
                 } else { required(line, &mut at).ok_or(pos)? as u8 };
-                if take(line, &mut at, b'=') {
+                if envelope && take(line, &mut at, b'=') {
                     if !part.ssg() || voice >= 16 { return Err(pos) }
                     let id = voice + 1;
                     let slot = song.envelopes.iter().position(|&n| n == id)
@@ -335,6 +338,7 @@ fn line_notes(line: &[u8], output: &mut Writer, part: &mut Part, song: &mut Song
                 };
                 let pos = at + 1;
                 let mut ticks = length(line, &mut at, part.clock, part.count).ok_or(pos)?;
+                part.total_ticks = part.total_ticks.wrapping_add(u16::from(ticks));
                 if tied && tone == song.last_tone {
                     output.pos -= 3;
                     let (sum, carry) = ticks.overflowing_add(song.last_count);
@@ -361,7 +365,8 @@ fn line_notes(line: &[u8], output: &mut Writer, part: &mut Part, song: &mut Song
 }
 
 // Stage B emits the raw DATA payload. Stage C wraps it in MUB8.
-pub fn compile(source: &[u8], dest: &mut [u8]) -> Result<usize, Location> {
+pub fn compile(source: &[u8], dest: &mut [u8], used_voice_zero: &mut bool) -> Result<usize, Location> {
+    let source = source.split(|&b| b == 0).next().unwrap_or_default();
     let capacity = (1, 1);
     let mut out = Writer { data: dest, pos: 0 };
     out.emit(&[0; HEADER]).ok_or(capacity)?;
@@ -369,7 +374,7 @@ pub fn compile(source: &[u8], dest: &mut [u8]) -> Result<usize, Location> {
     let mut song = Song::default();
     for channel in 0..CHANNELS {
         let mut part = Part {
-            channel, clock: 128, count: 24, octave: 5, volume_offset: 0, shifts: [0; 2],
+            channel, total_ticks: 0, clock: 128, count: 24, octave: 5, volume_offset: 0, shifts: [0; 2],
         };
         out.offset(MU_TOP + 1 + channel * 4, MU_TOP);
         for (index, raw) in source.split(|&b| b == b'\n').enumerate() {
@@ -382,6 +387,10 @@ pub fn compile(source: &[u8], dest: &mut [u8]) -> Result<usize, Location> {
                 _ => (), // COMPST skips non-part lines, including CP932 tags.
             }
         }
+        if part.total_ticks == 0 {
+            let field = MU_TOP + 3 + channel * 4;
+            out.data[field..field + 2].fill(0);
+        }
         out.emit(&[0]).ok_or(capacity)?;
     }
     if !any {
@@ -391,6 +400,7 @@ pub fn compile(source: &[u8], dest: &mut [u8]) -> Result<usize, Location> {
     out.offset(1, 0);
     let used = song.voices.iter().position(|&v| v == 0).unwrap_or(32);
     out.emit(&[used as u8]).ok_or(capacity)?;
+    *used_voice_zero = song.voices[..used].contains(&1);
     for &id in &song.voices[..used] {
         let start = usize::from(id - 1) * 32 + 1;
         let patch = &VOICES[start..start + 25];
@@ -405,7 +415,9 @@ pub fn compile(source: &[u8], dest: &mut [u8]) -> Result<usize, Location> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    fn compile(src: &[u8], out: &mut [u8]) -> Result<usize, super::Location> {
+        super::compile(src, out, &mut false)
+    }
     const NOTE: &[u8] = include_bytes!("../../../tests/support/fixtures/mucom88/reference/note.muc");
     const DATA: &[u8] = include_bytes!("../../../tests/support/fixtures/mucom88/reference/note.data");
 
@@ -432,7 +444,7 @@ mod tests {
             ($name:literal) => {{
                 let src = include_bytes!(concat!("../../../tests/support/fixtures/mucom88/", $name, ".muc"));
                 let data = include_bytes!(concat!("../../../tests/support/fixtures/mucom88/", $name, ".data"));
-                let mut out = [0; 256];
+                let mut out = [0; 2048];
                 let len = compile(src, &mut out).expect(concat!($name, " capture rejected"));
                 assert_eq!(&out[..len], data, concat!($name, " DATA differs"));
             }};
@@ -451,6 +463,10 @@ mod tests {
         compare!("ties");
         compare!("gate");
         compare!("shift");
+        compare!("loop_zero");
+        compare!("loop_wrap");
+        compare!("line_end");
+        compare!("env_bounds");
 
     }
 
@@ -469,6 +485,32 @@ mod tests {
         }
         compare!("limit0", b"A c256d", b"A c0d");
         compare!("limit255", b"A c%255d", b"A c1.......d");
+    }
+
+    #[test]
+    fn rejected_voice_syntax() {
+        macro_rules! rejected {
+            ($name:literal) => {{
+                let src = include_bytes!(concat!("../../../tests/support/fixtures/mucom88/", $name, ".muc"));
+                assert!(compile(src, &mut [0; 128]).is_err(), concat!($name, " accepted"));
+            }};
+        }
+        rejected!("bad_env_0");
+        rejected!("bad_env_1");
+        rejected!("bad_env_2");
+        rejected!("bad_name_harp");
+        rejected!("bad_name_d_gtr");
+    }
+
+    #[test]
+    fn raw_voice_zero() {
+        let expected = include_bytes!("../../../tests/support/fixtures/mucom88/voice_zero.data");
+        for src in [include_bytes!("../../../tests/support/fixtures/mucom88/bad_voice_0.muc").as_slice(),
+                    include_bytes!("../../../tests/support/fixtures/mucom88/bad_voice_256.muc")] {
+            let mut out = [0; 128];
+            let size = compile(src, &mut out).expect("raw voice zero rejected");
+            assert_eq!(&out[..size], expected, "raw voice zero DATA differs");
+        }
     }
 
     #[test]

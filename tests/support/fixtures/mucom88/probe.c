@@ -1,15 +1,30 @@
 #include "lib/mucom88/mucom.h"
+#include <unistd.h>
 #define OFFSET(field) offsetof(struct mucom_event, field)
 __attribute__((section(".mucom_c"), used))
 const uint8_t layout[] = {sizeof(struct mucom_event), _Alignof(struct mucom_event),
     OFFSET(tick), OFFSET(cursor), OFFSET(bank), OFFSET(reg), OFFSET(value), OFFSET(reserved)};
 
-extern int32_t mucom_compile_input(const uint8_t *, uint32_t, mucom_diag);
+extern int32_t mucom_compile_input(const uint8_t *, uint32_t, uint8_t *, uint32_t, mucom_diag);
 extern int32_t mucom_play_empty(void *, uint32_t);
 static int diagnosed;
 static void diagnostic(int32_t code, uint32_t line, uint32_t byte)
 {
     diagnosed = code == MUCOM_INVALID && line == 1 && byte == 1;
+}
+
+static unsigned voice_errors;
+__typeof__(write(2, NULL, 0)) write(int fd, const void *buf, size_t len)
+{
+    static const char expected[] = "mucom: FM voice @0 cannot be used.\n";
+    const char *message = buf;
+    if (fd != 2 || len != sizeof(expected) - 1)
+        return -1;
+    for (size_t i = 0; i < len; ++i)
+        if (message[i] != expected[i])
+            return -1;
+    ++voice_errors;
+    return len;
 }
 
 /* Linux qemu-user exit, only in the freestanding link fixture. */
@@ -30,11 +45,20 @@ void _start(void)
     _Alignas(16) uint8_t state[64];
     if (mucom_state_size() > sizeof(state) || mucom_state_align() > 16 ||
         mucom_play_empty(state, sizeof(state)) != 0 ||
-        mucom_compile_input(NULL, 0, diagnostic) != MUCOM_INVALID || !diagnosed)
+        mucom_compile_input(NULL, 0, NULL, 0, diagnostic) != MUCOM_INVALID || !diagnosed)
         _exit(1);
     uint8_t data[67];
     if (mucom_compile((const uint8_t *)"A c", 3, data, sizeof(data), NULL) != sizeof(data) ||
         data[52] != 24 || data[53] != 0x50)
         _exit(2);
+    uint8_t song[128];
+    const uint8_t zero[] = "A @0c", wrapped[] = "A @256c", ssg[] = "D @0c";
+    if (mucom_compile(zero, sizeof(zero)-1, song, sizeof(song), NULL) <= 0 ||
+        mucom_compile(wrapped, sizeof(wrapped)-1, song, sizeof(song), NULL) <= 0 ||
+        mucom_compile_input(zero, sizeof(zero)-1, song, sizeof(song), NULL) != MUCOM_INVALID ||
+        mucom_compile_input(wrapped, sizeof(wrapped)-1, song, sizeof(song), NULL) != MUCOM_INVALID ||
+        mucom_compile_input(ssg, sizeof(ssg)-1, song, sizeof(song), NULL) <= 0 ||
+        voice_errors != 2)
+        _exit(3);
     _exit(0);
 }

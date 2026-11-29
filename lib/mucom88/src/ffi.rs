@@ -51,6 +51,14 @@ pub unsafe extern "C" fn mucom_next(state: *mut u8, _tick: u32, rows: *mut Event
 #[no_mangle]
 pub unsafe extern "C" fn mucom_compile(src: *const u8, len: u32, out: *mut u8, cap: u32,
                                        diag: Option<extern "C" fn(i32, u32, u32)>) -> i32 {
+    mucom_compile_with_voices(src, len, out, cap, diag, core::ptr::null_mut())
+}
+
+// Private CLI adapter. Report the used FM table after a successful compile.
+#[no_mangle]
+pub unsafe extern "C" fn mucom_compile_with_voices(src: *const u8, len: u32, out: *mut u8, cap: u32,
+                                       diag: Option<extern "C" fn(i32, u32, u32)>, zero: *mut u8) -> i32 {
+    let mut used_voice_zero = false;
     let valid_span = |ptr: *const u8, size: u32| {
         !ptr.is_null() && size as usize <= isize::MAX as usize
             && (ptr as usize).checked_add(size as usize).is_some()
@@ -62,10 +70,13 @@ pub unsafe extern "C" fn mucom_compile(src: *const u8, len: u32, out: *mut u8, c
         let capacity = cap.min(u16::MAX as u32) as usize;
         core::ptr::write_bytes(out, 0, capacity);
         crate::compiler::compile(core::slice::from_raw_parts(src, len as usize),
-                                 core::slice::from_raw_parts_mut(out, capacity))
+                                 core::slice::from_raw_parts_mut(out, capacity), &mut used_voice_zero)
     };
     match result {
-        Ok(size) => size as i32,
+        Ok(size) => {
+            if !zero.is_null() { zero.write(u8::from(used_voice_zero)); }
+            size as i32
+        }
         Err((line, byte)) => {
             if let Some(report) = diag { report(-1, line, byte); }
             -1
