@@ -130,6 +130,7 @@ int legacy_cooked_pending(void); /* Number of queued entries. */
 void legacy_cooked_park(void);
 void legacy_cooked_resume(void);
 void legacy_cooked_discard_edit(void);
+void legacy_cooked_discard_current(void);
 void legacy_cooked_flush(void);
 void legacy_cooked_reset_dropped(void);
 u32 legacy_cooked_dropped(void);

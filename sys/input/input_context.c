@@ -26,6 +26,11 @@ int input_context_set(KbdPolicyContext *state, u32 context, u32 flags)
 
 static void (*discard_pending)(void);
 
+void input_context_discard_pending(void)
+{
+    if (discard_pending) discard_pending();
+}
+
 void input_context_discard_register(void (*discard)(void))
 {
     unsigned int irq = irq_save();

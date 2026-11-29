@@ -4,7 +4,7 @@
 #include "ime.h"
 #include "../module/module_runtime.h"
 
-#define FEP_MODULE_OPS_VERSION 6u
+#define FEP_MODULE_OPS_VERSION 7u
 typedef struct {
     int (*boot_abort)(void);
     u32 (*boot_bytes)(void);
@@ -30,8 +30,9 @@ typedef struct {
     int (*dict_suspend)(int on);
     u32 (*boot_connections)(void);
     int (*apply_absolute)(u32 action);
+    void (*discard_input)(void);
 } FepModuleApi;
-#define FEP_MODULE_API_SLOTS 24u
+#define FEP_MODULE_API_SLOTS 25u
 
 int ime_apply_absolute(u32 action);
 int fep_services_public(void);

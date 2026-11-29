@@ -50,16 +50,21 @@ void legacy_cooked_push(u16 entry)
     ++cooked->pushed;
 }
 
-static void discard_cooked(struct cooked_ring *q)
+static void discard_slots(struct cooked_ring *q)
 {
-    const struct InputLegacyProvider *p = input_ime_provider();
-    if (p && p->flush_actions) p->flush_actions();
     if (q->count) {
         slots[q->tail].next = free_head;
         free_head = q->head;
         q->count = 0;
         q->popped = q->pushed;
     }
+}
+
+static void discard_cooked(struct cooked_ring *q)
+{
+    const struct InputLegacyProvider *p = input_ime_provider();
+    if (p && p->flush_actions) p->flush_actions();
+    discard_slots(q);
 }
 
 /* Leave the editor's cooked positions intact while BYTE has its own reader. */
@@ -126,6 +131,7 @@ int legacy_cooked_peek(void)
     return entry;
 }
 int legacy_cooked_pending(void) { return cooked->count; }
+void legacy_cooked_discard_current(void) { discard_slots(cooked); }
 void legacy_cooked_flush(void) {
     discard_cooked(cooked);
     input_delivery_discard_edit();

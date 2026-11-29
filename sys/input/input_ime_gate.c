@@ -2,6 +2,7 @@
 #include "io.h"
 
 static KbdPolicyImeSnapshot ime_snapshot;
+static void (*discard_composition)(void);
 
 void kbd_policy_ime_state(u32 active, u32 owner, u32 command_gen)
 {
@@ -124,11 +125,21 @@ int input_ime_action_take(const KbdPolicySnapshot *now, u32 popped, u32 *action)
 }
 
 void input_ime_action_flush(void) { count = 0; }
-/* Table publication holds IRQ exclusion. Keep the live composition snapshot. */
+
+void input_ime_reset_register(void (*discard)(void))
+{
+    discard_composition = discard;
+}
+
 void input_ime_policy_reset(void)
 {
     input_ime_action_flush();
     cancel_owner = cancel_exec_gen = 0;
+}
+
+void input_ime_discard_composition(void)
+{
+    if (discard_composition) discard_composition();
 }
 
 u32 input_ime_action_dropped(void) { return dropped; }

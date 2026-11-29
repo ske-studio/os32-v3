@@ -402,12 +402,19 @@ static int publish(const PolicyTable *table, u32 owner, u32 gen)
         saved = active; saved_owner = owner; saved_gen = gen; saved_valid = 1;
     }
 #if OS32_HOOK_IME
+    kbd_policy_ime_state(0, 0, 0);
     input_ime_policy_reset();
 #endif
+    input_context_discard_pending();
+    legacy_cooked_discard_current();
     active = table;
     input_delivery_flush();
     bump();
     irq_restore(flags);
+#if OS32_HOOK_IME
+    /* Candidate display cleanup may call the foreground renderer. */
+    input_ime_discard_composition();
+#endif
     return 0;
 }
 

@@ -71,6 +71,9 @@ int input_ime_action_capture(u32 action, const KbdPolicySnapshot *dst, u32 after
 int input_ime_action_take(const KbdPolicySnapshot *now, u32 popped, u32 *action);
 int input_ime_action_due(u32 popped);
 void input_ime_policy_reset(void);
+void input_ime_discard_composition(void);
+void input_ime_reset_register(void (*discard)(void));
+void input_context_discard_pending(void);
 void input_ime_action_flush(void);
 u32 input_ime_action_dropped(void);
 

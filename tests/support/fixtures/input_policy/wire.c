@@ -295,8 +295,15 @@ static int terminal_interrupt(void)
 }
 
 #ifndef __PPC__
+#include "sys/kern/ime/ime.h"
+int services_public = 1;
+const IME_Render g_ime_render_tvram;
+int ime_display_preedit_row(void) { return 24; }
+int ime_display_cols(void) { return 80; }
+int ime_display_restore(int top, int rows) { (void)top; (void)rows; return 1; }
+void tvram_set_scroll_reserve(int rows) { (void)rows; }
 static u32 applied_ime;
-int ime_apply_absolute(u32 action)
+int __wrap_ime_apply_absolute(u32 action)
 {
     applied_ime = action;
     return 0;
@@ -316,6 +323,12 @@ static int reset_case(unsigned pending, int terminal, int chars, const KbdPolicy
 {
     KbdPolicyAction event;
     int key;
+    IME_State *ime = ime_suspend_state();
+    ime->mode = IME_MODE_KATAKANA;
+    ime->state = IME_ST_CANDLIST;
+    ime->kana_len = ime->converting = ime->result_count = 1;
+    ime->rk.preedit[0] = 'k';
+    kbd_policy_ime_state(1, dst->owner, dst->command_gen);
     applied_ime = 0;
     if ((chars && hid_tap(4)) ||
         ((pending & PENDING_ON) && hid_tap(0x90)) ||
@@ -324,12 +337,16 @@ static int reset_case(unsigned pending, int terminal, int chars, const KbdPolicy
         (chars && hid_tap(5)) || (terminal && hid_tap(0x29))) return 1;
     if (!!input_ime_cancel_pending() != !!(pending & PENDING_CANCEL) ||
         api.kbd_policy_reset() || api.kbd_policy_action_read(&event, 1)) return 1;
-    if (chars && !terminal &&
-        (fep_read_try(&key) != IR_KEY || (key & 255) != 'a' ||
-         fep_read_try(&key) != IR_KEY || (key & 255) != 'b')) return 1;
-    if (fep_read_try(&key) != IR_EMPTY || applied_ime) return 1;
+    KbdPolicySnapshot after;
+    if (input_context_snapshot(&after) || after.context != dst->context || after.flags != dst->flags) return 1;
+    KbdPolicyImeSnapshot snapshot;
+    input_ime_snapshot(&snapshot);
+    if (snapshot.active || ime->mode != IME_MODE_KATAKANA || ime->state != IME_ST_INPUT ||
+        ime->kana_len || ime->converting || ime->result_count || ime->rk.preedit[0] ||
+        fep_read_try(&key) != IR_EMPTY || applied_ime) return 1;
 
-    /* The live composition still accepts a new STOP exactly once. */
+    /* The first composition under the new table accepts STOP once. */
+    kbd_policy_ime_state(1, dst->owner, dst->command_gen);
     if (hid_tap(0x48) || fep_read_try(&key) != IR_RECHECK ||
         input_ime_cancel_take(dst) || input_ime_cancel_take(dst) == 0) return 1;
     return hid_tap(0x91) || fep_read_try(&key) != IR_RECHECK || applied_ime != INPUT_IME_OFF ||
@@ -349,11 +366,23 @@ static int reset_pending_ime(void)
     if (km_source_bind(2, 1, KM_MAP_HID) ||
         api.kbd_policy_context_set(INPUT_CONTEXT_LINE_EDIT, INPUT_CONTEXT_ICANON | INPUT_CONTEXT_ISIG) ||
         api.kbd_policy_delivery_set(KBD_POLICY_DELIVERY_ACTION) || input_context_snapshot(&dst)) return 1;
-    kbd_policy_ime_state(1, dst.owner, dst.command_gen);
+    input_ime_reset_register(ime_cancel_input);
     for (unsigned pending = 0; pending < 8; ++pending)
         for (int terminal = 0; terminal <= 1; ++terminal)
             for (int chars = 0; chars <= 1; ++chars)
                 if (reset_case(pending, terminal, chars, &dst)) return 1;
+    /* Enter ends the first edit. A and ESC wait for the next prompt while
+     * the BYTE reader receives B. Reset must empty both readers. */
+    KbdPolicyAction event;
+    if (hid_tap(0x28) || hid_tap(4) || hid_tap(0x29) ||
+        fep_read_try(&key) != IR_KEY || (key & 255) != 13 ||
+        api.kbd_policy_delivery_set(KBD_POLICY_DELIVERY_BYTE) || hid_tap(5) ||
+        (legacy_cooked_peek() & 255) != 'b' || api.kbd_policy_reset() ||
+        fep_read_try(&key) != IR_EMPTY ||
+        api.kbd_policy_delivery_set(KBD_POLICY_DELIVERY_ACTION) ||
+        fep_read_try(&key) != IR_EMPTY || api.kbd_policy_action_read(&event, 1) ||
+        hid_tap(6) || fep_read_try(&key) != IR_KEY || (key & 255) != 'c') return 1;
+    input_ime_reset_register(0);
     kbd_policy_ime_state(0, 0, 0);
     /* Discarding cooked outside policy publication also frees stale positions. */
     if (hid_tap(4) || hid_tap(0x90) || hid_tap(5)) return 1;

@@ -132,7 +132,14 @@ def verify(config):
         if not ppc:
             (folder / "arch_io.h").write_text((fixture / "arch_io.h").read_text() +
                 "static inline int _irq_enabled(void) { return !input_test_irq; }\n")
-            command += ["-DOS32_HOOK_IME=1", "sys/input/input_ime_gate.c",
+            for source in ("sys/kern/ime/ime.c", "sys/kern/ime/ime_romkana.c", "lib/utf8.c"):
+                obj = folder / (Path(source).stem + ".o")
+                subprocess.run([cc, "-std=gnu11", "-Os", "-ffunction-sections", "-fdata-sections",
+                                "-ffreestanding", "-fno-builtin", "-fno-pie", "-I" + tmp,
+                                *(arg for arg in recipe[1:] if arg.startswith(("-I", "-D"))),
+                                "-c", source, "-o", obj], check=True)
+                command.append(obj)
+            command += ["-Isys/fs", "-Wl,--wrap=ime_apply_absolute", "-DOS32_HOOK_IME=1", "sys/input/input_ime_gate.c",
                         "sys/kern/input_wait.c", "sys/kern/input_legacy.c"]
         runner = "qemu-ppc" if ppc else "qemu-i386"
         failure_probe = ["-DFAIL_INIT", "-Wl,--wrap=ikm_policy_init", f"-I{fixture / 'include'}",

@@ -25,6 +25,7 @@ static void fep_close_input(void)
     const KbdPolicySnapshot invalid = {0};
     unsigned flags = irq_save();
     fep_closed = 1;
+    input_ime_reset_register(0);
     input_ime_action_flush();
     kbd_policy_ime_state(0, 0, 0);
     (void)input_ime_cancel_take(&invalid);
@@ -180,6 +181,7 @@ static int fep_quiesce(struct module_record *r)
 void fep_module_publish(void)
 {
     input_context_focus_register(input_ime_action_flush);
+    input_ime_reset_register(candidate.discard_input);
     fep_closed = 0;
 }
 

@@ -338,6 +338,8 @@ slot commit 後は既存順で shell lease publish／親 syscall suspend、AV fo
 
 6b 合流時は §11.2 の input_work_invalidate_locked を旧 pending の清算に含める。成功条件を確定し、IRQ 排他を取ったまま旧配送先の反復枠と既存 pending を清算し、最後に新しい状態を公開する。適用点は表交換、前景の登録・選択・解放、配送に影響する context_set、command_begin/end、delivery_set、WM 焦点通知と G の消費口切替。前景から外れる時点で全反復枠を消す。背景だけの回収では現前景の反復枠を保つ。同 owner の別窓への成功通知も §11.2 の WM 経路で受ける。予約・拒否では印を維持する。
 
+同じ前景で kbd_policy の set/reset が成功したら、compose・pending、FEP の未確定変換と候補、未配送の FEP ON/OFF・取消、端末 Action、退避中の未読編集列、現用の未読 BYTE をすべて破棄する。適用済みの FEP ON/OFF モードと行編集の文脈設定は保持する。
+
 表交換・GUI 焦点交代（同 owner の別窓を含む）では旧 pending と compose を破棄し、旧窓への成功済み押下だけを清算する。消費済み make の break は同じ source の解放まで抑止。G は provider の初期化成功を確認した場合だけ WM pump を切り替える。失敗時は旧 raw・退避を清算せず旧 pump の通常 GUI 配送を続ける。成功時は切替境界で旧 raw・退避を清算してから通常配送の消費口を Key に一本化する。独占制御用 raw は通常配送へ戻さない。
 
 独占取得も区切りとし、取得前に採取した未配送 Key と raw の副本を破棄する。独占中に新しく押した GRPH+Tab は、取得前と同じ raw 値でも一度処理する。WM が読む前に鍵盤独占が解除された場合は、解除時の未読範囲の末尾を raw リング内に記録する。WM はその範囲の制御を先に一度処理し、解除後の入力は評価済み Key から読む。
@@ -385,19 +387,15 @@ R は各 ≤350 行の観測単位に分割する。既済み 7d は正常対照
 |U2 の細目（行編集）|profile を読む前にシェルの初期 prompt 文脈として LINE_EDIT と ISIG/ICANON を指定し、poll は通常キーと Action の両方で進む。取消は入力行と切捨て印を消す。PC-98 の SUB は Enter で確定する。canonical の EOF は空行だけで終了操作として扱い、常駐は次の prompt に戻る。NOSYS は旧入力へ戻す。|
 |U2 の細目（prompt の配送）|各 prompt で ACTION を選び、行を渡す前に BYTE へ戻す。配送設定の NOSYS は旧キー待ち。他の失敗は診断して入力を終了する。LINE_EDIT の Action は採取時点の cooked 書込数を持ち、両読取口は先着した入力から渡す。Enter の後にも未読の Action があれば、BYTE の間はその行編集の cooked 入力と Action を一緒に保持する。同じ前景の次の prompt ではその続きから読み、BYTE の間に届いた未読キーはその後に並ぶ。前景交代などで旧入力を破棄するときも両者を一緒に清算する。PC-98 の EOF_INPUT.value は確認用の Enter (13)、PowerMac は 0。端末入力ライブラリが確認バイトを消費し、編集側には確定した EOF を返す。打鍵の Action を伴わない端末バイトの ESC は、機種の端末規則に従い PC-98 で取消、PowerMac で無作用とする。常駐は FEP、sh は端末の通常キーを使い、Action ともに空なら yield して再検査する。|
 |U2 の細目（EOF と取消）|空行の EOF_INPUT は PC-98 では直後の Enter で確定し、PowerMac では即時に確定する。非空行では編集を続ける。確定時は sh が終了し、常駐は空コマンドを実行せず次の prompt へ進む。CANCEL_LINE（PC-98 の ESC 等）は候補と編集行を消し、そのまま次の入力を受ける。Mac の単独 ESC は B §3 F9(b) に従い編集中の行を保つ。|
-|U2 の細目（表交換とリセット）|同じ前景で set/reset が成功した時点で、旧表で採取した FEP の ON/OFF と変換取消をすべて捨てる。適用済みの FEP 状態と編集中の変換は保つ。未読 cooked は端末 Action と一緒に保持した編集列なら列ごと捨て、通常の文字だけなら順に残す。編集側が既に読んだ行は保つ。新しい切替・変換取消は最初の打鍵から受け付ける。|
+|U2 の細目（表交換とリセット）|同じ前景で kbd_policy の set/reset が成功したら、compose・pending、FEP の未確定変換と候補、未配送の FEP ON/OFF・取消、端末 Action、退避中の未読編集列、現用の未読 BYTE をすべて破棄する。適用済みの FEP ON/OFF モードと行編集の文脈設定は保持する。|
 |E-x / E-p 各 ≤380 行|U2 と M6/M7 後、arch adapter を exec_abort に接続。RUNNING の真正な中断だけを同世代へ配送、IME 取消と表示復帰、PC-98 CTRL+STOP と PPC Ctrl+Pause の救済を確認|
 |L 各 ≤350 行|両 E 後、input_legacy の serial/LAN/注入を sc=0 で一度だけ解釈し、peek 無副作用|
 |G[n] 各 ≤380 行|A0z・共通ラッパー後に CUI と並行。**最初に実打鍵の採取 (input_capture_key) から Key のリングへ積む結線** (input_delivery_key、採取時の評価済み世代を持つ — A0z は口の公開だけで、それまで key_read は 0 件、PM の決定 2026-11-28)。WM が評価済み Key を一度配送、独占・焦点・消費 make/break を R と同時に通す|
 
-PC-98 のリセット後に読み出せる旧入力を示す。列は端末 Action／未読の編集文字の有無。切替と変換取消が共存する場合も各行の規則を適用する。
-
-|旧 FEP 保留|無／無|無／有|有／無|有／有|
-|---|---|---|---|---|
-|なし|空|文字のみ|空|空|
-|IME ON|空|文字のみ|空|空|
-|IME OFF|空|文字のみ|空|空|
-|変換取消|空|文字のみ|空|空|
+|成功時の配送モード|set/reset 後に読める旧入力|保持する設定|
+|---|---|---|
+|ACTION|なし。通常文字だけの編集列も、端末 Action と共存する列も破棄する。|適用済み FEP モード、行編集の文脈設定|
+|BYTE|なし。退避中の編集列・Action と現用 BYTE が共存しても両方を破棄する。|適用済み FEP モード、行編集の文脈設定|
 
 os32powerpc へは公開 layout・HID provider 初期化契約・共通 exec 引数・R の期待を渡す。担当は PPC provider の BE 照合、p0、E-p、7450/7455 の USB/LAN CUI と GUI・独占の退行確認。QEMU の記録と G4 実機の未確認項目を分けて報告する。
 
