@@ -57,6 +57,11 @@ impl Lfo {
     }
 }
 
+// STENV0 adds the 8-bit product in A to the full HL product.
+fn voice_offset(id: u8) -> usize {
+    1 + usize::from(id) * 16 + usize::from(id.wrapping_mul(9))
+}
+
 // Validate branch destinations against instruction boundaries before playback.
 // Each repeated section must advance musical time even on the escape pass.
 fn validate(top: &[u8], start: usize, end: usize, restart: usize, voices: &[u8]) -> Option<()> {
@@ -78,8 +83,9 @@ fn validate(top: &[u8], start: usize, end: usize, restart: usize, voices: &[u8])
             }
             0x80..=0xef => 1,
             0xf0 => {
-                let id = *bytes.get(pos + 1)? as usize;
-                if id >= *voices.first()? as usize || voices.get(1 + 25 * id..26 + 25 * id).is_none() { return None; }
+                let id = *bytes.get(pos + 1)?;
+                let offset = voice_offset(id);
+                if id >= *voices.first()? || voices.get(offset..offset + 25).is_none() { return None; }
                 2
             }
             0xf1 | 0xf3 | 0xf8 | 0xfb => 2,
@@ -112,7 +118,8 @@ fn validate(top: &[u8], start: usize, end: usize, restart: usize, voices: &[u8])
             }
             _ => return None,
         };
-        if op < 0xf0 {
+        // F6 has a timed body, including the prefix of every FE escape.
+        if op < 0xf0 || op == 0xf6 {
             if depth > 0 { loops[depth - 1].2 = true; }
             if seen_restart && depth == 0 { loops_in_time = true; }
         }
@@ -274,7 +281,7 @@ impl<'a> Driver<'a> {
                 self.decoding = false;
             }
             0xf0 => {
-                let offset = 1 + data[t.pos] as usize * 25;
+                let offset = voice_offset(data[t.pos]);
                 let instrument = &self.voices[offset..offset + 25];
                 self.write(0, 0x28, key);
                 for i in 0..4 { self.write(bank, 0x80 + voice + 4 * i, 15); }

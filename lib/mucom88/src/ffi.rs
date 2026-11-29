@@ -133,26 +133,47 @@ mod tests {
             ("timing", fixture!("timing", ".mub"), fixture!("timing", ".rows")),
             ("lfo", fixture!("lfo", ".mub"), fixture!("lfo", ".rows")),
             ("voice", fixture!("voice", ".mub"), fixture!("voice", ".rows")),
+            ("voices32", fixture!("voices32", ".mub"), fixture!("voices32", ".rows")),
+            ("nested", fixture!("nested", ".mub"), fixture!("nested", ".rows")),
+            ("looprepeat", fixture!("looprepeat", ".mub"), fixture!("looprepeat", ".rows")),
             ("banks", fixture!("banks", ".mub"), fixture!("banks", ".rows")),
             ("note282", fixture!("note", ".mub"), fixture!("note282", ".rows")),
         ] {
             let start = u32::from_le_bytes(mub[4..8].try_into().unwrap()) as usize;
             let len = u32::from_le_bytes(mub[8..12].try_into().unwrap()) as usize;
-            let mut s = State::init(&mub[start..start + len]).expect(name);
             let last = u32::from_le_bytes(rows[rows.len()-7..rows.len()-3].try_into().unwrap());
-            let mut expected = rows.chunks_exact(7);
-            for stopping in [false, true] {
-                if stopping { s.stop(); }
-                while let Some((bank, reg, value)) = s.pending(last) {
-                    let row = expected.next().expect(name);
-                    let tick = u32::from_le_bytes(row[..4].try_into().unwrap());
-                    assert_eq!((s.tick, bank, reg, value), (tick, row[4], row[5], row[6]),
-                               "{name} tick {tick} row {}", s.cursor);
-                    s.advance();
+            assert_eq!(rows.len() % 7, 0);
+            for cap in [1, 7, 64] {
+                let mut state = MaybeUninit::<State>::uninit();
+                let ptr = state.as_mut_ptr().cast();
+                let mut batch = [const { MaybeUninit::<Event>::uninit() }; 64];
+                let mut expected = rows.chunks_exact(7).enumerate();
+                unsafe {
+                    assert_eq!(mucom_init(ptr, mucom_state_size(), mub[start..start + len].as_ptr(), len as u32), 0,
+                               "{name} init");
+                    for stopping in [false, true] {
+                        let call = |out, n| if stopping { mucom_stop(ptr, out, n) }
+                            else { mucom_next(ptr, last, out, n) };
+                        loop {
+                            let pending = call(null_mut(), 0);
+                            let n = call(batch.as_mut_ptr().cast(), cap);
+                            assert!((0..=cap as i32).contains(&n), "{name} batch");
+                            assert_eq!(pending, if n == 0 { 0 } else { -2 }, "{name} capacity zero");
+                            if n == 0 { break; }
+                            for slot in &batch[..n as usize] {
+                                let event = slot.assume_init_ref();
+                                let (i, row) = expected.next().expect(name);
+                                let tick = u32::from_le_bytes(row[..4].try_into().unwrap());
+                                assert_eq!((event.tick, event.bank, event.reg, event.value),
+                                           (tick, row[4], row[5], row[6]), "{name} tick {tick} row {i}");
+                                assert_eq!((event.cursor, event.reserved), (i as u32, 0),
+                                           "{name} cursor tick {tick} row {i} cap {cap}");
+                            }
+                        }
+                    }
                 }
+                assert_eq!(expected.len(), 0, "{name} missing rows");
             }
-            assert_eq!(expected.len(), 0, "{name}");
         }
     }
-
 }
