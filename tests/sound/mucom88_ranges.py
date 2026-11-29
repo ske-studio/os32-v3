@@ -31,6 +31,19 @@ def verify(config):
         if result.returncode or saved.read_bytes() != golden:
             raise Failure("inside boundary MUB8 differs")
 
+        # Full MUB8 files emitted by the pinned upstream 1.7 compiler.
+        for name, song in (
+            ("zero_first", "A c%0&c%1"),
+            ("zero_last", "A c%1&c%0"),
+            ("zero_reverb", "A v15R36c%0&c%1"),
+            ("zero_chain", "A c%0&c%0&c%1&d%2"),
+            ("zero_repeat_end", "A [c%0&c%1]2&d%2"),
+            ("zero_repeat_start", "A c%2&[d%1&d%0]2"),
+        ):
+            result = compile_song(song.encode() + b"\r\n")
+            if result.returncode or saved.read_bytes() != (fixtures / f"{name}.mub").read_bytes():
+                raise Failure(f"tie MUB8 differs {name}: {result.stderr!r}")
+
         valid = [
             "A @1c", "A v15R-19c", "A v15R30c", "A V-1v15R37c",
             "H v15R34[)c]2", "I v15R35[)c/)]1", "J v15R35L)cv15",
@@ -77,6 +90,8 @@ def verify(config):
             ("A MT1,1c", 1, 3, "A", mt), ("K M T-2d", 1, 3, "K", mt),
             ("D @0=1,2,3,4,5,6c", 1, 3, "D", env), ("E @10=1,2,3,4,5,6", 1, 3, "E", env),
             ("B \\", 1, 3, "B", duration), ("A c%0", 1, 3, "A", duration), ("A c%255", 1, 3, "A", duration), ("I l0c", 1, 5, "I", duration),
+            ("A c%0&d%1", 1, 3, "A", duration), ("A c%1&d%0", 1, 7, "A", duration),
+            ("A [c%0]2c%1", 1, 4, "A", duration), ("A c%0&c%0", 1, 7, "A", duration),
             ("H C3T1c", 1, 5, "H", tempo),
             ("A T0c", 1, 3, "A", tempo),
         ]

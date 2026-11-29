@@ -930,7 +930,6 @@ fn line_notes<'a>(macros: &MacroTable<'a>, return_line: u16, mut line: BasicText
                 let pos = line.column();
                 let mut ticks = length(&mut line, part.clock, part.count).ok_or(pos)?;
                 ticks = ticks.wrapping_add(part.key_on);
-                part.require(ticks != 0, Range::Duration, line, note_pos)?;
                 part.key_on = part.key_on.wrapping_neg();
                 part.total_ticks = part.total_ticks.wrapping_add(u16::from(ticks));
                 if tied && tone == song.tones[0] {
@@ -945,7 +944,7 @@ fn line_notes<'a>(macros: &MacroTable<'a>, return_line: u16, mut line: BasicText
                         ticks = sum.wrapping_sub(127);
                     }
                 }
-                // 255 would split into 127 + 128. In the second length byte
+                // Zero would end the part. 255 would split into 127 + 128. In the second length byte
                 // 0x80 starts a rest, leaving its pitch as a new instruction.
                 // A following tie can replace this last segment. Diagnose it
                 // once the next distinct note or the end of the part commits it.
