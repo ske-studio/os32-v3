@@ -2872,3 +2872,19 @@ gates = ["push", "main"]
 mutations = [
  { id = "event_bank_offset", config = "powermac", when = "after_build", replace = "lib/mucom88/src/ffi.rs", old = "bank: u8,\n    reg: u8,", new = "reg: u8,\n    bank: u8,", fail = "event layout mismatch" },
  { id = "post386", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "return mucom_next", new = "__asm__ volatile(\"bswap %%eax\" ::: \"eax\");\n    return mucom_next", fail = "bswap" }]
+
+[[check]]
+id = "mucom88_reference"
+spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "同値性の検査と段の分け方" }
+subsystem = "sound"
+level = "L1"
+sources = ["tests/support/fixtures/mucom88/reference"]
+environment = "python"
+arch = { host = ["local"] }
+needs = []
+expect = "単音入力・DATA・MUB8・順序列が採取記録に一致し、区画と音符から外形を再構成できる"
+limits = "固定版 VM の採取資材の検査。Rust コンパイラ・ドライバとの比較は後段"
+gates = ["push", "main"]
+mutations = [
+ { id = "note_pitch", config = "local", when = "after_build", replace = "tests/support/fixtures/mucom88/reference/note.muc", old = "A c", new = "A d", fail = "note.muc differs from capture" },
+ { id = "register_value", config = "local", when = "after_build", replace = "tests/support/fixtures/mucom88/reference/note.csv", old = "0,0,34,0", new = "0,0,34,1", fail = "note.csv differs from capture" }]
