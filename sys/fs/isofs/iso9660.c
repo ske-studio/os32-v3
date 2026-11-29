@@ -457,7 +457,7 @@ static int iso_list_error(Iso9660Ctx *ctx, int error)
 
 /* --- list_dir --- */
 static int iso9660_list_dir(void *ctx_raw, const char *path,
-                            vfs_dir_cb cb, void *user_ctx)
+                            vfs_dir_cb cb, void *user_ctx, int (*stop)(void))
 {
     Iso9660Ctx *ctx = (Iso9660Ctx *)ctx_raw;
     u32 dir_lba, dir_size;
@@ -483,6 +483,7 @@ static int iso9660_list_dir(void *ctx_raw, const char *path,
         int rec_len;
         u8 name_len;
 
+        if (stop && stop()) return VFS_ERR_IO;
         /* キャッシュから手元へ写す。cb がこの FS を読み直すと (§4-26)
          * キャッシュの中身が入れ替わるので、指したまま cb を呼ばない */
         if (sect_off == 0) {

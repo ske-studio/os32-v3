@@ -30,6 +30,8 @@ TASK_INPUT_HAL の冒頭・状態表は古い。依頼時点の進捗は A0z・6
 
 新規 sys/arch/x86/input_interrupt.c と sys/arch/ppc/input_interrupt.c は CPU 所属。HAL 中心期の入力判定は共通に保ち、CPU 固有の復帰・協調安全点への接続を arch に置く。ownership.mk で所有・コンパイル対象を宣言し、src_owner・build_sources・include_layers・link_layers で検査する。
 E-x2/3 は同一候補で揃える。x86 の IRQ1 は EOI・V86 反射後のユーザー復帰点、syscall は wrap の外で処理する。IRQ は要求・表示世代の記録だけを行い、資源回収や handler の強制脱出は行わない。
+常駐 ls の表示 callback は要求を採取せず、VFS の列挙ループが組込の中断印を非消費で照会する。列挙側がディレクトリを閉じてからシェルが exec_cmd_interrupted() で採取し、後続パスを開始せずに戻る。cp・recv・push と別 FS への mv は転送中と両 FD の close 後に中断を確認し、途中の宛先を削除する。別 FS への mv はさらに転送バイト数を元と先のサイズに照合し、元を unlink する直前にも中断を確認する。
+
 PC-98 の既存救済分岐は sys/kern/exec/exec_abort.inc、PowerMac の呼出しは sys/platform/powermac/link_platform.c。通常中断をそこへ無条件に流すと、CUI shell 用 HW 印や GUI の WM 停止要求に化ける。
 
 ## 検証の引渡し

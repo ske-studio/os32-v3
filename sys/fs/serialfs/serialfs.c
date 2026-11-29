@@ -195,7 +195,7 @@ static int sfs_get_file_size(void *ctx, const char *path, u32 *size)
 #define SFS_LIST_MAX_PAGES 4096
 
 static int sfs_list_dir(void *ctx, const char *path, vfs_dir_cb cb,
-                        void *user_ctx)
+                        void *user_ctx, int (*stop)(void))
 {
     SfsClient *c = (SfsClient *)ctx;
     u8 pl[SFS_MAX_PAYLOAD];
@@ -208,6 +208,7 @@ static int sfs_list_dir(void *ctx, const char *path, vfs_dir_cb cb,
     int n, rc, pages;
 
     for (pages = 0; pages < SFS_LIST_MAX_PAGES; pages++) {
+        if (stop && stop()) return OS32_ERR_IO;
         sfs_put32(pl, cookie);
         n = sfs_put_path(pl + SFS_LIST_REQ_COOKIE_LEN, (u16)(sizeof(pl) - SFS_LIST_REQ_COOKIE_LEN), path);
         if (n < 0) return OS32_ERR_NAMETOOLONG;
@@ -252,6 +253,7 @@ static int sfs_list_dir(void *ctx, const char *path, vfs_dir_cb cb,
             e.size = sfs_get32(page + pos + 1);
             /* OTHER はファイル扱いで見せる (開けば stat が種別不明を返す) */
             e.type = (page[pos] == SFS_KIND_DIR) ? VFS_TYPE_DIR : VFS_TYPE_FILE;
+            if (stop && stop()) return OS32_ERR_IO;
             cb(&e, user_ctx);
             pos = (u16)(pos + SFS_LIST_ENTRY_NAME_OFF + nl);
         }

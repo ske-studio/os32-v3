@@ -15,12 +15,19 @@ def verify(config):
     recipe = next(args for source, args in recipes(config)[0].values()
                   if source == "sys/kern/exec/exec.c")
     with tempfile.TemporaryDirectory() as tmp:
-        stop = Path(tmp) / "stop.o"
-        subprocess.run([recipe[0], "-I" + str(fixture), "-I.", "-Os", "-std=gnu11",
-                        "-ffreestanding", "-fno-builtin", "-fno-pie", "-ffunction-sections",
-                        "-fdata-sections", *(arg for arg in recipe if arg.startswith(("-I", "-D"))),
-                        "-c", fixture / "pc98_stop.c", "-o", stop], check=True)
-        run_shell_probe(config, ["-I.", "-Isys/platform/pc98", fixture / "command.c", stop,
+        objects = []
+        for source in (fixture / "pc98_stop.c", fixture / "list_scan.c",
+                       Path("sys/kapi/kapi_generated.c")):
+            obj = Path(tmp) / (source.stem + ".o")
+            subprocess.run([recipe[0], "-I" + str(fixture), "-I.", "-Os", "-std=gnu11",
+                            "-ffreestanding", "-fno-builtin", "-fno-pie", "-ffunction-sections",
+                            "-fdata-sections", *(arg for arg in recipe if arg.startswith(("-I", "-D"))),
+                            "-c", source, "-o", obj], check=True)
+            objects.append(obj)
+        run_shell_probe(config, ["-I.", "-Isys/platform/pc98", fixture / "command.c",
+                                 fixture / "stop_prompt.c", fixture / "transfer.c", "-Iuserland/lib", *objects,
+                                 "userland/lib/rt/ls.c", "-Wl,--wrap=ring3_call_from_user",
+                                 "-Wl,--wrap=ring3_fault_kill",
                                  *sorted(Path("userland/shell").glob("hwb_*.c"))],
                         "builtin interrupt mismatch")
 

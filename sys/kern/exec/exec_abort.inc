@@ -134,6 +134,13 @@ void exec_addrspace_abort(struct addrspace *as)
     }
 }
 
+int exec_builtin_interrupt_pending(void)
+{
+    int owner = appslot_cur();
+    AppSlot *a = appslot_get(owner);
+    return a && input_interrupt_pending_for(owner, a->exec_gen, 1);
+}
+
 /* Only explicit KAPI waits use this probe. It never unwinds kernel state.
  * A gui=0 nested child cannot hand STOP to the WM at syscall exit. */
 int ring3_wait_pending(void)

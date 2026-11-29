@@ -129,8 +129,8 @@ typedef struct {
     void (*umount)(void *ctx);
     int  (*is_mounted)(void *ctx);
 
-    /* ディレクトリ操作 (パス文字列ベース) */
-    int  (*list_dir)(void *ctx, const char *path, vfs_dir_cb cb, void *user_ctx);
+    /* stop があれば列挙中に照会し、成立時は資源を閉じ、部分列挙を負で返す。 */
+    int  (*list_dir)(void *ctx, const char *path, vfs_dir_cb cb, void *user_ctx, int (*stop)(void));
     int  (*mkdir)(void *ctx, const char *path);
     int  (*rmdir)(void *ctx, const char *path);
 
@@ -230,12 +230,12 @@ const char *vfs_fstype(const char *prefix);
 const char *vfs_devname(const char *prefix);
 
 /* ディレクトリ操作 */
-int  vfs_ls(const char *path, vfs_dir_cb cb, void *ctx);
+int  vfs_ls(const char *path, vfs_dir_cb cb, void *ctx, int (*stop)(void));
 /* Private enumeration window. Backends still emit every visible name so
  * errors and end-of-directory remain observable; metadata outside the window
  * may be omitted. Ordinary vfs_ls callbacks always require metadata. */
 int vfs_ls_window(const char *path, u32 skip, u32 metadata_count,
-                  vfs_dir_cb cb, void *ctx);
+                  vfs_dir_cb cb, void *ctx, int (*stop)(void));
 int vfs_dir_needs_metadata(vfs_dir_cb cb, void *ctx);
 int  vfs_mkdir(const char *path);
 int  vfs_rmdir(const char *path);

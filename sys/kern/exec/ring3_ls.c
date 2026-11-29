@@ -76,7 +76,8 @@ int ring3_ls_window(const char *user_path, u32 skip, OS32_LsPacket *out)
     }
     kmemset(&collect, 0, sizeof(collect));
     collect.packet.done = 1;
-    collect.packet.result = vfs_ls_window(path, skip, RING3_LS_BATCH, ls_collect_entry, &collect);
+    collect.packet.result = vfs_ls_window(path, skip, RING3_LS_BATCH, ls_collect_entry,
+                                          &collect, exec_builtin_interrupt_pending);
     /* FS has unwound before touching USER memory or returning to the callback.
      * No FD, allocation, saved cursor or backend state survives this syscall.
      * A callback may be killed/parked/nested without a cleanup obligation. */

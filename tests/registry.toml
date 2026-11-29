@@ -2738,14 +2738,22 @@ id = "input_exec_command"
 spec = { path = "docs/decisions/INPUT_E_DESIGN.md", section = "小段と受入（各段は登録・試験・所有宣言込みで差分は原則 ≤350 行、INPUT_HAL_DESIGN §10.4 の上限は各 ≤380 行）" }
 subsystem = "input"
 level = "L1"
-sources = ["sys/platform/pc98/input/kbd.c", "sys/kern/exec/exec_abort.inc", "tests/support/fixtures/input_policy/pc98_stop.c", "userland/shell/cmd_output.h", "userland/shell/hwb_exec.c", "userland/shell/hwb_parse.c", "userland/shell/hwb_probe.c", "userland/shell/hwb_log.c", "userland/shell/cmd_dir.c", "userland/shell/cmd_file.c", "userland/shell/cmd_hdprep.c", "userland/shell/cmd_hw.c", "userland/shell/sh_policy.inc", "tests/support/fixtures/input_policy/command.c", "tests/input/input_shell_policy.py"]
+sources = ["sdk/kapi.json", "sys/kapi/kapi_generated.c", "userland/lib/rt/ls.c", "sys/input/input_context.c", "sys/input/input_delivery.c", "sys/input/input_interrupt.c", "sys/fs/ext2/ext2_dir.c", "sys/fs/ext2/ext2_vfs.c", "sys/fs/vfs.c", "sys/kern/exec/ring3_ls.c", "sys/hal/input/legacy_ring.c", "userland/shell/ui.c", "userland/shell/rshell.c", "tests/support/fixtures/input_policy/list_scan.c", "tests/support/fixtures/input_policy/stop_prompt.c", "tests/support/fixtures/input_policy/transfer.c", "sys/platform/pc98/input/kbd.c", "sys/kern/exec/exec_abort.inc", "tests/support/fixtures/input_policy/pc98_stop.c", "userland/shell/cmd_output.h", "userland/shell/hwb_exec.c", "userland/shell/hwb_parse.c", "userland/shell/hwb_probe.c", "userland/shell/hwb_log.c", "userland/shell/cmd_dir.c", "userland/shell/cmd_file.c", "userland/shell/cmd_hdprep.c", "userland/shell/cmd_hw.c", "userland/shell/sh_policy.inc", "tests/support/fixtures/input_policy/command.c", "tests/input/input_shell_policy.py"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "常駐と外部 sh で ls の表示、copy の転送と close、確認の待機を検証。hw run の poll 中の CTRL+STOP・通常中断・両印で rc=ABORT、表示と次の組込を回復"
-limits = "IRQ1 の受信済み scancode から製品の救済と HW 印を通す。ポート、表示機器、ファイルと時計は試験提供者。実機 IRQ は対象外"
+expect = "ls は中断後に次の ext2 ブロックと次のパスを読まない。cp・recv・push の途中ファイルを消し、別 FS の mv は EOF・close・サイズ確認中の中断で移動元を残す。HW の CTRL+STOP 後に先打ちと cho ok で echo の出力を得る"
+limits = "PC-98 の配送、HW 印、cooked リング、シェル行編集と ext2 の走査を実行。ブロック媒体・マウント・入力注入・時計・画面は試験提供者。実機 IRQ は対象外"
 gates = ["push", "main"]
 mutations = [
+    { id = "ex_drop_scan_probe", config = "pc98", when = "after_build", replace = "sys/fs/vfs.c", old = "return ops->list_dir(fs_ctx, rel_path, cb, ctx, stop);", new = "return ops->list_dir(fs_ctx, rel_path, cb, ctx, 0);", fail = "builtin interrupt mismatch" },
+    { id = "ex_scan_next_block", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_dir.c", old = "        if (stop && stop()) return EXT2_ERR_IO;\n        /*", new = "        /*", fail = "builtin interrupt mismatch" },
+    { id = "ex_scan_next_path", config = "pc98", when = "after_build", replace = "userland/shell/cmd_dir.c", old = "i < argc && !exec_cmd_interrupted();", new = "i < argc;", fail = "builtin interrupt mismatch" },
+    { id = "ex_keep_partial", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "int err = g_api->sys_unlink(dst);", new = "int err = 0;", fail = "builtin interrupt mismatch" },
+    { id = "ex_copy_close", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "if (rc || exec_cmd_interrupted())", new = "if (rc)", fail = "builtin interrupt mismatch" },
+    { id = "ex_move_unlink", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "if (exec_cmd_interrupted() || !verified)", new = "if (!verified)", fail = "builtin interrupt mismatch" },
+    { id = "ex_move_bad_size", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "copy.st_size == copied", new = "1", fail = "builtin interrupt mismatch" },
+    { id = "ex_stop_eats_key", config = "pc98", when = "after_build", replace = "sys/platform/pc98/input/kbd.c", old = "kbd_stop_suppressed)) ring3_abort_request();", new = "kbd_stop_suppressed)) { (void)legacy_cooked_take(); ring3_abort_request(); }", fail = "builtin interrupt mismatch" },
     { id = "ex_omit_output", config = "pc98", when = "after_build", replace = "userland/shell/cmd_dir.c", old = "    if (exec_cmd_interrupted()) return;", new = "    (void)0;", fail = "builtin interrupt mismatch" },
     { id = "ex_omit_copy", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "if (exec_cmd_interrupted()) { rc = -1; break; }", new = "(void)0;", fail = "builtin interrupt mismatch" },
     { id = "ex_omit_wait", config = "pc98", when = "after_build", replace = "userland/shell/cmd_hdprep.c", old = "if (exec_cmd_interrupted()) return 0;", new = "(void)0;", fail = "builtin interrupt mismatch" },

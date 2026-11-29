@@ -53,3 +53,39 @@ void physical_stop(void)
     --kctx_irq_depth;
     if (!graphics) __builtin_trap();
 }
+
+#include "sys/hal/input/legacy_ring.c"
+#include "sys/input/input_context.c"
+#include "sys/input/input_delivery.c"
+
+void input_work_invalidate_locked(void) {}
+const struct InputLegacyProvider *input_legacy_provider(void) { return 0; }
+AppSlot *appslot_get(int owner)
+{
+    static AppSlot shell = {.exec_gen = 1};
+    return owner == APP_ID_SHELL ? &shell : 0;
+}
+
+int start_input(void)
+{
+    input_interrupt_init();
+    return input_context_first_shell(1);
+}
+int begin_command(void) { return input_context_owner_begin(APP_ID_SHELL, 1); }
+int end_command(void)
+{
+    return input_context_owner_end(APP_ID_SHELL, 1) || finish_display();
+}
+int set_delivery(u32 mode) { return input_context_delivery_set(APP_ID_SHELL, 1, mode); }
+void interrupt_listing(void)
+{
+    KbdPolicySnapshot dst;
+    if (input_context_snapshot(&dst) || input_interrupt_capture(&dst, KBD_POLICY_ACTION_INTERRUPT))
+        __builtin_trap();
+}
+int take_listing(void)
+{
+    KbdPolicySnapshot dst;
+    u32 reason;
+    return !input_context_snapshot(&dst) && !input_interrupt_take(&dst, &reason);
+}

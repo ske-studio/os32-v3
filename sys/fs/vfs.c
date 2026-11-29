@@ -714,13 +714,13 @@ int vfs_dir_needs_metadata(vfs_dir_cb cb, void *ctx)
 }
 
 int vfs_ls_window(const char *path, u32 skip, u32 metadata_count,
-                  vfs_dir_cb cb, void *ctx)
+                  vfs_dir_cb cb, void *ctx, int (*stop)(void))
 {
     struct vfs_ls_window_ctx w = { skip, metadata_count, cb, ctx };
-    return vfs_ls(path, vfs_ls_window_cb, &w);
+    return vfs_ls(path, vfs_ls_window_cb, &w, stop);
 }
 
-int vfs_ls(const char *path, vfs_dir_cb cb, void *ctx)
+int vfs_ls(const char *path, vfs_dir_cb cb, void *ctx, int (*stop)(void))
 {
     char resolved[VFS_MAX_PATH], rel_path[VFS_MAX_PATH];
     void *fs_ctx;
@@ -731,7 +731,7 @@ int vfs_ls(const char *path, vfs_dir_cb cb, void *ctx)
     if (!ops || !ops->list_dir) return VFS_ERR_NOMOUNT;
     rc = vfs_resource_prepare(ops, fs_ctx);
     if (rc != VFS_OK) return rc;
-    return ops->list_dir(fs_ctx, rel_path, cb, ctx);
+    return ops->list_dir(fs_ctx, rel_path, cb, ctx, stop);
 }
 
 int vfs_read(const char *path, void *buf, u32 max_size)
@@ -1089,7 +1089,7 @@ int vfs_path_kind(const char *path)
      * ディレクトリでも成功するので、ここで落とすとファイルに化ける。
      * 次へ進むのは「ディレクトリではない」と分かったときだけ。 */
     if (ops->list_dir) {
-        rc = ops->list_dir(fs_ctx, rel_path, vfs_kind_probe_cb, (void *)0);
+        rc = ops->list_dir(fs_ctx, rel_path, vfs_kind_probe_cb, (void *)0, 0);
         if (rc == VFS_OK) return VFS_KIND_DIR;
         if (rc != VFS_ERR_NOTDIR && rc != VFS_ERR_NOTFOUND) return rc;
     }

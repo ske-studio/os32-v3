@@ -18,19 +18,17 @@ static void release_io_buf(void)
     if (io_buf) { g_api->mem_free(io_buf); io_buf = NULL; }
 }
 
-static int do_copy_file(const char *cmd_name, const char *src, const char *dst) {
+int shell_copy_stream(const char *cmd_name, const char *src, const char *dst,
+                      u8 *buf, u32 capacity, u32 *total)
+{
     int fd_in, fd_out, sz, rc;
 
+    u32 copied = 0;
     if (fs_same_file(src, dst)) {
         g_api->kprintf(ATTR_RED, "%s: '%s' and '%s' are the same file\n",
                        cmd_name, src, dst);
         return -1;
     }
-    if (ensure_io_buf() < 0) {
-        g_api->kprintf(ATTR_RED, "%s: out of memory\n", cmd_name);
-        return -1;
-    }
-
     fd_in = g_api->sys_open(src, KAPI_O_RDONLY);
     if (fd_in < 0) {
         g_api->kprintf(ATTR_RED, "%s: cannot open '%s': %s\n",
@@ -38,6 +36,10 @@ static int do_copy_file(const char *cmd_name, const char *src, const char *dst) 
         return -1;
     }
 
+    if (exec_cmd_interrupted()) {
+        g_api->sys_close(fd_in);
+        return -1;
+    }
     fd_out = g_api->sys_open(dst, KAPI_O_WRONLY | KAPI_O_CREAT | KAPI_O_TRUNC);
     if (fd_out < 0) {
         g_api->kprintf(ATTR_RED, "%s: cannot create '%s': %s\n",
@@ -52,7 +54,7 @@ static int do_copy_file(const char *cmd_name, const char *src, const char *dst) 
     rc = 0;
     while (1) {
         if (exec_cmd_interrupted()) { rc = -1; break; }
-        sz = g_api->sys_read(fd_in, io_buf, IO_BUF_SIZE);
+        sz = g_api->sys_read(fd_in, buf, capacity);
         if (sz < 0) {
             g_api->kprintf(ATTR_RED, "%s: read failed %s\n", cmd_name, src);
             rc = -1;
@@ -60,16 +62,33 @@ static int do_copy_file(const char *cmd_name, const char *src, const char *dst) 
         }
         if (sz == 0) break; /* EOF */
 
-        if (g_api->sys_write(fd_out, io_buf, sz) != sz) {
+        if (g_api->sys_write(fd_out, buf, sz) != sz) {
             g_api->kprintf(ATTR_RED, "%s: write failed %s\n", cmd_name, dst);
             rc = -1;
             break;
         }
+        copied += (u32)sz;
     }
 
     g_api->sys_close(fd_in);
     g_api->sys_close(fd_out);
-    return rc;
+    if (rc || exec_cmd_interrupted()) {
+        int err = g_api->sys_unlink(dst);
+        if (err) g_api->kprintf(ATTR_RED, "%s: cannot remove '%s': %s\n",
+                                cmd_name, dst, fs_strerror(err));
+        return -1;
+    }
+    if (total) *total = copied;
+    return 0;
+}
+
+static int do_copy_file(const char *cmd_name, const char *src, const char *dst, u32 *total)
+{
+    if (ensure_io_buf() < 0) {
+        g_api->kprintf(ATTR_RED, "%s: out of memory\n", cmd_name);
+        return -1;
+    }
+    return shell_copy_stream(cmd_name, src, dst, io_buf, IO_BUF_SIZE, total);
 }
 
 /* 種別を問う。**分からなければ断る** (TASK_FS_TYPE §3、docs/design/fs/ext2/ext2_super.md#落とし穴)。
@@ -166,6 +185,10 @@ static int do_copy_recursive_impl(const char *src, const char *dst, int depth)
         g_api->mem_free(local_entries);
         return SH_STATUS_ERROR;
     }
+    if (exec_cmd_interrupted()) {
+        g_api->mem_free(local_entries);
+        return SH_STATUS_ABORTED;
+    }
     if (g_copy_over) {
         g_api->kprintf(ATTR_RED, "cp -r: too many entries in '%s' (max %d)\n",
                        src, MAX_COPY_ENTRIES);
@@ -211,7 +234,7 @@ static int do_copy_recursive_impl(const char *src, const char *dst, int depth)
             if (do_copy_recursive_impl(src_path, dst_path, depth + 1) != 0)
                 status = SH_STATUS_ERROR;
         } else {
-            if (do_copy_file("cp", src_path, dst_path) != 0)
+            if (do_copy_file("cp", src_path, dst_path, NULL) != 0)
                 status = SH_STATUS_ERROR;
         }
     }
@@ -300,9 +323,9 @@ static int cmd_cp(int argc, char **argv)
                     status = SH_STATUS_ERROR;
                     continue;
                 }
-                if (do_copy_file("cp", src, dpath) != 0) status = SH_STATUS_ERROR;
+                if (do_copy_file("cp", src, dpath, NULL) != 0) status = SH_STATUS_ERROR;
             } else {
-                if (do_copy_file("cp", src, dst) != 0) status = SH_STATUS_ERROR;
+                if (do_copy_file("cp", src, dst, NULL) != 0) status = SH_STATUS_ERROR;
             }
         }
     }
@@ -348,7 +371,17 @@ static int do_move_one(const char *src, const char *dpath)
             src, dpath);
         return SH_STATUS_ERROR;
     }
-    if (do_copy_file("mv", src, dpath) != 0) return SH_STATUS_ERROR;
+    u32 copied;
+    if (do_copy_file("mv", src, dpath, &copied) != 0) return SH_STATUS_ERROR;
+    OS32_Stat original, copy;
+    int verified = g_api->sys_stat(src, &original) == 0 &&
+                   g_api->sys_stat(dpath, &copy) == 0 && original.st_size == copied && copy.st_size == copied;
+    if (exec_cmd_interrupted() || !verified) {
+        rc = g_api->sys_unlink(dpath);
+        if (rc) g_api->kprintf(ATTR_RED, "mv: cannot remove '%s': %s\n", dpath, fs_strerror(rc));
+        if (!verified) g_api->kprintf(ATTR_RED, "mv: cannot verify copy of '%s'\n", src);
+        return SH_STATUS_ERROR;
+    }
     rc = g_api->sys_unlink(src);
     if (rc != 0) {
         g_api->kprintf(ATTR_RED, "mv: copied but cannot remove '%s': %s\n",

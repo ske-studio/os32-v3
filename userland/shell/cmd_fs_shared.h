@@ -23,6 +23,9 @@ int fs_is_dir(const char *path);
 #define FS_KIND_DIR  1
 int fs_path_kind(const char *path);
 
+int shell_copy_stream(const char *cmd, const char *src, const char *dst,
+                      u8 *buf, u32 capacity, u32 *total);
+
 /* 2 つのパスが同じファイルを指すか (文字列一致 or stat の dev/ino 一致) */
 int fs_same_file(const char *a, const char *b);
 
