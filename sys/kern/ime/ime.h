@@ -112,6 +112,7 @@ int ime_dict_boot(void);
 int ime_boot_abort(void);
 int ime_dict_suspend(int on);
 IME_State *ime_suspend_state(void);
+void ime_cancel_input(void);
 u32 ime_boot_bytes(void);
 /* Actual live RESIDENT connections, including private boot initialization. */
 u32 ime_boot_connections(void);

@@ -76,7 +76,7 @@ mutations = [{ id = "allow_unsafe_config", config = "local", replace = "tests/su
 
 [[check]]
 id = "ppc_boot"
-ppc_seconds = { core = 3, link = 5, sh = 7, link-sh = 7, powermac = 6, neg1 = 3 }
+ppc_seconds = { core = 8, link = 11, sh = 50, link-sh = 46, powermac = 48, neg1 = 8 }
 spec = { path = "docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md", section = "製品の無入力起動" }
 subsystem = "system"
 level = "L4"
@@ -84,10 +84,30 @@ sources = ["make:all", "make:iso", "tests/support/ppc_vm.py", "tests/support/med
 environment = "qemu-ppc"
 arch = { ppc = ["core", "link", "sh", "link-sh", "powermac", "neg1"] }
 needs = []
-expect = "6像の起動順と否定像を両 CPU で検証"
+expect = "7450・7455 の各6像で起動順とCPU引数を確認"
 limits = "mac99 TCG の起動40秒"
 gates = ["push", "main"]
 mutations = [{ id = "boot_wrong_config", config = "core", when = "after_build", replace = "7450/boot-serial.log", old = "KBOOT READY stage=pre-user", new = "KBOOT HALTED", fail = "boot did not reach KBOOT READY" }, { id = "missing_7455", config = "core", when = "after_build", remove = "7455/boot-serial.log", fail = "missing 7455 boot serial" }]
+
+[[check]]
+id = "ppc_boot_74xx"
+ppc_seconds = { core = 10, powermac = 49 }
+spec = { path = "docs/decisions/ppc/PPC_7400_DESIGN.md", section = "6. 受入・試験・変異" }
+subsystem = "system"
+level = "L4"
+sources = ["make:all", "make:iso", "tests/support/ppc_vm.py", "tests/support/media.py", "tests/system/ppc_boot.py", "sys/platform/powermac/shell_loop_ops.c", "docs/decisions/ppc/PPC_7400_DESIGN.md", "sys/arch/ppc/cpu_7400.c", "sys/platform/powermac/ppc_kernel.c", "sys/kern/machcfg.c"]
+environment = "qemu-ppc"
+arch = { ppc = ["core", "powermac"] }
+needs = []
+expect = "7400・7410 の core・powermacで起動順とCPU引数を確認。新CPUの通常像はPVR・HID0・machcfgの出所も確認"
+limits = "mac99 TCG の起動40秒"
+gates = ["push", "main"]
+mutations = [{ id = "missing_7400", config = "core", when = "after_build", remove = "7400/boot-serial.log", fail = "missing 7400 boot serial" },
+ { id = "wrong_7410_argv", config = "core", when = "after_build", replace = "7410/argv.json", old = '"-cpu", "7410"', new = '"-cpu", "7400"', fail = "7410/core: QEMU -cpu mismatch" },
+ { id = "wrong_7410_serial", config = "core", when = "after_build", replace = "tests/system/ppc_boot.py", old = 'path = Path(cpu) / "boot-serial.log"', new = 'path = Path("7400" if cpu == "7410" else cpu) / "boot-serial.log"', fail = "7410/core: guest PVR mismatch" },
+ { id = "serial_hid0_nap", config = "core", when = "after_build", replace = "tests/system/ppc_boot.py", old = "        hid = re.search", new = """        output = re.sub(r'(?m)^(MACHCFG HID0 [^\\r\\n]*? hid0=0x)([0-9a-fA-F]+)', lambda m: m[1] + format((int(m[2], 16) & ~DOZE) | NAP, '08x'), output)
+        hid = re.search""", fail = "guest HID0 power bits mismatch" },
+ { id = "accept_nap7450", config = "core", when = "after_build", replace = "7400/boot-serial.log", old = "nap=0/n-a", new = "nap=0/def", fail = "boot did not reach MACHCFG seed=plat nap=0/n-a" }]
 
 [[check]]
 id = "collection_contract"
@@ -169,7 +189,7 @@ mutations = [{ id = "missing_translation", config = "core", when = "after_build"
 
 [[check]]
 id = "include_layers"
-ppc_seconds = { core = 12, powermac = 72 }
+ppc_seconds = { core = 14, powermac = 54 }
 spec = { path = "docs/design/tools/check_layers.md", section = "9. 構成ごとの include 直辺" }
 subsystem = "infra"
 level = "L0"
@@ -191,7 +211,7 @@ mutations = [{ id = "sqlite_vfs_wrong_cpu", config = "powermac", when = "after_b
 
 [[check]]
 id = "link_layers"
-ppc_seconds = { core = 58, powermac = 733 }
+ppc_seconds = { core = 68, powermac = 889 }
 spec = { path = "docs/design/tools/check_layers.md", section = "10. 最終リンクの採用とシンボル解決" }
 subsystem = "infra"
 level = "L0"
@@ -526,7 +546,7 @@ id = "irq12_delivery"
 spec = { path = "docs/design/kernel/irq/irq.md", section = "初段の段と受入" }
 subsystem = "sound"
 level = "L2"
-sources = ["sys/dev/sound/fm", "sys/kern/mm/paging_lowmap.inc", "sys/hal/sound/snd2_fmq.c", "sys/arch/x86/kernel/isr_stub.asm", "sys/kern/irq", "sys/platform/pc98", "tests/support/fixtures/irq12_delivery", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/fm_probe/io.h", "tools/ops/kernel_includes.py", "tools/gen_sqlite_imports.py", "tools/prototypes/fm_imports.def", "userland/cmds/v86.c", "userland/lib/snd/sndreset.h", "sdk/include/os32", "tools/module_schema.py", "tools/gen_kdebug_imports.py"]
+sources = ["sys/platform/pc98/legacy/v86_fm_timer.c", "sys/platform/pc98/legacy/v86_fm_timer.h", "lib/divdi3.c", "sys/dev/sound/fm", "sys/kern/mm/paging_lowmap.inc", "sys/hal/sound/snd2_fmq.c", "sys/arch/x86/kernel/isr_stub.asm", "sys/kern/irq", "sys/platform/pc98", "tests/support/fixtures/irq12_delivery", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/fm_probe/io.h", "tools/ops/kernel_includes.py", "tools/gen_sqlite_imports.py", "tools/prototypes/fm_imports.def", "userland/cmds/v86.c", "userland/lib/snd/sndreset.h", "sdk/include/os32", "tools/module_schema.py", "tools/gen_kdebug_imports.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -534,6 +554,10 @@ expect = "IRQ12 の共有配送と従来の IRQ 線、SOFT の文脈・入力・
 limits = "実スタブ本体を実行。特権命令・ゲストフレーム・PIC は模型"
 gates = ["push", "main"]
 mutations = [
+ { id = "omit_deadline_wake", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "if (irq == 0 && slice_context && !v86_exit_request)", new = "if (0)", fail = "timer return" },
+ { id = "omit_expiry_line", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "v86_pic_soft_sound(v86_fm_sources(&soft->fm));\n    return 1;", new = "return 1;", fail = "sound before VM reentry" },
+ { id = "omit_expiry_a", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "v86_pic_soft_sound(v86_fm_sources(&soft->fm));\n    return 1;", new = "v86_pic_soft_sound(v86_fm_sources(&soft->fm) & 2);\n    return 1;", fail = "A before VM reentry" },
+ { id = "omit_register_line", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "if (rc > 0) v86_pic_soft_sound(v86_fm_sources(&soft->fm));", new = "(void)rc;", fail = "late B enable" },
  { id = "stop_on_reset_error", config = "pc98", when = "after_build", replace = "userland/lib/snd/sndreset.h", old = "if (rc && !first_error) first_error = rc;", new = "if (rc) return rc;", fail = "FM reset after PCM open error" },
  { id = "skip_pcm_reset", config = "pc98", when = "after_build", replace = "userland/lib/snd/sndreset.h", old = "if (info.kind == SND2_KIND_PCM_OUT)", new = "if (0)", fail = "PCM-only reset" },
  { id = "unbounded_irq0", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = " && v86_session.delivered < 10", new = " && 1", fail = "bounded IRQ0 backlog" },
@@ -556,9 +580,16 @@ mutations = [
  { id = "lose_pump_key", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/guest.c", old = "return v86_is_active() || v86_session.soft_input;", new = "return v86_is_active();", fail = "pump input owner" },
  { id = "lose_pump_stop", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "if (v86_session.soft_input) v86_session.soft_stop = 1;", new = "(void)v86_session.soft_input;", fail = "pump stop retained" },
  { id = "omit_slice_bitmap", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_mem.c", old = "kmemcpy(kernel_tss.iomap, slice_mem->iomap, TSS_IOMAP_SIZE);", new = "(void)slice_mem->iomap;", fail = "resume DOS state" },
- { id = "omit_soft_key_off", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "return snd2_fmq_push(&soft->events,", new = "if (!value) return 1; return snd2_fmq_push(&soft->events,", fail = "key off sequence" },
+ { id = "synth_csm", config = "pc98", when = "after_build", replace = "userland/cmds/v86.c", old = "w.val &= 0x40", new = "w.val &= 0xff", fail = "synth CSM" },
+ { id = "omit_soft_key_off", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "int rc = v86_fm_out(&soft->fm,", new = "if (!value) return 1; int rc = v86_fm_out(&soft->fm,", fail = "key off sequence" },
  { id = "retain_soft_sid", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "soft->sid = ++next_sid;", new = "soft->sid = 1;", fail = "soft restart" },
  { id = "omit_stream_release", config = "pc98", when = "after_build", replace = "userland/cmds/v86.c", old = "int close_rc = sndl_chip_close(chip);", new = "int close_rc = 0;", fail = "stream release before end" },
+ { id = "late_retry_retires", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "return V86_SOFT_OVERLOAD;", new = "(void)0;", fail = "fault retired I/O" },
+ { id = "skip_overload_exit", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "else if (v86_fm_overloaded", new = "else if (0 && v86_fm_overloaded", fail = "overload session timeout" },
+ { id = "drop_clock_high", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "((unsigned long long)hi << 32) | lo", new = "lo", fail = "clock carry" },
+ { id = "failed_in_retired", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_gp_emulate.inc", old = "int rc = v86_soft_in(port, &value);", new = "int rc = v86_soft_in(port, &value); if (rc < 0) rc = 1;", fail = "fault retired I/O" },
+ { id = "failed_out_committed", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "if (!soft_update(&now)) return -2;\n    if (v86_fm_overloaded", new = "if (!soft_update(&now)) { v86_fm_out(&soft->fm, port, value, 0, 0); return -2; }\n    if (v86_fm_overloaded", fail = "fault committed I/O" },
+ { id = "wide_physical", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_gp_emulate.inc", old = "port + width > 0x188", new = "0 && port + width > 0x188", fail = "physical FM input" },
  { id = "physical_soft_out", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_gp_emulate.inc", old = "int rc = v86_soft_out(port, (u8)frame[V86F_EAX]);", new = "int rc = 0;", fail = "FM port fell through" },
  { id = "resume_wrong_reg", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_entry.asm", old = "mov     ebp, [esi + V86_CTX_EBP]", new = "mov     ebp, [esi + V86_CTX_EBX]", fail = "resume register frame" },
  { id = "skip_low_pte", config = "pc98", when = "after_build", replace = "sys/kern/mm/paging_lowmap.inc", old = "page_tables[0][i] = pte[i];", new = "(void)pte[i];", fail = "suspend page table" },
@@ -2215,14 +2246,24 @@ id = "input_policy_abi"
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "10.3 登録検査を先行させる" }
 subsystem = "input"
 level = "L1"
-sources = ["sys/hal/input/input_work.c", "sys/hal/input/input_work.h", "userland/gshell/src/kbdnav.rs", "sys/hal/input/kbd_merge.c", "sys/hal/input/keymap_state.c", "sdk/kapi.json", "sdk/include/os32/os32_kbd_policy.h", "sdk/rust/os32api/src/kbd_policy.rs", "sys/kapi/kapi_generated.c", "sys/kern/exec/exec_kapi_init.inc", "sys/input/input_delivery.h", "sys/input/input_delivery.c", "sys/input/input_policy.c", "sys/kapi/input_policy_provider.c", "sys/platform/pc98/input_keymap.c", "sys/platform/powermac/input_keymap_backend.c", "tests/support/fixtures/input_policy/wire.c", "tests/support/fixtures/input_policy/legacy_shell.c", "userland/shell/ui.c", "sys/hal/input/legacy_keymap.c", "tests/support/fixtures/input_policy/layout.rs", "tests/support/fixtures/input_policy/gshell.rs", "tests/support/fixtures/input_policy/entry.S", "userland/gshell/src/pump.rs", "userland/gshell/src/input.rs", "userland/gshell/src/raw_keyboard.rs", "userland/gshell/src/excl.rs", "tests/support/fixtures/input_policy/include/stdio.h", "tests/support/fixtures/input_policy/include/string.h"]
+sources = ["sys/kern/ime/ime.c", "sys/kern/ime/ime.h", "sys/kern/ime/ime_romkana.c", "sys/kern/ime/fep_body.c", "sys/kern/ime/fep_module.c", "sys/kern/ime/fep_module.h", "sys/input/input_context.c", "sys/hal/input/legacy_ring.c", "sys/input/input_ime_gate.c", "sys/kern/input_wait.c", "sys/kern/input_legacy.c", "tests/support/fixtures/input_policy/arch_io.h", "sys/hal/input/input_work.c", "sys/hal/input/input_work.h", "userland/gshell/src/kbdnav.rs", "sys/hal/input/kbd_merge.c", "sys/hal/input/keymap_state.c", "sdk/kapi.json", "sdk/include/os32/os32_kbd_policy.h", "sdk/rust/os32api/src/kbd_policy.rs", "sys/kapi/kapi_generated.c", "sys/kern/exec/exec_kapi_init.inc", "sys/input/input_delivery.h", "sys/input/input_delivery.c", "sys/input/input_policy.c", "sys/kapi/input_policy_provider.c", "sys/platform/pc98/input_keymap.c", "sys/platform/powermac/input_keymap_backend.c", "tests/support/fixtures/input_policy/wire.c", "tests/support/fixtures/input_policy/legacy_shell.c", "userland/shell/ui.c", "sys/hal/input/legacy_keymap.c", "tests/support/fixtures/input_policy/layout.rs", "tests/support/fixtures/input_policy/gshell.rs", "tests/support/fixtures/input_policy/entry.S", "userland/gshell/src/pump.rs", "userland/gshell/src/input.rs", "userland/gshell/src/raw_keyboard.rs", "userland/gshell/src/excl.rs", "tests/support/fixtures/input_policy/include/stdio.h", "tests/support/fixtures/input_policy/include/string.h"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
 needs = []
-expect = "PC-98 の fkey1・96 は ACTION で元 ID を一度通知し、BYTE では sc を保持。scr16 は操作を通知しない。v92 の 9 スロット、引数形状・ページ権限・provider の判定順を確認。get の needed と wire の検査範囲を照合し、一方だけ書込不可なら fault 後も両出力を保持。Action と Key の全 offset とサイズ、Rust の v2 LE 列と i386・PowerPC の実デコードが一致。初期化失敗後も九口は NOSYS、登録済み WM の X4 と OP_WAIT は shell 世代で Key を読み、その他のアプリは INVAL。満杯時に最古の repeat を除いて make・break を末尾に受け入れ、make・break のみなら未読順を保持。旧 WM pump が通常窓へ Key と Text を各一件配送、CUI は Enter で一行実行"
+expect = "PC-98 の reset は ON/OFF/変換取消の全組合せ × 端末 Action 有無 × 未読文字有無で旧保留を破棄し、未確定変換・候補と文字だけの列も破棄。BYTE 中の退避編集列・Action と現用文字はともに破棄。新しい取消・OFF・ON を受け付ける。PC-98 の fkey1・96 は ACTION で元 ID を一度通知し、BYTE では sc を保持。scr16 は操作を通知しない。v92 の 9 スロット、引数形状・ページ権限・provider の判定順を確認。get の needed と wire の検査範囲を照合し、一方だけ書込不可なら fault 後も両出力を保持。Action と Key の全 offset とサイズ、Rust の v2 LE 列と i386・PowerPC の実デコードが一致。初期化失敗後も九口は NOSYS、登録済み WM の X4 と OP_WAIT は shell 世代で Key を読み、その他のアプリは INVAL。満杯時に最古の repeat を除いて make・break を末尾に受け入れ、make・break のみなら未読順を保持。旧 WM pump が通常窓へ Key と Text を各一件配送、CUI は Enter で一行実行"
 limits = "両機種の生成ラッパーと表を使う。ページ権限と fault は fixture。失敗注入後の raw をホストの WM pump に渡す。窓リングとマウスは fixture"
 gates = ["push", "main"]
-mutations = [{ id = "lose_bsd_fkeys", config = "pc98", when = "after_build", replace = "sys/input/input_policy.c", old = "action = KBD_POLICY_ACTION_BSD_SPECIAL;", new = "action = 0;", fail = "public policy ABI or v2 LE mismatch" },
+mutations = [
+    { id = "retain_plain_edit", config = "pc98", when = "after_build", replace = "sys/input/input_policy.c", old = "    legacy_cooked_discard_current();", new = "    /* keep current reader */", fail = "mismatch (probe 113)" },
+    { id = "retain_byte_with_parked_edit", config = "pc98", when = "after_build", replace = "sys/hal/input/legacy_ring.c", old = "void legacy_cooked_discard_current(void) { discard_slots(cooked); }", new = "void legacy_cooked_discard_current(void) { if (!edit) discard_slots(cooked); }", fail = "mismatch (probe 113)" },
+    { id = "retain_fep_composition", config = "pc98", when = "after_build", replace = "sys/input/input_policy.c", old = "    input_ime_discard_composition();", new = "    /* keep old FEP composition */", fail = "mismatch (probe 113)" },
+    { id = "retain_pending_on", config = "pc98", when = "after_build", replace = "sys/input/input_ime_gate.c", old = "    input_ime_action_flush();", new = "    if (!count || actions[head].action != INPUT_IME_ON) input_ime_action_flush();", fail = "mismatch (probe 113)" },
+    { id = "retain_pending_off", config = "pc98", when = "after_build", replace = "sys/input/input_ime_gate.c", old = "    input_ime_action_flush();", new = "    if (!count || actions[head].action != INPUT_IME_OFF) input_ime_action_flush();", fail = "mismatch (probe 113)" },
+    { id = "retain_pending_cancel", config = "pc98", when = "after_build", replace = "sys/input/input_ime_gate.c", old = "    input_ime_action_flush();\n    cancel_owner = cancel_exec_gen = 0;", new = "    input_ime_action_flush();", fail = "mismatch (probe 113)" },
+    { id = "retain_discarded_ime", config = "pc98", when = "after_build", replace = "sys/hal/input/legacy_ring.c", old = "if (p && p->flush_actions) p->flush_actions();", new = "/* retain unread IME actions */", fail = "mismatch (probe 113)" },
+    { id = "action_overtakes_key", config = "link-sh", when = "after_build", replace = "sys/input/input_delivery.c", old = "action_count && (!ordered || input_delivery_action_due())", new = "action_count", fail = "public policy ABI or v2 LE mismatch" },
+    { id = "key_overtakes_action", config = "pc98", when = "after_build", replace = "sys/hal/input/legacy_ring.c", old = "!cooked->count || input_delivery_action_due()", new = "!cooked->count", fail = "public policy ABI or v2 LE mismatch" },
+    { id = "lose_bsd_fkeys", config = "pc98", when = "after_build", replace = "sys/input/input_policy.c", old = "action = KBD_POLICY_ACTION_BSD_SPECIAL;", new = "action = 0;", fail = "public policy ABI or v2 LE mismatch" },
     { id = "keep_interrupt_in_editor", config = "link-sh", when = "after_build", replace = "sys/input/input_policy.c", old = "if (dst.context == INPUT_CONTEXT_LINE_EDIT) action = KBD_POLICY_ACTION_CANCEL_LINE;", new = "if (0) action = KBD_POLICY_ACTION_CANCEL_LINE;", fail = "public policy ABI or v2 LE mismatch" },
     { id = "pc98_reverse_tab", config = "pc98", when = "after_build", replace = "sys/input/input_policy.c", old = "(mask & KM_MOD_ALT) && !(mask & KM_MOD_CTRL)", new = "mask == KM_MOD_ALT", fail = "public policy ABI or v2 LE mismatch" },
     { id = "eat_copy_break", config = "link-sh", when = "after_build", replace = "sys/input/input_policy.c", old = "&& wm_action;", new = "&& action != 0;", fail = "public policy ABI or v2 LE mismatch" },
@@ -2262,7 +2303,7 @@ sources = ["sys/hal/input/input_work.c", "sys/hal/input/input_work.h", "sys/plat
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
 needs = []
-expect = "各機種の起動表から CUI の初回・fallback・再起動は LINE_EDIT+ISIG/ICANON、GUI と子は従来文脈。初回 entry の前景と登録の世代が一致し公開 delivery_set(BYTE) が成功。同期子予約の失敗で親 CR3・heap・syscall・shell lease・AV 前景を保持。正常・fault・STOP・park 回収で同世代の表を復元する"
+expect = "各機種の起動表から CUI の初回・fallback・再起動は LINE_EDIT+ISIG/ICANON、GUI と子は従来文脈。初回 entry の前景と登録の世代が一致し公開 delivery_set(BYTE) が成功。同期子予約の失敗で親 CR3・heap・syscall・shell lease・AV 前景を保持。正常・fault・STOP・park 回収で同世代の表を復元し、組込中の同期子からは親の command_gen に戻る。GUI 切替では実行中の旧 owner を回収する"
 limits = "両 CPU の実 shell loader と lease を通し arch entry を捕捉。VFS・FP・デバイスは fixture"
 gates = ["push", "main"]
 mutations = [{ id = "fdd_running", config = "pc98", when = "after_build", replace = "sys/platform/pc98/kernel_shell_fdd.inc", old = "exec_run_shell(SYS_SHELL_BIN_FDD, 1)", new = "exec_run(SYS_SHELL_BIN_FDD)", fail = "first arch entry or failed reservation" },
@@ -2275,7 +2316,10 @@ mutations = [{ id = "fdd_running", config = "pc98", when = "after_build", replac
     { id = "omit_policy_restore", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_finish.inc", old = "ikm_policy_owner_exit(id, exec_gen);", new = "(void)exec_gen;", fail = "first arch entry or failed reservation" },
     { id = "expose_reserved_owner", config = "pc98", when = "after_build", replace = "sys/input/input_context.c", old = "context_owners[owner].state == OWNER_ACTIVE &&", new = "1 &&", fail = "owner reservation visibility or recovery" },
     { id = "omit_entry_activation", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_entry_commit.inc", old = "input_context_owner_activate(id, is_shell || (!gui_session && !gui));", new = "(void)gui_session;", fail = "first arch entry or failed reservation" },
+    { id = "lose_parent_context", config = "link-sh", when = "after_build", replace = "sys/input/input_context.c", old = "        select_foreground(next);", new = "        select_foreground(next); if (next) context_owners[next].policy.context = INPUT_CONTEXT_RUNNING;", fail = "first arch entry or failed reservation" },
     { id = "omit_park_generation", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_schedule.inc", old = "exec_notify_owned(id, EXEC_KIND_ABORTED, exec_gen);", new = "exec_notify_owned(id, EXEC_KIND_ABORTED, 0);", fail = "first arch entry or failed reservation" },
+    { id = "keep_active_shell_owner", config = "pc98", when = "after_build", replace = "sys/input/input_context.c", old = "    /* Splice every live child", new = "    if (owner == APP_ID_SHELL && entry->policy.command_active) { irq_restore(irq); return -1; }\n    /* Splice every live child", fail = "first arch entry or failed reservation" },
+    { id = "lose_parent_command_gen", config = "link-sh", when = "after_build", replace = "sys/input/input_context.c", old = "        select_foreground(next);", new = "        select_foreground(next); if (next) context_owners[next].policy.command_gen = 0;", fail = "first arch entry or failed reservation" },
     { id = "restore_unstarted_shell", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_finish.inc", old = "if (id != APP_ID_SHELL) exec_restore_context(launcher_id);", new = "exec_restore_context(launcher_id);", fail = "first arch entry or failed reservation" }]
 
 [[check]]
@@ -2346,7 +2390,7 @@ mutations = [{ id = "keep_old_window_tab", config = "pc98", when = "after_build"
 
 [[check]]
 id = "v86_sound_pic"
-spec = { path = "docs/decisions/sound/V86_SOFT86_DESIGN.md", section = "依存順と先に赤にする検査" }
+spec = { path = "docs/decisions/sound/V86_SOFT86_STAGE2_DESIGN.md", section = "実装の分割と変異検査" }
 subsystem = "sound"
 level = "L2"
 sources = ["sys/platform/pc98/legacy/v86_pic.c", "sys/platform/pc98/legacy/v86.c", "sys/platform/pc98/legacy/v86_test16.asm", "sys/platform/pc98/legacy/v86_pic.h", "sys/platform/pc98/legacy/v86_io.c", "tests/support/fm_control.py", "tests/support/fixtures/fm_control/pic.c", "tests/support/fixtures/fm_control/check.h", "tools/ops/kernel_includes.py"]
@@ -2361,7 +2405,8 @@ mutations = [
  { id = "skip_gp_delivery", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "return v86_deliver_pending(frame, V86F_EIP", new = "return 0; return v86_deliver_pending(frame, V86F_EIP", fail = "return after STI successor" },
  { id = "early_pic_commit", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "if (!v86_do_int(frame, vector, ip, cs, flags, sp, ss, 0))", new = "v86_pic_commit(irq); if (!v86_do_int(frame, vector, ip, cs, flags, sp, ss, 0))", fail = "frame fault commit" },
  { id = "ignore_cascade_mask", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_pic.c", old = "if (!eligible(&pic_m, i)) continue;", new = "if (i != ICU_SLAVEID && !eligible(&pic_m, i)) continue;", fail = "cascade mask" },
- { id = "forget_source", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_pic.c", old = "if (soft_sound_sources) v86_pic_request(12);", new = "(void)soft_sound_sources;", fail = "remaining source" }]
+ { id = "rearm_remaining_source", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_pic.c", old = "case V86_PIC_M_CMD:  pic_write_cmd(&pic_m, v);  break;", new = "case V86_PIC_M_CMD: pic_write_cmd(&pic_m, v); if ((v & 0x20) && soft_sound_sources && !(pic_m.isr & (1u << ICU_SLAVEID)) && !(pic_s.isr & 16)) v86_pic_request(12); break;", fail = "remaining B source" },
+ { id = "rearm_slave_last", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_pic.c", old = "case V86_PIC_S_CMD:  pic_write_cmd(&pic_s, v);  break;", new = "case V86_PIC_S_CMD: pic_write_cmd(&pic_s, v); if ((v & 0x20) && soft_sound_sources && !(pic_m.isr & (1u << ICU_SLAVEID)) && !(pic_s.isr & 16)) v86_pic_request(12); break;", fail = "remaining A source" }]
 
 [[check]]
 id = "snd2_fmq_host"
@@ -2380,19 +2425,25 @@ mutations = [
 
 [[check]]
 id = "v86_fm_timer"
-spec = { path = "docs/decisions/sound/V86_SOFT86_DESIGN.md", section = "依存順と先に赤にする検査" }
+spec = { path = "docs/decisions/sound/V86_SOFT86_STAGE2_DESIGN.md", section = "実装の分割と変異検査" }
 subsystem = "sound"
 level = "L2"
-sources = ["sys/platform/pc98/legacy/v86_fm_timer.c", "sys/hal/sound/snd2_fmq.c", "sys/platform/pc98/legacy/v86_fm_timer.h", "sys/hal/sound/snd2_fmq.h", "tests/support/fm_control.py", "tests/support/fixtures/fm_control/timer.c", "tests/support/fixtures/fm_control/check.h", "tools/ops/kernel_includes.py"]
+sources = ["lib/divdi3.c", "sys/platform/pc98/legacy/v86_fm_timer.c", "sys/hal/sound/snd2_fmq.c", "sys/platform/pc98/legacy/v86_fm_timer.h", "sys/hal/sound/snd2_fmq.h", "tests/support/fm_control.py", "tests/support/fixtures/fm_control/timer.c", "tests/support/fixtures/fm_control/check.h", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "固定目標の再開、期限の順序、一命令進行と連続過負荷終了"
+expect = "両タイマの期限・即答・許可、満杯再試行とCSMイベントなし"
 limits = "偽時計による前景制御。実チップの周期・配線・ゲスト遅延は測らない"
 gates = ["push", "main"]
 mutations = [
- { id = "chase_clock", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_fm_timer.c", old = "if (!t->target_valid)", new = "if (1)", fail = "fixed target" },
- { id = "allow_overload", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_fm_timer.c", old = "t->growing_windows >= 2", new = "t->growing_windows > 2", fail = "sustained overload" }]
+ { id = "lose_late_phase", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_fm_timer.c", old = "late : late % reload", new = "late : 0", fail = "expiry boundary" },
+ { id = "delay_new_reload", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_fm_timer.c", old = "if (reg >= 0x24 && reg <= 0x26)", new = "if (reg >= 0x24 && reg <= 0x26 && !(t->mode & (reg == 0x26 ? 2 : 1)))", fail = "expiry boundary" },
+ { id = "input_b_pins", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_fm_timer.c", old = "if (reg == 14)", new = "if (reg == 15 && !(t->ssg[7] & 128)) return 255;\n    if (reg == 14)", fail = "input port B" },
+ { id = "chase_clock", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_fm_timer.c", old = "target + reload - (late < reload ? late : late % reload)", new = "target + reload", fail = "phase" },
+ { id = "start_full", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_fm_timer.c", old = "return -1;", new = "{ t->due[0] = now * 104 + period(t, 0); return -1; }", fail = "full retry" },
+ { id = "csm_enqueue", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_fm_timer.c", old = "u32 reload = period(t, i);", new = "if (!i && (t->mode & 0x80)) snd2_fmq_push(&t->events, 2, 0, 0, 0, now); u32 reload = period(t, i);", fail = "CSM" },
+ { id = "ignore_enable", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_fm_timer.c", old = "t->enable = value & 31", new = "t->enable = 31", fail = "IRQ enable" },
+ { id = "allow_overload", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_fm_timer.c", old = "2u * 768", new = "3u * 768", fail = "sustained overload" }]
 
 [[check]]
 id = "gfx_measure"
@@ -2498,9 +2549,9 @@ mutations = [
     { id = "keep_on_acquire", config = "link-sh", when = "after_build", replace = "sys/hal/input/in2_excl.c", old = "    input_delivery_flush();", new = "    if (!owner) input_delivery_flush();", fail = "USB repeat delivery probe 79" },
     { id = "keep_on_unacquire", config = "pc98", when = "after_build", replace = "sys/hal/input/in2_excl.c", old = "    input_delivery_flush();", new = "    if (owner) input_delivery_flush();", fail = "USB repeat delivery probe 81" },
     { id = "keep_on_reclaim", config = "link-sh", when = "after_build", replace = "sys/hal/input/in2_reclaim.c", old = "    input_work_invalidate_locked();", new = "    (void)0;", fail = "USB repeat delivery probe 83" },
-    { id = "keep_begin", config = "link-sh", when = "after_build", replace = "sys/input/input_context.c", old = "    input_delivery_flush();\n    discard_pending();\n    state->context =", new = "    discard_pending();\n    state->context =", fail = "USB repeat delivery probe 23" },
-    { id = "keep_end", config = "link-sh", when = "after_build", replace = "sys/input/input_context.c", old = "    input_delivery_flush();\n    discard_pending();\n    state->command_gen =", new = "    discard_pending();\n    state->command_gen =", fail = "USB repeat delivery probe 25" },
-    { id = "keep_delivery", config = "pc98", when = "after_build", replace = "sys/input/input_context.c", old = "        input_delivery_flush();\n        context_owners[owner].action_mode", new = "        context_owners[owner].action_mode", fail = "USB repeat delivery probe 27" },
+    { id = "keep_begin", config = "link-sh", when = "after_build", replace = "sys/input/input_context.c", old = "    input_delivery_command_change();\n    discard_pending();\n    state->context =", new = "    discard_pending();\n    state->context =", fail = "USB repeat delivery probe 23" },
+    { id = "keep_end", config = "link-sh", when = "after_build", replace = "sys/input/input_context.c", old = "    input_delivery_command_change();\n    discard_pending();\n    state->command_gen =", new = "    discard_pending();\n    state->command_gen =", fail = "USB repeat delivery probe 25" },
+    { id = "keep_delivery", config = "pc98", when = "after_build", replace = "sys/input/input_context.c", old = "        input_delivery_mode_change(mode, context_owners[owner].policy.context);\n        context_owners[owner].action_mode", new = "        context_owners[owner].action_mode", fail = "USB repeat delivery probe 27" },
     { id = "erase_new_arrival", config = "pc98", when = "after_build", replace = "sys/kern/io_work.c", old = "    running = 0;\n    return calls;", new = "    pending[1] = 0;\n    running = 0;\n    return calls;", fail = "USB repeat delivery probe 15" },
     { id = "v86_entry", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "input_work_invalidate_locked();\n        v86_active = 1;", new = "v86_active = 1;", fail = "USB repeat delivery probe 57" },
     { id = "v86_repeat", config = "pc98", when = "after_build", replace = "sys/hal/input/kbd_merge.c", old = "(legacy_active() || input_work_repeat_locked", new = "(input_work_repeat_locked", fail = "USB repeat delivery probe 58" },
@@ -2679,7 +2730,7 @@ id = "snd2_pi_trace"
 spec = { path = "docs/decisions/sound/V86_SOFT86_DESIGN.md", section = "最初の DOS 聴取の実装と受入" }
 subsystem = "sound"
 level = "L1"
-sources = ["sys/dev/sound/cs4231/pcm_cs4231.c", "sys/dev/sound/cs4231/pcm_hw.c", "sys/hal/sound/snd2_caps.c", "sys/hal/sound/snd2_seg.c", "sys/hal/sound/snd2_stream.c", "sys/hal/sound/snd2_refill_diag.h", "userland/diag/sndl_test.c", "tests/support/fixtures/pcm_route", "tests/support/fixtures/sndl_soft_feed"]
+sources = ["sys/platform/pc98/legacy/v86_pic.c", "sys/platform/pc98/legacy/v86_pic.h", "sys/dev/sound/cs4231/pcm_cs4231.c", "sys/dev/sound/cs4231/pcm_hw.c", "sys/hal/sound/snd2_caps.c", "sys/hal/sound/snd2_seg.c", "sys/hal/sound/snd2_stream.c", "sys/hal/sound/snd2_refill_diag.h", "userland/diag/sndl_test.c", "tests/support/fixtures/pcm_route", "tests/support/fixtures/sndl_soft_feed"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -2687,11 +2738,55 @@ expect = "診断像の PI だけから区間位相と margin の break を読み
 limits = "CS4231 と DMA はホストモデル。NP21/W の位相分布は実走で測る"
 gates = ["push", "main"]
 mutations = [
+ { id = "pi_calls_sound", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_cs4231.c", old = "pcm_hal_advance(PCM_FROM_IRQ);", new = "v86_pic_soft_sound(1); pcm_hal_advance(PCM_FROM_IRQ);", fail = "physical PI set guest IRR" },
+ { id = "pi_calls_request", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_cs4231.c", old = "pcm_hal_advance(PCM_FROM_IRQ);", new = "v86_pic_request(12); pcm_hal_advance(PCM_FROM_IRQ);", fail = "physical PI set guest IRR" },
  { id = "record_tick", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_stream.c", old = "if (from_pi && pi_trace.stream", new = "if (pi_trace.stream", fail = "tick included in PI trace" },
  { id = "block_staged_pi", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_seg.c", old = "!(from_pi && s->written != s->copied)", new = "1", fail = "PI left staged period silent" },
  { id = "single_publish_segment", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_seg.c", old = "--copies == 0", new = "1", fail = "published burst lost its second period" },
  { id = "omit_later_skip", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_stream.c", old = "if (lead > 1) *pi_trace.current", new = "if (0) *pi_trace.current", fail = "margin break outcome" },
  { id = "last_pump_gap", config = "pc98", when = "after_build", replace = "userland/diag/sndl_test.c", old = "if (elapsed > max_pump_us) max_pump_us", new = "max_pump_us", fail = "whole-run maximum pump gap" }]
+
+[[check]]
+id = "input_shell_prompt"
+spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "10.4 実装順と受渡し" }
+subsystem = "input"
+level = "L1"
+sources = ["sys/input/input_context.c", "sys/input/input_delivery.c", "sys/hal/input/legacy_ring.c", "tests/input/input_shell_prompt.py", "sys/platform/pc98/platform_input_caps.h", "sys/platform/powermac/platform_input_caps.h", "userland/lib/input/libos32input_prompt.h", "userland/shell/ui.c", "userland/shell/sh_redraw.inc", "userland/lib/input/libos32input_policy.h", "tests/input/input_shell_policy.py", "tests/support/fixtures/input_policy/prompt.c", "tests/support/fixtures/input_policy/entry.S", "sys/kern/kstring_c.c"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"], ppc = ["link-sh"] }
+needs = []
+expect = "実配送切替をまたぐ Enter・取消・SUB の滞留と、両シェルの prompt で Action 単独・通常キー・取消後の入力・空行と非空行の EOF・待機と拒否を照合する"
+limits = "実配送リングを入力 KAPI に接続した編集ループ。物理キーの変換は input_policy_abi、焦点と独占は input_focus。実機の打鍵から prompt までの受入は別途行う"
+gates = ["push", "main"]
+mutations = [
+    { id = "drop_queued_cancel", config = "link-sh", when = "after_build", replace = "sys/input/input_delivery.c", old = "        legacy_cooked_park();", new = "        action_count = suspended = 0;", fail = "shell prompt mismatch" },
+    { id = "drop_queued_sub", config = "pc98", when = "after_build", replace = "sys/input/input_delivery.c", old = "        legacy_cooked_park();", new = "        action_count = suspended = 0;", fail = "shell prompt mismatch" },
+    { id = "later_key_first", config = "link-sh", when = "after_build", replace = "sys/hal/input/legacy_ring.c", old = "!cooked->count || input_delivery_action_due()", new = "!cooked->count", fail = "shell prompt mismatch" },
+    { id = "block_on_empty", config = "link-sh", when = "after_build", replace = "userland/lib/input/libos32input_prompt.h", old = "rc = api->sys_yield();", new = "return api->kbd_getkey();", fail = "shell prompt mismatch" },
+    { id = "no_cancel", config = "pc98", when = "after_build", replace = "userland/shell/ui.c", old = "key = 0x1b;", new = "continue;", fail = "shell prompt mismatch" },
+    { id = "immediate_sub", config = "pc98", when = "after_build", replace = "userland/lib/input/libos32input_prompt.h", old = "if (empty) confirm = event.value;", new = "if (empty) return INPUT_POLICY_ACTION_KEY + KBD_POLICY_ACTION_EOF_INPUT;", fail = "shell prompt mismatch" },
+    { id = "nonempty_eof", config = "link-sh", when = "after_build", replace = "userland/shell/ui.c", old = "eof = !cmd_len && !cmd_dropped;", new = "eof = 1;", fail = "shell prompt mismatch" }
+]
+
+[[check]]
+id = "input_shell_policy"
+spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "10.4 実装順と受渡し" }
+subsystem = "input"
+level = "L1"
+sources = ["userland/shell/sh_policy.inc", "userland/shell/main.c", "userland/shell/sh_exec.inc", "userland/lib/input/libos32input_policy.h", "sys/kern/kstring_c.c", "userland/shell/sh_args.inc", "userland/shell/sh_launch.inc", "userland/shell/sh_pipe.inc", "tests/support/fixtures/input_policy/include/string.h", "tests/support/fixtures/input_policy/include/stdio.h", "tests/support/fixtures/input_policy/shell.c", "tests/support/fixtures/input_policy/entry.S"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"], ppc = ["link-sh"] }
+needs = []
+expect = "組込の前後に begin/end が各一回。明示・暗黙 source の各行は同世代。入れ子の rshell は待機中に世代を閉じ、遠隔組込を個別に囲む。拒否時の診断・失敗と NOSYS の旧入力を照合する"
+limits = "共通 dispatch の記録用 provider。同期子の exec_run 直後の親文脈は input_exec_entry が実ローダで照合する"
+gates = ["push", "main"]
+mutations = [
+    { id = "bypass_builtin", config = "pc98", when = "after_build", replace = "userland/shell/sh_exec.inc", old = "return sh_run_builtin(g_cmds[j].handler, argc, argv);", new = "return g_cmds[j].handler(argc, argv);", fail = "shell policy dispatch mismatch" },
+    { id = "skip_end", config = "pc98", when = "after_build", replace = "userland/shell/sh_policy.inc", old = "rc = input_policy_command_end(g_api);\n        sh_command_active = 0;", new = "rc = 0;\n        sh_command_active = 0;", fail = "shell policy dispatch mismatch" },
+    { id = "keep_outer_remote_generation", config = "pc98", when = "after_build", replace = "userland/shell/sh_policy.inc", old = "if (!sh_command_active) return handler(argc, argv);", new = "return handler(argc, argv);", fail = "shell policy dispatch mismatch" },
+    { id = "unwrapped_script", config = "link-sh", when = "after_build", replace = "userland/shell/sh_exec.inc", old = "argv = source_args;", new = "return script_source_file(source_args[1]);", fail = "shell policy dispatch mismatch" },
+    { id = "ignore_begin_error", config = "link-sh", when = "after_build", replace = "userland/shell/sh_policy.inc", old = "if (!rc) {", new = "if (1) {", fail = "shell policy dispatch mismatch" }
+]
 
 [[check]]
 id = "input_policy_wrapper"
@@ -2748,6 +2843,34 @@ mutations = [
 ]
 
 [[check]]
+id = "ppc_cpu"
+ppc_seconds = { core = 32 }
+spec = { path = "docs/decisions/ppc/PPC_7400_DESIGN.md", section = "6. 受入・試験・変異" }
+subsystem = "system"
+level = "L1"
+sources = ["sys/arch/ppc/cpu_family.h", "sys/arch/ppc/ppc_oea.h", "sys/arch/ppc/cpu_7400.c", "sys/arch/ppc/kernel_cpu.c", "sys/arch/ppc/cpu_setup.c", "sys/arch/ppc/cpu_setup_7400.c", "sys/platform/powermac/kboot_detach.h", "sys/platform/powermac/kernel_boot.c", "sys/arch/ppc/kernel_dec.c", "sys/arch/ppc/kernel_hpt.c", "tests/support/fixtures/ppc_cpu"]
+environment = "linux-ppc-cross"
+arch = { ppc = ["core"] }
+needs = []
+expect = "新ペアの PVR、BAT、HID0 と旧ペアの SPR・同期順が設計に一致"
+limits = "特権命令をホストで置換。起動はゲストで確認"
+gates = ["push", "main"]
+mutations = [
+ { id = "ppc_cpu_standalone_bats", config = "core", when = "after_build", replace = "sys/arch/ppc/cpu_setup_7400.c", old = "ppc_bat_reset(4);", new = "ppc_bat_reset(8);", fail = "new SPR trace" },
+ { id = "ppc_cpu_revision", config = "core", when = "after_build", replace = "sys/arch/ppc/cpu_family.h", old = "version == PPC_PVR_7410", new = "raw == 0x800c1104", fail = "new CPU classification or HID0" },
+ { id = "ppc_cpu_unknown", config = "core", when = "after_build", replace = "sys/arch/ppc/cpu_family.h", old = "return PPC_UNKNOWN;", new = "return PPC_7400_PAIR;", fail = "new CPU classification or HID0" },
+ { id = "ppc_cpu_dbat3", config = "core", when = "after_build", replace = "sys/arch/ppc/cpu_7400.c", old = "CPU_SPR(PPC_SPR_DBAT3U, 0);", new = "/* omitted */", fail = "new SPR trace" },
+ { id = "ppc_cpu_doze", config = "core", when = "after_build", replace = "sys/arch/ppc/cpu_7400.c", old = "0x00800000", new = "0", fail = "new CPU classification or HID0" },
+ { id = "ppc_cpu_bypass_detach", config = "core", when = "after_build", replace = "sys/platform/powermac/kernel_boot.c", old = "pm_kboot_detach(info);", new = "pm_kernel_takeover(info);", fail = "new CPU classification or HID0" },
+ { id = "ppc_cpu_detach", config = "core", when = "after_build", replace = "sys/platform/powermac/kboot_detach.h", old = "ppc_7400_stream_stop();", new = "(void)0;", fail = "new SPR trace" },
+ { id = "ppc_cpu_idle", config = "core", when = "after_build", replace = "sys/arch/ppc/kernel_dec.c", old = "ppc_7400_stream_stop();", new = "(void)0;", fail = "new SPR trace" },
+ { id = "ppc_cpu_tlbsync", config = "core", when = "after_build", replace = "sys/arch/ppc/kernel_hpt.c", old = "ppc_7400_stream_stop();\n    ppc_tlbsync();", new = "ppc_tlbsync();\n    ppc_7400_stream_stop();", fail = "new SPR trace" },
+ { id = "ppc_cpu_stream_order", config = "core", when = "after_build", replace = "sys/arch/ppc/cpu_7400.c", old = "CPU_DSSALL();", new = "ppc_sync(); CPU_DSSALL();", fail = "new SPR trace" },
+ { id = "ppc_cpu_old_sync", config = "core", when = "after_build", replace = "sys/arch/ppc/kernel_cpu.c", old = "CPU_DSSALL();", new = "ppc_sync(); CPU_DSSALL();", fail = "old SPR trace" },
+ { id = "ppc_cpu_old_object", config = "core", when = "after_build", replace = "sys/arch/ppc/kernel_cpu.c", old = "hid &= ~PPC_HID_NAP; /* 7450:", new = "hid &= ~(PPC_HID_NAP | 1); /* 7450:", fail = "stage A object mismatch kernel_cpu.o" },
+]
+
+[[check]]
 id = "hdprep_args"
 spec = { path = "docs/decisions/fs/HDPREP_DRIVE_DESIGN.md", section = "利用者の書式" }
 subsystem = "fs"
@@ -2796,4 +2919,38 @@ gates = ["push", "main"]
 mutations = [
     { id = "hdprep_live_geometry", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_hdprep.c", old = "geometry->table_heads = info.heads;\n        geometry->table_spt = info.sectors;", new = "geometry->table_heads = hg.ata_def_heads;\n        geometry->table_spt = hg.ata_def_spt;", fail = "PC-98 table round trip mismatch" },
     { id = "hdprep_current_geometry", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_hdprep.c", old = "geometry->table_heads = info.heads;\n        geometry->table_spt = info.sectors;", new = "geometry->table_heads = hg.ata_cur_heads;\n        geometry->table_spt = hg.ata_cur_spt;", fail = "PC-98 table round trip mismatch" },
+]
+[[check]]
+id = "ppc_boot_750"
+ppc_seconds = { core = 31, powermac = 80 }
+spec = { path = "docs/decisions/ppc/PPC_7400_DESIGN.md", section = "6. 受入・試験・変異" }
+subsystem = "system"
+level = "L4"
+sources = ["make:all", "make:iso", "tests/support/media.py", "tests/support/ppc_vm.py", "sys/platform/powermac/kernel_boot.c", "sys/arch/ppc/cpu_family.h"]
+environment = "qemu-ppc"
+arch = { ppc = ["core", "powermac"] }
+needs = []
+expect = "750 は製品の入口で FAIL:KB:CPU を1行だけ出して停止し、TAKEOVER を出さない"
+limits = "mac99 TCG、OF シリアル、40秒"
+gates = ["push", "main"]
+mutations = [
+ { id = "boot_skip_cpu_guard", config = "core", when = "after_build", replace = "sys/platform/powermac/kernel_boot.c", old = "if (ppc_family_of(ppc_mfpvr()) == PPC_UNKNOWN)", new = "if (0)", fail = "750 passed CPU guard" },
+ { id = "boot_unknown_as_7400", config = "powermac", when = "after_build", replace = "sys/arch/ppc/cpu_family.h", old = "return PPC_UNKNOWN;", new = "return PPC_7400_PAIR;", fail = "750 passed CPU guard" },
+]
+
+[[check]]
+id = "ppc_configured_nap"
+ppc_seconds = { powermac = 90 }
+spec = { path = "docs/decisions/ppc/PPC_7400_DESIGN.md", section = "6. 受入・試験・変異" }
+subsystem = "system"
+level = "L4"
+sources = ["make:all", "make:iso", "tests/support/media.py", "tests/support/ppc_vm.py", "tests/system/ppc_boot.py", "build/ppc-ram-root.json", "sys/platform/powermac/machcfg.c", "sys/kern/machcfg.c", "sys/kern/machcfg_root.c", "sys/platform/powermac/ppc_kernel.c", "sys/arch/ppc/kernel_cpu.c"]
+environment = "qemu-ppc"
+arch = { ppc = ["powermac"] }
+needs = []
+expect = "同じ nap=1 の像で 7400・7410 は nap=0/n-a と DOZE、7450 は nap=1/file と NAP"
+limits = "mac99 TCG の設定と HID0 の観測"
+gates = ["push", "main"]
+mutations = [
+ { id = "configured_accept_nap", config = "powermac", when = "after_build", replace = "sys/platform/powermac/machcfg.c", old = "*out = (struct machcfg_seed){{0, 0, 0}, 0};", new = "*out = (struct machcfg_seed){{0, 0, 0}, 1};", fail = "7400: configured NAP mismatch" },
 ]

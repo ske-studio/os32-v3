@@ -20,7 +20,7 @@ def verify(config):
         fixture = Path("tests/support/fixtures/pcm_route")
         subprocess.run(["gcc", *flags, "-DSND2_REFILL_DIAG", "-I" + str(fixture),
                         *include_flags(ROOT), fixture / "pi_trace.c", codec / "pcm_cs4231_math.c",
-                        codec / "pcm_hw.c", *[f"sys/hal/sound/snd2_{name}.c" for name in
+                        "sys/platform/pc98/legacy/v86_pic.c", codec / "pcm_hw.c", *[f"sys/hal/sound/snd2_{name}.c" for name in
                         ("reg", "caps", "stream", "seg", "stg")], "-o", exe], check=True)
         subprocess.run(["qemu-x86_64", exe], check=True)
         cross = Path(os.environ["CROSS_DIR"]) / "bin/i386-elf-gcc"

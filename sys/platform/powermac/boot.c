@@ -1,5 +1,6 @@
 /* Independent ppc-boot: firmware owns console and mapping until the direct
  * ESCC phase. No firmware call is made after successful direct output. */
+#include "cpu_family.h"
 #include "arch_io.h"
 #include "ofw.h"
 #include "rh_observe.h"
@@ -33,6 +34,11 @@ void powermac_boot(ppc_ci ci)
     if (rc) {
         if (rc == -2) fail(e.out,"environment",rc);
         ofw_exit();
+        ppc_stop();
+    }
+    if (ppc_family_of(ppc_mfpvr()) == PPC_UNKNOWN) {
+        static const char cpu[] = "FAIL:KB:CPU\r\n";
+        ofw_write(e.out,cpu,sizeof(cpu)-1);
         ppc_stop();
     }
     pm_rh_of_mark(0);

@@ -1,3 +1,4 @@
+#include "cpu_family.h"
 #include "ppc_pmap.h"
 #include "rh_observe.h"
 #include "ppc_frame.h"
@@ -56,7 +57,8 @@ void pm_mmu_start(const struct pm_boot_info *info)
             if (ppc_pmap_enter(PM_RH_FB_ALIAS + off,
                     (fb->pa & PPC_PAGE_MASK) + off, PPC_ATTR_IO_RW)) ppc_stop();
     ppc_select_context(ppc_current_context());
-    arch_mmu_enable();
+    if (ppc_family_of(ppc_mfpvr()) == PPC_7400_PAIR) ppc_7400_mmu_enable();
+    else arch_mmu_enable();
     pm_rh_bind(fb->bytes ? PM_RH_FB_ALIAS + offset : 0);
     pm_rh_stage(1);
     pm_mmu_console_bind(info->escc_pa);

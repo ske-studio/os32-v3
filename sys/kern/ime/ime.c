@@ -60,7 +60,6 @@ FepStore *ime_current_store(void) { return &g_ime.store; }
 
 static int g_ime_reader_owner;
 static int g_ime_cui_redraw;
-static void ime_cancel_input(void);
 
 static void ime_publish_state(void)
 {
@@ -456,7 +455,7 @@ retry:
 
 /* Cancel an input target's composition, without committing candidates.
  * Dictionary/mode stay available for the next reader. */
-static void ime_cancel_input(void)
+void ime_cancel_input(void)
 {
     candlist_clear();
     g_ime.state = IME_ST_INPUT;

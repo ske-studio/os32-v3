@@ -1,0 +1,133 @@
+product
+mfpvr 80000201
+mfhid0 01200000
+dssall
+sync
+mthid0 04200000
+sync
+isync
+mtspr 528 00000000
+mtspr 530 00000000
+mtspr 532 00000000
+mtspr 534 00000000
+mtspr 536 00000000
+mtspr 538 00000000
+mtspr 540 00000000
+mtspr 542 00000000
+sync
+isync
+mfhid0 04200000
+sync
+mthid0 04100000
+sync
+isync
+sync
+mtsr 0 20000010
+mtsr 1 20000011
+mtsr 2 20000012
+mtsr 3 20000013
+mtsr 4 20000014
+mtsr 5 20000015
+mtsr 6 20000016
+mtsr 7 20000017
+mtsr 8 20000018
+mtsr 9 20000019
+mtsr 10 2000001a
+mtsr 11 2000001b
+mtsr 12 2000001c
+mtsr 13 2000001d
+mtsr 14 2000001e
+mtsr 15 2000001f
+sync
+isync
+ppc_tlb_flush_all
+sync
+mtspr 25 0020000f
+sync
+isync
+ppc_tlb_flush_all
+mfhid0 04100000
+sync
+mthid0 04100000
+sync
+isync
+mfhid0 04100000
+sync
+mthid0 04500000
+sync
+isync
+standalone
+mfpvr 80000201
+mfhid0 01200000
+ppc_bat_reset 4
+ppc_bat_set 0 00000012 00001ffe
+mthid0 010000bc
+sync
+isync
+product
+mfpvr 80010302
+mfhid0 01200000
+dssall
+sync
+mthid0 04a00100
+sync
+isync
+mtspr 528 00000000
+mtspr 530 00000000
+mtspr 532 00000000
+mtspr 534 00000000
+mtspr 536 00000000
+mtspr 538 00000000
+mtspr 540 00000000
+mtspr 542 00000000
+mtspr 560 00000000
+mtspr 562 00000000
+mtspr 564 00000000
+mtspr 566 00000000
+mtspr 568 00000000
+mtspr 570 00000000
+mtspr 572 00000000
+mtspr 574 00000000
+sync
+isync
+mfhid0 04a00100
+sync
+mthid0 04d00100
+sync
+isync
+sync
+mtsr 0 20000010
+mtsr 1 20000011
+mtsr 2 20000012
+mtsr 3 20000013
+mtsr 4 20000014
+mtsr 5 20000015
+mtsr 6 20000016
+mtsr 7 20000017
+mtsr 8 20000018
+mtsr 9 20000019
+mtsr 10 2000001a
+mtsr 11 2000001b
+mtsr 12 2000001c
+mtsr 13 2000001d
+mtsr 14 2000001e
+mtsr 15 2000001f
+sync
+isync
+ppc_tlb_flush_all
+sync
+mtspr 25 0020000f
+sync
+isync
+ppc_tlb_flush_all
+standalone
+mfpvr 80010302
+mfhid0 01200000
+mthid0 01a00100
+sync
+isync
+ppc_bat_reset 8
+ppc_bat_set 0 00000012 00001ffe
+mthid0 018001bc
+sync
+isync

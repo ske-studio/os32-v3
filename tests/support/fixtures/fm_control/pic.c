@@ -18,6 +18,7 @@ __attribute__((section(".ivt"), used, retain))
 static const u16 guest_ivt[512] = {[0x14 * 2] = 16, [0x14 * 2 + 1] = 0x3000};
 struct kdebug kdebug;
 int v86_gp_handler(u32 *frame);
+int v86_soft_in(u16 port, u8 *value) { return 0; }
 int v86_soft_out(u16 port, u8 val) { return 0; }
 int v86_bios_is_hle(u32 vector) { return 0; }
 void v86_bios_dispatch(u32 *frame, u32 vector) {}
@@ -82,13 +83,16 @@ static void pic(void)
     v86_pic_out(V86_PIC_S_CMD, 0x64);
     check(v86_pic_candidate(&v) < 0, "partial EOI");
     v86_pic_out(V86_PIC_M_CMD, 0x67);
-    check(v86_pic_candidate(&v) == 12, "remaining source");
+    check(v86_pic_candidate(&v) < 0, "remaining B source");
+    v86_pic_soft_sound(0);
+    v86_pic_soft_sound(3);
+    check(v86_pic_candidate(&v) == 12, "new rising edge");
     v86_pic_commit(12);
+    v86_pic_soft_sound(1);
     v86_pic_out(V86_PIC_M_CMD, 0x67);
     check(v86_pic_candidate(&v) < 0, "partial master EOI");
-    v86_pic_soft_sound(0);
     v86_pic_out(V86_PIC_S_CMD, 0x64);
-    check(v86_pic_candidate(&v) < 0, "cleared source");
+    check(v86_pic_candidate(&v) < 0, "remaining A source");
 }
 static void auto_eoi(void)
 {
