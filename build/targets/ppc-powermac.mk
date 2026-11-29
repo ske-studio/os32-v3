@@ -416,11 +416,14 @@ $(ROOT_BINS) $(KB_ROOT_SHELL) $(KB_INSTALLERS): kb-user
 endif
 
 ifeq ($(IMAGE),powermac)
+ifeq ($(PPC_FD_PROFILE),1)
+$(KB_OUT)/sys/platform/powermac/ver_backend.o $(KB_OUT)/sys/platform/powermac/ppc_kernel.o: private KB_TU_FLAGS += -DPPC_FD_PROFILE=1
+endif
 PPC_FD_OUT ?= $(KB_OUT)-fd
 .PHONY: fd-media
 fd-media:
 	$(MAKE) IMAGE=powermac KB_OUT=$(PPC_FD_OUT) KB_SH_OUT=$(PPC_FD_OUT)/user \
-	  FEATURE_SQLITE=0 FEATURE_FEP=0 FEATURE_KDEBUG=0 KB_ROOT_FEP= \
+	  PPC_FD_PROFILE=1 FEATURE_SQLITE=0 FEATURE_FEP=0 FEATURE_KDEBUG=0 KB_ROOT_FEP= \
 	  ROOT_MANIFEST=build/ppc-fd-root.json PPC_SYSTEM_CFG=assets/ppc-fd-system.cfg \
 	  kernel $(PPC_FD_OUT)/fd.iso
 

@@ -3449,3 +3449,20 @@ limits = "mac99 TCG、物理 CD と異なる ISO を持つローカル UDP peer"
 gates = ["push", "main"]
 mutations = [
  { id = "old_iso", config = "link-sh", when = "after_build", replace = "tools/host_sfs_link.py", old = '{"install": iso}', new = '{"install": "build/out/netcd/boot.iso"}', fail = "wrong mounted medium" }]
+
+[[check]]
+id = "ppc_fd_boot"
+ppc_seconds = { powermac = 250 }
+spec = { path = "docs/decisions/ppc/PPC_FD_BOOT_DESIGN.md", section = "6. サイズと起動受入" }
+subsystem = "system"
+level = "L4"
+sources = ["make:iso", "build/targets/ppc-powermac.mk", "sys/platform/powermac/of_loader.c", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/ver_backend.c", "userland/shell/cmd_sys.c", "tests/support/ppc_vm.py", "tests/support/ppc_peer.py", "tests/system/ppc_product_rshell.py", "tests/infra/ppc_fd_media.py"]
+environment = "qemu-ppc-net"
+arch = { ppc = ["powermac"] }
+needs = []
+expect = "両 CPU の CD ローダ・KBOOT 地図・ROOT・FD サービス表示・host CD 内容一致、reboot 後の firmware・ローダ・新 READY・ver"
+limits = "mac99 TCG、各 CPU 210 秒、実機の OF 網起動は対象外"
+gates = ["push", "main"]
+mutations = [
+ { id = "direct_cd", config = "powermac", when = "after_build", replace = "tests/system/ppc_fd_boot.py", old = 'BOOT_FILE = "LOADER.ELF"', new = 'BOOT_FILE = "PPCKERN.ELF"', fail = "missing CD loader to KBOOT ROOT" },
+ { id = "no_reset", config = "powermac", when = "after_build", replace = "userland/shell/cmd_sys.c", old = "    g_api->sys_reboot();", new = "    /* acknowledge without resetting */", fail = "missing firmware restart" }]

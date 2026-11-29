@@ -236,15 +236,7 @@ static int hdd_root_ready;
 #endif
 #endif
 
-#if KBOOT_SHELL_LAYOUT_DIAG
-#include "ppc_pd.h"
-
-static u32 layout_read(u32 pa, void *unused)
-{
-    (void)unused;
-    return *(const u32 *)P2V(pa);
-}
-
+#if PPC_FD_PROFILE || KBOOT_SHELL_LAYOUT_DIAG
 static void report_regions(const char *name, const struct pm_regions *regions)
 {
     for (unsigned i = 0; i < regions->count; i++) {
@@ -252,6 +244,17 @@ static void report_regions(const char *name, const struct pm_regions *regions)
         kprintf(KBOOT_ATTR, "KBOOT OF-RANGE %s %u %u\r\n",
                 name, r->start, r->start + r->size);
     }
+}
+
+#endif
+
+#if KBOOT_SHELL_LAYOUT_DIAG
+#include "ppc_pd.h"
+
+static u32 layout_read(u32 pa, void *unused)
+{
+    (void)unused;
+    return *(const u32 *)P2V(pa);
 }
 
 static void shell_layout_report(const struct pm_kboot_info *info)
@@ -308,6 +311,12 @@ void platform_boot_machine(void)
 
     unsigned long long ram = 0;
     for (u32 i = 0; i < info->ram.count; i++) ram += info->ram.v[i].size;
+#if PPC_FD_PROFILE
+    report_regions("reg", &info->ram);
+    report_regions("available", &info->available);
+    kprintf(KBOOT_ATTR, "KBOOT FD resident=%u frame=%u hpt=%u\r\n",
+            (u32)&__kernel_resident_end, info->root_frame_bytes, info->hpt_pa);
+#endif
     pm_report_handoff(info, (u32)ram, arch_mmu_current_root(), bat_valid());
 
     /* Common mm: allocator/ledger, shared region, kernel heap (x86 order of
@@ -610,7 +619,7 @@ void platform_boot_run(void)
 {
 #if KBOOT_SH
     if (root_ready) {
-#if OS32_HOOK_KAPI_DB
+#if OS32_HOOK_KAPI_DB && !PPC_FD_PROFILE
         /* Keep SQLite boot diagnostics on the registered log streams. */
         int sql_rc = sqlite_static_boot();
         kprintf(KBOOT_ATTR, "[sqlite] static rc=%d\n", sql_rc);

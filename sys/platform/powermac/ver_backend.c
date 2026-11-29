@@ -1,4 +1,7 @@
 #include "platform_ver.h"
+#if PPC_FD_PROFILE
+#include "kapi_table.h"
+#endif
 #include "mpic.h"
 #include "ppc_trap.h"
 #include "config.h"
@@ -14,6 +17,12 @@ void pm_ver_note_pvr(u32 pvr)
 
 static void pm_ver_collect(VerSnapshot *s)
 {
+#if PPC_FD_PROFILE
+    /* Read the installed diagnostic slot. A published DB provider returns
+     * SQLITE_MISUSE for an invalid handle, the absent provider returns NOSYS. */
+    s->services.public = ppc_kapi_table.db_error_code &&
+                         ppc_kapi_table.db_error_code(-2) != OS32_ERR_NOSYS;
+#endif
     s->pvr = saved_pvr;
     s->pvr_valid = pvr_valid;
     s->mpic_sources = pm_mpic_source_count();
@@ -60,7 +69,15 @@ static void pm_ver_image(const VerSnapshot *s, OS32_VerInfo *out)
     ver_number(&b, s->boot.image_crc, HEX32_DIGITS);
     ver_text(&b, " (");
     ver_number(&b, s->boot.image_size, 0);
+#if PPC_FD_PROFILE
+    ver_text(&b, " bytes, FD loader)");
+    ver_end(&b);
+    b = ver_line(out, OS32_VER_IDENTITY | OS32_VER_INDENT, "services");
+    ver_text(&b, s->services.public ? "SQLITE_ONLY public=" : "MINIMAL public=");
+    ver_number(&b, s->services.public, 0);
+#else
     ver_text(&b, " bytes)");
+#endif
     ver_end(&b);
 }
 

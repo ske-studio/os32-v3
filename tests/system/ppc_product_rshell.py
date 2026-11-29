@@ -29,19 +29,19 @@ def ready_before(events, boot_id, generation, cli_start):
     raise Failure("missing cui READY")
 
 
-def command(op, line, directory):
+def command(op, line, directory, label=None):
     addr, port = op.socket.listener.getsockname()
     argv = [sys.executable, "-B", "tools/rshell.py", "--endpoint", f"{addr}:{port}",
             "--transport", "lan", "--timeout", "25", "cmd", line]
-    with (directory / (line + ".stdout")).open("wb") as out, (
-            directory / (line + ".stderr")).open("wb") as err:
+    with (directory / ((label or line) + ".stdout")).open("wb") as out, (
+            directory / ((label or line) + ".stderr")).open("wb") as err:
         with subprocess.Popen(argv, stdout=out, stderr=err) as proc:
             try:
                 op.wait(lambda: proc.poll() is not None, time.monotonic() + 35, "CLI timeout")
             finally:
                 if proc.poll() is None:
                     proc.kill()
-    return proc.returncode, (directory / (line + ".stdout")).read_bytes()
+    return proc.returncode, (directory / ((label or line) + ".stdout")).read_bytes()
 
 
 def boot(cpu, prefix, iso, metadata):
