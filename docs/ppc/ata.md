@@ -260,6 +260,8 @@ IDE 構成の常駐 CUI は `hdprep` を登録し、ISO は `/sbin/install.bin` 
 APM 用に LBA 1 から 63 sector、次に起動 HFS 用に 8 MiB を予約し、その後に
 指定サイズと空き容量に収まる ext2 を置く。
 
+既存の OS32 root 区画を作り直す場合は、書込み許可のある端末で対象 HD の全マウントを解除し、`format N` を実行する。N は物理 ATA unit 0〜3。起動ルートなら別媒体から起動する。マウント中は EXT2_ERR_BUSY (-17) で終了する。
+
 カーネルは確認後に元表と媒体識別を再読し、予約世代・owner・raw unit・ext2
 の開始と全長が揃った要求だけを formatter に渡す。既存 APM の場合は変更する
 entry を保存し、rescan と完了時に保存区画を含む表全体を検読する。公開前の

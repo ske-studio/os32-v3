@@ -29,8 +29,8 @@ OS32カーネルは内蔵シェルを持たず、起動時に外部プログラ�
 | `reboot` | `reboot` | システム再起動 |
 | `dev` / `df` | `dev` | ブロック・キャラクタデバイス一覧 |
 | `ide` | `ide [0-3]` | IDEドライブのCH/S・LBA情報 |
-| `format` | `format DRIVE [SECTORS]`。DRIVE は 0〜3 または lo0〜lo3。SECTORS は正の 32 ビット符号なし十進数、省略時 2880。不正な引数は使い方を表示して書き込み前に戻る | 区画表 (LBA 1、PC-98 標準配置) の OS32 区画に ext2 を作る。区画が無ければ断る (KAPI v64 以降、以前は LBA 1088 を仮定した)。長さは区画と群上限で頭打ち。HD は書込み許可のある端末から実行する。対象を別名も含めて umount するまで BUSY |
-| `hdprep` | `hdprep [MB]` | **空の** hd0 (= BIOS DA 80h) に OS32 の一時置き場 (ext2、8〜256MiB、既定 256) を作る。BIOS 幾何・BX=512・LBA か現在の CHS・LBA 1 に区画項目が無い・LBA 0 に 55AA が無い・hd0 がルートでない、を全部見てから表示と `yes` の入力 → 探りの書き込み → `ext2_format_at` → 区画表を書いて読み戻し → `/hd0` にマウントして確認。後半の失敗は `INCOMPLETE`。KAPI v64 (TASK_HDD_INSTALL (アーカイブ: `docs/archive/realhw_v21/TASK_HDD_INSTALL.md`) 段 1) |
+| `format` | `format DRIVE [SECTORS]`。DRIVE は 0〜3 または lo0〜lo3。SECTORS は正の 32 ビット符号なし十進数、省略時 2880。不正な引数は使い方を表示して書き込み前に戻る | HD は書込み許可のある端末で、対象の全マウントを解除して実行する。既存の OS32 区画先頭に ext2 を作る (区画が無ければ断る。長さは区画長と群上限で頭打ち)。loop は losetup で装着した像に作る。対象がマウント中なら EXT2_ERR_BUSY (-17)。 |
+| `hdprep` | `hdprep [MB]` | HDD に ext2 の一時置き場を作る (8〜256 MiB、既定 256)。PC-98 は空の hd0 固定、PowerMac は ATA unit 0〜3 中の HDD 1 台を自動選択。対象と範囲を見て `yes` で進む。詳しくは `help hdprep`。 |
 | `os32gui` | `os32gui [on\|off]` | GUI シェル (/bin/gshell.bin) へ切り替え / 起動時 GUI の既定を `/etc/system.cfg` に書く (GUI v1.1 K4) |
 | `gfxmode` | `gfxmode pc98\|pegc\|cirrus\|auto` | 次回起動のグラフィクスバックエンドを `/etc/system.cfg` の `GFX=` に書く (GUI v1.1 H2b) |
 | `kdebug` | `kdebug [on\|off]` | 設定値と部品の実状態を表示 / 次回起動の `KDEBUG=1`・`0` を `/etc/system.cfg` に書く (KAPI v75) |
@@ -133,7 +133,7 @@ CTRL+STOP・fault は既存の owner 回収から退場する。
 
 | コマンド | 書式 | 説明 |
 |---------|------|------|
-| `losetup` | `losetup <path> <slot> \| -d <slot> \| -l` | ループデバイス管理 (ディスクイメージをブロックデバイスとして接続) |
+| `losetup` | `losetup <path> <slot> \| -d <slot> \| -l [slot]` | スロット 0〜3 に既存の像を装着する。使用例は `help losetup`。 |
 | `dd` | `dd <dev> lba=N count=M [file=PATH]` | ブロックデバイスのセクタ読み出し |
 | `export` | `export VAR=VALUE` | 環境変数の設定 |
 
