@@ -2941,7 +2941,7 @@ mutations = [
 
 [[check]]
 id = "ppc_product_rshell"
-ppc_seconds = { powermac = 180 }
+ppc_seconds = { powermac = 121 }
 spec = { path = "docs/decisions/ppc/PPC_ALIGN_B04_DESIGN.md", section = "段 1 製品 rshell の受入" }
 subsystem = "system"
 level = "L4"
