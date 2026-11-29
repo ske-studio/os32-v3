@@ -1,6 +1,6 @@
 # HSYNC-SAMESIZE 設計票（r4・確定）
 
-> 状態: **確定 (2026-11-29、sol 3 回で確定可)** — 実装はユーザーの決裁 §7 の 2 件 (案 A の採否・完成木の運用) の後。台帳 [DEFERRED_TESTS](../../tasks/DEFERRED_TESTS.md) の HSYNC-SAMESIZE。費用は Ra266 の LAN の実測 (ユーザー 2026-11-29「シリアルの記録を消してLANの実測に」)。
+> 状態: **確定 (2026-11-29、sol 3 回で確定可)** — ユーザーの決裁 §7 の 2 件は U43 (2026-11-29) で案 A・完成木の運用に決まった — 実装に進む。台帳 [DEFERRED_TESTS](../../tasks/DEFERRED_TESTS.md) の HSYNC-SAMESIZE。費用は Ra266 の LAN の実測 (ユーザー 2026-11-29「シリアルの記録を消してLANの実測に」)。
 
 ## r3 → r4 の変更点
 
