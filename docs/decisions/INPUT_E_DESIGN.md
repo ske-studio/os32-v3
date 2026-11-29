@@ -30,7 +30,9 @@ TASK_INPUT_HAL の冒頭・状態表は古い。依頼時点の進捗は A0z・6
 
 新規 sys/arch/x86/input_interrupt.c と sys/arch/ppc/input_interrupt.c は CPU 所属。HAL 中心期の入力判定は共通に保ち、CPU 固有の復帰・協調安全点への接続を arch に置く。ownership.mk で所有・コンパイル対象を宣言し、src_owner・build_sources・include_layers・link_layers で検査する。
 E-x2/3 は同一候補で揃える。x86 の IRQ1 は EOI・V86 反射後のユーザー復帰点、syscall は wrap の外で処理する。IRQ は要求・表示世代の記録だけを行い、資源回収や handler の強制脱出は行わない。
-常駐 ls の表示 callback は要求を採取せず、VFS の列挙ループが組込の中断印を非消費で照会する。列挙側がディレクトリを閉じてからシェルが exec_cmd_interrupted() で採取し、後続パスを開始せずに戻る。cp・recv・push と別 FS への mv は転送中と両 FD の close 後に中断を確認し、途中の宛先を削除する。別 FS への mv はさらに転送バイト数を元と先のサイズに照合し、元を unlink する直前にも中断を確認する。
+常駐 ls の表示 callback は要求を採取せず、VFS の列挙ループが組込の中断印を非消費で照会する。列挙側がディレクトリを閉じてからシェルが exec_cmd_interrupted() で採取し、後続パスを開始せずに戻る。ext2 はサイズ取得の後、表示 callback を呼ぶ直前にも同じ中断印を照会する。
+
+cp・recv・push と別 FS への mv は、既存の宛先と同じディレクトリで stat が不存在を返した 8.3 の作業名に書く。両 FD を閉じて転送バイト数を元と作業ファイルのサイズに照合し、中断がなければ rename で公開する。ext2 と SerialFS のホストは既存名を置換できる。新規宛先は stat で不存在を確かめた名前自体を作業名とし、rename のない RAMFS でも同じ後始末とサイズ照合を通す。FAT などが既存名への rename を拒否した場合は旧名を保持して失敗を返す。open が作成後に失敗した場合も含め、公開前の失敗・中断では作業名だけを unlink し、回収に失敗すればそのパスを表示する。別 FS の mv は公開成功後に中断を確認してから元を消す。ext2 の公開後の後処理が失敗した場合や SerialFS で rename の応答だけが失われた場合、宛先には検証済みの写しが公開済みの可能性があり、移動元は保持する。
 
 PC-98 の既存救済分岐は sys/kern/exec/exec_abort.inc、PowerMac の呼出しは sys/platform/powermac/link_platform.c。通常中断をそこへ無条件に流すと、CUI shell 用 HW 印や GUI の WM 停止要求に化ける。
 

@@ -18,6 +18,27 @@ static void release_io_buf(void)
     if (io_buf) { g_api->mem_free(io_buf); io_buf = NULL; }
 }
 
+/* Probe through the destination FS so FAT aliases and existing work files
+ * are counted as occupied. The shell runs one foreground command at a time. */
+static int copy_work_path(const char *dst, char *work)
+{
+    const char *base = get_basename(dst);
+    int prefix = base - dst;
+    char name[] = "OS32CP00.TMP";
+    OS32_Stat st;
+    if (prefix + sizeof(name) > PATH_MAX_LEN) return OS32_ERR_NAMETOOLONG;
+    memcpy(work, dst, prefix);
+    for (int i = 0; i < 100; ++i) {
+        name[6] = '0' + i / 10;
+        name[7] = '0' + i % 10;
+        memcpy(work + prefix, name, sizeof(name));
+        int rc = g_api->sys_stat(work, &st);
+        if (rc == OS32_ERR_NOTFOUND) return 0;
+        if (rc) return rc;
+    }
+    return OS32_ERR_EXIST;
+}
+
 int shell_copy_stream(const char *cmd_name, const char *src, const char *dst,
                       u8 *buf, u32 capacity, u32 *total)
 {
@@ -40,12 +61,28 @@ int shell_copy_stream(const char *cmd_name, const char *src, const char *dst,
         g_api->sys_close(fd_in);
         return -1;
     }
-    fd_out = g_api->sys_open(dst, KAPI_O_WRONLY | KAPI_O_CREAT | KAPI_O_TRUNC);
-    if (fd_out < 0) {
-        g_api->kprintf(ATTR_RED, "%s: cannot create '%s': %s\n",
-                       cmd_name, dst, fs_strerror(fd_out));
+    char staging[PATH_MAX_LEN];
+    const char *work = dst;
+    OS32_Stat original, copy;
+    rc = g_api->sys_stat(dst, &copy);
+    if (rc == OS32_ERR_NOTFOUND) {
+        /* This name belongs to this transfer, including a failed create. */
+        rc = 0;
+    } else if (rc == 0) {
+        rc = copy_work_path(dst, staging);
+        work = staging;
+    }
+    if (rc) {
+        g_api->kprintf(ATTR_RED, "%s: cannot stage '%s': %s\n", cmd_name, dst, fs_strerror(rc));
         g_api->sys_close(fd_in);
         return -1;
+    }
+    fd_out = g_api->sys_open(work, KAPI_O_WRONLY | KAPI_O_CREAT | KAPI_O_TRUNC);
+    if (fd_out < 0) {
+        g_api->kprintf(ATTR_RED, "%s: cannot create '%s': %s\n",
+                       cmd_name, work, fs_strerror(fd_out));
+        g_api->sys_close(fd_in);
+        goto discard;
     }
 
     /* R6: read / write の失敗をここで拾って**負**を返す。0 を返していたころ、
@@ -72,14 +109,28 @@ int shell_copy_stream(const char *cmd_name, const char *src, const char *dst,
 
     g_api->sys_close(fd_in);
     g_api->sys_close(fd_out);
-    if (rc || exec_cmd_interrupted()) {
-        int err = g_api->sys_unlink(dst);
-        if (err) g_api->kprintf(ATTR_RED, "%s: cannot remove '%s': %s\n",
-                                cmd_name, dst, fs_strerror(err));
-        return -1;
+    if (rc || exec_cmd_interrupted()) goto discard;
+    int verified = g_api->sys_stat(src, &original) == 0 &&
+                   g_api->sys_stat(work, &copy) == 0 &&
+                   original.st_size == copied && copy.st_size == copied;
+    if (exec_cmd_interrupted() || !verified) {
+        if (!verified) g_api->kprintf(ATTR_RED, "%s: cannot verify copy of '%s'\n", cmd_name, src);
+        goto discard;
+    }
+    rc = work == staging ? g_api->sys_rename(work, dst) : 0;
+    if (rc) {
+        g_api->kprintf(ATTR_RED, "%s: cannot rename '%s' to '%s': %s\n",
+                       cmd_name, work, dst, fs_strerror(rc));
+        goto discard;
     }
     if (total) *total = copied;
     return 0;
+
+discard:
+    rc = g_api->sys_unlink(work);
+    if (rc && rc != OS32_ERR_NOTFOUND)
+        g_api->kprintf(ATTR_RED, "%s: cannot remove '%s': %s\n", cmd_name, work, fs_strerror(rc));
+    return -1;
 }
 
 static int do_copy_file(const char *cmd_name, const char *src, const char *dst, u32 *total)
@@ -371,17 +422,8 @@ static int do_move_one(const char *src, const char *dpath)
             src, dpath);
         return SH_STATUS_ERROR;
     }
-    u32 copied;
-    if (do_copy_file("mv", src, dpath, &copied) != 0) return SH_STATUS_ERROR;
-    OS32_Stat original, copy;
-    int verified = g_api->sys_stat(src, &original) == 0 &&
-                   g_api->sys_stat(dpath, &copy) == 0 && original.st_size == copied && copy.st_size == copied;
-    if (exec_cmd_interrupted() || !verified) {
-        rc = g_api->sys_unlink(dpath);
-        if (rc) g_api->kprintf(ATTR_RED, "mv: cannot remove '%s': %s\n", dpath, fs_strerror(rc));
-        if (!verified) g_api->kprintf(ATTR_RED, "mv: cannot verify copy of '%s'\n", src);
+    if (do_copy_file("mv", src, dpath, NULL) != 0 || exec_cmd_interrupted())
         return SH_STATUS_ERROR;
-    }
     rc = g_api->sys_unlink(src);
     if (rc != 0) {
         g_api->kprintf(ATTR_RED, "mv: copied but cannot remove '%s': %s\n",
