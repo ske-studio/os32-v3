@@ -39,7 +39,7 @@ void b04_report(const char *stage);
 struct b04_counts meter;
 void b04_report(const char *stage)
 {
-    kprintf(7, "B04 %s %u %u %u %u %u %u %u %u %u %u %u\r\n",
+    kprintf(7, "B04 meter %s %u %u %u %u %u %u %u %u %u %u %u\r\n",
             stage, meter.direct, meter.lan, meter.usb, meter.callbacks,
             meter.dispatch, meter.order, meter.starts, meter.dma,
             meter.dec_service, meter.alive, meter.owner);
@@ -119,6 +119,21 @@ def check(condition, label):
         raise Failure(label)
 
 
+def collect_records(text):
+    records = []
+    after_handoff = False
+    for meter, name, values in re.findall(r"^B04 (meter )?(\w+) ([-\d ]+)\r*\n", text, re.M):
+        counts = list(map(int, values.split()))
+        if meter:
+            check(len(counts) == 11, f"incomplete meter report at {name}")
+            if after_handoff:
+                check(counts[0] == 0, f"direct LAN poll at {name}")
+            if name == "handoff":
+                after_handoff = True
+        records.append((name, counts))
+    return records
+
+
 def observe(config, case):
     image = "powermac" if config == "powermac" else "kboot-link-sh"
     with instrument(case):
@@ -135,12 +150,9 @@ def observe(config, case):
 
         def verify(text):
             nonlocal sent_escape
-            if "B04 residual " in text:
-                raise Failure("direct poll in media wait")
-            stages = {}
-            records = re.findall(r"^B04 (\w+) ([-\d ]+)\r*\n", text, re.M)
-            for name, values in records:
-                stages[name] = list(map(int, values.split()))
+            records = collect_records(text)
+            stages = dict(records)
+
             def row(name, length):
                 return stages.get(name, []) if len(stages.get(name, [])) == length else []
             full = case == "full"
@@ -161,7 +173,8 @@ def observe(config, case):
             if case == "missing":
                 if not row("media", 11):
                     return "media wait"
-                check(stages["media"][:5] == [0, 2, 0, 2, 2], "media dispatch")
+                check(row("waiting", 11), "missing media wait entry")
+                check(stages["media"][1:5] == [2, 0, 2, 2], "media dispatch")
             else:
                 if not row("operating", 11) or "Loading /sys/shell.bin" not in text:
                     return "local shell"
@@ -173,9 +186,8 @@ def observe(config, case):
                       "host and USB initialization order")
                 check(row("usb_entry", 1) == [0] and row("usb_done", 1) == [0],
                       "USB poll before initialization complete")
-                check(row("initialized", 11)[:1] == [0], "direct LAN poll during initialization")
                 work = stages["operating"]
-                check(work[:6] == [0, int(lan), int(not full), int(not full), 1,
+                check(work[1:6] == [int(lan), int(not full), int(not full), 1,
                                     12 if available else 0 if full else 1], "service order")
                 check(vm.word("meter", 60, vm.deadline) == 1, "USB initialization incomplete")
                 if check_prompt:

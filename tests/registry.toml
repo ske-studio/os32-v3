@@ -3356,13 +3356,14 @@ expect = "登録順、ALIVE 復帰と媒体待ちの dispatch、起動失敗と�
 limits = "mac99 7450、起動ごと100秒"
 gates = ["push", "main"]
 mutations = [
- { id = "direct_lan_before_usb", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        pm_usb_boot(info->tb_hz);", new = "        pm_lan_poll(ppc_read_tb64());\n        pm_usb_boot(info->tb_hz);", fail = "direct LAN poll during initialization" },
+ { id = "direct_lan_before_usb", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        pm_usb_boot(info->tb_hz);", new = "        pm_lan_poll(ppc_read_tb64());\n        pm_usb_boot(info->tb_hz);", fail = "direct LAN poll at initialized" },
  { id = "poll_before_usb", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        pm_usb_boot(info->tb_hz);", new = "        pm_usb_poll();\n        pm_usb_boot(info->tb_hz);", fail = "USB poll before initialization complete" },
  { id = "usb_before_host", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        (void)pm_hostfs_boot(info->tb_hz);\n        pm_usb_boot(info->tb_hz);", new = "        pm_usb_boot(info->tb_hz);\n        (void)pm_hostfs_boot(info->tb_hz);", fail = "host and USB initialization order" },
  { id = "late_registration", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "work_rc = idle_work_register(pm_link_service_once);", new = "\n#define pm_usb_boot(hz) do { pm_usb_boot(hz); work_rc = idle_work_register(pm_link_service_once); } while (0)", fail = "missing early registration" },
  { id = "late_lan", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "if (lan_started) pm_link_enable_lan();", new = "\n#define pm_link_enable_usb() do { if (lan_started) pm_link_enable_lan(); pm_link_enable_usb(); } while (0)", fail = "late LAN ownership" },
  { id = "ignore_full", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "if (!work_rc && dev->gmac_ready", new = "if (dev->gmac_ready", fail = "unexpected LAN start" },
- { id = "direct_wait", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "for (;;) idle_wait_step();", new = "for (;;) { idle_wait_step(); pm_lan_poll(ppc_read_tb64()); }", fail = "direct poll in media wait" }]
+ { id = "direct_before_media_root", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        if (!start_media_root(info)) return;", new = "        pm_lan_poll(ppc_read_tb64());\n        if (!start_media_root(info)) return;", fail = "direct LAN poll at waiting" },
+ { id = "direct_wait", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "for (;;) idle_wait_step();", new = "for (;;) { idle_wait_step(); pm_lan_poll(ppc_read_tb64()); }", fail = "direct LAN poll at residual" }]
 
 [[check]]
 id = "b04_boot_peer"
