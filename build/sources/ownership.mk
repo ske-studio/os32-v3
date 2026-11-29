@@ -353,6 +353,7 @@ OWN_DIRECTORY += userland/gshell/src|共通実装|-
 OWN_PLACEMENT += userland/gshell/src|共通実装|開発・検査用実装
 OWN_FILE += userland/gshell/src/fixture.rs|開発・検査用実装|-
 OWN_FILE += userland/gshell/src/typical_ops.rs|開発・検査用実装|-
+OWN_FILE += userland/gshell/src/s1_initial_clock.rs|開発・検査用実装|-
 OWN_PLACEMENT += userland/lib/asset|共通実装
 OWN_PLACEMENT += userland/lib/cfg|共通実装
 OWN_PLACEMENT += userland/lib/db|共通実装

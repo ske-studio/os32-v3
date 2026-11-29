@@ -6,7 +6,7 @@ use crate::{gserial, ring, wm::{self, GuiState}};
 const NAMES: [&str; 6] = ["move", "scroll", "menu", "desktop", "char", "list"];
 const MAX: usize = 300;
 const WARM: u8 = 10;
-const TIMEOUT_TICKS: u32 = 200;
+const TIMEOUT_TICKS: u32 = 1000;
 const FAILED: u32 = u32::MAX;
 
 pub struct Run {
@@ -14,10 +14,14 @@ pub struct Run {
     base: GfxStats, id: [u8; 8], lan: bool, pub active: bool,
     waiting: bool, phase: u8, last_commit: u32, valid: bool,
     origin: (i32, i32), window: u32, owner: i32,
+    #[cfg(feature = "s1_measure")]
+    pub clock: Clock,
     samples: [u32; MAX], count: usize,
 }
 impl Run {
     pub const NEW: Self = Self {
+        #[cfg(feature = "s1_measure")]
+        clock: Clock { initial: Initial::Unread, mode: 0, cycle: 0, fd: -1, next: None },
         op: 0, warm: 0, left: 0, i: 0, t0: 0, deadline: 0,
         base: GfxStats::ZERO, id: [0; 8], lan: false, active: false,
         waiting: false, phase: 0, last_commit: 0, valid: true,
@@ -25,7 +29,38 @@ impl Run {
     };
 }
 
+#[cfg(feature = "s1_measure")]
+pub struct Clock { pub initial: Initial, pub mode: i32, pub cycle: u32, fd: i32, next: Option<(u32, u32)> }
+
+#[cfg(feature = "s1_measure")]
+fn s1_call(op: u32, mut value: u32) -> i32 {
+    unsafe { (os32api::api().kdebug_call)(op, (&raw mut value).cast(), 4) }
+}
+
+#[cfg(feature = "s1_measure")]
+impl Clock {
+    fn advance(&mut self) -> bool {
+        let mut buf = [0u8; 8];
+        let n = unsafe { (os32api::api().sys_read)(self.fd, buf.as_mut_ptr(), 8) };
+        self.next = (n == 8).then(|| (u32::from_le_bytes(buf[..4].try_into().unwrap()),
+                                      u32::from_le_bytes(buf[4..].try_into().unwrap())));
+        n == 0 || n == 8
+    }
+    pub fn begin_cycle(&mut self) {
+        self.cycle += 1;
+        s1_call(0x47585332, self.cycle);
+    }
+    pub fn tick(&mut self) -> Option<u32> {
+        let (cycle, epoch) = self.next?;
+        if cycle != self.cycle { return None; }
+        if !self.advance() { self.mode = -1; }
+        Some(epoch)
+    }
+}
+
 pub fn parse(arg: &[u8]) -> Option<(u8, u16)> {
+    #[cfg(feature = "s1_measure")]
+    let (arg, after) = arg.strip_prefix(b"after ").map_or((arg, false), |rest| (rest, true));
     let mut words = arg.split(|b| *b == b' ');
     let name = words.next()?;
     let op = NAMES.iter().position(|s| s.as_bytes() == name)? as u8;
@@ -42,6 +77,8 @@ pub fn parse(arg: &[u8]) -> Option<(u8, u16)> {
         }
     };
     if words.next().is_some() || n == 0 || usize::from(n) > MAX { return None; }
+    #[cfg(feature = "s1_measure")]
+    let op = if after { op | 0x80 } else { op };
     Some((op, n))
 }
 // Bracket a measured P0a input. All geometry comes from the kernel.
@@ -74,11 +111,17 @@ fn emit(lan: bool, id: &[u8], args: fmt::Arguments<'_>) {
         unsafe { (os32api::api().serial_puts)(line.bytes.as_ptr()); }
     }
 }
+#[cfg(feature = "s1_measure")]
+pub fn clock_record(epoch: u32) {
+    s1_call(0x47585333, epoch);
+}
 fn title(st: &GuiState) -> Option<&[u8]> {
     let w = &st.windows[st.front_index()?];
     Some(&w.title[..w.title.iter().position(|b| *b == 0).unwrap_or(w.title.len())])
 }
 pub fn start(st: &mut GuiState, id: &[u8], op: u8, n: u16) -> Result<(), u8> {
+    #[cfg(feature = "s1_measure")]
+    let (op, after) = (op & 0x7f, op & 0x80 != 0);
     if st.ops.active || wm::gf_accept::busy() { return Err(4); }
     if usize::from(op) >= NAMES.len() || n == 0 || usize::from(n) > MAX || id.len() != 8 {
         return Err(3);
@@ -95,15 +138,45 @@ pub fn start(st: &mut GuiState, id: &[u8], op: u8, n: u16) -> Result<(), u8> {
         }
         if t != Some(if op == 5 { b"File Manager" } else { b"Edit" }) { return Err(3); }
     }
+    #[cfg(feature = "s1_measure")]
+    let initial = st.ops.clock.initial;
     st.ops = Run::NEW;
     st.ops.lan = gserial::response_lan();
     st.ops.op = op; st.ops.left = n; st.ops.id.copy_from_slice(id); st.ops.active = true;
+    #[cfg(feature = "s1_measure")]
+    {
+        let c = &mut st.ops.clock;
+        c.initial = initial;
+        c.mode = s1_call(0x47585331, 1);
+        if after && c.mode == 1 { c.mode = 2; }
+        if c.mode >= 2 {
+            c.fd = unsafe { (os32api::api().sys_open)(b"/s1clock.bin\0".as_ptr(), 0) };
+            if !initial.matches_replay(c.fd) || !c.advance() { c.mode = -1; }
+        }
+        if c.mode == 1 && !matches!(initial, Initial::Record) { c.mode = -1; }
+        if c.mode < 1 {
+            if c.fd >= 0 { unsafe { (os32api::api().sys_close)(c.fd); } }
+            s1_call(0x47585331, 0);
+            st.ops.active = false;
+            return Err(3);
+        }
+        emit(st.ops.lan, id, format_args!("S1 {}", if c.fd >= 0 { "replay" } else { "record" }));
+    }
+    #[cfg(feature = "s1_measure")]
+    {
+        emit(st.ops.lan, id, format_args!("S1 initial-clock {}", crate::taskbar::s1_display()));
+        st.ops.clock.begin_cycle();
+    }
     if let Some(i) = st.front_index() {
         let w = &st.windows[i];
         st.ops.origin = (w.x, w.y); st.ops.window = w.id(i); st.ops.owner = w.owner;
     }
+    emit(st.ops.lan, id, format_args!("GOP1 {} timeout_ticks {}", NAMES[op as usize], TIMEOUT_TICKS));
     wm::gf_accept::pause(true);
     Ok(())
+}
+fn scroll_down(run: &Run) -> bool {
+    (u16::from(run.warm) + run.i) % 16 < 8
 }
 fn inject(st: &mut GuiState) -> bool {
     match st.ops.op {
@@ -114,7 +187,7 @@ fn inject(st: &mut GuiState) -> bool {
         3 => { wm::composite_full(st); true }
         op => {
             let key: &[u8] = match op {
-                1 => b"37", // KEY_ROLLDOWN / PageDown
+                1 => if scroll_down(&st.ops) { b"37" } else { b"36" },
                 2 => b"00+c", // CTRL+ESC: kbdnav::StartMenu
                 4 => if (u16::from(st.ops.warm) + st.ops.i) & 1 == 0 { b"1d" } else { b"0e" },
                 _ => b"3d", // KEY_DOWN
@@ -132,6 +205,14 @@ fn drained(st: &GuiState, committed: bool) -> bool {
 }
 fn end(st: &mut GuiState) {
     let r = &mut st.ops;
+    #[cfg(feature = "s1_measure")]
+    {
+        if r.clock.fd >= 0 { unsafe { (os32api::api().sys_close)(r.clock.fd); } }
+        if r.clock.mode < 0 || r.clock.next.is_some() {
+            emit(r.lan, &r.id, format_args!("S1 clock-error"));
+        }
+        s1_call(0x47585331, 0);
+    }
     r.active = false;
     r.samples[..r.count].sort_unstable();
     if r.count != 0 {
@@ -142,6 +223,12 @@ fn end(st: &mut GuiState) {
     } else {
         emit(r.lan, &r.id, format_args!("GOP1 {} p50 FAILED p95 FAILED valid 0 failed {}", NAMES[r.op as usize], r.i));
     }
+    #[cfg(feature = "s1_measure")]
+    if r.clock.mode < 0 || r.clock.next.is_some() {
+        gserial::reply_to(r.lan, &r.id, format_args!("end 3"));
+        wm::gf_accept::pause(false);
+        return;
+    }
     gserial::reply_to(r.lan, &r.id, format_args!("end 0"));
     wm::gf_accept::pause(false);
 }
@@ -150,6 +237,8 @@ pub fn on_cycle_end(st: &mut GuiState) {
     if !st.ops.active { return; }
     if !st.ops.waiting {
         if st.ops.warm == WARM { trace_boundary(st.ops.i, true); }
+        #[cfg(feature = "s1_measure")]
+        if st.ops.warm < WARM { trace_boundary(0x4000 + u16::from(st.ops.warm), true); }
         st.ops.base = stats(); st.ops.last_commit = st.ops.base.commits;
         let t = now(); st.ops.valid = t.is_some(); st.ops.t0 = t.unwrap_or(0);
         st.ops.deadline = unsafe { (os32api::api().get_tick)() }.wrapping_add(TIMEOUT_TICKS);
@@ -171,15 +260,18 @@ pub fn on_cycle_end(st: &mut GuiState) {
     let t = now();
     let r = &mut st.ops;
     if r.warm == WARM { trace_boundary(r.i, false); }
+        #[cfg(feature = "s1_measure")]
+        if r.warm < WARM { trace_boundary(0x4000 + u16::from(r.warm), false); }
     let us = t.and_then(|t| t.checked_sub(r.t0)).filter(|v| *v < u64::from(FAILED));
     let us = if r.valid && !expired { us.map(|v| v as u32) } else { None };
     let pb = s.present_bytes.wrapping_sub(r.base.present_bytes);
     let cm = s.commits.wrapping_sub(r.base.commits);
     let hw = s.hw_ops.wrapping_sub(r.base.hw_ops);
+    let direction = if r.op != 1 { "" } else if scroll_down(r) { " D" } else { " U" };
     // Warmups use the same completion/deadline path, but never enter percentiles.
     if r.warm < WARM {
         if us.is_none() {
-            emit(r.lan, &r.id, format_args!("GOP1 {} warm {} FAILED {} {} {}", NAMES[r.op as usize], r.warm, pb, cm, hw));
+            emit(r.lan, &r.id, format_args!("GOP1 {} warm {} FAILED {} {} {}{}", NAMES[r.op as usize], r.warm, pb, cm, hw, direction));
         }
         r.warm += 1;
     }
@@ -187,12 +279,18 @@ pub fn on_cycle_end(st: &mut GuiState) {
         match us {
             Some(us) => {
                 r.samples[r.count] = us; r.count += 1;
-                emit(r.lan, &r.id, format_args!("GOP1 {} {} {} {} {} {}", NAMES[r.op as usize], r.i, us, pb, cm, hw));
+                emit(r.lan, &r.id, format_args!("GOP1 {} {} {} {} {} {}{}", NAMES[r.op as usize], r.i, us, pb, cm, hw, direction));
             }
-            None => emit(r.lan, &r.id, format_args!("GOP1 {} {} FAILED {} {} {}", NAMES[r.op as usize], r.i, pb, cm, hw)),
+            None => emit(r.lan, &r.id, format_args!("GOP1 {} {} FAILED {} {} {}{}", NAMES[r.op as usize], r.i, pb, cm, hw, direction)),
         }
         r.i += 1; r.left -= 1;
     }
     r.waiting = false;
     if r.left == 0 { end(st); }
 }
+
+#[cfg(feature = "s1_measure")]
+#[path = "s1_initial_clock.rs"]
+mod s1_initial_clock;
+#[cfg(feature = "s1_measure")]
+use s1_initial_clock::Initial;

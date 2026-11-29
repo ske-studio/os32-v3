@@ -41,6 +41,34 @@ static void _flip_page(void);
 /*  ダーティレクタングルのVRAM転送 (VSYNC同期内等で呼ばれる)              */
 /* ======================================================================== */
 #ifdef GFX_MEASURE_DIAG
+static int s1_mode;
+static u32 s1_flip;
+
+static void trace_bank(int kind, int page)
+{
+    GFX_TRACE(kind, gfx_counters.commits, gfx_display_page, vram_scroll_y,
+              GFX_WIDTH, gfx_current_height, s1_flip, page);
+}
+
+int platform_gfx_s1_session(int mode)
+{
+    s1_mode = 0;
+    if (!mode) {
+        serial_puts_polled("S1 done ");
+        serial_diag_u32(s1_flip);
+        serial_puts_polled(" ");
+        serial_diag_u32(gfx_counters.commits);
+        serial_puts_polled("\r\n");
+        return 0;
+    }
+    if (!gfx_flip_enabled || g_backend != &gfx_backend_pc98) return -1;
+    s1_mode = mode;
+    s1_flip = 0;
+    trace_bank(GFX_S1_VISIBLE, gfx_display_page);
+    trace_bank(GFX_S1_HIDDEN, gfx_display_page ^ 1);
+    return mode;
+}
+
 static void trace_planar_input(void)
 {
     if (!kdebug.ops.dbg_call) return;
@@ -69,6 +97,11 @@ static void _flush_dirty_queue(void)
     u8 *vi_base = display_planar_plane(3);
 
 #ifdef GFX_MEASURE_DIAG
+    const u32 bytes_before = gfx_counters.present_bytes;
+    if (s1_mode) {
+        s1_flip++;
+        trace_bank(GFX_S1_PRE, gfx_display_page ^ 1);
+    }
     const GFX_Rect screen = {0, 0, GFX_WIDTH, gfx_current_height};
     int full = dirty_queue.count && gfx_trace_present_policy(0) == GFX_TRACE_REDRAW;
     int count = full ? 1 : dirty_queue.count;
@@ -113,7 +146,7 @@ static void _flush_dirty_queue(void)
         }
     }
     GFX_TRACE(GFX_TRACE_FLIP, gfx_counters.commits, 0, vram_scroll_y,
-              GFX_WIDTH, gfx_current_height, 0, gfx_flip_enabled ? gfx_display_page ^ 1 : 0);
+              GFX_WIDTH, gfx_current_height, gfx_counters.present_bytes - bytes_before, gfx_flip_enabled ? gfx_display_page ^ 1 : 0);
     dirty_queue.count = 0;
 }
 
@@ -130,6 +163,9 @@ static void _flip_page(void)
     (void)v1_bridge_begin(GFX2_ROLE_DISPLAY, GFX2_CPU_R);
     gfx_display_page ^= 1;
     display_flip_pages(gfx_display_page, gfx_display_page ^ 1);
+#ifdef GFX_MEASURE_DIAG
+    if (s1_mode) trace_bank(GFX_S1_POST, gfx_display_page);
+#endif
     v1_bridge_end(GFX2_ROLE_DISPLAY, GFX2_CPU_R, 0);
     gfx_counters.io_accesses += 2;   /* OUT ×2 (表示ページ + 描画ページ) */
 }

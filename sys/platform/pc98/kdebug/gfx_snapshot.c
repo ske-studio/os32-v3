@@ -1,6 +1,8 @@
 /* Per-flip pixel evidence is an optional, separate replay. Read the drawing
  * bank immediately before a planar flip, while its aperture still selects it. */
 #include "gfx_measure_wire.h"
+#include "pc98.h"
+#include "io.h"
 #include "sys/hal/gfx/gfx.h"
 #include "sys/kern/exec/surface_query.h"
 #include "sys/kern/mm/pgalloc.h"
@@ -77,7 +79,10 @@ int gfx_snapshot_take(u32 event, const struct gfx_trace_event *e)
     if (!phys) return -1;
     struct image *image = P2V(phys);
     *image = (struct image){.pages = pages, .event = event, .pixels = pixels};
+    bool visible = e->kind == GFX_S1_VISIBLE || e->kind == GFX_S1_POST;
+    if (visible) outp(GDC_ACCESS_PAGE, e->detail);
     unpack(image->data, scan, count, e->w, e->h, e->y);
+    if (visible) outp(GDC_ACCESS_PAGE, e->detail ^ 1U);
     unpack(image->data + pixels, expected, count, e->w, e->h, 0);
     *tail = image;
     tail = &image->next;
