@@ -30,10 +30,11 @@ def network(usb_device="usb-kbd,id=kbd", *, icount=True):
 
 
 class Peer:
-    def __init__(self, vm, root, iso=None):
+    def __init__(self, vm, root, iso=None, allow_write=()):
         self.vm = vm
         self.root = root
         self.iso = iso
+        self.allow_write = allow_write
         self.io = vm.network
         self.socket = None
         self.events = []
@@ -58,7 +59,8 @@ class Peer:
         self.gates.clear()
         self.next_call = None
         agent = HostAgent(bytes.fromhex("02005e000001"), state_dir=str(self.vm.directory),
-                          quiet=True, allow_net=False, file_root=str(self.root), iso=self.iso)
+                          quiet=True, allow_net=False, file_root=str(self.root), iso=self.iso,
+                          allow_write=self.allow_write)
         self.agent = agent
         self.operator = agent.operator
         self.socket = OperatorSocket(("127.0.0.1", 0), self.operator, lambda: dict(
@@ -259,8 +261,8 @@ class Peer:
 
 
 @contextmanager
-def peer(vm, root, iso=None):
-    op = Peer(vm, root, iso)
+def peer(vm, root, iso=None, allow_write=()):
+    op = Peer(vm, root, iso, allow_write)
     try:
         yield op
     finally:

@@ -72,7 +72,7 @@ static void pm_ver_image(const VerSnapshot *s, OS32_VerInfo *out)
 #if PPC_FD_PROFILE
     ver_text(&b, " bytes, FD loader)");
     ver_end(&b);
-    b = ver_line(out, OS32_VER_IDENTITY | OS32_VER_INDENT, "services");
+    b = ver_line(out, OS32_VER_DEBUG | OS32_VER_INDENT, "services");
     ver_text(&b, s->services.public ? "SQLITE_ONLY public=" : "MINIMAL public=");
     ver_number(&b, s->services.public, 0);
 #else

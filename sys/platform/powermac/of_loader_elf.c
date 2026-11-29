@@ -51,6 +51,7 @@ static const char *load_image(int file, int mmu, int hdd, struct loader_image *i
         if (p.type != 1 || (!root && p.va != KERNEL_LOAD_ADDR) || (root && hdd) ||
             (seen & (1u << root)) || p.pa != p.va || p.filesz < (root ? 1u : 4u) || p.filesz > p.memsz ||
             p.memsz > (root ? MEM_BOOT_STAGING_SIZE : MEM_KERNEL_IMAGE_MAX) ||
+            (!root && p.offset < eh.phoff + eh.phnum * sizeof(*ph)) ||
             p.offset > ~0u - p.filesz || p.flags != (root ? 4u : 7u) ||
             !p.align || (p.align & (p.align-1)) || ((p.va-p.offset) & (p.align-1)) ||
             (root && p.filesz != p.memsz) ||

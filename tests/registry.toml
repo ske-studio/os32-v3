@@ -3411,6 +3411,7 @@ expect = "CD の同一ディレクトリと HDD の区画を選び、合成 ELF 
 limits = "mac99 CD の第2像入口と短読後の OF prompt を観測。キャッシュは命令の存在を検査。実機とリセットは別の受入"
 gates = ["push", "main"]
 mutations = [
+    { id = "loader_header_entry", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_elf.c", old = "(!root && p.offset < eh.phoff + eh.phnum * sizeof(*ph))", new = "0", fail = "header entry LOAD" },
     { id = "loader_duplicate_va", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_elf.c", old = "(seen & (1u << root)) || ", new = "0 || ", fail = "duplicate LOAD address" },
     { id = "loader_return_frame", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_entry.S", old = "    lwz 12,24(1)\n    mtlr 12\n    lwz 1,0(1)", new = "    nop", fail = "OF prompt missing" },
     { id = "loader_overlap", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_elf.c", old = "if (!hdd && low->offset", new = "if (0 && low->offset", fail = "overlapping LOADs" },
@@ -3445,7 +3446,7 @@ ppc_seconds = { link-sh = 63 }
 spec = { path = "docs/design/drivers/block/netcd.md", section = "起動の手順と設定" }
 subsystem = "system"
 level = "L4"
-sources = ["userland/shell/rshell_lan.c", "tests/system/ppc_netcd.py", "make:all", "make:iso", "tests/support/media.py", "tests/system/ext2_format_shell.py", "tests/support/ppc_fixture.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tools/host_agent.py", "tools/host_image.py", "tools/host_sfs_link.py", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/hostfs_boot.c", "sys/platform/powermac/ide_boot.c"]
+sources = ["userland/shell/rshell_lan.c", "tests/system/ppc_netcd.py", "tools/host_agent_config.py", "make:all", "make:iso", "tests/support/media.py", "tests/system/ext2_format_shell.py", "tests/support/ppc_fixture.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tools/host_agent.py", "tools/host_image.py", "tools/host_sfs_link.py", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/hostfs_boot.c", "sys/platform/powermac/ide_boot.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["link-sh"] }
 needs = []
@@ -3453,6 +3454,8 @@ expect = "SFS と仮想 CD の登録結果に応じて物理 CD を cd0 また�
 limits = "mac99 TCG、物理 CD と異なる ISO を持つローカル UDP peer"
 gates = ["push", "main"]
 mutations = [
+ { id = "missing_iso_root_guard", config = "link-sh", when = "after_build", replace = "tools/host_agent.py", old = "if args.iso and not args.file_root:", new = "if False:", fail = "--iso requires --file-root" },
+ { id = "missing_config_iso", config = "link-sh", when = "after_build", replace = "tools/host_agent.py", old = 'args.iso = config.get("iso", args.iso)', new = "pass", fail = "configured ISO missing at startup" },
  { id = "old_iso", config = "link-sh", when = "after_build", replace = "tools/host_sfs_link.py", old = '{"install": iso}', new = '{"install": "build/out/netcd/boot.iso"}', fail = "wrong mounted medium" }]
 
 [[check]]

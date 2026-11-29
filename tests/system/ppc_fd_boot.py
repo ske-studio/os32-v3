@@ -1,5 +1,8 @@
 """Boot the delivered FD pair twice across a guest-requested PowerMac reset."""
+# 期待の出所: 本線 sol 6add114 第 1 回 P3
+# 期待の出所: 本線 sol 6add114 第 1 回 P2 netcd
 from pathlib import Path
+import hashlib
 import re
 import subprocess
 import sys
@@ -14,6 +17,8 @@ from tests.system.ppc_product_rshell import command
 
 BOOT_FILE = "LOADER.ELF"
 MARKER = b"OS32 host install disc\n"
+# One cp read reaches netcd_read as 128 sectors (64 BREAD round trips), past pkg's 32 KiB.
+BIG = b"".join(hashlib.sha256(b"os32-netcd-%d" % i).digest() for i in range(96 * 1024 // 32))
 
 
 def page_end(value):
@@ -67,7 +72,8 @@ def exercise(cpu, machine, host_iso, loads):
         vm.network = io
         serial = directory / "boot-serial.log"
         offset, first = 0, None
-        with peer(vm, directory, host_iso) as op:
+        (directory / "out").mkdir(parents=True, exist_ok=True)
+        with peer(vm, directory, host_iso, allow_write=("out",)) as op:
             for epoch in range(2):
                 if epoch:
                     op.wait(lambda: b">> OpenBIOS " in serial.read_bytes()[offset:],
@@ -99,7 +105,7 @@ def exercise(cpu, machine, host_iso, loads):
 
                 version = run("ver", "ver")
                 pvr = b"000c" if cpu == "7400" else b"8000"
-                if (b"FD loader)" not in version or b"services: MINIMAL public=0" not in version
+                if (b"FD loader)" not in version or b"  services: MINIMAL public=0" not in version.splitlines()
                         or not re.search(rb"PVR=" + pvr + rb"[a-fA-F0-9]{4}", version, re.I)):
                     raise Failure("wrong FD profile or CPU")
                 print(cpu, first, boot, version.decode(), flush=True)
@@ -110,6 +116,10 @@ def exercise(cpu, machine, host_iso, loads):
                     content = run("cat /cd0/marker.txt", "cat")
                     if content != MARKER:
                         raise Failure(f"{cpu} host CD content mismatch: received {content!r}")
+                    run("cp /cd0/big.bin /host/out/big.bin", "cp")
+                    copied = (directory / "out" / "big.bin").read_bytes()
+                    if copied != BIG:
+                        raise Failure(f"{cpu} host CD stream mismatch: {len(copied)} of {len(BIG)} bytes")
                     offset = serial.stat().st_size
                     # Reset may break the operator session before OUT.
                     command(op, "reboot", directory)
@@ -125,6 +135,7 @@ def verify(config):
     root = FD / "host-disc"
     root.mkdir(exist_ok=True)
     (root / "marker.txt").write_bytes(MARKER)
+    (root / "big.bin").write_bytes(BIG)
     host_iso = (FD / "install.iso").resolve()
     subprocess.run(["genisoimage", "-quiet", "-o", host_iso, root], check=True)
     loads = sorted((p[2], p[2]+p[5]) for p in

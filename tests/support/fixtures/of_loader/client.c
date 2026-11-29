@@ -4,7 +4,7 @@
 #include "product_boot.h"
 
 extern const volatile struct pm_boot_plan pm_loader_plan;
-enum scenario { CD, HDD, OVERLAP, HUGE, EOF_ROOT, CLAIM_FAIL, BAD_MAPPING, NETWORK, SHORT_ENTRY, WRONG_CLAIM, DUPLICATE_VA };
+enum scenario { CD, HDD, OVERLAP, HUGE, EOF_ROOT, CLAIM_FAIL, BAD_MAPPING, NETWORK, SHORT_ENTRY, WRONG_CLAIM, DUPLICATE_VA, HEADER_ENTRY };
 static enum scenario test;
 static unsigned char file[8192] __attribute__((aligned(4)));
 static unsigned length, pos, claims, handles, entered, opens, wrong;
@@ -70,7 +70,7 @@ int ofw_call(const char *name, unsigned ni, unsigned no, cell *a)
         pos += n;
         a[3] = n;
     } else if (!kstrcmp(name, "claim")) {
-        wrong |= test == SHORT_ENTRY || test == DUPLICATE_VA;
+        wrong |= test == HEADER_ENTRY || test == SHORT_ENTRY || test == DUPLICATE_VA;
         if (test == CLAIM_FAIL && claims) { a[3] = -1; return 0; }
         wrong |= a[0] != (claims ? (unsigned)root : (unsigned)low) || a[1] > 4096;
         if (wrong) return -1;
@@ -113,6 +113,7 @@ static int run(enum scenario which)
     };
     if (test == HDD) ph[1][0] = 4;
     if (test == OVERLAP) ph[1][1] = 1024;
+    if (test == HEADER_ENTRY) ph[0][1] = 0;
     if (test == SHORT_ENTRY) ph[0][4] = 3;
     if (test == DUPLICATE_VA) {
         ph[1][2] = ph[1][3] = (unsigned)low;
@@ -132,14 +133,14 @@ static int run(enum scenario which)
         test == NETWORK ? "enet:server,LOADER.ELF" : "cd:3,\\BOOT\\LOADER.ELF";
     powermac_boot(ci);
     unsigned success = test == CD || test == HDD;
-    return ((test == DUPLICATE_VA || test == SHORT_ENTRY) && !invalid_load) || wrong || handles || opens != (test != NETWORK) || entered != success ||
+    return ((test == HEADER_ENTRY || test == DUPLICATE_VA || test == SHORT_ENTRY) && !invalid_load) || wrong || handles || opens != (test != NETWORK) || entered != success ||
         (!success && claims);
 }
 
 void _start(void)
 {
     unsigned result = 0;
-    for (unsigned i = CD; i <= DUPLICATE_VA; ++i)
+    for (unsigned i = CD; i <= HEADER_ENTRY; ++i)
         if (run(i)) { result = i+1; break; }
     __asm__ volatile("mr 3,%0; li 0,1; sc" :: "r"(result) : "r0","r3","memory");
     __builtin_unreachable();

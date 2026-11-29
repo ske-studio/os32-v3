@@ -1,4 +1,5 @@
 """Exercise the PowerMac loader with synthetic big-endian files and OF handles."""
+# 期待の出所: 本線 sol 6add114 第 1 回 P2
 import os
 from pathlib import Path
 import select
@@ -81,7 +82,7 @@ def verify(config):
         result = subprocess.run(["qemu-ppc", elf], timeout=8)
         cases = ["CD image or BSS", "HDD handoff", "overlapping LOADs", "oversized memsz",
                  "truncated root", "second claim cleanup", "identity translation", "network selection",
-                 "short entry", "second claim address", "duplicate LOAD address"]
+                 "short entry", "second claim address", "duplicate LOAD address", "header entry LOAD"]
         if result.returncode:
             code = result.returncode
             raise Failure(cases[code-1] if 1 <= code <= len(cases) else f"loader exit {code}")
