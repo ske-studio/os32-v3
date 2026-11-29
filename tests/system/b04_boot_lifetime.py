@@ -62,7 +62,10 @@ void b04_report(const char *stage)
             ("        (void)pm_hostfs_boot(info->tb_hz);", r'''        int host_rc = pm_hostfs_boot(info->tb_hz);
         kprintf(7, "B04 host %d %d\r\n", host_rc, vfs_is_mounted("/host"));'''),
             ("        pm_usb_boot(info->tb_hz);",
-             "        pm_usb_boot(info->tb_hz);\n        meter.usb_complete++;"),
+             r'''        kprintf(7, "B04 usb_entry %u\r\n", meter.usb);
+        pm_usb_boot(info->tb_hz);
+        meter.usb_complete++;
+        kprintf(7, "B04 usb_done %u\r\n", meter.usb);'''),
             ("        pm_input_boot();", '''        b04_report("initialized");
         idle_work_run();
         b04_report("operating");
@@ -135,7 +138,8 @@ def observe(config, case):
             if "B04 residual " in text:
                 raise Failure("direct poll in media wait")
             stages = {}
-            for name, values in re.findall(r"^B04 (\w+) ([-\d ]+)\r*\n", text, re.M):
+            records = re.findall(r"^B04 (\w+) ([-\d ]+)\r*\n", text, re.M)
+            for name, values in records:
                 stages[name] = list(map(int, values.split()))
             def row(name, length):
                 return stages.get(name, []) if len(stages.get(name, [])) == length else []
@@ -163,6 +167,12 @@ def observe(config, case):
                     return "local shell"
                 available = case not in ("last", "full")
                 check(stages.get("host") == ([0, 1] if available else [-13, 0]), "host publication")
+                order = [name for name, _ in records
+                         if name in ("handoff", "host", "usb_entry", "usb_done", "initialized")]
+                check(order == ["handoff", "host", "usb_entry", "usb_done", "initialized"],
+                      "host and USB initialization order")
+                check(row("usb_entry", 1) == [0] and row("usb_done", 1) == [0],
+                      "USB poll before initialization complete")
                 work = stages["operating"]
                 check(work[:6] == [0, int(lan), int(not full), int(not full), 1,
                                     12 if available else 0 if full else 1], "service order")

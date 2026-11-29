@@ -3348,7 +3348,7 @@ ppc_seconds = { powermac = 180, link-sh = 69 }
 spec = { path = "docs/decisions/ppc/PPC_ALIGN_B04_DESIGN.md", section = "3A　起動と寿命（追加の起動台本、段2と同時に検証）" }
 subsystem = "system"
 level = "L4"
-sources = ["make:all", "make:iso", "tests/support/media.py", "tests/support/ppc_fixture.py", "tests/support/ppc_vm.py", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/link_platform.c"]
+sources = ["make:all", "make:iso", "tests/support/media.py", "tests/support/ppc_fixture.py", "tests/support/ppc_vm.py", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/link_platform.c", "sys/platform/powermac/lan_service.c", "sys/platform/powermac/hostfs_link_io.c", "sys/platform/powermac/usb_boot.c", "sys/kern/irq/tick.c", "sys/kern/io_work.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["powermac", "link-sh"] }
 needs = []
@@ -3356,6 +3356,8 @@ expect = "登録順、ALIVE 復帰と媒体待ちの dispatch、起動失敗と�
 limits = "mac99 7450、起動ごと100秒"
 gates = ["push", "main"]
 mutations = [
+ { id = "poll_before_usb", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        pm_usb_boot(info->tb_hz);", new = "        pm_usb_poll();\n        pm_usb_boot(info->tb_hz);", fail = "USB poll before initialization complete" },
+ { id = "usb_before_host", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        (void)pm_hostfs_boot(info->tb_hz);\n        pm_usb_boot(info->tb_hz);", new = "        pm_usb_boot(info->tb_hz);\n        (void)pm_hostfs_boot(info->tb_hz);", fail = "host and USB initialization order" },
  { id = "late_registration", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "work_rc = idle_work_register(pm_link_service_once);", new = "\n#define pm_usb_boot(hz) do { pm_usb_boot(hz); work_rc = idle_work_register(pm_link_service_once); } while (0)", fail = "missing early registration" },
  { id = "late_lan", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "if (lan_started) pm_link_enable_lan();", new = "\n#define pm_link_enable_usb() do { if (lan_started) pm_link_enable_lan(); pm_link_enable_usb(); } while (0)", fail = "late LAN ownership" },
  { id = "ignore_full", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "if (!work_rc && dev->gmac_ready", new = "if (dev->gmac_ready", fail = "unexpected LAN start" },
