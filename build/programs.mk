@@ -77,7 +77,7 @@ endif
 SHELL_SRC = $(wildcard userland/shell/*.c)
 INST_HDRS = sys/platform/$(PLATFORM)/platform_install_layout.h sys/include/platform_install_boot.h userland/system/inst_hdd.h userland/system/inst_disk.h \
             userland/shell/hdprep_plan.h sys/fs/pc98pt.h sys/fs/ext2/ext2_layout.h $(SDK_KAPI_HDR)
-SHELL_INSTALL_OBJ = install_plan.o install_hdprep.o
+SHELL_INSTALL_OBJ = hd_drive.o install_plan.o install_hdprep.o
 SHELL_OBJ = $(SHELL_SRC:.c=.o) $(addprefix userland/shell/,$(SHELL_INSTALL_OBJ))
 
 $(addprefix userland/shell/,$(SHELL_INSTALL_OBJ)): userland/shell/%.o: sys/platform/$(PLATFORM)/%.c $(INST_HDRS) | $(ABI_CONTRACT_ORDER)

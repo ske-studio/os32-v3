@@ -123,6 +123,7 @@ PPC_RES_DIR := $(PPC_USER_OUT)/resident
 PPC_RES_SRC := $(wildcard userland/shell/*.c) $(wildcard userland/lib/save/*.c) \
  sys/dev/pci/pci_decode.c sys/fs/pc98pt.c userland/lib/filer/filer_draw.c \
  userland/lib/filer/filer_core.c sdk/crt/syscalls.c sdk/allocator/nano_adapter.c
+PPC_RES_SRC += sys/platform/powermac/hd_drive.c
 PPC_RES_SRC += $(if $(filter 1,$(FEATURE_IDE)),sys/platform/powermac/install_target.c)
 PPC_RES_OBJ := $(addprefix $(PPC_RES_DIR)/,$(PPC_RES_SRC:.c=.o))
 $(PPC_RES_OBJ): $(PPC_RES_DIR)/%.o: %.c build/ppc-user.mk $(SDK_KAPI_HDR) $(PPC_SH_MUT_FILE) $(PPC_RES_MUT_FILE)
@@ -181,6 +182,11 @@ $(PPC_USER_OUT)/gshell.bin: $(PPC_USER_OUT)/gshell.raw $(PPC_USER_OUT)/gshell.el
 PPC_SH_DIR := $(PPC_USER_OUT)/sh
 PPC_SH_SRC := $(wildcard userland/shell/*.c)
 PPC_SH_OBJ := $(patsubst userland/shell/%.c,$(PPC_SH_DIR)/shell/%.o,$(PPC_SH_SRC))
+PPC_SH_OBJ += $(PPC_SH_DIR)/hd_drive.o
+$(PPC_SH_DIR)/hd_drive.o: sys/platform/powermac/hd_drive.c
+	@mkdir -p $(@D)
+	$(CC) $(PPC_SH_FLAGS) -c $< -o $@
+
 # Acceptance may rebuild only the USER UTF-8 adapter from a reverted source.
 # Test copies keep USER mutations out of the product tree.
 PPC_SH_MUT_SRC ?=

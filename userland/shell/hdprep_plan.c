@@ -32,9 +32,49 @@ int hdprep_parse_mb(const char *s, unsigned long *out_mb)
     return HDPREP_OK;
 }
 
+static int parse_drive(const char *s)
+{
+    if (s[0] >= '0' && s[0] <= '3' && !s[1]) return s[0] - '0';
+    if (s[0] != 'h' || s[1] != 'd' || s[2] < '1' || s[2] > '9')
+        return HDPREP_DRIVE_DEFAULT;
+    int drive = 0;
+    for (s += 2; *s; ++s) {
+        int digit = *s - '0';
+        if (digit < 0 || digit > 9 || drive > (2147483647 - digit) / 10)
+            return HDPREP_DRIVE_DEFAULT;
+        drive = drive * 10 + digit;
+    }
+    return drive >= 4 ? drive : HDPREP_DRIVE_DEFAULT;
+}
+
+int hdprep_parse_args(int argc, const char *const argv[], int *requested, unsigned long *mb)
+{
+    if (!requested || !mb || argc < 0 || argc > 2) return HDPREP_E_ARG;
+    int drive = HDPREP_DRIVE_DEFAULT;
+    unsigned long size = HDPREP_DEFAULT_MB;
+    if (argc) {
+        if (!argv || !argv[0] || !*argv[0]) return HDPREP_E_ARG;
+        drive = parse_drive(argv[0]);
+        if (argc == 2 && drive == HDPREP_DRIVE_DEFAULT) return HDPREP_E_ARG;
+        if (argc == 2 || drive == HDPREP_DRIVE_DEFAULT) {
+            const char *word = argv[argc - 1];
+            if (!word || !*word || hdprep_parse_mb(word, &size)) return HDPREP_E_SIZE;
+        }
+    }
+    *requested = drive;
+    *mb = size;
+    return HDPREP_OK;
+}
+
 const char *hdprep_reason(int code)
 {
     switch (code) {
+    case HDPREP_E_NO_HDD:        return "no HDD found";
+    case HDPREP_E_AMBIGUOUS:     return "multiple HDDs found; specify a drive";
+    case HDPREP_E_UNSUPPORTED:   return "drive not supported";
+    case HDPREP_E_DENIED:        return "disk write not allowed (-1)";
+    case HDPREP_E_BUSY:          return "device busy or reservation unavailable (-17)";
+    case HDPREP_E_IO:            return "I/O error (-1)";
     case HDPREP_OK:              return "ok";
     case HDPREP_NEED_UMOUNT:     return "hd0 is mounted (will umount first)";
     case HDPREP_E_NO_ATA:        return "hd0 does not answer IDENTIFY";
