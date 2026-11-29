@@ -284,3 +284,4 @@ CI の通信は tests/support/ppc_peer.py の network と Peer を使う。候�
 - callback の TB 読みは CPU 側の ppc_read_tb64 を使う。
 - 3A のソケット不要の起動窓と隔離 peer の往復は別登録にし、前者は root 選択前に試験像から前景 dispatch を 1 回呼ぶ。
 - 協調点での LOG は試験像のユーザーアプリで yield を繰り返し、その実行中に peer が同じ boot の LOG を受け取ったことを照合する。
+- VIA reset 失敗 LOG 後も link 対応シェル像は段 2 に従って LAN の所有を callback に残し、診断像では有界の直接 poll を維持する。

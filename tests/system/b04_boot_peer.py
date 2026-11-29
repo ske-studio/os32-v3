@@ -48,27 +48,29 @@ def verify(iso):
     directory = Path("evidence/7450/boot-peer")
     root = directory / "root"
     (root / "write").mkdir(parents=True, exist_ok=True)
-    boots = []
-    for attempt in range(2):
-        with network() as (io, devices), guest(iso, "7450", directory / str(attempt),
-                devices=devices, deadline=time.monotonic()+150) as vm:
-            vm.network = io
-            with peer(vm, root) as op:
-                op.enabled = False
-                vm.wait(lambda text: None if "Loading /sys/shell.bin" in text else "shell")
-                op.agent.allow_write = ("write",)
-                records = []
-                def capture(kind, *args):
-                    if kind == "LOG":
-                        records.append(args[0])
-                op.agent.log = capture
-                op.enabled = True
-                op.wait(lambda: op.operator.ready and op.operator.ready["mode"] == "cui",
-                        vm.deadline, "missing shell READY")
+    with network() as (io, devices), guest(iso, "7450", directory,
+            devices=devices, deadline=time.monotonic()+150, allow_reboot=True) as vm:
+        vm.network = io
+        with peer(vm, root) as op:
+            op.enabled = False
+            vm.wait(lambda text: None if "Loading /sys/shell.bin" in text else "shell")
+            op.agent.allow_write = ("write",)
+            records = []
+
+            def capture(kind, *args):
+                if kind == "LOG":
+                    records.append(args[0])
+
+            op.agent.log = capture
+            op.enabled = True
+            boot = None
+            for attempt in range(2):
+                if attempt:
+                    vm.deadline = time.monotonic()+150
+                    op.submit("reboot", vm.deadline)
+                op.wait(lambda: op.operator.ready and op.operator.ready["mode"] == "cui"
+                        and op.operator.ready["boot"] != boot, vm.deadline, "missing new shell READY")
                 boot = op.operator.ready["boot"]
-                if boot in boots:
-                    raise Failure("reused guest boot")
-                boots.append(boot)
 
                 def seen(depth):
                     stream = b"".join(r["text"] for r in records if r["boot"] == boot)

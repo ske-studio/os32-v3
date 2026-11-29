@@ -3359,7 +3359,7 @@ mutations = [
  { id = "late_registration", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "work_rc = idle_work_register(pm_link_service_once);", new = "\n#define pm_usb_boot(hz) do { pm_usb_boot(hz); work_rc = idle_work_register(pm_link_service_once); } while (0)", fail = "missing early registration" },
  { id = "late_lan", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "if (lan_started) pm_link_enable_lan();", new = "\n#define pm_link_enable_usb() do { if (lan_started) pm_link_enable_lan(); pm_link_enable_usb(); } while (0)", fail = "late LAN ownership" },
  { id = "ignore_full", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "if (!work_rc && dev->gmac_ready", new = "if (dev->gmac_ready", fail = "unexpected LAN start" },
- { id = "direct_wait", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "for (;;) idle_wait_step();", new = "for (;;) pm_lan_poll(ppc_read_tb64());", fail = "direct poll in media wait" }]
+ { id = "direct_wait", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "for (;;) idle_wait_step();", new = "for (;;) { idle_wait_step(); pm_lan_poll(ppc_read_tb64()); }", fail = "direct poll in media wait" }]
 
 [[check]]
 id = "b04_boot_peer"
@@ -3371,7 +3371,7 @@ sources = ["make:all", "make:iso", "tests/support/media.py", "tests/support/ppc_
 environment = "qemu-ppc"
 arch = { ppc = ["powermac"] }
 needs = []
-expect = "異なる二つの boot でシェル待ち・アプリ協調点の LOG と /host の保存・再読が一致"
+expect = "同じ VM の rshell reboot 前後の異なる boot ID でシェル待ち・アプリ協調点の LOG と /host の保存・再読が一致"
 limits = "7450 隔離 UDP と operator TCP、起動ごと150秒"
 gates = ["push", "main"]
 mutations = [{ id = "suppress_app_log", config = "powermac", when = "after_build", replace = "sys/platform/powermac/link_log.c", old = "host_alive_snapshot(&alive);", new = "extern volatile int exec_nest_level; if (exec_nest_level > 1) return; host_alive_snapshot(&alive);", fail = "missing app LOG" }]

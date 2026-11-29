@@ -86,7 +86,7 @@ void b04_report(const char *stage)
         meter.in_callback = 0;""")])
         changes = [
             ("    enum service_state before", '''    if (meter.in_callback) meter.lan++;
-    else if (++meter.direct == 1 && meter.waiting == 1) { meter.waiting = 2; b04_report("residual"); }
+    else if (++meter.direct == 1 && meter.waiting) b04_report("residual");
     enum service_state before'''),
             ("    const struct pm_gmac_rh_sample *q = pm_gmac_rh_sample();\n    if (q->clock_rc)",
              "    meter.starts++;\n" + ("    return LAN_ENODEV;\n" if case == "failed" else "") +
@@ -102,7 +102,7 @@ void b04_report(const char *stage)
         patch(Path("sys/kern/io_work.c"), [("    running = 0;\n    return calls;",
               '''    running = 0;
     meter.dispatch++;
-    if (meter.waiting == 1) { meter.waiting = 2; b04_report("media"); }
+    if (meter.waiting && meter.dispatch == 2) { b04_report("media"); meter.waiting = 0; }
     return calls;''')])
         yield
     finally:
@@ -125,8 +125,13 @@ def observe(config, case):
     if case != "device":
         devices.extend(["-device", "sungem,mac=52:54:00:12:34:56"])
     iso = ppc_output(config) / "boot.iso"
-    with guest(iso, "7450", directory, devices=devices, deadline=time.monotonic()+100) as vm:
+    check_prompt = case in ("last", "full")
+    with guest(iso, "7450", directory, devices=devices, interactive=check_prompt,
+               deadline=time.monotonic()+100) as vm:
+        sent_escape = False
+
         def verify(text):
+            nonlocal sent_escape
             if "B04 residual " in text:
                 raise Failure("direct poll in media wait")
             stages = {}
@@ -152,7 +157,7 @@ def observe(config, case):
             if case == "missing":
                 if not row("media", 11):
                     return "media wait"
-                check(stages["media"][:5] == [0, 1, 0, 1, 1], "media dispatch")
+                check(stages["media"][:5] == [0, 2, 0, 2, 2], "media dispatch")
             else:
                 if not row("operating", 11) or "Loading /sys/shell.bin" not in text:
                     return "local shell"
@@ -162,7 +167,13 @@ def observe(config, case):
                 check(work[:6] == [0, int(lan), int(not full), int(not full), 1,
                                     12 if available else 0 if full else 1], "service order")
                 check(vm.word("meter", 60, vm.deadline) == 1, "USB initialization incomplete")
-                if case in ("last", "full"):
+                if check_prompt:
+                    screen = vm.screen(vm.deadline)
+                    if not re.search(r"(?m)^OS32:[^\n]*\$", screen):
+                        if not sent_escape and "Waiting for commands via serial" in screen:
+                            vm.uart.write(b"\x1b")
+                            sent_escape = True
+                        return "local shell prompt"
                     dec = vm.word("meter", 40, vm.deadline)
                     while not dec:
                         time.sleep(.01)
