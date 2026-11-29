@@ -401,10 +401,20 @@ static int publish(const PolicyTable *table, u32 owner, u32 gen)
     if (owner && !saved_valid) { /* W3_SAVE_ONCE */
         saved = active; saved_owner = owner; saved_gen = gen; saved_valid = 1;
     }
+#if OS32_HOOK_IME
+    kbd_policy_ime_state(0, 0, 0);
+    input_ime_policy_reset();
+#endif
+    input_context_discard_pending();
+    legacy_cooked_discard_current();
     active = table;
     input_delivery_flush();
     bump();
     irq_restore(flags);
+#if OS32_HOOK_IME
+    /* Candidate display cleanup may call the foreground renderer. */
+    input_ime_discard_composition();
+#endif
     return 0;
 }
 
@@ -463,6 +473,9 @@ void ikm_policy_owner_exit(u32 owner, u32 gen)
 {
     unsigned flags = irq_save();
     if (saved_valid && owner == saved_owner && gen == saved_gen) {
+#if OS32_HOOK_IME
+        input_ime_policy_reset();
+#endif
         active = saved; /* W3_RESTORE */
         input_delivery_flush();
         saved = 0; saved_valid = 0;
@@ -617,6 +630,8 @@ int ikm_capture_terminal(const KmKey *key, u16 map, u16 mods,
     if (!action) return 0;
     KbdPolicyAction event = {.action = action, .command_gen = dst.command_gen,
         .time_ms = time_ms, .value = action == KBD_POLICY_ACTION_BSD_SPECIAL ? result->op : 0};
+    if (action == KBD_POLICY_ACTION_EOF_INPUT && profile == KBD_POLICY_PROFILE_PC98_CUI &&
+        dst.context == INPUT_CONTEXT_LINE_EDIT) event.value = 13; /* confirmation byte */
     input_delivery_action(&dst, &event);
     return 1; /* A full action ring still consumes the make. */
 }

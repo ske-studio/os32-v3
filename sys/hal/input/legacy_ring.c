@@ -1,47 +1,123 @@
 #include "in2_int.h"
 #include "io.h"
+#include "../../input/input_delivery.h"
 #include "../../input/input_policy.h"
 #include "kbd_contract.h"
 /* The producer is IRQ1; flush/reset callers hold the same exclusion. */
-static volatile u16 kbd_buf[KBD_BUF_SIZE];
-static volatile int kbd_head, kbd_tail, kbd_count;
-static volatile u32 kbd_dropped;
-static u32 pushed, popped;
-u32 legacy_cooked_pushed(void) { return pushed; }
-u32 legacy_cooked_popped(void) { return popped; }
+/* Each reader accepts up to KBD_BUF_SIZE keys. The two queues share fixed
+ * slots so that rejoining two accepted batches never copies or drops a key. */
+enum { COOKED_SLOTS = 2 * KBD_BUF_SIZE };
+static struct cooked_slot {
+    u16 key, next;
 #if INPUT_COOKED_MODS
-static u8 cooked_mods[KBD_BUF_SIZE];
+    u8 mods;
+#endif
+} slots[COOKED_SLOTS];
+static unsigned free_head = COOKED_SLOTS, unused;
+
+struct cooked_ring {
+    unsigned head, tail, count;
+    u32 pushed, popped;
+};
+static struct cooked_ring rings[2], *cooked = &rings[0], *edit;
+static volatile u32 kbd_dropped;
+
+u32 legacy_cooked_pushed(void) { return cooked->pushed; }
+u32 legacy_cooked_popped(void) { return cooked->popped; }
+#if INPUT_COOKED_MODS
 void legacy_cooked_push(u16 entry) { legacy_cooked_push_mods(entry, 0); }
 void legacy_cooked_push_mods(u16 entry, u8 mods)
 #else
 void legacy_cooked_push(u16 entry)
 #endif
 {
-    if (kbd_count < KBD_BUF_SIZE) {
+    if (cooked->count >= KBD_BUF_SIZE || (free_head == COOKED_SLOTS && unused == COOKED_SLOTS)) {
+        ++kbd_dropped;
+        return;
+    }
+    unsigned slot = free_head;
+    if (slot == COOKED_SLOTS) slot = unused++;
+    else free_head = slots[slot].next;
+
+    slots[slot].key = entry;
 #if INPUT_COOKED_MODS
-        cooked_mods[kbd_tail] = mods;
+    slots[slot].mods = mods;
 #endif
-        kbd_buf[kbd_tail] = entry;
-        kbd_tail = (kbd_tail + 1) % KBD_BUF_SIZE;
-        kbd_count++;
-        ++pushed;
-    } else {
-        kbd_dropped++;
+    if (cooked->count) slots[cooked->tail].next = slot;
+    else cooked->head = slot;
+    cooked->tail = slot;
+    ++cooked->count;
+    ++cooked->pushed;
+}
+
+static void discard_slots(struct cooked_ring *q)
+{
+    if (q->count) {
+        slots[q->tail].next = free_head;
+        free_head = q->head;
+        q->count = 0;
+        q->popped = q->pushed;
     }
 }
+
+static void discard_cooked(struct cooked_ring *q)
+{
+    const struct InputLegacyProvider *p = input_ime_provider();
+    if (p && p->flush_actions) p->flush_actions();
+    discard_slots(q);
+}
+
+/* Leave the editor's cooked positions intact while BYTE has its own reader. */
+void legacy_cooked_park(void)
+{
+    edit = cooked;
+    cooked = edit == &rings[0] ? &rings[1] : &rings[0];
+}
+
+void legacy_cooked_resume(void)
+{
+    struct cooked_ring *bytes = cooked;
+    cooked = edit;
+    edit = 0;
+    if (!bytes->count) return;
+    if (cooked->count) slots[cooked->tail].next = bytes->head;
+    else cooked->head = bytes->head;
+    cooked->tail = bytes->tail;
+    cooked->count += bytes->count;
+    cooked->pushed += bytes->count;
+    bytes->count = 0;
+    bytes->popped = bytes->pushed;
+}
+
+/* A destination change drops the edit together with its queued Actions. */
+void legacy_cooked_discard_edit(void)
+{
+    discard_cooked(edit ? edit : cooked);
+    edit = 0;
+}
+
 int legacy_cooked_take(void)
 {
-    u16 entry;
-    if (kbd_count == 0) return -1;
-    RING_DEQUEUE(entry, kbd_buf, kbd_head, kbd_count, KBD_BUF_SIZE);
-    ++popped;
-    return (int)entry;
+    unsigned flags = irq_save();
+    if (!cooked->count || input_delivery_action_due()) {
+        irq_restore(flags);
+        return -1;
+    }
+    unsigned slot = cooked->head;
+    int entry = slots[slot].key;
+    cooked->head = slots[slot].next;
+    slots[slot].next = free_head;
+    free_head = slot;
+    --cooked->count;
+    ++cooked->popped;
+    irq_restore(flags);
+    return entry;
 }
 #if INPUT_COOKED_MODS
 int legacy_cooked_take_mods(u8 *mods)
 {
     unsigned flags = irq_save();
-    if (kbd_count) *mods = cooked_mods[kbd_head];
+    if (cooked->count) *mods = slots[cooked->head].mods;
     int key = legacy_cooked_take();
     irq_restore(flags);
     return key;
@@ -49,20 +125,16 @@ int legacy_cooked_take_mods(u8 *mods)
 #endif
 int legacy_cooked_peek(void)
 {
-    u16 entry;
-    unsigned int flags;
-    if (kbd_count == 0) return -1;
-    flags = irq_save();
-    entry = kbd_buf[kbd_head];
+    unsigned flags = irq_save();
+    int entry = cooked->count && !input_delivery_action_due() ? slots[cooked->head].key : -1;
     irq_restore(flags);
-    return (int)entry;
+    return entry;
 }
-int legacy_cooked_pending(void) { return kbd_count; }
+int legacy_cooked_pending(void) { return cooked->count; }
+void legacy_cooked_discard_current(void) { discard_slots(cooked); }
 void legacy_cooked_flush(void) {
-    const struct InputLegacyProvider *p = input_ime_provider();
-    kbd_head = kbd_tail = kbd_count = 0;
-    popped = pushed;
-    if (p && p->flush_actions) p->flush_actions();
+    discard_cooked(cooked);
+    input_delivery_discard_edit();
 }
 void legacy_cooked_reset_dropped(void) { kbd_dropped = 0; }
 u32 legacy_cooked_dropped(void) { return kbd_dropped; }

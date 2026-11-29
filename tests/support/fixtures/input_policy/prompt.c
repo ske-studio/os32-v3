@@ -1,0 +1,206 @@
+#include <stdarg.h>
+#include "shell.h"
+#include "kbd_contract.h"
+#include "sys/input/input_delivery.h"
+#include "sys/hal/input/in2_int.h"
+
+#define ACTION(id) (0x10000 + KBD_POLICY_ACTION_##id)
+enum { IDLE = -100, STOP = -101 };
+static const int *input;
+static int overflow_keys, cleared;
+static int empty_commands, commands, waits, error, polls, byte_failure;
+static void *landing[5];
+static KernelAPI api;
+KernelAPI *g_api = &api;
+const char *cmd_names[] = {0};
+int sh_exit_flag, sh_exit_code;
+
+static int delivery(u32 next)
+{
+    if (byte_failure && !next) return OS32_ERR_BUSY;
+    return input_context_delivery_set(1, 1, next);
+}
+
+unsigned input_test_irq;
+static KbdPolicySnapshot foreground;
+static void discard_interrupt(void) {}
+void input_work_invalidate_locked(void) {}
+int in2_excl_keyboard(void) { return 0; }
+static unsigned queued;
+
+/* Fill both rings before polling, including input beyond Enter. */
+static void supply(void)
+{
+    if (queued) return;
+    while (*input >= 0 && queued < 64) {
+        int token = *input;
+        if (token == 'X') {
+            legacy_cooked_push('x');
+            if (++overflow_keys > CMD_BUF_SIZE) ++input;
+        } else {
+            ++input;
+            if (token >= 0x10000) {
+                KbdPolicyAction event = {.action = token - 0x10000};
+#ifndef __PPC__
+                if (event.action == KBD_POLICY_ACTION_EOF_INPUT) event.value = 13;
+#endif
+                if (!input_delivery_action(&foreground, &event)) __builtin_trap();
+            } else legacy_cooked_push(token);
+        }
+        ++queued;
+    }
+}
+
+static int action(KbdPolicyAction *event, u32 max)
+{
+    if (!input_context_action_mode(1, 1) || ++polls > 10000) __builtin_trap();
+    supply();
+    if (!queued && *input == STOP) __builtin_longjmp(landing, 1);
+    if (!queued && *input == OS32_ERR_STALE) return *input;
+    unsigned n = input_delivery_read_actions(event, max);
+    queued -= n;
+    return n;
+}
+
+static int key(void)
+{
+    supply();
+    int result = legacy_cooked_take();
+    if (result >= 0) --queued;
+    return result;
+}
+
+static i32 yield(void)
+{
+    if (queued || *input != IDLE || (waits && !cleared)) __builtin_trap();
+    ++input;
+    ++waits;
+    return 0;
+}
+int execute_command(const char *line)
+{
+    if (input_context_action_mode(1, 1)) __builtin_trap();
+    if (!line[0]) {
+        ++empty_commands;
+        return 0;
+    }
+    if (line[0] != 'z' || line[1]) __builtin_trap();
+    if (input_context_owner_begin(1, 1) || legacy_cooked_peek() != -1) __builtin_trap();
+    legacy_cooked_push('b');
+    if (legacy_cooked_take() != 'b' || input_context_owner_end(1, 1)) __builtin_trap();
+    ++commands;
+    return 0;
+}
+
+static void print(u8 color, const char *fmt, ...)
+{
+    if (waits == 1 && !queued && *input == IDLE) cleared = 1;
+    if (color == ATTR_RED) {
+        va_list ap;
+        va_start(ap, fmt);
+        error = va_arg(ap, int);
+        va_end(ap);
+    }
+}
+static void put(char ch, u8 color) {}
+static void utf8(const char *s, u8 color) {}
+static int cursor(void) { return 0; }
+static void move(int x, int y) {}
+static const char *cwd(void) { return "/"; }
+static int open_file(const char *s, int mode) { return -1; }
+static int serial(u32 *a, u32 *b, u32 *c) { return OS32_ERR_NOSYS; }
+const char *env_get(const char *name) { return "/"; }
+const char *shell_get_path(void) { __builtin_trap(); }
+void script_source_profile(const char *path) { __builtin_trap(); }
+void sh_refuse(const char *what, int limit) { __builtin_trap(); }
+int sh_refused_take(void) { __builtin_trap(); }
+void sh_status_set(int status) { __builtin_trap(); }
+int os32_ls(const char *path, DirCallback cb, void *ctx) { __builtin_trap(); }
+
+/* A command leaves two accepted bytes behind a full unread editor batch.
+ * The switch back to ACTION must keep the confirming Enter at the tail. */
+static int queued_byte_tail(void)
+{
+    KbdPolicyAction cancel = {.action = KBD_POLICY_ACTION_CANCEL_LINE}, out;
+    if (delivery(KBD_POLICY_DELIVERY_ACTION)) return 1;
+    for (unsigned i = 0; i < KBD_BUF_SIZE; ++i) legacy_cooked_push('x');
+    if (!input_delivery_action(&foreground, &cancel) || delivery(KBD_POLICY_DELIVERY_BYTE))
+        return 1;
+    legacy_cooked_push('z');
+    legacy_cooked_push(13);
+    if (delivery(KBD_POLICY_DELIVERY_ACTION)) return 1;
+    for (unsigned i = 0; i < KBD_BUF_SIZE; ++i)
+        if (legacy_cooked_take() != 'x') return 1;
+    return legacy_cooked_take() != -1 || input_delivery_read_actions(&out, 1) != 1 ||
+           out.action != cancel.action || legacy_cooked_take() != 'z' ||
+           legacy_cooked_take() != 13 || legacy_cooked_take() != -1;
+}
+
+int probe(void)
+{
+    static const int edited[] = {
+        ACTION(CANCEL_LINE), 'x', ACTION(EOF_INPUT), 'y', 27, 'x',
+        'X', IDLE, ACTION(CANCEL_LINE), IDLE, 'z', ACTION(EOF_INPUT),
+#ifdef __PPC__
+        27,
+#else
+        27, 'z',
+#endif
+        13,
+#ifndef __PPC__
+        ACTION(EOF_INPUT), 'x', ACTION(CANCEL_LINE),
+#endif
+        13, ACTION(EOF_INPUT),
+#ifndef __PPC__
+        13,
+#endif
+        STOP
+    };
+    if (input_context_first_shell(1) || input_context_snapshot(&foreground)) return 4;
+    input_context_discard_register(discard_interrupt);
+    api.kbd_policy_delivery_set = delivery;
+    api.kbd_policy_action_read = action;
+#ifdef SHELL_AS_APP
+    api.kbd_trygetkey = key;
+#else
+    api.ime_trygetkey = key;
+#endif
+    api.sys_yield = yield;
+    api.kprintf = print;
+    api.shell_putchar = put;
+    api.shell_print_utf8 = utf8;
+    api.console_get_cursor_y = cursor;
+    api.console_set_cursor = move;
+    api.sys_getcwd = cwd;
+    api.sys_open = open_file;
+    api.serial_get_status = serial;
+    /* Both rings contain the entire counterexample before the first read. */
+#ifdef __PPC__
+    input = (const int[]){13, 'x', ACTION(CANCEL_LINE), 13, ACTION(EOF_INPUT), STOP};
+    const int expected_empty = 2;
+#else
+    input = (const int[]){13, ACTION(EOF_INPUT), 13, STOP};
+    const int expected_empty = 1;
+#endif
+    if (!__builtin_setjmp(landing)) shell_run(0);
+    if (commands || empty_commands != expected_empty || queued || *input != STOP) return 5;
+#ifdef SHELL_AS_APP
+    if (input_context_action_mode(1, 1)) return 6;
+#endif
+    if (queued_byte_tail()) return 7;
+    input = edited;
+    if (!__builtin_setjmp(landing)) shell_run(0);
+#ifdef SHELL_AS_APP
+    if (input_context_action_mode(1, 1)) return 1;
+#else
+    if (!input_context_action_mode(1, 1)) return 1;
+#endif
+    if (*input != STOP || commands != 1 || waits != 2 || error) return 2;
+    input = (const int[]){OS32_ERR_STALE};
+    shell_run(0);
+    if (input_context_action_mode(1, 1) || error != OS32_ERR_STALE || sh_exit_code != SH_STATUS_ERROR) return 3;
+    input = (const int[]){'z', 13};
+    byte_failure = 1;
+    shell_run(0);
+    return error != OS32_ERR_BUSY || commands != 1;
+}

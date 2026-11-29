@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.media import Failure, main
 
 
-def verify(config):
+def run_shell_probe(config, sources, mismatch):
     ppc = config == "link-sh"
     arch = "powerpc" if ppc else "i386"
     cross = Path(os.environ["PPC_CROSS_DIR" if ppc else "CROSS_DIR"])
@@ -25,11 +25,16 @@ def verify(config):
                             "-Isdk/include/os32", "-Iuserland/shell",
                             *(["-DSHELL_AS_APP"] if role == "sh" else []),
                             *(["-msdata=none", "-msoft-float", "-D__cdecl="] if ppc else []),
-                            fixture / "shell.c", fixture / "entry.S", "sys/kern/kstring_c.c",
+                            *sources, fixture / "entry.S", "sys/kern/kstring_c.c",
                             "-lgcc", "-o", exe], check=True)
-            rc = subprocess.run(["qemu-ppc" if ppc else "qemu-i386", exe]).returncode
+            rc = subprocess.run(["qemu-ppc" if ppc else "qemu-i386", exe], timeout=10).returncode
             if rc:
-                raise Failure(f"{role}: shell policy dispatch mismatch (probe {rc})")
+                raise Failure(f"{role}: {mismatch} (probe {rc})")
+
+
+def verify(config):
+    run_shell_probe(config, ["tests/support/fixtures/input_policy/shell.c"],
+                    "shell policy dispatch mismatch")
 
 
 if __name__ == "__main__":
