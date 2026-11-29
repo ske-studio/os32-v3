@@ -378,7 +378,7 @@ static int run_cmd_internal(int argc, char **argv) {
     /* 1. 内部コマンドの検索 */
     for (j = 0; j < g_cmd_count; j++) {
         if (str_eq(argv[0], g_cmds[j].name)) {
-            return g_cmds[j].handler(argc, argv);
+            return sh_run_builtin(g_cmds[j].handler, argc, argv);
         }
     }
 

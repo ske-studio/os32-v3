@@ -198,6 +198,8 @@ static int check_park_reclaim(unsigned shell_gen)
 static int check_child(unsigned shell_gen)
 {
     for (int attempt = 0; attempt < 4; ++attempt) {
+        KbdPolicySnapshot parent;
+        if (input_context_snapshot(&parent)) return 1;
         child_kind = attempt;
         unsigned entries = child_entries, saves = fp_saves, stops = stop_discards;
         if (!attempt && input_context_owner_register(APP_ID_MIN, 999, 0, 0)) return 1;
@@ -214,6 +216,8 @@ static int check_child(unsigned shell_gen)
         KbdPolicySnapshot after;
         if (active_pd != 1 || heap_used != 1234 || io_syscall_suspend(APP_ID_SHELL) != 1 ||
             input_context_snapshot(&after) || after.owner != APP_ID_SHELL ||
+            after.context != parent.context || after.flags != parent.flags ||
+            after.command_gen != parent.command_gen ||
             after.exec_gen != shell_gen || !restored() || appslot_get(APP_ID_MIN)) return 1;
         if (!attempt) {
             if (parent_closes != lease_closes || parent_lease != g_shell_service.generation || parent_av != av_focus_get() ||

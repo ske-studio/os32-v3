@@ -2244,6 +2244,7 @@ mutations = [{ id = "fdd_running", config = "pc98", when = "after_build", replac
     { id = "omit_policy_restore", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_finish.inc", old = "ikm_policy_owner_exit(id, exec_gen);", new = "(void)exec_gen;", fail = "first arch entry or failed reservation" },
     { id = "expose_reserved_owner", config = "pc98", when = "after_build", replace = "sys/input/input_context.c", old = "context_owners[owner].state == OWNER_ACTIVE &&", new = "1 &&", fail = "owner reservation visibility or recovery" },
     { id = "omit_entry_activation", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_entry_commit.inc", old = "input_context_owner_activate(id, is_shell || (!gui_session && !gui));", new = "(void)gui_session;", fail = "first arch entry or failed reservation" },
+    { id = "lose_parent_context", config = "link-sh", when = "after_build", replace = "sys/input/input_context.c", old = "        select_foreground(next);", new = "        select_foreground(next); if (next) context_owners[next].policy.context = INPUT_CONTEXT_RUNNING;", fail = "first arch entry or failed reservation" },
     { id = "omit_park_generation", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_schedule.inc", old = "exec_notify_owned(id, EXEC_KIND_ABORTED, exec_gen);", new = "exec_notify_owned(id, EXEC_KIND_ABORTED, 0);", fail = "first arch entry or failed reservation" },
     { id = "restore_unstarted_shell", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_finish.inc", old = "if (id != APP_ID_SHELL) exec_restore_context(launcher_id);", new = "exec_restore_context(launcher_id);", fail = "first arch entry or failed reservation" }]
 
@@ -2600,6 +2601,24 @@ mutations = [
     { id = "reserve_resident_bitmaps", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_vfs.c", old = "kzalloc(sizeof(Ext2WriteWork))", new = "kzalloc(sizeof(Ext2WriteWork) + 28 * EXT2_BLOCK_SIZE)", fail = "ISO heap budget" },
     { id = "extra_hd_read", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_file_read_run.inc", old = "ret = ext2_read_data_blocks(ctx, phys, blocks, &dst[total_read]);", new = "ret = ext2_read_data_blocks(ctx, phys, blocks, &dst[total_read]); if (!ret) ret = ext2_read_data_blocks(ctx, phys, blocks, &dst[total_read]);", fail = "HD request sequence" },
     { id = "reuse_loop_device", config = "pc98", when = "after_build", replace = "sys/dev/block/ext2_medium_loop.c", old = "Device *dev = &devices[slot];", new = "Device *dev = &devices[0];", fail = "loop remount content" },
+]
+
+[[check]]
+id = "input_shell_policy"
+spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "10.4 実装順と受渡し" }
+subsystem = "input"
+level = "L1"
+sources = ["userland/shell/sh_policy.inc", "userland/shell/main.c", "userland/shell/sh_exec.inc", "userland/lib/input/libos32input_policy.h", "sys/kern/kstring_c.c", "userland/shell/sh_args.inc", "userland/shell/sh_launch.inc", "userland/shell/sh_pipe.inc", "tests/support/fixtures/input_policy/include/string.h", "tests/support/fixtures/input_policy/include/stdio.h", "tests/support/fixtures/input_policy/shell.c", "tests/support/fixtures/input_policy/entry.S"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"], ppc = ["link-sh"] }
+needs = []
+expect = "組込の前後に begin/end が各一回。再帰は同世代。拒否時の診断・失敗と NOSYS の旧入力を照合する"
+limits = "共通 dispatch の記録用 provider。同期子の exec_run 直後の親文脈は input_exec_entry が実ローダで照合する"
+gates = ["push", "main"]
+mutations = [
+    { id = "bypass_builtin", config = "pc98", when = "after_build", replace = "userland/shell/sh_exec.inc", old = "return sh_run_builtin(g_cmds[j].handler, argc, argv);", new = "return g_cmds[j].handler(argc, argv);", fail = "shell policy dispatch mismatch" },
+    { id = "skip_end", config = "pc98", when = "after_build", replace = "userland/shell/sh_policy.inc", old = "rc = input_policy_command_end(g_api);", new = "rc = 0;", fail = "shell policy dispatch mismatch" },
+    { id = "ignore_begin_error", config = "link-sh", when = "after_build", replace = "userland/shell/sh_policy.inc", old = "if (!rc) {", new = "if (1) {", fail = "shell policy dispatch mismatch" }
 ]
 
 [[check]]
