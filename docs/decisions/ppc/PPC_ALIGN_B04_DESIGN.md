@@ -203,3 +203,10 @@ PowerPC CI の 7450・7455 と製品 QEMU 台本のログ、x86 の NP21/W・LGY
 - **P2 (§6・§7) 再 bind の試験の置き場**: 登録 1 回と link_init() の呼び直しは今の NIC の fixture、HELLO の session の更新と旧い handle の失効は実の link を組む試験に (net_rx_work_host.c の link_init() は空の stub なので観測できない)。
 - **P2 (§7) 変異の意味**: 旧い boot の OUT の拒否と PLN1 の送信 0 を採取のデータに混ぜる物は「検査器の自己試験」と明記し、製品の側の 1 行の変異と対応する観測点を別に指定する。
 - **実装に出す前**: PowerPC の段 E が main に入った SHA で、製品の像の選び・peer・READY の持ち主を照合し直す (段 E の取り込みまで実装に出さない)。
+
+### 段 1 製品 rshell の受入
+
+push・main の `ppc_product_rshell` は配布用 powermac の boot.iso を mac99 の 7450・7400 で起動する。7410 は既存の `ppc_boot_74xx` で起動まで確認する。
+シリアル入力を使わず、製品シェル起動後に隔離 agent を接続する。sungem の UDP と operator TCP を通し、cui READY 後にホストの `tools/rshell.py --transport lan cmd ver`、次に `cmd ls` を実行する。
+各操作に新しい ID、同一 boot・世代の OUT 各 1 件、drop 0、EOT、CLI 終了値 0 を要求する。ver の Commit と CPU の PVR、ls の SYS/ と SBIN/ を照合し、CPU ごとに候補 SHA・ISO の SHA-256・boot ID・両 OUT を一緒に保存する。
+製品側の OUT 送信と READY 送信を個別に止めた像で、それぞれの欠落を検出する。G4 実機への投入はこの検査が main に入った後とする。

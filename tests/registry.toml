@@ -3324,3 +3324,20 @@ mutations = [
  { id = "ignore_drain_deadline", config = "pc98", when = "after_build", replace = "userland/lib/snd/pump.c", old = "pos.time_ms - progress_ms >= 100", new = "0", fail = "drain deadline" },
  { id = "short_frame_table", config = "pc98", when = "after_build", replace = "sdk/sndl/stub.c", old = "header->nfunc <= SNDL_E_FRAME_WRITE", new = "header->nfunc < SNDL_E_FRAME_WRITE", fail = "write length" },
  { id = "silent_csm", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "s.audio.apply_csm()", new = "()", fail = "audible Timer A CSM" }]
+
+[[check]]
+id = "ppc_product_rshell"
+ppc_seconds = { powermac = 121 }
+spec = { path = "docs/decisions/ppc/PPC_ALIGN_B04_DESIGN.md", section = "段 1 製品 rshell の受入" }
+subsystem = "system"
+level = "L4"
+sources = ["make:all", "make:iso", "tests/support/media.py", "tests/support/ppc_vm.py", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/remote_transport.py", "tools/rshell.py", "userland/shell/rshell_lan.c"]
+environment = "qemu-ppc"
+arch = { ppc = ["powermac"] }
+needs = []
+expect = "製品 ISO の 7450・7400 で cui READY の後、host CLI の ver・ls が新 ID で往復し候補 SHA・PVR・SYS/・SBIN/ が一致"
+limits = "mac99 TCG、隔離 UDP と operator TCP、各起動150秒"
+gates = ["push", "main"]
+mutations = [
+ { id = "suppress_out", config = "powermac", when = "after_build", replace = "userland/shell/rshell_lan.c", old = "int rc = exchange(req, result, result_len, reply, sizeof(reply));", new = "int rc = accepting ? exchange(req, result, result_len, reply, sizeof(reply)) : OS32_ERR_IO;", fail = "missing ver OUT" },
+ { id = "suppress_ready", config = "powermac", when = "after_build", replace = "userland/shell/rshell_lan.c", old = "int rc = exchange(req, 0, 0, reply, sizeof(reply));", new = "int rc = OS32_ERR_AGAIN;", fail = "missing cui READY" }]
