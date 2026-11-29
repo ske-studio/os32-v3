@@ -1,5 +1,5 @@
 #include "main.c"
-static unsigned trace;
+static unsigned long long trace;
 static int begin_rc, end_rc, error, context_rc;
 
 static int context_set(u32 context, u32 flags)
@@ -21,12 +21,31 @@ static void diagnostic(u8 attr, const char *format, ...)
 }
 
 static KernelAPI api;
-int script_source_file(const char *name) { __builtin_trap(); }
+int script_source_file(const char *name)
+{
+    char *line[] = {"help"};
+    if (!str_eq(name, "sample.sh") && !str_eq(name, "sample.bat")) return 1;
+    if (run_cmd_internal(1, line) != 17) return 1;
+    return run_cmd_internal(1, line);
+}
+
+static int source(int argc, char **argv)
+{
+    return argc == 2 ? script_source_file(argv[1]) : 1;
+}
+
+static int remote(int argc, char **argv)
+{
+    char *line[] = {"help"};
+    if (argc == 2 && str_eq(argv[1], "lantrace")) return 17;
+    if (run_cmd_internal(1, line) != 17) return 1;
+    return run_cmd_internal(1, line);
+}
 
 static int builtin(int argc, char **argv)
 {
     trace = trace * 10 + 2;
-    if (argc == 2) return run_cmd_internal(1, argv);
+    if (argc == 2) return run_cmd_internal(1, argv + 1);
     return 17;
 }
 
@@ -34,7 +53,8 @@ int probe(void)
 {
     char *args[] = {"time", "help"};
     static const ShellCmd commands[] = {
-        {"time", builtin, "", ""}, {"rshell", builtin, "", ""}, {0}
+        {"time", builtin, "", ""}, {"rshell", remote, "", ""}, {"help", builtin, "", ""},
+        {"source", source, "", ""}, {0}
     };
     g_api = &api;
     shell_register_cmds(commands);
@@ -66,10 +86,25 @@ int probe(void)
     trace = 0;
     end_rc = 0;
     if (execute_single("hw value") != 23 || trace != 123) return 10;
+    for (int i = 0; i < 2; ++i) {
+        char *script[] = {"source", i ? "sample.sh" : "sample.bat"};
+        trace = 0;
+        if (run_cmd_internal(2, script) != 17 || trace != 1223) return 11;
+        trace = 0;
+        if (run_cmd_internal(1, script + 1) != 17 || trace != 1223) return 12;
+    }
 #ifndef SHELL_AS_APP
     trace = 0;
     args[0] = "rshell";
-    if (run_cmd_internal(1, args) != 17 || trace != 2) return 9;
+    if (run_cmd_internal(1, args) != 17 || trace != 123123) return 9;
+    trace = 0;
+    args[0] = "time";
+    args[1] = "rshell";
+    if (run_cmd_internal(2, args) != 17 || trace != 12312312313ULL) return 13;
+    trace = 0;
+    args[0] = "rshell";
+    args[1] = "lantrace";
+    if (run_cmd_internal(2, args) != 17 || trace != 13) return 14;
 #endif
     return 0;
 }

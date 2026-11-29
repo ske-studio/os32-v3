@@ -379,9 +379,9 @@ R は各 ≤350 行の観測単位に分割する。既済み 7d は正常対照
 |共通ラッパー ≤380 行|userland/lib/input に文脈・操作ラッパーを置き、既存ゲームの input_bind とは独立に SDK の結果・失敗を伝える|
 |U2-x0 / U2-p0 各 ≤350 行|x0 が共通 shell_loop・exec 引数と PC-98 入口、p0 が pm_shell_loop_ops の機種入口と検証を持つ。PC-98 と PPC の実入口で初回・fallback・再起動の最初の poll まで LINE_EDIT+ISIG/ICANON。GUI と通常子は対象外。x0 後に INPUT-S4-CANCEL を実機で確認|
 |U2 各 ≤350 行|**最初に ACTION の配送の owner の実打鍵を Action のリングへ積む結線** (input_delivery_action、同じ消費入力を byte に積まない — A0z の後、それまで action_read は 0 件、PM の決定 2026-11-28)。両 shell の prompt・poll・組込 begin/end・外部子の親復帰・EOF/ESC を通す|
-|U2 の細目（両機種共通）|常駐 shell と sh は同じ組込ディスパッチを使う。登録 handler と HW 命令の直行路を begin/end 一対で囲む。if・time・source 等から呼ぶ組込は外側の実行世代を共有する。空行・構文拒否・help 表示は handler に入らない。|
-|U2 の細目（遠隔）|常駐 rshell の入力ループは個々のコマンドを受け付けるプロンプトなので世代を開かず、そこから実行する組込ごとに囲む。lantrace は通常の組込として扱う。|
-|U2 の細目（復帰と失敗）|同期子の exec_run が戻った時には §10.2 の finish/reclaim が親の文脈・世代を復元済み。親は exec_last_result を直ちに読む。begin が NOSYS なら旧入力で実行する。他の begin 失敗は handler を呼ばず、end 失敗と同じくエラー番号を表示し失敗を返す。|
+|U2 の細目（両機種共通）|常駐 shell と sh は同じ組込ディスパッチを使う。登録 handler と HW 命令の直行路を begin/end 一対で囲む。if・time・source 等から呼ぶ組込は外側の実行世代を共有する。暗黙の .bat/.sh も source と同じ境界を使う。空行・構文拒否・help 表示は handler に入らない。|
+|U2 の細目（遠隔）|常駐 rshell の入力ループは個々のコマンドを受け付けるプロンプトなので世代を開かず、そこから実行する組込ごとに囲む。入れ子では待機前に外側の世代を閉じ、戻った時に後続処理用の世代を開く。lantrace は通常の組込として扱う。|
+|U2 の細目（復帰と失敗）|同期子の exec_run が戻った時には §10.2 の finish/reclaim が親の文脈・世代を復元済み。os32gui の切替成功時は sys_exit が戻らないため、旧シェルの owner 回収で実行世代を閉じる。新しい GUI は command_gen が 0 で始まる。親は exec_last_result を直ちに読む。begin が NOSYS なら旧入力で実行する。他の begin 失敗は handler を呼ばず、end 失敗と同じくエラー番号を表示し失敗を返す。|
 |U2 の細目（行編集）|profile を読む前にシェルの初期 prompt 文脈として LINE_EDIT と ISIG/ICANON を指定し、poll は通常キーと Action の両方で進む。取消は入力行と切捨て印を消す。PC-98 の SUB は Enter で確定する。canonical の EOF は空行だけで終了操作として扱い、常駐は次の prompt に戻る。NOSYS は旧入力へ戻す。|
 |E-x / E-p 各 ≤380 行|U2 と M6/M7 後、arch adapter を exec_abort に接続。RUNNING の真正な中断だけを同世代へ配送、IME 取消と表示復帰、PC-98 CTRL+STOP と PPC Ctrl+Pause の救済を確認|
 |L 各 ≤350 行|両 E 後、input_legacy の serial/LAN/注入を sc=0 で一度だけ解釈し、peek 無副作用|
