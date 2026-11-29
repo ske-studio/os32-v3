@@ -2886,14 +2886,15 @@ id = "mucom88_reference"
 spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "同値性の検査と段の分け方" }
 subsystem = "sound"
 level = "L1"
-sources = ["tests/support/fixtures/mucom88/reference"]
+sources = ["tests/support/fixtures/mucom88/reference", "lib/mucom88/*.dat"]
 environment = "python"
 arch = { host = ["local"] }
 needs = []
-expect = "単音入力・DATA・MUB8・順序列が採取記録に一致し、区画と音符から外形を再構成できる"
+expect = "単音入力・DATA・MUB8・順序列が採取記録に一致し、区画と音符から外形を再構成できる。演奏表の各範囲は ver1.2 のドライバ像に一致する"
 limits = "固定版 VM の採取資材の検査。Rust コンパイラ・ドライバとの比較は後段"
 gates = ["push", "main"]
 mutations = [
+ { id = "table_origin", config = "local", when = "after_build", replace = "tests/sound/mucom88_reference.py", old = "0xBECA, 128", new = "0xBECB, 128", fail = "fm_volume differs from bin_music" },
  { id = "note_pitch", config = "local", when = "after_build", replace = "tests/support/fixtures/mucom88/reference/note.muc", old = "A c", new = "A d", fail = "note.muc differs from capture" },
  { id = "register_value", config = "local", when = "after_build", replace = "tests/support/fixtures/mucom88/reference/note.csv", old = "0,0,34,0", new = "0,0,34,1", fail = "note.csv differs from capture" }]
 
@@ -2958,12 +2959,20 @@ environment = "linux-cross"
 arch = { host = ["local"] }
 needs = []
 expect = "参照 MUB8 の FM・SSG・リズム・PCM 演奏 DATA が MSTART から MSTOP まで全拍・全行で一致し、出力分割後も順序を保つ。時間が進まない有限反復は完走する"
-limits = "sampl1–3・特殊 FM・PCM・リバーブの採録範囲。装置出力は後段"
+limits = "sampl1–3・特殊 FM・PCM・リバーブと、音高・定位・LFO の表境界の採録範囲。装置出力は後段"
 gates = ["push", "main"]
 mutations = [
+ { id = "echo_index", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "self.volume_byte(t, index)", new = "self.volume_byte(t, if index < 20 { index } else { 0 })", fail = "fmrev30 tick" },
+ { id = "ssg_carrier", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "let mask = self.volume_byte(&t, 28 + ch - 3);", new = "let mask = 0;", fail = "table_carrier tick" },
+ { id = "fm_pitch_end", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = 'word(include_bytes!("../fm_pitch.dat"), 2 * usize::from(pitch & 15))', new = 'word(include_bytes!("../fm_pitch.dat"), 2 * usize::from((pitch & 15).min(11)))', fail = "table_pitch tick" },
+ { id = "ssg_pitch_end", config = "local", when = "after_build", replace = "lib/mucom88/src/ssg.rs", old = "let i = 2 * usize::from(pitch & 15);", new = "let i = 2 * usize::from((pitch & 15).min(11));", fail = "table_pitch tick" },
+ { id = "static_work", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "        image[index]", new = "        FM_VOLUME[index]", fail = "table_volume tick" },
+ { id = "drum_table_end", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "let i = arg & 15;", new = "let i = (arg & 15).min(5);", fail = "table_pan tick" },
+ { id = "pitch_table_end", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "word(&rates, 2 * usize::from(pitch & 15))", new = "word(&rates, 2 * usize::from((pitch & 15).min(11)))", fail = "table_pitch tick" },
+ { id = "lfo_fallthrough", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "jump_target(TABLE, offset, 0xb60c)", new = "jump_target(TABLE, offset, 0xb60d)", fail = "pcmLfoMod batch" },
  { id = "pcm_end", config = "local", when = "after_build", replace = "lib/mucom88/src/ffi.rs", old = "checked_add(length >> 2)", new = "checked_add(length >> 1)", fail = "effects tick" },
  { id = "echo_gate", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "if t.reverb { self.echo_volume", new = "if false { self.echo_volume", fail = "effects tick" },
- { id = "ssg_period", config = "local", when = "after_build", replace = "lib/mucom88/src/ssg.rs", old = "0xee8,", new = "0xec8,", fail = "ssg tick 1 row" },
+ { id = "ssg_period", config = "local", when = "after_build", replace = "lib/mucom88/src/ssg.rs", old = "periods[i + 1]]", new = "periods[i + 1] ^ 32]", fail = "ssg tick 1 row" },
  { id = "drum_mask", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "self.rhythm = data[t.pos] & 63", new = "self.rhythm = data[t.pos] & 7", fail = "rhythm tick 1 row" },
  { id = "bank_swap", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "self.write(1, reg, 0xc0)", new = "self.write(0, reg, 0xc0)", fail = "note tick 0 row 10" },
  { id = "keyoff_lost", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "_ => self.write(0, 0x28, key), // FMEND", new = "_ if ch == 0 && self.tick == 25 => (), _ => self.write(0, 0x28, key),", fail = "note tick 25 row 103" },

@@ -235,6 +235,12 @@ mod tests {
             ("envelope", fixture!("envelope", ".mub"), fixture!("envelope", ".rows")),
             ("rhythm", fixture!("rhythm", ".mub"), fixture!("rhythm", ".rows")),
             ("effects", fixture!("effects", ".mub"), fixture!("effects", ".rows")),
+            ("fmrev30", fixture!("fmrev30", ".mub"), fixture!("fmrev30", ".rows")),
+            ("pcmLfoMod", fixture!("pcmLfoMod", ".mub"), fixture!("pcmLfoMod", ".rows")),
+            ("table_pan", fixture!("table_pan", ".mub"), fixture!("table_pan", ".rows")),
+            ("table_volume", fixture!("table_volume", ".mub"), fixture!("table_volume", ".rows")),
+            ("table_pitch", fixture!("table_pitch", ".mub"), fixture!("table_pitch", ".rows")),
+            ("table_carrier", fixture!("table_carrier", ".mub"), fixture!("table_carrier", ".rows")),
             ("sampl1", fixture!("sampl1", ".mub"), fixture!("sampl1", ".rows")),
             ("sampl2", fixture!("sampl2", ".mub"), fixture!("sampl2", ".rows")),
             ("sampl3", fixture!("sampl3", ".mub"), fixture!("sampl3", ".rows")),
@@ -252,7 +258,7 @@ mod tests {
                 unsafe {
                     assert_eq!(mucom_init(ptr, mucom_state_size(), mub[start..start + len].as_ptr(), len as u32), 0,
                                "{name} init");
-                    if matches!(name, "sampl1" | "effects") {
+                    if mub[24..28] != [0; 4] {
                         let offset = u32::from_le_bytes(mub[20..24].try_into().unwrap()) as usize;
                         let size = u32::from_le_bytes(mub[24..28].try_into().unwrap());
                         let mut table = [PcmVoice::default(); 32];

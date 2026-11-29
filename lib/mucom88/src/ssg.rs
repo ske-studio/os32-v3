@@ -1,10 +1,8 @@
 // ver1.2 music.asm SNUMB (the driver loads the words high byte first).
-const PERIOD: [u16; 12] = [
-    0xee8, 0xe12, 0xd48, 0xc89, 0xbd5, 0xb2b, 0xa8a, 0x9f3, 0x964, 0x8dd, 0x85e, 0x7e6,
-];
-
-pub fn period(pitch: u8, detune: u16) -> Option<u16> {
-    Some(PERIOD.get(usize::from(pitch & 15))?.wrapping_add(detune))
+pub fn period(pitch: u8, detune: u16) -> u16 {
+    let periods = include_bytes!("../ssg_pitch.dat");
+    let i = 2 * usize::from(pitch & 15);
+    u16::from_be_bytes([periods[i], periods[i + 1]]).wrapping_add(detune)
 }
 
 // IX+6 shares its high nibble between the enable bit and the three phase flags.

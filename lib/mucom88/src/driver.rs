@@ -1,8 +1,52 @@
 // ver1.2 music.asm MSTART, PL_SND, DRIVE and MSTOP.
+// FMVDAT through the first three channel work areas in bin_music.
+const FM_VOLUME: &[u8; 128] = include_bytes!("../fm_volume.dat");
+
+// LFOTBL has six absolute jumps and SETDEL starts at the following address.
+#[derive(Clone, Copy)]
+enum LfoCommand { Setup, Off, On, Delay, Counter, Vector, Peak }
+
+impl LfoCommand {
+    fn decode(sub: u8) -> Option<Self> {
+        const TABLE: &[u8; 258] = include_bytes!("../lfo_jumps.dat");
+        if sub == 0 { return Some(Self::Setup); }
+        let offset = usize::from((sub - 1).wrapping_mul(3));
+        match jump_target(TABLE, offset, 0xb60c) {
+            0xb657 => Some(Self::Off), 0xb652 => Some(Self::On),
+            0xb61e => Some(Self::Delay), 0xb627 => Some(Self::Counter),
+            0xb641 => Some(Self::Vector), 0xb647 => Some(Self::Peak),
+            _ => None,
+        }
+    }
+
+    fn width(self) -> usize {
+        match self {
+            Self::Setup => 6, Self::Off | Self::On => 1,
+            Self::Vector => 3, Self::Delay | Self::Counter | Self::Peak => 2,
+        }
+    }
+}
+
+// Resolve the command in the original JP table. The word is a Z80 address.
+fn jump_target(table: &[u8], offset: usize, base: usize) -> usize {
+    if table[offset] == 0xc3 { word(table, offset + 1) } else { base + offset }
+}
+
+#[derive(Clone, Copy)]
+enum SecondCommand { PcmMode, Ignore, Reverb, ReverbMode, ReverbSwitch }
+
+impl SecondCommand {
+    fn decode(sub: u8) -> Option<Self> {
+        let table = include_bytes!("../second_jumps.dat");
+        match jump_target(table, 3 * usize::from(sub & 15), 0xb4de) {
+            0xb532 => Some(Self::PcmMode), 0xb500 => Some(Self::Ignore),
+            0xb50c => Some(Self::Reverb), 0xb523 => Some(Self::ReverbMode),
+            0xb516 => Some(Self::ReverbSwitch), _ => None,
+        }
+    }
+}
+
 pub type Write = (u8, u8, u8);
-const FNUM: [u16; 12] = [
-    0x26a, 0x28f, 0x2b6, 0x2df, 0x30b, 0x339, 0x36a, 0x39e, 0x3d5, 0x410, 0x44e, 0x48f,
-];
 
 fn word(bytes: &[u8], pos: usize) -> usize {
     u16::from_le_bytes([bytes[pos], bytes[pos + 1]]) as usize
@@ -18,15 +62,43 @@ struct Track {
     detune: u16,
     volume: u8,
     algorithm: u8,
+    instrument: u8,
+    loop_end: bool,
+    key_off: bool,
     tied: bool,
     reverb: bool,
     reverb_mode: bool,
     reverb_level: u8,
-    pan: u8,
     freq: u16,
     lfo: Lfo,
     env: crate::ssg::Envelope,
 
+}
+
+// FMINIT clears the 38-byte work record before assigning the DATA addresses.
+impl Track {
+    fn fm_work(&self, channel: u8) -> [u8; 38] {
+        let mut work = [0; 38];
+        work[0] = self.wait;
+        work[1] = self.instrument;
+        work[2..4].copy_from_slice(&0xc205u16.wrapping_add(self.pos as u16).to_le_bytes());
+        if self.restart != 0 {
+            work[4..6].copy_from_slice(&0xc205u16.wrapping_add(self.restart as u16).to_le_bytes());
+        }
+        work[6..9].copy_from_slice(&[self.volume, self.algorithm, channel]);
+        work[9..11].copy_from_slice(&self.detune.to_le_bytes());
+        work[17..23].copy_from_slice(&[self.reverb_level, self.gate, self.lfo.delay,
+            self.lfo.wait, self.lfo.period, self.lfo.count]);
+        work[23..25].copy_from_slice(&self.lfo.step.to_le_bytes());
+        work[25..27].copy_from_slice(&self.lfo.delta.to_le_bytes());
+        work[27..29].copy_from_slice(&[self.lfo.peak, self.lfo.left]);
+        work[29..31].copy_from_slice(&self.freq.to_le_bytes());
+        work[31] = (u8::from(self.lfo.enabled) << 7) | (u8::from(self.key_off) << 6)
+            | (u8::from(self.lfo.running) << 5) | u8::from(self.loop_end);
+        work[32] = self.pitch;
+        work[33] = (u8::from(self.reverb) << 5) | (u8::from(self.reverb_mode) << 4);
+        work
+    }
 }
 
 #[derive(Clone, Copy, Default)]
@@ -92,9 +164,12 @@ pub struct Driver<'a> {
     special: Option<[u8; 4]>,
     pcm_mode: u8,
     pcm_offset: u8,
+    pan: [u8; 7],
+    pcm_lr: u8,
+    pcm_number: u8,
     mixer: u8,
     rhythm: u8,
-    drums: [u8; 6],
+    drums: [u8; 16],
     decoding: bool,
     pub invalid: bool,
     writes: [Write; 37], // MSTART (37), one decoded instruction (at most 34), or MSTOP (10)
@@ -106,8 +181,8 @@ impl<'a> Driver<'a> {
     pub fn init(data: &'a [u8]) -> Option<Self> {
         let mut s = Self {
             tick: 0, cursor: 0, stopped: false, empty: data.is_empty(), tempo: 0,
-            top: &[], voices: &[], tracks: [Track::default(); 11], channel: 11, mixer: 56, rhythm: 0, drums: [0xc0; 6], decoding: false,
-            pcm: [PcmVoice::default(); 32], selected: PcmVoice::default(), special: None, pcm_mode: 0, pcm_offset: 8,
+            top: &[], voices: &[], tracks: [Track::default(); 11], channel: 11, mixer: 56, rhythm: 0, drums: *include_bytes!("../drum_volume.dat"), decoding: false,
+            pcm: [PcmVoice::default(); 32], selected: PcmVoice::default(), special: None, pcm_mode: 0, pcm_offset: 8, pan: [0xc0; 7], pcm_lr: 3, pcm_number: 0,
             invalid: false, writes: [(0, 0, 0); 37], count: 0, read: 0,
         };
         if s.empty { return Some(s); }
@@ -124,8 +199,10 @@ impl<'a> Driver<'a> {
             let end = word(top, header + 4);
             if start >= top.len() || end > top.len() || restart >= top.len() { return None; }
 
-            s.tracks[ch] = Track { pos: start, restart, wait: 1, pan: 0xc0, ..Track::default() };
+            s.tracks[ch] = Track { pos: start, restart, wait: 1, ..Track::default() };
         }
+        // CHNUM, C2NUM and TB_TOP at the end of WORKINIT.
+        s.drums[12..16].copy_from_slice(&[4, 11, 0x32, 0xc2]);
         s.start();
         Some(s)
     }
@@ -177,7 +254,7 @@ impl<'a> Driver<'a> {
         let base = if t.volume < 250 { t.volume } else { 0 };
         let offset = if self.pcm_mode == 0 { 0 } else { self.pcm_offset };
         self.write(1, 11, base.wrapping_add(offset));
-        self.write(1, 1, t.pan);
+        self.write(1, 1, (self.pcm_lr & 3) << 6);
     }
 
     fn beat(&mut self) {
@@ -191,20 +268,33 @@ impl<'a> Driver<'a> {
     }
 
     fn set_volume(&mut self, track: &Track, bank: u8, voice: u8) {
-        let mask = [8,8,8,8,12,14,14,15][track.algorithm as usize];
-        self.volume_ops(bank, voice, mask, track.volume);
+        let mask = FM_VOLUME[20 + usize::from(track.algorithm)];
+        let index = if track.volume < 20 { usize::from(track.volume) } else { 0 };
+        self.volume_ops(bank, voice, mask, FM_VOLUME[index]);
+    }
+
+    fn volume_byte(&self, t: &Track, index: usize) -> u8 {
+        if index < 28 { return FM_VOLUME[index]; }
+        let mut image = *FM_VOLUME;
+        image[28..35].copy_from_slice(&self.pan);
+        image[35] = self.pcm_lr;
+        for (channel, bytes) in image[36..].chunks_mut(38).enumerate() {
+            let track = if channel == self.channel { t } else { &self.tracks[channel] };
+            bytes.copy_from_slice(&track.fm_work(channel as u8)[..bytes.len()]);
+        }
+        image[index]
     }
 
     fn echo_volume(&mut self, t: &Track, bank: u8, voice: u8) {
-        let mask = [8,8,8,8,12,14,14,15][t.algorithm as usize];
-        self.volume_ops(bank, voice, mask, t.volume.wrapping_add(t.reverb_level) >> 1);
+        let mask = FM_VOLUME[20 + usize::from(t.algorithm)];
+        let index = usize::from(t.volume.wrapping_add(t.reverb_level) >> 1);
+        self.volume_ops(bank, voice, mask, self.volume_byte(t, index));
     }
 
     fn volume_ops(&mut self, bank: u8, voice: u8, mask: u8, volume: u8) {
-        const LEVEL: [u8; 20] = [54,51,48,45,42,40,37,34,32,29,26,24,21,18,16,13,10,8,5,2];
         for op in 0..4 {
             if mask & (1 << op) != 0 {
-                self.write(bank, 0x40 + 4 * op + voice, *LEVEL.get(volume as usize).unwrap_or(&54));
+                self.write(bank, 0x40 + 4 * op + voice, volume);
             }
         }
     }
@@ -238,10 +328,16 @@ impl<'a> Driver<'a> {
     }
 
     fn special_freq(&mut self, bank: u8, freq: u16, offsets: [u8; 4], key_on: Option<&Track>) {
-        for (reg, offset) in [0xa6, 0xac, 0xad, 0xae].into_iter().zip(offsets) {
+        let mut regs = [0xa6, 0xac, 0xad, 0xae];
+        if key_on.is_none() {
+            self.drums[6..8].copy_from_slice(&freq.to_le_bytes());
+            regs.copy_from_slice(&self.drums[8..12]);
+        }
+        for (reg, offset) in regs.into_iter().zip(offsets) {
             let value = freq.wrapping_add(u16::from(offset));
-            self.write(bank, reg, (value >> 8) as u8);
-            self.write(bank, reg - 4, value as u8);
+            self.write(if reg < 0x30 { 0 } else { bank }, reg, (value >> 8) as u8);
+            let low = reg.wrapping_sub(4);
+            self.write(if low < 0x30 { 0 } else { bank }, low, value as u8);
             if let Some(t) = key_on {
                 self.write(0, 0x28, 0xf2);
                 if t.reverb { self.set_volume(t, bank, 2); }
@@ -287,7 +383,7 @@ impl<'a> Driver<'a> {
                         self.write(0, 5 + ch as u8, Self::ssg_volume(&t));
                     }
                 } else if t.wait <= t.gate && *data.get(t.pos)? != 0xfd {
-                    if t.reverb { self.echo_volume(&t, bank, voice); }
+                    if t.reverb { self.echo_volume(&t, bank, voice); t.key_off = true; }
                     else if ch == 6 { self.write(0, 0x10, self.rhythm | 0x80); }
                     else if ch == 10 { self.pcm_stop(); }
                     else { self.write(0, 0x28, key); }
@@ -296,14 +392,17 @@ impl<'a> Driver<'a> {
                 return Some(());
             }
             t.tied = false;
+            t.key_off = true;
         }
         // FMSUB1 consumes an initial tie. FMSUBC tests for end once;
         // FMSUB2 decodes the restart byte directly, including length zero.
         if first && *data.get(t.pos)? == 0xfd {
             t.tied = true;
+            t.key_off = false;
             t.pos += 1;
         }
         let end = *data.get(t.pos)? == 0;
+        if end { t.loop_end = true; }
         if end && t.restart != 0 { t.pos = t.restart; }
         let pos = t.pos;
         let op = *data.get(pos)?;
@@ -315,16 +414,16 @@ impl<'a> Driver<'a> {
             0xf7 if ssg => 1,
             0xf7 => 4,
             0xf9 => 1,
-            0xff => match data.get(t.pos)? & 15 { 0 | 3..=5 => 2, 1 | 2 => 1, _ => return None },
+            0xff => match SecondCommand::decode(*data.get(t.pos)?)? {
+                SecondCommand::Ignore => 1, _ => 2,
+            },
             0xfc if ssg => 0,
             0 if end && t.restart == 0 => 0,
             0..=0x7f | 0xf0 | 0xf1 | 0xf3 | 0xf8 | 0xfb => 1,
             0xf5 | 0xfa | 0xfe => 2,
             0xf2 | 0xfc => 3,
             0xf6 => 4,
-            0xf4 => match *data.get(t.pos)? {
-                0 => 6, 1 | 2 => 1, 3 | 4 | 6 => 2, 5 => 3, _ => return None,
-            },
+            0xf4 => LfoCommand::decode(*data.get(t.pos)?)?.width(),
             _ => 0,
         };
         data.get(t.pos..t.pos + operands)?;
@@ -345,15 +444,18 @@ impl<'a> Driver<'a> {
                 self.decoding = false;
             }
             0..=0xef if ch == 10 => {
-                const RATE: [u16; 12] = [0x49ba+200,0x4e1c+200,0x52c1+200,0x57ad+200,
-                    0x5ce4+200,0x626a+200,0x6844+200,0x6e77+200,0x7509+200,0x7bfe+120,0x835e+200,0x8b2d+200];
                 t.wait = op & 127;
                 if !t.tied || op >= 128 { self.pcm_stop(); }
                 if op < 128 {
                     let pitch = data[t.pos];
                     t.pos += 1;
                     if !t.tied || pitch != t.pitch {
-                        t.freq = RATE.get((pitch & 15) as usize)?.wrapping_add(t.detune) >> (pitch >> 4);
+                        let mut rates = *include_bytes!("../pcm_pitch.dat");
+                        rates[24..26].copy_from_slice(&self.selected.start.to_le_bytes());
+                        rates[26..28].copy_from_slice(&self.selected.end.to_le_bytes());
+                        rates[28..30].copy_from_slice(&t.freq.to_le_bytes());
+                        rates[30..].copy_from_slice(&[self.pcm_number, 0xff]);
+                        t.freq = (word(&rates, 2 * usize::from(pitch & 15)) as u16).wrapping_add(t.detune) >> (pitch >> 4);
                         if t.tied { t.lfo.running = false; }
                         t.lfo.delta = t.lfo.step;
                         t.lfo.left = t.lfo.peak / 2;
@@ -364,6 +466,7 @@ impl<'a> Driver<'a> {
                 self.decoding = false;
             }
             0xf0 if ch == 10 => {
+                self.pcm_number = data[t.pos];
                 self.selected = self.pcm[usize::from(data[t.pos].wrapping_sub(1) & 31)];
                 if self.pcm_mode != 0 { t.volume = self.selected.volume as u8; }
                 t.pos += 1;
@@ -375,27 +478,29 @@ impl<'a> Driver<'a> {
                 else { self.pcm_offset = value; }
                 t.pos += 1;
             }
-            0xf8 if ch == 10 => { t.pan = (data[t.pos] & 3) << 6; t.pos += 1; }
+            0xf8 if ch == 10 => { self.pcm_lr = data[t.pos]; t.pos += 1; }
             0xff => {
-                match data[t.pos] & 15 {
-                    0 => self.pcm_mode = data[t.pos + 1],
-                    3 => {
+                match SecondCommand::decode(data[t.pos])? {
+                    SecondCommand::PcmMode => self.pcm_mode = data[t.pos + 1],
+                    SecondCommand::Reverb => {
                         t.reverb = true;
                         t.reverb_level = data[t.pos + 1];
                         if ssg { t.env.set_release(t.reverb_level); }
                     }
-                    4 => t.reverb_mode = data[t.pos + 1] != 0,
-                    5 => {
+                    SecondCommand::ReverbMode => t.reverb_mode = data[t.pos + 1] != 0,
+                    SecondCommand::ReverbSwitch => {
                         t.reverb = data[t.pos + 1] != 0;
                         if !t.reverb {
                             if ssg {
                                 // STVOL indexes CRYDAT with IX+7 (8..10): PALDAT[0..2].
-                                let mask = self.tracks[ch - 3].pan & 15;
-                                self.volume_ops(0, 2 * (ch as u8 - 3), mask, 0);
+                                let mask = self.volume_byte(&t, 28 + ch - 3);
+                                let volume = t.volume | t.env.flags;
+                                self.volume_ops(0, 2 * (ch as u8 - 3), mask,
+                                    FM_VOLUME[if volume < 20 { usize::from(volume) } else { 0 }]);
                             } else { self.set_volume(&t, bank, voice); }
                         }
                     }
-                    _ => {}
+                    SecondCommand::Ignore => {}
                 }
                 t.pos += operands;
             }
@@ -440,7 +545,7 @@ impl<'a> Driver<'a> {
                     t.pos += 1;
                     if !t.tied || pitch != t.pitch {
                         t.pitch = pitch;
-                        t.freq = crate::ssg::period(pitch, t.detune)?;
+                        t.freq = crate::ssg::period(pitch, t.detune);
                         self.ssg_frequency(&t, ch as u8 - 3);
                         if t.tied {
                             t.env.step();
@@ -478,14 +583,15 @@ impl<'a> Driver<'a> {
                 t.wait = op & 127;
                 if op >= 128 && t.reverb && !t.reverb_mode {
                     self.echo_volume(&t, bank, voice);
+                    t.key_off = true;
                 } else if !t.tied || op >= 128 { self.write(0, 0x28, key); }
                 if op < 128 {
                     let pitch = data[t.pos];
                     t.pos += 1;
                     if !t.tied || pitch != t.pitch {
-                        let freq = (*FNUM.get((pitch & 15) as usize)? | ((pitch as u16 & 0x70) << 7)).wrapping_add(t.detune);
+                        let freq = (word(include_bytes!("../fm_pitch.dat"), 2 * usize::from(pitch & 15)) as u16 | ((pitch as u16 & 0x70) << 7)).wrapping_add(t.detune);
                         t.freq = freq;
-                        if !t.tied { t.lfo.running = false; }
+                        if !t.tied { t.lfo.running = false; t.lfo.wait = t.lfo.delay; }
                         t.lfo.delta = t.lfo.step;
                         t.lfo.left = t.lfo.peak / 2;
                         if let Some(offsets) = self.special.filter(|_| ch == 2) {
@@ -502,7 +608,8 @@ impl<'a> Driver<'a> {
                 self.decoding = false;
             }
             0xf0 => {
-                let offset = voice_offset(data[t.pos]);
+                t.instrument = data[t.pos];
+                let offset = voice_offset(t.instrument);
                 let instrument = self.voices.get(offset..offset + 25)?;
                 self.write(0, 0x28, key);
                 for i in 0..4 { self.write(bank, 0x80 + voice + 4 * i, 15); }
@@ -527,30 +634,28 @@ impl<'a> Driver<'a> {
                 t.pos += 3;
             }
             0xf3 => { t.gate = data[t.pos]; t.pos += 1; }
-            0xf4 if data[t.pos] == 0 => {
-                let args = &data[t.pos + 1..t.pos + 6];
-                let l = &mut t.lfo;
-                l.enabled = true;
-                l.delay = args[0]; l.wait = l.delay;
-                l.period = args[1]; l.count = l.period;
-                l.step = word(args, 2) as u16; l.delta = l.step;
-                l.peak = args[4]; l.left = l.peak / 2;
-                t.pos += 6;
-            }
             0xf4 => {
                 let lfo = &mut t.lfo;
-                match data[t.pos] {
-                    1 => lfo.enabled = false,
-                    2 => lfo.enabled = true,
-                    3 => { lfo.delay = data[t.pos + 1]; lfo.wait = lfo.delay; }
-                    4 => { lfo.period = data[t.pos + 1]; lfo.count = lfo.period; }
-                    5 => {
+                match LfoCommand::decode(data[t.pos])? {
+                    LfoCommand::Setup => {
+                        let args = &data[t.pos + 1..t.pos + 6];
+                        lfo.enabled = true;
+                        lfo.delay = args[0]; lfo.wait = lfo.delay;
+                        lfo.period = args[1]; lfo.count = lfo.period;
+                        lfo.step = word(args, 2) as u16; lfo.delta = lfo.step;
+                        lfo.peak = args[4]; lfo.left = lfo.peak / 2;
+                    }
+                    LfoCommand::Off => lfo.enabled = false,
+                    LfoCommand::On => lfo.enabled = true,
+                    LfoCommand::Delay => { lfo.delay = data[t.pos + 1]; lfo.wait = lfo.delay; }
+                    LfoCommand::Counter => { lfo.period = data[t.pos + 1]; lfo.count = lfo.period; }
+                    LfoCommand::Vector => {
                         lfo.step = word(data, t.pos + 1) as u16;
                         lfo.delta = lfo.step;
                         lfo.running = false;
+                        lfo.wait = lfo.delay;
                     }
-                    6 => { lfo.peak = data[t.pos + 1]; lfo.left = lfo.peak / 2; }
-                    _ => return None,
+                    LfoCommand::Peak => { lfo.peak = data[t.pos + 1]; lfo.left = lfo.peak / 2; }
                 }
                 t.pos += operands;
             }
@@ -575,14 +680,19 @@ impl<'a> Driver<'a> {
                 t.pos += 4;
             }
             0xf8 => {
-                t.pan = (t.pan & 63) | data[t.pos].rotate_right(2);
-                self.write(bank, 0xb4 + voice, t.pan);
+                let pan = (self.pan[usize::from(key)] & 63) | data[t.pos].rotate_right(2);
+                self.pan[usize::from(key)] = pan;
+                self.write(bank, 0xb4 + voice, pan);
                 t.pos += 1;
             }
             0xfc => {
                 self.write(0, 0x22, data[t.pos] | 8);
-                t.pan = (t.pan & 0xc0) | data[t.pos + 1] | data[t.pos + 2].rotate_left(4);
-                self.write(bank, 0xb4 + voice, t.pan);
+                // K uses IX+8 = 0 in the original work record.
+                let port = if ch == 10 { 0 } else { voice };
+                let i = usize::from(bank * 4 + port);
+                let pan = (self.pan[i] & 0xc0) | data[t.pos + 1] | data[t.pos + 2].rotate_left(4);
+                self.pan[i] = pan;
+                self.write(bank, 0xb4 + port, pan);
                 t.pos += 3;
             }
             0xfa => {
@@ -590,7 +700,7 @@ impl<'a> Driver<'a> {
                 self.write(if reg < 0x30 { 0 } else { bank }, reg, data[t.pos + 1]);
                 t.pos += 2;
             }
-            0xfd => t.tied = true,
+            0xfd => { t.tied = true; t.key_off = false; }
             0xfe => {
                 let counter = t.pos + word(data, t.pos);
                 data.get(counter)?;

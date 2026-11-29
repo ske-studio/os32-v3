@@ -117,3 +117,10 @@ FMSUB、STENV、STVOL、PLLFO、REPSTF/REPENF/RSKIP の順序は ver1.2
 に従い、macro・timing・voice・lfo・repeat の ver1.2 採録と一致した。
 SSGSUB・SOFENV・PSGCOM、G の DKEYON/DKEYOF・VOLDRM・STE2 と LFOTBL を移植。参照 sampl2/3 は全拍・全行を照合する。K の OTOPCM・PCMGFQ・PLAY・PCMEND、F7 の特殊 FM と FF の副命令を追加し、sampl1 と effects の全拍・全行を照合する。PCM 区画は mucom_pcm_table で解決し mucom_set_pcm で状態に写す。未対応の FM 命令や DATA 範囲外の読取りは演奏時に MUCOM_INVALID を返す。
 時間の進まない無限の巡回では元と同じく演奏が先へ進まず、mucom_next が戻らない場合がある。呼び手は CTRL+STOP で停止する。
+
+fm_volume.dat、drum_volume.dat、fm_pitch.dat、pcm_pitch.dat、ssg_pitch.dat、
+lfo_jumps.dat、second_jumps.dat は、固定版 bin_music の ver1.2 アドレス範囲を
+切り出したもの。範囲と原版とのバイト照合は tests/sound/mucom88_reference.py。
+FS2 は8ビット和を右シフトして FMVDAT を引く。添字が演奏ワークに届くときは
+現在のパン、PCM 定位、FM ワークを原版の配置で読む。LFO 副命令は3バイト間隔の
+行先を解決し、JP 命令または直後の SETDEL を演奏処理へ対応させる。
