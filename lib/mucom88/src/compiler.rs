@@ -499,30 +499,43 @@ fn line_notes(mut line: BasicText, output: &mut Writer, part: &mut Part, song: &
     Ok(LineEnd::Next)
 }
 
-// ProcessHeader keeps non-macro tag lines; GetInfoBufferByName returns
-// the first matching value, including spaces following the first separator.
+// ProcessHeader checks for a macro before PutStr copies the line as a C string.
+fn tag_bytes(raw: &[u8]) -> Option<impl Iterator<Item = u8> + '_> {
+    if raw.first() != Some(&b'#') { return None }
+    let mut at = 0;
+    while at < raw.len() {
+        if raw[at] == b'*' {
+            if raw.get(at + 1).is_some_and(u8::is_ascii_digit) { return None }
+            break;
+        }
+        at += character_size(raw[at]);
+    }
+    // PutCR adds two bytes. Even if a lead byte consumes CR, LF still
+    // terminates the second GetTextLine, so each copied tag is independent.
+    Some(raw.iter().copied().take_while(|&b| b != 0).chain(*b"\r\n"))
+}
+
 pub fn voice_filename(source: &[u8], dest: &mut [u8]) -> usize {
     let mut lines = Lines::new(source);
     while let Some((raw, _, _)) = lines.get_text_line() {
-        // PutStr copies a C string, including when a SJIS trail byte is NUL.
-        let line = raw.split(|&b| b == 0).next().unwrap_or_default();
-        if line.len() < 7 || !line[..6].eq_ignore_ascii_case(b"#voice")
-            || !matches!(line[6], b' ' | b'\t') { continue }
-        let mut at = 7;
-        while at < raw.len() && raw[at] != b'*' { at += character_size(raw[at]); }
-        if raw.get(at) == Some(&b'*') && raw.get(at + 1).is_some_and(u8::is_ascii_digit) {
-            continue;
+        let Some(mut bytes) = tag_bytes(raw) else { continue };
+        if !b"#voice".iter().all(|expected| bytes.next().is_some_and(|b| b.eq_ignore_ascii_case(expected)))
+            || !matches!(bytes.next(), Some(b' ' | b'\t')) { continue }
+        let mut used = 0;
+        while let Some(byte) = bytes.next() {
+            if matches!(byte, b'\r' | b'\n') { break }
+            let Some(slot) = dest.get_mut(used) else { return 0 };
+            *slot = if byte == b'\t' { b' ' } else { byte };
+            used += 1;
+            if character_size(byte) == 2 {
+                let (Some(slot), Some(trail)) = (dest.get_mut(used), bytes.next()) else { return 0 };
+                *slot = trail;
+                used += 1;
+            }
         }
-        let value = &line[7..];
-        if value.len() >= dest.len() { return 0 }
-        dest[..value.len()].copy_from_slice(value);
-        let mut at = 0;
-        while at < value.len() {
-            if value[at] == b'\t' { dest[at] = b' '; }
-            at += character_size(value[at]);
-        }
-        dest[value.len()] = 0;
-        return value.len();
+        let Some(end) = dest.get_mut(used) else { return 0 };
+        *end = 0;
+        return used;
     }
     0
 }

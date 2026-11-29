@@ -98,6 +98,7 @@ pub unsafe extern "C" fn mucom_voice_filename(src: *const u8, len: u32, dest: *m
     if src.is_null() || dest.is_null() || len as usize > isize::MAX as usize || cap as usize > isize::MAX as usize {
         return 0;
     }
+    core::ptr::write_bytes(dest, 0, cap as usize);
     crate::compiler::voice_filename(core::slice::from_raw_parts(src, len as usize),
                                     core::slice::from_raw_parts_mut(dest, cap as usize)) as u32
 }

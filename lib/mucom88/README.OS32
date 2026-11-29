@@ -68,8 +68,8 @@ SJIS の GetTextLine は文字の先頭の 00h で終了する。番号付き行
 ペアごと捨てる。上流 1.7 の 81 00・81 40・単独 00 と番号付き行で照合。
 固定 CLI (-c -g -f mucom88 -v voice.dat、プラグインなし) の Compile で
 生 DATA を変えるタグは #voice。ProcessHeader のタグ行から最初の一致を
-選ぶ。C が元ファイルを開けたときだけ同名の _tmp を優先する。欠落時は
-既定音色、完全な 8192 バイトを読めない表も採用しない。Rust は選択表を
+選ぶ。C が空でない元表を読んだ場合は同名の _tmp を試す。元表の欠落時は
+既定音色を使う。Rust は選択表を
 名前検索・SSG の隣接領域・FM パッチ出力に使う。mucom_compile は既定表。
 #driver と #invert は自動選択時の GetDriverModeMem の設定で、この固定
 CLI では通らない。#pcm は MUB8 の PCM 区画、その他の情報タグおよび
@@ -77,3 +77,22 @@ mucver・mmlhash・uuid は生 DATA の外。上流はポーリング A の直�
 f25ah に 0101h を書いてループ情報スタックを初期化する。
 standard.data・alternate.data は上記 CLI に A @1c と #voice を渡し採取。
 alternate.dat は同梱 voice.dat のオフセット 33 を XOR 1 としたもの。
+
+上流 1.7 の SJIS ビルドと OS32 の対応（ファイル名省略時は src/cmucom.cpp）。
+
+| 上流の関数と行 | OS32 の処理 |
+|---|---|
+| CompileFile 1827–1852、Compile 1664–1710 | mucom_compile_input が借用した原稿からタグを解釈し、音色を準備して mucom_compile_bank に元の原稿を渡す。 |
+| GetMultibyteCharacter 1335、GetTextLine 1374–1423 | character_size、Lines::get_text_line、end_of_line が番号接頭辞と SJIS の文字境界を走査する。文字先頭のタブは空白。後続バイトはそのまま。 |
+| DeleteInfoBuffer 1460、ProcessHeader 1538–1570、hasMacro 1504–1535 | voice_filename は呼出しごとに行走査を開始。tag_bytes が行頭の # と、文字先頭に現れる最初の * の直後の数字で選別する。 |
+| membuf.cpp PutStr 148、PutCR 206、ProcessHeader 1567 | tag_bytes が最初の 00h までをコピーした場合と同じバイト列に CR LF を連結。LF は必ず行を閉じるため、最終 NUL を持つ副本全体を確保せず行単位で走査できる。 |
+| GetInfoBuffer 1426、GetInfoBufferByName 1433、strpick_spc 97 | voice_filename が副本を再走査し、空白区切り・ASCII 大小文字無視で最初の voice の値を返す。空値も探索を終える。末尾の SJIS 先行バイトは副本の CR を消費する。 |
+| AddExtraInfo 2022、StoreBasicSource 1593、InitCompiler と poll A 1697–1711 | 追加情報は DATA の外。compiler::compile は元の原稿から Lines::next で BASIC レコードを組み立てて各パートを処理する。 |
+| LoadFMVoice 929–989、mucomvm.cpp LoadAlloc 945–971、LoadAllocFree 974 | C の load_bank が固定転送に必要な先頭8192バイトまでを読み、空・欠落・読出しエラーなら失敗。mucom_compile_input は元表の成功時だけ _tmp を読み、成功した仮表を優先する。作業配列は再利用する。 |
+| StoreFMVoice 919–926、SendFMVoiceMemory 1120、mucomvm.cpp SendMem 1056 | mucom_compile_bank が選択表または同梱表を Rust の Song.bank に渡す。名前解決・FM 音色出力・SSG の隣接領域参照に同じ8192バイトを使う。 |
+
+LoadAlloc は正の長さ N に N+16 バイトを確保し、N バイトを読んで位置 N に 00h を置く。
+StoreFMVoice は一定の8192バイトを転送する。N=8191 では最後まで値が決まる。
+0<N<8191 で終端より後を参照した上流の DATA は再実行で変わり得る。OS32 はこの領域を
+ゼロで埋める。大きいファイルは VM への転送範囲だけ読む。通常ファイルの読み取りを対象とし、
+上流が戻り値を確認しない fread の途中エラーは、OS32 では読込み失敗として扱う。

@@ -10,14 +10,19 @@ static int load_bank(const char *path, uint8_t *bank)
     if (fd < 0)
         return 0;
     unsigned used = 0;
+    int count = 0;
     while (used < 8192) {
-        int count = read(fd, bank + used, 8192 - used);
+        count = read(fd, bank + used, 8192 - used);
         if (count <= 0)
             break;
         used += count;
     }
     close(fd);
-    return used == 8192;
+    if (count < 0 || used == 0)
+        return 0;
+    /* LoadAlloc appends NUL. Give its unspecified tail a defined guest value. */
+    memset(bank + used, 0, 8192 - used);
+    return 1;
 }
 
 _Noreturn void mucom_abort(void)

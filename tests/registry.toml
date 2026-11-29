@@ -2870,6 +2870,8 @@ expect = "両 CPU の最終 ELF に未解決参照がなく、イベントのサ
 limits = "qemu-user 上のリンク試験。曲の互換性と OS 上での再生は後段"
 gates = ["push", "main"]
 mutations = [
+ { id = "short_bank", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "count < 0 || used == 0", new = "count < 0 || used != 8192", fail = "exit status 6" },
+ { id = "copied_tag_cr", config = "powermac", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = '.chain(*b"\r\n")', new = '.chain(*b"\n")', fail = "exit status 7" },
  { id = "tagged_bank", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "diag, &zero, bank)", new = "diag, &zero, NULL)", fail = "exit status 4" },
  { id = "cli_voice_zero", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "size >= 0 && zero", new = "size >= 0 && 0", fail = "exit status 3" },
  { id = "event_bank_offset", config = "powermac", when = "after_build", replace = "lib/mucom88/src/ffi.rs", old = "bank: u8,\n    reg: u8,", new = "reg: u8,\n    bank: u8,", fail = "event layout mismatch" },
@@ -2921,12 +2923,12 @@ mutations = [
  { id = "nul_trail", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "let capacity = (1, 1);", new = "let source = source.split(|&b| b == 0).next().unwrap_or_default();\n    let capacity = (1, 1);", fail = "nul_trail DATA differs" },
  { id = "nul_end", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "if byte == 0 { break }\n        if matches!", new = "if matches!", fail = "line_end capture rejected" },
  { id = "part_separator", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "line.text.any(|byte| byte == b' ')", new = "true", fail = "line_end capture rejected" },
- { id = "part_tab", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "if byte == b'\\t' { b' ' } else { byte }", new = "byte", fail = "part_two DATA differs" },
+ { id = "part_tab", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "return Some(if byte == b'\\t' { b' ' } else { byte });", new = "return Some(byte);", fail = "part_two DATA differs" },
  { id = "empty_part", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "while let Some(letter) = line.next()", new = "if line.into_iter().all(|b| b == b' ') { return Err(1) }\n    while let Some(letter) = line.next()", fail = "comment_part capture rejected" },
  { id = "comment_before_header", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "if byte == b';' { return None }", new = "if false { return None }", fail = "comment_part capture rejected" },
  { id = "numbered_line", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "input.first().is_some_and(u8::is_ascii_digit)", new = "false", fail = "numbered DATA differs" },
  { id = "numbered_scan", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "while let Some(&byte) = input.get(prefix)", new = "while let Some(&byte) = input[..end_of_line(input).0].get(prefix)", fail = "number_scan DATA differs" },
- { id = "cr_only", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "if matches!(byte, b'\\r' | b'\\n')", new = "if byte == b'\\n' || input[end..].starts_with(b\"\\r\\n\")", fail = "line_break capture rejected" },
+ { id = "cr_only", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "if matches!(byte, b'\\r' | b'\\n') { break }\n        end =", new = "if byte == b'\\n' || input[end..].starts_with(b\"\\r\\n\") { break }\n        end =", fail = "line_break capture rejected" },
  { id = "part_head", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "line.text.next() != Some(b'A' + channel as u8)", new = "line.text.next().map(|b| b.to_ascii_uppercase()) != Some(b'A' + channel as u8)", fail = "ignored_line DATA differs" },
  { id = "single_part_symbol", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "|| line.text.peek().is_none()", new = "|| false", fail = "ignored_line capture rejected" },
  { id = "cross_record", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "line = lines.next().ok_or(location)?;", new = "return Err(location);", fail = "scan_record capture rejected" },

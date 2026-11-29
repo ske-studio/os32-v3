@@ -37,6 +37,7 @@ __asm__(".pushsection .rodata\n"
 extern const uint8_t fixture_bank[8192], standard[94], alternate[94];
 static unsigned position;
 static int temporary;
+static unsigned bank_size = 8192;
 static int same_path(const char *a, const char *b)
 {
     while (*a && *a == *b) { ++a; ++b; }
@@ -49,7 +50,7 @@ int open(const char *path, int flags, ...)
     position = 0;
     if (same_path(path, "voice.dat"))
         return 3;
-    if (same_path(path, "alternate.dat") || (temporary && same_path(path, "voice.dat_tmp")))
+    if (same_path(path, "trail.dat\201\r") || same_path(path, "alternate.dat") || (temporary && same_path(path, "voice.dat_tmp")))
         return 4;
     return -1;
 }
@@ -57,6 +58,7 @@ int open(const char *path, int flags, ...)
 __typeof__(read(0, NULL, 0)) read(int fd, void *buffer, size_t len)
 {
     unsigned count = len > 31 ? 31 : len;
+    if (count > bank_size - position) count = bank_size - position;
     memcpy(buffer, fixture_bank + position, count);
     if (fd == 4 && position <= 33 && 33 < position + count)
         ((uint8_t *)buffer)[33 - position] ^= 1;
@@ -116,5 +118,12 @@ void _start(void)
     temporary = 1;
     if (!matches_song("#voice voice.dat\nA @1c\n", alternate))
         _exit(5);
+    bank_size = 8191;
+    if (!matches_song("#voice alternate.dat\nA @1c\n", alternate))
+        _exit(6);
+    const uint8_t trail[] = "#voice trail.dat\201\0\nA @1c\n";
+    if (mucom_compile_input(trail, sizeof(trail)-1, song, sizeof(song), NULL) != 94 ||
+        memcmp(song, alternate, 94))
+        _exit(7);
     _exit(0);
 }

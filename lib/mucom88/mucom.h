@@ -30,7 +30,8 @@ int32_t mucom_compile(const uint8_t *src, uint32_t len, uint8_t *out,
 /* The CLI terminates its process on panic. The OS reclaims owned resources. */
 _Noreturn void mucom_abort(void);
 
-/* Optional CLI voice override. bank is NULL or points to 8192 readable bytes.
+/* Optional CLI voice override. bank is NULL or points to 8192 read-only bytes borrowed for this call.
+ * zero may be NULL, otherwise success writes one byte. cap includes the NUL.
  * Filename returns the byte count excluding NUL, or zero for no usable path. */
 uint32_t mucom_voice_filename(const uint8_t *src, uint32_t len, uint8_t *dest, uint32_t cap);
 int32_t mucom_compile_bank(const uint8_t *src, uint32_t len, uint8_t *out, uint32_t cap,
