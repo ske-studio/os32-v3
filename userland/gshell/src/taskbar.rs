@@ -558,5 +558,5 @@ fn s1_clock(st: &mut GuiState) -> Option<u32> {
     if b.inited && st.now.wrapping_sub(b.next_clock) >= 0x8000_0000 { return None; }
     b.next_clock = st.now.wrapping_add(CLOCK_INTERVAL);
     b.inited = true;
-    Some(unsafe { (os32api::api().sys_time)() })
+    st.ops.clock.initial.initial_time(|| unsafe { (os32api::api().sys_time)() })
 }

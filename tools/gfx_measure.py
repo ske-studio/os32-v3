@@ -3,6 +3,8 @@ import argparse
 from collections import defaultdict
 import json
 import math
+import re
+import struct
 
 
 def percentile(values, percent):
@@ -443,29 +445,53 @@ def planar_bounds(d, h, e):
     return result
 
 
-def lower(on, before, pixels, reference, after=False):
+def initial_seconds(display):
+    match = re.fullmatch(r'([01][0-9]|2[0-3]):([0-5][0-9])', display or '')
+    if match:
+        hour, minute = map(int, match.groups())
+    else:
+        match = re.fullmatch(r'([1-9]|1[0-2]):([0-5][0-9]) (AM|PM)', display or '')
+        if not match:
+            raise ValueError('invalid initial clock display')
+        hour = int(match[1]) % 12 + 12 * (match[3] == 'PM')
+        minute = int(match[2])
+    return hour * 3600 + minute * 60
+
+
+def clock_file(run):
+    if run['route'] != 'record':
+        raise ValueError('expected a recorded clock')
+    start = initial_seconds(run.get('initial_clock'))
+    return (struct.pack('<4sI', b'S1C1', start) +
+            b''.join(struct.pack('<II', cycle, epoch) for cycle, epoch in run['clocks']))
+
+
+def lower(recorded, before, pixels, reference, after=False):
+    if recorded.get('route') != 'record' or recorded.get('mode') != 1:
+        raise ValueError('expected before recording as baseline')
     runs = [before, pixels, reference]
     for field in ('operation', 'inputs', 'size', 'format', 'machine', 'initial'):
-        if any(run[field] != on[field] for run in runs):
+        if any(run[field] != recorded[field] for run in runs):
             raise ValueError('different run identity')
     if [r['mode'] for r in runs] != [1, 2, 3]:
         raise ValueError('incorrect capture modes')
     if [r['route'] for r in runs] != ['replay' if after else 'record', 'replay', 'replay']:
         raise ValueError('incorrect clock route')
-    keys = [p['key'] for p in before['points']]
+    initial_seconds(recorded.get('initial_clock'))
+    keys = [p['key'] for p in recorded['points']]
     for run in runs:
         if ([p['key'] for p in run['points']] != keys or
-            any(run[k] != before[k] for k in ('commits', 'markers', 'clocks', 'cycles', 'initial_clock'))):
+            any(run[k] != recorded[k] for k in ('commits', 'markers', 'clocks', 'cycles', 'initial_clock'))):
             raise ValueError('different flip or clock sequence')
     def baseline(run):
         if len(run['samples']) != 50 or any(s['rc'] for s in run['samples']):
             raise ValueError('incomplete production inputs')
         return [(r['P'], [f['page'] for f in s['frames'] if 'page' in f])
                 for s, r in zip(run['samples'], s1(run))]
-    base = baseline(on)
+    base = baseline(recorded)
     if any(baseline(run) != base for run in runs):
         raise ValueError('different input P or pages')
-    width, height = on['size']
+    width, height = recorded['size']
     def image(point):
         pair = []
         for encoded in point['image']:
@@ -541,7 +567,7 @@ def lower(on, before, pixels, reference, after=False):
             if interval == 'production' and denominator:
                 sums.update({k+'_ratio': 2*sums[k]/denominator for k in ('total', 'restore')})
             totals[name][interval] = sums
-    return dict(operation=on['operation'], machine=on['machine'], initial=on['initial'],
+    return dict(operation=recorded['operation'], machine=recorded['machine'], initial=recorded['initial'],
                 P=denominator, flips=rows, totals=totals)
 
 
@@ -557,10 +583,8 @@ if __name__ == '__main__':
     parser.add_argument('--after', action='store_true', help='require replay in the timing run')
     args = parser.parse_args()
     if args.stage == 'clock':
-        import struct
         import sys
-        for cycle, epoch in json.load(args.trace)['clocks']:
-            sys.stdout.buffer.write(struct.pack('<II', cycle, epoch))
+        sys.stdout.buffer.write(clock_file(json.load(args.trace)))
         raise SystemExit
     if args.stage == 'lower':
         if not args.runs:

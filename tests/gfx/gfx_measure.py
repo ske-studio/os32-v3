@@ -1,6 +1,8 @@
 """Exercise display measurement arithmetic with clipped, repeated writes."""
 from pathlib import Path
+import subprocess
 import sys
+import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.gfx2_host import run_host
@@ -66,6 +68,30 @@ def verify_s1():
             lines[lines.index('GOP1 char 0 1 8 1 0')] = 'GOP1 char 0 1 8 3 0'
         return dict(s1_decode(lines, [16,1]), inputs=list(range(50)), machine='pc98', initial='fixture')
     before, pixels, reference = (session(mode) for mode in (1, 2, 3))
+    from tools.gfx_measure import clock_file
+    with tempfile.TemporaryDirectory() as tmp:
+        exe = Path(tmp) / 'clock'
+        (exe.parent / 'record.bin').write_bytes(clock_file(before))
+        subprocess.run(['rustc', '--edition=2021', 'tests/support/fixtures/gfx2/s1_initial_clock.rs',
+                        '-o', exe], check=True)
+        guest = subprocess.run([exe], cwd=tmp, capture_output=True, text=True)
+        if guest.returncode:
+            raise Failure(guest.stderr)
+    for display, seconds in [('12:00 AM', 0), ('12:00 PM', 43200), ('9:59 PM', 79140)]:
+        if clock_file(dict(before, initial_clock=display, clocks=[])) != b'S1C1' + seconds.to_bytes(4, 'little'):
+            raise Failure('invalid initial-only replay')
+    try:
+        clock_file(dict(before, initial_clock=None))
+    except ValueError:
+        pass
+    else:
+        raise Failure('accepted missing initial display')
+    try:
+        lower(before, before, dict(pixels, initial_clock='08:41'), reference)
+    except ValueError:
+        pass
+    else:
+        raise Failure('accepted different initial display')
     for damage in ('gap rectangle', 'post', 'tail', 'duplicate clock', 'late clock', 'reverse clock', 'commit count'):
         try:
             session(1, damage)
@@ -78,6 +104,14 @@ def verify_s1():
         pass
     else:
         raise Failure('accepted recording as after')
+    after = dict(before, route='replay')
+    lower(before, after, pixels, reference, after=True)
+    try:
+        lower(dict(before, initial_clock='08:39'), after, pixels, reference, after=True)
+    except ValueError:
+        pass
+    else:
+        raise Failure('accepted different recorded initial display')
     result = lower(before, before, pixels, reference)['totals']['byte']
     if result['outside']['restore'] != 2 or result['production']['restore'] != 1 or result['production']['draw_only']:
         raise Failure('outside window lower bound')

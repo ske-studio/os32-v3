@@ -21,7 +21,7 @@ pub struct Run {
 impl Run {
     pub const NEW: Self = Self {
         #[cfg(feature = "s1_measure")]
-        clock: Clock { mode: 0, cycle: 0, fd: -1, next: None },
+        clock: Clock { initial: Initial::Unread, mode: 0, cycle: 0, fd: -1, next: None },
         op: 0, warm: 0, left: 0, i: 0, t0: 0, deadline: 0,
         base: GfxStats::ZERO, id: [0; 8], lan: false, active: false,
         waiting: false, phase: 0, last_commit: 0, valid: true,
@@ -30,7 +30,7 @@ impl Run {
 }
 
 #[cfg(feature = "s1_measure")]
-pub struct Clock { pub mode: i32, pub cycle: u32, fd: i32, next: Option<(u32, u32)> }
+pub struct Clock { pub initial: Initial, pub mode: i32, pub cycle: u32, fd: i32, next: Option<(u32, u32)> }
 
 #[cfg(feature = "s1_measure")]
 fn s1_call(op: u32, mut value: u32) -> i32 {
@@ -138,18 +138,22 @@ pub fn start(st: &mut GuiState, id: &[u8], op: u8, n: u16) -> Result<(), u8> {
         }
         if t != Some(if op == 5 { b"File Manager" } else { b"Edit" }) { return Err(3); }
     }
+    #[cfg(feature = "s1_measure")]
+    let initial = st.ops.clock.initial;
     st.ops = Run::NEW;
     st.ops.lan = gserial::response_lan();
     st.ops.op = op; st.ops.left = n; st.ops.id.copy_from_slice(id); st.ops.active = true;
     #[cfg(feature = "s1_measure")]
     {
         let c = &mut st.ops.clock;
+        c.initial = initial;
         c.mode = s1_call(0x47585331, 1);
         if after && c.mode == 1 { c.mode = 2; }
         if c.mode >= 2 {
             c.fd = unsafe { (os32api::api().sys_open)(b"/s1clock.bin\0".as_ptr(), 0) };
-            if c.fd < 0 || !c.advance() { c.mode = -1; }
+            if !initial.matches_replay(c.fd) || !c.advance() { c.mode = -1; }
         }
+        if c.mode == 1 && !matches!(initial, Initial::Record) { c.mode = -1; }
         if c.mode < 1 {
             if c.fd >= 0 { unsafe { (os32api::api().sys_close)(c.fd); } }
             s1_call(0x47585331, 0);
@@ -284,3 +288,9 @@ pub fn on_cycle_end(st: &mut GuiState) {
     r.waiting = false;
     if r.left == 0 { end(st); }
 }
+
+#[cfg(feature = "s1_measure")]
+#[path = "s1_initial_clock.rs"]
+mod s1_initial_clock;
+#[cfg(feature = "s1_measure")]
+use s1_initial_clock::Initial;
