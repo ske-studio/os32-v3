@@ -1,0 +1,5 @@
+*.txt -text
+*.muc -text
+*.mub -text
+*.data -text
+*.csv -text

@@ -1,3 +1,5 @@
 # ライセンス原文は上流のバイト列のまま保つ (改行コードも変換しない)
 assets/fonts/IPA_Font_License_Agreement_v1.0.txt -text
 assets/ipadic/COPYING -text
+LICENSES/mucom88/*.txt -text
+tests/support/fixtures/mucom88/*.muc -text whitespace=cr-at-eol

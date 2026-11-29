@@ -391,6 +391,7 @@ $(KB_OUT)/kdebug.bin: $(KB_OUT)/kdebug.elf $(KB_DIAG_METADATA) tools/mkmod.py to
 
 
 include build/ppc-user.mk
+include build/mucom.mk
 ifneq ($(KB_SH_OUT),)
 KB_GENERATED_OWNERS += $(KB_SH_OUT)/crt0-stamped.S|CPU固有実装|ppc
 endif

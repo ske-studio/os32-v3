@@ -1,0 +1,35 @@
+# Stage C standalone command, linked with the selected USER CRT.
+ifeq ($(SDK_TARGET_CALL_ABI),powerpc-sysv)
+MUCOM_CPU := powerpc
+MUCOM_DIR := $(PPC_USER_OUT)/mucom-build
+MUCOM_CFLAGS := $(PPC_USER_FLAGS)
+MUCOM_CRT := $(PPC_USER_CRT)
+MUCOM_LINK = $(PPC_GUARDED_LD) -m $(SDK_TARGET_ELF_EMULATION) --gc-sections -T $(SDK_TARGET_APP_LINK)
+MUCOM_LIBS = $(PPC_USER_LIBS)
+MUCOM_EXTRA := $(PPC_USER_NANO)
+else
+MUCOM_CPU := i686
+MUCOM_DIR := $(BUILD_OUT)/mucom-build
+MUCOM_CFLAGS := $(PROGRAM_FLAGS)
+MUCOM_CRT := $(CRT0_OBJ)
+MUCOM_LINK = $(LD) $(PROGRAM_LDFLAGS)
+MUCOM_LIBS := -lc -lgcc
+endif
+MUCOM_TARGET := $(MUCOM_CPU)-os32-none
+MUCOM_LIB := $(MUCOM_DIR)/$(MUCOM_TARGET)/release/libmucom88.a
+$(MUCOM_LIB): $(wildcard lib/mucom88/src/*.rs lib/mucom88/*.dat) lib/mucom88/Cargo.toml lib/mucom88/Cargo.lock sdk/rust/$(MUCOM_TARGET).json rust-toolchain.toml build/mucom.mk
+	OS32_SDK_TARGET=$(SDK_TARGET) OS32_PPC_RESIDENT=1 RUSTC_WRAPPER=$(CURDIR)/sdk/rustc_stamp.py RUSTFLAGS="-Crelocation-model=static $(if $(filter i686,$(MUCOM_CPU)),-Ctarget-cpu=i386)" cargo rustc --release --locked --features guest --manifest-path lib/mucom88/Cargo.toml --target-dir $(MUCOM_DIR) --target sdk/rust/$(MUCOM_TARGET).json --crate-type staticlib -Zjson-target-spec -Zbuild-std=core,compiler_builtins -Zbuild-std-features=compiler-builtins-mem
+
+$(MUCOM_DIR)/compile.o: userland/cmds/mucom/compile.c userland/cmds/mucom/compile.h userland/cmds/mucom/voice17.dat lib/mucom88/mucom.h $(SDK_KAPI_HDR) build/mucom.mk | $(ABI_CONTRACT_ORDER)
+	@mkdir -p $(@D)
+	$(CC) $(MUCOM_CFLAGS) -ffunction-sections -DMUCOM_COMMAND -c $< -o $@
+
+$(MUCOM_DIR)/mucom.elf: $(MUCOM_CRT) $(MUCOM_DIR)/compile.o $(MUCOM_LIB) $(SDK_TARGET_APP_LINK) $(MUCOM_EXTRA)
+	$(MUCOM_LINK) -o $@ $(MUCOM_CRT) $(MUCOM_DIR)/compile.o $(MUCOM_LIB) $(MUCOM_LIBS)
+
+$(MUCOM_DIR)/mucom.bin: $(MUCOM_DIR)/mucom.elf sdk/mkos32x.py
+	$(OBJCOPY) -O binary $< $(@:.bin=.raw)
+	python3 sdk/mkos32x.py $(@:.bin=.raw) $@ --target $(SDK_TARGET) --elf $<
+
+.PHONY: mucom
+mucom: $(MUCOM_DIR)/mucom.bin
