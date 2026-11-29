@@ -71,23 +71,29 @@ impl BasicText<'_> {
 }
 
 // REDATA skips ASCII spaces and accumulates at most five digits in DE.
-fn number(input: &mut BasicText) -> Result<Option<u16>, ()> {
-    while input.consume(b' ') {}
-    let hex = input.consume(b'$');
-    let negative = !hex && input.consume(b'-');
-    let start = input.at;
+fn number<I: Iterator<Item = u8> + Copy>(input: &mut I) -> Result<Option<u16>, ()> {
+    let consume = |input: &mut I, byte| {
+        if input.clone().next() != Some(byte) { return false }
+        input.next();
+        true
+    };
+    while consume(input, b' ') {}
+    let hex = consume(input, b'$');
+    let negative = !hex && consume(input, b'-');
+    let mut digits = 0;
     let radix = if hex { 16 } else { 10 };
     let mut value = 0u16;
     for byte in (*input).take(5) {
         let Some(digit) = char::from(byte).to_digit(radix) else { break };
         value = value.wrapping_mul(radix as u16).wrapping_add(digit as u16);
         input.next();
+        digits += 1;
     }
     // READ8 tests only decimal digits after the fifth digit, even in hex.
-    if input.peek().is_some_and(|b| b.is_ascii_digit()) {
+    if input.clone().next().is_some_and(|b| b.is_ascii_digit()) {
         return Err(());
     }
-    if input.at == start && !hex {
+    if digits == 0 && !hex {
         return Ok(None);
     }
     Ok(Some(if negative { value.wrapping_neg() } else { value }))
@@ -224,6 +230,16 @@ impl Part {
         self.total_ticks = frame.before.wrapping_add(last)
             .wrapping_add(self.total_ticks.wrapping_mul(u16::from(count.wrapping_sub(1))));
         self.depth -= 1;
+        Some(())
+    }
+
+    // SOU1/SOD1 leave OCTAVE intact and set carry at either limit.
+    fn step_octave(&mut self, direction: u8) -> Option<()> {
+        self.octave = if direction == b'>' {
+            self.octave.checked_add(1).filter(|&octave| octave <= 7)?
+        } else {
+            self.octave.checked_sub(1)?
+        };
         Some(())
     }
 
@@ -367,6 +383,7 @@ struct Lines<'a> {
     number: u16,
 }
 
+#[derive(Clone, Copy)]
 struct Line<'a> {
     text: BasicText<'a>,
     physical: u32,
@@ -507,35 +524,88 @@ fn slide_vector(from: u8, to: u8, count: u8, ssg: bool, previous: &mut u16) -> u
     if !rising && steps != 0 { amount.wrapping_neg() } else { amount }
 }
 
+// FV6 follows LINKPT between rows. HL advances independently across text
+// terminators and record headers while FV7 reads the fields within a row.
+#[derive(Clone, Copy)]
+struct VoiceCursor<'a> {
+    source: &'a [u8],
+    remaining: Lines<'a>,
+    record: Option<Line<'a>>,
+    address: u16,
+}
+
+impl VoiceCursor<'_> {
+    fn seek(&mut self, address: u16) {
+        self.address = address;
+        if self.record.map_or(self.remaining.address, |r| r.address) > usize::from(address) {
+            self.remaining = Lines::new(self.source);
+            self.record = None;
+        }
+        while self.remaining.address <= usize::from(address) {
+            self.record = self.remaining.next();
+            if self.record.is_none() { break }
+        }
+    }
+
+    fn row(&mut self, link: &mut u16, fields: &mut [u8]) {
+        self.seek(*link);
+        let low = self.next().unwrap();
+        let high = self.next().unwrap();
+        self.seek(link.wrapping_add(9));
+        *link = u16::from_le_bytes([low, high]);
+        for field in fields {
+            *field = voice_number(self);
+            self.next(); // FV7 skips one byte regardless of REDATA's flags.
+        }
+    }
+}
+
+impl Iterator for VoiceCursor<'_> {
+    type Item = u8;
+
+    fn next(&mut self) -> Option<u8> {
+        self.seek(self.address);
+        let byte = self.record.and_then(|record| {
+            let offset = usize::from(self.address).checked_sub(record.address)?;
+            record.header.get(offset).copied().or_else(|| record.text.into_iter().nth(offset - 7))
+        }).unwrap_or(0);
+        self.address = self.address.wrapping_add(1);
+        Some(byte)
+    }
+}
+
+// REDATA's initial LDIR leaves E at low(SCORE + 6) on READE.
+// The digit-shift LDIR leaves low(SCORE + 5) on READ8.
+fn voice_number<I: Iterator<Item = u8> + Copy>(input: &mut I) -> u8 {
+    match number(input) {
+        Ok(Some(value)) => value as u8,
+        Ok(None) => 0x90,
+        Err(()) => 0x8f,
+    }
+}
+
 // FVTEXT searches BASIC records at the time the used voice table is saved.
-fn source_voice(source: &[u8], id: u8) -> Result<Option<[u8; 25]>, Location> {
+fn source_voice(source: &[u8], id: u8) -> Option<[u8; 25]> {
     let mut lines = Lines::new(source);
     let mut packed = false;
     while let Some(record) = lines.next() {
         let mut text = record.text;
         if !text.consume(b' ') || text.next().is_none() || !text.consume(b'@') { continue }
         packed |= text.consume(b'%');
-        if required(&mut text).map(|n| n as u8) != Some(id) { continue }
+        if voice_number(&mut text) != id { continue }
         let mut values = [0u8; 25];
-        let mut row = |fields: &mut [u8], prefix: usize| -> Result<(), Location> {
-            let next = lines.next().ok_or((record.physical, 1))?;
-            let mut text = next.text;
-            for _ in 0..prefix { text.next(); }
-            for field in fields {
-                *field = required(&mut text).ok_or((next.physical, text.column() as u32))? as u8;
-                text.next();
-            }
-            Ok(())
-        };
+        let mut link = lines.address as u16;
+        let mut cursor = VoiceCursor { source, remaining: lines, record: Some(record), address: link };
         if packed {
-            for group in values[..24].chunks_exact_mut(4) { row(group, 2)?; }
-            row(&mut values[24..], 2)?;
+            for group in values[..24].chunks_exact_mut(4) { cursor.row(&mut link, group); }
+            cursor.seek(link.wrapping_add(9));
+            values[24] = voice_number(&mut cursor);
         } else {
             let mut feedback_algorithm = [0; 2];
-            row(&mut feedback_algorithm, 2)?;
+            cursor.row(&mut link, &mut feedback_algorithm);
             for op in [0, 2, 1, 3] {
                 let mut fields = [0; 9];
-                row(&mut fields, 2)?;
+                cursor.row(&mut link, &mut fields);
                 let [ar, dr, sr, rr, sl, tl, ks, mul, dt] = fields;
                 values[op] = ((dt & 7) << 4) | (mul & 15);
                 values[4 + op] = tl & 127;
@@ -546,9 +616,9 @@ fn source_voice(source: &[u8], id: u8) -> Result<Option<[u8; 25]>, Location> {
             }
             values[24] = ((feedback_algorithm[0] & 7) << 3) | (feedback_algorithm[1] & 7);
         }
-        return Ok(Some(values));
+        return Some(values);
     }
-    Ok(None)
+    None
 }
 
 type MacroTable<'a> = [Option<(BasicText<'a>, Lines<'a>)>; 256];
@@ -636,8 +706,7 @@ fn line_notes<'a>(macros: &MacroTable<'a>, return_line: u16, mut line: BasicText
                 if part.octave > 7 { return Err(pos) }
                 song.octave_memory = part.octave;
             }
-            b'>' if part.octave < 7 => part.octave += 1,
-            b'<' if part.octave > 0 => part.octave -= 1,
+            b'>' | b'<' => { part.step_octave(letter).ok_or(pos)?; }
             b'@' => {
                 let envelope = line.into_iter().nth(1) == Some(b'=');
                 let voice = if line.consume(b'"') {
@@ -796,8 +865,10 @@ fn line_notes<'a>(macros: &MacroTable<'a>, return_line: u16, mut line: BasicText
                     output.emit(&[ticks, tone])
                 }.ok_or(pos)?;
                 if slide {
-                    if line.consume(b'>') { part.octave = part.octave.checked_add(1).filter(|&n| n <= 7).ok_or(pos)?; }
-                    else if line.consume(b'<') { part.octave = part.octave.checked_sub(1).ok_or(pos)?; }
+                    if let Some(direction @ (b'>' | b'<')) = line.peek() {
+                        line.next();
+                        let _ = part.step_octave(direction); // SETPTM ignores carry.
+                    }
                     let target = pitch(part.octave, part.shifts[0].wrapping_add(part.shifts[1]) as i8,
                                        line.next().ok_or(pos)?, &mut line).ok_or(pos)?;
                     if !line.consume(b'}') { return Err(pos) }
@@ -1014,7 +1085,7 @@ pub fn compile_info(source: &[u8], dest: &mut [u8], used_voice_zero: &mut bool, 
     *used_voice_zero = song.voices[..used].contains(&1);
     for &id in &song.voices[..used] {
         let start = usize::from(id - 1) * 32 + 1;
-        let local = source_voice(source, id - 1)?;
+        let local = source_voice(source, id - 1);
         let patch = local.as_ref().map(|p| p.as_slice()).unwrap_or(&song.bank[start..start + 25]);
         out.emit(&patch[..12]).ok_or(capacity)?;
         for &v in &patch[12..16] { out.emit(&[v | 0x80]).ok_or(capacity)? }
@@ -1088,6 +1159,8 @@ mod tests {
         compare!("line_end");
         compare!("env_bounds");
         compare!("expansion");
+        compare!("slide_edges");
+        compare!("voice_order");
 
     }
 
