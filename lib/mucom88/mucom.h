@@ -1,0 +1,29 @@
+#ifndef MUCOM88_PRIVATE_H
+#define MUCOM88_PRIVATE_H
+#include <stddef.h>
+#include <stdint.h>
+
+/* Private ABI. C owns all buffers. Writable spans must be disjoint from
+ * every other span. A zero length permits NULL. DATA is the raw LE song
+ * body (MU_TOP at DATA+5), borrowed unchanged until state is discarded.
+ * Stage 0 accepts only empty DATA. Allocate size bytes at align alignment. */
+struct mucom_event {
+    uint32_t tick, cursor;
+    uint8_t bank, reg, value, reserved;
+};
+enum { MUCOM_INVALID = -1, MUCOM_PENDING = -2 };
+uint32_t mucom_state_size(void);
+uint32_t mucom_state_align(void);
+int32_t mucom_init(void *state, uint32_t size, const uint8_t *data, uint32_t len);
+/* Through inclusive tick. Return rows written in order, zero at end.
+ * A pending row with zero capacity returns MUCOM_PENDING without advancing.
+ * Resume at the state's cursor after a short batch. */
+int32_t mucom_next(void *state, uint32_t tick, struct mucom_event *rows, uint32_t cap);
+/* Stage 0 reports empty/unsupported input to the C diagnostic sink.
+ * Locations are 1-based CP932 line and byte. */
+typedef void (*mucom_diag)(int32_t code, uint32_t line, uint32_t byte);
+int32_t mucom_compile(const uint8_t *src, uint32_t len, uint8_t *out,
+                      uint32_t cap, mucom_diag diagnostic);
+/* The CLI terminates its process on panic. The OS reclaims owned resources. */
+_Noreturn void mucom_abort(void);
+#endif

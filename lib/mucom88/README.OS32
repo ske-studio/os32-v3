@@ -1,0 +1,33 @@
+MUCOM88 (MUSIC LALF 1.2 / MUCOM88 1.7) — 古代祐三 (Yuzo Koshiro)。
+Windows 版は ONION software / onitama。移植元 https://github.com/onitama/mucom88
+固定版 2c8adbed5b21a8876bc530925c8308048e254dfc。
+
+移植対応 (pc8801src の Z80 ソースは Shift JIS)
+* ver1.2/muc88.asm COMPIL/CSTART/MACPRC/FMCOMP/COMTBL は行と命令の展開、
+  SETLPS/SETRJP/SETLPE/TBLSET/VOICECONV1 は反復・音色表。
+* ver1.2/msub.asm REDATA/STTONE/STLIZM/MWRIT2/ERROR は数値・音長・出力・診断。
+  common/expand.asm と common/ssgdat.asm は音色変換と SSG 表。
+* ver1.2/music.asm MSTART/WORKINIT/ENBL/STTMB/PLSET1/PLSET2/DRIVE/FDOUT/TSC、
+  FMENT/SSGENT/MSTOP は初期化・tick・停止。FMCOM/PSGCOM/REPSTF/REPENF/
+  PLLFO/SOFEV7/OTODRM/OTOPCM/PLAY は演奏命令、PSGOUT/PCMOUT は出力。
+* src/mucomvm.cpp LoadPcmFromMem は同梱 PCM 形式の参照。
+OS32 は Z80 から整数のみの Rust へ移し、ファイル入力、前景の時刻と出力を
+薄い C 層で接続する。段0は ABI のみ。PC-98 と PowerMac は本体を共有する。
+P2-5 に従い、userland/rust/ のアプリ群とは別に lib/mucom88/ へ置き、
+上流の条件を持つ計算部を独立して両 CPU のユーザーランドにリンクする。
+
+移植物には CC BY-NC-SA 4.0 (表示・非営利・継承) を採用する (U38)。
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+package/license.txt の英語部には NoDerivatives (ND) の表記も混在する。
+固定版の LICENSE 全文は BY-NC-SA 4.0、pc8801src/README.md は
+license.txt を添付すれば非営利目的の改変・複製・再配布が自由であると記す。
+原文はリポジトリ直下の LICENSES/mucom88/ に無改変で添付した。
+SHA-256 (固定版の package/ 内のファイル)
+5ced49e0a83a2b7512e8f6129ea4611d98a8dd57ff90ee29e3abcea9c8d2f841  license.txt
+bc156a8b1e3d1ed543db01393aad12084729e222659782376489a51df5087947  readme.txt
+
+次段の最小入力は MUB8 ヘッダを含まない生 DATA。DATA[0] が曲番号、
+DATA[1..3] が音色表の LE16 オフセット、DATA+5 のテンポの直後に
+11 組の開始・ループ (各 LE16、DATA+5 基準)、次曲参照を置く。
+照合用の tick 列は (tick, bank, reg, value) の順序付き列で同拍の順も保存する。
+段0の空呼出は長さ 0、期待列は 0 件。コンパイラ・演奏命令は後段で実装する。
