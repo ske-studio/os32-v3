@@ -1,5 +1,6 @@
 #include <stdarg.h>
 #include "shell.h"
+#include "kbd_contract.h"
 #include "sys/input/input_delivery.h"
 #include "sys/hal/input/in2_int.h"
 
@@ -7,7 +8,7 @@
 enum { IDLE = -100, STOP = -101 };
 static const int *input;
 static int overflow_keys, cleared;
-static int mode, commands, waits, error, polls, byte_failure;
+static int empty_commands, commands, waits, error, polls, byte_failure;
 static void *landing[5];
 static KernelAPI api;
 KernelAPI *g_api = &api;
@@ -17,20 +18,17 @@ int sh_exit_flag, sh_exit_code;
 static int delivery(u32 next)
 {
     if (byte_failure && !next) return OS32_ERR_BUSY;
-    mode = next;
-    return 0;
+    return input_context_delivery_set(1, 1, next);
 }
 
 unsigned input_test_irq;
-static const KbdPolicySnapshot foreground = {.owner = 1, .exec_gen = 1,
-                                             .context = INPUT_CONTEXT_LINE_EDIT};
-int input_context_snapshot(KbdPolicySnapshot *out) { *out = foreground; return 0; }
-int input_context_action_mode(u32 owner, u32 gen) { return mode; }
+static KbdPolicySnapshot foreground;
+static void discard_interrupt(void) {}
+void input_work_invalidate_locked(void) {}
 int in2_excl_keyboard(void) { return 0; }
 static unsigned queued;
 
-/* Fill both product rings before either reader polls. IDLE models a gap in
- * arrival, and Enter lets the shell dispatch before the next batch arrives. */
+/* Fill both rings before polling, including input beyond Enter. */
 static void supply(void)
 {
     if (queued) return;
@@ -50,13 +48,12 @@ static void supply(void)
             } else legacy_cooked_push(token);
         }
         ++queued;
-        if (token == 13) break;
     }
 }
 
 static int action(KbdPolicyAction *event, u32 max)
 {
-    if (!mode || ++polls > 10000) __builtin_trap();
+    if (!input_context_action_mode(1, 1) || ++polls > 10000) __builtin_trap();
     supply();
     if (!queued && *input == STOP) __builtin_longjmp(landing, 1);
     if (!queued && *input == OS32_ERR_STALE) return *input;
@@ -82,7 +79,15 @@ static i32 yield(void)
 }
 int execute_command(const char *line)
 {
-    if (mode || line[0] != 'z' || line[1]) __builtin_trap();
+    if (input_context_action_mode(1, 1)) __builtin_trap();
+    if (!line[0]) {
+        ++empty_commands;
+        return 0;
+    }
+    if (line[0] != 'z' || line[1]) __builtin_trap();
+    if (input_context_owner_begin(1, 1) || legacy_cooked_peek() != -1) __builtin_trap();
+    legacy_cooked_push('b');
+    if (legacy_cooked_take() != 'b' || input_context_owner_end(1, 1)) __builtin_trap();
     ++commands;
     return 0;
 }
@@ -112,6 +117,25 @@ int sh_refused_take(void) { __builtin_trap(); }
 void sh_status_set(int status) { __builtin_trap(); }
 int os32_ls(const char *path, DirCallback cb, void *ctx) { __builtin_trap(); }
 
+/* A command leaves two accepted bytes behind a full unread editor batch.
+ * The switch back to ACTION must keep the confirming Enter at the tail. */
+static int queued_byte_tail(void)
+{
+    KbdPolicyAction cancel = {.action = KBD_POLICY_ACTION_CANCEL_LINE}, out;
+    if (delivery(KBD_POLICY_DELIVERY_ACTION)) return 1;
+    for (unsigned i = 0; i < KBD_BUF_SIZE; ++i) legacy_cooked_push('x');
+    if (!input_delivery_action(&foreground, &cancel) || delivery(KBD_POLICY_DELIVERY_BYTE))
+        return 1;
+    legacy_cooked_push('z');
+    legacy_cooked_push(13);
+    if (delivery(KBD_POLICY_DELIVERY_ACTION)) return 1;
+    for (unsigned i = 0; i < KBD_BUF_SIZE; ++i)
+        if (legacy_cooked_take() != 'x') return 1;
+    return legacy_cooked_take() != -1 || input_delivery_read_actions(&out, 1) != 1 ||
+           out.action != cancel.action || legacy_cooked_take() != 'z' ||
+           legacy_cooked_take() != 13 || legacy_cooked_take() != -1;
+}
+
 int probe(void)
 {
     static const int edited[] = {
@@ -123,12 +147,17 @@ int probe(void)
         27, 'z',
 #endif
         13,
-        ACTION(EOF_INPUT),
 #ifndef __PPC__
-        'x', ACTION(CANCEL_LINE), ACTION(EOF_INPUT), 13,
+        ACTION(EOF_INPUT), 'x', ACTION(CANCEL_LINE),
+#endif
+        13, ACTION(EOF_INPUT),
+#ifndef __PPC__
+        13,
 #endif
         STOP
     };
+    if (input_context_first_shell(1) || input_context_snapshot(&foreground)) return 4;
+    input_context_discard_register(discard_interrupt);
     api.kbd_policy_delivery_set = delivery;
     api.kbd_policy_action_read = action;
 #ifdef SHELL_AS_APP
@@ -145,18 +174,31 @@ int probe(void)
     api.sys_getcwd = cwd;
     api.sys_open = open_file;
     api.serial_get_status = serial;
+    /* Both rings contain the entire counterexample before the first read. */
+#ifdef __PPC__
+    input = (const int[]){13, 'x', ACTION(CANCEL_LINE), 13, ACTION(EOF_INPUT), STOP};
+    const int expected_empty = 2;
+#else
+    input = (const int[]){13, ACTION(EOF_INPUT), 13, STOP};
+    const int expected_empty = 1;
+#endif
+    if (!__builtin_setjmp(landing)) shell_run(0);
+    if (commands || empty_commands != expected_empty || queued || *input != STOP) return 5;
+#ifdef SHELL_AS_APP
+    if (input_context_action_mode(1, 1)) return 6;
+#endif
+    if (queued_byte_tail()) return 7;
     input = edited;
     if (!__builtin_setjmp(landing)) shell_run(0);
 #ifdef SHELL_AS_APP
-    if (mode) return 1;
+    if (input_context_action_mode(1, 1)) return 1;
 #else
-    if (!mode) return 1;
+    if (!input_context_action_mode(1, 1)) return 1;
 #endif
     if (*input != STOP || commands != 1 || waits != 2 || error) return 2;
-    mode = 0;
     input = (const int[]){OS32_ERR_STALE};
     shell_run(0);
-    if (mode || error != OS32_ERR_STALE || sh_exit_code != SH_STATUS_ERROR) return 3;
+    if (input_context_action_mode(1, 1) || error != OS32_ERR_STALE || sh_exit_code != SH_STATUS_ERROR) return 3;
     input = (const int[]){'z', 13};
     byte_failure = 1;
     shell_run(0);

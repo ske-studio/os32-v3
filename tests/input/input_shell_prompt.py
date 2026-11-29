@@ -10,7 +10,7 @@ def verify(config):
     run_shell_probe(config, ["-I.", "-Itests/support/fixtures/input_policy",
                              "-Isys/hal/input",
                              "-Isys/platform/" + ("powermac" if config == "link-sh" else "pc98"),
-                             "sys/input/input_delivery.c", "sys/hal/input/legacy_ring.c",
+                             "sys/input/input_context.c", "sys/input/input_delivery.c", "sys/hal/input/legacy_ring.c",
                              "userland/shell/ui.c", "tests/support/fixtures/input_policy/prompt.c"],
                     "shell prompt mismatch")
 

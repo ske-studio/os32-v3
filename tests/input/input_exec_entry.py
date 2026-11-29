@@ -14,6 +14,9 @@ def verify(config):
     probe = """
 #include "input_context.h"
 void input_work_invalidate_locked(void) {}
+void legacy_cooked_park(void) { __builtin_trap(); }
+void legacy_cooked_resume(void) { __builtin_trap(); }
+void legacy_cooked_discard_edit(void) { __builtin_trap(); }
 unsigned legacy_cooked_pushed(void) { return 0; }
 unsigned legacy_cooked_popped(void) { return 0; }
 unsigned ikm_policy_generation(void) { return 1; }

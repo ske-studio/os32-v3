@@ -8,17 +8,49 @@ enum { CAPACITY = 128 };
 
 static KbdPolicyAction actions[CAPACITY];
 static u32 after_cooked[CAPACITY];
-static int ordered; /* LINE_EDIT stays fixed until the next flush. */
+static int ordered, suspended;
 static KbdPolicyKey keys[CAPACITY];
 static unsigned action_head, action_count, key_head, key_count;
 
-/* The foreground, command and delivery-mode publishers flush in the same
- * IRQ critical section as publication. Late producers present their snapshot. */
-void input_delivery_flush(void)
+static void flush_keys(void)
 {
     input_work_invalidate_locked();
-    action_head = action_count = ordered = 0;
     key_head = key_count = 0;
+}
+
+void input_delivery_discard_edit(void)
+{
+    if (!ordered || !action_count) return;
+    legacy_cooked_discard_edit();
+    action_head = action_count = ordered = suspended = 0;
+}
+
+void input_delivery_flush(void)
+{
+    input_delivery_discard_edit();
+    action_head = action_count = ordered = suspended = 0;
+    flush_keys();
+}
+
+void input_delivery_mode_change(u32 mode, u32 context)
+{
+    if (!ordered || !action_count || context != INPUT_CONTEXT_LINE_EDIT) {
+        input_delivery_flush();
+        return;
+    }
+    flush_keys();
+    suspended = mode == KBD_POLICY_DELIVERY_BYTE;
+    if (suspended) {
+        legacy_cooked_park();
+    } else {
+        legacy_cooked_resume();
+    }
+}
+
+void input_delivery_command_change(void)
+{
+    if (suspended && !actions[action_head].command_gen) flush_keys();
+    else input_delivery_flush();
 }
 
 static int current(const KbdPolicySnapshot *dst)
@@ -80,7 +112,7 @@ int input_delivery_key(const KbdPolicySnapshot *dst, const KbdPolicyKey *key)
 /* Called under IRQ exclusion by the cooked and Action readers. */
 int input_delivery_action_due(void)
 {
-    return ordered && action_count &&
+    return !suspended && ordered && action_count &&
            (i32)(legacy_cooked_popped() - after_cooked[action_head]) >= 0;
 }
 

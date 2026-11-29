@@ -42,7 +42,7 @@ int input_context_command_begin(KbdPolicyContext *state)
     }
     state->saved_context = state->context;
     state->saved_flags = state->flags;
-    input_delivery_flush();
+    input_delivery_command_change();
     discard_pending();
     state->context = INPUT_CONTEXT_RUNNING;
     state->flags = INPUT_CONTEXT_ISIG;
@@ -59,7 +59,7 @@ int input_context_command_end(KbdPolicyContext *state)
         irq_restore(irq);
         return OS32_ERR_INVAL;
     }
-    input_delivery_flush();
+    input_delivery_command_change();
     discard_pending();
     state->command_gen = 0;
     state->context = state->saved_context;
@@ -261,7 +261,7 @@ int input_context_delivery_set(u32 owner, u32 gen, u32 mode)
     if (!rc && context_owners[owner].action_mode != mode) {
         if (flush_focus) flush_focus();
         if (discard_pending) discard_pending();
-        input_delivery_flush();
+        input_delivery_mode_change(mode, context_owners[owner].policy.context);
         context_owners[owner].action_mode = mode;
     }
     irq_restore(irq);

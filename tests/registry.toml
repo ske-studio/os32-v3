@@ -2193,7 +2193,7 @@ limits = "両機種の生成ラッパーと表を使う。ページ権限と fau
 gates = ["push", "main"]
 mutations = [
     { id = "action_overtakes_key", config = "link-sh", when = "after_build", replace = "sys/input/input_delivery.c", old = "action_count && (!ordered || input_delivery_action_due())", new = "action_count", fail = "public policy ABI or v2 LE mismatch" },
-    { id = "key_overtakes_action", config = "pc98", when = "after_build", replace = "sys/hal/input/legacy_ring.c", old = "!kbd_count || input_delivery_action_due()", new = "!kbd_count", fail = "public policy ABI or v2 LE mismatch" },
+    { id = "key_overtakes_action", config = "pc98", when = "after_build", replace = "sys/hal/input/legacy_ring.c", old = "!cooked->count || input_delivery_action_due()", new = "!cooked->count", fail = "public policy ABI or v2 LE mismatch" },
     { id = "lose_bsd_fkeys", config = "pc98", when = "after_build", replace = "sys/input/input_policy.c", old = "action = KBD_POLICY_ACTION_BSD_SPECIAL;", new = "action = 0;", fail = "public policy ABI or v2 LE mismatch" },
     { id = "keep_interrupt_in_editor", config = "link-sh", when = "after_build", replace = "sys/input/input_policy.c", old = "if (dst.context == INPUT_CONTEXT_LINE_EDIT) action = KBD_POLICY_ACTION_CANCEL_LINE;", new = "if (0) action = KBD_POLICY_ACTION_CANCEL_LINE;", fail = "public policy ABI or v2 LE mismatch" },
     { id = "pc98_reverse_tab", config = "pc98", when = "after_build", replace = "sys/input/input_policy.c", old = "(mask & KM_MOD_ALT) && !(mask & KM_MOD_CTRL)", new = "mask == KM_MOD_ALT", fail = "public policy ABI or v2 LE mismatch" },
@@ -2433,9 +2433,9 @@ mutations = [
     { id = "keep_on_acquire", config = "link-sh", when = "after_build", replace = "sys/hal/input/in2_excl.c", old = "    input_delivery_flush();", new = "    if (!owner) input_delivery_flush();", fail = "USB repeat delivery probe 79" },
     { id = "keep_on_unacquire", config = "pc98", when = "after_build", replace = "sys/hal/input/in2_excl.c", old = "    input_delivery_flush();", new = "    if (owner) input_delivery_flush();", fail = "USB repeat delivery probe 81" },
     { id = "keep_on_reclaim", config = "link-sh", when = "after_build", replace = "sys/hal/input/in2_reclaim.c", old = "    input_work_invalidate_locked();", new = "    (void)0;", fail = "USB repeat delivery probe 83" },
-    { id = "keep_begin", config = "link-sh", when = "after_build", replace = "sys/input/input_context.c", old = "    input_delivery_flush();\n    discard_pending();\n    state->context =", new = "    discard_pending();\n    state->context =", fail = "USB repeat delivery probe 23" },
-    { id = "keep_end", config = "link-sh", when = "after_build", replace = "sys/input/input_context.c", old = "    input_delivery_flush();\n    discard_pending();\n    state->command_gen =", new = "    discard_pending();\n    state->command_gen =", fail = "USB repeat delivery probe 25" },
-    { id = "keep_delivery", config = "pc98", when = "after_build", replace = "sys/input/input_context.c", old = "        input_delivery_flush();\n        context_owners[owner].action_mode", new = "        context_owners[owner].action_mode", fail = "USB repeat delivery probe 27" },
+    { id = "keep_begin", config = "link-sh", when = "after_build", replace = "sys/input/input_context.c", old = "    input_delivery_command_change();\n    discard_pending();\n    state->context =", new = "    discard_pending();\n    state->context =", fail = "USB repeat delivery probe 23" },
+    { id = "keep_end", config = "link-sh", when = "after_build", replace = "sys/input/input_context.c", old = "    input_delivery_command_change();\n    discard_pending();\n    state->command_gen =", new = "    discard_pending();\n    state->command_gen =", fail = "USB repeat delivery probe 25" },
+    { id = "keep_delivery", config = "pc98", when = "after_build", replace = "sys/input/input_context.c", old = "        input_delivery_mode_change(mode, context_owners[owner].policy.context);\n        context_owners[owner].action_mode", new = "        context_owners[owner].action_mode", fail = "USB repeat delivery probe 27" },
     { id = "erase_new_arrival", config = "pc98", when = "after_build", replace = "sys/kern/io_work.c", old = "    running = 0;\n    return calls;", new = "    pending[1] = 0;\n    running = 0;\n    return calls;", fail = "USB repeat delivery probe 15" },
     { id = "v86_entry", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "input_work_invalidate_locked();\n        v86_active = 1;", new = "v86_active = 1;", fail = "USB repeat delivery probe 57" },
     { id = "v86_repeat", config = "pc98", when = "after_build", replace = "sys/hal/input/kbd_merge.c", old = "(legacy_active() || input_work_repeat_locked", new = "(input_work_repeat_locked", fail = "USB repeat delivery probe 58" },
@@ -2613,15 +2613,17 @@ id = "input_shell_prompt"
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "10.4 実装順と受渡し" }
 subsystem = "input"
 level = "L1"
-sources = ["sys/input/input_delivery.c", "sys/hal/input/legacy_ring.c", "tests/input/input_shell_prompt.py", "sys/platform/pc98/platform_input_caps.h", "sys/platform/powermac/platform_input_caps.h", "userland/lib/input/libos32input_prompt.h", "userland/shell/ui.c", "userland/shell/sh_redraw.inc", "userland/lib/input/libos32input_policy.h", "tests/input/input_shell_policy.py", "tests/support/fixtures/input_policy/prompt.c", "tests/support/fixtures/input_policy/entry.S", "sys/kern/kstring_c.c"]
+sources = ["sys/input/input_context.c", "sys/input/input_delivery.c", "sys/hal/input/legacy_ring.c", "tests/input/input_shell_prompt.py", "sys/platform/pc98/platform_input_caps.h", "sys/platform/powermac/platform_input_caps.h", "userland/lib/input/libos32input_prompt.h", "userland/shell/ui.c", "userland/shell/sh_redraw.inc", "userland/lib/input/libos32input_policy.h", "tests/input/input_shell_policy.py", "tests/support/fixtures/input_policy/prompt.c", "tests/support/fixtures/input_policy/entry.S", "sys/kern/kstring_c.c"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
 needs = []
-expect = "両シェルの prompt で Action 単独・通常キー・取消後の入力・空行と非空行の EOF・待機と拒否を照合する"
+expect = "実配送切替をまたぐ Enter・取消・SUB の滞留と、両シェルの prompt で Action 単独・通常キー・取消後の入力・空行と非空行の EOF・待機と拒否を照合する"
 limits = "実配送リングを入力 KAPI に接続した編集ループ。物理キーの変換は input_policy_abi、焦点と独占は input_focus。実機の打鍵から prompt までの受入は別途行う"
 gates = ["push", "main"]
 mutations = [
-    { id = "later_key_first", config = "link-sh", when = "after_build", replace = "sys/hal/input/legacy_ring.c", old = "!kbd_count || input_delivery_action_due()", new = "!kbd_count", fail = "shell prompt mismatch" },
+    { id = "drop_queued_cancel", config = "link-sh", when = "after_build", replace = "sys/input/input_delivery.c", old = "        legacy_cooked_park();", new = "        action_count = suspended = 0;", fail = "shell prompt mismatch" },
+    { id = "drop_queued_sub", config = "pc98", when = "after_build", replace = "sys/input/input_delivery.c", old = "        legacy_cooked_park();", new = "        action_count = suspended = 0;", fail = "shell prompt mismatch" },
+    { id = "later_key_first", config = "link-sh", when = "after_build", replace = "sys/hal/input/legacy_ring.c", old = "!cooked->count || input_delivery_action_due()", new = "!cooked->count", fail = "shell prompt mismatch" },
     { id = "block_on_empty", config = "link-sh", when = "after_build", replace = "userland/lib/input/libos32input_prompt.h", old = "rc = api->sys_yield();", new = "return api->kbd_getkey();", fail = "shell prompt mismatch" },
     { id = "no_cancel", config = "pc98", when = "after_build", replace = "userland/shell/ui.c", old = "key = 0x1b;", new = "continue;", fail = "shell prompt mismatch" },
     { id = "immediate_sub", config = "pc98", when = "after_build", replace = "userland/lib/input/libos32input_prompt.h", old = "if (empty) confirm = event.value;", new = "if (empty) return INPUT_POLICY_ACTION_KEY + KBD_POLICY_ACTION_EOF_INPUT;", fail = "shell prompt mismatch" },
