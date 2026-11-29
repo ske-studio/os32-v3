@@ -11,7 +11,7 @@
 #include "../../arch/ppc/ppc_hpt.h"
 #include "../../arch/ppc/cpu_family.h"
 #include "../../arch/ppc/arch_cpu.h"
-#include "kboot_info.h"
+#include "kboot_detach.h"
 #include "platform_kboot_layout.h"
 #include "memory.h"
 #include "mpic_tree.h"
@@ -448,7 +448,5 @@ void ppc_kernel_start(ppc_ci ci)
     static const char mark[] = "TAKEOVER\r\n";
     if (ofw_write(e.out, mark, sizeof(mark)-1) != sizeof(mark)-1 ||
         pm_escc_drain(&s)) ppc_stop();
-    info->of_calls_at_detach = ofw_detach();
-    if (ppc_family_of(ppc_mfpvr()) == PPC_7400_PAIR) ppc_7400_stream_stop();
-    pm_kernel_takeover(info);
+    pm_kboot_detach(info);
 }

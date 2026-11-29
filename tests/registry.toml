@@ -2662,7 +2662,7 @@ ppc_seconds = { core = 32 }
 spec = { path = "docs/decisions/ppc/PPC_7400_DESIGN.md", section = "6. 受入・試験・変異" }
 subsystem = "system"
 level = "L1"
-sources = ["sys/arch/ppc/cpu_family.h", "sys/arch/ppc/ppc_oea.h", "sys/arch/ppc/cpu_7400.c", "sys/arch/ppc/kernel_cpu.c", "sys/arch/ppc/cpu_setup.c", "tests/support/fixtures/ppc_cpu"]
+sources = ["sys/arch/ppc/cpu_family.h", "sys/arch/ppc/ppc_oea.h", "sys/arch/ppc/cpu_7400.c", "sys/arch/ppc/kernel_cpu.c", "sys/arch/ppc/cpu_setup.c", "sys/arch/ppc/cpu_setup_7400.c", "sys/platform/powermac/kboot_detach.h", "sys/platform/powermac/kernel_boot.c", "sys/arch/ppc/kernel_dec.c", "sys/arch/ppc/kernel_hpt.c", "tests/support/fixtures/ppc_cpu"]
 environment = "linux-ppc-cross"
 arch = { ppc = ["core"] }
 needs = []
@@ -2670,10 +2670,14 @@ expect = "新ペアの PVR、BAT、HID0 と旧ペアの SPR・同期順が設計
 limits = "特権命令をホストで置換。起動はゲストで確認"
 gates = ["push", "main"]
 mutations = [
+ { id = "ppc_cpu_standalone_bats", config = "core", when = "after_build", replace = "sys/arch/ppc/cpu_setup_7400.c", old = "ppc_bat_reset(4);", new = "ppc_bat_reset(8);", fail = "new SPR trace" },
  { id = "ppc_cpu_revision", config = "core", when = "after_build", replace = "sys/arch/ppc/cpu_family.h", old = "version == PPC_PVR_7410", new = "raw == 0x800c1104", fail = "new CPU classification or HID0" },
  { id = "ppc_cpu_unknown", config = "core", when = "after_build", replace = "sys/arch/ppc/cpu_family.h", old = "return PPC_UNKNOWN;", new = "return PPC_7400_PAIR;", fail = "new CPU classification or HID0" },
  { id = "ppc_cpu_dbat3", config = "core", when = "after_build", replace = "sys/arch/ppc/cpu_7400.c", old = "CPU_SPR(PPC_SPR_DBAT3U, 0);", new = "/* omitted */", fail = "new SPR trace" },
  { id = "ppc_cpu_doze", config = "core", when = "after_build", replace = "sys/arch/ppc/cpu_7400.c", old = "0x00800000", new = "0", fail = "new CPU classification or HID0" },
+ { id = "ppc_cpu_detach", config = "core", when = "after_build", replace = "sys/platform/powermac/kboot_detach.h", old = "ppc_7400_stream_stop();", new = "(void)0;", fail = "new SPR trace" },
+ { id = "ppc_cpu_idle", config = "core", when = "after_build", replace = "sys/arch/ppc/kernel_dec.c", old = "ppc_7400_stream_stop();", new = "(void)0;", fail = "new SPR trace" },
+ { id = "ppc_cpu_tlbsync", config = "core", when = "after_build", replace = "sys/arch/ppc/kernel_hpt.c", old = "ppc_7400_stream_stop();\n    ppc_tlbsync();", new = "ppc_tlbsync();\n    ppc_7400_stream_stop();", fail = "new SPR trace" },
  { id = "ppc_cpu_stream_order", config = "core", when = "after_build", replace = "sys/arch/ppc/cpu_7400.c", old = "CPU_DSSALL();", new = "ppc_sync(); CPU_DSSALL();", fail = "new SPR trace" },
  { id = "ppc_cpu_old_sync", config = "core", when = "after_build", replace = "sys/arch/ppc/kernel_cpu.c", old = "CPU_DSSALL();", new = "ppc_sync(); CPU_DSSALL();", fail = "old SPR trace" },
  { id = "ppc_cpu_old_object", config = "core", when = "after_build", replace = "sys/arch/ppc/kernel_cpu.c", old = "hid &= ~PPC_HID_NAP; /* 7450:", new = "hid &= ~(PPC_HID_NAP | 1); /* 7450:", fail = "stage A object mismatch kernel_cpu.o" },

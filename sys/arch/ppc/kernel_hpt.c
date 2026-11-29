@@ -82,7 +82,7 @@ static void hpt_delete(u32 slot)
     ppc_sync();
     ppc_hpt_tlbie(old_va);
     ppc_eieio();
-    if (ppc_family_of(ppc_read_pvr()) == PPC_7400_PAIR)
+    if (ppc_family_of(ppc_mfpvr()) == PPC_7400_PAIR)
         ppc_7400_stream_stop();
     ppc_tlbsync();
     ppc_sync();

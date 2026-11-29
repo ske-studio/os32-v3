@@ -136,20 +136,9 @@ static inline void ppc_boot_cpu_init(u32 raw)
 ~~~
 
 旧 ppc_cpu_identify の定義・既存テスト用入口は保存する。製品では分類後の旧 BAT・power にある防御的再確認も保存する。
-独立 PPCMMU.ELF の takeover.S は従来の bl ppc_cpu_setup を bl ppc_boot_cpu_setup に変更する。アセンブリから呼ぶ外部入口は cpu_setup_7400.c に置き、ヘッダのインライン振り分けを呼ぶ。
+独立 PPCMMU.ELF の takeover.S は PVR を検査し、7400/7410 だけ bl ppc_7400_setup を実行する。7450/7455 は従来の bl ppc_cpu_setup を通り、両経路は pmap 初期化の前で合流する。
 
-~~~c
-static inline void ppc_dispatch_setup(void)
-{
-    switch (ppc_family_of(ppc_read_pvr())) {
-    case PPC_7450_PAIR: ppc_cpu_setup(); return;
-    case PPC_7400_PAIR: ppc_7400_setup(); return;
-    default: ppc_stop();
-    }
-}
-~~~
-
-- 旧 setup 内部の PVR 再読はバイト保存のため許容する。新旧を選ぶ判断の定義は ppc_family_of だけに置く。
+- 旧 setup 内部の PVR 再読はバイト保存のため許容する。
 - 独立像は `sys/platform/powermac/mmu_boot.c`（fail・powermac_mmu_boot）の fail(e.out,"FAIL:KB:CPU\r\n") を TAKEOVER 前の同じ判定で呼ぶ。離脱後の停止先は `sys/arch/ppc/entry.S`（ppc_stop・ppc_stop_loop）。
 - OF ノード名を分類に使わない。QEMU 7410 の cpu-version=800c1104 でも下位 16 bit は診断値として残す。
 
@@ -268,3 +257,10 @@ CPU ディレクトリは sys/arch/ppc/。行数はコメントを含む概算�
 - ppc_boot_cpu_init は製品の旧識別結果と生 PVR を受け取り、識別失敗時だけ新ペアを分類する。PVR の記録は製品と同じ BAT 初期化前に行う。
 - 製品の初回 paging 有効化は既存の ppc_enable_translation 入口で製品だけ版を判定し、新ペアは kernel_mmu.S の専用命令列へ分岐する。独立像の arch_mmu_enable は B2 で扱う。
 - pmap.c は独立像だけで使うため B2 で扱い、製品の HPT 失効と root の全失効にはそれぞれ stream 停止を入れる。
+
+## 段 B2 の実装で設計者が決めたこと
+
+- PM の決定に従い、takeover.S の旧ペアの直接呼出しを保存し、新ペアだけ専用の setup に分岐する。
+- 独立像のビルドでは PowerMac のヘッダを PC-98 より先に探索し、mmu_start.c が使う PowerMac の platform_kernel_entry.h を再ビルドの依存に含める。
+- 独立像の DR 再有効化入口 ppc_7400_mmu_enable は、新ペアの SR・SDR1 操作と同じ mmu_7400.S に置く。
+- 独立像の全 TLB 失効にも mmu.S の製品用 PVR 検査を適用し、7400/7410 だけ tlbsync の直前に dssall を実行する。

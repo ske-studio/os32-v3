@@ -144,6 +144,7 @@
  */
 /* NetBSD ofw_machdep.c:215-310; FreeBSD mmu_oea.c:820-842,1995-2029.
  * The interval scan subtracts reservations without growing region arrays. */
+#include "cpu_family.h"
 #include "ofw.h"
 #include "rh_observe.h"
 #include "ppc_pmap.h"
@@ -237,6 +238,7 @@ void powermac_mmu_boot(ppc_ci ci)
     struct pm_escc s;
     ofw_init(ci);
     if (ofw_setup(&e)) ppc_stop();
+    if (ppc_family_of(ppc_mfpvr()) == PPC_UNKNOWN) fail(e.out,"FAIL:KB:CPU\r\n");
     pm_rh_of_mark(0);
     int fb_rc = pm_rh_capture(e.out);
     if (fb_rc < 0) fail(e.out,"FAIL:FB\r\n");

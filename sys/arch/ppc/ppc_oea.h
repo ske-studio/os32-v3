@@ -79,6 +79,9 @@ struct ppc_vector_image;
 /* Identify returns 0 for unknown PVR; caller must diagnose and stop.
  * Remaining CPU functions require real mode with interrupts disabled. */
 void ppc_cpu_setup(void);
+void ppc_7400_setup(void);
+void ppc_7400_sr_sdr1_load(const u32 sr[16], u32 sdr1);
+void ppc_7400_mmu_enable(void);
 void ppc_7400_disable_bats(void);
 void ppc_7400_power_init(void);
 void ppc_7400_stream_stop(void);

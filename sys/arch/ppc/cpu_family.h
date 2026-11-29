@@ -29,9 +29,13 @@ enum ppc_family { PPC_UNKNOWN, PPC_7400_PAIR, PPC_7450_PAIR };
 
 static inline u32 ppc_mfpvr(void)
 {
+#ifdef PPC_CPU_HOST_TEST
+    return ppc_read_pvr();
+#else
     u32 raw;
     __asm__ volatile("mfpvr %0" : "=r"(raw));
     return raw;
+#endif
 }
 
 static inline enum ppc_family ppc_family_of(u32 raw)

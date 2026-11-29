@@ -61,6 +61,7 @@
  */
 /* NetBSD 36eddebc oea/pmap.c:720-868; fixed wired mapping owner is OS32.
  * Keep PTE operations independent of the software mapping array for plan D. */
+#include "cpu_family.h"
 #include "arch_io.h"
 #include "ppc_pmap.h"
 static struct ppc_mmu_context context;
@@ -76,6 +77,7 @@ static void pte_set(volatile u32 *pt, struct ppc_pte *shadow)
     pt[1] = shadow->lo;
     ppc_eieio();
     pt[0] = shadow->hi;
+    if (ppc_family_of(ppc_mfpvr()) == PPC_7400_PAIR) ppc_7400_stream_stop();
     ppc_tlbsync();
     ppc_sync();
 }
@@ -91,6 +93,7 @@ static void pte_unset(volatile u32 *pt, struct ppc_pte *shadow, u32 va)
     ppc_tlb_flush_one(va);
     ppc_sync();
     ppc_eieio();
+    if (ppc_family_of(ppc_mfpvr()) == PPC_7400_PAIR) ppc_7400_stream_stop();
     ppc_tlbsync();
     ppc_sync();
     shadow->lo |= pt[1] & PPC_PTE_RC;
@@ -127,7 +130,9 @@ struct ppc_mmu_context *ppc_current_context(void) { return current; }
 void ppc_select_context(struct ppc_mmu_context *ctx)
 {
     current=ctx;
-    ppc_sr_sdr1_load(ctx->sr,ctx->hpt_pa | (ctx->hpt_mask>>10));
+    u32 sdr1 = ctx->hpt_pa | (ctx->hpt_mask >> 10);
+    if (ppc_family_of(ppc_mfpvr()) == PPC_7400_PAIR) ppc_7400_sr_sdr1_load(ctx->sr, sdr1);
+    else ppc_sr_sdr1_load(ctx->sr, sdr1);
     ppc_tlb_flush_all();
 }
 int ppc_pmap_enter(u32 va, u32 pa, u32 attr)

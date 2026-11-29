@@ -146,7 +146,7 @@
  * ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 /* NetBSD pmap.c:552-574; FreeBSD mmu_oea.c:685-695. */
-#ifdef __KERNEL_BUILD__
+#if defined(__KERNEL_BUILD__) || defined(PPC_MMU)
 #include "cpu_family.h"
 #else
 #include "ppc_oea.h"
@@ -198,7 +198,7 @@ ppc_tlb_flush_all:
     sync
     addi 3,3,PPC_PAGE_SIZE
     bdnz 1b
-#ifdef __KERNEL_BUILD__
+#if defined(__KERNEL_BUILD__) || defined(PPC_MMU)
     ppc_skip_unless_7400_pair 5,2f
     dssall
 2:

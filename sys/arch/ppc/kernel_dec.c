@@ -97,7 +97,7 @@ void arch_cpu_idle(void)
         __asm__ volatile("nop" ::: "memory");
         return;
     }
-    if (ppc_family_of(ppc_read_pvr()) == PPC_7400_PAIR)
+    if (ppc_family_of(ppc_mfpvr()) == PPC_7400_PAIR)
         ppc_7400_stream_stop();
     ppc_cpu_nap();
 }

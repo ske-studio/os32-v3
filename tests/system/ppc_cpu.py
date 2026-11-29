@@ -35,14 +35,14 @@ def check_objects(out):
 
 def check_trace(out):
     exe = out / "ppc_cpu_trace"
-    subprocess.run(["gcc", "-m32", "-march=i386", "-O2", "-ffreestanding",
+    subprocess.run(["gcc", "-m32", "-march=i386", "-O2", "-flto", "-ffreestanding",
                     "-fno-pie", "-no-pie", "-fno-stack-protector", "-nostdlib", "-static", "-ffunction-sections", "-fdata-sections",
                     "-Wl,--gc-sections", "-DPPC_HPT_HOST_TEST", "-DPPC_CPU_HOST_TEST",
                     "-D__cdecl=", "-iquote", "sys/include", "-iquote", PPC,
-                    "-iquote", "sys/platform/powermac", "-iquote", "sys/kern",
-                    "-iquote", "include", FIXTURE / "trace.c",
+                    "-I", "sys/platform/powermac", "-iquote", "sys/kern",
+                    "-iquote", "include", "-iquote", ".", FIXTURE / "trace.c",
                     *(PPC / f"{unit}.c" for unit in
-                      ("cpu_7400", "kernel_cpu", "kernel_hpt", "cpu_setup")),
+                      ("cpu_7400", "kernel_cpu", "kernel_dec", "cpu_setup", "cpu_setup_7400")),
                     "-o", exe], check=True)
     result = subprocess.run(["qemu-i386", exe], capture_output=True, timeout=30)
     if result.returncode:
@@ -61,8 +61,13 @@ def check_trace(out):
     expected = []
     for raw in (0x000c0209, 0x000c0000, 0x800c1104, 0x800cffff):
         expected.append(f"mfpvr {raw:08x}")
+        expected.extend(["ppc_bat_reset 4", "ppc_bat_set 0 00000012 00001ffe"])
+        read = f"mfpvr {raw:08x}"
+        expected.extend(["detach", read, "dssall", "takeover", "pte", "sync",
+                         "tlbie", "eieio", read, "dssall", "tlbsync", "sync",
+                         read, "dssall", "nap"])
         for hid in (0, 0xffffffff, 0x12645678):
-            expected.extend(["BAT", "dssall", "sync"])
+            expected.extend(["BAT", "sync"])
             expected.extend(f"mtspr {spr} 00000000" for spr in range(528, 544, 2))
             expected.extend(["sync", "isync", f"mfhid0 {hid:08x}", "sync",
                              f"mthid0 {(hid & ~0x00600000) | 0x00900000:08x}",

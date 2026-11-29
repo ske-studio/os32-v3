@@ -30,6 +30,7 @@
  */
 /* Adapted from NetBSD 36eddebc Locore.c:69-186, 7450/7455 only.
  * The ABI frame, explicit stop and MMIO primitives are OS32 additions. */
+#include "cpu_family.h"
 #include "platform_of_layout.h"
     .text
     .balign PM_CELL_BYTES
@@ -41,9 +42,11 @@ _start:
     addi 1,1,__stack_top@l
     mfmsr 8
     li 0,0
-    mtmsr 0
-    isync
-    mtibatu 0,0
+    ppc_switch_dr 0,10
+    ppc_skip_unless_7400_pair 10,1f
+    dssall
+    sync
+1:  mtibatu 0,0
     mtibatu 1,0
     mtibatu 2,0
     mtibatu 3,0
@@ -57,9 +60,10 @@ _start:
     li 9,PM_BAT_RAM_UPPER
     mtibatu 0,9
     mtdbatu 0,9
-    isync
-    mtmsr 8
-    isync
+    ppc_skip_unless_7400_pair 10,1f
+    sync
+1:  isync
+    ppc_switch_dr 8,10
     li 0,0
     lis 8,_edata@ha
     addi 8,8,_edata@l
