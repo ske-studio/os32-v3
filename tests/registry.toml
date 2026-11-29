@@ -2954,3 +2954,18 @@ gates = ["push", "main"]
 mutations = [
  { id = "configured_accept_nap", config = "powermac", when = "after_build", replace = "sys/platform/powermac/machcfg.c", old = "*out = (struct machcfg_seed){{0, 0, 0}, 0};", new = "*out = (struct machcfg_seed){{0, 0, 0}, 1};", fail = "7400: configured NAP mismatch" },
 ]
+
+[[check]]
+id = "hsync_samesize"
+spec = { path = "docs/decisions/fs/HSYNC_SAMESIZE_DESIGN.md", section = "2　比較と診断の契約" }
+subsystem = "system"
+level = "L2"
+sources = ["userland/system/hsync.c", "userland/system/hsync_inventory.inc", "lib/crc32_core.inc", "tests/support/fixtures/hsync_samesize", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "強制コピー時に目録のCRC・サイズ、次にinventoryを照合し、不一致の詳細とFAIL件数、旧宛先の保持、一時ファイル削除を確認"
+limits = "ホストのファイルKAPI模擬。ゲスト媒体の実読は別の受入"
+gates = ["push", "main"]
+mutations = [{ id = "swap_manifest_crc", config = "pc98", when = "after_build", replace = "userland/system/hsync.c", old = "g_man[i].path, g_man[i].crc, g_man[i].size, actual_crc, total", new = "g_man[i].path, actual_crc, g_man[i].size, g_man[i].crc, total", fail = "wrong manifest detail for case 1" },
+    { id = "omit_manifest_size", config = "pc98", when = "after_build", replace = "userland/system/hsync.c", old = "total != g_man[i].size || actual_crc", new = "actual_crc", fail = "wrong manifest detail for case 3" }]

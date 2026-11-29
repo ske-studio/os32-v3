@@ -67,7 +67,7 @@ bin/cat.bin 16428 3b7f2a10 1789520013
 ## 同期中の扱い
 
 - **名札を信じて内容比較を省かない。** 同一判定は `hsync_compare.md` のまま。永続の CRC キャッシュも作らない。
-- 名札があるとき、コピー元を読みながら作った CRC を名札の値と照合し、違えばその 1 件を `manifest_crc_mismatch` の errors にして公開しない。
+- 名札があるとき、コピー元の実読 CRC・バイト数を先に名札の CRC・サイズと照合する。違えば `manifest path=<相対パス> expected_crc=<8桁小文字16進> expected_size=<サイズ> actual_crc=<8桁小文字16進> actual_bytes=<実読長>` を表示し、`manifest_crc_mismatch` でその 1 件を FAIL とする。一致した場合に inventory があれば続けて照合する。
 - `manifest_extra=N` を集計の後に出す: 写した (dry-run では写す予定の) ファイルのうち名札に無いもの。数えるだけで拒否はしない。
   -v なら 1 件ずつ `EXTRA <path> reason=not_in_manifest`。名札が無効なら行ごと出さない。
 - 名札自身 (`.deploy/manifest.txt`) も同期の列挙に現れて写る (除外しない) が、`manifest_extra` には数えない (名札は自分の CRC を載せられない)。

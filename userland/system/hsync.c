@@ -1200,7 +1200,11 @@ static int copy_body(const char *src, int fd, u32 *out_crc, u32 *out_total,
         int i;
         for (i = 0; i < g_man_count; i++) {
             if (str_cmp(g_man[i].path, src + sizeof("/host/") - 1) == 0) {
-                if (crc32_core_final(crc) != g_man[i].crc) {
+                u32 actual_crc = crc32_core_final(crc);
+                if (total != g_man[i].size || actual_crc != g_man[i].crc) {
+                    api->kprintf(ATTR_RED, "  manifest path=%s expected_crc=%08x"
+                                 " expected_size=%u actual_crc=%08x actual_bytes=%u\n",
+                                 g_man[i].path, g_man[i].crc, g_man[i].size, actual_crc, total);
                     *reason = "manifest_crc_mismatch";
                     return -1;
                 }
