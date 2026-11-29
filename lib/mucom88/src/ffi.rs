@@ -20,7 +20,12 @@ pub static MUCOM_RUST_LAYOUT: [u8; 8] = {
      offset_of!(Event, value) as u8, offset_of!(Event, reserved) as u8]
 };
 
-use crate::driver::Driver as State;
+use crate::driver::{Driver, COUNTER_BYTES};
+
+struct State<'a> {
+    driver: Driver<'a>,
+    counters: [u8; COUNTER_BYTES],
+}
 
 #[no_mangle]
 pub extern "C" fn mucom_state_size() -> u32 { size_of::<State>() as u32 }
@@ -34,8 +39,14 @@ pub unsafe extern "C" fn mucom_init(state: *mut u8, size: u32, data: *const u8, 
         return -1;
     }
     let input = if len == 0 { &[] } else { core::slice::from_raw_parts(data, len as usize) };
-    let Some(driver) = State::init(input) else { return -1; };
-    state.write(driver);
+    let Some(driver) = Driver::init(input) else { return -1; };
+    core::ptr::addr_of_mut!((*state).driver).write(driver);
+    // Initialize in caller storage to keep the guest stack small.
+    let counters = core::ptr::addr_of_mut!((*state).counters).cast::<u8>();
+    let top = input.get(5..).unwrap_or_default();
+    let copied = top.len().min(COUNTER_BYTES);
+    core::ptr::copy_nonoverlapping(top.as_ptr(), counters, copied);
+    counters.add(copied).write_bytes(0, COUNTER_BYTES - copied);
     0
 }
 
@@ -54,15 +65,15 @@ unsafe fn drain(state: *mut u8, limit: Option<u32>, rows: *mut Event, cap: u32) 
     if state.is_null() || !state.is_aligned() || (cap != 0 && (rows.is_null() || !rows.is_aligned())) {
         return -1;
     }
-    let s = &mut *state;
+    let State { driver: s, counters } = &mut *state;
     if limit.is_none() { s.stop(); }
     let limit = limit.unwrap_or(s.tick);
     if cap == 0 {
-        let pending = s.has_pending(limit);
+        let pending = s.has_pending(limit, counters);
         return if s.invalid { -1 } else if pending { -2 } else { 0 };
     }
     let mut n = 0;
-    while let Some((bank, reg, value)) = s.pending(limit) {
+    while let Some((bank, reg, value)) = s.pending(limit, counters) {
         rows.add(n).write(Event { tick: s.tick, cursor: s.cursor, bank, reg, value, reserved: 0 });
         s.advance();
         n += 1;
@@ -123,9 +134,11 @@ mod tests {
             }
         }
     }
+    extern crate std;
+
     // Raw DATA with one FM part and ten empty parts.
-    fn fm_data(part: &[u8], restart: u16) -> [u8; 96] {
-        let mut data = [0; 96];
+    fn fm_data(part: &[u8], restart: u16) -> std::vec::Vec<u8> {
+        let mut data = std::vec![0; 68 + part.len()];
         let start = 47u16;
         let end = start + part.len() as u16;
         data[1..3].copy_from_slice(&(end + 15).to_le_bytes());
@@ -140,26 +153,33 @@ mod tests {
 
     #[test]
     fn finite_untimed_repeat() {
-        // Nine passes of nine pan writes before the first note, all in tick 1.
-        let data = fm_data(&[0xf5,14,0, 0xf5,6,0, 0xf8,3, 0xf6,9,9,5,0,
-                             0xf6,9,9,13,0, 24,0x50, 0], 0);
+        let nested = fm_data(&[0xf5,14,0, 0xf5,6,0, 0xf8,3, 0xf6,255,255,5,0,
+                               0xf6,2,2,13,0, 24,0x50, 0], 0);
+        assert_pan_count(&nested, 1, 510);
+        let mut part = [0xf8, 3].repeat(4000);
+        part.extend_from_slice(&[24, 0x50, 0]);
+        let long = fm_data(&part, 47);
+        assert_pan_count(&long, 1, 4000);
+        assert_pan_count(&long, 25, 4000);
+    }
+
+    fn assert_pan_count(data: &[u8], tick: u32, expected: usize) {
         let mut state = MaybeUninit::<State>::uninit();
         let ptr = state.as_mut_ptr().cast();
         let mut row = MaybeUninit::<Event>::uninit();
         unsafe {
             assert_eq!(mucom_init(ptr, mucom_state_size(), data.as_ptr(), data.len() as u32), 0);
             let mut pans = 0;
-            for _ in 0..200 {
-                let n = mucom_next(ptr, 1, row.as_mut_ptr(), 1);
+            loop {
+                let n = mucom_next(ptr, tick, row.as_mut_ptr(), 1);
                 assert_eq!(n, 1, "finite repeat ended before note");
                 let event = row.assume_init_ref();
-                if event.tick == 1 && event.reg == 0xb4 { pans += 1; }
-                if event.reg == 0x28 && event.value == 0xf0 {
-                    assert_eq!((event.tick, pans), (1, 81));
+                if event.tick == tick && event.reg == 0xb4 { pans += 1; }
+                if event.tick == tick && event.reg == 0x28 && event.value == 0xf0 {
+                    assert_eq!(pans, expected);
                     return;
                 }
             }
-            panic!("finite repeat missing note");
         }
     }
 
@@ -176,7 +196,7 @@ mod tests {
                 unsafe {
                     assert_eq!(mucom_init(ptr, mucom_state_size(), data.as_ptr(), data.len() as u32), 0);
                     let mut status = 0;
-                    for _ in 0..128 {
+                    for _ in 0..crate::driver::STEP_LIMIT + 64 {
                         if probe {
                             status = mucom_next(ptr, 1, null_mut(), 0);
                             if status != -2 { break; }
@@ -208,6 +228,9 @@ mod tests {
             ("nested", fixture!("nested", ".mub"), fixture!("nested", ".rows")),
             ("looprepeat", fixture!("looprepeat", ".mub"), fixture!("looprepeat", ".rows")),
             ("escape", fixture!("escape", ".mub"), fixture!("escape", ".rows")),
+            ("end_l", fixture!("end_l", ".mub"), fixture!("end_l", ".rows")),
+            ("nested_l", fixture!("nested_l", ".mub"), fixture!("nested_l", ".rows")),
+            ("inner_l", fixture!("inner_l", ".mub"), fixture!("inner_l", ".rows")),
             ("banks", fixture!("banks", ".mub"), fixture!("banks", ".rows")),
             ("note282", fixture!("note", ".mub"), fixture!("note282", ".rows")),
         ] {

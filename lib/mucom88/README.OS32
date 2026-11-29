@@ -39,8 +39,11 @@ DATA+5 のテンポと各開始位置を読み、music.asm の FNUMB と FMGFQ �
 単音の MSTART・52 回の INT3・MSTOP では ver1.2 の書込み順と一致する。
 
 ドライバ段 D2 は FM 6声の連続音・休符・タイ、音色・音量・デチューン・
-ゲート・定位、直接書込み、基本のソフト LFO・ハード LFO、16段までの
-反復・脱出・L に対応する。DATA は不変のまま各パートに反復回数を持つ。
+ゲート・定位、直接書込み、基本のソフト LFO・ハード LFO、
+反復・脱出・L に対応する。原版は DATA 内の反復カウンタを書き換える。
+移植版は DATA を借用し、同じ位置で引けるカウンタの写しを状態に持つ。
+REPSTF と REPENF の通常完了時に初期値を復元し、RSKIP では値を保持する。
 FMSUB、STENV、STVOL、PLLFO、REPSTF/REPENF/RSKIP の順序は ver1.2
 に従い、macro・timing・voice・lfo・repeat の music2 採録と一致した。
-特殊 FM 命令・SSG 以降は次段。未対応の命令を含む曲は初期化で拒否する。
+特殊 FM 命令・SSG 以降は次段。未対応の FM 命令や DATA 範囲外の読取りは演奏時に MUCOM_INVALID を返す。
+各拍・各パートの命令上限は 65,536。出力を分割しても残量を引き継ぐ。

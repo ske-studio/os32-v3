@@ -12,7 +12,6 @@ fn word(bytes: &[u8], pos: usize) -> usize {
 struct Track {
     pos: usize,
     restart: usize,
-    length: usize,
     wait: u8,
     pitch: u8,
     gate: u8,
@@ -23,8 +22,7 @@ struct Track {
     pan: u8,
     freq: u16,
     lfo: Lfo,
-    depth: usize,
-    repeats: [u8; 16], // ver1.2 muc88.asm SETLPS rejects level 17
+
 }
 
 #[derive(Clone, Copy, Default)]
@@ -63,63 +61,10 @@ fn voice_offset(id: u8) -> usize {
     1 + usize::from(id) * 16 + usize::from(id.wrapping_mul(9))
 }
 
-// Validate branch destinations against instruction boundaries before playback.
-fn validate(top: &[u8], start: usize, end: usize, restart: usize, voices: &[u8]) -> Option<()> {
-    let bytes = top.get(..end)?;
-    let mut pos = start;
-    let mut loops = [(0, 0); 16]; // body, F6
-    let mut depth = 0;
-    let mut seen_restart = false;
-    loop {
-        if pos == restart && depth == 0 { seen_restart = true; }
-        let op = *bytes.get(pos)?;
-        let n = match op {
-            0 => return (depth == 0 && (restart == 0 || seen_restart)).then_some(()),
-            1..=0x7f => {
-                let pitch = *bytes.get(pos + 1)?;
-                if pitch >= 128 || pitch & 15 >= 12 { return None; }
-                2
-            }
-            0x80..=0xef => 1,
-            0xf0 => {
-                let id = *bytes.get(pos + 1)?;
-                let offset = voice_offset(id);
-                if id >= *voices.first()? || voices.get(offset..offset + 25).is_none() { return None; }
-                2
-            }
-            0xf1 | 0xf3 | 0xf8 | 0xfb => 2,
-            0xf2 | 0xfc => 4,
-            0xf4 if *bytes.get(pos + 1)? == 0 => 7,
-            0xf5 => {
-                bytes.get(pos + 2)?;
-                let close = (pos + word(bytes, pos + 1)).checked_sub(1)?;
-                *loops.get_mut(depth)? = (pos + 3, close);
-                depth += 1;
-                3
-            }
-            0xf6 => {
-                depth = depth.checked_sub(1)?;
-                let (body, close) = loops[depth];
-                bytes.get(pos + 4)?;
-                if close != pos || pos + 3 - body != word(bytes, pos + 3) { return None; }
-                5
-            }
-            0xfa => 3,
-            0xfd => {
-                if !matches!(*bytes.get(pos + 1)?, 1..=0x7f) { return None; }
-                1
-            }
-            0xfe => {
-                let (_, close) = loops[depth.checked_sub(1)?];
-                bytes.get(pos + 2)?;
-                if pos + word(bytes, pos + 1) != close { return None; }
-                3
-            }
-            _ => return None,
-        };
-        pos += n;
-    }
-}
+// Offsets in the song are 16-bit. REPSTF and REPENF write only counter
+// bytes in this address space. Keep their values separate from borrowed DATA.
+pub const COUNTER_BYTES: usize = 1 << 16;
+pub const STEP_LIMIT: usize = 65536;
 
 pub struct Driver<'a> {
     pub tick: u32,
@@ -134,7 +79,6 @@ pub struct Driver<'a> {
     decoding: bool,
     pub invalid: bool,
     steps_left: usize,
-    repeat_steps: [usize; 16],
     writes: [Write; 47], // MSTART (47), one decoded instruction (at most 34), or MSTOP (10)
     count: usize,
     read: usize,
@@ -145,7 +89,7 @@ impl<'a> Driver<'a> {
         let mut s = Self {
             tick: 0, cursor: 0, stopped: false, empty: data.is_empty(), tempo: 0,
             top: &[], voices: &[], tracks: [Track::default(); 11], channel: 11, decoding: false,
-            invalid: false, steps_left: 0, repeat_steps: [0; 16], writes: [(0, 0, 0); 47], count: 0, read: 0,
+            invalid: false, steps_left: 0, writes: [(0, 0, 0); 47], count: 0, read: 0,
         };
         if s.empty { return Some(s); }
         if data[0] != 0 { return None; }
@@ -159,10 +103,9 @@ impl<'a> Driver<'a> {
             let start = word(top, header);
             let restart = word(top, header + 2);
             let end = word(top, header + 4);
-            if start < 47 || start >= end { return None; }
+            if start >= top.len() || end > top.len() || restart >= top.len() { return None; }
             if !matches!(ch, 0..=2 | 7..=9) && (*top.get(start)? != 0 || restart != 0) { return None; }
-            validate(top, start, end, restart, s.voices)?;
-            s.tracks[ch] = Track { pos: start, restart, length: end - start, wait: 1, pan: 0xc0, ..Track::default() };
+            s.tracks[ch] = Track { pos: start, restart, wait: 1, pan: 0xc0, ..Track::default() };
         }
         s.start();
         Some(s)
@@ -214,7 +157,7 @@ impl<'a> Driver<'a> {
     }
 
     fn finish_part(&mut self, mut t: Track, bank: u8, voice: u8) {
-        if self.top[t.pos - 1] != 0xf0 && t.lfo.advance(&mut t.freq) {
+        if t.pos.checked_sub(1).and_then(|p| self.top.get(p)) != Some(&0xf0) && t.lfo.advance(&mut t.freq) {
             self.write(bank, 0xa4 + voice, (t.freq >> 8) as u8);
             self.write(bank, 0xa0 + voice, t.freq as u8);
         }
@@ -222,38 +165,49 @@ impl<'a> Driver<'a> {
         self.channel += 1;
     }
 
-    fn part(&mut self) {
+    fn part(&mut self, counters: &mut [u8; COUNTER_BYTES]) -> Option<()> {
         let ch = self.channel;
         let mut t = self.tracks[ch];
         let bank = u8::from(ch >= 7);
         let voice = if ch >= 7 { ch - 7 } else { ch } as u8;
         let key = bank * 4 + voice;
         let data = self.top;
-        if !self.decoding {
+        let first = !self.decoding;
+        if first {
             t.wait = t.wait.wrapping_sub(1);
             if t.wait != 0 {
-                if t.wait <= t.gate && data[t.pos] != 0xfd { self.write(0, 0x28, key); }
+                if t.wait <= t.gate && *data.get(t.pos)? != 0xfd { self.write(0, 0x28, key); }
                 self.finish_part(t, bank, voice);
-                return;
+                return Some(());
             }
-            // A tick may traverse a suffix, restart at L, then reach a note.
-            // Only counted F6 backedges can revisit instructions on either pass.
-            self.steps_left = 2 * t.length;
-            self.repeat_steps[..t.depth].fill(self.steps_left);
+            self.steps_left = STEP_LIMIT;
             t.tied = false;
         }
-        if self.steps_left == 0 {
-            self.invalid = true;
-            return;
+        self.steps_left = self.steps_left.checked_sub(1)?;
+        // FMSUB1 consumes an initial tie. FMSUBC tests for end once;
+        // FMSUB2 decodes the restart byte directly, including length zero.
+        if first && *data.get(t.pos)? == 0xfd {
+            t.tied = true;
+            t.pos += 1;
         }
-        self.steps_left -= 1;
+        let end = *data.get(t.pos)? == 0;
+        if end && t.restart != 0 { t.pos = t.restart; }
         let pos = t.pos;
-        let op = data[pos];
+        let op = *data.get(pos)?;
         self.decoding = true;
         t.pos += 1;
+        let operands = match op {
+            0 if end && t.restart == 0 => 0,
+            0..=0x7f | 0xf0 | 0xf1 | 0xf3 | 0xf8 | 0xfb => 1,
+            0xf5 | 0xfa | 0xfe => 2,
+            0xf2 | 0xfc => 3,
+            0xf6 => 4,
+            0xf4 => 6,
+            _ => 0,
+        };
+        data.get(t.pos..t.pos + operands)?;
         match op {
-            0 if t.restart != 0 => t.pos = t.restart,
-            0 => {
+            0 if end && t.restart == 0 => {
                 t.pos = pos;
                 match ch {
                     3..=5 => self.write(0, 8 + ch as u8 - 3, 0),
@@ -267,14 +221,14 @@ impl<'a> Driver<'a> {
                 }
                 self.decoding = false;
             }
-            1..=0xef => {
+            0..=0xef => {
                 t.wait = op & 127;
                 if !t.tied || op >= 128 { self.write(0, 0x28, key); }
                 if op < 128 {
                     let pitch = data[t.pos];
                     t.pos += 1;
                     if !t.tied || pitch != t.pitch {
-                        let freq = (FNUM[(pitch & 15) as usize] | ((pitch as u16 & 0x70) << 7)).wrapping_add(t.detune);
+                        let freq = (*FNUM.get((pitch & 15) as usize)? | ((pitch as u16 & 0x70) << 7)).wrapping_add(t.detune);
                         t.freq = freq;
                         if !t.tied { t.lfo.running = false; }
                         t.lfo.delta = t.lfo.step;
@@ -289,7 +243,7 @@ impl<'a> Driver<'a> {
             }
             0xf0 => {
                 let offset = voice_offset(data[t.pos]);
-                let instrument = &self.voices[offset..offset + 25];
+                let instrument = self.voices.get(offset..offset + 25)?;
                 self.write(0, 0x28, key);
                 for i in 0..4 { self.write(bank, 0x80 + voice + 4 * i, 15); }
                 for (i, &v) in instrument[..24].iter().enumerate() {
@@ -312,7 +266,7 @@ impl<'a> Driver<'a> {
                 t.pos += 3;
             }
             0xf3 => { t.gate = data[t.pos]; t.pos += 1; }
-            0xf4 => {
+            0xf4 if data[t.pos] == 0 => {
                 let args = &data[t.pos + 1..t.pos + 6];
                 let l = &mut t.lfo;
                 l.enabled = true;
@@ -323,20 +277,18 @@ impl<'a> Driver<'a> {
                 t.pos += 6;
             }
             0xf5 => {
-                self.repeat_steps[t.depth] = self.steps_left;
-                t.repeats[t.depth] = data[t.pos + word(data, t.pos)];
-                t.depth += 1;
+                let initial = t.pos + word(data, t.pos);
+                *counters.get_mut(initial.checked_sub(1)?)? = *data.get(initial)?;
                 t.pos += 2;
             }
             0xf6 => {
-                let count = &mut t.repeats[t.depth - 1];
+                let count = counters.get_mut(t.pos)?;
                 *count = count.wrapping_sub(1);
-                if *count == 0 { t.depth -= 1; t.pos += 4; }
-                else {
-                    // The repeat counter decreased. Give the next finite pass
-                    // the same budget, without crediting its enclosing loop.
-                    self.steps_left = self.repeat_steps[t.depth - 1];
-                    t.pos = pos + 3 - word(data, pos + 3);
+                if *count == 0 {
+                    *count = data[t.pos + 1];
+                    t.pos += 4;
+                } else {
+                    t.pos = (pos + 3).checked_sub(word(data, pos + 3))?;
                 }
             }
             0xf8 => {
@@ -357,14 +309,16 @@ impl<'a> Driver<'a> {
             }
             0xfd => t.tied = true,
             0xfe => {
-                if t.repeats[t.depth - 1] == 1 {
-                    t.depth -= 1;
-                    t.pos += word(data, t.pos) + 4;
+                let counter = t.pos + word(data, t.pos);
+                data.get(counter)?;
+                if *counters.get(counter)? == 1 {
+                    t.pos = counter + 4;
                 } else { t.pos += 2; }
             }
-            _ => unreachable!(),
+            _ => return None,
         }
         if self.decoding { self.tracks[ch] = t; } else { self.finish_part(t, bank, voice); }
+        Some(())
     }
 
     pub fn stop(&mut self) {
@@ -375,19 +329,19 @@ impl<'a> Driver<'a> {
         if !self.empty { self.silence(); }
     }
 
-    pub fn has_pending(&mut self, limit: u32) -> bool {
+    pub fn has_pending(&mut self, limit: u32, counters: &mut [u8; COUNTER_BYTES]) -> bool {
         if self.tick > limit { return false; }
         while !self.invalid && !self.stopped && self.read == self.count && self.channel < 11 {
             self.read = 0;
             self.count = 0;
-            self.part();
+            self.invalid = self.part(counters).is_none();
         }
         !self.invalid && !self.empty &&
             (self.read < self.count || (!self.stopped && self.tick < limit))
     }
 
-    pub fn pending(&mut self, limit: u32) -> Option<Write> {
-        if !self.has_pending(limit) { return None; }
+    pub fn pending(&mut self, limit: u32, counters: &mut [u8; COUNTER_BYTES]) -> Option<Write> {
+        if !self.has_pending(limit, counters) { return None; }
         if self.read == self.count {
             self.beat();
         }
