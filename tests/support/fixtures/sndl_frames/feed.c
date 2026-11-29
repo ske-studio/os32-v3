@@ -4,7 +4,7 @@
 #include "../fm_control/check.h"
 
 static FmVoice voice;
-static Event pool[300];
+static uint32_t pool[4096];
 static unsigned used, quota, level, mode, elapsed, ticks, writes;
 enum { NORMAL, STALLED, ESCAPE, SLOW_WRITE };
 static unsigned timer_a, drain_case, caller_turn;
@@ -14,7 +14,10 @@ KernelAPI *sound_api;
 
 static void *event_alloc(uint32_t bytes)
 {
-    return used == quota ? 0 : &pool[used++];
+    unsigned words = (bytes + 3) / 4;
+    if (words > quota-used) return 0;
+    used += words;
+    return &pool[used-words];
 }
 static void release(void *p) {}
 int opna_write(void *state, unsigned reg, unsigned val)
@@ -74,7 +77,7 @@ static int close_pcm(u32 id, u32 how)
 {
     check(how == stop_mode && sent == buffered, "stop suffix");
     if (how == SND2_CLOSE_ABORT) {
-        check(!voice.audio && !voice.pending && voice.closing, "stop queued events");
+        check(!voice.row_count && !voice.audio && !voice.pending && voice.closing, "stop queued events");
         accepted = played;
     }
     else played = accepted;
@@ -100,7 +103,7 @@ static void song(unsigned interval, unsigned room, unsigned short_write, int abo
     slots[0] = (Chip){.id=1,.fm=&voice};
     rate=output_rate; refs=1; written=sent=buffered=accepted=played=0;
     closed=used=timer_a=elapsed=mode=level=ticks=writes=running=0;
-    capacity=0; batch=short_write; step_ms=interval; quota=300;
+    capacity=0; batch=short_write; step_ms=interval; quota=4096;
     us=UINT32_MAX-1000; stop_mode=abort ? SND2_CLOSE_ABORT : SND2_CLOSE_DRAIN;
     uint64_t f,e;
     u32 hz;
@@ -117,15 +120,16 @@ static void song(unsigned interval, unsigned room, unsigned short_write, int abo
         if (f<=44 && e>44) {
             SND2_RegW row[256] = {{0,0x24,255},{0,0x25,3},{0,0x27,0x81}};
             for (unsigned i=3;i<256;++i) row[i].val=i;
-            quota=7;
+            quota=256;
             int n=sndl_frame_write(1,row,256,origin+44);
-            check(n==7, "short register count");
-            quota=300;
+            check(n>0 && n<256, "short register count");
+            quota=4096;
             check(sndl_frame_write(1,row+n,256-n,origin+44)==256-n,"register suffix");
             row[0]=(SND2_RegW){.val=77};
             check(sndl_frame_write(1,row,1,origin+44)==1 && !writes, "same frame supply");
         }
         if (f<=513 && e>513) {
+            if (f>44) quota=used; /* A consumed window supplies storage. */
             SND2_RegW mute[2]={{0,0x27,0},{0,0,0}};
             check(sndl_frame_write(1,mute,2,origin+513)==2, "final silence");
             e=514;

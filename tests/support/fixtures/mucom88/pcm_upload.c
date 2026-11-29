@@ -113,6 +113,7 @@ static void render_notes(struct player *p, unsigned parts)
     FmVoice *v = sndl_frame_voice(p->chip);
     v->mem.alloc = take;
     check(!upload_pcm(p, pcm_bank+1024, pcm_bank_end-pcm_bank-1024), "sampl1 PCM upload");
+    v->mem.alloc = wave_alloc;
     const unsigned char *r = ref_rows;
     sndl_frame_owner = p->chip;
     v->frame_rate = 44100;
@@ -134,6 +135,7 @@ static void render_notes(struct player *p, unsigned parts)
     }
     sndl_frame_owner = 0;
     fmv_delete(v);
+    check(!live_blocks, "frame storage leaked");
     *lookup(p->chip) = (Chip){0};
 
 }

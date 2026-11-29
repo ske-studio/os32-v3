@@ -2879,7 +2879,7 @@ mutations = [
  { id = "copied_tag_cr", config = "powermac", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = '.chain(*b"\r\n")', new = '.chain(*b"\n")', fail = "exit status 7" },
  { id = "tagged_bank", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "diag, &zero, bank)", new = "diag, &zero, NULL)", fail = "exit status 4" },
  { id = "cli_voice_zero", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "size >= 0 && zero", new = "size >= 0 && 0", fail = "exit status 3" },
- { id = "mub_missing_pcm", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "if (fd < 0) return MUCOM_INVALID;", new = "if (fd < 0) return pcm_offset;", fail = "exit status 15" },
+ { id = "mub_missing_pcm", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "return MUCOM_INVALID;\n        }\n        if (reserve)", new = "return pcm_offset;\n        }\n        if (reserve)", fail = "exit status 15" },
  { id = "mub_section_endian", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "put16(p, (uint16_t)v);", new = "put16(p, (uint16_t)(v >> 16));", fail = "exit status 11" },
  { id = "mub_jump_clock", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "song.jump_count = part.total_ticks;", new = "song.jump_count = 0;", fail = "exit status 11" },
  { id = "compile_info_layout", config = "powermac", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "pub jump_count: u16,\n    pub jump_line: u16,", new = "pub jump_line: u16,\n    pub jump_count: u16,", fail = "compile info layout mismatch" },
@@ -3030,7 +3030,8 @@ expect = "44 フレーム目の同時刻書込み・タイマ・部分提出・�
 limits = "装置はモデル。実音は後段のゲスト受入"
 gates = ["push", "main"]
 mutations = [
- { id = "early_frame_write", config = "pc98", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "v->audio->at == i", new = "v->audio->at <= i+1", fail = "frame PCM position" },
+ { id = "forget_frame_capacity", config = "pc98", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "v->row_count = 0;\n    v->first", new = "v->row_count = v->row_capacity = 0;\n    v->first", fail = "final silence" },
+ { id = "early_frame_write", config = "pc98", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "v->rows[row].at == i", new = "v->rows[row].at <= i+1", fail = "frame PCM position" },
  { id = "keep_stop_events", config = "pc98", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "if (abort) {", new = "if (0) {", fail = "stop queued events" },
  { id = "publish_after_stop", config = "pc98", when = "after_build", replace = "userland/lib/snd/pump.c", old = "if (how == SND2_CLOSE_ABORT) sndl_frame_buffered(0);", new = "(void)how;", fail = "stop submitted suffix" },
  { id = "discard_drain_suffix", config = "pc98", when = "after_build", replace = "userland/lib/snd/pump.c", old = "if (how == SND2_CLOSE_ABORT) sndl_frame_buffered(0);", new = "sndl_frame_buffered(0);", fail = "end frame" },

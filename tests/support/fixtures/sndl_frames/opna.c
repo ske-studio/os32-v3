@@ -2,10 +2,10 @@
 #include "tests/support/fixtures/fm_control/check.h"
 static FmVoice chip, reference;
 static unsigned char scratch_pcm[4096], expected[4096];
-static Event arena[80];
+static uint32_t arena[1024];
 static unsigned count, capacity, rate, first_pcm, nonzero;
 u32 sndl_frame_owner;
-static void *allocate(uint32_t bytes) { check(count<80,"event arena"); return &arena[count++]; }
+static void *allocate(uint32_t bytes) { unsigned words=(bytes+3)/4; check(count+words<=1024,"event arena"); count+=words; return &arena[count-words]; }
 static void release(void *p) {}
 FmVoice *sndl_frame_voice(u32 h) { return h==1 ? &chip : 0; }
 int sndl_frame_claim(u32 h) { sndl_frame_owner=h; return 0; }
