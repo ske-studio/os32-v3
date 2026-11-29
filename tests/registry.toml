@@ -2894,7 +2894,7 @@ expect = "単音入力・DATA・MUB8・順序列が採取記録に一致し、�
 limits = "固定版 VM の採取資材の検査。Rust コンパイラ・ドライバとの比較は後段"
 gates = ["push", "main"]
 mutations = [
- { id = "table_origin", config = "local", when = "after_build", replace = "tests/sound/mucom88_reference.py", old = "0xBECA, 128", new = "0xBECB, 128", fail = "fm_volume differs from bin_music" },
+ { id = "table_origin", config = "local", when = "after_build", replace = "tests/sound/mucom88_reference.py", old = "0xBECA, 28", new = "0xBECB, 28", fail = "fm_volume differs from bin_music" },
  { id = "note_pitch", config = "local", when = "after_build", replace = "tests/support/fixtures/mucom88/reference/note.muc", old = "A c", new = "A d", fail = "note.muc differs from capture" },
  { id = "register_value", config = "local", when = "after_build", replace = "tests/support/fixtures/mucom88/reference/note.csv", old = "0,0,34,0", new = "0,0,34,1", fail = "note.csv differs from capture" }]
 
@@ -2962,13 +2962,14 @@ expect = "参照 MUB8 の FM・SSG・リズム・PCM 演奏 DATA が MSTART か�
 limits = "sampl1–3・特殊 FM・PCM・リバーブと、音高・定位・LFO の表境界の採録範囲。装置出力は後段"
 gates = ["push", "main"]
 mutations = [
- { id = "echo_index", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "self.volume_byte(t, index)", new = "self.volume_byte(t, if index < 20 { index } else { 0 })", fail = "fmrev30 tick" },
- { id = "ssg_carrier", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "let mask = self.volume_byte(&t, 28 + ch - 3);", new = "let mask = 0;", fail = "table_carrier tick" },
- { id = "fm_pitch_end", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = 'word(include_bytes!("../fm_pitch.dat"), 2 * usize::from(pitch & 15))', new = 'word(include_bytes!("../fm_pitch.dat"), 2 * usize::from((pitch & 15).min(11)))', fail = "table_pitch tick" },
- { id = "ssg_pitch_end", config = "local", when = "after_build", replace = "lib/mucom88/src/ssg.rs", old = "let i = 2 * usize::from(pitch & 15);", new = "let i = 2 * usize::from((pitch & 15).min(11));", fail = "table_pitch tick" },
- { id = "static_work", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "        image[index]", new = "        FM_VOLUME[index]", fail = "table_volume tick" },
- { id = "drum_table_end", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "let i = arg & 15;", new = "let i = (arg & 15).min(5);", fail = "table_pan tick" },
- { id = "pitch_table_end", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "word(&rates, 2 * usize::from(pitch & 15))", new = "word(&rates, 2 * usize::from((pitch & 15).min(11)))", fail = "table_pitch tick" },
+ { id = "echo_index", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "*FM_VOLUME.get(index)?", new = "*FM_VOLUME.get(if index < 20 { index } else { 0 })?", fail = "fmrev30 tick" },
+ { id = "ssg_carrier", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "let mask = self.pan[ch - 3];", new = "let mask = 0;", fail = "table_carrier tick" },
+ { id = "ssg_limit", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "if data[t.pos] >= 16", new = "if data[t.pos] > 16", fail = "SSG @16 must" },
+ { id = "drum_limit", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "let i = arg & 15;", new = "let i = (arg & 15).min(5);", fail = "rhythm pan 6 must" },
+ { id = "pitch_limit", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "data[t.pos] & 15 >= 12", new = "ch != 6 && data[t.pos] & 15 >= 12", fail = "invalid semitone must" },
+ { id = "echo_limit", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "*FM_VOLUME.get(index)?", new = "FM_VOLUME[index.min(27)]", fail = "R127 must" },
+ { id = "voice_count", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "if id >= *self.voices.first()?", new = "if id > *self.voices.first()?", fail = "undeclared FM slot must" },
+ { id = "voice_record", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "self.voices.get((usize::from(id) + 1) * 25)?;", new = "// omit logical record check", fail = "short wrapped FM slot must" },
  { id = "lfo_fallthrough", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "jump_target(TABLE, offset, 0xb60c)", new = "jump_target(TABLE, offset, 0xb60d)", fail = "pcmLfoMod batch" },
  { id = "pcm_end", config = "local", when = "after_build", replace = "lib/mucom88/src/ffi.rs", old = "checked_add(length >> 2)", new = "checked_add(length >> 1)", fail = "effects tick" },
  { id = "echo_gate", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "if t.reverb { self.echo_volume", new = "if false { self.echo_volume", fail = "effects tick" },

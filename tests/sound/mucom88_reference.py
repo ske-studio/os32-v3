@@ -17,13 +17,12 @@ def verify(config):
         if hashlib.sha256((FIXTURE / name).read_bytes()).hexdigest() != expected:
             raise Failure(f"{name} differs from capture")
 
-    # ver1.2 ORG B000h. Sizes include every adjacent byte addressable by
-    # the corresponding playback table index.
+    # ver1.2 ORG B000h. Table extents used by the OS32 driver.
     image = (FIXTURE / "bin_music.dat").read_bytes()
     for name, address, size in [
-        ("fm_volume", 0xBECA, 128), ("drum_volume", 0xC0A7, 16),
-        ("lfo_jumps", 0xB60C, 258), ("pcm_pitch", 0xC0B8, 32),
-        ("second_jumps", 0xB4DE, 48), ("fm_pitch", 0xC0D8, 32), ("ssg_pitch", 0xBA96, 32),
+        ("fm_volume", 0xBECA, 28), ("drum_volume", 0xC0A7, 6),
+        ("lfo_jumps", 0xB60C, 258), ("pcm_pitch", 0xC0B8, 24),
+        ("second_jumps", 0xB4DE, 48), ("fm_pitch", 0xC0D8, 24), ("ssg_pitch", 0xBA96, 24),
     ]:
         start = address - 0xB000
         if (Path("lib/mucom88") / (name + ".dat")).read_bytes() != image[start:start + size]:

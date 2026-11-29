@@ -208,6 +208,65 @@ mod tests {
             }
         }
     }
+    fn song_data(mub: &[u8]) -> &[u8] {
+        let start = u32::from_le_bytes(mub[4..8].try_into().unwrap()) as usize;
+        let len = u32::from_le_bytes(mub[8..12].try_into().unwrap()) as usize;
+        &mub[start..start + len]
+    }
+
+    fn expect_invalid(name: &str, data: &[u8]) {
+        let mut state = MaybeUninit::<State>::uninit();
+        let ptr = state.as_mut_ptr().cast();
+        let mut event = MaybeUninit::<Event>::uninit();
+        unsafe {
+            assert_eq!(mucom_init(ptr, mucom_state_size(), data.as_ptr(), data.len() as u32), 0);
+            let mut result = 1;
+            while result == 1 {
+                result = mucom_next(ptr, 44, event.as_mut_ptr(), 1);
+            }
+            assert_eq!(result, -1, "{name} must return MUCOM_INVALID");
+        }
+    }
+
+    #[test]
+    fn range_errors() {
+        macro_rules! mub {
+            ($name:literal) => {
+                song_data(include_bytes!(concat!("../../../tests/support/fixtures/mucom88/reference/", $name, ".mub")))
+            };
+        }
+        for (name, data) in [("SSG @33", mub!("ssg33")), ("SSG @46", mub!("ssg46")), ("R127", mub!("r127"))] {
+            expect_invalid(name, data);
+        }
+        // Keep the note fixture's header and point one part at an external command stream.
+        let bad_part = |name: &str, ch: usize, part: &[u8]| {
+            let mut data = mub!("note").to_vec();
+            let start = (data.len() - 5) as u16;
+            data[6 + 4 * ch..8 + 4 * ch].copy_from_slice(&start.to_le_bytes());
+            data.extend_from_slice(part);
+            expect_invalid(name, &data);
+        };
+        bad_part("SSG @16", 3, &[0xf0, 16, 1, 0x50, 0]);
+        bad_part("rhythm pan 6", 6, &[0xf8, 0x36, 1, 0x50, 0]);
+        bad_part("R index 28", 0, &[0xf1, 19, 0xf3, 3, 0xff, 0xf3, 37, 8, 0x50, 0]);
+        for ch in [0, 3, 6, 10] {
+            for pitch in 12..=15 {
+                bad_part("invalid semitone", ch, &[1, 0x50 | pitch, 0]);
+            }
+        }
+        let mut voice = mub!("voice").to_vec();
+        let table = usize::from(u16::from_le_bytes([voice[1], voice[2]]));
+        voice[table] = 0; // The record bytes still exist after the declared empty table.
+        expect_invalid("undeclared FM slot", &voice);
+        voice[table] = 1;
+        voice.truncate(table + 25);
+        expect_invalid("short FM record", &voice);
+        let mut many = mub!("voices32").to_vec();
+        let table = usize::from(u16::from_le_bytes([many[1], many[2]]));
+        many.truncate(table + 1 + 30 * 25);
+        expect_invalid("short wrapped FM slot", &many);
+    }
+
     #[test]
     fn part_traces() {
         macro_rules! fixture {
@@ -237,9 +296,8 @@ mod tests {
             ("effects", fixture!("effects", ".mub"), fixture!("effects", ".rows")),
             ("fmrev30", fixture!("fmrev30", ".mub"), fixture!("fmrev30", ".rows")),
             ("pcmLfoMod", fixture!("pcmLfoMod", ".mub"), fixture!("pcmLfoMod", ".rows")),
-            ("table_pan", fixture!("table_pan", ".mub"), fixture!("table_pan", ".rows")),
-            ("table_volume", fixture!("table_volume", ".mub"), fixture!("table_volume", ".rows")),
-            ("table_pitch", fixture!("table_pitch", ".mub"), fixture!("table_pitch", ".rows")),
+            ("c_limits", fixture!("c_limits", ".mub"), fixture!("c_limits", ".rows")),
+            ("repeat_zero", fixture!("repeat_zero", ".mub"), fixture!("repeat_zero", ".rows")),
             ("table_carrier", fixture!("table_carrier", ".mub"), fixture!("table_carrier", ".rows")),
             ("sampl1", fixture!("sampl1", ".mub"), fixture!("sampl1", ".rows")),
             ("sampl2", fixture!("sampl2", ".mub"), fixture!("sampl2", ".rows")),
