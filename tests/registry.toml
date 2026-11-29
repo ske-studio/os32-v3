@@ -2470,6 +2470,22 @@ mutations = [
  { id = "omit_key_off", config = "pc98", when = "after_build", replace = "userland/diag/soft86_tone.asm", old = "key_off: db 28h,0", new = "key_off: db 28h,10h", fail = "missing key-off" }]
 
 [[check]]
+id = "soft86_score_image"
+spec = { path = "docs/decisions/sound/V86_SOFT86_STAGE2_DESIGN.md", section = "実装の分割と変異検査" }
+subsystem = "sound"
+level = "L1"
+sources = ["userland/diag/soft86_score.asm"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "2HD IPL の先頭セクタに左単音の音色列、タイマ B の周期・許可・始動・ack・停止命令 が入る"
+limits = "組立後のレジスタ列だけを確認する。OUT の実行と発音の長さはゲストで確認する"
+gates = ["push", "main"]
+mutations = [
+ { id = "short_score_image", config = "pc98", when = "after_build", replace = "userland/diag/soft86_score.asm", old = "times 77*2*8*1024", new = "times 76*2*8*1024", fail = "invalid IPL geometry" },
+ { id = "omit_b_ack", config = "pc98", when = "after_build", replace = "userland/diag/soft86_score.asm", old = "fm 27h, 2ah", new = "fm 27h, 0ah", fail = "missing FM write 2a27" }]
+
+[[check]]
 id = "sndl_soft_feed"
 spec = { path = "docs/decisions/sound/V86_SOFT86_DESIGN.md", section = "最初の DOS 聴取の実装と受入" }
 subsystem = "sound"
