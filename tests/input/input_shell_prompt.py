@@ -7,7 +7,11 @@ from tests.input.input_shell_policy import main, run_shell_probe
 
 
 def verify(config):
-    run_shell_probe(config, ["userland/shell/ui.c", "tests/support/fixtures/input_policy/prompt.c"],
+    run_shell_probe(config, ["-I.", "-Itests/support/fixtures/input_policy",
+                             "-Isys/hal/input",
+                             "-Isys/platform/" + ("powermac" if config == "link-sh" else "pc98"),
+                             "sys/input/input_delivery.c", "sys/hal/input/legacy_ring.c",
+                             "userland/shell/ui.c", "tests/support/fixtures/input_policy/prompt.c"],
                     "shell prompt mismatch")
 
 

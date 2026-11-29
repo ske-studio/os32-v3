@@ -1,5 +1,7 @@
 #include <stdarg.h>
 #include "shell.h"
+#include "sys/input/input_delivery.h"
+#include "sys/hal/input/in2_int.h"
 
 #define ACTION(id) (0x10000 + KBD_POLICY_ACTION_##id)
 enum { IDLE = -100, STOP = -101 };
@@ -14,34 +16,67 @@ int sh_exit_flag, sh_exit_code;
 
 static int delivery(u32 next)
 {
-    if (mode == (int)next) __builtin_trap();
     if (byte_failure && !next) return OS32_ERR_BUSY;
     mode = next;
     return 0;
 }
 
+unsigned input_test_irq;
+static const KbdPolicySnapshot foreground = {.owner = 1, .exec_gen = 1,
+                                             .context = INPUT_CONTEXT_LINE_EDIT};
+int input_context_snapshot(KbdPolicySnapshot *out) { *out = foreground; return 0; }
+int input_context_action_mode(u32 owner, u32 gen) { return mode; }
+int in2_excl_keyboard(void) { return 0; }
+static unsigned queued;
+
+/* Fill both product rings before either reader polls. IDLE models a gap in
+ * arrival, and Enter lets the shell dispatch before the next batch arrives. */
+static void supply(void)
+{
+    if (queued) return;
+    while (*input >= 0 && queued < 64) {
+        int token = *input;
+        if (token == 'X') {
+            legacy_cooked_push('x');
+            if (++overflow_keys > CMD_BUF_SIZE) ++input;
+        } else {
+            ++input;
+            if (token >= 0x10000) {
+                KbdPolicyAction event = {.action = token - 0x10000};
+#ifndef __PPC__
+                if (event.action == KBD_POLICY_ACTION_EOF_INPUT) event.value = 13;
+#endif
+                if (!input_delivery_action(&foreground, &event)) __builtin_trap();
+            } else legacy_cooked_push(token);
+        }
+        ++queued;
+        if (token == 13) break;
+    }
+}
+
 static int action(KbdPolicyAction *event, u32 max)
 {
-    if (!mode || max != 1 || ++polls > 10000) __builtin_longjmp(landing, 1);
-    if (*input == STOP) __builtin_longjmp(landing, 1);
-    if (*input == OS32_ERR_STALE) return *input;
-    if (*input < 0x10000) return 0;
-    event->action = *input++ - 0x10000;
-    return 1;
+    if (!mode || ++polls > 10000) __builtin_trap();
+    supply();
+    if (!queued && *input == STOP) __builtin_longjmp(landing, 1);
+    if (!queued && *input == OS32_ERR_STALE) return *input;
+    unsigned n = input_delivery_read_actions(event, max);
+    queued -= n;
+    return n;
 }
 
 static int key(void)
 {
-    if (*input == 'X') {
-        if (++overflow_keys > CMD_BUF_SIZE) ++input;
-        return 'x';
-    }
-    if (*input == 'z' && !cleared) __builtin_trap();
-    return *input >= 0 && *input < 0x10000 ? *input++ : -1;
+    supply();
+    int result = legacy_cooked_take();
+    if (result >= 0) --queued;
+    return result;
 }
+
 static i32 yield(void)
 {
-    if (*input++ != IDLE) __builtin_longjmp(landing, 1);
+    if (queued || *input != IDLE || (waits && !cleared)) __builtin_trap();
+    ++input;
     ++waits;
     return 0;
 }
@@ -54,7 +89,7 @@ int execute_command(const char *line)
 
 static void print(u8 color, const char *fmt, ...)
 {
-    if (overflow_keys > CMD_BUF_SIZE && *input == 'z') cleared = 1;
+    if (waits == 1 && !queued && *input == IDLE) cleared = 1;
     if (color == ATTR_RED) {
         va_list ap;
         va_start(ap, fmt);
@@ -80,8 +115,8 @@ int os32_ls(const char *path, DirCallback cb, void *ctx) { __builtin_trap(); }
 int probe(void)
 {
     static const int edited[] = {
-        IDLE, ACTION(CANCEL_LINE), 'x', ACTION(EOF_INPUT), 'y', 27, 'x',
-        'X', ACTION(CANCEL_LINE), 'z', ACTION(EOF_INPUT),
+        ACTION(CANCEL_LINE), 'x', ACTION(EOF_INPUT), 'y', 27, 'x',
+        'X', IDLE, ACTION(CANCEL_LINE), IDLE, 'z', ACTION(EOF_INPUT),
 #ifdef __PPC__
         27,
 #else
@@ -90,7 +125,7 @@ int probe(void)
         13,
         ACTION(EOF_INPUT),
 #ifndef __PPC__
-        'x', 27, ACTION(EOF_INPUT), 13,
+        'x', ACTION(CANCEL_LINE), ACTION(EOF_INPUT), 13,
 #endif
         STOP
     };
@@ -117,7 +152,7 @@ int probe(void)
 #else
     if (!mode) return 1;
 #endif
-    if (*input != STOP || commands != 1 || waits != 1 || error) return 2;
+    if (*input != STOP || commands != 1 || waits != 2 || error) return 2;
     mode = 0;
     input = (const int[]){OS32_ERR_STALE};
     shell_run(0);

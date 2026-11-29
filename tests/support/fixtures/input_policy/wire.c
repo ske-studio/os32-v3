@@ -238,14 +238,42 @@ static int terminal_interrupt(void)
     KbdPolicyAction event;
     if (api.kbd_policy_context_set(INPUT_CONTEXT_LINE_EDIT, INPUT_CONTEXT_ISIG | INPUT_CONTEXT_ICANON) ||
         api.kbd_policy_delivery_set(KBD_POLICY_DELIVERY_ACTION) || input_capture_key(&k)) return 1;
+    legacy_cooked_push('x');
     k.keycode = letter;
     tick_count = 73;
     if (input_capture_key(&k) || input_capture_key(&k)) return 1;
+    legacy_cooked_push('y');
+    if (api.kbd_policy_action_read(&event, 1) || legacy_cooked_take() != 'x' ||
+        legacy_cooked_take() != -1) return 1;
     k.down = 0;
     if (input_capture_key(&k) || api.kbd_policy_action_read(&event, 1) != 1 ||
         event.action != KBD_POLICY_ACTION_CANCEL_LINE || event.time_ms != 73 ||
         event.command_gen || event.value || api.kbd_policy_action_read(&event, 1) ||
+        legacy_cooked_take() != 'y' ||
         legacy_cooked_take() != -1) return 1;
+    /* The same profile-selected EOF arrives between two cooked reads.
+     * On PC-98 only the following Enter can confirm SUB. */
+    KmKey eof_key = k;
+#ifdef __PPC__
+    eof_key.keycode = 7; /* Ctrl+D */
+    const int confirm = 0;
+#else
+    eof_key.keycode = 0x29; /* Ctrl+Z */
+    const int confirm = 13;
+#endif
+    for (int preceding = 0; preceding < 2; ++preceding) {
+        if (preceding) legacy_cooked_push(13);
+        eof_key.down = 1;
+        if (input_capture_key(&eof_key)) return 1;
+        eof_key.down = 0;
+        if (input_capture_key(&eof_key)) return 1;
+        if (!preceding) legacy_cooked_push(13);
+        if (preceding && (api.kbd_policy_action_read(&event, 1) ||
+                          legacy_cooked_take() != 13)) return 1;
+        if (legacy_cooked_take() != -1 || api.kbd_policy_action_read(&event, 1) != 1 ||
+            event.action != KBD_POLICY_ACTION_EOF_INPUT || event.value != confirm) return 1;
+        if (!preceding && legacy_cooked_take() != 13) return 1;
+    }
     if (api.kbd_policy_command_begin()) return 1;
     k.down = 1;
     if (input_capture_key(&k) || api.kbd_policy_action_read(&event, 1) != 1 ||

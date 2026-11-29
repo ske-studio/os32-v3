@@ -190,7 +190,7 @@ PPC_SH_RT := $(addprefix $(PPC_SH_DIR)/,runtime.o)
 PPC_SH_PROFILE ?= userland/ppc/sh/profile.h
 PPC_SH_FLAGS := -Iplatform/powermac -Isys/platform/powermac -include $(PPC_SH_PROFILE) $(PPC_USER_FLAGS) -I. -Iinclude -Isys/include -Isys/hal/time -Isys/hal/gfx -Isys/hal/input -Isys/platform/pc98 -Isys/hal/sound -Isys/arch/x86 -Isdk/include -Iuserland/lib -Iuserland/shell -Iuserland/lib/filer -Iuserland/lib/gfx -Idrivers
 
-$(PPC_RES_DIR)/userland/shell/ui.o $(PPC_SH_DIR)/shell/ui.o: userland/lib/input/libos32input_policy.h
+$(PPC_RES_DIR)/userland/shell/ui.o $(PPC_SH_DIR)/shell/ui.o: userland/lib/input/libos32input_policy.h userland/lib/input/libos32input_prompt.h sys/platform/powermac/platform_input_caps.h
 $(PPC_RES_DIR)/userland/shell/main.o $(PPC_SH_DIR)/shell/main.o: userland/shell/sh_exec.inc userland/shell/sh_policy.inc userland/lib/input/libos32input_policy.h
 
 .PHONY: sh

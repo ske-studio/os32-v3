@@ -1,5 +1,6 @@
 #include "in2_int.h"
 #include "io.h"
+#include "../../input/input_delivery.h"
 #include "../../input/input_policy.h"
 #include "kbd_contract.h"
 /* The producer is IRQ1; flush/reset callers hold the same exclusion. */
@@ -32,9 +33,16 @@ void legacy_cooked_push(u16 entry)
 int legacy_cooked_take(void)
 {
     u16 entry;
-    if (kbd_count == 0) return -1;
-    RING_DEQUEUE(entry, kbd_buf, kbd_head, kbd_count, KBD_BUF_SIZE);
+    unsigned flags = irq_save();
+    if (!kbd_count || input_delivery_action_due()) {
+        irq_restore(flags);
+        return -1;
+    }
+    entry = kbd_buf[kbd_head];
+    kbd_head = (kbd_head + 1) % KBD_BUF_SIZE;
+    --kbd_count;
     ++popped;
+    irq_restore(flags);
     return (int)entry;
 }
 #if INPUT_COOKED_MODS
@@ -49,13 +57,10 @@ int legacy_cooked_take_mods(u8 *mods)
 #endif
 int legacy_cooked_peek(void)
 {
-    u16 entry;
-    unsigned int flags;
-    if (kbd_count == 0) return -1;
-    flags = irq_save();
-    entry = kbd_buf[kbd_head];
+    unsigned flags = irq_save();
+    int entry = kbd_count && !input_delivery_action_due() ? kbd_buf[kbd_head] : -1;
     irq_restore(flags);
-    return (int)entry;
+    return entry;
 }
 int legacy_cooked_pending(void) { return kbd_count; }
 void legacy_cooked_flush(void) {

@@ -1,7 +1,7 @@
 #include "ls.h"
 #include "shell.h"
 #include "config.h"
-#include "../lib/input/libos32input_policy.h"
+#include "../lib/input/libos32input_prompt.h"
 
 /* ======================================================================== */
 /*  シェルメインループ・UI（履歴・補完）                                     */
@@ -22,29 +22,18 @@
 /* ------------------------------------------------------------------------ */
 #ifdef SHELL_AS_APP
 #define sh_getkey() (g_api->kbd_getkey())
-#define sh_trykey() (g_api->kbd_trygetkey())
+#define sh_trykey (g_api->kbd_trygetkey)
 #else
 #define sh_getkey() (g_api->ime_getkey())
-#define sh_trykey() (g_api->ime_trygetkey())
+#define sh_trykey (g_api->ime_trygetkey)
 #endif
 
 /* Cooked keys occupy the low 16 bits. Keep Actions distinct from scan codes. */
-#define SH_ACTION 0x10000
-
-static int prompt_key(int actions)
+#define SH_ACTION INPUT_POLICY_ACTION_KEY
+static int prompt_key(int actions, int empty)
 {
     if (!actions) return sh_getkey();
-    for (;;) {
-        KbdPolicyAction event;
-        int rc = input_policy_action_read(g_api, &event, 1);
-        if (rc < 0) return rc;
-        if (rc) return SH_ACTION + (int)event.action;
-        int key = sh_trykey();
-        if (key != -1) return key;
-        rc = g_api->sys_yield();
-        if (rc == OS32_ERR_NOSYS) g_api->sys_halt();
-        else if (rc < 0) return rc;
-    }
+    return input_policy_prompt_key(g_api, sh_trykey, empty);
 }
 
 /* 履歴ファイル名。常駐の ~/.history を sh.bin が壊さないよう別名 (D2(c))。
@@ -676,7 +665,7 @@ void shell_run(const char *startup_notice) {
         rc = input_policy_delivery_set(g_api, KBD_POLICY_DELIVERY_ACTION);
         if (rc && rc != OS32_ERR_NOSYS) goto policy_error;
         int actions = rc == 0;
-        int pending_sub = 0, eof = 0;
+        int eof = 0;
         show_prompt();
         cmd_pos = cmd_len = cmd_buf[0] = prev_draw_len = 0;
         cmd_dropped = 0;
@@ -684,7 +673,7 @@ void shell_run(const char *startup_notice) {
         hist_idx = hist_count;
 
         for (;;) {
-            key = prompt_key(actions);
+            key = prompt_key(actions, !cmd_len && !cmd_dropped);
 process_key:
             if (key < 0) {
                 rc = key;
@@ -692,21 +681,11 @@ process_key:
                 goto policy_error;
             }
             if (key == SH_ACTION + KBD_POLICY_ACTION_EOF_INPUT) {
-#ifdef __PPC__
                 eof = !cmd_len && !cmd_dropped;
-#else
-                pending_sub = !cmd_len && !cmd_dropped;
-#endif
                 if (!eof) continue;
-            } else {
-                eof = pending_sub && key < SH_ACTION && (key & 0xff) == 13;
+                g_api->shell_putchar('\n', ATTR_WHITE);
+                break;
             }
-            pending_sub = 0;
-            if (eof) { g_api->shell_putchar('\n', ATTR_WHITE); break; }
-#ifdef __PPC__
-            /* A literal Mac ESC is an escape byte, not the line-cancel Action. */
-            if (actions && key < SH_ACTION && (key & 0xff) == 0x1b) continue;
-#endif
             if (key == SH_ACTION + KBD_POLICY_ACTION_CANCEL_LINE) key = 0x1b;
             if (key >= SH_ACTION) {
                 if (key == SH_ACTION + KBD_POLICY_ACTION_KILL_TO_BOL) {
@@ -857,7 +836,7 @@ process_key:
                         else expect = 1;
                         /* 後続バイトを読み取る */
                         while (utf8_len < expect) {
-                            int nk = prompt_key(actions);
+                            int nk = prompt_key(actions, !cmd_len && !cmd_dropped);
                             u8 nb = (u8)(nk & 0xFF);
                             if (nk < 0 || nk >= SH_ACTION || (nb & 0xC0) != 0x80) {
                                 key = nk;

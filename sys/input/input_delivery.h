@@ -5,6 +5,7 @@
 
 #include "os32_kbd_policy.h"
 
+int input_delivery_action_due(void);
 void input_delivery_flush(void);
 int input_delivery_action(const KbdPolicySnapshot *dst, const KbdPolicyAction *action);
 int input_delivery_key(const KbdPolicySnapshot *dst, const KbdPolicyKey *key);

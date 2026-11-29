@@ -617,6 +617,8 @@ int ikm_capture_terminal(const KmKey *key, u16 map, u16 mods,
     if (!action) return 0;
     KbdPolicyAction event = {.action = action, .command_gen = dst.command_gen,
         .time_ms = time_ms, .value = action == KBD_POLICY_ACTION_BSD_SPECIAL ? result->op : 0};
+    if (action == KBD_POLICY_ACTION_EOF_INPUT && profile == KBD_POLICY_PROFILE_PC98_CUI &&
+        dst.context == INPUT_CONTEXT_LINE_EDIT) event.value = 13; /* confirmation byte */
     input_delivery_action(&dst, &event);
     return 1; /* A full action ring still consumes the make. */
 }
