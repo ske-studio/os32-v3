@@ -2906,9 +2906,12 @@ environment = "linux-cross"
 arch = { host = ["local"] }
 needs = []
 expect = "単音・複数行の音高、付点、音長分割、チャンネル表を含む DATA が固定版 1.7 の採取結果と全バイト一致する。CP932 全角文字の除去後のリンク・本文と元バイト位置を検査し、0・255 tick の DATA も一致し、桁超過を拒否する。音量・音色表・オクターブ・テンポ・休符・タイ・デチューンも採取 DATA と一致する。総音長の一周・空パート・コメント・行番号・パート記号・行末と NUL・包絡定義・名前の接頭辞も採取結果に従う"
-limits = "段 B の音符と基本 COMTBL 命令。マクロ・反復・曲中音色・コンテナ・演奏は別段"
+limits = "段 B の音符・反復・変調・レジスタ指定等の COMTBL 命令。マクロ・曲中音色・コンテナ・演奏は別段"
 gates = ["push", "main"]
 mutations = [
+ { id = "repeat_skip", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "patch(out.data, frame.field, end + 2)", new = "patch(out.data, frame.field, end + 1)", fail = "repetitions DATA differs" },
+ { id = "mod_vector", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "vector.wrapping_neg()", new = "vector", fail = "modulation DATA differs" },
+ { id = "register_slot", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "2 => 2, 3 => 1", new = "2 => 1, 3 => 2", fail = "effects DATA differs" },
  { id = "dotted_rounding", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "fraction /= 2", new = "fraction = fraction.div_ceil(2)", fail = "multichannel DATA differs" },
  { id = "flat_pitch", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "oct = oct.wrapping_sub(1); 11", new = "oct = oct.wrapping_sub(1); 10", fail = "multichannel DATA differs" },
  { id = "hex_radix", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "if hex { 16 }", new = "if hex { 10 }", fail = "lengths capture rejected" },

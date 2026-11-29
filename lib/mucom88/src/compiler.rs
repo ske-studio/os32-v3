@@ -152,7 +152,17 @@ struct Song<'a> {
     voices: [u8; 32], // DEFVOICE stores the number plus one, zero marks a free slot.
 }
 
+#[derive(Clone, Copy, Default)]
+struct Repeat {
+    field: usize,
+    escape: Option<usize>,
+    before: u16,
+    prefix: u16,
+}
+
 struct Part {
+    repeats: [Repeat; 16],
+    depth: usize,
     channel: usize,
     total_ticks: u16,
     clock: u8,
@@ -176,6 +186,88 @@ fn parameters(line: &mut BasicText, out: &mut Writer, count: usize) -> Option<()
 
 impl Part {
     fn ssg(&self) -> bool { (3..6).contains(&self.channel) }
+
+    fn repeat_command(&mut self, cmd: u8, line: &mut BasicText, out: &mut Writer) -> Option<()> {
+        if cmd == b'[' {
+            let frame = self.repeats.get_mut(self.depth)?;
+            *frame = Repeat { field: out.pos + 1, before: self.total_ticks, ..Repeat::default() };
+            self.total_ticks = 0;
+            self.depth += 1;
+            return out.emit(&[0xf5, 0, 0]);
+        }
+        let frame = self.repeats.get_mut(self.depth.checked_sub(1)?)?;
+        if cmd == b'/' {
+            if frame.escape.is_some() { return None }
+            frame.escape = Some(out.pos + 1);
+            frame.prefix = self.total_ticks;
+            return out.emit(&[0xfe, 0, 0]);
+        }
+        let count = required(line)? as u8;
+        let end = out.pos;
+        out.emit(&[0xf6, count, count])?;
+        let back = (out.pos - (frame.field + 2)) as u16;
+        out.emit(&back.to_le_bytes())?;
+        let patch = |data: &mut [u8], field, target: usize| {
+            let delta = (target - field) as u16;
+            data[field..field + 2].copy_from_slice(&delta.to_le_bytes());
+        };
+        patch(out.data, frame.field, end + 2);
+        if let Some(field) = frame.escape { patch(out.data, field, end + 1); }
+        let last = if frame.prefix == 0 { self.total_ticks } else { frame.prefix };
+        self.total_ticks = frame.before.wrapping_add(last)
+            .wrapping_add(self.total_ticks.wrapping_mul(u16::from(count.wrapping_sub(1))));
+        self.depth -= 1;
+        Some(())
+    }
+
+    fn modulation(&self, line: &mut BasicText, out: &mut Writer) -> Option<()> {
+        out.emit(&[0xf4])?;
+        if let Some(delay) = number(line).ok()? {
+            out.emit(&[0, delay as u8])?;
+            parameters(line, out, 1)?;
+            if !line.consume(b',') { return None }
+            let vector = required(line)?;
+            let vector = if self.ssg() { vector.wrapping_neg() } else { vector };
+            out.emit(&vector.to_le_bytes())?;
+            parameters(line, out, 1)?;
+            if line.consume(b',') { required(line)?; }
+            return Some(());
+        }
+        let sub = line.next()?;
+        let value = required(line)?;
+        let low = value as u8;
+        match sub {
+            b'F' if low <= 1 => out.emit(&[low + 1]),
+            b'W' => out.emit(&[3, low]),
+            b'C' => out.emit(&[4, low]),
+            b'L' => { out.emit(&[5])?; out.emit(&value.to_le_bytes()) }
+            b'D' => out.emit(&[6, low]),
+            b'T' if !self.ssg() => {
+                out.emit(&[7, low])?;
+                if low != 0 { line.next()?; out.emit(&[required(line)? as u8])?; }
+                Some(())
+            }
+            _ => None,
+        }
+    }
+
+    fn register(&self, line: &mut BasicText, out: &mut Writer) -> Option<()> {
+        let address = if let Some(value) = number(line).ok()? {
+            let reg = value as u8;
+            if reg > 0xb2 { return None }
+            reg
+        } else {
+            let name = [line.next()?, line.next()?];
+            let group = [b"DM", b"TL", b"KA", b"DR", b"SR", b"SL", b"SE"]
+                .iter().position(|&&n| n == name)?;
+            if !line.consume(b',') { return None }
+            let operator = match required(line)? as u8 { 1 => 0, 2 => 2, 3 => 1, 4 => 3, _ => return None };
+            let channel = match self.channel { 0..=2 => self.channel, 7..=9 => self.channel - 7, _ => return None };
+            0x30 + 16 * group as u8 + 4 * operator + channel as u8
+        };
+        out.emit(&[0xfa, address])?;
+        parameters(line, out, 1)
+    }
 
     fn instrument(&self, voice: u8, song: &mut Song, out: &mut Writer) -> Option<()> {
         if self.ssg() {
@@ -425,6 +517,27 @@ fn line_notes(mut line: BasicText, output: &mut Writer, part: &mut Part, song: &
                     part.instrument(voice, song, output).ok_or(pos)?;
                 }
             }
+            b'[' | b']' | b'/' => part.repeat_command(letter, &mut line, output).ok_or(pos)?,
+            b'M' => part.modulation(&mut line, output).ok_or(pos)?,
+            b'y' => part.register(&mut line, output).ok_or(pos)?,
+            b'S' if part.channel == 2 => {
+                output.emit(&[0xf7, required(&mut line).ok_or(pos)? as u8]).ok_or(pos)?;
+                parameters(&mut line, output, 3).ok_or(pos)?;
+            }
+            b'H' if matches!(part.channel, 0..=2 | 7..=9) => {
+                output.emit(&[0xfc, required(&mut line).ok_or(pos)? as u8]).ok_or(pos)?;
+                for _ in 0..2 {
+                    line.next().ok_or(pos)?;
+                    output.emit(&[required(&mut line).ok_or(pos)? as u8]).ok_or(pos)?;
+                }
+            }
+            b'R' if !matches!(part.channel, 6 | 10) => {
+                let sub = if line.consume(b'm') { 0xf4 } else if line.consume(b'F') { 0xf5 } else { 0xf3 };
+                output.emit(&[0xff, sub, required(&mut line).ok_or(pos)? as u8]).ok_or(pos)?;
+            }
+            b'#' => output.emit(&[0xf9, number(&mut line).map_err(|_| pos)?.unwrap_or(255) as u8]).ok_or(pos)?,
+            b'|' => {}
+            b':' => return Ok(LineEnd::Next),
             b'L' => output.offset(MU_TOP + 3 + part.channel * 4, MU_TOP),
             b'K' | b'k' => part.shifts[usize::from(letter == b'k')] = required(&mut line).ok_or(pos)? as u8,
             b'P' if part.ssg() => {
@@ -549,6 +662,7 @@ pub fn compile(source: &[u8], dest: &mut [u8], used_voice_zero: &mut bool, bank:
     let mut song = Song { bank, ..Song::default() };
     for channel in 0..CHANNELS {
         let mut part = Part {
+            repeats: [Repeat::default(); 16], depth: 0,
             channel, total_ticks: 0, clock: 128, count: 24, octave: 5, volume_offset: 0, shifts: [0; 2],
         };
         out.offset(MU_TOP + 1 + channel * 4, MU_TOP);
@@ -579,6 +693,7 @@ pub fn compile(source: &[u8], dest: &mut [u8], used_voice_zero: &mut bool, bank:
             };
             if end == LineEnd::Part { break }
         }
+        if part.depth != 0 { return Err((lines.physical, 1)) }
         if part.total_ticks == 0 {
             let field = MU_TOP + 3 + channel * 4;
             out.data[field..field + 2].fill(0);
@@ -651,7 +766,10 @@ mod tests {
         compare!("rests");
         compare!("ties");
         compare!("gate");
+        compare!("modulation");
+        compare!("effects");
         compare!("shift");
+        compare!("repetitions");
         compare!("loop_zero");
         compare!("loop_wrap");
         compare!("line_end");

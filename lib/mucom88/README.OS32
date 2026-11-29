@@ -117,3 +117,8 @@ FMSUB、STENV、STVOL、PLLFO、REPSTF/REPENF/RSKIP の順序は ver1.2
 に従い、macro・timing・voice・lfo・repeat の ver1.2 採録と一致した。
 特殊 FM 命令・SSG 以降は次段。未対応の FM 命令や DATA 範囲外の読取りは演奏時に MUCOM_INVALID を返す。
 時間の進まない無限の巡回では元と同じく演奏が先へ進まず、mucom_next が戻らない場合がある。呼び手は CTRL+STOP で停止する。
+
+compiler.rs の反復・変調・レジスタ・効果命令は ver1.2 muc88.asm の
+SETLPS/SETLPE/SETRJP、SETMOD、SETREG、SETSE/SETHLF/SETRV 等に対応。
+modulation、repetitions、effects の .data は固定 SJIS 1.7 の
+-c -g -f mucom88 による MUB8 の DATA 区画から採取した。
