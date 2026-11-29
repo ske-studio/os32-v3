@@ -536,6 +536,7 @@ gates = ["push", "main"]
 mutations = [
  { id = "omit_deadline_wake", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "if (irq == 0 && slice_context && !v86_exit_request)", new = "if (0)", fail = "timer return" },
  { id = "omit_expiry_line", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "v86_pic_soft_sound(v86_fm_sources(&soft->fm));\n    return 1;", new = "return 1;", fail = "sound before VM reentry" },
+ { id = "omit_expiry_a", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "v86_pic_soft_sound(v86_fm_sources(&soft->fm));\n    return 1;", new = "v86_pic_soft_sound(v86_fm_sources(&soft->fm) & 2);\n    return 1;", fail = "A before VM reentry" },
  { id = "omit_register_line", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "if (rc > 0) v86_pic_soft_sound(v86_fm_sources(&soft->fm));", new = "(void)rc;", fail = "late B enable" },
  { id = "stop_on_reset_error", config = "pc98", when = "after_build", replace = "userland/lib/snd/sndreset.h", old = "if (rc && !first_error) first_error = rc;", new = "if (rc) return rc;", fail = "FM reset after PCM open error" },
  { id = "skip_pcm_reset", config = "pc98", when = "after_build", replace = "userland/lib/snd/sndreset.h", old = "if (info.kind == SND2_KIND_PCM_OUT)", new = "if (0)", fail = "PCM-only reset" },
@@ -2371,7 +2372,8 @@ mutations = [
  { id = "skip_gp_delivery", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "return v86_deliver_pending(frame, V86F_EIP", new = "return 0; return v86_deliver_pending(frame, V86F_EIP", fail = "return after STI successor" },
  { id = "early_pic_commit", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "if (!v86_do_int(frame, vector, ip, cs, flags, sp, ss, 0))", new = "v86_pic_commit(irq); if (!v86_do_int(frame, vector, ip, cs, flags, sp, ss, 0))", fail = "frame fault commit" },
  { id = "ignore_cascade_mask", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_pic.c", old = "if (!eligible(&pic_m, i)) continue;", new = "if (i != ICU_SLAVEID && !eligible(&pic_m, i)) continue;", fail = "cascade mask" },
- { id = "rearm_remaining_source", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_pic.c", old = "case V86_PIC_M_CMD:  pic_write_cmd(&pic_m, v);  break;", new = "case V86_PIC_M_CMD: pic_write_cmd(&pic_m, v); if ((v & 0x20) && soft_sound_sources && !(pic_m.isr & (1u << ICU_SLAVEID)) && !(pic_s.isr & 16)) v86_pic_request(12); break;", fail = "remaining B source" }]
+ { id = "rearm_remaining_source", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_pic.c", old = "case V86_PIC_M_CMD:  pic_write_cmd(&pic_m, v);  break;", new = "case V86_PIC_M_CMD: pic_write_cmd(&pic_m, v); if ((v & 0x20) && soft_sound_sources && !(pic_m.isr & (1u << ICU_SLAVEID)) && !(pic_s.isr & 16)) v86_pic_request(12); break;", fail = "remaining B source" },
+ { id = "rearm_slave_last", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_pic.c", old = "case V86_PIC_S_CMD:  pic_write_cmd(&pic_s, v);  break;", new = "case V86_PIC_S_CMD: pic_write_cmd(&pic_s, v); if ((v & 0x20) && soft_sound_sources && !(pic_m.isr & (1u << ICU_SLAVEID)) && !(pic_s.isr & 16)) v86_pic_request(12); break;", fail = "remaining A source" }]
 
 [[check]]
 id = "snd2_fmq_host"
