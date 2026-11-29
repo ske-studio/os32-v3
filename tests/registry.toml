@@ -2809,14 +2809,14 @@ subsystem = "fs"
 level = "L2"
 sources = ["userland/shell/hdprep_plan.c", "userland/shell/hdprep_plan.h", "sys/include/hdprep_plan_contract.h"]
 environment = "linux-x86-cross"
-arch = { host = ["local"] }
+arch = { x86 = ["pc98"] }
 needs = []
 expect = "語列ごとの成功・拒否、要求番号と MiB が設計表に一致"
 limits = "純粋解析のみ。公開書式と媒体操作は後段"
 gates = ["push", "main"]
 mutations = [
-    { id = "hdprep_drop_drive", config = "local", when = "after_build", replace = "userland/shell/hdprep_plan.c", old = "*requested = drive;", new = "*requested = HDPREP_DRIVE_DEFAULT;", fail = "argument table mismatch" },
-    { id = "hdprep_size_as_drive", config = "local", when = "after_build", replace = "userland/shell/hdprep_plan.c", old = "*requested = drive;", new = "*requested = argc && drive == HDPREP_DRIVE_DEFAULT ? (int)size : drive;", fail = "argument table mismatch" },
+    { id = "hdprep_drop_drive", config = "pc98", when = "after_build", replace = "userland/shell/hdprep_plan.c", old = "*requested = drive;", new = "*requested = HDPREP_DRIVE_DEFAULT;", fail = "argument table mismatch" },
+    { id = "hdprep_size_as_drive", config = "pc98", when = "after_build", replace = "userland/shell/hdprep_plan.c", old = "*requested = drive;", new = "*requested = argc && drive == HDPREP_DRIVE_DEFAULT ? (int)size : drive;", fail = "argument table mismatch" },
 ]
 
 [[check]]
@@ -2826,12 +2826,12 @@ subsystem = "fs"
 level = "L2"
 sources = ["userland/shell/cmd_hdprep.c", "sys/platform/powermac/install_target.c", "sys/include/platform_install_boot.h"]
 environment = "linux-x86-cross"
-arch = { host = ["local"] }
+arch = { x86 = ["pc98"] }
 needs = []
 expect = "PowerMac の HDD が 0 台・2 台なら選択口は NO_HDD・AMBIGUOUS、hdprep と hdprep 32 の表示および installer の拒否コードは -1・-17"
 limits = "模擬 IDE による選択失敗のみ。実媒体・ゲスト起動は対象外"
 gates = ["push", "main"]
 mutations = [
-    { id = "hdprep_no_hdd_raw", config = "local", when = "after_build", replace = "sys/include/platform_install_boot.h", old = "if (rc == HDPREP_E_NO_HDD) return OS32_ERR_IO;", new = "if (rc == HDPREP_E_NO_HDD) return rc;", fail = "default refusal mismatch" },
-    { id = "hdprep_ambiguous_raw", config = "local", when = "after_build", replace = "sys/include/platform_install_boot.h", old = "if (rc == HDPREP_E_AMBIGUOUS) return OS32_ERR_BUSY;", new = "if (rc == HDPREP_E_AMBIGUOUS) return rc;", fail = "default refusal mismatch" },
+    { id = "hdprep_no_hdd_raw", config = "pc98", when = "after_build", replace = "sys/include/platform_install_boot.h", old = "if (rc == HDPREP_E_NO_HDD) return OS32_ERR_IO;", new = "if (rc == HDPREP_E_NO_HDD) return rc;", fail = "default refusal mismatch" },
+    { id = "hdprep_ambiguous_raw", config = "pc98", when = "after_build", replace = "sys/include/platform_install_boot.h", old = "if (rc == HDPREP_E_AMBIGUOUS) return OS32_ERR_BUSY;", new = "if (rc == HDPREP_E_AMBIGUOUS) return rc;", fail = "default refusal mismatch" },
 ]
