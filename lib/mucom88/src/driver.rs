@@ -64,7 +64,6 @@ fn voice_offset(id: u8) -> usize {
 // Offsets in the song are 16-bit. REPSTF and REPENF write only counter
 // bytes in this address space. Keep their values separate from borrowed DATA.
 pub const COUNTER_BYTES: usize = 1 << 16;
-pub const STEP_LIMIT: usize = 65536;
 
 pub struct Driver<'a> {
     pub tick: u32,
@@ -78,8 +77,7 @@ pub struct Driver<'a> {
     channel: usize,
     decoding: bool,
     pub invalid: bool,
-    steps_left: usize,
-    writes: [Write; 47], // MSTART (47), one decoded instruction (at most 34), or MSTOP (10)
+    writes: [Write; 37], // MSTART (37), one decoded instruction (at most 34), or MSTOP (10)
     count: usize,
     read: usize,
 }
@@ -89,7 +87,7 @@ impl<'a> Driver<'a> {
         let mut s = Self {
             tick: 0, cursor: 0, stopped: false, empty: data.is_empty(), tempo: 0,
             top: &[], voices: &[], tracks: [Track::default(); 11], channel: 11, decoding: false,
-            invalid: false, steps_left: 0, writes: [(0, 0, 0); 47], count: 0, read: 0,
+            invalid: false, writes: [(0, 0, 0); 37], count: 0, read: 0,
         };
         if s.empty { return Some(s); }
         if data[0] != 0 { return None; }
@@ -122,7 +120,6 @@ impl<'a> Driver<'a> {
     }
 
     fn start(&mut self) {
-        self.silence();
         self.write(0, 0x27, 0x3a);
         for reg in 0xb4..=0xb6 { self.write(0, reg, 0xc0); }
         for reg in 0x18..=0x1d { self.write(0, reg, 0xc0); }
@@ -180,10 +177,8 @@ impl<'a> Driver<'a> {
                 self.finish_part(t, bank, voice);
                 return Some(());
             }
-            self.steps_left = STEP_LIMIT;
             t.tied = false;
         }
-        self.steps_left = self.steps_left.checked_sub(1)?;
         // FMSUB1 consumes an initial tie. FMSUBC tests for end once;
         // FMSUB2 decodes the restart byte directly, including length zero.
         if first && *data.get(t.pos)? == 0xfd {

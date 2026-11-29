@@ -42,14 +42,14 @@ void _start(void)
     struct mucom_event row;
     if (mucom_init(state, sizeof(state), note_data, 67) != 0)
         _exit(2);
-    for (unsigned i = 0; i < 47; i++)
+    for (unsigned i = 0; i < 37; i++)
         if (mucom_next(state, 0, &row, 1) != 1 || row.cursor != i || row.tick != 0)
             _exit(3);
     if (mucom_next(state, 1, NULL, 0) != MUCOM_PENDING ||
         mucom_stop(state, NULL, 0) != MUCOM_PENDING)
         _exit(4);
     for (unsigned i = 0; i < 10; i++)
-        if (mucom_stop(state, &row, 1) != 1 || row.tick != 0 || row.cursor != 47 + i ||
+        if (mucom_stop(state, &row, 1) != 1 || row.tick != 0 || row.cursor != 37 + i ||
             row.bank || row.reg != (i < 7 ? 0x28 : i + 1) || row.value != (i < 7 ? i : 0))
             _exit(5);
     if (mucom_stop(state, NULL, 0) != 0)

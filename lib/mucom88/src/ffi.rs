@@ -134,83 +134,6 @@ mod tests {
             }
         }
     }
-    extern crate std;
-
-    // Raw DATA with one FM part and ten empty parts.
-    fn fm_data(part: &[u8], restart: u16) -> std::vec::Vec<u8> {
-        let mut data = std::vec![0; 68 + part.len()];
-        let start = 47u16;
-        let end = start + part.len() as u16;
-        data[1..3].copy_from_slice(&(end + 15).to_le_bytes());
-        data[6..8].copy_from_slice(&start.to_le_bytes());
-        data[8..10].copy_from_slice(&restart.to_le_bytes());
-        for ch in 0..11 {
-            data[10 + 4*ch..12 + 4*ch].copy_from_slice(&(end + ch as u16).to_le_bytes());
-        }
-        data[52..52 + part.len()].copy_from_slice(part);
-        data
-    }
-
-    #[test]
-    fn finite_untimed_repeat() {
-        let nested = fm_data(&[0xf5,14,0, 0xf5,6,0, 0xf8,3, 0xf6,255,255,5,0,
-                               0xf6,2,2,13,0, 24,0x50, 0], 0);
-        assert_pan_count(&nested, 1, 510);
-        let mut part = [0xf8, 3].repeat(4000);
-        part.extend_from_slice(&[24, 0x50, 0]);
-        let long = fm_data(&part, 47);
-        assert_pan_count(&long, 1, 4000);
-        assert_pan_count(&long, 25, 4000);
-    }
-
-    fn assert_pan_count(data: &[u8], tick: u32, expected: usize) {
-        let mut state = MaybeUninit::<State>::uninit();
-        let ptr = state.as_mut_ptr().cast();
-        let mut row = MaybeUninit::<Event>::uninit();
-        unsafe {
-            assert_eq!(mucom_init(ptr, mucom_state_size(), data.as_ptr(), data.len() as u32), 0);
-            let mut pans = 0;
-            loop {
-                let n = mucom_next(ptr, tick, row.as_mut_ptr(), 1);
-                assert_eq!(n, 1, "finite repeat ended before note");
-                let event = row.assume_init_ref();
-                if event.tick == tick && event.reg == 0xb4 { pans += 1; }
-                if event.tick == tick && event.reg == 0x28 && event.value == 0xf0 {
-                    assert_eq!(pans, expected);
-                    return;
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn untimed_restart() {
-        // F3 is silent, F8 yields a row. Both must exhaust the same tick's
-        // budget even when output is drained one row per call.
-        for op in [0xf3, 0xf8] {
-            for probe in [false, true] {
-                let data = fm_data(&[op, 1, 0], 47);
-                let mut state = MaybeUninit::<State>::uninit();
-                let ptr = state.as_mut_ptr().cast();
-                let mut row = MaybeUninit::<Event>::uninit();
-                unsafe {
-                    assert_eq!(mucom_init(ptr, mucom_state_size(), data.as_ptr(), data.len() as u32), 0);
-                    let mut status = 0;
-                    for _ in 0..crate::driver::STEP_LIMIT + 64 {
-                        if probe {
-                            status = mucom_next(ptr, 1, null_mut(), 0);
-                            if status != -2 { break; }
-                        }
-                        status = mucom_next(ptr, 1, row.as_mut_ptr(), 1);
-                        if status != 1 { break; }
-                    }
-                    assert_eq!(status, -1, "untimed restart must return MUCOM_INVALID");
-                    assert_eq!(mucom_next(ptr, 2, null_mut(), 0), -1);
-                }
-            }
-        }
-    }
-
     #[test]
     fn fm_traces() {
         macro_rules! fixture {
@@ -232,6 +155,8 @@ mod tests {
             ("nested_l", fixture!("nested_l", ".mub"), fixture!("nested_l", ".rows")),
             ("inner_l", fixture!("inner_l", ".mub"), fixture!("inner_l", ".rows")),
             ("banks", fixture!("banks", ".mub"), fixture!("banks", ".rows")),
+            ("large", fixture!("large", ".mub"), fixture!("large", ".rows")),
+            ("double", fixture!("double", ".mub"), fixture!("double", ".rows")),
             ("note282", fixture!("note", ".mub"), fixture!("note282", ".rows")),
         ] {
             let start = u32::from_le_bytes(mub[4..8].try_into().unwrap()) as usize;

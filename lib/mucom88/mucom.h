@@ -20,8 +20,8 @@ int32_t mucom_init(void *state, uint32_t size, const uint8_t *data, uint32_t len
  * uninitialized block or one whose mucom_init failed.
  * Through inclusive tick. Return rows written in order, zero at end.
  * A pending row with zero capacity returns MUCOM_PENDING without advancing.
- * A cycle within one tick returns MUCOM_INVALID after any rows already
- * produced have been delivered. Discard or reinitialize that state.
+ * As in the original, draining an infinite cycle that never advances time
+ * never completes. mucom_next can hang. Use CTRL+STOP to interrupt playback.
  * Resume at the state's cursor after a short batch. */
 int32_t mucom_next(void *state, uint32_t tick, struct mucom_event *rows, uint32_t cap);
 /* Precondition: same as mucom_next (mucom_init succeeded on this block, kept

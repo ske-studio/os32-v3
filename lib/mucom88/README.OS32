@@ -35,8 +35,10 @@ DATA[1..3] が音色表の LE16 オフセット、DATA+5 のテンポの直後�
 ドライバ段 D1 は曲 0 の各 FM パートの単音 (音長 1–127) と空パートを扱う。
 DATA+5 のテンポと各開始位置を読み、music.asm の FNUMB と FMGFQ で
 音高を求め、DRIVE 順で書く。MSTOP は最終拍を読み切った呼び手が指示する。
-比較対象は Linux 1.7 内蔵 music2。B006h の入口差は移植対象外で、
-単音の MSTART・52 回の INT3・MSTOP では ver1.2 の書込み順と一致する。
+参照は Linux 1.7 の bin_music（ver1.2/music.asm の末尾に 00h）。B000h にロードし、
+WKGET・MSTART・REDOF の後に INT3 を送り、MSTOP まで採録した。
+旧 music2 はポート設定が早く、先頭に FM/SSG の消音10行がある。
+段1の16列と D の17列では以後の順序・値・重複はすべて一致する。
 
 ドライバ段 D2 は FM 6声の連続音・休符・タイ、音色・音量・デチューン・
 ゲート・定位、直接書込み、基本のソフト LFO・ハード LFO、
@@ -44,6 +46,6 @@ DATA+5 のテンポと各開始位置を読み、music.asm の FNUMB と FMGFQ �
 移植版は DATA を借用し、同じ位置で引けるカウンタの写しを状態に持つ。
 REPSTF と REPENF の通常完了時に初期値を復元し、RSKIP では値を保持する。
 FMSUB、STENV、STVOL、PLLFO、REPSTF/REPENF/RSKIP の順序は ver1.2
-に従い、macro・timing・voice・lfo・repeat の music2 採録と一致した。
+に従い、macro・timing・voice・lfo・repeat の ver1.2 採録と一致した。
 特殊 FM 命令・SSG 以降は次段。未対応の FM 命令や DATA 範囲外の読取りは演奏時に MUCOM_INVALID を返す。
-各拍・各パートの命令上限は 65,536。出力を分割しても残量を引き継ぐ。
+時間の進まない無限の巡回では元と同じく演奏が先へ進まず、mucom_next が戻らない場合がある。呼び手は CTRL+STOP で停止する。
