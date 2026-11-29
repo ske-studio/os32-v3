@@ -3375,3 +3375,20 @@ expect = "同じ VM の rshell reboot 前後の異なる boot ID でシェル待
 limits = "7450 隔離 UDP と operator TCP、起動ごと150秒"
 gates = ["push", "main"]
 mutations = [{ id = "suppress_app_log", config = "powermac", when = "after_build", replace = "sys/platform/powermac/link_log.c", old = "host_alive_snapshot(&alive);", new = "extern volatile int exec_nest_level; if (exec_nest_level > 1) return; host_alive_snapshot(&alive);", fail = "missing app LOG" }]
+
+[[check]]
+id = "ppc_fd_media"
+ppc_seconds = { powermac = 90 }
+spec = { path = "docs/decisions/ppc/PPC_FD_BOOT_DESIGN.md", section = "6. サイズと起動受入" }
+subsystem = "infra"
+level = "L1"
+sources = ["make:iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "build/ppc-fd-root.json", "assets/ppc-fd-netcd.cfg", "assets/ppc-fd-system.cfg"]
+environment = "linux-ppc-cross"
+arch = { ppc = ["powermac"] }
+needs = []
+expect = "配信ローダ全長・常駐量、CD と配信 ELF の一致、最小 root と常駐依存を確認"
+limits = "OF の実行、rshell と再起動は後段の起動試験で観測"
+gates = ["push", "main"]
+mutations = [
+    { id = "loader_tail_padding", config = "powermac", when = "after_build", replace = "build/ppc-install-boot.mk", old = "cp $< $@.tmp", new = "cp $< $@.tmp && truncate -s 131073 $@.tmp", fail = "loader exceeds 128 KiB delivery budget" },
+    { id = "missing_rshell_shell", config = "powermac", when = "after_build", replace = "build/out/ppc-powermac-fd/root-manifest.json", old = "/sys/shell.bin", new = "/sys/unused.bin", fail = "missing rescue dependency SYS/SHELL.BIN" }]
