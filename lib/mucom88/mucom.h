@@ -44,4 +44,21 @@ _Noreturn void mucom_abort(void);
 uint32_t mucom_voice_filename(const uint8_t *src, uint32_t len, uint8_t *dest, uint32_t cap);
 int32_t mucom_compile_bank(const uint8_t *src, uint32_t len, uint8_t *out, uint32_t cap,
                            mucom_diag diagnostic, uint8_t *zero, const uint8_t *bank);
+/* Caller owns info, aligned and disjoint from all other arguments. Initialize
+ * size to sizeof(*info) (or a larger allocation) and version to 1. Success
+ * fills this prefix, in native byte order. voices holds DEFVOICE entries
+ * (original number + 1) in first-use order, followed by zeros. Input and
+ * optional 8192-byte bank are borrowed only for this call. Optional tags points
+ * to tag_cap writable bytes, disjoint from all spans. Success returns the
+ * DATA size and sets tag_size to bytes written (zero if tags is NULL). */
+struct mucom_compile_info {
+    uint32_t size, version;
+    uint16_t jump_count, jump_line, channels, voice_count;
+    uint8_t voices[32];
+    uint32_t tag_size;
+    uint8_t pcm_name[512]; /* NUL-terminated explicit #pcm, empty if absent. */
+};
+int32_t mucom_compile_info(const uint8_t *src, uint32_t len, uint8_t *out, uint32_t cap,
+                           mucom_diag diagnostic, const uint8_t *bank, struct mucom_compile_info *info,
+                           uint8_t *tags, uint32_t tag_cap);
 #endif

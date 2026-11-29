@@ -7,6 +7,15 @@ __attribute__((section(".mucom_c"), used))
 const uint8_t layout[] = {sizeof(struct mucom_event), _Alignof(struct mucom_event),
     OFFSET(tick), OFFSET(cursor), OFFSET(bank), OFFSET(reg), OFFSET(value), OFFSET(reserved)};
 
+#define INFO(field) offsetof(struct mucom_compile_info, field)
+__attribute__((section(".mucom_info_c"), used))
+const uint16_t info_layout[] = {sizeof(struct mucom_compile_info), _Alignof(struct mucom_compile_info),
+    INFO(size), INFO(version), INFO(jump_count), INFO(jump_line), INFO(channels), INFO(voice_count),
+    INFO(voices), INFO(tag_size), INFO(pcm_name)};
+
+__asm__(".pushsection .rodata\nmetadata_mub: .incbin \"tests/support/fixtures/mucom88/metadata.mub\"\n.popsection");
+extern const uint8_t metadata_mub[288];
+
 extern int32_t mucom_play_empty(void *, uint32_t);
 static int diagnosed;
 static void diagnostic(int32_t code, uint32_t line, uint32_t byte)
@@ -156,6 +165,37 @@ void _start(void)
                                      NULL, options[i]) != 94 || memcmp(song, expected[i], 94))
             _exit(10);
     }
+
+    const uint8_t metadata_src[] = "#title test\r\nA @31s2cd\\=2,3\\Jd\r\nB @4c\r\n";
+    uint8_t mub[sizeof(metadata_mub)], tags[75];
+    temporary = 0;
+    if (mucom_compile_mub(metadata_src, sizeof(metadata_src)-1, "", tags, sizeof(tags),
+                          mub, sizeof(mub), NULL) != sizeof(mub) || memcmp(mub, metadata_mub, sizeof(mub)))
+        _exit(11);
+    if (mucom_compile_mub(metadata_src, sizeof(metadata_src)-1, "", tags, sizeof(tags)-1,
+                          mub, sizeof(mub), NULL) >= 0)
+        _exit(12);
+    struct mucom_compile_info info = { .size = sizeof(info)-1, .version = 1 };
+    if (mucom_compile_info(plain, sizeof(plain)-1, song, sizeof(song), NULL, NULL, &info, NULL, 0) >= 0)
+        _exit(13);
+    info.size++;
+    info.version++;
+    if (mucom_compile_info(plain, sizeof(plain)-1, song, sizeof(song), NULL, NULL, &info, NULL, 0) >= 0)
+        _exit(13);
+
+    const uint8_t pcm_src[] = "#pcm named.dat\nK c";
+    uint8_t embedded[512], pcm_tags[128];
+    tagged = 1;
+    bank_size = 65;
+    int total = mucom_compile_mub(pcm_src, sizeof(pcm_src)-1, NULL, pcm_tags, sizeof(pcm_tags),
+                                  embedded, sizeof(embedded), NULL);
+    if (total < 65 || total > (int)sizeof(embedded) || embedded[24] != 65 ||
+        embedded[20] + 256 * embedded[21] != total - 65 || memcmp(embedded + total - 65, fixture_bank, 65))
+        _exit(14);
+    tagged = 0;
+    if (mucom_compile_mub(pcm_src, sizeof(pcm_src)-1, NULL, pcm_tags, sizeof(pcm_tags),
+                          embedded, sizeof(embedded), NULL) >= 0)
+        _exit(15);
 
     struct mucom_event row;
     if (mucom_init(state, sizeof(state), note_data, 67) != 0)

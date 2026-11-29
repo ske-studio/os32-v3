@@ -13,7 +13,6 @@ struct Writer<'a> {
 impl Writer<'_> {
     fn emit(&mut self, bytes: &[u8]) -> Option<()> {
         let end = self.pos.checked_add(bytes.len())?;
-        u16::try_from(end).ok()?;
         self.data.get_mut(self.pos..end)?.copy_from_slice(bytes);
         self.pos = end;
         Some(())
@@ -144,9 +143,13 @@ const SSG: &[u8; 256] = include_bytes!("../ssg.dat");
 #[derive(Default)]
 struct Song<'a> {
     bank: &'a [u8],
+    jump_count: u16,
+    jump_line: u16,
     octave_memory: u8,
     volume_memory: u8,
-    last_tone: u8,
+    tones: [u8; 9],
+    previous_index: u8,
+    previous_volume: u8,
     last_count: u8,
     envelopes: [u8; 16],
     voices: [u8; 32], // DEFVOICE stores the number plus one, zero marks a free slot.
@@ -164,6 +167,8 @@ struct Part {
     repeats: [Repeat; 16],
     depth: usize,
     channel: usize,
+    key_on: u8,
+    basic_line: u16,
     total_ticks: u16,
     clock: u8,
     count: u8,
@@ -536,6 +541,23 @@ fn line_notes(mut line: BasicText, output: &mut Writer, part: &mut Part, song: &
                 output.emit(&[0xff, sub, required(&mut line).ok_or(pos)? as u8]).ok_or(pos)?;
             }
             b'#' => output.emit(&[0xf9, number(&mut line).map_err(|_| pos)?.unwrap_or(255) as u8]).ok_or(pos)?,
+            b's' => part.key_on = required(&mut line).ok_or(pos)? as u8,
+            b'\\' if line.consume(b'=') => {
+                let n = required(&mut line).ok_or(pos)? as u8;
+                if n >= 10 { return Err(pos) }
+                song.previous_index = n.saturating_sub(1);
+                if line.consume(b',') { song.previous_volume = required(&mut line).ok_or(pos)? as u8; }
+            }
+            b'\\' => {
+                let volume = song.previous_volume;
+                let tone = song.tones[usize::from(song.previous_index)];
+                output.emit(&[0xfb, volume.wrapping_neg(), song.last_count, tone, 0xfb, volume]).ok_or(pos)?;
+                part.total_ticks = part.total_ticks.wrapping_add(u16::from(song.last_count));
+            }
+            b'J' => {
+                song.jump_count = part.total_ticks;
+                song.jump_line = part.basic_line;
+            }
             b'|' => {}
             b':' => return Ok(LineEnd::Next),
             b'L' => output.offset(MU_TOP + 3 + part.channel * 4, MU_TOP),
@@ -581,14 +603,16 @@ fn line_notes(mut line: BasicText, output: &mut Writer, part: &mut Part, song: &
                 let tone = if letter == b'^' {
                     output.emit(&[0xfd]).ok_or(pos)?;
                     tied = true;
-                    song.last_tone
+                    song.tones[0]
                 } else {
                     pitch(part.octave, part.shifts[0].wrapping_add(part.shifts[1]) as i8, letter, &mut line).ok_or(pos)?
                 };
                 let pos = line.column();
                 let mut ticks = length(&mut line, part.clock, part.count).ok_or(pos)?;
+                ticks = ticks.wrapping_add(part.key_on);
+                part.key_on = part.key_on.wrapping_neg();
                 part.total_ticks = part.total_ticks.wrapping_add(u16::from(ticks));
-                if tied && tone == song.last_tone {
+                if tied && tone == song.tones[0] {
                     output.pos -= 3;
                     let (sum, carry) = ticks.overflowing_add(song.last_count);
                     ticks = sum;
@@ -597,7 +621,8 @@ fn line_notes(mut line: BasicText, output: &mut Writer, part: &mut Part, song: &
                         ticks = sum.wrapping_sub(127);
                     }
                 }
-                song.last_tone = tone;
+                song.tones.copy_within(..8, 1);
+                song.tones[0] = tone;
                 song.last_count = if ticks >= 128 { ticks - 127 } else { ticks };
                 if ticks >= 128 {
                     output.emit(&[127, tone, 0xfd, ticks - 127, tone])
@@ -629,41 +654,135 @@ fn tag_bytes(raw: &[u8]) -> Option<impl Iterator<Item = u8> + '_> {
 }
 
 pub fn voice_filename(source: &[u8], dest: &mut [u8]) -> usize {
+    filename(source, dest, b"#voice").unwrap_or(0)
+}
+
+fn filename(source: &[u8], dest: &mut [u8], tag: &[u8]) -> Option<usize> {
     let mut lines = Lines::new(source);
     while let Some((raw, _, _)) = lines.get_text_line() {
         let Some(mut bytes) = tag_bytes(raw) else { continue };
-        if !b"#voice".iter().all(|expected| bytes.next().is_some_and(|b| b.eq_ignore_ascii_case(expected)))
+        if !tag.iter().all(|expected| bytes.next().is_some_and(|b| b.eq_ignore_ascii_case(expected)))
             || !matches!(bytes.next(), Some(b' ' | b'\t')) { continue }
         let mut used = 0;
         while let Some(byte) = bytes.next() {
             if matches!(byte, b'\r' | b'\n') { break }
-            let Some(slot) = dest.get_mut(used) else { return 0 };
+            let Some(slot) = dest.get_mut(used) else { return None };
             *slot = if byte == b'\t' { b' ' } else { byte };
             used += 1;
             if character_size(byte) == 2 {
-                let (Some(slot), Some(trail)) = (dest.get_mut(used), bytes.next()) else { return 0 };
+                let (Some(slot), Some(trail)) = (dest.get_mut(used), bytes.next()) else { return None };
                 *slot = trail;
                 used += 1;
             }
         }
-        let Some(end) = dest.get_mut(used) else { return 0 };
+        let Some(end) = dest.get_mut(used) else { return None };
         *end = 0;
-        return used;
+        return Some(used);
     }
-    0
+    Some(0)
 }
 
-// Stage B emits the raw DATA payload. Stage C wraps it in MUB8.
+pub fn pcm_filename(source: &[u8], dest: &mut [u8]) -> Option<usize> {
+    filename(source, dest, b"#pcm")
+}
+
+// AddExtraInfo hashes the original C string, before preprocessing the lines.
+fn mml_md5(source: &[u8]) -> [u8; 16] {
+    const K: [u32; 64] = [
+        0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613, 0xfd469501,
+        0x698098d8, 0x8b44f7af, 0xffff5bb1, 0x895cd7be, 0x6b901122, 0xfd987193, 0xa679438e, 0x49b40821,
+        0xf61e2562, 0xc040b340, 0x265e5a51, 0xe9b6c7aa, 0xd62f105d, 0x02441453, 0xd8a1e681, 0xe7d3fbc8,
+        0x21e1cde6, 0xc33707d6, 0xf4d50d87, 0x455a14ed, 0xa9e3e905, 0xfcefa3f8, 0x676f02d9, 0x8d2a4c8a,
+        0xfffa3942, 0x8771f681, 0x6d9d6122, 0xfde5380c, 0xa4beea44, 0x4bdecfa9, 0xf6bb4b60, 0xbebfbc70,
+        0x289b7ec6, 0xeaa127fa, 0xd4ef3085, 0x04881d05, 0xd9d4d039, 0xe6db99e5, 0x1fa27cf8, 0xc4ac5665,
+        0xf4292244, 0x432aff97, 0xab9423a7, 0xfc93a039, 0x655b59c3, 0x8f0ccc92, 0xffeff47d, 0x85845dd1,
+        0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1, 0xf7537e82, 0xbd3af235, 0x2ad7d2bb, 0xeb86d391,
+    ];
+    const SHIFT: [[u32; 4]; 4] = [[7,12,17,22], [5,9,14,20], [4,11,16,23], [6,10,15,21]];
+    let mut hash = [0x67452301u32, 0xefcdab89, 0x98badcfe, 0x10325476];
+    let mut block = |bytes: &[u8]| {
+        let words: [u32; 16] = core::array::from_fn(|i| u32::from_le_bytes(bytes[4*i..4*i+4].try_into().unwrap()));
+        let [mut a, mut b, mut c, mut d] = hash;
+        for i in 0..64 {
+            let (f, g) = match i / 16 {
+                0 => ((b & c) | (!b & d), i),
+                1 => ((d & b) | (!d & c), (5*i+1) % 16),
+                2 => (b ^ c ^ d, (3*i+5) % 16),
+                _ => (c ^ (b | !d), (7*i) % 16),
+            };
+            let step = a.wrapping_add(f).wrapping_add(K[i]).wrapping_add(words[g]);
+            (a,b,c,d) = (d, b.wrapping_add(step.rotate_left(SHIFT[i/16][i%4])), b, c);
+        }
+        for (slot, value) in hash.iter_mut().zip([a,b,c,d]) { *slot = slot.wrapping_add(value); }
+    };
+    let mut chunks = source.chunks_exact(64);
+    for bytes in &mut chunks { block(bytes); }
+    let rest = chunks.remainder();
+    let mut tail = [0u8; 128];
+    tail[..rest.len()].copy_from_slice(rest);
+    tail[rest.len()] = 0x80;
+    let end = if rest.len() < 56 { 64 } else { 128 };
+    tail[end-8..end].copy_from_slice(&((source.len() as u64) * 8).to_le_bytes());
+    for bytes in tail[..end].chunks_exact(64) { block(bytes); }
+    core::array::from_fn(|i| hash[i/4].to_le_bytes()[i%4])
+}
+
+// ProcessHeader terminates its own list. SaveMusic appends a four-byte zero.
+pub fn write_tags(source: &[u8], dest: &mut [u8]) -> Option<usize> {
+    let mut lines = Lines::new(source);
+    let mut out = Writer { data: dest, pos: 0 };
+    while let Some((raw, _, _)) = lines.get_text_line() {
+        if let Some(bytes) = tag_bytes(raw) {
+            for byte in bytes { out.emit(&[byte])?; }
+        }
+    }
+    out.emit(b"\0#mucver 1.7d\r\n#mmlhash ")?;
+    let end = source.iter().position(|&b| b == 0).unwrap_or(source.len());
+    let digits = b"0123456789abcdef";
+    for byte in mml_md5(&source[..end]) {
+        out.emit(&[digits[usize::from(byte >> 4)], digits[usize::from(byte & 15)]])?;
+    }
+    out.emit(b"\r\n\0\0\0\0")?;
+    Some(out.pos)
+}
+
+#[repr(C)]
+pub struct CompileInfo {
+    pub size: u32,
+    pub version: u32,
+    pub jump_count: u16,
+    pub jump_line: u16,
+    pub channels: u16,
+    pub voice_count: u16,
+    pub voices: [u8; 32],
+    pub tag_size: u32,
+    pub pcm_name: [u8; 512],
+}
+
+impl Default for CompileInfo {
+    fn default() -> Self {
+        Self { size: 0, version: 0, jump_count: 0, jump_line: 0, channels: 0, voice_count: 0,
+               voices: [0; 32], tag_size: 0, pcm_name: [0; 512] }
+    }
+}
+
+#[cfg(test)]
 pub fn compile(source: &[u8], dest: &mut [u8], used_voice_zero: &mut bool, bank: &[u8; 8192]) -> Result<usize, Location> {
+    compile_info(source, dest, used_voice_zero, bank, &mut CompileInfo::default())
+}
+
+pub fn compile_info(source: &[u8], dest: &mut [u8], used_voice_zero: &mut bool, bank: &[u8; 8192],
+                    info: &mut CompileInfo) -> Result<usize, Location> {
     if source.is_empty() { return Err((1, 1)) }
     let capacity = (1, 1);
-    let mut out = Writer { data: dest, pos: 0 };
+    let capacity_bytes = dest.len().min(u16::MAX as usize);
+    let mut out = Writer { data: &mut dest[..capacity_bytes], pos: 0 };
     out.emit(&[0; HEADER]).ok_or(capacity)?;
-    let mut song = Song { bank, ..Song::default() };
+    let mut song = Song { bank, previous_index: 1, ..Song::default() };
     for channel in 0..CHANNELS {
         let mut part = Part {
             repeats: [Repeat::default(); 16], depth: 0,
-            channel, total_ticks: 0, clock: 128, count: 24, octave: 5, volume_offset: 0, shifts: [0; 2],
+            channel, key_on: 0, basic_line: 0, total_ticks: 0, clock: 128, count: 24, octave: 5, volume_offset: 0, shifts: [0; 2],
         };
         out.offset(MU_TOP + 1 + channel * 4, MU_TOP);
         let mut lines = Lines::new(source);
@@ -674,6 +793,7 @@ pub fn compile(source: &[u8], dest: &mut [u8], used_voice_zero: &mut bool, bank:
             // FMCOMP starts at the second byte and scans for 20h, even past
             // the record terminator. Continue this channel after the consumed line.
             let part_address = line.address;
+            part.basic_line = u16::from_le_bytes([line.header[2], line.header[3]]);
             let end = loop {
                 if line.text.any(|byte| byte == b' ') {
                     break line_notes(line.text, &mut out, &mut part, &mut song)
@@ -714,6 +834,11 @@ pub fn compile(source: &[u8], dest: &mut [u8], used_voice_zero: &mut bool, bank:
     }
     out.offset(3, 0);
     out.emit(&[0]).ok_or(capacity)?;
+    info.channels = CHANNELS as u16;
+    info.voice_count = used as u16;
+    info.voices = song.voices;
+    info.jump_count = song.jump_count;
+    info.jump_line = song.jump_line;
     Ok(out.pos)
 }
 

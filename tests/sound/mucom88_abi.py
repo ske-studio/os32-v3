@@ -31,17 +31,19 @@ def verify(config):
         run(tool + "gcc", "-Os", "-I.", "-nostdlib", "-static", "-ffreestanding",
             *(["-march=i386"] if pc else ["-mcpu=750", "-msdata=none"]),
             "-ffunction-sections", "-Wl,--gc-sections,-e,_start,-u,mucom_abort",
-            "-Wl,-u,layout,-u,MUCOM_RUST_LAYOUT,-z,noexecstack",
+            "-Wl,-u,layout,-u,MUCOM_RUST_LAYOUT,-u,info_layout,-u,MUCOM_INFO_LAYOUT,-z,noexecstack",
             "tests/support/fixtures/mucom88/probe.c", cli / "compile.c", cli / "play.c",
             out / target / "release/libmucom88.a", "-lgcc", "-o", elf)
         if subprocess.check_output([tool + "nm", "-u", elf]).strip():
             raise Failure("unresolved runtime")
         symbols = {line.split()[-1] for line in subprocess.check_output(
             [tool + "nm", "--defined-only", elf], text=True).splitlines()}
-        if not {"mucom_voice_filename", "mucom_compile_bank"} <= symbols:
+        if not {"mucom_voice_filename", "mucom_compile_bank", "mucom_compile_info", "mucom_compile_mub"} <= symbols:
             raise Failure("missing voice ABI in final ELF")
-        for name in ("c", "rust"):
+        for name in ("c", "rust", "info_c", "info_rust"):
             run(tool + "objcopy", "--dump-section", f".mucom_{name}={out / name}", elf)
+        if (out / "info_c").read_bytes() != (out / "info_rust").read_bytes():
+            raise Failure("compile info layout mismatch")
         layout = (out / "c").read_bytes()
         if len(layout) != 8 or layout != (out / "rust").read_bytes():
             raise Failure("event layout mismatch")

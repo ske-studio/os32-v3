@@ -98,6 +98,56 @@ pub unsafe extern "C" fn mucom_compile_with_voices(src: *const u8, len: u32, out
 #[no_mangle]
 pub unsafe extern "C" fn mucom_compile_bank(src: *const u8, len: u32, out: *mut u8, cap: u32,
                                        diag: Option<extern "C" fn(i32, u32, u32)>, zero: *mut u8, bank: *const [u8; 8192]) -> i32 {
+    compile_bank(src, len, out, cap, diag, zero, bank, &mut CompileInfo::default())
+}
+
+use crate::compiler::CompileInfo;
+
+#[cfg(feature = "layout-test")]
+#[no_mangle]
+#[link_section = ".mucom_info_rust"]
+pub static MUCOM_INFO_LAYOUT: [u16; 11] = {
+    use core::mem::offset_of;
+    [size_of::<CompileInfo>() as u16, align_of::<CompileInfo>() as u16,
+     offset_of!(CompileInfo, size) as u16, offset_of!(CompileInfo, version) as u16,
+     offset_of!(CompileInfo, jump_count) as u16, offset_of!(CompileInfo, jump_line) as u16,
+     offset_of!(CompileInfo, channels) as u16, offset_of!(CompileInfo, voice_count) as u16,
+     offset_of!(CompileInfo, voices) as u16, offset_of!(CompileInfo, tag_size) as u16,
+     offset_of!(CompileInfo, pcm_name) as u16]
+};
+
+#[no_mangle]
+pub unsafe extern "C" fn mucom_compile_info(src: *const u8, len: u32, out: *mut u8, cap: u32,
+    diag: Option<extern "C" fn(i32, u32, u32)>, bank: *const [u8; 8192], info: *mut CompileInfo,
+    tags: *mut u8, tag_cap: u32) -> i32 {
+    if info.is_null() || !info.is_aligned() || core::ptr::addr_of!((*info).size).read() < size_of::<CompileInfo>() as u32
+        || core::ptr::addr_of!((*info).version).read() != 1 {
+        if let Some(report) = diag { report(-1, 1, 1); }
+        return -1;
+    }
+    let mut result = CompileInfo { size: (*info).size, version: 1, ..Default::default() };
+    let n = compile_bank(src, len, out, cap, diag, core::ptr::null_mut(), bank, &mut result);
+    if n >= 0 {
+        let source = core::slice::from_raw_parts(src, len as usize);
+        if crate::compiler::pcm_filename(source, &mut result.pcm_name).is_none() {
+            if let Some(report) = diag { report(-1, 1, 1); }
+            return -1;
+        }
+        if !tags.is_null() {
+            if tag_cap as usize > isize::MAX as usize { return -1; }
+            // The caller may provide uninitialized storage.
+            core::ptr::write_bytes(tags, 0, tag_cap as usize);
+            let Some(size) = crate::compiler::write_tags(source, core::slice::from_raw_parts_mut(tags, tag_cap as usize))
+                else { if let Some(report) = diag { report(-1, 1, 1); } return -1; };
+            result.tag_size = size as u32;
+        }
+        info.write(result);
+    }
+    n
+}
+
+unsafe fn compile_bank(src: *const u8, len: u32, out: *mut u8, cap: u32,
+    diag: Option<extern "C" fn(i32, u32, u32)>, zero: *mut u8, bank: *const [u8; 8192], info: &mut CompileInfo) -> i32 {
     let mut used_voice_zero = false;
     let valid_span = |ptr: *const u8, size: u32| {
         !ptr.is_null() && size as usize <= isize::MAX as usize
@@ -109,8 +159,8 @@ pub unsafe extern "C" fn mucom_compile_bank(src: *const u8, len: u32, out: *mut 
         // DATA offsets are 16-bit. C may supply uninitialized storage.
         let capacity = cap.min(u16::MAX as u32) as usize;
         core::ptr::write_bytes(out, 0, capacity);
-        crate::compiler::compile(core::slice::from_raw_parts(src, len as usize),
-                                 core::slice::from_raw_parts_mut(out, capacity), &mut used_voice_zero, bank.as_ref().unwrap_or(crate::compiler::VOICES))
+        crate::compiler::compile_info(core::slice::from_raw_parts(src, len as usize),
+                                 core::slice::from_raw_parts_mut(out, capacity), &mut used_voice_zero, bank.as_ref().unwrap_or(crate::compiler::VOICES), info)
     };
     match result {
         Ok(size) => {
