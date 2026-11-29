@@ -14,6 +14,8 @@ int32_t mucom_play_empty(void *state, uint32_t size)
 #include <string.h>
 #include <stdio.h>
 #include <strings.h>
+#include <unistd.h>
+#include <fcntl.h>
 
 int mucom_load_song(const char *, int, KernelAPI *, uint8_t **, uint32_t *);
 
@@ -55,7 +57,8 @@ static int send_tick(struct player *p, int stopping)
         for (int i = 0; i < n; ++i) {
             struct mucom_event r = rows[i];
             writes[i] = (SND2_RegW){r.bank, r.reg, r.value, 0};
-            if (r.bank == 1 && r.reg == 0 && (r.value & 0x80)) {
+            if (r.bank == 1 && r.reg == 0 && (r.value & 0x80) &&
+                !(p->capabilities & SND2_CHF_ADPCM)) {
                 puts("mucom: hardware lacks ADPCM RAM");
                 return -1;
             }
@@ -139,6 +142,83 @@ close:
     return rc;
 }
 
+static int upload_chunk(struct player *p, const SND2_RegW *rows, unsigned n)
+{
+    while (n) {
+        uint64_t now;
+        if (clock_us(p->api, &now)) return -1;
+        int sent = sndl_chip_write(p->chip, rows, n, (u32)now);
+        if (sent <= 0 || (unsigned)sent > n) return -1;
+        int status;
+        do status = sndl_chip_read(p->chip, 1, 1, 0); while (status == OS32_ERR_AGAIN);
+        if (status < 0) return -1;
+        rows += sent;
+        n -= sent;
+    }
+    return 0;
+}
+
+static int upload_pcm(struct player *p, const uint8_t *data, unsigned size)
+{
+    static const SND2_RegW setup[] = {
+        {1,0,1,0}, {1,1,0,0}, {1,2,0,0}, {1,3,0,0}, {1,4,255,0},
+        {1,5,255,0}, {1,12,255,0}, {1,13,255,0}, {1,0,0x60,0}
+    };
+    SND2_RegW rows[64];
+    int rc = upload_chunk(p, setup, sizeof(setup)/sizeof(setup[0]));
+    while (!rc && size) {
+        unsigned count = size < 64 ? size : 64;
+        for (unsigned i = 0; i < count; ++i)
+            rows[i] = (SND2_RegW){1,8,*data++,0};
+        rc = upload_chunk(p, rows, count);
+        size -= count;
+    }
+    int stop = upload_chunk(p, setup, 1);
+    return rc || stop;
+}
+
+static int read_sample(void *file, uint32_t pos, void *dst, uint32_t size)
+{
+    int fd = *(int *)file;
+    if (lseek(fd, pos, SEEK_SET) < 0) return -1;
+    unsigned used = 0;
+    while (used < size) {
+        int n = read(fd, (char *)dst + used, size - used);
+        if (n <= 0) return -1;
+        used += n;
+    }
+    return used;
+}
+
+#define RHYTHM_DIR "/sys/share/mucom88/rhythm/2608_"
+static int open_rhythm(struct player *p, SNDL_ChipReq *req, SNDL_ChipGot *got)
+{
+    static const char *const paths[] = {
+        RHYTHM_DIR "BD.WAV", RHYTHM_DIR "SD.WAV", RHYTHM_DIR "TOP.WAV",
+        RHYTHM_DIR "HH.WAV", RHYTHM_DIR "TOM.WAV", RHYTHM_DIR "RIM.WAV"
+    };
+    int fd[6], bad = -1, rc = -1;
+    SNDL_Sample files[6];
+    unsigned opened = 0;
+    while (opened < 6) {
+        unsigned i = opened;
+        fd[i] = open(paths[i], O_RDONLY);
+        if (fd[i] < 0) {
+            printf("mucom: missing rhythm sample: %s\n", paths[i]);
+            goto done;
+        }
+        ++opened;
+        long length = lseek(fd[i], 0, SEEK_END);
+        if (length < 0) { bad = i; goto done; }
+        files[i] = (SNDL_Sample){&fd[i], length, read_sample};
+    }
+    rc = sndl_chip_open_rhythm(req, &p->chip, got, files, &bad);
+done:
+    while (opened) close(fd[--opened]);
+    if (rc && bad >= 0 && bad < 6) printf("mucom: invalid rhythm WAV: %s\n", paths[bad]);
+    return rc;
+}
+
 static int play_mub(uint8_t *m, uint32_t len, KernelAPI *api)
 {
     if (len < 80 || memcmp(m, "MUB8", 4) || m[34] != 1 || m[35] != 2 ||
@@ -170,8 +250,8 @@ static int play_mub(uint8_t *m, uint32_t len, KernelAPI *api)
     for (unsigned ch = 0; ch < 11; ++ch) {
         unsigned pos = le16(top+1+4*ch);
         if (pos >= size-5) return 1;
-        if (top[pos] && ch == 10) { puts("mucom: hardware lacks ADPCM RAM"); return 1; }
     }
+    int adpcm = top[le16(top+41)] != 0;
     int rhythm = top[le16(top+25)] != 0;
     struct player p = {.api = api};
     p.state = malloc(mucom_state_size());
@@ -179,15 +259,26 @@ static int play_mub(uint8_t *m, uint32_t len, KernelAPI *api)
     if (!p.state || mucom_init(p.state, mucom_state_size(), m+offset, size)) goto done;
     SNDL_ChipReq req = {.size=sizeof(req), .chip=SND2_CHIP_OPNA, .fm_ch=6,
                         .ssg_ch=3, .banks=2, .pol={SNDL_POL_SOFT,SNDL_POL_FAIL,SNDL_POL_END}};
-    req.need = SND2_CHF_TIMER | (rhythm ? SND2_CHF_RHYTHM : 0);
-    SNDL_ChipGot got = {0};
-    if (sndl_init(api) || sndl_chip_open(&req, &p.chip, &got)) {
-        puts(rhythm ? "mucom: missing rhythm sample: /sys/share/mucom88/rhythm/2608_BD.WAV"
-                    : "mucom: sound component unavailable");
+    struct mucom_pcm_voice voices[32];
+    if (adpcm && (!pcm_size || mucom_pcm_table(m+pcm, pcm_size, voices) ||
+                  mucom_set_pcm(p.state, voices))) {
+        puts("mucom: invalid or missing PCM table");
         goto done;
+    }
+    req.need = (adpcm ? SND2_CHF_ADPCM : 0) | SND2_CHF_TIMER | (rhythm ? SND2_CHF_RHYTHM : 0);
+    SNDL_ChipGot got = {0};
+    if (sndl_init(api)) goto done;
+    if (sndl_chip_open(&req, &p.chip, &got)) {
+        if (!rhythm) { puts("mucom: sound component unavailable"); goto done; }
+        if (open_rhythm(&p, &req, &got)) goto done;
     }
     p.capabilities = got.flags;
     p.soft = got.backend == SNDL_SOFT;
+    if (adpcm && upload_pcm(&p, m+pcm+1024, pcm_size-1024)) {
+        if (p.soft) sndl_frame_close(p.chip, SND2_CLOSE_ABORT);
+        else sndl_chip_close(p.chip);
+        goto done;
+    }
     rc = perform(&p) != 0;
 done:
     free(p.state);

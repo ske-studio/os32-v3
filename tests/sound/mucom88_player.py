@@ -30,7 +30,8 @@ def verify(config):
         run(*flags, "-DMUCOM_PLAYER", "-DMUCOM_COMMAND", "-c", cli/"compile.c", "-o", out/"input.o")
         run(*flags, "-DMUCOM_PLAYER", "-Dmain=player_main", "-c", cli/"play.c", "-o", out/"play.o")
         player = out/"player"
-        run(*flags, "-Wl,--gc-sections", fixtures/"player_host.c", out/"input.o", out/"play.o",
+        run(*flags, "-Wl,--gc-sections", "-Wl,--wrap=open,--wrap=sndl_frame_write,--wrap=sndl_frame_window,--wrap=sndl_frame_commit", "-ffunction-sections", "-I.",
+            "userland/lib/snd/fmvoice.c", fixtures/"player_host.c", out/"input.o", out/"play.o",
             out/"release/libmucom88.a", "-o", player)
         parent = out/"mucom"
         run(*flags, "-DMUCOM_COMMAND", "-Dmain=command_main",
@@ -59,6 +60,34 @@ def verify(config):
                 expected.append(f"row {frame} {bank} {reg} {val}")
             if [line for line in lines if line.startswith("row ")] != expected:
                 raise Failure("sample register frames")
+        rhythm_dir = out/"rhythm"
+        run(sys.executable, "tools/mucom_rhythm.py", rhythm_dir)
+        drums = ["2608_" + key + ".WAV" for key in ("BD", "SD", "TOP", "HH", "TOM", "RIM")]
+        env = {**os.environ, "RHYTHM_FIXTURE": str(rhythm_dir), "EMPTY_WINDOW": "1"}
+        song = Path("lib/mucom88/sampl1.muc")
+        for drum in drums:
+            wav = rhythm_dir/drum
+            guest = "/sys/share/mucom88/rhythm/" + drum
+            original = wav.read_bytes()
+            if original != (Path("lib/mucom88/rhythm")/drum).read_bytes() or guest not in normal:
+                raise Failure("rhythm package bytes")
+            wav.unlink()
+            for fault in ("missing rhythm sample", "invalid rhythm WAV"):
+                proc = subprocess.run([player, song, "20"], env=env, capture_output=True, text=True)
+                if proc.returncode != 1 or f"mucom: {fault}: {guest}" not in proc.stdout.splitlines():
+                    raise Failure("rhythm file diagnostic")
+                wav.write_bytes(original[:22] + b"\x02\x00" + original[24:])
+            wav.write_bytes(original)
+        lines = subprocess.check_output([player, song, "140"], env=env, text=True).splitlines()
+        sizes = [f"sample {i} {((rhythm_dir/d).stat().st_size-44)//2}" for i, d in enumerate(drums)]
+        if [s for s in lines if s.startswith("sample ")] != sizes:
+            raise Failure("rhythm channel order")
+        actual = [tuple(map(int,s.split()[2:])) for s in lines if s.startswith("row ")]
+        reference = list(struct.iter_unpack("<IBBB", (fixtures/"reference/sampl1.rows").read_bytes()))
+        if (not any(b == 1 and r == 0 and v & 128 for b,r,v in actual) or
+            not any(b == 0 and r == 16 and 0 < v < 64 for b,r,v in actual) or
+            actual != [row[1:] for row in reference[:len(actual)]]):
+            raise Failure("sampl1 rhythm and PCM rows")
         # The timing reference writes B=180 on tick 1, then B=210 on tick 31.
         # Each write follows the restart on that tick. The new period is
         # latched by the next restart, one interval later.

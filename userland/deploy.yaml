@@ -23,6 +23,27 @@ filesystem:
     - host: build/out/mucom-build/mucomplay.bin
       guest: /bin/mucomplay.bin
       tags: [programs]
+    - host: lib/mucom88/mucompcm.bin
+      guest: /sys/share/mucom88/mucompcm.bin
+      tags: [data]
+    - host: lib/mucom88/rhythm/2608_BD.WAV
+      guest: /sys/share/mucom88/rhythm/2608_BD.WAV
+      tags: [data]
+    - host: lib/mucom88/rhythm/2608_HH.WAV
+      guest: /sys/share/mucom88/rhythm/2608_HH.WAV
+      tags: [data]
+    - host: lib/mucom88/rhythm/2608_RIM.WAV
+      guest: /sys/share/mucom88/rhythm/2608_RIM.WAV
+      tags: [data]
+    - host: lib/mucom88/rhythm/2608_SD.WAV
+      guest: /sys/share/mucom88/rhythm/2608_SD.WAV
+      tags: [data]
+    - host: lib/mucom88/rhythm/2608_TOM.WAV
+      guest: /sys/share/mucom88/rhythm/2608_TOM.WAV
+      tags: [data]
+    - host: lib/mucom88/rhythm/2608_TOP.WAV
+      guest: /sys/share/mucom88/rhythm/2608_TOP.WAV
+      tags: [data]
     - host: lib/mucom88/voice.dat
       guest: /sys/share/mucom88/voice.dat
       tags: [data]
