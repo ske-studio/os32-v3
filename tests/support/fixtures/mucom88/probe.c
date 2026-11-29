@@ -92,11 +92,18 @@ _Noreturn void _exit(int rc)
     __builtin_unreachable();
 }
 
+/* Link the captured raw DATA into this freestanding probe on both CPUs. */
+__asm__(".pushsection .rodata\n"
+        "note_data: .incbin \"tests/support/fixtures/mucom88/reference/note.data\"\n"
+        ".popsection");
+extern const uint8_t note_data[];
+
 void _start(void)
 {
-    _Alignas(16) uint8_t state[64];
+    static _Alignas(16) uint8_t state[65536 + 2048];
     if (mucom_state_size() > sizeof(state) || mucom_state_align() > 16 ||
         mucom_play_empty(state, sizeof(state)) != 0 ||
+        mucom_stop(state, NULL, 0) != 0 ||
         mucom_compile_input(NULL, 0, NULL, 0, diagnostic) != MUCOM_INVALID || !diagnosed)
         _exit(1);
     uint8_t data[67];
@@ -149,5 +156,21 @@ void _start(void)
                                      NULL, options[i]) != 94 || memcmp(song, expected[i], 94))
             _exit(10);
     }
+
+    struct mucom_event row;
+    if (mucom_init(state, sizeof(state), note_data, 67) != 0)
+        _exit(2);
+    for (unsigned i = 0; i < 37; i++)
+        if (mucom_next(state, 0, &row, 1) != 1 || row.cursor != i || row.tick != 0)
+            _exit(3);
+    if (mucom_next(state, 1, NULL, 0) != MUCOM_PENDING ||
+        mucom_stop(state, NULL, 0) != MUCOM_PENDING)
+        _exit(4);
+    for (unsigned i = 0; i < 10; i++)
+        if (mucom_stop(state, &row, 1) != 1 || row.tick != 0 || row.cursor != 37 + i ||
+            row.bank || row.reg != (i < 7 ? 0x28 : i + 1) || row.value != (i < 7 ? i : 0))
+            _exit(5);
+    if (mucom_stop(state, NULL, 0) != 0)
+        _exit(6);
     _exit(0);
 }

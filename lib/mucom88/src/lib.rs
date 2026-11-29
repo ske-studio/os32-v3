@@ -1,5 +1,6 @@
 #![no_std]
 
+mod driver;
 mod ffi;
 mod compiler;
 
