@@ -481,7 +481,7 @@ NP21/W の停止が要る ([D1])。停止できるならこちらで一式を入
 | **ブートセクタ** | `make deploy-boot` | `boot/loader_hdd.bin` を NHD のブート領域 (LBA 2〜17) へ。ローダを変えたときだけ | **必要** |
 
 起動 FD 2 種は `make all` で生成だけ行い、`NP21W_DIR` へのコピーは `make deploy-fd` で明示する。
-U3 の予行・実機更新の準備は `make deploy-u3 HOSTDRV_DIR=<配備元の根>` を使う。1 回の make 呼出しで FD → HostDrv の順に同じ build を配り、HostDrv の書込み前に期待表を生成する。`make deploy` → `make deploy-fd` を別々に呼ぶとカーネルが再生成され、FD と HostDrv は別 build になる。
+U3 の予行・実機更新の準備は `make deploy-u3 HOSTDRV_DIR=<空の作業根>` を使う — 配信中の木に直接配備しない。配備の後は同じ回の `deploy-set.json` で検査して公開する (下の「世代の準備」の手順、`tools/prepare_hostdrv_tree.py`、U43)。1 回の make 呼出しで FD → HostDrv の順に同じ build を配り、HostDrv の書込み前に期待表を生成する。`make deploy` → `make deploy-fd` を別々に呼ぶとカーネルが再生成され、FD と HostDrv は別 build になる。
 
 - **NHD への書き込みは NP21/W を止めてから** ([D1])。停止 → 配備 → 起動の順。
   `emu_pause`、breakpoint 停止、HTTP 無応答はプロセス終了の証拠にならない。
