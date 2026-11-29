@@ -7,6 +7,9 @@ static FmVoice voice;
 static uint32_t pool[4096];
 static unsigned used, quota, level, mode, elapsed, ticks, writes;
 enum { NORMAL, STALLED, ESCAPE, SLOW_WRITE };
+static void *blocks[sizeof pool / sizeof pool[0]];
+static unsigned live, rendered;
+static uint64_t origin;
 static unsigned timer_a, drain_case, caller_turn;
 static unsigned played, accepted, capacity, batch, step_ms, stop_mode, closed, running;
 static uint64_t us;
@@ -17,11 +20,36 @@ static void *event_alloc(uint32_t bytes)
     unsigned words = (bytes + 3) / 4;
     if (words > quota-used) return 0;
     used += words;
-    return &pool[used-words];
+    void *block = &pool[used-words];
+    blocks[live++] = block;
+    return block;
 }
-static void release(void *p) {}
+static void release(void *p)
+{
+    if (p == &voice) return; /* The fixture supplies the voice itself. */
+    for (unsigned i = 0; i < live; ++i) {
+        if (blocks[i] == p) {
+            blocks[i] = blocks[--live];
+            return;
+        }
+    }
+    check(0, "invalid frame storage release");
+}
+static void check_storage(void)
+{
+    check(live == (voice.rows != 0) && (!live || blocks[0] == voice.rows),
+          "live frame storage");
+}
 int opna_write(void *state, unsigned reg, unsigned val)
 {
+    static const unsigned timer_regs[] = {0x24, 0x25, 0x27};
+    static const unsigned timer_vals[] = {255, 3, 0x81};
+    unsigned expected_reg = writes < 3 ? timer_regs[writes] : writes == 257 ? 0x27 : 0;
+    unsigned expected_val = writes < 3 ? timer_vals[writes] : writes < 256 ? writes :
+                            writes == 256 ? 77 : 0;
+    uint64_t frame = origin + rendered / (44100 / rate);
+    check(writes < 259 && frame == origin + (writes < 257 ? 44 : 513) &&
+          reg == expected_reg && val == expected_val, "applied frame register sequence");
     if (reg == 0x24) timer_a = (timer_a & 3) | (val << 2);
     else if (reg == 0x25) timer_a = (timer_a & ~3U) | (val & 3);
     else if (reg == 0x27) mode = val;
@@ -38,6 +66,7 @@ int opna_count(void *state, unsigned delta, unsigned *irq)
 int opna_render(void *state, unsigned char *out, unsigned frames)
 {
     check(frames == 1, "render stride");
+    ++rendered;
     out[0] = level;
     out[1] = mode;
     out[2] = ticks;
@@ -102,13 +131,13 @@ static void song(unsigned interval, unsigned room, unsigned short_write, int abo
     voice = (FmVoice){.mem={event_alloc, release}};
     slots[0] = (Chip){.id=1,.fm=&voice};
     rate=output_rate; refs=1; written=sent=buffered=accepted=played=0;
-    closed=used=timer_a=elapsed=mode=level=ticks=writes=running=0;
+    rendered=closed=used=timer_a=elapsed=mode=level=ticks=writes=running=0;
     capacity=0; batch=short_write; step_ms=interval; quota=4096;
     us=UINT32_MAX-1000; stop_mode=abort ? SND2_CLOSE_ABORT : SND2_CLOSE_DRAIN;
     uint64_t f,e;
     u32 hz;
     check(!sndl_frame_window(1,&f,&e,&hz) && !f && !e && hz==output_rate, "full queue");
-    uint64_t origin = interval == 10 ? UINT32_MAX-30ULL : 0;
+    origin = interval == 10 ? UINT32_MAX-30ULL : 0;
     voice.first=voice.limit=origin;
     capacity=room;
     for (unsigned turn=0; turn<200; ++turn) {
@@ -120,13 +149,19 @@ static void song(unsigned interval, unsigned room, unsigned short_write, int abo
         if (f<=44 && e>44) {
             SND2_RegW row[256] = {{0,0x24,255},{0,0x25,3},{0,0x27,0x81}};
             for (unsigned i=3;i<256;++i) row[i].val=i;
+            quota=0;
+            check(sndl_frame_write(1,row,256,origin+44)==NOSPC && !voice.row_count &&
+                  !voice.rows && !live, "initial register allocation");
             quota=256;
             int n=sndl_frame_write(1,row,256,origin+44);
             check(n>0 && n<256, "short register count");
+            check_storage();
             quota=4096;
             check(sndl_frame_write(1,row+n,256-n,origin+44)==256-n,"register suffix");
+            check_storage();
             row[0]=(SND2_RegW){.val=77};
             check(sndl_frame_write(1,row,1,origin+44)==1 && !writes, "same frame supply");
+            check_storage();
         }
         if (f<=513 && e>513) {
             if (f>44) quota=used; /* A consumed window supplies storage. */
@@ -139,7 +174,10 @@ static void song(unsigned interval, unsigned room, unsigned short_write, int abo
             check(sndl_frame_write(1,&future,1,origin+e-1)==1, "pending stop event");
             break;
         }
+        FrameEvent *storage = voice.rows;
         check(!sndl_frame_commit(1,origin+e),"commit");
+        check_storage();
+        check(voice.rows == storage, "commit retained storage");
         if (e==514 || (abort==2 && sent<buffered)) break;
     }
     unsigned how = stop_mode;
@@ -162,6 +200,7 @@ static void song(unsigned interval, unsigned room, unsigned short_write, int abo
         }
     }
     check(rc == (drain_case == STALLED ? OS32_ERR_TIMEOUT : 0), "drain result");
+    check(!live, "frame storage after close");
     check(closed && !refs && !sndl_frame_owner,"close");
     check((abort || abort_drain) ? accepted==played : (played==514 && writes==259), "end frame");
 }

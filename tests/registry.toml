@@ -3026,12 +3026,14 @@ sources = ["userland/lib/snd", "sdk/sndl/stub.c", "sdk/include/os32/sndl.h", "sd
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "44 フレーム目の同時刻書込み・タイマ・部分提出・曲末の停滞と中断を PCM と終了位置で照合。実 OPNA の CSM 出力と stub の表長 19〜23 を照合"
+expect = "初回確保失敗と再試行・拡張後の生存区画・44 フレーム目の全 257 行の反映順を照合。タイマ・部分提出・曲末の停滞と中断を PCM と終了位置で照合。実 OPNA の CSM 出力と stub の表長 19〜23 を照合"
 limits = "装置はモデル。実音は後段のゲスト受入"
 gates = ["push", "main"]
 mutations = [
+ { id = "swap_grown_rows", config = "pc98", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "__builtin_memcpy(rows, v->rows, v->row_count * sizeof *rows);", new = "__builtin_memcpy(rows, v->rows, v->row_count * sizeof *rows); if (v->row_count == 128) { FrameEvent t = rows[64]; rows[64] = rows[65]; rows[65] = t; }", fail = "applied frame register sequence" },
+ { id = "leak_old_rows", config = "pc98", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "        v->mem.release(v->rows);", new = "        /* old storage leaked */", fail = "live frame storage" },
  { id = "forget_frame_capacity", config = "pc98", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "v->row_count = 0;\n    v->first", new = "v->row_count = v->row_capacity = 0;\n    v->first", fail = "final silence" },
- { id = "early_frame_write", config = "pc98", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "v->rows[row].at == i", new = "v->rows[row].at <= i+1", fail = "frame PCM position" },
+ { id = "early_frame_write", config = "pc98", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "v->rows[row].at == i", new = "v->rows[row].at <= i+1", fail = "applied frame register sequence" },
  { id = "keep_stop_events", config = "pc98", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "if (abort) {", new = "if (0) {", fail = "stop queued events" },
  { id = "publish_after_stop", config = "pc98", when = "after_build", replace = "userland/lib/snd/pump.c", old = "if (how == SND2_CLOSE_ABORT) sndl_frame_buffered(0);", new = "(void)how;", fail = "stop submitted suffix" },
  { id = "discard_drain_suffix", config = "pc98", when = "after_build", replace = "userland/lib/snd/pump.c", old = "if (how == SND2_CLOSE_ABORT) sndl_frame_buffered(0);", new = "sndl_frame_buffered(0);", fail = "end frame" },

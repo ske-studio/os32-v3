@@ -111,9 +111,10 @@ static void render_notes(struct player *p, unsigned parts)
     check(!sndl_chip_open_rhythm(&req, &p->chip, &got, files, &bad) &&
           got.backend == SNDL_SOFT && (got.flags & req.need) == req.need, "sampl1 chip setup");
     FmVoice *v = sndl_frame_voice(p->chip);
-    v->mem.alloc = take;
+    FmvMemory frame_mem = v->mem;
+    v->mem = (FmvMemory){take, release};
     check(!upload_pcm(p, pcm_bank+1024, pcm_bank_end-pcm_bank-1024), "sampl1 PCM upload");
-    v->mem.alloc = wave_alloc;
+    v->mem = frame_mem;
     const unsigned char *r = ref_rows;
     sndl_frame_owner = p->chip;
     v->frame_rate = 44100;
