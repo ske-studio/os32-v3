@@ -177,7 +177,7 @@
 |VEOF / ICANON|Mac EOT(04)、PC98 SUB(1a)+Enterを利用側でEOF相当へ。非canonical/BYTE_INPUTはbyte。入力内容と空行条件は編集側が判定|
 |LINE_EDIT / RUNNING / BYTE_INPUT|既定は順にISIG=1,ICANON=1 / ISIG=1,ICANON=0 / ISIG=0,ICANON=0。RUNNINGのcanonical入力はアプリが明示指定。シェル編集と実行中断の配送先を追加区別する|
 
-- **F3 PM 推奨 (ユーザーに提示済み、反論なし)**: PC98 RUNNINGはCtrl+C/裸STOPで実行中アプリを止める。ただしIME変換中は両方ともIMEへ先に渡し、取消の一打を中断へ再投入しない。MacはOS X TerminalのCtrl+C/Cmd+.をSIGINT相当へ。F3代案:裸STOPをIME専用の現行挙動に残す (DOS標準から外れるため非推奨)。
+- **F3 ユーザー決定 (2026-11-29)**: 問（要旨）「PC-98 は Ctrl+C と裸の STOP、Mac は Ctrl+C と Cmd+. で実行中の仕事を中断するか」答「F3 のとおり」。PC-98 の変換中は IME に先に渡し、取消の一打を中断へ再投入しない。Mac の旧 Ctrl+C=27 は廃止。
 - IME本体が変換開始/終了時に内部 `kbd_policy_ime_state(active,owner,command_gen)` を公開し、IRQはそのsnapshotを読むだけ。PC98 profileでactive時のSTOP/ETXは取消pendingを専用保持し、FG1のIMEが消費。MacのVINTRは通常の中断経路を使い、旧OS XのIME条件の実証はQ4で記録する。辞書/学習処理をIRQから呼ばず、満杯でも取消を失わない。`sys/kern/ime/ime.c`のSTOP取消から接続する。
 - 中断pendingは `{owner,exec_gen,command_gen,reason}`。CUIはIRQ採取時、GUIはWMが焦点宛先を決定した時に固定し、ring3/PPC協調口/待機解除で消費直前に一致確認。要求した文字は次のシェルへ残さず、一度だけ消費、repeatから再要求しない。
 - **M6 の段で PM が決めたこと (2026-11-17)**: 中断 pending がある間の新要求は既存の印を上書きせず一つにまとめ、まとめた数を試験から参照できるよう数える。新 command では M5 の破棄で印を消す。
