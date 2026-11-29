@@ -1,4 +1,4 @@
-"""Force a copy through hsync's file KAPI and inspect its diagnostic and cleanup."""
+"""Exercise hsync comparison, replacement and diagnostics against a mock file KAPI."""
 import os
 from pathlib import Path
 import subprocess
@@ -23,7 +23,8 @@ def verify(config):
                         "sys/kern/kprintf.c", "sys/kern/kprintf_attr.c", "-o", exe], check=True)
         output = subprocess.check_output(["qemu-i386", exe], text=True)
 
-    cases = output.split("case ")[1:]
+    copies, *comparisons = output.split("compare-case ")
+    cases = copies.split("case ")[1:]
     if len(cases) != 4:
         raise Failure("missing copy cases")
     for i, (actual, manifest, size) in enumerate([
@@ -40,6 +41,37 @@ def verify(config):
             raise Failure(f"wrong copy failure: {lines}")
         if lines[-1] != "errors=1 copied=0 old=Z temp=0 writes=1":
             raise Failure(f"wrong failed replacement state: {lines}")
+
+    # rc, copied, unchanged, metadata_updated, errors; then observed file state.
+    checks = [
+        ("dry-copy", "PLAN", "content_changed", "0 1 0 0 0 writes=0 sets=0 byte=A time=5"),
+        ("copy verify", "UPDATE", "content_changed", "0 1 0 0 0 writes=1 sets=1 byte=B time=5"),
+        ("same dry-same", "SAME", "content_same", "0 0 1 0 0 writes=0 sets=0 byte=B time=5"),
+        ("dry-time", "PLAN", "mtime_only", "0 0 0 1 0 writes=0 sets=0 byte=B time=5"),
+        ("time", "MTIME", "mtime_only", "0 0 0 1 0 writes=0 sets=1 byte=B time=6"),
+        ("unknown", "SAME", "mtime_unknown", "0 0 1 0 0 writes=0 sets=0 byte=B time=6"),
+        ("nosys", "SAME", "mtime_unsupported", "0 0 1 0 0 writes=0 sets=1 byte=B time=6"),
+        ("read-error dry-error", "FAIL", "io_error", "1 0 0 0 1 writes=0 sets=0 byte=B time=6"),
+        ("crc-copy", "UPDATE", "content_changed", "0 1 0 0 0 writes=1 sets=1 byte=B time=6"),
+        ("crc-same", "SAME", "content_same", "0 0 1 0 0 writes=0 sets=0 byte=B time=6"),
+        ("crc-time", "MTIME", "mtime_only", "0 0 0 1 0 writes=0 sets=1 byte=B time=7"),
+        ("stale-crc stale-time stale-size", "FAIL", "source_changed", "1 0 0 0 1 writes=0 sets=0 byte=B time=7"),
+        ("manifest-crc", "UPDATE", "content_changed", "0 1 0 0 0 writes=1 sets=1 byte=B time=8"),
+    ]
+    for names, action, reason, state in checks:
+        for name in names.split():
+            runs = [run for run in comparisons if run.startswith(name + "\n")]
+            if len(runs) != (2 if name in ("read-error", "dry-error") else 1):
+                raise Failure(f"missing comparison {name}")
+            for run in runs:
+                if (f"result {state}" not in run.splitlines() or f"  {action} /" not in run
+                        or f"reason={reason}" not in run or run.count("  FAIL ") != (action == "FAIL")
+                        or run.count("  PLAN ") != (action == "PLAN")):
+                    raise Failure(f"wrong comparison {name}: {run}")
+                if name in ("unknown", "nosys") and f"1 件 reason={reason}" not in run:
+                    raise Failure(f"missing mtime skip count: {run}")
+    if "manifest-legacy copied=1 errors=0 byte=B" not in output.splitlines():
+        raise Failure("manifest byte comparison failed")
 
 
 if __name__ == "__main__":

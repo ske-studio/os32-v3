@@ -2964,8 +2964,10 @@ sources = ["userland/system/hsync.c", "userland/system/hsync_inventory.inc", "li
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "強制コピー時に目録のCRC・サイズ、次にinventoryを照合し、不一致の詳細とFAIL件数、旧宛先の保持、一時ファイル削除を確認"
+expect = "同サイズの内容比較・時刻・dry-run・I/O失敗、inventoryと目録の事前照合を確認。強制コピー時に目録のCRC・サイズ、次にinventoryを照合し、不一致の詳細とFAIL件数、旧宛先の保持、一時ファイル削除を確認"
 limits = "ホストのファイルKAPI模擬。ゲスト媒体の実読は別の受入"
 gates = ["push", "main"]
 mutations = [{ id = "swap_manifest_crc", config = "pc98", when = "after_build", replace = "userland/system/hsync.c", old = "g_man[i].path, g_man[i].crc, g_man[i].size, actual_crc, total", new = "g_man[i].path, actual_crc, g_man[i].size, g_man[i].crc, total", fail = "wrong manifest detail for case 1" },
-    { id = "omit_manifest_size", config = "pc98", when = "after_build", replace = "userland/system/hsync.c", old = "total != g_man[i].size || actual_crc", new = "actual_crc", fail = "wrong manifest detail for case 3" }]
+    { id = "omit_manifest_size", config = "pc98", when = "after_build", replace = "userland/system/hsync.c", old = "total != g_man[i].size || actual_crc", new = "actual_crc", fail = "wrong manifest detail for case 3" },
+    { id = "trust_equal_mtime", config = "pc98", when = "after_build", replace = "userland/system/hsync.c", old = "reason = HR_SIZE;", new = "reason = HR_SIZE;\n    } else if (!g_verify && ss.st_mtime && ss.st_mtime == ds.st_mtime) { g_unchanged++; return;", fail = "wrong comparison dry-copy" },
+    { id = "omit_inventory_label", config = "pc98", when = "after_build", replace = "userland/system/hsync.c", old = "int i = g_man_valid ? man_find(dst_path) : -1;", new = "int i = -1;", fail = "wrong comparison stale-crc" }]
