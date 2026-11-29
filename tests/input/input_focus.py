@@ -25,12 +25,12 @@ def verify(config):
 
             subprocess.run([Path(os.environ["CROSS_DIR"]) / "bin/i386-elf-gcc", "-ffreestanding", "-fno-builtin", "-nostdlib", "-static", "-D__cdecl=", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
                             "-I" + str(fixture), "-I.", "-Isys/include", "-Isys/hal/input",
-                            "-Isdk/include/os32", *selected, "-Wl,--wrap=input_key_pressed",
+                            "-Isys/kern", "-Isys/kern/mm", "-Isys/kern/exec", "-Isys/arch/x86", "-Isdk/include/os32", *selected, "-Wl,--wrap=input_key_pressed",
                              "sys/hal/input/in2_excl.c", "sys/hal/input/in2_reclaim.c",
                             "sys/hal/input/legacy_ring.c", "sys/hal/input/kbd_merge.c", "sys/hal/input/input_work.c", "sys/kern/io_work.c", "sys/kapi/kapi_in2.c",
                             "sys/hal/input/keymap_eval.c", "sys/hal/input/keymap_state.c",
                             "sys/hal/input/keymap_registry.c", "sys/hal/input/legacy_mode.c",
-                            "sys/input/input_policy.c", "sys/input/input_context.c", "sys/kern/kstring_c.c",
+                            "sys/input/input_interrupt.c", "sys/input/input_policy.c", "sys/input/input_context.c", "sys/kern/kstring_c.c",
                             "sys/hal/input/legacy_keymap.c", "sys/input/keymaps/hid_jp.c",
                             fixture / "entry.S", fixture / "focus.c", "-o", exe], check=True)
             run = subprocess.run(["qemu-i386", exe], stdout=subprocess.PIPE)

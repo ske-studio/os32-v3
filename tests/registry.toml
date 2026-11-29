@@ -2710,3 +2710,22 @@ gates = ["push", "main"]
 mutations = [
   { id = "ppc_fmt_skip_loop", config = "powermac", when = "after_build", replace = "sys/platform/powermac/loop_boot.c", old = "    ext2_medium_register(EXT2_MEDIUM_LOOP, &ext2_medium_loop_ops);", new = "    (void)0;", fail = "format lo0: missing Format complete." },
 ]
+
+[[check]]
+id = "input_exec_capture"
+spec = { path = "docs/decisions/INPUT_E_DESIGN.md", section = "小段と受入（各段は登録・試験・所有宣言込みで差分は原則 ≤350 行、INPUT_HAL_DESIGN §10.4 の上限は各 ≤380 行）" }
+subsystem = "input"
+level = "L1"
+sources = ["sys/input/input_interrupt.c", "sys/input/input_policy.c", "sys/hal/input/kbd_merge.c", "sys/input/input_ime_gate.c", "tests/input/input_policy_abi.py", "tests/support/fixtures/input_policy/wire.c"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "PC-98 の実鍵盤入口で RUNNING の Ctrl+C と裸 STOP を M6 に採取し、先行 RLDN を保持。IME 取消と反復を採取しない"
+limits = "実行中の子への配送と実機打鍵は後段で検証する"
+gates = ["push", "main"]
+mutations = [
+    { id = "action_only", config = "pc98", when = "after_build", replace = "sys/input/input_policy.c", old = "if (!action_mode && !running)", new = "if (!action_mode)", fail = "mismatch (probe 114)" },
+    { id = "legacy_etx", config = "pc98", when = "after_build", replace = "sys/input/input_policy.c", old = "    if (action == KBD_POLICY_ACTION_INTERRUPT) {", new = "    if (running && result->kind == KM_LEGACY_CONTROL && result->op == 3) action = KBD_POLICY_ACTION_INTERRUPT;\n    if (action == KBD_POLICY_ACTION_INTERRUPT) {", fail = "mismatch (probe 114)" },
+    { id = "held_capture", config = "pc98", when = "after_build", replace = "sys/hal/input/kbd_merge.c", old = "if (!old && ikm_capture_terminal", new = "if (ikm_capture_terminal", fail = "mismatch (probe 114)" },
+    { id = "ime_fallthrough", config = "pc98", when = "after_build", replace = "sys/hal/input/kbd_merge.c", old = "suppressed[key->src - 1][key->keycode >> 3] |= 1u << (key->keycode & 7);\n    return 1;", new = "suppressed[key->src - 1][key->keycode >> 3] |= 1u << (key->keycode & 7);\n    return 0;", fail = "mismatch (probe 114)" },
+]

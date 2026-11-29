@@ -599,9 +599,13 @@ int ikm_capture_terminal(const KmKey *key, u16 map, u16 mods,
     KbdPolicySnapshot dst;
     u8 action;
     if (!key->down || !machine || input_context_snapshot(&dst) ||
-        !input_context_action_mode(dst.owner, dst.exec_gen) || in2_excl_keyboard() ||
+        in2_excl_keyboard() ||
         dst.context == INPUT_CONTEXT_GUI || dst.context == INPUT_CONTEXT_BYTE_INPUT)
         return 0;
+    int action_mode = input_context_action_mode(dst.owner, dst.exec_gen);
+    int running = machine == IKM_PLATFORM_PC98 && dst.context == INPUT_CONTEXT_RUNNING &&
+                  (dst.flags & INPUT_CONTEXT_ISIG);
+    if (!action_mode && !running) return 0;
     u8 profile = machine == IKM_PLATFORM_PC98 ? KBD_POLICY_PROFILE_PC98_CUI :
                                                 KBD_POLICY_PROFILE_MAC_CUI;
     if (ikm_policy_action(profile, dst.context, map, key->keycode, result->compat_sc,
@@ -614,7 +618,8 @@ int ikm_capture_terminal(const KmKey *key, u16 map, u16 mods,
         const u8 meaning[] = {0, KBD_POLICY_ACTION_INTERRUPT,
             machine == IKM_PLATFORM_PC98 ? KBD_POLICY_ACTION_CANCEL_LINE : KBD_POLICY_ACTION_KILL_TO_BOL,
             KBD_POLICY_ACTION_EOF_INPUT, KBD_POLICY_ACTION_KILL_TO_EOL, KBD_POLICY_ACTION_REDRAW};
-        for (unsigned id = KBD_POLICY_TERM_VINTR; id <= KBD_POLICY_TERM_REDRAW; ++id) {
+        unsigned last = action_mode ? KBD_POLICY_TERM_REDRAW : KBD_POLICY_TERM_VINTR;
+        for (unsigned id = KBD_POLICY_TERM_VINTR; id <= last; ++id) {
             u8 byte;
             if (!term(active, profile, dst.context, id, &byte) && byte == result->sym &&
                 (dst.flags & (id == KBD_POLICY_TERM_VINTR ? INPUT_CONTEXT_ISIG : INPUT_CONTEXT_ICANON))) {
@@ -625,9 +630,10 @@ int ikm_capture_terminal(const KmKey *key, u16 map, u16 mods,
     }
     if (action == KBD_POLICY_ACTION_INTERRUPT) {
         if (!(dst.flags & INPUT_CONTEXT_ISIG)) return 0;
+        if (running) return input_interrupt_capture(&dst, action) == 0;
         if (dst.context == INPUT_CONTEXT_LINE_EDIT) action = KBD_POLICY_ACTION_CANCEL_LINE;
     }
-    if (!action) return 0;
+    if (!action_mode || !action) return 0;
     KbdPolicyAction event = {.action = action, .command_gen = dst.command_gen,
         .time_ms = time_ms, .value = action == KBD_POLICY_ACTION_BSD_SPECIAL ? result->op : 0};
     if (action == KBD_POLICY_ACTION_EOF_INPUT && profile == KBD_POLICY_PROFILE_PC98_CUI &&
