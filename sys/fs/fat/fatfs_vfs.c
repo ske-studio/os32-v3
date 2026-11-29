@@ -789,7 +789,7 @@ static VfsOps fatfs_ops = {
     fat_name_fold,
     0, /* SQLite capability is not implied by filesystem permissions. */
     0, /* resource_check */
-    0  /* resource_refresh */
+    .resource_refresh = 0
 };
 
 

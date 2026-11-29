@@ -514,7 +514,7 @@ static VfsOps ext2_ops = {
     0,                          /* name_fold なし = 名前はバイトで区別する */
     &ext2_sqlite_ops,
     0, /* resource_check */
-    0  /* resource_refresh */
+    .resource_refresh = 0
 };
 
 

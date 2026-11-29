@@ -2742,7 +2742,7 @@ sources = ["tools/serialfs_host.py", "sys/kern/kstring.c", "sys/fs/fat/fatfs_vfs
 environment = "linux-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "ls は中断後に FAT・ISO9660・ext2 の項目や明示パスを表示しない。転送は既存宛先へ直接書き、新規名だけを失敗時に回収する。SerialFS のリンク切れは既存名として扱い、別 FS の mv は検証成功と中断確認まで元を残す。HW の CTRL+STOP 後に先打ちと cho ok で echo の出力を得る"
+expect = "ls は中断後に FAT・ISO9660・ext2 の項目や明示パスを表示しない。転送は既存宛先へ直接書き、新規名だけを失敗時に回収する。FAT・SerialFS の別名は書く前に断り、SerialFS の切れたリンクは作成した実体だけを回収し、別 FS の mv は検証成功と中断確認まで元を残す。HW の CTRL+STOP 後に先打ちと cho ok で echo の出力を得る"
 limits = "PC-98 の配送、HW 印、cooked リング、シェル行編集と ext2 の走査を実行。ブロック媒体・マウント・入力注入・時計・画面は試験提供者。実機 IRQ は対象外"
 gates = ["push", "main"]
 mutations = [
@@ -2750,14 +2750,18 @@ mutations = [
     { id = "ex_scan_next_block", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_dir.c", old = "        if (stop && stop()) return EXT2_ERR_IO;\n        /*", new = "        /*", fail = "builtin interrupt mismatch" },
     { id = "ex_scan_next_path", config = "pc98", when = "after_build", replace = "userland/shell/cmd_dir.c", old = "i < argc && !exec_cmd_interrupted();", new = "i < argc;", fail = "builtin interrupt mismatch" },
     { id = "ex_remove_existing", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "if (!new_dst) return -1;", new = "(void)new_dst;", fail = "builtin interrupt mismatch" },
-    { id = "ex_follow_dest", config = "pc98", when = "after_build", replace = "tools/serialfs_host.py", old = "st = os.lstat(path)", new = "st = os.stat(path)", fail = "dangling destination" },
+    { id = "ex_follow_dest", config = "pc98", when = "after_build", replace = "tools/serialfs_host.py", old = "if follow_target:", new = "if False:", fail = "dangling destination" },
+    { id = "ex_unlink_alias", config = "pc98", when = "after_build", replace = "tools/serialfs_host.py", old = "os.unlink(path)\n        self.created_target = None", new = "os.unlink(self.resolve_write(wire))\n        self.created_target = None", fail = "dangling rollback" },
+    { id = "ex_serial_alias", config = "pc98", when = "after_build", replace = "tools/serialfs_host.py", old = "same = os.path.samestat(a, b)", new = "same = first == second", fail = "serial alias identity" },
+    { id = "ex_fat_case", config = "pc98", when = "after_build", replace = "sys/fs/vfs.c", old = "if (ops->name_fold) {", new = "if (0) {", fail = "builtin interrupt mismatch" },
     { id = "ex_print_fat", config = "pc98", when = "after_build", replace = "sys/fs/fat/fatfs_vfs.c", old = "if (stop && stop()) { rc = VFS_ERR_IO; break; }\n        cb", new = "cb", fail = "builtin interrupt mismatch" },
     { id = "ex_print_iso", config = "pc98", when = "after_build", replace = "sys/fs/isofs/iso9660.c", old = "if (stop && stop()) return VFS_ERR_IO;\n            cb", new = "cb", fail = "builtin interrupt mismatch" },
     { id = "ex_print_kind", config = "pc98", when = "after_build", replace = "userland/shell/cmd_dir.c", old = "if (exec_cmd_interrupted()) break;\n            if (kind", new = "if (kind", fail = "builtin interrupt mismatch" },
     { id = "ex_print_size", config = "pc98", when = "after_build", replace = "userland/shell/cmd_dir.c", old = "if (exec_cmd_interrupted()) break;\n                    format_size", new = "format_size", fail = "builtin interrupt mismatch" },
     { id = "ex_open_leak", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "g_api->sys_close(fd_in);\n        goto discard;", new = "g_api->sys_close(fd_in);\n        return -1;", fail = "builtin interrupt mismatch" },
     { id = "ex_print_interrupted", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_vfs.c", old = "if (lc->stop && lc->stop()) return;", new = "(void)0;", fail = "builtin interrupt mismatch" },
-    { id = "ex_keep_partial", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "rc = g_api->sys_unlink(dst);", new = "rc = 0;", fail = "builtin interrupt mismatch" },
+    { id = "ex_unlink_link_name", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "rc = g_api->sys_unlink_target(dst);", new = "rc = g_api->sys_unlink(dst);", fail = "builtin interrupt mismatch" },
+    { id = "ex_keep_partial", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "rc = g_api->sys_unlink_target(dst);", new = "rc = 0;", fail = "builtin interrupt mismatch" },
     { id = "ex_copy_close", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "if (rc || exec_cmd_interrupted())", new = "if (rc)", fail = "builtin interrupt mismatch" },
     { id = "ex_move_unlink", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "if (exec_cmd_interrupted() || !verified)", new = "if (!verified)", fail = "builtin interrupt mismatch" },
     { id = "ex_move_after_publish", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = 'do_copy_file("mv", src, dpath, NULL) != 0 || exec_cmd_interrupted()', new = 'do_copy_file("mv", src, dpath, NULL) != 0', fail = "builtin interrupt mismatch" },

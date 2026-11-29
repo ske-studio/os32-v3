@@ -82,11 +82,18 @@ int dev_blk_read_lba(Device *dev, u32 lba, int count, void *buf)
     return 0;
 }
 
+static int alias_stat(void *ctx, const char *path, OS32_Stat *st)
+{
+    kmemset(st, 0, sizeof(*st));
+    st->st_mode = OS_S_IFREG;
+    return 0;
+}
+
 void mount_other_listings(void)
 {
     static FatFsCtx fat = {.vol = "0:"};
     static Iso9660Ctx iso = {.volume_size = 1, .root_size = ISO_SECTOR_SIZE};
-    static VfsOps fat_ops = {.list_dir = fatfs_vfs_list};
+    static VfsOps fat_ops = {.list_dir = fatfs_vfs_list, .name_fold = fat_name_fold, .stat = alias_stat};
     static VfsOps iso_ops = {.list_dir = iso9660_list_dir};
     iso_drop_caches(&iso);
     mounts[1] = (MountPoint){.in_use = 1, .prefix = "/fat", .fs_ctx = &fat, .ops = &fat_ops};

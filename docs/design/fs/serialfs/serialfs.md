@@ -13,6 +13,8 @@ hsync と push が使う操作を満たす。
   頁を手元へ写す (コールバックが FS に触ると受信器の中身が書き換わる)。LS に mtime は載せない (hsync は別に stat する)。
 - `read_stream`: 要求より多く返さず、EOF の前に 0 を返さない。
 - `write_stream` / `write_file` (push 用): 1 回目は `SFS_WF_TRUNC` で作り直す。
+- `SAME_FILE` (0x19) は長さ付きパスを二つ取り、status 0 と等価なら 1、異なれば 0 の 1 バイトを返す。ホストの装置・inode を比較し、パス方式はリンクを辿る。比較に失敗した転送は書込み前に止める。
+- パス方式の `STAT` はパスの後に 1 を付けて照会すると、リンク先が無ければ NOTFOUND。従来の要求では切れたリンクを OTHER と返す。新しい転送は許可範囲内にリンク先を作成できる。`UNLINK_TARGET` (0x18、長さ付きパス一つ、成功時は status 0) は失敗時の回収用で、直近の作成で記録したパスと実体を確認して消す。通常の `UNLINK` は指定された名前を消す。固定方式はリンクを辿らない。二つの追加要求には対応するホストツールが必要。
 - `set_mtime` / `create_excl` は持たない (`OS32_ERR_NOSYS`)。
 - 「無い」は `OS32_ERR_NOTFOUND`、UART の通信失敗は `OS32_ERR_IO`、LAN の無応答は `HOSTDOWN`。
 

@@ -23,6 +23,7 @@ KernelAPI *kapi;
 static int ls_phase, after_verify, request, reads, closes, printed, keys;
 static u8 buffer[IO_BUF_SIZE];
 static struct hwb_program program;
+static int alias_probe, same_message;
 static int mask, script_read, samples, residual;
 static u32 tick;
 int start_input(void);
@@ -108,6 +109,7 @@ static int now(u32 *lo, u32 *hi) { *lo = ++tick; *hi = 0; return 0; }
 static void print(u8 attr, const char *fmt, ...)
 {
     ++printed;
+    if (str_eq(fmt, "%s: '%s' and '%s' are the same file\n")) ++same_message;
     if (str_eq(fmt, "%s  ")) ++items;
     if (str_eq(fmt, "%s: cannot remove '%s': %s\n")) {
         __builtin_va_list args;
@@ -124,14 +126,23 @@ static void put(char ch, u8 attr) {}
 int printf(const char *fmt, ...) { ++printed; return 0; }
 void format_size(u32 size, char *buf, int cap) {}
 const char *fs_strerror(int rc) { return "error"; }
-int fs_same_file(const char *a, const char *b) { return 0; }
+int vfs_same_file(const char *a, const char *b);
+static int compare_files(const char *a, const char *b)
+{
+    return alias_probe ? vfs_same_file(a, b) : 0;
+}
 
 static int unlink_file(const char *path)
 {
     if (str_eq(path, "source")) ++removed_src;
-    else if (!is_dest(path)) __builtin_trap();
-    else if (phase == CLEANUP_FAIL) return OS32_ERR_IO;
-    else dest_byte = -1;
+    else __builtin_trap();
+    return 0;
+}
+static int unlink_target(const char *path)
+{
+    if (!is_dest(path)) __builtin_trap();
+    if (phase == CLEANUP_FAIL) return OS32_ERR_IO;
+    dest_byte = -1;
     return 0;
 }
 static int rename_file(const char *old, const char *next)
@@ -153,6 +164,7 @@ static int stat_file(const char *path, OS32_Stat *st)
 }
 int fs_path_kind(const char *path)
 {
+    if (alias_probe) return FS_KIND_FILE;
     ++paths;
     if (ls_phase == 1) request = 1;
     return path[0] == '/' ? FS_KIND_DIR : FS_KIND_FILE;
@@ -185,7 +197,7 @@ int probe(void)
 {
     static KernelAPI api = {.version = KAPI_VERSION, .mem_free = release, .sys_time_now = now, .sys_yield = yield, .kbd_policy_command_begin = begin_command, .kbd_policy_command_end = end_command,
         .kbd_policy_action_read = take, .kdebug_call = access, .sys_open = open_file,
-        .sys_rename = rename_file, .sys_unlink = unlink_file, .sys_stat = stat_file,
+        .sys_rename = rename_file, .sys_unlink = unlink_file, .sys_unlink_target = unlink_target, .sys_same_file = compare_files, .sys_stat = stat_file,
         .sys_close = close_file, .sys_read = read_file, .sys_write = write_file, .mem_alloc = allocate,
         .kprintf = print, .sys_isatty = tty, .kbd_getchar = key, .shell_putchar = put};
     char *args[] = {"cp"};
@@ -199,6 +211,13 @@ int probe(void)
     api.sys_ls_window = no_window;
     mount_listing();
     api.get_tick = get_tick;
+    mount_other_listings();
+    alias_probe = 1;
+    char *alias[] = {"cp", "/fat/A.TXT", "/fat/a.txt"};
+    if (sh_run_builtin(cmd_cp, 3, alias) != SH_STATUS_ERROR || same_message != 1) return 17;
+    alias[0] = "mv";
+    if (sh_run_builtin(cmd_mv, 3, alias) != SH_STATUS_ERROR || same_message != 2) return 18;
+    alias_probe = 0;
     for (int i = 0; i < 4; ++i) {
         expected_cleanup_path = i == 2 ? "/host/dest" : "dest";
         for (int existing = 0; existing <= 1; ++existing) {

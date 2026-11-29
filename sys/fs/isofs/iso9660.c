@@ -684,5 +684,5 @@ VfsOps iso9660_ops = {
     iso_name_fold,
     0, /* SQLite is supported only on ext2. */
     iso9660_resource_check,
-    iso9660_resource_refresh
+    .resource_refresh = iso9660_resource_refresh
 };

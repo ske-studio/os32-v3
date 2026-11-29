@@ -568,7 +568,7 @@ static int test_provider(void)
     u8 readback[sizeof base];
     u32 needed;
     bind_policy(&api);
-    if (KAPI_VERSION != 92 || KAPI_SLOT_KBD_POLICY_SET != 340 ||
+    if (KAPI_VERSION < 92 || KAPI_SLOT_KBD_POLICY_SET != 340 ||
         KAPI_SLOT_KBD_POLICY_KEY_READ != 348 || check_guards() ||
         check_get_fault(0) || check_get_fault(1)) return 19;
     if (check_unavailable(base, sizeof base)) return 2;

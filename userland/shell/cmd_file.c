@@ -18,17 +18,24 @@ static void release_io_buf(void)
     if (io_buf) { g_api->mem_free(io_buf); io_buf = NULL; }
 }
 
+static int refuse_same_file(const char *cmd, const char *src, const char *dst)
+{
+    int rc = g_api->sys_same_file(src, dst);
+    if (rc < 0)
+        g_api->kprintf(ATTR_RED, "%s: cannot compare '%s' and '%s': %s\n",
+                       cmd, src, dst, fs_strerror(rc));
+    else if (rc)
+        g_api->kprintf(ATTR_RED, "%s: '%s' and '%s' are the same file\n", cmd, src, dst);
+    return rc != 0;
+}
+
 int shell_copy_stream(const char *cmd_name, const char *src, const char *dst,
                       u8 *buf, u32 capacity, u32 *total)
 {
     int fd_in, fd_out, sz, rc;
 
     u32 copied = 0;
-    if (fs_same_file(src, dst)) {
-        g_api->kprintf(ATTR_RED, "%s: '%s' and '%s' are the same file\n",
-                       cmd_name, src, dst);
-        return -1;
-    }
+    if (refuse_same_file(cmd_name, src, dst)) return -1;
     fd_in = g_api->sys_open(src, KAPI_O_RDONLY);
     if (fd_in < 0) {
         g_api->kprintf(ATTR_RED, "%s: cannot open '%s': %s\n",
@@ -94,7 +101,7 @@ int shell_copy_stream(const char *cmd_name, const char *src, const char *dst,
 
 discard:
     if (!new_dst) return -1;
-    rc = g_api->sys_unlink(dst);
+    rc = g_api->sys_unlink_target(dst);
     if (rc && rc != OS32_ERR_NOTFOUND)
         g_api->kprintf(ATTR_RED, "%s: cannot remove '%s': %s\n", cmd_name, dst, fs_strerror(rc));
     return -1;
@@ -357,10 +364,7 @@ static int do_move_one(const char *src, const char *dpath)
 {
     int rc, kind;
 
-    if (fs_same_file(src, dpath)) {
-        g_api->kprintf(ATTR_RED, "mv: '%s' and '%s' are the same file\n", src, dpath);
-        return SH_STATUS_ERROR;
-    }
+    if (refuse_same_file("mv", src, dpath)) return SH_STATUS_ERROR;
 
     rc = g_api->sys_rename(src, dpath);
     if (rc == 0) return 0;

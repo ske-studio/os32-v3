@@ -354,15 +354,17 @@ typedef struct {
     int (__cdecl *kbd_policy_delivery_set)(u32 mode);
     int (__cdecl *kbd_policy_action_read)(KbdPolicyAction *out, u32 max);
     int (__cdecl *kbd_policy_key_read)(KbdPolicyKey *out, u32 max);
-    /* 予約 (KAPI_FUNC_COUNT..KAPI_FUNC_CAPACITY-1、35 本)。末尾追記はここを削って使う */
-    i32 (__cdecl *kapi_reserved[35])(void);
+    int (__cdecl *sys_unlink_target)(const char *path);
+    int (__cdecl *sys_same_file)(const char *first, const char *second);
+    /* 予約 (KAPI_FUNC_COUNT..KAPI_FUNC_CAPACITY-1、33 本)。末尾追記はここを削って使う */
+    i32 (__cdecl *kapi_reserved[33])(void);
     u32 sbrk_heap_limit;  /* newlib _sbrk用ヒープ上限アドレス (exec_runでセットされる) */
     u32 shm_base;  /* 共有メモリ (MEM_SHM_BASE) の先頭アドレス。DB結果受け渡しに使用 (exec_initでセット) */
 } KernelAPI;
 
-#define KAPI_FUNC_COUNT 349
+#define KAPI_FUNC_COUNT 351
 #define KAPI_FUNC_CAPACITY 384
-#define KAPI_FUNC_RESERVED 35
+#define KAPI_FUNC_RESERVED 33
 #define KAPI_DATA_FIELDS_OFF 0x608
 #define KAPI_DATA_IDX_SBRK_HEAP_LIMIT 386
 #define KAPI_DATA_IDX_SHM_BASE 387

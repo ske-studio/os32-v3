@@ -195,6 +195,8 @@ typedef struct {
      * only on the next path operation, rebuilding backend internals. */
     int (*resource_check)(void *ctx, u32 *generation);
     int (*resource_refresh)(void *ctx);
+    int (*unlink_target)(void *ctx, const char *path); /* follow final link for copy rollback */
+    int (*same_file)(void *ctx, const char *first, const char *second);
 } VfsOps;
 
 /* ---- VFS API ---- */
@@ -243,6 +245,8 @@ int  vfs_rmdir(const char *path);
 /* ファイル操作 (パスベース・一括処理) */
 int  vfs_read(const char *path, void *buf, u32 max_size);
 int  vfs_write(const char *path, const void *data, u32 size);
+int  vfs_same_file(const char *first, const char *second);
+int  vfs_rm_target(const char *path);
 int  vfs_rm(const char *path);
 int  vfs_rename(const char *oldpath, const char *newpath);
 
