@@ -97,6 +97,7 @@ static void _flush_dirty_queue(void)
     u8 *vi_base = display_planar_plane(3);
 
 #ifdef GFX_MEASURE_DIAG
+    const u32 bytes_before = gfx_counters.present_bytes;
     if (s1_mode) {
         s1_flip++;
         trace_bank(GFX_S1_PRE, gfx_display_page ^ 1);
@@ -145,7 +146,7 @@ static void _flush_dirty_queue(void)
         }
     }
     GFX_TRACE(GFX_TRACE_FLIP, gfx_counters.commits, 0, vram_scroll_y,
-              GFX_WIDTH, gfx_current_height, 0, gfx_flip_enabled ? gfx_display_page ^ 1 : 0);
+              GFX_WIDTH, gfx_current_height, gfx_counters.present_bytes - bytes_before, gfx_flip_enabled ? gfx_display_page ^ 1 : 0);
     dirty_queue.count = 0;
 }
 

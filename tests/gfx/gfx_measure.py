@@ -30,18 +30,17 @@ def verify_s1():
                 lines.append('GXT1 pixels ' + ' '.join(pixels))
         event(9, 0, 0, 0, 0, (dark, dark))
         event(10, 0, 0, 1, 0, (stale, dark))
+        lines.extend(['S1 cycle 1', 'S1 clock 123'])
         for index in [*range(0x4000, 0x400a), *range(50)]:
             if index == 0:
                 for seq, page, old, new in [(1,1,stale,lit), (2,0,dark,lit)]:
-                    lines.append(f'S1 cycle {seq}')
-                    if seq == 1:
-                        lines.append('S1 clock 123')
-                    else:
+                    lines.append(f'S1 cycle {seq + 1}')
+                    if seq == 2:
                         lines.append('GXT1 begin 0')
                     lines += [f'GXT1 0 {seq-1} 0 0 0 0 0 0', 'GXT1 1 0 0 0 16 1 0 0']
                     event(11, seq, page^1, page, seq, (old, new))
                     event(3, seq, 0, page, 2)
-                    event(7, seq, 0, page, 0)
+                    event(7, seq, 0, page, 8)
                     event(12, seq, page, page, seq, (new, new))
             else:
                 lines.append(f'GXT1 begin {index}')
@@ -51,8 +50,9 @@ def verify_s1():
         lines.append('GXT1 0 2 0 0 0 0 0 0')
         if damage != 'tail':
             event(11, 3, 0, 1, 3, (lit, lit))
-            event(3, 3, 0, 1, 2)
-            event(7, 3, 0, 1, 0)
+            if damage != 'gap rectangle':
+                event(3, 3, 0, 1, 2)
+            event(7, 3, 0, 1, 8)
             if damage != 'post':
                 event(12, 3, 1, 1, 3, (lit, lit))
         lines.append('S1 done 3 3')
@@ -66,7 +66,7 @@ def verify_s1():
             lines[lines.index('GOP1 char 0 1 8 1 0')] = 'GOP1 char 0 1 8 3 0'
         return dict(s1_decode(lines, [16,1]), inputs=list(range(50)), machine='pc98', initial='fixture')
     before, pixels, reference = (session(mode) for mode in (1, 2, 3))
-    for damage in ('post', 'tail', 'duplicate clock', 'late clock', 'reverse clock', 'commit count'):
+    for damage in ('gap rectangle', 'post', 'tail', 'duplicate clock', 'late clock', 'reverse clock', 'commit count'):
         try:
             session(1, damage)
         except ValueError:

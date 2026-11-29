@@ -2458,6 +2458,7 @@ expect = "S1 の頁・原点・時計・CLIENT と全面 reference、窓内外�
 limits = "ホストの plane 写像と合成ログを使う。実機の速度・画素は別測定"
 gates = ["push", "main"]
 mutations = [
+    { id = "accept_missing_gap_rect", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "if count != sum(w*h//2 for _, _, w, h, _ in writes):", new = "if False:", fail = "accepted gap rectangle" },
     { id = "accept_post", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "if kinds != [9, 10] + [11, 7, 12] * sequence:", new = "if False:", fail = "accepted post" },
     { id = "accept_tail", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "[sequence, next_commit]", new = "[int(f[2]), next_commit]", fail = "accepted tail" },
     { id = "accept_window_count", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "sample['commits'] != len(sample['frames'])", new = "False", fail = "accepted commit count" },

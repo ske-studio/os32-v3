@@ -389,6 +389,8 @@ def s1_decode(lines, size):
                         raise ValueError('skipped or duplicate flip')
                     last = dict(key=[kind, commit, display, origin, page, cycle, window])
                     if kind == 7:
+                        if count != sum(w*h//2 for _, _, w, h, _ in writes):
+                            raise ValueError('flip transfer byte count mismatch')
                         last['writes'], writes = writes, []
                     points.append(last)
                 elif kind == 3:

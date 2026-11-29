@@ -159,7 +159,10 @@ pub fn start(st: &mut GuiState, id: &[u8], op: u8, n: u16) -> Result<(), u8> {
         emit(st.ops.lan, id, format_args!("S1 {}", if c.fd >= 0 { "replay" } else { "record" }));
     }
     #[cfg(feature = "s1_measure")]
-    emit(st.ops.lan, id, format_args!("S1 initial-clock {}", crate::taskbar::s1_display()));
+    {
+        emit(st.ops.lan, id, format_args!("S1 initial-clock {}", crate::taskbar::s1_display()));
+        st.ops.clock.begin_cycle();
+    }
     if let Some(i) = st.front_index() {
         let w = &st.windows[i];
         st.ops.origin = (w.x, w.y); st.ops.window = w.id(i); st.ops.owner = w.owner;
