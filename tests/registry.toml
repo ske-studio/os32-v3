@@ -3356,6 +3356,7 @@ expect = "登録順、ALIVE 復帰と媒体待ちの dispatch、起動失敗と�
 limits = "mac99 7450、起動ごと100秒"
 gates = ["push", "main"]
 mutations = [
+ { id = "direct_lan_before_usb", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        pm_usb_boot(info->tb_hz);", new = "        pm_lan_poll(ppc_read_tb64());\n        pm_usb_boot(info->tb_hz);", fail = "direct LAN poll during initialization" },
  { id = "poll_before_usb", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        pm_usb_boot(info->tb_hz);", new = "        pm_usb_poll();\n        pm_usb_boot(info->tb_hz);", fail = "USB poll before initialization complete" },
  { id = "usb_before_host", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        (void)pm_hostfs_boot(info->tb_hz);\n        pm_usb_boot(info->tb_hz);", new = "        pm_usb_boot(info->tb_hz);\n        (void)pm_hostfs_boot(info->tb_hz);", fail = "host and USB initialization order" },
  { id = "late_registration", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "work_rc = idle_work_register(pm_link_service_once);", new = "\n#define pm_usb_boot(hz) do { pm_usb_boot(hz); work_rc = idle_work_register(pm_link_service_once); } while (0)", fail = "missing early registration" },

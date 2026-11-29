@@ -173,6 +173,7 @@ def observe(config, case):
                       "host and USB initialization order")
                 check(row("usb_entry", 1) == [0] and row("usb_done", 1) == [0],
                       "USB poll before initialization complete")
+                check(row("initialized", 11)[:1] == [0], "direct LAN poll during initialization")
                 work = stages["operating"]
                 check(work[:6] == [0, int(lan), int(not full), int(not full), 1,
                                     12 if available else 0 if full else 1], "service order")
