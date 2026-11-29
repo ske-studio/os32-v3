@@ -3,6 +3,7 @@
 #include "sys/dev/net/gem/gem.h"
 #include "platform_ppc_memmap.h"
 #include "sys/kern/mm/paging.h"
+#include "arch_io.h"
 
 #define DMA_BLOCK 0x10000u
 #define DMA_BYTES GEM_POOL_SIZE
@@ -20,7 +21,6 @@ static struct gem_dma result;
 static int attempted, status;
 
 void ppc_dcbf_line(void *line);
-void ppc_sync(void);
 int ppc_dma_sync(void *cpu, u32 bytes, enum dma_sync op);
 
 int pm_gmac_dma_sync(void *cpu, u32 bytes, enum dma_sync op)

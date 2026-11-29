@@ -7,5 +7,5 @@ MODULE_FEATURES += fep
 MODULE_MK_fep = build/fep-module.mk
 endif
 ifeq ($(ARCH),ppc)
-C_FEATURES += sys/platform/powermac/fep_imports.c
+C_FEATURES += sys/platform/powermac/fep_imports.c sys/kern/time/ktime_ticks.c
 endif

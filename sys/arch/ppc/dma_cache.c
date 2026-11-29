@@ -9,7 +9,6 @@ typedef __UINTPTR_TYPE__ dma_addr_t;
 void ppc_dcbst_line(void *line);
 void ppc_dcbf_line(void *line);
 void ppc_dcbi_line(void *line);
-void ppc_sync(void);
 int ppc_dma_sync(void *cpu, u32 bytes, enum dma_sync op);
 
 #ifndef PPC_DMA_TEST

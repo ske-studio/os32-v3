@@ -1,4 +1,5 @@
 #include "platform_module_pair.h"
+#include "platform_kernel_entry.h"
 #include "bootinfo.h"
 #include "endian_le.h"
 #include "crc32_core.inc"

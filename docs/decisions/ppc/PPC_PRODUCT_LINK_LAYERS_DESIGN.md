@@ -1,5 +1,5 @@
 > 出所: ~/os32-tmp/run/ppc-layers-tidy/DESIGN.final.md (astra 起草、sol・fable reviewer の 3 回の往復で確定)
-> 状態: **現行 (2026-11-28)** — PowerMac の製品構成 (IMAGE=powermac) の link_layers の違反 169 件と弱いシンボル 13 件を 0/0 にする段の確定設計。段の状態は本線の台帳 LAYERS-PPC-PRODUCT (DEFERRED_TESTS) が持つ。
+> 状態: **現行 (2026-11-28)、段は全部済み**。PowerMac 製品構成の include・link・弱シンボル違反は各 0 件。push・main で両検査の正常対照と製品変異を実行する。証拠は `~/os32-tmp/run/ppc-lk-reg/`。
 
 # PowerMac 製品構成のリンク境界
 基点 6f0202100。対象は IMAGE=powermac の製品 ELF と部品 ELF。件数の単位は最終 ELF・参照元・記号・提供元の組とする。
@@ -245,7 +245,7 @@ weak は役割ごとに登録を分ける。OWN_OPTIONAL は未定義参照も�
 各段で IMAGE=powermac の実コンパイル・実リンク入力から include_layers、link_layers を前景で実行し基点との差集合を保存する。 中間段は件数だけで合格にしない。担当群が消え、新しい辺が0であることを両方確認する。 共通・生成器に触れる段は make all、PowerMac 製品像、src_owner、build_sources、ppc_common_compile。変更した登録検査は --mutate を付ける。 統合では両機種で起動、シェル、子 exec と親復帰、FEP 辞書、媒体読出、PCI 表示、インストール計画表示を確認。両機種でネット tick、KAPI の待ち復帰と画面消去、同じ OSRI 入力・終了操作の表示と戻り値も比較する。kdebug 有無で媒体と起動を照合する。
 `tests/registry.toml` の `include_layers`・`link_layers` の製品 DEFERRED は、本線合流後に include・link 双方の通常検査と変異が通り、対象像の最終入力を網羅してから同時に外す。 既存 core・PC-98 の負例も必要。検査登録の lint と push/main の計画で製品構成の選択を確認する。
 
-link_layers の PPC 登録は core（58秒）と deferred の powermac。製品の所要は未実測。登録段で通常・変異を実測して ppc_seconds を更新し、計画した束の合計が900秒以内に収まるか確認し、超える場合は束を分ける。
+製品構成の正常対照と変異の実測から、ppc_seconds を include_layers 72 秒、link_layers 733 秒とした。束の上限は 900 秒。
 
 ## 6. 合流順
 ownership.mk を共有するため本線 wt/layers を先に取り込み、PPC の段はその main の上に載せる。PCI 宣言とシェル include R3 の10辺は本線、それ以外（userland R2・HAL 登録を含む）はこの段。PM が製品ログを再集計する。未決0件。
@@ -260,3 +260,27 @@ ownership.mk を共有するため本線 wt/layers を先に取り込み、PPC �
 - sol D1・fable P3-2: Clang の AST の抽出は関数型に typeof の式を残し、__builtin_choose_expr の条件が定数として畳まれない場合がある。型の変異は T(f,b,g) の式をやめ、検査器が読む側のプローブ (contract.c) を作る時だけ立つマクロ (例 -DOS32_LAYER_PROBE_<名>) で具体の型を切り替える形を基本にする。正常の型で合格・異常の型で R7 (D1)・R2 (A2) を確かめる。E1 は GCC の aux で読む側の int と提供側の u32 を確かめられるので T のままでよいが、変異を書く段の最初に 1 本で GCC・Clang の両方の結果を確かめ、畳まれなければ同じマクロの形にする。
 - fable P3-3: 検査器のホストの試験 (A1 の 2 出力、E2 の CRT の未解決) は既存の登録 ID link_layers の中の host の場面として置き、gates は ["push", "main"]。登録の外には置かない。
 - 合流順: 本線 wt/layers (共通のシェルの R3 10 辺、PCI の宣言) を先に main へ。この設計の段はその main の上で、基点を取り直して始める。段 A1・A2・B1・B2・C1・C2・D1・D2・E2 は本線の合流を待たずに着手できる物から並べる (ownership.mk の衝突は統合の時に PM が解く)。E1 と「登録」は本線の合流の後。
+
+## 段 A1・A2 の実装で設計者が決めたこと
+
+- 共通の時計 TU は旧定義を持つ構成に合わせ、x86 では SQLite、PowerPC では FEP のソース集合が選ぶ。SQLite 試作部品のスタブとコンパイル専用の型検証 TU は常駐定義を組み込まない。
+- 書式化の型変異には常駐表が先に読む fep_resident.h のガードを使い、常駐表の宣言だけを long に切り替える。製品のコンパイル引数と検査器の型抽出は共通のままにする。
+
+### 段 D1・D2 の実装で設計者が決めたこと
+
+- 型変異用に contract.c の前処理だけで OS32_LAYER_PROBE_CONTRACT を定義する。
+- 入口のフレーム寸法は kernel_entry.h に残し、入口の契約は各読者が直接 include する。
+
+## 段 B1・B2 の実装で設計者が決めたこと
+
+- 独立ブートの include 検索から x86 のディレクトリを外し、初期ブートの依存ヘッダに PPC の arch_io.h・ppc_frame.h・ppc_oea.h を加える。
+
+## 段 E1 の実装で設計者が決めたこと
+
+- InstTarget を inst_target.h に置き、機種ごとに形の異なる HdprepGeom・HdprepPlan は両契約から既存の platform_install_layout.h を通じて使う。
+
+## 段 E2 の実装で設計者が決めたこと
+
+- V86 セッションの 4 slot は整数を返すため、absent_result の既存の NOSYS を使う。
+- PC-98 が使う V86 の弱実装は C_COMMON_PC98_PENDING で選び、既存の order.mk によるリンク順を保つ。
+- 生成結果を比較した ABSENT 76 slot の内訳は、既存の 72 slot と新規の V86 セッションの 4 slot。

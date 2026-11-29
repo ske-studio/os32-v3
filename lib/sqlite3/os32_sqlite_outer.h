@@ -2,6 +2,7 @@
 #ifndef OS32_SQLITE_OUTER_H
 #define OS32_SQLITE_OUTER_H
 #include "types.h"
+#include "sqlite_format_contract.h"
 /* Private facade wire type; the public SDK payload remains i32. */
 typedef unsigned long long u64;
 #include "sqlite3.h"
@@ -35,7 +36,6 @@ sqlite3_int64 os32_sqlite_memory_used(void);
 int os32_sqlite_outer_group_open(const Os32SqliteGroup *group, const char *path, int flags, sqlite3 **out);
 int os32_sqlite_start(void);
 int os32_sqlite_outer_db_fd(void *db);
-char *os32_sqlite_snprintf(int size, char *out, const char *format, ...);
 int os32_sqlite_outer_group_acquire(int kind, int owner, Os32SqliteGroup *out);
 const char * os32_sqlite_outer_group_vfs_name(const Os32SqliteGroup *group);
 int os32_sqlite_outer_group_opened(const Os32SqliteGroup *group, void *db);

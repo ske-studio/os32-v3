@@ -25,6 +25,7 @@
  */
 /* NetBSD 36eddebc zs.c:905-923, 789-798. Drain is an OS32 addition
  * using the same bounded poll and indexed-register access. No extra delay. */
+#include "arch_io.h"
 #include "ofw.h"
 int pm_escc_write(const struct pm_escc *s, const char *p, unsigned n)
 {

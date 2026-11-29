@@ -169,7 +169,7 @@ mutations = [{ id = "missing_translation", config = "core", when = "after_build"
 
 [[check]]
 id = "include_layers"
-ppc_seconds = { core = 12, powermac = 1 }
+ppc_seconds = { core = 12, powermac = 72 }
 spec = { path = "docs/design/tools/check_layers.md", section = "9. 構成ごとの include 直辺" }
 subsystem = "infra"
 level = "L0"
@@ -180,7 +180,6 @@ needs = []
 expect = "有効な include 直辺が所有の方向を守る"
 limits = "PC-98 のカーネル・部品・常駐シェル・sh、PowerMac core・製品構成の C と前処理アセンブリ"
 gates = ["push", "main"]
-deferred = { ledger = "LAYERS-PPC-PRODUCT", config = "powermac", gates = ["push", "main"] }
 mutations = [{ id = "sqlite_vfs_wrong_cpu", config = "powermac", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "$(KB_VFS).c|共通実装|-", new = "$(KB_VFS).c|CPU固有実装|x86", fail = "powermac R6 build/out/ppc-kboot/sqlite-cache/" },
  { id = "shell_device_header", config = "pc98", when = "after_build", replace = "userland/shell/cmd_pci.c", old = "sys/include/pci_decode_contract.h", new = "sys/dev/pci/pci_decode.h", fail = "R3 userland/shell/cmd_pci.c -> sys/dev/pci/pci_decode.h" },
  { id = "generated_owner_conflict", config = "core", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "KB_C := $(C_KERNEL)", new = "KB_C := $(C_KERNEL)\nKB_GENERATED_OWNERS += build/out/build_id.c|CPU固有実装|ppc", fail = "conflicting generated owner build/out/build_id.c" },
@@ -192,7 +191,7 @@ mutations = [{ id = "sqlite_vfs_wrong_cpu", config = "powermac", when = "after_b
 
 [[check]]
 id = "link_layers"
-ppc_seconds = { core = 58, powermac = 1 }
+ppc_seconds = { core = 58, powermac = 733 }
 spec = { path = "docs/design/tools/check_layers.md", section = "10. 最終リンクの採用とシンボル解決" }
 subsystem = "infra"
 level = "L0"
@@ -203,17 +202,32 @@ needs = []
 expect = "最終リンクが対象構成の入力を採用する"
 limits = "書庫・部分リンクの内部は対象外"
 gates = ["push", "main"]
-deferred = { ledger = "LAYERS-PPC-PRODUCT", config = "powermac", gates = ["push", "main"] }
-mutations = [{ id = "pc98_guest_in_product", config = "powermac", when = "after_build", replace = "build/select.mk", old = "C_FEATURES += sys/kern/exec/legacy_guest_absent.c", new = "C_FEATURES += sys/platform/pc98/legacy/guest.c", fail = "incompatible link input sys/platform/pc98/legacy/guest.c" },
+mutations = [{ id = "fep_wrong_metadata", config = "powermac", when = "after_build", replace = "build/sources/ownership.mk", old = "ppc-powermac/fep/fep_import_stubs.S|build/out/ppc-powermac/fep/fep_imports.json", new = "ppc-powermac/fep/fep_import_stubs.S|build/out/sqlite-proto/sqlite_imports.json", fail = "ime.c -> kprintf -> build/out/ppc-powermac/fep/fep_import_stubs.S (R3)" },
+ { id = "net_link_contract", config = "powermac", when = "after_build", replace = "build/sources/ownership.mk", old = "OWN_CONTRACT += sys/hal/net/link_platform.h|common", new = "# removed net_link_contract", fail = "sys/net/link.c -> link_platform_now -> sys/platform/powermac/link_platform.c (R2)" },
+ { id = "osri_view_contract", config = "powermac", when = "after_build", replace = "build/sources/ownership.mk", old = "OWN_CONTRACT += sys/include/osri_view_contract.h|common", new = "# removed osri_view_contract", fail = "sys/kapi/kapi_osri.c -> gfx_osri_view -> sys/platform/powermac/osri_view.c (R2)" },
+ { id = "cdinst_platform_contract", config = "powermac", when = "after_build", replace = "build/sources/ownership.mk", old = "OWN_CONTRACT += sys/include/inst_hdd_contract.h|common", new = "# removed inst_hdd contract", fail = "user/cdinst.elf: userland/system/cdinst.c -> inst_hdd_describe -> sys/platform/powermac/install_target.c (R2)" },
+ { id = "install_platform_contract", config = "powermac", when = "after_build", replace = "build/sources/ownership.mk", old = "OWN_CONTRACT += sys/include/inst_hdd_contract.h|common", new = "# removed inst_hdd contract", fail = "user/install.elf: userland/system/install.c -> inst_hdd_describe -> sys/platform/powermac/install_target.c (R2)" },
+ { id = "shell_platform_contract", config = "powermac", when = "after_build", replace = "build/sources/ownership.mk", old = "OWN_CONTRACT += sys/include/hdprep_plan_contract.h|common", new = "# removed hdprep_plan contract", fail = "user/shell.elf: userland/shell/cmd_hdprep.c -> hdprep_plan -> sys/platform/powermac/install_target.c (R2)" },
+ { id = "fep_format_contract", config = "powermac", when = "after_build", replace = "build/sources/ownership.mk", old = "OWN_CONTRACT += sys/include/sqlite_format_contract.h|common", new = "# missing format contract", fail = "fep_kexports.c -> os32_sqlite_snprintf -> sys/platform/powermac/fep_imports.c (R2)" },
+ { id = "fep_format_type", config = "powermac", when = "after_build", replace = "sys/include/sqlite_format_contract.h", old = "char *os32_sqlite_snprintf(int size", new = "#ifdef FEP_RESIDENT_GENERATED_H\n#define OS32_FORMAT_SIZE long\n#else\n#define OS32_FORMAT_SIZE int\n#endif\nchar *os32_sqlite_snprintf(OS32_FORMAT_SIZE size", fail = "fep_kexports.c -> os32_sqlite_snprintf -> sys/platform/powermac/fep_imports.c (R2)" },
+ { id = "pc98_guest_in_product", config = "powermac", when = "after_build", replace = "build/select.mk", old = "C_FEATURES += sys/kern/exec/legacy_guest_absent.c", new = "C_FEATURES += sys/platform/pc98/legacy/guest.c", fail = "incompatible link input sys/platform/pc98/legacy/guest.c" },
+ { id = "crt_wrong_provider", config = "powermac", when = "after_build", replace = "build/sources/ownership.mk", old = "OWN_STUB += sdk/crt/syscalls.c|powermac", new = "OWN_STUB += sdk/crt/missing.c|powermac", fail = "weak provider sdk/crt/syscalls.c for _init" },
+ { id = "crt_wrong_config", config = "powermac", when = "after_build", replace = "build/sources/ownership.mk", old = "OWN_STUB += sdk/crt/syscalls.c|powermac", new = "OWN_STUB += sdk/crt/syscalls.c|pc98", fail = "weak provider sdk/crt/syscalls.c for _init" },
  { id = "generated_input_cpu", config = "pc98", when = "after_build", replace = "build/sources/ownership.mk", old = "OWN_GENERATED += build/out/build_id.c|共通実装|-", new = "OWN_GENERATED += build/out/build_id.c|CPU固有実装|ppc", fail = "incompatible link input build/out/build_id.c" },
  { id = "chained_objcopy", config = "core", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "KB_C := $(C_KERNEL)", new = "KB_C := $(C_KERNEL)\nKB_GENERATED_OWNERS += $(KB_OUT)/sys/kern/machcfg.o|CPU固有実装|ppc|partial_link $(KB_OUT)/sys/kern/idle_work.o|CPU固有実装|ppc|objcopy|$(KB_OUT)/sys/kern/machcfg.o\n$(KB_OUT)/sys/kern/machcfg.o: $(KB_OUT)/sys/kern/boot_token.o\n\t$(PPC_CROSS_DIR)/bin/powerpc-elf-ld -r $< -o $@\n$(KB_OUT)/sys/kern/idle_work.o: $(KB_OUT)/sys/kern/machcfg.o\n\t$(KB_OBJCOPY) $(KB_OUT)/sys/kern/boot_token.o $@ && echo $< $@", fail = "unknown direct object build/out/ppc-kboot/sys/kern/idle_work.o" },
  { id = "wrong_cpu_object", config = "core", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "KB_C := $(C_KERNEL)", new = "KB_C := $(C_KERNEL) sys/arch/x86/kernel/double_fault.c", fail = "incompatible link input sys/arch/x86/kernel/double_fault.c" },
  { id = "private_slot_extent", config = "pc98", when = "after_build", replace = "sys/platform/pc98/kdebug/generated/kdebug_imports.h", old = "extern unsigned long kdebug_import_slots[KDEBUG_IMPORT_COUNT];", new = "extern unsigned long kdebug_import_slots[];", fail = "private slot contract" },
  { id = "provider_type", config = "core", when = "after_build", replace = "sys/arch/ppc/arch_cpu.h", old = "u32 ppc_root_current(void);", new = "#if __INCLUDE_LEVEL__ > 1\nunsigned short ppc_root_current(void);\n#else\nu32 ppc_root_current(void);\n#endif", fail = "paging.c -> ppc_root_current -> sys/arch/ppc/kernel_mmu.S" },
+ { id = "ata_entry_contract", config = "powermac", when = "after_build", replace = "build/sources/ownership.mk", old = "OWN_ASM_CONTRACT += sys/arch/ppc/entry.S|sys/arch/ppc/arch_io.h", new = "# removed entry contract", fail = "sys/dev/ata/ide.c -> ppc_load8 -> sys/arch/ppc/entry.S (R5)" },
+ { id = "exec_setjmp_contract", config = "powermac", when = "after_build", replace = "build/sources/ownership.mk", old = "OWN_ASM_CONTRACT += sys/arch/ppc/setjmp.S|sys/include/ksetjmp.h", new = "OWN_ASM_CONTRACT += sys/arch/ppc/setjmp.S|sys/include/exec_arch.h", fail = "sys/kern/exec/exec.c -> exec_setjmp -> sys/arch/ppc/setjmp.S (R1)" },
  { id = "provider_owner", config = "core", when = "after_build", replace = "build/sources/ownership.mk", old = "OWN_ASM_CONTRACT += sys/arch/ppc/kernel_mmu.S|sys/arch/ppc/arch_cpu.h", new = "OWN_ASM_CONTRACT += sys/arch/ppc/kernel_mmu.S|sys/arch/ppc/arch_io.h", fail = "paging.c -> ppc_root_current -> sys/arch/ppc/kernel_mmu.S" },
  { id = "asm_reader_extern", config = "core", when = "after_build", replace = "sys/platform/powermac/platform_kernel_entry.h", old = ".extern name", new = "/* declaration removed */", fail = "kernel_entry.S -> ppc_kernel_start ->" },
  { id = "asm_reader_machine", config = "core", when = "after_build", replace = "sys/arch/ppc/kernel_takeover.S", old = "#include \"platform_kernel_takeover.h\"", new = "#define OS32_NASM\n#include \"sys/platform/pc98/platform_kernel_entry.h\"", fail = "kernel_takeover.S -> ppc_kernel_real_start ->" },
- { id = "asm_reader_type", config = "core", when = "after_build", replace = "sys/platform/powermac/platform_kernel_entry.h", old = "BOOT_FUNCTION(void, ppc_kernel_start, (ppc_ci ci), )", new = "#if __INCLUDE_LEVEL__ == 1\nBOOT_FUNCTION(void, ppc_kernel_start, (unsigned int ci), )\n#else\nBOOT_FUNCTION(void, ppc_kernel_start, (ppc_ci ci), )\n#endif", fail = "kernel_entry.S -> ppc_kernel_start ->" },
+ { id = "asm_reader_type", config = "core", when = "after_build", replace = "sys/platform/powermac/platform_kernel_entry.h", old = "BOOT_FUNCTION(void, ppc_kernel_start, (ppc_ci ci), )", new = "#ifdef OS32_LAYER_PROBE_CONTRACT\nBOOT_FUNCTION(void, ppc_kernel_start, (unsigned int ci), )\n#else\nBOOT_FUNCTION(void, ppc_kernel_start, (ppc_ci ci), )\n#endif", fail = "kernel_entry.S -> ppc_kernel_start ->" },
+ { id = "root_extern_origin", config = "powermac", when = "after_build", replace = "sys/platform/powermac/platform_kernel_entry.h", old = "BOOT_FUNCTION(void, ppc_boot_load_root, (u32 root), )", new = "#ifndef __ASSEMBLER__\nBOOT_FUNCTION(void, ppc_boot_load_root, (u32 root), )\n#endif", fail = "exec_enter.S -> ppc_boot_load_root ->" },
+ { id = "root_probe_type", config = "powermac", when = "after_build", replace = "sys/platform/powermac/platform_kernel_entry.h", old = "BOOT_FUNCTION(void, ppc_boot_load_root, (u32 root), )", new = "#ifdef OS32_LAYER_PROBE_CONTRACT\nBOOT_FUNCTION(void, ppc_boot_load_root, (int root), )\n#else\nBOOT_FUNCTION(void, ppc_boot_load_root, (u32 root), )\n#endif", fail = "exec_enter.S -> ppc_boot_load_root ->" },
+ { id = "arch_kapi_wait_once_origin", config = "powermac", when = "after_build", replace = "build/out/ppc-powermac/gen/sys/kapi/kapi_generated.c", old = "#include \"arch_exec_kapi.h\"", new = "extern i32 arch_kapi_wait_once(void);", fail = "kapi_generated.c -> arch_kapi_wait_once ->" },
+ { id = "platform_console_clear_origin", config = "powermac", when = "after_build", replace = "build/out/ppc-powermac/gen/sys/kapi/kapi_generated.c", old = "#include \"platform_console.h\"", new = "extern void platform_console_clear(void);", fail = "kapi_generated.c -> platform_console_clear ->" },
  { id = "private_stub_missing", config = "pc98", when = "after_build", replace = "build/kdebug.mk", old = "$(KDEBUG_OUT)/kdebug_import_slots.o $(KDEBUG_OUT)/kdebug_import_stubs.o", new = "$(KDEBUG_OUT)/kdebug_import_slots.o", fail = "missing private import stub" }]
 
 [[check]]
@@ -424,7 +438,7 @@ mutations = [{ id = "skip_on_mode_check", config = "pc98", when = "after_build",
 
 [[check]]
 id = "ppc_ata_guest"
-ppc_seconds = { sh = 453 }
+ppc_seconds = { sh = 554 }
 spec = { path = "docs/design/tools/checks/tests_v2.md", section = "PowerMac の ATA ゲスト完了" }
 subsystem = "system"
 level = "L4"
@@ -2608,7 +2622,7 @@ mutations = [
 
 [[check]]
 id = "ext2_format_shell"
-ppc_seconds = { powermac = 431 }
+ppc_seconds = { powermac = 460 }
 spec = { path = "docs/decisions/fs/EXT2_MEDIUM_RESOLVE_DESIGN.md", section = "4. §8 シェル受入と境界" }
 subsystem = "system"
 level = "L4"
@@ -2627,7 +2641,7 @@ mutations = [
 
 [[check]]
 id = "ext2_format_shell_more"
-ppc_seconds = { powermac = 421 }
+ppc_seconds = { powermac = 435 }
 spec = { path = "docs/decisions/fs/EXT2_MEDIUM_RESOLVE_DESIGN.md", section = "4. §8 シェル受入と境界" }
 subsystem = "system"
 level = "L4"

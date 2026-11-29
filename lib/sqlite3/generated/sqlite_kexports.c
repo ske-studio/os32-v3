@@ -1,7 +1,6 @@
 #include "sqlite_imports.h"
 #include "module_image.h"
-extern volatile u32 tick_count;
-u32 ktime_ticks(void) { return tick_count; }
+#include "ktime_contract.h"
 const u32 sqlite_kexports[] = {
     (u32)(uptr)vfs_close,
     (u32)(uptr)vfs_close_sqlite,

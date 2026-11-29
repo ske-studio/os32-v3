@@ -526,6 +526,10 @@ OWN_CONTRACT += sys/include/pci_dev_contract.h|common
 OWN_CONTRACT += sys/include/pci_hwb_contract.h|common
 OWN_CONTRACT += sys/include/pcm_contract.h|common
 OWN_CONTRACT += sys/include/serial_contract.h|common
+OWN_CONTRACT += sys/include/ktime_contract.h|common
+OWN_CONTRACT += sys/include/sqlite_format_contract.h|common
+OWN_CONTRACT += sys/include/inst_hdd_contract.h|common
+OWN_CONTRACT += sys/include/hdprep_plan_contract.h|common
 OWN_CONTRACT += sys/include/type_contract.h|common
 OWN_CONTRACT += sys/include/user_read_contract.h|common
 OWN_CONTRACT += sys/include/v86_contract.h|common
@@ -625,6 +629,7 @@ OWN_GENERATED += build/out/cd/cd_import_stubs.S|デバイス固有実装|cd
 OWN_IMPORT_PROVIDER += build/out/cirrus/cirrus_import_stubs.S|build/out/cirrus/cirrus_imports.json
 OWN_GENERATED += build/out/cirrus/cirrus_import_stubs.S|デバイス固有実装|cirrus
 OWN_IMPORT_PROVIDER += build/out/fep/fep_import_stubs.S|build/out/fep/fep_imports.json
+OWN_IMPORT_PROVIDER += build/out/ppc-powermac/fep/fep_import_stubs.S|build/out/ppc-powermac/fep/fep_imports.json
 OWN_GENERATED += build/out/fep/fep_import_stubs.S|デバイス固有実装|fep
 OWN_IMPORT_PROVIDER += build/out/fm/fm_import_stubs.S|build/out/fm/fm_imports.json
 OWN_GENERATED += build/out/fm/fm_import_stubs.S|デバイス固有実装|fm
@@ -1275,8 +1280,8 @@ OWN_COMPILE += userland/system/install.c|link-sh|pc98|sh|powermac
 OWN_COMPILE += userland/system/lz4.c|pc98
 # Optional video providers are weak in the PC-98 product headers.
 OWN_OPTIONAL += cirrus_identify|pc98
-OWN_OPTIONAL += display_dual_key|pc98
-OWN_OPTIONAL += display_dual_outputs|pc98
+OWN_OPTIONAL += display_dual_key|pc98|powermac
+OWN_OPTIONAL += display_dual_outputs|pc98|powermac
 OWN_OPTIONAL += geforce_boot_reserve|pc98
 OWN_OPTIONAL += gfx_backend_cirrus|pc98
 OWN_OPTIONAL += gfx_backend_geforce|pc98
@@ -1288,6 +1293,8 @@ OWN_OPTIONAL += pegc_identify|pc98
 OWN_OPTIONAL += pegc_restore_text_sync|pc98
 OWN_OPTIONAL += trident_boot_reserve|pc98
 # No-device fallback objects selected by the AV and GFX feature definitions.
+# CRT の上書き可能な既定実装
+OWN_STUB += sdk/crt/syscalls.c|powermac|_init|open|close|read|write
 OWN_STUB += sys/kern/v86/a0_weak.c|pc98|v86s_begin|v86s_run|v86s_fm_drain|v86s_end
 OWN_STUB += sys/hal/gfx/v2/a0_weak.c|pc98|gfx2_adapters|gfx2_pal|gfx2_quar_owner|gfx2_surfs
 OWN_STUB += sys/dev/video/geforce/gf_v2_weak.c|pc98|gf_v2_inst
@@ -1300,6 +1307,11 @@ OWN_ASM_CONTRACT += sys/arch/ppc/kernel_mmu.S|sys/arch/ppc/arch_cpu.h
 OWN_GENERATED += build/out/memmap_layout.h|共通実装|-|ordinary
 
 # P43 group 2: PowerPC IRQ/MMU assembly and the no-exec caller contract.
+OWN_ASM_CONTRACT += sys/arch/ppc/entry.S|sys/arch/ppc/arch_io.h
+OWN_ASM_CONTRACT += sys/arch/ppc/exec_enter.S|sys/include/exec_arch.h
+OWN_ASM_CONTRACT += sys/arch/ppc/exec_resume.S|sys/include/exec_arch.h
+OWN_ASM_CONTRACT += sys/arch/ppc/fp_context.S|sys/include/exec_arch.h
+OWN_ASM_CONTRACT += sys/arch/ppc/setjmp.S|sys/include/ksetjmp.h
 OWN_ASM_CONTRACT += sys/arch/ppc/mmu.S|sys/arch/ppc/arch_io.h|sys/arch/ppc/arch_cpu.h
 OWN_CONTRACT += sys/include/exec_caller_contract.h|common
 OWN_COMPILE_SET += C_ARCH_NOEXEC|core|link|neg1
@@ -1336,3 +1348,5 @@ OWN_ASM_CONTRACT += sys/arch/ppc/sqlite_stack_ppc.S|sys/include/sqlite_stack_con
 OWN_FILE += tests/support/fixtures/ppc_link/second.c|開発・検査用実装|-
 OWN_FILE += tests/support/fixtures/shell_switch/gate.c|開発・検査用実装|-
 OWN_FILE += tests/system/shell_switch_gate.py|開発・検査用実装|-
+OWN_CONTRACT += sys/hal/net/link_platform.h|common
+OWN_CONTRACT += sys/include/osri_view_contract.h|common

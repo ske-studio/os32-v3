@@ -1,6 +1,7 @@
 /* Restore a saved USER frame after loading its address space. */
 #include "ppc_frame.h"
 #include "ppc_oea.h"
+#include "platform_kernel_entry.h"
 .text
 .align 2
 .globl arch_user_resume
