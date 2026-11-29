@@ -2889,3 +2889,38 @@ mutations = [
     { id = "hdprep_no_hdd_raw", config = "pc98", when = "after_build", replace = "sys/include/platform_install_boot.h", old = "if (rc == HDPREP_E_NO_HDD) return OS32_ERR_IO;", new = "if (rc == HDPREP_E_NO_HDD) return rc;", fail = "default refusal mismatch" },
     { id = "hdprep_ambiguous_raw", config = "pc98", when = "after_build", replace = "sys/include/platform_install_boot.h", old = "if (rc == HDPREP_E_AMBIGUOUS) return OS32_ERR_BUSY;", new = "if (rc == HDPREP_E_AMBIGUOUS) return rc;", fail = "default refusal mismatch" },
 ]
+
+[[check]]
+id = "ppc_boot_750"
+ppc_seconds = { core = 31, powermac = 80 }
+spec = { path = "docs/decisions/ppc/PPC_7400_DESIGN.md", section = "6. 受入・試験・変異" }
+subsystem = "system"
+level = "L4"
+sources = ["make:all", "make:iso", "tests/support/media.py", "tests/support/ppc_vm.py", "sys/platform/powermac/kernel_boot.c", "sys/arch/ppc/cpu_family.h"]
+environment = "qemu-ppc"
+arch = { ppc = ["core", "powermac"] }
+needs = []
+expect = "750 は製品の入口で FAIL:KB:CPU を1行だけ出して停止し、TAKEOVER を出さない"
+limits = "mac99 TCG、OF シリアル、40秒"
+gates = ["push", "main"]
+mutations = [
+ { id = "boot_skip_cpu_guard", config = "core", when = "after_build", replace = "sys/platform/powermac/kernel_boot.c", old = "if (ppc_family_of(ppc_mfpvr()) == PPC_UNKNOWN)", new = "if (0)", fail = "750 passed CPU guard" },
+ { id = "boot_unknown_as_7400", config = "powermac", when = "after_build", replace = "sys/arch/ppc/cpu_family.h", old = "return PPC_UNKNOWN;", new = "return PPC_7400_PAIR;", fail = "750 passed CPU guard" },
+]
+
+[[check]]
+id = "ppc_configured_nap"
+ppc_seconds = { powermac = 90 }
+spec = { path = "docs/decisions/ppc/PPC_7400_DESIGN.md", section = "6. 受入・試験・変異" }
+subsystem = "system"
+level = "L4"
+sources = ["make:all", "make:iso", "tests/support/media.py", "tests/support/ppc_vm.py", "tests/system/ppc_boot.py", "build/ppc-ram-root.json", "sys/platform/powermac/machcfg.c", "sys/kern/machcfg.c", "sys/kern/machcfg_root.c", "sys/platform/powermac/ppc_kernel.c", "sys/arch/ppc/kernel_cpu.c"]
+environment = "qemu-ppc"
+arch = { ppc = ["powermac"] }
+needs = []
+expect = "同じ nap=1 の像で 7400・7410 は nap=0/n-a と DOZE、7450 は nap=1/file と NAP"
+limits = "mac99 TCG の設定と HID0 の観測"
+gates = ["push", "main"]
+mutations = [
+ { id = "configured_accept_nap", config = "powermac", when = "after_build", replace = "sys/platform/powermac/machcfg.c", old = "*out = (struct machcfg_seed){{0, 0, 0}, 0};", new = "*out = (struct machcfg_seed){{0, 0, 0}, 1};", fail = "7400: configured NAP mismatch" },
+]

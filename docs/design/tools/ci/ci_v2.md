@@ -135,6 +135,14 @@ ci_fetch の既定は VERIFIED 以上。`--allow-built` は実機調査向け。
 
 2026-11-27 の赤の実演（run 45955692227、attempt 1）。READY の期待値を変えると PPC の像 6 構成はビルドに成功し、ppc_boot の core・link が失敗、残り 4 構成は合格した。PC-98 は計画外。checks-ppc と collect が失敗し、land_gate は rc=1。成果物には bundle と失敗した 2 構成のログ・両 CPU の証跡が残り、serial 末尾は LAN STATE まで読めた。理由欄は最初の 7450 の期限切れだけで、7455 の理由の併記 (c) は 1127h で修正予定。G6 は os32powerpc の手元の記録（ppc-tv2-ci/fix1、verified/g12.log）で照合する。
 
+750 の製品入口と設定ファイルの NAP 検査を追加した時点の手元 QEMU runner による暫定重み。正常と変異の実測合計は `ppc_boot_750/core` が 30.69 秒、同 powermac が 79.07 秒、`ppc_configured_nap/powermac` が 89.18 秒で、各行の未計測時の 900 秒を 31・80・90 秒に更新した。全件 push 計画で各行と必須変異が一致することを更新前後で照合した。
+
+| PowerPC の束 | 更新後の登録重み（束番号順、秒） |
+|---|---|
+| build 1–10 | 727、889、900、900、900、900、900、900、900、900 |
+| guest 1–3 | 815、895、90 |
+| net 1–3 | 834、900、155 |
+
 ## §7 旧経路の停止と撤去
 
 P3 の移動で check・build・sep・selfhost-probe の起動を止める。新 CI は新登録だけを実行する。P7-4 では P0-4 の保存値と新 CI の所要・件数を [gate.md](gate.md) に記録する。
