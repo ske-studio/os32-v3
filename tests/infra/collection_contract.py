@@ -159,9 +159,33 @@ def verify_link(component):
         check(marker.read_text() == "existing", "existing evidence changed")
 
 
+def verify_placement():
+    selector = SimpleNamespace(check=None, config=None, bundle=None)
+    check(list(selection([], selector)) == [], "empty groups")
+    weights = [("unknown", {"z": None, "a": None}), ("over", {"x": 721}),
+               ("edge", {"x": 720}), ("light", {"x": 10}),
+               ("equal", {"b": 400, "a": 400}), ("mid", {"x": 399})]
+    rows = [dict(id=name, arch={"ppc": list(configs)}, level="L1", environment="python",
+                 ppc_seconds={cfg: sec for cfg, sec in configs.items() if sec is not None})
+            for name, configs in weights]
+    # Three starting bins. The third 399+ second row needs an extra bin.
+    expected = [7, 6, 5, 1, 4, 3, 2, 4]
+    for inputs in (rows, list(reversed(rows))):
+        assigned = {(row["id"], cfg): bundle for row, bundle, cfg in selection(inputs, selector)}
+        keys = [(row["id"], cfg) for row in inputs for cfg in row["arch"]["ppc"]]
+        check(list(assigned) == keys, "registration order")
+        numbers = [assigned[name, cfg] for name, configs in weights for cfg in configs]
+        check(numbers[:2] == ["ppc-build-7", "ppc-build-6"], "unmeasured PPC isolation")
+        check(numbers == [f"ppc-build-{n}" for n in expected], "PPC weight order")
+    selector.check = "mid"
+    check([bundle for _, bundle, _ in selection(rows, selector)] == ["ppc-build-4"],
+          "filtered PPC placement")
+
+
 def verify(config):
     for component in ("evidence", "evidence/first", "evidence/first/local"):
         verify_link(component)
+    verify_placement()
     verify_selection()
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -183,11 +207,6 @@ def verify(config):
         plan = list(selection(rows, selector))
         check([bundle for _, bundle, _ in plan] == ["host", "ppc-net-1", "ppc-guest-1"],
               "PPC runner separation")
-        overflow = dict(rows[1], id="overflow", ppc_seconds={"test": 500})
-        rows[1]["ppc_seconds"] = {"test": 410}
-        selector.check = "overflow"
-        check([bundle for _, bundle, _ in selection([*rows, overflow], selector)] == ["ppc-net-2"],
-              "overweight PPC bundle or filter-dependent assignment")
         identity = dict(sha="fixture", run="local", attempt="1", mutate=False, gate="main")
         for args.bundle in ("host", "ppc-net-1", "ppc-guest-1"):
             run_bundle(source, [r for r in plan if r[1] == args.bundle], args, {}, identity)
@@ -204,12 +223,22 @@ def verify(config):
         check(all(f"{name} diagnostic" in output.getvalue() for name in ("first", "second")),
               "missing failure tails")
         guest = out / "bundle-ppc-guest-1.json"
-        wrong = guest.with_name("bundle-ppc-net-2.json")
-        guest.rename(wrong)
-        check(collect(plan, args, identity) == 2, "misplaced PPC bundle accepted")
-        wrong.rename(guest)
         path = out / "bundle-host.json"
         bundle = json.loads(path.read_text())
+        payload = json.loads(guest.read_text())
+        record, = payload["records"]
+        isolated = root / "isolated"
+        isolated.mkdir()
+        isolated_args = SimpleNamespace(**(vars(args) | {"output": isolated}))
+        for records, host_records, code, reason in [
+                ([record], [], 0, "PASS"),
+                ([], [record], 2, "misplaced"), ([], [], 1, "missing row"),
+                ([record, record], [], 2, "duplicate")]:
+            (isolated / guest.name).write_text(json.dumps(dict(payload, records=records)))
+            (isolated / path.name).write_text(json.dumps(dict(bundle, records=host_records)))
+            with redirect_stdout(io.StringIO()) as log:
+                check(collect(plan[-1:], isolated_args, identity) == code and reason in log.getvalue(),
+                      f"collection failed to diagnose {reason}")
         bundle["records"][-1]["status"] = "REUSED"
         path.write_text(json.dumps(bundle))
         check(collect(plan, args, identity) == 2, "REUSED must be rejected")
