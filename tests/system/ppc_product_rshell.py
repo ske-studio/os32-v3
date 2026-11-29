@@ -9,7 +9,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tests.support.media import Failure, build_ppc_media, ppc_build, ppc_output
+from tests.support.media import Failure, PPC_MAKE, make, ppc_build, ppc_output
 from tests.support.ppc_peer import network, peer
 from tests.support.ppc_vm import guest
 
@@ -19,6 +19,14 @@ BASELINE = Path("rshell-source.sha256")
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def ready_before(events, boot_id, generation, cli_start):
+    for event in reversed(events):
+        if (event["parts"][:4] == ["RSH", "READY", boot_id, "cui"]
+                and event["generation"] == generation and event["at"] < cli_start):
+            return event
+    raise Failure("missing cui READY")
 
 
 def command(op, line, directory):
@@ -52,6 +60,8 @@ def boot(cpu, prefix, iso, metadata):
             records = []
             for line in ("ver", "ls"):
                 rid = f"{op.operator.next_id:08x}"
+                cli_start = time.monotonic()
+                ready = ready_before(op.events, boot_id, generation, cli_start)
                 rc, stdout = command(op, line, directory)
                 if op.operator.next_id != int(rid, 16) + 1:
                     raise Failure(f"CLI did not submit {line}")
@@ -73,7 +83,7 @@ def boot(cpu, prefix, iso, metadata):
                         raise Failure("ver PVR mismatch")
                 elif not {b"SYS/", b"SBIN/"}.issubset(stdout.split()):
                     raise Failure("ls missing system directories")
-                records.append(dict(command=line, cli_exit=rc, out=event))
+                records.append(dict(command=line, cli_start=cli_start, ready=ready, cli_exit=rc, out=event))
             if sum(e["parts"][:2] == ["RSH", "OUT"] for e in op.events) != 2:
                 raise Failure("expected two OUT records")
             evidence = json.dumps(dict(metadata, cpu=cpu, boot=boot_id, commands=records))
@@ -88,7 +98,9 @@ def main(config, phase):
         return
     if digest(SOURCE) != BASELINE.read_text():
         # Mutations run in verify. Rebuild their ISO from the modified guest source.
-        build_ppc_media(config, None)
+        # Track shell.bin and its consumers in the same make dependency graph.
+        make(*PPC_MAKE, f"IMAGE={config}", f"PPC_USER_OUT={ppc_output(config)}/user",
+             "all", "iso")
     iso = ppc_output(config) / "boot.iso"
     sha = os.environ.get("GITHUB_SHA") or subprocess.check_output(
         ["git", "rev-parse", "HEAD"], cwd=os.environ["OS32_CHECK_REPOSITORY"], text=True).strip()
