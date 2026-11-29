@@ -2458,6 +2458,11 @@ expect = "S1 の頁・原点・時計・CLIENT と全面 reference、窓内外�
 limits = "ホストの plane 写像と合成ログを使う。実機の速度・画素は別測定"
 gates = ["push", "main"]
 mutations = [
+    { id = "accept_post", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "if kinds != [9, 10] + [11, 7, 12] * sequence:", new = "if False:", fail = "accepted post" },
+    { id = "accept_tail", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "[sequence, next_commit]", new = "[int(f[2]), next_commit]", fail = "accepted tail" },
+    { id = "accept_window_count", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "sample['commits'] != len(sample['frames'])", new = "False", fail = "accepted commit count" },
+    { id = "accept_duplicate_clock", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "(clocks and clocks[-1][0] >= cycle)", new = "False", fail = "accepted duplicate clock" },
+    { id = "accept_record_as_after", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "'replay' if after else 'record'", new = "'record'", fail = "accepted recording as after" },
     { id = "accept_clock_pixel", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "kind != 11 and scan != ref", new = "False", fail = "accepted different clock" },
     { id = "accept_bad_client", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "client != ref_client", new = "False", fail = "accepted different client" },
     { id = "accept_missing_flip", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "[p['key'] for p in run['points']] != keys", new = "False", fail = "accepted different missing" },

@@ -205,7 +205,7 @@ static int gfx_trace_call(u32 op, void *buf, u32 size)
             serial_puts_polled("S1 start ");
             serial_diag_u32(trace_mode);
             serial_puts_polled("\r\n");
-        } else serial_puts_polled("S1 done\r\n");
+        }
         return command ? (int)trace_mode : 0;
     }
     if (op == GFX_S1_CYCLE || op == GFX_S1_CLOCK) {

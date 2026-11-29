@@ -53,7 +53,14 @@ static void trace_bank(int kind, int page)
 int platform_gfx_s1_session(int mode)
 {
     s1_mode = 0;
-    if (!mode) return 0;
+    if (!mode) {
+        serial_puts_polled("S1 done ");
+        serial_diag_u32(s1_flip);
+        serial_puts_polled(" ");
+        serial_diag_u32(gfx_counters.commits);
+        serial_puts_polled("\r\n");
+        return 0;
+    }
     if (!gfx_flip_enabled || g_backend != &gfx_backend_pc98) return -1;
     s1_mode = mode;
     s1_flip = 0;

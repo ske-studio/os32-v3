@@ -22,8 +22,8 @@ def verify_s1():
     dark, lit, stale = '1000', '01010f00', '01060f00'
     # A complete serial session, including an unmeasured clock flip between inputs.
     from tools.gfx_measure import s1_decode
-    def session(mode):
-        lines = [f'S1 start {mode}', 'S1 initial-clock 08:40']
+    def session(mode, damage=None):
+        lines = [f'S1 start {mode}', 'S1 replay' if mode != 1 else 'S1 record', 'S1 initial-clock 08:40']
         def event(kind, commit, display, page, count, pixels=None):
             lines.append(f'GXT1 {kind} {commit} {display} 0 16 1 {count} {page}')
             if pixels and mode != 1:
@@ -38,7 +38,7 @@ def verify_s1():
                         lines.append('S1 clock 123')
                     else:
                         lines.append('GXT1 begin 0')
-                    lines += ['GXT1 0 0 0 0 0 0 0 0', 'GXT1 1 0 0 0 16 1 0 0']
+                    lines += [f'GXT1 0 {seq-1} 0 0 0 0 0 0', 'GXT1 1 0 0 0 16 1 0 0']
                     event(11, seq, page^1, page, seq, (old, new))
                     event(3, seq, 0, page, 2)
                     event(7, seq, 0, page, 0)
@@ -48,9 +48,36 @@ def verify_s1():
             lines.append(f'GXT1 end {index}')
             if index < 50:
                 lines.append(f'GOP1 char {index} 1 {8 if index == 0 else 0} {int(index == 0)} 0')
-        lines.append('S1 done')
+        lines.append('GXT1 0 2 0 0 0 0 0 0')
+        if damage != 'tail':
+            event(11, 3, 0, 1, 3, (lit, lit))
+            event(3, 3, 0, 1, 2)
+            event(7, 3, 0, 1, 0)
+            if damage != 'post':
+                event(12, 3, 1, 1, 3, (lit, lit))
+        lines.append('S1 done 3 3')
+        if damage == 'duplicate clock':
+            lines.insert(lines.index('S1 clock 123'), 'S1 clock 123')
+        elif damage == 'late clock':
+            lines.append('S1 clock 124')
+        elif damage == 'reverse clock':
+            lines[-1:-1] = ['S1 cycle 1', 'S1 clock 123']
+        elif damage == 'commit count':
+            lines[lines.index('GOP1 char 0 1 8 1 0')] = 'GOP1 char 0 1 8 3 0'
         return dict(s1_decode(lines, [16,1]), inputs=list(range(50)), machine='pc98', initial='fixture')
     before, pixels, reference = (session(mode) for mode in (1, 2, 3))
+    for damage in ('post', 'tail', 'duplicate clock', 'late clock', 'reverse clock', 'commit count'):
+        try:
+            session(1, damage)
+        except ValueError:
+            continue
+        raise Failure('accepted ' + damage)
+    try:
+        lower(before, before, pixels, reference, after=True)
+    except ValueError:
+        pass
+    else:
+        raise Failure('accepted recording as after')
     result = lower(before, before, pixels, reference)['totals']['byte']
     if result['outside']['restore'] != 2 or result['production']['restore'] != 1 or result['production']['draw_only']:
         raise Failure('outside window lower bound')

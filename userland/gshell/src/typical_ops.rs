@@ -156,6 +156,7 @@ pub fn start(st: &mut GuiState, id: &[u8], op: u8, n: u16) -> Result<(), u8> {
             st.ops.active = false;
             return Err(3);
         }
+        emit(st.ops.lan, id, format_args!("S1 {}", if c.fd >= 0 { "replay" } else { "record" }));
     }
     #[cfg(feature = "s1_measure")]
     emit(st.ops.lan, id, format_args!("S1 initial-clock {}", crate::taskbar::s1_display()));
@@ -214,6 +215,12 @@ fn end(st: &mut GuiState) {
             NAMES[r.op as usize], p50, p95, r.count, usize::from(r.i)-r.count));
     } else {
         emit(r.lan, &r.id, format_args!("GOP1 {} p50 FAILED p95 FAILED valid 0 failed {}", NAMES[r.op as usize], r.i));
+    }
+    #[cfg(feature = "s1_measure")]
+    if r.clock.mode < 0 || r.clock.next.is_some() {
+        gserial::reply_to(r.lan, &r.id, format_args!("end 3"));
+        wm::gf_accept::pause(false);
+        return;
     }
     gserial::reply_to(r.lan, &r.id, format_args!("end 0"));
     wm::gf_accept::pause(false);

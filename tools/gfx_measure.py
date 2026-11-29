@@ -74,7 +74,7 @@ def compare(pair):
     """Compare deterministic baseline/replay inputs and raw INDEX8 scan snapshots."""
     before, after = pair['before'], pair['after']
     if 'points' in before or 'points' in after:
-        return {name: lower(pair['on'], pair[name], pair[name + '_pixels'], pair['reference'])
+        return {name: lower(pair['on'], pair[name], pair[name + '_pixels'], pair['reference'], after=name == 'after')
                 for name in ('before', 'after')}
     for key in ('machine', 'operation', 'size', 'format', 'initial', 'inputs'):
         if before[key] != after[key]:
@@ -308,7 +308,8 @@ def s1_decode(lines, size):
     """Keep RLE evidence compact; feed only production windows to the GOP1 decoder."""
     measured, points, clocks, markers = [], [], [], []
     cycle = 0
-    initial_clock = None
+    initial_clock = route = next_commit = None
+    commits = []
     window = None
     started = done = False
     last = None
@@ -324,7 +325,13 @@ def s1_decode(lines, size):
             if started:
                 raise ValueError('duplicate session')
             started = int(f[2])
-        elif f == ['S1', 'done']:
+        elif f in (['S1', 'record'], ['S1', 'replay']):
+            if not started or done or route:
+                raise ValueError('unexpected clock route')
+            route = f[1]
+        elif f[:2] == ['S1', 'done']:
+            if list(map(int, f[2:])) != [sequence, next_commit]:
+                raise ValueError('session totals mismatch')
             if done or window is not None or boundary != len(windows):
                 raise ValueError('incomplete windows')
             done = True
@@ -335,6 +342,8 @@ def s1_decode(lines, size):
         elif f[:2] == ['S1', 'initial-clock'] and initial_clock is None:
             initial_clock = ' '.join(f[2:])
         elif f[:2] == ['S1', 'clock']:
+            if not started or done or not cycle or (clocks and clocks[-1][0] >= cycle):
+                raise ValueError('invalid clock cycle')
             clocks.append([cycle, int(f[2])])
         elif f[:1] == ['S1']:
             raise ValueError('invalid session marker')
@@ -362,6 +371,15 @@ def s1_decode(lines, size):
             else:
                 kind, commit, display, origin, w, h, count, page = map(int, f[1:])
                 last = None
+                if kind == 9:
+                    next_commit = commit
+                if kind == 0:
+                    if commit != next_commit:
+                        raise ValueError('commit sequence')
+                    next_commit = (commit + 1) & 0xffffffff
+                    commits.append([window, cycle, commit])
+                if kind in (11, 7, 12) and commit != next_commit:
+                    raise ValueError('flip commit mismatch')
                 if kind in (7, 9, 10, 11, 12):
                     if [w, h] != size or not 0 <= origin < h or page not in (0, 1):
                         raise ValueError('invalid scan geometry')
@@ -384,10 +402,16 @@ def s1_decode(lines, size):
             if 'warm' in f and 'FAILED' in f:
                 raise ValueError('warmup failed')
             measured.append(line)
-    if not done or not started or not initial_clock or writes:
+    if not done or not started or not initial_clock or not route or writes:
         raise ValueError('incomplete session')
     run = serial_trace(measured, size, 'PLANAR4')
-    run.update(mode=started, points=points, markers=markers, clocks=clocks, cycles=cycle, initial_clock=initial_clock)
+    kinds = [point['key'][0] for point in points]
+    if kinds != [9, 10] + [11, 7, 12] * sequence:
+        raise ValueError('incomplete flip observations')
+    for sample in run['samples']:
+        if sample['commits'] != len(sample['frames']):
+            raise ValueError('GOP1 commit count mismatch')
+    run.update(route=route, commits=commits, mode=started, points=points, markers=markers, clocks=clocks, cycles=cycle, initial_clock=initial_clock)
     return run
 
 
@@ -417,22 +441,24 @@ def planar_bounds(d, h, e):
     return result
 
 
-def lower(on, before, pixels, reference):
+def lower(on, before, pixels, reference, after=False):
     runs = [before, pixels, reference]
     for field in ('operation', 'inputs', 'size', 'format', 'machine', 'initial'):
         if any(run[field] != on[field] for run in runs):
             raise ValueError('different run identity')
     if [r['mode'] for r in runs] != [1, 2, 3]:
         raise ValueError('incorrect capture modes')
+    if [r['route'] for r in runs] != ['replay' if after else 'record', 'replay', 'replay']:
+        raise ValueError('incorrect clock route')
     keys = [p['key'] for p in before['points']]
     for run in runs:
         if ([p['key'] for p in run['points']] != keys or
-            any(run[k] != before[k] for k in ('markers', 'clocks', 'cycles', 'initial_clock'))):
+            any(run[k] != before[k] for k in ('commits', 'markers', 'clocks', 'cycles', 'initial_clock'))):
             raise ValueError('different flip or clock sequence')
     def baseline(run):
         if len(run['samples']) != 50 or any(s['rc'] for s in run['samples']):
             raise ValueError('incomplete production inputs')
-        return [(r['P'], [f['page'] for f in s['frames']])
+        return [(r['P'], [f['page'] for f in s['frames'] if 'page' in f])
                 for s, r in zip(run['samples'], s1(run))]
     base = baseline(on)
     if any(baseline(run) != base for run in runs):
@@ -526,6 +552,7 @@ if __name__ == '__main__':
     parser.add_argument('--size', type=int, nargs=2, metavar=('WIDTH', 'HEIGHT'))
     parser.add_argument('--format', choices=['PLANAR4', 'INDEX8'])
     parser.add_argument('--runs', nargs=3, type=argparse.FileType('r'), metavar=('BEFORE','PIXELS','REFERENCE'))
+    parser.add_argument('--after', action='store_true', help='require replay in the timing run')
     args = parser.parse_args()
     if args.stage == 'clock':
         import struct
@@ -536,7 +563,7 @@ if __name__ == '__main__':
     if args.stage == 'lower':
         if not args.runs:
             parser.error('lower requires --runs BEFORE PIXELS REFERENCE')
-        print(json.dumps(lower(*(json.load(f) for f in [args.trace, *args.runs]))))
+        print(json.dumps(lower(*(json.load(f) for f in [args.trace, *args.runs]), after=args.after)))
         raise SystemExit
     if args.stage in ('decode', 's1decode'):
         if not args.size or min(args.size) <= 0 or not args.format:
