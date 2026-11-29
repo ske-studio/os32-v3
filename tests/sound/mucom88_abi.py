@@ -41,6 +41,9 @@ def verify(config):
         layout = (out / "c").read_bytes()
         if len(layout) != 8 or layout != (out / "rust").read_bytes():
             raise Failure("event layout mismatch")
+        symbols = subprocess.check_output([tool + "nm", "--defined-only", elf], text=True)
+        if not any(line.endswith(" T mucom_stop") for line in symbols.splitlines()):
+            raise Failure("missing mucom_stop in final ELF")
         if pc:
             run(sys.executable, "tools/check_isa386.py", "--integer-only", elf)
         run("qemu-i386" if pc else "qemu-ppc", elf)
