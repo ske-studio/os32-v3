@@ -11,7 +11,7 @@ import re
 
 BACKENDS = ('np21w', 'bridge')
 _FIELDS = {'iface', 'root', 'allow-write', 'peer', 'backend', 'frame-endpoint',
-           'operator-endpoint', 'state-dir'}
+           'operator-endpoint', 'state-dir', 'iso'}
 _MAC = re.compile(r'^[0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5}$')
 
 
@@ -35,7 +35,7 @@ def validate_config(data):
     """Return a validated copy, including the default write policy."""
     if not isinstance(data, dict) or set(data) - _FIELDS:
         raise ValueError('configuration must contain only known fields')
-    missing = _FIELDS - {'allow-write'} - set(data)
+    missing = _FIELDS - {'allow-write', 'iso'} - set(data)
     if missing:
         raise ValueError('missing fields: ' + ', '.join(sorted(missing)))
     config = dict(data)
@@ -45,6 +45,8 @@ def validate_config(data):
     # bridge = lan_bridge.py が iface の物理 NIC と frame-endpoint を中継する (LAN_OPERATOR_DESIGN §2)。
     if config['backend'] not in BACKENDS:
         raise ValueError('backend must be one of: ' + ', '.join(BACKENDS))
+    if 'iso' in config and not os.path.isabs(_text(config['iso'], 'iso')):
+        raise ValueError('iso must be an absolute path')
     if not os.path.isabs(config['root']):
         raise ValueError('root must be an absolute path')
     config['allow-write'] = config.get('allow-write', False)

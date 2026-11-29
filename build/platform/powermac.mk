@@ -19,6 +19,7 @@ C_PLATFORM_EXEC = sys/kern/module/kdebug_call.c sys/platform/powermac/ver_backen
 C_PLATFORM_EXEC += sys/kern/gfx/osri/gfx_osri.c sys/platform/powermac/osri_view.c sys/kapi/kapi_osri.c
 C_PLATFORM_NOEXEC = sys/platform/powermac/pci_unavailable.c sys/platform/powermac/kboot_console.c
 C_PLATFORM_USERSHELL = sys/platform/powermac/shell_loop_ops.c sys/platform/powermac/input_boot.c sys/platform/powermac/hostfs_boot.c sys/input/keymaps/hid_jp.c $(if $(filter 1,$(FEATURE_LINK)),sys/platform/powermac/hostfs_link_io.c sys/platform/powermac/hostfs_link_peer.c,sys/platform/powermac/hostfs_io.c sys/platform/powermac/hostfs_peer.c)
+C_PLATFORM_USERSHELL += sys/dev/block/netcd.c sys/fs/serialfs/sfs_block.c
 C_PLATFORM_USB = sys/platform/powermac/usb_key_report.c sys/platform/powermac/input_usb.c sys/platform/powermac/input_keymap_backend.c sys/platform/powermac/usb_tree.c sys/platform/powermac/usb_platform.c sys/platform/powermac/usb_boot.c
 C_PLATFORM_LOOP = sys/platform/powermac/loop_boot.c
 C_PLATFORM_IDE = sys/platform/powermac/ide_tree.c sys/platform/powermac/ide_boot.c
