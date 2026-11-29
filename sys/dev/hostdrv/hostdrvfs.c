@@ -546,12 +546,14 @@ static int hdrv_is_mounted(void *ctx)
 typedef struct {
     vfs_dir_cb cb;
     void      *user_ctx;
+    int (*stop)(void);
 } HdrvListCtx;
 
 /* 1 件進める (IRP_MN_QUERY_DIRECTORY) */
 static int hdrv_list_step(void *ctx, int first)
 {
-    (void)ctx;
+    HdrvListCtx *lc = ctx;
+    if (lc->stop && lc->stop()) return VFS_ERR_IO;
     return hostdrv_query_dir(first);
 }
 
@@ -591,7 +593,7 @@ static void hdrv_list_emit(void *ctx)
 
 /* list_dir: ディレクトリ列挙 */
 static int hdrv_list_dir(void *ctx, const char *path,
-                         vfs_dir_cb cb, void *user_ctx)
+                         vfs_dir_cb cb, void *user_ctx, int (*stop)(void))
 {
     int rc;
     HdrvListCtx lc;
@@ -607,6 +609,7 @@ static int hdrv_list_dir(void *ctx, const char *path,
         return rc;              /* **畳まない** (票 B8 / P1-4) */
     }
 
+    lc.stop = stop;
     lc.cb = cb;
     lc.user_ctx = user_ctx;
     rc = hdrv_list_run(&lc, hdrv_list_step, hdrv_list_emit,
@@ -971,7 +974,7 @@ static VfsOps g_hostdrvfs_ops = {
     hdrv_name_fold,
     0, /* SQLite capability is not implied by filesystem permissions. */
     0, /* resource_check */
-    0  /* resource_refresh */
+    .resource_refresh = 0
 };
 
 int hostdrvfs_init(void)

@@ -37,6 +37,9 @@ void ring3_fault_kill(void)
 }
 
 static AppSlot appslots[APP_SLOT_COUNT];
+int appslot_gfx_resource_snapshot(int owner, u32 *gen) { return -1; }
+static int executing;
+int appslot_cur(void) { return executing ? executing : caller; }
 int res_owner_get(void) { return caller; }
 AppSlot *appslot_get(int id) { return id == 1 || id == 2 ? &appslots[id] : 0; }
 volatile int ring3_wm_depth;
@@ -46,7 +49,8 @@ static int handler_owner;
 int gui_registered(void) { return 1; }
 int appslot_present_owner(void) { return handler_owner ? handler_owner : caller; }
 int ring3_call_from_user(void) { return user; }
-int input_display_restore_lock(unsigned *flags) { *flags = irq_save(); return 0; }
+int __wrap_input_display_restore_drain(void) { return 0; }
+int __wrap_input_display_restore_lock(unsigned *flags) { *flags = irq_save(); return 0; }
 static void discard(void) {}
 
 int in2_excl_keyboard(void) { return exclusive; }
@@ -280,9 +284,17 @@ static int terminal_interrupt(void)
     }
     if (api.kbd_policy_command_begin()) return 1;
     k.down = 1;
+#ifndef __PPC__
+    KbdPolicySnapshot dst;
+    u32 reason;
+    if (input_capture_key(&k) || input_context_snapshot(&dst) || !dst.command_gen ||
+        input_interrupt_take(&dst, &reason) || reason != KBD_POLICY_ACTION_INTERRUPT ||
+        api.kbd_policy_action_read(&event, 1) || legacy_cooked_take() != -1) return 1;
+#else
     if (input_capture_key(&k) || api.kbd_policy_action_read(&event, 1) != 1 ||
         event.action != KBD_POLICY_ACTION_INTERRUPT || !event.command_gen ||
         legacy_cooked_take() != -1) return 1;
+#endif
     k.down = 0;
     if (input_capture_key(&k) || api.kbd_policy_command_end() ||
         api.kbd_policy_delivery_set(KBD_POLICY_DELIVERY_BYTE)) return 1;
@@ -290,6 +302,16 @@ static int terminal_interrupt(void)
     if (input_capture_key(&k) || (legacy_cooked_take() & 255) != 3) return 1;
     k.down = 0;
     if (input_capture_key(&k)) return 1;
+#ifdef __PPC__
+    if (api.kbd_policy_command_begin()) return 1;
+    k.down = 1;
+    KbdPolicySnapshot dst;
+    u32 reason;
+    if (input_capture_key(&k) || input_context_snapshot(&dst) ||
+        (legacy_cooked_take() & 255) != 3 || !input_interrupt_take(&dst, &reason)) return 1;
+    k.down = 0;
+    if (input_capture_key(&k) || api.kbd_policy_command_end()) return 1;
+#endif
     k.keycode = control;
     return input_capture_key(&k) || api.kbd_policy_context_set(INPUT_CONTEXT_RUNNING, INPUT_CONTEXT_ISIG);
 }
@@ -316,6 +338,118 @@ static int hid_tap(u8 usage)
     key.down = 0;
     return input_capture_key(&key);
 }
+
+#ifdef CHECK_EXEC_CAPTURE
+static int command_wait_pending(void)
+{
+    return input_interrupt_pending_for(1, appslots[1].exec_gen, 1);
+}
+static void unexpected_wait(void) { __builtin_trap(); }
+static void interrupt_before_pop(void)
+{
+    KbdPolicySnapshot s;
+    if (input_context_snapshot(&s) || input_interrupt_capture(&s, KBD_POLICY_ACTION_INTERRUPT))
+        __builtin_trap();
+}
+
+static int running_capture(void)
+{
+    static const struct InputLegacyProvider provider = { .capture_ime = input_capture_ime };
+    KbdPolicySnapshot dst;
+    u32 reason;
+    KmKey key = {.src = 1, .generation = 1, .down = 1, .keycode = 0x37};
+    if (api.kbd_policy_command_begin() || input_context_snapshot(&dst)) return 1;
+    /* RLDN has a legacy byte of 03. Leave it in the typeahead. */
+    if (input_capture_key(&key)) return 1;
+    key.down = 0;
+    if (input_capture_key(&key) || !input_interrupt_take(&dst, &reason)) return 1;
+    input_legacy_register(&provider);
+    kbd_policy_ime_state(1, dst.owner, dst.command_gen);
+    key.keycode = KEY_STOP;
+    key.down = 1;
+    if (input_capture_key(&key) || input_ime_cancel_take(&dst) ||
+        !input_interrupt_take(&dst, &reason)) return 1;
+    key.down = 0;
+    if (input_capture_key(&key)) return 1;
+    key.down = 1;
+    key.keycode = KEY_CTRL;
+    if (input_capture_key(&key)) return 1;
+    key.keycode = 0x2b; /* Ctrl+C cancels composition once. */
+    if (input_capture_key(&key) || input_ime_cancel_take(&dst) ||
+        !input_ime_cancel_take(&dst) || !input_interrupt_take(&dst, &reason)) return 1;
+    key.down = 0;
+    if (input_capture_key(&key)) return 1;
+    key.keycode = KEY_CTRL;
+    if (input_capture_key(&key)) return 1;
+    key.keycode = KEY_STOP;
+    kbd_policy_ime_state(0, 0, 0);
+    key.down = 0;
+    if (input_capture_key(&key)) return 1;
+    key.down = 1;
+    if (input_capture_key(&key)) return 1;
+    key.down = 0;
+    if (input_capture_key(&key)) return 1;
+    key.keycode = KEY_CTRL;
+    key.down = 1;
+    if (input_capture_key(&key)) return 1;
+    key.keycode = 0x2b;
+    if (input_capture_key(&key) || input_interrupt_coalesced_count() != 1 ||
+        input_interrupt_take(&dst, &reason) || reason != KBD_POLICY_ACTION_INTERRUPT ||
+        !input_interrupt_take(&dst, &reason) || legacy_cooked_take() != 0x3703 ||
+        legacy_cooked_take() != -1) return 1;
+    key.down = 0;
+    if (input_capture_key(&key) || api.kbd_policy_context_set(INPUT_CONTEXT_RUNNING, 0)) return 1;
+    key.down = 1;
+    if (input_capture_key(&key) || (legacy_cooked_take() & 255) != 3 ||
+        api.kbd_policy_context_set(INPUT_CONTEXT_RUNNING, INPUT_CONTEXT_ISIG) ||
+        input_capture_key(&key) || !input_interrupt_take(&dst, &reason) ||
+        (legacy_cooked_take() & 255) != 3) return 1;
+    key.down = 0;
+    if (input_capture_key(&key)) return 1;
+    key.keycode = KEY_CTRL;
+    input_legacy_register(0);
+    if (input_capture_key(&key)) return 1;
+    /* Remap RUNNING VINTR to e, then receive a second M6 request before take. */
+    const u8 settings[] = {'I','K','M','1',2,0,16,0,1,0,0,0,0,0,0,0,
+        KBD_POLICY_ROW_TERM,KBD_POLICY_PROFILE_PC98_CUI,INPUT_CONTEXT_RUNNING,0,
+        KBD_POLICY_TERM_VINTR,0,0,0,'e',0,0,0,0,0,0,0};
+    if (api.kbd_policy_set(settings, sizeof settings)) return 1;
+    key.keycode = 0x12;
+    key.down = 1;
+    KbdPolicySnapshot later = dst;
+    ++later.command_gen;
+    if (input_capture_key(&key) || input_interrupt_capture(&later, 99) ||
+        input_interrupt_take(&dst, &reason) || reason != KBD_POLICY_ACTION_INTERRUPT ||
+        legacy_cooked_take() != -1) return 1;
+    key.down = 0;
+    if (input_capture_key(&key) || api.kbd_policy_reset()) return 1;
+    key.down = 1;
+    if (input_capture_key(&key)) return 1; /* e before STOP */
+    key.down = 0;
+    if (input_capture_key(&key)) return 1;
+    key.keycode = KEY_STOP;
+    key.down = 1;
+    KbdPolicyAction event;
+    static const struct InputLegacyProvider wait = {.try_key = legacy_cooked_take,
+        .wait_step = unexpected_wait, .wait_pending = command_wait_pending,
+        .wait_prepare = interrupt_before_pop, .read_cooked = input_read_cooked};
+    input_legacy_register(&wait);
+    executing = 2;
+    if (input_capture_key(&key) || api.kbd_policy_action_read(&event, 1) != OS32_ERR_BUSY) return 1;
+    executing = 0;
+    u32 before_wait = input_interrupt_coalesced_count();
+    if (input_legacy_wait(IL_CHAR, 1) != -1 || input_interrupt_coalesced_count() != before_wait ||
+        api.kbd_policy_action_read(&event, 1) != 1 ||
+        event.action != KBD_POLICY_ACTION_INTERRUPT || event.command_gen != dst.command_gen)
+        return 1;
+    /* No request at entry: the provider publishes it just before dequeue. */
+    if (input_legacy_wait(IL_CHAR, 1) != -1 || api.kbd_policy_action_read(&event, 1) != 1) return 1;
+    input_legacy_register(0);
+    key.down = 0;
+    return input_capture_key(&key) || api.kbd_policy_command_end() ||
+           (legacy_cooked_take() & 255) != 'e' || legacy_cooked_take() != -1;
+}
+#endif
 
 enum { PENDING_ON = 1, PENDING_OFF = 2, PENDING_CANCEL = 4 };
 
@@ -434,7 +568,7 @@ static int test_provider(void)
     u8 readback[sizeof base];
     u32 needed;
     bind_policy(&api);
-    if (KAPI_VERSION != 92 || KAPI_SLOT_KBD_POLICY_SET != 340 ||
+    if (KAPI_VERSION < 92 || KAPI_SLOT_KBD_POLICY_SET != 340 ||
         KAPI_SLOT_KBD_POLICY_KEY_READ != 348 || check_guards() ||
         check_get_fault(0) || check_get_fault(1)) return 19;
     if (check_unavailable(base, sizeof base)) return 2;
@@ -496,6 +630,9 @@ static int test_provider(void)
         return 4;
     if (terminal_interrupt()) return 99;
 #ifndef __PPC__
+#ifdef CHECK_EXEC_CAPTURE
+    if (running_capture()) return 114;
+#endif
     if (reset_pending_ime()) return 113;
     if (terminal_bsd_keys()) return 112;
     ikm_policy_owner_exit(1, 1);

@@ -463,7 +463,7 @@ static void fl_loop(void)
     fl_running = 1;
     g_api->tvram_clear();
 
-    while (fl_running) {
+    while (fl_running && !exec_cmd_interrupted()) {
         int ch;
         int old_cursor;
         int page_changed;
@@ -474,6 +474,7 @@ static void fl_loop(void)
         }
 
         ch = g_api->kbd_getchar();
+        if (exec_cmd_interrupted()) break;
         old_cursor = fl_state.cursor;
 
         switch (ch) {
@@ -520,7 +521,7 @@ static void fl_loop(void)
             while ((g_api->get_tick() - wait_start) < FL_KEY_WAIT_TICKS) {
                 g_api->sys_halt();
             }
-            while (g_api->kbd_trygetkey() >= 0)
+            while (!exec_cmd_interrupted() && g_api->kbd_trygetkey() >= 0)
                 ;
         }
     }

@@ -65,6 +65,8 @@ T_MKDIR = 0x14
 T_RMDIR = 0x15
 T_UNLINK = 0x16
 T_RENAME = 0x17
+T_UNLINK_TARGET = 0x18
+T_SAME_FILE = 0x19
 T_LOG = 0x20
 T_EXIT = 0x21
 T_DUMP = 0x22  # 片道 (LAN の kdebug peek)。T_DUMP は通し番号 (他の片道フレームは 0)
@@ -296,6 +298,7 @@ class HostFS(object):
                       and os.stat in os.supports_dir_fd)
         self.secure = bool(secure)
         self.root_fd = -1
+        self.created_target = None
         self.manifest = TreeManifest(self)
         if self.secure:
             # 起点は 1 回だけ開いて保持する。根がその後で symlink に差し替えられ
@@ -477,19 +480,48 @@ class HostFS(object):
         return fd
 
     # ---- 操作 (戻り値は (status, 応答の status の後ろ)、または例外) ----
-    def stat(self, wire):
+    def stat(self, wire, follow_target=False):
         try:
             virtual = self.manifest.stat(wire)
         except ManifestError as exc:
             raise SfsError(exc.code) from exc
         if virtual is not None:
             return virtual
-        st = self._stat_raw(self._comps(wire))
+        if self.secure:
+            st = self._stat_raw(self._comps(wire))
+        else:
+            path = self.resolve(wire)
+            try:
+                st = os.stat(path)
+            except FileNotFoundError:
+                if follow_target:
+                    if self.created_target and self.created_target[0] == wire:
+                        self.created_target = None
+                    raise
+                # Older guests remove a missing destination by its original name.
+                st = os.lstat(path)
         kind, size = self._kind(st)
         if size > 0xFFFFFFFF:
             raise SfsError(ERR_IO)
         mtime = self.wire_mtime(st)
         return 0, struct.pack("<BII", kind, size, mtime)
+
+    def same_file(self, first, second):
+        if self.manifest.stat(first) is not None or self.manifest.stat(second) is not None:
+            return 0, bytes([first == second])
+        if self.secure:
+            a = self._stat_raw(self._comps(first))
+            b = self._stat_raw(self._comps(second))
+        else:
+            a = os.stat(self.resolve(first))
+            b = os.stat(self.resolve(second))
+        if a.st_ino and b.st_ino:
+            same = os.path.samestat(a, b)
+        else:
+            def name(wire):
+                return self.pm.normcase(self.pm.realpath(self.resolve(wire)))
+            same = name(first) == name(second)
+        return 0, bytes([same])
 
     def _entries(self, comps):
         if self.secure:
@@ -562,6 +594,25 @@ class HostFS(object):
             done += n
         return done
 
+    def _open_truncated(self, wire, path):
+        self.created_target = None
+        try:
+            os.stat(path)
+        except FileNotFoundError:
+            # O_EXCL rejects a final symlink. Follow that chain, keeping the
+            # original parent spelling: the OS must check every parent of '..'.
+            target = path
+            while self.pm.islink(target):
+                target = self.pm.join(self.pm.dirname(target), os.readlink(target))
+            try:
+                f = open(target, "xb")
+            except FileExistsError:
+                pass
+            else:
+                self.created_target = (wire, self.pm.realpath(target), os.fstat(f.fileno()))
+                return f
+        return open(path, "wb")
+
     def write(self, wire, offset, flags, data):
         comps = self._comps(wire)
         self._need_write(comps)
@@ -583,10 +634,10 @@ class HostFS(object):
         if os.path.isdir(path):
             raise SfsError(ERR_ISDIR)
         if flags & WF_TRUNC:
-            mode = "wb"
+            f = self._open_truncated(wire, path)
         else:
-            mode = "r+b" if os.path.exists(path) else "w+b"
-        with open(path, mode) as f:
+            f = open(path, "r+b" if os.path.exists(path) else "w+b")
+        with f:
             f.seek(offset)
             n = f.write(data)
             if n != len(data):
@@ -618,7 +669,7 @@ class HostFS(object):
             os.rmdir(self.resolve_write(wire))
         return 0, b""
 
-    def unlink(self, wire):
+    def unlink(self, wire, regular_only=False):
         comps = self._comps(wire)
         self._need_write(comps)
         if self.secure:
@@ -626,6 +677,8 @@ class HostFS(object):
                 st = os.stat(n, dir_fd=fd, follow_symlinks=False)
                 if statmod.S_ISDIR(st.st_mode):
                     raise SfsError(ERR_ISDIR)
+                if regular_only and not statmod.S_ISREG(st.st_mode):
+                    raise SfsError(ERR_INVAL)
                 os.unlink(n, dir_fd=fd)
             self._at_parent(comps, op)
             return 0, b""
@@ -633,6 +686,25 @@ class HostFS(object):
         if os.path.isdir(path) and not os.path.islink(path):
             raise SfsError(ERR_ISDIR)
         os.unlink(path)
+        return 0, b""
+
+    def unlink_target(self, wire):
+        if self.secure:
+            return self.unlink(wire, regular_only=True)
+        self._need_write(self._comps(wire))
+        created = self.created_target
+        if created is None or created[0] != wire:
+            raise SfsError(ERR_NOTFOUND)
+        _, path, original = created
+        comps = self.real_comps(path)
+        if comps is None or not comps:
+            raise SfsError(ERR_INVAL)
+        self._need_write(comps)
+        current = os.lstat(path)
+        if not statmod.S_ISREG(current.st_mode) or not os.path.samestat(original, current):
+            raise SfsError(ERR_STALE)
+        os.unlink(path)
+        self.created_target = None
         return 0, b""
 
     def rename(self, old, new):
@@ -764,8 +836,8 @@ class Server(object):
         self.executed += 1
         try:
             if t == T_STAT:
-                path, _ = _take_path(p, 0)
-                st, body = self.fs.stat(path)
+                path, end = _take_path(p, 0)
+                st, body = self.fs.stat(path, follow_target=p[end:] == b"\x01")
             elif t == T_LIST:
                 if len(p) < 4:
                     raise SfsError(ERR_INVAL)
@@ -784,15 +856,16 @@ class Server(object):
                 off, flags = struct.unpack_from("<IB", p)
                 path, at = _take_path(p, 5)
                 st, body = self.fs.write(path, off, flags, p[at:])
-            elif t in (T_MKDIR, T_RMDIR, T_UNLINK):
+            elif t in (T_MKDIR, T_RMDIR, T_UNLINK, T_UNLINK_TARGET):
                 path, _ = _take_path(p, 0)
                 op = {T_MKDIR: self.fs.mkdir, T_RMDIR: self.fs.rmdir,
-                      T_UNLINK: self.fs.unlink}[t]
+                      T_UNLINK: self.fs.unlink, T_UNLINK_TARGET: self.fs.unlink_target}[t]
                 st, body = op(path)
-            elif t == T_RENAME:
+            elif t in (T_RENAME, T_SAME_FILE):
                 old, at = _take_path(p, 0)
                 new, _ = _take_path(p, at)
-                st, body = self.fs.rename(old, new)
+                op = self.fs.rename if t == T_RENAME else self.fs.same_file
+                st, body = op(old, new)
             else:
                 raise SfsError(ERR_INVAL)
         except Exception as e:          # noqa: BLE001 — 何でも status にする
@@ -815,7 +888,7 @@ def sfs_child(line):
 
 
 REQUEST_TYPES = (T_HELLO, T_STAT, T_LIST, T_READ, T_WRITE, T_MKDIR, T_RMDIR,
-                 T_UNLINK, T_RENAME)
+                 T_UNLINK, T_RENAME, T_UNLINK_TARGET, T_SAME_FILE)
 
 
 def read_size(port):

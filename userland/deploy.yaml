@@ -168,6 +168,10 @@ filesystem:
       guest: /test/fmtone.img
       tags: [test]
       host_only: true
+    - host: build/out/fmscore.img
+      guest: /test/fmscore.img
+      tags: [test]
+      host_only: true
     - host: build/out/int80.img
       guest: /test/int80.img
       tags: [test]

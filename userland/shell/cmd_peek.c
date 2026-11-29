@@ -25,6 +25,7 @@
 /*  ホスト側の照合: tools/rshell_peek.py。試験: kpeek_cli_host.c (旧版 81fb6c3ac999) */
 /* ======================================================================== */
 #include "shell.h"
+#include "cmd_output.h"
 #include <stdlib.h>
 #include "../../lib/crc32_core.inc"
 
@@ -259,6 +260,10 @@ int shell_cmd_peek(int argc, char **argv)
     /* 全部を読んでから出す (誤りなら 1 行だけ、§2-7)。 */
     frames = 0;
     for (off = 0; off < len; off += n) {
+        if (exec_cmd_interrupted()) {
+            g_api->mem_free(buf);
+            return SH_STATUS_ABORTED;
+        }
         n = len - off;
         if (n > KDEBUG_PEEK_CHUNK) n = KDEBUG_PEEK_CHUNK;
         memset(&kpeek_req, 0, sizeof(kpeek_req));
@@ -305,6 +310,10 @@ int shell_cmd_peek(int argc, char **argv)
         return SH_STATUS_OK;
     }
     for (off = 0; off < len; off += n) {
+        if (exec_cmd_interrupted()) {
+            g_api->mem_free(buf);
+            return SH_STATUS_ABORTED;
+        }
         n = len - off;
         if (n > KPEEK_ROW_BYTES) n = KPEEK_ROW_BYTES;
         kpeek_format_row(line, addr + off, buf + off, n);

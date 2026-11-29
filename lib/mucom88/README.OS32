@@ -1,0 +1,156 @@
+MUCOM88 (MUSIC LALF 1.2 / MUCOM88 1.7) — 古代祐三 (Yuzo Koshiro)。
+Windows 版は ONION software / onitama。移植元 https://github.com/onitama/mucom88
+固定版 2c8adbed5b21a8876bc530925c8308048e254dfc。
+
+移植対応 (pc8801src の Z80 ソースは Shift JIS)
+* ver1.2/muc88.asm COMPIL/CSTART/MACPRC/FMCOMP/COMTBL は行と命令の展開、
+  SETLPS/SETRJP/SETLPE/TBLSET/VOICECONV1 は反復・音色表。
+* ver1.2/msub.asm REDATA/STTONE/STLIZM/MWRIT2/ERROR は数値・音長・出力・診断。
+  common/expand.asm と common/ssgdat.asm は音色変換と SSG 表。
+* ver1.2/music.asm MSTART/WORKINIT/ENBL/STTMB/PLSET1/PLSET2/DRIVE/FDOUT/TSC、
+  FMENT/SSGENT/MSTOP は初期化・tick・停止。FMCOM/PSGCOM/REPSTF/REPENF/
+  PLLFO/SOFEV7/OTODRM/OTOPCM/PLAY は演奏命令、PSGOUT/PCMOUT は出力。
+* src/cmucom.cpp (ONION software / onitama、同じ固定版、U38) の C++ 前処理も
+  Rust 移植の原典。原版 1.7、SJIS 設定での生 DATA 経路の対応は次のとおり。
+  GetMultibyteCharacter (1335–1371) → compiler.rs の character_size。
+  GetTextLine (1374–1423) → Lines::get_text_line、end_of_line、BasicText::next。
+  数字で始まる行は文字単位でアポストロフィまで進み、CR/LF/CRLF を消費する。
+  StoreBasicSource (1593–1654) → Lines::next と BasicText::next。行番号は
+  1 から 1 ずつ増加。タブは空白、セミコロン以降は捨て、SJIS の単バイト
+  だけを格納する。次リンクは 7 バイトのヘッダ、格納本文、終端から求める。
+  Compile (1664–1710)、InitCompiler (1812–1825) → compile が各パートを
+  初期化してレコードを読む。元の物理位置を保持するため、本文は入力上の
+  カーソルから逐次生成する。SJIS ビルドでは ConvertUTF8Kana を通らない。
+* src/mucomvm.cpp LoadPcmFromMem は同梱 PCM 形式の参照。
+OS32 は Z80 から整数のみの Rust へ移し、ファイル入力、前景の時刻と出力を
+薄い C 層で接続する。段0は ABI のみ。PC-98 と PowerMac は本体を共有する。
+P2-5 に従い、userland/rust/ のアプリ群とは別に lib/mucom88/ へ置き、
+上流の条件を持つ計算部を独立して両 CPU のユーザーランドにリンクする。
+
+移植物には CC BY-NC-SA 4.0 (表示・非営利・継承) を採用する (U38)。
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+package/license.txt の英語部には NoDerivatives (ND) の表記も混在する。
+固定版の LICENSE 全文は BY-NC-SA 4.0、pc8801src/README.md は
+license.txt を添付すれば非営利目的の改変・複製・再配布が自由であると記す。
+原文はリポジトリ直下の LICENSES/mucom88/ に無改変で添付した。
+SHA-256 (固定版の package/ 内のファイル)
+5ced49e0a83a2b7512e8f6129ea4611d98a8dd57ff90ee29e3abcea9c8d2f841  license.txt
+bc156a8b1e3d1ed543db01393aad12084729e222659782376489a51df5087947  readme.txt
+
+次段の最小入力は MUB8 ヘッダを含まない生 DATA。DATA[0] が曲番号、
+DATA[1..3] が音色表の LE16 オフセット、DATA+5 のテンポの直後に
+11 組の開始・ループ (各 LE16、DATA+5 基準)、次曲参照を置く。
+照合用の tick 列は (tick, bank, reg, value) の順序付き列で同拍の順も保存する。
+段0の空呼出は長さ 0、期待列は 0 件。コンパイラ・演奏命令は後段で実装する。
+
+段 B の最初の実装は、改行で区切った A〜K の音符行から生 DATA を返す。
+pitches.muc は OS32 の試験曲。pitches.data は上記固定版 1.7 の Linux
+参照機を -c -g -f mucom88 で実行し、MUB8 の位置・長さ欄で取り出した
+DATA。単音基準と同じライセンスで、製品像には収録しない。
+元版が BASIC の行リンクをたどる部分は LF/CRLF ファイルの走査へ移し、
+診断は1始まりの行番号と行内バイト位置で返す。COMPST と同じく A〜K
+以外で始まる行は読み飛ばす。CP932 のタグ本文はデコードしない。
+OS32 は元版と同じく、0 tick を 00h、255 tick を 127+128 のタイとして DATA に書く。
+
+段 B の基本命令は標準音色を使用。voice.dat は上記固定版の package/voice.dat、
+ssg.dat は common/ssgdat.asm に対応する src/bin_17/bin_ssgdat.h の256バイト。
+両者と追加試験曲の採取 DATA の由来・条件は上記の固定版と同じ。
+
+mucom_compile は ver1.2 の STCL2 と同じく FM 音色番号を下位8ビットで
+登録し、@0・@256 でも生 DATA を返す。userland/cmds/mucom のコンパイル
+入口は固定版 1.7 の CLI と同じく、コンパイル成功後に使用 FM 音色表を調べ、
+番号 0 を使った曲には診断を出して失敗を返す。SSG・リズム・PCM は対象外。
+voice_zero.data の採取では 1.7 の cmucom.cpp の badvoice による中止だけを
+無効化した。その他の今回の採取には変更のない 1.7 の CLI を使用した。
+
+SJIS の GetTextLine は文字の先頭の 00h で終了する。番号付き行の探索でも
+本文でも、先行バイトに続く 00h はペアの一部として読み、BASIC 本文では
+ペアごと捨てる。上流 1.7 の 81 00・81 40・単独 00 と番号付き行で照合。
+固定 CLI (-c -g -f mucom88 -v voice.dat、プラグインなし) の Compile で
+生 DATA を変えるタグは #voice。ProcessHeader のタグ行から最初の一致を
+選ぶ。C が空でない元表を読んだ場合は同名の _tmp を試す。タグの元表が欠落した場合は
+-v で選んだ表を維持する。Rust は選択表を
+名前検索・SSG の隣接領域・FM パッチ出力に使う。mucom_compile は既定表。
+#driver と #invert は自動選択時の GetDriverModeMem の設定で、この固定
+CLI では通らない。#pcm は MUB8 の PCM 区画、その他の情報タグおよび
+mucver・mmlhash・uuid は生 DATA の外。上流はポーリング A の直前に
+f25ah に 0101h を書いてループ情報スタックを初期化する。
+standard.data・alternate.data は上記 CLI に A @1c と #voice を渡し採取。
+alternate.dat は同梱 voice.dat のオフセット 33 を XOR 1 としたもの。
+
+上流 1.7 の SJIS ビルドと OS32 の対応（ファイル名省略時は src/cmucom.cpp）。
+
+| 上流の関数と行 | OS32 の処理 |
+|---|---|
+| main.cpp 141–167、224–228、291–311 | 起動時の cwd を保存し、-r 使用時は Reset 後に戻す。-v があれば CompileFile の前に LoadFMVoice する。C の mucom_compile_with_voice は NULL で省略、空文字で voice.dat、その他は指定名を読む。従来の mucom_compile_input は固定 CLI の -v voice.dat に対応する。 |
+| Reset 250–285、LoadOriginal 288–304、LoadInternalCompiler 379–405、LoadExternalCompiler 364–377 | 1.7 は同梱表で開始。上流の -e は Reset のディレクトリで voice.dat の元表だけを試す。固定 CLI は -e・-r を使わず、C は src/bin_17/bin_voice.h の8192バイトを収録した voice17.dat から開始する。これは配布用 voice.dat と異なる。 |
+| LoadFMVoice 929–989、Compile 1685–1690 | -v と空でない #voice を順に同じ select_bank で処理。各段で元表成功時だけ _tmp を試す。元表失敗なら直前の表を保持。SDK open は相対名を OS32 VFS の cwd 基準で解決する。compile コマンドは読込みの間だけ原稿の親ディレクトリに移動する。 |
+| CompileFile 1827–1852、Compile 1664–1710 | mucom_compile_input が借用した原稿からタグを解釈し、音色を準備して mucom_compile_bank に元の原稿を渡す。 |
+| GetMultibyteCharacter 1335、GetTextLine 1374–1423 | character_size、Lines::get_text_line、end_of_line が番号接頭辞と SJIS の文字境界を走査する。文字先頭のタブは空白。後続バイトはそのまま。 |
+| DeleteInfoBuffer 1460、ProcessHeader 1538–1570、hasMacro 1504–1535 | voice_filename は呼出しごとに行走査を開始。tag_bytes が行頭の # と、文字先頭に現れる最初の * の直後の数字で選別する。 |
+| membuf.cpp PutStr 148、PutCR 206、ProcessHeader 1567 | tag_bytes が最初の 00h までをコピーした場合と同じバイト列に CR LF を連結。LF は必ず行を閉じるため、最終 NUL を持つ副本全体を確保せず行単位で走査できる。 |
+| GetInfoBuffer 1426、GetInfoBufferByName 1433、strpick_spc 97 | voice_filename が副本を再走査し、空白区切り・ASCII 大小文字無視で最初の voice の値を返す。空値も探索を終える。末尾の SJIS 先行バイトは副本の CR を消費する。 |
+| AddExtraInfo 2022、StoreBasicSource 1593、InitCompiler と poll A 1697–1711 | 追加情報は DATA の外。compiler::compile は元の原稿から Lines::next で BASIC レコードを組み立てて各パートを処理する。 |
+| LoadFMVoice 929–989、mucomvm.cpp LoadAlloc 945–971、LoadAllocFree 974 | C の load_bank が固定転送に必要な先頭8192バイトまでを読み、空・欠落・読出しエラーなら失敗。select_bank は元表の成功時だけ _tmp を読み、成功した仮表を優先する。作業配列は再利用する。 |
+| StoreFMVoice 919–926、SendFMVoiceMemory 1120、mucomvm.cpp SendMem 1056 | C は選択した外部表または1.7内蔵表を mucom_compile_bank 経由で Rust の Song.bank に渡す。名前解決・FM 音色出力・SSG の隣接領域参照に同じ8192バイトを使う。 |
+
+LoadAlloc は正の長さ N に N+16 バイトを確保し、N バイトを読んで位置 N に 00h を置く。
+StoreFMVoice は一定の8192バイトを転送する。N=8191 では最後まで値が決まる。
+0<N<8191 で終端より後を参照した上流の DATA は再実行で変わり得る。OS32 はこの領域を
+ゼロで埋める。大きいファイルは VM への転送範囲だけ読む。通常ファイルの読み取りを対象とし、
+上流が戻り値を確認しない fread の途中エラーは、OS32 では読込み失敗として扱う。
+
+ドライバ段 D1 は曲 0 の各 FM パートの単音 (音長 1–127) と空パートを扱う。
+DATA+5 のテンポと各開始位置を読み、music.asm の FNUMB と FMGFQ で
+音高を求め、DRIVE 順で書く。MSTOP は最終拍を読み切った呼び手が指示する。
+参照は Linux 1.7 の bin_music（ver1.2/music.asm の末尾に 00h）。B000h にロードし、
+WKGET・MSTART・REDOF の後に INT3 を送り、MSTOP まで採録した。
+旧 music2 はポート設定が早く、先頭に FM/SSG の消音10行がある。
+段1の16列と D の17列では以後の順序・値・重複はすべて一致する。
+
+ドライバ段 D2 は FM 6声の連続音・休符・タイ、音色・音量・デチューン・
+ゲート・定位、直接書込み、基本のソフト LFO・ハード LFO、
+反復・脱出・L に対応する。原版は DATA 内の反復カウンタを書き換える。
+移植版は DATA を借用し、同じ位置で引けるカウンタの写しを状態に持つ。
+REPSTF と REPENF の通常完了時に初期値を復元し、RSKIP では値を保持する。
+FMSUB、STENV、STVOL、PLLFO、REPSTF/REPENF/RSKIP の順序は ver1.2
+に従い、macro・timing・voice・lfo・repeat の ver1.2 採録と一致した。
+SSGSUB・SOFENV・PSGCOM、G の DKEYON/DKEYOF・VOLDRM・STE2 と LFOTBL を移植。参照 sampl2/3 は全拍・全行を照合する。K の OTOPCM・PCMGFQ・PLAY・PCMEND、F7 の特殊 FM と FF の副命令を追加し、sampl1 と effects の全拍・全行を照合する。PCM 区画は mucom_pcm_table で解決し mucom_set_pcm で状態に写す。未対応の FM 命令や DATA 範囲外の読取りは演奏時に MUCOM_INVALID を返す。
+時間の進まない無限の巡回では元と同じく演奏が先へ進まず、mucom_next が戻らない場合がある。呼び手は CTRL+STOP で停止する。
+
+compiler.rs の反復・変調・レジスタ・効果命令は ver1.2 muc88.asm の
+SETLPS/SETLPE/SETRJP、SETMOD、SETREG、SETSE/SETHLF/SETRV 等に対応。
+modulation、repetitions、effects の .data は固定 SJIS 1.7 の
+-c -g -f mucom88 による MUB8 の DATA 区画から採取した。
+
+| 上流 1.7 の経路 | 移植版の対応 |
+|---|---|
+| GetTextLine → ProcessHeader → SaveMusic | 行頭番号を除き、文字境界の TAB を半角空白へ変換。CP932 の後続バイトと既存の空白を保持し、タグには CRLF を付ける。mmlhash は変換前の原稿から計算する。 |
+| Compile → SaveMusic の PCM 区画 | 上流は K の総クロックが 0 なら PCM を省く。OS32 は確定設計に従い、総クロックによらず明示した #pcm を埋め込み、指定ファイルの欠損時は失敗する。 |
+
+MACPRC/SETMAC/ENDMAC は定義の先行走査・入れ子呼出・次の BASIC 行への継続・復帰に対応する。
+SETPTM/CULPTM は FM の FNUMB と SSG の SNUMB を使う。ExecuteCLUC の乗算ごとの
+単精度丸めを整数で再現し、音符の後に元の LFO を戻す。FVTEXT は使用音色ごとに
+曲中の 25 バイト形式・38 パラメータ形式を探し、後者を ConvertVoice の配置に詰める。
+expansion.muc と expansion.data はこの経路を固定 SJIS 1.7 で照合する組。
+
+段 C のコマンドは PC-98 では make mucom、PowerMac では
+make ARCH=ppc PLATFORM=powermac mucom でビルドする。
+mucom compile file.muc -o file.mub は原稿のディレクトリで素材を解決し、
+呼出時のディレクトリに戻って出力を保存する。
+
+fm_volume.dat、drum_volume.dat、fm_pitch.dat、pcm_pitch.dat、ssg_pitch.dat、
+lfo_jumps.dat、second_jumps.dat は、固定版 bin_music の ver1.2 アドレス範囲を
+切り出したもの。範囲と原版とのバイト照合は tests/sound/mucom88_reference.py。
+互換範囲（U44 案 C）は上流 1.7 の説明書と同梱 sampl1–3 を基準とし、
+演奏列は ver1.2 の bin_music と照合する。M の第5引数は演奏に影響せず、
+反復回数0は256回。PCM の F4 07 は SETDEL の引数を1バイト消費する。
+MT の TL 変調は保証外。
+
+外部 MUB の SSG 音色は @0–15、G の定位命令の楽器添字は0–5、全パートの
+音程バイトの半音値は0–11。FM 音色スロットは曲内の登録数に含まれ、
+25バイトの実体が必要。FM リバーブ FS2 の添字は音量と R の8ビット和を
+右に1ビットずらした値で、0–19は FMVDAT、20–27は CRYDAT の定数を使う。
+各境界を越えた場合、演奏で該当命令または FS2 の参照に達すると
+mucom_next が MUCOM_INVALID を返す。R127 のレビュー例で VM の表示処理が
+書いた60は採録の一致基準から外す。

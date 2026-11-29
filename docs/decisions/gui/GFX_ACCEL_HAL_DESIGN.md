@@ -358,7 +358,7 @@ vmkernel +3KB (FD に入る。FD_MIN_FREE_KB=64 を check-packages-host で確�
 
 
 ## P0a 典型操作の台本 (DESIGN.final §7 P0a を置き換える)
-1. **操作は 6 本**。§4 の表は効果の例で、操作の一覧ではない。台本の名前と中身は次のとおり。`move` は最前面の窓を右へ 64px 動かして戻す (`wm::move_window`、wm.rs)。`scroll` は焦点の edit_gui に PageDown。`menu` はスタートメニューを開くキー (kbdnav の割り当て) を押して開き、もう一度押して閉じる。`desktop` は `wm::composite_full` (wm.rs)。`char` は焦点の edit_gui に `a` と BS を交互に入れる。`list` は焦点の filer に ↓。
+1. **操作は 6 本**。§4 の表は効果の例で、操作の一覧ではない。台本の名前と中身は次のとおり。`move` は最前面の窓を右へ 64px 動かして戻す (`wm::move_window`、wm.rs)。`scroll` は焦点の edit_gui に warmup から連続して PageDown 8 回・PageUp 8 回を繰り返す。各回の GOP1 末尾に D/U を記録し、全回と向き別に集計する。`menu` はスタートメニューを開くキー (kbdnav の割り当て) を押して開き、もう一度押して閉じる。`desktop` は `wm::composite_full` (wm.rs)。`char` は焦点の edit_gui に `a` と BS を交互に入れる。`list` は焦点の filer に ↓。
 2. **起動の入口は gserial の動詞** `ops <名前> <回数>` だけにする (gserial.rs:128-142 の parse に 1 行、:229-272 の dispatch に 1 行)。シェルの命令・起動引数・/api/key は使わない。実機 (ノートのシリアル) と NP21/W は同じ経路で動く。
 3. **前提は呼ぶ側が整える**: edit_gui・filer の起動と焦点は、既存の `key`・`type` で台本の前に済ませておく。焦点の窓の持ち主が違えば `error "pre" 3`。gf_accept (wm.rs) の計測中なら `error "busy" 4`。
 4. **入力**: キーは `Cmd::Key` と同じ注入の経路 (gserial.rs (execute())) で入れる。move と desktop は WM の関数を直接呼ぶ。
@@ -370,7 +370,7 @@ pub struct Run { op: u8, warm: u8, left: u16, i: u16, t0: u64, deadline: u32,
 pub fn start(st: &mut GuiState, id: &[u8], op: u8, n: u16) -> Result<(), u8>; // gserial から
 pub fn on_cycle_end(st: &mut GuiState);   // wm.rs の周の関数 (:1180 付近) の最後、flush_present の後に 1 行
 ```
-6. **始まりと終わり**: 始まりは注入の直前の `now()` と `gfx_stats` (wm.rs の now と同じ時計)。終わりは、注入の後の周で次の 4 つがそろい、その周の flush_present が済んだ時点。(a) 全部の窓の `dirty`・`issued` が空、(b) リングに配っていない物が無い、(c) `configure_pending` が無い、(d) その周で COMMIT が 1 回以上あった (desktop と move は WM の flush でよい)。1 回 2 秒で打ち切り、その回は `FAILED` として記録する。次の回は、終わった次の周で入れる。
+6. **始まりと終わり**: 始まりは注入の直前の `now()` と `gfx_stats` (wm.rs の now と同じ時計)。終わりは、注入の後の周で次の 4 つがそろい、その周の flush_present が済んだ時点。(a) 全部の窓の `dirty`・`issued` が空、(b) リングに配っていない物が無い、(c) `configure_pending` が無い、(d) その周で COMMIT が 1 回以上あった (desktop と move は WM の flush でよい)。開始時に `GOP1 <名前> timeout_ticks 1000` を出す。1 回 1000 論理 tick (10 秒) で打ち切り、その回は `FAILED` として記録する。次の回は、終わった次の周で入れる。
 7. **回数と出力**: warmup 10 回の後に本番 n 回 (既定 50)。1 回ごとに `GOP1 <名前> <i> <µs> <Δpresent_bytes> <Δcommits> <Δhw_ops>` を出す (`serial_puts`、GFW1 と同じ出し方、wm.rs)。全部終わったら `reply(id, "end 0")`。DIRECT の量 (PUT・MONO・GET のバイト) の列は G 段で数が揃ってから末尾に足す。今は出さない。
 8. **触ってよいファイル**: typical_ops.rs (新)、gserial.rs (parse・dispatch の 2 行と `Cmd::Ops`)、wm.rs (GuiState のフィールド 1 つ・on_cycle_end の呼び出し 1 行)、lib.rs (`#[cfg(feature = "gf_accel_accept")] mod typical_ops;`)。ほかのファイルには触らない。host の試験は gshell/host/ に typical_ops_tests.rs を新しく足す (parse、終わりの 4 条件、打ち切り)。
 
@@ -452,6 +452,8 @@ G3 の `gf_direct_ops` (sys/dev/video/geforce/gf_direct.c) に mono を置く。
 5. 登録案 gfx_v1_mono_clip。公開 submit から CPU と GF の結果を同じ番兵面で比べる。幅 1,7,8,9,31,32,33、左欠け 0..7、上下・右欠け、pitch の余白、末尾ぴったり、複数帯、背景 0/255/透過を含む。画素差・範囲外変更とも 0。透明時 GPU 呼出 0、不透明・無欠け時は元 pitch の借用経路で 1。変異は左欠けを byte に切り捨てる、透明を HW に送る、帯 2 の失敗を成功にする。帯 2 の失敗では帯 1 が残り、後続帯の送出 0、done は直前の命令まで。Ra266 GF の DIRECT で公開 submit に不透明 MONO を渡し、GF 発行と背景を含む READBACK 一致を採る。別に通常の PageDown で gfx_draw_font の key=-1、GF MONO 呼出 0、露出帯と周囲の画素一致を採る。§4 D4 の約 1.3KB は、背景が確定した露出帯を不透明命令にするクライアント変更後の見積もり。今回の hook 単独の合否には用いない。
 
 ### S1 — SHADOW で転送が増えた場所を決める
+
+PC-98 PLANAR4 の直しの確定設計は [GFX_S1_PLANAR_DESIGN](GFX_S1_PLANAR_DESIGN.md) (2026-11-29)。
 
 転送の観測点は診断の像だけに組み込む。S1・G5m の実機計測には `make kernel-gfx-measure-diag` の `build/out/gfx-measure-diag/` 一式を os32-realhw-update の診断像の手順で渡す。
 

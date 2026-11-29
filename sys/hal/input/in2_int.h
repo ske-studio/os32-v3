@@ -170,7 +170,7 @@ struct InputLegacyProvider {
     /* Optional ordered IME delivery, installed by the resident provider. */
     int (*capture_ime)(const struct KmKey *, u8, const struct KmEvalResult *);
     void (*flush_actions)(void);
-    enum InputReadStep (*read_cooked)(int cancel, int *key);
+    enum InputReadStep (*read_cooked)(int cancel, int interruptible, int *key);
 };
 
 void input_legacy_register(const struct InputLegacyProvider *provider);
@@ -187,7 +187,7 @@ static inline const struct InputLegacyProvider *input_ime_provider(void)
 }
 
 enum { IL_CHAR = 0, IL_KEY = 1, IL_LOCAL_CHAR = 2 };
-enum InputReadStep input_read_cooked(int cancel, int *key);
+enum InputReadStep input_read_cooked(int cancel, int interruptible, int *key);
 int fep_read_try(int *key);
 int fep_read_wait(int interruptible, int *key, u32 *start_tick, int resume);
 int input_legacy_peek(int mode);

@@ -8,12 +8,12 @@ int hdprep_check_geom(const HdprepGeom *g)
     /* 総数が分からなければ書く範囲の上限が決まらない。ext2_format_at も断るので、
      * 探りを書く前 (計画の段階) で断る (Codex C3) */
     if (g->ata_total == 0) return HDPREP_E_NO_TOTAL;
-    if (!g->bios_queried || !g->bios_valid) return HDPREP_E_NO_BIOS;
-    if (g->bios_seclen != HDPREP_SECLEN) return HDPREP_E_SECLEN;
+    if (!g->cached_table && (!g->bios_queried || !g->bios_valid || !g->bios_cyl)) return HDPREP_E_NO_BIOS;
+    if (!g->cached_table && g->bios_seclen != HDPREP_SECLEN) return HDPREP_E_SECLEN;
     /* 規則の二重化: bios_valid が立っていても 0 は割り算を壊す */
-    if (g->bios_heads == 0 || g->bios_spt == 0 || g->bios_cyl == 0)
+    if (g->table_heads == 0 || g->table_spt == 0)
         return HDPREP_E_NO_BIOS;
-    if (g->bios_heads > 255 || g->bios_spt > 255) return HDPREP_E_NO_BIOS;
+    if (g->table_heads > 255 || g->table_spt > 255) return HDPREP_E_NO_BIOS;
     /* I/O は LBA28 か現在の CHS でだけ書く。既定の CHS はドライブの現在の
      * 変換と一致する保証が無い (F13) */
     if (g->addr_mode != HDPREP_AMODE_LBA28 &&
@@ -43,9 +43,9 @@ int hdprep_plan(const HdprepGeom *g, unsigned long mb, HdprepPlan *out)
     if (mb < HDPREP_MIN_MB || mb > HDPREP_MAX_MB) return HDPREP_E_SIZE;
 
     out->drive = g->drive;
-    out->heads = g->bios_heads;
-    out->spt = g->bios_spt;
-    cyl = g->bios_heads * g->bios_spt;                 /* ≤ 255 × 255 */
+    out->heads = g->table_heads;
+    out->spt = g->table_spt;
+    cyl = g->table_heads * g->table_spt;                 /* ≤ 255 × 255 */
     out->cyl_sectors = cyl;
 
     /* 開始 = 1632 以上の最初のシリンダ境界 */
@@ -54,7 +54,7 @@ int hdprep_plan(const HdprepGeom *g, unsigned long mb, HdprepPlan *out)
     /* 上限 = BIOS が指せる範囲 (CX シリンダ) と IDENTIFY の総数の小さい方。
      * CX がシリンダ数でも最大番号でも、ここは小さめ (安全側) に出る。
      * bios_cyl ≤ 65535 なので積は 2^32 未満。 */
-    limit = g->bios_cyl * cyl;
+    limit = g->cached_table ? g->ata_total : g->bios_cyl * cyl;
     if (g->ata_total < limit) limit = g->ata_total;
     /* ATA の指定の方式で指せる上限 (sys/dev/ata/ide_addr.c と同じ規則。Codex C4) */
     if (g->addr_mode == HDPREP_AMODE_LBA28) {

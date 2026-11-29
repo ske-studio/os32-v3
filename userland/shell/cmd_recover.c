@@ -2,6 +2,7 @@
  * `recover virtual begin|step|end` (T4b)。kdebug_call の私有 op (sys/include/recover_contract.h)
  * で状態を読み、now は指定 session の復旧を頼む。ホスト側: tools/rshell_recover.py。試験: recover_cli_host.c (旧版 1804a196c065) */
 #include "shell.h"
+#include "cmd_output.h"
 #include "sys/include/recover_contract.h"
 
 #define RECOVER_KAPI_MIN 78U /* kdebug_call (slot 253) の版 */

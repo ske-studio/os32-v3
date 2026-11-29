@@ -46,6 +46,7 @@ int input_context_snapshot(KbdPolicySnapshot *out);
 
 /* Caller supplies the destination captured by IRQ or the WM. */
 int input_interrupt_capture(const KbdPolicySnapshot *destination, u32 reason);
+int input_interrupt_pending_for(u32 owner, u32 gen, int builtin);
 int input_interrupt_take(const KbdPolicySnapshot *current, u32 *reason);
 u32 input_interrupt_coalesced_count(void);
 

@@ -136,7 +136,7 @@ static int sfs_is_mounted(void *ctx)
 static int sfs_stat_raw(SfsClient *c, const char *path, u8 *kind,
                         u32 *size, u32 *mtime)
 {
-    u8 pl[SFS_PATH_MAX + 1];
+    u8 pl[SFS_PATH_MAX + 2];
     u8 storage[SFS_LAN_MAX_PAYLOAD];
     const u8 *body;
     u16 blen;
@@ -144,6 +144,7 @@ static int sfs_stat_raw(SfsClient *c, const char *path, u8 *kind,
 
     n = sfs_put_path(pl, (u16)sizeof(pl), path);
     if (n < 0) return OS32_ERR_NAMETOOLONG;
+    pl[n++] = SFS_STAT_FOLLOW_TARGET;
     rc = sfs_rpc(c, SFS_T_STAT, pl, (u16)n, &body, &blen, storage, sfs_deadline(c));
     if (rc < 0) return rc;
     if (rc != 0 || blen != SFS_STAT_RSP_LEN) return OS32_ERR_IO;
@@ -195,7 +196,7 @@ static int sfs_get_file_size(void *ctx, const char *path, u32 *size)
 #define SFS_LIST_MAX_PAGES 4096
 
 static int sfs_list_dir(void *ctx, const char *path, vfs_dir_cb cb,
-                        void *user_ctx)
+                        void *user_ctx, int (*stop)(void))
 {
     SfsClient *c = (SfsClient *)ctx;
     u8 pl[SFS_MAX_PAYLOAD];
@@ -208,6 +209,7 @@ static int sfs_list_dir(void *ctx, const char *path, vfs_dir_cb cb,
     int n, rc, pages;
 
     for (pages = 0; pages < SFS_LIST_MAX_PAGES; pages++) {
+        if (stop && stop()) return OS32_ERR_IO;
         sfs_put32(pl, cookie);
         n = sfs_put_path(pl + SFS_LIST_REQ_COOKIE_LEN, (u16)(sizeof(pl) - SFS_LIST_REQ_COOKIE_LEN), path);
         if (n < 0) return OS32_ERR_NAMETOOLONG;
@@ -252,6 +254,7 @@ static int sfs_list_dir(void *ctx, const char *path, vfs_dir_cb cb,
             e.size = sfs_get32(page + pos + 1);
             /* OTHER はファイル扱いで見せる (開けば stat が種別不明を返す) */
             e.type = (page[pos] == SFS_KIND_DIR) ? VFS_TYPE_DIR : VFS_TYPE_FILE;
+            if (stop && stop()) return OS32_ERR_IO;
             cb(&e, user_ctx);
             pos = (u16)(pos + SFS_LIST_ENTRY_NAME_OFF + nl);
         }
@@ -373,7 +376,12 @@ static int sfs_unlink(void *ctx, const char *path)
     return sfs_path_op((SfsClient *)ctx, SFS_T_UNLINK, path);
 }
 
-static int sfs_rename(void *ctx, const char *oldp, const char *newp)
+static int sfs_unlink_target(void *ctx, const char *path)
+{
+    return sfs_path_op((SfsClient *)ctx, SFS_T_UNLINK_TARGET, path);
+}
+
+static int sfs_pair_op(void *ctx, u8 type, const char *oldp, const char *newp)
 {
     SfsClient *c = (SfsClient *)ctx;
     u8 pl[SFS_MAX_PAYLOAD];
@@ -386,10 +394,23 @@ static int sfs_rename(void *ctx, const char *oldp, const char *newp)
     if (a < 0) return OS32_ERR_NAMETOOLONG;
     b = sfs_put_path(pl + a, (u16)(sizeof(pl) - a), newp);
     if (b < 0) return OS32_ERR_NAMETOOLONG;
-    rc = sfs_rpc(c, SFS_T_RENAME, pl, (u16)(a + b), &body,
+    rc = sfs_rpc(c, type, pl, (u16)(a + b), &body,
                  &blen, storage, sfs_deadline(c));
-    if (rc > 0 || (rc == 0 && blen != 0)) return OS32_ERR_IO;
-    return rc;
+    if (rc < 0) return rc;
+    if (rc != 0) return OS32_ERR_IO;
+    if (type == SFS_T_SAME_FILE)
+        return blen == 1 && body[0] <= 1 ? body[0] : OS32_ERR_IO;
+    return blen == 0 ? 0 : OS32_ERR_IO;
+}
+
+static int sfs_rename(void *ctx, const char *a, const char *b)
+{
+    return sfs_pair_op(ctx, SFS_T_RENAME, a, b);
+}
+
+static int sfs_same_file(void *ctx, const char *a, const char *b)
+{
+    return sfs_pair_op(ctx, SFS_T_SAME_FILE, a, b);
 }
 
 static int sfs_sync(void *ctx) { (void)ctx; return 0; }
@@ -447,7 +468,9 @@ static VfsOps g_serialfs_ops = {
     0,
     0, /* External writers: no SQLite MAIN_DB capability. */
     sfs_resource_check,
-    sfs_resource_refresh
+    sfs_resource_refresh,
+    sfs_unlink_target,
+    sfs_same_file
 };
 
 VfsOps *serialfs_get_ops(void)

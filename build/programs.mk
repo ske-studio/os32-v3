@@ -88,7 +88,7 @@ $(addprefix userland/shell/,$(SHELL_INSTALL_OBJ)): userland/shell/%.o: sys/platf
 # sys/include/memmap.h: cmd_sys.c の `mem` が常駐帯の定数を印字する (FONTPERF F3b で
 # 帯を再割りしたとき、これが無いと旧い番地を印字する shell.bin が出来た)。
 # lib/crc32_core.inc: cmd_peek.c の CRC32 (hsync・ローダと同じ核)。
-SHELL_DEPS = sys/include/probe_contract.h sys/include/hwb_contract.h userland/shell/hwb.h sys/include/gf_command_contract.h sys/include/gf_foundation_contract.h sys/include/gfinit_contract.h sys/include/recover_contract.h sys/include/tri_command_contract.h sys/include/gf5_result_contract.h sys/include/pci_decode_contract.h sdk/include/os32/ls.h userland/shell/shell.h userland/shell/hdprep_plan.h sys/fs/pc98pt.h sys/include/memmap.h lib/crc32_core.inc $(wildcard userland/shell/*.inc)
+SHELL_DEPS = sys/include/usb_stat_contract.h sys/include/probe_contract.h sys/include/hwb_contract.h userland/shell/hwb.h sys/include/gf_command_contract.h sys/include/gf_foundation_contract.h sys/include/gfinit_contract.h sys/include/recover_contract.h sys/include/tri_command_contract.h sys/include/gf5_result_contract.h sys/include/pci_decode_contract.h sdk/include/os32/ls.h userland/shell/shell.h userland/shell/hdprep_plan.h sys/fs/pc98pt.h sys/include/memmap.h lib/crc32_core.inc $(wildcard userland/shell/*.inc)
 
 userland/shell/%.o: userland/shell/%.c $(SHELL_DEPS) | $(ABI_CONTRACT_ORDER)
 	$(CC) $(PROGRAM_FLAGS) -Iuserland/shell $(INC_libos32filer) -c $< -o $@
@@ -744,9 +744,13 @@ FORCE:
 # programs: に足し忘れたターゲットは make all でビルドされないまま
 # tools/deploy.yaml が古いバイナリを NHD に残す (deploy.yaml 冒頭の警告を参照)。
 # プログラムを追加したらこの一覧にも必ず足すこと。
-programs_base: $(CRT0_OBJ) $(BASE_PROGRAMS_BIN) $(BUILD_OUT)/int80.img $(BUILD_OUT)/fmtone.img
+programs_base: $(CRT0_OBJ) $(BASE_PROGRAMS_BIN) $(BUILD_OUT)/int80.img $(BUILD_OUT)/fmtone.img $(BUILD_OUT)/fmscore.img
 
 $(BUILD_OUT)/fmtone.img: userland/diag/soft86_tone.asm
+	@mkdir -p $(@D)
+	$(AS) -f bin $< -o $@
+
+$(BUILD_OUT)/fmscore.img: userland/diag/soft86_score.asm
 	@mkdir -p $(@D)
 	$(AS) -f bin $< -o $@
 
@@ -839,3 +843,4 @@ check-guest:
 	python3 tools/guest_tests.py
 
 .PHONY: check-guest
+include build/mucom.mk

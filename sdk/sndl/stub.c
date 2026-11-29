@@ -152,3 +152,35 @@ int sndl_chip_close(u32 handle)
     if (!table) return -1;
     return ((int (*)(u32 handle))table[SNDL_E_CHIP_CLOSE])(handle);
 }
+
+int sndl_frame_window(u32 handle, uint64_t *first, uint64_t *end, u32 *hz)
+{
+    const u32 *table = sndl_table(kapi);
+    const OS32ShlibHeader *header = (const OS32ShlibHeader *)SNDL_BASE;
+    if (!table || header->nfunc <= SNDL_E_FRAME_WINDOW) return OS32_ERR_NOSYS;
+    return ((int (*)(u32 handle, uint64_t *first, uint64_t *end, u32 *hz))table[SNDL_E_FRAME_WINDOW])(handle, first, end, hz);
+}
+
+int sndl_frame_write(u32 handle, const SND2_RegW *w, u32 n, uint64_t frame)
+{
+    const u32 *table = sndl_table(kapi);
+    const OS32ShlibHeader *header = (const OS32ShlibHeader *)SNDL_BASE;
+    if (!table || header->nfunc <= SNDL_E_FRAME_WRITE) return OS32_ERR_NOSYS;
+    return ((int (*)(u32 handle, const SND2_RegW *w, u32 n, uint64_t frame))table[SNDL_E_FRAME_WRITE])(handle, w, n, frame);
+}
+
+int sndl_frame_commit(u32 handle, uint64_t end)
+{
+    const u32 *table = sndl_table(kapi);
+    const OS32ShlibHeader *header = (const OS32ShlibHeader *)SNDL_BASE;
+    if (!table || header->nfunc <= SNDL_E_FRAME_COMMIT) return OS32_ERR_NOSYS;
+    return ((int (*)(u32 handle, uint64_t end))table[SNDL_E_FRAME_COMMIT])(handle, end);
+}
+
+int sndl_frame_close(u32 handle, u32 how)
+{
+    const u32 *table = sndl_table(kapi);
+    const OS32ShlibHeader *header = (const OS32ShlibHeader *)SNDL_BASE;
+    if (!table || header->nfunc <= SNDL_E_FRAME_CLOSE) return OS32_ERR_NOSYS;
+    return ((int (*)(u32 handle, u32 how))table[SNDL_E_FRAME_CLOSE])(handle, how);
+}

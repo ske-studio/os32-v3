@@ -11,11 +11,12 @@ typedef struct {
     unsigned long ata_cur_cyl;     /* word 54-56 (現在の CHS。CHS_CUR の上限に使う) */
     unsigned long ata_cur_heads;
     unsigned long ata_cur_spt;
+    int           cached_table;    /* 表の H/S は起動時の IDENTIFY から */
     int           bios_queried;
     int           bios_valid;      /* カーネルの規則 (CF=0・BX=512・CX/DH/DL≠0) */
     unsigned long bios_cyl;        /* CX */
-    unsigned long bios_heads;      /* DH */
-    unsigned long bios_spt;        /* DL */
+    unsigned long table_heads;      /* DH */
+    unsigned long table_spt;        /* DL */
     unsigned long bios_seclen;     /* BX */
 } HdprepGeom;
 

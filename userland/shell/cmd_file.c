@@ -1,4 +1,5 @@
 #include "ls.h"
+#include "cmd_output.h"
 #include "cmd_fs_shared.h"
 #include <stdio.h>
 
@@ -17,19 +18,24 @@ static void release_io_buf(void)
     if (io_buf) { g_api->mem_free(io_buf); io_buf = NULL; }
 }
 
-static int do_copy_file(const char *cmd_name, const char *src, const char *dst) {
+static int refuse_same_file(const char *cmd, const char *src, const char *dst)
+{
+    int rc = g_api->sys_same_file(src, dst);
+    if (rc < 0)
+        g_api->kprintf(ATTR_RED, "%s: cannot compare '%s' and '%s': %s\n",
+                       cmd, src, dst, fs_strerror(rc));
+    else if (rc)
+        g_api->kprintf(ATTR_RED, "%s: '%s' and '%s' are the same file\n", cmd, src, dst);
+    return rc != 0;
+}
+
+int shell_copy_stream(const char *cmd_name, const char *src, const char *dst,
+                      u8 *buf, u32 capacity, u32 *total)
+{
     int fd_in, fd_out, sz, rc;
 
-    if (fs_same_file(src, dst)) {
-        g_api->kprintf(ATTR_RED, "%s: '%s' and '%s' are the same file\n",
-                       cmd_name, src, dst);
-        return -1;
-    }
-    if (ensure_io_buf() < 0) {
-        g_api->kprintf(ATTR_RED, "%s: out of memory\n", cmd_name);
-        return -1;
-    }
-
+    u32 copied = 0;
+    if (refuse_same_file(cmd_name, src, dst)) return -1;
     fd_in = g_api->sys_open(src, KAPI_O_RDONLY);
     if (fd_in < 0) {
         g_api->kprintf(ATTR_RED, "%s: cannot open '%s': %s\n",
@@ -37,12 +43,25 @@ static int do_copy_file(const char *cmd_name, const char *src, const char *dst) 
         return -1;
     }
 
+    if (exec_cmd_interrupted()) {
+        g_api->sys_close(fd_in);
+        return -1;
+    }
+    OS32_Stat original, copy;
+    rc = g_api->sys_stat(dst, &copy);
+    int new_dst = rc == OS32_ERR_NOTFOUND;
+    if ((rc && !new_dst) || exec_cmd_interrupted()) {
+        if (rc && !new_dst)
+            g_api->kprintf(ATTR_RED, "%s: cannot stat '%s': %s\n", cmd_name, dst, fs_strerror(rc));
+        g_api->sys_close(fd_in);
+        return -1;
+    }
     fd_out = g_api->sys_open(dst, KAPI_O_WRONLY | KAPI_O_CREAT | KAPI_O_TRUNC);
     if (fd_out < 0) {
         g_api->kprintf(ATTR_RED, "%s: cannot create '%s': %s\n",
                        cmd_name, dst, fs_strerror(fd_out));
         g_api->sys_close(fd_in);
-        return -1;
+        goto discard;
     }
 
     /* R6: read / write の失敗をここで拾って**負**を返す。0 を返していたころ、
@@ -50,7 +69,8 @@ static int do_copy_file(const char *cmd_name, const char *src, const char *dst) 
      * まで走り、中途半端な複製だけを残して原本を消していた。 */
     rc = 0;
     while (1) {
-        sz = g_api->sys_read(fd_in, io_buf, IO_BUF_SIZE);
+        if (exec_cmd_interrupted()) { rc = -1; break; }
+        sz = g_api->sys_read(fd_in, buf, capacity);
         if (sz < 0) {
             g_api->kprintf(ATTR_RED, "%s: read failed %s\n", cmd_name, src);
             rc = -1;
@@ -58,16 +78,42 @@ static int do_copy_file(const char *cmd_name, const char *src, const char *dst) 
         }
         if (sz == 0) break; /* EOF */
 
-        if (g_api->sys_write(fd_out, io_buf, sz) != sz) {
+        if (g_api->sys_write(fd_out, buf, sz) != sz) {
             g_api->kprintf(ATTR_RED, "%s: write failed %s\n", cmd_name, dst);
             rc = -1;
             break;
         }
+        copied += (u32)sz;
     }
 
     g_api->sys_close(fd_in);
     g_api->sys_close(fd_out);
-    return rc;
+    if (rc || exec_cmd_interrupted()) goto discard;
+    int verified = g_api->sys_stat(src, &original) == 0 &&
+                   g_api->sys_stat(dst, &copy) == 0 &&
+                   original.st_size == copied && copy.st_size == copied;
+    if (exec_cmd_interrupted() || !verified) {
+        if (!verified) g_api->kprintf(ATTR_RED, "%s: cannot verify copy of '%s'\n", cmd_name, src);
+        goto discard;
+    }
+    if (total) *total = copied;
+    return 0;
+
+discard:
+    if (!new_dst) return -1;
+    rc = g_api->sys_unlink_target(dst);
+    if (rc && rc != OS32_ERR_NOTFOUND)
+        g_api->kprintf(ATTR_RED, "%s: cannot remove '%s': %s\n", cmd_name, dst, fs_strerror(rc));
+    return -1;
+}
+
+static int do_copy_file(const char *cmd_name, const char *src, const char *dst, u32 *total)
+{
+    if (ensure_io_buf() < 0) {
+        g_api->kprintf(ATTR_RED, "%s: out of memory\n", cmd_name);
+        return -1;
+    }
+    return shell_copy_stream(cmd_name, src, dst, io_buf, IO_BUF_SIZE, total);
 }
 
 /* 種別を問う。**分からなければ断る** (TASK_FS_TYPE §3、docs/design/fs/ext2/ext2_super.md#落とし穴)。
@@ -164,6 +210,10 @@ static int do_copy_recursive_impl(const char *src, const char *dst, int depth)
         g_api->mem_free(local_entries);
         return SH_STATUS_ERROR;
     }
+    if (exec_cmd_interrupted()) {
+        g_api->mem_free(local_entries);
+        return SH_STATUS_ABORTED;
+    }
     if (g_copy_over) {
         g_api->kprintf(ATTR_RED, "cp -r: too many entries in '%s' (max %d)\n",
                        src, MAX_COPY_ENTRIES);
@@ -192,6 +242,7 @@ static int do_copy_recursive_impl(const char *src, const char *dst, int depth)
 
     /* 収集後にコピーを実行 */
     for (i = 0; i < local_count; i++) {
+        if (exec_cmd_interrupted()) { status = SH_STATUS_ABORTED; break; }
         char src_path[PATH_MAX_LEN];
         char dst_path[PATH_MAX_LEN];
 
@@ -208,7 +259,7 @@ static int do_copy_recursive_impl(const char *src, const char *dst, int depth)
             if (do_copy_recursive_impl(src_path, dst_path, depth + 1) != 0)
                 status = SH_STATUS_ERROR;
         } else {
-            if (do_copy_file("cp", src_path, dst_path) != 0)
+            if (do_copy_file("cp", src_path, dst_path, NULL) != 0)
                 status = SH_STATUS_ERROR;
         }
     }
@@ -263,7 +314,7 @@ static int cmd_cp(int argc, char **argv)
         return SH_STATUS_USAGE;
     }
 
-    for (i = file_start; i < argc - 1; i++) {
+    for (i = file_start; i < argc - 1 && !exec_cmd_interrupted(); i++) {
         const char *src = argv[i];
         if (argv[i][0] == '-') continue; /* オプションをスキップ */
 
@@ -297,9 +348,9 @@ static int cmd_cp(int argc, char **argv)
                     status = SH_STATUS_ERROR;
                     continue;
                 }
-                if (do_copy_file("cp", src, dpath) != 0) status = SH_STATUS_ERROR;
+                if (do_copy_file("cp", src, dpath, NULL) != 0) status = SH_STATUS_ERROR;
             } else {
-                if (do_copy_file("cp", src, dst) != 0) status = SH_STATUS_ERROR;
+                if (do_copy_file("cp", src, dst, NULL) != 0) status = SH_STATUS_ERROR;
             }
         }
     }
@@ -313,10 +364,7 @@ static int do_move_one(const char *src, const char *dpath)
 {
     int rc, kind;
 
-    if (fs_same_file(src, dpath)) {
-        g_api->kprintf(ATTR_RED, "mv: '%s' and '%s' are the same file\n", src, dpath);
-        return SH_STATUS_ERROR;
-    }
+    if (refuse_same_file("mv", src, dpath)) return SH_STATUS_ERROR;
 
     rc = g_api->sys_rename(src, dpath);
     if (rc == 0) return 0;
@@ -345,7 +393,8 @@ static int do_move_one(const char *src, const char *dpath)
             src, dpath);
         return SH_STATUS_ERROR;
     }
-    if (do_copy_file("mv", src, dpath) != 0) return SH_STATUS_ERROR;
+    if (do_copy_file("mv", src, dpath, NULL) != 0 || exec_cmd_interrupted())
+        return SH_STATUS_ERROR;
     rc = g_api->sys_unlink(src);
     if (rc != 0) {
         g_api->kprintf(ATTR_RED, "mv: copied but cannot remove '%s': %s\n",
@@ -376,7 +425,7 @@ static int cmd_mv(int argc, char **argv)
         return SH_STATUS_USAGE;
     }
 
-    for (i = 1; i < argc - 1; i++) {
+    for (i = 1; i < argc - 1 && !exec_cmd_interrupted(); i++) {
         const char *src = argv[i];
 
         if (is_dest_dir) {
@@ -404,6 +453,7 @@ static int cmd_rm(int argc, char **argv)
         return SH_STATUS_USAGE;
     }
     for (i = 1; i < argc; i++) {
+        if (exec_cmd_interrupted()) return SH_STATUS_ABORTED;
         int kind = file_kind_or_refuse("rm", argv[i]);
         if (FILE_KIND_UNKNOWN(kind)) { status = SH_STATUS_ERROR; continue; }
         if (kind == FS_KIND_DIR) {
@@ -434,7 +484,7 @@ static void cat_with_linenum(const u8 *data, int len, int *line_num, int *at_bol
     int nlen, j;
 
     i = 0;
-    while (i < len) {
+    while (i < len && !exec_cmd_interrupted()) {
         if (*at_bol) {
             /* 行番号を出力 */
             nlen = 0;
@@ -479,6 +529,7 @@ static void cat_stream(int fd, int show_linenum)
     int r;
 
     while (1) {
+        if (exec_cmd_interrupted()) break;
         r = g_api->sys_read(fd, io_buf, IO_BUF_SIZE);
         if (r <= 0) break;
 
@@ -528,7 +579,7 @@ static int cmd_cat(int argc, char **argv)
         return 0;
     }
 
-    for (i = file_start; i < argc; i++) {
+    for (i = file_start; i < argc && !exec_cmd_interrupted(); i++) {
         int fd;
 
         fd = g_api->sys_open(argv[i], KAPI_O_RDONLY);
@@ -562,7 +613,7 @@ static int cmd_cat2(int argc, char **argv)
 static int cmd_echo(int argc, char **argv)
 {
     int i;
-    for (i = 1; i < argc; i++) {
+    for (i = 1; i < argc && !exec_cmd_interrupted(); i++) {
         int l = strlen(argv[i]);
         if (l > 0) {
             g_api->sys_write(1, argv[i], l);

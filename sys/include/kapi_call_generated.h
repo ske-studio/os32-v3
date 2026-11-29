@@ -354,6 +354,8 @@ static const u8 kapi_fixed_count[] = {
     1, /* kbd_policy_delivery_set */
     2, /* kbd_policy_action_read */
     2, /* kbd_policy_key_read */
+    1, /* sys_unlink_target */
+    2, /* sys_same_file */
 };
 static const u8 kapi_fixed_kind[][KAPI_FIXED_MAX] = {
     { 0 }, /* gfx_init */
@@ -705,5 +707,7 @@ static const u8 kapi_fixed_kind[][KAPI_FIXED_MAX] = {
     { KAPI_VALUE_INTEGER }, /* kbd_policy_delivery_set */
     { KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* kbd_policy_action_read */
     { KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* kbd_policy_key_read */
+    { KAPI_VALUE_POINTER }, /* sys_unlink_target */
+    { KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* sys_same_file */
 };
 #endif

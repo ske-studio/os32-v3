@@ -17,3 +17,7 @@ SND_ENTRY sndl_chip_write
 SND_ENTRY sndl_chip_read
 SND_ENTRY sndl_chip_close
 SND_ENTRY sndl_prime_slice
+SND_ENTRY sndl_frame_window
+SND_ENTRY sndl_frame_write
+SND_ENTRY sndl_frame_commit
+SND_ENTRY sndl_frame_close

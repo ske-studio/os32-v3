@@ -1,3 +1,4 @@
+#include "live.h"
 #include "fmvoice.h"
 #include "../../../lib/os32_opna/opna.h"
 
@@ -15,7 +16,10 @@ struct FmVoice {
     FmvMemory mem;
     Event *pending, *audio, *tail;
     uint32_t tm_us, previous, window_start;
-    int external, started;
+    uint64_t first, limit;
+    u32 frame_rate;
+    unsigned timer_rem;
+    int closing, external, started;
 };
 
 static uint32_t le32(const unsigned char *p)
@@ -293,4 +297,85 @@ int fmv_render_part(FmVoice *v, uint32_t now, unsigned char *out, uint32_t frame
 int fmv_render(FmVoice *v, uint32_t now, unsigned char *out, uint32_t frames)
 {
     return fmv_render_part(v, now, out, frames, 0, frames);
+}
+
+int sndl_frame_window(u32 handle, uint64_t *first, uint64_t *end, u32 *hz)
+{
+    FmVoice *v = sndl_frame_voice(handle);
+    if (!v || !first || !end || !hz || v->closing) return INVAL;
+    if (!sndl_frame_owner && (v->audio || v->pending)) return OS32_ERR_BUSY;
+    int rc = sndl_frame_claim(handle);
+    if (rc) return rc;
+    if (v->limit == v->first) {
+        u32 space;
+        rc = sndl_frame_space(&space, &v->frame_rate);
+        if (rc) return rc;
+        v->limit = v->first + space;
+    }
+    *first = v->first;
+    *end = v->limit;
+    *hz = v->frame_rate;
+    return 0;
+}
+
+int sndl_frame_write(u32 handle, const SND2_RegW *w, u32 n, uint64_t frame)
+{
+    FmVoice *v = sndl_frame_voice(handle);
+    if (!v || handle != sndl_frame_owner || v->closing || n > 256 || (n && !w) ||
+        frame < v->first || frame >= v->limit) return INVAL;
+    unsigned offset = frame - v->first;
+    if (v->tail && offset < v->tail->at) return INVAL;
+    for (unsigned i = 0; i < n; ++i) if (w[i].bank > 1) return INVAL;
+    for (unsigned i = 0; i < n; ++i) {
+        Event *e = v->mem.alloc(sizeof *e);
+        if (!e) return i ? (int)i : NOSPC;
+        *e = (Event){.at=offset, .reg=256*w[i].bank+w[i].reg, .value=w[i].val};
+        append(v,e);
+    }
+    return n;
+}
+
+int sndl_frame_commit(u32 handle, uint64_t end)
+{
+    FmVoice *v = sndl_frame_voice(handle);
+    if (!v || handle != sndl_frame_owner || v->closing || end <= v->first || end > v->limit ||
+        (v->tail && v->tail->at >= end-v->first)) return INVAL;
+    unsigned char *out = sndl_frame_buffer();
+    unsigned stride = 44100 / v->frame_rate;
+    unsigned frames = end - v->first;
+    for (unsigned i = 0; i < frames; ++i) {
+        while (v->audio && v->audio->at == i) {
+            Event *e = v->audio;
+            opna_write(v->state, e->reg, e->value);
+            v->audio = e->next;
+            v->mem.release(e);
+        }
+        /* Keep OPNA block boundaries and Timer A/CSM independent of the HAL
+         * window. At half rate the discarded sample still advances the chip. */
+        unsigned char discarded[4];
+        for (unsigned j = 0; j < stride; ++j) {
+            unsigned irq;
+            opna_render(v->state, j ? discarded : out + 4*i, 1);
+            v->timer_rem += 1000000;
+            opna_count(v->state, v->timer_rem / 44100, &irq);
+            v->timer_rem %= 44100;
+        }
+    }
+    v->tail = 0;
+    v->first = v->limit = end;
+    sndl_frame_buffered(frames);
+    u32 room, hz;
+    return sndl_frame_space(&room, &hz);
+}
+
+int fmv_frame_stop(FmVoice *v, int abort)
+{
+    if (!abort && v->audio) return INVAL;
+    v->closing = 1;
+    if (abort) {
+        clear_events(v, &v->pending);
+        clear_events(v, &v->audio);
+        v->tail = 0;
+    }
+    return 0;
 }

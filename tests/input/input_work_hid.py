@@ -35,7 +35,7 @@ def verify(config, viewer=False, boot=False, occupied=False, registration=False,
             hal.append("input_work")
         sources.extend("sys/hal/input/" + name + ".c" for name in hal)
         sources.extend(["sys/dev/usb/hid_kbd_map.c", "sys/input/keymaps/hid_jp.c",
-                        "sys/input/input_policy.c", "sys/input/input_delivery.c", "sys/input/input_context.c",
+                        "sys/input/input_policy.c", "sys/input/input_delivery.c", "sys/input/input_context.c", "sys/input/input_interrupt.c",
                         "sys/kern/io_kapi.c"])
         if not boot:
             sources.extend(["sys/kern/av_focus.c", "sys/hal/input/in2_excl.c", "sys/hal/input/in2_reclaim.c"])

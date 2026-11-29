@@ -1,5 +1,6 @@
 /* Abort requests, safe-point checks and GUI input pumping. Included by exec.c. */
 #include "exec_hwb.h"
+#include "arch_input_interrupt.h"
 #include "platform_hwb_session.h"
 #include "exec_wait_contract.h"
 #include "sys/input/input_context.h"
@@ -89,6 +90,9 @@ static int g_gui_pump_tick_valid = 0;
 /* CTRL+STOP で畳んだ回数 (PM の V4 検証が emu_read_mem で読む)。
  * fault_kill_count にも含まれる (畳む経路は同じ ring3_fault_kill)。 */
 volatile u32 ring3_abort_count = 0;
+/* The matching exit must keep cooked typeahead. Physical STOP still uses
+ * its existing raw/cooked handoff when reclaiming the foreground child. */
+static int interrupted_child;
 
 /* ======================================================================== */
 /*  ring3_abort_request — CTRL+STOP を受けた (IRQ1 の ISR から呼ばれる)      */
@@ -130,14 +134,24 @@ void exec_addrspace_abort(struct addrspace *as)
     }
 }
 
+int exec_builtin_interrupt_pending(void)
+{
+    int owner = appslot_cur();
+    AppSlot *a = appslot_get(owner);
+    return a && input_interrupt_pending_for(owner, a->exec_gen, 1);
+}
+
 /* Only explicit KAPI waits use this probe. It never unwinds kernel state.
  * A gui=0 nested child cannot hand STOP to the WM at syscall exit. */
 int ring3_wait_pending(void)
 {
     exec_cui_display_abort();
     AppSlot *a = appslot_get(appslot_cur());
-    if (!ring3_call_from_user() || !a) return 0;
-    return a->abort_req || (a->gui && a->cpl3 && appslot_stop_pending());
+    if (!a) return 0;
+    if (input_interrupt_pending_for(appslot_cur(), a->exec_gen, 1)) return 1;
+    if (!ring3_call_from_user()) return 0;
+    return input_interrupt_pending_for(appslot_cur(), a->exec_gen, 0) ||
+           a->abort_req || (a->gui && a->cpl3 && appslot_stop_pending());
 }
 
 /* ======================================================================== */
@@ -155,7 +169,13 @@ void ring3_abort_check(void)
 {
     if (exec_font_guard_active()) return;
     AppSlot *a = appslot_get(appslot_cur());
-    if (!a || !a->abort_req) return;
+    if (!a) return;
+    if (g_cur_app && !ring3_in_syscall &&
+        arch_input_child_interrupted(appslot_cur(), a->exec_gen)) {
+        interrupted_child = appslot_cur();
+        a->abort_req = 1;
+    }
+    if (!a->abort_req) return;
     a->abort_req = 0;
     if (!g_cur_app) return;         /* CPL=3 アプリはもう居ない */
     ring3_abort_count++;

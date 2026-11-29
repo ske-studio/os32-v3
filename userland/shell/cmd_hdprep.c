@@ -23,6 +23,7 @@
 /* ======================================================================== */
 
 #include "shell.h"
+#include "cmd_output.h"
 #include "sys/include/platform_install_boot.h"
 
 #define HDPREP_ANSWER_MAX    8
@@ -54,6 +55,7 @@ static int hp_ask_yes(void)
 
     g_api->kprintf(ATTR_YELLOW, "%s", "Type 'yes' to write hd0 (anything else cancels): ");
     for (;;) {
+        if (exec_cmd_interrupted()) return 0;
         key = g_api->kbd_getchar() & 0xFF;
         if (key == 0x0D || key == '\n') break;
         if (key == 0x08) {

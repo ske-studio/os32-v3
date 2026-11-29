@@ -1,4 +1,5 @@
 #include "cmd_fs_shared.h"
+#include "cmd_output.h"
 #include "shell.h"
 #include "config.h"
 #include <string.h>
@@ -325,6 +326,11 @@ static int cmd_dd(int argc, char **argv)
             return SH_STATUS_ERROR;
         }
         for (i = 0; i < count; i++) {
+            if (exec_cmd_interrupted()) {
+                g_api->sys_close(fd);
+                g_api->mem_free(buf);
+                return SH_STATUS_ABORTED;
+            }
             if (g_api->dev_blk_read(dev_name, (u32)(lba + i), 1, buf) != 0) {
                 if (!noerr) {
                     g_api->kprintf(ATTR_RED, "dd: read error at lba=%d\n",
@@ -376,6 +382,10 @@ static int cmd_dd(int argc, char **argv)
             }
             p = (u8 *)buf;
             for (off = 0; off < bps; off += 16) {
+                if (exec_cmd_interrupted()) {
+                    g_api->mem_free(buf);
+                    return SH_STATUS_ABORTED;
+                }
                 u32 end = off + 16;
                 u32 k;
                 if (end > bps) end = bps;

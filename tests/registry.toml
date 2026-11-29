@@ -675,6 +675,7 @@ expect = "初回 ESC・同 rid の設定幅と最初の期限比較周回での 
 limits = "mac99 OHCI と GEM"
 gates = ["push", "main"]
 mutations = [{ id = "rpc_ticks", config = "link-sh", when = "after_build", replace = "sys/fs/serialfs/serialfs.c", old = "#define SFS_OPERATION_TICKS 100u", new = "#define SFS_OPERATION_TICKS 50u", fail = "suppressed CALL configured for 50 ticks" }]
+
 [[check]]
 id = "ppc_usb_lanq"
 spec = { path = "docs/design/tools/checks/tests_v2.md", section = "PowerMac の半行と LAN 要求" }
@@ -689,6 +690,7 @@ expect = "ack・保留・解除後に一度だけ応答"
 limits = "serial と USB の半行"
 gates = ["push", "main"]
 mutations = [{ id = "half_line", config = "link-sh", when = "after_build", replace = "userland/shell/rshell.c", old = "    return rsh_getch(from_serial);", new = "    (void)rsh_lan_poll(); return rsh_getch(from_serial);", fail = "resumed before serial Enter" }]
+
 [[check]]
 id = "ppc_link_overflow"
 spec = { path = "docs/design/tools/checks/tests_v2.md", section = "PowerMac の長い出力" }
@@ -2450,14 +2452,33 @@ id = "gfx_measure"
 spec = { path = "docs/decisions/gui/GFX_ACCEL_HAL_DESIGN.md", section = "レビュー案 (2026-11-28) — G4m の結線と S1・G5m の計測" }
 subsystem = "gfx"
 level = "L1"
-sources = ["tools/gfx_measure.py", "sys/platform/pc98/video/gfx_vram.c", "sys/platform/pc98/kdebug/kdebug_main.c", "sys/include/gfx_measure_wire.h", "sys/hal/gfx/gfx_dirty.h", "userland/gshell/src/typical_ops.rs", "sys/hal/gfx/gfx_present.c", "tests/support/fixtures/gfx2/gfx_packed_retry.c", "sys/platform/pc98/kdebug/gfx_snapshot.c", "tests/support/fixtures/gfx2/gfx_snapshot.c", "tests/support/gfx2_host.py"]
+sources = ["tools/gfx_measure.py", "sys/platform/pc98/video/gfx_vram.c", "sys/platform/pc98/kdebug/kdebug_main.c", "sys/include/gfx_measure_wire.h", "sys/hal/gfx/gfx_dirty.h", "userland/gshell/src/typical_ops.rs", "userland/gshell/src/taskbar.rs", "userland/gshell/src/wm.rs", "sys/hal/gfx/gfx_present.c", "userland/gshell/src/s1_initial_clock.rs", "tests/support/fixtures/gfx2/s1_initial_clock.rs", "tests/support/fixtures/gfx2/gfx_packed_retry.c", "sys/platform/pc98/kdebug/gfx_snapshot.c", "tests/support/fixtures/gfx2/gfx_snapshot.c", "tests/support/gfx2_host.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "丸め後の矩形和・plane/page の画素・失敗矩形の再送と全画素一致・guard 不一致の形状の拒否"
+expect = "S1 の頁・原点・時計・CLIENT と全面 reference、窓内外の bit/word/組の復元下限、GOP1 の打切り tick 数・scroll の全回・方向別集計・丸め後の矩形和・plane/page の画素・失敗矩形の再送と全画素一致・guard 不一致の形状の拒否"
 limits = "ホストの plane 写像と合成ログを使う。実機の速度・画素は別測定"
 gates = ["push", "main"]
 mutations = [
+    { id = "initial_replay_uses_rtc", config = "pc98", when = "after_build", replace = "userland/gshell/src/s1_initial_clock.rs", old = "Initial::Replay(epoch) => Some(epoch)", new = "Initial::Replay(_) => Some(rtc())", fail = "initial replay consulted RTC" },
+    { id = "allow_missing_replay", config = "pc98", when = "after_build", replace = "userland/gshell/src/s1_initial_clock.rs", old = "fd >= 0 && matches!", new = "fd < 0 || matches!", fail = "accepted missing replay" },
+    { id = "ignore_initial_display", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "'clocks', 'cycles', 'initial_clock'", new = "'clocks', 'cycles'", fail = "accepted different initial display" },
+    { id = "accept_missing_gap_rect", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "if count != sum(w*h//2 for _, _, w, h, _ in writes):", new = "if False:", fail = "accepted gap rectangle" },
+    { id = "accept_post", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "if kinds != [9, 10] + [11, 7, 12] * sequence:", new = "if False:", fail = "accepted post" },
+    { id = "accept_tail", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "[sequence, next_commit]", new = "[int(f[2]), next_commit]", fail = "accepted tail" },
+    { id = "accept_window_count", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "sample['commits'] != len(sample['frames'])", new = "False", fail = "accepted commit count" },
+    { id = "accept_duplicate_clock", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "(clocks and clocks[-1][0] >= cycle)", new = "False", fail = "accepted duplicate clock" },
+    { id = "accept_record_as_after", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "'replay' if after else 'record'", new = "'record'", fail = "accepted recording as after" },
+    { id = "accept_clock_pixel", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "kind != 11 and scan != ref", new = "False", fail = "accepted different clock" },
+    { id = "accept_bad_client", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "client != ref_client", new = "False", fail = "accepted different client" },
+    { id = "accept_missing_flip", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "[p['key'] for p in run['points']] != keys", new = "False", fail = "accepted different missing" },
+    { id = "ignore_origin", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "[p['key'] for p in run['points']] != keys", new = "[p['key'][:3]+p['key'][4:] for p in run['points']] != [k[:3]+k[4:] for k in keys]", fail = "accepted different origin" },
+    { id = "ignore_page", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "[p['key'] for p in run['points']] != keys", new = "[p['key'][:4]+p['key'][5:] for p in run['points']] != [k[:4]+k[5:] for k in keys]", fail = "accepted different page" },
+    { id = "equal_restore", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "r, n = diff & ~new, diff & new", new = "r, n = ~new & ((1 << (8*length))-1), diff & new", fail = "bitwise planar restoration" },
+    { id = "include_gap", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "if (row['P'] is not None) == (interval == 'production')", new = "if True", fail = "outside window lower bound" },
+    { id = "wrong_draw_bank", config = "pc98", when = "after_build", replace = "sys/platform/pc98/kdebug/gfx_snapshot.c", old = "if (visible) outp(GDC_ACCESS_PAGE, e->detail);", new = "if (visible) outp(GDC_ACCESS_PAGE, e->detail ^ 1U);", fail = "wrong selected bank or failed restore" },
+    { id = "lose_timeout", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "timeout_ticks = int(fields[3])", new = "timeout_ticks = None", fail = "recorded timeout ticks" },
+    { id = "lose_scroll_direction", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "samples[-1]['direction'] = direction[0]", new = "pass", fail = "scroll direction summary" },
     { id = "trace_product", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_dirty.h", old = "#ifdef GFX_MEASURE_DIAG", new = "#if 1", fail = "incorrect transfer observation mode" },
     { id = "accept_truncated", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "run.get('completed_groups') == len(rows)", new = "True", fail = "incomplete or failed sweep accepted" },
     { id = "ignore_previous", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "f['previous'] + f['draw']", new = "f['draw']", fail = "mixed page restoration" },
@@ -2501,6 +2522,25 @@ gates = ["push", "main"]
 mutations = [
  { id = "short_image", config = "pc98", when = "after_build", replace = "userland/diag/soft86_tone.asm", old = "times 77*2*8*1024", new = "times 76*2*8*1024", fail = "invalid IPL geometry" },
  { id = "omit_key_off", config = "pc98", when = "after_build", replace = "userland/diag/soft86_tone.asm", old = "key_off: db 28h,0", new = "key_off: db 28h,10h", fail = "missing key-off" }]
+
+[[check]]
+id = "soft86_score_image"
+spec = { path = "docs/decisions/sound/V86_SOFT86_STAGE2_DESIGN.md", section = "実装の分割と変異検査" }
+subsystem = "sound"
+level = "L1"
+sources = ["userland/diag/soft86_score.asm"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "2HD IPL の先頭セクタに左単音の音色列、タイマ B の周期・許可・始動・ack・停止命令、INT 14h ベクタ、slave/master EOI、終了時の IRQ 禁止が入る"
+limits = "組立後のレジスタ列だけを確認する。OUT の実行と発音の長さはゲストで確認する"
+gates = ["push", "main"]
+mutations = [
+ { id = "short_score_image", config = "pc98", when = "after_build", replace = "userland/diag/soft86_score.asm", old = "times 77*2*8*1024", new = "times 76*2*8*1024", fail = "invalid IPL geometry" },
+ { id = "omit_b_ack", config = "pc98", when = "after_build", replace = "userland/diag/soft86_score.asm", old = "fm 27h, 2ah", new = "fm 27h, 0ah", fail = "missing FM write 2a27" },
+ { id = "omit_slave_eoi", config = "pc98", when = "after_build", replace = "userland/diag/soft86_score.asm", old = "out 08h, al", new = "nop", fail = "missing slave/master EOI" },
+ { id = "move_sound_vector", config = "pc98", when = "after_build", replace = "userland/diag/soft86_score.asm", old = "mov word [14h*4], sound", new = "mov word [15h*4], sound", fail = "invalid INT 14h vector" },
+ { id = "omit_irq_disable", config = "pc98", when = "after_build", replace = "userland/diag/soft86_score.asm", old = "fm 29h, 0\n", new = "nop\n", fail = "missing shutdown FM writes" }]
 
 [[check]]
 id = "sndl_soft_feed"
@@ -2724,7 +2764,6 @@ mutations = [
     { id = "reuse_loop_device", config = "pc98", when = "after_build", replace = "sys/dev/block/ext2_medium_loop.c", old = "Device *dev = &devices[slot];", new = "Device *dev = &devices[0];", fail = "loop remount content" },
 ]
 
-
 [[check]]
 id = "snd2_pi_trace"
 spec = { path = "docs/decisions/sound/V86_SOFT86_DESIGN.md", section = "最初の DOS 聴取の実装と受入" }
@@ -2938,6 +2977,353 @@ gates = ["push", "main"]
 mutations = [
  { id = "configured_accept_nap", config = "powermac", when = "after_build", replace = "sys/platform/powermac/machcfg.c", old = "*out = (struct machcfg_seed){{0, 0, 0}, 0};", new = "*out = (struct machcfg_seed){{0, 0, 0}, 1};", fail = "7400: configured NAP mismatch" },
 ]
+
+[[check]]
+id = "input_exec_capture"
+spec = { path = "docs/decisions/INPUT_E_DESIGN.md", section = "小段と受入（各段は登録・試験・所有宣言込みで差分は原則 ≤350 行、INPUT_HAL_DESIGN §10.4 の上限は各 ≤380 行）" }
+subsystem = "input"
+level = "L1"
+sources = ["sys/kern/input_wait.c", "sys/input/input_interrupt.c", "sys/input/input_policy.c", "sys/hal/input/kbd_merge.c", "sys/input/input_ime_gate.c", "tests/input/input_policy_abi.py", "tests/support/fixtures/input_policy/wire.c"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "PC-98 の実鍵盤入口で RUNNING の Ctrl+C と裸 STOP を M6 に採取し、先行 RLDN を保持。IME 取消と反復を採取しない"
+limits = "実行中の子への配送と実機打鍵は後段で検証する"
+gates = ["push", "main"]
+mutations = [
+    { id = "action_only", config = "pc98", when = "after_build", replace = "sys/input/input_policy.c", old = "if (!action_mode && !running)", new = "if (!action_mode)", fail = "mismatch (probe 114)" },
+    { id = "legacy_etx", config = "pc98", when = "after_build", replace = "sys/input/input_policy.c", old = "    if (action == KBD_POLICY_ACTION_INTERRUPT) {", new = "    if (running && result->kind == KM_LEGACY_CONTROL && result->op == 3) action = KBD_POLICY_ACTION_INTERRUPT;\n    if (action == KBD_POLICY_ACTION_INTERRUPT) {", fail = "mismatch (probe 114)" },
+    { id = "held_capture", config = "pc98", when = "after_build", replace = "sys/hal/input/kbd_merge.c", old = "if (!old && ikm_capture_terminal", new = "if (ikm_capture_terminal", fail = "mismatch (probe 114)" },
+    { id = "ex_pop_after_irq", config = "pc98", when = "after_build", replace = "sys/kern/input_wait.c", old = "if (interruptible && p->wait_pending && p->wait_pending()) {", new = "if (0) {", fail = "mismatch (probe 114)" },
+    { id = "ex_wait_consumes_byte", config = "pc98", when = "after_build", replace = "sys/kern/input_wait.c", old = "if (interruptible && p->wait_pending && p->wait_pending()) return IR_INTERRUPTED;\n        int key;", new = "int key;", fail = "mismatch (probe 114)" },
+    { id = "ime_stop_only", config = "pc98", when = "after_build", replace = "sys/hal/input/kbd_merge.c", old = "(result->compat_sc != KEY_STOP && !(result->kind == KM_CHAR && result->sym == 3))", new = "(result->compat_sc != KEY_STOP)", fail = "mismatch (probe 114)" },
+    { id = "ime_fallthrough", config = "pc98", when = "after_build", replace = "sys/hal/input/kbd_merge.c", old = "suppressed[key->src - 1][key->keycode >> 3] |= 1u << (key->keycode & 7);\n    return 1;", new = "suppressed[key->src - 1][key->keycode >> 3] |= 1u << (key->keycode & 7);\n    return 0;", fail = "mismatch (probe 114)" },
+]
+
+[[check]]
+id = "input_exec_command"
+spec = { path = "docs/decisions/INPUT_E_DESIGN.md", section = "小段と受入（各段は登録・試験・所有宣言込みで差分は原則 ≤350 行、INPUT_HAL_DESIGN §10.4 の上限は各 ≤380 行）" }
+subsystem = "input"
+level = "L1"
+sources = ["tools/serialfs_host.py", "sys/kern/kstring.c", "sys/fs/fat/fatfs_vfs.c", "sys/fs/isofs/iso9660.c", "sdk/kapi.json", "sys/kapi/kapi_generated.c", "userland/lib/rt/ls.c", "sys/input/input_context.c", "sys/input/input_delivery.c", "sys/input/input_interrupt.c", "sys/fs/ext2/ext2_dir.c", "sys/fs/ext2/ext2_vfs.c", "sys/fs/vfs.c", "sys/kern/exec/ring3_ls.c", "sys/hal/input/legacy_ring.c", "userland/shell/ui.c", "userland/shell/rshell.c", "tests/support/fixtures/input_policy/list_scan.c", "tests/support/fixtures/input_policy/stop_prompt.c", "tests/support/fixtures/input_policy/transfer.c", "sys/platform/pc98/input/kbd.c", "sys/kern/exec/exec_abort.inc", "tests/support/fixtures/input_policy/pc98_stop.c", "userland/shell/cmd_output.h", "userland/shell/hwb_exec.c", "userland/shell/hwb_parse.c", "userland/shell/hwb_probe.c", "userland/shell/hwb_log.c", "userland/shell/cmd_dir.c", "userland/shell/cmd_file.c", "userland/shell/cmd_hdprep.c", "userland/shell/cmd_hw.c", "userland/shell/sh_policy.inc", "tests/support/fixtures/input_policy/command.c", "tests/input/input_shell_policy.py"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "ls は中断後に FAT・ISO9660・ext2 の項目や明示パスを表示しない。転送は既存宛先へ直接書き、新規名だけを失敗時に回収する。FAT・SerialFS の別名は書く前に断り、SerialFS の切れたリンクは作成した実体だけを回収し、別 FS の mv は検証成功と中断確認まで元を残す。HW の CTRL+STOP 後に先打ちと cho ok で echo の出力を得る"
+limits = "PC-98 の配送、HW 印、cooked リング、シェル行編集と ext2 の走査を実行。ブロック媒体・マウント・入力注入・時計・画面は試験提供者。実機 IRQ は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "ex_drop_scan_probe", config = "pc98", when = "after_build", replace = "sys/fs/vfs.c", old = "return ops->list_dir(fs_ctx, rel_path, cb, ctx, stop);", new = "return ops->list_dir(fs_ctx, rel_path, cb, ctx, 0);", fail = "builtin interrupt mismatch" },
+    { id = "ex_scan_next_block", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_dir.c", old = "        if (stop && stop()) return EXT2_ERR_IO;\n        /*", new = "        /*", fail = "builtin interrupt mismatch" },
+    { id = "ex_scan_next_path", config = "pc98", when = "after_build", replace = "userland/shell/cmd_dir.c", old = "i < argc && !exec_cmd_interrupted();", new = "i < argc;", fail = "builtin interrupt mismatch" },
+    { id = "ex_remove_existing", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "if (!new_dst) return -1;", new = "(void)new_dst;", fail = "builtin interrupt mismatch" },
+    { id = "ex_follow_dest", config = "pc98", when = "after_build", replace = "tools/serialfs_host.py", old = "if follow_target:", new = "if False:", fail = "dangling destination" },
+    { id = "ex_unlink_alias", config = "pc98", when = "after_build", replace = "tools/serialfs_host.py", old = "os.unlink(path)\n        self.created_target = None", new = "os.unlink(self.resolve_write(wire))\n        self.created_target = None", fail = "dangling rollback" },
+    { id = "ex_serial_alias", config = "pc98", when = "after_build", replace = "tools/serialfs_host.py", old = "same = os.path.samestat(a, b)", new = "same = first == second", fail = "serial alias identity" },
+    { id = "ex_fat_case", config = "pc98", when = "after_build", replace = "sys/fs/vfs.c", old = "if (ops->name_fold) {", new = "if (0) {", fail = "builtin interrupt mismatch" },
+    { id = "ex_print_fat", config = "pc98", when = "after_build", replace = "sys/fs/fat/fatfs_vfs.c", old = "if (stop && stop()) { rc = VFS_ERR_IO; break; }\n        cb", new = "cb", fail = "builtin interrupt mismatch" },
+    { id = "ex_print_iso", config = "pc98", when = "after_build", replace = "sys/fs/isofs/iso9660.c", old = "if (stop && stop()) return VFS_ERR_IO;\n            cb", new = "cb", fail = "builtin interrupt mismatch" },
+    { id = "ex_print_kind", config = "pc98", when = "after_build", replace = "userland/shell/cmd_dir.c", old = "if (exec_cmd_interrupted()) break;\n            if (kind", new = "if (kind", fail = "builtin interrupt mismatch" },
+    { id = "ex_print_size", config = "pc98", when = "after_build", replace = "userland/shell/cmd_dir.c", old = "if (exec_cmd_interrupted()) break;\n                    format_size", new = "format_size", fail = "builtin interrupt mismatch" },
+    { id = "ex_open_leak", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "g_api->sys_close(fd_in);\n        goto discard;", new = "g_api->sys_close(fd_in);\n        return -1;", fail = "builtin interrupt mismatch" },
+    { id = "ex_print_interrupted", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_vfs.c", old = "if (lc->stop && lc->stop()) return;", new = "(void)0;", fail = "builtin interrupt mismatch" },
+    { id = "ex_unlink_link_name", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "rc = g_api->sys_unlink_target(dst);", new = "rc = g_api->sys_unlink(dst);", fail = "builtin interrupt mismatch" },
+    { id = "ex_keep_partial", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "rc = g_api->sys_unlink_target(dst);", new = "rc = 0;", fail = "builtin interrupt mismatch" },
+    { id = "ex_copy_close", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "if (rc || exec_cmd_interrupted())", new = "if (rc)", fail = "builtin interrupt mismatch" },
+    { id = "ex_move_unlink", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "if (exec_cmd_interrupted() || !verified)", new = "if (!verified)", fail = "builtin interrupt mismatch" },
+    { id = "ex_move_after_publish", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = 'do_copy_file("mv", src, dpath, NULL) != 0 || exec_cmd_interrupted()', new = 'do_copy_file("mv", src, dpath, NULL) != 0', fail = "builtin interrupt mismatch" },
+    { id = "ex_move_bad_size", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "copy.st_size == copied", new = "1", fail = "builtin interrupt mismatch" },
+    { id = "ex_stop_eats_key", config = "pc98", when = "after_build", replace = "sys/platform/pc98/input/kbd.c", old = "kbd_stop_suppressed)) ring3_abort_request();", new = "kbd_stop_suppressed)) { (void)legacy_cooked_take(); ring3_abort_request(); }", fail = "builtin interrupt mismatch" },
+    { id = "ex_omit_output", config = "pc98", when = "after_build", replace = "userland/shell/cmd_dir.c", old = "    if (exec_cmd_interrupted()) return;", new = "    (void)0;", fail = "builtin interrupt mismatch" },
+    { id = "ex_omit_copy", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "if (exec_cmd_interrupted()) { rc = -1; break; }", new = "(void)0;", fail = "builtin interrupt mismatch" },
+    { id = "ex_omit_wait", config = "pc98", when = "after_build", replace = "userland/shell/cmd_hdprep.c", old = "if (exec_cmd_interrupted()) return 0;", new = "(void)0;", fail = "builtin interrupt mismatch" },
+    { id = "ex_skip_rescue", config = "pc98", when = "after_build", replace = "sys/platform/pc98/input/kbd.c", old = "if (scancode == KEY_STOP && input_key_pressed(KEY_CTRL)", new = "if (0 && input_key_pressed(KEY_CTRL)", fail = "builtin interrupt mismatch" },
+    { id = "ex_skip_stop_display", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_abort.inc", old = "(void)input_display_restore_capture(APP_ID_SHELL);", new = "(void)0;", fail = "builtin interrupt mismatch" },
+    { id = "ex_only_hw", config = "pc98", when = "after_build", replace = "userland/shell/cmd_hw.c", old = "*flag = req.value || interrupted;", new = "*flag = req.value;", fail = "builtin interrupt mismatch" },
+    { id = "ex_only_normal", config = "pc98", when = "after_build", replace = "userland/shell/cmd_hw.c", old = "*flag = req.value || interrupted;", new = "*flag = interrupted;", fail = "builtin interrupt mismatch" },
+    { id = "ex_short_circuit", config = "pc98", when = "after_build", replace = "userland/shell/cmd_hw.c", old = "int interrupted = exec_cmd_interrupted();", new = "int interrupted = !req.value && exec_cmd_interrupted();", fail = "builtin interrupt mismatch" },
+    { id = "ex_exit_shell", config = "pc98", when = "after_build", replace = "userland/shell/sh_policy.inc", old = "sh_exit_flag = 0;\n            status = SH_STATUS_ABORTED;", new = "sh_exit_flag = 1;\n            status = SH_STATUS_ABORTED;", fail = "builtin interrupt mismatch" },
+]
+
+[[check]]
+id = "input_exec_boundary"
+spec = { path = "docs/decisions/INPUT_E_DESIGN.md", section = "小段と受入（各段は登録・試験・所有宣言込みで差分は原則 ≤350 行、INPUT_HAL_DESIGN §10.4 の上限は各 ≤380 行）" }
+subsystem = "input"
+level = "L1"
+sources = ["sys/input/input_context.c", "sys/input/input_interrupt.c", "sys/kern/exec/exec_abort.inc", "sys/kern/exec/exec_finish.inc", "sys/kern/exec/appslot.c", "sys/arch/x86/input_interrupt.c", "sys/kapi/input_policy_provider.c", "tests/support/fixtures/input_policy/loader.c", "tests/support/fixtures/input_policy/loader.py"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "begin・end・delivery_set・子の終了直後の印、資源世代の再取得、待機解除と wrap の外の中断、先打ちと物理救済を観測"
+limits = "QEMU user で製品の loader と回収を実行。表示の機器を試験提供者に置換"
+gates = ["push", "main"]
+mutations = [
+    { id = "ex_keep_begin", config = "pc98", when = "after_build", replace = "sys/input/input_context.c", old = "discard_pending();\n    state->context = INPUT_CONTEXT_RUNNING;", new = "state->context = INPUT_CONTEXT_RUNNING;", fail = "foreground interrupt boundary mismatch" },
+    { id = "ex_keep_end", config = "pc98", when = "after_build", replace = "sys/input/input_context.c", old = "discard_pending();\n    state->command_gen = 0;", new = "state->command_gen = 0;", fail = "foreground interrupt boundary mismatch" },
+    { id = "ex_keep_delivery", config = "pc98", when = "after_build", replace = "sys/input/input_context.c", old = "if (discard_pending) discard_pending();\n        input_delivery_mode_change", new = "input_delivery_mode_change", fail = "foreground interrupt boundary mismatch" },
+    { id = "ex_keep_exit", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_finish.inc", old = "input_interrupt_exec_exit(id, exec_gen);", new = "(void)exec_gen;", fail = "foreground interrupt boundary mismatch" },
+    { id = "ex_clear_display_at_end", config = "pc98", when = "after_build", replace = "sys/kapi/input_policy_provider.c", old = "if (!rc && input_display_restore_drain() < 0)", new = "input_interrupt_init(); if (!rc && input_display_restore_drain() < 0)", fail = "foreground interrupt boundary mismatch" },
+    { id = "ex_lose_display", config = "pc98", when = "after_build", replace = "sys/kapi/input_policy_provider.c", old = "if (!rc && input_display_restore_drain() < 0) return OS32_ERR_BUSY;", new = "(void)rc;", fail = "foreground interrupt boundary mismatch" },
+    { id = "ex_owner_only", config = "pc98", when = "after_build", replace = "sys/kern/exec/appslot.c", old = "gfx_resource_gen != resource_gen)", new = "0)", fail = "foreground interrupt boundary mismatch" },
+    { id = "ex_stay_waiting", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_abort.inc", old = "return input_interrupt_pending_for(appslot_cur(), a->exec_gen, 0) ||", new = "return", fail = "foreground interrupt boundary mismatch" },
+    { id = "ex_kill_in_wrap", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_abort.inc", old = "g_cur_app && !ring3_in_syscall &&", new = "g_cur_app &&", fail = "foreground interrupt boundary mismatch" },
+    { id = "ex_skip_abort", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_abort.inc", old = "arch_input_child_interrupted(appslot_cur(), a->exec_gen))", new = "0)", fail = "foreground interrupt boundary mismatch" },
+    { id = "ex_lose_typeahead", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_finish.inc", old = "if (id == interrupted_child) interrupted_child = 0;", new = "if (id == interrupted_child) { interrupted_child = 0; input_discard_stop(); }", fail = "foreground interrupt boundary mismatch" },
+]
+
+[[check]]
+id = "hdprep_pc98"
+spec = { path = "docs/decisions/fs/HDPREP_DRIVE_DESIGN.md", section = "機種が引き受ける判定" }
+subsystem = "fs"
+level = "L2"
+sources = ["sys/platform/pc98/install_hdprep.c", "sys/platform/pc98/install_geometry.h", "sys/platform/pc98/install_plan.c", "sys/platform/pc98/platform_install_layout.h", "sys/fs/pc98pt.c", "sys/platform/pc98/storage/ext2_medium_ide.c"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "hd0〜3 の表と探りの I/O 先、mount の開始・長さ、hd2/3 の暗黙 format の NOPART および不正媒体の拒否を照合"
+limits = "模擬 KAPI とブロック装置。ゲストのシェルと実機 I/O は後段"
+gates = ["push", "main"]
+mutations = [
+    { id = "hdprep_live_geometry", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_hdprep.c", old = "geometry->table_heads = info.heads;\n        geometry->table_spt = info.sectors;", new = "geometry->table_heads = hg.ata_def_heads;\n        geometry->table_spt = hg.ata_def_spt;", fail = "PC-98 table round trip mismatch" },
+    { id = "hdprep_current_geometry", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_hdprep.c", old = "geometry->table_heads = info.heads;\n        geometry->table_spt = info.sectors;", new = "geometry->table_heads = hg.ata_cur_heads;\n        geometry->table_spt = hg.ata_cur_spt;", fail = "PC-98 table round trip mismatch" },
+]
+
+[[check]]
+id = "hsync_samesize"
+spec = { path = "docs/decisions/fs/HSYNC_SAMESIZE_DESIGN.md", section = "2　比較と診断の契約" }
+subsystem = "system"
+level = "L2"
+sources = ["userland/system/hsync.c", "userland/system/hsync_inventory.inc", "lib/crc32_core.inc", "tests/support/fixtures/hsync_samesize", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "同サイズの内容比較・時刻・dry-run・I/O失敗、inventoryと目録の事前照合を確認。強制コピー時に目録のCRC・サイズ、次にinventoryを照合し、不一致の詳細とFAIL件数、旧宛先の保持、一時ファイル削除を確認"
+limits = "ホストのファイルKAPI模擬。ゲスト媒体の実読は別の受入"
+gates = ["push", "main"]
+mutations = [{ id = "swap_manifest_crc", config = "pc98", when = "after_build", replace = "userland/system/hsync.c", old = "g_man[i].path, g_man[i].crc, g_man[i].size, actual_crc, total", new = "g_man[i].path, actual_crc, g_man[i].size, g_man[i].crc, total", fail = "wrong manifest detail for case 1" },
+    { id = "omit_manifest_size", config = "pc98", when = "after_build", replace = "userland/system/hsync.c", old = "total != g_man[i].size || actual_crc", new = "actual_crc", fail = "wrong manifest detail for case 3" },
+    { id = "trust_equal_mtime", config = "pc98", when = "after_build", replace = "userland/system/hsync.c", old = "reason = HR_SIZE;", new = "reason = HR_SIZE;\n    } else if (!g_verify && ss.st_mtime && ss.st_mtime == ds.st_mtime) { g_unchanged++; return;", fail = "wrong comparison dry-copy" },
+    { id = "omit_inventory_label", config = "pc98", when = "after_build", replace = "userland/system/hsync.c", old = "int i = g_man_valid ? man_find(dst_path) : -1;", new = "int i = -1;", fail = "wrong comparison stale-crc" },
+    { id = "omit_unlisted_manifest", config = "pc98", when = "after_build", replace = "userland/system/hsync.c", old = "ls_cb(&manifest, &fl);", new = "(void)manifest;", fail = "unlisted manifest update failed" },
+    { id = "plan_unknown_mtime", config = "pc98", when = "after_build", replace = "userland/system/hsync.c", old = "g_dry_run && ss.st_mtime != 0", new = "g_dry_run", fail = "wrong comparison dry-unknown" }]
+
+[[check]]
+id = "deploy_generation"
+spec = { path = "docs/decisions/fs/HSYNC_SAMESIZE_DESIGN.md", section = "3　公開する木を一つ選ぶ" }
+subsystem = "tools"
+level = "L2"
+sources = ["tools/prepare_hostdrv_tree.py", "tools/deploy_source_check.py", "tools/hostdrv_deploy.py", "tools/host_tree_manifest.py", "tools/serialfs_host.py"]
+environment = "python"
+arch = { host = ["local"] }
+needs = []
+expect = "必須行と本体の欠落・別版JSON・既存先・公開木内への追加を拒否し、同じbuild IDの各公開根で目録・inventory・実読を照合"
+limits = "ホストの実ディレクトリとHostFSを使用。ゲストの共有先切替は別途受入"
+gates = ["push", "main"]
+mutations = [{ id = "ignore_validation", config = "local", when = "after_build", replace = "tools/prepare_hostdrv_tree.py", old = "check=True", new = "check=False", fail = "incomplete generation accepted" },
+    { id = "ignore_overlap", config = "local", when = "after_build", replace = "tools/prepare_hostdrv_tree.py", old = "for path in (root, destination):", new = "for path in (root,):", fail = "nested destination accepted" },
+    { id = "reuse_first_generation", config = "local", when = "after_build", replace = "tools/prepare_hostdrv_tree.py", old = "os.fsencode(destination)", new = "os.fsencode(destination.with_name('A'))", fail = "B publication failed" }]
+
+[[check]]
+id = "usb_stat"
+spec = { path = "docs/decisions/usb/USB_DESIGN.md", section = "10. ファイルの割り当てと受入単位 (R1-24・R1-27)" }
+subsystem = "input"
+level = "L1"
+sources = ["sys/dev/usb/usb_xfer.c", "sys/dev/usb/usb_stat.h", "sys/dev/usb/usb_core.h", "sys/include/usb_stat_contract.h", "tests/support/fixtures/input_policy/usb_stat.c", "build/programs.mk", "docs/tasks/realhw/TASK_USB.md", "docs/decisions/INPUT_HAL_DESIGN.md"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "稼働 OHCI のポート・接続・構成済み装置・接続済み HID と失敗完了数を区別して表示用に返す"
+limits = "ILP32 の共通集計。両ゲストのシェル表示と物理接続は USB-STAT-1"
+gates = ["push", "main"]
+mutations = [
+    { id = "product_counts_failures", config = "pc98", when = "after_build", replace = "sys/dev/usb/usb_xfer.c", old = "#ifdef USB_STAT_DIAG", new = "#if 1", fail = "USB product completion path" },
+    { id = "drop_usb_shell_dep", config = "pc98", when = "after_build", replace = "build/programs.mk", old = "SHELL_DEPS = sys/include/usb_stat_contract.h ", new = "SHELL_DEPS = ", fail = "USB shell contract dependency" },
+    { id = "restore_usb_kapi_plan", config = "pc98", when = "after_build", replace = "docs/decisions/INPUT_HAL_DESIGN.md", old = "U36 の kdebug コマンド `usbstat`", new = "usb_stat_get ABI", fail = "USB status acceptance plan" },
+    { id = "count_detached_hid", config = "pc98", when = "after_build", replace = "sys/dev/usb/usb_stat.h", old = "d->ifs[f].attached && ", new = "1 && ", fail = "USB status snapshot" },
+    { id = "count_cancelled_transfer", config = "pc98", when = "after_build", replace = "sys/dev/usb/usb_xfer.c", old = "&& x->error != USB_X_CANCELLED)", new = ")", fail = "USB status snapshot" }
+]
+
+[[check]]
+id = "mucom88_abi"
+ppc_seconds = { powermac = 12 }
+spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "クレート、ABI とビルド" }
+subsystem = "sound"
+level = "L1"
+sources = ["lib/mucom88", "userland/cmds/mucom", "tests/support/fixtures/mucom88", "sdk/rust/i686-os32-none.json", "sdk/rust/powerpc-os32-none.json", "rust-toolchain.toml", "tools/check_isa386.py"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"], ppc = ["powermac"] }
+needs = []
+expect = "両 CPU の最終 ELF に未解決参照がなく、イベントのサイズ・整列・全欄位置が一致し、PCM 表の配置・所有と境界を照合し、空呼出と診断が C に戻る。PC-98 は 386 整数命令のみ。両機種とも FM 音色 0 を生 DATA で受け、CLI は理由を出して断る。#voice の選択・欠落・仮ファイルを上流 DATA と照合し、メタデータの配置と MUB8 全体を検査する"
+limits = "qemu-user 上のリンク試験。曲の互換性と OS 上での再生は後段"
+gates = ["push", "main"]
+mutations = [
+ { id = "pcm_table_layout", config = "powermac", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "pub start: u16,\n    pub end: u16,", new = "pub end: u16,\n    pub start: u16,", fail = "event layout mismatch" },
+ { id = "use_distribution_bank_at_reset", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "uint8_t *bank = mucom_voice17;", new = "uint8_t *bank = NULL;", fail = "exit status 9" },
+ { id = "skip_cli_voice", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = 'diag, "voice.dat");', new = 'diag, NULL);', fail = "exit status 8" },
+ { id = "missing_tag_forgets_preload", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "return selected;", new = "return NULL;", fail = "exit status 8" },
+ { id = "short_bank", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "count < 0 || used == 0", new = "count < 0 || used != 8192", fail = "exit status 6" },
+ { id = "raw_tag_tab", config = "powermac", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "if single_tab { b' ' } else { byte }", new = "byte", fail = "exit status 11" },
+ { id = "copied_tag_cr", config = "powermac", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = '.chain(*b"\r\n")', new = '.chain(*b"\n")', fail = "exit status 7" },
+ { id = "tagged_bank", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "diag, &zero, bank)", new = "diag, &zero, NULL)", fail = "exit status 4" },
+ { id = "cli_voice_zero", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "size >= 0 && zero", new = "size >= 0 && 0", fail = "exit status 3" },
+ { id = "mub_missing_pcm", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "if (fd < 0) return MUCOM_INVALID;", new = "if (fd < 0) return pcm_offset;", fail = "exit status 15" },
+ { id = "mub_section_endian", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "put16(p, (uint16_t)v);", new = "put16(p, (uint16_t)(v >> 16));", fail = "exit status 11" },
+ { id = "mub_jump_clock", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "song.jump_count = part.total_ticks;", new = "song.jump_count = 0;", fail = "exit status 11" },
+ { id = "compile_info_layout", config = "powermac", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "pub jump_count: u16,\n    pub jump_line: u16,", new = "pub jump_line: u16,\n    pub jump_count: u16,", fail = "compile info layout mismatch" },
+ { id = "event_bank_offset", config = "powermac", when = "after_build", replace = "lib/mucom88/src/ffi.rs", old = "bank: u8,\n    reg: u8,", new = "reg: u8,\n    bank: u8,", fail = "event layout mismatch" },
+ { id = "post386", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "return mucom_next", new = "__asm__ volatile(\"bswap %%eax\" ::: \"eax\");\n    return mucom_next", fail = "bswap" }]
+
+[[check]]
+id = "mucom88_reference"
+spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "同値性の検査と段の分け方" }
+subsystem = "sound"
+level = "L1"
+sources = ["tests/support/fixtures/mucom88/reference", "lib/mucom88/*.dat"]
+environment = "python"
+arch = { host = ["local"] }
+needs = []
+expect = "単音入力・DATA・MUB8・順序列が採取記録に一致し、区画と音符から外形を再構成できる。演奏表の各範囲は ver1.2 のドライバ像に一致する"
+limits = "固定版 VM の採取資材の検査。Rust コンパイラ・ドライバとの比較は後段"
+gates = ["push", "main"]
+mutations = [
+ { id = "table_origin", config = "local", when = "after_build", replace = "tests/sound/mucom88_reference.py", old = "0xBECA, 28", new = "0xBECB, 28", fail = "fm_volume differs from bin_music" },
+ { id = "note_pitch", config = "local", when = "after_build", replace = "tests/support/fixtures/mucom88/reference/note.muc", old = "A c", new = "A d", fail = "note.muc differs from capture" },
+ { id = "register_value", config = "local", when = "after_build", replace = "tests/support/fixtures/mucom88/reference/note.csv", old = "0,0,34,0", new = "0,0,34,1", fail = "note.csv differs from capture" }]
+
+[[check]]
+id = "mucom88_compiler"
+spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "同値性の検査と段の分け方" }
+subsystem = "sound"
+level = "L1"
+sources = ["lib/mucom88", "userland/cmds/mucom", "tests/support/fixtures/mucom88", "sdk/include/os32", "rust-toolchain.toml"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "単音・複数行の音高、付点、音長分割、チャンネル表を含む DATA が固定版 1.7 の採取結果と全バイト一致する。CP932 全角文字の除去後のリンク・本文と元バイト位置を検査し、0・255 tick の DATA も一致し、桁超過を拒否する。音量・音色表・オクターブ・テンポ・休符・タイ・デチューンも採取 DATA と一致する。総音長の一周・空パート・コメント・行番号・パート記号・行末と NUL・包絡定義・名前の接頭辞も採取結果に従う"
+limits = "段 B の音符・反復・変調・レジスタ指定等の COMTBL 命令。マクロ・曲中音色・ポルタメントは expansion の上流 DATA を照合する。コンテナは ABI 検査"
+gates = ["push", "main"]
+mutations = [
+ { id = "skip_saved_output", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "rc = transfer(fd, out, size, 1) != 0;", new = "rc = 0;", fail = "saved MUB8 differs" },
+ { id = "slide_sign", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "let rising = (steps > 0) != ssg;", new = "let rising = steps > 0;", fail = "expansion DATA differs" },
+ { id = "macro_resume", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "line = caller;", new = "line = caller; line.next();", fail = "expansion" },
+ { id = "reject_slide_edge", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "let _ = part.step_octave(direction);", new = "part.step_octave(direction).ok_or(pos)?;", fail = "slide_edges capture rejected" },
+ { id = "forget_packed_voice", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "packed |= text.consume", new = "packed = text.consume", fail = "voice_order DATA differs" },
+ { id = "zero_missing_voice_field", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "Ok(None) => 0x90", new = "Ok(None) => 0", fail = "voice_order DATA differs" },
+ { id = "voice_operator_order", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "for op in [0, 2, 1, 3]", new = "for op in [0, 1, 2, 3]", fail = "expansion DATA differs" },
+ { id = "repeat_skip", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "patch(out.data, frame.field, end + 2)", new = "patch(out.data, frame.field, end + 1)", fail = "repetitions DATA differs" },
+ { id = "mod_vector", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "vector.wrapping_neg()", new = "vector", fail = "modulation DATA differs" },
+ { id = "register_slot", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "2 => 2, 3 => 1", new = "2 => 1, 3 => 2", fail = "effects DATA differs" },
+ { id = "dotted_rounding", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "fraction /= 2", new = "fraction = fraction.div_ceil(2)", fail = "multichannel DATA differs" },
+ { id = "flat_pitch", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "oct = oct.wrapping_sub(1); 11", new = "oct = oct.wrapping_sub(1); 10", fail = "multichannel DATA differs" },
+ { id = "hex_radix", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "if hex { 16 }", new = "if hex { 10 }", fail = "lengths capture rejected" },
+ { id = "six_digits", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "(*input).take(5)", new = "(*input).take(6)", fail = "invalid number accepted" },
+ { id = "zero_ticks", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "output.emit(&[ticks, tone])", new = "output.emit(&[ticks.max(1), tone])", fail = "limit0 DATA differs" },
+ { id = "max_ticks", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "0xfd, ticks - 127, tone", new = "0xfd, (ticks - 127).min(127), tone", fail = "limit255 DATA differs" },
+ { id = "rest_merge", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "ticks.wrapping_add(*previous)", new = "ticks.wrapping_sub(*previous)", fail = "rests DATA differs" },
+ { id = "tie_carry", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "sum.wrapping_sub(127)", new = "sum.wrapping_sub(126)", fail = "ties DATA differs" },
+ { id = "ssg_detune", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "value.wrapping_neg() } else { value }.to_le_bytes()", new = "value } else { value }.to_le_bytes()", fail = "detune DATA differs" },
+ { id = "voice_am", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "[v | 0x80]", new = "[v]", fail = "instruments DATA differs" },
+ { id = "fm_bias", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "== 6 { 0 } else { 4 }", new = "== 6 { 0 } else { 3 }", fail = "volume DATA differs" },
+ { id = "tempo_scale", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "346u16", new = "356u16", fail = "timer DATA differs" },
+ { id = "restart_offset", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "MU_TOP + 3 + part.channel", new = "MU_TOP + 2 + part.channel", fail = "shift DATA differs" },
+ { id = "raw_voice_zero", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "    *used_voice_zero =", new = "    if song.voices[..used].contains(&1) { return Err(capacity); }\n    *used_voice_zero =", fail = "raw voice zero rejected" },
+ { id = "nul_trail", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "let capacity = (1, 1);", new = "let source = source.split(|&b| b == 0).next().unwrap_or_default();\n    let capacity = (1, 1);", fail = "nul_trail DATA differs" },
+ { id = "nul_end", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "if byte == 0 { break }\n        if matches!", new = "if matches!", fail = "line_end capture rejected" },
+ { id = "part_separator", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "line.text.any(|byte| byte == b' ')", new = "true", fail = "line_end capture rejected" },
+ { id = "part_tab", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "return Some(if byte == b'\\t' { b' ' } else { byte });", new = "return Some(byte);", fail = "part_two DATA differs" },
+ { id = "empty_part", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "let mut continuation: Option<Lines> = None;", new = "if line.into_iter().all(|b| b == b' ') { return Err(1) }\n    let mut continuation: Option<Lines> = None;", fail = "comment_part capture rejected" },
+ { id = "comment_before_header", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "if byte == b';' { return None }", new = "if false { return None }", fail = "comment_part capture rejected" },
+ { id = "numbered_line", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "input.first().is_some_and(u8::is_ascii_digit)", new = "false", fail = "numbered DATA differs" },
+ { id = "numbered_scan", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "while let Some(&byte) = input.get(prefix)", new = "while let Some(&byte) = input[..end_of_line(input).0].get(prefix)", fail = "number_scan DATA differs" },
+ { id = "cr_only", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "if matches!(byte, b'\\r' | b'\\n') { break }\n        end =", new = "if byte == b'\\n' || input[end..].starts_with(b\"\\r\\n\") { break }\n        end =", fail = "line_break capture rejected" },
+ { id = "part_head", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "line.text.next() != Some(b'A' + channel as u8)", new = "line.text.next().map(|b| b.to_ascii_uppercase()) != Some(b'A' + channel as u8)", fail = "ignored_line DATA differs" },
+ { id = "single_part_symbol", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "|| line.text.peek().is_none()", new = "|| false", fail = "ignored_line capture rejected" },
+ { id = "cross_record", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "line = lines.next().ok_or(location)?;", new = "return Err(location);", fail = "scan_record capture rejected" },
+ { id = "basic_header_space", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "line.header.iter().position(|&b| b == b' ')", new = "None::<usize>", fail = "basic_separator DATA differs" },
+ { id = "end_current_part", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "if end == LineEnd::Part { break }", new = "if end == LineEnd::Part { continue }", fail = "end_part capture rejected" },
+ { id = "number_tab", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "while consume(input, b' ') {}", new = "// Skip no leading spaces.", fail = "tab_context capture rejected" },
+ { id = "voice_prefix", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "}).filter(|(_, patch)| len == 6 || patch[26 + len] == b' ')", new = "    && (len == 6 || patch[26 + len] == b' ') })", fail = "bad_name_harp accepted" },
+ { id = "env_lookahead", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "if envelope && line.consume", new = "if line.consume", fail = "bad_env_0 accepted" },
+ { id = "clock_wrap", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "self.total_ticks.wrapping_add", new = "self.total_ticks.saturating_add", fail = "loop_wrap DATA differs" },
+ { id = "silent_loop", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "if part.total_ticks == 0", new = "if false", fail = "loop_zero DATA differs" },
+ { id = "sjis_width", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "if matches!(byte, 0x81..=0x9f | 0xe0..=0xff)", new = "if false", fail = "sjis_link DATA differs" },
+ { id = "sjis_link", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "8 + text.count()", new = "8 + raw.split(|&b| b == b';').next().unwrap_or_default().len()", fail = "sjis_link DATA differs" },
+ { id = "sjis_location", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "let pos = line.at;", new = "let pos = line.raw[..line.at].iter().filter(|b| **b < 0x80).count();", fail = "sjis source position" },
+ { id = "reject_tag", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "if line.text.next() !=", new = "if line.text.peek() == Some(b'#') { return Err((line.physical, 1)) }\n            if line.text.next() !=", fail = "tag capture rejected" }]
+
+[[check]]
+id = "mucom88_driver"
+spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "同値性の検査と段の分け方" }
+subsystem = "sound"
+level = "L1"
+sources = ["lib/mucom88", "tests/support/fixtures/mucom88/reference"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "参照 MUB8 の FM・SSG・リズム・PCM 演奏 DATA が MSTART から MSTOP まで全拍・全行で一致し、出力分割後も順序を保つ。時間が進まない有限反復は完走する"
+limits = "sampl1–3・特殊 FM・PCM・リバーブと、音高・定位・LFO の表境界の採録範囲。装置出力は後段"
+gates = ["push", "main"]
+mutations = [
+ { id = "echo_index", config = "pc98", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "*FM_VOLUME.get(index)?", new = "*FM_VOLUME.get(if index < 20 { index } else { 0 })?", fail = "fmrev30 tick" },
+ { id = "ssg_carrier", config = "pc98", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "let mask = self.pan[ch - 3];", new = "let mask = 0;", fail = "table_carrier tick" },
+ { id = "ssg_limit", config = "pc98", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "if data[t.pos] >= 16", new = "if data[t.pos] > 16", fail = "SSG @16 must" },
+ { id = "drum_limit", config = "pc98", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "let i = arg & 15;", new = "let i = (arg & 15).min(5);", fail = "rhythm pan 6 must" },
+ { id = "pitch_limit", config = "pc98", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "data[t.pos] & 15 >= 12", new = "ch != 6 && data[t.pos] & 15 >= 12", fail = "invalid semitone must" },
+ { id = "echo_limit", config = "pc98", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "*FM_VOLUME.get(index)?", new = "FM_VOLUME[index.min(27)]", fail = "R127 must" },
+ { id = "voice_count", config = "pc98", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "if id >= *self.voices.first()?", new = "if id > *self.voices.first()?", fail = "undeclared FM slot must" },
+ { id = "voice_record", config = "pc98", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "self.voices.get((usize::from(id) + 1) * 25)?;", new = "// omit logical record check", fail = "short wrapped FM slot must" },
+ { id = "lfo_fallthrough", config = "pc98", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "jump_target(TABLE, offset, 0xb60c)", new = "jump_target(TABLE, offset, 0xb60d)", fail = "pcmLfoMod batch" },
+ { id = "pcm_end", config = "pc98", when = "after_build", replace = "lib/mucom88/src/ffi.rs", old = "checked_add(length >> 2)", new = "checked_add(length >> 1)", fail = "effects tick" },
+ { id = "echo_gate", config = "pc98", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "if t.reverb { self.echo_volume", new = "if false { self.echo_volume", fail = "effects tick" },
+ { id = "ssg_period", config = "pc98", when = "after_build", replace = "lib/mucom88/src/ssg.rs", old = "periods[i + 1]]", new = "periods[i + 1] ^ 32]", fail = "ssg tick 1 row" },
+ { id = "drum_mask", config = "pc98", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "self.rhythm = data[t.pos] & 63", new = "self.rhythm = data[t.pos] & 7", fail = "rhythm tick 1 row" },
+ { id = "bank_swap", config = "pc98", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "self.write(1, reg, 0xc0)", new = "self.write(0, reg, 0xc0)", fail = "note tick 0 row 10" },
+ { id = "keyoff_lost", config = "pc98", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "_ => self.write(0, 0x28, key), // FMEND", new = "_ if ch == 0 && self.tick == 25 => (), _ => self.write(0, 0x28, key),", fail = "note tick 25 row 103" },
+ { id = "repeat_extra", config = "pc98", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "*counters.get_mut(initial.checked_sub(1)?)? = *data.get(initial)?;", new = "*counters.get_mut(initial.checked_sub(1)?)? = data.get(initial)?.wrapping_add(1);", fail = "repeat tick 25 row 117" },
+ { id = "voice_product", config = "pc98", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "usize::from(id.wrapping_mul(9))", new = "usize::from(id) * 9", fail = "voices32 tick 30 row" },
+ { id = "early_escape", config = "pc98", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "if *counters.get(counter)? == 1", new = "if *counters.get(counter)? == 2", fail = "repeat tick" },
+ { id = "restore_counter", config = "pc98", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "*count = data[t.pos + 1];", new = "// counter left at zero", fail = "nested_l tick" },
+ { id = "restart_zero", config = "pc98", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "let op = *data.get(pos)?;", new = "let op = *data.get(pos)?; if end && t.restart != 0 && op == 0 { return None; }", fail = "end_l batch" },
+ { id = "batch_cursor", config = "pc98", when = "after_build", replace = "lib/mucom88/src/ffi.rs", old = "cursor: s.cursor,", new = "cursor: s.cursor + u32::from(cap == 7 && n == 0 && reg == 0x40),", fail = "cursor tick" },
+ { id = "timer_order", config = "pc98", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "self.write(0, 0x27, mode);\n        self.write(0, 0x27, mode + 2);", new = "self.write(0, 0x27, mode + 2);\n        self.write(0, 0x27, mode);", fail = "note tick 1 row 37" }]
+
+[[check]]
+id = "sndl_pcm_le"
+ppc_seconds = { powermac = 1 }
+spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "sndl への出口と時刻" }
+subsystem = "sound"
+level = "L1"
+sources = ["userland/lib/snd/chip.c", "userland/lib/snd/mix.c", "tests/support/fixtures/sndl_pcm_le"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"], ppc = ["powermac"] }
+needs = []
+expect = "左右を交換した2フレームで混合値 +1/-514 と提出用 s16le バイトが一致"
+limits = "qemu-user の最終 ELF。装置の変換と実機出力は別途受入"
+gates = ["push", "main"]
+mutations = [
+ { id = "swap_pcm_channel", config = "pc98", when = "after_build", replace = "userland/lib/snd/chip.c", old = "sample_le(pcm + 4*j*stride + 2)", new = "sample_le(pcm + 4*j*stride)", fail = "stereo s16le mismatch" },
+ { id = "native_pcm_output", config = "powermac", when = "after_build", replace = "userland/lib/snd/mix.c", old = "*bytes++ = (unsigned char)(value >> 8);", new = "*bytes++ = (unsigned char)value;", fail = "stereo s16le mismatch" }]
+
+[[check]]
+id = "sndl_frames"
+spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "sndl への出口と時刻" }
+subsystem = "sound"
+level = "L1"
+sources = ["userland/lib/snd", "sdk/sndl/stub.c", "sdk/include/os32/sndl.h", "sdk/include/os32/os32_sndl_table.h", "tests/support/fixtures/sndl_frames", "lib/os32_opna", "build/os32snd.mk", "sdk/rust/i386-os32-snd.json"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "44 フレーム目の同時刻書込み・タイマ・部分提出・曲末の停滞と中断を PCM と終了位置で照合。実 OPNA の CSM 出力と stub の表長 19〜23 を照合"
+limits = "装置はモデル。実音は後段のゲスト受入"
+gates = ["push", "main"]
+mutations = [
+ { id = "early_frame_write", config = "pc98", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "v->audio->at == i", new = "v->audio->at <= i+1", fail = "frame PCM position" },
+ { id = "keep_stop_events", config = "pc98", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "if (abort) {", new = "if (0) {", fail = "stop queued events" },
+ { id = "publish_after_stop", config = "pc98", when = "after_build", replace = "userland/lib/snd/pump.c", old = "if (how == SND2_CLOSE_ABORT) sndl_frame_buffered(0);", new = "(void)how;", fail = "stop submitted suffix" },
+ { id = "discard_drain_suffix", config = "pc98", when = "after_build", replace = "userland/lib/snd/pump.c", old = "if (how == SND2_CLOSE_ABORT) sndl_frame_buffered(0);", new = "sndl_frame_buffered(0);", fail = "end frame" },
+ { id = "ignore_drain_deadline", config = "pc98", when = "after_build", replace = "userland/lib/snd/pump.c", old = "pos.time_ms - progress_ms >= 100", new = "0", fail = "drain deadline" },
+ { id = "short_frame_table", config = "pc98", when = "after_build", replace = "sdk/sndl/stub.c", old = "header->nfunc <= SNDL_E_FRAME_WRITE", new = "header->nfunc < SNDL_E_FRAME_WRITE", fail = "write length" },
+ { id = "silent_csm", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "s.audio.apply_csm()", new = "()", fail = "audible Timer A CSM" }]
 
 [[check]]
 id = "ppc_product_rshell"

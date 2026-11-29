@@ -1,10 +1,15 @@
 /* KAPI kdebug_call の受け口 (TASK_KPEEK §2-3)。本体は起動時に読む部品
  * (kdebug.bin の ops slot 19)。部品が無ければ OS32_ERR_NOSYS。 */
 #include "module.h"
+#include "platform_usb_stat.h"
+#include "io.h"
 #ifdef INPUT_MEASURE_DIAG
 #include "input_measure.h"
 #endif
 #include "gfx_measure_wire.h"
+#ifdef GFX_MEASURE_DIAG
+#include "platform_gfx_init.h"
+#endif
 #include "platform_hwb_session.h"
 #ifdef PM_KDEBUG
 struct kdebug kdebug;
@@ -23,6 +28,11 @@ i32 kdebug_call(u32 op, void *buf, u32 size)
     if (op == INPUT_MEASURE_USB || op == INPUT_MEASURE_FG1) return OS32_ERR_INVAL;
 #endif
 #ifdef GFX_MEASURE_DIAG
+    if (op == GFX_S1_SESSION && buf && size == sizeof(u32) && kdebug.ops.dbg_call) {
+        int mode = kdebug.ops.dbg_call(op, buf, size);
+        if (mode < 0) return mode;
+        return platform_gfx_s1_session(mode);
+    }
     if (op == GFX_MAP_AUDIT_DONE) return OS32_ERR_INVAL;
 #endif
     if (op == GFX_TRACE_EVENT || op == GFX_TRACE_POLICY) return OS32_ERR_INVAL; /* kernel observation only */
@@ -35,6 +45,17 @@ i32 kdebug_call(u32 op, void *buf, u32 size)
 #if PLATFORM_HWB_SESSION
     if (op == PLATFORM_HWB_ENTER || op == PLATFORM_HWB_LEAVE)
         return buf || size ? OS32_ERR_INVAL : exec_hwb_session(op);
+#endif
+#ifdef USB_STAT_DIAG
+    if (op == USB_STAT_OP && kdebug.ops.dbg_call) {
+        if (!buf || size != sizeof(struct usb_stat)) return OS32_ERR_INVAL;
+        struct usb_stat_view view = {.out = buf};
+        unsigned flags = irq_save();
+        platform_usb_stat_view(&view);
+        i32 rc = kdebug.ops.dbg_call(op, &view, sizeof(view));
+        irq_restore(flags);
+        return rc;
+    }
 #endif
     return kdebug.ops.dbg_call ? kdebug.ops.dbg_call(op, buf, size)
                                : OS32_ERR_NOSYS;
