@@ -1,0 +1,31 @@
+# hdprep
+
+HDD に OS32 の一時置き場を作る
+
+## SYNOPSIS
+
+`hdprep [MB]`
+
+## DESCRIPTION
+
+対象 HDD に ext2 の領域を用意する。表示された対象と範囲を確認し、小文字で `yes` と入力する。
+対象がルートなら別媒体から起動する。対象が /hd0 にマウントされていれば確認後に外す。
+対象のマウントが残っていると処理を中止する。作成後は /hd0 にマウントしてファイルの読み書きを確認する。
+
+## 機種による違い
+
+PC-98 の対象は hd0 (BIOS DA 80h) 固定で、空の HDD を使う。
+
+PowerMac は ATA unit 0〜3 を調べ、応答する HDD がちょうど 1 台のときにその HDD を選ぶ。空のディスクには Apple Partition Map (APM) を作る。既存の APM が検査を通った場合も処理できる。表示された root 区画の既存データは失われる。
+
+## OPTIONS
+
+- `MB` — ext2 に要求する容量を MiB 単位で指定する。範囲は 8〜256、省略時は 256。
+
+## EXAMPLES
+
+- `hdprep 32` — 空の HDD に 32 MiB の一時置き場を要求する。
+
+## SEE ALSO
+
+format, install, mount
