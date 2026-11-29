@@ -48,3 +48,47 @@ void mount_listing(void)
     static VfsOps ops = {.list_dir = ext2_vfs_list};
     mounts[0] = (MountPoint){.in_use = 1, .prefix = "/a", .fs_ctx = &ctx, .ops = &ops};
 }
+
+#include "sys/fs/fat/fatfs_vfs.c"
+#include "sys/fs/isofs/iso9660.c"
+
+static int fat_reads;
+FRESULT f_opendir(DIR *dir, const TCHAR *path) { fat_reads = 0; return FR_OK; }
+FRESULT f_closedir(DIR *dir) { return FR_OK; }
+FRESULT f_readdir(DIR *dir, FILINFO *info)
+{
+    info->fname[0] = fat_reads++ ? 0 : 'f';
+    info->fname[1] = 0;
+    info->fattrib = 0;
+    info->fsize = 1;
+    if (cancel_listing) interrupt_listing();
+    return FR_OK;
+}
+
+Device *dev_find(const char *name)
+{
+    static Device dev = {.sect_size = ISO_SECTOR_SIZE, .total_sects = 1};
+    return &dev;
+}
+int iso9660_resource_check(void *ctx, u32 *generation) { return 0; }
+int dev_blk_read_lba(Device *dev, u32 lba, int count, void *buf)
+{
+    u8 *rec = buf;
+    kmemset(rec, 0, ISO_SECTOR_SIZE);
+    rec[0] = ISO_DR_NAME + 1;
+    rec[ISO_DR_NAME_LEN] = 1;
+    rec[ISO_DR_NAME] = 'i';
+    if (cancel_listing) interrupt_listing();
+    return 0;
+}
+
+void mount_other_listings(void)
+{
+    static FatFsCtx fat = {.vol = "0:"};
+    static Iso9660Ctx iso = {.volume_size = 1, .root_size = ISO_SECTOR_SIZE};
+    static VfsOps fat_ops = {.list_dir = fatfs_vfs_list};
+    static VfsOps iso_ops = {.list_dir = iso9660_list_dir};
+    iso_drop_caches(&iso);
+    mounts[1] = (MountPoint){.in_use = 1, .prefix = "/fat", .fs_ctx = &fat, .ops = &fat_ops};
+    mounts[2] = (MountPoint){.in_use = 1, .prefix = "/iso", .fs_ctx = &iso, .ops = &iso_ops};
+}

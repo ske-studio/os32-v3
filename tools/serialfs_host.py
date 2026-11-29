@@ -484,7 +484,17 @@ class HostFS(object):
             raise SfsError(exc.code) from exc
         if virtual is not None:
             return virtual
-        st = self._stat_raw(self._comps(wire))
+        if self.secure:
+            st = self._stat_raw(self._comps(wire))
+        else:
+            path = self.resolve(wire)
+            st = os.lstat(path)
+            if statmod.S_ISLNK(st.st_mode):
+                # Keep target metadata for working links and the name for dangling links.
+                try:
+                    st = os.stat(path)
+                except FileNotFoundError:
+                    pass
         kind, size = self._kind(st)
         if size > 0xFFFFFFFF:
             raise SfsError(ERR_IO)

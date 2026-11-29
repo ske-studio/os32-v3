@@ -511,6 +511,7 @@ static int iso9660_list_dir(void *ctx_raw, const char *path,
             ent.size = iso_read_le32(rec + ISO_DR_DATA_LEN);
             ent.type = (rec[ISO_DR_FLAGS] & ISO_FLAG_DIRECTORY)
                      ? VFS_TYPE_DIR : VFS_TYPE_FILE;
+            if (stop && stop()) return VFS_ERR_IO;
             cb(&ent, user_ctx);
             /* cb がこの FS を読んで媒体の交換を踏んだかもしれない */
             ret = iso9660_resource_check(ctx, 0);

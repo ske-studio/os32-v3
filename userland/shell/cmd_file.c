@@ -18,27 +18,6 @@ static void release_io_buf(void)
     if (io_buf) { g_api->mem_free(io_buf); io_buf = NULL; }
 }
 
-/* Probe through the destination FS so FAT aliases and existing work files
- * are counted as occupied. The shell runs one foreground command at a time. */
-static int copy_work_path(const char *dst, char *work)
-{
-    const char *base = get_basename(dst);
-    int prefix = base - dst;
-    char name[] = "OS32CP00.TMP";
-    OS32_Stat st;
-    if (prefix + sizeof(name) > PATH_MAX_LEN) return OS32_ERR_NAMETOOLONG;
-    memcpy(work, dst, prefix);
-    for (int i = 0; i < 100; ++i) {
-        name[6] = '0' + i / 10;
-        name[7] = '0' + i % 10;
-        memcpy(work + prefix, name, sizeof(name));
-        int rc = g_api->sys_stat(work, &st);
-        if (rc == OS32_ERR_NOTFOUND) return 0;
-        if (rc) return rc;
-    }
-    return OS32_ERR_EXIST;
-}
-
 int shell_copy_stream(const char *cmd_name, const char *src, const char *dst,
                       u8 *buf, u32 capacity, u32 *total)
 {
@@ -61,26 +40,19 @@ int shell_copy_stream(const char *cmd_name, const char *src, const char *dst,
         g_api->sys_close(fd_in);
         return -1;
     }
-    char staging[PATH_MAX_LEN];
-    const char *work = dst;
     OS32_Stat original, copy;
     rc = g_api->sys_stat(dst, &copy);
-    if (rc == OS32_ERR_NOTFOUND) {
-        /* This name belongs to this transfer, including a failed create. */
-        rc = 0;
-    } else if (rc == 0) {
-        rc = copy_work_path(dst, staging);
-        work = staging;
-    }
-    if (rc) {
-        g_api->kprintf(ATTR_RED, "%s: cannot stage '%s': %s\n", cmd_name, dst, fs_strerror(rc));
+    int new_dst = rc == OS32_ERR_NOTFOUND;
+    if ((rc && !new_dst) || exec_cmd_interrupted()) {
+        if (rc && !new_dst)
+            g_api->kprintf(ATTR_RED, "%s: cannot stat '%s': %s\n", cmd_name, dst, fs_strerror(rc));
         g_api->sys_close(fd_in);
         return -1;
     }
-    fd_out = g_api->sys_open(work, KAPI_O_WRONLY | KAPI_O_CREAT | KAPI_O_TRUNC);
+    fd_out = g_api->sys_open(dst, KAPI_O_WRONLY | KAPI_O_CREAT | KAPI_O_TRUNC);
     if (fd_out < 0) {
         g_api->kprintf(ATTR_RED, "%s: cannot create '%s': %s\n",
-                       cmd_name, work, fs_strerror(fd_out));
+                       cmd_name, dst, fs_strerror(fd_out));
         g_api->sys_close(fd_in);
         goto discard;
     }
@@ -111,25 +83,20 @@ int shell_copy_stream(const char *cmd_name, const char *src, const char *dst,
     g_api->sys_close(fd_out);
     if (rc || exec_cmd_interrupted()) goto discard;
     int verified = g_api->sys_stat(src, &original) == 0 &&
-                   g_api->sys_stat(work, &copy) == 0 &&
+                   g_api->sys_stat(dst, &copy) == 0 &&
                    original.st_size == copied && copy.st_size == copied;
     if (exec_cmd_interrupted() || !verified) {
         if (!verified) g_api->kprintf(ATTR_RED, "%s: cannot verify copy of '%s'\n", cmd_name, src);
-        goto discard;
-    }
-    rc = work == staging ? g_api->sys_rename(work, dst) : 0;
-    if (rc) {
-        g_api->kprintf(ATTR_RED, "%s: cannot rename '%s' to '%s': %s\n",
-                       cmd_name, work, dst, fs_strerror(rc));
         goto discard;
     }
     if (total) *total = copied;
     return 0;
 
 discard:
-    rc = g_api->sys_unlink(work);
+    if (!new_dst) return -1;
+    rc = g_api->sys_unlink(dst);
     if (rc && rc != OS32_ERR_NOTFOUND)
-        g_api->kprintf(ATTR_RED, "%s: cannot remove '%s': %s\n", cmd_name, work, fs_strerror(rc));
+        g_api->kprintf(ATTR_RED, "%s: cannot remove '%s': %s\n", cmd_name, dst, fs_strerror(rc));
     return -1;
 }
 

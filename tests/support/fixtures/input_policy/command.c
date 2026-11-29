@@ -12,14 +12,15 @@ int os32_help_show(const char *name) { __builtin_trap(); }
 int transfer_command(int argc, char **argv);
 int stop_prompt(void);
 void mount_listing(void);
+void mount_other_listings(void);
 int wrap_sys_ls(const char *path, void *cb, void *ctx);
 static int no_window(const char *path, u32 skip, OS32_LsPacket *out) { return OS32_ERR_INVAL; }
 extern int blocks_read, cancel_listing;
 void legacy_cooked_push(u16 entry);
-enum { DATA, EOF_READ, CLOSE_OUT, VERIFY, BAD_SIZE, OPEN_FAIL, READ_FAIL, SHORT_WRITE, RENAME_FAIL, CLEANUP_FAIL, COMPLETE };
-static int phase, removed_src, paths, dest_byte, work_byte, items, cleanup_message, verified_after_close;
+enum { DATA, EOF_READ, CLOSE_OUT, VERIFY, BAD_SIZE, OPEN_FAIL, READ_FAIL, SHORT_WRITE, CLEANUP_FAIL, COMPLETE };
+static int phase, removed_src, paths, dest_byte, items, cleanup_message, verified_after_close;
 KernelAPI *kapi;
-static int request, reads, closes, printed, keys;
+static int ls_phase, after_verify, request, reads, closes, printed, keys;
 static u8 buffer[IO_BUF_SIZE];
 static struct hwb_program program;
 static int mask, script_read, samples, residual;
@@ -31,6 +32,7 @@ void interrupt_listing(void);
 int take_listing(void);
 static int take(KbdPolicyAction *out, u32 max)
 {
+    if (after_verify > 0 && !--after_verify) request = 1;
     if (max != 1 || (!request && !take_listing())) return 0;
     request = 0;
     out->action = KBD_POLICY_ACTION_INTERRUPT;
@@ -50,19 +52,13 @@ static i32 access(u32 op, void *buf, u32 bytes)
     r->status = HW_OK;
     return 0;
 }
-static int *output_byte;
 static const char *expected_cleanup_path;
-static int occupied_first, publish_interrupt, alias_source;
 static int is_dest(const char *path) { return str_eq(get_basename(path), "dest"); }
 static int open_file(const char *path, int mode)
 {
-    if (!mode) {
-        alias_source = str_eq(path, "DEST");
-        return 1;
-    }
-    if (occupied_first && str_eq(get_basename(path), "OS32CP00.TMP")) __builtin_trap();
-    output_byte = is_dest(path) ? &dest_byte : &work_byte;
-    *output_byte = 0;
+    if (!mode) return 1;
+    if (!is_dest(path)) __builtin_trap();
+    dest_byte = 0;
     return phase == OPEN_FAIL ? OS32_ERR_IO : 2;
 }
 static void close_file(int fd) { closes |= 1 << fd; if (phase == CLOSE_OUT && fd == 2) request = 1; }
@@ -77,7 +73,7 @@ static int read_file(int fd, void *buf, u32 size)
     ++reads;
     if (phase == DATA || (phase == EOF_READ && reads == 2)) request = 1;
     if (phase == READ_FAIL || phase == CLEANUP_FAIL) return OS32_ERR_IO;
-    *(u8 *)buf = alias_source ? dest_byte : 42;
+    *(u8 *)buf = 42;
     return reads == 1 ? 1 : 0;
 }
 static char echo_out[4];
@@ -90,7 +86,7 @@ static int write_file(int fd, const void *buf, u32 size)
     }
     if (fd == 2) {
         if (phase == SHORT_WRITE) return 0;
-        *output_byte = *(const u8 *)buf;
+        dest_byte = *(const u8 *)buf;
     }
     return size;
 }
@@ -133,35 +129,32 @@ int fs_same_file(const char *a, const char *b) { return 0; }
 static int unlink_file(const char *path)
 {
     if (str_eq(path, "source")) ++removed_src;
-    else if (is_dest(path)) dest_byte = -1;
+    else if (!is_dest(path)) __builtin_trap();
     else if (phase == CLEANUP_FAIL) return OS32_ERR_IO;
-    else work_byte = -1;
+    else dest_byte = -1;
     return 0;
 }
 static int rename_file(const char *old, const char *next)
 {
-    if (str_eq(old, "source")) return OS32_ERR_INVAL;
-    if (!is_dest(next) || phase == RENAME_FAIL) return OS32_ERR_EXIST;
-    if (publish_interrupt) request = 1;
-    dest_byte = work_byte;
-    work_byte = -1;
-    return 0;
+    if (!str_eq(old, "source") || !is_dest(next)) __builtin_trap();
+    return OS32_ERR_INVAL;
 }
 static int stat_file(const char *path, OS32_Stat *st)
 {
-    const char *base = get_basename(path);
-    if (occupied_first && str_eq(base, "OS32CP00.TMP")) return 0;
-    int work = str_eq(base, occupied_first ? "OS32CP01.TMP" : "OS32CP00.TMP");
+    if (ls_phase == 2) request = 1;
     if (is_dest(path) && dest_byte < 0) return OS32_ERR_NOTFOUND;
-    if (work && work_byte < 0) return OS32_ERR_NOTFOUND;
     if (phase == CLOSE_OUT && closes == 6) ++verified_after_close;
-    st->st_size = work && phase == BAD_SIZE ? 0 : 1;
-    if (phase == VERIFY && work) request = 1;
+    st->st_size = is_dest(path) && phase == BAD_SIZE ? 0 : 1;
+    if (is_dest(path) && closes == 6) {
+        if (phase == VERIFY) request = 1;
+        if (phase == COMPLETE && after_verify == -1) after_verify = 2;
+    }
     return 0;
 }
 int fs_path_kind(const char *path)
 {
     ++paths;
+    if (ls_phase == 1) request = 1;
     return path[0] == '/' ? FS_KIND_DIR : FS_KIND_FILE;
 }
 
@@ -207,46 +200,37 @@ int probe(void)
     mount_listing();
     api.get_tick = get_tick;
     for (int i = 0; i < 4; ++i) {
-        expected_cleanup_path = i == 2 ? "/host/OS32CP00.TMP" : "OS32CP00.TMP";
-        for (phase = DATA; phase <= COMPLETE; ++phase) {
-            dest_byte = 77;
-            work_byte = -1;
-            removed_src = reads = closes = cleanup_message = verified_after_close = 0;
-            int rc = i == 0 ? sh_run_builtin(cmd_mv, 3, move) :
-                     i == 1 ? sh_run_builtin(cmd_cp, 3, copy) :
-                     sh_run_builtin(transfer_command, 3, i == 2 ? send : recv);
-            int expected = phase <= VERIFY ? SH_STATUS_ABORTED :
-                           phase == COMPLETE ? 0 : SH_STATUS_ERROR;
-            if (rc != expected || dest_byte != (phase == COMPLETE ? 42 : 77) ||
-                work_byte != (phase == CLEANUP_FAIL ? 0 : -1) ||
-                removed_src != (i == 0 && phase == COMPLETE) ||
-                closes != (phase == OPEN_FAIL ? 2 : 6) || verified_after_close ||
-                (phase == DATA && reads != 1) ||
-                (phase == CLEANUP_FAIL && !cleanup_message)) return 6;
+        expected_cleanup_path = i == 2 ? "/host/dest" : "dest";
+        for (int existing = 0; existing <= 1; ++existing) {
+            for (phase = DATA; phase <= COMPLETE; ++phase) {
+                dest_byte = existing ? 77 : -1;
+                removed_src = reads = closes = cleanup_message = verified_after_close = 0;
+                int rc = i == 0 ? sh_run_builtin(cmd_mv, 3, move) :
+                         i == 1 ? sh_run_builtin(cmd_cp, 3, copy) :
+                         sh_run_builtin(transfer_command, 3, i == 2 ? send : recv);
+                int expected = phase <= VERIFY ? SH_STATUS_ABORTED :
+                               phase == COMPLETE ? 0 : SH_STATUS_ERROR;
+                int byte = phase >= OPEN_FAIL && phase < COMPLETE ? 0 : 42;
+                if (!existing && phase != COMPLETE && phase != CLEANUP_FAIL) byte = -1;
+                if (rc != expected || dest_byte != byte ||
+                    removed_src != (i == 0 && phase == COMPLETE) ||
+                    closes != (phase == OPEN_FAIL ? 2 : 6) || verified_after_close ||
+                    (phase == DATA && reads != 1) ||
+                    cleanup_message != (!existing && phase == CLEANUP_FAIL)) return 6;
+            }
         }
     }
-    for (int i = 0; i < 2; ++i) {
-        phase = i ? COMPLETE : OPEN_FAIL;
-        reads = closes = 0;
-        dest_byte = work_byte = -1;
-        if (sh_run_builtin(cmd_cp, 3, copy) != (i ? 0 : SH_STATUS_ERROR) ||
-            dest_byte != (i ? 42 : -1) || work_byte != -1) return 12;
-    }
-    /* FAT can resolve both spellings to one file and refuse replacement. */
-    char *alias[] = {"cp", "DEST", "dest"};
-    reads = 0;
-    phase = RENAME_FAIL;
-    dest_byte = 77;
-    if (sh_run_builtin(cmd_cp, 3, alias) != SH_STATUS_ERROR ||
-        dest_byte != 77 || work_byte != -1) return 13;
-
-    /* A stop inside successful publication leaves both complete copies. */
     phase = COMPLETE;
-    publish_interrupt = occupied_first = 1;
-    removed_src = reads = 0;
+    after_verify = -1;
+    removed_src = reads = closes = 0;
     if (sh_run_builtin(cmd_mv, 3, move) != SH_STATUS_ABORTED ||
-        removed_src || dest_byte != 42 || work_byte != -1) return 14;
-    publish_interrupt = occupied_first = 0;
+        removed_src || dest_byte != 42) return 14;
+    char *file[] = {"ls", "-l", "source"};
+    for (ls_phase = 1; ls_phase <= 2; ++ls_phase) {
+        printed = 0;
+        if (sh_run_builtin(cmd_ls, ls_phase == 1 ? 2 : 3, ls_phase == 1 ? (char *[]){"ls", "source"} : file) != SH_STATUS_ABORTED || printed) return 15;
+    }
+    ls_phase = 0;
     printed = 0;
 #ifdef SHELL_AS_APP
     if (sh_run_builtin(command, 2, args) != SH_STATUS_ABORTED || printed != 1) return 2;
@@ -262,6 +246,17 @@ int probe(void)
     if (blocks_read != 1) return 20 + blocks_read;
     if (paths != 1) return 30 + paths;
     if (items || ls_result != SH_STATUS_ABORTED) return 7;
+    char *media[] = {"ls", "/fat"};
+    for (int iso = 0; iso <= 1; ++iso) {
+        if (iso) media[1] = "/iso";
+        for (cancel_listing = 0; cancel_listing <= 1; ++cancel_listing) {
+            mount_other_listings();
+            items = 0;
+            int rc = sh_run_builtin(cmd_ls, 2, media);
+            if (rc != (cancel_listing ? SH_STATUS_ABORTED : 0) ||
+                items != !cancel_listing) return 16 + iso;
+        }
+    }
 #endif
     if (sh_run_builtin(command, 3, args) != SH_STATUS_ABORTED || keys != 1) return 3;
     sh_command_active = 1;

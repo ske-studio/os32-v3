@@ -205,6 +205,7 @@ static int fatfs_vfs_list(void *ctx, const char *path, vfs_dir_cb cb, void *user
         kstrncpy(ve.name, fno.fname, VFS_MAX_PATH);
         ve.type = (fno.fattrib & AM_DIR) ? VFS_TYPE_DIR : VFS_TYPE_FILE;
         ve.size = fno.fsize;
+        if (stop && stop()) { rc = VFS_ERR_IO; break; }
         cb(&ve, user_ctx);
     }
 

@@ -101,10 +101,11 @@ static int cmd_ls(int argc, char **argv)
             else printf("%s", "  SIZE     TYPE  NAME\n");
         }
         if (!exec_cmd_interrupted()) ls_run(".", &opts);
-        if (!opts.format_long) printf("\n");
+        if (!opts.format_long && !exec_cmd_interrupted()) printf("\n");
     } else {
         for (i = path_idx_start; i < argc && !exec_cmd_interrupted(); i++) {
             int kind = fs_path_kind(argv[i]);
+            if (exec_cmd_interrupted()) break;
             if (kind == FS_KIND_DIR) {
                 if (argc - path_idx_start > 1) {
                     if (is_tty) g_api->kprintf(ATTR_CYAN, "\n%s:\n", argv[i]);
@@ -115,12 +116,13 @@ static int cmd_ls(int argc, char **argv)
                     else printf("%s", "  SIZE     TYPE  NAME\n");
                 }
                 if (!exec_cmd_interrupted()) ls_run(argv[i], &opts);
-                if (!opts.format_long) printf("\n");
+                if (!opts.format_long && !exec_cmd_interrupted()) printf("\n");
             } else if (kind == FS_KIND_FILE) {
                 if (opts.format_long) {
                     OS32_Stat st;
                     char size_buf[16];
                     u32 sz = (g_api->sys_stat(argv[i], &st) == 0) ? st.st_size : 0;
+                    if (exec_cmd_interrupted()) break;
                     format_size(sz, size_buf, 10);
                     printf("  %s B  FILE  %s\n", size_buf, argv[i]);
                 } else {
