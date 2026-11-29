@@ -25,9 +25,14 @@ impl Writer<'_> {
     }
 }
 
+// GetTextLine converts each input tab to one ASCII space before compilation.
+fn text_byte(byte: u8) -> u8 {
+    if byte == b'\t' { b' ' } else { byte }
+}
+
 // REDATA skips ASCII spaces and accumulates at most five digits in DE.
 fn number(input: &[u8], at: &mut usize) -> Result<Option<u16>, ()> {
-    while input.get(*at) == Some(&b' ') {
+    while input.get(*at).copied().map(text_byte) == Some(b' ') {
         *at += 1;
     }
     let hex = input.get(*at) == Some(&b'$');
@@ -229,15 +234,15 @@ impl Part {
 }
 
 fn line_notes(line: &[u8], output: &mut Writer, part: &mut Part, song: &mut Song) -> Result<bool, usize> {
-    let mut at = line.iter().position(|&b| b == b' ').unwrap_or(line.len());
+    let mut at = line.iter().position(|&b| text_byte(b) == b' ').unwrap_or(line.len());
     let mut any = false;
     let mut last_rest = 0;
     let mut tied = false;
     while let Some(&letter) = line.get(at) {
         at += 1;
         let pos = at;
-        match letter {
-            b' ' | b'\t' => continue,
+        match text_byte(letter) {
+            b' ' => continue,
             b';' => break,
             b'l' | b'%' => {
                 if letter == b'%' {
@@ -271,7 +276,7 @@ fn line_notes(line: &[u8], output: &mut Writer, part: &mut Part, song: &mut Song
                     let name = &line[at..at + len];
                     at += len + 1;
                     VOICES.chunks_exact(32).enumerate().skip(1).find(|(_, patch)| {
-                        (1..=6).contains(&len) && patch[26..].starts_with(name)
+                        (1..=6).contains(&len) && name.iter().copied().map(text_byte).eq(patch[26..26 + len].iter().copied())
                     }).filter(|(_, patch)| len == 6 || patch[26 + len] == b' ')
                         .ok_or(pos)?.0 as u8
                 } else { required(line, &mut at).ok_or(pos)? as u8 };
@@ -468,6 +473,24 @@ mod tests {
         compare!("line_end");
         compare!("env_bounds");
 
+    }
+
+    #[test]
+    fn reference_part_separators() {
+        macro_rules! compare {
+            ($capture:literal, $($source:literal),+) => {{
+                let expected = include_bytes!(concat!("../../../tests/support/fixtures/mucom88/", $capture, ".data"));
+                for source in [$($source.as_slice()),+] {
+                    let mut out = [0; 128];
+                    let len = compile(source, &mut out).expect(concat!($capture, " capture rejected"));
+                    assert_eq!(&out[..len], expected, concat!($capture, " DATA differs"));
+                }
+            }};
+        }
+        compare!("part_two", b"A\tc d\r\n", b"A c d\r\n", b"AA\tc d\r\n", b"AA c d\r\n");
+        compare!("part_one", b"A\tc\r\n", b"A c\r\n");
+        compare!("tab_context", b"\tA f\r\n A g\r\nA o\t4c\tv\t9d@\"kuchi\t\"e\r\n",
+                                b" A f\r\n A g\r\nA o 4c v 9d@\"kuchi \"e\r\n");
     }
 
     #[test]
