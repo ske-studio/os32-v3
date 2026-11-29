@@ -134,6 +134,8 @@ pub struct AudioState {
     pub reg29: u8,
     pub timer_control_shadow: u8,
     pub rhythm_level: i8,
+    // Deferred channel-3 updates at the next render boundary.
+    pub(crate) channel3_pending: u8,
     pub rhythm_volume: i32,
     pub rhythm_mask: i32,
     pub pan: [u8; 6],

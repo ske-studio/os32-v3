@@ -8,6 +8,28 @@ const RELEASE: u32 = 4;
 pub const OFF: u32 = 5;
 const BOTTOM: i32 = 955;
 
+// Keep the original generated table as the numerical authority. Only the
+// compact conversion is referenced by the mixer and linked into the image.
+const AUDIBLE_ENTRIES: usize = {
+    let mut end = LOG_TO_LINEAR.len();
+    while end != 0 && LOG_TO_LINEAR[end - 1] == 0 {
+        end -= 1;
+    }
+    end
+};
+
+static LINEAR: [i16; AUDIBLE_ENTRIES] = {
+    let mut result = [0; AUDIBLE_ENTRIES];
+    let mut i = 0;
+    while i < result.len() {
+        let value = LOG_TO_LINEAR[i];
+        assert!(value >= i16::MIN as i32 && value <= i16::MAX as i32);
+        result[i] = value as i16;
+        i += 1;
+    }
+    result
+};
+
 /// The prescaler register selects one set of baked phase and envelope rates.
 #[derive(Clone, Copy)]
 pub struct Clock {
@@ -34,6 +56,12 @@ impl Clock {
 pub struct Lfo {
     pub pm: i32,
     pub am: u8,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Modulation {
+    pub pm: i32,
+    pub am: u32,
 }
 
 impl Operator {
@@ -213,11 +241,17 @@ impl Operator {
         };
         self.eg_out = (self.tl_out + level).min(1023) << 3;
     }
+    #[inline(always)]
     fn step_envelope(&mut self, clock: Clock) {
         self.eg_count -= self.eg_count_delta;
-        if self.eg_count > 0 {
-            return;
+        if self.eg_count <= 0 {
+            self.envelope_deadline(clock);
         }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn envelope_deadline(&mut self, clock: Clock) {
         self.eg_count = (2047 * 3) << 7;
         let index = (self.eg_rate * 8 + (self.eg_curve_count & 7)) as usize;
         if self.eg_phase == ATTACKING {
@@ -249,35 +283,61 @@ impl Operator {
         }
         self.eg_curve_count = self.eg_curve_count.wrapping_add(1);
     }
-    fn tone(&mut self, input: i32, lfo: Option<Lfo>) -> i32 {
+    pub(crate) fn modulation(&self, lfo: Option<Lfo>) -> Option<Modulation> {
+        lfo.map(|value| Modulation {
+            pm: value.pm,
+            am: FM_AM[((self.sensitivity as usize >> 4) & 3) * 256 + value.am as usize],
+        })
+    }
+
+    fn tone(&mut self, input: i32, lfo: Option<Modulation>) -> i32 {
         let angle = ((self.phase >> 19) as i32).wrapping_add(input);
         let mut attenuation = (self.eg_out as u32).wrapping_add(SINE[(angle & 1023) as usize]);
         let mut delta = self.phase_delta;
         if let Some(lfo) = lfo {
             delta = delta.wrapping_add((self.phase_delta_lfo.wrapping_mul(lfo.pm) >> 5) as u32);
-            let depth = if self.amplitude_modulation != 0 {
-                (self.sensitivity >> 4) & 3
-            } else {
-                0
-            };
-            attenuation = attenuation.wrapping_add(FM_AM[depth as usize * 256 + lfo.am as usize]);
+            if self.amplitude_modulation != 0 {
+                attenuation = attenuation.wrapping_add(lfo.am);
+            }
         }
         self.phase = self.phase.wrapping_add(delta);
-        self.out = LOG_TO_LINEAR
+        // The trimmed tail and out-of-range indices both decode to silence.
+        self.out = LINEAR
             .get(attenuation as usize)
             .copied()
-            .unwrap_or(0);
+            .unwrap_or(0)
+            .into();
         self.out
     }
     pub fn calc(&mut self, input: i32, clock: Clock, lfo: Option<Lfo>) -> i32 {
-        self.step_envelope(clock);
+        self.calc_with_envelope::<false>(input, clock, self.modulation(lfo))
+    }
+    pub(crate) fn calc_with_envelope<const DEFER: bool>(
+        &mut self,
+        input: i32,
+        clock: Clock,
+        lfo: Option<Modulation>,
+    ) -> i32 {
+        if !DEFER {
+            self.step_envelope(clock);
+        }
         if lfo.is_none() {
             self.previous_out = self.out;
         }
         self.tone(input >> 1, lfo)
     }
     pub fn feedback(&mut self, shift: u32, clock: Clock, lfo: Option<Lfo>) -> i32 {
-        self.step_envelope(clock);
+        self.feedback_with_envelope::<false>(shift, clock, self.modulation(lfo))
+    }
+    pub(crate) fn feedback_with_envelope<const DEFER: bool>(
+        &mut self,
+        shift: u32,
+        clock: Clock,
+        lfo: Option<Modulation>,
+    ) -> i32 {
+        if !DEFER {
+            self.step_envelope(clock);
+        }
         let sum = self.out + self.previous_out;
         self.previous_out = self.out;
         let input = if shift < 31 {

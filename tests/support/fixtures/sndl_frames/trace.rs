@@ -1,0 +1,226 @@
+// Compiled with the frozen one-frame implementation and again with the candidate.
+// Compare state at register and render boundaries, including silent intervals.
+extern crate std;
+use std::io::Write;
+
+fn main() {
+    for (cap, stride) in [(1, 1), (2, 2), (255, 1), (256, 2)] {
+        exercise(cap, stride);
+    }
+}
+
+fn exercise(cap: u32, stride: u32) {
+    unsafe {
+        let mut state: OpnaState = core::mem::zeroed();
+        let mut ram = [0x5a; 262144];
+        opna_init(&mut state, size_of::<OpnaState>() as u32, &mut ram, 262144);
+        let s = &mut state;
+        let mut rem = 0;
+        let mut cursor = 0;
+        let rhythm = [0xa5; 62];
+        for ch in 0..6 {
+            opna_rhythm(s, ch, rhythm.as_ptr(), 31, 8000 + ch * 11025);
+        }
+        for ch in 0..3 {
+            for slot in [0, 4, 8, 12] {
+                for (reg, val) in [(0x30, 1), (0x40, 0), (0x50, 31), (0x60, 0x88), (0x80, 0x1f)] {
+                    opna_write(s, reg + ch + slot, val);
+                }
+            }
+            opna_write(s, 0xa4 + ch, 0x22);
+            opna_write(s, 0xa0 + ch, 0x91);
+        }
+        for (reg, val) in [
+            (0x28, 0xf0),
+            (0x28, 0xf2),
+            (0xb6, 0xf7),
+            (0x22, 15),
+            (0x11, 63),
+            (0x18, 0xdf),
+            (0x10, 63),
+            (7, 0x3e),
+            (8, 15),
+            (11, 1),
+            (13, 9),
+            (0x101, 0xc0),
+            (0x104, 0),
+            (0x10b, 255),
+        ] {
+            opna_write(s, reg, val);
+        }
+        for i in 0..80 {
+            match i {
+                1 => {
+                    opna_write(s, 0x2e, 0);
+                }
+                2 => {
+                    opna_write(s, 0x92, 12);
+                }
+                3 => {
+                    opna_write(s, 0x28, 2);
+                }
+                10 | 12 => {
+                    let channel = if i == 10 { 2 } else { 0 };
+                    opna_write(s, 0x28, channel as u32);
+                    for op in &mut s.audio.channels[channel].operators {
+                        op.eg_level = 1023;
+                        op.eg_count = op.eg_count_delta + 1;
+                    }
+                }
+                14 => {
+                    opna_write(s, 0x28, 0xf0);
+                }
+                16 => {
+                    opna_write(s, 0xad, 0x30);
+                    opna_write(s, 0xa9, 0x55);
+                    opna_write(s, 0x27, 0x40);
+                }
+                17 => {
+                    opna_write(s, 0x27, 0);
+                }
+                18 => {
+                    opna_write(s, 7, 0x36);
+                }
+                19 => {
+                    opna_write(s, 8, 16);
+                }
+                20 => {
+                    opna_write(s, 7, 0x3e);
+                }
+                21 => {
+                    opna_write(s, 0x28, 0xf2);
+                }
+                22 => {
+                    opna_write(s, 8, 16);
+                }
+                23 => {
+                    opna_write(s, 0x24, 255);
+                    opna_write(s, 0x25, 3);
+                    opna_write(s, 0x26, 255);
+                    opna_write(s, 0x27, 0x8f);
+                }
+                25 => {
+                    opna_write(s, 0x27, 0);
+                }
+                30 | 32 | 34 | 65 | 67 => {
+                    opna_write(s, 0x10a, if i == 30 || i == 65 { 64 } else { 255 });
+                    opna_write(s, 0x100, 0xa0);
+                }
+                36..=51 => {
+                    opna_write(s, 0xb0, (i / 2) % 8);
+                    opna_write(s, 0x22, (i & 1) * 8);
+                }
+                59 | 62 => {
+                    opna_write(s, 0x28, 0xf2);
+                }
+                60 | 63 => {
+                    opna_write(s, 0x28, 2);
+                    // Put all four release deadlines on sample two.
+                    for op in &mut s.audio.channels[2].operators {
+                        op.eg_level = 1023;
+                        op.eg_count = op.eg_count_delta + 1;
+                    }
+                }
+                _ => {}
+            }
+            let frames = if i == 2 {
+                1
+            } else {
+                [37, 201, 113, 256, 1][i as usize % 5]
+            };
+            let mut pcm = [0; 1024];
+            if i >= 60 {
+                opna_render(s, pcm.as_mut_ptr(), frames);
+                std::io::stdout()
+                    .write_all(&pcm[..4 * frames as usize])
+                    .unwrap();
+            } else {
+                let mut n = 0;
+                let mut written = 0;
+                while n < frames {
+                    let phase = cursor % stride;
+                    #[cfg(candidate)]
+                    let used = opna_render_span(
+                        s,
+                        pcm.as_mut_ptr().add(written),
+                        cap.min(frames - n),
+                        stride,
+                        phase,
+                        &mut rem,
+                    );
+                    #[cfg(not(candidate))]
+                    let used = {
+                        let _ = cap;
+                        let mut sample = [0; 4];
+                        opna_render(s, sample.as_mut_ptr(), 1);
+                        if phase == 0 {
+                            pcm[written..written + 4].copy_from_slice(&sample);
+                        }
+                        let mut irq = 0;
+                        rem += 1_000_000;
+                        opna_count(s, rem / 44100, &mut irq);
+                        rem %= 44100;
+                        1
+                    };
+                    assert!(used > 0 && used <= frames - n);
+                    written += ((used + stride - 1 - phase) / stride * 4) as usize;
+                    cursor += used;
+                    n += used;
+                }
+                std::io::stdout().write_all(&pcm[..written]).unwrap();
+            }
+            let a = &s.audio;
+            let ad = &a.adpcm;
+            for v in [
+                rem,
+                a.psg.envelope_count,
+                a.lfo_count,
+                a.pm_value as u32,
+                a.status,
+                s.timer.count_a as u32,
+                s.timer.count_b as u32,
+                s.timer.status as u32,
+                ad.address,
+                ad.playing as u32,
+                ad.phase as u32,
+                ad.current_mix as u32,
+                ad.previous_mix as u32,
+                ad.output as u32,
+            ] {
+                std::io::stdout().write_all(&v.to_le_bytes()).unwrap();
+            }
+            for v in a
+                .psg
+                .tone_count
+                .into_iter()
+                .chain([a.psg.noise_count])
+                .chain(a.rhythm.iter().map(|voice| voice.position))
+            {
+                std::io::stdout().write_all(&v.to_le_bytes()).unwrap();
+            }
+            for ch in &a.channels {
+                for op in &ch.operators {
+                    for v in [
+                        op.phase,
+                        op.phase_delta,
+                        op.eg_out as u32,
+                        op.eg_phase,
+                        op.eg_count_delta as u32,
+                        op.eg_curve_count as u32,
+                        op.eg_count as u32,
+                        op.tl_out as u32,
+                        op.eg_next_level as u32,
+                        op.ssg_phase as u32,
+                        op.ssg_offset as u32,
+                        op.ssg_vector as u32,
+                        op.total_level_latch,
+                        op.previous_out as u32,
+                        op.out as u32,
+                    ] {
+                        std::io::stdout().write_all(&v.to_le_bytes()).unwrap();
+                    }
+                }
+            }
+        }
+    }
+}

@@ -111,11 +111,13 @@ def verify(config):
         # The first window has no capacity. No write or commit is legal there.
         timing = fixtures/"reference/timing.mub"
         for hw, hz in [(False, 22050), (True, 1000000)]:
-            env = {**os.environ, "EMPTY_WINDOW": "1"}
+            env = {**os.environ, "EMPTY_WINDOW": "1", "COUNT_YIELDS": "1"}
             if hw:
                 env["HW_CLOCK"] = "1"
             lines = subprocess.check_output([player, timing, "2500" if hw else "45", str(hz)],
                                             text=True, env=env, timeout=15).splitlines()
+            if not hw and "window_yields 1 drain_yields 1" not in lines:
+                raise Failure("yield on empty window")
             beats = [int(line.split()[1]) for line in lines if line.endswith(" 0 39 56")]
             clocks = 0
             for tick in range(1, 24):

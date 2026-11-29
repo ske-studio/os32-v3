@@ -182,7 +182,10 @@ pub fn write(s: &mut AudioState, ram: &mut Ram, reg: u16, data: u8) {
 }
 
 fn decode(a: &mut Adpcm, nibble: u8) -> i32 {
-    let magnitude = (2 * i32::from(nibble & 7) + 1) * a.step / 8;
+    // Start sets step to 127; every decoded nibble clamps it to 127..24576.
+    // Both positive products fit in u32 and round down by a power of two.
+    let step = a.step as u32;
+    let magnitude = (((2 * u32::from(nibble & 7) + 1) * step) >> 3) as i32;
     a.sample = (a.sample
         + if nibble & 8 == 0 {
             magnitude
@@ -190,8 +193,8 @@ fn decode(a: &mut Adpcm, nibble: u8) -> i32 {
             -magnitude
         })
     .clamp(-32768, 32767);
-    const SCALE: [i32; 8] = [57, 57, 57, 57, 77, 102, 128, 153];
-    a.step = (a.step * SCALE[(nibble & 7) as usize] / 64).clamp(127, 24576);
+    const SCALE: [u32; 8] = [57, 57, 57, 57, 77, 102, 128, 153];
+    a.step = ((step * SCALE[(nibble & 7) as usize]) >> 6).clamp(127, 24576) as i32;
     a.sample
 }
 
@@ -247,58 +250,68 @@ fn advance(s: &mut AudioState, ram: &Ram) {
 }
 
 pub fn mix(s: &mut AudioState, ram: &Ram, dest: &mut [i32]) {
+    mix_span(s, ram, dest, false);
+}
+
+fn add_stereo(frame: &mut [i32], pan: u8, sample: i32) {
+    if pan & 0x80 != 0 {
+        frame[0] = frame[0].wrapping_add(sample);
+    }
+    if pan & 0x40 != 0 {
+        frame[1] = frame[1].wrapping_add(sample);
+    }
+}
+
+pub(crate) fn mix_span(s: &mut AudioState, ram: &Ram, dest: &mut [i32], sequential: bool) {
     let delta = s.adpcm.phase_delta;
     let pan = if s.adpcm.muted == 0 {
         s.adpcm.control2
     } else {
         0
     };
-    if s.adpcm.playing != 0 {
+    if s.adpcm.playing != 0 && delta <= 8192 {
         for frame in dest.chunks_exact_mut(2) {
-            let sample = if delta <= 8192 {
-                if s.adpcm.playing != 0 && s.adpcm.phase < 0 {
-                    s.adpcm.phase += 8192;
-                    advance(s, ram);
-                }
-                let a = &mut s.adpcm;
-                let n = if a.playing != 0 {
-                    (a.phase * a.previous_mix + (8192 - a.phase) * a.current_mix) >> 13
-                } else {
-                    if a.previous_mix == 0 {
-                        break;
-                    }
-                    if a.phase < 0 {
-                        a.previous_mix = a.current_mix;
-                        a.current_mix = 0;
-                        a.phase += 8192;
-                    }
-                    (a.phase * a.current_mix) >> 13
-                };
-                a.phase -= delta;
-                n
+            if s.adpcm.playing != 0 && s.adpcm.phase < 0 {
+                s.adpcm.phase += 8192;
+                advance(s, ram);
+            }
+            let a = &mut s.adpcm;
+            let sample = if a.playing != 0 {
+                (a.phase * a.previous_mix + (8192 - a.phase) * a.current_mix) >> 13
             } else {
-                let tick = -(8192 * 8192) / delta;
-                let mut sum = s.adpcm.previous_mix * (8192 + s.adpcm.phase);
-                while s.adpcm.phase < 0 {
-                    advance(s, ram);
-                    if s.adpcm.playing == 0 {
-                        break;
-                    }
-                    sum -= s.adpcm.previous_mix * s.adpcm.phase.max(tick);
-                    s.adpcm.phase -= tick;
+                if a.previous_mix == 0 {
+                    break;
                 }
+                if a.phase < 0 {
+                    a.previous_mix = a.current_mix;
+                    a.current_mix = 0;
+                    a.phase += 8192;
+                }
+                (a.phase * a.current_mix) >> 13
+            };
+            a.phase -= delta;
+            add_stereo(frame, pan, sample);
+            if sequential && a.playing == 0 {
+                break;
+            }
+        }
+    } else if s.adpcm.playing != 0 {
+        let tick = -(8192 * 8192) / delta;
+        for frame in dest.chunks_exact_mut(2) {
+            let mut sum = s.adpcm.previous_mix * (8192 + s.adpcm.phase);
+            while s.adpcm.phase < 0 {
+                advance(s, ram);
                 if s.adpcm.playing == 0 {
                     break;
                 }
-                s.adpcm.phase -= 8192;
-                sum >> 13
-            };
-            if pan & 0x80 != 0 {
-                frame[0] = frame[0].wrapping_add(sample);
+                sum -= s.adpcm.previous_mix * s.adpcm.phase.max(tick);
+                s.adpcm.phase -= tick;
             }
-            if pan & 0x40 != 0 {
-                frame[1] = frame[1].wrapping_add(sample);
+            if s.adpcm.playing == 0 {
+                break;
             }
+            s.adpcm.phase -= 8192;
+            add_stereo(frame, pan, sum >> 13);
         }
     }
     if s.adpcm.playing == 0 {

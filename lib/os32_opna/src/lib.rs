@@ -131,18 +131,30 @@ unsafe extern "C" fn opna_next_event(s: *mut OpnaState, out: *mut u32) -> i32 {
     0
 }
 
-fn advance(t: &mut TimerState, mut us: u32, mask: u8, mut on_csm: impl FnMut()) {
-    while us != 0 {
-        let next = t.next_event();
-        if next == u32::MAX {
-            break;
-        }
+fn advance(t: &mut TimerState, us: u32, mask: u8, on_csm: impl FnMut()) {
+    let next = t.next_event();
+    advance_from(t, us, mask, next, on_csm);
+}
+
+// The frame renderer already calculated the first deadline when choosing the
+// interval. Recompute it only if the deadline sample covers another event.
+fn advance_from(
+    t: &mut TimerState,
+    mut us: u32,
+    mask: u8,
+    mut next: u32,
+    mut on_csm: impl FnMut(),
+) {
+    while us != 0 && next != u32::MAX {
         let step = us.min(next).min(32767);
         let events = t.count(step as u16, mask);
         if t.csm_due(events) {
             on_csm();
         }
         us -= step;
+        if us != 0 {
+            next = t.next_event();
+        }
     }
 }
 
@@ -212,4 +224,55 @@ unsafe extern "C" fn opna_render(s: *mut OpnaState, out: *mut u8, frames: u32) -
         dest.copy_from_slice(&((*sample).clamp(-32768, 32767) as i16).to_le_bytes());
     }
     0
+}
+
+/// Render the longest prefix with a stable FM active mask, including the
+/// sample that ends it. Timer events take effect after their deadline sample.
+#[no_mangle]
+unsafe extern "C" fn opna_render_span(
+    s: &mut OpnaState,
+    out: *mut u8,
+    limit: u32,
+    stride: u32,
+    phase: u32,
+    rem: *mut u32,
+) -> u32 {
+    let s = &mut *s;
+    let deadline = s.timer.next_event();
+    let mut frames = limit.min(256);
+    if deadline <= (*rem + frames * 1_000_000) / 44100 {
+        frames = (deadline * 44100 - *rem).div_ceil(1_000_000);
+    }
+    let samples = &mut s.stereo_scratch[..2 * frames as usize];
+    let a = &mut s.audio;
+    let used = a.fm_span(samples, true);
+    let samples = &mut samples[..2 * used];
+    a.psg.mix_span(samples, true);
+    adpcm::mix_span(a, &*a.adpcm.ram.cast::<Ram>(), samples, true);
+    rhythm::mix(a, samples);
+    if stride == 1 {
+        write_pcm::<1>(samples, out);
+    } else if used > phase as usize {
+        write_pcm::<2>(&samples[2 * phase as usize..], out);
+    }
+    let elapsed = *rem + used as u32 * 1_000_000;
+    *rem = elapsed % 44100;
+    advance_from(
+        &mut s.timer,
+        elapsed / 44100,
+        a.status_mask as u8,
+        deadline,
+        || a.apply_csm(),
+    );
+    used as u32
+}
+
+unsafe fn write_pcm<const STRIDE: usize>(samples: &[i32], mut ptr: *mut u8) {
+    for stereo in samples.as_chunks::<2>().0.iter().step_by(STRIDE) {
+        let left = stereo[0].clamp(-32768, 32767) as u16;
+        let right = stereo[1].clamp(-32768, 32767) as u16;
+        let packed = u32::from(left) | (u32::from(right) << 16);
+        ptr.cast::<u32>().write_unaligned(packed.to_le());
+        ptr = ptr.add(4);
+    }
 }

@@ -13,6 +13,9 @@ static uint64_t origin;
 static unsigned timer_a, drain_case, caller_turn;
 static unsigned played, accepted, capacity, batch, step_ms, stop_mode, closed, running;
 static uint64_t us;
+enum Fault { NO_FAULT, POSITION, SUBMIT, START };
+static enum Fault fault;
+static unsigned positions;
 KernelAPI *sound_api;
 
 static void *event_alloc(uint32_t bytes)
@@ -73,16 +76,44 @@ int opna_render(void *state, unsigned char *out, unsigned frames)
     out[3] = elapsed;
     return 0;
 }
+unsigned opna_render_span(void *state, unsigned char *out, unsigned limit,
+                          unsigned stride, unsigned phase, unsigned *rem)
+{
+    /* Odd-length intervals exercise the caller's half-rate cursor. */
+    unsigned n = limit < 7 ? limit : 7;
+    for (unsigned i = 0; i < n; ++i) {
+        unsigned char discarded[4];
+        unsigned irq;
+        if ((i + phase) % stride == 0) {
+            opna_render(state, out, 1);
+            out += 4;
+        } else {
+            opna_render(state, discarded, 1);
+        }
+        *rem += 1000000;
+        opna_count(state, *rem / 44100, &irq);
+        *rem %= 44100;
+    }
+    return n;
+}
 static int position(u32 id, SND2_Pos *pos)
 {
+    ++positions;
+    if (fault == POSITION) return OS32_ERR_IO;
     *pos = (SND2_Pos){.cap=capacity, .played=played, .time_ms=(u32)(us/1000),
                        .state=running ? SND2_ST_RUN : SND2_ST_IDLE};
     return 0;
 }
-static int start(u32 id) { running = 1; return 0; }
+static int start(u32 id)
+{
+    if (fault == START) return OS32_ERR_IO;
+    running = 1;
+    return 0;
+}
 static int publish(u32 id, const void *data, u32 bytes)
 {
     check(!voice.closing || drain_case == STALLED || drain_case == ESCAPE || stop_mode == SND2_CLOSE_DRAIN, "stop submitted suffix");
+    if (fault == SUBMIT) return OS32_ERR_IO;
     const unsigned char *p = data;
     unsigned n = bytes / 4;
     /* The final block can be ready while the device accepts zero bytes.
@@ -204,6 +235,62 @@ static void song(unsigned interval, unsigned room, unsigned short_write, int abo
     check(closed && !refs && !sndl_frame_owner,"close");
     check((abort || abort_drain) ? accepted==played : (played==514 && writes==259), "end frame");
 }
+/* The ordinary song fixture leaves the mock HAL installed. */
+static void failed_window(enum Fault error, int first_claim)
+{
+    uint64_t first, end;
+    u32 hz;
+    refs = 1;
+    slots[0] = (Chip){.id=1, .fm=&voice};
+    voice = (FmVoice){.mem={event_alloc,release}};
+    origin = played = accepted = sent = buffered = written = 0;
+    level = mode = ticks = elapsed = rendered = writes = used = running = 0;
+    stop_mode = SND2_CLOSE_ABORT;
+    rate = 44100;
+    quota = 4096;
+    capacity = 80;
+    batch = 1;
+    fault = first_claim ? error : NO_FAULT;
+    int rc = sndl_frame_window(1, &first, &end, &hz);
+    if (first_claim) {
+        check(rc == OS32_ERR_IO && !rendered && !accepted, "first claim error");
+    } else {
+        SND2_RegW row = {0,0x24,255};
+        check(!rc && first == 0 && end == 80, "next claim");
+        check(sndl_frame_write(1,&row,1,44)==1, "prefix register");
+        check(sndl_frame_close(1,SND2_CLOSE_DRAIN)==INVAL, "uncommitted drain");
+        check(sndl_frame_commit(1,44)==INVAL && !rendered && !writes, "invalid commit consumed");
+        if (error == START) fault = error;
+        rc = sndl_frame_commit(1,64);
+        if (error != START) {
+            check(!rc, "short publish");
+            fault = error;
+            rc = sndl_frame_window(1,&first,&end,&hz);
+        }
+        check(rc == OS32_ERR_IO && voice.first == 64 && rendered == 64 &&
+              writes == 1 && accepted == 1 && sent == 1, "failed submit prefix");
+    }
+    check(!sndl_frame_close(1,SND2_CLOSE_ABORT) && !refs && !sndl_frame_owner &&
+          !buffered && !accepted && !live, "failed window abort");
+    fault = NO_FAULT;
+}
+
+static void reserved_space(void)
+{
+    uint64_t first, end;
+    u32 hz;
+    refs = 1;
+    slots[0] = (Chip){.id=1, .fm=&voice};
+    voice = (FmVoice){.mem={event_alloc,release}};
+    written = rendered = accepted = played = sent = buffered = elapsed = level = mode = ticks = 0;
+    batch = capacity = 64;
+    check(!sndl_frame_window(1,&first,&end,&hz) && end == 64, "reserve window");
+    check(!sndl_frame_commit(1,4), "reserve prefix");
+    unsigned previous = positions;
+    check(!sndl_frame_window(1,&first,&end,&hz) && first == 4 && end == 64 &&
+          positions == previous, "redundant position query");
+    check(!sndl_frame_close(1,SND2_CLOSE_ABORT), "reserved window abort");
+}
 void _start(void)
 {
     song(2,512,512,0,44100);
@@ -218,5 +305,10 @@ void _start(void)
     song(10,512,512,0,44100);
     drain_case = SLOW_WRITE;
     song(10,1024,512,0,44100);
+    failed_window(POSITION, 1);
+    failed_window(POSITION, 0);
+    failed_window(SUBMIT, 0);
+    failed_window(START, 0);
+    reserved_space();
     passed();
 }

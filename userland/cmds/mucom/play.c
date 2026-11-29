@@ -122,7 +122,7 @@ static int perform(struct player *p)
             ++p->tick;
         }
         if (p->soft && first < end && sndl_frame_commit(p->chip, end)) goto close;
-        if (p->soft && !finished) p->api->sys_yield();
+        if (p->soft && !finished && first == end) p->api->sys_yield();
     }
     if (!p->soft) return sndl_chip_close(p->chip);
     do {

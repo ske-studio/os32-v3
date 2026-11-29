@@ -3026,20 +3026,37 @@ sources = ["userland/lib/snd", "sdk/sndl/stub.c", "sdk/include/os32/sndl.h", "sd
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "初回確保失敗と再試行・拡張後の生存区画・44 フレーム目の全 257 行の反映順を照合。タイマ・部分提出・曲末の停滞と中断を PCM と終了位置で照合。実 OPNA の CSM 出力と stub の表長 19〜23 を照合"
+expect = "初回確保失敗と再試行・拡張後の生存区画・44 フレーム目の全 257 行の反映順を照合。タイマ・部分提出・曲末の停滞と中断を PCM と終了位置で照合。独立した逐次 OPNA と区間・公開 render の PCM、FM・SSG・ADPCM・リズム・タイマ状態を比較。提出失敗後の消費位置と ABORT、窓の再取得、stub の表長 19〜23 を照合"
 limits = "装置はモデル。実音は後段のゲスト受入"
 gates = ["push", "main"]
 mutations = [
  { id = "swap_grown_rows", config = "pc98", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "__builtin_memcpy(rows, v->rows, v->row_count * sizeof *rows);", new = "__builtin_memcpy(rows, v->rows, v->row_count * sizeof *rows); if (v->row_count == 128) { FrameEvent t = rows[64]; rows[64] = rows[65]; rows[65] = t; }", fail = "applied frame register sequence" },
  { id = "leak_old_rows", config = "pc98", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "        v->mem.release(v->rows);", new = "        /* old storage leaked */", fail = "live frame storage" },
  { id = "forget_frame_capacity", config = "pc98", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "v->row_count = 0;\n    v->first", new = "v->row_count = v->row_capacity = 0;\n    v->first", fail = "final silence" },
- { id = "early_frame_write", config = "pc98", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "v->rows[row].at == i", new = "v->rows[row].at <= i+1", fail = "applied frame register sequence" },
+ { id = "early_frame_write", config = "pc98", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "v->rows[v->row_count++] = (FrameEvent){offset,", new = "v->rows[v->row_count++] = (FrameEvent){offset ? offset - 1 : 0,", fail = "applied frame register sequence" },
  { id = "keep_stop_events", config = "pc98", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "if (abort) {", new = "if (0) {", fail = "stop queued events" },
  { id = "publish_after_stop", config = "pc98", when = "after_build", replace = "userland/lib/snd/pump.c", old = "if (how == SND2_CLOSE_ABORT) sndl_frame_buffered(0);", new = "(void)how;", fail = "stop submitted suffix" },
  { id = "discard_drain_suffix", config = "pc98", when = "after_build", replace = "userland/lib/snd/pump.c", old = "if (how == SND2_CLOSE_ABORT) sndl_frame_buffered(0);", new = "sndl_frame_buffered(0);", fail = "end frame" },
  { id = "ignore_drain_deadline", config = "pc98", when = "after_build", replace = "userland/lib/snd/pump.c", old = "pos.time_ms - progress_ms >= 100", new = "0", fail = "drain deadline" },
  { id = "short_frame_table", config = "pc98", when = "after_build", replace = "sdk/sndl/stub.c", old = "header->nfunc <= SNDL_E_FRAME_WRITE", new = "header->nfunc < SNDL_E_FRAME_WRITE", fail = "write length" },
- { id = "silent_csm", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "s.audio.apply_csm()", new = "()", fail = "audible Timer A CSM" }]
+ { id = "reset_span_phase", config = "pc98", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "cursor & half_rate, &v->timer_rem", new = "0, &v->timer_rem", fail = "frame PCM position" },
+ { id = "reset_window_rem", config = "pc98", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "unsigned cursor = 0;", new = "unsigned cursor = 0; v->timer_rem = 0;", fail = "frame PCM position" },
+ { id = "change_public_boundary", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "a.fm_mix(samples);", new = "a.fm_span(samples, true);", fail = "OPNA interval PCM or state" },
+ { id = "defer_timer_expiry", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "if deadline <=", new = "if false && deadline <=", fail = "OPNA interval PCM or state" },
+ { id = "reset_decimation_on_deadline", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "&samples[2 * phase as usize..]", new = "samples", fail = "OPNA interval PCM or state" },
+ { id = "block_idle_envelope", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "                if sequential {\n                    self.advance_idle_envelope(1);\n                }\n            }\n            if !sequential {\n                self.advance_idle_envelope(frames);\n            }", new = "            }\n            let delta = (u64::from(self.envelope_period) * u64::from(frames) >> 6) as u32;\n            let phase = (self.envelope_count >> 8).wrapping_add(delta);\n            self.envelope_count = self.fold_envelope(phase, 1 << 22) << 8;", fail = "OPNA interval PCM or state" },
+ { id = "defer_channel_stop", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/channel.rs", old = "if stopped {", new = "if false && stopped {", fail = "OPNA interval PCM or state" },
+ { id = "refresh_other_channels", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/registers.rs", old = "self.psg.set_clock(self.prescaler);", new = "self.psg.set_clock(self.prescaler); for ch in &mut self.channels { ch.refresh(); }", fail = "OPNA interval PCM or state" },
+ { id = "ignore_ch3_shape", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/registers.rs", old = "op.set_ssg(d & 15);\n                        if ch == 2", new = "op.set_ssg(d & 15);\n                        if false", fail = "OPNA interval PCM or state" },
+ { id = "early_csm_sample", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let used = a.fm_span(samples, true);", new = "if s.timer.control & 128 != 0 { a.apply_csm(); } let used = a.fm_span(samples, true);", fail = "OPNA interval PCM or state" },
+ { id = "late_adpcm_cleanup", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/adpcm.rs", old = "if s.adpcm.playing == 0 {\n        let a", new = "if !sequential && s.adpcm.playing == 0 {\n        let a", fail = "OPNA interval PCM or state" },
+ { id = "change_public_adpcm_stop", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/adpcm.rs", old = "if sequential && a.playing == 0 {", new = "if a.playing == 0 {", fail = "OPNA interval PCM or state" },
+ { id = "delay_envelope_deadline", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/operator.rs", old = "if self.eg_count <= 0 {", new = "if self.eg_count < -self.eg_count_delta {", fail = "OPNA interval PCM or state" },
+ { id = "discard_lfo_history", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/operator.rs", old = "if lfo.is_none() {", new = "if true {", fail = "OPNA interval PCM or state" },
+ { id = "update_idle_noise", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "if !NOISE {", new = "if false && !NOISE {", fail = "OPNA interval PCM or state" },
+ { id = "repoll_reserved_window", config = "pc98", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "if (!rc) v->next_space = room;", new = "if (!rc) v->next_space = 0;", fail = "redundant position query" },
+ { id = "accept_start_failure", config = "pc98", when = "after_build", replace = "userland/lib/snd/pump.c", old = "rc = sound_api->snd2_stream_start(stream);\n        if (rc) return rc;\n    }\n    *hz", new = "rc = sound_api->snd2_stream_start(stream);\n    }\n    *hz", fail = "failed submit prefix" },
+ { id = "silent_csm", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "|| a.apply_csm()", new = "|| ()", fail = "OPNA interval PCM or state" }]
 
 [[check]]
 id = "mucom88_player"
@@ -3054,6 +3071,7 @@ expect = "直接指定のリズム、HW 固定時の能力不足、取得能力�
 limits = "ホストの sndl 代役。PC-98 の実音と親の同期起動はゲスト受入"
 gates = ["push", "main"]
 mutations = [
+ { id = "yield_after_commit", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "if (p->soft && !finished && first == end)", new = "if (p->soft && !finished)", fail = "yield on empty window" },
  { id = "ignore_acquired_loss", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "!got.lost_flags &&", new = "1 &&", fail = "acquired capabilities" },
  { id = "short_pcm_end", config = "local", when = "after_build", replace = "lib/mucom88/src/ffi.rs", old = "start.checked_add(length >> 2)", new = "start.checked_add(length >> 2).map(|v| v.wrapping_sub(1))", fail = "sampl1 rhythm and PCM rows" },
  { id = "long_pcm_end", config = "local", when = "after_build", replace = "lib/mucom88/src/ffi.rs", old = "start.checked_add(length >> 2)", new = "start.checked_add(length >> 2).map(|v| v.wrapping_add(1))", fail = "sampl1 rhythm and PCM rows" },
@@ -3071,14 +3089,15 @@ id = "mucom88_pcm"
 spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "ADPCM とリズムの成立条件" }
 subsystem = "sound"
 level = "L1"
-sources = ["userland/cmds/mucom", "userland/lib/snd", "lib/os32_opna", "lib/mucom88", "sdk/include/os32", "tests/support/fixtures/mucom88"]
+sources = ["userland/cmds/mucom", "userland/lib/snd", "lib/os32_opna", "lib/mucom88", "sdk/include/os32", "tests/support/fixtures/mucom88", "tests/support/fixtures/sndl_frames/reference"]
 environment = "linux-cross"
 arch = { host = ["local"] }
 needs = []
-expect = "全 256 KiB の転送とモード解除、先頭・末尾の G/K 単独と混合 PCM の差、後半 WAV と PCM open 失敗時の解放を確認する"
-limits = "qemu-i386 の単独音源、実機での発音はゲスト受入"
+expect = "全 256 KiB の転送とモード解除、先頭・末尾の G/K 単独と混合 PCM の差、後半 WAV と PCM open 失敗時の解放を確認。sampl1〜3 の先頭10秒を2レートで逐次参照と全バイト比較する"
+limits = "転送は qemu-i386、曲全体は同期ホスト HAL。実機での発音はゲスト受入"
 gates = ["push", "main"]
 mutations = [
+ { id = "alter_half_rate_sample", config = "local", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "write_pcm::<2>(&samples[2 * phase as usize..], out);", new = "write_pcm::<2>(&samples[2 * phase as usize..], out); *out ^= 1;", fail = "song PCM differs" },
  { id = "mute_mixed_g", config = "local", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "            opna_write(v->state, e->reg, e->value);", new = "            if (e->reg != 0x10) opna_write(v->state, e->reg, e->value);", fail = "sampl1 mixed G missing" },
  { id = "mute_mixed_k", config = "local", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "            opna_write(v->state, e->reg, e->value);", new = "            if (e->reg != 0x100 || !(e->value & 128)) opna_write(v->state, e->reg, e->value);", fail = "sampl1 mixed K missing" },
  { id = "leave_upload_active", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "int stop = upload_chunk(p, setup, 1);", new = "int stop = 0;", fail = "upload mode still active" },

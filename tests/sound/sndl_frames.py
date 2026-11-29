@@ -1,5 +1,6 @@
 """Exercise the frame supply API with a simulated device, the SDK stub and the release OPNA archive."""
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -27,7 +28,30 @@ def probe(name, *inputs):
             raise Failure("frame contract mismatch")
 
 
+def compare_chip_trace():
+    # The reference directory is the unmodified Rust renderer at 216dae8f0.
+    fixture = Path("tests/support/fixtures/sndl_frames")
+    product = Path("lib/os32_opna/src")
+    traces = []
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        for candidate in (False, True):
+            source = product if candidate else fixture / "reference"
+            for module in source.glob("*.rs"):
+                shutil.copy(module, root)
+            with (root / "lib.rs").open("a") as main:
+                main.write((fixture / "trace.rs").read_text())
+            binary = root / "trace"
+            flags = ["--cfg", "candidate"] if candidate else []
+            run("rustc", "--edition=2021", "--cfg", "test", "-O", *flags,
+                root / "lib.rs", "-o", binary)
+            traces.append(subprocess.check_output([binary]))
+    if traces[0] != traces[1]:
+        raise Failure("OPNA interval PCM or state")
+
+
 def verify(config):
+    compare_chip_trace()
     probe("feed", "userland/lib/snd/mix.c")
     probe("stub")
     run("make", str(ARCHIVE.resolve()))

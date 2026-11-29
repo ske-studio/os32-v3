@@ -8,7 +8,7 @@
 int player_main(int, char **, KernelAPI *);
 static uint64_t first, end;
 static int polls, escape_after, drain_calls;
-static int hw, windows;
+static int hw, windows, window_yields, drain_yields;
 static u32 rate = 44100;
 static uint64_t elapsed;
 static int clock_now(u32 *lo, u32 *hi)
@@ -22,7 +22,12 @@ static int clock_now(u32 *lo, u32 *hi)
 }
 static const char *cwd(void) { static char path[512]; return getcwd(path, sizeof(path)); }
 static int key(void) { return escape_after && ++polls >= escape_after ? 27 : -1; }
-static i32 yield(void) { return 0; }
+static i32 yield(void)
+{
+    if (drain_calls) ++drain_yields;
+    else ++window_yields;
+    return 0;
+}
 static int device_count(void) { return 1; }
 static int device_info(u32 id, SND2_DevInfo *info) {
     *info = (SND2_DevInfo){.flags=hw ? SND2_DEV_FM_HW : SND2_DEV_FM_SOFT};
@@ -96,7 +101,9 @@ int main(int argc, char **argv)
     escape_after = atoi(argv[2]);
     hw = getenv("HW_CLOCK") != NULL;
     if (argc > 3) rate = atoi(argv[3]);
-    return player_main(2, argv, &api);
+    int rc = player_main(2, argv, &api);
+    if (getenv("COUNT_YIELDS")) printf("window_yields %d drain_yields %d\n", window_yields, drain_yields);
+    return rc;
 }
 
 int sndl_chip_read(u32 chip, u32 bank, u32 what, u32 reg) { return 0; }

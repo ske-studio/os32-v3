@@ -25,7 +25,7 @@ struct FmVoice {
     unsigned row_count, row_capacity;
     uint32_t tm_us, previous, window_start;
     uint64_t first, limit;
-    u32 frame_rate;
+    u32 frame_rate, next_space;
     unsigned timer_rem;
     int closing, external, started;
 };
@@ -323,6 +323,12 @@ int sndl_frame_window(u32 handle, uint64_t *first, uint64_t *end, u32 *hz)
     if (!sndl_frame_owner && (v->audio || v->pending)) return OS32_ERR_BUSY;
     int rc = sndl_frame_claim(handle);
     if (rc) return rc;
+    /* Submission already measured this free space. The sole producer can
+     * reserve it on its next window; an empty estimate must poll again. */
+    if (v->next_space) {
+        v->limit = v->first + v->next_space;
+        v->next_space = 0;
+    }
     if (v->limit == v->first) {
         u32 space;
         rc = sndl_frame_space(&space, &v->frame_rate);
@@ -372,30 +378,30 @@ int sndl_frame_commit(u32 handle, uint64_t end)
     if (!v || handle != sndl_frame_owner || v->closing || end <= v->first || end > v->limit ||
         (v->row_count && v->rows[v->row_count-1].at >= end-v->first)) return INVAL;
     unsigned char *out = sndl_frame_buffer();
-    unsigned stride = 44100 / v->frame_rate;
+    unsigned half_rate = v->frame_rate == 22050;
+    unsigned stride = 1u << half_rate;
     unsigned row = 0;
     unsigned frames = end - v->first;
-    for (unsigned i = 0; i < frames; ++i) {
-        while (row < v->row_count && v->rows[row].at == i) {
+    unsigned cursor = 0;
+    while (cursor < frames * stride) {
+        while (row < v->row_count && v->rows[row].at * stride == cursor) {
             FrameEvent *e = &v->rows[row++];
             opna_write(v->state, e->reg, e->value);
         }
-        /* Keep OPNA block boundaries and Timer A/CSM independent of the HAL
-         * window. At half rate the discarded sample still advances the chip. */
-        unsigned char discarded[4];
-        for (unsigned j = 0; j < stride; ++j) {
-            unsigned irq;
-            opna_render(v->state, j ? discarded : out + 4*i, 1);
-            v->timer_rem += 1000000;
-            opna_count(v->state, v->timer_rem / 44100, &irq);
-            v->timer_rem %= 44100;
-        }
+        unsigned next = row < v->row_count ? v->rows[row].at : frames;
+        unsigned limit = next * stride - cursor;
+        if (limit > OPNA_MAX_FRAMES) limit = OPNA_MAX_FRAMES;
+        unsigned offset = (cursor + half_rate) >> half_rate;
+        cursor += opna_render_span(v->state, out + 4 * offset, limit, stride,
+                                   cursor & half_rate, &v->timer_rem);
     }
     v->row_count = 0;
     v->first = v->limit = end;
     sndl_frame_buffered(frames);
     u32 room, hz;
-    return sndl_frame_space(&room, &hz);
+    int rc = sndl_frame_space(&room, &hz);
+    if (!rc) v->next_space = room;
+    return rc;
 }
 
 int fmv_frame_stop(FmVoice *v, int abort)
