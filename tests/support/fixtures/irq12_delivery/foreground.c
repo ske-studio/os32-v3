@@ -17,6 +17,7 @@ static unsigned resets, detaches, releases;
 int v86_gp_handler(u32 *frame);
 
 struct tss_entry kernel_tss;
+int v86_soft_in(u16 port, u8 *value) { return 0; }
 int v86_soft_out(u16 port, u8 val) { return 0; }
 void paging_load_cr3(u32 pd) {}
 static u32 pte0[PTE_COUNT], pd[PTE_COUNT];

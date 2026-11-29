@@ -53,10 +53,21 @@ static const char *hp_amode_name(int m)
     }
 }
 
-int platform_hdprep_check(KernelAPI *api, HdprepGeom *geometry)
+int platform_hdprep_select(KernelAPI *api, int requested, int *drive)
+{
+    (void)api;
+    if (requested != HDPREP_DRIVE_DEFAULT && requested != HDPREP_DRIVE)
+        return HDPREP_E_UNSUPPORTED;
+    *drive = HDPREP_DRIVE;
+    return HDPREP_OK;
+}
+
+int platform_hdprep_check(KernelAPI *api, int drive, HdprepGeom *geometry)
 {
     HddGeom hg;
     int rc;
+
+    if (drive != HDPREP_DRIVE) return HDPREP_E_UNSUPPORTED;
 
     /* ---- 1. 幾何 ---- */
     if (api->hdd_geom_info(HDPREP_DRIVE, &hg) != 0) {

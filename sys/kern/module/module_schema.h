@@ -133,7 +133,7 @@ enum module_field {
         .required_flags = 1U, \
         .allowed_flags = 1U, \
         .stop_allowed = 0U, \
-        .ops_version = 6U, \
+        .ops_version = 7U, \
         .ops_slots = 1U, \
         .image_max = 65536U, \
         .mem_max = 65536U, \

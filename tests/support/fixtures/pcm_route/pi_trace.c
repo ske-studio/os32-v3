@@ -1,3 +1,6 @@
+#include "v86_pic.h"
+#include "v86_mem.h"
+struct v86_session_state v86_session;
 #define main codec_fixture_main
 #include "open.c"
 #undef main
@@ -10,6 +13,7 @@ static void interrupt_at(u32 hw)
     unsigned flags = irq_save();
     require(pcm_irq(expected_irq, 0) == IRQ_HANDLED, "playback IRQ");
     irq_restore(flags);
+    require(!(v86_pic_state(1) & 0xff00), "physical PI set guest IRR");
 }
 
 int main(void)
@@ -19,6 +23,8 @@ int main(void)
                             .fmt={44100, 16, 2, SND2_ENC_S16LE, 0}};
     u32 id;
     SND2_Caps trace, diag;
+    v86_pic_reset();
+    v86_session.soft_input = v86_session.active = 1;
     bios = route = 0x20;
     expected_irq = 12;
     expected_route = 0x22;

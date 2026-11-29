@@ -77,7 +77,7 @@ endif
 SHELL_SRC = $(wildcard userland/shell/*.c)
 INST_HDRS = sys/platform/$(PLATFORM)/platform_install_layout.h sys/include/platform_install_boot.h userland/system/inst_hdd.h userland/system/inst_disk.h \
             userland/shell/hdprep_plan.h sys/fs/pc98pt.h sys/fs/ext2/ext2_layout.h $(SDK_KAPI_HDR)
-SHELL_INSTALL_OBJ = install_plan.o install_hdprep.o
+SHELL_INSTALL_OBJ = hd_drive.o install_plan.o install_hdprep.o
 SHELL_OBJ = $(SHELL_SRC:.c=.o) $(addprefix userland/shell/,$(SHELL_INSTALL_OBJ))
 
 $(addprefix userland/shell/,$(SHELL_INSTALL_OBJ)): userland/shell/%.o: sys/platform/$(PLATFORM)/%.c $(INST_HDRS) | $(ABI_CONTRACT_ORDER)
@@ -151,6 +151,7 @@ $(SH_PC98PT_OBJ): sys/fs/pc98pt.c sys/fs/pc98pt.h | $(ABI_CONTRACT_ORDER)
 # 同じ make の中で見落とされない保証をここに置く (userland/system/*.elf の
 # install_recover.inc / hsync_protect.inc と同じ書き方)。
 userland/shell/main.o:    userland/shell/sh_exec.inc userland/shell/sh_policy.inc userland/lib/input/libos32input_policy.h
+userland/shell/ui.o $(SH_OBJDIR)/ui.o: userland/lib/input/libos32input_policy.h userland/lib/input/libos32input_prompt.h sys/platform/pc98/platform_input_caps.h
 $(SH_OBJDIR)/main.o:      userland/shell/sh_exec.inc userland/shell/sh_policy.inc userland/lib/input/libos32input_policy.h
 
 userland/sh.elf: sdk/link/app.ld $(CRT0_OBJ) $(SH_OBJ) $(SH_PCI_DECODE_OBJ) $(SH_PC98PT_OBJ) $(FILER_DRAW_OBJ)

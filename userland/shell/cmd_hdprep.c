@@ -122,7 +122,10 @@ static int cmd_hdprep(int argc, char **argv)
     rc = hdprep_parse_mb(argc > 1 ? argv[1] : (const char *)0, &mb);
     if (rc != HDPREP_OK) { platform_hdprep_refuse(g_api, rc); return SH_STATUS_USAGE; }
 
-    if (platform_hdprep_check(g_api, &g) != 0) return SH_STATUS_ERROR;
+    int drive;
+    rc = platform_hdprep_select_default(g_api, &drive);
+    if (rc) { platform_hdprep_refuse(g_api, rc); return SH_STATUS_ERROR; }
+    if (platform_hdprep_check(g_api, drive, &g) != 0) return SH_STATUS_ERROR;
 
     /* ---- 1. マウント ---- */
     rootdev = g_api->vfs_devname("/");

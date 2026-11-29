@@ -38,7 +38,7 @@ def verify(config):
                         *include_flags(ROOT), fixture / "model.c", obj,
                         "sys/platform/pc98/legacy/v86_pic.c", "sys/platform/pc98/irq_policy.c", "sys/platform/pc98/legacy/v86.c", "sys/kern/irq/irq_math.c",
                         "sys/kern/irq/irq.c", "sys/platform/pc98/pic.c",
-                        "sys/platform/pc98/legacy/v86_call.c", "sys/hal/sound/snd2_fmq.c",
+                        "sys/platform/pc98/legacy/v86_call.c", "sys/platform/pc98/legacy/v86_fm_timer.c", "lib/divdi3.c", "sys/hal/sound/snd2_fmq.c",
                         "sys/platform/pc98/irq_complete.c", "-o", exe], check=True)
         subprocess.run(["qemu-i386", exe], check=True)
         subprocess.run(["gcc", "-m32", "-nostdlib", "-static", "-fno-pie", "-no-pie",
