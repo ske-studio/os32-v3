@@ -138,11 +138,12 @@ fn pitch(octave: u8, shift: i8, letter: u8, input: &mut BasicText) -> Option<u8>
     Some(oct.rotate_left(4) | adjusted)
 }
 
-const VOICES: &[u8; 8192] = include_bytes!("../voice.dat");
+pub const VOICES: &[u8; 8192] = include_bytes!("../voice.dat");
 const SSG: &[u8; 256] = include_bytes!("../ssg.dat");
 
 #[derive(Default)]
-struct Song {
+struct Song<'a> {
+    bank: &'a [u8],
     octave_memory: u8,
     volume_memory: u8,
     last_tone: u8,
@@ -183,7 +184,7 @@ impl Part {
             let patch = match voice {
                 0..=15 => &SSG[offset..offset + 16],
                 16..=31 => &[0; 16][..],
-                _ => &VOICES[offset - 512..offset - 496],
+                _ => &song.bank[offset - 512..offset - 496],
             };
             out.emit(&[0xf0, voice, 0xf7, patch[0]])?;
             if patch[8] != 1 {
@@ -277,10 +278,11 @@ struct Line<'a> {
 fn end_of_line(input: &[u8]) -> (usize, usize) {
     let mut end = 0;
     while let Some(&byte) = input.get(end) {
+        if byte == 0 { break }
         if matches!(byte, b'\r' | b'\n') { break }
         end = (end + character_size(byte)).min(input.len());
     }
-    let size = if input[end..].starts_with(b"\r\n") { 2 } else { usize::from(end < input.len()) };
+    let size = if input[end..].starts_with(b"\r\n") { 2 } else { usize::from(input.get(end).is_some_and(|&b| b != 0)) };
     (end, size)
 }
 
@@ -296,6 +298,7 @@ impl<'a> Lines<'a> {
         if input.first().is_some_and(u8::is_ascii_digit) {
             let mut prefix = 0;
             while let Some(&byte) = input.get(prefix) {
+                if byte == 0 { break }
                 prefix = (prefix + character_size(byte)).min(input.len());
                 if byte == b'\'' { break }
             }
@@ -405,7 +408,7 @@ fn line_notes(mut line: BasicText, output: &mut Writer, part: &mut Part, song: &
                         *name.get_mut(len).ok_or(pos)? = line.next().ok_or(pos)?;
                         len += 1;
                     }
-                    VOICES.chunks_exact(32).enumerate().skip(1).find(|(_, patch)| {
+                    song.bank.chunks_exact(32).enumerate().skip(1).find(|(_, patch)| {
                         len != 0 && name[..len] == patch[26..26 + len]
                     }).filter(|(_, patch)| len == 6 || patch[26 + len] == b' ')
                         .ok_or(pos)?.0 as u8
@@ -496,14 +499,41 @@ fn line_notes(mut line: BasicText, output: &mut Writer, part: &mut Part, song: &
     Ok(LineEnd::Next)
 }
 
+// ProcessHeader keeps non-macro tag lines; GetInfoBufferByName returns
+// the first matching value, including spaces following the first separator.
+pub fn voice_filename(source: &[u8], dest: &mut [u8]) -> usize {
+    let mut lines = Lines::new(source);
+    while let Some((raw, _, _)) = lines.get_text_line() {
+        // PutStr copies a C string, including when a SJIS trail byte is NUL.
+        let line = raw.split(|&b| b == 0).next().unwrap_or_default();
+        if line.len() < 7 || !line[..6].eq_ignore_ascii_case(b"#voice")
+            || !matches!(line[6], b' ' | b'\t') { continue }
+        let mut at = 7;
+        while at < raw.len() && raw[at] != b'*' { at += character_size(raw[at]); }
+        if raw.get(at) == Some(&b'*') && raw.get(at + 1).is_some_and(u8::is_ascii_digit) {
+            continue;
+        }
+        let value = &line[7..];
+        if value.len() >= dest.len() { return 0 }
+        dest[..value.len()].copy_from_slice(value);
+        let mut at = 0;
+        while at < value.len() {
+            if value[at] == b'\t' { dest[at] = b' '; }
+            at += character_size(value[at]);
+        }
+        dest[value.len()] = 0;
+        return value.len();
+    }
+    0
+}
+
 // Stage B emits the raw DATA payload. Stage C wraps it in MUB8.
-pub fn compile(source: &[u8], dest: &mut [u8], used_voice_zero: &mut bool) -> Result<usize, Location> {
+pub fn compile(source: &[u8], dest: &mut [u8], used_voice_zero: &mut bool, bank: &[u8; 8192]) -> Result<usize, Location> {
     if source.is_empty() { return Err((1, 1)) }
-    let source = source.split(|&b| b == 0).next().unwrap_or_default();
     let capacity = (1, 1);
     let mut out = Writer { data: dest, pos: 0 };
     out.emit(&[0; HEADER]).ok_or(capacity)?;
-    let mut song = Song::default();
+    let mut song = Song { bank, ..Song::default() };
     for channel in 0..CHANNELS {
         let mut part = Part {
             channel, total_ticks: 0, clock: 128, count: 24, octave: 5, volume_offset: 0, shifts: [0; 2],
@@ -549,7 +579,7 @@ pub fn compile(source: &[u8], dest: &mut [u8], used_voice_zero: &mut bool) -> Re
     *used_voice_zero = song.voices[..used].contains(&1);
     for &id in &song.voices[..used] {
         let start = usize::from(id - 1) * 32 + 1;
-        let patch = &VOICES[start..start + 25];
+        let patch = &song.bank[start..start + 25];
         out.emit(&patch[..12]).ok_or(capacity)?;
         for &v in &patch[12..16] { out.emit(&[v | 0x80]).ok_or(capacity)? }
         out.emit(&patch[16..]).ok_or(capacity)?;
@@ -562,7 +592,7 @@ pub fn compile(source: &[u8], dest: &mut [u8], used_voice_zero: &mut bool) -> Re
 #[cfg(test)]
 mod tests {
     fn compile(src: &[u8], out: &mut [u8]) -> Result<usize, super::Location> {
-        super::compile(src, out, &mut false)
+        super::compile(src, out, &mut false, super::VOICES)
     }
     const NOTE: &[u8] = include_bytes!("../../../tests/support/fixtures/mucom88/reference/note.muc");
     const DATA: &[u8] = include_bytes!("../../../tests/support/fixtures/mucom88/reference/note.data");
@@ -683,6 +713,9 @@ mod tests {
         compare!("sjis_link", "empty_parts", b"Ac\nxxxxxxxxxxx\x81\x40 d\nA c");
         compare!("sjis_tag", "part_dc", b"Ac\nxxxxxxxxx\x81\x40 d\nA c", b"Ac\n#title \x82\xa0 d\nA c");
         compare!("sjis_notes", "part_two", b"A c\x81\x40d\r\n");
+        compare!("nul_trail", "part_two", b"A c\x81\0d\n", b"10\x81\0'A cd\n");
+        compare!("nul_lead", "part_one", b"A c\0d\n");
+        compare!("nul_prefix", "empty_parts", b"10\0'A cd\n");
         compare!("sjis_part", "part_one", b"\x82\xa0A c\r\n");
         assert_eq!(compile(b"10\r\n20 '\x82\xa0A c\x81\x40?", &mut [0; 128]), Err((2, 12)),
                    "sjis source position");

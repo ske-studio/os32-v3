@@ -51,13 +51,19 @@ pub unsafe extern "C" fn mucom_next(state: *mut u8, _tick: u32, rows: *mut Event
 #[no_mangle]
 pub unsafe extern "C" fn mucom_compile(src: *const u8, len: u32, out: *mut u8, cap: u32,
                                        diag: Option<extern "C" fn(i32, u32, u32)>) -> i32 {
-    mucom_compile_with_voices(src, len, out, cap, diag, core::ptr::null_mut())
+    mucom_compile_bank(src, len, out, cap, diag, core::ptr::null_mut(), core::ptr::null())
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mucom_compile_with_voices(src: *const u8, len: u32, out: *mut u8, cap: u32,
+                                       diag: Option<extern "C" fn(i32, u32, u32)>, zero: *mut u8) -> i32 {
+    mucom_compile_bank(src, len, out, cap, diag, zero, core::ptr::null())
 }
 
 // Private CLI adapter. Report the used FM table after a successful compile.
 #[no_mangle]
-pub unsafe extern "C" fn mucom_compile_with_voices(src: *const u8, len: u32, out: *mut u8, cap: u32,
-                                       diag: Option<extern "C" fn(i32, u32, u32)>, zero: *mut u8) -> i32 {
+pub unsafe extern "C" fn mucom_compile_bank(src: *const u8, len: u32, out: *mut u8, cap: u32,
+                                       diag: Option<extern "C" fn(i32, u32, u32)>, zero: *mut u8, bank: *const [u8; 8192]) -> i32 {
     let mut used_voice_zero = false;
     let valid_span = |ptr: *const u8, size: u32| {
         !ptr.is_null() && size as usize <= isize::MAX as usize
@@ -70,7 +76,7 @@ pub unsafe extern "C" fn mucom_compile_with_voices(src: *const u8, len: u32, out
         let capacity = cap.min(u16::MAX as u32) as usize;
         core::ptr::write_bytes(out, 0, capacity);
         crate::compiler::compile(core::slice::from_raw_parts(src, len as usize),
-                                 core::slice::from_raw_parts_mut(out, capacity), &mut used_voice_zero)
+                                 core::slice::from_raw_parts_mut(out, capacity), &mut used_voice_zero, bank.as_ref().unwrap_or(crate::compiler::VOICES))
     };
     match result {
         Ok(size) => {
@@ -86,3 +92,12 @@ pub unsafe extern "C" fn mucom_compile_with_voices(src: *const u8, len: u32, out
 
 #[cfg(feature = "guest")]
 extern "C" { pub fn mucom_abort() -> !; }
+
+#[no_mangle]
+pub unsafe extern "C" fn mucom_voice_filename(src: *const u8, len: u32, dest: *mut u8, cap: u32) -> u32 {
+    if src.is_null() || dest.is_null() || len as usize > isize::MAX as usize || cap as usize > isize::MAX as usize {
+        return 0;
+    }
+    crate::compiler::voice_filename(core::slice::from_raw_parts(src, len as usize),
+                                    core::slice::from_raw_parts_mut(dest, cap as usize)) as u32
+}

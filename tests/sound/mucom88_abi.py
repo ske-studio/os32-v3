@@ -36,6 +36,10 @@ def verify(config):
             out / target / "release/libmucom88.a", "-lgcc", "-o", elf)
         if subprocess.check_output([tool + "nm", "-u", elf]).strip():
             raise Failure("unresolved runtime")
+        symbols = {line.split()[-1] for line in subprocess.check_output(
+            [tool + "nm", "--defined-only", elf], text=True).splitlines()}
+        if not {"mucom_voice_filename", "mucom_compile_bank"} <= symbols:
+            raise Failure("missing voice ABI in final ELF")
         for name in ("c", "rust"):
             run(tool + "objcopy", "--dump-section", f".mucom_{name}={out / name}", elf)
         layout = (out / "c").read_bytes()

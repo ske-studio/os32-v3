@@ -2866,10 +2866,11 @@ sources = ["lib/mucom88", "userland/cmds/mucom", "tests/support/fixtures/mucom88
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "両 CPU の最終 ELF に未解決参照がなく、イベントのサイズ・整列・全欄位置が一致し、空呼出と診断が C に戻る。PC-98 は 386 整数命令のみ。両機種とも FM 音色 0 を生 DATA で受け、CLI は理由を出して断る"
+expect = "両 CPU の最終 ELF に未解決参照がなく、イベントのサイズ・整列・全欄位置が一致し、空呼出と診断が C に戻る。PC-98 は 386 整数命令のみ。両機種とも FM 音色 0 を生 DATA で受け、CLI は理由を出して断る。#voice の選択・欠落・仮ファイルを上流 DATA と照合する"
 limits = "qemu-user 上のリンク試験。曲の互換性と OS 上での再生は後段"
 gates = ["push", "main"]
 mutations = [
+ { id = "tagged_bank", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "diag, &zero, bank)", new = "diag, &zero, NULL)", fail = "exit status 4" },
  { id = "cli_voice_zero", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "size >= 0 && zero", new = "size >= 0 && 0", fail = "exit status 3" },
  { id = "event_bank_offset", config = "powermac", when = "after_build", replace = "lib/mucom88/src/ffi.rs", old = "bank: u8,\n    reg: u8,", new = "reg: u8,\n    bank: u8,", fail = "event layout mismatch" },
  { id = "post386", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "return mucom_next", new = "__asm__ volatile(\"bswap %%eax\" ::: \"eax\");\n    return mucom_next", fail = "bswap" }]
@@ -2917,7 +2918,8 @@ mutations = [
  { id = "tempo_scale", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "346u16", new = "356u16", fail = "timer DATA differs" },
  { id = "restart_offset", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "MU_TOP + 3 + part.channel", new = "MU_TOP + 2 + part.channel", fail = "shift DATA differs" },
  { id = "raw_voice_zero", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "    *used_voice_zero =", new = "    if song.voices[..used].contains(&1) { return Err(capacity); }\n    *used_voice_zero =", fail = "raw voice zero rejected" },
- { id = "nul_end", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "source.split(|&b| b == 0).next().unwrap_or_default()", new = "source", fail = "line_end capture rejected" },
+ { id = "nul_trail", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "let capacity = (1, 1);", new = "let source = source.split(|&b| b == 0).next().unwrap_or_default();\n    let capacity = (1, 1);", fail = "nul_trail DATA differs" },
+ { id = "nul_end", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "if byte == 0 { break }\n        if matches!", new = "if matches!", fail = "line_end capture rejected" },
  { id = "part_separator", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "line.text.any(|byte| byte == b' ')", new = "true", fail = "line_end capture rejected" },
  { id = "part_tab", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "if byte == b'\\t' { b' ' } else { byte }", new = "byte", fail = "part_two DATA differs" },
  { id = "empty_part", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "while let Some(letter) = line.next()", new = "if line.into_iter().all(|b| b == b' ') { return Err(1) }\n    while let Some(letter) = line.next()", fail = "comment_part capture rejected" },

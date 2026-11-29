@@ -62,3 +62,18 @@ mucom_compile は ver1.2 の STCL2 と同じく FM 音色番号を下位8ビッ�
 番号 0 を使った曲には診断を出して失敗を返す。SSG・リズム・PCM は対象外。
 voice_zero.data の採取では 1.7 の cmucom.cpp の badvoice による中止だけを
 無効化した。その他の今回の採取には変更のない 1.7 の CLI を使用した。
+
+SJIS の GetTextLine は文字の先頭の 00h で終了する。番号付き行の探索でも
+本文でも、先行バイトに続く 00h はペアの一部として読み、BASIC 本文では
+ペアごと捨てる。上流 1.7 の 81 00・81 40・単独 00 と番号付き行で照合。
+固定 CLI (-c -g -f mucom88 -v voice.dat、プラグインなし) の Compile で
+生 DATA を変えるタグは #voice。ProcessHeader のタグ行から最初の一致を
+選ぶ。C が元ファイルを開けたときだけ同名の _tmp を優先する。欠落時は
+既定音色、完全な 8192 バイトを読めない表も採用しない。Rust は選択表を
+名前検索・SSG の隣接領域・FM パッチ出力に使う。mucom_compile は既定表。
+#driver と #invert は自動選択時の GetDriverModeMem の設定で、この固定
+CLI では通らない。#pcm は MUB8 の PCM 区画、その他の情報タグおよび
+mucver・mmlhash・uuid は生 DATA の外。上流はポーリング A の直前に
+f25ah に 0101h を書いてループ情報スタックを初期化する。
+standard.data・alternate.data は上記 CLI に A @1c と #voice を渡し採取。
+alternate.dat は同梱 voice.dat のオフセット 33 を XOR 1 としたもの。

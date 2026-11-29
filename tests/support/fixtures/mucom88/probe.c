@@ -1,5 +1,7 @@
 #include "lib/mucom88/mucom.h"
 #include <unistd.h>
+#include <fcntl.h>
+#include <string.h>
 #define OFFSET(field) offsetof(struct mucom_event, field)
 __attribute__((section(".mucom_c"), used))
 const uint8_t layout[] = {sizeof(struct mucom_event), _Alignof(struct mucom_event),
@@ -25,6 +27,52 @@ __typeof__(write(2, NULL, 0)) write(int fd, const void *buf, size_t len)
             return -1;
     ++voice_errors;
     return len;
+}
+
+/* In-memory filesystem for the freestanding CPUs. Read in short chunks. */
+__asm__(".pushsection .rodata\n"
+        "fixture_bank: .incbin \"lib/mucom88/voice.dat\"\n"
+        "standard: .incbin \"tests/support/fixtures/mucom88/standard.data\"\n"
+        "alternate: .incbin \"tests/support/fixtures/mucom88/alternate.data\"\n.popsection");
+extern const uint8_t fixture_bank[8192], standard[94], alternate[94];
+static unsigned position;
+static int temporary;
+static int same_path(const char *a, const char *b)
+{
+    while (*a && *a == *b) { ++a; ++b; }
+    return *a == *b;
+}
+
+int open(const char *path, int flags, ...)
+{
+    (void)flags;
+    position = 0;
+    if (same_path(path, "voice.dat"))
+        return 3;
+    if (same_path(path, "alternate.dat") || (temporary && same_path(path, "voice.dat_tmp")))
+        return 4;
+    return -1;
+}
+
+__typeof__(read(0, NULL, 0)) read(int fd, void *buffer, size_t len)
+{
+    unsigned count = len > 31 ? 31 : len;
+    memcpy(buffer, fixture_bank + position, count);
+    if (fd == 4 && position <= 33 && 33 < position + count)
+        ((uint8_t *)buffer)[33 - position] ^= 1;
+    position += count;
+    return count;
+}
+
+int close(int fd) { (void)fd; return 0; }
+
+static int matches_song(const char *source, const uint8_t *expected)
+{
+    uint8_t data[128];
+    unsigned length = 0;
+    while (source[length]) ++length;
+    return mucom_compile_input((const uint8_t *)source, length, data, sizeof(data), NULL) == 94
+        && memcmp(data, expected, 94) == 0;
 }
 
 /* Linux qemu-user exit, only in the freestanding link fixture. */
@@ -60,5 +108,13 @@ void _start(void)
         mucom_compile_input(ssg, sizeof(ssg)-1, song, sizeof(song), NULL) <= 0 ||
         voice_errors != 2)
         _exit(3);
+    if (!matches_song("#voice alternate.dat\nA @1c\n", alternate) ||
+        !matches_song("#voice voice.dat\nA @1c\n", standard) ||
+        !matches_song("#voice missing.dat\nA @1c\n", standard) ||
+        !matches_song("#voice *1{}\n10'#VoIcE\talternate.dat\n#voice missing.dat\nA @1c\n", alternate))
+        _exit(4);
+    temporary = 1;
+    if (!matches_song("#voice voice.dat\nA @1c\n", alternate))
+        _exit(5);
     _exit(0);
 }
