@@ -24,7 +24,7 @@ def digest(path):
 def ready_before(events, boot_id, generation, cli_start):
     for event in reversed(events):
         if (event["parts"][:4] == ["RSH", "READY", boot_id, "cui"]
-                and event["generation"] == generation and event["at"] < cli_start):
+                and event["status"] == 200 and event["generation"] == generation and event["at"] < cli_start):
             return event
     raise Failure("missing cui READY")
 
@@ -65,6 +65,9 @@ def boot(cpu, prefix, iso, metadata):
                 rc, stdout = command(op, line, directory)
                 if op.operator.next_id != int(rid, 16) + 1:
                     raise Failure(f"CLI did not submit {line}")
+                # Keep polling after CLI exit to catch a redelivered OUT.
+                until = time.monotonic() + 3
+                op.wait(lambda: time.monotonic() >= until, vm.deadline, "OUT settlement")
                 events = op.outputs(rid, generation)
                 if not events:
                     raise Failure(f"missing {line} OUT")

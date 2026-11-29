@@ -69,10 +69,11 @@ class Peer:
         def record(rid, entry, parts, out):
             event = dict(parts=list(parts), body=bytes(entry["got"]).hex(), link_rid=rid,
                          generation=agent.host_generation, at=time.monotonic())
+            service(rid, entry, parts, out)
+            event["status"] = entry["resp"][0]
             self.events.append(event)
             with (self.vm.directory / "operator.jsonl").open("a") as log:
                 print(json.dumps(event), file=log)
-            service(rid, entry, parts, out)
 
         agent._service_rshell = record
         sfs = agent._service_sfs
