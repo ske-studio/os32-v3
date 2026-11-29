@@ -2956,10 +2956,12 @@ sources = ["lib/mucom88", "tests/support/fixtures/mucom88/reference"]
 environment = "linux-cross"
 arch = { host = ["local"] }
 needs = []
-expect = "参照 MUB8 の FM 演奏 DATA が MSTART から MSTOP まで全拍・全行で一致し、出力分割後も順序を保つ。時間が進まない有限反復は完走する"
-limits = "FM の通常演奏と反復。特殊 FM・SSG・リズム・PCM・装置出力は後段"
+expect = "参照 MUB8 の FM・SSG・リズム演奏 DATA が MSTART から MSTOP まで全拍・全行で一致し、出力分割後も順序を保つ。時間が進まない有限反復は完走する"
+limits = "通常 FM・SSG・リズムと sampl2/3。特殊 FM・PCM・リバーブ・装置出力は後段"
 gates = ["push", "main"]
 mutations = [
+ { id = "ssg_period", config = "local", when = "after_build", replace = "lib/mucom88/src/ssg.rs", old = "0xee8,", new = "0xec8,", fail = "ssg tick 1 row" },
+ { id = "drum_mask", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "self.rhythm = data[t.pos] & 63", new = "self.rhythm = data[t.pos] & 7", fail = "rhythm tick 1 row" },
  { id = "bank_swap", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "self.write(1, reg, 0xc0)", new = "self.write(0, reg, 0xc0)", fail = "note tick 0 row 10" },
  { id = "keyoff_lost", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "_ => self.write(0, 0x28, key), // FMEND", new = "_ if ch == 0 && self.tick == 25 => (), _ => self.write(0, 0x28, key),", fail = "note tick 25 row 103" },
  { id = "repeat_extra", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "*counters.get_mut(initial.checked_sub(1)?)? = *data.get(initial)?;", new = "*counters.get_mut(initial.checked_sub(1)?)? = data.get(initial)?.wrapping_add(1);", fail = "repeat tick 25 row 117" },

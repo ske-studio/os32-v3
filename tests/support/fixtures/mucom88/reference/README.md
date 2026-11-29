@@ -38,3 +38,5 @@ inner_l は `A [cLd]2`、nested_l は `A [c[Ld]2e]2`、end_l は `A cL`。同じ
 採録は bin_music を B000h にロードし、WKGET（B=1～11）、MSTART（A=0）、REDOF（A7BCh）の順で開始した。旧 music2 列との差は各曲とも先頭の消音10行のみ。
 
 large は `A [[p3]200]200c` の160拍40,384行。第1拍の定位40,000回と直後のキーオンを含む。double は `A [c/Lp3]2` の160拍418行。
+
+ssg・envelope・rhythm・sampl2・sampl3 は段1と同じ入力と MUB8、ver1.2 bin_music の first/ から採録した。停止拍は各曲の MaxCount × 2 + 4。sampl2.muc と sampl3.muc は Copyright(C) by Yuzo Koshiro。採録・配布条件は上記と同じ。

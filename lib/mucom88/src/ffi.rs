@@ -179,7 +179,7 @@ mod tests {
         }
     }
     #[test]
-    fn fm_traces() {
+    fn part_traces() {
         macro_rules! fixture {
             ($name:literal, $ext:literal) => {
                 include_bytes!(concat!("../../../tests/support/fixtures/mucom88/reference/", $name, $ext)).as_slice()
@@ -201,6 +201,11 @@ mod tests {
             ("banks", fixture!("banks", ".mub"), fixture!("banks", ".rows")),
             ("large", fixture!("large", ".mub"), fixture!("large", ".rows")),
             ("double", fixture!("double", ".mub"), fixture!("double", ".rows")),
+            ("ssg", fixture!("ssg", ".mub"), fixture!("ssg", ".rows")),
+            ("envelope", fixture!("envelope", ".mub"), fixture!("envelope", ".rows")),
+            ("rhythm", fixture!("rhythm", ".mub"), fixture!("rhythm", ".rows")),
+            ("sampl2", fixture!("sampl2", ".mub"), fixture!("sampl2", ".rows")),
+            ("sampl3", fixture!("sampl3", ".mub"), fixture!("sampl3", ".rows")),
             ("note282", fixture!("note", ".mub"), fixture!("note282", ".rows")),
         ] {
             let start = u32::from_le_bytes(mub[4..8].try_into().unwrap()) as usize;

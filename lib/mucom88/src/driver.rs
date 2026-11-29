@@ -22,6 +22,7 @@ struct Track {
     pan: u8,
     freq: u16,
     lfo: Lfo,
+    env: crate::ssg::Envelope,
 
 }
 
@@ -75,6 +76,9 @@ pub struct Driver<'a> {
     voices: &'a [u8],
     tracks: [Track; 11],
     channel: usize,
+    mixer: u8,
+    rhythm: u8,
+    drums: [u8; 6],
     decoding: bool,
     pub invalid: bool,
     writes: [Write; 37], // MSTART (37), one decoded instruction (at most 34), or MSTOP (10)
@@ -86,7 +90,7 @@ impl<'a> Driver<'a> {
     pub fn init(data: &'a [u8]) -> Option<Self> {
         let mut s = Self {
             tick: 0, cursor: 0, stopped: false, empty: data.is_empty(), tempo: 0,
-            top: &[], voices: &[], tracks: [Track::default(); 11], channel: 11, decoding: false,
+            top: &[], voices: &[], tracks: [Track::default(); 11], channel: 11, mixer: 56, rhythm: 0, drums: [0xc0; 6], decoding: false,
             invalid: false, writes: [(0, 0, 0); 37], count: 0, read: 0,
         };
         if s.empty { return Some(s); }
@@ -102,7 +106,7 @@ impl<'a> Driver<'a> {
             let restart = word(top, header + 2);
             let end = word(top, header + 4);
             if start >= top.len() || end > top.len() || restart >= top.len() { return None; }
-            if !matches!(ch, 0..=2 | 7..=9) && (*top.get(start)? != 0 || restart != 0) { return None; }
+            if ch == 10 && (*top.get(start)? != 0 || restart != 0) { return None; }
             s.tracks[ch] = Track { pos: start, restart, wait: 1, pan: 0xc0, ..Track::default() };
         }
         s.start();
@@ -153,10 +157,29 @@ impl<'a> Driver<'a> {
         }
     }
 
+    fn ssg_frequency(&mut self, track: &Track, ch: u8) {
+        let period = track.freq >> (track.pitch >> 4);
+        self.write(0, 2 * ch, period as u8);
+        self.write(0, 2 * ch + 1, (period >> 8) as u8);
+    }
+
+    fn ssg_release(&mut self, track: &mut Track, ch: u8) {
+        track.env.release();
+        let value = if track.env.flags != 0 {
+            track.env.step();
+            track.env.output(track.volume)
+        } else { 0 };
+        self.write(0, 8 + ch, value);
+    }
+
     fn finish_part(&mut self, mut t: Track, bank: u8, voice: u8) {
         if t.pos.checked_sub(1).and_then(|p| self.top.get(p)) != Some(&0xf0) && t.lfo.advance(&mut t.freq) {
-            self.write(bank, 0xa4 + voice, (t.freq >> 8) as u8);
-            self.write(bank, 0xa0 + voice, t.freq as u8);
+            if (3..=5).contains(&self.channel) {
+                self.ssg_frequency(&t, self.channel as u8 - 3);
+            } else {
+                self.write(bank, 0xa4 + voice, (t.freq >> 8) as u8);
+                self.write(bank, 0xa0 + voice, t.freq as u8);
+            }
         }
         self.tracks[self.channel] = t;
         self.channel += 1;
@@ -165,15 +188,26 @@ impl<'a> Driver<'a> {
     fn part(&mut self, counters: &mut [u8; COUNTER_BYTES]) -> Option<()> {
         let ch = self.channel;
         let mut t = self.tracks[ch];
+        let ssg = (3..=5).contains(&ch);
         let bank = u8::from(ch >= 7);
-        let voice = if ch >= 7 { ch - 7 } else { ch } as u8;
+        let voice = if ch >= 7 { ch - 7 } else if ch == 6 { 0 } else { ch } as u8;
         let key = bank * 4 + voice;
         let data = self.top;
         let first = !self.decoding;
         if first {
             t.wait = t.wait.wrapping_sub(1);
             if t.wait != 0 {
-                if t.wait <= t.gate && *data.get(t.pos)? != 0xfd { self.write(0, 0x28, key); }
+                if ssg {
+                    if t.wait == t.gate && *data.get(t.pos)? != 0xfd {
+                        self.ssg_release(&mut t, ch as u8 - 3);
+                    } else if t.env.flags != 0 {
+                        t.env.step();
+                        self.write(0, 5 + ch as u8, t.env.output(t.volume));
+                    }
+                } else if t.wait <= t.gate && *data.get(t.pos)? != 0xfd {
+                    if ch == 6 { self.write(0, 0x10, self.rhythm | 0x80); }
+                    else { self.write(0, 0x28, key); }
+                }
                 self.finish_part(t, bank, voice);
                 return Some(());
             }
@@ -192,12 +226,18 @@ impl<'a> Driver<'a> {
         self.decoding = true;
         t.pos += 1;
         let operands = match op {
+            0xf1 if ch == 6 => 7,
+            0xfa if ssg => 6,
+            0xf7 | 0xf9 if ssg => 1,
+            0xfc if ssg => 0,
             0 if end && t.restart == 0 => 0,
             0..=0x7f | 0xf0 | 0xf1 | 0xf3 | 0xf8 | 0xfb => 1,
             0xf5 | 0xfa | 0xfe => 2,
             0xf2 | 0xfc => 3,
             0xf6 => 4,
-            0xf4 => 6,
+            0xf4 => match *data.get(t.pos)? {
+                0 => 6, 1 | 2 => 1, 3 | 4 | 6 => 2, 5 => 3, _ => return None,
+            },
             _ => 0,
         };
         data.get(t.pos..t.pos + operands)?;
@@ -205,8 +245,13 @@ impl<'a> Driver<'a> {
             0 if end && t.restart == 0 => {
                 t.pos = pos;
                 match ch {
-                    3..=5 => self.write(0, 8 + ch as u8 - 3, 0),
-                    6 => self.write(0, 0x10, 0x80),
+                    3..=5 => {
+                        t.env.flags = 0;
+                        t.volume = 0;
+                        t.lfo.enabled = false;
+                        self.write(0, 5 + ch as u8, 0);
+                    }
+                    6 => self.write(0, 0x10, self.rhythm | 0x80),
                     10 => {
                         self.write(1, 11, 0);
                         self.write(1, 1, 0);
@@ -216,6 +261,81 @@ impl<'a> Driver<'a> {
                 }
                 self.decoding = false;
             }
+            0..=0xef if ch == 6 => {
+                t.wait = op & 127;
+                if !t.tied || op >= 128 { self.write(0, 0x10, self.rhythm | 0x80); }
+                if op < 128 {
+                    t.pitch = data[t.pos];
+                    t.pos += 1;
+                    if !t.tied { self.write(0, 0x10, self.rhythm); }
+                }
+                self.decoding = false;
+            }
+            0xf0 if ch == 6 => { self.rhythm = data[t.pos] & 63; t.pos += 1; }
+            0xf1 | 0xfb if ch == 6 => {
+                t.volume = if op == 0xfb { t.volume.wrapping_add(data[t.pos]) } else { data[t.pos] };
+                t.pos += 1;
+                self.write(0, 0x11, t.volume & 63);
+                if op == 0xf1 {
+                    for i in 0..6 {
+                        self.drums[i] = (self.drums[i] & 0xc0) | data[t.pos];
+                        self.write(0, 0x18 + i as u8, self.drums[i]);
+                        t.pos += 1;
+                    }
+                }
+            }
+            0xf8 if ch == 6 => {
+                let arg = data[t.pos];
+                let i = arg & 15;
+                let drum = self.drums.get_mut(usize::from(i))?;
+                *drum = (*drum & 31) | (arg.rotate_left(2) & 0xc0);
+                let value = *drum;
+                self.write(0, 0x18 + i, value);
+                t.pos += 1;
+            }
+            0..=0xef if ssg => {
+                t.wait = op & 127;
+                if op >= 128 {
+                    self.ssg_release(&mut t, ch as u8 - 3);
+                } else {
+                    let pitch = data[t.pos];
+                    t.pos += 1;
+                    if !t.tied || pitch != t.pitch {
+                        t.pitch = pitch;
+                        t.freq = crate::ssg::period(pitch, t.detune)?;
+                        self.ssg_frequency(&t, ch as u8 - 3);
+                        if t.tied {
+                            t.env.step();
+                        } else {
+                            t.env.start();
+                            t.lfo.running = false;
+                        }
+                        self.write(0, 5 + ch as u8, t.env.output(t.volume));
+                    }
+                }
+                self.decoding = false;
+            }
+            0xf0 if ssg => { t.env.preset(data[t.pos]); t.pos += 1; }
+            0xf1 | 0xfb if ssg => {
+                let value = data[t.pos];
+                if op == 0xf1 {
+                    t.volume = if value < 16 { value } else { 0 };
+                } else {
+                    let sum = t.volume.wrapping_add(value);
+                    if sum < 16 { t.volume = sum; }
+                }
+                t.pos += 1;
+            }
+            0xf7 if ssg => {
+                let shift = (ch - 3) as u32;
+                self.mixer = (self.mixer & !(9 << shift)) | data[t.pos].rotate_left(shift);
+                self.write(0, 7, self.mixer);
+                t.pos += 1;
+            }
+            0xf8 if ssg => { self.write(0, 6, data[t.pos]); t.pos += 1; }
+            0xf9 if ssg => t.pos += 1, // FLGADR, no register write
+            0xfa if ssg => { t.env.set(&data[t.pos..t.pos + 6]); t.pos += 6; }
+            0xfc if ssg => {} // NTMEAN
             0..=0xef => {
                 t.wait = op & 127;
                 if !t.tied || op >= 128 { self.write(0, 0x28, key); }
@@ -270,6 +390,23 @@ impl<'a> Driver<'a> {
                 l.step = word(args, 2) as u16; l.delta = l.step;
                 l.peak = args[4]; l.left = l.peak / 2;
                 t.pos += 6;
+            }
+            0xf4 => {
+                let lfo = &mut t.lfo;
+                match data[t.pos] {
+                    1 => lfo.enabled = false,
+                    2 => lfo.enabled = true,
+                    3 => { lfo.delay = data[t.pos + 1]; lfo.wait = lfo.delay; }
+                    4 => { lfo.period = data[t.pos + 1]; lfo.count = lfo.period; }
+                    5 => {
+                        lfo.step = word(data, t.pos + 1) as u16;
+                        lfo.delta = lfo.step;
+                        lfo.running = false;
+                    }
+                    6 => { lfo.peak = data[t.pos + 1]; lfo.left = lfo.peak / 2; }
+                    _ => return None,
+                }
+                t.pos += operands;
             }
             0xf5 => {
                 let initial = t.pos + word(data, t.pos);
