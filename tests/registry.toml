@@ -91,7 +91,8 @@ mutations = [{ id = "boot_wrong_config", config = "core", when = "after_build", 
  { id = "missing_7400", config = "core", when = "after_build", remove = "7400/boot-serial.log", fail = "missing 7400 boot serial" },
  { id = "wrong_7410_argv", config = "core", when = "after_build", replace = "7410/argv.json", old = '"-cpu", "7410"', new = '"-cpu", "7400"', fail = "7410/core: QEMU -cpu mismatch" },
  { id = "wrong_7410_serial", config = "core", when = "after_build", replace = "tests/system/ppc_boot.py", old = 'path = Path(cpu) / "boot-serial.log"', new = 'path = Path("7400" if cpu == "7410" else cpu) / "boot-serial.log"', fail = "7410/core: guest PVR mismatch" },
- { id = "expect_nap", config = "core", when = "after_build", replace = "tests/system/ppc_boot.py", old = "!= (DOZE | DPM)", new = "!= (NAP | DPM)", fail = "guest HID0 power bits mismatch" },
+ { id = "serial_hid0_nap", config = "core", when = "after_build", replace = "tests/system/ppc_boot.py", old = "        hid = re.search", new = """        output = re.sub(r'(?m)^(MACHCFG HID0 [^\\r\\n]*? hid0=0x)([0-9a-fA-F]+)', lambda m: m[1] + format((int(m[2], 16) & ~DOZE) | NAP, '08x'), output)
+        hid = re.search""", fail = "guest HID0 power bits mismatch" },
  { id = "accept_nap7450", config = "core", when = "after_build", replace = "7400/boot-serial.log", old = "nap=0/n-a", new = "nap=0/def", fail = "boot did not reach MACHCFG seed=plat nap=0/n-a" }]
 
 [[check]]
