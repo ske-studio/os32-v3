@@ -70,7 +70,7 @@ extern int kapi_osri_show(const char *path, u32 duration_ms);
 #include "kapi_profile.h"
 
 #ifdef KAPI_PROFILE
-volatile u32 kapi_hits[349];
+volatile u32 kapi_hits[351];
 #endif
 
 /* 各スロットの cdecl 引数バイト数 (固定分)。int 0x80 ディスパッチャが
@@ -425,6 +425,8 @@ const u16 kapi_argsize[KAPI_FUNC_COUNT] = {
     4,  /* kbd_policy_delivery_set */
     8,  /* kbd_policy_action_read */
     8,  /* kbd_policy_key_read */
+    4,  /* sys_unlink_target */
+    8,  /* sys_same_file */
 };
 
 /* 各スロットの固定引数のうち早期検査するポインタのビットマスク (bit k = 引数 k)。
@@ -779,6 +781,8 @@ const u16 kapi_argptr[KAPI_FUNC_COUNT] = {
     0x0000,  /* kbd_policy_delivery_set */
     0x0000,  /* kbd_policy_action_read */
     0x0000,  /* kbd_policy_key_read */
+    0x0001,  /* sys_unlink_target: path */
+    0x0003,  /* sys_same_file: first,second */
 };
 
 /* ---- 出力ポインタの書き込み可検査 (票 TASK_KAPI_OUTPUT_GUARD) --------
@@ -935,7 +939,7 @@ int __cdecl wrap_sys_ls(const char *path, void *cb, void *ctx)
 {
     KAPI_HIT(12);
     if (ring3_call_from_user()) { ring3_fault_kill(); return OS32_ERR_INVAL; }
-    return vfs_ls(path, (vfs_dir_cb)cb, ctx);
+    return vfs_ls(path, (vfs_dir_cb)cb, ctx, exec_builtin_interrupt_pending);
 }
 
 u32 __cdecl wrap_kmalloc_total(void)
@@ -3530,5 +3534,17 @@ int __cdecl wrap_kbd_policy_key_read(KbdPolicyKey *out, u32 max)
         ring3_fault_kill();   /* 戻らない */
     }
     return input_provider_key_read(out, max);
+}
+
+int __cdecl wrap_sys_unlink_target(const char *path)
+{
+    KAPI_HIT(349);
+    return vfs_rm_target(path);
+}
+
+int __cdecl wrap_sys_same_file(const char *first, const char *second)
+{
+    KAPI_HIT(350);
+    return vfs_same_file(first, second);
 }
 

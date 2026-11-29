@@ -1,4 +1,5 @@
 #include "ls.h"
+#include "cmd_output.h"
 #include "cmd_fs_shared.h"
 #include <stdio.h>
 
@@ -9,6 +10,10 @@ struct ls_opts {
 
 static void vfs_ls_cb(const DirEntry_Ext *entry, void *ctx)
 {
+#ifdef SHELL_AS_APP
+    if (exec_cmd_interrupted()) return;
+#endif
+    /* The resident FS polls the pending mark. Leave it pending until unwind. */
     struct ls_opts *opts = (struct ls_opts *)ctx;
     int is_tty = g_api->sys_isatty(1);
 
@@ -22,23 +27,25 @@ static void vfs_ls_cb(const DirEntry_Ext *entry, void *ctx)
     if (opts->format_long) {
         char size_buf[16];
         if (entry->type == OS32_FILE_TYPE_DIR) {
-            if (is_tty) g_api->kprintf(ATTR_CYAN, "  <DIR>    DIR   %s\n", entry->name);
+            if (is_tty) (g_api->kprintf)(ATTR_CYAN, "  <DIR>    DIR   %s\n", entry->name);
             else printf("  <DIR>    DIR   %s\n", entry->name);
         } else {
             format_size(entry->size, size_buf, 10);
-            if (is_tty) g_api->kprintf(ATTR_WHITE, "  %s B  FILE  %s\n", size_buf, entry->name);
+            if (is_tty) (g_api->kprintf)(ATTR_WHITE, "  %s B  FILE  %s\n", size_buf, entry->name);
             else printf("  %s B  FILE  %s\n", size_buf, entry->name);
         }
     } else {
         if (entry->type == OS32_FILE_TYPE_DIR) {
-            if (is_tty) g_api->kprintf(ATTR_CYAN, "%s/  ", entry->name);
+            if (is_tty) (g_api->kprintf)(ATTR_CYAN, "%s/  ", entry->name);
             else printf("%s/\n", entry->name);
         } else {
-            if (is_tty) g_api->kprintf(ATTR_WHITE, "%s  ", entry->name);
+            if (is_tty) (g_api->kprintf)(ATTR_WHITE, "%s  ", entry->name);
             else printf("%s\n", entry->name);
         }
     }
 }
+
+#define printf(fmt, ...) printf((exec_cmd_interrupted(), (fmt)), ##__VA_ARGS__)
 
 #ifdef SHELL_AS_APP
 /* Keep the shell's bounded display collection. os32_ls callbacks already
@@ -51,11 +58,11 @@ static void ls_run(const char *path, struct ls_opts *opts)
     sh_ls_reset();
     os32_ls(path, sh_ls_collect_cb, (void *)0);
     n = sh_ls_count_get();
-    for (i = 0; i < n; i++) {
+    for (i = 0; i < n && !exec_cmd_interrupted(); i++) {
         sh_ls_fill(i, &e);
         vfs_ls_cb(&e, opts);
     }
-    if (sh_ls_dropped() > 0)
+    if (!exec_cmd_interrupted() && sh_ls_dropped() > 0)
         g_api->kprintf(ATTR_CYAN, "\n  (... %d more)\n", sh_ls_dropped());
 }
 #else
@@ -93,11 +100,12 @@ static int cmd_ls(int argc, char **argv)
             if (is_tty) g_api->kprintf(ATTR_WHITE, "%s", "  SIZE     TYPE  NAME\n");
             else printf("%s", "  SIZE     TYPE  NAME\n");
         }
-        ls_run(".", &opts);
-        if (!opts.format_long) printf("\n");
+        if (!exec_cmd_interrupted()) ls_run(".", &opts);
+        if (!opts.format_long && !exec_cmd_interrupted()) printf("\n");
     } else {
-        for (i = path_idx_start; i < argc; i++) {
+        for (i = path_idx_start; i < argc && !exec_cmd_interrupted(); i++) {
             int kind = fs_path_kind(argv[i]);
+            if (exec_cmd_interrupted()) break;
             if (kind == FS_KIND_DIR) {
                 if (argc - path_idx_start > 1) {
                     if (is_tty) g_api->kprintf(ATTR_CYAN, "\n%s:\n", argv[i]);
@@ -107,13 +115,14 @@ static int cmd_ls(int argc, char **argv)
                     if (is_tty) g_api->kprintf(ATTR_WHITE, "%s", "  SIZE     TYPE  NAME\n");
                     else printf("%s", "  SIZE     TYPE  NAME\n");
                 }
-                ls_run(argv[i], &opts);
-                if (!opts.format_long) printf("\n");
+                if (!exec_cmd_interrupted()) ls_run(argv[i], &opts);
+                if (!opts.format_long && !exec_cmd_interrupted()) printf("\n");
             } else if (kind == FS_KIND_FILE) {
                 if (opts.format_long) {
                     OS32_Stat st;
                     char size_buf[16];
                     u32 sz = (g_api->sys_stat(argv[i], &st) == 0) ? st.st_size : 0;
+                    if (exec_cmd_interrupted()) break;
                     format_size(sz, size_buf, 10);
                     printf("  %s B  FILE  %s\n", size_buf, argv[i]);
                 } else {
@@ -231,3 +240,5 @@ static const ShellCmd dir_cmds[] = {
     { (const char *)0, 0, 0, 0 }
 };
 void shell_cmd_dir_init(void) { shell_register_cmds(dir_cmds); }
+
+#undef printf

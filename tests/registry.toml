@@ -2938,3 +2938,95 @@ gates = ["push", "main"]
 mutations = [
  { id = "configured_accept_nap", config = "powermac", when = "after_build", replace = "sys/platform/powermac/machcfg.c", old = "*out = (struct machcfg_seed){{0, 0, 0}, 0};", new = "*out = (struct machcfg_seed){{0, 0, 0}, 1};", fail = "7400: configured NAP mismatch" },
 ]
+[[check]]
+id = "input_exec_capture"
+spec = { path = "docs/decisions/INPUT_E_DESIGN.md", section = "小段と受入（各段は登録・試験・所有宣言込みで差分は原則 ≤350 行、INPUT_HAL_DESIGN §10.4 の上限は各 ≤380 行）" }
+subsystem = "input"
+level = "L1"
+sources = ["sys/kern/input_wait.c", "sys/input/input_interrupt.c", "sys/input/input_policy.c", "sys/hal/input/kbd_merge.c", "sys/input/input_ime_gate.c", "tests/input/input_policy_abi.py", "tests/support/fixtures/input_policy/wire.c"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "PC-98 の実鍵盤入口で RUNNING の Ctrl+C と裸 STOP を M6 に採取し、先行 RLDN を保持。IME 取消と反復を採取しない"
+limits = "実行中の子への配送と実機打鍵は後段で検証する"
+gates = ["push", "main"]
+mutations = [
+    { id = "action_only", config = "pc98", when = "after_build", replace = "sys/input/input_policy.c", old = "if (!action_mode && !running)", new = "if (!action_mode)", fail = "mismatch (probe 114)" },
+    { id = "legacy_etx", config = "pc98", when = "after_build", replace = "sys/input/input_policy.c", old = "    if (action == KBD_POLICY_ACTION_INTERRUPT) {", new = "    if (running && result->kind == KM_LEGACY_CONTROL && result->op == 3) action = KBD_POLICY_ACTION_INTERRUPT;\n    if (action == KBD_POLICY_ACTION_INTERRUPT) {", fail = "mismatch (probe 114)" },
+    { id = "held_capture", config = "pc98", when = "after_build", replace = "sys/hal/input/kbd_merge.c", old = "if (!old && ikm_capture_terminal", new = "if (ikm_capture_terminal", fail = "mismatch (probe 114)" },
+    { id = "ex_pop_after_irq", config = "pc98", when = "after_build", replace = "sys/kern/input_wait.c", old = "if (interruptible && p->wait_pending && p->wait_pending()) {", new = "if (0) {", fail = "mismatch (probe 114)" },
+    { id = "ex_wait_consumes_byte", config = "pc98", when = "after_build", replace = "sys/kern/input_wait.c", old = "if (interruptible && p->wait_pending && p->wait_pending()) return IR_INTERRUPTED;\n        int key;", new = "int key;", fail = "mismatch (probe 114)" },
+    { id = "ime_stop_only", config = "pc98", when = "after_build", replace = "sys/hal/input/kbd_merge.c", old = "(result->compat_sc != KEY_STOP && !(result->kind == KM_CHAR && result->sym == 3))", new = "(result->compat_sc != KEY_STOP)", fail = "mismatch (probe 114)" },
+    { id = "ime_fallthrough", config = "pc98", when = "after_build", replace = "sys/hal/input/kbd_merge.c", old = "suppressed[key->src - 1][key->keycode >> 3] |= 1u << (key->keycode & 7);\n    return 1;", new = "suppressed[key->src - 1][key->keycode >> 3] |= 1u << (key->keycode & 7);\n    return 0;", fail = "mismatch (probe 114)" },
+]
+
+[[check]]
+id = "input_exec_command"
+spec = { path = "docs/decisions/INPUT_E_DESIGN.md", section = "小段と受入（各段は登録・試験・所有宣言込みで差分は原則 ≤350 行、INPUT_HAL_DESIGN §10.4 の上限は各 ≤380 行）" }
+subsystem = "input"
+level = "L1"
+sources = ["tools/serialfs_host.py", "sys/kern/kstring.c", "sys/fs/fat/fatfs_vfs.c", "sys/fs/isofs/iso9660.c", "sdk/kapi.json", "sys/kapi/kapi_generated.c", "userland/lib/rt/ls.c", "sys/input/input_context.c", "sys/input/input_delivery.c", "sys/input/input_interrupt.c", "sys/fs/ext2/ext2_dir.c", "sys/fs/ext2/ext2_vfs.c", "sys/fs/vfs.c", "sys/kern/exec/ring3_ls.c", "sys/hal/input/legacy_ring.c", "userland/shell/ui.c", "userland/shell/rshell.c", "tests/support/fixtures/input_policy/list_scan.c", "tests/support/fixtures/input_policy/stop_prompt.c", "tests/support/fixtures/input_policy/transfer.c", "sys/platform/pc98/input/kbd.c", "sys/kern/exec/exec_abort.inc", "tests/support/fixtures/input_policy/pc98_stop.c", "userland/shell/cmd_output.h", "userland/shell/hwb_exec.c", "userland/shell/hwb_parse.c", "userland/shell/hwb_probe.c", "userland/shell/hwb_log.c", "userland/shell/cmd_dir.c", "userland/shell/cmd_file.c", "userland/shell/cmd_hdprep.c", "userland/shell/cmd_hw.c", "userland/shell/sh_policy.inc", "tests/support/fixtures/input_policy/command.c", "tests/input/input_shell_policy.py"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "ls は中断後に FAT・ISO9660・ext2 の項目や明示パスを表示しない。転送は既存宛先へ直接書き、新規名だけを失敗時に回収する。FAT・SerialFS の別名は書く前に断り、SerialFS の切れたリンクは作成した実体だけを回収し、別 FS の mv は検証成功と中断確認まで元を残す。HW の CTRL+STOP 後に先打ちと cho ok で echo の出力を得る"
+limits = "PC-98 の配送、HW 印、cooked リング、シェル行編集と ext2 の走査を実行。ブロック媒体・マウント・入力注入・時計・画面は試験提供者。実機 IRQ は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "ex_drop_scan_probe", config = "pc98", when = "after_build", replace = "sys/fs/vfs.c", old = "return ops->list_dir(fs_ctx, rel_path, cb, ctx, stop);", new = "return ops->list_dir(fs_ctx, rel_path, cb, ctx, 0);", fail = "builtin interrupt mismatch" },
+    { id = "ex_scan_next_block", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_dir.c", old = "        if (stop && stop()) return EXT2_ERR_IO;\n        /*", new = "        /*", fail = "builtin interrupt mismatch" },
+    { id = "ex_scan_next_path", config = "pc98", when = "after_build", replace = "userland/shell/cmd_dir.c", old = "i < argc && !exec_cmd_interrupted();", new = "i < argc;", fail = "builtin interrupt mismatch" },
+    { id = "ex_remove_existing", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "if (!new_dst) return -1;", new = "(void)new_dst;", fail = "builtin interrupt mismatch" },
+    { id = "ex_follow_dest", config = "pc98", when = "after_build", replace = "tools/serialfs_host.py", old = "if follow_target:", new = "if False:", fail = "dangling destination" },
+    { id = "ex_unlink_alias", config = "pc98", when = "after_build", replace = "tools/serialfs_host.py", old = "os.unlink(path)\n        self.created_target = None", new = "os.unlink(self.resolve_write(wire))\n        self.created_target = None", fail = "dangling rollback" },
+    { id = "ex_serial_alias", config = "pc98", when = "after_build", replace = "tools/serialfs_host.py", old = "same = os.path.samestat(a, b)", new = "same = first == second", fail = "serial alias identity" },
+    { id = "ex_fat_case", config = "pc98", when = "after_build", replace = "sys/fs/vfs.c", old = "if (ops->name_fold) {", new = "if (0) {", fail = "builtin interrupt mismatch" },
+    { id = "ex_print_fat", config = "pc98", when = "after_build", replace = "sys/fs/fat/fatfs_vfs.c", old = "if (stop && stop()) { rc = VFS_ERR_IO; break; }\n        cb", new = "cb", fail = "builtin interrupt mismatch" },
+    { id = "ex_print_iso", config = "pc98", when = "after_build", replace = "sys/fs/isofs/iso9660.c", old = "if (stop && stop()) return VFS_ERR_IO;\n            cb", new = "cb", fail = "builtin interrupt mismatch" },
+    { id = "ex_print_kind", config = "pc98", when = "after_build", replace = "userland/shell/cmd_dir.c", old = "if (exec_cmd_interrupted()) break;\n            if (kind", new = "if (kind", fail = "builtin interrupt mismatch" },
+    { id = "ex_print_size", config = "pc98", when = "after_build", replace = "userland/shell/cmd_dir.c", old = "if (exec_cmd_interrupted()) break;\n                    format_size", new = "format_size", fail = "builtin interrupt mismatch" },
+    { id = "ex_open_leak", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "g_api->sys_close(fd_in);\n        goto discard;", new = "g_api->sys_close(fd_in);\n        return -1;", fail = "builtin interrupt mismatch" },
+    { id = "ex_print_interrupted", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_vfs.c", old = "if (lc->stop && lc->stop()) return;", new = "(void)0;", fail = "builtin interrupt mismatch" },
+    { id = "ex_unlink_link_name", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "rc = g_api->sys_unlink_target(dst);", new = "rc = g_api->sys_unlink(dst);", fail = "builtin interrupt mismatch" },
+    { id = "ex_keep_partial", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "rc = g_api->sys_unlink_target(dst);", new = "rc = 0;", fail = "builtin interrupt mismatch" },
+    { id = "ex_copy_close", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "if (rc || exec_cmd_interrupted())", new = "if (rc)", fail = "builtin interrupt mismatch" },
+    { id = "ex_move_unlink", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "if (exec_cmd_interrupted() || !verified)", new = "if (!verified)", fail = "builtin interrupt mismatch" },
+    { id = "ex_move_after_publish", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = 'do_copy_file("mv", src, dpath, NULL) != 0 || exec_cmd_interrupted()', new = 'do_copy_file("mv", src, dpath, NULL) != 0', fail = "builtin interrupt mismatch" },
+    { id = "ex_move_bad_size", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "copy.st_size == copied", new = "1", fail = "builtin interrupt mismatch" },
+    { id = "ex_stop_eats_key", config = "pc98", when = "after_build", replace = "sys/platform/pc98/input/kbd.c", old = "kbd_stop_suppressed)) ring3_abort_request();", new = "kbd_stop_suppressed)) { (void)legacy_cooked_take(); ring3_abort_request(); }", fail = "builtin interrupt mismatch" },
+    { id = "ex_omit_output", config = "pc98", when = "after_build", replace = "userland/shell/cmd_dir.c", old = "    if (exec_cmd_interrupted()) return;", new = "    (void)0;", fail = "builtin interrupt mismatch" },
+    { id = "ex_omit_copy", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "if (exec_cmd_interrupted()) { rc = -1; break; }", new = "(void)0;", fail = "builtin interrupt mismatch" },
+    { id = "ex_omit_wait", config = "pc98", when = "after_build", replace = "userland/shell/cmd_hdprep.c", old = "if (exec_cmd_interrupted()) return 0;", new = "(void)0;", fail = "builtin interrupt mismatch" },
+    { id = "ex_skip_rescue", config = "pc98", when = "after_build", replace = "sys/platform/pc98/input/kbd.c", old = "if (scancode == KEY_STOP && input_key_pressed(KEY_CTRL)", new = "if (0 && input_key_pressed(KEY_CTRL)", fail = "builtin interrupt mismatch" },
+    { id = "ex_skip_stop_display", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_abort.inc", old = "(void)input_display_restore_capture(APP_ID_SHELL);", new = "(void)0;", fail = "builtin interrupt mismatch" },
+    { id = "ex_only_hw", config = "pc98", when = "after_build", replace = "userland/shell/cmd_hw.c", old = "*flag = req.value || interrupted;", new = "*flag = req.value;", fail = "builtin interrupt mismatch" },
+    { id = "ex_only_normal", config = "pc98", when = "after_build", replace = "userland/shell/cmd_hw.c", old = "*flag = req.value || interrupted;", new = "*flag = interrupted;", fail = "builtin interrupt mismatch" },
+    { id = "ex_short_circuit", config = "pc98", when = "after_build", replace = "userland/shell/cmd_hw.c", old = "int interrupted = exec_cmd_interrupted();", new = "int interrupted = !req.value && exec_cmd_interrupted();", fail = "builtin interrupt mismatch" },
+    { id = "ex_exit_shell", config = "pc98", when = "after_build", replace = "userland/shell/sh_policy.inc", old = "sh_exit_flag = 0;\n            status = SH_STATUS_ABORTED;", new = "sh_exit_flag = 1;\n            status = SH_STATUS_ABORTED;", fail = "builtin interrupt mismatch" },
+]
+
+[[check]]
+id = "input_exec_boundary"
+spec = { path = "docs/decisions/INPUT_E_DESIGN.md", section = "小段と受入（各段は登録・試験・所有宣言込みで差分は原則 ≤350 行、INPUT_HAL_DESIGN §10.4 の上限は各 ≤380 行）" }
+subsystem = "input"
+level = "L1"
+sources = ["sys/input/input_context.c", "sys/input/input_interrupt.c", "sys/kern/exec/exec_abort.inc", "sys/kern/exec/exec_finish.inc", "sys/kern/exec/appslot.c", "sys/arch/x86/input_interrupt.c", "sys/kapi/input_policy_provider.c", "tests/support/fixtures/input_policy/loader.c", "tests/support/fixtures/input_policy/loader.py"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "begin・end・delivery_set・子の終了直後の印、資源世代の再取得、待機解除と wrap の外の中断、先打ちと物理救済を観測"
+limits = "QEMU user で製品の loader と回収を実行。表示の機器を試験提供者に置換"
+gates = ["push", "main"]
+mutations = [
+    { id = "ex_keep_begin", config = "pc98", when = "after_build", replace = "sys/input/input_context.c", old = "discard_pending();\n    state->context = INPUT_CONTEXT_RUNNING;", new = "state->context = INPUT_CONTEXT_RUNNING;", fail = "foreground interrupt boundary mismatch" },
+    { id = "ex_keep_end", config = "pc98", when = "after_build", replace = "sys/input/input_context.c", old = "discard_pending();\n    state->command_gen = 0;", new = "state->command_gen = 0;", fail = "foreground interrupt boundary mismatch" },
+    { id = "ex_keep_delivery", config = "pc98", when = "after_build", replace = "sys/input/input_context.c", old = "if (discard_pending) discard_pending();\n        input_delivery_mode_change", new = "input_delivery_mode_change", fail = "foreground interrupt boundary mismatch" },
+    { id = "ex_keep_exit", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_finish.inc", old = "input_interrupt_exec_exit(id, exec_gen);", new = "(void)exec_gen;", fail = "foreground interrupt boundary mismatch" },
+    { id = "ex_clear_display_at_end", config = "pc98", when = "after_build", replace = "sys/kapi/input_policy_provider.c", old = "if (!rc && input_display_restore_drain() < 0)", new = "input_interrupt_init(); if (!rc && input_display_restore_drain() < 0)", fail = "foreground interrupt boundary mismatch" },
+    { id = "ex_lose_display", config = "pc98", when = "after_build", replace = "sys/kapi/input_policy_provider.c", old = "if (!rc && input_display_restore_drain() < 0) return OS32_ERR_BUSY;", new = "(void)rc;", fail = "foreground interrupt boundary mismatch" },
+    { id = "ex_owner_only", config = "pc98", when = "after_build", replace = "sys/kern/exec/appslot.c", old = "gfx_resource_gen != resource_gen)", new = "0)", fail = "foreground interrupt boundary mismatch" },
+    { id = "ex_stay_waiting", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_abort.inc", old = "return input_interrupt_pending_for(appslot_cur(), a->exec_gen, 0) ||", new = "return", fail = "foreground interrupt boundary mismatch" },
+    { id = "ex_kill_in_wrap", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_abort.inc", old = "g_cur_app && !ring3_in_syscall &&", new = "g_cur_app &&", fail = "foreground interrupt boundary mismatch" },
+    { id = "ex_skip_abort", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_abort.inc", old = "arch_input_child_interrupted(appslot_cur(), a->exec_gen))", new = "0)", fail = "foreground interrupt boundary mismatch" },
+    { id = "ex_lose_typeahead", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_finish.inc", old = "if (id == interrupted_child) interrupted_child = 0;", new = "if (id == interrupted_child) { interrupted_child = 0; input_discard_stop(); }", fail = "foreground interrupt boundary mismatch" },
+]

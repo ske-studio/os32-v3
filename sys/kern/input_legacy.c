@@ -32,7 +32,7 @@ static int legacy_read(int mode, int peek, int cancel, int *recheck)
     if (!peek && p->read_cooked) {
         enum InputReadStep step;
         do {
-            step = p->read_cooked(cancel, &key);
+            step = p->read_cooked(cancel, 1, &key);
         } while (step == IR_RECHECK && !cancel);
         if (step == IR_RECHECK) *recheck = 1;
         if (step != IR_KEY) return -1;

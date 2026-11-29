@@ -353,8 +353,10 @@
 #define KAPI_SLOT_KBD_POLICY_DELIVERY_SET 346
 #define KAPI_SLOT_KBD_POLICY_ACTION_READ 347
 #define KAPI_SLOT_KBD_POLICY_KEY_READ 348
+#define KAPI_SLOT_SYS_UNLINK_TARGET 349
+#define KAPI_SLOT_SYS_SAME_FILE 350
 
-#define KAPI_SLOT_COUNT 349
+#define KAPI_SLOT_COUNT 351
 #define KAPI_FUNC_CAPACITY 384
 #define KAPI_DATA_FIELDS_OFF 0x608
 #define OS32_KAPI_LAYOUT_STAMP() __asm__(".pushsection .os32_kapi_layout,\"\",@progbits\n\t.p2align 2\n\t.long 0x608\n\t.popsection")

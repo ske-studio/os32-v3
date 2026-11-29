@@ -16,6 +16,7 @@
 /* ======================================================================== */
 
 #include "shell.h"
+#include "cmd_output.h"
 #include "sys/include/pci_decode_contract.h"   /* PROGRAM_FLAGS の -I. で引く */
 #include "pci_verbose.h"          /* `lspci -v` の行づくり (純粋関数) */
 
@@ -243,6 +244,7 @@ static int cmd_lspci_verbose(int argc, char **argv)
     }
 
     for (i = 0; i < n; i++) {
+        if (exec_cmd_interrupted()) return SH_STATUS_ABORTED;
         if (g_api->pci_get((u32)i, &d) != 0) continue;
         if (i > 0) g_api->kprintf(ATTR_WHITE, "%s", "\n");
         lspci_verbose_one((u32)d.bus, (u32)d.dev, (u32)d.fn);
@@ -278,6 +280,7 @@ static int cmd_lspci(int argc, char **argv)
     }
 
     for (i = 0; i < n; i++) {
+        if (exec_cmd_interrupted()) return SH_STATUS_ABORTED;
         const char *vn;
 
         if (g_api->pci_get((u32)i, &d) != 0) continue;
@@ -352,6 +355,7 @@ static int cmd_pcidump(int argc, char **argv)
 
     g_api->kprintf(ATTR_CYAN, "pcidump %u:%u.%u\n", (u32)bus, (u32)dev, (u32)fn);
     for (off = 0; off < PCI_CFG_SPACE_SIZE; off += 16) {
+        if (exec_cmd_interrupted()) return SH_STATUS_ABORTED;
         int k;
         g_api->kprintf(ATTR_WHITE, "%02x:", (u32)off);
         for (k = 0; k < 16; k += 4) {

@@ -14,3 +14,5 @@ C_ARCH += sys/arch/x86/kernel/kapi_call.c sys/arch/x86/kernel/syscall_entry.c
 C_ARCH_NEW += sys/arch/x86/kernel/kapi_call.c sys/arch/x86/kernel/syscall_entry.c
 
 C_ARCH += sys/arch/x86/kernel/syscall_code.c
+C_ARCH += sys/arch/x86/input_interrupt.c
+C_ARCH_NEW += sys/arch/x86/input_interrupt.c

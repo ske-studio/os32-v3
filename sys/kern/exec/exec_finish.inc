@@ -168,7 +168,8 @@ static void exec_notify_owned(int id, int kind, u32 exec_gen)
      * サーフェス・タイマ・スロットを回収する。畳む 3 経路すべてが
      * ここを通るので、WM は 1 か所で回収できる。 */
     ikm_policy_owner_exit(id, exec_gen);
-    if (kind == EXEC_KIND_ABORTED) input_discard_stop();
+    if (id == interrupted_child) interrupted_child = 0;
+    else if (kind == EXEC_KIND_ABORTED) input_discard_stop();
     av_focus_exec_leave(id, res_owner_get());
     exec_ime_owner_exit(id);
     exec_gui_owner_exit(id, kind);

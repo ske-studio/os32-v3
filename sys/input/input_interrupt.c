@@ -52,8 +52,23 @@ int input_interrupt_capture(const KbdPolicySnapshot *destination, u32 reason)
         interrupt_pending.command_gen = destination->command_gen;
         interrupt_pending.reason = reason;
     }
+    (void)input_display_restore_capture(destination->owner);
     irq_restore(irq);
     return 0;
+}
+
+/* Explicit waits can unwind their own resources before the consumer takes
+ * the request. Keep the execution identity and foreground check atomic. */
+int input_interrupt_pending_for(u32 owner, u32 gen, int builtin)
+{
+    unsigned irq = irq_save();
+    KbdPolicySnapshot now;
+    int pending = interrupt_pending.owner == owner && owner &&
+        !input_context_snapshot(&now) && now.owner == owner && now.exec_gen == gen &&
+        now.context == INPUT_CONTEXT_RUNNING && !!now.command_gen == builtin &&
+        interrupt_pending.exec_gen == gen && interrupt_pending.command_gen == now.command_gen;
+    irq_restore(irq);
+    return pending;
 }
 
 int input_interrupt_take(const KbdPolicySnapshot *current, u32 *reason)
@@ -63,7 +78,10 @@ int input_interrupt_take(const KbdPolicySnapshot *current, u32 *reason)
         irq_restore(irq);
         return -1;
     }
-    int matches = interrupt_pending.owner == current->owner &&
+    KbdPolicySnapshot now;
+    int matches = !input_context_snapshot(&now) && now.owner == current->owner &&
+                  now.exec_gen == current->exec_gen && now.command_gen == current->command_gen &&
+                  interrupt_pending.owner == current->owner &&
                   interrupt_pending.exec_gen == current->exec_gen &&
                   interrupt_pending.command_gen == current->command_gen;
     if (matches) *reason = interrupt_pending.reason;

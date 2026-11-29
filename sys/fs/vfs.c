@@ -714,13 +714,13 @@ int vfs_dir_needs_metadata(vfs_dir_cb cb, void *ctx)
 }
 
 int vfs_ls_window(const char *path, u32 skip, u32 metadata_count,
-                  vfs_dir_cb cb, void *ctx)
+                  vfs_dir_cb cb, void *ctx, int (*stop)(void))
 {
     struct vfs_ls_window_ctx w = { skip, metadata_count, cb, ctx };
-    return vfs_ls(path, vfs_ls_window_cb, &w);
+    return vfs_ls(path, vfs_ls_window_cb, &w, stop);
 }
 
-int vfs_ls(const char *path, vfs_dir_cb cb, void *ctx)
+int vfs_ls(const char *path, vfs_dir_cb cb, void *ctx, int (*stop)(void))
 {
     char resolved[VFS_MAX_PATH], rel_path[VFS_MAX_PATH];
     void *fs_ctx;
@@ -731,7 +731,7 @@ int vfs_ls(const char *path, vfs_dir_cb cb, void *ctx)
     if (!ops || !ops->list_dir) return VFS_ERR_NOMOUNT;
     rc = vfs_resource_prepare(ops, fs_ctx);
     if (rc != VFS_OK) return rc;
-    return ops->list_dir(fs_ctx, rel_path, cb, ctx);
+    return ops->list_dir(fs_ctx, rel_path, cb, ctx, stop);
 }
 
 int vfs_read(const char *path, void *buf, u32 max_size)
@@ -781,7 +781,7 @@ static int vfs_target_ino(VfsOps *ops, void *fs_ctx, const char *rel,
     return VFS_OK;
 }
 
-int vfs_rm(const char *path)
+static int vfs_rm_impl(const char *path, int follow)
 {
     char resolved[VFS_MAX_PATH], rel_path[VFS_MAX_PATH];
     void *fs_ctx;
@@ -804,11 +804,22 @@ int vfs_rm(const char *path)
      * 開き直しでは続けられない) */
     if (vfs_fd_pinned_busy(fs_ctx, has_ino, ino, rel_path)) return VFS_ERR_BUSY;
 
-    rc = ops->unlink(fs_ctx, rel_path);
+    rc = follow && ops->unlink_target ? ops->unlink_target(fs_ctx, rel_path) :
+                                       ops->unlink(fs_ctx, rel_path);
     /* **成否を問わず**印を付ける (票 v3 の 2 / Codex A-R2-2)。名前を消した後の
      * 失敗でも旧実体は解放されうる。余分に STALE にするほうへ倒す。 */
     if (has_ino) vfs_fd_invalidate_ino(fs_ctx, ino);
     return rc;
+}
+
+int vfs_rm(const char *path)
+{
+    return vfs_rm_impl(path, 0);
+}
+
+int vfs_rm_target(const char *path)
+{
+    return vfs_rm_impl(path, 1);
 }
 
 int vfs_rename(const char *oldpath, const char *newpath)
@@ -965,6 +976,46 @@ u32 vfs_path_dev(const char *path)
     return vfs_dev_of_resolved(resolved);
 }
 
+/* Compare the names in their owning filesystem, before any destructive open. */
+int vfs_same_file(const char *first, const char *second)
+{
+    char a[VFS_MAX_PATH], b[VFS_MAX_PATH];
+    char ra[VFS_MAX_PATH], rb[VFS_MAX_PATH];
+    void *ca, *cb;
+    OS32_Stat sa, sb;
+    int rc = vfs_resolve_path(first, a, sizeof(a));
+    if (rc != VFS_OK) return rc;
+    rc = vfs_resolve_path(second, b, sizeof(b));
+    if (rc != VFS_OK) return rc;
+    if (!kstrcmp(a, b)) return 1;
+
+    VfsOps *ops = vfs_route(a, ra, sizeof(ra), &ca);
+    VfsOps *other = vfs_route(b, rb, sizeof(rb), &cb);
+    if (!ops || !other) return VFS_ERR_NOMOUNT;
+    if (ops != other || vfs_dev_of_resolved(a) != vfs_dev_of_resolved(b)) return 0;
+    if (ops->stat) {
+        rc = vfs_stat(a, &sa);
+        if (rc == VFS_ERR_NOTFOUND) return 0;
+        if (rc != VFS_OK) return rc;
+        rc = vfs_stat(b, &sb);
+        if (rc == VFS_ERR_NOTFOUND) return 0;
+        if (rc != VFS_OK) return rc;
+        if (sa.st_ino && sb.st_ino)
+            return sa.st_dev == sb.st_dev && sa.st_ino == sb.st_ino;
+    }
+    if (ops->same_file)
+        return ops->same_file(ca, ra, rb);
+    for (int i = 0; ; ++i) {
+        u8 left = ra[i], right = rb[i];
+        if (ops->name_fold) {
+            left = ops->name_fold(left);
+            right = ops->name_fold(right);
+        }
+        if (left != right) return 0;
+        if (!left) return 1;
+    }
+}
+
 /* マウントルート ("/") の stat 合成。FatFs の f_stat はルートに
  * FR_INVALID_NAME を返すなど、FS ドライバはルートを stat できないことがある */
 static void vfs_synth_root_stat(OS32_Stat *buf)
@@ -1089,7 +1140,7 @@ int vfs_path_kind(const char *path)
      * ディレクトリでも成功するので、ここで落とすとファイルに化ける。
      * 次へ進むのは「ディレクトリではない」と分かったときだけ。 */
     if (ops->list_dir) {
-        rc = ops->list_dir(fs_ctx, rel_path, vfs_kind_probe_cb, (void *)0);
+        rc = ops->list_dir(fs_ctx, rel_path, vfs_kind_probe_cb, (void *)0, 0);
         if (rc == VFS_OK) return VFS_KIND_DIR;
         if (rc != VFS_ERR_NOTDIR && rc != VFS_ERR_NOTFOUND) return rc;
     }

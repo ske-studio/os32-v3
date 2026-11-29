@@ -1,5 +1,6 @@
 /* Shared CUI/GUI terminal entry for Trident diagnostics. */
 #include "shell.h"
+#include "cmd_output.h"
 #include "sys/include/tri_command_contract.h"
 
 /* kdebug_call became available at this KAPI version (cmd_gf2.c). */

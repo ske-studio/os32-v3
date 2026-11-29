@@ -1,6 +1,6 @@
 {
   "generations": {"os32x_format": 5, "kapi_abi": 2, "memory_layout": 4, "shlib_protocol": 2},
-  "version": 92,
+  "version": 93,
   "func_capacity": 384,
   "crt_kapi_symbol": "os32_kapi_v89",
   "data_fields": [
@@ -174,7 +174,7 @@
         "void *cb",
         "void *ctx"
       ],
-      "body": "if (ring3_call_from_user()) { ring3_fault_kill(); return OS32_ERR_INVAL; }\nreturn vfs_ls(path, (vfs_dir_cb)cb, ctx);"
+      "body": "if (ring3_call_from_user()) { ring3_fault_kill(); return OS32_ERR_INVAL; }\nreturn vfs_ls(path, (vfs_dir_cb)cb, ctx, exec_builtin_interrupt_pending);"
     },
     {
       "name": "kmalloc_total",
@@ -2105,6 +2105,8 @@
     {"name": "kbd_policy_command_end", "target": "input_provider_command_end", "ret": "int", "args": []},
     {"name": "kbd_policy_delivery_set", "target": "input_provider_delivery_set", "ret": "int", "args": ["u32 mode"]},
     {"name": "kbd_policy_action_read", "target": "input_provider_action_read", "ret": "int", "args": ["KbdPolicyAction *out", "u32 max"], "out": [{"arg": "out", "len": "max", "unit": "sizeof(KbdPolicyAction)"}], "invalid_length": "max > KBD_POLICY_READ_MAX || (max && (!out || ((u32)out & 3u) || (u32)out > U32_MAX - (max * sizeof(KbdPolicyAction) - 1u)))"},
-    {"name": "kbd_policy_key_read", "target": "input_provider_key_read", "ret": "int", "args": ["KbdPolicyKey *out", "u32 max"], "out": [{"arg": "out", "len": "max", "unit": "sizeof(KbdPolicyKey)"}], "invalid_length": "max > KBD_POLICY_READ_MAX || (max && (!out || ((u32)out & 3u) || (u32)out > U32_MAX - (max * sizeof(KbdPolicyKey) - 1u)))"}
+    {"name": "kbd_policy_key_read", "target": "input_provider_key_read", "ret": "int", "args": ["KbdPolicyKey *out", "u32 max"], "out": [{"arg": "out", "len": "max", "unit": "sizeof(KbdPolicyKey)"}], "invalid_length": "max > KBD_POLICY_READ_MAX || (max && (!out || ((u32)out & 3u) || (u32)out > U32_MAX - (max * sizeof(KbdPolicyKey) - 1u)))"},
+    {"name": "sys_unlink_target", "target": "vfs_rm_target", "ret": "int", "args": ["const char *path"]},
+    {"name": "sys_same_file", "target": "vfs_same_file", "ret": "int", "args": ["const char *first", "const char *second"]}
   ]
 }

@@ -62,14 +62,21 @@ int input_provider_command_begin(void)
 {
     PolicyCaller caller;
     int rc = current_caller(&caller);
-    return rc ? rc : input_context_owner_begin(caller.owner, caller.gen);
+    if (rc) return rc;
+    unsigned flags;
+    if (input_display_restore_lock(&flags)) return OS32_ERR_BUSY;
+    rc = input_context_owner_begin(caller.owner, caller.gen);
+    irq_restore(flags);
+    return rc;
 }
 
 int input_provider_command_end(void)
 {
     PolicyCaller caller;
     int rc = current_caller(&caller);
-    return rc ? rc : input_context_owner_end(caller.owner, caller.gen);
+    if (!rc) rc = input_context_owner_end(caller.owner, caller.gen);
+    if (!rc && input_display_restore_drain() < 0) return OS32_ERR_BUSY;
+    return rc;
 }
 
 int input_provider_delivery_set(u32 mode)
@@ -92,6 +99,7 @@ int input_provider_action_read(KbdPolicyAction *out, u32 max)
 {
     PolicyCaller caller;
     int rc = current_caller(&caller);
+    if (!rc && caller.owner != (u32)appslot_cur()) return OS32_ERR_BUSY;
     return rc ? rc : ikm_policy_action_read(caller.owner, caller.gen, out, max);
 }
 

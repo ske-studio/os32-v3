@@ -1,5 +1,6 @@
 /* LAN_OPERATOR_DESIGN §§2–3, X10. Called by the foreground at a line boundary. */
 #include "shell.h"
+#include "cmd_output.h"
 #include "../../sys/include/remote_control.h"
 #include "../../sys/include/con_sink.h"
 #include "../lib/host/libos32host.h"
@@ -92,7 +93,7 @@ static void trace_file(const char *path)
     int fd = g_api->sys_open(path, KAPI_O_RDONLY);
     if (fd < 0) return;
     int n;
-    while ((n = g_api->sys_read(fd, buf, sizeof(buf) - 1)) > 0) {
+    while (!exec_cmd_interrupted() && (n = g_api->sys_read(fd, buf, sizeof(buf) - 1)) > 0) {
         buf[n] = 0;
         g_api->kprintf(ATTR_WHITE, "%s", buf);
     }

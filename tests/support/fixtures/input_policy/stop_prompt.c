@@ -1,0 +1,49 @@
+/* Observe the line accepted by the product editor after the HW command returns. */
+#define execute_command stop_prompt_dispatch
+#include "ui.c"
+
+static void *landing[5];
+static int accepted;
+extern int legacy_cooked_take(void);
+extern void legacy_cooked_push(u16 entry);
+
+extern int run_echo(char *line);
+
+int stop_prompt_dispatch(const char *line)
+{
+    char copy[CMD_BUF_SIZE];
+    memcpy(copy, line, strlen(line) + 1);
+    accepted = run_echo(copy);
+    __builtin_longjmp(landing, 1);
+}
+
+static int next_key(void)
+{
+    int key = legacy_cooked_take();
+    if (key < 0) __builtin_longjmp(landing, 1);
+    return key;
+}
+extern int set_delivery(u32 mode);
+static int no_file(const char *path, int mode) { return OS32_ERR_NOTFOUND; }
+static int no_serial(u32 *mode, u32 *baud, u32 *fifo) { return OS32_ERR_NOSYS; }
+static const char *cwd(void) { return "/"; }
+const char *env_get(const char *name) { return "/"; }
+void script_source_profile(const char *path) { __builtin_trap(); }
+
+int stop_prompt(void)
+{
+    const char *tail = "cho ok\r";
+    while (*tail) legacy_cooked_push(*tail++);
+    KernelAPI saved = *g_api;
+    g_api->ime_getkey = next_key;
+    g_api->kbd_policy_delivery_set = set_delivery;
+    g_api->ime_trygetkey = next_key;
+    g_api->kbd_trygetkey = next_key;
+    g_api->sys_open = no_file;
+    g_api->sys_getcwd = cwd;
+    g_api->serial_get_status = no_serial;
+    accepted = 0;
+    if (!__builtin_setjmp(landing)) shell_run(0);
+    *g_api = saved;
+    return accepted && legacy_cooked_take() == -1;
+}

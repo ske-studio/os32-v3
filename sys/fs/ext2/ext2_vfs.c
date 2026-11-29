@@ -65,6 +65,7 @@ typedef struct {
     vfs_dir_cb  user_cb;
     void       *user_ctx;
     Ext2Ctx    *ec;
+    int (*stop)(void);
 } Ext2ListCtx;
 
 static void ext2_to_vfs_cb(const Ext2DirEntry *e, void *ctx)
@@ -87,6 +88,7 @@ static void ext2_to_vfs_cb(const Ext2DirEntry *e, void *ctx)
         ext2_get_size_ino(lc->ec, e->inode, &ve.size);
     }
 
+    if (lc->stop && lc->stop()) return;
     lc->user_cb(&ve, lc->user_ctx);
 }
 
@@ -115,7 +117,7 @@ static int ext2_to_vfs_err(int rc)
     }
 }
 
-static int ext2_vfs_list(void *ctx, const char *path, vfs_dir_cb cb, void *user_ctx)
+static int ext2_vfs_list(void *ctx, const char *path, vfs_dir_cb cb, void *user_ctx, int (*stop)(void))
 {
     Ext2Ctx *ec = (Ext2Ctx *)ctx;
     u32 ino;
@@ -128,7 +130,8 @@ static int ext2_vfs_list(void *ctx, const char *path, vfs_dir_cb cb, void *user_
     lc.user_cb = cb;
     lc.user_ctx = user_ctx;
     lc.ec = ec;
-    return ext2_to_vfs_err(ext2_list_dir(ec, ino, ext2_to_vfs_cb, &lc));
+    lc.stop = stop;
+    return ext2_to_vfs_err(ext2_list_dir(ec, ino, ext2_to_vfs_cb, &lc, stop));
 }
 
 static int ext2_vfs_read(void *ctx, const char *path, void *buf, u32 max_size)
@@ -511,7 +514,7 @@ static VfsOps ext2_ops = {
     0,                          /* name_fold なし = 名前はバイトで区別する */
     &ext2_sqlite_ops,
     0, /* resource_check */
-    0  /* resource_refresh */
+    .resource_refresh = 0
 };
 
 

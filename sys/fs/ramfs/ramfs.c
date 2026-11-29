@@ -141,12 +141,13 @@ static int ramfs_write_stream(void *ctx, const char *path, const void *buf, u32 
     return write_bytes(ctx, file, buf, size, offset);
 }
 
-static int ramfs_list(void *ctx, const char *path, vfs_dir_cb cb, void *user)
+static int ramfs_list(void *ctx, const char *path, vfs_dir_cb cb, void *user, int (*stop)(void))
 {
     RamFs *fs = ctx;
     u32 i;
     if (kstrcmp(path, "/") != 0) return VFS_ERR_NOTDIR;
     for (i = 0; i < fs->count; i++) {
+        if (stop && stop()) return VFS_ERR_IO;
         VfsDirEntry entry;
         kmemset(&entry, 0, sizeof(entry));
         kstrncpy(entry.name, fs->files[i].name, sizeof(entry.name));

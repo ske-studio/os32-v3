@@ -58,6 +58,7 @@
 #define SFS_OFF_SID 4
 #define SFS_OFF_SEQ 8
 #define SFS_OFF_LEN 10
+#define SFS_STAT_FOLLOW_TARGET 1   /* optional request byte after path */
 #define SFS_STAT_RSP_LEN 9
 #define SFS_STAT_MTIME_OFF 5
 #define SFS_LIST_REQ_COOKIE_LEN 4
@@ -89,6 +90,8 @@
 #define SFS_T_RMDIR        0x15    /* path */
 #define SFS_T_UNLINK       0x16    /* path */
 #define SFS_T_RENAME       0x17    /* old path, new path */
+#define SFS_T_UNLINK_TARGET 0x18   /* unlink resolved target */
+#define SFS_T_SAME_FILE    0x19    /* two paths; response: one boolean byte */
 #define SFS_T_LOG          0x20    /* 片道 (ゲスト → ホスト): 溜めた出力の断片 */
 #define SFS_T_EXIT         0x21    /* 片道: code i32, dropped u32, flags u32 */
 #define SFS_T_DUMP         0x22    /* 片道 (LAN): kdebug peek。addr u32 + data、番号は通し番号 */

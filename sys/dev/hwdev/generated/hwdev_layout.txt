@@ -1214,8 +1214,8 @@ offset	KernelAPI.io_policy_set	1184
 member_size	KernelAPI.io_policy_set	4
 offset	KernelAPI.io_pump	1196
 member_size	KernelAPI.io_pump	4
-offset	KernelAPI.kapi_reserved	1404
-member_size	KernelAPI.kapi_reserved	140
+offset	KernelAPI.kapi_reserved	1412
+member_size	KernelAPI.kapi_reserved	132
 offset	KernelAPI.kbd_diag	924
 member_size	KernelAPI.kbd_diag	4
 offset	KernelAPI.kbd_diag_log	960
@@ -1534,6 +1534,8 @@ offset	KernelAPI.sys_reset_redirect	440
 member_size	KernelAPI.sys_reset_redirect	4
 offset	KernelAPI.sys_rmdir	136
 member_size	KernelAPI.sys_rmdir	4
+offset	KernelAPI.sys_same_file	1408
+member_size	KernelAPI.sys_same_file	4
 offset	KernelAPI.sys_set_mtime	860
 member_size	KernelAPI.sys_set_mtime	4
 offset	KernelAPI.sys_shm_alloc	396
@@ -1556,6 +1558,8 @@ offset	KernelAPI.sys_umount_checked	936
 member_size	KernelAPI.sys_umount_checked	4
 offset	KernelAPI.sys_unlink	44
 member_size	KernelAPI.sys_unlink	4
+offset	KernelAPI.sys_unlink_target	1404
+member_size	KernelAPI.sys_unlink_target	4
 offset	KernelAPI.sys_ver_info	1024
 member_size	KernelAPI.sys_ver_info	4
 offset	KernelAPI.sys_write	312
