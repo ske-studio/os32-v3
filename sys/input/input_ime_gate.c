@@ -124,6 +124,13 @@ int input_ime_action_take(const KbdPolicySnapshot *now, u32 popped, u32 *action)
 }
 
 void input_ime_action_flush(void) { count = 0; }
+/* Table publication holds IRQ exclusion. Keep the live composition snapshot. */
+void input_ime_policy_reset(void)
+{
+    input_ime_action_flush();
+    cancel_owner = cancel_exec_gen = 0;
+}
+
 u32 input_ime_action_dropped(void) { return dropped; }
 
 

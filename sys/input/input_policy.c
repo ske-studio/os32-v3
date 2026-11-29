@@ -401,6 +401,9 @@ static int publish(const PolicyTable *table, u32 owner, u32 gen)
     if (owner && !saved_valid) { /* W3_SAVE_ONCE */
         saved = active; saved_owner = owner; saved_gen = gen; saved_valid = 1;
     }
+#if OS32_HOOK_IME
+    input_ime_policy_reset();
+#endif
     active = table;
     input_delivery_flush();
     bump();
@@ -463,6 +466,9 @@ void ikm_policy_owner_exit(u32 owner, u32 gen)
 {
     unsigned flags = irq_save();
     if (saved_valid && owner == saved_owner && gen == saved_gen) {
+#if OS32_HOOK_IME
+        input_ime_policy_reset();
+#endif
         active = saved; /* W3_RESTORE */
         input_delivery_flush();
         saved = 0; saved_valid = 0;

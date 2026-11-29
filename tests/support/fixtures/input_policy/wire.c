@@ -310,6 +310,33 @@ static int hid_tap(u8 usage)
     return input_capture_key(&key);
 }
 
+enum { PENDING_ON = 1, PENDING_OFF = 2, PENDING_CANCEL = 4 };
+
+static int reset_case(unsigned pending, int terminal, int chars, const KbdPolicySnapshot *dst)
+{
+    KbdPolicyAction event;
+    int key;
+    applied_ime = 0;
+    if ((chars && hid_tap(4)) ||
+        ((pending & PENDING_ON) && hid_tap(0x90)) ||
+        ((pending & PENDING_OFF) && hid_tap(0x91)) ||
+        ((pending & PENDING_CANCEL) && hid_tap(0x48)) ||
+        (chars && hid_tap(5)) || (terminal && hid_tap(0x29))) return 1;
+    if (!!input_ime_cancel_pending() != !!(pending & PENDING_CANCEL) ||
+        api.kbd_policy_reset() || api.kbd_policy_action_read(&event, 1)) return 1;
+    if (chars && !terminal &&
+        (fep_read_try(&key) != IR_KEY || (key & 255) != 'a' ||
+         fep_read_try(&key) != IR_KEY || (key & 255) != 'b')) return 1;
+    if (fep_read_try(&key) != IR_EMPTY || applied_ime) return 1;
+
+    /* The live composition still accepts a new STOP exactly once. */
+    if (hid_tap(0x48) || fep_read_try(&key) != IR_RECHECK ||
+        input_ime_cancel_take(dst) || input_ime_cancel_take(dst) == 0) return 1;
+    return hid_tap(0x91) || fep_read_try(&key) != IR_RECHECK || applied_ime != INPUT_IME_OFF ||
+           hid_tap(0x90) || fep_read_try(&key) != IR_RECHECK || applied_ime != INPUT_IME_ON ||
+           fep_read_try(&key) != IR_EMPTY;
+}
+
 static int reset_pending_ime(void)
 {
     static const struct InputLegacyProvider provider = {
@@ -317,18 +344,21 @@ static int reset_pending_ime(void)
         .read_cooked = input_read_cooked, .try_key = legacy_cooked_take
     };
     int key;
-    KbdPolicyAction event;
+    KbdPolicySnapshot dst;
     input_legacy_register(&provider);
     if (km_source_bind(2, 1, KM_MAP_HID) ||
         api.kbd_policy_context_set(INPUT_CONTEXT_LINE_EDIT, INPUT_CONTEXT_ICANON | INPUT_CONTEXT_ISIG) ||
-        api.kbd_policy_delivery_set(KBD_POLICY_DELIVERY_ACTION)) return 1;
-    /* A, LANG1, B and Escape arrive before the first read. */
-    if (hid_tap(4) || hid_tap(0x90) || hid_tap(5) || hid_tap(0x29) ||
-        api.kbd_policy_reset() || api.kbd_policy_action_read(&event, 1) ||
-        fep_read_try(&key) != IR_EMPTY || applied_ime) return 1;
-    if (hid_tap(0x91) || fep_read_try(&key) != IR_RECHECK || applied_ime != INPUT_IME_OFF ||
-        hid_tap(0x90) || fep_read_try(&key) != IR_RECHECK || applied_ime != INPUT_IME_ON ||
-        fep_read_try(&key) != IR_EMPTY) return 1;
+        api.kbd_policy_delivery_set(KBD_POLICY_DELIVERY_ACTION) || input_context_snapshot(&dst)) return 1;
+    kbd_policy_ime_state(1, dst.owner, dst.command_gen);
+    for (unsigned pending = 0; pending < 8; ++pending)
+        for (int terminal = 0; terminal <= 1; ++terminal)
+            for (int chars = 0; chars <= 1; ++chars)
+                if (reset_case(pending, terminal, chars, &dst)) return 1;
+    kbd_policy_ime_state(0, 0, 0);
+    /* Discarding cooked outside policy publication also frees stale positions. */
+    if (hid_tap(4) || hid_tap(0x90) || hid_tap(5)) return 1;
+    legacy_cooked_flush();
+    if (hid_tap(0x91) || fep_read_try(&key) != IR_RECHECK || applied_ime != INPUT_IME_OFF) return 1;
     km_source_unbind(2, 1);
     input_legacy_register(0);
     return api.kbd_policy_delivery_set(KBD_POLICY_DELIVERY_BYTE) ||
