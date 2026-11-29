@@ -233,9 +233,103 @@ impl Part {
     }
 }
 
-fn line_notes(line: &[u8], output: &mut Writer, part: &mut Part, song: &mut Song) -> Result<bool, usize> {
-    let mut at = line.iter().position(|&b| text_byte(b) == b' ').unwrap_or(line.len());
-    let mut any = false;
+// Physical source locations stay separate from the original BASIC record offsets.
+#[derive(Clone, Copy)]
+struct Lines<'a> {
+    rest: Option<&'a [u8]>,
+    physical: u32,
+    column: usize,
+    address: usize,
+    number: u16,
+}
+
+struct Line<'a> {
+    text: &'a [u8],
+    physical: u32,
+    column: usize,
+    address: usize,
+    header: [u8; 7],
+}
+
+fn end_of_line(input: &[u8]) -> (usize, usize) {
+    let end = input.iter().position(|&b| matches!(b, b'\r' | b'\n')).unwrap_or(input.len());
+    let size = if input[end..].starts_with(b"\r\n") { 2 } else { usize::from(end < input.len()) };
+    (end, size)
+}
+
+impl<'a> Lines<'a> {
+    fn new(source: &'a [u8]) -> Self {
+        Self { rest: Some(source), physical: 1, column: 0, address: 1, number: 1 }
+    }
+
+    fn next(&mut self) -> Option<Line<'a>> {
+        let mut input = self.rest.take()?;
+        // GetTextLine scans from an initial digit to the next apostrophe or EOF,
+        // even across physical line endings.
+        if input.first().is_some_and(u8::is_ascii_digit) {
+            let prefix = input.iter().position(|&b| b == b'\'').map_or(input.len(), |n| n + 1);
+            let mut skipped = &input[..prefix];
+            while !skipped.is_empty() {
+                let (end, size) = end_of_line(skipped);
+                self.column += end;
+                if size != 0 { self.physical += 1; self.column = 0; }
+                skipped = &skipped[end + size..];
+            }
+            input = &input[prefix..];
+        }
+        let (end, size) = end_of_line(input);
+        let raw = &input[..end];
+        // StoreBasicSource strips comments before COMPST or FMCOMP sees the line.
+        let text = raw.split(|&b| b == b';').next().unwrap_or_default();
+        let next = self.address + 8 + text.len();
+        let [lo, hi] = (next as u16).to_le_bytes();
+        let [nl, nh] = self.number.to_le_bytes();
+        let line = Line { text, physical: self.physical, column: self.column, address: self.address,
+                          header: [lo, hi, nl, nh, 0x3a, 0x8f, 0xe9] };
+        self.address = next;
+        self.number = self.number.wrapping_add(1);
+        if size != 0 {
+            self.rest = Some(&input[end + size..]);
+            self.physical += 1;
+            self.column = 0;
+        }
+        Some(line)
+    }
+
+    // A separator inside a BASIC link or line number can leave COMPST in the
+    // middle of a record. RECOM follows its little-endian link to the next one.
+    fn resume(&mut self, source: &'a [u8], mut address: usize) {
+        let mut records = Self::new(source);
+        let limit = source.len().saturating_mul(8).saturating_add(16);
+        for _ in 0..limit {
+            if address < records.address { records = Self::new(source); }
+            let before = records;
+            let Some(line) = records.next() else { break };
+            if address == before.address { *self = before; return }
+            if address < before.address { break }
+            if address < records.address {
+                let byte = |offset: usize| {
+                    if offset == records.address - line.address {
+                        let mut following = records;
+                        return following.next().map_or(0, |next| next.header[0]);
+                    }
+                    line.header.get(offset).copied().or_else(|| {
+                        line.text.get(offset.checked_sub(7)?).copied().map(text_byte)
+                    }).unwrap_or(0)
+                };
+                let offset = address - line.address;
+                address = usize::from(u16::from_le_bytes([byte(offset), byte(offset + 1)]));
+                if address == 0 { break }
+            }
+        }
+        self.rest = None;
+    }
+}
+
+#[derive(PartialEq)]
+enum LineEnd { Next, Part }
+
+fn line_notes(line: &[u8], mut at: usize, output: &mut Writer, part: &mut Part, song: &mut Song) -> Result<LineEnd, usize> {
     let mut last_rest = 0;
     let mut tied = false;
     while let Some(&letter) = line.get(at) {
@@ -243,7 +337,7 @@ fn line_notes(line: &[u8], output: &mut Writer, part: &mut Part, song: &mut Song
         let pos = at;
         match text_byte(letter) {
             b' ' => continue,
-            b';' => break,
+            b'!' => return Ok(LineEnd::Part),
             b'l' | b'%' => {
                 if letter == b'%' {
                     part.count = required(line, &mut at).ok_or(pos)? as u8;
@@ -257,7 +351,6 @@ fn line_notes(line: &[u8], output: &mut Writer, part: &mut Part, song: &mut Song
                         part.count = part.count.wrapping_add(fraction);
                     }
                 }
-                any = true;
                 continue;
             }
             b'o' => {
@@ -324,13 +417,11 @@ fn line_notes(line: &[u8], output: &mut Writer, part: &mut Part, song: &mut Song
             b'q' => output.emit(&[0xf3, required(line, &mut at).ok_or(pos)? as u8]).ok_or(pos)?,
             b'r' => {
                 part.rest(line, &mut at, &mut last_rest, output).ok_or(pos)?;
-                any = true;
                 continue;
             }
             b'&' => {
                 output.emit(&[0xfd]).ok_or(pos)?;
                 tied = true;
-                any = true;
                 continue;
             }
             _ => {
@@ -362,44 +453,57 @@ fn line_notes(line: &[u8], output: &mut Writer, part: &mut Part, song: &mut Song
                 }.ok_or(pos)?;
             }
         }
-        any = true;
         tied = false;
         last_rest = 0;
     }
-    Ok(any)
+    Ok(LineEnd::Next)
 }
 
 // Stage B emits the raw DATA payload. Stage C wraps it in MUB8.
 pub fn compile(source: &[u8], dest: &mut [u8], used_voice_zero: &mut bool) -> Result<usize, Location> {
+    if source.is_empty() { return Err((1, 1)) }
     let source = source.split(|&b| b == 0).next().unwrap_or_default();
     let capacity = (1, 1);
     let mut out = Writer { data: dest, pos: 0 };
     out.emit(&[0; HEADER]).ok_or(capacity)?;
-    let mut any = false;
     let mut song = Song::default();
     for channel in 0..CHANNELS {
         let mut part = Part {
             channel, total_ticks: 0, clock: 128, count: 24, octave: 5, volume_offset: 0, shifts: [0; 2],
         };
         out.offset(MU_TOP + 1 + channel * 4, MU_TOP);
-        for (index, raw) in source.split(|&b| b == b'\n').enumerate() {
-            let line = raw.strip_suffix(b"\r").unwrap_or(raw);
-            match line.first() {
-                Some(ch @ b'A'..=b'K') if *ch == b'A' + channel as u8 => {
-                    any |= line_notes(line, &mut out, &mut part, &mut song)
-                        .map_err(|byte| (index as u32 + 1, byte as u32))?;
-                }
-                _ => (), // COMPST skips non-part lines, including CP932 tags.
+        let mut lines = Lines::new(source);
+        while let Some(mut line) = lines.next() {
+            if line.text.first() != Some(&(b'A' + channel as u8)) || line.text.len() < 2 {
+                continue;
             }
+            // FMCOMP starts at the second byte and scans for 20h, even past
+            // the record terminator. Continue this channel after the consumed line.
+            let part_address = line.address;
+            let end = loop {
+                if let Some(at) = line.text.iter().position(|&b| text_byte(b) == b' ') {
+                    break line_notes(line.text, at, &mut out, &mut part, &mut song)
+                        .map_err(|byte| (line.physical, (line.column + byte) as u32))?;
+                }
+                let location = (line.physical, (line.column + line.text.len()) as u32);
+                line = lines.next().ok_or(location)?;
+                if let Some(at) = line.header.iter().position(|&b| b == b' ') {
+                    let rest = &line.header[at + 1..];
+                    let len = rest.iter().position(|&b| b == 0).unwrap_or(rest.len());
+                    let end = line_notes(&rest[..len], 0, &mut out, &mut part, &mut song)
+                        .map_err(|_| location)?;
+                    lines.resume(source, line.address + at + 2 + len);
+                    if lines.rest.is_some() && lines.address <= part_address { return Err(location) }
+                    break end;
+                }
+            };
+            if end == LineEnd::Part { break }
         }
         if part.total_ticks == 0 {
             let field = MU_TOP + 3 + channel * 4;
             out.data[field..field + 2].fill(0);
         }
         out.emit(&[0]).ok_or(capacity)?;
-    }
-    if !any {
-        return Err(capacity);
     }
     out.offset(HEADER - 2, MU_TOP);
     out.offset(1, 0);
@@ -494,6 +598,60 @@ mod tests {
     }
 
     #[test]
+    fn reference_line_reader() {
+        macro_rules! compare {
+            ($case:literal, $capture:literal, $($source:literal),+) => {{
+                let expected = include_bytes!(concat!("../../../tests/support/fixtures/mucom88/", $capture, ".data"));
+                for input in [$($source.as_slice()),+] {
+                    let mut out = [0xaa; 128];
+                    let len = compile(input, &mut out).expect(concat!($case, " capture rejected"));
+                    assert_eq!(&out[..len], expected, concat!($case, " DATA differs"));
+                }
+            }};
+        }
+        compare!("comment_part", "empty_parts",
+                 b"A\t;comment\r\n", b"A ;comment\r\n", b"A\t\r\n", b"A \t \r\n", b"A ;\x82\xa0");
+        compare!("ignored_line", "empty_parts",
+                 b"\r\n", b"A", b"A;", b"A; c", b";hi", b"#title hi", b" A c", b"L c", b"a c", b"\tA c");
+        compare!("numbered", "part_one",
+                 b"10 'A c", b"123\r\n20 'A c", b"10\r\n20'A c");
+        compare!("number_scan", "empty_parts",
+                 b"123\r\nA c", b"123", b"123\0'A c");
+        compare!("line_break", "part_two",
+                 b"A c\rA d", b"A c\nA d", b"A c\r\nA d", b"A c\r\n\n\rA d", b"A c;\rA d", b"10 'A c\r20 'A d");
+        compare!("source_nul", "part_one",
+                 b"A c;!\0A d", b"A c\0\rA d", b"A c\0?");
+        compare!("initial_nul", "empty_parts",
+                 b"\0", b"\0A c");
+        compare!("comment_cut", "part_one",
+                 b"A c\t ;  !?", b"A c;\x82\xa0\n", b"A c\nA; d", b"#title \x82\xa0\rA c");
+        compare!("first_part", "part_one",
+                 b"AB c", b"AB\tc; d", b" A c\nA c");
+        compare!("last_part", "last_part",
+                 b"K c");
+        compare!("single_header", "part_d",
+                 b"A\rA d", b"A; c\nA d");
+        compare!("scan_record", "scan_record",
+                 b"Ac\r\nB d", b"Ac\nB\td");
+        compare!("consume_record", "part_d",
+                 b"AA\r\nA d", b"Ac\n d", b"Ac\n\nA d");
+        compare!("resume_after_record", "part_dc",
+                 b"AA\nA d\nA c");
+        compare!("basic_separator", "empty_parts",
+                 b"Ac\nxxxxxxxxxxx d\nA c", b"Ac\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n d\nA c");
+        compare!("end_part", "end_part",
+                 b"A c!\nA ?\nB c", b"A c!\rA d\rB c");
+        compare!("other_part", "other_part",
+                 b"A; c\r\nB d", b"A\n\nB d");
+        for input in [b"".as_slice(), b"AA", b"Ac", b"Ac\n", b"Ac\n; c"] {
+            assert!(compile(input, &mut [0; 128]).is_err(), "missing input or separator accepted");
+        }
+        // An embedded link can return to the same malformed record indefinitely.
+        assert!(compile(b"A c\nBdd\nB\nA c", &mut [0; 128]).is_err());
+        assert_eq!(compile(b"10\r\n20 'B c?", &mut [0; 128]), Err((2, 8)));
+    }
+
+    #[test]
     fn boundary_lengths() {
         macro_rules! compare {
             ($name:literal, $($equivalent:expr),+) => {{
@@ -546,6 +704,6 @@ mod tests {
     #[test]
     fn diagnostic_byte() {
         let mut out = [0; 128];
-        assert_eq!(compile(b";\x82\xa0\r\nB c!\n", &mut out), Err((2, 4)));
+        assert_eq!(compile(b";\x82\xa0\r\nB c?\n", &mut out), Err((2, 4)));
     }
 }

@@ -2899,7 +2899,7 @@ sources = ["lib/mucom88", "tests/support/fixtures/mucom88", "rust-toolchain.toml
 environment = "linux-cross"
 arch = { host = ["local"] }
 needs = []
-expect = "単音・複数行の音高、付点、音長分割、チャンネル表を含む DATA が固定版 1.7 の採取結果と全バイト一致する。CP932 タグを通し、0・255 tick の DATA も一致し、桁超過を拒否する。音量・音色表・オクターブ・テンポ・休符・タイ・デチューンも採取 DATA と一致する。総音長の一周・行の区切りと NUL・包絡定義・名前の接頭辞も採取結果に従う"
+expect = "単音・複数行の音高、付点、音長分割、チャンネル表を含む DATA が固定版 1.7 の採取結果と全バイト一致する。CP932 タグを通し、0・255 tick の DATA も一致し、桁超過を拒否する。音量・音色表・オクターブ・テンポ・休符・タイ・デチューンも採取 DATA と一致する。総音長の一周・空パート・コメント・行番号・パート記号・行末と NUL・包絡定義・名前の接頭辞も採取結果に従う"
 limits = "段 B の音符と基本 COMTBL 命令。マクロ・反復・曲中音色・コンテナ・演奏は別段"
 gates = ["push", "main"]
 mutations = [
@@ -2918,11 +2918,21 @@ mutations = [
  { id = "restart_offset", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "MU_TOP + 3 + part.channel", new = "MU_TOP + 2 + part.channel", fail = "shift DATA differs" },
  { id = "raw_voice_zero", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "    *used_voice_zero =", new = "    if song.voices[..used].contains(&1) { return Err(capacity); }\n    *used_voice_zero =", fail = "raw voice zero rejected" },
  { id = "nul_end", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "source.split(|&b| b == 0).next().unwrap_or_default()", new = "source", fail = "line_end capture rejected" },
- { id = "part_separator", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "line.iter().position(|&b| text_byte(b) == b' ').unwrap_or(line.len())", new = "1", fail = "line_end capture rejected" },
+ { id = "part_separator", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "line.text.iter().position(|&b| text_byte(b) == b' ')", new = "Some(1)", fail = "line_end capture rejected" },
  { id = "part_tab", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "position(|&b| text_byte(b) == b' ')", new = "position(|&b| b == b' ')", fail = "part_two DATA differs" },
+ { id = "empty_part", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "while let Some(&letter) = line.get(at)", new = "if line[at..].iter().all(|&b| text_byte(b) == b' ') { return Err(1) }\n    while let Some(&letter) = line.get(at)", fail = "comment_part capture rejected" },
+ { id = "comment_before_header", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "raw.split(|&b| b == b';').next().unwrap_or_default()", new = "raw", fail = "comment_part capture rejected" },
+ { id = "numbered_line", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "input.first().is_some_and(u8::is_ascii_digit)", new = "false", fail = "numbered DATA differs" },
+ { id = "numbered_scan", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "input.iter().position(|&b| b == b'\\'')", new = "input[..end_of_line(input).0].iter().position(|&b| b == b'\\'')", fail = "numbered DATA differs" },
+ { id = "cr_only", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "input.iter().position(|&b| matches!(b, b'\\r' | b'\\n'))", new = "input.iter().enumerate().position(|(i, &b)| b == b'\\n' || input[i..].starts_with(b\"\\r\\n\"))", fail = "line_break capture rejected" },
+ { id = "part_head", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "line.text.first() != Some(&(b'A' + channel as u8))", new = "line.text.first().map(u8::to_ascii_uppercase) != Some(b'A' + channel as u8)", fail = "ignored_line DATA differs" },
+ { id = "single_part_symbol", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "line.text.len() < 2", new = "line.text.is_empty()", fail = "ignored_line capture rejected" },
+ { id = "cross_record", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "line = lines.next().ok_or(location)?;", new = "return Err(location);", fail = "scan_record capture rejected" },
+ { id = "basic_header_space", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "line.header.iter().position(|&b| b == b' ')", new = "None::<usize>", fail = "basic_separator DATA differs" },
+ { id = "end_current_part", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "if end == LineEnd::Part { break }", new = "if end == LineEnd::Part { continue }", fail = "end_part capture rejected" },
  { id = "number_tab", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "input.get(*at).copied().map(text_byte)", new = "input.get(*at).copied()", fail = "tab_context capture rejected" },
  { id = "voice_prefix", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "}).filter(|(_, patch)| len == 6 || patch[26 + len] == b' ')", new = "    && (len == 6 || patch[26 + len] == b' ') })", fail = "bad_name_harp accepted" },
  { id = "env_lookahead", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "if envelope && take", new = "if take", fail = "bad_env_0 accepted" },
  { id = "clock_wrap", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "self.total_ticks.wrapping_add", new = "self.total_ticks.saturating_add", fail = "loop_wrap DATA differs" },
  { id = "silent_loop", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "if part.total_ticks == 0", new = "if false", fail = "loop_zero DATA differs" },
- { id = "reject_tag", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "_ => (), // COMPST", new = "Some(b'#') => return Err((index as u32 + 1, 1)), _ => (), // COMPST", fail = "tag capture rejected" }]
+ { id = "reject_tag", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "if line.text.first() !=", new = "if line.text.first() == Some(&b'#') { return Err((line.physical, 1)) }\n            if line.text.first() !=", fail = "tag capture rejected" }]
