@@ -493,19 +493,41 @@ void platform_boot_services(void)
     pm_pci_enumerate();
     boot_token_init();
     boot_token_get(lan_boot.boot_id);
-    if (dev->gmac_ready && lan_log_rc == 0) {
+    int work_rc = 0;
+#if KBOOT_SH && KBOOT_LINK
+    work_rc = idle_work_register(pm_link_service_once);
+    if (work_rc) kprintf(KBOOT_ATTR, "TERMINAL WORK error rc=%d\r\n", work_rc);
+#endif
+#if KBOOT_SH && KBOOT_LINK
+    int lan_started = 0;
+#endif
+    if (!work_rc && dev->gmac_ready && lan_log_rc == 0) {
+#if KBOOT_SH && KBOOT_LINK
+        lan_started = pm_lan_start(&lan_boot) == LAN_OK;
+#else
         (void)pm_lan_start(&lan_boot);
+#endif
     } else {
         kprintf(KBOOT_ATTR, "LAN OFF code=%d\r\n",
-                dev->gmac_ready ? lan_log_rc : LAN_ENODEV);
+                work_rc ? work_rc : dev->gmac_ready ? lan_log_rc : LAN_ENODEV);
     }
 
     unsigned long long start = ppc_read_tb64();
     u32 tick0 = tick_count;
     pm_report_ready(start);
     unsigned long long now;
-    do { now = ppc_read_tb64(); pm_lan_poll(now); } while (now - start < 2ULL * info->tb_hz);
+    do {
+        now = ppc_read_tb64();
+#if KBOOT_SH && KBOOT_LINK
+        if (lan_started) pm_lan_poll(now);
+#else
+        pm_lan_poll(now);
+#endif
+    } while (now - start < 2ULL * info->tb_hz);
     pm_report_alive(now, start, tick0, info);
+#if KBOOT_SH && KBOOT_LINK
+    if (lan_started) pm_link_enable_lan();
+#endif
 #if KBOOT_SH
     kprintf(KBOOT_ATTR, "FB full_rc=%d color_rc=%d\r\n",
             dev->fb_full_rc, dev->fb_color_rc);
@@ -566,11 +588,11 @@ void platform_boot_services(void)
         (void)pm_hostfs_boot(info->tb_hz);
         pm_usb_boot(info->tb_hz);
 #if KBOOT_LINK
-        int work_rc = idle_work_register(pm_link_service_once);
+        if (!work_rc) pm_link_enable_usb();
 #else
-        int work_rc = pm_terminal_work_register();
-#endif
+        work_rc = pm_terminal_work_register();
         if (work_rc) kprintf(KBOOT_ATTR, "TERMINAL WORK error rc=%d\r\n", work_rc);
+#endif
         pm_input_boot();
 #endif
         root_ready = 1;
@@ -581,7 +603,7 @@ void platform_boot_services(void)
 #endif
 }
 
-/* 局面 3: exec の用意と常駐シェル。シェルが無い像・root が無い時は LAN の poll で居続ける。 */
+/* 局面 3: exec の用意と常駐シェル。link-sh の媒体 root が無ければ共通の前景待ちを続ける。 */
 void platform_boot_run(void)
 {
 #if KBOOT_SH
@@ -600,5 +622,9 @@ void platform_boot_run(void)
         shell_loop_run(&pm_shell_loop_ops);
     }
 #endif
+#if KBOOT_SH && KBOOT_LINK
+    for (;;) idle_wait_step();
+#else
     for (;;) pm_lan_poll(ppc_read_tb64());
+#endif
 }

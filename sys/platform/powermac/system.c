@@ -123,9 +123,11 @@ void platform_reset(void)
     int rc = boot_error ? boot_error : via_restart(&controller);
     if (!rc) return;
     kprintf(7, "VIA reset rc=%d\r\n", rc);
+#if !(KBOOT_SH && KBOOT_LINK)
     unsigned long long start = via_tb(0), now = start;
     while (now - start < 2ULL * controller.io.tb_hz) {
         pm_lan_poll(now);
         now = via_tb(0);
     }
+#endif
 }
