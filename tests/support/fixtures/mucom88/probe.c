@@ -166,7 +166,7 @@ void _start(void)
             _exit(10);
     }
 
-    const uint8_t metadata_src[] = "#title test\r\nA @31s2cd\\=2,3\\Jd\r\nB @4c\r\n";
+    const uint8_t metadata_src[] = "#title\t \x82\xa0\t\rA @31s2cd\\=2,3\\Jd\r\nB @4c\r\n";
     uint8_t mub[sizeof(metadata_mub)], tags[75];
     temporary = 0;
     if (mucom_compile_mub(metadata_src, sizeof(metadata_src)-1, "", tags, sizeof(tags),

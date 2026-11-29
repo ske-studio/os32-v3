@@ -6,7 +6,9 @@
 
 /* Reset loads bin_17/bin_voice.h before the CLI selects external files. */
 __asm__(".pushsection .rodata\n"
+        ".type mucom_voice17,@object\n"
         "mucom_voice17: .incbin \"userland/cmds/mucom/voice17.dat\"\n"
+        ".size mucom_voice17,.-mucom_voice17\n"
         ".popsection");
 extern const uint8_t mucom_voice17[8192];
 
@@ -105,10 +107,13 @@ static void put32(uint8_t *p, uint32_t v)
     put16(p + 2, (uint16_t)(v >> 16));
 }
 
-int32_t mucom_compile_mub(const uint8_t *src, uint32_t len, const char *voice_file,
+typedef uint8_t *(*pcm_reserve)(uint8_t *, uint32_t, int, uint32_t *);
+
+static int32_t compile_buffer(const uint8_t *src, uint32_t len, const char *voice_file,
                           uint8_t *tags, uint32_t tag_cap,
-                          uint8_t *out, uint32_t cap, mucom_diag diag)
+                          uint8_t **buffer, uint32_t cap, mucom_diag diag, pcm_reserve reserve)
 {
+    uint8_t *out = *buffer;
     const uint32_t header = 80;
     struct mucom_compile_info info = { .size = sizeof(info), .version = 1 };
     if (!out || !tags || cap < header)
@@ -136,6 +141,11 @@ int32_t mucom_compile_mub(const uint8_t *src, uint32_t len, const char *voice_fi
     if (info.pcm_name[0]) {
         int fd = open((const char *)info.pcm_name, O_RDONLY);
         if (fd < 0) return MUCOM_INVALID;
+        if (reserve) {
+            out = reserve(out, pcm_offset, fd, &cap);
+            if (!out) { close(fd); return MUCOM_INVALID; }
+            *buffer = out;
+        }
         uint32_t room = cap - pcm_offset;
         int n = 0;
         while (pcm_size < room && (n = read(fd, out + pcm_offset + pcm_size, room - pcm_size)) > 0)
@@ -157,3 +167,93 @@ int32_t mucom_compile_mub(const uint8_t *src, uint32_t len, const char *voice_fi
     memcpy(out + tag_offset, tags, info.tag_size);
     return pcm_offset + pcm_size;
 }
+
+int32_t mucom_compile_mub(const uint8_t *src, uint32_t len, const char *voice_file,
+                          uint8_t *tags, uint32_t tag_cap,
+                          uint8_t *out, uint32_t cap, mucom_diag diag)
+{
+    return compile_buffer(src, len, voice_file, tags, tag_cap, &out, cap, diag, NULL);
+}
+
+#ifdef MUCOM_COMMAND
+#include <stdlib.h>
+#include <sys/stat.h>
+#undef st_atime
+#undef st_mtime
+#undef st_ctime
+#include "os32api.h"
+
+static uint8_t *reserve_pcm(uint8_t *out, uint32_t offset, int fd, uint32_t *cap)
+{
+    struct stat st;
+    if (fstat(fd, &st) || st.st_size < 0 || (uint64_t)st.st_size > INT32_MAX - offset)
+        return NULL;
+    *cap = offset + (uint32_t)st.st_size;
+    return realloc(out, *cap);
+}
+
+static int transfer(int fd, uint8_t *buf, uint32_t size, int saving)
+{
+    while (size) {
+        int n = saving ? write(fd, buf, size) : read(fd, buf, size);
+        if (n <= 0) return -1;
+        size -= n;
+        buf += n;
+    }
+    return 0;
+}
+
+int main(int argc, char **argv, KernelAPI *api)
+{
+    if (argc != 5 || strcmp(argv[1], "compile") || strcmp(argv[3], "-o")) {
+        static const char usage[] = "mucom compile file.muc -o file.mub\n";
+        write(2, usage, sizeof(usage) - 1);
+        return 1;
+    }
+    struct stat st;
+    int fd = open(argv[2], O_RDONLY);
+    if (fd < 0) return 1;
+    int rc = 1;
+    uint8_t *source = NULL, *out = NULL, *tags = NULL;
+    if (fstat(fd, &st) || st.st_size <= 0 || st.st_size > (INT32_MAX - 65743) / 2)
+        goto done;
+    uint32_t len = st.st_size, tag_cap = 2 * len + 128, cap = tag_cap + 65535 + 80;
+    source = malloc(len);
+    tags = malloc(tag_cap);
+    out = malloc(cap);
+    if (!source || !tags || !out || transfer(fd, source, len, 0)) goto done;
+    close(fd);
+    fd = -1;
+    char saved[OS32_MAX_PATH], directory[OS32_MAX_PATH];
+    const char *slash = strrchr(argv[2], '/');
+    if (slash) {
+        size_t prefix = slash - argv[2] + 1;
+        const char *cwd = api->sys_getcwd();
+        if (!cwd || strlen(cwd) >= sizeof(saved) || prefix >= sizeof(directory)) goto done;
+        strcpy(saved, cwd);
+        memcpy(directory, argv[2], prefix);
+        directory[prefix] = 0;
+        if (api->sys_chdir(directory)) goto done;
+    }
+    int32_t size = compile_buffer(source, len, "voice.dat", tags, tag_cap,
+                                  &out, cap, NULL, reserve_pcm);
+    if (slash && api->sys_chdir(saved)) goto done;
+    if (size < 0) goto done;
+    fd = open(argv[4], O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    if (fd < 0) goto done;
+    rc = transfer(fd, out, size, 1) != 0;
+    if (close(fd)) rc = 1;
+    fd = -1;
+    if (rc) api->sys_unlink(argv[4]);
+done:
+    if (fd >= 0) close(fd);
+    free(out);
+    free(tags);
+    free(source);
+    if (rc) {
+        static const char error[] = "mucom: compile or save failed\n";
+        write(2, error, sizeof(error) - 1);
+    }
+    return rc;
+}
+#endif

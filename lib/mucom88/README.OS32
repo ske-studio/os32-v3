@@ -84,7 +84,7 @@ alternate.dat は同梱 voice.dat のオフセット 33 を XOR 1 としたも�
 |---|---|
 | main.cpp 141–167、224–228、291–311 | 起動時の cwd を保存し、-r 使用時は Reset 後に戻す。-v があれば CompileFile の前に LoadFMVoice する。C の mucom_compile_with_voice は NULL で省略、空文字で voice.dat、その他は指定名を読む。従来の mucom_compile_input は固定 CLI の -v voice.dat に対応する。 |
 | Reset 250–285、LoadOriginal 288–304、LoadInternalCompiler 379–405、LoadExternalCompiler 364–377 | 1.7 は同梱表で開始。上流の -e は Reset のディレクトリで voice.dat の元表だけを試す。固定 CLI は -e・-r を使わず、C は src/bin_17/bin_voice.h の8192バイトを収録した voice17.dat から開始する。これは配布用 voice.dat と異なる。 |
-| LoadFMVoice 929–989、Compile 1685–1690 | -v と空でない #voice を順に同じ select_bank で処理。各段で元表成功時だけ _tmp を試す。元表失敗なら直前の表を保持。SDK open は相対名を OS32 VFS の cwd 基準で解決し、原稿の親ディレクトリへは移動しない。 |
+| LoadFMVoice 929–989、Compile 1685–1690 | -v と空でない #voice を順に同じ select_bank で処理。各段で元表成功時だけ _tmp を試す。元表失敗なら直前の表を保持。SDK open は相対名を OS32 VFS の cwd 基準で解決する。compile コマンドは読込みの間だけ原稿の親ディレクトリに移動する。 |
 | CompileFile 1827–1852、Compile 1664–1710 | mucom_compile_input が借用した原稿からタグを解釈し、音色を準備して mucom_compile_bank に元の原稿を渡す。 |
 | GetMultibyteCharacter 1335、GetTextLine 1374–1423 | character_size、Lines::get_text_line、end_of_line が番号接頭辞と SJIS の文字境界を走査する。文字先頭のタブは空白。後続バイトはそのまま。 |
 | DeleteInfoBuffer 1460、ProcessHeader 1538–1570、hasMacro 1504–1535 | voice_filename は呼出しごとに行走査を開始。tag_bytes が行頭の # と、文字先頭に現れる最初の * の直後の数字で選別する。 |
@@ -122,3 +122,19 @@ compiler.rs の反復・変調・レジスタ・効果命令は ver1.2 muc88.asm
 SETLPS/SETLPE/SETRJP、SETMOD、SETREG、SETSE/SETHLF/SETRV 等に対応。
 modulation、repetitions、effects の .data は固定 SJIS 1.7 の
 -c -g -f mucom88 による MUB8 の DATA 区画から採取した。
+
+| 上流 1.7 の経路 | 移植版の対応 |
+|---|---|
+| GetTextLine → ProcessHeader → SaveMusic | 行頭番号を除き、文字境界の TAB を半角空白へ変換。CP932 の後続バイトと既存の空白を保持し、タグには CRLF を付ける。mmlhash は変換前の原稿から計算する。 |
+| Compile → SaveMusic の PCM 区画 | 上流は K の総クロックが 0 なら PCM を省く。OS32 は確定設計に従い、総クロックによらず明示した #pcm を埋め込み、指定ファイルの欠損時は失敗する。 |
+
+MACPRC/SETMAC/ENDMAC は定義の先行走査・入れ子呼出・次の BASIC 行への継続・復帰に対応する。
+SETPTM/CULPTM は FM の FNUMB と SSG の SNUMB を使う。ExecuteCLUC の乗算ごとの
+単精度丸めを整数で再現し、音符の後に元の LFO を戻す。FVTEXT は使用音色ごとに
+曲中の 25 バイト形式・38 パラメータ形式を探し、後者を ConvertVoice の配置に詰める。
+expansion.muc と expansion.data はこの経路を固定 SJIS 1.7 で照合する組。
+
+段 C のコマンドは PC-98 では make mucom、PowerMac では
+make ARCH=ppc PLATFORM=powermac mucom でビルドする。
+mucom compile file.muc -o file.mub は原稿のディレクトリで素材を解決し、
+呼出時のディレクトリに戻って出力を保存する。

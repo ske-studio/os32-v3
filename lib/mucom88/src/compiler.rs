@@ -143,6 +143,8 @@ const SSG: &[u8; 256] = include_bytes!("../ssg.dat");
 #[derive(Default)]
 struct Song<'a> {
     bank: &'a [u8],
+    lfo: [u8; 6],
+    slide_frequency: u16,
     jump_count: u16,
     jump_line: u16,
     octave_memory: u8,
@@ -287,6 +289,7 @@ impl Part {
             if patch[8] != 1 {
                 out.emit(&[0xf4])?;
                 out.emit(&patch[8..14])?;
+                song.lfo.copy_from_slice(&patch[8..14]);
             }
         } else if matches!(self.channel, 6 | 10) {
             out.emit(&[0xf0, voice])?;
@@ -461,16 +464,156 @@ impl<'a> Lines<'a> {
     }
 }
 
+// CULPTM divides the frequency range by BEFCO. ExecuteCLUC multiplies
+// once per semitone, rounding the 24-bit significand after each step.
+fn slide_vector(from: u8, to: u8, count: u8, ssg: bool, previous: &mut u16) -> u16 {
+    const FM: [u16; 12] = [618,655,694,735,779,825,874,926,981,1040,1102,1167];
+    const SSG_PERIOD: [u16; 12] = [3816,3602,3400,3209,3029,2859,2698,2547,2404,2269,2142,2022];
+    let key = usize::from(from & 15);
+    // A wrapped key can index past either table into adjacent version 1.7 data.
+    let start = match (ssg, key) {
+        (false, 0..12) => FM[key],
+        (false, _) => SSG_PERIOD[key - 12],
+        (true, 0..12) => SSG_PERIOD[key],
+        (true, 12) => *previous, // FRQBEF follows SNUMB
+        (true, 15) => 0x5fc3,    // first word of the compiler VM's player at B000h
+        _ => 0,
+    };
+    *previous = start;
+    let semitone = |tone: u8| i16::from(tone >> 4) * 12 + i16::from(tone & 15);
+    let steps = semitone(to) - semitone(from);
+    let rising = (steps > 0) != ssg;
+    let range = if steps == 0 {
+        // CULP2 returns HL pointing into FNUMB or SNUMB for equal notes.
+        (if ssg { 0xafe3 } else { 0xafcb }) + 2 * key as u16
+    } else if start == 0 {
+        0
+    } else {
+        let shift = start.leading_zeros() + 8;
+        let mut mantissa = u64::from(start) << shift;
+        let mut exponent = -(shift as i32);
+        for _ in 0..steps.unsigned_abs() {
+            let product = mantissa * if rising { 0x879c7c } else { 0xf1a1ba };
+            let trim = 40 - product.leading_zeros();
+            let half = 1u64 << (trim - 1);
+            mantissa = (product + half - 1 + ((product >> trim) & 1)) >> trim;
+            exponent += trim as i32 - if rising { 23 } else { 24 };
+            if mantissa == 1 << 24 { mantissa >>= 1; exponent += 1; }
+        }
+        let end = if exponent >= 0 { mantissa << exponent } else { mantissa >> -exponent } as u16;
+        if rising { end.wrapping_sub(start) } else { start.wrapping_sub(end) }
+    };
+    let amount = range.checked_div(u16::from(count)).unwrap_or(0);
+    if !rising && steps != 0 { amount.wrapping_neg() } else { amount }
+}
+
+// FVTEXT searches BASIC records at the time the used voice table is saved.
+fn source_voice(source: &[u8], id: u8) -> Result<Option<[u8; 25]>, Location> {
+    let mut lines = Lines::new(source);
+    let mut packed = false;
+    while let Some(record) = lines.next() {
+        let mut text = record.text;
+        if !text.consume(b' ') || text.next().is_none() || !text.consume(b'@') { continue }
+        packed |= text.consume(b'%');
+        if required(&mut text).map(|n| n as u8) != Some(id) { continue }
+        let mut values = [0u8; 25];
+        let mut row = |fields: &mut [u8], prefix: usize| -> Result<(), Location> {
+            let next = lines.next().ok_or((record.physical, 1))?;
+            let mut text = next.text;
+            for _ in 0..prefix { text.next(); }
+            for field in fields {
+                *field = required(&mut text).ok_or((next.physical, text.column() as u32))? as u8;
+                text.next();
+            }
+            Ok(())
+        };
+        if packed {
+            for group in values[..24].chunks_exact_mut(4) { row(group, 2)?; }
+            row(&mut values[24..], 2)?;
+        } else {
+            let mut feedback_algorithm = [0; 2];
+            row(&mut feedback_algorithm, 2)?;
+            for op in [0, 2, 1, 3] {
+                let mut fields = [0; 9];
+                row(&mut fields, 2)?;
+                let [ar, dr, sr, rr, sl, tl, ks, mul, dt] = fields;
+                values[op] = ((dt & 7) << 4) | (mul & 15);
+                values[4 + op] = tl & 127;
+                values[8 + op] = (ks << 6) | (ar & 31);
+                values[12 + op] = dr & 31;
+                values[16 + op] = sr & 31;
+                values[20 + op] = (sl << 4) | (rr & 15);
+            }
+            values[24] = ((feedback_algorithm[0] & 7) << 3) | (feedback_algorithm[1] & 7);
+        }
+        return Ok(Some(values));
+    }
+    Ok(None)
+}
+
+type MacroTable<'a> = [Option<(BasicText<'a>, Lines<'a>)>; 256];
+
+// MACPRC scans every record before the channel passes, including unused definitions.
+fn macro_table(source: &[u8]) -> Result<MacroTable<'_>, Location> {
+    let mut table = [None; 256];
+    let mut records = Lines::new(source);
+    while let Some(record) = records.next() {
+        let mut body = record.text;
+        if !body.consume(b'#') { continue }
+        while body.consume(b' ') {}
+        if !body.consume(b'*') { continue }
+        let location = (record.physical, (record.column + body.column()) as u32);
+        let id = required(&mut body).ok_or(location)? as u8;
+        if !body.consume(b'{') { return Err(location) }
+        table[usize::from(id)] = Some((body, records));
+    }
+    Ok(table)
+}
+
 #[derive(PartialEq)]
 enum LineEnd { Next, Part }
 
-fn line_notes(mut line: BasicText, output: &mut Writer, part: &mut Part, song: &mut Song) -> Result<LineEnd, usize> {
+fn line_notes<'a>(macros: &MacroTable<'a>, return_line: u16, mut line: BasicText<'a>, output: &mut Writer, part: &mut Part, song: &mut Song) -> Result<LineEnd, usize> {
     let mut last_rest = 0;
     let mut tied = false;
-    while let Some(letter) = line.next() {
+    let mut calls = [None; 256];
+    let mut active = [false; 256];
+    let mut depth = 0;
+    let mut continuation: Option<Lines> = None;
+    loop {
+        let Some(letter) = line.next() else {
+            let Some(records) = &mut continuation else { return Ok(LineEnd::Next) };
+            let Some(record) = records.next() else { return Ok(LineEnd::Part) };
+            part.basic_line = u16::from_le_bytes([record.header[2], record.header[3]]);
+            line = record.text;
+            line.next();
+            if !line.any(|byte| byte == b' ') { return Err(line.column()) }
+            tied = false;
+            last_rest = 0;
+            continue;
+        };
         let pos = line.at;
         match letter {
             b' ' => continue,
+            b'*' => {
+                let id = required(&mut line).ok_or(pos)? as u8;
+                if active[usize::from(id)] { return Err(pos) }
+                calls[depth] = Some((line, continuation, id));
+                depth += 1;
+                active[usize::from(id)] = true;
+                let (body, records) = macros[usize::from(id)].ok_or(pos)?;
+                line = body;
+                continuation = Some(records);
+            }
+            b'}' => {
+                depth = depth.checked_sub(1).ok_or(pos)?;
+                let (caller, records, id) = calls[depth].take().ok_or(pos)?;
+                active[usize::from(id)] = false;
+                line = caller;
+                continuation = records;
+                // ENDMAC reloads LINE from address zero in the 1.7 image.
+                part.basic_line = return_line;
+            }
             b'!' => return Ok(LineEnd::Part),
             b'l' | b'%' => {
                 if letter == b'%' {
@@ -523,7 +666,23 @@ fn line_notes(mut line: BasicText, output: &mut Writer, part: &mut Part, song: &
                 }
             }
             b'[' | b']' | b'/' => part.repeat_command(letter, &mut line, output).ok_or(pos)?,
-            b'M' => part.modulation(&mut line, output).ok_or(pos)?,
+            b'M' => {
+                let start = output.pos;
+                part.modulation(&mut line, output).ok_or(pos)?;
+                let command = &output.data[start + 1..output.pos];
+                match command[0] {
+                    0 => song.lfo.copy_from_slice(command),
+                    1..=2 => song.lfo[0] = command[0],
+                    6 => song.lfo[0] = 6, // MD writes beyond the five restore parameters
+                    3 | 4 => {
+                        song.lfo[0] = command[0];
+                        let index = usize::from(command[0] - 2);
+                        song.lfo[index] = command[1];
+                    }
+                    5 => { song.lfo[0] = 5; song.lfo[3..].copy_from_slice(&[command[1], command[2], 0]); }
+                    _ => {}
+                }
+            }
             b'y' => part.register(&mut line, output).ok_or(pos)?,
             b'S' if part.channel == 2 => {
                 output.emit(&[0xf7, required(&mut line).ok_or(pos)? as u8]).ok_or(pos)?;
@@ -600,6 +759,13 @@ fn line_notes(mut line: BasicText, output: &mut Writer, part: &mut Part, song: &
                 continue;
             }
             _ => {
+                let slide = letter == b'{';
+                let field = output.pos + 4;
+                let letter = if slide {
+                    tied = false;
+                    output.emit(&[0xf4, 0, 1, 1, 0, 0, 255]).ok_or(pos)?;
+                    line.next().ok_or(pos)?
+                } else { letter };
                 let tone = if letter == b'^' {
                     output.emit(&[0xfd]).ok_or(pos)?;
                     tied = true;
@@ -629,12 +795,24 @@ fn line_notes(mut line: BasicText, output: &mut Writer, part: &mut Part, song: &
                 } else {
                     output.emit(&[ticks, tone])
                 }.ok_or(pos)?;
+                if slide {
+                    if line.consume(b'>') { part.octave = part.octave.checked_add(1).filter(|&n| n <= 7).ok_or(pos)?; }
+                    else if line.consume(b'<') { part.octave = part.octave.checked_sub(1).ok_or(pos)?; }
+                    let target = pitch(part.octave, part.shifts[0].wrapping_add(part.shifts[1]) as i8,
+                                       line.next().ok_or(pos)?, &mut line).ok_or(pos)?;
+                    if !line.consume(b'}') { return Err(pos) }
+                    let delta = slide_vector(tone, target, ticks, part.ssg(), &mut song.slide_frequency);
+                    output.data[field..field + 2].copy_from_slice(&delta.to_le_bytes());
+                    output.emit(&[0xf4]).ok_or(pos)?;
+                    if song.lfo[0] == 1 { output.emit(&[1]) } else {
+                        output.emit(&[0]).and_then(|_| output.emit(&song.lfo[1..]))
+                    }.ok_or(pos)?;
+                }
             }
         }
         tied = false;
         last_rest = 0;
     }
-    Ok(LineEnd::Next)
 }
 
 // ProcessHeader checks for a macro before PutStr copies the line as a C string.
@@ -650,7 +828,13 @@ fn tag_bytes(raw: &[u8]) -> Option<impl Iterator<Item = u8> + '_> {
     }
     // PutCR adds two bytes. Even if a lead byte consumes CR, LF still
     // terminates the second GetTextLine, so each copied tag is independent.
-    Some(raw.iter().copied().take_while(|&b| b != 0).chain(*b"\r\n"))
+    let mut trail = false;
+    let normalized = raw.iter().copied().take_while(|&b| b != 0).map(move |byte| {
+        let single_tab = !trail && byte == b'\t';
+        trail = !trail && character_size(byte) == 2;
+        if single_tab { b' ' } else { byte }
+    });
+    Some(normalized.chain(*b"\r\n"))
 }
 
 pub fn voice_filename(source: &[u8], dest: &mut [u8]) -> usize {
@@ -667,7 +851,7 @@ fn filename(source: &[u8], dest: &mut [u8], tag: &[u8]) -> Option<usize> {
         while let Some(byte) = bytes.next() {
             if matches!(byte, b'\r' | b'\n') { break }
             let Some(slot) = dest.get_mut(used) else { return None };
-            *slot = if byte == b'\t' { b' ' } else { byte };
+            *slot = byte;
             used += 1;
             if character_size(byte) == 2 {
                 let (Some(slot), Some(trail)) = (dest.get_mut(used), bytes.next()) else { return None };
@@ -778,8 +962,11 @@ pub fn compile_info(source: &[u8], dest: &mut [u8], used_voice_zero: &mut bool, 
     let capacity_bytes = dest.len().min(u16::MAX as usize);
     let mut out = Writer { data: &mut dest[..capacity_bytes], pos: 0 };
     out.emit(&[0; HEADER]).ok_or(capacity)?;
+    let macros = macro_table(source)?;
+    let return_line = u16::from(Lines::new(source).next().ok_or(capacity)?.header[0]) << 8;
     let mut song = Song { bank, previous_index: 1, ..Song::default() };
     for channel in 0..CHANNELS {
+        song.lfo[0] = 1;
         let mut part = Part {
             repeats: [Repeat::default(); 16], depth: 0,
             channel, key_on: 0, basic_line: 0, total_ticks: 0, clock: 128, count: 24, octave: 5, volume_offset: 0, shifts: [0; 2],
@@ -796,7 +983,7 @@ pub fn compile_info(source: &[u8], dest: &mut [u8], used_voice_zero: &mut bool, 
             part.basic_line = u16::from_le_bytes([line.header[2], line.header[3]]);
             let end = loop {
                 if line.text.any(|byte| byte == b' ') {
-                    break line_notes(line.text, &mut out, &mut part, &mut song)
+                    break line_notes(&macros, return_line, line.text, &mut out, &mut part, &mut song)
                         .map_err(|byte| (line.physical, (line.column + byte) as u32))?;
                 }
                 let location = (line.physical, (line.column + line.text.at.min(line.text.raw.len())) as u32);
@@ -804,7 +991,7 @@ pub fn compile_info(source: &[u8], dest: &mut [u8], used_voice_zero: &mut bool, 
                 if let Some(at) = line.header.iter().position(|&b| b == b' ') {
                     let rest = &line.header[at + 1..];
                     let len = rest.iter().position(|&b| b == 0).unwrap_or(rest.len());
-                    let end = line_notes(BasicText { raw: &rest[..len], at: 0, header: true }, &mut out, &mut part, &mut song)
+                    let end = line_notes(&macros, return_line, BasicText { raw: &rest[..len], at: 0, header: true }, &mut out, &mut part, &mut song)
                         .map_err(|_| location)?;
                     lines.resume(source, line.address + at + 2 + len);
                     if lines.rest.is_some() && lines.address <= part_address { return Err(location) }
@@ -827,7 +1014,8 @@ pub fn compile_info(source: &[u8], dest: &mut [u8], used_voice_zero: &mut bool, 
     *used_voice_zero = song.voices[..used].contains(&1);
     for &id in &song.voices[..used] {
         let start = usize::from(id - 1) * 32 + 1;
-        let patch = &song.bank[start..start + 25];
+        let local = source_voice(source, id - 1)?;
+        let patch = local.as_ref().map(|p| p.as_slice()).unwrap_or(&song.bank[start..start + 25]);
         out.emit(&patch[..12]).ok_or(capacity)?;
         for &v in &patch[12..16] { out.emit(&[v | 0x80]).ok_or(capacity)? }
         out.emit(&patch[16..]).ok_or(capacity)?;
@@ -899,6 +1087,7 @@ mod tests {
         compare!("loop_wrap");
         compare!("line_end");
         compare!("env_bounds");
+        compare!("expansion");
 
     }
 
