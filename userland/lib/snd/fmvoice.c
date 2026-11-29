@@ -416,3 +416,11 @@ int fmv_frame_stop(FmVoice *v, int abort)
     }
     return 0;
 }
+
+int sndl_adpcm_write(u32 handle, const unsigned char *data, u32 count)
+{
+    FmVoice *v = sndl_frame_voice(handle);
+    if (!v || (count && !data)) return OS32_ERR_INVAL;
+    if (sndl_frame_owner || v->pending || v->audio) return OS32_ERR_BUSY;
+    return opna_adpcm_write(v->state, data, count);
+}

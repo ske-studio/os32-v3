@@ -83,6 +83,26 @@ fn transfer(s: &mut AudioState, ram: &mut Ram, write: Option<u8>) -> u8 {
     result
 }
 
+/// Copy a linear run when neither address comparator can fire. The ordinary
+/// data-port path preserves the terminal flags, wrap and planar bit mapping.
+pub(crate) fn write_bytes(s: &mut AudioState, ram: &mut Ram, bytes: &[u8]) {
+    let a = &mut s.adpcm;
+    let start = a.address;
+    if a.control2 & 2 == 0 && start < 0x400000 {
+        let end = start + (bytes.len() as u32) * 16;
+        if end < a.stop.min(a.limit) && end <= 0x400000 {
+            let offset = (start >> 4) as usize;
+            ram[offset..offset + bytes.len()].copy_from_slice(bytes);
+            a.address = end;
+            s.status |= 8 & s.status_mask;
+            return;
+        }
+    }
+    for &data in bytes {
+        transfer(s, ram, Some(data));
+    }
+}
+
 /// Two reads of pipeline latency at register 108h.
 pub fn read(s: &mut AudioState, ram: &mut Ram) -> u8 {
     let value = s.adpcm.read_buffer as u8;

@@ -15,6 +15,9 @@ static unsigned char payload[OPNA_ADPCM_BYTES];
 KernelAPI *sound_api;
 u32 sndl_frame_owner;
 
+static unsigned cancel_poll;
+static int key(void) { return cancel_poll && !--cancel_poll ? 27 : -1; }
+
 static void *take(uint32_t bytes)
 {
     check(bytes == sizeof(Event) && used < 64, "missing upload status");
@@ -141,9 +144,44 @@ static void render_notes(struct player *p, unsigned parts)
 
 }
 
+/* Force both address comparators and exercise the planar data port. A final
+ * single register write makes the bulk call's resulting address observable. */
+static void compare_ports(void)
+{
+    static unsigned char reference[OPNA_ADPCM_BYTES];
+    for (unsigned planar = 0; planar <= 2; planar += 2) {
+        unsigned status[2];
+        for (unsigned bulk = 0; bulk <= 1; ++bulk) {
+            memset(voice.ram, 0, sizeof voice.ram);
+            check(!opna_init(voice.state, sizeof voice.state, voice.ram, sizeof voice.ram),
+                  "port init");
+            opna_write(voice.state, 0x101, planar);
+            opna_write(voice.state, 0x102, 2);
+            opna_write(voice.state, 0x104, 3);
+            opna_write(voice.state, 0x10c, 7);
+            opna_write(voice.state, 0x110, 0);
+            opna_write(voice.state, 0x100, 0x60);
+            unsigned before = time_us;
+            if (bulk) {
+                check(!sndl_adpcm_write(1, 0, 0), "empty upload");
+                check(!sndl_adpcm_write(1, payload, 135), "boundary upload");
+            } else {
+                for (unsigned i = 0; i < 135; ++i)
+                    opna_write(voice.state, 0x108, payload[i]);
+            }
+            check(before == time_us && !voice.audio && !voice.pending, "upload scheduled");
+            opna_write(voice.state, 0x108, 0xe5);
+            opna_status(voice.state, 1, &status[bulk]);
+            if (!bulk) memcpy(reference, voice.ram, sizeof reference);
+            else check(!memcmp(reference, voice.ram, sizeof reference), "port boundary RAM");
+        }
+        check(status[0] == status[1], "port boundary status");
+    }
+}
+
 void _start(void)
 {
-    static KernelAPI api = {.sys_time_now=now, .snd2_dev_count=device_count,
+    static KernelAPI api = {.kbd_trygetchar=key, .sys_time_now=now, .snd2_dev_count=device_count,
         .snd2_dev_info=device_info, .snd2_caps=caps, .mem_alloc=wave_alloc, .mem_free=wave_release};
     sound_api = &api;
     struct player p = {.api=&api, .chip=1};
@@ -158,6 +196,17 @@ void _start(void)
     /* A data-port write after upload must leave RAM untouched. */
     opna_write(voice.state, 0x108, 0);
     check(!memcmp(payload, voice.ram, sizeof payload), "upload mode still active");
+    p.soft = 1;
+    memset(voice.ram, 0, sizeof voice.ram);
+    check(!upload_pcm(&p, payload, sizeof payload), "soft upload failed");
+    check(!memcmp(payload, voice.ram, sizeof payload), "soft ADPCM RAM differs");
+    memset(voice.ram, 0, sizeof voice.ram);
+    cancel_poll = 2;
+    check(upload_pcm(&p, payload, sizeof payload) == 1, "upload Esc ignored");
+    check(!memcmp(payload, voice.ram, 4096) && !voice.ram[4096], "upload Esc boundary");
+    opna_write(voice.state, 0x108, 0x5a);
+    check(!voice.ram[4096], "upload Esc left data port active");
+    compare_ports();
     for (unsigned parts = 0; parts <= (G | K); ++parts) render_notes(&p, parts);
     for (unsigned note = 0; note < 2; ++note) {
         check(memcmp(audio[G|K][note], audio[K][note], 1024), "sampl1 mixed G missing");

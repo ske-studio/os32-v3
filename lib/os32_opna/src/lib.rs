@@ -80,6 +80,25 @@ unsafe extern "C" fn opna_write(s: *mut OpnaState, reg: u32, value: u32) -> i32 
 }
 
 #[no_mangle]
+unsafe extern "C" fn opna_adpcm_write(s: *mut OpnaState, data: *const u8, count: u32) -> i32 {
+    if !valid(s) || count as usize > size_of::<Ram>() || (count != 0 && data.is_null()) {
+        return INVALID;
+    }
+    let a = &mut (*s).audio;
+    if a.adpcm.control1 & 0x60 != 0x60 {
+        return INVALID;
+    }
+    if count != 0 {
+        adpcm::write_bytes(
+            a,
+            &mut *a.adpcm.ram.cast::<Ram>(),
+            slice::from_raw_parts(data, count as usize),
+        );
+    }
+    0
+}
+
+#[no_mangle]
 unsafe extern "C" fn opna_read(s: *mut OpnaState, reg: u32, out: *mut u32) -> i32 {
     if !valid(s) || reg > 511 || !valid(out) {
         return INVALID;

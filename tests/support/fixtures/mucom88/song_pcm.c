@@ -81,3 +81,21 @@ int main(int argc, char **argv)
     int rc = pcm_player_main(2,argv,&api);
     return fclose(recording) || rc || published != 10 * output_hz;
 }
+
+#ifdef MUCOM_REFERENCE_UPLOAD
+/* Replay the reference upload through the timestamped register queue. */
+int sndl_adpcm_write(u32 handle, const unsigned char *data, u32 count)
+{
+    extern KernelAPI *sound_api;
+    struct player player = {.api=sound_api, .chip=handle};
+    while (count) {
+        SND2_RegW rows[64];
+        unsigned n = count < 64 ? count : 64;
+        for (unsigned i = 0; i < n; ++i)
+            rows[i] = (SND2_RegW){1,8,*data++,0};
+        if (upload_chunk(&player, rows, n)) return -1;
+        count -= n;
+    }
+    return 0;
+}
+#endif

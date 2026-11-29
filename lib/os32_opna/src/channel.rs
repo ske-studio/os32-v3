@@ -1,9 +1,11 @@
 //! Four-operator routing from fmgen Channel4.
 use crate::{
-    operator::{Clock, Lfo, Modulation, OFF},
+    operator::{Clock, Lfo, Modulation, ToneStep, OFF},
     state::Channel,
     tables::{FEEDBACK, FM_AM, FM_PM, KEY_FRACTION},
 };
+
+type Block = fn(&mut Channel, Clock, Modulation, usize, &mut [i32]);
 
 type Route = fn(&mut Channel, Clock, Modulation) -> i32;
 
@@ -12,6 +14,7 @@ struct VoiceRoute {
     channel: usize,
     calc: Route,
     pan: usize,
+    modulated: bool,
     pm: &'static [i32; 256],
     am: &'static [u32; 256],
 }
@@ -29,7 +32,35 @@ fn routes<const LFO: bool, const DEFER: bool>() -> [Route; 8] {
     ]
 }
 
+fn blocks<const LFO: bool>() -> [Block; 8] {
+    [
+        Channel::block::<0, LFO>,
+        Channel::block::<1, LFO>,
+        Channel::block::<2, LFO>,
+        Channel::block::<3, LFO>,
+        Channel::block::<4, LFO>,
+        Channel::block::<5, LFO>,
+        Channel::block::<6, LFO>,
+        Channel::block::<7, LFO>,
+    ]
+}
+
 impl Channel {
+    fn active_prefix(&self, clock: Clock, frames: usize) -> usize {
+        let frames = frames as i32;
+        if self.operators.iter().any(|op| op.remains_active(frames)) {
+            return frames as usize;
+        }
+        let mut longest = 0;
+        for op in &self.operators {
+            longest = longest.max(op.active_prefix(clock, frames));
+            if longest == frames {
+                break;
+            }
+        }
+        longest as usize
+    }
+
     pub fn reset(&mut self, clock: Clock) {
         for op in &mut self.operators {
             op.reset(clock);
@@ -98,7 +129,11 @@ impl Channel {
         }
     }
     pub fn calc(&mut self, clock: Clock, lfo: Option<Lfo>) -> i32 {
-        let modulation = core::array::from_fn(|i| self.operators[i].modulation(lfo));
+        let modulation = core::array::from_fn(|i| {
+            self.operators[i]
+                .modulation(lfo)
+                .map(|v| self.operators[i].tone_step(v))
+        });
         self.calc_route::<false>(self.algorithm, clock, modulation)
     }
     fn routed<const ALGORITHM: u32, const USE_LFO: bool, const DEFER: bool>(
@@ -106,14 +141,34 @@ impl Channel {
         clock: Clock,
         value: Modulation,
     ) -> i32 {
-        self.calc_route::<DEFER>(ALGORITHM, clock, [USE_LFO.then_some(value); 4])
+        let steps = core::array::from_fn(|i| USE_LFO.then(|| self.operators[i].tone_step(value)));
+        self.calc_route::<DEFER>(ALGORITHM, clock, steps)
     }
+    fn block<const ALGORITHM: u32, const LFO: bool>(
+        &mut self,
+        clock: Clock,
+        value: Modulation,
+        pan: usize,
+        stereo: &mut [i32],
+    ) {
+        let steps = core::array::from_fn(|i| LFO.then(|| self.operators[i].tone_step(value)));
+        for pair in stereo.chunks_exact_mut(2) {
+            let v = self.calc_route::<false>(ALGORITHM, clock, steps);
+            if pan & 2 != 0 {
+                pair[0] += v;
+            }
+            if pan & 1 != 0 {
+                pair[1] += v;
+            }
+        }
+    }
+
     #[inline(always)]
     fn calc_route<const DEFER: bool>(
         &mut self,
         algo: u32,
         clock: Clock,
-        lfo: [Option<Modulation>; 4],
+        lfo: [Option<ToneStep>; 4],
     ) -> i32 {
         let [a, b, c, d] = &mut self.operators;
         // Operator 2 reads the previous sample of operator 1.
@@ -237,6 +292,7 @@ impl crate::state::AudioState {
             channel: 0,
             calc: algorithms[0],
             pan: 0,
+            modulated: false,
             pm: &pm_rows[0],
             am: &am_rows[0],
         }; 6];
@@ -261,6 +317,7 @@ impl crate::state::AudioState {
                     channel: i,
                     calc: route,
                     pan: usize::from(self.pan[i] & 3),
+                    modulated: LFO && active & (2 << (2 * i)) != 0,
                     pm: &pm_rows[sensitivity & 7],
                     am: &am_rows[(sensitivity >> 4) & 3],
                 };
@@ -275,6 +332,11 @@ impl crate::state::AudioState {
             self.channel3_pending |= crate::registers::CH3_PREPARE;
         }
         let refresh_ssg = sequential && ch3_ssg;
+        // Channel-first rendering is valid until the first voice stops or
+        // channel 3 needs its next per-sample SSG refresh.
+        if sequential && !refresh_ssg && frames >= 8 {
+            return self.mix_blocks::<LFO>(stereo_scratch, clock, &routes[..voices]);
+        }
         let mut used = frames;
         for (frame, stereo) in stereo_scratch.chunks_exact_mut(2).enumerate() {
             let mut stopped = false;
@@ -329,5 +391,72 @@ impl crate::state::AudioState {
             }
         }
         used
+    }
+
+    fn mix_blocks<const LFO: bool>(
+        &mut self,
+        stereo_scratch: &mut [i32],
+        clock: Clock,
+        routes: &[VoiceRoute],
+    ) -> usize {
+        use crate::tables::{FM_GAIN, OPNA_AM, OPNA_PM};
+        let mut frames = stereo_scratch.len() / 2;
+        for route in routes {
+            frames = self.channels[route.channel].active_prefix(clock, frames);
+        }
+        let stereo_scratch = &mut stereo_scratch[..2 * frames];
+        let kernels = blocks::<LFO>();
+        stereo_scratch.fill(0);
+        for route in routes {
+            let ch = &mut self.channels[route.channel];
+            let kernel = kernels[ch.algorithm as usize];
+            if !route.modulated {
+                kernel(
+                    ch,
+                    clock,
+                    Modulation { pm: 0, am: 0 },
+                    route.pan,
+                    stereo_scratch,
+                );
+                continue;
+            }
+            let mut count = self.lfo_count;
+            let mut first = 0;
+            while first < frames {
+                let index = ((count >> 15) & 255) as usize;
+                let value = Modulation {
+                    pm: route.pm[OPNA_PM[index] as usize],
+                    am: route.am[OPNA_AM[index] as usize],
+                };
+                let mut end = first + 1;
+                count = count.wrapping_add(self.lfo_step);
+                while end < frames && ((count >> 15) & 255) as usize == index {
+                    count = count.wrapping_add(self.lfo_step);
+                    end += 1;
+                }
+                kernel(
+                    ch,
+                    clock,
+                    value,
+                    route.pan,
+                    &mut stereo_scratch[2 * first..2 * end],
+                );
+                first = end;
+            }
+        }
+        if LFO {
+            let last = self
+                .lfo_count
+                .wrapping_add(self.lfo_step * (frames as u32 - 1));
+            let index = ((last >> 15) & 255) as usize;
+            self.pm_level = OPNA_PM[index] as u32;
+            self.am_level = OPNA_AM[index] as u32;
+            self.pm_value = routes[routes.len() - 1].pm[self.pm_level as u8 as usize];
+            self.lfo_count = last.wrapping_add(self.lfo_step);
+        }
+        for sample in stereo_scratch {
+            *sample = ((*sample).clamp(-32768, 32767) * FM_GAIN[0]) >> 14;
+        }
+        frames
     }
 }

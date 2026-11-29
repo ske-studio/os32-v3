@@ -167,6 +167,14 @@ static int upload_pcm(struct player *p, const uint8_t *data, unsigned size)
     SND2_RegW rows[64];
     int rc = upload_chunk(p, setup, sizeof(setup)/sizeof(setup[0]));
     while (!rc && size) {
+        if (p->soft) {
+            unsigned count = size < 4096 ? size : 4096;
+            if (p->api->kbd_trygetchar() == 27) { rc = 1; break; }
+            rc = sndl_adpcm_write(p->chip, data, count);
+            data += count;
+            size -= count;
+            continue;
+        }
         unsigned count = size < 64 ? size : 64;
         for (unsigned i = 0; i < count; ++i)
             rows[i] = (SND2_RegW){1,8,*data++,0};
@@ -174,7 +182,7 @@ static int upload_pcm(struct player *p, const uint8_t *data, unsigned size)
         size -= count;
     }
     int stop = upload_chunk(p, setup, 1);
-    return rc || stop;
+    return stop ? -1 : rc;
 }
 
 static int read_sample(void *file, uint32_t pos, void *dst, uint32_t size)
@@ -304,9 +312,11 @@ static int play_mub(uint8_t *m, uint32_t len, KernelAPI *api)
                 !got.lost_flags && !got.lost_fm_ch && (got.flags & req.need) == req.need &&
                 got.chip == req.chip && got.fm_ch >= req.fm_ch && got.ssg_ch >= req.ssg_ch;
     if (!valid) puts("mucom: sound backend lacks required capabilities");
-    if (!valid || (adpcm && upload_pcm(&p, m+pcm+1024, pcm_size-1024))) {
-        if (p.soft) sndl_frame_close(p.chip, SND2_CLOSE_ABORT);
-        else sndl_chip_close(p.chip);
+    int upload = valid && adpcm ? upload_pcm(&p, m+pcm+1024, pcm_size-1024) : 0;
+    if (!valid || upload) {
+        int closed = p.soft ? sndl_frame_close(p.chip, SND2_CLOSE_ABORT)
+                            : sndl_chip_close(p.chip);
+        if (upload == 1 && !closed) rc = 0;
         goto done;
     }
     rc = perform(&p) != 0;

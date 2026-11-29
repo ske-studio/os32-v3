@@ -30,7 +30,7 @@ def verify(config):
         run(*flags, "-DMUCOM_PLAYER", "-DMUCOM_COMMAND", "-c", cli/"compile.c", "-o", out/"input.o")
         run(*flags, "-DMUCOM_PLAYER", "-Dmain=player_main", "-c", cli/"play.c", "-o", out/"play.o")
         player = out/"player"
-        run(*flags, "-Wl,--gc-sections", "-Wl,--wrap=open,--wrap=sndl_frame_write,--wrap=sndl_frame_window,--wrap=sndl_frame_commit", "-ffunction-sections", "-I.",
+        run(*flags, "-Wl,--gc-sections", "-Wl,--wrap=open,--wrap=sndl_adpcm_write,--wrap=sndl_frame_write,--wrap=sndl_frame_window,--wrap=sndl_frame_commit", "-ffunction-sections", "-I.",
             "userland/lib/snd/fmvoice.c", fixtures/"player_host.c", out/"input.o", out/"play.o",
             out/"release/libmucom88.a", "-o", player)
         parent = out/"mucom"
@@ -87,6 +87,9 @@ def verify(config):
                     raise Failure("rhythm file diagnostic")
                 wav.write_bytes(original[:22] + b"\x02\x00" + original[24:])
             wav.write_bytes(original)
+        cancelled = subprocess.check_output([player, song, "2"], env=env, text=True).splitlines()
+        if "abort" not in cancelled or any(line.startswith(("row ", "commit ")) for line in cancelled):
+            raise Failure("Esc during ADPCM upload")
         lines = subprocess.check_output([player, song, "140"], env=env, text=True).splitlines()
         sizes = [f"sample {i} {((rhythm_dir/d).stat().st_size-44)//2}" for i, d in enumerate(drums)]
         if [s for s in lines if s.startswith("sample ")] != sizes:

@@ -11,6 +11,7 @@ pub struct TimerState {
     pub step: i32,
 }
 
+#[derive(Clone)]
 #[repr(C)]
 pub struct Operator {
     pub out: i32,

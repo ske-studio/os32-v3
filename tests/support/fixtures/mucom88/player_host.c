@@ -143,3 +143,8 @@ int __wrap_open(const char *path, int flags, ...)
     }
     return __real_open(path, flags);
 }
+
+int __wrap_sndl_adpcm_write(u32 handle, const unsigned char *data, u32 count)
+{
+    return hw || handle != 1 || !data || !count ? -1 : 0;
+}

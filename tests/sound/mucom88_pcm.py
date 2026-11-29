@@ -24,7 +24,8 @@ def song_players(out):
         run("rustc", "--edition=2021", "--crate-type=cdylib", "-Cpanic=abort", "-O",
             chip / "lib.rs", "-o", opna)
         binary = out / name
-        run("cc", "-O2", "-ffunction-sections", "-Wno-attributes", "-Wl,--gc-sections",
+        flags = ["-DMUCOM_REFERENCE_UPLOAD"] if name == "reference" else []
+        run("cc", *flags, "-O2", "-ffunction-sections", "-Wno-attributes", "-Wl,--gc-sections",
             "-Wl,--wrap=open", "-Wl,--export-dynamic-symbol=synth_panic", "-I.", "-Isdk/include",
             "-Isdk/include/os32", "-Iuserland/lib/snd", "-DMUCOM_PLAYER", "-DMUCOM_COMMAND",
             "tests/support/fixtures/mucom88/song_pcm.c", "userland/cmds/mucom/compile.c",

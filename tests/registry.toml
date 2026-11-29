@@ -3045,6 +3045,8 @@ mutations = [
  { id = "defer_timer_expiry", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "if deadline <=", new = "if false && deadline <=", fail = "OPNA interval PCM or state" },
  { id = "reset_decimation_on_deadline", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "&samples[2 * phase as usize..]", new = "samples", fail = "OPNA interval PCM or state" },
  { id = "block_idle_envelope", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "                if sequential {\n                    self.advance_idle_envelope(1);\n                }\n            }\n            if !sequential {\n                self.advance_idle_envelope(frames);\n            }", new = "            }\n            let delta = (u64::from(self.envelope_period) * u64::from(frames) >> 6) as u32;\n            let phase = (self.envelope_count >> 8).wrapping_add(delta);\n            self.envelope_count = self.fold_envelope(phase, 1 << 22) << 8;", fail = "OPNA interval PCM or state" },
+ { id = "lose_block_lfo_step", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/channel.rs", old = "self.lfo_count = last.wrapping_add(self.lfo_step);", new = "self.lfo_count = last;", fail = "OPNA interval PCM or state" },
+ { id = "ignore_block_channel_stop", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/channel.rs", old = "frames = self.channels[route.channel].active_prefix(clock, frames);", new = "let _ = route;", fail = "OPNA interval PCM or state" },
  { id = "defer_channel_stop", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/channel.rs", old = "if stopped {", new = "if false && stopped {", fail = "OPNA interval PCM or state" },
  { id = "refresh_other_channels", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/registers.rs", old = "self.psg.set_clock(self.prescaler);", new = "self.psg.set_clock(self.prescaler); for ch in &mut self.channels { ch.refresh(); }", fail = "OPNA interval PCM or state" },
  { id = "ignore_ch3_shape", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/registers.rs", old = "op.set_ssg(d & 15);\n                        if ch == 2", new = "op.set_ssg(d & 15);\n                        if false", fail = "OPNA interval PCM or state" },
@@ -3093,7 +3095,7 @@ sources = ["userland/cmds/mucom", "userland/lib/snd", "lib/os32_opna", "lib/muco
 environment = "linux-cross"
 arch = { host = ["local"] }
 needs = []
-expect = "全 256 KiB の転送とモード解除、先頭・末尾の G/K 単独と混合 PCM の差、後半 WAV と PCM open 失敗時の解放を確認。sampl1〜3 の先頭10秒を2レートで逐次参照と全バイト比較する"
+expect = "全 256 KiB の転送とモード解除、soft 一括転送の RAM と途中 Esc、先頭・末尾の G/K 単独と混合 PCM の差、後半 WAV と PCM open 失敗時の解放を確認。sampl1〜3 の先頭10秒を2レートで逐次参照と全バイト比較する"
 limits = "転送は qemu-i386、曲全体は同期ホスト HAL。実機での発音はゲスト受入"
 gates = ["push", "main"]
 mutations = [
@@ -3104,4 +3106,6 @@ mutations = [
  { id = "leak_partial_wave", config = "local", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "if (v->wave[i])", new = "if (i && v->wave[i])", fail = "late WAV failure leaked" },
  { id = "leak_after_pcm_failure", config = "local", when = "after_build", replace = "userland/lib/snd/chip.c", old = "fmv_delete(slot->fm);", new = "(void)slot->fm;", fail = "PCM open failure leaked" },
  { id = "omit_upload_status", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "do status = sndl_chip_read(p->chip, 1, 1, 0);", new = "do status = 0;", fail = "missing upload status" },
+ { id = "ignore_upload_escape", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "if (p->api->kbd_trygetchar() == 27) { rc = 1;", new = "if (0) { rc = 1;", fail = "upload Esc ignored" },
+ { id = "skip_soft_upload_byte", config = "local", when = "after_build", replace = "lib/os32_opna/src/adpcm.rs", old = "ram[offset..offset + bytes.len()].copy_from_slice(bytes);", new = "ram[offset..offset + bytes.len()].fill(0);", fail = "soft ADPCM RAM differs" },
  { id = "wrong_upload_mode", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "{1,0,0x60,0}", new = "{1,0,0x20,0}", fail = "ADPCM RAM differs" }]

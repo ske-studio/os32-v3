@@ -59,6 +59,10 @@ int sndl_chip_open_rhythm(const SNDL_ChipReq *, u32 *, SNDL_ChipGot *,
                           const SNDL_Sample samples[6], int *bad_sample);
 int sndl_chip_write(u32 handle, const SND2_RegW *w, u32 n, u32 at_us);
 int sndl_chip_read(u32 handle, u32 bank, u32 what, u32 reg);
+/* Write up to 256 KiB to the soft ADPCM RAM data port in upload mode.
+ * Finish pending register writes via bank 1 status before calling. Returns
+ * zero on success. The caller owns the source until the call returns. */
+int sndl_adpcm_write(u32 handle, const unsigned char *data, u32 count);
 int sndl_chip_close(u32 handle);
 
 /* Exclusive soft chip after synchronous preloads. Window publishes retained PCM

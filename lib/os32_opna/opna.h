@@ -25,6 +25,8 @@ int opna_rhythm(void *state, unsigned int ch, const unsigned char *s16le,
                 unsigned int frames, unsigned int source_rate);
 /* reg includes the bank (0..0x1ff), value = 0..255, status bank = 0..1. */
 int opna_write(void *state, unsigned int reg, unsigned int value);
+/* Synchronous writes to the configured ADPCM RAM data port. */
+int opna_adpcm_write(void *state, const unsigned char *data, unsigned int count);
 int opna_read(void *state, unsigned int reg, unsigned int *value);
 int opna_status(void *state, unsigned int bank, unsigned int *value);
 /* Oracle wrapper advances timer and applies CSM. Limit each step to the
