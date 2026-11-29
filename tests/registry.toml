@@ -2454,10 +2454,11 @@ sources = ["tools/gfx_measure.py", "sys/platform/pc98/video/gfx_vram.c", "sys/pl
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "S1 の頁・原点・時計・CLIENT と全面 reference、窓内外の bit/word/組の復元下限、GOP1 の打切り tick 数・scroll の全回・方向別集計・丸め後の矩形和・plane/page の画素・失敗矩形の再送と全画素一致・guard 不一致の形状の拒否"
+expect = "有限受信器での全面画素の分割排出、S1 の頁・原点・時計・CLIENT と全面 reference、窓内外の bit/word/組の復元下限、GOP1 の打切り tick 数・scroll の全回・方向別集計・丸め後の矩形和・plane/page の画素・失敗矩形の再送と全画素一致・guard 不一致の形状の拒否"
 limits = "ホストの plane 写像と合成ログを使う。実機の速度・画素は別測定"
 gates = ["push", "main"]
 mutations = [
+    { id = "skip_pixel_chunk_pause", config = "pc98", when = "after_build", replace = "sys/platform/pc98/kdebug/gfx_snapshot.c", old = "if (*chunk == SNAPSHOT_CHUNK_BYTES)", new = "if (0)", fail = "large snapshot lost on finite receiver" },
     { id = "initial_replay_uses_rtc", config = "pc98", when = "after_build", replace = "userland/gshell/src/s1_initial_clock.rs", old = "Initial::Replay(epoch) => Some(epoch)", new = "Initial::Replay(_) => Some(rtc())", fail = "initial replay consulted RTC" },
     { id = "allow_missing_replay", config = "pc98", when = "after_build", replace = "userland/gshell/src/s1_initial_clock.rs", old = "fd >= 0 && matches!", new = "fd < 0 || matches!", fail = "accepted missing replay" },
     { id = "ignore_initial_display", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "'clocks', 'cycles', 'initial_clock'", new = "'clocks', 'cycles'", fail = "accepted different initial display" },

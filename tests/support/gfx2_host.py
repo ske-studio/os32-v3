@@ -9,7 +9,7 @@ from tools.ops.kernel_includes import include_flags
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def run_host(fixture, sources, observations, *, gc_sections=False, cflags=()):
+def run_host(fixture, sources, observations, *, gc_sections=False, cflags=(), capture=False):
     with tempfile.TemporaryDirectory() as temporary:
         exe = Path(temporary) / "probe"
         subprocess.run([
@@ -19,10 +19,12 @@ def run_host(fixture, sources, observations, *, gc_sections=False, cflags=()):
             *cflags, "-I.", "-Isys/hal/gfx/v2", *include_flags(ROOT),
             f"tests/support/fixtures/gfx2/{fixture}.c", *sources, "-o", exe,
         ], cwd=ROOT, check=True)
-        result = subprocess.run(["qemu-i386", exe], timeout=30)
+        result = subprocess.run(["qemu-i386", exe], timeout=30, stdout=subprocess.PIPE if capture else None)
         if result.returncode:
             reason = observations.get(result.returncode, f"probe exit {result.returncode}")
             raise SystemExit(f"FAIL {reason}")
+
+        return result.stdout
 
 
 def host_check(fixture, sources, observations, *, gc_sections=False, cflags=()):

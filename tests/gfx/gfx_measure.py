@@ -30,6 +30,7 @@ def verify_s1():
             lines.append(f'GXT1 {kind} {commit} {display} 0 16 1 {count} {page}')
             if pixels and mode != 1:
                 lines.append('GXT1 pixels ' + ' '.join(pixels))
+                lines.append('GXT-pixel-waits 1')
         event(9, 0, 0, 0, 0, (dark, dark))
         event(10, 0, 0, 1, 0, (stale, dark))
         lines.extend(['S1 cycle 1', 'S1 clock 123'])
@@ -68,6 +69,10 @@ def verify_s1():
             lines[lines.index('GOP1 char 0 1 8 1 0')] = 'GOP1 char 0 1 8 3 0'
         return dict(s1_decode(lines, [16,1]), inputs=list(range(50)), machine='pc98', initial='fixture')
     before, pixels, reference = (session(mode) for mode in (1, 2, 3))
+    for run in (before, pixels, reference):
+        timing = summary(run)['all']
+        if (timing['valid'], timing['p50'], timing['p95']) != (50, 1, 1):
+            raise Failure('production timing included snapshot waits')
     from tools.gfx_measure import clock_file
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / 'clock'
@@ -142,8 +147,20 @@ def verify(config):
         run_host('gfx_packed_retry', ['sys/hal/gfx/gfx_present.c'],
                  {1: 'failed packed present lost dirty', 2: 'incorrect transfer observation mode'},
                  gc_sections=True, cflags=['-D__cdecl=', *flags])
-    run_host('gfx_snapshot', [], {1: 'scan bank, scroll or reference pixels', 2: 'wrong selected bank or failed restore'},
-             gc_sections=True, cflags=['-D__cdecl='])
+    capture = run_host('gfx_snapshot', [], {1: 'scan bank, scroll or reference pixels', 2: 'wrong selected bank or failed restore'},
+             gc_sections=True, cflags=['-D__cdecl='], capture=True)
+    lines = ['GXT1 begin 0', 'GXT1 0 1 0 0 0 0 0 0', 'GXT1 7 1 0 0 640 400 0 1',
+             *capture.decode().splitlines(), 'GXT1 end 0', 'GOP1 desktop 0 37 0 1 0']
+    try:
+        decoded = serial_trace(lines, [640, 400], 'PLANAR4')
+        frame, = decoded['samples'][0]['frames']
+        for offset, key in enumerate(('scan', 'reference')):
+            if bytes.fromhex(frame[key]) != bytes((i + offset) % 16 for i in range(640 * 400)):
+                raise ValueError(key)
+        if not any(line.startswith('GXT-pixel-waits ') and int(line.split()[1]) > 1 for line in lines):
+            raise ValueError('wait count')
+    except (KeyError, ValueError) as exc:
+        raise Failure('large snapshot lost on finite receiver') from exc
     frame = dict(draw=[[-2, 0, 6, 2], [2, 1, 8, 2]], raw=[], snap=[], merge=[], present=[],
                  writes=[dict(bytes=2, plane=p, page=1) for p in range(4)])
     sample, = s1(dict(size=[6, 2], format='PLANAR4', samples=[dict(frames=[frame, frame])]))
