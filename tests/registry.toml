@@ -2780,3 +2780,20 @@ mutations = [
     { id = "hdprep_no_hdd_raw", config = "pc98", when = "after_build", replace = "sys/include/platform_install_boot.h", old = "if (rc == HDPREP_E_NO_HDD) return OS32_ERR_IO;", new = "if (rc == HDPREP_E_NO_HDD) return rc;", fail = "default refusal mismatch" },
     { id = "hdprep_ambiguous_raw", config = "pc98", when = "after_build", replace = "sys/include/platform_install_boot.h", old = "if (rc == HDPREP_E_AMBIGUOUS) return OS32_ERR_BUSY;", new = "if (rc == HDPREP_E_AMBIGUOUS) return rc;", fail = "default refusal mismatch" },
 ]
+
+[[check]]
+id = "hdprep_pc98"
+spec = { path = "docs/decisions/fs/HDPREP_DRIVE_DESIGN.md", section = "機種が引き受ける判定" }
+subsystem = "fs"
+level = "L2"
+sources = ["sys/platform/pc98/install_hdprep.c", "sys/platform/pc98/install_geometry.h", "sys/platform/pc98/install_plan.c", "sys/platform/pc98/platform_install_layout.h", "sys/fs/pc98pt.c", "sys/platform/pc98/storage/ext2_medium_ide.c"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "hd0〜3 の表と探りの I/O 先、mount の開始・長さ、hd2/3 の暗黙 format の NOPART および不正媒体の拒否を照合"
+limits = "模擬 KAPI とブロック装置。ゲストのシェルと実機 I/O は後段"
+gates = ["push", "main"]
+mutations = [
+    { id = "hdprep_live_geometry", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_hdprep.c", old = "geometry->table_heads = info.heads;\n        geometry->table_spt = info.sectors;", new = "geometry->table_heads = hg.ata_def_heads;\n        geometry->table_spt = hg.ata_def_spt;", fail = "PC-98 table round trip mismatch" },
+    { id = "hdprep_current_geometry", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_hdprep.c", old = "geometry->table_heads = info.heads;\n        geometry->table_spt = info.sectors;", new = "geometry->table_heads = hg.ata_cur_heads;\n        geometry->table_spt = hg.ata_cur_spt;", fail = "PC-98 table round trip mismatch" },
+]
