@@ -744,9 +744,13 @@ FORCE:
 # programs: に足し忘れたターゲットは make all でビルドされないまま
 # tools/deploy.yaml が古いバイナリを NHD に残す (deploy.yaml 冒頭の警告を参照)。
 # プログラムを追加したらこの一覧にも必ず足すこと。
-programs_base: $(CRT0_OBJ) $(BASE_PROGRAMS_BIN) $(BUILD_OUT)/int80.img $(BUILD_OUT)/fmtone.img
+programs_base: $(CRT0_OBJ) $(BASE_PROGRAMS_BIN) $(BUILD_OUT)/int80.img $(BUILD_OUT)/fmtone.img $(BUILD_OUT)/fmscore.img
 
 $(BUILD_OUT)/fmtone.img: userland/diag/soft86_tone.asm
+	@mkdir -p $(@D)
+	$(AS) -f bin $< -o $@
+
+$(BUILD_OUT)/fmscore.img: userland/diag/soft86_score.asm
 	@mkdir -p $(@D)
 	$(AS) -f bin $< -o $@
 
