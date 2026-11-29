@@ -8,7 +8,7 @@ static int dev = -1;
 
 static void advance(void)
 {
-    snd2_advance((u32)dev);
+    snd2_advance((u32)dev | (pcm_codec_from_pi() ? SND2_ADVANCE_PI : 0));
 }
 
 static int caps(void *ctx, SND2_Caps *out)

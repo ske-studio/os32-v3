@@ -1,0 +1,13 @@
+# sndreset
+
+音源の再生を止める
+
+## SYNOPSIS
+
+`sndreset`
+
+## DESCRIPTION
+
+FM 音源をリセットし、86 ボードの FIFO と CS4231 の PCM 再生を停止する。
+PCM だけの構成でも使える。成功すると `sndreset: OK` を表示して 0 を返す。
+対象の音源がないときは `sndreset: no device` を表示して 1 を返す。
