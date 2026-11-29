@@ -23,3 +23,6 @@ PY
 
 limit254 は音長を 127+127 に分割して次の d に進む。limit0 と limit255 の
 参照 DATA はそれぞれ終端 00 と分割後の休符 80 を含む。OS32 でも次の d とチャンネル表を含む DATA 全体を照合する。
+
+octave、counts、volume、instruments、detune、timer、rests、ties、gate、shift、envelopes
+も同じ採取手順・条件の CRLF 入力と DATA。instruments は標準 voice.dat を使う。

@@ -40,3 +40,7 @@ DATA。単音基準と同じライセンスで、製品像には収録しない�
 診断は1始まりの行番号と行内バイト位置で返す。COMPST と同じく A〜K
 以外で始まる行は読み飛ばす。CP932 のタグ本文はデコードしない。
 OS32 は元版と同じく、0 tick を 00h、255 tick を 127+128 のタイとして DATA に書く。
+
+段 B の基本命令は標準音色を使用。voice.dat は上記固定版の package/voice.dat、
+ssg.dat は common/ssgdat.asm に対応する src/bin_17/bin_ssgdat.h の256バイト。
+両者と追加試験曲の採取 DATA の由来・条件は上記の固定版と同じ。

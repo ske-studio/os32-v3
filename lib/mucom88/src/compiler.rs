@@ -53,7 +53,7 @@ fn number(input: &[u8], at: &mut usize) -> Result<Option<u16>, ()> {
     Ok(Some(if negative { value.wrapping_neg() } else { value }))
 }
 
-fn length(input: &[u8], at: &mut usize) -> Option<u8> {
+fn length(input: &[u8], at: &mut usize, clock: u8, count: u8) -> Option<u8> {
     let direct = input.get(*at) == Some(&b'%');
     if direct {
         *at += 1;
@@ -64,12 +64,12 @@ fn length(input: &[u8], at: &mut usize) -> Option<u8> {
     }
     let mut ticks = if let Some(divisor) = value {
         // STLIZM compares CLOCK with E, then divides by the full DE.
-        if divisor as u8 > 128 {
+        if divisor as u8 > clock {
             return None;
         }
-        128u16.checked_div(divisor).unwrap_or(0) as u8
+        u16::from(clock).checked_div(divisor).unwrap_or(0) as u8
     } else {
-        24
+        count
     };
     let mut fraction = ticks;
     while input.get(*at) == Some(&b'.') {
@@ -80,40 +80,282 @@ fn length(input: &[u8], at: &mut usize) -> Option<u8> {
     Some(ticks)
 }
 
-fn pitch(letter: u8, input: &[u8], at: &mut usize) -> Option<u8> {
+fn pitch(octave: u8, shift: i8, letter: u8, input: &[u8], at: &mut usize) -> Option<u8> {
     let key = match letter {
         b'c' => 0, b'd' => 2, b'e' => 4, b'f' => 5,
         b'g' => 7, b'a' => 9, b'b' => 11, _ => return None,
     };
-    let semitone: u8 = 60 + key;
+    let mut oct = octave;
     let adjusted = match input.get(*at) {
-        Some(b'+') => semitone + 1,
-        Some(b'-') => semitone - 1,
-        _ => return Some(0x50 | key),
+        Some(b'+') if key == 11 => { oct = (oct + 1).min(7); 0 }
+        Some(b'-') if key == 0 => { oct = oct.wrapping_sub(1); 11 }
+        Some(b'+') => key + 1,
+        Some(b'-') => key - 1,
+        _ => key,
     };
-    *at += 1;
-    Some((adjusted / 12) << 4 | (adjusted % 12))
+    if matches!(input.get(*at), Some(b'+' | b'-')) { *at += 1 }
+    if shift != 0 {
+        let note = (u16::from(oct) * 12 + u16::from(adjusted)).wrapping_add_signed(i16::from(shift));
+        return Some(((note / 12) as u8).rotate_left(4) | (note % 12) as u8);
+    }
+    Some(oct.rotate_left(4) | adjusted)
 }
 
-fn line_notes(line: &[u8], output: &mut Writer) -> Result<bool, usize> {
+const VOICES: &[u8; 8192] = include_bytes!("../voice.dat");
+const SSG: &[u8; 256] = include_bytes!("../ssg.dat");
+
+#[derive(Default)]
+struct Song {
+    octave_memory: u8,
+    volume_memory: u8,
+    last_tone: u8,
+    last_count: u8,
+    envelopes: [u8; 16],
+    voices: [u8; 32], // DEFVOICE stores the number plus one, zero marks a free slot.
+}
+
+struct Part {
+    channel: usize,
+    clock: u8,
+    count: u8,
+    octave: u8,
+    volume_offset: u8,
+    shifts: [u8; 2],
+}
+
+fn required(input: &[u8], at: &mut usize) -> Option<u16> {
+    number(input, at).ok()?
+}
+
+fn take(input: &[u8], at: &mut usize, byte: u8) -> bool {
+    if input.get(*at) == Some(&byte) {
+        *at += 1;
+        true
+    } else {
+        false
+    }
+}
+
+fn parameters(line: &[u8], at: &mut usize, out: &mut Writer, count: usize) -> Option<()> {
+    for _ in 0..count {
+        if !take(line, at, b',') { return None }
+        out.emit(&[required(line, at)? as u8])?;
+    }
+    Some(())
+}
+
+impl Part {
+    fn ssg(&self) -> bool { (3..6).contains(&self.channel) }
+
+    fn instrument(&self, voice: u8, song: &mut Song, out: &mut Writer) -> Option<()> {
+        if self.ssg() {
+            // SSGLIB at 5e00h, followed by an empty page and FMLIB at 6000h.
+            let offset = usize::from(voice) * 16;
+            let patch = match voice {
+                0..=15 => &SSG[offset..offset + 16],
+                16..=31 => &[0; 16][..],
+                _ => &VOICES[offset - 512..offset - 496],
+            };
+            out.emit(&[0xf0, voice, 0xf7, patch[0]])?;
+            if patch[8] != 1 {
+                out.emit(&[0xf4])?;
+                out.emit(&patch[8..14])?;
+            }
+        } else if matches!(self.channel, 6 | 10) {
+            out.emit(&[0xf0, voice])?;
+        } else {
+            let id = voice.wrapping_add(1);
+            let slot = song.voices.iter().position(|&x| x == id)
+                .or_else(|| song.voices.iter().position(|&x| x == 0))?;
+            song.voices[slot] = id;
+            out.emit(&[0xf0, slot as u8])?;
+        }
+        Some(())
+    }
+
+    fn volume(&self, line: &[u8], at: &mut usize, song: &mut Song, out: &mut Writer) -> Option<()> {
+        let value = number(line, at).ok()?;
+        if self.channel == 10 && value.is_none() {
+            if !take(line, at, b'm') { return None }
+            return out.emit(&[0xff, 0xf0, required(line, at)? as u8]);
+        }
+        let volume = value.map_or(song.volume_memory, |v| v as u8);
+        song.volume_memory = volume;
+        let bias = if self.ssg() || self.channel == 6 { 0 } else { 4 };
+        out.emit(&[0xf1, volume.wrapping_add(self.volume_offset).wrapping_add(bias)])?;
+        if self.channel == 6 {
+            parameters(line, at, out, 6)?;
+        }
+        Some(())
+    }
+
+    fn timer(&self, cmd: u8, value: u8, out: &mut Writer) -> Option<()> {
+        let timer = if cmd == b'T' {
+            // STTMP2 counts the first subtraction that borrows, then MULT uses C.
+            let divisor = u16::from(self.clock / 4) * u16::from(value);
+            let steps = (60000u16.checked_div(divisor)? + 1) as u8;
+            let scaled = 346u16.wrapping_mul(u16::from(steps));
+            if scaled >= 25600 { 1 } else { ((25600 - scaled) / 100) as u8 }
+        } else { value };
+        out.data[MU_TOP] = timer;
+        if !self.ssg() { out.emit(&[0xfa, 0x26, timer])? }
+        Some(())
+    }
+
+    fn rest(&self, line: &[u8], at: &mut usize, previous: &mut u8, out: &mut Writer) -> Option<()> {
+        let direct = take(line, at, b'%');
+        let value = number(line, at).ok()?;
+        let mut ticks = match value {
+            Some(n) if direct => n as u8,
+            Some(n) => u16::from(self.clock).checked_div(n).unwrap_or(0) as u8,
+            None => self.count,
+        };
+        if !(direct && value.is_some()) && take(line, at, b'.') {
+            ticks = ticks.wrapping_add(ticks / 2);
+        }
+        if *previous != 0 {
+            out.pos -= 1;
+            ticks = ticks.wrapping_add(*previous);
+        }
+        while ticks > 111 {
+            out.emit(&[0xef])?;
+            ticks -= 111;
+        }
+        *previous = ticks;
+        out.emit(&[0x80 | ticks])
+    }
+}
+
+fn line_notes(line: &[u8], output: &mut Writer, part: &mut Part, song: &mut Song) -> Result<bool, usize> {
     let mut at = 1;
     let mut any = false;
+    let mut last_rest = 0;
+    let mut tied = false;
     while let Some(&letter) = line.get(at) {
         at += 1;
+        let pos = at;
         match letter {
             b' ' | b'\t' => continue,
             b';' => break,
-            _ => (),
+            b'l' | b'%' => {
+                if letter == b'%' {
+                    part.count = required(line, &mut at).ok_or(pos)? as u8;
+                } else {
+                    let n = required(line, &mut at).ok_or(pos)?;
+                    if n as u8 > part.clock { return Err(pos) }
+                    let mut fraction = u16::from(part.clock).checked_div(n).unwrap_or(0) as u8;
+                    part.count = fraction;
+                    while take(line, &mut at, b'.') {
+                        fraction >>= 1;
+                        part.count = part.count.wrapping_add(fraction);
+                    }
+                }
+                any = true;
+                continue;
+            }
+            b'o' => {
+                let value = number(line, &mut at).map_err(|_| pos)?;
+                part.octave = value.map_or(song.octave_memory, |v| (v as u8).wrapping_sub(1));
+                if part.octave > 7 { return Err(pos) }
+                song.octave_memory = part.octave;
+            }
+            b'>' if part.octave < 7 => part.octave += 1,
+            b'<' if part.octave > 0 => part.octave -= 1,
+            b'@' => {
+                let voice = if take(line, &mut at, b'"') {
+                    if part.ssg() || matches!(part.channel, 6 | 10) { return Err(pos) }
+                    let len = line[at..].iter().position(|&b| b == b'"').ok_or(pos)?;
+                    let name = &line[at..at + len];
+                    at += len + 1;
+                    VOICES.chunks_exact(32).enumerate().skip(1).find(|(_, patch)| {
+                        (1..=6).contains(&len) && patch[26..].starts_with(name)
+                            && (len == 6 || patch[26 + len] == b' ')
+                    }).ok_or(pos)?.0 as u8
+                } else { required(line, &mut at).ok_or(pos)? as u8 };
+                if take(line, &mut at, b'=') {
+                    if !part.ssg() || voice >= 16 { return Err(pos) }
+                    let id = voice + 1;
+                    let slot = song.envelopes.iter().position(|&n| n == id)
+                        .or_else(|| song.envelopes.iter().position(|&n| n == 0)).ok_or(pos)?;
+                    song.envelopes[slot] = id;
+                    output.emit(&[0xfc, slot as u8, required(line, &mut at).ok_or(pos)? as u8]).ok_or(pos)?;
+                    parameters(line, &mut at, output, 5).ok_or(pos)?;
+                } else {
+                    part.instrument(voice, song, output).ok_or(pos)?;
+                }
+            }
+            b'L' => output.offset(MU_TOP + 3 + part.channel * 4, MU_TOP),
+            b'K' | b'k' => part.shifts[usize::from(letter == b'k')] = required(line, &mut at).ok_or(pos)? as u8,
+            b'P' if part.ssg() => {
+                let index = required(line, &mut at).ok_or(pos)? as u8;
+                let mix = [9, 8, 1, 0].get(usize::from(index)).ok_or(pos)?;
+                output.emit(&[0xf7, *mix]).ok_or(pos)?;
+            }
+            b'E' if part.ssg() => {
+                output.emit(&[0xfa, required(line, &mut at).ok_or(pos)? as u8]).ok_or(pos)?;
+                parameters(line, &mut at, output, 5).ok_or(pos)?;
+            }
+            b'w' | b'p' => {
+                if letter == b'w' && !part.ssg() { return Err(pos) }
+                output.emit(&[0xf8, required(line, &mut at).ok_or(pos)? as u8]).ok_or(pos)?;
+            }
+            b'D' => {
+                let value = required(line, &mut at).ok_or(pos)?;
+                let [lo, hi] = if part.ssg() { value.wrapping_neg() } else { value }.to_le_bytes();
+                let plus = if take(line, &mut at, b'+') { b'+' } else { 0 };
+                output.emit(&[0xf2, lo, hi, plus]).ok_or(pos)?;
+            }
+            b'v' => part.volume(line, &mut at, song, output).ok_or(pos)?,
+            b'V' => part.volume_offset = required(line, &mut at).ok_or(pos)? as u8,
+            b'(' | b')' => {
+                let step = number(line, &mut at).map_err(|_| pos)?.unwrap_or(1) as u8;
+                output.emit(&[0xfb, if letter == b'(' { step.wrapping_neg() } else { step }]).ok_or(pos)?;
+            }
+            b't' | b'T' => part.timer(letter, required(line, &mut at).ok_or(pos)? as u8, output).ok_or(pos)?,
+            b'C' => part.clock = required(line, &mut at).ok_or(pos)? as u8,
+            b'q' => output.emit(&[0xf3, required(line, &mut at).ok_or(pos)? as u8]).ok_or(pos)?,
+            b'r' => {
+                part.rest(line, &mut at, &mut last_rest, output).ok_or(pos)?;
+                any = true;
+                continue;
+            }
+            b'&' => {
+                output.emit(&[0xfd]).ok_or(pos)?;
+                tied = true;
+                any = true;
+                continue;
+            }
+            _ => {
+                let tone = if letter == b'^' {
+                    output.emit(&[0xfd]).ok_or(pos)?;
+                    tied = true;
+                    song.last_tone
+                } else {
+                    pitch(part.octave, part.shifts[0].wrapping_add(part.shifts[1]) as i8, letter, line, &mut at).ok_or(pos)?
+                };
+                let pos = at + 1;
+                let mut ticks = length(line, &mut at, part.clock, part.count).ok_or(pos)?;
+                if tied && tone == song.last_tone {
+                    output.pos -= 3;
+                    let (sum, carry) = ticks.overflowing_add(song.last_count);
+                    ticks = sum;
+                    if carry {
+                        output.emit(&[127, tone, 0xfd]).ok_or(pos)?;
+                        ticks = sum.wrapping_sub(127);
+                    }
+                }
+                song.last_tone = tone;
+                song.last_count = if ticks >= 128 { ticks - 127 } else { ticks };
+                if ticks >= 128 {
+                    output.emit(&[127, tone, 0xfd, ticks - 127, tone])
+                } else {
+                    output.emit(&[ticks, tone])
+                }.ok_or(pos)?;
+            }
         }
-        let tone = pitch(letter, line, &mut at).ok_or(at)?;
-        let pos = at + 1;
-        let ticks = length(line, &mut at).ok_or(pos)?;
-        if ticks >= 128 {
-            output.emit(&[127, tone, 0xfd, ticks - 127, tone])
-        } else {
-            output.emit(&[ticks, tone])
-        }.ok_or(pos)?;
         any = true;
+        tied = false;
+        last_rest = 0;
     }
     Ok(any)
 }
@@ -124,13 +366,17 @@ pub fn compile(source: &[u8], dest: &mut [u8]) -> Result<usize, Location> {
     let mut out = Writer { data: dest, pos: 0 };
     out.emit(&[0; HEADER]).ok_or(capacity)?;
     let mut any = false;
+    let mut song = Song::default();
     for channel in 0..CHANNELS {
+        let mut part = Part {
+            channel, clock: 128, count: 24, octave: 5, volume_offset: 0, shifts: [0; 2],
+        };
         out.offset(MU_TOP + 1 + channel * 4, MU_TOP);
         for (index, raw) in source.split(|&b| b == b'\n').enumerate() {
             let line = raw.strip_suffix(b"\r").unwrap_or(raw);
             match line.first() {
                 Some(ch @ b'A'..=b'K') if *ch == b'A' + channel as u8 => {
-                    any |= line_notes(line, &mut out)
+                    any |= line_notes(line, &mut out, &mut part, &mut song)
                         .map_err(|byte| (index as u32 + 1, byte as u32))?;
                 }
                 _ => (), // COMPST skips non-part lines, including CP932 tags.
@@ -143,7 +389,15 @@ pub fn compile(source: &[u8], dest: &mut [u8]) -> Result<usize, Location> {
     }
     out.offset(HEADER - 2, MU_TOP);
     out.offset(1, 0);
-    out.emit(&[0]).ok_or(capacity)?; // Empty voice table
+    let used = song.voices.iter().position(|&v| v == 0).unwrap_or(32);
+    out.emit(&[used as u8]).ok_or(capacity)?;
+    for &id in &song.voices[..used] {
+        let start = usize::from(id - 1) * 32 + 1;
+        let patch = &VOICES[start..start + 25];
+        out.emit(&patch[..12]).ok_or(capacity)?;
+        for &v in &patch[12..16] { out.emit(&[v | 0x80]).ok_or(capacity)? }
+        out.emit(&patch[16..]).ok_or(capacity)?;
+    }
     out.offset(3, 0);
     out.emit(&[0]).ok_or(capacity)?;
     Ok(out.pos)
@@ -173,12 +427,12 @@ mod tests {
     }
 
     #[test]
-    fn reference_lengths_and_tag() {
+    fn reference_lengths_tags_and_commands() {
         macro_rules! compare {
             ($name:literal) => {{
                 let src = include_bytes!(concat!("../../../tests/support/fixtures/mucom88/", $name, ".muc"));
                 let data = include_bytes!(concat!("../../../tests/support/fixtures/mucom88/", $name, ".data"));
-                let mut out = [0; 128];
+                let mut out = [0; 256];
                 let len = compile(src, &mut out).expect(concat!($name, " capture rejected"));
                 assert_eq!(&out[..len], data, concat!($name, " DATA differs"));
             }};
@@ -186,6 +440,18 @@ mod tests {
         compare!("lengths");
         compare!("limit254");
         compare!("tag");
+        compare!("counts");
+        compare!("volume");
+        compare!("octave");
+        compare!("envelopes");
+        compare!("instruments");
+        compare!("detune");
+        compare!("timer");
+        compare!("rests");
+        compare!("ties");
+        compare!("gate");
+        compare!("shift");
+
     }
 
     #[test]

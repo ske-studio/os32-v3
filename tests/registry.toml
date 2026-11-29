@@ -2898,14 +2898,21 @@ sources = ["lib/mucom88", "tests/support/fixtures/mucom88", "rust-toolchain.toml
 environment = "linux-cross"
 arch = { host = ["local"] }
 needs = []
-expect = "単音・複数行の音高、付点、音長分割、チャンネル表を含む DATA が固定版 1.7 の採取結果と全バイト一致する。CP932 タグを通し、0・255 tick の DATA も一致し、桁超過を拒否する"
-limits = "段 B の音符のみ。コンテナ、COMTBL 命令、演奏は別段"
+expect = "単音・複数行の音高、付点、音長分割、チャンネル表を含む DATA が固定版 1.7 の採取結果と全バイト一致する。CP932 タグを通し、0・255 tick の DATA も一致し、桁超過を拒否する。音量・音色表・オクターブ・テンポ・休符・タイ・デチューンも採取 DATA と一致する"
+limits = "段 B の音符と基本 COMTBL 命令。マクロ・反復・曲中音色・コンテナ・演奏は別段"
 gates = ["push", "main"]
 mutations = [
  { id = "dotted_rounding", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "fraction /= 2", new = "fraction = fraction.div_ceil(2)", fail = "multichannel DATA differs" },
- { id = "flat_pitch", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "Some(b'-') => semitone - 1", new = "Some(b'-') => semitone + 1", fail = "multichannel DATA differs" },
+ { id = "flat_pitch", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "oct = oct.wrapping_sub(1); 11", new = "oct = oct.wrapping_sub(1); 10", fail = "multichannel DATA differs" },
  { id = "hex_radix", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "if hex { 16 }", new = "if hex { 10 }", fail = "lengths capture rejected" },
  { id = "six_digits", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "iter().take(5)", new = "iter().take(6)", fail = "invalid number accepted" },
  { id = "zero_ticks", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "output.emit(&[ticks, tone])", new = "output.emit(&[ticks.max(1), tone])", fail = "limit0 DATA differs" },
- { id = "max_ticks", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "ticks - 127", new = "(ticks - 127).min(127)", fail = "limit255 DATA differs" },
+ { id = "max_ticks", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "0xfd, ticks - 127, tone", new = "0xfd, (ticks - 127).min(127), tone", fail = "limit255 DATA differs" },
+ { id = "rest_merge", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "ticks.wrapping_add(*previous)", new = "ticks.wrapping_sub(*previous)", fail = "rests DATA differs" },
+ { id = "tie_carry", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "sum.wrapping_sub(127)", new = "sum.wrapping_sub(126)", fail = "ties DATA differs" },
+ { id = "ssg_detune", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "value.wrapping_neg() } else { value }.to_le_bytes()", new = "value } else { value }.to_le_bytes()", fail = "detune DATA differs" },
+ { id = "voice_am", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "[v | 0x80]", new = "[v]", fail = "instruments DATA differs" },
+ { id = "fm_bias", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "== 6 { 0 } else { 4 }", new = "== 6 { 0 } else { 3 }", fail = "volume DATA differs" },
+ { id = "tempo_scale", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "346u16", new = "356u16", fail = "timer DATA differs" },
+ { id = "restart_offset", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "MU_TOP + 3 + part.channel", new = "MU_TOP + 2 + part.channel", fail = "shift DATA differs" },
  { id = "reject_tag", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "_ => (), // COMPST", new = "Some(b'#') => return Err((index as u32 + 1, 1)), _ => (), // COMPST", fail = "tag capture rejected" }]
