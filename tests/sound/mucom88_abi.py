@@ -40,12 +40,14 @@ def verify(config):
             [tool + "nm", "--defined-only", elf], text=True).splitlines()}
         if not {"mucom_voice_filename", "mucom_compile_bank", "mucom_compile_info", "mucom_compile_mub"} <= symbols:
             raise Failure("missing voice ABI in final ELF")
+        if not {"mucom_pcm_table", "mucom_set_pcm"} <= symbols:
+            raise Failure("missing PCM ABI in final ELF")
         for name in ("c", "rust", "info_c", "info_rust"):
             run(tool + "objcopy", "--dump-section", f".mucom_{name}={out / name}", elf)
         if (out / "info_c").read_bytes() != (out / "info_rust").read_bytes():
             raise Failure("compile info layout mismatch")
         layout = (out / "c").read_bytes()
-        if len(layout) != 8 or layout != (out / "rust").read_bytes():
+        if len(layout) != 13 or layout != (out / "rust").read_bytes():
             raise Failure("event layout mismatch")
         symbols = subprocess.check_output([tool + "nm", "--defined-only", elf], text=True)
         if not any(line.endswith(" T mucom_stop") for line in symbols.splitlines()):

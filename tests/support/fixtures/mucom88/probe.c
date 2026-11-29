@@ -5,7 +5,10 @@
 #define OFFSET(field) offsetof(struct mucom_event, field)
 __attribute__((section(".mucom_c"), used))
 const uint8_t layout[] = {sizeof(struct mucom_event), _Alignof(struct mucom_event),
-    OFFSET(tick), OFFSET(cursor), OFFSET(bank), OFFSET(reg), OFFSET(value), OFFSET(reserved)};
+    OFFSET(tick), OFFSET(cursor), OFFSET(bank), OFFSET(reg), OFFSET(value), OFFSET(reserved),
+    sizeof(struct mucom_pcm_voice), _Alignof(struct mucom_pcm_voice),
+    offsetof(struct mucom_pcm_voice, start), offsetof(struct mucom_pcm_voice, end),
+    offsetof(struct mucom_pcm_voice, volume)};
 
 #define INFO(field) offsetof(struct mucom_compile_info, field)
 __attribute__((section(".mucom_info_c"), used))
@@ -212,5 +215,23 @@ void _start(void)
             _exit(5);
     if (mucom_stop(state, NULL, 0) != 0)
         _exit(6);
-    _exit(0);
+    /* Route the first note to K, selecting the first entry of a caller-owned bank. */
+    uint8_t pcm[1024 + 12] = { [0] = 'x', [26] = 17, [27] = 1, [28] = 1, [30] = 8 };
+    struct mucom_pcm_voice voices[32];
+    if (mucom_pcm_table(pcm, sizeof(pcm), voices) || voices[0].start != 1 ||
+        voices[0].end != 3 || voices[0].volume != 273 || voices[31].end ||
+        mucom_pcm_table(pcm, sizeof(pcm) - 1, voices) != MUCOM_INVALID || voices[0].end != 3)
+        _exit(11);
+    uint8_t k_song[72] = {0};
+    memcpy(k_song, note_data, 67);
+    k_song[46] = 62; /* K start, relative to DATA+5 */
+    k_song[50] = 67; /* end */
+    memcpy(k_song + 67, (uint8_t[]){0xf0, 1, 1, 0, 0}, 5);
+    if (mucom_init(state, sizeof(state), k_song, sizeof(k_song)) || mucom_set_pcm(state, voices))
+        _exit(12);
+    voices[0].end = 0;
+    while (mucom_next(state, 1, &row, 1) == 1)
+        if (row.bank == 1 && row.reg == 4)
+            _exit(row.value == 3 ? 0 : 13);
+    _exit(14);
 }

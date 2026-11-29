@@ -61,4 +61,13 @@ struct mucom_compile_info {
 int32_t mucom_compile_info(const uint8_t *src, uint32_t len, uint8_t *out, uint32_t cap,
                            mucom_diag diagnostic, const uint8_t *bank, struct mucom_compile_info *info,
                            uint8_t *tags, uint32_t tag_cap);
+
+/* Driver PCM. The caller supplies the complete PCM section (including payload)
+ * and owns the 32-entry output. Empty slots become zero. Invalid input returns
+ * MUCOM_INVALID and leaves the table intact. Fields use native byte order. */
+struct mucom_pcm_voice { uint16_t start, end, volume; };
+int32_t mucom_pcm_table(const uint8_t *pcm, uint32_t len, struct mucom_pcm_voice out[32]);
+/* After successful mucom_init and before the first mucom_next, copy all 32
+ * entries into state. The caller may release or change its table on return. */
+int32_t mucom_set_pcm(void *state, const struct mucom_pcm_voice table[32]);
 #endif

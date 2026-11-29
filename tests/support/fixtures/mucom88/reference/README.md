@@ -38,3 +38,13 @@ inner_l は `A [cLd]2`、nested_l は `A [c[Ld]2e]2`、end_l は `A cL`。同じ
 採録は bin_music を B000h にロードし、WKGET（B=1～11）、MSTART（A=0）、REDOF（A7BCh）の順で開始した。旧 music2 列との差は各曲とも先頭の消音10行のみ。
 
 large は `A [[p3]200]200c` の160拍40,384行。第1拍の定位40,000回と直後のキーオンを含む。double は `A [c/Lp3]2` の160拍418行。
+
+ssg・envelope・rhythm・sampl2・sampl3 は段1と同じ入力と MUB8、ver1.2 bin_music の first/ から採録した。停止拍は各曲の MaxCount × 2 + 4。sampl2.muc と sampl3.muc は Copyright(C) by Yuzo Koshiro。採録・配布条件は上記と同じ。
+
+sampl1（Copyright(C) by Yuzo Koshiro）は同じ first/ の MUB8 と6148拍の採録。effects.muc は FM・SSG のリバーブと特殊 FM・PCM の追試。上記のコンパイラと mucompcm.bin で MUB8 を作り、84拍で停止した。配布条件は上記と同じ。
+
+fmrev30 と pcmLfoMod はレビューの MUC・MUB8 を ref2 の bin_music で100拍まで採録した列。table_volume は FMVDAT の末尾から CRYDAT・PALDAT・PCMLR・チャンネルワークまでを FM リバーブで読み、table_carrier は SSG の RF0 から FM パンのキャリアビットを読む。table_pan はリズム定位の楽器番号5、6、8、15を通る。各原稿は固定コンパイラの入力バイトを保つため CRLF で収録した。
+
+table_pitch は A・D・K の各4音をコンパイルした後、DATA の各音符の音高バイトの下位4ビットだけを順に12、13、14、15へ変更して採録した。元の MUC にこの変更は含まれない。これら4曲は ref2 と同じ採録器・開始手順で MaxCount × 2 + 4 拍まで再生した。bin_music.dat は同じ固定版の src/bin_17/bin_music.h の配列4517バイト。mucom88_reference が B000h 起点の該当範囲と移植版の表をバイト単位で照合する。配布条件は上記と同じ。
+
+U44 案 C の c_limits は同じ 1.7 と voice.dat でコンパイルし、bin_music で148拍581行を採録した。SSG @15、G p53（楽器5）、半音11、FM リバーブの添字19–27を通る。repeat_zero は反復0を516拍2141行で照合する。ssg33、ssg46、r127 はレビュー8と同じ MUB8 で、演奏時の MUCOM_INVALID を確認する。旧 table_pan・table_pitch・table_volume の表外部分は案 C の全行一致の対象から外れた。

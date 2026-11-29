@@ -115,7 +115,7 @@ WKGET・MSTART・REDOF の後に INT3 を送り、MSTOP まで採録した。
 REPSTF と REPENF の通常完了時に初期値を復元し、RSKIP では値を保持する。
 FMSUB、STENV、STVOL、PLLFO、REPSTF/REPENF/RSKIP の順序は ver1.2
 に従い、macro・timing・voice・lfo・repeat の ver1.2 採録と一致した。
-特殊 FM 命令・SSG 以降は次段。未対応の FM 命令や DATA 範囲外の読取りは演奏時に MUCOM_INVALID を返す。
+SSGSUB・SOFENV・PSGCOM、G の DKEYON/DKEYOF・VOLDRM・STE2 と LFOTBL を移植。参照 sampl2/3 は全拍・全行を照合する。K の OTOPCM・PCMGFQ・PLAY・PCMEND、F7 の特殊 FM と FF の副命令を追加し、sampl1 と effects の全拍・全行を照合する。PCM 区画は mucom_pcm_table で解決し mucom_set_pcm で状態に写す。未対応の FM 命令や DATA 範囲外の読取りは演奏時に MUCOM_INVALID を返す。
 時間の進まない無限の巡回では元と同じく演奏が先へ進まず、mucom_next が戻らない場合がある。呼び手は CTRL+STOP で停止する。
 
 compiler.rs の反復・変調・レジスタ・効果命令は ver1.2 muc88.asm の
@@ -138,3 +138,19 @@ expansion.muc と expansion.data はこの経路を固定 SJIS 1.7 で照合す�
 make ARCH=ppc PLATFORM=powermac mucom でビルドする。
 mucom compile file.muc -o file.mub は原稿のディレクトリで素材を解決し、
 呼出時のディレクトリに戻って出力を保存する。
+
+fm_volume.dat、drum_volume.dat、fm_pitch.dat、pcm_pitch.dat、ssg_pitch.dat、
+lfo_jumps.dat、second_jumps.dat は、固定版 bin_music の ver1.2 アドレス範囲を
+切り出したもの。範囲と原版とのバイト照合は tests/sound/mucom88_reference.py。
+互換範囲（U44 案 C）は上流 1.7 の説明書と同梱 sampl1–3 を基準とし、
+演奏列は ver1.2 の bin_music と照合する。M の第5引数は演奏に影響せず、
+反復回数0は256回。PCM の F4 07 は SETDEL の引数を1バイト消費する。
+MT の TL 変調は保証外。
+
+外部 MUB の SSG 音色は @0–15、G の定位命令の楽器添字は0–5、全パートの
+音程バイトの半音値は0–11。FM 音色スロットは曲内の登録数に含まれ、
+25バイトの実体が必要。FM リバーブ FS2 の添字は音量と R の8ビット和を
+右に1ビットずらした値で、0–19は FMVDAT、20–27は CRYDAT の定数を使う。
+各境界を越えた場合、演奏で該当命令または FS2 の参照に達すると
+mucom_next が MUCOM_INVALID を返す。R127 のレビュー例で VM の表示処理が
+書いた60は採録の一致基準から外す。
