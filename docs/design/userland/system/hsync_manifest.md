@@ -73,3 +73,18 @@ bin/cat.bin 16428 3b7f2a10 1789520013
 - 名札自身 (`.deploy/manifest.txt`) も同期の列挙に現れて写る (除外しない) が、`manifest_extra` には数えない (名札は自分の CRC を載せられない)。
 - `manifest_missing` (名札にあるのに配備元に無い) は数えない。名札を正とする走査が別に要る。
 - 名札のパスは根からの相対なので、`--root` のときも根を除いて照合する。
+
+## 検査した配備元の公開
+
+`make all` の後、空の作業根に対する `make deploy` または `make deploy-u3` が
+hostdrv_deploy.py で書いた全量目録と、その呼出しの deploy-set.json を使う。
+CI 成果物では同じ run・attempt の hostdrv/ と JSON を使う。作業根への書込みを終えてから実行する。
+
+```sh
+python3 tools/prepare_hostdrv_tree.py --root "$stage" --deploy-set "$deploy_set" --publish "$generation"
+```
+
+Linux/WSL 上で deploy_source_check.py が必須パス・サイズ・SHA-256 と目録全行の
+サイズ・CRC を照合し、成功時だけ同一 FS の未使用パスへ rename する。失敗時は
+作業根を保持する。公開名には同じ build ID の再ビルドも区別できる名前を付ける。
+公開後の木には書き込まず、配信側が使う実パスを世代ごとに選ぶ。

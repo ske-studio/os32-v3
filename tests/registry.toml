@@ -2973,3 +2973,18 @@ mutations = [{ id = "swap_manifest_crc", config = "pc98", when = "after_build", 
     { id = "omit_inventory_label", config = "pc98", when = "after_build", replace = "userland/system/hsync.c", old = "int i = g_man_valid ? man_find(dst_path) : -1;", new = "int i = -1;", fail = "wrong comparison stale-crc" },
     { id = "omit_unlisted_manifest", config = "pc98", when = "after_build", replace = "userland/system/hsync.c", old = "ls_cb(&manifest, &fl);", new = "(void)manifest;", fail = "unlisted manifest update failed" },
     { id = "plan_unknown_mtime", config = "pc98", when = "after_build", replace = "userland/system/hsync.c", old = "g_dry_run && ss.st_mtime != 0", new = "g_dry_run", fail = "wrong comparison dry-unknown" }]
+
+[[check]]
+id = "deploy_generation"
+spec = { path = "docs/decisions/fs/HSYNC_SAMESIZE_DESIGN.md", section = "3　公開する木を一つ選ぶ" }
+subsystem = "tools"
+level = "L2"
+sources = ["tools/prepare_hostdrv_tree.py", "tools/deploy_source_check.py", "tools/hostdrv_deploy.py", "tools/host_tree_manifest.py", "tools/serialfs_host.py"]
+environment = "python"
+arch = { host = ["local"] }
+needs = []
+expect = "必須行と本体の欠落・別版JSON・既存先を拒否し、同じbuild IDの各公開根で目録・inventory・実読を照合"
+limits = "ホストの実ディレクトリとHostFSを使用。ゲストの共有先切替は別途受入"
+gates = ["push", "main"]
+mutations = [{ id = "ignore_validation", config = "local", when = "after_build", replace = "tools/prepare_hostdrv_tree.py", old = "check=True", new = "check=False", fail = "incomplete generation accepted" },
+    { id = "reuse_first_generation", config = "local", when = "after_build", replace = "tools/prepare_hostdrv_tree.py", old = "os.fsencode(destination)", new = "os.fsencode(destination.with_name('A'))", fail = "B publication failed" }]
