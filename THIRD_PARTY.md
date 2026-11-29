@@ -45,3 +45,6 @@ SDK adapter 自体は OS32 の MIT。公開 SDK のアプリへのリンク経�
 (`sdk/example/hello/Makefile:53` の `-los32nano -lc -lgcc`)。
 
 SoftFloat と x87 の許諾全文は配布媒体・インストール先にも `/sys/sfloat.txt` と `/sys/x87emu.txt` として同梱する (`build/core.yaml`)。整数 ABI helper と命令 decoder・OS 接続は OS32 の自作部分。
+
+MUCOM88 の作者・固定版・移植条件は [移植台帳](lib/mucom88/README.OS32)、
+同梱原文は [LICENSES/mucom88](LICENSES/mucom88/) を参照。

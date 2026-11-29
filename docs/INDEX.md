@@ -146,7 +146,7 @@ OS の肥大化したコードを削る段 (表を詰める・カーネル常駐
 | [POLICY_CI.md](POLICY_CI.md) | **CI ポリシー** — CI を作る時の決まり (G1〜G13)、既存の CI を改修する時の決まり (R1〜R8)、入れる前の確かめ |
 | [POLICY_PCIDEV.md](POLICY_PCIDEV.md) | **PCI デバイス開発の注意点** — 手本のある移植で守る装置の扱い |
 | [REALHW_FORMAT_UPDATE.md](REALHW_FORMAT_UPDATE.md) | **実行形式が変わる版を実機に入れる** — 古い cp で /boot と /sys を写して再起動、新しい hsync を配備元から動かす |
-| [KAPI_SPEC.md](KAPI_SPEC.md) | KernelAPI v92 仕様書 — 388 エントリの表 (ヘッダ 2 + 関数表の容量 384 (実装 349) + データフィールド 2、データ欄は 0x608 に固定) + API追加手順 |
+| [KAPI_SPEC.md](KAPI_SPEC.md) | KernelAPI v93 仕様書 — 388 エントリの表 (ヘッダ 2 + 関数表の容量 384 (実装 351) + データフィールド 2、データ欄は 0x608 に固定) + API追加手順 |
 | [WORK_GUIDE.md](WORK_GUIDE.md) | **作業別の入口** (索引) — やりたいことから読む所 / 触る所 / 検証へ。2026-10-23 に DEVELOPMENT §1 から切り出した |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | **開発案内** — ファイル → 役割 → 仕様のファイル地図 (§2)。仕様本文は持たない |
 | [ROADMAP.md](ROADMAP.md) | リリースロードマップ — §0 は版数の対応表と fork の決定 ([decisions/VERSIONS.md](decisions/VERSIONS.md) §1・§2) への案内、v1.x GUI の記録、v3 以降の長期項目 |
@@ -236,6 +236,7 @@ OS の肥大化したコードを削る段 (表を詰める・カーネル常駐
 | [decisions/realhw/REALHW_RECOVER_DESIGN.md](decisions/realhw/REALHW_RECOVER_DESIGN.md) | 復帰の保証範囲、配線・電源操作・書込み承認の方針。 |
 | [decisions/sound/SNDL_LOAD_DESIGN.md](decisions/sound/SNDL_LOAD_DESIGN.md) | アプリの音要求、共有像の初回読み込みと世代互換。 |
 | [decisions/sound/SYNTH_OPNA_DESIGN.md](decisions/sound/SYNTH_OPNA_DESIGN.md) | PCM の合成器 (ソフト OPNA、fmgen の移植) の確定設計。 |
+| [decisions/sound/MUCOM88_PORT_DESIGN.md](decisions/sound/MUCOM88_PORT_DESIGN.md) | MUCOM88 (MML のコンパイラとドライバ) の Rust への移植の確定設計 (CC BY-NC-SA、fmgen と同じ扱い)。 |
 | [PowerMac の HW_OP 後端](decisions/ppc/PPC_HWOP_BACKEND_DESIGN.md) | PCI 構成取引、物理窓、実行中止と段別の受入。 |
 | [PowerMac 製品構成のリンク境界](decisions/ppc/PPC_PRODUCT_LINK_LAYERS_DESIGN.md) | include・最終リンク・弱シンボルの契約と製品変異。 |
 | [decisions/ppc/ARCH_BRINGUP_ORDER.md](decisions/ppc/ARCH_BRINGUP_ORDER.md) | 新アーキテクチャの起動から USER sh までの順と開発用 CLI の扱い。 |

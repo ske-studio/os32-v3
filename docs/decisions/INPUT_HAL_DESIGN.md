@@ -207,7 +207,7 @@ if (old != down) {
 | B[n] | build登録/manifest/試験CHECKを各回1〜3ファイル・≤150行 | 各結線前に必要分だけ直列、両archをビルドしてから次へ |
 
 - AVのN5/P0〜P5（4pad/GIP→XUSB→一般HID→map）はUSB段1受入後、1実装ファイル+試験を基本に別段化。ドライバ拡張はHALへ接続する装置の続きであり、この回は実装しない。
-- PC-98 USB残り1E: (a)platform殻+試験≤350行、(b)PCI MMIO予約+resource結線+試験≤350、(c)早期EHCI静止+接続+試験≤300、(d)resident+試験≤300、(e)module+試験≤400、(f)tick登録+定義+試験≤250、(g)build/manifest各≤150、(h)usb_stat_get ABIをU1同様に別扱い。各1〜3ファイル、殻は2回に分けてもよい。
+- PC-98 USB残り1E: (a)platform殻+試験≤350行、(b)PCI MMIO予約+resource結線+試験≤350、(c)早期EHCI静止+接続+試験≤300、(d)resident+試験≤300、(e)module+試験≤400、(f)tick登録+定義+試験≤250、(g)build/manifest各≤150、(h)U36 の kdebug コマンド `usbstat`。PC-98 は `make kernel-usb-stat-diag` の対の部品と KDEBUG=1 で USB-STAT-1 を受入。各1〜3ファイル、殻は2回に分けてもよい。
 - PC-98のDMA/PCI/tickはPPCのOF/TB実装を流用しない。BIOS EHCI引継ぎ/CF=0はOHCI段1から必要。新ハード設計をこの文書で追加せず、USB正典のRenesas S16265EJ5V0DS・FreeBSD ukbd.c:1102/1344・ums.c:218/592等の参照を継承する。
 
 修飾なしの単独キーに割り当てた SWITCH_APP は最初の make で切替を確定する。同じ押下の repeat と break は消費し、窓には配送しない。
@@ -389,7 +389,7 @@ R は各 ≤350 行の観測単位に分割する。既済み 7d は正常対照
 |U2 の細目（リセットの範囲）|set/reset の成功で捨てる「まだ読まれていない入力」は、鍵盤から入り入力の層で評価済みの物 (FEP の未確定・候補と未配送の ON/OFF・取消、端末の Action、ACTION・BYTE の未読の列) に限る。PC-98 の rshell のシリアルの受信のリングと GUI の注入は別の経路で、この段では清算しない (段 L で扱う)。§10.2 の旧 raw の通常の GUI 配送の破棄は段 G で扱い、この段の set/reset は旧 raw のリングを清算しない (PM の決定 2026-11-29)。|
 |U2 の細目（EOF と取消）|空行の EOF_INPUT は PC-98 では直後の Enter で確定し、PowerMac では即時に確定する。非空行では編集を続ける。確定時は sh が終了し、常駐は空コマンドを実行せず次の prompt へ進む。CANCEL_LINE（PC-98 の ESC 等）は候補と編集行を消し、そのまま次の入力を受ける。Mac の単独 ESC は B §3 F9(b) に従い編集中の行を保つ。|
 |U2 の細目（表交換とリセット）|同じ前景で kbd_policy の set/reset が成功したら、compose・pending、FEP の未確定変換と候補、未配送の FEP ON/OFF・取消、端末 Action、退避中の未読編集列、現用の未読 BYTE をすべて破棄する。適用済みの FEP ON/OFF モードと行編集の文脈設定は保持する。|
-|E-x / E-p 各 ≤380 行|U2 と M6/M7 後、arch adapter を exec_abort に接続。RUNNING の真正な中断だけを同世代へ配送、IME 取消と表示復帰、PC-98 CTRL+STOP と PPC Ctrl+Pause の救済を確認|
+|E-x / E-p 各 ≤380 行|細目は [INPUT_E_DESIGN](INPUT_E_DESIGN.md)。U2 と M6/M7 後、arch adapter を exec_abort に接続。RUNNING の真正な中断だけを同世代へ配送、IME 取消と表示復帰、PC-98 CTRL+STOP と PPC Ctrl+Pause の救済を確認|
 |L 各 ≤350 行|両 E 後、input_legacy の serial/LAN/注入を sc=0 で一度だけ解釈し、peek 無副作用|
 |G[n] 各 ≤380 行|A0z・共通ラッパー後に CUI と並行。**最初に実打鍵の採取 (input_capture_key) から Key のリングへ積む結線** (input_delivery_key、採取時の評価済み世代を持つ — A0z は口の公開だけで、それまで key_read は 0 件、PM の決定 2026-11-28)。WM が評価済み Key を一度配送、独占・焦点・消費 make/break を R と同時に通す|
 

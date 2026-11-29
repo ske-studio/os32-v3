@@ -1,5 +1,6 @@
 /* Shared CUI/GUI terminal entry for layer-2 serial acceptance. */
 #include "shell.h"
+#include "cmd_output.h"
 #include "../../sys/include/gfx_measure_wire.h"
 #include "sys/include/gf_command_contract.h"
 #include "sys/include/gf5_result_contract.h"

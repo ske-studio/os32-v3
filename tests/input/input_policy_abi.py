@@ -62,7 +62,7 @@ def build(config):
          "sys/kapi/kapi_generated.c" if config == "pc98" else f"{output}/gen/stamp")
 
 
-def verify(config):
+def verify(config, capture=False):
     fields = {
         "KbdPolicyAction": "action command_gen time_ms value",
         "KbdPolicyKey": ("src_generation map_id keycode sc_down_repeat physical_mods "
@@ -118,7 +118,7 @@ def verify(config):
                         "-I.", "-I" + tmp, "-I" + str(fixture), "-Isys/include", "-Isys/input", "-Isdk/include/os32",
                         *(["-msdata=none", "-msoft-float"] if prefix == "powerpc" else []),
                         "-DRUST_WIRE=" + wire_initializer, "-fno-builtin", "sys/kern/kstring_c.c",
-                        "sys/input/input_policy.c", "sys/input/input_delivery.c", "sys/input/input_context.c",
+                        "-Wl,--wrap=input_display_restore_drain", "-Wl,--wrap=input_display_restore_lock", "sys/input/input_interrupt.c", "sys/input/input_policy.c", "sys/input/input_delivery.c", "sys/input/input_context.c",
                         "-Isys/kern", "-Isys/kern/exec", "-Isys/kern/mm", "-D__cdecl=",
                         "-Isys/arch/" + ("ppc" if prefix == "powerpc" else "x86"),
                         "-Isys/platform/" + ("powermac" if prefix == "powerpc" else "pc98"),
@@ -144,12 +144,12 @@ def verify(config):
         runner = "qemu-ppc" if ppc else "qemu-i386"
         failure_probe = ["-DFAIL_INIT", "-Wl,--wrap=ikm_policy_init", f"-I{fixture / 'include'}",
                          "-Isdk/include", "userland/shell/ui.c", fixture / "legacy_shell.c"]
-        for extra in ([], failure_probe):
+        for extra in ([["-DCHECK_EXEC_CAPTURE"]] if capture else ([], failure_probe)):
             subprocess.run(command + extra + ["-lgcc", "-o", exe], check=True)
             result = subprocess.run([runner, exe], stdout=subprocess.PIPE)
             if result.returncode:
                 raise Failure(f"public policy ABI or v2 LE mismatch (probe {result.returncode})")
-            if len(result.stdout) != (4 if extra else 148):
+            if len(result.stdout) != (4 if extra == failure_probe else 148):
                 raise Failure("missing capture output")
             verify_gui(fixture, tmp, result.stdout, "big" if ppc else "little")
 

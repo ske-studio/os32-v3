@@ -133,6 +133,7 @@ extern int gfx_snapshot_take(u32 event, const struct gfx_trace_event *e);
 extern void gfx_snapshot_emit(u32 event);
 extern bool gfx_transfer_stopped(void);
 static u32 trace_mode;
+static bool s1_session;
 static bool input_active, fail_next;
 
 #define TRACE_PAGES 8U
@@ -144,6 +145,12 @@ static void flush_trace(void)
 {
     for (u32 i = 0; i < trace_count; i++) {
         const struct gfx_trace_event *e = &trace_events[i];
+        if (e->kind == GFX_S1_CYCLE || e->kind == GFX_S1_CLOCK) {
+            serial_puts_polled(e->kind == GFX_S1_CYCLE ? "S1 cycle " : "S1 clock ");
+            serial_diag_u32(e->frame);
+            serial_puts_polled("\r\n");
+            continue;
+        }
         serial_puts_polled("GXT1 ");
         serial_diag_u32(e->kind); serial_puts_polled(" "); serial_diag_u32(e->frame);
         serial_puts_polled(" "); serial_diag_i32(e->x);
@@ -163,7 +170,7 @@ static void flush_trace(void)
 static int gfx_trace_call(u32 op, void *buf, u32 size)
 {
     if (op == GFX_TRACE_POLICY) {
-        if (!input_active) return GFX_TRACE_NORMAL;
+        if (!input_active && !s1_session) return GFX_TRACE_NORMAL;
         if (size && fail_next) {
             fail_next = false;
             return GFX_TRACE_FAIL_ONCE;
@@ -177,7 +184,9 @@ static int gfx_trace_call(u32 op, void *buf, u32 size)
         if ((event->kind == GFX_TRACE_PUT || event->kind == GFX_TRACE_GET) &&
             gfx_transfer_stopped()) return 0;
         if (trace_count < TRACE_PAGES * PAGE_SIZE / sizeof(*trace_events)) {
-            if (trace_mode >= 2 && input_active && event->kind == GFX_TRACE_FLIP &&
+            bool snapshot = s1_session ? event->kind >= GFX_S1_VISIBLE :
+                                         input_active && event->kind == GFX_TRACE_FLIP;
+            if (trace_mode >= 2 && snapshot &&
                 gfx_snapshot_take(trace_count, event)) trace_overflow = true;
             trace_events[trace_count++] = *event;
         } else trace_overflow = true;
@@ -185,11 +194,35 @@ static int gfx_trace_call(u32 op, void *buf, u32 size)
     }
     if (!buf || size != sizeof(u32)) return OS32_ERR_INVAL;
     u32 command = *(u32 *)buf;
+    if (op == GFX_S1_SESSION) {
+        if (!trace_events || trace_mode > 3) return -1;
+        if (command > 1) return -1;
+        if (!command) flush_trace();
+        trace_count = 0;
+        trace_overflow = false;
+        s1_session = command;
+        if (command) {
+            serial_puts_polled("S1 start ");
+            serial_diag_u32(trace_mode);
+            serial_puts_polled("\r\n");
+        }
+        return command ? (int)trace_mode : 0;
+    }
+    if (op == GFX_S1_CYCLE || op == GFX_S1_CLOCK) {
+        if (!s1_session) return OS32_ERR_INVAL;
+        /* Retain one marker for consecutive WM cycles with no observations. */
+        if (op == GFX_S1_CYCLE && trace_count && trace_events[trace_count-1].kind == op)
+            trace_count--;
+        if (trace_count == TRACE_PAGES * PAGE_SIZE / sizeof(*trace_events))
+            trace_overflow = true;
+        else trace_events[trace_count++] = (struct gfx_trace_event){.kind=op, .frame=command};
+        return 0;
+    }
     if (op == GFX_TRACE_BOUNDARY && !trace_events) return 0;
     if (serial_gate_active()) return OS32_ERR_BUSY;
     if (op == GFX_TRACE_BOUNDARY) {
         if (command & GFX_TRACE_BEGIN) {
-            if (input_active) flush_trace();
+            if (input_active || s1_session) flush_trace();
             input_active = true;
             trace_count = 0;
             trace_overflow = false;
@@ -231,8 +264,15 @@ extern int gfx_transfer_bench(void);
 #include "sys/kern/kdebug/input_measure.inc"
 #endif
 
+#ifdef USB_STAT_DIAG
+#include "sys/dev/usb/usb_stat.h"
+#endif
+
 static i32 recovery_call(u32 op, void *buf, u32 size)
 {
+#ifdef USB_STAT_DIAG
+    if (op == USB_STAT_OP) return usb_stat_read(buf, size);
+#endif
 #ifdef INPUT_MEASURE_DIAG
     if (op == INPUT_MEASURE_USB || op == INPUT_MEASURE_FG1)
         return input_measure_record(op, buf, size);
@@ -250,7 +290,8 @@ static i32 recovery_call(u32 op, void *buf, u32 size)
     if (op == GFX_G5M_RUN)
         return buf || size ? OS32_ERR_INVAL : gfx_transfer_bench();
     if (op == GFX_TRACE_CONTROL || op == GFX_TRACE_EVENT ||
-        op == GFX_TRACE_BOUNDARY || op == GFX_TRACE_POLICY)
+        op == GFX_TRACE_BOUNDARY || op == GFX_TRACE_POLICY || op == GFX_S1_SESSION ||
+        op == GFX_S1_CYCLE || op == GFX_S1_CLOCK)
         return gfx_trace_call(op, buf, size);
 #endif
 #ifdef TICK_PROBE

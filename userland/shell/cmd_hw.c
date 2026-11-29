@@ -1,5 +1,6 @@
 /* HW_BASIC_DESIGN §§2-5,7: shell adapters and heap-owned load lifetime. */
 #include "shell.h"
+#include "cmd_output.h"
 #include "platform_hwb_session.h"
 #include "hwb.h"
 #include "pci_dev_contract.h"
@@ -65,9 +66,10 @@ static int hw_point(void *ctx, u32 *flag)
 {
     struct hw_req req = {.version=HW_VERSION, .action=HW_POINT};
     int rc = hw_access(ctx, &req);
+    int interrupted = exec_cmd_interrupted();
     if (rc) return rc;
     if (req.status != HW_OK) return OS32_ERR_IO;
-    *flag = req.value;
+    *flag = req.value || interrupted;
     return 0;
 }
 static void hw_line(void *ctx, const char *line)

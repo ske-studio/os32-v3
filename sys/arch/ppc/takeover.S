@@ -1,3 +1,4 @@
+#include "cpu_family.h"
 /* OS32 irreversible supervisor-only boundary. */
 #include "ppc_oea.h"
 #include "platform_of_layout.h"
@@ -6,15 +7,22 @@
 ppc_takeover:
     mr 31,3
     bl ppc_disable
-    sync
+    ppc_skip_unless_7400_pair 4,1f
+    dssall
+1:  sync
     li 3,0
     mtmsr 3
-    isync
+    ppc_skip_unless_7400_pair 4,1f
+    sync
+1:  isync
 #if PPC_MMU_MODE == 2
     b ppc_stop
 #endif
-    bl ppc_cpu_setup
-    mr 3,31
+    ppc_skip_unless_7400_pair 4,1f
+    bl ppc_7400_setup
+    b 2f
+1:  bl ppc_cpu_setup
+2:  mr 3,31
     bl ppc_pmap_bootstrap
     lis 3,ppc_cpu_save@ha
     addi 3,3,ppc_cpu_save@l

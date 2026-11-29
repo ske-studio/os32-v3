@@ -2,6 +2,7 @@
 #include "sys/kern/kdebug/input_measure_clock.h"
 #endif
 #include "usb_resident.h"
+#include "platform_usb_stat.h"
 #include "usb_probe.h"
 #include "kprintf.h"
 #include "idle_work.h"
@@ -21,6 +22,18 @@
 static u32 scan_reserve_cnt;
 static struct module_handle tick_owner;
 static void (*tick_target)(void);
+#ifdef USB_STAT_DIAG
+static const struct usb_hc *stat_hosts;
+static unsigned stat_count;
+
+void platform_usb_stat_view(struct usb_stat_view *view)
+{
+    if (tick_target) {
+        view->hosts = stat_hosts;
+        view->count = stat_count;
+    }
+}
+#endif
 
 /* The USB tick reference pins the module while events are pending. Its
  * format strings are literals. Service diagnostics use at most six numeric
@@ -262,6 +275,12 @@ int pc98_usb_resident_start(struct module_handle owner, struct pc98_usb_core *co
         }
         return -USB_E_HC;
     }
+#ifdef USB_STAT_DIAG
+    if (active) {
+        stat_hosts = core->hc;
+        stat_count = used;
+    }
+#endif
     if (active) core->service();
     return found && !active ? -USB_E_HC : active;
 }

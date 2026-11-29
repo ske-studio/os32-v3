@@ -36,7 +36,7 @@
  * All resident symbols below must be reserved and identity mapped by A1/D3.
  */
 #include "ppc_frame.h"
-#include "ppc_oea.h"
+#include "cpu_family.h"
 .section .rodata.vectors,"a"
 .balign 32
 .globl ppc_kernel_vector_source
@@ -453,8 +453,7 @@ ppc_kernel_frame_complete:
     bne ppc_kernel_vector_fatal
     mfmsr 3
     ori 3,3,(PPC_MSR_IR|PPC_MSR_DR|PPC_MSR_RI)
-    mtmsr 3
-    isync
+    ppc_switch_dr 3,4
     addi 3,1,PPC_CALL_SIZE
     bl ppc_trap_dispatch
 .globl ppc_kernel_vector_return
@@ -465,8 +464,7 @@ ppc_kernel_vector_return:
     li 4,0
     ori 4,4,(PPC_MSR_EE|PPC_MSR_IR|PPC_MSR_DR|PPC_MSR_RI)
     andc 3,3,4
-    mtmsr 3
-    isync
+    ppc_switch_dr 3,4
     lwz 3,PPC_CALL_SIZE+PPC_FRAME_SRR1(1)
     andi. 3,3,PPC_MSR_PR
     bne .Lrestore_user
@@ -579,8 +577,7 @@ ppc_kernel_vector_return:
 .globl ppc_kernel_vector_fatal
 ppc_kernel_vector_fatal:
     li 1,0
-    mtmsr 1
-    isync
+    ppc_switch_dr 1,4
     lis 1,.Lfatal_top@ha
     addi 1,1,.Lfatal_top@l
     addi 1,1,-PPC_CALL_SIZE

@@ -1,6 +1,6 @@
 /* Restore a saved USER frame after loading its address space. */
 #include "ppc_frame.h"
-#include "ppc_oea.h"
+#include "cpu_family.h"
 #include "platform_kernel_entry.h"
 .text
 .align 2
@@ -18,8 +18,7 @@ arch_user_resume:
     mfmsr 3
     li 4,(PPC_MSR_IR|PPC_MSR_DR|PPC_MSR_RI)
     andc 3,3,4
-    mtmsr 3
-    isync
+    ppc_switch_dr 3,4
     lwz 0,PPC_FRAME_LR(30)
     mtlr 0
     lwz 0,PPC_FRAME_CR(30)

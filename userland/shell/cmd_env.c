@@ -2,6 +2,7 @@
 /*  CMD_ENV.C — OS32 シェル 環境変数管理モジュール                           */
 /* ======================================================================== */
 #include "shell.h"
+#include "cmd_output.h"
 #include "config.h"
 
 #ifndef SH_DEFAULT_PATH

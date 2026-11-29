@@ -18,30 +18,8 @@
 /*    hsync -f sys        — /host/sys/ を強制同期                          */
 /*    hsync --root /hd0 boot — /host/boot/ → /hd0/boot/ (同期先の根を替える) */
 /*                                                                          */
-/*  **同一判定は「サイズ + 内容のバイト比較」** (票 H1、設計書              */
-/*  docs/archive/shell/HSYNC_IMPROVEMENT_PLAN.md §1 / §3.1)。                 */
-/*  以前はサイズが同じなら中身を見ずにスキップしていたので、長さを変えずに   */
-/*  ヘッダだけ変わった shlib (2026-09-14 の libos32gui.shlib) が更新されず、 */
-/*  「配備したのに古いまま」が起きた。                                      */
-/*                                                                          */
-/*  **日時は「前置フィルタ」** (票 H3 §8、ユーザー決裁 2026-09-15)。        */
-/*  H1 の全件バイト比較は変更 0 件でも `hsync sys` に 25.8 秒 / 全体同期に   */
-/*  135.4 秒かかった (両側を読むので実 I/O は対象の 2 倍)。日時で候補を絞り、*/
-/*  **候補だけをバイト比較**することで読む量を数十分の 1 にする。           */
-/*                                                                          */
-/*    | サイズか日時が違う   | **内容を比較**して、違えばコピー            | */
-/*    | サイズも日時も同じ   | スキップ (unchanged)                       | */
-/*    | 日時が不明 / 0       | **内容を比較する**                         | */
-/*                                                                          */
-/*  **証拠が無いことを同一の根拠にしない** — 日時が取れないときに黙って     */
-/*  スキップしない。日時の一致だけでコピーも決めない (決めるのは内容比較)。  */
-/*  失うのは「サイズが同じ、かつ日時も同じ、かつ中身が違う」場合だけで、     */
-/*  そこが要るときは `--verify` で全件の内容を比較する (= H1 の挙動)。       */
-/*                                                                          */
-/*  **保存側 (sys_set_mtime、KAPI v52) が無いと成立しない**: 宛先の日時は    */
-/*  「hsync がコピーした時刻」なので、コピー元の時刻を宛先へ書かない限り     */
-/*  全ファイルが永遠に「変更あり」に見えて 1 件もスキップされない。          */
-/*                                                                          */
+/*  同サイズなら時刻にかかわらず内容を比較する (U43)。                       */
+/*  inventory があれば宛先の CRC と照合し、無ければ両側のバイトを比べる。    */
 /*  **既定で sys を外す理由**: /sys には稼働中の常駐シェル (shell.bin)、     */
 /*  共有ライブラリ (lib/)、unicode.bin、フォントが入っている。走っている     */
 /*  ものを背後から差し替えると、次の exec まで実体と食い違う。入れ替えたい   */
@@ -126,7 +104,6 @@
 #define HR_TOO_LARGE    "size_unsupported"  /* 32bit / int で扱えない長さ */
 /* ---- 票 H3 (日時) ---- */
 #define HR_MTIME_ONLY   "mtime_only"        /* 内容同じ・日時だけ違う */
-#define HR_SAME_MTIME   "size_mtime_same"   /* サイズも日時も同じ = 読まずに省略 */
 #define HR_SAME_CONTENT "content_same"      /* 読み比べて全内容一致 */
 #define HR_META_FAILED  "metadata_failed"   /* 有効な時刻の保存に失敗した */
 #define HR_MTIME_UNKNOWN "mtime_unknown"    /* 元の mtime が 0 / 不明 */
@@ -515,7 +492,9 @@ static int inventory_prepare(const char *src, const char *dst)
 
 /* `/host` を前置する前の相対パス。名札そのものの位置でもある ([C4]: 同じ
  * 文字列を 2 か所に書かず、連結で導く)。 */
-#define HS_MANIFEST_REL  ".deploy/manifest.txt"
+#define HS_DEPLOY_DIR    ".deploy"
+#define HS_MANIFEST_NAME "manifest.txt"
+#define HS_MANIFEST_REL  HS_DEPLOY_DIR "/" HS_MANIFEST_NAME
 #define HS_MANIFEST_PATH "/host/" HS_MANIFEST_REL
 #define HS_MAN_FORMAT    "2"
 #define HS_MAN_SEP       "---"
@@ -1200,7 +1179,11 @@ static int copy_body(const char *src, int fd, u32 *out_crc, u32 *out_total,
         int i;
         for (i = 0; i < g_man_count; i++) {
             if (str_cmp(g_man[i].path, src + sizeof("/host/") - 1) == 0) {
-                if (crc32_core_final(crc) != g_man[i].crc) {
+                u32 actual_crc = crc32_core_final(crc);
+                if (total != g_man[i].size || actual_crc != g_man[i].crc) {
+                    api->kprintf(ATTR_RED, "  manifest path=%s expected_crc=%08x"
+                                 " expected_size=%u actual_crc=%08x actual_bytes=%u\n",
+                                 g_man[i].path, g_man[i].crc, g_man[i].size, actual_crc, total);
                     *reason = "manifest_crc_mismatch";
                     return -1;
                 }
@@ -2079,32 +2062,12 @@ static void sync_file(const char *src_path, const char *dst_path, const u8 *entr
         /* サイズが違う = 内容も必ず違う。読み比べる意味が無い */
         reason = HR_SIZE;
     } else {
-        /* ---- ここからが票 H3 §8 の判定順 ----------------------------
-         *
-         * サイズは同じ。**日時を前置フィルタに使う**が、「証拠が無い」
-         * ことを同一の根拠にはしない:
-         *
-         *   - どちらかの mtime が 0 (不明)        → 内容を比較する
-         *   - mtime が違う                        → 内容を比較する
-         *   - `--verify`                          → 内容を比較する
-         *   - どちらも有効で一致                  → 読まずにスキップ
-         *
-         * **日時の一致だけでコピーを決めない。**候補に挙がったものは
-         * 必ずバイト比較を通し、コピーするかは内容が決める (H1 の A08 の
-         * 精神 — CRC が同値を返しても既定のバイト比較が違いを見つける)。 */
-        int mtime_known = (ss.st_mtime != 0 && ds.st_mtime != 0);
-        int mtime_same  = mtime_known && (ss.st_mtime == ds.st_mtime);
-
-        if (!g_verify && mtime_same) {
-            /* サイズも日時も同じ。**1 バイトも読まない** — ここが速さの源 */
-            g_unchanged++;
-            if (g_verbose)
-                api->kprintf(ATTR_WHITE, "  SAME %s size=%d reason=%s\n",
-                             dst_path, (int)size, HR_SAME_MTIME);
-            return;
-        }
-
         if (entry) {
+            int i = g_man_valid ? man_find(dst_path) : -1;
+            if (i >= 0 && (g_man[i].size != size || g_man[i].crc != hsi_get32(entry + 12))) {
+                fail_file(dst_path, HR_SOURCE, 0);
+                return;
+            }
             u32 crc = 0, bytes = 0, start = api->get_tick();
             rc = hsi_local_crc(dst_path, size, &crc, &bytes);
             g_local_crc_ticks += (u32)(api->get_tick() - start);
@@ -2133,7 +2096,7 @@ static void sync_file(const char *src_path, const char *dst_path, const u8 *entr
 
     if (!need) {
         if (meta_only) {
-            if (g_dry_run) {
+            if (g_dry_run && ss.st_mtime != 0) {
                 /* dry-run は mtime も書かない (設計書 §3.2) */
                 g_metadata_updated++;
                 api->kprintf(ATTR_CYAN, "  PLAN %s reason=%s size=%d\n",
@@ -2427,6 +2390,18 @@ static void sync_directory(const char *src_dir, const char *dst_dir, int depth)
                      err_tag(rc));
         g_errors++;
         return;
+    }
+    /* man_load opened the manifest even when the inventory omitted it.
+     * Fill in its path through the normal child protection and type checks. */
+    if (g_inventory_active && g_man_present) {
+        if (str_cmp(src_dir, "/host") == 0 && !inventory_entry("/host/" HS_DEPLOY_DIR)) {
+            DirEntry_Ext dir = {.name = HS_DEPLOY_DIR, .type = OS32_FILE_TYPE_DIR};
+            ls_cb(&dir, &fl);
+        } else if (str_cmp(src_dir, "/host/" HS_DEPLOY_DIR) == 0 &&
+                   !inventory_entry(HS_MANIFEST_PATH)) {
+            DirEntry_Ext manifest = {.name = HS_MANIFEST_NAME, .type = OS32_FILE_TYPE_FILE};
+            ls_cb(&manifest, &fl);
+        }
     }
     if (fl.dropped) {
         api->kprintf(ATTR_RED, "  FAIL: %s のエントリが %d 件を越えた (+%d)\n",
@@ -2757,9 +2732,9 @@ static int root_guard(const char *root)
 static void usage(void)
 {
     api->kprintf(ATTR_WHITE, "hsync — HostDrv sync (/host -> / or --root)\n");
-    api->kprintf(ATTR_WHITE, "Usage: hsync [-f] [-n] [-v] [--verify] [--root <根>] [dir]\n");
+    api->kprintf(ATTR_WHITE, "Usage: hsync [-f] [-n] [-v] [--verify] [--root <根>] [path]\n");
     api->kprintf(ATTR_WHITE, "  -f, --force     同一判定を省いて上書き (保護・検証は省かない)\n");
-    api->kprintf(ATTR_WHITE, "      --verify    日時を見ず、全件の内容を必ず比較する (遅い)\n");
+    api->kprintf(ATTR_WHITE, "      --verify    同サイズの内容を比較する (既定と同じ)\n");
     api->kprintf(ATTR_WHITE, "  -n, --dry-run   読んで比べるだけ。1 バイトも書かない (mtime も)\n");
     api->kprintf(ATTR_WHITE, "  -v, --verbose   スキップ理由と比較結果も出す\n");
     api->kprintf(ATTR_WHITE, "      --unsafe-overwrite  KAPI v53 未満のカーネルで**直接上書き**する\n");
@@ -2774,10 +2749,8 @@ static void usage(void)
     api->kprintf(ATTR_WHITE, "      --root <根>  同期先の根を / から替える (マウントの根・FD でない ext2 だけ)\n");
     api->kprintf(ATTR_WHITE, "                  例: FD 起動で hsync --root /hd0 boot = /host/boot -> /hd0/boot\n");
     api->kprintf(ATTR_WHITE, "  -h, --help      この表示\n");
-    api->kprintf(ATTR_WHITE, "  dir             同期対象は 1 つだけ (例: bin, sys, usr/bin)\n");
-    api->kprintf(ATTR_WHITE, "  既定: サイズか日時が違うものだけ内容を比較し、違えばコピーする\n");
-    api->kprintf(ATTR_WHITE, "        日時が不明 (0) なら必ず内容を比較する\n");
-    api->kprintf(ATTR_WHITE, "        見逃すのは「サイズも日時も同じで中身が違う」場合だけ\n");
+    api->kprintf(ATTR_WHITE, "  path            ファイルまたはディレクトリを 1 つ指定 (例: bin, bin/gshell.bin)\n");
+    api->kprintf(ATTR_WHITE, "  既定: 同サイズなら日時が一致しても内容を比較し、違えばコピーする\n");
     api->kprintf(ATTR_WHITE, "  稼働ルートの全体同期は sys を除外。別デバイスの --root 全体復旧は sys も含む\n");
     api->kprintf(ATTR_WHITE, "  置き換えは一時ファイル `%s<名前>` 経由。この接頭辞は hsync の予約\n",
                  HS_TEMP_PREFIX);
@@ -2787,6 +2760,7 @@ static void usage(void)
 
 int __cdecl main(int argc, char **argv, KernelAPI *_api)
 {
+    int single_file = 0;
     const char *subdir;
     const char *root_arg;
     char norm[HSP_MAX_PATH];
@@ -2856,9 +2830,6 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
                  * `-f` とは別の旗 (短縮形も作らない)。 */
                 g_force_kapi = 1;
             } else if (str_cmp(a, "--verify") == 0) {
-                /* 票 H3 §8: 日時によるスキップをしない = H1 の現挙動。
-                 * 確実さが要るときだけ払う費用 (短い別名は付けない — 誤って
-                 * -v と打ち間違えたときに黙って遅くなるのを避ける)。 */
                 g_verify = 1;
             } else if (str_cmp(a, "--unsafe-overwrite") == 0) {
                 /* 票 H2 §2-3 末尾: 古いカーネルでの直接上書きを明示する。
@@ -3146,7 +3117,7 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
     }
     if (g_verify) {
         api->kprintf(ATTR_YELLOW,
-                     "  (verify mode: 日時で省略せず、全件の内容を比較する)\n");
+                     "  (verify mode: 同サイズの内容を比較する (既定と同じ))\n");
     }
     if (g_dry_run) {
         api->kprintf(ATTR_YELLOW,
@@ -3160,7 +3131,10 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
         rc = api->sys_stat(src, &st);
         if (rc == 0 && (st.st_mode & OS_S_IFMT) == OS_S_IFDIR)
             rc = inventory_prepare(src, dst);
-        else rc = 0;
+        else {
+            single_file = rc == 0 && (st.st_mode & OS_S_IFMT) == OS_S_IFREG;
+            rc = 0;
+        }
     } else rc = inventory_prepare(src, dst);
     if (rc != 0) {
         fail_file(src, HR_IO, rc);
@@ -3178,7 +3152,14 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
      * 全体同期の起点 (/host -> /) はマウントの前提としてディレクトリ。
      * 始めなかった場合も下の集計行と終了コードはそのまま通る
      * (errors に入っているので FAILED: / 非ゼロになる)。 */
-    if (!subdir || start_point_ok(src, dst) == 0) {
+    if (single_file) {
+        const char *base = norm + str_len(norm);
+        while (base > norm && base[-1] != '/') base--;
+        if (hs_is_temp_name(base)) {
+            g_excluded++;
+            if (g_verbose) api->kprintf(ATTR_YELLOW, "  EXCLUDE %s reason=%s\n", src, HR_RESERVED_NAME);
+        } else sync_file(src, dst, NULL);
+    } else if (!subdir || start_point_ok(src, dst) == 0) {
         sync_directory(src, dst, 0);
     }
 

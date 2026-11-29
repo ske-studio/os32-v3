@@ -3,6 +3,9 @@
 #include "sys/include/platform_install_boot.h"
 
 static int disks, printed;
+
+/* 入力 E (E-x) の中断の問い合わせ — ホストの試験では中断しない (他の shell の fixture と同じ stub) */
+int exec_cmd_interrupted(void) { return 0; }
 static CmdHandler hdprep;
 
 static int present(int drive)

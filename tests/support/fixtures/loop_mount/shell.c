@@ -31,6 +31,7 @@ static KernelAPI api = {
     .loop_status = loop_dev_status, .ext2_format = ext2_format
 };
 KernelAPI *g_api = &api;
+int exec_cmd_interrupted(void) { return 0; }
 void shell_print_help(const char *name) { __builtin_trap(); }
 
 int shell_loop_remove(void)

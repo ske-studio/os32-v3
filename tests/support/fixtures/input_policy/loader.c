@@ -64,7 +64,9 @@ unsigned char shell_area[0x100000] __attribute__((section(".probe_shell"),used))
 static uptr entered[5];
 static int observed;
 static unsigned round_no, previous_gen, fp_saves;
-static int bad;
+static int bad, display_on, wait_returned;
+int gfx_is_started(void) { return display_on; }
+void gfx_shutdown(void) { display_on = 0; }
 static int no_keys(void) { return 0; }
 static const u8 baseline[] = {'I','K','M','1',2,0,16,0,1,0,0,0,0,0,0,0,
                               2,0,2,0,37,0,0,0,65,0,0,0,0,0,0,0};
@@ -195,9 +197,44 @@ static int check_park_reclaim(unsigned shell_gen)
     return 0;
 }
 
+#ifndef __PPC__
+/* A second capture coalesces only if the preceding boundary left a mark. */
+static int clear_after_boundary(KbdPolicySnapshot *s)
+{
+    u32 count = input_interrupt_coalesced_count(), reason;
+    return input_context_snapshot(s) || input_interrupt_capture(s, 3) ||
+           input_interrupt_coalesced_count() != count || input_interrupt_take(s, &reason);
+}
+
+static int check_command_boundaries(void)
+{
+    KbdPolicySnapshot s;
+    u32 resource;
+    if (input_context_snapshot(&s) || input_interrupt_capture(&s, 3) ||
+        kapi->kbd_policy_command_begin() || clear_after_boundary(&s)) return 1;
+    appslot_gfx_resource_acquire(s.owner);
+    display_on = 1;
+    if (input_interrupt_capture(&s, 3) || kapi->kbd_policy_command_end() || display_on ||
+        clear_after_boundary(&s) || !appslot_gfx_resource_snapshot(s.owner, &resource)) return 1;
+    appslot_gfx_resource_acquire(s.owner);
+    if (input_interrupt_capture(&s, 3)) return 1;
+    appslot_gfx_resource_acquire(s.owner);
+    if (kapi->kbd_policy_delivery_set(KBD_POLICY_DELIVERY_ACTION) ||
+        appslot_gfx_resource_snapshot(s.owner, &resource) ||
+        input_display_restore_drain() || appslot_gfx_resource_snapshot(s.owner, &resource)) return 1;
+    appslot_gfx_owner_exit(s.owner);
+    return clear_after_boundary(&s) || kapi->kbd_policy_delivery_set(KBD_POLICY_DELIVERY_BYTE);
+}
+#endif
+
 static int check_child(unsigned shell_gen)
 {
-    for (int pass = 0; pass < 5; ++pass) {
+    int passes = 5;
+#ifndef __PPC__
+    if (check_command_boundaries()) return 1;
+    ++passes;
+#endif
+    for (int pass = 0; pass < passes; ++pass) {
         int attempt = pass < 2 ? pass : pass - 1;
         if (pass == 2 && kapi->kbd_policy_command_begin()) return 1;
         KbdPolicySnapshot parent;
@@ -221,6 +258,14 @@ static int check_child(unsigned shell_gen)
             after.context != parent.context || after.flags != parent.flags ||
             after.command_gen != parent.command_gen ||
             after.exec_gen != shell_gen || !restored() || appslot_get(APP_ID_MIN)) return 1;
+#ifndef __PPC__
+        if (attempt == 1 && clear_after_boundary(&after)) return 1;
+        if (attempt == 4) {
+            int kind, code;
+            if (exec_last_result(&kind, &code) || kind != EXEC_KIND_ABORTED ||
+                !wait_returned || legacy_cooked_take() != 'e' || legacy_cooked_take() != -1) return 1;
+        }
+#endif
         if (!attempt) {
             if (parent_closes != lease_closes || parent_lease != g_shell_service.generation || parent_av != av_focus_get() ||
                 rc != EXEC_ERR_INVALID || fp_saves != saves || child_entries != entries ||
@@ -242,6 +287,21 @@ void arch_entry_enter(struct arch_entry_context *entry, u32 pd)
             s.context != INPUT_CONTEXT_RUNNING || s.flags != INPUT_CONTEXT_ISIG ||
             s.owner != APP_ID_MIN || !s.exec_gen || ikm_policy_reset(s.owner, s.exec_gen) ||
             restored()) bad = 1;
+#ifndef __PPC__
+        if (child_kind == 1 || child_kind == 4) {
+            if (child_kind == 4) legacy_cooked_push('e');
+            if (input_interrupt_capture(&s, KBD_POLICY_ACTION_INTERRUPT)) bad = 1;
+            if (child_kind == 4) {
+                ring3_in_syscall = 1;
+                if (!ring3_wait_pending()) bad = 1;
+                ring3_abort_check(); /* wait wrapper still owns its resources */
+                wait_returned = 1;
+                ring3_in_syscall = 0;
+                ring3_abort_check();
+                bad = 1;
+            }
+        }
+#endif
         if (child_kind == 2) exec_fault_recover();
         if (child_kind == 3) {
             kbd_set_gui_mode(1);

@@ -1,11 +1,140 @@
 """Exercise display measurement arithmetic with clipped, repeated writes."""
 from pathlib import Path
+import subprocess
 import sys
+import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.gfx2_host import run_host
 from tests.support.media import Failure, main
-from tools.gfx_measure import s1, g5m, retry, serial_trace
+from tools.gfx_measure import summary, s1, g5m, retry, serial_trace
+
+
+def verify_s1():
+    from copy import deepcopy
+    from tools.gfx_measure import lower, planar_bounds
+    for d, mixed in [(0, 1), (1, 0), (3, 0)]:
+        # One plane byte has numerical values D, H=2 and E=3.
+        def pix(v):
+            return bytes((v >> bit) & 1 for bit in range(16))
+        bounds = planar_bounds(pix(d), pix(2), pix(3))
+        for name, weight in [('byte', 1), ('word', 2), ('group', 8)]:
+            if bounds[name]['restore'] != weight * (d != 3) or bounds[name]['mixed'] != weight * mixed:
+                raise Failure('bitwise planar restoration')
+    dark, lit, stale = '1000', '01010f00', '01060f00'
+    # A complete serial session, including an unmeasured clock flip between inputs.
+    from tools.gfx_measure import s1_decode
+    def session(mode, damage=None):
+        lines = [f'S1 start {mode}', 'S1 replay' if mode != 1 else 'S1 record', 'S1 initial-clock 08:40']
+        def event(kind, commit, display, page, count, pixels=None):
+            lines.append(f'GXT1 {kind} {commit} {display} 0 16 1 {count} {page}')
+            if pixels and mode != 1:
+                lines.append('GXT1 pixels ' + ' '.join(pixels))
+        event(9, 0, 0, 0, 0, (dark, dark))
+        event(10, 0, 0, 1, 0, (stale, dark))
+        lines.extend(['S1 cycle 1', 'S1 clock 123'])
+        for index in [*range(0x4000, 0x400a), *range(50)]:
+            if index == 0:
+                for seq, page, old, new in [(1,1,stale,lit), (2,0,dark,lit)]:
+                    lines.append(f'S1 cycle {seq + 1}')
+                    if seq == 2:
+                        lines.append('GXT1 begin 0')
+                    lines += [f'GXT1 0 {seq-1} 0 0 0 0 0 0', 'GXT1 1 0 0 0 16 1 0 0']
+                    event(11, seq, page^1, page, seq, (old, new))
+                    event(3, seq, 0, page, 2)
+                    event(7, seq, 0, page, 8)
+                    event(12, seq, page, page, seq, (new, new))
+            else:
+                lines.append(f'GXT1 begin {index}')
+            lines.append(f'GXT1 end {index}')
+            if index < 50:
+                lines.append(f'GOP1 char {index} 1 {8 if index == 0 else 0} {int(index == 0)} 0')
+        lines.append('GXT1 0 2 0 0 0 0 0 0')
+        if damage != 'tail':
+            event(11, 3, 0, 1, 3, (lit, lit))
+            if damage != 'gap rectangle':
+                event(3, 3, 0, 1, 2)
+            event(7, 3, 0, 1, 8)
+            if damage != 'post':
+                event(12, 3, 1, 1, 3, (lit, lit))
+        lines.append('S1 done 3 3')
+        if damage == 'duplicate clock':
+            lines.insert(lines.index('S1 clock 123'), 'S1 clock 123')
+        elif damage == 'late clock':
+            lines.append('S1 clock 124')
+        elif damage == 'reverse clock':
+            lines[-1:-1] = ['S1 cycle 1', 'S1 clock 123']
+        elif damage == 'commit count':
+            lines[lines.index('GOP1 char 0 1 8 1 0')] = 'GOP1 char 0 1 8 3 0'
+        return dict(s1_decode(lines, [16,1]), inputs=list(range(50)), machine='pc98', initial='fixture')
+    before, pixels, reference = (session(mode) for mode in (1, 2, 3))
+    from tools.gfx_measure import clock_file
+    with tempfile.TemporaryDirectory() as tmp:
+        exe = Path(tmp) / 'clock'
+        (exe.parent / 'record.bin').write_bytes(clock_file(before))
+        subprocess.run(['rustc', '--edition=2021', 'tests/support/fixtures/gfx2/s1_initial_clock.rs',
+                        '-o', exe], check=True)
+        guest = subprocess.run([exe], cwd=tmp, capture_output=True, text=True)
+        if guest.returncode:
+            raise Failure(guest.stderr)
+    for display, seconds in [('12:00 AM', 0), ('12:00 PM', 43200), ('9:59 PM', 79140)]:
+        if clock_file(dict(before, initial_clock=display, clocks=[])) != b'S1C1' + seconds.to_bytes(4, 'little'):
+            raise Failure('invalid initial-only replay')
+    try:
+        clock_file(dict(before, initial_clock=None))
+    except ValueError:
+        pass
+    else:
+        raise Failure('accepted missing initial display')
+    try:
+        lower(before, before, dict(pixels, initial_clock='08:41'), reference)
+    except ValueError:
+        pass
+    else:
+        raise Failure('accepted different initial display')
+    for damage in ('gap rectangle', 'post', 'tail', 'duplicate clock', 'late clock', 'reverse clock', 'commit count'):
+        try:
+            session(1, damage)
+        except ValueError:
+            continue
+        raise Failure('accepted ' + damage)
+    try:
+        lower(before, before, pixels, reference, after=True)
+    except ValueError:
+        pass
+    else:
+        raise Failure('accepted recording as after')
+    after = dict(before, route='replay')
+    lower(before, after, pixels, reference, after=True)
+    try:
+        lower(dict(before, initial_clock='08:39'), after, pixels, reference, after=True)
+    except ValueError:
+        pass
+    else:
+        raise Failure('accepted different recorded initial display')
+    result = lower(before, before, pixels, reference)['totals']['byte']
+    if result['outside']['restore'] != 2 or result['production']['restore'] != 1 or result['production']['draw_only']:
+        raise Failure('outside window lower bound')
+    if before['clocks'] != [[1, 123]]:
+        raise Failure('serial clock replay or interval')
+    for problem in ('clock', 'missing', 'page', 'origin', 'client'):
+        damaged = deepcopy(reference)
+        p = damaged['points'][-1]
+        if problem == 'clock':
+            p['image'][0] = dark
+        elif problem == 'missing':
+            damaged['points'].append(deepcopy(p))
+        elif problem == 'page':
+            p['key'][4] ^= 1
+        elif problem == 'origin':
+            p['key'][3] += 1
+        else:
+            p['image'][1] = dark
+        try:
+            lower(before, before, pixels, damaged)
+        except ValueError:
+            continue
+        raise Failure('accepted different ' + problem)
 
 
 def verify(config):
@@ -13,7 +142,7 @@ def verify(config):
         run_host('gfx_packed_retry', ['sys/hal/gfx/gfx_present.c'],
                  {1: 'failed packed present lost dirty', 2: 'incorrect transfer observation mode'},
                  gc_sections=True, cflags=['-D__cdecl=', *flags])
-    run_host('gfx_snapshot', [], {1: 'scan bank, scroll or reference pixels'},
+    run_host('gfx_snapshot', [], {1: 'scan bank, scroll or reference pixels', 2: 'wrong selected bank or failed restore'},
              gc_sections=True, cflags=['-D__cdecl='])
     frame = dict(draw=[[-2, 0, 6, 2], [2, 1, 8, 2]], raw=[], snap=[], merge=[], present=[],
                  writes=[dict(bytes=2, plane=p, page=1) for p in range(4)])
@@ -25,10 +154,24 @@ def verify(config):
              'GXT1 7 1 0 0 32 2 0 1', 'GXT1 pixels 4001 4001',
              'GXT1 end 0', 'GOP1 move 0 37 8 1 0']
     decoded = serial_trace(lines, [32, 2], 'PLANAR4')
+    if decoded['timeout_ticks'] is not None:
+        raise Failure('legacy trace timeout')
+    for ticks in (200, 1000):
+        tagged = serial_trace([f'GOP1 move timeout_ticks {ticks}', *lines], [32, 2], 'PLANAR4')
+        if tagged['timeout_ticks'] != ticks or tagged['samples'] != decoded['samples']:
+            raise Failure('recorded timeout ticks')
     row, = s1(decoded)
     if (row['P'] != 16 or row['bytes'] != 8 or
             decoded['samples'][0]['frames'][0]['scan'] != '01' * 64):
         raise Failure('kernel present trace')
+    scroll = []
+    for i, tail in enumerate(('20 8 1 0 D', '10 8 1 0 U', 'FAILED 8 1 0 U')):
+        scroll.extend([f'GXT1 begin {i}', *lines[1:-2], f'GXT1 end {i}', f'GOP1 scroll {i} {tail}'])
+    grouped = summary(serial_trace(scroll, [32, 2], 'PLANAR4'))
+    if (set(grouped) != {'all', 'D', 'U'} or grouped['all']['P'] != 48
+            or grouped['D']['p50'] != 20 or grouped['U']['p95'] != 10
+            or grouped['U']['failed'] != 1 or set(summary(decoded)) != {'all'}):
+        raise Failure('scroll direction summary')
     retry_log = ['GXT1 begin 0', 'GXT1 0 0 0 0 0 0 0 0', 'GXT1 8 0 0 0 2 1 0 0',
                  'GXT1 0 0 0 0 0 0 0 0', 'GXT1 1 0 0 0 2 1 0 0',
                  'GXT1 2 1 0 0 2 1 2 0', 'GXT1 7 1 0 0 2 1 0 0',
@@ -65,6 +208,8 @@ def verify(config):
         decoded['observed'] = [shape]
         if g5m(decoded)['put']['threshold'] is not None:
             raise Failure('incomplete or failed sweep accepted')
+
+    verify_s1()
 
 
 if __name__ == '__main__':

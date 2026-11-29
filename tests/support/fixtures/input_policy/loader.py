@@ -62,6 +62,8 @@ def run(config, folder):
                "sys/hal/input/legacy_ring.c", "sys/hal/input/legacy_mode.c",
                "sys/hal/input/keymap_registry.c", "sys/hal/input/keymap_eval.c",
                "sys/input/keymaps/hid_jp.c", "sys/input/keymaps/pc98_jp.c"]
+    if not ppc:
+        sources.append("sys/arch/x86/input_interrupt.c")
     generated, wrapper_recipe = next((source, cmd) for source, cmd in build_recipes
                                       if Path(source).name == "kapi_generated.c")
     wrapper = folder / (prefix + "-kapi.o")
@@ -84,7 +86,7 @@ def run(config, folder):
                     "-", "-o", machine], input=bridge, text=True, check=True)
     objects = [wrapper, machine]
     for source in sources:
-        obj = folder / (prefix + "-" + Path(source).stem + ".o")
+        obj = folder / (prefix + "-" + str(source).replace("/", "-") + ".o")
         subprocess.run([cc, *flags, "-c", source, "-o", obj], check=True)
         objects.append(obj)
 
@@ -100,6 +102,9 @@ def run(config, folder):
             body = "trap" if ppc else "ud2"
             if name in NO_OP:
                 body = "li 3,0\nblr" if ppc else "xor %eax,%eax\nret"
+            if name == "_irq_enabled":
+                body = ("lis 3,input_test_irq@ha\nlwz 3,input_test_irq@l(3)\nxori 3,3,1\nblr"
+                        if ppc else "mov input_test_irq,%eax\nxor $1,%eax\nret")
             out.write(f".global {name}\n{name}: {body}\n")
 
     exe = folder / (prefix + "-loader")

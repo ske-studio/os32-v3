@@ -170,7 +170,7 @@ static int ff_make_path(const FatFsCtx *fc, const char *path, char *out, int max
 
 
 /* ======== ディレクトリ一覧 ======== */
-static int fatfs_vfs_list(void *ctx, const char *path, vfs_dir_cb cb, void *user_ctx)
+static int fatfs_vfs_list(void *ctx, const char *path, vfs_dir_cb cb, void *user_ctx, int (*stop)(void))
 {
     FatFsCtx *fc = (FatFsCtx *)ctx;
     int rc_path;
@@ -194,6 +194,7 @@ static int fatfs_vfs_list(void *ctx, const char *path, vfs_dir_cb cb, void *user
      * まま「成功」になっていた (S3I2-K、2026-09-14)。 */
     rc = VFS_OK;
     for (;;) {
+        if (stop && stop()) { rc = VFS_ERR_IO; break; }
         fr = f_readdir(&dir, &fno);
         if (fr != FR_OK) {
             rc = ff_to_vfs(fr);
@@ -204,6 +205,7 @@ static int fatfs_vfs_list(void *ctx, const char *path, vfs_dir_cb cb, void *user
         kstrncpy(ve.name, fno.fname, VFS_MAX_PATH);
         ve.type = (fno.fattrib & AM_DIR) ? VFS_TYPE_DIR : VFS_TYPE_FILE;
         ve.size = fno.fsize;
+        if (stop && stop()) { rc = VFS_ERR_IO; break; }
         cb(&ve, user_ctx);
     }
 
@@ -787,7 +789,7 @@ static VfsOps fatfs_ops = {
     fat_name_fold,
     0, /* SQLite capability is not implied by filesystem permissions. */
     0, /* resource_check */
-    0  /* resource_refresh */
+    .resource_refresh = 0
 };
 
 

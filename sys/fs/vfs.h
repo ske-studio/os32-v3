@@ -129,8 +129,8 @@ typedef struct {
     void (*umount)(void *ctx);
     int  (*is_mounted)(void *ctx);
 
-    /* ディレクトリ操作 (パス文字列ベース) */
-    int  (*list_dir)(void *ctx, const char *path, vfs_dir_cb cb, void *user_ctx);
+    /* stop があれば列挙中に照会し、成立時は資源を閉じ、部分列挙を負で返す。 */
+    int  (*list_dir)(void *ctx, const char *path, vfs_dir_cb cb, void *user_ctx, int (*stop)(void));
     int  (*mkdir)(void *ctx, const char *path);
     int  (*rmdir)(void *ctx, const char *path);
 
@@ -195,6 +195,8 @@ typedef struct {
      * only on the next path operation, rebuilding backend internals. */
     int (*resource_check)(void *ctx, u32 *generation);
     int (*resource_refresh)(void *ctx);
+    int (*unlink_target)(void *ctx, const char *path); /* follow final link for copy rollback */
+    int (*same_file)(void *ctx, const char *first, const char *second);
 } VfsOps;
 
 /* ---- VFS API ---- */
@@ -230,12 +232,12 @@ const char *vfs_fstype(const char *prefix);
 const char *vfs_devname(const char *prefix);
 
 /* ディレクトリ操作 */
-int  vfs_ls(const char *path, vfs_dir_cb cb, void *ctx);
+int  vfs_ls(const char *path, vfs_dir_cb cb, void *ctx, int (*stop)(void));
 /* Private enumeration window. Backends still emit every visible name so
  * errors and end-of-directory remain observable; metadata outside the window
  * may be omitted. Ordinary vfs_ls callbacks always require metadata. */
 int vfs_ls_window(const char *path, u32 skip, u32 metadata_count,
-                  vfs_dir_cb cb, void *ctx);
+                  vfs_dir_cb cb, void *ctx, int (*stop)(void));
 int vfs_dir_needs_metadata(vfs_dir_cb cb, void *ctx);
 int  vfs_mkdir(const char *path);
 int  vfs_rmdir(const char *path);
@@ -243,6 +245,8 @@ int  vfs_rmdir(const char *path);
 /* ファイル操作 (パスベース・一括処理) */
 int  vfs_read(const char *path, void *buf, u32 max_size);
 int  vfs_write(const char *path, const void *data, u32 size);
+int  vfs_same_file(const char *first, const char *second);
+int  vfs_rm_target(const char *path);
 int  vfs_rm(const char *path);
 int  vfs_rename(const char *oldpath, const char *newpath);
 

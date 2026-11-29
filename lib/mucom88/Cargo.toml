@@ -1,0 +1,12 @@
+[package]
+name = "mucom88"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[features]
+guest = []
+layout-test = []
+
+[profile.release]
+panic = "abort"

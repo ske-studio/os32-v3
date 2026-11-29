@@ -1,6 +1,7 @@
 #ifndef OS32_SNDL_H
 #define OS32_SNDL_H
 
+#include <stdint.h>
 #include "os32api.h"
 #include "os32_snd2.h"
 
@@ -51,5 +52,19 @@ int sndl_chip_open(const SNDL_ChipReq *rq, u32 *handle, SNDL_ChipGot *got);
 int sndl_chip_write(u32 handle, const SND2_RegW *w, u32 n, u32 at_us);
 int sndl_chip_read(u32 handle, u32 bank, u32 what, u32 reg);
 int sndl_chip_close(u32 handle);
+
+/* Exclusive soft chip after synchronous preloads. Window publishes retained PCM
+ * and returns [first,end) in output frames from song start and the rate in Hz.
+ * Call at least every 10 ms. Equal ends mean
+ * retry later. Write all ticks in order, retry positive short counts at the
+ * first unsent register, then commit the exclusive end. A shorter last interval
+ * includes the final silence event at end-1. Commit advances first and attempts
+ * publication. On device error use ABORT. On success close with DRAIN. */
+int sndl_frame_window(u32 handle, uint64_t *first, uint64_t *end, u32 *hz);
+int sndl_frame_write(u32 handle, const SND2_RegW *w, u32 n, uint64_t frame);
+int sndl_frame_commit(u32 handle, uint64_t end);
+/* DRAIN may return AGAIN. Check Esc, yield and retry, or close with ABORT.
+ * TIMEOUT reports an aborted drain after 100 ms without PCM progress. */
+int sndl_frame_close(u32 handle, u32 how);
 
 #endif

@@ -4,7 +4,7 @@
 /*  ディレクトリ操作 — g_aux使用                                            */
 /* ======================================================================== */
 
-int ext2_list_dir(Ext2Ctx *ctx, u32 dir_ino, ext2_dir_callback cb, void *user_ctx)
+int ext2_list_dir(Ext2Ctx *ctx, u32 dir_ino, ext2_dir_callback cb, void *user_ctx, int (*stop)(void))
 {
     Ext2Inode inode;
     int ret;
@@ -23,6 +23,7 @@ int ext2_list_dir(Ext2Ctx *ctx, u32 dir_ino, ext2_dir_callback cb, void *user_ct
     if ((inode.mode & EXT2_S_IFMT) != EXT2_S_IFDIR) return EXT2_ERR_NOTDIR;
 
     for (bi = 0; ; bi++) {
+        if (stop && stop()) return EXT2_ERR_IO;
         /* 「読めなかった」を「ここで終わり」と読み替えない (票 B8) */
         ret = ext2_bmap(ctx, &inode, bi, &phys);
         if (ret != 0) return EXT2_ERR_IO;
@@ -51,6 +52,7 @@ int ext2_list_dir(Ext2Ctx *ctx, u32 dir_ino, ext2_dir_callback cb, void *user_ct
                     entry.name[j] = (char)blk[pos + EXT2_DIRENT_NAME_OFF + j];
                 }
                 entry.name[j] = '\0';
+                if (stop && stop()) return EXT2_ERR_IO;
                 cb(&entry, user_ctx);
             }
             pos += de_reclen;

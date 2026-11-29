@@ -5,6 +5,7 @@
 /*  Phase 1: source (逐次実行版) + コメント処理                             */
 /* ======================================================================== */
 #include "shell.h"
+#include "cmd_output.h"
 
 /* ======================================================================== */
 /*  スクリプト実行コンテキスト                                               */
@@ -299,7 +300,7 @@ static int script_exec(int *out_status)
      * (source / .sh / if / time のどれでも)。印を立てる側は立てたらすぐ
      * 戻るので、ここに古い印が残っていることはない。 */
 
-    while (script_current_line < script_line_count && !script_abort_flag) {
+    while (script_current_line < script_line_count && !script_abort_flag && !exec_cmd_interrupted()) {
         const char *line = script_lines[script_current_line];
         const char *p = skip_spaces(line);
 
@@ -543,6 +544,7 @@ static int cmd_ask(int argc, char **argv)
     /* キー入力ループ (Enter まで) */
     len = 0;
     for (;;) {
+        if (exec_cmd_interrupted()) return SH_STATUS_ABORTED;
         key = g_api->kbd_getchar();
         if ((key & 0xFF) == 0x0D || (key & 0xFF) == '\n') {
             break;

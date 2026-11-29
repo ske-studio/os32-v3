@@ -1,4 +1,5 @@
 #include "shell.h"
+#include "cmd_output.h"
 #ifndef SH_SYS_MINIMAL /* PowerPC の sh は reboot だけ (userland/ppc/sh/profile.h) */
 #include "memmap.h"
 #include "config.h"   /* SYS_GSHELL_BIN, SYS_SYSTEM_CFG (K4: os32gui) */
@@ -625,10 +626,11 @@ static int kbdstat_watch(void)
 
     t_end = g_api->get_tick() + (u32)(KBDW_TIMEOUT_SEC * KBDW_TICK_HZ);
     for (;;) {
+        if (exec_cmd_interrupted()) break;
         /* 先にキーを読む。IRQ1 は cooked リングへ積んだ同じ割り込みの中で
          * 記録リングへも積むので、ここで見えた ESC は下の読みで必ず行になる。
          * ESC 以外のキーは捨てる (終わった後のシェルに残さない)。 */
-        while ((k = g_api->kbd_trygetkey()) >= 0) {
+        while (!exec_cmd_interrupted() && (k = g_api->kbd_trygetkey()) >= 0) {
             if ((k & 0xFF) == KBDW_KEY_ESC) esc = 1;
         }
         n = g_api->kbd_diag_log(last, ents, KBD_DLOG_CAP);

@@ -47,6 +47,7 @@ static int permission(int drv, u32 lba, u32 count, const void *buf)
 void shell_print_help(const char *name) { ++helps; }
 static KernelAPI api = {.ide_write_sectors = permission, .kprintf = record_print, .ext2_format = record_format};
 KernelAPI *g_api = &api;
+int exec_cmd_interrupted(void) { return 0; }
 
 int probe(void)
 {
