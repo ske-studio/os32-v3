@@ -120,4 +120,39 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn fm_traces() {
+        macro_rules! fixture {
+            ($name:literal, $ext:literal) => {
+                include_bytes!(concat!("../../../tests/support/fixtures/mucom88/reference/", $name, $ext)).as_slice()
+            };
+        }
+        for (name, mub, rows) in [
+            ("repeat", fixture!("repeat", ".mub"), fixture!("repeat", ".rows")),
+            ("macro", fixture!("macro", ".mub"), fixture!("macro", ".rows")),
+            ("timing", fixture!("timing", ".mub"), fixture!("timing", ".rows")),
+            ("lfo", fixture!("lfo", ".mub"), fixture!("lfo", ".rows")),
+            ("voice", fixture!("voice", ".mub"), fixture!("voice", ".rows")),
+            ("banks", fixture!("banks", ".mub"), fixture!("banks", ".rows")),
+            ("note282", fixture!("note", ".mub"), fixture!("note282", ".rows")),
+        ] {
+            let start = u32::from_le_bytes(mub[4..8].try_into().unwrap()) as usize;
+            let len = u32::from_le_bytes(mub[8..12].try_into().unwrap()) as usize;
+            let mut s = State::init(&mub[start..start + len]).expect(name);
+            let last = u32::from_le_bytes(rows[rows.len()-7..rows.len()-3].try_into().unwrap());
+            let mut expected = rows.chunks_exact(7);
+            for stopping in [false, true] {
+                if stopping { s.stop(); }
+                while let Some((bank, reg, value)) = s.pending(last) {
+                    let row = expected.next().expect(name);
+                    let tick = u32::from_le_bytes(row[..4].try_into().unwrap());
+                    assert_eq!((s.tick, bank, reg, value), (tick, row[4], row[5], row[6]),
+                               "{name} tick {tick} row {}", s.cursor);
+                    s.advance();
+                }
+            }
+            assert_eq!(expected.len(), 0, "{name}");
+        }
+    }
+
 }

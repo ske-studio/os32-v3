@@ -2898,10 +2898,11 @@ sources = ["lib/mucom88", "tests/support/fixtures/mucom88/reference"]
 environment = "linux-cross"
 arch = { host = ["local"] }
 needs = []
-expect = "参照 MUB8 の単音 DATA が MSTART から MSTOP まで全拍・全行で一致し、出力分割後も順序を保つ"
-limits = "最小 FM 音符と空パート。追加の演奏命令・装置への出力は後段"
+expect = "参照 MUB8 の FM 演奏 DATA が MSTART から MSTOP まで全拍・全行で一致し、出力分割後も順序を保つ"
+limits = "FM の通常演奏と反復。特殊 FM・SSG・リズム・PCM・装置出力は後段"
 gates = ["push", "main"]
 mutations = [
  { id = "bank_swap", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "self.write(1, reg, 0xc0)", new = "self.write(0, reg, 0xc0)", fail = "note tick 0 row 20" },
- { id = "keyoff_lost", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "self.write(0, 0x28, key);", new = "if onset { self.write(0, 0x28, key); }", fail = "note tick 1 row 53" },
+ { id = "keyoff_lost", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "_ => self.write(0, 0x28, key), // FMEND", new = "_ if ch == 0 && self.tick == 25 => (), _ => self.write(0, 0x28, key),", fail = "note tick 25 row 113" },
+ { id = "repeat_extra", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "t.repeats[t.depth] = data[t.pos + word(data, t.pos)];", new = "t.repeats[t.depth] = data[t.pos + word(data, t.pos)].wrapping_add(1);", fail = "repeat tick 25 row 127" },
  { id = "timer_order", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "self.write(0, 0x27, 0x38);\n        self.write(0, 0x27, 0x3a);", new = "self.write(0, 0x27, 0x3a);\n        self.write(0, 0x27, 0x38);", fail = "note tick 1 row 47" }]

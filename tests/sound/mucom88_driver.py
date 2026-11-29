@@ -8,7 +8,7 @@ from tests.support.media import main, run
 
 
 def verify(config):
-    run("cargo", "test", "--locked", "--manifest-path", "lib/mucom88/Cargo.toml", "note_trace")
+    run("cargo", "test", "--locked", "--manifest-path", "lib/mucom88/Cargo.toml")
 
 
 if __name__ == "__main__":

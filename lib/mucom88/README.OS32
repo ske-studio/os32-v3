@@ -37,3 +37,10 @@ DATA+5 のテンポと各開始位置を読み、music.asm の FNUMB と FMGFQ �
 音高を求め、DRIVE 順で書く。MSTOP は最終拍を読み切った呼び手が指示する。
 比較対象は Linux 1.7 内蔵 music2。B006h の入口差は移植対象外で、
 単音の MSTART・52 回の INT3・MSTOP では ver1.2 の書込み順と一致する。
+
+ドライバ段 D2 は FM 6声の連続音・休符・タイ、音色・音量・デチューン・
+ゲート・定位、直接書込み、基本のソフト LFO・ハード LFO、16段までの
+反復・脱出・L に対応する。DATA は不変のまま各パートに反復回数を持つ。
+FMSUB、STENV、STVOL、PLLFO、REPSTF/REPENF/RSKIP の順序は ver1.2
+に従い、macro・timing・voice・lfo・repeat の music2 採録と一致した。
+特殊 FM 命令・SSG 以降は次段。未対応の命令を含む曲は初期化で拒否する。

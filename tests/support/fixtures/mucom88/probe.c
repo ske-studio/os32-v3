@@ -33,7 +33,7 @@ extern const uint8_t note_data[];
 
 void _start(void)
 {
-    _Alignas(16) uint8_t state[256];
+    _Alignas(16) uint8_t state[2048];
     if (mucom_state_size() > sizeof(state) || mucom_state_align() > 16 ||
         mucom_play_empty(state, sizeof(state)) != 0 ||
         mucom_stop(state, NULL, 0) != 0 ||
