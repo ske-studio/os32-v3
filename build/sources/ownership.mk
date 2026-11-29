@@ -607,6 +607,7 @@ OWN_BUILD_ROLE += sys/platform/powermac/hostfs_peer.c|PowerMac hostfs transport 
 OWN_BUILD_ROLE += sys/platform/powermac/mmu_boot.c|standalone PowerMac bootstrap and MMU image
 OWN_BUILD_ROLE += sys/platform/powermac/mmu_start.c|standalone PowerMac bootstrap and MMU image
 OWN_BUILD_ROLE += sys/platform/powermac/of_loader.c|PowerMac HDD installation image
+OWN_BUILD_ROLE += sys/platform/powermac/of_loader_elf.c|PowerMac loader ELF implementation compiled within of_loader.c (OWN_COMPILE powermac)
 OWN_BUILD_ROLE += sys/platform/powermac/of_loader_entry.S|PowerMac HDD installation image
 OWN_BUILD_ROLE += sys/platform/powermac/product_boot.c|PowerMac HDD installation image
 OWN_BUILD_ROLE += sys/platform/powermac/shell_putchar.c|PowerMac diagnostic shell console

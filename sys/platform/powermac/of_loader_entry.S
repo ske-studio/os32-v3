@@ -1,11 +1,16 @@
     .text
     .globl _start
 _start:
+    mr 11,1
+    mflr 12
     lis 1,__stack_top@ha
     addi 1,1,__stack_top@l
-    li 0,0
-    stwu 0,-16(1)
+    stwu 11,-32(1)
+    stw 12,24(1)
     mr 3,5
     bl powermac_boot
-1:  b 1b
+    lwz 12,24(1)
+    mtlr 12
+    lwz 1,0(1)
+    blr
     .section .note.GNU-stack,"",@progbits
