@@ -45,7 +45,10 @@ def compare_chip_trace():
             flags = ["--cfg", "candidate"] if candidate else []
             run("rustc", "--edition=2021", "--cfg", "test", "-O", *flags,
                 root / "lib.rs", "-o", binary)
-            traces.append(subprocess.check_output([binary]))
+            result = subprocess.run([binary], stdout=subprocess.PIPE)
+            if result.returncode:
+                raise Failure("OPNA interval PCM or state")
+            traces.append(result.stdout)
     if traces[0] != traces[1]:
         raise Failure("OPNA interval PCM or state")
 

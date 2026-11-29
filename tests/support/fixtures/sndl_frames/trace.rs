@@ -59,6 +59,7 @@ fn exercise(cap: u32, stride: u32) {
                 3 => {
                     opna_write(s, 0x28, 2);
                 }
+                9 => { opna_write(s, 0x28, 0xf2); }
                 10 | 12 => {
                     let channel = if i == 10 { 2 } else { 0 };
                     opna_write(s, 0x28, channel as u32);
@@ -110,6 +111,16 @@ fn exercise(cap: u32, stride: u32) {
                     opna_write(s, 0xb0, (i / 2) % 8);
                     opna_write(s, 0x22, (i & 1) * 8);
                 }
+                53 | 54 => {
+                    opna_write(s, 0x27, 0);
+                    opna_write(s, 0x2d, 0);
+                    opna_write(s, 0x24, 255);
+                    opna_write(s, 0x25, 0);
+                    opna_write(s, 0x26, 255);
+                    opna_write(s, 0x27, if i == 53 { 0x85 } else { 0x0a });
+                    rem = 0;
+                }
+                55 => { opna_write(s, 0x27, 0); }
                 59 | 62 => {
                     opna_write(s, 0x28, 0xf2);
                 }
@@ -123,7 +134,9 @@ fn exercise(cap: u32, stride: u32) {
                 }
                 _ => {}
             }
-            let frames = if i == 2 {
+            let frames = if i == 54 {
+                37
+            } else if i == 2 {
                 1
             } else {
                 [37, 201, 113, 256, 1][i as usize % 5]
@@ -163,6 +176,25 @@ fn exercise(cap: u32, stride: u32) {
                         1
                     };
                     assert!(used > 0 && used <= frames - n);
+                    // Compare every internal stereo sample across the first odd
+                    // boundary, including the discarded head of the second span.
+                    if i < 2 && stride == 2 {
+                        for sample in &s.stereo_scratch[..2 * used as usize] {
+                            std::io::stdout().write_all(&((*sample).clamp(-32768, 32767) as i16).to_le_bytes()).unwrap();
+                        }
+                    }
+                    #[cfg(candidate)]
+                    if cap == 256 && n == 0 {
+                        let expected = match i {
+                            0 => Some(37), // no deadline
+                            1 => { assert_eq!(phase, 1); None }
+                            10 => Some(2), // only channel 3 releases
+                            53 => Some(4), // Timer A expires at 73 us
+                            54 => Some(13), // Timer B expires at 289 us
+                            _ => None,
+                        };
+                        if let Some(expected) = expected { assert_eq!(used, expected); }
+                    }
                     written += ((used + stride - 1 - phase) / stride * 4) as usize;
                     cursor += used;
                     n += used;

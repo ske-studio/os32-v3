@@ -30,7 +30,7 @@ def verify(config):
         run(*flags, "-DMUCOM_PLAYER", "-DMUCOM_COMMAND", "-c", cli/"compile.c", "-o", out/"input.o")
         run(*flags, "-DMUCOM_PLAYER", "-Dmain=player_main", "-c", cli/"play.c", "-o", out/"play.o")
         player = out/"player"
-        run(*flags, "-Wl,--gc-sections", "-Wl,--wrap=open,--wrap=sndl_adpcm_write,--wrap=sndl_frame_write,--wrap=sndl_frame_window,--wrap=sndl_frame_commit", "-ffunction-sections", "-I.",
+        run(*flags, "-Wl,--gc-sections", "-Wl,--wrap=mucom_next,--wrap=mucom_finished,--wrap=mucom_stop", "-Wl,--wrap=open,--wrap=sndl_adpcm_write,--wrap=sndl_frame_write,--wrap=sndl_frame_window,--wrap=sndl_frame_commit", "-ffunction-sections", "-I.",
             "userland/lib/snd/fmvoice.c", fixtures/"player_host.c", out/"input.o", out/"play.o",
             out/"release/libmucom88.a", "-o", player)
         parent = out/"mucom"
@@ -113,6 +113,33 @@ def verify(config):
                 raise Failure("Timer B reload order")
         # The first window has no capacity. No write or commit is legal there.
         timing = fixtures/"reference/timing.mub"
+        due = 1152 * (256 - 210) * 44100
+        tick1, tick2 = due // 7987200, 2 * due // 7987200
+        start = ["row 0 0 38 210", "row 0 0 39 2", f"row {tick1} 0 39 0"]
+        for mode, tail in [
+            ("stop", ["commit 512", "commit 1024", "commit 1536", "abort"]),
+            ("end", ["stop", f"commit {tick1+1}", "drain pending", "drain"]),
+            ("restart", [f"row {tick1} 0 39 2", "commit 512", f"row {tick2} 0 39 0",
+                         "stop", f"commit {tick2+1}", "drain pending", "drain"]),
+        ]:
+            proc = subprocess.run([player, timing, "4"], env={**os.environ, "TIMER_CASE":mode},
+                                  capture_output=True, text=True, timeout=15)
+            events = [s for s in proc.stdout.splitlines()
+                      if s.startswith(("row ", "commit ", "stop", "drain", "abort", "unexpected"))]
+            if proc.returncode or events != start + tail:
+                raise Failure("Timer B stop sequence")
+        for fault, expected in [
+            ("WINDOW_IO", ["window io"]),
+            ("SHORT_IO", ["commit 512", "accepted prefix 3", "window io"]),
+            ("COMMIT_IO", ["commit 512", "commit io"]),
+        ]:
+            proc = subprocess.run([player, timing, "5"], env={**os.environ, fault:"1"},
+                                  capture_output=True, text=True, timeout=15)
+            lines = proc.stdout.splitlines()
+            events = [s for s in lines if s.startswith(("window io", "commit ", "accepted ", "abort", "drain"))]
+            if (proc.returncode != 1 or events != expected + ["abort"] or
+                lines[-3:] != [expected[-1], "abort", "mucom: playback failed"]):
+                raise Failure("frame I/O abort")
         for hw, hz in [(False, 22050), (True, 1000000)]:
             env = {**os.environ, "EMPTY_WINDOW": "1", "COUNT_YIELDS": "1"}
             if hw:

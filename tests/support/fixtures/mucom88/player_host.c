@@ -1,5 +1,6 @@
 /* Record the guest player's ordered register writes with short sndl accepts. */
 #include "os32/sndl.h"
+#include "lib/mucom88/mucom.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -9,6 +10,7 @@ int player_main(int, char **, KernelAPI *);
 static uint64_t first, end;
 static int polls, escape_after, drain_calls;
 static int hw, windows, window_yields, drain_yields;
+static u32 pending_pcm;
 static u32 rate = 44100;
 static uint64_t elapsed;
 static int clock_now(u32 *lo, u32 *hi)
@@ -50,10 +52,55 @@ int sndl_chip_open(const SNDL_ChipReq *rq, u32 *chip, SNDL_ChipGot *got)
     result(rq, got);
     return 0;
 }
+/* Tick zero starts B. Tick one stops it, optionally restarting in the
+ * same tick. A request beyond the scripted sequence fails immediately. */
+static const char *timer_case;
+static unsigned delivered_tick = UINT32_MAX;
+int32_t __real_mucom_next(void *, uint32_t, struct mucom_event *, uint32_t);
+int32_t __real_mucom_finished(const void *);
+int32_t __real_mucom_stop(void *, struct mucom_event *, uint32_t);
+int32_t __wrap_mucom_next(void *state, uint32_t tick, struct mucom_event *rows, uint32_t cap)
+{
+    if (!timer_case) return __real_mucom_next(state, tick, rows, cap);
+    if (delivered_tick == tick) return 0;
+    if (tick > 1 && (tick != 2 || strcmp(timer_case, "restart"))) {
+        puts("unexpected tick");
+        return -1;
+    }
+    delivered_tick = tick;
+    if (cap < 2) abort();
+    if (tick == 0) {
+        rows[0] = (struct mucom_event){.reg=0x26, .value=210};
+        rows[1] = (struct mucom_event){.reg=0x27, .value=2};
+        return 2;
+    }
+    rows[0] = (struct mucom_event){.reg=0x27, .value=0};
+    if (tick == 1 && !strcmp(timer_case, "restart")) {
+        rows[1] = (struct mucom_event){.reg=0x27, .value=2};
+        return 2;
+    }
+    return 1;
+}
+int32_t __wrap_mucom_finished(const void *state)
+{
+    if (!timer_case) return __real_mucom_finished(state);
+    return (delivered_tick == 1 && !strcmp(timer_case, "end")) || delivered_tick == 2;
+}
+int32_t __wrap_mucom_stop(void *state, struct mucom_event *rows, uint32_t cap)
+{
+    if (!timer_case) return __real_mucom_stop(state, rows, cap);
+    puts("stop");
+    return 0;
+}
 int __wrap_sndl_frame_window(u32 chip, uint64_t *f, uint64_t *e, u32 *hz)
 {
     *f = first;
-    *e = end = first + (!windows++ && getenv("EMPTY_WINDOW") ? 0 : 512);
+    ++windows;
+    if (getenv("WINDOW_IO") || pending_pcm) {
+        puts("window io");
+        return OS32_ERR_IO;
+    }
+    *e = end = first + (getenv("EMPTY_WINDOW") && !window_yields && (windows == 1 || getenv("COUNT_YIELDS")) ? 0 : 512);
     *hz = rate;
     return 0;
 }
@@ -69,6 +116,14 @@ int __wrap_sndl_frame_commit(u32 chip, uint64_t e)
 {
     if (e <= first || e > end) return -1;
     printf("commit %llu\n", (unsigned long long)e);
+    if (getenv("COMMIT_IO")) {
+        puts("commit io");
+        return OS32_ERR_IO;
+    }
+    if (getenv("SHORT_IO")) {
+        pending_pcm = e - first - 3;
+        puts("accepted prefix 3");
+    }
     first = e;
     return 0;
 }
@@ -99,6 +154,7 @@ int main(int argc, char **argv)
 {
     KernelAPI api = {.snd2_dev_count=device_count, .snd2_dev_info=device_info,.kbd_trygetchar=key, .sys_getcwd=cwd, .sys_chdir=chdir, .sys_yield=yield, .sys_time_now=clock_now};
     escape_after = atoi(argv[2]);
+    timer_case = getenv("TIMER_CASE");
     hw = getenv("HW_CLOCK") != NULL;
     if (argc > 3) rate = atoi(argv[3]);
     int rc = player_main(2, argv, &api);

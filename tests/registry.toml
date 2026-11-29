@@ -3050,6 +3050,8 @@ mutations = [
  { id = "defer_channel_stop", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/channel.rs", old = "if stopped {", new = "if false && stopped {", fail = "OPNA interval PCM or state" },
  { id = "refresh_other_channels", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/registers.rs", old = "self.psg.set_clock(self.prescaler);", new = "self.psg.set_clock(self.prescaler); for ch in &mut self.channels { ch.refresh(); }", fail = "OPNA interval PCM or state" },
  { id = "ignore_ch3_shape", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/registers.rs", old = "op.set_ssg(d & 15);\n                        if ch == 2", new = "op.set_ssg(d & 15);\n                        if false", fail = "OPNA interval PCM or state" },
+ { id = "skip_ch3_interval_prepare", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/channel.rs", old = "if refresh_ssg && frame + 1 < frames {", new = "if false {", fail = "OPNA interval PCM or state" },
+ { id = "advance_before_due_sample", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let used = a.fm_span(samples, true);", new = "let deadline = if frames == 1 && deadline <= (*rem + 1_000_000) / 44100 {\n        advance_from(&mut s.timer, (*rem + 1_000_000) / 44100, a.status_mask as u8, deadline, || a.apply_csm());\n        u32::MAX\n    } else { deadline };\n    let used = a.fm_span(samples, true);", fail = "OPNA interval PCM or state" },
  { id = "early_csm_sample", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let used = a.fm_span(samples, true);", new = "if s.timer.control & 128 != 0 { a.apply_csm(); } let used = a.fm_span(samples, true);", fail = "OPNA interval PCM or state" },
  { id = "late_adpcm_cleanup", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/adpcm.rs", old = "if s.adpcm.playing == 0 {\n        let a", new = "if !sequential && s.adpcm.playing == 0 {\n        let a", fail = "OPNA interval PCM or state" },
  { id = "change_public_adpcm_stop", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/adpcm.rs", old = "if sequential && a.playing == 0 {", new = "if a.playing == 0 {", fail = "OPNA interval PCM or state" },
@@ -3073,6 +3075,10 @@ expect = "直接指定のリズム、HW 固定時の能力不足、取得能力�
 limits = "ホストの sndl 代役。PC-98 の実音と親の同期起動はゲスト受入"
 gates = ["push", "main"]
 mutations = [
+ { id = "tick_after_b_stop", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "if (!(p->mode & 2))", new = "if (0)", fail = "Timer B stop sequence" },
+ { id = "omit_window_abort", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "&p->hz)) goto close;", new = "&p->hz)) return -1;", fail = "frame I/O abort" },
+ { id = "omit_commit_abort", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "sndl_frame_commit(p->chip, end)) goto close;", new = "sndl_frame_commit(p->chip, end)) return -1;", fail = "frame I/O abort" },
+ { id = "skip_empty_yield", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "if (p->soft && !finished && first == end)", new = "if (0)", fail = "yield on empty window" },
  { id = "yield_after_commit", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "if (p->soft && !finished && first == end)", new = "if (p->soft && !finished)", fail = "yield on empty window" },
  { id = "ignore_acquired_loss", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "!got.lost_flags &&", new = "1 &&", fail = "acquired capabilities" },
  { id = "short_pcm_end", config = "local", when = "after_build", replace = "lib/mucom88/src/ffi.rs", old = "start.checked_add(length >> 2)", new = "start.checked_add(length >> 2).map(|v| v.wrapping_sub(1))", fail = "sampl1 rhythm and PCM rows" },
