@@ -22,9 +22,11 @@ int32_t mucom_init(void *state, uint32_t size, const uint8_t *data, uint32_t len
  * A pending row with zero capacity returns MUCOM_PENDING without advancing.
  * Resume at the state's cursor after a short batch. */
 int32_t mucom_next(void *state, uint32_t tick, struct mucom_event *rows, uint32_t cap);
-/* After draining the desired tick with mucom_next, call mucom_stop to emit
- * MSTOP at that tick. Same capacity and resume rules. After the first stop
- * call use only mucom_stop until it returns zero, or reinitialize. */
+/* Precondition: same as mucom_next (mucom_init succeeded on this block, kept
+ * intact). After draining the desired tick with mucom_next, call mucom_stop to
+ * emit MSTOP at that tick. Same capacity and resume rules. After the first stop
+ * call use only mucom_stop until it returns zero; after it returns zero, do not
+ * call mucom_next again until mucom_init succeeds on the block. */
 int32_t mucom_stop(void *state, struct mucom_event *rows, uint32_t cap);
 /* Stage 0 reports empty/unsupported input to the C diagnostic sink.
  * Locations are 1-based CP932 line and byte. */
