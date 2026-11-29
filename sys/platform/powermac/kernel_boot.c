@@ -9,7 +9,7 @@
 #include "kernel_start.h"
 #include "../../arch/ppc/ppc_trap.h"
 #include "../../arch/ppc/ppc_hpt.h"
-#include "../../arch/ppc/ppc_oea.h"
+#include "../../arch/ppc/cpu_family.h"
 #include "../../arch/ppc/arch_cpu.h"
 #include "kboot_info.h"
 #include "platform_kboot_layout.h"
@@ -319,12 +319,12 @@ void ppc_kernel_real_start(const struct pm_kboot_info *info)
 {
     u32 pvr;
     boot_info = info;
-    if (!ppc_cpu_identify(&pvr)) ppc_stop();
+    int old_pair = ppc_cpu_identify(&pvr);
 #if KBOOT_SH
-    pm_ver_note_pvr(pvr);
+    ppc_boot_cpu_init(old_pair, pvr, pm_ver_note_pvr);
+#else
+    ppc_boot_cpu_init(old_pair, pvr, 0);
 #endif
-    ppc_cpu_disable_bats(pvr);
-    ppc_cpu_power_init(pvr);
     machcfg_begin(platform_machcfg_seed());
     /* IP was cleared by takeover; copy/synchronize the D1 low-vector image. */
     ppc_cache_copy((void *)0, ppc_kernel_vectors.src, ppc_kernel_vectors.size);
@@ -393,6 +393,9 @@ void ppc_kernel_start(ppc_ci ci)
     struct pm_escc s;
     ofw_init(ci);
     if (ofw_setup(&e)) ppc_stop();
+    /* Reject unsupported CPUs while Open Firmware can still report the error. */
+    if (ppc_family_of(ppc_mfpvr()) == PPC_UNKNOWN)
+        kb_stop(e.out, "FAIL:KB:CPU\r\n");
     pm_rh_of_mark(0);
     int fb_rc = pm_rh_capture(e.out);
     if (fb_rc < 0) kb_stop(e.out, "FAIL:KB:FB\r\n");
@@ -446,5 +449,6 @@ void ppc_kernel_start(ppc_ci ci)
     if (ofw_write(e.out, mark, sizeof(mark)-1) != sizeof(mark)-1 ||
         pm_escc_drain(&s)) ppc_stop();
     info->of_calls_at_detach = ofw_detach();
+    if (ppc_family_of(ppc_mfpvr()) == PPC_7400_PAIR) ppc_7400_stream_stop();
     pm_kernel_takeover(info);
 }

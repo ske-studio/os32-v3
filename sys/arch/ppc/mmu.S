@@ -146,7 +146,11 @@
  * ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 /* NetBSD pmap.c:552-574; FreeBSD mmu_oea.c:685-695. */
+#ifdef __KERNEL_BUILD__
+#include "cpu_family.h"
+#else
 #include "ppc_oea.h"
+#endif
 .text
 .globl ppc_enable
 ppc_enable:
@@ -194,6 +198,11 @@ ppc_tlb_flush_all:
     sync
     addi 3,3,PPC_PAGE_SIZE
     bdnz 1b
+#ifdef __KERNEL_BUILD__
+    ppc_skip_unless_7400_pair 5,2f
+    dssall
+2:
+#endif
     tlbsync
     sync
     blr
@@ -217,6 +226,11 @@ ppc_sr_sdr1_load:
     blr
 .globl ppc_enable_translation
 ppc_enable_translation:
+#ifdef __KERNEL_BUILD__
+    ppc_skip_unless_7400_pair 4,1f
+    b ppc_7400_enable_translation
+1:
+#endif
     sync
     mfmsr 3
     ori 3,3,(PPC_MSR_IR|PPC_MSR_DR)

@@ -2655,3 +2655,26 @@ gates = ["push", "main"]
 mutations = [
   { id = "ppc_fmt_skip_loop", config = "powermac", when = "after_build", replace = "sys/platform/powermac/loop_boot.c", old = "    ext2_medium_register(EXT2_MEDIUM_LOOP, &ext2_medium_loop_ops);", new = "    (void)0;", fail = "format lo0: missing Format complete." },
 ]
+
+[[check]]
+id = "ppc_cpu"
+ppc_seconds = { core = 32 }
+spec = { path = "docs/decisions/ppc/PPC_7400_DESIGN.md", section = "6. 受入・試験・変異" }
+subsystem = "system"
+level = "L1"
+sources = ["sys/arch/ppc/cpu_family.h", "sys/arch/ppc/ppc_oea.h", "sys/arch/ppc/cpu_7400.c", "sys/arch/ppc/kernel_cpu.c", "sys/arch/ppc/cpu_setup.c", "tests/support/fixtures/ppc_cpu"]
+environment = "linux-ppc-cross"
+arch = { ppc = ["core"] }
+needs = []
+expect = "新ペアの PVR、BAT、HID0 と旧ペアの SPR・同期順が設計に一致"
+limits = "特権命令をホストで置換。起動はゲストで確認"
+gates = ["push", "main"]
+mutations = [
+ { id = "ppc_cpu_revision", config = "core", when = "after_build", replace = "sys/arch/ppc/cpu_family.h", old = "version == PPC_PVR_7410", new = "raw == 0x800c1104", fail = "new CPU classification or HID0" },
+ { id = "ppc_cpu_unknown", config = "core", when = "after_build", replace = "sys/arch/ppc/cpu_family.h", old = "return PPC_UNKNOWN;", new = "return PPC_7400_PAIR;", fail = "new CPU classification or HID0" },
+ { id = "ppc_cpu_dbat3", config = "core", when = "after_build", replace = "sys/arch/ppc/cpu_7400.c", old = "CPU_SPR(PPC_SPR_DBAT3U, 0);", new = "/* omitted */", fail = "new SPR trace" },
+ { id = "ppc_cpu_doze", config = "core", when = "after_build", replace = "sys/arch/ppc/cpu_7400.c", old = "0x00800000", new = "0", fail = "new CPU classification or HID0" },
+ { id = "ppc_cpu_stream_order", config = "core", when = "after_build", replace = "sys/arch/ppc/cpu_7400.c", old = "CPU_DSSALL();", new = "ppc_sync(); CPU_DSSALL();", fail = "new SPR trace" },
+ { id = "ppc_cpu_old_sync", config = "core", when = "after_build", replace = "sys/arch/ppc/kernel_cpu.c", old = "CPU_DSSALL();", new = "ppc_sync(); CPU_DSSALL();", fail = "old SPR trace" },
+ { id = "ppc_cpu_old_object", config = "core", when = "after_build", replace = "sys/arch/ppc/kernel_cpu.c", old = "hid &= ~PPC_HID_NAP; /* 7450:", new = "hid &= ~(PPC_HID_NAP | 1); /* 7450:", fail = "stage A object mismatch kernel_cpu.o" },
+]

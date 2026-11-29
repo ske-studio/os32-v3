@@ -38,6 +38,8 @@
 #define PPC_SPR_DBAT5U 570
 #define PPC_SPR_DBAT6U 572
 #define PPC_SPR_DBAT7U 574
+#define PPC_PVR_7400 0x000c
+#define PPC_PVR_7410 0x800c
 #define PPC_PVR_7450 0x8000
 #define PPC_PVR_7455 0x8001
 #define PPC_HID_HIGHBAT 0x00800000
@@ -76,6 +78,10 @@
 struct ppc_vector_image;
 /* Identify returns 0 for unknown PVR; caller must diagnose and stop.
  * Remaining CPU functions require real mode with interrupts disabled. */
+void ppc_cpu_setup(void);
+void ppc_7400_disable_bats(void);
+void ppc_7400_power_init(void);
+void ppc_7400_stream_stop(void);
 int ppc_cpu_identify(u32 *pvr);
 void ppc_cpu_disable_bats(u32 pvr);
 void ppc_cpu_power_init(u32 pvr);
