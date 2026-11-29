@@ -8,7 +8,8 @@
  * the same plan whose drive/start/len the caller passes to ext2_format_at. */
 void platform_hdprep_refuse(KernelAPI *api, int code);
 void platform_hdprep_incomplete(KernelAPI *api, const char *what, int rc);
-int platform_hdprep_check(KernelAPI *api, HdprepGeom *geometry);
+int platform_hdprep_select(KernelAPI *api, int requested, int *drive);
+int platform_hdprep_check(KernelAPI *api, int drive, HdprepGeom *geometry);
 void platform_hdprep_describe(KernelAPI *api, const HdprepPlan *plan);
 int platform_hdprep_probe(KernelAPI *api, const HdprepPlan *plan);
 int platform_hdprep_partition(KernelAPI *api, const HdprepPlan *plan);

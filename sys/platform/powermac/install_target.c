@@ -62,17 +62,30 @@ static int inspect_map(KernelAPI *api, HdprepGeom *g, u8 *block, u32 *crc)
     return 0;
 }
 
-static int inspect(KernelAPI *api, HdprepGeom *g)
+int platform_hdprep_select(KernelAPI *api, int requested, int *drive)
 {
-    IdeInfo info;
-    u8 block[512];
+    if (requested != HDPREP_DRIVE_DEFAULT) {
+        if ((unsigned)requested >= IDE_MAX_DRIVES) return HDPREP_E_UNSUPPORTED;
+        if (!api->ide_drive_present(requested)) return HDPREP_E_NO_HDD;
+        *drive = requested;
+        return 0;
+    }
     int selected = -1;
     for (int i = 0; i < IDE_MAX_DRIVES; ++i) {
         if (!api->ide_drive_present(i)) continue;
-        if (selected >= 0) return OS32_ERR_BUSY;
+        if (selected >= 0) return HDPREP_E_AMBIGUOUS;
         selected = i;
     }
-    if (selected < 0 || api->ide_identify(selected, &info) || info.phys_sector_size != 512)
+    if (selected < 0) return HDPREP_E_NO_HDD;
+    *drive = selected;
+    return 0;
+}
+
+static int inspect(KernelAPI *api, int selected, HdprepGeom *g)
+{
+    IdeInfo info;
+    u8 block[512];
+    if (api->ide_identify(selected, &info) || info.phys_sector_size != 512)
         return OS32_ERR_IO;
     for (int i = IDE_SERIAL_LEN-1; i >= 0 && !info.serial[i]; --i) info.serial[i] = ' ';
     g->drive = selected;
@@ -127,9 +140,9 @@ void platform_hdprep_refuse(KernelAPI *api, int code)
     api->kprintf(0x41, "hdprep: refused (rc=%d)\n", code);
 }
 
-int platform_hdprep_check(KernelAPI *api, HdprepGeom *g)
+int platform_hdprep_check(KernelAPI *api, int drive, HdprepGeom *g)
 {
-    int rc = inspect(api, g);
+    int rc = inspect(api, drive, g);
     if (rc) platform_hdprep_refuse(api, rc);
     return rc;
 }
@@ -201,13 +214,16 @@ int platform_hdprep_partition(KernelAPI *api, const HdprepPlan *p)
 int platform_install_identify(KernelAPI *api)
 {
     HdprepGeom g;
-    return platform_hdprep_check(api, &g);
+    int drive, rc = platform_hdprep_select(api, HDPREP_DRIVE_DEFAULT, &drive);
+    if (rc) platform_hdprep_refuse(api, rc);
+    return rc ? rc : platform_hdprep_check(api, drive, &g);
 }
 
 int platform_install_target(KernelAPI *api, InstTarget *t)
 {
     HdprepGeom g;
-    int rc = inspect(api, &g);
+    int drive, rc = platform_hdprep_select(api, HDPREP_DRIVE_DEFAULT, &drive);
+    if (!rc) rc = inspect(api, drive, &g);
     if (!rc && api->ide_write_sectors(g.drive, 0, 0, 0)) {
         api->kprintf(0x41, "%s", "Disk write not authorized. Nothing was written.\n");
         return OS32_ERR_INVAL;
