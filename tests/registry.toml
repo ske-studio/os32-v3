@@ -76,18 +76,23 @@ mutations = [{ id = "allow_unsafe_config", config = "local", replace = "tests/su
 
 [[check]]
 id = "ppc_boot"
-ppc_seconds = { core = 3, link = 5, sh = 7, link-sh = 7, powermac = 6, neg1 = 3 }
+ppc_seconds = { core = 8, link = 10, sh = 13, link-sh = 13, powermac = 14, neg1 = 5 }
 spec = { path = "docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md", section = "製品の無入力起動" }
 subsystem = "system"
 level = "L4"
-sources = ["make:all", "make:iso", "tests/support/ppc_vm.py", "tests/support/media.py", "sys/platform/powermac/shell_loop_ops.c"]
+sources = ["make:all", "make:iso", "tests/support/ppc_vm.py", "tests/support/media.py", "sys/platform/powermac/shell_loop_ops.c", "docs/decisions/ppc/PPC_7400_DESIGN.md", "sys/arch/ppc/cpu_7400.c", "sys/platform/powermac/ppc_kernel.c", "sys/kern/machcfg.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["core", "link", "sh", "link-sh", "powermac", "neg1"] }
 needs = []
-expect = "6像の起動順と否定像を両 CPU で検証"
+expect = "7450・7455・7400 の6像と7410のcore・powermacで起動順とCPU引数を確認。新CPUの通常像はPVR・HID0・machcfgの出所も確認"
 limits = "mac99 TCG の起動40秒"
 gates = ["push", "main"]
-mutations = [{ id = "boot_wrong_config", config = "core", when = "after_build", replace = "7450/boot-serial.log", old = "KBOOT READY stage=pre-user", new = "KBOOT HALTED", fail = "boot did not reach KBOOT READY" }, { id = "missing_7455", config = "core", when = "after_build", remove = "7455/boot-serial.log", fail = "missing 7455 boot serial" }]
+mutations = [{ id = "boot_wrong_config", config = "core", when = "after_build", replace = "7450/boot-serial.log", old = "KBOOT READY stage=pre-user", new = "KBOOT HALTED", fail = "boot did not reach KBOOT READY" }, { id = "missing_7455", config = "core", when = "after_build", remove = "7455/boot-serial.log", fail = "missing 7455 boot serial" },
+ { id = "missing_7400", config = "core", when = "after_build", remove = "7400/boot-serial.log", fail = "missing 7400 boot serial" },
+ { id = "wrong_7410_argv", config = "core", when = "after_build", replace = "7410/argv.json", old = '"-cpu", "7410"', new = '"-cpu", "7400"', fail = "7410/core: QEMU -cpu mismatch" },
+ { id = "wrong_7410_serial", config = "core", when = "after_build", replace = "tests/system/ppc_boot.py", old = 'path = Path(cpu) / "boot-serial.log"', new = 'path = Path("7400" if cpu == "7410" else cpu) / "boot-serial.log"', fail = "7410/core: guest PVR mismatch" },
+ { id = "expect_nap", config = "core", when = "after_build", replace = "tests/system/ppc_boot.py", old = "!= (DOZE | DPM)", new = "!= (NAP | DPM)", fail = "guest HID0 power bits mismatch" },
+ { id = "accept_nap7450", config = "core", when = "after_build", replace = "7400/boot-serial.log", old = "nap=0/n-a", new = "nap=0/def", fail = "boot did not reach MACHCFG seed=plat nap=0/n-a" }]
 
 [[check]]
 id = "collection_contract"
