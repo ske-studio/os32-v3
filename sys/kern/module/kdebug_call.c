@@ -5,6 +5,9 @@
 #include "input_measure.h"
 #endif
 #include "gfx_measure_wire.h"
+#ifdef GFX_MEASURE_DIAG
+#include "platform_gfx_init.h"
+#endif
 #include "platform_hwb_session.h"
 #ifdef PM_KDEBUG
 struct kdebug kdebug;
@@ -23,6 +26,11 @@ i32 kdebug_call(u32 op, void *buf, u32 size)
     if (op == INPUT_MEASURE_USB || op == INPUT_MEASURE_FG1) return OS32_ERR_INVAL;
 #endif
 #ifdef GFX_MEASURE_DIAG
+    if (op == GFX_S1_SESSION && buf && size == sizeof(u32) && kdebug.ops.dbg_call) {
+        int mode = kdebug.ops.dbg_call(op, buf, size);
+        if (mode < 0) return mode;
+        return platform_gfx_s1_session(mode);
+    }
     if (op == GFX_MAP_AUDIT_DONE) return OS32_ERR_INVAL;
 #endif
     if (op == GFX_TRACE_EVENT || op == GFX_TRACE_POLICY) return OS32_ERR_INVAL; /* kernel observation only */

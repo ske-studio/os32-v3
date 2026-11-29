@@ -2450,14 +2450,22 @@ id = "gfx_measure"
 spec = { path = "docs/decisions/gui/GFX_ACCEL_HAL_DESIGN.md", section = "レビュー案 (2026-11-28) — G4m の結線と S1・G5m の計測" }
 subsystem = "gfx"
 level = "L1"
-sources = ["tools/gfx_measure.py", "sys/platform/pc98/video/gfx_vram.c", "sys/platform/pc98/kdebug/kdebug_main.c", "sys/include/gfx_measure_wire.h", "sys/hal/gfx/gfx_dirty.h", "userland/gshell/src/typical_ops.rs", "sys/hal/gfx/gfx_present.c", "tests/support/fixtures/gfx2/gfx_packed_retry.c", "sys/platform/pc98/kdebug/gfx_snapshot.c", "tests/support/fixtures/gfx2/gfx_snapshot.c", "tests/support/gfx2_host.py"]
+sources = ["tools/gfx_measure.py", "sys/platform/pc98/video/gfx_vram.c", "sys/platform/pc98/kdebug/kdebug_main.c", "sys/include/gfx_measure_wire.h", "sys/hal/gfx/gfx_dirty.h", "userland/gshell/src/typical_ops.rs", "userland/gshell/src/taskbar.rs", "userland/gshell/src/wm.rs", "sys/hal/gfx/gfx_present.c", "tests/support/fixtures/gfx2/gfx_packed_retry.c", "sys/platform/pc98/kdebug/gfx_snapshot.c", "tests/support/fixtures/gfx2/gfx_snapshot.c", "tests/support/gfx2_host.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "GOP1 の打切り tick 数・scroll の全回・方向別集計・丸め後の矩形和・plane/page の画素・失敗矩形の再送と全画素一致・guard 不一致の形状の拒否"
+expect = "S1 の頁・原点・時計・CLIENT と全面 reference、窓内外の bit/word/組の復元下限、GOP1 の打切り tick 数・scroll の全回・方向別集計・丸め後の矩形和・plane/page の画素・失敗矩形の再送と全画素一致・guard 不一致の形状の拒否"
 limits = "ホストの plane 写像と合成ログを使う。実機の速度・画素は別測定"
 gates = ["push", "main"]
 mutations = [
+    { id = "accept_clock_pixel", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "kind != 11 and scan != ref", new = "False", fail = "accepted different clock" },
+    { id = "accept_bad_client", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "client != ref_client", new = "False", fail = "accepted different client" },
+    { id = "accept_missing_flip", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "[p['key'] for p in run['points']] != keys", new = "False", fail = "accepted different missing" },
+    { id = "ignore_origin", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "[p['key'] for p in run['points']] != keys", new = "[p['key'][:3]+p['key'][4:] for p in run['points']] != [k[:3]+k[4:] for k in keys]", fail = "accepted different origin" },
+    { id = "ignore_page", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "[p['key'] for p in run['points']] != keys", new = "[p['key'][:4]+p['key'][5:] for p in run['points']] != [k[:4]+k[5:] for k in keys]", fail = "accepted different page" },
+    { id = "equal_restore", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "r, n = diff & ~new, diff & new", new = "r, n = ~new & ((1 << (8*length))-1), diff & new", fail = "bitwise planar restoration" },
+    { id = "include_gap", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "if (row['P'] is not None) == (interval == 'production')", new = "if True", fail = "outside window lower bound" },
+    { id = "wrong_draw_bank", config = "pc98", when = "after_build", replace = "sys/platform/pc98/kdebug/gfx_snapshot.c", old = "if (visible) outp(GDC_ACCESS_PAGE, e->detail);", new = "if (visible) outp(GDC_ACCESS_PAGE, e->detail ^ 1U);", fail = "wrong selected bank or failed restore" },
     { id = "lose_timeout", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "timeout_ticks = int(fields[3])", new = "timeout_ticks = None", fail = "recorded timeout ticks" },
     { id = "lose_scroll_direction", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "samples[-1]['direction'] = direction[0]", new = "pass", fail = "scroll direction summary" },
     { id = "trace_product", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_dirty.h", old = "#ifdef GFX_MEASURE_DIAG", new = "#if 1", fail = "incorrect transfer observation mode" },

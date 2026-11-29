@@ -8,12 +8,80 @@ from tests.support.media import Failure, main
 from tools.gfx_measure import summary, s1, g5m, retry, serial_trace
 
 
+def verify_s1():
+    from copy import deepcopy
+    from tools.gfx_measure import lower, planar_bounds
+    for d, mixed in [(0, 1), (1, 0), (3, 0)]:
+        # One plane byte has numerical values D, H=2 and E=3.
+        def pix(v):
+            return bytes((v >> bit) & 1 for bit in range(16))
+        bounds = planar_bounds(pix(d), pix(2), pix(3))
+        for name, weight in [('byte', 1), ('word', 2), ('group', 8)]:
+            if bounds[name]['restore'] != weight * (d != 3) or bounds[name]['mixed'] != weight * mixed:
+                raise Failure('bitwise planar restoration')
+    dark, lit, stale = '1000', '01010f00', '01060f00'
+    # A complete serial session, including an unmeasured clock flip between inputs.
+    from tools.gfx_measure import s1_decode
+    def session(mode):
+        lines = [f'S1 start {mode}', 'S1 initial-clock 08:40']
+        def event(kind, commit, display, page, count, pixels=None):
+            lines.append(f'GXT1 {kind} {commit} {display} 0 16 1 {count} {page}')
+            if pixels and mode != 1:
+                lines.append('GXT1 pixels ' + ' '.join(pixels))
+        event(9, 0, 0, 0, 0, (dark, dark))
+        event(10, 0, 0, 1, 0, (stale, dark))
+        for index in [*range(0x4000, 0x400a), *range(50)]:
+            if index == 0:
+                for seq, page, old, new in [(1,1,stale,lit), (2,0,dark,lit)]:
+                    lines.append(f'S1 cycle {seq}')
+                    if seq == 1:
+                        lines.append('S1 clock 123')
+                    else:
+                        lines.append('GXT1 begin 0')
+                    lines += ['GXT1 0 0 0 0 0 0 0 0', 'GXT1 1 0 0 0 16 1 0 0']
+                    event(11, seq, page^1, page, seq, (old, new))
+                    event(3, seq, 0, page, 2)
+                    event(7, seq, 0, page, 0)
+                    event(12, seq, page, page, seq, (new, new))
+            else:
+                lines.append(f'GXT1 begin {index}')
+            lines.append(f'GXT1 end {index}')
+            if index < 50:
+                lines.append(f'GOP1 char {index} 1 {8 if index == 0 else 0} {int(index == 0)} 0')
+        lines.append('S1 done')
+        return dict(s1_decode(lines, [16,1]), inputs=list(range(50)), machine='pc98', initial='fixture')
+    before, pixels, reference = (session(mode) for mode in (1, 2, 3))
+    result = lower(before, before, pixels, reference)['totals']['byte']
+    if result['outside']['restore'] != 2 or result['production']['restore'] != 1 or result['production']['draw_only']:
+        raise Failure('outside window lower bound')
+    if before['clocks'] != [[1, 123]]:
+        raise Failure('serial clock replay or interval')
+    for problem in ('clock', 'missing', 'page', 'origin', 'client'):
+        damaged = deepcopy(reference)
+        p = damaged['points'][-1]
+        if problem == 'clock':
+            p['image'][0] = dark
+        elif problem == 'missing':
+            damaged['points'].append(deepcopy(p))
+        elif problem == 'page':
+            p['key'][4] ^= 1
+        elif problem == 'origin':
+            p['key'][3] += 1
+        else:
+            p['image'][1] = dark
+        try:
+            lower(before, before, pixels, damaged)
+        except ValueError:
+            continue
+        raise Failure('accepted different ' + problem)
+
+
 def verify(config):
     for flags in (['-DEXPECT_FRAMES=0'], ['-DGFX_MEASURE_DIAG', '-DEXPECT_FRAMES=2']):
         run_host('gfx_packed_retry', ['sys/hal/gfx/gfx_present.c'],
                  {1: 'failed packed present lost dirty', 2: 'incorrect transfer observation mode'},
                  gc_sections=True, cflags=['-D__cdecl=', *flags])
-    run_host('gfx_snapshot', [], {1: 'scan bank, scroll or reference pixels'},
+    run_host('gfx_snapshot', [], {1: 'scan bank, scroll or reference pixels', 2: 'wrong selected bank or failed restore'},
              gc_sections=True, cflags=['-D__cdecl='])
     frame = dict(draw=[[-2, 0, 6, 2], [2, 1, 8, 2]], raw=[], snap=[], merge=[], present=[],
                  writes=[dict(bytes=2, plane=p, page=1) for p in range(4)])
@@ -79,6 +147,8 @@ def verify(config):
         decoded['observed'] = [shape]
         if g5m(decoded)['put']['threshold'] is not None:
             raise Failure('incomplete or failed sweep accepted')
+
+    verify_s1()
 
 
 if __name__ == '__main__':

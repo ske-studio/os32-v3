@@ -73,6 +73,9 @@ def summary(run):
 def compare(pair):
     """Compare deterministic baseline/replay inputs and raw INDEX8 scan snapshots."""
     before, after = pair['before'], pair['after']
+    if 'points' in before or 'points' in after:
+        return {name: lower(pair['on'], pair[name], pair[name + '_pixels'], pair['reference'])
+                for name in ('before', 'after')}
     for key in ('machine', 'operation', 'size', 'format', 'initial', 'inputs'):
         if before[key] != after[key]:
             raise ValueError('different replay ' + key)
@@ -301,19 +304,245 @@ def serial_trace(lines, size, pixel_format):
                 groups=groups, mapping=mapping, completed_groups=completed_groups)
 
 
+def s1_decode(lines, size):
+    """Keep RLE evidence compact; feed only production windows to the GOP1 decoder."""
+    measured, points, clocks, markers = [], [], [], []
+    cycle = 0
+    initial_clock = None
+    window = None
+    started = done = False
+    last = None
+    writes = []
+    sequence = 0
+    boundary = 0
+    windows = [*range(0x4000, 0x400a), *range(50)]
+    for line in lines:
+        f = line.split()
+        if not f:
+            continue
+        if f[:2] == ['S1', 'start']:
+            if started:
+                raise ValueError('duplicate session')
+            started = int(f[2])
+        elif f == ['S1', 'done']:
+            if done or window is not None or boundary != len(windows):
+                raise ValueError('incomplete windows')
+            done = True
+        elif f[:2] == ['S1', 'cycle']:
+            if int(f[2]) <= cycle or not started or done:
+                raise ValueError('cycle sequence')
+            cycle = int(f[2])
+        elif f[:2] == ['S1', 'initial-clock'] and initial_clock is None:
+            initial_clock = ' '.join(f[2:])
+        elif f[:2] == ['S1', 'clock']:
+            clocks.append([cycle, int(f[2])])
+        elif f[:1] == ['S1']:
+            raise ValueError('invalid session marker')
+        elif f[:2] == ['GXT1', 'overflow'] and started and not done:
+            raise ValueError('trace overflow')
+        elif f[0] == 'GXT1' and started and not done:
+            if f[1] in ('begin', 'end'):
+                index = int(f[2])
+                if boundary >= len(windows) or index != windows[boundary]:
+                    raise ValueError('input sequence')
+                if f[1] == 'begin' and window is None:
+                    window = index
+                elif f[1] == 'end' and window == index:
+                    boundary += 1
+                    window = None
+                else:
+                    raise ValueError('input boundary')
+                markers.append([cycle, f[1], index])
+                if index < 50:
+                    measured.append(line)
+            elif f[1] == 'pixels':
+                if last is None or 'image' in last or len(f) != 4:
+                    raise ValueError('unpaired snapshot')
+                last['image'] = f[2:]
+            else:
+                kind, commit, display, origin, w, h, count, page = map(int, f[1:])
+                last = None
+                if kind in (7, 9, 10, 11, 12):
+                    if [w, h] != size or not 0 <= origin < h or page not in (0, 1):
+                        raise ValueError('invalid scan geometry')
+                    if kind == 11:
+                        sequence += 1
+                    if kind != 7 and count != sequence:
+                        raise ValueError('skipped or duplicate flip')
+                    last = dict(key=[kind, commit, display, origin, page, cycle, window])
+                    if kind == 7:
+                        last['writes'], writes = writes, []
+                    points.append(last)
+                elif kind == 3:
+                    if count != w*h//8 or not (0 <= display < size[0] and 0 < w <= size[0]-display
+                            and display % 16 == w % 16 == 0 and 0 <= origin < size[1] and 0 < h <= size[1]):
+                        raise ValueError('invalid plane transfer')
+                    writes.append([display, origin, w, h, page])
+                if kind < 9 and window is not None and window < 50:
+                    measured.append(line)
+        elif f[0] == 'GOP1':
+            if 'warm' in f and 'FAILED' in f:
+                raise ValueError('warmup failed')
+            measured.append(line)
+    if not done or not started or not initial_clock or writes:
+        raise ValueError('incomplete session')
+    run = serial_trace(measured, size, 'PLANAR4')
+    run.update(mode=started, points=points, markers=markers, clocks=clocks, cycles=cycle, initial_clock=initial_clock)
+    return run
+
+
+def planar_bounds(d, h, e):
+    """Count changed plane bytes, aligned plane words and four-plane words."""
+    if len(d) != len(h) or len(d) != len(e) or len(d) % 16:
+        raise ValueError('incomplete planar words')
+    length = len(d)
+    d, h, e = (int.from_bytes(v, 'little') for v in (d, h, e))
+    diff, new = d ^ e, h ^ e
+    r, n = diff & ~new, diff & new
+    result = {}
+    for name, pixels, unit in [('byte', 8, 1), ('word', 16, 2), ('group', 16, 8)]:
+        def occupied(bits):
+            for stride in (1, 2, 4, 8):
+                if stride < pixels:
+                    bits |= bits >> (8 * stride)
+            mask = int.from_bytes((b'\x0f' + bytes(pixels - 1)) * (length // pixels), 'little')
+            bits &= mask
+            if name == 'group':
+                bits = (bits | bits >> 1 | bits >> 2 | bits >> 3) & (mask // 15)
+            return bits
+        a, b = occupied(r), occupied(n)
+        restore, draw, mixed = ((v.bit_count() * unit) for v in (a & ~b, b & ~a, a & b))
+        result[name] = dict(total=restore + draw + mixed, restore_only=restore,
+                            draw_only=draw, mixed=mixed, restore=restore + mixed, draw=draw + mixed)
+    return result
+
+
+def lower(on, before, pixels, reference):
+    runs = [before, pixels, reference]
+    for field in ('operation', 'inputs', 'size', 'format', 'machine', 'initial'):
+        if any(run[field] != on[field] for run in runs):
+            raise ValueError('different run identity')
+    if [r['mode'] for r in runs] != [1, 2, 3]:
+        raise ValueError('incorrect capture modes')
+    keys = [p['key'] for p in before['points']]
+    for run in runs:
+        if ([p['key'] for p in run['points']] != keys or
+            any(run[k] != before[k] for k in ('markers', 'clocks', 'cycles', 'initial_clock'))):
+            raise ValueError('different flip or clock sequence')
+    def baseline(run):
+        if len(run['samples']) != 50 or any(s['rc'] for s in run['samples']):
+            raise ValueError('incomplete production inputs')
+        return [(r['P'], [f['page'] for f in s['frames']])
+                for s, r in zip(run['samples'], s1(run))]
+    base = baseline(on)
+    if any(baseline(run) != base for run in runs):
+        raise ValueError('different input P or pages')
+    width, height = on['size']
+    def image(point):
+        pair = []
+        for encoded in point['image']:
+            raw = bytes.fromhex(encoded)
+            if len(raw) % 2 or 0 in raw[::2] or sum(raw[::2]) != width * height or max(raw[1::2]) > 15:
+                raise ValueError('invalid plane image')
+            pair.append(b''.join(bytes([v]) * n for n, v in zip(raw[::2], raw[1::2])))
+        return pair
+    banks, rows = {}, []
+    expected = None
+    kinds = [key[0] for key in keys]
+    if kinds[:2] != [9, 10] or kinds[2:] != [11, 7, 12] * ((len(keys)-2)//3):
+        raise ValueError('missing flip observation')
+    for i, (kind, commit, display, origin, page, cycle, window) in enumerate(keys):
+        if kind == 7:
+            continue
+        scan, client = image(pixels['points'][i])
+        ref, ref_client = image(reference['points'][i])
+        if client != ref_client or (kind != 11 and scan != ref):
+            raise ValueError('reference pixel difference')
+        offset = width * origin
+        physical = scan[-offset:] + scan[:-offset] if offset else scan
+        if kind in (9, 10):
+            if (page in banks or (kind == 9 and (display != page or scan != client)) or
+                (kind == 10 and (display != visible or client != expected))):
+                raise ValueError('invalid initial pages')
+            banks[page] = physical
+            if kind == 9:
+                expected, visible = scan, page
+        elif kind == 11:
+            if page != visible ^ 1 or display != visible or banks[page] != physical:
+                raise ValueError('incorrect pre-store page')
+            bounds = planar_bounds(scan, expected, client)
+            if window is not None and window < 50 and base[window][0] == 0 and bounds['byte']['draw']:
+                raise ValueError('new drawing in zero-P input')
+            target, pre = scan, client
+        else:
+            prekey, flip = keys[i-2:i]
+            if (prekey[1:2]+prekey[3:] != keys[i][1:2]+keys[i][3:] or
+                flip[1:2]+flip[3:] != keys[i][1:2]+keys[i][3:] or
+                display != page or scan != client or scan != pre):
+                raise ValueError('incorrect post-flip pixels or position')
+            writes = pixels['points'][i-1]['writes']
+            if (reference['points'][i-1]['writes'] != [[0, origin, width, height, page]] or
+                    writes != before['points'][i-1]['writes'] or any(w[-1] != page for w in writes)):
+                raise ValueError('incorrect reference or target writes')
+            written = sum(w*h//2 for _, _, w, h, _ in writes)
+            rows.append(dict(input=window, cycle=cycle, commit=commit, flip=(i-1)//3,
+                             display=display, page=page, origin=origin, bytes=written, bounds=bounds,
+                             P=base[window][0] if window is not None and window < 50 else None))
+            if rows[-1]['P'] == 0:
+                covered = bytearray(width*height)
+                for x, physical_y, w, h, _ in writes:
+                    for dy in range(h):
+                        start = (physical_y + dy - origin) % height * width + x
+                        covered[start:start+w] = bytes([1])*w
+                unique = sum(covered)//2
+                remaining = bytes(e if hit else d for e, d, hit in zip(client, target, covered))
+                missing = planar_bounds(remaining, client, client)
+                rows[-1]['stores'] = {g: dict(missing=missing[g]['total'], duplicate=written-unique,
+                    outside=unique-bounds[g]['restore']+missing[g]['total']) for g in bounds}
+            expected, visible, banks[page] = scan, page, physical
+    totals = {}
+    denominator = sum(p for p, _ in base)
+    for name in ('byte', 'word', 'group'):
+        totals[name] = {}
+        for interval in ('production', 'outside', 'warmup', 'gap'):
+            selected = [row['bounds'][name] for row in rows if (row['P'] is not None) == (interval == 'production')]
+            if interval in ('warmup', 'gap'):
+                selected = [row['bounds'][name] for row in rows if row['P'] is None and
+                            (row['input'] is None) == (interval == 'gap')]
+            sums = {k: sum(row[k] for row in selected) for k in ('total','restore_only','draw_only','mixed','restore','draw')}
+            if interval == 'production' and denominator:
+                sums.update({k+'_ratio': 2*sums[k]/denominator for k in ('total', 'restore')})
+            totals[name][interval] = sums
+    return dict(operation=on['operation'], machine=on['machine'], initial=on['initial'],
+                P=denominator, flips=rows, totals=totals)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('stage', choices=['s1', 'compare', 'summary', 'g5m', 'decode', 'retry'])
+    parser.add_argument('stage', choices=['s1', 'compare', 'summary', 'g5m', 'decode', 'retry', 's1decode', 'clock', 'lower'])
     parser.add_argument('trace', type=argparse.FileType('r'))
     parser.add_argument('--machine', help='machine and video configuration for replay comparison')
     parser.add_argument('--initial', help='identifier of the saved initial state and input script')
     parser.add_argument('--size', type=int, nargs=2, metavar=('WIDTH', 'HEIGHT'))
     parser.add_argument('--format', choices=['PLANAR4', 'INDEX8'])
+    parser.add_argument('--runs', nargs=3, type=argparse.FileType('r'), metavar=('BEFORE','PIXELS','REFERENCE'))
     args = parser.parse_args()
-    if args.stage == 'decode':
+    if args.stage == 'clock':
+        import struct
+        import sys
+        for cycle, epoch in json.load(args.trace)['clocks']:
+            sys.stdout.buffer.write(struct.pack('<II', cycle, epoch))
+        raise SystemExit
+    if args.stage == 'lower':
+        if not args.runs:
+            parser.error('lower requires --runs BEFORE PIXELS REFERENCE')
+        print(json.dumps(lower(*(json.load(f) for f in [args.trace, *args.runs]))))
+        raise SystemExit
+    if args.stage in ('decode', 's1decode'):
         if not args.size or min(args.size) <= 0 or not args.format:
             parser.error('decode requires --size WIDTH HEIGHT and --format')
-        run = serial_trace(args.trace, args.size, args.format)
+        run = (s1_decode(args.trace, args.size) if args.stage == 's1decode' else
+               serial_trace(args.trace, args.size, args.format))
         if args.machine and args.initial:
             run.update(machine=args.machine, initial=args.initial,
                        inputs=[[run['operation'], i] + ([sample['direction']] if 'direction' in sample else [])

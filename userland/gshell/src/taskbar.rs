@@ -209,17 +209,15 @@ fn bar() -> &'static mut Bar {
 /*  X3 の周期 (時計 + 窓ボタンの変化検出)                             */
 /* ================================================================ */
 
-/// X3 (`wm::wm_cycle` の Wait / Standalone) で 1 回だけ呼ぶ。
-///
-/// - 時計: 1 秒に 1 回だけ `sys_time()` を読み、**文字列が変わったときだけ**
-///   時計矩形を損傷にする (契約 D3)。
-/// - 窓ボタン: 可視 top-level 窓の並びか最前面が変わったら帯を損傷にする。
 pub fn x3_cycle(st: &mut GuiState) {
     tick_clock(st);
     tick_buttons(st);
 }
 
 fn tick_clock(st: &mut GuiState) {
+    #[cfg(feature = "s1_measure")]
+    let Some(t) = s1_clock(st) else { return; };
+    #[cfg(not(feature = "s1_measure"))]
     {
         let b = bar();
         if b.inited && st.now.wrapping_sub(b.next_clock) >= 0x8000_0000 {
@@ -228,6 +226,7 @@ fn tick_clock(st: &mut GuiState) {
         b.next_clock = st.now.wrapping_add(CLOCK_INTERVAL);
         b.inited = true;
     }
+    #[cfg(not(feature = "s1_measure"))]
     let t = unsafe { (os32api::api().sys_time)() };
     let mut s = [0u8; CLOCK_MAX + 1];
     let n = format_clock(t, st.cfg.clock_24h, &mut s);
@@ -240,7 +239,8 @@ fn tick_clock(st: &mut GuiState) {
     if same {
         return;
     }
-    /* **旧矩形を先に**取る (幅が縮むとき、新矩形だけでは旧左端が残る)。 */
+    #[cfg(feature = "s1_measure")]
+    if st.ops.active { crate::typical_ops::clock_record(t); }
     let old = clock_rect_for(st, old_len);
     {
         let b = bar();
@@ -540,4 +540,23 @@ pub fn refresh_if_hit(st: &GuiState, r: Rect) -> bool {
     }
     draw(st, tb);
     true
+}
+
+#[cfg(feature = "s1_measure")]
+pub fn s1_display() -> &'static str {
+    let b = bar();
+    core::str::from_utf8(&b.clock[..b.clock_len]).unwrap_or("?")
+}
+
+#[cfg(feature = "s1_measure")]
+fn s1_clock(st: &mut GuiState) -> Option<u32> {
+    if st.ops.active {
+        let replay = st.ops.clock.tick();
+        if st.ops.clock.mode != 1 { return replay; }
+    }
+    let b = bar();
+    if b.inited && st.now.wrapping_sub(b.next_clock) >= 0x8000_0000 { return None; }
+    b.next_clock = st.now.wrapping_add(CLOCK_INTERVAL);
+    b.inited = true;
+    Some(unsafe { (os32api::api().sys_time)() })
 }
