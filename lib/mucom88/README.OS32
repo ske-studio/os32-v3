@@ -68,8 +68,8 @@ SJIS の GetTextLine は文字の先頭の 00h で終了する。番号付き行
 ペアごと捨てる。上流 1.7 の 81 00・81 40・単独 00 と番号付き行で照合。
 固定 CLI (-c -g -f mucom88 -v voice.dat、プラグインなし) の Compile で
 生 DATA を変えるタグは #voice。ProcessHeader のタグ行から最初の一致を
-選ぶ。C が空でない元表を読んだ場合は同名の _tmp を試す。元表の欠落時は
-既定音色を使う。Rust は選択表を
+選ぶ。C が空でない元表を読んだ場合は同名の _tmp を試す。タグの元表が欠落した場合は
+-v で選んだ表を維持する。Rust は選択表を
 名前検索・SSG の隣接領域・FM パッチ出力に使う。mucom_compile は既定表。
 #driver と #invert は自動選択時の GetDriverModeMem の設定で、この固定
 CLI では通らない。#pcm は MUB8 の PCM 区画、その他の情報タグおよび
@@ -82,14 +82,17 @@ alternate.dat は同梱 voice.dat のオフセット 33 を XOR 1 としたも�
 
 | 上流の関数と行 | OS32 の処理 |
 |---|---|
+| main.cpp 141–167、224–228、291–311 | 起動時の cwd を保存し、-r 使用時は Reset 後に戻す。-v があれば CompileFile の前に LoadFMVoice する。C の mucom_compile_with_voice は NULL で省略、空文字で voice.dat、その他は指定名を読む。従来の mucom_compile_input は固定 CLI の -v voice.dat に対応する。 |
+| Reset 250–285、LoadOriginal 288–304、LoadInternalCompiler 379–405、LoadExternalCompiler 364–377 | 1.7 は同梱表で開始。上流の -e は Reset のディレクトリで voice.dat の元表だけを試す。固定 CLI は -e・-r を使わず、C は src/bin_17/bin_voice.h の8192バイトを収録した voice17.dat から開始する。これは配布用 voice.dat と異なる。 |
+| LoadFMVoice 929–989、Compile 1685–1690 | -v と空でない #voice を順に同じ select_bank で処理。各段で元表成功時だけ _tmp を試す。元表失敗なら直前の表を保持。SDK open は相対名を OS32 VFS の cwd 基準で解決し、原稿の親ディレクトリへは移動しない。 |
 | CompileFile 1827–1852、Compile 1664–1710 | mucom_compile_input が借用した原稿からタグを解釈し、音色を準備して mucom_compile_bank に元の原稿を渡す。 |
 | GetMultibyteCharacter 1335、GetTextLine 1374–1423 | character_size、Lines::get_text_line、end_of_line が番号接頭辞と SJIS の文字境界を走査する。文字先頭のタブは空白。後続バイトはそのまま。 |
 | DeleteInfoBuffer 1460、ProcessHeader 1538–1570、hasMacro 1504–1535 | voice_filename は呼出しごとに行走査を開始。tag_bytes が行頭の # と、文字先頭に現れる最初の * の直後の数字で選別する。 |
 | membuf.cpp PutStr 148、PutCR 206、ProcessHeader 1567 | tag_bytes が最初の 00h までをコピーした場合と同じバイト列に CR LF を連結。LF は必ず行を閉じるため、最終 NUL を持つ副本全体を確保せず行単位で走査できる。 |
 | GetInfoBuffer 1426、GetInfoBufferByName 1433、strpick_spc 97 | voice_filename が副本を再走査し、空白区切り・ASCII 大小文字無視で最初の voice の値を返す。空値も探索を終える。末尾の SJIS 先行バイトは副本の CR を消費する。 |
 | AddExtraInfo 2022、StoreBasicSource 1593、InitCompiler と poll A 1697–1711 | 追加情報は DATA の外。compiler::compile は元の原稿から Lines::next で BASIC レコードを組み立てて各パートを処理する。 |
-| LoadFMVoice 929–989、mucomvm.cpp LoadAlloc 945–971、LoadAllocFree 974 | C の load_bank が固定転送に必要な先頭8192バイトまでを読み、空・欠落・読出しエラーなら失敗。mucom_compile_input は元表の成功時だけ _tmp を読み、成功した仮表を優先する。作業配列は再利用する。 |
-| StoreFMVoice 919–926、SendFMVoiceMemory 1120、mucomvm.cpp SendMem 1056 | mucom_compile_bank が選択表または同梱表を Rust の Song.bank に渡す。名前解決・FM 音色出力・SSG の隣接領域参照に同じ8192バイトを使う。 |
+| LoadFMVoice 929–989、mucomvm.cpp LoadAlloc 945–971、LoadAllocFree 974 | C の load_bank が固定転送に必要な先頭8192バイトまでを読み、空・欠落・読出しエラーなら失敗。select_bank は元表の成功時だけ _tmp を読み、成功した仮表を優先する。作業配列は再利用する。 |
+| StoreFMVoice 919–926、SendFMVoiceMemory 1120、mucomvm.cpp SendMem 1056 | C は選択した外部表または1.7内蔵表を mucom_compile_bank 経由で Rust の Song.bank に渡す。名前解決・FM 音色出力・SSG の隣接領域参照に同じ8192バイトを使う。 |
 
 LoadAlloc は正の長さ N に N+16 バイトを確保し、N バイトを読んで位置 N に 00h を置く。
 StoreFMVoice は一定の8192バイトを転送する。N=8191 では最後まで値が決まる。

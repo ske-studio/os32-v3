@@ -1,4 +1,4 @@
-#include "lib/mucom88/mucom.h"
+#include "userland/cmds/mucom/compile.h"
 #include <unistd.h>
 #include <fcntl.h>
 #include <string.h>
@@ -7,7 +7,6 @@ __attribute__((section(".mucom_c"), used))
 const uint8_t layout[] = {sizeof(struct mucom_event), _Alignof(struct mucom_event),
     OFFSET(tick), OFFSET(cursor), OFFSET(bank), OFFSET(reg), OFFSET(value), OFFSET(reserved)};
 
-extern int32_t mucom_compile_input(const uint8_t *, uint32_t, uint8_t *, uint32_t, mucom_diag);
 extern int32_t mucom_play_empty(void *, uint32_t);
 static int diagnosed;
 static void diagnostic(int32_t code, uint32_t line, uint32_t byte)
@@ -32,11 +31,12 @@ __typeof__(write(2, NULL, 0)) write(int fd, const void *buf, size_t len)
 /* In-memory filesystem for the freestanding CPUs. Read in short chunks. */
 __asm__(".pushsection .rodata\n"
         "fixture_bank: .incbin \"lib/mucom88/voice.dat\"\n"
+        "internal17: .incbin \"tests/support/fixtures/mucom88/internal17.data\"\n"
         "standard: .incbin \"tests/support/fixtures/mucom88/standard.data\"\n"
         "alternate: .incbin \"tests/support/fixtures/mucom88/alternate.data\"\n.popsection");
-extern const uint8_t fixture_bank[8192], standard[94], alternate[94];
+extern const uint8_t fixture_bank[8192], standard[94], alternate[94], internal17[94];
 static unsigned position;
-static int temporary;
+static int temporary, tagged, default_missing;
 static unsigned bank_size = 8192;
 static int same_path(const char *a, const char *b)
 {
@@ -49,6 +49,8 @@ int open(const char *path, int flags, ...)
     (void)flags;
     position = 0;
     if (same_path(path, "voice.dat"))
+        return default_missing ? -1 : 3;
+    if (tagged && same_path(path, "named.dat"))
         return 3;
     if (same_path(path, "trail.dat\201\r") || same_path(path, "alternate.dat") || (temporary && same_path(path, "voice.dat_tmp")))
         return 4;
@@ -112,12 +114,12 @@ void _start(void)
         _exit(3);
     if (!matches_song("#voice alternate.dat\nA @1c\n", alternate) ||
         !matches_song("#voice voice.dat\nA @1c\n", standard) ||
-        !matches_song("#voice missing.dat\nA @1c\n", standard) ||
         !matches_song("#voice *1{}\n10'#VoIcE\talternate.dat\n#voice missing.dat\nA @1c\n", alternate))
         _exit(4);
     temporary = 1;
     if (!matches_song("#voice voice.dat\nA @1c\n", alternate))
         _exit(5);
+    temporary = 0;
     bank_size = 8191;
     if (!matches_song("#voice alternate.dat\nA @1c\n", alternate))
         _exit(6);
@@ -125,5 +127,27 @@ void _start(void)
     if (mucom_compile_input(trail, sizeof(trail)-1, song, sizeof(song), NULL) != 94 ||
         memcmp(song, alternate, 94))
         _exit(7);
+    bank_size = 8192;
+    for (temporary = 0; temporary <= 1; ++temporary) {
+        const uint8_t *preload = temporary ? alternate : standard;
+        for (tagged = 0; tagged <= 1; ++tagged) {
+            if (!matches_song("A @1c\n", preload) ||
+                !matches_song("#voice named.dat\nA @1c\n", tagged ? standard : preload))
+                _exit(8);
+        }
+    }
+    temporary = 1;
+    default_missing = 1;
+    if (!matches_song("A @1c\n", internal17))
+        _exit(9);
+    default_missing = 0;
+    const uint8_t plain[] = "A @1c\n";
+    const char *options[] = {NULL, "", "alternate.dat", "missing.dat"};
+    const uint8_t *expected[] = {internal17, alternate, alternate, internal17};
+    for (unsigned i = 0; i < 4; ++i) {
+        if (mucom_compile_with_voice(plain, sizeof(plain)-1, song, sizeof(song),
+                                     NULL, options[i]) != 94 || memcmp(song, expected[i], 94))
+            _exit(10);
+    }
     _exit(0);
 }

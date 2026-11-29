@@ -2870,6 +2870,9 @@ expect = "両 CPU の最終 ELF に未解決参照がなく、イベントのサ
 limits = "qemu-user 上のリンク試験。曲の互換性と OS 上での再生は後段"
 gates = ["push", "main"]
 mutations = [
+ { id = "use_distribution_bank_at_reset", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "uint8_t *bank = mucom_voice17;", new = "uint8_t *bank = NULL;", fail = "exit status 9" },
+ { id = "skip_cli_voice", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = 'diag, "voice.dat");', new = 'diag, NULL);', fail = "exit status 8" },
+ { id = "missing_tag_forgets_preload", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "return selected;", new = "return NULL;", fail = "exit status 8" },
  { id = "short_bank", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "count < 0 || used == 0", new = "count < 0 || used != 8192", fail = "exit status 6" },
  { id = "copied_tag_cr", config = "powermac", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = '.chain(*b"\r\n")', new = '.chain(*b"\n")', fail = "exit status 7" },
  { id = "tagged_bank", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "diag, &zero, bank)", new = "diag, &zero, NULL)", fail = "exit status 4" },
