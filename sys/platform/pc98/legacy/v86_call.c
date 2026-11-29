@@ -5,6 +5,7 @@
 #include "redir_access.h"
 #include "v86_mem.h"
 #include "v86_io.h"
+#include "v86_pic.h"
 #include "v86.h"
 #include "v86_gcap.h"
 #include "os32_kapi_slots.h"
@@ -214,6 +215,7 @@ static int soft_update(unsigned long long *now)
 {
     if (!soft_clock(now)) return 0;
     v86_fm_step(&soft->fm, *now - soft->origin);
+    v86_pic_soft_sound(v86_fm_sources(&soft->fm));
     return 1;
 }
 
@@ -334,8 +336,9 @@ int v86_soft_out(u16 port, u8 value)
     unsigned long long now;
     if (!soft_update(&now)) return -2;
     if (v86_fm_overloaded(&soft->fm, now - soft->origin)) return V86_SOFT_OVERLOAD;
-    return v86_fm_out(&soft->fm, port, value, now - soft->origin,
-                      (u32)now);
+    int rc = v86_fm_out(&soft->fm, port, value, now - soft->origin, (u32)now);
+    if (rc > 0) v86_pic_soft_sound(v86_fm_sources(&soft->fm));
+    return rc;
 }
 
 int v86_soft_in(u16 port, u8 *value)

@@ -83,13 +83,16 @@ static void pic(void)
     v86_pic_out(V86_PIC_S_CMD, 0x64);
     check(v86_pic_candidate(&v) < 0, "partial EOI");
     v86_pic_out(V86_PIC_M_CMD, 0x67);
-    check(v86_pic_candidate(&v) == 12, "remaining source");
+    check(v86_pic_candidate(&v) < 0, "remaining B source");
+    v86_pic_soft_sound(0);
+    v86_pic_soft_sound(3);
+    check(v86_pic_candidate(&v) == 12, "new rising edge");
     v86_pic_commit(12);
+    v86_pic_soft_sound(1);
     v86_pic_out(V86_PIC_M_CMD, 0x67);
     check(v86_pic_candidate(&v) < 0, "partial master EOI");
-    v86_pic_soft_sound(0);
     v86_pic_out(V86_PIC_S_CMD, 0x64);
-    check(v86_pic_candidate(&v) < 0, "cleared source");
+    check(v86_pic_candidate(&v) < 0, "remaining A source");
 }
 static void auto_eoi(void)
 {

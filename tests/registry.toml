@@ -534,6 +534,9 @@ expect = "IRQ12 の共有配送と従来の IRQ 線、SOFT の文脈・入力・
 limits = "実スタブ本体を実行。特権命令・ゲストフレーム・PIC は模型"
 gates = ["push", "main"]
 mutations = [
+ { id = "omit_deadline_wake", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "if (irq == 0 && slice_context && !v86_exit_request)", new = "if (0)", fail = "timer return" },
+ { id = "omit_expiry_line", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "v86_pic_soft_sound(v86_fm_sources(&soft->fm));\n    return 1;", new = "return 1;", fail = "sound before VM reentry" },
+ { id = "omit_register_line", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "if (rc > 0) v86_pic_soft_sound(v86_fm_sources(&soft->fm));", new = "(void)rc;", fail = "late B enable" },
  { id = "stop_on_reset_error", config = "pc98", when = "after_build", replace = "userland/lib/snd/sndreset.h", old = "if (rc && !first_error) first_error = rc;", new = "if (rc) return rc;", fail = "FM reset after PCM open error" },
  { id = "skip_pcm_reset", config = "pc98", when = "after_build", replace = "userland/lib/snd/sndreset.h", old = "if (info.kind == SND2_KIND_PCM_OUT)", new = "if (0)", fail = "PCM-only reset" },
  { id = "unbounded_irq0", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = " && v86_session.delivered < 10", new = " && 1", fail = "bounded IRQ0 backlog" },
@@ -557,7 +560,7 @@ mutations = [
  { id = "lose_pump_stop", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "if (v86_session.soft_input) v86_session.soft_stop = 1;", new = "(void)v86_session.soft_input;", fail = "pump stop retained" },
  { id = "omit_slice_bitmap", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_mem.c", old = "kmemcpy(kernel_tss.iomap, slice_mem->iomap, TSS_IOMAP_SIZE);", new = "(void)slice_mem->iomap;", fail = "resume DOS state" },
  { id = "synth_csm", config = "pc98", when = "after_build", replace = "userland/cmds/v86.c", old = "w.val &= 0x40", new = "w.val &= 0xff", fail = "synth CSM" },
- { id = "omit_soft_key_off", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "return v86_fm_out(&soft->fm,", new = "if (!value) return 1; return v86_fm_out(&soft->fm,", fail = "key off sequence" },
+ { id = "omit_soft_key_off", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "int rc = v86_fm_out(&soft->fm,", new = "if (!value) return 1; int rc = v86_fm_out(&soft->fm,", fail = "key off sequence" },
  { id = "retain_soft_sid", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "soft->sid = ++next_sid;", new = "soft->sid = 1;", fail = "soft restart" },
  { id = "omit_stream_release", config = "pc98", when = "after_build", replace = "userland/cmds/v86.c", old = "int close_rc = sndl_chip_close(chip);", new = "int close_rc = 0;", fail = "stream release before end" },
  { id = "late_retry_retires", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "return V86_SOFT_OVERLOAD;", new = "(void)0;", fail = "fault retired I/O" },
@@ -2353,7 +2356,7 @@ mutations = [{ id = "keep_old_window_tab", config = "pc98", when = "after_build"
 
 [[check]]
 id = "v86_sound_pic"
-spec = { path = "docs/decisions/sound/V86_SOFT86_DESIGN.md", section = "依存順と先に赤にする検査" }
+spec = { path = "docs/decisions/sound/V86_SOFT86_STAGE2_DESIGN.md", section = "実装の分割と変異検査" }
 subsystem = "sound"
 level = "L2"
 sources = ["sys/platform/pc98/legacy/v86_pic.c", "sys/platform/pc98/legacy/v86.c", "sys/platform/pc98/legacy/v86_test16.asm", "sys/platform/pc98/legacy/v86_pic.h", "sys/platform/pc98/legacy/v86_io.c", "tests/support/fm_control.py", "tests/support/fixtures/fm_control/pic.c", "tests/support/fixtures/fm_control/check.h", "tools/ops/kernel_includes.py"]
@@ -2368,7 +2371,7 @@ mutations = [
  { id = "skip_gp_delivery", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "return v86_deliver_pending(frame, V86F_EIP", new = "return 0; return v86_deliver_pending(frame, V86F_EIP", fail = "return after STI successor" },
  { id = "early_pic_commit", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "if (!v86_do_int(frame, vector, ip, cs, flags, sp, ss, 0))", new = "v86_pic_commit(irq); if (!v86_do_int(frame, vector, ip, cs, flags, sp, ss, 0))", fail = "frame fault commit" },
  { id = "ignore_cascade_mask", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_pic.c", old = "if (!eligible(&pic_m, i)) continue;", new = "if (i != ICU_SLAVEID && !eligible(&pic_m, i)) continue;", fail = "cascade mask" },
- { id = "forget_source", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_pic.c", old = "if (soft_sound_sources) v86_pic_request(12);", new = "(void)soft_sound_sources;", fail = "remaining source" }]
+ { id = "rearm_remaining_source", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_pic.c", old = "case V86_PIC_M_CMD:  pic_write_cmd(&pic_m, v);  break;", new = "case V86_PIC_M_CMD: pic_write_cmd(&pic_m, v); if ((v & 0x20) && soft_sound_sources && !(pic_m.isr & (1u << ICU_SLAVEID)) && !(pic_s.isr & 16)) v86_pic_request(12); break;", fail = "remaining B source" }]
 
 [[check]]
 id = "snd2_fmq_host"
@@ -2692,7 +2695,7 @@ id = "snd2_pi_trace"
 spec = { path = "docs/decisions/sound/V86_SOFT86_DESIGN.md", section = "最初の DOS 聴取の実装と受入" }
 subsystem = "sound"
 level = "L1"
-sources = ["sys/dev/sound/cs4231/pcm_cs4231.c", "sys/dev/sound/cs4231/pcm_hw.c", "sys/hal/sound/snd2_caps.c", "sys/hal/sound/snd2_seg.c", "sys/hal/sound/snd2_stream.c", "sys/hal/sound/snd2_refill_diag.h", "userland/diag/sndl_test.c", "tests/support/fixtures/pcm_route", "tests/support/fixtures/sndl_soft_feed"]
+sources = ["sys/platform/pc98/legacy/v86_pic.c", "sys/platform/pc98/legacy/v86_pic.h", "sys/dev/sound/cs4231/pcm_cs4231.c", "sys/dev/sound/cs4231/pcm_hw.c", "sys/hal/sound/snd2_caps.c", "sys/hal/sound/snd2_seg.c", "sys/hal/sound/snd2_stream.c", "sys/hal/sound/snd2_refill_diag.h", "userland/diag/sndl_test.c", "tests/support/fixtures/pcm_route", "tests/support/fixtures/sndl_soft_feed"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -2700,6 +2703,8 @@ expect = "診断像の PI だけから区間位相と margin の break を読み
 limits = "CS4231 と DMA はホストモデル。NP21/W の位相分布は実走で測る"
 gates = ["push", "main"]
 mutations = [
+ { id = "pi_calls_sound", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_cs4231.c", old = "pcm_hal_advance(PCM_FROM_IRQ);", new = "v86_pic_soft_sound(1); pcm_hal_advance(PCM_FROM_IRQ);", fail = "physical PI set guest IRR" },
+ { id = "pi_calls_request", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_cs4231.c", old = "pcm_hal_advance(PCM_FROM_IRQ);", new = "v86_pic_request(12); pcm_hal_advance(PCM_FROM_IRQ);", fail = "physical PI set guest IRR" },
  { id = "record_tick", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_stream.c", old = "if (from_pi && pi_trace.stream", new = "if (pi_trace.stream", fail = "tick included in PI trace" },
  { id = "block_staged_pi", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_seg.c", old = "!(from_pi && s->written != s->copied)", new = "1", fail = "PI left staged period silent" },
  { id = "single_publish_segment", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_seg.c", old = "--copies == 0", new = "1", fail = "published burst lost its second period" },

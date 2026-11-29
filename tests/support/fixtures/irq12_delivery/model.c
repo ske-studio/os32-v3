@@ -60,6 +60,7 @@ static unsigned monotonic_ms(void)
     return ts.sec * 1000 + ts.ns / 1000000;
 }
 static int test_timer, clock_run, check_resume_timer, timeout_irq, forbid_entry;
+static int deadline_run;
 int irq_exited;
 int __wrap_v86_pic_candidate(u32 *vector)
 {
@@ -73,6 +74,36 @@ void v86_enter(const struct v86_context *ctx)
 {
     require(!forbid_entry, "refill timeout entered DOS");
 
+    if (deadline_run) {
+        if (deadline_run == 1) {
+            /* Both periods fit within one 100 Hz slice. */
+            guest_write(0x188, 0x24);
+            guest_write(0x18a, 192);
+            guest_write(0x188, 0x26);
+            guest_write(0x18a, 240);
+            guest_write(0x188, 0x27);
+            guest_write(0x18a, 15);
+        } else if (deadline_run == 2) {
+            require(ctx->cs == 0x2200 && ctx->eip == 0x14 &&
+                    (v86_pic_state(1) >> 16) == 16, "sound before VM reentry");
+            guest_write(0x188, 0x29);
+            guest_write(0x18a, 0);
+            v86_pic_out(V86_PIC_S_CMD, 0x64);
+            v86_pic_out(V86_PIC_M_CMD, 0x67);
+            require(!(v86_pic_state(1) & 0xff00), "disabled sound output");
+            guest_write(0x18a, 2);
+            require((v86_pic_state(1) & 0xff00) == 0x1000, "late B enable");
+        }
+        u32 frame[V86I_GS + 1] = {0};
+        frame[V86I_EFLAGS] = EFLAGS_VM | EFLAGS_IF;
+        frame[V86I_SS] = (u32)guest_stack >> 4;
+        frame[V86I_ESP] = sizeof guest_stack;
+        ++tick_count;
+        now_us += 10000;
+        __real_v86_reflect_irq(frame, 0);
+        require(v86_tick_and_check_timeout(), "missing deadline wake");
+        return;
+    }
     if (timeout_irq) {
         ++tick_count;
         vm = 1;
@@ -268,6 +299,8 @@ int __wrap_v86_boot_prepare(const char *path, const char *second, struct v86_con
 {
     require(cr3 == 0x4000 && !v86_session.open, "boot address space");
     ++opens;
+    v86_pic_reset();
+    v86_pic_set_imr(1, 0xff); /* Boot fixture has no sound ISR until the deadline test. */
     v86_session.open = 1;
     return 0;
 }
@@ -326,6 +359,20 @@ static void soft_boots(void)
         last = sid;
     }
     require(opens == 2 && suspends == 6 && resumes == 4, "repeat boundaries");
+    require(!v86s_begin(&b, &sid), "deadline session");
+    v86_pic_reset();
+    v86_pic_set_imr(0, 0x7f);
+    v86_pic_set_imr(1, 0xef);
+    guest_ivt[2 * 0x14] = 0x14;
+    guest_ivt[2 * 0x14 + 1] = 0x2200;
+    deadline_run = 1;
+    require(!v86s_run(sid, &in, &ex) && ex.reason == V86S_SLICE, "deadline slice");
+    require(!(v86_pic_state(1) & 0xffff00), "premature deadline");
+    deadline_run = 2;
+    require(!v86s_run(sid, &in, &ex) && ex.reason == V86S_SLICE, "deadline resume");
+    deadline_run = 0;
+    require(!v86s_end(sid), "deadline session end");
+    v86_pic_reset();
     for (io_case = CLOCK_IN; io_case <= LATE_RETRY; ++io_case) {
         require(!v86s_begin(&b, &sid), "I/O test begin");
         in.slice_ms = 10;
