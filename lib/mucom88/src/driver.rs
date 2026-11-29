@@ -12,6 +12,7 @@ fn word(bytes: &[u8], pos: usize) -> usize {
 struct Track {
     pos: usize,
     restart: usize,
+    length: usize,
     wait: u8,
     pitch: u8,
     gate: u8,
@@ -63,19 +64,17 @@ fn voice_offset(id: u8) -> usize {
 }
 
 // Validate branch destinations against instruction boundaries before playback.
-// Each repeated section must advance musical time even on the escape pass.
 fn validate(top: &[u8], start: usize, end: usize, restart: usize, voices: &[u8]) -> Option<()> {
     let bytes = top.get(..end)?;
     let mut pos = start;
-    let mut loops = [(0, 0, false); 16]; // body, F6, has timed event
+    let mut loops = [(0, 0); 16]; // body, F6
     let mut depth = 0;
-    let mut loops_in_time = false;
     let mut seen_restart = false;
     loop {
         if pos == restart && depth == 0 { seen_restart = true; }
         let op = *bytes.get(pos)?;
         let n = match op {
-            0 => return (depth == 0 && (restart == 0 || loops_in_time)).then_some(()),
+            0 => return (depth == 0 && (restart == 0 || seen_restart)).then_some(()),
             1..=0x7f => {
                 let pitch = *bytes.get(pos + 1)?;
                 if pitch >= 128 || pitch & 15 >= 12 { return None; }
@@ -94,15 +93,15 @@ fn validate(top: &[u8], start: usize, end: usize, restart: usize, voices: &[u8])
             0xf5 => {
                 bytes.get(pos + 2)?;
                 let close = (pos + word(bytes, pos + 1)).checked_sub(1)?;
-                *loops.get_mut(depth)? = (pos + 3, close, false);
+                *loops.get_mut(depth)? = (pos + 3, close);
                 depth += 1;
                 3
             }
             0xf6 => {
                 depth = depth.checked_sub(1)?;
-                let (body, close, timed) = loops[depth];
+                let (body, close) = loops[depth];
                 bytes.get(pos + 4)?;
-                if close != pos || !timed || pos + 3 - body != word(bytes, pos + 3) { return None; }
+                if close != pos || pos + 3 - body != word(bytes, pos + 3) { return None; }
                 5
             }
             0xfa => 3,
@@ -111,18 +110,13 @@ fn validate(top: &[u8], start: usize, end: usize, restart: usize, voices: &[u8])
                 1
             }
             0xfe => {
-                let (_, close, timed) = loops[depth.checked_sub(1)?];
+                let (_, close) = loops[depth.checked_sub(1)?];
                 bytes.get(pos + 2)?;
-                if !timed || pos + word(bytes, pos + 1) != close { return None; }
+                if pos + word(bytes, pos + 1) != close { return None; }
                 3
             }
             _ => return None,
         };
-        // F6 has a timed body, including the prefix of every FE escape.
-        if op < 0xf0 || op == 0xf6 {
-            if depth > 0 { loops[depth - 1].2 = true; }
-            if seen_restart && depth == 0 { loops_in_time = true; }
-        }
         pos += n;
     }
 }
@@ -138,6 +132,9 @@ pub struct Driver<'a> {
     tracks: [Track; 11],
     channel: usize,
     decoding: bool,
+    pub invalid: bool,
+    steps_left: usize,
+    repeat_steps: [usize; 16],
     writes: [Write; 47], // MSTART (47), one decoded instruction (at most 34), or MSTOP (10)
     count: usize,
     read: usize,
@@ -147,7 +144,8 @@ impl<'a> Driver<'a> {
     pub fn init(data: &'a [u8]) -> Option<Self> {
         let mut s = Self {
             tick: 0, cursor: 0, stopped: false, empty: data.is_empty(), tempo: 0,
-            top: &[], voices: &[], tracks: [Track::default(); 11], channel: 11, decoding: false, writes: [(0, 0, 0); 47], count: 0, read: 0,
+            top: &[], voices: &[], tracks: [Track::default(); 11], channel: 11, decoding: false,
+            invalid: false, steps_left: 0, repeat_steps: [0; 16], writes: [(0, 0, 0); 47], count: 0, read: 0,
         };
         if s.empty { return Some(s); }
         if data[0] != 0 { return None; }
@@ -164,7 +162,7 @@ impl<'a> Driver<'a> {
             if start < 47 || start >= end { return None; }
             if !matches!(ch, 0..=2 | 7..=9) && (*top.get(start)? != 0 || restart != 0) { return None; }
             validate(top, start, end, restart, s.voices)?;
-            s.tracks[ch] = Track { pos: start, restart, wait: 1, pan: 0xc0, ..Track::default() };
+            s.tracks[ch] = Track { pos: start, restart, length: end - start, wait: 1, pan: 0xc0, ..Track::default() };
         }
         s.start();
         Some(s)
@@ -238,8 +236,17 @@ impl<'a> Driver<'a> {
                 self.finish_part(t, bank, voice);
                 return;
             }
+            // A tick may traverse a suffix, restart at L, then reach a note.
+            // Only counted F6 backedges can revisit instructions on either pass.
+            self.steps_left = 2 * t.length;
+            self.repeat_steps[..t.depth].fill(self.steps_left);
             t.tied = false;
         }
+        if self.steps_left == 0 {
+            self.invalid = true;
+            return;
+        }
+        self.steps_left -= 1;
         let pos = t.pos;
         let op = data[pos];
         self.decoding = true;
@@ -316,6 +323,7 @@ impl<'a> Driver<'a> {
                 t.pos += 6;
             }
             0xf5 => {
+                self.repeat_steps[t.depth] = self.steps_left;
                 t.repeats[t.depth] = data[t.pos + word(data, t.pos)];
                 t.depth += 1;
                 t.pos += 2;
@@ -324,7 +332,12 @@ impl<'a> Driver<'a> {
                 let count = &mut t.repeats[t.depth - 1];
                 *count = count.wrapping_sub(1);
                 if *count == 0 { t.depth -= 1; t.pos += 4; }
-                else { t.pos = pos + 3 - word(data, pos + 3); }
+                else {
+                    // The repeat counter decreased. Give the next finite pass
+                    // the same budget, without crediting its enclosing loop.
+                    self.steps_left = self.repeat_steps[t.depth - 1];
+                    t.pos = pos + 3 - word(data, pos + 3);
+                }
             }
             0xf8 => {
                 t.pan = (t.pan & 63) | data[t.pos].rotate_right(2);
@@ -364,12 +377,12 @@ impl<'a> Driver<'a> {
 
     pub fn has_pending(&mut self, limit: u32) -> bool {
         if self.tick > limit { return false; }
-        while !self.stopped && self.read == self.count && self.channel < 11 {
+        while !self.invalid && !self.stopped && self.read == self.count && self.channel < 11 {
             self.read = 0;
             self.count = 0;
             self.part();
         }
-        !self.empty &&
+        !self.invalid && !self.empty &&
             (self.read < self.count || (!self.stopped && self.tick < limit))
     }
 

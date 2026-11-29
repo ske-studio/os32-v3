@@ -57,7 +57,10 @@ unsafe fn drain(state: *mut u8, limit: Option<u32>, rows: *mut Event, cap: u32) 
     let s = &mut *state;
     if limit.is_none() { s.stop(); }
     let limit = limit.unwrap_or(s.tick);
-    if cap == 0 { return if s.has_pending(limit) { -2 } else { 0 }; }
+    if cap == 0 {
+        let pending = s.has_pending(limit);
+        return if s.invalid { -1 } else if pending { -2 } else { 0 };
+    }
     let mut n = 0;
     while let Some((bank, reg, value)) = s.pending(limit) {
         rows.add(n).write(Event { tick: s.tick, cursor: s.cursor, bank, reg, value, reserved: 0 });
@@ -65,7 +68,7 @@ unsafe fn drain(state: *mut u8, limit: Option<u32>, rows: *mut Event, cap: u32) 
         n += 1;
         if n == cap as usize || n == i32::MAX as usize { break; }
     }
-    n as i32
+    if n == 0 && s.invalid { -1 } else { n as i32 }
 }
 
 #[no_mangle]
@@ -120,6 +123,74 @@ mod tests {
             }
         }
     }
+    // Raw DATA with one FM part and ten empty parts.
+    fn fm_data(part: &[u8], restart: u16) -> [u8; 96] {
+        let mut data = [0; 96];
+        let start = 47u16;
+        let end = start + part.len() as u16;
+        data[1..3].copy_from_slice(&(end + 15).to_le_bytes());
+        data[6..8].copy_from_slice(&start.to_le_bytes());
+        data[8..10].copy_from_slice(&restart.to_le_bytes());
+        for ch in 0..11 {
+            data[10 + 4*ch..12 + 4*ch].copy_from_slice(&(end + ch as u16).to_le_bytes());
+        }
+        data[52..52 + part.len()].copy_from_slice(part);
+        data
+    }
+
+    #[test]
+    fn finite_untimed_repeat() {
+        // Nine passes of nine pan writes before the first note, all in tick 1.
+        let data = fm_data(&[0xf5,14,0, 0xf5,6,0, 0xf8,3, 0xf6,9,9,5,0,
+                             0xf6,9,9,13,0, 24,0x50, 0], 0);
+        let mut state = MaybeUninit::<State>::uninit();
+        let ptr = state.as_mut_ptr().cast();
+        let mut row = MaybeUninit::<Event>::uninit();
+        unsafe {
+            assert_eq!(mucom_init(ptr, mucom_state_size(), data.as_ptr(), data.len() as u32), 0);
+            let mut pans = 0;
+            for _ in 0..200 {
+                let n = mucom_next(ptr, 1, row.as_mut_ptr(), 1);
+                assert_eq!(n, 1, "finite repeat ended before note");
+                let event = row.assume_init_ref();
+                if event.tick == 1 && event.reg == 0xb4 { pans += 1; }
+                if event.reg == 0x28 && event.value == 0xf0 {
+                    assert_eq!((event.tick, pans), (1, 81));
+                    return;
+                }
+            }
+            panic!("finite repeat missing note");
+        }
+    }
+
+    #[test]
+    fn untimed_restart() {
+        // F3 is silent, F8 yields a row. Both must exhaust the same tick's
+        // budget even when output is drained one row per call.
+        for op in [0xf3, 0xf8] {
+            for probe in [false, true] {
+                let data = fm_data(&[op, 1, 0], 47);
+                let mut state = MaybeUninit::<State>::uninit();
+                let ptr = state.as_mut_ptr().cast();
+                let mut row = MaybeUninit::<Event>::uninit();
+                unsafe {
+                    assert_eq!(mucom_init(ptr, mucom_state_size(), data.as_ptr(), data.len() as u32), 0);
+                    let mut status = 0;
+                    for _ in 0..128 {
+                        if probe {
+                            status = mucom_next(ptr, 1, null_mut(), 0);
+                            if status != -2 { break; }
+                        }
+                        status = mucom_next(ptr, 1, row.as_mut_ptr(), 1);
+                        if status != 1 { break; }
+                    }
+                    assert_eq!(status, -1, "untimed restart must return MUCOM_INVALID");
+                    assert_eq!(mucom_next(ptr, 2, null_mut(), 0), -1);
+                }
+            }
+        }
+    }
+
     #[test]
     fn fm_traces() {
         macro_rules! fixture {
@@ -136,6 +207,7 @@ mod tests {
             ("voices32", fixture!("voices32", ".mub"), fixture!("voices32", ".rows")),
             ("nested", fixture!("nested", ".mub"), fixture!("nested", ".rows")),
             ("looprepeat", fixture!("looprepeat", ".mub"), fixture!("looprepeat", ".rows")),
+            ("escape", fixture!("escape", ".mub"), fixture!("escape", ".rows")),
             ("banks", fixture!("banks", ".mub"), fixture!("banks", ".rows")),
             ("note282", fixture!("note", ".mub"), fixture!("note282", ".rows")),
         ] {

@@ -7,3 +7,5 @@ MUCOM88 © Yuzo Koshiro、Windows 版 ONION software/onitama。上流 https://gi
 D2 の macro・timing・voice・repeat・lfo は段1の first/ の MUB8 と同じ曲の採録。*.rows は CSV 各行を順に Python の struct.pack("<IBBB", tick, bank, reg, value) で保存したもの。banks.muc は上記と同じコンパイラで採取した6声の追試で、banks と note282 はそれぞれ banks.mub と note.mub を trace で282拍まで再生して停止した列。
 
 voices32 は @1 から @32 を各1拍鳴らす曲、nested は `A [[c]2]2`、looprepeat は `A L[c]2`。各 .muc を同じ Linux 1.7 の内蔵コンパイラと voice.dat でコンパイルし、内蔵 music2 の trace を総カウントの2倍+4拍で停止した。順に68拍1350行、196拍478行、100拍289行。各 .rows は MSTART と MSTOP を含む。
+
+escape は再レビューの反例 `A L[[/c]2]2`。同じ Linux 1.7 でコンパイルし、120拍で停止した329行を収録した。
