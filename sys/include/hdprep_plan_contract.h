@@ -3,6 +3,15 @@
 
 #include "platform_install_layout.h"
 
+#define HDPREP_DRIVE_DEFAULT (-1)
+enum {
+    HDPREP_E_NO_HDD = -20, HDPREP_E_AMBIGUOUS = -21, HDPREP_E_UNSUPPORTED = -22,
+    HDPREP_E_DENIED = -23, HDPREP_E_BUSY = -24, HDPREP_E_IO = -25
+};
+
+/* argc excludes the command name. Outputs are valid on success. */
+int hdprep_parse_args(int argc, const char *const argv[], int *requested, unsigned long *mb);
+
 /* 書く範囲を決める。g は hdprep_check_geom を通っていること。 */
 int hdprep_plan(const HdprepGeom *g, unsigned long mb, HdprepPlan *out);
 

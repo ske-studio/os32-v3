@@ -15,6 +15,10 @@
 
 #include "types.h"
 
+enum { V86_SOFT_OVERLOAD = -3 };
+int v86_soft_in(u16 port, u8 *value);
+int v86_soft_out(u16 port, u8 value);
+
 /* Four-u32 trap-log record. */
 #define V86_IOLOG_N          64
 #define V86_IOLOG_KEY        0

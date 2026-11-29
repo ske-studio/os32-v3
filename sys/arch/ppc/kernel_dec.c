@@ -3,6 +3,7 @@
  * add periods to the negative DEC, preserving interrupt latency/phase.
  * Unlike the OpenBSD macppc re-arm scheme, never restart a full period. */
 #include "arch_io.h"
+#include "cpu_family.h"
 #include "ppc_trap.h"
 #include "sys/hal/time/tick_clock.h"
 #include "sys/kern/irq/tick.h"
@@ -96,6 +97,8 @@ void arch_cpu_idle(void)
         __asm__ volatile("nop" ::: "memory");
         return;
     }
+    if (ppc_family_of(ppc_mfpvr()) == PPC_7400_PAIR)
+        ppc_7400_stream_stop();
     ppc_cpu_nap();
 }
 

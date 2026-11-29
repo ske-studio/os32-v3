@@ -3,6 +3,7 @@
  * (miss gate). Single CPU/root, fixed VSIDs; no allocation or A/D writeback.
  * This kernel provider is separate from the standalone pmap.c image. */
 #include "arch_io.h"
+#include "cpu_family.h"
 #include "ppc_hpt.h"
 #include "ppc_frame.h"
 #include "ppc_pd.h"
@@ -81,6 +82,8 @@ static void hpt_delete(u32 slot)
     ppc_sync();
     ppc_hpt_tlbie(old_va);
     ppc_eieio();
+    if (ppc_family_of(ppc_mfpvr()) == PPC_7400_PAIR)
+        ppc_7400_stream_stop();
     ppc_tlbsync();
     ppc_sync();
 }

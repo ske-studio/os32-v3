@@ -3,9 +3,9 @@
  * MPC7450UM 2.3.4.3.1/5.4.4.2.3: 128 entries / two ways = 64 sets;
  * tlbie indexes EA[14:19] and invalidates both ways of both I/D TLBs.
  * NetBSD oea/pmap.c:548-575 supplies the invalidation ordering reference.
- * Integer-only kernel: no dssall is needed (MPC7450UM table 2-33).
+ * 7400 erratum 17 / 7410 erratum 7: stop streams before tlbsync.
  */
-#include "ppc_oea.h"
+#include "cpu_family.h"
 .text
 .balign 4
 .globl ppc_root_current
@@ -37,7 +37,9 @@ ppc_root_flush:
     li 6,0
     ori 6,6,(PPC_MSR_EE|PPC_MSR_IR|PPC_MSR_DR)
     andc 6,5,6
-    sync
+    ppc_skip_unless_7400_pair 7,1f
+    dssall
+1:  sync
     mtmsr 6
     sync
     isync
@@ -58,7 +60,9 @@ ppc_root_flush:
     sync
     addi 3,3,PPC_PAGE_SIZE
     bdnz .Linvalidate
-    tlbsync
+    ppc_skip_unless_7400_pair 7,1f
+    dssall
+1:  tlbsync
     sync
 .Lfinish:
     lwz 5,16(1)
@@ -80,6 +84,18 @@ ppc_root_flush:
     addi 1,1,32
     blr
 .size ppc_root_flush,.-ppc_root_flush
+
+.globl ppc_7400_enable_translation
+.type ppc_7400_enable_translation,@function
+ppc_7400_enable_translation:
+    mfmsr 3
+    ori 3,3,(PPC_MSR_IR|PPC_MSR_DR)
+    sync
+    mtmsr 3
+    sync
+    isync
+    blr
+.size ppc_7400_enable_translation,.-ppc_7400_enable_translation
 
 .bss
 .balign 4

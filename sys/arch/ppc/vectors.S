@@ -1,3 +1,4 @@
+#include "cpu_family.h"
 /*-
  * Copyright (C) 1995, 1996 Wolfgang Solfrank.
  * Copyright (C) 1995, 1996 TooLs GmbH.
@@ -304,8 +305,7 @@ ppc_vector_entry:
 .Lno_dar:
     mfmsr 30
     ori 30,30,(PPC_MSR_IR|PPC_MSR_DR|PPC_MSR_RI)
-    mtmsr 30
-    isync
+    ppc_switch_dr 30,28
     mr 31,1
     mfsprg1 1
     stwu 1,-(PPC_FRAME_SIZE+PPC_CALL_SIZE)(1)
@@ -416,8 +416,7 @@ ppc_vector_entry:
     mfmsr 2
     li 3,(PPC_MSR_DR|PPC_MSR_IR|PPC_MSR_ME|PPC_MSR_RI)
     andc 2,2,3
-    mtmsr 2
-    isync
+    ppc_switch_dr 2,3
     mfsprg1 2
     mtcr 2
     mfsprg0 2

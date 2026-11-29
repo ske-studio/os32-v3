@@ -82,7 +82,11 @@ int input_src_register(u8 kind, u8 origin, u16 *gen)
 { (void)kind; (void)origin; *gen = 1; return 1; }
 void input_src_release(u8 src, u16 gen) { (void)src; (void)gen; }
 int input_src_info(u8 src, u16 gen, u8 *kind, u8 *origin)
-{ *kind = INPUT_KIND_KBD; *origin = INPUT_ORIGIN_NATIVE; return src == 1 && gen == 1; }
+{
+    *kind = INPUT_KIND_KBD;
+    *origin = src == 2 ? INPUT_ORIGIN_USB : INPUT_ORIGIN_NATIVE;
+    return (src == 1 || src == 2) && gen == 1;
+}
 #endif
 
 static int check_unavailable(u8 *base, unsigned size)
@@ -238,14 +242,42 @@ static int terminal_interrupt(void)
     KbdPolicyAction event;
     if (api.kbd_policy_context_set(INPUT_CONTEXT_LINE_EDIT, INPUT_CONTEXT_ISIG | INPUT_CONTEXT_ICANON) ||
         api.kbd_policy_delivery_set(KBD_POLICY_DELIVERY_ACTION) || input_capture_key(&k)) return 1;
+    legacy_cooked_push('x');
     k.keycode = letter;
     tick_count = 73;
     if (input_capture_key(&k) || input_capture_key(&k)) return 1;
+    legacy_cooked_push('y');
+    if (api.kbd_policy_action_read(&event, 1) || legacy_cooked_take() != 'x' ||
+        legacy_cooked_take() != -1) return 1;
     k.down = 0;
     if (input_capture_key(&k) || api.kbd_policy_action_read(&event, 1) != 1 ||
         event.action != KBD_POLICY_ACTION_CANCEL_LINE || event.time_ms != 73 ||
         event.command_gen || event.value || api.kbd_policy_action_read(&event, 1) ||
+        legacy_cooked_take() != 'y' ||
         legacy_cooked_take() != -1) return 1;
+    /* The same profile-selected EOF arrives between two cooked reads.
+     * On PC-98 only the following Enter can confirm SUB. */
+    KmKey eof_key = k;
+#ifdef __PPC__
+    eof_key.keycode = 7; /* Ctrl+D */
+    const int confirm = 0;
+#else
+    eof_key.keycode = 0x29; /* Ctrl+Z */
+    const int confirm = 13;
+#endif
+    for (int preceding = 0; preceding < 2; ++preceding) {
+        if (preceding) legacy_cooked_push(13);
+        eof_key.down = 1;
+        if (input_capture_key(&eof_key)) return 1;
+        eof_key.down = 0;
+        if (input_capture_key(&eof_key)) return 1;
+        if (!preceding) legacy_cooked_push(13);
+        if (preceding && (api.kbd_policy_action_read(&event, 1) ||
+                          legacy_cooked_take() != 13)) return 1;
+        if (legacy_cooked_take() != -1 || api.kbd_policy_action_read(&event, 1) != 1 ||
+            event.action != KBD_POLICY_ACTION_EOF_INPUT || event.value != confirm) return 1;
+        if (!preceding && legacy_cooked_take() != 13) return 1;
+    }
     if (api.kbd_policy_command_begin()) return 1;
     k.down = 1;
     if (input_capture_key(&k) || api.kbd_policy_action_read(&event, 1) != 1 ||
@@ -263,6 +295,105 @@ static int terminal_interrupt(void)
 }
 
 #ifndef __PPC__
+#include "sys/kern/ime/ime.h"
+int services_public = 1;
+const IME_Render g_ime_render_tvram;
+int ime_display_preedit_row(void) { return 24; }
+int ime_display_cols(void) { return 80; }
+int ime_display_restore(int top, int rows) { (void)top; (void)rows; return 1; }
+void tvram_set_scroll_reserve(int rows) { (void)rows; }
+static u32 applied_ime;
+int __wrap_ime_apply_absolute(u32 action)
+{
+    applied_ime = action;
+    return 0;
+}
+
+static int hid_tap(u8 usage)
+{
+    KmKey key = {.src = 2, .generation = 1, .keycode = usage, .down = 1};
+    if (input_capture_key(&key)) return 1;
+    key.down = 0;
+    return input_capture_key(&key);
+}
+
+enum { PENDING_ON = 1, PENDING_OFF = 2, PENDING_CANCEL = 4 };
+
+static int reset_case(unsigned pending, int terminal, int chars, const KbdPolicySnapshot *dst)
+{
+    KbdPolicyAction event;
+    int key;
+    IME_State *ime = ime_suspend_state();
+    ime->mode = IME_MODE_KATAKANA;
+    ime->state = IME_ST_CANDLIST;
+    ime->kana_len = ime->converting = ime->result_count = 1;
+    ime->rk.preedit[0] = 'k';
+    kbd_policy_ime_state(1, dst->owner, dst->command_gen);
+    applied_ime = 0;
+    if ((chars && hid_tap(4)) ||
+        ((pending & PENDING_ON) && hid_tap(0x90)) ||
+        ((pending & PENDING_OFF) && hid_tap(0x91)) ||
+        ((pending & PENDING_CANCEL) && hid_tap(0x48)) ||
+        (chars && hid_tap(5)) || (terminal && hid_tap(0x29))) return 1;
+    if (!!input_ime_cancel_pending() != !!(pending & PENDING_CANCEL) ||
+        api.kbd_policy_reset() || api.kbd_policy_action_read(&event, 1)) return 1;
+    KbdPolicySnapshot after;
+    if (input_context_snapshot(&after) || after.context != dst->context || after.flags != dst->flags) return 1;
+    KbdPolicyImeSnapshot snapshot;
+    input_ime_snapshot(&snapshot);
+    if (snapshot.active || ime->mode != IME_MODE_KATAKANA || ime->state != IME_ST_INPUT ||
+        ime->kana_len || ime->converting || ime->result_count || ime->rk.preedit[0] ||
+        fep_read_try(&key) != IR_EMPTY || applied_ime) return 1;
+
+    /* The first composition under the new table accepts STOP once. */
+    kbd_policy_ime_state(1, dst->owner, dst->command_gen);
+    if (hid_tap(0x48) || fep_read_try(&key) != IR_RECHECK ||
+        input_ime_cancel_take(dst) || input_ime_cancel_take(dst) == 0) return 1;
+    return hid_tap(0x91) || fep_read_try(&key) != IR_RECHECK || applied_ime != INPUT_IME_OFF ||
+           hid_tap(0x90) || fep_read_try(&key) != IR_RECHECK || applied_ime != INPUT_IME_ON ||
+           fep_read_try(&key) != IR_EMPTY;
+}
+
+static int reset_pending_ime(void)
+{
+    static const struct InputLegacyProvider provider = {
+        .capture_ime = input_capture_ime, .flush_actions = input_ime_action_flush,
+        .read_cooked = input_read_cooked, .try_key = legacy_cooked_take
+    };
+    int key;
+    KbdPolicySnapshot dst;
+    input_legacy_register(&provider);
+    if (km_source_bind(2, 1, KM_MAP_HID) ||
+        api.kbd_policy_context_set(INPUT_CONTEXT_LINE_EDIT, INPUT_CONTEXT_ICANON | INPUT_CONTEXT_ISIG) ||
+        api.kbd_policy_delivery_set(KBD_POLICY_DELIVERY_ACTION) || input_context_snapshot(&dst)) return 1;
+    input_ime_reset_register(ime_cancel_input);
+    for (unsigned pending = 0; pending < 8; ++pending)
+        for (int terminal = 0; terminal <= 1; ++terminal)
+            for (int chars = 0; chars <= 1; ++chars)
+                if (reset_case(pending, terminal, chars, &dst)) return 1;
+    /* Enter ends the first edit. A and ESC wait for the next prompt while
+     * the BYTE reader receives B. Reset must empty both readers. */
+    KbdPolicyAction event;
+    if (hid_tap(0x28) || hid_tap(4) || hid_tap(0x29) ||
+        fep_read_try(&key) != IR_KEY || (key & 255) != 13 ||
+        api.kbd_policy_delivery_set(KBD_POLICY_DELIVERY_BYTE) || hid_tap(5) ||
+        (legacy_cooked_peek() & 255) != 'b' || api.kbd_policy_reset() ||
+        fep_read_try(&key) != IR_EMPTY ||
+        api.kbd_policy_delivery_set(KBD_POLICY_DELIVERY_ACTION) ||
+        fep_read_try(&key) != IR_EMPTY || api.kbd_policy_action_read(&event, 1) ||
+        hid_tap(6) || fep_read_try(&key) != IR_KEY || (key & 255) != 'c') return 1;
+    input_ime_reset_register(0);
+    kbd_policy_ime_state(0, 0, 0);
+    /* Discarding cooked outside policy publication also frees stale positions. */
+    if (hid_tap(4) || hid_tap(0x90) || hid_tap(5)) return 1;
+    legacy_cooked_flush();
+    if (hid_tap(0x91) || fep_read_try(&key) != IR_RECHECK || applied_ime != INPUT_IME_OFF) return 1;
+    km_source_unbind(2, 1);
+    input_legacy_register(0);
+    return api.kbd_policy_delivery_set(KBD_POLICY_DELIVERY_BYTE) ||
+           api.kbd_policy_context_set(INPUT_CONTEXT_RUNNING, INPUT_CONTEXT_ISIG);
+}
+
 static int terminal_bsd_keys(void)
 {
     u8 exact[] = {'I','K','M','1',2,0,16,0,1,0,0,0,0,0,0,0,
@@ -365,6 +496,7 @@ static int test_provider(void)
         return 4;
     if (terminal_interrupt()) return 99;
 #ifndef __PPC__
+    if (reset_pending_ime()) return 113;
     if (terminal_bsd_keys()) return 112;
     ikm_policy_owner_exit(1, 1);
 #endif

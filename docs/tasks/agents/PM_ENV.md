@@ -1,0 +1,48 @@
+# PM の環境と道具の決まり
+
+> 状態: **現行 (2026-11-29)** — 本線の PM の手元の環境・道具の使い方・手順の罠。2026-11-29 にユーザーの指示「ドキュメントに書いてメモリの負担を取って」で、PM の memory から移した。方針・承認・設計の前提はここに置かず、[ROLES](ROLES.md) §0・§6 と [POLICY_DEV](../../POLICY_DEV.md) §10 に置く。
+
+## 1. 返答
+
+- ユーザーへの返答 (途中経過・報告・質問の文、表や一行の知らせも) は必ず日本語。英語の識別子・コマンド・パスはそのまま。長い作業の中で英語に滑る事が続いた (2026-11-27〜28、ユーザーが何度も「日本語で」)。送る前に本文が日本語かを見る。
+
+## 2. 置き場と環境
+
+| 物 | 所在・使い方 |
+|---|---|
+| リポジトリ | 現行は os32-v3 (`/home/hight/os32-v3`、github.com/ske-studio/os32-v3、2026-09-30 に v2.1 から新しい履歴で fork)。`/home/hight/os32` は v2.1 の戻り先で新機能は入れない ([VERSIONS](../../decisions/VERSIONS.md) §2) |
+| クロスの道具 | `/home/hight/opt/cross` (binutils 2.41・GCC 13.2.0・newlib 4.4、newlib は nano 構成が必須 — 通常構成だと各 .bin が約 3 倍で FD に収まらない)。PowerPC は `/home/hight/opt/cross-ppc` (powerpc-elf、GCC 13.2.0、tools/ppc/build_cross.sh)。ビルドは PATH に `$HOME/opt/cross/bin` と `$HOME/.cargo/bin` |
+| `.env` | 本体にだけある (中身は出力しない [D3])。作業木には無いので `CROSS_DIR ?= /usr/local/cross` が効いて試験が落ちる — 作業木では `CROSS_DIR=/home/hight/opt/cross` を明示し、依頼文にも書く。codex の sandbox では 32 bit の native が SIGSYS で動かないので native は PM が回す |
+| NHD の sudo | `/etc/sudoers.d/os32-nhd` (mount・umount・losetup・e2fsck・mkfs・cp・mkdir・rm を NOPASSWD、nhd_deploy.py 用) |
+| Windows の Python | `C:\WATCOM\.venv\Scripts\python.exe` (uv、pillow・pyserial)。WSL のパスは `wslpath -w` で渡す |
+| WSL のネットワーク | NAT (2026-10-16、WSL 3 の mirrored は不具合とユーザー判断)。WSL から Windows の 127.0.0.1 は直接届かないので、NP21/W へは `tools/np21w_mcp/np21w_client.py` (直接 → 失敗なら `/mnt/c/Windows/System32/curl.exe`) を通す。新しい道具も urllib を直接使わない。`.wslconfig` は PC 全体の設定なのでユーザーの指示なしに変えない |
+| NP21/W の ai-debug フォーク | `/home/hight/np21w-src` が正 (説明は同じ所の `docs/`)。`make build` で Windows の MSBuild まで、`make deploy` で exe を更新。Windows 側のミラーは編集しない。ソースは CP932・CRLF (新しいファイルは ASCII だけ) |
+| host agent | ゲスト試験の host_test が「SKIP no host agent」なら、SKIP のまま報告せず PM が起こす (ユーザー指摘 2026-10-27): `D=~/os32-tmp/host_agent; mkdir -p $D/{state,print,spool}; nohup python3 tools/host_agent.py --listen 127.0.0.1:8026 --state-dir $D/state --print-dir $D/print --spool-dir $D/spool --clip file:$D/clip.txt > $D/agent.log 2>&1 &`。`/api/net` の connected と agent.log の ESTABLISHED を見てから試験。承認は要らない |
+| 古い host agent のサービス | WSL に `/opt/os32/tools/host_agent.py` の常駐 (11-14 の版) が 8026 を先に取る事がある。LAN の試験の前にどちらがつながったかを log で確かめ、リポジトリの agent を使う時は先に待ち受けさせてから NP21/W を起こす。サービスの入れ替えは sudo が要るのでユーザーに頼む |
+| ローカル LLM の操作役 | `tools/emu_agent/` (FLM の 127.0.0.1:52625、`gemma4-it:e4b`)。未ロードのモデル名を投げると自動ダウンロードが始まる、`qwen3.5:9b` は文字化け、無応答は flm が落ちている。合否はモデルの自己申告でなく `steps.jsonl` の obs と `obs_failures` で PM が見る |
+| ハードの資料 | `/mnt/c/WATCOM/docs/` (PC9800Bible の章、UNDOCUMENTED の `undocumented/io_*.md`)。手元はミラー `docs/hw/` (`tools/sync_hwdocs.sh`、著作物なのでコミットしない)。Bible と食い違えば UNDOCUMENTED を先に見るが、ソフトの 86 の 0Eh のように BSD の実装と照らして決める所もある |
+
+## 3. 実機 (Ra266) の道具
+
+- 正典は [RA266](../../decisions/realhw/RA266.md) (基準構成 §1-1 — 2026-10-15 のスナップショット、ユーザー指示「しばらくカードの差し替えが無いのでこの構成でスナップショット」。結果が基準と違えば、先にユーザーへ構成を変えたかを確かめる) と、スキル os32-realhw-update。
+- ホストは Ubuntu のノート (つけっぱなし、ユーザー 2026-11-14)。Remote Control のセッション名は変わるので `ListAgents` で確かめてから頼む。シリアルは `/dev/ttyUSB0` (FTDI)、`tools/rshell_serial.py` (9600 8N1・クロス、`--fast 115200`、最初に `sync`)。
+- 画面はノートのカメラ (`http://hight-pc-vj24lfwz1srg:8080/api/frames` → `/frames/<名前>`)。ユーザー決定 (2026-10-31)「崩れがわかったり写った写ってないが分かれば十分」— 画面確認の要る受入は PM がカメラで判定してよい ([RA266](../../decisions/realhw/RA266.md) §3-1)。
+- 観測のページの音は、ノートの録音の装置の権限が要る (2026-11-29: 遠隔のログインだけだと `/dev/snd` の ACL が付かず無音。`sudo setfacl -m u:hight:rw /dev/snd/*` で一時に、恒久は `usermod -aG audio hight` と再起動 — どちらもユーザーの操作)。
+
+## 4. codex の実装者・レビュアーの出し方の罠 (PM が踏んだ物)
+
+正典の手順はスキル [os32-delegate](../../../.claude/skills/os32-delegate/SKILL.md) §2-1 (起動は `~/os32-tmp/bin/codex_run.sh`、見張りは `~/os32-tmp/bin/watch_new.sh <段>/impl.log` を裏で)。
+
+- **モデルは正式な ID** (表は [ROLES](ROLES.md) §2、確かめ方は `codex debug models`)。略称は rc=1。`resume` も `-m` を付ける (ユーザー指摘 2026-11-18)。
+- **見張りは途中も** (ユーザー指示 2026-11-04): watch_new.sh は new (終わった)・stall (10 分伸びない)・alert (混雑)・tick (15 分) を知らせる。tick と stall では `~/os32-tmp/bin/progress.sh <段>` で差分の量とログの最後を見て、ずれていれば止めて出し直す。
+- **nohup で切り離した codex は終わっても知らせが来ない** (2026-11-04 に 2 時間半気づかなかった) — 必ず codex_run.sh と watch_new.sh を使う。ログの `rc=` を grep する待ちは、試験の出力の `rc=0` と取り違える。
+- **`--add-dir` は書き込みも許す** (2026-11-04、照らすために渡した別の段の作業木が書き換えられた)。渡すのは書いてよい場所 (自分の run の置き場) だけ。読ませるだけなら merge するか `git show <枝>:<パス>` で読めと書く。メーカー資料のミラーも渡さない (読むだけなら渡さなくても読める)。
+- **codex の sandbox は api.github.com に届かない** — CI の実測など GitHub の run・artifacts を読む段は、PM が `gh` で取って run の置き場に置き、依頼に「gh は叩かない、このデータを使う」と書く。
+- **merge と codex の起動を同じ Bash で続けない** (2026-11-20 に 2 回、衝突したままの作業木で起動した)。merge は単独で回し、`git diff --name-only --diff-filter=U` が空・`git status --short` が 0 行を確かめてから、別の Bash で起動する。
+- **コミットの対象を絞りすぎない** (2026-11-29、`tools/` を外して生成の元の定義 1 行が候補から漏れた)。`git add` の前に `git status --short` の全部を読み、覚えの無い物は外して出所を確かめ、要る物は残さず入れる。
+
+## 5. シェル・CI の待ちの罠
+
+- **プロセスを止めるのと起動するのを同じ Bash の呼び出しに入れない** — `pgrep -f`・`ps | grep` の型が自分のコマンド行に一致して自分が止まる (exit 144、2026-10-31〜11-01 に 3 回)。止める時は PID を見てから別の呼び出しで `kill`。待ちに `until [ "$(pgrep -fc …)" = 0 ]` を書くと待ちの bash 自身に一致して永久に回る。コミットを待ちの仕掛けに任せず PM が手で行う。
+- **`gh run list --commit SHA` は run があっても空を返す事がある** (2026-11-19〜20、待ちが 18 時間回っていた)。SHA は `--json headSha` を jq で絞る。待ちは `for i in $(seq 1 45); do …completed で break; sleep 120; done` を裏で走らせ、`gh run watch` を何本も回さない (API の上限)。毎時 `ps` で古い待ちが残っていないかを見る。
+- NP21/W のキーの注入は、窓を前に出さないと届かない事がある。`/api/key` は `hold=250` 程度。

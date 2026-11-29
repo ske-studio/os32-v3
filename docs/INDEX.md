@@ -25,6 +25,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | 引き継ぎ (次の PM への申し送り)・現在地と残件 | [tasks/agents/HANDOVER_2026-10-25.md](tasks/agents/HANDOVER_2026-10-25.md) (入口の 1 枚、50 行以内・上書き。進捗の本文は持たない) | 前回は `docs/archive/agents/HANDOVER_2026-10-08.md` |
 | 文書の書き方 (置くもの・置かないもの・正典の 1 か所) | [POLICY_DEV.md §9](POLICY_DEV.md) | CLAUDE.md (1 行) |
 | エージェント運用体制 (役割・起動・規約・統合の枝と一括の受入) | [tasks/agents/ROLES.md](tasks/agents/ROLES.md) (§0 が現行の 1 表、統合の枝と一括の受入は §4-2。経緯は持たない) | CLAUDE.md (体制 1 段落 + リンク)。経緯は `docs/archive/agents/ROLES_HISTORY_2026-10-06.md`、見直しの根拠は `docs/archive/agents/REVIEW_2026-10-06.md` |
+| PM の環境と道具 (返答の言語・置き場・実機の道具・codex と CI の待ちの罠) | [tasks/agents/PM_ENV.md](tasks/agents/PM_ENV.md) | PM の memory から 2026-11-29 に移した |
 | 機能ごとのブランチで並列に実装する (触るファイルの一覧・共有の登録ファイルの持ち主・上限の予算・結線は直列) | [tasks/agents/PARALLEL_BRANCHES.md](tasks/agents/PARALLEL_BRANCHES.md) | ROLES §0 (案内のみ) |
 | 手本がある移植の進め方 (コンパイルを全部の実装の後に・設計の段の点検・依頼に必ず書くこと・踏んだこと) | [tasks/agents/PORT_FLOW.md](tasks/agents/PORT_FLOW.md) | ROLES §0 (1 行)、スキル `os32-delegate` (案内のみ) |
 | 票・設計をアーカイブへ移す時の決まり (何をいつ移すか・移す前に要約する物・要約の書き方・移す順) | [POLICY_ARCHIVE.md](POLICY_ARCHIVE.md) | 規則は [CONSTRAINTS.md](CONSTRAINTS.md) の [D4]、籠の一覧は `docs/archive/README.md`、手順はスキル `.claude/skills/os32-archive` |
@@ -251,6 +252,7 @@ OS の肥大化したコードを削る段 (表を詰める・カーネル常駐
 
 | ドキュメント | 内容 |
 |-------------|------|
+| [tasks/agents/PM_ENV.md](tasks/agents/PM_ENV.md) | **PM の環境と道具の決まり (現行)** — 返答は日本語、置き場、実機の道具、codex の出し方と CI の待ちの罠 |
 | [tasks/agents/HANDOVER_2026-10-25.md](tasks/agents/HANDOVER_2026-10-25.md) | **引き継ぎ 2026-10-25 (現行)** — 現在地は §1、次の一手は §2、段をまたぐ道具と罠は §4。入口だけ (50 行以内) |
 | `docs/archive/agents/REVIEW_2026-10-14.md` | **T3 前の反省会 2026-10-14 — 完了記録** — 判断 7 点の決定、議題 10 件の結論、残りの作業 |
 | `docs/archive/agents/REVIEW_2026-10-06.md` | **開発体制の見直し 2026-10-06 — 完了記録** — 遅さの原因 (根拠つき)、決めたこと、残りの作業 a〜e |
