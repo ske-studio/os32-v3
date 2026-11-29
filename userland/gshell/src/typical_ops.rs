@@ -105,6 +105,9 @@ pub fn start(st: &mut GuiState, id: &[u8], op: u8, n: u16) -> Result<(), u8> {
     wm::gf_accept::pause(true);
     Ok(())
 }
+fn scroll_down(run: &Run) -> bool {
+    (u16::from(run.warm) + run.i) % 16 < 8
+}
 fn inject(st: &mut GuiState) -> bool {
     match st.ops.op {
         0 => {
@@ -114,7 +117,7 @@ fn inject(st: &mut GuiState) -> bool {
         3 => { wm::composite_full(st); true }
         op => {
             let key: &[u8] = match op {
-                1 => b"37", // KEY_ROLLDOWN / PageDown
+                1 => if scroll_down(&st.ops) { b"37" } else { b"36" },
                 2 => b"00+c", // CTRL+ESC: kbdnav::StartMenu
                 4 => if (u16::from(st.ops.warm) + st.ops.i) & 1 == 0 { b"1d" } else { b"0e" },
                 _ => b"3d", // KEY_DOWN
@@ -176,10 +179,11 @@ pub fn on_cycle_end(st: &mut GuiState) {
     let pb = s.present_bytes.wrapping_sub(r.base.present_bytes);
     let cm = s.commits.wrapping_sub(r.base.commits);
     let hw = s.hw_ops.wrapping_sub(r.base.hw_ops);
+    let direction = if r.op != 1 { "" } else if scroll_down(r) { " D" } else { " U" };
     // Warmups use the same completion/deadline path, but never enter percentiles.
     if r.warm < WARM {
         if us.is_none() {
-            emit(r.lan, &r.id, format_args!("GOP1 {} warm {} FAILED {} {} {}", NAMES[r.op as usize], r.warm, pb, cm, hw));
+            emit(r.lan, &r.id, format_args!("GOP1 {} warm {} FAILED {} {} {}{}", NAMES[r.op as usize], r.warm, pb, cm, hw, direction));
         }
         r.warm += 1;
     }
@@ -187,9 +191,9 @@ pub fn on_cycle_end(st: &mut GuiState) {
         match us {
             Some(us) => {
                 r.samples[r.count] = us; r.count += 1;
-                emit(r.lan, &r.id, format_args!("GOP1 {} {} {} {} {} {}", NAMES[r.op as usize], r.i, us, pb, cm, hw));
+                emit(r.lan, &r.id, format_args!("GOP1 {} {} {} {} {} {}{}", NAMES[r.op as usize], r.i, us, pb, cm, hw, direction));
             }
-            None => emit(r.lan, &r.id, format_args!("GOP1 {} {} FAILED {} {} {}", NAMES[r.op as usize], r.i, pb, cm, hw)),
+            None => emit(r.lan, &r.id, format_args!("GOP1 {} {} FAILED {} {} {}{}", NAMES[r.op as usize], r.i, pb, cm, hw, direction)),
         }
         r.i += 1; r.left -= 1;
     }

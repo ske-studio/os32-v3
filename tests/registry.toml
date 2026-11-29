@@ -2406,10 +2406,11 @@ sources = ["tools/gfx_measure.py", "sys/platform/pc98/video/gfx_vram.c", "sys/pl
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "丸め後の矩形和・plane/page の画素・失敗矩形の再送と全画素一致・guard 不一致の形状の拒否"
+expect = "scroll の全回・方向別集計・丸め後の矩形和・plane/page の画素・失敗矩形の再送と全画素一致・guard 不一致の形状の拒否"
 limits = "ホストの plane 写像と合成ログを使う。実機の速度・画素は別測定"
 gates = ["push", "main"]
 mutations = [
+    { id = "lose_scroll_direction", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "samples[-1]['direction'] = direction[0]", new = "pass", fail = "scroll direction summary" },
     { id = "trace_product", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_dirty.h", old = "#ifdef GFX_MEASURE_DIAG", new = "#if 1", fail = "incorrect transfer observation mode" },
     { id = "accept_truncated", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "run.get('completed_groups') == len(rows)", new = "True", fail = "incomplete or failed sweep accepted" },
     { id = "ignore_previous", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "f['previous'] + f['draw']", new = "f['draw']", fail = "mixed page restoration" },

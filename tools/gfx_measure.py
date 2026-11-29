@@ -51,6 +51,25 @@ def s1(run):
     return result
 
 
+def summary(run):
+    groups = defaultdict(list)
+    for sample, row in zip(run['samples'], s1(run)):
+        groups['all'].append((sample, row))
+        if 'direction' in sample:
+            groups[sample['direction']].append((sample, row))
+    result = {}
+    for name, entries in groups.items():
+        times = [sample['us'] for sample, _ in entries if not sample['rc']]
+        totals = {key: sum(row[key] for _, row in entries) for key in ('P', 'T', 'bytes')}
+        result[name] = dict(**totals, valid=len(times), failed=len(entries) - len(times),
+                            ratio=totals['T'] / totals['P'] if totals['P'] else None,
+                            commits=sum(sample['commits'] for sample, _ in entries),
+                            hw_ops=sum(sample['hw_ops'] for sample, _ in entries),
+                            p50=percentile(times, 50) if times else None,
+                            p95=percentile(times, 95) if times else None)
+    return result
+
+
 def compare(pair):
     """Compare deterministic baseline/replay inputs and raw INDEX8 scan snapshots."""
     before, after = pair['before'], pair['after']
@@ -228,12 +247,15 @@ def serial_trace(lines, size, pixel_format):
                         frame['writes'].append(dict(rect=rect, bytes=n, plane=plane, page=detail))
                 else:
                     raise ValueError('unexpected rectangle type or pixel format')
-        elif fields[0] == 'GOP1' and len(fields) == 7 and fields[2].isdigit():
+        elif fields[0] == 'GOP1' and len(fields) >= 3 and fields[2].isdigit():
             if pending is None or int(fields[2]) != len(samples):
                 raise ValueError('missing input trace')
             if operation is not None and operation != fields[1]:
                 raise ValueError('mixed operations')
             operation = fields[1]
+            direction = fields[7:]
+            if len(fields) < 7 or (direction and (operation != 'scroll' or direction not in (['D'], ['U']))):
+                raise ValueError('invalid GOP1 sample')
             written = sum(w['bytes'] for f in pending for w in f['writes'])
             if written != int(fields[4]):
                 raise ValueError('trace disagrees with present_bytes')
@@ -243,6 +265,8 @@ def serial_trace(lines, size, pixel_format):
                                 rc=int(fields[3] == 'FAILED' or any('failed' in f for f in pending)),
                                 commits=int(fields[5]),
                                 hw_ops=int(fields[6]), restore_bytes=restore))
+            if direction:
+                samples[-1]['direction'] = direction[0]
             pending = None
         elif fields[:2] == ['G5M1', 'map']:
             if mapping is not None:
@@ -274,7 +298,7 @@ def serial_trace(lines, size, pixel_format):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('stage', choices=['s1', 'compare', 'g5m', 'decode', 'retry'])
+    parser.add_argument('stage', choices=['s1', 'compare', 'summary', 'g5m', 'decode', 'retry'])
     parser.add_argument('trace', type=argparse.FileType('r'))
     parser.add_argument('--machine', help='machine and video configuration for replay comparison')
     parser.add_argument('--initial', help='identifier of the saved initial state and input script')
@@ -287,7 +311,8 @@ if __name__ == '__main__':
         run = serial_trace(args.trace, args.size, args.format)
         if args.machine and args.initial:
             run.update(machine=args.machine, initial=args.initial,
-                       inputs=[[run['operation'], i] for i in range(len(run['samples']))])
+                       inputs=[[run['operation'], i] + ([sample['direction']] if 'direction' in sample else [])
+                               for i, sample in enumerate(run['samples'])])
         print(json.dumps(run))
         raise SystemExit
-    print(json.dumps({'s1': s1, 'compare': compare, 'g5m': g5m, 'retry': retry}[args.stage](json.load(args.trace)), indent=2))
+    print(json.dumps({'s1': s1, 'summary': summary, 'compare': compare, 'g5m': g5m, 'retry': retry}[args.stage](json.load(args.trace)), indent=2))

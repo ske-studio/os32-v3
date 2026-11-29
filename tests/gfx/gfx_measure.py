@@ -5,7 +5,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.gfx2_host import run_host
 from tests.support.media import Failure, main
-from tools.gfx_measure import s1, g5m, retry, serial_trace
+from tools.gfx_measure import summary, s1, g5m, retry, serial_trace
 
 
 def verify(config):
@@ -29,6 +29,14 @@ def verify(config):
     if (row['P'] != 16 or row['bytes'] != 8 or
             decoded['samples'][0]['frames'][0]['scan'] != '01' * 64):
         raise Failure('kernel present trace')
+    scroll = []
+    for i, tail in enumerate(('20 8 1 0 D', '10 8 1 0 U', 'FAILED 8 1 0 U')):
+        scroll.extend([f'GXT1 begin {i}', *lines[1:-2], f'GXT1 end {i}', f'GOP1 scroll {i} {tail}'])
+    grouped = summary(serial_trace(scroll, [32, 2], 'PLANAR4'))
+    if (set(grouped) != {'all', 'D', 'U'} or grouped['all']['P'] != 48
+            or grouped['D']['p50'] != 20 or grouped['U']['p95'] != 10
+            or grouped['U']['failed'] != 1 or set(summary(decoded)) != {'all'}):
+        raise Failure('scroll direction summary')
     retry_log = ['GXT1 begin 0', 'GXT1 0 0 0 0 0 0 0 0', 'GXT1 8 0 0 0 2 1 0 0',
                  'GXT1 0 0 0 0 0 0 0 0', 'GXT1 1 0 0 0 2 1 0 0',
                  'GXT1 2 1 0 0 2 1 2 0', 'GXT1 7 1 0 0 2 1 0 0',
