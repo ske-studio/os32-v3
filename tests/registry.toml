@@ -3382,7 +3382,7 @@ ppc_seconds = { powermac = 90 }
 spec = { path = "docs/decisions/ppc/PPC_FD_BOOT_DESIGN.md", section = "6. サイズと起動受入" }
 subsystem = "infra"
 level = "L1"
-sources = ["make:iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "build/ppc-fd-root.json", "assets/ppc-fd-netcd.cfg", "assets/ppc-fd-system.cfg"]
+sources = ["make:iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "build/ppc-fd-root.json", "userland/shell/rshell.c", "assets/ppc-fd-netcd.cfg", "assets/ppc-fd-system.cfg"]
 environment = "linux-ppc-cross"
 arch = { ppc = ["powermac"] }
 needs = []
@@ -3391,7 +3391,7 @@ limits = "OF の実行、rshell と再起動は後段の起動試験で観測"
 gates = ["push", "main"]
 mutations = [
     { id = "loader_tail_padding", config = "powermac", when = "after_build", replace = "build/ppc-install-boot.mk", old = "cp $< $@.tmp", new = "cp $< $@.tmp && truncate -s 131073 $@.tmp", fail = "loader exceeds 128 KiB delivery budget" },
-    { id = "missing_rshell_shell", config = "powermac", when = "after_build", replace = "build/out/ppc-powermac-fd/root-manifest.json", old = "/sys/shell.bin", new = "/sys/unused.bin", fail = "missing rescue dependency SYS/SHELL.BIN" }]
+    { id = "missing_rshell_poll", config = "powermac", when = "after_build", replace = "userland/shell/rshell.c", old = "g_api->host_notice_read && rsh_lan_poll() == RSH_LAN_EXIT", new = "0", fail = "missing resident rshell link" }]
 
 [[check]]
 id = "ppc_of_loader"
@@ -3440,7 +3440,7 @@ ppc_seconds = { link-sh = 100 }
 spec = { path = "docs/design/drivers/block/netcd.md", section = "起動の手順と設定" }
 subsystem = "system"
 level = "L4"
-sources = ["tests/system/ppc_netcd.py", "make:all", "make:iso", "tests/support/media.py", "tests/system/ext2_format_shell.py", "tests/support/ppc_fixture.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tools/host_agent.py", "tools/host_image.py", "tools/host_sfs_link.py", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/hostfs_boot.c", "sys/platform/powermac/ide_boot.c"]
+sources = ["userland/shell/rshell_lan.c", "tests/system/ppc_netcd.py", "make:all", "make:iso", "tests/support/media.py", "tests/system/ext2_format_shell.py", "tests/support/ppc_fixture.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tools/host_agent.py", "tools/host_image.py", "tools/host_sfs_link.py", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/hostfs_boot.c", "sys/platform/powermac/ide_boot.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["link-sh"] }
 needs = []

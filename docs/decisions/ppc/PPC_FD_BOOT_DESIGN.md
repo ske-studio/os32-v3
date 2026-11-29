@@ -82,7 +82,7 @@
 
 - tools/ppc/root_pair.py の wire・build の低位 LOAD・高位 R LOAD・組識別を保持。ローダは圧縮 root を展開しない。sys/platform/powermac/ppc_kernel.c の start_media_root・platform_boot_services の KBOOT ROOT が元の frame を検証・登録する。外部 ISO の pair 必須モジュールも同じ最小カーネル用の識別値で配布し、別ビルドの混在を拒否。
 - ELF の型・エンディアン・PHDR 範囲・entry・flags・整列・filesz≤memsz を検証。加算は先に上限から減算して検査。低位 VA=PA=0x100000、高位=0x500000、各 memsz は既存カーネル窓・staging 窓内。入力区間も出力区間も重複禁止。未知 LOAD、実行可能外の entry、欠落した root は拒否。
-- claim は各固定区間を全長確保し戻り値と VA→PA 対応を検査、コピー前に両方成功させる。失敗時は open 済み handle を閉じ確保済み区間を逆順に release、入口へ戻る。of_loader_entry.S は入口時の OF の SP・LR と非揮発レジスタを保存し、C の失敗復帰時に復元して OF に return する。成功時は LOAD の所有を引き継ぎ、カーネルは二重 claim しない（sys/platform/powermac/kboot_capture.c の pm_kboot_refresh_available）。
+- claim は各固定区間を全長確保し戻り値と VA→PA 対応を検査、コピー前に両方成功させる。失敗時は open 済み handle を閉じ確保済み区間を逆順に release、入口へ戻る。sys/platform/powermac/of_loader_entry.S の _start は入口時の OF の SP・LR と非揮発レジスタを保存し、C の失敗復帰時に復元して OF に return する。成功時は LOAD の所有を引き継ぎ、カーネルは二重 claim しない（sys/platform/powermac/kboot_capture.c の pm_kboot_refresh_available）。
 ~~~c
 /* 概念コード。検査済み LOAD のみ。 */
 copy_file_extents_and_zero_tails(loads);
@@ -94,13 +94,13 @@ invalidate_icache_lines(executable_ranges);
 sync(); isync();
 entry(NULL, 0, ci);                     /* r3=0, r4=0, r5=OF client */
 ~~~
-- 実機で両 LOAD 全頁の VA→PA 恒等対応を確認し、受信域解放後の /memory available を保存。両 LOAD は予約済み、低位像末尾〜0x500000 と root 末尾〜PM_WINDOW_END は kboot_reserve.c と同じ頁境界で全域 available と照合する。第2 claim 失敗・短読後の停止・途中 EOF は handle 数と確保地図が開始時に戻り OF prompt に復帰すること。
+- 実機で両 LOAD 全頁の VA→PA 恒等対応を確認し、受信域解放後の /memory available を保存。両 LOAD は予約済み、低位像末尾〜0x500000 と root 末尾〜PM_WINDOW_END は sys/platform/powermac/kboot_reserve.c の pm_kboot_reserve と同じ頁境界で全域 available と照合する。第2 claim 失敗・短読後の停止・途中 EOF は handle 数と確保地図が開始時に戻り OF prompt に復帰すること。
 - HDD のみ sys/platform/powermac/of_loader.c の powermac_boot の plan handoff をキャッシュ同期前に置く。入口 ABI は共通。PPC_KBOOT_DESIGN.md の pm_kboot_capture・入口/MSR の capture → TAKEOVER → OF 呼出禁止を維持し、ローダで quiesce しない。
 
 ## 5. 起動後の契約と層
 
 - ver は FD 相当の救援環境を PC-98 と同じ「FD loader」で示し、FD 相当の起動プロファイルをサービス登録と ver_backend に渡す。MINIMAL は SQLite 公開登録を抑止し、services は実登録表から public=0 を表示。PC-98 FD と PPC で ver・services・公開サービス検索の結果を照合する。実際の CD/TFTP/HDD は診断ログへ。利用者の ver・ls・mount・cdinst・reboot の綴り、引数、終了状態は共通。ローダ失敗は対象名＋理由（見つからない、途中終了、サイズ不正等）を OF stdout／PC-98 コンソールへ。§9 の差はファームウェア、物理配置、NIC、再起動先に限定する。
-- sys/platform/powermac/ppc_kernel.c の platform_boot_services の現順は IDE → 子 mount → hostfs。最小 RAM root 成立後、GMAC/link の初期化後に pm_hostfs_boot を一度だけ実行し、/etc/netcd.cfg の NETCD を PC-98 と同じ規則で読み、有効なら netcd_register を物理 CD 列挙前に呼ぶ。登録は通信不要。ide_boot.c の cd0 強制をdev_register_cd(cd.device, -1) に変更し ATAPI 登録後に子 mount。設定なし／SFS・netcd 登録失敗なら ATAPI が cd0、併存時は cd1 を検査。root 自身の発見に cd0 を使わない。
+- sys/platform/powermac/ppc_kernel.c の platform_boot_services の現順は IDE → 子 mount → hostfs。最小 RAM root 成立後、GMAC/link の初期化後に pm_hostfs_boot を一度だけ実行し、/etc/netcd.cfg の NETCD を PC-98 と同じ規則で読み、有効なら netcd_register を物理 CD 列挙前に呼ぶ。登録は通信不要。sys/platform/powermac/ide_boot.c の pm_ide_boot の cd0 強制をdev_register_cd(cd.device, -1) に変更し ATAPI 登録後に子 mount。設定なし／SFS・netcd 登録失敗なら ATAPI が cd0、併存時は cd1 を検査。root 自身の発見に cd0 を使わない。
 - Host Agent の ISO 指定と QEMU 試験の ISO fixture を、各々が生成する SfsLink の ImageStore に alias=install で渡す。再接続時も同じ設定で生成する。ゲスト PPC 集合に sfs_block.c と netcd.c を登録し、広告、BOPEN 成功、既知ファイルの内容一致を別々に検査。
 - sys/platform/powermac/hostfs_link_io.c の pm_hostfs_io の SfsIo と sys/platform/powermac/hostfs_boot.c の pm_hostfs_boot のセッションを /host と共有。link が os32.iso9660 を発見し、データは SFS BOPEN/BREAD/BCLOSE で送る（docs/design/tools/host_services.md「今の一覧」）。sys/dev/block/netcd.c の netcd_check・netcd_read の期限・世代・stale 判定をそのまま使う。ホスト不在時は mount が期限で失敗してシェルに戻る。GMAC に第2受信ループを作らない。
 - netcd は device、SFS は共通 FS、OF/GMAC の接続と順序は machine、キャッシュ命令は CPU。共通ヘッダに OF cell や lan_module を出さない。ownership.mk の所有者・コンパイル集合、include_layers/link_layers、src_owner/build_sources、ppc_common_compile を通す。
@@ -157,3 +157,17 @@ entry(NULL, 0, ci);                     /* r3=0, r4=0, r5=OF client */
 - `make ARCH=ppc PLATFORM=powermac fd-media` は製品と別の `$(KB_OUT)-fd` に LOADER.ELF・PPCKERN.ELF と、その二つを収録した fd.iso を生成する。
 - FEATURE_LINK=1 は powermac の像定義から取得する。最小 root は製品と同じシェル・フォント・導入コマンドを使い、system.cfg で KDEBUG=0、netcd.cfg で NETCD=install を指定する。
 - USB 入力が必要とする修飾キー付きの読取りは、USB を選ぶ像の legacy_ring・legacy_keymap で有効にする。
+
+## 段 B の実装で設計者が決めたこと
+
+- block の CD は最後の区切り（コンマ、逆斜線、斜線）の後だけを PPCKERN.ELF に置換する。
+- HDD の区画と plan 形式を open 前に検査し、PRODUCT の入口には既存 ABI の handoff 番地と長さを渡す。
+- 固定 claim が別番地を返した場合は実際の返却番地を解放し、それまでの確保も巻き戻す。
+- CD の段 B 受入では合成の第2像が root と BSS を読み OF stdout に入口印を出す。製品 root・rshell・reset は段 E で検査する。
+- ELF の読込み・検証は of_loader_elf.c に置き、段 B は登録済みの of_loader.c の翻訳単位から取り込む。
+
+## 段 D の実装で設計者が決めたこと
+
+- Host Agent は CLI の `--iso FILE`、または JSON の任意項目 `iso`（絶対パス）で install の像を指定し、両方を指定した場合は JSON の値を使う。
+- 常駐 SFS の開始結果を pm_hostfs_boot の返り値に保ち、netcd の登録失敗は PC-98 と同じ診断を出して起動を続ける。
+- PowerMac の VFS の CD 名表に VFS_DEV_UNIT_MAX を使い、PC-98 と同じ番号範囲を子 mount とシェルに渡す。

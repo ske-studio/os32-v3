@@ -1593,7 +1593,7 @@ def main():
     ap.add_argument("--pcap", metavar="FILE")
     ap.add_argument("--quiet", action="store_true")
     ap.add_argument("--offline", action="store_true", help="実 HTTP を出さない (常に 502)")
-    ap.add_argument("--iso", metavar="FILE", help="仮想 CD の install イメージ")
+    ap.add_argument("--iso", metavar="FILE", help="仮想 CD の install イメージ (--file-root または設定の root が必要)")
     ap.add_argument("--file-root", metavar="DIR", help="GET /file/ の許可ルート")
     ap.add_argument("--once", action="store_true", help="exit after the peer disconnects")
     # ---- N2: PRINT / CLIP ----
@@ -1622,6 +1622,8 @@ def main():
             operator_addr = (host, int(port))
         except (OSError, ValueError) as exc:
             ap.error(str(exc))
+    if args.iso and not args.file_root:
+        ap.error("--iso requires --file-root or a configured root")
     if args.operator_port is not None:
         if not 0 <= args.operator_port <= 65535:
             ap.error("--operator-port must be between 0 and 65535")

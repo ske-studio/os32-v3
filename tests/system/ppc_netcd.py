@@ -35,6 +35,26 @@ def media(case):
     template = OUT / "template.json"
     template.write_text(json.dumps(manifest))
     args = [*PPC_MAKE, "IMAGE=kboot-link-sh", f"KB_OUT={OUT}", f"ROOT_MANIFEST={template}"]
+    if case == "connected":
+        # Probe the advertisement in the guest using the same Link exchange as READY.
+        source = Path("userland/shell/rshell_lan.c")
+        modified = OUT / "rshell_lan.c"
+        site = "    if (have_id) snprintf(id,"
+        probe = r'''    static int listed;
+    if (!listed) {
+        char listing[2048];
+        if (exchange("LIST", 0, 0, listing, sizeof(listing))) return OS32_ERR_AGAIN;
+        const char *line = listing;
+        while (*line && strncmp(line, "os32.iso9660 ", 13)) {
+            while (*line && *line != '\n') ++line;
+            if (*line) ++line;
+        }
+        if (!*line) return OS32_ERR_NOTFOUND;
+        listed = 1;
+    }
+'''
+        modified.write_text(edit(source.read_text(), site, probe + site))
+        args += [f"KB_SH_OUT={OUT}/user", f"PPC_RES_MUT_SRC={source}", f"PPC_RES_MUT_FILE={modified}"]
     if case in ("sfs", "register"):
         source = Path("sys/platform/powermac/hostfs_boot.c")
         old = "rc = sfs_persistent_start(&cfg)" if case == "sfs" else "netcd_register(alias)"
@@ -54,7 +74,8 @@ def media(case):
 
 def offline(case, iso):
     with guest(iso, "7450", Path("evidence/7450") / case, devices=[
-            "-icount", "shift=auto", "-nic", "none", "-usb", "-device", "usb-kbd"], deadline=time.monotonic()+150) as vm:
+            "-icount", "shift=auto", "-nic", "none", "-netdev", "hubport,id=lan,hubid=0",
+            "-device", "sungem,netdev=lan", "-usb", "-device", "usb-kbd"], deadline=time.monotonic()+150) as vm:
         wait_shell(vm)
         display = screen(vm, vm.deadline)
         print(case, display, flush=True)
@@ -79,9 +100,7 @@ def connected(iso):
             devices=devices, deadline=time.monotonic()+150) as vm:
         vm.network = io
         with peer(vm, root, host_iso) as op:
-            op.wait(lambda: op.operator.ready, vm.deadline, "missing shell READY")
-            if b"os32.iso9660 " not in op.agent.registry.list_bytes():
-                raise Failure("missing ISO service")
+            op.wait(lambda: op.operator.ready, vm.deadline, "missing READY after guest LIST of ISO service")
             for line, expected in (("mount /cd0 cd0 iso9660", b""),
                                    ("cat /cd0/marker.txt", (HOST+"\n").encode()),
                                    ("cat /cd1/marker.txt", (PHYSICAL+"\n").encode())):

@@ -420,7 +420,7 @@ PPC_FD_OUT ?= $(KB_OUT)-fd
 .PHONY: fd-media
 fd-media:
 	$(MAKE) IMAGE=powermac KB_OUT=$(PPC_FD_OUT) KB_SH_OUT=$(PPC_FD_OUT)/user \
-	  FEATURE_SQLITE=0 FEATURE_FEP=0 KB_ROOT_FEP= \
+	  FEATURE_SQLITE=0 FEATURE_FEP=0 FEATURE_KDEBUG=0 KB_ROOT_FEP= \
 	  ROOT_MANIFEST=build/ppc-fd-root.json PPC_SYSTEM_CFG=assets/ppc-fd-system.cfg \
 	  kernel $(PPC_FD_OUT)/fd.iso
 
