@@ -2680,6 +2680,7 @@ mutations = [
  { id = "ppc_cpu_unknown", config = "core", when = "after_build", replace = "sys/arch/ppc/cpu_family.h", old = "return PPC_UNKNOWN;", new = "return PPC_7400_PAIR;", fail = "new CPU classification or HID0" },
  { id = "ppc_cpu_dbat3", config = "core", when = "after_build", replace = "sys/arch/ppc/cpu_7400.c", old = "CPU_SPR(PPC_SPR_DBAT3U, 0);", new = "/* omitted */", fail = "new SPR trace" },
  { id = "ppc_cpu_doze", config = "core", when = "after_build", replace = "sys/arch/ppc/cpu_7400.c", old = "0x00800000", new = "0", fail = "new CPU classification or HID0" },
+ { id = "ppc_cpu_bypass_detach", config = "core", when = "after_build", replace = "sys/platform/powermac/kernel_boot.c", old = "pm_kboot_detach(info);", new = "pm_kernel_takeover(info);", fail = "new CPU classification or HID0" },
  { id = "ppc_cpu_detach", config = "core", when = "after_build", replace = "sys/platform/powermac/kboot_detach.h", old = "ppc_7400_stream_stop();", new = "(void)0;", fail = "new SPR trace" },
  { id = "ppc_cpu_idle", config = "core", when = "after_build", replace = "sys/arch/ppc/kernel_dec.c", old = "ppc_7400_stream_stop();", new = "(void)0;", fail = "new SPR trace" },
  { id = "ppc_cpu_tlbsync", config = "core", when = "after_build", replace = "sys/arch/ppc/kernel_hpt.c", old = "ppc_7400_stream_stop();\n    ppc_tlbsync();", new = "ppc_tlbsync();\n    ppc_7400_stream_stop();", fail = "new SPR trace" },

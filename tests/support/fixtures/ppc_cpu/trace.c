@@ -1,5 +1,9 @@
 /* Fixed-width records keep the host probe independent of a 32-bit host libc. */
-#include "kboot_detach.h"
+#include "kboot_info.h"
+#include "rh_observe.h"
+#include "mpic_tree.h"
+#include "memory.h"
+#include "cpu_family.h"
 #include "kernel_hpt.c"
 
 struct trace_event {
@@ -58,11 +62,42 @@ void pm_kernel_takeover(const struct pm_kboot_info *info)
     __builtin_longjmp(stopped, 1);
 }
 
-static void check_stops(void)
+void ppc_kernel_start(ppc_ci ci);
+void ofw_init(ppc_ci ci) { }
+int ofw_setup(struct ofw_env *e) { *e = (struct ofw_env){0}; return 0; }
+int ofw_write(int ih, const void *buf, unsigned n) { return n; }
+int pm_escc_prepare(const struct ofw_env *e, struct pm_escc *s)
+{
+    *s = (struct pm_escc){0};
+    return 0;
+}
+int pm_escc_drain(const struct pm_escc *s) { return 0; }
+int pm_rh_of_mark(unsigned stage) { return 0; }
+int pm_rh_capture(int out) { return 0; }
+const struct pm_rh_fb *pm_rh_framebuffer(void)
+{
+    static const struct pm_rh_fb fb;
+    return &fb;
+}
+const struct pm_kboot_info *pm_kboot_capture(ppc_ci ci)
 {
     static struct pm_kboot_info info;
+    return &info;
+}
+int pm_mpic_resolve(const struct pm_kboot_info *info, u32 *pa, u32 *bytes, int *order)
+{
+    *pa = 0x1000;
+    *bytes = 4;
+    *order = 0;
+    return PM_MPIC_OK;
+}
+int pm_kboot_reserve(struct pm_kboot_info *info) { return PM_KBOOT_RESERVE_OK; }
+int pm_memory_validate(const struct pm_kboot_info *info) { return 1; }
+
+static void check_stops(void)
+{
     static u32 slot;
-    if (!__builtin_setjmp(stopped)) pm_kboot_detach(&info);
+    if (!__builtin_setjmp(stopped)) ppc_kernel_start(0);
     hpt = &slot;
     hpt_delete(0);
     arch_cpu_idle();

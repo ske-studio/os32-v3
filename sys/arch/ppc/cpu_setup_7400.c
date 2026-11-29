@@ -32,10 +32,17 @@
  */
 /* NetBSD cpu_subr.c:350-374. Install only the initial RAM mapping. */
 #include "cpu_family.h"
+#include "arch_io.h"
 #include "platform_of_layout.h"
 
 void ppc_7400_setup(void)
 {
+    ppc_sync();
     ppc_bat_reset(4);
+    ppc_sync();
+    ppc_isync();
+    ppc_sync();
     ppc_bat_set(0, PM_BAT_RAM_LOWER, PM_BAT_RAM_UPPER);
+    ppc_sync();
+    ppc_isync();
 }

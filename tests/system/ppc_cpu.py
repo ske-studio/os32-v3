@@ -39,8 +39,9 @@ def check_trace(out):
                     "-fno-pie", "-no-pie", "-fno-stack-protector", "-nostdlib", "-static", "-ffunction-sections", "-fdata-sections",
                     "-Wl,--gc-sections", "-DPPC_HPT_HOST_TEST", "-DPPC_CPU_HOST_TEST",
                     "-D__cdecl=", "-iquote", "sys/include", "-iquote", PPC,
-                    "-I", "sys/platform/powermac", "-iquote", "sys/kern",
+                    "-I", "sys/platform/powermac", "-iquote", "sys/kern", "-iquote", "sys/kern/init", "-iquote", "sys/kern/mm",
                     "-iquote", "include", "-iquote", ".", FIXTURE / "trace.c",
+                    "sys/platform/powermac/kernel_boot.c", "sys/kern/kstring_c.c",
                     *(PPC / f"{unit}.c" for unit in
                       ("cpu_7400", "kernel_cpu", "kernel_dec", "cpu_setup", "cpu_setup_7400")),
                     "-o", exe], check=True)
@@ -61,7 +62,9 @@ def check_trace(out):
     expected = []
     for raw in (0x000c0209, 0x000c0000, 0x800c1104, 0x800cffff):
         expected.append(f"mfpvr {raw:08x}")
-        expected.extend(["ppc_bat_reset 4", "ppc_bat_set 0 00000012 00001ffe"])
+        expected.extend(["sync", "ppc_bat_reset 4", "sync", "isync", "sync",
+                         "ppc_bat_set 0 00000012 00001ffe", "sync", "isync",
+                         f"mfpvr {raw:08x}"])
         read = f"mfpvr {raw:08x}"
         expected.extend(["detach", read, "dssall", "takeover", "pte", "sync",
                          "tlbie", "eieio", read, "dssall", "tlbsync", "sync",
