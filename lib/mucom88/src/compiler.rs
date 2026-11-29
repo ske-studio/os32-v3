@@ -72,6 +72,10 @@ impl BasicText<'_> {
 
 // REDATA skips ASCII spaces and accumulates at most five digits in DE.
 fn number<I: Iterator<Item = u8> + Copy>(input: &mut I) -> Result<Option<u16>, ()> {
+    Ok(wide_number(input)?.map(|n| n as u16))
+}
+
+fn wide_number<I: Iterator<Item = u8> + Copy>(input: &mut I) -> Result<Option<i32>, ()> {
     let consume = |input: &mut I, byte| {
         if input.clone().next() != Some(byte) { return false }
         input.next();
@@ -82,10 +86,10 @@ fn number<I: Iterator<Item = u8> + Copy>(input: &mut I) -> Result<Option<u16>, (
     let negative = !hex && consume(input, b'-');
     let mut digits = 0;
     let radix = if hex { 16 } else { 10 };
-    let mut value = 0u16;
+    let mut value = 0i32;
     for byte in (*input).take(5) {
         let Some(digit) = char::from(byte).to_digit(radix) else { break };
-        value = value.wrapping_mul(radix as u16).wrapping_add(digit as u16);
+        value = value * radix as i32 + digit as i32;
         input.next();
         digits += 1;
     }
@@ -96,7 +100,7 @@ fn number<I: Iterator<Item = u8> + Copy>(input: &mut I) -> Result<Option<u16>, (
     if digits == 0 && !hex {
         return Ok(None);
     }
-    Ok(Some(if negative { value.wrapping_neg() } else { value }))
+    Ok(Some(if negative { -value } else { value }))
 }
 
 fn length(input: &mut BasicText, clock: u8, count: u8) -> Option<u8> {
@@ -171,7 +175,18 @@ struct Repeat {
     prefix: u16,
 }
 
+// The container compiler enforces the OS32 playback contract. The raw DATA
+// entry points also serve as a byte-for-byte reference for the original compiler.
+#[repr(i32)]
+#[derive(Clone, Copy)]
+enum Range { SsgVoice = 1, RhythmPan, FmVoice, Pitch, Reverb, Modulation, Envelope, Duration, VoiceCount, Tempo, Instruction }
+
 struct Part {
+    checked: bool,
+    failure: Option<(Range, usize)>,
+    has_fm_reverb: bool,
+    pending_length: Option<(usize, usize)>, // DATA offset and physical source byte
+    locate: Option<(usize, Range)>,
     repeats: [Repeat; 16],
     depth: usize,
     channel: usize,
@@ -198,6 +213,44 @@ fn parameters(line: &mut BasicText, out: &mut Writer, count: usize) -> Option<()
 }
 
 impl Part {
+    fn require(&mut self, valid: bool, reason: Range, text: BasicText, pos: usize) -> Result<(), usize> {
+        if self.checked && !valid {
+            self.failure = Some((reason, text.raw.as_ptr() as usize + pos - 1));
+            return Err(pos);
+        }
+        Ok(())
+    }
+
+    fn error_location(&self, source: &[u8], diagnostic: &mut i32, fallback: Location) -> Location {
+        if let Some((reason, address)) = self.failure {
+            *diagnostic = reason as i32 * 16 + self.channel as i32;
+            // A macro definition can be on another physical line than its caller.
+            let mut records = Lines::new(source);
+            while let Some((raw, row, column)) = records.get_text_line() {
+                let start = raw.as_ptr() as usize;
+                if (start..start + raw.len()).contains(&address) {
+                    return (row, (column + (address - start) + 1) as u32);
+                }
+            }
+        }
+        fallback
+    }
+
+    fn finish_length(&mut self) -> Result<(), usize> {
+        if let Some((_, address)) = self.pending_length {
+            self.failure = Some((Range::Duration, address));
+            return Err(1);
+        }
+        Ok(())
+    }
+
+    fn check_output(&mut self, start: usize, end: usize, text: BasicText, pos: usize) -> Result<(), usize> {
+        if let Some((offset, reason)) = self.locate {
+            self.require(!(start..end).contains(&offset), reason, text, pos)?;
+        }
+        Ok(())
+    }
+
     fn ssg(&self) -> bool { (3..6).contains(&self.channel) }
 
     fn repeat_command(&mut self, cmd: u8, line: &mut BasicText, out: &mut Writer) -> Option<()> {
@@ -243,7 +296,7 @@ impl Part {
         Some(())
     }
 
-    fn modulation(&self, line: &mut BasicText, out: &mut Writer) -> Option<()> {
+    fn modulation(&mut self, line: &mut BasicText, out: &mut Writer, pos: usize) -> Option<()> {
         out.emit(&[0xf4])?;
         if let Some(delay) = number(line).ok()? {
             out.emit(&[0, delay as u8])?;
@@ -257,6 +310,7 @@ impl Part {
             return Some(());
         }
         let sub = line.next()?;
+        self.require(sub != b'T', Range::Modulation, *line, pos).ok()?;
         let value = required(line)?;
         let low = value as u8;
         match sub {
@@ -663,6 +717,7 @@ fn line_notes<'a>(macros: &MacroTable<'a>, return_line: u16, mut line: BasicText
             continue;
         };
         let pos = line.at;
+        let command_start = output.pos;
         match letter {
             b' ' => continue,
             b'*' => {
@@ -714,14 +769,23 @@ fn line_notes<'a>(macros: &MacroTable<'a>, return_line: u16, mut line: BasicText
                     let mut name = [0; 6];
                     let mut len = 0;
                     while !line.consume(b'"') {
+                        part.require(len < name.len(), Range::FmVoice, line, pos)?;
                         *name.get_mut(len).ok_or(pos)? = line.next().ok_or(pos)?;
                         len += 1;
                     }
-                    song.bank.chunks_exact(32).enumerate().skip(1).find(|(_, patch)| {
+                    let named = song.bank.chunks_exact(32).enumerate().skip(1).find(|(_, patch)| {
                         len != 0 && name[..len] == patch[26..26 + len]
-                    }).filter(|(_, patch)| len == 6 || patch[26 + len] == b' ')
-                        .ok_or(pos)?.0 as u8
-                } else { required(&mut line).ok_or(pos)? as u8 };
+                    }).filter(|(_, patch)| len == 6 || patch[26 + len] == b' ');
+                    part.require(named.is_some(), Range::FmVoice, line, pos)?;
+                    named.ok_or(pos)?.0 as i32
+                } else { wide_number(&mut line).map_err(|_| pos)?.ok_or(pos)? };
+                if part.ssg() {
+                    part.require((0..=15).contains(&voice), Range::SsgVoice, line, pos)?;
+                    part.require(line.peek() != Some(b'='), Range::Envelope, line, pos)?;
+                } else if !matches!(part.channel, 6 | 10) {
+                    part.require((1..=254).contains(&voice), Range::FmVoice, line, pos)?;
+                }
+                let voice = voice as u8;
                 if envelope && line.consume(b'=') {
                     if !part.ssg() || voice >= 16 { return Err(pos) }
                     let id = voice + 1;
@@ -731,13 +795,18 @@ fn line_notes<'a>(macros: &MacroTable<'a>, return_line: u16, mut line: BasicText
                     output.emit(&[0xfc, slot as u8, required(&mut line).ok_or(pos)? as u8]).ok_or(pos)?;
                     parameters(&mut line, output, 5).ok_or(pos)?;
                 } else {
+                    if !part.ssg() && !matches!(part.channel, 6 | 10) {
+                        let id = voice.wrapping_add(1);
+                        part.require(song.voices.contains(&id) || song.voices.contains(&0),
+                                     Range::VoiceCount, line, pos)?;
+                    }
                     part.instrument(voice, song, output).ok_or(pos)?;
                 }
             }
             b'[' | b']' | b'/' => part.repeat_command(letter, &mut line, output).ok_or(pos)?,
             b'M' => {
                 let start = output.pos;
-                part.modulation(&mut line, output).ok_or(pos)?;
+                part.modulation(&mut line, output, pos).ok_or(pos)?;
                 let command = &output.data[start + 1..output.pos];
                 match command[0] {
                     0 => song.lfo.copy_from_slice(command),
@@ -766,7 +835,9 @@ fn line_notes<'a>(macros: &MacroTable<'a>, return_line: u16, mut line: BasicText
             }
             b'R' if !matches!(part.channel, 6 | 10) => {
                 let sub = if line.consume(b'm') { 0xf4 } else if line.consume(b'F') { 0xf5 } else { 0xf3 };
-                output.emit(&[0xff, sub, required(&mut line).ok_or(pos)? as u8]).ok_or(pos)?;
+                let value = required(&mut line).ok_or(pos)? as u8;
+                if !part.ssg() && sub != 0xf4 { part.has_fm_reverb = true; }
+                output.emit(&[0xff, sub, value]).ok_or(pos)?;
             }
             b'#' => output.emit(&[0xf9, number(&mut line).map_err(|_| pos)?.unwrap_or(255) as u8]).ok_or(pos)?,
             b's' => part.key_on = required(&mut line).ok_or(pos)? as u8,
@@ -777,6 +848,7 @@ fn line_notes<'a>(macros: &MacroTable<'a>, return_line: u16, mut line: BasicText
                 if line.consume(b',') { song.previous_volume = required(&mut line).ok_or(pos)? as u8; }
             }
             b'\\' => {
+                part.require((1..=127).contains(&song.last_count), Range::Duration, line, pos)?;
                 let volume = song.previous_volume;
                 let tone = song.tones[usize::from(song.previous_index)];
                 output.emit(&[0xfb, volume.wrapping_neg(), song.last_count, tone, 0xfb, volume]).ok_or(pos)?;
@@ -801,7 +873,9 @@ fn line_notes<'a>(macros: &MacroTable<'a>, return_line: u16, mut line: BasicText
             }
             b'w' | b'p' => {
                 if letter == b'w' && !part.ssg() { return Err(pos) }
-                output.emit(&[0xf8, required(&mut line).ok_or(pos)? as u8]).ok_or(pos)?;
+                let value = required(&mut line).ok_or(pos)? as u8;
+                part.require(part.channel != 6 || value & 15 <= 5, Range::RhythmPan, line, pos)?;
+                output.emit(&[0xf8, value]).ok_or(pos)?;
             }
             b'D' => {
                 let value = required(&mut line).ok_or(pos)?;
@@ -813,26 +887,35 @@ fn line_notes<'a>(macros: &MacroTable<'a>, return_line: u16, mut line: BasicText
             b'V' => part.volume_offset = required(&mut line).ok_or(pos)? as u8,
             b'(' | b')' => {
                 let step = number(&mut line).map_err(|_| pos)?.unwrap_or(1) as u8;
-                output.emit(&[0xfb, if letter == b'(' { step.wrapping_neg() } else { step }]).ok_or(pos)?;
+                let change = if letter == b'(' { step.wrapping_neg() } else { step };
+                output.emit(&[0xfb, change]).ok_or(pos)?;
             }
-            b't' | b'T' => part.timer(letter, required(&mut line).ok_or(pos)? as u8, output).ok_or(pos)?,
+            b't' | b'T' => {
+                let value = required(&mut line).ok_or(pos)? as u8;
+                part.require(letter != b'T' || (value != 0 && part.clock >= 4), Range::Tempo, line, pos)?;
+                part.timer(letter, value, output).ok_or(pos)?;
+            }
             b'C' => part.clock = required(&mut line).ok_or(pos)? as u8,
             b'q' => output.emit(&[0xf3, required(&mut line).ok_or(pos)? as u8]).ok_or(pos)?,
             b'r' => {
                 part.rest(&mut line, &mut last_rest, output).ok_or(pos)?;
+                part.check_output(command_start, output.pos, line, pos)?;
                 continue;
             }
             b'&' => {
                 output.emit(&[0xfd]).ok_or(pos)?;
+                part.check_output(command_start, output.pos, line, pos)?;
                 tied = true;
                 continue;
             }
             _ => {
                 let slide = letter == b'{';
                 let field = output.pos + 4;
+                let mut tone_pos = pos;
                 let letter = if slide {
                     tied = false;
                     output.emit(&[0xf4, 0, 1, 1, 0, 0, 255]).ok_or(pos)?;
+                    tone_pos = line.column();
                     line.next().ok_or(pos)?
                 } else { letter };
                 let tone = if letter == b'^' {
@@ -842,6 +925,8 @@ fn line_notes<'a>(macros: &MacroTable<'a>, return_line: u16, mut line: BasicText
                 } else {
                     pitch(part.octave, part.shifts[0].wrapping_add(part.shifts[1]) as i8, letter, &mut line).ok_or(pos)?
                 };
+                part.require(tone & 15 <= 11, Range::Pitch, line, tone_pos)?;
+                let note_pos = pos;
                 let pos = line.column();
                 let mut ticks = length(&mut line, part.clock, part.count).ok_or(pos)?;
                 ticks = ticks.wrapping_add(part.key_on);
@@ -849,12 +934,24 @@ fn line_notes<'a>(macros: &MacroTable<'a>, return_line: u16, mut line: BasicText
                 part.total_ticks = part.total_ticks.wrapping_add(u16::from(ticks));
                 if tied && tone == song.tones[0] {
                     output.pos -= 3;
+                    if part.pending_length.is_some_and(|(offset, _)| offset >= output.pos) {
+                        part.pending_length = None;
+                    }
                     let (sum, carry) = ticks.overflowing_add(song.last_count);
                     ticks = sum;
                     if carry {
                         output.emit(&[127, tone, 0xfd]).ok_or(pos)?;
                         ticks = sum.wrapping_sub(127);
                     }
+                }
+                // Zero would end the part. 255 would split into 127 + 128. In the second length byte
+                // 0x80 starts a rest, leaving its pitch as a new instruction.
+                // A following tie can replace this last segment. Diagnose it
+                // once the next distinct note or the end of the part commits it.
+                part.finish_length()?;
+                if part.checked && (ticks == 0 || ticks == 255) {
+                    let offset = output.pos + if ticks == 255 { 3 } else { 0 };
+                    part.pending_length = Some((offset, line.raw.as_ptr() as usize + note_pos - 1));
                 }
                 song.tones.copy_within(..8, 1);
                 song.tones[0] = tone;
@@ -869,8 +966,10 @@ fn line_notes<'a>(macros: &MacroTable<'a>, return_line: u16, mut line: BasicText
                         line.next();
                         let _ = part.step_octave(direction); // SETPTM ignores carry.
                     }
+                    let target_pos = line.column();
                     let target = pitch(part.octave, part.shifts[0].wrapping_add(part.shifts[1]) as i8,
                                        line.next().ok_or(pos)?, &mut line).ok_or(pos)?;
+                    part.require(target & 15 <= 11, Range::Pitch, line, target_pos)?;
                     if !line.consume(b'}') { return Err(pos) }
                     let delta = slide_vector(tone, target, ticks, part.ssg(), &mut song.slide_frequency);
                     output.data[field..field + 2].copy_from_slice(&delta.to_le_bytes());
@@ -881,6 +980,7 @@ fn line_notes<'a>(macros: &MacroTable<'a>, return_line: u16, mut line: BasicText
                 }
             }
         }
+        part.check_output(command_start, output.pos, line, pos)?;
         tied = false;
         last_rest = 0;
     }
@@ -1023,11 +1123,23 @@ impl Default for CompileInfo {
 
 #[cfg(test)]
 pub fn compile(source: &[u8], dest: &mut [u8], used_voice_zero: &mut bool, bank: &[u8; 8192]) -> Result<usize, Location> {
-    compile_info(source, dest, used_voice_zero, bank, &mut CompileInfo::default())
+    compile_info(source, dest, used_voice_zero, bank, &mut CompileInfo::default(), false, &mut -1)
 }
 
 pub fn compile_info(source: &[u8], dest: &mut [u8], used_voice_zero: &mut bool, bank: &[u8; 8192],
-                    info: &mut CompileInfo) -> Result<usize, Location> {
+                    info: &mut CompileInfo, checked: bool, diagnostic: &mut i32) -> Result<usize, Location> {
+    let mut locate = None;
+    let result = compile_pass(source, dest, used_voice_zero, bank, info, checked, diagnostic, &mut locate);
+    if locate.is_some() {
+        // Resolve the failing DATA instruction back to its macro/source position
+        // only on failure; successful songs need no per-byte location table.
+        return compile_pass(source, dest, used_voice_zero, bank, info, checked, diagnostic, &mut locate);
+    }
+    result
+}
+
+fn compile_pass(source: &[u8], dest: &mut [u8], used_voice_zero: &mut bool, bank: &[u8; 8192],
+                info: &mut CompileInfo, checked: bool, diagnostic: &mut i32, locate: &mut Option<(usize, Range)>) -> Result<usize, Location> {
     if source.is_empty() { return Err((1, 1)) }
     let capacity = (1, 1);
     let capacity_bytes = dest.len().min(u16::MAX as usize);
@@ -1039,9 +1151,11 @@ pub fn compile_info(source: &[u8], dest: &mut [u8], used_voice_zero: &mut bool, 
     for channel in 0..CHANNELS {
         song.lfo[0] = 1;
         let mut part = Part {
+            checked, failure: None, has_fm_reverb: false, pending_length: None, locate: *locate,
             repeats: [Repeat::default(); 16], depth: 0,
             channel, key_on: 0, basic_line: 0, total_ticks: 0, clock: 128, count: 24, octave: 5, volume_offset: 0, shifts: [0; 2],
         };
+        let start = out.pos;
         out.offset(MU_TOP + 1 + channel * 4, MU_TOP);
         let mut lines = Lines::new(source);
         while let Some(mut line) = lines.next() {
@@ -1055,7 +1169,8 @@ pub fn compile_info(source: &[u8], dest: &mut [u8], used_voice_zero: &mut bool, 
             let end = loop {
                 if line.text.any(|byte| byte == b' ') {
                     break line_notes(&macros, return_line, line.text, &mut out, &mut part, &mut song)
-                        .map_err(|byte| (line.physical, (line.column + byte) as u32))?;
+                        .map_err(|byte| part.error_location(source, diagnostic,
+                                  (line.physical, (line.column + byte) as u32)))?;
                 }
                 let location = (line.physical, (line.column + line.text.at.min(line.text.raw.len())) as u32);
                 line = lines.next().ok_or(location)?;
@@ -1063,7 +1178,7 @@ pub fn compile_info(source: &[u8], dest: &mut [u8], used_voice_zero: &mut bool, 
                     let rest = &line.header[at + 1..];
                     let len = rest.iter().position(|&b| b == 0).unwrap_or(rest.len());
                     let end = line_notes(&macros, return_line, BasicText { raw: &rest[..len], at: 0, header: true }, &mut out, &mut part, &mut song)
-                        .map_err(|_| location)?;
+                        .map_err(|_| part.error_location(source, diagnostic, location))?;
                     lines.resume(source, line.address + at + 2 + len);
                     if lines.rest.is_some() && lines.address <= part_address { return Err(location) }
                     break end;
@@ -1071,10 +1186,23 @@ pub fn compile_info(source: &[u8], dest: &mut [u8], used_voice_zero: &mut bool, 
             };
             if end == LineEnd::Part { break }
         }
+        part.finish_length().map_err(|_| part.error_location(source, diagnostic, (lines.physical, 1)))?;
         if part.depth != 0 { return Err((lines.physical, 1)) }
         if part.total_ticks == 0 {
             let field = MU_TOP + 3 + channel * 4;
             out.data[field..field + 2].fill(0);
+        }
+        if part.checked && part.has_fm_reverb {
+            let field = MU_TOP + 3 + channel * 4;
+            let offset = u16::from_le_bytes([out.data[field], out.data[field + 1]]);
+            let restart = (offset != 0).then(|| usize::from(offset) + MU_TOP - start);
+            if let Some(bad) = super::reverb::invalid(&out.data[start..out.pos], restart) {
+                *locate = Some(match bad {
+                    super::reverb::Error::Index(byte) => (start + byte, Range::Reverb),
+                    super::reverb::Error::Instruction(byte) => (start + byte, Range::Instruction),
+                });
+                return Err((lines.physical, 1));
+            }
         }
         out.emit(&[0]).ok_or(capacity)?;
     }

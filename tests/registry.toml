@@ -2862,15 +2862,16 @@ ppc_seconds = { powermac = 12 }
 spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "クレート、ABI とビルド" }
 subsystem = "sound"
 level = "L1"
-sources = ["lib/mucom88", "userland/cmds/mucom", "tests/support/fixtures/mucom88", "sdk/rust/i686-os32-none.json", "sdk/rust/powerpc-os32-none.json", "rust-toolchain.toml", "tools/check_isa386.py"]
+sources = ["lib/mucom88", "userland/cmds/mucom", "tests/support/fixtures/mucom88", "sdk/include/os32", "sdk/rust/i686-os32-none.json", "sdk/rust/powerpc-os32-none.json", "rust-toolchain.toml", "tools/check_isa386.py"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "両 CPU の最終 ELF に未解決参照がなく、イベントのサイズ・整列・全欄位置が一致し、PCM 表の配置・所有と境界を照合し、空呼出と診断が C に戻る。PC-98 は 386 整数命令のみ。両機種とも FM 音色 0 を生 DATA で受け、CLI は理由を出して断る。#voice の選択・欠落・仮ファイルを上流 DATA と照合し、メタデータの配置と MUB8 全体を検査する"
+expect = "両 CPU の最終 ELF に未解決参照がなく、イベントのサイズ・整列・全欄位置が一致し、PCM 表の配置・所有と境界を照合し、空呼出と診断が C に戻る。PC-98 は 386 整数命令のみ。両機種とも FM 音色 0 を生 DATA で受け、CLI は理由を出して断る。#voice の選択・欠落・仮ファイルを上流 DATA と照合し、メタデータの配置と MUB8 全体を検査する。両 CPU で compile の main からファイル名・行・桁・パート・許容範囲の診断を照合する"
 limits = "qemu-user 上のリンク試験。曲の互換性と OS 上での再生は後段"
 gates = ["push", "main"]
 mutations = [
  { id = "pcm_table_layout", config = "powermac", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "pub start: u16,\n    pub end: u16,", new = "pub end: u16,\n    pub start: u16,", fail = "event layout mismatch" },
+ { id = "range_part", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "char part = 'A' + code % 16;", new = "char part = 'A';", fail = "exit status 16" },
  { id = "use_distribution_bank_at_reset", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "uint8_t *bank = mucom_voice17;", new = "uint8_t *bank = NULL;", fail = "exit status 9" },
  { id = "skip_cli_voice", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = 'diag, "voice.dat");', new = 'diag, NULL);', fail = "exit status 8" },
  { id = "missing_tag_forgets_preload", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "return selected;", new = "return NULL;", fail = "exit status 8" },
@@ -2902,6 +2903,35 @@ mutations = [
  { id = "table_origin", config = "local", when = "after_build", replace = "tests/sound/mucom88_reference.py", old = "0xBECA, 28", new = "0xBECB, 28", fail = "fm_volume differs from bin_music" },
  { id = "note_pitch", config = "local", when = "after_build", replace = "tests/support/fixtures/mucom88/reference/note.muc", old = "A c", new = "A d", fail = "note.muc differs from capture" },
  { id = "register_value", config = "local", when = "after_build", replace = "tests/support/fixtures/mucom88/reference/note.csv", old = "0,0,34,0", new = "0,0,34,1", fail = "note.csv differs from capture" }]
+
+[[check]]
+id = "mucom88_ranges"
+spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "コンパイル時の互換範囲（U44）" }
+subsystem = "sound"
+level = "L1"
+sources = ["lib/mucom88", "userland/cmds/mucom", "tests/support/fixtures/mucom88", "tests/sound/mucom88_compiler.py", "sdk/include/os32", "rust-toolchain.toml"]
+environment = "linux-cross"
+arch = { host = ["local"] }
+needs = []
+expect = "固定1.7の保証内境界の保存 MUB8 全バイトが一致する。保証外ではコマンドが元の行・バイト桁・パート・範囲を stderr に出し、既存の保存先を保持する"
+limits = "ホストで実コマンドのファイル入口を使う。両 CPU の stderr 文言は mucom88_abi。外部 MUB の演奏・ゲスト起動は範囲外"
+gates = ["push", "main"]
+mutations = [
+ { id = "ssg_voice", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "(0..=15).contains(&voice)", new = "(0..=16).contains(&voice)", fail = "range diagnostic differs 'D @16c'" },
+ { id = "rhythm_instrument", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "value & 15 <= 5", new = "value & 15 <= 6", fail = "p54c" },
+ { id = "fm_slot", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "(1..=254).contains(&voice)", new = "(1..=255).contains(&voice)", fail = "range diagnostic differs 'A @255c'" },
+ { id = "fm_slot_count", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "song.voices.contains(&id) || song.voices.contains(&0)", new = "true", fail = "range diagnostic differs 'A @1c@2c" },
+ { id = "pitch_table", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "tone & 15 <= 11", new = "tone & 15 <= 12", fail = "range diagnostic differs 'A o1K128c'" },
+ { id = "slide_target", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "target & 15 <= 11", new = "true", fail = "range diagnostic differs 'A o1{cc-}'" },
+ { id = "fm_reverb", config = "local", when = "after_build", replace = "lib/mucom88/src/reverb.rs", old = "width: 2 * 28 - 1", new = "width: 2 * 28", fail = "range diagnostic differs 'A v15q3R37c16r'" },
+ { id = "repeated_volume", config = "local", when = "after_build", replace = "lib/mucom88/src/reverb.rs", old = ".times(n - 1).then(prefix)", new = ".times(0).then(prefix)", fail = "range diagnostic differs 'H v15R35[)c]2'" },
+ { id = "loop_volume", config = "local", when = "after_build", replace = "lib/mucom88/src/reverb.rs", old = "start = restart.filter(|_| saw_restart)?;", new = "start = restart.filter(|_| false)?;", fail = "range diagnostic differs 'J v15R35L)c'" },
+ { id = "mt_source", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "sub != b'T', Range::Modulation", new = "true, Range::Modulation", fail = "range diagnostic differs 'A MT1,1c'" },
+ { id = "ssg_definition", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "line.peek() != Some(b'='), Range::Envelope", new = "true, Range::Envelope", fail = "range diagnostic differs 'D @0=" },
+ { id = "early_zero", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "ticks = ticks.wrapping_add(part.key_on);", new = "ticks = ticks.wrapping_add(part.key_on); part.require(ticks != 0, Range::Duration, line, note_pos)?;", fail = "tie MUB8 differs zero_first" },
+ { id = "split_rest", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "part.checked && (ticks == 0 || ticks == 255)", new = "part.checked && ticks == 0", fail = "range diagnostic differs 'A c%255'" },
+ { id = "tempo_divisor", config = "local", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "letter != b'T' || (value != 0 && part.clock >= 4)", new = "true", fail = "range diagnostic differs 'H C3T1c'" },
+]
 
 [[check]]
 id = "mucom88_compiler"

@@ -28,12 +28,12 @@ def verify(config):
                        env=dict(os.environ, RUSTFLAGS=flags), check=True)
         elf = out / "probe"
         cli = Path("userland/cmds/mucom")
-        run(tool + "gcc", "-Os", "-I.", "-nostdlib", "-static", "-ffreestanding",
+        run(tool + "gcc", "-Os", "-Wno-attributes", "-I.", "-Isdk/include", "-Isdk/include/os32", "-DMUCOM_COMMAND", "-nostdlib", "-static", "-ffreestanding",
             *(["-march=i386"] if pc else ["-mcpu=750", "-msdata=none"]),
             "-ffunction-sections", "-Wl,--gc-sections,-e,_start,-u,mucom_abort",
             "-Wl,-u,layout,-u,MUCOM_RUST_LAYOUT,-u,info_layout,-u,MUCOM_INFO_LAYOUT,-z,noexecstack",
             "tests/support/fixtures/mucom88/probe.c", cli / "compile.c", cli / "play.c",
-            out / target / "release/libmucom88.a", "-lgcc", "-o", elf)
+            out / target / "release/libmucom88.a", "-lc", "-lgcc", "-o", elf)
         if subprocess.check_output([tool + "nm", "-u", elf]).strip():
             raise Failure("unresolved runtime")
         symbols = {line.split()[-1] for line in subprocess.check_output(

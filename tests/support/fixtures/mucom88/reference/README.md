@@ -48,3 +48,8 @@ fmrev30 と pcmLfoMod はレビューの MUC・MUB8 を ref2 の bin_music で10
 table_pitch は A・D・K の各4音をコンパイルした後、DATA の各音符の音高バイトの下位4ビットだけを順に12、13、14、15へ変更して採録した。元の MUC にこの変更は含まれない。これら4曲は ref2 と同じ採録器・開始手順で MaxCount × 2 + 4 拍まで再生した。bin_music.dat は同じ固定版の src/bin_17/bin_music.h の配列4517バイト。mucom88_reference が B000h 起点の該当範囲と移植版の表をバイト単位で照合する。配布条件は上記と同じ。
 
 U44 案 C の c_limits は同じ 1.7 と voice.dat でコンパイルし、bin_music で148拍581行を採録した。SSG @15、G p53（楽器5）、半音11、FM リバーブの添字19–27を通る。repeat_zero は反復0を516拍2141行で照合する。ssg33、ssg46、r127 はレビュー8と同じ MUB8 で、演奏時の MUCOM_INVALID を確認する。旧 table_pan・table_pitch・table_volume の表外部分は案 C の全行一致の対象から外れた。
+
+ranges.muc は U44 の上限（FM @254、SSG @15、G p53、半音11、FM R 添字27）、
+R の8ビット加算の下限、M の第5引数、反復0を組み合わせた OS32 の新規原稿。
+ranges.mub は同じ固定 SJIS 1.7 と配布用 voice.dat で採取した MUB8 全体。
+採取条件・表示・ライセンスは上記と同じ。
