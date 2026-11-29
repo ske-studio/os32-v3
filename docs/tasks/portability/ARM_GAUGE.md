@@ -1,5 +1,7 @@
 # ARM_GAUGE — ARM コンパイル計測の基準値
 
+状態: **基準値を保存。PowerPC 対応後の ARM 通過本数は未計測 (§11)**。
+
 発行: コーダー (2026-09-15、移植性準備の**順序 1**、ユーザー承認済み)。
 基点 `b32c34b`。
 
@@ -535,3 +537,21 @@ NP21/W の既定設定 (約 16MHz) で 3 回、13 本 × 7 長 × 2 ずれ × 2 
 足さないことで、移植の作業が「32 ビットの別 CPU に載せる」に閉じる。
 16 ビットを外すのは、保護モード・ページングを前提にした設計 (`docs/02_memory.md` §2-1)
 がそもそも 16 ビット機では成立しないため。
+
+## 11. PowerPC 対応後の再計測と ARM 計画 (2026-11-29、基点 `e5b0e1adf`)
+
+**ARM 通過本数は未計測**。`arm-none-eabi-gcc` 14.2.1 がある環境で §1 の Make ターゲットと Python の JSON 出力を実行した。どちらもコンパイル前に停止した。`build/config.mk` の `INC_KERNEL` などは現在の `-Isys/fs` などと旧配置の `-Ifs`・`-Igfx`・`-Iinclude` などを併記する。計測器は各ディレクトリの実在を要求するため、通過数も失敗分類も出力しない。§2 の 54/92 と §9 の 55/93 はそれぞれの基点の値である。
+
+再計測する際は、まず計測器のインクルード検査と現行ビルドの探索先を整合させ、対象集合とフラグを記録して §5 の x86 対照を取り直す。`parse_c_kernel` は x86・pc98 構成を選ぶため、母数が変わった場合は共通ソースと機種専用ソースの増減も記す。
+
+| 観点 | 基点で確認できる実装・検査 | ARM 計画への反映 |
+|---|---|---|
+| CPU と機種 | `sys/arch/` は x86・ppc、`sys/platform/` は pc98・powermac の各 2 系統。`none` はこの基点の機種ディレクトリには存在しない。 | ARM CPU と対象ボードを別々に追加する。 |
+| 依存の検査 | `include_layers` は構成ごとの直接 include、`link_layers` は最終リンクで採用された定義との依存を調べる。[層の設計 §8–10](../../design/tools/check_layers.md) | ARM 構成のソース所有者とリンク結果も両方の検査に載せる。 |
+| x86 に残る前提 | `sys/arch/x86/kernel/idt.c` は IRQ2 を VSYNC、IRQ12 を音源に割り当てる。`tss.c` は V86 入口と ESP0 の位置を共有し、`isr_stub.asm` はゲストに IRQ を反射する。一方、`sys/arch/x86/arch_cpu.h` の CR0・CR3 操作は CPU 固有。 | ARM では例外・MMU の契約を実装し、PC-98 の IRQ 割当てと V86 を引き継がない。 |
+| KAPI と exec | `sdk/gen_kapi.py` は sys_halt から `arch_kapi_wait_once()` を呼ぶコードを生成する。`sys/arch/ppc/exec_cache.c` の `arch_exec_publish` は書き込んだ命令の範囲で D キャッシュを書き戻し、I キャッシュを無効化して同期する。 | 生成器の呼出名を使い、ARM の待機、実行コード公開、ユーザーへの遷移を用意する。 |
+| エンディアンと媒体 | `sys/include/endian_le.h` がバイト列の LE アクセスを提供する。`ppc_ata_guest` には BE の PowerMac で ext2 を作成・マウントする経路がある (`tests/support/fixtures/ppc_ata/write.inc`)。 | 媒体形式の実行試験を引き継ぎ、ARM のアラインメントと DMA 可視性も別途確認する。 |
+| MMIO と装置探索 | `sys/platform/powermac/escc_tree.c` は Open Firmware の木から mac-io の assigned-addresses と子の reg を読み、シリアルの MMIO 番地を得る。 | ボード側で FDT から装置の資源を解釈する。PowerMac の OF 呼出しや固定配線は持ち込まない。 |
+| USB と ATA | OHCI の初期化・転送スケジュールは `sys/dev/usb/`、PowerMac の探索と接続は `sys/platform/powermac/usb_tree.c`・`usb_platform.c`。ATA 要求は `sys/dev/ata/`、PowerMac のレジスタアクセスは `sys/platform/powermac/platform_ide_bus.h`。 | ボードが同じコントローラを持つ場合に共通部分を使い、バスアクセス・IRQ・DMA は機種に合わせる。 |
+| newlib・浮動小数点 | `build/arch/ppc.mk` はカーネルの基本設定を 7450 soft-float、ユーザー ABI を 750 hard-float とし、`build/ppc-user.mk` がシェルの newlib ランタイムを選ぶ。[FP と newlib の設計 §2–4](../../decisions/ppc/PPC_FP_NEWLIB_DESIGN.md) | ARM の CPU 系統、ユーザー ABI、対応する newlib と FP 状態の保存方法を一緒に決める。この基点の PPC 実装・設計からは cpu_family による 7400 の切替えを確認できず、移植済みには数えない。 |
+| CI | `tests/registry.toml` の `ppc_common_compile` は共通ソースの PPC コンパイル、`ppc_boot`・`ppc_ata_guest`・`ppc_usb_lan` は PowerMac の QEMU ゲストを対象とする。 | ARM でもコンパイルと起動・装置の実行試験を別々に設ける。 |
