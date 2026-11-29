@@ -118,6 +118,7 @@ struct usb_hc {
     void *hcpriv; /* HCD-owned state, e.g. ohci_dmamem. */
     struct usb_pci_fn pci;
     u8 nports, state, has_irq, started, needs_explore;
+    u32 failed_transfers; /* Failed completions, excluding cancellation and accepted short reads. */
     u32 dead_why;
     struct usb_xfer *unsetup_list;
     u32 fault_why, stop_frame, stop_deadline_ms;

@@ -551,6 +551,7 @@ OWN_CONTRACT += sys/include/platform_module_pair.h|common
 OWN_CONTRACT += sys/include/platform_splash.h|common
 OWN_CONTRACT += sys/include/platform_sys.h|common
 OWN_CONTRACT += sys/include/platform_timer.h|common
+OWN_CONTRACT += sys/include/platform_usb_stat.h|common
 OWN_CONTRACT += sys/include/text_screen.h|common
 OWN_CONTRACT += sys/fs/serialfs/sfs_lan.h|common
 OWN_CONTRACT += sys/kern/console/console_backend.h|common

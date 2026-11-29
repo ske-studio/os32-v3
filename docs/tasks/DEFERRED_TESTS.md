@@ -50,7 +50,7 @@
 | ARCH-KAPI-SPLIT | KAPI の表と配置を機種ごとに (② [ARCH_KAPI_SPLIT_DESIGN](../decisions/ARCH_KAPI_SPLIT_DESIGN.md)) の実装 | 同上 | 同上 |
 | ES1370-PCM | QEMU の PCM の試験の装置 ES1370 ([ES1370_DESIGN](../decisions/sound/ES1370_DESIGN.md)) の実装 | 同上 | 同上 |
 | PCAT-1 | x86 の PC/AT への対応 (見積り 2026-11-24: CUI 5 段 1,370〜2,540 行、GUI 6 段 1,570〜2,940 行) | 着手はユーザーの判断待ち | ユーザーの指示で着手 |
-| USB-STAT-1 | USB の段 1E の (h) usb_stat_get | 1E の受入 (2026-11-24) の範囲外 | TASK_USB の次の段 |
+| USB-STAT-1 | 1E (h)、PC-98 のシェルで `usbstat` を確認 | U36。PowerMac 7450 は kdebug 有無とマウス抜き差しを確認済み (2026-11-29、実装報告 `stat-report.md`)。PC-98 も同じ表示と計数の変化を照合する | PC-98 の次回 OHCI 起動受入 |
 | NP21W-KEYEDGE-MERGE | NP21/W のフォークの aidebug-key-edge (b49b96a83、/api/key の scan と down) をフォークの main に取り込むか | ユーザーの判断待ち (今は非公開の pre-release の exe で pc98emu が使用) | ユーザーの判断 |
 | CI-WAIT-PPC20 | GitHub Actions の push から最後のジョブまで約 28〜32 分。PowerPC の check の 20 組が同時の runner の上限を越え開始が最大 12 分待つ | 組の数は 2026-11-24 のユーザー決定「20組に」 — 変えるならユーザーに諮る | 2026-11-25: 文書・作り直しの道具だけの変更は独立した `ppc-scope` で判定し、統合枝と main でもジョブの `if` で ppc-qemu の 20 組と ppc-compile を飛ばす。PPC が必要な変更の待ち時間は引き続き実測する |
 | USB-TICK-BUDGET-1 | Ra266 で OHCI 完了・HID 入力・挿抜と共有 IRQ 負荷時の USB slot と IRQ0 の最大時間を測る。idle 繰り越し導入（2026-11-23）後は、完了の集中・挿抜・共有 IRQ 負荷で前景の usb_service の連続 IF=0 の最大時間と HID 入力の遅れも測る | 予約 90 µs は 3 HC × 30 µs の仮定 | 実測最大に余裕を加えて予約を再設定し、1 kHz で IRQ0 最大 200 µs 以内と入力継続を確認して閉じる |

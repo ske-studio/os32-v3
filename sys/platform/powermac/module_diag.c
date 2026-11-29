@@ -10,8 +10,11 @@ struct pm_diag_slots kdebug_import_slots __attribute__((section(".data.kdebug_im
 #include "sys/kern/kdebug/input_measure.inc"
 #endif
 
+#include "sys/dev/usb/usb_stat.h"
+
 static i32 diag_call(u32 op, void *buf, u32 size)
 {
+    if (op == USB_STAT_OP) return usb_stat_read(buf, size);
 #ifdef INPUT_MEASURE_DIAG
     if (op == INPUT_MEASURE_USB || op == INPUT_MEASURE_FG1)
         return input_measure_record(op, buf, size);

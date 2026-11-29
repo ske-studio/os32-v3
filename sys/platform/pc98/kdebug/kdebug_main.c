@@ -231,8 +231,11 @@ extern int gfx_transfer_bench(void);
 #include "sys/kern/kdebug/input_measure.inc"
 #endif
 
+#include "sys/dev/usb/usb_stat.h"
+
 static i32 recovery_call(u32 op, void *buf, u32 size)
 {
+    if (op == USB_STAT_OP) return usb_stat_read(buf, size);
 #ifdef INPUT_MEASURE_DIAG
     if (op == INPUT_MEASURE_USB || op == INPUT_MEASURE_FG1)
         return input_measure_record(op, buf, size);

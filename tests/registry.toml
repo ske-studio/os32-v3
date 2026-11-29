@@ -2769,3 +2769,20 @@ gates = ["push", "main"]
 mutations = [
   { id = "ppc_fmt_skip_loop", config = "powermac", when = "after_build", replace = "sys/platform/powermac/loop_boot.c", old = "    ext2_medium_register(EXT2_MEDIUM_LOOP, &ext2_medium_loop_ops);", new = "    (void)0;", fail = "format lo0: missing Format complete." },
 ]
+
+[[check]]
+id = "usb_stat"
+spec = { path = "docs/decisions/usb/USB_DESIGN.md", section = "10. ファイルの割り当てと受入単位 (R1-24・R1-27)" }
+subsystem = "input"
+level = "L1"
+sources = ["sys/dev/usb/usb_xfer.c", "sys/dev/usb/usb_stat.h", "sys/dev/usb/usb_core.h", "sys/include/usb_stat_wire.h", "tests/support/fixtures/input_policy/usb_stat.c"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "稼働 OHCI のポート・接続・構成済み装置・接続済み HID と失敗完了数を区別して表示用に返す"
+limits = "ILP32 の共通集計。両ゲストのシェル表示と物理接続は USB-STAT-1"
+gates = ["push", "main"]
+mutations = [
+    { id = "count_detached_hid", config = "pc98", when = "after_build", replace = "sys/dev/usb/usb_stat.h", old = "d->ifs[f].attached && ", new = "1 && ", fail = "USB status snapshot" },
+    { id = "count_cancelled_transfer", config = "pc98", when = "after_build", replace = "sys/dev/usb/usb_xfer.c", old = "&& x->error != USB_X_CANCELLED)", new = ")", fail = "USB status snapshot" }
+]

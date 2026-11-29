@@ -1,4 +1,5 @@
 #include "shell.h"
+#include "../../sys/include/usb_stat_wire.h"
 #include "config.h"
 #include "../lib/snd/sndreset.h"
 #include "os32/help.h"
@@ -61,6 +62,27 @@ static int cmd_clear(int argc, char **argv)
 {
     (void)argc; (void)argv;
     g_api->tvram_clear();
+    return 0;
+}
+
+static int cmd_usbstat(int argc, char **argv)
+{
+    struct usb_stat s;
+    (void)argv;
+    if (argc != 1) {
+        g_api->kprintf(ATTR_RED, "%s", "Usage: usbstat\n");
+        return SH_STATUS_USAGE;
+    }
+    int rc = g_api->kdebug_call ? g_api->kdebug_call(USB_STAT_OP, &s, sizeof(s)) : OS32_ERR_NOSYS;
+    if (rc) {
+        if (rc == OS32_ERR_NOSYS)
+            g_api->kprintf(ATTR_RED, "%s", "usbstat: kdebug unavailable\n");
+        else
+            g_api->kprintf(ATTR_RED, "usbstat: failed (rc=%d)\n", rc);
+        return SH_STATUS_ERROR;
+    }
+    g_api->kprintf(ATTR_WHITE, "USB hosts=%u ports=%u connected=%u devices=%u hid=%u failed=%u\n",
+                   s.hosts, s.ports, s.connected, s.devices, s.hid, s.failed);
     return 0;
 }
 
@@ -256,6 +278,7 @@ static const ShellCmd base_cmds[] = {
     { "?",      cmd_help,   "[cmd]", "Alias for help" },
     { "clear",  cmd_clear,  "",      "Clear the screen" },
     { "cls",    cmd_clear,  "",      "Alias for clear" },
+    { "usbstat", cmd_usbstat, "", "Show OHCI status (kdebug)" },
     { "tick",   cmd_tick,   "",      "Show system uptime ticks" },
 #ifndef SH_BASE_MINIMAL
     { "ver",    cmd_ver,    "",      "Show OS version" },
