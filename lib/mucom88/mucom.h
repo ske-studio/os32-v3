@@ -24,6 +24,8 @@ int32_t mucom_init(void *state, uint32_t size, const uint8_t *data, uint32_t len
  * never completes. mucom_next can hang. Use CTRL+STOP to interrupt playback.
  * Resume at the state's cursor after a short batch. */
 int32_t mucom_next(void *state, uint32_t tick, struct mucom_event *rows, uint32_t cap);
+/* After draining a tick on initialized state, 1 when all parts ended without loops. */
+int32_t mucom_finished(const void *state);
 /* Precondition: same as mucom_next (mucom_init succeeded on this block, kept
  * intact). After draining the desired tick with mucom_next, call mucom_stop to
  * emit MSTOP at that tick. Same capacity and resume rules. After the first stop

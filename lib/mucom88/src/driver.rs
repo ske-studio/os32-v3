@@ -671,6 +671,10 @@ impl<'a> Driver<'a> {
         Some(())
     }
 
+    pub fn finished(&self) -> bool {
+        self.empty || self.tracks.iter().all(|t| t.loop_end && t.restart == 0)
+    }
+
     pub fn stop(&mut self) {
         if self.stopped { return; }
         self.stopped = true;

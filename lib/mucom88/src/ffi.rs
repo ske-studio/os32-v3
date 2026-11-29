@@ -86,6 +86,13 @@ pub unsafe extern "C" fn mucom_next(state: *mut u8, tick: u32, rows: *mut Event,
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn mucom_finished(state: *const u8) -> i32 {
+    let state = state.cast::<State>();
+    if state.is_null() || !state.is_aligned() { return -1; }
+    i32::from((*state).driver.finished())
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn mucom_stop(state: *mut u8, rows: *mut Event, cap: u32) -> i32 {
     drain(state, None, rows, cap)
 }

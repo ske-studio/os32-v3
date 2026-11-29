@@ -7,3 +7,203 @@ int32_t mucom_play_empty(void *state, uint32_t size)
         return result;
     return mucom_next(state, 0, NULL, 0);
 }
+
+#ifdef MUCOM_PLAYER
+#include <os32/sndl.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdio.h>
+#include <strings.h>
+
+int mucom_load_song(const char *, int, KernelAPI *, uint8_t **, uint32_t *);
+
+static uint32_t le16(const uint8_t *p)
+{
+    return p[0] | ((uint32_t)p[1] << 8);
+}
+
+static uint32_t le32(const uint8_t *p)
+{
+    return le16(p) | (le16(p + 2) << 16);
+}
+
+struct player {
+    KernelAPI *api;
+    void *state;
+    u32 chip, tick, remainder, hz, tempo, divider, mode, period, capabilities;
+    uint64_t deadline, origin;
+    int soft;
+};
+
+static int clock_us(KernelAPI *api, uint64_t *us)
+{
+    u32 lo, hi;
+    int rc;
+    do rc = api->sys_time_now(&lo, &hi); while (rc == OS32_ERR_AGAIN);
+    if (rc) return -1;
+    *us = ((uint64_t)hi << 32) | lo;
+    return 0;
+}
+
+static int send_tick(struct player *p, int stopping)
+{
+    struct mucom_event rows[64];
+    SND2_RegW writes[64];
+    for (;;) {
+        int n = stopping ? mucom_stop(p->state, rows, 64) : mucom_next(p->state, p->tick, rows, 64);
+        if (n <= 0) return n;
+        for (int i = 0; i < n; ++i) {
+            struct mucom_event r = rows[i];
+            writes[i] = (SND2_RegW){r.bank, r.reg, r.value, 0};
+            if (r.bank == 1 && r.reg == 0 && (r.value & 0x80)) {
+                puts("mucom: hardware lacks ADPCM RAM");
+                return -1;
+            }
+            if (r.bank) continue;
+            if (r.reg == 0x10 && !(r.value & 0x80) && (r.value & 63) &&
+                !(p->capabilities & SND2_CHF_RHYTHM)) {
+                puts("mucom: missing rhythm sample: /sys/share/mucom88/rhythm/2608_BD.WAV");
+                return -1;
+            }
+            switch (r.reg) {
+            case 0x26: p->tempo = r.value; break;
+            case 0x27:
+                if ((r.value & 2) && !(p->mode & 2)) {
+                    static const unsigned cycles[] = {1152, 576, 384};
+                    p->period = cycles[p->divider] * (256 - p->tempo);
+                }
+                p->mode = r.value;
+                break;
+            case 0x2d: case 0x2e: case 0x2f: p->divider = r.reg - 0x2d; break;
+            }
+        }
+        for (int i = 0; i < n;) {
+            int sent = p->soft ? sndl_frame_write(p->chip, writes+i, n-i, p->deadline)
+                               : sndl_chip_write(p->chip, writes+i, n-i, 0);
+            if (sent <= 0 || sent > n-i) return -1;
+            i += sent;
+        }
+    }
+}
+
+static int perform(struct player *p)
+{
+    int rc = -1, finished = 0;
+    if (!p->soft && clock_us(p->api, &p->origin)) goto close;
+    while (!finished) {
+        uint64_t first = 0, end = 0;
+        if (p->api->kbd_trygetchar() == 27) { rc = 0; goto close; }
+        if (p->soft) {
+            if (sndl_frame_window(p->chip, &first, &end, &p->hz)) goto close;
+        } else {
+            uint64_t now;
+            if (clock_us(p->api, &now)) goto close;
+            end = now - p->origin + 1;
+            p->hz = 1000000;
+        }
+        while (p->deadline < end) {
+            if (send_tick(p, 0)) goto close;
+            if (mucom_finished(p->state)) {
+                if (send_tick(p, 1)) goto close;
+                finished = 1;
+                end = p->deadline + 1;
+                break;
+            }
+            if (!(p->mode & 2)) {
+                p->deadline = UINT64_MAX;
+                break;
+            }
+            uint64_t scaled = (uint64_t)p->period * p->hz + p->remainder;
+            p->deadline += scaled / 7987200;
+            p->remainder = scaled % 7987200;
+            ++p->tick;
+        }
+        if (p->soft && first < end && sndl_frame_commit(p->chip, end)) goto close;
+        if (p->soft && !finished) p->api->sys_yield();
+    }
+    if (!p->soft) return sndl_chip_close(p->chip);
+    do {
+        rc = sndl_frame_close(p->chip, SND2_CLOSE_DRAIN);
+        if (rc != OS32_ERR_AGAIN) return rc;
+        if (p->api->kbd_trygetchar() == 27) { rc = 0; break; }
+        p->api->sys_yield();
+    } while (1);
+close:
+    if (p->soft) {
+        if (sndl_frame_close(p->chip, SND2_CLOSE_ABORT)) rc = -1;
+    } else {
+        if (!finished && send_tick(p, 1)) rc = -1;
+        if (sndl_chip_close(p->chip)) rc = -1;
+    }
+    return rc;
+}
+
+static int play_mub(uint8_t *m, uint32_t len, KernelAPI *api)
+{
+    if (len < 80 || memcmp(m, "MUB8", 4) || m[34] != 1 || m[35] != 2 ||
+        le32(m+40) || le16(m+32) > 1 || le16(m+36) != 11 || le16(m+38) > 32) return 1;
+    uint32_t offset = le32(m+4), size = le32(m+8);
+    if (offset < 80 || offset > len || size > len-offset || size < 52) return 1;
+    uint32_t tag = le32(m+12), tags = le32(m+16);
+    if (tags && (tag < offset+size || tag > len || tags > len-tag || m[tag+tags-1])) return 1;
+    uint32_t pcm = le32(m+20), pcm_size = le32(m+24);
+    if (pcm_size && (pcm < offset+size || pcm > len || pcm_size > len-pcm ||
+        (tags && pcm < tag+tags && tag < pcm+pcm_size))) return 1;
+    int sample = 0, composer = 0;
+    for (uint32_t i = 0; i < tags;) {
+        const uint8_t *line = m+tag+i;
+        uint32_t n = 0;
+        while (i+n < tags && line[n] && line[n] != '\r' && line[n] != '\n') ++n;
+        if (n == 21 && !memcmp(line, "#title Sample Music ", 20) &&
+            line[20] >= '1' && line[20] <= '3') sample = line[20];
+        if (n == 22 && !memcmp(line, "#composer Yuzo Koshiro", 22)) composer = 1;
+        if (n >= 7 && !memcmp(line, "#driver", 7) &&
+            (n != 15 || memcmp(line, "#driver mucom88", 15))) {
+            puts("mucom: unsupported driver");
+            return 1;
+        }
+        i += n+1;
+    }
+    if (sample && composer) printf("sampl%c.muc / Copyright(C) by Yuzo Koshiro\n", sample);
+    const uint8_t *top = m+offset+5;
+    for (unsigned ch = 0; ch < 11; ++ch) {
+        unsigned pos = le16(top+1+4*ch);
+        if (pos >= size-5) return 1;
+        if (top[pos] && ch == 10) { puts("mucom: hardware lacks ADPCM RAM"); return 1; }
+    }
+    int rhythm = top[le16(top+25)] != 0;
+    struct player p = {.api = api};
+    p.state = malloc(mucom_state_size());
+    int rc = 1;
+    if (!p.state || mucom_init(p.state, mucom_state_size(), m+offset, size)) goto done;
+    SNDL_ChipReq req = {.size=sizeof(req), .chip=SND2_CHIP_OPNA, .fm_ch=6,
+                        .ssg_ch=3, .banks=2, .pol={SNDL_POL_SOFT,SNDL_POL_FAIL,SNDL_POL_END}};
+    req.need = SND2_CHF_TIMER | (rhythm ? SND2_CHF_RHYTHM : 0);
+    SNDL_ChipGot got = {0};
+    if (sndl_init(api) || sndl_chip_open(&req, &p.chip, &got)) {
+        puts(rhythm ? "mucom: missing rhythm sample: /sys/share/mucom88/rhythm/2608_BD.WAV"
+                    : "mucom: sound component unavailable");
+        goto done;
+    }
+    p.capabilities = got.flags;
+    p.soft = got.backend == SNDL_SOFT;
+    rc = perform(&p) != 0;
+done:
+    free(p.state);
+    return rc;
+}
+
+int main(int argc, char **argv, KernelAPI *api)
+{
+    if (argc != 2) return 1;
+    const char *ext = strrchr(argv[1], '.');
+    if (!ext || (strcasecmp(ext, ".muc") && strcasecmp(ext, ".mub"))) return 1;
+    uint8_t *song;
+    uint32_t size;
+    if (mucom_load_song(argv[1], !strcasecmp(ext, ".mub"), api, &song, &size)) return 1;
+    int rc = play_mub(song, size, api);
+    if (rc) puts("mucom: playback failed");
+    free(song);
+    return rc;
+}
+#endif

@@ -33,3 +33,22 @@ $(MUCOM_DIR)/mucom.bin: $(MUCOM_DIR)/mucom.elf sdk/mkos32x.py
 
 .PHONY: mucom
 mucom: $(MUCOM_DIR)/mucom.bin
+
+ifeq ($(MUCOM_CPU),i686)
+$(MUCOM_DIR)/player_input.o: userland/cmds/mucom/compile.c userland/cmds/mucom/compile.h userland/cmds/mucom/voice17.dat lib/mucom88/mucom.h $(SDK_KAPI_HDR) build/mucom.mk | $(ABI_CONTRACT_ORDER)
+	@mkdir -p $(@D)
+	$(CC) $(MUCOM_CFLAGS) -ffunction-sections -DMUCOM_COMMAND -DMUCOM_PLAYER -c $< -o $@
+
+$(MUCOM_DIR)/play.o: userland/cmds/mucom/play.c lib/mucom88/mucom.h sdk/include/os32/sndl.h $(SDK_KAPI_HDR) build/mucom.mk | $(ABI_CONTRACT_ORDER)
+	@mkdir -p $(@D)
+	$(CC) $(MUCOM_CFLAGS) -ffunction-sections -DMUCOM_PLAYER -c $< -o $@
+
+$(MUCOM_DIR)/mucomplay.elf: $(MUCOM_CRT) $(MUCOM_DIR)/play.o $(MUCOM_DIR)/player_input.o $(MUCOM_LIB) $(LIBDIR)/libos32sndl.a $(SDK_TARGET_APP_LINK)
+	$(MUCOM_LINK) -o $@ $(filter %.o %.a,$^) $(MUCOM_LIBS)
+
+$(MUCOM_DIR)/mucomplay.bin: $(MUCOM_DIR)/mucomplay.elf sdk/mkos32x.py
+	$(OBJCOPY) -O binary $< $(@:.bin=.raw)
+	python3 sdk/mkos32x.py $(@:.bin=.raw) $@ --target $(SDK_TARGET) --elf $<
+
+programs: mucom $(MUCOM_DIR)/mucomplay.bin
+endif

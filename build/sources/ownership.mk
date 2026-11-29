@@ -1355,7 +1355,7 @@ OWN_FILE += tests/system/shell_switch_gate.py|開発・検査用実装|-
 OWN_CONTRACT += sys/hal/net/link_platform.h|common
 OWN_CONTRACT += sys/include/osri_view_contract.h|common
 
-# MUCOM88 stage 0 links only the registered ABI fixture.
+# MUCOM88 product commands and standalone cross-link probes.
 OWN_DIRECTORY += LICENSES/mucom88|第三者の物|-
 OWN_DIRECTORY += lib/mucom88|共通実装|-
 OWN_PLACEMENT += lib/mucom88|共通実装|文書|ビルドの定義
@@ -1364,3 +1364,5 @@ OWN_FILE += lib/mucom88/Cargo.toml|ビルドの定義|-
 OWN_FILE += lib/mucom88/Cargo.lock|ビルドの定義|-
 OWN_BUILD_ROLE += userland/cmds/mucom/compile.c|mucom88_abi standalone cross-link
 OWN_BUILD_ROLE += userland/cmds/mucom/play.c|mucom88_abi standalone cross-link
+OWN_COMPILE += userland/cmds/mucom/compile.c|pc98
+OWN_COMPILE += userland/cmds/mucom/play.c|pc98

@@ -154,3 +154,14 @@ MT の TL 変調は保証外。
 各境界を越えた場合、演奏で該当命令または FS2 の参照に達すると
 mucom_next が MUCOM_INVALID を返す。R127 のレビュー例で VM の表示処理が
 書いた60は採録の一致基準から外す。
+
+PC-98 配布データは固定上流の package から採録した。
+sampl1.muc / Copyright(C) by Yuzo Koshiro
+sampl2.muc / Copyright(C) by Yuzo Koshiro
+sampl3.muc / Copyright(C) by Yuzo Koshiro
+
+PC-98 の CUI では mucom play file.muc または mucom play file.mub で演奏し、
+Esc で停止する。段 J は FM・SSG 用。PCM バンクとソフトリズム用 WAV は別段。
+原文とこの文書は /sys/licenses/mucom88/、音色と曲は /sys/share/mucom88/ にある。
+利用者が創作した曲の権利はその作者に属する。作者の合意のない商用配布では、
+上流素材・移植コード・リンク済みの両コマンド・サンプル由来の MUB と試験列を除く。

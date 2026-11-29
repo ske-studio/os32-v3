@@ -3037,3 +3037,21 @@ mutations = [
  { id = "ignore_drain_deadline", config = "pc98", when = "after_build", replace = "userland/lib/snd/pump.c", old = "pos.time_ms - progress_ms >= 100", new = "0", fail = "drain deadline" },
  { id = "short_frame_table", config = "pc98", when = "after_build", replace = "sdk/sndl/stub.c", old = "header->nfunc <= SNDL_E_FRAME_WRITE", new = "header->nfunc < SNDL_E_FRAME_WRITE", fail = "write length" },
  { id = "silent_csm", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "s.audio.apply_csm()", new = "()", fail = "audible Timer A CSM" }]
+
+[[check]]
+id = "mucom88_player"
+spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "sndl への出口と時刻" }
+subsystem = "sound"
+level = "L1"
+sources = ["lib/mucom88", "userland/cmds/mucom", "tests/support/fixtures/mucom88", "sdk/include/os32", "rust-toolchain.toml", "userland/deploy.yaml", "build/packages.yaml"]
+environment = "linux-cross"
+arch = { host = ["local"] }
+needs = []
+expect = "sampl3 の MUC と MUB の発音フレームと列が参照に一致し、短い書込みと Esc、有限曲末の DRAIN を扱う"
+limits = "ホストの sndl 代役。PC-98 の実音と親の同期起動はゲスト受入"
+gates = ["push", "main"]
+mutations = [
+ { id = "omit_player_file", config = "local", when = "after_build", replace = "userland/deploy.yaml", old = "guest: /bin/mucomplay.bin", new = "guest: /bin/other.bin", fail = "PC-98 package contents" },
+ { id = "lose_child_status", config = "local", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "kind == EXEC_KIND_EXITED) return code;", new = "kind == EXEC_KIND_EXITED) return 0;", fail = "child result or path" },
+ { id = "tempo_before_reload", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "case 0x26: p->tempo = r.value; break;", new = "case 0x26: p->tempo = r.value; p->period = 1152 * (256 - r.value); break;", fail = "Timer B reload order" },
+ { id = "omit_timer_remainder", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "p->remainder = scaled % 7987200;", new = "p->remainder = 0;", fail = "sample register frames" }]
