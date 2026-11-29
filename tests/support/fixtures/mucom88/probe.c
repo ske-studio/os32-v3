@@ -2,6 +2,14 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <string.h>
+#include <stdlib.h>
+#include <sys/stat.h>
+#undef st_atime
+#undef st_mtime
+#undef st_ctime
+#include "os32api.h"
+
+int main(int, char **, KernelAPI *);
 #define OFFSET(field) offsetof(struct mucom_event, field)
 __attribute__((section(".mucom_c"), used))
 const uint8_t layout[] = {sizeof(struct mucom_event), _Alignof(struct mucom_event),
@@ -23,10 +31,44 @@ static void diagnostic(int32_t code, uint32_t line, uint32_t byte)
     diagnosed = code == MUCOM_INVALID && line == 1 && byte == 1;
 }
 
+static const uint8_t outside[] = "A c\r\n10'E  @16c\r\n";
+static char cli_error[128];
+static size_t cli_used;
+static int running_cli;
+
+// One command invocation without PCM. Its three allocations live until exit.
+static _Alignas(16) uint8_t heap[68 * 1024];
+static size_t allocated;
+void *malloc(size_t size)
+{
+    size_t start = (allocated + 15) & ~(size_t)15;
+    if (size > sizeof(heap) - start)
+        return NULL;
+    allocated = start + size;
+    return heap + start;
+}
+void free(void *p) { (void)p; }
+void *realloc(void *p, size_t size) { (void)p; (void)size; return NULL; }
+
+int fstat(int fd, struct stat *st)
+{
+    if (fd != 5)
+        return -1;
+    st->st_size = sizeof(outside) - 1;
+    return 0;
+}
+
 static unsigned voice_errors;
 __typeof__(write(2, NULL, 0)) write(int fd, const void *buf, size_t len)
 {
     static const char expected[] = "mucom: FM voice @0 cannot be used.\n";
+    if (running_cli) {
+        if (fd != 2 || len >= sizeof(cli_error) - cli_used)
+            return -1;
+        memcpy(cli_error + cli_used, buf, len);
+        cli_used += len;
+        return len;
+    }
     const char *message = buf;
     if (fd != 2 || len != sizeof(expected) - 1)
         return -1;
@@ -57,6 +99,8 @@ int open(const char *path, int flags, ...)
 {
     (void)flags;
     position = 0;
+    if (running_cli && same_path(path, "score.muc"))
+        return 5;
     if (same_path(path, "voice.dat"))
         return default_missing ? -1 : 3;
     if (tagged && same_path(path, "named.dat"))
@@ -69,6 +113,13 @@ int open(const char *path, int flags, ...)
 __typeof__(read(0, NULL, 0)) read(int fd, void *buffer, size_t len)
 {
     unsigned count = len > 31 ? 31 : len;
+    if (fd == 5) {
+        if (count > sizeof(outside) - 1 - position)
+            count = sizeof(outside) - 1 - position;
+        memcpy(buffer, outside + position, count);
+        position += count;
+        return count;
+    }
     if (count > bank_size - position) count = bank_size - position;
     memcpy(buffer, fixture_bank + position, count);
     if (fd == 4 && position <= 33 && 33 < position + count)
@@ -212,5 +263,10 @@ void _start(void)
             _exit(5);
     if (mucom_stop(state, NULL, 0) != 0)
         _exit(6);
+    running_cli = 1;
+    char *args[] = {"mucom", "compile", "score.muc", "-o", "score.mub"};
+    if (main(5, args, NULL) != 1 ||
+        strcmp(cli_error, "mucom: score.muc:2:7: part E: SSG voice must be 0..15\n"))
+        _exit(16);
     _exit(0);
 }

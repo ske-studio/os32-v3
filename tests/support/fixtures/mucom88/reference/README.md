@@ -38,3 +38,9 @@ inner_l は `A [cLd]2`、nested_l は `A [c[Ld]2e]2`、end_l は `A cL`。同じ
 採録は bin_music を B000h にロードし、WKGET（B=1～11）、MSTART（A=0）、REDOF（A7BCh）の順で開始した。旧 music2 列との差は各曲とも先頭の消音10行のみ。
 
 large は `A [[p3]200]200c` の160拍40,384行。第1拍の定位40,000回と直後のキーオンを含む。double は `A [c/Lp3]2` の160拍418行。
+
+
+ranges.muc は U44 の上限（FM @254、SSG @15、G p53、半音11、FM R 添字27）、
+R の8ビット加算の下限、M の第5引数、反復0を組み合わせた OS32 の新規原稿。
+ranges.mub は同じ固定 SJIS 1.7 と配布用 voice.dat で採取した MUB8 全体。
+採取条件・表示・ライセンスは上記と同じ。

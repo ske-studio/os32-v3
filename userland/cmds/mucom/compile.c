@@ -123,9 +123,6 @@ static int32_t compile_buffer(const uint8_t *src, uint32_t len, const char *voic
                                       &info, tags, tag_cap);
     if (size < 0)
         return size;
-    for (unsigned i = 0; i < info.voice_count; ++i)
-        if (info.voices[i] == 1)
-            return bad_voice();
     uint32_t tag_offset = header + (uint32_t)size;
     if (cap > INT32_MAX) cap = INT32_MAX;
     if (info.tag_size > cap - tag_offset)
@@ -183,6 +180,51 @@ int32_t mucom_compile_mub(const uint8_t *src, uint32_t len, const char *voice_fi
 #undef st_ctime
 #include "os32api.h"
 
+/* The existing callback carries (reason * 16 + zero-based part, line, byte).
+ * Syntax and capacity failures retain the original negative code. */
+static const char *diagnostic_file;
+static int reported;
+
+static void write_column(uint32_t number)
+{
+    char buf[11];
+    unsigned at = sizeof(buf);
+    do {
+        buf[--at] = '0' + number % 10;
+        number /= 10;
+    } while (number);
+    buf[--at] = ':';
+    write(2, buf + at, sizeof(buf) - at);
+}
+
+static void report_compile(int32_t code, uint32_t line, uint32_t byte)
+{
+    static const char *const reasons[] = {
+        NULL, "SSG voice must be 0..15", "rhythm pan instrument must be 0..5",
+        "FM voice must resolve to 1..254", "transposed semitone must be 0..11",
+        "FM reverb index must be 0..27", "use M, MF, MW, MC, ML or MD",
+        "use SSG @0..15 without an envelope definition", "note length must encode in 1..127 tick segments (single note 1..254)",
+        "song supports at most 32 FM voices", "T requires tempo 1..255 and clock 4..255",
+        "FM instructions and repeat targets must fit within the part"
+    };
+    write(2, "mucom: ", 7);
+    write(2, diagnostic_file, strlen(diagnostic_file));
+    write_column(line);
+    write_column(byte);
+    unsigned reason = (unsigned)code / 16;
+    const char *message = "invalid MML or DATA too large";
+    if (reason && reason < sizeof(reasons) / sizeof(reasons[0])) {
+        char part = 'A' + code % 16;
+        write(2, ": part ", 7);
+        write(2, &part, 1);
+        message = reasons[reason];
+    }
+    write(2, ": ", 2);
+    write(2, message, strlen(message));
+    write(2, "\n", 1);
+    reported = 1;
+}
+
 static uint8_t *reserve_pcm(uint8_t *out, uint32_t offset, int fd, uint32_t *cap)
 {
     struct stat st;
@@ -210,6 +252,8 @@ int main(int argc, char **argv, KernelAPI *api)
         write(2, usage, sizeof(usage) - 1);
         return 1;
     }
+    reported = 0;
+    diagnostic_file = argv[2];
     struct stat st;
     int fd = open(argv[2], O_RDONLY);
     if (fd < 0) return 1;
@@ -236,7 +280,7 @@ int main(int argc, char **argv, KernelAPI *api)
         if (api->sys_chdir(directory)) goto done;
     }
     int32_t size = compile_buffer(source, len, "voice.dat", tags, tag_cap,
-                                  &out, cap, NULL, reserve_pcm);
+                                  &out, cap, report_compile, reserve_pcm);
     if (slash && api->sys_chdir(saved)) goto done;
     if (size < 0) goto done;
     fd = open(argv[4], O_WRONLY | O_CREAT | O_TRUNC, 0666);
@@ -250,7 +294,7 @@ done:
     free(out);
     free(tags);
     free(source);
-    if (rc) {
+    if (rc && !reported) {
         static const char error[] = "mucom: compile or save failed\n";
         write(2, error, sizeof(error) - 1);
     }

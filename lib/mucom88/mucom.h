@@ -30,8 +30,10 @@ int32_t mucom_next(void *state, uint32_t tick, struct mucom_event *rows, uint32_
  * call use only mucom_stop until it returns zero; after it returns zero, do not
  * call mucom_next again until mucom_init succeeds on the block. */
 int32_t mucom_stop(void *state, struct mucom_event *rows, uint32_t cap);
-/* Stage 0 reports empty/unsupported input to the C diagnostic sink.
- * Locations are 1-based CP932 line and byte. */
+/* Locations are 1-based physical line and CP932 byte. Container compilation
+ * reports an OS32 range error as reason * 16 + part (A=0 through K=10).
+ * Other failures retain MUCOM_INVALID. The function result is MUCOM_INVALID
+ * for both kinds of failure. */
 typedef void (*mucom_diag)(int32_t code, uint32_t line, uint32_t byte);
 int32_t mucom_compile(const uint8_t *src, uint32_t len, uint8_t *out,
                       uint32_t cap, mucom_diag diagnostic);
