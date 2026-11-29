@@ -150,8 +150,8 @@ $(SH_PC98PT_OBJ): sys/fs/pc98pt.c sys/fs/pc98pt.h | $(ABI_CONTRACT_ORDER)
 # Makefile 読み込み時の 1 度しか評価されないので、新しく足した .inc が
 # 同じ make の中で見落とされない保証をここに置く (userland/system/*.elf の
 # install_recover.inc / hsync_protect.inc と同じ書き方)。
-userland/shell/main.o:    userland/shell/sh_exec.inc
-$(SH_OBJDIR)/main.o:      userland/shell/sh_exec.inc
+userland/shell/main.o:    userland/shell/sh_exec.inc userland/shell/sh_policy.inc userland/lib/input/libos32input_policy.h
+$(SH_OBJDIR)/main.o:      userland/shell/sh_exec.inc userland/shell/sh_policy.inc userland/lib/input/libos32input_policy.h
 
 userland/sh.elf: sdk/link/app.ld $(CRT0_OBJ) $(SH_OBJ) $(SH_PCI_DECODE_OBJ) $(SH_PC98PT_OBJ) $(FILER_DRAW_OBJ)
 	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) $(SH_OBJ) $(SH_PCI_DECODE_OBJ) $(SH_PC98PT_OBJ) $(LGRP_BEG) $(FILER_DRAW_OBJ) -los32save $(LGRP_END) -lc -lgcc
@@ -468,6 +468,10 @@ userland/cmds/%.elf: userland/cmds/%.c sdk/link/app.ld $(CRT0_OBJ) | $(ABI_CONTR
 	$(CC) $(PROGRAM_FLAGS) -MT $@ -c $< -o userland/cmds/$*.o
 	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/cmds/$*.o -lc -lgcc
 
+userland/cmds/v86.elf: userland/cmds/v86.c sdk/link/app.ld $(CRT0_OBJ) $(LIBDIR)/libos32sndl.a | $(ABI_CONTRACT_ORDER)
+	$(CC) $(PROGRAM_FLAGS) -MT $@ -c $< -o userland/cmds/v86.o
+	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/cmds/v86.o $(LIBDIR)/libos32sndl.a -lc -lgcc
+
 # cfg — 設定レジストリの CUI (libos32cfg を静的リンク、票 S2-C)。既定の
 # cmds/%.elf パターンはライブラリを引けないので明示規則。
 userland/cmds/cfg.o: userland/cmds/cfg.c userland/lib/cfg/libos32cfg.h | $(ABI_CONTRACT_ORDER)
@@ -739,7 +743,11 @@ FORCE:
 # programs: に足し忘れたターゲットは make all でビルドされないまま
 # tools/deploy.yaml が古いバイナリを NHD に残す (deploy.yaml 冒頭の警告を参照)。
 # プログラムを追加したらこの一覧にも必ず足すこと。
-programs_base: $(CRT0_OBJ) $(BASE_PROGRAMS_BIN) $(BUILD_OUT)/int80.img
+programs_base: $(CRT0_OBJ) $(BASE_PROGRAMS_BIN) $(BUILD_OUT)/int80.img $(BUILD_OUT)/fmtone.img
+
+$(BUILD_OUT)/fmtone.img: userland/diag/soft86_tone.asm
+	@mkdir -p $(@D)
+	$(AS) -f bin $< -o $@
 
 $(BUILD_OUT)/int80.img: tools/gen_v86_int80.py
 	python3 $< --out $@

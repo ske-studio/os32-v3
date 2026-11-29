@@ -625,3 +625,4 @@ PowerMac 製品構成の include・link・弱シンボル違反は各 0 件。�
 | ID | 何を | 確かめ方 | 延期理由 | 担当 | 解除条件 |
 |---|---|---|---|---|---|
 | LAYERS-PPC-PRODUCT | include_layers・link_layers の powermac 製品構成（push・main の正常対照と変異）。**DEFERRED での登録は本線 PM の決定 (2026-11-28)** — 製品構成は今まで登録外で、登録して違反を見えるようにした | 両検査を powermac で変異込みで実行 | 共通シェルから wire ヘッダへの R3 が10辺。リンクは SQLite 部分リンクの由来確認後、カーネル・シェル・インストーラで層を越す参照と弱シンボルの契約が未解決 | 本線・PowerPC の PM | 本線の共通シェルの R3 10 辺の修正が main に入り、[PowerMac 製品構成のリンク境界](../../decisions/ppc/PPC_PRODUCT_LINK_LAYERS_DESIGN.md) の段が完了して製品構成の include_layers・link_layers の DEFERRED を両方解除したとき |
+- SND-EAR-1130 (2026-11-29 完了)。ユーザーが耳で確認。本線の NP21/W (rev108β1、窓 2): fmtone は途切れなし、sndl_test soft の伸び縮みは clk_mult=204 で出て 100 で消えた (U33 追記で常用を 100 に)。実機 Ra266 (2967c0c、ノートの観測ページで遠隔): fmtone・sndl_test soft の FM が 2 回とも同じように鳴った、sndl_test soft と wave 30 秒は underrun 0・PASS。rev105 との聴き比べはユーザーの判断で省いた。証跡はノートの ~/os32-tmp/evidence/2026-11-29/sound-2967c0c/。

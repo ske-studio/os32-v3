@@ -365,20 +365,16 @@ static int run_cmd_internal(int argc, char **argv) {
         return SH_STATUS_OK;
     }
 
-    /* 0. .bat/.sh 拡張子 → 暗黙的に source として実行 */
+    char *source_args[] = {"source", argv[0], NULL};
     if (has_ext(argv[0], ".bat") || has_ext(argv[0], ".sh")) {
-        /* 内側が断って打ち切ったら、呼んだ側のスクリプトも打ち切る
-         * (cmd_source と同じ扱い。票 TASK_SH_TRUNCATION §2-1) */
-        int sr = script_source_file(argv[0]);
-        if (sr == SCRIPT_ERR_REFUSED) { sh_refuse_mark(); return SH_STATUS_USAGE; }
-        if (sr < 0) return SH_STATUS_USAGE;
-        return sr;
+        argc = 2;
+        argv = source_args;
     }
 
     /* 1. 内部コマンドの検索 */
     for (j = 0; j < g_cmd_count; j++) {
         if (str_eq(argv[0], g_cmds[j].name)) {
-            return g_cmds[j].handler(argc, argv);
+            return sh_run_builtin(g_cmds[j].handler, argc, argv);
         }
     }
 

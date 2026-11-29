@@ -485,6 +485,7 @@ expect = "両ベースの判定、開放バスと A460h の識別 ID の整合�
 limits = "ポート模型。実機配線とゲスト演奏は S4"
 gates = ["push", "main"]
 mutations = [
+ { id = "keep_pcm86_running", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/opn_chip.c", old = "outp(chip->fifo_port, 0)", new = "(void)chip->fifo_port", fail = "FM keys or FIFO active" },
  { id = "cache_diag_index", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/fm_module.c", old = "rc = snd2_chip_read(handle, 0, 2, SSG_REG_MIXER);", new = "static int known; rc = known ? 0 : snd2_chip_read(handle, 0, 2, SSG_REG_MIXER); if (rc >= 0) known = 1;", fail = "fresh mixer selection" },
  { id = "unknown_index_select", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/fm_module.c", old = "if (rc >= 0) {", new = "if (1) {", fail = "unknown basic index" },
  { id = "restore_wrong_index", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/fm_module.c", old = "snd2_chip_diag_close(handle, SSG_REG_MIXER)", new = "snd2_chip_diag_close(handle, 0x0e)", fail = "restore basic index" },
@@ -530,14 +531,44 @@ id = "irq12_delivery"
 spec = { path = "docs/design/kernel/irq/irq.md", section = "初段の段と受入" }
 subsystem = "sound"
 level = "L2"
-sources = ["sys/dev/sound/fm", "sys/arch/x86/kernel/isr_stub.asm", "sys/kern/irq", "sys/platform/pc98", "tests/support/fixtures/irq12_delivery", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/fm_probe/io.h", "tools/ops/kernel_includes.py", "tools/gen_sqlite_imports.py", "tools/prototypes/fm_imports.def", "tools/module_schema.py", "tools/gen_kdebug_imports.py"]
+sources = ["sys/dev/sound/fm", "sys/kern/mm/paging_lowmap.inc", "sys/hal/sound/snd2_fmq.c", "sys/arch/x86/kernel/isr_stub.asm", "sys/kern/irq", "sys/platform/pc98", "tests/support/fixtures/irq12_delivery", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/fm_probe/io.h", "tools/ops/kernel_includes.py", "tools/gen_sqlite_imports.py", "tools/prototypes/fm_imports.def", "userland/cmds/v86.c", "userland/lib/snd/sndreset.h", "sdk/include/os32", "tools/module_schema.py", "tools/gen_kdebug_imports.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "両ベース ABSENT 時の共有配送・解除・物理 EOI と反射抑止、IRQ2・13・PCI 登録維持"
+expect = "IRQ12 の共有配送と従来の IRQ 線、SOFT の文脈・入力・発音列・再実行を確認"
 limits = "実スタブ本体を実行。特権命令・ゲストフレーム・PIC は模型"
 gates = ["push", "main"]
 mutations = [
+ { id = "stop_on_reset_error", config = "pc98", when = "after_build", replace = "userland/lib/snd/sndreset.h", old = "if (rc && !first_error) first_error = rc;", new = "if (rc) return rc;", fail = "FM reset after PCM open error" },
+ { id = "skip_pcm_reset", config = "pc98", when = "after_build", replace = "userland/lib/snd/sndreset.h", old = "if (info.kind == SND2_KIND_PCM_OUT)", new = "if (0)", fail = "PCM-only reset" },
+ { id = "unbounded_irq0", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = " && v86_session.delivered < 10", new = " && 1", fail = "bounded IRQ0 backlog" },
+ { id = "ignore_poll_fault", config = "pc98", when = "after_build", replace = "userland/cmds/v86.c", old = "if (ex.reason == V86S_END || ex.reason == V86S_FAULT) {", new = "if (ex.reason == V86S_END) {", fail = "poll timeout result" },
+ { id = "lose_exit_on_close", config = "pc98", when = "after_build", replace = "userland/cmds/v86.c", old = "if (result > 0) reason = result;", new = "reason = result;", fail = "reset after close error" },
+ { id = "reset_after_hlt", config = "pc98", when = "after_build", replace = "userland/cmds/v86.c", old = "if (reason == 4 || reason == 5)", new = "if (reason == 1 || reason == 4 || reason == 5)", fail = "HLT reset count" },
+ { id = "skip_stop_reset", config = "pc98", when = "after_build", replace = "userland/cmds/v86.c", old = "reason == 4 || reason == 5", new = "reason == 4", fail = "CTRL+STOP reset count" },
+ { id = "fatal_prime_again", config = "pc98", when = "after_build", replace = "userland/cmds/v86.c", old = "if (rc == OS32_ERR_AGAIN || (retrying && !rc)) {", new = "if (0) {", fail = "final drain" },
+ { id = "run_during_poll", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "else if (in->slice_ms) {", new = "else {", fail = "refill poll entered DOS" },
+ { id = "skip_guest_prime", config = "pc98", when = "after_build", replace = "userland/cmds/v86.c", old = "rc = sndl_prime_slice();", new = "rc = 0;", fail = "pre-run reserve" },
+ { id = "skip_intermediate_timer", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "tick_count - v86_session.soft_jiffy > v86_session.ticks &&", new = "0 &&", fail = "host elapsed IRQ0 rate" },
+ { id = "freeze_foreground_clock", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "v86_session.ticks < elapsed &&", new = "0 &&", fail = "host elapsed IRQ0 rate" },
+ { id = "reset_slice_ticks", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "if (!slice_context) v86_session.ticks = 0;", new = "v86_session.ticks = 0;", fail = "host elapsed IRQ0 rate" },
+ { id = "skip_vsync_exit", config = "pc98", when = "after_build", replace = "sys/arch/x86/kernel/isr_stub.asm", old = "%if %1 == 2 || %1 == 12", new = "%if %1 == 12", fail = "pending timer returned to DOS" },
+ { id = "skip_sound_exit", config = "pc98", when = "after_build", replace = "sys/arch/x86/kernel/isr_stub.asm", old = "%if %1 == 2 || %1 == 12", new = "%if %1 == 2", fail = "pending timer returned to DOS" },
+ { id = "resume_after_refill_timeout", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "if (v86_deliver_pending(frame, 0, 1, 2, 3, 4)) goto leave;", new = "(void)v86_deliver_pending(frame, 0, 1, 2, 3, 4);", fail = "refill timeout entered DOS" },
+ { id = "skip_foreground_tick", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "slice_context && irq == 0", new = "slice_context && v86_active && irq == 0", fail = "host elapsed IRQ0 rate" },
+ { id = "reject_long_paths", config = "pc98", when = "after_build", replace = "userland/cmds/v86.c", old = "return boot_result(\"v86_boot2\", api->v86_boot2(path, second));\n    strcpy", new = "return OS32_ERR_INVAL;\n    strcpy", fail = "long primary" },
+ { id = "lose_second_path", config = "pc98", when = "after_build", replace = "userland/cmds/v86.c", old = "return boot_result(\"v86_boot2\", api->v86_boot2(path, second));\n    strcpy", new = "return api->v86_boot2(path, 0);\n    strcpy", fail = "fallback path pair" },
+ { id = "lose_pump_key", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/guest.c", old = "return v86_is_active() || v86_session.soft_input;", new = "return v86_is_active();", fail = "pump input owner" },
+ { id = "lose_pump_stop", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "if (v86_session.soft_input) v86_session.soft_stop = 1;", new = "(void)v86_session.soft_input;", fail = "pump stop retained" },
+ { id = "omit_slice_bitmap", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_mem.c", old = "kmemcpy(kernel_tss.iomap, slice_mem->iomap, TSS_IOMAP_SIZE);", new = "(void)slice_mem->iomap;", fail = "resume DOS state" },
+ { id = "omit_soft_key_off", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "return snd2_fmq_push(&soft->events,", new = "if (!value) return 1; return snd2_fmq_push(&soft->events,", fail = "key off sequence" },
+ { id = "retain_soft_sid", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "soft->sid = ++next_sid;", new = "soft->sid = 1;", fail = "soft restart" },
+ { id = "omit_stream_release", config = "pc98", when = "after_build", replace = "userland/cmds/v86.c", old = "int close_rc = sndl_chip_close(chip);", new = "int close_rc = 0;", fail = "stream release before end" },
+ { id = "physical_soft_out", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_gp_emulate.inc", old = "int rc = v86_soft_out(port, (u8)frame[V86F_EAX]);", new = "int rc = 0;", fail = "FM port fell through" },
+ { id = "resume_wrong_reg", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_entry.asm", old = "mov     ebp, [esi + V86_CTX_EBP]", new = "mov     ebp, [esi + V86_CTX_EBX]", fail = "resume register frame" },
+ { id = "skip_low_pte", config = "pc98", when = "after_build", replace = "sys/kern/mm/paging_lowmap.inc", old = "page_tables[0][i] = pte[i];", new = "(void)pte[i];", fail = "suspend page table" },
+ { id = "ignore_saved_probe", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "if (!platform_fm_irq12_released()) return 0;", new = "(void)platform_fm_irq12_released();", fail = "physical or unknown probe" },
+ { id = "slice_wrong_sp", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = ".esp = frame[ip + V86I_ESP - V86I_EIP],", new = ".esp = frame[V86F_ESP_DUMMY],", fail = "slice register frame" },
  { id = "release_on_exception", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_mem.c", old = "if (kctx_irq_depth || kctx_exc_depth) goto done;", new = "if (kctx_irq_depth) goto done;", fail = "foreground release" },
  { id = "publish_unmasked", config = "pc98", when = "after_build", replace = "sys/platform/pc98/pic.c", old = "fm_irq12_released = 1;", new = "fm_irq12_released = 1; irq_enable(12);", fail = "initial IRQ12 mask" },
  { id = "reverse", config = "pc98", when = "after_build", replace = "sys/kern/irq/irq_math.c", old = "for (i = 0; i < n; i++)", new = "for (i = n - 1; i >= 0; i--)", fail = "shared order" },
@@ -2236,7 +2267,7 @@ sources = ["sys/hal/input/input_work.c", "sys/hal/input/input_work.h", "sys/plat
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
 needs = []
-expect = "各機種の起動表から CUI の初回・fallback・再起動は LINE_EDIT+ISIG/ICANON、GUI と子は従来文脈。初回 entry の前景と登録の世代が一致し公開 delivery_set(BYTE) が成功。同期子予約の失敗で親 CR3・heap・syscall・shell lease・AV 前景を保持。正常・fault・STOP・park 回収で同世代の表を復元する"
+expect = "各機種の起動表から CUI の初回・fallback・再起動は LINE_EDIT+ISIG/ICANON、GUI と子は従来文脈。初回 entry の前景と登録の世代が一致し公開 delivery_set(BYTE) が成功。同期子予約の失敗で親 CR3・heap・syscall・shell lease・AV 前景を保持。正常・fault・STOP・park 回収で同世代の表を復元し、組込中の同期子からは親の command_gen に戻る。GUI 切替では実行中の旧 owner を回収する"
 limits = "両 CPU の実 shell loader と lease を通し arch entry を捕捉。VFS・FP・デバイスは fixture"
 gates = ["push", "main"]
 mutations = [{ id = "fdd_running", config = "pc98", when = "after_build", replace = "sys/platform/pc98/kernel_shell_fdd.inc", old = "exec_run_shell(SYS_SHELL_BIN_FDD, 1)", new = "exec_run(SYS_SHELL_BIN_FDD)", fail = "first arch entry or failed reservation" },
@@ -2249,7 +2280,10 @@ mutations = [{ id = "fdd_running", config = "pc98", when = "after_build", replac
     { id = "omit_policy_restore", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_finish.inc", old = "ikm_policy_owner_exit(id, exec_gen);", new = "(void)exec_gen;", fail = "first arch entry or failed reservation" },
     { id = "expose_reserved_owner", config = "pc98", when = "after_build", replace = "sys/input/input_context.c", old = "context_owners[owner].state == OWNER_ACTIVE &&", new = "1 &&", fail = "owner reservation visibility or recovery" },
     { id = "omit_entry_activation", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_entry_commit.inc", old = "input_context_owner_activate(id, is_shell || (!gui_session && !gui));", new = "(void)gui_session;", fail = "first arch entry or failed reservation" },
+    { id = "lose_parent_context", config = "link-sh", when = "after_build", replace = "sys/input/input_context.c", old = "        select_foreground(next);", new = "        select_foreground(next); if (next) context_owners[next].policy.context = INPUT_CONTEXT_RUNNING;", fail = "first arch entry or failed reservation" },
     { id = "omit_park_generation", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_schedule.inc", old = "exec_notify_owned(id, EXEC_KIND_ABORTED, exec_gen);", new = "exec_notify_owned(id, EXEC_KIND_ABORTED, 0);", fail = "first arch entry or failed reservation" },
+    { id = "keep_active_shell_owner", config = "pc98", when = "after_build", replace = "sys/input/input_context.c", old = "    /* Splice every live child", new = "    if (owner == APP_ID_SHELL && entry->policy.command_active) { irq_restore(irq); return -1; }\n    /* Splice every live child", fail = "first arch entry or failed reservation" },
+    { id = "lose_parent_command_gen", config = "link-sh", when = "after_build", replace = "sys/input/input_context.c", old = "        select_foreground(next);", new = "        select_foreground(next); if (next) context_owners[next].policy.command_gen = 0;", fail = "first arch entry or failed reservation" },
     { id = "restore_unstarted_shell", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_finish.inc", old = "if (id != APP_ID_SHELL) exec_restore_context(launcher_id);", new = "exec_restore_context(launcher_id);", fail = "first arch entry or failed reservation" }]
 
 [[check]]
@@ -2410,11 +2444,51 @@ mutations = [
 ]
 
 [[check]]
+id = "soft86_tone_image"
+spec = { path = "docs/decisions/sound/V86_SOFT86_DESIGN.md", section = "最初の DOS 聴取の実装と受入" }
+subsystem = "sound"
+level = "L1"
+sources = ["userland/diag/soft86_tone.asm"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "2HD IPL の先頭セクタに左単音の音色列、key-on と key-off が入る"
+limits = "組立後のレジスタ列だけを確認する。OUT の実行と発音の長さはゲストで確認する"
+gates = ["push", "main"]
+mutations = [
+ { id = "short_image", config = "pc98", when = "after_build", replace = "userland/diag/soft86_tone.asm", old = "times 77*2*8*1024", new = "times 76*2*8*1024", fail = "invalid IPL geometry" },
+ { id = "omit_key_off", config = "pc98", when = "after_build", replace = "userland/diag/soft86_tone.asm", old = "key_off: db 28h,0", new = "key_off: db 28h,10h", fail = "missing key-off" }]
+
+[[check]]
+id = "sndl_soft_feed"
+spec = { path = "docs/decisions/sound/V86_SOFT86_DESIGN.md", section = "最初の DOS 聴取の実装と受入" }
+subsystem = "sound"
+level = "L1"
+sources = ["userland/diag/sndl_test.c", "userland/cmds/v86.c", "userland/lib/snd/chip.c", "userland/lib/snd/pump.c", "userland/lib/snd/live.h", "tests/support/fixtures/sndl_soft_feed", "sys/hal/sound/snd2_seg.c", "sys/dev/sound/cs4231/pcm_cs4231_math.c"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "両 DMA 経路の通常・DOS 負荷で underrun と挿入無音が 0、最大供給間隔が 17.41 ms 未満。補充待ち・DOS slice 数を測り、退役停止と CTRL+STOP で片付ける"
+limits = "合成時間と DMA はホストモデル。NP21/W の時間と収録波形は受入で確認する"
+gates = ["push", "main"]
+mutations = [
+ { id = "count_requested_audio", config = "pc98", when = "after_build", replace = "userland/diag/sndl_test.c", old = "current->added += (u32)rc / 4;", new = "current->added += bytes / 4;", fail = "accepted frames" },
+ { id = "renew_refill_deadline", config = "pc98", when = "after_build", replace = "userland/cmds/v86.c", old = "if (!retrying) first_again = ex.guest_us;", new = "first_again = ex.guest_us;", fail = "unbounded refill retry" },
+ { id = "ignore_refill_stop", config = "pc98", when = "after_build", replace = "userland/cmds/v86.c", old = "if (ex.reason == V86S_END || ex.reason == V86S_FAULT) {", new = "if (0) {", fail = "refill stop or deadline" },
+ { id = "drain_stalled_suffix", config = "pc98", when = "after_build", replace = "userland/lib/snd/chip.c", old = "int abort = sndl_slice_pending();", new = "int abort = 0;", fail = "refill abort close" },
+ { id = "wait_for_retirement", config = "pc98", when = "after_build", replace = "userland/lib/snd/pump.c", old = "if (!full) {", new = "if (!room) return 0; if (!full) {", fail = "DOS refill deadline" },
+ { id = "always_split", config = "pc98", when = "after_build", replace = "userland/lib/snd/pump.c", old = "if (n > window.frames - window.offset)", new = "if (n > period) n = period; if (n > window.frames - window.offset)", fail = "missing foreground batch" },
+ { id = "omit_slice_reserve", config = "pc98", when = "after_build", replace = "userland/lib/snd/pump.c", old = "buffered - sent >= pcm_period) return 0;", new = "1) return 0;", fail = "DMA supply deadline" },
+ { id = "delay_guest_return", config = "pc98", when = "after_build", replace = "userland/lib/snd/pump.c", old = "if (!explicit_open && written != previous", new = "if (waiting && pos.time_ms - started >= 8 && !explicit_open && written != previous", fail = "DOS refill progress" },
+ { id = "unpaced_retirement", config = "pc98", when = "after_build", replace = "userland/lib/snd/pump.c", old = "pos.time_ms - last_submit_ms < half_period_ms", new = "0", fail = "DMA supply deadline" },
+ { id = "batch_soft_feed", config = "pc98", when = "after_build", replace = "userland/lib/snd/chip.c", old = "window->render_limit = SNDL_SOFT_PERIOD;", new = "window->render_limit = 0;", fail = "PCM supply gap" }]
+
+[[check]]
 id = "input_work_hid"
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "11.4 RED を先に取る段と受入" }
 subsystem = "input"
 level = "L1"
-sources = ["sys/kern/av_focus.c", "sys/hal/input/in2_reclaim.c", "sys/hal/input/in2_excl.c", "sys/input/input_context.c", "tests/support/fixtures/input_policy/work_focus.inc", "sys/platform/pc98/legacy/v86.c", "tests/support/fixtures/input_policy/work_v86.c", "tests/support/fixtures/input_policy/work_edges.inc", "sys/input/input_delivery.c", "sys/hal/input/keymap.h", "tests/support/fixtures/input_policy/work.c", "sys/dev/usb/hid_kbd.c", "sys/dev/usb/hid_kbd_map.c", "sys/platform/pc98/usb_module.c", "sys/platform/powermac/usb_key_report.c", "sys/hal/input/usb_input.c", "sys/hal/input/input_work.c", "sys/hal/input/kbd_merge.c", "sys/kern/io_work.c", "sys/kern/idle_work.c", "sys/kern/io_kapi.c", "sys/kern/io_policy.c"]
+sources = ["sys/kern/av_focus.c", "sys/hal/input/in2_reclaim.c", "sys/hal/input/in2_excl.c", "sys/input/input_context.c", "tests/support/fixtures/input_policy/work_focus.inc", "sys/platform/pc98/legacy/v86.c", "tests/support/fixtures/input_policy/work_v86.c", "tests/support/fixtures/input_policy/work_edges.inc", "sys/input/input_delivery.c", "sys/hal/input/keymap.h", "tests/support/fixtures/input_policy/work.c", "sys/dev/usb/hid_kbd.c", "sys/dev/usb/hid_kbd_map.c", "sys/platform/pc98/usb_module.c", "sys/platform/powermac/usb_key_report.c", "sys/hal/input/usb_input.c", "sys/hal/input/input_work.c", "sys/hal/input/kbd_merge.c", "sys/kern/io_work.c", "sys/kern/idle_work.c", "sys/kern/io_kapi.c", "sys/kern/io_policy.c", "sys/platform/pc98/legacy/v86_pic.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
 needs = []
@@ -2605,6 +2679,46 @@ mutations = [
     { id = "reserve_resident_bitmaps", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_vfs.c", old = "kzalloc(sizeof(Ext2WriteWork))", new = "kzalloc(sizeof(Ext2WriteWork) + 28 * EXT2_BLOCK_SIZE)", fail = "ISO heap budget" },
     { id = "extra_hd_read", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_file_read_run.inc", old = "ret = ext2_read_data_blocks(ctx, phys, blocks, &dst[total_read]);", new = "ret = ext2_read_data_blocks(ctx, phys, blocks, &dst[total_read]); if (!ret) ret = ext2_read_data_blocks(ctx, phys, blocks, &dst[total_read]);", fail = "HD request sequence" },
     { id = "reuse_loop_device", config = "pc98", when = "after_build", replace = "sys/dev/block/ext2_medium_loop.c", old = "Device *dev = &devices[slot];", new = "Device *dev = &devices[0];", fail = "loop remount content" },
+]
+
+
+[[check]]
+id = "snd2_pi_trace"
+spec = { path = "docs/decisions/sound/V86_SOFT86_DESIGN.md", section = "最初の DOS 聴取の実装と受入" }
+subsystem = "sound"
+level = "L1"
+sources = ["sys/dev/sound/cs4231/pcm_cs4231.c", "sys/dev/sound/cs4231/pcm_hw.c", "sys/hal/sound/snd2_caps.c", "sys/hal/sound/snd2_seg.c", "sys/hal/sound/snd2_stream.c", "sys/hal/sound/snd2_refill_diag.h", "userland/diag/sndl_test.c", "tests/support/fixtures/pcm_route", "tests/support/fixtures/sndl_soft_feed"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "診断像の PI だけから区間位相と margin の break を読み、最初の欠落・DMA 最大歩幅・全 pump 間隔の最大と時系列を回収できる"
+limits = "CS4231 と DMA はホストモデル。NP21/W の位相分布は実走で測る"
+gates = ["push", "main"]
+mutations = [
+ { id = "record_tick", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_stream.c", old = "if (from_pi && pi_trace.stream", new = "if (pi_trace.stream", fail = "tick included in PI trace" },
+ { id = "block_staged_pi", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_seg.c", old = "!(from_pi && s->written != s->copied)", new = "1", fail = "PI left staged period silent" },
+ { id = "single_publish_segment", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_seg.c", old = "--copies == 0", new = "1", fail = "published burst lost its second period" },
+ { id = "omit_later_skip", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_stream.c", old = "if (lead > 1) *pi_trace.current", new = "if (0) *pi_trace.current", fail = "margin break outcome" },
+ { id = "last_pump_gap", config = "pc98", when = "after_build", replace = "userland/diag/sndl_test.c", old = "if (elapsed > max_pump_us) max_pump_us", new = "max_pump_us", fail = "whole-run maximum pump gap" }]
+
+[[check]]
+id = "input_shell_policy"
+spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "10.4 実装順と受渡し" }
+subsystem = "input"
+level = "L1"
+sources = ["userland/shell/sh_policy.inc", "userland/shell/main.c", "userland/shell/sh_exec.inc", "userland/lib/input/libos32input_policy.h", "sys/kern/kstring_c.c", "userland/shell/sh_args.inc", "userland/shell/sh_launch.inc", "userland/shell/sh_pipe.inc", "tests/support/fixtures/input_policy/include/string.h", "tests/support/fixtures/input_policy/include/stdio.h", "tests/support/fixtures/input_policy/shell.c", "tests/support/fixtures/input_policy/entry.S"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"], ppc = ["link-sh"] }
+needs = []
+expect = "組込の前後に begin/end が各一回。明示・暗黙 source の各行は同世代。入れ子の rshell は待機中に世代を閉じ、遠隔組込を個別に囲む。拒否時の診断・失敗と NOSYS の旧入力を照合する"
+limits = "共通 dispatch の記録用 provider。同期子の exec_run 直後の親文脈は input_exec_entry が実ローダで照合する"
+gates = ["push", "main"]
+mutations = [
+    { id = "bypass_builtin", config = "pc98", when = "after_build", replace = "userland/shell/sh_exec.inc", old = "return sh_run_builtin(g_cmds[j].handler, argc, argv);", new = "return g_cmds[j].handler(argc, argv);", fail = "shell policy dispatch mismatch" },
+    { id = "skip_end", config = "pc98", when = "after_build", replace = "userland/shell/sh_policy.inc", old = "rc = input_policy_command_end(g_api);\n        sh_command_active = 0;", new = "rc = 0;\n        sh_command_active = 0;", fail = "shell policy dispatch mismatch" },
+    { id = "keep_outer_remote_generation", config = "pc98", when = "after_build", replace = "userland/shell/sh_policy.inc", old = "if (!sh_command_active) return handler(argc, argv);", new = "return handler(argc, argv);", fail = "shell policy dispatch mismatch" },
+    { id = "unwrapped_script", config = "link-sh", when = "after_build", replace = "userland/shell/sh_exec.inc", old = "argv = source_args;", new = "return script_source_file(source_args[1]);", fail = "shell policy dispatch mismatch" },
+    { id = "ignore_begin_error", config = "link-sh", when = "after_build", replace = "userland/shell/sh_policy.inc", old = "if (!rc) {", new = "if (1) {", fail = "shell policy dispatch mismatch" }
 ]
 
 [[check]]

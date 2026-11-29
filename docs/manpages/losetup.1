@@ -1,0 +1,36 @@
+# losetup
+
+ディスクイメージを loop デバイスに装着する
+
+## SYNOPSIS
+
+`losetup <image_path> <slot(0-3)>`
+
+`losetup -d <slot>`
+
+`losetup -l [slot]`
+
+## DESCRIPTION
+
+既存のイメージファイルを指定したスロットに装着する。スロット 0〜3 は format や mount では lo0〜lo3 と指定する。
+
+## OPTIONS
+
+- `-l [slot]` — 指定したスロットの状態を表示する。スロットを省くと全件を表示する。引数なしの losetup も全件を表示する。
+- `-d <slot>` — イメージを外す。loop をマウントしている場合は先に umount する。イメージを置いたファイルシステムは、イメージを外してから umount する。
+
+## EXAMPLES
+
+書き換えてよい既存のイメージをスロット 0 に装着し、ext2 を新規作成して使う。
+
+```
+losetup /hd0/loop.img 0
+format lo0
+mount /loop lo0 ext2
+umount /loop
+losetup -d 0
+```
+
+## SEE ALSO
+
+format, mount, umount

@@ -197,7 +197,11 @@ static int check_park_reclaim(unsigned shell_gen)
 
 static int check_child(unsigned shell_gen)
 {
-    for (int attempt = 0; attempt < 4; ++attempt) {
+    for (int pass = 0; pass < 5; ++pass) {
+        int attempt = pass < 2 ? pass : pass - 1;
+        if (pass == 2 && kapi->kbd_policy_command_begin()) return 1;
+        KbdPolicySnapshot parent;
+        if (input_context_snapshot(&parent) || (pass >= 2 && !parent.command_gen)) return 1;
         child_kind = attempt;
         unsigned entries = child_entries, saves = fp_saves, stops = stop_discards;
         if (!attempt && input_context_owner_register(APP_ID_MIN, 999, 0, 0)) return 1;
@@ -214,6 +218,8 @@ static int check_child(unsigned shell_gen)
         KbdPolicySnapshot after;
         if (active_pd != 1 || heap_used != 1234 || io_syscall_suspend(APP_ID_SHELL) != 1 ||
             input_context_snapshot(&after) || after.owner != APP_ID_SHELL ||
+            after.context != parent.context || after.flags != parent.flags ||
+            after.command_gen != parent.command_gen ||
             after.exec_gen != shell_gen || !restored() || appslot_get(APP_ID_MIN)) return 1;
         if (!attempt) {
             if (parent_closes != lease_closes || parent_lease != g_shell_service.generation || parent_av != av_focus_get() ||
@@ -246,7 +252,7 @@ void arch_entry_enter(struct arch_entry_context *entry, u32 pd)
     }
     int gui = round_no >= 1 && round_no <= 3;
     if (pd || input_context_snapshot(&s) || s.owner != APP_ID_SHELL ||
-        !s.exec_gen || s.exec_gen == previous_gen || s.flags != (gui ? INPUT_CONTEXT_ISIG :
+        s.command_gen || !s.exec_gen || s.exec_gen == previous_gen || s.flags != (gui ? INPUT_CONTEXT_ISIG :
             INPUT_CONTEXT_ISIG | INPUT_CONTEXT_ICANON) ||
         s.context != (gui ? INPUT_CONTEXT_GUI : INPUT_CONTEXT_LINE_EDIT)) {
         bad = 1;
@@ -254,6 +260,7 @@ void arch_entry_enter(struct arch_entry_context *entry, u32 pd)
     }
     if (!gui && kapi->kbd_trygetkey() != -1) bad = 1;
     if (initial_cui) return;
+    /* The CUI exits for GUI with its builtin generation still open. */
     if (round_no == 0) bad |= check_child(s.exec_gen);
     if (round_no == 1) bad |= check_park_reclaim(s.exec_gen);
     bad |= input_context_owner_generation(APP_ID_SHELL) != s.exec_gen;
@@ -280,6 +287,7 @@ int probe(void)
     ring3_tramp_page = (u32)trampoline;
     static const InputOps ops_input = {.trygetkey = first_poll, .discard_stop = discard_stop};
     input_register(&ops_input);
+    input_interrupt_init();
     appslot_init();
 #ifdef __PPC__
     if (ikm_policy_init(IKM_PLATFORM_MAC, 0, &hid_jp_backend, no_keys)) return 1;

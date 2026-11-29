@@ -192,6 +192,7 @@ int sndl_chip_prepare(struct SndlWindow *window)
     /* Reserve timer events for every instance before advancing audio on any. */
     for (unsigned i = 0; i < 8; ++i) {
         if (!slots[i].fm) continue;
+        window->render_limit = SNDL_SOFT_PERIOD;
         if (!have_clock) {
             int rc = clock_now(&now);
             if (rc) return rc;
@@ -225,7 +226,20 @@ int sndl_chip_close(u32 handle)
 {
     Chip *s = lookup(handle);
     if (!s) return OS32_ERR_INVAL;
-    int rc = s->fm ? sndl_pcm_release(SND2_CLOSE_DRAIN) : sound_api->snd2_chip_close(s->hw);
+    int rc = 0;
+    if (s->fm) {
+        u32 until;
+        int abort = sndl_slice_pending();
+        if (!abort) rc = clock_now(&until);
+        while (!abort && !rc && fmv_audio_due(s->fm, until)) {
+            rc = sndl_pump();
+            if (!rc && fmv_audio_due(s->fm, until)) sound_api->sys_yield();
+        }
+        int closed = sndl_pcm_release(abort || rc ? SND2_CLOSE_ABORT : SND2_CLOSE_DRAIN);
+        if (!rc) rc = closed;
+    } else {
+        rc = sound_api->snd2_chip_close(s->hw);
+    }
     if (!rc || !s->fm || !sndl_pcm_active()) {
         fmv_delete(s->fm);
         *s = (Chip){0};

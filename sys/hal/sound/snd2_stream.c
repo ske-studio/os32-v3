@@ -28,6 +28,25 @@ static void stream_unlock(unsigned flags)
 #define stream_metric(metric) ((void)0)
 #endif
 
+#ifdef SND2_REFILL_DIAG
+/* Only the stream armed by the foreground diagnostic owns the capture. */
+static struct {
+    Snd2Stream *stream;
+    u32 count;
+    u32 samples[SND2_PI_RING];
+    int frozen;
+    u32 *current; /* Only while the IRQ-disabled PI observation runs. */
+} pi_trace;
+
+void snd2_pi_margin_break(unsigned int lead)
+{
+    if (pi_trace.current) {
+        *pi_trace.current |= SND2_PI_MARGIN;
+        if (lead > 1) *pi_trace.current |= SND2_PI_SKIP_LATER;
+    }
+}
+#endif
+
 extern int res_owner_get(void);
 extern i32 exec_sys_yield(void);
 
@@ -62,6 +81,9 @@ static int teardown(Snd2Device *d, unsigned flags, int stop_failed, int opened)
 {
     Snd2Stream *s = &d->stream;
     stream_metric(TP_SND_TEARDOWN);
+#ifdef TICK_PROBE
+    tick_probe_soft_close(s->played, s->written, s->underruns);
+#endif
     s->closing = 1;
     int leak = stop_failed || (opened && d->be->hw_stop(d->ctx, 1) < 0);
     stream_unlock(flags);
@@ -119,6 +141,7 @@ int snd2_open_mode(const SND2_StreamDesc *desc, u32 *id, int v1)
 #endif
     s->fmt = desc->fmt;
 #ifdef SND2_REFILL_DIAG
+    if (pi_trace.stream == s) pi_trace.stream = 0;
     s->min_stg = ~0U;
 #ifdef SND2_WRITER_DIAG
     sw_reset();
@@ -202,6 +225,9 @@ int snd2_write_checked(u32 id, const void *buf, u32 bytes,
                         s->epoch == epoch && d->be->hw_pos(d->ctx, &hw) >= 0)
                         snd2_seg_after_publish(s, hw, tick_clock_ms());
                     rc = n * stride;
+#ifdef TICK_PROBE
+                    tick_probe_soft_supply();
+#endif
                 }
             }
         }
@@ -266,6 +292,38 @@ int snd2_stream_start(u32 id)
 }
 
 #ifdef SND2_REFILL_DIAG
+int snd2_pi_caps(Snd2Device *d, u32 request, SND2_Caps *out)
+{
+    Snd2Stream *s = &d->stream;
+    unsigned flags = irq_save();
+    int rc = OS32_ERR_STALE;
+    if (s->owner && s->owner == res_owner_get() && !s->closing) {
+        if (request & SND2_PI_ARM) {
+            *out = d->caps;
+            pi_trace.stream = s;
+            pi_trace.count = 0;
+            pi_trace.frozen = 0;
+            rc = 0;
+        } else if (pi_trace.stream == s) {
+            u32 first = (request >> 8) % SND2_PI_RING;
+            pi_trace.frozen = 1;
+            *out = d->caps;
+            out->reserved[0] = pi_trace.count;
+            out->reserved[1] = s->max_dma_step;
+            out->reserved[2] = s->gap_stg;
+            out->reserved[3] = s->gap_tried;
+            out->reserved[4] = s->underruns;
+            for (u32 i = 0; i < SND2_PI_BATCH; ++i) {
+                u32 slot = (first + i) % SND2_PI_RING;
+                out->reserved[5 + i] = slot < pi_trace.count ? pi_trace.samples[slot] : 0;
+            }
+            rc = 0;
+        }
+    }
+    irq_restore(flags);
+    return rc;
+}
+
 int snd2_refill_caps(Snd2Device *d, SND2_Caps *out)
 {
     unsigned flags = irq_save();
@@ -313,6 +371,8 @@ int snd2_arm_observation_gap(Snd2Device *d)
 
 void snd2_advance(u32 dev)
 {
+    int from_pi = (dev & SND2_ADVANCE_PI) != 0;
+    dev &= ~SND2_ADVANCE_PI;
     Snd2Device *d = snd2_device(dev);
     unsigned flags = stream_lock(TP_SND_ADVANCE);
     if (d && d->stream.owner && !d->stream.closing) {
@@ -320,6 +380,13 @@ void snd2_advance(u32 dev)
         if (s->state == SND2_ST_RUN || s->state == SND2_ST_PAUSE ||
             s->state == SND2_ST_DRAIN) {
             u32 hw = 0, now = tick_clock_ms();
+#ifdef SND2_REFILL_DIAG
+            u32 *pi_event = 0;
+            if (from_pi && pi_trace.stream == s && !pi_trace.frozen) {
+                pi_event = &pi_trace.samples[pi_trace.count++ % SND2_PI_RING];
+                *pi_event = SND2_PI_NO_POS;
+            }
+#endif
 #ifdef TICK_PROBE
             if (d->gap_active) {
                 if (now - d->gap_start_ms < 150U) {
@@ -341,7 +408,16 @@ void snd2_advance(u32 dev)
                 return;
             }
             int valid = d->be->hw_pos(d->ctx, &hw) >= 0;
-            if (snd2_seg_observe(s, valid, hw, now) < 0) {
+#ifdef SND2_REFILL_DIAG
+            if (pi_event && valid && hw < s->period * s->nseg)
+                *pi_event = hw % s->period;
+            pi_trace.current = pi_event;
+#endif
+            int observed = snd2_seg_observe(s, valid, hw, now, from_pi);
+#ifdef SND2_REFILL_DIAG
+            pi_trace.current = 0;
+#endif
+            if (observed < 0) {
                 stream_metric(TP_SND_RESYNC);
                 (void)resync_hw(d, flags);
                 return;
@@ -365,7 +441,7 @@ int snd2_stream_pause(u32 id)
             d->stream.paused = 1;
             d->stream.state = SND2_ST_PAUSE;
         } else if (d->be->hw_pos(d->ctx, &hw) < 0) rc = OS32_ERR_IO;
-        else if (snd2_seg_observe(&d->stream, 1, hw, tick_clock_ms()) < 0) {
+        else if (snd2_seg_observe(&d->stream, 1, hw, tick_clock_ms(), 0) < 0) {
             d->stream.paused = 1;
             d->stream.state = SND2_ST_PAUSE;
             return resync_hw(d, flags);

@@ -3,6 +3,7 @@
 #include "types.h"
 
 int pcm_codec_open(u32 rate, u32 period, void (*advance)(void), u8 **ring);
+int pcm_codec_from_pi(void);
 #ifdef SND2_REFILL_DIAG
 void pcm_codec_counters(u32 *pi, u32 *ticks, u32 *max_us);
 #endif

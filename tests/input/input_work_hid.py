@@ -60,7 +60,7 @@ def verify(config, viewer=False, boot=False, occupied=False, registration=False,
                 'unsigned work_pending(void) { unsigned n=0; for(unsigned i=0;i<REPEAT_SLOTS;i++)'
                 ' n+=slots[i].key.src!=0; return n; }\n')
             sources.remove("sys/hal/input/input_work.c")
-            sources.extend(["sys/input/keymaps/pc98_jp.c", inspector, jump, fixture / "work_v86.c", "sys/platform/pc98/legacy/v86.c"])
+            sources.extend(["sys/input/keymaps/pc98_jp.c", inspector, jump, fixture / "work_v86.c", "sys/platform/pc98/legacy/v86.c", "sys/platform/pc98/legacy/v86_pic.c"])
         if viewer:
             (path / "platform_io.h").write_text(
                 '#include "memmap.h"\n'

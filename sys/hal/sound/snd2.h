@@ -20,6 +20,7 @@ Snd2Device *snd2_device(u32 dev);
 int snd2_arm_observation_gap(Snd2Device *d);
 #endif
 #ifdef SND2_REFILL_DIAG
+int snd2_pi_caps(Snd2Device *d, u32 request, SND2_Caps *out);
 int snd2_refill_caps(Snd2Device *d, SND2_Caps *out);
 #endif
 void snd2_fault(Snd2Device *d);

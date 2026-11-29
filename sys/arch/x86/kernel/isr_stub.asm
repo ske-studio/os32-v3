@@ -53,6 +53,8 @@ cpu 386
 #include "../../../kern/time/tick_probe_ids.h"
 extern tick_probe_begin
 extern tick_probe_end
+extern tick_probe_soft_if_begin
+extern tick_probe_soft_if_end
 extern tick_probe_irq_enter
 extern tick_probe_irq_leave
 ;; The temporary PUSHAD preserves live results and the interrupted registers.
@@ -92,9 +94,15 @@ extern kctx_irq_depth
 extern kctx_exc_depth
 
 %macro IRQ_ENTER 0
+#ifdef TICK_PROBE
+        TP_CALL tick_probe_soft_if_begin, EFLAGS_IF
+#endif
         inc     dword [ss:kctx_irq_depth]
 %endmacro
 %macro IRQ_LEAVE 0
+#ifdef TICK_PROBE
+        TP_CALL tick_probe_soft_if_end, EFLAGS_IF
+#endif
         dec     dword [ss:kctx_irq_depth]
 %endmacro
 %macro EXC_ENTER 0
@@ -133,6 +141,17 @@ extern ring3_abort_check
         push    eax
         call    v86_reflect_irq
         add     esp, 2 * ABI_WORD_BYTES
+%if %1 == 2 || %1 == 12
+        ;; VSYNC と音源の入口でも、保留中の IRQ0 の配送で上限に達しうる。
+        ;; IRQ0 と鍵盤の入口はそれぞれ専用の後処理で脱出する。
+        test    dword [esp + ISR_IRQ_EFLAGS_OFF], EFLAGS_VM
+        jz      %%done
+        call    v86_check_exit_request
+        test    eax, eax
+        jz      %%done
+        call    v86_exit_to_kernel
+%%done:
+%endif
 %endmacro
 
 section .text
@@ -332,6 +351,7 @@ isr_stub_13:
 
         RESTORE_KSEG
 
+        cld                     ;; C uses the host direction; IRET restores guest DF
         mov     eax, esp
         push    eax                     ;; 引数: フレーム先頭 (u32*)
         call    v86_gp_handler
@@ -565,6 +585,15 @@ irq_stub_0:
         mov     al, OCW2_EOI
         out     PIC1_CMD, al
         TP_END TP_EOI
+        test    dword [esp + ISR_IRQ_EFLAGS_OFF], EFLAGS_VM
+        jz      .done
+        push    esp
+        call    v86_refill_timer_irq
+        add     esp, ABI_WORD_BYTES
+        test    eax, eax
+        jz      .done
+        TP_LEAVE 0
+        call    v86_exit_to_kernel
 .done:
         IRQ_LEAVE
         TP_LEAVE 0
