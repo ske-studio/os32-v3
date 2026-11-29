@@ -9,7 +9,7 @@ struct loader_segment {
 };
 struct loader_image {
     struct loader_segment load[2];
-    unsigned entry, count, claimed;
+    unsigned entry, count, claimed, claim_end[2];
 };
 
 static int read_at(int file, unsigned offset, void *data, unsigned bytes)
@@ -69,6 +69,7 @@ static const char *load_image(int file, int mmu, int hdd, struct loader_image *i
         struct loader_segment *p = &im->load[i];
         cell a[4] = {p->va, p->memsz, 0};
         if (ofw_call("claim", 3, 1, a) || a[3] == (cell)-1) return "claim failed";
+        im->claim_end[i] = a[3] + a[1];
         ++im->claimed;
         if (a[3] != p->va) {
             p->va = a[3]; /* release the actual claim after close */

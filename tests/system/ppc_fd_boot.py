@@ -20,14 +20,21 @@ def page_end(value):
     return (value + 4095) & ~4095
 
 
-def map_check(serial, loads):
+def loader_ranges(serial, kind):
+    return [(int(a, 16), int(b, 16)) for a, b in re.findall(
+        rf"^LOADER {kind} ([0-9a-f]{{8}}) ([0-9a-f]{{8}})\r*$", serial, re.M)]
+
+
+def map_check(serial, claims):
     found = re.search(r"KBOOT FD resident=(\d+) frame=(\d+) hpt=(\d+)", serial)
     if not found:
         raise Failure("missing final KBOOT map")
     resident, frame, hpt = map(int, found.groups())
     low, high = 0x100000, 0x500000
     end, tail = page_end(resident), page_end(high + frame)
-    if loads != [(low, end), (high, tail)] or not low < end <= high < tail <= 0xf00000:
+
+    reserved = [(a, page_end(b)) for a, b in claims]
+    if reserved != [(low, end), (high, tail)] or not low < end <= high < tail <= 0xf00000:
         raise Failure("claim and reservation endpoints disagree")
 
     def ranges(kind):
@@ -41,11 +48,13 @@ def map_check(serial, loads):
         return first >= last
 
     ram, free = ranges("reg"), ranges("available")
-    if (not covers(ram, low, 0xf00000) or not covers(free, end, high)
-            or not covers(free, tail, 0xf00000)
-            or any(a < y and x < b for a, b in free for x, y in loads)
-            or not 0x1000000 <= hpt <= 0x2000000 - 0x20000 or hpt % 0x20000
-            or not all(covers(r, hpt, hpt + 0x20000) for r in (ram, free))):
+    for snapshot in (loader_ranges(serial, "available"), free):
+        if (not covers(snapshot, end, high) or not covers(snapshot, tail, 0xf00000)
+                or any(a < y and x < b for a, b in snapshot for x, y in reserved)
+                or not covers(snapshot, hpt, hpt + 0x20000)):
+            raise Failure("invalid available memory map")
+    if (not covers(ram, low, 0xf00000) or not covers(ram, hpt, hpt + 0x20000)
+            or not 0x1000000 <= hpt <= 0x2000000 - 0x20000 or hpt % 0x20000):
         raise Failure("invalid final OF memory map")
 
 
@@ -62,6 +71,16 @@ def exercise(cpu, machine, host_iso, loads):
                 if epoch:
                     op.wait(lambda: b">> OpenBIOS " in serial.read_bytes()[offset:],
                             time.monotonic()+45, "missing firmware restart")
+                # A bad claim can stop KBOOT before the shell starts.
+                op.wait(lambda: re.search(rb"LOADER available |KBOOT ROOT ",
+                                          serial.read_bytes()[offset:]),
+                        time.monotonic()+70, "missing CD loader to KBOOT ROOT")
+                early = serial.read_bytes()[offset:].decode(errors="replace")
+                if "OS32 CD loader:" not in early:
+                    raise Failure("missing CD loader to KBOOT ROOT")
+                claims = loader_ranges(early, "claim")
+                if claims != loads:
+                    raise Failure("claim length differs from LOAD")
                 op.wait(lambda: op.operator.ready and op.operator.ready["mode"] == "cui"
                         and op.operator.ready["boot"] != first,
                         time.monotonic()+70, "missing new cui READY")
@@ -70,7 +89,7 @@ def exercise(cpu, machine, host_iso, loads):
                 if not re.search(r">> OpenBIOS .*?OS32 CD loader: [^\n]*PPCKERN\.ELF.*?"
                                  r"KBOOT ROOT rc=0 registered=1 bytes=[1-9]", boot, re.S):
                     raise Failure("missing CD loader to KBOOT ROOT")
-                map_check(boot, loads)
+                map_check(boot, claims)
                 def run(line, label):
                     rc, data = command(op, line, directory, f"{epoch}-{label}")
                     if rc:
@@ -106,7 +125,7 @@ def verify(config):
     (root / "marker.txt").write_bytes(MARKER)
     host_iso = (FD / "install.iso").resolve()
     subprocess.run(["genisoimage", "-quiet", "-o", host_iso, root], check=True)
-    loads = sorted((p[2], page_end(p[2]+p[5])) for p in
+    loads = sorted((p[2], p[2]+p[5]) for p in
                    segments(extract(FD / "fd.iso", "PPCKERN.ELF")) if p[0] == 1)
     for cpu, machine in (("7400", "mac99,via=pmu"), ("7450", "mac99")):
         exercise(cpu, machine, host_iso, loads)

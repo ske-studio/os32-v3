@@ -53,6 +53,33 @@ static const char *select_file(char *path, unsigned size, struct pm_product_boot
     return 0;
 }
 
+/* MacRISC /memory available uses pairs of 32-bit address and size cells. */
+static void report_range(int output, const char *tag, unsigned start, unsigned end)
+{
+    char line[] = "00000000 00000000\r\n";
+    const char *hex = "0123456789abcdef";
+    for (int i = 7; i >= 0; --i) {
+        line[i] = hex[start & 15];
+        line[9+i] = hex[end & 15];
+        start >>= 4;
+        end >>= 4;
+    }
+    ofw_write(output, tag, kstrlen(tag));
+    ofw_write(output, line, sizeof(line)-1);
+}
+
+static void report_cd_map(int output, const struct loader_image *im)
+{
+    cell regions[PM_MEMORY_REGIONS * 2 + 1];
+    int memory = ofw_finddevice(PM_MEMORY);
+    int bytes = ofw_getprop(memory, "available", regions, sizeof(regions));
+    for (unsigned i = 0; i < im->claimed; ++i)
+        report_range(output, "LOADER claim ", im->load[i].va, im->claim_end[i]);
+    if (bytes <= 0 || bytes >= (int)sizeof(regions) || bytes % (2*sizeof(cell))) return;
+    for (unsigned i = 0; i < (unsigned)bytes / sizeof(cell); i += 2)
+        report_range(output, "LOADER available ", regions[i], regions[i] + regions[i+1]);
+}
+
 static void publish(const struct loader_image *im)
 {
     /* MPC7450UM 3.4.4. Both LOAD bases are cache-line aligned. */
@@ -96,6 +123,7 @@ void powermac_boot(ppc_ci ci)
     cell close[1] = {file};
     ofw_call("close", 1, 0, close);
     if (error) goto fail;
+    if (console && !h.kind) report_cd_map(output, &im);
     struct pm_product_boot *handoff = 0;
     if (h.kind) {
         handoff = (void *)(KERNEL_LOAD_ADDR + PM_HANDOFF_OFFSET);

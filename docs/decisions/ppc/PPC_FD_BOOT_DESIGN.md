@@ -177,3 +177,4 @@ entry(NULL, 0, ci);                     /* r3=0, r4=0, r5=OF client */
 - fd-media のプロファイルは SQLite の起動を抑え、ver は FD loader と、実際の KAPI 表の読取り専用 DB 診断入口による公開状態を表示する。
 - FD 像はカーネルの最終 OF 地図・常駐末尾・root frame 長・選んだ HPT を直列出力し、検査は CD 内 ELF の LOAD と照合する。
 - reboot 送信時の直列ログ位置から新しい firmware・ローダ・ROOT を検査し、新しい boot ID の READY 後に ver を再実行する。
+- CD ローダは媒体を閉じた直後、成功した両 claim の実区間と /memory available の各区間を OF stdout に記録する。
