@@ -14,7 +14,7 @@ void pm_ide_boot(void)
     CdModuleApi cd;
     if (pm_root_unit == -1 && pm_cd_bank >= 0 && pm_ide_base[pm_cd_bank] &&
         !cd_module_init(&cd) && cd.device)
-        dev_register_cd(cd.device, 0);
+        dev_register_cd(cd.device, -1);
 }
 
 int pm_root_select(void)

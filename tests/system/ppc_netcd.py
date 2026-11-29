@@ -1,0 +1,104 @@
+"""Read distinguishable physical and host CDs through the PowerMac shell."""
+from pathlib import Path
+import json
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tests.support.media import Failure, PPC_MAKE, make
+from tests.support.ppc_fixture import edit
+from tests.support.ppc_peer import network, peer
+from tests.support.ppc_vm import guest
+from tests.system.ext2_format_shell import screen, wait_shell
+from tools.ppc.boot_media import package
+
+OUT = Path("build/out/netcd")
+PHYSICAL = "physical medium"
+HOST = "current host medium"
+
+
+def media(case):
+    OUT.mkdir(parents=True, exist_ok=True)
+    manifest = json.loads(Path("build/ppc-ram-root.json").read_text())
+    if case != "unset":
+        cfg = OUT / "netcd.cfg"
+        cfg.write_text("NETCD=install\n")
+        manifest["/etc/netcd.cfg"] = str(cfg)
+    if case != "connected":
+        profile = OUT / "profile"
+        unit = 1 if case == "configured" else 0
+        commands = ["mount /cd0 cd0 iso9660"] if case == "configured" else []
+        commands.append(f"cat /cd{unit}/marker.txt")
+        profile.write_text("\n".join(commands) + "\n")
+        manifest["/etc/profile"] = str(profile)
+    template = OUT / "template.json"
+    template.write_text(json.dumps(manifest))
+    args = [*PPC_MAKE, "IMAGE=kboot-link-sh", f"KB_OUT={OUT}", f"ROOT_MANIFEST={template}"]
+    if case in ("sfs", "register"):
+        source = Path("sys/platform/powermac/hostfs_boot.c")
+        old = "rc = sfs_persistent_start(&cfg)" if case == "sfs" else "netcd_register(alias)"
+        new = "cfg.lan_enabled = 0, rc = sfs_persistent_start(&cfg)" if case == "sfs" else 'netcd_register("")'
+        modified = OUT / "hostfs_boot.c"
+        modified.write_text(edit(source.read_text(), old, new))
+        args += [f"KB_MUT_SRC={source}", f"KB_MUT_FILE={modified}"]
+    (OUT / "sys/platform/powermac/hostfs_boot.o").unlink(missing_ok=True)
+    (OUT / "sys/platform/powermac/ppc_kernel.o").unlink(missing_ok=True)
+    make(*args, "all")
+    marker = OUT / "marker.txt"
+    marker.write_text(PHYSICAL + "\n")
+    iso = OUT / "boot.iso"
+    package(OUT / "PPCKERN.ELF", iso, marker)
+    return iso
+
+
+def offline(case, iso):
+    with guest(iso, "7450", Path("evidence/7450") / case, devices=[
+            "-icount", "shift=auto", "-nic", "none", "-usb", "-device", "usb-kbd"], deadline=time.monotonic()+150) as vm:
+        wait_shell(vm)
+        display = screen(vm, vm.deadline)
+        print(case, display, flush=True)
+        if PHYSICAL not in display:
+            raise Failure("missing physical medium")
+        if case == "configured" and "mount: failed" not in display:
+            raise Failure("missing offline mount failure")
+        log = (vm.directory / "boot-serial.log").read_text()
+        if ("HOSTFS init rc=" in log) != (case == "sfs"):
+            raise Failure("unexpected SFS start result")
+        if case == "register" and "[netcd] register rc=-" not in log:
+            raise Failure("missing registration failure")
+
+
+def connected(iso):
+    root = OUT / "host"
+    root.mkdir(exist_ok=True)
+    (root / "marker.txt").write_text(HOST + "\n")
+    host_iso = OUT / "install.iso"
+    subprocess.run(["genisoimage", "-quiet", "-o", host_iso, root], check=True)
+    with network() as (io, devices), guest(iso, "7450", Path("evidence/connected"),
+            devices=devices, deadline=time.monotonic()+150) as vm:
+        vm.network = io
+        with peer(vm, root, host_iso) as op:
+            op.wait(lambda: op.operator.ready, vm.deadline, "missing shell READY")
+            if b"os32.iso9660 " not in op.agent.registry.list_bytes():
+                raise Failure("missing ISO service")
+            for line, expected in (("mount /cd0 cd0 iso9660", b""),
+                                   ("cat /cd0/marker.txt", (HOST+"\n").encode()),
+                                   ("cat /cd1/marker.txt", (PHYSICAL+"\n").encode())):
+                rid, gen = op.submit(line, vm.deadline)
+                result = op.expect_once(rid, gen, None, vm.deadline)
+                if result["body"] != b"> "+line.encode()+b"\n"+expected+b"\x04":
+                    raise Failure("wrong mounted medium")
+            if not any(op.agent.sfs_link.adapter.image._sessions.values()):
+                raise Failure("missing BOPEN handle")
+
+
+if __name__ == "__main__":
+    if sys.argv[2] == "verify":
+        try:
+            for case in ("unset", "sfs", "register", "configured"):
+                iso = media(case)
+                offline(case, iso)
+        except Failure as exc:
+            print(exc)
+            sys.exit(1)

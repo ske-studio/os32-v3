@@ -3375,3 +3375,36 @@ expect = "同じ VM の rshell reboot 前後の異なる boot ID でシェル待
 limits = "7450 隔離 UDP と operator TCP、起動ごと150秒"
 gates = ["push", "main"]
 mutations = [{ id = "suppress_app_log", config = "powermac", when = "after_build", replace = "sys/platform/powermac/link_log.c", old = "host_alive_snapshot(&alive);", new = "extern volatile int exec_nest_level; if (exec_nest_level > 1) return; host_alive_snapshot(&alive);", fail = "missing app LOG" }]
+
+[[check]]
+id = "ppc_netcd"
+ppc_seconds = { link-sh = 300 }
+spec = { path = "docs/design/drivers/block/netcd.md", section = "起動の手順と設定" }
+subsystem = "system"
+level = "L4"
+sources = ["make:all", "make:iso", "tests/support/media.py", "tests/system/ext2_format_shell.py", "tests/support/ppc_fixture.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tools/host_agent.py", "tools/host_image.py", "tools/host_sfs_link.py", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/hostfs_boot.c", "sys/platform/powermac/ide_boot.c", "sys/platform/powermac/root_boot.c"]
+environment = "qemu-ppc"
+arch = { ppc = ["link-sh"] }
+needs = []
+expect = "SFS と仮想 CD の登録結果に応じて物理 CD を cd0 または cd1 で読み、ホスト不在の mount 失敗後にシェルへ戻る"
+limits = "mac99 TCG、物理 CD と異なる ISO を持つローカル UDP peer"
+gates = ["push", "main"]
+mutations = [
+ { id = "double_start", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "(void)pm_hostfs_boot(info->tb_hz);", new = "(void)pm_hostfs_boot(info->tb_hz); (void)pm_hostfs_boot(info->tb_hz);", fail = "unexpected SFS start result" },
+ { id = "atapi_first", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        (void)pm_hostfs_boot(info->tb_hz);\n#if OS32_FEATURE_IDE\n        if (pm_root_unit == -1) pm_ide_boot();\n#endif", new = "#if OS32_FEATURE_IDE\n        if (pm_root_unit == -1) pm_ide_boot();\n#endif\n        (void)pm_hostfs_boot(info->tb_hz);", fail = "missing physical medium" }]
+
+[[check]]
+id = "ppc_netcd_host"
+ppc_seconds = { link-sh = 100 }
+spec = { path = "docs/design/drivers/block/netcd.md", section = "起動の手順と設定" }
+subsystem = "system"
+level = "L4"
+sources = ["tests/system/ppc_netcd.py", "make:all", "make:iso", "tests/support/media.py", "tests/system/ext2_format_shell.py", "tests/support/ppc_fixture.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tools/host_agent.py", "tools/host_image.py", "tools/host_sfs_link.py", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/hostfs_boot.c", "sys/platform/powermac/ide_boot.c"]
+environment = "qemu-ppc"
+arch = { ppc = ["link-sh"] }
+needs = []
+expect = "SFS と仮想 CD の登録結果に応じて物理 CD を cd0 または cd1 で読み、接続後に cd0 を mount してホストの内容を読む"
+limits = "mac99 TCG、物理 CD と異なる ISO を持つローカル UDP peer"
+gates = ["push", "main"]
+mutations = [
+ { id = "old_iso", config = "link-sh", when = "after_build", replace = "tools/host_sfs_link.py", old = '{"install": iso}', new = '{"install": "build/out/netcd/boot.iso"}', fail = "wrong mounted medium" }]

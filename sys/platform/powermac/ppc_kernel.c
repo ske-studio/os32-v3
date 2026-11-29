@@ -572,9 +572,12 @@ void platform_boot_services(void)
 #else
         if (!start_media_root(info)) return;
 #endif
-        pm_ide_boot();
     }
     {
+        (void)pm_hostfs_boot(info->tb_hz);
+#if OS32_FEATURE_IDE
+        if (pm_root_unit == -1) pm_ide_boot();
+#endif
         pm_loop_boot();
         kernel_mount_children(vfs_devname("/"));
         (void)pm_console_text_start();
@@ -585,7 +588,6 @@ void platform_boot_services(void)
         if (fb_w && fb_h)
             pointer_set_default_bounds(fb_w > 32768 ? 32767 : fb_w - 1,
                                        fb_h > 32768 ? 32767 : fb_h - 1);
-        (void)pm_hostfs_boot(info->tb_hz);
         pm_usb_boot(info->tb_hz);
 #if KBOOT_LINK
         if (!work_rc) pm_link_enable_usb();
