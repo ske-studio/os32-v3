@@ -210,3 +210,77 @@ push・main の `ppc_product_rshell` は配布用 powermac の boot.iso を mac9
 シリアル入力を使わず、製品シェル起動後に隔離 agent を接続する。sungem の UDP と operator TCP を通し、cui READY 後にホストの `tools/rshell.py --transport lan cmd ver`、次に `cmd ls` を実行する。
 各操作に新しい ID、同一 boot・世代の OUT 各 1 件、drop 0、EOT、CLI 終了値 0 を要求する。ver の Commit と CPU の PVR、ls の SYS/ と SBIN/ を照合し、CPU ごとに候補 SHA・ISO の SHA-256・boot ID・両 OUT を一緒に保存する。
 製品側の OUT 送信と READY 送信を個別に止めた像で、それぞれの欠落を検出する。G4 実機への投入はこの検査が main に入った後とする。
+
+## 段2　GEM 保守の寿命（PowerPC 担当）
+製品 C の差分は sys/platform/powermac/ の ppc_kernel.c、link_platform.c、link_platform.h。試験差分は検査の登録・台本・変異。共通 NIC、hostfs、シェル、agent の製品実装には変更を要しない。
+1. link 対応シェル像で pm_lan_start より先に pm_link_service_once を1枠登録。成功時のみ登録済みとし、LAN・USB はともに無効で始める。登録 rc を記録し、満杯ならローカル起動を続ける。
+2. 登録成功・GMAC 準備済み・LAN LOG 初期化成功が揃えば start。成功時だけ READY→ALIVE の TB 待ちで直接 poll。ALIVE 報告直後、root 選択より前に LAN を callback に渡す。以後、再 bind を含めて同じ枠を使う。
+3. /host の登録を試みた後に USB を初期化し、初期化完了後に USB 保守を独立に許可する。既存 callback の再入防止、安定した TB 読み、HW STOP の世代照合と排他を保つ。
+4. 非製品 link-sh の媒体 root が戻る失敗枝（sys/platform/powermac/ppc_kernel.c の platform_boot_services）は共通の前景待ちを反復する。製品の HDD select・mount/path・boot path の停止理由と、シェルを持たない診断像の直接 poll は維持する。
+5. sys/platform/powermac/hostfs_boot.c の pm_hostfs_boot は clock→callback 登録→serialfs_init→persistent_start を成功時だけ進む。sys/kern/idle_work.c の idle_work_register・idle_work_compat_run は上限4、追加順に各1回。正常時は機種保守が /host より先に走る。最後の空き1枠なら機種保守のみ登録成功、/host は FULL で未公開。初めから満杯なら両登録が FULL。USB 初期化と callback からの USB poll は別に判定する。
+段2は次の3Aの正常系・失敗系と対応する変異が同じ候補で合格してから取り込む。
+
+## 段3　登録検査（試験担当）
+CI の通信は tests/support/ppc_peer.py の network と Peer を使う。候補 HostAgent・一時 state/file root・loopback UDP と operator TCP の動的ポートを1 VM に割り当てる。後着はその peer の配送を止めてから開始し、世代変更はその Peer.restart() で起こす。既存の ppc_product_rshell は非計装の製品 ISO で ver・ls の往復を引き続き受け持つ。
+
+### 3A　起動と寿命（追加の起動台本、段2と同時に検証）
+試験像の呼出箇所にカウンタを置き、直接の pm_lan_poll、callback 経由の pm_lan_poll、pm_usb_poll、登録結果、dispatch 回数を別々に採る。sys/platform/powermac/lan_service.c の pm_lan_poll の poll_at 判定より手前で加算する。下表は各区間の差分。製品試験像では無出力の pm_report_alive の復帰と LAN 所有移行を計装で記録する。復帰から root 選択前の最初の dispatch 完了までを一つの窓とし、非製品 link-sh では媒体 root 不在の待ちに入ってから最初の dispatch 完了までを別に採る。両窓で直接・callback の入口を poll_at より前で数え、所有移行の順序も照合する。
+
+|条件|合格値・対応する RED|
+|---|---|
+|正常、start 前|機種 callback 登録済み1枠、両 poll 無効。登録を USB 後へ戻す変異はここで RED。|
+|start 成功から ALIVE 報告まで|直接 LAN >0、callback LAN=0、USB=0。装置または LOG 不備なら start=0、start 失敗も含め直接 LAN=0。|
+|ALIVE 直後、USB 初期化前|直接 LAN=0、callback LAN は非再入 dispatch ごとに1、USB=0。LAN を USB と同時に有効化する変異は RED。|
+|root 成功・USB 完了後|機種→/host の順を呼出記録で照合。USB と LAN は各1回/dispatch、/host で許可領域に保存・再読して一致。LAN 起動失敗かつ登録成功なら USB のみ進む。|
+|非製品の媒体 root 不在|ALIVE 後に root_ready=0 のまま待ちへ到達。直接 LAN=0、callback LAN>0、USB=0。待ちに直接 poll を残す変異は RED。|
+|最初から4枠使用、正常なローカル root|登録失敗 rc、start/DMA=0、USB 初期化完了、前景 pm_usb_poll=0。別枠 PM_TICK_USB に登録された service が DEC 経由で周期保守を実行した記録あり、/host 登録 FULL・未公開、ローカル shell 到達。登録失敗を無視する変異は start で RED。|
+|残り1枠|機種登録成功。初期化後は前景 LAN・pm_usb_poll 各1回/dispatch。USB の実保守は service の実行箇所で別に計数し、DEC 経由の実行も確認、/host 登録 FULL・未公開、ローカル shell 到達。|
+|通常運転・再起動|シェル待ちとアプリの協調点で LOG が進み、再起動後も新 boot で再開。既存 ppc_usb_lan・ppc_hfs_cancel の USB・SFS 回帰を併走する。|
+
+### 3B　NIC・link と再 bind（host の stub／実 link 台本）
+登録先は新規 b04_nic_lifetime。項目1・4はホスト用 NIC stub、2・3は GEM と実 link を使う PowerMac link-sh 試験像で検査する。
+
+1. stub は unbind→bind 後も tick 登録合計1回、link_init は成功 bind ごとに1回。登録フラグを消す変異は RED。
+2. GEM 喪失→再 bind で新 session、旧 handle 拒否。指定 peer と既定 ff（自動選択）の各設定を再 bind 後にも観測する。
+3. 同一 session 内の再同期では epoch が進み、旧 epoch の応答を拒否。比較除去は RED。
+4. 同一 ms に活動中の前景 pass を2回作り、2 pass の間は net_jiffy の供給を固定する。開始前に jiffy 由来の保留分を rx_finish で消化し、各 pass の RX poll と、前景 pass 起因だけの link_tick 最大1回を照合する。追加 RX を省く変異は RED。
+
+### 3C　常駐シェルと operator（隔離 peer のセッション台本を拡張）
+登録先は新規 b04_rshell_session。項目1〜3・5・6は隔離 peer と PowerMac 製品試験像を使う。項目4は同じ登録内でホストの実 operator 実装を直接検査する。
+
+1. OUT の応答を1回落とし同じ ID の OUT 再配送、コマンドの実行1回。再送抑止変異は RED。
+2. 同じ EXECUTE を再配送して副作用1回。重複 ID 照合除去は RED。
+3. agent 再起動後、旧世代の OUT は結果にならない。guest 再起動後、他のフィールドを現要求に合わせた旧 boot OUT でも完了しない。
+4. 旧 boot は tools/host_rshell.py の Operator.accept_output の pending.boot と Operator._valid_output（READY 有りの ready.boot／READY 無しの matches_pending）を分岐別に刺激する。前段の拒否で後段が隠れる場合は各メソッドを直接検査し、その boot 比較だけを外した本体変異ごとに RED を得る。
+5. ACCEPT、GUI モードの READY、gs:! ready v1 を同じ切替で照合し、引渡し1回を確認する。いずれかを欠く場合は0回。
+6. 遠隔 exit の要求 ID に対応する OUT・EOT とゲストの当該シェル終了記録（終了値を含む）を照合し、次の cui READY で新しい ver が完了するまで確認する。CUI operator の status は既定値0、rshell.py の終了値は通信結果として扱う。
+
+### 3D　READY 所有と診断（製品・診断の通信採取台本）
+登録先は新規 b04_ready_owner。項目1は PowerMac 製品・link-sh 像、2は PowerMac 診断 link・非 link core 像、3は非計装 PowerMac 製品像の採取ログとその自己試験を使う。
+
+1. 製品・link-sh は起動・再 bind 後の CUI 所有区間で READY が cui のみ。意図した GUI 切替開始で判定窓を閉じる。PDIAG の製品抑止を外す本体変異は diag 混在で RED。
+2. 診断 link は READY が diag のみ、既存5命令が成功。非 link の core は既存 PLN1 診断を保持。
+3. 製品の EtherType 0x88b6 送信は0枚。採取ログに PLN1 を1枚混ぜる自己試験、旧 boot 成功を混ぜる自己試験はそれぞれ検査器が拒否。本体変異の成績は別に記録する。
+
+## 段4　本線受入と票（本線 PM）
+- 本線は通常接続の常駐 agent を稼働させたまま、非計装の製品 ISO、通常の UDP backend・operator TCP と tools/rshell.py --transport lan を使う。シリアル入力なしで cui READY→ver→ls。各操作の新 ID、OUT 各1件、drop=0、EOT、rshell.py の通信終了値0、ver の候補 SHA、ls の SYS/・SBIN/ を照合する。
+- 候補 SHA・ISO の SHA-256・boot ID・両コマンドの ID と OUT を同一の受入記録に結ぶ。製品経路は 7450/7455 系の代表で実施し、7400/7410 の起動差は ppc_boot_74xx が担当する。NP21/W・LGY-98 と PowerMac は同じ台本で ver・ls、失敗時の通信終了値（応答を得られない要求を送り、ホストで rshell.py の非0を採取）、次 READY、/host read を確認する。G4 実機投入の判断に製品受入ログを渡す。
+- 同一親・設定・toolchain の x86 build_compare で関数差0を確認し、text/data/bss、PPC map・heap 高水位（1 MiB 以内）、圧縮長・FD 使用量を票に載せる。最終変更後の正常・変異検査を foreground で完走し、候補 SHA の CI・起動証跡とともに land_gate に渡す。
+- PM の追記は4文書。docs/decisions/network/LAN_OPERATOR_DESIGN.md と docs/decisions/ARCH_COMPAT_CONTRACT.md の双方に「活動中の RX は同じ ms の前景 pass でも poll する。前景 link 進行は同じ ms に最大1回」と書き、LGY-98/GEM と各 tick 源を対応づける。
+- docs/tasks/network/TASK_LAN_OPERATOR.md に P3⑥・P5 の再起動・保存証跡、docs/tasks/ppc/TASK_PPC_ALIGN_X86.md に媒体・SHA・到達範囲を記録する。
+
+未決 0 件。反論 0 件。
+
+## 確定 (2026-11-29、sol 第 2 回の条件を反映)
+- 3A USB　初期化、前景 poll、DEC 経由の実保守を独立に照合する。
+- 3A ALIVE　復帰と所有移行を記録し、両入口を二つの dispatch 窓で照合する。
+- 3B 同一 ms　jiffy を固定し、前景起因の進行だけを最大1回とする。
+- 3C・3D READY　GUI 引渡しは3通知で判定し、cui 単独の判定は CUI 所有区間に限る。
+- 3C・段4 終了値　ゲストのシェル終了とホストの通信終了値を各層で観測する。
+- 検査の割り当て　3B〜3D の登録先・対象像を定め、非計装製品の ver・ls は ppc_product_rshell が担当する。
+
+## 段 2 の実装で設計者が決めたこと
+
+- callback の TB 読みは CPU 側の ppc_read_tb64 を使う。
+- 3A のソケット不要の起動窓と隔離 peer の往復は別登録にし、前者は root 選択前に試験像から前景 dispatch を 1 回呼ぶ。
+- 協調点での LOG は試験像のユーザーアプリで yield を繰り返し、その実行中に peer が同じ boot の LOG を受け取ったことを照合する。

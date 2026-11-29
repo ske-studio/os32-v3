@@ -3341,3 +3341,37 @@ gates = ["push", "main"]
 mutations = [
  { id = "suppress_out", config = "powermac", when = "after_build", replace = "userland/shell/rshell_lan.c", old = "int rc = exchange(req, result, result_len, reply, sizeof(reply));", new = "int rc = accepting ? exchange(req, result, result_len, reply, sizeof(reply)) : OS32_ERR_IO;", fail = "missing ver OUT" },
  { id = "suppress_ready", config = "powermac", when = "after_build", replace = "userland/shell/rshell_lan.c", old = "int rc = exchange(req, 0, 0, reply, sizeof(reply));", new = "int rc = OS32_ERR_AGAIN;", fail = "missing cui READY" }]
+
+[[check]]
+id = "b04_boot_lifetime"
+ppc_seconds = { powermac = 180, link-sh = 69 }
+spec = { path = "docs/decisions/ppc/PPC_ALIGN_B04_DESIGN.md", section = "3A　起動と寿命（追加の起動台本、段2と同時に検証）" }
+subsystem = "system"
+level = "L4"
+sources = ["make:all", "make:iso", "tests/support/media.py", "tests/support/ppc_fixture.py", "tests/support/ppc_vm.py", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/link_platform.c"]
+environment = "qemu-ppc"
+arch = { ppc = ["powermac", "link-sh"] }
+needs = []
+expect = "登録順、ALIVE 復帰と媒体待ちの dispatch、起動失敗と残り枠別の LAN・USB・hostfs を試験像の入口で観測"
+limits = "mac99 7450、起動ごと100秒"
+gates = ["push", "main"]
+mutations = [
+ { id = "late_registration", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "work_rc = idle_work_register(pm_link_service_once);", new = "\n#define pm_usb_boot(hz) do { pm_usb_boot(hz); work_rc = idle_work_register(pm_link_service_once); } while (0)", fail = "missing early registration" },
+ { id = "late_lan", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "if (lan_started) pm_link_enable_lan();", new = "\n#define pm_link_enable_usb() do { if (lan_started) pm_link_enable_lan(); pm_link_enable_usb(); } while (0)", fail = "late LAN ownership" },
+ { id = "ignore_full", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "if (!work_rc && dev->gmac_ready", new = "if (dev->gmac_ready", fail = "unexpected LAN start" },
+ { id = "direct_wait", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "for (;;) idle_wait_step();", new = "for (;;) pm_lan_poll(ppc_read_tb64());", fail = "direct poll in media wait" }]
+
+[[check]]
+id = "b04_boot_peer"
+ppc_seconds = { powermac = 84 }
+spec = { path = "docs/decisions/ppc/PPC_ALIGN_B04_DESIGN.md", section = "3A　起動と寿命（追加の起動台本、段2と同時に検証）" }
+subsystem = "system"
+level = "L4"
+sources = ["make:all", "make:iso", "tests/support/media.py", "tests/support/ppc_fixture.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tools/host_agent.py", "sys/platform/powermac/link_log.c"]
+environment = "qemu-ppc"
+arch = { ppc = ["powermac"] }
+needs = []
+expect = "異なる二つの boot でシェル待ち・アプリ協調点の LOG と /host の保存・再読が一致"
+limits = "7450 隔離 UDP と operator TCP、起動ごと150秒"
+gates = ["push", "main"]
+mutations = [{ id = "suppress_app_log", config = "powermac", when = "after_build", replace = "sys/platform/powermac/link_log.c", old = "host_alive_snapshot(&alive);", new = "extern volatile int exec_nest_level; if (exec_nest_level > 1) return; host_alive_snapshot(&alive);", fail = "missing app LOG" }]
