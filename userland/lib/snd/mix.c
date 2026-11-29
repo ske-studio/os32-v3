@@ -308,10 +308,13 @@ int sndl_mix_render(int32_t *out, uint32_t frames, uint32_t rate,
 
 void sndl_mix_finish(const int32_t *stereo, int16_t *out, uint32_t frames)
 {
+    unsigned char *bytes = (unsigned char *)out;
     for (uint32_t i = 0; i < frames; ++i) {
         for (unsigned ch = 0; ch < 2; ++ch) {
             int32_t s = *stereo++;
-            *out++ = s > 32767 ? 32767 : s < -32768 ? -32768 : s;
+            uint16_t value = s > 32767 ? 32767 : s < -32768 ? -32768 : s;
+            *bytes++ = (unsigned char)value;
+            *bytes++ = (unsigned char)(value >> 8);
         }
     }
 }

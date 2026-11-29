@@ -1,6 +1,7 @@
 #include "live.h"
 
 static u32 stream, refs, rate, written, sent, buffered;
+u32 sndl_frame_owner;
 static int explicit_open;
 static enum { NORMAL_PUMP, DOS_READY, DOS_REFILL } feed_mode;
 static u32 pcm_period, last_submit_ms, half_period_ms;
@@ -15,6 +16,7 @@ static int pcm_acquire(const SND2_Fmt *fmt, u32 period, u32 lead)
 {
     if (!sound_api || !fmt || fmt->channels != 2 || fmt->bits != 16 ||
         fmt->enc != SND2_ENC_S16LE || !fmt->rate || fmt->flags) return OS32_ERR_INVAL;
+    if (sndl_frame_owner) return OS32_ERR_BUSY;
     if (refs) {
         if (rate != fmt->rate) return OS32_ERR_INVAL;
         ++refs;
@@ -47,6 +49,7 @@ static int pcm_acquire(const SND2_Fmt *fmt, u32 period, u32 lead)
 
 int sndl_soft_pcm_acquire(const SND2_Fmt *fmt)
 {
+    if (sndl_frame_owner) return OS32_ERR_BUSY;
     if (!refs) return pcm_acquire(fmt, SNDL_SOFT_PERIOD, 3);
     if (rate != 44100 && rate != 22050) return OS32_ERR_NOSYS;
     ++refs;
@@ -252,6 +255,7 @@ static int pump(int draining, const SND2_Pos *observed)
 
 int sndl_pump(void)
 {
+    if (sndl_frame_owner) return OS32_ERR_BUSY;
     int rc = pump(0, 0);
     /* A normal turn follows the guest run and its event drain. Until then,
      * terminating a retry must abort even if its last prime just succeeded. */
@@ -295,6 +299,7 @@ static int prime_slice(void)
 
 int sndl_prime_slice(void)
 {
+    if (sndl_frame_owner) return OS32_ERR_BUSY;
     if (feed_mode == NORMAL_PUMP) feed_mode = DOS_READY;
     int rc = prime_slice();
     if (rc) feed_mode = DOS_REFILL;
@@ -304,6 +309,17 @@ int sndl_prime_slice(void)
 int sndl_slice_pending(void)
 {
     return feed_mode == DOS_REFILL;
+}
+
+static int close_stream(u32 how)
+{
+    int rc = sound_api->snd2_stream_close(stream, how);
+    SND2_Pos pos;
+    if (!rc || sound_api->snd2_stream_pos(stream, &pos) == OS32_ERR_STALE) {
+        refs = 0;
+        if (how == SND2_CLOSE_ABORT || rc) sndl_mix_abort();
+    }
+    return rc;
 }
 
 int sndl_pcm_release(u32 how)
@@ -329,12 +345,7 @@ int sndl_pcm_release(u32 how)
             sound_api->sys_yield();
         }
     }
-    int rc = sound_api->snd2_stream_close(stream, how);
-    SND2_Pos pos;
-    if (!rc || sound_api->snd2_stream_pos(stream, &pos) == OS32_ERR_STALE) {
-        refs = 0;
-        if (how == SND2_CLOSE_ABORT || rc) sndl_mix_abort();
-    }
+    int rc = close_stream(how);
     return drain_error ? drain_error : rc;
 }
 
@@ -349,4 +360,62 @@ int sndl_close(u32 how)
 int sndl_pcm_active(void)
 {
     return refs != 0;
+}
+
+int sndl_frame_claim(u32 handle)
+{
+    if (refs != 1 || explicit_open || (!sndl_frame_owner && (written || buffered)))
+        return OS32_ERR_BUSY;
+    if (sndl_frame_owner && sndl_frame_owner != handle) return OS32_ERR_BUSY;
+    sndl_frame_owner = handle;
+    return 0;
+}
+
+/* Retain a short publication in scratch until the HAL accepts its suffix. */
+int sndl_frame_space(u32 *frames, u32 *hz)
+{
+    SND2_Pos pos;
+    int rc = sound_api->snd2_stream_pos(stream, &pos);
+    if (rc) return rc;
+    u32 queued = written - pos.played;
+    if (queued > pos.cap || (pos.state != SND2_ST_IDLE && pos.state != SND2_ST_RUN))
+        return OS32_ERR_IO;
+    u32 room = pos.cap - queued;
+    u32 pending = buffered - sent;
+    if (pending && room) {
+        int n = publish_frames(pending < room ? pending : room);
+        if (n < 0) return n;
+        room -= n;
+        queued += n;
+    }
+    if (pos.state == SND2_ST_IDLE && queued) {
+        rc = sound_api->snd2_stream_start(stream);
+        if (rc) return rc;
+    }
+    *hz = rate;
+    *frames = sent < buffered ? 0 : room > 1024 ? 1024 : room;
+    return 0;
+}
+
+unsigned char *sndl_frame_buffer(void)
+{
+    return (unsigned char *)scratch;
+}
+
+void sndl_frame_buffered(u32 frames)
+{
+    sent = 0;
+    buffered = frames;
+}
+
+int sndl_frame_release(u32 how)
+{
+    if (how == SND2_CLOSE_ABORT) sndl_frame_buffered(0);
+    while (sent < buffered) {
+        u32 room, hz;
+        int rc = sndl_frame_space(&room, &hz);
+        if (rc) return rc;
+        if (sent < buffered) sound_api->sys_yield();
+    }
+    return close_stream(how);
 }

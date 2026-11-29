@@ -1,0 +1,147 @@
+#include "userland/lib/snd/pump.c"
+#include "userland/lib/snd/chip.c"
+#include "userland/lib/snd/fmvoice.c"
+#include "../fm_control/check.h"
+
+static FmVoice voice;
+static Event pool[300];
+static unsigned used, quota, level, mode, elapsed, ticks, writes;
+static unsigned timer_a;
+static unsigned played, accepted, capacity, batch, step_ms, stop_mode, closed, running;
+static uint64_t us;
+KernelAPI *sound_api;
+
+static void *event_alloc(uint32_t bytes)
+{
+    return used == quota ? 0 : &pool[used++];
+}
+static void release(void *p) {}
+int opna_write(void *state, unsigned reg, unsigned val)
+{
+    if (reg == 0x24) timer_a = (timer_a & 3) | (val << 2);
+    else if (reg == 0x25) timer_a = (timer_a & ~3U) | (val & 3);
+    else if (reg == 0x27) mode = val;
+    else level = val;
+    ++writes;
+    return 0;
+}
+int opna_count(void *state, unsigned delta, unsigned *irq)
+{
+    elapsed += delta;
+    if (mode == 0x81 && timer_a == 1023) ticks += delta;
+    return 0;
+}
+int opna_render(void *state, unsigned char *out, unsigned frames)
+{
+    check(frames == 1, "render stride");
+    out[0] = level;
+    out[1] = mode;
+    out[2] = ticks;
+    out[3] = elapsed;
+    return 0;
+}
+static int position(u32 id, SND2_Pos *pos)
+{
+    *pos = (SND2_Pos){.cap=capacity, .played=played, .time_ms=(u32)(us/1000),
+                       .state=running ? SND2_ST_RUN : SND2_ST_IDLE};
+    return 0;
+}
+static int start(u32 id) { running = 1; return 0; }
+static int publish(u32 id, const void *data, u32 bytes)
+{
+    check(!voice.closing || stop_mode == SND2_CLOSE_DRAIN, "stop submitted suffix");
+    const unsigned char *p = data;
+    unsigned n = bytes / 4;
+    /* The final block can be ready while the device accepts zero bytes.
+     * Release the stall on the next drain turn. */
+    if (voice.closing == 0 && accepted + n == 514) return 0;
+    if (n > batch) n = batch;
+    for (unsigned i = 0; i < n; ++i, ++accepted, p += 4) {
+        unsigned t = accepted * 1000000ULL / rate;
+        unsigned active = accepted >= 44 && accepted < 513;
+        check(p[0] == (active ? 77 : 0) && p[1] == (active ? 0x81 : 0) &&
+              p[3] == (unsigned char)t, "frame PCM position");
+        unsigned until = accepted >= 513 ? 513000000 / rate : t;
+        check(p[2] == (unsigned char)(accepted >= 44 ? until - 44000000 / rate : 0),
+              "timer frame position");
+    }
+    return 4*n;
+}
+static int close_pcm(u32 id, u32 how)
+{
+    check(how == stop_mode && sent == buffered, "stop suffix");
+    if (how == SND2_CLOSE_ABORT) {
+        check(!voice.audio && !voice.pending && voice.closing, "stop queued events");
+        accepted = played;
+    }
+    else played = accepted;
+    ++closed;
+    return 0;
+}
+static i32 next_turn(void)
+{
+    us += step_ms * 1000;
+    unsigned retired = us*rate/1000000 - (us-step_ms*1000)*rate/1000000;
+    played += retired < accepted-played ? retired : accepted-played;
+    return 0;
+}
+static void song(unsigned interval, unsigned room, unsigned short_write, int abort, unsigned output_rate)
+{
+    static KernelAPI api = {.snd2_stream_pos=position, .snd2_stream_write=publish,
+        .snd2_stream_start=start, .snd2_stream_close=close_pcm, .sys_yield=next_turn};
+    sound_api = &api;
+    voice = (FmVoice){.mem={event_alloc, release}};
+    slots[0] = (Chip){.id=1,.fm=&voice};
+    rate=output_rate; refs=1; written=sent=buffered=accepted=played=0;
+    closed=used=timer_a=elapsed=mode=level=ticks=writes=running=0;
+    capacity=0; batch=short_write; step_ms=interval; quota=300;
+    us=UINT32_MAX-1000; stop_mode=abort ? SND2_CLOSE_ABORT : SND2_CLOSE_DRAIN;
+    uint64_t f,e;
+    u32 hz;
+    check(!sndl_frame_window(1,&f,&e,&hz) && !f && !e && hz==output_rate, "full queue");
+    uint64_t origin = interval == 10 ? UINT32_MAX-30ULL : 0;
+    voice.first=voice.limit=origin;
+    capacity=room;
+    for (unsigned turn=0; turn<200; ++turn) {
+        next_turn();
+        check(!sndl_frame_window(1,&f,&e,&hz), "window");
+        check(f>=origin && e>=f && e-f<=capacity, "64-bit frame cursor");
+        e-=origin; f-=origin;
+        if (e==f) continue;
+        if (f<=44 && e>44) {
+            SND2_RegW row[256] = {{0,0x24,255},{0,0x25,3},{0,0x27,0x81}};
+            for (unsigned i=3;i<256;++i) row[i].val=i;
+            quota=7;
+            int n=sndl_frame_write(1,row,256,origin+44);
+            check(n==7, "short register count");
+            quota=300;
+            check(sndl_frame_write(1,row+n,256-n,origin+44)==256-n,"register suffix");
+            row[0]=(SND2_RegW){.val=77};
+            check(sndl_frame_write(1,row,1,origin+44)==1 && !writes, "same frame supply");
+        }
+        if (f<=513 && e>513) {
+            SND2_RegW mute[2]={{0,0x27,0},{0,0,0}};
+            check(sndl_frame_write(1,mute,2,origin+513)==2, "final silence");
+            e=514;
+        }
+        if (abort && accepted) {
+            SND2_RegW future = {.val=99};
+            check(sndl_frame_write(1,&future,1,origin+e-1)==1, "pending stop event");
+            break;
+        }
+        check(!sndl_frame_commit(1,origin+e),"commit");
+        if (e==514 || (abort==2 && sent<buffered)) break;
+    }
+    check(!sndl_frame_close(1,stop_mode) && closed && !refs && !sndl_frame_owner,"close");
+    check(abort ? accepted==played : (played==514 && writes==259), "end frame");
+}
+void _start(void)
+{
+    song(2,512,512,0,44100);
+    song(10,44,13,0,44100);
+    song(10,512,13,1,44100);
+    song(2,512,13,2,44100);
+    song(2,257,13,0,44100);
+    song(10,44,13,0,22050);
+    passed();
+}

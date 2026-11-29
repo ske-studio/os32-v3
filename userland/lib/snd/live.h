@@ -16,4 +16,11 @@ int sndl_mix_queued(void);
 int sndl_mix_can_drain(void);
 int sndl_mix_pending(void);
 void sndl_mix_abort(void);
+extern u32 sndl_frame_owner;
+int sndl_frame_release(u32 how);
+int sndl_frame_claim(u32 handle);
+int sndl_frame_space(u32 *frames, u32 *hz);
+unsigned char *sndl_frame_buffer(void);
+void sndl_frame_buffered(u32 frames);
+struct FmVoice *sndl_frame_voice(u32 handle);
 #endif

@@ -2969,3 +2969,38 @@ mutations = [
  { id = "restart_zero", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "let op = *data.get(pos)?;", new = "let op = *data.get(pos)?; if end && t.restart != 0 && op == 0 { return None; }", fail = "end_l batch" },
  { id = "batch_cursor", config = "local", when = "after_build", replace = "lib/mucom88/src/ffi.rs", old = "cursor: s.cursor,", new = "cursor: s.cursor + u32::from(cap == 7 && n == 0 && reg == 0x40),", fail = "cursor tick" },
  { id = "timer_order", config = "local", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "self.write(0, 0x27, 0x38);\n        self.write(0, 0x27, 0x3a);", new = "self.write(0, 0x27, 0x3a);\n        self.write(0, 0x27, 0x38);", fail = "note tick 1 row 37" }]
+
+[[check]]
+id = "sndl_pcm_le"
+ppc_seconds = { powermac = 1 }
+spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "sndl への出口と時刻" }
+subsystem = "sound"
+level = "L1"
+sources = ["userland/lib/snd/chip.c", "userland/lib/snd/mix.c", "tests/support/fixtures/sndl_pcm_le"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"], ppc = ["powermac"] }
+needs = []
+expect = "左右を交換した2フレームで混合値 +1/-514 と提出用 s16le バイトが一致"
+limits = "qemu-user の最終 ELF。装置の変換と実機出力は別途受入"
+gates = ["push", "main"]
+mutations = [
+ { id = "swap_pcm_channel", config = "pc98", when = "after_build", replace = "userland/lib/snd/chip.c", old = "sample_le(pcm + 4*j*stride + 2)", new = "sample_le(pcm + 4*j*stride)", fail = "stereo s16le mismatch" },
+ { id = "native_pcm_output", config = "powermac", when = "after_build", replace = "userland/lib/snd/mix.c", old = "*bytes++ = (unsigned char)(value >> 8);", new = "*bytes++ = (unsigned char)value;", fail = "stereo s16le mismatch" }]
+
+[[check]]
+id = "sndl_frames"
+spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "sndl への出口と時刻" }
+subsystem = "sound"
+level = "L1"
+sources = ["userland/lib/snd", "sdk/sndl/stub.c", "sdk/include/os32/sndl.h", "sdk/include/os32/os32_sndl_table.h", "tests/support/fixtures/sndl_frames"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "44 フレーム目の同時刻書込み・タイマ・部分提出・曲末と中断を PCM と終了位置で照合"
+limits = "OPNA・装置はモデル。実音は後段のゲスト受入"
+gates = ["push", "main"]
+mutations = [
+ { id = "early_frame_write", config = "pc98", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "v->audio->at == i", new = "v->audio->at <= i+1", fail = "frame PCM position" },
+ { id = "keep_stop_events", config = "pc98", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "if (abort) {", new = "if (0) {", fail = "stop queued events" },
+ { id = "publish_after_stop", config = "pc98", when = "after_build", replace = "userland/lib/snd/pump.c", old = "if (how == SND2_CLOSE_ABORT) sndl_frame_buffered(0);", new = "(void)how;", fail = "stop submitted suffix" },
+ { id = "discard_drain_suffix", config = "pc98", when = "after_build", replace = "userland/lib/snd/pump.c", old = "if (how == SND2_CLOSE_ABORT) sndl_frame_buffered(0);", new = "sndl_frame_buffered(0);", fail = "end frame" }]
