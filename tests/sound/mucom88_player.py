@@ -65,6 +65,15 @@ def verify(config):
         drums = ["2608_" + key + ".WAV" for key in ("BD", "SD", "TOP", "HH", "TOM", "RIM")]
         env = {**os.environ, "RHYTHM_FIXTURE": str(rhythm_dir), "EMPTY_WINDOW": "1"}
         song = Path("lib/mucom88/sampl1.muc")
+        hw = subprocess.run([player, song, "20"], env={**env, "HW_CLOCK":"1",
+                            "RHYTHM_FIXTURE":str(out)}, capture_output=True, text=True)
+        if hw.returncode != 1 or "mucom: hardware lacks ADPCM RAM" not in hw.stdout:
+            raise Failure("HW capability diagnostic")
+        for fault in ("LOST", "WRONG_BACKEND", "NO_TIMER"):
+            proc = subprocess.run([player, song, "20"], env={**env, fault:"1", "EXPECT_PREFER":"1"},
+                                  capture_output=True, text=True)
+            if proc.returncode != 1 or "sound backend lacks required capabilities" not in proc.stdout:
+                raise Failure("acquired capabilities")
         for drum in drums:
             wav = rhythm_dir/drum
             guest = "/sys/share/mucom88/rhythm/" + drum
@@ -118,6 +127,11 @@ def verify(config):
         finite = out/"finite.muc"
         finite.write_text("A @1 v12 o4 l4 cde\n")
         (out/"voice.dat").write_bytes(Path("lib/mucom88/voice.dat").read_bytes())
+        direct = out/"direct.muc"
+        direct.write_text("A @1 v12 o4 l4 c y16,1 d\n")
+        lines = subprocess.check_output([player, direct, "0"], env={**os.environ, "RHYTHM_FIXTURE":str(rhythm_dir)}, text=True).splitlines()
+        if not any(line.startswith("sample ") for line in lines) or not any(line.endswith(" 0 16 1") for line in lines):
+            raise Failure("direct rhythm capability")
         for hz in (44100, 1):
             result = subprocess.check_output([player, finite, "0", str(hz)],
                                              text=True, timeout=15).splitlines()

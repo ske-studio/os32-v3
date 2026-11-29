@@ -3047,10 +3047,11 @@ sources = ["lib/mucom88", "userland/cmds/mucom", "tests/support/fixtures/mucom88
 environment = "linux-cross"
 arch = { host = ["local"] }
 needs = []
-expect = "sampl3 の MUC と MUB の発音フレームと列が参照に一致し、帰属、子の終了種別、HW 時計の下位桁一周、SOFT の空き 0・短い書込み、有限曲の消音・commit・DRAIN と I/O 失敗後の ABORT を確認する"
+expect = "直接指定のリズム、HW 固定時の能力不足、取得能力と sampl3 の MUC と MUB の発音フレームと列が参照に一致し、帰属、子の終了種別、HW 時計の下位桁一周、SOFT の空き 0・短い書込み、有限曲の消音・commit・DRAIN と I/O 失敗後の ABORT を確認する"
 limits = "ホストの sndl 代役。PC-98 の実音と親の同期起動はゲスト受入"
 gates = ["push", "main"]
 mutations = [
+ { id = "ignore_acquired_loss", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "!got.lost_flags &&", new = "1 &&", fail = "acquired capabilities" },
  { id = "short_pcm_end", config = "local", when = "after_build", replace = "lib/mucom88/src/ffi.rs", old = "start.checked_add(length >> 2)", new = "start.checked_add(length >> 2).map(|v| v.wrapping_sub(1))", fail = "sampl1 rhythm and PCM rows" },
  { id = "long_pcm_end", config = "local", when = "after_build", replace = "lib/mucom88/src/ffi.rs", old = "start.checked_add(length >> 2)", new = "start.checked_add(length >> 2).map(|v| v.wrapping_add(1))", fail = "sampl1 rhythm and PCM rows" },
  { id = "swap_rhythm_files", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = 'RHYTHM_DIR "BD.WAV", RHYTHM_DIR "SD.WAV"', new = 'RHYTHM_DIR "SD.WAV", RHYTHM_DIR "BD.WAV"', fail = "rhythm channel order" },
@@ -3071,9 +3072,14 @@ sources = ["userland/cmds/mucom", "userland/lib/snd", "lib/os32_opna", "lib/muco
 environment = "linux-cross"
 arch = { host = ["local"] }
 needs = []
-expect = "PCM 出力の空きがなくても全 256 KiB を分割転送し、実際の OPNA RAM と全バイト一致する"
+expect = "全 256 KiB の転送とモード解除、先頭・末尾の G/K 単独と混合 PCM の差、後半 WAV と PCM open 失敗時の解放を確認する"
 limits = "qemu-i386 の単独音源、実機での発音はゲスト受入"
 gates = ["push", "main"]
 mutations = [
+ { id = "mute_mixed_g", config = "local", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "            opna_write(v->state, e->reg, e->value);", new = "            if (e->reg != 0x10) opna_write(v->state, e->reg, e->value);", fail = "sampl1 mixed G missing" },
+ { id = "mute_mixed_k", config = "local", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "            opna_write(v->state, e->reg, e->value);", new = "            if (e->reg != 0x100 || !(e->value & 128)) opna_write(v->state, e->reg, e->value);", fail = "sampl1 mixed K missing" },
+ { id = "leave_upload_active", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "int stop = upload_chunk(p, setup, 1);", new = "int stop = 0;", fail = "upload mode still active" },
+ { id = "leak_partial_wave", config = "local", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "if (v->wave[i])", new = "if (i && v->wave[i])", fail = "late WAV failure leaked" },
+ { id = "leak_after_pcm_failure", config = "local", when = "after_build", replace = "userland/lib/snd/chip.c", old = "fmv_delete(slot->fm);", new = "(void)slot->fm;", fail = "PCM open failure leaked" },
  { id = "omit_upload_status", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "do status = sndl_chip_read(p->chip, 1, 1, 0);", new = "do status = 0;", fail = "missing upload status" },
  { id = "wrong_upload_mode", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "{1,0,0x60,0}", new = "{1,0,0x20,0}", fail = "ADPCM RAM differs" }]

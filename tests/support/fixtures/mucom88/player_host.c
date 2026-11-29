@@ -23,13 +23,26 @@ static int clock_now(u32 *lo, u32 *hi)
 static const char *cwd(void) { static char path[512]; return getcwd(path, sizeof(path)); }
 static int key(void) { return escape_after && ++polls >= escape_after ? 27 : -1; }
 static i32 yield(void) { return 0; }
+static int device_count(void) { return 1; }
+static int device_info(u32 id, SND2_DevInfo *info) {
+    *info = (SND2_DevInfo){.flags=hw ? SND2_DEV_FM_HW : SND2_DEV_FM_SOFT};
+    return 0;
+}
+static void result(const SNDL_ChipReq *rq, SNDL_ChipGot *got) {
+    *got = (SNDL_ChipGot){sizeof(*got), hw ? SNDL_HW : SNDL_SOFT,
+                          rq->chip, rq->fm_ch, rq->ssg_ch, rq->need};
+    if (getenv("LOST")) got->lost_flags = SND2_CHF_TIMER;
+    if (getenv("WRONG_BACKEND")) got->backend = SNDL_HW;
+    if (getenv("NO_TIMER")) got->flags &= ~SND2_CHF_TIMER;
+}
 int sndl_init(KernelAPI *api) { return 0; }
 int sndl_chip_open(const SNDL_ChipReq *rq, u32 *chip, SNDL_ChipGot *got)
 {
-    if (rq->need & SND2_CHF_RHYTHM) return -1;
+    if (hw && rq->pol[0] != SNDL_POL_FAIL) abort();
+    if (hw ? (rq->need & SND2_CHF_ADPCM) : (rq->need & SND2_CHF_RHYTHM)) return -1;
     got->flags = rq->need;
     *chip = 1;
-    got->backend = hw ? SNDL_HW : SNDL_SOFT;
+    result(rq, got);
     return 0;
 }
 int __wrap_sndl_frame_window(u32 chip, uint64_t *f, uint64_t *e, u32 *hz)
@@ -79,7 +92,7 @@ int sndl_chip_write(u32 chip, const SND2_RegW *w, u32 n, u32 at)
 
 int main(int argc, char **argv)
 {
-    KernelAPI api = {.kbd_trygetchar=key, .sys_getcwd=cwd, .sys_chdir=chdir, .sys_yield=yield, .sys_time_now=clock_now};
+    KernelAPI api = {.snd2_dev_count=device_count, .snd2_dev_info=device_info,.kbd_trygetchar=key, .sys_getcwd=cwd, .sys_chdir=chdir, .sys_yield=yield, .sys_time_now=clock_now};
     escape_after = atoi(argv[2]);
     hw = getenv("HW_CLOCK") != NULL;
     if (argc > 3) rate = atoi(argv[3]);
@@ -107,8 +120,8 @@ int sndl_chip_open_rhythm(const SNDL_ChipReq *rq, u32 *chip, SNDL_ChipGot *got,
     if (rc) return rc;
     fmv_delete(voice);
     *chip = 1;
-    got->backend = SNDL_SOFT;
-    got->flags = rq->need;
+    if (getenv("EXPECT_PREFER") && !(rq->flags & SNDL_REQ_PREFER_SOFT)) abort();
+    result(rq, got);
     return 0;
 }
 

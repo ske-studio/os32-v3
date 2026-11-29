@@ -53,6 +53,13 @@ pub unsafe extern "C" fn mucom_init(state: *mut u8, size: u32, data: *const u8, 
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn mucom_direct_rhythm(state: *const u8) -> i32 {
+    let state = state.cast::<State>();
+    if state.is_null() || !state.is_aligned() { return -1; }
+    (*state).driver.direct_rhythm().map_or(-1, i32::from)
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn mucom_pcm_table(pcm: *const u8, len: u32, out: *mut [PcmVoice; 32]) -> i32 {
     if pcm.is_null() || out.is_null() || !out.is_aligned() || !(1024..=1024 + 262144).contains(&len) {
         return -1;

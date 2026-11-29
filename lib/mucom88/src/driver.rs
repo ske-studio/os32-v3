@@ -317,6 +317,50 @@ impl<'a> Driver<'a> {
         self.channel += 1;
     }
 
+    fn operands(data: &[u8], pos: usize, op: u8, ch: usize, terminal: bool) -> Option<usize> {
+        let ssg = (3..=5).contains(&ch);
+        Some(match op {
+            0xf1 if ch == 6 => 7,
+            0xfa if ssg => 6,
+            0xf7 if ssg => 1,
+            0xf7 => 4,
+            0xf9 => 1,
+            0xff => match SecondCommand::decode(*data.get(pos)?)? {
+                SecondCommand::Ignore => 1, _ => 2,
+            },
+            0xfc if ssg => 0,
+            0 if terminal => 0,
+            0..=0x7f | 0xf0 | 0xf1 | 0xf3 | 0xf8 | 0xfb => 1,
+            0xf5 | 0xfa | 0xfe => 2,
+            0xf2 | 0xfc => 3,
+            0xf6 => 4,
+            0xf4 => LfoCommand::decode(*data.get(pos)?)?.width(),
+            _ => 0,
+        })
+    }
+
+    pub fn direct_rhythm(&self) -> Option<bool> {
+        if self.empty { return Some(false); }
+        for ch in 0..11 {
+            if (3..=5).contains(&ch) { continue; }
+            let mut pos = self.tracks[ch].pos;
+            let end = word(self.top, 5 + 4 * ch);
+            let data = self.top.get(..end)?;
+            while pos < end {
+                let op = data[pos];
+                pos += 1;
+                if op == 0 && pos == end { break; }
+                let width = Self::operands(data, pos, op, ch, false)?;
+                let args = data.get(pos..pos + width)?;
+                if op == 0xfa && args[0] == 0x10 && args[1] & 0x80 == 0 && args[1] & 63 != 0 {
+                    return Some(true);
+                }
+                pos += width;
+            }
+        }
+        Some(false)
+    }
+
     fn part(&mut self, counters: &mut [u8; COUNTER_BYTES]) -> Option<()> {
         let ch = self.channel;
         let mut t = self.tracks[ch];
@@ -363,24 +407,7 @@ impl<'a> Driver<'a> {
         let op = *data.get(pos)?;
         self.decoding = true;
         t.pos += 1;
-        let operands = match op {
-            0xf1 if ch == 6 => 7,
-            0xfa if ssg => 6,
-            0xf7 if ssg => 1,
-            0xf7 => 4,
-            0xf9 => 1,
-            0xff => match SecondCommand::decode(*data.get(t.pos)?)? {
-                SecondCommand::Ignore => 1, _ => 2,
-            },
-            0xfc if ssg => 0,
-            0 if end && t.restart == 0 => 0,
-            0..=0x7f | 0xf0 | 0xf1 | 0xf3 | 0xf8 | 0xfb => 1,
-            0xf5 | 0xfa | 0xfe => 2,
-            0xf2 | 0xfc => 3,
-            0xf6 => 4,
-            0xf4 => LfoCommand::decode(*data.get(t.pos)?)?.width(),
-            _ => 0,
-        };
+        let operands = Self::operands(data, t.pos, op, ch, end && t.restart == 0)?;
         data.get(t.pos..t.pos + operands)?;
         if op < 0x80 && operands == 1 && data[t.pos] & 15 >= 12 { return None; }
         match op {

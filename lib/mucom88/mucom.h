@@ -64,6 +64,9 @@ int32_t mucom_compile_info(const uint8_t *src, uint32_t len, uint8_t *out, uint3
                            mucom_diag diagnostic, const uint8_t *bank, struct mucom_compile_info *info,
                            uint8_t *tags, uint32_t tag_cap);
 
+/* Inspect initialized song tracks for direct rhythm key-on writes. */
+int32_t mucom_direct_rhythm(const void *state);
+
 /* Driver PCM. The caller supplies the complete PCM section (including payload)
  * and owns the 32-entry output. Empty slots become zero. Invalid input returns
  * MUCOM_INVALID and leaves the table intact. Fields use native byte order. */

@@ -65,7 +65,7 @@ static int send_tick(struct player *p, int stopping)
             if (r.bank) continue;
             if (r.reg == 0x10 && !(r.value & 0x80) && (r.value & 63) &&
                 !(p->capabilities & SND2_CHF_RHYTHM)) {
-                puts("mucom: missing rhythm sample: /sys/share/mucom88/rhythm/2608_BD.WAV");
+                puts("mucom: rhythm unavailable");
                 return -1;
             }
             switch (r.reg) {
@@ -257,6 +257,9 @@ static int play_mub(uint8_t *m, uint32_t len, KernelAPI *api)
     p.state = malloc(mucom_state_size());
     int rc = 1;
     if (!p.state || mucom_init(p.state, mucom_state_size(), m+offset, size)) goto done;
+    int direct = mucom_direct_rhythm(p.state);
+    if (direct < 0) goto done;
+    rhythm |= direct;
     SNDL_ChipReq req = {.size=sizeof(req), .chip=SND2_CHIP_OPNA, .fm_ch=6,
                         .ssg_ch=3, .banks=2, .pol={SNDL_POL_SOFT,SNDL_POL_FAIL,SNDL_POL_END}};
     struct mucom_pcm_voice voices[32];
@@ -268,13 +271,40 @@ static int play_mub(uint8_t *m, uint32_t len, KernelAPI *api)
     req.need = (adpcm ? SND2_CHF_ADPCM : 0) | SND2_CHF_TIMER | (rhythm ? SND2_CHF_RHYTHM : 0);
     SNDL_ChipGot got = {0};
     if (sndl_init(api)) goto done;
-    if (sndl_chip_open(&req, &p.chip, &got)) {
+    int hw = 0, hw_adpcm = 0, hw_rhythm = 0;
+    for (int i = 0, n = api->snd2_dev_count(); i < n; ++i) {
+        SND2_DevInfo info;
+        if (api->snd2_dev_info(i, &info)) continue;
+        hw = (info.flags & SND2_DEV_FM_MASK) == SND2_DEV_FM_HW;
+        SND2_ChipCaps caps;
+        if (hw && info.kind == SND2_KIND_FM &&
+            !api->snd2_chip_caps(info.dev, &caps, sizeof caps) && caps.chip == SND2_CHIP_OPNA) {
+            hw_adpcm |= (caps.flags & SND2_CHF_ADPCM) && caps.adpcm_bytes;
+            hw_rhythm |= !!(caps.flags & SND2_CHF_RHYTHM);
+        }
+    }
+    int prefer_soft = sample == '1' && composer && !hw;
+    if (prefer_soft) req.flags |= SNDL_REQ_PREFER_SOFT;
+    if (hw) req.pol[0] = SNDL_POL_FAIL;
+    if (prefer_soft && rhythm) {
+        if (open_rhythm(&p, &req, &got)) goto done;
+    } else if (sndl_chip_open(&req, &p.chip, &got)) {
+        if (hw) {
+            puts(adpcm && !hw_adpcm ? "mucom: hardware lacks ADPCM RAM" :
+                 rhythm && !hw_rhythm ? "mucom: hardware lacks required OPNA rhythm capabilities" :
+                          "mucom: required OPNA hardware unavailable");
+            goto done;
+        }
         if (!rhythm) { puts("mucom: sound component unavailable"); goto done; }
         if (open_rhythm(&p, &req, &got)) goto done;
     }
     p.capabilities = got.flags;
     p.soft = got.backend == SNDL_SOFT;
-    if (adpcm && upload_pcm(&p, m+pcm+1024, pcm_size-1024)) {
+    int valid = (p.soft ? !hw : got.backend == SNDL_HW && !prefer_soft) &&
+                !got.lost_flags && !got.lost_fm_ch && (got.flags & req.need) == req.need &&
+                got.chip == req.chip && got.fm_ch >= req.fm_ch && got.ssg_ch >= req.ssg_ch;
+    if (!valid) puts("mucom: sound backend lacks required capabilities");
+    if (!valid || (adpcm && upload_pcm(&p, m+pcm+1024, pcm_size-1024))) {
         if (p.soft) sndl_frame_close(p.chip, SND2_CLOSE_ABORT);
         else sndl_chip_close(p.chip);
         goto done;
