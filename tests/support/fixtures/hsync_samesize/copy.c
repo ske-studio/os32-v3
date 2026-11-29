@@ -25,13 +25,27 @@ void shell_print_utf8(const char *s, u8 color)
 static const char *source = "/host/bin/gshell.bin";
 static const char *dest = "/bin/gshell.bin";
 static const char *temp = "/bin/.hs~gshell.bin";
-static u8 data[3][4];
+static const char manifest_text[] =
+    "format=2\nbuild=B\ngenerated=t\ncount=0\nkapi=1\nkapi_version=1\n---\n";
+static u8 data[3][sizeof(manifest_text)];
+static const char descriptor_path[] = "/host/.deploy/.os32-manifest/new";
+static const char tree_path[] = "/host/.deploy/.os32-manifest/data/00000000000000000000000000000000";
+static const u8 descriptor[HSI_DESC_SIZE] = {'H','M','D','1',1,0,1,[24]=HSI_HEADER_SIZE};
+static const u8 empty_tree[HSI_HEADER_SIZE] = {'H','M','T','1',1,0,HSI_HEADER_SIZE,0,HSI_HEADER_SIZE};
 static int length = 1, pos[3], fault, nosys, sets;
 static u32 times[3];
 static int temp_exists, wrote_temp;
 
 static int stat_file(const char *path, OS32_Stat *st)
 {
+    if (!str_cmp(path, tree_path)) {
+        *st = (OS32_Stat){.st_mode = OS_S_IFREG, .st_size = sizeof(empty_tree)};
+        return 0;
+    }
+    if (!str_cmp(path, "/host/.deploy") || !str_cmp(path, "/hd0/.deploy")) {
+        *st = (OS32_Stat){.st_mode = OS_S_IFDIR};
+        return 0;
+    }
     if (!str_cmp(path, "/hd0") || !str_cmp(path, "/")) {
         *st = (OS32_Stat){.st_mode = OS_S_IFDIR, .st_ino = 2, .st_dev = !str_cmp(path, "/hd0")};
         return 0;
@@ -45,6 +59,8 @@ static int stat_file(const char *path, OS32_Stat *st)
 static int open_file(const char *path, int flags)
 {
     if (flags == KAPI_O_RDONLY) {
+        if (!str_cmp(path, descriptor_path)) return 3;
+        if (!str_cmp(path, tree_path)) return 4;
         int fd = !str_cmp(path, source) ? 0 : !str_cmp(path, dest) ? 1 : 2;
         if (fd == 2 && (!temp_exists || str_cmp(path, temp))) return OS32_ERR_NOTFOUND;
         pos[fd] = 0;
@@ -60,6 +76,13 @@ static int open_file(const char *path, int flags)
 
 static int read_file(int fd, void *buf, u32 size)
 {
+    if (fd == 3 || fd == 4) {
+        const u8 *bytes = fd == 3 ? descriptor : empty_tree;
+        u32 len = fd == 3 ? sizeof(descriptor) : sizeof(empty_tree);
+        if (size != len) return OS32_ERR_IO;
+        for (u32 i = 0; i < len; i++) ((u8 *)buf)[i] = bytes[i];
+        return len;
+    }
     if (fd == 0 && pos[fd] == 1 && fault) return fault == 1 ? 0 : OS32_ERR_IO;
     int n = 0, chunk = fd + 1;
     while (n < (int)size && n < chunk && pos[fd] < length)
@@ -92,7 +115,14 @@ static int rename_file(const char *from, const char *to) {
     return 0;
 }
 static u8 buffer[FILE_BUF_SIZE];
-static void *alloc_buf(u32 n) { return n == sizeof(buffer) ? buffer : NULL; }
+static void *alloc_buf(u32 n)
+{
+    static u32 offsets[HSI_MAX_ENTRIES];
+    static u8 tree[sizeof(empty_tree)];
+    if (n == sizeof(offsets)) return offsets;
+    if (n == sizeof(tree)) return tree;
+    return n == sizeof(buffer) ? buffer : NULL;
+}
 static void free_buf(void *ptr) { (void)ptr; }
 static const char *devname(const char *p) { return !str_cmp(p, "/hd0") ? "hd0" : ""; }
 static int mounted(const char *p) { return !str_cmp(p, "/host"); }
@@ -184,6 +214,7 @@ void _start(void)
     compare_case("dry-time", 1, 0, 0);
     compare_case("time", 0, 0, 0);
     times[0] = 0;
+    compare_case("dry-unknown", 1, 0, 0);
     compare_case("unknown", 0, 0, 0);
     times[0] = 7;
     nosys = 1;
@@ -213,9 +244,15 @@ void _start(void)
     temp = "/hd0/.deploy/.hs~manifest.txt";
     data[1][3] = 'A';
     compare_case("manifest-crc", 0, 0, 1);
-    data[1][3] = 'A';
-    g_errors = g_copied = 0;
-    sync_file(source, dest, NULL);
-    console_printf(0, "manifest-legacy copied=%d errors=%d byte=%c\n", g_copied, g_errors, data[1][3]);
+    length = sizeof(manifest_text) - 1;
+    str_ncpy((char *)data[0], manifest_text, sizeof(data[0]));
+    str_ncpy((char *)data[1], manifest_text, sizeof(data[1]));
+    int build_byte = str_len("format=2\nbuild=");
+    data[1][build_byte] = 'A';
+    times[1] = times[0];
+    char *argv[] = {"hsync", "--root", "/hd0", "--force-kapi", ".deploy"};
+    console_printf(0, "compare-case manifest-unlisted\n");
+    int rc = hsync_main(5, argv, &mock);
+    console_printf(0, "manifest result=%d copied=%d build=%c\n", rc, g_copied, data[1][build_byte]);
     __asm__ volatile("int $0x80" :: "a"(1), "b"(0));
 }

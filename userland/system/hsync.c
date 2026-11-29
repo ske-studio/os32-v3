@@ -492,7 +492,9 @@ static int inventory_prepare(const char *src, const char *dst)
 
 /* `/host` を前置する前の相対パス。名札そのものの位置でもある ([C4]: 同じ
  * 文字列を 2 か所に書かず、連結で導く)。 */
-#define HS_MANIFEST_REL  ".deploy/manifest.txt"
+#define HS_DEPLOY_DIR    ".deploy"
+#define HS_MANIFEST_NAME "manifest.txt"
+#define HS_MANIFEST_REL  HS_DEPLOY_DIR "/" HS_MANIFEST_NAME
 #define HS_MANIFEST_PATH "/host/" HS_MANIFEST_REL
 #define HS_MAN_FORMAT    "2"
 #define HS_MAN_SEP       "---"
@@ -2094,7 +2096,7 @@ static void sync_file(const char *src_path, const char *dst_path, const u8 *entr
 
     if (!need) {
         if (meta_only) {
-            if (g_dry_run) {
+            if (g_dry_run && ss.st_mtime != 0) {
                 /* dry-run は mtime も書かない (設計書 §3.2) */
                 g_metadata_updated++;
                 api->kprintf(ATTR_CYAN, "  PLAN %s reason=%s size=%d\n",
@@ -2388,6 +2390,18 @@ static void sync_directory(const char *src_dir, const char *dst_dir, int depth)
                      err_tag(rc));
         g_errors++;
         return;
+    }
+    /* man_load opened the manifest even when the inventory omitted it.
+     * Fill in its path through the normal child protection and type checks. */
+    if (g_inventory_active && g_man_present) {
+        if (str_cmp(src_dir, "/host") == 0 && !inventory_entry("/host/" HS_DEPLOY_DIR)) {
+            DirEntry_Ext dir = {.name = HS_DEPLOY_DIR, .type = OS32_FILE_TYPE_DIR};
+            ls_cb(&dir, &fl);
+        } else if (str_cmp(src_dir, "/host/" HS_DEPLOY_DIR) == 0 &&
+                   !inventory_entry(HS_MANIFEST_PATH)) {
+            DirEntry_Ext manifest = {.name = HS_MANIFEST_NAME, .type = OS32_FILE_TYPE_FILE};
+            ls_cb(&manifest, &fl);
+        }
     }
     if (fl.dropped) {
         api->kprintf(ATTR_RED, "  FAIL: %s のエントリが %d 件を越えた (+%d)\n",

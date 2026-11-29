@@ -49,7 +49,7 @@ def verify(config):
         ("same dry-same", "SAME", "content_same", "0 0 1 0 0 writes=0 sets=0 byte=B time=5"),
         ("dry-time", "PLAN", "mtime_only", "0 0 0 1 0 writes=0 sets=0 byte=B time=5"),
         ("time", "MTIME", "mtime_only", "0 0 0 1 0 writes=0 sets=1 byte=B time=6"),
-        ("unknown", "SAME", "mtime_unknown", "0 0 1 0 0 writes=0 sets=0 byte=B time=6"),
+        ("unknown dry-unknown", "SAME", "mtime_unknown", "0 0 1 0 0 writes=0 sets=0 byte=B time=6"),
         ("nosys", "SAME", "mtime_unsupported", "0 0 1 0 0 writes=0 sets=1 byte=B time=6"),
         ("read-error dry-error", "FAIL", "io_error", "1 0 0 0 1 writes=0 sets=0 byte=B time=6"),
         ("crc-copy", "UPDATE", "content_changed", "0 1 0 0 0 writes=1 sets=1 byte=B time=6"),
@@ -68,10 +68,14 @@ def verify(config):
                         or f"reason={reason}" not in run or run.count("  FAIL ") != (action == "FAIL")
                         or run.count("  PLAN ") != (action == "PLAN")):
                     raise Failure(f"wrong comparison {name}: {run}")
-                if name in ("unknown", "nosys") and f"1 件 reason={reason}" not in run:
+                if name in ("unknown", "dry-unknown", "nosys") and f"1 件 reason={reason}" not in run:
                     raise Failure(f"missing mtime skip count: {run}")
-    if "manifest-legacy copied=1 errors=0 byte=B" not in output.splitlines():
-        raise Failure("manifest byte comparison failed")
+    manifest = comparisons[-1].splitlines()
+    if (manifest[0] != "manifest-unlisted" or "inventory_entries=0 skipped_names=0" not in manifest
+            or "manifest result=0 copied=1 build=B" not in manifest
+            or not any("UPDATE /hd0/.deploy/manifest.txt reason=content_changed" in line
+                       for line in manifest)):
+        raise Failure(f"unlisted manifest update failed: {manifest}")
 
 
 if __name__ == "__main__":
