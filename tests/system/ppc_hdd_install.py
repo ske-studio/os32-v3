@@ -1,4 +1,4 @@
-"""期待の出所: PPC_HDD_INSTALL_DESIGN §4・§6 F3/F4。空 HDD に導入し、その HDD 単独で起動する。"""
+"""期待の出所: PPC_HDD_INSTALL_DESIGN §3・§4・§6 F3/F4。空 HDD に導入し、その HDD 単独で起動する。"""
 from pathlib import Path
 import hashlib
 import re
@@ -76,8 +76,8 @@ def install(cpu, machine, directory, drive, iso):
             vm.keys("1", deadline)
             observe(vm, "target", lambda s: "IDE 0: new APM" in s and s.endswith("Continue? [y/N]:"), op)
             vm.keys("y", deadline)
-            observe(vm, "complete", lambda s: "=== Installation Complete ===" in s
-                    and "Syncing filesystem... OK" in s and s.endswith(PROMPT), op)
+            observe(vm, "complete", lambda s: 0 <= s.find("Syncing filesystem... OK")
+                    < s.find("=== Installation Complete ===") and s.endswith(PROMPT), op)
             vm.keys("echo ", deadline)
             vm.key("4", ("shift",), deadline)
             vm.key("slash", ("shift",), deadline)
@@ -91,7 +91,44 @@ def install(cpu, machine, directory, drive, iso):
                 op.wait(lambda: '"event": "RESET"' in log.read(), deadline, "missing guest RESET")
 
 
-def installed(disk, product):
+def hfs_root_files(volume):
+    # The install fixture uses classic HFS with contiguous catalog and data forks.
+    # Follow the catalog leaf chain and resolve file records in the root (CNID 2).
+    block_size, = struct.unpack_from(">I", volume, 1024 + 20)
+    first, = struct.unpack_from(">H", volume, 1024 + 28)
+
+    def fork(extent, length):
+        block, count = struct.unpack(">HH", extent)
+        base = first * 512 + block * block_size
+        if length > count * block_size or base + length > len(volume):
+            raise Failure("invalid or fragmented HFS fixture fork")
+        return base, volume[base:base + length]
+
+    size, = struct.unpack_from(">I", volume, 1024 + 146)
+    _, catalog = fork(volume[1174:1178], size)
+    leaf, = struct.unpack_from(">I", catalog, 14 + 10)
+    node_size, = struct.unpack_from(">H", catalog, 14 + 18)
+    seen = set()
+    files = {}
+    while leaf:
+        node = catalog[leaf * node_size:(leaf + 1) * node_size]
+        if leaf in seen or len(node) != node_size or node[8] != 0xff:
+            raise Failure("invalid HFS catalog leaf")
+        seen.add(leaf)
+        records, = struct.unpack_from(">H", node, 10)
+        for i in range(records):
+            key, = struct.unpack_from(">H", node, node_size - 2 * (i + 1))
+            parent, = struct.unpack_from(">I", node, key + 2)
+            name = node[key + 7:key + 7 + node[key + 6]]
+            record = (key + 2 + node[key]) & ~1
+            if parent == 2 and node[record] == 2:
+                length, = struct.unpack_from(">I", node, record + 26)
+                files[name] = fork(node[record + 74:record + 78], length)
+        leaf, = struct.unpack_from(">I", node)
+    return files
+
+
+def installed(disk):
     with disk.open("rb") as image:
         header = image.read(512)
         if struct.unpack_from(">2sHI", header) != (b"ER", 512, disk.stat().st_size // 512):
@@ -104,8 +141,9 @@ def installed(disk, product):
                 raise Failure("invalid installed APM")
             parts.append(struct.unpack_from(">II", block, 8))
         (hfs, sectors), (root, length) = parts[1:]
+        expected_length = min(256 * 2048, disk.stat().st_size // 512 - 16448)
         if (parts[:2] != [(1, 63), (64, 16384)] or root != hfs + sectors
-                or not 0 < length <= disk.stat().st_size // 512 - root):
+                or length != expected_length or length <= 0):
             raise Failure("invalid installed partition extents")
         image.seek(root * 512 + 1024 + 56)
         if image.read(2) != b'\x53\xef':
@@ -114,19 +152,20 @@ def installed(disk, product):
         volume = image.read(sectors * 512)
         if volume[1024:1026] != b"BD":
             raise Failure("missing installed HFS")
-        expected = struct.pack(">5I", 2, 3, root, length, 3)
-        template = (product / "hdd/BOOT.HFS").read_bytes()
+        expected = struct.pack(">5I", 2, 3, 16448, expected_length, 3)
+        forks = hfs_root_files(volume)
         offsets = {}
         for file, field in [("LOADER.ELF", 0), ("PRODUCT.ELF", 4)]:
-            data = (product / "hdd" / file).read_bytes()
+            if file.encode() not in forks:
+                raise Failure(f"missing installed HFS file {file}")
+            base, data = forks[file.encode()]
             elf = Elf(data, "ppc-powermac")
             sym = elf.symbol("pm_loader_plan" if field == 0 else "pm_expected_plan")
             sec = elf.sections[sym["shndx"]]
-            base = template.index(data)
-            offset = base + sec["offset"] + sym["value"] - sec["addr"]
-            if volume[offset:offset+20] != expected:
+            offset = sec["offset"] + sym["value"] - sec["addr"]
+            if data[offset:offset+20] != expected:
                 raise Failure(f"{file}: installed plan differs from APM")
-            offsets[file] = hfs * 512 + offset + field
+            offsets[file] = hfs * 512 + base + offset + field
         return offsets
 
 
@@ -208,7 +247,7 @@ def verify(config):
         for medium in (iso, FD / "fd.iso"):
             print(cpu, medium, hashlib.sha256(medium.read_bytes()).hexdigest(), flush=True)
         install(cpu, machine, directory / "fd", drive, iso.resolve())
-        plan_fields = installed(disk, product)
+        plan_fields = installed(disk)
         print(cpu, "installed plan offsets", plan_fields, flush=True)
         try:
             product_shell(cpu, machine, directory / "hdd", drive, product, motd)

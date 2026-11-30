@@ -262,3 +262,7 @@ QEMU は現行 CD の LOADER から開始し、段 C に依存しない。各 CP
 
 - 製品と HDD 側の ELF の結び付けは `os32_build_commit` の一致で足りるとする。同じ HEAD の未コミットの作業木で HDD 側のコードだけを変えた 2 つのビルドは同じ `<SHA>-dirty` になり区別できないが、配布物は CI の同じ回の 1 回のビルドから作るので起こらない (sol の F1 第 2 回 P2、シングルタスク・単一ビルドの前提で追わない)。
 - 製品 root の目録の照合は、mkroot_image.py と同じく先頭の `/` を補って比べる (sol の F1 第 2 回 P3)。
+
+## F3・F4 の取り込みで PM が決めたこと (2026-11-30)
+
+- `/` のマウント元が hd0 の区画であることは、試験で直接は観測しない。製品のシェルには `/` のマウント元を表示するコマンドが無く、HDD 起動の root は sys/platform/powermac/root_boot.c の pm_root_boot で `vfs_mount("/", pm_partition_name(pm_root_unit), "ext2")` の 1 か所だけが決める。試験は pm_root_unit が 0 であることと `/hd0` が二重に mount されていないことで足りるとする (sol の F3 第 1 回 P2、観測のためのコマンドは足さない)。
