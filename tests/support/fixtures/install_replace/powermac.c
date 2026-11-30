@@ -1,16 +1,7 @@
 /* HDD installation design §3, §6. Invoke install and cdinst with the same
  * writable raw disk. Final P1-2 requires COMMIT failure at both command entries. */
-#include <stdarg.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <unistd.h>
-#include <fcntl.h>
-#include <sys/stat.h>
-#undef st_atime
-#undef st_mtime
-#undef st_ctime
 #include "ls.h"
+#include "host.h"
 #include "ide_contract.h"
 #include "install_apm.h"
 #include "lib/crc32_core.inc"
@@ -28,7 +19,7 @@ static void capture(u8 attr, const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
-    vprintf(fmt, ap);
+    print_args(fmt, ap);
     va_end(ap);
 }
 static int key(void) { if (!*keys) abort(); return *keys++; }
@@ -94,9 +85,9 @@ static int sync_disk(void) { return 0; }
 static int unmount_disk(const char *path) { return 0; }
 static int mkdir_disk(const char *path)
 {
-    struct stat st;
-    if (!stat(path+1, &st)) return !S_ISDIR(st.st_mode);
-    return mkdir(path+1, 0700);
+    int fd = open_file_host(path+1, HOST_DIRECTORY);
+    if (fd >= 0) return close(fd);
+    return mkdir_host(path+1);
 }
 static int write_file(int fd, const void *buf, u32 n) { return write(fd, buf, n); }
 static int count(int unit) { return 0; }
@@ -104,22 +95,21 @@ static const char *devname(const char *path) { return "fd0"; }
 static int mount_disk(const char *p, const char *d, const char *fs) { return 0; }
 static int stat_file(const char *p, OS32_Stat *s)
 {
-    struct stat st;
-    if (stat(p+1, &st)) return OS32_ERR_NOTFOUND;
-    *s = (OS32_Stat){.st_mode=OS_S_IFREG, .st_size=st.st_size};
+    int size = file_size(p+1);
+    if (size < 0) return OS32_ERR_NOTFOUND;
+    *s = (OS32_Stat){.st_mode=OS_S_IFREG, .st_size=size};
     return 0;
 }
-static int open_file(const char *p, int mode) { return mode == KAPI_O_RDONLY ? open(p+1, O_RDONLY) :
-        open(p+1, O_WRONLY | O_CREAT | O_TRUNC, 0600); }
+static int open_file(const char *p, int mode) { return mode == KAPI_O_RDONLY ? open_file_host(p+1, HOST_RDONLY) :
+        open_file_host(p+1, HOST_OUTPUT); }
 static int read_file(int fd, void *buf, u32 n) { return read(fd,buf,n); }
 static int seek_file(int fd, int pos, int whence) { return lseek(fd,pos,whence); }
 static void close_file(int fd) { close(fd); }
-static void *allocate(u32 n) { return malloc(n); }
 int os32_ls(const char *path, DirCallback cb, void *ctx)
 {
     if (!strcmp(path, "/sys")) {
         DirEntry_Ext file = {0};
-        strcpy(file.name, "shell.bin");
+        kstrcpy(file.name, "shell.bin");
         file.size = strlen(file.name);
         cb(&file, ctx);
     }
@@ -145,7 +135,7 @@ int main(int argc, char **argv)
     keys = cd ? (cancel ? "1\nn" : approve ? "1\ny\nERASE\n" : "1\ny\nno\n")
               : (cancel ? "n" : approve ? "y\nERASE\n" : "y\nno\n");
     KernelAPI api = {.version=KAPI_VERSION, .kprintf=capture, .kbd_trygetchar=key,
-        .mem_alloc=allocate, .mem_free=free, .ide_identify=identify, .ide_drive_present=present,
+        .mem_alloc=allocate, .mem_free=release, .ide_identify=identify, .ide_drive_present=present,
         .ide_read_sector=read_sector, .ide_write_sectors=probe, .dev_mount_count=count,
         .vfs_devname=devname, .sys_mount=mount_disk, .sys_stat=stat_file,
         .sys_open=open_file, .sys_read=read_file, .sys_lseek=seek_file, .sys_close=close_file,
