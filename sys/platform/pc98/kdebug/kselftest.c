@@ -109,7 +109,9 @@ static void __attribute__((noinline)) check(int cond, const char *name)
 
 #include "../../../kern/kdebug/kselftest/kbd_inject.inc"
 
+#ifdef KDEBUG_MEASURE
 #include "kselftest/kbd_cmd.inc"
+#endif
 
 #include "../../../kern/kdebug/kselftest/gfx_owner.inc"
 
@@ -275,7 +277,9 @@ int kselftest_run(void)
     check(kst_lease() == 0, "private lease S/T/U, master unchanged, owner zero");
     test_con_sink_render_gate();
     test_kbd_inject();
+#ifdef KDEBUG_MEASURE
     test_kbd_cmd();
+#endif
     test_gfx_owner();
     test_abort_admit();
     test_cpu_calibrate();

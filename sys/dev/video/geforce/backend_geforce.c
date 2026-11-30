@@ -23,6 +23,7 @@
  * DEALINGS IN THE SOFTWARE.
  */
 /* GeForce HAL adapter. Reservation and device ownership belong to the caller. */
+#include "kdebug_measure.h"
 #include "gfx_hal.h"
 #include "video_service.h"
 #include "memmap.h"
@@ -78,7 +79,9 @@ static int (*identify_resources)(void);
 static struct video_fb framebuffer;
 #ifdef OS32_GEFORCE_MODULE
 static struct gf3_surface selected_front;
+#ifdef KDEBUG_MEASURE
 static bool scanout_logged;
+#endif
 static GfxMode selected_scan_mode;
 static GfxMode display_modes[GF4_MODES];
 /* Borrow the same resident owner as the hooks. Foreground only; never
@@ -174,6 +177,7 @@ static int display_deadline(struct gf4_ctx *c, u32 *dl)
     *dl = now + GF3_TIMEOUT_US;
     return 0;
 }
+#ifdef KDEBUG_MEASURE
 /* Read the live head-0 scan, independently of selected_front. Register
  * widths/fields: MIT nouveau c03c1a1 dispnv04/hw.h:119-140,353-372;
  * crtc.c:175-233,869-903; dac.c:385-415. This HAL presents head 0 only.
@@ -234,6 +238,7 @@ static void geforce_scanout_log(u32 bytes)
         framebuffer.phys - geforce_context->platform->display_phys, selected_front.pitch,
         config, h->route.connector, h->route.or_mask, dac, test, sr, control, sync, h->blank);
 }
+#endif
 static u8 display_format(enum gf3_fmt fmt)
 {
     switch (fmt) {
@@ -599,7 +604,7 @@ static int geforce_transfer(int x, int y, int w, int h)
         if (!rc) rc = gf3_upload(ops->ctx->accel, &selected_front,
             (struct gf3_rect){x, y, w, h}, &ram, false, dl);
         if (!rc) {
-            geforce_context->counters->present_bytes += (u32)w * (u32)h;
+            KDEBUG_ACCOUNT(geforce_context->counters->present_bytes += (u32)w * (u32)h);
             geforce_context->counters->commits++;
         }
         ops->ctx->last_rc = rc;
@@ -634,7 +639,7 @@ static void geforce_init(void)
         return; /* gfx_init -> gfx_init_200 preserves the current scan. */
     }
 #ifdef OS32_GEFORCE_MODULE
-    scanout_logged = false;
+    KDEBUG_ACCOUNT(scanout_logged = false);
 #endif
     if (video_mode_info(device, GF_MODE_INDEX, &mode) ||
         video_framebuffer(device, &framebuffer) || !gfx_backend_geforce.bb_base) {
@@ -692,7 +697,7 @@ static int geforce_query(GFX_ScreenInfo *info)
 static void geforce_present(int x, int y, int w, int h)
 {
     if (!active) {
-#ifdef OS32_GEFORCE_MODULE
+#if defined(OS32_GEFORCE_MODULE) && defined(KDEBUG_MEASURE)
         if (!scanout_logged) {
             scanout_logged = true;
             kprintf(KLOG_ATTR, "[gf4] present fail stage=inactive rc=%d\n", GF4_ESTATE);
@@ -706,7 +711,7 @@ static void geforce_present(int x, int y, int w, int h)
         kprintf(KLOG_ATTR, "[gf4] present fail stage=poll rc=%d source=%s source_rc=%d\n",
                 poll, feature5 && feature5->poll_source ? feature5->poll_source : "other",
                 feature5 ? feature5->source_rc : poll);
-        scanout_logged = true;
+        KDEBUG_ACCOUNT(scanout_logged = true);
         geforce_fail(); return;
     }
     if (gfx_backend_geforce.policy == GFX_POLICY_DIRECT) {
@@ -723,16 +728,16 @@ static void geforce_present(int x, int y, int w, int h)
         geforce_context->counters->commits++;
         return;
     }
-    u32 before = geforce_context->counters->present_bytes;
+    KDEBUG_ACCOUNT(u32 before = geforce_context->counters->present_bytes);
 #endif
     int rc = geforce_transfer(x, y, w, h);
     if (rc) {
         kprintf(KLOG_ATTR, "[gf4] present fail stage=transfer rc=%d\n", rc);
 #ifdef OS32_GEFORCE_MODULE
-        scanout_logged = true;
+        KDEBUG_ACCOUNT(scanout_logged = true);
 #endif
     }
-#ifdef OS32_GEFORCE_MODULE
+#if defined(OS32_GEFORCE_MODULE) && defined(KDEBUG_MEASURE)
     if (!rc) geforce_scanout_log(geforce_context->counters->present_bytes - before);
 #endif
     if (rc && rc != OS32_ERR_INVAL) geforce_fail();

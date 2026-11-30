@@ -27,6 +27,12 @@ KDEBUG=1 のみロード、PAIR は kernel 像 CRC。
 - 成功したら公開表を `kdebug.ops` に写し、最後に `state = RUNNING` にする。本体の起動中の自己試験の呼び出しは `kdebug.state == KDEBUG_RUNNING` を条件にする (口が非 NULL かでは決めない)。
 - KAPI `kdebug_call` は `dbg_call` の口が NULL なら `OS32_ERR_NOSYS`。
 
+### 入力と表示の計測
+
+PC-98 は `make kernel-tick-probe`、PowerMac は `make ARCH=ppc PLATFORM=powermac INPUT_MEASURE_DIAG_BUILD=1 FEATURE_KDEBUG=1 all` で診断像を組む。PC-98 の既存の描画トレース像でも描画統計を採る。診断像のカーネルと対応部品を一緒に配備し、書込み可能な root で `kdebug on` を実行して再起動する。`kdebug` は両機種で設定と現在の状態を表示する。
+
+診断像は初期化時から記録し、RUNNING の公開後に `gfx_stats`、PC-98 の `kbd_diag` と `kbd_diag_log` で読み出せる。製品像と診断停止時には、有効な照会に `OS32_ERR_NOSYS` が返る。PowerMac の入力 provider は両像で同じ未提供の理由を返す。製品での描画完了・再試行には引き続き commits を使う。
+
 ### 部品の `init` の契約
 
 `kdebug_init(candidate)` は **候補表に自分の `kdebug_ops` を写して 0 を返すだけ**。import を 1 つも呼ばず、割当・登録・装置の操作をしない。だから init が失敗しても、ローダの回収 (owner 単位) だけで元に戻る。ローダは init の戻りが 0 で、候補表が像の export 表と一致したときだけ公開する。

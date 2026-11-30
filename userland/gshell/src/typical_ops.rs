@@ -91,10 +91,10 @@ fn now() -> Option<u64> {
     if unsafe { (os32api::api().sys_time_now)(&mut lo, &mut hi) } != 0 { return None; }
     Some((u64::from(hi) << 32) | u64::from(lo))
 }
-fn stats() -> GfxStats {
+fn stats() -> Option<GfxStats> {
     let mut s = GfxStats::ZERO;
-    unsafe { (os32api::api().gfx_stats)(&mut s as *mut GfxStats as *mut u8); }
-    s
+    let rc = unsafe { (os32api::api().gfx_stats)((&raw mut s).cast()) };
+    (rc == 0).then_some(s)
 }
 struct Line { bytes: [u8; 200], len: usize }
 impl Write for Line {
@@ -119,16 +119,17 @@ fn title(st: &GuiState) -> Option<&[u8]> {
     let w = &st.windows[st.front_index()?];
     Some(&w.title[..w.title.iter().position(|b| *b == 0).unwrap_or(w.title.len())])
 }
-pub fn start(st: &mut GuiState, id: &[u8], op: u8, n: u16) -> Result<(), u8> {
+pub fn start(st: &mut GuiState, id: &[u8], op: u8, n: u16) -> Result<(), (&'static str, u8)> {
     #[cfg(feature = "s1_measure")]
     let (op, after) = (op & 0x7f, op & 0x80 != 0);
-    if st.ops.active || wm::gf_accept::busy() { return Err(4); }
+    if st.ops.active || wm::gf_accept::busy() { return Err(("busy", 4)); }
     if usize::from(op) >= NAMES.len() || n == 0 || usize::from(n) > MAX || id.len() != 8 {
-        return Err(3);
+        return Err(("pre", 3));
     }
     if (op == 0 && st.front_index().is_none()) || crate::fullscreen::active()
         || crate::modal::is_open() || (op == 2 && crate::startmenu::is_open())
-        || gserial::queued(st) || st.pending_raw_n != 0 { return Err(3); }
+        || gserial::queued(st) || st.pending_raw_n != 0 { return Err(("pre", 3)); }
+    if stats().is_none() { return Err(("stats unavailable (diagnostic image required)", 3)); }
     if op == 1 || op == 4 || op == 5 {
         let t = title(st);
         let known = matches!(t, Some(b"Edit") | Some(b"File Manager"));
@@ -136,7 +137,7 @@ pub fn start(st: &mut GuiState, id: &[u8], op: u8, n: u16) -> Result<(), u8> {
             emit(gserial::response_lan(), id, format_args!("GOP1 {} SKIP title", NAMES[op as usize]));
             gserial::reply(id, format_args!("end 0")); return Ok(());
         }
-        if t != Some(if op == 5 { b"File Manager" } else { b"Edit" }) { return Err(3); }
+        if t != Some(if op == 5 { b"File Manager" } else { b"Edit" }) { return Err(("pre", 3)); }
     }
     #[cfg(feature = "s1_measure")]
     let initial = st.ops.clock.initial;
@@ -158,7 +159,7 @@ pub fn start(st: &mut GuiState, id: &[u8], op: u8, n: u16) -> Result<(), u8> {
             if c.fd >= 0 { unsafe { (os32api::api().sys_close)(c.fd); } }
             s1_call(0x47585331, 0);
             st.ops.active = false;
-            return Err(3);
+            return Err(("pre", 3));
         }
         emit(st.ops.lan, id, format_args!("S1 {}", if c.fd >= 0 { "replay" } else { "record" }));
     }
@@ -203,7 +204,7 @@ fn drained(st: &GuiState, committed: bool) -> bool {
         && st.slots.iter().enumerate().all(|(i, s)| !s.used || ring::pending(st, i) == 0)
         && committed
 }
-fn end(st: &mut GuiState) {
+fn end(st: &mut GuiState, stats_available: bool) {
     let r = &mut st.ops;
     #[cfg(feature = "s1_measure")]
     {
@@ -214,6 +215,13 @@ fn end(st: &mut GuiState) {
         s1_call(0x47585331, 0);
     }
     r.active = false;
+    r.waiting = false;
+    if !stats_available {
+        emit(r.lan, &r.id, format_args!("GOP1 {} stats unavailable", NAMES[r.op as usize]));
+        gserial::reply_to(r.lan, &r.id, format_args!("end 3"));
+        wm::gf_accept::pause(false);
+        return;
+    }
     r.samples[..r.count].sort_unstable();
     if r.count != 0 {
         let p50 = r.samples[(r.count * 50).div_ceil(100)-1];
@@ -235,18 +243,21 @@ fn end(st: &mut GuiState) {
 /// Called only at the end of X3/standalone cycles, after flush_present.
 pub fn on_cycle_end(st: &mut GuiState) {
     if !st.ops.active { return; }
+    let Some(s) = stats() else {
+        end(st, false);
+        return;
+    };
     if !st.ops.waiting {
         if st.ops.warm == WARM { trace_boundary(st.ops.i, true); }
         #[cfg(feature = "s1_measure")]
         if st.ops.warm < WARM { trace_boundary(0x4000 + u16::from(st.ops.warm), true); }
-        st.ops.base = stats(); st.ops.last_commit = st.ops.base.commits;
+        st.ops.base = s; st.ops.last_commit = st.ops.base.commits;
         let t = now(); st.ops.valid = t.is_some(); st.ops.t0 = t.unwrap_or(0);
         st.ops.deadline = unsafe { (os32api::api().get_tick)() }.wrapping_add(TIMEOUT_TICKS);
         st.ops.waiting = true; st.ops.phase = 0;
         if !inject(st) { st.ops.valid = false; }
         return;
     }
-    let s = stats();
     let done = drained(st, s.commits != st.ops.last_commit);
     st.ops.last_commit = s.commits;
     let tick = unsafe { (os32api::api().get_tick)() };
@@ -286,7 +297,7 @@ pub fn on_cycle_end(st: &mut GuiState) {
         r.i += 1; r.left -= 1;
     }
     r.waiting = false;
-    if r.left == 0 { end(st); }
+    if r.left == 0 { end(st, true); }
 }
 
 #[cfg(feature = "s1_measure")]

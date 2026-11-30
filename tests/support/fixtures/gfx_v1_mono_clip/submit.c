@@ -9,7 +9,6 @@ struct kdebug kdebug;
 extern int geforce_mono(int, int, int, int, const u8 *, u32, u8, int, int, int, int, int);
 static GfxBackend backend;
 GfxBackend *g_backend = &backend;
-GfxCounters gfx_counters;
 u16 gfx_policy_gen = 7;
 static struct gf_foundation foundation;
 static struct gf2_chan channel = {.f = &foundation};

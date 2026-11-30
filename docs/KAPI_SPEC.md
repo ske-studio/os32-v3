@@ -1,4 +1,4 @@
-# KernelAPI v93 仕様書
+# KernelAPI v94 仕様書
 
 外部プログラム (OS32X) がカーネル機能を利用するためのAPIテーブル仕様。
 
@@ -16,7 +16,7 @@
 | 最大プログラムサイズ | 仮想配置で決まる: image・BSS・libc の初期域は 0x80100000 から、exec_heap の予約起点 0x88000000 の手前まで (配置と検査は [09_exec.md](09_exec.md)「Ring3 の USER 写像」) |
 | プログラム専用ヒープ | exec_heap 0x88000000〜 (既定 64KB だけ map、`mem_map` で伸長) と libc の sbrk |
 | プログラム専用スタック | 0x90000000 の直下に可変量 (既定 256KiB、OS32X ヘッダの `stack_size`)、その下に guard 1 ページ |
-| 現在のバージョン | **93** |
+| 現在のバージョン | **94** |
 | 合計エントリ数 | **388** (ヘッダ 2 + 関数表の容量 384 (うち実装 351・予約 33) + データフィールド 2)。データ欄は **0x608 に固定** (§4-0) |
 
 ---
@@ -143,6 +143,7 @@ KAPI は append-only で版番号は単調増加。複数の計画が独立に�
 | v91 | **宣言追加** | 導入管理の install_begin / install_rescan / install_end (slot 337〜339)。 | B05 §5 |
 | v92 | **実装** | 鍵盤ポリシー・端末文脈・評価済み配送の `kbd_policy_*` 9 口 (slot 340〜348)。 | [入力 HAL 設計 §10](decisions/INPUT_HAL_DESIGN.md#10-a0z-追補案2026-11-28操作端末文脈の公開) |
 | v93 | 実装 | sys_same_file (slot 350) で同一実体を比較。sys_unlink_target (slot 349)。転送失敗時にリンク先の新規ファイルを回収する。 | 入力 E-x3 |
+| v94 | 取り込み候補 | 診断が未提供のとき、kbd_diag・kbd_diag_log・gfx_stats は有効な照会に OS32_ERR_NOSYS を返す。スロットと配置は共通。 | [描画契約 G7](design/include/gfx_hal.md) |
 | v88 | **実装 (段 6c の D2)** | slot の追加なし。`ext2_format` / `ext2_format_at` の `drv` に loop の `0x0600..0x0603` (`OS32_DRV_LOOP(slot)`) を足す。v87 の出荷版以前はこの範囲を拒否する | 本書 [ext2 の loop の drv](#ext2-loop-drv) |
 
 調停 (2026-09-06、同日改訂): GUI (K1〜W2) を先に実装するので **v42 = GUI、v43 = ネットワーク Host Services**
@@ -1259,6 +1260,10 @@ v46 はそれを**カーネル内の 8KB のリング (シンク)** に溜め、
 |--------|-----------|------|
 | 0x39C | kbd_diag | `int(KbdDiag *out)` |
 
+`kbd_diag`・`kbd_diag_log`・`gfx_stats` は、製品像または kdebug が RUNNING でない時、有効な要求に
+`OS32_ERR_NOSYS` を返し、出力を保持する。PowerMac の入力診断二口は常に未提供。
+CPL=3 の出力範囲検査と PC-98 入力・共通表示の直接入口の引数検査は従来どおり。
+
 実機で本体キーボードの打鍵が届かないときの切り分け用 (経緯と読み方は
 [POLICY_DEBUG §4-57](POLICY_DEBUG.md#4-57-キーボード-8251-の信号線))。`KbdDiag` は
 `sdk/include/os32/os32_kapi_shared.h` にあり、カーネルと外部プログラムで
@@ -1278,7 +1283,7 @@ v46 はそれを**カーネル内の 8KB のリング (シンク)** に溜め、
 | 21 | `u8` | `now_st` | `kbd_diag` を呼んだ時点の 0043h |
 | 22 | `u16` | `overrun_count` | OE だけが立っていた IRQ (0041h のバイトは正しいので使い、ER で解除)。0xFFFF で飽和。bda95fa では `reserved[2]` (= 0) だった場所で、大きさ・並びは変えていない |
 
-- 戻り 0 = 成功 / `OS32_ERR_INVAL` = CPL=0 / WM で `out` が NULL (CPL=3 は wrap で kill)。
+- PC-98 の診断 RUNNING では 0 = 成功 / `OS32_ERR_INVAL` = CPL=0 / WM で `out` が NULL (CPL=3 は wrap で kill)。
 - IRQ1 ハンドラが書く値 (u32 3 本・`last_st`・`last_code`) は割り込み禁止の
   間に一括で写すので、同じ瞬間の組になる。
 - u32 のカウンタは飽和しない (折り返す)。`overrun_count` だけ u16 で飽和する。
@@ -1425,13 +1430,13 @@ LBA28、無ければ word 53 bit0 の現在の CHS、それも無ければ既定
 解除で break」か「押すたびに make だけ」かを、受信 1 バイトごとの記録で見る
 (`kbd_diag` の `last_code` は最後の 1 件だけ、`irq_count` は EMPTY / ERROR も数えるので判定できない)。
 
-- IRQ1 が 0041h から**使うバイトを読むたびに** 1 件積む (DATA / OVERRUN)。EMPTY (RxRDY = 0) と
+- PC-98 の診断像で IRQ1 が 0041h から**使うバイトを読むたびに** 1 件積む (DATA / OVERRUN)。EMPTY (RxRDY = 0) と
   ERROR (PE / FE) のバイトは積まない — そちらは `KbdDiag` の `empty_count` / `err_count`。
   CUI でも GUI でも V86 中でも積む。リングは `KBD_DLOG_CAP` (32) 件の循環で、溢れたら古い方を上書き。
 - **seq** は起動 (`kbd_init`) からの通し番号 (1 から)。`after_seq` より新しい分を**古い順**に
   最大 `max` 件 (32 で頭打ち) 写し、件数を返す。上書きで失われた分は飛ばすので、
   写した先頭の seq が `after_seq + 1` でなければその間は**取りこぼし**。初回は 0 を渡す。
-- 戻り: 件数 (0 = 新しい分なし) / `OS32_ERR_INVAL` (`max <= 0`、または CPL=0 / WM で `out` が NULL。CPL=3 の NULL + `max > 0` は wrap で kill)。
+- 有効な要求は製品像・診断停止時・PowerMac で `OS32_ERR_NOSYS`。PC-98 の診断 RUNNING では件数 (0 = 新しい分なし) / `OS32_ERR_INVAL` (`max <= 0`、または CPL=0 / WM で `out` が NULL。CPL=3 の NULL + `max > 0` は wrap で kill)。
   出力は生成ラッパの `out` 検査 (`max × 8` バイト。読み取り専用の USER ページなら `ring3_fault_kill`)。
 - シェルの `kbdstat -w` が毎 tick 読んで 1 行ずつ出す ([POLICY_DEBUG §4-57](POLICY_DEBUG.md#4-57-キーボード-8251-の信号線))。
 

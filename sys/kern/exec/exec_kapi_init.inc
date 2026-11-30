@@ -351,7 +351,7 @@ extern int __cdecl wrap_sys_unlink_target(const char *path);
 extern int __cdecl wrap_sys_same_file(const char *first, const char *second);
 
 kapi->magic = 0x4B415049UL;
-kapi->version = 93;
+kapi->version = 94;
 
     kapi->gfx_init = wrap_gfx_init;
     kapi->gfx_init_200 = wrap_gfx_init_200;

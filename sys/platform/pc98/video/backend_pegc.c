@@ -30,6 +30,7 @@
 /*       (io/gdc.c gdc_work, vram/scrndraw.c scrndraw_draw)                  */
 /* ======================================================================== */
 
+#include "kdebug_measure.h"
 #include "pc98.h"
 #include "kernel_tick.h"   /* tick_count */
 #include "serial_diag.h"
@@ -102,8 +103,10 @@ static int s_probed    = 0;   /* probe を 1 回でも走らせたか */
 static int s_probe_ok  = 0;   /* 480 ラインモードの利用可否 (キャッシュ) */
 static int s_hw_ok     = 0;   /* PEGC 検出結果。prepare の利用取り下げ後も保持 */
 static int s_active    = 0;   /* init 済み = 拡張グラフィックモード中か */
+#ifdef KDEBUG_MEASURE
 int gfx_diag_stripes;
 int gfx_diag_altwin;
+#endif
 static u32 s_window_base = PEGC_LINEAR_BASE;
 
 u32 pegc_window_base(void) { return s_window_base; }
@@ -135,9 +138,11 @@ static int s_boot_clk2     = -1;  /* 起動時の GDC CLOCK-2 (1 = 5MHz) / -1 = 
 /* GDC の FIFO 待ちが上限で打ち切られた回数 (pegc.h §12)。**kernel.map 越しに
  * 読めるよう意図的にグローバル** — 実機で H3 (FIFO の取りこぼし) が起きて
  * いたかを後から確かめる手段。0 のままなら待ちは全部間に合っている。 */
+#ifdef KDEBUG_MEASURE
 u32 pegc_gdc_fifo_timeouts = 0;
 /* VSYNC 待ち (pegc.h §13) が上限で打ち切られた辺の数。同じくグローバル。 */
 u32 pegc_vsync_timeouts = 0;
+#endif
 
 /* ------------------------------------------------------------------------ */
 /*  MMIO / BIOS ワークエリアアクセス                                         */
@@ -147,13 +152,13 @@ u32 pegc_vsync_timeouts = 0;
 static void mmio_w8(u32 addr, u8 val)
 {
     *(volatile u8 *)P2V_IO(addr) = val;
-    gfx_counters.io_accesses++;
+    KDEBUG_ACCOUNT(gfx_counters.io_accesses++);
 }
 
 static void mmio_w16(u32 addr, u16 val)
 {
     *(volatile u16 *)P2V_IO(addr) = val;
-    gfx_counters.io_accesses++;
+    KDEBUG_ACCOUNT(gfx_counters.io_accesses++);
 }
 
 /* BIOS flags come from the immutable boot page, in every address space. */
@@ -166,7 +171,7 @@ static u8 bios_flag(u32 addr)
 static int pegc_stat(u8 sel)
 {
     _out(PEGC_STAT_PORT, sel);
-    gfx_counters.io_accesses += 2;
+    KDEBUG_ACCOUNT(gfx_counters.io_accesses += 2);
     return (_in(PEGC_STAT_PORT) & PEGC_STAT_BIT) ? 1 : 0;
 }
 
@@ -176,7 +181,7 @@ static void ff2_locked_write(u8 val)
     _out(MODE_FF2_PORT, PEGC_FF2_UNLOCK);
     _out(MODE_FF2_PORT, val);
     _out(MODE_FF2_PORT, PEGC_FF2_LOCK);
-    gfx_counters.io_accesses += 3;
+    KDEBUG_ACCOUNT(gfx_counters.io_accesses += 3);
 }
 
 #include "backend_pegc_timing.inc"
@@ -200,7 +205,24 @@ static void ff2_locked_write(u8 val)
 /*       残さない)。本番のモード設定は init() が行う。                       */
 /* ------------------------------------------------------------------------ */
 static int __attribute__((cold, noinline)) pegc_linear_selftest(void);
-static int __attribute__((cold, noinline)) pegc_alias_test(u32 base, u8 v[4]);
+/* R7FIX2: normalize bank 0, then save both windows before either write.
+ * The result establishes aliasing only, not the GDC scanout source. */
+#define PEGC_ALIAS_OFFSET 16
+static int __attribute__((cold, noinline)) pegc_alias_test(u32 base, u8 v[4])
+{
+    volatile u8 *a = P2V_IO(PEGC_BANK_WIN0 + PEGC_ALIAS_OFFSET);
+    volatile u8 *f = P2V_IO(base + PEGC_ALIAS_OFFSET);
+    u8 saved[2];
+    mmio_w16(PEGC_MMIO_BANK0, 0);
+    saved[0] = *a; saved[1] = *f;
+    *a = 0x5a; v[0] = *f;
+    *a = 0xa5; v[1] = *f;
+    *f = 0x5a; v[2] = *a;
+    *f = 0xa5; v[3] = *a;
+    *a = saved[0]; *f = saved[1];
+    return v[0] == 0x5a && v[1] == 0xa5 &&
+                       v[2] == 0x5a && v[3] == 0xa5;
+}
 static int pegc_reserve_backbuffer(void);
 
 /* 窓は起動時の静的な恒等写像 (PAGING_BOOT_MAP_SIZE = 32MB) の中に入ること。 */
@@ -243,14 +265,14 @@ static int pegc_probe(void)
 
     /* --- 3. 16MB 空間の設定 (診断用。判定は 5 の実測で行う) --- */
     s_sys16m_ram = (_in(PEGC_SYS16M_PORT) & PEGC_SYS16M_NORMAL_RAM) ? 1 : 0;
-    gfx_counters.io_accesses++;
+    KDEBUG_ACCOUNT(gfx_counters.io_accesses++);
 
     /* --- 4. 09A0h が 6Ah に追随するか (open bus 除け) --- */
     _out(MODE_FF2_PORT, PEGC_FF2_UNLOCK);
     unlocked = pegc_stat(PEGC_STAT_SEL_UNLOCK);
     _out(MODE_FF2_PORT, PEGC_FF2_LOCK);
     locked = pegc_stat(PEGC_STAT_SEL_UNLOCK);
-    gfx_counters.io_accesses += 2;
+    KDEBUG_ACCOUNT(gfx_counters.io_accesses += 2);
     if (!(unlocked == 1 && locked == 0)) return 0;
 
     /* --- 5. リニア窓の書き込み読み戻し --- */
@@ -264,9 +286,12 @@ static int pegc_probe(void)
  * 保持、TASK_T1_LEDGER §3-8)。 */
 static int __attribute__((cold, noinline)) pegc_linear_selftest(void)
 {
-    int ok = 0, which = s_sys16m_ram || gfx_diag_altwin;
+    int ok = 0, which = s_sys16m_ram;
+#ifdef KDEBUG_MEASURE
+    which = which || gfx_diag_altwin;
     const char *result[2] = {"skip", "skip"};
     const char *win = "none", *disp = "skip";
+#endif
     u8 v[4];
 
     ff2_locked_write(PEGC_FF2_EXT_GFX);
@@ -276,18 +301,20 @@ static int __attribute__((cold, noinline)) pegc_linear_selftest(void)
     for (int i = 0; i < 2; i++, which ^= 1) {
         u32 base = which ? PEGC_LINEAR_ALT_BASE : PEGC_LINEAR_BASE;
         ok = pegc_alias_test(base, v);
-        result[which] = ok ? "ok" : "ng";
+        KDEBUG_ACCOUNT(result[which] = ok ? "ok" : "ng");
         if (!ok) continue;
-        win = which ? "fff00000" : "00f00000";
+        KDEBUG_ACCOUNT(win = which ? "fff00000" : "00f00000");
         ok = pegc_select_window(base);
-        if (which) disp = ok ? "ok" : "fail";
+        KDEBUG_ACCOUNT(if (which) disp = ok ? "ok" : "fail");
         break;
     }
     mmio_w16(PEGC_MMIO_LINEAR, PEGC_LINEAR_OFF);
 restore_mode:
     ff2_locked_write(PEGC_FF2_STD_GFX);
+#ifdef KDEBUG_MEASURE
     kprintf(KLOG_ATTR, "[pegc] win=%s sys16m=%d f00=%s fff=%s force=%d disp=%s\n",
             win, s_sys16m_ram, result[0], result[1], gfx_diag_altwin, disp);
+#endif
     return ok;
 }
 
@@ -319,7 +346,7 @@ static void pegc_write_palette(int idx, u8 r, u8 g, u8 b)
     _out(PAL_G_PORT, g);
     _out(PAL_R_PORT, r);
     _out(PAL_B_PORT, b);
-    gfx_counters.io_accesses += 4;
+    KDEBUG_ACCOUNT(gfx_counters.io_accesses += 4);
 }
 
 /* KAPI の 4bit 輝度 (0〜15) → PEGC の 8bit 輝度 (0〜255)。15*17 = 255。 */
@@ -419,9 +446,11 @@ static void pegc_prepare(void)
     if (s_boot_hsync == PEGC_HSYNC_24KHZ) {
         int np2 = np2_detect();
         if (!np2) s_probe_ok = 0;
+#ifdef KDEBUG_MEASURE
         if (!serial_gate_active())
             serial_puts_polled(np2 ? "[pegc] np2=1 fallback=none\r\n" :
                                     "[pegc] np2=0 fallback=pc98\r\n");
+#endif
     }
 }
 
@@ -436,7 +465,9 @@ static void pegc_enter_480_ports(void)
     gdc_cmd(&s_gdc_text, PEGC_GDC_CMD_START2);
 }
 
+#ifdef KDEBUG_MEASURE
 #include "backend_pegc_diag.inc"
+#endif
 
 /* Publish only live SHADOW contexts; remove the old publication before unbind. */
 static GfxSyncCtx *s_sync;
@@ -500,7 +531,7 @@ static void pegc_init(void)
     /* --- VRAM の見せ方: パックトピクセル + F00000h にリニア窓 --- */
     mmio_w8(PEGC_MMIO_PIXFMT, PEGC_PIXFMT_PACKED);
     mmio_w16(PEGC_MMIO_LINEAR, PEGC_LINEAR_ON);
-    pegc_diag_alias();
+    KDEBUG_ACCOUNT(pegc_diag_alias());
 
     /* リニア窓は ⑥ が master PD に supervisor + PCD で張ってある (USER は
      * 付けない — F00000h は表示面そのもの。BB は主記憶側で、exec が
@@ -521,13 +552,13 @@ static void pegc_init(void)
     pegc_tvram_clear(0, PEGC_TEXT_ROWS_480);
 
     pegc_palette_init();
-    pegc_diag_stripes();
+    KDEBUG_ACCOUNT(pegc_diag_stripes());
 
     /* グラフィック GDC の CSRFORM (L/R = 0)・PITCH・GDC クロックも
      * pegc_apply_timing が実機の ROM の値で入れる (以前は起動時の BIOS 状態に
      * 頼っていた — 票 TASK_PEGC480_REALHW §2 H5、§3-3)。 */
-    pegc_diag_take(&s_diag_enter);
-    pegc_diag_serial(&s_diag_enter);
+    KDEBUG_ACCOUNT(pegc_diag_take(&s_diag_enter));
+    KDEBUG_ACCOUNT(pegc_diag_serial(&s_diag_enter));
 
     /* HAL 共通の状態。PEGC ではハードウェアページ切替を使わない
      * (800 ライン構成では 00A4h が使えない — pegc.h の PEGC_FF2_VRAM_800L)。 */

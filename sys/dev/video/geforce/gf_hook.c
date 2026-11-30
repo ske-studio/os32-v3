@@ -26,6 +26,7 @@
  * borrowed scanout, while the existing CPU backbuffer/present path persists.
  * Clipping follows backend_cirrus.c:403-406,492-505 (G5); hardware operations
  * remain in B3/B4 (nv04_exa.c:118-157,170-200,255-258). */
+#include "kdebug_measure.h"
 #include "gfx_hal.h"
 #include "../../../hal/gfx/gfx_internal.h"
 #include "sys/dev/video/geforce/accel.h"
@@ -93,7 +94,7 @@ int geforce_fill_rop(int x, int y, int w, int h, u8 color, u8 rop)
     int rc = gf3_fill(hook_ctx, &hook_scan, r, color,
                       rop == GFX_ROP_COPY ? GF_HOOK_GXCOPY : GF_HOOK_GXXOR,
                       GF_HOOK_FULL_MASK, dl);
-    gfx_counters.hw_ops++;
+    KDEBUG_ACCOUNT(gfx_counters.hw_ops++);
     hook_ctx->last_rc = rc;
     return rc ? OS32_ERR_IO : 0;
 }
@@ -121,7 +122,7 @@ int geforce_blit(int dx, int dy, int sx, int sy, int w, int h)
     struct gf3_rect sr = {(u32)sx, (u32)sy, (u32)w, (u32)h};
     int rc = gf3_copy(hook_ctx, &hook_scan, &hook_scan, sr, (u32)dx, (u32)dy,
                       GF_HOOK_GXCOPY, GF_HOOK_FULL_MASK, dl);
-    gfx_counters.hw_ops++;
+    KDEBUG_ACCOUNT(gfx_counters.hw_ops++);
     hook_ctx->last_rc = rc;
     return rc ? OS32_ERR_IO : 0;
 }
@@ -169,7 +170,7 @@ int geforce_mono(int x, int y, int w, int h, const u8 *bits, u32 pitch,
         if (rc) return rc;
         if (hook_deadline(&dl)) return OS32_ERR_IO;
         rc = gf3_mono(hook_ctx, &hook_scan, r, &ram, fg, (u32)bg, r, dl);
-        gfx_counters.hw_ops++;
+        KDEBUG_ACCOUNT(gfx_counters.hw_ops++);
         hook_ctx->last_rc = rc;
         if (rc) return OS32_ERR_IO;
         dy += rows;

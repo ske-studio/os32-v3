@@ -914,12 +914,13 @@ pub fn screen_info() -> ScreenInfo {
 
 /// GUI カウンタ (KAPI v41 `gfx_stats`)。累積。NP21/W では転送量で性能を見積もる。
 pub fn stats() -> Stats {
+    try_stats().unwrap_or(Stats::ZERO)
+}
+
+pub(crate) fn try_stats() -> Option<Stats> {
     let mut out = Stats::ZERO;
-    unsafe {
-        let a = os32api::api();
-        (a.gfx_stats)(&mut out as *mut Stats as *mut u8);
-    }
-    out
+    let rc = unsafe { (os32api::api().gfx_stats)((&raw mut out).cast()) };
+    (rc == 0).then_some(out)
 }
 
 /// このライブラリが基底未設定の窓面描画を拒んだ累計 (テスト観測用)。

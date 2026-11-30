@@ -39,13 +39,13 @@ void main(int argc, char **argv, KernelAPI *api)
     if (has_hw) {
         GFX_Stats st0, st1;
         api->gfx_init();
-        api->gfx_stats(&st0);
+        int before = api->gfx_stats(&st0);
         r1 = api->gfx_hw_fill_rect(0, 0, 32, 32, 1);
         r2 = api->gfx_hw_blit(64, 0, 0, 0, 32, 32);
-        api->gfx_stats(&st1);
+        int after = api->gfx_stats(&st1);
         api->gfx_shutdown();
-        api->kprintf(0xE1, "hw_ops %u -> %u (expect +2)\n",
-                     st0.hw_ops, st1.hw_ops);
+        if (!before && !after)
+            api->kprintf(0xE1, "hw_ops %u -> %u (expect +2)\n", st0.hw_ops, st1.hw_ops);
     } else {
         r1 = api->gfx_hw_fill_rect(0, 0, 8, 8, 1);
         r2 = api->gfx_hw_blit(0, 0, 8, 8, 8, 8);

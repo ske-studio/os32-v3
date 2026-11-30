@@ -29,6 +29,7 @@
  * TRIDENT_FULL_DESIGN §§2-3 supplies the XAA surface/upload contract.
  * HAL clips before dispatch; coordinates below include the surface offset.
  */
+#include "kdebug_measure.h"
 #include "trident.h"
 #include "sys/dev/char/serial.h"
 
@@ -83,7 +84,7 @@ static const u8 pattern_rop[ROP_COUNT] = {
 static int ge_write##bits(struct trident_device *d, u32 reg, u##bits value) \
 { \
     if (!d || !d->io || !d->io->write##bits) return TRI_E_INVAL; \
-    ++d->accel.io_accesses; \
+    KDEBUG_ACCOUNT(++d->accel.io_accesses); \
     return trident_write##bits(d, TRI_SPACE_REGS, reg, value); \
 }
 GE_WRITE(8)
@@ -102,7 +103,7 @@ static int ge_dim(struct trident_device *d, u32 w, u32 h)
 static int ge_command(struct trident_device *d, u8 command)
 {
     TRY(ge_write8(d, GE_COMMAND, command));
-    ++d->accel.hw_ops;
+    KDEBUG_ACCOUNT(++d->accel.hw_ops);
     return TRI_OK;
 }
 static u32 ge_replicate(const struct trident_device *d, u32 color)
@@ -128,7 +129,7 @@ static int ge_poll(struct trident_device *d)
     for (;;) {
         u8 status;
         if (!d->io || !d->io->read8) return TRI_E_INVAL;
-        ++d->accel.io_accesses;
+        KDEBUG_ACCOUNT(++d->accel.io_accesses);
         TRY(trident_read8(d, TRI_SPACE_REGS, GE_STATUS, &status));
         if (!(status & GE_BUSY)) return TRI_OK;
         if (++count == GE_POLL_FIRST) {
@@ -286,7 +287,7 @@ int tri_pattern_upload(struct trident_device *d, const u8 rows[8], u32 *off)
     TRY(tri_sync(d));
     for (u32 row = 0; row < TRI_PATTERN_BYTES; ++row) {
         if (!d->io || !d->io->write8) return TRI_E_INVAL;
-        ++d->accel.io_accesses;
+        KDEBUG_ACCOUNT(++d->accel.io_accesses);
         TRY(trident_write8(d, TRI_SPACE_LFB, d->accel.pattern.off + row, rows[row]));
     }
     *off = d->accel.pattern.off;

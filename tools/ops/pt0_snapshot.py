@@ -46,6 +46,8 @@ def snapshot(map_path, read_mem):
     addresses = {}
     for name in SYMBOLS:
         address = symbols.resolve(name)
+        if address is None and name == "gfx_reinit_fail_count":
+            continue
         if address is None:
             raise ValueError("symbol missing from kernel.map: " + name)
         addresses[name] = address

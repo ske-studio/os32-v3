@@ -6,7 +6,7 @@ $(CIRRUS_GEN) &: tools/gen_sqlite_imports.py tools/gen_kdebug_imports.py tools/p
 	python3 tools/gen_sqlite_imports.py --module cirrus --out-dir $(CIRRUS_OUT)
 
 CIRRUS_OBJS := $(addprefix $(CIRRUS_OUT)/,cirrus_body.o backend_cirrus.o wab_cirrus.o wab_glue_xe10.o cirrus_import_slots.o cirrus_import_stubs.o)
-CIRRUS_INC := $(INC_KERNEL) -I. -I$(CIRRUS_OUT)
+CIRRUS_INC := $(KDEBUG_MEASURE_FLAG) $(INC_KERNEL) -I. -I$(CIRRUS_OUT)
 $(CIRRUS_OUT)/cirrus_body.o: sys/dev/video/cirrus/cirrus_body.c $(CIRRUS_GEN) build/config.mk build/cirrus-module.mk
 	$(CC) $(CFLAGS_BASE) -Os -DOS32_CIRRUS_MODULE $(CIRRUS_INC) -c $< -o $@
 $(CIRRUS_OUT)/backend_cirrus.o: sys/dev/video/cirrus/backend_cirrus.c $(CIRRUS_GEN) build/config.mk build/cirrus-module.mk

@@ -77,12 +77,14 @@ static void pegc_shutdown(void)
     gfx_current_height = GFX_HEIGHT;
     gfx_backend_pegc.selected_mode = gfx_mode_pick(&gfx_backend_pegc, 0);
     s_active = 0;
+#ifdef KDEBUG_MEASURE
     {
         PegcDiag d;
         pegc_diag_take(&d);
         pegc_diag_print("enter", &s_diag_enter);
         pegc_diag_print("exit ", &d);
     }
+#endif
 }
 
 /* ------------------------------------------------------------------------ */
