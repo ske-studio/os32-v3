@@ -4,18 +4,23 @@ import hashlib
 import re
 import struct
 import sys
-import tempfile
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tests.infra.ppc_install_media import FD, build, extract, files
-from tests.support.media import Failure, PPC_MAKE, main, make, ppc_output
+from tests.infra.ppc_install_media import FD, extract, files
+from tests.support.media import Failure, PPC_MAKE, make, ppc_output
 from tests.support.ppc_peer import network, peer
 from tests.support.ppc_vm import guest
 from tests.system.ext2_format_shell import PROMPT, screen
 from tests.system.ppc_product_rshell import command
 from mkmod import Elf
 from host_image import SFS_T_BOPEN, SFS_T_BREAD
+
+
+def elapsed(cpu, stage, start):
+    now = time.monotonic()
+    print(f"HDD stage {cpu} {stage}: {now - start:.2f}s", flush=True)
+    return now
 
 
 def observe(vm, label, predicate, op=None):
@@ -39,7 +44,8 @@ def observe(vm, label, predicate, op=None):
 
 
 def install(cpu, machine, directory, drive, iso):
-    deadline = time.monotonic() + 900
+    start = time.monotonic()
+    deadline = start + 900
     with network(icount=False) as (io, devices), guest(
             FD / "fd.iso", cpu, directory, devices=[*devices, *drive],
             machine=machine, boot_file="LOADER.ELF", allow_reboot=True, deadline=deadline) as vm:
@@ -71,11 +77,14 @@ def install(cpu, machine, directory, drive, iso):
             if "KBOOT FD resident=" not in (directory / "boot-serial.log").read_text(errors="replace"):
                 raise Failure("missing FD loader boot")
             observe(vm, "foreground", lambda s: s.endswith(PROMPT), op)
+            start = elapsed(cpu, "FD boot and media", start)
             vm.keys("cdinst\n", deadline)
             observe(vm, "select", lambda s: s.endswith("Select [0-3]:"), op)
             vm.keys("1", deadline)
             observe(vm, "target", lambda s: "IDE 0: new APM" in s and s.endswith("Continue? [y/N]:"), op)
             vm.keys("y", deadline)
+            observe(vm, "sync", lambda s: "Syncing filesystem..." in s, op)
+            start = elapsed(cpu, "cdinst to sync", start)
             observe(vm, "complete", lambda s: 0 <= s.find("Syncing filesystem... OK")
                     < s.find("=== Installation Complete ===") and s.endswith(PROMPT), op)
             vm.keys("echo ", deadline)
@@ -84,11 +93,13 @@ def install(cpu, machine, directory, drive, iso):
             observe(vm, "status-input", lambda s: s.endswith(PROMPT + " echo $?"), op)
             vm.keys("\n", deadline)
             observe(vm, "status", lambda s: s.endswith("echo $?\n0\n" + PROMPT), op)
+            start = elapsed(cpu, "sync and exit status", start)
             monitor = directory / "qmp.log"
             with monitor.open() as log:
                 log.seek(0, 2)
                 vm.keys("reboot\n", deadline)
                 op.wait(lambda: '"event": "RESET"' in log.read(), deadline, "missing guest RESET")
+                elapsed(cpu, "RESET", start)
 
 
 def hfs_root_files(volume):
@@ -188,7 +199,8 @@ def diagnose_firmware(cpu, machine, directory, drive, product):
 
 
 def product_shell(cpu, machine, directory, drive, product, motd):
-    deadline = time.monotonic() + 150
+    start = time.monotonic()
+    deadline = start + 150
     devices = [*drive, "-nic", "none", "-usb", "-device", "usb-kbd"]
     boot = dict(machine=machine, boot_device=r"hd:2,\LOADER.ELF", elf=product / "hdd/PRODUCT.ELF")
     with guest(None, cpu, directory, devices=devices, deadline=deadline, **boot) as vm:
@@ -199,11 +211,16 @@ def product_shell(cpu, machine, directory, drive, product, motd):
 
         try:
             vm.wait(startup)
+        except Failure:
+            elapsed(cpu, "HDD boot failure", start)
+            raise
         except TimeoutError as exc:
+            elapsed(cpu, "HDD boot timeout", start)
             raise FirmwareTimeout("HDD product shell did not start") from exc
         if vm.word("pm_product_handoff", 12, deadline) != 1 or vm.word("pm_root_unit", 0, deadline) != 0:
             raise Failure("missing HDD loader handoff to hd0 product")
         observe(vm, "prompt", lambda s: s.endswith(PROMPT))
+        start = elapsed(cpu, "HDD boot", start)
         for line, label in [("ver", "ver"), ("ls", "ls"), ("cat /etc/motd", "motd"),
                             ("umount /hd0", "hd0")]:
             echo = PROMPT + " " + line
@@ -223,38 +240,49 @@ def product_shell(cpu, machine, directory, drive, product, motd):
                 raise Failure("installed /etc/motd differs from product")
             if label == "hd0" and "umount: /hd0: not mounted" not in output:
                 raise Failure("unexpected second /hd0 mount")
+        elapsed(cpu, "ver/ls/motd/umount", start)
 
 
-def verify(config):
-    make(*PPC_MAKE, f"IMAGE={config}", "install-fixture")
+def build_media(config, cpu, target):
+    start = time.monotonic()
+    make(*PPC_MAKE, f"IMAGE={config}", target)
+    elapsed(cpu, f"build {target}", start)
+
+
+def install_disk(config, cpu, machine, disk, directory):
     product = ppc_output(config)
     iso = product / "netcd/install.iso"
     for medium in (FD / "fd.iso", FD / "root.iso"):
         if any(name.endswith(".pkg") for name in files(medium)):
             raise Failure("package present on physical FD")
+    with disk.open("xb") as image:
+        image.truncate(48 * 1024**2)
+    for medium in (iso, FD / "fd.iso"):
+        print(cpu, medium, hashlib.sha256(medium.read_bytes()).hexdigest(), flush=True)
+    install(cpu, machine, directory, disk_drive(disk), iso.resolve())
+
+
+def disk_drive(disk):
+    return ["-drive", f"file={disk},format=raw,if=ide,index=0"]
+
+
+def verify_disk(config, cpu, machine, disk, directory):
+    start = time.monotonic()
+    product = ppc_output(config)
     root = product / "root.iso"
     motd = extract(root, files(root)["/etc/motd"])
     if not motd:
         raise Failure("empty reference /etc/motd")
-    for cpu, machine in (("7400", "mac99,via=pmu"), ("7450", "mac99")):
-        base = Path("evidence") / cpu
-        base.mkdir(parents=True, exist_ok=True)
-        directory = Path(tempfile.mkdtemp(dir=base))
-        disk = directory / "hdd.raw"
-        with disk.open("xb") as image:
-            image.truncate(128 * 1024**2)
-        drive = ["-drive", f"file={disk},format=raw,if=ide,index=0"]
-        for medium in (iso, FD / "fd.iso"):
-            print(cpu, medium, hashlib.sha256(medium.read_bytes()).hexdigest(), flush=True)
-        install(cpu, machine, directory / "fd", drive, iso.resolve())
-        plan_fields = installed(disk)
-        print(cpu, "installed plan offsets", plan_fields, flush=True)
+    plan_fields = installed(disk)
+    print(cpu, "installed plan offsets", plan_fields, flush=True)
+    elapsed(cpu, "APM/HFS/ext2/ELF comparison", start)
+    drive = disk_drive(disk)
+    try:
+        product_shell(cpu, machine, directory / "hdd", drive, product, motd)
+    except FirmwareTimeout:
+        start = time.monotonic()
         try:
-            product_shell(cpu, machine, directory / "hdd", drive, product, motd)
-        except FirmwareTimeout:
             diagnose_firmware(cpu, machine, directory / "firmware", drive, product)
-            raise
-
-
-if __name__ == "__main__":
-    main(build, verify)
+        finally:
+            elapsed(cpu, "firmware diagnostic", start)
+        raise
