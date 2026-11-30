@@ -651,6 +651,7 @@
       "in2_unacquire",
       "in2_wm_state",
       "install_begin",
+      "install_begin_replace",
       "install_end",
       "install_rescan",
       "io_policy_get",

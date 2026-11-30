@@ -360,17 +360,18 @@ pub struct KernelAPI {
     /* idx 350 */ pub kbd_policy_key_read: unsafe extern "C" fn(out: *mut crate::kbd_policy::KbdPolicyKey, max: u32) -> i32,
     /* idx 351 */ pub sys_unlink_target: unsafe extern "C" fn(path: *const u8) -> i32,
     /* idx 352 */ pub sys_same_file: unsafe extern "C" fn(first: *const u8, second: *const u8) -> i32,
-    /* idx 353..385 予約 (C の kapi_reserved[]) */ pub kapi_reserved: [u32; 33],
+    /* idx 353 */ pub install_begin_replace: unsafe extern "C" fn(plan: *const crate::install::InstallPlanV1, handle: *mut u32) -> i32,
+    /* idx 354..385 予約 (C の kapi_reserved[]) */ pub kapi_reserved: [u32; 32],
     pub sbrk_heap_limit: u32,  /* newlib _sbrk用ヒープ上限アドレス (exec_runでセットされる) */
     pub shm_base: u32,  /* 共有メモリ (MEM_SHM_BASE) の先頭アドレス。DB結果受け渡しに使用 (exec_initでセット) */
 }
 
 /* KernelAPI マジックナンバー */
 pub const KAPI_MAGIC: u32 = 0x4B415049;  /* "KAPI" */
-pub const KAPI_VERSION: u32 = 93;
+pub const KAPI_VERSION: u32 = 94;
 
 /* 関数表の容量とデータ欄の固定配置 (票 TASK_KAPI_DATA_FIELDS、v63) */
-pub const KAPI_FUNC_COUNT: u32 = 351;
+pub const KAPI_FUNC_COUNT: u32 = 352;
 pub const KAPI_FUNC_CAPACITY: u32 = 384;
 pub const KAPI_DATA_FIELDS_OFF: u32 = 0x608;
 /// データ欄が固定になった KAPI 版 (= C の OS32X_HDR_V3_MIN_API)。これ未満の

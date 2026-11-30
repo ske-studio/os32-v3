@@ -349,9 +349,10 @@ extern int __cdecl wrap_kbd_policy_action_read(KbdPolicyAction *out, u32 max);
 extern int __cdecl wrap_kbd_policy_key_read(KbdPolicyKey *out, u32 max);
 extern int __cdecl wrap_sys_unlink_target(const char *path);
 extern int __cdecl wrap_sys_same_file(const char *first, const char *second);
+extern int __cdecl wrap_install_begin_replace(const InstallPlanV1 *plan, u32 *handle);
 
 kapi->magic = 0x4B415049UL;
-kapi->version = 93;
+kapi->version = 94;
 
     kapi->gfx_init = wrap_gfx_init;
     kapi->gfx_init_200 = wrap_gfx_init_200;
@@ -704,6 +705,7 @@ kapi->version = 93;
     kapi->kbd_policy_key_read = wrap_kbd_policy_key_read;
     kapi->sys_unlink_target = wrap_sys_unlink_target;
     kapi->sys_same_file = wrap_sys_same_file;
+    kapi->install_begin_replace = wrap_install_begin_replace;
     {
         u32 _kr;
         for (_kr = 0; _kr < (u32)KAPI_FUNC_RESERVED; _kr++)

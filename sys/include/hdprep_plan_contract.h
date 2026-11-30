@@ -3,6 +3,10 @@
 
 #include "platform_install_layout.h"
 
+#define HDPREP_MAX_MB           256UL
+#define HDPREP_MIN_MB           8UL
+#define HDPREP_SECTORS_PER_MB   2048UL     /* 1MiB / 512B */
+
 #define HDPREP_DRIVE_DEFAULT (-1)
 enum {
     HDPREP_E_NO_HDD = -20, HDPREP_E_AMBIGUOUS = -21, HDPREP_E_UNSUPPORTED = -22,

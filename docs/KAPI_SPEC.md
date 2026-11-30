@@ -1,4 +1,4 @@
-# KernelAPI v93 仕様書
+# KernelAPI v94 仕様書
 
 外部プログラム (OS32X) がカーネル機能を利用するためのAPIテーブル仕様。
 
@@ -16,8 +16,8 @@
 | 最大プログラムサイズ | 仮想配置で決まる: image・BSS・libc の初期域は 0x80100000 から、exec_heap の予約起点 0x88000000 の手前まで (配置と検査は [09_exec.md](09_exec.md)「Ring3 の USER 写像」) |
 | プログラム専用ヒープ | exec_heap 0x88000000〜 (既定 64KB だけ map、`mem_map` で伸長) と libc の sbrk |
 | プログラム専用スタック | 0x90000000 の直下に可変量 (既定 256KiB、OS32X ヘッダの `stack_size`)、その下に guard 1 ページ |
-| 現在のバージョン | **93** |
-| 合計エントリ数 | **388** (ヘッダ 2 + 関数表の容量 384 (うち実装 351・予約 33) + データフィールド 2)。データ欄は **0x608 に固定** (§4-0) |
+| 現在のバージョン | **94** |
+| 合計エントリ数 | **388** (ヘッダ 2 + 関数表の容量 384 (うち実装 352・予約 32) + データフィールド 2)。データ欄は **0x608 に固定** (§4-0) |
 
 ---
 
@@ -142,6 +142,7 @@ KAPI は append-only で版番号は単調増加。複数の計画が独立に�
 | v90 | **実装** | AV HAL の 39 口を slot 298〜336 に追加。関数表容量 384、使用 337、データ開始 0x608、ABI 世代 2。 |
 | v91 | **宣言追加** | 導入管理の install_begin / install_rescan / install_end (slot 337〜339)。 | B05 §5 |
 | v92 | **実装** | 鍵盤ポリシー・端末文脈・評価済み配送の `kbd_policy_*` 9 口 (slot 340〜348)。 | [入力 HAL 設計 §10](decisions/INPUT_HAL_DESIGN.md#10-a0z-追補案2026-11-28操作端末文脈の公開) |
+| v94 | 実装 | install_begin_replace (slot 351)。全体置換の確認後に予約する。 | HDD 導入 F2 |
 | v93 | 実装 | sys_same_file (slot 350) で同一実体を比較。sys_unlink_target (slot 349)。転送失敗時にリンク先の新規ファイルを回収する。 | 入力 E-x3 |
 | v88 | **実装 (段 6c の D2)** | slot の追加なし。`ext2_format` / `ext2_format_at` の `drv` に loop の `0x0600..0x0603` (`OS32_DRV_LOOP(slot)`) を足す。v87 の出荷版以前はこの範囲を拒否する | 本書 [ext2 の loop の drv](#ext2-loop-drv) |
 
@@ -177,12 +178,26 @@ PC-98 と PowerMac で IKM1 v2 (LE、最大 1024 行・16400 B) の設定・取�
 
 `install_begin(plan, handle)` は前景のディスク書込み認可を検査し、128 バイトの
 `InstallPlanV1` をコピーする。成功時だけ owner 専用の handle を書く。
-`install_rescan(handle)` は予約内で表を検読し、同じ世代の owner 限定 view を返り値 0 で利用可能にする。
+`install_rescan(handle)` は予約内で表を検読し、同じ世代の owner 限定 view を返り値 0 で利用可能にする。認可済みの owner の検読が失敗した場合は管理側で予約の復旧を引き受け、呼出側は handle を破棄する。
 `install_end(handle, OS32_INSTALL_END_COMMIT)` は同期・再検査して公開し、
 `OS32_INSTALL_END_ABORT` は原本を復元して全バイトを照合する。未知の outcome は
 `OS32_ERR_INVAL` を返し、予約を維持する。PC-98 の V1 と PowerMac の段 3 接続前は
 認可済みの begin が `OS32_ERR_NOSYS` を返す。配置・予約・回収の契約は
 [B05 §5](decisions/ppc/PPC_ROOT_MOUNT_ALIGN_X86_DESIGN.md#5-共通-install-と排他) に従う。
+
+### HDD の全体置換 (v94)
+
+PowerMac の `install_begin_replace(plan, handle)` は、通常の begin と同じ型と認可を用いる。
+install と cdinst は外来表・残存データを読取りで判別し、対象と書込み範囲を表示する。
+y と ERASE の両方を受けてからこの入口を呼ぶ。取消では HDD 像の全バイトを保持する。
+計画には raw unit・容量・512 バイト sector・serial CRC・元の LBA 0–3 の連結 CRC を含める。
+予約下で fresh 配置と媒体を再照合し、その 4 sector を退避してから整形を許す。
+PC-98 は有効な引数で `OS32_ERR_NOSYS` を返し、予約も媒体書込みも行わない。
+
+COMMIT 失敗時は同じ owner と handle の予約が残っている場合に原本を復元する。
+復旧に成功すると COMMIT 元来のエラー、復旧にも失敗すると復旧のエラーを返す。
+処理中の I/O が残る場合は古い handle を失効させ、RECOVERING で新規予約を拒み、
+I/O 解放後の再試行で原本を復元する。管理 sector 以外の旧データは復元の対象外。
 
 ### 生ディスク書込みの授権 (KAPI-DISK-AUTH)
 
@@ -342,7 +357,7 @@ v62 まではデータ欄 (`sbrk_heap_limit` / `shm_base`) を関数表の**直�
 |---|---|---|
 | 関数表の容量 R | **384** スロット (`KAPI_FUNC_CAPACITY`) | `sdk/kapi.json` の `func_capacity` |
 | データ欄の先頭 | **0x608** = 8 + 4 × R (`KAPI_DATA_FIELDS_OFF`) | `sdk/gen_kapi.py` が生成 |
-| 予約スロット | 351〜383。カーネル実表はすべて 0。ユーザー表はスタブを指し、dispatch が実装数で範囲外を拒否する。 | `sys/kern/exec/exec.c` |
+| 予約スロット | 352〜383。カーネル実表はすべて 0。ユーザー表はスタブを指し、dispatch が実装数で範囲外を拒否する。 | `sys/kern/exec/exec.c` |
 | ユーザー表の配置 | 第 1 頁に表 (0x000〜0x60f) と文字列 (0x610〜0x70f)。第 2 頁にスタブ (0x1000〜0x1bff) と sys_ls shim (0x1c00〜0x1cbf)。両頁とも USER/RO。 | `sys/kern/exec/ring3_str.h` |
 
 関数を足すときは `kapi_reserved[]` が 1 本減るだけで、データ欄は動かない。**関数数が R を
@@ -2279,6 +2294,7 @@ private import 表は `sys/kern/module/kdebug_imports.def` が正で、317 件
 | 0x578 | kbd_policy_key_read | `int(KbdPolicyKey *out, u32 max)` |
 | 0x57C | sys_unlink_target | `int(const char *path)` |
 | 0x580 | sys_same_file | `int(const char *first, const char *second)` |
+| 0x584 | install_begin_replace | `int(const InstallPlanV1 *plan, u32 *handle)` |
 
 - `gfx2_check_op` と `gfx2_submit` は同じ規則に従う (照会が可と答えた操作は実行も通る)。**INDEX8 宛ての ALPHA は照会で 0/NOSUPPORT、実行で `OS32_ERR_NOSYS` (何も描かない)** — 以前は照会が SW で可・実行で NOSYS の不一致が x86 (PEGC) にもあった (GFX2-ALPHA-INDEX8-1、PowerPC の調べで見つけた、直しは 39d87fb53、NP21/W 依頼 47 で x86 の回帰なし、2026-11-24)。
 

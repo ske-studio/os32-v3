@@ -1,3 +1,4 @@
+# HDD installation design §6, final P1-2 supplies the replacement expectations.
 """Exercise the mac99 ATA driver and compare guest observations to disposable raw media."""
 from concurrent.futures import ThreadPoolExecutor
 import json
@@ -14,7 +15,7 @@ from tests.support.ppc_fixture import FIXTURE, diagnostic_media
 from tests.support.ppc_vm import guest, guest_args
 
 CPUS = ("7450", "7455")
-CASES = ("normal", "absent", "write", "write1", "deny")
+CASES = ("normal", "absent", "write", "write1", "deny", "replace")
 ROOT = 16448
 READ_FAULT = "read 2047 returned sector 2046"
 WRITE_FAULT = "correct payload used two write commands"
@@ -68,6 +69,13 @@ def observe(case, directory, initial):
     expect("done")
     if case == "absent":
         expect("present=0 registered=0")
+        return
+    if case == "replace":
+        for step in range(3):
+            expect(f"replacement recovered={step}")
+        expect("replacement committed")
+        if raw[:2] != b"ER" or raw[ROOT*512+1024+56:ROOT*512+1024+58] != b"\x53\xef":
+            raise Failure("replacement did not leave an APM and ext2")
         return
     expected = bytearray(initial)
     fault = None
@@ -128,7 +136,7 @@ def boot(cpu, case, media, disk, version):
                 attempt=os.getenv("GITHUB_RUN_ATTEMPT"), cpu=cpu, case=case,
                 origin=started, qemu=version, iso=str(iso), argv=guest_args(iso, cpu, directory, devices))))
         with (directory / "qemu-stderr.log").open("wb") as stderr, guest(
-                iso, cpu, directory, devices=devices, deadline=started + (300 if case.startswith("write") else 90), stderr=stderr) as vm:
+                iso, cpu, directory, devices=devices, deadline=started + (300 if case.startswith("write") or case == "replace" else 90), stderr=stderr) as vm:
             vm.wait(lambda output: None if "ATA done" in output.splitlines() else "ATA done")
             vm.diagnose()
         fault = observe(case, directory, disk)
@@ -144,10 +152,11 @@ def verify():
     media = {name: diagnostic_media(name) for name in ("read", "write", "deny")}
     disk = b"".join(sector(i) for i in range(2048))
     blank = bytes((ROOT + 4000)*512)
+    foreign = bytes([0xa5])*2048 + bytes((ROOT+16384-4)*512)
     with ThreadPoolExecutor(max_workers=2) as pool:
         jobs = {(cpu, case): pool.submit(boot, cpu, case,
-                media["read" if case in ("normal", "absent") else "write" if case == "write1" else case],
-                blank if case.startswith("write") else disk, version)
+                media["read" if case in ("normal", "absent") else "write" if case in ("write1", "replace") else case],
+                foreign if case == "replace" else blank if case.startswith("write") else disk, version)
                 for case in CASES for cpu in CPUS}
         results = {key: job.result() for key, job in jobs.items()}
     for status in (2, 1):
@@ -166,7 +175,7 @@ def verify():
         cpu, case = next(iter(faults))
         print(f"{cpu}/{case} inconsistent ATA observations across CPUs or stimuli")
         return 1
-    print("ATA guest passed all ten boots")
+    print("ATA guest passed all twelve boots")
     return 0
 
 

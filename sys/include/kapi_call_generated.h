@@ -356,6 +356,7 @@ static const u8 kapi_fixed_count[] = {
     2, /* kbd_policy_key_read */
     1, /* sys_unlink_target */
     2, /* sys_same_file */
+    2, /* install_begin_replace */
 };
 static const u8 kapi_fixed_kind[][KAPI_FIXED_MAX] = {
     { 0 }, /* gfx_init */
@@ -709,5 +710,6 @@ static const u8 kapi_fixed_kind[][KAPI_FIXED_MAX] = {
     { KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* kbd_policy_key_read */
     { KAPI_VALUE_POINTER }, /* sys_unlink_target */
     { KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* sys_same_file */
+    { KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* install_begin_replace */
 };
 #endif

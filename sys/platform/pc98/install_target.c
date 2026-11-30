@@ -274,6 +274,7 @@ int platform_install_target(KernelAPI *api, InstTarget *t)
                      "  The installer can erase the whole partition table of hd0 (LBA 0 and 1)\n"
                      "  and install onto it as an empty disk. Nothing is erased unless you\n"
                      "  answer y at the confirmation below and then type ERASE.\n");
+        t->erase_description = "  hd0's whole partition table (LBA 0 and 1) will be erased first.\n";
         t->erase_needed = 1;
         t->erase_code = rc;
         t->mode = INST_MODE_EMPTY;
