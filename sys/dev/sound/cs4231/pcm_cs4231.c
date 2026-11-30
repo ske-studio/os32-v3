@@ -780,7 +780,8 @@ static int pcm_open_device(u32 rate, u32 period, void (*advance)(void))
     }
     dma_owned = 1;
     dma_chan_mask(PCM_DMA_CHAN, &dma_owned);
-    u8 route = (pcm_module_bios_route() & 0xf8) | 2;
+    u8 route = pcm_module_irq_line() == PCM_IRQ_INT41 ? PCM_ROUTE_INT41_DMA1 :
+               (pcm_module_bios_route() & 0xf8) | 2;
     route_attempted = 1;
     outp(PCM_PORT_ROUTE, route);
     if ((u8)inp(PCM_PORT_ROUTE) != route) {

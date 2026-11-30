@@ -18,7 +18,7 @@ struct tp_net_worst { unsigned long long total, part[TP_NET_COUNT]; };
 struct tp_device { struct tp_stat full, pio; unsigned long long bytes; };
 enum { TP_WC, TP_IRQ3, TP_IRQ5, TP_BUDGET, TP_PIT,
        TP_SND_OTHER, TP_SND_START, TP_SND_PAUSE, TP_SND_ADVANCE, TP_SND_RESYNC,
-       TP_SND_TEARDOWN, TP_PCM_IRQ12, TP_EXTRA_COUNT };
+       TP_SND_TEARDOWN, TP_PCM_IRQ10, TP_EXTRA_COUNT };
 enum tp_soft_phase { TP_SOFT_ENTER, TP_SOFT_LEAVE, TP_SOFT_FEED, TP_SOFT_PHASES };
 #define TP_SOFT_RECENT 16
 struct tp_soft_switch { unsigned int resume_us, suspend_us; };

@@ -49,6 +49,7 @@ int main(void)
     v86_pic_reset();
     v86_session.soft_input = v86_session.active = 1;
     bios = route = 0x20;
+    expected_irq = 12;
     expected_route = 0x22;
     pcm_init();
     require(!pcm_hw_register() && !snd2_stream_open(&desc, &id), "open diagnostic stream");

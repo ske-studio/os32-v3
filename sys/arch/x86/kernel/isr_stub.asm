@@ -765,9 +765,7 @@ irq_stub_12:
         call    irq_dyn_index
         test    eax, eax
         js      .legacy_sound
-        TP_ENTER 12
         call    irq_dispatch
-        TP_LEAVE 12
         add     esp, ABI_WORD_BYTES
         jmp     .done_sound
 .legacy_sound:

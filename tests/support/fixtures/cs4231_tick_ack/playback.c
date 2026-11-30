@@ -78,20 +78,22 @@ int main(void)
         g_pcm.state = states[i];
         int active = states[i] != PCM_ST_OPENING && states[i] != PCM_ST_CLOSED &&
                      states[i] != PCM_ST_FAULTED;
-        for (int from_irq = 0; from_irq <= 1; ++from_irq) {
-            for (int pi = 0; pi <= 1; ++pi) {
-                reads = clears = selects = r0_reads = r2_reads = 0;
-                status = pi ? PCM_ALT_PI : 0;
-                int handled = 0;
-                if (from_irq) handled = pcm_irq(12, 0) == IRQ_HANDLED;
-                else pcm_tick();
-                int probe = active && (!from_irq || pi);
-                if (reads != probe || r0_reads != probe || clears != (active && pi) ||
-                    selects != reads + clears || r2_reads != (active && from_irq) ||
-                    handled != (active && from_irq && pi)) {
-                    fprintf(stderr, "PI access state=%d irq=12 from_irq=%d pi=%d\n",
-                            states[i], from_irq, pi);
-                    ++failures;
+        for (unsigned irq = 10; irq <= 12; irq += 2) {
+            for (int from_irq = 0; from_irq <= 1; ++from_irq) {
+                for (int pi = 0; pi <= 1; ++pi) {
+                    reads = clears = selects = r0_reads = r2_reads = 0;
+                    status = pi ? PCM_ALT_PI : 0;
+                    int handled = 0;
+                    if (from_irq) handled = pcm_irq(irq, 0) == IRQ_HANDLED;
+                    else pcm_tick();
+                    int probe = active && (!from_irq || pi);
+                    if (reads != probe || r0_reads != probe || clears != (active && pi) ||
+                        selects != reads + clears || r2_reads != (active && from_irq) ||
+                        handled != (active && from_irq && pi)) {
+                        fprintf(stderr, "PI access state=%d irq=%u from_irq=%d pi=%d\n",
+                                states[i], irq, from_irq, pi);
+                        ++failures;
+                    }
                 }
             }
         }

@@ -2,10 +2,6 @@ bits 32
 extern irq_dyn_index, irq_dispatch, v86_reflect_irq, vm, mouse_irq_handler, outp, kctx_irq_depth
 %define IRQ_ENTER inc dword [kctx_irq_depth]
 %define IRQ_LEAVE dec dword [kctx_irq_depth]
-%macro TP_ENTER 1
-%endmacro
-%macro TP_LEAVE 1
-%endmacro
 %define RESTORE_KSEG
 %include "sys/arch/x86/kernel/entry_layout.inc"
 %include "sys/arch/x86/kernel/cpu_flags.inc"

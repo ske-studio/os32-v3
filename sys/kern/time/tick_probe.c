@@ -243,7 +243,7 @@ void tick_probe_irq_enter(unsigned int irq)
     sw_irq(irq);
 #endif
     if (!data.running) return;
-    if (irq == 12) tick_probe_extra_begin(TP_PCM_IRQ12);
+    if (irq == 10) tick_probe_extra_begin(TP_PCM_IRQ10);
     if (irq == 5) irq5_active = 1;
     if (irq == 3 || irq == 5) tick_probe_extra_begin(irq == 3 ? TP_IRQ3 : TP_IRQ5);
     if (irq == 0) {
@@ -260,7 +260,7 @@ void tick_probe_irq_enter(unsigned int irq)
 }
 void tick_probe_irq_leave(unsigned int irq)
 {
-    if (irq == 12) tick_probe_extra_end(TP_PCM_IRQ12);
+    if (irq == 10) tick_probe_extra_end(TP_PCM_IRQ10);
     if (irq == 3 || irq == 5) {
         tick_probe_extra_end(irq == 3 ? TP_IRQ3 : TP_IRQ5);
         if (irq == 5) irq5_active = 0;

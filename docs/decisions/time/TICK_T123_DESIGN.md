@@ -8,7 +8,7 @@
 ## r1→r2 の変更
 - P1-1: NIC 共通 net_rx_idle を登録し、e82557 の受信も協調側で demux する。
 - P1-2: PowerPC は変更なし、既存の前景 demux を維持し B7/B8 を削除。
-- P1-3: deadline-now > R では pcm_obs を呼ばず IRQ12 に任せ、pending/予約方式を削除。
+- P1-3: deadline-now > R では pcm_obs を呼ばず IRQ10 に任せ、pending/予約方式を削除。
 - P2-4: X8 とコピー元別カウンタを追加し、slot1 最大をコピー時間と扱わない。
 - P2-5: 予算切れの残存は need_* と独立した net_rx_idle で再実行する。
 - P2-6: 既存 CPUID 判定・RDTSC 命令列を再利用し、最大 leaf 検査を追加。
@@ -35,7 +35,7 @@
 | X5 | PCM slot1 の観測は毎物理 tick | `sys/kern/irq/tick.c` の `tick_dispatch()` は論理 dispatch、`pcm_cs4231.c` はそこから advance。救済の観測間隔は約 10ms。1ms と仮定しない |
 | X6 | PCM の tick はコピーだけ | `pcm_cs4231.c` は PI ACK・停止・再始動も担う。コピーを外しても停止期限の進行は残す |
 | X7 | GEM も既存 net/nic の口 | `build/targets/ppc-powermac.mk` は専用 LAN と GEM、`sys/platform/powermac/lan_service.c` は PLN1。`sys/net/nic.c` の OS32 demux とは別プロトコル |
-| X8 | IRQ0 から IRQ12 へコピーを新設する | `pcm_cs4231.c` は既に IRQ12→advance→copy。IRQ0 のコピーは IF=0 窓で half を跨いだ場合。slot1 120µs の内訳は未測定なのでコピー元別に計測する |
+| X8 | IRQ0 から IRQ10 へコピーを新設する | `pcm_cs4231.c` は既に IRQ10→advance→copy。IRQ0 のコピーは IF=0 窓で half を跨いだ場合。slot1 120µs の内訳は未測定なのでコピー元別に計測する |
 
 - 実測根拠: `RESULT_realhw2.md` 第4回（run/tick-a3）。IRQ0 最大 184.7µs、slot1 最大 120µs は余裕が小さい。PIT 読み平均 3.8µs（PCM 中 5.9µs）。
 - `TASK_TICK_1KHZ.md` §3 の旧 W7 中央値 ≤1.2ms は今回のユーザー決定に置換する。B14 済みの行と古い「未着手」の要約を実装状態の判定に混用しない。
@@ -125,27 +125,27 @@ u32 net_rx_demux_budget(const struct NetNicOps *ops,
 ### 境界・実行手順
 ```c
 /* pcm_cs4231.c 内部。公開 pcm ABI と module import は変えない。 */
-enum pcm_advance_origin { PCM_FROM_IRQ, PCM_FROM_TICK };
+enum pcm_advance_origin { PCM_FROM_IRQ10, PCM_FROM_TICK };
 static int pcm_advance(enum pcm_advance_origin origin);
 static void pcm_advance_run(enum pcm_advance_origin origin);
 /* pcm_refill.h: 純粋な位置→再進入までの時間と救済閾値の計算のみ。 */
 static int pcm_tick_rescue_due(u32 pos, u32 rate, u32 margin_us);
 /* 状態の所有者は既存 g_pcm のまま。pending/予約/generation は新設しない。 */
 ```
-- IRQ12 の既存 pcm_irq→pcm_advance→pcm_advance_run を通常補充に維持。tick は origin で区別する。idle_work の新設や module callback 寿命の追加はしない。
-- pcm_tick の RUNNING/DRAINING では位置・時刻を採り、half が変化しても `deadline-now > R` なら **pcm_obs を呼ばず戻る**。filled/staging/drain/STOP_REQ を先行更新せず IRQ12 に任せる。
-- tick の期限内救済は位置を再確認し、既存 pcm_obs→act→copy/zero→stop_entry を一続きで実行。IRQ12 は従来どおり観測と補充を行う。両者は IF=0、二重消費は既存の last half 判定で防ぐ。
+- IRQ10 の既存 pcm_irq→pcm_advance→pcm_advance_run を通常補充に維持。tick は origin で区別する。idle_work の新設や module callback 寿命の追加はしない。
+- pcm_tick の RUNNING/DRAINING では位置・時刻を採り、half が変化しても `deadline-now > R` なら **pcm_obs を呼ばず戻る**。filled/staging/drain/STOP_REQ を先行更新せず IRQ10 に任せる。
+- tick の期限内救済は位置を再確認し、既存 pcm_obs→act→copy/zero→stop_entry を一続きで実行。IRQ10 は従来どおり観測と補充を行う。両者は IF=0、二重消費は既存の last half 判定で防ぐ。
 - half 不変時の既存観測・停止/watchdog、close_pending→DRAINING、RS_STOP/STOP_REQ/RS_RESTART は維持する。観測失敗や連続性不明・既に期限超過は単純に延期せず既存 resync/stop の判定へ渡す。PI ACK と入口ガードも維持。
 - `pcm_cs4231_math.c` の consume/filled/drain/STOP_REQ は変更しない。write の予約→IF=1 コピー→publish、free 計算、close/drain/reclaim の所有権も変更しない。
-- 診断像では copy/zero の呼出し元を IRQ12/IRQ0 別に数え、観測だけの費用と copy/zero 費用も別集計する。slot1 120µs をコピー時間と断定しない。
+- 診断像では copy/zero の呼出し元を IRQ10/IRQ0 別に数え、観測だけの費用と copy/zero 費用も別集計する。slot1 120µs をコピー時間と断定しない。
 - 「under を出さない」は十分な staging 入力、IF=0 最大の契約内、装置正常が条件。アプリの無補給がリング容量を超える場合や無制限の割込み禁止は保証しない。
 
 ### 救済閾値
 - 最後に確認した位置から、空いた half に DMA が再進入するまでの距離 d frame を算出。`deadline = sample_us + floor(d*1000000/rate)`。再生 half にコピーしない。
 - `R = S + J + C + E`。S=次の観測までの最大 10001µs（論理 100Hz、PIT の位相を含む）、J=800µs（定常 IF=0 上限）、C=実機の half copy/zero 最大、E=時計・DMA 位置誤差。
 - 初期の仮予算 C=180µs（コピー単独の実測根拠なし、採用前に測定必須）、E=100µs とし R=11081µs を frame 単位に切上げる。rate ごとに half の再利用時間が R より長いことを初期化で検査する。
-- `deadline-now <= R` なら IRQ0 で救済。判定は実コピー直前に位置を再確認する。IRQ12 の欠落試験で C/E/S の上界を検証し、超えたら閾値を再計算して採用前に再測定する。
-- 救済を含めた IRQ0 最大 ≤200µs は維持する。通常時の IRQ0 削減とは別集計。IRQ12 へ移すコピーも IF=0 費用なので serial 遅延を別に測る。
+- `deadline-now <= R` なら IRQ0 で救済。判定は実コピー直前に位置を再確認する。IRQ10 の欠落試験で C/E/S の上界を検証し、超えたら閾値を再計算して採用前に再測定する。
+- 救済を含めた IRQ0 最大 ≤200µs は維持する。通常時の IRQ0 削減とは別集計。IRQ10 へ移すコピーも IF=0 費用なので serial 遅延を別に測る。
 - PPC には CS4231/DMA の状態を持ち込まない。共通 PCM ABI は変更なし。将来の別音源は IRQ 補充／tick 期限救済の契約を参照可能だが、空の PPC driver や共通 kernel callback は今回追加しない。
 
 ## 5. 像・部品の大きさ（KiB、リンク前の見積もり）
@@ -219,16 +219,16 @@ static int pcm_tick_rescue_due(u32 pos, u32 rate, u32 margin_us);
 | rxq_full/4MB が B14 以下、drop/OVW増分0 | NP21/W iso/hostdrv 各5回、rxq_full・二次列drop・滞留時間を同時計測 | service の共通予算を常時 exhausted |
 | link/SFS・RTO/TX・IRQ take・unbind/resetが進む | host 再入全境界・need_*なし残存・保留link_tick、NP21/W link／4MB、実機e82557でSFS無通信のHELLO/ACK | wrapper の link_tick を削除 |
 | PPC ELFリンク、TB/DEC rate不変、PLN1/HFS/terminal退行なし | 既存PPC host＋QEMU kboot、PPC PMが実施 | PPC変更なし、新規変異なし（既存退行試験） |
-| PCM 通常 tick の copy 0、期限内だけ救済、IRQ12/IRQ0別copy数、under/rep/resync 0 | host PI抑止＋時間進行、NP21/W/実機58秒曲、十分なstaging | deadline比較を反転 |
+| PCM 通常 tick の copy 0、期限内だけ救済、IRQ10/IRQ0別copy数、under/rep/resync 0 | host PI抑止＋時間進行、NP21/W/実機58秒曲、十分なstaging | deadline比較を反転 |
 | PCM 延期中はstaging/filled/drain不変、write/close/reclaim退行なし | host 期限外half変化とwrite/publish境界、既存E7/E8 | 期限外returnを削除してpcm_obsを実行 |
 | 救済込みIRQ0 ≤200µs、slot2〜4 ≤135µs、定常IF=0 ≤800µs | 実機 idle/pcm/draw/nic/serial各5回、通常・救済別最大 | 救済条件を常時true（hostコピー回数がRED） |
 | service 終了時の link_tick (link_due の後追い) も定常 IF=0 ≤800µs | 実機 NIC 負荷で後追い経路の IF=0 最大を計測 | wrapper の link_tick を削除 |
-| 通常PCM時IRQ0最大 ≤160µs、serial遅延 <1042µs・OE/overflow 0 | 診断像でIRQ0/IRQ12を両計測、製品像でSerialDiag/4MB | tickの期限判定を削除 |
+| 通常PCM時IRQ0最大 ≤160µs、serial遅延 <1042µs・OE/overflow 0 | 診断像でIRQ0/IRQ10を両計測、製品像でSerialDiag/4MB | tickの期限判定を削除 |
 | 論理100Hz・物理1kHz・既存時計利用者の退行なし | host境界＋NP21/W GUI開閉/音声/通信、実機Sleep(1)中央値≤2.1ms・p99≤2.2ms、タイマ/音源/V86/timeout | 論理step係数を10倍 |
 | 容量・freestanding・ABI不変 | make kernel＋媒体を含むmake all、PPCリンク、map/nm/import差分 | 専用fixtureにlibgcc参照を1行追加 |
 
 - 連続時間の性能値は host だけでは証明しない。変異は論理契約を RED にし、物理受入は対応する実機／エミュレータで別に判定する。観測ロストは全走 0、診断像と製品像を混同しない。
-- T1単体→T2単体→T3単体の各 baseline と統合像を保存。T2/T3 は既存 clock でも試験可能、最終性能は T1 統合後。IRQ12 欠落は host 注入を必須とし、実機で無理に装置を壊さない。
+- T1単体→T2単体→T3単体の各 baseline と統合像を保存。T2/T3 は既存 clock でも試験可能、最終性能は T1 統合後。IRQ10 欠落は host 注入を必須とし、実機で無理に装置を壊さない。
 - 実装者は対象 build＋触った試験 --mutate＋run.py --lint、PM は make all、CI は check/build、full-check はユーザー判断。check-changed は実行しない。
 - 今回は設計のみのため preflight --fix-fonts、build、lint、host/NP21/W/実機試験は未実施。PACK の「run/tick-t123-design 以外へ書かない」を優先し、生成物を伴う検査を行っていない。
 
@@ -281,9 +281,9 @@ PACK3 の T1/T2/T3 報告に対する追補。本節は §2 の欠落窓、§3 �
 | 22050 | 245 | 757 | 34332 |
 
 - 延期した最小距離 F+1 から次回観測・再確認までの進行が G 以下なら、再確認で残るのは少なくとも 513 frame。したがって既存の `d>=512` を満たして pcm_obs が refill を出せる。初期化時に F<PCM_HALF_FRAMES を検査する。rate ごとの積は幅を確保し、除算は整数のみ。C/E の実測が仮予算を超えたら F と µs 表示を再計算し、半分の長さに収まることと IRQ0 上限を再受入する。
-- 判定・実行直前に DMA 位置を再確認し、half/連続性を再評価する。既に d<512、位置不明、観測間隔超過など保証外になった場合は延期も安全判定の迂回もせず、既存 pcm_obs の resync/stop へ渡す。IRQ12 の通常補充と既存の last half による二重消費防止、RUNNING/DRAINING の所有権、math.c は変更しない。
-- Q3a/Q3b は両 rate、RUNNING/DRAINING、十分な staging と未完了の drain で、IRQ12 を抑止し F+1 で延期→最大 G frame 進行→救済を実行する。refill が発生し、救済理由で RS_STOP/STOP_REQ に落ちず、under/rep/resync が 0、staging 消費が 1 回であることを製品 math.c と組み合わせて検証する。正常な drain 完了による STOP_REQ は別の既存受入で維持する。F/F+1、d=512/511、IRQ12 が先に補充する対照も加える。
-- §7 の deadline 比較の変異は frame 比較の反転に読み替える。さらに「F の PCM_REFILL_MARGIN 加算を削除」「S を 1001µs に短縮」を各 rate の最悪観測位相で RED にする。旧 R=11081µs の再現を通しても合格とはしない。通常 tick の copy 0、IRQ12 欠落時の有限救済、救済込み IRQ0 ≤200µs は従来どおり測定する。
+- 判定・実行直前に DMA 位置を再確認し、half/連続性を再評価する。既に d<512、位置不明、観測間隔超過など保証外になった場合は延期も安全判定の迂回もせず、既存 pcm_obs の resync/stop へ渡す。IRQ10 の通常補充と既存の last half による二重消費防止、RUNNING/DRAINING の所有権、math.c は変更しない。
+- Q3a/Q3b は両 rate、RUNNING/DRAINING、十分な staging と未完了の drain で、IRQ10 を抑止し F+1 で延期→最大 G frame 進行→救済を実行する。refill が発生し、救済理由で RS_STOP/STOP_REQ に落ちず、under/rep/resync が 0、staging 消費が 1 回であることを製品 math.c と組み合わせて検証する。正常な drain 完了による STOP_REQ は別の既存受入で維持する。F/F+1、d=512/511、IRQ10 が先に補充する対照も加える。
+- §7 の deadline 比較の変異は frame 比較の反転に読み替える。さらに「F の PCM_REFILL_MARGIN 加算を削除」「S を 1001µs に短縮」を各 rate の最悪観測位相で RED にする。旧 R=11081µs の再現を通しても合格とはしない。通常 tick の copy 0、IRQ10 欠落時の有限救済、救済込み IRQ0 ≤200µs は従来どおり測定する。
 
 ### 今回の範囲と検証
 

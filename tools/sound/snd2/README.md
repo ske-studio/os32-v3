@@ -37,7 +37,7 @@ done
 1. 製品像で CS4231 を確認し、シリアルを記録しながら `snd2_test wave lead=3 secs=60` を一度実行する。44.1 kHz・period 256 の連続した 60 秒で `written=2646000`、`underruns=0`、drain 後に `snd2_test PASS rc=0` が合格条件。30 秒試行を足し合わせない。
 2. IF=0 は下記の kernel-tick-probe 診断像と対のモジュールを実機に配備し、KDEBUG=1 で採る。`tickprobe stop` で起動時の採取を閉じる。ホストの同じビルドの `nm -an build/out/tick-probe/kernel.elf` から tsc_clock.o の state・tsc_generation・epoch の番地を求める（同名なら kernel.map の当該 .bss と照合）。ゲストの `peek -k -w4 番地 4` で state と世代を、epoch の番地 + 0x10 から長さ 8 で mult・shift を読む。値はリトルエンディアンで、state=2、mult > 0、shift は 1〜32。世代と係数を十進整数で `{"generation":G,"mult":M,"shift":S}` の形で rate-before.json に保存する。
 3. 生シリアルを別ファイル if0.serial に取り、`tickprobe start` → `snd2_test`（pause を含む）→ `snd2_test wave lead=3 secs=60` → `snd2_test_diag epoch lead=3`（下記の b・a 操作）→ `snd2_test exit` → `tickprobe stop`。同じ時計の値を再読し、state・世代・係数が前後で一致することを確認する。60 秒の集計と各試験の PASS を保存する。
-4. ホストで `python3 tools/sound/snd2/verify_if0.py rate-before.json if0.serial` を実行する。両 bank の start・pause・resync・advance・teardown・other と、それを囲む if0-resident・irq0・irq12 の各 worst と全体最大を記録する。全経路の count が各々合計 1 以上、observation_lost=0、最長が **1450 µs 以下**で合格。診断試行後も count=0 なら、その経路は未測定で実機の IF=0 判定を保留する。期限超過は未合格として実測値を報告する。
+4. ホストで `python3 tools/sound/snd2/verify_if0.py rate-before.json if0.serial` を実行する。両 bank の start・pause・resync・advance・teardown・other と、それを囲む if0-resident・irq0・irq10 の各 worst と全体最大を記録する。全経路の count が各々合計 1 以上、observation_lost=0、最長が **1450 µs 以下**で合格。診断試行後も count=0 なら、その経路は未測定で実機の IF=0 判定を保留する。期限超過は未合格として実測値を報告する。
 5. L3 の sndl pump 最大間隔は IL で測る。sndl 実装後、同条件で最大間隔を cap − period と比較する。IS の max_writer_us は書込みループの記録として扱う。
 
 ## v1 の回帰
@@ -106,7 +106,7 @@ python3 tools/sound/snd2/verify_epoch.py "$D/epoch-a.json" "$D/epoch-continued.j
 
 1. ゲストで最初に `tickprobe stop` を実行し、起動時に自動で始まった採取を閉じる。この出力は if0.serial の外に置く。ホストで `python3 tools/sound/snd2/sound_rate.py > "$D/rate-before.json"`。診断像の map と .o から PC-98 の PIT 校正済み TSC 係数と世代を読む。
 2. ゲストで順に `tickprobe start`、`snd2_test`、`snd2_test wave lead=4`、`snd2_test_diag epoch lead=4`（上記の b → 位置欠測 → a）、`snd2_test exit`、`tickprobe stop`。各試験の PASS と、最初の started、最後の `TSC=raw cycles observation_lost=0` を確認する。波形や遅延の製品像試行とは別に採る。
-3. 両方の bank の snd-start（16 KB 消去・prime・hw_start）、snd-pause（消去）、snd-resync（停止・再構築・再始動）、snd-advance（通常のコピー）、snd-teardown（停止・回収）、snd-other（書込みの publish 等）について count と worst の hex 値を保存する。各種類で両 bank の合計 count > 0 を要求する。foreground / IRQ のどちらでも stream の最外側のロック区間を計時し、途中で resync / teardown に移った場合も最初からの時間を計上する。停止後の集計表示を採取する。foreground の if0-resident と、advance を呼ぶ PIT の irq0・CS4231 の irq12 も両 bank で採る。これらは HAL を囲む時間（他の処理を含み得る）の保守的な上限。区間の一部だけが短くても合格にしない。
+3. 両方の bank の snd-start（16 KB 消去・prime・hw_start）、snd-pause（消去）、snd-resync（停止・再構築・再始動）、snd-advance（通常のコピー）、snd-teardown（停止・回収）、snd-other（書込みの publish 等）について count と worst の hex 値を保存する。各種類で両 bank の合計 count > 0 を要求する。foreground / IRQ のどちらでも stream の最外側のロック区間を計時し、途中で resync / teardown に移った場合も最初からの時間を計上する。停止後の集計表示を採取する。foreground の if0-resident と、advance を呼ぶ PIT の irq0・CS4231 の irq10 も両 bank で採る。これらは HAL を囲む時間（他の処理を含み得る）の保守的な上限。区間の一部だけが短くても合格にしない。
 4. ホストで `python3 tools/sound/snd2/sound_rate.py > "$D/rate-after.json" && cmp "$D/rate-before.json" "$D/rate-after.json"`。同じ世代・係数であること。下のコマンドでシリアルログから全種類の最大を µs に切り上げる。
 
 ```sh
