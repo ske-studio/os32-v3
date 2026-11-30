@@ -169,9 +169,11 @@ static const char *process(struct transfer *t, struct elf_stream *stream, unsign
         (void)send_tftp(t,5,port);
         return 0;
     }
-    if (t->state == DALLY)
-        return block == t->block && bytes == t->final_len && !memcmp(t->final,msg+4,bytes)
-            ? send_tftp(t,4,port) : 0;
+    if (t->state == DALLY) {
+        if (block == t->block && bytes == t->final_len && !memcmp(t->final,msg+4,bytes))
+            (void)send_tftp(t,4,port);
+        return 0;
+    }
     if (t->state == DATA && block == t->block) return send_tftp(t,4,port);
     if (block != t->block+1) return 0;
     if (block == 65535 && bytes == 512) return "file too long";

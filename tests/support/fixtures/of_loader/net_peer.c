@@ -6,9 +6,13 @@ enum net_case {
     LIMIT_MINUS, LIMIT, OVER_LIMIT, CLAIM_TWO, TRANSLATE_TWO, WRONG_TWO,
     FIRST_ERROR, DATA_ERROR, INVALID_ERROR, FINAL_ERROR, NAME_MAX, NAME_OVER,
     SPLIT, SHORT_TABLE, CHANGED_FINAL, ARP_REQUEST, RAW_ERROR, OVER_READ, SHORT_WRITE,
-    DALLY_READ_ERROR, DALLY_OVER_READ, ERROR_SHORT_WRITE, NET_CASES
+    DALLY_READ_ERROR, DALLY_OVER_READ, ERROR_SHORT_WRITE, REACK_SHORT_WRITE, DALLY_CALL_ERROR, FINAL_SHORT_WRITE, NET_CASES
 };
 static enum net_case nc;
+static int dally_read_boundary(void)
+{
+    return nc==DALLY_READ_ERROR || nc==DALLY_OVER_READ || nc==DALLY_CALL_ERROR;
+}
 static unsigned dally_age;
 static unsigned polls, clock_ms, next_block, last_ack, ack_count, rrqs, arps, errors;
 static unsigned retries, final_time, last_time, injected, eof, finished, nic_closed;
@@ -100,7 +104,11 @@ static int server_write(const unsigned char *p, unsigned n)
                 (b!=last_ack && b!=last_ack+1);
             if (nc==LOST_DATA && last_ack==1 && !retries)
                 wrong |= b!=last_ack || clock_ms-last_time!=1000;
-            if (b==last_ack) ++retries;
+            if (b==last_ack) {
+                ++retries;
+                if (nc==REACK_SHORT_WRITE && retries==1) return n-1;
+            }
+            if (nc==FINAL_SHORT_WRITE && b==eof/512+1) return n-1;
             last_time=clock_ms;
             last_ack=b; ++ack_count; next_block=b+1;
             if (b==eof/512+1 && !finished) { finished=1; final_time=clock_ms; }
@@ -125,6 +133,10 @@ static int server_read(unsigned char *p)
     if (finished) {
         unsigned age=clock_ms-final_time;
         if (age>=5001) { clock_ms+=1000; return 0; }
+        if (nc==REACK_SHORT_WRITE && age<2) {
+            ++clock_ms;
+            return packet(p,last_ack,TID,3);
+        }
         if (nc==CHANGED_FINAL && !injected++) {
             unsigned n=packet(p,last_ack,TID,3);
             p[46]^=1;
@@ -138,7 +150,7 @@ static int server_read(unsigned char *p)
             clock_ms=final_time+(age<4999 ? 4999 : nc==FINAL_ERROR ? 5001 : 5000);
             return packet(p,last_ack,TID,3);
         }
-        clock_ms=final_time+(nc==DALLY_READ_ERROR || nc==DALLY_OVER_READ ? dally_age : 5000);
+        clock_ms=final_time+(dally_read_boundary() ? dally_age : 5000);
         if (nc==DALLY_READ_ERROR) return -1;
         if (nc==DALLY_OVER_READ) return 1537;
         return 0;

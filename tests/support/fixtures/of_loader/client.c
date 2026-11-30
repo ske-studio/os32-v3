@@ -114,7 +114,10 @@ int ofw_call(const char *name, unsigned ni, unsigned no, cell *a)
 {
     (void)ni; (void)no;
     if (active_net) {
-        if (!kstrcmp(name,"read")) { a[3]=server_read((void *)a[1]); return 0; }
+        if (!kstrcmp(name,"read")) {
+            a[3]=server_read((void *)a[1]);
+            return nc==DALLY_CALL_ERROR && finished ? -1 : 0;
+        }
         if (!kstrcmp(name,"milliseconds")) { a[0]=clock_ms; return 0; }
         if (!kstrcmp(name,"instance-to-package")) { wrong |= a[0]!=4; a[1]=6; return 0; }
         if (!kstrcmp(name,"seek")) { wrong=1; return -1; }
@@ -203,9 +206,9 @@ static int run(enum scenario which)
     if (active_net) setup_net();
     powermac_boot(ci);
     if (active_net) {
-        unsigned boundary=nc==DALLY_READ_ERROR || nc==DALLY_OVER_READ;
+        unsigned boundary=dally_read_boundary();
         unsigned end_age=boundary ? dally_age : nc==FINAL_ERROR ? 5001 : 5000;
-        unsigned ok=nc!=NO_ARP && nc!=NO_RRQ && nc!=SHORT_ROOT && nc!=NO_ZERO &&
+        unsigned ok=nc!=FINAL_SHORT_WRITE && nc!=NO_ARP && nc!=NO_RRQ && nc!=SHORT_ROOT && nc!=NO_ZERO &&
             (!boundary || dally_age>=5000) &&
             nc!=NO_PROGRESS && nc!=OVER_LIMIT && nc!=CLAIM_TWO && nc!=TRANSLATE_TWO &&
             nc!=WRONG_TWO && nc!=SHORT_TABLE && nc!=RAW_ERROR && nc!=OVER_READ && nc!=SHORT_WRITE && nc!=FIRST_ERROR && nc!=DATA_ERROR && nc!=NAME_OVER;
@@ -215,6 +218,8 @@ static int run(enum scenario which)
         if (boundary)
             wrong |= !finished || finish_count!=1 || clock_ms-final_time!=dally_age;
         if (nc==ERROR_SHORT_WRITE) wrong |= errors!=1;
+        if (nc==REACK_SHORT_WRITE) wrong |= retries!=2;
+        if (nc==FINAL_SHORT_WRITE) wrong |= finish_count!=1;
         if (nc==LOST_FINAL) wrong |= retries!=1;
         if (nc==FOREIGN) wrong |= errors!=2;
         if (nc==NO_ARP) wrong |= arps!=6 || clock_ms!=6042;
@@ -238,7 +243,7 @@ void _start(void)
 #ifdef NET_TEST
     active_net=1;
     for (nc=DIRECT; nc<NET_CASES && !result; ++nc) {
-        if (nc==DALLY_READ_ERROR || nc==DALLY_OVER_READ) {
+        if (dally_read_boundary()) {
             for (dally_age=4999; dally_age<=5001; ++dally_age)
                 if (run(CD)) { result=nc+1; break; }
         } else if (run(CD)) result=nc+1;
