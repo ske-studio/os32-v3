@@ -78,7 +78,7 @@ static void pegc_present_rect(int x, int y, int w, int h)
         dst += mode->pitch;
     }
 
-    gfx_counters.present_bytes += bytes * (u32)h;   /* 1 バイト/画素 */
+    KDEBUG_ACCOUNT(gfx_counters.present_bytes += bytes * (u32)h);   /* 1 バイト/画素 */
     gfx_counters.commits++;
 }
 

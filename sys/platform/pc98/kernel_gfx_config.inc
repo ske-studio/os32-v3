@@ -16,10 +16,12 @@ static void kernel_gfx_config(void)
     (void)sysconfig_get_str(SYS_SYSTEM_CFG, "GFX", gfmode, sizeof(gfmode));
     gf_production_configure(gfmode, sysconfig_get_int(SYS_SYSTEM_CFG, "GUI", 0));
     con_dual_configure(sysconfig_get_int(SYS_SYSTEM_CFG, "CONSOLE_DUAL", 0));
+#ifdef KDEBUG_MEASURE
     if (sysconfig_get_str(SYS_SYSTEM_CFG, "GFXDIAG", gfxmode, sizeof(gfxmode)) > 0) {
         gfx_diag_stripes = kstrcmp(gfxmode, "stripes") == 0;
         gfx_diag_altwin = kstrcmp(gfxmode, "altwin") == 0;
     }
+#endif
     if (sysconfig_get_str(SYS_SYSTEM_CFG, "GFX", gfxmode, (int)sizeof(gfxmode)) > 0) {
         if (kstrcmp(gfxmode, "pc98") == 0) {
             gfx_set_backend_pref(GFX_PREF_PC98);

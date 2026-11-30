@@ -1,4 +1,5 @@
 /* docs/design/drivers/video/geforce/gf_present.md: CPU copy to the mapped BAR1 display surface. */
+#include "kdebug_measure.h"
 #include "gfx_hal.h"
 #include "../../../hal/gfx/gfx_internal.h"
 #include "sys/dev/video/geforce/gfinit_mode.h"
@@ -20,7 +21,7 @@ int gf_present_rect(const u8 *client, u32 client_pitch,
                     volatile u8 *bar0, int x, int y, int w, int h,
                     int (*point)(void *), void *opaque)
 {
-    u32 rows = 0;
+    int row;
     int rc = 0;
 
     if (!gfx_clip_screen(&x, &y, &w, &h, GF_MODE_WIDTH, GF_MODE_HEIGHT))
@@ -28,7 +29,7 @@ int gf_present_rect(const u8 *client, u32 client_pitch,
 
     client += (u32)y * client_pitch + (u32)x;
     display += (u32)y * display_pitch + (u32)x;
-    for (int row = 0; row < h; row++) {
+    for (row = 0; row < h; row++) {
         rc = point(opaque);
         if (rc) {
             break;
@@ -48,14 +49,13 @@ int gf_present_rect(const u8 *client, u32 client_pitch,
         }
         while (n) { *d++ = *s++; --n; }
 #endif
-        rows++;
         client += client_pitch;
         display += display_pitch;
     }
 
     /* A BAR0 read drains posted BAR1 writes; do not read the display. */
     if (!rc) (void)*(volatile u32 *)(bar0 + GF_PRESENT_PFB_AMOUNT);
-    gfx_counters.present_bytes += (u32)w * rows;
+    KDEBUG_ACCOUNT(gfx_counters.present_bytes += (u32)w * (u32)row);
     if (!rc) gfx_counters.commits++;
     return rc;
 }

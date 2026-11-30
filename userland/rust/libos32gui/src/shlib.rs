@@ -893,7 +893,9 @@ pub extern "C" fn os32gui_gfx_stats(out: *mut Stats) {
     if out.is_null() {
         return;
     }
-    unsafe { ptr::write_unaligned(out, crate::draw::stats()) }
+    if let Some(stats) = crate::draw::try_stats() {
+        unsafe { ptr::write_unaligned(out, stats) }
+    }
 }
 
 #[no_mangle]

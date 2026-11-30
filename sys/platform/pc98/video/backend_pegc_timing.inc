@@ -28,11 +28,11 @@ static int gdc_wait_status(u16 stat_port, u8 mask, u8 want)
     int i;
     for (i = 0; i < PEGC_GDC_FIFO_POLLS; i++) {
         u8 st = (u8)_in(stat_port);
-        gfx_counters.io_accesses++;
+        KDEBUG_ACCOUNT(gfx_counters.io_accesses++);
         if ((u8)(st & mask) == want) return 1;
         cpu_delay_us(PEGC_GDC_FIFO_POLL_US);
     }
-    pegc_gdc_fifo_timeouts++;
+    KDEBUG_ACCOUNT(pegc_gdc_fifo_timeouts++);
     return 0;
 }
 
@@ -48,7 +48,7 @@ static void gdc_send(const PegcGdcPorts *g, u8 cmd, const u8 *para, int n)
         (void)gdc_wait_status(g->stat, GDC_STAT_FFUL, 0);
         _out(g->prm, para[i]);
     }
-    gfx_counters.io_accesses += (u32)(n + 1);
+    KDEBUG_ACCOUNT(gfx_counters.io_accesses += (u32)(n + 1));
 }
 
 /* テキスト GDC のステータスの VSYNC (bit5) が want になるまで待つ (pegc.h §13)。
@@ -58,11 +58,11 @@ static void pegc_wait_vsync_edge(u8 want)
     int i;
     for (i = 0; i < PEGC_VSYNC_POLLS; i++) {
         u8 st = (u8)_in(GDC_TEXT_STAT);
-        gfx_counters.io_accesses++;
+        KDEBUG_ACCOUNT(gfx_counters.io_accesses++);
         if ((u8)(st & GDC_STAT_VSYNC) == want) return;
         cpu_delay_us(PEGC_VSYNC_POLL_US);
     }
-    pegc_vsync_timeouts++;
+    KDEBUG_ACCOUNT(pegc_vsync_timeouts++);
 }
 
 /* VSYNC が来て、明けるまで (= 次の表示期間の頭)。実機の ROM の群の間の待ち。 */
@@ -80,7 +80,7 @@ static void xattr_write(u8 val)
 {
     _out(PEGC_XATTR_PORT, val);
     io_wait();
-    gfx_counters.io_accesses += 2;
+    KDEBUG_ACCOUNT(gfx_counters.io_accesses += 2);
 }
 
 static void gdc_cmd(const PegcGdcPorts *g, u8 cmd)
@@ -151,21 +151,21 @@ static void pegc_apply_timing(const PegcTiming *t)
     if (t->pegc) {
         ff2_locked_write(t->ext);
         _out(MODE_FF2_PORT, PEGC_FF2_LCD_MODE);
-        gfx_counters.io_accesses++;
+        KDEBUG_ACCOUNT(gfx_counters.io_accesses++);
     }
     _out(MODE_FF1_PORT, MFF1_DISP_OFF);
-    gfx_counters.io_accesses++;
+    KDEBUG_ACCOUNT(gfx_counters.io_accesses++);
 
     if (((u8)_in(PEGC_HSYNC_PORT) & PEGC_HSYNC_READ_HF) !=
         (u8)(t->hsync & PEGC_HSYNC_READ_HF)) {
         _out(PEGC_HSYNC_PORT, t->hsync & PEGC_HSYNC_MASK);
-        gfx_counters.io_accesses++;
+        KDEBUG_ACCOUNT(gfx_counters.io_accesses++);
     }
-    gfx_counters.io_accesses++;
+    KDEBUG_ACCOUNT(gfx_counters.io_accesses++);
     if (t->set_clock) {
         _out(MODE_FF2_PORT, t->clk1);
         _out(MODE_FF2_PORT, t->clk2);
-        gfx_counters.io_accesses += 2;
+        KDEBUG_ACCOUNT(gfx_counters.io_accesses += 2);
     }
 
     pegc_wait_vsync();
@@ -206,7 +206,7 @@ static void pegc_apply_timing(const PegcTiming *t)
     gdc_cmd(&s_gdc_text, PEGC_GDC_CMD_STOP2);
 
     _out(MODE_FF1_PORT, MFF1_HIRES);
-    gfx_counters.io_accesses++;
+    KDEBUG_ACCOUNT(gfx_counters.io_accesses++);
     if (t->pegc) {
         ff2_locked_write(t->vram);
         xattr_write(PEGC_XATTR_UNLOCK);
@@ -216,15 +216,15 @@ static void pegc_apply_timing(const PegcTiming *t)
     for (i = 0; i < PEGC_CRTC_COUNT; i++) {
         _out(s_crtc_port[i], s_crtc_val[i]);
     }
-    gfx_counters.io_accesses += (u32)PEGC_CRTC_COUNT;
+    KDEBUG_ACCOUNT(gfx_counters.io_accesses += (u32)PEGC_CRTC_COUNT);
     pegc_wait_vsync();
 
     _out(MODE_FF1_PORT, MFF1_DISP_ON);
-    gfx_counters.io_accesses++;
+    KDEBUG_ACCOUNT(gfx_counters.io_accesses++);
     if (t->pegc) xattr_write(PEGC_XATTR_UNLOCK);
     _out(MODE_FF1_PORT, MFF1_ANK_7x13);
     _out(MODE_FF1_PORT, MFF1_ATR_VLINE);
-    gfx_counters.io_accesses += 2;
+    KDEBUG_ACCOUNT(gfx_counters.io_accesses += 2);
     if (t->pegc) xattr_write(PEGC_XATTR_LOCK);
 }
 
@@ -297,22 +297,22 @@ static u8 pegc_restore_pitch(void)
 
 static void pegc_boot_sync_record(void)
 {
-    u8 raw, prxcrt, crtext, clk, dupd;
-    int hs_bios;
+    u8 raw, clk;
 
     if (s_boot_recorded) return;
     s_boot_recorded = 1;
 
     raw    = (u8)_in(PEGC_HSYNC_PORT);
-    prxcrt = bios_flag(PEGC_BIOS_PRXCRT);
-    crtext = bios_flag(PEGC_BIOS_CRT_EXT_STS);
-    gfx_counters.io_accesses++;
+    KDEBUG_ACCOUNT(gfx_counters.io_accesses++);
 
     /* ここへ来るのは probe が通った後だけ (pegc_prepare / pegc_init)。
      * ポートはある前提 (上の注記) で、定義のある D0 だけを採る。 */
     s_boot_hsync = (raw & PEGC_HSYNC_READ_HF) ? PEGC_HSYNC_31KHZ
                                               : PEGC_HSYNC_24KHZ;
-    hs_bios = (prxcrt & PEGC_BIOS_PRXCRT_31KHZ) ? 1 : 0;
+#ifdef KDEBUG_MEASURE
+    u8 prxcrt = bios_flag(PEGC_BIOS_PRXCRT);
+    u8 crtext = bios_flag(PEGC_BIOS_CRT_EXT_STS);
+    int hs_bios = (prxcrt & PEGC_BIOS_PRXCRT_31KHZ) ? 1 : 0;
 
     /* 09A8h と 054Ch bit5 の食い違いは行に出す (採るのは 09A8h)。
      * 054Ch bit5=0 は 9821 初代では 31kHz でも起きる ([US] memsys.md)。
@@ -323,21 +323,24 @@ static void pegc_boot_sync_record(void)
             (crtext & PEGC_BIOS_CRT_480LINE) ? 1 : 0,
             ((s_boot_hsync == PEGC_HSYNC_31KHZ) != hs_bios)
                 ? " MISMATCH(09a8 vs 054c)" : "");
+#endif
 
     /* GDC クロック (pegc.h §2)。09A0h は probe が通った機種にある (段 4 で
      * 読めている)。054Dh bit2 は BIOS の記録する現在の GDC クロック
      * ([US] memsys.md PRXDUPD) — 比べるだけで採るのは 09A0h。 */
     _out(PEGC_STAT_PORT, PEGC_STAT_SEL_GDCCLK1);
     clk = (u8)_in(PEGC_STAT_PORT);
-    gfx_counters.io_accesses += 2;
+    KDEBUG_ACCOUNT(gfx_counters.io_accesses += 2);
     s_boot_clk1 = (clk & PEGC_STAT_BIT) ? 1 : 0;
     s_boot_clk2 = (clk & PEGC_STAT_RD_GDCCLK2) ? 1 : 0;
-    dupd = bios_flag(PEGC_BIOS_PRXDUPD);
+#ifdef KDEBUG_MEASURE
+    u8 dupd = bios_flag(PEGC_BIOS_PRXDUPD);
     kprintf(KLOG_ATTR, "[pegc] gdcclk=%s clk1=%d clk2=%d bios054d.b2=%d pitch400=%d\n",
             (s_boot_clk1 && s_boot_clk2) ? "5M" : "2.5M",
             s_boot_clk1, s_boot_clk2,
             (dupd & PEGC_BIOS_PRX_GDC5M) ? 1 : 0,
             (int)pegc_restore_pitch());
+#endif
 }
 
 /* 480 ラインから戻るときの周波数。起動時に記録した値。分からなかったとき

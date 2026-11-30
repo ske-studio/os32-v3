@@ -1,11 +1,9 @@
 #include "shell.h"
 #include "cmd_output.h"
-#ifndef SH_SYS_MINIMAL /* PowerPC の sh は reboot だけ (userland/ppc/sh/profile.h) */
-#include "memmap.h"
-#include "config.h"   /* SYS_GSHELL_BIN, SYS_SYSTEM_CFG (K4: os32gui) */
-#include "kbd_watch.h" /* kbdstat -w の行 (票 TASK_KBD_NAV §3) */
-#endif
+#include "config.h"
+#include "kbd_watch.h"
 #ifndef SH_SYS_MINIMAL
+#include "memmap.h"
 #ifndef SHELL_AS_APP
 extern void os32_resident_sbrk_stats(u32 out[3]); /* private resident CRT */
 #endif
@@ -248,6 +246,8 @@ usage:
     return SH_STATUS_USAGE;
 }
 
+#endif /* !SH_SYS_MINIMAL */
+
 /* ------------------------------------------------------------------------ */
 /*  os32gui — CUI ⇄ GUI シェル切替 (契約 T9 / TASK_K4 作業 0・3)             */
 /* ------------------------------------------------------------------------ */
@@ -369,6 +369,7 @@ static int cfg_set_key(const char *key, const char *val)
     return cfg_update_key(key, val, 0);
 }
 
+#ifndef SH_SYS_MINIMAL
 int shell_sfs_lan(int argc, char **argv)
 {
     const char *key, *value;
@@ -404,6 +405,8 @@ int shell_sfs_lan(int argc, char **argv)
     g_api->kprintf(ATTR_CYAN, "sfs: %s=%s (next session)\n", key, value);
     return SH_STATUS_OK;
 }
+
+#endif /* !SH_SYS_MINIMAL */
 
 /* Match the boot parser: first KDEBUG assignment, default 0. */
 static int cfg_get_kdebug(int *value)
@@ -464,6 +467,7 @@ static int cmd_kdebug(int argc, char **argv)
     return rc;
 }
 
+#ifndef SH_SYS_MINIMAL
 static int cmd_os32gui(int argc, char **argv)
 {
     if (argc >= 2 && !str_eq(argv[1], "-t")) {
@@ -557,7 +561,7 @@ static int cmd_gfxmode(int argc, char **argv)
             g_api->kprintf(ATTR_RED, "%s", "gfxmode: failed to write /etc/system.cfg\n");
             return SH_STATUS_ERROR;
         }
-        g_api->kprintf(ATTR_GREEN, "Graphics diagnostic = %s at next boot\n", argv[2]);
+        g_api->kprintf(ATTR_GREEN, "Graphics diagnostic = %s at next boot with a diagnostic image\n", argv[2]);
         return 0;
     }
     if (!str_eq(argv[1], "pc98") && !str_eq(argv[1], "pegc") &&
@@ -580,6 +584,8 @@ static int cmd_gfxmode(int argc, char **argv)
     return 0;
 }
 
+#endif /* !SH_SYS_MINIMAL */
+
 /* ------------------------------------------------------------------------ */
 /*  kbdstat — キーボード 8251 の診断カウンタ (KAPI v62 kbd_diag)              */
 /*                                                                          */
@@ -598,6 +604,15 @@ static int cmd_gfxmode(int argc, char **argv)
 /*  それ自身も make の行として出る (観測の邪魔にならないよう、終える前に     */
 /*  リングをもう一度読む)。出力は kprintf なので rshell ではシリアルにも出る。 */
 /* ------------------------------------------------------------------------ */
+static int kbdstat_error(int rc)
+{
+    if (rc == OS32_ERR_NOSYS)
+        g_api->kprintf(ATTR_RED, "%s", "kbdstat: unavailable (requires diagnostic image and supported keyboard)\n");
+    else
+        g_api->kprintf(ATTR_RED, "kbdstat: diagnostic read failed (rc=%d)\n", rc);
+    return SH_STATUS_ERROR;
+}
+
 static int kbdstat_watch(void)
 {
     KbdDiagLogEnt ents[KBD_DLOG_CAP];
@@ -608,17 +623,14 @@ static int kbdstat_watch(void)
     u32 lost = 0;
     u32 lost_now;
     u32 t_end;
-    int have_d0;
     int esc = 0;
     int n, i, k;
 
-    have_d0 = (g_api->kbd_diag(&d0) == 0);
+    n = g_api->kbd_diag(&d0);
+    if (n < 0) return kbdstat_error(n);
     /* 基準: 始める前に溜まっている分は出さず、最後の seq だけ覚える */
     n = g_api->kbd_diag_log(0, ents, KBD_DLOG_CAP);
-    if (n < 0) {
-        g_api->kprintf(ATTR_RED, "kbdstat: kbd_diag_log failed (rc=%d)\n", n);
-        return SH_STATUS_ERROR;
-    }
+    if (n < 0) return kbdstat_error(n);
     if (n > 0) last = ents[n - 1].seq;
     (void)kbdw_fmt_mods(line, (int)sizeof(line), g_api->kbd_get_modifiers());
     g_api->kprintf(ATTR_CYAN, "kbdstat -w: ESC or %us to stop. start seq=%u mods=%s\n",
@@ -634,6 +646,7 @@ static int kbdstat_watch(void)
             if ((k & 0xFF) == KBDW_KEY_ESC) esc = 1;
         }
         n = g_api->kbd_diag_log(last, ents, KBD_DLOG_CAP);
+        if (n < 0) return kbdstat_error(n);
         if (n > 0) {
             lost_now = kbdw_lost(last, ents[0].seq);
             if (lost_now != 0) {
@@ -656,16 +669,15 @@ static int kbdstat_watch(void)
         }
     }
 
+    n = g_api->kbd_diag(&d1);
+    if (n < 0) return kbdstat_error(n);
     (void)kbdw_fmt_mods(line, (int)sizeof(line), g_api->kbd_get_modifiers());
-    g_api->kprintf(ATTR_CYAN, "kbdstat -w: end (%s) shown=%u lost=%u mods=%s",
-                   esc ? "ESC" : "timeout", shown, lost, line);
     /* EMPTY / ERROR で捨てたバイトはリングに積まれないので、増えた数を添える */
-    if (have_d0 && g_api->kbd_diag(&d1) == 0) {
-        g_api->kprintf(ATTR_CYAN, " empty+%u err+%u ovr+%u",
-                       d1.empty_count - d0.empty_count, d1.err_count - d0.err_count,
-                       (u32)d1.overrun_count - (u32)d0.overrun_count);
-    }
-    g_api->kprintf(ATTR_CYAN, "%s", "\n");
+    g_api->kprintf(ATTR_CYAN, "kbdstat -w: end (%s) shown=%u lost=%u mods=%s"
+                   " empty+%u err+%u ovr+%u\n",
+                   esc ? "ESC" : "timeout", shown, lost, line,
+                   d1.empty_count - d0.empty_count, d1.err_count - d0.err_count,
+                   (u32)d1.overrun_count - (u32)d0.overrun_count);
     return 0;
 }
 
@@ -681,10 +693,7 @@ static int cmd_kbdstat(int argc, char **argv)
         return SH_STATUS_USAGE;
     }
     rc = g_api->kbd_diag(&d);
-    if (rc < 0) {
-        g_api->kprintf(ATTR_RED, "kbdstat: kbd_diag failed (rc=%d)\n", rc);
-        return SH_STATUS_ERROR;
-    }
+    if (rc < 0) return kbdstat_error(rc);
     g_api->kprintf(ATTR_WHITE,
                    "kbd irq=%u empty=%u err=%u ovr=%u flushed=%u init=%02x->%02x "
                    "cmd=%02x st=%02x code=%02x now=%02x\n",
@@ -696,7 +705,6 @@ static int cmd_kbdstat(int argc, char **argv)
 }
 
 /* 登録用テーブル */
-#endif /* !SH_SYS_MINIMAL */
 static const ShellCmd sys_cmds[] = {
 #ifndef SH_SYS_MINIMAL
     { "mem",    cmd_mem,    "",              "Show memory statistics" },
@@ -710,7 +718,6 @@ static const ShellCmd sys_cmds[] = {
     { "format", cmd_format, "<0-3|lo0-lo3> [SECTORS]", "Format a drive to ext2" },
     { "os32gui",cmd_os32gui,"[on|off|-t seconds]", "Switch to GUI shell now, or set GUI at boot" },
     { "gfxmode",cmd_gfxmode,"pc98|pegc|cirrus|geforce|trident|auto|diag stripes|altwin|off","Force the graphics backend at next boot" },
-    { "kdebug", cmd_kdebug, "[on|off]",       "Show debug module state or set it at next boot" },
     { "gfinit", shell_cmd_gfinit, "inspect <sid> | abort <sid> --allow-write", "Inspect GF ROM or release the session" },
     { "gf2", shell_cmd_gf2, "status|start|reference|stop|recover|cycle|bad-handle|bad-method|vblank", "Observe the current GeForce layer-2 owner" },
     { "tri", shell_cmd_tri, "all|modes|mode <n>|dpms|cursor|cpu32|poll", "Run the Trident diagnostics (kdebug)" },
@@ -718,8 +725,9 @@ static const ShellCmd sys_cmds[] = {
     { "gf1", shell_cmd_gf1, "status|instmem|vblank|cycle", "Observe the current GeForce layer-1 owner" },
     { "recover", shell_cmd_recover, "status | now <session> | virtual begin <case> | virtual step|end <session>", "Show recovery state or recover the current session" },
     { "peek",   shell_cmd_peek, "[-k|-p|-m] [-w1|-w2|-w4] addr [len]", "Read memory via kdebug (hex, KDEBUG=1)" },
-    { "kbdstat",cmd_kbdstat,"[-w]",          "Show keyboard 8251 counters (-w: log each byte, ESC/30s)" },
 #endif
+    { "kdebug", cmd_kdebug, "[on|off]",       "Show debug module state or set it at next boot" },
+    { "kbdstat",cmd_kbdstat,"[-w]",          "Show keyboard 8251 counters (-w: log each byte, ESC/30s)" },
     { (const char *)0, 0, 0, 0 }
 };
 

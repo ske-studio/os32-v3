@@ -1,5 +1,6 @@
 #include "gfx_dirty.h"
 #include "gfx_hal.h"
+#include "kdebug_measure.h"
 
 static u8 shadow[128], screen[128];
 u8 *bb_b = shadow;
@@ -16,12 +17,24 @@ struct kdebug kdebug = {.ops.dbg_call = observe};
 GfxCounters gfx_counters;
 DirtyRectQueue dirty_queue, prev_dirty;
 static int attempts, fail_on = 2;
+static GfxBackend replacement;
+
+static void replace_during_present(int x, int y, int w, int h)
+{
+    ++attempts;
+    ++gfx_init_gen;
+    g_backend = &replacement;
+    dirty_queue.count = 1;
+    dirty_queue.rects[0] = (GFX_Rect){64, 0, 8, 1};
+    gfx_counters.commits++;
+}
+
 static void present(int x, int y, int w, int h)
 {
     if (++attempts == fail_on) return;
     for (int i = x; i < x + w; i++) screen[i] = shadow[i];
     gfx_counters.commits++;
-    gfx_counters.present_bytes += w;
+    KDEBUG_ACCOUNT(gfx_counters.present_bytes += w);
 }
 static GfxBackend backend = {.bb_format = GFX_BB_PACKED8, .present_rect = present};
 GfxBackend *g_backend = &backend;
@@ -40,12 +53,20 @@ void _start(void)
     gfx_counters.commits = U32_MAX;
     gfx_present_dirty();
     int rc = dirty_queue.count != 1 || dirty_queue.rects[0].x != 96 ||
-             gfx_counters.commits != U32_MAX || gfx_counters.present_bytes != 32;
+             gfx_counters.commits != U32_MAX || gfx_counters.present_bytes != (EXPECT_FRAMES ? 32 : 0);
     gfx_present_dirty();
     if (dirty_queue.count || attempts != 3 || gfx_counters.commits != 0 ||
-        gfx_counters.present_bytes != 64) rc = 1;
+        gfx_counters.present_bytes != (EXPECT_FRAMES ? 64 : 0)) rc = 1;
     for (int i = 0; i < 128; i++) if (screen[i] != shadow[i]) rc = 1;
     if (!rc && frames != EXPECT_FRAMES) rc = 2;
+    /* A provider that changes during present owns the new queue. */
+    backend.present_rect = replace_during_present;
+    replacement = (GfxBackend){.bb_format = GFX_BB_PACKED8, .present_rect = present};
+    dirty_queue.count = 2;
+    gfx_present_dirty();
+    if (attempts != 4 || dirty_queue.count != 1 || dirty_queue.rects[0].x != 64) rc = 1;
+    gfx_present_dirty();
+    if (attempts != 5 || dirty_queue.count || gfx_counters.commits != 2) rc = 1;
     __asm__ volatile("int $0x80" :: "a"(1), "b"(rc));
     __builtin_unreachable();
 }

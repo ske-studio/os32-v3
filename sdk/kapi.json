@@ -1,6 +1,6 @@
 {
   "generations": {"os32x_format": 5, "kapi_abi": 3, "memory_layout": 4, "shlib_protocol": 2},
-  "version": 95,
+  "version": 96,
   "func_capacity": 384,
   "crt_kapi_symbol": "os32_kapi_v89",
   "data_fields": [

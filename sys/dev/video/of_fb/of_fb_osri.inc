@@ -47,7 +47,7 @@ static int osri_transfer(unsigned long long bound, const u32 *pixels, const stru
             if (pixels) {
                 volatile u32 *dst = (volatile u32 *)(fb.display + row * fb.pitch);
                 for (unsigned x = 0; x < GFX_WIDTH / 4; ++x) dst[x] = *pixels++;
-                gfx_counters.present_bytes += GFX_WIDTH;
+                KDEBUG_ACCOUNT(gfx_counters.present_bytes += GFX_WIDTH);
             } else {
                 const u8 *src = external_scanout ? 0 : fb.shadow;
                 transfer(src, fb.shadow_pitch, 0, (row + origin) % fb.height, GFX_WIDTH, 1);

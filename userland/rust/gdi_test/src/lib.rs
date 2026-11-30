@@ -196,37 +196,8 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, api: *mut KernelAPI) -
         (a.gfx_present_dirty)();
     }
 
-    /* この時点の stats を読む = 全画面 1 present ぶん (期待 present_bytes=128000)。 */
-    let s1 = g::stats();
-
-    /* tvram にも出す (機械可読。ゲートはここを読む)。 */
-    unsafe {
-        let a = os32api::api();
-        (a.kprintf)(
-            0x07,
-            b"[gdi_test] present_bytes=%d commits=%d hw_ops=%d io=%d\r\n\0".as_ptr(),
-            s1.present_bytes as i32,
-            s1.commits as i32,
-            s1.hw_ops as i32,
-            s1.io_accesses as i32,
-        );
-    }
-
-    /* 画面にも stats を描く (screenshot 参照用)。stats 行だけを present するので
-     * present_bytes への追加はごくわずか (全画面ではない)。 */
-    let mut b = Buf::new();
-    b.s(b"stats present_bytes=");
-    b.u(s1.present_bytes);
-    b.s(b" commits=");
-    b.u(s1.commits);
-    let line_y = sh - 16;
-    g::fill_rect(screen, r(0, line_y, sw, 16), Style::new(0, GUI_COLOR_WINDOW));
-    g::text(screen, 6, line_y, b.as_slice(), Style::new(GUI_COLOR_TEXT, GUI_COLOR_WINDOW));
-    unsafe {
-        let a = os32api::api();
-        (a.gfx_add_dirty_rect)(0, line_y, sw, 16);
-        (a.gfx_present_dirty)();
-    }
+    #[cfg(feature = "kdebug-measure")]
+    draw_stats(screen, sw, sh);
 
     /* キー待ち → テキスト画面復帰。 */
     unsafe {
@@ -236,6 +207,43 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, api: *mut KernelAPI) -
     let ready = check_both_gfx();
     os32api::gfx::shutdown();
     if ready { 0 } else { 1 }
+}
+
+#[cfg(feature = "kdebug-measure")]
+fn draw_stats(screen: SurfaceId, sw: i32, sh: i32) {
+    use os32api::gui::types::Stats;
+    /* この時点の stats を読む = 全画面 1 present ぶん (期待 present_bytes=128000)。 */
+    let mut s1 = Stats::ZERO;
+    if unsafe { (os32api::api().gfx_stats)((&raw mut s1).cast()) } == 0 {
+        /* tvram にも出す (機械可読。ゲートはここを読む)。 */
+        unsafe {
+            let a = os32api::api();
+            (a.kprintf)(
+                0x07,
+                b"[gdi_test] present_bytes=%d commits=%d hw_ops=%d io=%d\r\n\0".as_ptr(),
+                s1.present_bytes as i32,
+                s1.commits as i32,
+                s1.hw_ops as i32,
+                s1.io_accesses as i32,
+            );
+        }
+
+        /* 画面にも stats を描く (screenshot 参照用)。stats 行だけを present するので
+         * present_bytes への追加はごくわずか (全画面ではない)。 */
+        let mut b = Buf::new();
+        b.s(b"stats present_bytes=");
+        b.u(s1.present_bytes);
+        b.s(b" commits=");
+        b.u(s1.commits);
+        let line_y = sh - 16;
+        g::fill_rect(screen, r(0, line_y, sw, 16), Style::new(0, GUI_COLOR_WINDOW));
+        g::text(screen, 6, line_y, b.as_slice(), Style::new(GUI_COLOR_TEXT, GUI_COLOR_WINDOW));
+        unsafe {
+            let a = os32api::api();
+            (a.gfx_add_dirty_rect)(0, line_y, sw, 16);
+            (a.gfx_present_dirty)();
+        }
+    }
 }
 
 /* ---- 16 色見本帯 ---- */

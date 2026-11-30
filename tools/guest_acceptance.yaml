@@ -453,13 +453,13 @@
   prereq: "e10c build; public lease acquisition remains deferred to E11-1; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
   entry: record TVRAM surface; GUI start; GUI exit to CUI; repeat GUI start; snapshot
   observe:
-  - ledger_surfaces TVRAM gen and lease_count, gfx_surface_unready, gfx_reinit_fail_count
+  - ledger_surfaces TVRAM gen and lease_count, gfx_surface_unready, gfx_reinit_fail_count (diagnostic image only)
   - kselftest_pass/fail and master/AS audit counters
   expect:
     generation_increases_each_GUI_entry: true
     lease_count: 0
     audit_fail_delta: 0
-    reinit_fail_delta: 0
+    reinit_fail_delta: 0 (diagnostic image only)
     public_RO_lease_reacquire: deferred-to-E11-1
   evidence: ~/os32-tmp/evidence/<日付>/<case id>/
 - id: e10c-stop-vm
@@ -2787,3 +2787,31 @@
     STOP: 未確定表示が消え、アプリが生存し、次字に欠落・重複がなく UTF-8 末尾が一致する。
     Ctrl+C: 同じ四条件を独立して判定する。
   evidence: ~/os32-tmp/evidence/<日付>/ime-stop-delivery-guest/
+
+- id: kdebug-input-display
+  gate: KDEBUG
+  contract: docs/KAPI_SPEC.md
+  mode: manual
+  prereq: "PC-98 と PowerMac の製品像および診断像。設定保存と再起動には書込み可能なインストール済み root を使い、診断像には対になる kdebug.bin を配備する。"
+  entry: "sh で kdebug、kdebug on、再起動、kbdstat、kbdstat -w、clear、echo OS32、kdebug off、再起動"
+  observe:
+  - "両機種の現在状態と次回の保存値、再起動後の状態。診断像では RUNNING、PM_LOAD_KDEBUG=0 の像では off。"
+  - "PC-98 の診断 RUNNING では打鍵で seq が進み、ESC または時間切れで復帰する。製品像と PowerMac の両像では両コマンドが直ちに unavailable を表示する。"
+  - "clear と echo の表示、次の打鍵とプロンプト復帰。"
+  expect:
+    unavailable: "kbdstat: unavailable (requires diagnostic image and supported keyboard)"
+    output: OS32
+  evidence: ~/os32-tmp/evidence/<日付>/<case id>/
+- id: kdebug-display-stats
+  gate: KDEBUG
+  contract: docs/design/include/gfx_hal.md
+  mode: manual
+  prereq: "PC-98 は PEGC、PowerMac は framebuffer を使い、製品像と対応する診断 RUNNING 像で比較する。"
+  entry: "hal_test、gdi_test、PC-98 は pegcchk と gfxmode diag、PowerMac は dispprb と gfx2prob"
+  observe:
+  - "両像の描画結果、番兵、再試行、終了時の CUI 復帰。PEGC の模様と同期の復帰を画面で確認する。"
+  - "診断 RUNNING で present_bytes と commits の差分、PEGC の alias と enter/exit ログを確認する。gfxmode diag の stripes/altwin/off を保存し、診断像の再起動後の表示と照合する。"
+  expect:
+    drawing_and_return: both images
+    statistics: diagnostic RUNNING only
+  evidence: ~/os32-tmp/evidence/<日付>/<case id>/

@@ -1,3 +1,4 @@
+#include "kdebug_measure.h"
 #include "geforce_contract.h"
 #include "sys/input/input_context.h"
 #include "serial_diag.h"
@@ -66,6 +67,7 @@ int gfx_is_started(void) { return gfx_started; }
 /* Boot binds PC98 before DISPLAY registration; selection validates thereafter. */
 static int gfx_mode_ready = 1;
 u32 gfx_init_gen;
+#ifdef KDEBUG_MEASURE
 static u32 present_logged_gen;
 
 static void __attribute__((cold)) gfx_diag_init(void)
@@ -88,6 +90,7 @@ void __attribute__((cold)) gfx_diag_first_present(u32 before)
     serial_puts_polled(" bytes="); serial_diag_u32(gfx_counters.present_bytes - before);
     serial_puts_polled("\r\n");
 }
+#endif
 
 /* 起動設定 (/etc/system.cfg GFX=) から渡される希望バックエンド (票 H2b)。
  * kernel.c が gfx_init より前に gfx_set_backend_pref() で設定する。 */
@@ -96,7 +99,9 @@ static int g_backend_pref = GFX_PREF_AUTO;
 STATIC_ASSERT(LEDGER_MAX_SURFACES <= 32, gfx_surface_bitmap_width);
 /* The not-ready bitmap lives with the ledger (pgalloc.c); ledger_surface_create clears it on slot reuse (e8a). */
 static u32 gfx_reinit_pending;
+#ifdef KDEBUG_MEASURE
 volatile u32 gfx_reinit_fail_count;
+#endif
 static void gfx_reinit_surfaces(int finish);
 static void gfx_bind_client(void);
 

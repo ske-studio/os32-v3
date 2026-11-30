@@ -54,27 +54,8 @@ static void __attribute__((cold)) pegc_diag_serial(const PegcDiag *d)
     serial_puts_polled("\r\n");
 }
 
-/* R7FIX2: normalize bank 0, then save both windows before either write.
- * The result establishes aliasing only, not the GDC scanout source. */
-#define PEGC_DIAG_ALIAS_OFFSET 16
 #define PEGC_DIAG_STRIPE_WIDTH 16
 #define PEGC_DIAG_SECONDS 3
-static int __attribute__((cold, noinline)) pegc_alias_test(u32 base, u8 v[4])
-{
-    volatile u8 *a = P2V_IO(PEGC_BANK_WIN0 + PEGC_DIAG_ALIAS_OFFSET);
-    volatile u8 *f = P2V_IO(base + PEGC_DIAG_ALIAS_OFFSET);
-    u8 saved[2];
-    mmio_w16(PEGC_MMIO_BANK0, 0);
-    saved[0] = *a; saved[1] = *f;
-    *a = 0x5a; v[0] = *f;
-    *a = 0xa5; v[1] = *f;
-    *f = 0x5a; v[2] = *a;
-    *f = 0xa5; v[3] = *a;
-    *a = saved[0]; *f = saved[1];
-    return v[0] == 0x5a && v[1] == 0xa5 &&
-                       v[2] == 0x5a && v[3] == 0xa5;
-}
-
 static void __attribute__((cold, noinline)) pegc_diag_alias(void)
 {
     u8 v[4];

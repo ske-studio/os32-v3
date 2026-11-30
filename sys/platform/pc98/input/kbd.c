@@ -30,7 +30,10 @@ int fep_services_public(void);
 #include "pc98.h"        /* TATTR_WHITE */
 #include "../../../dev/char/serial.h"
 #include "kbd_inject.h"   /* K7: GUI 中の打鍵は注入リングから来る */
+#include "kdebug_measure.h"
+#ifdef KDEBUG_MEASURE
 #include "../../../dev/input/kbd_dlog.h"     /* KAPI v67 kbd_diag_log: 受信のたびの記録 */
+#endif
 
 extern volatile int exec_nest_level;  /* sys/kern/exec/exec.c */
 
@@ -72,6 +75,7 @@ extern int exec_park_poll(u32 now_tick);
 extern volatile u32 tick_count;
 
 
+#ifdef KDEBUG_MEASURE
 /* ======== 診断カウンタ (KAPI v62 kbd_diag、シェルの `kbdstat`) ========
  * 実機で打鍵が届かないとき、どこで止まっているかを切り分けるための値
  * (読み方は docs/POLICY_DEBUG.md#4-57-キーボード-8251-の信号線)。ISR だけが書く値は volatile。
@@ -102,6 +106,7 @@ STATIC_ASSERT(KBD_DLOG_MOD_SHIFT == SHIFT_SHIFT && KBD_DLOG_MOD_CAPS == SHIFT_CA
               KBD_DLOG_MOD_KANA == SHIFT_KANA && KBD_DLOG_MOD_GRPH == SHIFT_GRPH &&
               KBD_DLOG_MOD_CTRL == SHIFT_CTRL, kbd_dlog_mods_match_shift);
 STATIC_ASSERT(KBD_DLOG_BREAK == SCANCODE_BREAK, kbd_dlog_break_matches);
+#endif
 
 /* ======================================================================== */
 /*  ロックキー (カナ・CAPS) — 方式 B: make で ON、break で OFF              */
@@ -164,7 +169,6 @@ int kbd_irq_handler(void)
     u8 scancode;
     u8 st;
     int kind;
-    u8 lflags;
 
     /* 0041h を読む前に 0043h を見る (票: 実機の打鍵不達、docs/POLICY_DEBUG.md#4-57-キーボード-8251-の信号線)。
      *   RxRDY = 0      → 空 IRQ。0041h は読まない (読んでも打鍵ではない)。
@@ -179,42 +183,44 @@ int kbd_irq_handler(void)
      * (ゲストの 0041h/0043h は sys/platform/pc98/legacy/v86_kbd.c の FIFO が答えるので、
      * 実チップを読むのはここだけ)。 */
     st = (u8)inp(KBD_CMD);
-    kbd_diag_irq++;
-    kbd_diag_last_st = st;
+    KDEBUG_ACCOUNT(kbd_diag_irq++);
+    KDEBUG_ACCOUNT(kbd_diag_last_st = st);
     kind = kbd_status_classify(st);
     if (kind == KBD_ST_EMPTY) {
-        kbd_diag_empty++;
+        KDEBUG_ACCOUNT(kbd_diag_empty++);
         return kbd_status_reflects(kind);
     }
     if (kind == KBD_ST_ERROR) {
         (void)inp(KBD_DATA);
         outp(KBD_CMD, KBD_CMD_ERRRST_RXE_RTYHIGH);
-        kbd_diag_err++;
+        KDEBUG_ACCOUNT(kbd_diag_err++);
         return kbd_status_reflects(kind);
     }
 
     /* μPD8251Aからスキャンコード読み取り */
     scancode = (u8)inp(KBD_DATA);
-    kbd_diag_last_code = scancode;
+    KDEBUG_ACCOUNT(kbd_diag_last_code = scancode);
     if (kind == KBD_ST_OVERRUN) {
         /* バイトを読んだ後で OE を解除する (ER はフラグを落とすだけで、
          * 受信データには触らない)。 */
         outp(KBD_CMD, KBD_CMD_ERRRST_RXE_RTYHIGH);
-        kbd_diag_overrun++;
+        KDEBUG_ACCOUNT(kbd_diag_overrun++);
     }
 
+#ifdef KDEBUG_MEASURE
     /* 記録のフラグは配る前の状態で決める (配った結果で V86 を抜けることがある) */
-    lflags = 0;
+    u8 lflags = 0;
     if (kind == KBD_ST_OVERRUN) lflags |= KBD_DLOG_F_OVERRUN;
     if (legacy_active())        lflags |= KBD_DLOG_F_V86;
     if (kbd_gui_mode)           lflags |= KBD_DLOG_F_GUI;
+#endif
 
     kbd_deliver(scancode);
 
     /* 配った**後**に積む — 修飾キー自身の行に更新後の kbd_shift_state を載せる
      * (raw リングと同じ約束。カナの行の KANA ビットで「その make / break で
      * 状態がどう変わったか」が読める)。 */
-    kbd_dlog_push(&kbd_dlog, scancode, kbd_shift_state, lflags);
+    KDEBUG_ACCOUNT(kbd_dlog_push(&kbd_dlog, scancode, kbd_shift_state, lflags));
     return kbd_status_reflects(kind);
 }
 
@@ -239,8 +245,7 @@ static const struct InputLegacyProvider kbd_legacy_provider;
 
 void kbd_init(void)
 {
-    u8 dummy;
-    u32 flushed = 0;
+    const u8 cmd = KBD_CMD_ERRRST_RXE_RTYHIGH;
 
     input_legacy_register(&kbd_legacy_provider);
 
@@ -258,20 +263,22 @@ void kbd_init(void)
      * (実機 PC-9821Ra266、2026-09-23)。モード語からのやり直しはしない
      * (第 2 段の候補として kbd.h の KBD_MODE_1S_ODD_8B_X16 に残すだけ)。
      */
+#ifdef KDEBUG_MEASURE
     kbd_diag_init_before = (u8)inp(KBD_CMD);
+    kbd_diag_flushed = 0;
+#endif
 
     /* 既存のデータを読み捨て (バッファフラッシュ) */
     while (inp(KBD_CMD) & KBD_STAT_RXRDY) {
-        dummy = (u8)inp(KBD_DATA);
-        flushed++;
+        (void)inp(KBD_DATA);
+        KDEBUG_ACCOUNT(kbd_diag_flushed++);
     }
-    (void)dummy;
 
     /* コマンド: エラーリセット(D4) + 受信イネーブル(D2) + DTR=1 (RTY# HIGH) */
-    kbd_diag_cmd = KBD_CMD_ERRRST_RXE_RTYHIGH;
-    outp(KBD_CMD, kbd_diag_cmd);
+    outp(KBD_CMD, cmd);
+#ifdef KDEBUG_MEASURE
+    kbd_diag_cmd = cmd;
     kbd_diag_init_after = (u8)inp(KBD_CMD);
-    kbd_diag_flushed = flushed;
     kbd_diag_irq = 0;
     kbd_diag_empty = 0;
     kbd_diag_err = 0;
@@ -279,6 +286,7 @@ void kbd_init(void)
     kbd_diag_last_st = 0;
     kbd_diag_last_code = 0;
     kbd_dlog_reset(&kbd_dlog);
+#endif
 
     /* バッファクリア */
     legacy_cooked_flush();
@@ -294,9 +302,11 @@ void kbd_init(void)
     /* キーボードIRQを有効化 */
     irq_enable(KBD_IRQ);
 
+#ifdef KDEBUG_MEASURE
     kprintf(TATTR_WHITE, "[kbd] st=%02x -> %02x cmd=%02x flushed=%u lock=%02x\n",
             (u32)kbd_diag_init_before, (u32)kbd_diag_init_after,
             (u32)kbd_diag_cmd, kbd_diag_flushed, (u32)kbd_shift_state);
+#endif
 }
 
 /* ======================================================================== */
@@ -305,13 +315,17 @@ void kbd_init(void)
 /* ======================================================================== */
 int kbd_diag(KbdDiag *out)
 {
+    if (out == NULL) {
+        return OS32_ERR_INVAL;
+    }
+#ifndef KDEBUG_MEASURE
+    return OS32_ERR_NOSYS;
+#else
     unsigned int flags;
     u32 irq, empty, err, overrun;
     u8 last_st, last_code;
 
-    if (out == NULL) {
-        return OS32_ERR_INVAL;
-    }
+    if (!kdebug_measure_running()) return OS32_ERR_NOSYS;
     /* 禁止区間ではローカルへ写すだけ (呼び手のページには IF=1 で書く) */
     flags = irq_save();
     irq       = kbd_diag_irq;
@@ -338,6 +352,7 @@ int kbd_diag(KbdDiag *out)
     /* u16 に収まらなければ 0xFFFF で止める (折り返すと 0 に見える) */
     out->overrun_count  = (u16)(overrun > U16_MAX ? U16_MAX : overrun);
     return 0;
+#endif
 }
 
 /* ======================================================================== */
@@ -350,14 +365,19 @@ int kbd_diag(KbdDiag *out)
 /* ======================================================================== */
 int kbd_diag_log(u32 after_seq, KbdDiagLogEnt *out, int max)
 {
+    if (out == NULL || max <= 0) {
+        return OS32_ERR_INVAL;
+    }
+#ifndef KDEBUG_MEASURE
+    (void)after_seq;
+    return OS32_ERR_NOSYS;
+#else
     KbdDiagLogEnt tmp[KBD_DLOG_CAP];
     unsigned int flags;
     int n;
     int i;
 
-    if (out == NULL || max <= 0) {
-        return OS32_ERR_INVAL;
-    }
+    if (!kdebug_measure_running()) return OS32_ERR_NOSYS;
     if (max > KBD_DLOG_CAP) {
         max = KBD_DLOG_CAP;
     }
@@ -368,6 +388,7 @@ int kbd_diag_log(u32 after_seq, KbdDiagLogEnt *out, int max)
         out[i] = tmp[i];
     }
     return n;
+#endif
 }
 
 /* ======================================================================== */

@@ -1,3 +1,4 @@
+#include "kdebug_measure.h"
 #include "pc98.h"
 #include "serial_diag.h"
 #include "pegc.h"
@@ -12,6 +13,7 @@
 #include "io.h"
 #include "gfx_present_contract.h"
 
+#ifdef KDEBUG_MEASURE
 /* Compare with the last printed sample; a closed serial gate cannot consume it. */
 void __attribute__((cold)) gfx_present_diag(void)
 {
@@ -32,6 +34,7 @@ void __attribute__((cold)) gfx_present_diag(void)
     }
     serial_puts_polled("\r\n");
 }
+#endif
 
 static void _flush_dirty_queue(void);
 static void _merge_prev_dirty(void);
@@ -121,7 +124,7 @@ static void _flush_dirty_queue(void)
 
         /* 実 VRAM 書き込み量を数える (レビュー ⑦)。1 行 = words ワード ×2B ×4 プレーン、
          * ×r->h 行。ステイルページのマージ (prev_dirty) 分もここで正しく積まれる。 */
-        gfx_counters.present_bytes += (u32)words * 2u * GVRAM_PLANES * (u32)r->h;
+        KDEBUG_ACCOUNT(gfx_counters.present_bytes += (u32)words * 2u * GVRAM_PLANES * (u32)r->h);
 
         physical_y = (r->y + vram_scroll_y) % gfx_current_height;
         GFX_TRACE(GFX_TRACE_PLANE, gfx_counters.commits, byte_x * 8, physical_y,
@@ -167,7 +170,7 @@ static void _flip_page(void)
     if (s1_mode) trace_bank(GFX_S1_POST, gfx_display_page);
 #endif
     v1_bridge_end(GFX2_ROLE_DISPLAY, GFX2_CPU_R, 0);
-    gfx_counters.io_accesses += 2;   /* OUT ×2 (表示ページ + 描画ページ) */
+    KDEBUG_ACCOUNT(gfx_counters.io_accesses += 2);   /* OUT ×2 (表示ページ + 描画ページ) */
 }
 
 void gfx_planar_present_dirty(int sync)
