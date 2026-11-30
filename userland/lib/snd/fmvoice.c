@@ -91,6 +91,12 @@ void fmv_delete(FmVoice *v)
 int fmv_new(FmVoice **out, FmvMemory mem, uint32_t now, int external,
             const FmvSample samples[6])
 {
+    return fmv_new_checked(out, mem, now, external, samples, 0);
+}
+
+int fmv_new_checked(FmVoice **out, FmvMemory mem, uint32_t now, int external,
+                    const FmvSample samples[6], int *bad_sample)
+{
     if (!out || !mem.alloc || !mem.release) return INVAL;
     FmVoice *v = mem.alloc(sizeof *v);
     if (!v) return NOSPC;
@@ -104,6 +110,7 @@ int fmv_new(FmVoice **out, FmvMemory mem, uint32_t now, int external,
     for (unsigned i=0; samples && i<6 && !rc; ++i) {
         if (!samples[i].read_at) continue;
         rc = load_wave(v, i, &samples[i], &frames[i], &rates[i]);
+        if (bad_sample && (rc == INVAL || rc == IO)) *bad_sample = i;
         ++count;
     }
     for (unsigned i=0; count==6 && i<6 && !rc; ++i)

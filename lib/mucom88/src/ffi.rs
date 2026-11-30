@@ -53,6 +53,13 @@ pub unsafe extern "C" fn mucom_init(state: *mut u8, size: u32, data: *const u8, 
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn mucom_direct_rhythm(state: *const u8) -> i32 {
+    let state = state.cast::<State>();
+    if state.is_null() || !state.is_aligned() { return -1; }
+    (*state).driver.direct_rhythm().map_or(-1, i32::from)
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn mucom_pcm_table(pcm: *const u8, len: u32, out: *mut [PcmVoice; 32]) -> i32 {
     if pcm.is_null() || out.is_null() || !out.is_aligned() || !(1024..=1024 + 262144).contains(&len) {
         return -1;
@@ -83,6 +90,13 @@ pub unsafe extern "C" fn mucom_set_pcm(state: *mut u8, table: *const [PcmVoice; 
 #[no_mangle]
 pub unsafe extern "C" fn mucom_next(state: *mut u8, tick: u32, rows: *mut Event, cap: u32) -> i32 {
     drain(state, Some(tick), rows, cap)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mucom_finished(state: *const u8) -> i32 {
+    let state = state.cast::<State>();
+    if state.is_null() || !state.is_aligned() { return -1; }
+    i32::from((*state).driver.finished())
 }
 
 #[no_mangle]
@@ -221,6 +235,26 @@ pub unsafe extern "C" fn mucom_voice_filename(src: *const u8, len: u32, dest: *m
 mod tests {
     use super::*;
     use core::{mem::MaybeUninit, ptr::null_mut};
+
+    #[test]
+    fn pcm_ram_limits() {
+        let mut pcm = [0u8; 1024 + 262144 + 1];
+        pcm[0] = b'K';
+        pcm[28..30].copy_from_slice(&u16::MAX.to_le_bytes());
+        pcm[30] = 3;
+        pcm[32 + 28..32 + 32].fill(255); // An unused record may contain stale offsets.
+        let mut table = [PcmVoice::default(); 32];
+        let limit = (pcm.len() - 1) as u32;
+        unsafe {
+            assert_eq!(mucom_pcm_table(pcm.as_ptr(), limit, &mut table), 0);
+            assert_eq!((table[0].start, table[0].end), (65535, 65535));
+            assert_eq!((table[1].start, table[1].end), (0, 0));
+            assert_eq!(mucom_pcm_table(pcm.as_ptr(), limit + 1, &mut table), -1);
+            assert_eq!(mucom_pcm_table(pcm.as_ptr(), limit - 2, &mut table), -1);
+            pcm[30] = 4;
+            assert_eq!(mucom_pcm_table(pcm.as_ptr(), limit, &mut table), -1);
+        }
+    }
 
     #[test]
     fn note_trace() {

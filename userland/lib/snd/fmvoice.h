@@ -19,6 +19,8 @@ typedef struct {
  * order and external CSM events. All calls on one voice are serialized. */
 int fmv_new(FmVoice **out, FmvMemory mem, uint32_t now, int external_timer,
             const FmvSample samples[6]);
+int fmv_new_checked(FmVoice **out, FmvMemory mem, uint32_t now, int external,
+                    const FmvSample samples[6], int *bad_sample);
 int fmv_frame_stop(FmVoice *v, int abort);
 void fmv_delete(FmVoice *v);
 void fmv_reset(FmVoice *v, uint32_t now);
