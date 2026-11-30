@@ -351,10 +351,23 @@ static int inspect(u32 handle, int commit)
     return 0;
 }
 
+static int inspect_or_restore(u32 handle, int commit)
+{
+    int rc = inspect(handle, commit);
+    if (rc) {
+        struct reservation *live = lookup(handle);
+        if (live) {
+            int recovery = restore(live);
+            if (recovery) return recovery;
+        }
+    }
+    return rc;
+}
+
 int install_rescan(u32 handle)
 {
     if (!exec_disk_write_allowed()) return OS32_ERR_INVAL;
-    return inspect(handle, 0);
+    return inspect_or_restore(handle, 0);
 }
 
 int install_end(u32 handle, u32 outcome)
@@ -362,17 +375,7 @@ int install_end(u32 handle, u32 outcome)
     if (!exec_disk_write_allowed() ||
         (outcome != OS32_INSTALL_END_COMMIT && outcome != OS32_INSTALL_END_ABORT))
         return OS32_ERR_INVAL;
-    if (outcome == OS32_INSTALL_END_COMMIT) {
-        int rc = inspect(handle, 1);
-        if (rc) {
-            struct reservation *live = lookup(handle);
-            if (live) {
-                int recovery = restore(live);
-                if (recovery) return recovery;
-            }
-        }
-        return rc;
-    }
+    if (outcome == OS32_INSTALL_END_COMMIT) return inspect_or_restore(handle, 1);
     struct reservation *r = lookup(handle);
     return r ? restore(r) : OS32_ERR_STALE;
 }

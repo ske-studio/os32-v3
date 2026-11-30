@@ -178,7 +178,7 @@ PC-98 と PowerMac で IKM1 v2 (LE、最大 1024 行・16400 B) の設定・取�
 
 `install_begin(plan, handle)` は前景のディスク書込み認可を検査し、128 バイトの
 `InstallPlanV1` をコピーする。成功時だけ owner 専用の handle を書く。
-`install_rescan(handle)` は予約内で表を検読し、同じ世代の owner 限定 view を返り値 0 で利用可能にする。
+`install_rescan(handle)` は予約内で表を検読し、同じ世代の owner 限定 view を返り値 0 で利用可能にする。認可済みの owner の検読が失敗した場合は管理側で予約の復旧を引き受け、呼出側は handle を破棄する。
 `install_end(handle, OS32_INSTALL_END_COMMIT)` は同期・再検査して公開し、
 `OS32_INSTALL_END_ABORT` は原本を復元して全バイトを照合する。未知の outcome は
 `OS32_ERR_INVAL` を返し、予約を維持する。PC-98 の V1 と PowerMac の段 3 接続前は

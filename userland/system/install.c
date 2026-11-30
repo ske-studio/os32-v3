@@ -232,9 +232,9 @@ static int copy_file(const char *src, const char *dst) {
 /* ======== 安全ロック ======== */
 
 /* 鍵は inst_hdd_getkey (0 以上はすべて入力、CR の直後の LF は捨てる) */
-static int confirm_install(void) {
+static int confirm_install(const char *name) {
     int key;
-    g_api->kprintf(ATTR_RED, "%s", "\nWARNING: The OS32 area on hd0 will be ERASED during installation!\n");
+    g_api->kprintf(ATTR_RED, "\nWARNING: The OS32 area on %s will be ERASED during installation!\n", name);
     g_api->kprintf(ATTR_YELLOW, "%s", "Do you want to proceed? [y/N]: ");
     while (1) {
         key = inst_hdd_getkey(g_api);
@@ -591,7 +591,7 @@ int __cdecl main(int argc, char **argv, KernelAPI *api)
 
     /* 安全ロック */
     inst_hdd_describe(api, &tgt);
-    if (!confirm_install()) {
+    if (!confirm_install(hdprep_device_name(tgt.plan.drive))) {
         /* 利用者が断っただけ = 失敗ではない (まだ何も書いていない) */
         api->kprintf(ATTR_WHITE, "%s", "Installation aborted. Nothing was written.\n");
         rc = 0;
@@ -606,7 +606,7 @@ int __cdecl main(int argc, char **argv, KernelAPI *api)
 
     /* === Phase 1: (ERASE なら LBA 0/1 の消去 →) ext2 → 区画表 → 読み戻し →
      * マウント (R3-1) === */
-    api->kprintf(ATTR_YELLOW, "%s", "[1/3] Preparing the OS32 area on hd0...\n");
+    api->kprintf(ATTR_YELLOW, "[1/3] Preparing the OS32 area on %s...\n", hdprep_device_name(tgt.plan.drive));
     if (inst_hdd_release(api, &tgt) != 0) goto end;
     if (inst_hdd_prepare(api, &tgt) != 0) goto end;
 

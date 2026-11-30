@@ -2,6 +2,7 @@
 entry points with disposable media, and the real management/backend with IDE I/O doubles.
 """
 from pathlib import Path
+import os
 import json
 import struct
 import subprocess
@@ -98,13 +99,10 @@ def management(folder):
         raise Failure(f"COMMIT recovery mismatch: {result.returncode}")
 
 
-def powermac(folder):
-    exe = folder / "powermac"
-    compile_exe([*user_flags("powermac"), program(folder, "install", "powermac"),
-                 program(folder, "cdinst", "powermac"), FIX / "powermac.c", *COMMON,
-                 "sys/platform/powermac/install_target.c", "userland/lib/rt/pkg.c", "-o", exe])
+def packages(folder):
     cd = folder / "cd0"
     cd.mkdir()
+    (folder / "hd0").mkdir()
     system = folder / "sys"
     system.mkdir()
     for name in ("shell.bin", "unicode.bin"):
@@ -120,8 +118,16 @@ def powermac(folder):
         ("/boot/boot.hfs", cd / "BOOT.HFS"), ("/boot/plan.bin", cd / "PLAN.BIN")], False, 94))
     (cd / "MINIMAL.PKG").write_bytes(build_pkg("MINIMAL", 1, [
         ("/sys/" + file.name, file) for file in sorted(system.iterdir())], False, 94))
+
+
+def powermac(folder):
+    exe = folder / "powermac"
+    compile_exe([*user_flags("powermac"), program(folder, "install", "powermac"),
+                 program(folder, "cdinst", "powermac"), FIX / "powermac.c", *COMMON,
+                 "sys/platform/powermac/install_target.c", "userland/lib/rt/pkg.c", "-o", exe])
+    packages(folder)
     for command in ("install", "cdinst"):
-        for medium, replies in (("foreign", ("cancel", "refuse", "approve")),
+        for medium, replies in (("foreign", ("cancel", "refuse", "approve", "rescan", "commit")),
                                 ("residue", ("refuse", "approve")), ("blank", ("approve",)),
                                 ("io", ("refuse",))):
             for reply in replies:
@@ -131,16 +137,64 @@ def powermac(folder):
                     raise Failure(f"replacement confirmation skipped: rejected image changed ({command} {medium} {reply}) {result.stdout}")
                 if result.returncode:
                     raise Failure(f"{command} {medium} {reply}: {result.returncode} {result.stdout}")
+                if reply == "commit" and ("INCOMPLETE: end reservation" not in result.stdout or
+                                          "installation complete" in result.stdout.lower()):
+                    raise Failure(f"{command}: incorrect output on COMMIT failure")
+                warning = ("WARNING: The OS32 area on hd1" if command == "install" else
+                           "WARNING: This will format the OS32 area of hd1")
+                if medium != "io" and warning not in result.stdout:
+                    raise Failure(f"{command}: incorrect confirmation target")
                 foreign = medium in ("foreign", "residue")
-                if ("Type ERASE:" in result.stdout) != (foreign and reply != "cancel"):
+                if ("Erase hd1's partition table? Type ERASE:" in result.stdout) != (foreign and reply != "cancel"):
                     raise Failure(f"{command} {medium} {reply}: unexpected erase prompt")
                 if foreign and "49216-sector disk" not in result.stdout:
                     raise Failure(f"{command}: replacement capacity missing")
 
 
+def fd_refusal(folder):
+    from tests.infra.ppc_fd_media import FD, extract, segments
+    from tests.support.media import PPC_MAKE, make
+    # The runner applies its mutation before verify. Build the FD from that tree.
+    make(*PPC_MAKE, "IMAGE=powermac", f"PPC_USER_OUT={FD}/user", "fd-media")
+    packages(folder)
+    elf = FD / "user/cdinst.elf"
+    payload = extract(FD / "root.iso", "SBIN/CDINST.BIN")[64:]
+    load, = [ph for ph in segments(elf.read_bytes()) if ph[0] == 1]
+    if payload != elf.read_bytes()[load[1]:load[1]+load[4]]:
+        raise Failure("FD cdinst differs from linked image")
+    (folder / "cdinst.raw").write_bytes(payload)
+    cross = Path(os.getenv("PPC_CROSS_DIR", Path.home() / "opt/cross-ppc")) / "bin"
+    symbols = subprocess.check_output([cross / "powerpc-elf-nm", elf], text=True)
+    entry, = [line.split()[0] for line in symbols.splitlines() if line.endswith(" T main")]
+    asm = folder / "media.S"
+    asm.write_text(f''' .section .installer,"awx"
+.incbin "cdinst.raw"
+.space {load[5]-len(payload)}
+.section .rodata
+.global boot_pkg, boot_end, minimal_pkg, minimal_end
+boot_pkg: .incbin "cd0/BOOT.PKG"
+boot_end:
+minimal_pkg: .incbin "cd0/MINIMAL.PKG"
+minimal_end:
+''')
+    subprocess.run([cross / "powerpc-elf-gcc", "-O2", "-msdata=none", "-nostartfiles",
+                    "-I" + str(ROOT), "-I" + str(ROOT / "sdk/include/os32"),
+                    "-I" + str(ROOT / "sys/include"), "-I" + str(ROOT / "sys/platform/powermac"),
+                    f"-Wl,--section-start=.installer={load[2]:#x},--defsym,fd_cdinst=0x{entry}",
+                    "-Wl,-Ttext=0x1000000,-e,_start", FIX / "fd_refusal.c", asm,
+                    "-o", "fd-refusal"], cwd=folder, check=True)
+    rc = subprocess.run(["qemu-ppc", "./fd-refusal"], cwd=folder, timeout=60).returncode
+    if rc == 3:
+        raise Failure("FD replacement confirmation skipped: rejected image changed")
+    if rc:
+        raise Failure(f"FD refusal failed: {rc}")
+
+
 def verify(config):
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
+        if config == "powermac":
+            return fd_refusal(folder)
         powermac(folder)
         pc98(folder)
         pc98_wrapper(folder)

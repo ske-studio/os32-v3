@@ -115,7 +115,7 @@ static int inspect(KernelAPI *api, int selected, HdprepGeom *g, int installer)
     } else {
         g->table_writes = 0xf;
         u32 limit = installer ? fresh.capacity : 2;
-        for (u32 i = 0; i < limit; ++i) {
+        for (u32 i = 0; i < limit && !foreign; ++i) {
             if (i && api->ide_read_sector(selected, i, block)) return OS32_ERR_IO;
             if (i == 1) crc = crc32_core_update(crc, block, sizeof(block));
             for (unsigned j = 0; j < sizeof(block); ++j) {
@@ -234,7 +234,10 @@ int platform_hdprep_partition(KernelAPI *api, const HdprepPlan *p)
         pm_apm_entry(sector, count, parts[i]);
         rc = api->ide_write_sector(p->drive, parts[i]->entry, sector);
     }
-    if (!rc) rc = api->install_rescan(handle);
+    if (!rc) {
+        rc = api->install_rescan(handle);
+        if (rc) handle = 0;
+    }
     if (rc) platform_hdprep_incomplete(api, "APM readback", rc);
     return rc;
 }

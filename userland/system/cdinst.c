@@ -180,7 +180,8 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
 
     print(COL_NORMAL, "\n");
     inst_hdd_describe(api, &tgt);
-    println(COL_RED, "WARNING: This will format the OS32 area of hd0 and install OS32.");
+    api->kprintf(COL_RED, "WARNING: This will format the OS32 area of %s and install OS32.\n",
+                 hdprep_device_name(tgt.plan.drive));
     print(COL_YELLOW, "Continue? [y/N]: ");
     {
         /* [0-3] は 1 字で決まるので、選択の後の Enter (端末が「1」と一緒に送る
