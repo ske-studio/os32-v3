@@ -1,6 +1,6 @@
 # ソフトウェア音源の時計と満了の境界 (U50) 設計
 
-> 状態: **確定 (2026-11-30、PM)** — astra の起草、sol のレビュー 3 回 (1 回目 P1 3・P2 3、2 回目 P1 2・P2 2、3 回目 P1 1・P2 1)。ユーザー決定は DECISIONS の U50 (原則・busy・FIFO・中断)・U47 (MUCOM は本家の形)・U37 (見直し)。合成の核は [SOFTSND_BATCH_DESIGN](SOFTSND_BATCH_DESIGN.md)、調べは ~/os32-tmp/run/u50-busy/REPORT.md。
+> 状態: **起草中 (2026-11-30、fable reviewer の突き合わせで本文の書き直し中 — 実装の根拠にしない)** — astra の起草、sol のレビュー 3 回 (1 回目 P1 3・P2 3、2 回目 P1 2・P2 2、3 回目 P1 1・P2 1)。ユーザー決定は DECISIONS の U50 (原則・busy・FIFO・中断)・U47 (MUCOM は本家の形)・U37 (見直し)。合成の核は [SOFTSND_BATCH_DESIGN](SOFTSND_BATCH_DESIGN.md)、調べは ~/os32-tmp/run/u50-busy/REPORT.md。
 
 ## PM の最終反映 (2026-11-30、sol の 3 回目)
 
