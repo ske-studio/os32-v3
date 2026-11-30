@@ -145,6 +145,14 @@ def powermac(folder):
     if subprocess.run(["qemu-i386", exe, "root-capacity"], timeout=30).returncode:
         raise Failure("PowerMac installer root capacity mismatch")
     packages(folder)
+    expected = (FIX / "powermac_reserve.txt").read_text()
+    for medium in ("mounted-apm", "apm"):
+        result = subprocess.run(["qemu-i386", exe, "cdinst", medium, "reserve"], cwd=folder,
+                                capture_output=True, text=True, timeout=60)
+        if medium == "apm":
+            expected = expected.split(" (code -1).\n", 1)[0] + " (code -1). Nothing was written.\n"
+        if result.returncode != 1 or result.stdout != expected:
+            raise Failure(f"cdinst {medium}: reservation refusal transcript or exit mismatch")
     reasons = {
         "absent": "Refused: no HDD found (code -1).",
         "multiple": "Refused: multiple HDDs found (code -17).",

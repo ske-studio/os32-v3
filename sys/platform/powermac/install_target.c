@@ -310,6 +310,13 @@ int inst_hdd_release(KernelAPI *api, InstTarget *t)
 {
     int rc = t->erase_needed ? api->install_begin_replace(&t->plan.media, &handle) :
                                api->install_begin(&t->plan.media, &handle);
+    if (rc && t->umount_hd0) {
+        api->kprintf(ATTR_RED, "Refused: could not reserve the installation disk (code %d).\n", rc);
+        api->kprintf(ATTR_RED, "%s",
+                     "  Nothing was erased or formatted. (Unmounting may have flushed\n"
+                     "  hd0's file system data, as any umount does.)\n");
+        return rc;
+    }
     if (rc) return inst_hdd_refused(api, "could not reserve the installation disk", rc);
     return rc;
 }

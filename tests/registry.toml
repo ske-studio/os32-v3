@@ -3603,11 +3603,12 @@ sources = ["make:iso", "tests/infra/ppc_fd_media.py", "userland/system/cdinst.c"
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "PowerMac の root 長 min(256 MiB, 残容量)、両入口の置換確認と取消時の媒体全体、PC-98 の基点版の表示・終了値と非対応 wrapper、COMMIT 失敗時の即時復旧・再予約を照合"
+expect = "PowerMac の root 長 min(256 MiB, 残容量)、両入口の置換確認と取消時の媒体全体、cdinst の予約失敗時のマウント有無別の全文・終了値、PC-98 の基点版の表示・終了値と非対応 wrapper、COMMIT 失敗時の即時復旧・再予約を照合"
 limits = "qemu-i386 で両入口、qemu-ppc で FD 収録の cdinst を実行。IDE と VFS は模擬。"
 gates = ["push", "main"]
 mutations = [{ id = "skip_replace_confirmation", config = "pc98", when = "after_build", replace = "userland/system/cdinst.c", old = "if (inst_hdd_ask_erase(api, &tgt) != 0)", new = "if (0)", fail = "replacement confirmation skipped: rejected image changed" },
     { id = "powermac_root_cap", config = "pc98", when = "after_build", replace = "userland/system/inst_disk.h", old = "#define INST_PART_MB        HDPREP_MAX_MB", new = "#define INST_PART_MB        64", fail = "PowerMac installer root capacity mismatch" },
+    { id = "mounted_reserve_claims_no_write", config = "powermac", when = "after_build", replace = "sys/platform/powermac/install_target.c", old = "if (rc && t->umount_hd0)", new = "if (0)", fail = "cdinst mounted-apm: reservation refusal transcript or exit mismatch" },
     { id = "fd_skip_replace_confirmation", config = "powermac", when = "after_build", replace = "userland/system/cdinst.c", old = "if (inst_hdd_ask_erase(api, &tgt) != 0)", new = "if (0)", fail = "FD replacement confirmation skipped: rejected image changed" }]
 
 [[check]]

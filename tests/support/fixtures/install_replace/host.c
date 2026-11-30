@@ -68,7 +68,7 @@ void print_args(const char *fmt, va_list args)
         output(start, fmt - start);
         if (!*fmt) break;
         ++fmt;
-        int hex = !strncmp(fmt, "02x", 3);
+        int hex = !strncmp(fmt, "02x", 3) || !strncmp(fmt, "08x", 3);
         if (*fmt == 's') {
             const char *s = va_arg(args, const char *);
             output(s, strlen(s));
@@ -96,7 +96,7 @@ void print_args(const char *fmt, va_list args)
                 value /= base;
             } while (value);
             if (hex) {
-                if (end - p == 1) *--p = '0';
+                while (end - p < fmt[1] - '0') *--p = '0';
                 fmt += 2;
             }
             output(p, end - p);
