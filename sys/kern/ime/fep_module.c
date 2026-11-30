@@ -1,7 +1,10 @@
 /* Resident FEP adapter. The implementation and its state live in fep.mod. */
 #include "fep_module.h"
 #include "fep_boot.h"
+#include "../exec/exec_hooks.h"
+#if OS32_HOOK_IME
 #include "fep_resident.h"
+#endif
 #include "../../fs/fd_redirect.h"
 #include "../sqlite_engine.h"
 #include "platform_module_pair.h"
@@ -17,6 +20,7 @@
 
 extern void ring3_abort_check(void);
 
+#if OS32_HOOK_IME
 static int fep_closed = 1;
 int fep_services_public(void) { return !fep_closed && services_public; }
 
@@ -34,6 +38,8 @@ static void fep_close_input(void)
 int fep_services_stage(void) { return services_stage; }
 u32 fep_services_boot_fault(void) { return services_boot_fault; }
 u8 fep_kbd_shift_state(void) { return input_shift_state(); }
+
+#endif
 
 static void stub_void(void) {}
 static void stub_mode(int mode) { (void)mode; }
@@ -90,6 +96,7 @@ static const FepModuleApi stub_api = {
     .dict_info = stub_dict_info, .dict_suspend = stub_suspend,
     .boot_connections = stub_bytes
 };
+#if OS32_HOOK_IME
 static FepModuleApi candidate;
 static struct module_handle fep_handle;
 static int candidate_valid, init_called;
@@ -98,6 +105,10 @@ static const FepModuleApi *public_api(void)
 {
     return fep_services_public() && module_exports(fep_handle) ? &candidate : &stub_api;
 }
+
+#else
+static const FepModuleApi *public_api(void) { return &stub_api; }
+#endif
 
 /* Boot used to initialize directly linked state here. Module init now does
  * that once, after Unicode and SQLite are available, while exports are private. */
@@ -110,7 +121,9 @@ int ime_apply_absolute(u32 action)
 }
 void ime_toggle(void) { public_api()->toggle(); }
 int ime_feed_key(int keydata) { return public_api()->feed_key(keydata); }
+#if OS32_HOOK_IME
 void ime_set_render(void *table) { public_api()->set_render(table); }
+#endif
 int ime_is_active(void) { return public_api()->is_active(); }
 void ime_set_mode(int mode) { public_api()->set_mode(mode); }
 int ime_get_mode(void) { return public_api()->get_mode(); }
@@ -147,6 +160,7 @@ void ime_owner_exit(int owner)
     public_api()->owner_exit(owner);
 }
 
+#if OS32_HOOK_IME
 static int fep_start(struct module_record *r, u32 entry, u32 *exports)
 {
     (void)exports;
@@ -253,3 +267,4 @@ u32 ime_boot_connections(void)
 {
     return candidate_valid ? candidate.boot_connections() : stub_api.boot_connections();
 }
+#endif

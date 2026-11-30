@@ -3464,14 +3464,15 @@ ppc_seconds = { powermac = 143 }
 spec = { path = "docs/decisions/ppc/PPC_FD_BOOT_DESIGN.md", section = "6. サイズと起動受入" }
 subsystem = "system"
 level = "L4"
-sources = ["make:iso", "build/targets/ppc-powermac.mk", "sys/platform/powermac/of_loader.c", "sys/platform/powermac/of_loader_elf.c", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/ver_backend.c", "userland/shell/cmd_sys.c", "tests/support/ppc_vm.py", "tests/support/ppc_peer.py", "tests/system/ppc_product_rshell.py", "tests/infra/ppc_fd_media.py"]
+sources = ["make:iso", "build/targets/ppc-powermac.mk", "sys/platform/powermac/of_loader.c", "sys/platform/powermac/of_loader_elf.c", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/ver_backend.c", "userland/shell/cmd_sys.c", "tests/support/ppc_vm.py", "tests/support/ppc_peer.py", "tests/system/ppc_product_rshell.py", "tests/infra/ppc_fd_media.py", "sdk/gen_kapi.py", "sdk/kapi_target_ppc.py", "sys/kern/ime/fep_module.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["powermac"] }
 needs = []
-expect = "両 CPU の CD ローダ・KBOOT 地図・ROOT・FD サービス表示・host CD 内容一致、reboot 後の firmware・ローダ・新 READY・ver"
+expect = "両 CPU の CD ローダ・KBOOT 地図・ROOT・FD サービス表示・host CD 内容一致、reboot 後の firmware・ローダ・新 READY・ver、前景キー入力 ver とプロンプト復帰"
 limits = "mac99 TCG、各 CPU 210 秒、実機の OF 網起動は対象外"
 gates = ["push", "main"]
 mutations = [
+ { id = "foreground_nosys", config = "powermac", when = "after_build", replace = "sys/kern/ime/fep_module.c", old = "return public_api()->trygetkey();", new = "return OS32_HOOK_IME ? public_api()->trygetkey() : OS32_ERR_NOSYS;", fail = "foreground ver did not return to prompt" },
  { id = "direct_cd", config = "powermac", when = "after_build", replace = "tests/system/ppc_fd_boot.py", old = 'BOOT_FILE = "LOADER.ELF"', new = 'BOOT_FILE = "PPCKERN.ELF"', fail = "missing CD loader to KBOOT ROOT" },
  { id = "no_reset", config = "powermac", when = "after_build", replace = "userland/shell/cmd_sys.c", old = "    g_api->sys_reboot();", new = "    /* acknowledge without resetting */", fail = "missing firmware restart" },
  { id = "short_claim", config = "powermac", when = "after_build", replace = "sys/platform/powermac/of_loader_elf.c", old = "cell a[4] = {p->va, p->memsz, 0}", new = "cell a[4] = {p->va, p->memsz - 1, 0}", fail = "claim length differs from LOAD" }]
@@ -3510,3 +3511,21 @@ mutations = [
  { id = "installed_loader_partition", config = "powermac", when = "after_build", replace = "tests/system/ppc_hdd_install.py", old = '        print(cpu, "installed plan offsets", plan_fields, flush=True)', new = '        with disk.open("r+b") as image: image.seek(plan_fields["LOADER.ELF"]); image.write(struct.pack(">I", 1))', fail = "invalid HDD plan" },
  { id = "installed_product_root", config = "powermac", when = "after_build", replace = "tests/system/ppc_hdd_install.py", old = '        print(cpu, "installed plan offsets", plan_fields, flush=True)', new = '        with disk.open("r+b") as image: image.seek(plan_fields["PRODUCT.ELF"]); image.write(struct.pack(">I", 4))', fail = "HDD root partition number mismatch" },
  { id = "installed_view_double_lba", config = "powermac", when = "after_build", replace = "sys/platform/powermac/partition_view.c", old = "views[unit].first = part.start;", new = "views[unit].first = part.start + part.start;", fail = "ext2_mount rc=" }]
+
+[[check]]
+id = "ppc_of_console"
+ppc_seconds = { core = 40 }
+spec = { path = "docs/design/tools/of_console.md", section = "6. QEMU と登録 CI" }
+subsystem = "system"
+level = "L4"
+sources = ["tools/of_console/server.py", "tools/of_console/session.py", "tools/of_console/journal.py", "tools/of_console/policy.py", "tools/of_console/telnet.py", "tools/of_console/uart.py", "tests/support/ppc_vm.py"]
+environment = "qemu-ppc"
+arch = { ppc = ["core"] }
+needs = []
+expect = "拒否は送信ゼロ、同じ要求は一度だけ。mac99 の OF で printenv と pwd の応答を分離し再接続する"
+limits = "偽後端と mac99 OpenBIOS UART0、全体60秒。G4 実機は別途確認"
+gates = ["push", "main"]
+mutations = [
+ { id = "skip_nvram", config = "core", when = "after_build", replace = "tools/of_console/policy.py", old = "if word in NVRAM:", new = "if False:", fail = "missing nvram refusal" },
+ { id = "empty_ref", config = "core", when = "after_build", replace = "tools/of_console/policy.py", old = "or not approval_ref.strip()", new = "or False", fail = "missing approval refusal" },
+ { id = "early_ready", config = "core", when = "after_build", replace = "tools/of_console/session.py", old = 'self.prompt_end = re.compile(prompt + rb"\Z")', new = 'self.prompt_end = re.compile(rb"(?s).\Z")', fail = "early ready" }]

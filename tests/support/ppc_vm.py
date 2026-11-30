@@ -249,3 +249,31 @@ def guest(iso, cpu, directory, *, devices, deadline, stderr=None, interactive=Fa
                 process.kill()
                 process.wait()
             vm.drain()
+
+
+@contextmanager
+def of_guest(directory):
+    """Start OpenBIOS at its UART0 prompt with QMP on dedicated stdio."""
+    directory.mkdir(parents=True, exist_ok=True)
+    with ExitStack() as stack:
+        for suffix in ("in", "out"):
+            fifo = directory / f"uart.{suffix}"
+            os.mkfifo(fifo, mode=0o600)
+            stack.callback(fifo.unlink)
+            stack.callback(os.close, os.open(fifo, os.O_RDWR | os.O_NONBLOCK))
+        args = ["qemu-system-ppc", "-M", "mac99", "-nographic", "-prom-env",
+                "auto-boot?=false", "-monitor", "none", "-serial",
+                f"pipe:{directory}/uart", "-qmp", "stdio"]
+        err = stack.enter_context((directory / "qemu.stderr").open("wb"))
+        process = stack.enter_context(subprocess.Popen(
+            args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err))
+        try:
+            yield process
+        finally:
+            process.terminate()
+            try:
+                process.wait(timeout=1)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+            (directory / "qemu.exit").write_text(str(process.returncode))

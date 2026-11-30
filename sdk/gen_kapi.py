@@ -34,7 +34,6 @@ args = parser.parse_args()
 CHECK_ONLY = args.check_only
 JSON_PATH = args.json
 TARGET = args.target
-FEATURE_FEP = args.feature_fep
 KAPI_PORTS = {}
 if TARGET == "ppc-powermac":
     KAPI_PORTS = {
@@ -43,7 +42,7 @@ if TARGET == "ppc-powermac":
     }
     from kapi_target_ppc import PROVIDER_EXTERNS, absent_providers, absent_result
     ABSENT_PROVIDER_SLOTS, ABSENT_PROVIDER_INCLUDES = absent_providers(
-        link=args.feature_link, ide=args.feature_ide, fep=args.feature_fep)
+        link=args.feature_link, ide=args.feature_ide)
 
 with open(JSON_PATH, "r", encoding="utf-8") as f:
     data = json.load(f)
@@ -728,9 +727,6 @@ for slot, api in enumerate(data["api"]):
             c_content += f"    {line}\n"
     else:
         target = api.get("target", name)
-        # Match the resident FEP adapter when no FEP module is available.
-        if TARGET == "ppc-powermac" and not FEATURE_FEP and name == "ime_getkey":
-            target = "input_getkey_kapi"
         arg_names = get_arg_names(api.get("args", []))
         args_call = ", ".join(arg_names)
         
