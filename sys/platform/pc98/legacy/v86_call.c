@@ -353,8 +353,8 @@ int v86s_run_batch(u32 sid, const void *input, void *buffer)
         kmemset(v86_session.fm.ram, 0, V86_FM_RAM_BYTES);
     }
     v86_session.fm_batch = 1;
-    v86_session.fm.chip = in->chip;
-    if (in->refill) v86_session.sound_refill = 1;
+    if (!(in->refill & V86S_KEEP_CHIP)) v86_session.fm.chip = in->chip;
+    if (in->refill & V86S_REFILL) v86_session.sound_refill = 1;
     v86_session.fm_count = 0;
     run_soft_slice(&in->run, &batch->exit);
     v86_session.fm_batch = 0;

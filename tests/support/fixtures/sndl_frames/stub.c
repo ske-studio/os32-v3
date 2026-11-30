@@ -26,6 +26,12 @@ static int sync_read(u32 chip, u32 reg, u32 status, u32 *value)
 { *value = 6; return reg == 256 && status == 1 ? 0 : -1; }
 static int render(u32 chip, unsigned char *pcm, u32 room, u32 *samples, u32 *frames)
 { *samples = 1; *frames = 0; return room == 256 && pcm ? 2 : -1; }
+static int render_guest(u32 chip, unsigned char *pcm, u32 room, u32 *samples, u32 *frames,
+                        u32 *changed)
+{
+    *changed = 1;
+    return render(chip, pcm, room, samples, frames);
+}
 static int submit(u32 chip, const unsigned char *pcm, u32 count)
 { return pcm && count == 256 ? 37 : -1; }
 
@@ -36,6 +42,7 @@ void _start(void)
     image.header._rsvd[0] = OS32_SHLIB_PROTOCOL;
     image.entries[SNDL_E_INIT] = (u32)bind;
     image.entries[30] = (u32)room;
+    image.entries[32] = (u32)render_guest;
     image.entries[31] = (u32)snapshot;
     image.entries[22] = (u32)close_voice;
     image.entries[24] = (u32)adpcm_write;
@@ -57,6 +64,9 @@ void _start(void)
         check(sndl_clock_render(1,pcm,256,&samples,&frames) == (n > 28 ? 2 : OS32_ERR_NOSYS) &&
               samples == (n > 28) && frames == (n <= 28), "clock render slot");
         check(sndl_clock_submit(1,pcm,256) == (n > 29 ? 37 : OS32_ERR_NOSYS), "clock submit slot");
+        u32 changed = 0;
+        check(sndl_clock_render_guest(1,pcm,256,&samples,&frames,&changed) ==
+              (n > 32 ? 2 : OS32_ERR_NOSYS) && changed == (n > 32), "guest render slot");
         OS32_OpnaSnapshot state = {0};
         check(sndl_clock_snapshot(1, &state) == (n > 31 ? 0 : OS32_ERR_NOSYS) &&
               state.address == (n > 31 ? 0x1350u : 0), "clock snapshot slot");

@@ -82,6 +82,10 @@ int sndl_sync_read(u32 handle, u32 reg, u32 status, u32 *value);
  * first event sample. Even a discarded half-rate sample advances samples.
  * Returns the rising IRQ causes. Append at the current PCM buffer offset. */
 int sndl_clock_render(u32 handle, unsigned char *pcm, u32 room, u32 *samples, u32 *frames);
+/* Same clock and edge as clock_render. Set changed when synthesis modified
+ * guest-visible bus state during this span. */
+int sndl_clock_render_guest(u32 handle, unsigned char *pcm, u32 room, u32 *samples,
+                            u32 *frames, u32 *changed);
 /* Available output frames for an exclusive sample-clock chip. */
 int sndl_clock_room(u32 handle);
 /* Submit complete stereo frames. Retry the unaccepted suffix on short

@@ -530,13 +530,14 @@ sources = ["lib/divdi3.c", "sys/dev/sound/fm", "sys/kern/mm/paging_lowmap.inc", 
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "IRQ12 の共有配送と従来の IRQ 線、SOFT の文脈・入力・発音列・再実行を確認"
+expect = "IRQ12 の共有配送と従来の IRQ 線、SOFT の文脈・入力・発音列・再実行、バッファ途中の空き照会 0 回を確認"
 limits = "実スタブ本体を実行。特権命令・ゲストフレーム・PIC は模型"
 gates = ["push", "main"]
 mutations = [
  { id = "ignore_stop_during_suspend", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "if (v86_session.soft_stop) reason = V86_EXIT_HOTKEY;\n    *out =", new = "*out =", fail = "discard stopped batch" },
  { id = "omit_deadline_wake", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "if (irq == 0 && slice_context && !v86_exit_request)", new = "if (0)", fail = "timer return" },
  { id = "omit_expiry_line", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "if (edge) v86_pic_soft_sound(1);", new = "(void)edge;", fail = "masked FM edge held across refill" },
+ { id = "query_room_each_slice", config = "pc98", when = "after_build", replace = "userland/cmds/v86.c", old = "fm->refill = 0;", new = "fm->room = sndl_clock_room(chip); fm->refill = 0;", fail = "room queried inside PCM buffer" },
  { id = "discard_buffer_progress", config = "pc98", when = "after_build", replace = "userland/cmds/v86.c", old = "fm->filled += frames;", new = "fm->filled = frames;", fail = "PCM append position" },
  { id = "drop_mode_bits", config = "pc98", when = "after_build", replace = "userland/cmds/v86.c", old = "sndl_sync_write(chip, reg, ex->value)", new = "sndl_sync_write(chip, reg, ex->value & 0x40)", fail = "all mode bits" },
  { id = "skip_rep_index", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "*index + delta", new = "*index + 0", fail = "retire REP element" },
@@ -584,17 +585,18 @@ sources = ["userland/cmds/v86.c", "userland/lib/snd", "lib/os32_opna", "sys/plat
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "Ys の B 再装填と旧期限の標本位置を照合。両レートで無 I/O と status ポーリングから B ISR に入り、音程変更、ack、両 EOI、IRET、256 フレーム提出と DRAIN を通す。NB=210 で往復 796 µs を含む模型の実時間あたり約 44100 標本・B 約 75 回、定常時 underrun 0"
+expect = "Ys の B 再装填と旧期限の標本位置を照合。両レートで無 I/O と status ポーリングから B ISR に入り、音程変更、ack、両 EOI、IRET、256 フレーム提出と DRAIN を通す。再開時のモニタの状態を OPNA と照合し、定常時は状態が変化した時だけ写す。NB=210 で往復 796 µs を含む模型の実時間あたり約 44100 標本・B 約 75 回、定常時 underrun 0"
 limits = "往復 796 µs と内部標本あたり合成 14.705 µs は Ys の diag2 実測平均。通常命令・IRET・PCM 受理と実時間 IRQ0 は模型。FM は製品 OPNA、ポート捕捉・IRQ 配送は製品 C 本体。実出力の時間は測らない"
 gates = ["push", "main"]
 mutations = [
  { id = "full_slice_after_sound", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "if (v86_session.sound_refill)", new = "if (0)", fail = "Ys wall clock rate" },
+ { id = "always_send_snapshot", config = "pc98", when = "after_build", replace = "userland/cmds/v86.c", old = "if (fm.snapshot_due)", new = "if (1)", fail = "snapshot only on changed guest state" },
  { id = "omit_slice_supply", config = "pc98", when = "after_build", replace = "userland/cmds/v86.c", old = "else if (ex.reason == V86S_SLICE)", new = "else if (0)", fail = "B ISR did not return" },
  { id = "drop_render_edge", config = "pc98", when = "after_build", replace = "userland/cmds/v86.c", old = "in->irq_edge = result;", new = "in->irq_edge = 0;", fail = "B ISR did not return" },
- { id = "mask_ack_bits", config = "pc98", when = "after_build", replace = "userland/cmds/v86.c", old = "sndl_sync_write(chip, reg, ex->value)", new = "sndl_sync_write(chip, reg, reg == 0x27 ? ex->value & ~0x20u : ex->value)", fail = "B ISR did not return" },
- { id = "omit_demand_refill", config = "pc98", when = "after_build", replace = "userland/cmds/v86.c", old = "input.refill = room >= FM_FRAMES;", new = "input.refill = 0;", fail = "Ys steady PCM underrun" },
+ { id = "mask_ack_bits", config = "pc98", when = "after_build", replace = "userland/cmds/v86.c", old = "sndl_sync_write(chip, reg, ex->value)", new = "sndl_sync_write(chip, reg, reg == 0x27 ? ex->value & ~0x20u : ex->value)", fail = "guest-visible snapshot" },
+ { id = "omit_demand_refill", config = "pc98", when = "after_build", replace = "userland/cmds/v86.c", old = "fm->refill = fm->room >= FM_FRAMES;", new = "fm->refill = 0;", fail = "Ys steady PCM underrun" },
  { id = "drop_ram_pipeline", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_fm_shadow.inc", old = "fm->pipeline >>= 8;", new = "fm->pipeline = 0;", fail = "ISR status, pitch or ack" },
- { id = "exit_each_opn_byte", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_gp_emulate.inc", old = "if (v86_session.fm_batch)", new = "if (0)", fail = "Ys wall clock rate" },
+ { id = "exit_each_opn_byte", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_gp_emulate.inc", old = "if (v86_session.fm_batch)", new = "if (0)", fail = "individual OPN exits" },
  { id = "skip_pitch_write", config = "pc98", when = "after_build", replace = "userland/cmds/v86.c", old = "return sndl_sync_write(chip, reg, ex->value);", new = "return reg == 0 ? 0 : sndl_sync_write(chip, reg, ex->value);", fail = "OPNA pitch replay" }]
 
 [[check]]
@@ -3100,6 +3102,7 @@ expect = "原振を繰り越し、同標本の許可原因を合流する。固�
 limits = "実時間の実機と音声装置は対象外。処理時間は診断値"
 gates = ["push", "main"]
 mutations = [
+ { id = "ignore_masked_status_change", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "flags != s.clock.flags || irq != s.clock.irq", new = "irq != s.clock.irq", fail = "sample clock boundary" },
  { id = "lose_crystal_fraction", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/timer.rs", old = "self.remainder = (total % RATE) as u32;", new = "self.remainder = 0;", fail = "sample clock boundary" },
  { id = "deliver_held_irq", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let rising = !s.clock.irq;", new = "let rising = true;", fail = "sample clock boundary" },
  { id = "skip_eos_boundary", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let limit = adpcm::eos_limit(&s.audio.adpcm, limit);", new = "let limit = limit;", fail = "sample clock boundary" },

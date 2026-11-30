@@ -7,6 +7,8 @@ fn main() {
         let mut ram = [0; 262144];
         let mut state: OpnaState = core::mem::zeroed();
         assert_eq!(opna_init(&mut state, size_of::<OpnaState>() as u32, &mut ram, 262144), 0);
+        snapshot_changes(&mut state);
+        opna_reset(&mut state);
         timers(&mut state);
         status(&mut state);
         eos(&mut state);
@@ -228,4 +230,33 @@ unsafe fn csm_and_isr(s: &mut OpnaState) {
     let mut edge = 0;
     opna_render_span(s, pcm.as_mut_ptr(), 1, 1, 0, &mut edge);
     assert_eq!(edge, 7);
+}
+
+unsafe fn snapshot_changes(s: &mut OpnaState) {
+    let mut pcm = [0; 1024];
+    let mut edge = 0;
+    let mut changed = 0;
+    opna_render_span_guest(s, pcm.as_mut_ptr(), 1, 1, 0, &mut edge, &mut changed);
+    assert_eq!(changed, 0);
+    opna_sync_write(s, 0x29, 0); // A masked expiry still changes the status port.
+    opna_sync_write(s, 0x26, 255);
+    opna_sync_write(s, 0x27, 10);
+    opna_render_span_guest(s, pcm.as_mut_ptr(), 256, 1, 0, &mut edge, &mut changed);
+    assert_eq!((edge, changed), (0, 1));
+    opna_render_span_guest(s, pcm.as_mut_ptr(), 256, 1, 0, &mut edge, &mut changed);
+    assert_eq!((edge, changed), (0, 0));
+    opna_sync_write(s, 0x100, 0x80);
+    opna_sync_write(s, 0x108, 0x35);
+    s.audio.adpcm.phase = -1;
+    s.audio.adpcm.phase_delta = 8192;
+    opna_render_span_guest(s, pcm.as_mut_ptr(), 1, 1, 0, &mut edge, &mut changed);
+    assert_eq!((edge, changed, s.audio.adpcm.fifo_count), (0, 1, 0));
+    opna_sync_write(s, 0x100, 1);
+    prepare_eos(s, 3);
+    for _ in 0..5 {
+        let before = clock_snapshot(s);
+        opna_render_span_guest(s, pcm.as_mut_ptr(), 1, 2, 0, &mut edge, &mut changed);
+        assert_eq!(changed, u32::from(before != clock_snapshot(s)));
+        assert_eq!(edge, 0);
+    }
 }

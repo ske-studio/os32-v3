@@ -361,17 +361,37 @@ int sndl_sync_read(u32 handle, u32 reg, u32 status, u32 *value)
     return edge;
 }
 
-int sndl_clock_render(u32 handle, unsigned char *pcm, u32 room, u32 *samples, u32 *frames)
+static int clock_render(u32 handle, unsigned char *pcm, u32 room, u32 *samples, u32 *frames,
+                        u32 *changed)
 {
     FmVoice *v = clock_voice(handle);
     if (!v || !pcm || !room || room > 256 || !samples || !frames) return INVAL;
     unsigned edge;
-    unsigned used = opna_render_span(v->state, pcm, room * v->stride + v->phase,
-                                    v->stride, v->phase, &edge);
+    unsigned limit = room * v->stride + v->phase;
+    unsigned dirty;
+    unsigned used;
+    if (changed) {
+        used = opna_render_span_guest(v->state, pcm, limit, v->stride, v->phase, &edge, &dirty);
+        *changed = dirty;
+    } else {
+        used = opna_render_span(v->state, pcm, limit, v->stride, v->phase, &edge);
+    }
     *samples = used;
     *frames = (used + v->stride - 1 - v->phase) / v->stride;
     v->phase = (v->phase + used) % v->stride;
     return edge;
+}
+
+int sndl_clock_render(u32 handle, unsigned char *pcm, u32 room, u32 *samples, u32 *frames)
+{
+    return clock_render(handle, pcm, room, samples, frames, 0);
+}
+
+int sndl_clock_render_guest(u32 handle, unsigned char *pcm, u32 room, u32 *samples,
+                            u32 *frames, u32 *changed)
+{
+    if (!changed) return INVAL;
+    return clock_render(handle, pcm, room, samples, frames, changed);
 }
 
 int sndl_clock_submit(u32 handle, const unsigned char *pcm, u32 frames)

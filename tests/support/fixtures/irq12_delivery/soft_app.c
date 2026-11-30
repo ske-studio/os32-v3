@@ -9,6 +9,7 @@ static int rendered, submitted, offers, partial_end;
 static i32 yield(void) { return 0; }
 static int begin_rc, open_rc, exit_code, running, stream, ends, fallback, turns;
 static int close_rc;
+static unsigned room_calls;
 static int resets, fallback_reason = 1;
 static int device_count = 1, pcm_first, pcm_stops, pcm_open_rc;
 static u32 pcm_flags = SND2_DEV_READY;
@@ -52,6 +53,7 @@ static int begin(const V86_Begin *b, u32 *sid)
     if (begin_rc) return begin_rc;
     check(!running && !stream, "command restart");
     running = 1;
+    room_calls = 0;
     turns = 0;
     rendered = submitted = offers = 0;
     *sid = 11;
@@ -80,6 +82,7 @@ static int run(u32 sid, const void *input, void *buffer)
     } else if (turns == 4) {
         ex->reason = V86S_SLICE;
     } else if (turns == 5) {
+        check(!room_calls, "room queried inside PCM buffer");
         check(!in->reply_valid && in->irq_edge == 2 && !submitted, "buffer end expiry");
         *ex = (V86_Exit){.reason=V86S_IO, .port=0x188};
     } else if (turns == 6) {
@@ -122,7 +125,7 @@ int sndl_chip_open(const SNDL_ChipReq *r, u32 *id, SNDL_ChipGot *got)
     return 0;
 }
 int sndl_clock_begin(u32 chip, u32 *rate) { *rate = 44100; return 0; }
-int sndl_clock_room(u32 chip) { return submitted ? 0 : 256; }
+int sndl_clock_room(u32 chip) { ++room_calls; return submitted ? 0 : 256; }
 int sndl_sync_write(u32 chip, u32 reg, u32 value)
 {
     check(reg == 0x27 && value == 0xaf, "all mode bits");
@@ -139,8 +142,9 @@ int sndl_sync_read(u32 chip, u32 reg, u32 status, u32 *value)
     *value = 2;
     return 0;
 }
-int sndl_clock_render(u32 chip, u8 *pcm, u32 room, u32 *samples, u32 *frames)
+int sndl_clock_render_guest(u32 chip, u8 *pcm, u32 room, u32 *samples, u32 *frames, u32 *changed)
 {
+    *changed = 1;
     check(room == 256u - rendered, "PCM append position");
     *samples = *frames = rendered ? room : 73;
     for (u32 i = 0; i < *frames; ++i) pcm[4*i] = rendered++;
@@ -159,6 +163,7 @@ int sndl_clock_submit(u32 chip, const u8 *pcm, u32 frames)
 int sndl_frame_close(u32 chip, u32 how)
 {
     check(how == (exit_code == 1 ? SND2_CLOSE_DRAIN : SND2_CLOSE_ABORT), "close reason");
+    check(room_calls == (unsigned)(rendered == 256 && submitted == 256), "one room query per completed handoff");
     check(submitted == (how == SND2_CLOSE_DRAIN ? 256 : 37), "retained suffix on close");
     stream = 0;
     return close_rc;

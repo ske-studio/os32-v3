@@ -65,6 +65,7 @@ int __wrap_v86_pic_candidate(u32 *vector)
     return irq;
 }
 #ifdef CLOCK_GUEST
+const OS32_OpnaSnapshot *clock_bus_state(void) { return &v86_session.fm.chip; }
 #include "clock_vm.inc"
 #endif
 void v86_enter(const struct v86_context *ctx)

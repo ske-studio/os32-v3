@@ -226,3 +226,13 @@ int sndl_clock_snapshot(u32 handle, OS32_OpnaSnapshot *out)
     if (!table || header->nfunc <= SNDL_E_CLOCK_SNAPSHOT) return OS32_ERR_NOSYS;
     return ((int (*)(u32, OS32_OpnaSnapshot *))table[SNDL_E_CLOCK_SNAPSHOT])(handle, out);
 }
+
+int sndl_clock_render_guest(u32 handle, unsigned char *pcm, u32 room, u32 *samples,
+                            u32 *frames, u32 *changed)
+{
+    const u32 *table = sndl_table(kapi);
+    const OS32ShlibHeader *header = (const OS32ShlibHeader *)SNDL_BASE;
+    if (!table || header->nfunc <= SNDL_E_CLOCK_RENDER_GUEST) return OS32_ERR_NOSYS;
+    typedef int (*render_guest_fn)(u32, unsigned char *, u32, u32 *, u32 *, u32 *);
+    return ((render_guest_fn)table[SNDL_E_CLOCK_RENDER_GUEST])(handle, pcm, room, samples, frames, changed);
+}

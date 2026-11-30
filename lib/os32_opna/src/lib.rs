@@ -358,6 +358,7 @@ unsafe extern "C" fn opna_render_span(s: &mut OpnaState, out: *mut u8, limit: u3
 }
 
 // C layout in os32_opna_snapshot.h. Reading this has no register side effects.
+#[derive(PartialEq)]
 #[repr(C)]
 struct OpnaSnapshot {
     address: u32,
@@ -371,9 +372,8 @@ struct OpnaSnapshot {
     reserved: [u8; 2],
 }
 
-#[no_mangle]
-extern "C" fn opna_clock_snapshot(s: &OpnaState, out: &mut OpnaSnapshot) {
-    *out = OpnaSnapshot {
+fn clock_snapshot(s: &OpnaState) -> OpnaSnapshot {
+    OpnaSnapshot {
         address: s.audio.adpcm.address,
         fifo_count: s.audio.adpcm.fifo_count,
         flags: s.clock.flags,
@@ -383,5 +383,31 @@ extern "C" fn opna_clock_snapshot(s: &OpnaState, out: &mut OpnaSnapshot) {
         cpu_stream: s.audio.adpcm.cpu_stream,
         irq: u8::from(s.clock.irq),
         reserved: [0; 2],
-    };
+    }
+}
+
+#[no_mangle]
+extern "C" fn opna_clock_snapshot(s: &OpnaState, out: &mut OpnaSnapshot) {
+    *out = clock_snapshot(s);
+}
+
+// Between bus accesses only playback and the sample-clock timers can change
+// what a guest sees. Idle ADPCM needs no address, FIFO or status comparison.
+#[no_mangle]
+unsafe extern "C" fn opna_render_span_guest(
+    s: &mut OpnaState, out: *mut u8, limit: u32, stride: u32, phase: u32,
+    edge: &mut u32, changed: &mut u32,
+) -> u32 {
+    let flags = s.clock.flags;
+    let irq = s.clock.irq;
+    let a = &s.audio.adpcm;
+    let playback = (a.playing != 0).then(|| (a.address, a.fifo_count));
+    let used = opna_render_span(s, out, limit, stride, phase, edge);
+    // RAM playback advances the address; CPU streaming consumes FIFO bytes.
+    // Synthesis can change ADPCM status at EOS, which also stops playback.
+    // Pending status and the transfer mode change only on bus accesses.
+    let a = &s.audio.adpcm;
+    *changed = u32::from(flags != s.clock.flags || irq != s.clock.irq ||
+        playback.is_some_and(|cursor| a.playing == 0 || cursor != (a.address, a.fifo_count)));
+    used
 }

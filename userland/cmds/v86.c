@@ -170,6 +170,7 @@ enum { FM_FRAMES = 256 };
 struct boot_fm {
     u8 pcm[FM_FRAMES * 4], index[2];
     u32 filled, sent;
+    int room, refill, snapshot_due;
 };
 
 static int fm_io(struct boot_fm *fm, u32 chip, const V86_Exit *ex, u32 *value)
@@ -201,8 +202,13 @@ static int fm_io(struct boot_fm *fm, u32 chip, const V86_Exit *ex, u32 *value)
 
 static int fm_supply(struct boot_fm *fm, u32 chip)
 {
-    /* Take one demand snapshot per turn, after publishing any retained suffix. */
-    int room = -1;
+    /* Finish the current output buffer, then consume at most the space
+     * known at entry. The sink may free more space while we render. */
+    int remaining = fm->room > FM_FRAMES ? fm->room : FM_FRAMES;
+    /* At a buffer-end expiry the guest takes the IRQ before submission.
+     * The pending handoff then gives this turn a fresh demand value. */
+    if (fm->filled == FM_FRAMES) remaining = -1;
+    fm->refill = 0;
     for (;;) {
         if (fm->filled == FM_FRAMES) {
             int n = sndl_clock_submit(chip, fm->pcm + 4 * fm->sent,
@@ -211,19 +217,21 @@ static int fm_supply(struct boot_fm *fm, u32 chip)
             fm->sent += n;
             if (fm->sent < FM_FRAMES) return 0;
             fm->sent = fm->filled = 0;
-            if (room >= 0) room -= n;
+            fm->room = sndl_clock_room(chip);
+            if (fm->room < 0) return fm->room;
+            remaining = remaining < 0 ? fm->room : remaining - FM_FRAMES;
         }
-        if (room < 0) {
-            room = sndl_clock_room(chip);
-            if (room < 0) return room;
+        u32 limit = remaining < FM_FRAMES ? (u32)remaining : FM_FRAMES;
+        if (fm->filled >= limit) {
+            fm->refill = fm->room >= FM_FRAMES;
+            return 0;
         }
-        if (room <= (int)fm->filled) return 0;
-        u32 limit = room < FM_FRAMES ? (u32)room : FM_FRAMES;
-        u32 samples, frames;
-        int edge = sndl_clock_render(chip, fm->pcm + 4 * fm->filled,
-                                     limit - fm->filled, &samples, &frames);
+        u32 samples, frames, changed;
+        int edge = sndl_clock_render_guest(chip, fm->pcm + 4 * fm->filled,
+                                           limit - fm->filled, &samples, &frames, &changed);
         if (edge < 0) return edge;
         if (!samples || frames > limit - fm->filled) return OS32_ERR_IO;
+        if (changed) fm->snapshot_due = 1;
         fm->filled += frames;
         if (edge) return edge;
     }
@@ -265,14 +273,19 @@ static int run_guest(const char *path, const char *second, int *guest_reason)
     u32 rate;
     if (!rc) rc = boot_result("sndl_clock_begin", sndl_clock_begin(chip, &rate));
     int clocked = !rc;
-    struct boot_fm fm = {0};
+    struct boot_fm fm = {.snapshot_due = 1};
     V86_BatchIn input = {.run = {.size = sizeof(V86_RunIn)}};
     V86_RunIn *in = &input.run;
     V86_Exit ex = {0};
     while (!rc) {
         V86_Batch batch;
-        rc = boot_result("FM snapshot", sndl_clock_snapshot(chip, &input.chip));
-        if (rc) break;
+        if (fm.snapshot_due) {
+            rc = boot_result("FM snapshot", sndl_clock_snapshot(chip, &input.chip));
+            if (rc) break;
+            fm.snapshot_due = 0;
+        } else {
+            input.refill |= V86S_KEEP_CHIP;
+        }
         rc = boot_result("v86s_run", api->v86s_run_batch(sid, &input, &batch));
         if (rc) break;
         ex = batch.exit;
@@ -292,17 +305,13 @@ static int run_guest(const char *path, const char *second, int *guest_reason)
             break;
         }
         int result = 0;
-        if (in->reply_valid) result = fm_io(&fm, chip, &ex, &in->value);
-        else if (ex.reason == V86S_SLICE) result = fm_supply(&fm, chip);
+        if (in->reply_valid) {
+            result = fm_io(&fm, chip, &ex, &in->value);
+            fm.snapshot_due = 1;
+        } else if (ex.reason == V86S_SLICE) result = fm_supply(&fm, chip);
         if (result < 0) { rc = boot_result("FM sound", result); break; }
         in->irq_edge = result;
-        input.refill = 0;
-        if (!result && ex.reason == V86S_SLICE) {
-            /* The sink kept playing while the chip rendered the demand snapshot. */
-            int room = sndl_clock_room(chip);
-            if (room < 0) { rc = boot_result("FM room", room); break; }
-            input.refill = room >= FM_FRAMES;
-        }
+        input.refill = ex.reason == V86S_SLICE && fm.refill ? V86S_REFILL : 0;
     }
     int end_rc = api->v86s_end(sid);
     if (!rc) rc = boot_result("v86s_end", end_rc);
