@@ -1,0 +1,151 @@
+"""HDD installation design §3, §6 and final P1-1/P1-2. Exercise real installer
+entry points with disposable media, and the real management/backend with IDE I/O doubles.
+"""
+from pathlib import Path
+import json
+import struct
+import subprocess
+import sys
+import tempfile
+import zlib
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from tests.support.media import Failure, main
+from tools.mkpkg import build_pkg
+from tools.ops.kernel_includes import include_flags
+
+FIX = ROOT / "tests/support/fixtures/install_replace"
+CC = ["cc", "-m32", "-O1", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections"]
+COMMON = ["userland/system/inst_hdd.c", "userland/system/inst_disk.c",
+          "userland/shell/hdprep_plan.c", "sys/fs/ext2/ext2_layout.c"]
+
+
+def compile_exe(args):
+    subprocess.run(CC + list(args), cwd=ROOT, check=True)
+
+
+def user_flags(platform):
+    return ["-I.", "-Isdk/include/os32", "-Isys/platform/" + platform, "-Isys/include",
+            "-Isys/fs", "-Iuserland/system", "-Iuserland/lib", "-DOS32_FEATURE_IDE=1"]
+
+
+def program(folder, entry, platform):
+    obj = folder / (platform + entry + ".o")
+    compile_exe([*user_flags(platform), "-c", "userland/system/" + entry + ".c", "-o", obj])
+    subprocess.run(["objcopy", "--redefine-sym", "main=" + entry, obj], check=True)
+    return obj
+
+
+def pc98(folder):
+    exe = folder / "pc98"
+    compile_exe([*user_flags("pc98"), program(folder, "install", "pc98"),
+                 program(folder, "cdinst", "pc98"), "userland/lib/rt/pkg.c", FIX / "pc98.c",
+                 *COMMON, "sys/platform/pc98/install_target.c", "sys/platform/pc98/install_plan.c",
+                 "sys/platform/pc98/install_disk.c", "sys/fs/pc98pt.c", "-o", exe])
+    # Transcripts captured from 1e282a8213fa273b502fa4d97dd5bc2e172437e5 with
+    # this fixture. Each kprintf call carries its original terminal attribute.
+    transcripts = json.loads((FIX / "pc98.json").read_text())
+    original = bytes(510) + b"\x55\xaa" + bytes((40960-1)*512)
+    image = folder / "pc98.img"
+    for case, expected in transcripts.items():
+        result = subprocess.run(["qemu-i386", exe, case, image], capture_output=True, timeout=30)
+        if result.returncode != expected["exit"] or result.stdout.decode() != expected["output"]:
+            raise Failure(f"PC-98 install transcript or exit mismatch: {case}")
+        if case != "success" and image.read_bytes() != original:
+            raise Failure(f"PC-98 rejected installation changed image: {case}")
+
+    cd = folder / "cd0"
+    cell = cd / "fixture.bin"
+    cell.write_bytes(bytes(512))
+    (cd / "BOOT.PKG").write_bytes(build_pkg("BOOT", 1, [
+        ("/boot/boot_hdd.bin", cell), ("/boot/loader_hdd.bin", cell)], False, 94))
+    (cd / "MINIMAL.PKG").write_bytes(build_pkg("MINIMAL", 1, [
+        ("/boot/vmkernel.lz4", cell), ("/sys/shell.bin", cell)], False, 94))
+    for case in ("cancel", "erase", "io"):
+        for command in ("install", "cdinst"):
+            args = [command] if command == "cdinst" else []
+            result = subprocess.run(["qemu-i386", exe, case, image, *args], cwd=folder,
+                                    capture_output=True, text=True, timeout=30)
+            expected = "cannot read LBA 0/1" if case == "io" else "Target: hd0 (IDE drive 0"
+            if (result.returncode != int(case == "io") or expected not in result.stdout or
+                image.read_bytes() != original or ("Type ERASE:" in result.stdout) != (case == "erase")):
+                raise Failure(f"PC-98 {command} {case}: target, refusal or image mismatch")
+
+
+def pc98_wrapper(folder):
+    exe = folder / "wrapper"
+    compile_exe(["-fno-builtin", "-Itests/support/fixtures/input_policy", *include_flags(ROOT),
+                 "-I.", FIX / "nosys.c", "sys/kapi/kapi_generated.c",
+                 "sys/kern/kstring.c", "sys/kern/kstring_c.c", "-o", exe])
+    if subprocess.run(["qemu-i386", exe], timeout=30).returncode:
+        raise Failure("PC-98 replacement slot changed state or did not return NOSYS")
+
+
+def management(folder):
+    override = folder / "platform_install_management.h"
+    override.symlink_to(ROOT / "sys/platform/powermac/platform_install_management.h")
+    flags = ["-fno-builtin", "-DOS32_FEATURE_IDE=1", "-I" + str(folder),
+             "-Itests/support/fixtures/input_policy", *include_flags(ROOT),
+             "-Isys/platform/powermac", "-I."]
+    obj = folder / "management.o"
+    compile_exe([*flags, "-finstrument-functions", "-c", FIX / "management.c", "-o", obj])
+    exe = folder / "management"
+    compile_exe([*flags, obj, "sys/platform/powermac/install_backend.c", "sys/fs/ext2/ext2_layout.c",
+                 "sys/kern/kstring.c", "sys/kern/kstring_c.c", "-o", exe])
+    result = subprocess.run(["qemu-i386", exe], timeout=30)
+    if result.returncode:
+        raise Failure(f"COMMIT recovery mismatch: {result.returncode}")
+
+
+def powermac(folder):
+    exe = folder / "powermac"
+    compile_exe([*user_flags("powermac"), program(folder, "install", "powermac"),
+                 program(folder, "cdinst", "powermac"), FIX / "powermac.c", *COMMON,
+                 "sys/platform/powermac/install_target.c", "userland/lib/rt/pkg.c", "-o", exe])
+    cd = folder / "cd0"
+    cd.mkdir()
+    system = folder / "sys"
+    system.mkdir()
+    for name in ("shell.bin", "unicode.bin"):
+        (system / name).write_bytes(name.encode())
+    (cd / "FEP.DB").write_bytes(b"dictionary")
+    volume = bytearray(8 * 1024 * 1024)
+    volume[1024:1026] = volume[-1024:-1022] = b"BD"
+    offsets = struct.pack(">II", 4096, 8192)
+    crc = zlib.crc32(volume, zlib.crc32(offsets))
+    (cd / "BOOT.HFS").write_bytes(volume)
+    (cd / "PLAN.BIN").write_bytes(struct.pack(">III", 0x504d4231, len(volume), crc) + offsets)
+    (cd / "BOOT.PKG").write_bytes(build_pkg("BOOT", 1, [
+        ("/boot/boot.hfs", cd / "BOOT.HFS"), ("/boot/plan.bin", cd / "PLAN.BIN")], False, 94))
+    (cd / "MINIMAL.PKG").write_bytes(build_pkg("MINIMAL", 1, [
+        ("/sys/" + file.name, file) for file in sorted(system.iterdir())], False, 94))
+    for command in ("install", "cdinst"):
+        for medium, replies in (("foreign", ("cancel", "refuse", "approve")),
+                                ("residue", ("refuse", "approve")), ("blank", ("approve",)),
+                                ("io", ("refuse",))):
+            for reply in replies:
+                result = subprocess.run(["qemu-i386", exe, command, medium, reply], cwd=folder,
+                                        capture_output=True, text=True, timeout=60)
+                if result.returncode == 3:
+                    raise Failure(f"replacement confirmation skipped: rejected image changed ({command} {medium} {reply}) {result.stdout}")
+                if result.returncode:
+                    raise Failure(f"{command} {medium} {reply}: {result.returncode} {result.stdout}")
+                foreign = medium in ("foreign", "residue")
+                if ("Type ERASE:" in result.stdout) != (foreign and reply != "cancel"):
+                    raise Failure(f"{command} {medium} {reply}: unexpected erase prompt")
+                if foreign and "49216-sector disk" not in result.stdout:
+                    raise Failure(f"{command}: replacement capacity missing")
+
+
+def verify(config):
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        powermac(folder)
+        pc98(folder)
+        pc98_wrapper(folder)
+        management(folder)
+
+
+if __name__ == "__main__":
+    main(lambda config: None, verify)

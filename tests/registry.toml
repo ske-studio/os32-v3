@@ -458,15 +458,15 @@ mutations = [{ id = "skip_on_mode_check", config = "pc98", when = "after_build",
 
 [[check]]
 id = "ppc_ata_guest"
-ppc_seconds = { sh = 554 }
+ppc_seconds = { sh = 680 }
 spec = { path = "docs/design/tools/checks/tests_v2.md", section = "PowerMac の ATA ゲスト完了" }
 subsystem = "system"
 level = "L4"
-sources = ["make:all", "make:iso", "sys/platform/powermac/install_backend.c", "sys/fs/vfs.c", "sys/platform/powermac/partition_view.c", "sys/platform/powermac/root_boot.c", "sys/platform/powermac/platform_install_management.h", "sys/include/install_access.h", "sys/kern/dev/install_management.c", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_ata", "sys/dev/ata/ide_request.inc", "sys/dev/ata/ide_pio.inc", "sys/dev/ata/ide.c", "sys/platform/powermac/ide_boot.c", "sys/platform/powermac/ide_tree.c", "sys/platform/powermac/platform_ide_bus.h", "sys/dev/ide/device_ide.c", "sys/platform/powermac/ppc_kernel.c", "userland/shell/main.c"]
+sources = ["make:all", "make:iso", "sys/platform/powermac/install_backend.c", "sys/fs/vfs.c", "sys/platform/powermac/partition_view.c", "sys/platform/powermac/root_boot.c", "sys/platform/powermac/platform_install_management.h", "sys/include/install_access.h", "sys/include/install_medium.h", "sys/platform/powermac/install_apm.h", "sys/kern/dev/install_management.c", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_ata", "sys/dev/ata/ide_request.inc", "sys/dev/ata/ide_pio.inc", "sys/dev/ata/ide.c", "sys/platform/powermac/ide_boot.c", "sys/platform/powermac/ide_tree.c", "sys/platform/powermac/platform_ide_bus.h", "sys/dev/ide/device_ide.c", "sys/platform/powermac/ppc_kernel.c", "userland/shell/main.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["sh"] }
 needs = []
-expect = "読出し・媒体なし・予約書込み・未予約/長さ/owner 拒否時の書込数・RAW_ONLY 再試行・旧ビュー拒否・反復後のヒープ使用量・unit 1 の管理 mount・本人 ACTIVE の復旧 STALE→IO"
+expect = "読出し・媒体なし・予約書込み・未予約/長さ/owner 拒否時の書込数・RAW_ONLY 再試行・旧ビュー拒否・反復後のヒープ使用量・unit 1 の管理 mount・本人 ACTIVE の復旧 STALE→IO・置換 COMMIT 失敗3種と再導入"
 limits = "mac99 IDE 専用 raw"
 gates = ["push", "main"]
 mutations = [{ id = "ata_read_lba", config = "sh", when = "after_build", replace = "sys/dev/ata/ide_request.inc", old = "else rc = ide_read_one(drive, lba, dst);", new = "else rc = ide_read_one(drive, lba == 2047 ? 2046 : lba, dst);", fail = "read 2047 returned sector 2046" }, { id = "ata_write_count", config = "sh", when = "after_build", replace = "sys/dev/ata/ide.c", old = "return ide_request(unit, lba, count, 0, sectors);", new = "for (u32 i=0; i<count; ++i) { int rc=ide_request(unit,lba+i,1,0,(const u8 *)sectors+i*512); if (rc) return rc; } return 0;", fail = "correct payload used two write commands" },
@@ -3475,3 +3475,17 @@ mutations = [
  { id = "direct_cd", config = "powermac", when = "after_build", replace = "tests/system/ppc_fd_boot.py", old = 'BOOT_FILE = "LOADER.ELF"', new = 'BOOT_FILE = "PPCKERN.ELF"', fail = "missing CD loader to KBOOT ROOT" },
  { id = "no_reset", config = "powermac", when = "after_build", replace = "userland/shell/cmd_sys.c", old = "    g_api->sys_reboot();", new = "    /* acknowledge without resetting */", fail = "missing firmware restart" },
  { id = "short_claim", config = "powermac", when = "after_build", replace = "sys/platform/powermac/of_loader_elf.c", old = "cell a[4] = {p->va, p->memsz, 0}", new = "cell a[4] = {p->va, p->memsz - 1, 0}", fail = "claim length differs from LOAD" }]
+
+[[check]]
+id = "install_replace"
+spec = { path = "docs/KAPI_SPEC.md", section = "HDD の全体置換 (v94)" }
+subsystem = "fs"
+level = "L2"
+sources = ["userland/system/cdinst.c", "userland/system/install.c", "userland/system/inst_hdd.c", "userland/system/inst_hdd.h", "userland/system/inst_disk.c", "userland/shell/hdprep_plan.h", "userland/lib/rt/pkg.c", "sys/platform/pc98/install_target.c", "sys/platform/powermac/install_target.c", "sys/platform/powermac/platform_install_layout.h", "sys/platform/powermac/install_backend.c", "sys/kern/dev/install_management.c", "sys/include/install_medium.h", "sys/include/inst_target.h", "sys/include/hdprep_plan_contract.h", "sdk/kapi.json", "sys/kapi/kapi_generated.c", "tools/mkpkg.py", "tools/ops/kernel_includes.py", "tests/support/fixtures/install_replace", "tests/support/fixtures/input_policy/arch_io.h"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "両入口の置換確認と取消時の媒体全体、PC-98 の基点版の表示・終了値と非対応 wrapper、COMMIT 失敗時の即時復旧・再予約を照合"
+limits = "qemu-i386 で両機種のソースを実行する。IDE と VFS は模擬。PowerMac の製品起動は別段"
+gates = ["push", "main"]
+mutations = [{ id = "skip_replace_confirmation", config = "pc98", when = "after_build", replace = "userland/system/cdinst.c", old = "if (inst_hdd_ask_erase(api, &tgt) != 0)", new = "if (0)", fail = "replacement confirmation skipped: rejected image changed" }]

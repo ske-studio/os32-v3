@@ -5,6 +5,7 @@
 #include "io.h"
 #include "kmalloc.h"
 #include "kstring.h"
+#include "lib/crc32_core.inc"
 #include "vfs.h"
 
 struct original_sector {
@@ -21,6 +22,7 @@ struct reservation {
     struct original_sector *restored;
     u32 restored_count;
     u32 count, in_flight;
+    int replace;
     int table_dirty;
     u32 published_generation;
     u32 epoch;
@@ -71,9 +73,9 @@ static int plan_valid(const InstallPlanV1 *p)
     return p->map.start_lba == 1;
 }
 
-static int save_originals(struct reservation *r, const struct install_medium *m, u32 count)
+static int save_originals(struct reservation *r, const struct install_medium *m, u32 count, int replace)
 {
-    u32 i;
+    u32 i, crc = CRC32_INIT;
     if (count > r->plan.capacity || count > (u32)-1 / sizeof(*r->original))
         return OS32_ERR_INVAL;
     if (!count) return 0;
@@ -87,7 +89,9 @@ static int save_originals(struct reservation *r, const struct install_medium *m,
             return OS32_ERR_INVAL;
         rc = m->read(r->plan.raw_unit, s->lba, s->bytes);
         if (rc < 0) return rc;
+        if (replace) crc = crc32_core_update(crc, s->bytes, sizeof(s->bytes));
     }
+    if (replace && crc32_core_final(crc) != r->plan.original_table_crc) return OS32_ERR_STALE;
     r->count = count;
     return 0;
 }
@@ -99,7 +103,7 @@ static void release_originals(struct reservation *r)
     r->count = 0;
 }
 
-int install_begin(const InstallPlanV1 *plan, u32 *handle)
+static int begin(const InstallPlanV1 *plan, u32 *handle, int replace)
 {
     const struct install_medium *m = platform_install_medium();
     struct reservation *r;
@@ -126,7 +130,7 @@ int install_begin(const InstallPlanV1 *plan, u32 *handle)
         return OS32_ERR_FULL;
     }
     previous = r->plan;
-    retry = prior == RAW_ONLY && !memcmp(&previous, &copy, sizeof(copy));
+    retry = prior == RAW_ONLY && replace == r->replace && !memcmp(&previous, &copy, sizeof(copy));
     r->plan = copy;
     r->state = PREPARING;
     u32 next_handle = ++last_handle;
@@ -156,15 +160,15 @@ int install_begin(const InstallPlanV1 *plan, u32 *handle)
             }
         }
     }
-    if (!rc) rc = m->validate(&copy, retry, &count);
+    if (!rc) rc = m->validate(&copy, replace, retry, &count);
     if (!rc) rc = m->drain(copy.raw_unit);
     if (!rc && r->in_flight > r->dirty_count) rc = OS32_ERR_BUSY;
     if (!rc) rc = vfs_install_detach(copy.raw_unit);
     if (!rc && r->in_flight) rc = OS32_ERR_BUSY;
     if (!rc) rc = m->sync(copy.raw_unit);
     if (!rc) rc = vfs_install_precheck(copy.raw_unit);
-    if (!rc) rc = m->validate(&copy, retry, &count);
-    if (!rc) rc = save_originals(r, m, count);
+    if (!rc) rc = m->validate(&copy, replace, retry, &count);
+    if (!rc) rc = save_originals(r, m, count, replace);
     if (!r->owner) rc = OS32_ERR_STALE;
     if (rc) {
         release_originals(r);
@@ -186,6 +190,7 @@ int install_begin(const InstallPlanV1 *plan, u32 *handle)
     struct original_sector *old = r->restored;
     r->restored = 0;
     r->restored_count = 0;
+    r->replace = replace;
     r->identity = identity;
     r->handle = next_handle;
     r->epoch = next_handle;
@@ -195,6 +200,16 @@ int install_begin(const InstallPlanV1 *plan, u32 *handle)
     irq_restore(flags);
     if (old) kfree(old);
     return 0;
+}
+
+int install_begin(const InstallPlanV1 *plan, u32 *handle)
+{
+    return begin(plan, handle, 0);
+}
+
+int install_begin_replace(const InstallPlanV1 *plan, u32 *handle)
+{
+    return begin(plan, handle, 1);
 }
 
 static struct reservation *lookup(u32 handle)
@@ -347,7 +362,17 @@ int install_end(u32 handle, u32 outcome)
     if (!exec_disk_write_allowed() ||
         (outcome != OS32_INSTALL_END_COMMIT && outcome != OS32_INSTALL_END_ABORT))
         return OS32_ERR_INVAL;
-    if (outcome == OS32_INSTALL_END_COMMIT) return inspect(handle, 1);
+    if (outcome == OS32_INSTALL_END_COMMIT) {
+        int rc = inspect(handle, 1);
+        if (rc) {
+            struct reservation *live = lookup(handle);
+            if (live) {
+                int recovery = restore(live);
+                if (recovery) return recovery;
+            }
+        }
+        return rc;
+    }
     struct reservation *r = lookup(handle);
     return r ? restore(r) : OS32_ERR_STALE;
 }

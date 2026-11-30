@@ -77,6 +77,7 @@ int  inst_hdd_getkey(KernelAPI *api);
  * Enter)。2 つめの行末・NUL・ESC・字はそのまま返す */
 int  inst_hdd_getkey_after_key(KernelAPI *api);
 
+int inst_hdd_identify(KernelAPI *api);
 int  inst_hdd_check(KernelAPI *api, InstTarget *t);
 int  inst_hdd_check_media(KernelAPI *api, const InstTarget *t,
                           const u32 *asset_sizes, u32 kernel_len,

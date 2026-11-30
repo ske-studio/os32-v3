@@ -1202,6 +1202,8 @@ offset	KernelAPI.in2_wm_state	1312
 member_size	KernelAPI.in2_wm_state	4
 offset	KernelAPI.install_begin	1356
 member_size	KernelAPI.install_begin	4
+offset	KernelAPI.install_begin_replace	1412
+member_size	KernelAPI.install_begin_replace	4
 offset	KernelAPI.install_end	1364
 member_size	KernelAPI.install_end	4
 offset	KernelAPI.install_rescan	1360
@@ -1214,8 +1216,8 @@ offset	KernelAPI.io_policy_set	1184
 member_size	KernelAPI.io_policy_set	4
 offset	KernelAPI.io_pump	1196
 member_size	KernelAPI.io_pump	4
-offset	KernelAPI.kapi_reserved	1412
-member_size	KernelAPI.kapi_reserved	132
+offset	KernelAPI.kapi_reserved	1416
+member_size	KernelAPI.kapi_reserved	128
 offset	KernelAPI.kbd_diag	924
 member_size	KernelAPI.kbd_diag	4
 offset	KernelAPI.kbd_diag_log	960

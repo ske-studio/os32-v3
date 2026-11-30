@@ -562,7 +562,7 @@ int __cdecl main(int argc, char **argv, KernelAPI *api)
         return 1;
     }
 
-    if (platform_install_identify(api) != 0) goto end;
+    if (inst_hdd_identify(api) != 0) goto end;
 
     /* === Phase 0: 全検査 (承認前 = まだ何も書いていない) ===
      * 媒体の中身 → FD の列挙 → hd0 (幾何・区画表のモード・マウント。表が
@@ -676,9 +676,13 @@ int __cdecl main(int argc, char **argv, KernelAPI *api)
         }
     }
 
-    if (PLATFORM_BOOT_AFTER_FILES &&
-        platform_install_directory_boot(api, &tgt, &sizes[MEDIA_BOOT], file_buf, FILE_BUF_SIZE) != 0)
-        goto end;
+    if (PLATFORM_BOOT_AFTER_FILES) {
+        ret = platform_install_directory_boot(api, &tgt, &sizes[MEDIA_BOOT], file_buf, FILE_BUF_SIZE);
+        if (ret) {
+            inst_hdd_incomplete(api, "boot partition verification failed", ret);
+            goto end;
+        }
+    }
 
     /* ファイルシステム同期 */
     api->kprintf(ATTR_CYAN, "%s", "  Syncing filesystem...\n");

@@ -16,9 +16,6 @@
 
 /* 置き場の既定と上限 (ext2 32 グループ = 256MiB、F11)。2GB は別票。 */
 #define HDPREP_DEFAULT_MB       256UL
-#define HDPREP_MAX_MB           256UL
-#define HDPREP_MIN_MB           8UL
-#define HDPREP_SECTORS_PER_MB   2048UL     /* 1MiB / 512B */
 /* ブート予約の下限 (IPL + 区画表 + ローダ + 余白。インストーラの
  * HDD_PARTITION_LBA と同じ 1632 = 8/17 の 12 シリンダ)。区画はここ以上の
  * 最初の BIOS シリンダ境界から (8/17 なら 1632、16/63 なら 2016)。 */

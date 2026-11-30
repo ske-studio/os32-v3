@@ -136,11 +136,11 @@ int inst_hdd_ask_erase(KernelAPI *api, const InstTarget *t)
     static char line[INST_LINE_MAX];
 
     if (!t->erase_needed) return 0;
-    api->kprintf(ATTR_YELLOW, "%s",
-                 "  hd0's whole partition table (LBA 0 and 1) will be erased first.\n"
+    api->kprintf(ATTR_YELLOW,
+                 "%s"
                  "  EVERYTHING ON hd0 WILL BE LOST, including the partitions of other\n"
                  "  systems. Type ERASE (capital letters) and press Enter to erase it.\n"
-                 "  Anything else leaves hd0 as it is.\n");
+                 "  Anything else leaves hd0 as it is.\n", t->erase_description);
     api->kprintf(ATTR_YELLOW, "%s", "Erase hd0's partition table? Type ERASE: ");
     /* y/N は 1 字で決まるので、y の後に打った Enter (端末が y と一緒に送る
      * CR / LF / CRLF) がまだ残っている。それを ERASE の空行と読むと、
@@ -157,6 +157,11 @@ int inst_hdd_ask_erase(KernelAPI *api, const InstTarget *t)
         return t->erase_code;
     }
     return 0;
+}
+
+int inst_hdd_identify(KernelAPI *api)
+{
+    return platform_install_identify(api);
 }
 
 int inst_hdd_check(KernelAPI *api, InstTarget *t)

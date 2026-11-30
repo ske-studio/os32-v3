@@ -362,7 +362,6 @@ static void boot_img_free(BootImg *b)
 {
 #ifdef PLATFORM_INSTALL_RELEASE_ASSETS
     PLATFORM_INSTALL_RELEASE_ASSETS(api);
-    PLATFORM_HDPREP_FINISH(api, 0);
 #endif
     if (b->data) api->mem_free(b->data);
     b->data = 0;
