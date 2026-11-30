@@ -36,7 +36,7 @@ shm_free_owned snd2_chip_reclaim snd2_reclaim vfs_close vfs_close_owned vfs_open
 """.split())
 
 
-def run(config, folder):
+def run(config, folder, diagnostic=False):
     ppc = config == "link-sh"
     prefix = "powerpc" if ppc else "i386"
     cross = os.environ["PPC_CROSS_DIR" if ppc else "CROSS_DIR"]
@@ -49,6 +49,8 @@ def run(config, folder):
     flags = ["-I" + str(fixture), "-I.", "-ffunction-sections", "-fdata-sections",
              "-ffreestanding", "-fno-pie", "-fno-builtin", "-std=gnu11", "-O1", "-D__cdecl="]
     flags.extend(arg for arg in recipe if arg.startswith(("-I", "-D")))
+    if diagnostic:
+        flags.append("-DWORK_TIME_DIAG")
     if ppc:
         flags.extend(["-msdata=none", "-msoft-float"])
 

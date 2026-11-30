@@ -294,9 +294,14 @@ $(KB_INPUT_MEASURE_OBJ): $(KB_OUT)/config/input-measure.flags
 ifeq ($(INPUT_MEASURE_DIAG_BUILD),1)
 $(KB_INPUT_MEASURE_OBJ): private KB_FLAGS += -DINPUT_MEASURE_DIAG
 endif
+KB_WORK_TIME_OBJ := $(addprefix $(KB_OUT)/,sys/kern/io_work.o sys/kern/io_kapi.o sys/kern/exec/exec.o sys/kern/time/ktime.o)
+$(KB_WORK_TIME_OBJ): $(KB_OUT)/config/input-measure.flags
+ifeq ($(INPUT_MEASURE_DIAG_BUILD)-$(FEATURE_KDEBUG),1-1)
+$(KB_WORK_TIME_OBJ): private KB_FLAGS += -DWORK_TIME_DIAG
+endif
 $(KB_OUT)/config/input-measure.flags: ppc-layout-force
 	@mkdir -p $(@D)
-	@echo '$(filter 1,$(INPUT_MEASURE_DIAG_BUILD))' > $@.tmp
+	@echo '$(filter 1,$(INPUT_MEASURE_DIAG_BUILD)) $(FEATURE_KDEBUG)' > $@.tmp
 	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv $@.tmp $@; fi
 $(KB_OUT)/config/shell-layout.flags: ppc-layout-force
 	@mkdir -p $(@D)

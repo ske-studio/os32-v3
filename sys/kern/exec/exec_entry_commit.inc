@@ -1,7 +1,11 @@
 /* All image, argv and arch preparation has succeeded. Failure here still
  * belongs to the pre-commit rollback path in exec_launch. */
 static int exec_enter_prepared(AppSlot *ctx, int id, int launcher_id, int gui,
-                               u32 context, u32 text_sz, volatile u32 *io_parent_depth)
+                               u32 context, u32 text_sz
+#ifdef WORK_TIME_DIAG
+                               , volatile u32 *io_parent_depth
+#endif
+                               )
 {
     int is_shell = id == APP_ID_SHELL;
     u32 parent = is_shell ? 0 : (u32)launcher_id;
@@ -25,7 +29,9 @@ static int exec_enter_prepared(AppSlot *ctx, int id, int launcher_id, int gui,
         irq = irq_save();
         shell_service_publish(ctx->load_addr, text_sz);
     } else {
+#ifdef WORK_TIME_DIAG
         *io_parent_depth = io_syscall_suspend(launcher_id); /* IO_SYSCALL_CHILD */
+#endif
         appslot_start_commit(id, gui, ctx->pages);
         if (ctx->cpl3) exec_owner_diag(ctx, 0, 0, 0);
         /* 暴走判定の起点 (票 T9 §12 S6)。 */

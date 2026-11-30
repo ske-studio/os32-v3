@@ -326,7 +326,9 @@ static int exec_launch(const char *cmdline, int gui_arg, int line_edit)
 
     /* ======== setjmp — この ID の呼び出し元へ帰る点 ======== */
     volatile int fp_depth = exec_nest_level;
+#ifdef WORK_TIME_DIAG
     volatile u32 io_parent_depth = 0;
+#endif
     volatile Ring3CallContext caller_context;
     ring3_context_save(&caller_context);
     if (exec_setjmp(ctx->jmpbuf) != 0) {
@@ -343,7 +345,9 @@ static int exec_launch(const char *cmdline, int gui_arg, int line_edit)
         arch_fp_restore(&fp_parent[fp_depth]);
         ring3_context_restore(&caller_context);
         _enable();
+#ifdef WORK_TIME_DIAG
         io_syscall_resume(launcher_id, io_parent_depth); /* IO_SYSCALL_PARENT */
+#endif
         /* 畳み (終了 / fault / CTRL+STOP) も park も、戻す作業は
          * exec_exit / exec_pending_finish / exec_park で済んでいる。 */
         if (g_longjmp_reason == EXEC_LJ_PARK) {
@@ -392,7 +396,11 @@ static int exec_launch(const char *cmdline, int gui_arg, int line_edit)
         u32 context = initial_gui ? INPUT_CONTEXT_GUI :
                       is_shell && line_edit ? INPUT_CONTEXT_LINE_EDIT : INPUT_CONTEXT_RUNNING;
         int rc = exec_enter_prepared(ctx, id, launcher_id, gui, context,
-                                     text_sz, &io_parent_depth);
+                                     text_sz
+#ifdef WORK_TIME_DIAG
+                                     , &io_parent_depth
+#endif
+                                     );
         if (rc) return exec_launch_abort(launcher_id, id, rc);
         /* CPL=0 プログラムから普通に戻ってきた = 正常終了 (§1 事実 15)。 */
         exec_exit(EXEC_SUCCESS, EXEC_KIND_EXITED);
