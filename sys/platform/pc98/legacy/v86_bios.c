@@ -10,6 +10,7 @@
 #include "v86_mem.h"
 #include "../../../kern/mm/paging.h"
 #include "vfs.h"
+#include "io.h"
 
 static u32 bios_calls = 0;
 static u32 bios_last_vec = 0;
@@ -23,7 +24,7 @@ static int disk_attached = 0;
 struct v86_drive {
     int in_use;
     u8  daua;
-    i8  slot;
+    u8 read_irq;
 };
 static struct v86_drive v86_drives[V86_DRIVE_MAX];
 static u8 v86_boot_daua_v = V86_DAUA_FDD;
@@ -172,7 +173,7 @@ u32 v86_bios_boot_daua(void) { return v86_boot_daua_v; }
 /* イメージをスロットにアタッチし、ドライブ表に登録する。
  * DA/UA の種別ニブルは loop_dev の HDD 判定から、ユニット番号は
  * 「同種の既登録ドライブの数」から決める (2 台目の FDD は 0x91)。 */
-static int drive_register(const char *path, int slot, int idx)
+static int drive_register(const char *path, int slot)
 {
     u8 type, unit;
     int i;
@@ -187,9 +188,14 @@ static int drive_register(const char *path, int slot, int idx)
             unit++;
         }
     }
-    v86_drives[idx].in_use = 1;
-    v86_drives[idx].daua   = (u8)(type | unit);
-    v86_drives[idx].slot   = (i8)slot;
+    v86_drives[slot].in_use = 1;
+    v86_drives[slot].daua   = (u8)(type | unit);
+    /* st_dev is mount type/unit plus one (zero means unknown). Keep the
+     * existing interrupt context for local disk, RAM and HostDrv reads. */
+    u32 dev = vfs_path_dev(path);
+    u32 backing = VFS_MOUNT_DEV_TYPE(dev - 1);
+    v86_drives[slot].read_irq = backing != VFS_DEV_HD &&
+        backing != VFS_DEV_HOSTDRV && backing != VFS_DEV_RAM;
     return 0;
 }
 
@@ -202,7 +208,7 @@ int v86_bios_attach_disk(const char *path)
     if (path == (const char *)0) {
         return 0;               /* ディスク無しで動かす */
     }
-    if (drive_register(path, V86_DISK_SLOT, 0) != 0) {
+    if (drive_register(path, V86_DISK_SLOT) != 0) {
         return -1;
     }
     v86_boot_daua_v = v86_drives[0].daua;
@@ -218,7 +224,7 @@ int v86_bios_attach_second(const char *path)
     if (v86_drives[1].in_use) {
         return -1;
     }
-    return drive_register(path, V86_DISK_SLOT_2ND, 1);
+    return drive_register(path, V86_DISK_SLOT_2ND);
 }
 
 void v86_bios_detach_disk(void)
@@ -226,10 +232,10 @@ void v86_bios_detach_disk(void)
     int i;
     for (i = 0; i < V86_DRIVE_MAX; i++) {
         if (v86_drives[i].in_use) {
-            loop_dev_detach(v86_drives[i].slot);
+            loop_dev_detach(i);
             v86_drives[i].in_use = 0;
             v86_drives[i].daua = 0;
-            v86_drives[i].slot = -1;
+            v86_drives[i].read_irq = 0;
         }
     }
     disk_attached = 0;
@@ -415,7 +421,7 @@ static int daua_to_slot(u32 al)
     }
     for (i = 0; i < V86_DRIVE_MAX; i++) {
         if (v86_drives[i].in_use && v86_drives[i].daua == (u8)(t | unit)) {
-            return v86_drives[i].slot;
+            return i;
         }
     }
     return -1;

@@ -237,6 +237,19 @@ static void bios_fdd_int1b(u32 *frame)
     }
     cur_fdd_slot = (slot >= 0) ? slot : V86_DISK_SLOT;
 
+    /* LAN-backed images need host IRQ delivery during synchronous reads.
+     * Nested IRQs have a ring-0 frame (VM clear). The guest frame and its
+     * virtual IF remain owned by the outer #GP until IRET. */
+    int d88_io = v86_drives[cur_fdd_slot].read_irq &&
+                 (cmd == V86_DISK_READ || cmd == V86_DISK_READ_DIAG ||
+                  cmd == V86_DISK_VERIFY || cmd == V86_DISK_READID) &&
+                 loop_dev_get_format(cur_fdd_slot) == LOOP_FMT_D88;
+    u32 flags = 0;
+    if (d88_io) {
+        flags = irq_save();
+        _enable();
+    }
+
     switch (cmd) {
     case V86_DISK_SENSE:
         disk_sense(frame);
@@ -302,6 +315,7 @@ static void bios_fdd_int1b(u32 *frame)
         break;
     }
 
+    if (d88_io) irq_restore(flags);
     disklog(log_in, phys_in, xfer_done,
             (v86_disk_fail_n != fails_before) ? v86_disk_fail_why
           : ((frame[V86F_EFLAGS] & 1UL) ? V86_DISKLOG_CF_ERROR : 0U));

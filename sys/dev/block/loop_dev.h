@@ -65,6 +65,16 @@ u32 loop_dev_seek_d88(int slot,
                       u8 id_c, u8 id_h, u8 id_r,
                       u32 *out_data_len, u16 *out_spt);
 
+/* One BIOS request selects one logical C/H on a physical track. */
+#define D88_SECT_HDR_SIZE 16
+typedef struct {
+    u32 offset[256]; /* R is one byte. First nonempty physical match wins. */
+    u16 length[256];
+    u16 spt;
+} D88TrackIndex;
+int loop_dev_index_d88(int slot, u8 cyl, u8 head, u8 id_c, u8 id_h,
+                       u8 first_r, unsigned sectors, D88TrackIndex *index);
+
 /* D88 専用: 物理トラック上の index 番目のセクタ ID を返す (READ ID 用)
  *
  * ヘッドの下を通る順に並んだセクタ ID を 1 つずつ取り出す。

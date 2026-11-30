@@ -144,6 +144,12 @@
       "irq": true
     },
     {
+      "symbol": "loop_dev_index_d88",
+      "source": "sys/dev/block/loop_dev.h",
+      "context": "normal,exception",
+      "irq": true
+    },
+    {
       "symbol": "loop_dev_seek_d88",
       "source": "sys/dev/block/loop_dev.h",
       "context": "normal,exception",
@@ -166,6 +172,12 @@
       "source": "sys/include/loop_contract.h",
       "context": "normal,exception",
       "irq": true
+    },
+    {
+      "symbol": "vfs_path_dev",
+      "source": "sys/fs/vfs.h",
+      "context": "normal",
+      "irq": false
     },
     {
       "symbol": "vfs_read_fd",

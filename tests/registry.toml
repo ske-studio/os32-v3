@@ -3105,3 +3105,20 @@ mutations = [
  { id = "skip_eos_boundary", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let limit = adpcm::eos_limit(&s.audio.adpcm, limit);", new = "let limit = limit;", fail = "sample clock boundary" },
  { id = "collapse_csm", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/timer.rs", old = "if self.control & 0x80 != 0 { a }", new = "if self.control & 0x80 != 0 { a.min(1) }", fail = "sample clock boundary" },
  { id = "change_clock_pcm", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "write_pcm::<2>(&samples[2 * phase as usize..], out);", new = "write_pcm::<2>(&samples[2 * phase as usize..], out); *out ^= 1;", fail = "injected PCM differs" }]
+
+[[check]]
+id = "d88_bios_read"
+spec = { path = "docs/design/kernel/v86/v86.md", section = "D88 の INT 1Bh 読み取り" }
+subsystem = "fs"
+level = "L2"
+sources = ["sys/dev/block", "sys/platform/pc98/legacy", "sys/kern/kstring_c.c", "tests/support/fixtures/d88_bios", "tests/support/fm_control.py", "tests/support/fixtures/fm_control/check.h", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "割り込みを要する D88 の BIOS READ・READ ID、物理と論理のずれ、重複、端数、連続読みの要求数を観測"
+limits = "VFS と割り込み許可は模型。実機の LAN と Ys の起動は PM の受入"
+gates = ["push", "main"]
+mutations = [
+ { id = "closed_irq", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_bios_fdd_command.inc", old = "        _enable();", new = "        (void)flags;", fail = "IRQ-backed BIOS read" },
+ { id = "sector_reads", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_bios_fdd_read.inc", old = "int multi = is_d88 && count > seclen;", new = "int multi = 0;", fail = "one header pass and two data runs" },
+]
