@@ -3476,3 +3476,21 @@ mutations = [
  { id = "direct_cd", config = "powermac", when = "after_build", replace = "tests/system/ppc_fd_boot.py", old = 'BOOT_FILE = "LOADER.ELF"', new = 'BOOT_FILE = "PPCKERN.ELF"', fail = "missing CD loader to KBOOT ROOT" },
  { id = "no_reset", config = "powermac", when = "after_build", replace = "userland/shell/cmd_sys.c", old = "    g_api->sys_reboot();", new = "    /* acknowledge without resetting */", fail = "missing firmware restart" },
  { id = "short_claim", config = "powermac", when = "after_build", replace = "sys/platform/powermac/of_loader_elf.c", old = "cell a[4] = {p->va, p->memsz, 0}", new = "cell a[4] = {p->va, p->memsz - 1, 0}", fail = "claim length differs from LOAD" }]
+
+[[check]]
+id = "ppc_of_console"
+ppc_seconds = { core = 40 }
+spec = { path = "docs/design/tools/of_console.md", section = "6. QEMU と登録 CI" }
+subsystem = "system"
+level = "L4"
+sources = ["tools/of_console/server.py", "tools/of_console/session.py", "tools/of_console/journal.py", "tools/of_console/policy.py", "tools/of_console/telnet.py", "tools/of_console/uart.py", "tests/support/ppc_vm.py"]
+environment = "qemu-ppc"
+arch = { ppc = ["core"] }
+needs = []
+expect = "拒否は送信ゼロ、同じ要求は一度だけ。mac99 の OF で printenv と pwd の応答を分離し再接続する"
+limits = "偽後端と mac99 OpenBIOS UART0、全体60秒。G4 実機は別途確認"
+gates = ["push", "main"]
+mutations = [
+ { id = "skip_nvram", config = "core", when = "after_build", replace = "tools/of_console/policy.py", old = "if word in NVRAM:", new = "if False:", fail = "missing nvram refusal" },
+ { id = "empty_ref", config = "core", when = "after_build", replace = "tools/of_console/policy.py", old = "or not approval_ref.strip()", new = "or False", fail = "missing approval refusal" },
+ { id = "early_ready", config = "core", when = "after_build", replace = "tools/of_console/session.py", old = 'self.prompt_end = re.compile(prompt + rb"\Z")', new = 'self.prompt_end = re.compile(rb"(?s).\Z")', fail = "early ready" }]

@@ -153,6 +153,7 @@
 - [tools/host_agent.md](tools/host_agent.md)
 - [tools/mkd88.md](tools/mkd88.md)
 - [tools/nhd_deploy.md](tools/nhd_deploy.md)
+- [tools/of_console.md](tools/of_console.md)
 - [userland/gshell/src/input.md](userland/gshell/src/input.md)
 - [userland/lib/gfx/libos32gfx_core.md](userland/lib/gfx/libos32gfx_core.md)
 - [userland/lib/host/host_call.md](userland/lib/host/host_call.md)
