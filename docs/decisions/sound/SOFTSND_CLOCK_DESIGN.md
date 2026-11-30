@@ -52,7 +52,7 @@ IRQ12 の配送には現行の v86_deliver_pending、ゲスト IF、PIC の mask
 | 取り込み | 操作と期待 |
 |---|---|
 | 第一・合成 | sampl1～3 の固定位置の書込みを一標本参照と区間合成に与え、44.1/22.05 kHz の左右 PCM 全 byte を比較する。奇数長の分割、間引き、release、ADPCM 終端を含める。公開 stub からまとめ転送と逐 byte の結果・拒否を比較する。 |
-| 第一・時計 | 余りの出る長い列、分周変更、初回 LOAD、再装填、同値 LOAD と上記 CSM 四列を照合する。別標本の EOS→ack→B、B→ack→EOS は各二立上り。同じ標本の A/B/EOS は全 flag が見えて一立上り。先行原因を残した時も一立上り。 |
+| 第一・時計 | 余りの出る長い列、分周変更、初回 LOAD、再装填、同値 LOAD を照合する (CSM は今の apply_csm の既存の検査のまま)。別標本の EOS→ack→B、B→ack→EOS は各二立上り。同じ標本の A/B/EOS は全 flag が見えて一立上り。先行原因を残した時も一立上り。 |
 | 第一・提出 | 全量・部分・ゼロ受理で正常 DRAIN の出力を一致させる。初回 start、FULL 中の中断、DRAIN 中の故障、強制終了後の再 open と残音を確認する。 |
 | 第一・MUCOM | PC-98 で mucom play file.muc、compile file.muc -o file.mub、play file.mub を通す。ver1.2 bin_music の初期化・一拍・loop・停止の順序と比較する。同じ拍数の処理時間と、自然再生での曲長・欠音を別々に記録する。時間の進まない曲を CTRL+STOP で止めて同曲を再度開く。移行前の V86 の既存 FM 試験も通す。取り込み後、同じ曲をユーザーが聴き比べる。 |
 | 第二・V86 | PC-98 の v86 -b、FM 無し・WSS 有りで、無 I/O ループと status ポーリングの双方から B ISR に入り、音程変更・ack・両 EOI・復帰を確認する。mask 解除、異なる原因が線を保持する場合、連続 OUT、REP 途中の中断、再 open を通す。物理 FM 構成でも既存の直接経路を確認する。 |
