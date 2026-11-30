@@ -150,8 +150,9 @@ def exercise(cpu, machine, host_iso, loads):
                     content = run("cat /cd0/marker.txt", "cat")
                     if content != MARKER:
                         raise Failure(f"{cpu} host CD content mismatch: received {content!r}")
-                    copy = run("cp /cd0/big.bin /host/out/big.bin", "cp")
                     target = directory / "out" / "big.bin"
+                    target.unlink(missing_ok=True)
+                    copy = run("cp /cd0/big.bin /host/out/big.bin", "cp")
                     if not target.exists():
                         raise Failure(f"{cpu} cp left no host file: cp={copy!r} "
                                       f"ls={run('ls /host/out', 'ls-out')!r} host={sorted(os.listdir(directory / 'out'))}")
