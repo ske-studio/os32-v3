@@ -76,26 +76,7 @@ int opna_render(void *state, unsigned char *out, unsigned frames)
     out[3] = elapsed;
     return 0;
 }
-unsigned opna_render_span(void *state, unsigned char *out, unsigned limit,
-                          unsigned stride, unsigned phase, unsigned *rem)
-{
-    /* Odd-length intervals exercise the caller's half-rate cursor. */
-    unsigned n = limit < 7 ? limit : 7;
-    for (unsigned i = 0; i < n; ++i) {
-        unsigned char discarded[4];
-        unsigned irq;
-        if ((i + phase) % stride == 0) {
-            opna_render(state, out, 1);
-            out += 4;
-        } else {
-            opna_render(state, discarded, 1);
-        }
-        *rem += 1000000;
-        opna_count(state, *rem / 44100, &irq);
-        *rem %= 44100;
-    }
-    return n;
-}
+
 static int position(u32 id, SND2_Pos *pos)
 {
     ++positions;

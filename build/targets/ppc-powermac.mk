@@ -33,7 +33,14 @@ ifeq ($(PPC_C_GUI),1)
 $(KB_OUT)/sys/platform/powermac/shell_loop_ops.o: private KB_TU_FLAGS += -DOS32_C_GUI=1
 KB_GUI_BINS ?= $(KB_SH_OUT)/gshell.bin
 endif
-ROOT_BINS = $(strip $(KB_ROOT_BINS) $(KB_GUI_BINS))
+ifeq ($(IMAGE),powermac)
+KB_MUCOM_BIN := $(KB_SH_OUT)/mucom-build/mucom.bin
+KB_MUCOM_FILES := $(addprefix lib/mucom88/,sampl1.muc sampl2.muc sampl3.muc voice.dat mucompcm.bin)
+KB_MUCOM_NOTICES := LICENSES/mucom88/license.txt LICENSES/mucom88/readme.txt
+# The product root uses ISO 9660 level 1 (8.3 names).
+KB_MUCOM_PORT_NOTICE := lib/mucom88/README.OS32
+endif
+ROOT_BINS = $(strip $(KB_ROOT_BINS) $(KB_GUI_BINS) $(KB_MUCOM_BIN))
 KB_INSTALLERS := $(if $(filter 1,$(FEATURE_IDE)),$(addprefix $(KB_SH_OUT)/,install.bin cdinst.bin))
 KB_ROOT_SHELL = $(KB_SH_OUT)/shell.bin
 ROOT_OBJCOPY := $(KB_OBJCOPY)
@@ -50,9 +57,9 @@ KB_ROOT_FEP := $(if $(KB_EXEC),$(KB_OUT)/fep/fep.mod)
 KB_ROOT_TEMPLATE := $(ROOT_MANIFEST)
 ifneq ($(filter-out build/out/ppc-user/link-sh,$(KB_SH_OUT))$(KB_ROOT_DIAG)$(KB_ROOT_FEP)$(KB_INSTALLERS)$(PPC_SYSTEM_CFG),)
 override ROOT_MANIFEST := $(KB_OUT)/root-manifest.json
-$(ROOT_MANIFEST): $(KB_ROOT_TEMPLATE) $(PPC_SYSTEM_CFG) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_ROOT_DIAG) $(KB_ROOT_FEP) $(KB_OUT)/root-shell.config build/targets/ppc-powermac.mk
+$(ROOT_MANIFEST): $(KB_ROOT_TEMPLATE) $(KB_MUCOM_FILES) $(KB_MUCOM_NOTICES) $(KB_MUCOM_PORT_NOTICE) $(PPC_SYSTEM_CFG) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_ROOT_DIAG) $(KB_ROOT_FEP) $(KB_OUT)/root-shell.config build/targets/ppc-powermac.mk
 	@mkdir -p $(@D)
-	python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["/sys/shell.bin"]=sys.argv[2]; d.update({"/boot/kdebug.bin":sys.argv[3]} if sys.argv[3] else {}); d.update({"/etc/system.cfg":sys.argv[4]} if sys.argv[4] else {}); d.update({"/boot/fep.mod":sys.argv[5]} if sys.argv[5] else {}); d.update({"/sbin/"+p.rsplit("/",1)[-1]:p for p in sys.argv[6:]}); print(json.dumps(d))' "$<" "$(KB_ROOT_SHELL)" "$(KB_ROOT_DIAG)" "$(PPC_SYSTEM_CFG)" "$(KB_ROOT_FEP)" $(KB_INSTALLERS) > $@.tmp
+	python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["/sys/shell.bin"]=sys.argv[2]; d.update({"/boot/kdebug.bin":sys.argv[3]} if sys.argv[3] else {}); d.update({"/etc/system.cfg":sys.argv[4]} if sys.argv[4] else {}); d.update({"/boot/fep.mod":sys.argv[5]} if sys.argv[5] else {}); d.update({"/sbin/"+p.rsplit("/",1)[-1]:p for p in sys.argv[9:]}); d.update({"/sys/share/mucom88/"+p.rsplit("/",1)[-1]:p for p in sys.argv[6].split()}); d.update({"/sys/licenses/mucom88/"+p.rsplit("/",1)[-1]:p for p in sys.argv[7].split()}); d.update({"/sys/licenses/mucom88/os32.txt":sys.argv[8]} if sys.argv[8] else {}); print(json.dumps(d))' "$<" "$(KB_ROOT_SHELL)" "$(KB_ROOT_DIAG)" "$(PPC_SYSTEM_CFG)" "$(KB_ROOT_FEP)" "$(KB_MUCOM_FILES)" "$(KB_MUCOM_NOTICES)" "$(KB_MUCOM_PORT_NOTICE)" $(KB_INSTALLERS) > $@.tmp
 	mv $@.tmp $@
 endif
 

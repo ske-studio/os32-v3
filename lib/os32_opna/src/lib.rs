@@ -61,6 +61,7 @@ unsafe extern "C" fn opna_reset(s: *mut OpnaState) -> i32 {
     let s = &mut *s;
     s.audio.reset(&mut *s.audio.adpcm.ram.cast::<Ram>());
     s.timer.reset();
+    s.clock = Default::default();
     0
 }
 
@@ -245,10 +246,9 @@ unsafe extern "C" fn opna_render(s: *mut OpnaState, out: *mut u8, frames: u32) -
     0
 }
 
-/// Render the longest prefix with a stable FM active mask, including the
-/// sample that ends it. Timer events take effect after their deadline sample.
-#[no_mangle]
-unsafe extern "C" fn opna_render_span(
+/// Microsecond-clock oracle for the legacy interval equivalence test.
+#[cfg(test)]
+unsafe fn render_us_span(
     s: &mut OpnaState,
     out: *mut u8,
     limit: u32,
@@ -256,24 +256,13 @@ unsafe extern "C" fn opna_render_span(
     phase: u32,
     rem: *mut u32,
 ) -> u32 {
-    let s = &mut *s;
     let deadline = s.timer.next_event();
     let mut frames = limit.min(256);
     if deadline <= (*rem + frames * 1_000_000) / 44100 {
         frames = (deadline * 44100 - *rem).div_ceil(1_000_000);
     }
-    let samples = &mut s.stereo_scratch[..2 * frames as usize];
+    let used = mix_span(s, out, frames, stride, phase);
     let a = &mut s.audio;
-    let used = a.fm_span(samples, true);
-    let samples = &mut samples[..2 * used];
-    a.psg.mix_span(samples, true);
-    adpcm::mix_span(a, &*a.adpcm.ram.cast::<Ram>(), samples, true);
-    rhythm::mix(a, samples);
-    if stride == 1 {
-        write_pcm::<1>(samples, out);
-    } else if used > phase as usize {
-        write_pcm::<2>(&samples[2 * phase as usize..], out);
-    }
     let elapsed = *rem + used as u32 * 1_000_000;
     *rem = elapsed % 44100;
     advance_from(
@@ -294,4 +283,76 @@ unsafe fn write_pcm<const STRIDE: usize>(samples: &[i32], mut ptr: *mut u8) {
         ptr.cast::<u32>().write_unaligned(packed.to_le());
         ptr = ptr.add(4);
     }
+}
+
+unsafe fn mix_span(s: &mut OpnaState, out: *mut u8, frames: u32, stride: u32, phase: u32) -> usize {
+    let samples = &mut s.stereo_scratch[..2 * frames as usize];
+    let a = &mut s.audio;
+    let used = a.fm_span(samples, true);
+    let samples = &mut samples[..2 * used];
+    a.psg.mix_span(samples, true);
+    adpcm::mix_span(a, &*a.adpcm.ram.cast::<Ram>(), samples, true);
+    rhythm::mix(a, samples);
+    if stride == 1 {
+        write_pcm::<1>(samples, out);
+    } else if used > phase as usize {
+        write_pcm::<2>(&samples[2 * phase as usize..], out);
+    }
+    used
+}
+
+fn divider(s: &OpnaState) -> u32 {
+    [144, 72, 48][s.audio.prescaler as usize]
+}
+
+fn irq_edge(s: &mut OpnaState) -> u32 {
+    let causes = (u32::from(s.clock.flags) | s.audio.status)
+        & s.audio.status_mask & u32::from(s.audio.reg29);
+    let rising = !s.clock.irq;
+    s.clock.irq = causes != 0;
+    if rising { causes } else { 0 }
+}
+
+#[no_mangle]
+unsafe extern "C" fn opna_sync_write(s: &mut OpnaState, reg: u32, value: u8) -> u32 {
+    s.clock.write(reg, value);
+    if reg != 0x2e || s.audio.prescaler == 0 {
+        let old = divider(s);
+        s.audio.write(reg as u16, value, &mut *s.audio.adpcm.ram.cast::<Ram>());
+        let new = divider(s);
+        if old != new { s.clock.divider_phase = s.clock.divider_phase * new / old; }
+    }
+    irq_edge(s)
+}
+
+#[no_mangle]
+unsafe extern "C" fn opna_sync_adpcm_write(s: &mut OpnaState, data: *const u8, bytes: u32) -> i32 {
+    let rc = opna_adpcm_write(s, data, bytes);
+    if rc == 0 { irq_edge(s) as i32 } else { rc }
+}
+
+#[no_mangle]
+unsafe extern "C" fn opna_sync_read(s: &mut OpnaState, reg: u32, status: u32, value: &mut u32) -> u32 {
+    *value = if status == 0 {
+        let mut data = 0;
+        opna_read(s, reg, &mut data);
+        data
+    } else if reg < 256 {
+        u32::from(s.clock.flags)
+    } else {
+        adpcm::status_ex(&mut s.audio, s.clock.flags)
+    };
+    irq_edge(s)
+}
+
+#[no_mangle]
+unsafe extern "C" fn opna_render_span(s: &mut OpnaState, out: *mut u8, limit: u32, stride: u32,
+                                     phase: u32, edge: &mut u32) -> u32 {
+    let div = divider(s);
+    let limit = s.clock.limit(div, limit.min(256));
+    let limit = adpcm::eos_limit(&s.audio.adpcm, limit);
+    let used = mix_span(s, out, limit, stride, phase) as u32;
+    for _ in 0..s.clock.advance(used, div) { s.audio.apply_csm(); }
+    *edge = irq_edge(s);
+    used
 }

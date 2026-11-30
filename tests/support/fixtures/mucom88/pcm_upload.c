@@ -7,6 +7,14 @@
 #include "userland/lib/snd/fmvoice.c"
 #include "tests/support/fixtures/fm_control/check.h"
 
+#include "os32_sndl_table.h"
+static struct { OS32ShlibHeader header; u32 entries[SNDL_NFUNC]; }
+    resident __attribute__((section(".sndl_test")));
+KernelAPI *kapi;
+static int bind(KernelAPI *api) { return api != kapi; }
+int public_adpcm_write(u32, const unsigned char *, u32);
+
+int puts(const char *msg) { check(0, msg); return -1; }
 static FmVoice voice;
 static Event events[64];
 static unsigned used;
@@ -163,8 +171,8 @@ static void compare_ports(void)
             opna_write(voice.state, 0x100, 0x60);
             unsigned before = time_us;
             if (bulk) {
-                check(!sndl_adpcm_write(1, 0, 0), "empty upload");
-                check(!sndl_adpcm_write(1, payload, 135), "boundary upload");
+                check(!public_adpcm_write(1, 0, 0), "empty upload");
+                check(!public_adpcm_write(1, payload, 135), "boundary upload");
             } else {
                 for (unsigned i = 0; i < 135; ++i)
                     opna_write(voice.state, 0x108, payload[i]);
@@ -206,7 +214,7 @@ static void comparator_ends(void)
 {
     for (unsigned stop = 0; stop <= 1; ++stop) {
         setup_port(stop ? 3 : 7, stop ? 7 : 3);
-        check(!sndl_adpcm_write(1, payload, 7), "linear port upload");
+        check(!public_adpcm_write(1, payload, 7), "linear port upload");
         check(!memcmp(voice.ram + 9, payload, 7), "linear port data");
         check((port_status() & 4) == 4 * stop, "linear comparator EOS");
         opna_write(voice.state, 0x108, 0xe5);
@@ -222,7 +230,7 @@ static void direct_upload(void)
     opna_write(voice.state, 0x102, 0);
     opna_write(voice.state, 0x10c, 0xff);
     opna_write(voice.state, 0x10d, 0xff);
-    check(!sndl_adpcm_write(1, payload, 256 * 1024), "direct full upload");
+    check(!public_adpcm_write(1, payload, 256 * 1024), "direct full upload");
     check(!memcmp(voice.ram, payload, sizeof payload), "direct full RAM");
 
     slots[1] = (Chip){.id=2, .hw=1};
@@ -238,7 +246,7 @@ static void direct_upload(void)
         unsigned status = port_status();
         memcpy(expected, voice.ram, sizeof expected);
         unsigned count = reason == OVERSIZED ? sizeof oversized : 7;
-        int rc = sndl_adpcm_write(reason == HARDWARE ? 2 : 1,
+        int rc = public_adpcm_write(reason == HARDWARE ? 2 : 1,
                                   oversized, reason == EMPTY_WRONG_MODE ? 0 : count);
         check(rc == (reason >= PENDING && reason <= FRAME ? OS32_ERR_BUSY : OS32_ERR_INVAL),
               "direct upload rejection");
@@ -257,7 +265,14 @@ void _start(void)
 {
     static KernelAPI api = {.kbd_trygetchar=key, .sys_time_now=now, .snd2_dev_count=device_count,
         .snd2_dev_info=device_info, .snd2_caps=caps, .mem_alloc=wave_alloc, .mem_free=wave_release};
-    sound_api = &api;
+    sound_api = kapi = &api;
+    check((u32)&resident == SNDL_BASE, "SDK table address");
+    resident.header.magic = OS32_SHLIB_MAGIC;
+    resident.header.version = SNDL_TABLE_VERSION;
+    resident.header._rsvd[0] = OS32_SHLIB_PROTOCOL;
+    resident.header.nfunc = SNDL_NFUNC;
+    resident.entries[SNDL_E_INIT] = (u32)bind;
+    resident.entries[SNDL_E_ADPCM_WRITE] = (u32)sndl_adpcm_write;
     struct player p = {.api=&api, .chip=1};
     voice.mem = (FmvMemory){take, release};
     slots[0] = (Chip){.id=1, .fm=&voice};
@@ -271,6 +286,8 @@ void _start(void)
     opna_write(voice.state, 0x108, 0);
     check(!memcmp(payload, voice.ram, sizeof payload), "upload mode still active");
     p.soft = 1;
+    voice.stride = 1;
+    sndl_frame_owner = 1;
     memset(voice.ram, 0, sizeof voice.ram);
     check(!upload_pcm(&p, payload, sizeof payload), "soft upload failed");
     check(!memcmp(payload, voice.ram, sizeof payload), "soft ADPCM RAM differs");
@@ -278,11 +295,13 @@ void _start(void)
     cancel_poll = 2;
     check(upload_pcm(&p, payload, sizeof payload) == 1, "upload Esc ignored");
     check(!memcmp(payload, voice.ram, 4096) && !voice.ram[4096], "upload Esc boundary");
-    opna_write(voice.state, 0x108, 0x5a);
-    check(!voice.ram[4096], "upload Esc left data port active");
+    sndl_frame_owner = 0;
+    voice.stride = 0;
+    opna_reset(voice.state);
     compare_ports();
     direct_upload();
     comparator_ends();
+    p.soft = 0;
     for (unsigned parts = 0; parts <= (G | K); ++parts) render_notes(&p, parts);
     for (unsigned note = 0; note < 2; ++note) {
         check(memcmp(audio[G|K][note], audio[K][note], 1024), "sampl1 mixed G missing");

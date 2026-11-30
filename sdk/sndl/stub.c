@@ -202,3 +202,43 @@ int sndl_adpcm_write(u32 handle, const unsigned char *data, u32 count)
     if (!table || header->nfunc <= SNDL_E_ADPCM_WRITE) return OS32_ERR_NOSYS;
     return ((int (*)(u32, const unsigned char *, u32))table[SNDL_E_ADPCM_WRITE])(handle, data, count);
 }
+
+int sndl_clock_begin(u32 handle, u32 *rate)
+{
+    const u32 *table = sndl_table(kapi);
+    const OS32ShlibHeader *header = (const OS32ShlibHeader *)SNDL_BASE;
+    if (!table || header->nfunc <= SNDL_E_CLOCK_BEGIN) return OS32_ERR_NOSYS;
+    return ((int (*)(u32 handle, u32 *rate))table[SNDL_E_CLOCK_BEGIN])(handle, rate);
+}
+
+int sndl_sync_write(u32 handle, u32 reg, u32 value)
+{
+    const u32 *table = sndl_table(kapi);
+    const OS32ShlibHeader *header = (const OS32ShlibHeader *)SNDL_BASE;
+    if (!table || header->nfunc <= SNDL_E_SYNC_WRITE) return OS32_ERR_NOSYS;
+    return ((int (*)(u32 handle, u32 reg, u32 value))table[SNDL_E_SYNC_WRITE])(handle, reg, value);
+}
+
+int sndl_sync_read(u32 handle, u32 reg, u32 status, u32 *value)
+{
+    const u32 *table = sndl_table(kapi);
+    const OS32ShlibHeader *header = (const OS32ShlibHeader *)SNDL_BASE;
+    if (!table || header->nfunc <= SNDL_E_SYNC_READ) return OS32_ERR_NOSYS;
+    return ((int (*)(u32 handle, u32 reg, u32 status, u32 *value))table[SNDL_E_SYNC_READ])(handle, reg, status, value);
+}
+
+int sndl_clock_render(u32 handle, unsigned char *pcm, u32 room, u32 *samples, u32 *frames)
+{
+    const u32 *table = sndl_table(kapi);
+    const OS32ShlibHeader *header = (const OS32ShlibHeader *)SNDL_BASE;
+    if (!table || header->nfunc <= SNDL_E_CLOCK_RENDER) return OS32_ERR_NOSYS;
+    return ((int (*)(u32 handle, unsigned char *pcm, u32 room, u32 *samples, u32 *frames))table[SNDL_E_CLOCK_RENDER])(handle, pcm, room, samples, frames);
+}
+
+int sndl_clock_submit(u32 handle, const unsigned char *pcm, u32 frames)
+{
+    const u32 *table = sndl_table(kapi);
+    const OS32ShlibHeader *header = (const OS32ShlibHeader *)SNDL_BASE;
+    if (!table || header->nfunc <= SNDL_E_CLOCK_SUBMIT) return OS32_ERR_NOSYS;
+    return ((int (*)(u32 handle, const unsigned char *pcm, u32 frames))table[SNDL_E_CLOCK_SUBMIT])(handle, pcm, frames);
+}

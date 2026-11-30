@@ -616,6 +616,7 @@ expect = "選択した IRQ12 または IRQ10 と DMA #1 取得後だけ経路を
 limits = "PCM 実入口と 8237 所有表のホスト模型。実機の配線とタイミングは対象外"
 gates = ["push", "main"]
 mutations = [
+ { id = "accept_reclaimed_drain", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_stream.c", old = "/* Only this foreground loop can complete a normal drain. */\n            rc = OS32_ERR_IO;", new = "rc = 0;", fail = "drain reclaimed" },
  { id = "close_wait_ack", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_cs4231.c", old = "release_waiting_drs = 1;", new = "release_waiting_drs = 0;", fail = "close tick missed PI" },
  { id = "extend_resync_wait", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_cs4231.c", old = "s_deadline = tick_count + PCM_STOP_TICKS;", new = "s_deadline = tick_count + PCM_STOP_TICKS + 1;", fail = "resync timeout quarantine" },
  { id = "fm_route", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_cs4231.c", old = "? PCM_ROUTE_INT41_DMA1 :", new = "? 0x22 :", fail = "codec before route readback" },
@@ -2884,7 +2885,8 @@ mutations = [
  { id = "mub_jump_clock", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "song.jump_count = part.total_ticks;", new = "song.jump_count = 0;", fail = "exit status 11" },
  { id = "compile_info_layout", config = "powermac", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "pub jump_count: u16,\n    pub jump_line: u16,", new = "pub jump_line: u16,\n    pub jump_count: u16,", fail = "compile info layout mismatch" },
  { id = "event_bank_offset", config = "powermac", when = "after_build", replace = "lib/mucom88/src/ffi.rs", old = "bank: u8,\n    reg: u8,", new = "reg: u8,\n    bank: u8,", fail = "event layout mismatch" },
- { id = "post386", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "return mucom_next", new = "__asm__ volatile(\"bswap %%eax\" ::: \"eax\");\n    return mucom_next", fail = "bswap" }]
+ { id = "continue_after_sink_failure", config = "pc98", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "if !self.invalid && sink(self.context, bank, reg, value) < 0", new = "if sink(self.context, bank, reg, value) < 0", fail = "exit status 16" },
+ { id = "post386", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "int32_t result = mucom_init", new = "__asm__ volatile(\"bswap %%eax\" ::: \"eax\");\n    int32_t result = mucom_init", fail = "bswap" }]
 
 [[check]]
 id = "mucom88_reference"
@@ -3039,8 +3041,8 @@ mutations = [
  { id = "discard_drain_suffix", config = "pc98", when = "after_build", replace = "userland/lib/snd/pump.c", old = "if (how == SND2_CLOSE_ABORT) sndl_frame_buffered(0);", new = "sndl_frame_buffered(0);", fail = "end frame" },
  { id = "ignore_drain_deadline", config = "pc98", when = "after_build", replace = "userland/lib/snd/pump.c", old = "pos.time_ms - progress_ms >= 100", new = "0", fail = "drain deadline" },
  { id = "short_frame_table", config = "pc98", when = "after_build", replace = "sdk/sndl/stub.c", old = "header->nfunc <= SNDL_E_FRAME_WRITE", new = "header->nfunc < SNDL_E_FRAME_WRITE", fail = "write length" },
- { id = "reset_span_phase", config = "pc98", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "cursor & half_rate, &v->timer_rem", new = "0, &v->timer_rem", fail = "frame PCM position" },
- { id = "reset_window_rem", config = "pc98", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "unsigned cursor = 0;", new = "unsigned cursor = 0; v->timer_rem = 0;", fail = "frame PCM position" },
+ { id = "reset_span_phase", config = "pc98", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "j ? discarded : out + 4 * i", new = "j ? out + 4 * i : discarded", fail = "frame PCM position" },
+ { id = "reset_window_rem", config = "pc98", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "unsigned row = 0;", new = "unsigned row = 0; v->timer_rem = 0;", fail = "frame PCM position" },
  { id = "change_public_boundary", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "a.fm_mix(samples);", new = "a.fm_span(samples, true);", fail = "OPNA interval PCM or state" },
  { id = "defer_timer_expiry", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "if deadline <=", new = "if false && deadline <=", fail = "OPNA interval PCM or state" },
  { id = "reset_decimation_on_deadline", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "&samples[2 * phase as usize..]", new = "samples", fail = "OPNA interval PCM or state" },
@@ -3051,7 +3053,7 @@ mutations = [
  { id = "refresh_other_channels", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/registers.rs", old = "self.psg.set_clock(self.prescaler);", new = "self.psg.set_clock(self.prescaler); for ch in &mut self.channels { ch.refresh(); }", fail = "OPNA interval PCM or state" },
  { id = "ignore_ch3_shape", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/registers.rs", old = "op.set_ssg(d & 15);\n                        if ch == 2", new = "op.set_ssg(d & 15);\n                        if false", fail = "OPNA interval PCM or state" },
  { id = "skip_ch3_interval_prepare", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/channel.rs", old = "if refresh_ssg && frame + 1 < frames {", new = "if false {", fail = "OPNA interval PCM or state" },
- { id = "advance_before_due_sample", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let used = a.fm_span(samples, true);", new = "let deadline = if frames == 1 && deadline <= (*rem + 1_000_000) / 44100 {\n        advance_from(&mut s.timer, (*rem + 1_000_000) / 44100, a.status_mask as u8, deadline, || a.apply_csm());\n        u32::MAX\n    } else { deadline };\n    let used = a.fm_span(samples, true);", fail = "OPNA interval PCM or state" },
+ { id = "advance_before_due_sample", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let used = mix_span(s, out, frames, stride, phase);", new = "if frames == 1 && deadline <= (*rem + 1_000_000) / 44100 && s.timer.control & 128 != 0 { s.audio.apply_csm(); }\n    let used = mix_span(s, out, frames, stride, phase);", fail = "OPNA interval PCM or state" },
  { id = "early_csm_sample", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let used = a.fm_span(samples, true);", new = "if s.timer.control & 128 != 0 { a.apply_csm(); } let used = a.fm_span(samples, true);", fail = "OPNA interval PCM or state" },
  { id = "late_adpcm_cleanup", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/adpcm.rs", old = "if s.adpcm.playing == 0 {\n        let a", new = "if !sequential && s.adpcm.playing == 0 {\n        let a", fail = "OPNA interval PCM or state" },
  { id = "change_public_adpcm_stop", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/adpcm.rs", old = "if sequential && a.playing == 0 {", new = "if a.playing == 0 {", fail = "OPNA interval PCM or state" },
@@ -3064,22 +3066,24 @@ mutations = [
 
 [[check]]
 id = "mucom88_player"
-spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "sndl への出口と時刻" }
+spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "内部標本の時計と提出" }
 subsystem = "sound"
 level = "L1"
-sources = ["lib/mucom88", "userland/cmds/mucom", "tests/support/fixtures/mucom88", "sdk/include/os32", "rust-toolchain.toml", "userland/deploy.yaml", "build/packages.yaml", "tools/mucom_rhythm.py", "userland/lib/snd"]
+sources = ["lib/mucom88", "userland/cmds/mucom", "tests/support/fixtures/mucom88", "sdk/include/os32", "rust-toolchain.toml", "userland/deploy.yaml", "build/packages.yaml", "lib/os32_opna", "tools/mucom_rhythm.py", "userland/lib/snd"]
 environment = "linux-cross"
 arch = { host = ["local"] }
 needs = []
-expect = "直接指定のリズム、HW 固定時の能力不足、取得能力と sampl3 の MUC と MUB の発音フレームと列が参照に一致し、帰属、子の終了種別、HW 時計の下位桁一周、SOFT の空き 0・短い書込み、有限曲の消音・commit・DRAIN と I/O 失敗後の ABORT を確認する"
+expect = "両レートのバッファ内と末尾の B、sampl1〜3 全行、初期化・停止、HW の再装填・期限、供給失敗と Esc、共通入口の部品欠損を確認する"
 limits = "ホストの sndl 代役。PC-98 の実音と親の同期起動はゲスト受入"
 gates = ["push", "main"]
 mutations = [
- { id = "tick_after_b_stop", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "if (!(p->mode & 2))", new = "if (0)", fail = "Timer B stop sequence" },
- { id = "omit_window_abort", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "&p->hz)) goto close;", new = "&p->hz)) return -1;", fail = "frame I/O abort" },
- { id = "omit_commit_abort", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "sndl_frame_commit(p->chip, end)) goto close;", new = "sndl_frame_commit(p->chip, end)) return -1;", fail = "frame I/O abort" },
- { id = "skip_empty_yield", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "if (p->soft && !finished && first == end)", new = "if (0)", fail = "yield on empty window" },
- { id = "yield_after_commit", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "if (p->soft && !finished && first == end)", new = "if (p->soft && !finished)", fail = "yield on empty window" },
+ { id = "tick_after_hw_stop", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "if (!(p->mode & 2))", new = "if (0)", fail = "HW Timer B stop sequence" },
+ { id = "tick_on_eos", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "p->b_edge = edge & 2;", new = "p->b_edge = edge;", fail = "EOS-only IRQ advanced driver" },
+ { id = "spin_on_full", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "if (!n) p->api->sys_yield();", new = "(void)n;", fail = "FULL did not yield" },
+ { id = "defer_beat_to_buffer_end", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "p->b_edge = edge & 2;", new = "p->b_edge = filled == 256 ? edge & 2 : 0;", fail = "sub-buffer Timer B" },
+ { id = "omit_submit_abort", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "(unsigned)n > filled - sent) goto abort;", new = "(unsigned)n > filled - sent) return -1;", fail = "frame I/O abort" },
+ { id = "drop_final_pcm", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "filled == 256 || finished", new = "filled == 256", fail = "natural end" },
+ { id = "cancel_as_drain", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "return sndl_frame_close(p->chip, SND2_CLOSE_ABORT) ? -1 : rc;", new = "return sndl_frame_close(p->chip, SND2_CLOSE_DRAIN) ? -1 : rc;", fail = "Esc or sample credit" },
  { id = "ignore_acquired_loss", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "!got.lost_flags &&", new = "1 &&", fail = "acquired capabilities" },
  { id = "short_pcm_end", config = "local", when = "after_build", replace = "lib/mucom88/src/ffi.rs", old = "start.checked_add(length >> 2)", new = "start.checked_add(length >> 2).map(|v| v.wrapping_sub(1))", fail = "sampl1 rhythm and PCM rows" },
  { id = "long_pcm_end", config = "local", when = "after_build", replace = "lib/mucom88/src/ffi.rs", old = "start.checked_add(length >> 2)", new = "start.checked_add(length >> 2).map(|v| v.wrapping_add(1))", fail = "sampl1 rhythm and PCM rows" },
@@ -3089,8 +3093,8 @@ mutations = [
  { id = "omit_sample_credit", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "if (sample && composer) printf", new = "if (0) printf", fail = "Esc or sample credit" },
  { id = "omit_player_file", config = "local", when = "after_build", replace = "userland/deploy.yaml", old = "guest: /bin/mucomplay.bin", new = "guest: /bin/other.bin", fail = "PC-98 package contents" },
  { id = "lose_child_status", config = "local", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "kind == EXEC_KIND_EXITED) return code;", new = "kind == EXEC_KIND_EXITED) return 0;", fail = "child result or path" },
- { id = "tempo_before_reload", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "case 0x26: p->tempo = r.value; break;", new = "case 0x26: p->tempo = r.value; p->period = 1152 * (256 - r.value); break;", fail = "Timer B reload order" },
- { id = "omit_timer_remainder", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "p->remainder = scaled % 7987200;", new = "p->remainder = 0;", fail = "sample register frames" }]
+ { id = "tempo_before_reload", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "case 0x26: p->tempo = r.value; break;", new = "case 0x26: p->tempo = r.value; p->period = 1152 * (256 - r.value); break;", fail = "HW Timer B deadline" },
+ { id = "omit_timer_remainder", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "p->remainder = scaled % 7987200;", new = "p->remainder = 0;", fail = "HW Timer B deadline" }]
 
 [[check]]
 id = "mucom88_pcm"
@@ -3105,7 +3109,7 @@ expect = "単一呼出しの 256 KiB 上限、拒否時の RAM・位置・status
 limits = "転送は qemu-i386、曲全体は同期ホスト HAL。実機での発音はゲスト受入"
 gates = ["push", "main"]
 mutations = [
- { id = "alter_half_rate_sample", config = "local", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "write_pcm::<2>(&samples[2 * phase as usize..], out);", new = "write_pcm::<2>(&samples[2 * phase as usize..], out); *out ^= 1;", fail = "song PCM differs" },
+ { id = "resend_short_pcm", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "pcm + sent * 4, filled - sent", new = "pcm, filled - sent", fail = "song PCM differs" },
  { id = "mute_mixed_g", config = "local", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "            opna_write(v->state, e->reg, e->value);", new = "            if (e->reg != 0x10) opna_write(v->state, e->reg, e->value);", fail = "sampl1 mixed G missing" },
  { id = "mute_mixed_k", config = "local", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "            opna_write(v->state, e->reg, e->value);", new = "            if (e->reg != 0x100 || !(e->value & 128)) opna_write(v->state, e->reg, e->value);", fail = "sampl1 mixed K missing" },
  { id = "leave_upload_active", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "int stop = upload_chunk(p, setup, 1);", new = "int stop = 0;", fail = "upload mode still active" },
@@ -3119,3 +3123,22 @@ mutations = [
  { id = "omit_bulk_limit", config = "local", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "count as usize > size_of::<Ram>()", new = "false", fail = "direct upload rejection" },
  { id = "narrow_bulk_limit", config = "local", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "count as usize > size_of::<Ram>()", new = "count as usize > size_of::<Ram>() / 2", fail = "direct full upload" },
  { id = "wrong_upload_mode", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "{1,0,0x60,0}", new = "{1,0,0x20,0}", fail = "ADPCM RAM differs" }]
+
+[[check]]
+id = "opna_sample_clock"
+spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "内部標本の時計と提出" }
+subsystem = "sound"
+level = "L1"
+sources = ["lib/os32_opna", "tests/support/fixtures/mucom88", "tests/support/fixtures/sndl_frames", "build/os32snd.mk", "sdk/rust/i386-os32-snd.json"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "原振を繰り越し、同標本の許可原因を合流する。固定位置で書込み・CSM を注入した sampl1〜3 の10秒の PCM が逐標本参照と両レートで一致する"
+limits = "実時間の実機と音声装置は対象外。処理時間は診断値"
+gates = ["push", "main"]
+mutations = [
+ { id = "lose_crystal_fraction", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/timer.rs", old = "self.remainder = (total % RATE) as u32;", new = "self.remainder = 0;", fail = "sample clock boundary" },
+ { id = "deliver_held_irq", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let rising = !s.clock.irq;", new = "let rising = true;", fail = "sample clock boundary" },
+ { id = "skip_eos_boundary", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let limit = adpcm::eos_limit(&s.audio.adpcm, limit);", new = "let limit = limit;", fail = "sample clock boundary" },
+ { id = "collapse_csm", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/timer.rs", old = "if self.control & 0x80 != 0 { a }", new = "if self.control & 0x80 != 0 { a.min(1) }", fail = "sample clock boundary" },
+ { id = "change_clock_pcm", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "write_pcm::<2>(&samples[2 * phase as usize..], out);", new = "write_pcm::<2>(&samples[2 * phase as usize..], out); *out ^= 1;", fail = "injected PCM differs" }]

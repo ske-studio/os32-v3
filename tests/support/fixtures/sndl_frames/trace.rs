@@ -153,7 +153,7 @@ fn exercise(cap: u32, stride: u32) {
                 while n < frames {
                     let phase = cursor % stride;
                     #[cfg(candidate)]
-                    let used = opna_render_span(
+                    let used = render_us_span(
                         s,
                         pcm.as_mut_ptr().add(written),
                         cap.min(frames - n),

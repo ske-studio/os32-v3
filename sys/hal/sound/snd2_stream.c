@@ -481,7 +481,9 @@ int snd2_stream_close(u32 id, u32 how)
     Snd2Stream *s = &d->stream;
     if (how == SND2_CLOSE_ABORT || s->state == SND2_ST_FAULTED ||
         (s->state == SND2_ST_IDLE && s->written == s->played)) {
-        return teardown(d, flags, 0, 1);
+        int faulted = how == SND2_CLOSE_DRAIN && s->state == SND2_ST_FAULTED;
+        rc = teardown(d, flags, 0, 1);
+        return faulted ? OS32_ERR_IO : rc;
     }
     if (s->state == SND2_ST_DRAIN) {
         stream_unlock(flags);
@@ -506,12 +508,13 @@ int snd2_stream_close(u32 id, u32 how)
     for (;;) {
         flags = stream_lock(TP_SND_OTHER);
         if (s->gen != gen || s->closing) {
-            rc = s->state == SND2_ST_FAULTED || s->owner || s->played != s->written ? OS32_ERR_IO : 0;
+            /* Only this foreground loop can complete a normal drain. */
+            rc = OS32_ERR_IO;
             break;
         }
         if (s->state != SND2_ST_DRAIN || s->played == s->written ||
             tick_clock_ms() - begin >= timeout) {
-            rc = s->played == s->written ? 0 : OS32_ERR_IO;
+            rc = s->state == SND2_ST_DRAIN && s->played == s->written ? 0 : OS32_ERR_IO;
             int stop_rc = teardown(d, flags, 0, 1);
             return stop_rc ? stop_rc : rc;
         }

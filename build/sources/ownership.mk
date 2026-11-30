@@ -1298,7 +1298,7 @@ OWN_OPTIONAL += pegc_restore_text_sync|pc98
 OWN_OPTIONAL += trident_boot_reserve|pc98
 # No-device fallback objects selected by the AV and GFX feature definitions.
 # CRT の上書き可能な既定実装
-OWN_STUB += sdk/crt/syscalls.c|powermac|_init|open|close|read|write
+OWN_STUB += sdk/crt/syscalls.c|powermac|_init|open|close|read|write|fstat
 OWN_STUB += sys/kern/v86/a0_weak.c|pc98|v86s_begin|v86s_run|v86s_fm_drain|v86s_end
 OWN_STUB += sys/hal/gfx/v2/a0_weak.c|pc98|gfx2_adapters|gfx2_pal|gfx2_quar_owner|gfx2_surfs
 OWN_STUB += sys/dev/video/geforce/gf_v2_weak.c|pc98|gf_v2_inst
@@ -1364,5 +1364,5 @@ OWN_FILE += lib/mucom88/Cargo.toml|ビルドの定義|-
 OWN_FILE += lib/mucom88/Cargo.lock|ビルドの定義|-
 OWN_BUILD_ROLE += userland/cmds/mucom/compile.c|mucom88_abi standalone cross-link
 OWN_BUILD_ROLE += userland/cmds/mucom/play.c|mucom88_abi standalone cross-link
-OWN_COMPILE += userland/cmds/mucom/compile.c|pc98
+OWN_COMPILE += userland/cmds/mucom/compile.c|pc98|powermac
 OWN_COMPILE += userland/cmds/mucom/play.c|pc98

@@ -342,3 +342,33 @@ pub(crate) fn mix_span(s: &mut AudioState, ram: &Ram, dest: &mut [i32], sequenti
         a.phase = 0;
     }
 }
+
+/// Last sample through the stop comparator, including a possible limit wrap.
+pub(crate) fn eos_limit(a: &Adpcm, limit: u32) -> u32 {
+    if a.playing == 0 || a.cpu_stream != 0 || a.control1 & 0x10 != 0 { return limit; }
+    let half = if a.granularity == 0 { 1 } else { 1 << (a.granularity - 1) };
+    // The decoder compares addresses only after the low nibble. Distances
+    // are forward, so an equal comparator means a whole u32 address cycle.
+    let distance = |from: u32, to: u32| -> Option<u64> {
+        if to & half != 0 || (from ^ to) & (half - 1) != 0 { return None; }
+        let d = to.wrapping_sub(from);
+        Some(if d == 0 { 1u64 << 32 } else { u64::from(d) })
+    };
+    let mut end = distance(a.address, a.stop);
+    if let Some(wrap) = distance(a.address, a.limit) {
+        if end.is_none_or(|end| wrap < end) {
+            // After the first wrap each lap starts at zero.
+            end = distance(0, a.stop).filter(|end| {
+                distance(0, a.limit).is_none_or(|lap| *end <= lap)
+            }).map(|end| wrap + end);
+        }
+    }
+    let Some(end) = end else { return limit; };
+    let reads = (end / u64::from(half)) as i64;
+    let delta = i64::from(a.phase_delta);
+    if delta == 0 { return limit; }
+    let (step, decrement) = if delta <= 8192 { (8192, delta) } else { (8192 * 8192 / delta, 8192) };
+    let threshold = i64::from(a.phase) + (reads - 1) * step;
+    let sample = if threshold < 0 { 1 } else { threshold / decrement + 2 };
+    i64::from(limit).min(sample) as u32
+}

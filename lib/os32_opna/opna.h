@@ -37,17 +37,18 @@ int opna_next_event(void *state, unsigned int *delta_us);
  * Mix FM, SSG, ADPCM, rhythm in order, saturate once. No timer advance. */
 int opna_render(void *state, unsigned char *out_s16le, unsigned int frames);
 
-/* Private frame feed. Valid initialized state, 1..256 internal samples,
- * stride 1 or 2, phase = internal cursor modulo stride, remainder < 44100.
- * Returns the consumed internal samples and writes only the selected PCM. */
-unsigned opna_render_span(void *state, unsigned char *out, unsigned limit,
-                          unsigned stride, unsigned phase, unsigned *rem);
-
 /* Private split timer. Initialize standalone timer storage to zero. Count in normal context, queue a CSM event on
  * expiry in CSM mode, apply it at the corresponding audio frame. */
 int opna_timer_write(void *timer_state, unsigned int reg, unsigned int value);
 int opna_timer_count(void *timer_state, unsigned int delta_us, unsigned int *event);
 int opna_apply_csm(void *audio_state);
+int opna_sync_adpcm_write(void *state, const unsigned char *data, unsigned bytes);
+unsigned opna_sync_write(void *state, unsigned reg, unsigned char value);
+unsigned opna_sync_read(void *state, unsigned reg, unsigned status, unsigned *value);
+/* Render up to 256 internal samples, stopping on a timer/EOS boundary.
+ * Return consumed samples, emit only phase-selected stereo frames and set
+ * edge to the newly asserted, unmasked IRQ causes (zero for a held line). */
+unsigned opna_render_span(void *state, unsigned char *out, unsigned limit, unsigned stride, unsigned phase, unsigned *edge);
 
 #ifdef __cplusplus
 }

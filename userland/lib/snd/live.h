@@ -23,4 +23,6 @@ int sndl_frame_space(u32 *frames, u32 *hz);
 unsigned char *sndl_frame_buffer(void);
 void sndl_frame_buffered(u32 frames);
 struct FmVoice *sndl_frame_voice(u32 handle);
+u32 sndl_pcm_rate(void);
+int sndl_pcm_submit(const unsigned char *pcm, u32 frames);
 #endif

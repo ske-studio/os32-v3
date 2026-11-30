@@ -159,4 +159,20 @@ pub struct OpnaState {
     pub audio: AudioState,
     pub timer: TimerState,
     pub stereo_scratch: [i32; 512],
+    pub clock: SampleClock,
+}
+
+#[repr(C)]
+#[derive(Default)]
+pub struct SampleClock {
+    pub remainder: u32,
+    pub divider_phase: u32,
+    pub b_phase: u32,
+    pub left_a: u32,
+    pub left_b: u32,
+    pub preset_a: u32,
+    pub preset_b: u32,
+    pub control: u8,
+    pub flags: u8,
+    pub irq: bool,
 }

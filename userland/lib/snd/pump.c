@@ -2,7 +2,7 @@
 
 static u32 stream, refs, rate, written, sent, buffered;
 u32 sndl_frame_owner;
-static int explicit_open;
+static int explicit_open, clock_started;
 static enum { NORMAL_PUMP, DOS_READY, DOS_REFILL } feed_mode;
 static u32 pcm_period, last_submit_ms, half_period_ms;
 static int16_t scratch[2048];
@@ -41,6 +41,7 @@ static int pcm_acquire(const SND2_Fmt *fmt, u32 period, u32 lead)
         rate = fmt->rate;
         refs = 1;
         written = count = buffered = sent = 0;
+        clock_started = 0;
         __builtin_memset(cursor, 0, sizeof cursor);
         return 0;
     }
@@ -437,4 +438,22 @@ int sndl_frame_release(u32 how)
     }
     waiting = 0;
     return close_stream(how);
+}
+
+u32 sndl_pcm_rate(void)
+{
+    return rate;
+}
+
+int sndl_pcm_submit(const unsigned char *pcm, u32 frames)
+{
+    int bytes = sound_api->snd2_stream_write(stream, pcm, frames * 4);
+    if (bytes <= 0) return bytes;
+    if ((bytes & 3) || (u32)bytes > frames * 4) return OS32_ERR_IO;
+    if (!clock_started) {
+        int rc = sound_api->snd2_stream_start(stream);
+        if (rc) return rc;
+        clock_started = 1;
+    }
+    return bytes / 4;
 }

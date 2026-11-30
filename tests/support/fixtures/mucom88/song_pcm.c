@@ -8,7 +8,8 @@
 void rust_eh_personality(void) { abort(); }
 
 static unsigned published, output_hz, capacity, write_limit;
-static int started;
+static int started, finite, final_buffer, closed, cut_tail, fail_tail, tail_prefix;
+static unsigned remaining, attempt;
 static FILE *recording;
 
 static int device_count(void) { return 1; }
@@ -23,21 +24,39 @@ static int device_caps(u32 id, SND2_Caps *caps, u32 size)
     return 0;
 }
 static int open_stream(const SND2_StreamDesc *desc, u32 *stream) { *stream=1; return 0; }
-static int start_stream(u32 id) { started=1; return 0; }
-static int close_stream(u32 id, u32 how) { return 0; }
+static int start_stream(u32 id) { if (started || !published) abort(); started=1; return 0; }
+static int close_stream(u32 id, u32 how)
+{
+    int drain = finite && !cut_tail && !fail_tail;
+    if (how != (drain ? SND2_CLOSE_DRAIN : SND2_CLOSE_ABORT) || (drain && remaining)) abort();
+    ++closed;
+    return 0;
+}
 static int position(u32 id, SND2_Pos *pos)
 {
-    unsigned remaining = 10 * output_hz - published;
-    *pos = (SND2_Pos){.cap=remaining < capacity ? remaining : capacity,
-                      .written=published, .played=published,
-                      .state=started ? SND2_ST_RUN : SND2_ST_IDLE};
-    return 0;
+    // A clock session never queries the play cursor to generate or submit PCM.
+    abort();
 }
 static int publish(u32 id, const void *pcm, u32 bytes)
 {
+    if (!remaining) {
+        if (final_buffer || !bytes || bytes > 1024 || (!finite && bytes != 1024)) abort();
+        remaining = bytes / 4;
+        final_buffer = bytes < 1024;
+    }
+    if (bytes != remaining * 4) abort();
+    if (final_buffer && tail_prefix && fail_tail) return OS32_ERR_IO;
+    if (final_buffer && (cut_tail || fail_tail)) {
+        if (remaining < 2) abort();
+        bytes = 4;
+        tail_prefix = 1;
+    }
+    if (!tail_prefix && write_limit < capacity && !(++attempt % 3)) return 0;
+    if (!finite && bytes > (10 * output_hz - published) * 4) bytes = (10 * output_hz - published) * 4;
     if (bytes > write_limit * 4) bytes = write_limit * 4;
-    if (bytes % 4 || bytes / 4 > 10 * output_hz - published ||
+    if (bytes % 4 || (!finite && bytes / 4 > 10 * output_hz - published) ||
         fwrite(pcm,1,bytes,recording) != bytes) abort();
+    remaining -= bytes / 4;
     published += bytes / 4;
     return bytes;
 }
@@ -49,7 +68,7 @@ static int now(u32 *lo, u32 *hi)
     return 0;
 }
 static void *allocate(u32 bytes) { return malloc(bytes); }
-static int key(void) { return published == 10 * output_hz ? 27 : -1; }
+static int key(void) { return (cut_tail && tail_prefix) || (!finite && published == 10 * output_hz) ? 27 : -1; }
 static i32 idle(void) { return 0; }
 static const char *cwd(void) { static char path[1024]; return getcwd(path,sizeof path); }
 
@@ -67,7 +86,10 @@ int __wrap_open(const char *path, int flags, ...)
 
 int main(int argc, char **argv)
 {
-    if (argc != 6) return 2;
+    if (argc != 6 && argc != 7) return 2;
+    finite = argc == 7;
+    cut_tail = finite && !strcmp(argv[6],"escape");
+    fail_tail = finite && !strcmp(argv[6],"fault");
     output_hz = atoi(argv[2]);
     capacity = atoi(argv[3]);
     write_limit = atoi(argv[4]);
@@ -79,23 +101,6 @@ int main(int argc, char **argv)
         .snd2_stream_open=open_stream, .snd2_stream_write=publish, .snd2_stream_pos=position,
         .snd2_stream_close=close_stream, .snd2_stream_start=start_stream};
     int rc = pcm_player_main(2,argv,&api);
-    return fclose(recording) || rc || published != 10 * output_hz;
+    return fclose(recording) || rc != fail_tail || closed != 1 || !published ||
+           (!finite && published != 10 * output_hz);
 }
-
-#ifdef MUCOM_REFERENCE_UPLOAD
-/* Replay the reference upload through the timestamped register queue. */
-int sndl_adpcm_write(u32 handle, const unsigned char *data, u32 count)
-{
-    extern KernelAPI *sound_api;
-    struct player player = {.api=sound_api, .chip=handle};
-    while (count) {
-        SND2_RegW rows[64];
-        unsigned n = count < 64 ? count : 64;
-        for (unsigned i = 0; i < n; ++i)
-            rows[i] = (SND2_RegW){1,8,*data++,0};
-        if (upload_chunk(&player, rows, n)) return -1;
-        count -= n;
-    }
-    return 0;
-}
-#endif
