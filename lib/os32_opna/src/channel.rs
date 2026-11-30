@@ -150,6 +150,9 @@ impl Channel {
         value: Modulation,
         mono: &mut [i32],
     ) {
+        #[cfg(target_arch = "x86")]
+        crate::fm_x86::render::<ALGORITHM, LFO>(self, clock, value, mono);
+        #[cfg(not(target_arch = "x86"))]
         if !LFO || (value.am == 0 && value.pm == 0) {
             self.block_samples::<ALGORITHM, LFO>(clock, [None; 4], mono);
         } else {
@@ -157,6 +160,7 @@ impl Channel {
             self.block_samples::<ALGORITHM, LFO>(clock, steps, mono);
         }
     }
+    #[cfg(not(target_arch = "x86"))]
     #[inline(always)]
     fn block_samples<const ALGORITHM: u32, const LFO: bool>(
         &mut self,
