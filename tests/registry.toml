@@ -669,6 +669,7 @@ expect = "初回 ESC・同 rid の設定幅と最初の期限比較周回での 
 limits = "mac99 OHCI と GEM"
 gates = ["push", "main"]
 mutations = [{ id = "rpc_ticks", config = "link-sh", when = "after_build", replace = "sys/fs/serialfs/serialfs.c", old = "#define SFS_OPERATION_TICKS 100u", new = "#define SFS_OPERATION_TICKS 50u", fail = "suppressed CALL configured for 50 ticks" }]
+
 [[check]]
 id = "ppc_usb_lanq"
 spec = { path = "docs/design/tools/checks/tests_v2.md", section = "PowerMac の半行と LAN 要求" }
@@ -683,6 +684,7 @@ expect = "ack・保留・解除後に一度だけ応答"
 limits = "serial と USB の半行"
 gates = ["push", "main"]
 mutations = [{ id = "half_line", config = "link-sh", when = "after_build", replace = "userland/shell/rshell.c", old = "    return rsh_getch(from_serial);", new = "    (void)rsh_lan_poll(); return rsh_getch(from_serial);", fail = "resumed before serial Enter" }]
+
 [[check]]
 id = "ppc_link_overflow"
 spec = { path = "docs/design/tools/checks/tests_v2.md", section = "PowerMac の長い出力" }
@@ -2675,7 +2677,6 @@ mutations = [
     { id = "reuse_loop_device", config = "pc98", when = "after_build", replace = "sys/dev/block/ext2_medium_loop.c", old = "Device *dev = &devices[slot];", new = "Device *dev = &devices[0];", fail = "loop remount content" },
 ]
 
-
 [[check]]
 id = "snd2_pi_trace"
 spec = { path = "docs/decisions/sound/V86_SOFT86_DESIGN.md", section = "最初の DOS 聴取の実装と受入" }
@@ -3160,4 +3161,23 @@ mutations = [
     { id = "early_ovw_ack", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "u8 ack = isr & ~NE2K_ISR_OVW;", new = "u8 ack = isr;", fail = "FAIL OVW before ring release" },
     { id = "busy_tx_poll", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "(!nic.tx_busy && nic.txq_count)", new = "(nic.tx_busy || nic.txq_count)", fail = "FAIL idle TX" },
     { id = "poll_after_refusal", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/lgy98.c", old = "return NE2K_ERR_IRQ;\n    }\n    ne2k_irq_enable();", new = "return NE2K_OK;\n    }\n    ne2k_irq_enable();", fail = "FAIL IRQ refusal" },
+]
+
+[[check]]
+id = "e82557_irq"
+spec = { path = "docs/design/drivers/net/e82557/README.md", section = "lan_module" }
+subsystem = "system"
+level = "L2"
+sources = ["sys/dev/net/e82557", "build/lan-module.mk", "tools/ops/kernel_includes.py", "tests/support/fixtures/sfs_stale_peer", "tests/support/fixtures/e82557_irq"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "常駐 IRQ が観測要因を全て ACK して前景を予約する。RUNNING の tick は SCB に触れず、RFD 返却・空読みで RNR を解決する"
+limits = "82557 の SCB・DMA・割り込み線は模型。Ra266 のブリッジ越しの再配送と実時間は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "two_ack_passes", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "int handled = IRQ_NONE;\n    for (;;)", new = "int handled = IRQ_NONE;\n    for (unsigned i = 0; i < 2; i++)", fail = "82557 IRQ contract at step 10" },
+    { id = "tick_proxy_ack", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "void e82557_tick(void)\n{", new = "void e82557_tick(void)\n{\n    if (nic.state == E82557_RUNNING) (void)e82557_irq(0, NULL);", fail = "82557 IRQ contract at step 16" },
+    { id = "skip_empty_restart", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "rc = OS32_ERR_AGAIN; goto restart;", new = "rc = OS32_ERR_AGAIN; goto out;", fail = "82557 IRQ contract at step 23" },
+    { id = "no_irq_schedule", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/lan_module.c", old = "if (rc == IRQ_HANDLED) net_rx_schedule();", new = "(void)rc;", fail = "82557 IRQ contract at step 10" },
 ]
