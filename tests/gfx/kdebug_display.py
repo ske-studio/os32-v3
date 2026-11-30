@@ -1,8 +1,10 @@
 """Check G7 query availability and real Trident command accounting in both images."""
 from pathlib import Path
+import os
 import re
 import subprocess
 import sys
+import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.input.input_kbd_diag import verify as verify_keyboard
@@ -15,20 +17,48 @@ def verify_probe_build(measure):
     flags = ["gcc", "-E", "-P", "-I.", "-Isdk/include/os32"]
     if measure:
         flags.append("-DKDEBUG_MEASURE")
-    probe = subprocess.check_output([*flags, "userland/ppc/dispprb.c"], text=True)
-    if len(re.findall(r"->\s*get_tick\s*\(", probe)) != (2 if measure else 0):
-        raise Failure("scroll probe clock reads")
+    for source in ("ppc/dispprb", "ppc/gfx2prob", "diag/hal_test"):
+        probe = subprocess.check_output([*flags, f"userland/{source}.c"], text=True)
+        if bool(re.search(r"->\s*gfx_stats\s*\(", probe)) != measure:
+            raise Failure(f"{source} stats observation")
+        if source == "ppc/dispprb" and len(re.findall(r"->\s*get_tick\s*\(", probe)) != (2 if measure else 0):
+            raise Failure("scroll probe clock reads")
+    geforce = Path("sys/dev/video/geforce")
+    flags.extend(include_flags(Path.cwd()))
+    for source in ("feature5_service", "therm"):
+        service = subprocess.check_output([*flags, "-DGF_PRODUCTION_MODULE", "-DGF_PRODUCTION",
+                                          str(geforce / f"{source}.c")], text=True)
+        if ("->poll_source" in service) != measure:
+            raise Failure(f"GeForce {source} diagnostic label")
+        logs = ("clock",) if source == "feature5_service" else ("therm", "fan")
+        for name in logs:
+            if (f"[gf5] {name} off" in service) != measure:
+                raise Failure(f"GeForce {name} failure log")
     module = subprocess.check_output([*flags, "-DOS32_GEFORCE_MODULE",
-                                      *include_flags(Path.cwd()),
-                                      "sys/dev/video/geforce/backend_geforce.c"], text=True)
+                                      str(geforce / "backend_geforce.c")], text=True)
     for stage in ("poll", "transfer"):
         if (f"[gf4] present fail stage={stage}" in module) != measure:
             raise Failure(f"GeForce {stage} observation")
 
 
+def verify_gdi_build(measure):
+    with tempfile.TemporaryDirectory() as tmp:
+        expanded = Path(tmp) / "gdi.rs"
+        cmd = ["cargo", "rustc", "--offline", "--release", "-p", "gdi_test"]
+        if measure:
+            cmd.extend(["--features", "kdebug-measure"])
+        subprocess.run([*cmd, "--", "-Zunpretty=expanded", "-o", expanded],
+                       cwd="userland/rust", check=True,
+                       env={**os.environ, "OS32_SDK_TARGET": "x86-pc98"})
+        if (".gfx_stats" in expanded.read_text()) != measure:
+            raise Failure("gdi_test stats observation")
+
+
 def verify(config):
     for measure in (False, True):
         verify_probe_build(measure)
+    for measure in (False, True):
+        verify_gdi_build(measure)
     verify_keyboard(config)
     sources = ["sys/hal/gfx/gfx_core.c", "sys/dev/video/trident/accel.c",
                "sys/dev/video/trident/regs.c", "tests/support/fixtures/gfx2/trident_device_fake.c"]

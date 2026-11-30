@@ -37,15 +37,21 @@ void main(int argc, char **argv, KernelAPI *api)
      * 矩形は CPU 直書きの閾値 (backend_cirrus の 256 画素) より大きくして、
      * 2D エンジン経路が hw_ops を刻むことまで見る。 */
     if (has_hw) {
-        GFX_Stats st0, st1;
         api->gfx_init();
+#ifdef KDEBUG_MEASURE
+        GFX_Stats st0, st1;
         int before = api->gfx_stats(&st0);
+#endif
         r1 = api->gfx_hw_fill_rect(0, 0, 32, 32, 1);
         r2 = api->gfx_hw_blit(64, 0, 0, 0, 32, 32);
+#ifdef KDEBUG_MEASURE
         int after = api->gfx_stats(&st1);
+#endif
         api->gfx_shutdown();
+#ifdef KDEBUG_MEASURE
         if (!before && !after)
             api->kprintf(0xE1, "hw_ops %u -> %u (expect +2)\n", st0.hw_ops, st1.hw_ops);
+#endif
     } else {
         r1 = api->gfx_hw_fill_rect(0, 0, 8, 8, 1);
         r2 = api->gfx_hw_blit(0, 0, 8, 8, 8, 8);

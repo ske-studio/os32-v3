@@ -321,7 +321,9 @@ i32 gf5_therm_monitor_restart(struct gf5 *g)
 }
 static i32 th_temperature(struct gf5 *g,struct gf5_thermal *out)
 {
+#ifdef KDEBUG_MEASURE
     g->poll_source="therm";
+#endif
     i32 rc=th_init(g);
     if (rc) return rc;
     u32 raw;
@@ -353,10 +355,12 @@ i32 gf5_therm_read(struct gf5 *g,struct gf5_thermal *out)
  * independent of a failed step (therm/base.c:153-159, fan.c:74-98). */
 static void th_fan_off(struct gf5 *g,i32 rc)
 {
+#ifdef KDEBUG_MEASURE
     if (!g->fan_off)
         kprintf(KLOG_ATTR,"[gf5] fan off rc=%d reason=%s\n",
                 g->source_rc ? g->source_rc : rc,
                 g->poll_source ? g->poll_source : "fan");
+#endif
     g->fan_off=true;
 }
 /* therm/fan.c:234-250, nv40.c:105-115, fantog.c:96-99:
@@ -364,7 +368,9 @@ static void th_fan_off(struct gf5 *g,i32 rc)
  * of sensor setup and toggle PWM writes; parser errors remain errors. */
 static i32 th_fan_route(struct gf5 *g,u8 *line,u8 log[2])
 {
+#ifdef KDEBUG_MEASURE
     g->poll_source="fan-gpio-find";
+#endif
     i32 rc=gf5_gpio_find(g,TH_FAN_TAG,line,log);
     if (rc) return rc;
     if ((log[0]&2U) || (*line!=2 && *line!=9)) return GF5_ENODEV;
@@ -400,14 +406,18 @@ static i32 th_fan_prepare(struct gf5 *g)
     g->source_rc=0;
     rc=th_fan_route(g,&line,log);
     if (rc) {
+#ifdef KDEBUG_MEASURE
         if (rc==GF5_ENODEV) g->poll_source="no-fan";
+#endif
         if (rc==GF5_ENODEV || rc==GF5_ENOTSUP) th_fan_off(g,rc);
         return rc;
     }
     f->gpio_line=line; f->gpio_log[0]=log[0]; f->gpio_log[1]=log[1];
     if (f->method!=GF5_FAN_TOGGLE) f->method=GF5_FAN_PWM;
     else {
+#ifdef KDEBUG_MEASURE
         g->poll_source="fan-pwm";
+#endif
         rc=th_mask(g,line==2 ? TH_PWM2 : TH_PWM9,TH_PWM_ENABLE,0);
         if (rc) { f->gpio_line=U8_MAX; return rc; }
         f->duty=TH_PERCENT; /* therm/fantog.c:112-113. */
@@ -419,7 +429,9 @@ static i32 th_get(struct gf5 *g,u32 *percent)
     struct gf5_fan_saved *f=&g->fan;
     if (f->method==GF5_FAN_TOGGLE) { *percent=f->duty; return 0; }
     u32 reg,divisor=0,duty=0;
+#ifdef KDEBUG_MEASURE
     g->poll_source="fan-pwm-get";
+#endif
     i32 rc=th_read(g,f->gpio_line==2 ? TH_PWM2 : TH_PWM9,&reg);
     if (rc) return rc;
     if (reg&TH_PWM_ENABLE) {
@@ -435,7 +447,9 @@ static i32 th_get(struct gf5 *g,u32 *percent)
     }
     bool on;
     g->source_rc=0;
+#ifdef KDEBUG_MEASURE
     g->poll_source="fan-gpio-get";
+#endif
     rc=gf5_gpio_get(g,f->gpio_line,f->gpio_log,&on);
     if (!rc) *percent=on ? TH_PERCENT : 0;
     return rc;
@@ -455,17 +469,29 @@ static i32 th_toggle(struct gf5 *g,u32 percent,u64 now)
     bool on;
     i32 rc;
     g->source_rc=0;
+#ifdef KDEBUG_MEASURE
     g->poll_source="fan-gpio-get";
+#endif
     rc=gf5_gpio_get(g,f->gpio_line,f->gpio_log,&on);
     /* fantog.c:54-62: a failed get behaves as !negative == false;
      * still attempt the set and schedule the next transition. */
     i32 first=rc,source=g->source_rc ? g->source_rc : rc;
+#ifdef KDEBUG_MEASURE
     const char *reason=g->poll_source;
+#endif
     on=rc ? false : !on;
     g->source_rc=0;
+#ifdef KDEBUG_MEASURE
     g->poll_source="fan-gpio-set";
+#endif
     rc=gf5_gpio_set(g,f->gpio_line,f->gpio_log,on);
-    if (!first && rc) { first=rc; source=g->source_rc ? g->source_rc : rc; reason=g->poll_source; }
+    if (!first && rc) {
+        first=rc;
+        source=g->source_rc ? g->source_rc : rc;
+#ifdef KDEBUG_MEASURE
+        reason=g->poll_source;
+#endif
+    }
     f->toggle_on=on; f->duty=percent;
     g->next_toggle=0;
     if (percent!=(on ? TH_PERCENT : 0)) {
@@ -474,7 +500,12 @@ static i32 th_toggle(struct gf5 *g,u32 percent,u64 now)
         g->next_toggle=now+delay;
     }
     g->source_rc=source;
-    if (first) { g->poll_source=reason; th_fan_off(g,first); }
+    if (first) {
+#ifdef KDEBUG_MEASURE
+        g->poll_source=reason;
+#endif
+        th_fan_off(g,first);
+    }
     g->source_rc=0;
     return 0;
 }
@@ -484,7 +515,9 @@ static i32 th_set(struct gf5 *g,u32 percent,u64 now)
     if (f->active[TH_BOOST]) percent=f->max_duty;
     u32 reg=f->gpio_line==2 ? TH_PWM2 : TH_PWM9;
     i32 rc;
+#ifdef KDEBUG_MEASURE
     g->poll_source="fan-pwm";
+#endif
     if (f->method==GF5_FAN_TOGGLE) {
         rc=th_mask(g,reg,TH_PWM_ENABLE,0);
         /* fantog.c:85-89: pwm_ctrl and GPIO errors do not stop steps. */
@@ -640,8 +673,10 @@ i32 gf5_fan_cstate(struct gf5 *g,u8 percent,i32 dir)
  * Keep control-operation failures separate from this optional monitor. */
 static void th_monitor_off(struct gf5 *g,i32 rc,const char *reason)
 {
+#ifdef KDEBUG_MEASURE
     bool first=g->fan.sensor_setup!=TH_OFF_SETUP &&
                g->fan.sensor_setup!=TH_SENSOR_OFF_SETUP;
+#endif
     i32 source=g->source_rc ? g->source_rc : rc;
     if (g->heat.down_active || g->heat.critical_paused)
         gf5_stop_request(g,gf5_rc_map(source),g->temperature,source);
@@ -650,11 +685,13 @@ static void th_monitor_off(struct gf5 *g,i32 rc,const char *reason)
     g->next_sensor=0;
     g->fan.sensor_setup=(!g->fan.sensor_setup || g->fan.sensor_setup==TH_OFF_SETUP) ?
                         TH_OFF_SETUP : TH_SENSOR_OFF_SETUP;
+#ifdef KDEBUG_MEASURE
     if (first) {
         kprintf(KLOG_ATTR,"[gf5] therm off rc=%d reason=%s%s\n",
                 source,reason,
                 rc==GF5_ENOTSUP ? " auto=unavailable (uncalibrated)" : "");
     }
+#endif
     g->source_rc=0;
 }
 /* MIT therm/temp.c:81-209 supplies hysteresis edges. The OS32 policy
@@ -720,10 +757,14 @@ void gf5_fan_tick(struct gf5 *g,u64 now)
 {
     if (g) g->source_rc=0;
     i32 rc=th_check(g);
+#ifdef KDEBUG_MEASURE
     if (g) g->poll_source="other";
+#endif
     if (!rc && g->fan.sensor_setup==TH_OFF_SETUP) return;
     if (!rc) {
+#ifdef KDEBUG_MEASURE
         g->poll_source="therm-init";
+#endif
         rc=th_init(g);
         if (rc) { th_monitor_off(g,rc,"init"); (void)th_exit(g,0); return; }
     }

@@ -28,7 +28,9 @@ static void checkpoint(KernelAPI *api, u8 *shadow, int key)
 static int drawing(KernelAPI *api, u8 white)
 {
     GFX_Framebuffer fb = {0};
+#ifdef KDEBUG_MEASURE
     DisplayProbeStats stats;
+#endif
     u32 alias, gen, done, fence, scan, small;
     GFX2_Op fill = {.op = GFX2_OP_FILL, .dx = 705, .dy = 560,
                     .dw = 14, .dh = 2, .rop = GFX2_ROP_PATCOPY, .fg = {.v = white}};
@@ -46,26 +48,38 @@ static int drawing(KernelAPI *api, u8 white)
     if (api->gfx2_submit(0, &fill, 1, gen, &done, &fence) || done != 1 ||
         api->gfx2_fence_wait(0, fence, 1000)) return 22;
     checkpoint(api, shadow, 'b');
+#ifdef KDEBUG_MEASURE
     probe_stats_begin(api, &stats);
+#endif
     if (api->gfx2_present(0, 0, 705, 560, 6, 2)) return 23;
+#ifdef KDEBUG_MEASURE
     if (!probe_stats_match(api, &stats, 16, 1))
         return report(api, "GFX2 present counters failed\n", 24);
+#endif
     checkpoint(api, shadow, 'p');
     if (api->gfx2_present(0, 0, 705, 560, 14, 2)) return 25;
     for (int y = 0; y < 2; y++)
         for (int x = 700; x < 724; x++)
             if (row[y * fb.pitch + x] != (x >= 705 && x < 719 ? white : (white ^ 255)))
                 return 26;
+#ifdef KDEBUG_MEASURE
     probe_stats_begin(api, &stats);
+#endif
     if (api->gfx2_present(0, 0, 705, 560, 14, 2)) return 27;
+#ifdef KDEBUG_MEASURE
     if (!probe_stats_match(api, &stats, 0, 0)) return 27;
+#endif
     checkpoint(api, shadow, 'e');
     fill.dy = 0;
     if (api->gfx2_submit(0, &fill, 1, gen, &done, &fence) || done != 1 ||
         api->gfx2_fence_wait(0, fence, 1000)) return 35;
+#ifdef KDEBUG_MEASURE
     probe_stats_begin(api, &stats);
+#endif
     if (api->gfx2_present(0, 0, 705, 0, 14, 2)) return 35;
+#ifdef KDEBUG_MEASURE
     if (!probe_stats_match(api, &stats, 0, 1)) return 35;
+#endif
     fill.dy = 560;
     if (api->gfx2_surface_create(0, 800, 600, GFX2_FMT_INDEX8, GFX2_POOL_SYSMEM,
                                  GFX2_USE_SCANOUT | GFX2_USE_RENDER2D, &scan) ||

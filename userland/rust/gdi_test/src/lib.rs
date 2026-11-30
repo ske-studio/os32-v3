@@ -26,7 +26,7 @@ const MEMSTAT_WORDS: usize = 55;
 
 use libos32gui::gapi as g;
 use os32api::gui::proto::*;
-use os32api::gui::types::{Rect, Stats, Style, SurfaceId};
+use os32api::gui::types::{Rect, Style, SurfaceId};
 use os32api::KernelAPI;
 
 fn r(x: i32, y: i32, w: i32, h: i32) -> Rect {
@@ -196,6 +196,22 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, api: *mut KernelAPI) -
         (a.gfx_present_dirty)();
     }
 
+    #[cfg(feature = "kdebug-measure")]
+    draw_stats(screen, sw, sh);
+
+    /* キー待ち → テキスト画面復帰。 */
+    unsafe {
+        let a = os32api::api();
+        (a.kbd_getchar)();
+    }
+    let ready = check_both_gfx();
+    os32api::gfx::shutdown();
+    if ready { 0 } else { 1 }
+}
+
+#[cfg(feature = "kdebug-measure")]
+fn draw_stats(screen: SurfaceId, sw: i32, sh: i32) {
+    use os32api::gui::types::Stats;
     /* この時点の stats を読む = 全画面 1 present ぶん (期待 present_bytes=128000)。 */
     let mut s1 = Stats::ZERO;
     if unsafe { (os32api::api().gfx_stats)((&raw mut s1).cast()) } == 0 {
@@ -228,15 +244,6 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, api: *mut KernelAPI) -
             (a.gfx_present_dirty)();
         }
     }
-
-    /* キー待ち → テキスト画面復帰。 */
-    unsafe {
-        let a = os32api::api();
-        (a.kbd_getchar)();
-    }
-    let ready = check_both_gfx();
-    os32api::gfx::shutdown();
-    if ready { 0 } else { 1 }
 }
 
 /* ---- 16 色見本帯 ---- */

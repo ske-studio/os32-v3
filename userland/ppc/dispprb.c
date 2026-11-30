@@ -163,22 +163,22 @@ static int present_probe(KernelAPI *api, const char *mode, u8 white)
         if (api->exec_last_result(&kind, &code) || kind != EXEC_KIND_EXITED || code) return 54;
         checkpoint(api, shadow, 'c');
         if (!strcmp(mode, "v1-scroll")) return api->surface_unlease(view.token) ? 48 : 0;
+#ifdef KDEBUG_MEASURE
         DisplayProbeStats stats;
         GFX_Stats delta;
         probe_stats_begin(api, &stats);
-#ifdef KDEBUG_MEASURE
         u32 start = stats.status ? 0 : api->get_tick();
 #endif
         for (int i = 0; i < 4; i++) api->gfx_hardware_scroll(1);
 #ifdef KDEBUG_MEASURE
         u32 elapsed = stats.status ? 0 : api->get_tick() - start;
-#endif
         int stats_rc = probe_stats_end(api, &stats, &delta);
         if (stats_rc && stats_rc != OS32_ERR_NOSYS) return 55;
         /* The OF probe mode reserves the top 64 rows and copies each visible
          * row on every scroll. A scroll itself is not a present commit. */
         if (!stats_rc && (delta.present_bytes != 4u * desc.w * (desc.h - 64u) ||
                           delta.commits != 0)) return 55;
+#endif
         if (api->surface_unlease(view.token)) return 48;
         api->gfx_shutdown();
         api->gfx_hardware_scroll(1);
@@ -209,7 +209,9 @@ static int present_probe(KernelAPI *api, const char *mode, u8 white)
     if (!strcmp(mode, "v1-framebuffer")) {
         GFX_ScreenInfo info = {0};
         GFX_Framebuffer fb = {0};
+#ifdef KDEBUG_MEASURE
         DisplayProbeStats stats;
+#endif
         api->gfx_screen_info(&info);
         if (info.width != 800 || info.height != 600 || info.bpp != 8 ||
             info.format != GFX_FMT_PACKED8 || info.lease_mask ||
@@ -219,13 +221,19 @@ static int present_probe(KernelAPI *api, const char *mode, u8 white)
             fb.width != desc.w || fb.height != desc.h || (u32)fb.pitch != pitch)
             return report(api, "DISPLAY framebuffer failed\n", 50);
         shadow = fb.planes[0];
+#ifdef KDEBUG_MEASURE
         probe_stats_begin(api, &stats);
+#endif
         api->gfx_present_rect(705, 560, 6, 2);
+#ifdef KDEBUG_MEASURE
         if (!probe_stats_match(api, &stats, 16, 1))
             return report(api, "DISPLAY counters failed\n", 52);
         probe_stats_begin(api, &stats);
+#endif
         api->gfx_present_rect(705, 0, 6, 1);
+#ifdef KDEBUG_MEASURE
         if (!probe_stats_match(api, &stats, 0, 1)) return 53;
+#endif
         /* At the existing screen checkpoint, the rightmost pixel in row
          * 579 is white. Its neighbour and the next row remain inverted. */
         u8 *edge = shadow + 579 * pitch;
@@ -235,12 +243,19 @@ static int present_probe(KernelAPI *api, const char *mode, u8 white)
         api->gfx_present_dirty();
         edge[799] = white;
         api->gfx_add_dirty_rect(799, 579, 1, 1);
+#ifdef KDEBUG_MEASURE
         probe_stats_begin(api, &stats);
+#endif
         api->gfx_present_dirty();
+#ifdef KDEBUG_MEASURE
         if (!probe_stats_match(api, &stats, 32, 1)) return 53;
         probe_stats_begin(api, &stats);
+#endif
         api->gfx_present_dirty();
-        if (!probe_stats_match(api, &stats, 0, 0) || edge[798] != (white ^ 255) ||
+#ifdef KDEBUG_MEASURE
+        if (!probe_stats_match(api, &stats, 0, 0)) return 53;
+#endif
+        if (edge[798] != (white ^ 255) ||
             edge[799] != white || edge[pitch + 799] != (white ^ 255)) return 53;
     }
     for (int y = 560; y < 576; y++)

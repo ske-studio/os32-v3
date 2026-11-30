@@ -57,8 +57,10 @@ static int check(void)
         status[1] = mask & 2 ? OS32_ERR_NOSYS : 0;
         reads = reports = init_calls = shutdown_calls = fills = blits = done = failure = 0;
         hal_test_main(0, 0, &api);
-        if (reads != 2 || init_calls != 1 || shutdown_calls != 1 ||
+        if (init_calls != 1 || shutdown_calls != 1 ||
             fills != 1 || blits != 1 || done != 1) return 1;
+#ifdef KDEBUG_MEASURE
+        if (reads != 2) return 1;
         if (reports != (mask == 0) || failure) return 2;
         for (running = 0; running < 2; running++) {
             DisplayProbeStats pair;
@@ -66,19 +68,20 @@ static int check(void)
             reads = queries = 0;
             probe_stats_begin(&api, &pair);
             int expected = mask == 0 || mask == 3;
-#ifdef KDEBUG_MEASURE
             if (running && mask) expected = 0;
-#else
-            if (queries) return 3;
-#endif
             if (probe_stats_match(&api, &pair, 16, 1) != expected || reads != 2) return 3;
         }
+#else
+        if (reads || reports || queries) return 2;
+#endif
     }
+#ifdef KDEBUG_MEASURE
     status[0] = status[1] = 0;
     DisplayProbeStats pair;
     reads = 0;
     probe_stats_begin(&api, &pair);
     if (probe_stats_match(&api, &pair, 0, 1)) return 3;
+#endif
     return 0;
 }
 void _start(void)

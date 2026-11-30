@@ -3,7 +3,7 @@
 
 #include "os32api.h"
 
-/* The drawing probes accept an unavailable counter pair on a product kernel. */
+#ifdef KDEBUG_MEASURE
 typedef struct {
     GFX_Stats before;
     int status;
@@ -12,13 +12,11 @@ typedef struct {
 static inline void probe_stats_begin(KernelAPI *api, DisplayProbeStats *s)
 {
     s->status = api->gfx_stats(&s->before);
-#ifdef KDEBUG_MEASURE
     if (s->status == OS32_ERR_NOSYS) {
         MemStat mem;
         if (api->mem_stat(0, &mem, sizeof(mem)) != sizeof(mem) || mem.kdebug_state == 1)
             s->status = OS32_ERR_IO;
     }
-#endif
 }
 
 static inline int probe_stats_end(KernelAPI *api, const DisplayProbeStats *s, GFX_Stats *delta)
@@ -41,4 +39,5 @@ static inline int probe_stats_match(KernelAPI *api, const DisplayProbeStats *s,
            (!rc && delta.present_bytes == bytes && delta.commits == commits);
 }
 
+#endif /* KDEBUG_MEASURE */
 #endif

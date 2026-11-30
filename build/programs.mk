@@ -20,6 +20,9 @@ BASE_PROGRAMS_BIN = $(C_BASE_PROGRAMS:.c=.bin) userland/shell.bin userland/diag/
 userland/diag/trim_back.elf userland/diag/trim_front.elf: PROGRAM_FLAGS += -Isdk/allocator
 userland/diag/trim_back.elf userland/diag/trim_front.elf: sdk/allocator/nano_adapter.h
 
+userland/diag/hal_test.elf: private PROGRAM_FLAGS += $(KDEBUG_MEASURE_FLAG)
+userland/diag/hal_test.elf userland/diag/gdi_test.elf: FORCE
+
 userland/diag/pcm_play.elf: userland/diag/pcm_wav.h
 
 # nano libc keeps %f optional; the compatibility test exercises it explicitly.
@@ -660,7 +663,7 @@ $(RUST_KAPI_RS): sdk/kapi.json sdk/kapi_rust_gen.py
 # ---------------------------------------------------------------------------
 define DEFINE_RUST_PROGRAM
 $(RUST_TARGET_DIR)/lib$(1).a: FORCE $(RUST_KAPI_RS)
-	cd $(RUST_PROGRAMS_DIR) && OS32_SDK_TARGET=$(SDK_TARGET) RUSTC_WRAPPER=$(CURDIR)/sdk/rustc_stamp.py cargo build --release -p $(1)
+	cd $(RUST_PROGRAMS_DIR) && OS32_SDK_TARGET=$(SDK_TARGET) RUSTC_WRAPPER=$(CURDIR)/sdk/rustc_stamp.py cargo build --release -p $(1) $(4)
 
 $(2)/$(1).elf: sdk/link/app.ld $$(CRT0_OBJ) $(RUST_TARGET_DIR)/lib$(1).a $(3)
 	$$(LD) $$(PROGRAM_LDFLAGS) --allow-multiple-definition \
@@ -697,7 +700,7 @@ $(eval $(call DEFINE_RUST_PROGRAM,filer,userland/system,))
 $(eval $(call DEFINE_RUST_PROGRAM,edit_gui,userland/system,))
 # ROADMAP v1.4 About dialog (/usr/bin/about.bin)。Start → Programs の about.bin から起動する。
 $(eval $(call DEFINE_RUST_PROGRAM,about,userland/system,))
-$(eval $(call DEFINE_RUST_PROGRAM,gdi_test,userland/diag,$$(GFX_OBJ)))
+$(eval $(call DEFINE_RUST_PROGRAM,gdi_test,userland/diag,$$(GFX_OBJ),$(if $(KDEBUG_MEASURE_FLAG),--features kdebug-measure)))
 $(eval $(call DEFINE_RUST_PROGRAM,lease_test,userland/diag,))
 $(eval $(call DEFINE_RUST_PROGRAM,gui_bench,userland/diag,))
 
