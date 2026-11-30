@@ -14,7 +14,7 @@ import tempfile
 import time
 
 from tests.support.tracked import paths
-from tests.support.registry import PPC_BUNDLE_SECONDS, config_component, load
+from tests.support.registry import config_component, load
 from tests.support.impact import comparison
 from tools.ownership import Inventory, OwnershipError
 
@@ -157,27 +157,50 @@ def snapshot(destination):
 STATES = ("PASS", "FAIL", "ERROR", "NOT_RUN", "NOT_APPLICABLE", "DEFERRED", "REUSED")
 
 
+PPC_PACK_SECONDS = 720
+
+
+def ppc_bundles(rows):
+    groups = defaultdict(list)
+    for row in rows:
+        for config in row["arch"].get("ppc", []):
+            group = "build"
+            if row["environment"] == "qemu-ppc-net":
+                group = "net"
+            elif row["environment"] == "qemu-ppc" and row["level"] == "L4":
+                group = "guest"
+            seconds = row.get("ppc_seconds", {}).get(config)
+            groups[group].append((seconds, (row["id"], config)))
+
+    bundles = {}
+    for group, entries in groups.items():
+        packed = []
+        singles = []
+        for seconds, key in entries:
+            if seconds is None or seconds > PPC_PACK_SECONDS:
+                singles.append(key)
+            else:
+                packed.append((seconds, key))
+        total = sum(seconds for seconds, _ in packed)
+        loads = [0] * ((total + PPC_PACK_SECONDS - 1) // PPC_PACK_SECONDS)
+        for seconds, key in sorted(packed, key=lambda item: (-item[0], item[1])):
+            index = min(range(len(loads)), key=loads.__getitem__)
+            if loads[index] + seconds > PPC_PACK_SECONDS:
+                index = len(loads)
+                loads.append(0)
+            loads[index] += seconds
+            bundles[key] = f"ppc-{group}-{index + 1}"
+        for number, key in enumerate(sorted(singles), len(loads) + 1):
+            bundles[key] = f"ppc-{group}-{number}"
+    return bundles
+
+
 def selection(rows, args):
-    loads = defaultdict(list)
+    bundles = ppc_bundles(rows)
     for row in rows:
         for cpu, configs in row["arch"].items():
             for config in configs:
-                bundle = cpu
-                if cpu == "ppc":
-                    environment = row["environment"]
-                    group = "build"
-                    if environment == "qemu-ppc-net":
-                        group = "net"
-                    elif environment == "qemu-ppc" and row["level"] == "L4":
-                        group = "guest"
-                    # Until measured, reserve a whole runner for a new row.
-                    seconds = row.get("ppc_seconds", {}).get(config, PPC_BUNDLE_SECONDS)
-                    bins = loads[group]
-                    index = next((i for i, used in enumerate(bins) if used + seconds <= PPC_BUNDLE_SECONDS), len(bins))
-                    if index == len(bins):
-                        bins.append(0)
-                    bins[index] += seconds
-                    bundle = f"ppc-{group}-{index + 1}"
+                bundle = bundles[row["id"], config] if cpu == "ppc" else cpu
                 if ((not args.check or args.check == row["id"])
                         and (not args.config or args.config == config)
                         and (not args.bundle or args.bundle in (cpu, bundle))):
@@ -538,17 +561,20 @@ def main():
             jobs = json.loads(os.environ["OS32_JOB_RESULTS"]) if "OS32_JOB_RESULTS" in os.environ else None
             if jobs is not None:
                 plan_errors.extend(job_errors(jobs, selected, expected["entries"]))
+    keys = {(row["id"], config) for row, _, config in plan}
+    filtered = dict(expected, entries=[
+        entry for entry in expected["entries"] if (entry["id"], entry["config"]) in keys])
     if args.plan_file:
         try:
-            if json.loads(args.plan_file.read_text()) != expected:
+            if json.loads(args.plan_file.read_text()) not in (expected, filtered):
                 raise ValueError("plan differs from candidate registration or run identity")
         except (OSError, ValueError) as exc:
             if args.command != "collect":
                 raise
             plan_errors.append(str(exc))
     if args.command == "plan":
-        (args.output / "plan.json").write_text(json.dumps(expected, ensure_ascii=False, indent=2))
-        print(json.dumps(sorted({entry["bundle"] for entry in expected["entries"]})))
+        (args.output / "plan.json").write_text(json.dumps(filtered, ensure_ascii=False, indent=2))
+        print(json.dumps(sorted({entry["bundle"] for entry in filtered["entries"]})))
         return 0
     if not args.plan_file:
         (args.output / "plan.json").write_text(json.dumps(expected, ensure_ascii=False, indent=2))
