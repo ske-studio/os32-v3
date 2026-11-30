@@ -56,8 +56,9 @@ def installer_packages(volume_path, root_iso, loader, product, dictionary, kerne
     files = [('/db/fep.db', dictionary)]
     members = [(path[:-2].rstrip('.').lower(), path) for path in listing.splitlines()
                if path.endswith(';1')]
-    expected = {name.lower() for name in json.loads(manifest.read_text())}
-    expected.update(path.lower() for path in extra_paths)
+    # mkroot_image.py stores each manifest key as '/' + key.strip('/').
+    expected = {'/' + name.strip('/').lower() for name in json.loads(manifest.read_text())}
+    expected.update('/' + path.strip('/').lower() for path in extra_paths)
     expected.add('/etc/motd')
     actual = {dest for dest, _ in members}
     if actual != expected or len(actual) != len(members):
