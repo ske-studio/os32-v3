@@ -49,6 +49,14 @@ int sndl_prime_slice(void);
 int sndl_close(u32 how);
 int sndl_voice_pos(u32 voice, u32 *buffer, u32 *play, u32 *gen);
 int sndl_chip_open(const SNDL_ChipReq *rq, u32 *handle, SNDL_ChipGot *got);
+/* Read-only descriptors are borrowed for the duration of open. */
+typedef struct {
+    void *file;
+    uint32_t length;
+    int (*read_at)(void *, uint32_t, void *, uint32_t);
+} SNDL_Sample;
+int sndl_chip_open_rhythm(const SNDL_ChipReq *, u32 *, SNDL_ChipGot *,
+                          const SNDL_Sample samples[6], int *bad_sample);
 int sndl_chip_write(u32 handle, const SND2_RegW *w, u32 n, u32 at_us);
 int sndl_chip_read(u32 handle, u32 bank, u32 what, u32 reg);
 int sndl_chip_close(u32 handle);

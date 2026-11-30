@@ -118,10 +118,13 @@ sources = ["tests/infra/ci.py", "tests/support/impact.py", "tools/ownership_imag
 environment = "python-yaml"
 arch = { host = ["local"] }
 needs = []
-expect = "変更ファイルが入る宣言済みの像と仕様文書を読む検査を選び、独立した失敗の後も全件を集計し、欠落と禁じた再利用を拒む"
+expect = "変更ファイルが入る宣言済みの像と仕様文書を読む検査を選び、PowerPC の束を全件時の重みで決め、独立した失敗の後も全件を集計し、欠落と禁じた再利用を拒む"
 limits = "ローカルの実行器・集計器まで"
 gates = ["push", "main"]
 mutations = [{ id = "allow_linked_root", config = "local", replace = "tests/infra/ci.py", old = "if destination.is_symlink():", new = "if destination.is_symlink() and destination.parent != output:", fail = "accepted linked component evidence", when = "after_build" },
+             { id = "light_first", config = "local", replace = "tests/infra/ci.py", old = "-item[0], item[1]", new = "item[0], item[1]", fail = "PPC weight order", when = "after_build" },
+             { id = "share_unmeasured", config = "local", replace = "tests/infra/ci.py", old = "seconds = row.get(\"ppc_seconds\", {}).get(config)", new = "seconds = row.get(\"ppc_seconds\", {}).get(config, 1)", fail = "unmeasured PPC isolation", when = "after_build" },
+             { id = "repack_filtered", config = "local", replace = "tests/infra/ci.py", old = "bundles = ppc_bundles(rows)", new = "rows = [r for r in rows if not args.check or r[\"id\"] == args.check]\n    bundles = ppc_bundles(rows)", fail = "filtered PPC placement", when = "after_build" },
              { id = "allow_linked_row", config = "local", replace = "tests/infra/ci.py", old = "if destination.is_symlink():", new = "if destination.is_symlink() and component != name:", fail = "accepted linked component evidence/first", when = "after_build" },
              { id = "omit_evidence_upload", config = "local", replace = ".github/workflows/restructure-check-bundle.yml", old = "/results/evidence/", new = "/results/absent/", fail = "failure evidence upload missing", when = "after_build" },
              { id = "omit_net_image", config = "local", replace = "tests/support/impact.py", old = "row[\"environment\"].startswith(\"qemu-ppc\")", new = "row[\"environment\"] == \"qemu-ppc\"", fail = "net fixture image selection", when = "after_build" },
@@ -3166,7 +3169,7 @@ mutations = [
  { id = "copied_tag_cr", config = "powermac", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = '.chain(*b"\r\n")', new = '.chain(*b"\n")', fail = "exit status 7" },
  { id = "tagged_bank", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "diag, &zero, bank)", new = "diag, &zero, NULL)", fail = "exit status 4" },
  { id = "cli_voice_zero", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "size >= 0 && zero", new = "size >= 0 && 0", fail = "exit status 3" },
- { id = "mub_missing_pcm", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "if (fd < 0) return MUCOM_INVALID;", new = "if (fd < 0) return pcm_offset;", fail = "exit status 15" },
+ { id = "mub_missing_pcm", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "write(2, \"\\n\", 1);\n            return MUCOM_INVALID;", new = "write(2, \"\\n\", 1);\n            return pcm_offset;", fail = "exit status 15" },
  { id = "mub_section_endian", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "put16(p, (uint16_t)v);", new = "put16(p, (uint16_t)(v >> 16));", fail = "exit status 11" },
  { id = "mub_jump_clock", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "song.jump_count = part.total_ticks;", new = "song.jump_count = 0;", fail = "exit status 11" },
  { id = "compile_info_layout", config = "powermac", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "pub jump_count: u16,\n    pub jump_line: u16,", new = "pub jump_line: u16,\n    pub jump_count: u16,", fail = "compile info layout mismatch" },
@@ -3460,7 +3463,7 @@ mutations = [
 
 [[check]]
 id = "ppc_fd_boot"
-ppc_seconds = { powermac = 143 }
+ppc_seconds = { powermac = 285 }
 spec = { path = "docs/decisions/ppc/PPC_FD_BOOT_DESIGN.md", section = "6. サイズと起動受入" }
 subsystem = "system"
 level = "L4"
@@ -3494,3 +3497,49 @@ mutations = [
  { id = "skip_nvram", config = "core", when = "after_build", replace = "tools/of_console/policy.py", old = "if word in NVRAM:", new = "if False:", fail = "missing nvram refusal" },
  { id = "empty_ref", config = "core", when = "after_build", replace = "tools/of_console/policy.py", old = "or not approval_ref.strip()", new = "or False", fail = "missing approval refusal" },
  { id = "early_ready", config = "core", when = "after_build", replace = "tools/of_console/session.py", old = 'self.prompt_end = re.compile(prompt + rb"\Z")', new = 'self.prompt_end = re.compile(rb"(?s).\Z")', fail = "early ready" }]
+
+[[check]]
+id = "mucom88_player"
+spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "sndl への出口と時刻" }
+subsystem = "sound"
+level = "L1"
+sources = ["lib/mucom88", "userland/cmds/mucom", "tests/support/fixtures/mucom88", "sdk/include/os32", "rust-toolchain.toml", "userland/deploy.yaml", "build/packages.yaml", "tools/mucom_rhythm.py", "userland/lib/snd"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "直接指定のリズム、HW 固定時の能力不足、取得能力と sampl3 の MUC と MUB の発音フレームと列が参照に一致し、帰属、子の終了種別、HW 時計の下位桁一周、SOFT の空き 0・短い書込み、有限曲の消音・commit・DRAIN と I/O 失敗後の ABORT を確認する"
+limits = "ホストの sndl 代役。PC-98 の実音と親の同期起動はゲスト受入"
+gates = ["push", "main"]
+mutations = [
+ { id = "ignore_acquired_loss", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "!got.lost_flags &&", new = "1 &&", fail = "acquired capabilities" },
+ { id = "short_pcm_end", config = "pc98", when = "after_build", replace = "lib/mucom88/src/ffi.rs", old = "start.checked_add(length >> 2)", new = "start.checked_add(length >> 2).map(|v| v.wrapping_sub(1))", fail = "sampl1 rhythm and PCM rows" },
+ { id = "long_pcm_end", config = "pc98", when = "after_build", replace = "lib/mucom88/src/ffi.rs", old = "start.checked_add(length >> 2)", new = "start.checked_add(length >> 2).map(|v| v.wrapping_add(1))", fail = "sampl1 rhythm and PCM rows" },
+ { id = "swap_rhythm_files", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = 'RHYTHM_DIR "BD.WAV", RHYTHM_DIR "SD.WAV"', new = 'RHYTHM_DIR "SD.WAV", RHYTHM_DIR "BD.WAV"', fail = "rhythm channel order" },
+ { id = "ignore_missing_wav", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "missing rhythm sample: %s", new = "missing file: %s", fail = "rhythm file diagnostic" },
+ { id = "ignore_invalid_wav", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "invalid rhythm WAV: %s", new = "invalid file: %s", fail = "rhythm file diagnostic" },
+ { id = "omit_sample_credit", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "if (sample && composer) printf", new = "if (0) printf", fail = "Esc or sample credit" },
+ { id = "omit_player_file", config = "pc98", when = "after_build", replace = "userland/deploy.yaml", old = "guest: /bin/mucomplay.bin", new = "guest: /bin/other.bin", fail = "PC-98 package contents" },
+ { id = "lose_child_status", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "kind == EXEC_KIND_EXITED) return code;", new = "kind == EXEC_KIND_EXITED) return 0;", fail = "child result or path" },
+ { id = "tempo_before_reload", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "case 0x26: p->tempo = r.value; break;", new = "case 0x26: p->tempo = r.value; p->period = 1152 * (256 - r.value); break;", fail = "Timer B reload order" },
+ { id = "omit_timer_remainder", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "p->remainder = scaled % 7987200;", new = "p->remainder = 0;", fail = "sample register frames" }]
+
+[[check]]
+id = "mucom88_pcm"
+spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "ADPCM とリズムの成立条件" }
+subsystem = "sound"
+level = "L1"
+sources = ["userland/cmds/mucom", "userland/lib/snd", "lib/os32_opna", "lib/mucom88", "sdk/include/os32", "tests/support/fixtures/mucom88"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "全 256 KiB の転送とモード解除、先頭・末尾の G/K 単独と混合 PCM の差、後半 WAV と PCM open 失敗時の解放を確認する"
+limits = "qemu-i386 の単独音源、実機での発音はゲスト受入"
+gates = ["push", "main"]
+mutations = [
+ { id = "mute_mixed_g", config = "pc98", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "            opna_write(v->state, e->reg, e->value);", new = "            if (e->reg != 0x10) opna_write(v->state, e->reg, e->value);", fail = "sampl1 mixed G missing" },
+ { id = "mute_mixed_k", config = "pc98", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "            opna_write(v->state, e->reg, e->value);", new = "            if (e->reg != 0x100 || !(e->value & 128)) opna_write(v->state, e->reg, e->value);", fail = "sampl1 mixed K missing" },
+ { id = "leave_upload_active", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "int stop = upload_chunk(p, setup, 1);", new = "int stop = 0;", fail = "upload mode still active" },
+ { id = "leak_partial_wave", config = "pc98", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "if (v->wave[i])", new = "if (i && v->wave[i])", fail = "late WAV failure leaked" },
+ { id = "leak_after_pcm_failure", config = "pc98", when = "after_build", replace = "userland/lib/snd/chip.c", old = "fmv_delete(slot->fm);", new = "(void)slot->fm;", fail = "PCM open failure leaked" },
+ { id = "omit_upload_status", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "do status = sndl_chip_read(p->chip, 1, 1, 0);", new = "do status = 0;", fail = "missing upload status" },
+ { id = "wrong_upload_mode", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "{1,0,0x60,0}", new = "{1,0,0x20,0}", fail = "ADPCM RAM differs" }]

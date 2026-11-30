@@ -137,3 +137,4 @@ tools/emu_agent/logs/
 /assets/splash/splash.manifest.json
 
 /.ci-cache/
+!/lib/mucom88/mucompcm.bin

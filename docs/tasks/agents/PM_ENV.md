@@ -40,6 +40,7 @@
 - **codex の sandbox は api.github.com に届かない** — CI の実測など GitHub の run・artifacts を読む段は、PM が `gh` で取って run の置き場に置き、依頼に「gh は叩かない、このデータを使う」と書く。
 - **merge と codex の起動を同じ Bash で続けない** (2026-11-20 に 2 回、衝突したままの作業木で起動した)。merge は単独で回し、`git diff --name-only --diff-filter=U` が空・`git status --short` が 0 行を確かめてから、別の Bash で起動する。
 - **codex の段が走っているかは `--add-dir <run の置き場> ` で数える** (2026-11-29): 依頼のファイルを別の段の置き場に置いた時 (レビューの段 `<段>-rev` に `<段>/PACK-rev.md` を渡すなど)、`ps | grep "codex exec.*run/<段>/"` は 0 を返し、走っているレビューを「途中で終わった」と取り違えて二重に起動した (2 本が同じ報告に書く)。数えるのは `ps -eo args | grep -c "[c]odex exec.*--add-dir /home/hight/os32-tmp/run/<段> "`、終わったかは impl.log の最後の `rc=` で見る。
+- **文書を足したら docs_* の登録の検査を全部回す** (2026-11-29): docs_status と docs_links だけを回して設計を 3 本足し、候補の CI で docs_navigation (辿れない文書) と docs_source_refs (源の行番号の参照) が落ちた。回すのは `python3 -B -m tests.infra.ci run --check <id>` を registry の `docs_*` の全部。
 - **コミットの対象を絞りすぎない** (2026-11-29、`tools/` を外して生成の元の定義 1 行が候補から漏れた)。`git add` の前に `git status --short` の全部を読み、覚えの無い物は外して出所を確かめ、要る物は残さず入れる。
 
 ## 5. シェル・CI の待ちの罠
