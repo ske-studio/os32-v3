@@ -29,7 +29,7 @@ struct pic {
  * ゲートが保証するが、コンパイラのキャッシュ/並べ替えはこれで防ぐ。 */
 static volatile struct pic pic_m;
 static volatile struct pic pic_s;
-static u8 soft_sound_sources;
+
 
 /* 実測用。ゲストが何を書いたかは v86_iolog にも残るが、
  * 「最終的にどういう状態になったか」はこちらで見る。 */
@@ -81,7 +81,6 @@ void v86_pic_reset(void)
 {
     pic_init_one(&pic_m, V86_PIC_M_IMR_INIT, V86_PIC_M_BASE);
     pic_init_one(&pic_s, V86_PIC_S_IMR_INIT, V86_PIC_S_BASE);
-    soft_sound_sources = 0;
     v86_pic_ocw2_n = 0;
     v86_pic_icw1_n = 0;
     v86_pic_masked_n = 0;
@@ -243,8 +242,7 @@ void v86_pic_keyboard_read(int remaining)
 /* Timer and FIFO deassertion leaves a latched edge pending. */
 void v86_pic_soft_sound(u8 sources)
 {
-    if (sources && !soft_sound_sources) v86_pic_request(12);
-    soft_sound_sources = sources;
+    if (sources) v86_pic_request(12);
 }
 
 /* Selection leaves the request pending until the guest frame is ready. */

@@ -278,6 +278,12 @@ done:
 static int play_child(const char *path, KernelAPI *api)
 {
     char command[2 * OS32_MAX_PATH + 32] = "/bin/mucomplay.bin \"";
+    OS32_Stat entry;
+    if (api->sys_stat("/sys/lib/libos32snd.shlib", &entry) < 0) {
+        static const char msg[] = "mucom: sound component unavailable\n";
+        write(2, msg, sizeof(msg)-1);
+        return 1;
+    }
     size_t used = strlen(command);
     while (*path) {
         if (used + 4 > sizeof(command)) return 1;
@@ -287,7 +293,6 @@ static int play_child(const char *path, KernelAPI *api)
     command[used++] = '"';
     command[used] = 0;
     int kind = EXEC_KIND_NONE, code;
-    OS32_Stat entry;
     api->exec_run(command);
     if (!api->exec_last_result(&kind, &code)) {
         if (kind == EXEC_KIND_EXITED) return code;
@@ -299,15 +304,8 @@ static int play_child(const char *path, KernelAPI *api)
             return 139;
         }
     }
-    if (kind == EXEC_KIND_NOT_FOUND &&
-        api->sys_stat("/bin/mucomplay.bin", &entry) == 0 &&
-        api->sys_stat("/sys/lib/libos32snd.shlib", &entry) < 0) {
-        static const char msg[] = "mucom: sound component unavailable\n";
-        write(2, msg, sizeof(msg)-1);
-    } else {
-        static const char msg[] = "mucom: player launch failed\n";
-        write(2, msg, sizeof(msg)-1);
-    }
+    static const char msg[] = "mucom: player launch failed\n";
+    write(2, msg, sizeof(msg)-1);
     return 1;
 }
 

@@ -430,9 +430,15 @@ static int v86_deliver_pending(u32 *frame, int ip, int cs, int flags, int sp, in
  * interrupts to retire overdue guest periods without ending the slice. */
 int v86_refill_timer_irq(u32 *frame)
 {
-    return slice_context && v86_session.soft_input &&
-        tick_count - v86_session.soft_jiffy > v86_session.ticks &&
-        v86_deliver_pending(frame, V86I_EIP, V86I_CS, V86I_EFLAGS, V86I_ESP, V86I_SS);
+    if (!slice_context || !v86_session.soft_input) return 0;
+    if (tick_count - v86_session.soft_jiffy > v86_session.ticks &&
+        v86_deliver_pending(frame, V86I_EIP, V86I_CS, V86I_EFLAGS, V86I_ESP, V86I_SS))
+        return 1;
+    if (v86_session.sound_refill) {
+        save_slice(frame, V86I_EIP);
+        return 1;
+    }
+    return 0;
 }
 
 void v86_reflect_irq(u32 *frame, u32 irq)

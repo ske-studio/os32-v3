@@ -3,6 +3,7 @@
 _Static_assert(PC98_TICK_COUNT <= TICK_SLOT_COUNT, "PC98 tick slots exceed table");
 /* T5c-4: resident PCI/session facade using the T5c-0 reference record. */
 #include "lan_module.h"
+#include "sys/net/nic.h"
 #include "lan_imports.h"
 #include "pci_bind_contract.h"
 #include "pci_bind.h"
@@ -106,14 +107,21 @@ const SfsIo sfs_lan_io = {
     lan_cancel, lan_accept_hello
 };
 
+static int lan_irq(unsigned int irq, void *arg)
+{
+    int rc = irq_target(irq, arg);
+    if (rc == IRQ_HANDLED) net_rx_schedule();
+    return rc;
+}
+
 int lan_module_irq_register(unsigned int irq, irq_handler_fn fn, void *arg, unsigned int flags)
 {
     struct module_record *r = module_record_get(lan_handle);
-    if (arg || irq_target || !r) return IRQ_ERR_INVAL;
+    if (!fn || arg || irq_target || !r) return IRQ_ERR_INVAL;
     unsigned int saved = irq_save();
     int rc = IRQ_ERR_BUSY;
     if (module_ref_acquire(lan_handle, r->owner, MODULE_REF_IRQ, (u32)(uptr)fn)) {
-        rc = irq_register(irq, fn, arg, flags);
+        rc = irq_register(irq, lan_irq, arg, flags);
         if (rc) module_ref_release(lan_handle, MODULE_REF_IRQ);
         else { irq_target = fn; irq_line = irq; }
     }
@@ -124,7 +132,7 @@ int lan_module_irq_unregister(unsigned int irq, irq_handler_fn fn, void *arg)
 {
     if (irq != irq_line || arg || !irq_target || irq_target != fn) return IRQ_ERR_INVAL;
     unsigned int saved = irq_save();
-    int rc = irq_unregister(irq, fn, arg);
+    int rc = irq_unregister(irq, lan_irq, arg);
     if (!rc) {
         irq_target = 0;
         module_ref_release(lan_handle, MODULE_REF_IRQ);

@@ -122,7 +122,12 @@ pub struct PcmVoice {
     pub volume: u16,
 }
 
+pub type Sink = extern "C" fn(*mut core::ffi::c_void, u8, u8, u8) -> i32;
+
 pub struct Driver<'a> {
+    needs_start: bool,
+    sink: Option<Sink>,
+    context: *mut core::ffi::c_void,
     pub tick: u32,
     pub cursor: u32,
     pub stopped: bool,
@@ -152,6 +157,7 @@ pub struct Driver<'a> {
 impl<'a> Driver<'a> {
     pub fn init(data: &'a [u8]) -> Option<Self> {
         let mut s = Self {
+            needs_start: !data.is_empty(), sink: None, context: core::ptr::null_mut(),
             tick: 0, cursor: 0, stopped: false, empty: data.is_empty(), tempo: 0,
             top: &[], voices: &[], tracks: [Track::default(); 11], channel: 11, mixer: 56, rhythm: 0, drums: *include_bytes!("../drum_volume.dat"), decoding: false,
             pcm: [PcmVoice::default(); 32], selected: PcmVoice::default(), special: None, pcm_mode: 0, pcm_offset: 8, pan: [0xc0; 7], pcm_lr: 3,
@@ -173,11 +179,14 @@ impl<'a> Driver<'a> {
 
             s.tracks[ch] = Track { pos: start, restart, wait: 1, ..Track::default() };
         }
-        s.start();
         Some(s)
     }
 
     fn write(&mut self, bank: u8, reg: u8, value: u8) {
+        if let Some(sink) = self.sink {
+            if !self.invalid && sink(self.context, bank, reg, value) < 0 { self.invalid = true; }
+            return;
+        }
         self.writes[self.count] = (bank, reg, value);
         self.count += 1;
     }
@@ -188,6 +197,7 @@ impl<'a> Driver<'a> {
     }
 
     fn start(&mut self) {
+        self.needs_start = false;
         self.write(0, 0x27, 0x3a);
         for reg in 0xb4..=0xb6 { self.write(0, reg, 0xc0); }
         for reg in 0x18..=0x1d { self.write(0, reg, 0xc0); }
@@ -698,12 +708,38 @@ impl<'a> Driver<'a> {
         Some(())
     }
 
+    pub fn play(&mut self, action: u32, sink: Sink, context: *mut core::ffi::c_void,
+                counters: &mut [u8; COUNTER_BYTES]) -> bool {
+        if action == 0 && !self.empty && !self.needs_start { return false; }
+        self.sink = Some(sink);
+        self.context = context;
+        if !self.empty {
+            match action {
+                0 => {
+                    self.start();
+                }
+                1 => {
+                    self.beat();
+                    while !self.invalid && self.channel < 11 {
+                        if self.part(counters).is_none() { self.invalid = true; }
+                    }
+                }
+                2 => self.stop(),
+                _ => self.invalid = true,
+            }
+        }
+        self.sink = None;
+        self.context = core::ptr::null_mut();
+        !self.invalid
+    }
+
     pub fn finished(&self) -> bool {
         self.empty || self.tracks.iter().all(|t| t.loop_end && t.restart == 0)
     }
 
     pub fn stop(&mut self) {
         if self.stopped { return; }
+        self.needs_start = false;
         self.stopped = true;
         self.read = 0;
         self.count = 0;
@@ -712,6 +748,7 @@ impl<'a> Driver<'a> {
 
     pub fn has_pending(&mut self, limit: u32, counters: &mut [u8; COUNTER_BYTES]) -> bool {
         if self.tick > limit { return false; }
+        if self.needs_start { self.start(); }
         while !self.invalid && !self.stopped && self.read == self.count && self.channel < 11 {
             self.read = 0;
             self.count = 0;

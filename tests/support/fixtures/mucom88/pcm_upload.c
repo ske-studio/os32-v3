@@ -7,6 +7,14 @@
 #include "userland/lib/snd/fmvoice.c"
 #include "tests/support/fixtures/fm_control/check.h"
 
+#include "os32_sndl_table.h"
+static struct { OS32ShlibHeader header; u32 entries[SNDL_NFUNC]; }
+    resident __attribute__((section(".sndl_test")));
+KernelAPI *kapi;
+static int bind(KernelAPI *api) { return api != kapi; }
+int public_adpcm_write(u32, const unsigned char *, u32);
+
+int puts(const char *msg) { check(0, msg); return -1; }
 static FmVoice voice;
 static Event events[64];
 static unsigned used;
@@ -14,6 +22,9 @@ static uint32_t time_us;
 static unsigned char payload[OPNA_ADPCM_BYTES];
 KernelAPI *sound_api;
 u32 sndl_frame_owner;
+
+static unsigned cancel_poll;
+static int key(void) { return cancel_poll && !--cancel_poll ? 27 : -1; }
 
 static void *take(uint32_t bytes)
 {
@@ -79,10 +90,6 @@ enum { G = 1, K = 2 };
 static unsigned char audio[4][2][1024];
 
 static unsigned char buffer[1024];
-unsigned char *sndl_frame_buffer(void) { return buffer; }
-void sndl_frame_buffered(u32 frames) {}
-int sndl_frame_space(u32 *frames, u32 *hz) { *frames = 256; *hz = 44100; return 0; }
-
 static void render_notes(struct player *p, unsigned parts)
 {
     const unsigned char *starts[] = {BD, SD, TOP, HH, TOM, RIM};
@@ -111,38 +118,160 @@ static void render_notes(struct player *p, unsigned parts)
     check(!sndl_chip_open_rhythm(&req, &p->chip, &got, files, &bad) &&
           got.backend == SNDL_SOFT && (got.flags & req.need) == req.need, "sampl1 chip setup");
     FmVoice *v = sndl_frame_voice(p->chip);
-    v->mem.alloc = take;
+    FmvMemory frame_mem = v->mem;
+    v->mem = (FmvMemory){take, release};
     check(!upload_pcm(p, pcm_bank+1024, pcm_bank_end-pcm_bank-1024), "sampl1 PCM upload");
+    v->mem = frame_mem;
     const unsigned char *r = ref_rows;
     sndl_frame_owner = p->chip;
-    v->frame_rate = 44100;
+    v->stride = 1;
     for (unsigned tick = 0; tick <= 6145; ++tick) {
         /* Isolate the attack at each end of the reference. */
         unsigned frames = tick == 1 || tick == 6145 ? 256 : 1;
-        v->limit = v->first + frames;
         used = 0;
         for (; r+7 <= ref_rows_end && le32(r) == tick; r += 7) {
             int drum = !r[4] && r[5] >= 16 && r[5] <= 29;
             int pcm = r[4] && r[5] <= 16;
             if (((parts & G) && drum) || ((parts & K) && pcm)) {
-                SND2_RegW row = {r[4], r[5], r[6], 0};
-                check(sndl_frame_write(p->chip, &row, 1, v->first) == 1, "frame write");
+                check(sndl_sync_write(p->chip, 256u*r[4]+r[5], r[6]) >= 0, "sync write");
             }
         }
-        check(!sndl_frame_commit(p->chip, v->limit), "sampl1 render");
+        for (unsigned filled = 0; filled < frames;) {
+            u32 used_samples, produced;
+            check(sndl_clock_render(p->chip, buffer + 4*filled, frames - filled,
+                                    &used_samples, &produced) >= 0 && produced, "sampl1 render");
+            filled += produced;
+        }
         if (frames == 256) memcpy(audio[parts][tick != 1], buffer, sizeof buffer);
     }
     sndl_frame_owner = 0;
     fmv_delete(v);
+    check(!live_blocks, "frame storage leaked");
     *lookup(p->chip) = (Chip){0};
 
 }
 
+/* Force both address comparators and exercise the planar data port. A final
+ * single register write makes the bulk call's resulting address observable. */
+static void compare_ports(void)
+{
+    static unsigned char reference[OPNA_ADPCM_BYTES];
+    for (unsigned planar = 0; planar <= 2; planar += 2) {
+        unsigned status[2];
+        for (unsigned bulk = 0; bulk <= 1; ++bulk) {
+            memset(voice.ram, 0, sizeof voice.ram);
+            check(!opna_init(voice.state, sizeof voice.state, voice.ram, sizeof voice.ram),
+                  "port init");
+            opna_write(voice.state, 0x101, planar);
+            opna_write(voice.state, 0x102, 2);
+            opna_write(voice.state, 0x104, 3);
+            opna_write(voice.state, 0x10c, 7);
+            opna_write(voice.state, 0x110, 0);
+            opna_write(voice.state, 0x100, 0x60);
+            unsigned before = time_us;
+            if (bulk) {
+                check(!public_adpcm_write(1, 0, 0), "empty upload");
+                check(!public_adpcm_write(1, payload, 135), "boundary upload");
+            } else {
+                for (unsigned i = 0; i < 135; ++i)
+                    opna_write(voice.state, 0x108, payload[i]);
+            }
+            check(before == time_us && !voice.audio && !voice.pending, "upload scheduled");
+            opna_write(voice.state, 0x108, 0xe5);
+            opna_status(voice.state, 1, &status[bulk]);
+            if (!bulk) memcpy(reference, voice.ram, sizeof reference);
+            else check(!memcmp(reference, voice.ram, sizeof reference), "port boundary RAM");
+        }
+        check(status[0] == status[1], "port boundary status");
+    }
+}
+
+/* Linear addresses are in groups of four bytes. Start at byte 8 and
+ * consume one data-port byte so the bulk call starts inside a group. */
+static void setup_port(unsigned stop, unsigned limit)
+{
+    check(!opna_init(voice.state, sizeof voice.state, voice.ram, sizeof voice.ram),
+          "direct port init");
+    memset(voice.ram, 0, sizeof voice.ram);
+    opna_write(voice.state, 0x101, 0);
+    opna_write(voice.state, 0x102, 2);
+    opna_write(voice.state, 0x104, stop);
+    opna_write(voice.state, 0x10c, limit);
+    opna_write(voice.state, 0x110, 0);
+    opna_write(voice.state, 0x100, 0x60);
+    opna_write(voice.state, 0x108, 0x55);
+}
+
+static unsigned port_status(void)
+{
+    unsigned status;
+    check(!opna_status(voice.state, 1, &status), "direct port status");
+    return status;
+}
+
+static void comparator_ends(void)
+{
+    for (unsigned stop = 0; stop <= 1; ++stop) {
+        setup_port(stop ? 3 : 7, stop ? 7 : 3);
+        check(!public_adpcm_write(1, payload, 7), "linear port upload");
+        check(!memcmp(voice.ram + 9, payload, 7), "linear port data");
+        check((port_status() & 4) == 4 * stop, "linear comparator EOS");
+        opna_write(voice.state, 0x108, 0xe5);
+        check(voice.ram[stop ? 16 : 0] == 0xe5, "linear comparator position");
+    }
+}
+
+static void direct_upload(void)
+{
+    static unsigned char oversized[256 * 1024 + 1];
+    static unsigned char expected[OPNA_ADPCM_BYTES];
+    setup_port(3, 7);
+    opna_write(voice.state, 0x102, 0);
+    opna_write(voice.state, 0x10c, 0xff);
+    opna_write(voice.state, 0x10d, 0xff);
+    check(!public_adpcm_write(1, payload, 256 * 1024), "direct full upload");
+    check(!memcmp(voice.ram, payload, sizeof payload), "direct full RAM");
+
+    slots[1] = (Chip){.id=2, .hw=1};
+    enum { OVERSIZED, WRONG_MODE, EMPTY_WRONG_MODE, PENDING, AUDIO, FRAME, HARDWARE };
+    for (unsigned reason = OVERSIZED; reason <= HARDWARE; ++reason) {
+        setup_port(3, 7);
+        int wrong_mode = reason == WRONG_MODE || reason == EMPTY_WRONG_MODE;
+        if (wrong_mode) opna_write(voice.state, 0x100, 0);
+        if (reason == PENDING) voice.pending = events;
+        if (reason == AUDIO) voice.audio = events;
+        if (reason == FRAME) sndl_frame_owner = 1;
+
+        unsigned status = port_status();
+        memcpy(expected, voice.ram, sizeof expected);
+        unsigned count = reason == OVERSIZED ? sizeof oversized : 7;
+        int rc = public_adpcm_write(reason == HARDWARE ? 2 : 1,
+                                  oversized, reason == EMPTY_WRONG_MODE ? 0 : count);
+        check(rc == (reason >= PENDING && reason <= FRAME ? OS32_ERR_BUSY : OS32_ERR_INVAL),
+              "direct upload rejection");
+        check(!memcmp(expected, voice.ram, sizeof expected), "rejected upload RAM");
+        check(port_status() == status, "rejected upload status");
+        voice.pending = voice.audio = 0;
+        sndl_frame_owner = 0;
+        if (wrong_mode) opna_write(voice.state, 0x100, 0x60);
+        opna_write(voice.state, 0x108, 0xe5);
+        check(voice.ram[9] == 0xe5, "rejected upload position");
+    }
+    slots[1] = (Chip){0};
+}
+
 void _start(void)
 {
-    static KernelAPI api = {.sys_time_now=now, .snd2_dev_count=device_count,
+    static KernelAPI api = {.kbd_trygetchar=key, .sys_time_now=now, .snd2_dev_count=device_count,
         .snd2_dev_info=device_info, .snd2_caps=caps, .mem_alloc=wave_alloc, .mem_free=wave_release};
-    sound_api = &api;
+    sound_api = kapi = &api;
+    check((u32)&resident == SNDL_BASE, "SDK table address");
+    resident.header.magic = OS32_SHLIB_MAGIC;
+    resident.header.version = SNDL_TABLE_VERSION;
+    resident.header._rsvd[0] = OS32_SHLIB_PROTOCOL;
+    resident.header.nfunc = SNDL_NFUNC;
+    resident.entries[SNDL_E_INIT] = (u32)bind;
+    resident.entries[SNDL_E_ADPCM_WRITE] = (u32)sndl_adpcm_write;
     struct player p = {.api=&api, .chip=1};
     voice.mem = (FmvMemory){take, release};
     slots[0] = (Chip){.id=1, .fm=&voice};
@@ -155,6 +284,23 @@ void _start(void)
     /* A data-port write after upload must leave RAM untouched. */
     opna_write(voice.state, 0x108, 0);
     check(!memcmp(payload, voice.ram, sizeof payload), "upload mode still active");
+    p.soft = 1;
+    voice.stride = 1;
+    sndl_frame_owner = 1;
+    memset(voice.ram, 0, sizeof voice.ram);
+    check(!upload_pcm(&p, payload, sizeof payload), "soft upload failed");
+    check(!memcmp(payload, voice.ram, sizeof payload), "soft ADPCM RAM differs");
+    memset(voice.ram, 0, sizeof voice.ram);
+    cancel_poll = 2;
+    check(upload_pcm(&p, payload, sizeof payload) == 1, "upload Esc ignored");
+    check(!memcmp(payload, voice.ram, 4096) && !voice.ram[4096], "upload Esc boundary");
+    sndl_frame_owner = 0;
+    voice.stride = 0;
+    opna_reset(voice.state);
+    compare_ports();
+    direct_upload();
+    comparator_ends();
+    p.soft = 0;
     for (unsigned parts = 0; parts <= (G | K); ++parts) render_notes(&p, parts);
     for (unsigned note = 0; note < 2; ++note) {
         check(memcmp(audio[G|K][note], audio[K][note], 1024), "sampl1 mixed G missing");

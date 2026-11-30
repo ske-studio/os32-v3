@@ -132,6 +132,6 @@ void platform_irq_eoi_master(void)
 /* Caller owns the IF=0 interval; no cached pending state. */
 int platform_irq_timer_pending(void)
 {
-    outp(PIC1_CMD, OCW3_IRR);
+    /* pic_init and both spurious IRQ probes leave IRR selected. */
     return (inp(PIC1_CMD) & 1u) ? 1 : 0;
 }

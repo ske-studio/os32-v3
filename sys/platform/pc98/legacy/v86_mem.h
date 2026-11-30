@@ -15,6 +15,7 @@
 #ifndef __V86_MEM_H
 #define __V86_MEM_H
 
+#include "os32_v86s.h"
 #include "pc98.h"
 #include "types.h"
 #include "paging_lowmap.h"
@@ -106,6 +107,18 @@ struct v86_session_state {
     u32 soft_jiffy; /* session start in 100-Hz jiffies */
     u32 delivery_jiffy, delivered;
     int soft_input;
+    int fm_batch;
+    u8 fm_index[2], fm_psg[16];
+    struct v86_fm_shadow {
+        OS32_OpnaSnapshot chip;
+        u8 *ram;
+        u32 start, stop, limit, pipeline;
+        u16 stop_word, limit_word;
+        u8 control, planar, mask, irq_mask;
+    } fm;
+    unsigned fm_count;
+    V86_PortWrite fm_writes[V86S_BATCH_MAX];
+    int sound_refill; /* return on the next physical PIT boundary after an FM edge */
     int soft_stop;
     int aborting;
     int release_pending;

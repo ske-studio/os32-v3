@@ -101,24 +101,14 @@ int  ne2k_send(const void *frame, unsigned int length);
  * AGAIN = 無し。NOSPACE = capacity 不足 (*length = 必要長、フレームは残る)。 */
 int  ne2k_recv(void *frame, unsigned int capacity, unsigned int *length);
 
-/* ISR を ACK し、CURR と送信残件を見て協調処理の印を立てる。
- * budget は互換のため残す。回収・復旧は idle_work_run() が駆動する。 */
-void ne2k_poll(unsigned int budget);
-
 /* 共有 IRQ の口 (sys/kern/irq/irq.c の表から呼ばれる。票 TASK_HAL_WIRING §1-1)。
  * busy 中は NIC レジスタに触らず pending を立てて IRQ_DEFERRED。要因が無ければ
- * IRQ_NONE。それ以外は ISR を ACK して印を保持し、IMR をマスクしたまま
- * IRQ_DEFERRED。回収後に協調処理が IMR を戻す。
- * 専用スタブ irq_stub_nic_* とそれを呼んでいた ne2k_irq() は廃止した。 */
+ * IRQ_NONE。観測した要因を協調処理に渡し、実 IMR の状態を返す。 */
 int ne2k_irq_shared(unsigned int irq, void *arg);
 
 /* IRQ 駆動に切り替える。呼び出し側が先に irq_register() でハンドラを結び
  * (PIC のマスクは登録数が持つ)、この後で IMR を開ける。 */
 void ne2k_irq_enable(void);
-
-/* 100Hz watchdog。取りこぼした受信や送信残件の印を補う。
- * busy 中は pending だけを立てる。重い待ちと回収は協調処理が行う。 */
-void ne2k_timer_tick(void);
 
 /* リンク層が Credit を作るための空き容量 (LINK_PLAN.md §2-2)。ドライバは空きを
  * 返すだけで Credit は計算しない。NIC には触れず last_curr / rx_next から見積もる。 */

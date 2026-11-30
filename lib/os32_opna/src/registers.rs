@@ -1,11 +1,15 @@
 //! Banked YM2608 register dispatch, ported from fmgen OPNA and OPNBase.
 use crate::{adpcm, operator::Clock, rhythm, state::AudioState, tables::*};
 
+pub(crate) const CH3_FREQUENCY: u8 = 1;
+pub(crate) const CH3_PREPARE: u8 = 2;
+
 impl AudioState {
     pub fn apply_csm(&mut self) {
         let clock = Clock::new(self.prescaler);
         self.channels[2].key_control(0, clock);
         self.channels[2].key_control(15, clock);
+        self.channel3_pending |= CH3_PREPARE;
     }
 
     pub fn write(&mut self, reg: u16, data: u8, ram: &mut adpcm::Ram) {
@@ -28,24 +32,37 @@ impl AudioState {
                     0
                 };
             }
-            0x27 => self.timer_control_shadow = data,
+            0x27 => {
+                if (self.timer_control_shadow ^ data) & 0xc0 != 0 {
+                    self.channel3_pending |= CH3_FREQUENCY;
+                }
+                self.timer_control_shadow = data;
+            }
             0x28 if data & 3 != 3 => {
                 let index = (data & 3) + if data & 4 != 0 { 3 } else { 0 };
                 self.channels[index as usize].key_control(d >> 4, Clock::new(self.prescaler));
+                if index == 2 {
+                    self.channel3_pending |= CH3_PREPARE;
+                }
             }
             0x29 => self.reg29 = data,
             0x2d..=0x2f if self.prescaler != (reg - 0x2d) as u8 => {
                 self.prescaler = (reg - 0x2d) as u8;
                 self.psg.set_clock(self.prescaler);
+                self.channel3_pending |= CH3_PREPARE;
             }
             0xa4..=0xa6 | 0x1a4..=0x1a6 => self.fnum_latch[ch] = data,
             0xa0..=0xa2 | 0x1a0..=0x1a2 => {
                 self.fnum[ch] = d | (u32::from(self.fnum_latch[ch]) << 8);
                 self.channels[ch].set_fnum(self.fnum[ch]);
+                if ch == 2 {
+                    self.channel3_pending |= CH3_FREQUENCY;
+                }
             }
             0xac..=0xae => self.fnum_latch[slot + 6] = data,
             0xa8..=0xaa => {
-                self.channel3_fnum[slot] = d | (u32::from(self.fnum_latch[slot + 6]) << 8)
+                self.channel3_fnum[slot] = d | (u32::from(self.fnum_latch[slot + 6]) << 8);
+                self.channel3_pending |= CH3_FREQUENCY;
             }
             0xb0..=0xb2 | 0x1b0..=0x1b2 => {
                 self.channels[ch].set_feedback((d >> 3) & 7);
@@ -77,7 +94,12 @@ impl AudioState {
                         op.set_sl(if d >> 4 == 15 { 124 } else { (d >> 4) * 4 });
                         op.set_rr((d & 15) * 4 + 2);
                     }
-                    _ => op.set_ssg(d & 15),
+                    _ => {
+                        op.set_ssg(d & 15);
+                        if ch == 2 {
+                            self.channel3_pending |= CH3_PREPARE;
+                        }
+                    }
                 }
             }
             _ => {}
@@ -85,6 +107,7 @@ impl AudioState {
     }
 
     pub fn reset(&mut self, ram: &mut adpcm::Ram) {
+        self.channel3_pending = CH3_FREQUENCY;
         self.reg29 = 31;
         self.write(0x2d, 0, ram);
         self.psg.reset(0);

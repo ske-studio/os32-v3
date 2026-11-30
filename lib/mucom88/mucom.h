@@ -75,4 +75,7 @@ int32_t mucom_pcm_table(const uint8_t *pcm, uint32_t len, struct mucom_pcm_voice
 /* After successful mucom_init and before the first mucom_next, copy all 32
  * entries into state. The caller may release or change its table on return. */
 int32_t mucom_set_pcm(void *state, const struct mucom_pcm_voice table[32]);
+enum { MUCOM_START, MUCOM_BEAT, MUCOM_STOP };
+int32_t mucom_play_step(void *state, uint32_t action,
+                        int (*write)(void *, uint8_t, uint8_t, uint8_t), void *ctx);
 #endif

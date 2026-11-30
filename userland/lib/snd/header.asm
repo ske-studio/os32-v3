@@ -11,5 +11,14 @@ entries:
     extern %1
     dd %1
 %endmacro
+%macro SND_RESERVED 1
+    dd %1
+    section .text
+    global %1
+%1:
+    mov eax, -10 ; OS32_ERR_NOSYS
+    ret
+    section .shlib_hdr
+%endmacro
 %include "userland/lib/snd/entries.inc"
 entries_end:

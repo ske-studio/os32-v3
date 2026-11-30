@@ -338,7 +338,7 @@ pub struct KernelAPI {
     /* idx 328 */ pub in2_wm_state: unsafe extern "C" fn(o: *mut crate::av::IN2_WmState) -> i32,
     /* idx 329 */ pub v86s_begin: unsafe extern "C" fn(b: *const crate::av::V86_Begin, sid: *mut u32) -> i32,
     /* idx 330 */ pub v86s_run: unsafe extern "C" fn(sid: u32, r#in: *const crate::av::V86_RunIn, ex: *mut crate::av::V86_Exit) -> i32,
-    /* idx 331 */ pub v86s_fm_drain: unsafe extern "C" fn(sid: u32, out: *mut crate::av::SND2_FmEv, max: u32, last_seq: *mut u32) -> i32,
+    /* idx 331 */ pub v86s_reserved_329: unsafe extern "C" fn() -> i32,
     /* idx 332 */ pub v86s_end: unsafe extern "C" fn(sid: u32) -> i32,
     /* idx 333 */ pub snd2_chip_caps: unsafe extern "C" fn(dev: u32, o: *mut crate::av::SND2_ChipCaps, size: u32) -> i32,
     /* idx 334 */ pub snd2_chip_open: unsafe extern "C" fn(dev: u32, h: *mut u32) -> i32,
@@ -361,17 +361,18 @@ pub struct KernelAPI {
     /* idx 351 */ pub sys_unlink_target: unsafe extern "C" fn(path: *const u8) -> i32,
     /* idx 352 */ pub sys_same_file: unsafe extern "C" fn(first: *const u8, second: *const u8) -> i32,
     /* idx 353 */ pub install_begin_replace: unsafe extern "C" fn(plan: *const crate::install::InstallPlanV1, handle: *mut u32) -> i32,
-    /* idx 354..385 予約 (C の kapi_reserved[]) */ pub kapi_reserved: [u32; 32],
+    /* idx 354 */ pub v86s_run_batch: unsafe extern "C" fn(sid: u32, r#in: *const u8, batch: *mut u8) -> i32,
+    /* idx 355..385 予約 (C の kapi_reserved[]) */ pub kapi_reserved: [u32; 31],
     pub sbrk_heap_limit: u32,  /* newlib _sbrk用ヒープ上限アドレス (exec_runでセットされる) */
     pub shm_base: u32,  /* 共有メモリ (MEM_SHM_BASE) の先頭アドレス。DB結果受け渡しに使用 (exec_initでセット) */
 }
 
 /* KernelAPI マジックナンバー */
 pub const KAPI_MAGIC: u32 = 0x4B415049;  /* "KAPI" */
-pub const KAPI_VERSION: u32 = 94;
+pub const KAPI_VERSION: u32 = 95;
 
 /* 関数表の容量とデータ欄の固定配置 (票 TASK_KAPI_DATA_FIELDS、v63) */
-pub const KAPI_FUNC_COUNT: u32 = 352;
+pub const KAPI_FUNC_COUNT: u32 = 353;
 pub const KAPI_FUNC_CAPACITY: u32 = 384;
 pub const KAPI_DATA_FIELDS_OFF: u32 = 0x608;
 /// データ欄が固定になった KAPI 版 (= C の OS32X_HDR_V3_MIN_API)。これ未満の

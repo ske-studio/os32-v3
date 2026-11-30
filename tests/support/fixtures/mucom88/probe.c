@@ -110,6 +110,14 @@ __asm__(".pushsection .rodata\n"
         ".popsection");
 extern const uint8_t note_data[];
 
+static int accepted;
+static int fail_at;
+static int sink(void *context, uint8_t bank, uint8_t reg, uint8_t value)
+{
+    if (context != &accepted) _exit(16);
+    return ++accepted == fail_at ? -1 : 0;
+}
+
 void _start(void)
 {
     static _Alignas(16) uint8_t state[65536 + 2048];
@@ -200,6 +208,14 @@ void _start(void)
                           embedded, sizeof(embedded), NULL) >= 0)
         _exit(15);
 
+    for (int failure = 1; failure <= 40; ++failure) {
+        if (mucom_init(state, sizeof(state), note_data, 67)) _exit(16);
+        accepted = 0;
+        fail_at = failure;
+        int rc = mucom_play_step(state, MUCOM_START, sink, &accepted);
+        if (failure > 37 && rc == 0) rc = mucom_play_step(state, MUCOM_BEAT, sink, &accepted);
+        if (rc != -1 || accepted != failure) _exit(16);
+    }
     struct mucom_event row;
     if (mucom_init(state, sizeof(state), note_data, 67) != 0)
         _exit(2);

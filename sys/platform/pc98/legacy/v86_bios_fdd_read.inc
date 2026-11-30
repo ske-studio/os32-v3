@@ -50,6 +50,55 @@ static int d88_read_sector(u32 phys_cyl, u32 head,
     return (int)to_read;
 }
 
+/* Scratch belongs to the synchronous INT 1Bh call. No data or index is
+ * reused by another command. Group physically consecutive requested records
+ * up to one page at a time (the D88 headers lie between the payloads). */
+typedef struct {
+    D88TrackIndex index;
+    int cyl, head;
+    u32 start, end;
+    u8 bytes[PAGE_SIZE];
+} D88ReadRun;
+
+static int d88_read_run(D88ReadRun *run, u32 cyl, u32 head, u32 id_c,
+                        u32 id_h, u32 r, u32 len, u32 count, u8 *buf, u16 *spt)
+{
+    if (!run)
+        return d88_read_sector(cyl, head, id_c, id_h, r, len, buf, len, spt);
+    if (run->cyl != (int)cyl || run->head != (int)head) {
+        run->cyl = cyl;
+        run->head = head;
+        run->end = 0;
+        if (loop_dev_index_d88(cur_fdd_slot, cyl, head, id_c, id_h,
+                               r, (count + len - 1) / len, &run->index) < 0) return -1;
+    }
+    u32 pos = run->index.offset[r];
+    if (!pos || run->index.length[r] != len) return -1;
+    if (pos < run->start || pos + len > run->end) {
+        u32 size = len;
+        for (u32 next = r + 1; next <= run->index.spt && count > len; ++next) {
+            if (size + D88_SECT_HDR_SIZE + len > sizeof run->bytes ||
+                run->index.offset[next] != pos + size + D88_SECT_HDR_SIZE ||
+                run->index.length[next] != len) break;
+            size += D88_SECT_HDR_SIZE + len;
+            count -= len;
+        }
+        int fd = loop_dev_get_fd(cur_fdd_slot);
+        run->end = 0;
+        if (vfs_seek(fd, pos, 0) < 0) return -1;
+        int rd = vfs_read_fd(fd, run->bytes, size);
+        /* A failure later in the run must still allow a readable prefix. */
+        if (rd < (int)len && size > len && vfs_seek(fd, pos, 0) >= 0)
+            rd = vfs_read_fd(fd, run->bytes, len);
+        if (rd < (int)len) return -1;
+        run->start = pos;
+        run->end = pos + (u32)rd;
+    }
+    for (u32 i = 0; i < len; ++i) buf[i] = run->bytes[pos - run->start + i];
+    *spt = run->index.spt;
+    return (int)len;
+}
+
 /* AH=06h READ DATA / AH=01h VERIFY — CHS を進めながら BX バイト転送する。
  *
  * transfer=0 ならゲストのバッファへは書かずに読めるかどうかだけ見る
@@ -126,6 +175,10 @@ static void disk_read_common(u32 *frame, int transfer)
      * 直接読ませるとサイズが食い違ったときに溢れる。いったんカーネル側の
      * バウンスバッファへ受けてから、ゲストが要求した長さだけ渡す。 */
     seclen = (unsigned long)BIOS_SECTOR_BASE_BYTES << (n & BIOS_SECTOR_N_MASK);
+    static D88ReadRun run;
+    int multi = is_d88 && count > seclen;
+    D88ReadRun *request = multi ? &run : 0;
+    if (multi) run.cyl = -1;
     while (count) {
         u32 i;
         u32 got;                    /* セクタから読めたバイト数 */
@@ -142,15 +195,15 @@ static void disk_read_common(u32 *frame, int transfer)
 
         if (is_d88) {
             /* まず SEEK で決まった物理トラックを見る (実機の FDC と同じ)。 */
-            int r = d88_read_sector(phys_cyl, phys_head, cyl, head, sect,
-                                    seclen, secbuf, seclen, &trk_spt);
+            int r = d88_read_run(request, phys_cyl, phys_head, cyl, head, sect,
+                                 seclen, count, secbuf, &trk_spt);
             if (r < 0) {
                 /* そこに無ければ「物理=論理」でもう一度探す。
                  * ゲストが SEEK を省いて BIOS の暗黙シークに頼る
                  * 場合があるため。どちらで読めたかは実測できるよう
                  * カウンタを分けてある。 */
-                r = d88_read_sector(cyl, head, cyl, head, sect,
-                                    seclen, secbuf, seclen, &trk_spt);
+                r = d88_read_run(request, cyl, head, cyl, head, sect,
+                                 seclen, count, secbuf, &trk_spt);
                 if (r < 0) {
                     v86_disk_fail_n++; v86_disk_fail_why = V86_DISK_FAIL_NO_SECTOR;
                     v86_disk_fail_chs = (phys_cyl << 24) | (phys_head << 28) |

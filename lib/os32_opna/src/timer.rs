@@ -80,3 +80,63 @@ impl TimerState {
         events
     }
 }
+
+use crate::state::SampleClock;
+
+const CRYSTAL: u64 = 7_987_200;
+const RATE: u64 = 44_100;
+
+impl SampleClock {
+    pub fn write(&mut self, reg: u32, value: u8) {
+        match reg {
+            0x110 if value & 0x80 != 0 => self.flags = 0,
+            0x24 => self.preset_a = u32::from(value) * 4 + (self.preset_a & 3),
+            0x25 => self.preset_a = (self.preset_a & !3) | u32::from(value & 3),
+            0x26 => self.preset_b = u32::from(value),
+            0x27 => {
+                let load = value & !self.control;
+                if load & 1 != 0 { self.left_a = 1024 - self.preset_a; }
+                if load & 2 != 0 { self.left_b = 16 * (256 - self.preset_b) - self.b_phase; }
+                self.flags &= !((value >> 4) & 3);
+                self.control = value;
+            }
+            _ => {}
+        }
+    }
+
+    pub fn limit(&self, divider: u32, max: u32) -> u32 {
+        let mut ticks = u32::MAX;
+        if self.control & 1 != 0 { ticks = self.left_a; }
+        if self.control & 2 != 0 { ticks = ticks.min(self.left_b); }
+        if ticks == u32::MAX { return max; }
+        let clocks = ticks * divider - self.divider_phase;
+        max.min(((u64::from(clocks) * RATE - u64::from(self.remainder)).div_ceil(CRYSTAL)) as u32)
+    }
+
+    pub fn advance(&mut self, samples: u32, divider: u32) -> u32 {
+        let total = u64::from(self.remainder) + u64::from(samples) * CRYSTAL;
+        self.remainder = (total % RATE) as u32;
+        let clocks = self.divider_phase + (total / RATE) as u32;
+        self.divider_phase = clocks % divider;
+        let ticks = clocks / divider;
+        self.b_phase = (self.b_phase + ticks) % 16;
+        fn count(left: &mut u32, ticks: u32, reload: u32) -> u32 {
+            if ticks < *left {
+                *left -= ticks;
+                return 0;
+            }
+            let extra = ticks - *left;
+            *left = reload - extra % reload;
+            1 + extra / reload
+        }
+        let mut a = 0;
+        if self.control & 1 != 0 {
+            a = count(&mut self.left_a, ticks, 1024 - self.preset_a);
+            if a != 0 { self.flags |= (self.control >> 2) & 1; }
+        }
+        if self.control & 2 != 0 && count(&mut self.left_b, ticks, 16 * (256 - self.preset_b)) != 0 {
+            self.flags |= (self.control >> 2) & 2;
+        }
+        if self.control & 0x80 != 0 { a } else { 0 }
+    }
+}

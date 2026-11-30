@@ -70,7 +70,7 @@ extern int kapi_osri_show(const char *path, u32 duration_ms);
 #include "kapi_profile.h"
 
 #ifdef KAPI_PROFILE
-volatile u32 kapi_hits[352];
+volatile u32 kapi_hits[353];
 #endif
 
 /* 各スロットの cdecl 引数バイト数 (固定分)。int 0x80 ディスパッチャが
@@ -405,7 +405,7 @@ const u16 kapi_argsize[KAPI_FUNC_COUNT] = {
     4,  /* in2_wm_state */
     8,  /* v86s_begin */
     12,  /* v86s_run */
-    16,  /* v86s_fm_drain */
+    0,  /* v86s_reserved_329 */
     4,  /* v86s_end */
     12,  /* snd2_chip_caps */
     8,  /* snd2_chip_open */
@@ -428,6 +428,7 @@ const u16 kapi_argsize[KAPI_FUNC_COUNT] = {
     4,  /* sys_unlink_target */
     8,  /* sys_same_file */
     8,  /* install_begin_replace */
+    12,  /* v86s_run_batch */
 };
 
 /* 各スロットの固定引数のうち早期検査するポインタのビットマスク (bit k = 引数 k)。
@@ -762,7 +763,7 @@ const u16 kapi_argptr[KAPI_FUNC_COUNT] = {
     0x0000,  /* in2_wm_state */
     0x0000,  /* v86s_begin */
     0x0000,  /* v86s_run */
-    0x0000,  /* v86s_fm_drain */
+    0x0000,  /* v86s_reserved_329 */
     0x0000,  /* v86s_end */
     0x0000,  /* snd2_chip_caps */
     0x0000,  /* snd2_chip_open */
@@ -785,6 +786,7 @@ const u16 kapi_argptr[KAPI_FUNC_COUNT] = {
     0x0001,  /* sys_unlink_target: path */
     0x0003,  /* sys_same_file: first,second */
     0x0000,  /* install_begin_replace */
+    0x0000,  /* v86s_run_batch */
 };
 
 /* ---- 出力ポインタの書き込み可検査 (票 TASK_KAPI_OUTPUT_GUARD) --------
@@ -847,15 +849,17 @@ int kapi_v86s_check(u32 slot, const u32 *words)
         }
         break;
     }
-    case 329: { /* v86s_fm_drain */
-        SND2_FmEv *out = (SND2_FmEv *)words[1];
-        u32 max = (u32)words[2];
-        u32 *last_seq = (u32 *)words[3];
-        if (max > 512) return OS32_ERR_INVAL;
+    case 352: { /* v86s_run_batch */
+        const void *in = (const void *)words[1];
+        void *batch = (void *)words[2];
         /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
-        if (!ring3_user_ranges_writable((u32)out, kapi_out_mul(KAPI_OUT_LEN(out, max), 12u),
-                                        (u32)last_seq, KAPI_OUT_LEN(last_seq, sizeof(u32)))) {
+        if (!ring3_user_ranges_writable((u32)batch, KAPI_OUT_LEN(batch, sizeof(V86_Batch)),
+                                        (u32)0, 0u)) {
             ring3_fault_kill();   /* 戻らない */
+        }
+        /* 入力の全範囲を B1 で検査 (USER/read)。 */
+        if (!kapi_in_range((u32)in, KAPI_OUT_LEN(in, sizeof(V86_BatchIn)))) {
+            ring3_fault_kill();
         }
         break;
     }
@@ -3362,16 +3366,10 @@ int __cdecl wrap_v86s_run(u32 sid, const V86_RunIn *in, V86_Exit *ex)
     return v86s_run(sid, in, ex);
 }
 
-int __cdecl wrap_v86s_fm_drain(u32 sid, SND2_FmEv *out, u32 max, u32 *last_seq)
+int __cdecl wrap_v86s_reserved_329(void)
 {
     KAPI_HIT(329);
-    if (max > 512) return OS32_ERR_INVAL;
-    /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
-    if (!ring3_user_ranges_writable((u32)out, kapi_out_mul(KAPI_OUT_LEN(out, max), 12u),
-                                    (u32)last_seq, KAPI_OUT_LEN(last_seq, sizeof(u32)))) {
-        ring3_fault_kill();   /* 戻らない */
-    }
-    return v86s_fm_drain(sid, out, max, last_seq);
+    return OS32_ERR_NOSYS;
 }
 
 int __cdecl wrap_v86s_end(u32 sid)
@@ -3563,5 +3561,20 @@ int __cdecl wrap_install_begin_replace(const InstallPlanV1 *plan, u32 *handle)
         ring3_fault_kill();
     }
     return install_begin_replace(plan, handle);
+}
+
+int __cdecl wrap_v86s_run_batch(u32 sid, const void *in, void *batch)
+{
+    KAPI_HIT(352);
+    /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
+    if (!ring3_user_ranges_writable((u32)batch, KAPI_OUT_LEN(batch, sizeof(V86_Batch)),
+                                    (u32)0, 0u)) {
+        ring3_fault_kill();   /* 戻らない */
+    }
+    /* 入力の全範囲を B1 で検査 (USER/read)。 */
+    if (!kapi_in_range((u32)in, KAPI_OUT_LEN(in, sizeof(V86_BatchIn)))) {
+        ring3_fault_kill();
+    }
+    return v86s_run_batch(sid, in, batch);
 }
 

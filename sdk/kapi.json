@@ -1,6 +1,6 @@
 {
-  "generations": {"os32x_format": 5, "kapi_abi": 2, "memory_layout": 4, "shlib_protocol": 2},
-  "version": 94,
+  "generations": {"os32x_format": 5, "kapi_abi": 3, "memory_layout": 4, "shlib_protocol": 2},
+  "version": 95,
   "func_capacity": 384,
   "crt_kapi_symbol": "os32_kapi_v89",
   "data_fields": [
@@ -2086,7 +2086,7 @@
     {"name": "in2_wm_state", "target": "in2_wm_state", "ret": "int", "args": ["IN2_WmState *o"], "out": [{"arg": "o", "size": "sizeof(IN2_WmState)"}]},
     {"name": "v86s_begin", "target": "v86s_begin", "ret": "int", "args": ["const V86_Begin *b", "u32 *sid"], "in": [{"arg": "b", "size": "sizeof(V86_Begin)"}], "out": [{"arg": "sid", "size": "sizeof(u32)"}]},
     {"name": "v86s_run", "target": "v86s_run", "ret": "int", "args": ["u32 sid", "const V86_RunIn *in", "V86_Exit *ex"], "in": [{"arg": "in", "size": "sizeof(V86_RunIn)"}], "out": [{"arg": "ex", "size": "sizeof(V86_Exit)"}]},
-    {"name": "v86s_fm_drain", "target": "v86s_fm_drain", "ret": "int", "args": ["u32 sid", "SND2_FmEv *out", "u32 max", "u32 *last_seq"], "out": [{"arg": "out", "len": "max", "unit": 12}, {"arg": "last_seq", "size": "sizeof(u32)"}], "invalid_length": "max > 512"},
+    {"name": "v86s_reserved_329", "ret": "int", "args": [], "body": "return OS32_ERR_NOSYS;"},
     {"name": "v86s_end", "target": "v86s_end", "ret": "int", "args": ["u32 sid"]},
     {"name": "snd2_chip_caps", "target": "snd2_chip_caps", "ret": "int", "args": ["u32 dev", "SND2_ChipCaps *o", "u32 size"], "out": [{"arg": "o", "len": "size"}], "invalid_length": "!size || size > 64 || (size & 3)"},
     {"name": "snd2_chip_open", "target": "snd2_chip_open", "ret": "int", "args": ["u32 dev", "u32 *h"], "out": [{"arg": "h", "size": "sizeof(u32)"}]},
@@ -2108,6 +2108,7 @@
     {"name": "kbd_policy_key_read", "target": "input_provider_key_read", "ret": "int", "args": ["KbdPolicyKey *out", "u32 max"], "out": [{"arg": "out", "len": "max", "unit": "sizeof(KbdPolicyKey)"}], "invalid_length": "max > KBD_POLICY_READ_MAX || (max && (!out || ((u32)out & 3u) || (u32)out > U32_MAX - (max * sizeof(KbdPolicyKey) - 1u)))"},
     {"name": "sys_unlink_target", "target": "vfs_rm_target", "ret": "int", "args": ["const char *path"]},
     {"name": "sys_same_file", "target": "vfs_same_file", "ret": "int", "args": ["const char *first", "const char *second"]},
-    {"name": "install_begin_replace", "target": "install_begin_replace", "ret": "int", "args": ["const InstallPlanV1 *plan", "u32 *handle"], "in": [{"arg": "plan", "size": "sizeof(InstallPlanV1)"}], "out": [{"arg": "handle", "size": "sizeof(u32)"}]}
+    {"name": "install_begin_replace", "target": "install_begin_replace", "ret": "int", "args": ["const InstallPlanV1 *plan", "u32 *handle"], "in": [{"arg": "plan", "size": "sizeof(InstallPlanV1)"}], "out": [{"arg": "handle", "size": "sizeof(u32)"}]},
+    {"name": "v86s_run_batch", "target": "v86s_run_batch", "ret": "int", "args": ["u32 sid", "const void *in", "void *batch"], "in": [{"arg": "in", "size": "sizeof(V86_BatchIn)"}], "out": [{"arg": "batch", "size": "sizeof(V86_Batch)"}]}
   ]
 }

@@ -5,10 +5,10 @@
 #include "check.h"
 
 static const char *expected_path, *expected_second;
-static int primed, retry_prime, yields;
-static i32 yield(void) { ++yields; return 0; }
-static int begin_rc, open_rc, exit_code, running, stream, ends, fallback, pumps, turns, keys;
-static int poll_timeout, polled_end, close_rc, drains;
+static int rendered, submitted, offers, partial_end;
+static i32 yield(void) { return 0; }
+static int begin_rc, open_rc, exit_code, running, stream, ends, fallback, turns;
+static int close_rc;
 static int resets, fallback_reason = 1;
 static int device_count = 1, pcm_first, pcm_stops, pcm_open_rc;
 static u32 pcm_flags = SND2_DEV_READY;
@@ -52,44 +52,55 @@ static int begin(const V86_Begin *b, u32 *sid)
     if (begin_rc) return begin_rc;
     check(!running && !stream, "command restart");
     running = 1;
-    turns = pumps = keys = drains = polled_end = 0;
+    turns = 0;
+    rendered = submitted = offers = 0;
     *sid = 11;
     return 0;
 }
-static int run(u32 sid, const V86_RunIn *in, V86_Exit *ex)
+static int run(u32 sid, const void *input, void *buffer)
 {
-    check(sid == 11 && stream && pumps == turns + 1, "pump on empty slice");
-    check(!polled_end, "poll timeout result");
-    if (!in->slice_ms) {
-        polled_end = poll_timeout;
-        ex->reason = poll_timeout ? V86S_FAULT : V86S_SLICE;
-        ex->code = poll_timeout ? 4 : 8;
-        ex->guest_us = 17000 * yields;
-        return 0;
-    }
-    check(primed, "pre-run reserve");
-    primed = 0;
+    const V86_RunIn *in = &((const V86_BatchIn *)input)->run;
+    V86_Batch *batch = buffer;
+    batch->count = 0;
+    V86_Exit *ex = &batch->exit;
+    *ex = (V86_Exit){0};
+    check(sid == 11 && stream, "guest session");
     ++turns;
-    ex->reason = turns < 4 ? V86S_SLICE : exit_code == 6 ? V86S_FAULT : V86S_END;
-    ex->code = turns < 4 ? 8 : exit_code;
-    return 0;
-}
-static int drain(u32 sid, SND2_FmEv *out, u32 n, u32 *seq)
-{
-    ++drains;
-    if (turns == 2) {
-        *out = (SND2_FmEv){1, 0, 0x27, 0x8f, turns, 2};
-        *seq = 2;
-        return 1;
+    if (turns == 1) {
+        ex->reason = V86S_SLICE;
+    } else if (turns == 2) {
+        check(!in->reply_valid && in->irq_edge == 2 && !submitted, "interior expiry");
+        if (partial_end) {
+            *ex = (V86_Exit){.reason=V86S_END, .code=1};
+            return 0;
+        }
+        *ex = (V86_Exit){.reason=V86S_IO, .port=0x188, .write=1, .value=0x27};
+    } else if (turns == 3) {
+        *ex = (V86_Exit){.reason=V86S_IO, .port=0x18a, .write=1, .value=0xaf};
+    } else if (turns == 4) {
+        ex->reason = V86S_SLICE;
+    } else if (turns == 5) {
+        check(!in->reply_valid && in->irq_edge == 2 && !submitted, "buffer end expiry");
+        *ex = (V86_Exit){.reason=V86S_IO, .port=0x188};
+    } else if (turns == 6) {
+        check(in->reply_valid && (in->value & 255) == 2 && !offers, "status reply");
+        ex->reason = V86S_SLICE;
+    } else if (turns == 7) {
+        check(offers == 1 && !submitted, "zero acceptance");
+        ex->reason = V86S_SLICE;
+    } else if (turns == 8 && exit_code == 1) {
+        check(!in->reply_valid && submitted == 37, "partial publication");
+        ex->reason = V86S_SLICE;
+    } else {
+        check(!in->reply_valid && submitted == (exit_code == 1 ? 256 : 37), "complete suffix");
+        ex->reason = exit_code == 6 || exit_code == 4 ? V86S_FAULT : V86S_END;
+        ex->code = exit_code;
     }
-    if (turns != 1 && turns != 3) return 0;
-    *out = (SND2_FmEv){1, 0, 0x28, turns == 1 ? 0x10 : 0, turns, keys + 1};
-    *seq = keys + 1;
-    return 1;
+    return 0;
 }
 static int end(u32 sid)
 {
-    check(running && !stream, "stream release before end");
+    check(running, "end guest once");
     running = 0;
     ++ends;
     return 0;
@@ -110,40 +121,59 @@ int sndl_chip_open(const SNDL_ChipReq *r, u32 *id, SNDL_ChipGot *got)
     got->backend = SNDL_SOFT;
     return 0;
 }
-int sndl_prime_slice(void)
+int sndl_clock_begin(u32 chip, u32 *rate) { *rate = 44100; return 0; }
+int sndl_clock_room(u32 chip) { return submitted ? 0 : 256; }
+int sndl_sync_write(u32 chip, u32 reg, u32 value)
 {
-    check(stream && pumps == turns + 1, "pre-run reserve");
-    if (retry_prime) { retry_prime = 0; return OS32_ERR_AGAIN; }
-    primed = 1;
+    check(reg == 0x27 && value == 0xaf, "all mode bits");
     return 0;
 }
-int sndl_pump(void) { check(running && stream, "pump handle"); ++pumps; return 0; }
-int sndl_chip_write(u32 chip, const SND2_RegW *w, u32 n, u32 at)
+int sndl_clock_snapshot(u32 chip, OS32_OpnaSnapshot *out)
 {
-    if (at == 2) {
-        check(n == 1 && !w->bank && w->reg == 0x27 && !w->val, "synth CSM");
-        return 1;
-    }
-    check(n == 1 && w->bank == 0 && w->reg == 0x28 &&
-          w->val == (keys ? 0 : 0x10) && at == (keys ? 3 : 1), "command key sequence");
-    ++keys;
-    return 1;
+    *out = (OS32_OpnaSnapshot){0};
+    return 0;
 }
-int sndl_chip_close(u32 chip)
+int sndl_sync_read(u32 chip, u32 reg, u32 status, u32 *value)
 {
-    if (!poll_timeout) check(keys == 2 && drains == 4 && pumps == 5, "final drain");
+    check(status && (reg == 0x27 || reg == 0), "status port");
+    *value = 2;
+    return 0;
+}
+int sndl_clock_render(u32 chip, u8 *pcm, u32 room, u32 *samples, u32 *frames)
+{
+    check(room == 256u - rendered, "PCM append position");
+    *samples = *frames = rendered ? room : 73;
+    for (u32 i = 0; i < *frames; ++i) pcm[4*i] = rendered++;
+    return 2;
+}
+int sndl_clock_submit(u32 chip, const u8 *pcm, u32 frames)
+{
+    check(frames == 256u - submitted && (rendered == 256 || (partial_end && !running)), "whole buffer before submit");
+    for (u32 i = 0; i < frames; ++i)
+        check(pcm[4*i] == (submitted+i < (u32)rendered ? (u8)(submitted+i) : 0), "PCM continuity");
+    if (!offers++) return 0;
+    int accepted = submitted ? frames : 37;
+    submitted += accepted;
+    return accepted;
+}
+int sndl_frame_close(u32 chip, u32 how)
+{
+    check(how == (exit_code == 1 ? SND2_CLOSE_DRAIN : SND2_CLOSE_ABORT), "close reason");
+    check(submitted == (how == SND2_CLOSE_DRAIN ? 256 : 37), "retained suffix on close");
     stream = 0;
     return close_rc;
 }
+int sndl_chip_close(u32 chip) { stream = 0; return 0; }
 void _start(void)
 {
     static KernelAPI table = {.version = KAPI_VERSION, .snd2_dev_count = count, .snd2_dev_info = info,
                               .snd2_chip_open = hw_open, .snd2_chip_reset = hw_reset,
-                              .snd2_chip_close = hw_close, .sys_yield = yield, .v86s_begin = begin, .v86s_run = run, .v86s_fm_drain = drain,
+                              .snd2_chip_close = hw_close, .sys_yield = yield, .v86s_begin = begin, .v86s_run_batch = run,
                               .v86s_end = end, .v86_boot2 = boot2};
     api = &table;
     exit_code = 1;
     check(boot_sound("fmtone.fdi", 0) == 1 && !resets, "HLT reset count");
+    check(!stream, "sound release after HLT");
     begin_rc = OS32_ERR_NOSYS;
     check(boot_sound("fmtone.fdi", 0) == 1 && fallback == 1, "legacy fallback");
     begin_rc = OS32_ERR_BUSY;
@@ -153,11 +183,9 @@ void _start(void)
     check(boot_sound("fmtone.fdi", 0) == open_rc && ends == 2 && fallback == 1, "open failure");
     check(!strcmp(boot_stage, "sndl_chip_open"), "sound failure stage");
     open_rc = 0;
-    retry_prime = 1;
     for (exit_code = 5; exit_code <= 6; ++exit_code)
         check(boot_sound("fmtone.fdi", 0) == exit_code, "command exit");
     check(resets == 1, "CTRL+STOP reset count");
-    check(yields == 1, "resume after temporary full");
     check(ends == 4 && !running && !stream, "command cleanup");
     char path[65];
     for (unsigned i = 0; i < 64; ++i) path[i] = 'a';
@@ -171,9 +199,11 @@ void _start(void)
     exit_code = 1;
     path[63] = 0;
     check(boot_sound(path, path) == 1 && fallback == 3, "63 byte paths");
-    poll_timeout = retry_prime = 1;
+    partial_end = 1;
+    check(boot_sound(path, path) == 1 && rendered == 73, "partial final buffer");
+    partial_end = 0;
+    exit_code = 4;
     check(boot_sound(path, path) == 4 && resets == 2, "poll timeout result");
-    poll_timeout = 0;
     exit_code = 5;
     close_rc = OS32_ERR_IO;
     check(boot_sound(path, path) == close_rc && resets == 3, "reset after close error");

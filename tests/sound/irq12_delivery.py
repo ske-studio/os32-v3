@@ -11,7 +11,7 @@ from tests.support.media import main
 from tools.ops.kernel_includes import include_flags
 
 
-def verify(config):
+def verify(config, clock_archive=None):
     fixture = ROOT / "tests/support/fixtures/irq12_delivery"
     source = (ROOT / "sys/arch/x86/kernel/isr_stub.asm").read_text()
     start = source.index("global irq_stub_2\n")
@@ -32,15 +32,31 @@ def verify(config):
         subprocess.run(["nasm", "-felf32", asm, "-o", obj], check=True)
         subprocess.run([sys.executable, "-B", "tools/gen_sqlite_imports.py", "--module", "fm",
                         "--out-dir", tmp], check=True)
-        subprocess.run(["gcc", "-m32", "-nostdlib", "-static", "-fno-pie", "-no-pie",
+        extra = []
+        defines = []
+        if clock_archive is not None:
+            cc = Path(os.environ["CROSS_DIR"]) / "bin/i386-elf-gcc"
+            app = Path(tmp) / "clock_app.o"
+            guest = Path(tmp) / "clock_guest.o"
+            subprocess.run([cc, "-Os", "-ffunction-sections", "-fdata-sections", "-I.",
+                            "-Isdk/include/os32", "-Itests/support/fixtures/fm_control",
+                            "-c", fixture / "clock_app.c", "-o", app], check=True)
+            subprocess.run(["nasm", "-felf32", fixture / "clock_guest.asm", "-o", guest], check=True)
+            libs = [subprocess.check_output([cc, "-print-file-name=" + lib], text=True).strip()
+                    for lib in ("libc.a", "libgcc.a")]
+            defines = ["-DCLOCK_GUEST"]
+            extra = [guest, app, clock_archive, *libs]
+        subprocess.run(["gcc", *defines, "-m32", "-nostdlib", "-static", "-fno-pie", "-no-pie",
                         "-ffreestanding", "-fno-stack-protector", "-I" + tmp, "-std=gnu11", "-O2", "-ffunction-sections", "-fdata-sections",
                         "-Wl,--gc-sections,--wrap=v86_reflect_irq,--wrap=v86_boot_prepare,--wrap=v86_pic_candidate,--section-start=.guestdata=0x21000,--section-start=.guest=0x20000", "-D__cdecl=", "-Itests/support/fixtures/fm_probe", "-I.",
                         *include_flags(ROOT), fixture / "model.c", obj,
                         "sys/platform/pc98/legacy/v86_pic.c", "sys/platform/pc98/irq_policy.c", "sys/platform/pc98/legacy/v86.c", "sys/kern/irq/irq_math.c",
                         "sys/kern/irq/irq.c", "sys/platform/pc98/pic.c",
-                        "sys/platform/pc98/legacy/v86_call.c", "sys/platform/pc98/legacy/v86_fm_timer.c", "lib/divdi3.c", "sys/hal/sound/snd2_fmq.c",
-                        "sys/platform/pc98/irq_complete.c", "-o", exe], check=True)
+                        "sys/platform/pc98/legacy/v86_call.c",
+                        "sys/platform/pc98/irq_complete.c", *extra, "-o", exe], check=True)
         subprocess.run(["qemu-i386", exe], check=True)
+        if clock_archive is not None:
+            return
         subprocess.run(["gcc", "-m32", "-nostdlib", "-static", "-fno-pie", "-no-pie",
                         "-ffreestanding", "-fno-stack-protector", "-std=gnu11", "-O2",
                         "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
