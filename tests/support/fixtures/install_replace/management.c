@@ -1,5 +1,6 @@
 /* HDD installation design §3 and §6 P1-2. Keep the real begin/format/table/
  * COMMIT path, replacing the IDE medium, mount table and deferred I/O only. */
+#include "host.h"
 #include "sys/kern/dev/install_management.c"
 #include "install_backend.h"
 #include "install_apm.h"
@@ -64,9 +65,8 @@ void pm_install_invalidate(u32 unit) { bound = 0; }
 int pm_install_is_view(Device *dev) { return 0; }
 int pm_install_view_unit(unsigned logical, u32 *unit) { return 0; }
 int pm_install_resolve(Device *dev, u32 lba, u32 n, u32 *unit, u32 *phys, u32 *gen) { return 0; }
-extern void free(void *);
-void *kmalloc(u32 n) { return malloc(n); }
-void kfree(void *p) { free(p); }
+void *kmalloc(u32 n) { return allocate(n); }
+void kfree(void *p) { release(p); }
 
 static int prepare(const InstallPlanV1 *p, u32 *handle)
 {

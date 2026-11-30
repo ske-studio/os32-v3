@@ -17,13 +17,16 @@ from tools.mkpkg import build_pkg
 from tools.ops.kernel_includes import include_flags
 
 FIX = ROOT / "tests/support/fixtures/install_replace"
-CC = ["cc", "-m32", "-O1", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections"]
-COMMON = ["userland/system/inst_hdd.c", "userland/system/inst_disk.c",
+BUILTIN_HEADERS = subprocess.check_output(["cc", "-print-file-name=include"], text=True).strip()
+CC = ["cc", "-m32", "-nostdinc", "-isystem", BUILTIN_HEADERS, "-ffreestanding",
+      "-Itests/support/fixtures/input_policy/include", "-nostdlib", "-static",
+      "-fno-pie", "-no-pie", "-O1", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections"]
+COMMON = [FIX / "host.c", "sys/kern/kstring_c.c", "userland/system/inst_hdd.c", "userland/system/inst_disk.c",
           "userland/shell/hdprep_plan.c", "sys/fs/ext2/ext2_layout.c"]
 
 
 def compile_exe(args):
-    subprocess.run(CC + list(args), cwd=ROOT, check=True)
+    subprocess.run(CC + ([] if "-c" in args else [FIX / "start.S"]) + list(args), cwd=ROOT, check=True)
 
 
 def user_flags(platform):
@@ -92,7 +95,7 @@ def management(folder):
     obj = folder / "management.o"
     compile_exe([*flags, "-finstrument-functions", "-c", FIX / "management.c", "-o", obj])
     exe = folder / "management"
-    compile_exe([*flags, obj, "sys/platform/powermac/install_backend.c", "sys/fs/ext2/ext2_layout.c",
+    compile_exe([*flags, obj, FIX / "host.c", "sys/platform/powermac/install_backend.c", "sys/fs/ext2/ext2_layout.c",
                  "sys/kern/kstring.c", "sys/kern/kstring_c.c", "-o", exe])
     result = subprocess.run(["qemu-i386", exe], timeout=30)
     if result.returncode:
