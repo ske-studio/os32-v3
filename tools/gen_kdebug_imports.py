@@ -298,7 +298,11 @@ def generate(entries, out_dir, stage=LAST_STAGE, stub=None):
                        f'#define KDI_ADDR_{name} ((__typeof__(&{name}))(uptr)kdebug_import_slots[KDI_INDEX_{name}])']
         if kind in ('GETTER', 'SETTER', 'PTR'):
             body = f'{symbol} = value;' if kind == 'SETTER' else f'return {"&" if kind == "PTR" and not e["array"] else ""}{symbol};'
+            if symbol == 'ktime_clamp_count':
+                kernel += ['#ifndef KTIME_CLAMP_DIAG', e['signature'][:-1] + ' { return 0; }', '#else']
             kernel.append(e['signature'][:-1] + ' { ' + body + ' }')
+            if symbol == 'ktime_clamp_count':
+                kernel.append('#endif')
             if kind != 'SETTER':
                 call = ('*' if kind == 'PTR' and not e['array'] else '') + name + '()'
                 macros.append(f'#define {symbol} ({call})')

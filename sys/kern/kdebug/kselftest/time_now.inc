@@ -6,7 +6,9 @@ static void test_time_now(void)
 {
     u32 lo = 0, hi = 0, plo = 0, phi = 0;
     u32 t0lo = 0, t0hi = 0, t1lo = 0, t1hi = 0;
+#ifdef KTIME_CLAMP_DIAG
     u32 clamp0;
+#endif
     unsigned long long elapsed;
     int back = 0;
     int rc, i;
@@ -17,7 +19,9 @@ static void test_time_now(void)
     /* PIT の再ロードと PIC の IRR は原子的でない。クランプ込みで逆行せず、
      * 全読出しが逆行抑止になっていないことを実機の入力で確かめる。
      * 同値で停止する時計はここでは通るため、進行は下の待ちで見る。 */
+#ifdef KTIME_CLAMP_DIAG
     clamp0 = ktime_clamp_count;
+#endif
     plo = lo; phi = hi;
     for (i = 0; i < KSEL_TIME_READS; i++) {
         if (sys_time_now(&lo, &hi) != 0) { back = -1; break; }
@@ -25,10 +29,12 @@ static void test_time_now(void)
         plo = lo; phi = hi;
     }
     check(back == 0, "time:10k reads monotonic");
+#ifdef KTIME_CLAMP_DIAG
     clamp0 = ktime_clamp_count - clamp0;
     kprintf(KLOG_ATTR, "[selftest] time: clamped %u of %d reads\n",
             (unsigned int)clamp0, (int)KSEL_TIME_READS);
     check(clamp0 < (u32)KSEL_TIME_READS, "time:clamp count sane");
+#endif
 
     /* 前後の成功と 0.2〜20ms の進行を1判定にまとめる。下位32bitの
      * 桁上がりも経過時間として扱う。校正の精度は cpu_calibrate が見る。 */

@@ -10,7 +10,9 @@ STATIC_ASSERT(KAPI_PRINT_ARG_LIMIT == (RING3_ARG_WINDOW - KAPI_PRINT_FIXED_WORDS
 /* Each park origin checks admission before saving its selected frame here. */
 static void exec_park_transfer(int id, AppSlot *a, const struct arch_syscall *frame, void (*commit)(void))
 {
+#ifdef WORK_TIME_DIAG
     (void)io_syscall_suspend(id); /* IO_SYSCALL_PARK */
+#endif
     arch_user_save(&a->frame, frame);
     arch_fp_save(&a->fp_state);
     exec_heap_save_state(&a->exec_heap_used);
@@ -58,8 +60,10 @@ static __attribute__((noinline)) int exec_kapi_special(u32 slot, void *wrapper,
 void exec_syscall_dispatch(struct arch_syscall *view)
 {
     struct arch_syscall call = *view;
+#ifdef WORK_TIME_DIAG
     int io_owner = appslot_cur();
     io_syscall_begin(io_owner);
+#endif
     u32 result;
     u32 slot = arch_syscall_slot(&call);
 #ifdef SND2_WRITER_DIAG
@@ -209,7 +213,9 @@ syscall_complete:
 #ifdef SND2_WRITER_DIAG
     sw_point(SW_PARK);
 #endif
+#ifdef WORK_TIME_DIAG
     io_syscall_end(io_owner); /* IO_SYSCALL_RETURN */
+#endif
 #ifdef SND2_WRITER_DIAG
     sw_point(SW_IO_END);
     if (slot == KAPI_SLOT_SND2_STREAM_WAIT && !result) sw_exit();

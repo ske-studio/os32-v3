@@ -49,8 +49,10 @@ void exec_heap_save_state(u32 *used) { *used = heap_used; }
 void exec_heap_restore_state(u32 base, u32 size, u32 used)
 { (void)base; (void)size; heap_used = used; }
 void exec_heap_user_init(struct addrspace *as) { (void)as; heap_used = 0; }
+#ifdef WORK_TIME_DIAG
 static u32 dispatches;
 u32 io_dispatch_total_count(void) { return dispatches; }
+#endif
 static void discard_stop(void)
 {
     ++stop_discards;
@@ -247,13 +249,20 @@ static int check_child(unsigned shell_gen)
         int parent_av = av_focus_get();
         active_pd = 1;
         heap_used = 1234;
+#ifdef WORK_TIME_DIAG
         io_syscall_begin(APP_ID_SHELL);
         ++dispatches;
+        io_syscall_begin(APP_ID_SHELL);
+        ++dispatches;
+#endif
         probe_jump = child_jump;
         int rc = exec_run("/bin/child");
         probe_jump = resident_jump;
         KbdPolicySnapshot after;
-        if (active_pd != 1 || heap_used != 1234 || io_syscall_suspend(APP_ID_SHELL) != 1 ||
+        if (active_pd != 1 || heap_used != 1234 ||
+#ifdef WORK_TIME_DIAG
+            io_syscall_suspend(APP_ID_SHELL) != 2 || io_syscall_max_count != 2 ||
+#endif
             input_context_snapshot(&after) || after.owner != APP_ID_SHELL ||
             after.context != parent.context || after.flags != parent.flags ||
             after.command_gen != parent.command_gen ||
@@ -283,7 +292,14 @@ void arch_entry_enter(struct arch_entry_context *entry, u32 pd)
     (void)entry;
     if (probe_jump == child_jump) {
         ++child_entries;
-        if (pd != 2 || active_pd != pd || io_syscall_suspend(APP_ID_SHELL) || input_context_snapshot(&s) ||
+#ifdef WORK_TIME_DIAG
+        dispatches += 20; /* Child execution is outside the parent interval. */
+#endif
+        if (pd != 2 || active_pd != pd ||
+#ifdef WORK_TIME_DIAG
+            io_syscall_suspend(APP_ID_SHELL) ||
+#endif
+            input_context_snapshot(&s) ||
             s.context != INPUT_CONTEXT_RUNNING || s.flags != INPUT_CONTEXT_ISIG ||
             s.owner != APP_ID_MIN || !s.exec_gen || ikm_policy_reset(s.owner, s.exec_gen) ||
             restored()) bad = 1;

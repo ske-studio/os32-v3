@@ -72,6 +72,7 @@ void io_kapi_owner_exit(int owner)
         io_policy_owner_exit((u32)owner, gen); /* IO_KAPI_RECLAIM */
 }
 
+#ifdef WORK_TIME_DIAG
 /* Count only the outermost same-owner entry. Child execution suspends the
  * parent's interval, retaining its depth for the return to its own syscall. */
 static u32 syscall_start[APP_SLOT_COUNT], syscall_active;
@@ -111,3 +112,4 @@ void io_syscall_resume(int owner, u32 depth)
     io_syscall_begin(owner);
     syscall_depth[owner] = depth;
 }
+#endif
