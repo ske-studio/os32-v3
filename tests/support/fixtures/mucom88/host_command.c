@@ -1,5 +1,8 @@
 #include "os32api.h"
 #include <unistd.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include <string.h>
 
 int command_main(int argc, char **argv, KernelAPI *api);
 
@@ -9,12 +12,38 @@ static const char *current_directory(void)
     return getcwd(path, sizeof(path));
 }
 
+/* Report the command line at the synchronous OS boundary. */
+static int launch(const char *command)
+{
+    puts(command);
+    return 0;
+}
+
+static int result(int *kind, int *code)
+{
+    *kind = getenv("LOAD_FAILED") ? EXEC_KIND_NOT_FOUND : EXEC_KIND_EXITED;
+    if (getenv("ABORTED")) *kind = EXEC_KIND_ABORTED;
+    if (getenv("FAULT")) *kind = EXEC_KIND_FAULT;
+    if (getenv("INVALID")) *kind = EXEC_KIND_INVALID;
+    *code = 7;
+    return 0;
+}
+
+static int file_status(const char *path, OS32_Stat *entry)
+{
+    (void)entry;
+    return !strcmp(path, "/bin/mucomplay.bin") && !getenv("NO_PLAYER") ? 0 : -1;
+}
+
 int main(int argc, char **argv)
 {
     KernelAPI api = {
         .sys_getcwd = current_directory,
         .sys_chdir = chdir,
         .sys_unlink = unlink,
+        .exec_run = launch,
+        .exec_last_result = result,
+        .sys_stat = file_status,
     };
     return command_main(argc, argv, &api);
 }

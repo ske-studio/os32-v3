@@ -17,7 +17,7 @@ MUCOM_LIBS := -lc -lgcc
 endif
 MUCOM_TARGET := $(MUCOM_CPU)-os32-none
 MUCOM_LIB := $(MUCOM_DIR)/$(MUCOM_TARGET)/release/libmucom88.a
-$(MUCOM_LIB): $(wildcard lib/mucom88/src/*.rs lib/mucom88/*.dat) lib/mucom88/Cargo.toml lib/mucom88/Cargo.lock sdk/rust/$(MUCOM_TARGET).json rust-toolchain.toml build/mucom.mk
+$(MUCOM_LIB): $(wildcard lib/mucom88/src/*.rs lib/mucom88/*.dat) lib/mucom88/Cargo.toml lib/mucom88/Cargo.lock sdk/rust/$(MUCOM_TARGET).json rust-toolchain.toml sdk/rustc_stamp.py .cargo/config.toml build/mucom.mk
 	OS32_SDK_TARGET=$(SDK_TARGET) OS32_PPC_RESIDENT=1 RUSTC_WRAPPER=$(CURDIR)/sdk/rustc_stamp.py RUSTFLAGS="-Crelocation-model=static $(if $(filter i686,$(MUCOM_CPU)),-Ctarget-cpu=i386)" cargo rustc --release --locked --features guest --manifest-path lib/mucom88/Cargo.toml --target-dir $(MUCOM_DIR) --target sdk/rust/$(MUCOM_TARGET).json --crate-type staticlib -Zjson-target-spec -Zbuild-std=core,compiler_builtins -Zbuild-std-features=compiler-builtins-mem
 
 $(MUCOM_DIR)/compile.o: userland/cmds/mucom/compile.c userland/cmds/mucom/compile.h userland/cmds/mucom/voice17.dat lib/mucom88/mucom.h $(SDK_KAPI_HDR) build/mucom.mk | $(ABI_CONTRACT_ORDER)
@@ -29,7 +29,26 @@ $(MUCOM_DIR)/mucom.elf: $(MUCOM_CRT) $(MUCOM_DIR)/compile.o $(MUCOM_LIB) $(SDK_T
 
 $(MUCOM_DIR)/mucom.bin: $(MUCOM_DIR)/mucom.elf sdk/mkos32x.py
 	$(OBJCOPY) -O binary $< $(@:.bin=.raw)
-	python3 sdk/mkos32x.py $(@:.bin=.raw) $@ --target $(SDK_TARGET) --elf $<
+	python3 sdk/mkos32x.py $(@:.bin=.raw) $@ --elf $< --target $(SDK_TARGET)
 
 .PHONY: mucom
 mucom: $(MUCOM_DIR)/mucom.bin
+
+ifeq ($(MUCOM_CPU),i686)
+$(MUCOM_DIR)/player_input.o: userland/cmds/mucom/compile.c userland/cmds/mucom/compile.h userland/cmds/mucom/voice17.dat lib/mucom88/mucom.h $(SDK_KAPI_HDR) build/mucom.mk | $(ABI_CONTRACT_ORDER)
+	@mkdir -p $(@D)
+	$(CC) $(MUCOM_CFLAGS) -ffunction-sections -DMUCOM_COMMAND -DMUCOM_PLAYER -c $< -o $@
+
+$(MUCOM_DIR)/play.o: userland/cmds/mucom/play.c lib/mucom88/mucom.h sdk/include/os32/sndl.h $(SDK_KAPI_HDR) build/mucom.mk | $(ABI_CONTRACT_ORDER)
+	@mkdir -p $(@D)
+	$(CC) $(MUCOM_CFLAGS) -ffunction-sections -DMUCOM_PLAYER -c $< -o $@
+
+$(MUCOM_DIR)/mucomplay.elf: $(MUCOM_CRT) $(MUCOM_DIR)/play.o $(MUCOM_DIR)/player_input.o $(MUCOM_LIB) $(LIBDIR)/libos32sndl.a $(SDK_TARGET_APP_LINK)
+	$(MUCOM_LINK) -o $@ $(filter %.o %.a,$^) $(MUCOM_LIBS)
+
+$(MUCOM_DIR)/mucomplay.bin: $(MUCOM_DIR)/mucomplay.elf sdk/mkos32x.py
+	$(OBJCOPY) -O binary $< $(@:.bin=.raw)
+	python3 sdk/mkos32x.py $(@:.bin=.raw) $@ --elf $< --target $(SDK_TARGET)
+
+programs: mucom $(MUCOM_DIR)/mucomplay.bin
+endif

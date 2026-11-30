@@ -1,6 +1,8 @@
 # PCM 合成器（ソフト OPNA）詳細設計 r3
 
 > 状態: **現行 (2026-11-24、sol 第 2 回レビュー後に PM 確定)**。実施状況は 作業票 TASK_SYNTH_OPNA を参照。
+>
+> 速さの直し (区間合成・内側の整理、U48) は [SOFTSND_BATCH_DESIGN](SOFTSND_BATCH_DESIGN.md)。時間の基準と実機に従う単純な形 (U50) は [SOFTSND_CLOCK_DESIGN](SOFTSND_CLOCK_DESIGN.md)。
 
 ## r2→r3 の変更
 

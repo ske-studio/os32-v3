@@ -48,3 +48,21 @@ SoftFloat と x87 の許諾全文は配布媒体・インストール先にも `
 
 MUCOM88 の作者・固定版・移植条件は [移植台帳](lib/mucom88/README.OS32)、
 同梱原文は [LICENSES/mucom88](LICENSES/mucom88/) を参照。
+
+OS32 合成リズム (MIT)
+
+上流の録音は使用していない。OS32 の MIT 条件で配布する。再生成は
+python3 tools/mucom_rhythm.py lib/mucom88/rhythm
+を実行する。/sys/share/mucom88/rhythm/ の同名 WAV を置き換え、対応台帳を更新する。次回の play から反映する。SHA-256:
+153051d0518abb2271c59483f8dd16525adfd14a1ae76306e5e5bea8f94123ce  2608_BD.WAV
+af1a1a943430baa57dca398187b40f1438750c736d5d390eb131fc36deff150d  2608_HH.WAV
+a29fd2a93bf94aed17a945d2d46d974b7359eadbb78a6d776517cbb414d2cfe7  2608_RIM.WAV
+0364577aea38e535bf375088c3ba1997ebd00e5bc99c2dafa3541f4dcd39bf68  2608_SD.WAV
+21017b7244870b9dbe374fde48fac7c0041f077d267fefe9ffc971f527277ee3  2608_TOM.WAV
+d9b831b117f8102836b418f52937b98f3b92baddc30ae710129ea2a2fbb2ce5d  2608_TOP.WAV
+
+段 H では K の ADPCM バンクを転送し、段 I では G の6音を同じソフト OPNA で演奏する。
+mucompcm.bin は固定版 2c8adbed5b21a8876bc530925c8308048e254dfc の package/mucompcm.bin とバイト照合済み。
+SHA-256  29e3a31a38388eaa7cf93fb00af85e806f393a9ea5e26342f6996c8ab4af0609  mucompcm.bin
+上流 PCM の提供者は株式会社エインシャントの古代祐三氏。非営利での複製・再配布時は文書と license.txt を添付する。上流 PCM には同梱 license.txt・readme.txt の条件（移植での採用表示 CC BY-NC-SA 4.0）が適用される。
+作者の合意のない商用配布では MUCOM88 の収録組から代用・差替え WAV と対応台帳も一緒に除く。

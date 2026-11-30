@@ -63,16 +63,18 @@ static int hardware(Chip *slot, const SNDL_ChipReq *r, int fall)
     return OS32_ERR_NOSYS;
 }
 
-static int software(Chip *slot, const SNDL_ChipReq *r, const SND2_Fmt *fmt)
+static int software(Chip *slot, const SNDL_ChipReq *r, const SND2_Fmt *fmt,
+                    const FmvSample *samples, int *bad)
 {
     SND2_ChipCaps c = {.chip=SND2_CHIP_OPNA, .fm_ch=6, .ssg_ch=3, .banks=2,
                        .adpcm_bytes=0x40000, .flags=SND2_CHF_TIMER | SND2_CHF_ADPCM};
+    if (samples) c.flags |= SND2_CHF_RHYTHM;
     if ((fmt->rate != 44100 && fmt->rate != 22050) || !fits(r, &c)) return OS32_ERR_NOSYS;
     u32 now;
     int rc = clock_now(&now);
     if (rc) return rc;
     FmvMemory mem = {allocate, sound_api->mem_free};
-    rc = fmv_new(&slot->fm, mem, now, 0, 0);
+    rc = fmv_new_checked(&slot->fm, mem, now, 0, samples, bad);
     if (rc) return rc;
     rc = sndl_soft_pcm_acquire(fmt);
     if (rc) {
@@ -86,6 +88,18 @@ static int software(Chip *slot, const SNDL_ChipReq *r, const SND2_Fmt *fmt)
 
 int sndl_chip_open(const SNDL_ChipReq *rq, u32 *handle, SNDL_ChipGot *got)
 {
+    return sndl_chip_open_rhythm(rq, handle, got, 0, 0);
+}
+
+int sndl_chip_open_rhythm(const SNDL_ChipReq *rq, u32 *handle, SNDL_ChipGot *got,
+                          const SNDL_Sample samples[6], int *bad)
+{
+    FmvSample files[6];
+    if (bad) *bad = -1;
+    for (unsigned i = 0; samples && i < 6; ++i) {
+        if (!samples[i].read_at) return OS32_ERR_INVAL;
+        files[i] = (FmvSample){samples[i].file, samples[i].length, samples[i].read_at};
+    }
     if (!sound_api || !rq || !handle || !got || rq->size != sizeof(*rq) ||
         rq->rsv || (rq->flags & ~SNDL_REQ_PREFER_SOFT)) return OS32_ERR_INVAL;
     SNDL_ChipReq r = *rq;
@@ -126,10 +140,10 @@ int sndl_chip_open(const SNDL_ChipReq *rq, u32 *handle, SNDL_ChipGot *got)
     if (s->id) return OS32_ERR_NOSPC;
     int rc = OS32_ERR_NOSYS;
     if (mode != SND2_DEV_FM_HW && mode != SND2_DEV_FM_SOFT && (r.flags & SNDL_REQ_PREFER_SOFT))
-        rc = software(s, &r, &fmt);
+        rc = software(s, &r, &fmt, samples ? files : 0, bad);
     if (rc && mode != SND2_DEV_FM_SOFT) rc = hardware(s, &r, 0);
     for (unsigned i = 0; rc && i < 4 && r.pol[i] && r.pol[i] != SNDL_POL_FAIL; ++i) {
-        if (r.pol[i] == SNDL_POL_SOFT && mode != SND2_DEV_FM_HW) rc = software(s, &r, &fmt);
+        if (r.pol[i] == SNDL_POL_SOFT && mode != SND2_DEV_FM_HW) rc = software(s, &r, &fmt, samples ? files : 0, bad);
         if (r.pol[i] == SNDL_POL_FALLDOWN && mode != SND2_DEV_FM_SOFT) rc = hardware(s, &r, 1);
     }
     if (rc) return OS32_ERR_NOSYS;

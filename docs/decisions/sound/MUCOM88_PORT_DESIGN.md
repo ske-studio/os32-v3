@@ -40,6 +40,8 @@ MUB8 は容器の版。ext_player=0 は予約値。タグを ext_flags の SJIS/
 
 ## sndl への出口と時刻
 
+> **見直し対象 (2026-11-30、DECISIONS U47・U50)**: この節の「player が OPNA クロックから Timer B の期限を求める」「soft はフレーム指定の入口・経過チップクロックから発音位置を求める」形は取り下げ。本家と同じく Timer B ごとにドライバを回し、レジスタを音源に直接当て、タイマは音源が合成したサンプル数で進める (U50)。HW の経路の書き方を含め、U50 の設計で置き換える (それまで実装の根拠にしない)。
+
 /bin/mucom は音部品にリンクしない。compile は直接処理し、play だけが正式な子プログラム実行の入口で音依存付き /bin/mucomplay を同期起動する。パスは引数として渡し、ロード失敗と子の演奏エラーを区別し、終了値を伝える。両機種の公開コマンド・診断は共通。部品欠損時は compile が完走し、play は「mucom: sound component unavailable」で非ゼロ終了する。
 現行 libos32sndl.a は共有部品の stub。G4 は exec_shlib が absent で PCM 出力も未提供。先に PPC の音部品ロード・呼出 ABI と sndl_init、G4 PCM の open/submit/空き照会/drain/reset、SOFT 能力を供給する。両機種で同一の play 入口から単音を合成し出力完了を確認してから曲を統合する。
 opna のステレオ出力は s16le。chip.c の混合前に各2バイトを LE 復号・符号拡張し、混合後の PCM 契約境界で s16le に格納する。装置固有のバイト順変換は出力側で1回だけ行う。両 CPU で L=+1、R=−514（01 00 FE FD）と左右を逆にしたフレームを使い、混合値と提出バイトを照合する。

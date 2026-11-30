@@ -17,6 +17,54 @@
 
 filesystem:
   files:
+    - host: build/out/mucom-build/mucom.bin
+      guest: /bin/mucom.bin
+      tags: [programs]
+    - host: build/out/mucom-build/mucomplay.bin
+      guest: /bin/mucomplay.bin
+      tags: [programs]
+    - host: lib/mucom88/mucompcm.bin
+      guest: /sys/share/mucom88/mucompcm.bin
+      tags: [data]
+    - host: lib/mucom88/rhythm/2608_BD.WAV
+      guest: /sys/share/mucom88/rhythm/2608_BD.WAV
+      tags: [data]
+    - host: lib/mucom88/rhythm/2608_HH.WAV
+      guest: /sys/share/mucom88/rhythm/2608_HH.WAV
+      tags: [data]
+    - host: lib/mucom88/rhythm/2608_RIM.WAV
+      guest: /sys/share/mucom88/rhythm/2608_RIM.WAV
+      tags: [data]
+    - host: lib/mucom88/rhythm/2608_SD.WAV
+      guest: /sys/share/mucom88/rhythm/2608_SD.WAV
+      tags: [data]
+    - host: lib/mucom88/rhythm/2608_TOM.WAV
+      guest: /sys/share/mucom88/rhythm/2608_TOM.WAV
+      tags: [data]
+    - host: lib/mucom88/rhythm/2608_TOP.WAV
+      guest: /sys/share/mucom88/rhythm/2608_TOP.WAV
+      tags: [data]
+    - host: lib/mucom88/voice.dat
+      guest: /sys/share/mucom88/voice.dat
+      tags: [data]
+    - host: lib/mucom88/sampl1.muc
+      guest: /sys/share/mucom88/sampl1.muc
+      tags: [data]
+    - host: lib/mucom88/sampl2.muc
+      guest: /sys/share/mucom88/sampl2.muc
+      tags: [data]
+    - host: lib/mucom88/sampl3.muc
+      guest: /sys/share/mucom88/sampl3.muc
+      tags: [data]
+    - host: lib/mucom88/README.OS32
+      guest: /sys/licenses/mucom88/README.OS32
+      tags: [docs]
+    - host: LICENSES/mucom88/license.txt
+      guest: /sys/licenses/mucom88/license.txt
+      tags: [docs]
+    - host: LICENSES/mucom88/readme.txt
+      guest: /sys/licenses/mucom88/readme.txt
+      tags: [docs]
     - host: userland/diag/crtexit.bin
       guest: /usr/bin/
       tags: [test]
