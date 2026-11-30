@@ -16,7 +16,7 @@ pub struct TimerState {
 pub struct Operator {
     pub out: i32,
     pub previous_out: i32,
-    pub feedback_input: i32,
+    pub wave_level: u32,
     pub delta: u32,
     pub detune: u32,
     pub detune2: u32,

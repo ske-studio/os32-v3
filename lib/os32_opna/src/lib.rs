@@ -290,7 +290,7 @@ unsafe fn mix_span(s: &mut OpnaState, out: *mut u8, frames: u32, stride: u32, ph
     let a = &mut s.audio;
     let used = a.fm_span(samples, true);
     let samples = &mut samples[..2 * used];
-    a.psg.mix_span(samples, true);
+    a.psg.mix(samples);
     adpcm::mix_span(a, &*a.adpcm.ram.cast::<Ram>(), samples, true);
     rhythm::mix(a, samples);
     if stride == 1 {

@@ -21,20 +21,33 @@ const MAX_DECAY: [i32; 64] = {
     values
 };
 
-// Keep the original generated table as the numerical authority. Only the
-// compact conversion is referenced by the mixer and linked into the image.
-const AUDIBLE_ENTRIES: usize = {
-    let mut end = LOG_TO_LINEAR.len();
-    while end != 0 && LOG_TO_LINEAR[end - 1] == 0 {
-        end -= 1;
-    }
-    end
-};
-
-static LINEAR: [i16; AUDIBLE_ENTRIES] = {
-    let mut result = [0; AUDIBLE_ENTRIES];
+// A negative SSG-EG attenuation can still reach an audible entry when
+// the sine and AM offsets are added. Fold negative final indices into a
+// second (silent) bank. Offsets never span a whole bank.
+const LOG_BANK: usize = LOG_TO_LINEAR.len();
+static LINEAR: [i16; 2 * LOG_BANK] = {
+    assert!(LOG_BANK.is_power_of_two() && (1023 << 3) < LOG_BANK);
+    let mut max_sine = 0;
+    let mut max_am = 0;
     let mut i = 0;
-    while i < result.len() {
+    while i < SINE.len() {
+        if SINE[i] > max_sine {
+            max_sine = SINE[i];
+        }
+        i += 1;
+    }
+    i = 0;
+    // Type N selects one of the first four AM sensitivity rows.
+    while i < 4 * 256 {
+        if FM_AM[i] > max_am {
+            max_am = FM_AM[i];
+        }
+        i += 1;
+    }
+    assert!(max_sine + max_am < LOG_BANK as u32);
+    let mut result = [0; 2 * LOG_BANK];
+    i = 0;
+    while i < LOG_BANK {
         let value = LOG_TO_LINEAR[i];
         assert!(value >= i16::MIN as i32 && value <= i16::MAX as i32);
         result[i] = value as i16;
@@ -131,7 +144,6 @@ impl Operator {
             self.ssg_phase = -1;
             self.shift_phase(ATTACKING, clock);
             self.update_output();
-            self.feedback_input = 0;
             self.reset_feedback();
             self.phase = 0;
         }
@@ -259,6 +271,7 @@ impl Operator {
             self.eg_level
         };
         self.eg_out = (self.tl_out + level).min(1023) << 3;
+        self.wave_level = self.eg_out.max(-(LOG_BANK as i32)) as u32;
     }
     pub(crate) fn remains_active(&self, frames: i32) -> bool {
         if self.eg_phase == OFF {
@@ -303,10 +316,11 @@ impl Operator {
     }
 
     #[inline(always)]
-    fn step_envelope(&mut self, clock: Clock) {
-        self.eg_count -= self.eg_count_delta;
-        if self.eg_count <= 0 {
+    pub(crate) fn step_envelope(&mut self, clock: Clock) {
+        if self.eg_count <= self.eg_count_delta {
             self.envelope_deadline(clock);
+        } else {
+            self.eg_count -= self.eg_count_delta;
         }
     }
 
@@ -365,9 +379,10 @@ impl Operator {
         }
     }
 
-    fn tone(&mut self, input: i32, step: Option<ToneStep>) -> i32 {
+    #[inline(always)]
+    pub(crate) fn sample(&mut self, input: i32, step: Option<ToneStep>) -> i32 {
         let angle = ((self.phase >> 19) as i32).wrapping_add(input);
-        let mut attenuation = (self.eg_out as u32).wrapping_add(SINE[(angle & 1023) as usize]);
+        let mut attenuation = self.wave_level.wrapping_add(SINE[(angle & 1023) as usize]);
         let delta = if let Some(step) = step {
             attenuation = attenuation.wrapping_add(step.attenuation);
             step.delta
@@ -375,12 +390,10 @@ impl Operator {
             self.phase_delta
         };
         self.phase = self.phase.wrapping_add(delta);
-        // The trimmed tail and out-of-range indices both decode to silence.
-        self.out = LINEAR
-            .get(attenuation as usize)
-            .copied()
-            .unwrap_or(0)
-            .into();
+        LINEAR[attenuation as usize & (LINEAR.len() - 1)] as i32
+    }
+    fn tone(&mut self, input: i32, step: Option<ToneStep>) -> i32 {
+        self.out = self.sample(input, step);
         self.out
     }
     pub fn calc(&mut self, input: i32, clock: Clock, lfo: Option<Lfo>) -> i32 {
@@ -404,6 +417,14 @@ impl Operator {
         }
         self.tone(input >> 1, lfo)
     }
+    #[inline(always)]
+    pub(crate) fn feedback_phase(out: i32, previous: i32, shift: u32) -> i32 {
+        if shift < 31 {
+            (((out + previous) << 17) >> shift) >> 19
+        } else {
+            0
+        }
+    }
     pub fn feedback(&mut self, shift: u32, clock: Clock, lfo: Option<Lfo>) -> i32 {
         self.feedback_with_envelope::<false>(
             shift,
@@ -420,13 +441,8 @@ impl Operator {
         if !DEFER {
             self.step_envelope(clock);
         }
-        let sum = self.out + self.previous_out;
+        let input = Self::feedback_phase(self.out, self.previous_out, shift);
         self.previous_out = self.out;
-        let input = if shift < 31 {
-            ((sum << 17) >> shift) >> 19
-        } else {
-            0
-        };
         self.tone(input, lfo);
         if lfo.is_some() {
             self.out

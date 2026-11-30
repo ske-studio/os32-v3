@@ -95,10 +95,6 @@ impl Psg {
 
     /// Add PSG output to interleaved i32 stereo frames.
     pub fn mix(&mut self, stereo: &mut [i32]) {
-        self.mix_span(stereo, false);
-    }
-
-    pub(crate) fn mix_span(&mut self, stereo: &mut [i32], sequential: bool) {
         let enabled = !self.registers[7];
         if enabled & 63 == 0
             && (self.registers[8] | self.registers[9] | self.registers[10]) & 31 == 0
@@ -121,38 +117,61 @@ impl Psg {
                 }
             });
             let dc = -(self.output_level.iter().sum::<u32>() as i32) * 4;
-            for frame in stereo.chunks_exact_mut(2) {
-                let mut sum = dc;
+            const BLOCK_FRAMES: usize = 64;
+            for block in stereo.chunks_mut(2 * BLOCK_FRAMES) {
+                let count = block.len() / 2;
+                let mut sums = [dc; BLOCK_FRAMES];
                 for (ch, &level) in levels.iter().enumerate() {
                     let step = self.tone_period[ch];
                     let phase = self.tone_count[ch];
-                    let mut high = 0;
-                    for tick in 0..4 {
-                        high += (phase.wrapping_add(step.wrapping_mul(tick))
-                            >> (TONE_SHIFT + OVERSAMPLING))
-                            & 1;
+                    self.tone_count[ch] = phase.wrapping_add(step.wrapping_mul(4 * count as u32));
+                    if level != 0 {
+                        Self::add_square(&mut sums[..count], phase, step, level);
                     }
-                    self.tone_count[ch] = phase.wrapping_add(step.wrapping_mul(4));
-                    sum += high as i32 * 2 * level;
                 }
-                let sample = sum / 4;
-                frame[0] = frame[0].wrapping_add(sample);
-                frame[1] = frame[1].wrapping_add(sample);
-                if sequential {
-                    self.advance_idle_envelope(1);
+                for (frame, sum) in block.chunks_exact_mut(2).zip(sums) {
+                    let sample = sum / 4;
+                    frame[0] = frame[0].wrapping_add(sample);
+                    frame[1] = frame[1].wrapping_add(sample);
                 }
             }
-            if !sequential {
-                self.advance_idle_envelope(frames);
-            }
+            self.advance_idle_envelope(frames);
             return;
         }
         if use_env && enabled & 0x38 == 0 {
-            self.mix_clocked::<true, false>(stereo, enabled, envelope, sequential);
+            self.mix_clocked::<true, false>(stereo, enabled, envelope);
         } else if use_env {
-            self.mix_clocked::<true, true>(stereo, enabled, envelope, sequential);
+            self.mix_clocked::<true, true>(stereo, enabled, envelope);
         } else {
-            self.mix_clocked::<false, true>(stereo, enabled, envelope, sequential);
+            self.mix_clocked::<false, true>(stereo, enabled, envelope);
+        }
+    }
+
+    /// Add the positive half-waves to the four-substep DC baseline. A
+    /// constant half-wave can cover many complete output frames.
+    fn add_square(mut sums: &mut [i32], mut phase: u32, step: u32, level: i32) {
+        const HALF: u32 = 1 << (TONE_SHIFT + OVERSAMPLING);
+        while !sums.is_empty() {
+            let ticks = ((HALF - 1) - (phase & (HALF - 1)))
+                .checked_div(step)
+                .map_or(u32::MAX, |n| n + 1);
+            let frames = ((ticks / 4) as usize).min(sums.len());
+            if frames != 0 {
+                let (same, rest) = sums.split_at_mut(frames);
+                if phase & HALF != 0 {
+                    for sum in same {
+                        *sum += 8 * level;
+                    }
+                }
+                phase = phase.wrapping_add(step.wrapping_mul(4 * frames as u32));
+                sums = rest;
+            } else {
+                // The period filter guarantees at most one edge in four ticks.
+                let high = if phase & HALF != 0 { ticks } else { 4 - ticks };
+                sums[0] += high as i32 * 2 * level;
+                phase = phase.wrapping_add(4 * step);
+                sums = &mut sums[1..];
+            }
         }
     }
 
@@ -161,7 +180,6 @@ impl Psg {
         stereo: &mut [i32],
         enabled: u8,
         envelope: [bool; 3],
-        sequential: bool,
     ) {
         const ENV_LIMIT: u32 = 1 << (ENV_SHIFT + OVERSAMPLING + 6);
         let shape = usize::from(self.registers[13] & 15) * 64;
@@ -209,17 +227,17 @@ impl Psg {
             let sample = sum / (1 << OVERSAMPLING);
             frame[0] = frame[0].wrapping_add(sample);
             frame[1] = frame[1].wrapping_add(sample);
-            if sequential && !ENV {
-                self.advance_idle_envelope(1);
-            }
         }
-        if !sequential && !ENV {
+        if !ENV {
             self.advance_idle_envelope(frames);
         }
     }
 
     fn advance_idle_envelope(&mut self, frames: u32) {
         let limit = 1 << (ENV_SHIFT + OVERSAMPLING + 6 - 8);
+        // Truncate the increment before multiplying. Over at most 256 frames
+        // the sum fits u32. Once a holding shape crosses the limit, each
+        // subsequent wrap retains the high half, just as one final fold does.
         let delta = (self.envelope_period >> (8 - OVERSAMPLING)).wrapping_mul(frames);
         let phase = (self.envelope_count >> 8).wrapping_add(delta);
         self.envelope_count = self.fold_envelope(phase, limit) << 8;

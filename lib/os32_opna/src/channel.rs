@@ -5,7 +5,7 @@ use crate::{
     tables::{FEEDBACK, FM_AM, FM_PM, KEY_FRACTION},
 };
 
-type Block = fn(&mut Channel, Clock, Modulation, usize, &mut [i32]);
+type Block = fn(&mut Channel, Clock, Modulation, &mut [i32]);
 
 type Route = fn(&mut Channel, Clock, Modulation) -> i32;
 
@@ -148,18 +148,86 @@ impl Channel {
         &mut self,
         clock: Clock,
         value: Modulation,
-        pan: usize,
-        stereo: &mut [i32],
+        mono: &mut [i32],
     ) {
-        let steps = core::array::from_fn(|i| LFO.then(|| self.operators[i].tone_step(value)));
-        for pair in stereo.chunks_exact_mut(2) {
-            let v = self.calc_route::<false>(ALGORITHM, clock, steps);
-            if pan & 2 != 0 {
-                pair[0] += v;
+        if !LFO || (value.am == 0 && value.pm == 0) {
+            self.block_samples::<ALGORITHM, LFO>(clock, [None; 4], mono);
+        } else {
+            let steps = core::array::from_fn(|i| Some(self.operators[i].tone_step(value)));
+            self.block_samples::<ALGORITHM, LFO>(clock, steps, mono);
+        }
+    }
+    #[inline(always)]
+    fn block_samples<const ALGORITHM: u32, const LFO: bool>(
+        &mut self,
+        clock: Clock,
+        steps: [Option<ToneStep>; 4],
+        mono: &mut [i32],
+    ) {
+        let mut out = self.operators.each_ref().map(|op| op.out);
+        let mut previous = self.operators.each_ref().map(|op| op.previous_out);
+        for sample in mono {
+            let mut tone = |index: usize, phase_input: i32| {
+                let op = &mut self.operators[index];
+                op.step_envelope(clock);
+                op.sample(phase_input, steps[index])
+            };
+            let [b, c, d] = Self::modulators(ALGORITHM, out[0], out[1], |i, v| tone(i, v >> 1));
+            let phase_input =
+                crate::state::Operator::feedback_phase(out[0], previous[0], self.feedback);
+            let a = tone(0, phase_input);
+            let feedback = if LFO { a } else { out[0] };
+            *sample += Self::carriers(ALGORITHM, b, c, d, feedback);
+            previous = out;
+            out = [a, b, c, d];
+        }
+        // Only feedback retains history in LFO mode, including zero depth.
+        for (i, op) in self.operators.iter_mut().enumerate() {
+            op.out = out[i];
+            if i == 0 || !LFO {
+                op.previous_out = previous[i];
             }
-            if pan & 1 != 0 {
-                pair[1] += v;
-            }
+        }
+    }
+
+    #[inline(always)]
+    fn modulators(
+        algo: u32,
+        a: i32,
+        previous_b: i32,
+        mut calc: impl FnMut(usize, i32) -> i32,
+    ) -> [i32; 3] {
+        // Operator C reads the previous sample of B before B advances.
+        let c_in = match algo {
+            0 | 2 => previous_b,
+            1 => a + previous_b,
+            5 => a,
+            _ => 0,
+        };
+        let c = calc(2, c_in);
+        let b_in = if matches!(algo, 0 | 3 | 4 | 5 | 6) {
+            a
+        } else {
+            0
+        };
+        let b = calc(1, b_in);
+        let d_in = match algo {
+            0 | 1 | 4 => c,
+            2 => a + c,
+            3 => b + c,
+            5 => a,
+            _ => 0,
+        };
+        [b, c, calc(3, d_in)]
+    }
+
+    #[inline(always)]
+    fn carriers(algo: u32, b: i32, c: i32, d: i32, feedback: i32) -> i32 {
+        match algo {
+            4 => b + d,
+            5 | 6 => c + b + d,
+            7 => c + b + d + feedback,
+            _ => d,
         }
     }
 
@@ -170,36 +238,15 @@ impl Channel {
         clock: Clock,
         lfo: [Option<ToneStep>; 4],
     ) -> i32 {
-        let [a, b, c, d] = &mut self.operators;
-        // Operator 2 reads the previous sample of operator 1.
-        let c_in = match algo {
-            0 | 2 => b.out,
-            1 => a.out + b.out,
-            5 => a.out,
-            _ => 0,
-        };
-        let c_out = c.calc_with_envelope::<DEFER>(c_in, clock, lfo[2]);
-        let b_in = if matches!(algo, 0 | 3 | 4 | 5 | 6) {
-            a.out
-        } else {
-            0
-        };
-        let b_out = b.calc_with_envelope::<DEFER>(b_in, clock, lfo[1]);
-        let d_in = match algo {
-            0 | 1 | 4 => c_out,
-            2 => a.out + c_out,
-            3 => b_out + c_out,
-            5 => a.out,
-            _ => 0,
-        };
-        let d_out = d.calc_with_envelope::<DEFER>(d_in, clock, lfo[3]);
-        let feedback = a.feedback_with_envelope::<DEFER>(self.feedback, clock, lfo[0]);
-        match algo {
-            4 => b_out + d_out,
-            5 | 6 => c_out + b_out + d_out,
-            7 => c_out + b_out + d_out + feedback,
-            _ => d_out,
-        }
+        let [b, c, d] = Self::modulators(
+            algo,
+            self.operators[0].out,
+            self.operators[1].out,
+            |i, input| self.operators[i].calc_with_envelope::<DEFER>(input, clock, lfo[i]),
+        );
+        let feedback =
+            self.operators[0].feedback_with_envelope::<DEFER>(self.feedback, clock, lfo[0]);
+        Self::carriers(algo, b, c, d, feedback)
     }
     pub fn calc_noise(&mut self, noise: u32, clock: Clock, lfo: Option<Lfo>) -> i32 {
         const ROUTE: [[usize; 5]; 8] = [
@@ -296,16 +343,22 @@ impl crate::state::AudioState {
             pm: &pm_rows[0],
             am: &am_rows[0],
         }; 6];
+        // With stable registers ordinary envelopes update their own derived
+        // state on each transition. SSG-EG can relatch TL or reshape decay.
+        let ch3_ssg =
+            active & (1 << 4) != 0 && self.channels[2].operators.iter().any(|op| op.ssg_type != 0);
+        let block_render = sequential && !ch3_ssg && frames >= 8;
         let mut voices = 0;
         let mut deferred = 0u8;
         for (i, ch) in self.channels[..count].iter().enumerate() {
             if active & (1 << (2 * i)) != 0 {
                 // At most 256 samples, delta <= 2047 * 483. A strictly
                 // positive final count means no operator deadline is crossed.
-                let stable = ch
-                    .operators
-                    .iter()
-                    .all(|op| op.eg_count > op.eg_count_delta * frames as i32);
+                let stable = !block_render
+                    && ch
+                        .operators
+                        .iter()
+                        .all(|op| op.eg_count > op.eg_count_delta * frames as i32);
                 let route = if stable {
                     deferred |= 1 << i;
                     sustained[ch.algorithm as usize]
@@ -324,17 +377,13 @@ impl crate::state::AudioState {
                 voices += 1;
             }
         }
-        // With stable registers ordinary envelopes update their own derived
-        // state on each transition. SSG-EG can relatch TL or reshape decay.
-        let ch3_ssg =
-            active & (1 << 4) != 0 && self.channels[2].operators.iter().any(|op| op.ssg_type != 0);
         if ch3_ssg {
             self.channel3_pending |= crate::registers::CH3_PREPARE;
         }
         let refresh_ssg = sequential && ch3_ssg;
         // Channel-first rendering is valid until the first voice stops or
         // channel 3 needs its next per-sample SSG refresh.
-        if sequential && !refresh_ssg && frames >= 8 {
+        if block_render {
             return self.mix_blocks::<LFO>(stereo_scratch, clock, &routes[..voices]);
         }
         let mut used = frames;
@@ -406,42 +455,51 @@ impl crate::state::AudioState {
         }
         let stereo_scratch = &mut stereo_scratch[..2 * frames];
         let kernels = blocks::<LFO>();
-        stereo_scratch.fill(0);
+        let pan = routes[0].pan;
+        let same_pan = routes.iter().all(|route| route.pan == pan);
+        // Each voice produces mono samples. Voices with common pan can
+        // share an accumulator and clip once before writing both channels.
+        let mut mono = [0; 256];
+        let mono = &mut mono[..frames];
+        if !same_pan {
+            stereo_scratch.fill(0);
+        }
         for route in routes {
+            if !same_pan {
+                mono.fill(0);
+            }
             let ch = &mut self.channels[route.channel];
             let kernel = kernels[ch.algorithm as usize];
             if !route.modulated {
-                kernel(
-                    ch,
-                    clock,
-                    Modulation { pm: 0, am: 0 },
-                    route.pan,
-                    stereo_scratch,
-                );
-                continue;
-            }
-            let mut count = self.lfo_count;
-            let mut first = 0;
-            while first < frames {
-                let index = ((count >> 15) & 255) as usize;
-                let value = Modulation {
-                    pm: route.pm[OPNA_PM[index] as usize],
-                    am: route.am[OPNA_AM[index] as usize],
-                };
-                let mut end = first + 1;
-                count = count.wrapping_add(self.lfo_step);
-                while end < frames && ((count >> 15) & 255) as usize == index {
+                kernel(ch, clock, Modulation { pm: 0, am: 0 }, mono);
+            } else {
+                let mut count = self.lfo_count;
+                let mut first = 0;
+                while first < frames {
+                    let index = ((count >> 15) & 255) as usize;
+                    let value = Modulation {
+                        pm: route.pm[OPNA_PM[index] as usize],
+                        am: route.am[OPNA_AM[index] as usize],
+                    };
+                    let mut end = first + 1;
                     count = count.wrapping_add(self.lfo_step);
-                    end += 1;
+                    while end < frames && ((count >> 15) & 255) as usize == index {
+                        count = count.wrapping_add(self.lfo_step);
+                        end += 1;
+                    }
+                    kernel(ch, clock, value, &mut mono[first..end]);
+                    first = end;
                 }
-                kernel(
-                    ch,
-                    clock,
-                    value,
-                    route.pan,
-                    &mut stereo_scratch[2 * first..2 * end],
-                );
-                first = end;
+            }
+            if !same_pan && route.pan != 0 {
+                for (pair, &v) in stereo_scratch.chunks_exact_mut(2).zip(mono.iter()) {
+                    if route.pan & 2 != 0 {
+                        pair[0] += v;
+                    }
+                    if route.pan & 1 != 0 {
+                        pair[1] += v;
+                    }
+                }
             }
         }
         if LFO {
@@ -453,6 +511,14 @@ impl crate::state::AudioState {
             self.am_level = OPNA_AM[index] as u32;
             self.pm_value = routes[routes.len() - 1].pm[self.pm_level as u8 as usize];
             self.lfo_count = last.wrapping_add(self.lfo_step);
+        }
+        if same_pan {
+            for (pair, &v) in stereo_scratch.chunks_exact_mut(2).zip(mono.iter()) {
+                let v = (v.clamp(-32768, 32767) * FM_GAIN[0]) >> 14;
+                pair[0] = if pan & 2 != 0 { v } else { 0 };
+                pair[1] = if pan & 1 != 0 { v } else { 0 };
+            }
+            return frames;
         }
         for sample in stereo_scratch {
             *sample = ((*sample).clamp(-32768, 32767) * FM_GAIN[0]) >> 14;

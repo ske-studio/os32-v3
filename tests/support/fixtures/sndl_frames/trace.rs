@@ -38,6 +38,7 @@ fn exercise(cap: u32, stride: u32) {
             (0x11, 63),
             (0x18, 0xdf),
             (0x10, 63),
+            (0, 53), // audible tone with edges inside a four-tick frame
             (7, 0x3e),
             (8, 15),
             (11, 1),
@@ -48,7 +49,7 @@ fn exercise(cap: u32, stride: u32) {
         ] {
             opna_write(s, reg, val);
         }
-        for i in 0..80 {
+        for i in 0..88 {
             match i {
                 1 => {
                     opna_write(s, 0x2e, 0);
@@ -132,6 +133,22 @@ fn exercise(cap: u32, stride: u32) {
                         op.eg_count = op.eg_count_delta + 1;
                     }
                 }
+                80 => {
+                    // Two active voices, initially on opposite stereo outputs.
+                    opna_write(s, 0x92, 0);
+                    opna_write(s, 0x28, 0);
+                    opna_write(s, 0x28, 2);
+                    opna_write(s, 0xb0, 0x3f);
+                    opna_write(s, 0xb2, 0x3a);
+                    opna_write(s, 0xb4, 0x80);
+                    opna_write(s, 0xb6, 0x47);
+                    opna_write(s, 0x22, 15);
+                    opna_write(s, 0x28, 0xf0);
+                    opna_write(s, 0x28, 0xf2);
+                }
+                82 => { opna_write(s, 0xb4, 0x40); }
+                84 => { opna_write(s, 0x22, 0); }
+                86 => { opna_write(s, 0xb4, 0); }
                 _ => {}
             }
             let frames = if i == 54 {
@@ -142,7 +159,7 @@ fn exercise(cap: u32, stride: u32) {
                 [37, 201, 113, 256, 1][i as usize % 5]
             };
             let mut pcm = [0; 1024];
-            if i >= 60 {
+            if (60..80).contains(&i) {
                 opna_render(s, pcm.as_mut_ptr(), frames);
                 std::io::stdout()
                     .write_all(&pcm[..4 * frames as usize])
