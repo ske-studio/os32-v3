@@ -32,6 +32,7 @@
  * The production gf5 owns the parsed trip allocation for
  * its lifetime; snapshots borrow/copy it under the feature5.h contract. */
 #include "feature5.h"
+#include "../../../include/kdebug_measure.h"
 #include "../../../include/kprintf.h"
 #define GF_ROM_BIT_ONLY
 #include "rom.inc"
@@ -353,16 +354,16 @@ i32 gf5_therm_read(struct gf5 *g,struct gf5_thermal *out)
 
 /* Log a fan failure once. The AUTO alarm and emergency requests remain
  * independent of a failed step (therm/base.c:153-159, fan.c:74-98). */
+#ifdef KDEBUG_MEASURE
 static void th_fan_off(struct gf5 *g,i32 rc)
 {
-#ifdef KDEBUG_MEASURE
     if (!g->fan_off)
         kprintf(KLOG_ATTR,"[gf5] fan off rc=%d reason=%s\n",
                 g->source_rc ? g->source_rc : rc,
                 g->poll_source ? g->poll_source : "fan");
-#endif
     g->fan_off=true;
 }
+#endif
 /* therm/fan.c:234-250, nv40.c:105-115, fantog.c:96-99:
  * only output GPIO2/9 can drive an NV40 fan. Keep classification free
  * of sensor setup and toggle PWM writes; parser errors remain errors. */
@@ -409,7 +410,7 @@ static i32 th_fan_prepare(struct gf5 *g)
 #ifdef KDEBUG_MEASURE
         if (rc==GF5_ENODEV) g->poll_source="no-fan";
 #endif
-        if (rc==GF5_ENODEV || rc==GF5_ENOTSUP) th_fan_off(g,rc);
+        KDEBUG_ACCOUNT(if (rc==GF5_ENODEV || rc==GF5_ENOTSUP) th_fan_off(g,rc));
         return rc;
     }
     f->gpio_line=line; f->gpio_log[0]=log[0]; f->gpio_log[1]=log[1];
@@ -475,8 +476,8 @@ static i32 th_toggle(struct gf5 *g,u32 percent,u64 now)
     rc=gf5_gpio_get(g,f->gpio_line,f->gpio_log,&on);
     /* fantog.c:54-62: a failed get behaves as !negative == false;
      * still attempt the set and schedule the next transition. */
-    i32 first=rc,source=g->source_rc ? g->source_rc : rc;
 #ifdef KDEBUG_MEASURE
+    i32 first=rc,source=g->source_rc ? g->source_rc : rc;
     const char *reason=g->poll_source;
 #endif
     on=rc ? false : !on;
@@ -485,13 +486,13 @@ static i32 th_toggle(struct gf5 *g,u32 percent,u64 now)
     g->poll_source="fan-gpio-set";
 #endif
     rc=gf5_gpio_set(g,f->gpio_line,f->gpio_log,on);
+#ifdef KDEBUG_MEASURE
     if (!first && rc) {
         first=rc;
         source=g->source_rc ? g->source_rc : rc;
-#ifdef KDEBUG_MEASURE
         reason=g->poll_source;
-#endif
     }
+#endif
     f->toggle_on=on; f->duty=percent;
     g->next_toggle=0;
     if (percent!=(on ? TH_PERCENT : 0)) {
@@ -499,13 +500,13 @@ static i32 th_toggle(struct gf5 *g,u32 percent,u64 now)
         if (!on) delay=TH_TOGGLE_US-delay;
         g->next_toggle=now+delay;
     }
+#ifdef KDEBUG_MEASURE
     g->source_rc=source;
     if (first) {
-#ifdef KDEBUG_MEASURE
         g->poll_source=reason;
-#endif
         th_fan_off(g,first);
     }
+#endif
     g->source_rc=0;
     return 0;
 }
@@ -521,7 +522,7 @@ static i32 th_set(struct gf5 *g,u32 percent,u64 now)
     if (f->method==GF5_FAN_TOGGLE) {
         rc=th_mask(g,reg,TH_PWM_ENABLE,0);
         /* fantog.c:85-89: pwm_ctrl and GPIO errors do not stop steps. */
-        if (rc) th_fan_off(g,rc);
+        KDEBUG_ACCOUNT(if (rc) th_fan_off(g,rc));
         return th_toggle(g,percent,now);
     }
     /* therm/fanpwm.c:64-81: nv40 has no pwm_clock, including freq>1
@@ -636,7 +637,7 @@ static i32 th_mode(struct gf5 *g,enum gf5_fan_mode mode,u64 now)
     }
     /* base.c:181-208: only temperature gates mode selection. The fan
      * update is void there, even for fannil; retain its error in the log. */
-    if (rc) th_fan_off(g,rc);
+    KDEBUG_ACCOUNT(if (rc) th_fan_off(g,rc));
     return 0;
 }
 i32 gf5_fan_mode_set(struct gf5 *g,enum gf5_fan_mode mode)
@@ -664,7 +665,8 @@ i32 gf5_fan_cstate(struct gf5 *g,u8 percent,i32 dir)
             i32 fan_rc=0;
             if (g->fan.mode==GF5_FAN_AUTO) fan_rc=th_auto(g,now);
             else if (g->fan.mode==GF5_FAN_MANUAL) fan_rc=th_mode(g,GF5_FAN_MANUAL,now);
-            if (fan_rc) th_fan_off(g,fan_rc);
+            (void)fan_rc;
+            KDEBUG_ACCOUNT(if (fan_rc) th_fan_off(g,fan_rc));
         }
     }
     return th_exit(g,rc);
@@ -744,10 +746,12 @@ static i32 th_sensor(struct gf5 *g,u64 now)
                 fan_source=g->source_rc ? g->source_rc : mode_rc;
             }
         }
+#ifdef KDEBUG_MEASURE
         if (fan_rc) {
             g->source_rc=fan_source;
             th_fan_off(g,fan_rc);
         }
+#endif
     }
     g->source_rc=heat_rc ? heat_source : fan_source;
     return heat_rc ? heat_rc : fan_rc;
@@ -772,14 +776,14 @@ void gf5_fan_tick(struct gf5 *g,u64 now)
     i32 first=0,source=0;
     if (g->fan.sensor_poll && (!g->next_sensor || now>=g->next_sensor))
         first=th_sensor(g,now);
-    if (first) { source=g->source_rc ? g->source_rc : first; th_fan_off(g,first); }
+    if (first) { source=g->source_rc ? g->source_rc : first; KDEBUG_ACCOUNT(th_fan_off(g,first)); }
     g->source_rc=0;
     if (g->fan.mode==GF5_FAN_AUTO && (!g->next_auto || now>=g->next_auto)) {
         /* OTHER+cstate has no periodic AUTO alarm. */
         if (g->fan.kind!=GF5_FAN_OTHER || !g->fan.cstate) {
             rc=th_auto(g,now);
             if (!first && rc) {
-                first=rc; source=g->source_rc ? g->source_rc : rc; th_fan_off(g,rc);
+                first=rc; source=g->source_rc ? g->source_rc : rc; KDEBUG_ACCOUNT(th_fan_off(g,rc));
             }
             g->source_rc=0;
         }
@@ -788,7 +792,7 @@ void gf5_fan_tick(struct gf5 *g,u64 now)
         g->next_step=0;
         rc=th_update(g,g->fan.target,false,now);
         if (!first && rc) {
-            first=rc; source=g->source_rc ? g->source_rc : rc; th_fan_off(g,rc);
+            first=rc; source=g->source_rc ? g->source_rc : rc; KDEBUG_ACCOUNT(th_fan_off(g,rc));
         }
         g->source_rc=0;
     }
@@ -796,7 +800,7 @@ void gf5_fan_tick(struct gf5 *g,u64 now)
         g->next_toggle=0;
         rc=th_toggle(g,g->fan.duty,now);
         if (!first && rc) {
-            first=rc; source=g->source_rc ? g->source_rc : rc; th_fan_off(g,rc);
+            first=rc; source=g->source_rc ? g->source_rc : rc; KDEBUG_ACCOUNT(th_fan_off(g,rc));
         }
         g->source_rc=0;
     }
@@ -835,7 +839,7 @@ i32 gf5_therm_resume(struct gf5 *g,const struct gf5_fan_saved *saved)
         else if (!rc) {
             rc=th_set(g,th_clamp(&g->fan,duty),now);
             /* base.c:383-386: restore mode even after a failed duty write. */
-            if (rc) { th_fan_off(g,rc); rc=0; g->source_rc=0; }
+            if (rc) { KDEBUG_ACCOUNT(th_fan_off(g,rc)); rc=0; g->source_rc=0; }
         }
     }
     if (!rc) {
@@ -843,7 +847,7 @@ i32 gf5_therm_resume(struct gf5 *g,const struct gf5_fan_saved *saved)
          * leaves it there, and init still proceeds to the sensor alarm. */
         g->fan.mode=GF5_FAN_NONE;
         rc=th_mode(g,mode,now);
-        if (rc) { th_fan_off(g,rc); rc=0; g->source_rc=0; }
+        if (rc) { KDEBUG_ACCOUNT(th_fan_off(g,rc)); rc=0; g->source_rc=0; }
     }
     if (!rc && g->fan.sensor_poll) g->next_sensor=now+TH_POLL_US;
     return th_exit(g,rc);

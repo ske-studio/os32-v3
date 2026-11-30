@@ -25,11 +25,15 @@ def verify_probe_build(measure):
             raise Failure("scroll probe clock reads")
     geforce = Path("sys/dev/video/geforce")
     flags.extend(include_flags(Path.cwd()))
-    for source in ("feature5_service", "therm"):
+    for source in ("feature5_service", "therm", "tile"):
         service = subprocess.check_output([*flags, "-DGF_PRODUCTION_MODULE", "-DGF_PRODUCTION",
                                           str(geforce / f"{source}.c")], text=True)
         if ("->poll_source" in service) != measure:
             raise Failure(f"GeForce {source} diagnostic label")
+        if source == "tile":
+            continue
+        if source == "therm" and bool(re.search(r"->\s*fan_off\s*=(?!=)", service)) != measure:
+            raise Failure("GeForce fan log suppression write")
         logs = ("clock",) if source == "feature5_service" else ("therm", "fan")
         for name in logs:
             if (f"[gf5] {name} off" in service) != measure:

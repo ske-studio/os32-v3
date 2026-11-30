@@ -57,6 +57,7 @@ int gf_display_modeset(struct gf_display_context *c)
 #include "api.h"
 #include "../foundation.h"
 #include "../../../../include/kprintf.h"
+#include "../../../../include/kdebug_measure.h"
 #include "timeout.h"
 
 /* nouveau dispnv04/hw.h:70-124, hw.c:75-106,468-535,665-835.
@@ -149,9 +150,12 @@ struct mode_load {
     bool fp_on,gate_valid;
     u32 gate;
     i32 rc;
+#ifdef KDEBUG_MEASURE
     const char *at;
     u32 section,row,reg,value;
+#endif
 };
+#ifdef KDEBUG_MEASURE
 /* Capture before cleanup: successful gate/owner writes overwrite l.rc. */
 static int ms_failure(const struct mode_load *l,int rc,int gate_rc,int owner_rc)
 {
@@ -159,24 +163,26 @@ static int ms_failure(const struct mode_load *l,int rc,int gate_rc,int owner_rc)
             l->at,l->section,l->row,l->reg,l->value,rc,l->rc,gate_rc,owner_rc);
     return rc;
 }
+#else
+#define ms_failure(load, rc, gate, owner) (rc)
+#endif
 static int ms_read(struct mode_load *l,u32 off,u32 width,u32 *v)
 {
     struct gf_io *io=&l->ctx->ch->f->io;
-    l->reg=off; l->value=0;
-    if (l->row!=GF_LOAD_NO_INDEX) l->at="read";
+    KDEBUG_ACCOUNT(l->reg=off; l->value=0);
+    KDEBUG_ACCOUNT(if (l->row!=GF_LOAD_NO_INDEX) l->at="read");
     return l->rc=io->read(io->opaque,GF_MODE_REGISTER_BAR,off,width,v);
 }
 static int ms_write(struct mode_load *l,u32 off,u32 width,u32 v)
 {
     struct gf_io *io=&l->ctx->ch->f->io;
-    l->reg=off; l->value=v;
-    if (l->row!=GF_LOAD_NO_INDEX) l->at="write";
+    KDEBUG_ACCOUNT(l->reg=off; l->value=v);
+    KDEBUG_ACCOUNT(if (l->row!=GF_LOAD_NO_INDEX) l->at="write");
     return l->rc=io->write(io->opaque,GF_MODE_REGISTER_BAR,off,width,v);
 }
 static int ms_section(void *owner,u32 section)
 {
-    struct mode_load *l=owner;
-    l->section=section;
+    KDEBUG_ACCOUNT(((struct mode_load *)owner)->section=section);
     return 0;
 }
 static int ms_wait(void *owner,u32 ms,bool fp_only)
@@ -185,23 +191,23 @@ static int ms_wait(void *owner,u32 ms,bool fp_only)
     struct gf_io *io=&l->ctx->ch->f->io;
     u32 now,us=ms*RECOVER_US_PER_MS;
     if (fp_only && !l->fp_on) return 0;
-    l->reg=0; l->value=us;
-    l->at="wait_clock_before";
+    KDEBUG_ACCOUNT(l->reg=0; l->value=us);
+    KDEBUG_ACCOUNT(l->at="wait_clock_before");
     l->rc=io->timing.clock_us(io->opaque,&now);
     if (!l->rc && ((i32)(now-l->ctx->deadline)>=0 || l->ctx->deadline-now<us)) {
-        l->at="wait_budget"; l->rc=gf4_timeout("mode_wait_budget",l->head,l->ctx->deadline,now,0,us);
+        KDEBUG_ACCOUNT(l->at="wait_budget"); l->rc=gf4_timeout("mode_wait_budget",l->head,l->ctx->deadline,now,0,us);
     }
     /* Keep deadline checks at 1ms intervals during the full 10/50ms. */
     while (!l->rc && us) {
         u32 part=us>GF_INIT_WAIT_CHUNK_US ? GF_INIT_WAIT_CHUNK_US : us;
-        l->at="wait_us";
+        KDEBUG_ACCOUNT(l->at="wait_us");
         l->rc=io->timing.wait_us(io->opaque,part);
         if (!l->rc) {
-            l->at="wait_clock_after";
+            KDEBUG_ACCOUNT(l->at="wait_clock_after");
             l->rc=io->timing.clock_us(io->opaque,&now);
         }
         if (!l->rc && (i32)(now-l->ctx->deadline)>=0) {
-            l->at="wait_deadline"; l->rc=gf4_timeout("mode_wait_deadline",l->head,l->ctx->deadline,now,0,us);
+            KDEBUG_ACCOUNT(l->at="wait_deadline"); l->rc=gf4_timeout("mode_wait_deadline",l->head,l->ctx->deadline,now,0,us);
         }
         us-=part;
     }
@@ -213,11 +219,11 @@ static int ms_row(void *owner,const struct gfinit_mode *m,u32 ordinal)
     const struct gf_mode_row *r=&gf_mode_rows[ordinal];
     const struct gf4_head_image *h=&l->ctx->state->next[l->head];
     u32 reg=r->reg,value=r->bits,old=0;
-    l->row=ordinal; l->reg=reg; l->value=value; l->at="row";
+    KDEBUG_ACCOUNT(l->row=ordinal; l->reg=reg; l->value=value; l->at="row");
     /* dac.c:364-444: no hard-coded analog OR programming in the common load. */
     if (reg==MS_DACCLK || reg==MS_DACCLK_B || reg==MS_TEST) return 0;
     if (r->kind==GF_C_DAC_MASK) {
-        l->at="lut_load"; l->reg=reg+l->head*MS_STRIDE;
+        KDEBUG_ACCOUNT(l->at="lut_load"; l->reg=reg+l->head*MS_STRIDE);
         return l->rc=gf4_lut_load(l->ctx,l->head);
     }
     if (r->kind==GF_C_DAC_INDEX || r->kind==GF_C_DAC_DATA) return 0;
@@ -274,22 +280,22 @@ static int ms_row(void *owner,const struct gfinit_mode *m,u32 ordinal)
 }
 int gf4_mode_load(struct gf4_ctx *ctx,u8 head,const struct gfinit_mode *mode,u32 dl)
 {
-    struct mode_load l={.ctx=ctx,.head=head,.at="validate",
-        .section=GF_LOAD_NO_INDEX,.row=GF_LOAD_NO_INDEX};
+    struct mode_load l={.ctx=ctx,.head=head};
+    KDEBUG_ACCOUNT(l.at="validate"; l.section=l.row=GF_LOAD_NO_INDEX);
     if (!ctx || !ctx->state || !ctx->ch || !ctx->ch->f || !mode || head>=GF4_HEADS || mode->head!=head)
         return ms_failure(&l,GF4_EINVAL,0,0);
     if (!ctx->changing || ctx->deadline!=dl) return ms_failure(&l,GF4_ESTATE,0,0);
     struct gf_io *io=&ctx->ch->f->io;
     u32 now,owner;
-    l.at="clock";
+    KDEBUG_ACCOUNT(l.at="clock");
     int rc=l.rc=io->timing.clock_us(io->opaque,&now);
     if (!rc && (i32)(now-dl)>=0) {
-        l.at="deadline"; rc=gf4_timeout("mode_load_deadline",head,dl,now,0,0);
+        KDEBUG_ACCOUNT(l.at="deadline"); rc=gf4_timeout("mode_load_deadline",head,dl,now,0,0);
     }
     if (rc) return ms_failure(&l,rc,0,0);
-    l.at="owner_index";
+    KDEBUG_ACCOUNT(l.at="owner_index");
     rc=ms_write(&l,MS_CR,1,MS_OWNER);
-    if (!rc) { l.at="owner_read"; rc=ms_read(&l,MS_CR+1U,1,&owner); }
+    if (!rc) { KDEBUG_ACCOUNT(l.at="owner_read"); rc=ms_read(&l,MS_CR+1U,1,&owner); }
     if (rc) return ms_failure(&l,rc,0,0);
     /* cursor.c:39-62, crtc.c:510-516: preserve the reserved cursor offset;
      * the physical enable is restored only after the image is complete. */
@@ -303,12 +309,13 @@ int gf4_mode_load(struct gf4_ctx *ctx,u8 head,const struct gfinit_mode *mode,u32
     }
     static const struct gf_load_io load={ms_section,ms_row,ms_wait};
     rc=gf_load_state(&image,&l,&load);
-    struct mode_load failure=l;
+    KDEBUG_ACCOUNT(struct mode_load failure=l);
     int gate_rc=0;
     if (rc && l.gate_valid) gate_rc=ms_write(&l,GF_PLL_GATE,4,l.gate);
-    l.row=GF_LOAD_NO_INDEX; l.at="owner_restore_index";
+    (void)gate_rc;
+    KDEBUG_ACCOUNT(l.row=GF_LOAD_NO_INDEX; l.at="owner_restore_index");
     int cleanup=ms_write(&l,MS_CR,1,MS_OWNER);
-    if (!cleanup) { l.at="owner_restore"; cleanup=ms_write(&l,MS_CR+1U,1,owner); }
+    if (!cleanup) { KDEBUG_ACCOUNT(l.at="owner_restore"); cleanup=ms_write(&l,MS_CR+1U,1,owner); }
     if (rc) return ms_failure(&failure,rc,gate_rc,cleanup);
     if (cleanup) return ms_failure(&l,cleanup,gate_rc,cleanup);
     ctx->state->work[head]=image;
