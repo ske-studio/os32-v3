@@ -2729,6 +2729,8 @@ expect = "診断像の PI だけから区間位相と margin の break を読み
 limits = "CS4231 と DMA はホストモデル。NP21/W の位相分布は実走で測る"
 gates = ["push", "main"]
 mutations = [
+ { id = "skip_irq_ack", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_cs4231.c", old = "|| !pcm_codec_ack()) return IRQ_NONE;", new = "|| pcm_read_pi() != 1) return IRQ_NONE;", fail = "playback PI still latched" },
+ { id = "drop_restart_pending", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_stream.c", old = "if (resync) s->restart_pending = 1;", new = "if (resync) s->restart_pending = 0;", fail = "failed restart must retry" },
  { id = "pi_calls_sound", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_cs4231.c", old = "pcm_hal_advance(PCM_FROM_IRQ);", new = "v86_pic_soft_sound(1); pcm_hal_advance(PCM_FROM_IRQ);", fail = "physical PI set guest IRR" },
  { id = "pi_calls_request", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_cs4231.c", old = "pcm_hal_advance(PCM_FROM_IRQ);", new = "v86_pic_request(12); pcm_hal_advance(PCM_FROM_IRQ);", fail = "physical PI set guest IRR" },
  { id = "record_tick", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_stream.c", old = "if (from_pi && pi_trace.stream", new = "if (pi_trace.stream", fail = "tick included in PI trace" },

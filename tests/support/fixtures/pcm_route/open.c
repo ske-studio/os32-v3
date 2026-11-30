@@ -10,6 +10,7 @@ static void preempt(unsigned site);
 
 unsigned model_if = 1;
 static unsigned frame;
+static int fail_next_setup;
 static int playing, resync_wait, resync_masks, observed_pi;
 
 
@@ -149,7 +150,14 @@ void dma_chan_unmask(unsigned ch, const void *owner) {
 }
 void dma_chan_ack_tc(unsigned ch, const void *owner) { require(owned && ch == 1, "other owner TC"); }
 int dma_chan_setup(unsigned ch, const void *owner, u32 phys, u32 size, int dir, int mode)
-{ require(owned && ch == 1, "other owner setup"); return 0; }
+{
+    require(owned && ch == 1, "other owner setup");
+    if (fail_next_setup) {
+        fail_next_setup = 0;
+        return -1;
+    }
+    return 0;
+}
 int dma_chan_remaining(unsigned ch, const void *owner, u32 *left, int *tc) {
     if (!playing) return -1;
     *left = (PCM_RING_FRAMES - frame) * PCM_FRAME_BYTES;
