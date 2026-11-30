@@ -69,7 +69,8 @@ static unsigned sum_bytes(const unsigned char *p, unsigned n, unsigned sum)
 static const char *send_frame(struct transfer *t, unsigned n)
 {
     if (n < 60) { kmemset(t->tx+n, 0, 60-n); n = 60; }
-    return ofw_write(t->nic, t->tx, n) == (int)n ? 0 : "NIC write";
+    int written = ofw_write(t->nic, t->tx, n);
+    return written == (int)n || t->state == DALLY ? 0 : "NIC write";
 }
 
 static const char *arp_send(struct transfer *t, const unsigned char *dest, unsigned target)
@@ -171,7 +172,7 @@ static const char *process(struct transfer *t, struct elf_stream *stream, unsign
     }
     if (t->state == DALLY) {
         if (block == t->block && bytes == t->final_len && !memcmp(t->final,msg+4,bytes))
-            (void)send_tftp(t,4,port);
+            return send_tftp(t,4,port);
         return 0;
     }
     if (t->state == DATA && block == t->block) return send_tftp(t,4,port);
@@ -181,9 +182,11 @@ static const char *process(struct transfer *t, struct elf_stream *stream, unsign
     if (!err && bytes < 512) err = elf_finish(stream);
     if (err) return err;
     t->block = block; t->tid = port; t->retries = 0;
+    err = send_tftp(t,4,port);
+    if (err) return err;
     t->state = bytes == 512 ? DATA : DALLY;
     if (t->state == DALLY) { t->final_len = bytes; kmemcpy(t->final,msg+4,bytes); }
-    return wait_after_send(t, send_tftp(t,4,port));
+    return wait_after_send(t, 0);
 }
 
 static void show_mac(int out, const char *key, const unsigned char *mac, int n)

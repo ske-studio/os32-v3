@@ -220,6 +220,7 @@ static int run(enum scenario which)
         if (nc==ERROR_SHORT_WRITE) wrong |= errors!=1;
         if (nc==REACK_SHORT_WRITE) wrong |= retries!=2;
         if (nc==FINAL_SHORT_WRITE) wrong |= finish_count!=1;
+        if (nc==DALLY_ARP_SHORT_WRITE) wrong |= arp_responses!=1 || retries!=1 || last_time-final_time!=4999;
         if (nc==LOST_FINAL) wrong |= retries!=1;
         if (nc==FOREIGN) wrong |= errors!=2;
         if (nc==NO_ARP) wrong |= arps!=6 || clock_ms!=6042;

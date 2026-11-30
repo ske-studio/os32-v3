@@ -97,7 +97,7 @@ def verify_client(network=False, dma=False):
                      "split headers", "short section table", "changed final", "ARP request",
                      "raw read", "oversize read", "short write", "DALLY read error", "DALLY oversize read",
                      "ERROR 5 short write", "DALLY short re-ACK", "DALLY read call failure",
-                     "first final ACK short write"]
+                     "first final ACK short write", "DALLY ARP short write"]
         if result.returncode:
             code = result.returncode
             raise Failure(cases[code-1] if 1 <= code <= len(cases) else f"loader exit {code}")

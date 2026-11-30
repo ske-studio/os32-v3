@@ -6,7 +6,7 @@ enum net_case {
     LIMIT_MINUS, LIMIT, OVER_LIMIT, CLAIM_TWO, TRANSLATE_TWO, WRONG_TWO,
     FIRST_ERROR, DATA_ERROR, INVALID_ERROR, FINAL_ERROR, NAME_MAX, NAME_OVER,
     SPLIT, SHORT_TABLE, CHANGED_FINAL, ARP_REQUEST, RAW_ERROR, OVER_READ, SHORT_WRITE,
-    DALLY_READ_ERROR, DALLY_OVER_READ, ERROR_SHORT_WRITE, REACK_SHORT_WRITE, DALLY_CALL_ERROR, FINAL_SHORT_WRITE, NET_CASES
+    DALLY_READ_ERROR, DALLY_OVER_READ, ERROR_SHORT_WRITE, REACK_SHORT_WRITE, DALLY_CALL_ERROR, FINAL_SHORT_WRITE, DALLY_ARP_SHORT_WRITE, NET_CASES
 };
 static enum net_case nc;
 static int dally_read_boundary(void)
@@ -70,6 +70,7 @@ static int server_write(const unsigned char *p, unsigned n)
     if (wire16(p+12)==0x806 && wire16(p+20)==2) {
         wrong |= memcmp(p,router,6) || memcmp(p+32,router,6) || wire32(p+38)!=SRC;
         ++arp_responses;
+        if (nc==DALLY_ARP_SHORT_WRITE) return n-1;
     } else if (wire16(p+12)==0x806) {
         unsigned hop=nc==GATEWAY ? GW : SRC;
         wrong |= wire16(p+20)!=1 || wire32(p+38)!=hop || wire32(p+28)!=DST ||
@@ -130,6 +131,12 @@ static int server_read(unsigned char *p)
         }
         return arp_reply(p);
     }
+    if ((nc==ARP_REQUEST || (nc==DALLY_ARP_SHORT_WRITE && finished)) && !injected++) {
+        unsigned n=arp_reply(p);
+        w16(p+20,1);
+        ++clock_ms;
+        return n;
+    }
     if (finished) {
         unsigned age=clock_ms-final_time;
         if (age>=5001) { clock_ms+=1000; return 0; }
@@ -142,7 +149,7 @@ static int server_read(unsigned char *p)
             p[46]^=1;
             return n;
         }
-        if (nc==LOST_FINAL || nc==FOREIGN || nc==FINAL_ERROR) {
+        if (nc==DALLY_ARP_SHORT_WRITE || nc==LOST_FINAL || nc==FOREIGN || nc==FINAL_ERROR) {
             if (age==0 && nc!=LOST_FINAL) {
                 ++clock_ms;
                 return packet(p,last_ack,nc==FOREIGN ? TID+1 : TID,nc==FOREIGN ? 3 : 5);
@@ -155,11 +162,7 @@ static int server_read(unsigned char *p)
         if (nc==DALLY_OVER_READ) return 1537;
         return 0;
     }
-    if (nc==ARP_REQUEST && !injected++) {
-        unsigned n=arp_reply(p);
-        w16(p+20,1);
-        return n;
-    }
+
     if (nc==LOST_DATA && next_block==2 && !retries) {
         clock_ms += clock_ms==last_time ? 999 : 1;
         return 0;
