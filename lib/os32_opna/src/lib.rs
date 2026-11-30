@@ -17,7 +17,7 @@ fn panic(_: &core::panic::PanicInfo<'_>) -> ! {
     extern "C" {
         fn synth_panic() -> !;
     }
-    // The user-space sound library supplies the non-returning C diagnostic endpoint.
+    // Each link target supplies the non-returning C diagnostic endpoint.
     unsafe { synth_panic() }
 }
 

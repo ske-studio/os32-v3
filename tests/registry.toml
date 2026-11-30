@@ -23,10 +23,11 @@ sources = ["make:all", "make:kernel-r1", "make:deploy-u3", "make:iso"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "PC-98 配布物が揃い FD と HostDrv が同じカーネルを持つ"
+expect = "PC-98 配布物が揃い FD と HostDrv が同じカーネルを持ち、MINIMAL と FD が fmgen 文書を同梱する"
 limits = "起動は別の検査"
 gates = ["push", "main"]
-mutations = [{ id = "x86_missing_iso", config = "pc98", remove = "images/os32_install.iso", fail = "missing os32_install.iso", when = "after_build" }]
+mutations = [{ id = "changed_fmgen_notice", config = "pc98", append = "lib/os32_opna/README.OS32", fail = "MINIMAL fmgen document mismatch", when = "after_build" },
+ { id = "x86_missing_iso", config = "pc98", remove = "images/os32_install.iso", fail = "missing os32_install.iso", when = "after_build" }]
 
 [[check]]
 id = "ppc_common_compile"
@@ -3894,3 +3895,20 @@ mutations = [
     { id = "ignore_altwin", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pegc.c", old = "which = which || gfx_diag_altwin;", new = "which = which;", fail = "PEGC stripes or window preference" },
     { id = "lose_saved_window", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pegc.c", old = "*a = saved[0]; *f = saved[1];", new = "*a = saved[1]; *f = saved[0];", fail = "PEGC mode, pixels or restoration" },
     { id = "lose_exit_sample", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pegc_restore.inc", old = "pegc_diag_print(\"exit \", &d);", new = "(void)d;", fail = "PEGC diagnostic observations" }]
+
+[[check]]
+id = "opna_kernel_link"
+spec = { path = "docs/decisions/sound/SYNTH_OPNA_DESIGN.md", section = "PC-98 カーネル用 OPNA のリンク検証" }
+subsystem = "sound"
+level = "L1"
+sources = ["make:build/out/kernel.elf", "build/os32snd.mk", "build/i386-os32-opna-kernel.json", "lib/os32_opna/src", "sys/platform/pc98/kernel.c"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = ["build/out/kernel.elf", "build/out/kernel.map"]
+expect = "常駐合成と整数 helper の命令、未解決記号、リンク元と C ABI 配置が i386 カーネルの条件を満たす"
+limits = "区間合成入口の最終リンクを検査する。V86 からの実行と発音は後段"
+gates = ["push", "main"]
+mutations = [
+ { id = "undefined", config = "pc98", when = "after_build", replace = "build/os32snd.mk", old = "-u opna_render_span $(OPNA_KERNEL_ARCHIVE)", new = "-u opna_missing -u opna_render_span $(OPNA_KERNEL_ARCHIVE)", fail = "unresolved kernel symbol" },
+ { id = "libgcc", config = "pc98", when = "after_build", replace = "build/os32snd.mk", old = "-u opna_render_span $(OPNA_KERNEL_ARCHIVE)", new = "-u opna_render_span $(OPNA_KERNEL_ARCHIVE) -u __muldi3 -lgcc", fail = "forbidden kernel input" },
+ { id = "x87", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let used = mix_span(s, out, limit, stride, phase)", new = 'core::arch::asm!("fldz"); let used = mix_span(s, out, limit, stride, phase)', fail = "non-integer or post-386 instruction" }]
