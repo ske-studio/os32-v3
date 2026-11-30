@@ -30,7 +30,7 @@ def observe(vm, label, predicate, op=None):
         (vm.directory / (label + ".txt")).write_text(display)
         if "sh: input policy error" in display:
             raise Failure(f"{vm.directory}/{label}: {display.splitlines()[-1]}")
-        if label in ("sync", "writing") and "INCOMPLETE:" in display and display.endswith(PROMPT):
+        if label in ("sync", "writing") and "INCOMPLETE:" in display:
             raise Failure(f"cdinst interrupted before completion: {display}")
         if predicate(display):
             return display
