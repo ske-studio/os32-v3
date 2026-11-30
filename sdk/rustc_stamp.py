@@ -106,7 +106,7 @@ def main():
                     subprocess.run([prefix + 'objcopy', '--remove-section=.os32_generations',
                                     '--add-section=.os32_generations=' + str(stamp),
                                     '--set-section-flags=.os32_generations=readonly', str(obj)], check=True)
-                    subprocess.run([prefix + 'ar', 'r', str(archive.resolve()), str(obj)], check=True,
+                    subprocess.run([prefix + 'ar', 'rD', str(archive.resolve()), str(obj)], check=True,
                                    stdout=subprocess.DEVNULL)
                 records.append({'member': member, 'sha256': digest(obj), 'native': raw.startswith(b'\x7fELF')})
         archive.with_name(archive.name + '.generations.json').write_text(json.dumps(
