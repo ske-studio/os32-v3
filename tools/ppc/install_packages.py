@@ -1,4 +1,5 @@
 """Build matching PowerMac boot and minimal packages from the paired product files."""
+import json
 from pathlib import Path
 import struct
 import subprocess
@@ -9,7 +10,14 @@ import zlib
 import lz4.block
 
 
-def installer_packages(volume_path, root_iso, loader, product, dictionary, kernel, cd, scratch):
+def build_commit(elf):
+    symbol = elf.symbol('os32_build_commit')
+    section = elf.sections[symbol['shndx']]
+    start = symbol['value'] - section['addr']
+    return elf.section_data(section)[start:start + symbol['size']].split(b'\0')[0]
+
+
+def installer_packages(volume_path, root_iso, loader, product, dictionary, kernel, manifest, extra_paths, cd, scratch):
     # Both installers consume the same paired distribution. The ELF symbols
     # are translated to offsets in the actual HFS data forks at build time.
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -31,6 +39,10 @@ def installer_packages(volume_path, root_iso, loader, product, dictionary, kerne
         elf = Elf(data, 'ppc-powermac')
         if file == product and elf.symbol('pm_distribution_pair')['value'] != pair:
             raise ValueError('PRODUCT.ELF distribution pair mismatch')
+        if file == product:
+            commit = build_commit(elf)
+            if not commit or commit != build_commit(Elf(kernel_data, 'ppc-powermac')):
+                raise ValueError('PRODUCT.ELF build ID mismatch')
         base = volume.find(data)
         if base < 0 or volume.find(data, base+1) >= 0:
             raise ValueError(f'{file}: expected one complete ELF in the HFS template')
@@ -40,34 +52,44 @@ def installer_packages(volume_path, root_iso, loader, product, dictionary, kerne
         if sym['size'] != 20 or data[off:off+20] != bytes(20):
             raise ValueError(f'{name}: invalid reserved plan field')
         offsets.append(base+off)
-    desc = cd/'PLAN.BIN'
-    crc = zlib.crc32(volume, zlib.crc32(struct.pack('>2I', *offsets)))
-    desc.write_bytes(struct.pack('>5I', 0x504d4231, len(volume), crc, *offsets))
-    version = read_kapi_version(str(Path(__file__).resolve().parents[2]))
-    (cd/'BOOT.PKG').write_bytes(build_pkg('BOOT', 1, [('/boot/plan.bin', desc),
-                                 ('/boot/boot.hfs', volume_path)], False, version))
     listing = subprocess.check_output(['isoinfo', '-i', root_iso, '-f'], text=True)
     files = [('/db/fep.db', dictionary)]
-    for path in listing.splitlines():
-        if not path.endswith(';1'):
-            continue
-        dest = path[:-2].rstrip('.').lower()
+    members = [(path[:-2].rstrip('.').lower(), path) for path in listing.splitlines()
+               if path.endswith(';1')]
+    expected = {name.lower() for name in json.loads(manifest.read_text())}
+    expected.update(path.lower() for path in extra_paths)
+    expected.add('/etc/motd')
+    actual = {dest for dest, _ in members}
+    if actual != expected or len(actual) != len(members):
+        raise ValueError(f'root ISO inventory mismatch: missing {sorted(expected - actual)}, '
+                         f'unexpected {sorted(actual - expected)}')
+    required = {'/sys/shell.bin', '/sys/unicode.bin'}
+    if not required <= actual:
+        raise ValueError('missing required product root file')
+    for dest, path in members:
         if dest == '/db/fep.db':
             continue
         local = scratch / dest.lstrip('/')
         local.parent.mkdir(parents=True, exist_ok=True)
         with local.open('wb') as out:
             subprocess.run(['isoinfo', '-i', root_iso, '-x', path], stdout=out, check=True)
+        if dest in required and local.stat().st_size == 0:
+            raise ValueError(f'empty required product root file: {dest}')
         files.append((dest, local))
-    if not {'/sys/shell.bin', '/sys/unicode.bin'} <= {dest for dest, _ in files}:
-        raise ValueError('missing required product root file')
+    desc = cd/'PLAN.BIN'
+    crc = zlib.crc32(volume, zlib.crc32(struct.pack('>2I', *offsets)))
+    desc.write_bytes(struct.pack('>5I', 0x504d4231, len(volume), crc, *offsets))
+    version = read_kapi_version(str(Path(__file__).resolve().parents[2]))
+    (cd/'BOOT.PKG').write_bytes(build_pkg('BOOT', 1, [('/boot/plan.bin', desc),
+                                 ('/boot/boot.hfs', volume_path)], False, version))
     (cd/'MINIMAL.PKG').write_bytes(build_pkg('MINIMAL', 1, files, False, version))
 
 
 if __name__ == '__main__':
-    volume, root, loader, product, dictionary, kernel = map(Path, sys.argv[1:])
+    volume, root, loader, product, dictionary, kernel, manifest = map(Path, sys.argv[1:8])
     with tempfile.TemporaryDirectory(dir=volume.parent) as tmp:
         work = Path(tmp)
-        installer_packages(volume, root, loader, product, dictionary, kernel, work, work/'root')
+        installer_packages(volume, root, loader, product, dictionary, kernel, manifest, sys.argv[8:],
+                           work, work/'root')
         for name in ('PLAN.BIN', 'BOOT.PKG', 'MINIMAL.PKG'):
             (work/name).replace(volume.parent/name)
