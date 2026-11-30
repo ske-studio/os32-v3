@@ -182,13 +182,13 @@ boot_partition, root_partition, root_start, root_sectors, root_type
 |sys/platform/powermac/install_backend.c|置換計画の予約、退避、許容 APM の検証を既存の管理処理へ結ぶ。|
 |tools/ppc/install_packages.py|製品目録から配布組を作る現行生成点。資材欠損・異なる組の検査をここに対応させる。|
 |build/ppc-install-boot.mk|生成済み製品 ISO を netcd 用 fixture に引き渡す依存元。|
-|tests/system/ppc_hdd_install.py（新規）|両 CPU の実導入、二度目の OF 起動、証跡収集。|
+|tests/system/ppc_hdd_install_{7400,7450}.py、tests/support/ppc_hdd_install.py|両 CPU の実導入、二度目の OF 起動、証跡収集。|
 |userland/system/install.c、inst_hdd.[ch]、両機種の対象準備|旧 identify 呼出だけを §3 の薄い共通関数に差し替える。機種別の識別・表示と後段の検査位置を維持。|
 |sys/kern/dev/install_management.c、install_medium 契約|通常と置換で検証・予約・退避・回収を共用。置換意図を medium に渡し、PC-98 は予約・書込み前に OS32_ERR_NOSYS。COMMIT は §3 の生存確認と即時復旧までを担当する。|
 |sdk/kapi.json、sdk/include/os32/os32_kapi_shared.h、生成物|[ABI]・os32-kapi-add に従い api の末尾に install_begin_replace を追加。install_begin と同じ ret・args、in の plan は sizeof(InstallPlanV1)、out の handle は sizeof(u32)。既存スロット・構造体を維持し、JSON version と KAPI_VERSION を同時に 1 上げる。python3 sdk/gen_kapi.py と python3 sdk/kapi_rust_gen.py を順に実行し、git diff --stat と生成差分で C・Rust・スロット・関数表・ラッパーを確認する。|
 |docs/KAPI_SPEC.md、build/app.conf、該当する指紋試験|オフセット表と新入口を使うプログラムの要求版を更新し、ROLES §4-3 の該当指紋をレビューする。make clean → make all、API 試験、python3 -B -m tests.infra.ci lint を実施。apps/game は H-7 再開決定後に make external。|
 |tests/support/ppc_vm.py|CD 入口の既定を維持し、HDD 単独の OF 起動引数を選べるようにする。|
-|tests/registry.toml|ppc_hdd_install を system 検査に登録し、起動用 fixture、変異、時間枠を結ぶ。|
+|tests/registry.toml|CPU ごとの ppc_hdd_install を system 検査に登録し、起動用 fixture、変異、時間枠を結ぶ。|
 
 pkg.c、ext2 の媒体共通本体、OF の HDD 分岐、product_media.py は既存契約を試験する。
 置換入口の追加は sdk/kapi.json を正本に追記・再生成し、clean → all と旧版の回帰を同段で行う。
@@ -206,7 +206,7 @@ QEMU は現行 CD の LOADER から開始し、段 C に依存しない。各 CP
 |5|第2 QEMU の一時 -prom-env boot-device に §4 の HDD パスを渡し OF に自動 boot させる。製品 ELF のシンボルで端末画面を読み、QMP 打鍵で ver・ls を実行。|HDD loader、PRODUCT、hd0 の root、製品 shell。ver の CPU と ls の結果を各 CPU 別に保存。|
 |6|製品目録から選んだ /etc のファイルを読み戻す。|導入時の内容一致。二重 mount、FD loader 表示、古い serial 出力による合格を排除。|
 
-- 登録検査は build と verify を分け、tests/registry.toml に powermac の ppc_hdd_install を 1 本登録。ppc_fd_boot の実測 143 秒と ppc_product_rshell の 121 秒を基に、両 CPU の導入、再起動、ビルドと通常の負例・再導入込みで ppc_seconds.powermac は暫定 720 秒。変異実行時間は別記。実装後に全工程の壁時計で置き換え、既存束との合計が 900 秒超なら新しい束に入れる。CPU ごとに HDD とログディレクトリを分離する。
+- 登録は powermac の CPU 別に分け、各 CPU で空の 48 MiB HDD への実導入と HDD 単独起動を確認する。7400 の LOADER・製品 plan の変異は RESET 済みの導入像を毎回コピーして照合・起動する。7450 の開始 LBA の変異は製品を再ビルドして空 HDD から導入する。ppc_seconds は正常＋変異の見込みで 7400 が 850 秒、7450 が 840 秒。PM が手元で測る。
 - 起動境界ごとに serial の読出し開始位置を保存する。失敗時は CPU、段、最後のコマンド、OF 出力、媒体ハッシュを残す。
 - ホスト側の像検査は整数 sector 座標で APM と両 plan を独立に読む。ゲストの成功表示だけを判定に使わない。
 - 別ケースでG4 搭載 HDD を想定した外来表付き像と、LBA 0/1 がゼロで後方にデータのある使い捨て像を使い、確認拒否時は像の全バイト一致、承認時は製品起動まで確かめる。
