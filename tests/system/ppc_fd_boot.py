@@ -1,4 +1,5 @@
 """Boot the delivered FD pair twice across a guest-requested PowerMac reset."""
+# 期待の出所: docs/design/kernel/ime/README.md の未入力 -1 契約、PPC_FD_BOOT_DESIGN §5
 # 期待の出所: 本線 sol 6add114 第 1 回 P3
 # 期待の出所: 本線 sol 6add114 第 1 回 P2 netcd
 from pathlib import Path
@@ -62,6 +63,38 @@ def map_check(serial, claims):
     if (not covers(ram, low, 0xf00000) or not covers(ram, hpt, hpt + 0x20000)
             or not 0x1000000 <= hpt <= 0x2000000 - 0x20000 or hpt % 0x20000):
         raise Failure("invalid final OF memory map")
+
+
+def foreground(vm):
+    deadline = min(vm.deadline, time.monotonic() + 20)
+
+    def wait_screen(pattern):
+        while time.monotonic() < deadline - 1:
+            screen = vm.screen(deadline)
+            (vm.directory / "foreground.txt").write_text(screen)
+            if "sh: input policy error" in screen:
+                break
+            if re.search(pattern, screen, re.M | re.S):
+                return
+            time.sleep(0.1)
+        raise Failure("foreground ver did not return to prompt")
+
+    vm.key("esc", (), deadline)
+    wait_screen(r"\[Remote shell closed\].*^OS32:/\$ *$")
+    vm.keys("ver\n", deadline)
+    wait_screen(r"^ *services: MINIMAL public=0 *$.*^OS32:/\$ *$")
+
+
+def foreground_boot(cpu, machine, directory):
+    deadline = time.monotonic() + 70
+    with guest(FD / "fd.iso", cpu, directory, devices=["-nic", "none", "-usb",
+               "-device", "usb-kbd"], machine=machine, boot_file=BOOT_FILE,
+               deadline=deadline) as vm:
+        keyboards = 2 if cpu == "7400" else 1  # PMU also enumerates its default USB keyboard.
+        vm.wait(lambda log: None if len(re.findall(
+            r"USB DEV addr=(\d+) [^\n]*protocol=01\s+\[usb\] HID [^\n]*addr=\1 iface=0 rc=0", log)) >= keyboards
+                else "USB keyboard enumeration")
+        foreground(vm)
 
 
 def exercise(cpu, machine, host_iso, loads):
@@ -147,6 +180,7 @@ def verify(config):
                    segments(extract(FD / "fd.iso", "PPCKERN.ELF")) if p[0] == 1)
     for cpu, machine in (("7400", "mac99,via=pmu"), ("7450", "mac99")):
         exercise(cpu, machine, host_iso, loads)
+        foreground_boot(cpu, machine, Path("evidence") / cpu / "foreground")
 
 
 if __name__ == "__main__":

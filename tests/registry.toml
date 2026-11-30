@@ -3464,14 +3464,15 @@ ppc_seconds = { powermac = 143 }
 spec = { path = "docs/decisions/ppc/PPC_FD_BOOT_DESIGN.md", section = "6. サイズと起動受入" }
 subsystem = "system"
 level = "L4"
-sources = ["make:iso", "build/targets/ppc-powermac.mk", "sys/platform/powermac/of_loader.c", "sys/platform/powermac/of_loader_elf.c", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/ver_backend.c", "userland/shell/cmd_sys.c", "tests/support/ppc_vm.py", "tests/support/ppc_peer.py", "tests/system/ppc_product_rshell.py", "tests/infra/ppc_fd_media.py"]
+sources = ["make:iso", "build/targets/ppc-powermac.mk", "sys/platform/powermac/of_loader.c", "sys/platform/powermac/of_loader_elf.c", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/ver_backend.c", "userland/shell/cmd_sys.c", "tests/support/ppc_vm.py", "tests/support/ppc_peer.py", "tests/system/ppc_product_rshell.py", "tests/infra/ppc_fd_media.py", "sdk/gen_kapi.py", "sdk/kapi_target_ppc.py", "sys/kern/ime/fep_module.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["powermac"] }
 needs = []
-expect = "両 CPU の CD ローダ・KBOOT 地図・ROOT・FD サービス表示・host CD 内容一致、reboot 後の firmware・ローダ・新 READY・ver"
+expect = "両 CPU の CD ローダ・KBOOT 地図・ROOT・FD サービス表示・host CD 内容一致、reboot 後の firmware・ローダ・新 READY・ver、前景キー入力 ver とプロンプト復帰"
 limits = "mac99 TCG、各 CPU 210 秒、実機の OF 網起動は対象外"
 gates = ["push", "main"]
 mutations = [
+ { id = "foreground_nosys", config = "powermac", when = "after_build", replace = "sys/kern/ime/fep_module.c", old = "return public_api()->trygetkey();", new = "return OS32_HOOK_IME ? public_api()->trygetkey() : OS32_ERR_NOSYS;", fail = "foreground ver did not return to prompt" },
  { id = "direct_cd", config = "powermac", when = "after_build", replace = "tests/system/ppc_fd_boot.py", old = 'BOOT_FILE = "LOADER.ELF"', new = 'BOOT_FILE = "PPCKERN.ELF"', fail = "missing CD loader to KBOOT ROOT" },
  { id = "no_reset", config = "powermac", when = "after_build", replace = "userland/shell/cmd_sys.c", old = "    g_api->sys_reboot();", new = "    /* acknowledge without resetting */", fail = "missing firmware restart" },
  { id = "short_claim", config = "powermac", when = "after_build", replace = "sys/platform/powermac/of_loader_elf.c", old = "cell a[4] = {p->va, p->memsz, 0}", new = "cell a[4] = {p->va, p->memsz - 1, 0}", fail = "claim length differs from LOAD" }]

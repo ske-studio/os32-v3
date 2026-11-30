@@ -144,6 +144,8 @@ $(error invalid FEATURE_FEP)
 endif
 ifeq ($(FEATURE_FEP),1)
 include sys/conf/features/fep.mk
+else ifeq ($(ARCH)-$(FEATURE_EXEC),ppc-1)
+C_FEATURES += sys/kern/ime/fep_module.c
 endif
 FEATURE_SQLITE ?= $(DEFAULT_FEATURE_VALUE)
 ifneq ($(words $(filter 0 1,$(FEATURE_SQLITE))),1)
