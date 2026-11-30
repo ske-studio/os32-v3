@@ -3140,3 +3140,19 @@ mutations = [
  { id = "master_stays_isr", config = "pc98", when = "after_build", replace = "sys/arch/x86/kernel/isr_stub.asm", old = "mov     al, OCW3_IRR", new = "mov     al, OCW3_ISR", fail = "master IRR restore" },
  { id = "slave_stays_isr", config = "pc98", when = "after_build", replace = "sys/platform/pc98/pic.c", old = "slave_isr = (u8)inp(PIC2_CMD);\n    outp(PIC2_CMD, OCW3_IRR);", new = "slave_isr = (u8)inp(PIC2_CMD);", fail = "slave IRR restore" },
 ]
+
+[[check]]
+id = "nic_dispatch"
+spec = { path = "docs/decisions/ppc/PPC_ALIGN_B04_DESIGN.md", section = "2. 起動から定常状態まで" }
+subsystem = "system"
+level = "L2"
+sources = ["sys/net/nic.c", "sys/net/nic.h", "sys/dev/net/e82557/nic_e82557.c", "sys/dev/net/ne2000/nic_lgy98.c", "sys/platform/powermac/nic_gem.c", "sys/platform/powermac/platform_link_inline.h", "tests/support/fixtures/nic_dispatch", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "割込型は jiffy で受信を要求・実行せず、予算切れを前景に繰り越す。GEM は poll と 2 jiffy 後の予算付き救済で単発を受信する"
+limits = "実 adapter と共通 dispatch。時計、デバイス、demux と slice は模型"
+gates = ["push", "main"]
+mutations = [
+    { id = "restore_irq_rx_rescue", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "if (bound->poll && owner &&", new = "if (owner &&", fail = "NIC dispatch mismatch at observation 2" },
+    { id = "repeat_idle_scan", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "bound && (bound->poll || pending) ? IO_MORE", new = "bound ? IO_MORE", fail = "NIC dispatch mismatch at observation 3" }]
