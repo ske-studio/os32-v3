@@ -3141,3 +3141,23 @@ mutations = [
  { id = "master_stays_isr", config = "pc98", when = "after_build", replace = "sys/arch/x86/kernel/isr_stub.asm", old = "mov     al, OCW3_IRR", new = "mov     al, OCW3_ISR", fail = "master IRR restore" },
  { id = "slave_stays_isr", config = "pc98", when = "after_build", replace = "sys/platform/pc98/pic.c", old = "slave_isr = (u8)inp(PIC2_CMD);\n    outp(PIC2_CMD, OCW3_IRR);", new = "slave_isr = (u8)inp(PIC2_CMD);", fail = "slave IRR restore" },
 ]
+
+[[check]]
+id = "lgy_irq"
+spec = { path = "docs/design/drivers/net/ne2000/README.md", section = "lgy98" }
+subsystem = "system"
+level = "L2"
+sources = ["sys/dev/net/ne2000", "tests/support/fixtures/lgy_irq/device.c", "tests/support/fixtures/pcm_route/io.h", "sys/kern/kstring_c.c", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "IRQ 拒否時は未公開、受信は CURR まで回収し、OVW はリング回収後に ACK、送信中だけなら BH は DONE"
+limits = "DP8390D のポート模型。実カードの共有線と割り込みの時間は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "restore_nic_tick", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000_control.inc", old = "int ne2k_init(const struct ne2k_config *config)\n{\n    int rc;", new = "#include \"tick.h\"\n#include \"tick_order.h\"\nstatic void ne2k_timer_tick(void) { if (nic.state == NE2K_STATE_RUNNING) { ne2k_enter(); ne2k_leave(); } }\nint ne2k_init(const struct ne2k_config *config)\n{\n    int rc;\n    tick_register(PC98_TICK_NE2K, ne2k_timer_tick);", fail = "FAIL periodic NIC registration" },
+    { id = "poll_curr_on_leave", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "nic.need_rx |= isr;", new = "nic.need_rx |= isr; if (read_curr() != nic.rx_next) nic.need_rx |= NE2K_ISR_PRX;", fail = "FAIL CURR outside drain" },
+    { id = "early_ovw_ack", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "u8 ack = isr & ~NE2K_ISR_OVW;", new = "u8 ack = isr;", fail = "FAIL OVW before ring release" },
+    { id = "busy_tx_poll", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "(!nic.tx_busy && nic.txq_count)", new = "(nic.tx_busy || nic.txq_count)", fail = "FAIL idle TX" },
+    { id = "poll_after_refusal", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/lgy98.c", old = "return NE2K_ERR_IRQ;\n    }\n    ne2k_irq_enable();", new = "return NE2K_OK;\n    }\n    ne2k_irq_enable();", fail = "FAIL IRQ refusal" },
+]

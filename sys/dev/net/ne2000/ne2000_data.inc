@@ -142,31 +142,33 @@ static void ovw_begin(u8 isr)
 static void ovw_continue(struct io_slice *slice)
 {
     int resend, r;
+    u8 next;
     u8 isr;
 
     if ((u32)(tick_count - nic.ovw_tick) < NE2K_OVW_WAIT_TICKS) return;
 
+    if (nic.rxq_count == NE2K_RXQ_SLOTS) {
+        nic.rx_backlog = 1;
+        return;
+    }
     wr(NE2K_P0_RBCR0, 0);
     wr(NE2K_P0_RBCR1, 0);
     resend = nic.ovw_txp_was && !nic.ovw_tx_done;
     wr(NE2K_P0_TCR, NE2K_TCR_LOOP_INT);
     nic.state = NE2K_STATE_RUNNING;
     cr_page0_idle();                                    /* STA, loopback 中 */
-    r = rx_drain(NE2K_OVW_DRAIN_BUDGET, slice);
-    if (r == 3) {
-        nic.rx_backlog = 1;
-        nic.state = NE2K_STATE_OVW_WAIT;
-        io_request(IO_SVC_NE2K_BH); /* OVW continuation */
-        return;
-    }
-    if (r < 0) {
+    next = nic.rx_next;
+    r = rx_one(read_curr());
+    if (r < 0 || next == nic.rx_next) {
         reinit_budget(slice);
         return;
     }
-    nic.rx_backlog = (u8)(r > 0);
+    nic.rx_backlog = read_curr() != nic.rx_next;
     /* 旧送信の完了を、新しい送信を受け付ける前に回収する。 */
-    isr = rd(NE2K_P0_ISR) | nic.need_rx;
-    nic.need_rx = 0;
+    isr = rd(NE2K_P0_ISR) & (NE2K_ISR_PTX | NE2K_ISR_TXE);
+    if (isr) wr(NE2K_P0_ISR, isr);
+    isr |= nic.need_rx;
+    nic.need_rx &= ~(NE2K_ISR_OVW | NE2K_ISR_PTX | NE2K_ISR_TXE);
     if (isr & (NE2K_ISR_PTX | NE2K_ISR_TXE)) {
         tx_complete(isr);
         resend = 0;
@@ -176,14 +178,13 @@ static void ovw_continue(struct io_slice *slice)
     if (resend) {
         /* TPSR / TBCR は残っているので送信だけ再開する */
         wr(NE2K_CR, NE2K_CR_PAGE0 | NE2K_CR_RD2 | NE2K_CR_STA | NE2K_CR_TXP);
-        nic.tx_start_tick = tick_count;
     } else {
         nic.tx_busy = 0;
     }
 }
 
 /* ====================================================================== */
-/*  送信完了・カウンタ・タイムアウト                                          */
+/*  送信完了・カウンタ                                          */
 /* ====================================================================== */
 
 static void tx_complete(u8 isr)
@@ -197,7 +198,7 @@ static void tx_complete(u8 isr)
     if (tsr & NE2K_TSR_COL) nic.st.tx_collisions++;
     if (tsr & NE2K_TSR_ABT) nic.st.tx_aborted++;
     if (tsr & NE2K_TSR_FU)  nic.st.tx_underrun++;
-    wr(NE2K_P0_ISR, NE2K_ISR_PTX | NE2K_ISR_TXE);
+
     nic.tx_busy = 0;
     nic.tx_reinit_run = 0;
 }
@@ -208,23 +209,6 @@ static void read_counters(void)
     nic.st.rx_crc    += rd(NE2K_P0_CNTR1);
     nic.st.rx_missed += rd(NE2K_P0_CNTR2);
     wr(NE2K_P0_ISR, NE2K_ISR_CNT);
-}
-
-/* 送信タイムアウト: tick は IF=1 の文脈で進む。IF=0 の診断ループでは
- * TXP が消えないことを poll 回数ではなく呼び出し側の期限で扱う。 */
-static void tx_check_timeout(struct io_slice *slice)
-{
-    if (!nic.tx_busy) return;
-    if (!(rd(NE2K_CR) & NE2K_CR_TXP)) {
-        /* 完了しているが ISR を見る前だった */
-        tx_complete(rd(NE2K_P0_ISR));
-        return;
-    }
-    if (!eflags_if() || kctx_irq_depth != 0) return;
-    if ((u32)(tick_count - nic.tx_start_tick) >= NE2K_TX_TIMEOUT_TICKS) {
-        nic.st.tx_timeouts++;
-        reinit_budget(slice);
-    }
 }
 
 /* NIC を触る共通の 1 サイクル。呼び出し側が busy を握っていること。 */
@@ -239,23 +223,18 @@ static int service(unsigned int budget, struct io_slice *slice)
     }
     if (nic.state != NE2K_STATE_RUNNING) return 0;
 
-    isr = rd(NE2K_P0_ISR) | nic.need_rx;
+    isr = nic.need_rx;
     if (isr && !io_slice_take(slice)) return 1;
     nic.need_rx = 0;
     if (isr & NE2K_ISR_OVW) {
-        nic.need_rx |= isr & (NE2K_ISR_PTX | NE2K_ISR_TXE);
+        nic.need_rx |= isr & ~NE2K_ISR_OVW;
         ovw_begin(isr);
         return 0;
     }
     if (isr & (NE2K_ISR_PTX | NE2K_ISR_TXE)) tx_complete(isr);
-    if (isr & (NE2K_ISR_PRX | NE2K_ISR_RXE)) {
-        if (isr & NE2K_ISR_RXE) nic.st.rx_err++;
-        wr(NE2K_P0_ISR, NE2K_ISR_PRX | NE2K_ISR_RXE);
-    }
+    if (isr & NE2K_ISR_RXE) nic.st.rx_err++;
     if (isr & NE2K_ISR_CNT) read_counters();
-    if (isr & NE2K_ISR_RDC) wr(NE2K_P0_ISR, NE2K_ISR_RDC);
-
-    /* リングは ISR に関係なく CURR で判定する (ACK 前後の到着を取りこぼさない) */
+    if (!(isr & (NE2K_ISR_PRX | NE2K_ISR_RXE)) && !nic.rx_backlog) return 0;
     {
         int r = rx_drain(budget, slice);
         if (r < 0) {
@@ -264,8 +243,6 @@ static int service(unsigned int budget, struct io_slice *slice)
         }
         if (r > 0 && !nic.rx_backlog) nic.st.rx_backlog_events++;
         nic.rx_backlog = (u8)(r > 0);
-        if (nic.rx_backlog) io_request(IO_SVC_NE2K_BH); /* RX backlog */
-        if (nic.tx_busy && io_slice_take(slice)) tx_check_timeout(slice);
         return r == 2 || r == 3;
     }
 }
@@ -283,8 +260,9 @@ int ne2k_send(const void *frame, unsigned int length)
     unsigned int f;
     if (!frame) return NE2K_ERR_INVAL;
     if (length < NE2K_ETH_HDR_LEN || length > NE2K_ETH_MAX_LEN) return NE2K_ERR_INVAL;
-    if (nic.state == NE2K_STATE_OVW_WAIT) return NE2K_ERR_BUSY;
-    if (nic.state != NE2K_STATE_RUNNING) return NE2K_ERR_STOPPED;
+    /* Enqueue only. A reflected RX can free ring space during OVW recovery. */
+    if (nic.state != NE2K_STATE_RUNNING && nic.state != NE2K_STATE_OVW_WAIT)
+        return NE2K_ERR_STOPPED;
     f = irq_save();
     if (nic.txq_count == NE2K_TXQ_SLOTS) {
         irq_restore(f);
@@ -294,7 +272,6 @@ int ne2k_send(const void *frame, unsigned int length)
     nic.txq_len[nic.txq_tail] = (u16)length;
     nic.txq_tail = (u8)((nic.txq_tail + 1) % NE2K_TXQ_SLOTS);
     nic.txq_count++;
-    nic.need_tx = 1;
     io_request(IO_SVC_NE2K_BH); /* send */
     nic.st.tx_accepted++;
     nic.st.tx_bytes += length;
@@ -323,7 +300,6 @@ static void tx_dequeue(void)
     wr(NE2K_P0_TBCR1, (u8)(padded >> 8));
     wr(NE2K_CR, NE2K_CR_PAGE0 | NE2K_CR_RD2 | NE2K_CR_STA | NE2K_CR_TXP);
     nic.tx_busy = 1;
-    nic.tx_start_tick = tick_count;
     f = irq_save();
     nic.txq_head = (u8)((nic.txq_head + 1) % NE2K_TXQ_SLOTS);
     nic.txq_count--;
@@ -357,7 +333,7 @@ int ne2k_recv(void *frame, unsigned int capacity, unsigned int *length)
     f = irq_save();
     nic.rxq_head = (u8)((nic.rxq_head + 1) % NE2K_RXQ_SLOTS);
     nic.rxq_count--;
-    if (nic.rx_backlog) io_request(IO_SVC_NE2K_BH); /* RX space */
+    if (nic.rx_backlog || nic.state == NE2K_STATE_OVW_WAIT) io_request(IO_SVC_NE2K_BH); /* RX space */
     irq_restore(f);
     return NE2K_OK;
 }
