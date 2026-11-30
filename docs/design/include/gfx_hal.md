@@ -33,8 +33,8 @@ int gfx_ver_state(GFX_ScreenInfo *out, u32 *kind, u32 *active);
 
 ### G7. カウンタ (DESIGN §8)
 
-`stats() -> {present_bytes, hw_ops, io_accesses, commits}`。累積。デバッグ用で契約の一部
-(NP21/W ではこれで性能を見積もる)。
+`stats() -> {present_bytes, hw_ops, io_accesses, commits}`。診断像で kdebug が RUNNING のときに累積値を返す。
+製品像と診断停止時は OS32_ERR_NOSYS を返し、出力を保持する。commits は両像で転送完了と dirty 再試行の判定に使う。
 
 **テキスト VRAM でクローム (メニューバー・ステータス行) を描くのは 9801 バックエンドの最適化に格下げ**。GUI 本体はクロームをグラフィックに描く前提
 ウィンドウアクセラレータは表示出力を 98 側から切り替えるのでテキスト面が出ない。

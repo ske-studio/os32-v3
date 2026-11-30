@@ -7,7 +7,7 @@ $(TRIDENT_GEN) &: tools/gen_sqlite_imports.py tools/gen_kdebug_imports.py tools/
 
 TRIDENT_PARTS := trident_body backend_trident probe regs default_dac state_save state_restore pc98_init vram mode_640 route_ra266 present palette screen video accel cursor ddc1 dpms lifecycle
 TRIDENT_OBJS := $(addprefix $(TRIDENT_OUT)/,$(addsuffix .o,$(TRIDENT_PARTS)) trident_import_slots.o trident_import_stubs.o)
-TRIDENT_INC := $(INC_KERNEL) -I. -I$(TRIDENT_OUT)
+TRIDENT_INC := $(KDEBUG_MEASURE_FLAG) $(INC_KERNEL) -I. -I$(TRIDENT_OUT)
 $(addprefix $(TRIDENT_OUT)/,$(addsuffix .o,$(filter-out route_ra266,$(TRIDENT_PARTS)))): $(TRIDENT_OUT)/%.o: sys/dev/video/trident/%.c $(TRIDENT_GEN) build/config.mk build/trident-module.mk
 	$(CC) $(CFLAGS_BASE) -Os $(TRIDENT_INC) -c $< -o $@
 $(TRIDENT_OUT)/route_ra266.o: sys/platform/pc98/video/route_ra266.c $(TRIDENT_GEN) build/config.mk build/trident-module.mk

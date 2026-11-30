@@ -34,6 +34,7 @@
 /*  デバイス窓の恒等 alias は USER にしない (契約 G4、e11b2)。              */
 /* ======================================================================== */
 
+#include "kdebug_measure.h"
 #include "memmap.h"
 #include "../../../hal/gfx/gfx_internal.h"   /* gfx.h, pc98.h, memmap.h */
 #include "gfx_hal.h"
@@ -127,17 +128,23 @@ static int      s_probed   = 0;
 static int      s_probe_ok = 0;
 static int      s_active   = 0;   /* init 済み = 拡張モード中か */
 static int      s_relay_on = 0;
+#ifdef KDEBUG_MEASURE
 static u32      s_io_mark  = 0;   /* glue->io_count の前回値 */
+#endif
 static u8      *s_lin      = (u8 *)0;  /* リニア窓の先頭 (= VRAM オフセット 0) */
 
 /* グルーが出した I/O の本数を契約 G7 のカウンタへ移す。
  * 層をまたいで gfx_counters を触らせないための緩衝 (DESIGN §7-3)。 */
+#ifdef KDEBUG_MEASURE
 static void cirrus_sync_io(void)
 {
     if (!s_glue) return;
     gfx_counters.io_accesses += (s_glue->io_count - s_io_mark);
     s_io_mark = s_glue->io_count;
 }
+#else
+#define cirrus_sync_io() ((void)0)
+#endif
 
 /* ------------------------------------------------------------------------ */
 /*  リニア窓越しの CPU 書き込み (票 H3b)                                     */
@@ -340,7 +347,7 @@ static void cirrus_init(void)
                     mode->width, mode->height, 0);
     wab_cirrus_fill(s_glue, CIRRUS_CLIENT_OFF, mode->pitch,
                     mode->width, mode->height, 0);
-    gfx_counters.hw_ops += CIRRUS_INIT_FILL_OPS;
+    KDEBUG_ACCOUNT(gfx_counters.hw_ops += CIRRUS_INIT_FILL_OPS);
 
     cirrus_palette_init();
 
@@ -426,7 +433,7 @@ static void cirrus_present_rect(int x, int y, int w, int h)
     off = (u32)y * mode->pitch + (u32)x;
     wab_cirrus_copy(s_glue, CIRRUS_VIS_OFF + off, CIRRUS_CLIENT_OFF + off,
                     mode->pitch, mode->pitch, w, h);
-    gfx_counters.hw_ops++;
+    KDEBUG_ACCOUNT(gfx_counters.hw_ops++);
     gfx_counters.commits++;
     cirrus_sync_io();
 }
@@ -476,7 +483,7 @@ static int cirrus_fill_rect(int x, int y, int w, int h, u8 color)
             cirrus_sync_io();
             return OS32_ERR_IO;
         }
-        gfx_counters.hw_ops++;
+        KDEBUG_ACCOUNT(gfx_counters.hw_ops++);
     }
     cirrus_sync_io();
     return 0;
@@ -511,7 +518,7 @@ static int cirrus_blit(int dx, int dy, int sx, int sy, int w, int h)
         cirrus_sync_io();
         return OS32_ERR_IO;
     }
-    gfx_counters.hw_ops++;
+    KDEBUG_ACCOUNT(gfx_counters.hw_ops++);
     cirrus_sync_io();
     return 0;
 }

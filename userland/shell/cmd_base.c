@@ -99,7 +99,8 @@ static int cmd_tick(int argc, char **argv)
 static const char *const kdebug_state_names[] = {
     "OFF", "RUNNING", "NOT_FOUND", "BAD_HEADER", "PAIR_MISMATCH",
     "NO_IMAGE_CRC", "ABI_MISMATCH", "NO_PAGES", "SHORT_READ", "BAD_CRC",
-    "INIT_FAILED", "RELOC_INVALID", "IMPORT_INVALID"
+    "INIT_FAILED", "RELOC_INVALID", "IMPORT_INVALID",
+    "RECORD_FULL", "BAD_DEPENDENCY", "BUSY", "QUARANTINED"
 };
 
 int shell_print_kdebug(int detail)

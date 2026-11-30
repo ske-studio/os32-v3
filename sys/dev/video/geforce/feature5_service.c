@@ -83,7 +83,9 @@ static void service_heat_failure(struct gf5 *g,i32 rc)
     g->last_rc=gf5_rc_map(rc);
     g->heat.cool_samples=0;
     gf5_stop_request(g,g->last_rc,g->temperature,rc);
+#ifdef KDEBUG_MEASURE
     g->poll_source="critical";
+#endif
 }
 
 /* MIT nouveau c03c1a1 therm/temp.c:104-158 supplies the edge callback.
@@ -191,19 +193,22 @@ i32 gf5_service_poll(struct gf5 *g)
 {
     u64 now;
     i32 rc, previous_rc, previous_source_rc;
-    const char *previous_source;
     if (!g) return GF5_EINVAL;
     if (!thermal_live(g)) return 0;
     rc=g->links.clock64 ? g->links.clock64(g->links.owner,&now) : GF5_EINVAL;
     if (rc) {
         g->source_rc=rc;
         g->last_rc=gf5_rc_map(rc);
+#ifdef KDEBUG_MEASURE
         g->poll_source="clock64";
         kprintf(KLOG_ATTR,"[gf5] clock off rc=%d reason=clock64\n",rc);
+#endif
         goto complete; /* clock failure is confined to the F5 worker. */
     }
     /* A successful tick must not erase an earlier diagnostic. */
-    previous_source=g->poll_source;
+#ifdef KDEBUG_MEASURE
+    const char *previous_source=g->poll_source;
+#endif
     previous_rc=g->last_rc;
     previous_source_rc=g->source_rc;
     g->last_rc=0;
@@ -216,7 +221,9 @@ i32 gf5_service_poll(struct gf5 *g)
     if (!rc) {
         g->last_rc=previous_rc;
         g->source_rc=previous_source_rc;
+#ifdef KDEBUG_MEASURE
         g->poll_source=previous_source;
+#endif
     }
 complete:
     if (g->phase==GF5_FAULT) gf5_plan_invalidate(g);

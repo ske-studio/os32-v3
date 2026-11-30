@@ -17,6 +17,7 @@
 /*  Xe10 のものではない (DESIGN §3.2、2026-09-04 訂正)。                     */
 /* ======================================================================== */
 
+#include "kdebug_measure.h"
 #include "types.h"
 #include "io.h"
 #include "../../../../dev/video/cirrus/wab_glue.h"
@@ -33,7 +34,7 @@ static void ctrl_out(u8 index, u8 val)
 {
     outp(WAB_XE10_INDEX_PORT, index);
     outp(WAB_XE10_DATA_PORT, val);
-    wab_glue_xe10.io_count += 2;
+    KDEBUG_ACCOUNT(wab_glue_xe10.io_count += 2);
 }
 
 static u8 ctrl_in(u8 index)
@@ -41,7 +42,7 @@ static u8 ctrl_in(u8 index)
     u8 v;
     outp(WAB_XE10_INDEX_PORT, index);
     v = (u8)inp(WAB_XE10_DATA_PORT);
-    wab_glue_xe10.io_count += 2;
+    KDEBUG_ACCOUNT(wab_glue_xe10.io_count += 2);
     return v;
 }
 
@@ -65,11 +66,11 @@ static int xe10_probe(void)
 
     outp(WAB_XE10_INDEX_PORT, WAB_XE10_REG_ID);
     idx_readback = (u8)inp(WAB_XE10_INDEX_PORT);
-    wab_glue_xe10.io_count += 2;
+    KDEBUG_ACCOUNT(wab_glue_xe10.io_count += 2);
     if (idx_readback != WAB_XE10_REG_ID) return 0;
 
     id = (u8)inp(WAB_XE10_DATA_PORT);
-    wab_glue_xe10.io_count++;
+    KDEBUG_ACCOUNT(wab_glue_xe10.io_count++);
     if (id != WAB_XE10_ID_XE10) return 0;
 
     return 1;
@@ -121,7 +122,7 @@ static void xe10_linear_enable(int on);
 static void xe10_init(void)
 {
     outp(WAB_XE10_POS102_PORT, WAB_XE10_POS102_ENABLE);
-    wab_glue_xe10.io_count++;
+    KDEBUG_ACCOUNT(wab_glue_xe10.io_count++);
 
     ctrl_out(WAB_XE10_REG_VRAMWIN, WAB_XE10_WIN_SEL);
     xe10_linear_enable(1);
@@ -169,14 +170,14 @@ static void xe10_out(u16 reg, u8 val)
     unsigned int port = xe10_map(reg);
     if (port == 0) return;
     outp(port, val);
-    wab_glue_xe10.io_count++;
+    KDEBUG_ACCOUNT(wab_glue_xe10.io_count++);
 }
 
 static u8 xe10_in(u16 reg)
 {
     unsigned int port = xe10_map(reg);
     if (port == 0) return PC98_IO_OPEN_BUS8;
-    wab_glue_xe10.io_count++;
+    KDEBUG_ACCOUNT(wab_glue_xe10.io_count++);
     return (u8)inp(port);
 }
 

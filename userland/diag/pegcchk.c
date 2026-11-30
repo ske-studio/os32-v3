@@ -10,7 +10,7 @@
 /*    2. gfx_init で 640x480 へ (カーネルの pegc_init — 実機 ROM と同じ列)、   */
 /*       テスト画 (枠・縦線 x=0/1/320/638/639・16 ラインごとの横線・対角線)を */
 /*       描いて present、指定秒数待つ                                         */
-/*    3. gfx_shutdown で CUI へ。カーネルが 2 行出す:                          */
+/*    3. gfx_shutdown で CUI へ。診断像ではカーネルが 2 行出す:                          */
 /*         [pegc] enter 09a8=.. msk= dsp= lcd= clk= ext= 800l= fifo_to= vs_to= */
 /*         [pegc] exit  09a8=.. ...                                          */
 /*       (480 ラインへ入った直後と戻った後の 09A8h・09A0h の読み、GDC の FIFO */
@@ -45,7 +45,7 @@ int main(int argc, char **argv, KernelAPI *api)
             secs = 0;
             while (*p >= '0' && *p <= '9') secs = secs * 10 + (*p++ - '0');
         } else {
-            printf("Usage: pegcchk [seconds]\n");
+            printf("Usage: pegcchk [seconds] (alias and sync logs require a diagnostic image)\n");
             return 1;
         }
     }

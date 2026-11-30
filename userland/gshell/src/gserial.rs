@@ -296,7 +296,10 @@ fn execute(st: &mut GuiState, id: &[u8], body: &[u8]) {
                 reply(id, format_args!("px na"));
             } else {
                 let mut stats = Stats::ZERO;
-                (api.gfx_stats)(&mut stats as *mut Stats as *mut u8);
+                if (api.gfx_stats)((&raw mut stats).cast()) != 0 {
+                    error(id, "stats unavailable (diagnostic image required)", 3);
+                    return;
+                }
                 reply(id, format_args!("px {:02x},{:02x} pb={} cm={}",
                     crate::ffi::gfx_get_pixel(OS32_GUI_DIAG_P1_X, OS32_GUI_DIAG_P1_Y),
                     crate::ffi::gfx_get_pixel(OS32_GUI_DIAG_P2_X, OS32_GUI_DIAG_P2_Y),
@@ -322,8 +325,8 @@ fn execute(st: &mut GuiState, id: &[u8], body: &[u8]) {
         }
         #[cfg(feature = "gf_accel_accept")]
         Cmd::Ops(op, n) => {
-            if let Err(rc) = crate::typical_ops::start(st, id, op, n) {
-                error(id, if rc == 4 { "busy" } else { "pre" }, rc);
+            if let Err((message, rc)) = crate::typical_ops::start(st, id, op, n) {
+                error(id, message, rc);
             }
             return;
         }

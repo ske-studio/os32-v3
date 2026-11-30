@@ -130,7 +130,7 @@ void gfx_reinit_surface_roles(int finish, int display_only)
             /* 200 lines use each 400-line plane's first half. SDK checked
              * attach/geometry migration is deferred to e6/e7 (PM Q5 correction). */
             if (ledger_surface_regen(i, 0)) gfx_surface_unready &= ~bit;
-            else gfx_reinit_fail_count++;
+            else KDEBUG_ACCOUNT(gfx_reinit_fail_count++);
         }
     }
     /* Reload the caller even when it owns leases revoked under master. */
@@ -161,7 +161,7 @@ void gfx_reinit_tvram(void)
         gfx_surface_unready |= 1U << sid;
         (void)lease_revoke_surface(sid);
         if (ledger_surface_regen(sid, 0)) gfx_surface_unready &= ~(1U << sid);
-        else gfx_reinit_fail_count++;
+        else KDEBUG_ACCOUNT(gfx_reinit_fail_count++);
     }
     paging_load_cr3(cr3);
     irq_restore(flags);
@@ -197,7 +197,7 @@ void gfx_bb_phys_range(u32 *base, u32 *size)
  * owner だけ)。2 回目以降 (GUI → CUI → GUI) は同じ owner なので何もしない —
  * BB は返さず保持する (R5 (b))。revoke failure / exhausted gen prevents
  * ownership transfer; the surface stays not-ready and kernel backing survives. */
-#ifdef GFX_MEASURE_DIAG
+#ifdef KDEBUG_MEASURE
 static void __attribute__((cold)) gfx_diag_client(const struct ledger_surface *sf,
         u32 owner, u32 gen, u32 failures, int revoke, int transfer, int regen)
 {
@@ -227,7 +227,7 @@ void __attribute__((cold)) gfx_client_to_gshell(void)
 {
     struct ledger_surface *sf =
         ledger_surface_find(gfx_sf_backend(), LEDGER_ROLE_CLIENT);
-#ifdef GFX_MEASURE_DIAG
+#ifdef KDEBUG_MEASURE
     u32 owner = sf ? sf->owner : 0, gen = sf ? sf->gen : 0;
     u32 failures = gfx_reinit_fail_count;
     int revoke = -1;
@@ -238,7 +238,7 @@ void __attribute__((cold)) gfx_client_to_gshell(void)
         u32 cr3 = paging_current_cr3(), sid = (u32)(sf - ledger_surfaces);
         paging_load_cr3(paging_kernel_pd_phys());
         gfx_surface_unready |= 1U << sid;
-#ifdef GFX_MEASURE_DIAG
+#ifdef KDEBUG_MEASURE
         revoke = lease_revoke_surface(sid);
 #else
         (void)lease_revoke_surface(sid);
@@ -247,13 +247,13 @@ void __attribute__((cold)) gfx_client_to_gshell(void)
         if (!sf->lease_count && sf->gen != LEDGER_SURFACE_GEN_MAX &&
             (transfer = !ledger_surface_transfer(sid, LEDGER_OWNER_GSHELL)) == 0 &&
             (regen = !ledger_surface_regen(sid, 0)) == 0) gfx_surface_unready &= ~(1U << sid);
-        else gfx_reinit_fail_count++;
+        else KDEBUG_ACCOUNT(gfx_reinit_fail_count++);
         paging_load_cr3(cr3);
         irq_restore(flags);
     }
     v1_bridge_rebind();
-#ifdef GFX_MEASURE_DIAG
-    if (kdebug.state == KDEBUG_RUNNING)
+#ifdef KDEBUG_MEASURE
+    if (kdebug_measure_running())
         gfx_diag_client(sf, owner, gen, failures, revoke, transfer, regen);
 #endif
     gfx_reinit_tvram();

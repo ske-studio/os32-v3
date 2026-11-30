@@ -57,7 +57,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, api: *mut KernelAPI)
     };
     let _ = libos32gui::run(&mut app);
     unsafe { (os32api::api().tvram_clear)() };
-    0
+    app.error
 }
 
 /* ================================================================ */
@@ -111,10 +111,17 @@ struct Bench {
     npend: usize,
     prev: Stats,
     dirty_report: bool,
+    error: i32,
+}
+
+fn sample_stats() -> libos32gui::GuiResult<Stats> {
+    client::stats().inspect_err(|e| client::dbg_print_num(
+        b"gui_bench: display statistics unavailable (diagnostic image required), rc=", e.code()))
 }
 
 impl Bench {
     fn build() -> libos32gui::GuiResult<Bench> {
+        let prev = sample_stats()?;
         let w = Window::create(&WindowSpec::new(b"gui_bench", Rect::new(24, 150, 420, 220)))?;
         let root = widget::column(6, 4)?;
         let hint = widget::label(b"type / arrows / click. ESC quits.")?;
@@ -140,7 +147,6 @@ impl Bench {
         let _ = w.set_focus();
         let _ = widget::set_focus(tb);
 
-        let prev = client::stats().unwrap_or(Stats::ZERO);
         Ok(Bench {
             win: Some(w),
             buckets: [Bucket::EMPTY; NBUCKET],
@@ -148,6 +154,7 @@ impl Bench {
             npend: 0,
             prev,
             dirty_report: true,
+            error: 0,
         })
     }
 
@@ -203,9 +210,16 @@ impl App for Bench {
     }
 
     /// `commit` 直後。取り込み tick との差と present バイト数を締める (契約 P2)。
-    fn after_commit(&mut self, _ui: &mut Ui) {
+    fn after_commit(&mut self, ui: &mut Ui) {
         let now = unsafe { (os32api::api().get_tick)() } as u16;
-        let cur = client::stats().unwrap_or(Stats::ZERO);
+        let cur = match sample_stats() {
+            Ok(stats) => stats,
+            Err(e) => {
+                self.error = e.code();
+                ui.quit();
+                return;
+            }
+        };
         let bytes = cur.present_bytes.wrapping_sub(self.prev.present_bytes);
         self.prev = cur;
 
