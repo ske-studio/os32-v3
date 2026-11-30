@@ -60,6 +60,7 @@ PowerMac3,3 / OF 3.4f1。第 1 RRQ は OF が所有し、第 2 RRQ から LOADER
 |8|最初の正当な DATA(1) の送信元ポートを server TID として保存。|以後はそのポートにのみ ACK、最後の DATA が短いと終了待ちへ。|
 |9|終了待ち後に close、地図表示、キャッシュ同期、カーネル入口。|網も FD 相当の引渡し。入口引数は (NULL,0,ci)。|
 
+- RFC 1350 §4 はランダムな TID を推奨するが、単一起動で転送は 1 回のためクライアント TID は 49152 に固定する。連続再起動での実害は確認されていない。
 - RRQ 名は正規化・置換後で最大 255 B（内部欄は NUL 込み 256 B）。送信前に名長 n に対し TFTP は 2+n+1+6 B、UDP はさらに 8 B、IPv4 はさらに 20 B で MTU 1500 以下、Ethernet 14 B と最小長へのパディング込みで TX 容量以下を検査する。境界 255/256 B と混在区切りを試す。
 - ARP 要求は Ethernet broadcast、Ethernet/IPv4 の長さ 6/4。応答の opcode、対象 IP・MAC、送信側 IP、フレーム送信元と ARP MAC の一致を検査。
 - 取得中に client 宛 ARP 要求を受けたら自 MAC を返す。これを DATA の進展として数えない。
@@ -104,7 +105,7 @@ const char *elf_claim(int mmu, struct loader_image *im);
 |FAIL|正当な相手からの TFTP ERROR またはローカルの致命エラー。|理由・段階・番号を記録し、呼出元に戻る。|
 
 - FIRST/DATA では先に全長・opcode・番号・アドレスを照合し、通過前に TID を固定しない。FIRST の ERROR は server IP・非ゼロ送信元ポート・自宛 UDP の検証後、opcode 5、code 2 B、終端 NUL の文字列が揃えば失敗（表示長を制限）。DATA はさらに固定 TID 一致を要する。DALLY は ERROR で失敗しない。
-- TID 固定後、同じ server から自ポートへの正当な別 TID の DATA にはそのポートへ ERROR 5 を返す。別 TID の ERROR には応答しない。どちらも期限・相手・状態を変えない。DALLY の再 ACK は正規の終端 DATA に限る。
+- TID 固定後、同じ server から自ポートへの正当な別 TID の DATA にはそのポートへ ERROR 5 を返す。この ERROR 5 の送信が失敗しても正規転送を続ける。別 TID の ERROR には応答しない。どちらも期限・相手・状態を変えない。DALLY の再 ACK は正規の終端 DATA に限る。
 - 未来番号、古い番号、不正フレームは状態を変えない。DATA(0) を FIRST の重複として扱わない。
 - ARP/FIRST/DATA の再送は進展なしで各 5 回。初送を t=0 として t=1…5 秒に再送し t=6 秒で失敗。
 - 正当な次番号でのみ DATA の期限・回数を初期化。重複・雑音が連続しても期限を毎回判定する。
@@ -214,6 +215,8 @@ if (lo < hi) {
 |`sendarp poll .`|write は 3c、2 秒以内に真。ノートでも要求と対応する応答を採録|
 |`nh @ close-dev`|ok。telnet で次行を送れること|
 |`.s`|試験開始時と同じスタック深さ、ok|
+
+LOADER_DMA_TX の初期値は静的 TX。G4 の事前確認 A で Forth による同じ NIC の再 open・空振りの read・ARP の送受を採録して方式を確定し、その後に取り込みを判定する。
 
 静的 TX で送信だけが成立しない場合は再 open・空振り確認の後、同じ定義で次の行を送る。read の停止や再 open 失敗は DMA の根拠にせず実装着手を保留する。
 

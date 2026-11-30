@@ -6,9 +6,10 @@ enum net_case {
     LIMIT_MINUS, LIMIT, OVER_LIMIT, CLAIM_TWO, TRANSLATE_TWO, WRONG_TWO,
     FIRST_ERROR, DATA_ERROR, INVALID_ERROR, FINAL_ERROR, NAME_MAX, NAME_OVER,
     SPLIT, SHORT_TABLE, CHANGED_FINAL, ARP_REQUEST, RAW_ERROR, OVER_READ, SHORT_WRITE,
-    DALLY_READ_ERROR, DALLY_OVER_READ, NET_CASES
+    DALLY_READ_ERROR, DALLY_OVER_READ, ERROR_SHORT_WRITE, NET_CASES
 };
 static enum net_case nc;
+static unsigned dally_age;
 static unsigned polls, clock_ms, next_block, last_ack, ack_count, rrqs, arps, errors;
 static unsigned retries, final_time, last_time, injected, eof, finished, nic_closed;
 static unsigned char written[1088];
@@ -90,6 +91,7 @@ static int server_write(const unsigned char *p, unsigned n)
         } else if (op==5) {
             wrong |= wire16(udp+2)!=TID+1 || wire16(msg+2)!=5;
             ++errors;
+            if (nc==ERROR_SHORT_WRITE) return n-1;
         } else {
             unsigned b=wire16(msg+2);
             unsigned expected=b*512u < eof ? b*512u : eof;
@@ -136,7 +138,7 @@ static int server_read(unsigned char *p)
             clock_ms=final_time+(age<4999 ? 4999 : nc==FINAL_ERROR ? 5001 : 5000);
             return packet(p,last_ack,TID,3);
         }
-        clock_ms=final_time+5000;
+        clock_ms=final_time+(nc==DALLY_READ_ERROR || nc==DALLY_OVER_READ ? dally_age : 5000);
         if (nc==DALLY_READ_ERROR) return -1;
         if (nc==DALLY_OVER_READ) return 1537;
         return 0;
@@ -168,6 +170,7 @@ static int server_read(unsigned char *p)
         ++injected; p[49]=1;
         return n;
     }
+    if (nc==ERROR_SHORT_WRITE && last_ack==1 && !injected++) return packet(p,next_block,TID+1,3);
     if (nc==FOREIGN && last_ack==1 && injected<8) {
         unsigned i=injected++;
         unsigned n=packet(p,next_block,i<2 ? TID+1 : TID,i==1 ? 5 : 3);

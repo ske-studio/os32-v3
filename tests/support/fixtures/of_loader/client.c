@@ -203,15 +203,18 @@ static int run(enum scenario which)
     if (active_net) setup_net();
     powermac_boot(ci);
     if (active_net) {
+        unsigned boundary=nc==DALLY_READ_ERROR || nc==DALLY_OVER_READ;
+        unsigned end_age=boundary ? dally_age : nc==FINAL_ERROR ? 5001 : 5000;
         unsigned ok=nc!=NO_ARP && nc!=NO_RRQ && nc!=SHORT_ROOT && nc!=NO_ZERO &&
-            nc!=DALLY_READ_ERROR && nc!=DALLY_OVER_READ &&
+            (!boundary || dally_age>=5000) &&
             nc!=NO_PROGRESS && nc!=OVER_LIMIT && nc!=CLAIM_TWO && nc!=TRANSLATE_TWO &&
             nc!=WRONG_TWO && nc!=SHORT_TABLE && nc!=RAW_ERROR && nc!=OVER_READ && nc!=SHORT_WRITE && nc!=FIRST_ERROR && nc!=DATA_ERROR && nc!=NAME_OVER;
-        if (ok) wrong |= !finished || clock_ms-final_time!=(nc==FINAL_ERROR ? 5001u : 5000u) ||
+        if (ok) wrong |= !finished || clock_ms-final_time!=end_age ||
             data_copies!=1088 || claims!=2 || finish_count!=1 || feed_bytes!=eof ||
             memcmp(low,file+1024,1024) || memcmp(root,file+2048,64);
-        if (nc==DALLY_READ_ERROR || nc==DALLY_OVER_READ)
-            wrong |= !finished || finish_count!=1 || clock_ms-final_time!=5000;
+        if (boundary)
+            wrong |= !finished || finish_count!=1 || clock_ms-final_time!=dally_age;
+        if (nc==ERROR_SHORT_WRITE) wrong |= errors!=1;
         if (nc==LOST_FINAL) wrong |= retries!=1;
         if (nc==FOREIGN) wrong |= errors!=2;
         if (nc==NO_ARP) wrong |= arps!=6 || clock_ms!=6042;
@@ -234,8 +237,12 @@ void _start(void)
     unsigned result = 0;
 #ifdef NET_TEST
     active_net=1;
-    for (nc=DIRECT; nc<NET_CASES; ++nc)
-        if (run(CD)) { result=nc+1; break; }
+    for (nc=DIRECT; nc<NET_CASES && !result; ++nc) {
+        if (nc==DALLY_READ_ERROR || nc==DALLY_OVER_READ) {
+            for (dally_age=4999; dally_age<=5001; ++dally_age)
+                if (run(CD)) { result=nc+1; break; }
+        } else if (run(CD)) result=nc+1;
+    }
 #else
     for (unsigned i = CD; i <= LATE_PHDR; ++i)
         if (run(i)) { result = i+1; break; }

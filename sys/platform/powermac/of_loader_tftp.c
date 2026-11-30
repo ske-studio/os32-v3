@@ -4,6 +4,7 @@
 #include "ofw.h"
 #include "kstring.h"
 
+/* One transfer per boot uses a fixed TID; RFC 1350 section 4 recommends random selection. */
 enum { CLIENT_PORT = 49152, RETRY_MS = 1000, DALLY_MS = 5000, RETRIES = 5 };
 enum phase { ARP, FIRST, DATA, DALLY };
 struct transfer {
@@ -164,7 +165,10 @@ static const char *process(struct transfer *t, struct elf_stream *stream, unsign
         return "TFTP ERROR";
     }
     if (op != 3 || bytes > 512) return 0;
-    if (t->tid && port != t->tid) return send_tftp(t,5,port);
+    if (t->tid && port != t->tid) {
+        (void)send_tftp(t,5,port);
+        return 0;
+    }
     if (t->state == DALLY)
         return block == t->block && bytes == t->final_len && !memcmp(t->final,msg+4,bytes)
             ? send_tftp(t,4,port) : 0;
@@ -217,11 +221,13 @@ const char *tftp_receive(int nic, int output, const struct net_spec *spec,
     const char *err = wait_after_send(&t, repeat(&t));
     while (!err) {
         cell rd[4] = {nic,(cell)rx,sizeof(rx)};
-        if (ofw_call("read",3,1,rd)) { err = "NIC read"; break; }
-        if (rd[3] != (cell)-2 && rd[3] > sizeof(rx)) { err = "NIC read length"; break; }
+        int read_status = ofw_call("read",3,1,rd);
         if (ofw_call("milliseconds",0,1,ms)) { err = "OF clock"; break; }
-        if ((int)(ms[0]-t.deadline) >= 0) {
-            if (t.state == DALLY) return 0;
+        int expired = (int)(ms[0]-t.deadline) >= 0;
+        if (expired && t.state == DALLY) return 0;
+        if (read_status) { err = "NIC read"; break; }
+        if (rd[3] != (cell)-2 && rd[3] > sizeof(rx)) { err = "NIC read length"; break; }
+        if (expired) {
             if (t.retries++ == RETRIES) { err = "network timeout"; break; }
             err = wait_after_send(&t, repeat(&t));
             if (err) break;
