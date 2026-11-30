@@ -3475,3 +3475,20 @@ mutations = [
  { id = "direct_cd", config = "powermac", when = "after_build", replace = "tests/system/ppc_fd_boot.py", old = 'BOOT_FILE = "LOADER.ELF"', new = 'BOOT_FILE = "PPCKERN.ELF"', fail = "missing CD loader to KBOOT ROOT" },
  { id = "no_reset", config = "powermac", when = "after_build", replace = "userland/shell/cmd_sys.c", old = "    g_api->sys_reboot();", new = "    /* acknowledge without resetting */", fail = "missing firmware restart" },
  { id = "short_claim", config = "powermac", when = "after_build", replace = "sys/platform/powermac/of_loader_elf.c", old = "cell a[4] = {p->va, p->memsz, 0}", new = "cell a[4] = {p->va, p->memsz - 1, 0}", fail = "claim length differs from LOAD" }]
+
+[[check]]
+id = "ppc_install_media"
+# 初回 hosted 成功までは registry_v2 の未計測枠 (900 秒)。
+spec = { path = "docs/decisions/ppc/PPC_HDD_INSTALL_DESIGN.md", section = "6. 受入試験と実装順" }
+subsystem = "infra"
+level = "L1"
+sources = ["make:iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "build/ppc-fd-root.json", "tools/ppc/install_packages.py", "tools/ppc/root_pair.py", "tools/ppc/boot_media.py", "tools/mkpkg.py", "tools/host_sfs_link.py", "tests/infra/ppc_fd_media.py"]
+environment = "linux-ppc-cross"
+arch = { ppc = ["powermac"] }
+needs = []
+expect = "install alias の配布組、製品 ID・root とパッケージの全ファイル、FD の目録・配信長・圧縮 root を照合"
+limits = "ホストで起動前に読む。実導入・HDD 起動は F3 以降"
+gates = ["push", "main"]
+mutations = [
+ { id = "marker_install_alias", config = "powermac", when = "after_build", replace = "build/ppc-install-boot.mk", old = "ln -sf ../boot.iso $@", new = "genisoimage -quiet -o $@ -graft-points marker.txt=assets/ppc-fd-netcd.cfg", fail = "install alias missing BOOT.PKG" },
+ { id = "foreign_install_product", config = "powermac", when = "after_build", replace = "build/ppc-install-boot.mk", old = "python3 -B tools/ppc/install_packages.py $(HD_MEDIA_FILES) $(KB_ELF)", new = "$(MAKE) KB_OUT=$(KB_OUT)-foreign OS32_BUILD_COMMIT=foreign-f1 $(KB_OUT)-foreign/hdd/PRODUCT.ELF\n\tpython3 -B tools/ppc/install_packages.py $(subst $(HD_DIR)/PRODUCT.ELF,$(KB_OUT)-foreign/hdd/PRODUCT.ELF,$(HD_MEDIA_FILES)) $(KB_ELF)", fail = "PRODUCT.ELF distribution pair mismatch" }]

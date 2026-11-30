@@ -38,8 +38,8 @@ $(HD_DIR)/FEP.DB: tools/fep_to_sqlite.py $(wildcard assets/ipadic/*.csv) assets/
 	mv $@.tmp $@
 HD_MEDIA_FILES := $(HD_DIR)/BOOT.HFS $(KB_OUT)/root.iso $(HD_DIR)/LOADER.ELF $(HD_DIR)/PRODUCT.ELF $(HD_DIR)/FEP.DB
 HD_PACKAGES := $(addprefix $(HD_DIR)/,PLAN.BIN BOOT.PKG MINIMAL.PKG)
-$(HD_PACKAGES) &: $(HD_MEDIA_FILES) tools/ppc/install_packages.py tools/mkpkg.py tools/mkmod.py tools/module_schema.py sdk/include/os32/os32_kapi_shared.h
-	python3 -B tools/ppc/install_packages.py $(HD_MEDIA_FILES)
+$(HD_PACKAGES) &: $(HD_MEDIA_FILES) $(KB_ELF) tools/ppc/root_pair.py tools/ppc/root_lz4_layout.py tools/ppc/install_packages.py tools/mkpkg.py tools/mkmod.py tools/module_schema.py sdk/include/os32/os32_kapi_shared.h
+	python3 -B tools/ppc/install_packages.py $(HD_MEDIA_FILES) $(KB_ELF)
 $(BOOT_ISO): $(HD_PACKAGES) $(HD_MEDIA_FILES)
 HD_MEDIA_ARGS := $(HD_MEDIA_FILES) $(HD_PACKAGES)
 -include $(HD_OBJECTS:.o=.d) $(HD_LOADER:.o=.d) $(HD_DIR)/kernel.ld.d
@@ -48,3 +48,10 @@ HD_MEDIA_ARGS := $(HD_MEDIA_FILES) $(HD_PACKAGES)
 $(KB_OUT)/LOADER.ELF: $(HD_DIR)/LOADER.ELF build/ppc-install-boot.mk
 	cp $< $@.tmp
 	mv $@.tmp $@
+
+# The Host Agent serves this product image under the install alias.
+.PHONY: install-fixture
+install-fixture: $(KB_OUT)/netcd/install.iso
+$(KB_OUT)/netcd/install.iso: $(BOOT_ISO) build/ppc-install-boot.mk
+	@mkdir -p $(@D)
+	ln -sf ../boot.iso $@

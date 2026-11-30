@@ -6,22 +6,34 @@ import sys
 import tempfile
 import zlib
 
+import lz4.block
 
-def installer_packages(volume_path, root_iso, loader, product, dictionary, cd, scratch):
+
+def installer_packages(volume_path, root_iso, loader, product, dictionary, kernel, cd, scratch):
     # Both installers consume the same paired distribution. The ELF symbols
     # are translated to offsets in the actual HFS data forks at build time.
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from mkmod import Elf
     from mkpkg import build_pkg, read_kapi_version
+    from root_pair import wire
+
+    kernel_data = kernel.read_bytes()
+    payload, record, frame, _ = wire(kernel_data)
+    pair, crc, packed, length = struct.unpack_from('<4I', kernel_data, record)
+    root = lz4.block.decompress(kernel_data[frame:frame + packed], uncompressed_size=length)
+    if zlib.crc32(payload) != pair or zlib.crc32(root) != crc or root != root_iso.read_bytes():
+        raise ValueError('ROOT.ISO differs from product kernel')
 
     volume = volume_path.read_bytes()
     offsets = []
     for file, name in [(loader, 'pm_loader_plan'), (product, 'pm_expected_plan')]:
         data = file.read_bytes()
+        elf = Elf(data, 'ppc-powermac')
+        if file == product and elf.symbol('pm_distribution_pair')['value'] != pair:
+            raise ValueError('PRODUCT.ELF distribution pair mismatch')
         base = volume.find(data)
         if base < 0 or volume.find(data, base+1) >= 0:
             raise ValueError(f'{file}: expected one complete ELF in the HFS template')
-        elf = Elf(data, 'ppc-powermac')
         sym = elf.symbol(name)
         section = elf.sections[sym['shndx']]
         off = section['offset'] + sym['value'] - section['addr']
@@ -47,13 +59,15 @@ def installer_packages(volume_path, root_iso, loader, product, dictionary, cd, s
         with local.open('wb') as out:
             subprocess.run(['isoinfo', '-i', root_iso, '-x', path], stdout=out, check=True)
         files.append((dest, local))
+    if not {'/sys/shell.bin', '/sys/unicode.bin'} <= {dest for dest, _ in files}:
+        raise ValueError('missing required product root file')
     (cd/'MINIMAL.PKG').write_bytes(build_pkg('MINIMAL', 1, files, False, version))
 
 
 if __name__ == '__main__':
-    volume, root, loader, product, dictionary = map(Path, sys.argv[1:])
+    volume, root, loader, product, dictionary, kernel = map(Path, sys.argv[1:])
     with tempfile.TemporaryDirectory(dir=volume.parent) as tmp:
         work = Path(tmp)
-        installer_packages(volume, root, loader, product, dictionary, work, work/'root')
+        installer_packages(volume, root, loader, product, dictionary, kernel, work, work/'root')
         for name in ('PLAN.BIN', 'BOOT.PKG', 'MINIMAL.PKG'):
             (work/name).replace(volume.parent/name)
