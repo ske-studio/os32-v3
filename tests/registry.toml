@@ -3548,7 +3548,7 @@ mutations = [
 
 [[check]]
 id = "ppc_hdd_install_replace"
-ppc_seconds = { powermac = 420 }
+ppc_seconds = { powermac = 650 }
 spec = { path = "docs/decisions/ppc/PPC_HDD_INSTALL_DESIGN.md", section = "6. 受入試験と実装順" }
 subsystem = "system"
 level = "L4"
@@ -3556,10 +3556,25 @@ sources = ["tests/support/ppc_hdd_install.py", "sys/platform/powermac/install_ap
 environment = "qemu-ppc-net"
 arch = { ppc = ["powermac"] }
 needs = []
-expect = "MBR と残存データを持つ HDD の ERASE 導入。LBA 0 の DDR 全体と、 RESET 後に HDD 単独の製品と /etc/motd を照合"
-limits = "mac99 7450。800 秒は見込み、PM が測る"
+expect = "MBR 付きと後方データのみの両 HDD の ERASE 導入。LBA 0 の DDR 全体と、 RESET 後に HDD 単独の製品と /etc/motd を照合"
+limits = "mac99 7450。740 秒は見込み、PM が測る"
 gates = ["push", "main"]
 mutations = [{ id = "replace_keeps_foreign_ddr", config = "powermac", when = "after_build", replace = "sys/platform/powermac/install_apm.h", old = "pm_put_word(s+4, capacity);", new = "pm_put_word(s+4, capacity); s[510] = 0x55; s[511] = 0xaa;", fail = "hdprep: INCOMPLETE: APM readback" }]
+
+[[check]]
+id = "ppc_hdd_install_failure"
+ppc_seconds = { powermac = 560 }
+spec = { path = "docs/decisions/ppc/PPC_HDD_INSTALL_DESIGN.md", section = "6. 受入試験と実装順" }
+subsystem = "system"
+level = "L4"
+sources = ["sys/kern/dev/install_management.c", "tests/support/ppc_hdd_install.py", "sys/platform/powermac/install_apm.h", "make:iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "tests/infra/ppc_install_media.py", "tests/infra/ppc_fd_media.py", "tests/support/media.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tests/system/ext2_format_shell.py", "tests/system/ppc_product_rshell.py", "tools/host_image.py", "tools/mkmod.py", "userland/system/cdinst.c", "userland/system/inst_hdd.c", "sys/platform/powermac/install_target.c", "sys/platform/powermac/install_backend.c", "sys/platform/powermac/of_loader.c", "sys/platform/powermac/product_boot.c", "sys/platform/powermac/partition_view.c", "sys/platform/powermac/root_boot.c"]
+environment = "qemu-ppc-net"
+arch = { ppc = ["powermac"] }
+needs = []
+expect = "HFS 書込み失敗で未完了・終了値 1・旧 LBA 0–3 を確認。同じゲストで ERASE 再導入。LBA 0 の DDR 全体と、 RESET 後に HDD 単独の製品と /etc/motd を照合"
+limits = "mac99 7450。820 秒は見込み、PM が測る"
+gates = ["push", "main"]
+mutations = [{ id = "abort_skips_table_write", config = "powermac", when = "after_build", replace = "sys/kern/dev/install_management.c", old = "rc = m->write(unit, s->lba, 1, s->bytes);", new = "(void)s; rc = 0;", fail = "cdinst did not restore LBA 0-3" }]
 
 [[check]]
 id = "ppc_hdd_install_reinstall"

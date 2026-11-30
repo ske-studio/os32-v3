@@ -30,7 +30,7 @@ def observe(vm, label, predicate, op=None):
         (vm.directory / (label + ".txt")).write_text(display)
         if "sh: input policy error" in display:
             raise Failure(f"{vm.directory}/{label}: {display.splitlines()[-1]}")
-        if label in ("sync", "writing") and "INCOMPLETE:" in display:
+        if label in ("sync", "writing") and "INCOMPLETE:" in display and display.endswith(PROMPT):
             raise Failure(f"cdinst interrupted before completion: {display}")
         if predicate(display):
             return display
@@ -45,7 +45,33 @@ def observe(vm, label, predicate, op=None):
             time.sleep(.2)
 
 
-def install(cpu, machine, directory, drive, iso, *, existing=False, erase=False, interrupt=False):
+def confirm_install(vm, op, existing, erase):
+    deadline = vm.deadline
+    vm.keys("cdinst\n", deadline)
+    observe(vm, "select", lambda s: s.endswith("Select [0-3]:"), op)
+    vm.keys("1", deadline)
+    table = "existing APM" if existing else "new APM"
+    observe(vm, "target", lambda s: "IDE 0: " + table in s and s.endswith("Continue? [y/N]:"), op)
+    vm.keys("y", deadline)
+    if erase:
+        observe(vm, "erase", lambda s: s.endswith("Type ERASE:"), op)
+        for letter in "erase":
+            vm.key(letter, ("shift",), deadline)
+        vm.keys("\n", deadline)
+
+
+def exit_status(vm, op, expected):
+    deadline = vm.deadline
+    vm.keys("echo ", deadline)
+    vm.key("4", ("shift",), deadline)
+    vm.key("slash", ("shift",), deadline)
+    observe(vm, f"status-{expected}-input", lambda s: s.endswith(PROMPT + " echo $?"), op)
+    vm.keys("\n", deadline)
+    observe(vm, f"status-{expected}", lambda s: s.endswith(f"echo $?\n{expected}\n" + PROMPT), op)
+
+
+def install(cpu, machine, directory, drive, iso, *, existing=False, erase=False, interrupt=False,
+            recovery_disk=None):
     start = time.monotonic()
     deadline = start + 900
     with network(icount=False) as (io, devices), guest(
@@ -80,17 +106,31 @@ def install(cpu, machine, directory, drive, iso, *, existing=False, erase=False,
                 raise Failure("missing FD loader boot")
             observe(vm, "foreground", lambda s: s.endswith(PROMPT), op)
             start = elapsed(cpu, "FD boot and media", start)
-            vm.keys("cdinst\n", deadline)
-            observe(vm, "select", lambda s: s.endswith("Select [0-3]:"), op)
-            vm.keys("1", deadline)
-            table = "existing APM" if existing else "new APM"
-            observe(vm, "target", lambda s: "IDE 0: " + table in s and s.endswith("Continue? [y/N]:"), op)
-            vm.keys("y", deadline)
-            if erase:
-                observe(vm, "erase", lambda s: s.endswith("Type ERASE:"), op)
-                for letter in "erase":
-                    vm.key(letter, ("shift",), deadline)
-                vm.keys("\n", deadline)
+            if recovery_disk is not None:
+                with recovery_disk.open("rb") as image:
+                    original = image.read(4 * 512)
+                confirm_install(vm, op, existing, erase)
+
+                def failed(display):
+                    if "=== Installation Complete ===" in display:
+                        raise Failure("cdinst reported completion after HFS write error")
+                    return "install: INCOMPLETE: package installation failed" in display and display.endswith(PROMPT)
+
+                observe(vm, "failed", failed, op)
+                exit_status(vm, op, 1)
+                with recovery_disk.open("rb") as image:
+                    if image.read(4 * 512) != original:
+                        raise Failure("cdinst did not restore LBA 0-3")
+                    image.seek(66 * 512)
+                    if image.read(2) != b"BD":
+                        raise Failure("cdinst did not reach the HFS header")
+                with (directory / "qmp.log").open() as log:
+                    errors = sum('"event": "BLOCK_IO_ERROR"' in line and
+                                 '"device": "install-hdd"' in line and '"operation": "write"' in line
+                                 for line in log)
+                if errors != 1:
+                    raise Failure("expected one failed HDD write")
+            confirm_install(vm, op, existing, erase)
             if interrupt:
                 observe(vm, "writing", lambda s: "Mounted /hd0." in s and
                         "Syncing filesystem" not in s, op)
@@ -100,12 +140,7 @@ def install(cpu, machine, directory, drive, iso, *, existing=False, erase=False,
             start = elapsed(cpu, "cdinst to sync", start)
             observe(vm, "complete", lambda s: 0 <= s.find("Syncing filesystem... OK")
                     < s.find("=== Installation Complete ===") and s.endswith(PROMPT), op)
-            vm.keys("echo ", deadline)
-            vm.key("4", ("shift",), deadline)
-            vm.key("slash", ("shift",), deadline)
-            observe(vm, "status-input", lambda s: s.endswith(PROMPT + " echo $?"), op)
-            vm.keys("\n", deadline)
-            observe(vm, "status", lambda s: s.endswith("echo $?\n0\n" + PROMPT), op)
+            exit_status(vm, op, 0)
             start = elapsed(cpu, "sync and exit status", start)
             monitor = directory / "qmp.log"
             with monitor.open() as log:

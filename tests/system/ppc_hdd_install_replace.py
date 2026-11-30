@@ -18,15 +18,21 @@ def verify(config):
     build(config)
     build_media(config, CPU, "install-fixture")
     iso = (ppc_output(config) / "netcd/install.iso").resolve()
-    directory = Path("evidence") / CPU / "replace"
+    for kind in ("mbr", "tail-only"):
+        replace(config, iso, kind)
+
+
+def replace(config, iso, kind):
+    directory = Path("evidence") / CPU / "replace" / kind
     directory.mkdir(parents=True, exist_ok=True)
     disk = directory / "hdd.raw"
     with disk.open("xb") as image:
         image.truncate(48 * 1024**2)
-        image.seek(446)
-        image.write(struct.pack("<B3xB3xII", 0x80, 0x83, 2048, 8192))
-        image.seek(510)
-        image.write(b"\x55\xaa")
+        if kind == "mbr":
+            image.seek(446)
+            image.write(struct.pack("<B3xB3xII", 0x80, 0x83, 2048, 8192))
+            image.seek(510)
+            image.write(b"\x55\xaa")
         image.seek(4096 * 512)
         image.write(b"previous filesystem")
     drive = disk_drive(disk)
