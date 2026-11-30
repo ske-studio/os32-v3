@@ -3140,3 +3140,22 @@ mutations = [
  { id = "master_stays_isr", config = "pc98", when = "after_build", replace = "sys/arch/x86/kernel/isr_stub.asm", old = "mov     al, OCW3_IRR", new = "mov     al, OCW3_ISR", fail = "master IRR restore" },
  { id = "slave_stays_isr", config = "pc98", when = "after_build", replace = "sys/platform/pc98/pic.c", old = "slave_isr = (u8)inp(PIC2_CMD);\n    outp(PIC2_CMD, OCW3_IRR);", new = "slave_isr = (u8)inp(PIC2_CMD);", fail = "slave IRR restore" },
 ]
+
+[[check]]
+id = "e82557_irq"
+spec = { path = "docs/design/drivers/net/e82557/README.md", section = "lan_module" }
+subsystem = "system"
+level = "L2"
+sources = ["sys/dev/net/e82557", "build/lan-module.mk", "tools/ops/kernel_includes.py", "tests/support/fixtures/sfs_stale_peer", "tests/support/fixtures/e82557_irq"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "常駐 IRQ が観測要因を全て ACK して前景を予約する。RUNNING の tick は SCB に触れず、RFD 返却・空読みで RNR を解決する"
+limits = "82557 の SCB・DMA・割り込み線は模型。Ra266 のブリッジ越しの再配送と実時間は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "two_ack_passes", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "int handled = IRQ_NONE;\n    for (;;)", new = "int handled = IRQ_NONE;\n    for (unsigned i = 0; i < 2; i++)", fail = "82557 IRQ contract at step 10" },
+    { id = "tick_proxy_ack", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "void e82557_tick(void)\n{", new = "void e82557_tick(void)\n{\n    if (nic.state == E82557_RUNNING) (void)e82557_irq(0, NULL);", fail = "82557 IRQ contract at step 16" },
+    { id = "skip_empty_restart", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "rc = OS32_ERR_AGAIN; goto restart;", new = "rc = OS32_ERR_AGAIN; goto out;", fail = "82557 IRQ contract at step 23" },
+    { id = "no_irq_schedule", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/lan_module.c", old = "if (rc == IRQ_HANDLED) net_rx_schedule();", new = "(void)rc;", fail = "82557 IRQ contract at step 10" },
+]
