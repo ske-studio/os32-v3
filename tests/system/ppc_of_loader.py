@@ -1,5 +1,5 @@
 """Exercise the PowerMac loader with synthetic big-endian files and OF handles."""
-# 期待の出所: 本線 sol 6add114 第 1 回 P2
+# 期待の出所: PPC_FD_BOOT_STAGEC_DESIGN.md §3・§5
 import os
 from pathlib import Path
 import select
@@ -71,18 +71,31 @@ def boot_cd(image, first, last, failure):
             guest.kill()
 
 
-def verify(config):
+def verify_client(network=False, dma=False):
     with tempfile.TemporaryDirectory() as temp:
         elf = Path(temp) / "client"
         subprocess.run([TOOLS / "powerpc-elf-gcc", "-O2", "-ffreestanding", "-fno-builtin",
                         "-msdata=none", "-nostdlib", "-static", "-no-pie", "-mcpu=7400", "-mno-altivec", "-msoft-float",
                         "-Isys/include", "-Isys/kern", "-Isys/arch/ppc", f"-I{PM}",
-                        f"-Wl,-T,{FIXTURE}/client.ld", FIXTURE / "client.c", PM / "of_loader.c",
+                        f"-DLOADER_DMA_TX={int(dma)}", *(["-DNET_TEST"] if network else []),
+                        "-Wl,--wrap=kmemcpy,--wrap=elf_feed,--wrap=elf_finish", f"-Wl,-T,{FIXTURE}/client.ld", FIXTURE / "client.c", PM / "of_loader.c", PM / "of_loader_tftp.c",
                         "sys/kern/kstring.c", "sys/kern/kstring_c.c", "-o", elf], check=True)
-        result = subprocess.run(["qemu-ppc", elf], timeout=8)
+        try:
+            result = subprocess.run(["qemu-ppc", elf], timeout=15 if network else 8)
+        except subprocess.TimeoutExpired:
+            raise Failure("network progress")
         cases = ["CD image or BSS", "HDD handoff", "overlapping LOADs", "oversized memsz",
                  "truncated root", "second claim cleanup", "identity translation", "network selection",
-                 "short entry", "second claim address", "duplicate LOAD address", "header entry LOAD"]
+                 "short entry", "second claim address", "duplicate LOAD address", "header entry LOAD",
+                 "disk headers beyond prefix"]
+        if network:
+            cases = ["direct", "gateway", "lost ARP", "ARP timeout", "lost RRQ", "RRQ timeout",
+                     "lost DATA", "duplicate DATA", "final ACK", "short root", "zero end",
+                     "missing zero", "foreign TID", "network progress", "limit minus", "limit",
+                     "over limit", "claim two", "translate two", "wrong claim", "first ERROR",
+                     "data ERROR", "invalid ERROR", "final ERROR", "name max", "name over",
+                     "split headers", "short section table", "changed final", "ARP request",
+                     "raw read", "oversize read", "short write"]
         if result.returncode:
             code = result.returncode
             raise Failure(cases[code-1] if 1 <= code <= len(cases) else f"loader exit {code}")
@@ -90,6 +103,9 @@ def verify(config):
         if not all(f"\t{name}" in asm for name in ("dcbst", "icbi", "isync")):
             raise Failure("missing cache publication")
 
+
+def verify(config):
+    verify_client()
     cd_images()
     boot_cd(OUT / "cd.iso", b"OS32 CD loader:", b"CD second image entered", "CD entry missing")
     boot_cd(OUT / "short.iso", b"PPCKERN.ELF: short LOAD", b"0 > ", "OF prompt missing")

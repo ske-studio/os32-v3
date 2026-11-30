@@ -25,7 +25,7 @@ $(HD_DIR)/loader.ld: sys/arch/ppc/boot.ld sys/platform/powermac/platform_of_layo
 	$(KB_CC) -E -P -x c -imacros sys/platform/powermac/platform_of_layout.h $< -o $@
 $(HD_DIR)/primitives.o: $(KB_OUT)/sys/arch/ppc/entry.o
 	$(KB_OBJCOPY) --localize-symbol=_start $< $@
-HD_LOADER := $(addprefix $(HD_DIR)/,sys/platform/powermac/of_loader_entry.o sys/platform/powermac/of_loader.o sys/arch/ppc/ofw_note.o primitives.o)
+HD_LOADER := $(addprefix $(HD_DIR)/,sys/platform/powermac/of_loader_entry.o sys/platform/powermac/of_loader.o sys/platform/powermac/of_loader_tftp.o sys/arch/ppc/ofw_note.o primitives.o)
 $(HD_DIR)/LOADER.ELF: $(HD_LOADER) $(HD_DIR)/loader.ld $(addprefix $(KB_OUT)/,sys/platform/powermac/ofw.o sys/kern/kstring.o sys/kern/kstring_c.o)
 	$(KB_CC) $(KB_MACHINE) -no-pie -Wl,--gc-sections,-T,$(HD_DIR)/loader.ld $(filter %.o,$^) -o $@
 $(HD_DIR)/BOOT.HFS: $(HD_DIR)/LOADER.ELF $(HD_DIR)/PRODUCT.ELF tools/ppc/product_media.py

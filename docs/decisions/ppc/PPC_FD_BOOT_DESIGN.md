@@ -61,6 +61,8 @@ PM の解釈:
 
 ## 3. 媒体と FD の対応
 
+網起動の実装と受入は[段 C 確定設計](PPC_FD_BOOT_STAGEC_DESIGN.md)に従う。
+
 |役目|PC-98 FD|PowerMac で読むもの・時期|
 |---|---|---|
 |入口|IPL → LOADER.BIN|OF が LOADER.ELF のみ取得。|

@@ -3401,12 +3401,38 @@ mutations = [
     { id = "missing_rshell_poll", config = "powermac", when = "after_build", replace = "userland/shell/rshell.c", old = "g_api->host_notice_read && rsh_lan_poll() == RSH_LAN_EXIT", new = "0", fail = "missing resident rshell link" }]
 
 [[check]]
+id = "ppc_of_loader_net"
+ppc_seconds = { core = 129 }
+spec = { path = "docs/decisions/ppc/PPC_FD_BOOT_STAGEC_DESIGN.md", section = "5. 試験と合格条件" }
+subsystem = "system"
+level = "L3"
+sources = ["tests/system/ppc_of_loader.py", "sys/platform/powermac/of_loader.c", "sys/platform/powermac/of_loader_tftp.c", "sys/platform/powermac/of_loader_net.h", "sys/platform/powermac/of_loader_elf.c", "sys/platform/powermac/of_loader_entry.S", "tests/support/fixtures/of_loader/client.c", "tests/support/fixtures/of_loader/net_peer.c", "tests/support/fixtures/of_loader/client.ld", "tests/support/fixtures/of_loader/cd_entry.c", "tests/support/fixtures/of_loader/cd.ld", "build/ppc-install-boot.mk", "sys/platform/powermac/ofw.c", "sys/arch/ppc/ofw_note.S", "sys/kern/kstring.c", "sys/kern/kstring_c.c"]
+environment = "qemu-ppc"
+arch = { ppc = ["core"] }
+needs = []
+expect = "偽 OF で経路・再送・TID・終了期限・入力上限・資源解放を照合する"
+limits = "静的 TX と DMA の偽 NIC。G4 の再 open と DMA の可用性は実機で確認"
+gates = ["push", "main"]
+mutations = [
+    { id = "net_skip_arp", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_tftp.c", old = "return arp_send(t, 0, t->hop);", new = "return t->retries ? 0 : arp_send(t, 0, t->hop);", fail = "lost ARP" },
+    { id = "net_skip_ack", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_tftp.c", old = "return t->state == FIRST ?", new = "if (t->state == DATA) return 0;\n    return t->state == FIRST ?", fail = "lost DATA" },
+    { id = "net_full_end", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_tftp.c", old = "bytes == 512 ? DATA : DALLY", new = "bytes > 512 ? DATA : DALLY", fail = "direct" },
+    { id = "net_duplicate_feed", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_tftp.c", old = "if (t->state == DATA && block == t->block) return", new = "if (t->state == DATA && block == t->block) { elf_feed(stream,msg+4,bytes); }\n    if (t->state == DATA && block == t->block) return", fail = "duplicate DATA" },
+    { id = "net_tid", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_tftp.c", old = "if (t->tid && port != t->tid)", new = "if (0)", fail = "foreign TID" },
+    { id = "net_unlimited", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_tftp.c", old = "if (t.retries++ == RETRIES)", new = "if (++t.retries == 0)", fail = "ARP timeout" },
+    { id = "net_dally", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_tftp.c", old = "if (t->state == DALLY)\n        return", new = "if (t->state == DALLY) t->deadline = now + DALLY_MS;\n    if (t->state == DALLY)\n        return", fail = "final ACK" },
+    { id = "net_full_last", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_tftp.c", old = "if (block == 65535 && bytes == 512)", new = "if (0)", fail = "over limit" },
+    { id = "net_net_close", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader.c", old = "ofw_call(\"close\", 1, 0, close);", new = "if (!network || !error) ofw_call(\"close\", 1, 0, close);", fail = "ARP timeout" },
+    { id = "net_net_release", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader.c", old = "release_image(&im);", new = "if (!network) release_image(&im);", fail = "short root" },
+]
+
+[[check]]
 id = "ppc_of_loader"
 ppc_seconds = { core = 129 }
 spec = { path = "docs/design/platform/powermac/root_pair.md", section = "OF ローダからの引渡し" }
 subsystem = "system"
 level = "L3"
-sources = ["sys/platform/powermac/of_loader.c", "sys/platform/powermac/of_loader_elf.c", "sys/platform/powermac/of_loader_entry.S", "tests/support/fixtures/of_loader/client.c", "tests/support/fixtures/of_loader/client.ld", "tests/support/fixtures/of_loader/cd_entry.c", "tests/support/fixtures/of_loader/cd.ld", "build/ppc-install-boot.mk", "sys/platform/powermac/ofw.c", "sys/arch/ppc/ofw_note.S", "sys/kern/kstring.c", "sys/kern/kstring_c.c"]
+sources = ["sys/platform/powermac/of_loader.c", "sys/platform/powermac/of_loader_tftp.c", "sys/platform/powermac/of_loader_net.h", "sys/platform/powermac/of_loader_elf.c", "sys/platform/powermac/of_loader_entry.S", "tests/support/fixtures/of_loader/client.c", "tests/support/fixtures/of_loader/net_peer.c", "tests/support/fixtures/of_loader/client.ld", "tests/support/fixtures/of_loader/cd_entry.c", "tests/support/fixtures/of_loader/cd.ld", "build/ppc-install-boot.mk", "sys/platform/powermac/ofw.c", "sys/arch/ppc/ofw_note.S", "sys/kern/kstring.c", "sys/kern/kstring_c.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["core"] }
 needs = []
@@ -3483,7 +3509,7 @@ ppc_seconds = { powermac = 285 }
 spec = { path = "docs/decisions/ppc/PPC_FD_BOOT_DESIGN.md", section = "6. サイズと起動受入" }
 subsystem = "system"
 level = "L4"
-sources = ["sys/dev/block/netcd.c", "make:iso", "build/targets/ppc-powermac.mk", "sys/platform/powermac/of_loader.c", "sys/platform/powermac/of_loader_elf.c", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/ver_backend.c", "userland/shell/cmd_sys.c", "tests/support/ppc_vm.py", "tests/support/ppc_peer.py", "tests/system/ppc_product_rshell.py", "tests/infra/ppc_fd_media.py", "sdk/gen_kapi.py", "sdk/kapi_target_ppc.py", "sys/kern/ime/fep_module.c"]
+sources = ["sys/dev/block/netcd.c", "make:iso", "build/targets/ppc-powermac.mk", "sys/platform/powermac/of_loader.c", "sys/platform/powermac/of_loader_tftp.c", "sys/platform/powermac/of_loader_net.h", "sys/platform/powermac/of_loader_elf.c", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/ver_backend.c", "userland/shell/cmd_sys.c", "tests/support/ppc_vm.py", "tests/support/ppc_peer.py", "tests/system/ppc_product_rshell.py", "tests/infra/ppc_fd_media.py", "sdk/gen_kapi.py", "sdk/kapi_target_ppc.py", "sys/kern/ime/fep_module.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["powermac"] }
 needs = []
