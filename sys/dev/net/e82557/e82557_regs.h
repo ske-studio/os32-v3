@@ -150,7 +150,6 @@
 #define E82557_LB_WAIT_MS      50u
 #define E82557_SWI_WAIT_MS     10u
 #define E82557_SWI_POLL_US     100u
-#define E82557_TX_WAIT_TICKS   50u
 #define E82557_RECOVER_MAX     10u
 #define E82557_RECOVER_RESETS  3u
 #endif

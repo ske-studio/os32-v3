@@ -848,8 +848,9 @@
       "v86_selftest",
       "v86s_begin",
       "v86s_end",
-      "v86s_fm_drain",
+      "v86s_reserved_329",
       "v86s_run",
+      "v86s_run_batch",
       "version",
       "vfs_devname",
       "vfs_sync"
@@ -964,6 +965,17 @@
       "entries",
       "result"
     ],
+    "OS32_OpnaSnapshot": [
+      "address",
+      "cpu_stream",
+      "fifo_count",
+      "flags",
+      "irq",
+      "pending",
+      "playing",
+      "reserved",
+      "status"
+    ],
     "OS32_Stat": [
       "st_atime",
       "st_ctime",
@@ -1072,14 +1084,6 @@
       "param_count",
       "reserved"
     ],
-    "SND2_FmEv": [
-      "at_us",
-      "bank",
-      "kind",
-      "reg",
-      "seq",
-      "val"
-    ],
     "SND2_Fmt": [
       "bits",
       "channels",
@@ -1165,6 +1169,16 @@
       "value",
       "width"
     ],
+    "V86_Batch": [
+      "count",
+      "exit",
+      "writes"
+    ],
+    "V86_BatchIn": [
+      "chip",
+      "refill",
+      "run"
+    ],
     "V86_Begin": [
       "flags",
       "path",
@@ -1173,29 +1187,21 @@
     ],
     "V86_Exit": [
       "code",
-      "fifo_n",
-      "guest_us",
-      "nq",
       "port",
-      "q",
       "reason",
       "size",
-      "width"
+      "value",
+      "write"
     ],
-    "V86_ReadQ": [
-      "bank",
-      "byte",
-      "kind",
-      "reg"
+    "V86_PortWrite": [
+      "port",
+      "value"
     ],
     "V86_RunIn": [
-      "reply",
+      "irq_edge",
       "reply_valid",
-      "rsv",
-      "shadow_seq",
       "size",
-      "slice_ms",
-      "snd_status"
+      "value"
     ],
     "struct GfxBackend": [
       "bb_base",

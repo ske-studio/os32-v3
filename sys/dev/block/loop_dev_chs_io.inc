@@ -4,6 +4,70 @@
 /*  CHS コア API                                                            */
 /* ======================================================================== */
 
+typedef struct {
+    LoopSlot *slot;
+    u32 next;
+    u16 spt, remaining, length;
+    u8 header[D88_SECT_HDR_SIZE];
+} D88TrackReader;
+
+static int d88_track_open(D88TrackReader *reader, int slot, u8 cyl, u8 head)
+{
+    if (slot < 0 || slot >= LOOP_MAX_SLOTS) return -1;
+    LoopSlot *s = &loop_slots[slot];
+    u32 track = (u32)cyl * s->heads + head;
+    if (!s->in_use || s->fmt != LOOP_FMT_D88 || track >= D88_MAX_TRACKS)
+        return -1;
+    reader->slot = s;
+    reader->next = s->track_offset[track];
+    reader->spt = 0;
+    return reader->next && reader->next < s->file_size ? 0 : -1;
+}
+
+/* Return the payload offset. READ ID consumes even a zero-length record. */
+static u32 d88_track_next(D88TrackReader *reader)
+{
+    LoopSlot *s = reader->slot;
+    u32 pos = reader->next;
+    if ((reader->spt && !reader->remaining) || pos > s->file_size ||
+        s->file_size - pos < D88_SECT_HDR_SIZE || vfs_seek(s->fd, pos, 0) < 0 ||
+        vfs_read_fd(s->fd, reader->header, D88_SECT_HDR_SIZE) != D88_SECT_HDR_SIZE)
+        return 0;
+    if (!reader->spt) {
+        u16 spt = le_read16(reader->header + D88_SH_SPT_OFF);
+        if (!spt || spt > LOOP_FDD_SPT_MAX) return 0;
+        reader->spt = reader->remaining = spt;
+    }
+    --reader->remaining;
+    pos += D88_SECT_HDR_SIZE;
+    reader->length = le_read16(reader->header + D88_SH_DATA_LEN_OFF);
+    if (reader->length > s->file_size - pos) reader->remaining = 0;
+    reader->next = pos + reader->length;
+    return pos;
+}
+
+int loop_dev_index_d88(int slot, u8 cyl, u8 head, u8 id_c, u8 id_h,
+                       u8 first_r, unsigned sectors, D88TrackIndex *index)
+{
+    D88TrackReader reader;
+    zero_fill((u8 *)index, sizeof *index);
+    if (d88_track_open(&reader, slot, cyl, head) < 0) return -1;
+    unsigned missing = sectors;
+    u32 pos;
+    while ((pos = d88_track_next(&reader)) != 0) {
+        u8 r = reader.header[D88_SH_R_OFF];
+        if (reader.length && reader.header[0] == id_c && reader.header[1] == id_h &&
+            !index->offset[r]) {
+            index->offset[r] = pos;
+            index->length[r] = reader.length;
+            if (r >= first_r && (unsigned)(r - first_r) < sectors && !--missing)
+                break;
+        }
+    }
+    index->spt = reader.spt;
+    return reader.spt ? 0 : -1;
+}
+
 /* ------------------------------------------------------------------------ */
 /*  loop_dev_seek_d88 — D88 FDCエミュレーション用 CHS セクタ検索            */
 /*                                                                          */
@@ -18,55 +82,18 @@ u32 loop_dev_seek_d88(int slot,
                       u8 id_c, u8 id_h, u8 id_r,
                       u32 *out_data_len, u16 *out_spt)
 {
-    LoopSlot *s;
-    u32 track_idx, trk_off, pos;
-    u8  shdr[D88_SECT_HDR_SIZE];
-    u16 track_spt, data_len;
-    int si, rd;
-
-    if (slot < 0 || slot >= LOOP_MAX_SLOTS) return 0;
-    s = &loop_slots[slot];
-    if (!s->in_use || s->fmt != LOOP_FMT_D88) return 0;
-
-    /* トラック選択: trk_cyl * heads + trk_head */
-    track_idx = (u32)trk_cyl * (u32)s->heads + (u32)trk_head;
-    if (track_idx >= D88_MAX_TRACKS) return 0;
-
-    trk_off = s->track_offset[track_idx];
-    if (trk_off == 0 || trk_off >= s->file_size) return 0;
-
-    /* トラック先頭セクタヘッダから SPT 取得 */
-    vfs_seek(s->fd, (int)trk_off, 0);
-    rd = vfs_read_fd(s->fd, shdr, D88_SECT_HDR_SIZE);
-    if (rd < D88_SECT_HDR_SIZE) return 0;
-    track_spt = le_read16(shdr + D88_SH_SPT_OFF);
-
-    if (track_spt == 0 || track_spt > LOOP_FDD_SPT_MAX) return 0;
-    if (out_spt) *out_spt = track_spt;
-
-    /* セクタヘッダ走査: id_c/id_h/id_r で照合 */
-    pos = trk_off;
-    for (si = 0; si < (int)track_spt; si++) {
-        vfs_seek(s->fd, (int)pos, 0);
-        rd = vfs_read_fd(s->fd, shdr, D88_SECT_HDR_SIZE);
-        if (rd < D88_SECT_HDR_SIZE) return 0;
-
-        data_len = le_read16(shdr + D88_SH_DATA_LEN_OFF);
-        if (data_len == 0) {
-            pos += D88_SECT_HDR_SIZE;
-            continue;
+    D88TrackReader reader;
+    if (d88_track_open(&reader, slot, trk_cyl, trk_head) < 0) return 0;
+    u32 pos;
+    while ((pos = d88_track_next(&reader)) != 0) {
+        if (out_spt) *out_spt = reader.spt;
+        if (reader.length && reader.header[0] == id_c && reader.header[1] == id_h &&
+            reader.header[D88_SH_R_OFF] == id_r) {
+            if (out_data_len) *out_data_len = reader.length;
+            return pos;
         }
-
-        if (shdr[0] == id_c &&
-            shdr[1] == id_h &&
-            shdr[D88_SH_R_OFF] == id_r) {
-            if (out_data_len) *out_data_len = (u32)data_len;
-            return pos + D88_SECT_HDR_SIZE;  /* データ部の先頭 */
-        }
-
-        pos += D88_SECT_HDR_SIZE + (u32)data_len;
     }
-    return 0;  /* 未発見 */
+    return 0;
 }
 
 /* ------------------------------------------------------------------------ */
@@ -82,45 +109,18 @@ int loop_dev_track_id_d88(int slot, u8 trk_cyl, u8 trk_head, u16 index,
                           u8 *out_c, u8 *out_h, u8 *out_r, u8 *out_n,
                           u16 *out_spt)
 {
-    LoopSlot *s;
-    u32 track_idx, trk_off, pos;
-    u8  shdr[D88_SECT_HDR_SIZE];
-    u16 track_spt, data_len;
-    int si, rd;
-
-    if (slot < 0 || slot >= LOOP_MAX_SLOTS) return -1;
-    s = &loop_slots[slot];
-    if (!s->in_use || s->fmt != LOOP_FMT_D88) return -1;
-
-    track_idx = (u32)trk_cyl * (u32)s->heads + (u32)trk_head;
-    if (track_idx >= D88_MAX_TRACKS) return -1;
-
-    trk_off = s->track_offset[track_idx];
-    if (trk_off == 0 || trk_off >= s->file_size) return -1;
-
-    vfs_seek(s->fd, (int)trk_off, 0);
-    rd = vfs_read_fd(s->fd, shdr, D88_SECT_HDR_SIZE);
-    if (rd < D88_SECT_HDR_SIZE) return -1;
-    track_spt = le_read16(shdr + D88_SH_SPT_OFF);
-    if (track_spt == 0 || track_spt > LOOP_FDD_SPT_MAX) return -1;
-    if (out_spt) *out_spt = track_spt;
-    if (index >= track_spt) return -1;
-
-    pos = trk_off;
-    for (si = 0; si < (int)track_spt; si++) {
-        vfs_seek(s->fd, (int)pos, 0);
-        rd = vfs_read_fd(s->fd, shdr, D88_SECT_HDR_SIZE);
-        if (rd < D88_SECT_HDR_SIZE) return -1;
-        data_len = le_read16(shdr + D88_SH_DATA_LEN_OFF);
-
-        if (si == (int)index) {
-            if (out_c) *out_c = shdr[0];
-            if (out_h) *out_h = shdr[1];
-            if (out_r) *out_r = shdr[D88_SH_R_OFF];
-            if (out_n) *out_n = shdr[D88_SH_N_OFF];
+    D88TrackReader reader;
+    if (d88_track_open(&reader, slot, trk_cyl, trk_head) < 0) return -1;
+    for (unsigned i = 0; d88_track_next(&reader); ++i) {
+        if (out_spt) *out_spt = reader.spt;
+        if (index >= reader.spt) return -1;
+        if (i == index) {
+            if (out_c) *out_c = reader.header[0];
+            if (out_h) *out_h = reader.header[1];
+            if (out_r) *out_r = reader.header[D88_SH_R_OFF];
+            if (out_n) *out_n = reader.header[D88_SH_N_OFF];
             return 0;
         }
-        pos += D88_SECT_HDR_SIZE + (u32)data_len;
     }
     return -1;
 }

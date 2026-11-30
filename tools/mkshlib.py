@@ -177,12 +177,12 @@ def die(msg):
 
 def sound_table(path):
     with open(path, encoding='ascii') as f:
-        entries = [line.split()[1] for line in f if line.startswith('SND_ENTRY ')]
+        entries = [line.split()[1] for line in f if line.startswith(('SND_ENTRY ', 'SND_RESERVED '))]
     if not 0 < len(entries) <= OS32_SHLIB_MAX_FUNC or len(set(entries)) != len(entries):
         die("invalid sound entry table")
     with open(os.path.join(REPO, 'sdk/include/os32/os32_sndl_table.h'), encoding='ascii') as f:
         source = f.read()
-    stub = re.findall(r'^    SNDL_E_([A-Z_]+),$', source, re.M)
+    stub = re.findall(r'^    SNDL_E_([A-Z0-9_]+),$', source, re.M)
     if entries != ['sndl_' + name.lower() for name in stub]:
         die("sound SDK and library entry order differ")
     version = re.search(r'^#define SNDL_TABLE_VERSION (\d+)$', source, re.M)

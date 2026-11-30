@@ -2,9 +2,6 @@
 #include "sys/kern/time/tick_probe.h"
 #endif
 #include "kernel_tick.h"   /* tick_count */
-#include "tick.h"
-#include "tick_order.h"
-_Static_assert(PC98_TICK_COUNT <= TICK_SLOT_COUNT, "PC98 tick slots exceed table");
 /* ======================================================================== */
 /*  NE2000.C — DP8390 (NE2000 互換) ドライバ本体                              */
 /*                                                                          */
@@ -17,7 +14,7 @@ _Static_assert(PC98_TICK_COUNT <= TICK_SLOT_COUNT, "PC98 tick slots exceed table
 /*  §5 IRQ と処理時間)。出典: DP8390D データシート §7 §8 §9 §11。            */
 /*                                                                          */
 /*  排他の規則:                                                             */
-/*   - CR の page と Remote DMA は共有資源。NIC を触る経路 (send / poll /     */
+/*   - CR の page と Remote DMA は共有資源。NIC を触る経路 (BH / init /     */
 /*     irq) は ne2k_enter()/ne2k_leave() で 1 つだけにする。出入りは page0・ */
 /*     DMA idle を保証する。                                                 */
 /*   - busy 中に来た IRQ は pending を立てるだけで NIC レジスタを変えない。   */
@@ -61,14 +58,10 @@ _Static_assert(PC98_TICK_COUNT <= TICK_SLOT_COUNT, "PC98 tick slots exceed table
 #define NE2K_RDC_WAIT_US     4000   /* 1536B の 16bit PIO 後に RDC が立つまで */
 #define NE2K_RDC_POLL_US     4
 #define NE2K_OVW_WAIT_TICKS  2      /* 同じ待ちを tick で数える場合 (IF=1) */
-#define NE2K_TX_TIMEOUT_TICKS 5     /* 50ms。1514B @10Mbps は 1.2ms + 衝突退避 */
 #define NE2K_TX_REINIT_MAX   3      /* 連続タイムアウトでの再初期化上限 */
 #define NE2K_BAD_HDR_MAX     4      /* 連続する不整合ヘッダで再初期化 */
-#define NE2K_OVW_DRAIN_BUDGET 64    /* OVW 復旧時のリング回収上限 (16KB なら十分) */
 #define NE2K_BH_ROUNDS       8      /* 最大 32 受信件で協調処理を他の仕事に戻す */
-#define NE2K_IRQ_BUDGET      4      /* IRQ 1 回 / タイマ補助 1 回で回収する受信フレーム数 (§5) */
-#define NE2K_WATCHDOG_BUDGET 4      /* 100Hz ウォッチドッグ 1 回で回収する上限 (取りこぼし自己回復, M4) */
-#define NE2K_WORK_WATCHDOG  0x80   /* software tag; RST is not in NE2K_IMR_MASK */
+#define NE2K_IRQ_BUDGET      4      /* 協調処理 1 巡の回収フレーム数 */
 #define NE2K_IMR_MASK        (NE2K_ISR_PRX | NE2K_ISR_PTX | NE2K_ISR_RXE | NE2K_ISR_TXE | \
                               NE2K_ISR_OVW | NE2K_ISR_CNT)   /* RDC は同期待ちなので割り込みにしない */
 
@@ -100,7 +93,6 @@ struct ne2k_dev {
     /* TX */
     u8  tx_busy;
     u8  tx_reinit_run;       /* 連続タイムアウト数 */
-    u32 tx_start_tick;
 
     /* OVW 復旧の状態機械 */
     u8  ovw_txp_was;         /* STP 時に TXP が立っていた */
@@ -120,7 +112,7 @@ struct ne2k_dev {
     struct ne2k_stats st;
 
     /* ISR bits survive the short ACK path until the cooperative pass. */
-    u8 need_rx, need_tx, need_reinit;
+    u8 need_rx, need_reinit;
     u8 txq_head, txq_tail, txq_count;
     u16 txq_len[NE2K_TXQ_SLOTS];
     u8 txq_buf[NE2K_TXQ_SLOTS][NE2K_TX_BUF_LEN];
@@ -170,7 +162,7 @@ static int eflags_if(void)
 /*  IMR と shadow の同期                                                    */
 /*                                                                          */
 /*  **IMR を書くのはここだけ** (票 1-6、往復 7 B3 / 往復 8 の中継 3)。       */
-/*  通常 IRQ の出口・foreground の leave・tick・OVW・FAILED・再初期化成功の  */
+/*  通常 IRQ の出口・foreground の leave・OVW・FAILED・再初期化成功の  */
 /*  すべての最終出口がこれを通る。実 IMR と shadow がずれると、共有 IRQ の   */
 /*  アダプタが「復旧待ちで装置マスク中」を IRQ_HANDLED と誤判定し、残件が    */
 /*  誰にも回収されないまま線が上がったままになる。                          */
@@ -209,16 +201,24 @@ static const struct io_desc ne2k_desc = {
     .max_unit_us = NET_RX_WORK_LIMIT_US, .default_tier = 2, .step = ne2k_bh
 };
 
-/* Only latch/ACK here: leave holds IF=0, including when called by bh. */
+static int work_ready(void)
+{
+    if (nic.need_reinit) return 1;
+    if (nic.state == NE2K_STATE_OVW_WAIT)
+        return nic.rxq_count < NE2K_RXQ_SLOTS;
+    return nic.state == NE2K_STATE_RUNNING &&
+           (nic.need_rx || (!nic.tx_busy && nic.txq_count) ||
+            (nic.rx_backlog && nic.rxq_count < NE2K_RXQ_SLOTS));
+}
+
+/* The OVW latch belongs to the recovery sequence (DP8390D §7). */
 static void mark_work(void)
 {
     u8 isr = rd(NE2K_P0_ISR) & NE2K_IMR_MASK;
+    u8 ack = isr & ~NE2K_ISR_OVW;
     nic.need_rx |= isr;
-    if (isr) wr(NE2K_P0_ISR, isr);
-    if (read_curr() != nic.rx_next) nic.need_rx |= NE2K_ISR_PRX;
-    if (nic.tx_busy || nic.txq_count) nic.need_tx = 1;
-    if (nic.need_rx || nic.need_tx || nic.need_reinit || nic.rx_backlog ||
-        nic.state == NE2K_STATE_OVW_WAIT)
+    if (ack) wr(NE2K_P0_ISR, ack);
+    if (work_ready())
         io_request(IO_SVC_NE2K_BH); /* mark_work */
 }
 
@@ -521,26 +521,16 @@ static void diag_dma_test(void)
 static int ne2k_bh(void *state, struct io_slice *slice)
 {
     static int running;
-    u32 before;
     unsigned int round;
-    int watchdog;
     (void)state;
     if (running || nic.busy) return IO_MORE;
+    if (!work_ready()) return IO_DONE;
     if (!wait_allowed()) return IO_MORE;
-    if (nic.state == NE2K_STATE_OFF || nic.state == NE2K_STATE_STOPPED ||
-        nic.state == NE2K_STATE_FAILED) return IO_DONE;
     if (io_slice_limit(slice, NET_RX_WORK_LIMIT_US, ~0u) < 0) return IO_MORE;
-    if (!nic.need_rx && !nic.need_tx && !nic.need_reinit &&
-        !nic.rx_backlog && nic.state != NE2K_STATE_OVW_WAIT) return IO_MORE;
-    if (!nic.need_rx && !nic.need_tx && !nic.need_reinit &&
-        nic.rx_backlog && nic.rxq_count >= NE2K_RXQ_SLOTS &&
-        nic.state != NE2K_STATE_OVW_WAIT) return IO_MORE;
     if (!net_rx_batch_begin_slice(slice)) return IO_MORE;
     running = 1;
     net_rx_service();
     ne2k_enter();
-    before = nic.st.rx_frames + nic.st.rx_dropped;
-    watchdog = (nic.need_rx & NE2K_WORK_WATCHDOG) != 0;
     if (nic.need_reinit) {
         reinit_budget(slice);
     } else {
@@ -553,28 +543,20 @@ static int ne2k_bh(void *state, struct io_slice *slice)
                 tx_dequeue();
                 sent = 1;
             }
-            if (nic.need_reinit || (nic.tx_busy && (rd(NE2K_CR) & NE2K_CR_TXP))) break;
+            if (nic.need_reinit) break;
             if (blocked) break;
             if (!sent && rx_before == nic.st.rx_frames + nic.st.rx_dropped) break;
         }
     }
-    nic.need_tx = nic.tx_busy || nic.txq_count;
-    if (watchdog) {
-        u32 frames = nic.st.rx_frames + nic.st.rx_dropped - before;
-        nic.st.watchdog_frames += frames;
-        if (frames) nic.st.watchdog_hits++;
-    }
     ne2k_leave();
     net_rx_batch_end();
     running = 0;
-    /* P10: backlog, OVW wait and TX can outlive the IRQ that marked them. */
-    return (nic.state == NE2K_STATE_RUNNING || nic.state == NE2K_STATE_OVW_WAIT)
-        ? IO_MORE : IO_DONE;
+    return work_ready() ? IO_MORE : IO_DONE;
 }
 
 /* ---- リンク層が Credit を作るための空き容量 (LINK_PLAN.md §2-2)。
  * ドライバは空きを返すだけで Credit は計算しない。NIC には触れず、
- * ウォッチドッグ / IRQ が更新した last_curr と rx_next から見積もる。 */
+ * リング回収時に更新した last_curr と rx_next から見積もる。 */
 unsigned int ne2k_rx_ring_free_pages(void)
 {
     unsigned int size, c, b;

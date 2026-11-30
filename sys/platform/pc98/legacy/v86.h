@@ -65,6 +65,10 @@ struct v86_context {
     u32 fs;
     u32 gs;
     u32 edi, esi, ebp, ebx, edx, ecx, eax;
+    /* One trapped byte is retired on the foreground reply, before IRQ delivery. */
+    u32 io_address, io_mask;
+    u16 io_port;
+    u8 io_value, io_write, io_length, io_string, io_repeat;
 };
 
 /* ------------------------------------------------------------------------ */
@@ -136,7 +140,7 @@ enum v86_exit_reason {
     V86_EXIT_FAULT,         /* #PF など */
     V86_EXIT_GP_LIMIT,      /* #GP ウォッチドッグ (§4-10) */
     V86_EXIT_SLICE,
-    V86_EXIT_FIFO
+    V86_EXIT_FM_IO, V86_EXIT_FM_FULL
 };
 
 /* ======== API ======== */

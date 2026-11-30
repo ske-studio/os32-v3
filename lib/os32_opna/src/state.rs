@@ -11,11 +11,12 @@ pub struct TimerState {
     pub step: i32,
 }
 
+#[derive(Clone)]
 #[repr(C)]
 pub struct Operator {
     pub out: i32,
     pub previous_out: i32,
-    pub feedback_input: i32,
+    pub wave_level: u32,
     pub delta: u32,
     pub detune: u32,
     pub detune2: u32,
@@ -134,6 +135,8 @@ pub struct AudioState {
     pub reg29: u8,
     pub timer_control_shadow: u8,
     pub rhythm_level: i8,
+    // Deferred channel-3 updates at the next render boundary.
+    pub(crate) channel3_pending: u8,
     pub rhythm_volume: i32,
     pub rhythm_mask: i32,
     pub pan: [u8; 6],
@@ -156,4 +159,20 @@ pub struct OpnaState {
     pub audio: AudioState,
     pub timer: TimerState,
     pub stereo_scratch: [i32; 512],
+    pub clock: SampleClock,
+}
+
+#[repr(C)]
+#[derive(Default)]
+pub struct SampleClock {
+    pub remainder: u32,
+    pub divider_phase: u32,
+    pub b_phase: u32,
+    pub left_a: u32,
+    pub left_b: u32,
+    pub preset_a: u32,
+    pub preset_b: u32,
+    pub control: u8,
+    pub flags: u8,
+    pub irq: bool,
 }

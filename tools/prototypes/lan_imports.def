@@ -283,6 +283,12 @@
       "source": "sys/hal/block/dev.h",
       "context": "normal",
       "irq": false
+    },
+    {
+      "symbol": "net_rx_schedule",
+      "source": "sys/net/nic.h",
+      "context": "normal",
+      "irq": true
     }
   ]
 }

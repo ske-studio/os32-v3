@@ -64,7 +64,7 @@ int net_bind(const struct NetNicOps *ops)
 
     if (bound) rc = OS32_ERR_BUSY;
     else if (!ops || !ops->tx || !ops->rx || !ops->mac ||
-             !ops->poll || !ops->rx_credit_bytes) rc = OS32_ERR_INVAL;
+             !ops->rx_credit_bytes) rc = OS32_ERR_INVAL;
     else {
         if (!idle_registered) {
             rc = io_register(&rx_desc);
@@ -227,7 +227,7 @@ void net_rx_batch_end(void)
 /* IF=0, still owning the guard. Collapse IRQ requests to one absolute tick. */
 static void rx_finish(void)
 {
-    if (poll_due && bound) {
+    if (poll_due && bound && bound->poll) {
         poll_due = 0;
         bound->poll();
         net_rx_schedule();
@@ -295,9 +295,9 @@ static int rx_service(int idle, struct io_slice *slice)
         if (!idle_ms_valid || ms != last_idle_ms) {
             last_idle_ms = ms;
             idle_ms_valid = 1;
-            bound->poll();
+            if (bound->poll) bound->poll();
             link_due = 1; /* Foreground progress, consumed by rx_finish. */
-        } else if (net_rx_recent(NET_RX_ACTIVE_MS)) {
+        } else if (bound->poll && net_rx_recent(NET_RX_ACTIVE_MS)) {
             bound->poll();
         }
     }
@@ -329,15 +329,20 @@ static int net_rx_idle(void *state, struct io_slice *slice)
         return IO_MORE;
     rx_service(1, slice);
     /* Poll-only NICs need every FG pass; rx_service gates link at 1ms, poll stays active after RX. */
-    return bound ? IO_MORE : IO_DONE;
+    return bound && (bound->poll || pending) ? IO_MORE : IO_DONE;
 }
 
 void net_tick(void)
 {
     unsigned int flags = link_platform_lock();
-    if (bound) io_request(IO_SVC_NET_RX); /* net_tick, including deferred poll */
-    if (bound && ticking) poll_due = 1;
-    if (bound && !ticking) {
+    if (!bound || !bound->poll) {
+        link_platform_unlock(flags);
+        return;
+    }
+    if (ticking) {
+        poll_due = 1;
+        io_request(IO_SVC_NET_RX);
+    } else {
         ticking = 1;
         poll_due = 0;
         bound->poll();
@@ -357,7 +362,6 @@ void net_jiffy(void)
     }
 #endif
     net_tick();
-    if (bound) io_request(IO_SVC_NET_RX); /* net_jiffy, including link_due */
     if (bound) {
         if (ticking) {
 #ifdef TICK_PROBE
@@ -367,10 +371,11 @@ void net_jiffy(void)
                 link_due_clock_valid = !platform_clock_read_us(&link_due_start, &hi);
 #endif
             link_due = 1;
+            io_request(IO_SVC_NET_RX);
         }
         else {
             ticking = 1;
-            if (owner && (owner == adapters[NET_NIC_E82557] ||
+            if (bound->poll && owner && (owner == adapters[NET_NIC_E82557] ||
                 (LINK_PLATFORM_TICK_RX_LGY98_SLOT && owner == adapters[NET_NIC_LGY98])) &&
                 (u32)(link_platform_now() - last_idle_jiffy) >= LINK_RX_IDLE_RESCUE_JIFFIES &&
                 tick_budget_peek(tick_budget_cnt(IRQ0_SLOT_BUDGET_US / 2),

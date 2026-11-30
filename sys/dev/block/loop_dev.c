@@ -52,7 +52,6 @@
 /* ======== D88 定数 (D88_FORMAT_SPEC.md §2, §3) ======== */
 #define D88_HDR_SIZE      0x2B0   /* 688 bytes */
 #define D88_MAX_TRACKS    164
-#define D88_SECT_HDR_SIZE 16
 
 #define D88_MEDIA_2D   0x00
 #define D88_MEDIA_2DD  0x10

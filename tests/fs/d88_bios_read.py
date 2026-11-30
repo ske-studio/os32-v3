@@ -8,7 +8,8 @@ from tests.support.media import main
 
 
 def verify(config):
-    run("timer.c", ["sys/platform/pc98/legacy/v86_fm_timer.c", "lib/divdi3.c", "sys/hal/sound/snd2_fmq.c"])
+    run(ROOT / "tests/support/fixtures/d88_bios/read.c",
+        ["sys/kern/kstring_c.c"], [(".guest", 0x20000)])
 
 
 if __name__ == "__main__":

@@ -6,7 +6,7 @@
 
 /* 0/negative; empty rx returns AGAIN. Adapters own IRQ registration/lifetime.
  * rx preserves IF and only scans/copies/recycles a bounded number of frames:
- * no wait/yield. poll must not repeat the E82557 recovery tick.
+ * no wait/yield. poll is optional for interrupt-driven adapters and must not repeat the E82557 recovery tick.
  * Credit is in bytes, including for LGY's page-based hardware. */
 struct NetNicOps {
     int (*tx)(const void *, u32);
