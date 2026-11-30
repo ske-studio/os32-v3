@@ -3550,14 +3550,17 @@ id = "kdebug_display"
 spec = { path = "docs/design/include/gfx_hal.md", section = "G7. カウンタ (DESIGN §8)" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/platform/powermac/platform_mem_stat.h", "tests/input/input_kbd_diag.py", "tests/support/fixtures/input_policy/kbd_diag.c", "sys/platform/pc98/input/kbd.c", "sys/include/kdebug_measure.h", "sys/hal/gfx/gfx_core.c", "sys/hal/gfx/gfx_core_api.inc", "sys/dev/video/trident/accel.c", "sys/dev/video/trident/regs.c", "tests/support/fixtures/gfx2/trident_device_fake.c", "tests/support/fixtures/gfx2/trident_device_fake.h", "tests/support/fixtures/gfx2/kdebug_display.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["userland/ppc/dispprb.c", "userland/ppc/display_probe_stats.h", "sys/dev/video/geforce/backend_geforce.c", "sys/platform/powermac/platform_mem_stat.h", "tests/input/input_kbd_diag.py", "tests/support/fixtures/input_policy/kbd_diag.c", "sys/platform/pc98/input/kbd.c", "sys/include/kdebug_measure.h", "sys/hal/gfx/gfx_core.c", "sys/hal/gfx/gfx_core_api.inc", "sys/dev/video/trident/accel.c", "sys/dev/video/trident/regs.c", "tests/support/fixtures/gfx2/trident_device_fake.c", "tests/support/fixtures/gfx2/trident_device_fake.h", "tests/support/fixtures/gfx2/kdebug_display.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "製品・拒否・停止時の gfx_stats は出力を保持し、診断 RUNNING では全欄を返す。Trident の fill と失敗時の MMIO 列は両像で一致し、診断像だけが操作を数える"
+expect = "製品・拒否・停止時の gfx_stats は出力を保持し、診断 RUNNING では全欄を返す。Trident の fill と失敗時の MMIO 列は両像で一致し、診断像だけが操作を数える。スクロール計時と GeForce present 失敗ログは診断像に限る"
 limits = "模擬 MMIO の結果で比較。実機の走査出力とタイミングはゲスト受入で確認する"
 gates = ["push", "main"]
 mutations = [
+    { id = "product_scroll_clock", config = "pc98", when = "after_build", replace = "userland/ppc/dispprb.c", old = "u32 start = stats.status ? 0 : api->get_tick();", new = "u32 start = stats.status ? 0 : api->get_tick();\n#else\n        (void)api->get_tick();", fail = "scroll probe clock reads" },
+    { id = "product_geforce_poll", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/backend_geforce.c", old = "if (poll) {\n#ifdef KDEBUG_MEASURE\n        kprintf(KLOG_ATTR, \"[gf4] present fail stage=poll", new = "if (poll) {\n#ifndef KDEBUG_MEASURE\n        kprintf(KLOG_ATTR, \"[gf4] present fail stage=poll rc=%d source=%s\", poll, feature5 && feature5->poll_source ? feature5->poll_source : \"other\");\n#else\n        kprintf(KLOG_ATTR, \"[gf4] present fail stage=poll", fail = "GeForce poll observation" },
+    { id = "product_geforce_transfer", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/backend_geforce.c", old = "#ifdef KDEBUG_MEASURE\n    if (rc) {\n        kprintf(KLOG_ATTR, \"[gf4] present fail stage=transfer", new = "#ifndef KDEBUG_MEASURE\n    if (rc) kprintf(KLOG_ATTR, \"[gf4] present fail stage=transfer rc=%d\\n\", rc);\n#else\n    if (rc) {\n        kprintf(KLOG_ATTR, \"[gf4] present fail stage=transfer", fail = "GeForce transfer observation" },
   { id = "product_counts_ge_command", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/accel.c", old = "KDEBUG_ACCOUNT(++d->accel.hw_ops);", new = "++d->accel.hw_ops;", fail = "FAIL Trident accounting" },
   { id = "read_unpublished_gfx_stats", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core_api.inc", old = "if (!kdebug_measure_running()) return OS32_ERR_NOSYS;", new = "/* Return the unpublished sample. */", fail = "FAIL unavailable display snapshot" },
 ]
@@ -3590,9 +3593,11 @@ environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
 expect = "planar の履歴だけの flip、空・部分・全面の画素と commits が両像で一致する。製品・診断の有効な二つのリニア窓でモード設定・画素・復帰同期・描画に必要なポート書込み列が一致する。製品には診断用の bank 操作・状態採取・転送計数がなく、診断では窓内の値を復元し差分と enter/exit 行を返す"
-limits = "probe 済みの実 provider に模擬ポート・MMIO・VRAM を与える。物理配線・実画面・VSYNC の時間は検証しない"
+limits = "probe から復帰までの実 provider に模擬ポート・MMIO・VRAM を与える。物理配線・実画面・VSYNC の時間は検証しない"
 gates = ["push", "main"]
 mutations = [
+    { id = "product_enter_bank_write", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pegc.c", old = "KDEBUG_ACCOUNT(pegc_diag_alias());", new = "mmio_w16(PEGC_MMIO_BANK0, 0);\n    KDEBUG_ACCOUNT(pegc_diag_alias());", fail = "PEGC production counted or sampled" },
+    { id = "skip_probe_bank_select", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pegc.c", old = "mmio_w16(PEGC_MMIO_BANK0, 0);", new = "/* retain the previous bank */", fail = "PEGC mode, pixels or restoration" },
     { id = "production_bytes", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pegc_present.inc", old = "KDEBUG_ACCOUNT(gfx_counters.present_bytes += bytes * (u32)h)", new = "gfx_counters.present_bytes += bytes * (u32)h", fail = "PEGC production counted or sampled" },
     { id = "skip_history_flip", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/gfx_vram.c", old = "if (dirty_queue.count == 0 && prev_dirty.count == 0) return;", new = "if (dirty_queue.count == 0) return;", fail = "planar pixels, history flip or commit" },
     { id = "ignore_altwin", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pegc.c", old = "which = which || gfx_diag_altwin;", new = "which = which;", fail = "PEGC stripes or window preference" },

@@ -166,9 +166,13 @@ static int present_probe(KernelAPI *api, const char *mode, u8 white)
         DisplayProbeStats stats;
         GFX_Stats delta;
         probe_stats_begin(api, &stats);
-        u32 start = api->get_tick();
+#ifdef KDEBUG_MEASURE
+        u32 start = stats.status ? 0 : api->get_tick();
+#endif
         for (int i = 0; i < 4; i++) api->gfx_hardware_scroll(1);
-        u32 elapsed = api->get_tick() - start;
+#ifdef KDEBUG_MEASURE
+        u32 elapsed = stats.status ? 0 : api->get_tick() - start;
+#endif
         int stats_rc = probe_stats_end(api, &stats, &delta);
         if (stats_rc && stats_rc != OS32_ERR_NOSYS) return 55;
         /* The OF probe mode reserves the top 64 rows and copies each visible
@@ -192,12 +196,14 @@ static int present_probe(KernelAPI *api, const char *mode, u8 white)
         memset(shadow + 66 * q.desc[0].pitch + 704, white ^ 255, 4);
         api->gfx_present_rect(704, 65, 4, 2);
         checkpoint(api, shadow, 'r');
+#ifdef KDEBUG_MEASURE
         if (!stats_rc) {
             char timing[96];
             snprintf(timing, sizeof(timing), "DISPLAY scroll 4 calls ticks=%lu bytes=%lu\n",
                      (unsigned long)elapsed, (unsigned long)delta.present_bytes);
             report(api, timing, 0);
         }
+#endif
         return api->surface_unlease(view.token) ? 48 : 0;
     }
     if (!strcmp(mode, "v1-framebuffer")) {

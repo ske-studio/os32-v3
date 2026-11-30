@@ -708,10 +708,12 @@ static void geforce_present(int x, int y, int w, int h)
 #ifdef OS32_GEFORCE_MODULE
     int poll = feature5_poll();
     if (poll) {
+#ifdef KDEBUG_MEASURE
         kprintf(KLOG_ATTR, "[gf4] present fail stage=poll rc=%d source=%s source_rc=%d\n",
                 poll, feature5 && feature5->poll_source ? feature5->poll_source : "other",
                 feature5 ? feature5->source_rc : poll);
-        KDEBUG_ACCOUNT(scanout_logged = true);
+        scanout_logged = true;
+#endif
         geforce_fail(); return;
     }
     if (gfx_backend_geforce.policy == GFX_POLICY_DIRECT) {
@@ -731,12 +733,14 @@ static void geforce_present(int x, int y, int w, int h)
     KDEBUG_ACCOUNT(u32 before = geforce_context->counters->present_bytes);
 #endif
     int rc = geforce_transfer(x, y, w, h);
+#ifdef KDEBUG_MEASURE
     if (rc) {
         kprintf(KLOG_ATTR, "[gf4] present fail stage=transfer rc=%d\n", rc);
 #ifdef OS32_GEFORCE_MODULE
-        KDEBUG_ACCOUNT(scanout_logged = true);
+        scanout_logged = true;
 #endif
     }
+#endif
 #if defined(OS32_GEFORCE_MODULE) && defined(KDEBUG_MEASURE)
     if (!rc) geforce_scanout_log(geforce_context->counters->present_bytes - before);
 #endif

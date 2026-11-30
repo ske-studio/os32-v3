@@ -1,4 +1,4 @@
-/* Enter a pre-probed PEGC, draw into its selected linear window and restore CUI. */
+/* Probe a banked PEGC, draw into its selected linear window and restore CUI. */
 #include "io.h"
 #include "memmap.h"
 #include "pegc.h"
@@ -15,10 +15,11 @@ static void *map_io(u32 address);
 static u8 display[2][PEGC_PITCH * PEGC_HEIGHT_480], shadow[sizeof(display[0])];
 static u8 text_char[8192], text_attr[8192], bios[4096];
 static u16 bank, linear;
-static u8 packed, bank_byte, bad_io;
+static u8 packed, bad_io;
 static u32 bank_accesses, state_selects, palette_writes, cursors, status_reads;
 static u32 hsync, hsync_writes[2], sync_writes;
 static unsigned alias_logs, enter_log, exit_log, restored;
+static unsigned connected, selector, unlocked;
 static int mirrored;
 static u32 port_events[4096], port_count;
 
@@ -31,9 +32,11 @@ static void note_port(u32 port, u32 value)
 
 static void write_port(u32 port, u32 value)
 {
+    if (port == MODE_FF2_PORT) unlocked = value == PEGC_FF2_UNLOCK;
     if (port == PEGC_STAT_PORT) {
+        selector = value;
         ++state_selects;
-        if (state_selects != 1) return; /* extra status selections belong to snapshots */
+        if (state_selects > 4) return; /* extra status selections belong to snapshots */
     }
     if (port == PEGC_HSYNC_PORT) {
         if (sync_writes < 2) hsync_writes[sync_writes] = value;
@@ -47,6 +50,8 @@ static void write_port(u32 port, u32 value)
 static u32 read_port(u32 port)
 {
     if (port == PEGC_HSYNC_PORT) return hsync;
+    if (port == PEGC_SYS16M_PORT) return 0;
+    if (port == PEGC_STAT_PORT && selector == PEGC_STAT_SEL_UNLOCK) return unlocked;
     if (port == PEGC_STAT_PORT) return PEGC_STAT_BIT | PEGC_STAT_RD_GDCCLK2;
     ++status_reads;
     return GDC_STAT_FEMP | ((status_reads & 1) ? GDC_STAT_VSYNC : 0);
@@ -60,10 +65,10 @@ static void *map_io(u32 address)
     if (address == TVRAM_CHAR_BASE) return text_char;
     if (address == TVRAM_ATTR_BASE) return text_attr;
     if (address == PEGC_BANK_WIN0 + PEGC_ALIAS_OFFSET)
-        return &bank_byte; /* independent storage verifies that both bytes are restored */
+        return &display[connected][bank * PEGC_BANK_SIZE + PEGC_ALIAS_OFFSET];
     for (unsigned n = 0; n < 2; ++n) {
         u32 base = n ? PEGC_LINEAR_ALT_BASE : PEGC_LINEAR_BASE;
-        if (mirrored && address == base + PEGC_ALIAS_OFFSET) return &bank_byte;
+        if (mirrored && address == base + PEGC_ALIAS_OFFSET) return &display[connected][PEGC_ALIAS_OFFSET];
         if (address >= base && address - base < sizeof(display[n]))
             return display[n] + (address - base);
     }
@@ -118,7 +123,8 @@ void kprintf(u8 attr, const char *fmt, ...)
 void *kmemset(void *p, int value, u32 len)
 {
     if (p == display[s_window_base == PEGC_LINEAR_ALT_BASE])
-        restored = bank_byte == 0x73 && ((u8 *)p)[PEGC_ALIAS_OFFSET] == 0x47;
+        restored = display[connected][PEGC_ALIAS_OFFSET] == 0x73 &&
+                   display[!connected][PEGC_ALIAS_OFFSET] == 0x47;
     for (u32 i = 0; i < len; ++i) ((u8 *)p)[i] = value;
     return p;
 }
@@ -142,17 +148,23 @@ int gfx2_sync_publish(u32 kind, u32 head, GfxSyncCtx *ctx) { return 0; }
 static int exercise(unsigned alt)
 {
     bank = 9;
-    bank_byte = 0x73;
+    connected = alt;
     for (u32 i = 0; i < sizeof(display[0]); ++i)
         display[0][i] = display[1][i] = 0x47;
-    s_probed = s_probe_ok = s_hw_ok = 1;
+    display[alt][PEGC_ALIAS_OFFSET] = 0x73;
+    bios[PEGC_BIOS_ARCH_FLAG] = PEGC_BIOS_ARCH_EXTGFX;
+    bios[PEGC_BIOS_MODE_FLAG] = PEGC_BIOS_MODE_EXTGFX;
+    s_probed = s_probe_ok = s_hw_ok = 0;
     s_boot_recorded = 0;
     hsync = PEGC_HSYNC_24KHZ;
-    s_window_base = alt ? PEGC_LINEAR_ALT_BASE : PEGC_LINEAR_BASE;
+    s_window_base = PEGC_LINEAR_BASE;
     s_bb_phys = (u32)(uptr)shadow;
     gfx_counters = (GfxCounters){0};
     palette_writes = cursors = sync_writes = state_selects = status_reads = 0;
     alias_logs = enter_log = exit_log = restored = bank_accesses = 0;
+    if (!pegc_probe() || bank || bank_accesses != 1 + alt ||
+        s_window_base != (alt ? PEGC_LINEAR_ALT_BASE : PEGC_LINEAR_BASE)) return 1;
+    bank_accesses = 0;
     gfx_backend_pegc.init();
     if (!s_active || linear != PEGC_LINEAR_ON || packed != PEGC_PIXFMT_PACKED ||
         palette_writes != 256 || !restored) return 1;
@@ -173,10 +185,10 @@ static int exercise(unsigned alt)
         gfx_counters.commits != 1) return 1;
 #ifdef KDEBUG_MEASURE
     if (bank || bank_accesses != 1 || alias_logs != 1 || enter_log != 1 || exit_log != 1 ||
-        state_selects != 13 || gfx_counters.present_bytes != width * height ||
+        state_selects != 16 || gfx_counters.present_bytes != width * height ||
         !gfx_counters.io_accesses || pegc_gdc_fifo_timeouts || pegc_vsync_timeouts) return 2;
 #else
-    if (bank != 9 || bank_accesses || alias_logs || enter_log || exit_log || state_selects != 1 ||
+    if (bank || bank_accesses || alias_logs || enter_log || exit_log || state_selects != 4 ||
         gfx_counters.present_bytes || gfx_counters.io_accesses) return 3;
 #endif
     return 0;
@@ -191,8 +203,8 @@ static int check_diagnostic_modes(void)
     s_sys16m_ram = 0;
     for (unsigned alt = 0; alt < 2; ++alt) {
         gfx_diag_altwin = alt;
-        u8 saved = bank_byte;
-        if (!pegc_linear_selftest() || bank_byte != saved ||
+        u8 saved = display[connected][PEGC_ALIAS_OFFSET];
+        if (!pegc_linear_selftest() || display[connected][PEGC_ALIAS_OFFSET] != saved ||
             s_window_base != (alt ? PEGC_LINEAR_ALT_BASE : PEGC_LINEAR_BASE)) return 4;
     }
     gfx_diag_stripes = 1;
