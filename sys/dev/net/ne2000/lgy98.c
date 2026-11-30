@@ -108,6 +108,13 @@ int lgy98_attach(unsigned int base, unsigned int irq, unsigned int flags)
         return rc;
     }
 
+    rc = irq_register(irq, ne2k_irq_shared, NULL, IRQ_F_SHARED);
+    if (rc < 0) {
+        ne2k_stop();
+        kprintf(ATTR_YELLOW, "[lgy98] irq %d registration refused rc=%d\n", (int)irq, rc);
+        return NE2K_ERR_IRQ;
+    }
+    ne2k_irq_enable();
     ne2k_get_mac(mac);
     kprintf(KLOG_ATTR, "[lgy98] base 0x%x irq %d mac ", base, (int)irq);
     print_mac(mac);
@@ -124,35 +131,17 @@ int lgy98_attach(unsigned int base, unsigned int irq, unsigned int flags)
         rc = net_adapter_register(NET_NIC_LGY98, &net_lgy98_adapter);
         if (rc) {
             kprintf(ATTR_YELLOW, "[lgy98] adapter registration failed rc=%d\n", rc);
+            ne2k_stop();
+            irq_unregister(irq, ne2k_irq_shared, NULL);
             return NE2K_ERR_IO;
         }
         rc = net_start(NET_NIC_AUTO, NULL);
         /* lan.mod starts earlier; BUSY preserves the preferred 82557. */
         if (rc && rc != OS32_ERR_BUSY) {
             kprintf(ATTR_YELLOW, "[lgy98] shared NIC start failed rc=%d\n", rc);
+            ne2k_stop();
+            irq_unregister(irq, ne2k_irq_shared, NULL);
             return NE2K_ERR_IO;
-        }
-    }
-    /* IRQ 駆動へ (票 TASK_HAL_WIRING §1-1)。空きの判定は PIC の IMR を覗く
-     * irq_is_free() ではなく **irq_register の戻り** で行う — 共有登録では
-     * 「マスクが開いている = 使用中」が成り立たない。
-     *
-     * 順序: irq_register → ne2k_irq_enable。登録が先なら、PIC のマスクが
-     * 開いた時点でハンドラは既に表に居り、NIC はまだ IMR = 0 なので
-     * 要因を上げられない。IDT ゲートは起動時から共通スタブ。 */
-    {
-        int irc = irq_register(irq, ne2k_irq_shared, NULL, IRQ_F_SHARED);
-        if (irc < 0) {
-            /* 登録を断られた線では IRQ 駆動に入らない。NIC 自体は初期化済みで、
-             * ne2k_timer_tick (100Hz の受信ウォッチドッグ) が回収を続けるので
-             * **ポーリングだけで動く**。
-             * ⚠ 票 §1-1 は「登録を拒否された装置はこの票では利用不可」と
-             * 書いている (往復 7 B1)。あちらは PCI の probe 経路の決定で、
-             * ここは PM の指示に従って従来どおり NIC を落とさない。 */
-            kprintf(ATTR_YELLOW, "[lgy98] irq %d registration refused (rc=%d) -> polling only\n",
-                    (int)irq, irc);
-        } else {
-            ne2k_irq_enable();
         }
     }
     if (flags & LGY98_FLAG_LINKTEST) {
@@ -183,7 +172,8 @@ void lgy98_tick(void)
 {
     int n;
     if (!lgy98_reflect_on) return;
-    if (ne2k_state() != NE2K_STATE_RUNNING) return;
+    int state = ne2k_state();
+    if (state != NE2K_STATE_RUNNING && state != NE2K_STATE_OVW_WAIT) return;
     if (ne2k_is_busy()) return;                 /* foreground の send/recv を中断した tick では触らない */
     for (n = 0; n < LGY_REFLECT_BUDGET; n++) {
         unsigned int len = 0;
