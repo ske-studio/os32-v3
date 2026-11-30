@@ -4,8 +4,10 @@
 #include "host.h"
 #include "ide_contract.h"
 #include "install_apm.h"
+#include "platform_install_boot.h"
 #include "lib/crc32_core.inc"
 enum { CAPACITY = PM_ROOT_START + 32768 };
+static u32 reported_capacity = CAPACITY;
 static u8 disk[CAPACITY][512], original[sizeof(disk)];
 static int read_error, residue, ordinary, replace, writes;
 static int commit_failure, commits, rescan_failure, aborts;
@@ -26,7 +28,7 @@ static int key(void) { if (!*keys) abort(); return *keys++; }
 static int present(int unit) { return unit == 1; }
 static int identify(int unit, void *buf)
 {
-    *(IdeInfo *)buf = (IdeInfo){.phys_sector_size=512, .total_sectors=CAPACITY};
+    *(IdeInfo *)buf = (IdeInfo){.phys_sector_size=512, .total_sectors=reported_capacity};
     return unit != 1;
 }
 static int read_sector(int unit, u32 lba, void *buf)
@@ -115,8 +117,29 @@ int os32_ls(const char *path, DirCallback cb, void *ctx)
     }
     return 0;
 }
+/* HDD installation design §3: sectors on either side of the root cap. */
+static int check_root_capacity(void)
+{
+    enum { root_cap = 256 * 2048, boundary = 16448 + root_cap };
+    const struct { u32 capacity, expected; } cases[] = {
+        {boundary - 1, root_cap - 1}, {boundary, root_cap},
+        {boundary + 1, root_cap}, {1024 * 2048, root_cap},
+    };
+    KernelAPI api = {.ide_drive_present=present, .ide_identify=identify,
+        .ide_read_sector=read_sector, .ide_write_sectors=probe, .dev_mount_count=count};
+    disk[0][0] = 1; /* Foreign media: plan replacement after reading the table. */
+    for (unsigned i = 0; i < sizeof(cases)/sizeof(cases[0]); ++i) {
+        InstTarget target = {0};
+        reported_capacity = cases[i].capacity;
+        if (platform_install_target(&api, &target) ||
+            target.plan.media.root_ext2.sectors != cases[i].expected)
+            return 1;
+    }
+    return 0;
+}
 int main(int argc, char **argv)
 {
+    if (argc == 2 && !strcmp(argv[1], "root-capacity")) return check_root_capacity();
     if (argc != 4) return 2;
     int cd = !strcmp(argv[1],"cdinst");
     int foreign = !strcmp(argv[2],"foreign");

@@ -128,6 +128,8 @@ def powermac(folder):
     compile_exe([*user_flags("powermac"), program(folder, "install", "powermac"),
                  program(folder, "cdinst", "powermac"), FIX / "powermac.c", *COMMON,
                  "sys/platform/powermac/install_target.c", "userland/lib/rt/pkg.c", "-o", exe])
+    if subprocess.run(["qemu-i386", exe, "root-capacity"], timeout=30).returncode:
+        raise Failure("PowerMac installer root capacity mismatch")
     packages(folder)
     for command in ("install", "cdinst"):
         for medium, replies in (("foreign", ("cancel", "refuse", "approve", "rescan", "commit")),
