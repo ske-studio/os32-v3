@@ -3462,12 +3462,28 @@ mutations = [
  { id = "old_iso", config = "link-sh", when = "after_build", replace = "tools/host_sfs_link.py", old = '{"install": iso}', new = '{"install": "build/out/netcd/boot.iso"}', fail = "wrong mounted medium" }]
 
 [[check]]
+id = "netcd_read_deadline"
+spec = { path = "docs/design/drivers/block/netcd.md", section = "読みと媒体の確かめ" }
+subsystem = "system"
+level = "L2"
+sources = ["sys/dev/block/netcd.c", "sys/kern/kstring_c.c", "tools/ops/kernel_includes.py", "tests/support/fixtures/netcd_read_deadline"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "128 セクタを 40 tick ずつの 64 往復で読み、全バイトが媒体と一致する"
+limits = "ホストの偽時計と模擬 SFS。実際の網とゲスト起動は対象外"
+gates = ["push", "main"]
+mutations = [
+ { id = "single_read_deadline", config = "pc98", when = "after_build", replace = "sys/dev/block/netcd.c", old = "        deadline = client->io->now(client->ctx) + NETCD_DEADLINE_TICKS;", new = "        /* reuse the initial read deadline */", fail = "BREAD deadline expired" },
+]
+
+[[check]]
 id = "ppc_fd_boot"
 ppc_seconds = { powermac = 285 }
 spec = { path = "docs/decisions/ppc/PPC_FD_BOOT_DESIGN.md", section = "6. サイズと起動受入" }
 subsystem = "system"
 level = "L4"
-sources = ["make:iso", "build/targets/ppc-powermac.mk", "sys/platform/powermac/of_loader.c", "sys/platform/powermac/of_loader_elf.c", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/ver_backend.c", "userland/shell/cmd_sys.c", "tests/support/ppc_vm.py", "tests/support/ppc_peer.py", "tests/system/ppc_product_rshell.py", "tests/infra/ppc_fd_media.py", "sdk/gen_kapi.py", "sdk/kapi_target_ppc.py", "sys/kern/ime/fep_module.c"]
+sources = ["sys/dev/block/netcd.c", "make:iso", "build/targets/ppc-powermac.mk", "sys/platform/powermac/of_loader.c", "sys/platform/powermac/of_loader_elf.c", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/ver_backend.c", "userland/shell/cmd_sys.c", "tests/support/ppc_vm.py", "tests/support/ppc_peer.py", "tests/system/ppc_product_rshell.py", "tests/infra/ppc_fd_media.py", "sdk/gen_kapi.py", "sdk/kapi_target_ppc.py", "sys/kern/ime/fep_module.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["powermac"] }
 needs = []
