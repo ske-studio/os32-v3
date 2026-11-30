@@ -3132,11 +3132,12 @@ sources = ["sys/platform/pc98/tsc_clock.c", "sys/platform/pc98/tsc_math.c", "sys
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "期限前と pending 解除直後の追加要求 0、遅延時は要求 1・実行 0、周回・窓両端・上限・失格後の PIT 進行、IRQ7/15 の IRR 復帰と PIT 標本 5 I/O"
+expect = "起動較正の期限前の標本 0、周回・窓両端・上限・起動較正失敗後の PIT 進行、READY 後の要求・PIT 標本 0、IRQ7/15 の IRR 復帰と PIT 標本 5 I/O"
 limits = "IRQ と前景を順に動かすホスト模型。割込み配送の実時間と実機の信号は別受入"
 gates = ["push", "main"]
 mutations = [
- { id = "early_request", config = "pc98", when = "after_build", replace = "sys/platform/pc98/tsc_clock.c", old = "deadline_armed && (int)(tick_clock_ms() - next_work_ms) >= 0", new = "deadline_armed", fail = "early calibration request" },
+ { id = "ready_monitor", config = "pc98", when = "after_build", replace = "sys/platform/pc98/tsc_clock.c", old = "state == TSC_CALIBRATING ? IO_MORE", new = "(state == TSC_CALIBRATING || state == TSC_READY) ? IO_MORE", fail = "READY calibration request" },
+ { id = "early_sample", config = "pc98", when = "after_build", replace = "sys/platform/pc98/tsc_clock.c", old = "if ((int)(ms - next_work_ms) < 0) return;", new = "/* sample immediately */", fail = "early calibration sample" },
  { id = "master_stays_isr", config = "pc98", when = "after_build", replace = "sys/arch/x86/kernel/isr_stub.asm", old = "mov     al, OCW3_IRR", new = "mov     al, OCW3_ISR", fail = "master IRR restore" },
  { id = "slave_stays_isr", config = "pc98", when = "after_build", replace = "sys/platform/pc98/pic.c", old = "slave_isr = (u8)inp(PIC2_CMD);\n    outp(PIC2_CMD, OCW3_IRR);", new = "slave_isr = (u8)inp(PIC2_CMD);", fail = "slave IRR restore" },
 ]

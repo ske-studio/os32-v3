@@ -2,6 +2,8 @@
 
 > 状態: **現行 (2026-11-13)** — 出所: ~/os32-tmp/run/tick-t123-design/DESIGN.final.md (astra 起草、Opus 5.5 の独立レビュー 2 回、PM が確定)。段の状態は票 TASK_TICK_1KHZ が持つ。
 
+> 2026-12-01 の B-6 決定により、以下の T1 の監視・READY 後の失格判定とその受入条件は廃止。起動較正と PIT へのフォールバックは継続する。[現行の較正仕様](../IO_TIER_DESIGN.md#pc-98-の較正期限と-pit-標本)
+
 
 ## r1→r2 の変更
 - P1-1: NIC 共通 net_rx_idle を登録し、e82557 の受信も協調側で demux する。

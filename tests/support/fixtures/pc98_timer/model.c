@@ -9,7 +9,7 @@ unsigned long long model_cycles;
 unsigned enabled = 1;
 int has_tsc = 1;
 volatile u32 kctx_irq_depth;
-static u32 now_ms, raw = 1, requests, executions;
+static u32 now_ms, raw = 1, requests;
 static unsigned selection[2], port_ops, byte_index;
 static int pending, cross_reload, isr_bit;
 static unsigned eois, irr_reads;
@@ -63,22 +63,10 @@ void io_request(u32 id)
     ++requests;
     pending = 1;
 }
-static void jiffy(void)
-{
-    unsigned flags = irq_save();
-    ++kctx_irq_depth;
-    platform_timer_jiffy();
-    --kctx_irq_depth;
-    irq_restore(flags);
-}
 static void dispatch(void)
 {
     if (!pending) return;
     pending = 0;
-    unsigned before = requests;
-    jiffy();
-    require(requests == before, "duplicate after pending clear");
-    ++executions;
     if (provider->step(0, 0) == IO_MORE) io_request(provider->id);
 }
 static void advance(unsigned ms, unsigned pit_ms)
@@ -86,7 +74,6 @@ static void advance(unsigned ms, unsigned pit_ms)
     now_ms += ms;
     raw += pit_ms;
     model_cycles += 100000ull * pit_ms;
-    jiffy();
 }
 static u32 public_us(void)
 {
@@ -117,44 +104,44 @@ void _start(void)
     require(provider->step(0, 0) == IO_MORE && !work_started, "disabled foreground");
     enabled = 1;
     dispatch();
+    unsigned first_ops = port_ops;
     for (unsigned i = 0; i < 19; ++i) {
         advance(10, 10);
         dispatch();
     }
-    require(requests == 1 && executions == 1, "early calibration request");
+    require(port_ops == first_ops, "early calibration sample");
     for (unsigned i = 0; i < 3; ++i) advance(10, 10);
-    require(requests == 2 && executions == 1, "late foreground request");
     dispatch();
-    require(executions == 2 && collected == 1, "220 ms calibration window");
+    require(collected == 1, "220 ms calibration window");
     for (unsigned i = 0; i < 4; ++i) {
         advance(200, i == 0 ? 180 : 200);
         dispatch();
     }
     require(pc98_tsc_ready(), "180 ms calibration window");
-    advance(1000, 1000);
-    dispatch();
-    advance(230, 230);
-    dispatch();
-    require(pc98_tsc_ready() && diag.late == 1, "late supervision window");
+    require(!pending, "READY calibration request");
+    unsigned ready_requests = requests, ready_ops = port_ops;
     u32 previous = public_us();
-    advance(200, 200);
-    model_cycles = 0;
-    dispatch();
-    require(state == TSC_FAILED && public_us() == previous, "PIT fallback continuity");
-    advance(10, 10);
-    require(public_us() == previous + 10000 && !pending, "PIT fallback progress");
+    for (unsigned i = 0; i < 1200; ++i) {
+        advance(10, 10);
+        model_cycles += 1000000; /* Double the running TSC rate. */
+        dispatch();
+        require(requests == ready_requests, "READY calibration request");
+        u32 current = public_us();
+        require(current > previous && pc98_tsc_ready(), "READY clock progress");
+        previous = current;
+    }
+    require(port_ops == ready_ops, "READY PIT sample");
     require(!pc98_tsc_init(), "restart");
     dispatch();
-    /* Foreground sampled between jiffies: first IRQ after the deadline. */
-    advance(197, 197);
-    require(!pending, "phase before deadline");
-    advance(10, 10);
-    require(pending, "phase after deadline");
+    advance(207, 207);
     dispatch();
     advance(1793, 1793);
     unsigned before = port_ops;
     dispatch();
     require(state == TSC_OFF && before == port_ops, "two second boot limit");
+    previous = public_us();
+    advance(10, 10);
+    require(public_us() == previous + 10000 && !pending, "PIT fallback progress");
     has_tsc = 0;
     require(pc98_tsc_init() == OS32_ERR_NOSYS && !pending, "absent TSC");
     __asm__ volatile("int $0x80" :: "a"(1), "b"(0));

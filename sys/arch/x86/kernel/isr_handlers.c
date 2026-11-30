@@ -521,14 +521,12 @@ void page_fault_handler(u32 error_code, u32 fault_addr, u32 fault_eip, u32 *regs
 /*  tick_count は ASM スタブから呼ぶ tick_clock_step で進める               */
 /* ======================================================================== */
 #include "../../../kern/irq/tick.h"
-#include "platform_timer.h"
 
 void timer_handler(void)
 {
 #ifdef OS32_R1_FIXTURE
     r1_fixture_timer();
 #endif
-    platform_timer_jiffy();
     tick_dispatch();
 }
 
