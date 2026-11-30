@@ -45,7 +45,7 @@ def install(cpu, machine, directory, drive, iso):
             machine=machine, boot_file="LOADER.ELF", allow_reboot=True, deadline=deadline) as vm:
         vm.network = io
         with peer(vm, directory, iso) as op:
-            store = op.agent.sfs_link.adapter.image
+            store = op.agent._sfs_backend().adapter.image
             dispatch = store.dispatch
             operations = set()
 
