@@ -15,7 +15,8 @@ static int playing, resync_wait, resync_masks, observed_pi;
 
 
 static int abort_irq, wait_delivered, starting, start_pi, start_reads, start_clears;
-static unsigned expected_irq, expected_route;
+static const unsigned expected_irq = 12;
+static unsigned expected_route;
 static unsigned bios, route, index_reg, regs[32], writes, route_writes;
 static int registered, owned, irq_busy, dma_busy, reject_set, reject_restore;
 static int retained, readback, stuck, drs_reads, abort_wait;
@@ -284,8 +285,7 @@ int main(int argc, char **argv)
 {
     reserved_bit = argc > 3 && !strcmp(argv[3], "reserved-bit") ? 0x80 : 0;
     bios = route = strtoul(argv[1], 0, 0);
-    expected_irq = argc > 3 && !strcmp(argv[3], "fm") ? 10 : 12;
-    expected_route = expected_irq == 10 ? 0x1a : ((bios & 0xf8) | 2);
+    expected_route = (bios & 0xf8) | 2;
     irq_busy = !strcmp(argv[2], "irq");
     dma_busy = !strcmp(argv[2], "dma");
     reject_set = !strcmp(argv[2], "mismatch");

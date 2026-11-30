@@ -80,7 +80,6 @@ static int model_close(void)
 static int window(void)
 {
     reserved = pcm_quarantined = 0;
-    pcm_irq_line = PCM_IRQ;
     route = bios_route = 0x20;
     candidate.state = model_state;
     candidate.open = model_open;
@@ -145,10 +144,10 @@ static void boot_sound(void)
     (void)snd_rc;
 }
 
-static int exercise(int dma, int fm, int value, int wss, int board, int expect)
+static int exercise(int dma, int irq12_reserved, int value, int wss, int board, int expect)
 {
     available = dma;
-    reserved = fm;
+    reserved = irq12_reserved;
     route = value;
     id = wss;
     family = board;
@@ -156,19 +155,19 @@ static int exercise(int dma, int fm, int value, int wss, int board, int expect)
     route_sampled = fm_called = pcm_called = accepted = route_reads = 0;
     boot_sound();
     return fm_called && pcm_called == dma && accepted == expect &&
-           (!expect || pcm_module_irq_line() == (fm ? 10u : 12u));
+           (!expect || pcm_module_irq_line() == 12u);
 }
 
 void _start(void)
 {
     int ok = exercise(0, 0, 0x20, 4, 0xff, 0) &&
              exercise(1, 0, 0x20, 4, 0x73, 1) &&
-             exercise(1, 1, 0x20, 4, 0xff, 1) &&
+             exercise(1, 1, 0x20, 4, 0xff, 0) &&
              exercise(1, 0, 0x20, 0xff, 0xff, 0) &&
              exercise(1, 0, 0x20, 4, 0x60, 0);
     for (unsigned v = 0; v <= 255; ++v) {
         int valid = (v & 0x38) == 0x20 && ((v & 7) < 4 || (v & 7) == 7);
-        ok &= exercise(1, 1, v, 4, 0xff, v != 0xff && ((v & 7) < 4 || (v & 7) == 7));
+        ok &= exercise(1, 1, v, 4, 0xff, 0);
         ok &= exercise(1, 0, v, 4, 0xff, valid);
     }
     ok &= exercise(1, 0, 0x61, 4, 0xff, 1);

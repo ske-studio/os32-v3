@@ -29,7 +29,7 @@
 |---|---|---|
 |X1|idle_workはIF/EE=1・IRQ深さ0限定、再入禁止、最大4本を1周。優先・期限・予算なし（sys/kern/idle_work.c (IDLE_WORK_LIMIT)）。sys_halt以外に入力待ち・syscall入口・協調切替から呼ぶ（sys/kern/sys.c、sys/platform/pc98/input/kbd.c、sys/kern/exec/exec_syscall.inc、sys/kern/exec/exec_schedule.inc、sys/net/link.cのLINK_IDLE、sys/net/nic.cのnet_tx末尾）|協調点はこれら全体。現登録者はNE2K・NIC RX・TSC校正の3種類|
 |X2|NE2Kの8件/120µsはFG1のdemux（sys/net/rx_work.c (rx_work_begin())、sys/net/nic.c）。ne2k_bh内で共有（sys/dev/net/ne2000/ne2000.c）。IRQは印付け（ne2000_irq.inc）|論点4の「IRQ内なのでTier外」は採らず、FG1予算をTierと合成|
-|X3|PCMはIRQ10から補充（sys/dev/sound/cs4231/pcm_cs4231.c）、IRQ0のpcm_tick救済も残る（`pcm_advance_run()`）|T3は全面的なIRQ10専用化ではない。当面は両経路をTier外の装置保証として保存|
+|X3|PCMはIRQ12から補充（sys/dev/sound/cs4231/pcm_cs4231.c）、IRQ0のpcm_tick救済も残る（`pcm_advance_run()`）|T3は全面的なIRQ12専用化ではない。当面は両経路をTier外の装置保証として保存|
 |X4|e82557にはidle不足2jiffyでIRQ0のdemux救済がある（sys/net/nic.c）。同箇所に独立のpending判定は無い|「IRQでは要求記録のみ」は現状の例外を伴う。今回この救済を削らない|
 |X5|移行前の観測: PPC syscallはEE=0でidle_workが進まない（sys/kern/exec/exec_syscall.inc、sys/arch/ppc/kernel_trap.c）。IRQ出口のTier処理も無い（同、sys/arch/x86/kernel/isr_stub.asm）|AC-CTX適合後は共通FG1協調点で実行。IRQ出口は作らない|
 
@@ -47,7 +47,7 @@
 |---|---|---|
 |yieldしないゲーム|対応サービスをOSが進められる|Tierは止まる。現T3による用意済みPCM補充は継続|
 |Win32/DirectXの音|将来のOSミキサ等の利用者が決まってから検討|互換APIにpumpを置けるが無呼出ループの進行は保証しない|
-|既存T3|移行時に二重補充・IRQ0救済を再検証|現IRQ10補充・IRQ0救済を維持|
+|既存T3|移行時に二重補充・IRQ0救済を再検証|現IRQ12補充・IRQ0救済を維持|
 |作りの単純さ|実行文脈と復帰経路の追加が必要|既存協調点を拡張。現在の利用者で成立する最小構成|
 - 案AはTier1の利用者（OSミキサ等）が決まった時に別票で起こす。初版はIRQ_TAIL、出口能力、期限救済、starved_roundsを実装しない。
 - R9の送り項目: 案Aのx86出口はv86 timeout・ring3_abort_checkのlongjmp経路の後、IRQ_LEAVEの前であることを別票で検証する。
@@ -212,7 +212,7 @@ int io_pump(unsigned int budget_us); /* callback数、負=失敗 */
 - 触った検査だけ--mutate。anchorは唯一でruntime REDを確認。既存変異の参照行を検索・移設。CHECK inputs/coversを宣言し最後の変更後にlint。
 - 実装段は対象kernel/ユーザーランド/両archをbuild。ABI段はclean→all。着地CIはcheck+check-fast、全変異はfull-check。check-changedは使わない。
 - Ra266で44.1kHz PCMを供給しながら4MiB LAN転送・入力・表示負荷を同条件30回。NP21/W NE2K 10Mbpsと実機100Mbpsは別集計。G4はTB/FG pumpをQEMU後に実機確認。
-- 音はunderrun/resync・IRQ0/IRQ10補充数・最大補充遅延。入力は同一時計の受信→応答/表示完了のp95/max（取出時刻も補助記録）。転送はbytes/経過µs。CPU占有はIRQ本体とFGを重複計上しない診断区間で測る。
+- 音はunderrun/resync・IRQ0/IRQ12補充数・最大補充遅延。入力は同一時計の受信→応答/表示完了のp95/max（取出時刻も補助記録）。転送はbytes/経過µs。CPU占有はIRQ本体とFGを重複計上しない診断区間で測る。
 - **遅延の唯一の合格線（ユーザー決定）: 4MiB転送中に入力→応答/表示p95≤50ms、max≤100ms。LAN一括転送と同じ基準・負荷・測定点を使う。**
 - r1のpump間隔1ms時のp99増分2ms・最大増分5msは参考記録だけで合否に使わない。音/速度の暫定合否[推]は10分で新規underrun 0、速度はTier前同実装の90%以上。線速70%（100Mbpsで8.75MB/s）はLAN側目標。
 - syscall 1回あたりのdispatchの最大時間（自動/明示を含め実際の呼出分を合算）・選択処理の最大時間・単位超過・時計失敗・callback数・時計読出数も報告。音データを供給しないアプリの枯渇は別分類。Tier2/3だけでなくTier1も無yieldでは進まない。
