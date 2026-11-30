@@ -11,7 +11,7 @@ static u32 reported_capacity = CAPACITY;
 static u8 disk[CAPACITY][512], original[sizeof(disk)];
 static int read_error, residue, ordinary, replace, writes;
 static int commit_failure, commits, rescan_failure, aborts;
-static const char *keys;
+static const char *keys, *medium = "";
 int install(int argc, char **argv, KernelAPI *api);
 int cdinst(int argc, char **argv, KernelAPI *api);
 void dbg_serial_init(KernelAPI *api) {}
@@ -25,11 +25,11 @@ static void capture(u8 attr, const char *fmt, ...)
     va_end(ap);
 }
 static int key(void) { if (!*keys) abort(); return *keys++; }
-static int present(int unit) { return unit == 1; }
+static int present(int unit) { return (unit == 1 && strcmp(medium, "absent")) || (unit == 0 && !strcmp(medium, "multiple")); }
 static int identify(int unit, void *buf)
 {
     *(IdeInfo *)buf = (IdeInfo){.phys_sector_size=512, .total_sectors=reported_capacity};
-    return unit != 1;
+    return unit != 1 || !strcmp(medium, "identify");
 }
 static int read_sector(int unit, u32 lba, void *buf)
 {
@@ -41,7 +41,7 @@ static int read_sector(int unit, u32 lba, void *buf)
 static int probe(int unit, u32 lba, u32 n, const void *bytes)
 {
     if (unit != 1 || lba || n || bytes) abort();
-    return 0;
+    return !strcmp(medium, "denied");
 }
 static int begin(const InstallPlanV1 *p, u32 *h)
 {
@@ -92,7 +92,7 @@ static int mkdir_disk(const char *path)
     return mkdir_host(path+1);
 }
 static int write_file(int fd, const void *buf, u32 n) { return write(fd, buf, n); }
-static int count(int unit) { return 0; }
+static int count(int unit) { return !strcmp(medium, "mounted"); }
 static const char *devname(const char *path) { return "fd0"; }
 static int mount_disk(const char *p, const char *d, const char *fs) { return 0; }
 static int stat_file(const char *p, OS32_Stat *s)
@@ -142,7 +142,9 @@ int main(int argc, char **argv)
     if (argc == 2 && !strcmp(argv[1], "root-capacity")) return check_root_capacity();
     if (argc != 4) return 2;
     int cd = !strcmp(argv[1],"cdinst");
-    int foreign = !strcmp(argv[2],"foreign");
+    medium = argv[2];
+    if (!strcmp(medium, "small")) reported_capacity = 3;
+    int foreign = !strcmp(medium,"foreign") || !strcmp(medium, "mounted");
     residue = !strcmp(argv[2],"residue");
     read_error = !strcmp(argv[2],"io");
     int approve = !strcmp(argv[3],"approve"), cancel = !strcmp(argv[3],"cancel");
@@ -168,7 +170,7 @@ int main(int argc, char **argv)
     int rc = cd ? cdinst(0,NULL,&api) : install(0,NULL,&api);
     if (!approve || read_error) {
         if (memcmp(disk,original,sizeof(disk)) || ordinary || replace || writes) return 3;
-        return rc != !!read_error;
+        return rc != (read_error || !strcmp(argv[3], "error"));
     }
     return rc != 1 || commits != commit_failure || aborts != !(rescan_failure || commit_failure) || writes != 1 || replace != (foreign || residue) ||
            ordinary != !(foreign || residue);

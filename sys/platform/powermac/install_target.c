@@ -242,31 +242,47 @@ int platform_hdprep_partition(KernelAPI *api, const HdprepPlan *p)
     return rc;
 }
 
+static int target_refused(KernelAPI *api, int rc)
+{
+    const char *reason = rc == OS32_ERR_IO ? "could not identify or read the installation disk" :
+                         rc == OS32_ERR_BUSY ? "the installation disk is mounted" : hdprep_reason(rc);
+    return inst_hdd_refused(api, reason, rc);
+}
+
+static int install_select(KernelAPI *api, int *drive)
+{
+    int rc = platform_hdprep_select_default(api, drive);
+    if (rc) return inst_hdd_refused(api, rc == OS32_ERR_BUSY ? "multiple HDDs found" : "no HDD found", rc);
+    return 0;
+}
+
 int platform_install_identify(KernelAPI *api)
 {
-    int drive, rc = platform_hdprep_select_default(api, &drive);
+    int drive, rc = install_select(api, &drive);
     identified_drive = -1;
-    if (!rc) rc = inspect(api, drive, &identified, 1);
-    if (rc) platform_hdprep_refuse(api, rc);
-    else identified_drive = drive;
+    if (rc) return rc;
+    rc = inspect(api, drive, &identified, 1);
+    if (rc) return target_refused(api, rc);
+    identified_drive = drive;
     return rc;
 }
 
 int platform_install_target(KernelAPI *api, InstTarget *t)
 {
     HdprepGeom g;
-    int drive, rc = platform_hdprep_select_default(api, &drive);
-    if (!rc) {
-        if (drive == identified_drive) g = identified;
-        else rc = inspect(api, drive, &g, 1);
-    }
+    int drive, rc = install_select(api, &drive);
+    if (rc) { identified_drive = -1; return rc; }
+    if (drive == identified_drive) g = identified;
+    else rc = inspect(api, drive, &g, 1);
     identified_drive = -1;
-    if (!rc && api->ide_write_sectors(g.drive, 0, 0, 0)) {
+    if (rc) return target_refused(api, rc);
+    if (api->ide_write_sectors(g.drive, 0, 0, 0)) {
         api->kprintf(0x41, "%s", "Disk write not authorized. Nothing was written.\n");
         return OS32_ERR_INVAL;
     }
-    if (!rc) rc = hdprep_plan(&g, INST_PART_MB, &t->plan);
-    if (!rc && g.replace) {
+    rc = hdprep_plan(&g, INST_PART_MB, &t->plan);
+    if (rc) return target_refused(api, rc);
+    if (g.replace) {
         t->erase_code = HDPREP_E_PT_USED;
         t->erase_needed = 1;
         t->erase_description = "  The installer will replace the partition table (LBA 0-3)\n"
@@ -292,9 +308,9 @@ void inst_hdd_incomplete(KernelAPI *api, const char *what, int rc)
 
 int inst_hdd_release(KernelAPI *api, InstTarget *t)
 {
-    if (!t->erase_needed) return platform_hdprep_probe(api, &t->plan);
-    int rc = api->install_begin_replace(&t->plan.media, &handle);
-    if (rc) platform_hdprep_refuse(api, rc);
+    int rc = t->erase_needed ? api->install_begin_replace(&t->plan.media, &handle) :
+                               api->install_begin(&t->plan.media, &handle);
+    if (rc) return inst_hdd_refused(api, "could not reserve the installation disk", rc);
     return rc;
 }
 
@@ -316,9 +332,9 @@ static int same(const u8 *a, const u8 *b, u32 bytes)
 
 int platform_install_check_media(KernelAPI *api, const u32 *sizes, u32 kernel_len)
 {
-    (void)api;
-    return sizes[0] == PM_HFS_SECTORS * 512 &&
-           sizes[1] == 20 && kernel_len ? 0 : OS32_ERR_INVAL;
+    if (sizes[0] != PM_HFS_SECTORS * 512 || sizes[1] != 20 || !kernel_len)
+        return inst_hdd_refused(api, "invalid boot image, plan descriptor or empty kernel", OS32_ERR_INVAL);
+    return 0;
 }
 
 /* BOOT.PKG can exceed the guest heap. Keep one open source fd and stream

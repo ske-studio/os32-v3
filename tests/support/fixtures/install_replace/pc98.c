@@ -9,7 +9,7 @@ enum { SECTORS = 40960, FILE_BYTES = 512 };
 static u8 image[SECTORS][512];
 static const char *scenario, *keys;
 static int source_read, mounted, shell_copied, writing_shell;
-static int package;
+static int package, from_cd;
 int cdinst(int argc, char **argv, KernelAPI *api);
 void dbg_serial_init(KernelAPI *api) {}
 void dbg_serial_puts(const char *s) {}
@@ -43,7 +43,8 @@ static int geom(int unit, HddGeom *g)
     *g = (HddGeom){.ata_present=1, .ata_total=SECTORS, .addr_mode=HDPREP_AMODE_LBA28,
         .bios_queried=1, .bios_valid=1, .bios_cyl=640, .bios_heads=4,
         .bios_spt=16, .bios_seclen=512};
-    return 0;
+    if (from_cd && !strcmp(scenario, "absent")) g->ata_present = 0;
+    return from_cd && !strcmp(scenario, "identify") ? -1 : 0;
 }
 static int read_sector(int unit, u32 lba, void *buf)
 {
@@ -71,7 +72,7 @@ static int format(int unit, u32 lba, u32 n)
 }
 static int stat_file(const char *path, OS32_Stat *st)
 {
-    if (!strcmp(scenario, "absent") || !strcmp(scenario, "identify")) abort();
+    if (!from_cd && (!strcmp(scenario, "absent") || !strcmp(scenario, "identify"))) abort();
     if (!strcmp(scenario, "media")) return -1;
     if (!strncmp(path, "/cd0/", 5)) {
         int size = file_size(path+1);
@@ -134,7 +135,9 @@ int main(int argc, char **argv)
     scenario = argv[1];
     keys = !strcmp(scenario, "cancel") ? "n" :
            !strcmp(scenario, "erase") ? "y\nno\n" : "y\nERASE\n";
-    if (argc == 4) keys = !strcmp(scenario, "cancel") ? "1\nn" : "1\ny\nno\n";
+    from_cd = argc == 4;
+    if (from_cd) keys = !strcmp(scenario, "cancel") ? "1\nn" :
+                        !strcmp(scenario, "erase") ? "1\ny\nno\n" : "1\ny\nERASE\n";
     image[0][510] = 0x55;
     image[0][511] = 0xaa;
     KernelAPI api = {.version=KAPI_VERSION, .sys_lseek=seek_file, .kprintf=capture, .kbd_trygetchar=key, .mem_alloc=allocate,

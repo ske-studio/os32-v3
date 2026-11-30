@@ -3547,6 +3547,36 @@ mutations = [
  { id = "installed_view_double_lba", config = "powermac", when = "after_build", replace = "sys/platform/powermac/partition_view.c", old = "views[unit].first = part.start;", new = "views[unit].first = part.start + part.start;", fail = "ext2_mount rc=" }]
 
 [[check]]
+id = "ppc_hdd_install_replace"
+ppc_seconds = { powermac = 420 }
+spec = { path = "docs/decisions/ppc/PPC_HDD_INSTALL_DESIGN.md", section = "6. 受入試験と実装順" }
+subsystem = "system"
+level = "L4"
+sources = ["tests/support/ppc_hdd_install.py", "sys/platform/powermac/install_apm.h", "make:iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "tests/infra/ppc_install_media.py", "tests/infra/ppc_fd_media.py", "tests/support/media.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tests/system/ext2_format_shell.py", "tests/system/ppc_product_rshell.py", "tools/host_image.py", "tools/mkmod.py", "userland/system/cdinst.c", "userland/system/inst_hdd.c", "sys/platform/powermac/install_target.c", "sys/platform/powermac/install_backend.c", "sys/platform/powermac/of_loader.c", "sys/platform/powermac/product_boot.c", "sys/platform/powermac/partition_view.c", "sys/platform/powermac/root_boot.c"]
+environment = "qemu-ppc-net"
+arch = { ppc = ["powermac"] }
+needs = []
+expect = "MBR と残存データを持つ HDD の ERASE 導入。LBA 0 の DDR 全体と、 RESET 後に HDD 単独の製品と /etc/motd を照合"
+limits = "mac99 7450。800 秒は見込み、PM が測る"
+gates = ["push", "main"]
+mutations = [{ id = "replace_keeps_foreign_ddr", config = "powermac", when = "after_build", replace = "sys/platform/powermac/install_apm.h", old = "pm_put_word(s+4, capacity);", new = "pm_put_word(s+4, capacity); s[510] = 0x55; s[511] = 0xaa;", fail = "hdprep: INCOMPLETE: APM readback" }]
+
+[[check]]
+id = "ppc_hdd_install_reinstall"
+ppc_seconds = { powermac = 380 }
+spec = { path = "docs/decisions/ppc/PPC_HDD_INSTALL_DESIGN.md", section = "6. 受入試験と実装順" }
+subsystem = "system"
+level = "L4"
+sources = ["tests/support/ppc_hdd_install.py", "sys/platform/powermac/install_apm.h", "make:iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "tests/infra/ppc_install_media.py", "tests/infra/ppc_fd_media.py", "tests/support/media.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tests/system/ext2_format_shell.py", "tests/system/ppc_product_rshell.py", "tools/host_image.py", "tools/mkmod.py", "userland/system/cdinst.c", "userland/system/inst_hdd.c", "sys/platform/powermac/install_target.c", "sys/platform/powermac/install_backend.c", "sys/platform/powermac/of_loader.c", "sys/platform/powermac/product_boot.c", "sys/platform/powermac/partition_view.c", "sys/platform/powermac/root_boot.c"]
+environment = "qemu-ppc-net"
+arch = { ppc = ["powermac"] }
+needs = []
+expect = "書き込み中断後に同じ HDD に FD から再導入。LBA 0 の DDR 全体と、 RESET 後に HDD 単独の製品と /etc/motd を照合"
+limits = "mac99 7450。450 秒は見込み、PM が測る"
+gates = ["push", "main"]
+mutations = [{ id = "reinstall_missing_fd", config = "powermac", when = "after_build", remove = "build/out/ppc-powermac-fd/fd.iso", fail = "missing reinstall boot FD" }]
+
+[[check]]
 id = "ppc_of_console"
 ppc_seconds = { core = 40 }
 spec = { path = "docs/design/tools/of_console.md", section = "6. QEMU と登録 CI" }

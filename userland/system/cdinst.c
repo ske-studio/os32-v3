@@ -438,7 +438,10 @@ static int load_boot_pkg(BootImg *b)
         for (int j = 0; j < PLATFORM_BOOT_COUNT; j++) {
             if (str_endswith(ent->path, platform_boot_entries[j])) {
 #ifdef PLATFORM_INSTALL_STREAM_PACKAGE
-                if (!ent->size || b->sizes[j]) return PKG_ERR_CORRUPT;
+                if (!ent->size || b->sizes[j]) {
+                    api->kprintf(COL_RED, "  BOOT.PKG: empty or duplicate %s\n", ent->path);
+                    return PKG_ERR_CORRUPT;
+                }
                 positions[j] = info.data_offset + offset;
 #else
                 b->assets[j] = b->data + offset;
@@ -460,7 +463,9 @@ static int load_boot_pkg(BootImg *b)
         return PKG_ERR_CORRUPT;
     }
 #ifdef PLATFORM_INSTALL_STREAM_PACKAGE
-    return PLATFORM_INSTALL_STREAM_PACKAGE(api, PKG_BOOT, positions, b->sizes);
+    ret = PLATFORM_INSTALL_STREAM_PACKAGE(api, PKG_BOOT, positions, b->sizes);
+    if (ret) inst_hdd_refused(api, "could not validate the boot image and plan in BOOT.PKG", ret);
+    return ret;
 #else
     return 0;
 #endif

@@ -14,13 +14,6 @@ static int ih_streq(const char *a, const char *b)
     return *a == *b;
 }
 
-/* 書く前に断る (umount も呼んでいないので「何も書いていない」と言える) */
-static void ih_refuse(KernelAPI *api, int code)
-{
-    api->kprintf(ATTR_RED, "Refused: %s (code %d). Nothing was written.\n",
-                 inst_reason(code), code);
-}
-
 /* マウントの検査 (N6): ルートの hd0 は断る。外すのは /hd0 に hd0 がマウント
  * されているときだけ。別の prefix にもマウントされていれば、承認を取る前に
  * 断る (外す相手を取り違えない) */
@@ -33,7 +26,7 @@ static int ih_check_mounts(KernelAPI *api, InstTarget *t)
     root_target = (rootdev && ih_streq(rootdev, hdprep_device_name(t->plan.drive))) ? 1 : 0;
     t->mounts = api->dev_mount_count(t->plan.drive);
     rc = hdprep_check_mounts(t->mounts, root_target);
-    if (rc < 0) { ih_refuse(api, rc); return rc; }
+    if (rc < 0) return inst_hdd_refused(api, inst_reason(rc), rc);
     t->umount_hd0 = 0;
     if (t->mounts > 0) {
         const char *dev = api->sys_is_mounted(INST_MOUNT) ? api->vfs_devname(INST_MOUNT) : 0;
@@ -192,7 +185,7 @@ int inst_hdd_check_media(KernelAPI *api, const InstTarget *t,
     api->kprintf(ATTR_WHITE,
                  "  space: need %u KiB / %u inodes, the area has %u KiB / %u inodes free\n",
                  room.need_blocks, room.need_inodes, room.free_blocks, room.free_inodes);
-    if (rc != 0) { ih_refuse(api, rc); return rc; }
+    if (rc != 0) return inst_hdd_refused(api, inst_reason(rc), rc);
     return 0;
 }
 

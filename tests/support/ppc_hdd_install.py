@@ -30,6 +30,8 @@ def observe(vm, label, predicate, op=None):
         (vm.directory / (label + ".txt")).write_text(display)
         if "sh: input policy error" in display:
             raise Failure(f"{vm.directory}/{label}: {display.splitlines()[-1]}")
+        if label in ("sync", "writing") and "INCOMPLETE:" in display:
+            raise Failure(f"cdinst interrupted before completion: {display}")
         if predicate(display):
             return display
         if label in ("prompt", "foreground") and vm.word("rshell_active", 0, vm.deadline):
@@ -43,7 +45,7 @@ def observe(vm, label, predicate, op=None):
             time.sleep(.2)
 
 
-def install(cpu, machine, directory, drive, iso):
+def install(cpu, machine, directory, drive, iso, *, existing=False, erase=False, interrupt=False):
     start = time.monotonic()
     deadline = start + 900
     with network(icount=False) as (io, devices), guest(
@@ -81,8 +83,19 @@ def install(cpu, machine, directory, drive, iso):
             vm.keys("cdinst\n", deadline)
             observe(vm, "select", lambda s: s.endswith("Select [0-3]:"), op)
             vm.keys("1", deadline)
-            observe(vm, "target", lambda s: "IDE 0: new APM" in s and s.endswith("Continue? [y/N]:"), op)
+            table = "existing APM" if existing else "new APM"
+            observe(vm, "target", lambda s: "IDE 0: " + table in s and s.endswith("Continue? [y/N]:"), op)
             vm.keys("y", deadline)
+            if erase:
+                observe(vm, "erase", lambda s: s.endswith("Type ERASE:"), op)
+                for letter in "erase":
+                    vm.key(letter, ("shift",), deadline)
+                vm.keys("\n", deadline)
+            if interrupt:
+                observe(vm, "writing", lambda s: "Mounted /hd0." in s and
+                        "Syncing filesystem" not in s, op)
+                vm.command("stop", deadline)
+                return
             observe(vm, "sync", lambda s: "Syncing filesystem..." in s, op)
             start = elapsed(cpu, "cdinst to sync", start)
             observe(vm, "complete", lambda s: 0 <= s.find("Syncing filesystem... OK")
@@ -142,8 +155,9 @@ def hfs_root_files(volume):
 def installed(disk):
     with disk.open("rb") as image:
         header = image.read(512)
-        if struct.unpack_from(">2sHI", header) != (b"ER", 512, disk.stat().st_size // 512):
-            raise Failure("invalid installed DDR")
+        expected_ddr = struct.pack(">2sHI504x", b"ER", 512, disk.stat().st_size // 512)
+        if header != expected_ddr:
+            raise Failure("invalid installed DDR at LBA 0")
         parts = []
         for kind in (b"Apple_partition_map", b"Apple_HFS", b"Apple_UNIX_SVR2"):
             block = image.read(512)
