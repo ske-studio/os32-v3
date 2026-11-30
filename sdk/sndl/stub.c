@@ -103,14 +103,6 @@ int sndl_pump(void)
     return ((int (*)(void))table[SNDL_E_PUMP])();
 }
 
-int sndl_prime_slice(void)
-{
-    const u32 *table = sndl_table(kapi);
-    const OS32ShlibHeader *header = (const OS32ShlibHeader *)SNDL_BASE;
-    if (!table || header->nfunc <= SNDL_E_PRIME_SLICE) return OS32_ERR_NOSYS;
-    return ((int (*)(void))table[SNDL_E_PRIME_SLICE])();
-}
-
 int sndl_close(u32 how)
 {
     const u32 *table = sndl_table(kapi);
@@ -151,30 +143,6 @@ int sndl_chip_close(u32 handle)
     const u32 *table = sndl_table(kapi);
     if (!table) return -1;
     return ((int (*)(u32 handle))table[SNDL_E_CHIP_CLOSE])(handle);
-}
-
-int sndl_frame_window(u32 handle, uint64_t *first, uint64_t *end, u32 *hz)
-{
-    const u32 *table = sndl_table(kapi);
-    const OS32ShlibHeader *header = (const OS32ShlibHeader *)SNDL_BASE;
-    if (!table || header->nfunc <= SNDL_E_FRAME_WINDOW) return OS32_ERR_NOSYS;
-    return ((int (*)(u32 handle, uint64_t *first, uint64_t *end, u32 *hz))table[SNDL_E_FRAME_WINDOW])(handle, first, end, hz);
-}
-
-int sndl_frame_write(u32 handle, const SND2_RegW *w, u32 n, uint64_t frame)
-{
-    const u32 *table = sndl_table(kapi);
-    const OS32ShlibHeader *header = (const OS32ShlibHeader *)SNDL_BASE;
-    if (!table || header->nfunc <= SNDL_E_FRAME_WRITE) return OS32_ERR_NOSYS;
-    return ((int (*)(u32 handle, const SND2_RegW *w, u32 n, uint64_t frame))table[SNDL_E_FRAME_WRITE])(handle, w, n, frame);
-}
-
-int sndl_frame_commit(u32 handle, uint64_t end)
-{
-    const u32 *table = sndl_table(kapi);
-    const OS32ShlibHeader *header = (const OS32ShlibHeader *)SNDL_BASE;
-    if (!table || header->nfunc <= SNDL_E_FRAME_COMMIT) return OS32_ERR_NOSYS;
-    return ((int (*)(u32 handle, uint64_t end))table[SNDL_E_FRAME_COMMIT])(handle, end);
 }
 
 int sndl_frame_close(u32 handle, u32 how)
@@ -241,4 +209,12 @@ int sndl_clock_submit(u32 handle, const unsigned char *pcm, u32 frames)
     const OS32ShlibHeader *header = (const OS32ShlibHeader *)SNDL_BASE;
     if (!table || header->nfunc <= SNDL_E_CLOCK_SUBMIT) return OS32_ERR_NOSYS;
     return ((int (*)(u32 handle, const unsigned char *pcm, u32 frames))table[SNDL_E_CLOCK_SUBMIT])(handle, pcm, frames);
+}
+
+int sndl_clock_room(u32 handle)
+{
+    const u32 *table = sndl_table(kapi);
+    const OS32ShlibHeader *header = (const OS32ShlibHeader *)SNDL_BASE;
+    if (!table || header->nfunc <= SNDL_E_CLOCK_ROOM) return OS32_ERR_NOSYS;
+    return ((int (*)(u32))table[SNDL_E_CLOCK_ROOM])(handle);
 }

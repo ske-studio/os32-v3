@@ -20,16 +20,14 @@ def verify(config):
         subprocess.run([cross, *cc[1:], "-nostartfiles", "-static", "-Wl,-e,_start",
                         fixture / "trace.c", "-o", exe], check=True)
         subprocess.run(["qemu-i386", exe], check=True)
-        for name in ("feed.c", "stalled.c"):
-            subprocess.run([*cc, fixture / name, "userland/lib/snd/mix.c", "-o", exe], check=True)
-            subprocess.run(["qemu-x86_64", exe], check=True)
+        subprocess.run([*cc, fixture / "feed.c", "userland/lib/snd/mix.c", "-o", exe], check=True)
+        subprocess.run(["qemu-x86_64", exe], check=True)
         subprocess.run([*cc, "-Isys/include", "-Isys/kern", fixture / "cadence.c",
                         "sys/dev/sound/cs4231/pcm_cs4231_math.c",
                         "userland/lib/snd/mix.c", "-o", exe], check=True)
         for channel in ("3", "1"):
-            for dos in ("1", "0"):
-                for divisor in ("3", "2"):
-                    subprocess.run(["qemu-x86_64", exe, channel, dos, divisor], check=True)
+            for divisor in ("3", "2"):
+                subprocess.run(["qemu-x86_64", exe, channel, divisor], check=True)
 
 
 if __name__ == "__main__":

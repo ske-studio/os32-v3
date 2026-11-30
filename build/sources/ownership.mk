@@ -256,10 +256,6 @@ OWN_PLACEMENT += sys/hal/input|共通実装
 OWN_FILE += sys/hal/input/input_work.c|共通実装|-
 OWN_FILE += sys/hal/input/input_work.h|共通実装|-
 OWN_PLACEMENT += sys/hal/net|共通実装
-OWN_FILE += sys/hal/sound/snd2_fmq.c|共通実装|-
-OWN_FILE += sys/hal/sound/snd2_fmq.h|共通実装|-
-OWN_FILE += sys/platform/pc98/legacy/v86_fm_timer.c|機種固有実装|pc98
-OWN_FILE += sys/platform/pc98/legacy/v86_fm_timer.h|機種固有実装|pc98
 OWN_FILE += sys/hal/sound/snd_wake_tick.c|デバイス固有実装|sound
 OWN_FILE += sys/hal/sound/snd_wake_tick.h|デバイス固有実装|sound
 OWN_PLACEMENT += sys/hal/time|共通実装
@@ -1299,7 +1295,7 @@ OWN_OPTIONAL += trident_boot_reserve|pc98
 # No-device fallback objects selected by the AV and GFX feature definitions.
 # CRT の上書き可能な既定実装
 OWN_STUB += sdk/crt/syscalls.c|powermac|_init|open|close|read|write|fstat
-OWN_STUB += sys/kern/v86/a0_weak.c|pc98|v86s_begin|v86s_run|v86s_fm_drain|v86s_end
+OWN_STUB += sys/kern/v86/a0_weak.c|pc98|v86s_begin|v86s_run|v86s_end
 OWN_STUB += sys/hal/gfx/v2/a0_weak.c|pc98|gfx2_adapters|gfx2_pal|gfx2_quar_owner|gfx2_surfs
 OWN_STUB += sys/dev/video/geforce/gf_v2_weak.c|pc98|gf_v2_inst
 OWN_CONTRACT += sys/include/gfx_hal.h|common

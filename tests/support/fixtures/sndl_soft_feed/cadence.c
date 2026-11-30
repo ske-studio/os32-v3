@@ -12,16 +12,16 @@ static short ring[4096][2], staging[8192][2];
 static Snd2Stream sink;
 static unsigned dma_frame, last_publish, max_gap, silent, sequence, channel;
 static unsigned clock_frame, next_tick_sample;
-static unsigned width, next_transfer, variable, max_wait, max_prime;
+static unsigned width, next_transfer, variable;
 static unsigned batch, turns, irq_phase, pi_phase, divisor;
 static unsigned short dma_count[4];
 /* External accounting in sample-clock frames, excluding pre-start priming. */
-static unsigned pos_cost, publish_cost, sync_cost, render_cost, slices;
+static unsigned pos_cost, publish_cost, sync_cost, render_cost;
 static void costs(void)
 {
-    printf("DMA#%u cost 1/%u: slices=%u resume=%u drain=%u position=%u "
+    printf("DMA#%u cost 1/%u: position=%u "
            "sync=%u render=%u publish=%u (44.1 kHz clock frames)\n",
-           channel, divisor, slices, slices * 88, slices * 60,
+           channel, divisor,
            pos_cost, sync_cost, render_cost, publish_cost);
 }
 
@@ -139,11 +139,11 @@ int fmv_render_part(FmVoice *v, uint32_t now, unsigned char *out,
     }
     return 0;
 }
-static int scenario(int dos, unsigned phase, unsigned pi_offset)
+static int scenario(unsigned phase, unsigned pi_offset)
 {
     dma_frame = last_publish = max_gap = silent = sequence = 0;
-    clock_frame = next_tick_sample = max_wait = max_prime = 0;
-    batch = turns = slices = 0;
+    clock_frame = next_tick_sample = 0;
+    batch = turns = 0;
     pos_cost = publish_cost = sync_cost = render_cost = 0;
     refs = 0;
     memset(ring, 0, sizeof ring);
@@ -159,30 +159,8 @@ static int scenario(int dos, unsigned phase, unsigned pi_offset)
     SND2_Fmt fmt = {.rate=44100, .bits=16, .channels=2, .enc=SND2_ENC_S16LE};
     slots[0].fm = (FmVoice *)&api;
     if (sndl_soft_pcm_acquire(&fmt) || sndl_pump()) return 5;
-    unsigned refill_start = clock_frame;
     while (dma_frame < 132300) {
-        if (dos) {
-            unsigned before = clock_frame;
-            int rc = sndl_prime_slice();
-            unsigned first_again = clock_frame;
-            while (rc == OS32_ERR_AGAIN && clock_frame - first_again < 44100 / 20) {
-                advance(44); /* yield until the next foreground opportunity */
-                rc = sndl_prime_slice();
-            }
-            if (rc) {
-                costs();
-                fprintf(stderr, "DOS refill deadline rc=%d\n", rc);
-                return 6;
-            }
-            if (clock_frame - before > max_prime) max_prime = clock_frame - before;
-            unsigned waited = clock_frame - refill_start;
-            if (waited > max_wait) max_wait = waited;
-            ++slices;
-            advance(88); /* resume low memory and re-enter DOS */
-            advance(441 - clock_frame % 441); /* next logical jiffy */
-            advance(60); /* restore and drain */
-            refill_start = clock_frame;
-        } else if (!(turns++ % 8)) {
+        if (!(turns++ % 8)) {
             advance(380); /* occasional foreground work between ordinary pumps */
         }
         if (sndl_pump()) return 7;
@@ -192,29 +170,21 @@ static int scenario(int dos, unsigned phase, unsigned pi_offset)
                 sink.underruns, silent, max_gap);
         return 1;
     }
-    /* Across three seconds, require a slice per three jiffies on average.
-     * Bound both prime alone and the complete drain-to-reentry refill. */
-    if (dos && (slices < 100 || max_wait > 4 * 441 || max_prime > 2 * 441)) {
-        fprintf(stderr, "DOS refill progress: slices=%u foreground=%u prime=%u\n",
-                slices, max_wait, max_prime);
-        return 1;
-    }
     return 0;
 }
 
 int main(int argc, char **argv)
 {
-    if (argc != 4) return 2;
+    if (argc != 3) return 2;
     channel = atoi(argv[1]);
-    int dos = atoi(argv[2]);
-    divisor = atoi(argv[3]);
-    unsigned longest_gap = 0, longest_wait = 0, longest_prime = 0, fewest_slices = ~0U, batches = 0;
+    divisor = atoi(argv[2]);
+    unsigned longest_gap = 0, batches = 0;
     for (width = 1; width <= 256; ++width) {
         for (variable = 0; variable <= 1; ++variable) {
             for (unsigned alignment = 0; alignment < 4; ++alignment) {
                 unsigned phase = (alignment & 1) ? 97 : 0;
                 unsigned pi_offset = (alignment & 2) ? 97 : 0;
-                if (scenario(dos, phase, pi_offset)) {
+                if (scenario(phase, pi_offset)) {
                     costs();
                     fprintf(stderr, "width=%u variable=%u phase=%u PI=%u\n",
                             width, variable, phase, pi_offset);
@@ -222,9 +192,6 @@ int main(int argc, char **argv)
                 }
                 if (width == 44 && !variable && !alignment) costs();
                 if (max_gap > longest_gap) longest_gap = max_gap;
-                if (max_prime > longest_prime) longest_prime = max_prime;
-                if (max_wait > longest_wait) longest_wait = max_wait;
-                if (slices < fewest_slices) fewest_slices = slices;
                 batches += batch;
             }
         }
@@ -233,9 +200,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "missing foreground batch\n");
         return 1;
     }
-    printf("DMA#%u %s cost 1/%u: 2048 cases, underruns=0 silent=0 gap=%.3f ms "
-           "foreground=%.3f ms prime=%.3f ms slices_min=%u batches=%u\n",
-           channel, dos ? "fmtone" : "soft", divisor, longest_gap/44.1,
-           longest_wait/44.1, longest_prime/44.1, fewest_slices, batches);
+    printf("DMA#%u cost 1/%u: 2048 cases, gap=%.3f ms batches=%u\n",
+           channel, divisor, longest_gap/44.1, batches);
     return 0;
 }

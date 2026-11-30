@@ -90,10 +90,6 @@ enum { G = 1, K = 2 };
 static unsigned char audio[4][2][1024];
 
 static unsigned char buffer[1024];
-unsigned char *sndl_frame_buffer(void) { return buffer; }
-void sndl_frame_buffered(u32 frames) {}
-int sndl_frame_space(u32 *frames, u32 *hz) { *frames = 256; *hz = 44100; return 0; }
-
 static void render_notes(struct player *p, unsigned parts)
 {
     const unsigned char *starts[] = {BD, SD, TOP, HH, TOM, RIM};
@@ -128,21 +124,24 @@ static void render_notes(struct player *p, unsigned parts)
     v->mem = frame_mem;
     const unsigned char *r = ref_rows;
     sndl_frame_owner = p->chip;
-    v->frame_rate = 44100;
+    v->stride = 1;
     for (unsigned tick = 0; tick <= 6145; ++tick) {
         /* Isolate the attack at each end of the reference. */
         unsigned frames = tick == 1 || tick == 6145 ? 256 : 1;
-        v->limit = v->first + frames;
         used = 0;
         for (; r+7 <= ref_rows_end && le32(r) == tick; r += 7) {
             int drum = !r[4] && r[5] >= 16 && r[5] <= 29;
             int pcm = r[4] && r[5] <= 16;
             if (((parts & G) && drum) || ((parts & K) && pcm)) {
-                SND2_RegW row = {r[4], r[5], r[6], 0};
-                check(sndl_frame_write(p->chip, &row, 1, v->first) == 1, "frame write");
+                check(sndl_sync_write(p->chip, 256u*r[4]+r[5], r[6]) >= 0, "sync write");
             }
         }
-        check(!sndl_frame_commit(p->chip, v->limit), "sampl1 render");
+        for (unsigned filled = 0; filled < frames;) {
+            u32 used_samples, produced;
+            check(sndl_clock_render(p->chip, buffer + 4*filled, frames - filled,
+                                    &used_samples, &produced) >= 0 && produced, "sampl1 render");
+            filled += produced;
+        }
         if (frames == 256) memcpy(audio[parts][tick != 1], buffer, sizeof buffer);
     }
     sndl_frame_owner = 0;

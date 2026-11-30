@@ -845,7 +845,7 @@
       "v86_selftest",
       "v86s_begin",
       "v86s_end",
-      "v86s_fm_drain",
+      "v86s_reserved_329",
       "v86s_run",
       "version",
       "vfs_devname",
@@ -1069,14 +1069,6 @@
       "param_count",
       "reserved"
     ],
-    "SND2_FmEv": [
-      "at_us",
-      "bank",
-      "kind",
-      "reg",
-      "seq",
-      "val"
-    ],
     "SND2_Fmt": [
       "bits",
       "channels",
@@ -1170,29 +1162,17 @@
     ],
     "V86_Exit": [
       "code",
-      "fifo_n",
-      "guest_us",
-      "nq",
       "port",
-      "q",
       "reason",
       "size",
-      "width"
-    ],
-    "V86_ReadQ": [
-      "bank",
-      "byte",
-      "kind",
-      "reg"
+      "value",
+      "write"
     ],
     "V86_RunIn": [
-      "reply",
+      "irq_edge",
       "reply_valid",
-      "rsv",
-      "shadow_seq",
       "size",
-      "slice_ms",
-      "snd_status"
+      "value"
     ],
     "struct GfxBackend": [
       "bb_base",

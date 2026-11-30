@@ -42,8 +42,6 @@ typedef struct {
 int sndl_open(const SND2_Fmt *fmt, u32 period, u32 lead);
 /* Nonblocking. Call at least once every 10 ms for the low-latency stream. */
 int sndl_pump(void);
-/* Check the running software stream before a 10 ms DOS slice. */
-int sndl_prime_slice(void);
 /* End or reset unbounded loops before DRAIN. A stopped nonempty queue
  * must be resumed or reset. BUSY leaves the stream open. */
 int sndl_close(u32 how);
@@ -60,27 +58,15 @@ int sndl_chip_open_rhythm(const SNDL_ChipReq *, u32 *, SNDL_ChipGot *,
 int sndl_chip_write(u32 handle, const SND2_RegW *w, u32 n, u32 at_us);
 int sndl_chip_read(u32 handle, u32 bank, u32 what, u32 reg);
 /* Legacy sessions write up to 256 KiB after a bank 1 status read has applied
- * setup writes and before acquiring a frame window. Upload mode is required
+ * setup writes. Upload mode is required
  * even for zero bytes. Success (0) consumes the data synchronously without
  * advancing time, submitting PCM or polling status. INVAL covers invalid
- * arguments, hardware handles and wrong mode. BUSY means queued writes or
- * legacy frame ownership. Sample-clock sessions upload after synchronous
+ * arguments, hardware handles and wrong mode. BUSY means queued writes. Sample-clock sessions upload after synchronous
  * setup writes and receive rising IRQ causes. An older table returns NOSYS. */
 int sndl_adpcm_write(u32 handle, const unsigned char *data, u32 count);
 int sndl_chip_close(u32 handle);
 
-/* Exclusive soft chip after synchronous preloads. Window publishes retained PCM
- * and returns [first,end) in output frames from song start and the rate in Hz.
- * Call at least every 10 ms. Equal ends mean
- * retry later. Write all ticks in order, retry positive short counts at the
- * first unsent register, then commit the exclusive end. A shorter last interval
- * includes the final silence event at end-1. Commit advances first and attempts
- * publication. On device error use ABORT. On success close with DRAIN. */
-int sndl_frame_window(u32 handle, uint64_t *first, uint64_t *end, u32 *hz);
-int sndl_frame_write(u32 handle, const SND2_RegW *w, u32 n, uint64_t frame);
-int sndl_frame_commit(u32 handle, uint64_t end);
-/* DRAIN may return AGAIN. Check Esc, yield and retry, or close with ABORT.
- * TIMEOUT reports an aborted drain after 100 ms without PCM progress. */
+/* DRAIN retires accepted PCM. ABORT stops the device and releases the chip. */
 int sndl_frame_close(u32 handle, u32 how);
 
 /* Select the sample clock on a fresh, exclusive SOFT chip. The rate is
@@ -94,6 +80,8 @@ int sndl_sync_read(u32 handle, u32 reg, u32 status, u32 *value);
  * first event sample. Even a discarded half-rate sample advances samples.
  * Returns the rising IRQ causes. Append at the current PCM buffer offset. */
 int sndl_clock_render(u32 handle, unsigned char *pcm, u32 room, u32 *samples, u32 *frames);
+/* Available output frames for an exclusive sample-clock chip. */
+int sndl_clock_room(u32 handle);
 /* Submit complete stereo frames. Retry the unaccepted suffix on short
  * writes. Zero means FULL. The first positive write starts the stream.
  * Use frame_close with DRAIN after submitting the final partial buffer,

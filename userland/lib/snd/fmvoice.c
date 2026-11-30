@@ -9,25 +9,14 @@ struct Event {
     uint32_t at;
     unsigned reg, value;
 };
-typedef struct {
-    uint32_t at;
-    unsigned short reg;
-    unsigned char value;
-} FrameEvent;
-
 struct FmVoice {
     _Alignas(OPNA_STATE_ALIGN) unsigned char state[OPNA_STATE_BYTES];
     unsigned char ram[OPNA_ADPCM_BYTES];
     unsigned char *wave[6];
     FmvMemory mem;
     Event *pending, *audio, *tail;
-    FrameEvent *rows;
-    unsigned row_count, row_capacity;
     uint32_t tm_us, previous, window_start;
-    uint64_t first, limit;
-    u32 frame_rate, next_space;
-    unsigned timer_rem;
-    int closing, external, started;
+    int external, started;
     unsigned stride, phase;
     int legacy_clock;
 };
@@ -93,7 +82,6 @@ void fmv_delete(FmVoice *v)
     if (!v) return;
     clear_events(v, &v->pending);
     clear_events(v, &v->audio);
-    if (v->rows) v->mem.release(v->rows);
     for (unsigned i=0; i<6; ++i)
         if (v->wave[i]) v->mem.release(v->wave[i]);
     v->mem.release(v);
@@ -136,7 +124,6 @@ void fmv_reset(FmVoice *v, uint32_t now)
     clear_events(v, &v->pending);
     clear_events(v, &v->audio);
     v->tail = 0;
-    v->row_count = 0;
     opna_reset(v->state);
     v->tm_us = now;
     v->started = 0;
@@ -319,100 +306,10 @@ int fmv_render(FmVoice *v, uint32_t now, unsigned char *out, uint32_t frames)
     return fmv_render_part(v, now, out, frames, 0, frames);
 }
 
-int sndl_frame_window(u32 handle, uint64_t *first, uint64_t *end, u32 *hz)
-{
-    FmVoice *v = sndl_frame_voice(handle);
-    if (!v || !first || !end || !hz || v->closing || v->stride) return INVAL;
-    if (!sndl_frame_owner && (v->audio || v->pending)) return OS32_ERR_BUSY;
-    int rc = sndl_frame_claim(handle);
-    if (rc) return rc;
-    /* Submission already measured this free space. The sole producer can
-     * reserve it on its next window; an empty estimate must poll again. */
-    if (v->next_space) {
-        v->limit = v->first + v->next_space;
-        v->next_space = 0;
-    }
-    if (v->limit == v->first) {
-        u32 space;
-        rc = sndl_frame_space(&space, &v->frame_rate);
-        if (rc) return rc;
-        v->limit = v->first + space;
-    }
-    *first = v->first;
-    *end = v->limit;
-    *hz = v->frame_rate;
-    return 0;
-}
-
-static int grow_rows(FmVoice *v)
-{
-    unsigned capacity = v->row_capacity ? v->row_capacity * 2 : 64;
-    if (capacity > UINT32_MAX / sizeof(FrameEvent)) return NOSPC;
-    FrameEvent *rows = v->mem.alloc(capacity * sizeof *rows);
-    if (!rows) return NOSPC;
-    if (v->rows) {
-        __builtin_memcpy(rows, v->rows, v->row_count * sizeof *rows);
-        v->mem.release(v->rows);
-    }
-    v->rows = rows;
-    v->row_capacity = capacity;
-    return 0;
-}
-
-int sndl_frame_write(u32 handle, const SND2_RegW *w, u32 n, uint64_t frame)
-{
-    FmVoice *v = sndl_frame_voice(handle);
-    if (!v || handle != sndl_frame_owner || v->stride || v->closing || n > 256 || (n && !w) ||
-        frame < v->first || frame >= v->limit) return INVAL;
-    unsigned offset = frame - v->first;
-    if (v->row_count && offset < v->rows[v->row_count-1].at) return INVAL;
-    for (unsigned i = 0; i < n; ++i) if (w[i].bank > 1) return INVAL;
-    for (unsigned i = 0; i < n; ++i) {
-        if (v->row_count == v->row_capacity && grow_rows(v))
-            return i ? (int)i : NOSPC;
-        v->rows[v->row_count++] = (FrameEvent){offset, 256*w[i].bank+w[i].reg, w[i].val};
-    }
-    return n;
-}
-
-int sndl_frame_commit(u32 handle, uint64_t end)
-{
-    FmVoice *v = sndl_frame_voice(handle);
-    if (!v || handle != sndl_frame_owner || v->stride || v->closing || end <= v->first || end > v->limit ||
-        (v->row_count && v->rows[v->row_count-1].at >= end-v->first)) return INVAL;
-    unsigned char *out = sndl_frame_buffer();
-    unsigned stride = v->frame_rate == 22050 ? 2 : 1;
-    unsigned row = 0;
-    unsigned frames = end - v->first;
-    for (unsigned i = 0; i < frames; ++i) {
-        while (row < v->row_count && v->rows[row].at == i) {
-            FrameEvent *e = &v->rows[row++];
-            opna_write(v->state, e->reg, e->value);
-        }
-        unsigned char discarded[4];
-        for (unsigned j = 0; j < stride; ++j) {
-            unsigned irq;
-            opna_render(v->state, j ? discarded : out + 4 * i, 1);
-            v->timer_rem += 1000000;
-            opna_count(v->state, v->timer_rem / 44100, &irq);
-            v->timer_rem %= 44100;
-        }
-    }
-    v->row_count = 0;
-    v->first = v->limit = end;
-    sndl_frame_buffered(frames);
-    u32 room, hz;
-    int rc = sndl_frame_space(&room, &hz);
-    if (!rc) v->next_space = room;
-    return rc;
-}
-
 int fmv_frame_stop(FmVoice *v, int abort)
 {
-    if (!abort && (v->audio || v->row_count)) return INVAL;
-    v->closing = 1;
+    if (!abort && v->audio) return INVAL;
     if (abort) {
-        v->row_count = 0;
         clear_events(v, &v->pending);
         clear_events(v, &v->audio);
         v->tail = 0;

@@ -30,7 +30,7 @@ int legacy_trap(void *native_frame)
 int legacy_call_dispatch(u32 slot, void *fn, struct kapi_arg_source *src, unsigned count,
                          u32 *result)
 {
-    if (slot >= KAPI_SLOT_V86S_BEGIN && slot <= KAPI_SLOT_V86S_FM_DRAIN) {
+    if (slot >= KAPI_SLOT_V86S_BEGIN && slot <= KAPI_SLOT_V86S_RUN) {
         struct kapi_values args;
         if (!arch_kapi_read_block(src, 0, count, &args)) return -1;
         int rc = kapi_v86s_check(slot, args.value);

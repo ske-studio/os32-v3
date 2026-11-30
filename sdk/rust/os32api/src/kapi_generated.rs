@@ -338,7 +338,7 @@ pub struct KernelAPI {
     /* idx 328 */ pub in2_wm_state: unsafe extern "C" fn(o: *mut crate::av::IN2_WmState) -> i32,
     /* idx 329 */ pub v86s_begin: unsafe extern "C" fn(b: *const crate::av::V86_Begin, sid: *mut u32) -> i32,
     /* idx 330 */ pub v86s_run: unsafe extern "C" fn(sid: u32, r#in: *const crate::av::V86_RunIn, ex: *mut crate::av::V86_Exit) -> i32,
-    /* idx 331 */ pub v86s_fm_drain: unsafe extern "C" fn(sid: u32, out: *mut crate::av::SND2_FmEv, max: u32, last_seq: *mut u32) -> i32,
+    /* idx 331 */ pub v86s_reserved_329: unsafe extern "C" fn() -> i32,
     /* idx 332 */ pub v86s_end: unsafe extern "C" fn(sid: u32) -> i32,
     /* idx 333 */ pub snd2_chip_caps: unsafe extern "C" fn(dev: u32, o: *mut crate::av::SND2_ChipCaps, size: u32) -> i32,
     /* idx 334 */ pub snd2_chip_open: unsafe extern "C" fn(dev: u32, h: *mut u32) -> i32,
@@ -365,7 +365,7 @@ pub struct KernelAPI {
 
 /* KernelAPI マジックナンバー */
 pub const KAPI_MAGIC: u32 = 0x4B415049;  /* "KAPI" */
-pub const KAPI_VERSION: u32 = 92;
+pub const KAPI_VERSION: u32 = 93;
 
 /* 関数表の容量とデータ欄の固定配置 (票 TASK_KAPI_DATA_FIELDS、v63) */
 pub const KAPI_FUNC_COUNT: u32 = 349;

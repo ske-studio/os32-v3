@@ -55,10 +55,7 @@ def compare_chip_trace():
 
 def verify(config):
     compare_chip_trace()
-    probe("feed", "userland/lib/snd/mix.c")
     probe("stub")
-    run("make", str(ARCHIVE.resolve()))
-    probe("opna", ARCHIVE)
 
 
 if __name__ == "__main__":

@@ -405,7 +405,7 @@ const u16 kapi_argsize[KAPI_FUNC_COUNT] = {
     4,  /* in2_wm_state */
     8,  /* v86s_begin */
     12,  /* v86s_run */
-    16,  /* v86s_fm_drain */
+    0,  /* v86s_reserved_329 */
     4,  /* v86s_end */
     12,  /* snd2_chip_caps */
     8,  /* snd2_chip_open */
@@ -759,7 +759,7 @@ const u16 kapi_argptr[KAPI_FUNC_COUNT] = {
     0x0000,  /* in2_wm_state */
     0x0000,  /* v86s_begin */
     0x0000,  /* v86s_run */
-    0x0000,  /* v86s_fm_drain */
+    0x0000,  /* v86s_reserved_329 */
     0x0000,  /* v86s_end */
     0x0000,  /* snd2_chip_caps */
     0x0000,  /* snd2_chip_open */
@@ -838,18 +838,6 @@ int kapi_v86s_check(u32 slot, const u32 *words)
         /* 入力の全範囲を B1 で検査 (USER/read)。 */
         if (!kapi_in_range((u32)in, KAPI_OUT_LEN(in, sizeof(V86_RunIn)))) {
             ring3_fault_kill();
-        }
-        break;
-    }
-    case 329: { /* v86s_fm_drain */
-        SND2_FmEv *out = (SND2_FmEv *)words[1];
-        u32 max = (u32)words[2];
-        u32 *last_seq = (u32 *)words[3];
-        if (max > 512) return OS32_ERR_INVAL;
-        /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
-        if (!ring3_user_ranges_writable((u32)out, kapi_out_mul(KAPI_OUT_LEN(out, max), 12u),
-                                        (u32)last_seq, KAPI_OUT_LEN(last_seq, sizeof(u32)))) {
-            ring3_fault_kill();   /* 戻らない */
         }
         break;
     }
@@ -3356,16 +3344,10 @@ int __cdecl wrap_v86s_run(u32 sid, const V86_RunIn *in, V86_Exit *ex)
     return v86s_run(sid, in, ex);
 }
 
-int __cdecl wrap_v86s_fm_drain(u32 sid, SND2_FmEv *out, u32 max, u32 *last_seq)
+int __cdecl wrap_v86s_reserved_329(void)
 {
     KAPI_HIT(329);
-    if (max > 512) return OS32_ERR_INVAL;
-    /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
-    if (!ring3_user_ranges_writable((u32)out, kapi_out_mul(KAPI_OUT_LEN(out, max), 12u),
-                                    (u32)last_seq, KAPI_OUT_LEN(last_seq, sizeof(u32)))) {
-        ring3_fault_kill();   /* 戻らない */
-    }
-    return v86s_fm_drain(sid, out, max, last_seq);
+    return OS32_ERR_NOSYS;
 }
 
 int __cdecl wrap_v86s_end(u32 sid)

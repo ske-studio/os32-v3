@@ -1,4 +1,4 @@
-# KernelAPI v92 仕様書
+# KernelAPI v93 仕様書
 
 外部プログラム (OS32X) がカーネル機能を利用するためのAPIテーブル仕様。
 
@@ -16,7 +16,7 @@
 | 最大プログラムサイズ | 仮想配置で決まる: image・BSS・libc の初期域は 0x80100000 から、exec_heap の予約起点 0x88000000 の手前まで (配置と検査は [09_exec.md](09_exec.md)「Ring3 の USER 写像」) |
 | プログラム専用ヒープ | exec_heap 0x88000000〜 (既定 64KB だけ map、`mem_map` で伸長) と libc の sbrk |
 | プログラム専用スタック | 0x90000000 の直下に可変量 (既定 256KiB、OS32X ヘッダの `stack_size`)、その下に guard 1 ページ |
-| 現在のバージョン | **92** |
+| 現在のバージョン | **93** |
 | 合計エントリ数 | **388** (ヘッダ 2 + 関数表の容量 384 (うち実装 349・予約 35) + データフィールド 2)。データ欄は **0x608 に固定** (§4-0) |
 
 ---
@@ -142,6 +142,7 @@ KAPI は append-only で版番号は単調増加。複数の計画が独立に�
 | v90 | **実装** | AV HAL の 39 口を slot 298〜336 に追加。関数表容量 384、使用 337、データ開始 0x608、ABI 世代 2。 |
 | v91 | **宣言追加** | 導入管理の install_begin / install_rescan / install_end (slot 337〜339)。 | B05 §5 |
 | v92 | **実装** | 鍵盤ポリシー・端末文脈・評価済み配送の `kbd_policy_*` 9 口 (slot 340〜348)。 | [入力 HAL 設計 §10](decisions/INPUT_HAL_DESIGN.md#10-a0z-追補案2026-11-28操作端末文脈の公開) |
+| v93 | **実装** | V86 のソフト FM を標本クロックに接続。v86s_run は一要素の同期 I/O と IRQ 立上りを受け渡す。旧 FM drain の slot 329 は予約。ABI 世代 3。 |
 | v88 | **実装 (段 6c の D2)** | slot の追加なし。`ext2_format` / `ext2_format_at` の `drv` に loop の `0x0600..0x0603` (`OS32_DRV_LOOP(slot)`) を足す。v87 の出荷版以前はこの範囲を拒否する | 本書 [ext2 の loop の drv](#ext2-loop-drv) |
 
 調停 (2026-09-06、同日改訂): GUI (K1〜W2) を先に実装するので **v42 = GUI、v43 = ネットワーク Host Services**
@@ -2256,7 +2257,7 @@ private import 表は `sys/kern/module/kdebug_imports.def` が正で、317 件
 | 0x520 | in2_wm_state | `int(IN2_WmState *o)` |
 | 0x524 | v86s_begin | `int(const V86_Begin *b, u32 *sid)` |
 | 0x528 | v86s_run | `int(u32 sid, const V86_RunIn *in, V86_Exit *ex)` |
-| 0x52C | v86s_fm_drain | `int(u32 sid, SND2_FmEv *out, u32 max, u32 *last_seq)` |
+| 0x52C | v86s_reserved_329 | `int(void)` |
 | 0x530 | v86s_end | `int(u32 sid)` |
 | 0x534 | snd2_chip_caps | `int(u32 dev, SND2_ChipCaps *o, u32 size)` |
 | 0x538 | snd2_chip_open | `int(u32 dev, u32 *h)` |

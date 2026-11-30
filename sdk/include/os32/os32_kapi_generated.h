@@ -334,7 +334,7 @@ typedef struct {
     int (__cdecl *in2_wm_state)(IN2_WmState *o);
     int (__cdecl *v86s_begin)(const V86_Begin *b, u32 *sid);
     int (__cdecl *v86s_run)(u32 sid, const V86_RunIn *in, V86_Exit *ex);
-    int (__cdecl *v86s_fm_drain)(u32 sid, SND2_FmEv *out, u32 max, u32 *last_seq);
+    int (__cdecl *v86s_reserved_329)(void);
     int (__cdecl *v86s_end)(u32 sid);
     int (__cdecl *snd2_chip_caps)(u32 dev, SND2_ChipCaps *o, u32 size);
     int (__cdecl *snd2_chip_open)(u32 dev, u32 *h);

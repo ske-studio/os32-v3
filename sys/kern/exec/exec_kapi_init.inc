@@ -327,7 +327,7 @@ extern int __cdecl wrap_in2_status(IN2_Status *o);
 extern int __cdecl wrap_in2_wm_state(IN2_WmState *o);
 extern int __cdecl wrap_v86s_begin(const V86_Begin *b, u32 *sid);
 extern int __cdecl wrap_v86s_run(u32 sid, const V86_RunIn *in, V86_Exit *ex);
-extern int __cdecl wrap_v86s_fm_drain(u32 sid, SND2_FmEv *out, u32 max, u32 *last_seq);
+extern int __cdecl wrap_v86s_reserved_329(void);
 extern int __cdecl wrap_v86s_end(u32 sid);
 extern int __cdecl wrap_snd2_chip_caps(u32 dev, SND2_ChipCaps *o, u32 size);
 extern int __cdecl wrap_snd2_chip_open(u32 dev, u32 *h);
@@ -349,7 +349,7 @@ extern int __cdecl wrap_kbd_policy_action_read(KbdPolicyAction *out, u32 max);
 extern int __cdecl wrap_kbd_policy_key_read(KbdPolicyKey *out, u32 max);
 
 kapi->magic = 0x4B415049UL;
-kapi->version = 92;
+kapi->version = 93;
 
     kapi->gfx_init = wrap_gfx_init;
     kapi->gfx_init_200 = wrap_gfx_init_200;
@@ -680,7 +680,7 @@ kapi->version = 92;
     kapi->in2_wm_state = wrap_in2_wm_state;
     kapi->v86s_begin = wrap_v86s_begin;
     kapi->v86s_run = wrap_v86s_run;
-    kapi->v86s_fm_drain = wrap_v86s_fm_drain;
+    kapi->v86s_reserved_329 = wrap_v86s_reserved_329;
     kapi->v86s_end = wrap_v86s_end;
     kapi->snd2_chip_caps = wrap_snd2_chip_caps;
     kapi->snd2_chip_open = wrap_snd2_chip_open;

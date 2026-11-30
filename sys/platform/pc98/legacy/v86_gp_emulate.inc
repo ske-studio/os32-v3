@@ -1,3 +1,53 @@
+static int v86_fm_byte(u32 *frame, const u8 *pc, unsigned len, u16 port)
+{
+    unsigned op = pc[len];
+    int string = op == 0x6c || op == 0x6e;
+    int writing = op == 0xee || op == 0x6e;
+    u32 mask = U16_MAX, address = 0;
+    unsigned repeat = 0;
+    u8 byte = frame[V86F_EAX];
+    if (string) {
+        u32 segment = frame[V86F_DS];
+        for (unsigned i = 0; i < len; ++i) {
+            switch (pc[i]) {
+            case 0x67: mask = ~0u; break;
+            case 0xf2: case 0xf3: repeat = 1; break;
+            case 0x26: segment = frame[V86F_ES]; break;
+            case 0x2e: segment = frame[V86F_CS]; break;
+            case 0x36: segment = frame[V86F_SS]; break;
+            case 0x3e: segment = frame[V86F_DS]; break;
+            case 0x64: segment = frame[V86F_FS]; break;
+            case 0x65: segment = frame[V86F_GS]; break;
+            }
+        }
+        if (repeat && !(frame[V86F_ECX] & mask)) {
+            v86_advance_ip(frame, len + 1);
+            return 0;
+        }
+        if (!writing) segment = frame[V86F_ES];
+        u32 offset = frame[writing ? V86F_ESI : V86F_EDI] & mask;
+        u32 base = (segment & U16_MAX) << X86_REAL_SEG_SHIFT;
+        if (offset >= V86_GUEST_MAP_END || (!writing && !v86_guest_range_ok(base + offset, 1)) ||
+            !v86_guest_read_ok(base + offset, 1)) {
+            v86_exit_reason = V86_EXIT_FAULT;
+            return 1;
+        }
+        address = base + offset;
+        if (writing) byte = *(const u8 *)address;
+    }
+    save_slice(frame, V86F_EIP);
+    slice_context->io_write = writing;
+    slice_context->io_value = writing ? byte : 0;
+    slice_context->io_port = port;
+    slice_context->io_length = len + 1;
+    slice_context->io_string = string;
+    slice_context->io_repeat = repeat;
+    slice_context->io_mask = mask;
+    slice_context->io_address = address;
+    v86_exit_reason = V86_EXIT_FM_IO;
+    return 1;
+}
+
 static int v86_gp_emulate(u32 *frame, const u8 *pc, u32 len, int opsize16)
 {
     u16 port;
@@ -7,7 +57,9 @@ static int v86_gp_emulate(u32 *frame, const u8 *pc, u32 len, int opsize16)
         unsigned op = pc[len];
         unsigned width = op == 0xed || op == 0xef || op == 0x6d || op == 0x6f
                          ? (opsize16 ? 2 : 4) : 1;
-        if (port + width > 0x188 && (width > 1 || (op >= 0x6c && op <= 0x6f))) {
+        if (port >= 0x188 && (op == 0xec || op == 0xee || op == 0x6c || op == 0x6e))
+            return v86_fm_byte(frame, pc, len, port);
+        if (port + width > 0x188 && width > 1) {
             v86_exit_reason = V86_EXIT_FAULT;
             return 1;
         }
@@ -28,19 +80,6 @@ static int v86_gp_emulate(u32 *frame, const u8 *pc, u32 len, int opsize16)
         return 0;
 
     case 0xEC:  /* IN AL, DX */
-        if (slice_context) {
-            u8 value;
-            int rc = v86_soft_in(port, &value);
-            if (rc < 0) {
-                v86_exit_reason = V86_EXIT_FAULT;
-                return 1;
-            }
-            if (rc) {
-                v86_set_al(frame, value);
-                v86_advance_ip(frame, len + 1);
-                return 0;
-            }
-        }
         port = (u16)(frame[V86F_EDX] & U16_MAX);
         v86_set_al(frame, v86_io_in(port, 1));
         v86_advance_ip(frame, len + 1);
@@ -67,22 +106,7 @@ static int v86_gp_emulate(u32 *frame, const u8 *pc, u32 len, int opsize16)
 
     case 0xEE:  /* OUT DX, AL */
         port = (u16)(frame[V86F_EDX] & U16_MAX);
-        if (slice_context) {
-            int rc = v86_soft_out(port, (u8)frame[V86F_EAX]);
-            if (rc < 0) {
-                if (rc == -1) {
-                    save_slice(frame, V86F_EIP);
-                    v86_exit_reason = V86_EXIT_FIFO;
-                } else {
-                    v86_exit_reason = rc == V86_SOFT_OVERLOAD ? V86_EXIT_TIMEOUT : V86_EXIT_FAULT;
-                }
-                return 1;
-            }
-            if (rc) {
-                v86_advance_ip(frame, len + 1);
-                return 0;
-            }
-        }
+
         v86_io_out(port, 1, frame[V86F_EAX] & U8_MAX);
         v86_advance_ip(frame, len + 1);
         return 0;

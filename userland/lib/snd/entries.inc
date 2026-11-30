@@ -16,10 +16,10 @@ SND_ENTRY sndl_chip_open
 SND_ENTRY sndl_chip_write
 SND_ENTRY sndl_chip_read
 SND_ENTRY sndl_chip_close
-SND_ENTRY sndl_prime_slice
-SND_ENTRY sndl_frame_window
-SND_ENTRY sndl_frame_write
-SND_ENTRY sndl_frame_commit
+SND_RESERVED sndl_reserved_18
+SND_RESERVED sndl_reserved_19
+SND_RESERVED sndl_reserved_20
+SND_RESERVED sndl_reserved_21
 SND_ENTRY sndl_frame_close
 SND_ENTRY sndl_chip_open_rhythm
 SND_ENTRY sndl_adpcm_write
@@ -28,3 +28,4 @@ SND_ENTRY sndl_sync_write
 SND_ENTRY sndl_sync_read
 SND_ENTRY sndl_clock_render
 SND_ENTRY sndl_clock_submit
+SND_ENTRY sndl_clock_room

@@ -165,6 +165,85 @@ static int boot_result(const char *stage, int rc)
     return rc;
 }
 
+enum { FM_FRAMES = 256 };
+
+struct boot_fm {
+    u8 pcm[FM_FRAMES * 4], index[2];
+    u32 filled, sent;
+};
+
+static int fm_io(struct boot_fm *fm, u32 chip, const V86_Exit *ex, u32 *value)
+{
+    unsigned bank = (ex->port >> 2) & 1;
+    unsigned reg = bank * 256 + fm->index[bank];
+    if (ex->port & 1) {
+        *value = 255;
+        return 0;
+    }
+    if (!ex->write) {
+        int edge = sndl_sync_read(chip, reg, !(ex->port & 2), value);
+        if (ex->port & 2) {
+            if (reg == 14) *value = 255; /* Joystick A disconnected. */
+            else if (reg >= 16 && reg != 0xff && reg != 0x108)
+                *value = fm->index[bank];
+        }
+        return edge;
+    }
+    if (!(ex->port & 2)) {
+        fm->index[bank] = ex->value;
+        if (!bank && ex->value >= 0x2d && ex->value <= 0x2f)
+            return sndl_sync_write(chip, ex->value, 0);
+        return 0;
+    }
+    if (reg >= 0x2d && reg <= 0x2f) return 0;
+    return sndl_sync_write(chip, reg, ex->value);
+}
+
+static int fm_supply(struct boot_fm *fm, u32 chip)
+{
+    /* Take one demand snapshot per turn, after publishing any retained suffix. */
+    int room = -1;
+    for (;;) {
+        if (fm->filled == FM_FRAMES) {
+            int n = sndl_clock_submit(chip, fm->pcm + 4 * fm->sent,
+                                      FM_FRAMES - fm->sent);
+            if (n <= 0) return n;
+            fm->sent += n;
+            if (fm->sent < FM_FRAMES) return 0;
+            fm->sent = fm->filled = 0;
+            if (room >= 0) room -= n;
+        }
+        if (room < 0) {
+            room = sndl_clock_room(chip);
+            if (room < 0) return room;
+        }
+        if (room <= (int)fm->filled) return 0;
+        u32 limit = room < FM_FRAMES ? (u32)room : FM_FRAMES;
+        u32 samples, frames;
+        int edge = sndl_clock_render(chip, fm->pcm + 4 * fm->filled,
+                                     limit - fm->filled, &samples, &frames);
+        if (edge < 0) return edge;
+        if (!samples || frames > limit - fm->filled) return OS32_ERR_IO;
+        fm->filled += frames;
+        if (edge) return edge;
+    }
+}
+
+/* After normal termination, silence fills the unused end of the last
+ * device buffer. Only its unaccepted suffix is retried. */
+static int fm_drain(struct boot_fm *fm, u32 chip)
+{
+    if (!fm->filled) return 0;
+    memset(fm->pcm + 4 * fm->filled, 0, 4 * (FM_FRAMES - fm->filled));
+    while (fm->sent < FM_FRAMES) {
+        int n = sndl_clock_submit(chip, fm->pcm + 4 * fm->sent, FM_FRAMES - fm->sent);
+        if (n < 0) return n;
+        fm->sent += n;
+        if (!n) api->sys_yield();
+    }
+    return 0;
+}
+
 static int run_guest(const char *path, const char *second, int *guest_reason)
 {
     V86_Begin b = {.size = sizeof b, .flags = V86S_FM_SOFT};
@@ -183,64 +262,34 @@ static int run_guest(const char *path, const char *second, int *guest_reason)
     if (!rc) rc = boot_result("sndl_chip_open", sndl_chip_open(&req, &chip, &got));
     int opened = !rc;
     if (opened && got.backend != SNDL_SOFT) rc = boot_result("soft backend", OS32_ERR_NOSYS);
-    if (!rc) rc = boot_result("sndl_pump", sndl_pump());
-    V86_RunIn in = {.size = sizeof in, .slice_ms = 10};
+    u32 rate;
+    if (!rc) rc = boot_result("sndl_clock_begin", sndl_clock_begin(chip, &rate));
+    int clocked = !rc;
+    struct boot_fm fm = {0};
+    V86_RunIn in = {.size = sizeof in};
     V86_Exit ex = {0};
-    u32 first_again = 0;
-    int retrying = 0;
     while (!rc) {
-        rc = sndl_prime_slice();
-        if (rc == OS32_ERR_AGAIN || (retrying && !rc)) {
-            int again = rc == OS32_ERR_AGAIN;
-            in.slice_ms = 0;
-            rc = boot_result("v86s_run", api->v86s_run(sid, &in, &ex));
-            in.slice_ms = 10;
-            if (rc) break;
-            if (ex.reason == V86S_END || ex.reason == V86S_FAULT) {
-                *guest_reason = ex.code;
-                break;
-            }
-            if (!retrying) first_again = ex.guest_us;
-            if (ex.guest_us - first_again >= 50000) {
-                rc = boot_result("sndl_prime_slice", OS32_ERR_TIMEOUT);
-                break;
-            }
-            retrying = again;
-            if (again) {
-                api->sys_yield();
-                continue;
-            }
+        rc = boot_result("v86s_run", api->v86s_run(sid, &in, &ex));
+        if (rc) break;
+        in.reply_valid = ex.reason == V86S_IO;
+        if (!in.reply_valid && ex.reason != V86S_SLICE) {
+            *guest_reason = ex.code;
+            break;
         }
-        if (boot_result("sndl_prime_slice", rc)) break;
-        rc = api->v86s_run(sid, &in, &ex);
-        if (boot_result("v86s_run", rc)) break;
-        if (ex.reason == V86S_END || ex.reason == V86S_FAULT) *guest_reason = ex.code;
-        SND2_FmEv ev[32];
-        int n;
-        do {
-            u32 seq;
-            n = api->v86s_fm_drain(sid, ev, 32, &seq);
-            if (n < 0) { rc = boot_result("v86s_fm_drain", n); break; }
-            for (int i = 0; i < n; ++i) {
-                SND2_RegW w = {ev[i].bank, ev[i].reg, ev[i].val, 0};
-                /* The VM owns timer A/B. Do not start the synth timers or CSM. */
-                if (!w.bank && w.reg == 0x27) w.val &= 0x40;
-                int accepted = sndl_chip_write(chip, &w, 1, ev[i].at_us);
-                if (accepted != 1) {
-                    rc = boot_result("sndl_chip_write", accepted < 0 ? accepted : OS32_ERR_IO);
-                    break;
-                }
-            }
-        } while (!rc && n == 32);
-        if (!rc) rc = boot_result("sndl_pump", sndl_pump());
-        if (ex.reason != V86S_SLICE && ex.reason != V86S_FIFO) break;
-    }
-    if (opened) {
-        int close_rc = sndl_chip_close(chip);
-        if (!rc) rc = boot_result("sndl_chip_close", close_rc);
+        int edge = in.reply_valid ? fm_io(&fm, chip, &ex, &in.value) : 0;
+        if (!edge) edge = fm_supply(&fm, chip);
+        if (edge < 0) rc = boot_result("FM sound", edge);
+        else in.irq_edge = edge;
     }
     int end_rc = api->v86s_end(sid);
     if (!rc) rc = boot_result("v86s_end", end_rc);
+    if (clocked) {
+        int normal = !rc && ex.reason == V86S_END && ex.code != 5; /* CTRL+STOP */
+        if (normal) rc = boot_result("sndl_clock_submit", fm_drain(&fm, chip));
+        u32 how = normal && !rc ? SND2_CLOSE_DRAIN : SND2_CLOSE_ABORT;
+        int closed = sndl_frame_close(chip, how);
+        if (!rc) rc = boot_result("sndl_frame_close", closed);
+    } else if (opened) sndl_chip_close(chip);
     return rc ? rc : boot_result("v86s_run exit", (int)ex.code);
 }
 
