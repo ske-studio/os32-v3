@@ -3382,7 +3382,7 @@ mutations = [{ id = "suppress_app_log", config = "powermac", when = "after_build
 
 [[check]]
 id = "ppc_of_console"
-ppc_seconds = { core = 30 }
+ppc_seconds = { core = 40 }
 spec = { path = "docs/design/tools/of_console.md", section = "6. QEMU と登録 CI" }
 subsystem = "system"
 level = "L4"

@@ -87,6 +87,11 @@ class Session:
     def receive(self):
         transport = self.transport
         while True:
+            # Block without the lock so expiring waiters and HTTP requests can run.
+            try:
+                transport.ready(.05)
+            except (OSError, ValueError):
+                pass
             with self.cv:
                 try:
                     if self.stopping:
@@ -94,8 +99,6 @@ class Session:
                         return
                     raw = transport.read()
                     if raw is None:
-                        # Give queued HTTP requests the lock between read polls.
-                        self.cv.wait(.001)
                         continue
                     if not raw:
                         self.disconnect()
@@ -115,7 +118,14 @@ class Session:
                         if match := self.prompt_end.search(self.tail):
                             self.prompts[seq] = match.end() - match.start()
                             if self.pending and "code" not in self.results[self.pending]:
-                                self.finish(200, completion="prompt")
+                                if self.active_deadline is not None and time.monotonic() >= self.active_deadline:
+                                    try:
+                                        self.log("timeout")
+                                    except OSError:
+                                        pass
+                                    self.finish(504, error="timeout")
+                                else:
+                                    self.finish(200, completion="prompt")
                             self.pending = None
                             self.state = "ready"
                         self.tail = self.tail[-1024:]

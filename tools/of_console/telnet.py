@@ -1,4 +1,5 @@
 """Incremental Telnet negotiation and NVT decoding."""
+import select
 import socket
 
 
@@ -12,10 +13,14 @@ class Telnet:
         self.options = {}
         self.cr = False
 
+    def ready(self, timeout):
+        """Wait outside the session lock until a read would not block."""
+        return bool(select.select([self.sock], [], [], timeout)[0])
+
     def read(self):
         try:
-            return self.sock.recv(4096)
-        except TimeoutError:
+            return self.sock.recv(4096, socket.MSG_DONTWAIT)
+        except (BlockingIOError, TimeoutError):
             return None
 
     def decode(self, raw):

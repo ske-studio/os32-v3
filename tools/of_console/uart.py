@@ -15,8 +15,13 @@ class Uart:
             os.close(self.rx)
             raise
 
+    def ready(self, timeout):
+        """Wait outside the session lock until a read would not block."""
+        return bool(select.select([self.rx], [], [], timeout)[0]) or (
+            self.process is not None and self.process.poll() is not None)
+
     def read(self):
-        if select.select([self.rx], [], [], .05)[0]:
+        if select.select([self.rx], [], [], 0)[0]:
             return os.read(self.rx, 4096)
         if self.process and self.process.poll() is not None:
             return b""

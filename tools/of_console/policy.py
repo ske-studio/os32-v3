@@ -41,7 +41,7 @@ def denied(line, allow, approval_ref):
             if word in ("call-method", "$call-method"):
                 if previous in (("string", "write"), ("string", "write-blocks")):
                     block_write = True
-                elif before_previous == ("string", "write-blocks") and previous[0] == "word":
+                elif before_previous in (("string", "write"), ("string", "write-blocks")) and previous[0] == "word":
                     block_write = True
         if kind == "word" and word == "write-blocks":
             block_write = True

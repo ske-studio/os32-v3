@@ -99,8 +99,11 @@ class Fake:
         self.partial = False
         self.sent = bytearray()
 
+    def ready(self, timeout):
+        return bool(select.select([self.sock.rx], [], [], timeout)[0])
+
     def read(self):
-        if select.select([self.sock.rx], [], [], .05)[0]:
+        if select.select([self.sock.rx], [], [], 0)[0]:
             return os.read(self.sock.rx, 1024)
         return None
 
@@ -420,9 +423,12 @@ def verify(config):
     for case in ("prompt", "eof", "tx"):
         ordering_test(directory, case)
     for line in (r"pwd \ setenv", '( setenv ) pwd', '." write-blocks"', 's" setenv"',
-                 '" write-blocks" type', '" write" ih call-method'):
+                 '" write-blocks" type'):
         assert not denied(line, [], ""), line
-    assert denied('" write" $call-method', [], "")
+    # 設計 of_console.md「PM が埋めた欠け」: the method string may precede the ihandle.
+    for line in ('" write" $call-method', '" write" ih $call-method', '" write" ih call-method',
+                 '" write-blocks" ih call-method'):
+        assert denied(line, [], ""), line
     uart_disconnect_test(directory)
     eof_test(directory)
     vm_test(directory)
