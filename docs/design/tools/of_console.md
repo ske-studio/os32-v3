@@ -202,3 +202,13 @@ os32pm への依頼文の骨子（PowerPC 担当 → 本線 PM → 同じスイ�
 - §4 の write の判定: インスタンスハンドルを装置に対応付けない。行の中に `write-blocks`、または `write` を `$call-method`・`call-method` で呼ぶ形が含まれれば、呼び先にかかわらず区分 block-write として扱う (allow に block-write と approval_ref が要る)。NIC への手入力の write はまれで、要る時は allow で通す。事故の防止には足りる。
 - §3 のプロンプトの根拠: QEMU mac99 の UART0 で観測した `\r\n0 > ` (応答の末尾) を初版の判定と fixture の根拠にする。判定は `\r?\n[0-9]+ > ` と ` ok\r?\n` の両方を受ける。G4 の生ログは、実機ノートへの最初の配置の時に道具のログとして採り、その後で G4 の fixture を足す (配置の依頼に書く)。
 - CLI の UART は方向別に FIFO を開き、最後の書き手が閉じた時に EOF を検知する。起動側が別に書き手を保持する場合は、全量送信済みの保留要求は期限に 504・sent:true を返す。
+
+## 8. ページャへの応答
+
+受信末尾の行が `More [<space>,<cr>,q] ?`（前後の空白・改行を許容）なら、
+`GET /api/status` は `state="pager"` と `pager=true` を返す。
+同じセッションの `POST /api/pager` は JSON の `session` と `key` を受け取る。
+`key` は `"q"`、`" "`、`"\r"` のいずれかで、他の値は 400。ページャ待ち以外は 409 で送信量はゼロ。
+受理時はその 1 バイトを送り、journal の tx に記録して waiting に戻る。
+次の More で再び pager、ok プロンプトで ready となる。プロンプト到着時に待機中の
+send_line は 200 で完了し、期限切れの要求は 504 を保持する。

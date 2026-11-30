@@ -3627,13 +3627,14 @@ sources = ["tools/of_console/server.py", "tools/of_console/session.py", "tools/o
 environment = "qemu-ppc"
 arch = { ppc = ["core"] }
 needs = []
-expect = "拒否は送信ゼロ、同じ要求は一度だけ。mac99 の OF で printenv と pwd の応答を分離し再接続する"
+expect = "拒否は送信ゼロ、同じ要求は一度だけ。ページャに1文字で応答し、期限後もプロンプトで復帰する。mac99 の OF で printenv と pwd の応答を分離し再接続する"
 limits = "偽後端と mac99 OpenBIOS UART0、全体60秒。G4 実機は別途確認"
 gates = ["push", "main"]
 mutations = [
  { id = "skip_nvram", config = "core", when = "after_build", replace = "tools/of_console/policy.py", old = "if word in NVRAM:", new = "if False:", fail = "missing nvram refusal" },
  { id = "empty_ref", config = "core", when = "after_build", replace = "tools/of_console/policy.py", old = "or not approval_ref.strip()", new = "or False", fail = "missing approval refusal" },
- { id = "early_ready", config = "core", when = "after_build", replace = "tools/of_console/session.py", old = 'self.prompt_end = re.compile(prompt + rb"\Z")', new = 'self.prompt_end = re.compile(rb"(?s).\Z")', fail = "early ready" }]
+ { id = "early_ready", config = "core", when = "after_build", replace = "tools/of_console/session.py", old = 'self.prompt_end = re.compile(prompt + rb"\Z")', new = 'self.prompt_end = re.compile(rb"(?s).\Z")', fail = "early ready" },
+ { id = "skip_pager", config = "core", when = "after_build", replace = "tools/of_console/session.py", old = "elif (match := PAGER_END.search(self.tail)) and (", new = "elif False and (", fail = "missing pager after timeout" }]
 
 [[check]]
 id = "install_replace"

@@ -15,7 +15,7 @@ class Handler(BaseHTTPRequestHandler):
     def handle_request(self):
         url = urlsplit(self.path)
         method = self.command
-        routes = ["status", "read", "log"] if method == "GET" else ["send_line", "wait_for", "reconnect"]
+        routes = ["status", "read", "log"] if method == "GET" else ["send_line", "wait_for", "reconnect", "pager"]
         try:
             if url.path not in ["/api/" + route for route in routes]:
                 code, body = 404, dict(error="unknown route")

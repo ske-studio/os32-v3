@@ -1,4 +1,4 @@
-# 期待の出所: docs/design/tools/of_console.md §0・§2・§3・§5・§6 と末尾の確定事項。
+# 期待の出所: docs/design/tools/of_console.md §0・§2・§3・§5・§6・§8 と末尾の確定事項。
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, closing
 import http.client
@@ -207,6 +207,64 @@ def fake_test(directory):
         session.stop()
         fake.peer.close()
         journal.file.close()
+
+
+def pager_test(directory):
+    fake = Fake()
+    with ExitStack() as stack:
+        stack.callback(fake.peer.close)
+        journal = Journal(directory / "pager.jsonl")
+        stack.callback(journal.file.close)
+        session = Session(lambda: fake, journal, "fake", "telnet")
+        stack.callback(session.stop)
+        client = Client(session, directory)
+        sid = session.generation
+        pool = stack.enter_context(ThreadPoolExecutor(1))
+
+        def reply(key):
+            return client.call("pager", session=sid, key=key)[0]
+
+        def output(data, match):
+            after = client.call("status")[1]["last_seq"]
+            fake.peer.sendall(data)
+            assert client.call("wait_for", session=sid, after=after, match=match)[0] == 200
+
+        prompt = b"\r\n ok\r\n"
+        more = "More [<space>,<cr>,q] ?"
+        output(prompt, {"prompt": True})
+        assert reply("q") == 409 and not fake.sent
+        for rid, timeout, keys in [("expired", 100, "q"), ("active", 5000, " \r")]:
+            job = pool.submit(client.call, "send_line", session=sid, id=rid,
+                              line="printenv boot-device", timeout_ms=timeout)
+            assert os.read(fake.peer.rx, 1024) == b"printenv boot-device\r"
+            for key in keys:
+                output(b"page\r\n  " + more[:5].encode(), {"text": more[:5]})
+                output(more[5:].encode() + b"  \r\n", {"text": more[5:]})
+                if rid == "expired":
+                    assert job.result()[0] == 504
+                assert client.call("status")[1]["pager"], "missing pager after timeout"
+                before = bytes(fake.sent)
+                assert reply("qq") == 400 and before == fake.sent
+                assert reply(key) == 200 and os.read(fake.peer.rx, 1024) == key.encode()
+                assert any(e["kind"] == "tx" and e["id"] == rid and e["text"] == key
+                           for e in journal.events)
+                before = bytes(fake.sent)
+                assert reply(key) == 409 and before == fake.sent
+            output(b"continued" + prompt, {"prompt": True})
+            assert client.call("status")[1]["state"] == "ready"
+            if rid == "active":
+                assert job.result()[0] == 200
+        # sol P2: the 1024-byte tail cut must not count as a line start.
+        job = pool.submit(client.call, "send_line", session=sid, id="cut",
+                          line="printenv boot-device", timeout_ms=5000)
+        assert os.read(fake.peer.rx, 1024) == b"printenv boot-device\r"
+        output(b"value" + b" " * 1024, {"text": "value"})
+        output(more.encode(), {"text": more})
+        before = bytes(fake.sent)
+        assert not client.call("status")[1]["pager"], "pager at a cut, not a line start"
+        assert reply("q") == 409 and before == fake.sent
+        output(prompt, {"prompt": True})
+        assert job.result()[0] == 200
 
 
 def refusal_test(directory):
@@ -420,6 +478,7 @@ def verify(config):
     telnet_test()
     refusal_test(directory)
     fake_test(directory)
+    pager_test(directory)
     for case in ("prompt", "eof", "tx"):
         ordering_test(directory, case)
     for line in (r"pwd \ setenv", '( setenv ) pwd', '." write-blocks"', 's" setenv"',
