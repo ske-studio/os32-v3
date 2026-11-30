@@ -19,8 +19,6 @@ static int nic_rx(void *frame, u32 cap, u32 *len)
     return nic_result(e82557_recv(frame, cap, len));
 }
 
-/* PC98_TICK_E82557 already services IRQ events and recovery before net_tick. */
-static void nic_poll(void) { }
 
 static u32 nic_credit(void)
 {
@@ -28,7 +26,7 @@ static u32 nic_credit(void)
 }
 
 static const struct NetNicOps nic_ops = {
-    nic_tx, nic_rx, e82557_get_mac, nic_poll, nic_credit
+    nic_tx, nic_rx, e82557_get_mac, 0, nic_credit
 };
 
 static int nic_acquire(const struct NetNicOps **out)

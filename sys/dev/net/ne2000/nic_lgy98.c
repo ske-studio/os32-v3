@@ -33,8 +33,6 @@ static int lgy_rx(void *frame, u32 cap, u32 *len)
 }
 
 static void lgy_mac(u8 *mac) { ne2k_get_mac(mac); }
-/* IRQ and the existing timer already service the device. */
-static void lgy_poll(void) { }
 static u32 lgy_credit(void)
 {
     u32 ring = ne2k_rx_ring_free_pages();
@@ -43,7 +41,7 @@ static u32 lgy_credit(void)
 }
 
 static const struct NetNicOps lgy_ops = {
-    lgy_tx, lgy_rx, lgy_mac, lgy_poll, lgy_credit
+    lgy_tx, lgy_rx, lgy_mac, 0, lgy_credit
 };
 
 static int lgy_acquire(const struct NetNicOps **out)
