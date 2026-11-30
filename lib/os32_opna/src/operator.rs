@@ -25,47 +25,18 @@ const MAX_DECAY: [i32; 64] = {
 // the sine and AM offsets are added. Fold negative final indices into a
 // second (silent) bank. Offsets never span a whole bank.
 const LOG_BANK: usize = LOG_TO_LINEAR.len();
-// Rotate the same two banks on i386. This leaves silence on both sides
-// of the audible entries, so the inner loop can pre-bias a table pointer.
-const MAX_SINE: u32 = {
-    let mut max = 0;
+static LINEAR: [i16; 2 * LOG_BANK] = {
+    assert!(LOG_BANK.is_power_of_two() && (1023 << 3) < LOG_BANK);
+    let mut max_sine = 0;
+    let mut max_am = 0;
     let mut i = 0;
     while i < SINE.len() {
-        if SINE[i] > max {
-            max = SINE[i];
+        if SINE[i] > max_sine {
+            max_sine = SINE[i];
         }
         i += 1;
     }
-    max
-};
-// Even the largest sine offset must stay in the silent prefix when
-// an attenuation below the table is clamped to the first address.
-const PREFIX: usize = if cfg!(target_arch = "x86") {
-    MAX_SINE as usize + 1
-} else {
-    0
-};
-#[cfg(target_arch = "x86")]
-const SILENT: usize = {
-    let mut end = LOG_BANK;
-    while end > 0 && LOG_TO_LINEAR[end - 1] == 0 {
-        end -= 1;
-    }
-    assert!(PREFIX + end + PREFIX < 2 * LOG_BANK);
-    end
-};
-#[cfg(target_arch = "x86")]
-pub(crate) fn wave_table(level: u32) -> *const i16 {
-    let offset = (level as i32).clamp(-(PREFIX as i32), SILENT as i32);
-    LINEAR
-        .as_ptr()
-        .wrapping_add((PREFIX as i32 + offset) as usize)
-}
-
-static LINEAR: [i16; 2 * LOG_BANK] = {
-    assert!(LOG_BANK.is_power_of_two() && (1023 << 3) < LOG_BANK);
-    let mut max_am = 0;
-    let mut i = 0;
+    i = 0;
     // Type N selects one of the first four AM sensitivity rows.
     while i < 4 * 256 {
         if FM_AM[i] > max_am {
@@ -73,13 +44,13 @@ static LINEAR: [i16; 2 * LOG_BANK] = {
         }
         i += 1;
     }
-    assert!(MAX_SINE + max_am < LOG_BANK as u32);
+    assert!(max_sine + max_am < LOG_BANK as u32);
     let mut result = [0; 2 * LOG_BANK];
     i = 0;
     while i < LOG_BANK {
         let value = LOG_TO_LINEAR[i];
         assert!(value >= i16::MIN as i32 && value <= i16::MAX as i32);
-        result[PREFIX + i] = value as i16;
+        result[i] = value as i16;
         i += 1;
     }
     result
@@ -121,8 +92,8 @@ pub(crate) struct Modulation {
 
 #[derive(Clone, Copy)]
 pub(crate) struct ToneStep {
-    pub(crate) delta: u32,
-    pub(crate) attenuation: u32,
+    delta: u32,
+    attenuation: u32,
 }
 
 impl Operator {
@@ -419,7 +390,7 @@ impl Operator {
             self.phase_delta
         };
         self.phase = self.phase.wrapping_add(delta);
-        LINEAR[(attenuation as usize).wrapping_add(PREFIX) & (LINEAR.len() - 1)] as i32
+        LINEAR[attenuation as usize & (LINEAR.len() - 1)] as i32
     }
     fn tone(&mut self, input: i32, step: Option<ToneStep>) -> i32 {
         self.out = self.sample(input, step);

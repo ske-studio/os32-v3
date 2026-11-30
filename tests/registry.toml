@@ -2990,22 +2990,6 @@ mutations = [
  { id = "native_pcm_output", config = "powermac", when = "after_build", replace = "userland/lib/snd/mix.c", old = "*bytes++ = (unsigned char)(value >> 8);", new = "*bytes++ = (unsigned char)value;", fail = "stereo s16le mismatch" }]
 
 [[check]]
-id = "sndl_fm_routes"
-spec = { path = "docs/decisions/sound/SYNTH_OPNA_DESIGN.md", section = "FM チャンネルの区間描画" }
-subsystem = "sound"
-level = "L1"
-sources = ["lib/os32_opna", "tests/support/fixtures/sndl_frames", "build/os32snd.mk", "sdk/rust/i386-os32-snd.json"]
-environment = "linux-x86-cross"
-arch = { x86 = ["pc98"] }
-needs = []
-expect = "全8配線・8段フィードバック・LFO有無・キーオフを通る区間のPCMが1標本ずつ進めたPCMと一致"
-limits = "qemu-i386上の合成。実機の再生時間は別途計測"
-gates = ["push", "main"]
-mutations = [
- { id = "wrong_c_input", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/x86/fm.rs", old = ".if \\alg == 1 || \\alg == 5", new = ".if \\alg == 1", fail = "FM route PCM mismatch" },
- { id = "miss_eg_boundary", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/x86/fm.rs", old = "op.step_envelope(clock);", new = "let _ = clock;", fail = "FM route PCM mismatch" }]
-
-[[check]]
 id = "sndl_frames"
 spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "sndl への出口と時刻" }
 subsystem = "sound"

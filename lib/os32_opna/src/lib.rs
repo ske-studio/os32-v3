@@ -3,9 +3,6 @@
 
 pub mod adpcm;
 pub mod channel;
-#[cfg(target_arch = "x86")]
-#[path = "x86/fm.rs"]
-mod fm_x86;
 pub mod operator;
 pub mod psg;
 mod registers;
