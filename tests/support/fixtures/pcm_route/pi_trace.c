@@ -12,8 +12,31 @@ static void interrupt_at(u32 hw)
     regs[PCM_I_ALTSTAT] = PCM_ALT_PI;
     unsigned flags = irq_save();
     require(pcm_irq(expected_irq, 0) == IRQ_HANDLED, "playback IRQ");
+    require(!(regs[PCM_I_ALTSTAT] & PCM_ALT_PI), "playback PI still latched");
     irq_restore(flags);
     require(!(v86_pic_state(1) & 0xff00), "physical PI set guest IRR");
+}
+
+/* Interrupt the foreground range check after staging space was reserved. */
+static void restart_during_write(const void *buf, u32 bytes)
+{
+    Snd2Stream *s = &snd2_device(0)->stream;
+    u32 epoch = s->epoch;
+    tick_count += 100;
+    regs[PCM_I_ERRSTAT] = PCM_ERR_DRS;
+    interrupt_at(0);
+    require(s->stop_pending, "ambiguous position must stop DMA");
+    unsigned flags = irq_save();
+    pcm_tick();
+    require(s->stop_pending && s->epoch == epoch, "DRS pending without PI");
+    regs[PCM_I_ERRSTAT] = 0;
+    fail_next_setup = 1;
+    pcm_tick();
+    require(!s->stop_pending && s->restart_pending, "failed restart must retry");
+    pcm_tick();
+    require(!s->restart_pending && s->epoch == epoch + 1 &&
+            (regs[PCM_I_IFACE] & PCM_IFACE_PEN), "tick restart without PI");
+    irq_restore(flags);
 }
 
 int main(void)
@@ -72,5 +95,20 @@ int main(void)
             "late single period accepted");
     interrupt_at(10*256 + 128);
     require(snd2_device(0)->stream.seg_n[11] == 256, "PI left staged period silent");
+    Snd2Stream *s = &snd2_device(0)->stream;
+    interrupt_at(15*256);
+    unsigned played = s->played;
+    unsigned written = s->written;
+    require(snd2_stream_write(id, samples, sizeof samples) == sizeof samples,
+            "wrap burst accepted");
+    interrupt_at(2*256);
+    require(s->last_hw == 2*256 && s->played == played + 2*256 &&
+            s->written == written + 1024, "coalesced PI across ring end");
+    written = s->written;
+    require(snd2_write_checked(id, samples, 256*PCM_FRAME_BYTES, restart_during_write)
+            == 256*PCM_FRAME_BYTES && s->written == written + 256 &&
+            s->copied == written, "publish across restart epoch");
+    interrupt_at(256);
+    require(s->copied == s->written, "new epoch staged data");
     return 0;
 }
