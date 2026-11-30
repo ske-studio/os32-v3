@@ -118,10 +118,13 @@ sources = ["tests/infra/ci.py", "tests/support/impact.py", "tools/ownership_imag
 environment = "python-yaml"
 arch = { host = ["local"] }
 needs = []
-expect = "変更ファイルが入る宣言済みの像と仕様文書を読む検査を選び、独立した失敗の後も全件を集計し、欠落と禁じた再利用を拒む"
+expect = "変更ファイルが入る宣言済みの像と仕様文書を読む検査を選び、PowerPC の束を全件時の重みで決め、独立した失敗の後も全件を集計し、欠落と禁じた再利用を拒む"
 limits = "ローカルの実行器・集計器まで"
 gates = ["push", "main"]
 mutations = [{ id = "allow_linked_root", config = "local", replace = "tests/infra/ci.py", old = "if destination.is_symlink():", new = "if destination.is_symlink() and destination.parent != output:", fail = "accepted linked component evidence", when = "after_build" },
+             { id = "light_first", config = "local", replace = "tests/infra/ci.py", old = "-item[0], item[1]", new = "item[0], item[1]", fail = "PPC weight order", when = "after_build" },
+             { id = "share_unmeasured", config = "local", replace = "tests/infra/ci.py", old = "seconds = row.get(\"ppc_seconds\", {}).get(config)", new = "seconds = row.get(\"ppc_seconds\", {}).get(config, 1)", fail = "unmeasured PPC isolation", when = "after_build" },
+             { id = "repack_filtered", config = "local", replace = "tests/infra/ci.py", old = "bundles = ppc_bundles(rows)", new = "rows = [r for r in rows if not args.check or r[\"id\"] == args.check]\n    bundles = ppc_bundles(rows)", fail = "filtered PPC placement", when = "after_build" },
              { id = "allow_linked_row", config = "local", replace = "tests/infra/ci.py", old = "if destination.is_symlink():", new = "if destination.is_symlink() and component != name:", fail = "accepted linked component evidence/first", when = "after_build" },
              { id = "omit_evidence_upload", config = "local", replace = ".github/workflows/restructure-check-bundle.yml", old = "/results/evidence/", new = "/results/absent/", fail = "failure evidence upload missing", when = "after_build" },
              { id = "omit_net_image", config = "local", replace = "tests/support/impact.py", old = "row[\"environment\"].startswith(\"qemu-ppc\")", new = "row[\"environment\"] == \"qemu-ppc\"", fail = "net fixture image selection", when = "after_build" },
@@ -2847,7 +2850,7 @@ mutations = [
 
 [[check]]
 id = "ext2_format_shell"
-ppc_seconds = { powermac = 460 }
+ppc_seconds = { powermac = 507 }
 spec = { path = "docs/decisions/fs/EXT2_MEDIUM_RESOLVE_DESIGN.md", section = "4. §8 シェル受入と境界" }
 subsystem = "system"
 level = "L4"
@@ -2866,7 +2869,7 @@ mutations = [
 
 [[check]]
 id = "ext2_format_shell_more"
-ppc_seconds = { powermac = 435 }
+ppc_seconds = { powermac = 479 }
 spec = { path = "docs/decisions/fs/EXT2_MEDIUM_RESOLVE_DESIGN.md", section = "4. §8 シェル受入と境界" }
 subsystem = "system"
 level = "L4"
@@ -3166,7 +3169,7 @@ mutations = [
  { id = "copied_tag_cr", config = "powermac", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = '.chain(*b"\r\n")', new = '.chain(*b"\n")', fail = "exit status 7" },
  { id = "tagged_bank", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "diag, &zero, bank)", new = "diag, &zero, NULL)", fail = "exit status 4" },
  { id = "cli_voice_zero", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "size >= 0 && zero", new = "size >= 0 && 0", fail = "exit status 3" },
- { id = "mub_missing_pcm", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "if (fd < 0) return MUCOM_INVALID;", new = "if (fd < 0) return pcm_offset;", fail = "exit status 15" },
+ { id = "mub_missing_pcm", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "write(2, \"\\n\", 1);\n            return MUCOM_INVALID;", new = "write(2, \"\\n\", 1);\n            return pcm_offset;", fail = "exit status 15" },
  { id = "mub_section_endian", config = "powermac", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "put16(p, (uint16_t)v);", new = "put16(p, (uint16_t)(v >> 16));", fail = "exit status 11" },
  { id = "mub_jump_clock", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "song.jump_count = part.total_ticks;", new = "song.jump_count = 0;", fail = "exit status 11" },
  { id = "compile_info_layout", config = "powermac", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "pub jump_count: u16,\n    pub jump_line: u16,", new = "pub jump_line: u16,\n    pub jump_count: u16,", fail = "compile info layout mismatch" },
@@ -3344,7 +3347,7 @@ mutations = [
 
 [[check]]
 id = "b04_boot_lifetime"
-ppc_seconds = { powermac = 180, link-sh = 69 }
+ppc_seconds = { powermac = 204, link-sh = 60 }
 spec = { path = "docs/decisions/ppc/PPC_ALIGN_B04_DESIGN.md", section = "3A　起動と寿命（追加の起動台本、段2と同時に検証）" }
 subsystem = "system"
 level = "L4"
@@ -3358,7 +3361,7 @@ gates = ["push", "main"]
 mutations = [
  { id = "direct_lan_before_usb", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        pm_usb_boot(info->tb_hz);", new = "        pm_lan_poll(ppc_read_tb64());\n        pm_usb_boot(info->tb_hz);", fail = "direct LAN poll at initialized" },
  { id = "poll_before_usb", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        pm_usb_boot(info->tb_hz);", new = "        pm_usb_poll();\n        pm_usb_boot(info->tb_hz);", fail = "USB poll before initialization complete" },
- { id = "usb_before_host", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        (void)pm_hostfs_boot(info->tb_hz);\n        pm_usb_boot(info->tb_hz);", new = "        pm_usb_boot(info->tb_hz);\n        (void)pm_hostfs_boot(info->tb_hz);", fail = "host and USB initialization order" },
+ { id = "usb_before_host", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        (void)pm_hostfs_boot(info->tb_hz);\n#if OS32_FEATURE_IDE\n        if (pm_root_unit == -1) pm_ide_boot();\n#endif\n        pm_loop_boot();\n        kernel_mount_children(vfs_devname(\"/\"));\n        (void)pm_console_text_start();\n#if KBOOT_SH\n        /* Before pm_usb_boot (mouse_init): the default must precede the cursor. */\n        u32 fb_w, fb_h;\n        pm_console_text_size(&fb_w, &fb_h);\n        if (fb_w && fb_h)\n            pointer_set_default_bounds(fb_w > 32768 ? 32767 : fb_w - 1,\n                                       fb_h > 32768 ? 32767 : fb_h - 1);\n        pm_usb_boot(info->tb_hz);", new = "#if OS32_FEATURE_IDE\n        if (pm_root_unit == -1) pm_ide_boot();\n#endif\n        pm_loop_boot();\n        kernel_mount_children(vfs_devname(\"/\"));\n        (void)pm_console_text_start();\n#if KBOOT_SH\n        /* Before pm_usb_boot (mouse_init): the default must precede the cursor. */\n        u32 fb_w, fb_h;\n        pm_console_text_size(&fb_w, &fb_h);\n        if (fb_w && fb_h)\n            pointer_set_default_bounds(fb_w > 32768 ? 32767 : fb_w - 1,\n                                       fb_h > 32768 ? 32767 : fb_h - 1);\n        pm_usb_boot(info->tb_hz);\n        (void)pm_hostfs_boot(info->tb_hz);", fail = "host and USB initialization order" },
  { id = "late_registration", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "work_rc = idle_work_register(pm_link_service_once);", new = "\n#define pm_usb_boot(hz) do { pm_usb_boot(hz); work_rc = idle_work_register(pm_link_service_once); } while (0)", fail = "missing early registration" },
  { id = "late_lan", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "if (lan_started) pm_link_enable_lan();", new = "\n#define pm_link_enable_usb() do { if (lan_started) pm_link_enable_lan(); pm_link_enable_usb(); } while (0)", fail = "late LAN ownership" },
  { id = "ignore_full", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "if (!work_rc && dev->gmac_ready", new = "if (dev->gmac_ready", fail = "unexpected LAN start" },
@@ -3367,7 +3370,7 @@ mutations = [
 
 [[check]]
 id = "b04_boot_peer"
-ppc_seconds = { powermac = 84 }
+ppc_seconds = { powermac = 143 }
 spec = { path = "docs/decisions/ppc/PPC_ALIGN_B04_DESIGN.md", section = "3A　起動と寿命（追加の起動台本、段2と同時に検証）" }
 subsystem = "system"
 level = "L4"
@@ -3379,3 +3382,164 @@ expect = "同じ VM の rshell reboot 前後の異なる boot ID でシェル待
 limits = "7450 隔離 UDP と operator TCP、起動ごと150秒"
 gates = ["push", "main"]
 mutations = [{ id = "suppress_app_log", config = "powermac", when = "after_build", replace = "sys/platform/powermac/link_log.c", old = "host_alive_snapshot(&alive);", new = "extern volatile int exec_nest_level; if (exec_nest_level > 1) return; host_alive_snapshot(&alive);", fail = "missing app LOG" }]
+
+[[check]]
+id = "ppc_fd_media"
+ppc_seconds = { powermac = 33 }
+spec = { path = "docs/decisions/ppc/PPC_FD_BOOT_DESIGN.md", section = "6. サイズと起動受入" }
+subsystem = "infra"
+level = "L1"
+sources = ["make:iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "build/ppc-fd-root.json", "userland/shell/rshell.c", "assets/ppc-fd-netcd.cfg", "assets/ppc-fd-system.cfg"]
+environment = "linux-ppc-cross"
+arch = { ppc = ["powermac"] }
+needs = []
+expect = "配信ローダ全長・常駐量、CD と配信 ELF の一致、最小 root と常駐依存を確認"
+limits = "OF の実行、rshell と再起動は後段の起動試験で観測"
+gates = ["push", "main"]
+mutations = [
+    { id = "loader_tail_padding", config = "powermac", when = "after_build", replace = "build/ppc-install-boot.mk", old = "cp $< $@.tmp", new = "cp $< $@.tmp && truncate -s 131073 $@.tmp", fail = "loader exceeds 128 KiB delivery budget" },
+    { id = "missing_rshell_poll", config = "powermac", when = "after_build", replace = "userland/shell/rshell.c", old = "g_api->host_notice_read && rsh_lan_poll() == RSH_LAN_EXIT", new = "0", fail = "missing resident rshell link" }]
+
+[[check]]
+id = "ppc_of_loader"
+ppc_seconds = { core = 129 }
+spec = { path = "docs/design/platform/powermac/root_pair.md", section = "OF ローダからの引渡し" }
+subsystem = "system"
+level = "L3"
+sources = ["sys/platform/powermac/of_loader.c", "sys/platform/powermac/of_loader_elf.c", "sys/platform/powermac/of_loader_entry.S", "tests/support/fixtures/of_loader/client.c", "tests/support/fixtures/of_loader/client.ld", "tests/support/fixtures/of_loader/cd_entry.c", "tests/support/fixtures/of_loader/cd.ld", "build/ppc-install-boot.mk", "sys/platform/powermac/ofw.c", "sys/arch/ppc/ofw_note.S", "sys/kern/kstring.c", "sys/kern/kstring_c.c"]
+environment = "qemu-ppc"
+arch = { ppc = ["core"] }
+needs = []
+expect = "CD の同一ディレクトリと HDD の区画を選び、合成 ELF の配置、BSS、引渡しを照合し、短読・失敗時に確保地図と handle 数が戻る"
+limits = "mac99 CD の第2像入口と短読後の OF prompt を観測。キャッシュは命令の存在を検査。実機とリセットは別の受入"
+gates = ["push", "main"]
+mutations = [
+    { id = "loader_header_entry", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_elf.c", old = "(!root && p.offset < eh.phoff + eh.phnum * sizeof(*ph))", new = "0", fail = "header entry LOAD" },
+    { id = "loader_duplicate_va", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_elf.c", old = "(seen & (1u << root)) || ", new = "0 || ", fail = "duplicate LOAD address" },
+    { id = "loader_return_frame", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_entry.S", old = "    lwz 12,24(1)\n    mtlr 12\n    lwz 1,0(1)", new = "    nop", fail = "OF prompt missing" },
+    { id = "loader_overlap", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_elf.c", old = "if (!hdd && low->offset", new = "if (0 && low->offset", fail = "overlapping LOADs" },
+    { id = "loader_mem_wrap", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_elf.c", old = "p.memsz > (root ?", new = "0 && p.memsz > (root ?", fail = "oversized memsz" },
+    { id = "loader_short_root", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_elf.c", old = "p->filesz)) return \"short LOAD\"", new = "p->filesz) && !i) return \"short LOAD\"", fail = "truncated root" },
+    { id = "loader_claim_leak", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader.c", old = "release_image(&im);", new = "if (im.claimed != 1) release_image(&im);", fail = "second claim cleanup" },
+    { id = "loader_dirty_bss", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_elf.c", old = "0, p->memsz - p->filesz);", new = "0, 0);", fail = "CD image or BSS" },
+    { id = "loader_unpublished", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader.c", old = "publish(&im);", new = "(void)im;", fail = "missing cache publication" },
+    { id = "loader_no_handoff", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader.c", old = "*handoff = h;", new = "(void)h;", fail = "HDD handoff" },
+]
+
+[[check]]
+id = "ppc_netcd"
+ppc_seconds = { link-sh = 182 }
+spec = { path = "docs/design/drivers/block/netcd.md", section = "起動の手順と設定" }
+subsystem = "system"
+level = "L4"
+sources = ["make:all", "make:iso", "tests/support/media.py", "tests/system/ext2_format_shell.py", "tests/support/ppc_fixture.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tools/host_agent.py", "tools/host_image.py", "tools/host_sfs_link.py", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/hostfs_boot.c", "sys/platform/powermac/ide_boot.c", "sys/platform/powermac/root_boot.c"]
+environment = "qemu-ppc"
+arch = { ppc = ["link-sh"] }
+needs = []
+expect = "SFS と仮想 CD の登録結果に応じて物理 CD を cd0 または cd1 で読み、ホスト不在の mount 失敗後にシェルへ戻る"
+limits = "mac99 TCG、物理 CD と異なる ISO を持つローカル UDP peer"
+gates = ["push", "main"]
+mutations = [
+ { id = "double_start", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "(void)pm_hostfs_boot(info->tb_hz);", new = "(void)pm_hostfs_boot(info->tb_hz); (void)pm_hostfs_boot(info->tb_hz);", fail = "unexpected SFS start result" },
+ { id = "atapi_first", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        (void)pm_hostfs_boot(info->tb_hz);\n#if OS32_FEATURE_IDE\n        if (pm_root_unit == -1) pm_ide_boot();\n#endif", new = "#if OS32_FEATURE_IDE\n        if (pm_root_unit == -1) pm_ide_boot();\n#endif\n        (void)pm_hostfs_boot(info->tb_hz);", fail = "missing physical medium" }]
+
+[[check]]
+id = "ppc_netcd_host"
+ppc_seconds = { link-sh = 63 }
+spec = { path = "docs/design/drivers/block/netcd.md", section = "起動の手順と設定" }
+subsystem = "system"
+level = "L4"
+sources = ["userland/shell/rshell_lan.c", "tests/system/ppc_netcd.py", "tools/host_agent_config.py", "make:all", "make:iso", "tests/support/media.py", "tests/system/ext2_format_shell.py", "tests/support/ppc_fixture.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tools/host_agent.py", "tools/host_image.py", "tools/host_sfs_link.py", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/hostfs_boot.c", "sys/platform/powermac/ide_boot.c"]
+environment = "qemu-ppc"
+arch = { ppc = ["link-sh"] }
+needs = []
+expect = "SFS と仮想 CD の登録結果に応じて物理 CD を cd0 または cd1 で読み、接続後に cd0 を mount してホストの内容を読む"
+limits = "mac99 TCG、物理 CD と異なる ISO を持つローカル UDP peer"
+gates = ["push", "main"]
+mutations = [
+ { id = "missing_iso_root_guard", config = "link-sh", when = "after_build", replace = "tools/host_agent.py", old = "if args.iso and not args.file_root:", new = "if False:", fail = "--iso requires --file-root" },
+ { id = "missing_config_iso", config = "link-sh", when = "after_build", replace = "tools/host_agent.py", old = 'args.iso = config.get("iso", args.iso)', new = "pass", fail = "configured ISO missing at startup" },
+ { id = "old_iso", config = "link-sh", when = "after_build", replace = "tools/host_sfs_link.py", old = '{"install": iso}', new = '{"install": "build/out/netcd/boot.iso"}', fail = "wrong mounted medium" }]
+
+[[check]]
+id = "ppc_fd_boot"
+ppc_seconds = { powermac = 285 }
+spec = { path = "docs/decisions/ppc/PPC_FD_BOOT_DESIGN.md", section = "6. サイズと起動受入" }
+subsystem = "system"
+level = "L4"
+sources = ["make:iso", "build/targets/ppc-powermac.mk", "sys/platform/powermac/of_loader.c", "sys/platform/powermac/of_loader_elf.c", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/ver_backend.c", "userland/shell/cmd_sys.c", "tests/support/ppc_vm.py", "tests/support/ppc_peer.py", "tests/system/ppc_product_rshell.py", "tests/infra/ppc_fd_media.py", "sdk/gen_kapi.py", "sdk/kapi_target_ppc.py", "sys/kern/ime/fep_module.c"]
+environment = "qemu-ppc-net"
+arch = { ppc = ["powermac"] }
+needs = []
+expect = "両 CPU の CD ローダ・KBOOT 地図・ROOT・FD サービス表示・host CD 内容一致、reboot 後の firmware・ローダ・新 READY・ver、前景キー入力 ver とプロンプト復帰"
+limits = "mac99 TCG、各 CPU 210 秒、実機の OF 網起動は対象外"
+gates = ["push", "main"]
+mutations = [
+ { id = "foreground_nosys", config = "powermac", when = "after_build", replace = "sys/kern/ime/fep_module.c", old = "return public_api()->trygetkey();", new = "return OS32_HOOK_IME ? public_api()->trygetkey() : OS32_ERR_NOSYS;", fail = "foreground ver did not return to prompt" },
+ { id = "direct_cd", config = "powermac", when = "after_build", replace = "tests/system/ppc_fd_boot.py", old = 'BOOT_FILE = "LOADER.ELF"', new = 'BOOT_FILE = "PPCKERN.ELF"', fail = "missing CD loader to KBOOT ROOT" },
+ { id = "no_reset", config = "powermac", when = "after_build", replace = "userland/shell/cmd_sys.c", old = "    g_api->sys_reboot();", new = "    /* acknowledge without resetting */", fail = "missing firmware restart" },
+ { id = "short_claim", config = "powermac", when = "after_build", replace = "sys/platform/powermac/of_loader_elf.c", old = "cell a[4] = {p->va, p->memsz, 0}", new = "cell a[4] = {p->va, p->memsz - 1, 0}", fail = "claim length differs from LOAD" }]
+
+[[check]]
+id = "ppc_of_console"
+ppc_seconds = { core = 40 }
+spec = { path = "docs/design/tools/of_console.md", section = "6. QEMU と登録 CI" }
+subsystem = "system"
+level = "L4"
+sources = ["tools/of_console/server.py", "tools/of_console/session.py", "tools/of_console/journal.py", "tools/of_console/policy.py", "tools/of_console/telnet.py", "tools/of_console/uart.py", "tests/support/ppc_vm.py"]
+environment = "qemu-ppc"
+arch = { ppc = ["core"] }
+needs = []
+expect = "拒否は送信ゼロ、同じ要求は一度だけ。mac99 の OF で printenv と pwd の応答を分離し再接続する"
+limits = "偽後端と mac99 OpenBIOS UART0、全体60秒。G4 実機は別途確認"
+gates = ["push", "main"]
+mutations = [
+ { id = "skip_nvram", config = "core", when = "after_build", replace = "tools/of_console/policy.py", old = "if word in NVRAM:", new = "if False:", fail = "missing nvram refusal" },
+ { id = "empty_ref", config = "core", when = "after_build", replace = "tools/of_console/policy.py", old = "or not approval_ref.strip()", new = "or False", fail = "missing approval refusal" },
+ { id = "early_ready", config = "core", when = "after_build", replace = "tools/of_console/session.py", old = 'self.prompt_end = re.compile(prompt + rb"\Z")', new = 'self.prompt_end = re.compile(rb"(?s).\Z")', fail = "early ready" }]
+
+[[check]]
+id = "mucom88_player"
+spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "sndl への出口と時刻" }
+subsystem = "sound"
+level = "L1"
+sources = ["lib/mucom88", "userland/cmds/mucom", "tests/support/fixtures/mucom88", "sdk/include/os32", "rust-toolchain.toml", "userland/deploy.yaml", "build/packages.yaml", "tools/mucom_rhythm.py", "userland/lib/snd"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "直接指定のリズム、HW 固定時の能力不足、取得能力と sampl3 の MUC と MUB の発音フレームと列が参照に一致し、帰属、子の終了種別、HW 時計の下位桁一周、SOFT の空き 0・短い書込み、有限曲の消音・commit・DRAIN と I/O 失敗後の ABORT を確認する"
+limits = "ホストの sndl 代役。PC-98 の実音と親の同期起動はゲスト受入"
+gates = ["push", "main"]
+mutations = [
+ { id = "ignore_acquired_loss", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "!got.lost_flags &&", new = "1 &&", fail = "acquired capabilities" },
+ { id = "short_pcm_end", config = "pc98", when = "after_build", replace = "lib/mucom88/src/ffi.rs", old = "start.checked_add(length >> 2)", new = "start.checked_add(length >> 2).map(|v| v.wrapping_sub(1))", fail = "sampl1 rhythm and PCM rows" },
+ { id = "long_pcm_end", config = "pc98", when = "after_build", replace = "lib/mucom88/src/ffi.rs", old = "start.checked_add(length >> 2)", new = "start.checked_add(length >> 2).map(|v| v.wrapping_add(1))", fail = "sampl1 rhythm and PCM rows" },
+ { id = "swap_rhythm_files", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = 'RHYTHM_DIR "BD.WAV", RHYTHM_DIR "SD.WAV"', new = 'RHYTHM_DIR "SD.WAV", RHYTHM_DIR "BD.WAV"', fail = "rhythm channel order" },
+ { id = "ignore_missing_wav", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "missing rhythm sample: %s", new = "missing file: %s", fail = "rhythm file diagnostic" },
+ { id = "ignore_invalid_wav", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "invalid rhythm WAV: %s", new = "invalid file: %s", fail = "rhythm file diagnostic" },
+ { id = "omit_sample_credit", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "if (sample && composer) printf", new = "if (0) printf", fail = "Esc or sample credit" },
+ { id = "omit_player_file", config = "pc98", when = "after_build", replace = "userland/deploy.yaml", old = "guest: /bin/mucomplay.bin", new = "guest: /bin/other.bin", fail = "PC-98 package contents" },
+ { id = "lose_child_status", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "kind == EXEC_KIND_EXITED) return code;", new = "kind == EXEC_KIND_EXITED) return 0;", fail = "child result or path" },
+ { id = "tempo_before_reload", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "case 0x26: p->tempo = r.value; break;", new = "case 0x26: p->tempo = r.value; p->period = 1152 * (256 - r.value); break;", fail = "Timer B reload order" },
+ { id = "omit_timer_remainder", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "p->remainder = scaled % 7987200;", new = "p->remainder = 0;", fail = "sample register frames" }]
+
+[[check]]
+id = "mucom88_pcm"
+spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "ADPCM とリズムの成立条件" }
+subsystem = "sound"
+level = "L1"
+sources = ["userland/cmds/mucom", "userland/lib/snd", "lib/os32_opna", "lib/mucom88", "sdk/include/os32", "tests/support/fixtures/mucom88"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "全 256 KiB の転送とモード解除、先頭・末尾の G/K 単独と混合 PCM の差、後半 WAV と PCM open 失敗時の解放を確認する"
+limits = "qemu-i386 の単独音源、実機での発音はゲスト受入"
+gates = ["push", "main"]
+mutations = [
+ { id = "mute_mixed_g", config = "pc98", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "            opna_write(v->state, e->reg, e->value);", new = "            if (e->reg != 0x10) opna_write(v->state, e->reg, e->value);", fail = "sampl1 mixed G missing" },
+ { id = "mute_mixed_k", config = "pc98", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "            opna_write(v->state, e->reg, e->value);", new = "            if (e->reg != 0x100 || !(e->value & 128)) opna_write(v->state, e->reg, e->value);", fail = "sampl1 mixed K missing" },
+ { id = "leave_upload_active", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "int stop = upload_chunk(p, setup, 1);", new = "int stop = 0;", fail = "upload mode still active" },
+ { id = "leak_partial_wave", config = "pc98", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "if (v->wave[i])", new = "if (i && v->wave[i])", fail = "late WAV failure leaked" },
+ { id = "leak_after_pcm_failure", config = "pc98", when = "after_build", replace = "userland/lib/snd/chip.c", old = "fmv_delete(slot->fm);", new = "(void)slot->fm;", fail = "PCM open failure leaked" },
+ { id = "omit_upload_status", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "do status = sndl_chip_read(p->chip, 1, 1, 0);", new = "do status = 0;", fail = "missing upload status" },
+ { id = "wrong_upload_mode", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "{1,0,0x60,0}", new = "{1,0,0x20,0}", fail = "ADPCM RAM differs" }]

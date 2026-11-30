@@ -48,6 +48,9 @@ PPC_SYSTEM_CFG ?=
 # Acceptance builds use a private resident binary (including source mutants).
 KB_ROOT_FEP := $(if $(KB_EXEC),$(KB_OUT)/fep/fep.mod)
 KB_ROOT_TEMPLATE := $(ROOT_MANIFEST)
+ifeq ($(KB_ROOT_TEMPLATE),build/ppc-fd-root.json)
+ROOT_DEPS += assets/ppc-fd-netcd.cfg
+endif
 ifneq ($(filter-out build/out/ppc-user/link-sh,$(KB_SH_OUT))$(KB_ROOT_DIAG)$(KB_ROOT_FEP)$(KB_INSTALLERS)$(PPC_SYSTEM_CFG),)
 override ROOT_MANIFEST := $(KB_OUT)/root-manifest.json
 $(ROOT_MANIFEST): $(KB_ROOT_TEMPLATE) $(PPC_SYSTEM_CFG) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_ROOT_DIAG) $(KB_ROOT_FEP) $(KB_OUT)/root-shell.config build/targets/ppc-powermac.mk
@@ -116,6 +119,10 @@ KB_FLAGS := $(if $(filter 1,$(FEATURE_KDEBUG)),-DUSB_STAT_DIAG) -DPM_KDEBUG -DPM
  -Werror=implicit-function-declaration -ffunction-sections -fdata-sections \
  -D__cdecl= -D__KERNEL_BUILD__ $(HOOK_DEFS) -DOS32_FEATURE_IDE=$(FEATURE_IDE) -DOS32_FEATURE_LOOP=$(FEATURE_LOOP) -DOS32_FEATURE_USERSHELL=$(FEATURE_USERSHELL) -DKBOOT_NEGATIVE=$(NEGATIVE) $(KB_C_LEGACY) -MMD -MP $(KB_INC)
 
+ifeq ($(FEATURE_USB),1)
+$(KB_OUT)/sys/hal/input/legacy_ring.o $(KB_OUT)/sys/hal/input/legacy_keymap.o: private KB_TU_FLAGS += -DINPUT_COOKED_MODS=1
+endif
+
 ifeq ($(FEATURE_SQLITE),1)
 include build/sqlite-gen.mk
 # Keep one dependency-tracked body for each compiler/flag configuration.
@@ -132,7 +139,6 @@ KB_EXTRA += $(KB_GROUP).o
 KB_SQLITE_AUDIT := --sqlite-group $(KB_GROUP).o --sqlite-inputs $(KB_HARD)
 KB_SQLITE_INC := -Ilib/sqlite3 -Ilib/softfloat
 KB_KEEP_SQLITE := -Wl,--undefined=sqlite_module_init
-$(KB_OUT)/sys/hal/input/legacy_ring.o $(KB_OUT)/sys/hal/input/legacy_keymap.o: private KB_TU_FLAGS += -DINPUT_COOKED_MODS=1
 $(KB_OUT)/sys/kern/fep_boot.o $(KB_OUT)/sys/kern/sqlite_engine.o $(KB_OUT)/sys/kern/sqlite_outer.o $(KB_OUT)/sys/kern/sqlite_static.o $(KB_OUT)/sys/kapi/kapi_db.o: $(SQLITE_GENERATED)
 $(KB_OUT)/sys/kern/sqlite_static.o: private KB_TU_FLAGS += -Ilib/sqlite3
 $(KB_OUT)/sys/kern/sqlite_outer.o: private KB_TU_FLAGS += -Ilib/sqlite3 -DOS32_SQLITE_STATIC
@@ -407,4 +413,20 @@ kb-user:
 	$(MAKE) ARCH=ppc PLATFORM=powermac IMAGE=$(IMAGE) PPC_USER_OUT=$(KB_SH_OUT) $(ROOT_BINS) $(KB_ROOT_SHELL) $(KB_INSTALLERS)
 
 $(ROOT_BINS) $(KB_ROOT_SHELL) $(KB_INSTALLERS): kb-user
+endif
+
+ifeq ($(IMAGE),powermac)
+ifeq ($(PPC_FD_PROFILE),1)
+$(KB_OUT)/sys/platform/powermac/ver_backend.o $(KB_OUT)/sys/platform/powermac/ppc_kernel.o: private KB_TU_FLAGS += -DPPC_FD_PROFILE=1
+endif
+PPC_FD_OUT ?= $(KB_OUT)-fd
+.PHONY: fd-media
+fd-media:
+	$(MAKE) IMAGE=powermac KB_OUT=$(PPC_FD_OUT) KB_SH_OUT=$(PPC_FD_OUT)/user \
+	  PPC_FD_PROFILE=1 FEATURE_SQLITE=0 FEATURE_FEP=0 FEATURE_KDEBUG=0 KB_ROOT_FEP= \
+	  ROOT_MANIFEST=build/ppc-fd-root.json PPC_SYSTEM_CFG=assets/ppc-fd-system.cfg \
+	  kernel $(PPC_FD_OUT)/fd.iso
+
+$(KB_OUT)/fd.iso: $(KB_ELF) $(KB_OUT)/LOADER.ELF tools/ppc/boot_media.py
+	python3 -B tools/ppc/boot_media.py $(KB_ELF) $@ $(KB_OUT)/LOADER.ELF
 endif

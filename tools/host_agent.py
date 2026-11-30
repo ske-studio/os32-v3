@@ -379,7 +379,7 @@ class HostAgent:
     def __init__(self, mac, state_dir=None, agent_gen=None, quiet=False,
                  rng=None, sess_start=0, allow_net=True, file_root=None,
                  spool_dir=None, print_dir=None, clip="none", printer=False,
-                 lines_per_page=DEFAULT_LINES_PER_PAGE, peer=None, allow_write=()):
+                 lines_per_page=DEFAULT_LINES_PER_PAGE, peer=None, allow_write=(), iso=None):
         self.mac = mac
         self.configured_peer = peer
         self.quiet = quiet
@@ -393,6 +393,7 @@ class HostAgent:
         self.sessions = SessCounter(state_dir, sess_start)
         self.allow_net = allow_net
         self.file_root = file_root
+        self.iso = iso
         self.allow_write = allow_write
         self.sfs_link = None
         self._sfs_generation = None
@@ -1050,8 +1051,10 @@ class HostAgent:
     def _sfs_backend(self):
         # Link rid/session changes must not erase the SFS sid/seq replay cache.
         if self.sfs_link is None or self._sfs_generation != self.host_generation:
+            if self.sfs_link is not None:
+                self.sfs_link.adapter.image.close_session(self.sfs_link.server.sid)
             self.sfs_link = SfsLink(self.file_root, allow_write=self.allow_write,
-                                    peer=self.configured_peer)
+                                    peer=self.configured_peer, iso=self.iso)
             self._sfs_generation = self.host_generation
         return self.sfs_link
 
@@ -1590,6 +1593,7 @@ def main():
     ap.add_argument("--pcap", metavar="FILE")
     ap.add_argument("--quiet", action="store_true")
     ap.add_argument("--offline", action="store_true", help="実 HTTP を出さない (常に 502)")
+    ap.add_argument("--iso", metavar="FILE", help="仮想 CD の install イメージ (--file-root または設定の root が必要)")
     ap.add_argument("--file-root", metavar="DIR", help="GET /file/ の許可ルート")
     ap.add_argument("--once", action="store_true", help="exit after the peer disconnects")
     # ---- N2: PRINT / CLIP ----
@@ -1613,10 +1617,13 @@ def main():
             config = load_config(args.config)
             args.listen = config["frame-endpoint"]
             args.file_root = config["root"]
+            args.iso = config.get("iso", args.iso)
             host, port = config["operator-endpoint"].rsplit(":", 1)
             operator_addr = (host, int(port))
         except (OSError, ValueError) as exc:
             ap.error(str(exc))
+    if args.iso and not args.file_root:
+        ap.error("--iso requires --file-root or a configured root")
     if args.operator_port is not None:
         if not 0 <= args.operator_port <= 65535:
             ap.error("--operator-port must be between 0 and 65535")
@@ -1629,7 +1636,7 @@ def main():
         os.makedirs(args.state_dir, exist_ok=True)
     agent = HostAgent(parse_mac(args.mac), state_dir=args.state_dir,
                       agent_gen=args.agent_gen, quiet=args.quiet,
-                      allow_net=not args.offline, file_root=args.file_root,
+                      allow_net=not args.offline, file_root=args.file_root, iso=args.iso,
                       spool_dir=args.spool_dir, print_dir=args.print_dir,
                       clip=args.clip, printer=args.printer,
                       lines_per_page=args.lines_per_page,

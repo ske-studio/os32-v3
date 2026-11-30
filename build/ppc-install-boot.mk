@@ -43,3 +43,8 @@ $(HD_PACKAGES) &: $(HD_MEDIA_FILES) tools/ppc/install_packages.py tools/mkpkg.py
 $(BOOT_ISO): $(HD_PACKAGES) $(HD_MEDIA_FILES)
 HD_MEDIA_ARGS := $(HD_MEDIA_FILES) $(HD_PACKAGES)
 -include $(HD_OBJECTS:.o=.d) $(HD_LOADER:.o=.d) $(HD_DIR)/kernel.ld.d
+
+# Publish the unpatched HFS template under its distribution name.
+$(KB_OUT)/LOADER.ELF: $(HD_DIR)/LOADER.ELF build/ppc-install-boot.mk
+	cp $< $@.tmp
+	mv $@.tmp $@

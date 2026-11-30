@@ -123,7 +123,9 @@ int netcd_read(Device *dev, u32 lba, int count, void *buf)
     u8 *dst = buf;
     while (count) {
         /* BREAD's ensure may otherwise roll sid at the sequence boundary.
-         * Check before each chunk so no old handle is sent after rollover. */
+         * Check before each chunk so no old handle is sent after rollover.
+         * Each round trip gets its own deadline, like one NFS RPC timeout. */
+        deadline = client->io->now(client->ctx) + NETCD_DEADLINE_TICKS;
         rc = netcd_check(dev, client, deadline);
         if (rc) return rc;
         /* BOPEN itself can be the request crossing the sequence limit. */

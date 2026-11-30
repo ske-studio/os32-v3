@@ -25,11 +25,11 @@ _LOCAL_MAC = b'\x02\x00\x00\x00\x00\x00'
 
 
 class SfsLink:
-    def __init__(self, root, allow_write=(), peer=None):
+    def __init__(self, root, allow_write=(), peer=None, iso=None):
         self.fs = sfs.HostFS(root, allow_write=allow_write)
         self.server = sfs.Server(self.fs, max_payload=sfs.LAN_MAX_PAYLOAD)
         self.adapter = lanfs_host.LanServer(_LOCAL_MAC, self.server, peer=peer,
-                                             image=ImageStore({}))
+                                             image=ImageStore({"install": iso} if iso else {}))
 
     def call(self, frame, source):
         if len(source) != 6:

@@ -192,7 +192,8 @@ class Guest:
                 self.record("unavailable", f"{name}: {exc}")
 
 
-def guest_args(iso, cpu, directory, devices, interactive=False, allow_reboot=False):
+def guest_args(iso, cpu, directory, devices, interactive=False, allow_reboot=False,
+               machine="mac99", boot_file="PPCKERN.ELF"):
     serial = directory / "boot-serial.log"
     uart = ["-serial", f"file:{serial}"]
     event = "escc_mem_writeb_data"
@@ -200,20 +201,21 @@ def guest_args(iso, cpu, directory, devices, interactive=False, allow_reboot=Fal
         uart = ["-chardev", f"pipe,id=uart,path={directory}/uart,logfile={serial}",
                 "-serial", "chardev:uart"]
         event = "escc_mem_readb_data"
-    return ["qemu-system-ppc", "-M", "mac99", "-cpu", cpu, "-m", "128M",
+    return ["qemu-system-ppc", "-M", machine, "-cpu", cpu, "-m", "128M",
             "-accel", "tcg", "-cdrom", str(iso), "-boot", "d", "-prom-env",
-            r"boot-device=cd:,\PPCKERN.ELF", "-g", "800x600x8", "-display", "none",
+            rf"boot-device=cd:,\{boot_file}", "-g", "800x600x8", "-display", "none",
             *uart, "-serial", f"file:{directory}/serial1.log",
             "-trace", f"enable={event},file={directory}/uart.trace",
             *devices, "-monitor", "none", "-qmp", "stdio", *([] if allow_reboot else ["-no-reboot"])]
 
 
 @contextmanager
-def guest(iso, cpu, directory, *, devices, deadline, stderr=None, interactive=False, allow_reboot=False):
+def guest(iso, cpu, directory, *, devices, deadline, stderr=None, interactive=False, allow_reboot=False,
+               machine="mac99", boot_file="PPCKERN.ELF"):
     directory.mkdir(parents=True, exist_ok=True)
     serial = directory / "boot-serial.log"
     serial.touch()
-    args = guest_args(iso, cpu, directory, devices, interactive, allow_reboot)
+    args = guest_args(iso, cpu, directory, devices, interactive, allow_reboot, machine, boot_file)
     with ExitStack() as stack:
         if interactive:
             ends = []
@@ -246,3 +248,31 @@ def guest(iso, cpu, directory, *, devices, deadline, stderr=None, interactive=Fa
                 process.kill()
                 process.wait()
             vm.drain()
+
+
+@contextmanager
+def of_guest(directory):
+    """Start OpenBIOS at its UART0 prompt with QMP on dedicated stdio."""
+    directory.mkdir(parents=True, exist_ok=True)
+    with ExitStack() as stack:
+        for suffix in ("in", "out"):
+            fifo = directory / f"uart.{suffix}"
+            os.mkfifo(fifo, mode=0o600)
+            stack.callback(fifo.unlink)
+            stack.callback(os.close, os.open(fifo, os.O_RDWR | os.O_NONBLOCK))
+        args = ["qemu-system-ppc", "-M", "mac99", "-nographic", "-prom-env",
+                "auto-boot?=false", "-monitor", "none", "-serial",
+                f"pipe:{directory}/uart", "-qmp", "stdio"]
+        err = stack.enter_context((directory / "qemu.stderr").open("wb"))
+        process = stack.enter_context(subprocess.Popen(
+            args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err))
+        try:
+            yield process
+        finally:
+            process.terminate()
+            try:
+                process.wait(timeout=1)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+            (directory / "qemu.exit").write_text(str(process.returncode))

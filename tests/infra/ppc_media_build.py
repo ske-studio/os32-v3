@@ -47,6 +47,10 @@ def verify(config):
     ppc_verify(config)
     legacy = ["KBOOT_LINK=0", "KBOOT_SH=0", "KBOOT_SHELL=1"]
     if config == "powermac":
+        folder = ppc_output(config)
+        direct = subprocess.check_output(["isoinfo", "-i", folder / "boot.iso", "-x", "/PPCKERN.ELF;1"])
+        if direct != (folder / "PPCKERN.ELF").read_bytes():
+            raise Failure("product CD direct kernel mismatch")
         cases = [([], config, config), (PPC[config][0], config, config)]
         for name in ("sh", "shell", "link-sh"):
             cases.append(([f"IMAGE=kboot-{name}"], "kboot-link-sh", "link-sh"))

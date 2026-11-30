@@ -18,21 +18,23 @@ from ppc_lan_host import UDP
 
 
 @contextmanager
-def network(usb_device="usb-kbd,id=kbd"):
+def network(usb_device="usb-kbd,id=kbd", *, icount=True):
     io = UDP("127.0.0.1:0,127.0.0.1:0")
     try:
         port = io.sock.getsockname()[1]
         yield io, ["-nic", "none", "-device", "sungem,netdev=lan,mac=52:54:00:12:34:56",
                    "-netdev", f"socket,id=lan,udp=127.0.0.1:{port},localaddr=127.0.0.1:0",
-                   "-usb", "-device", usb_device, "-icount", "shift=auto"]
+                   "-usb", "-device", usb_device, *(["-icount", "shift=auto"] if icount else [])]
     finally:
         io.sock.close()
 
 
 class Peer:
-    def __init__(self, vm, root):
+    def __init__(self, vm, root, iso=None, allow_write=()):
         self.vm = vm
         self.root = root
+        self.iso = iso
+        self.allow_write = allow_write
         self.io = vm.network
         self.socket = None
         self.events = []
@@ -57,7 +59,8 @@ class Peer:
         self.gates.clear()
         self.next_call = None
         agent = HostAgent(bytes.fromhex("02005e000001"), state_dir=str(self.vm.directory),
-                          quiet=True, allow_net=False, file_root=str(self.root))
+                          quiet=True, allow_net=False, file_root=str(self.root), iso=self.iso,
+                          allow_write=self.allow_write)
         self.agent = agent
         self.operator = agent.operator
         self.socket = OperatorSocket(("127.0.0.1", 0), self.operator, lambda: dict(
@@ -258,8 +261,8 @@ class Peer:
 
 
 @contextmanager
-def peer(vm, root):
-    op = Peer(vm, root)
+def peer(vm, root, iso=None, allow_write=()):
+    op = Peer(vm, root, iso, allow_write)
     try:
         yield op
     finally:

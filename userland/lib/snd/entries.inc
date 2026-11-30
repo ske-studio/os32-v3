@@ -21,3 +21,4 @@ SND_ENTRY sndl_frame_window
 SND_ENTRY sndl_frame_write
 SND_ENTRY sndl_frame_commit
 SND_ENTRY sndl_frame_close
+SND_ENTRY sndl_chip_open_rhythm

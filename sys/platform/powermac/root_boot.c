@@ -26,7 +26,7 @@ int pm_root_boot(const struct boot_root_image *image, int *registered)
 {
     static const struct vfs_device_name names[] = {
 #if OS32_FEATURE_IDE
-        {"cd", VFS_NAME_DIGIT_PREFIX, VFS_DEV_CD, 0, 1},
+        {"cd", VFS_NAME_DIGIT_PREFIX, VFS_DEV_CD, 0, VFS_DEV_UNIT_MAX},
         {"hd", VFS_NAME_DIGIT_PREFIX, VFS_DEV_HD, 0, VFS_DEV_UNIT_MAX},
 #endif
         {"lo", VFS_NAME_DIGIT_EXACT, VFS_DEV_LOOP, 0, LOOP_MAX_SLOTS},

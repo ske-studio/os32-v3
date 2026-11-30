@@ -74,24 +74,6 @@ PROVIDER_GROUPS = {
     }), frozenset(['serialfs.h'])),
     'system_info': (frozenset({
     }), frozenset([])),
-    'ime': (frozenset({
-        'ime_getchar',
-        'ime_trygetchar',
-        'ime_toggle',
-        'ime_is_active',
-        'ime_set_mode',
-        'ime_get_mode',
-        'ime_switch_dict',
-        'ime_user_list',
-        'ime_user_delete',
-        'ime_user_export',
-        'ime_user_clear',
-        'ime_trygetkey',
-        'ime_feed_key',
-        'ime_set_render',
-        'ime_dict_info',
-        'ime_dict_suspend',
-    }), frozenset(['ime.h'])),
     'v86': (frozenset({
         'v86s_begin', 'v86s_run', 'v86s_fm_drain', 'v86s_end',
         'v86_selftest',
@@ -112,14 +94,13 @@ PROVIDER_GROUPS = {
     }), frozenset([])),
 }
 
-IME_SLOTS = PROVIDER_GROUPS['ime'][0]
 ABSENT_PROVIDER_SLOTS = frozenset().union(*(slots for slots, _ in PROVIDER_GROUPS.values()))
 ABSENT_PROVIDER_INCLUDES = frozenset().union(*(includes for _, includes in PROVIDER_GROUPS.values()))
 
-def absent_providers(*, link, ide, fep):
+def absent_providers(*, link, ide):
     slots = ABSENT_PROVIDER_SLOTS
     headers = ABSENT_PROVIDER_INCLUDES
-    for enabled, group in ((link, 'serialfs'), (ide, 'ide'), (fep, 'ime')):
+    for enabled, group in ((link, 'serialfs'), (ide, 'ide')):
         if enabled:
             provided, includes = PROVIDER_GROUPS[group]
             slots -= provided

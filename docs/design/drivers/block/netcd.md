@@ -27,7 +27,7 @@
 
 ## 読みと媒体の確かめ
 
-- `netcd_read` と `netcd_media_check` は、操作の入口で 1000ms (`NETCD_DEADLINE_TICKS`) の期限を 1 回決め、ensure・BOPEN・BREAD に同じ値を渡す。読みは 2 セクタずつに割るが期限は 1 つ。
+- `netcd_media_check` は入口で 1000ms (`NETCD_DEADLINE_TICKS`) の期限を 1 回決め、ensure・BOPEN に同じ値を渡す。`netcd_read` は読みを 2 セクタずつの BREAD に割り、往復ごとに 1000ms の期限を取り直して、その往復の ensure・BOPEN・BREAD に渡す (NFS の RPC ごとの timeout と同じ形)。1 回の期限を共有すると、iso9660 の 64 KiB の読み (128 セクタ = 64 往復) が QEMU で期限を超えた (本線 sol 6add114 第 1 回 P2、ppc_fd_boot の 96 KiB の照合で再現)。
 - 次の場合は BOPEN し直して同一性 (size + mtime) を比べる: まだ開いていない / 30 秒使っていない (`NETCD_IDLE_TICKS`) / seq が 0xF000 を超えた / ALIVE の観測の通番が `alive_seen` と違う / /host の側が sid を張り替えた / ホストが `STALE` を返した。待ちは task の中だけ (IRQ0 で通信しない、IRQ から lan.mod へ呼び戻さない)。
 - `alive_seen` には確かめる前に取った観測の通番を入れる。確かめている間に来た新しい ALIVE は次のアクセスに残る。
 - 同じ像なら媒体の世代を保つ。違えば `media_gen++` してその操作は `STALE`。ISO の側が FD を永久に失効させ、キャッシュを全部捨て、次のパスの操作で同じ `/cd0` を載せ直す ([fs/isofs/iso9660_media](../../fs/isofs/iso9660_media.md))。
