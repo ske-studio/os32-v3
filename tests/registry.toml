@@ -3382,7 +3382,7 @@ mutations = [{ id = "suppress_app_log", config = "powermac", when = "after_build
 
 [[check]]
 id = "ppc_of_console"
-ppc_seconds = { core = 10 }
+ppc_seconds = { core = 30 }
 spec = { path = "docs/design/tools/of_console.md", section = "6. QEMU と登録 CI" }
 subsystem = "system"
 level = "L4"
@@ -3396,4 +3396,4 @@ gates = ["push", "main"]
 mutations = [
  { id = "skip_nvram", config = "core", when = "after_build", replace = "tools/of_console/policy.py", old = "if word in NVRAM:", new = "if False:", fail = "missing nvram refusal" },
  { id = "empty_ref", config = "core", when = "after_build", replace = "tools/of_console/policy.py", old = "or not approval_ref.strip()", new = "or False", fail = "missing approval refusal" },
- { id = "early_ready", config = "core", when = "after_build", replace = "tools/of_console/session.py", old = "if self.prompt_end.search(self.tail):", new = "if self.pending or self.prompt_end.search(self.tail):", fail = "early ready" }]
+ { id = "early_ready", config = "core", when = "after_build", replace = "tools/of_console/session.py", old = 'self.prompt_end = re.compile(prompt + rb"\Z")', new = 'self.prompt_end = re.compile(rb"(?s).\Z")', fail = "early ready" }]

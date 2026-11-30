@@ -8,9 +8,9 @@ class Uart:
 
     def __init__(self, directory, process=None):
         self.process = process
-        self.rx = os.open(directory / "uart.out", os.O_RDWR | os.O_NONBLOCK)
+        self.rx = os.open(directory / "uart.out", os.O_RDONLY | os.O_NONBLOCK)
         try:
-            self.tx = os.open(directory / "uart.in", os.O_RDWR | os.O_NONBLOCK)
+            self.tx = os.open(directory / "uart.in", os.O_WRONLY | os.O_NONBLOCK)
         except OSError:
             os.close(self.rx)
             raise

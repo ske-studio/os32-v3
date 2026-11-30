@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.media import main
 from tests.support.ppc_vm import of_guest
 from tools.of_console.journal import Journal
+from tools.of_console.policy import denied
 from tools.of_console.server import Handler
 from tools.of_console.session import Session
 from tools.of_console.telnet import Telnet
@@ -134,26 +135,33 @@ def fake_test(directory):
         return client.call("wait_for", session=sid, after=0, match=match)[0]
 
     try:
-        for ready in (False, True):
-            if ready:
-                fake.peer.sendall(prompt)
-                assert wait({"prompt": True}) == 200
-            for line, category in [("setenv boot-device hd", "nvram"),
-                                   ('" write-blocks" ih $call-method', "block-write")]:
-                for allow, ref in [([], ""), (["other"], "request"), ([category], " ")]:
-                    before = bytes(fake.sent)
-                    code, r = send(line, allow=allow, approval_ref=ref, timeout_ms=10)
-                    message = "missing approval refusal" if category in allow else f"missing {category} refusal"
-                    assert code == 403 and r["reason"] and r["line"] == line and r["sent"] is False and before == fake.sent, message
+        fake.peer.sendall(prompt)
+        assert wait({"prompt": True}) == 200
         with ThreadPoolExecutor(3) as pool:
             line = "setenv boot-device hd"
             job = pool.submit(send, line, allow=["nvram"], approval_ref="request", id="same")
             assert os.read(fake.peer.rx, 1024) == line.encode()+b"\r"
-            duplicate = pool.submit(send, line, id="same")
-            fake.peer.sendall(b"echo ok inside\r\n0 >")
+            waiting = threading.Event()
+            original_wait = session.cv.wait
+            def observe_wait(timeout=None):
+                if threading.current_thread().name == "duplicate caller":
+                    waiting.set()
+                return original_wait(timeout)
+
+            def repeat():
+                threading.current_thread().name = "duplicate caller"
+                return session.request("send_line", dict(session=sid, line=line, id="same"))
+
+            with patch.object(session.cv, "wait", observe_wait):
+                duplicate = pool.submit(repeat)
+                assert waiting.wait(2)
+            fake.peer.sendall(b"\r\n0 > echo ok inside\r\n0 >")
             assert wait({"text": "inside"}) == 200
             before = bytes(fake.sent)
             assert send("pwd", timeout_ms=10)[0] == 409 and before == fake.sent, "early ready"
+            boundary = next(e["seq"] for e in journal.events if e["kind"] == "write_start")
+            assert client.call("wait_for", session=sid, after=boundary, match={"prompt": True},
+                               timeout_ms=10)[0] == 504
             fake.peer.sendall(b" ")
             result = job.result()
             assert result[0] == 200 and duplicate.result() == result and send(line, id="same") == result
@@ -198,6 +206,89 @@ def fake_test(directory):
         journal.file.close()
 
 
+def refusal_test(directory):
+    fake = Fake()
+    with patch("socket.create_connection"):
+        telnet = Telnet("fixture", 23)
+    fake.decode = telnet.decode
+    fake.ending = telnet.ending
+    journal = Journal(directory / "refusals.jsonl")
+    session = Session(lambda: fake, journal, "fake", "telnet")
+    client = Client(session, directory)
+    try:
+        for ready in (False, True):
+            if ready:
+                fake.peer.sendall(b"\n0 > ")
+                assert client.call("wait_for", session=session.generation, match={"prompt": True})[0] == 200
+            for line, category in [("setenv boot-device hd", "nvram"),
+                                   ('" write-blocks" ih $call-method', "block-write")]:
+                for allow, ref in [([], ""), (["other"], "request"), ([category], " ")]:
+                    before = bytes(fake.sent)
+                    code, r = client.call("send_line", session=session.generation, id=uuid4().hex, line=line, allow=allow, approval_ref=ref, timeout_ms=10)
+                    message = "missing approval refusal" if category in allow else f"missing {category} refusal"
+                    assert code == 403 and r["reason"] and r["line"] == line and r["sent"] is False and before == fake.sent, message
+        assert not fake.sent
+    finally:
+        session.stop()
+        fake.peer.close()
+        journal.file.close()
+
+
+def ordering_test(directory, case):
+    fake = Fake()
+    journal = Journal(directory / (case + ".jsonl"))
+    session = Session(lambda: fake, journal, "fake", "uart")
+    args = dict(session=session.generation, line="boot hd", id="ordered")
+    prompt = b"\r\n0 > "
+    try:
+        fake.peer.sendall(prompt)
+        assert session.request("wait_for", dict(session=session.generation, match={"prompt": True}))[0] == 200
+        if case == "tx":
+            record = journal.record
+            def fail_tx(sid, rid, kind, **fields):
+                if kind == "tx":
+                    raise OSError("tx journal failure")
+                return record(sid, rid, kind, **fields)
+            with patch.object(journal, "record", fail_tx):
+                result = session.request("send_line", args)
+            assert result[0] == 502 and result[1]["sent"] is True
+            assert session.request("send_line", args) == result and fake.sent == b"boot hd\r"
+            return
+
+        taken, release = threading.Event(), threading.Event()
+        read = fake.read
+        def held_read():
+            raw = read()
+            if raw is not None:
+                taken.set()
+                assert release.wait(3)
+            return raw
+
+        with patch.object(fake, "read", held_read), ThreadPoolExecutor(1) as pool:
+            if case == "prompt":
+                fake.peer.sendall(prompt)
+            else:
+                fake.peer.close()
+            assert taken.wait(2)
+            try:
+                acquired = session.cv.acquire(blocking=False)
+                if acquired:
+                    session.cv.release()
+                assert not acquired, "receive boundary released before publication"
+                job = pool.submit(session.request, "send_line", args)
+            finally:
+                release.set()
+            code, result = job.result()
+            if case == "prompt":
+                assert code == 202 and session.request("status", {})[1]["state"] == "handoff"
+            else:
+                assert code == 503 and result["sent"] is False and not fake.sent
+    finally:
+        session.stop()
+        fake.peer.close()
+        journal.file.close()
+
+
 def eof_test(directory):
     fake = Fake()
     journal = Journal(directory / "disconnect.jsonl")
@@ -220,6 +311,44 @@ def eof_test(directory):
         session.stop()
         fake.peer.close()
         journal.file.close()
+
+
+def uart_disconnect_test(directory):
+    for name in ("uart.in", "uart.out"):
+        os.mkfifo(directory / name)
+    with ExitStack() as stack:
+        peer_rx = os.open(directory / "uart.in", os.O_RDONLY | os.O_NONBLOCK)
+        stack.callback(os.close, peer_rx)
+        journal = Journal(directory / "fifo.jsonl")
+        stack.callback(journal.file.close)
+        session = Session(lambda: Uart(directory), journal, "fake", "uart")
+        stack.callback(session.stop)
+        sid = session.generation
+        with os.fdopen(os.open(directory / "uart.out", os.O_WRONLY), "wb", buffering=0) as writer:
+            writer.write(b"\r\n0 > ")
+            assert session.request("wait_for", dict(session=sid, match={"prompt": True}))[0] == 200
+            record = journal.record
+
+            def fail_timeout(*args, **kwargs):
+                if args[2] == "timeout":
+                    raise OSError("timeout journal failure")
+                return record(*args, **kwargs)
+
+            args = dict(session=sid, id="deadline", line="pwd", timeout_ms=20)
+            with patch.object(journal, "record", fail_timeout):
+                result = session.request("send_line", args)
+            assert result[0] == 504 and result[1]["sent"] is True
+            assert session.request("send_line", args) == result
+            assert os.read(peer_rx, 1024) == b"pwd\r"
+            after = len(journal.events)
+            writer.write(b"\r\n0 > ")
+            assert session.request("wait_for", dict(session=sid, after=after, match={"prompt": True}))[0] == 200
+            with ThreadPoolExecutor(1) as pool:
+                job = pool.submit(session.request, "send_line", dict(session=sid, id="fifo", line="pwd"))
+                assert select.select([peer_rx], [], [], 2)[0] and os.read(peer_rx, 1024) == b"pwd\r"
+                writer.close()
+                code, result = job.result(timeout=2)
+                assert code == 502 and result["sent"] is True
 
 
 def telnet_test():
@@ -286,7 +415,15 @@ def verify(config):
     directory = Path("evidence/of-console")
     directory.mkdir(parents=True, exist_ok=True)
     telnet_test()
+    refusal_test(directory)
     fake_test(directory)
+    for case in ("prompt", "eof", "tx"):
+        ordering_test(directory, case)
+    for line in (r"pwd \ setenv", '( setenv ) pwd', '." write-blocks"', 's" setenv"',
+                 '" write-blocks" type', '" write" ih call-method'):
+        assert not denied(line, [], ""), line
+    assert denied('" write" $call-method', [], "")
+    uart_disconnect_test(directory)
     eof_test(directory)
     vm_test(directory)
 

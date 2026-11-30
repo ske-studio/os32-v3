@@ -19,8 +19,8 @@ class Session:
     def __init__(self, factory, journal, target, backend):
         self.factory, self.journal = factory, journal
         self.target, self.backend = target, backend
-        self.prompt = re.compile(rb"\r?\n[0-9]+ > ") if backend == "uart" else PROMPT
-        self.prompt_end = re.compile(self.prompt.pattern + rb"\Z")
+        prompt = rb"\r?\n[0-9]+ > " if backend == "uart" else PROMPT.pattern
+        self.prompt_end = re.compile(prompt + rb"\Z")
         self.cv = threading.Condition()
         self.lifecycle = threading.Lock()
         self.reader = None
@@ -52,6 +52,7 @@ class Session:
             self.stopping = False
             self.transport = None
             self.tail = b""
+            self.prompts = {}
             try:
                 self.transport = self.factory()
                 if sync:
@@ -66,11 +67,13 @@ class Session:
                 self.reader.start()
             self.cv.notify_all()
 
-    def write(self, data):
+    def write(self, data, result=None):
         while data:
             count = self.transport.write(data)
             if not count:
                 raise OSError("short write")
+            if result is not None and count == len(data):
+                result["sent"] = True
             self.log("tx", raw=data[:count], text=data[:count].decode("ascii", "replace"))
             data = data[count:]
 
@@ -83,19 +86,20 @@ class Session:
 
     def receive(self):
         transport = self.transport
-        try:
-            while True:
-                with self.cv:
+        while True:
+            with self.cv:
+                try:
                     if self.stopping:
-                        break
-                raw = transport.read()
-                if raw is None:
-                    continue
-                with self.cv:
-                    if self.stopping:
-                        break
+                        self.disconnect()
+                        return
+                    raw = transport.read()
+                    if raw is None:
+                        # Give queued HTTP requests the lock between read polls.
+                        self.cv.wait(.001)
+                        continue
                     if not raw:
-                        break
+                        self.disconnect()
+                        return
                     data, reply = self.transport.decode(raw)
                     seq = self.log("rx", raw=raw, text=data.decode("latin1"))
                     if reply:
@@ -108,31 +112,34 @@ class Session:
                                 if result["from_seq"] is None:
                                     result["from_seq"] = seq
                                 result["to_seq"] = seq
-                        if self.prompt_end.search(self.tail):
+                        if match := self.prompt_end.search(self.tail):
+                            self.prompts[seq] = match.end() - match.start()
                             if self.pending and "code" not in self.results[self.pending]:
                                 self.finish(200, completion="prompt")
                             self.pending = None
                             self.state = "ready"
                         self.tail = self.tail[-1024:]
                     self.cv.notify_all()
+                except OSError:
+                    self.disconnect()
+                    return
+
+    def disconnect(self):
+        if self.transport:
+            self.transport.close()
+            self.transport = None
+        self.state = "disconnected"
+        if self.stopping:
+            self.cv.notify_all()
+            return
+        try:
+            self.log("eof")
         except OSError:
             pass
-        with self.cv:
-            if self.transport:
-                self.transport.close()
-                self.transport = None
-            self.state = "disconnected"
-            if self.stopping:
-                self.cv.notify_all()
-                return
-            try:
-                self.log("eof")
-            except OSError:
-                pass
-            if self.pending and "code" not in self.results[self.pending]:
-                self.finish(502, error="eof")
-            self.pending = None
-            self.cv.notify_all()
+        if self.pending and "code" not in self.results[self.pending]:
+            self.finish(502, error="eof")
+        self.pending = None
+        self.cv.notify_all()
 
     def changed(self, previous):
         return 409, dict(error="session_changed", session=self.generation,
@@ -153,12 +160,13 @@ class Session:
                 raise ValueError("approval")
             reasons = denied(line, allow, ref)
             result = dict(id=rid, line=line, session=self.generation, sent=False)
+            self.results[rid] = result
             try:
                 self.journal.record(self.generation, rid, "policy", line=line, approval_ref=ref,
                                     reason=", ".join(reasons), sent=False)
             except OSError:
-                return 500, dict(result, error="journal")
-            self.results[rid] = result
+                result.update(code=500, error="journal")
+                return 500, {k: v for k, v in result.items() if k != "code"}
             if reasons:
                 result.update(code=403, reason=", ".join(reasons), error="policy_denied")
             elif self.state != "ready":
@@ -171,8 +179,7 @@ class Session:
                 try:
                     self.log("write_start", line=line, approval_ref=ref)
                     result["sent"] = None
-                    self.write(line.encode() + self.transport.ending)
-                    result["sent"] = True
+                    self.write(line.encode() + self.transport.ending, result)
                     self.log("write_complete")
                     self.state = "waiting"
                     if line.split()[0].lower() == "boot":
@@ -190,11 +197,18 @@ class Session:
         while "code" not in result:
             if p["session"] != self.generation:
                 return 409, dict(self.changed(p["session"])[1], sent=result["sent"])
-            if self.cv.wait(max(0, self.active_deadline-time.monotonic())):
+            if self.pending != rid or self.stopping:
+                self.cv.wait()
                 continue
-            if "code" not in result:
+            remaining = self.active_deadline - time.monotonic()
+            if remaining > 0:
+                self.cv.wait(remaining)
+                continue
+            try:
                 self.log("timeout")
-                self.finish(504, error="timeout")
+            except OSError:
+                pass
+            self.finish(504, error="timeout")
         return result["code"], {k: v for k, v in result.items() if k != "code"}
 
     def request(self, route, p):
@@ -222,7 +236,7 @@ class Session:
             if route == "wait_for":
                 match = p.get("match")
                 if match == {"prompt": True}:
-                    pattern = self.prompt
+                    pattern = None
                 elif isinstance(match, dict) and set(match) == {"text"} and isinstance(match["text"], str) and match["text"]:
                     pattern = re.compile(re.escape(match["text"].encode()))
                 else:
@@ -236,7 +250,13 @@ class Session:
                           if e["session"] == self.generation and e["kind"] == "rx"]
                 if route == "read":
                     return 200, dict(events=events, next=events[-1]["seq"] if events else after)
-                found = pattern.search(b"".join(e["text"].encode("latin1") for e in events))
+                if pattern is None:
+                    size = 0
+                    for e in events:
+                        size += len(e["text"])
+                        if e["seq"] in self.prompts and self.prompts[e["seq"]] <= size:
+                            return 200, dict(matched=True, seq=e["seq"], offset=len(e["text"]))
+                found = pattern and pattern.search(b"".join(e["text"].encode("latin1") for e in events))
                 if found:
                     offset = found.end()
                     for e in events:
