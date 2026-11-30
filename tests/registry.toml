@@ -3492,3 +3492,21 @@ gates = ["push", "main"]
 mutations = [
  { id = "marker_install_alias", config = "powermac", when = "after_build", replace = "build/ppc-install-boot.mk", old = "ln -sf ../boot.iso $@", new = "genisoimage -quiet -o $@ -graft-points marker.txt=assets/ppc-fd-netcd.cfg", fail = "install alias missing BOOT.PKG" },
  { id = "foreign_install_product", config = "powermac", when = "after_build", replace = "build/ppc-install-boot.mk", old = "python3 -B tools/ppc/install_packages.py $(HD_MEDIA_FILES) $(KB_ELF)", new = "$(MAKE) KB_OUT=$(KB_OUT)-foreign OS32_BUILD_COMMIT=foreign-f1 $(KB_OUT)-foreign/hdd/PRODUCT.ELF\n\tpython3 -B tools/ppc/install_packages.py $(subst $(HD_DIR)/PRODUCT.ELF,$(KB_OUT)-foreign/hdd/PRODUCT.ELF,$(HD_MEDIA_FILES)) $(KB_ELF)", fail = "PRODUCT.ELF distribution pair mismatch" }]
+
+[[check]]
+id = "ppc_hdd_install"
+# 未計測。ci_v2 §6 の first-fit により計測までは新しい net 束を単独で予約。
+spec = { path = "docs/decisions/ppc/PPC_HDD_INSTALL_DESIGN.md", section = "6. 受入試験と実装順" }
+subsystem = "system"
+level = "L4"
+sources = ["make:iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "tests/infra/ppc_install_media.py", "tests/infra/ppc_fd_media.py", "tests/support/media.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tests/system/ext2_format_shell.py", "tests/system/ppc_product_rshell.py", "tools/host_image.py", "tools/mkmod.py", "userland/system/cdinst.c", "userland/system/inst_hdd.c", "sys/platform/powermac/install_target.c", "sys/platform/powermac/install_backend.c", "sys/platform/powermac/of_loader.c", "sys/platform/powermac/product_boot.c", "sys/platform/powermac/partition_view.c", "sys/platform/powermac/root_boot.c"]
+environment = "qemu-ppc-net"
+arch = { ppc = ["powermac"] }
+needs = []
+expect = "7400・7450 で前景 cdinst が完了し、RESET 後の同一 HDD で OF が製品を起動。実 APM と両 plan、ver・ls・/etc/motd・単独 root を照合"
+limits = "空の IDE HDD と mac99 TCG。外来表と実機は別段"
+gates = ["push", "main"]
+mutations = [
+ { id = "installed_loader_partition", config = "powermac", when = "after_build", replace = "tests/system/ppc_hdd_install.py", old = '        print(cpu, "installed plan offsets", plan_fields, flush=True)', new = '        with disk.open("r+b") as image: image.seek(plan_fields["LOADER.ELF"]); image.write(struct.pack(">I", 1))', fail = "invalid HDD plan" },
+ { id = "installed_product_root", config = "powermac", when = "after_build", replace = "tests/system/ppc_hdd_install.py", old = '        print(cpu, "installed plan offsets", plan_fields, flush=True)', new = '        with disk.open("r+b") as image: image.seek(plan_fields["PRODUCT.ELF"]); image.write(struct.pack(">I", 4))', fail = "HDD root partition number mismatch" },
+ { id = "installed_view_double_lba", config = "powermac", when = "after_build", replace = "sys/platform/powermac/partition_view.c", old = "views[unit].first = part.start;", new = "views[unit].first = part.start + part.start;", fail = "ext2_mount rc=" }]
