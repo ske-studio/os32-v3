@@ -3122,3 +3122,21 @@ mutations = [
  { id = "closed_irq", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_bios_fdd_command.inc", old = "        _enable();", new = "        (void)flags;", fail = "IRQ-backed BIOS read" },
  { id = "sector_reads", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_bios_fdd_read.inc", old = "int multi = is_d88 && count > seclen;", new = "int multi = 0;", fail = "one header pass and two data runs" },
 ]
+
+[[check]]
+id = "pc98_timer"
+spec = { path = "docs/decisions/IO_TIER_DESIGN.md", section = "PC-98 の較正期限と PIT 標本" }
+subsystem = "system"
+level = "L2"
+sources = ["sys/platform/pc98/tsc_clock.c", "sys/platform/pc98/tsc_math.c", "sys/platform/pc98/clock_source.c", "sys/platform/pc98/pit_time.c", "sys/platform/pc98/pic.c", "sys/platform/pc98/timer.c", "sys/arch/x86/kernel/isr_stub.asm", "sys/arch/x86/kernel/entry_layout.inc", "tests/support/fixtures/pc98_timer", "tools/ops/kernel_includes.py", "build/config.mk", "lib/divdi3.c"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "期限前と pending 解除直後の追加要求 0、遅延時は要求 1・実行 0、周回・窓両端・上限・失格後の PIT 進行、IRQ7/15 の IRR 復帰と PIT 標本 5 I/O"
+limits = "IRQ と前景を順に動かすホスト模型。割込み配送の実時間と実機の信号は別受入"
+gates = ["push", "main"]
+mutations = [
+ { id = "early_request", config = "pc98", when = "after_build", replace = "sys/platform/pc98/tsc_clock.c", old = "deadline_armed && (int)(tick_clock_ms() - next_work_ms) >= 0", new = "deadline_armed", fail = "early calibration request" },
+ { id = "master_stays_isr", config = "pc98", when = "after_build", replace = "sys/arch/x86/kernel/isr_stub.asm", old = "mov     al, OCW3_IRR", new = "mov     al, OCW3_ISR", fail = "master IRR restore" },
+ { id = "slave_stays_isr", config = "pc98", when = "after_build", replace = "sys/platform/pc98/pic.c", old = "slave_isr = (u8)inp(PIC2_CMD);\n    outp(PIC2_CMD, OCW3_IRR);", new = "slave_isr = (u8)inp(PIC2_CMD);", fail = "slave IRR restore" },
+]

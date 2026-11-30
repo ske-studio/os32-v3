@@ -17,6 +17,8 @@ struct platform_timer_sample {
 void platform_clock_read(struct platform_clock_value *out);
 /* Boot foreground, IF=0: mode2 -> LSB -> MSB; caller publishes setup first. */
 void platform_timer_program(unsigned int reload);
+/* Logical jiffy, IF=0: request due foreground timer work. */
+void platform_timer_jiffy(void);
 /* Caller IF=0: IRR -> latch/lo/hi -> IRR, without tick or interpolation. */
 void platform_timer_sample(struct platform_timer_sample *out);
 
