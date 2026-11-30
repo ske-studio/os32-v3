@@ -3379,3 +3379,21 @@ expect = "同じ VM の rshell reboot 前後の異なる boot ID でシェル待
 limits = "7450 隔離 UDP と operator TCP、起動ごと150秒"
 gates = ["push", "main"]
 mutations = [{ id = "suppress_app_log", config = "powermac", when = "after_build", replace = "sys/platform/powermac/link_log.c", old = "host_alive_snapshot(&alive);", new = "extern volatile int exec_nest_level; if (exec_nest_level > 1) return; host_alive_snapshot(&alive);", fail = "missing app LOG" }]
+
+[[check]]
+id = "ppc_of_console"
+ppc_seconds = { core = 10 }
+spec = { path = "docs/design/tools/of_console.md", section = "6. QEMU と登録 CI" }
+subsystem = "system"
+level = "L4"
+sources = ["tools/of_console/server.py", "tools/of_console/session.py", "tools/of_console/journal.py", "tools/of_console/policy.py", "tools/of_console/telnet.py", "tools/of_console/uart.py", "tests/support/ppc_vm.py"]
+environment = "qemu-ppc"
+arch = { ppc = ["core"] }
+needs = []
+expect = "拒否は送信ゼロ、同じ要求は一度だけ。mac99 の OF で printenv と pwd の応答を分離し再接続する"
+limits = "偽後端と mac99 OpenBIOS UART0、全体60秒。G4 実機は別途確認"
+gates = ["push", "main"]
+mutations = [
+ { id = "skip_nvram", config = "core", when = "after_build", replace = "tools/of_console/policy.py", old = "if word in NVRAM:", new = "if False:", fail = "missing nvram refusal" },
+ { id = "empty_ref", config = "core", when = "after_build", replace = "tools/of_console/policy.py", old = "or not approval_ref.strip()", new = "or False", fail = "missing approval refusal" },
+ { id = "early_ready", config = "core", when = "after_build", replace = "tools/of_console/session.py", old = "if self.prompt_end.search(self.tail):", new = "if self.pending or self.prompt_end.search(self.tail):", fail = "early ready" }]
