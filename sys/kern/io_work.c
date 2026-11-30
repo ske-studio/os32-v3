@@ -24,25 +24,31 @@ static u32 policy_gen, cache_source, cache_generation, cache_us, pass_count;
 static unsigned int cache_valid, policy_valid, clock_failed;
 static unsigned int rounds[2], cursor[2], fair_next;
 static const struct io_clock_ops *clock_ops;
-static struct {
+#ifdef WORK_TIME_DIAG
+static volatile struct {
     u32 max_count, total_count, callbacks, overruns, clock_failures, reads;
     int last_error;
 } stats;
 
 u32 io_dispatch_total_count(void) { return stats.total_count; }
+#endif
 
 static u32 minimum(u32 a, u32 b) { return a < b ? a : b; }
 static u32 any_pending(void) { return pending[0] | pending[1] | pending[2]; }
 static int clock_error(int rc)
 {
+#ifdef WORK_TIME_DIAG
     ++stats.clock_failures;
+#endif
     if (running) clock_failed = 1;
     return rc;
 }
 static int raw_read(u32 *now, u32 *source, u32 *gen)
 {
     if (!clock_ops || !clock_ops->read) return clock_error(OS32_ERR_NOSYS);
+#ifdef WORK_TIME_DIAG
     ++stats.reads;
+#endif
     int rc = clock_ops->read(now, source, gen);
     return rc < 0 ? clock_error(rc) : rc;
 }
@@ -315,12 +321,16 @@ int io_dispatch(u32 budget_us)
         visited |= 1u << i;
         int result = slots[i].desc.step(slots[i].desc.state, &slice);
         ++calls;
+#ifdef WORK_TIME_DIAG
         ++stats.callbacks;
         if (result < 0) stats.last_error = result;
+#endif
         int valid = token_read(&pass, &now);
         if (valid) {
             elapsed = now - pass.start_count;
+#ifdef WORK_TIME_DIAG
             if (now - slice.start_count > slice.limit_count) ++stats.overruns;
+#endif
         }
         if (result == IO_MORE) io_request(slots[i].desc.id);
         if (!valid || clock_failed) break;
@@ -329,7 +339,9 @@ finish:
     if (idle_work_compat_count()) {
         compat_run();
         calls += (int)idle_work_compat_count();
+#ifdef WORK_TIME_DIAG
         stats.callbacks += idle_work_compat_count();
+#endif
         if (!clock_failed && token_read(&pass, &now)) elapsed = now - pass.start_count;
     }
     if (!clock_failed) for (unsigned int t = 0; t < 2; ++t) {
@@ -337,8 +349,10 @@ finish:
         else if (ready & (1u << t)) rounds[t] = minimum(rounds[t] + 1, IO_FAIR_ROUNDS);
         else rounds[t] = 0;
     }
+#ifdef WORK_TIME_DIAG
     stats.total_count += elapsed;
     if (elapsed > stats.max_count) stats.max_count = elapsed;
+#endif
     running = 0;
     return calls;
 }

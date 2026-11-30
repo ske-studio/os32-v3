@@ -2410,14 +2410,15 @@ id = "gfx_measure"
 spec = { path = "docs/decisions/gui/GFX_ACCEL_HAL_DESIGN.md", section = "レビュー案 (2026-11-28) — G4m の結線と S1・G5m の計測" }
 subsystem = "gfx"
 level = "L1"
-sources = ["tools/gfx_measure.py", "sys/platform/pc98/video/gfx_vram.c", "sys/platform/pc98/kdebug/kdebug_main.c", "sys/include/gfx_measure_wire.h", "sys/hal/gfx/gfx_dirty.h", "userland/gshell/src/typical_ops.rs", "userland/gshell/src/taskbar.rs", "userland/gshell/src/wm.rs", "sys/hal/gfx/gfx_present.c", "userland/gshell/src/s1_initial_clock.rs", "tests/support/fixtures/gfx2/s1_initial_clock.rs", "tests/support/fixtures/gfx2/gfx_packed_retry.c", "sys/platform/pc98/kdebug/gfx_snapshot.c", "tests/support/fixtures/gfx2/gfx_snapshot.c", "tests/support/gfx2_host.py"]
+sources = ["tools/gfx_measure.py", "sys/platform/pc98/video/gfx_vram.c", "sys/platform/pc98/kdebug/kdebug_main.c", "sys/include/gfx_measure_wire.h", "sys/hal/gfx/gfx_dirty.h", "userland/gshell/src/typical_ops.rs", "userland/gshell/src/taskbar.rs", "userland/gshell/src/wm.rs", "sys/hal/gfx/gfx_present.c", "userland/gshell/src/s1_initial_clock.rs", "tests/support/fixtures/gfx2/s1_initial_clock.rs", "tests/support/fixtures/gfx2/gfx_packed_retry.c", "sys/platform/pc98/kdebug/gfx_snapshot.c", "tests/support/fixtures/gfx2/gfx_snapshot.c", "tests/support/gfx2_host.py", "userland/diag/hal_test.c", "userland/ppc/display_probe_stats.h", "tests/support/fixtures/gfx2/display_readers.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "S1 の頁・原点・時計・CLIENT と全面 reference、窓内外の bit/word/組の復元下限、GOP1 の打切り tick 数・scroll の全回・方向別集計・丸め後の矩形和・plane/page の画素・失敗矩形の再送と全画素一致・guard 不一致の形状の拒否"
+expect = "S1 の頁・原点・時計・CLIENT と全面 reference、窓内外の bit/word/組の復元下限、GOP1 の打切り tick 数・scroll の全回・方向別集計・丸め後の矩形和・plane/page の画素・失敗矩形の再送と全画素一致・guard 不一致の形状の拒否。表示統計の欠測でも HAL の描画・復帰を行い、読み手が成功値を表示しない"
 limits = "ホストの plane 写像と合成ログを使う。実機の速度・画素は別測定"
 gates = ["push", "main"]
 mutations = [
+    { id = "ignore_hal_final_sample", config = "pc98", when = "after_build", replace = "userland/diag/hal_test.c", old = "if (!before && !after)", new = "if (!before)", fail = "HAL reported a missing sample" },
     { id = "initial_replay_uses_rtc", config = "pc98", when = "after_build", replace = "userland/gshell/src/s1_initial_clock.rs", old = "Initial::Replay(epoch) => Some(epoch)", new = "Initial::Replay(_) => Some(rtc())", fail = "initial replay consulted RTC" },
     { id = "allow_missing_replay", config = "pc98", when = "after_build", replace = "userland/gshell/src/s1_initial_clock.rs", old = "fd >= 0 && matches!", new = "fd < 0 || matches!", fail = "accepted missing replay" },
     { id = "ignore_initial_display", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "'clocks', 'cycles', 'initial_clock'", new = "'clocks', 'cycles'", fail = "accepted different initial display" },
@@ -3791,3 +3792,105 @@ gates = ["push", "main"]
 mutations = [
     { id = "restore_irq_rx_rescue", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "if (bound->poll && owner &&", new = "if (owner &&", fail = "NIC dispatch mismatch at observation 2" },
     { id = "repeat_idle_scan", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "bound && (bound->poll || pending) ? IO_MORE", new = "bound ? IO_MORE", fail = "NIC dispatch mismatch at observation 3" }]
+
+[[check]]
+id = "work_time_diag"
+spec = { path = "docs/design/kdebug/kdebug_module.md", section = "協調 I/O と時計の計測" }
+subsystem = "system"
+level = "L1"
+sources = ["sys/kern/io_work.c", "sys/kern/io_kapi.c", "sys/kern/time/ktime.c", "sys/kern/time/time_math.c", "sys/kern/time/time_math.h", "sys/kern/exec/exec_entry_commit.inc", "sys/kern/exec/exec_launch.inc", "tests/support/fixtures/work_time", "tests/support/fixtures/input_policy/loader.c", "tests/support/fixtures/input_policy/loader.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"], ppc = ["link-sh"] }
+needs = []
+expect = "製品と診断で時計出力・callback 件数・公平枠を照合し、製品に逆行フラグを返す関数が残らないこと、診断の逆行・経過差分と親子の区間を読む"
+limits = "模擬時計と実 dispatcher、exec を QEMU user で実行する。装置の時間精度は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "product_clamp_count", config = "pc98", when = "after_build", replace = "sys/kern/time/ktime.c", old = "        us = time_monotonic_us", new = "        static volatile u32 ktime_clamp_count;\n        if (us < s_last_us) ++ktime_clamp_count;\n        us = time_monotonic_us", fail = "product accounting storage" },
+    { id = "product_clamp_flag", config = "link-sh", when = "after_build", replace = "sys/kern/time/time_math.c", old = """unsigned long long time_monotonic_us(unsigned long long us, unsigned long long last)
+{
+    return us < last ? last : us;
+}""", new = """__attribute__((noipa)) int time_clamp(unsigned long long us, unsigned long long last,
+                                    unsigned long long *out)
+{
+    *out = us < last ? last : us;
+    return us < last;
+}
+
+unsigned long long time_monotonic_us(unsigned long long us, unsigned long long last)
+{
+    time_clamp(us, last, &us);
+    return us;
+}""", fail = "product regression flag" },
+    { id = "count_equal", config = "link-sh", when = "after_build", replace = "sys/kern/time/ktime.c", old = "us < s_last_us", new = "us <= s_last_us", fail = "accounting probe 3" },
+    { id = "advance_failed_round", config = "pc98", when = "after_build", replace = "sys/kern/io_work.c", old = "if (!clock_failed) for (unsigned int t", new = "for (unsigned int t", fail = "accounting probe 9" },
+    { id = "drop_fair_round", config = "link-sh", when = "after_build", replace = "sys/kern/io_work.c", old = "minimum(rounds[t] + 1, IO_FAIR_ROUNDS)", new = "0", fail = "accounting probe 10" }
+]
+
+[[check]]
+id = "kdebug_display"
+spec = { path = "docs/design/include/gfx_hal.md", section = "G7. カウンタ (DESIGN §8)" }
+subsystem = "gfx"
+level = "L2"
+sources = ["userland/ppc/gfx2prob.c", "userland/diag/hal_test.c", "userland/rust/gdi_test/src/lib.rs", "userland/rust/gdi_test/Cargo.toml", "sys/dev/video/geforce/feature5_service.c", "sys/dev/video/geforce/therm.c", "sys/dev/video/geforce/tile.c", "build/programs.mk", "userland/ppc/dispprb.c", "userland/ppc/display_probe_stats.h", "sys/dev/video/geforce/backend_geforce.c", "sys/platform/powermac/platform_mem_stat.h", "tests/input/input_kbd_diag.py", "tests/support/fixtures/input_policy/kbd_diag.c", "sys/platform/pc98/input/kbd.c", "sys/include/kdebug_measure.h", "sys/hal/gfx/gfx_core.c", "sys/hal/gfx/gfx_core_api.inc", "sys/dev/video/trident/accel.c", "sys/dev/video/trident/regs.c", "tests/support/fixtures/gfx2/trident_device_fake.c", "tests/support/fixtures/gfx2/trident_device_fake.h", "tests/support/fixtures/gfx2/kdebug_display.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "製品・拒否・停止時の gfx_stats は出力を保持し、診断 RUNNING では全欄を返す。Trident の fill と失敗時の MMIO 列は両像で一致し、診断像だけが操作を数える。描画プローブの統計照会、スクロール計時と GeForce の診断ラベル・失敗ログとその重複抑止は診断像に限る"
+limits = "模擬 MMIO の結果で比較。実機の走査出力とタイミングはゲスト受入で確認する"
+gates = ["push", "main"]
+mutations = [
+    { id = "product_fan_suppression", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/therm.c", old = "KDEBUG_ACCOUNT(if (rc==GF5_ENODEV || rc==GF5_ENOTSUP) th_fan_off(g,rc));", new = "if (rc==GF5_ENODEV || rc==GF5_ENOTSUP) g->fan_off=true;", fail = "GeForce fan log suppression write" },
+    { id = "product_tile_label", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/tile.c", old = "KDEBUG_ACCOUNT(g->poll_source=\"tile-init\");", new = "g->poll_source=\"tile-init\";", fail = "GeForce tile diagnostic label" },
+    { id = "product_fan_label", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/therm.c", old = "#ifdef KDEBUG_MEASURE\n    if (g) g->poll_source=\"other\";\n#endif", new = "    if (g) g->poll_source=\"other\";", fail = "GeForce therm diagnostic label" },
+    { id = "product_clock_log", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/feature5_service.c", old = "        kprintf(KLOG_ATTR,\"[gf5] clock off rc=%d reason=clock64\\n\",rc);\n#endif", new = "#endif\n        kprintf(KLOG_ATTR,\"[gf5] clock off rc=%d reason=clock64\\n\",rc);", fail = "GeForce clock failure log" },
+    { id = "product_poll_label_restore", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/feature5_service.c", old = "#ifdef KDEBUG_MEASURE\n    const char *previous_source=g->poll_source;\n#endif\n    previous_rc=g->last_rc;\n    previous_source_rc=g->source_rc;\n    g->last_rc=0;\n    u64 previous_sensor=g->next_sensor;\n    gf5_fan_tick(g,now);\n    if (g->next_sensor!=previous_sensor && g->fan.active[2] &&\n        !g->heat.critical_paused && !gf5_stopping(g))\n        service_heat_pause(g,true);\n    rc=g->last_rc;\n    if (!rc) {\n        g->last_rc=previous_rc;\n        g->source_rc=previous_source_rc;\n#ifdef KDEBUG_MEASURE\n        g->poll_source=previous_source;\n#endif", new = "    const char *previous_source=g->poll_source;\n    previous_rc=g->last_rc;\n    previous_source_rc=g->source_rc;\n    g->last_rc=0;\n    u64 previous_sensor=g->next_sensor;\n    gf5_fan_tick(g,now);\n    if (g->next_sensor!=previous_sensor && g->fan.active[2] &&\n        !g->heat.critical_paused && !gf5_stopping(g))\n        service_heat_pause(g,true);\n    rc=g->last_rc;\n    if (!rc) {\n        g->last_rc=previous_rc;\n        g->source_rc=previous_source_rc;\n        g->poll_source=previous_source;", fail = "GeForce feature5_service diagnostic label" },
+    { id = "product_gdi_stats", config = "pc98", when = "after_build", replace = "userland/rust/gdi_test/src/lib.rs", old = "    draw_stats(screen, sw, sh);", new = "    draw_stats(screen, sw, sh);\n    #[cfg(not(feature = \"kdebug-measure\"))]\n    unsafe { let mut s = os32api::gui::types::Stats::ZERO; (os32api::api().gfx_stats)((&raw mut s).cast()); }", fail = "gdi_test stats observation" },
+    { id = "product_hal_test_stats", config = "pc98", when = "after_build", replace = "userland/diag/hal_test.c", old = "#ifdef KDEBUG_MEASURE\n        GFX_Stats st0, st1;", new = "#ifndef KDEBUG_MEASURE\n        GFX_Stats sample;\n        api->gfx_stats(&sample);\n#else\n        GFX_Stats st0, st1;", fail = "diag/hal_test stats observation" },
+    { id = "product_gfx2prob_stats", config = "pc98", when = "after_build", replace = "userland/ppc/gfx2prob.c", old = "#ifdef KDEBUG_MEASURE\n    DisplayProbeStats stats;", new = "#ifndef KDEBUG_MEASURE\n        GFX_Stats sample;\n        api->gfx_stats(&sample);\n#else\n    DisplayProbeStats stats;", fail = "ppc/gfx2prob stats observation" },
+    { id = "product_dispprb_stats", config = "pc98", when = "after_build", replace = "userland/ppc/dispprb.c", old = "#ifdef KDEBUG_MEASURE\n        DisplayProbeStats stats;\n        GFX_Stats delta;", new = "#ifndef KDEBUG_MEASURE\n        GFX_Stats sample;\n        api->gfx_stats(&sample);\n#else\n        DisplayProbeStats stats;\n        GFX_Stats delta;", fail = "ppc/dispprb stats observation" },
+    { id = "product_scroll_clock", config = "pc98", when = "after_build", replace = "userland/ppc/dispprb.c", old = "u32 start = stats.status ? 0 : api->get_tick();", new = "u32 start = stats.status ? 0 : api->get_tick();\n#else\n        (void)api->get_tick();", fail = "scroll probe clock reads" },
+    { id = "product_geforce_poll", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/backend_geforce.c", old = "if (poll) {\n#ifdef KDEBUG_MEASURE\n        kprintf(KLOG_ATTR, \"[gf4] present fail stage=poll", new = "if (poll) {\n#ifndef KDEBUG_MEASURE\n        kprintf(KLOG_ATTR, \"[gf4] present fail stage=poll rc=%d source=%s\", poll, feature5 && feature5->poll_source ? feature5->poll_source : \"other\");\n#else\n        kprintf(KLOG_ATTR, \"[gf4] present fail stage=poll", fail = "GeForce poll observation" },
+    { id = "product_geforce_transfer", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/backend_geforce.c", old = "#ifdef KDEBUG_MEASURE\n    if (rc) {\n        kprintf(KLOG_ATTR, \"[gf4] present fail stage=transfer", new = "#ifndef KDEBUG_MEASURE\n    if (rc) kprintf(KLOG_ATTR, \"[gf4] present fail stage=transfer rc=%d\\n\", rc);\n#else\n    if (rc) {\n        kprintf(KLOG_ATTR, \"[gf4] present fail stage=transfer", fail = "GeForce transfer observation" },
+  { id = "product_counts_ge_command", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/accel.c", old = "KDEBUG_ACCOUNT(++d->accel.hw_ops);", new = "++d->accel.hw_ops;", fail = "FAIL Trident accounting" },
+  { id = "read_unpublished_gfx_stats", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core_api.inc", old = "if (!kdebug_measure_running()) return OS32_ERR_NOSYS;", new = "/* Return the unpublished sample. */", fail = "FAIL unavailable display snapshot" },
+]
+
+[[check]]
+id = "input_kbd_diag"
+spec = { path = "docs/KAPI_SPEC.md", section = "キーボード 8251 の診断 (v62)" }
+subsystem = "input"
+level = "L1"
+sources = ["sys/platform/pc98/input/kbd.c", "sys/platform/pc98/d2_bind.c", "sys/dev/input/kbd_status.c", "sys/dev/input/kbd_dlog.c", "sys/platform/powermac/input_boot.c", "sys/hal/input/input_service.c", "tests/support/fixtures/input_policy/kbd_diag.c", "tests/support/fixtures/input_policy/kbd_diag_shell.c", "userland/shell/cmd_sys.c", "userland/shell/cmd_base.c", "userland/ppc/sh/profile.h"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"], ppc = ["link-sh"] }
+needs = []
+expect = "各 provider の診断 2 口で未提供時の戻りと出力不変、PC-98 の模擬 8251 の読み書き・配送・復帰値と RUNNING の標本を照合。製品 IRQ の逆アセンブルにリング更新呼出しが無い"
+limits = "8251 と下流の配送、system.cfg と KAPI を模擬。実機・ゲスト起動後の操作は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "product_keyboard_ring", config = "pc98", when = "after_build", replace = "sys/platform/pc98/input/kbd.c", old = "#include \"kbd.h\"", new = "#define KDEBUG_MEASURE 1\n#include \"kbd.h\"", fail = "product IRQ records diagnostic ring" },
+    { id = "kbd_log_before_delivery", config = "pc98", when = "after_build", replace = "sys/platform/pc98/input/kbd.c", old = "kbd_shift_state, lflags));", new = "0, lflags));", fail = "keyboard diagnostic contract probe 11" },
+    { id = "powermac_fake_diag", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/input_boot.c", old = "static int diag(KbdDiag *out) { (void)out; return OS32_ERR_NOSYS; }", new = "static int diag(KbdDiag *out) { (void)out; return 0; }", fail = "keyboard diagnostic contract probe 1" },
+]
+
+[[check]]
+id = "pc98_present_measure"
+spec = { path = "docs/design/include/gfx_hal.md", section = "G7. カウンタ (DESIGN §8)" }
+subsystem = "gfx"
+level = "L1"
+sources = ["tests/support/fixtures/gfx2/planar_measure.c", "sys/platform/pc98/video/gfx_vram.c", "sys/hal/gfx/gfx_dirty.c", "sys/platform/pc98/video/backend_pegc.c", "sys/platform/pc98/video/backend_pegc_timing.inc", "sys/platform/pc98/video/backend_pegc_diag.inc", "sys/platform/pc98/video/backend_pegc_present.inc", "sys/platform/pc98/video/backend_pegc_restore.inc", "sys/include/kdebug_measure.h", "tests/support/fixtures/gfx2/pegc_measure.c", "tests/support/gfx2_host.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "planar の履歴だけの flip、空・部分・全面の画素と commits が両像で一致する。製品・診断の有効な二つのリニア窓でモード設定・画素・復帰同期・描画に必要なポート書込み列が一致する。製品には診断用の bank 操作・状態採取・転送計数がなく、診断では窓内の値を復元し差分と enter/exit 行を返す"
+limits = "probe から復帰までの実 provider に模擬ポート・MMIO・VRAM を与える。物理配線・実画面・VSYNC の時間は検証しない"
+gates = ["push", "main"]
+mutations = [
+    { id = "product_enter_bank_write", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pegc.c", old = "KDEBUG_ACCOUNT(pegc_diag_alias());", new = "mmio_w16(PEGC_MMIO_BANK0, 0);\n    KDEBUG_ACCOUNT(pegc_diag_alias());", fail = "PEGC production counted or sampled" },
+    { id = "skip_probe_bank_select", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pegc.c", old = "mmio_w16(PEGC_MMIO_BANK0, 0);", new = "/* retain the previous bank */", fail = "PEGC mode, pixels or restoration" },
+    { id = "production_bytes", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pegc_present.inc", old = "KDEBUG_ACCOUNT(gfx_counters.present_bytes += bytes * (u32)h)", new = "gfx_counters.present_bytes += bytes * (u32)h", fail = "PEGC production counted or sampled" },
+    { id = "skip_history_flip", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/gfx_vram.c", old = "if (dirty_queue.count == 0 && prev_dirty.count == 0) return;", new = "if (dirty_queue.count == 0) return;", fail = "planar pixels, history flip or commit" },
+    { id = "ignore_altwin", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pegc.c", old = "which = which || gfx_diag_altwin;", new = "which = which;", fail = "PEGC stripes or window preference" },
+    { id = "lose_saved_window", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pegc.c", old = "*a = saved[0]; *f = saved[1];", new = "*a = saved[1]; *f = saved[0];", fail = "PEGC mode, pixels or restoration" },
+    { id = "lose_exit_sample", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pegc_restore.inc", old = "pegc_diag_print(\"exit \", &d);", new = "(void)d;", fail = "PEGC diagnostic observations" }]

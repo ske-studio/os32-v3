@@ -50,6 +50,7 @@
  * MIT reference notices and source correspondence are in trident.h.
  * Loader calls prepare only after validating and pinning module text/data.
  */
+#include "kdebug_measure.h"
 #include "trident_module.h"
 #include "sys/hal/gfx/gfx_internal.h"
 #include "sys/hal/gfx/v2/gfx2_int.h"
@@ -151,11 +152,17 @@ static void publish_mode(void)
     b->cursor_show = cursor ? tri_hal_cursor_show : NULL;
 }
 
+#ifdef KDEBUG_MEASURE
+#define ACCEL_BASELINE() u32 ops = device.accel.hw_ops, accesses = device.accel.io_accesses
 static void accel_counters(u32 ops, u32 accesses)
 {
     trident_context->counters->hw_ops += device.accel.hw_ops - ops;
     trident_context->counters->io_accesses += device.accel.io_accesses - accesses;
 }
+#else
+#define ACCEL_BASELINE() ((void)0)
+#define accel_counters(ops, accesses) ((void)0)
+#endif
 static void report(u32 stage, int rc)
 {
     if (!rc || serial_gate_active()) return;
@@ -266,7 +273,7 @@ static void init(void)
         device.armed = true;
         device.step = TRI_STEP_ARM;
     }
-    u32 ops = device.accel.hw_ops, accesses = device.accel.io_accesses;
+    ACCEL_BASELINE();
     rc = trident_screen_init(&device);
     accel_counters(ops, accesses);
     if (rc) { finish(device.failed_step, rc, true); return; }
@@ -301,7 +308,7 @@ static int query(GFX_ScreenInfo *info)
 static void enter(void)
 {
     display_rc = 0;
-    u32 ops = device.accel.hw_ops, accesses = device.accel.io_accesses;
+    ACCEL_BASELINE();
     int rc = trident_enter(&device);
     accel_counters(ops, accesses);
     if (!rc) rc = trident_sync_bind(&device);
@@ -312,7 +319,7 @@ static void enter(void)
 static void leave(void)
 {
     trident_sync_unbind(&device);
-    u32 ops = device.accel.hw_ops, accesses = device.accel.io_accesses;
+    ACCEL_BASELINE();
     int rc = trident_leave(&device);
     accel_counters(ops, accesses);
     finish(device.failed_step, rc, false);
@@ -322,7 +329,7 @@ static void shutdown(void)
 {
     gfx2_adapter_unregister(trident_context->backend);
     trident_sync_unbind(&device);
-    u32 ops = device.accel.hw_ops, accesses = device.accel.io_accesses;
+    ACCEL_BASELINE();
     int rc = trident_close(&device);
     accel_counters(ops, accesses);
     finish(device.failed_step, rc, false);
@@ -331,14 +338,16 @@ static void shutdown(void)
 static void present(int x, int y, int w, int h)
 {
     if (!drawable()) return;
-    u32 ops = device.accel.hw_ops, accesses = device.accel.io_accesses;
+    ACCEL_BASELINE();
     int rc = trident_present(&device, x, y, w, h);
     accel_counters(ops, accesses);
     if (rc) { finish(TRI_STEP_ACTIVE, rc, true); publish_mode(); return; }
     if (gfx_clip_screen(&x, &y, &w, &h, device.mode.client.width, device.mode.client.height)) {
+#ifdef KDEBUG_MEASURE
         /* F7 direct CLIENT only synchronizes: no transferred bytes. */
         if (device.res->ram_fallback)
             trident_context->counters->present_bytes += (u32)w * (u32)h * device.mode.client.cpp;
+#endif
         ++trident_context->counters->commits;
     }
 }
@@ -373,9 +382,8 @@ static int clip_pair(int *dst, int *src, int *length, int limit)
     return *length > 0;
 }
 
-static int primitive_result(int rc, u32 ops, u32 accesses)
+static int primitive_result(int rc)
 {
-    accel_counters(ops, accesses);
     if (rc) {
         finish(TRI_STEP_ACTIVE, rc, true);
         publish_mode();
@@ -388,10 +396,11 @@ int tri_hal_fill(int x, int y, int w, int h, u8 color)
     if (!trident_context->backend->fill_rect) return OS32_ERR_NOSYS;
     const struct tri_surface *s = &device.mode.client;
     if (!gfx_clip_screen(&x, &y, &w, &h, s->width, s->height)) return 0;
-    u32 ops = device.accel.hw_ops, accesses = device.accel.io_accesses;
+    ACCEL_BASELINE();
     /* F1's final Sync is the CPU return boundary. No additional wait. */
     int rc = tri_fill(&device, s, x, y, w, h, color, TRI_HAL_COPY_ROP);
-    return primitive_result(rc, ops, accesses);
+    accel_counters(ops, accesses);
+    return primitive_result(rc);
 }
 int tri_hal_blit(int dx, int dy, int sx, int sy, int w, int h)
 {
@@ -400,12 +409,13 @@ int tri_hal_blit(int dx, int dy, int sx, int sy, int w, int h)
     const struct tri_surface *s = &device.mode.client;
     if (!clip_pair(&dx, &sx, &w, s->width) ||
         !clip_pair(&dy, &sy, &h, s->height)) return 0;
-    u32 ops = device.accel.hw_ops, accesses = device.accel.io_accesses;
+    ACCEL_BASELINE();
     int rc = tri_copy_direction(&device, dx > sx ? -1 : 1, dy > sy ? -1 : 1);
     /* A:280-327: overlap direction precedes copy; F1 ends in ClearSync. */
     if (!rc) rc = tri_copy(&device, s, s, sx, sy, dx, dy, w, h,
                            TRI_HAL_COPY_ROP, false, 0);
-    return primitive_result(rc, ops, accesses);
+    accel_counters(ops, accesses);
+    return primitive_result(rc);
 }
 
 int tri_hal_dpms(u8 head, u32 state)
@@ -417,9 +427,8 @@ int tri_hal_dpms(u8 head, u32 state)
     return hal_rc(rc);
 }
 
-static int cursor_result(int rc, u32 ops, u32 accesses)
+static int cursor_result(int rc)
 {
-    accel_counters(ops, accesses);
     if (rc && rc != TRI_E_NOSYS && rc != TRI_E_INVAL) {
         remember(TRI_STEP_ACTIVE, rc);
         report(TRI_STEP_ACTIVE, rc);
@@ -433,12 +442,13 @@ int tri_hal_cursor_image(u8 head, const struct GfxCursorImage *im)
 {
     if (head || !im) return OS32_ERR_INVAL;
     if (!drawable() || !trident_context->backend->cursor_image) return OS32_ERR_NOSYS;
-    u32 ops = device.accel.hw_ops, accesses = device.accel.io_accesses;
+    ACCEL_BASELINE();
     int rc = tri_cursor_convert(&device, im);
     if (!rc) rc = tri_cursor_colors(&device, device.cursor.bg, device.cursor.fg);
     if (!rc) rc = tri_cursor_image(&device, im);
     if (!rc) { cursor_hot_x = im->hot_x; cursor_hot_y = im->hot_y; }
-    return cursor_result(rc, ops, accesses);
+    accel_counters(ops, accesses);
+    return cursor_result(rc);
 }
 /* Saturate only arithmetic overflow; the cursor implementation retains the
  * reference's register masking for ordinary offscreen positions. */
@@ -452,25 +462,27 @@ int tri_hal_cursor_move(u8 head, i32 x, i32 y)
 {
     if (head) return OS32_ERR_INVAL;
     if (!drawable() || !trident_context->backend->cursor_move) return OS32_ERR_NOSYS;
-    u32 ops = device.accel.hw_ops, accesses = device.accel.io_accesses;
+    ACCEL_BASELINE();
     int rc = tri_cursor_move(&device, cursor_origin(x, cursor_hot_x),
                              cursor_origin(y, cursor_hot_y));
-    return cursor_result(rc, ops, accesses);
+    accel_counters(ops, accesses);
+    return cursor_result(rc);
 }
 int tri_hal_cursor_show(u8 head, int show)
 {
     if (head || (show != 0 && show != 1)) return OS32_ERR_INVAL;
     if (!drawable() || !trident_context->backend->cursor_show) return OS32_ERR_NOSYS;
-    u32 ops = device.accel.hw_ops, accesses = device.accel.io_accesses;
+    ACCEL_BASELINE();
     int rc = tri_cursor_show(&device, show != 0);
-    return cursor_result(rc, ops, accesses);
+    accel_counters(ops, accesses);
+    return cursor_result(rc);
 }
 
 /* Optional setup errors are diagnostic only. Like D:3692-3703, keep the
  * framebuffer usable and remove the capability whose component is absent. */
 static void optional_components(void)
 {
-    u32 ops = device.accel.hw_ops, accesses = device.accel.io_accesses;
+    ACCEL_BASELINE();
     int rc = tri_accel_init(&device, &device.mode.selected);
     if (rc) {
         remember(TRI_STEP_CLIENT, rc);
@@ -518,7 +530,7 @@ int tri_hal_mode(u32 id)
         if (b != &device.accel.pattern && b != &device.cursor.allocation &&
             b != &device.video.allocation) return OS32_ERR_BUSY;
     device.last_rc = device.failed_step = 0;
-    u32 ops = device.accel.hw_ops, accesses = device.accel.io_accesses;
+    ACCEL_BASELINE();
     rc = tri_sync(&device);
     accel_counters(ops, accesses);
     if (rc) return mode_failure(TRI_STEP_ACTIVE, rc);

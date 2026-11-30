@@ -353,7 +353,7 @@ extern int __cdecl wrap_install_begin_replace(const InstallPlanV1 *plan, u32 *ha
 extern int __cdecl wrap_v86s_run_batch(u32 sid, const void *in, void *batch);
 
 kapi->magic = 0x4B415049UL;
-kapi->version = 95;
+kapi->version = 96;
 
     kapi->gfx_init = wrap_gfx_init;
     kapi->gfx_init_200 = wrap_gfx_init_200;

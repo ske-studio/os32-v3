@@ -47,6 +47,7 @@
  * Authors: Ben Skeggs
  */
 #include "feature5.h"
+#include "../../../include/kdebug_measure.h"
 #include "foundation.h"
 
 /* nouveau nvkm/subdev/fb/nv44.c:30-46,60; engine/gr/nv44.c:31-46. */
@@ -146,21 +147,21 @@ static i32 tile_apply(struct gf5 *g,u32 slot,const struct gf5_tile *tile,u32 byt
     s->raw_addr=tile ? tile->base|TILE_ENABLE : 0;
     s->raw_limit=tile ? tile->base+bytes-1U : 0;
     s->raw_pitch=tile ? tile->pitch : 0;
-    g->poll_source="tile-pause";
+    KDEBUG_ACCOUNT(g->poll_source="tile-pause");
     rc=g->links.drain_pause(g->links.owner);
     if (rc) goto fault;
-    g->poll_source="tile-program";
+    KDEBUG_ACCOUNT(g->poll_source="tile-program");
     rc=tile_program(g,slot,s->raw_addr,s->raw_limit,s->raw_pitch);
     if (rc) goto fault;
-    g->poll_source="tile-unpause";
+    KDEBUG_ACCOUNT(g->poll_source="tile-unpause");
     rc=g->links.unpause(g->links.owner);
     if (rc) goto fault;
     if (reopen) {
-        g->poll_source="tile-admission";
+        KDEBUG_ACCOUNT(g->poll_source="tile-admission");
         rc=g->links.admission(g->links.owner,true);
         if (rc) goto fault;
     }
-    g->poll_source="tile-put";
+    KDEBUG_ACCOUNT(g->poll_source="tile-put");
     if (tile) {
         rc=tile_put(g,&s->loan[s->current]);
         if (rc) goto fault;
@@ -172,7 +173,7 @@ static i32 tile_apply(struct gf5 *g,u32 slot,const struct gf5_tile *tile,u32 byt
         rc=tile_free(g,slot);
         if (rc) goto fault;
     }
-    g->poll_source=0;
+    KDEBUG_ACCOUNT(g->poll_source=0);
     return tile_result(g,0);
 fault:
     return tile_fault(g,slot,rc);
@@ -203,7 +204,7 @@ i32 gf5_tiles_init(struct gf5 *g)
             return tile_result(g,GF5_EBUSY);
     /* No partial initialization may advertise a free slot. */
     for (u32 i=0;i<GF5_TILE_COUNT;++i) g->tile_slot[i].state=GF_TILE_UNKNOWN;
-    g->poll_source="tile-init";
+    KDEBUG_ACCOUNT(g->poll_source="tile-init");
     for (u32 i=0;i<GF5_TILE_COUNT;++i) {
         i32 rc=tile_fb_program(g,i,0,0,0);
         if (rc) return tile_fault(g,i,rc);
@@ -213,7 +214,7 @@ i32 gf5_tiles_init(struct gf5 *g)
         g->tile[i]=(struct gf5_tile){0}; g->tile_live[i]=false;
     }
     g->phase=GF5_RUN;
-    g->poll_source=0;
+    KDEBUG_ACCOUNT(g->poll_source=0);
     return tile_result(g,0);
 }
 
@@ -230,12 +231,12 @@ i32 gf5_tiles_retire(struct gf5 *g)
                                           s->loan[j].bytes,GF_BORROW_VIEW);
             if (rc) return tile_result(g,rc>0 ? GF5_EBUSY : rc);
         }
-        g->poll_source="tile-retire";
+        KDEBUG_ACCOUNT(g->poll_source="tile-retire");
         i32 rc=tile_program(g,i,0,0,0);
         if (!rc) rc=tile_free(g,i);
         if (rc) return tile_fault(g,i,rc);
     }
-    g->poll_source=0;
+    KDEBUG_ACCOUNT(g->poll_source=0);
     return tile_result(g,0);
 }
 

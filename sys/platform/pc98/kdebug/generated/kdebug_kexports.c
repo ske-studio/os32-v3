@@ -16,7 +16,11 @@ u32 kdi_get_ring3_range_reject_last(void) { return ring3_range_reject_last; }
 u32 kdi_get_ring3_wm_depth_underflow(void) { return ring3_wm_depth_underflow; }
 u32 kdi_get_cpu_calib_rounds(void) { return cpu_calib_rounds; }
 u32 kdi_get_cpu_calib_ticks(void) { return cpu_calib_ticks; }
+#ifndef KTIME_CLAMP_DIAG
+u32 kdi_get_ktime_clamp_count(void) { return 0; }
+#else
 u32 kdi_get_ktime_clamp_count(void) { return ktime_clamp_count; }
+#endif
 u32 kdi_get_irq_ctx_violations(void) { return irq_ctx_violations; }
 u32 kdi_get_irq_storm_masked(void) { return irq_storm_masked; }
 u32 kdi_get_irq_line_quarantined(void) { return irq_line_quarantined; }

@@ -31,7 +31,9 @@ int io_slice_take(struct io_slice *s); /* Check raw count/units before a unit. *
 int io_dispatch(u32 budget_us); /* FG1 only; nested calls return 0. */
 
 /* P2: cumulative raw dispatch counts (wrap permitted), no clock read. */
+#ifdef WORK_TIME_DIAG
 u32 io_dispatch_total_count(void);
+#endif
 
 /* Providers guard step reentry themselves; nested calls return IO_MORE. */
 #endif

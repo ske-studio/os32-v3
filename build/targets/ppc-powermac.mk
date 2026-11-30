@@ -121,7 +121,8 @@ KB_MACHINE := -mcpu=7450 -m32 -mbig-endian -msoft-float -mno-altivec -msdata=non
 KB_INC := $(if $(KB_EXEC),-I$(KB_GEN)/sys/include -I$(KB_GEN)/sdk/include/os32) -I$(KB_OUT) -I. -Iinclude -Isys/include -Isys/hal/time -Isys/hal/gfx -Isys/hal/input -Isys/hal/sound -Iarch/ppc -Isys/arch/ppc -Iplatform/powermac -Isys/platform/powermac -Isdk/include \
  -Isdk/include/os32 -Ikernel -Isys/kern -Isys/hal/input -Iinit -Isys/kern/init -Ikernel/console -Isys/kern/console -Ikernel/irq -Isys/kern/irq -Ikernel/time -Isys/hal/time -Isys/platform/pc98/time -Isys/kern/time \
  -Imm -Isys/kern/mm -Ilib -Isys/kern $(KB_INC_EXTRA)
-KB_FLAGS := $(if $(filter 1,$(FEATURE_KDEBUG)),-DUSB_STAT_DIAG) -DPM_KDEBUG -DPM_LOAD_KDEBUG=$(FEATURE_KDEBUG) -DPM_ROOT_FRAME=$(if $(KB_EXEC),1,0) -std=gnu11 $(KB_MACHINE) -fno-builtin -fno-asynchronous-unwind-tables \
+KB_MEASURE := $(if $(filter 1-1,$(INPUT_MEASURE_DIAG_BUILD)-$(FEATURE_KDEBUG)),-DKDEBUG_MEASURE)
+KB_FLAGS := $(KB_MEASURE) $(if $(filter 1,$(FEATURE_KDEBUG)),-DUSB_STAT_DIAG) -DPM_KDEBUG -DPM_LOAD_KDEBUG=$(FEATURE_KDEBUG) -DPM_ROOT_FRAME=$(if $(KB_EXEC),1,0) -std=gnu11 $(KB_MACHINE) -fno-builtin -fno-asynchronous-unwind-tables \
  -O2 -Wall -Wextra -Werror -Werror=vla -Werror=implicit-int \
  -Werror=implicit-function-declaration -ffunction-sections -fdata-sections \
  -D__cdecl= -D__KERNEL_BUILD__ $(HOOK_DEFS) -DOS32_FEATURE_IDE=$(FEATURE_IDE) -DOS32_FEATURE_LOOP=$(FEATURE_LOOP) -DOS32_FEATURE_USERSHELL=$(FEATURE_USERSHELL) -DKBOOT_NEGATIVE=$(NEGATIVE) $(KB_C_LEGACY) -MMD -MP $(KB_INC)
@@ -301,9 +302,14 @@ $(KB_INPUT_MEASURE_OBJ): $(KB_OUT)/config/input-measure.flags
 ifeq ($(INPUT_MEASURE_DIAG_BUILD),1)
 $(KB_INPUT_MEASURE_OBJ): private KB_FLAGS += -DINPUT_MEASURE_DIAG
 endif
+KB_WORK_TIME_OBJ := $(addprefix $(KB_OUT)/,sys/kern/io_work.o sys/kern/io_kapi.o sys/kern/exec/exec.o sys/kern/time/ktime.o)
+$(KB_WORK_TIME_OBJ): $(KB_OUT)/config/input-measure.flags
+ifeq ($(INPUT_MEASURE_DIAG_BUILD)-$(FEATURE_KDEBUG),1-1)
+$(KB_WORK_TIME_OBJ): private KB_FLAGS += -DWORK_TIME_DIAG
+endif
 $(KB_OUT)/config/input-measure.flags: ppc-layout-force
 	@mkdir -p $(@D)
-	@echo '$(filter 1,$(INPUT_MEASURE_DIAG_BUILD))' > $@.tmp
+	@echo '$(filter 1,$(INPUT_MEASURE_DIAG_BUILD)) $(FEATURE_KDEBUG)' > $@.tmp
 	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv $@.tmp $@; fi
 $(KB_OUT)/config/shell-layout.flags: ppc-layout-force
 	@mkdir -p $(@D)

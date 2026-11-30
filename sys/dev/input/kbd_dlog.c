@@ -13,6 +13,7 @@
 /*  ホスト試験は test_kbd_dlog.py (旧版 2a446906e839) (記録 kbd_dlog_tdd.md)。       */
 /* ======================================================================== */
 
+#ifdef KDEBUG_MEASURE
 #include "kbd_dlog.h"
 
 void kbd_dlog_reset(KbdDlog *l)
@@ -65,3 +66,4 @@ int kbd_dlog_copy(const KbdDlog *l, u32 after_seq, KbdDiagLogEnt *out, int max)
     }
     return n;
 }
+#endif

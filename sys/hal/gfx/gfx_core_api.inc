@@ -103,11 +103,16 @@ int __cdecl gfx_stats(void *out)
 {
     GFX_Stats *s = (GFX_Stats *)out;
     if (!s) return OS32_ERR_INVAL;
+#ifdef KDEBUG_MEASURE
+    if (!kdebug_measure_running()) return OS32_ERR_NOSYS;
     s->present_bytes = gfx_counters.present_bytes;
     s->hw_ops        = gfx_counters.hw_ops;
     s->io_accesses   = gfx_counters.io_accesses;
     s->commits       = gfx_counters.commits;
     return 0;
+#else
+    return OS32_ERR_NOSYS;
+#endif
 }
 
 /* ======================================================================== */

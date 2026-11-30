@@ -12,11 +12,7 @@
 /*        いったん (t+2) 相当まで跳び、ISR が走った後の読みで戻る             */
 /*  の 2 つが p1/p2 の検査をすり抜ける。実機でも数百 ns の窓で同じ形になる。   */
 /*                                                                           */
-/*  そこで最後に**前回値でクランプ**する。us < last なら last を返す          */
-/*  (戻り 1 = クランプした。呼び手が回数を数える)。`us == last` は            */
-/*  **クランプではない** — 同じ µs を 2 回読むのは正常なので数えない。        */
-/*  `out` が NULL なら書かないだけ。                                          */
-int time_clamp(unsigned long long us, unsigned long long last,
-               unsigned long long *out);
+/*  前回値と今回の標本の大きい方を返す。 */
+unsigned long long time_monotonic_us(unsigned long long us, unsigned long long last);
 
 #endif /* TIME_MATH_H */

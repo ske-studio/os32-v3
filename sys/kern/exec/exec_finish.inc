@@ -341,7 +341,9 @@ static void exec_finish(int id, int status, int kind)
         exec_restore_context(parent);
         exec_notify_owned(id, kind, exec_gen);
     }
+#ifdef WORK_TIME_DIAG
     (void)io_syscall_suspend(id); /* IO_SYSCALL_EXIT */
+#endif
 }
 
 void exec_exit(int status, int kind)

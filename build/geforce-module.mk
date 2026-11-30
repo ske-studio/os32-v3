@@ -6,7 +6,7 @@ $(GEFORCE_GEN) &: tools/gen_sqlite_imports.py tools/gen_kdebug_imports.py tools/
 	python3 tools/gen_sqlite_imports.py --module geforce --out-dir $(GEFORCE_OUT)
 
 GEFORCE_OBJS := $(addprefix $(GEFORCE_OUT)/,geforce_body.o backend_geforce.o gf_present.o gf_hook.o gf_direct.o gf_present_m2mf.o $(notdir $(patsubst %.c,%.o,sys/dev/video/geforce/gf_v2_alloc.c sys/dev/video/geforce/gf_v2_display.c sys/dev/video/geforce/gf_v2_enum.c sys/dev/video/geforce/gf_v2_fence.c sys/dev/video/geforce/gf_v2_gart.c sys/dev/video/geforce/gf_v2_life.c sys/dev/video/geforce/gf_v2_ops.c sys/dev/video/geforce/gf_v2_weak.c)) geforce_import_slots.o geforce_import_stubs.o)
-GEFORCE_INC := $(INC_KERNEL) -I. -I$(GEFORCE_OUT)
+GEFORCE_INC := $(KDEBUG_MEASURE_FLAG) $(INC_KERNEL) -I. -I$(GEFORCE_OUT)
 $(GEFORCE_OUT)/geforce_body.o: sys/dev/video/geforce/geforce_body.c $(GEFORCE_GEN) build/config.mk build/geforce-module.mk
 	$(CC) $(CFLAGS_BASE) -Os -DOS32_GEFORCE_MODULE $(GEFORCE_INC) -c $< -o $@
 $(GEFORCE_OUT)/backend_geforce.o: sys/dev/video/geforce/backend_geforce.c $(GEFORCE_GEN) build/config.mk build/geforce-module.mk

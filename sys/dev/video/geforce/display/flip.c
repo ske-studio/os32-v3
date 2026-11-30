@@ -1,8 +1,11 @@
 /* NV04 display flip: nouveau dispnv04/crtc.c:1074-1087,1136-1217;
  * dispnv04/hw.c:702-710, hw.h:353-357, nvreg.h:299. */
 #include "api.h"
+#include "../../../../include/kdebug_measure.h"
+#ifdef KDEBUG_MEASURE
 #include "../../../../include/sys.h"
 #include "../../../../../lib/serial_diag.h"
+#endif
 
 #define FLIP_BAR 0U
 #define FLIP_START 0x600800U
@@ -12,6 +15,7 @@
 #define FLIP_WORD 4U
 #define FLIP_BYTE 1U
 
+#ifdef KDEBUG_MEASURE
 /* Diagnostic samples use the same 64-bit microsecond clock as F5 clock64.
  * Clock failures are reported, without changing the flip result or retrying. */
 struct flip_time { u32 lo, hi; int rc; };
@@ -42,6 +46,8 @@ static void diagnostic(u8 head, bool sync, const struct flip_time *edge,
     serial_puts_polled(" rc="); serial_diag_i32(rc);
     serial_puts_polled("\r\n");
 }
+
+#endif
 
 static int valid(struct gf4_ctx *c, u8 head)
 {
@@ -163,7 +169,7 @@ int gf4_flip(struct gf4_ctx *c, u8 head, const struct gf3_surface *front,
     struct gf_io *io;
     struct gf2_fence fence;
     u32 before, seen, status, readback;
-    struct flip_time edge = {0}, pre = {0}, post = {0};
+    KDEBUG_ACCOUNT(struct flip_time edge = {0}, pre = {0}, post = {0});
     int rc;
     if (!front) return GF4_EINVAL;
     rc = valid(c, head);
@@ -189,7 +195,7 @@ int gf4_flip(struct gf4_ctx *c, u8 head, const struct gf3_surface *front,
             rc = io->read(io->opaque, FLIP_BAR, FLIP_STATUS + head * FLIP_HEAD_STRIDE,
                           FLIP_BYTE, &status);
             if (rc) return rc;
-            if (status & FLIP_RETRACE) { sample(&edge); break; }
+            if (status & FLIP_RETRACE) { KDEBUG_ACCOUNT(sample(&edge)); break; }
             rc = tick(c, head, dl);
             if (rc) return rc;
         }
@@ -198,10 +204,10 @@ int gf4_flip(struct gf4_ctx *c, u8 head, const struct gf3_surface *front,
     h->new_front = *front;
     h->pending = h->base_written = true;
     h->base_verified = false;
-    sample(&pre);
+    KDEBUG_ACCOUNT(sample(&pre));
     rc = io->write(io->opaque, FLIP_BAR, FLIP_START + head * FLIP_HEAD_STRIDE,
                    FLIP_WORD, front->off);
-    sample(&post);
+    KDEBUG_ACCOUNT(sample(&post));
     if (rc) goto done;
     rc = io->read(io->opaque, FLIP_BAR, FLIP_START + head * FLIP_HEAD_STRIDE,
                   FLIP_WORD, &readback);
@@ -212,6 +218,6 @@ int gf4_flip(struct gf4_ctx *c, u8 head, const struct gf3_surface *front,
     rc = sync ? gf4_flip_complete(c, head, dl) : 0;
 done:
     /* Serial output follows completion, including its final vblank wait. */
-    diagnostic(head, sync, &edge, &pre, &post, rc);
+    KDEBUG_ACCOUNT(diagnostic(head, sync, &edge, &pre, &post, rc));
     return rc ? OS32_ERR_AGAIN : 0;
 }

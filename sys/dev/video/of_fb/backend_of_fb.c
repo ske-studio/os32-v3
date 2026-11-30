@@ -1,3 +1,4 @@
+#include "kdebug_measure.h"
 #include "backend_of_fb.h"
 #include "kstring.h"
 #include "pgalloc.h"
@@ -148,7 +149,7 @@ static void transfer(const u8 *src, u32 pitch, int x, int y, int w, int h)
                 dest[i] = word;
             }
         }
-        gfx_counters.present_bytes += (end - first);
+        KDEBUG_ACCOUNT(gfx_counters.present_bytes += (end - first));
     }
     __sync_synchronize();
 }

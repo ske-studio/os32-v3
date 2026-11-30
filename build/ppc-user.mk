@@ -46,6 +46,8 @@ $(PPC_USER_OUT)/crt0_c.o: $(PPC_USER_START_SRC) $(SDK_KAPI_HDR) sdk/include/os32
 $(PPC_USER_OUT)/pathprob.o: lib/path.h
 $(PPC_USER_OUT)/pciprob.o: sys/include/pci_dev_contract.h sys/include/pci_bind_contract.h
 $(PPC_USER_OUT)/dispprb.o: sys/include/app_ids.h
+$(PPC_USER_OUT)/dispprb.o $(PPC_USER_OUT)/gfx2prob.o: userland/ppc/display_probe_stats.h $(if $(KB_EXEC),$(KB_OUT)/config/source-date.flags)
+$(PPC_USER_OUT)/dispprb.o $(PPC_USER_OUT)/gfx2prob.o: private PPC_USER_FLAGS += $(KB_MEASURE)
 $(PPC_USER_OUT)/fontprob.o: sys/include/config.h
 
 $(addsuffix .o,$(PPC_USER_APPS)): $(PPC_USER_OUT)/%.o: userland/ppc/%.c | $(PPC_USER_OUT)

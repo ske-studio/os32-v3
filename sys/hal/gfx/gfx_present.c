@@ -1,3 +1,4 @@
+#include "kdebug_measure.h"
 #include "gfx_dirty.h"
 #include "gfx_hal.h"
 #include "v2/gfx2_int.h"
@@ -108,11 +109,11 @@ static void present_dirty(int sync)
 /* ======================================================================== */
 void __cdecl gfx_present_dirty(void)
 {
-    u32 before = gfx_counters.present_bytes;
+    KDEBUG_ACCOUNT(u32 before = gfx_counters.present_bytes);
     if (bb_b && !DISPLAY_V1_PRESENT_OK()) return;
     present_dirty(1);
-    gfx_diag_first_present(before);
-    gfx_present_diag();
+    KDEBUG_ACCOUNT(gfx_diag_first_present(before));
+    KDEBUG_ACCOUNT(gfx_present_diag());
 }
 
 /* ======================================================================== */
@@ -123,10 +124,10 @@ void __cdecl gfx_present_dirty(void)
 /* ======================================================================== */
 void __cdecl gfx_present_nosync(void)
 {
-    u32 before = gfx_counters.present_bytes;
+    KDEBUG_ACCOUNT(u32 before = gfx_counters.present_bytes);
     if (bb_b && !DISPLAY_V1_PRESENT_OK()) return;
     present_dirty(0);
-    gfx_diag_first_present(before);
+    KDEBUG_ACCOUNT(gfx_diag_first_present(before));
 }
 
 /* ======================================================================== */
@@ -134,7 +135,7 @@ void __cdecl gfx_present_nosync(void)
 /* ======================================================================== */
 void __cdecl gfx_present(void)
 {
-    u32 before = gfx_counters.present_bytes;
+    KDEBUG_ACCOUNT(u32 before = gfx_counters.present_bytes);
     if (!bb_b) goto diag;
     if (!DISPLAY_V1_PRESENT_OK()) return;
     /* HAL バックエンド経由 (契約 G4 の present_rect)。全画面 present。 */
@@ -147,13 +148,13 @@ void __cdecl gfx_present(void)
                       gfx_current_height, 0, 0);
     }
 diag:
-    gfx_diag_first_present(before);
-    gfx_present_diag();
+    KDEBUG_ACCOUNT(gfx_diag_first_present(before));
+    KDEBUG_ACCOUNT(gfx_present_diag());
 }
 
 void __cdecl gfx_present_rect(int rx, int ry, int rw, int rh)
 {
-    u32 before = gfx_counters.present_bytes;
+    KDEBUG_ACCOUNT(u32 before = gfx_counters.present_bytes);
     if (!bb_b) goto diag;
     if (!DISPLAY_V1_PRESENT_OK()) return;
     if (g_backend && g_backend->present_rect) {
@@ -168,8 +169,8 @@ void __cdecl gfx_present_rect(int rx, int ry, int rw, int rh)
                       gfx_current_height, 0, 0);
     }
 diag:
-    gfx_diag_first_present(before);
-    gfx_present_diag();
+    KDEBUG_ACCOUNT(gfx_diag_first_present(before));
+    KDEBUG_ACCOUNT(gfx_present_diag());
 }
 
 /* ======================================================================== */
@@ -183,7 +184,7 @@ diag:
 /* ======================================================================== */
 void __cdecl gfx_present_raster(GFX_RasterPalTable *table)
 {
-    u32 before = gfx_counters.present_bytes;
+    KDEBUG_ACCOUNT(u32 before = gfx_counters.present_bytes);
     if (!bb_b) goto diag;
     if (!DISPLAY_V1_PRESENT_OK()) return;
     if (!table || table->count <= 0 || table->count > GFX_RASTER_MAX_ENTRIES) goto diag;
@@ -193,5 +194,5 @@ void __cdecl gfx_present_raster(GFX_RasterPalTable *table)
 
     gfx_planar_present_raster(table);
 diag:
-    gfx_diag_first_present(before);
+    KDEBUG_ACCOUNT(gfx_diag_first_present(before));
 }

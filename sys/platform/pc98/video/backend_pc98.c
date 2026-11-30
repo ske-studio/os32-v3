@@ -15,6 +15,7 @@
 /*  この表にもう 1 枚ずつ足す (H2 / H3)。                                     */
 /* ======================================================================== */
 
+#include "kdebug_measure.h"
 #include "pc98.h"
 #include "memmap.h"
 #include "../../../hal/gfx/gfx_internal.h"   /* gfx.h, pc98.h, palette.h, 内部変数, _out 等 */
@@ -116,7 +117,7 @@ static void pc98_set_palette(int first, int count, const u8 *rgb)
         palette_set(idx, rgb[k * GFX_RGB_COMPONENTS + GFX_RGB_R], rgb[k * GFX_RGB_COMPONENTS + GFX_RGB_G], rgb[k * GFX_RGB_COMPONENTS + GFX_RGB_B]);
     }
     /* パレット 1 項目あたり OUT 4 本 (番号 + G/R/B)。 */
-    if (count > 0) gfx_counters.io_accesses += (u32)count * PC98_PALETTE_IO_WRITES;
+    KDEBUG_ACCOUNT(if (count > 0) gfx_counters.io_accesses += (u32)count * PC98_PALETTE_IO_WRITES);
 }
 
 /* ------------------------------------------------------------------------ */

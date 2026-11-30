@@ -24,7 +24,7 @@ static void gfx_init_mode(int legacy200)
         gfx_started = bb[0] != 0;
         if (gfx_started && mode) gfx_current_height = mode->height;
         if (g_backend->enter) g_backend->enter();
-        gfx_diag_init();
+        KDEBUG_ACCOUNT(gfx_diag_init());
         return;   /* packed の高さは共通側が選択モードから取得する */
     }
 
@@ -37,7 +37,7 @@ static void gfx_init_mode(int legacy200)
     }
 
     gfx_bind_client(); /* retain 400-line plane stride in both modes */
-    if (!bb[0]) { gfx_reinit_surfaces(1); gfx_diag_init(); return; }
+    if (!bb[0]) { gfx_reinit_surfaces(1); KDEBUG_ACCOUNT(gfx_diag_init()); return; }
     _gfx_common_init(plane_sz);
 
     /* 200/400 行の表示を始める (PC-98 は GDC の CSRFORM・モード F/F1・START)。 */
@@ -60,5 +60,5 @@ static void gfx_init_mode(int legacy200)
 
     /* 表示出力を有効化 (9801 の enter は空)。 */
     if (g_backend && g_backend->enter) g_backend->enter();
-    gfx_diag_init();
+    KDEBUG_ACCOUNT(gfx_diag_init());
 }
