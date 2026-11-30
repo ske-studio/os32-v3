@@ -185,7 +185,7 @@ qemu-system-ppc -M mac99 -cpu 7450 -m 128M -smp 1 -accel tcg \
 - 実機で確かめる点：OF banner/version、ELF/NOTE 受理、0x20000 と予約の非衝突、MSR、load-base/real-base、chosen stdout/mmu、macio/ch-a の property、open/map 成否。
 - 実機の ch-a 配線・clock/power・接続相手は未確認。QEMU の受信文字列を実機の電気信号の証明にしない。筐体改造は本段の必須条件にせず、直接送信後の画面診断は次段で行う。
 - ELF 配送の代替は OF netboot（r1 の NetBSD macppc netboot 資料）。今段の OF 画面と失敗段の観測から次段へ進める。
-- （2026-11-30 追記、決定一覧 U49）実機 G4（PowerMac3,3、OF 3.4f1）では、OF の telnet を経過措置の足場に使っている。再起動すれば telnet の効く OF に戻るため、インストールの媒体を試す間の修正の口になる。目的地は PC-98 と同じく HDD に入れて HDD から起動すること（docs/decisions/ppc/PPC_FD_BOOT_DESIGN.md §0）。上の「telnet は未確認で採用しない」は QuickSilver の当時の判断で、今は当てはまらない。
+- （2026-11-30、決定一覧 U49）実機 G4（PowerMac3,3、OF 3.4f1）では、OF の telnet を経過措置の足場に使う。再起動すれば telnet の効く OF に戻るため、インストールの媒体を試す間の修正の口になる。目的地は PC-98 と同じく HDD に入れて HDD から起動すること（docs/decisions/ppc/PPC_FD_BOOT_DESIGN.md §0）。
 
 ## 8. この先の段（順序だけ）
 1. OF screen の framebuffer へ直描き、実機 ESCC 診断を加えて観測路を確保する。
