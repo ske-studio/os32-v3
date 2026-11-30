@@ -18,8 +18,12 @@ class Telnet:
         return bool(select.select([self.sock], [], [], timeout)[0])
 
     def read(self):
+        # The socket keeps its send timeout, so check readiness instead of
+        # relying on MSG_DONTWAIT (CPython waits on timed sockets first).
+        if not select.select([self.sock], [], [], 0)[0]:
+            return None
         try:
-            return self.sock.recv(4096, socket.MSG_DONTWAIT)
+            return self.sock.recv(4096)
         except (BlockingIOError, TimeoutError):
             return None
 
