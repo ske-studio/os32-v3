@@ -282,7 +282,10 @@ static int prime_slice(void)
         if (explicit_open && queued >= reserve) return 0;
         if (!explicit_open && written != previous && queued >= 3 * pcm_period &&
             buffered - sent >= pcm_period) return 0;
-        previous = written;
+        /* Normally re-enter immediately after publication. On a retry the
+         * refill can publish first and finish its scratch reserve on a later
+         * turn. Count progress from the beginning of that retry. */
+        if (feed_mode != DOS_REFILL) previous = written;
         /* Staging space is released on period retirement. A short or zero
          * write can therefore be followed by progress at the next boundary. */
         if (!waiting) {
