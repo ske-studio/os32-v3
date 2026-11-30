@@ -10,8 +10,9 @@ enum { CAPACITY = PM_ROOT_START + 32768 };
 static u32 reported_capacity = CAPACITY;
 static u8 disk[CAPACITY][512], original[sizeof(disk)];
 static int read_error, residue, ordinary, replace, writes;
+static int reserve_failure, hd0_mounted;
 static int commit_failure, commits, rescan_failure, aborts;
-static const char *keys;
+static const char *keys, *medium = "";
 int install(int argc, char **argv, KernelAPI *api);
 int cdinst(int argc, char **argv, KernelAPI *api);
 void dbg_serial_init(KernelAPI *api) {}
@@ -25,11 +26,11 @@ static void capture(u8 attr, const char *fmt, ...)
     va_end(ap);
 }
 static int key(void) { if (!*keys) abort(); return *keys++; }
-static int present(int unit) { return unit == 1; }
+static int present(int unit) { return (unit == 1 && strcmp(medium, "absent")) || (unit == 0 && !strcmp(medium, "multiple")); }
 static int identify(int unit, void *buf)
 {
     *(IdeInfo *)buf = (IdeInfo){.phys_sector_size=512, .total_sectors=reported_capacity};
-    return unit != 1;
+    return unit != 1 || !strcmp(medium, "identify");
 }
 static int read_sector(int unit, u32 lba, void *buf)
 {
@@ -41,11 +42,18 @@ static int read_sector(int unit, u32 lba, void *buf)
 static int probe(int unit, u32 lba, u32 n, const void *bytes)
 {
     if (unit != 1 || lba || n || bytes) abort();
-    return 0;
+    return !strcmp(medium, "denied");
 }
 static int begin(const InstallPlanV1 *p, u32 *h)
 {
     ++ordinary;
+    if (reserve_failure) {
+        if (hd0_mounted) {
+            disk[PM_ROOT_START][0] = 1;
+            hd0_mounted = 0;
+        }
+        return OS32_ERR_IO;
+    }
     *h = 1;
     return 0;
 }
@@ -92,8 +100,9 @@ static int mkdir_disk(const char *path)
     return mkdir_host(path+1);
 }
 static int write_file(int fd, const void *buf, u32 n) { return write(fd, buf, n); }
-static int count(int unit) { return 0; }
-static const char *devname(const char *path) { return "fd0"; }
+static int count(int unit) { return unit == 1 && (hd0_mounted || !strcmp(medium, "mounted")); }
+static int is_mounted(const char *path) { return hd0_mounted && !strcmp(path, "/hd0"); }
+static const char *devname(const char *path) { return hd0_mounted && !strcmp(path, "/hd0") ? "hd1" : "fd0"; }
 static int mount_disk(const char *p, const char *d, const char *fs) { return 0; }
 static int stat_file(const char *p, OS32_Stat *s)
 {
@@ -142,14 +151,25 @@ int main(int argc, char **argv)
     if (argc == 2 && !strcmp(argv[1], "root-capacity")) return check_root_capacity();
     if (argc != 4) return 2;
     int cd = !strcmp(argv[1],"cdinst");
-    int foreign = !strcmp(argv[2],"foreign");
+    medium = argv[2];
+    if (!strcmp(medium, "small")) reported_capacity = 3;
+    int foreign = !strcmp(medium,"foreign") || !strcmp(medium, "mounted");
     residue = !strcmp(argv[2],"residue");
     read_error = !strcmp(argv[2],"io");
     int approve = !strcmp(argv[3],"approve"), cancel = !strcmp(argv[3],"cancel");
     commit_failure = !strcmp(argv[3], "commit");
     rescan_failure = !strcmp(argv[3], "rescan");
     approve |= commit_failure || rescan_failure;
-    if (foreign) {
+    reserve_failure = !strcmp(argv[3], "reserve");
+    if (reserve_failure) {
+        hd0_mounted = !strcmp(medium, "mounted-apm");
+        const InstallPlanPartitionV1 parts[] = {
+            {1, 1, PM_MAP_SECTORS, 1}, {2, PM_HFS_START, PM_HFS_SECTORS, 2},
+            {3, PM_ROOT_START, CAPACITY-PM_ROOT_START, 3}
+        };
+        pm_apm_header(disk[0], CAPACITY);
+        for (unsigned i = 0; i < 3; ++i) pm_apm_entry(disk[i+1], 3, &parts[i]);
+    } else if (foreign) {
         pm_apm_header(disk[0], CAPACITY);
         memcpy(disk[1], "PM", 2);
         pm_put_word(disk[1]+4, 1);
@@ -160,15 +180,19 @@ int main(int argc, char **argv)
     KernelAPI api = {.version=KAPI_VERSION, .kprintf=capture, .kbd_trygetchar=key,
         .mem_alloc=allocate, .mem_free=release, .ide_identify=identify, .ide_drive_present=present,
         .ide_read_sector=read_sector, .ide_write_sectors=probe, .dev_mount_count=count,
-        .vfs_devname=devname, .sys_mount=mount_disk, .sys_stat=stat_file,
+        .sys_is_mounted=is_mounted, .vfs_devname=devname, .sys_mount=mount_disk, .sys_stat=stat_file,
         .sys_open=open_file, .sys_read=read_file, .sys_lseek=seek_file, .sys_close=close_file,
         .sys_mkdir=mkdir_disk, .vfs_sync=sync_disk, .sys_umount_checked=unmount_disk,
         .install_rescan=rescan, .ide_write_sector=write_sector, .sys_write=write_file,
         .install_begin=begin, .install_begin_replace=begin_replace, .ext2_format_at=format, .install_end=end};
     int rc = cd ? cdinst(0,NULL,&api) : install(0,NULL,&api);
+    if (reserve_failure) {
+        if (ordinary != 1 || replace || writes || hd0_mounted) return 3;
+        return rc;
+    }
     if (!approve || read_error) {
         if (memcmp(disk,original,sizeof(disk)) || ordinary || replace || writes) return 3;
-        return rc != !!read_error;
+        return rc != (read_error || !strcmp(argv[3], "error"));
     }
     return rc != 1 || commits != commit_failure || aborts != !(rescan_failure || commit_failure) || writes != 1 || replace != (foreign || residue) ||
            ordinary != !(foreign || residue);

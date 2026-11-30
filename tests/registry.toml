@@ -3573,6 +3573,51 @@ mutations = [
  { id = "installed_view_double_lba", config = "powermac", when = "after_build", replace = "sys/platform/powermac/partition_view.c", old = "views[unit].first = part.start;", new = "views[unit].first = part.start + part.start;", fail = "ext2_mount rc=" }]
 
 [[check]]
+id = "ppc_hdd_install_replace"
+ppc_seconds = { powermac = 650 }
+spec = { path = "docs/decisions/ppc/PPC_HDD_INSTALL_DESIGN.md", section = "6. 受入試験と実装順" }
+subsystem = "system"
+level = "L4"
+sources = ["tests/support/ppc_hdd_install.py", "sys/platform/powermac/install_apm.h", "make:iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "tests/infra/ppc_install_media.py", "tests/infra/ppc_fd_media.py", "tests/support/media.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tests/system/ext2_format_shell.py", "tests/system/ppc_product_rshell.py", "tools/host_image.py", "tools/mkmod.py", "userland/system/cdinst.c", "userland/system/inst_hdd.c", "sys/platform/powermac/install_target.c", "sys/platform/powermac/install_backend.c", "sys/platform/powermac/of_loader.c", "sys/platform/powermac/product_boot.c", "sys/platform/powermac/partition_view.c", "sys/platform/powermac/root_boot.c"]
+environment = "qemu-ppc-net"
+arch = { ppc = ["powermac"] }
+needs = []
+expect = "MBR 付きと後方データのみの両 HDD の ERASE 導入。LBA 0 の DDR 全体と、 RESET 後に HDD 単独の製品と /etc/motd を照合"
+limits = "mac99 7450。740 秒は見込み、PM が測る"
+gates = ["push", "main"]
+mutations = [{ id = "replace_keeps_foreign_ddr", config = "powermac", when = "after_build", replace = "sys/platform/powermac/install_apm.h", old = "pm_put_word(s+4, capacity);", new = "pm_put_word(s+4, capacity); s[510] = 0x55; s[511] = 0xaa;", fail = "hdprep: INCOMPLETE: APM readback" }]
+
+[[check]]
+id = "ppc_hdd_install_failure"
+ppc_seconds = { powermac = 560 }
+spec = { path = "docs/decisions/ppc/PPC_HDD_INSTALL_DESIGN.md", section = "6. 受入試験と実装順" }
+subsystem = "system"
+level = "L4"
+sources = ["sys/kern/dev/install_management.c", "tests/support/ppc_hdd_install.py", "sys/platform/powermac/install_apm.h", "make:iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "tests/infra/ppc_install_media.py", "tests/infra/ppc_fd_media.py", "tests/support/media.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tests/system/ext2_format_shell.py", "tests/system/ppc_product_rshell.py", "tools/host_image.py", "tools/mkmod.py", "userland/system/cdinst.c", "userland/system/inst_hdd.c", "sys/platform/powermac/install_target.c", "sys/platform/powermac/install_backend.c", "sys/platform/powermac/of_loader.c", "sys/platform/powermac/product_boot.c", "sys/platform/powermac/partition_view.c", "sys/platform/powermac/root_boot.c"]
+environment = "qemu-ppc-net"
+arch = { ppc = ["powermac"] }
+needs = []
+expect = "HFS 書込み失敗で未完了・終了値 1・旧 LBA 0–3 を確認。同じゲストで ERASE 再導入。LBA 0 の DDR 全体と、 RESET 後に HDD 単独の製品と /etc/motd を照合"
+limits = "mac99 7450。820 秒は見込み、PM が測る"
+gates = ["push", "main"]
+mutations = [{ id = "abort_skips_table_write", config = "powermac", when = "after_build", replace = "sys/kern/dev/install_management.c", old = "rc = m->write(unit, s->lba, 1, s->bytes);", new = "(void)s; rc = 0;", fail = "cdinst did not restore LBA 0-3" }]
+
+[[check]]
+id = "ppc_hdd_install_reinstall"
+ppc_seconds = { powermac = 380 }
+spec = { path = "docs/decisions/ppc/PPC_HDD_INSTALL_DESIGN.md", section = "6. 受入試験と実装順" }
+subsystem = "system"
+level = "L4"
+sources = ["tests/support/ppc_hdd_install.py", "sys/platform/powermac/install_apm.h", "make:iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "tests/infra/ppc_install_media.py", "tests/infra/ppc_fd_media.py", "tests/support/media.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tests/system/ext2_format_shell.py", "tests/system/ppc_product_rshell.py", "tools/host_image.py", "tools/mkmod.py", "userland/system/cdinst.c", "userland/system/inst_hdd.c", "sys/platform/powermac/install_target.c", "sys/platform/powermac/install_backend.c", "sys/platform/powermac/of_loader.c", "sys/platform/powermac/product_boot.c", "sys/platform/powermac/partition_view.c", "sys/platform/powermac/root_boot.c"]
+environment = "qemu-ppc-net"
+arch = { ppc = ["powermac"] }
+needs = []
+expect = "書き込み中断後に同じ HDD に FD から再導入。LBA 0 の DDR 全体と、 RESET 後に HDD 単独の製品と /etc/motd を照合"
+limits = "mac99 7450。450 秒は見込み、PM が測る"
+gates = ["push", "main"]
+mutations = [{ id = "reinstall_missing_fd", config = "powermac", when = "after_build", remove = "build/out/ppc-powermac-fd/fd.iso", fail = "missing reinstall boot FD" }]
+
+[[check]]
 id = "ppc_of_console"
 ppc_seconds = { core = 40 }
 spec = { path = "docs/design/tools/of_console.md", section = "6. QEMU と登録 CI" }
@@ -3599,11 +3644,12 @@ sources = ["make:iso", "tests/infra/ppc_fd_media.py", "userland/system/cdinst.c"
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "PowerMac の root 長 min(256 MiB, 残容量)、両入口の置換確認と取消時の媒体全体、PC-98 の基点版の表示・終了値と非対応 wrapper、COMMIT 失敗時の即時復旧・再予約を照合"
+expect = "PowerMac の root 長 min(256 MiB, 残容量)、両入口の置換確認と取消時の媒体全体、cdinst の予約失敗時のマウント有無別の全文・終了値、PC-98 の基点版の表示・終了値と非対応 wrapper、COMMIT 失敗時の即時復旧・再予約を照合"
 limits = "qemu-i386 で両入口、qemu-ppc で FD 収録の cdinst を実行。IDE と VFS は模擬。"
 gates = ["push", "main"]
 mutations = [{ id = "skip_replace_confirmation", config = "pc98", when = "after_build", replace = "userland/system/cdinst.c", old = "if (inst_hdd_ask_erase(api, &tgt) != 0)", new = "if (0)", fail = "replacement confirmation skipped: rejected image changed" },
     { id = "powermac_root_cap", config = "pc98", when = "after_build", replace = "userland/system/inst_disk.h", old = "#define INST_PART_MB        HDPREP_MAX_MB", new = "#define INST_PART_MB        64", fail = "PowerMac installer root capacity mismatch" },
+    { id = "mounted_reserve_claims_no_write", config = "powermac", when = "after_build", replace = "sys/platform/powermac/install_target.c", old = "if (rc && t->umount_hd0)", new = "if (0)", fail = "cdinst mounted-apm: reservation refusal transcript or exit mismatch" },
     { id = "fd_skip_replace_confirmation", config = "powermac", when = "after_build", replace = "userland/system/cdinst.c", old = "if (inst_hdd_ask_erase(api, &tgt) != 0)", new = "if (0)", fail = "FD replacement confirmation skipped: rejected image changed" }]
 
 [[check]]

@@ -59,13 +59,17 @@ def pc98(folder):
         if case != "success" and image.read_bytes() != original:
             raise Failure(f"PC-98 rejected installation changed image: {case}")
 
-    cd = folder / "cd0"
-    cell = cd / "fixture.bin"
-    cell.write_bytes(bytes(512))
-    (cd / "BOOT.PKG").write_bytes(build_pkg("BOOT", 1, [
-        ("/boot/boot_hdd.bin", cell), ("/boot/loader_hdd.bin", cell)], False, 94))
-    (cd / "MINIMAL.PKG").write_bytes(build_pkg("MINIMAL", 1, [
-        ("/boot/vmkernel.lz4", cell), ("/sys/shell.bin", cell)], False, 94))
+    pc98_packages(folder)
+    cd_records = json.loads((FIX / "pc98_cdinst.json").read_text())
+    for case in transcripts:
+        expected = cd_records[case]
+        result = subprocess.run(["qemu-i386", exe, case, image, "cdinst"], cwd=folder,
+                                capture_output=True, text=True, timeout=30)
+        if result.returncode != expected["exit"] or result.stdout != expected["output"]:
+            raise Failure(f"PC-98 cdinst transcript or exit mismatch: {case}")
+        if case != "success" and image.read_bytes() != original:
+            raise Failure(f"PC-98 cdinst changed rejected image: {case}")
+
     for case in ("cancel", "erase", "io"):
         for command in ("install", "cdinst"):
             args = [command] if command == "cdinst" else []
@@ -75,6 +79,16 @@ def pc98(folder):
             if (result.returncode != int(case == "io") or expected not in result.stdout or
                 image.read_bytes() != original or ("Type ERASE:" in result.stdout) != (case == "erase")):
                 raise Failure(f"PC-98 {command} {case}: target, refusal or image mismatch")
+
+
+def pc98_packages(folder):
+    cd = folder / "cd0"
+    cell = cd / "fixture.bin"
+    cell.write_bytes(bytes(512))
+    (cd / "BOOT.PKG").write_bytes(build_pkg("BOOT", 1, [
+        ("/boot/boot_hdd.bin", cell), ("/boot/loader_hdd.bin", cell)], False, 93))
+    (cd / "MINIMAL.PKG").write_bytes(build_pkg("MINIMAL", 1, [
+        ("/boot/vmkernel.lz4", cell), ("/sys/shell.bin", cell)], False, 93))
 
 
 def pc98_wrapper(folder):
@@ -131,6 +145,37 @@ def powermac(folder):
     if subprocess.run(["qemu-i386", exe, "root-capacity"], timeout=30).returncode:
         raise Failure("PowerMac installer root capacity mismatch")
     packages(folder)
+    expected = (FIX / "powermac_reserve.txt").read_text()
+    for medium in ("mounted-apm", "apm"):
+        result = subprocess.run(["qemu-i386", exe, "cdinst", medium, "reserve"], cwd=folder,
+                                capture_output=True, text=True, timeout=60)
+        if medium == "apm":
+            expected = expected.split(" (code -1).\n", 1)[0] + " (code -1). Nothing was written.\n"
+        if result.returncode != 1 or result.stdout != expected:
+            raise Failure(f"cdinst {medium}: reservation refusal transcript or exit mismatch")
+    reasons = {
+        "absent": "Refused: no HDD found (code -1).",
+        "multiple": "Refused: multiple HDDs found (code -17).",
+        "identify": "Refused: could not identify or read the installation disk (code -1).",
+        "io": "Refused: could not identify or read the installation disk (code -1).",
+        "mounted": "Refused: the installation disk is mounted (code -17).",
+        "small": "Refused: disk is too small for the area (code -9).",
+        "denied": "Disk write not authorized.",
+    }
+    for medium, reason in reasons.items():
+        result = subprocess.run(["qemu-i386", exe, "cdinst", medium, "error"], cwd=folder,
+                                capture_output=True, text=True, timeout=60)
+        if result.returncode or reason + " Nothing was written." not in result.stdout:
+            raise Failure(f"cdinst {medium}: incorrect refusal: {result.stdout}")
+    # Corrupt the HFS payload without changing the package extents.
+    boot = folder / "cd0/BOOT.PKG"
+    original = boot.read_bytes()
+    boot.write_bytes(original[:-1] + bytes([original[-1] ^ 1]))
+    result = subprocess.run(["qemu-i386", exe, "cdinst", "blank", "error"], cwd=folder,
+                            capture_output=True, text=True, timeout=60)
+    if result.returncode or "Refused: could not validate the boot image and plan" not in result.stdout:
+        raise Failure(f"cdinst corrupt boot package: {result.stdout}")
+    boot.write_bytes(original)
     for command in ("install", "cdinst"):
         for medium, replies in (("foreign", ("cancel", "refuse", "approve", "rescan", "commit")),
                                 ("residue", ("refuse", "approve")), ("blank", ("approve",)),
@@ -142,6 +187,8 @@ def powermac(folder):
                     raise Failure(f"replacement confirmation skipped: rejected image changed ({command} {medium} {reply}) {result.stdout}")
                 if result.returncode:
                     raise Failure(f"{command} {medium} {reply}: {result.returncode} {result.stdout}")
+                if reply == "refuse" and medium != "io" and "Not erased. Nothing was written." not in result.stdout:
+                    raise Failure(f"{command}: missing ERASE refusal")
                 if reply == "commit" and ("INCOMPLETE: end reservation" not in result.stdout or
                                           "installation complete" in result.stdout.lower()):
                     raise Failure(f"{command}: incorrect output on COMMIT failure")
@@ -199,7 +246,10 @@ def verify(config):
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
         if config == "powermac":
-            return fd_refusal(folder)
+            fd_refusal(folder)
+            host = folder / "host"
+            host.mkdir()
+            return powermac(host)
         powermac(folder)
         pc98(folder)
         pc98_wrapper(folder)
