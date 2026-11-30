@@ -1,10 +1,27 @@
 # PowerMac の FD 基準起動とホスト仮想 CD（U46、df2f6f9d1）
 
+## 0. 目的地とこの設計の位置（2026-11-30、決定一覧 U49）
+
+ユーザーの言葉（2026-11-30）:
+- 「実際は X86 の PC98 と同じようにハードディスクにインストールしてハードディスクから起動するということが最終的な目的地です」
+- 「PowerPC で追加される機能としてはオープンファームウェア経由でのインストールが増えるという状況になるべきであります」
+- 「現在の状況はテルネットからカーネルがシェルをブートするということを確認するためだけのことをやっています」「経過措置としてのテルネット経由です」
+
+同日のユーザーの選択（PowerPC PM の問いへの回答）: 受入の終点を「OF 経由で起動 → 仮想 CD からインストーラ → HDD に入れる → HDD から起動」に置き直す。OF の load の上限の観測はやめる。G4 にいま付いている HDD 全体に入れてよく、NVRAM の起動先は変えず、HDD からの起動は OF の telnet から 1 回だけの boot の命令で試す。
+
+PM の解釈:
+- この設計が受け持つのは目的地の前半、つまり PC-98 の FD 起動と同じ役目（最小の構成で上がり、そこから HDD に入れる）。OF が読む小さい第 1 段（LOADER.ELF）は、OF の読み込みの大きさに縛られないための手段。
+- rshell の ver・ls・reboot は、カーネルがシェルまで上がったことを確かめる道具。関門でも製品の機能でもない。
+- OF の telnet は、実機で媒体を試すための経過措置。
+- 段 A・B・D・E（入口のローダ、FD 相当の像、仮想 CD、QEMU の CD 入口の検査）は手段としてそのまま使う。残りは、網から第 2 段を読む方式（段 C）と、インストーラ → HDD → HDD 起動の段（§6 の「目的地」の行）。
+- やめたこと: OF の load の上限の実測（1.2 MB・1.5 MB の試しの像、直接最小像の採否）。以下の本文に残る「実機観測」は、11-30 からは「第 1 段が網から読めるかの確認」だけを指す。
+
+
 ## r1→r2 の変更
 
 - §1①　転送長と内容一致を別に測る。
 - §1②　CD の入口と同梱物を別々に検査する。
-- §1③　OF の network load と自前 TFTP を実機観測で選ぶ。
+- §1③　OF の network load と自前 TFTP を選ぶ（11-30 から、上限の実測はせず第 1 段が読めるかの確認で選ぶ）。
 - §1④　埋込み root と起動後の FD 読出しの対応を明示する。
 - §1⑤　Host Agent・QEMU の SFS に ISO を渡す。
 - §2　SQLite/FEP を外した直接像の配信全長を段 A で測る。
@@ -15,7 +32,7 @@
 - §5　FD プロファイルをサービス公開と ver に共用する。
 - §6–7　製品の直起動を保存し、FD 相当経路と実機の ISO 読出しを独立に検査する。
 
-**CD の先行実装案**　OF → 小型 LOADER.ELF → FD 相当の PPCKERN.ELF（カーネル＋最小 RAM root）で rshell まで起動する。残りの配布物は起動後に既存の netcd で読む。最初の実機試験には HDD への書き込みを含めない。
+**入口の形**　OF → 小型 LOADER.ELF → FD 相当の PPCKERN.ELF（カーネル＋最小 RAM root）→ シェル。インストール元の配布物は起動後に既存の netcd（ホストの ISO を仮想 CD として mount）で読み、PC-98 の CD 導入と同じ手順で HDD に入れる（§0）。CD の入口を先に作ったのは QEMU で確かめられるため。rshell の往復は起動の確認の道具。
 
 ## 1. 実物と統合判断
 
@@ -29,7 +46,7 @@
 
 - POLICY_DEV §1 の役目判定：PC-98 IPL と OF は入口、FD ローダと LOADER は検証・配置・制御移譲を担う。既存 HDD ローダを拡張し、別系列の PPC ローダを増やさない。
 - 共通化判定：OF client と FAT12/リアルモードは HAL 初期化前。役目と失敗の意味を共有し、実行コードは各起動環境に置く。起動後は SFS・Device・ISO9660 を共用する。
-- 計画整合：U41 の rshell/reboot と U46 の小さな入口を先に受け入れ、段3a の HFS 資材・区画引渡しを保存。通常配布の大きな root は後段。
+- 計画整合：目的地は HDD に入れて HDD から起動（§0）。U46 の小さな入口と FD 相当の像はその手段。rshell/reboot（U41・U45）は起動の確認の道具。段3a の HFS 資材・区画引渡しを保存し、インストール先の HDD の形式に使う。
 
 ## 2. OF が読む像
 
@@ -60,18 +77,7 @@
 |OF network package|同じ server・親ディレクトリで別名を指定して open。call-method("load", ih, addr) の catch と返却長を検査。容量引数がないため、管理下の配信ファイルに上限を設け、最大配信長全体と OF 作業域を同時に確保できることが前提。|CD からの再 open は予備試験。採用は下表の網起動直後の実測で決める。|
 |ローダの自前 TFTP|OF の Ethernet read/write、ARP・経路・再送をローダで実装し逐次配置。|OF 再取得が失敗するか安全な連続域が取れず、同機の raw NIC 再 open・受信と配信予算を確認できた場合に採用。双方失敗なら CD 段階に留める。|
 
-明朝の 3.4f1 観測は本線 PM が実機ノートに依頼済み。ローカル OF コンソールを優先し、telnet でも各行の後に `ok` を確認してから次の行を送る。切断・無応答なら送信を止め、ユーザーに現地画面を確認してもらってから電源を入れ直す。設定の書込みや go は行わない。
-
-1. `printenv load-base`、/memory、/chosen の順にプロパティを記録する。/chosen の MMU に対応する /cpus 配下の CPU 節を特定し、translations と available を採取する。各 load の前に受信開始からファイル末尾までの連続域を仮想・物理両側で照合し、OF 作業域も確保できる場合だけ進む。不明ならその試行を保留する。
-2. 同じ enet 引数（server 192.168.2.12、client 192.168.2.201、gateway 192.168.2.12）で、os32-sh.elf（1,086,088 B）、os32-probe-1200k.elf、os32-probe-1500k.elf（いずれの probe もゼロ埋めの単一 LOAD）、既知の失敗像（1,888,908 B）の順に個別に load する。
-3. 各 load の直前から個別にパケットを採り、直後の `load-size .` と OF 診断を記録する。新しい RRQ に属する DATA を番号順に重複を除いて再構成し、配信元の全長・SHA-256 と照合してから次の試行へ進む。失敗後に残った load-size を成功値に数えない。試験ローダでは受信 RAM 全体も配信元と照合する。
-
-|観測結果|設計判断|
-|---|---|
-|連続受信域・OF 作業域を確認でき、転送内容・OF 長・診断が一致|成功した配信全長の最大を直接最小像の暫定予算とする。それより大きい失敗例は失敗点として別記し、間の未試験サイズや異なる PHDR 形状には外挿しない。現行 2 LOAD 候補自体の load が必要。|
-|新規転送なし、内容不一致、診断失敗、受信域不明|直接像の予算を引き上げず、原因と最後の確認済みサイズを記録する。|
-|CD からの予備試験後、実際の網起動直後に同じ NIC で OF 再 open/load・受信 RAM 全体の照合・close/release が成功|第2像全長の連続域、両固定 LOAD、OF 作業域が同時に非交差で収まり、後始末の地図も合えば OF 方式を採用。|
-|OF 方式が不成立|網起動直後に同じ raw NIC を再 open し、第2像の逐次取得・内容照合・close と配置を確認し、ローダ予算内なら自前方式。両方式とも未合格なら CD で継続。|
+網の方式の決め方（2026-11-30 に改めた）: OF の load の上限の実測はしない。OF の telnet（経過措置）から、網の起動で第 1 段の LOADER.ELF（約 75 KB）が OF に読まれて入口に達するかを確かめ、上の表の OF 方式の条件（同じ NIC の再 open・load・後始末）を満たすかで決める。満たさなければ自前 TFTP。どちらの確認も、同じ口で QEMU の OF に向けた手順を先に通す。設定の書込みや NVRAM の変更はしない。
 
 - 自前方式の場合：第1 RRQ は OF。第2 RRQ は bootpath の server,filename,client,gateway から同じ server・親ディレクトリの PPCKERN.ELF を octet で要求。初回対象は依頼記載の明示 IPv4 設定。経路上の次ホップを ARP 解決し、生 network package を open して Ethernet/IP/UDP を送受信する。アドレス省略・不正なら対象欄を示して OF に戻る。
 - BSD 手本：NetBSD sys/arch/macppc/stand/ofwboot/ofdev.c:82–84,112,435,497 と netif_of.c:166,180–202、boot.c:305–317。OpenBSD sys/arch/macppc/stand/ofdev.c:104–106,326,376、netif_of.c:177,208、Locore.c:224–338。ブロックの seek と網のパケット read/write を分ける。
@@ -110,12 +116,12 @@ entry(NULL, 0, ci);                     /* r3=0, r4=0, r5=OF client */
 |関門|証跡と合格条件|
 |---|---|
 |ビルド|配信する実ファイルと ISO 内の同名ファイルを照合。ELF 全長、各 PHDR、常駐長、entry、NOTE、最小 ISO の収録一覧・pair を記録。70,864 B は出発値。TFTP 実装増分の上限は約 58.8 KiB、実測で判定。|
-|QEMU CD|7400/PMU と 7450 の両方で CD 入口を明示して LOADER → PPCKERN → KBOOT ROOT → services MINIMAL → rshell ver, ls, reboot。reset 後の新しい firmware 起動と LOADER 入口への再到達を記録。ホスト ISO 接続時は mount と既知ファイルの内容を照合。QEMU に TFTP boot の合格を代行させない。|
-|実機 G4|上記 reboot 合格版だけを配信。3.4f1 の OF telnet から指定 enet 引数で起動。サーバ側で LOADER と PPCKERN の順の RRQ・各終了 ACK、端末で ROOT と rshell 往復、mount /cd0 cd0 iso9660、既知ファイルの読出し・配布元との内容一致を必須とする。reboot 後は NVRAM 既定の OF telnet へ再接続。ブート設定は永続変更しない。|
-|直接最小像（現行 2 LOAD）|段 A のビルド計測 → 当該ファイルの実機 OF load 観測 → QEMU 両 CPU で直接入口・rshell・仮想 CD の既知ファイル一致・reboot による実 reset → 実機で直接起動し同じ操作と reset 後の OF 復帰を確認して採否決定。|
+|QEMU CD（確認の道具）|7400/PMU と 7450 の両方で CD 入口を明示して LOADER → PPCKERN → KBOOT ROOT → services MINIMAL → rshell ver, ls, reboot（シェルまで上がったことの確認）。reset 後の新しい firmware 起動と LOADER 入口への再到達を記録。ホスト ISO 接続時は mount と既知ファイルの内容を照合。QEMU に TFTP boot の合格を代行させない。|
+|実機 G4（途中の確認）|上記 reboot 合格版だけを配信。OF の telnet（経過措置）から指定 enet 引数で起動。サーバ側で LOADER と PPCKERN の順の RRQ・各終了 ACK、ROOT、mount /cd0 cd0 iso9660、既知ファイルの内容一致を確かめる（rshell は確認の道具）。reboot 後は NVRAM 既定の OF telnet へ再接続。ブート設定は永続変更しない。|
 |KBOOT 地図|窓全体を /memory の RAM が覆うこと。低位 claim の頁境界末尾と __kernel_resident_end、高位 claim の頁境界末尾と root_frame_bytes から求めた予約末尾を同じ頁丸めで照合し、過不足を拒否。16–32 MiB に HPT 用の 128 KiB 整列・128 KiB の空きがあり、一時域解放後の地図とカーネルが取得した最終 available が §4 の予約・空き条件を満たすこと。|
 |段 D の CD 番号と mount（既知の物理 CD を装着）|NETCD 設定なし、SFS 開始失敗、netcd 登録失敗を個別に起こし、各々 ATAPI=cd0 で物理 CD を mount・読出し。仮想登録成功なら netcd=cd0、ATAPI=cd1。ホスト不在でも番号を保ち、仮想 mount は期限で失敗してシェルへ戻り、物理 mount は成功。|
-|後続|仮想 CD の差替え・切断復帰・実 CD 併存、cdinst による空 HDD 導入、HFS → PRODUCT → 製品 root を順に受入。|
+|目的地（受入の終点）|OF 経由で起動 → 仮想 CD のインストール元から PC-98 と同じ導入の手順で HDD に入れる → HDD から起動（QEMU の両 CPU で先に通す）。実機 G4 は、いま付いている HDD 全体に入れてよい。NVRAM の起動先は変えず、HDD からの起動は OF の telnet から 1 回だけの boot の命令で試す（ユーザー 2026-11-30）。段は別の設計で詰める。|
+|その後|仮想 CD の差替え・切断復帰・実 CD 併存。|
 
 ## 7. 実装単位・試験と変異（各行 半日〜1日）
 
@@ -123,20 +129,19 @@ entry(NULL, 0, ci);                     /* r3=0, r4=0, r5=OF client */
 |---|---|---|
 |A 起点|build/ppc-install-boot.mk＝配信ローダ、build/targets/ppc-powermac.mk＝最小 kernel/root 選択、最小 ISO の manifest＝FD 相当の依存集合|配信予算と ISO 内容 → ELF 末尾水増し、rshell 依存除去|
 |B A と並行|sys/platform/powermac/of_loader.c＝媒体選択と後始末、新 of_loader_elf.c＝検証・配置、既存 HDD plan 分岐を保存|合成 ELF と CD → 重複 LOAD、memsz 溢れ、root 切詰め、失敗時の claim 残留|
-|C B の入力契約後|OF load の実測を先行し、自前採用時は新 of_loader_tftp.c＝raw OF と順次受信。CD は既存 read_at を使用|host 側疑似フレーム列 → ARP・DATA・ACK 欠落、最終 ACK 消失、途中 EOF、512 B で早期終了、重複コピー、別 TID 受理、再試行無限|
+|C B の入力契約後|網の起動で第 1 段が読めるかを先に確かめ（§3）、自前採用時は新 of_loader_tftp.c＝raw OF と順次受信。CD は既存 read_at を使用|host 側疑似フレーム列 → ARP・DATA・ACK 欠落、最終 ACK 消失、途中 EOF、512 B で早期終了、重複コピー、別 TID 受理、再試行無限|
 |D A と並行|ppc_kernel.c＝初期化順、hostfs_boot.c＝共通 SFS の開始結果、最小 root の /etc/netcd.cfg の NETCD 読取り、PPC source set＝netcd 組込み、ownership.mk＝新規ソースの所有|ホスト無接続でシェル、接続で mount/読出し → 二重開始、物理 CD が cd0 を先取、古い ISO を読む|
 |E CD は A・B・D 後（C と独立）|新 FD 相当検査（-no-reboot を外し、ローダ自身の入口印と reset 後の再度の入口印を採取）＝両 CPU の入口・コマンド・reset 証跡、tests/registry.toml＝形状・網状態機械・起動のチェック登録|CD 直起動への退行、reboot 応答だけで reset しない偽成功を検出|
-|F 実機通過後|段3a の product_media.py＝HFS 配置の回帰、配布 manifest＝外部 ISO の完全な部品組|HDD plan 不一致・別 pair を拒否、cdinst 後の初回起動|
+|F 目的地の段|段3a の product_media.py＝HFS 配置の回帰、配布 manifest＝外部 ISO の完全な部品組、仮想 CD からの導入 → HDD 起動|HDD plan 不一致・別 pair を拒否、導入後の初回の HDD 起動|
 
-- 段 A の測定組は ARCH=ppc PLATFORM=powermac IMAGE=powermac の製品既定と、同条件に FEATURE_SQLITE=0 FEATURE_FEP=0 KB_ROOT_FEP= FEATURE_LINK=1 および FD 用 ROOT_MANIFEST・PPC_SYSTEM_CFG を与えた候補。KB_OUT は分離し、shell・GMAC・rshell・reboot を残す。map・root 目録で除外と依存を確認し、各配信用 PPCKERN.ELF に stat -c %s、sha256sum、readelf -l を実行。整列・末尾表込みの実測値と実機 load 結果を記録する。1 MiB は目標値。単一 LOAD を試す場合は root をデータ直後に頁整列し、0x500000 固定の pair・予約・解放を再設計するため、まず現行 2 LOAD を比較する。
-- 直接像では OF が FD ローダの配置・移譲を担い、埋込み root から起動後に仮想 CD を読む。直接像が実測・実機の関門を通り、U46 の「2段」に独立 LOADER が必須かで解釈が割れた場合だけユーザー判断とする。
+- 段 A の測定組は ARCH=ppc PLATFORM=powermac IMAGE=powermac の製品既定と、同条件に FEATURE_SQLITE=0 FEATURE_FEP=0 KB_ROOT_FEP= FEATURE_LINK=1 および FD 用 ROOT_MANIFEST・PPC_SYSTEM_CFG を与えた候補。KB_OUT は分離し、shell・GMAC・rshell・reboot を残す。map・root 目録で除外と依存を確認し、各配信用 PPCKERN.ELF に stat -c %s、sha256sum、readelf -l を実行。整列・末尾表込みの実測値を記録する。単一 LOAD を試す場合は root をデータ直後に頁整列し、0x500000 固定の pair・予約・解放を再設計するため、まず現行 2 LOAD を比較する。
 - B の変異に BSS ゼロ化、キャッシュ同期、HDD handoff の各省略を追加。CD 同梱検査と OF の入口実行印は独立に判定。
 - 触る既存検査は ppc_media_build（配布物と既定入口）。ppc_product_rshell は製品 PPCKERN の直起動・ver/ls 回帰として保存する。既存 KBOOT の kboot_audit.py / kboot_accept.py の直接 ELF 検査も維持。追加・変更した登録検査は通常と --mutate の両方を実行。
 - 固定して回帰確認：ppc_boot、ppc_boot_74xx、ppc_link_session、ppc_hfs_cancel、§5 の層・所有検査、PC-98 FD の構成・起動。HDD plan/version/offset、KBOOT pair ワイヤ形式、SFS ワイヤ形式、既存 FD のファイル名とサービス表示を保持する。
 
 ## 8. ユーザー判断待ち
 
-0 件。3.4f1 の load-base、raw network handle の動作、最小像のサイズ、仮想 CD の実読出しは実装・実測の受入項目。今回の成果物は設計票で、ビルド・変異・実機試験は未実施。
+0 件。3.4f1 の load-base、raw network handle の動作、仮想 CD の実読出しは実装・確認の項目（OF の load の上限は測らない、2026-11-30）。今回の成果物は設計票で、ビルド・変異・実機試験は未実施。
 
 反論：なし。
 
@@ -147,7 +152,7 @@ entry(NULL, 0, ci);                     /* r3=0, r4=0, r5=OF client */
 - 転送照合と OF 診断を試行別に記録し、無応答時は現地確認後に電源を入れ直す。
 - 網方式は実際の網起動直後の同一 NIC での再取得と後始末で決める。
 - 自前 TFTP の再送・終了待機期限と最大 33,553,919 B の境界試験を定めた。
-- 直接最小像は現行 2 LOAD の計測から実機での仮想 CD 読出し・再起動までを受入対象とする。
+- （2026-11-30 取りやめ）直接最小像の採否と、そのための OF の load の上限の観測。
 - KBOOT は両 claim と実予約、窓の RAM 被覆、HPT 空き、最終 available を照合する。
 - 段 D は NETCD の設定・失敗別に仮想／物理 CD の番号と mount を検査する。
 - 静的形状、QEMU CD 入口・reset、仮想 CD 広告・BOPEN・内容一致、実機 OF 網取得を独立に判定する。
