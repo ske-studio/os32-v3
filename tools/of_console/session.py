@@ -55,6 +55,7 @@ class Session:
             self.stopping = False
             self.transport = None
             self.tail = b""
+            self.tail_line_start = True
             self.prompts = {}
             try:
                 self.transport = self.factory()
@@ -131,11 +132,16 @@ class Session:
                                     self.finish(200, completion="prompt")
                             self.pending = None
                             self.state = "ready"
-                        elif PAGER_END.search(self.tail):
+                        elif (match := PAGER_END.search(self.tail)) and (
+                                match.start() > 0 or self.tail[:1] in (b"\r", b"\n")
+                                or self.tail_line_start):
                             self.state = "pager"
                         elif self.state == "pager":
                             self.state = "waiting"
-                        self.tail = self.tail[-1024:]
+                        if len(self.tail) > 1024:
+                            # ^ in PAGER_END must mean a real line start, not the cut point.
+                            self.tail_line_start = self.tail[-1025:-1024] in (b"\r", b"\n")
+                            self.tail = self.tail[-1024:]
                     self.cv.notify_all()
                 except OSError:
                     self.disconnect()
@@ -192,6 +198,7 @@ class Session:
                 self.pending = rid
                 self.active_deadline = deadline
                 self.tail = b""
+                self.tail_line_start = True
                 result.update(after_seq=len(self.journal.events), from_seq=None, to_seq=None)
                 try:
                     self.log("write_start", line=line, approval_ref=ref)
@@ -254,6 +261,7 @@ class Session:
                 if self.state != "pager":
                     return 409, dict(error=self.state, sent=False)
                 self.tail = b""
+                self.tail_line_start = True
                 try:
                     self.write(key.encode("ascii"))
                 except OSError:

@@ -3608,7 +3608,7 @@ mutations = [
  { id = "skip_nvram", config = "core", when = "after_build", replace = "tools/of_console/policy.py", old = "if word in NVRAM:", new = "if False:", fail = "missing nvram refusal" },
  { id = "empty_ref", config = "core", when = "after_build", replace = "tools/of_console/policy.py", old = "or not approval_ref.strip()", new = "or False", fail = "missing approval refusal" },
  { id = "early_ready", config = "core", when = "after_build", replace = "tools/of_console/session.py", old = 'self.prompt_end = re.compile(prompt + rb"\Z")', new = 'self.prompt_end = re.compile(rb"(?s).\Z")', fail = "early ready" },
- { id = "skip_pager", config = "core", when = "after_build", replace = "tools/of_console/session.py", old = "elif PAGER_END.search(self.tail):", new = "elif False:", fail = "missing pager after timeout" }]
+ { id = "skip_pager", config = "core", when = "after_build", replace = "tools/of_console/session.py", old = "elif (match := PAGER_END.search(self.tail)) and (", new = "elif False and (", fail = "missing pager after timeout" }]
 
 [[check]]
 id = "install_replace"

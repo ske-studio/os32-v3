@@ -254,6 +254,17 @@ def pager_test(directory):
             assert client.call("status")[1]["state"] == "ready"
             if rid == "active":
                 assert job.result()[0] == 200
+        # sol P2: the 1024-byte tail cut must not count as a line start.
+        job = pool.submit(client.call, "send_line", session=sid, id="cut",
+                          line="printenv boot-device", timeout_ms=5000)
+        assert os.read(fake.peer.rx, 1024) == b"printenv boot-device\r"
+        output(b"value" + b" " * 1024, {"text": "value"})
+        output(more.encode(), {"text": more})
+        before = bytes(fake.sent)
+        assert not client.call("status")[1]["pager"], "pager at a cut, not a line start"
+        assert reply("q") == 409 and before == fake.sent
+        output(prompt, {"prompt": True})
+        assert job.result()[0] == 200
 
 
 def refusal_test(directory):
