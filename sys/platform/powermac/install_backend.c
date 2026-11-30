@@ -355,9 +355,11 @@ int platform_install_format_hd(int drv, u32 sectors)
     if (!rc) {
         tables[drv].expected_blocks = layout.total_blocks;
         rc = format_error(install_rescan(handle));
+        /* A failed rescan has already restored and consumed the handle. */
+        if (rc) handle = 0;
     }
     if (!rc) rc = format_error(install_end(handle, OS32_INSTALL_END_COMMIT));
-    if (rc) {
+    if (rc && handle) {
         int recovery = install_end(handle, OS32_INSTALL_END_ABORT);
         if (recovery && recovery != OS32_ERR_STALE) return format_error(recovery);
     } else pm_format_publish(drv, handle);
