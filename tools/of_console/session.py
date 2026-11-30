@@ -9,6 +9,9 @@ from .policy import denied
 PROMPT = re.compile(rb"(?:\r?\n[0-9]+ > |(?:^|\n) ok\r?\n)")
 
 
+PAGER_END = re.compile(rb"(?:^|[\r\n])[ \t]*More \[<space>,<cr>,q\] \?[ \t\r\n]*\Z")
+
+
 def integer(value, low, high=None):
     if type(value) is not int or value < low or (high is not None and value > high):
         raise ValueError("integer out of range")
@@ -128,6 +131,10 @@ class Session:
                                     self.finish(200, completion="prompt")
                             self.pending = None
                             self.state = "ready"
+                        elif PAGER_END.search(self.tail):
+                            self.state = "pager"
+                        elif self.state == "pager":
+                            self.state = "waiting"
                         self.tail = self.tail[-1024:]
                     self.cv.notify_all()
                 except OSError:
@@ -232,7 +239,7 @@ class Session:
         with self.cv:
             if route == "status":
                 return 200, dict(session=self.generation, state=self.state, pending=self.pending,
-                                 backend=self.backend, target=self.target, last_seq=len(self.journal.events))
+                                 pager=self.state == "pager", backend=self.backend, target=self.target, last_seq=len(self.journal.events))
             after = integer(p.get("after", 0), 0)
             if route == "log":
                 limit = integer(p.get("limit", 100), 1, 500)
@@ -240,6 +247,24 @@ class Session:
                 return 200, dict(events=events, next=events[-1]["seq"] if events else after)
             if p.get("session") != self.generation:
                 return self.changed(p.get("session"))
+            if route == "pager":
+                key = p.get("key")
+                if key not in ("q", " ", "\r"):
+                    raise ValueError("key")
+                if self.state != "pager":
+                    return 409, dict(error=self.state, sent=False)
+                self.tail = b""
+                try:
+                    self.write(key.encode("ascii"))
+                except OSError:
+                    if self.pending and "code" not in self.results[self.pending]:
+                        self.finish(502, error="write_failed")
+                    self.pending = None
+                    self.state = "disconnected"
+                    self.stopping = True
+                    return 502, dict(error="write_failed")
+                self.state = "waiting"
+                return 200, dict(sent=True)
             deadline = time.monotonic() + integer(p.get("timeout_ms", 5000), 1, 120000)/1000
             if route == "send_line":
                 return self.send(p, deadline)
