@@ -104,6 +104,8 @@ static int rx_one(u8 curr)
 }
 #endif
 
+static void ovw_begin(u8 isr);
+
 /* budget フレームまで回収。-1 = 再初期化要、1 = 回収上限、2 = キュー満杯、
  * 3 = slice の予算切れ (OVW は loopback のまま次巡へ)、0 = 空。 */
 static int rx_drain(unsigned int budget, struct io_slice *slice)
@@ -112,6 +114,11 @@ static int rx_drain(unsigned int budget, struct io_slice *slice)
         u8 curr = read_curr();
         if (curr != nic.rx_next && nic.rxq_count < NE2K_RXQ_SLOTS &&
             !io_slice_take(slice)) return 3; /* slice exhausted, ring retained */
+        u8 isr = rd(NE2K_P0_ISR);
+        if (isr & NE2K_ISR_OVW) {
+            ovw_begin(isr);
+            return 0;
+        }
         int r = rx_one(curr);
         if (r < 0) return -1;
         if (r == 0 || r == 2) return r;

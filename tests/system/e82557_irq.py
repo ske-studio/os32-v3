@@ -34,9 +34,11 @@ def verify(config):
         subprocess.run([cross / "i386-elf-objcopy",
                         *(f"--redefine-sym={name}=facade_{name}" for name in aliases), facade],
                        check=True)
-        subprocess.run([cross / "i386-elf-gcc", *flags, "-Wl,--gc-sections", facade,
+        subprocess.run([cross / "i386-elf-gcc", *flags, "-Wl,--gc-sections", "-Wl,--wrap=net_rx_schedule", facade,
                         FIXTURES / "e82557_irq/model.c", "sys/dev/net/e82557/e82557_desc.c",
-                        "-lgcc", "-o", binary], check=True)
+                        "sys/net/nic.c", "sys/net/nic_rx.c", "sys/net/rx_work.c",
+                        "sys/kern/io_kapi.c", "sys/kern/io_work.c", "sys/kern/io_policy.c",
+                        "sys/kern/idle_work.c", "sys/kern/kstring_c.c", "-lgcc", "-o", binary], check=True)
         rc = subprocess.run(["qemu-i386", binary]).returncode
         if rc:
             raise Failure(f"82557 IRQ contract at step {rc}")

@@ -3156,6 +3156,7 @@ expect = "IRQ 拒否時は未公開、受信は CURR まで回収し、OVW は�
 limits = "DP8390D のポート模型。実カードの共有線と割り込みの時間は対象外"
 gates = ["push", "main"]
 mutations = [
+    { id = "ignore_ovw_during_drain", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000_data.inc", old = "if (isr & NE2K_ISR_OVW) {\n            ovw_begin", new = "if (0) {\n            ovw_begin", fail = "FAIL OVW during drain" },
     { id = "restore_nic_tick", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000_control.inc", old = "int ne2k_init(const struct ne2k_config *config)\n{\n    int rc;", new = "#include \"tick.h\"\n#include \"tick_order.h\"\nstatic void ne2k_timer_tick(void) { if (nic.state == NE2K_STATE_RUNNING) { ne2k_enter(); ne2k_leave(); } }\nint ne2k_init(const struct ne2k_config *config)\n{\n    int rc;\n    tick_register(PC98_TICK_NE2K, ne2k_timer_tick);", fail = "FAIL periodic NIC registration" },
     { id = "poll_curr_on_leave", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "nic.need_rx |= isr;", new = "nic.need_rx |= isr; if (read_curr() != nic.rx_next) nic.need_rx |= NE2K_ISR_PRX;", fail = "FAIL CURR outside drain" },
     { id = "early_ovw_ack", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "u8 ack = isr & ~NE2K_ISR_OVW;", new = "u8 ack = isr;", fail = "FAIL OVW before ring release" },
@@ -3168,14 +3169,18 @@ id = "e82557_irq"
 spec = { path = "docs/design/drivers/net/e82557/README.md", section = "lan_module" }
 subsystem = "system"
 level = "L2"
-sources = ["sys/dev/net/e82557", "build/lan-module.mk", "tools/ops/kernel_includes.py", "tests/support/fixtures/sfs_stale_peer", "tests/support/fixtures/e82557_irq"]
+sources = ["sys/dev/net/e82557", "build/lan-module.mk", "tools/ops/kernel_includes.py", "tests/support/fixtures/sfs_stale_peer", "tests/support/fixtures/e82557_irq", "sys/net/nic.c", "sys/net/nic_rx.c", "sys/net/rx_work.c", "sys/kern/io_kapi.c", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/kern/idle_work.c", "sys/kern/kstring_c.c", "tools/prototypes/lan_imports.def"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "常駐 IRQ が観測要因を全て ACK して前景を予約する。RUNNING の tick は SCB に触れず、RFD 返却・空読みで RNR を解決する"
+expect = "常駐 IRQ が観測要因を全て ACK して前景を予約する。RUNNING の tick は SCB に触れず、RFD 返却・空読みで RNR を解決し、不良 RFD の後続・復旧後の既着を io_pump で届ける"
 limits = "82557 の SCB・DMA・割り込み線は模型。Ra266 のブリッジ越しの再配送と実時間は対象外"
 gates = ["push", "main"]
 mutations = [
+    { id = "full_ring_loses_request", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "net_rx_schedule(); /* The foreground must free an RFD before restart. */", new = "(void)0;", fail = "82557 IRQ contract at step 38" },
+    { id = "restart_eats_rnr", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "/* Leave causes from the restarted RU latched for IRQ delivery. */", new = "(void)irq_drain(0);", fail = "82557 IRQ contract at step 37" },
+    { id = "restart_loses_request", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "if (nic.rx.ready) net_rx_schedule();", new = "(void)nic.rx.ready;", fail = "82557 IRQ contract at step 36" },
+    { id = "drop_loses_request", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "if (drop && nic.rx.ready) net_rx_schedule();", new = "(void)drop;", fail = "82557 IRQ contract at step 34" },
     { id = "two_ack_passes", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "int handled = IRQ_NONE;\n    for (;;)", new = "int handled = IRQ_NONE;\n    for (unsigned i = 0; i < 2; i++)", fail = "82557 IRQ contract at step 10" },
     { id = "tick_proxy_ack", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "void e82557_tick(void)\n{", new = "void e82557_tick(void)\n{\n    if (nic.state == E82557_RUNNING) (void)e82557_irq(0, NULL);", fail = "82557 IRQ contract at step 16" },
     { id = "skip_empty_restart", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "rc = OS32_ERR_AGAIN; goto restart;", new = "rc = OS32_ERR_AGAIN; goto out;", fail = "82557 IRQ contract at step 23" },

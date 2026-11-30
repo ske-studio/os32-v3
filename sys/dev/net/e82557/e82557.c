@@ -1,6 +1,7 @@
 /* LB-3: probe loopback, bounded IRQ/tick service and foreground packet API. */
 #include "kernel_tick.h"   /* tick_count */
 #include "e82557.h"
+#include "sys/net/nic.h"
 #include "../../pci/pci_bind.h"
 #include "e82557_eeprom.h"
 #include "e82557_desc.h"
@@ -541,13 +542,17 @@ void e82557_tick(void)
         nic.recover_step = E82557_RS_RESTART;
         break;
     case E82557_RS_RESTART:
-        if (nic.rx.ready == E82557_RFD_COUNT) { nic.state = E82557_RX_WAIT; break; }
+        if (nic.rx.ready == E82557_RFD_COUNT) {
+            nic.state = E82557_RX_WAIT;
+            net_rx_schedule(); /* The foreground must free an RFD before restart. */
+            break;
+        }
         if (ru_restart() == ISSUE_OK) {
-            /* Drain while still RECOVER and masked, before exposing INTA. */
-            if (!nic.swi_wait) (void)irq_drain(0);
+            /* Leave causes from the restarted RU latched for IRQ delivery. */
             nic.state = E82557_RUNNING;
             scb_mask(nic.base, 0);
             nic.stats[E82557_ST_RECOVER_OK]++;
+            if (nic.rx.ready) net_rx_schedule();
             return;
         } else if (nic.stop.reset_seq - nic.reset_begin >= E82557_RECOVER_RESETS) {
             failed_dma();
@@ -629,6 +634,7 @@ int e82557_recv(void *buf, u32 cap, u32 *len)
     if (nic.state != E82557_FAILED)
         e82557_rfd_recycle(rx_ring(), &nic.rx);
     nic.stats[drop ? E82557_ST_RX_DROP : E82557_ST_RX_OK]++;
+    if (drop && nic.rx.ready) net_rx_schedule();
     rc = drop ? OS32_ERR_AGAIN : 0;
  restart:
     if (nic.state == E82557_RUNNING && nic.rnr_pending && ru_restart() != ISSUE_OK)

@@ -24,7 +24,7 @@ def verify(config):
             cases = {1: "IRQ refusal", 2: "publication lifetime", 3: "idle TX",
                      4: "shared IRQ", 5: "masked arrival", 6: "coalesced PRX",
                      7: "OVW before ring release", 8: "TX completion", 9: "CURR outside drain",
-                     10: "periodic NIC registration"}
+                     10: "periodic NIC registration", 11: "OVW during drain"}
             raise Failure("FAIL " + cases.get(rc, str(rc)))
 
 

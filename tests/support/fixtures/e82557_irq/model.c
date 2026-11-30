@@ -1,11 +1,17 @@
 #include "sys/dev/net/e82557/e82557.c"
 #include "lan_module.h"
+#include "sys/dev/net/e82557/nic_e82557.c"
+#include "sys/kern/io_clock.h"
+#include "sys/kern/io_kapi.h"
+#include "sys/kern/io_work.h"
+#include "sys/net/link.h"
 
 unsigned model_if;
 volatile u32 tick_count;
 static u8 dma[E82557_DMA_SIZE];
 static irq_handler_fn handler;
 static unsigned mask, causes, after_zero, bad_read, ack_count, burst, schedules;
+static unsigned restart_causes;
 static unsigned accesses, mask_writes, rus, starts, pointer, cmd_busy, refs;
 
 static void require(int ok, int code)
@@ -37,7 +43,60 @@ int irq_unregister(unsigned irq, irq_handler_fn fn, void *arg)
     handler = 0;
     return 0;
 }
-void net_rx_schedule(void) { schedules++; }
+void __real_net_rx_schedule(void);
+void __wrap_net_rx_schedule(void)
+{
+    schedules++;
+    __real_net_rx_schedule();
+}
+volatile u32 kctx_irq_depth, kctx_exc_depth;
+u32 link_hello_ok;
+u8 link_peer_mac[6];
+void link_init(const u8 *mac) {}
+void link_tick(void) {}
+void console_printf(u8 attr, const char *fmt, ...) {}
+int tick_register(unsigned slot, void (*fn)(void)) { return 0; }
+u32 tick_clock_ms(void) { return tick_count * 10; }
+u32 tick_budget_cnt(u32 us) { return us; }
+int tick_budget_take(u32 share, u32 tail) { return 1; }
+int tick_budget_peek(u32 share, u32 tail) { return 1; }
+static int clock_us(u32 *lo, u32 *hi)
+{
+    static u32 now;
+    *lo = now++;
+    *hi = 0;
+    return 0;
+}
+static int clock_read(u32 *count, u32 *source, u32 *gen)
+{
+    *source = 1;
+    return clock_us(count, gen);
+}
+static int clock_convert(u32 us, u32 source, u32 gen, u32 *count)
+{
+    *count = us;
+    return 0;
+}
+static void complete_frame(unsigned slot, u8 tag, int good)
+{
+    u8 *rfd = e82557_rfd(rx_ring(), slot);
+    u8 *frame = rfd + E82557_RFD_HEADER;
+    frame[ETH_TYPE_OFF] = OS32_ETHERTYPE >> 8;
+    frame[ETH_TYPE_OFF + 1] = OS32_ETHERTYPE & 255;
+    frame[ETH_HLEN] = tag;
+    e82557_wr16(rfd + E82557_DESC_COUNT, ETH_HLEN + 1);
+    e82557_wr16(rfd, E82557_RFD_C | (good ? E82557_RFD_OK : 0));
+}
+static void expect_frame(u8 tag, int code)
+{
+    u8 frame[ETH_HLEN + 1];
+    u32 len;
+    require(kapi_io_pump(IO_PASS_US) >= 0, code);
+    /* Check before take: its empty-queue fallback would poll the NIC. */
+    require(net_rx_queued(NET_RX_LINK) == 1, code);
+    require(!net_rx_take(NET_RX_LINK, frame, sizeof(frame), &len) &&
+            len == sizeof(frame) && frame[ETH_HLEN] == tag, code);
+}
 unsigned inpw(unsigned port)
 {
     require(!model_if && port == nic.base + E82557_SCB_STATUS, 5);
@@ -66,6 +125,7 @@ void outp(unsigned port, unsigned value)
                value == e82557_scb_cmd(0, E82557_RU_START)) {
         starts++;
         rus = E82557_RUS_READY;
+        causes |= restart_causes;
     }
 }
 void outpd(unsigned port, unsigned long value)
@@ -163,6 +223,57 @@ int exercise(void)
     e82557_tick(); /* reown */
     e82557_tick(); /* restart */
     require(nic.state == E82557_RUNNING && !mask && starts == 4, 27);
+    irq_restore(flags);
+    static const struct io_clock_ops clock = {clock_read, clock_convert, clock_us};
+    io_clock_set_ops(&clock);
+    require(!net_bind(&nic_ops) && kapi_io_pump(IO_PASS_US) >= 0, 32);
+    complete_frame(nic.rx.dev, 1, 1);
+    causes = E82557_STAT_FR;
+    deliver();
+    expect_frame(1, 33);
+    complete_frame(nic.rx.dev, 2, 0);
+    complete_frame((nic.rx.dev + 1) % E82557_RFD_COUNT, 3, 1);
+    causes = E82557_STAT_FR;
+    deliver();
+    require(kapi_io_pump(IO_PASS_US) >= 0, 34);
+    expect_frame(3, 34);
+
+    complete_frame(nic.rx.dev, 4, 1);
+    cmd_busy = 1;
+    require(e82557_send(frame, sizeof(frame)) == OS32_ERR_AGAIN, 35);
+    causes = E82557_STAT_FR;
+    deliver();
+    flags = irq_save();
+    e82557_tick(); /* stop, preserving the completed descriptor */
+    irq_restore(flags);
+    require(kapi_io_pump(IO_PASS_US) >= 0 && !net_rx_queued(NET_RX_LINK), 35);
+    flags = irq_save();
+    e82557_tick();
+    restart_causes = E82557_STAT_RNR;
+    e82557_tick();
+    irq_restore(flags);
+    expect_frame(4, 36);
+    require(causes == E82557_STAT_RNR && deliver() == IRQ_HANDLED &&
+            nic.rnr_pending, 37);
+    restart_causes = 0;
+    require(kapi_io_pump(IO_PASS_US) >= 0, 37);
+
+    for (unsigned i = 0; i < E82557_RFD_COUNT; ++i)
+        complete_frame(i, 5, 1);
+    cmd_busy = 1;
+    require(e82557_send(frame, sizeof(frame)) == OS32_ERR_AGAIN, 38);
+    flags = irq_save();
+    e82557_tick();
+    e82557_tick();
+    e82557_tick();
+    irq_restore(flags);
+    require(nic.state == E82557_RX_WAIT && kapi_io_pump(IO_PASS_US) >= 0 &&
+            net_rx_queued(NET_RX_LINK) && nic.rx.ready < E82557_RFD_COUNT, 38);
+    flags = irq_save();
+    e82557_tick();
+    irq_restore(flags);
+    require(nic.state == E82557_RUNNING, 38);
+    flags = irq_save();
     nic.tx = TX_RESERVED;
     nic.recover_pending = 1;
     e82557_tick();

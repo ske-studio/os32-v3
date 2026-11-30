@@ -2,6 +2,7 @@
 #include "sys/dev/net/ne2000/ne2000.c"
 
 static u8 command, status, curr, boundary, ack_boundary, inject;
+static u8 ovw_on_boundary;
 static unsigned int accesses, requests, limits, curr_reads;
 unsigned int model_if = 1;
 volatile u32 kctx_irq_depth, tick_count;
@@ -24,7 +25,11 @@ void outp(unsigned int port, unsigned int value)
 {
     accesses++;
     if (port == NE2K_CR) command = value;
-    if (port == NE2K_P0_BNRY) boundary = value;
+    if (port == NE2K_P0_BNRY) {
+        boundary = value;
+        status |= ovw_on_boundary;
+        ovw_on_boundary = 0;
+    }
     if (port == NE2K_P0_ISR) {
         if (value & NE2K_ISR_OVW) ack_boundary = boundary;
         status &= ~value;
@@ -132,6 +137,16 @@ int exercise(void)
     if (ne2k_bh(NULL, &slice) != IO_MORE || !nic.rx_backlog) return 6;
     slice.max_units = 100;
     if (ne2k_bh(NULL, &slice) != IO_DONE || nic.rxq_count != 2 || nic.rx_next != curr) return 6;
+    curr += 2;
+    status = NE2K_ISR_PRX;
+    ne2k_irq_shared(5, NULL);
+    ovw_on_boundary = NE2K_ISR_OVW;
+    ne2k_bh(NULL, &slice);
+    if (nic.state != NE2K_STATE_OVW_WAIT || nic.rx_next != curr - 1) return 11;
+    if (!(status & NE2K_ISR_OVW)) return 7;
+    tick_count += NE2K_OVW_WAIT_TICKS;
+    ne2k_bh(NULL, &slice);
+    if (nic.rx_next != curr || ack_boundary != curr - 1) return 11;
     nic.rxq_count = NE2K_RXQ_SLOTS;
     curr++;
     status = NE2K_ISR_OVW;
