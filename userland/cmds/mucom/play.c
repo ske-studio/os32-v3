@@ -169,7 +169,7 @@ static int perform_soft(struct player *p)
         int edge = sndl_clock_render(p->chip, pcm + filled * 4, 256 - filled, &samples, &frames);
         if (edge < 0 || !samples || frames > 256 - filled) goto abort;
         filled += frames;
-        p->b_edge = edge & 2;
+        p->b_edge |= edge & 2;
     }
 abort:
     return sndl_frame_close(p->chip, SND2_CLOSE_ABORT) ? -1 : rc;
@@ -270,7 +270,31 @@ done:
     return rc;
 }
 
-static int play_mub(uint8_t *m, uint32_t len, KernelAPI *api)
+struct sound_devices {
+    int hw, hw_adpcm, hw_rhythm;
+};
+
+static int sound_available(KernelAPI *api, struct sound_devices *devices)
+{
+    if (sndl_init(api)) return 0;
+    int soft_pcm = 0;
+    for (int i = 0, n = api->snd2_dev_count(); i < n; ++i) {
+        SND2_DevInfo info;
+        if (api->snd2_dev_info(i, &info)) continue;
+        devices->hw |= (info.flags & SND2_DEV_FM_MASK) == SND2_DEV_FM_HW;
+        soft_pcm |= info.kind == SND2_KIND_PCM_OUT && (info.flags & SND2_DEV_SOFT_CPU) &&
+                    (info.flags & SND2_DEV_FM_MASK) != SND2_DEV_FM_NONE;
+        SND2_ChipCaps caps;
+        if (devices->hw && info.kind == SND2_KIND_FM &&
+            !api->snd2_chip_caps(info.dev, &caps, sizeof caps) && caps.chip == SND2_CHIP_OPNA) {
+            devices->hw_adpcm |= (caps.flags & SND2_CHF_ADPCM) && caps.adpcm_bytes;
+            devices->hw_rhythm |= !!(caps.flags & SND2_CHF_RHYTHM);
+        }
+    }
+    return devices->hw || soft_pcm;
+}
+
+static int play_mub(uint8_t *m, uint32_t len, KernelAPI *api, const struct sound_devices *devices)
 {
     if (len < 80 || memcmp(m, "MUB8", 4) || m[34] != 1 || m[35] != 2 ||
         le32(m+40) || le16(m+32) > 1 || le16(m+36) != 11 || le16(m+38) > 32) return 1;
@@ -321,27 +345,7 @@ static int play_mub(uint8_t *m, uint32_t len, KernelAPI *api)
     }
     req.need = (adpcm ? SND2_CHF_ADPCM : 0) | SND2_CHF_TIMER | (rhythm ? SND2_CHF_RHYTHM : 0);
     SNDL_ChipGot got = {0};
-    if (sndl_init(api)) {
-        puts("mucom: sound component unavailable");
-        goto done;
-    }
-    int hw = 0, hw_adpcm = 0, hw_rhythm = 0, soft_pcm = 0;
-    for (int i = 0, n = api->snd2_dev_count(); i < n; ++i) {
-        SND2_DevInfo info;
-        if (api->snd2_dev_info(i, &info)) continue;
-        hw |= (info.flags & SND2_DEV_FM_MASK) == SND2_DEV_FM_HW;
-        soft_pcm |= info.kind == SND2_KIND_PCM_OUT && (info.flags & SND2_DEV_SOFT_CPU);
-        SND2_ChipCaps caps;
-        if (hw && info.kind == SND2_KIND_FM &&
-            !api->snd2_chip_caps(info.dev, &caps, sizeof caps) && caps.chip == SND2_CHIP_OPNA) {
-            hw_adpcm |= (caps.flags & SND2_CHF_ADPCM) && caps.adpcm_bytes;
-            hw_rhythm |= !!(caps.flags & SND2_CHF_RHYTHM);
-        }
-    }
-    if (!hw && !soft_pcm) {
-        puts("mucom: sound component unavailable");
-        goto done;
-    }
+    int hw = devices->hw;
     int prefer_soft = sample == '1' && composer && !hw;
     if (prefer_soft) req.flags |= SNDL_REQ_PREFER_SOFT;
     if (hw) req.pol[0] = SNDL_POL_FAIL;
@@ -349,8 +353,8 @@ static int play_mub(uint8_t *m, uint32_t len, KernelAPI *api)
         if (open_rhythm(&p, &req, &got)) goto done;
     } else if (sndl_chip_open(&req, &p.chip, &got)) {
         if (hw) {
-            puts(adpcm && !hw_adpcm ? "mucom: hardware lacks ADPCM RAM" :
-                 rhythm && !hw_rhythm ? "mucom: hardware lacks required OPNA rhythm capabilities" :
+            puts(adpcm && !devices->hw_adpcm ? "mucom: hardware lacks ADPCM RAM" :
+                 rhythm && !devices->hw_rhythm ? "mucom: hardware lacks required OPNA rhythm capabilities" :
                           "mucom: required OPNA hardware unavailable");
             goto done;
         }
@@ -382,10 +386,16 @@ int main(int argc, char **argv, KernelAPI *api)
     if (argc != 2) return 1;
     const char *ext = strrchr(argv[1], '.');
     if (!ext || (strcasecmp(ext, ".muc") && strcasecmp(ext, ".mub"))) return 1;
+    struct sound_devices devices = {0};
+    if (!sound_available(api, &devices)) {
+        static const char msg[] = "mucom: sound component unavailable\n";
+        write(2, msg, sizeof(msg)-1);
+        return 1;
+    }
     uint8_t *song;
     uint32_t size;
     if (mucom_load_song(argv[1], !strcasecmp(ext, ".mub"), api, &song, &size)) return 1;
-    int rc = play_mub(song, size, api);
+    int rc = play_mub(song, size, api, &devices);
     if (rc) puts("mucom: playback failed");
     free(song);
     return rc;

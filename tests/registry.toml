@@ -3077,10 +3077,11 @@ expect = "両レートのバッファ内と末尾の B、sampl1〜3 全行、初
 limits = "ホストの sndl 代役。PC-98 の実音と親の同期起動はゲスト受入"
 gates = ["push", "main"]
 mutations = [
+ { id = "ignore_disabled_fm", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "(info.flags & SND2_DEV_FM_MASK) != SND2_DEV_FM_NONE", new = "1", fail = "disabled FM diagnostic" },
  { id = "tick_after_hw_stop", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "if (!(p->mode & 2))", new = "if (0)", fail = "HW Timer B stop sequence" },
- { id = "tick_on_eos", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "p->b_edge = edge & 2;", new = "p->b_edge = edge;", fail = "EOS-only IRQ advanced driver" },
+ { id = "tick_on_eos", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "filled += frames;\n        p->b_edge |= edge & 2;", new = "filled += frames;\n        p->b_edge |= edge;", fail = "EOS-only IRQ advanced driver" },
  { id = "spin_on_full", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "if (!n) p->api->sys_yield();", new = "(void)n;", fail = "FULL did not yield" },
- { id = "defer_beat_to_buffer_end", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "p->b_edge = edge & 2;", new = "p->b_edge = filled == 256 ? edge & 2 : 0;", fail = "sub-buffer Timer B" },
+ { id = "defer_beat_to_buffer_end", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "if (p->b_edge) {", new = "if (p->b_edge && filled == 256) {", fail = "sub-buffer Timer B" },
  { id = "omit_submit_abort", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "(unsigned)n > filled - sent) goto abort;", new = "(unsigned)n > filled - sent) return -1;", fail = "frame I/O abort" },
  { id = "drop_final_pcm", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "filled == 256 || finished", new = "filled == 256", fail = "natural end" },
  { id = "cancel_as_drain", config = "local", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "return sndl_frame_close(p->chip, SND2_CLOSE_ABORT) ? -1 : rc;", new = "return sndl_frame_close(p->chip, SND2_CLOSE_DRAIN) ? -1 : rc;", fail = "Esc or sample credit" },

@@ -33,6 +33,7 @@ static i32 yield(void)
 static int device_count(void) { return 1; }
 static int device_info(u32 id, SND2_DevInfo *info) {
     *info = (SND2_DevInfo){.kind=SND2_KIND_PCM_OUT, .flags=hw ? SND2_DEV_FM_HW : SND2_DEV_FM_SOFT | SND2_DEV_SOFT_CPU};
+    if (getenv("FM_NONE")) info->flags = SND2_DEV_FM_NONE | SND2_DEV_SOFT_CPU;
     return 0;
 }
 static void result(const SNDL_ChipReq *rq, SNDL_ChipGot *got) {

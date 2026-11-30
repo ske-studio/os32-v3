@@ -61,6 +61,12 @@ def verify(config):
         drums = ["2608_" + key + ".WAV" for key in ("BD", "SD", "TOP", "HH", "TOM", "RIM")]
         env = {**os.environ, "RHYTHM_FIXTURE": str(rhythm_dir), "EMPTY_WINDOW": "1"}
         song = Path("lib/mucom88/sampl1.muc")
+        for rhythm_song in (song, fixtures/"reference/sampl1.mub"):
+            disabled = subprocess.run([player, rhythm_song, "20"], env={**env, "FM_NONE":"1"},
+                                      capture_output=True, text=True, timeout=15)
+            if (disabled.returncode, disabled.stdout, disabled.stderr) != (
+                    1, "", "mucom: sound component unavailable\n"):
+                raise Failure("disabled FM diagnostic")
         hw = subprocess.run([player, song, "20"], env={**env, "HW_CLOCK":"1",
                             "RHYTHM_FIXTURE":str(out)}, capture_output=True, text=True)
         if hw.returncode != 1 or "mucom: hardware lacks ADPCM RAM" not in hw.stdout:
