@@ -204,15 +204,18 @@ static int run(enum scenario which)
     powermac_boot(ci);
     if (active_net) {
         unsigned ok=nc!=NO_ARP && nc!=NO_RRQ && nc!=SHORT_ROOT && nc!=NO_ZERO &&
+            nc!=DALLY_READ_ERROR && nc!=DALLY_OVER_READ &&
             nc!=NO_PROGRESS && nc!=OVER_LIMIT && nc!=CLAIM_TWO && nc!=TRANSLATE_TWO &&
             nc!=WRONG_TWO && nc!=SHORT_TABLE && nc!=RAW_ERROR && nc!=OVER_READ && nc!=SHORT_WRITE && nc!=FIRST_ERROR && nc!=DATA_ERROR && nc!=NAME_OVER;
         if (ok) wrong |= !finished || clock_ms-final_time!=(nc==FINAL_ERROR ? 5001u : 5000u) ||
             data_copies!=1088 || claims!=2 || finish_count!=1 || feed_bytes!=eof ||
             memcmp(low,file+1024,1024) || memcmp(root,file+2048,64);
+        if (nc==DALLY_READ_ERROR || nc==DALLY_OVER_READ)
+            wrong |= !finished || finish_count!=1 || clock_ms-final_time!=5000;
         if (nc==LOST_FINAL) wrong |= retries!=1;
         if (nc==FOREIGN) wrong |= errors!=2;
-        if (nc==NO_ARP) wrong |= arps!=6 || clock_ms!=6000;
-        if (nc==NO_RRQ) wrong |= rrqs!=6 || clock_ms!=6000;
+        if (nc==NO_ARP) wrong |= arps!=6 || clock_ms!=6042;
+        if (nc==NO_RRQ) wrong |= rrqs!=6 || clock_ms!=6042;
         if (nc==LOST_DATA || nc==DUP_DATA) wrong |= retries!=1;
         if (nc==NO_PROGRESS || nc==NO_ZERO) wrong |= clock_ms!=6000;
         if (nc==OVER_LIMIT) wrong |= last_ack!=65534 || feed_bytes!=65534u*512;

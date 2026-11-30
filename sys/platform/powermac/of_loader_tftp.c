@@ -116,13 +116,22 @@ static const char *repeat(struct transfer *t)
     return t->state == FIRST ? send_tftp(t, 1, 69) : send_tftp(t, 4, t->tid);
 }
 
+static const char *wait_after_send(struct transfer *t, const char *err)
+{
+    if (err) return err;
+    cell sent[1];
+    if (ofw_call("milliseconds",0,1,sent)) return "OF clock";
+    t->deadline = sent[0] + (t->state == DALLY ? DALLY_MS : RETRY_MS);
+    return 0;
+}
+
 static int station(const unsigned char *p)
 {
     static const unsigned char zero[6];
     return !(p[0] & 1) && memcmp(p, zero, 6);
 }
 
-static const char *process(struct transfer *t, struct elf_stream *stream, unsigned n, unsigned now)
+static const char *process(struct transfer *t, struct elf_stream *stream, unsigned n)
 {
     if (n < 14) return 0;
     if (get16(rx+12) == 0x806) {
@@ -136,8 +145,7 @@ static const char *process(struct transfer *t, struct elf_stream *stream, unsign
         kmemcpy(t->peer, rx+6, 6);
         t->state = FIRST;
         t->retries = 0;
-        t->deadline = now + RETRY_MS;
-        return repeat(t);
+        return wait_after_send(t, repeat(t));
     }
     unsigned char *ip = rx+14;
     if (t->state == ARP || get16(rx+12) != 0x800 || memcmp(rx,t->mac,6) ||
@@ -169,12 +177,7 @@ static const char *process(struct transfer *t, struct elf_stream *stream, unsign
     t->block = block; t->tid = port; t->retries = 0;
     t->state = bytes == 512 ? DATA : DALLY;
     if (t->state == DALLY) { t->final_len = bytes; kmemcpy(t->final,msg+4,bytes); }
-    err = send_tftp(t,4,port);
-    if (err) return err;
-    cell sent[1];
-    if (ofw_call("milliseconds",0,1,sent)) return "OF clock";
-    t->deadline = sent[0] + (t->state == DALLY ? DALLY_MS : RETRY_MS);
-    return 0;
+    return wait_after_send(t, send_tftp(t,4,port));
 }
 
 static void show_mac(int out, const char *key, const unsigned char *mac, int n)
@@ -211,23 +214,20 @@ const char *tftp_receive(int nic, int output, const struct net_spec *spec,
     kmemcpy(t.mac,ln < 0 ? fallback : local,6);
     if (!station(t.mac)) return "invalid MAC";
     cell ms[1];
-    if (ofw_call("milliseconds",0,1,ms)) return "OF clock";
-    t.deadline = ms[0] + RETRY_MS;
-    const char *err = repeat(&t);
+    const char *err = wait_after_send(&t, repeat(&t));
     while (!err) {
         cell rd[4] = {nic,(cell)rx,sizeof(rx)};
         if (ofw_call("read",3,1,rd)) { err = "NIC read"; break; }
+        if (rd[3] != (cell)-2 && rd[3] > sizeof(rx)) { err = "NIC read length"; break; }
         if (ofw_call("milliseconds",0,1,ms)) { err = "OF clock"; break; }
         if ((int)(ms[0]-t.deadline) >= 0) {
             if (t.state == DALLY) return 0;
             if (t.retries++ == RETRIES) { err = "network timeout"; break; }
-            t.deadline = ms[0]+RETRY_MS;
-            err = repeat(&t);
+            err = wait_after_send(&t, repeat(&t));
             if (err) break;
         }
         if (rd[3] == (cell)-2) continue;
-        if (rd[3] > sizeof(rx)) { err = "NIC read length"; break; }
-        err = process(&t,stream,rd[3],ms[0]);
+        err = process(&t,stream,rd[3]);
     }
     if (output >= 0) {
         static const char *const phases[] = {"ARP","FIRST","DATA","DALLY"};

@@ -34,6 +34,7 @@ static const char *select_file(char *path, unsigned size, struct pm_product_boot
         const char *err = net_spec_parse(sep ? sep+1 : "", net);
         if (err) return err;
         int n = ofw_package_to_path(device, path, size);
+        path[size-1] = 0;
         if (n <= 0 || (unsigned)n >= size || path[0] != '/') return "invalid NIC path";
         path[n] = 0;
         return 0;

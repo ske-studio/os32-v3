@@ -95,7 +95,7 @@ def verify_client(network=False, dma=False):
                      "over limit", "claim two", "translate two", "wrong claim", "first ERROR",
                      "data ERROR", "invalid ERROR", "final ERROR", "name max", "name over",
                      "split headers", "short section table", "changed final", "ARP request",
-                     "raw read", "oversize read", "short write"]
+                     "raw read", "oversize read", "short write", "DALLY read error", "DALLY oversize read"]
         if result.returncode:
             code = result.returncode
             raise Failure(cases[code-1] if 1 <= code <= len(cases) else f"loader exit {code}")

@@ -6,7 +6,7 @@ enum net_case {
     LIMIT_MINUS, LIMIT, OVER_LIMIT, CLAIM_TWO, TRANSLATE_TWO, WRONG_TWO,
     FIRST_ERROR, DATA_ERROR, INVALID_ERROR, FINAL_ERROR, NAME_MAX, NAME_OVER,
     SPLIT, SHORT_TABLE, CHANGED_FINAL, ARP_REQUEST, RAW_ERROR, OVER_READ, SHORT_WRITE,
-    NET_CASES
+    DALLY_READ_ERROR, DALLY_OVER_READ, NET_CASES
 };
 static enum net_case nc;
 static unsigned polls, clock_ms, next_block, last_ack, ack_count, rrqs, arps, errors;
@@ -69,8 +69,9 @@ static int server_write(const unsigned char *p, unsigned n)
         unsigned hop=nc==GATEWAY ? GW : SRC;
         wrong |= wire16(p+20)!=1 || wire32(p+38)!=hop || wire32(p+28)!=DST ||
             memcmp(p,"\xff\xff\xff\xff\xff\xff",6) || memcmp(p+22,mac,6);
-        wrong |= clock_ms != arps*1000;
-        ++arps;
+        wrong |= arps && clock_ms-last_time!=1000;
+        if (nc==NO_ARP) clock_ms+=7;
+        last_time=clock_ms; ++arps;
     } else {
         const unsigned char *ip=p+14, *udp=ip+20, *msg=udp+8;
         unsigned len=wire16(udp+4), op=wire16(msg);
@@ -84,6 +85,7 @@ static int server_write(const unsigned char *p, unsigned n)
             wrong |= wire16(udp+2)!=69 || len!=10+want+6 ||
                 memcmp(msg+2,expected_name,want) || memcmp(msg+2+want,"octet",6);
             if (rrqs) wrong |= clock_ms-last_time!=1000;
+            if (nc==NO_RRQ) clock_ms+=7;
             ++rrqs; last_time=clock_ms; next_block=1;
         } else if (op==5) {
             wrong |= wire16(udp+2)!=TID+1 || wire16(msg+2)!=5;
@@ -94,7 +96,10 @@ static int server_write(const unsigned char *p, unsigned n)
             wrong |= feed_bytes != expected;
             wrong |= op!=4 || wire16(udp+2)!=TID || len!=12 ||
                 (b!=last_ack && b!=last_ack+1);
+            if (nc==LOST_DATA && last_ack==1 && !retries)
+                wrong |= b!=last_ack || clock_ms-last_time!=1000;
             if (b==last_ack) ++retries;
+            last_time=clock_ms;
             last_ack=b; ++ack_count; next_block=b+1;
             if (b==eof/512+1 && !finished) { finished=1; final_time=clock_ms; }
         }
@@ -109,7 +114,10 @@ static int server_read(unsigned char *p)
     if (nc==RAW_ERROR) return -1;
     if (nc==OVER_READ) return 1537;
     if (!rrqs) {
-        if (nc==NO_ARP || (nc==LOST_ARP && arps==1)) { clock_ms+=1000; return -2; }
+        if (nc==NO_ARP || (nc==LOST_ARP && arps==1)) {
+            clock_ms += clock_ms==last_time ? 999 : 1;
+            return -2;
+        }
         return arp_reply(p);
     }
     if (finished) {
@@ -129,6 +137,8 @@ static int server_read(unsigned char *p)
             return packet(p,last_ack,TID,3);
         }
         clock_ms=final_time+5000;
+        if (nc==DALLY_READ_ERROR) return -1;
+        if (nc==DALLY_OVER_READ) return 1537;
         return 0;
     }
     if (nc==ARP_REQUEST && !injected++) {
@@ -136,8 +146,15 @@ static int server_read(unsigned char *p)
         w16(p+20,1);
         return n;
     }
-    if (nc==NO_RRQ || (nc==LOST_RRQ && rrqs==1) ||
-        (nc==LOST_DATA && next_block==2 && !retries) ||
+    if (nc==LOST_DATA && next_block==2 && !retries) {
+        clock_ms += clock_ms==last_time ? 999 : 1;
+        return 0;
+    }
+    if (nc==NO_RRQ) {
+        clock_ms += clock_ms==last_time ? 999 : 1;
+        return 0;
+    }
+    if ((nc==LOST_RRQ && rrqs==1) ||
         (nc==NO_ZERO && next_block==eof/512+1)) { clock_ms+=1000; return 0; }
     if (nc==NO_PROGRESS && last_ack==1) {
         clock_ms+=250;
