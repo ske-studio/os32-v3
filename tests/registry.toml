@@ -3549,16 +3549,31 @@ id = "work_time_diag"
 spec = { path = "docs/design/kdebug/kdebug_module.md", section = "協調 I/O と時計の計測" }
 subsystem = "system"
 level = "L1"
-sources = ["sys/kern/io_work.c", "sys/kern/io_kapi.c", "sys/kern/time/ktime.c", "sys/kern/time/time_math.c", "sys/kern/exec/exec_entry_commit.inc", "sys/kern/exec/exec_launch.inc", "tests/support/fixtures/work_time", "tests/support/fixtures/input_policy/loader.c", "tests/support/fixtures/input_policy/loader.py"]
+sources = ["sys/kern/io_work.c", "sys/kern/io_kapi.c", "sys/kern/time/ktime.c", "sys/kern/time/time_math.c", "sys/kern/time/time_math.h", "sys/kern/exec/exec_entry_commit.inc", "sys/kern/exec/exec_launch.inc", "tests/support/fixtures/work_time", "tests/support/fixtures/input_policy/loader.c", "tests/support/fixtures/input_policy/loader.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
 needs = []
-expect = "製品と診断で時計出力・callback 件数・公平枠を照合し、診断の逆行・経過差分と親子の区間を読む"
+expect = "製品と診断で時計出力・callback 件数・公平枠を照合し、製品に逆行フラグを返す関数が残らないこと、診断の逆行・経過差分と親子の区間を読む"
 limits = "模擬時計と実 dispatcher、exec を QEMU user で実行する。装置の時間精度は対象外"
 gates = ["push", "main"]
 mutations = [
-    { id = "product_clamp_count", config = "pc98", when = "after_build", replace = "sys/kern/time/ktime.c", old = "        time_clamp(us, s_last_us, &us);", new = "        static volatile u32 ktime_clamp_count;\n        if (time_clamp(us, s_last_us, &us)) ++ktime_clamp_count;", fail = "product accounting storage" },
-    { id = "count_equal", config = "link-sh", when = "after_build", replace = "sys/kern/time/time_math.c", old = "us < last", new = "us <= last", fail = "accounting probe 3" },
+    { id = "product_clamp_count", config = "pc98", when = "after_build", replace = "sys/kern/time/ktime.c", old = "        us = time_monotonic_us", new = "        static volatile u32 ktime_clamp_count;\n        if (us < s_last_us) ++ktime_clamp_count;\n        us = time_monotonic_us", fail = "product accounting storage" },
+    { id = "product_clamp_flag", config = "link-sh", when = "after_build", replace = "sys/kern/time/time_math.c", old = """unsigned long long time_monotonic_us(unsigned long long us, unsigned long long last)
+{
+    return us < last ? last : us;
+}""", new = """__attribute__((noipa)) int time_clamp(unsigned long long us, unsigned long long last,
+                                    unsigned long long *out)
+{
+    *out = us < last ? last : us;
+    return us < last;
+}
+
+unsigned long long time_monotonic_us(unsigned long long us, unsigned long long last)
+{
+    time_clamp(us, last, &us);
+    return us;
+}""", fail = "product regression flag" },
+    { id = "count_equal", config = "link-sh", when = "after_build", replace = "sys/kern/time/ktime.c", old = "us < s_last_us", new = "us <= s_last_us", fail = "accounting probe 3" },
     { id = "advance_failed_round", config = "pc98", when = "after_build", replace = "sys/kern/io_work.c", old = "if (!clock_failed) for (unsigned int t", new = "for (unsigned int t", fail = "accounting probe 9" },
     { id = "drop_fair_round", config = "link-sh", when = "after_build", replace = "sys/kern/io_work.c", old = "minimum(rounds[t] + 1, IO_FAIR_ROUNDS)", new = "0", fail = "accounting probe 10" }
 ]

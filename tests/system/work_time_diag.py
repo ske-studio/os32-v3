@@ -1,5 +1,6 @@
 """Run the dispatcher and monotonic clock with controlled provider samples."""
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -10,6 +11,19 @@ from tests.input.input_policy_abi import build
 from tests.support.fixtures.input_policy.loader import run
 from tests.support.media import Failure, main
 from tests.support.product import flags
+
+
+def verify_clock_results(folder):
+    # GCC records a discarded call result as a NULL destination. Check the
+    # optimized product code, including calls across the clock's two files.
+    math_dump, = folder.glob("account-time_math.c.*.optimized")
+    clock_dump, = folder.glob("account-ktime.c.*.optimized")
+    math = math_dump.read_text()
+    discarded = set(re.findall(r"gimple_call <([^,]+), NULL[,>]", math + clock_dump.read_text()))
+    for function in math.split(";; Function ")[1:]:
+        name = function.split()[0]
+        if name in discarded and re.search(r"gimple_return <(?!NULL>)[^>]+>", function):
+            raise Failure(f"product regression flag: discarded result of {name}")
 
 
 def verify(config):
@@ -30,12 +44,14 @@ def verify(config):
                 *(["-DWORK_TIME_DIAG"] if diagnostic else []), "-I" + str(fixture), "-I.",
                 *includes, fixture / "entry.S",
                 "sys/kern/time/ktime.c", "sys/kern/time/time_math.c"]
-            subprocess.run([*compile_args, "tests/support/fixtures/work_time/account.c", "sys/kern/io_policy.c",
+            subprocess.run([*compile_args, "-fdump-tree-optimized-raw", "tests/support/fixtures/work_time/account.c", "sys/kern/io_policy.c",
                 "sys/kern/kstring_c.c", "-lgcc", "-o", exe], check=True)
             rc = subprocess.run(["qemu-ppc" if ppc else "qemu-i386", exe]).returncode
             if rc:
                 raise Failure(f"accounting probe {rc}")
             symbols = subprocess.check_output([tool / (prefix + "-elf-nm"), exe], text=True)
+            if not diagnostic:
+                verify_clock_results(folder)
             if not diagnostic and any(line.split()[-1].split(".")[0] in ("ktime_clamp_count", "stats")
                                       for line in symbols.splitlines()):
                 raise Failure("product accounting storage")
