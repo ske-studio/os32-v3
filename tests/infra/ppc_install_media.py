@@ -92,7 +92,10 @@ def verify(config):
         if data != (FD / name).read_bytes() or (name == "LOADER.ELF" and len(data) > 128 * 1024):
             raise Failure(f"FD delivery mismatch or size exceeded for {name}")
         print("FD", name, len(data), digest(data), "PHDR", segments(data))
-    print("FD", manifest, measure(FD / "PPCKERN.ELF", nm))
+    inventory = measure(FD / "PPCKERN.ELF", nm)
+    if not inventory["frame"]:
+        raise Failure("missing embedded rescue root")
+    print("FD", manifest, inventory)
     for image in (rescue, FD / "fd.iso"):
         print(image, image.stat().st_size, digest(image.read_bytes()))
 
