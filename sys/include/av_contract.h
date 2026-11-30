@@ -41,6 +41,7 @@ int in2_unacquire(void);
 int in2_status(IN2_Status *o);
 int in2_wm_state(IN2_WmState *o);
 int v86s_begin(const V86_Begin *b, u32 *sid);
+int v86s_run_batch(u32 sid, const void *in, void *batch);
 int v86s_run(u32 sid, const V86_RunIn *in, V86_Exit *ex);
 int v86s_end(u32 sid);
 int snd2_chip_caps(u32 dev, SND2_ChipCaps *o, u32 size);

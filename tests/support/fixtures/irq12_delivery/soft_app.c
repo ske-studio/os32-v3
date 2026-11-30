@@ -57,26 +57,38 @@ static int begin(const V86_Begin *b, u32 *sid)
     *sid = 11;
     return 0;
 }
-static int run(u32 sid, const V86_RunIn *in, V86_Exit *ex)
+static int run(u32 sid, const void *input, void *buffer)
 {
+    const V86_RunIn *in = &((const V86_BatchIn *)input)->run;
+    V86_Batch *batch = buffer;
+    batch->count = 0;
+    V86_Exit *ex = &batch->exit;
+    *ex = (V86_Exit){0};
     check(sid == 11 && stream, "guest session");
     ++turns;
     if (turns == 1) {
-        *ex = (V86_Exit){.reason=V86S_IO, .port=0x188, .write=1, .value=0x27};
+        ex->reason = V86S_SLICE;
     } else if (turns == 2) {
-        check(in->reply_valid && in->irq_edge == 2 && !submitted, "interior expiry");
+        check(!in->reply_valid && in->irq_edge == 2 && !submitted, "interior expiry");
         if (partial_end) {
             *ex = (V86_Exit){.reason=V86S_END, .code=1};
             return 0;
         }
-        *ex = (V86_Exit){.reason=V86S_IO, .port=0x18a, .write=1, .value=0xaf};
+        *ex = (V86_Exit){.reason=V86S_IO, .port=0x188, .write=1, .value=0x27};
     } else if (turns == 3) {
-        check(in->reply_valid && in->irq_edge == 2 && !submitted, "buffer end expiry");
-        *ex = (V86_Exit){.reason=V86S_IO, .port=0x188};
+        *ex = (V86_Exit){.reason=V86S_IO, .port=0x18a, .write=1, .value=0xaf};
     } else if (turns == 4) {
-        check(in->reply_valid && in->value == 2 && !submitted && offers == 1, "status reply");
         ex->reason = V86S_SLICE;
-    } else if (turns == 5 && exit_code == 1) {
+    } else if (turns == 5) {
+        check(!in->reply_valid && in->irq_edge == 2 && !submitted, "buffer end expiry");
+        *ex = (V86_Exit){.reason=V86S_IO, .port=0x188};
+    } else if (turns == 6) {
+        check(in->reply_valid && (in->value & 255) == 2 && !offers, "status reply");
+        ex->reason = V86S_SLICE;
+    } else if (turns == 7) {
+        check(offers == 1 && !submitted, "zero acceptance");
+        ex->reason = V86S_SLICE;
+    } else if (turns == 8 && exit_code == 1) {
         check(!in->reply_valid && submitted == 37, "partial publication");
         ex->reason = V86S_SLICE;
     } else {
@@ -116,9 +128,14 @@ int sndl_sync_write(u32 chip, u32 reg, u32 value)
     check(reg == 0x27 && value == 0xaf, "all mode bits");
     return 0;
 }
+int sndl_clock_snapshot(u32 chip, OS32_OpnaSnapshot *out)
+{
+    *out = (OS32_OpnaSnapshot){0};
+    return 0;
+}
 int sndl_sync_read(u32 chip, u32 reg, u32 status, u32 *value)
 {
-    check(status && reg == 0x27, "status port");
+    check(status && (reg == 0x27 || reg == 0), "status port");
     *value = 2;
     return 0;
 }
@@ -151,7 +168,7 @@ void _start(void)
 {
     static KernelAPI table = {.version = KAPI_VERSION, .snd2_dev_count = count, .snd2_dev_info = info,
                               .snd2_chip_open = hw_open, .snd2_chip_reset = hw_reset,
-                              .snd2_chip_close = hw_close, .sys_yield = yield, .v86s_begin = begin, .v86s_run = run,
+                              .snd2_chip_close = hw_close, .sys_yield = yield, .v86s_begin = begin, .v86s_run_batch = run,
                               .v86s_end = end, .v86_boot2 = boot2};
     api = &table;
     exit_code = 1;

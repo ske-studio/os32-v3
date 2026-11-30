@@ -218,3 +218,11 @@ int sndl_clock_room(u32 handle)
     if (!table || header->nfunc <= SNDL_E_CLOCK_ROOM) return OS32_ERR_NOSYS;
     return ((int (*)(u32))table[SNDL_E_CLOCK_ROOM])(handle);
 }
+
+int sndl_clock_snapshot(u32 handle, OS32_OpnaSnapshot *out)
+{
+    const u32 *table = sndl_table(kapi);
+    const OS32ShlibHeader *header = (const OS32ShlibHeader *)SNDL_BASE;
+    if (!table || header->nfunc <= SNDL_E_CLOCK_SNAPSHOT) return OS32_ERR_NOSYS;
+    return ((int (*)(u32, OS32_OpnaSnapshot *))table[SNDL_E_CLOCK_SNAPSHOT])(handle, out);
+}

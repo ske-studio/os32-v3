@@ -1295,7 +1295,7 @@ OWN_OPTIONAL += trident_boot_reserve|pc98
 # No-device fallback objects selected by the AV and GFX feature definitions.
 # CRT の上書き可能な既定実装
 OWN_STUB += sdk/crt/syscalls.c|powermac|_init|open|close|read|write|fstat
-OWN_STUB += sys/kern/v86/a0_weak.c|pc98|v86s_begin|v86s_run|v86s_end
+OWN_STUB += sys/kern/v86/a0_weak.c|pc98|v86s_begin|v86s_run|v86s_run_batch|v86s_end
 OWN_STUB += sys/hal/gfx/v2/a0_weak.c|pc98|gfx2_adapters|gfx2_pal|gfx2_quar_owner|gfx2_surfs
 OWN_STUB += sys/dev/video/geforce/gf_v2_weak.c|pc98|gf_v2_inst
 OWN_CONTRACT += sys/include/gfx_hal.h|common

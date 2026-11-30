@@ -29,3 +29,4 @@ SND_ENTRY sndl_sync_read
 SND_ENTRY sndl_clock_render
 SND_ENTRY sndl_clock_submit
 SND_ENTRY sndl_clock_room
+SND_ENTRY sndl_clock_snapshot

@@ -356,3 +356,32 @@ unsafe extern "C" fn opna_render_span(s: &mut OpnaState, out: *mut u8, limit: u3
     *edge = irq_edge(s);
     used
 }
+
+// C layout in os32_opna_snapshot.h. Reading this has no register side effects.
+#[repr(C)]
+struct OpnaSnapshot {
+    address: u32,
+    fifo_count: u32,
+    flags: u8,
+    status: u8,
+    pending: u8,
+    playing: u8,
+    cpu_stream: u8,
+    irq: u8,
+    reserved: [u8; 2],
+}
+
+#[no_mangle]
+extern "C" fn opna_clock_snapshot(s: &OpnaState, out: &mut OpnaSnapshot) {
+    *out = OpnaSnapshot {
+        address: s.audio.adpcm.address,
+        fifo_count: s.audio.adpcm.fifo_count,
+        flags: s.clock.flags,
+        status: s.audio.status as u8,
+        pending: s.audio.status_next as u8,
+        playing: s.audio.adpcm.playing,
+        cpu_stream: s.audio.adpcm.cpu_stream,
+        irq: u8::from(s.clock.irq),
+        reserved: [0; 2],
+    };
+}

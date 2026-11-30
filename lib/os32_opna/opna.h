@@ -44,6 +44,7 @@ int opna_timer_count(void *timer_state, unsigned int delta_us, unsigned int *eve
 int opna_apply_csm(void *audio_state);
 int opna_sync_adpcm_write(void *state, const unsigned char *data, unsigned bytes);
 unsigned opna_sync_write(void *state, unsigned reg, unsigned char value);
+void opna_clock_snapshot(const void *state, void *out);
 unsigned opna_sync_read(void *state, unsigned reg, unsigned status, unsigned *value);
 /* Render up to 256 internal samples, stopping on a timer/EOS boundary.
  * Return consumed samples, emit only phase-selected stereo frames and set

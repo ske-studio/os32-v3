@@ -11,6 +11,8 @@ static KernelAPI api;
 KernelAPI *kapi = &api;
 static int bind(KernelAPI *k) { return k != kapi; }
 static int room(u32 h) { return h == 1 ? 512 : -1; }
+static int snapshot(u32 h, OS32_OpnaSnapshot *out)
+{ out->address = 0x1350; return h == 1 ? 0 : -1; }
 static int close_voice(u32 h, u32 how) { return 22; }
 
 static int adpcm_write(u32 h, const unsigned char *data, u32 n)
@@ -34,6 +36,7 @@ void _start(void)
     image.header._rsvd[0] = OS32_SHLIB_PROTOCOL;
     image.entries[SNDL_E_INIT] = (u32)bind;
     image.entries[30] = (u32)room;
+    image.entries[31] = (u32)snapshot;
     image.entries[22] = (u32)close_voice;
     image.entries[24] = (u32)adpcm_write;
     image.entries[25] = (u32)begin;
@@ -54,6 +57,9 @@ void _start(void)
         check(sndl_clock_render(1,pcm,256,&samples,&frames) == (n > 28 ? 2 : OS32_ERR_NOSYS) &&
               samples == (n > 28) && frames == (n <= 28), "clock render slot");
         check(sndl_clock_submit(1,pcm,256) == (n > 29 ? 37 : OS32_ERR_NOSYS), "clock submit slot");
+        OS32_OpnaSnapshot state = {0};
+        check(sndl_clock_snapshot(1, &state) == (n > 31 ? 0 : OS32_ERR_NOSYS) &&
+              state.address == (n > 31 ? 0x1350u : 0), "clock snapshot slot");
         check(sndl_clock_room(1) == (n > 30 ? 512 : OS32_ERR_NOSYS), "clock room slot");
         check(sndl_adpcm_write(1,&byte,1) == (n > 24 ? 24 : OS32_ERR_NOSYS), "ADPCM entry length");
         check(sndl_frame_close(1,1) == (n > 22 ? 22 : OS32_ERR_NOSYS), "close length");

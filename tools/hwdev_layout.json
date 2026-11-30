@@ -847,6 +847,7 @@
       "v86s_end",
       "v86s_reserved_329",
       "v86s_run",
+      "v86s_run_batch",
       "version",
       "vfs_devname",
       "vfs_sync"
@@ -960,6 +961,17 @@
       "done",
       "entries",
       "result"
+    ],
+    "OS32_OpnaSnapshot": [
+      "address",
+      "cpu_stream",
+      "fifo_count",
+      "flags",
+      "irq",
+      "pending",
+      "playing",
+      "reserved",
+      "status"
     ],
     "OS32_Stat": [
       "st_atime",
@@ -1154,6 +1166,16 @@
       "value",
       "width"
     ],
+    "V86_Batch": [
+      "count",
+      "exit",
+      "writes"
+    ],
+    "V86_BatchIn": [
+      "chip",
+      "refill",
+      "run"
+    ],
     "V86_Begin": [
       "flags",
       "path",
@@ -1167,6 +1189,10 @@
       "size",
       "value",
       "write"
+    ],
+    "V86_PortWrite": [
+      "port",
+      "value"
     ],
     "V86_RunIn": [
       "irq_edge",

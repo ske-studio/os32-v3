@@ -23,7 +23,7 @@ int exec_setjmp(k_jmpbuf buf) { return 0; }
 static void require(int ok, const char *message);
 struct kdebug kdebug;
 enum { IDLE, STATUS, STRING_OUT, RESUMED, WORD_IN };
-static int fm_case, string_in_step;
+static int fm_case, string_in_step, stop_on_suspend;
 static volatile u8 string_in[4] __attribute__((section(".guestdata"), aligned(16)));
 static struct v86_context resumed;
 __attribute__((section(".guest"), aligned(16)))
@@ -89,6 +89,13 @@ void v86_enter(const struct v86_context *ctx)
                 guest_stack[30] == 0x2100 && guest_stack[31] == EFLAGS_IF,
                 "foreground timer frame");
         check_resume_timer = 0;
+    }
+    if (stop_on_suspend) {
+        u32 gp[V86F_GS + 1] = {0};
+        gp[V86F_DS] = gp[V86F_CS] = (u32)byte_out >> 4;
+        gp[V86F_EIP] = gp[V86F_ECX] = 1; /* REP OUTSB */
+        gp[V86F_EDX] = 0x188;
+        require(!v86_gp_handler(gp) && v86_session.fm_count == 1, "queued stop write");
     }
     if (string_in_step) {
         u32 gp[V86F_GS + 1] = {0};
@@ -238,6 +245,22 @@ int caller_access_get_user(struct caller_access *c)
     *c = (struct caller_access){.as = &caller_as, .app_id = APP_ID_MIN, .generation = 1};
     return 1;
 }
+static u8 fm_ram[0x40000] __attribute__((aligned(4096)));
+u32 pgalloc_alloc_phys(u32 owner, int pages)
+{
+    require(pages == sizeof fm_ram / 4096, "ADPCM allocation");
+    return (u32)fm_ram;
+}
+int pgalloc_free_n_owner(u32 owner, u32 pfn, int pages)
+{
+    require(pfn == (u32)fm_ram / 4096, "ADPCM release");
+    return 0;
+}
+void *kmemset(void *p, int value, u32 bytes)
+{
+    for (u32 i = 0; i < bytes; ++i) ((u8 *)p)[i] = value;
+    return p;
+}
 void *kzalloc(u32 bytes)
 {
     static u32 memory[2048];
@@ -267,7 +290,11 @@ int __wrap_v86_boot_prepare(const char *path, const char *second, struct v86_con
     return 0;
 }
 int v86_mem_enable_slices(void) { return 0; }
-void v86_mem_suspend(void) { require(cr3 == 0x4000, "suspend master"); }
+void v86_mem_suspend(void)
+{
+    require(cr3 == 0x4000, "suspend master");
+    if (stop_on_suspend) v86_request_exit();
+}
 void v86_mem_resume(void)
 {
     require(cr3 == 0x4000, "resume master");
@@ -307,6 +334,15 @@ static void soft_boots(void)
                 in.value = 2;
             } else require(ex.reason == V86S_SLICE, "no IO slice");
             in.irq_edge = 2;
+            if (scenario == IDLE) {
+                v86_pic_set_imr(1, 0xff);
+                forbid_entry = 1;
+                require(!v86s_run(sid, &in, &ex) && ex.reason == V86S_SLICE &&
+                        (v86_pic_state(1) & (16u << 8)), "masked FM edge held across refill");
+                forbid_entry = 0;
+                v86_pic_set_imr(1, 0xef);
+                in.irq_edge = 0;
+            }
             fm_case = RESUMED;
             require(!v86s_run(sid, &in, &ex) && ex.reason == V86S_SLICE, "slice return");
             require(resumed.cs == 0x2200 && resumed.eip == 0x14 &&
@@ -345,6 +381,16 @@ static void soft_boots(void)
             string_in[1] == 0xff && !v86s_end(sid), "abort pending REP IN");
     string_in_step = 0;
     fm_case = IDLE;
+#ifndef CLOCK_GUEST
+    V86_BatchIn batch_in = {.run = {.size = sizeof(V86_RunIn)}};
+    V86_Batch batch;
+    require(!v86s_begin(&b, &sid), "batch stop begin");
+    stop_on_suspend = 1;
+    require(!v86s_run_batch(sid, &batch_in, &batch) && batch.exit.code == V86_EXIT_HOTKEY &&
+            batch.exit.reason == V86S_END && !batch.count, "discard stopped batch");
+    stop_on_suspend = 0;
+    require(!v86s_end(sid) && !heap_busy, "batch stop release");
+#endif
     test_timer = 0;
 }
 static int handler(unsigned irq, void *arg)
@@ -507,8 +553,8 @@ void _start(void)
     clock_mode = 1;
     for (clock_polling = 0; clock_polling <= 1; ++clock_polling) {
         for (unsigned rate = 22050; rate <= 44100; rate *= 2) {
-            clock_irets = clock_demand = clock_traps = 0;
-            require(clock_boot(rate) == V86_EXIT_HLT && clock_irets == 1, "clock guest completion");
+            clock_irets = clock_demand = clock_traps = clock_ms = 0;
+            require(clock_boot(rate) == V86_EXIT_HLT && clock_irets == END_IRQ, "clock guest completion");
         }
     }
 #endif

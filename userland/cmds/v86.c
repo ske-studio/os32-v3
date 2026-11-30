@@ -266,20 +266,43 @@ static int run_guest(const char *path, const char *second, int *guest_reason)
     if (!rc) rc = boot_result("sndl_clock_begin", sndl_clock_begin(chip, &rate));
     int clocked = !rc;
     struct boot_fm fm = {0};
-    V86_RunIn in = {.size = sizeof in};
+    V86_BatchIn input = {.run = {.size = sizeof(V86_RunIn)}};
+    V86_RunIn *in = &input.run;
     V86_Exit ex = {0};
     while (!rc) {
-        rc = boot_result("v86s_run", api->v86s_run(sid, &in, &ex));
+        V86_Batch batch;
+        rc = boot_result("FM snapshot", sndl_clock_snapshot(chip, &input.chip));
         if (rc) break;
-        in.reply_valid = ex.reason == V86S_IO;
-        if (!in.reply_valid && ex.reason != V86S_SLICE) {
+        rc = boot_result("v86s_run", api->v86s_run_batch(sid, &input, &batch));
+        if (rc) break;
+        ex = batch.exit;
+        for (unsigned i = 0; i < batch.count; ++i) {
+            unsigned port = batch.writes[i].port;
+            V86_Exit write = {.port = 0x188u + (port & 7), .write = !(port & V86S_PORT_READ),
+                              .value = batch.writes[i].value};
+            u32 ignored;
+            int result = fm_io(&fm, chip, &write, &ignored);
+            if (result < 0) { rc = boot_result("FM write", result); break; }
+            /* The monitor has already delivered any bus-induced edge. */
+        }
+        if (rc) break;
+        in->reply_valid = ex.reason == V86S_IO;
+        if (ex.reason == V86S_END || ex.reason == V86S_FAULT) {
             *guest_reason = ex.code;
             break;
         }
-        int edge = in.reply_valid ? fm_io(&fm, chip, &ex, &in.value) : 0;
-        if (!edge) edge = fm_supply(&fm, chip);
-        if (edge < 0) rc = boot_result("FM sound", edge);
-        else in.irq_edge = edge;
+        int result = 0;
+        if (in->reply_valid) result = fm_io(&fm, chip, &ex, &in->value);
+        else if (ex.reason == V86S_SLICE) result = fm_supply(&fm, chip);
+        if (result < 0) { rc = boot_result("FM sound", result); break; }
+        in->irq_edge = result;
+        input.refill = 0;
+        if (!result && ex.reason == V86S_SLICE) {
+            /* The sink kept playing while the chip rendered the demand snapshot. */
+            int room = sndl_clock_room(chip);
+            if (room < 0) { rc = boot_result("FM room", room); break; }
+            input.refill = room >= FM_FRAMES;
+        }
     }
     int end_rc = api->v86s_end(sid);
     if (!rc) rc = boot_result("v86s_end", end_rc);

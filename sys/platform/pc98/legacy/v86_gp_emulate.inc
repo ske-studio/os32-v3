@@ -1,3 +1,5 @@
+#include "v86_fm_shadow.inc"
+
 static int v86_fm_byte(u32 *frame, const u8 *pc, unsigned len, u16 port)
 {
     unsigned op = pc[len];
@@ -34,6 +36,29 @@ static int v86_fm_byte(u32 *frame, const u8 *pc, unsigned len, u16 port)
         }
         address = base + offset;
         if (writing) byte = *(const u8 *)address;
+    }
+    if (v86_session.fm_batch) {
+        int result = v86_fm_batch_byte(port, writing, &byte);
+        if (result < 0) {
+            save_slice(frame, V86F_EIP);
+            v86_exit_reason = V86_EXIT_FM_FULL;
+            return 1;
+        }
+        if (result > 0) {
+            if (string) {
+                u32 *index = &frame[writing ? V86F_ESI : V86F_EDI];
+                if (!writing) *(u8 *)address = byte;
+                int delta = frame[V86F_EFLAGS] & (1u << 10) ? -1 : 1;
+                *index = (*index & ~mask) | ((*index + delta) & mask);
+                if (repeat) {
+                    u32 count = (frame[V86F_ECX] - 1) & mask;
+                    frame[V86F_ECX] = (frame[V86F_ECX] & ~mask) | count;
+                    if (count) return 0;
+                }
+            } else if (!writing) v86_set_al(frame, byte);
+            v86_advance_ip(frame, len + 1);
+            return 0;
+        }
     }
     save_slice(frame, V86F_EIP);
     slice_context->io_write = writing;

@@ -11,6 +11,10 @@
 #include "os32_kapi_slots.h"
 #include "con_sink.h"
 #include "kmalloc.h"
+#include "pgalloc.h"
+#include "kstring.h"
+
+#define V86_FM_RAM_BYTES 0x40000u
 #include "vfs.h"
 #include "tss.h"
 #include "kprintf.h"
@@ -40,6 +44,7 @@ static struct soft_boot {
     struct v86_context ctx;
     u32 sid;
     int finished;
+    u32 fm_ram_phys;
 } *soft;
 static u32 next_sid;
 
@@ -93,6 +98,9 @@ void v86_call_cleanup(void)
 #ifdef TICK_PROBE
         tick_probe_soft_session(0, 0, 0);
 #endif
+        if (soft->fm_ram_phys)
+            pgalloc_free_n_owner(LEDGER_OWNER_KERNEL, soft->fm_ram_phys / PAGE_SIZE,
+                                 V86_FM_RAM_BYTES / PAGE_SIZE);
         kfree(soft);
         soft = 0;
     }
@@ -235,6 +243,12 @@ int v86s_begin(const V86_Begin *input, u32 *sid)
     v86_session.ticks = 0;
     v86_session.delivery_jiffy = v86_session.delivered = 0;
     v86_session.soft_jiffy = tick_count;
+    v86_session.sound_refill = 0;
+    v86_session.fm_batch = v86_session.fm_count = 0;
+    for (unsigned reg = 0; reg < 16; ++reg)
+        v86_session.fm_psg[reg] = reg == 7 || reg >= 14 ? 255 : 0;
+    v86_session.fm = (struct v86_fm_shadow){.mask = (u8)~0x1c, .irq_mask = 31, .limit = 0x3ffff};
+    v86_session.fm_index[0] = v86_session.fm_index[1] = 0;
     v86_session.soft_input = 1;
     v86_mem_suspend();
     paging_load_cr3(call.cr3);
@@ -266,11 +280,14 @@ static void retire_fm_byte(u8 value)
     c->eip = (c->eip + c->io_length) & U16_MAX;
 }
 
-int v86s_run(u32 sid, const V86_RunIn *in, V86_Exit *out)
+static int valid_soft_run(u32 sid, const V86_RunIn *in)
 {
-    if (!soft_owner(sid) || !in || !out || in->size != sizeof *in ||
-        in->reply_valid != !!soft->ctx.io_length || soft->finished) return OS32_ERR_INVAL;
+    return soft_owner(sid) && in && in->size == sizeof *in &&
+           in->reply_valid == !!soft->ctx.io_length && !soft->finished;
+}
 
+static void run_soft_slice(const V86_RunIn *in, V86_Exit *out)
+{
     int reason = V86_EXIT_SLICE;
     if (v86_session.soft_stop) reason = V86_EXIT_HOTKEY;
     else if (tick_count - v86_session.soft_jiffy >= V86_TICK_LIMIT) reason = V86_EXIT_TIMEOUT;
@@ -286,16 +303,25 @@ int v86s_run(u32 sid, const V86_RunIn *in, V86_Exit *out)
             retire_fm_byte(value);
             soft->ctx.io_length = 0;
         }
+        u32 vector;
         if (edge) v86_pic_soft_sound(1);
-        reason = v86_run_slice(&soft->ctx);
+        /* A masked edge stays in IRR while the producer fills the output. */
+        if (!edge || ((soft->ctx.eflags & EFLAGS_IF) && v86_pic_candidate(&vector) >= 0)) {
+            if (edge) v86_session.sound_refill = 1;
+            reason = v86_run_slice(&soft->ctx);
+        }
+        if (reason == V86_EXIT_SLICE) v86_session.sound_refill = 0;
         v86_mem_suspend();
         paging_load_cr3(call.cr3);
 #ifdef TICK_PROBE
         tick_probe_soft_end(TP_SOFT_LEAVE);
 #endif
     }
+    /* CTRL+STOP may arrive while the caller mapping is being restored. */
+    if (v86_session.soft_stop) reason = V86_EXIT_HOTKEY;
     *out = (V86_Exit){.size = sizeof *out, .code = reason};
     if (reason == V86_EXIT_SLICE) out->reason = V86S_SLICE;
+    else if (reason == V86_EXIT_FM_FULL) out->reason = V86S_BATCH_FULL;
     else if (reason == V86_EXIT_FM_IO) {
         out->reason = V86S_IO;
         out->port = soft->ctx.io_port;
@@ -306,6 +332,36 @@ int v86s_run(u32 sid, const V86_RunIn *in, V86_Exit *out)
         out->reason = reason == V86_EXIT_HLT || reason == V86_EXIT_HOTKEY ||
                       reason == V86_EXIT_TRAP_PORT ? V86S_END : V86S_FAULT;
     }
+}
+
+int v86s_run(u32 sid, const V86_RunIn *in, V86_Exit *out)
+{
+    if (!out || !valid_soft_run(sid, in)) return OS32_ERR_INVAL;
+    run_soft_slice(in, out);
+    return 0;
+}
+
+int v86s_run_batch(u32 sid, const void *input, void *buffer)
+{
+    const V86_BatchIn *in = input;
+    V86_Batch *batch = buffer;
+    if (!batch || !in || !valid_soft_run(sid, &in->run)) return OS32_ERR_INVAL;
+    if (!soft->fm_ram_phys) {
+        soft->fm_ram_phys = pgalloc_alloc_phys(LEDGER_OWNER_KERNEL, V86_FM_RAM_BYTES / PAGE_SIZE);
+        if (!soft->fm_ram_phys) return OS32_ERR_NOSPC;
+        v86_session.fm.ram = P2V(soft->fm_ram_phys);
+        kmemset(v86_session.fm.ram, 0, V86_FM_RAM_BYTES);
+    }
+    v86_session.fm_batch = 1;
+    v86_session.fm.chip = in->chip;
+    if (in->refill) v86_session.sound_refill = 1;
+    v86_session.fm_count = 0;
+    run_soft_slice(&in->run, &batch->exit);
+    v86_session.fm_batch = 0;
+    batch->count = 0;
+    if (batch->exit.reason == V86S_FAULT || batch->exit.code == V86_EXIT_HOTKEY) return 0;
+    batch->count = v86_session.fm_count;
+    for (unsigned i = 0; i < batch->count; ++i) batch->writes[i] = v86_session.fm_writes[i];
     return 0;
 }
 

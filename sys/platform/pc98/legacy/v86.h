@@ -140,7 +140,7 @@ enum v86_exit_reason {
     V86_EXIT_FAULT,         /* #PF など */
     V86_EXIT_GP_LIMIT,      /* #GP ウォッチドッグ (§4-10) */
     V86_EXIT_SLICE,
-    V86_EXIT_FM_IO
+    V86_EXIT_FM_IO, V86_EXIT_FM_FULL
 };
 
 /* ======== API ======== */

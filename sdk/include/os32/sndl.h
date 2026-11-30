@@ -75,6 +75,8 @@ int sndl_frame_close(u32 handle, u32 how);
  * reg includes the bank bit. Set status to 1 to read that bank's status. */
 int sndl_clock_begin(u32 handle, u32 *rate);
 int sndl_sync_write(u32 handle, u32 reg, u32 value);
+#include "os32_opna_snapshot.h"
+int sndl_clock_snapshot(u32 handle, OS32_OpnaSnapshot *out);
 int sndl_sync_read(u32 handle, u32 reg, u32 status, u32 *value);
 /* Supply room for 1..256 stereo output frames. The clock stops after the
  * first event sample. Even a discarded half-rate sample advances samples.

@@ -11,12 +11,60 @@ global clock_start, clock_isr, clock_busy, clock_poll, clock_poll_resume
     mov al, %2
     out dx, al
 %endmacro
+%macro write_ext 2
+    mov dx, 018ch
+    mov al, %1
+    out dx, al
+    mov dx, 018eh
+    mov al, %2
+    out dx, al
+%endmacro
+%macro expect_data 1
+    in al, dx
+    cmp al, %1
+    je short %%ok
+    ud2
+%%ok:
+%endmacro
 clock_start:
+    ; An upload crosses a batch boundary before the synthesis clock starts.
+    write_reg 029h, 0
+    write_ext 010h, 0
+    mov dx, 018ch
+    expect_data 8
+%assign planar 0
+%rep 2
+    write_ext 1, planar
+    write_ext 2, 0
+    write_ext 3, 0
+    write_ext 0, 060h
+    write_ext 8, 05ah
+    mov al, 0a5h
+    times 130 out dx, al
+    mov al, 03ch
+    out dx, al
+    write_ext 2, 0
+    write_ext 0, 020h
+    mov dx, 018ch
+    mov al, 8
+    out dx, al
+    mov dx, 018eh
+    in al, dx
+    in al, dx
+    expect_data 05ah
+    expect_data 0a5h
+    times 129 in al, dx
+    expect_data 03ch
+%assign planar 2
+%endrep
+    write_ext 010h, 080h
+    write_ext 010h, 01ch
+    write_reg 029h, 31
     write_reg 7, 03eh
     write_reg 8, 15
     write_reg 0, 83
-    write_reg 026h, 0f8h
-    write_reg 027h, 00ah
+    write_reg 026h, 210
+    write_reg 027h, 07ah
     mov dx, 0188h
     test bh, bh
     jnz clock_poll
@@ -33,17 +81,31 @@ clock_poll_resume:
 clock_isr:
     mov dx, 0188h
     in al, dx
+    times 16 in al, dx
     cmp al, 2
     jne bad_status
     write_reg 0, 37
     in al, dx
     cmp al, 37
     jne bad_status
-    write_reg 027h, 020h
+    mov dx, 0188h
+    in al, dx
+    mov al, 027h
+    out dx, al
+    in al, dx
+    mov dx, 018ah
+    mov al, 078h
+    out dx, al
     mov dx, 0188h
     in al, dx
     cmp al, 0
     jne bad_status
+    mov al, 027h
+    out dx, al
+    in al, dx
+    mov dx, 018ah
+    mov al, 07ah
+    out dx, al
     mov al, 020h
     out 08h, al
     out 00h, al

@@ -379,3 +379,11 @@ int sndl_clock_submit(u32 handle, const unsigned char *pcm, u32 frames)
     if (!clock_voice(handle) || !pcm || !frames || frames > 256) return INVAL;
     return sndl_pcm_submit(pcm, frames);
 }
+
+int sndl_clock_snapshot(u32 handle, OS32_OpnaSnapshot *out)
+{
+    FmVoice *v = clock_voice(handle);
+    if (!v || !out) return INVAL;
+    opna_clock_snapshot(v->state, out);
+    return 0;
+}
