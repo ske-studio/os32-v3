@@ -25,7 +25,7 @@ static void program_ring(void)
     for (i = 0; i < NE2K_ETH_ADDR_LEN; i++) wr((u8)(NE2K_P1_PAR0 + i), nic.mac[i]);
     for (i = 0; i < NE2K_MAR_BYTES; i++) wr((u8)(NE2K_P1_MAR0 + i), 0);
     wr(NE2K_P1_CURR, (u8)(nic.rx_start + 1));
-    nic.rx_next = (u8)(nic.rx_start + 1);
+    nic.last_curr = nic.rx_next = (u8)(nic.rx_start + 1);
 
     wr(NE2K_CR, NE2K_CR_PAGE0 | NE2K_CR_RD2 | NE2K_CR_STP);
     nic.state = NE2K_STATE_RUNNING;
@@ -34,7 +34,6 @@ static void program_ring(void)
     rcr = NE2K_RCR_AB;
     if (nic.cfg.flags & NE2K_CFG_PROMISC) rcr |= NE2K_RCR_PRO;
     wr(NE2K_P0_RCR, rcr);
-    wr(NE2K_P0_ISR, NE2K_ISR_ALL);
     /* **ここで IMR を戻さない** (往復 6 の R1)。再初期化は busy = 1 のまま
      * 走るので、ここで開けると「busy = 装置マスク済み」という DEFERRED の
      * 契約が破れる。復帰は呼び手の最終出口 (leave / アダプタの出口) が
@@ -44,7 +43,7 @@ static void program_ring(void)
 static void reset_soft_state(void)
 {
     nic.tx_busy = 0;
-    nic.need_rx = nic.need_tx = nic.need_reinit = 0;
+    nic.need_rx = nic.need_reinit = 0;
     nic.txq_head = nic.txq_tail = nic.txq_count = 0;
     nic.bad_hdr_run = 0;
     nic.rxq_head = nic.rxq_tail = nic.rxq_count = 0;
@@ -91,8 +90,6 @@ int ne2k_init(const struct ne2k_config *config)
     if (config->reg_base == 0 || config->data_port == 0) return NE2K_ERR_INVAL;
     if (config->ram_page_first == 0 || config->ram_pages_max < NE2K_RAM_PAGES_16K) return NE2K_ERR_INVAL;
 
-    if (tick_register(PC98_TICK_NE2K, ne2k_timer_tick) != 0) return NE2K_ERR_IO;
-
     rc = io_register(&ne2k_desc);
     if (rc && rc != OS32_ERR_EXIST) return NE2K_ERR_IO;
 
@@ -107,7 +104,6 @@ int ne2k_init(const struct ne2k_config *config)
         ne2k_imr_sync(0);
         return rc;
     }
-    io_request(IO_SVC_NE2K_BH); /* init */
     return NE2K_OK;
 }
 

@@ -1,6 +1,7 @@
 /* LB-3: probe loopback, bounded IRQ/tick service and foreground packet API. */
 #include "kernel_tick.h"   /* tick_count */
 #include "e82557.h"
+#include "sys/net/nic.h"
 #include "../../pci/pci_bind.h"
 #include "e82557_eeprom.h"
 #include "e82557_desc.h"
@@ -46,7 +47,7 @@ static struct {
     struct e82557_stop stop;
     struct e82557_rx rx;
     struct pci_dev dev;
-    u32 stats[E82557_ST_COUNT], gen, tx_issued, reset_begin, stop_tries;
+    u32 stats[E82557_ST_COUNT], gen, reset_begin, stop_tries;
     u16 base;
     u8 mac[E82557_MAC_LEN];
     int state, tx, recover_step, recover_pending, rnr_pending;
@@ -439,24 +440,21 @@ static void tx_complete(void)
 }
 
 /* IF=0. FreeBSD if_fxp.c:1706-1724: acknowledge exactly the observed byte.
- * Two passes only; tick drains remaining events even if the PIC loses an edge. */
-static int e82557_irq(unsigned int irq, void *arg)
+ * Intel 8255x SDM §8.4: pending causes assert INTA again when M clears. */
+static int irq_drain(int delivered)
 {
     int handled = IRQ_NONE;
-    (void)irq; (void)arg;
-    if (nic.state == E82557_OFF || nic.state == E82557_STARTING ||
-        nic.state == E82557_STOPPING) return IRQ_NONE;
-    for (u32 pass = 0; pass < 2; pass++) {
+    for (;;) {
         u16 st = inpw(nic.base + E82557_SCB_STATUS);
         u8 ack = (u8)(st >> E82557_STAT_SHIFT);
-        if (ack == 0xff) { nic.stats[E82557_ST_OTHER]++; return IRQ_NONE; }
+        if (ack == 0xff) { nic.stats[E82557_ST_OTHER]++; break; }
         if (!ack) break;
         outp(nic.base + E82557_SCB_ACK, ack);
         handled = IRQ_HANDLED;
         if (st & (E82557_STAT_CX | E82557_STAT_CNA)) nic.stats[E82557_ST_CX]++;
         if (st & E82557_STAT_FR) nic.stats[E82557_ST_FR]++;
         if (st & E82557_STAT_RNR) nic.stats[E82557_ST_RNR]++;
-        if (st & E82557_STAT_SWI) nic.stats[E82557_ST_SWI]++;
+        if (delivered && (st & E82557_STAT_SWI)) nic.stats[E82557_ST_SWI]++;
         if (st & E82557_STAT_MDI) nic.stats[E82557_ST_OTHER]++;
         if (nic.state == E82557_RUNNING) {
             if (st & (E82557_STAT_CX | E82557_STAT_CNA)) tx_complete();
@@ -465,11 +463,22 @@ static int e82557_irq(unsigned int irq, void *arg)
     }
     return handled;
 }
+static int e82557_irq(unsigned int irq, void *arg)
+{
+    (void)irq; (void)arg;
+    if (nic.state == E82557_OFF || nic.state == E82557_STARTING ||
+        nic.state == E82557_STOPPING) return IRQ_NONE;
+    int running = nic.state == E82557_RUNNING;
+    if (running) scb_mask(nic.base, 1);
+    int handled = irq_drain(1);
+    if (running) scb_mask(nic.base, 0);
+    return handled;
+}
 static void failed_dma(void)
 {
     nic.state = E82557_FAILED;
     scb_mask(nic.base, 1);
-    (void)e82557_irq(0, NULL); /* drain only; no flags in FAILED */
+    (void)irq_drain(0); /* drain only; no flags in FAILED */
     bm_restore(&nic.dev, 1);
     (void)dma_mark_leaked(&nic.dma); /* retained until reboot, never reused */
 }
@@ -506,21 +515,8 @@ static int ru_restart(void)
 }
 void e82557_tick(void)
 {
-    if (nic.state == E82557_RUNNING) {
-        if (nic.recover_pending && nic.tx != TX_RESERVED) {
-            recover_begin();
-        } else {
-            tx_complete();
-            rx_scan();
-            if (ru_restart() != ISSUE_OK) recover_begin();
-            if (nic.state == E82557_RUNNING && nic.tx == TX_ISSUED &&
-                (u32)(tick_count - nic.tx_issued) > E82557_TX_WAIT_TICKS)
-                recover_begin();
-            /* SWI proof belongs to IRQ3: tick may read status, but must not ack. */
-            if (!nic.swi_wait) (void)e82557_irq(0, NULL);
-            return; /* never issue a second SCB command in this tick */
-        }
-    }
+    if (nic.state == E82557_RUNNING && nic.recover_pending && nic.tx != TX_RESERVED)
+        recover_begin();
     if (nic.state == E82557_RX_WAIT) {
         if (nic.rx.ready == E82557_RFD_COUNT) return;
         nic.state = E82557_RECOVER;
@@ -546,13 +542,17 @@ void e82557_tick(void)
         nic.recover_step = E82557_RS_RESTART;
         break;
     case E82557_RS_RESTART:
-        if (nic.rx.ready == E82557_RFD_COUNT) { nic.state = E82557_RX_WAIT; break; }
+        if (nic.rx.ready == E82557_RFD_COUNT) {
+            nic.state = E82557_RX_WAIT;
+            net_rx_schedule(); /* The foreground must free an RFD before restart. */
+            break;
+        }
         if (ru_restart() == ISSUE_OK) {
-            /* Drain while still RECOVER and masked, before exposing INTA. */
-            if (!nic.swi_wait) (void)e82557_irq(0, NULL);
+            /* Leave causes from the restarted RU latched for IRQ delivery. */
             nic.state = E82557_RUNNING;
             scb_mask(nic.base, 0);
             nic.stats[E82557_ST_RECOVER_OK]++;
+            if (nic.rx.ready) net_rx_schedule();
             return;
         } else if (nic.stop.reset_seq - nic.reset_begin >= E82557_RECOVER_RESETS) {
             failed_dma();
@@ -560,7 +560,7 @@ void e82557_tick(void)
         break;
     }
     /* Reset has M=1; also drain events that arrived before R1. */
-    if (nic.state != E82557_FAILED && !nic.swi_wait) (void)e82557_irq(0, NULL);
+    if (nic.state != E82557_FAILED && !nic.swi_wait) (void)irq_drain(0);
 }
 static int packet_unavailable(void)
 {
@@ -579,7 +579,6 @@ int e82557_send(const void *buf, u32 len)
     if (nic.tx == TX_ISSUED) tx_complete();
     if (nic.tx != TX_IDLE || nic.recover_pending) { rc = OS32_ERR_AGAIN; goto out; }
     nic.tx = TX_RESERVED;
-    nic.tx_issued = 0;
     gen = nic.gen;
     irq_restore(flags);
     (void)e82557_tcb_build((u8 *)nic.dma.va + E82557_TCB_OFF, buf, len,
@@ -600,7 +599,6 @@ int e82557_send(const void *buf, u32 len)
         rc = OS32_ERR_AGAIN;
     } else {
         nic.tx = TX_ISSUED;
-        nic.tx_issued = tick_count;
         rc = 0;
     }
  out:
@@ -617,7 +615,7 @@ int e82557_recv(void *buf, u32 cap, u32 *len)
     }
     if (!buf || !len) { rc = OS32_ERR_INVAL; goto out; }
     rx_scan();
-    if (!nic.rx.ready) { rc = OS32_ERR_AGAIN; goto out; }
+    if (!nic.rx.ready) { rc = OS32_ERR_AGAIN; goto restart; }
     u8 *rfd = e82557_rfd(rx_ring(), nic.rx.cons);
     irq_restore(flags);
     u16 st = e82557_rd16(rfd);
@@ -636,7 +634,11 @@ int e82557_recv(void *buf, u32 cap, u32 *len)
     if (nic.state != E82557_FAILED)
         e82557_rfd_recycle(rx_ring(), &nic.rx);
     nic.stats[drop ? E82557_ST_RX_DROP : E82557_ST_RX_OK]++;
+    if (drop && nic.rx.ready) net_rx_schedule();
     rc = drop ? OS32_ERR_AGAIN : 0;
+ restart:
+    if (nic.state == E82557_RUNNING && nic.rnr_pending && ru_restart() != ISSUE_OK)
+        recover_begin();
  out:
     irq_restore(flags);
     return rc;

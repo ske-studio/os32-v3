@@ -12,6 +12,7 @@ int pm_hdprep_finish(KernelAPI *api, int success);
 #endif
 
 typedef struct {
+    int replace;
     int drive;
     InstallPlanV1 media;
     u32 table_writes;      /* Changed sectors among DDR and OS32 map entries 1..3. */

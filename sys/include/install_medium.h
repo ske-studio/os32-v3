@@ -15,7 +15,7 @@ struct install_medium {
      * entire old table, check the plan against its entries and preserved
      * extents. retry permits format residue only on the same identified medium.
      * Return the exact number of table sectors that may change. No writes. */
-    int (*validate)(const InstallPlanV1 *, int retry, u32 *changed_count);
+    int (*validate)(const InstallPlanV1 *, int replace, int retry, u32 *changed_count);
     int (*changed_lba)(const InstallPlanV1 *, u32 index, u32 *lba);
     /* Compare every proposed table byte with the approved generated table. */
     int (*check_table)(const InstallPlanV1 *, u32 lba, u32 count, const void *bytes);

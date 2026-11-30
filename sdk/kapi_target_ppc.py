@@ -75,7 +75,7 @@ PROVIDER_GROUPS = {
     'system_info': (frozenset({
     }), frozenset([])),
     'v86': (frozenset({
-        'v86s_begin', 'v86s_run', 'v86s_fm_drain', 'v86s_end',
+        'v86s_begin', 'v86s_run', 'v86s_reserved_329', 'v86s_run_batch', 'v86s_end',
         'v86_selftest',
         'v86_disktest',
         'v86_boot',

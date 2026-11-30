@@ -45,8 +45,10 @@ def iso_options():
             try:
                 host_agent.main()
             except Started:
-                if start.call_args.kwargs.get("iso") != config["iso"]:
-                    raise Failure("configured ISO missing at startup")
+                pass
+            start.assert_called_once()
+            if start.call_args.kwargs.get("iso") != config["iso"]:
+                raise Failure("configured ISO missing at startup")
 
 
 if __name__ == "__main__" and sys.argv[2] == "verify":

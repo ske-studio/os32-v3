@@ -232,9 +232,9 @@ static int copy_file(const char *src, const char *dst) {
 /* ======== 安全ロック ======== */
 
 /* 鍵は inst_hdd_getkey (0 以上はすべて入力、CR の直後の LF は捨てる) */
-static int confirm_install(void) {
+static int confirm_install(const char *name) {
     int key;
-    g_api->kprintf(ATTR_RED, "%s", "\nWARNING: The OS32 area on hd0 will be ERASED during installation!\n");
+    g_api->kprintf(ATTR_RED, "\nWARNING: The OS32 area on %s will be ERASED during installation!\n", name);
     g_api->kprintf(ATTR_YELLOW, "%s", "Do you want to proceed? [y/N]: ");
     while (1) {
         key = inst_hdd_getkey(g_api);
@@ -562,7 +562,7 @@ int __cdecl main(int argc, char **argv, KernelAPI *api)
         return 1;
     }
 
-    if (platform_install_identify(api) != 0) goto end;
+    if (inst_hdd_identify(api) != 0) goto end;
 
     /* === Phase 0: 全検査 (承認前 = まだ何も書いていない) ===
      * 媒体の中身 → FD の列挙 → hd0 (幾何・区画表のモード・マウント。表が
@@ -591,7 +591,7 @@ int __cdecl main(int argc, char **argv, KernelAPI *api)
 
     /* 安全ロック */
     inst_hdd_describe(api, &tgt);
-    if (!confirm_install()) {
+    if (!confirm_install(hdprep_device_name(tgt.plan.drive))) {
         /* 利用者が断っただけ = 失敗ではない (まだ何も書いていない) */
         api->kprintf(ATTR_WHITE, "%s", "Installation aborted. Nothing was written.\n");
         rc = 0;
@@ -606,7 +606,7 @@ int __cdecl main(int argc, char **argv, KernelAPI *api)
 
     /* === Phase 1: (ERASE なら LBA 0/1 の消去 →) ext2 → 区画表 → 読み戻し →
      * マウント (R3-1) === */
-    api->kprintf(ATTR_YELLOW, "%s", "[1/3] Preparing the OS32 area on hd0...\n");
+    api->kprintf(ATTR_YELLOW, "[1/3] Preparing the OS32 area on %s...\n", hdprep_device_name(tgt.plan.drive));
     if (inst_hdd_release(api, &tgt) != 0) goto end;
     if (inst_hdd_prepare(api, &tgt) != 0) goto end;
 
@@ -676,9 +676,13 @@ int __cdecl main(int argc, char **argv, KernelAPI *api)
         }
     }
 
-    if (PLATFORM_BOOT_AFTER_FILES &&
-        platform_install_directory_boot(api, &tgt, &sizes[MEDIA_BOOT], file_buf, FILE_BUF_SIZE) != 0)
-        goto end;
+    if (PLATFORM_BOOT_AFTER_FILES) {
+        ret = platform_install_directory_boot(api, &tgt, &sizes[MEDIA_BOOT], file_buf, FILE_BUF_SIZE);
+        if (ret) {
+            inst_hdd_incomplete(api, "boot partition verification failed", ret);
+            goto end;
+        }
+    }
 
     /* ファイルシステム同期 */
     api->kprintf(ATTR_CYAN, "%s", "  Syncing filesystem...\n");

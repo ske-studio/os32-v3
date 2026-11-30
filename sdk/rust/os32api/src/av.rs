@@ -92,17 +92,6 @@ pub struct SND2_Pos {
 
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct SND2_FmEv {
-    pub kind: u8,
-    pub bank: u8,
-    pub reg: u8,
-    pub val: u8,
-    pub at_us: u32,
-    pub seq: u32,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy)]
 pub struct SND2_ChipCaps {
     pub size: u32,
     pub dev: u32,
@@ -306,21 +295,9 @@ pub struct V86_Begin {
 #[derive(Clone, Copy)]
 pub struct V86_RunIn {
     pub size: u32,
-    pub slice_ms: u32,
     pub reply_valid: u32,
-    pub reply: [u8; 4],
-    pub snd_status: u32,
-    pub shadow_seq: u32,
-    pub rsv: [u32; 2],
-}
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct V86_ReadQ {
-    pub bank: u8,
-    pub reg: u8,
-    pub kind: u8,
-    pub byte: u8,
+    pub value: u32,
+    pub irq_edge: u32,
 }
 
 #[repr(C)]
@@ -329,10 +306,7 @@ pub struct V86_Exit {
     pub size: u32,
     pub reason: u32,
     pub port: u32,
-    pub width: u32,
-    pub fifo_n: u32,
-    pub guest_us: u32,
+    pub write: u32,
+    pub value: u32,
     pub code: u32,
-    pub nq: u32,
-    pub q: [V86_ReadQ; 4],
 }

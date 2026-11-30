@@ -32,6 +32,7 @@ static int result(int *kind, int *code)
 static int file_status(const char *path, OS32_Stat *entry)
 {
     (void)entry;
+    if (!strcmp(path, "/sys/lib/libos32snd.shlib")) return getenv("NO_SOUND") ? -1 : 0;
     return !strcmp(path, "/bin/mucomplay.bin") && !getenv("NO_PLAYER") ? 0 : -1;
 }
 

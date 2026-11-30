@@ -81,7 +81,16 @@ void ata_wait_probe(void)
                       "    if (!rc && ata_changed_identity) serial[0] ^= 1;\n"
                       "    return rc;\n}\n\nint ide_install_read(")
         boot = PM / "ppc_kernel.c"
-        report = (FIXTURE / "write.inc").read_text()
+        report = (FIXTURE / "write.inc").read_text().replace(
+            "/* Replacement guest report. */", (FIXTURE / "replace.inc").read_text())
+        manager = Path("sys/kern/dev/install_management.c")
+        site = "static int restore(struct reservation *r)\n{"
+        substitute("KB_MUT_FOURTH", manager, "install-management.c", edit(
+            manager.read_text(), site, "unsigned ata_restore_calls;\n" + site + "\n    ++ata_restore_calls;"))
+        site = "int ide_install_read(u32 unit, u32 lba, void *sector)\n{"
+        source = edit(source, site, "int ata_fail_super_read;\n" + site +
+                      "\n    if (ata_fail_super_read && lba == PM_ROOT_START + 2) return IDE_ERR_IO;")
+        source = '#include "install_apm.h"\n' + source
         adapter = edit(boot.read_text(), "void platform_boot_run", report + "\nvoid platform_boot_run")
         adapter = "static unsigned char *ata_heap_base;\n" + edit(
             adapter, "    int heap_ok = heap", "    if (heap) ata_heap_base = (u8 *)heap - BLK_HDR_SIZE;\n    int heap_ok = heap")

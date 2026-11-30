@@ -88,6 +88,16 @@ pub unsafe extern "C" fn mucom_set_pcm(state: *mut u8, table: *const [PcmVoice; 
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn mucom_play_step(state: *mut u8, action: u32,
+    sink: Option<crate::driver::Sink>, context: *mut core::ffi::c_void) -> i32 {
+    let state = state.cast::<State>();
+    let Some(sink) = sink else { return -1; };
+    if state.is_null() || !state.is_aligned() || action > 2 { return -1; }
+    let State { driver, counters } = &mut *state;
+    if driver.play(action, sink, context, counters) { 0 } else { -1 }
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn mucom_next(state: *mut u8, tick: u32, rows: *mut Event, cap: u32) -> i32 {
     drain(state, Some(tick), rows, cap)
 }

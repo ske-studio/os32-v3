@@ -334,7 +334,7 @@ static const u8 kapi_fixed_count[] = {
     1, /* in2_wm_state */
     2, /* v86s_begin */
     3, /* v86s_run */
-    4, /* v86s_fm_drain */
+    0, /* v86s_reserved_329 */
     1, /* v86s_end */
     3, /* snd2_chip_caps */
     2, /* snd2_chip_open */
@@ -356,6 +356,8 @@ static const u8 kapi_fixed_count[] = {
     2, /* kbd_policy_key_read */
     1, /* sys_unlink_target */
     2, /* sys_same_file */
+    2, /* install_begin_replace */
+    3, /* v86s_run_batch */
 };
 static const u8 kapi_fixed_kind[][KAPI_FIXED_MAX] = {
     { 0 }, /* gfx_init */
@@ -687,7 +689,7 @@ static const u8 kapi_fixed_kind[][KAPI_FIXED_MAX] = {
     { KAPI_VALUE_POINTER }, /* in2_wm_state */
     { KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* v86s_begin */
     { KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* v86s_run */
-    { KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER }, /* v86s_fm_drain */
+    { 0 }, /* v86s_reserved_329 */
     { KAPI_VALUE_INTEGER }, /* v86s_end */
     { KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* snd2_chip_caps */
     { KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER }, /* snd2_chip_open */
@@ -709,5 +711,7 @@ static const u8 kapi_fixed_kind[][KAPI_FIXED_MAX] = {
     { KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* kbd_policy_key_read */
     { KAPI_VALUE_POINTER }, /* sys_unlink_target */
     { KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* sys_same_file */
+    { KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* install_begin_replace */
+    { KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* v86s_run_batch */
 };
 #endif

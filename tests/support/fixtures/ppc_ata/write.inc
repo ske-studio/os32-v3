@@ -22,6 +22,8 @@ static int ata_failed(const char *stage, int rc)
     return rc;
 }
 
+/* Replacement guest report. */
+
 static int live_allocations(void)
 {
     if (!ata_heap_base) return -1;
@@ -106,6 +108,10 @@ void ata_write_report(int deny)
     const char *device = unit ? "hd1" : "hd0";
     IdeInfo info;
     int rc = api->ide_identify(unit, &info);
+    if (!rc && !deny && info.total_sectors == REPLACE_CAPACITY && !kstrcmp(info.model, "QEMU HARDDISK")) {
+        (void)ata_replace_report(api, unit);
+        return;
+    }
     if (rc || kstrcmp(info.model, "QEMU HARDDISK") ||
         info.total_sectors != (deny ? 2048 : CAPACITY)) {
         ata_failed("medium", rc);

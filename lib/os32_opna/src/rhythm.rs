@@ -48,11 +48,12 @@ pub fn volume(db: i32) -> i32 {
 /// # Safety
 /// All installed PCM buffers must satisfy the lifetime and size contract of install.
 pub unsafe fn mix(s: &mut AudioState, dest: &mut [i32]) {
-    if s.rhythm_ready == 0 || s.rhythm_volume >= 128 {
+    if s.rhythm_key == 0 || s.rhythm_ready == 0 || s.rhythm_volume >= 128 {
         return;
     }
     for (i, v) in s.rhythm.iter_mut().enumerate() {
-        if s.rhythm_key & (1 << i) == 0 {
+        let end = v.frames * 1024;
+        if s.rhythm_key & (1 << i) == 0 || v.position >= end {
             continue;
         }
         let db = (i64::from(s.rhythm_level)
@@ -66,14 +67,24 @@ pub unsafe fn mix(s: &mut AudioState, dest: &mut [i32]) {
         } else {
             v.pan
         };
-        for frame in dest.chunks_exact_mut(2) {
-            if v.position / 1024 >= v.frames {
-                break;
-            }
-            let ptr = v.samples_s16le.add((v.position / 1024) as usize * 2);
+        let count = (dest.len() / 2) as u32;
+        let remaining = end - v.position;
+        let advance = count.saturating_mul(v.step);
+        let used = if advance <= remaining {
+            count
+        } else {
+            remaining.div_ceil(v.step)
+        };
+        let mut position = v.position;
+        v.position += advance.min(remaining);
+        if pan == 0 || gain == 0 {
+            continue;
+        }
+        for frame in dest[..used as usize * 2].chunks_exact_mut(2) {
+            let ptr = v.samples_s16le.add((position / 1024) as usize * 2);
             let pcm = i16::from_le_bytes([*ptr, *ptr.add(1)]);
             let sample = i32::from(pcm).wrapping_mul(gain) >> 12;
-            v.position = v.position.saturating_add(v.step).min(v.frames * 1024);
+            position = position.wrapping_add(v.step);
             if pan & 2 != 0 {
                 frame[0] = frame[0].wrapping_add(sample);
             }

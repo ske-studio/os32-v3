@@ -77,6 +77,15 @@ int  inst_hdd_getkey(KernelAPI *api);
  * Enter)。2 つめの行末・NUL・ESC・字はそのまま返す */
 int  inst_hdd_getkey_after_key(KernelAPI *api);
 
+/* 書く前に断る (umount も呼んでいないので「何も書いていない」と言える) */
+static inline int inst_hdd_refused(KernelAPI *api, const char *reason, int code)
+{
+    api->kprintf(ATTR_RED, "Refused: %s (code %d). Nothing was written.\n",
+                 reason, code);
+    return code;
+}
+
+int inst_hdd_identify(KernelAPI *api);
 int  inst_hdd_check(KernelAPI *api, InstTarget *t);
 int  inst_hdd_check_media(KernelAPI *api, const InstTarget *t,
                           const u32 *asset_sizes, u32 kernel_len,

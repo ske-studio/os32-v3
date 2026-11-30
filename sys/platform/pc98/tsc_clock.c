@@ -12,17 +12,13 @@
 #define TSC_WINDOW_MIN_US 180000u
 #define TSC_WINDOW_MAX_US 220000u
 #define TSC_BOOT_LIMIT_US 2000000u
-#define TSC_MONITOR_US 1000000u
 #define TSC_ENDPOINT_US 32u
 #define TSC_MAX_L_US (2u * TSC_ENDPOINT_US + (550ULL * TSC_WINDOW_MAX_US + 999999u) / 1000000u)
-/* Ten rejected one-second monitor windows bound loss of supervision (~10s).
- * Endpoint/read failures may retry sooner and reach this limit earlier. */
-#define TSC_REJECT_LIMIT 10u
 #define TSC_EPOCH_CYCLES 0x40000000u
 #define TSC_WINDOWS 5u
 #define TSC_ATTEMPTS 10u
 
-enum tsc_state { TSC_OFF, TSC_CALIBRATING, TSC_READY, TSC_FAILED };
+enum tsc_state { TSC_OFF, TSC_CALIBRATING, TSC_READY };
 enum tsc_reject { REJECT_READ, REJECT_ORDER, REJECT_LENGTH, REJECT_COST,
                   REJECT_MISSING, REJECT_SPREAD, REJECT_SLOTS, REJECT_LIMIT };
 static enum tsc_state state;
@@ -30,15 +26,16 @@ static u32 tsc_generation;
 static struct tsc_epoch epoch;
 static u32 epoch_fraction;
 static unsigned long long last_us;
-static volatile struct { u32 rejected[8], degraded, abnormal, missing, late, last_late_us; } diag;
+static volatile struct { u32 rejected[8], degraded; } diag;
 struct endpoint { unsigned long long tsc, pit, cost; };
 struct window { unsigned long long cycles, cost; u32 us; };
 static struct endpoint start;
 static struct window windows[TSC_WINDOWS];
-static unsigned long long boot_start, next_monitor;
-static u32 collected, attempts, next_work_ms;
+static unsigned long long boot_start;
+static u32 collected, attempts;
+static u32 next_work_ms;
 static int registered, have_start, work_started;
-static u32 boot_ms, consecutive_rejects;
+static u32 boot_ms;
 
 static unsigned long long rdtsc(void)
 {
@@ -52,12 +49,6 @@ static void reject(enum tsc_reject reason)
 {
     diag.rejected[reason]++;
     diag.degraded = 1;
-    diag.abnormal = 0;
-    if (reason != REJECT_MISSING) diag.missing = 0;
-    if (state == TSC_READY && ++consecutive_rejects >= TSC_REJECT_LIMIT) {
-        ++tsc_generation;
-        state = TSC_FAILED;
-    }
 }
 int pc98_tsc_ready(void) { return state == TSC_READY; }
 int pc98_tsc_rate(u32 *mult, u32 *shift, u32 *generation)
@@ -170,76 +161,42 @@ static int calibrate(void)
     ++tsc_generation; /* IO_TSC_READY_GENERATION */
     state = TSC_READY;
     irq_restore(flags);
-    next_monitor = start.pit + TSC_MONITOR_US;
-    have_start = 0;
     return 1;
 }
-static void monitor(const struct window *w)
-{
-    unsigned long long t = scaled(w->cycles, epoch.mult, epoch.shift);
-    if (!valid_cost(w, epoch.mult, epoch.shift)) { reject(REJECT_COST); return; }
-    unsigned long long d = t > w->us ? t - w->us : w->us - t;
-    if (t > w->us && missing_window(d, w->us)) {
-        /* N3: a second adjacent suspect counts both windows as abnormal. */
-        if (++diag.missing == 1) { reject(REJECT_MISSING); return; }
-        diag.abnormal = 2;
-    } else {
-        diag.missing = 0;
-        if (d * 1000u > w->us) ++diag.abnormal;
-        else diag.abnormal = 0;
-    }
-    consecutive_rejects = 0;
-    if (diag.abnormal >= 2) {
-        diag.degraded = 1; ++tsc_generation; state = TSC_FAILED;
-    }
-}
-void pc98_tsc_calibrate_work(void)
+static void pc98_tsc_calibrate_work(u32 ms)
 {
     struct endpoint end;
-    if (!_irq_enabled() || kctx_irq_depth) return;
-    if (state != TSC_CALIBRATING && state != TSC_READY) return;
-    u32 ms = tick_clock_ms();
+    if (state != TSC_CALIBRATING) return;
     if (!work_started) { boot_ms = ms; work_started = 1; }
-    if (state == TSC_CALIBRATING && ms - boot_ms >= TSC_BOOT_LIMIT_US / 1000u) {
+    if (ms - boot_ms >= TSC_BOOT_LIMIT_US / 1000u) {
         reject(REJECT_LIMIT); state = TSC_OFF; return;
     }
     if ((int)(ms - next_work_ms) < 0) return;
-    if (!endpoint(&end)) { have_start = 0; next_work_ms = ms + TSC_WINDOW_US / 1000u; return; }
     next_work_ms = ms + TSC_WINDOW_US / 1000u;
+    if (!endpoint(&end)) { have_start = 0; return; }
     if (!boot_start) boot_start = end.pit;
-    if (state == TSC_CALIBRATING && end.pit - boot_start >= TSC_BOOT_LIMIT_US) {
+    if (end.pit - boot_start >= TSC_BOOT_LIMIT_US) {
         reject(REJECT_LIMIT); state = TSC_OFF; return;
     }
     if (!have_start) {
-        if (state == TSC_READY && end.pit < next_monitor) return;
         start = end; have_start = 1; return;
     }
     if (end.tsc <= start.tsc) {
         reject(REJECT_ORDER); have_start = 0;
-        if (state == TSC_READY) { ++tsc_generation; state = TSC_FAILED; }
         return;
     }
     if (end.pit < start.pit) { reject(REJECT_ORDER); have_start = 0; return; }
     unsigned long long elapsed = end.pit - start.pit;
     if (elapsed < TSC_WINDOW_MIN_US || elapsed > TSC_WINDOW_MAX_US) {
-        if (state == TSC_READY && elapsed > TSC_WINDOW_MAX_US) {
-            ++diag.late;
-            diag.last_late_us = (u32)elapsed;
-        } else reject(REJECT_LENGTH);
+        reject(REJECT_LENGTH);
         start = end; return;
     }
     struct window w = {end.tsc - start.tsc,
                        end.cost > start.cost ? end.cost : start.cost, (u32)elapsed};
     start = end;
-    if (state == TSC_READY) {
-        monitor(&w); have_start = 0;
-        next_monitor = end.pit + TSC_MONITOR_US - elapsed;
-        next_work_ms = ms + (TSC_MONITOR_US - (u32)elapsed) / 1000u;
-        return;
-    }
     ++attempts;
     windows[collected++] = w;
-    if (collected == TSC_WINDOWS && calibrate()) { next_work_ms = ms + 1000u; return; }
+    if (collected == TSC_WINDOWS && calibrate()) return;
     if (collected == TSC_WINDOWS) collected = 0;
     if (attempts >= TSC_ATTEMPTS) { reject(REJECT_LIMIT); state = TSC_OFF; }
 }
@@ -247,11 +204,11 @@ static int tsc_busy;
 static int tsc_step(void *unused, struct io_slice *slice)
 {
     (void)unused; (void)slice;
-    if (tsc_busy) return IO_MORE;
+    if (tsc_busy || !_irq_enabled() || kctx_irq_depth) return IO_MORE;
     tsc_busy = 1;
-    pc98_tsc_calibrate_work();
+    pc98_tsc_calibrate_work(tick_clock_ms());
     tsc_busy = 0;
-    return state == TSC_CALIBRATING || state == TSC_READY ? IO_MORE : IO_DONE;
+    return state == TSC_CALIBRATING ? IO_MORE : IO_DONE;
 }
 static const struct io_desc tsc_desc = {
     .id = IO_SVC_TSC_CALIBRATE, .default_budget_us = 120,
@@ -260,11 +217,10 @@ static const struct io_desc tsc_desc = {
 };
 int pc98_tsc_init(void)
 {
+    next_work_ms = tick_clock_ms();
     if (state == TSC_READY) ++tsc_generation;
     state = TSC_OFF;
     collected = attempts = have_start = work_started = 0; boot_start = 0;
-    diag.abnormal = diag.missing = consecutive_rejects = 0;
-    next_work_ms = tick_clock_ms();
     if (!arch_cpu_has_tsc()) return OS32_ERR_NOSYS;
     const struct pit_setup *ps = pit_get_setup();
     /* Maximum-window L must remain below half the rational PIT period. */

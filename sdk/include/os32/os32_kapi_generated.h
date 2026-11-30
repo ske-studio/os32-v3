@@ -334,7 +334,7 @@ typedef struct {
     int (__cdecl *in2_wm_state)(IN2_WmState *o);
     int (__cdecl *v86s_begin)(const V86_Begin *b, u32 *sid);
     int (__cdecl *v86s_run)(u32 sid, const V86_RunIn *in, V86_Exit *ex);
-    int (__cdecl *v86s_fm_drain)(u32 sid, SND2_FmEv *out, u32 max, u32 *last_seq);
+    int (__cdecl *v86s_reserved_329)(void);
     int (__cdecl *v86s_end)(u32 sid);
     int (__cdecl *snd2_chip_caps)(u32 dev, SND2_ChipCaps *o, u32 size);
     int (__cdecl *snd2_chip_open)(u32 dev, u32 *h);
@@ -356,15 +356,17 @@ typedef struct {
     int (__cdecl *kbd_policy_key_read)(KbdPolicyKey *out, u32 max);
     int (__cdecl *sys_unlink_target)(const char *path);
     int (__cdecl *sys_same_file)(const char *first, const char *second);
-    /* 予約 (KAPI_FUNC_COUNT..KAPI_FUNC_CAPACITY-1、33 本)。末尾追記はここを削って使う */
-    i32 (__cdecl *kapi_reserved[33])(void);
+    int (__cdecl *install_begin_replace)(const InstallPlanV1 *plan, u32 *handle);
+    int (__cdecl *v86s_run_batch)(u32 sid, const void *in, void *batch);
+    /* 予約 (KAPI_FUNC_COUNT..KAPI_FUNC_CAPACITY-1、31 本)。末尾追記はここを削って使う */
+    i32 (__cdecl *kapi_reserved[31])(void);
     u32 sbrk_heap_limit;  /* newlib _sbrk用ヒープ上限アドレス (exec_runでセットされる) */
     u32 shm_base;  /* 共有メモリ (MEM_SHM_BASE) の先頭アドレス。DB結果受け渡しに使用 (exec_initでセット) */
 } KernelAPI;
 
-#define KAPI_FUNC_COUNT 351
+#define KAPI_FUNC_COUNT 353
 #define KAPI_FUNC_CAPACITY 384
-#define KAPI_FUNC_RESERVED 33
+#define KAPI_FUNC_RESERVED 31
 #define KAPI_DATA_FIELDS_OFF 0x608
 #define KAPI_DATA_IDX_SBRK_HEAP_LIMIT 386
 #define KAPI_DATA_IDX_SHM_BASE 387

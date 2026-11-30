@@ -105,51 +105,141 @@ impl Psg {
             self.mask & (1 << ch) != 0 && self.registers[8 + ch] & 16 != 0
         });
         let use_env = envelope.contains(&true);
-        let shape = usize::from(self.registers[13] & 15);
         let frames = (stereo.len() / 2) as u32;
+        if !use_env && enabled & 0x38 == 0 {
+            // Four substeps of a square wave. Each high contributes +level
+            // and each low -level. Even silent oscillators retain their phase.
+            let levels: [i32; 3] = core::array::from_fn(|ch| {
+                if enabled & (1 << ch) != 0 && self.tone_period[ch] <= 1 << TONE_SHIFT {
+                    self.output_level[ch] as i32
+                } else {
+                    0
+                }
+            });
+            let dc = -(self.output_level.iter().sum::<u32>() as i32) * 4;
+            const BLOCK_FRAMES: usize = 64;
+            for block in stereo.chunks_mut(2 * BLOCK_FRAMES) {
+                let count = block.len() / 2;
+                let mut sums = [dc; BLOCK_FRAMES];
+                for (ch, &level) in levels.iter().enumerate() {
+                    let step = self.tone_period[ch];
+                    let phase = self.tone_count[ch];
+                    self.tone_count[ch] = phase.wrapping_add(step.wrapping_mul(4 * count as u32));
+                    if level != 0 {
+                        Self::add_square(&mut sums[..count], phase, step, level);
+                    }
+                }
+                for (frame, sum) in block.chunks_exact_mut(2).zip(sums) {
+                    let sample = sum / 4;
+                    frame[0] = frame[0].wrapping_add(sample);
+                    frame[1] = frame[1].wrapping_add(sample);
+                }
+            }
+            self.advance_idle_envelope(frames);
+            return;
+        }
+        if use_env && enabled & 0x38 == 0 {
+            self.mix_clocked::<true, false>(stereo, enabled, envelope);
+        } else if use_env {
+            self.mix_clocked::<true, true>(stereo, enabled, envelope);
+        } else {
+            self.mix_clocked::<false, true>(stereo, enabled, envelope);
+        }
+    }
+
+    /// Add the positive half-waves to the four-substep DC baseline. A
+    /// constant half-wave can cover many complete output frames.
+    fn add_square(mut sums: &mut [i32], mut phase: u32, step: u32, level: i32) {
+        const HALF: u32 = 1 << (TONE_SHIFT + OVERSAMPLING);
+        while !sums.is_empty() {
+            let ticks = ((HALF - 1) - (phase & (HALF - 1)))
+                .checked_div(step)
+                .map_or(u32::MAX, |n| n + 1);
+            let frames = ((ticks / 4) as usize).min(sums.len());
+            if frames != 0 {
+                let (same, rest) = sums.split_at_mut(frames);
+                if phase & HALF != 0 {
+                    for sum in same {
+                        *sum += 8 * level;
+                    }
+                }
+                phase = phase.wrapping_add(step.wrapping_mul(4 * frames as u32));
+                sums = rest;
+            } else {
+                // The period filter guarantees at most one edge in four ticks.
+                let high = if phase & HALF != 0 { ticks } else { 4 - ticks };
+                sums[0] += high as i32 * 2 * level;
+                phase = phase.wrapping_add(4 * step);
+                sums = &mut sums[1..];
+            }
+        }
+    }
+
+    fn mix_clocked<const ENV: bool, const NOISE: bool>(
+        &mut self,
+        stereo: &mut [i32],
+        enabled: u8,
+        envelope: [bool; 3],
+    ) {
         const ENV_LIMIT: u32 = 1 << (ENV_SHIFT + OVERSAMPLING + 6);
+        let shape = usize::from(self.registers[13] & 15) * 64;
+        let frames = (stereo.len() / 2) as u32;
+        let tone_mask: [u32; 3] = core::array::from_fn(|ch| {
+            u32::from(enabled & (1 << ch) != 0 && self.tone_period[ch] <= 1 << TONE_SHIFT)
+        });
+        if !NOISE {
+            // Active envelope clocks the inaudible noise oscillator too.
+            self.noise_count = self
+                .noise_count
+                .wrapping_add(self.noise_period.wrapping_mul(frames << OVERSAMPLING));
+        }
         for frame in stereo.chunks_exact_mut(2) {
             let mut sum = 0;
             for _ in 0..1 << OVERSAMPLING {
                 let mut env = 0;
-                if use_env {
+                if ENV {
                     env = PSG_ENVELOPE
-                        [shape * 64 + (self.envelope_count >> (ENV_SHIFT + OVERSAMPLING)) as usize];
+                        [shape + (self.envelope_count >> (ENV_SHIFT + OVERSAMPLING)) as usize];
                     self.envelope_count = self.fold_envelope(
                         self.envelope_count.wrapping_add(self.envelope_period),
                         ENV_LIMIT,
                     );
                 }
                 let mut noise = 0;
-                if use_env || enabled & 0x38 != 0 {
+                if NOISE {
                     let bit = self.noise_count >> (NOISE_SHIFT + OVERSAMPLING + 1);
                     noise = (PSG_NOISE[((bit >> 5) & 2047) as usize] >> (bit & 31)) & 1;
                     self.noise_count = self.noise_count.wrapping_add(self.noise_period);
                 }
-                for (ch, &from_env) in envelope.iter().enumerate() {
-                    let tone_high = enabled & (1 << ch) != 0
-                        && self.tone_period[ch] <= 1 << TONE_SHIFT
-                        && (self.tone_count[ch] >> (TONE_SHIFT + OVERSAMPLING)) & 1 != 0;
-                    let noise_high = enabled & (8 << ch) != 0 && noise != 0;
-                    let level = if from_env { env } else { self.output_level[ch] } as i32;
-                    sum += if tone_high || noise_high {
-                        level
+                for ch in 0..3 {
+                    let tone = (self.tone_count[ch] >> (TONE_SHIFT + OVERSAMPLING)) & tone_mask[ch];
+                    let high = tone | (noise & u32::from(enabled >> (3 + ch)) & 1);
+                    let level = if ENV && envelope[ch] {
+                        env
                     } else {
-                        -level
-                    };
+                        self.output_level[ch]
+                    } as i32;
+                    let sign = high as i32 - 1;
+                    sum += (level ^ sign) - sign;
                     self.tone_count[ch] = self.tone_count[ch].wrapping_add(self.tone_period[ch]);
                 }
             }
             let sample = sum / (1 << OVERSAMPLING);
-            for out in frame {
-                *out = out.wrapping_add(sample);
-            }
+            frame[0] = frame[0].wrapping_add(sample);
+            frame[1] = frame[1].wrapping_add(sample);
         }
-        if !use_env {
-            // fmgen advances the idle envelope once per Mix call at reduced precision.
-            let delta = (self.envelope_period >> (8 - OVERSAMPLING)).wrapping_mul(frames);
-            let phase = (self.envelope_count >> 8).wrapping_add(delta);
-            self.envelope_count = self.fold_envelope(phase, ENV_LIMIT >> 8) << 8;
+        if !ENV {
+            self.advance_idle_envelope(frames);
         }
+    }
+
+    fn advance_idle_envelope(&mut self, frames: u32) {
+        let limit = 1 << (ENV_SHIFT + OVERSAMPLING + 6 - 8);
+        // Truncate the increment before multiplying. Over at most 256 frames
+        // the sum fits u32. Once a holding shape crosses the limit, each
+        // subsequent wrap retains the high half, just as one final fold does.
+        let delta = (self.envelope_period >> (8 - OVERSAMPLING)).wrapping_mul(frames);
+        let phase = (self.envelope_count >> 8).wrapping_add(delta);
+        self.envelope_count = self.fold_envelope(phase, limit) << 8;
     }
 }

@@ -10,6 +10,7 @@ static void preempt(unsigned site);
 
 unsigned model_if = 1;
 static unsigned frame;
+static int fail_next_setup;
 static int playing, resync_wait, resync_masks, observed_pi;
 
 
@@ -149,7 +150,14 @@ void dma_chan_unmask(unsigned ch, const void *owner) {
 }
 void dma_chan_ack_tc(unsigned ch, const void *owner) { require(owned && ch == 1, "other owner TC"); }
 int dma_chan_setup(unsigned ch, const void *owner, u32 phys, u32 size, int dir, int mode)
-{ require(owned && ch == 1, "other owner setup"); return 0; }
+{
+    require(owned && ch == 1, "other owner setup");
+    if (fail_next_setup) {
+        fail_next_setup = 0;
+        return -1;
+    }
+    return 0;
+}
 int dma_chan_remaining(unsigned ch, const void *owner, u32 *left, int *tc) {
     if (!playing) return -1;
     *left = (PCM_RING_FRAMES - frame) * PCM_FRAME_BYTES;
@@ -184,7 +192,15 @@ static void preempt(unsigned site)
 
 void pcm_module_refill_tick(int dev) {}
 u32 tick_clock_ms(void) { return tick_count * PCM_MS_PER_TICK; }
-i32 exec_sys_yield(void) { preempt(PCM_PP_WAIT); return 0; }
+static int reclaim_drain;
+i32 exec_sys_yield(void)
+{
+    if (reclaim_drain) {
+        reclaim_drain = 0;
+        snd2_reclaim(1);
+    } else preempt(PCM_PP_WAIT);
+    return 0;
+}
 
 static void exercise_hal(const char *scene)
 {
@@ -230,6 +246,19 @@ static void exercise_hal(const char *scene)
         regs[PCM_I_ALTSTAT] = PCM_ALT_PI;
         require(!snd2_stream_close(stream, SND2_CLOSE_ABORT) && !registered &&
                 wait_delivered && !owned && route == bios && !regs[PCM_I_ALTSTAT], "foreground HAL abort");
+        return;
+    }
+    if (!strcmp(scene, "hal-drain-reclaim") || !strcmp(scene, "hal-reopen")) {
+        u32 old = stream;
+        if (!strcmp(scene, "hal-drain-reclaim")) {
+            reclaim_drain = 1;
+            require(snd2_stream_close(stream, SND2_CLOSE_DRAIN) == OS32_ERR_IO, "drain reclaimed");
+        } else snd2_reclaim(1);
+        require(!registered && !owned && route == bios, "reclaim returned hardware");
+        require(!snd2_stream_open(&desc, &stream) && old != stream, "reopen after reclaim");
+        Snd2Device *d = snd2_device(desc.dev);
+        require(!d->stream.written && !d->stream.played, "reopen retained PCM");
+        require(!snd2_stream_close(stream, SND2_CLOSE_ABORT), "reopen close");
         return;
     }
     if (!strcmp(scene, "hal-drain")) {

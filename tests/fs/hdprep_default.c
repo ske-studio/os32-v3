@@ -19,6 +19,10 @@ static void capture(u8 attr, const char *fmt, ...)
     va_start(args, fmt);
     if (!strcmp(fmt, "hdprep: refused (rc=%d)\n"))
         printed = va_arg(args, int);
+    if (!strcmp(fmt, "Refused: %s (code %d). Nothing was written.\n")) {
+        (void)va_arg(args, const char *);
+        printed = va_arg(args, int);
+    }
     va_end(args);
 }
 

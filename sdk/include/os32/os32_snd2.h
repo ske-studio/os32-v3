@@ -22,7 +22,6 @@
 #define SND2_ST_FAULTED 4
 #define SND2_CLOSE_DRAIN 0
 #define SND2_CLOSE_ABORT 1
-#define SND2_FMQ_LEN 512
 typedef struct { unsigned long rate; unsigned char bits; unsigned char channels; unsigned char enc; unsigned char flags; } SND2_Fmt;
 typedef struct { unsigned long size, dev, kind, flags; char name[32]; char driver[16]; } SND2_DevInfo;
 typedef struct {
@@ -44,7 +43,6 @@ typedef struct { unsigned long size, dev; SND2_Fmt fmt; unsigned long period_fra
 typedef struct {
     unsigned long size, state, played, written, cap, underruns, epoch, time_ms;
 } SND2_Pos;
-typedef struct { unsigned char kind, bank, reg, val; unsigned long at_us; unsigned long seq; } SND2_FmEv;
 #define SND2_KIND_FM 2
 #define SND2_KIND_PSG 3
 #define SND2_CHIP_OPN 1

@@ -1,0 +1,104 @@
+"""期待の出所: PPC_HDD_INSTALL_DESIGN §3「FD の収録差分」・§6 F1 資材。"""
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tests.infra.ppc_fd_media import FD, extract, measure, segments
+from tests.support.media import Failure, PPC_MAKE, main, make, ppc_output
+
+sys.path.insert(0, str(Path("tools").resolve()))
+from host_sfs_link import SfsLink
+from mkmod import Elf
+from mkpkg import read_pkg
+
+
+def build(config):
+    make(*PPC_MAKE, f"IMAGE={config}", "fd-media")
+    make(*PPC_MAKE, f"IMAGE={config}", "install-fixture")
+
+
+def files(image):
+    paths = subprocess.check_output(["isoinfo", "-i", image, "-f"], text=True)
+    return {p[:-2].rstrip(".").lower(): p[1:-2] for p in paths.splitlines() if p.endswith(";1")}
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def build_id(data):
+    elf = Elf(data, "ppc-powermac")
+    symbol = elf.symbol("os32_build_commit")
+    section = elf.sections[symbol["shndx"]]
+    start = symbol["value"] - section["addr"]
+    return elf.section_data(section)[start:start + symbol["size"]].split(b"\0")[0]
+
+
+def verify(config):
+    product = ppc_output(config)
+    fixture = product / "netcd/install.iso"
+    fixture.unlink(missing_ok=True)
+    make(*PPC_MAKE, f"IMAGE={config}", "install-fixture")
+    link = SfsLink(product, iso=fixture)
+    disc = link.adapter.image.images["install"]
+    link.fs.close()
+    members = files(disc)
+    for name in ("BOOT.PKG", "MINIMAL.PKG"):
+        if "/" + name.lower() not in members:
+            raise Failure(f"install alias missing {name}")
+    hdd = product / "hdd"
+    root = product / "root.iso"
+    for path in [root, product / "PPCKERN.ELF", *(hdd / name for name in
+                 ("BOOT.HFS", "PLAN.BIN", "PRODUCT.ELF", "LOADER.ELF", "FEP.DB", "BOOT.PKG", "MINIMAL.PKG"))]:
+        data = extract(disc, path.name.upper())
+        if digest(data) != digest(path.read_bytes()):
+            raise Failure(f"install alias differs at {path.name}")
+        print(path.name, len(data), digest(data))
+    kernel_id = build_id((product / "PPCKERN.ELF").read_bytes())
+    if not kernel_id or build_id((hdd / "PRODUCT.ELF").read_bytes()) != kernel_id:
+        raise Failure("product build ID mismatch")
+    print("product build ID", kernel_id.decode())
+    expected = {name: digest(extract(root, iso_name)) for name, iso_name in files(root).items()}
+    expected["/db/fep.db"] = digest((hdd / "FEP.DB").read_bytes())
+    boot = {"/boot/plan.bin": digest((hdd / "PLAN.BIN").read_bytes()),
+            "/boot/boot.hfs": digest((hdd / "BOOT.HFS").read_bytes())}
+    for name, inventory in [("BOOT", boot), ("MINIMAL", expected)]:
+        header, entries = read_pkg(hdd / (name + ".PKG"))
+        hashes = [(path, digest(body)) for path, _, body in entries if body is not None]
+        if header["flags"] or len(hashes) != len(inventory) or dict(hashes) != inventory:
+            raise Failure(f"{name}.PKG inventory mismatch")
+
+    rescue = FD / "root.iso"
+    manifest = json.loads((FD / "root-manifest.json").read_text())
+    for name in ("/sys/shell.bin", "/sbin/install.bin", "/sbin/cdinst.bin", "/etc/netcd.cfg"):
+        if extract(rescue, name[1:].upper()) != Path(manifest[name]).read_bytes():
+            raise Failure(f"FD manifest mismatch at {name}")
+    cross = Path(os.getenv("PPC_CROSS_DIR", "/home/hight/opt/cross-ppc"))
+    nm = cross / "bin/powerpc-elf-nm"
+    symbols = {line.split()[-1] for line in subprocess.check_output(
+        [nm, FD / "user/shell.elf"], text=True).splitlines()}
+    if {"cmd_mount", "cmd_ls", "cmd_cat", "cmd_cp"} - symbols:
+        raise Failure("missing rescue shell command")
+    if extract(rescue, "ETC/NETCD.CFG").splitlines() != [b"NETCD=install"]:
+        raise Failure("FD root does not select install alias")
+    if any(path.endswith((".pkg", ".hfs")) for image in (rescue, FD / "fd.iso") for path in files(image)):
+        raise Failure("product assets on FD")
+    for name in ("LOADER.ELF", "PPCKERN.ELF"):
+        data = extract(FD / "fd.iso", name)
+        if data != (FD / name).read_bytes() or (name == "LOADER.ELF" and len(data) > 128 * 1024):
+            raise Failure(f"FD delivery mismatch or size exceeded for {name}")
+        print("FD", name, len(data), digest(data), "PHDR", segments(data))
+    inventory = measure(FD / "PPCKERN.ELF", nm)
+    if not inventory["frame"]:
+        raise Failure("missing embedded rescue root")
+    print("FD", manifest, inventory)
+    for image in (rescue, FD / "fd.iso"):
+        print(image, image.stat().st_size, digest(image.read_bytes()))
+
+
+if __name__ == "__main__":
+    main(build, verify)

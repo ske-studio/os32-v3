@@ -25,6 +25,8 @@ int opna_rhythm(void *state, unsigned int ch, const unsigned char *s16le,
                 unsigned int frames, unsigned int source_rate);
 /* reg includes the bank (0..0x1ff), value = 0..255, status bank = 0..1. */
 int opna_write(void *state, unsigned int reg, unsigned int value);
+/* Synchronous writes to the configured ADPCM RAM data port. */
+int opna_adpcm_write(void *state, const unsigned char *data, unsigned int count);
 int opna_read(void *state, unsigned int reg, unsigned int *value);
 int opna_status(void *state, unsigned int bank, unsigned int *value);
 /* Oracle wrapper advances timer and applies CSM. Limit each step to the
@@ -40,6 +42,14 @@ int opna_render(void *state, unsigned char *out_s16le, unsigned int frames);
 int opna_timer_write(void *timer_state, unsigned int reg, unsigned int value);
 int opna_timer_count(void *timer_state, unsigned int delta_us, unsigned int *event);
 int opna_apply_csm(void *audio_state);
+int opna_sync_adpcm_write(void *state, const unsigned char *data, unsigned bytes);
+unsigned opna_sync_write(void *state, unsigned reg, unsigned char value);
+void opna_clock_snapshot(const void *state, void *out);
+unsigned opna_sync_read(void *state, unsigned reg, unsigned status, unsigned *value);
+/* Render up to 256 internal samples, stopping on a timer/EOS boundary.
+ * Return consumed samples, emit only phase-selected stereo frames and set
+ * edge to the newly asserted, unmasked IRQ causes (zero for a held line). */
+unsigned opna_render_span(void *state, unsigned char *out, unsigned limit, unsigned stride, unsigned phase, unsigned *edge);
 
 #ifdef __cplusplus
 }

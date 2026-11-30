@@ -8,6 +8,7 @@
 #include "sys/fs/ext2/ext2_layout.h"
 #include "sys/fs/ext2/ext2_priv.h"
 #include "install_apm.h"
+#include "hdprep_plan_contract.h"
 #include "apm.h"
 #include "sys/dev/ata/ide.h"
 #include "ext2_medium_contract.h"
@@ -110,7 +111,7 @@ static int approve_entry(struct approved_table *t, const InstallPlanV1 *p, u32 i
     return 0;
 }
 
-static int validate(const InstallPlanV1 *p, int retry, u32 *changed)
+static int validate(const InstallPlanV1 *p, int replace, int retry, u32 *changed)
 {
     struct install_identity id;
     int rc = identify(p->raw_unit, &id);
@@ -118,6 +119,18 @@ static int validate(const InstallPlanV1 *p, int retry, u32 *changed)
     if (id.capacity != p->capacity || id.serial_crc != p->serial_crc ||
         p->map.entry != 1 || p->original_table_sectors > PM_APM_MAX_ENTRIES+1 ||
         !ide_range_ok(p->raw_unit, 0, p->capacity)) return OS32_ERR_INVAL;
+    if (replace) {
+        for (int unit = 0; unit < IDE_MAX_DRIVES; ++unit)
+            if ((u32)unit != p->raw_unit && present(unit)) return OS32_ERR_BUSY;
+        if (vfs_dev_mount_count(p->raw_unit)) return OS32_ERR_BUSY;
+        if (p->original_table_sectors != 4 || p->capacity <= PM_ROOT_START)
+            return OS32_ERR_INVAL;
+        u32 root = p->capacity - PM_ROOT_START;
+        u32 maximum = HDPREP_MAX_MB * HDPREP_SECTORS_PER_MB;
+        if (root > maximum) root = maximum;
+        if (root < HDPREP_MIN_MB * HDPREP_SECTORS_PER_MB || p->root_ext2.sectors != root)
+            return OS32_ERR_INVAL;
+    }
     Ext2Layout layout;
     u32 sectors = p->root_ext2.sectors;
     if (sectors > EXT2L_MAX_SECTORS(EXT2_MAX_GROUPS)) sectors = EXT2L_MAX_SECTORS(EXT2_MAX_GROUPS);
@@ -126,7 +139,7 @@ static int validate(const InstallPlanV1 *p, int retry, u32 *changed)
     struct approved_table *t = &tables[p->raw_unit];
     if (t->sector) kfree(t->sector);
     *t = (struct approved_table){0};
-    int fresh = p->original_table_sectors == 2;
+    int fresh = replace || p->original_table_sectors == 2;
     if (fresh && (p->map.sectors != PM_MAP_SECTORS || p->boot_hfs.entry != 2 ||
                   p->boot_hfs.start_lba != PM_HFS_START || p->boot_hfs.sectors != PM_HFS_SECTORS ||
                   p->root_ext2.start_lba != PM_ROOT_START || p->root_ext2.entry != 3))
@@ -145,8 +158,10 @@ static int validate(const InstallPlanV1 *p, int retry, u32 *changed)
     if (crc32_core_final(crc) != p->original_table_crc) return OS32_ERR_INVAL;
     u8 *ddr = t->sector[0];
     if (fresh) {
-        rc = blank_media(p, retry);
-        if (rc) return rc;
+        if (!replace) {
+            rc = blank_media(p, retry);
+            if (rc) return rc;
+        }
         pm_apm_header(ddr, p->capacity);
         t->changed[t->nchanged++] = 0;
     } else if (ddr[0] != 'E' || ddr[1] != 'R' || ddr[2] != 2 || ddr[3] ||
@@ -340,12 +355,16 @@ int platform_install_format_hd(int drv, u32 sectors)
     if (!rc) {
         tables[drv].expected_blocks = layout.total_blocks;
         rc = format_error(install_rescan(handle));
+        /* A failed rescan has already restored and consumed the handle. */
+        if (rc) handle = 0;
     }
     if (!rc) rc = format_error(install_end(handle, OS32_INSTALL_END_COMMIT));
-    if (rc) {
+    if (!rc) {
+        pm_format_publish(drv, handle);
+    } else if (handle) {
         int recovery = install_end(handle, OS32_INSTALL_END_ABORT);
         if (recovery && recovery != OS32_ERR_STALE) return format_error(recovery);
-    } else pm_format_publish(drv, handle);
+    }
     return rc;
 }
 

@@ -7,6 +7,8 @@ MUCOM_CRT := $(PPC_USER_CRT)
 MUCOM_LINK = $(PPC_GUARDED_LD) -m $(SDK_TARGET_ELF_EMULATION) --gc-sections -T $(SDK_TARGET_APP_LINK)
 MUCOM_LIBS = $(PPC_USER_LIBS)
 MUCOM_EXTRA := $(PPC_USER_NANO)
+# rustc_stamp.py runs powerpc-elf-ar/objcopy by name; the cross tools are not on the CI PATH.
+MUCOM_PATH := PATH="$(PPC_CROSS_DIR)/bin:$$PATH"
 else
 MUCOM_CPU := i686
 MUCOM_DIR := $(BUILD_OUT)/mucom-build
@@ -18,7 +20,7 @@ endif
 MUCOM_TARGET := $(MUCOM_CPU)-os32-none
 MUCOM_LIB := $(MUCOM_DIR)/$(MUCOM_TARGET)/release/libmucom88.a
 $(MUCOM_LIB): $(wildcard lib/mucom88/src/*.rs lib/mucom88/*.dat) lib/mucom88/Cargo.toml lib/mucom88/Cargo.lock sdk/rust/$(MUCOM_TARGET).json rust-toolchain.toml sdk/rustc_stamp.py .cargo/config.toml build/mucom.mk
-	OS32_SDK_TARGET=$(SDK_TARGET) OS32_PPC_RESIDENT=1 RUSTC_WRAPPER=$(CURDIR)/sdk/rustc_stamp.py RUSTFLAGS="-Crelocation-model=static $(if $(filter i686,$(MUCOM_CPU)),-Ctarget-cpu=i386)" cargo rustc --release --locked --features guest --manifest-path lib/mucom88/Cargo.toml --target-dir $(MUCOM_DIR) --target sdk/rust/$(MUCOM_TARGET).json --crate-type staticlib -Zjson-target-spec -Zbuild-std=core,compiler_builtins -Zbuild-std-features=compiler-builtins-mem
+	$(MUCOM_PATH) OS32_SDK_TARGET=$(SDK_TARGET) OS32_PPC_RESIDENT=1 RUSTC_WRAPPER=$(CURDIR)/sdk/rustc_stamp.py RUSTFLAGS="-Crelocation-model=static $(if $(filter i686,$(MUCOM_CPU)),-Ctarget-cpu=i386)" cargo rustc --release --locked --features guest --manifest-path lib/mucom88/Cargo.toml --target-dir $(MUCOM_DIR) --target sdk/rust/$(MUCOM_TARGET).json --crate-type staticlib -Zjson-target-spec -Zbuild-std=core,compiler_builtins -Zbuild-std-features=compiler-builtins-mem
 
 $(MUCOM_DIR)/compile.o: userland/cmds/mucom/compile.c userland/cmds/mucom/compile.h userland/cmds/mucom/voice17.dat lib/mucom88/mucom.h $(SDK_KAPI_HDR) build/mucom.mk | $(ABI_CONTRACT_ORDER)
 	@mkdir -p $(@D)

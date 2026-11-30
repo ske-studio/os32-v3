@@ -47,3 +47,9 @@ fmgen_types.h、fmgen_headers.h、fmgen_misc.h、fmgen_file.h も無改変で添
 段 C・D は FM・PSG・ADPCM-B・リズム・タイマーを Rust の整数演算に移植した。
 レジスタと混合を C ABI に結び、CSM の期限処理をタイマーと音声側に分けた。
 リズム再生位置は波形の終端で止め、混合後にステレオ PCM16 LE を書き出す。
+
+フレーム指定の供給ではレジスタとタイマ期限、FM チャンネルの停止位置で
+内部区間を切り、間引き位相を保って合成する。FM の準備・配線・包絡、
+SSG の 4 倍刻み、リズムと ADPCM の混合および整数表の格納を変更した。
+tests/support/fixtures/sndl_frames/reference/ は OS32 の 216dae8f0 の
+逐次実装を保存した試験用の写し。由来と配布条件は上記に従う。

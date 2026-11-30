@@ -1,0 +1,32 @@
+========================================
+      OS32 CD Installer v3.0
+========================================
+
+Mounting CD-ROM... OK
+Checking CD-ROM... OK
+
+Available packages on CD:
+  [*] BOOT.PKG
+  [*] MINIMAL.PKG
+
+Install type:
+  1. Minimal  (CUI rescue + installer, same as the boot FD)
+  2. Normal   (+ GUI shell, commands, apps, manpages, font, IME, data)
+  3. Full     (+ test programs and test data)
+  0. Cancel
+
+Select [0-3]: 1
+
+Checking the packages and hd0 (nothing is written yet)...
+  space: need 272 KiB / 143 inodes, the area has 15862 KiB / 4086 inodes free
+
+IDE 1: existing APM (3 entries), original table CRC 52016f4f.
+  #1 Apple_partition_map 1+63, #2 Apple_HFS 64+16384, #3 Apple_UNIX_SVR2 16448+32768 sectors. Root data will be erased.
+  The installer will overwrite the entire Apple_HFS boot partition.
+WARNING: This will format the OS32 area of hd1 and install OS32.
+Continue? [y/N]: y
+
+=== Installing OS32 ===
+Refused: could not reserve the installation disk (code -1).
+  Nothing was erased or formatted. (Unmounting may have flushed
+  hd0's file system data, as any umount does.)

@@ -180,7 +180,8 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
 
     print(COL_NORMAL, "\n");
     inst_hdd_describe(api, &tgt);
-    println(COL_RED, "WARNING: This will format the OS32 area of hd0 and install OS32.");
+    api->kprintf(COL_RED, "WARNING: This will format the OS32 area of %s and install OS32.\n",
+                 hdprep_device_name(tgt.plan.drive));
     print(COL_YELLOW, "Continue? [y/N]: ");
     {
         /* [0-3] は 1 字で決まるので、選択の後の Enter (端末が「1」と一緒に送る
@@ -362,7 +363,6 @@ static void boot_img_free(BootImg *b)
 {
 #ifdef PLATFORM_INSTALL_RELEASE_ASSETS
     PLATFORM_INSTALL_RELEASE_ASSETS(api);
-    PLATFORM_HDPREP_FINISH(api, 0);
 #endif
     if (b->data) api->mem_free(b->data);
     b->data = 0;
@@ -438,7 +438,10 @@ static int load_boot_pkg(BootImg *b)
         for (int j = 0; j < PLATFORM_BOOT_COUNT; j++) {
             if (str_endswith(ent->path, platform_boot_entries[j])) {
 #ifdef PLATFORM_INSTALL_STREAM_PACKAGE
-                if (!ent->size || b->sizes[j]) return PKG_ERR_CORRUPT;
+                if (!ent->size || b->sizes[j]) {
+                    api->kprintf(COL_RED, "  BOOT.PKG: empty or duplicate %s\n", ent->path);
+                    return PKG_ERR_CORRUPT;
+                }
                 positions[j] = info.data_offset + offset;
 #else
                 b->assets[j] = b->data + offset;
@@ -460,7 +463,9 @@ static int load_boot_pkg(BootImg *b)
         return PKG_ERR_CORRUPT;
     }
 #ifdef PLATFORM_INSTALL_STREAM_PACKAGE
-    return PLATFORM_INSTALL_STREAM_PACKAGE(api, PKG_BOOT, positions, b->sizes);
+    ret = PLATFORM_INSTALL_STREAM_PACKAGE(api, PKG_BOOT, positions, b->sizes);
+    if (ret) inst_hdd_refused(api, "could not validate the boot image and plan in BOOT.PKG", ret);
+    return ret;
 #else
     return 0;
 #endif
