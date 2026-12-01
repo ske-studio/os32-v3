@@ -83,8 +83,8 @@ impl TimerState {
 
 use crate::state::SampleClock;
 
-const CRYSTAL: u64 = 7_987_200;
-const RATE: u64 = 44_100;
+const CRYSTAL: u32 = 7_987_200;
+const RATE: u32 = 44_100;
 
 impl SampleClock {
     pub fn write(&mut self, reg: u32, value: u8) {
@@ -110,13 +110,17 @@ impl SampleClock {
         if self.control & 2 != 0 { ticks = ticks.min(self.left_b); }
         if ticks == u32::MAX { return max; }
         let clocks = ticks * divider - self.divider_phase;
-        max.min(((u64::from(clocks) * RATE - u64::from(self.remainder)).div_ceil(CRYSTAL)) as u32)
+        // Both rates and every reachable remainder are multiples of 300.
+        // The longest deadline is 4096 ticks at 144 clocks per tick.
+        const UNIT: u32 = 300;
+        max.min((clocks * (RATE / UNIT) - self.remainder / UNIT).div_ceil(CRYSTAL / UNIT))
     }
 
     pub fn advance(&mut self, samples: u32, divider: u32) -> u32 {
-        let total = u64::from(self.remainder) + u64::from(samples) * CRYSTAL;
-        self.remainder = (total % RATE) as u32;
-        let clocks = self.divider_phase + (total / RATE) as u32;
+        // The renderer advances at most 256 samples per span.
+        let total = self.remainder + samples * CRYSTAL;
+        self.remainder = total % RATE;
+        let clocks = self.divider_phase + total / RATE;
         self.divider_phase = clocks % divider;
         let ticks = clocks / divider;
         self.b_phase = (self.b_phase + ticks) % 16;

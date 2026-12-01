@@ -519,13 +519,13 @@ impl crate::state::AudioState {
         let same_pan = routes.iter().all(|route| route.pan == pan);
         // Each voice produces mono samples. Voices with common pan can
         // share an accumulator and clip once before writing both channels.
-        let mut mono = [0; 256];
-        let mono = &mut mono[..frames];
+        let mut storage = [core::mem::MaybeUninit::uninit(); 256];
+        let mono = storage[..frames].write_copy_of_slice(&[0; 256][..frames]);
         if !same_pan {
             stereo_scratch.fill(0);
         }
-        for route in routes {
-            if !same_pan {
+        for (i, route) in routes.iter().enumerate() {
+            if !same_pan && i != 0 {
                 mono.fill(0);
             }
             let ch = &mut self.channels[route.channel];

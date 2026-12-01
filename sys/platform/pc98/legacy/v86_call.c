@@ -228,12 +228,12 @@ static int prepare_soft(const char *path, const char *second)
     tick_probe_soft_session(1, mult, shift);
 #endif
     int rc = v86_boot_prepare(path, second, &soft->ctx);
-    if (!rc && v86_mem_enable_slices()) {
-        v86_session_end();
-        rc = OS32_ERR_NOSPC;
-    }
     if (rc) return rc;
     for (u32 port = 0x188; port <= 0x18f; ++port) tss_iomap_deny(port);
+    if (v86_mem_enable_slices()) {
+        v86_session_end();
+        return OS32_ERR_NOSPC;
+    }
     v86_session.ticks = 0;
     v86_session.delivery_jiffy = v86_session.delivered = 0;
     v86_session.soft_jiffy = tick_count;

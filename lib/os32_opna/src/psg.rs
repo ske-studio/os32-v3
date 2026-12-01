@@ -138,17 +138,18 @@ impl Psg {
             const BLOCK_FRAMES: usize = 64;
             for block in stereo.chunks_mut(2 * BLOCK_FRAMES) {
                 let count = block.len() / 2;
-                let mut changes = [0; BLOCK_FRAMES];
+                let mut storage = [core::mem::MaybeUninit::uninit(); BLOCK_FRAMES];
+                let changes = storage[..count].write_copy_of_slice(&[0; BLOCK_FRAMES][..count]);
                 let mut running = dc;
                 for (ch, &level) in levels.iter().enumerate() {
                     let step = self.tone_period[ch];
                     let phase = self.tone_count[ch];
                     self.tone_count[ch] = phase.wrapping_add(step.wrapping_mul(4 * count as u32));
                     if level != 0 {
-                        running += Self::add_square(&mut changes[..count], phase, step, level);
+                        running += Self::add_square(changes, phase, step, level);
                     }
                 }
-                for (frame, change) in block.chunks_exact_mut(2).zip(changes) {
+                for (frame, change) in block.chunks_exact_mut(2).zip(changes.iter()) {
                     running += change;
                     let sample = running / 4;
                     frame[0] = frame[0].wrapping_add(sample);

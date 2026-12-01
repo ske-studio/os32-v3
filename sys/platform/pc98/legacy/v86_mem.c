@@ -69,6 +69,8 @@ int v86_mem_enable_slices(void)
     slice_mem = kzalloc(sizeof *slice_mem);
     if (!slice_mem) return -1;
     kmemcpy(slice_mem->pte, v86_session.low_pte, sizeof slice_mem->pte);
+    /* The guest port policy is fixed before the first slice. */
+    kmemcpy(slice_mem->iomap, kernel_tss.iomap, TSS_IOMAP_SIZE);
     slice_mem->pde = v86_session.lowmap.master_pde;
     return 0;
 }
@@ -78,7 +80,6 @@ void v86_mem_suspend(void)
     u32 flags = irq_save();
     kmemcpy(slice_mem->bios, P2V(0), PAGE_SIZE);
     kmemcpy(slice_mem->mailbox, P2V(MEM_AUTOPLAY_MAILBOX_BASE), MEM_AUTOPLAY_MAILBOX_SIZE);
-    kmemcpy(slice_mem->iomap, kernel_tss.iomap, TSS_IOMAP_SIZE);
     kmemcpy(P2V(0), v86_bios_real_lowmem(), PAGE_SIZE);
     kmemcpy(P2V(MEM_AUTOPLAY_MAILBOX_BASE), v86_call_mailbox(), MEM_AUTOPLAY_MAILBOX_SIZE);
     tss_iomap_deny_all();

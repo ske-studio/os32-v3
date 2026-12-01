@@ -97,13 +97,13 @@ static void check_restore(int suspend_first)
     lowmap_token->page_count = V86_GUEST_MAP_END / PAGE_SIZE;
     pd[0] = 7;
     pte0[0] = 7;
+    kernel_tss.iomap[40] = 6;
     check(!v86_mem_enable_slices(), "allocate context");
     low_bytes[99] = 87;
     v86_bios_save_real();
     low_bytes[99] = 41;
     host_mailbox[3] = 9;
     low_bytes[MEM_AUTOPLAY_MAILBOX_BASE + 3] = 7;
-    kernel_tss.iomap[40] = 6;
     v86_mem_suspend();
     check(!pte0[0] && pd[0] == 3 && flushes == 1, "suspend page table");
     check(low_bytes[99] == 87 && low_bytes[MEM_AUTOPLAY_MAILBOX_BASE + 3] == 9 &&
