@@ -1,8 +1,12 @@
 #include "v86_pic.h"
 #include "v86.h"
 #include "v86_mem.h"
+#include "v86_sound.h"
 #include "module.h"
 
+/* This PIC probe runs the physical guest path with no software session. */
+struct boot_fm *v86_sound_current(void) { return 0; }
+int v86_sound_io(struct boot_fm *fm, u16 port, int writing, u8 data, u32 *out) { __builtin_trap(); }
 struct v86_session_state v86_session;
 volatile u32 tick_count;
 void v86_reflect_irq(u32 *frame, u32 irq);

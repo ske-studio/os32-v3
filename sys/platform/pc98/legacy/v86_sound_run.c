@@ -1,0 +1,83 @@
+#include "v86_sound.h"
+#include "kstring.h"
+#include "exec.h"
+
+static int pcm_submit(struct boot_fm *fm, const unsigned char *pcm, u32 frames)
+{
+    int bytes = snd2_stream_write(fm->stream, pcm, frames * 4);
+    if (bytes <= 0) return bytes;
+    if ((bytes & 3) || (u32)bytes > frames * 4) return OS32_ERR_IO;
+    if (!fm->started) {
+        int rc = snd2_stream_start(fm->stream);
+        if (rc) return rc;
+        fm->started = 1;
+    }
+    return bytes / 4;
+}
+
+int v86_sound_room(struct boot_fm *fm)
+{
+    SND2_Pos pos;
+    int rc = snd2_stream_pos(fm->stream, &pos);
+    if (rc) return rc;
+    u32 queued = pos.written - pos.played;
+    if ((pos.state != SND2_ST_IDLE && pos.state != SND2_ST_RUN) || queued > pos.cap)
+        return OS32_ERR_IO;
+    return pos.cap - queued;
+}
+
+int v86_sound_supply(struct boot_fm *fm)
+{
+    /* Take one demand snapshot per turn, after publishing any retained suffix. */
+    int room = -1;
+    while (!fm->stop) {
+        if (fm->filled == FM_FRAMES) {
+            int n = pcm_submit(fm, fm->pcm + 4 * fm->sent,
+                               FM_FRAMES - fm->sent);
+            if (n <= 0) return n;
+            fm->sent += n;
+            if (fm->sent < FM_FRAMES) return 0;
+            fm->sent = fm->filled = 0;
+            if (room >= 0) room -= n;
+        }
+        if (room < 0) {
+            room = v86_sound_room(fm);
+            if (room < 0) return room;
+        }
+        if (fm->stop || room <= (int)fm->filled) return 0;
+        u32 limit = room < FM_FRAMES ? (u32)room : FM_FRAMES;
+        u32 samples, frames;
+        int edge = v86_sound_render(fm, fm->pcm + 4 * fm->filled,
+                                     limit - fm->filled, &samples, &frames);
+        if (edge < 0) return edge;
+        if (!samples || frames > limit - fm->filled) return OS32_ERR_IO;
+        fm->filled += frames;
+        if (fm->stop) return 0;
+        if (edge) return edge;
+    }
+    return 0;
+}
+
+/* After normal termination, silence fills the unused end of the last
+ * device buffer. Only its unaccepted suffix is retried. */
+static int fm_drain(struct boot_fm *fm)
+{
+    if (!fm->filled) return 0;
+    kmemset(fm->pcm + 4 * fm->filled, 0, 4 * (FM_FRAMES - fm->filled));
+    while (!fm->stop && fm->sent < FM_FRAMES) {
+        int n = pcm_submit(fm, fm->pcm + 4 * fm->sent, FM_FRAMES - fm->sent);
+        if (n < 0) return n;
+        fm->sent += n;
+        if (!n && !fm->stop) exec_sys_yield();
+    }
+    return 0;
+}
+
+int v86_sound_finish(struct boot_fm *fm, int normal)
+{
+    if (!fm->opened) return 0;
+    int rc = normal && !fm->stop ? fm_drain(fm) : 0;
+    u32 how = normal && !rc && !fm->stop ? SND2_CLOSE_DRAIN : SND2_CLOSE_ABORT;
+    int closed = snd2_stream_close_interruptible(fm->stream, how, &fm->stop, &fm->opened);
+    return rc ? rc : closed;
+}

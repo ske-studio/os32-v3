@@ -20,7 +20,7 @@ def layout(work, flags):
     return struct.unpack('<6I', raw.read_bytes())
 
 
-def generate(deps):
+def generate(deps, target=TARGET):
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         (work / 'layout.rs').write_text(f'''#![no_std]
@@ -32,7 +32,7 @@ static LAYOUT: [u32; 6] = [size_of::<usize>() as u32, size_of::<OpnaState>() as 
     align_of::<OpnaState>() as u32, offset_of!(OpnaState, timer) as u32,
     size_of::<TimerState>() as u32, align_of::<TimerState>() as u32];
 ''')
-        flags = ['-Zunstable-options', '--target', TARGET, '-L', f'dependency={deps}']
+        flags = ['-Zunstable-options', '--target', target, '-L', f'dependency={deps}']
         for name in ('core', 'compiler_builtins'):
             lib, = deps.glob(f'lib{name}-*.rlib')
             flags.extend(['--extern', f'{name}={lib}'])
@@ -51,9 +51,10 @@ static LAYOUT: [u32; 6] = [size_of::<usize>() as u32, size_of::<OpnaState>() as 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('deps', type=Path, help='release/deps from make opna-staticlib')
+    parser.add_argument('--target', type=Path, default=TARGET)
     parser.add_argument('--write', action='store_true')
     args = parser.parse_args()
-    header = generate(args.deps.resolve())
+    header = generate(args.deps.resolve(), args.target.resolve())
     if args.write:
         HEADER.write_text(header)
     elif HEADER.read_text() != header:

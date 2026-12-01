@@ -470,19 +470,26 @@ int snd2_stream_volume(u32 id, u32 left, u32 right)
 
 int snd2_stream_close(u32 id, u32 how)
 {
+    return snd2_stream_close_interruptible(id, how, 0, 0);
+}
+
+int snd2_stream_close_interruptible(u32 id, u32 how, const volatile int *stop, int *owned)
+{
     Snd2Device *d;
     unsigned flags = stream_lock(TP_SND_OTHER);
     int rc = lookup(id, &d);
+    if (rc && owned) *owned = 0;
     if (!rc && how > SND2_CLOSE_ABORT) rc = OS32_ERR_INVAL;
     if (rc) {
         stream_unlock(flags);
         return rc;
     }
     Snd2Stream *s = &d->stream;
-    if (how == SND2_CLOSE_ABORT || s->state == SND2_ST_FAULTED ||
+    if ((stop && *stop) || how == SND2_CLOSE_ABORT || s->state == SND2_ST_FAULTED ||
         (s->state == SND2_ST_IDLE && s->written == s->played)) {
         int faulted = how == SND2_CLOSE_DRAIN && s->state == SND2_ST_FAULTED;
         rc = teardown(d, flags, 0, 1);
+        if (owned) *owned = 0;
         return faulted ? OS32_ERR_IO : rc;
     }
     if (s->state == SND2_ST_DRAIN) {
@@ -492,6 +499,7 @@ int snd2_stream_close(u32 id, u32 how)
     if (s->state == SND2_ST_IDLE) {
         rc = snd2_stream_start(id);
         if (rc) {
+            if (owned && lookup(id, &d)) *owned = 0;
             stream_unlock(flags);
             return rc;
         }
@@ -508,14 +516,17 @@ int snd2_stream_close(u32 id, u32 how)
     for (;;) {
         flags = stream_lock(TP_SND_OTHER);
         if (s->gen != gen || s->closing) {
+            if (owned) *owned = 0;
             /* Only this foreground loop can complete a normal drain. */
             rc = OS32_ERR_IO;
             break;
         }
-        if (s->state != SND2_ST_DRAIN || s->played == s->written ||
+        if ((stop && *stop) || s->state != SND2_ST_DRAIN || s->played == s->written ||
             tick_clock_ms() - begin >= timeout) {
-            rc = s->state == SND2_ST_DRAIN && s->played == s->written ? 0 : OS32_ERR_IO;
+            int completed = s->state == SND2_ST_DRAIN && (s->played == s->written || (stop && *stop));
+            rc = completed ? 0 : OS32_ERR_IO;
             int stop_rc = teardown(d, flags, 0, 1);
+            if (owned) *owned = 0;
             return stop_rc ? stop_rc : rc;
         }
         stream_unlock(flags);

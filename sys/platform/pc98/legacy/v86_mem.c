@@ -60,7 +60,6 @@ static const struct v86_ident_ent {
 static struct slice_memory {
     u32 pte[V86_GUEST_MAP_END / PAGE_SIZE], pde;
     u8 bios[PAGE_SIZE], mailbox[MEM_AUTOPLAY_MAILBOX_SIZE];
-    u8 iomap[TSS_IOMAP_SIZE];
     int suspended;
 } *slice_mem;
 
@@ -73,33 +72,45 @@ int v86_mem_enable_slices(void)
     return 0;
 }
 
-void v86_mem_suspend(void)
+/* BIOS firmware can write physical RAM without setting a guest PTE dirty
+ * bit. Compare the shared physical contents on both sides of the switch. */
+static void copy_changed(void *dst, const void *src, u32 size)
 {
-    u32 flags = irq_save();
-    kmemcpy(slice_mem->bios, P2V(0), PAGE_SIZE);
-    kmemcpy(slice_mem->mailbox, P2V(MEM_AUTOPLAY_MAILBOX_BASE), MEM_AUTOPLAY_MAILBOX_SIZE);
-    kmemcpy(slice_mem->iomap, kernel_tss.iomap, TSS_IOMAP_SIZE);
-    kmemcpy(P2V(0), v86_bios_real_lowmem(), PAGE_SIZE);
-    kmemcpy(P2V(MEM_AUTOPLAY_MAILBOX_BASE), v86_call_mailbox(), MEM_AUTOPLAY_MAILBOX_SIZE);
-    tss_iomap_deny_all();
+    if (memcmp(dst, src, size))
+        kmemcpy(dst, src, size);
+}
+
+static void exchange_lowmap(void)
+{
     if (paging_lowmap_exchange(&v86_session.lowmap, slice_mem->pte, &slice_mem->pde))
         for (;;) _stop();
-    slice_mem->suspended = 1;
+}
+
+static void switch_slice(int suspend)
+{
+    u32 flags = irq_save();
+    const u8 *bios = slice_mem->bios;
+    void *mailbox = v86_call_mailbox();
+    void *physical = P2V(MEM_AUTOPLAY_MAILBOX_BASE);
+    if (suspend) {
+        copy_changed(slice_mem->bios, P2V(0), PAGE_SIZE);
+        bios = v86_bios_real_lowmem();
+        copy_changed(slice_mem->mailbox, physical, MEM_AUTOPLAY_MAILBOX_SIZE);
+    } else {
+        exchange_lowmap(); /* Page zero must be present for the copy. */
+        copy_changed(mailbox, physical, MEM_AUTOPLAY_MAILBOX_SIZE);
+        mailbox = slice_mem->mailbox;
+    }
+    copy_changed(P2V(0), bios, PAGE_SIZE);
+    copy_changed(physical, mailbox, MEM_AUTOPLAY_MAILBOX_SIZE);
+    tss_iomap_select(!suspend);
+    if (suspend) exchange_lowmap();
+    slice_mem->suspended = suspend;
     irq_restore(flags);
 }
 
-void v86_mem_resume(void)
-{
-    u32 flags = irq_save();
-    if (paging_lowmap_exchange(&v86_session.lowmap, slice_mem->pte, &slice_mem->pde))
-        for (;;) _stop();
-    kmemcpy(v86_call_mailbox(), P2V(MEM_AUTOPLAY_MAILBOX_BASE), MEM_AUTOPLAY_MAILBOX_SIZE);
-    kmemcpy(P2V(MEM_AUTOPLAY_MAILBOX_BASE), slice_mem->mailbox, MEM_AUTOPLAY_MAILBOX_SIZE);
-    kmemcpy(P2V(0), slice_mem->bios, PAGE_SIZE);
-    kmemcpy(kernel_tss.iomap, slice_mem->iomap, TSS_IOMAP_SIZE);
-    slice_mem->suspended = 0;
-    irq_restore(flags);
-}
+void v86_mem_suspend(void) { switch_slice(1); }
+void v86_mem_resume(void) { switch_slice(0); }
 
 int v86_session_begin(u32 owner)
 {

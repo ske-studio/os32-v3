@@ -272,7 +272,12 @@ static const FdRename fd_renames[] = {
     { "/vmkrnl.lz4",           "/boot/vmkernel.lz4" },
     { "/sys/boot_hdd.bin",     "/boot/boot_hdd.bin" },
     { "/sys/loader_h.bin",     "/boot/loader_hdd.bin" },
-    { "/etc/filetype",         "/etc/filetypes" }
+    { "/etc/filetype",         "/etc/filetypes" },
+    { "/sys/licenses/fmgen/os32.txt", "/sys/licenses/fmgen/README.OS32" },
+    { "/sys/licenses/fmgen/fmgen.txt", "/sys/licenses/fmgen/fmgen_readme.txt" },
+    { "/sys/licenses/fmgen/kai.txt", "/sys/licenses/fmgen/fmgen_readme_kai.txt" },
+    { "/sys/licenses/fmgen/np2.txt", "/sys/licenses/fmgen/fmgen_readme_np2.txt" },
+    { "/sys/licenses/fmgen/np21w.txt", "/sys/licenses/fmgen/fmgen_readme_np21w.txt" }
 };
 
 /* FD だけの物 (fd.only)。HDD へ写さない。/etc/profile は FD 用の PATH
