@@ -29,7 +29,7 @@ PM の解釈: 目的地 (U49: PC-98 と同じく HDD に入れて HDD から起�
 
 ## 本線 PM が決めた PC-98 の受入の合格条件 (2026-12-01)
 
-1. pc98emu の instcmp で、FD → CD の導入の画面・終了値・導入の後の HDD 起動が、新しい配置で今と同じになる。違うのは、CD の中の path の行と、新しい「old layout」の文言の場合だけ。
+1. pc98emu の instcmp で、FD → CD の導入の画面・終了値・導入の後の HDD 起動が、新しい配置で今と同じになる。違うのは、CD の中の path の行と、新しい「old layout」の文言の場合と、導入の完了時の取り外しの 1 行 (「Remove the installation media, then reboot from the HDD.」、ユーザーが完了表示 A を選んだ 2026-12-01) だけ。
 2. 旧い配置の ISO を新しい cdinst に渡すと、決めた文言・赤・終了値 1 で断り、HDD に 1 バイトも書かない。
 3. 新しい ISO を旧い cdinst に渡した時の動きも記録する (BOOT.PKG not found 等で書かずに終わるはず)。
 4. PC-98 の分割 PKG の正常と破損の対照。
@@ -150,8 +150,8 @@ preflight は HEAD 完全一致と x86 カーネル成果物の鮮度が NG。�
 |---|---|---|
 |シェルと選択画面|cdinst → Minimal。main の説明「same as the boot FD」を維持。|同じ入口と説明。boot FD は最小構成の比較対象を示す。|
 |完了後の操作|CD と起動 FD を外し HDD から再起動。|起動と導入に使った CD 1 枚を外し HDD から再起動。|
-|完了表示 A|両機種共通で「Remove the installation media, then reboot from the HDD.」。条件 1 にこの完了行だけを許容差として追加する必要がある。|同じ文言を表示する。|
-|完了表示 B|install_packages の現行「Remove the CD and the boot floppy, then reboot from the HDD.」を保つ。条件 1 の許容差は増えない。|「Remove the installation media, then reboot from the HDD.」とする。既存の機種別 installer ヘッダで表示文字列を定義し、共通の install_packages が同じ位置で表示する。入口に機種分岐は不要。|
+|完了表示 A (採用、ユーザー 2026-12-01)|両機種共通で「Remove the installation media, then reboot from the HDD.」。条件 1 にこの完了行だけを許容差として追加する必要がある。|同じ文言を表示する。|
+|完了表示 B (不採用)|install_packages の現行「Remove the CD and the boot floppy, then reboot from the HDD.」を保つ。条件 1 の許容差は増えない。|「Remove the installation media, then reboot from the HDD.」とする。既存の機種別 installer ヘッダで表示文字列を定義し、共通の install_packages が同じ位置で表示する。入口に機種分岐は不要。|
 
 PC-98 起動 FD／PowerMac 網用 fd.iso と導入 CD の組合せ（U49 の原文追記は wt/docs の DECISIONS）。
 
@@ -246,7 +246,7 @@ PC-98 起動 FD／PowerMac 網用 fd.iso と導入 CD の組合せ（U49 の原�
 
 ## 6. 未決
 
-未決は §3 の完了表示 1 件。本線 PM がユーザーに A・B を確認し、条件 1 と段 C・E の期待表示に反映する。PC-98 の受入条件と段 E・F の比較手順は決定済み。
+未決は無い。§3 の完了表示はユーザーが A を選んだ (2026-12-01「両機種で共通の文言 (例「Remove the installation media」) に変える。こっち」)。両機種で「Remove the installation media, then reboot from the HDD.」を表示し、PC-98 の画面互換の条件 1 の許容差に、この完了行の 1 行を足す。段 C・E の期待表示もこの文言にそろえる。PC-98 の受入条件と段 E・F の比較手順は決定済み。
 
 ## 確定 (2026-12-01、sol 第 2 回の条件を PM が反映。§4・§5 の該当の行はこの節が優先)
 
