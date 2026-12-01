@@ -52,10 +52,9 @@ $(KB_OUT)/LOADER.ELF: $(HD_DIR)/LOADER.ELF build/ppc-install-boot.mk
 
 # The Host Agent serves this product image under the install alias.
 .PHONY: install-fixture
-install-fixture: $(KB_OUT)/netcd/install.iso
-$(KB_OUT)/netcd/install.iso: $(BOOT_ISO) build/ppc-install-boot.mk
-	@mkdir -p $(@D)
-	ln -sf ../boot.iso $@
+install-fixture: iso
+	@mkdir -p "$(KB_OUT)/netcd"
+	ln -sf "$(PUBLIC_INSTALL_ISO)" "$(KB_OUT)/netcd/install.iso"
 
 .PHONY: install-inputs install-product-packages
 install-product-packages: $(HD_PACKAGES)

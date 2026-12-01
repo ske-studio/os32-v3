@@ -6,6 +6,7 @@ import stat
 import subprocess
 import sys
 import tarfile
+import tempfile
 import zlib
 
 PPC = {
@@ -98,7 +99,7 @@ def x86_build(config):
     hostdrv.mkdir(parents=True, exist_ok=True)
     paths = [f"NP21W_DIR={np21w}", f"HOSTDRV_DIR={hostdrv}"]
     make(*paths, "all", "kernel-r1")
-    make(*paths, "NO_PRUNE=1", "deploy-u3", "iso")
+    make(*paths, "NO_PRUNE=1", "deploy-u3", "pc98-dev-iso")
     run(sys.executable, "tools/gen_generation_manifest.py")
     run(sys.executable, "tools/gen_deploy_set.py")
     with tarfile.open(hostdrv.parent / "hostdrv.tar.gz", "w:gz") as archive:
@@ -129,7 +130,10 @@ def x86_verify(config):
     host = Path(".check-stage/hostdrv")
     for path in [OUT / n for n in ("vmkernel.lz4", "kernel.map", "kernel.elf", "deploy-set.json")]:
         require(path)
-    for name in ("os32_boot.d88", "os32_boot.img", "os32_boot144.img", "os32_install.iso"):
+    public = bool(os.environ.get("OS32_PRODUCT_DIR"))
+    iso = "os32_install.iso" if public else "os32_install_pc98dev.iso"
+    require(FD / iso)
+    for name in ("os32_boot.d88", "os32_boot.img", "os32_boot144.img"):
         require(FD / name)
     manifest = host / ".deploy/manifest.txt"
     require(manifest)
@@ -141,6 +145,23 @@ def x86_verify(config):
         raise Failure(f"invalid package plan: {problems}")
     for name, _, _, _ in packages:
         require(Path("packages") / f"{name.upper()}.PKG")
+    with tempfile.TemporaryDirectory() as temp:
+        disc = Path(temp) / "disc"
+        run("xorriso", "-osirrox", "on", "-indev", FD / iso, "-extract", "/", disc)
+        expected_dirs = {"PC98", "PPC"} if public else {"PC98"}
+        if {p.name for p in disc.iterdir()} != expected_dirs:
+            raise Failure(f"{iso} root directory mismatch")
+        if public:
+            ppc = disc / "PPC"
+            members = {"LOADER.ELF", "PPCKERN.ELF", "BOOT.PKG", "MINIMAL.PKG"}
+            if {p.name for p in ppc.iterdir()} != members:
+                raise Failure("PPC ISO files differ")
+            for name in members:
+                require(ppc / name)
+        folder = disc / "PC98"
+        expected = {p.name: p.read_bytes() for p in Path("packages").glob("*.PKG")}
+        if {p.name: p.read_bytes() for p in folder.iterdir()} != expected:
+            raise Failure("PC98 ISO packages differ")
     kernel = (OUT / "vmkernel.lz4").read_bytes()
     require(host / "boot/vmkernel.lz4")
     if (host / "boot/vmkernel.lz4").read_bytes() != kernel:

@@ -35,6 +35,13 @@ endif
 # 環境変数を .env ファイルから読み込み (存在する場合)
 -include .env
 
+# Public media always uses the two product profiles. Keep the caller's
+# jobserver, toolchains and build identity when switching architecture.
+MEDIA_PROFILE_VARS = ARCH PLATFORM IMAGE BUILD_OUT ROOT_MANIFEST $(filter KB_% PPC_FD_% FEATURE_%,$(.VARIABLES))
+MEDIA_COMMAND_VARS = $(foreach v,$(.VARIABLES),$(if $(filter command line,$(origin $(v))),$(v)))
+MEDIA_UNSET = $(filter-out CROSS_DIR PPC_CROSS_DIR SOURCE_DATE_EPOCH OS32_BUILD_COMMIT,$(sort $(MEDIA_PROFILE_VARS) $(MEDIA_COMMAND_VARS)))
+MEDIA_MAKE = env $(foreach v,$(MEDIA_UNSET),-u $(v)) MAKEFLAGS='$(filter-out -%,$(firstword $(MAKEFLAGS))) $(filter -j% --jobserver%,$(MAKEFLAGS))' $(MAKE)
+
 # === サブ Makefile のインクルード ===
 include build/config.mk
 ifeq ($(ARCH),x86)

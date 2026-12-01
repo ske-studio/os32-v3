@@ -605,7 +605,10 @@ HostDrv デプロイ先 (`HOSTDRV_DIR`, 既定 `C:\os32`) への差分同期。s
 
 #### `tools/mkpkg.py` と CD のパッケージ
 
-CD インストール媒体 (`images/os32_install.iso`) の `.PKG` を作る。`make packages`
+PC-98 の `make all` は `images/os32_install_pc98dev.iso` を生成する。NP21/W を停止し、同じビルドの起動 FD とこの開発盤をその名前で配備し、INI の FD・CD に指定して起動する。
+両機種を収録する公開盤は `make dist-iso` で `images/os32_install.iso` に生成する。
+
+CD インストール媒体の `.PKG` を作る。`make packages`
 (`make iso` / `make all` から) が次を呼ぶ:
 
 ```bash

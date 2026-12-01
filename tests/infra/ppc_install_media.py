@@ -18,7 +18,6 @@ from mkpkg import read_pkg
 
 def build(config):
     make(*PPC_MAKE, f"IMAGE={config}", "fd-media")
-    make(*PPC_MAKE, f"IMAGE={config}", "install-fixture")
 
 
 def files(image):
@@ -42,12 +41,10 @@ def verify(config):
     product = ppc_output(config)
     fixture = product / "netcd/install.iso"
     fixture.unlink(missing_ok=True)
-    make(*PPC_MAKE, f"IMAGE={config}", "install-fixture")
-    inputs = (product / "install-inputs").resolve()
     physical = product.with_name(product.name + "-physical")
-    # A restored makefile can be older than the previous mutation's output.
     (physical / "physical-root.json").unlink(missing_ok=True)
-    make(*PPC_MAKE, f"IMAGE={config}", f"INSTALL_INPUTS_DIR={inputs}", "install-inputs")
+    make(*PPC_MAKE, f"IMAGE={config}", "install-fixture")
+    inputs = Path("build/out/install-inputs")
     originals = [physical / "LOADER.ELF", physical / "PPCKERN.ELF",
                  product / "hdd/BOOT.PKG", product / "hdd/MINIMAL.PKG"]
     if {p.name for p in inputs.iterdir()} != {p.name for p in originals}:
@@ -66,16 +63,14 @@ def verify(config):
     link.fs.close()
     members = files(disc)
     for name in ("BOOT.PKG", "MINIMAL.PKG"):
-        if "/" + name.lower() not in members:
+        if "/ppc/" + name.lower() not in members:
             raise Failure(f"install alias missing {name}")
     hdd = product / "hdd"
     root = product / "root.iso"
-    for path in [root, product / "PPCKERN.ELF", *(hdd / name for name in
-                 ("BOOT.HFS", "PLAN.BIN", "PRODUCT.ELF", "LOADER.ELF", "FEP.DB", "BOOT.PKG", "MINIMAL.PKG"))]:
-        data = extract(disc, path.name.upper())
-        if digest(data) != digest(path.read_bytes()):
+    for path in originals:
+        data = extract(disc, "PPC/" + path.name)
+        if data != path.read_bytes():
             raise Failure(f"install alias differs at {path.name}")
-        print(path.name, len(data), digest(data))
     kernel_id = build_id((product / "PPCKERN.ELF").read_bytes())
     if not kernel_id or build_id((hdd / "PRODUCT.ELF").read_bytes()) != kernel_id:
         raise Failure("product build ID mismatch")
@@ -89,6 +84,11 @@ def verify(config):
         hashes = [(path, digest(body)) for path, _, body in entries if body is not None]
         if header["flags"] or len(hashes) != len(inventory) or dict(hashes) != inventory:
             raise Failure(f"{name}.PKG inventory mismatch")
+
+    from tests.support.ppc_hdd_install import hfs_root_files
+    product_fork = hfs_root_files((hdd / "BOOT.HFS").read_bytes()).get(b"PRODUCT.ELF")
+    if not product_fork or product_fork[1] != (hdd / "PRODUCT.ELF").read_bytes():
+        raise Failure("installed HFS PRODUCT.ELF mismatch")
 
     rescue = FD / "root.iso"
     manifest = json.loads((FD / "root-manifest.json").read_text())

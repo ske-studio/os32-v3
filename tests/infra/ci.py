@@ -10,6 +10,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import sysconfig
 import tempfile
 import time
 
@@ -39,23 +40,33 @@ def prerequisites(environment, cpu, config, sources):
     if qemu:
         tools.append("qemu-system-ppc")
     modules = []
-    if not ppc:
+    public = "make:iso" in sources
+    if not ppc or public:
         tools += ["gcc", "cargo", "rustc", "xorriso", "nasm"]
         modules = ["lz4", "yaml", "PIL", "fontTools"]
-    elif {"make:iso", "make:private-iso"}.intersection(sources):
+    if public or ppc and "make:private-iso" in sources:
         tools += ["genisoimage", "isoinfo"]
-        modules = ["lz4"]
+        modules.append("lz4")
         if config in ("sh", "link-sh", "powermac"):
-            modules = ["lz4", "PIL", "fontTools"]
-    for module in modules:
+            modules.extend(["PIL", "fontTools"])
+    for module in set(modules):
         if importlib.util.find_spec(module) is None:
             missing.add(f"missing Python module {module}")
-    tools += [directory / "bin" / f"{prefix}-{tool}" for tool in
-              ("gcc", "as", "ar", "ld", "objcopy", "objdump", "nm", "readelf")]
+    chains = [(directory, prefix)]
+    files = []
+    if public:
+        tools.extend(["hmount", "hls", "hcopy", "humount"])
+        files.append(Path(os.environ.get("LIBFAKETIME", Path("/usr/lib") /
+                          sysconfig.get_config_var("MULTIARCH") / "faketime/libfaketime.so.1")))
+        other = ("CROSS_DIR", "cross", "i386-elf") if ppc else ("PPC_CROSS_DIR", "cross-ppc", "powerpc-elf")
+        chains.append((Path(os.environ.get(other[0], Path.home() / "opt" / other[1])), other[2]))
+    for directory, prefix in chains:
+        tools.extend(directory / "bin" / f"{prefix}-{tool}" for tool in
+                     ("gcc", "as", "ar", "ld", "objcopy", "objdump", "nm", "readelf"))
+        files.extend(directory / prefix / name for name in ("include/stdio.h", "lib/libc.a"))
     for tool in tools:
         if not shutil.which(tool):
             missing.add(f"missing tool {tool}")
-    files = [directory / prefix / name for name in ("include/stdio.h", "lib/libc.a")]
     if qemu:
         files.append(Path("/usr/share/qemu/openbios-ppc"))
     for path in files:

@@ -221,13 +221,21 @@ include build/ppc-install-boot.mk
 all: private-iso
 endif
 .PHONY: iso private-iso deploy-iso
+ifeq ($(IMAGE),powermac)
+PUBLIC_INSTALL_ISO := $(abspath images/os32_install.iso)
+iso:
+	+$(MEDIA_MAKE) ARCH=x86 PLATFORM=pc98 dist-iso
+DEPLOY_ISO_SOURCE := $(PUBLIC_INSTALL_ISO)
+else
 iso: private-iso
+DEPLOY_ISO_SOURCE := $(BOOT_ISO)
+endif
 private-iso: audit $(BOOT_ISO)
 $(BOOT_ISO): $(KB_ELF) tools/ppc/boot_media.py build/targets/ppc-powermac.mk | audit
 	python3 -B tools/ppc/boot_media.py "$(KB_ELF)" "$@" $(HD_MEDIA_ARGS)
 deploy-iso: iso
 	@test -n "$(ISO_DEST)" && test ! -d "$(ISO_DEST)"
-	@set -e; tmp=$$(mktemp "$(ISO_DEST).XXXXXX"); trap 'rm -f "$$tmp"' EXIT; cp "$(BOOT_ISO)" "$$tmp"; mv -f "$$tmp" "$(ISO_DEST)"
+	@set -e; tmp=$$(mktemp "$(ISO_DEST).XXXXXX"); trap 'rm -f "$$tmp"' EXIT; cp "$(DEPLOY_ISO_SOURCE)" "$$tmp"; mv -f "$$tmp" "$(ISO_DEST)"
 kernel: $(KB_ELF) $(if $(KB_EXEC),$(KB_OUT)/root.iso) audit
 ifneq ($(KB_EXEC),)
 .PHONY: ppc-source-date-force

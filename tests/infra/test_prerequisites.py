@@ -15,13 +15,13 @@ class PrerequisitesTest(unittest.TestCase):
                     path.parent.mkdir(parents=True)
                     path.write_bytes(b"x")
             missing = {"xorriso"}
-            with patch.dict("os.environ", PPC_CROSS_DIR=tmp, CROSS_DIR=tmp), patch(
+            with patch.dict("os.environ", PPC_CROSS_DIR=tmp, CROSS_DIR=tmp, LIBFAKETIME=__file__), patch(
                 "shutil.which", side_effect=lambda tool: tool not in missing
             ), patch("importlib.util.find_spec", return_value=True):
-                self.assertEqual(prerequisites("linux-cross", "ppc", "core", ["make:iso"]), set())
+                self.assertEqual(prerequisites("linux-cross", "ppc", "core", ["make:private-iso"]), set())
                 self.assertEqual(prerequisites("linux-cross", "x86", "pc98", ["make:iso"]),
                                  {"missing tool xorriso"})
                 missing.update(("genisoimage", "isoinfo"))
                 self.assertEqual(prerequisites("linux-ppc-cross", "ppc", "link-sh", ["make:common-compile"]), set())
                 self.assertEqual(prerequisites("linux-ppc-cross", "ppc", "core", ["make:iso"]),
-                                 {"missing tool genisoimage", "missing tool isoinfo"})
+                                 {"missing tool xorriso", "missing tool genisoimage", "missing tool isoinfo"})
