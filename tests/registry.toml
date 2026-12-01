@@ -3294,7 +3294,11 @@ mutations = [
  { id = "change_public_adpcm_stop", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/adpcm.rs", old = "if sequential && a.playing == 0 {", new = "if a.playing == 0 {", fail = "OPNA interval PCM or state" },
  { id = "delay_envelope_deadline", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/operator.rs", old = "if self.eg_count <= self.eg_count_delta {\n            self.envelope_deadline(clock);", new = "if self.eg_count < 0 {\n            self.envelope_deadline(clock);", fail = "OPNA interval PCM or state" },
  { id = "discard_lfo_history", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/operator.rs", old = "if lfo.is_none() {", new = "if true {", fail = "OPNA interval PCM or state" },
- { id = "update_idle_noise", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "if !NOISE {", new = "if false && !NOISE {", fail = "OPNA interval PCM or state" },
+ { id = "freeze_silent_tone", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "*phase = phase.wrapping_add(step.wrapping_mul(ticks));", new = "let _ = (phase, step);", fail = "OPNA interval PCM or state" },
+ { id = "reverse_envelope_ticks", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "nibble & (1 << i)", new = "nibble & (8 >> i)", fail = "OPNA interval PCM or state" },
+ { id = "repeat_noise_word", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "PSG_NOISE[(word + 1) & LAST_WORD]", new = "PSG_NOISE[word & LAST_WORD]", fail = "OPNA interval PCM or state" },
+ { id = "drop_noise_gate", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "tone | noise", new = "tone", fail = "OPNA interval PCM or state" },
+ { id = "update_idle_noise", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "if !use_noise {", new = "if false && !use_noise {", fail = "OPNA interval PCM or state" },
  { id = "silent_csm", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "|| a.apply_csm()", new = "|| ()", fail = "OPNA interval PCM or state" }]
 
 [[check]]
