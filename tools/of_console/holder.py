@@ -18,7 +18,9 @@ def relay(listener, g4):
             readers = [listener, g4]
             writers = [g4] if command else []
             if client is not None:
-                readers.append(client)
+                # Stop reading the server while the G4 is not taking input.
+                if len(command) < LIMIT:
+                    readers.append(client)
                 if partial or output:
                     writers.append(client)
             readable, writable, _ = select.select(readers, writers, [])

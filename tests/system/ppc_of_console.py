@@ -512,6 +512,29 @@ def holder_full_eof_test():
     assert g4.recv.call_count == len(chunks) + 1
 
 
+def holder_command_limit_test():
+    """sol 12-01: when the G4 stops taking input, the holder stops reading the server."""
+    listener, g4, client = (Mock() for _ in range(3))
+    listener.accept.return_value = client, None
+    client.recv.return_value = b"y" * 4096
+    turns = {"n": 0}
+    def ready(readers, writers, errors):
+        turns["n"] += 1
+        if turns["n"] == 1:
+            return [listener], [], []
+        if client not in readers:
+            raise StopIteration  # server reads stopped: the bound held
+        assert turns["n"] < holder.LIMIT // 4096 + 5, "unbounded command buffer"
+        return [client], [], []   # the G4 is never writable
+
+    with patch.object(holder.select, "select", ready):
+        try:
+            holder.relay(listener, g4)
+        except StopIteration:
+            pass
+    assert client.recv.call_count == holder.LIMIT // 4096, "command buffer bound not reached"
+
+
 def holder_test(directory):
     # socketpair still exercises EOF, select and partial stream I/O when bind is denied.
     with ExitStack() as stack:
@@ -672,6 +695,7 @@ def verify(config):
     holder_test(directory)
     holder_short_write_test()
     holder_full_eof_test()
+    holder_command_limit_test()
     vm_test(directory)
 
 
