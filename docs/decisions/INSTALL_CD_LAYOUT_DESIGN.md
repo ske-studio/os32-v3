@@ -1,7 +1,7 @@
 # インストール CD の配置とファイル名を両機種で揃える (PC-98・PowerMac)
 
 > 出所: ~/os32-tmp/run/cd-unify/DESIGN.final.md (astra 起草、PowerPC の sol 2 往復で確定、2026-12-01)。
-> 状態: **現行 (2026-12-01)** — PowerPC の sol で確定。本線 sol 第 2 回までの指摘とユーザー決定を反映。実装は未着手。
+> 状態: **現行 (2026-12-01)** — 本線 sol 3 回で確定、実装は未着手。
 
 ## 本線 sol 1 回目→ の変更
 
@@ -23,6 +23,12 @@
 - 本線 sol 2 回目→ P3-1　共通の完了表示を §3 に確定。
 - 本線 sol 2 回目→ P3-2　PC-98 の all と両 FD 形式の利用先を追記。
 - 本線 sol 2 回目→ PM 注　PC-98 開発盤と配布ターゲットを分離。
+
+## 本線 sol 3 回目の変更
+
+- 本線 sol 3 回目→ P2-1　クリーン再生成と媒体検査で使う盤、配布物の有無による照合先と工具を確定。
+- 本線 sol 3 回目→ P3-1　開発盤の名前を固定し、同じビルドの FD と接続する手順を指定。
+- 本線 sol 3 回目→ P3-2　hsync の同期元・同期先と CD を直接読む経路を区別。
 
 ## 0. 目的とユーザーの言葉
 
@@ -92,11 +98,11 @@ preflight は HEAD 完全一致と x86 カーネル成果物の鮮度が NG。�
 
 |PC-98 の利用経路|配置変更の影響と受入|
 |---|---|
-|PC-98 の make all|build/targets/x86-pc98.mk の all は PC98/ のみの開発盤を作る。手元の検査と FD からの導入に使い、PPC 工具は不要。|
+|PC-98 の make all|build/targets/x86-pc98.mk の all は PC98/ のみの images/os32_install_pc98dev.iso を作る。手元の検査と FD からの導入に使い、PPC 工具は不要。|
 |起動 FD|build/image.mk の FDD_IMAGE_ARGS は mkpkg.py の --fd-args から D88（2HD）と 1.44 MB 生像を組む。ファイル集合と FAT 配置を保ち、FD 専用 CI は D88 のみ、build/deploy.mk の deploy-fd は両形式を配備する。搭載する cdinst を新版にする。|
 |FD 単独導入|userland/system/install.c の main は FD のファイルから導入し、userland/shell/cmd_hdprep.c の cmd_hdprep は HDD の計画・準備を行う。install_replace と hdprep_pc98 で既存動作を照合する。|
-|個別 PKG|配布 CI は ISO と別に out/packages/*.PKG を収集する。配布セットで従来の名前と内容を照合する。|
-|HostDrv 更新|userland/system/hsync.c の main は配備元ツリーから同期する。HostDrv は従来のツリーで hsync_samesize を通す。一般のマウント元に /cd0 を指定すると、盤上の PKG の相対パスには PC98/ が一段加わる。|
+|個別 PKG|配布 CI は ISO と別に out/packages/*.PKG を収集する。配布セットで従来の名前と内容を照合する。CD を直接読む場合の相対パスは PC98/ 以下になる。|
+|HostDrv 更新|userland/system/hsync.c の main は同期元に /host を前置する。--root は同期先を選ぶ。従来の HostDrv ツリーで hsync_samesize を通す。|
 
 **目標と現物との食い違いは次の 3 件。**
 
@@ -194,12 +200,14 @@ PC-98 起動 FD／PowerMac 網用 fd.iso と導入 CD の組合せ（U49 の原�
 |tools/ppc/install_packages.py|BOOT/MINIMAL の生成・製品組照合を再利用。外側の PLAN.BIN は中間成果物。|
 |tools/ppc/boot_media.py|統一盤用の明示モードを追加。従来の平置きモードを使う診断像とは、入力と verify の対象パスを分ける。|
 |PPC の公開 iso／deploy-iso|製品構成の公開入口は共通の配布ターゲットへ委譲。診断用の各 IMAGE は既存の private boot.iso を使用。|
+|build/targets/x86-pc98.mk の all、build/image.mk の pc98-dev-iso|all から pc98-dev-iso を呼び、PC98/ だけを images/os32_install_pc98dev.iso に収録する。|
+|tools/np21w_ctl.py の media_targets、docs/08_build.md の PC-98 導入手順|実装時に既定の待機対象を開発盤名に更新する。手順には、make all 後に NP21/W を停止し、同じビルドの起動 FD と開発盤をその名前で配備し、INI の FD・CD にその組を指定して起動する操作を記す。|
 |install-fixture|依存先と install.iso のリンク先を統一盤に更新。親から絶対出力パスを渡し、KB_OUT の相対位置を仮定しない。|
 
 - PPC の all が現在 iso を呼ぶ構成では private-iso に付け替え、既存 KB_OUT/boot.iso を生成する。PPC 媒体 CI の all iso も all private-iso に変更し、core は従来の kernel のみとする。製品直起動検査は内部 boot.iso を読む。
 - 内部像を作る tests/support/media.py の build_ppc_media のローカル経路、tests/system/b04_boot_lifetime.py の observe、tests/system/ppc_boot_750.py と tests/system/ppc_configured_nap.py の各 verify も all private-iso に揃える。既存起動検査は各 KB_OUT の boot.iso を使い、特に configured_nap は試験専用 ROOT_MANIFEST の像で起動を確認する。
 - tests/registry.toml は内部像の登録を make:private-iso、公開盤を make:iso とし、混在する検査は構成ごとの入力を区別する。登録全文を使う変異も追従させる。tests/infra/ci.py の prerequisites は内部 PPC 用の生成・検査工具と構成別 Python 依存を private-iso に対応させ、公開盤には両クロス工具と固定版の生成工具を要求する。
-- 製品 iso と deploy-iso は ARCH=x86 PLATFORM=pc98 のdist-iso（共通公開入口）で images/os32_install.iso を生成・配備する。PC-98 入力は同じ x86/pc98 指定、PPC 入力は ARCH=ppc PLATFORM=powermac の製品指定とし、呼出元の IMAGE・目録・出力の上書きを持ち込まない。install-fixture は同じ公開盤を要求する。公開盤を作る CI ジョブでは build-setup の i386-elf と ppc-setup の PPC 工具を両方供給する。 PC-98 の all は同じ PC98/ 用入力から別出力の開発盤を生成し、配布時だけ dist-iso を要求する。
+- 製品 iso と deploy-iso は ARCH=x86 PLATFORM=pc98 のdist-iso（共通公開入口）で images/os32_install.iso を生成・配備する。PC-98 入力は同じ x86/pc98 指定、PPC 入力は ARCH=ppc PLATFORM=powermac の製品指定とし、呼出元の IMAGE・目録・出力の上書きを持ち込まない。install-fixture は同じ公開盤を要求する。公開盤を作る CI ジョブでは build-setup の i386-elf と ppc-setup の PPC 工具を両方供給する。
 - 依存方向は「公開 ISO → 両側の入力」。install-inputs は公開 iso や install-fixture を呼ばない。
 - 共通レシピが空の一時ツリーに PC98/ と PPC/ を作る。PC98/ は今回 mkpkg が生成した *.PKG を収録。
 - PPC/ は表の 4 ファイルを明示コピーする。HD_MEDIA_FILES の丸ごとコピーを廃止するのは統一盤だけ。
@@ -221,18 +229,20 @@ PC-98 起動 FD／PowerMac 網用 fd.iso と導入 CD の組合せ（U49 の原�
 
 ## 5. 段別の受入と変異
 
-|段|実行と合格条件|
-|---|---|
-|A 共通パス|両機種設定で同一の cdinst 媒体試験を走らせる。mount 新規／既設、BOOT 欠落、分割、一覧、欠品、承認取消を照合。|
-|B 盤の生成|ISO の両ディレクトリを列挙し、収録全ファイルを抽出して入力バイト列と照合。HFS カタログも独立に列挙し PPC/LOADER.ELF と PPC/PPCKERN.ELF の綴りと抽出バイト列を各入力と照合。再生成一致と最終サイズを記録。|
-|C PowerMac 物理|7400/mac99,via=pmu と 7450/mac99 の各々で、空の 48 MiB IDE HDD と統一盤 1 枚だけを接続。Host Agent、TFTP、-kernel なし。|
-|D PowerMac 仮想|統一盤と同じビルドの網用 fd.isoで起動し、Host Agent の install に同じ統一盤を指定。物理側は PKG のない fd.iso。|
-|E PC-98|NP21/W で統一盤と同じビルドの起動 FD、空 HDD、統一盤を接続。物理 CD を cd0 にする設定で起動。|
-|F 統合|両機種とも導入媒体を外した新規起動で HDD 上の製品シェルと製品ファイルを確認。|
+|段|担当と順序|実行と合格条件|
+|---|---|---|
+|A 共通パス|本線が先に接頭辞の仕組み・PC-98 の接頭辞・旧配置拒否・完了表示を実装し、PowerPC がその上に PPC の接頭辞を追加。|両機種設定で同一の cdinst 媒体試験を走らせる。mount 新規／既設、BOOT 欠落、分割、一覧、欠品、承認取消を照合。|
+|B 盤の生成|A の後、PowerPC が /PPC の盤面を用意。本線が build/image.mk で統一盤を生成し、distribution・build_identity・x86_media_build を担当。|ISO の両ディレクトリを列挙し、収録全ファイルを抽出して入力バイト列と照合。HFS カタログも独立に列挙し PPC/LOADER.ELF と PPC/PPCKERN.ELF の綴りと抽出バイト列を各入力と照合。再生成一致と最終サイズを記録。|
+|C PowerMac 物理|B の後、PowerPC が物理 CD を受入。|7400/mac99,via=pmu と 7450/mac99 の各々で、空の 48 MiB IDE HDD と統一盤 1 枚だけを接続。Host Agent、TFTP、-kernel なし。|
+|D PowerMac 仮想|B の後、PowerPC が仮想 CD を受入。|統一盤と同じビルドの網用 fd.isoで起動し、Host Agent の install に同じ統一盤を指定。物理側は PKG のない fd.iso。|
+|E PC-98|B の後、本線が pc98emu で受入。|NP21/W で統一盤と同じビルドの起動 FD、空 HDD、統一盤を接続。物理 CD を cd0 にする設定で起動。|
+|F 統合|C・D・E の後、各側が担当機種の HDD 起動を確認。|両機種とも導入媒体を外した新規起動で HDD 上の製品シェルと製品ファイルを確認。|
 
 - A は tests/fs/install_replace.py の pc98 と pc98_cdinst.json の全ケースを維持し、通常経路の全出力（色・改行込み）と終了値を照合する。success の完了行だけを §3 の文言に置き換え、同じ位置・属性 [e1]・改行を保つ。ほかは条件 1 のパス差を該当ケースにのみ反映し、通常欠品を含む残りの期待値を保持する。旧配置 fixture は §3 の全出力と HDD 全バイト不変を照合。自機種 BOOT が空の盤と他機種だけの盤は通常欠品になる。report_missing_packages の欠品報告順は MINIMAL → GUI → NORMAL → DEBUG、preflight の検査順は BOOT → 選択系列 → HDD とする。
 - B は .github/workflows/restructure-build.yml の artifacts の distribution で、前提ビルドの dist-iso と配備セットの deploy-u3 dist-iso の両方の前に PPC クロス工具と固定パッケージ版の genisoimage・libfaketime を供給する。FD 専用経路は images/os32_boot.d88 だけを要求する。
-- tests/support/impact.py の media_inputs・impact で、両機種の収録入力（PPC の物理用 ELF・最小 root 目録、製品 ELF・目録・PKG の依存元を含む）と生成器・make 規則の変更から段 B の登録検査と artifacts の distribution を共に選ぶ。checks-x86 は artifacts 省略時にも動くため、独立二生成の SHA-256 はローカルで比較し、配布 ISO との比較は distribution 内で配備セット生成後に同じ入力から再生成して行う。restructure-check-bundle.yml の checks は pc98_artifact が空なら配布物を取得しない。公開盤を生成する x86 束と PPC の install-fixture 利用登録の双方に make:iso の前提判定、両クロス工具、固定版の生成工具を適用し、段 B に HFS 列挙・抽出工具を供給する。別に tests/infra/build_identity.py の build は配布成果物を外し、tests/support/media.py の x86_build による独立クリーンビルド 2 回で中間生成物を含めて比較する。
+- tests/support/impact.py の media_inputs・impact で、両機種の収録入力（PPC の物理用 ELF・最小 root 目録、製品 ELF・目録・PKG の依存元を含む）と生成器・make 規則の変更から段 B の登録検査と artifacts の distribution を共に選ぶ。checks-x86 は artifacts 省略時にも動くため、独立二生成の SHA-256 はローカルで比較し、配布 ISO との比較は distribution 内で配備セット生成後に同じ入力から再生成して行う。restructure-check-bundle.yml の checks は pc98_artifact が空なら配布物を取得しない。公開盤を生成する x86 束と PPC の install-fixture 利用登録の双方に make:iso の前提判定、両クロス工具、固定版の生成工具を適用し、段 B に HFS 列挙・抽出工具を供給する。
+- B の PC-98 ローカル経路では tests/support/media.py の x86_build が deploy-u3 と共に pc98-dev-iso を呼び、x86_verify は images/os32_install_pc98dev.iso を照合する。tests/infra/build_identity.py の build は OS32_PRODUCT_DIR を解除し、独立したクリーンビルド 2 回でこの経路を使う。inventory と tools/build_compare.py の artifacts も開発盤を比較対象に含め、中間生成物とともに照合する。
+- tests/infra/x86_media_build.py は配布物ありなら公開盤 os32_install.iso を照合し、その欠落変異を維持する。pc98_artifact が空なら checks でダウンロードを省き、当該検査の OS32_PRODUCT_DIR を解除してから起動する。tests/support/media.py の distributed がローカル経路を選び、開発盤を生成・照合する。tests/registry.toml と tests/infra/ci.py の prerequisites は両検査のローカル生成を make:pc98-dev-iso に揃え、PC-98 工具と xorriso を要求する。公開盤を生成する検査の工具は §4 に従う。
 - A は自機種の BOOT だけを削り、他機種には正常な BOOT を残す。診断と HDD 全バイト不変を要求。
 - A の PC-98 登録検査では正常な NORMAL 系列を導入して NORMAL2.PKG の末尾ファイルを入力と照合。同じ盤の NORMAL2.PKG のヘッダ途中で切り詰め、measure_packages が選択系列のエラーを報告して HDD 検査前に終了する診断順、終了値 1 と試験前後の HDD 全バイト一致を確認。
 - tests/infra/ppc_media_build.py の build・verify は内部 boot.iso の既存目録（ルートの ROOT.ISO・製品 PPCKERN.ELF を含む）、製品 ELF 照合と既存変異を維持する。ppc_product_rshell も内部盤で継続する。
