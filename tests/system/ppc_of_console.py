@@ -10,7 +10,7 @@ import signal
 import socket
 import sys
 import threading
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import time
 from types import SimpleNamespace
 from urllib.parse import urlencode
@@ -471,6 +471,47 @@ class LocalStream(socket.socket):
         return os.read(self.fileno(), size)
 
 
+def holder_short_write_test():
+    listener, g4, old, new = (Mock() for _ in range(4))
+    listener.accept.side_effect = [(old, None), (new, None)]
+    old.recv.return_value = b"old"
+    old.send.return_value = g4.send.return_value = 1
+    g4.recv.side_effect = [b"prompt", b"fresh", b""]
+    # First send one byte in each direction, then accept the replacement
+    # while the G4 is writable. Only the untouched second output survives.
+    turns = iter([([listener, g4], []), ([old], []), ([g4], [old, g4]),
+                  ([listener], [g4]), ([], [new]), ([g4], [])])
+    delivered = []
+    def receive(data):
+        delivered.append(bytes(data))
+        return len(data)
+    new.send.side_effect = receive
+
+    def ready(readers, writers, errors):
+        read, write = next(turns)
+        return read, [sock for sock in write if sock in writers], []
+
+    with patch.object(holder.select, "select", ready):
+        holder.relay(listener, g4)
+    assert g4.send.call_count == 1, "stale command sent"
+    assert delivered == [b"fresh"], "partial output inherited"
+
+
+def holder_full_eof_test():
+    listener, g4, stalled = (Mock() for _ in range(3))
+    listener.accept.return_value = stalled, None
+    chunks = [b"x" * 4096] * (holder.LIMIT // 4096 + 1)
+    g4.recv.side_effect = [*chunks, b""]
+    def ready(readers, writers, errors):
+        assert g4 in readers, "full buffer hides G4 EOF"
+        return ([g4, listener] if not listener.accept.called else [g4]), [], []
+
+    with patch.object(holder.select, "select", ready), patch.object(holder.logging, "warning") as log:
+        holder.relay(listener, g4)
+    log.assert_any_call("dropped %d oldest bytes", 4096)
+    assert g4.recv.call_count == len(chunks) + 1
+
+
 def holder_test(directory):
     # socketpair still exercises EOF, select and partial stream I/O when bind is denied.
     with ExitStack() as stack:
@@ -629,6 +670,8 @@ def verify(config):
     uart_disconnect_test(directory)
     eof_test(directory)
     holder_test(directory)
+    holder_short_write_test()
+    holder_full_eof_test()
     vm_test(directory)
 
 

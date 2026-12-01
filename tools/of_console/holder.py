@@ -10,22 +10,20 @@ LIMIT = 64 * 1024
 
 def relay(listener, g4):
     output = bytearray()
+    partial = bytearray()
     command = bytearray()
     client = None
     try:
         while True:
-            readers = [listener]
-            size = 4096 if client is None else min(4096, LIMIT - len(output))
-            if size:
-                readers.append(g4)
+            readers = [listener, g4]
             writers = [g4] if command else []
             if client is not None:
-                if not command:
-                    readers.append(client)
-                if output:
+                readers.append(client)
+                if partial or output:
                     writers.append(client)
             readable, writable, _ = select.select(readers, writers, [])
-            if client is not None:
+            disconnect = listener in readable
+            if client is not None and not disconnect:
                 try:
                     if client in readable:
                         data = client.recv(4096)
@@ -33,26 +31,34 @@ def relay(listener, g4):
                             raise EOFError
                         command.extend(data)
                     if client in writable:
-                        del output[:client.send(output)]
+                        sent = client.send(partial or output)
+                        if not partial:
+                            partial, output = output, partial
+                        del partial[:sent]
                 except (OSError, EOFError):
-                    client.close()
-                    client = None
+                    disconnect = True
+            if client is not None and disconnect:
+                client.close()
+                client = None
+                command.clear()
+                if partial:
+                    logging.warning("dropped %d partially sent output bytes", len(partial))
+                    partial.clear()
             if listener in readable:
-                replacement, _ = listener.accept()
-                if client is not None:
-                    client.close()
-                client = replacement
-            if g4 in writable:
+                client, _ = listener.accept()
+            if g4 in writable and command:
                 del command[:g4.send(command)]
             if g4 in readable:
-                data = g4.recv(size)
+                data = g4.recv(4096)
                 if not data:
                     logging.warning("G4 closed the connection (EOF)")
                     return
                 output.extend(data)
-                if len(output) > LIMIT:
-                    dropped = len(output) - LIMIT
-                    del output[:dropped]
+                dropped = len(partial) + len(output) - LIMIT
+                if dropped > 0:
+                    oldest = min(dropped, len(partial))
+                    del partial[:oldest]
+                    del output[:dropped - oldest]
                     logging.warning("dropped %d oldest bytes", dropped)
     finally:
         if client is not None:

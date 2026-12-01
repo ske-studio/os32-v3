@@ -3606,6 +3606,9 @@ limits = "偽後端と mac99 OpenBIOS UART0、全体60秒。G4 実機は別途�
 gates = ["push", "main"]
 mutations = [
  { id = "close_held_g4", config = "core", when = "after_build", replace = "tools/of_console/holder.py", old = "raise EOFError", new = "g4.close(); return", fail = "holder lost G4 connection" },
+ { id = "stall_g4", config = "core", when = "after_build", replace = "tools/of_console/holder.py", old = "readers = [listener, g4]", new = "readers = [listener] if client is not None and len(output) >= LIMIT else [listener, g4]", fail = "full buffer hides G4 EOF" },
+ { id = "retain_partial", config = "core", when = "after_build", replace = "tools/of_console/holder.py", old = "partial.clear()", new = "output[:0] = partial; partial.clear()", fail = "partial output inherited" },
+ { id = "retain_command", config = "core", when = "after_build", replace = "tools/of_console/holder.py", old = "command.clear()", new = "pass", fail = "stale command sent" },
  { id = "skip_nvram", config = "core", when = "after_build", replace = "tools/of_console/policy.py", old = "if word in NVRAM:", new = "if False:", fail = "missing nvram refusal" },
  { id = "empty_ref", config = "core", when = "after_build", replace = "tools/of_console/policy.py", old = "or not approval_ref.strip()", new = "or False", fail = "missing approval refusal" },
  { id = "early_ready", config = "core", when = "after_build", replace = "tools/of_console/session.py", old = 'self.prompt_end = re.compile(rb"(?:" + prompt + TRAILER + rb"\Z|" + REDRAW_END + rb")")', new = 'self.prompt_end = re.compile(rb"(?s).\Z")', fail = "early ready" },

@@ -220,3 +220,5 @@ send_line は 200 で完了し、期限切れの要求は 504 を保持する。
 OF 3.4f1 は電源投入後に Telnet 接続を一度だけ受け付ける。実機ノートでは G4 の電源を入れた後、先に `python3 -m tools.of_console.holder --telnet G4_HOST` を一度だけ起動する。別の端末で `python3 -m tools.of_console.server --holder 127.0.0.1:8091 --journal of.jsonl` を起動する。server は起動ごとに新しい journal ファイル名を指定して、いつでも入れ直せる。その間も holder は起動したままにする。
 
 holder はループバックで server を一つ受け付け、新しい接続が来たら前の接続を閉じる。Telnet のバイトを双方向に中継し、交渉への応答・復号・プロンプト判定は server が行う。server に未送信の出力は最新 64 KiB を保持し、古い分を捨てたときはバイト数をログに残す。API の reconnect は holder につなぎ直す。G4 側が切れたら holder は理由を記録して終了する。
+
+切断・交代時には旧 server の未送信コマンドを捨てる。G4 に届いたコマンドの断片はそのまま残る。旧 server に一部を渡した出力は残りを捨て、そのバイト数を記録する。次の server にはまだ送信を始めていない出力だけを渡す。server が読み止めても G4 の受信を続け、満杯のときも EOF で終了する。
