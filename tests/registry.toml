@@ -3894,3 +3894,20 @@ mutations = [
     { id = "ignore_altwin", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pegc.c", old = "which = which || gfx_diag_altwin;", new = "which = which;", fail = "PEGC stripes or window preference" },
     { id = "lose_saved_window", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pegc.c", old = "*a = saved[0]; *f = saved[1];", new = "*a = saved[1]; *f = saved[0];", fail = "PEGC mode, pixels or restoration" },
     { id = "lose_exit_sample", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pegc_restore.inc", old = "pegc_diag_print(\"exit \", &d);", new = "(void)d;", fail = "PEGC diagnostic observations" }]
+
+[[check]]
+id = "hdd_staging"
+spec = { path = "docs/02_memory.md", section = "§2-1 物理メモリ配置" }
+subsystem = "infra"
+level = "L1"
+sources = ["make:images/os32_boot.d88", "boot/boot_main.c", "boot/ext2_mini.c", "boot/loader_hdd.asm", "boot/vk32_boot.c", "boot/boot_defs.h", "tools/hdd_image_budget.py", "tools/mkfat12.py", "tests/support/fixtures/hdd_staging/loader.c", "tests/support/fixtures/hdd_staging/pool.c", "sys/kern/mm/memory_boot.c", "sys/platform/pc98/platform_memory_desc.h"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "2HD 実測予算と HDD リンク値が一致し、低位・高位への全量読込み、展開、失敗時の停止を確認"
+limits = "BIOS と I/O ポートは模擬。シェルの空きページ数と冷間起動は実機受入"
+gates = ["push", "main"]
+mutations = [
+    { id = "hdd_fd_reserve", config = "pc98", when = "after_build", replace = "tools/mkfat12.py", old = "free + (occupied - reserve) * cluster_bytes", new = "free + occupied * cluster_bytes", fail = "linked 2HD budget" },
+    { id = "hdd_budget_equal", config = "pc98", when = "after_build", replace = "boot/ext2_mini.c", old = "file_size > hdd_image_capacity(LAYOUT_MEM_BOOT_STAGING_SIZE)", new = "file_size >= hdd_image_capacity(LAYOUT_MEM_BOOT_STAGING_SIZE)", fail = "HDD boundary or copy" },
+    { id = "hdd_copy_sector_slack", config = "pc98", when = "after_build", replace = "boot/ext2_mini.c", old = "i < (int)copy_len", new = "i < EXT2_BLOCK_SIZE", fail = "HDD boundary or copy" }]

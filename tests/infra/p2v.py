@@ -24,7 +24,7 @@ BOOT = {
 }
 
 
-PHYS_MACROS = {"LOAD_BUF", "VK32_LOAD_MIN", "TVRAM_CHAR_BASE", "TVRAM_ATTR_BASE",
+PHYS_MACROS = {"MEM_BOOT_STAGING_BASE", "LOAD_BUF", "VK32_LOAD_MIN", "TVRAM_CHAR_BASE", "TVRAM_ATTR_BASE",
                "TVRAM_CG_WINDOW", "GVRAM_PLANE_B", "GVRAM_PLANE_R", "GVRAM_PLANE_G",
                "GVRAM_PLANE_I", "MEM_PHYS_MMIO_TOP"}
 USER = {"MEM_EXEC_LOAD_ADDR", "MEM_LEASE_BASE", "MEM_APP_BAND_BASE", "MEM_APP_STACK_TOP"}
@@ -118,7 +118,7 @@ def observe(source, argv, config, errors, observed):
 
 
 def verify(config):
-    objects, _ = recipes(config, ("kernel", "boot") if config == "pc98" else ("kernel",))
+    objects, _ = recipes(config, ("kernel", "build/out/loader_hdd_measure.bin") if config == "pc98" else ("kernel",))
     errors, observed = set(), set()
     units = {(s, tuple(a)) for s, a in objects.values() if s.endswith(".c") and s != "lib/sqlite3/sqlite3.c"}
     if not units:
@@ -132,4 +132,4 @@ def verify(config):
 
 
 if __name__ == "__main__":
-    main(lambda config: make(*flags(config), "kernel", *(["boot"] if config == "pc98" else [])), verify)
+    main(lambda config: make(*flags(config), "kernel", *(["build/out/loader_hdd_measure.bin"] if config == "pc98" else [])), verify)

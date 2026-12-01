@@ -8,6 +8,9 @@
 
 #include "boot_defs.h"
 #include "../sys/platform/pc98/bootinfo_wire.h"
+#include "../sys/platform/pc98/pc98.h"
+#undef KIB /* memmap.h supplies the kernel definition of the layout unit. */
+#include "../sys/include/memmap.h"
 
 /* 内部状態 */
 static u32 s_base_lba;         /* パーティション開始LBA */
@@ -199,26 +202,40 @@ u32 ext2m_lookup(const char *path)
 /* ================================================================ */
 /*  ext2m_read_file — ファイル全体読み込み                           */
 /*  戻り値: 読み込みバイト数 (負=エラー)                             */
-/*    EXT2M_ERR_TOO_BIG  i_size が max_size を超える (**切り詰めない**) */
+/*    EXT2M_ERR_TOO_BIG  i_size が 2HD 予算・集積域を超える */
 /*    EXT2M_ERR_SHORT    ブロックの穴で最後まで読めなかった           */
 /*  以前は max_size で黙って切り詰め、途中までのイメージを展開して     */
 /*  いた (票 TASK_HDD_INSTALL N8)。                                    */
 /* ================================================================ */
-int ext2m_read_file(u32 ino, u8 *buf, u32 max_size)
+int ext2m_read_file(u32 ino, u8 **buf, u32 *length)
 {
     u8 inode_raw[EXT2_INODE_BASE_BYTES];
     u32 file_size;
     u32 *blocks;
     u32 fblk;
     u32 remain;
-    u8 *dst = buf;
+    u8 *base = *buf;
+    u8 *dst;
     int i;
 
     read_inode(ino, inode_raw);
     file_size = *(u32 *)&inode_raw[EXT2_INODE_SIZE_OFF]; /* i_size */
     blocks    = (u32 *)&inode_raw[EXT2_INODE_BLOCKS_OFF]; /* i_block */
 
-    if (file_size > max_size) return EXT2M_ERR_TOO_BIG;
+    *length = file_size;
+    if (file_size > MAX_IMAGE_SIZE) {
+        /* Direct BIOS boot with continuous extended RAM below the PC-98
+         * system window. EXPMMSZ counts 128 KiB units above 1 MiB. */
+        unsigned units = boot_ram_units();
+        unsigned minimum = (LAYOUT_MEM_BOOT_STAGING_BASE + LAYOUT_MEM_BOOT_STAGING_SIZE
+                            - VK32_LOAD_MIN) / (BIOS_MEM_UNIT_KIB * KIB);
+        unsigned maximum = (MEM_SYSTEM_SPACE_BASE - MEM_1MB) / (BIOS_MEM_UNIT_KIB * KIB);
+        if (units < minimum || units > maximum) return EXT2M_ERR_RAM;
+        base = (u8 *)P2V_BOOT(MEM_BOOT_STAGING_BASE);
+    }
+    if (file_size > hdd_image_capacity(LAYOUT_MEM_BOOT_STAGING_SIZE))
+        return EXT2M_ERR_TOO_BIG;
+    dst = base;
     remain = file_size;
 
     for (fblk = 0; remain > 0; fblk++) {
@@ -228,6 +245,7 @@ int ext2m_read_file(u32 ino, u8 *buf, u32 max_size)
         if (pblk == 0) break;
         read_block(pblk, blk_buf);
 
+        if (file_size > MAX_IMAGE_SIZE && !boot_a20_ready()) return EXT2M_ERR_A20;
         for (i = 0; i < (int)copy_len; i++)
             dst[i] = blk_buf[i];
 
@@ -236,5 +254,6 @@ int ext2m_read_file(u32 ino, u8 *buf, u32 max_size)
     }
 
     if (remain != 0) return EXT2M_ERR_SHORT;
+    *buf = base;
     return (int)file_size;
 }

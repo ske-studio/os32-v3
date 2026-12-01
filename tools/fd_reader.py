@@ -6,7 +6,11 @@ def fat12_files(path):
     BPB (オフセット 0x0B) から配置を読む。mkfat12 が作る 2HD (1024B/セクタ) と
     1.44MB (512B/セクタ) の両方。. / .. と削除済みは飛ばす。
     """
-    img = open(path, 'rb').read()
+    from pathlib import Path
+    return fat12_contents(Path(path).read_bytes())
+
+
+def fat12_contents(img):
     import struct
     bps, spc, rsv, nfat, nroot, tot, _media, fatsz = \
         struct.unpack_from('<HBHBHHBH', img, 0x0B)

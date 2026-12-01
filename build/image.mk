@@ -20,7 +20,7 @@ images/os32_boot.d88: $(FDD_IMAGE_DEPS)
 	@mkdir -p images
 	@echo "=== Building OS32 minimal FDD image (images/os32_boot.d88) ==="
 	@$(call FDD_IMAGE_ARGS,boot/loader_fat_new.bin); \
-	python3 tools/mkfat12.py -o images/os32_boot.img -b boot/boot_fat.bin -d images/os32_boot.d88 --tree $$args
+	python3 tools/mkfat12.py -o images/os32_boot.img -b boot/boot_fat.bin -d images/os32_boot.d88 --boot-budget --tree $$args
 
 # --- 1.44MB 版 (生イメージ) ---
 # **D88 にしない。** 1.44MB の D88 は fd_type=0x21 かつ全セクタの rpm_flg=1 が
@@ -30,7 +30,7 @@ images/os32_boot144.img: $(FDD_IMAGE_DEPS)
 	@mkdir -p images
 	@echo "=== Building OS32 1.44MB FDD image (images/os32_boot144.img) ==="
 	@$(call FDD_IMAGE_ARGS,boot/loader_fat144.bin); \
-	python3 tools/mkfat12.py -g 144 -o images/os32_boot144.img -b boot/boot_fat144.bin --tree $$args
+	python3 tools/mkfat12.py -g 144 -o images/os32_boot144.img -b boot/boot_fat144.bin --boot-budget --tree $$args
 	@SIZE=$$(stat -c%s images/os32_boot144.img); \
 	if [ "$$SIZE" != "1474560" ]; then \
 		echo "ERROR: $$SIZE バイト。NP21/W は 1474560 ちょうどでないと 1.44MB と見ない"; \

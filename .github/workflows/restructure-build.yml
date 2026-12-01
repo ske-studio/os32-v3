@@ -144,10 +144,22 @@ jobs:
           sys.path.insert(0, "tools")
           from fd_reader import d88_to_raw, fat12_files
 
+          from mkfat12 import BOOT_FD_RESERVE, kernel_budget
+          import struct
+
           host_sha = hashlib.sha256((Path(sys.argv[1]) / "boot/vmkernel.lz4").read_bytes()).hexdigest()
           print(f"hostdrv boot/vmkernel.lz4 sha256: {host_sha}")
           for name in ("os32_boot.img", "os32_boot144.img"):
-              files, _, _ = fat12_files(Path("out") / name)
+              path = Path("out") / name
+              files, free, _ = fat12_files(path)
+              bps, spc = struct.unpack_from("<HB", path.read_bytes(), 11)
+              cluster = bps * spc
+              size = len(files["/VMKRNL.LZ4"])
+              if name == "os32_boot.img":
+                  budget = kernel_budget(size, free, cluster)
+              print(f"{name} cluster_bytes={cluster} kernel_bytes={size} "
+                    f"kernel_clusters={(size+cluster-1)//cluster} free_clusters={free//cluster} "
+                    f"free_bytes={free} reserve={BOOT_FD_RESERVE} budget_2hd={budget}")
               fd_sha = hashlib.sha256(files["/VMKRNL.LZ4"]).hexdigest()
               print(f"FD {name} VMKRNL.LZ4 sha256: {fd_sha}", flush=True)
               if fd_sha != host_sha:

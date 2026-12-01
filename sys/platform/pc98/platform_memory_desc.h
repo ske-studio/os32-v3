@@ -5,6 +5,7 @@
 #include "memmap.h"
 #include "pc98.h"
 
+/* HDD input is dead once the loader has checked the decompressed CRC. */
 static inline int platform_boot_staging_in_use(void) { return 0; }
 
 static const struct platform_memory_geometry platform_memory_geometry = {

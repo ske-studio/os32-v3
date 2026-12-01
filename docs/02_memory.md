@@ -46,6 +46,12 @@
 > メッセージが言う。`make check` の `check-memmap` は、その予算・帯どうしの
 > 重なり・範囲の逆転・写しのずれ・定数の整合をまとめて見る。生成文書との一致は検査しない。
 
+PC-98 の HDD ローダは 508 KiB 以下を低位に読む。大像の試験では、同版の標準 2HD で
+必須ファイルとディレクトリを載せ、64 KiB を残せるクラスタ数を上限とする。
+大像だけを連続 RAM の集積域 `[MEM_BOOT_STAGING_BASE, +MEM_BOOT_STAGING_SIZE)` に読み、
+各ブロックを写す直前に A20 を検査する。最後の BIOS 読み以降は展開と CRC 照合で
+入力の寿命が終わる。プール初期化時にこの領域を予約しないため、通常の空きページになる。
+
 実ビルドの地図は `build/out/MEMMAP.md` に生成する
 ([生成文書の見方](INDEX.md#生成文書の見方))。定義は `sys/include/memmap.h`、
 実ビルドの数値は `build/out/kernel.map` の `__bss_end` / `__kernel_resident_end`から求める。

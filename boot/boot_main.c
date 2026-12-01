@@ -17,6 +17,13 @@
 #define BOOT_ERR_READ      (-3)
 #define BOOT_ERR_IMAGE     (-5)
 
+unsigned boot_ram_units(void)
+{
+    unsigned units;
+    __asm__ volatile ("movzbl %c1, %0" : "=r"(units) : "i"(BIOS_WORK_MEM_128KB));
+    return units;
+}
+
 /* ================================================================ */
 /*  パーティション検索 (PC-98 区画表: LBA 1、標準配置)               */
 /*                                                                  */
@@ -64,6 +71,7 @@ int boot_main(void)
     u32 ino;
     int file_size;
     u8 *file_base;
+    u32 length;
     u32 img_crc = 0;
     int rc;
 
@@ -88,13 +96,16 @@ int boot_main(void)
         return BOOT_ERR_NOT_FOUND;
     }
 
-    /* 4. ファイルを LOAD_BUF (0x10000) に読み込み */
+    /* 4. inode の長さで低位窓か集積域を選択し、全量を取得する。 */
     file_base = (u8 *)LOAD_BUF;
-    file_size = ext2m_read_file(ino, file_base, MAX_IMAGE_SIZE);
-    if (file_size == EXT2M_ERR_TOO_BIG) {
-        /* 上限 (0x10000〜0x8EFFF、ブート時スタックの手前) を超えるイメージは
-         * 切り詰めて展開せずに止まる (N8)。 */
-        boot_print_asm(TVRAM_CHAR_BASE + 3 * TVRAM_BPR, "vmkernel.lz4 too large (> 508KiB)");
+    file_size = ext2m_read_file(ino, &file_base, &length);
+    if (file_size == EXT2M_ERR_TOO_BIG || file_size == EXT2M_ERR_RAM ||
+        file_size == EXT2M_ERR_A20) {
+        const char *reason = file_size == EXT2M_ERR_RAM ? "RAM" :
+                             file_size == EXT2M_ERR_A20 ? "A20" : "size";
+        u32 window = file_size == EXT2M_ERR_TOO_BIG ? LAYOUT_MEM_BOOT_STAGING_SIZE : MAX_IMAGE_SIZE;
+        boot_print_asm(TVRAM_CHAR_BASE + 5 * TVRAM_BPR, reason);
+        boot_size_error(length, hdd_image_capacity(window));
         return BOOT_ERR_TOO_BIG;
     }
     if (file_size <= 0) {

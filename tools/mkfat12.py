@@ -30,6 +30,7 @@ import sys
 import os
 import struct
 import argparse
+import contextlib
 
 # ---------------------------------------------------------------- ジオメトリ
 #
@@ -539,6 +540,31 @@ def print_info():
           f"({TOTAL_DATA_CLUSTERS * cluster_bytes // 1024} KB)")
 
 
+# U52: standard 2HD reserves this space after all required files.
+BOOT_FD_RESERVE = 64 * 1024
+
+
+def kernel_budget(kernel_size, free, cluster_bytes):
+    occupied = (kernel_size + cluster_bytes - 1) // cluster_bytes
+    reserve = (BOOT_FD_RESERVE + cluster_bytes - 1) // cluster_bytes
+    return free + (occupied - reserve) * cluster_bytes
+
+
+def measure_boot_files(files):
+    """Allocate every required non-kernel file and directory with the real FAT writer."""
+    builder = Fat12Builder()
+    with open(os.devnull, 'w') as quiet, contextlib.redirect_stdout(quiet):
+        for guest, host in files:
+            if guest.upper() == '/VMKRNL.LZ4':
+                continue
+            if not os.path.isfile(host):
+                raise FileNotFoundError(host)
+            builder.add_file_tree(guest, host)
+    cluster = BYTES_PER_SECTOR * SECTORS_PER_CLUSTER
+    available = TOTAL_DATA_CLUSTERS - (builder.next_cluster - 2)
+    return kernel_budget(0, available * cluster, cluster)
+
+
 def main():
     parser = argparse.ArgumentParser(description='PC-98 2HD FAT12フロッピーイメージ作成')
     parser.add_argument('-o', '--output', required=True, help='出力イメージファイル')
@@ -547,6 +573,8 @@ def main():
     parser.add_argument('-i', '--info', action='store_true', help='FAT12パラメータ表示')
     parser.add_argument('-g', '--geometry', choices=sorted(GEOMETRIES), default='2hd',
                         help='ジオメトリ (既定 2hd = PC-98 1232KB / 144 = 1.44MB)')
+    parser.add_argument('--boot-budget', action='store_true',
+                        help='enforce the standard boot FD kernel and free-space limits')
     parser.add_argument('--tree', action='store_true',
                        help='ツリーモード: /guest/path=host_path 形式でサブディレクトリ対応')
     parser.add_argument('files', nargs='*',
@@ -566,6 +594,20 @@ def main():
     builder = Fat12Builder()
 
     # ファイルリスト解析
+    if args.boot_budget:
+        from mkvmkernel import DEFAULT_LIMIT_HEADER, read_max_image_size
+        if not args.tree:
+            parser.error('--boot-budget requires --tree')
+        required = [spec.split('=', 1) for spec in args.files]
+        kernels = [host for guest, host in required if guest.upper() == '/VMKRNL.LZ4']
+        if len(kernels) != 1:
+            raise SystemExit("expected one /VMKRNL.LZ4")
+        budget = measure_boot_files(required)
+        size = os.path.getsize(kernels[0])
+        limit = min(budget, read_max_image_size(DEFAULT_LIMIT_HEADER))
+        if size > limit:
+            raise SystemExit(f"{GEOMETRY_NAME}: kernel={size} budget={budget} "
+                             f"limit={limit} shortage={size-limit} bytes")
     for spec in args.files:
         if '=' in spec:
             left, local_path = spec.split('=', 1)
@@ -586,6 +628,22 @@ def main():
 
     # イメージ生成
     image = builder.build(boot_bin=args.boot)
+
+    if args.boot_budget:
+        from fd_reader import fat12_contents
+        files, free, _ = fat12_contents(image)
+        csize = BYTES_PER_SECTOR * SECTORS_PER_CLUSTER
+        for guest, host in required:
+            with open(host, 'rb') as stream:
+                if files.get(guest.upper()) != stream.read():
+                    raise SystemExit(f"boot FD readback mismatch: {guest}")
+        if budget != kernel_budget(size, free, csize):
+            raise SystemExit("boot FD readback budget mismatch")
+        if free < BOOT_FD_RESERVE:
+            raise SystemExit(f"boot FD reserve shortage: {BOOT_FD_RESERVE - free} bytes")
+        print(f"{GEOMETRY_NAME}: cluster_bytes={csize} kernel_bytes={size} "
+              f"kernel_clusters={(size+csize-1)//csize} free_clusters={free//csize} "
+              f"free_bytes={free} reserve={BOOT_FD_RESERVE} budget={budget}")
 
     # 書き出し
     with open(args.output, 'wb') as f:

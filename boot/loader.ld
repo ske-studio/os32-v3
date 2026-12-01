@@ -36,6 +36,8 @@ SECTIONS
         __bss_end = .;
     }
 
+    ASSERT(__bss_end <= 0x10000, "HDD loader overlaps compressed input")
+
     /DISCARD/ : {
         *(.note*)
         *(.eh_frame)

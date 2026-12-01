@@ -14,7 +14,7 @@
 #
 #  圧縮は LZ4 **高圧縮 (HC) level 12**。出力は同じ LZ4 ブロック形式なので
 #  展開側 (boot/lz4_mini.c・boot/loader_fat_new.asm の pm_lz4_decode) は無変更。
-#  生成したイメージが HDD ローダの上限 MAX_IMAGE_SIZE (boot/boot_defs.h) を
+#  生成したイメージが 公開上限 MAX_IMAGE_SIZE (boot/boot_defs.h) を
 #  超えたら**出力を書かずに失敗**する (TASK_HDD_INSTALL N8 の生成側)。
 #  明示 --kernel-addr は旧CLI/合成fixture用。ELFとの併用時は
 #  一致を要求する。製品の通常/R1ビルドは --elf を使う。
@@ -65,7 +65,7 @@ VK32_VERSION = 2
 LZ4_HC_LEVEL = 12
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# 上限の正典。ローダはここでファイルを 0x10000 から読み、超えれば止まる。
+# 通常像は既設のローダが使う低位窓に収める。
 DEFAULT_LIMIT_HEADER = os.path.join(ROOT, 'boot', 'boot_defs.h')
 
 
@@ -271,8 +271,7 @@ def main():
     hdr += struct.pack('<II', offset, 0)
     assert len(hdr) == header_size
 
-    # 上限の検査。超えたイメージはローダが読まずに止まる (boot_main.c の
-    # "vmkernel.lz4 too large")。起動しないものを配備させないよう、ここで落とす。
+    # 旧 HDD 第二段と FD の低位窓に収まる像だけを通常・R1 の出力にする。
     # 古い出力が残っていると make が最新と見なして配備されうるので消す。
     if offset > max_image_size:
         print('Error: {} は {} バイトで MAX_IMAGE_SIZE ({} バイト, {}) を '

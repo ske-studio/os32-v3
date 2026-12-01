@@ -110,9 +110,7 @@ typedef unsigned long  u32;
 
 /* メモリアドレス */
 #define LOAD_BUF           LAYOUT_MEM_BOOT_COMPRESSED_BASE   /* vmkernel.lz4 一時読み込み先 */
-/* ステージング先の上限は **ブート時スタック (0x9FFFC)** の手前。
- * カーネルスタックを 0x1FC000 へ移した後もローダーは低位スタックを
- * 使い続けるので、ここは広げられない。 */
+/* 低位窓の幅と移行中の公開上限。ブート時スタック (0x9FFFC) の手前。 */
 #define MAX_IMAGE_SIZE     (508*KIB)  /* 0x10000-0x8EFFF */
 
 /* ASMから呼ばれるセクタ読み込み関数 (loader_hdd_new.asm で定義) */
@@ -129,7 +127,19 @@ extern u8 param_spt;
 /* ext2 ミニリーダー API */
 int  ext2m_init(u32 part_lba);
 u32  ext2m_lookup(const char *path);
-int  ext2m_read_file(u32 ino, u8 *buf, u32 max_size);
+/* The linker supplies the standard 2HD budget for this build. */
+extern const char hdd_image_limit[];
+static inline u32 hdd_image_capacity(u32 window_bytes)
+{
+    u32 budget = (u32)hdd_image_limit;
+    return budget < window_bytes ? budget : window_bytes;
+}
+void boot_size_error(u32 length, u32 limit);
+int boot_a20_ready(void);
+unsigned boot_ram_units(void);
+int ext2m_read_file(u32 ino, u8 **buf, u32 *length);
+#define EXT2M_ERR_RAM (-4)
+#define EXT2M_ERR_A20 (-5)
 #define EXT2M_ERR_TOO_BIG  (-2)   /* i_size > max_size (切り詰めない、N8) */
 #define EXT2M_ERR_SHORT    (-3)   /* 穴で最後まで読めない */
 

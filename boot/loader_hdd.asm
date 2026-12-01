@@ -452,6 +452,63 @@ probe_done:
 ;;   void boot_read_sector_asm(u32 lba, u8 *buf);
 ;; ============================================================
 
+global boot_size_error
+boot_size_error:
+        push    edi
+        push    esi
+        mov     edi, TVRAM_CHAR_BASE + 6 * TVRAM_BPR
+        mov     esi, msg_size
+        call    pm_print
+        mov     eax, [esp+12]
+        mov     ecx, HEX32_DIGITS
+        call    pm_hex
+        mov     esi, msg_slash
+        call    pm_print
+        mov     eax, [esp+16]
+        mov     ecx, HEX32_DIGITS
+        call    pm_hex
+        pop     esi
+        pop     edi
+        ret
+
+;; Called with flat segments and IF clear after the last BIOS read of each
+;; block. Only the low byte is changed, including when A20 aliases the pair.
+global boot_a20_ready
+boot_a20_ready:
+        xor     eax, eax
+        out     NMI_RESET, al
+        mov     al, CPU_A20_ENABLE
+        out     CPU_A20_PORT, al
+        mov     ecx, MEM_BOOT_COMPRESSED_BASE
+        mov     edx, MEM_1MB + MEM_BOOT_COMPRESSED_BASE
+        jmp     boot_a20_compare
+
+section .text.a20
+;; ECX = low byte, EDX = read-only high peer. The host fixture also exercises
+;; the aliased case using the same address for both arguments.
+global boot_a20_compare
+boot_a20_compare:
+        mov     al, [ecx]
+        mov     ah, [edx]
+        not     ah
+        mov     [ecx], ah
+        cmp     [ecx], ah
+        jne     .restore
+        not     ah
+        cmp     [edx], ah
+        sete    dl
+        jmp     .finish
+.restore:
+        xor     dl, dl
+.finish:
+        mov     [ecx], al
+        cmp     [ecx], al
+        sete    al
+        and     al, dl
+        movzx   eax, al
+        ret
+
+section .text
 global boot_read_sector_asm
 boot_read_sector_asm:
         push    ebp
@@ -486,6 +543,7 @@ boot_print_asm:
 
 
 pm32_return_trampoline:
+        cld
         ;; 32bitデータセグメントに戻す
         mov     ax, GDT_KERNEL_DS
         mov     ds, ax
@@ -654,6 +712,7 @@ msg_ah:         db      ' AH=', 0
 msg_lba:        db      ' LBA=', 0
 msg_geo_mis1:   db      'HDD geom mismatch: IPL H/S=', 0
 msg_geo_mis2:   db      ' BIOS(84h) H/S=', 0
+msg_size:       db 'Image bytes / limit (hex): ',0
 msg_slash:      db      '/', 0
 msg_geo_unknown: db     'BIOS sense (84h) unusable: geometry not checked', 0
 msg_booting:    db      'Booting kernel...', 0
