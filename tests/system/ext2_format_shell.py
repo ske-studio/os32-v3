@@ -119,7 +119,7 @@ def product(folder):
     # The mutation driver restores the source and its original timestamp.
     # Recompile both providers, including the restored one, on every pass.
     make(*PPC_MAKE, "-W", "sys/platform/powermac/install_backend.c",
-         "-W", "sys/platform/powermac/loop_boot.c", "IMAGE=powermac", f"KB_OUT={folder}", f"ROOT_MANIFEST={template}", "iso")
+         "-W", "sys/platform/powermac/loop_boot.c", "IMAGE=powermac", f"KB_OUT={folder}", f"ROOT_MANIFEST={template}", "private-iso")
     return folder / "boot.iso"
 
 

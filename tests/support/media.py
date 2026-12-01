@@ -68,7 +68,7 @@ def build_ppc_media(config, product):
         for name in ("PPCKERN.ELF", "boot.iso"):
             shutil.copy2(product / name, folder / name)
         return
-    make(*PPC_MAKE, *PPC[config][0], "all", "iso")
+    make(*PPC_MAKE, *PPC[config][0], "all", "private-iso")
 
 
 def ppc_verify(config):

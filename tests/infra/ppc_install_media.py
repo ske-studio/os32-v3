@@ -43,6 +43,24 @@ def verify(config):
     fixture = product / "netcd/install.iso"
     fixture.unlink(missing_ok=True)
     make(*PPC_MAKE, f"IMAGE={config}", "install-fixture")
+    inputs = (product / "install-inputs").resolve()
+    physical = product.with_name(product.name + "-physical")
+    # A restored makefile can be older than the previous mutation's output.
+    (physical / "physical-root.json").unlink(missing_ok=True)
+    make(*PPC_MAKE, f"IMAGE={config}", f"INSTALL_INPUTS_DIR={inputs}", "install-inputs")
+    originals = [physical / "LOADER.ELF", physical / "PPCKERN.ELF",
+                 product / "hdd/BOOT.PKG", product / "hdd/MINIMAL.PKG"]
+    if {p.name for p in inputs.iterdir()} != {p.name for p in originals}:
+        raise Failure("incorrect install-inputs inventory")
+    for original in originals:
+        if (inputs / original.name).read_bytes() != original.read_bytes():
+            raise Failure(f"install-inputs differs at {original.name}")
+    cross = Path(os.getenv("PPC_CROSS_DIR", "/home/hight/opt/cross-ppc"))
+    if not measure(physical / "PPCKERN.ELF", cross / "bin/powerpc-elf-nm")["frame"]:
+        raise Failure("missing physical rescue root")
+    expected_files = files(FD / "root.iso").keys() - {"/etc/netcd.cfg"}
+    if files(physical / "root.iso").keys() != expected_files:
+        raise Failure("incorrect physical rescue root inventory")
     link = SfsLink(product, iso=fixture)
     disc = link.adapter.image.images["install"]
     link.fs.close()

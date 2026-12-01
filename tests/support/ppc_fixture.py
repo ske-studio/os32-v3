@@ -113,7 +113,7 @@ void ata_wait_probe(void)
             args.append(f"KB_ROOT_BINS={user}/atadeny.bin")
     substitute("KB_MUT", driver, "ide-meter.c", source)
     substitute("KB_MUT_EXTRA", boot, "boot.c", adapter)
-    args.extend(["all", "iso"])
+    args.extend(["all", "private-iso"])
     subprocess.run(args, check=True, env={**os.environ, "TMPDIR": str(staging)})
     iso = directory / "boot.iso"
     return iso, dict(make=args, fixture=copies, **{
@@ -136,7 +136,7 @@ def clock_media():
         target.write_bytes(original.read_bytes())
         hashes[target.name] = hashlib.sha256(target.read_bytes()).hexdigest()
         args.extend([f"{slot}_SRC={original}", f"{slot}_FILE={target}"])
-    args.extend(["all", "iso"])
+    args.extend(["all", "private-iso"])
     subprocess.run(args, check=True, env={**os.environ, "TMPDIR": str(staging)})
     iso = directory / "boot.iso"
     for path in (iso, directory / "PPCKERN.ELF"):
@@ -311,7 +311,7 @@ def link_media(*, usb_trace=False, overflow=False, rpc_trace=False, switch=False
     execute = Path("sys/kern/exec/exec.c")
     flow = Path("tests/support/fixtures/ppc_link/flow.inc")
     meter("KB_MUT_THIRD", execute, execute.read_text() + "\n" + flow.read_text())
-    args += ["all", "iso"]
+    args += ["all", "private-iso"]
     subprocess.run(args, check=True, env={**os.environ, "TMPDIR": str(temp)})
     iso = directory / "boot.iso"
     return iso, dict(make=args, fixture=hashes, **{
@@ -367,7 +367,7 @@ def hwb_media():
             f"KB_BODY_OUT={directory}/sqlite-body", f"PPC_UNICODE={directory}/unicode.bin",
             f"ROOT_MANIFEST={template}", f"PPC_SYSTEM_CFG={cfg}",
             f"KB_MUT_EXTRA_SRC={source}", f"KB_MUT_EXTRA_FILE={executor}",
-            f"KB_MUT_THIRD_SRC={pci}", f"KB_MUT_THIRD_FILE={meter}", "all", "iso"]
+            f"KB_MUT_THIRD_SRC={pci}", f"KB_MUT_THIRD_FILE={meter}", "all", "private-iso"]
     subprocess.run(args, check=True)
     iso = directory / "boot.iso"
     files = [iso, directory / "PPCKERN.ELF", executor, instrumented, meter, template, cfg,
@@ -417,5 +417,5 @@ def hfs_cancel_media():
         target = directory / path.name
         target.write_text(content)
         args.extend([f"{slot}_SRC={path}", f"{slot}_FILE={target}"])
-    subprocess.run([*args, "all", "iso"], check=True)
+    subprocess.run([*args, "all", "private-iso"], check=True)
     return directory / "boot.iso"
