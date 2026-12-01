@@ -4,9 +4,32 @@ extern crate std;
 use std::io::Write;
 
 fn main() {
+    exercise_fm_wave();
     exercise_psg();
     for (cap, stride) in [(1, 1), (2, 2), (255, 1), (256, 2)] {
         exercise(cap, stride);
+    }
+}
+
+// Sweep every sine phase at both edges of the audible log table. Negative
+// SSG-EG levels can become audible after the sine and AM offsets are added.
+fn exercise_fm_wave() {
+    let mut op: state::Operator = unsafe { core::mem::zeroed() };
+    let clock = operator::Clock::new(0);
+    op.eg_count = 1;
+    op.sensitivity = 0x30;
+    op.amplitude_modulation = 1;
+    let mut out = std::io::BufWriter::new(std::io::stdout());
+    for level in [-9000, -5296, -4280, -4272, -8, 0, 8, 6648, 6656, 6664, 8184] {
+        op.eg_out = level;
+        #[cfg(candidate)]
+        { op.wave_level = level.max(-8192) as u32; }
+        for lfo in [None, Some(operator::Lfo { pm: 0, am: 255 })] {
+            for angle in 0..1024 {
+                let sample = op.calc(angle * 2, clock, lfo);
+                out.write_all(&sample.to_le_bytes()).unwrap();
+            }
+        }
     }
 }
 
