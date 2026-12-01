@@ -23,7 +23,7 @@ from tools.of_console.journal import Journal
 from tools.of_console.policy import denied
 from tools.of_console import holder, server
 from tools.of_console.server import Handler
-from tools.of_console.session import Session
+from tools.of_console.session import PAGER_END, Session
 from tools.of_console.telnet import Telnet
 from tools.of_console.uart import Uart
 
@@ -288,7 +288,7 @@ def redraw_test(directory):
         job = ThreadPoolExecutor(1).submit(client.call, "send_line", session=sid, id="r",
                                            line="printenv boot-device", timeout_ms=5000)
         assert os.read(fake.peer.rx, 1024) == b"printenv boot-device\r"
-        fake.peer.sendall(b"boot-device enet:\r\nMore [<space>,<cr>,q] ?\x1b[K\x07")
+        fake.peer.sendall(b"boot-device enet:\r\nMore [<space>,<cr>,q] ?\x07")
         while not client.call("status")[1]["pager"]:
             assert time.monotonic() < deadline + 5, "pager with redraw trailer not seen"
             time.sleep(.01)
@@ -296,6 +296,12 @@ def redraw_test(directory):
         assert os.read(fake.peer.rx, 1024) == b"q"
         fake.peer.sendall(b"\r\n ok\n0 > \r\x1b[4C\x1b[J\x07")
         assert job.result()[0] == 200
+    # A prompt or pager erased by the redraw is not ready / not a pager (sol, 12-01).
+    for text, field in [(b"\n0 > \r\x1b[2K", "state"), (b"\n0 > \r\x1b[J", "state"),
+                        (b"\n0 > \r\x1b[1C\x1b[J", "state"), (b"\n10 > \r\x1b[4C\x1b[J", "state"), (b"\r\nMore [<space>,<cr>,q] ?\r\x1b[2K", "pager"),
+                        (b"\r\nMore [<space>,<cr>,q] ?\r\x1b[4C\x1b[J", "pager")]:
+        assert not session.prompt_end.search(text) if field == "state" else not PAGER_END.search(text), \
+            f"erased {field} accepted"
 
 
 def refusal_test(directory):

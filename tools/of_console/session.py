@@ -7,11 +7,15 @@ import uuid
 from .policy import denied
 
 PROMPT = re.compile(rb"(?:\r?\n[0-9]+ > |(?:^|\n) ok\r?\n)")
-# OF redraws the line after a prompt: CR, CSI sequences and BEL may follow it.
-TRAILER = rb"(?:[\r\x07]|\x1b\[[0-9;?]*[A-Za-z])*"
+# G4 OF 3.4f1 redraws the line after a prompt with exactly these (12-01 journal):
+# BEL, CR, and CR ESC[4C (back past the 4-byte "0 > ") optionally followed by ESC[J.
+# A bare erase (CR ESC[J, ESC[2K ...) would remove the prompt and is not accepted.
+TRAILER = rb"(?:\x07|\r)*"
+# The redraw is only valid after a single-digit prompt: ESC[4C is exactly "N > ".
+REDRAW_END = rb"\r?\n[0-9] > (?:\x07|\r\x1b\[4C(?:\x1b\[J)?|\r)*\Z"
 
 
-PAGER_END = re.compile(rb"(?:^|[\r\n])[ \t]*More \[<space>,<cr>,q\] \?(?:[ \t\r\n\x07]|\x1b\[[0-9;?]*[A-Za-z])*\Z")
+PAGER_END = re.compile(rb"(?:^|[\r\n])[ \t]*More \[<space>,<cr>,q\] \?[ \t\r\n\x07]*\Z")
 
 
 def integer(value, low, high=None):
@@ -25,7 +29,7 @@ class Session:
         self.factory, self.journal = factory, journal
         self.target, self.backend = target, backend
         prompt = rb"\r?\n[0-9]+ > " if backend == "uart" else PROMPT.pattern
-        self.prompt_end = re.compile(prompt + TRAILER + rb"\Z")
+        self.prompt_end = re.compile(rb"(?:" + prompt + TRAILER + rb"\Z|" + REDRAW_END + rb")")
         self.cv = threading.Condition()
         self.lifecycle = threading.Lock()
         self.reader = None
