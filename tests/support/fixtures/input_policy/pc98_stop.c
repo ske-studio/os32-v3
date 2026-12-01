@@ -18,6 +18,7 @@ void kbd_hal_capture(u8 sc)
 int input_key_pressed(u8 sc) { return sc == KEY_CTRL && ctrl; }
 int legacy_active(void) { return 0; }
 int legacy_kbd_push(u8 sc) { __builtin_trap(); }
+int legacy_consume_stop(void) { return 0; }
 void legacy_request_exit(void) { __builtin_trap(); }
 int appslot_cur(void) { return APP_ID_SHELL; }
 int con_sink_is_enabled(void) { return 0; }

@@ -9,6 +9,7 @@
 enum { CAPACITY = PM_ROOT_START + 32768 };
 static u32 reported_capacity = CAPACITY;
 static u8 disk[CAPACITY][512], original[sizeof(disk)];
+static int media_test, success;
 static int read_error, residue, ordinary, replace, writes;
 static int reserve_failure, hd0_mounted;
 static int commit_failure, commits, rescan_failure, aborts;
@@ -22,11 +23,12 @@ static void capture(u8 attr, const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
+    if (media_test) print_attr(attr);
     print_args(fmt, ap);
     va_end(ap);
 }
 static int key(void) { if (!*keys) abort(); return *keys++; }
-static int present(int unit) { return (unit == 1 && strcmp(medium, "absent")) || (unit == 0 && !strcmp(medium, "multiple")); }
+static int present(int unit) { if (!strcmp(medium, "before-hdd")) abort(); return (unit == 1 && strcmp(medium, "absent")) || (unit == 0 && !strcmp(medium, "multiple")); }
 static int identify(int unit, void *buf)
 {
     *(IdeInfo *)buf = (IdeInfo){.phys_sector_size=512, .total_sectors=reported_capacity};
@@ -73,13 +75,13 @@ static int format(int unit, u32 start, u32 n)
     if (unit != 1 || start != PM_ROOT_START || n != CAPACITY-start) abort();
     ++writes;
     disk[start][0] ^= 0xdb;
-    return commit_failure || rescan_failure ? 0 : OS32_ERR_IO;
+    return success || commit_failure || rescan_failure ? 0 : OS32_ERR_IO;
 }
 static int end(u32 h, u32 outcome)
 {
     if (outcome == OS32_INSTALL_END_COMMIT) {
         ++commits;
-        return OS32_ERR_IO;
+        return success ? 0 : OS32_ERR_IO;
     }
     ++aborts;
     return 0;
@@ -103,9 +105,17 @@ static int write_file(int fd, const void *buf, u32 n) { return write(fd, buf, n)
 static int count(int unit) { return unit == 1 && (hd0_mounted || !strcmp(medium, "mounted")); }
 static int is_mounted(const char *path) { return hd0_mounted && !strcmp(path, "/hd0"); }
 static const char *devname(const char *path) { return hd0_mounted && !strcmp(path, "/hd0") ? "hd1" : "fd0"; }
-static int mount_disk(const char *p, const char *d, const char *fs) { return 0; }
+static int mount_disk(const char *p, const char *d, const char *fs) {
+    if (!strcmp(p, "/hd0")) return 0;
+    if (strcmp(p, "/cd0") || strcmp(d, "cd0") || strcmp(fs, "iso9660")) abort();
+    return !strcmp(medium, "existing") ? -1 : 0;
+}
 static int stat_file(const char *p, OS32_Stat *s)
 {
+    if (host_is_directory(p+1)) {
+        *s = (OS32_Stat){.st_mode=OS_S_IFDIR};
+        return 0;
+    }
     int size = file_size(p+1);
     if (size < 0) return OS32_ERR_NOTFOUND;
     *s = (OS32_Stat){.st_mode=OS_S_IFREG, .st_size=size};
@@ -149,9 +159,10 @@ static int check_root_capacity(void)
 int main(int argc, char **argv)
 {
     if (argc == 2 && !strcmp(argv[1], "root-capacity")) return check_root_capacity();
-    if (argc != 4) return 2;
+    if (argc != 4 && argc != 5) return 2;
     int cd = !strcmp(argv[1],"cdinst");
     medium = argv[2];
+    success = !strcmp(medium, "success");
     if (!strcmp(medium, "small")) reported_capacity = 3;
     int foreign = !strcmp(medium,"foreign") || !strcmp(medium, "mounted");
     residue = !strcmp(argv[2],"residue");
@@ -177,6 +188,8 @@ int main(int argc, char **argv)
     memcpy(original,disk,sizeof(disk));
     keys = cd ? (cancel ? "1\nn" : approve ? "1\ny\nERASE\n" : "1\ny\nno\n")
               : (cancel ? "n" : approve ? "y\nERASE\n" : "y\nno\n");
+    media_test = argc == 5;
+    if (media_test) keys = argv[4];
     KernelAPI api = {.version=KAPI_VERSION, .kprintf=capture, .kbd_trygetchar=key,
         .mem_alloc=allocate, .mem_free=release, .ide_identify=identify, .ide_drive_present=present,
         .ide_read_sector=read_sector, .ide_write_sectors=probe, .dev_mount_count=count,
@@ -186,6 +199,11 @@ int main(int argc, char **argv)
         .install_rescan=rescan, .ide_write_sector=write_sector, .sys_write=write_file,
         .install_begin=begin, .install_begin_replace=begin_replace, .ext2_format_at=format, .install_end=end};
     int rc = cd ? cdinst(0,NULL,&api) : install(0,NULL,&api);
+    if (media_test) {
+        if (success) return rc || ordinary != 1 || writes != 1 || commits != 1;
+        if (memcmp(disk, original, sizeof(disk)) || ordinary || replace || writes) return 3;
+        return rc;
+    }
     if (reserve_failure) {
         if (ordinary != 1 || replace || writes || hd0_mounted) return 3;
         return rc;

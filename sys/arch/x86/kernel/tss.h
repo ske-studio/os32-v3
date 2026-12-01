@@ -62,6 +62,14 @@ u32  tss_get_esp0(void);
 
 /* I/O 許可ビットマップ。bit=0 で素通し、bit=1 で #GP。
  * 既定は全ポート拒否 (tss_init 直後の状態)。 */
+/* The TSS descriptor ends at sizeof(kernel_tss) - 1. An I/O map
+ * starting beyond that limit denies every user port without changing it. */
+static inline void tss_iomap_select(int enabled)
+{
+    kernel_tss.iomap_base = enabled ? __builtin_offsetof(struct tss_entry, iomap)
+                                    : sizeof(kernel_tss);
+}
+
 void tss_iomap_allow(u16 port);
 void tss_iomap_deny(u16 port);
 void tss_iomap_deny_all(void);

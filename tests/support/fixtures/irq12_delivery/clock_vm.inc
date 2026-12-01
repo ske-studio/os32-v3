@@ -1,6 +1,17 @@
 extern const u8 clock_start[], clock_busy[], clock_poll[], clock_poll_resume[], clock_isr[];
-extern int clock_boot(unsigned rate);
-static int clock_mode, clock_polling, clock_irets;
+extern const u8 clock_wait_mask[], clock_unmasked[], clock_pitch_write[];
+extern int clock_boot(unsigned rate, int kernel);
+static int clock_mode, clock_polling, clock_irets, compare_trace;
+static u32 bus_trace[200000], trace_count, reference_count;
+
+static void record_bus(u32 event)
+{
+    if (fault_location) return;
+    require(trace_count < sizeof bus_trace / sizeof *bus_trace, "guest trace capacity");
+    if (compare_trace) require(bus_trace[trace_count] == event, "guest IN and IRQ order");
+    else bus_trace[trace_count] = event;
+    ++trace_count;
+}
 int clock_demand;
 extern unsigned clock_samples;
 static unsigned irq_sample;
@@ -44,10 +55,14 @@ static void clock_vm_enter(const struct v86_context *c)
             /* Old B deadline in 1/104 us, normalized to 44.1 kHz. */
             unsigned expected = ((clock_irets + 1ull) * (256 - 210) * 30000 * 441 +
                                  1039999) / 1040000;
-            require(clock_samples == expected, "Ys Timer B deadline");
+            if (clock_polling != 2) require(clock_samples == expected, "Ys Timer B deadline");
+            record_bus(0x80000000 | clock_samples);
             irq_sample = clock_samples;
         }
-        if (!(f[V86F_EBX] & 255) && (pc == clock_busy || pc == clock_poll_resume)) {
+        if (pc == clock_pitch_write) record_bus(0x40000000 | clock_samples);
+        /* Wait for the first Timer B period with IRQ12 masked and IF set. */
+        if ((pc == clock_wait_mask && clock_samples < (46 * 30000ull * 441 + 1039999) / 1040000) ||
+            (!(f[V86F_EBX] & 255) && (pc == clock_busy || pc == clock_poll_resume))) {
             clock_demand = 1;
             u32 irq[V86I_GS+1];
             for (unsigned i = 0; i < V86I_EIP; ++i) irq[i] = f[i];
@@ -66,6 +81,14 @@ static void clock_vm_enter(const struct v86_context *c)
         unsigned len = 1;
         int equal;
         switch (*pc) {
+        case 0xfa: f[V86F_EFLAGS] &= ~EFLAGS_IF; break;
+        case 0xfb: f[V86F_EFLAGS] |= EFLAGS_IF; break;
+        case 0x80:
+            require(pc[1] == 0xff, "CMP BH");
+            equal = ((f[V86F_EBX] >> 8) & 255) == pc[2];
+            f[V86F_EFLAGS] = (f[V86F_EFLAGS] & ~0x40u) | (equal << 6);
+            len = 3;
+            break;
         case 0xba: f[V86F_EDX] = pc[1] | (pc[2] << 8); len = 3; break;
         case 0xb0: f[V86F_EAX] = pc[1]; len = 2; break;
         case 0xb3: f[V86F_EBX] = (f[V86F_EBX] & ~255u) | pc[1]; len = 2; break;
@@ -76,6 +99,12 @@ static void clock_vm_enter(const struct v86_context *c)
             f[V86F_EFLAGS] = (f[V86F_EFLAGS] & ~0x40u) | (equal << 6);
             len = 2;
             break;
+        case 0x0f:
+            require(pc[1] != 0x0b, "ISR status, pitch or ack"); /* Guest UD2. */
+            require(pc[1] == 0x85, "near JNE");
+            if (!(f[V86F_EFLAGS] & 0x40)) f[V86F_EIP] += (short)(pc[2] | pc[3] << 8);
+            len = 4;
+            break;
         case 0x74: case 0x75:
             if (!!(f[V86F_EFLAGS] & 0x40) == (*pc == 0x74))
                 f[V86F_EIP] += (signed char)pc[1];
@@ -85,7 +114,7 @@ static void clock_vm_enter(const struct v86_context *c)
             const u16 *sp = (const u16 *)((f[V86F_SS] << 4) + f[V86F_ESP]);
             require(!(v86_pic_state(0) >> 16) && !(v86_pic_state(1) >> 16), "both guest EOI");
             const u8 *resume = (const u8 *)(((u32)sp[1] << 4) + sp[0]);
-            require(resume == (clock_polling ? clock_poll_resume : clock_busy), "IRET address");
+            require(resume == (clock_polling == 2 && !clock_irets ? clock_unmasked : clock_polling ? clock_poll_resume : clock_busy), "IRET address");
             f[V86F_EIP] = sp[0]; f[V86F_CS] = sp[1]; f[V86F_EFLAGS] = EFLAGS_VM | sp[2];
             f[V86F_ESP] += 6;
             require(clock_samples == irq_sample, "Ys ISR sample position");
@@ -105,11 +134,16 @@ static void clock_vm_enter(const struct v86_context *c)
                         "Ys wall clock rate");
                 require(clock_underruns == start_underruns, "Ys steady PCM underrun");
             }
-            if (clock_irets < END_IRQ) f[V86F_EBX] &= ~255u;
+            if (clock_irets < (clock_polling == 2 ? 2 : END_IRQ) && resume != clock_unmasked) f[V86F_EBX] &= ~255u;
             continue;
         }
-        case 0xec: case 0xee: case 0xe6: case 0xf4:
+        case 0xe4: case 0xec: case 0xee: case 0xe6: case 0xf4:
             if (v86_gp_handler(f)) return;
+            if (*pc == 0xe4) {
+                require((u8)f[V86F_EAX] == 16, "masked Timer B held in IRR");
+                record_bus((pc[1] << 8) | (u8)f[V86F_EAX]);
+            }
+            if (*pc == 0xec) record_bus(((f[V86F_EDX] & 65535) << 8) | (u8)f[V86F_EAX]);
             continue;
         default: require(0, "ISR status, pitch or ack"); return;
         }

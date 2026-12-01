@@ -88,8 +88,9 @@ def verify_selection():
               and {("ring3_instructions", "pc98"), ("c_dialect", "pc98"),
                    ("link_layers", "pc98")} <= entries, f"shared program inputs: {path}")
     result, entries = plan("sys/platform/powermac/apm.c")
-    check(result["pc98"] == "none" and result["powerpc"] == list(PPC)
-          and ("ppc_boot", "core") in entries and all(c != "pc98" for _, c in entries), "PowerPC scope")
+    check(result["pc98"] == "distribution" and result["powerpc"] == list(PPC)
+          and {("ppc_boot", "core"), ("ppc_install_media", "powermac"),
+               ("x86_media_build", "pc98")} <= entries, "PowerPC distribution scope")
     result, entries = plan("sys/arch/x86/kernel/gdt.c")
     check(result["pc98"] == "distribution" and result["powerpc"] == []
           and ("include_layers", "pc98") in entries and ("ring3_instructions", "pc98") not in entries,

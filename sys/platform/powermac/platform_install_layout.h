@@ -26,6 +26,8 @@ typedef struct {
     u32 table_writes;      /* Changed sectors among DDR and OS32 map entries 1..3. */
 } HdprepPlan;
 
+#define PLATFORM_INSTALL_CD_DIR "PPC"
+#define PLATFORM_INSTALL_MISSING_MEDIA "Installation media not found. Use cdinst to install from the CD.\n"
 #define PLATFORM_BOOT_COUNT 2
 #define PLATFORM_INSTALL_DICTIONARY "/cd0/FEP.DB"
 #define PLATFORM_INSTALL_ROOT_FILE "/sys/unicode.bin"

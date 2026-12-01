@@ -14,7 +14,7 @@ def verify(config):
     absent = {name for name in expected if not name.startswith("build/out/") and (name not in inventory.paths or not Path(name).is_file())}
     if absent:
         raise Failure("\n".join(f"{config} {name} missing input" for name in sorted(absent)))
-    objects, _ = recipes(config, ("all", "iso"))
+    objects, _ = recipes(config, ("all", "private-iso" if config in PPC else "pc98-dev-iso"))
     cache = sqlite_directory(config, Path.cwd())
     actual = {source_key(source, cache) for source, _ in objects.values()}
     errors = [f"{config} {name} missing from compilation" for name in expected - actual]

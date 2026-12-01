@@ -54,9 +54,19 @@ packages: programs boot $(BUILD_OUT)/vmkernel.lz4 $(KERNEL_PAIRED_MODULES) unico
 
 # Use the build comparison epoch when the caller supplies none.
 INSTALL_ISO_EPOCH = $(or $(SOURCE_DATE_EPOCH),946684800)
-iso: packages
+pc98-dev-iso: packages
 	@mkdir -p images
-	SOURCE_DATE_EPOCH=$(INSTALL_ISO_EPOCH) xorriso -as mkisofs --set_all_file_dates "=$(INSTALL_ISO_EPOCH)" -o images/os32_install.iso -V "OS32_INSTALL" -input-charset utf-8 -R packages/
+	SOURCE_DATE_EPOCH=$(INSTALL_ISO_EPOCH) xorriso -as mkisofs --set_all_file_dates "=$(INSTALL_ISO_EPOCH)" -o images/os32_install_pc98dev.iso -V OS32_INSTALL -input-charset utf-8 -R -graft-points PC98=packages/
+
+INSTALL_PPC_INPUTS := $(abspath build/out/install-inputs)
+.PHONY: pc98-dev-iso dist-iso install-ppc-inputs
+iso: dist-iso
+install-ppc-inputs: packages
+	+$(MEDIA_MAKE) ARCH=ppc PLATFORM=powermac IMAGE=powermac INSTALL_INPUTS_DIR="$(INSTALL_PPC_INPUTS)" install-inputs
+
+dist-iso: install-ppc-inputs
+	@mkdir -p images
+	SOURCE_DATE_EPOCH=$(INSTALL_ISO_EPOCH) python3 -B tools/ppc/boot_media.py unified images/os32_install.iso packages "$(INSTALL_PPC_INPUTS)"
 
 # イメージクリーン
 clean-images:

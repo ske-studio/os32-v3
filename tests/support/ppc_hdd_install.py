@@ -96,12 +96,12 @@ def install(cpu, machine, directory, drive, iso, *, existing=False, erase=False,
             store.dispatch = track
             op.wait(lambda: op.operator.ready, deadline, "missing FD READY")
             for line, label in [("ver", "ver"), ("mount /cd0 cd0 iso9660", "mount"),
-                                ("ls /cd0", "packages")]:
+                                ("ls /cd0/PPC", "packages")]:
                 rc, data = command(op, line, directory, label)
                 if rc or (label == "ver" and b"FD loader)" not in data):
                     raise Failure(f"FD {line}: {data!r}")
                 if label == "packages" and not {"BOOT.PKG", "MINIMAL.PKG"} <= set(data.decode().upper().split()):
-                    raise Failure("missing packages on /cd0")
+                    raise Failure("missing packages on /cd0/PPC")
             if operations != {SFS_T_BOPEN, SFS_T_BREAD}:
                 raise Failure("missing install alias block traffic")
             if "KBOOT FD resident=" not in (directory / "boot-serial.log").read_text(errors="replace"):

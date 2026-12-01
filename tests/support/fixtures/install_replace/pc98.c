@@ -20,11 +20,7 @@ static void capture(u8 attr, const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
-    char prefix[] = "[00]";
-    const char *digits = "0123456789abcdef";
-    prefix[1] = digits[attr >> 4];
-    prefix[2] = digits[attr & 15];
-    if (write(1, prefix, 4) != 4) abort();
+    print_attr(attr);
     print_args(fmt, ap);
     va_end(ap);
 }
@@ -40,6 +36,7 @@ static int identify(int unit, void *buf)
 }
 static int geom(int unit, HddGeom *g)
 {
+    if (!strcmp(scenario, "before-hdd")) abort();
     *g = (HddGeom){.ata_present=1, .ata_total=SECTORS, .addr_mode=HDPREP_AMODE_LBA28,
         .bios_queried=1, .bios_valid=1, .bios_cyl=640, .bios_heads=4,
         .bios_spt=16, .bios_seclen=512};
@@ -48,7 +45,7 @@ static int geom(int unit, HddGeom *g)
 }
 static int read_sector(int unit, u32 lba, void *buf)
 {
-    if (unit || lba >= SECTORS) abort();
+    if (!strcmp(scenario, "before-hdd") || unit || lba >= SECTORS) abort();
     if (!strcmp(scenario, "io")) return OS32_ERR_IO;
     memcpy(buf, image[lba], 512);
     return 0;
@@ -75,6 +72,10 @@ static int stat_file(const char *path, OS32_Stat *st)
     if (!from_cd && (!strcmp(scenario, "absent") || !strcmp(scenario, "identify"))) abort();
     if (!strcmp(scenario, "media")) return -1;
     if (!strncmp(path, "/cd0/", 5)) {
+        if (host_is_directory(path+1)) {
+            *st = (OS32_Stat){.st_mode=OS_S_IFDIR};
+            return 0;
+        }
         int size = file_size(path+1);
         if (size < 0) return -1;
         *st = (OS32_Stat){.st_mode=OS_S_IFREG, .st_size=size};
@@ -100,6 +101,8 @@ static int open_file(const char *path, int mode)
         package = open_file_host(path+1, HOST_RDONLY);
         return package >= 0 ? 3 : -1;
     }
+    if (mode != KAPI_O_RDONLY && !strcmp(path, "/hd0/data/tail.bin"))
+        return open_file_host("tail.bin", HOST_OUTPUT);
     if (mode == KAPI_O_RDONLY) { source_read = 0; return 1; }
     writing_shell = !strcmp(path, "/hd0/sys/shell.bin");
     return 2;
@@ -115,29 +118,39 @@ static int read_file(int fd, void *buf, u32 n)
 }
 static int write_file(int fd, const void *buf, u32 n)
 {
+    if (fd > 3) return write(fd, buf, n);
     if (fd != 2) abort();
     if (writing_shell) shell_copied = 1;
     return n;
 }
-static int mount_disk(const char *path, const char *dev, const char *fs) { if (!strcmp(path, "/hd0")) mounted = 1; return 0; }
+static int mount_disk(const char *path, const char *dev, const char *fs)
+{
+    if (!strcmp(path, "/hd0")) {
+        mounted = 1;
+        return 0;
+    }
+    if (strcmp(path, "/cd0") || strcmp(dev, "cd0") || strcmp(fs, "iso9660")) abort();
+    return !strcmp(scenario, "existing") ? -1 : 0;
+}
 static const char *devname(const char *path) { return !strcmp(path, "/") ? "fd0" : "hd0"; }
 static int mount_count(int unit) { return mounted; }
 static int is_mounted(const char *path) { return mounted; }
 static int mkdir_ok(const char *path) { return 0; }
 static int sync_ok(void) { return 0; }
 static void init(void) {}
-static void close_file(int fd) { if (fd == 3) close(package); }
+static void close_file(int fd) { if (fd == 3) close(package); else if (fd > 3) close(fd); }
 static int seek_file(int fd, int pos, int whence) { return lseek(package, pos, whence); }
 
 int main(int argc, char **argv)
 {
-    if (argc < 3 || argc > 4) return 2;
+    if (argc < 3 || argc > 5) return 2;
     scenario = argv[1];
     keys = !strcmp(scenario, "cancel") ? "n" :
            !strcmp(scenario, "erase") ? "y\nno\n" : "y\nERASE\n";
-    from_cd = argc == 4;
+    from_cd = argc >= 4;
     if (from_cd) keys = !strcmp(scenario, "cancel") ? "1\nn" :
                         !strcmp(scenario, "erase") ? "1\ny\nno\n" : "1\ny\nERASE\n";
+    if (argc == 5) keys = argv[4];
     image[0][510] = 0x55;
     image[0][511] = 0xaa;
     KernelAPI api = {.version=KAPI_VERSION, .sys_lseek=seek_file, .kprintf=capture, .kbd_trygetchar=key, .mem_alloc=allocate,
@@ -147,7 +160,7 @@ int main(int argc, char **argv)
         .sys_read=read_file, .sys_write=write_file, .sys_close=close_file, .sys_mount=mount_disk,
         .vfs_devname=devname, .dev_mount_count=mount_count, .sys_is_mounted=is_mounted,
         .sys_mkdir=mkdir_ok, .vfs_sync=sync_ok};
-    int rc = argc == 4 ? cdinst(0, NULL, &api) : install(0, NULL, &api);
+    int rc = from_cd ? cdinst(0, NULL, &api) : install(0, NULL, &api);
     int out = open_file_host(argv[2], HOST_OUTPUT);
     if (out < 0 || write(out, image, sizeof(image)) != sizeof(image) || close(out)) abort();
     return rc;

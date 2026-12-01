@@ -475,3 +475,10 @@ static inline void kernel_shell_loop(void)
     };
     shell_loop_run(&ops);
 }
+
+/* The resident Rust OPNA panic handler cannot return to its caller. */
+__attribute__((noreturn)) void synth_panic(void)
+{
+    kprintf(KLOG_ATTR, "[OPNA] kernel synthesizer panic\n");
+    for (;;) _stop();
+}

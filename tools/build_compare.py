@@ -101,6 +101,8 @@ def artifacts(root, all_products=False):
     paths.update(Path('build/out') / name for name in (
         'kernel.bin', 'kernel.elf', 'vmkernel.lz4', 'kdebug.bin',
         'r1/kernel.bin', 'r1/kernel.elf', 'r1/vmkernel.lz4', 'r1/kdebug.bin'))
+    if all_products:
+        paths.add(Path("images/os32_install_pc98dev.iso"))
     return paths
 
 

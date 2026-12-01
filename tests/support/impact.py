@@ -12,12 +12,19 @@ def media_inputs(inventory):
     import yaml
     from tools.deploy_manifests import CORE_MANIFEST_RELPATHS
 
-    inputs = ["docs/design/hwdev/hwdev_imports.md"]
+    inputs = ["docs/design/hwdev/hwdev_imports.md", "assets/ppc-fd-system.cfg",
+              "assets/ipadic/*", "assets/joyo_kanji.txt", "lib/mucom88/*", "LICENSES/mucom88/*"]
     for path in CORE_MANIFEST_RELPATHS:
         data = (git(inventory.root, "show", f"{inventory.revision}:{path}") if inventory.revision
                 else (inventory.root / path).read_bytes())
         entries = yaml.safe_load(data)["filesystem"]["files"]
         inputs.extend(entry["host"] for entry in entries if not entry.get("host_only"))
+    import json
+    for path in ("build/ppc-fd-root.json", "build/ppc-ram-root.json"):
+        data = (git(inventory.root, "show", f"{inventory.revision}:{path}") if inventory.revision
+                else (inventory.root / path).read_bytes())
+        inputs.extend(json.loads(data).values())
+        inputs.append(path)
     return inputs
 
 
@@ -125,11 +132,15 @@ def impact(rows, paths, inventory, force=False):
     skipped = {}
     images = set(PPC) if full or "ppc" in cpu_bundles else set(ppc_configs)
     needs_distribution = full or "pc98" in declared_configs or "x86" in cpu_bundles or "userland" in kinds
-    pc98 = "distribution" if needs_distribution else "none"
+    ppc_install = "powermac" in ppc_configs or "ppc" in cpu_bundles or any(
+        fnmatchcase(path, pattern) for path in paths for pattern in product_inputs)
+    pc98 = "distribution" if needs_distribution or ppc_install else "none"
     for row in rows:
         name = row["id"]
         for bundle, configs in row["arch"].items():
             selected = full or (name, bundle) in direct_pairs
+            if ppc_install and (name == "ppc_install_media" or bundle == "x86" and name == "x86_media_build"):
+                selected = True
             if bundle in cpu_bundles and name != "ring3_instructions":
                 selected = True
             if "userland" in kinds and bundle == "x86" and name in userland_checks:

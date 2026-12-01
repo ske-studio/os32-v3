@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.infra.ppc_fd_media import FD, extract, measure, segments
@@ -18,7 +19,6 @@ from mkpkg import read_pkg
 
 def build(config):
     make(*PPC_MAKE, f"IMAGE={config}", "fd-media")
-    make(*PPC_MAKE, f"IMAGE={config}", "install-fixture")
 
 
 def files(image):
@@ -42,22 +42,38 @@ def verify(config):
     product = ppc_output(config)
     fixture = product / "netcd/install.iso"
     fixture.unlink(missing_ok=True)
-    make(*PPC_MAKE, f"IMAGE={config}", "install-fixture")
+    physical = product.with_name(product.name + "-physical")
+    (physical / "physical-root.json").unlink(missing_ok=True)
+    diagnostic = Path("assets/ppc-fd-system.cfg")
+    with patch.dict(os.environ, PPC_SYSTEM_CFG=str(diagnostic)):
+        make(*PPC_MAKE, f"IMAGE={config}", "install-fixture")
+    inputs = Path("build/out/install-inputs")
+    originals = [physical / "LOADER.ELF", physical / "PPCKERN.ELF",
+                 product / "hdd/BOOT.PKG", product / "hdd/MINIMAL.PKG"]
+    if {p.name for p in inputs.iterdir()} != {p.name for p in originals}:
+        raise Failure("incorrect install-inputs inventory")
+    for original in originals:
+        if (inputs / original.name).read_bytes() != original.read_bytes():
+            raise Failure(f"install-inputs differs at {original.name}")
+    cross = Path(os.getenv("PPC_CROSS_DIR", "/home/hight/opt/cross-ppc"))
+    if not measure(physical / "PPCKERN.ELF", cross / "bin/powerpc-elf-nm")["frame"]:
+        raise Failure("missing physical rescue root")
+    expected_files = files(FD / "root.iso").keys() - {"/etc/netcd.cfg"}
+    if files(physical / "root.iso").keys() != expected_files:
+        raise Failure("incorrect physical rescue root inventory")
     link = SfsLink(product, iso=fixture)
     disc = link.adapter.image.images["install"]
     link.fs.close()
     members = files(disc)
     for name in ("BOOT.PKG", "MINIMAL.PKG"):
-        if "/" + name.lower() not in members:
+        if "/ppc/" + name.lower() not in members:
             raise Failure(f"install alias missing {name}")
     hdd = product / "hdd"
     root = product / "root.iso"
-    for path in [root, product / "PPCKERN.ELF", *(hdd / name for name in
-                 ("BOOT.HFS", "PLAN.BIN", "PRODUCT.ELF", "LOADER.ELF", "FEP.DB", "BOOT.PKG", "MINIMAL.PKG"))]:
-        data = extract(disc, path.name.upper())
-        if digest(data) != digest(path.read_bytes()):
+    for path in originals:
+        data = extract(disc, "PPC/" + path.name)
+        if data != path.read_bytes():
             raise Failure(f"install alias differs at {path.name}")
-        print(path.name, len(data), digest(data))
     kernel_id = build_id((product / "PPCKERN.ELF").read_bytes())
     if not kernel_id or build_id((hdd / "PRODUCT.ELF").read_bytes()) != kernel_id:
         raise Failure("product build ID mismatch")
@@ -68,9 +84,17 @@ def verify(config):
             "/boot/boot.hfs": digest((hdd / "BOOT.HFS").read_bytes())}
     for name, inventory in [("BOOT", boot), ("MINIMAL", expected)]:
         header, entries = read_pkg(hdd / (name + ".PKG"))
+        if name == "MINIMAL" and any(path == "/etc/system.cfg" and body == diagnostic.read_bytes()
+                                     for path, _, body in entries):
+            raise Failure("diagnostic system.cfg in public MINIMAL.PKG")
         hashes = [(path, digest(body)) for path, _, body in entries if body is not None]
         if header["flags"] or len(hashes) != len(inventory) or dict(hashes) != inventory:
             raise Failure(f"{name}.PKG inventory mismatch")
+
+    from tests.support.ppc_hdd_install import hfs_root_files
+    product_fork = hfs_root_files((hdd / "BOOT.HFS").read_bytes()).get(b"PRODUCT.ELF")
+    if not product_fork or product_fork[1] != (hdd / "PRODUCT.ELF").read_bytes():
+        raise Failure("installed HFS PRODUCT.ELF mismatch")
 
     rescue = FD / "root.iso"
     manifest = json.loads((FD / "root-manifest.json").read_text())

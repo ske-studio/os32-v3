@@ -605,7 +605,10 @@ HostDrv デプロイ先 (`HOSTDRV_DIR`, 既定 `C:\os32`) への差分同期。s
 
 #### `tools/mkpkg.py` と CD のパッケージ
 
-CD インストール媒体 (`images/os32_install.iso`) の `.PKG` を作る。`make packages`
+PC-98 の `make all` は `images/os32_install_pc98dev.iso` を生成する。NP21/W を停止し、同じビルドの起動 FD とこの開発盤をその名前で配備し、INI の FD・CD に指定して起動する。
+両機種を収録する公開盤は `make dist-iso` で `images/os32_install.iso` に生成する。
+
+CD インストール媒体の `.PKG` を作る。`make packages`
 (`make iso` / `make all` から) が次を呼ぶ:
 
 ```bash
@@ -851,7 +854,7 @@ Ubuntu (WSL2 では Ubuntu 側のシェル) で OS32 のリポジトリのルー
 
 | 用途 | 道具と CI の用意 |
 |---|---|
-| 本体ビルドとホスト試験 | [build-setup](../.github/actions/build-setup/action.yml)。NASM、ISO 作成の genisoimage、ext2 の作成・検査の e2fsprogs、32 ビット試験の qemu-user を含む。 |
+| 本体ビルドとホスト試験 | [build-setup](../.github/actions/build-setup/action.yml)。NASM、ISO 作成の genisoimage、ext2 の作成・検査の e2fsprogs、32 ビット試験の qemu-user を含む。公開のインストール盤 (両機種の統一盤 `make dist-iso`、docs/decisions/INSTALL_CD_LAYOUT_DESIGN.md) を手元で作る時は、これに加えて HFS の hfsutils (hmount 等)・再現性の libfaketime・xorriso と、PowerPC のクロスの道具が要る。PC-98 だけの `make all` は開発盤 images/os32_install_pc98dev.iso を作り、これらは要らない。 |
 | PowerPC クロスの構築 | [ppc-setup](../.github/actions/ppc-setup/action.yml) の構築依存を入れる。 |
 | 登録検査 | [検査用 workflow](../.github/workflows/restructure-check-bundle.yml)が構成ごとの依存を導入する。 |
 

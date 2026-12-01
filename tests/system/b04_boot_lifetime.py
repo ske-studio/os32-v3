@@ -137,7 +137,7 @@ def collect_records(text):
 def observe(config, case):
     image = "powermac" if config == "powermac" else "kboot-link-sh"
     with instrument(case):
-        make(*PPC_MAKE, f"IMAGE={image}", "all", "iso")
+        make(*PPC_MAKE, f"IMAGE={image}", "all", "private-iso")
     directory = Path("evidence") / config / case
     devices = ["-nic", "none", "-usb", "-device", "usb-kbd"]
     if case != "device":

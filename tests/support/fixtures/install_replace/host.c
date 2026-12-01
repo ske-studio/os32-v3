@@ -22,6 +22,14 @@ int close(int fd) { return syscall3(6, fd, 0, 0); }
 int lseek(int fd, int pos, int whence) { return syscall3(19, fd, pos, whence); }
 int mkdir_host(const char *path) { return syscall3(39, (long)path, 0700, 0); }
 
+int host_is_directory(const char *path)
+{
+    int fd = open_file_host(path, HOST_DIRECTORY);
+    if (fd < 0) return 0;
+    close(fd);
+    return 1;
+}
+
 int file_size(const char *path)
 {
     int fd = open_file_host(path, HOST_RDONLY);
@@ -57,6 +65,15 @@ static void output(const char *s, u32 n)
         s += count;
         n -= count;
     }
+}
+
+void print_attr(u8 attr)
+{
+    char prefix[] = "[00]";
+    const char *digits = "0123456789abcdef";
+    prefix[1] = digits[attr >> 4];
+    prefix[2] = digits[attr & 15];
+    if (write(1, prefix, 4) != 4) abort();
 }
 
 /* Only the conversions used by the installer transcripts. */

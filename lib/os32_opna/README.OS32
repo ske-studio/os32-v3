@@ -53,3 +53,7 @@ fmgen_types.h、fmgen_headers.h、fmgen_misc.h、fmgen_file.h も無改変で添
 SSG の 4 倍刻み、リズムと ADPCM の混合および整数表の格納を変更した。
 tests/support/fixtures/sndl_frames/reference/ は OS32 の 216dae8f0 の
 逐次実装を保存した試験用の写し。由来と配布条件は上記に従う。
+
+PC-98 のカーネルには同じ整数移植を静的再配置でリンクする。MINIMAL
+パッケージは原名で、起動 FD は FAT の 8.3 名で本文と原文を収録する。
+FD からのインストール時は /sys/licenses/fmgen/ に原名で写す。
