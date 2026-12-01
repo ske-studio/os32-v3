@@ -3542,7 +3542,7 @@ needs = []
 expect = "MBR 付きと後方データのみの両 HDD の ERASE 導入。LBA 0 の DDR 全体と、 RESET 後に HDD 単独の製品と /etc/motd を照合"
 limits = "mac99 7450。740 秒は見込み、PM が測る"
 gates = ["push", "main"]
-mutations = [{ id = "replace_keeps_foreign_ddr", config = "powermac", when = "after_build", replace = "sys/platform/powermac/install_apm.h", old = "pm_put_word(s+4, capacity);", new = "pm_put_word(s+4, capacity); s[510] = 0x55; s[511] = 0xaa;", fail = "hdprep: INCOMPLETE: APM readback" }]
+mutations = [{ id = "replace_keeps_foreign_ddr", config = "powermac", when = "after_build", replace = "sys/platform/powermac/install_apm.h", old = "pm_put_word(s+4, capacity);", new = "pm_put_word(s+4, capacity); s[510] = 0x55; s[511] = 0xaa;", fail = "invalid installed DDR at LBA 0" }]
 
 [[check]]
 id = "ppc_hdd_install_failure"
