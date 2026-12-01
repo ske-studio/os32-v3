@@ -17,6 +17,8 @@ int snd2_stream_pause(u32 stream);
 int snd2_stream_pos(u32 stream, SND2_Pos *o);
 int snd2_stream_wait(u32 stream, u32 frame, u32 timeout_ms);
 int snd2_stream_volume(u32 stream, u32 left, u32 right);
+/* Internal synchronous close. A STOP ends DRAIN and teardown clears *owned. */
+int snd2_stream_close_interruptible(u32 stream, u32 how, const volatile int *stop, int *owned);
 int snd2_stream_close(u32 stream, u32 how);
 int in2_excl_wm_state(IN2_WmState *out);
 int av_focus_is_wm(void);

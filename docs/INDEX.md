@@ -237,6 +237,7 @@ OS の肥大化したコードを削る段 (表を詰める・カーネル常駐
 | [decisions/sound/SNDL_LOAD_DESIGN.md](decisions/sound/SNDL_LOAD_DESIGN.md) | アプリの音要求、共有像の初回読み込みと世代互換。 |
 | [decisions/sound/SYNTH_OPNA_DESIGN.md](decisions/sound/SYNTH_OPNA_DESIGN.md) | PCM の合成器 (ソフト OPNA、fmgen の移植) の確定設計。 |
 | [decisions/sound/MUCOM88_PORT_DESIGN.md](decisions/sound/MUCOM88_PORT_DESIGN.md) | MUCOM88 (MML のコンパイラとドライバ) の Rust への移植の確定設計 (CC BY-NC-SA、fmgen と同じ扱い)。 |
+| [インストール CD の配置とファイル名を両機種で揃える](decisions/INSTALL_CD_LAYOUT_DESIGN.md) | 1 枚の CD に PC98/・PPC/、PowerMac は CD の LOADER.ELF から起動して同じ CD から cdinst、旧い配置は断る (U49 の追記)。 |
 | [PowerMac の HW_OP 後端](decisions/ppc/PPC_HWOP_BACKEND_DESIGN.md) | PCI 構成取引、物理窓、実行中止と段別の受入。 |
 | [PowerMac 製品構成のリンク境界](decisions/ppc/PPC_PRODUCT_LINK_LAYERS_DESIGN.md) | include・最終リンク・弱シンボルの契約と製品変異。 |
 | [decisions/ppc/ARCH_BRINGUP_ORDER.md](decisions/ppc/ARCH_BRINGUP_ORDER.md) | 新アーキテクチャの起動から USER sh までの順と開発用 CLI の扱い。 |

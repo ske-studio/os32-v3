@@ -4,8 +4,76 @@ extern crate std;
 use std::io::Write;
 
 fn main() {
+    exercise_fm_wave();
+    exercise_psg();
     for (cap, stride) in [(1, 1), (2, 2), (255, 1), (256, 2)] {
         exercise(cap, stride);
+    }
+}
+
+// Sweep every sine phase at both edges of the audible log table. Negative
+// SSG-EG levels can become audible after the sine and AM offsets are added.
+fn exercise_fm_wave() {
+    let mut op: state::Operator = unsafe { core::mem::zeroed() };
+    let clock = operator::Clock::new(0);
+    op.eg_count = 1;
+    op.sensitivity = 0x30;
+    op.amplitude_modulation = 1;
+    let mut out = std::io::BufWriter::new(std::io::stdout());
+    for level in [-9000, -5296, -4280, -4272, -8, 0, 8, 6648, 6656, 6664, 8184] {
+        op.eg_out = level;
+        #[cfg(candidate)]
+        { op.wave_level = level.max(-8192) as u32; }
+        for lfo in [None, Some(operator::Lfo { pm: 0, am: 255 })] {
+            for angle in 0..1024 {
+                let sample = op.calc(angle * 2, clock, lfo);
+                out.write_all(&sample.to_le_bytes()).unwrap();
+            }
+        }
+    }
+}
+
+// Compare unclipped stereo samples and the phases carried into the next call
+// on the scalar reference and the interval renderer.
+fn exercise_psg() {
+    let mut psg: state::Psg = unsafe { core::mem::zeroed() };
+    psg.init(0);
+    let mut out = std::io::BufWriter::new(std::io::stdout());
+    psg.noise_count = u32::MAX - 12345;
+    psg.set_reg(0, 73, 0);
+    let mut silent = [12345; 512];
+    for (mixer, frames) in [(0x38, 256), (0x18, 255)] {
+        psg.set_reg(7, mixer, 0);
+        psg.mix(&mut silent[..2 * frames]);
+        assert!(silent.iter().all(|&sample| sample == 12345));
+        for phase in psg.tone_count.into_iter().chain([psg.noise_count, psg.envelope_count]) {
+            out.write_all(&phase.to_le_bytes()).unwrap();
+        }
+    }
+    for prescaler in 0..3 {
+        for shape in 0..16 {
+            let noise = if shape & 1 == 0 { 31 } else { 0 };
+            let env = if shape & 2 == 0 { 111 } else { 1 };
+            for (reg, value) in [
+                (0, 37), (2, 51), (4, 123), (6, noise), (11, env),
+                (13, shape), (8, 16), (9, 12), (10, 16),
+            ] {
+                psg.set_reg(reg, value, prescaler);
+            }
+            for mixer in [0x38, 0x07, 0x00, 0x15] {
+                psg.set_reg(7, mixer, prescaler);
+                for frames in [1, 7, 8, 9, 37, 256] {
+                    let mut pcm = [12345; 512];
+                    psg.mix(&mut pcm[..2 * frames]);
+                    for v in &pcm[..2 * frames] {
+                        out.write_all(&v.to_le_bytes()).unwrap();
+                    }
+                    for v in psg.tone_count.into_iter().chain([psg.noise_count, psg.envelope_count]) {
+                        out.write_all(&v.to_le_bytes()).unwrap();
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -52,7 +52,18 @@ $(KB_OUT)/LOADER.ELF: $(HD_DIR)/LOADER.ELF build/ppc-install-boot.mk
 
 # The Host Agent serves this product image under the install alias.
 .PHONY: install-fixture
-install-fixture: $(KB_OUT)/netcd/install.iso
-$(KB_OUT)/netcd/install.iso: $(BOOT_ISO) build/ppc-install-boot.mk
-	@mkdir -p $(@D)
-	ln -sf ../boot.iso $@
+install-fixture: iso
+	@mkdir -p "$(KB_OUT)/netcd"
+	ln -sf "$(PUBLIC_INSTALL_ISO)" "$(KB_OUT)/netcd/install.iso"
+
+.PHONY: install-inputs install-product-packages
+install-product-packages: $(HD_PACKAGES)
+
+install-inputs: physical-install-elfs
+	@case "$(INSTALL_INPUTS_DIR)" in /*) ;; *) echo 'INSTALL_INPUTS_DIR must be absolute' >&2; exit 1;; esac
+	$(MAKE) IMAGE=powermac install-product-packages
+	mkdir -p "$(INSTALL_INPUTS_DIR)"
+	cp $(PPC_PHYSICAL_OUT)/LOADER.ELF "$(INSTALL_INPUTS_DIR)/LOADER.ELF"
+	cp $(PPC_PHYSICAL_OUT)/PPCKERN.ELF "$(INSTALL_INPUTS_DIR)/PPCKERN.ELF"
+	cp $(HD_DIR)/BOOT.PKG "$(INSTALL_INPUTS_DIR)/BOOT.PKG"
+	cp $(HD_DIR)/MINIMAL.PKG "$(INSTALL_INPUTS_DIR)/MINIMAL.PKG"

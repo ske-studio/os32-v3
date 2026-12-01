@@ -41,7 +41,7 @@ int main(int argc, char **argv, KernelAPI *api)
     meter = directory / "log.c"
     meter.write_text(code)
     make(*PPC_MAKE, f"IMAGE={config}", f"KB_MUT_SRC={src}", f"KB_MUT_FILE={meter}",
-         "PPC_INST_MUT_SRC=userland/system/cdinst.c", f"PPC_INST_MUT_FILE={app}", "all", "iso")
+         "PPC_INST_MUT_SRC=userland/system/cdinst.c", f"PPC_INST_MUT_FILE={app}", "all", "private-iso")
     return ppc_output(config) / "boot.iso"
 
 

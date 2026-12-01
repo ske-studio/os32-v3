@@ -1,6 +1,8 @@
 #define main v86_command_main
 #include "userland/cmds/v86.c"
 #undef main
+#include "sndl.h"
+#include "batch_client.inc"
 #define sndl_clock_render voice_render
 #include "userland/lib/snd/fmvoice.c"
 #undef sndl_clock_render
@@ -32,6 +34,8 @@ int sndl_clock_render(u32 h, u8 *pcm, u32 room, u32 *samples, u32 *frames)
 }
 extern int clock_demand;
 static FmVoice chip_voice;
+static u8 reference_pcm[4 * 1024 * 1024];
+static unsigned reference_frames, kernel_run;
 static unsigned output_rate, accepted, played, fraction;
 unsigned clock_underruns;
 void clock_millisecond(void)
@@ -59,9 +63,15 @@ int sndl_chip_open(const SNDL_ChipReq *req, u32 *handle, SNDL_ChipGot *got)
     return opna_init(chip_voice.state, sizeof chip_voice.state, chip_voice.ram, sizeof chip_voice.ram);
 }
 int sndl_clock_room(u32 h) { return clock_demand ? 1024 - (accepted - played) : 0; }
+extern int clock_partial_output(void);
 int sndl_pcm_submit(const unsigned char *pcm, u32 frames)
 {
     check(frames == 256 - accepted % 256, "complete PCM before submission");
+    if (clock_partial_output() && frames == 256) frames = 93;
+    check((accepted + frames) * 4 <= sizeof reference_pcm, "reference capacity");
+    if (kernel_run)
+        check(!memcmp(reference_pcm + accepted * 4, pcm, frames * 4), "kernel PCM bytes differ from batch client");
+    else memcpy(reference_pcm + accepted * 4, pcm, frames * 4);
     accepted += frames;
     return frames;
 }
@@ -87,7 +97,7 @@ void clock_measure_start(void)
 void clock_report(unsigned ms, unsigned samples, unsigned timers, unsigned underruns)
 {
     u32 pitch;
-    check(sndl_sync_read(1, 0, 0, &pitch) == 0 && pitch == 37, "OPNA pitch replay");
+    if (!kernel_run) check(sndl_sync_read(1, 0, 0, &pitch) == 0 && pitch == 37, "OPNA pitch replay");
     metric("io_exit=", io_exits - start_io);
     metric("batch_full=", full_exits - start_full);
     metric("output_Hz=", output_rate);
@@ -119,13 +129,98 @@ static int timed_run(u32 sid, const void *in, void *buffer)
     return rc;
 }
 
-int clock_boot(unsigned rate)
+extern int kernel_clock_boot(void), clock_abort_expected(void);
+extern int clock_device_failure;
+extern int clock_command_mode(void), clock_command_boot2(const char *, const char *);
+int clock_boot(unsigned rate, int kernel)
 {
-    static KernelAPI table = {.v86s_begin = v86s_begin, .v86s_run_batch = timed_run, .v86s_end = v86s_end};
+    static KernelAPI table = {.v86_boot2 = clock_command_boot2, .v86s_begin = v86s_begin, .v86s_run_batch = timed_run, .v86s_end = v86s_end};
     foreground_ns = io_exits = full_exits = 0;
     output_rate = rate;
     accepted = played = fraction = clock_samples = clock_underruns = 0;
     api = &table;
+    kernel_run = kernel;
     int reason;
-    return run_guest("clock.img", 0, &reason);
+    int rc;
+    if (!kernel) rc = run_guest("clock.img", 0, &reason);
+    else if (clock_command_mode()) rc = boot_sound("clock.img", "second.img");
+    else rc = kernel_clock_boot();
+    if (clock_device_failure) return rc;
+    if (clock_abort_expected()) check(!accepted, "STOP without PCM");
+    else if (kernel) check(accepted == reference_frames, "kernel PCM frame count");
+    else reference_frames = accepted;
+    return rc;
+}
+
+int snd2_dev_count(void) { return 1; }
+int kapi_snd2_dev_count(void) { return 1; }
+int snd2_dev_info(u32 index, SND2_DevInfo *out)
+{
+    if (index) return -1;
+    out->kind = SND2_KIND_PCM_OUT;
+    out->dev = 0;
+    return 0;
+}
+int snd2_caps(u32 dev, SND2_Caps *caps, u32 size) {
+    caps->fmt_count = 1;
+    caps->fmt[0] = (SND2_Fmt){output_rate, 16, 2, SND2_ENC_S16LE, 0};
+    return 0;
+}
+int clock_stream_live;
+extern int clock_close_stop(void), clock_is_mapped(void);
+extern void clock_foreground_fault(void), clock_check_level(void);
+int snd2_stream_open(const SND2_StreamDesc *desc, u32 *id)
+{
+    check(!clock_stream_live && !clock_is_mapped(), "open while suspended");
+    clock_check_level();
+    if (clock_device_failure == 1) return OS32_ERR_IO;
+    clock_stream_live = 1;
+    *id = 1;
+    return 0;
+}
+int snd2_stream_write(u32 id, const void *pcm, u32 bytes)
+{
+    if (clock_device_failure == 2) return OS32_ERR_BUSY;
+    if (clock_device_failure == 3) return 3;
+    return 4 * sndl_pcm_submit(pcm, bytes / 4);
+}
+int snd2_stream_start(u32 id) { return clock_device_failure == 4 ? OS32_ERR_IO : 0; }
+int snd2_stream_pos(u32 id, SND2_Pos *pos)
+{
+    *pos = (SND2_Pos){.cap = clock_demand ? 1024 : 0, .written = accepted, .played = played,
+                      .state = SND2_ST_RUN};
+    return 0;
+}
+int snd2_stream_close_interruptible(u32 id, u32 how, const volatile int *stop, int *owned)
+{
+    clock_close_stop();
+    clock_stream_live = 0;
+    *owned = 0;
+    if (clock_device_failure || clock_abort_expected()) {
+        check(how == SND2_CLOSE_ABORT, "guest STOP or device fault must abort");
+        return clock_device_failure == 2 ? OS32_ERR_IO : 0;
+    }
+    return sndl_frame_close(1, how);
+}
+int snd2_stream_close(u32 id, u32 how)
+{
+    check(clock_stream_live && !clock_is_mapped() && how == SND2_CLOSE_ABORT, "exception stream abort");
+    clock_stream_live = 0;
+    return 0;
+}
+int exec_sys_yield(void) { return 0; }
+struct kernel_fm;
+int __real_v86_sound_render(struct kernel_fm *, u8 *, u32, u32 *, u32 *);
+int __wrap_v86_sound_render(struct kernel_fm *fm, u8 *pcm, u32 room, u32 *samples, u32 *frames) {
+    clock_foreground_fault();
+    int edge = __real_v86_sound_render(fm, pcm, room, samples, frames);
+    clock_check_level();
+    clock_samples += *samples;
+    foreground_time(*samples * 14705u);
+    return edge;
+}
+int __real_v86_sound_supply(struct kernel_fm *);
+int __wrap_v86_sound_supply(struct kernel_fm *fm) {
+    foreground_time(796000);
+    return __real_v86_sound_supply(fm);
 }

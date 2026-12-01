@@ -111,19 +111,19 @@ filesystem:
       tags: [programs]
     - host: lib/os32_opna/README.OS32
       guest: /sys/licenses/fmgen/README.OS32
-      tags: [docs]
+      tags: [core]
     - host: lib/os32_opna/fmgen_readme.txt
       guest: /sys/licenses/fmgen/fmgen_readme.txt
-      tags: [docs]
+      tags: [core]
     - host: lib/os32_opna/fmgen_readme_kai.txt
       guest: /sys/licenses/fmgen/fmgen_readme_kai.txt
-      tags: [docs]
+      tags: [core]
     - host: lib/os32_opna/fmgen_readme_np2.txt
       guest: /sys/licenses/fmgen/fmgen_readme_np2.txt
-      tags: [docs]
+      tags: [core]
     - host: lib/os32_opna/fmgen_readme_np21w.txt
       guest: /sys/licenses/fmgen/fmgen_readme_np21w.txt
-      tags: [docs]
+      tags: [core]
     # --- システム管理プログラム → /sbin/ ---
     - host: userland/system/install.bin
       guest: /sbin/

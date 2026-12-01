@@ -234,7 +234,7 @@ static void kbd_deliver(u8 scancode)
         return;
     }
     if (scancode == KEY_STOP && input_key_pressed(KEY_CTRL) &&
-        !(kbd_gui_mode && kbd_stop_suppressed)) ring3_abort_request();
+        !(kbd_gui_mode && kbd_stop_suppressed) && !legacy_consume_stop()) ring3_abort_request();
 }
 
 /* ======================================================================== */

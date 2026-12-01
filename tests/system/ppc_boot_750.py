@@ -13,7 +13,7 @@ from tests.support.ppc_vm import guest
 
 def verify(config):
     out = Path(os.environ["OS32_VERIFY_OUT"])
-    make(*PPC_MAKE, *PPC[config][0], f"KB_OUT={out}", "all", "iso")
+    make(*PPC_MAKE, *PPC[config][0], f"KB_OUT={out}", "all", "private-iso")
     nm = Path(os.getenv("PPC_CROSS_DIR", "/home/hight/opt/cross-ppc")) / "bin/powerpc-elf-nm"
     symbols = subprocess.check_output([nm, out / "PPCKERN.ELF"], text=True)
     stop = re.search(r"^(\w+) \w ppc_stop_loop$", symbols, re.M)

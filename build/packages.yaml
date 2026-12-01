@@ -141,6 +141,21 @@ fd:
     - guest: /etc/filetypes
       fd: /etc/filetype
       reason: 8.3 に収まらない。install.bin は正規名で HDD へ写す。シェルの filer は /etc/filetypes が開けず、/etc が FD のルート (FAT) のマウントにあるときだけ /etc/filetype を読む (userland/shell/cmd_filer.c)
+    - guest: /sys/licenses/fmgen/README.OS32
+      fd: /sys/licenses/fmgen/os32.txt
+      reason: FAT の 8.3 名。install は fmgen の配布文書を正規名で HDD に写す
+    - guest: /sys/licenses/fmgen/fmgen_readme.txt
+      fd: /sys/licenses/fmgen/fmgen.txt
+      reason: FAT の 8.3 名。install は fmgen の配布文書を正規名で HDD に写す
+    - guest: /sys/licenses/fmgen/fmgen_readme_kai.txt
+      fd: /sys/licenses/fmgen/kai.txt
+      reason: FAT の 8.3 名。install は fmgen の配布文書を正規名で HDD に写す
+    - guest: /sys/licenses/fmgen/fmgen_readme_np2.txt
+      fd: /sys/licenses/fmgen/np2.txt
+      reason: FAT の 8.3 名。install は fmgen の配布文書を正規名で HDD に写す
+    - guest: /sys/licenses/fmgen/fmgen_readme_np21w.txt
+      fd: /sys/licenses/fmgen/np21w.txt
+      reason: FAT の 8.3 名。install は fmgen の配布文書を正規名で HDD に写す
   only:
     - fd: /LOADER.BIN
       host: "{loader}"

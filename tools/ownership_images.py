@@ -131,7 +131,7 @@ def observe(root, tracked, declared_only=False):
             # cross libc is an external leaf of the Make graph.
             cross = root / ".external-toolchain"
             flags += [f"CROSS_DIR={cross}", "-o", str(cross / "i386-elf/lib/libc.a")]
-        goals = ["all", "iso"] + (["kernel-r1"] if config == "pc98" else [])
+        goals = ["all", "pc98-dev-iso" if config == "pc98" else "private-iso"] + (["kernel-r1"] if config == "pc98" else [])
         sqlite_directory(config, root)
         proc = subprocess.run(["make", "-j1", "--trace", "-kBnp", *flags, *goals],
                               cwd=root, capture_output=True, text=True, errors="replace")

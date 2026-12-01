@@ -12,6 +12,7 @@ int legacy_lowmap_busy(void) { return 0; }
 void legacy_abort_begin(void) {}
 void legacy_end(void) {}
 void legacy_cleanup(void) {}
+int legacy_consume_stop(void) { return 0; }
 void legacy_request_exit(void) {}
 int legacy_trap(void *frame) { (void)frame; return 0; }
 int legacy_kbd_push(u8 scancode) { (void)scancode; return 0; }

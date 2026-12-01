@@ -103,7 +103,7 @@ def main(config, phase):
         # Mutations run in verify. Rebuild their ISO from the modified guest source.
         # Track shell.bin and its consumers in the same make dependency graph.
         make(*PPC_MAKE, f"IMAGE={config}", f"PPC_USER_OUT={ppc_output(config)}/user",
-             "all", "iso")
+             "all", "private-iso")
     iso = ppc_output(config) / "boot.iso"
     sha = os.environ.get("GITHUB_SHA") or subprocess.check_output(
         ["git", "rev-parse", "HEAD"], cwd=os.environ["OS32_CHECK_REPOSITORY"], text=True).strip()

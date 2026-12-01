@@ -35,6 +35,15 @@ endif
 # 環境変数を .env ファイルから読み込み (存在する場合)
 -include .env
 
+# Public media always uses the two product profiles. Keep the caller's
+# jobserver, toolchains and build identity when switching architecture.
+# Forward host tools, caches, build identity and license acceptance explicitly.
+# Product configuration comes exclusively from the arguments at the call site.
+MEDIA_ENV = PATH HOME TMPDIR USER LANG LC_ALL TZ CROSS_DIR PPC_CROSS_DIR \
+            SOURCE_DATE_EPOCH OS32_BUILD_COMMIT OS32_ACCEPT_IPA_LICENSE \
+            CCACHE_DIR CCACHE_TEMPDIR CARGO_HOME RUSTUP_HOME LIBFAKETIME
+MEDIA_MAKE = env -i $(foreach v,$(MEDIA_ENV),$(if $(filter-out undefined,$(origin $(v))),$(v)="$($(v))")) MAKEFLAGS='$(filter -j% --jobserver%,$(MAKEFLAGS))' $(MAKE)
+
 # === サブ Makefile のインクルード ===
 include build/config.mk
 ifeq ($(ARCH),x86)

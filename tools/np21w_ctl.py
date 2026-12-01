@@ -62,7 +62,7 @@ NP21/W がいまの CD-ROM 種別の最初のスロットを選ぶ。受理の�
   FDD1FILE〜FDD4FILE、SCSIHDD0〜SCSIHDD3 の空でない値と --fd の媒体。値は
   NP21/W (common/profile.c) と同じ規則で読む: 前後の空白を取り、両端が `"` なら
   1 組だけ外してもう一度空白を取る。節の中で同じキーが複数あれば**最初**が効く。
-  ini が読めなければ既定の os32.nhd / os32_install.iso / os32_boot.d88。
+  ini が読めなければ既定の os32.nhd / os32_install_pc98dev.iso / os32_boot.d88。
   ini にあるが存在しない媒体は警告して待たない (--fd の媒体が無ければ失敗)。
   区切りは `/` も `\\` に揃えてから絶対かどうかを見る (`C:/NP21/os32.nhd` は絶対)。
 
@@ -97,7 +97,7 @@ TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJ_DIR = os.path.dirname(TOOLS_DIR)
 
 DEFAULT_EXE = 'np21x64w.exe'
-DEFAULT_MEDIA = ('os32.nhd', 'os32_install.iso', 'os32_boot.d88')
+DEFAULT_MEDIA = ('os32.nhd', 'os32_install_pc98dev.iso', 'os32_boot.d88')
 INI_SECTION = 'NekoProject21'     # win9x/ini.cpp s_szIniTitle (SUPPORT_PC9821)
 # ini の媒体キー (win9x/ini.cpp の s_IniItems と同じ綴り)
 MEDIA_KEYS = tuple(['HDD%dFILE' % i for i in range(1, 5)] +

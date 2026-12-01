@@ -56,8 +56,8 @@ static const char *device(const char *p) { return "fd0"; }
 
 static int file(const char *path)
 {
-    if (!strcmp(path, "/cd0/BOOT.PKG")) return 0;
-    if (!strcmp(path, "/cd0/MINIMAL.PKG")) return 1;
+    if (!strcmp(path, "/cd0/PPC/BOOT.PKG")) return 0;
+    if (!strcmp(path, "/cd0/PPC/MINIMAL.PKG")) return 1;
     return -1;
 }
 static int stat_file(const char *path, OS32_Stat *st)

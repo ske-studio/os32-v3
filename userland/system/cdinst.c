@@ -35,7 +35,13 @@
 #define HDD_MOUNT "/hd0"
 
 /* パッケージファイルパス。BOOT は分割しない (セクタへ直接書く) */
-#define PKG_BOOT    "/cd0/BOOT.PKG"
+#ifdef PLATFORM_INSTALL_CD_DIR
+#define PKG_DIR     CD_MOUNT "/" PLATFORM_INSTALL_CD_DIR
+#else
+/* 移行前の機種は従来のルート配置を使う。 */
+#define PKG_DIR     CD_MOUNT
+#endif
+#define PKG_BOOT    PKG_DIR "/BOOT.PKG"
 /* 分割されうるパッケージのベース名 (build/packages.yaml と一致させる。
  * make check-packages-host が突き合わせる)。連番は 2..PKG_SERIES_MAX */
 #define PKG_BASE_MINIMAL "MINIMAL"
@@ -43,8 +49,7 @@
 #define PKG_BASE_NORMAL  "NORMAL"
 #define PKG_BASE_DEBUG   "DEBUG"
 #define PKG_SERIES_MAX   9
-/* "/cd0/" + 8 文字 + ".PKG" + NUL */
-#define PKG_PATH_BUF     32
+#define PKG_PATH_BUF     ((int)sizeof(PKG_DIR "/12345678.PKG"))
 
 /* MINIMAL に無ければ HDD から起動できない物 (段 2-11 の必須の中身) */
 #ifdef PLATFORM_INSTALL_ROOT_FILE
@@ -111,7 +116,7 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
     /* CD-ROMマウント */
     print(COL_NORMAL, "Mounting CD-ROM... ");
     {
-        int mr = api->sys_mount("/cd0", "cd0", "iso9660");
+        int mr = api->sys_mount(CD_MOUNT, "cd0", "iso9660");
         if (mr == 0)
             println(COL_GREEN, "OK");
         else
@@ -120,11 +125,7 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
 
     /* CD-ROM確認 */
     print(COL_NORMAL, "Checking CD-ROM... ");
-    if (!check_cd()) {
-        println(COL_RED, "NOT FOUND");
-        println(COL_RED, "  BOOT.PKG not found on /cd0/");
-        return 1;
-    }
+    if (!check_cd()) return 1;
     println(COL_GREEN, "OK");
 
     /* パッケージ一覧 */
@@ -141,7 +142,7 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
             for (n = 1; n <= count; n++) {
                 char path[PKG_PATH_BUF];
                 pkg_series_path(path, bases[b], n);
-                api->kprintf(COL_CYAN, "  [*] %s\n", path + sizeof(CD_MOUNT));
+                api->kprintf(COL_CYAN, "  [*] %s\n", path + sizeof(PKG_DIR));
             }
         }
     }
@@ -264,10 +265,30 @@ static int getkey(void)
     return inst_hdd_getkey(api);
 }
 
+#ifdef PLATFORM_INSTALL_CD_DIR
+static int has_type(const char *path, int type)
+{
+    OS32_Stat st;
+    return api->sys_stat(path, &st) == 0 && (st.st_mode & OS_S_IFMT) == type;
+}
+#endif
+
 static int check_cd(void)
 {
     OS32_Stat st;
-    return (api->sys_stat(PKG_BOOT, &st) == 0 && st.st_size > 0) ? 1 : 0;
+#ifdef PLATFORM_INSTALL_CD_DIR
+    if (has_type(CD_MOUNT "/BOOT.PKG", OS_S_IFREG) &&
+        !has_type(CD_MOUNT "/PC98", OS_S_IFDIR) &&
+        !has_type(CD_MOUNT "/PPC", OS_S_IFDIR)) {
+        println(COL_RED, "Refused: This installation CD uses the old layout. "
+                "Use the updated installation CD. Nothing was written.");
+        return 0;
+    }
+#endif
+    if (api->sys_stat(PKG_BOOT, &st) == 0 && st.st_size > 0) return 1;
+    println(COL_RED, "NOT FOUND");
+    println(COL_RED, "  BOOT.PKG not found on /cd0/");
+    return 0;
 }
 
 static int pkg_exists(const char *path)
@@ -276,11 +297,11 @@ static int pkg_exists(const char *path)
     return (api->sys_stat(path, &st) == 0) ? 1 : 0;
 }
 
-/* 分割の n 本目 (1 始まり) のパス: n = 1 は "/cd0/NORMAL.PKG"、
- * n >= 2 は "/cd0/NORMAL<n>.PKG" */
+/* 分割の n 本目 (1 始まり) のパス: n = 1 は "NORMAL.PKG"、
+ * n >= 2 は "NORMAL<n>.PKG" */
 static void pkg_series_path(char *buf, const char *base, int n)
 {
-    const char *pre = CD_MOUNT "/";
+    const char *pre = PKG_DIR "/";
     const char *ext = ".PKG";
     int i = 0;
 
@@ -706,10 +727,10 @@ static int install_series(const char *base)
     }
     for (n = 1; n <= count; n++) {
         pkg_series_path(path, base, n);
-        /* 表示名 = パスから "/cd0/" と ".PKG" を除いたもの */
+        /* 表示名 = パスからパッケージのディレクトリ と ".PKG" を除いたもの */
         {
             int i = 0;
-            const char *p = path + sizeof(CD_MOUNT);
+            const char *p = path + sizeof(PKG_DIR);
             while (*p && *p != '.' && i < PKG_PATH_BUF - 1) label[i++] = *p++;
             label[i] = '\0';
         }
@@ -797,7 +818,7 @@ static int install_packages(int choice, const InstTarget *target, const BootImg 
     /* 完了 */
     print(COL_NORMAL, "\n");
     println(COL_GREEN, "=== Installation Complete ===");
-    println(COL_NORMAL, "Remove the CD and the boot floppy, then reboot from the HDD.");
+    println(COL_NORMAL, "Remove the installation media, then reboot from the HDD.");
     return PKG_OK;
 }
 

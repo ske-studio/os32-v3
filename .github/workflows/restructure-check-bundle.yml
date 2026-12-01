@@ -15,7 +15,7 @@ on:
         type: string
 jobs:
   checks:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 150
     env:
       BUNDLE: ${{ inputs.bundle }}
@@ -54,8 +54,17 @@ jobs:
             ~/.cargo/git
             ${{ runner.temp }}/kapi-targets
           key: kapi-layout-v1-${{ runner.os }}-${{ inputs.bundle }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', 'sdk/rust/*-os32-none.json') }}
+      - id: media
+        run: |
+          count=$(jq --arg bundle "$BUNDLE" '[.entries[] | select(.bundle == $bundle and (.inputs | has("make:iso")))] | length' "$RUNNER_TEMP/planned/plan.json")
+          echo "public=$count" >> "$GITHUB_OUTPUT"
+          if [[ "${{ inputs.pc98_artifact != '' || inputs.ppc_media }}" == true ]]; then
+            echo "OS32_PRODUCT_DIR=$RUNNER_TEMP/products" >> "$GITHUB_ENV"
+          fi
       - uses: ./.github/actions/ppc-setup
-        if: startsWith(inputs.bundle, 'ppc-')
+        if: startsWith(inputs.bundle, 'ppc-') || steps.media.outputs.public != '0'
+        with:
+          install-iso-tools: ${{ steps.media.outputs.public != '0' }}
       - if: startsWith(inputs.bundle, 'ppc-')
         # 推奨パッケージ (GUI・音声の pipewire ほか) は入れない — runner の索引の古さで security の 404 を 2 回踏んだ (2026-11-26)
         run: |
@@ -63,7 +72,6 @@ jobs:
           sudo apt-get install -y --no-install-recommends qemu-system-ppc seabios || { sudo apt-get update && sudo apt-get install -y --no-install-recommends --fix-missing qemu-system-ppc seabios; }
       - id: run_checks
         env:
-          OS32_PRODUCT_DIR: ${{ runner.temp }}/products
           OS32_KAPI_CACHE: ${{ runner.temp }}/kapi-targets
         run: python3 -B -m tests.infra.ci run --bundle "$BUNDLE" --mutate --gate "$GATE" --output "$RUNNER_TEMP/results" --github-output "$GITHUB_OUTPUT" --plan-file "$RUNNER_TEMP/planned/plan.json"
       - uses: actions/upload-artifact@v4

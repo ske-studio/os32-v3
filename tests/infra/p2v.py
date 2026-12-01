@@ -87,7 +87,8 @@ def observe(source, argv, config, errors, observed):
             elif cast == "PointerToIntegral" and (sink or function == "pm_v2p_ram"):
                 issue = "raw physical cast"
             elif cast == "IntegralToPointer" and (
-                    words & PHYS_MACROS or refs & {"pd_phys", "pt_phys", "paging_kernel_pd_phys", "phys_addr", "P2V", "P2V_IO"}
+                    words & PHYS_MACROS or refs & {"pd_phys", "pt_phys", "paging_kernel_pd_phys", "phys_addr",
+                                                   "state_phys", "ram_phys", "P2V", "P2V_IO"}
                     or function in ("layout_read", "pm_p2v_ram") and "pa" in refs
                     or path == Path("boot/boot_main.c") and "addr" in refs):
                 issue = "raw physical cast"

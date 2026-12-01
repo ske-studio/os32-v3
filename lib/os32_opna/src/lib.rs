@@ -17,7 +17,7 @@ fn panic(_: &core::panic::PanicInfo<'_>) -> ! {
     extern "C" {
         fn synth_panic() -> !;
     }
-    // The user-space sound library supplies the non-returning C diagnostic endpoint.
+    // Each link target supplies the non-returning C diagnostic endpoint.
     unsafe { synth_panic() }
 }
 
@@ -384,4 +384,42 @@ extern "C" fn opna_clock_snapshot(s: &OpnaState, out: &mut OpnaSnapshot) {
         irq: u8::from(s.clock.irq),
         reserved: [0; 2],
     };
+}
+
+#[cfg(feature = "kernel")]
+mod kernel {
+    use super::*;
+
+    #[no_mangle]
+    unsafe extern "C" fn opna_kernel_init(s: *mut OpnaState, bytes: u32, ram: *mut Ram,
+                                          ram_bytes: u32, level: &mut u32) -> i32 {
+        let rc = opna_init(s, bytes, ram, ram_bytes);
+        if rc == 0 { *level = u32::from((*s).clock.irq); }
+        rc
+    }
+
+    #[no_mangle]
+    unsafe extern "C" fn opna_kernel_read(s: &mut OpnaState, reg: u32, status: u32,
+                                          value: &mut u32, level: &mut u32) -> u32 {
+        let edge = opna_sync_read(s, reg, status, value);
+        *level = u32::from(s.clock.irq);
+        edge
+    }
+
+    #[no_mangle]
+    unsafe extern "C" fn opna_kernel_write(s: &mut OpnaState, reg: u32, data: u8,
+                                           level: &mut u32) -> u32 {
+        let edge = opna_sync_write(s, reg, data);
+        *level = u32::from(s.clock.irq);
+        edge
+    }
+
+    #[no_mangle]
+    unsafe extern "C" fn opna_kernel_render(s: &mut OpnaState, out: *mut u8, limit: u32,
+                                            stride: u32, phase: u32, edge: &mut u32,
+                                            level: &mut u32) -> u32 {
+        let used = opna_render_span(s, out, limit, stride, phase, edge);
+        *level = u32::from(s.clock.irq);
+        used
+    }
 }

@@ -41,14 +41,11 @@ void tss_init(u32 kernel_esp0)
     /* iomap_base は TSS 先頭からのオフセット。ディスクリプタのリミットが
      * ここより手前で切れていると、CPU は「ビットマップ無し = 全ポート禁止」
      * と解釈する。逆にリミットを伸ばしておけばビットマップが有効になる。 */
-    kernel_tss.iomap_base = (u16)((u8 *)&kernel_tss.iomap - (u8 *)&kernel_tss);
+    tss_iomap_select(1);
 
     /* 既定は全ポート #GP。素通しにするポートは V86 セッション開始時に
      * 明示的に開ける (docs/archive/v21/v86v2/00_approach_study.md §4.1)。 */
     tss_iomap_deny_all();
-
-    /* 番兵。CPU はビットマップの最終バイトを跨いで読むことがある。 */
-    kernel_tss.iomap[TSS_IOMAP_SIZE] = 0xFF;
 
     base  = (u32)&kernel_tss;
     limit = sizeof(kernel_tss) - 1;
@@ -79,12 +76,12 @@ void tss_iomap_deny(u16 port)
 
 void tss_iomap_deny_all(void)
 {
-    kmemset(kernel_tss.iomap, 0xFF, TSS_IOMAP_SIZE);
-    kernel_tss.iomap[TSS_IOMAP_SIZE] = 0xFF;
+    kmemset(kernel_tss.iomap, 0xFF, sizeof kernel_tss.iomap); /* includes sentinel */
 }
 
 int tss_iomap_is_allowed(u16 port)
 {
+    if (kernel_tss.iomap_base >= sizeof(kernel_tss)) return 0;
     return (kernel_tss.iomap[port / BITS_PER_BYTE] & (1 << (port % BITS_PER_BYTE))) ? 0 : 1;
 }
 

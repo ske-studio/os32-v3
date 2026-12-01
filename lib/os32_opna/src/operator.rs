@@ -21,36 +21,42 @@ const MAX_DECAY: [i32; 64] = {
     values
 };
 
-// A negative SSG-EG attenuation can still reach an audible entry when
-// the sine and AM offsets are added. Fold negative final indices into a
-// second (silent) bank. Offsets never span a whole bank.
+// Lower bound used when storing signed SSG-EG attenuation in wave_level.
 const LOG_BANK: usize = LOG_TO_LINEAR.len();
-static LINEAR: [i16; 2 * LOG_BANK] = {
-    assert!(LOG_BANK.is_power_of_two() && (1023 << 3) < LOG_BANK);
-    let mut max_sine = 0;
-    let mut max_am = 0;
+const SINE_WIDTH: usize = {
+    let mut width = 0;
     let mut i = 0;
     while i < SINE.len() {
-        if SINE[i] > max_sine {
-            max_sine = SINE[i];
+        if SINE[i] as usize >= width {
+            width = 1 + SINE[i] as usize;
         }
         i += 1;
     }
-    i = 0;
-    // Type N selects one of the first four AM sensitivity rows.
-    while i < 4 * 256 {
-        if FM_AM[i] > max_am {
-            max_am = FM_AM[i];
-        }
-        i += 1;
+    width
+};
+const AUDIBLE_END: usize = {
+    let mut end = LOG_BANK;
+    while end > 0 && LOG_TO_LINEAR[end - 1] == 0 {
+        end -= 1;
     }
-    assert!(max_sine + max_am < LOG_BANK as u32);
-    let mut result = [0; 2 * LOG_BANK];
-    i = 0;
-    while i < LOG_BANK {
+    end
+};
+// Silent padding on either side lets a complete log-sine row be selected
+// once for a constant envelope, including negative SSG-EG attenuation.
+static LINEAR: [i16; SINE_WIDTH * 2 + AUDIBLE_END] = {
+    // Even the largest type-N AM and sine offset cannot make a level
+    // below -LOG_BANK audible.
+    let mut am = 0;
+    while am < 4 * 256 {
+        assert!(FM_AM[am] as usize + SINE_WIDTH <= LOG_BANK);
+        am += 1;
+    }
+    let mut result = [0; SINE_WIDTH * 2 + AUDIBLE_END];
+    let mut i = 0;
+    while i < AUDIBLE_END {
         let value = LOG_TO_LINEAR[i];
         assert!(value >= i16::MIN as i32 && value <= i16::MAX as i32);
-        result[i] = value as i16;
+        result[SINE_WIDTH + i] = value as i16;
         i += 1;
     }
     result
@@ -381,16 +387,29 @@ impl Operator {
 
     #[inline(always)]
     pub(crate) fn sample(&mut self, input: i32, step: Option<ToneStep>) -> i32 {
-        let angle = ((self.phase >> 19) as i32).wrapping_add(input);
-        let mut attenuation = self.wave_level.wrapping_add(SINE[(angle & 1023) as usize]);
-        let delta = if let Some(step) = step {
-            attenuation = attenuation.wrapping_add(step.attenuation);
-            step.delta
-        } else {
-            self.phase_delta
-        };
-        self.phase = self.phase.wrapping_add(delta);
-        LINEAR[attenuation as usize & (LINEAR.len() - 1)] as i32
+        let phase = self.phase;
+        let row = self.wave_row(step);
+        self.phase = phase.wrapping_add(self.sample_delta(step));
+        Self::wave_at(phase, row, input)
+    }
+    #[inline(always)]
+    pub(crate) fn sample_delta(&self, step: Option<ToneStep>) -> u32 {
+        step.map_or(self.phase_delta, |s| s.delta)
+    }
+
+    #[inline(always)]
+    pub(crate) fn wave_row(&self, step: Option<ToneStep>) -> &'static [i16; SINE_WIDTH] {
+        let level = self
+            .wave_level
+            .wrapping_add(step.map_or(0, |s| s.attenuation));
+        let offset =
+            (level as i32).clamp(-(SINE_WIDTH as i32), AUDIBLE_END as i32) + SINE_WIDTH as i32;
+        LINEAR[offset as usize..].first_chunk().unwrap()
+    }
+    #[inline(always)]
+    pub(crate) fn wave_at(phase: u32, row: &[i16; SINE_WIDTH], input: i32) -> i32 {
+        let angle = (phase >> 19).wrapping_add(input as u32) as usize & 1023;
+        row[SINE[angle] as usize] as i32
     }
     fn tone(&mut self, input: i32, step: Option<ToneStep>) -> i32 {
         self.out = self.sample(input, step);

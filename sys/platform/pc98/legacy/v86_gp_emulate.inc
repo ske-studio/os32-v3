@@ -37,8 +37,19 @@ static int v86_fm_byte(u32 *frame, const u8 *pc, unsigned len, u16 port)
         address = base + offset;
         if (writing) byte = *(const u8 *)address;
     }
-    if (v86_session.fm_batch) {
-        int result = v86_fm_batch_byte(port, writing, &byte);
+    struct boot_fm *fm = v86_sound_current();
+    if (fm || v86_session.fm_batch) {
+        int result = 1;
+        if (fm) {
+            u32 value = byte;
+            int edge = v86_sound_io(fm, port, writing, byte, &value);
+            if (edge < 0) {
+                v86_exit_reason = V86_EXIT_FAULT;
+                return 1;
+            }
+            if (edge) v86_pic_soft_sound(1);
+            byte = value;
+        } else result = v86_fm_batch_byte(port, writing, &byte);
         if (result < 0) {
             save_slice(frame, V86F_EIP);
             v86_exit_reason = V86_EXIT_FM_FULL;

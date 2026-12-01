@@ -272,7 +272,12 @@ static const FdRename fd_renames[] = {
     { "/vmkrnl.lz4",           "/boot/vmkernel.lz4" },
     { "/sys/boot_hdd.bin",     "/boot/boot_hdd.bin" },
     { "/sys/loader_h.bin",     "/boot/loader_hdd.bin" },
-    { "/etc/filetype",         "/etc/filetypes" }
+    { "/etc/filetype",         "/etc/filetypes" },
+    { "/sys/licenses/fmgen/os32.txt", "/sys/licenses/fmgen/README.OS32" },
+    { "/sys/licenses/fmgen/fmgen.txt", "/sys/licenses/fmgen/fmgen_readme.txt" },
+    { "/sys/licenses/fmgen/kai.txt", "/sys/licenses/fmgen/fmgen_readme_kai.txt" },
+    { "/sys/licenses/fmgen/np2.txt", "/sys/licenses/fmgen/fmgen_readme_np2.txt" },
+    { "/sys/licenses/fmgen/np21w.txt", "/sys/licenses/fmgen/fmgen_readme_np21w.txt" }
 };
 
 /* FD だけの物 (fd.only)。HDD へ写さない。/etc/profile は FD 用の PATH
@@ -451,7 +456,7 @@ static int precheck_media(u32 *sizes)
         rc = g_api->sys_stat(path, &st);
         if (rc != 0) {
             g_api->kprintf(0x4F, "Error: Missing %s (stat %d)\n", path, rc);
-            return -1;
+            return rc;
         }
         if ((st.st_mode & OS_S_IFMT) != OS_S_IFREG) {
             g_api->kprintf(0x4F, "Error: %s is not a regular file\n", path);
@@ -515,7 +520,9 @@ static int measure_need(u32 lz4_size, InstNeed *need)
 #else
     (void)lz4_size;
     OS32_Stat dict;
-    if (g_api->sys_stat(PLATFORM_INSTALL_DICTIONARY, &dict) ||
+    int stat_rc = g_api->sys_stat(PLATFORM_INSTALL_DICTIONARY, &dict);
+    if (stat_rc == OS32_ERR_NOTFOUND) return stat_rc;
+    if (stat_rc ||
         (dict.st_mode & OS_S_IFMT) != OS_S_IFREG || !dict.st_size) return 1;
     inst_need_file(need, dict.st_size);
     fails += copy_optional_bin(need);
@@ -568,7 +575,9 @@ int __cdecl main(int argc, char **argv, KernelAPI *api)
      * 媒体の中身 → FD の列挙 → hd0 (幾何・区画表のモード・マウント。表が
      * 使えなければ要約を出して「消した後の空のディスク」として続ける) →
      * 大きさと容量 */
-    if (precheck_media(sizes) != 0) {
+    ret = precheck_media(sizes);
+    if (ret == OS32_ERR_NOTFOUND) goto missing_media;
+    if (ret != 0) {
         api->kprintf(0x4F, "%s",
                      "Nothing was written; use a complete install floppy.\n");
         goto end;
@@ -579,7 +588,9 @@ int __cdecl main(int argc, char **argv, KernelAPI *api)
         goto end;
     }
 #endif
-    if (measure_need(sizes[MEDIA_KERNEL], &need) != 0) {
+    ret = measure_need(sizes[MEDIA_KERNEL], &need);
+    if (ret == OS32_ERR_NOTFOUND) goto missing_media;
+    if (ret != 0) {
         api->kprintf(0x4F, "%s",
                      "Error: cannot list the floppy. Nothing was written.\n");
         goto end;
@@ -701,7 +712,10 @@ int __cdecl main(int argc, char **argv, KernelAPI *api)
     api->kprintf(ATTR_CYAN, "%s", " Remove the Floppy Disk and reboot.     \n");
     api->kprintf(0x7E, "%s", "========================================\n");
     rc = 0;
+    goto end;
 
+missing_media:
+    api->kprintf(0x4F, "%s", PLATFORM_INSTALL_MISSING_MEDIA);
 end:
 #ifdef PLATFORM_INSTALL_RELEASE_ASSETS
     PLATFORM_INSTALL_RELEASE_ASSETS(api);

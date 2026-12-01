@@ -165,22 +165,47 @@ impl Channel {
         mono: &mut [i32],
     ) {
         let mut out = self.operators.each_ref().map(|op| op.out);
-        let mut previous = self.operators.each_ref().map(|op| op.previous_out);
-        for sample in mono {
-            let mut tone = |index: usize, phase_input: i32| {
-                let op = &mut self.operators[index];
-                op.step_envelope(clock);
-                op.sample(phase_input, steps[index])
-            };
-            let [b, c, d] = Self::modulators(ALGORITHM, out[0], out[1], |i, v| tone(i, v >> 1));
-            let phase_input =
-                crate::state::Operator::feedback_phase(out[0], previous[0], self.feedback);
-            let a = tone(0, phase_input);
-            let feedback = if LFO { a } else { out[0] };
-            *sample += Self::carriers(ALGORITHM, b, c, d, feedback);
-            previous = out;
-            out = [a, b, c, d];
+        let mut previous_a = self.operators[0].previous_out;
+        // Only A feeds its two-sample history back into the loop. Capture
+        // the other operators’ history once, just before the last sample.
+        let Some((last, mut remaining)) = mono.split_last_mut() else {
+            return;
+        };
+        let delta: [u32; 4] = core::array::from_fn(|i| self.operators[i].sample_delta(steps[i]));
+        let mut phase = self.operators.each_ref().map(|op| op.phase);
+        while !remaining.is_empty() {
+            let run = self.envelope_run(clock, remaining.len());
+            let rows: [_; 4] = core::array::from_fn(|i| self.operators[i].wave_row(steps[i]));
+            let (samples, tail) = remaining.split_at_mut(run);
+            remaining = tail;
+            for sample in samples {
+                let tone = |i: usize, input: i32| {
+                    let v = crate::state::Operator::wave_at(phase[i], rows[i], input);
+                    phase[i] = phase[i].wrapping_add(delta[i]);
+                    v
+                };
+                *sample += Self::block_frame::<ALGORITHM, LFO>(
+                    &mut out,
+                    &mut previous_a,
+                    self.feedback,
+                    tone,
+                );
+            }
         }
+        for (op, p) in self.operators.iter_mut().zip(phase) {
+            op.phase = p;
+        }
+        let previous = out;
+        *last += Self::block_frame::<ALGORITHM, LFO>(
+            &mut out,
+            &mut previous_a,
+            self.feedback,
+            |i, input| {
+                let op = &mut self.operators[i];
+                op.step_envelope(clock);
+                op.sample(input, steps[i])
+            },
+        );
         // Only feedback retains history in LFO mode, including zero depth.
         for (i, op) in self.operators.iter_mut().enumerate() {
             op.out = out[i];
@@ -188,6 +213,41 @@ impl Channel {
                 op.previous_out = previous[i];
             }
         }
+    }
+
+    // Apply any deadline on the first sample. Later samples can use that
+    // level while every countdown stays strictly positive after subtraction.
+    fn envelope_run(&mut self, clock: Clock, frames: usize) -> usize {
+        let mut run = frames as i32;
+        for op in &mut self.operators {
+            op.step_envelope(clock);
+            if op.eg_count <= (run - 1) * op.eg_count_delta {
+                run = if op.eg_count <= op.eg_count_delta {
+                    1
+                } else {
+                    1 + (op.eg_count - 1) / op.eg_count_delta
+                };
+            }
+        }
+        for op in &mut self.operators {
+            op.eg_count -= (run - 1) * op.eg_count_delta;
+        }
+        run as usize
+    }
+
+    #[inline(always)]
+    fn block_frame<const ALGORITHM: u32, const LFO: bool>(
+        out: &mut [i32; 4],
+        previous_a: &mut i32,
+        shift: u32,
+        mut tone: impl FnMut(usize, i32) -> i32,
+    ) -> i32 {
+        let [b, c, d] = Self::modulators(ALGORITHM, out[0], out[1], |i, v| tone(i, v >> 1));
+        let input = crate::state::Operator::feedback_phase(out[0], *previous_a, shift);
+        *previous_a = out[0];
+        let a = tone(0, input);
+        *out = [a, b, c, d];
+        Self::carriers(ALGORITHM, b, c, d, if LFO { a } else { *previous_a })
     }
 
     #[inline(always)]
@@ -459,13 +519,13 @@ impl crate::state::AudioState {
         let same_pan = routes.iter().all(|route| route.pan == pan);
         // Each voice produces mono samples. Voices with common pan can
         // share an accumulator and clip once before writing both channels.
-        let mut mono = [0; 256];
-        let mono = &mut mono[..frames];
+        let mut storage = [core::mem::MaybeUninit::uninit(); 256];
+        let mono = storage[..frames].write_copy_of_slice(&[0; 256][..frames]);
         if !same_pan {
             stereo_scratch.fill(0);
         }
-        for route in routes {
-            if !same_pan {
+        for (i, route) in routes.iter().enumerate() {
+            if !same_pan && i != 0 {
                 mono.fill(0);
             }
             let ch = &mut self.channels[route.channel];

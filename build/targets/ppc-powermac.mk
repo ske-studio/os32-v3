@@ -55,7 +55,14 @@ PPC_SYSTEM_CFG ?=
 # Acceptance builds use a private resident binary (including source mutants).
 KB_ROOT_FEP := $(if $(KB_EXEC),$(KB_OUT)/fep/fep.mod)
 KB_ROOT_TEMPLATE := $(ROOT_MANIFEST)
-ifeq ($(KB_ROOT_TEMPLATE),build/ppc-fd-root.json)
+ifeq ($(INSTALL_CD_PHYSICAL),1)
+KB_ROOT_TEMPLATE := $(KB_OUT)/physical-root.json
+$(KB_ROOT_TEMPLATE): build/ppc-fd-root.json build/targets/ppc-powermac.mk
+	@mkdir -p $(@D)
+	python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); del d["/etc/netcd.cfg"]; print(json.dumps(d))' $< > $@.tmp
+	mv $@.tmp $@
+$(KB_ELF): $(KB_ROOT_TEMPLATE)
+else ifeq ($(KB_ROOT_TEMPLATE),build/ppc-fd-root.json)
 ROOT_DEPS += assets/ppc-fd-netcd.cfg
 endif
 ifneq ($(filter-out build/out/ppc-user/link-sh,$(KB_SH_OUT))$(KB_ROOT_DIAG)$(KB_ROOT_FEP)$(KB_INSTALLERS)$(PPC_SYSTEM_CFG),)
@@ -211,15 +218,24 @@ all: kernel
 BOOT_ISO := $(KB_OUT)/boot.iso
 ifeq ($(IMAGE),powermac)
 include build/ppc-install-boot.mk
-all: iso
+all: private-iso
 endif
-.PHONY: iso deploy-iso
-iso: audit $(BOOT_ISO)
+.PHONY: iso private-iso deploy-iso
+ifeq ($(IMAGE),powermac)
+PUBLIC_INSTALL_ISO := $(abspath images/os32_install.iso)
+iso:
+	+$(MEDIA_MAKE) ARCH=x86 PLATFORM=pc98 dist-iso
+DEPLOY_ISO_SOURCE := $(PUBLIC_INSTALL_ISO)
+else
+iso: private-iso
+DEPLOY_ISO_SOURCE := $(BOOT_ISO)
+endif
+private-iso: audit $(BOOT_ISO)
 $(BOOT_ISO): $(KB_ELF) tools/ppc/boot_media.py build/targets/ppc-powermac.mk | audit
 	python3 -B tools/ppc/boot_media.py "$(KB_ELF)" "$@" $(HD_MEDIA_ARGS)
 deploy-iso: iso
 	@test -n "$(ISO_DEST)" && test ! -d "$(ISO_DEST)"
-	@set -e; tmp=$$(mktemp "$(ISO_DEST).XXXXXX"); trap 'rm -f "$$tmp"' EXIT; cp "$(BOOT_ISO)" "$$tmp"; mv -f "$$tmp" "$(ISO_DEST)"
+	@set -e; tmp=$$(mktemp "$(ISO_DEST).XXXXXX"); trap 'rm -f "$$tmp"' EXIT; cp "$(DEPLOY_ISO_SOURCE)" "$$tmp"; mv -f "$$tmp" "$(ISO_DEST)"
 kernel: $(KB_ELF) $(if $(KB_EXEC),$(KB_OUT)/root.iso) audit
 ifneq ($(KB_EXEC),)
 .PHONY: ppc-source-date-force
@@ -433,12 +449,16 @@ ifeq ($(PPC_FD_PROFILE),1)
 $(KB_OUT)/sys/platform/powermac/ver_backend.o $(KB_OUT)/sys/platform/powermac/ppc_kernel.o: private KB_TU_FLAGS += -DPPC_FD_PROFILE=1
 endif
 PPC_FD_OUT ?= $(KB_OUT)-fd
-.PHONY: fd-media
+PPC_PHYSICAL_OUT ?= $(KB_OUT)-physical
+PPC_RESCUE_FLAGS := IMAGE=powermac PPC_FD_PROFILE=1 FEATURE_SQLITE=0 FEATURE_FEP=0 FEATURE_KDEBUG=0 KB_ROOT_FEP= \
+  ROOT_MANIFEST=build/ppc-fd-root.json PPC_SYSTEM_CFG=assets/ppc-fd-system.cfg
+.PHONY: fd-media physical-install-elfs
 fd-media:
-	$(MAKE) IMAGE=powermac KB_OUT=$(PPC_FD_OUT) KB_SH_OUT=$(PPC_FD_OUT)/user \
-	  PPC_FD_PROFILE=1 FEATURE_SQLITE=0 FEATURE_FEP=0 FEATURE_KDEBUG=0 KB_ROOT_FEP= \
-	  ROOT_MANIFEST=build/ppc-fd-root.json PPC_SYSTEM_CFG=assets/ppc-fd-system.cfg \
-	  kernel $(PPC_FD_OUT)/fd.iso
+	$(MAKE) $(PPC_RESCUE_FLAGS) KB_OUT=$(PPC_FD_OUT) KB_SH_OUT=$(PPC_FD_OUT)/user kernel $(PPC_FD_OUT)/fd.iso
+
+physical-install-elfs:
+	$(MAKE) $(PPC_RESCUE_FLAGS) INSTALL_CD_PHYSICAL=1 KB_OUT=$(PPC_PHYSICAL_OUT) KB_SH_OUT=$(PPC_PHYSICAL_OUT)/user \
+	  $(PPC_PHYSICAL_OUT)/PPCKERN.ELF $(PPC_PHYSICAL_OUT)/LOADER.ELF
 
 $(KB_OUT)/fd.iso: $(KB_ELF) $(KB_OUT)/LOADER.ELF tools/ppc/boot_media.py
 	python3 -B tools/ppc/boot_media.py $(KB_ELF) $@ $(KB_OUT)/LOADER.ELF

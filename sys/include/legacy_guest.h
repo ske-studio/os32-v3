@@ -15,6 +15,7 @@ void legacy_end(void);
 void legacy_cleanup(void);
 /* Only the native provider may inspect a native frame. Consumed=1. */
 int legacy_trap(void *native_frame);
+int legacy_consume_stop(void);
 void legacy_request_exit(void);
 int legacy_kbd_push(u8 scancode);
 /* Other slot=0, handled=1, bad caller=-1 (caller performs fault kill). */
