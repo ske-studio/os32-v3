@@ -17,6 +17,8 @@ from mkvmkernel import read_max_image_size
 
 
 def padded(image, size, fault):
+    if size < len(image):
+        raise Failure(f'VK32 target {size} bytes is smaller than fixture ({len(image)} bytes)')
     header, _, count = struct.unpack_from('<III', image, 4)
     data = bytearray(image[:header]) + b'\xa5' * (size - len(image)) + image[header:]
     for i in range(count):
@@ -77,7 +79,7 @@ def disk_image(data, short):
     return prefix + partition
 
 
-def verify_media_boundary(folder, budget, cluster, old, image):
+def verify_media_boundary(folder, budget, cluster, old, fixture):
     required, problems = fd_plan(load_plan('build/packages.yaml'), '.', 'boot/loader_fat_new.bin')
     if problems:
         raise Failure(str(problems))
@@ -96,7 +98,7 @@ def verify_media_boundary(folder, budget, cluster, old, image):
              for guest, host in required]
     command = [sys.executable, 'tools/mkfat12.py', '-o', dst, '--boot-budget', '--tree', *specs]
     for size, filler, accepted in [(smaller, True, True), (smaller+1, True, False), (old+1, False, False)]:
-        trial, _ = padded(image, size, '')
+        trial, _ = padded(fixture, size, '')
         kernel.write_bytes(trial)
         before = dst.read_bytes() if dst.exists() else None
         result = subprocess.run(command + ([f'/EXTRA.BIN={extra}'] if filler else []),
@@ -128,7 +130,16 @@ def verify(config):
         raise Failure('linked 2HD budget')
     with tempfile.TemporaryDirectory() as temp:
         folder = Path(temp)
-        verify_media_boundary(folder, budget, cluster, old, image)
+        from gen_memmap import Macros, read_defines
+        layout_macros = Macros(read_defines('build/out/memmap_layout.h'), {})
+        raw = folder / 'small.bin'
+        raw.write_bytes(b'OS32')
+        vk32 = folder / 'small.lz4'
+        subprocess.run([sys.executable, 'tools/mkvmkernel.py', '--kernel', raw,
+                        '--kernel-addr', str(layout_macros.get('LAYOUT_KERNEL_LOAD_ADDR')),
+                        '-o', vk32], check=True)
+        fixture = vk32.read_bytes()
+        verify_media_boundary(folder, budget, cluster, old, fixture)
         asm = folder/'loader.o'
         helper = folder/'a20.o'
         exe = folder/'hdd'
@@ -159,9 +170,15 @@ def verify(config):
         cases += [(old+1, ram, '') for ram in (0x27, 0x29, 0xff)]
         cases += [(budget+1, 0x27, ''), (old, 0x27, ''), *((old+1, 0x28, fault) for fault in
                                     ('short', 'crc', 'range', 'entry-crc', 'alias', 'reclose'))]
+        cases.insert(0, (len(image), 0x28, 'product'))
         reference_pages = None
         for size, ram, fault in cases:
-            data, crc = padded(image, size, fault)
+            if fault == 'product':
+                data = image
+                header, = struct.unpack_from('<I', image, 4)
+                crc, = struct.unpack_from('<I', image, header-4)
+            else:
+                data, crc = padded(fixture, size, fault)
             disk = disk_image(data, fault == 'short')
             rc, copied, selected, close = 0, size, 0, 0
             if size > old and not 0x28 <= ram <= 0x70:
