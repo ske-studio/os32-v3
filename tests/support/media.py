@@ -6,6 +6,7 @@ import stat
 import subprocess
 import sys
 import tarfile
+import tempfile
 import zlib
 
 PPC = {
@@ -147,8 +148,18 @@ def x86_verify(config):
         "fmgen_readme_np21w.txt": "NP21W.TXT",
     }
     originals = {name: (Path("lib/os32_opna") / name).read_bytes() for name in license_names}
-    minimal = {name: data for pkg in Path("packages").glob("MINIMAL*.PKG")
-               for name, _, data in read_pkg(pkg)[1]}
+    iso = FD / "os32_install.iso"
+    minimal = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, _, _, _ in packages:
+            if not name.upper().startswith("MINIMAL"):
+                continue
+            pkg = Path(tmp) / (name.upper() + ".PKG")
+            with pkg.open("wb") as target:
+                subprocess.run(["isoinfo", "-i", iso, "-x", "/" + pkg.name + ";1"],
+                               stdout=target, check=True)
+            require(pkg)
+            minimal.update((dest, data) for dest, _, data in read_pkg(pkg)[1])
     for name, data in originals.items():
         if minimal.get("/sys/licenses/fmgen/" + name) != data:
             raise Failure(f"MINIMAL fmgen document mismatch: {name}")

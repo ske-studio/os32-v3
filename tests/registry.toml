@@ -3908,14 +3908,17 @@ id = "opna_kernel_link"
 spec = { path = "docs/decisions/sound/SYNTH_OPNA_DESIGN.md", section = "PC-98 カーネル用 OPNA のリンク検証" }
 subsystem = "sound"
 level = "L1"
-sources = ["make:build/out/kernel.elf", "build/os32snd.mk", "build/i386-os32-opna-kernel.json", "lib/os32_opna/src", "sys/platform/pc98/kernel.c"]
+sources = ["make:build/out/kernel.elf", "make:build/out/r1/kernel.elf", "build/kernel.mk", "sys/platform/pc98/legacy/v86_sound_opna.c", "build/os32snd.mk", "build/i386-os32-opna-kernel.json", "lib/os32_opna/src", "sys/platform/pc98/kernel.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
-needs = ["build/out/kernel.elf", "build/out/kernel.map"]
+needs = ["build/out/kernel.elf", "build/out/kernel.map", "build/out/r1/kernel.elf", "build/out/r1/kernel.map"]
 expect = "常駐合成と整数 helper の命令、未解決記号、リンク元と C ABI 配置が i386 カーネルの条件を満たす"
-limits = "区間合成入口の最終リンクを検査する。V86 からの実行と発音は後段"
+limits = "通常版と R1 の最終リンクを検査する。実行と発音は対象外"
 gates = ["push", "main"]
 mutations = [
  { id = "undefined", config = "pc98", when = "after_build", replace = "build/os32snd.mk", old = "-u opna_render_span $(OPNA_KERNEL_ARCHIVE)", new = "-u opna_missing -u opna_render_span $(OPNA_KERNEL_ARCHIVE)", fail = "unresolved kernel symbol" },
  { id = "libgcc", config = "pc98", when = "after_build", replace = "build/os32snd.mk", old = "-u opna_render_span $(OPNA_KERNEL_ARCHIVE)", new = "-u opna_render_span $(OPNA_KERNEL_ARCHIVE) -u __muldi3 -lgcc", fail = "forbidden kernel input" },
- { id = "x87", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let used = mix_span(s, out, limit, stride, phase)", new = 'core::arch::asm!("fldz"); let used = mix_span(s, out, limit, stride, phase)', fail = "non-integer or post-386 instruction" }]
+ { id = "x87", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let used = mix_span(s, out, limit, stride, phase)", new = 'core::arch::asm!("fldz"); let used = mix_span(s, out, limit, stride, phase)', fail = "non-integer or post-386 instruction: fldz" },
+ { id = "sse", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_sound_opna.c", old = "unsigned edge;", new = 'unsigned edge; __asm__ volatile ("xorps %xmm0,%xmm0");', fail = "non-integer or post-386 instruction: xorps" },
+ { id = "mmx", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let used = mix_span(s, out, limit, stride, phase)", new = 'core::arch::asm!("emms"); let used = mix_span(s, out, limit, stride, phase)', fail = "non-integer or post-386 instruction: emms" },
+ { id = "r1_user_panic", config = "pc98", when = "after_build", replace = "build/kernel.mk", old = "$(R1_OUT)/kernel.elf: $(R1_OBJECTS)", new = "$(R1_OUT)/kernel.elf: private OPNA_KERNEL_LINK += --allow-multiple-definition $(R1_OUT)/panic.o\n$(R1_OUT)/panic.o: userland/lib/snd/panic.o ; cp $< $@\n$(R1_OUT)/kernel.elf: $(R1_OUT)/panic.o $(R1_OBJECTS)", fail = "r1/kernel.elf: forbidden kernel input" }]

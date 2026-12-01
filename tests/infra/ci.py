@@ -338,6 +338,9 @@ def execute(candidate, row, cpu, config, mutations, env, log, outcomes, destinat
                 finally:
                     if saved.exists():
                         shutil.copy2(saved, target)
+                        if "replace" in m:
+                            # Rebuild dependents compiled from the previous mutation.
+                            target.touch()
                 outcomes[m["id"]] = dict(result=result, seconds=time.monotonic()-start)
                 if reason:
                     outcomes[m["id"]]["reason"] = reason
