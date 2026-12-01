@@ -276,3 +276,7 @@ PC-98 起動 FD／PowerMac 網用 fd.iso と導入 CD の組合せ（U49 の原�
 - ユーザー決定 (2026-12-01): 旧い配置の ISO は新しい cdinst で読ませず断る (「Refused: This installation CD uses the old layout. Use the updated installation CD. Nothing was written.」、赤・終了値 1)。CD と起動媒体は同じビルドの組で使う。
 
 反論なし。
+
+## PPC の接頭辞の取り込みで決めたこと (2026-12-01)
+
+ユーザーの選択「残して案内を出す」に従い、PowerMac の物理 CD の最小 root にも `install` を残し、導入元が欠けると「Installation media not found. Use cdinst to install from the CD.」を属性 0x4F で表示し、HDD に書かず終了値 1 を返す。PC-98 の出力は従来どおりとする。

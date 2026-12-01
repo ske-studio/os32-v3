@@ -119,7 +119,7 @@ def management(folder):
         raise Failure(f"COMMIT recovery mismatch: {result.returncode}")
 
 
-def packages(folder, pkg_subdir="PPC"):
+def packages(folder):
     cd = folder / "cd0"
     cd.mkdir()
     (folder / "hd0").mkdir()
@@ -128,7 +128,7 @@ def packages(folder, pkg_subdir="PPC"):
     for name in ("shell.bin", "unicode.bin"):
         (system / name).write_bytes(name.encode())
     (cd / "FEP.DB").write_bytes(b"dictionary")
-    pkg_dir = cd / pkg_subdir
+    pkg_dir = cd / "PPC"
     pkg_dir.mkdir(exist_ok=True)
     volume = bytearray(8 * 1024 * 1024)
     volume[1024:1026] = volume[-1024:-1022] = b"BD"
@@ -145,11 +145,24 @@ def packages(folder, pkg_subdir="PPC"):
 def powermac(folder):
     exe = folder / "powermac"
     compile_exe([*user_flags("powermac"), program(folder, "install", "powermac"),
-                 program(folder, "cdinst", "powermac", '-DPLATFORM_INSTALL_CD_DIR="PPC"'), FIX / "powermac.c", *COMMON,
+                 program(folder, "cdinst", "powermac"), FIX / "powermac.c", *COMMON,
                  "sys/platform/powermac/install_target.c", "userland/lib/rt/pkg.c", "-o", exe])
     if subprocess.run(["qemu-i386", exe, "root-capacity"], timeout=30).returncode:
         raise Failure("PowerMac installer root capacity mismatch")
     packages(folder)
+    unified = folder / "unified"
+    (unified / "cd0").mkdir(parents=True)
+    (unified / "cd0/PPC").symlink_to(folder / "cd0/PPC", target_is_directory=True)
+    (unified / "sys").symlink_to(folder / "sys", target_is_directory=True)
+    for case in ("unified", "missing_fep"):
+        if case == "missing_fep":
+            for name in ("BOOT.HFS", "PLAN.BIN"):
+                (unified / "cd0" / name).symlink_to(folder / "cd0" / name)
+        result = subprocess.run(["qemu-i386", exe, "install", "foreign", "media", ""], cwd=unified,
+                                text=True, capture_output=True, timeout=60)
+        expected = (FIX / f"powermac_{case}.txt").read_text()
+        if result.returncode != 1 or result.stdout != expected:
+            raise Failure(f"PowerMac {case} install refusal mismatch: {result.returncode} {result.stdout}")
     expected = (FIX / "powermac_reserve.txt").read_text()
     for medium in ("mounted-apm", "apm"):
         result = subprocess.run(["qemu-i386", exe, "cdinst", medium, "reserve"], cwd=folder,
@@ -256,6 +269,14 @@ def media_cases(folder, exe, machine, original=None):
     other.mkdir()
     (other / "BOOT.PKG").write_bytes(good)
     transcript(media_error)
+    mixed_cd = folder / "mixed-cd"
+    cd.rename(mixed_cd)
+    cd.mkdir()
+    (mixed_cd / other.name).rename(other)
+    transcript(media_error)
+    other.rename(mixed_cd / other.name)
+    cd.rmdir()
+    mixed_cd.rename(cd)
     (folder / "saved").rename(own)
     boot.unlink()
     transcript(media_error)
@@ -285,6 +306,11 @@ def media_cases(folder, exe, machine, original=None):
         run("success", "2\ny\nERASE\n", 0, changed=True)
         if (folder / "tail.bin").read_bytes() != tail.read_bytes():
             raise Failure("PC98: split package tail mismatch")
+    else:
+        output = run("success", "1\ny", 0, changed=True)
+        expected = json.loads((FIX / "pc98_cdinst.json").read_text())["success"]["output"]
+        if not output.endswith(expected[expected.index("[81]=== Installation Complete"):]):
+            raise Failure("PowerMac: completion transcript mismatch")
     split = own / "NORMAL2.PKG"
     split.write_bytes(split.read_bytes()[:4])
     boot.write_bytes(good[:4])
@@ -303,7 +329,7 @@ def fd_refusal(folder):
     from tests.support.media import PPC_MAKE, make
     # The runner applies its mutation before verify. Build the FD from that tree.
     make(*PPC_MAKE, "IMAGE=powermac", f"PPC_USER_OUT={FD}/user", "fd-media")
-    packages(folder, "")
+    packages(folder)
     elf = FD / "user/cdinst.elf"
     payload = extract(FD / "root.iso", "SBIN/CDINST.BIN")[64:]
     load, = [ph for ph in segments(elf.read_bytes()) if ph[0] == 1]
@@ -319,9 +345,9 @@ def fd_refusal(folder):
 .space {load[5]-len(payload)}
 .section .rodata
 .global boot_pkg, boot_end, minimal_pkg, minimal_end
-boot_pkg: .incbin "cd0/BOOT.PKG"
+boot_pkg: .incbin "cd0/PPC/BOOT.PKG"
 boot_end:
-minimal_pkg: .incbin "cd0/MINIMAL.PKG"
+minimal_pkg: .incbin "cd0/PPC/MINIMAL.PKG"
 minimal_end:
 ''')
     subprocess.run([cross / "powerpc-elf-gcc", "-O2", "-msdata=none", "-nostartfiles",

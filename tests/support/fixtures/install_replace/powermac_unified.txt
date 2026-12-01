@@ -1,0 +1,9 @@
+[a1]
+========================================
+[a1]      OS32 HDD Installer v5.0        
+[a1]========================================
+
+[4f]Error: Missing /cd0/BOOT.HFS (stat -2)
+[4f]Installation media not found. Use cdinst to install from the CD.
+[41]
+[FAIL] Installation did not complete.

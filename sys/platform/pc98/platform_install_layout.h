@@ -51,6 +51,7 @@ typedef struct {
 #define SRC_LOADER_H    "/sys/loader_h.bin"
 
 #define PLATFORM_INSTALL_CD_DIR "PC98"
+#define PLATFORM_INSTALL_MISSING_MEDIA "Nothing was written; use a complete install floppy.\n"
 #define PLATFORM_BOOT_COUNT 2
 #define PLATFORM_BOOT_AFTER_FILES 0
 

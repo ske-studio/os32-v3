@@ -9,7 +9,7 @@
 enum { CAPACITY = PM_ROOT_START + 32768 };
 static u32 reported_capacity = CAPACITY;
 static u8 disk[CAPACITY][512], original[sizeof(disk)];
-static int media_test;
+static int media_test, success;
 static int read_error, residue, ordinary, replace, writes;
 static int reserve_failure, hd0_mounted;
 static int commit_failure, commits, rescan_failure, aborts;
@@ -75,13 +75,13 @@ static int format(int unit, u32 start, u32 n)
     if (unit != 1 || start != PM_ROOT_START || n != CAPACITY-start) abort();
     ++writes;
     disk[start][0] ^= 0xdb;
-    return commit_failure || rescan_failure ? 0 : OS32_ERR_IO;
+    return success || commit_failure || rescan_failure ? 0 : OS32_ERR_IO;
 }
 static int end(u32 h, u32 outcome)
 {
     if (outcome == OS32_INSTALL_END_COMMIT) {
         ++commits;
-        return OS32_ERR_IO;
+        return success ? 0 : OS32_ERR_IO;
     }
     ++aborts;
     return 0;
@@ -162,6 +162,7 @@ int main(int argc, char **argv)
     if (argc != 4 && argc != 5) return 2;
     int cd = !strcmp(argv[1],"cdinst");
     medium = argv[2];
+    success = !strcmp(medium, "success");
     if (!strcmp(medium, "small")) reported_capacity = 3;
     int foreign = !strcmp(medium,"foreign") || !strcmp(medium, "mounted");
     residue = !strcmp(argv[2],"residue");
@@ -199,6 +200,7 @@ int main(int argc, char **argv)
         .install_begin=begin, .install_begin_replace=begin_replace, .ext2_format_at=format, .install_end=end};
     int rc = cd ? cdinst(0,NULL,&api) : install(0,NULL,&api);
     if (media_test) {
+        if (success) return rc || ordinary != 1 || writes != 1 || commits != 1;
         if (memcmp(disk, original, sizeof(disk)) || ordinary || replace || writes) return 3;
         return rc;
     }
