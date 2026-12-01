@@ -76,7 +76,7 @@ def verify(config, clock_archive=None):
         subprocess.run(["gcc", "-m32", "-nostdlib", "-static", "-fno-pie", "-no-pie",
                         "-ffreestanding", "-fno-stack-protector", "-std=gnu11", "-O2",
                         "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
-                        "-Wl,--section-start=.guest=0x20000", "-D__cdecl=", "-I.",
+                        "-Wl,--section-start=.guest=0x20000,--wrap=v86_boot_prepare", "-D__cdecl=", "-I.",
                         "-Itests/support/fixtures/fm_probe", "-Itests/support/fixtures/fm_control",
                         *include_flags(ROOT), fixture / "foreground.c", kstring, "sys/arch/x86/kernel/tss.c",
                         "sys/platform/pc98/legacy/v86.c", "sys/platform/pc98/legacy/v86_pic.c",

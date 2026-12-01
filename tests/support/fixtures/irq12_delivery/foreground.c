@@ -33,9 +33,7 @@ static void set_page_noflush(u32 a, u32 phys, u32 flags) { pte0[a / PAGE_SIZE] =
 #include "sys/kern/mm/paging_lowmap.inc"
 #include "sys/platform/pc98/legacy/lowmap.c"
 #include "sys/platform/pc98/bios_snapshot.c"
-#include "v86_sound.h"
-struct boot_fm *v86_sound_current(void) { return 0; }
-int v86_sound_stop(void) { return 0; }
+#include "sys/platform/pc98/legacy/v86_call.c"
 int v86_sound_io(struct boot_fm *fm, u16 port, int writing, u8 data, u32 *out) { __builtin_trap(); }
 void kfree(void *ptr) {}
 static u8 host_mailbox[MEM_AUTOPLAY_MAILBOX_SIZE];
@@ -46,7 +44,15 @@ int paging_set_page(u32 va, u32 pa, u32 flags)
     set_page_noflush(va, pa, flags);
     return 0;
 }
-void *v86_call_mailbox(void) { return host_mailbox; }
+int __wrap_v86_boot_prepare(const char *path, const char *second, struct v86_context *ctx)
+{
+    tss_iomap_select(1);
+    tss_iomap_deny_all();
+    tss_iomap_allow(0x187);
+    for (u16 port = 0x188; port <= 0x18f; ++port)
+        tss_iomap_allow(port);
+    return 0;
+}
 void input_work_invalidate_locked(void) {}
 void platform_fault_cell(u32 pos, u16 code, u8 attr) {}
 void _stop(void) { check(0, "restore mapping"); }
@@ -85,21 +91,19 @@ static void check_restore(int suspend_first)
     lowmap_token->page_count = V86_GUEST_MAP_END / PAGE_SIZE;
     pd[0] = 7;
     pte0[0] = 7;
-    tss_iomap_select(1);
-    tss_iomap_deny_all();
-    tss_iomap_allow(0x187);
-    check(!v86_mem_enable_slices(), "allocate context");
+    struct soft_boot boot = {0};
+    soft = &boot;
+    mailbox = host_mailbox;
     low_bytes[99] = 87;
     v86_bios_save_real();
     low_bytes[99] = 41;
     host_mailbox[3] = 9;
     low_bytes[MEM_AUTOPLAY_MAILBOX_BASE + 3] = 7;
-    v86_mem_suspend();
+    check(!prepare_soft("guest", 0), "prepare soft session");
     check(!pte0[0] && pd[0] == 3 && flushes == 1, "suspend page table");
     check(low_bytes[99] == 87 && low_bytes[MEM_AUTOPLAY_MAILBOX_BASE + 3] == 9 &&
           kernel_tss.iomap_base == sizeof(kernel_tss) && !tss_iomap_is_allowed(0x187), "suspend host state");
     v86_session.active = 0;
-    v86_session.soft_input = 1;
     check(legacy_active(), "pump input owner");
     v86_pic_reset();
     v86_kbd_reset();
