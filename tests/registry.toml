@@ -585,6 +585,7 @@ mutations = [
  { id = "omit_slice_bios", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_mem.c", old = "copy_changed(P2V(0), bios, PAGE_SIZE);", new = "if (suspend) copy_changed(P2V(0), bios, PAGE_SIZE);", fail = "resume DOS state" },
  { id = "omit_slice_mailbox", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_mem.c", old = "copy_changed(physical, mailbox, MEM_AUTOPLAY_MAILBOX_SIZE);", new = "if (suspend) copy_changed(physical, mailbox, MEM_AUTOPLAY_MAILBOX_SIZE);", fail = "resume DOS state" },
  { id = "keep_guest_ports_on_suspend", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_mem.c", old = "tss_iomap_select(!suspend);", new = "tss_iomap_select(1);", fail = "suspend host state" },
+ { id = "omit_soft_fm_trap", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "for (u32 port = 0x188; port <= 0x18f; ++port) tss_iomap_deny(port);", new = "(void)0;", fail = "guest FM port trap" },
  { id = "omit_slice_bitmap", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_mem.c", old = "tss_iomap_select(!suspend);", new = "if (suspend) tss_iomap_select(0);", fail = "resume DOS state" },
  { id = "retain_soft_sid", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "soft->sid = ++next_sid;", new = "soft->sid = 1;", fail = "soft restart" },
  { id = "wide_physical", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_gp_emulate.inc", old = "port + width > 0x188", new = "0 && port + width > 0x188", fail = "physical FM input" },
@@ -3705,7 +3706,7 @@ expect = "原振を繰り越し、同標本の許可原因を合流する。固�
 limits = "実時間の実機と音声装置は対象外。処理時間は診断値"
 gates = ["push", "main"]
 mutations = [
- { id = "lose_crystal_fraction", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/timer.rs", old = "self.remainder = (total % RATE) as u32;", new = "self.remainder = 0;", fail = "sample clock boundary" },
+ { id = "lose_crystal_fraction", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/timer.rs", old = "self.remainder = total % RATE;", new = "self.remainder = 0;", fail = "sample clock boundary" },
  { id = "deliver_held_irq", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let rising = !s.clock.irq;", new = "let rising = true;", fail = "sample clock boundary" },
  { id = "skip_eos_boundary", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let limit = adpcm::eos_limit(&s.audio.adpcm, limit);", new = "let limit = limit;", fail = "sample clock boundary" },
  { id = "collapse_csm", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/timer.rs", old = "if self.control & 0x80 != 0 { a }", new = "if self.control & 0x80 != 0 { a.min(1) }", fail = "sample clock boundary" },
