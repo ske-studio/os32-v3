@@ -139,7 +139,7 @@ def impact(rows, paths, inventory, force=False):
         name = row["id"]
         for bundle, configs in row["arch"].items():
             selected = full or (name, bundle) in direct_pairs
-            if ppc_install and (name == "ppc_install_media" or bundle == "x86" and name in ("x86_media_build", "build_identity")):
+            if ppc_install and (name == "ppc_install_media" or bundle == "x86" and name == "x86_media_build"):
                 selected = True
             if bundle in cpu_bundles and name != "ring3_instructions":
                 selected = True

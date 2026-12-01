@@ -100,7 +100,7 @@ jobs:
         run: |
           export PATH="$CROSS_DIR/bin:$PATH"
           i386-elf-gcc --version | head -1
-          targets=(kernel-r1 build/out/kdebug.bin build/out/hwdev.mod dist-iso)
+          targets=(kernel-r1 build/out/kdebug.bin build/out/hwdev.mod packages)
           if [[ "${{ needs.plan.outputs.userland }}" == true ]]; then targets+=(programs); fi
           if [[ "${{ needs.plan.outputs.sdk }}" == true ]]; then targets+=(all); fi
           make -j"$(nproc)" "${targets[@]}" CROSS_DIR="$CROSS_DIR" NP21W_DIR="$RUNNER_TEMP/np21w"

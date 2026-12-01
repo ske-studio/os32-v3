@@ -3479,6 +3479,7 @@ expect = "INSTALL_CD_LAYOUT_DESIGN §2–4 の物理用 root・install-inputs �
 limits = "ホストで起動前に読む。実導入・HDD 起動は F3 以降"
 gates = ["push", "main"]
 mutations = [
+ { id = "environment_system_cfg", config = "powermac", when = "after_build", replace = "Makefile", old = "MEDIA_ENV = PATH", new = "MEDIA_ENV = PPC_SYSTEM_CFG PATH", fail = "diagnostic system.cfg in public MINIMAL.PKG" },
  { id = "physical_netcd", config = "powermac", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = 'del d["/etc/netcd.cfg"]; ', new = "pass; ", fail = "incorrect physical rescue root inventory" },
  { id = "product_install_kernel", config = "powermac", when = "after_build", replace = "build/ppc-install-boot.mk", old = "cp $(PPC_PHYSICAL_OUT)/PPCKERN.ELF", new = "cp $(KB_ELF)", fail = "install-inputs differs at PPCKERN.ELF" },
  { id = "marker_install_alias", config = "powermac", when = "after_build", replace = "build/ppc-install-boot.mk", old = "ln -sf \"$(PUBLIC_INSTALL_ISO)\" \"$(KB_OUT)/netcd/install.iso\"", new = "genisoimage -quiet -o $(KB_OUT)/netcd/install.iso -graft-points marker.txt=assets/ppc-fd-netcd.cfg", fail = "install alias missing BOOT.PKG" },

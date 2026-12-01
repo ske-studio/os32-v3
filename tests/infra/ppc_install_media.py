@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.infra.ppc_fd_media import FD, extract, measure, segments
@@ -43,7 +44,9 @@ def verify(config):
     fixture.unlink(missing_ok=True)
     physical = product.with_name(product.name + "-physical")
     (physical / "physical-root.json").unlink(missing_ok=True)
-    make(*PPC_MAKE, f"IMAGE={config}", "install-fixture")
+    diagnostic = Path("assets/ppc-fd-system.cfg")
+    with patch.dict(os.environ, PPC_SYSTEM_CFG=str(diagnostic)):
+        make(*PPC_MAKE, f"IMAGE={config}", "install-fixture")
     inputs = Path("build/out/install-inputs")
     originals = [physical / "LOADER.ELF", physical / "PPCKERN.ELF",
                  product / "hdd/BOOT.PKG", product / "hdd/MINIMAL.PKG"]
@@ -81,6 +84,9 @@ def verify(config):
             "/boot/boot.hfs": digest((hdd / "BOOT.HFS").read_bytes())}
     for name, inventory in [("BOOT", boot), ("MINIMAL", expected)]:
         header, entries = read_pkg(hdd / (name + ".PKG"))
+        if name == "MINIMAL" and any(path == "/etc/system.cfg" and body == diagnostic.read_bytes()
+                                     for path, _, body in entries):
+            raise Failure("diagnostic system.cfg in public MINIMAL.PKG")
         hashes = [(path, digest(body)) for path, _, body in entries if body is not None]
         if header["flags"] or len(hashes) != len(inventory) or dict(hashes) != inventory:
             raise Failure(f"{name}.PKG inventory mismatch")
