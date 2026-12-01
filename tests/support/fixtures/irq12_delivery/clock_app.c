@@ -63,9 +63,11 @@ int sndl_chip_open(const SNDL_ChipReq *req, u32 *handle, SNDL_ChipGot *got)
     return opna_init(chip_voice.state, sizeof chip_voice.state, chip_voice.ram, sizeof chip_voice.ram);
 }
 int sndl_clock_room(u32 h) { return clock_demand ? 1024 - (accepted - played) : 0; }
+extern int clock_partial_output(void);
 int sndl_pcm_submit(const unsigned char *pcm, u32 frames)
 {
     check(frames == 256 - accepted % 256, "complete PCM before submission");
+    if (clock_partial_output() && frames == 256) frames = 93;
     check((accepted + frames) * 4 <= sizeof reference_pcm, "reference capacity");
     if (kernel_run)
         check(!memcmp(reference_pcm + accepted * 4, pcm, frames * 4), "kernel PCM bytes differ from batch client");

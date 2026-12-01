@@ -42,10 +42,10 @@ __attribute__((section(".guest"), aligned(16)))
 static const u8 byte_out[32] = {0xec, 0xf3, 0x6e, 0xed, 0xf3, 0x6c};
 int v86_bios_is_hle(u32 vector) { return 0; }
 void v86_bios_dispatch(u32 *frame, u32 vector) {}
-u32 v86_io_in(u16 port, int size) { require(0, "physical FM input"); return 255; }
+u32 v86_io_in(u16 port, int size) { if (port == V86_PIC_S_CMD) return v86_pic_in(port); require(0, "physical FM input"); return 255; }
 void v86_io_out(u16 port, int size, u32 value)
 {
-    if (port == V86_PIC_S_CMD || port == V86_PIC_M_CMD) v86_pic_out(port, value);
+    if (port == V86_PIC_S_CMD || port == V86_PIC_M_CMD || port == V86_PIC_S_DATA) v86_pic_out(port, value);
     else require(0, "FM port fell through");
 }
 extern u32 entered[17];
@@ -614,12 +614,14 @@ void _start(void)
     soft_boots();
 #ifdef CLOCK_GUEST
     clock_mode = 1;
-    for (clock_polling = 0; clock_polling <= 1; ++clock_polling) {
+    const int modes[] = {0, 2, 1}; /* Keep the polling reference for interrupted boots. */
+    for (unsigned i = 0; i < sizeof modes / sizeof *modes; ++i) {
+        clock_polling = modes[i];
         for (unsigned rate = 22050; rate <= 44100; rate *= 2) {
             for (int kernel = 0; kernel <= 1; ++kernel) {
                 compare_trace = kernel;
                 trace_count = clock_irets = clock_demand = clock_traps = clock_ms = 0;
-                require(clock_boot(rate, kernel) == V86_EXIT_HLT && clock_irets == END_IRQ, "clock guest completion");
+                require(clock_boot(rate, kernel) == V86_EXIT_HLT && clock_irets == (clock_polling == 2 ? 2 : END_IRQ), "clock guest completion");
                 if (kernel) require(trace_count == reference_count, "guest trace length");
                 else reference_count = trace_count;
             }
@@ -710,6 +712,7 @@ int clock_command_boot2(const char *path, const char *second)
     require(second && second[0] == 's', "command second disk");
     return checked_boot(path, second, 1);
 }
+int clock_partial_output(void) { return clock_polling == 2; }
 int clock_command_mode(void) { return clock_polling == 1; }
 
 static int physical_attempts;

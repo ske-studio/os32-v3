@@ -73,6 +73,28 @@ clock_start:
     write_reg 026h, 210
     write_reg 027h, 07ah
     mov dx, 0188h
+    cmp bh, 2
+    jne ordinary
+    mov al, 0ffh
+    out 0ah, al
+global clock_wait_mask, clock_unmasked
+clock_wait_mask:
+    in al, 08h
+    cmp al, 010h
+    jne bad_status
+    cli
+    mov al, 0efh
+    out 0ah, al
+    in al, 08h
+    cmp al, 010h
+    jne bad_status
+    sti
+    in al, dx
+clock_unmasked:
+    test bl, bl
+    jz bad_status
+    mov bl, 0
+ordinary:
     test bh, bh
     jnz clock_poll
 clock_busy:
@@ -91,7 +113,14 @@ clock_isr:
     times 16 in al, dx
     cmp al, 2
     jne bad_status
-    write_reg 0, 37
+    mov dx, 0188h
+    mov al, 0
+    out dx, al
+    mov dx, 018ah
+    mov al, 37
+global clock_pitch_write
+clock_pitch_write:
+    out dx, al
     in al, dx
     cmp al, 37
     jne bad_status
