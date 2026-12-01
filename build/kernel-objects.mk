@@ -23,6 +23,9 @@ endif
 ifeq ($(ARCH),x86)
 $(KERNEL_OBJ_PREFIX)sys/arch/x86/kernel/mtrr_wc.o: sys/arch/x86/kernel/mtrr_wc.h
 
+# Keep the resident V86 slice switch within the compressed PC-98 image budget.
+$(KERNEL_OBJ_PREFIX)sys/platform/pc98/legacy/v86_mem.o: private KERNEL_CFLAGS += -Os
+
 # Test-only real guard injection: 0=off, 1=kernel, 2=SQLite engine.
 DF_GUARD_TEST ?= 0
 $(KERNEL_OBJ_PREFIX)sys/arch/x86/kernel/double_fault.o: private KERNEL_CFLAGS += -Os -DOS32_DF_GUARD_TEST=$(DF_GUARD_TEST)

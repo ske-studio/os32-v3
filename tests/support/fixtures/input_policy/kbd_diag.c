@@ -40,9 +40,16 @@ static inline void outp(unsigned port, unsigned value)
 void kbd_hal_capture(u8 code) { captured = code; captures++; kbd_shift_state = SHIFT_KANA; }
 int legacy_active(void) { return guest; }
 int legacy_kbd_push(u8 code) { if (code != data) __builtin_trap(); guest_bytes++; return 1; }
+static unsigned ctrl, registered_stop, stops, aborts;
+int legacy_consume_stop(void)
+{
+    if (!registered_stop) return 0;
+    ++stops;
+    return 1;
+}
 void legacy_request_exit(void) { guest = 0; }
-int input_key_pressed(u8 sc) { return 0; }
-void ring3_abort_request(void) { __builtin_trap(); }
+int input_key_pressed(u8 sc) { return ctrl && sc == KEY_CTRL; }
+void ring3_abort_request(void) { ++aborts; }
 void input_legacy_register(const struct InputLegacyProvider *provider) {}
 void legacy_cooked_flush(void) {}
 void legacy_cooked_reset_dropped(void) {}
@@ -138,6 +145,13 @@ int probe(void)
         log[0].seq != 65539 - KBD_DLOG_CAP || log[KBD_DLOG_CAP - 1].seq != 65538 ||
         input_test_irq) return 12;
 #endif
+    ctrl = registered_stop = 1;
+    kbd_deliver(KEY_STOP);
+    kbd_deliver(KEY_STOP | SCANCODE_BREAK);
+    if (stops != 1 || aborts) return 16;
+    registered_stop = 0;
+    kbd_deliver(KEY_STOP);
+    if (stops != 1 || aborts != 1) return 17;
 #endif
     return 0;
 }

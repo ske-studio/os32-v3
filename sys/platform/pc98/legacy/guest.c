@@ -18,6 +18,8 @@ int legacy_closing(void) { return v86_session.closing; }
 void legacy_abort_begin(void) { v86_session.aborting = 1; }
 void legacy_end(void) { v86_session_end(); }
 void legacy_cleanup(void) { v86_call_cleanup(); }
+#include "v86_sound.h"
+int legacy_consume_stop(void) { return v86_sound_stop(); }
 void legacy_request_exit(void) { v86_request_exit(); }
 int legacy_kbd_push(u8 scancode) { return v86_kbd_push(scancode); }
 int legacy_trap(void *native_frame)

@@ -192,10 +192,14 @@ static void preempt(unsigned site)
 
 void pcm_module_refill_tick(int dev) {}
 u32 tick_clock_ms(void) { return tick_count * PCM_MS_PER_TICK; }
-static int reclaim_drain;
+static int reclaim_drain, interrupt_drain;
+static volatile int interrupted;
 i32 exec_sys_yield(void)
 {
-    if (reclaim_drain) {
+    if (interrupt_drain) {
+        require(!interrupted, "DRAIN ignored STOP");
+        interrupted = 1;
+    } else if (reclaim_drain) {
         reclaim_drain = 0;
         snd2_reclaim(1);
     } else preempt(PCM_PP_WAIT);
@@ -259,6 +263,15 @@ static void exercise_hal(const char *scene)
         Snd2Device *d = snd2_device(desc.dev);
         require(!d->stream.written && !d->stream.played, "reopen retained PCM");
         require(!snd2_stream_close(stream, SND2_CLOSE_ABORT), "reopen close");
+        return;
+    }
+    if (!strcmp(scene, "hal-drain-stop")) {
+        int stream_owned = 1;
+        interrupt_drain = 1;
+        require(!snd2_stream_close_interruptible(stream, SND2_CLOSE_DRAIN, &interrupted, &stream_owned) &&
+                interrupted && !stream_owned && !registered && !owned && route == bios, "foreground STOP teardown");
+        require(!snd2_stream_open(&desc, &stream), "reopen after STOP");
+        require(!snd2_stream_close(stream, SND2_CLOSE_ABORT), "close after STOP");
         return;
     }
     if (!strcmp(scene, "hal-drain")) {

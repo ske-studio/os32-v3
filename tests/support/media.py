@@ -6,6 +6,7 @@ import stat
 import subprocess
 import sys
 import tarfile
+import tempfile
 import zlib
 
 PPC = {
@@ -125,7 +126,7 @@ def verify_archive(archive_path, manifest):
 def x86_verify(config):
     sys.path.insert(0, str(Path("tools").resolve()))
     from fd_reader import d88_to_raw, fat12_files
-    from mkpkg import expand_plan, load_plan
+    from mkpkg import expand_plan, load_plan, read_pkg
     host = Path(".check-stage/hostdrv")
     for path in [OUT / n for n in ("vmkernel.lz4", "kernel.map", "kernel.elf", "deploy-set.json")]:
         require(path)
@@ -141,12 +142,36 @@ def x86_verify(config):
         raise Failure(f"invalid package plan: {problems}")
     for name, _, _, _ in packages:
         require(Path("packages") / f"{name.upper()}.PKG")
+    license_names = {
+        "README.OS32": "OS32.TXT", "fmgen_readme.txt": "FMGEN.TXT",
+        "fmgen_readme_kai.txt": "KAI.TXT", "fmgen_readme_np2.txt": "NP2.TXT",
+        "fmgen_readme_np21w.txt": "NP21W.TXT",
+    }
+    originals = {name: (Path("lib/os32_opna") / name).read_bytes() for name in license_names}
+    iso = FD / "os32_install.iso"
+    minimal = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, _, _, _ in packages:
+            if not name.upper().startswith("MINIMAL"):
+                continue
+            pkg = Path(tmp) / (name.upper() + ".PKG")
+            with pkg.open("wb") as target:
+                subprocess.run(["isoinfo", "-i", iso, "-x", "/" + pkg.name + ";1"],
+                               stdout=target, check=True)
+            require(pkg)
+            minimal.update((dest, data) for dest, _, data in read_pkg(pkg)[1])
+    for name, data in originals.items():
+        if minimal.get("/sys/licenses/fmgen/" + name) != data:
+            raise Failure(f"MINIMAL fmgen document mismatch: {name}")
     kernel = (OUT / "vmkernel.lz4").read_bytes()
     require(host / "boot/vmkernel.lz4")
     if (host / "boot/vmkernel.lz4").read_bytes() != kernel:
         raise Failure("HostDrv kernel mismatch")
     for name in ("os32_boot.img", "os32_boot144.img"):
         files, _, _ = fat12_files(FD / name)
+        for original, alias in license_names.items():
+            if files.get("/SYS/LICENSES/FMGEN/" + alias) != originals[original]:
+                raise Failure(f"{name} fmgen document mismatch: {original}")
         if files.get("/VMKRNL.LZ4") != kernel:
             raise Failure(f"{name} kernel mismatch")
     if d88_to_raw((FD / "os32_boot.d88").read_bytes()) != (FD / "os32_boot.img").read_bytes():

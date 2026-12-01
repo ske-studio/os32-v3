@@ -28,6 +28,10 @@ global clock_start, clock_isr, clock_busy, clock_poll, clock_poll_resume
 %endmacro
 clock_start:
     ; An upload crosses a batch boundary before the synthesis clock starts.
+    write_reg 0eh, 0
+    expect_data 0ffh
+    write_reg 0ffh, 0
+    expect_data 1
     write_reg 029h, 0
     write_ext 010h, 0
     mov dx, 018ch
@@ -58,6 +62,9 @@ clock_start:
 %assign planar 2
 %endrep
     write_ext 010h, 080h
+    mov dx, 018ch
+    in al, dx
+    in al, dx
     write_ext 010h, 01ch
     write_reg 029h, 31
     write_reg 7, 03eh
@@ -66,6 +73,28 @@ clock_start:
     write_reg 026h, 210
     write_reg 027h, 07ah
     mov dx, 0188h
+    cmp bh, 2
+    jne ordinary
+    mov al, 0ffh
+    out 0ah, al
+global clock_wait_mask, clock_unmasked
+clock_wait_mask:
+    in al, 08h
+    cmp al, 010h
+    jne bad_status
+    cli
+    mov al, 0efh
+    out 0ah, al
+    in al, 08h
+    cmp al, 010h
+    jne bad_status
+    sti
+    in al, dx
+clock_unmasked:
+    test bl, bl
+    jz bad_status
+    mov bl, 0
+ordinary:
     test bh, bh
     jnz clock_poll
 clock_busy:
@@ -84,7 +113,14 @@ clock_isr:
     times 16 in al, dx
     cmp al, 2
     jne bad_status
-    write_reg 0, 37
+    mov dx, 0188h
+    mov al, 0
+    out dx, al
+    mov dx, 018ah
+    mov al, 37
+global clock_pitch_write
+clock_pitch_write:
+    out dx, al
     in al, dx
     cmp al, 37
     jne bad_status
@@ -113,3 +149,26 @@ clock_isr:
     iret
 bad_status:
     ud2
+
+; Unused services reached only by physical boot or a different KAPI slot.
+section .text
+%macro unused_service 1
+global %1
+%1:
+    ud2
+%endmacro
+unused_service shell_print
+unused_service appslot_abort_request
+unused_service v86_bios_attach_second
+unused_service exec_ledger_owner
+unused_service v86_mem_setup
+unused_service v86_bios_boot_daua
+unused_service platform_loop_dev_read_chs
+unused_service platform_loop_dev_get_geometry
+unused_service platform_loop_dev_read_lba
+unused_service v86_mem_teardown
+unused_service v86_bios_detach_disk
+unused_service v86_bios_call_count
+unused_service v86_io_trap_count
+unused_service v86_io_last_port
+unused_service v86_gdc_capture
