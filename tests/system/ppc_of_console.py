@@ -513,26 +513,29 @@ def holder_full_eof_test():
 
 
 def holder_command_limit_test():
-    """sol 12-01: when the G4 stops taking input, the holder stops reading the server."""
+    """sol 12-01: with the G4 not taking input, server input is capped at LIMIT."""
     listener, g4, client = (Mock() for _ in range(3))
     listener.accept.return_value = client, None
-    client.recv.return_value = b"y" * 4096
+    fills = holder.LIMIT // 4096 + 3
+    client.recv.side_effect = [b"y" * 4096] * fills
+    sent = []
+    g4.send.side_effect = lambda data: sent.append(len(data)) or len(data)
+    g4.recv.return_value = b""
     turns = {"n": 0}
     def ready(readers, writers, errors):
         turns["n"] += 1
         if turns["n"] == 1:
             return [listener], [], []
-        if client not in readers:
-            raise StopIteration  # server reads stopped: the bound held
-        assert turns["n"] < holder.LIMIT // 4096 + 5, "unbounded command buffer"
-        return [client], [], []   # the G4 is never writable
+        if turns["n"] <= 1 + fills:
+            assert client in readers, "server not read while G4 stalled"
+            return [client], [], []
+        if turns["n"] == 2 + fills:
+            return [], [g4], []
+        return [g4], [], []
 
-    with patch.object(holder.select, "select", ready):
-        try:
-            holder.relay(listener, g4)
-        except StopIteration:
-            pass
-    assert client.recv.call_count == holder.LIMIT // 4096, "command buffer bound not reached"
+    with patch.object(holder.select, "select", ready), patch.object(holder.logging, "warning"):
+        holder.relay(listener, g4)
+    assert sent and sent[0] <= holder.LIMIT, "unbounded command buffer"
 
 
 def holder_stale_full_test():
@@ -540,25 +543,22 @@ def holder_stale_full_test():
     listener, g4, client = (Mock() for _ in range(3))
     listener.accept.return_value = client, None
     fills = holder.LIMIT // 4096
-    client.recv.side_effect = [b"z" * 4096] * fills + [b""]   # last: peek sees EOF
+    client.recv.side_effect = [b"z" * 4096] * fills + [b"tail", b""]   # data, then FIN
     g4.recv.return_value = b""
     g4.send.side_effect = AssertionError("stale command sent after server left")
     turns = {"n": 0}
-    def ready(readers, writers, errors, timeout=None):
-        if timeout == 0:                       # the liveness peek
-            return [client], [], []
+    def ready(readers, writers, errors):
         turns["n"] += 1
         if turns["n"] == 1:
             return [listener], [], []
-        if turns["n"] <= 1 + fills:
+        if turns["n"] <= 3 + fills:
             return [client], [], []
-        if turns["n"] == 2 + fills:
-            return [], [g4], []                # G4 writable again
-        return [g4], [], []                    # G4 EOF ends the relay
+        if turns["n"] == 4 + fills:
+            return [], [g4], []
+        return [g4], [], []
 
-    with patch.object(holder.select, "select", ready):
+    with patch.object(holder.select, "select", ready), patch.object(holder.logging, "warning"):
         holder.relay(listener, g4)
-    assert not g4.send.called, "stale command sent after server left"
 
 
 def holder_test(directory):

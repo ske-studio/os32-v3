@@ -3615,8 +3615,7 @@ mutations = [
  { id = "wide_trailer", config = "core", when = "after_build", replace = "tools/of_console/session.py", old = 'REDRAW_END = rb"\r?\n[0-9] > (?:\x07|\r\x1b\[4C(?:\x1b\[J)?|\r)*\Z"', new = 'REDRAW_END = rb"\r?\n[0-9]+ > (?:[\r\x07]|\x1b\[[0-9;?]*[A-Za-z])*\Z"', fail = "erased state accepted" },
  { id = "strict_prompt_end", config = "core", when = "after_build", replace = "tools/of_console/session.py", old = 'self.prompt_end = re.compile(rb"(?:" + prompt + TRAILER + rb"\Z|" + REDRAW_END + rb")")', new = 'self.prompt_end = re.compile(prompt + rb"\Z")', fail = "prompt with redraw trailer not seen" },
  { id = "skip_pager", config = "core", when = "after_build", replace = "tools/of_console/session.py", old = "elif (match := PAGER_END.search(self.tail)) and (", new = "elif False and (", fail = "missing pager after timeout"  },
- { id = "skip_full_peek", config = "core", when = "after_build", replace = "tools/of_console/holder.py", old = "and client is not None and len(command) >= LIMIT:", new = "and False:", fail = "stale command sent after server left" },
- { id = "unbounded_command", config = "core", when = "after_build", replace = "tools/of_console/holder.py", old = "if len(command) < LIMIT:", new = "if True:", fail = "unbounded command buffer"}]
+ { id = "unbounded_command", config = "core", when = "after_build", replace = "tools/of_console/holder.py", old = "data = data[:max(room, 0)]", new = "pass", fail = "unbounded command buffer"}]
 
 [[check]]
 id = "install_replace"

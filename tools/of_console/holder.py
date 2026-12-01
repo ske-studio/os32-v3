@@ -18,9 +18,8 @@ def relay(listener, g4):
             readers = [listener, g4]
             writers = [g4] if command else []
             if client is not None:
-                # Stop reading the server while the G4 is not taking input.
-                if len(command) < LIMIT:
-                    readers.append(client)
+                # Always read the server so its EOF is seen at once (sol 12-01).
+                readers.append(client)
                 if partial or output:
                     writers.append(client)
             readable, writable, _ = select.select(readers, writers, [])
@@ -31,6 +30,12 @@ def relay(listener, g4):
                         data = client.recv(4096)
                         if not data:
                             raise EOFError
+                        room = LIMIT - len(command)
+                        if len(data) > room:
+                            # The G4 is not taking input; a single user does not
+                            # type 64 KiB ahead, so drop the excess and say so.
+                            logging.warning("dropped %d server bytes (G4 not reading)", len(data) - room)
+                            data = data[:max(room, 0)]
                         command.extend(data)
                     if client in writable:
                         sent = client.send(partial or output)
@@ -38,16 +43,6 @@ def relay(listener, g4):
                             partial, output = output, partial
                         del partial[:sent]
                 except (OSError, EOFError):
-                    disconnect = True
-            if g4 in writable and command and client is not None and len(command) >= LIMIT:
-                # Server reads were paused: make sure it is still there before
-                # forwarding its queued input (peek, do not consume).
-                try:
-                    alive = (not select.select([client], [], [], 0)[0]
-                             or client.recv(1, socket.MSG_PEEK) != b"")
-                except OSError:
-                    alive = False
-                if not alive:
                     disconnect = True
             if client is not None and disconnect:
                 client.close()
