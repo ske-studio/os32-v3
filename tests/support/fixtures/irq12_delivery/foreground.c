@@ -23,7 +23,6 @@ volatile u32 kctx_irq_depth, kctx_exc_depth, tick_count;
 static unsigned resets, detaches, releases;
 int v86_gp_handler(u32 *frame);
 
-struct tss_entry kernel_tss;
 void paging_load_cr3(u32 pd) {}
 static u32 pte0[PTE_COUNT], pd[PTE_COUNT];
 static u32 *page_directory = pd, *page_tables[] = {pte0};
@@ -42,16 +41,6 @@ void kfree(void *ptr) {}
 static u8 host_mailbox[MEM_AUTOPLAY_MAILBOX_SIZE];
 static struct slice_memory storage;
 void *kzalloc(u32 bytes) { return bytes == sizeof storage ? &storage : 0; }
-void tss_iomap_deny_all(void)
-{
-    volatile u8 *map = kernel_tss.iomap;
-    for (unsigned i = 0; i <= TSS_IOMAP_SIZE; ++i) map[i] = 255;
-}
-void *kmemcpy(void *dst, const void *src, u32 bytes)
-{
-    for (u32 i = 0; i < bytes; ++i) ((u8 *)dst)[i] = ((const u8 *)src)[i];
-    return dst;
-}
 int paging_set_page(u32 va, u32 pa, u32 flags)
 {
     set_page_noflush(va, pa, flags);
@@ -72,7 +61,6 @@ void v86_module_session_release(void)
 }
 int platform_irq_reserved(unsigned irq) { return 0; }
 void irq_disable(unsigned irq) {}
-void tss_set_esp0(u32 value) {}
 u32 v86_io_in(u16 port, int size) { return 0; }
 void v86_io_out(u16 port, int size, u32 value) {}
 int v86_bios_is_hle(u32 vector) { return 0; }
@@ -97,7 +85,9 @@ static void check_restore(int suspend_first)
     lowmap_token->page_count = V86_GUEST_MAP_END / PAGE_SIZE;
     pd[0] = 7;
     pte0[0] = 7;
-    kernel_tss.iomap[40] = 6;
+    tss_iomap_select(1);
+    tss_iomap_deny_all();
+    tss_iomap_allow(0x187);
     check(!v86_mem_enable_slices(), "allocate context");
     low_bytes[99] = 87;
     v86_bios_save_real();
@@ -107,7 +97,7 @@ static void check_restore(int suspend_first)
     v86_mem_suspend();
     check(!pte0[0] && pd[0] == 3 && flushes == 1, "suspend page table");
     check(low_bytes[99] == 87 && low_bytes[MEM_AUTOPLAY_MAILBOX_BASE + 3] == 9 &&
-          kernel_tss.iomap[40] == 255, "suspend host state");
+          kernel_tss.iomap_base == sizeof(kernel_tss) && !tss_iomap_is_allowed(0x187), "suspend host state");
     v86_session.active = 0;
     v86_session.soft_input = 1;
     check(legacy_active(), "pump input owner");
@@ -123,10 +113,14 @@ static void check_restore(int suspend_first)
     legacy_request_exit();
     check(v86_session.soft_stop, "pump stop retained");
     low_bytes[MEM_AUTOPLAY_MAILBOX_BASE + 3] = 8;
+    low_bytes[PAGE_SIZE - 1] = 45; /* Physical host write during the pump. */
     v86_mem_resume();
     check(pte0[0] == 7 && pd[0] == 7 && flushes == 2, "resume page table");
-    check(low_bytes[99] == 41 && low_bytes[MEM_AUTOPLAY_MAILBOX_BASE + 3] == 7 &&
-          host_mailbox[3] == 8 && kernel_tss.iomap[40] == 6, "resume DOS state");
+    check(!low_bytes[PAGE_SIZE - 1] && low_bytes[99] == 41 && low_bytes[MEM_AUTOPLAY_MAILBOX_BASE + 3] == 7 &&
+          host_mailbox[3] == 8 && tss_iomap_is_allowed(0x187) &&
+          kernel_tss.iomap_base == __builtin_offsetof(struct tss_entry, iomap), "resume DOS state");
+    for (u16 port = 0x188; port <= 0x18f; port++)
+        check(!tss_iomap_is_allowed(port), "guest FM port trap");
     v86_session.active = 1;
     ++kctx_exc_depth;
     check(v86_gp_handler(frame) && v86_get_exit_reason() == V86_EXIT_UNKNOWN_OP &&

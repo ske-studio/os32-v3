@@ -71,12 +71,14 @@ def verify(config, clock_archive=None):
         subprocess.run(["qemu-i386", exe], check=True)
         if clock_archive is not None:
             return
+        kstring = Path(tmp) / "kstring.o"
+        subprocess.run(["nasm", "-felf32", "sys/kern/kstring_asm.asm", "-o", kstring], check=True)
         subprocess.run(["gcc", "-m32", "-nostdlib", "-static", "-fno-pie", "-no-pie",
                         "-ffreestanding", "-fno-stack-protector", "-std=gnu11", "-O2",
                         "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
                         "-Wl,--section-start=.guest=0x20000", "-D__cdecl=", "-I.",
                         "-Itests/support/fixtures/fm_probe", "-Itests/support/fixtures/fm_control",
-                        *include_flags(ROOT), fixture / "foreground.c",
+                        *include_flags(ROOT), fixture / "foreground.c", kstring, "sys/arch/x86/kernel/tss.c",
                         "sys/platform/pc98/legacy/v86.c", "sys/platform/pc98/legacy/v86_pic.c",
                         "sys/platform/pc98/legacy/v86_kbd.c", "sys/platform/pc98/legacy/guest.c",
                         "-o", exe], check=True)
