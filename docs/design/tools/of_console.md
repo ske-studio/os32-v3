@@ -177,6 +177,8 @@
 
 os32pm への依頼文の骨子（PowerPC 担当 → 本線 PM → 同じスイッチの Ubuntu ノート）。
 
+実機ノートでは G4 の電源を入れた後に holder を一度だけ起動し、その後で server を起動する。更新時は holder を動かしたまま server だけを入れ直す。起動コマンドは §9 を参照。
+
 1. 「G4 の OF 制御器を main の〈SHA〉で配置してください。U49（2026-11-30）、対象は現内蔵 HDD です。」
 2. 配布物は標準 Python 3 のホストツール。検証済み像の SHA、CI 結果、対象 G4 と媒体識別情報を添える。
 3. ノートで指定 SHA を確認し、同じ版のツールを起動。HTTP は localhost、後端は依頼記載の G4。
@@ -212,3 +214,9 @@ os32pm への依頼文の骨子（PowerPC 担当 → 本線 PM → 同じスイ�
 受理時はその 1 バイトを送り、journal の tx に記録して waiting に戻る。
 次の More で再び pager、ok プロンプトで ready となる。プロンプト到着時に待機中の
 send_line は 200 で完了し、期限切れの要求は 504 を保持する。
+
+## 9. G4 の Telnet 接続を保持する holder
+
+OF 3.4f1 は電源投入後に Telnet 接続を一度だけ受け付ける。実機ノートでは G4 の電源を入れた後、先に `python3 -m tools.of_console.holder --telnet G4_HOST` を一度だけ起動する。別の端末で `python3 -m tools.of_console.server --holder 127.0.0.1:8091 --journal of.jsonl` を起動する。server は起動ごとに新しい journal ファイル名を指定して、いつでも入れ直せる。その間も holder は起動したままにする。
+
+holder はループバックで server を一つ受け付け、新しい接続が来たら前の接続を閉じる。Telnet のバイトを双方向に中継し、交渉への応答・復号・プロンプト判定は server が行う。server に未送信の出力は最新 64 KiB を保持し、古い分を捨てたときはバイト数をログに残す。API の reconnect は holder につなぎ直す。G4 側が切れたら holder は理由を記録して終了する。

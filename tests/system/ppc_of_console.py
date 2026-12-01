@@ -1,6 +1,6 @@
 # 期待の出所: docs/design/tools/of_console.md §0・§2・§3・§5・§6・§8 と末尾の確定事項。
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import ExitStack, closing
+from contextlib import ExitStack, closing, nullcontext
 import http.client
 import json
 import os
@@ -21,6 +21,7 @@ from tests.support.media import main
 from tests.support.ppc_vm import of_guest
 from tools.of_console.journal import Journal
 from tools.of_console.policy import denied
+from tools.of_console import holder, server
 from tools.of_console.server import Handler
 from tools.of_console.session import Session
 from tools.of_console.telnet import Telnet
@@ -455,6 +456,106 @@ def telnet_test():
     assert replies == bytes.fromhex("ff fd 01 ff fd 03 ff fe 09 ff fc 01")
 
 
+class LocalStream(socket.socket):
+    """The sandbox permits read/write on socketpairs but denies sendto/recvfrom."""
+    def send(self, data):
+        return os.write(self.fileno(), data)
+
+    def recv(self, size):
+        return os.read(self.fileno(), size)
+
+
+def holder_test(directory):
+    # socketpair still exercises EOF, select and partial stream I/O when bind is denied.
+    with ExitStack() as stack:
+        def listener():
+            try:
+                sock = socket.create_server(("127.0.0.1", 0))
+            except PermissionError:
+                signal_rx, signal_tx = [stack.enter_context(s) for s in socket.socketpair()]
+                pending = []
+
+                def connect():
+                    client, accepted = (LocalStream(socket.AF_UNIX, socket.SOCK_STREAM, 0, s.detach()) for s in socket.socketpair())
+                    pending.append(stack.enter_context(accepted))
+                    os.write(signal_tx.fileno(), b"+")
+                    return client
+
+                def accept():
+                    os.read(signal_rx.fileno(), 1)
+                    return pending.pop(0), None
+
+                endpoint = SimpleNamespace(fileno=signal_rx.fileno, accept=accept)
+                return endpoint, connect
+            stack.enter_context(sock)
+            return sock, lambda: socket.create_connection(sock.getsockname())
+
+        firmware, dial_firmware = listener()
+        local, dial_local = listener()
+        wire = SimpleNamespace(create_server=lambda address: nullcontext(local),
+                               create_connection=lambda address: dial_firmware())
+        stack.enter_context(patch.object(holder, "socket", wire))
+        worker = threading.Thread(target=holder.main, args=(["--telnet", "fixture"],), daemon=True)
+        worker.start()
+        assert select.select([firmware], [], [], 2)[0], "missing G4 connection"
+        with closing(firmware.accept()[0]) as peer:
+
+            def run_server(inspect):
+                # Drive the CLI's actual session and handler through server shutdown.
+                with patch.object(server, "ThreadingHTTPServer") as http, patch.object(
+                        sys, "argv", ["server", "--holder", "127.0.0.1:8091",
+                                      "--journal", str(directory / f"held-{inspect.__name__}.jsonl")]):
+                    instance = http.return_value.__enter__.return_value
+
+                    def open_backend(address, timeout):
+                        assert address == ("127.0.0.1", 8091)
+                        return dial_local()
+
+                    def serve():
+                        session = instance.session
+                        inspect(Client(session, directory), session.generation)
+
+                    instance.serve_forever.side_effect = serve
+                    # Patch only the Telnet module, leaving the HTTP client sockets alone.
+                    with patch("tools.of_console.telnet.socket",
+                               SimpleNamespace(create_connection=open_backend)):
+                        server.main()
+
+            def first(client, sid):
+                assert peer.send(b"\xff\xfb\x01\r\n0 > ") == 9
+                assert client.call("wait_for", session=sid, match={"prompt": True})[0] == 200
+                reply = bytearray()
+                while len(reply) < 3:
+                    assert select.select([peer], [], [], 2)[0]
+                    chunk = peer.recv(3 - len(reply))
+                    assert chunk
+                    reply.extend(chunk)
+                assert reply == b"\xff\xfd\x01"
+
+            def restarted(client, sid):
+                assert client.call("wait_for", session=sid, match={"prompt": True},
+                                   timeout_ms=1500)[0] == 200, "holder lost G4 connection"
+                events = client.call("read", session=sid)[1]["events"]
+                assert "offline output" in "".join(e["text"] for e in events)
+                assert client.call("status")[1]["state"] == "ready"
+
+                code, result = client.call("reconnect", session=sid)
+                assert code == 200 and result["session"] != sid
+                assert select.select([peer], [], [], 2)[0]
+                assert peer.recv(1) == b"\r" and peer.recv(1) == b"\n"
+                assert peer.send(b"\r\n0 > ") == 6
+                assert client.call("wait_for", session=result["session"], match={"prompt": True})[0] == 200
+
+            run_server(first)
+            assert not select.select([peer], [], [], .1)[0], "holder lost G4 connection"
+            assert peer.send(b"offline output\r\n0 > ") == 20
+            run_server(restarted)
+            assert not select.select([firmware], [], [], 0)[0], "second G4 connection"
+            peer.close()
+            worker.join(2)
+            assert not worker.is_alive()
+
+
 def vm_test(directory):
     journal = Journal(directory / "uart.jsonl")
     with ExitStack() as stack:
@@ -521,6 +622,7 @@ def verify(config):
         assert denied(line, [], ""), line
     uart_disconnect_test(directory)
     eof_test(directory)
+    holder_test(directory)
     vm_test(directory)
 
 

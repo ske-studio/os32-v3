@@ -57,11 +57,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     backend = parser.add_mutually_exclusive_group(required=True)
     backend.add_argument("--telnet", metavar="HOST")
+    backend.add_argument("--holder", metavar="HOST:PORT")
     backend.add_argument("--uart", type=Path, metavar="DIRECTORY")
     parser.add_argument("--telnet-port", type=int, default=23)
     parser.add_argument("--port", type=int, default=8080)
     parser.add_argument("--journal", required=True)
     args = parser.parse_args()
+    if args.holder:
+        host, separator, port = args.holder.rpartition(":")
+        if not (host and separator and port.isascii() and port.isdecimal() and 0 < int(port) <= 65535):
+            parser.error("--holder requires HOST:PORT")
+        args.telnet, args.telnet_port = host, int(port)
     journal = Journal(args.journal)
     with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
         server.session = (Session(lambda: Uart(args.uart), journal, "mac99", "uart") if args.uart
