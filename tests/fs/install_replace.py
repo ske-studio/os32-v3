@@ -3,6 +3,7 @@ entry points with disposable media, and the real management/backend with IDE I/O
 """
 from pathlib import Path
 import os
+import re
 import json
 import struct
 import subprocess
@@ -34,9 +35,9 @@ def user_flags(platform):
             "-Isys/fs", "-Iuserland/system", "-Iuserland/lib", "-DOS32_FEATURE_IDE=1"]
 
 
-def program(folder, entry, platform):
+def program(folder, entry, platform, *flags):
     obj = folder / (platform + entry + ".o")
-    compile_exe([*user_flags(platform), "-c", "userland/system/" + entry + ".c", "-o", obj])
+    compile_exe([*user_flags(platform), *flags, "-c", "userland/system/" + entry + ".c", "-o", obj])
     subprocess.run(["objcopy", "--redefine-sym", "main=" + entry, obj], check=True)
     return obj
 
@@ -61,8 +62,7 @@ def pc98(folder):
 
     pc98_packages(folder)
     cd_records = json.loads((FIX / "pc98_cdinst.json").read_text())
-    for case in transcripts:
-        expected = cd_records[case]
+    for case, expected in cd_records.items():
         result = subprocess.run(["qemu-i386", exe, case, image, "cdinst"], cwd=folder,
                                 capture_output=True, text=True, timeout=30)
         if result.returncode != expected["exit"] or result.stdout != expected["output"]:
@@ -80,9 +80,12 @@ def pc98(folder):
                 image.read_bytes() != original or ("Type ERASE:" in result.stdout) != (case == "erase")):
                 raise Failure(f"PC-98 {command} {case}: target, refusal or image mismatch")
 
+    media_cases(folder, exe, "PC98", original)
+
 
 def pc98_packages(folder):
-    cd = folder / "cd0"
+    cd = folder / "cd0/PC98"
+    cd.mkdir(parents=True)
     cell = cd / "fixture.bin"
     cell.write_bytes(bytes(512))
     (cd / "BOOT.PKG").write_bytes(build_pkg("BOOT", 1, [
@@ -116,7 +119,7 @@ def management(folder):
         raise Failure(f"COMMIT recovery mismatch: {result.returncode}")
 
 
-def packages(folder):
+def packages(folder, pkg_subdir="PPC"):
     cd = folder / "cd0"
     cd.mkdir()
     (folder / "hd0").mkdir()
@@ -125,22 +128,24 @@ def packages(folder):
     for name in ("shell.bin", "unicode.bin"):
         (system / name).write_bytes(name.encode())
     (cd / "FEP.DB").write_bytes(b"dictionary")
+    pkg_dir = cd / pkg_subdir
+    pkg_dir.mkdir(exist_ok=True)
     volume = bytearray(8 * 1024 * 1024)
     volume[1024:1026] = volume[-1024:-1022] = b"BD"
     offsets = struct.pack(">II", 4096, 8192)
     crc = zlib.crc32(volume, zlib.crc32(offsets))
     (cd / "BOOT.HFS").write_bytes(volume)
     (cd / "PLAN.BIN").write_bytes(struct.pack(">III", 0x504d4231, len(volume), crc) + offsets)
-    (cd / "BOOT.PKG").write_bytes(build_pkg("BOOT", 1, [
+    (pkg_dir / "BOOT.PKG").write_bytes(build_pkg("BOOT", 1, [
         ("/boot/boot.hfs", cd / "BOOT.HFS"), ("/boot/plan.bin", cd / "PLAN.BIN")], False, 94))
-    (cd / "MINIMAL.PKG").write_bytes(build_pkg("MINIMAL", 1, [
+    (pkg_dir / "MINIMAL.PKG").write_bytes(build_pkg("MINIMAL", 1, [
         ("/sys/" + file.name, file) for file in sorted(system.iterdir())], False, 94))
 
 
 def powermac(folder):
     exe = folder / "powermac"
     compile_exe([*user_flags("powermac"), program(folder, "install", "powermac"),
-                 program(folder, "cdinst", "powermac"), FIX / "powermac.c", *COMMON,
+                 program(folder, "cdinst", "powermac", '-DPLATFORM_INSTALL_CD_DIR="PPC"'), FIX / "powermac.c", *COMMON,
                  "sys/platform/powermac/install_target.c", "userland/lib/rt/pkg.c", "-o", exe])
     if subprocess.run(["qemu-i386", exe, "root-capacity"], timeout=30).returncode:
         raise Failure("PowerMac installer root capacity mismatch")
@@ -168,7 +173,7 @@ def powermac(folder):
         if result.returncode or reason + " Nothing was written." not in result.stdout:
             raise Failure(f"cdinst {medium}: incorrect refusal: {result.stdout}")
     # Corrupt the HFS payload without changing the package extents.
-    boot = folder / "cd0/BOOT.PKG"
+    boot = folder / "cd0/PPC/BOOT.PKG"
     original = boot.read_bytes()
     boot.write_bytes(original[:-1] + bytes([original[-1] ^ 1]))
     result = subprocess.run(["qemu-i386", exe, "cdinst", "blank", "error"], cwd=folder,
@@ -202,13 +207,103 @@ def powermac(folder):
                 if foreign and "49216-sector disk" not in result.stdout:
                     raise Failure(f"{command}: replacement capacity missing")
 
+    media_cases(folder, exe, "PPC")
+
+
+def media_cases(folder, exe, machine, original=None):
+    """Installation CD layout §3/§5. The directories model the mounted ISO."""
+    cd = folder / "cd0"
+    own = cd / machine
+    other = cd / ("PPC" if machine == "PC98" else "PC98")
+    image = folder / "pc98.img"
+    media_error = json.loads((FIX / "pc98_cdinst.json").read_text())["media"]["output"]
+    old_error = media_error.split("[41]NOT FOUND")[0] + (
+        "[41]Refused: This installation CD uses the old layout. "
+        "Use the updated installation CD. Nothing was written.\n")
+
+    def run(case, keys, rc, *, changed=False):
+        args = ([case, image, "cdinst"] if original is not None else
+                ["cdinst", case, "media"])
+        result = subprocess.run(["qemu-i386", exe, *args, keys], cwd=folder,
+                                text=True, capture_output=True, timeout=60)
+        if result.returncode != rc:
+            raise Failure(f"{machine} {case}: exit {result.returncode}: {result.stdout}")
+        if original is not None and not changed and image.read_bytes() != original:
+            raise Failure(f"{machine} {case}: rejected media changed HDD")
+        return result.stdout
+
+    def transcript(expected, case="before-hdd"):
+        if case == "existing":
+            expected = expected.replace("[81]OK", "[c1]already mounted or skipped", 1)
+        if run(case, "", 1) != expected:
+            raise Failure(f"{machine}: layout refusal transcript mismatch")
+
+    boot = own / "BOOT.PKG"
+    good = boot.read_bytes()
+    root_boot = cd / "BOOT.PKG"
+    root_boot.write_bytes(good)
+    own.rename(folder / "saved")
+    transcript(old_error)
+    transcript(old_error, "existing")
+    other.touch()  # A file with a platform name is not a directory.
+    transcript(old_error)
+    other.unlink()
+    root_boot.unlink()
+    root_boot.mkdir()
+    transcript(media_error)
+    root_boot.rmdir()
+    root_boot.write_bytes(good)
+    other.mkdir()
+    (other / "BOOT.PKG").write_bytes(good)
+    transcript(media_error)
+    (folder / "saved").rename(own)
+    boot.unlink()
+    transcript(media_error)
+    boot.touch()
+    transcript(media_error)
+    boot.write_bytes(good)
+    minimal = own / "MINIMAL.PKG"
+    minimal.rename(folder / "minimal")
+    missing = run("before-hdd", "3", 1)
+    if re.findall(r"missing on CD: (\w+)\.PKG", missing) != ["MINIMAL", "GUI", "NORMAL", "DEBUG"]:
+        raise Failure(f"{machine}: missing package order")
+    (folder / "minimal").rename(minimal)
+
+    tail = folder / "input.bin"
+    tail.write_bytes(bytes(range(251)))
+    for name in ("GUI", "NORMAL", "NORMAL2"):
+        (own / (name + ".PKG")).write_bytes(build_pkg(name, 1, [
+            ("/data/" + ("tail" if name == "NORMAL2" else name) + ".bin", tail)], False, 94))
+    for case in ("cancel", "existing"):
+        output = run(case, "2\nn", 0)
+        listed = re.findall(r"  \[\*\] (.+)", output)
+        if (listed != ["BOOT.PKG", "MINIMAL.PKG", "GUI.PKG", "NORMAL.PKG", "NORMAL2.PKG"]
+                or "Installation cancelled. Nothing was written." not in output
+                or ("already mounted or skipped" in output) != (case == "existing")):
+            raise Failure(f"{machine}: listing or cancellation mismatch")
+    if machine == "PC98":
+        run("success", "2\ny\nERASE\n", 0, changed=True)
+        if (folder / "tail.bin").read_bytes() != tail.read_bytes():
+            raise Failure("PC98: split package tail mismatch")
+    split = own / "NORMAL2.PKG"
+    split.write_bytes(split.read_bytes()[:4])
+    boot.write_bytes(good[:4])
+    output = run("before-hdd", "2", 1)
+    if "ERROR: BOOT.PKG is not usable." not in output or "NORMAL2.PKG: parse failed" in output:
+        raise Failure(f"{machine}: BOOT preflight order")
+    boot.write_bytes(good)
+    output = run("before-hdd", "2", 1)
+    if (f"/cd0/{machine}/NORMAL2.PKG: parse failed" not in output
+            or "ERROR: the packages are not usable. Nothing was written." not in output):
+        raise Failure(f"{machine}: split package preflight order")
+
 
 def fd_refusal(folder):
     from tests.infra.ppc_fd_media import FD, extract, segments
     from tests.support.media import PPC_MAKE, make
     # The runner applies its mutation before verify. Build the FD from that tree.
     make(*PPC_MAKE, "IMAGE=powermac", f"PPC_USER_OUT={FD}/user", "fd-media")
-    packages(folder)
+    packages(folder, "")
     elf = FD / "user/cdinst.elf"
     payload = extract(FD / "root.iso", "SBIN/CDINST.BIN")[64:]
     load, = [ph for ph in segments(elf.read_bytes()) if ph[0] == 1]
@@ -250,7 +345,9 @@ def verify(config):
             host = folder / "host"
             host.mkdir()
             return powermac(host)
-        powermac(folder)
+        mac = folder / "mac"
+        mac.mkdir()
+        powermac(mac)
         pc98(folder)
         pc98_wrapper(folder)
         management(folder)
