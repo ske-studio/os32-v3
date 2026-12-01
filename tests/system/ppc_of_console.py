@@ -297,7 +297,8 @@ def redraw_test(directory):
         assert job.result()[0] == 200
     # A prompt or pager erased by the redraw is not ready / not a pager (sol, 12-01).
     for text, field in [(b"\n0 > \r\x1b[2K", "state"), (b"\n0 > \r\x1b[J", "state"),
-                        (b"\r\nMore [<space>,<cr>,q] ?\r\x1b[2K", "pager")]:
+                        (b"\n0 > \r\x1b[1C\x1b[J", "state"), (b"\r\nMore [<space>,<cr>,q] ?\r\x1b[2K", "pager"),
+                        (b"\r\nMore [<space>,<cr>,q] ?\r\x1b[4C\x1b[J", "pager")]:
         assert not session.prompt_end.search(text) if field == "state" else not PAGER_END.search(text), \
             f"erased {field} accepted"
 

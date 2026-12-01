@@ -8,12 +8,12 @@ from .policy import denied
 
 PROMPT = re.compile(rb"(?:\r?\n[0-9]+ > |(?:^|\n) ok\r?\n)")
 # G4 OF 3.4f1 redraws the line after a prompt with exactly these (12-01 journal):
-# BEL, CR, and CR ESC[nC (back past the prompt) optionally followed by ESC[J.
+# BEL, CR, and CR ESC[4C (back past the 4-byte "0 > ") optionally followed by ESC[J.
 # A bare erase (CR ESC[J, ESC[2K ...) would remove the prompt and is not accepted.
-TRAILER = rb"(?:\x07|\r\x1b\[[0-9]+C(?:\x1b\[J)?|\r)*"
+TRAILER = rb"(?:\x07|\r\x1b\[4C(?:\x1b\[J)?|\r)*"
 
 
-PAGER_END = re.compile(rb"(?:^|[\r\n])[ \t]*More \[<space>,<cr>,q\] \?[ \t\r\n]*" + TRAILER + rb"\Z")
+PAGER_END = re.compile(rb"(?:^|[\r\n])[ \t]*More \[<space>,<cr>,q\] \?[ \t\r\n\x07]*\Z")
 
 
 def integer(value, low, high=None):
