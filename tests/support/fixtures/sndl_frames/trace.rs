@@ -4,8 +4,53 @@ extern crate std;
 use std::io::Write;
 
 fn main() {
+    exercise_psg();
     for (cap, stride) in [(1, 1), (2, 2), (255, 1), (256, 2)] {
         exercise(cap, stride);
+    }
+}
+
+// Compare unclipped stereo samples and the phases carried into the next call
+// on the scalar reference and the interval renderer.
+fn exercise_psg() {
+    let mut psg: state::Psg = unsafe { core::mem::zeroed() };
+    psg.init(0);
+    let mut out = std::io::BufWriter::new(std::io::stdout());
+    psg.noise_count = u32::MAX - 12345;
+    psg.set_reg(0, 73, 0);
+    let mut silent = [12345; 512];
+    for (mixer, frames) in [(0x38, 256), (0x18, 255)] {
+        psg.set_reg(7, mixer, 0);
+        psg.mix(&mut silent[..2 * frames]);
+        assert!(silent.iter().all(|&sample| sample == 12345));
+        for phase in psg.tone_count.into_iter().chain([psg.noise_count, psg.envelope_count]) {
+            out.write_all(&phase.to_le_bytes()).unwrap();
+        }
+    }
+    for prescaler in 0..3 {
+        for shape in 0..16 {
+            let noise = if shape & 1 == 0 { 31 } else { 0 };
+            let env = if shape & 2 == 0 { 111 } else { 1 };
+            for (reg, value) in [
+                (0, 37), (2, 51), (4, 123), (6, noise), (11, env),
+                (13, shape), (8, 16), (9, 12), (10, 16),
+            ] {
+                psg.set_reg(reg, value, prescaler);
+            }
+            for mixer in [0x38, 0x07, 0x00, 0x15] {
+                psg.set_reg(7, mixer, prescaler);
+                for frames in [1, 7, 8, 9, 37, 256] {
+                    let mut pcm = [12345; 512];
+                    psg.mix(&mut pcm[..2 * frames]);
+                    for v in &pcm[..2 * frames] {
+                        out.write_all(&v.to_le_bytes()).unwrap();
+                    }
+                    for v in psg.tone_count.into_iter().chain([psg.noise_count, psg.envelope_count]) {
+                        out.write_all(&v.to_le_bytes()).unwrap();
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -6,6 +6,9 @@ const TONE_SHIFT: u32 = 24;
 const ENV_SHIFT: u32 = 22;
 const NOISE_SHIFT: u32 = 14;
 
+// Net signed amplitude of four ticks, indexed by the four gate bits.
+const WEIGHT: [i32; 16] = [-4, -2, -2, 0, -2, 0, 0, 2, -2, 0, 0, 2, 0, 2, 2, 4];
+
 impl Psg {
     /// Initialize zeroed chip storage. Subsequent hardware resets preserve tone/noise phase.
     pub fn init(&mut self, prescaler: u8) {
@@ -106,6 +109,21 @@ impl Psg {
         });
         let use_env = envelope.contains(&true);
         let frames = (stereo.len() / 2) as u32;
+        // Games leave the mixer enabled through rests. Only the phases
+        // need to advance until the next volume register write.
+        if !use_env && self.output_level == [0; 3] {
+            let ticks = frames << OVERSAMPLING;
+            for (phase, step) in self.tone_count.iter_mut().zip(self.tone_period) {
+                *phase = phase.wrapping_add(step.wrapping_mul(ticks));
+            }
+            if enabled & 0x38 != 0 {
+                self.noise_count = self
+                    .noise_count
+                    .wrapping_add(self.noise_period.wrapping_mul(ticks));
+            }
+            self.advance_idle_envelope(frames);
+            return;
+        }
         if !use_env && enabled & 0x38 == 0 {
             // Four substeps of a square wave. Each high contributes +level
             // and each low -level. Even silent oscillators retain their phase.
@@ -120,17 +138,19 @@ impl Psg {
             const BLOCK_FRAMES: usize = 64;
             for block in stereo.chunks_mut(2 * BLOCK_FRAMES) {
                 let count = block.len() / 2;
-                let mut sums = [dc; BLOCK_FRAMES];
+                let mut changes = [0; BLOCK_FRAMES];
+                let mut running = dc;
                 for (ch, &level) in levels.iter().enumerate() {
                     let step = self.tone_period[ch];
                     let phase = self.tone_count[ch];
                     self.tone_count[ch] = phase.wrapping_add(step.wrapping_mul(4 * count as u32));
                     if level != 0 {
-                        Self::add_square(&mut sums[..count], phase, step, level);
+                        running += Self::add_square(&mut changes[..count], phase, step, level);
                     }
                 }
-                for (frame, sum) in block.chunks_exact_mut(2).zip(sums) {
-                    let sample = sum / 4;
+                for (frame, change) in block.chunks_exact_mut(2).zip(changes) {
+                    running += change;
+                    let sample = running / 4;
                     frame[0] = frame[0].wrapping_add(sample);
                     frame[1] = frame[1].wrapping_add(sample);
                 }
@@ -138,99 +158,269 @@ impl Psg {
             self.advance_idle_envelope(frames);
             return;
         }
-        if use_env && enabled & 0x38 == 0 {
-            self.mix_clocked::<true, false>(stereo, enabled, envelope);
-        } else if use_env {
-            self.mix_clocked::<true, true>(stereo, enabled, envelope);
-        } else {
-            self.mix_clocked::<false, true>(stereo, enabled, envelope);
+        self.mix_clocked(stereo, enabled, envelope, use_env);
+        if !use_env {
+            self.advance_idle_envelope(frames);
         }
     }
 
-    /// Add the positive half-waves to the four-substep DC baseline. A
-    /// constant half-wave can cover many complete output frames.
-    fn add_square(mut sums: &mut [i32], mut phase: u32, step: u32, level: i32) {
+    /// Record only the changes in the four-tick sum. At an edge inside
+    /// a frame, the new level affects its remaining ticks and the entire
+    /// next frame. The caller integrates these changes once for all voices.
+    fn add_square(changes: &mut [i32], mut phase: u32, step: u32, level: i32) -> i32 {
         const HALF: u32 = 1 << (TONE_SHIFT + OVERSAMPLING);
-        while !sums.is_empty() {
-            let ticks = ((HALF - 1) - (phase & (HALF - 1)))
-                .checked_div(step)
-                .map_or(u32::MAX, |n| n + 1);
-            let frames = ((ticks / 4) as usize).min(sums.len());
-            if frames != 0 {
-                let (same, rest) = sums.split_at_mut(frames);
-                if phase & HALF != 0 {
-                    for sum in same {
-                        *sum += 8 * level;
-                    }
-                }
-                phase = phase.wrapping_add(step.wrapping_mul(4 * frames as u32));
-                sums = rest;
-            } else {
-                // The period filter guarantees at most one edge in four ticks.
-                let high = if phase & HALF != 0 { ticks } else { 4 - ticks };
-                sums[0] += high as i32 * 2 * level;
-                phase = phase.wrapping_add(4 * step);
-                sums = &mut sums[1..];
+        let initial = if phase & HALF != 0 { 8 * level } else { 0 };
+        let mut delta = if phase & HALF != 0 {
+            -2 * level
+        } else {
+            2 * level
+        };
+        let end = 4 * changes.len() as u32;
+        let mut pos = 0;
+        while pos < end {
+            let n = Self::run_ticks(!phase & (HALF - 1), step, end - pos);
+            pos += n;
+            if pos == end {
+                break;
             }
+            phase = phase.wrapping_add(step * n);
+            let frame = (pos >> 2) as usize;
+            let ticks = (pos & 3) as i32;
+            changes[frame] += delta * (4 - ticks);
+            if ticks != 0 && frame + 1 < changes.len() {
+                changes[frame + 1] += delta * ticks;
+            }
+            delta = -delta;
         }
+        initial
     }
 
-    fn mix_clocked<const ENV: bool, const NOISE: bool>(
-        &mut self,
-        stereo: &mut [i32],
-        enabled: u8,
-        envelope: [bool; 3],
-    ) {
+    fn mix_clocked(&mut self, stereo: &mut [i32], enabled: u8, envelope: [bool; 3], use_env: bool) {
         const ENV_LIMIT: u32 = 1 << (ENV_SHIFT + OVERSAMPLING + 6);
         let shape = usize::from(self.registers[13] & 15) * 64;
         let frames = (stereo.len() / 2) as u32;
-        let tone_mask: [u32; 3] = core::array::from_fn(|ch| {
-            u32::from(enabled & (1 << ch) != 0 && self.tone_period[ch] <= 1 << TONE_SHIFT)
-        });
-        if !NOISE {
-            // Active envelope clocks the inaudible noise oscillator too.
+        let use_noise = enabled & 0x38 != 0;
+        if !use_noise {
             self.noise_count = self
                 .noise_count
-                .wrapping_add(self.noise_period.wrapping_mul(frames << OVERSAMPLING));
+                .wrapping_add(self.noise_period.wrapping_mul(frames * 4));
         }
-        for frame in stereo.chunks_exact_mut(2) {
-            let mut sum = 0;
-            for _ in 0..1 << OVERSAMPLING {
-                let mut env = 0;
-                if ENV {
-                    env = PSG_ENVELOPE
-                        [shape + (self.envelope_count >> (ENV_SHIFT + OVERSAMPLING)) as usize];
-                    self.envelope_count = self.fold_envelope(
-                        self.envelope_count.wrapping_add(self.envelope_period),
-                        ENV_LIMIT,
-                    );
+        let tone_enabled: [bool; 3] = core::array::from_fn(|ch| {
+            enabled & (1 << ch) != 0
+                && self.tone_period[ch] <= 1 << TONE_SHIFT
+                && (envelope[ch] || self.output_level[ch] != 0)
+        });
+        let levels: [i32; 3] = core::array::from_fn(|ch| {
+            if envelope[ch] {
+                0
+            } else {
+                self.output_level[ch] as i32
+            }
+        });
+        // Each bit is one oversample. OR combines the tone and noise gates
+        // before any rounding, including edges inside an output frame.
+        for block in stereo.chunks_mut(16) {
+            let ticks = (block.len() / 2 * 4) as u32;
+            let noise = if use_noise {
+                let bits = Self::noise_bits(self.noise_count, self.noise_period, ticks);
+                self.noise_count = self
+                    .noise_count
+                    .wrapping_add(self.noise_period.wrapping_mul(ticks));
+                bits
+            } else {
+                0
+            };
+            let gates: [u32; 3] = core::array::from_fn(|ch| {
+                let phase = self.tone_count[ch];
+                let step = self.tone_period[ch];
+                self.tone_count[ch] = phase.wrapping_add(step.wrapping_mul(ticks));
+                let tone = if tone_enabled[ch] {
+                    Self::square_bits(phase, step, ticks)
+                } else {
+                    0
+                };
+                if enabled & (8 << ch) != 0 {
+                    tone | noise
+                } else {
+                    tone
                 }
-                let mut noise = 0;
-                if NOISE {
-                    let bit = self.noise_count >> (NOISE_SHIFT + OVERSAMPLING + 1);
-                    noise = (PSG_NOISE[((bit >> 5) & 2047) as usize] >> (bit & 31)) & 1;
-                    self.noise_count = self.noise_count.wrapping_add(self.noise_period);
-                }
+            });
+            let mut sums = [0i32; 8];
+            for (i, sum) in sums.iter_mut().enumerate() {
                 for ch in 0..3 {
-                    let tone = (self.tone_count[ch] >> (TONE_SHIFT + OVERSAMPLING)) & tone_mask[ch];
-                    let high = tone | (noise & u32::from(enabled >> (3 + ch)) & 1);
-                    let level = if ENV && envelope[ch] {
-                        env
-                    } else {
-                        self.output_level[ch]
-                    } as i32;
-                    let sign = high as i32 - 1;
-                    sum += (level ^ sign) - sign;
-                    self.tone_count[ch] = self.tone_count[ch].wrapping_add(self.tone_period[ch]);
+                    let pattern = (gates[ch] >> (4 * i)) & 15;
+                    *sum += WEIGHT[pattern as usize] * levels[ch];
                 }
             }
-            let sample = sum / (1 << OVERSAMPLING);
-            frame[0] = frame[0].wrapping_add(sample);
-            frame[1] = frame[1].wrapping_add(sample);
+            if use_env && self.envelope_period >= 1 << ENV_SHIFT {
+                self.add_dense_envelope(&mut sums[..(ticks / 4) as usize], gates, envelope, shape);
+            } else if use_env {
+                const WIDTH: u32 = 1 << (ENV_SHIFT + OVERSAMPLING);
+                let mut start = 0;
+                while start < ticks {
+                    let phase = self.envelope_count;
+                    let n =
+                        Self::run_ticks(!phase & (WIDTH - 1), self.envelope_period, ticks - start);
+                    let level = PSG_ENVELOPE[shape + (phase / WIDTH) as usize];
+                    for ch in 0..3 {
+                        if envelope[ch] {
+                            Self::add_gated(&mut sums, gates[ch], level, start, start + n);
+                        }
+                    }
+                    self.envelope_count =
+                        self.fold_envelope(phase + self.envelope_period * n, ENV_LIMIT);
+                    start += n;
+                }
+            }
+            for (frame, sum) in block.chunks_exact_mut(2).zip(sums) {
+                let sample = sum / 4;
+                frame[0] = frame[0].wrapping_add(sample);
+                frame[1] = frame[1].wrapping_add(sample);
+            }
         }
-        if !ENV {
-            self.advance_idle_envelope(frames);
+    }
+
+    // `last` is the distance to the final phase position in this run.
+    // Skip the division if even the last sampled tick is still in range.
+    // The tone filter bounds step to 2^24 over at most 256 ticks. The
+    // clocked path uses smaller steps over at most 32 ticks.
+    fn run_ticks(last: u32, step: u32, remaining: u32) -> u32 {
+        if step * (remaining - 1) <= last {
+            remaining
+        } else {
+            last / step + 1
         }
+    }
+
+    fn square_bits(mut phase: u32, step: u32, ticks: u32) -> u32 {
+        const HALF: u32 = 1 << (TONE_SHIFT + OVERSAMPLING);
+        let mut pos = 0;
+        let mut bits = 0;
+        while pos < ticks {
+            let n = Self::run_ticks(!phase & (HALF - 1), step, ticks - pos);
+            if phase & HALF != 0 {
+                bits |= (u32::MAX >> (32 - n)) << pos;
+            }
+            phase = phase.wrapping_add(step * n);
+            pos += n;
+        }
+        bits
+    }
+
+    fn noise_bits(mut phase: u32, step: u32, ticks: u32) -> u32 {
+        const WIDTH: u32 = 1 << (NOISE_SHIFT + OVERSAMPLING + 1);
+        if step >= WIDTH / 8 {
+            // At the fastest prescaler eight ticks span at most 21 cells.
+            // Align one 32-bit noise window for all eight sampled taps.
+            let mut bits = 0;
+            for start in (0..ticks).step_by(8) {
+                let bit = phase / WIDTH;
+                let word = (bit >> 5) as usize;
+                let shift = bit & 31;
+                let mut window = PSG_NOISE[word] >> shift;
+                if shift != 0 {
+                    // The u32 phase wraps before the end of PSG_NOISE.
+                    const LAST_WORD: usize = (u32::MAX / WIDTH / 32) as usize;
+                    window |= PSG_NOISE[(word + 1) & LAST_WORD] << (32 - shift);
+                }
+                let offset = phase & (WIDTH - 1);
+                let mut group = 0;
+                for i in 0..8 {
+                    let tap = (offset + i * step) / WIDTH;
+                    group |= ((window >> tap) & 1) << i;
+                }
+                bits |= group << start;
+                phase = phase.wrapping_add(8 * step);
+            }
+            return bits;
+        }
+        let mut bits = 0;
+        let mut pos = 0;
+        while pos < ticks {
+            let bit = phase / WIDTH;
+            let word = PSG_NOISE[((bit >> 5) & 2047) as usize] >> (bit & 31);
+            let mut last = !phase & (WIDTH - 1);
+            let reach = step * (ticks - pos - 1);
+            let mut cell = bit & 31;
+            let mut following = word;
+            // On this path step < WIDTH / 8, so a 32-tick mask spans at
+            // most four further cells. Stop at a table-word boundary too.
+            while last < reach && cell < 31 && (following ^ (following >> 1)) & 1 == 0 {
+                last += WIDTH;
+                following >>= 1;
+                cell += 1;
+            }
+            let n = Self::run_ticks(last, step, ticks - pos);
+            if word & 1 != 0 {
+                bits |= (u32::MAX >> (32 - n)) << pos;
+            }
+            phase = phase.wrapping_add(step * n);
+            pos += n;
+        }
+        bits
+    }
+
+    fn add_gated(sums: &mut [i32; 8], gates: u32, level: u32, mut pos: u32, end: u32) {
+        if level == 0 {
+            return;
+        }
+        if pos == 0 && end == 32 {
+            let mut pattern = gates;
+            for sum in sums {
+                *sum += WEIGHT[(pattern & 15) as usize] * level as i32;
+                pattern >>= 4;
+            }
+            return;
+        }
+        while pos < end {
+            let n = (4 - (pos & 3)).min(end - pos);
+            let pattern = (gates >> pos) & ((1 << n) - 1);
+            sums[(pos / 4) as usize] += (WEIGHT[pattern as usize] + (4 - n) as i32) * level as i32;
+            pos += n;
+        }
+    }
+
+    // At short envelope periods keep the four different amplitudes, but
+    // reuse the packed gates and the sum of these amplitudes for all voices.
+    fn add_dense_envelope(
+        &mut self,
+        sums: &mut [i32],
+        mut gates: [u32; 3],
+        envelope: [bool; 3],
+        shape: usize,
+    ) {
+        const SHIFT: u32 = ENV_SHIFT + OVERSAMPLING;
+        let mut phase = self.envelope_count;
+        for sum in sums {
+            let levels: [i32; 4] = core::array::from_fn(|_| {
+                let level = PSG_ENVELOPE[shape + (phase >> SHIFT) as usize];
+                phase = self.fold_envelope(phase + self.envelope_period, 1 << (SHIFT + 6));
+                level as i32
+            });
+            let total: i32 = levels.iter().sum();
+            for ch in 0..3 {
+                if envelope[ch] {
+                    let nibble = gates[ch] & 15;
+                    *sum += match nibble {
+                        0 => -total,
+                        15 => total,
+                        _ => {
+                            let mut signed = 0;
+                            for (i, &level) in levels.iter().enumerate() {
+                                signed += if nibble & (1 << i) != 0 {
+                                    level
+                                } else {
+                                    -level
+                                };
+                            }
+                            signed
+                        }
+                    };
+                    gates[ch] >>= 4;
+                }
+            }
+        }
+        self.envelope_count = phase;
     }
 
     fn advance_idle_envelope(&mut self, frames: u32) {
