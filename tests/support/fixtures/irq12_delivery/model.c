@@ -21,6 +21,18 @@ u32 tss_get_esp0(void) { return 0x200000; }
 void tss_set_esp0(u32 esp0) {}
 int exec_setjmp(k_jmpbuf buf) { return 0; }
 static void require(int ok, const char *message);
+#ifdef CLOCK_GUEST
+static int fault_location, mapped, allocated, stop_location;
+int clock_device_failure;
+static void *landing[5];
+static void interrupted_boots(void);
+static void physical_boot_probe(void);
+static void fault_at(int point)
+{
+    if (point == fault_location) __builtin_longjmp(landing, 1);
+}
+void clock_foreground_fault(void) { fault_at(2); }
+#endif
 struct kdebug kdebug;
 enum { IDLE, STATUS, STRING_OUT, RESUMED, WORD_IN };
 static int fm_case, string_in_step, stop_on_suspend;
@@ -70,7 +82,11 @@ int __wrap_v86_pic_candidate(u32 *vector)
 void v86_enter(const struct v86_context *ctx)
 {
 #ifdef CLOCK_GUEST
-    if (clock_mode) { clock_vm_enter(ctx); return; }
+    if (clock_mode) {
+        if (stop_location == 1) { v86_request_exit(); return; }
+        clock_vm_enter(ctx);
+        return;
+    }
 #endif
     require(!forbid_entry, "refill timeout entered DOS");
 
@@ -246,14 +262,35 @@ int caller_access_get_user(struct caller_access *c)
     return 1;
 }
 static u8 fm_ram[0x40000] __attribute__((aligned(4096)));
+#ifdef CLOCK_GUEST
+static u8 state_pages[18 * 4096] __attribute__((aligned(4096)));
+static int fail_ram;
+#endif
 u32 pgalloc_alloc_phys(u32 owner, int pages)
 {
+#ifdef CLOCK_GUEST
+    if (pages == sizeof state_pages / 4096) {
+        require(!allocated, "state allocation");
+        allocated += pages;
+        return (u32)state_pages;
+    }
+    if (fail_ram) return 0;
+    allocated += pages;
+#endif
     require(pages == sizeof fm_ram / 4096, "ADPCM allocation");
     return (u32)fm_ram;
 }
 int pgalloc_free_n_owner(u32 owner, u32 pfn, int pages)
 {
-    require(pfn == (u32)fm_ram / 4096, "ADPCM release");
+#ifdef CLOCK_GUEST
+    require(allocated >= pages, "page release once");
+    allocated -= pages;
+    if (pfn == (u32)state_pages / 4096) {
+        require(!allocated && pages == sizeof state_pages / 4096, "state release");
+        return 0;
+    }
+#endif
+    require(pfn == (u32)fm_ram / 4096 && pages == sizeof fm_ram / 4096, "ADPCM release");
     return 0;
 }
 void *kmemset(void *p, int value, u32 bytes)
@@ -261,20 +298,27 @@ void *kmemset(void *p, int value, u32 bytes)
     for (u32 i = 0; i < bytes; ++i) ((u8 *)p)[i] = value;
     return p;
 }
+static u32 memory[2048];
 void *kzalloc(u32 bytes)
 {
-    static u32 memory[2048];
     require(!heap_busy && bytes <= sizeof memory, "soft allocation");
     heap_busy = 1;
     for (unsigned i = 0; i < sizeof memory / sizeof *memory; ++i) memory[i] = 0;
     return memory;
 }
-void kfree(void *ptr) { heap_busy = 0; }
+void kfree(void *ptr)
+{
+    if (ptr == memory) {
+        require(heap_busy, "session release once");
+        heap_busy = 0;
+    }
+}
 int kapi_snd2_dev_info(u32 index, SND2_DevInfo *info)
 {
     if (index) return -1;
+    info->dev = 0;
     info->kind = SND2_KIND_PCM_OUT;
-    info->flags = SND2_DEV_READY | SND2_DEV_SOFT_CPU;
+    info->flags = SND2_DEV_FM_SOFT | SND2_DEV_READY | SND2_DEV_SOFT_CPU;
     return 0;
 }
 int __wrap_v86_boot_prepare(const char *path, const char *second, struct v86_context *ctx)
@@ -285,7 +329,11 @@ int __wrap_v86_boot_prepare(const char *path, const char *second, struct v86_con
     v86_pic_set_imr(1, 0xff); /* Boot fixture has no sound ISR until the deadline test. */
     v86_session.open = 1;
 #ifdef CLOCK_GUEST
-    if (clock_mode) clock_vm_prepare(ctx);
+    if (clock_mode) {
+        require(path && path[0] == 'c' && (!second || second[0] == 's'), "staged paths");
+        mapped = 1;
+        clock_vm_prepare(ctx);
+    }
 #endif
     return 0;
 }
@@ -293,13 +341,25 @@ int v86_mem_enable_slices(void) { return 0; }
 void v86_mem_suspend(void)
 {
     require(cr3 == 0x4000, "suspend master");
+#ifdef CLOCK_GUEST
+    mapped = 0;
+#endif
     if (stop_on_suspend) v86_request_exit();
 }
 void v86_mem_resume(void)
 {
     require(cr3 == 0x4000, "resume master");
+#ifdef CLOCK_GUEST
+    mapped = 1;
+    fault_at(1);
+#endif
 }
-void v86_session_end(void) { v86_session = (struct v86_session_state){0}; }
+void v86_session_end(void) {
+#ifdef CLOCK_GUEST
+    mapped = 0;
+#endif
+    v86_session = (struct v86_session_state){0};
+}
 void tss_iomap_deny(u16 port) { require(port >= 0x188 && port <= 0x18f, "trap port"); }
 static void soft_boots(void)
 {
@@ -453,6 +513,9 @@ void _start(void)
             delivery(0, 12);
         }
     }
+#ifdef CLOCK_GUEST
+    physical_boot_probe();
+#endif
     fixed_lines();
     v86_pic_reset();
     struct v86_context ctx = {0};
@@ -553,10 +616,153 @@ void _start(void)
     clock_mode = 1;
     for (clock_polling = 0; clock_polling <= 1; ++clock_polling) {
         for (unsigned rate = 22050; rate <= 44100; rate *= 2) {
-            clock_irets = clock_demand = clock_traps = clock_ms = 0;
-            require(clock_boot(rate) == V86_EXIT_HLT && clock_irets == END_IRQ, "clock guest completion");
+            for (int kernel = 0; kernel <= 1; ++kernel) {
+                compare_trace = kernel;
+                trace_count = clock_irets = clock_demand = clock_traps = clock_ms = 0;
+                require(clock_boot(rate, kernel) == V86_EXIT_HLT && clock_irets == END_IRQ, "clock guest completion");
+                if (kernel) require(trace_count == reference_count, "guest trace length");
+                else reference_count = trace_count;
+            }
         }
     }
+    interrupted_boots();
 #endif
     __asm__ volatile("int $0x80" :: "a"(1), "b"(0));
 }
+
+#ifdef CLOCK_GUEST
+#include "v86_sound.h"
+#include "os32_opna/opna.h"
+void clock_check_level(void)
+{
+    struct boot_fm *fm = v86_sound_current();
+    OS32_OpnaSnapshot snap;
+    opna_clock_snapshot(fm->state, &snap);
+    require(fm->irq_level == snap.irq, "current OPNA IRQ level");
+}
+int __real_v86_sound_io(struct boot_fm *, u16, int, u8, u32 *);
+int __wrap_v86_sound_io(struct boot_fm *fm, u16 port, int writing, u8 data, u32 *out)
+{
+    int edge = __real_v86_sound_io(fm, port, writing, data, out);
+    clock_check_level();
+    return edge;
+}
+#include "kapi_call.h"
+#include "os32_kapi_slots.h"
+static char mailbox_mem[MEM_AUTOPLAY_MAILBOX_SIZE], path_mem[2][OS32_MAX_PATH];
+static unsigned path_count;
+static const char *primary_disk, *second_disk;
+void *kmalloc(u32 bytes)
+{
+    if (bytes == sizeof mailbox_mem) return mailbox_mem;
+    require(bytes == OS32_MAX_PATH && path_count < 2, "boot path allocation");
+    return path_mem[path_count++];
+}
+int arch_kapi_read_block(struct kapi_arg_source *src, unsigned first, unsigned n, struct kapi_values *v)
+{
+    v->value[0] = (u32)primary_disk;
+    if (n == 2) v->value[1] = (u32)second_disk;
+    return 1;
+}
+u32 arch_kapi_invoke(void *fn, const struct kapi_values *v, unsigned count)
+{
+    return count == 1 ? v86_boot((const char *)v->value[0])
+                      : v86_boot2((const char *)v->value[0], (const char *)v->value[1]);
+}
+int copy_caller_cstr(const struct caller_access *c, const char *src, char *dst, u32 cap)
+{
+    for (unsigned i = 0; i < cap; ++i) if (!(dst[i] = src[i])) return 1;
+    return 0;
+}
+int check_caller_write_range(const struct caller_access *c, void *p, u32 n) { return 0; }
+int copy_to_caller(const struct caller_access *c, void *dst, const void *src, u32 n) { return 0; }
+extern int clock_stream_live;
+int clock_abort_expected(void) { return stop_location == 1; }
+int clock_close_stop(void)
+{
+    require(!mapped && !v86_session.soft_input, "host input before close");
+    return stop_location == 2 && v86_sound_stop();
+}
+int clock_is_mapped(void) { return mapped; }
+static int dispatch_boot(const char *path, const char *second, int both)
+{
+    u32 result = -1;
+    path_count = 0;
+    primary_disk = path;
+    second_disk = second;
+    int handled = v86_call_dispatch(both ? KAPI_SLOT_V86_BOOT2 : KAPI_SLOT_V86_BOOT,
+                                    0, 0, both ? 2 : 1, &result);
+    require(handled == 1 && path_count == (unsigned)(1 + both), "public boot handled");
+    return (int)result;
+}
+static int checked_boot(const char *path, const char *second, int both)
+{
+    require(v86_call_init(), "boot mailbox");
+    cr3 = 0x3000;
+    int rc = dispatch_boot(path, second, both);
+    require(!v86_call_pinned() && !heap_busy && !allocated && !mapped && !clock_stream_live &&
+            !v86_sound_stop() && cr3 == 0x3000, "normal boot cleanup");
+    return rc;
+}
+int kernel_clock_boot(void) { return checked_boot("clock.img", 0, 0); }
+int clock_command_boot2(const char *path, const char *second)
+{
+    require(second && second[0] == 's', "command second disk");
+    return checked_boot(path, second, 1);
+}
+int clock_command_mode(void) { return clock_polling == 1; }
+
+static int physical_attempts;
+static void physical_boot_probe(void)
+{
+    caller_slot.state = APP_STATE_RUNNING;
+    caller_slot.parent = APP_ID_SHELL;
+    caller_slot.as = &caller_as;
+    require(kernel_clock_boot() == -1 && physical_attempts == 1, "physical boot uses direct path");
+}
+
+static void interrupted_boots(void)
+{
+    for (clock_device_failure = 1; clock_device_failure <= 4; ++clock_device_failure) {
+        trace_count = clock_irets = clock_demand = clock_traps = clock_ms = 0;
+        int expected = clock_device_failure == 2 ? OS32_ERR_BUSY : OS32_ERR_IO;
+        require(clock_boot(44100, 1) == expected, "device error and reopen");
+    }
+    clock_device_failure = 0;
+    fail_ram = 1;
+    require(kernel_clock_boot() == OS32_ERR_NOSPC, "partial sound page allocation");
+    fail_ram = 0;
+    for (fault_location = 1; fault_location <= 2; ++fault_location) {
+        if (!__builtin_setjmp(landing)) {
+            clock_demand = 1;
+            clock_traps = clock_irets = clock_ms = 0;
+            dispatch_boot("clock.img", "second.img", 1);
+            require(0, "missing exception");
+        }
+        require(mapped == (fault_location == 1) && v86_call_pinned() && clock_stream_live &&
+                allocated && cr3 == 0x4000, "exception ownership");
+        v86_call_cleanup();
+        v86_call_cleanup();
+        require(!v86_call_pinned() && !allocated && !clock_stream_live && !mapped &&
+                !heap_busy && !v86_sound_stop() && cr3 == 0x3000, "exception release once");
+    }
+    fault_location = 0;
+    for (stop_location = 1; stop_location <= 2; ++stop_location) {
+        compare_trace = 1;
+        trace_count = clock_irets = clock_demand = clock_traps = clock_ms = 0;
+        require(clock_boot(44100, 1) == V86_EXIT_HOTKEY, "STOP returns five");
+    }
+    stop_location = 0;
+}
+#else
+#include "v86_sound.h"
+int v86_sound_io(struct boot_fm *fm, u16 port, int writing, u8 data, u32 *out) { __builtin_trap(); }
+void v86_sound_release(struct boot_fm *fm) { __builtin_trap(); }
+#endif
+#ifdef CLOCK_GUEST
+int v86_bios_attach_disk(const char *path)
+{
+    ++physical_attempts;
+    return -1;
+}
+#endif

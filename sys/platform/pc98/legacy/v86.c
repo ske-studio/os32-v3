@@ -227,6 +227,7 @@ static void save_slice(const u32 *frame, unsigned ip)
 }
 
 static int v86_deliver_pending(u32 *frame, int ip, int cs, int flags, int sp, int ss);
+#include "v86_sound.h"
 #include "v86_gp_emulate.inc"
 
 static int v86_gp_dispatch(u32 *frame)
@@ -494,7 +495,7 @@ void v86_int80(u32 *frame)
  * (asm スタブ) に寄せるため。タイマのタイムアウトと同じ作法。 */
 void v86_request_exit(void)
 {
-    if (v86_session.soft_input) v86_session.soft_stop = 1;
+    if (!v86_sound_stop() && v86_session.soft_input) v86_session.soft_stop = 1;
     if (!v86_active) {
         return;
     }
@@ -982,6 +983,7 @@ int v86_boot_prepare(const char *path, const char *second, struct v86_context *c
 int v86_boot2(const char *path, const char *second)
 {
     struct v86_context ctx = {0};
+    if (v86_call_pinned() && v86_sound_candidate()) return v86_sound_boot(path, second);
     int reason = v86_boot_prepare(path, second, &ctx);
     if (reason) return reason;
     reason = v86_run(&ctx);

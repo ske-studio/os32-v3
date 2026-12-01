@@ -7,6 +7,8 @@
 #include "v86_io.h"
 #include "v86_pic.h"
 #include "v86.h"
+#include "v86_sound.h"
+#include "io.h"
 #include "v86_gcap.h"
 #include "os32_kapi_slots.h"
 #include "con_sink.h"
@@ -45,6 +47,8 @@ static struct soft_boot {
     u32 sid;
     int finished;
     u32 fm_ram_phys;
+    struct boot_fm fm;
+    int foreground;
 } *soft;
 static u32 next_sid;
 
@@ -87,6 +91,12 @@ int v86_call_admit(void)
 void v86_call_cleanup(void)
 {
     if (!call.pinned) return;
+    if (soft && soft->foreground) {
+        paging_load_cr3(paging_kernel_pd_phys());
+        if (v86_session.open) v86_session_end();
+        v86_sound_release(&soft->fm);
+        soft->foreground = 0;
+    }
     paging_load_cr3(call.cr3);
     for (u32 i = 0; i < V86_CALL_MAX_PATHS; i++) {
         if (call.path[i]) kfree(call.path[i]);
@@ -101,8 +111,9 @@ void v86_call_cleanup(void)
         if (soft->fm_ram_phys)
             pgalloc_free_n_owner(LEDGER_OWNER_KERNEL, soft->fm_ram_phys / PAGE_SIZE,
                                  V86_FM_RAM_BYTES / PAGE_SIZE);
-        kfree(soft);
+        struct soft_boot *finished = soft;
         soft = 0;
+        kfree(finished);
     }
     call.pinned = 0;
 }
@@ -191,7 +202,7 @@ out:
     return handled;
 }
 
-static int soft_candidate(void)
+int v86_sound_candidate(void)
 {
     if (!platform_fm_irq12_released()) return 0;
     SND2_DevInfo info;
@@ -209,11 +220,41 @@ static int terminated_path(const char *path)
     return 0;
 }
 
+static int prepare_soft(const char *path, const char *second)
+{
+#ifdef TICK_PROBE
+    u32 mult = 0, shift = 0, generation;
+    (void)pc98_tsc_rate(&mult, &shift, &generation);
+    tick_probe_soft_session(1, mult, shift);
+#endif
+    int rc = v86_boot_prepare(path, second, &soft->ctx);
+    if (!rc && v86_mem_enable_slices()) {
+        v86_session_end();
+        rc = OS32_ERR_NOSPC;
+    }
+    if (rc) return rc;
+    for (u32 port = 0x188; port <= 0x18f; ++port) tss_iomap_deny(port);
+    v86_session.ticks = 0;
+    v86_session.delivery_jiffy = v86_session.delivered = 0;
+    v86_session.soft_jiffy = tick_count;
+    v86_session.sound_refill = 0;
+    v86_session.fm_batch = v86_session.fm_count = 0;
+    if (!soft->foreground) {
+        for (unsigned reg = 0; reg < 16; ++reg)
+            v86_session.fm_psg[reg] = reg == 7 || reg >= 14 ? 255 : 0;
+        v86_session.fm = (struct v86_fm_shadow){.mask = (u8)~0x1c, .irq_mask = 31, .limit = 0x3ffff};
+        v86_session.fm_index[0] = v86_session.fm_index[1] = 0;
+    }
+    v86_session.soft_input = 1;
+    v86_mem_suspend();
+    return 0;
+}
+
 int v86s_begin(const V86_Begin *input, u32 *sid)
 {
     if (!input || !sid || input->size != sizeof *input || input->flags != V86S_FM_SOFT)
         return OS32_ERR_INVAL;
-    if (!soft_candidate()) return OS32_ERR_NOSYS;
+    if (!v86_sound_candidate()) return OS32_ERR_NOSYS;
     if (call.pinned || !v86_call_admit()) return OS32_ERR_BUSY;
     V86_Begin b = *input;
     if (!b.path[0] || !terminated_path(b.path) || !terminated_path(b.second))
@@ -224,33 +265,12 @@ int v86s_begin(const V86_Begin *input, u32 *sid)
     if (!soft) return OS32_ERR_NOSPC;
     call.cr3 = paging_current_cr3();
     call.pinned = 1;
-#ifdef TICK_PROBE
-    u32 mult = 0, shift = 0, generation;
-    (void)pc98_tsc_rate(&mult, &shift, &generation);
-    tick_probe_soft_session(1, mult, shift);
-#endif
     paging_load_cr3(paging_kernel_pd_phys());
-    int rc = v86_boot_prepare(b.path, b.second[0] ? b.second : 0, &soft->ctx);
-    if (!rc && v86_mem_enable_slices()) {
-        v86_session_end();
-        rc = OS32_ERR_NOSPC;
-    }
+    int rc = prepare_soft(b.path, b.second[0] ? b.second : 0);
     if (rc) {
         v86_call_cleanup();
         return rc;
     }
-    for (u32 port = 0x188; port <= 0x18f; ++port) tss_iomap_deny(port);
-    v86_session.ticks = 0;
-    v86_session.delivery_jiffy = v86_session.delivered = 0;
-    v86_session.soft_jiffy = tick_count;
-    v86_session.sound_refill = 0;
-    v86_session.fm_batch = v86_session.fm_count = 0;
-    for (unsigned reg = 0; reg < 16; ++reg)
-        v86_session.fm_psg[reg] = reg == 7 || reg >= 14 ? 255 : 0;
-    v86_session.fm = (struct v86_fm_shadow){.mask = (u8)~0x1c, .irq_mask = 31, .limit = 0x3ffff};
-    v86_session.fm_index[0] = v86_session.fm_index[1] = 0;
-    v86_session.soft_input = 1;
-    v86_mem_suspend();
     paging_load_cr3(call.cr3);
     soft->sid = ++next_sid;
     *sid = soft->sid;
@@ -260,7 +280,7 @@ int v86s_begin(const V86_Begin *input, u32 *sid)
 static int soft_owner(u32 sid)
 {
     struct caller_access live;
-    return soft && sid == soft->sid && caller_access_get_user(&live) &&
+    return soft && !soft->foreground && sid == soft->sid && caller_access_get_user(&live) &&
            live.as == call.caller.as && live.generation == call.caller.generation;
 }
 
@@ -289,7 +309,7 @@ static int valid_soft_run(u32 sid, const V86_RunIn *in)
 static void run_soft_slice(const V86_RunIn *in, V86_Exit *out)
 {
     int reason = V86_EXIT_SLICE;
-    if (v86_session.soft_stop) reason = V86_EXIT_HOTKEY;
+    if (v86_session.soft_stop || soft->fm.stop) reason = V86_EXIT_HOTKEY;
     else if (tick_count - v86_session.soft_jiffy >= V86_TICK_LIMIT) reason = V86_EXIT_TIMEOUT;
     else {
         u8 value = in->value;
@@ -297,7 +317,7 @@ static void run_soft_slice(const V86_RunIn *in, V86_Exit *out)
 #ifdef TICK_PROBE
         tick_probe_soft_begin(TP_SOFT_ENTER);
 #endif
-        paging_load_cr3(paging_kernel_pd_phys());
+        if (!soft->foreground) paging_load_cr3(paging_kernel_pd_phys());
         v86_mem_resume();
         if (soft->ctx.io_length) {
             retire_fm_byte(value);
@@ -312,13 +332,13 @@ static void run_soft_slice(const V86_RunIn *in, V86_Exit *out)
         }
         if (reason == V86_EXIT_SLICE) v86_session.sound_refill = 0;
         v86_mem_suspend();
-        paging_load_cr3(call.cr3);
+        if (!soft->foreground) paging_load_cr3(call.cr3);
 #ifdef TICK_PROBE
         tick_probe_soft_end(TP_SOFT_LEAVE);
 #endif
     }
     /* CTRL+STOP may arrive while the caller mapping is being restored. */
-    if (v86_session.soft_stop) reason = V86_EXIT_HOTKEY;
+    if (v86_session.soft_stop || soft->fm.stop) reason = V86_EXIT_HOTKEY;
     *out = (V86_Exit){.size = sizeof *out, .code = reason};
     if (reason == V86_EXIT_SLICE) out->reason = V86S_SLICE;
     else if (reason == V86_EXIT_FM_FULL) out->reason = V86S_BATCH_FULL;
@@ -372,4 +392,58 @@ int v86s_end(u32 sid)
     v86_session_end();
     v86_call_cleanup();
     return 0;
+}
+
+struct boot_fm *v86_sound_current(void)
+{
+    return soft && soft->foreground ? &soft->fm : 0;
+}
+
+int v86_sound_stop(void)
+{
+    struct boot_fm *fm = v86_sound_current();
+    if (!fm) return 0;
+    fm->stop = 1;
+    return 1;
+}
+
+int v86_sound_boot(const char *path, const char *second)
+{
+    soft = kzalloc(sizeof *soft);
+    if (!soft) return OS32_ERR_NOSPC;
+    soft->foreground = 1;
+    struct boot_fm *fm = &soft->fm;
+    unsigned flags = irq_save();
+    irq_restore(flags | EFLAGS_IF);
+    int rc = prepare_soft(path, second);
+    if (!rc && !fm->stop) rc = v86_sound_open(fm);
+    V86_RunIn in = {0};
+    V86_Exit ex = {0};
+    while (!rc && !fm->stop) {
+        run_soft_slice(&in, &ex);
+        if (ex.reason != V86S_SLICE || fm->stop) break;
+        int edge = v86_sound_supply(fm);
+        if (edge < 0) { rc = edge; break; }
+        in.irq_edge = edge;
+        if (!edge && !fm->stop) {
+            int room = v86_sound_room(fm);
+            if (room < 0) { rc = room; break; }
+            if (room >= FM_FRAMES) v86_session.sound_refill = 1;
+        }
+    }
+    if (v86_session.open) v86_session_end();
+    int closed = v86_sound_finish(fm, !rc && ex.reason == V86S_END && ex.code != V86_EXIT_HOTKEY);
+    if (!rc) rc = closed;
+    v86_sound_release(fm);
+    irq_save();
+    int stopped = fm->stop;
+#ifdef TICK_PROBE
+    tick_probe_soft_session(0, 0, 0);
+#endif
+    struct soft_boot *finished = soft;
+    soft = 0;
+    irq_restore(flags);
+    kfree(finished);
+    if (rc) return rc;
+    return stopped ? V86_EXIT_HOTKEY : (int)ex.code;
 }

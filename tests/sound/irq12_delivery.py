@@ -44,8 +44,22 @@ def verify(config, clock_archive=None):
             subprocess.run(["nasm", "-felf32", fixture / "clock_guest.asm", "-o", guest], check=True)
             libs = [subprocess.check_output([cc, "-print-file-name=" + lib], text=True).strip()
                     for lib in ("libc.a", "libgcc.a")]
+            # Resolve the reference client's calls against the real PIC archive.
+            # Keep only the fixture's own entry points global, so the monitor
+            # resolves its calls against the separate resident archive.
+            user_archive, kernel_archive = clock_archive
+            globals_file = Path(tmp) / "clock-app.globals"
+            nm = cc.with_name("i386-elf-nm")
+            symbols = subprocess.check_output([nm, "-g", "--defined-only", app], text=True)
+            globals_file.write_text("".join(line.split()[-1] + "\n" for line in symbols.splitlines()))
+            client = Path(tmp) / "batch-client.o"
+            subprocess.run([cc.with_name("i386-elf-ld"), "-r", app, user_archive, "-o", client], check=True)
+            subprocess.run([cc.with_name("i386-elf-objcopy"), "--keep-global-symbols", globals_file,
+                            client], check=True)
             defines = ["-DCLOCK_GUEST"]
-            extra = [guest, app, clock_archive, *libs]
+            extra = ["-Wl,--wrap=v86_sound_render,--wrap=v86_sound_supply,--wrap=v86_sound_io",
+                     "sys/platform/pc98/legacy/v86_sound_opna.c",
+                     "sys/platform/pc98/legacy/v86_sound_run.c", guest, client, kernel_archive, *libs]
         subprocess.run(["gcc", *defines, "-m32", "-nostdlib", "-static", "-fno-pie", "-no-pie",
                         "-ffreestanding", "-fno-stack-protector", "-I" + tmp, "-std=gnu11", "-O2", "-ffunction-sections", "-fdata-sections",
                         "-Wl,--gc-sections,--wrap=v86_reflect_irq,--wrap=v86_boot_prepare,--wrap=v86_pic_candidate,--section-start=.guestdata=0x21000,--section-start=.guest=0x20000", "-D__cdecl=", "-Itests/support/fixtures/fm_probe", "-I.",
@@ -66,6 +80,11 @@ def verify(config, clock_archive=None):
                         "sys/platform/pc98/legacy/v86.c", "sys/platform/pc98/legacy/v86_pic.c",
                         "sys/platform/pc98/legacy/v86_kbd.c", "sys/platform/pc98/legacy/guest.c",
                         "-o", exe], check=True)
+        subprocess.run(["qemu-i386", exe], check=True)
+        subprocess.run(["gcc", "-m32", "-nostdlib", "-static", "-fno-pie", "-no-pie",
+                        "-ffreestanding", "-O2", "-D__cdecl=", "-Itests/support/fixtures/fm_control",
+                        *include_flags(ROOT), fixture / "supply.c",
+                        "sys/platform/pc98/legacy/v86_sound_run.c", "-o", exe], check=True)
         subprocess.run(["qemu-i386", exe], check=True)
         cc = Path(os.environ["CROSS_DIR"]) / "bin/i386-elf-gcc"
         subprocess.run([cc, "-nostartfiles", "-static", "-ffunction-sections", "-fdata-sections",

@@ -25,7 +25,7 @@ $(OPNA_KERNEL_ARCHIVE): $(wildcard lib/os32_opna/src/*.rs) lib/os32_opna/Cargo.t
 	OS32_SDK_TARGET=x86-pc98-opna-kernel RUSTC_WRAPPER=$(CURDIR)/tools/opna_rustc.py \
 	    CARGO_TARGET_DIR="$(OPNA_KERNEL_DIR)" cargo build --locked --release \
 	    -Zjson-target-spec -Zbuild-std=core,compiler_builtins -Zbuild-std-features= \
-	    --manifest-path lib/os32_opna/Cargo.toml --target "$(OPNA_KERNEL_TARGET)"
+	    --manifest-path lib/os32_opna/Cargo.toml --features kernel --target "$(OPNA_KERNEL_TARGET)"
 
 $(OPNA_KERNEL_DIR)/layout.ok: $(OPNA_KERNEL_ARCHIVE) tools/gen_opna_layout.py lib/os32_opna/opna_layout.h
 	python3 -B tools/gen_opna_layout.py "$(dir $(OPNA_KERNEL_ARCHIVE))deps" --target "$(OPNA_KERNEL_TARGET)"

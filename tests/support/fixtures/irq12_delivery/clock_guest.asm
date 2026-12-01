@@ -28,6 +28,10 @@ global clock_start, clock_isr, clock_busy, clock_poll, clock_poll_resume
 %endmacro
 clock_start:
     ; An upload crosses a batch boundary before the synthesis clock starts.
+    write_reg 0eh, 0
+    expect_data 0ffh
+    write_reg 0ffh, 0
+    expect_data 1
     write_reg 029h, 0
     write_ext 010h, 0
     mov dx, 018ch
@@ -58,6 +62,9 @@ clock_start:
 %assign planar 2
 %endrep
     write_ext 010h, 080h
+    mov dx, 018ch
+    in al, dx
+    in al, dx
     write_ext 010h, 01ch
     write_reg 029h, 31
     write_reg 7, 03eh
@@ -113,3 +120,26 @@ clock_isr:
     iret
 bad_status:
     ud2
+
+; Unused services reached only by physical boot or a different KAPI slot.
+section .text
+%macro unused_service 1
+global %1
+%1:
+    ud2
+%endmacro
+unused_service shell_print
+unused_service appslot_abort_request
+unused_service v86_bios_attach_second
+unused_service exec_ledger_owner
+unused_service v86_mem_setup
+unused_service v86_bios_boot_daua
+unused_service platform_loop_dev_read_chs
+unused_service platform_loop_dev_get_geometry
+unused_service platform_loop_dev_read_lba
+unused_service v86_mem_teardown
+unused_service v86_bios_detach_disk
+unused_service v86_bios_call_count
+unused_service v86_io_trap_count
+unused_service v86_io_last_port
+unused_service v86_gdc_capture

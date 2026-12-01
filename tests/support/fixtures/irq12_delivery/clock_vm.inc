@@ -1,6 +1,16 @@
 extern const u8 clock_start[], clock_busy[], clock_poll[], clock_poll_resume[], clock_isr[];
-extern int clock_boot(unsigned rate);
-static int clock_mode, clock_polling, clock_irets;
+extern int clock_boot(unsigned rate, int kernel);
+static int clock_mode, clock_polling, clock_irets, compare_trace;
+static u32 bus_trace[200000], trace_count, reference_count;
+
+static void record_bus(u32 event)
+{
+    if (fault_location) return;
+    require(trace_count < sizeof bus_trace / sizeof *bus_trace, "guest trace capacity");
+    if (compare_trace) require(bus_trace[trace_count] == event, "guest IN and IRQ order");
+    else bus_trace[trace_count] = event;
+    ++trace_count;
+}
 int clock_demand;
 extern unsigned clock_samples;
 static unsigned irq_sample;
@@ -45,6 +55,7 @@ static void clock_vm_enter(const struct v86_context *c)
             unsigned expected = ((clock_irets + 1ull) * (256 - 210) * 30000 * 441 +
                                  1039999) / 1040000;
             require(clock_samples == expected, "Ys Timer B deadline");
+            record_bus(0x80000000 | clock_samples);
             irq_sample = clock_samples;
         }
         if (!(f[V86F_EBX] & 255) && (pc == clock_busy || pc == clock_poll_resume)) {
@@ -110,6 +121,7 @@ static void clock_vm_enter(const struct v86_context *c)
         }
         case 0xec: case 0xee: case 0xe6: case 0xf4:
             if (v86_gp_handler(f)) return;
+            if (*pc == 0xec) record_bus(((f[V86F_EDX] & 65535) << 8) | (u8)f[V86F_EAX]);
             continue;
         default: require(0, "ISR status, pitch or ack"); return;
         }
