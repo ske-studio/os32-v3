@@ -39,6 +39,16 @@ def relay(listener, g4):
                         del partial[:sent]
                 except (OSError, EOFError):
                     disconnect = True
+            if g4 in writable and command and client is not None and len(command) >= LIMIT:
+                # Server reads were paused: make sure it is still there before
+                # forwarding its queued input (peek, do not consume).
+                try:
+                    alive = (not select.select([client], [], [], 0)[0]
+                             or client.recv(1, socket.MSG_PEEK) != b"")
+                except OSError:
+                    alive = False
+                if not alive:
+                    disconnect = True
             if client is not None and disconnect:
                 client.close()
                 client = None

@@ -535,6 +535,32 @@ def holder_command_limit_test():
     assert client.recv.call_count == holder.LIMIT // 4096, "command buffer bound not reached"
 
 
+def holder_stale_full_test():
+    """sol 12-01: a server that left while its full queue waited must not reach the G4."""
+    listener, g4, client = (Mock() for _ in range(3))
+    listener.accept.return_value = client, None
+    fills = holder.LIMIT // 4096
+    client.recv.side_effect = [b"z" * 4096] * fills + [b""]   # last: peek sees EOF
+    g4.recv.return_value = b""
+    g4.send.side_effect = AssertionError("stale command sent after server left")
+    turns = {"n": 0}
+    def ready(readers, writers, errors, timeout=None):
+        if timeout == 0:                       # the liveness peek
+            return [client], [], []
+        turns["n"] += 1
+        if turns["n"] == 1:
+            return [listener], [], []
+        if turns["n"] <= 1 + fills:
+            return [client], [], []
+        if turns["n"] == 2 + fills:
+            return [], [g4], []                # G4 writable again
+        return [g4], [], []                    # G4 EOF ends the relay
+
+    with patch.object(holder.select, "select", ready):
+        holder.relay(listener, g4)
+    assert not g4.send.called, "stale command sent after server left"
+
+
 def holder_test(directory):
     # socketpair still exercises EOF, select and partial stream I/O when bind is denied.
     with ExitStack() as stack:
@@ -696,6 +722,7 @@ def verify(config):
     holder_short_write_test()
     holder_full_eof_test()
     holder_command_limit_test()
+    holder_stale_full_test()
     vm_test(directory)
 
 
