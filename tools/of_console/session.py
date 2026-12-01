@@ -7,9 +7,11 @@ import uuid
 from .policy import denied
 
 PROMPT = re.compile(rb"(?:\r?\n[0-9]+ > |(?:^|\n) ok\r?\n)")
+# OF redraws the line after a prompt: CR, CSI sequences and BEL may follow it.
+TRAILER = rb"(?:[\r\x07]|\x1b\[[0-9;?]*[A-Za-z])*"
 
 
-PAGER_END = re.compile(rb"(?:^|[\r\n])[ \t]*More \[<space>,<cr>,q\] \?[ \t\r\n]*\Z")
+PAGER_END = re.compile(rb"(?:^|[\r\n])[ \t]*More \[<space>,<cr>,q\] \?(?:[ \t\r\n\x07]|\x1b\[[0-9;?]*[A-Za-z])*\Z")
 
 
 def integer(value, low, high=None):
@@ -23,7 +25,7 @@ class Session:
         self.factory, self.journal = factory, journal
         self.target, self.backend = target, backend
         prompt = rb"\r?\n[0-9]+ > " if backend == "uart" else PROMPT.pattern
-        self.prompt_end = re.compile(prompt + rb"\Z")
+        self.prompt_end = re.compile(prompt + TRAILER + rb"\Z")
         self.cv = threading.Condition()
         self.lifecycle = threading.Lock()
         self.reader = None

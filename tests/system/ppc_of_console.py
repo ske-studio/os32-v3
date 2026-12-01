@@ -267,6 +267,36 @@ def pager_test(directory):
         assert job.result()[0] == 200
 
 
+def redraw_test(directory):
+    """G4 OF 3.4f1 (2026-12-01 journal): the prompt arrives in one chunk followed by
+    CR, CSI redraw sequences and BEL; the session must still become ready."""
+    fake = Fake()
+    with ExitStack() as stack:
+        stack.callback(fake.peer.close)
+        journal = Journal(directory / "redraw.jsonl")
+        stack.callback(journal.file.close)
+        session = Session(lambda: fake, journal, "fake", "telnet")
+        stack.callback(session.stop)
+        client = Client(session, directory)
+        sid = session.generation
+        fake.peer.sendall(b"Apple PowerMac3,3 4.4.6f2 BootROM\r\n ok\n0 > \r\x1b[4C\x1b[J\x07\r\x1b[4C")
+        deadline = time.monotonic() + 5
+        while client.call("status")[1]["state"] != "ready":
+            assert time.monotonic() < deadline, "prompt with redraw trailer not seen"
+            time.sleep(.01)
+        job = ThreadPoolExecutor(1).submit(client.call, "send_line", session=sid, id="r",
+                                           line="printenv boot-device", timeout_ms=5000)
+        assert os.read(fake.peer.rx, 1024) == b"printenv boot-device\r"
+        fake.peer.sendall(b"boot-device enet:\r\nMore [<space>,<cr>,q] ?\x1b[K\x07")
+        while not client.call("status")[1]["pager"]:
+            assert time.monotonic() < deadline + 5, "pager with redraw trailer not seen"
+            time.sleep(.01)
+        assert client.call("pager", session=sid, key="q")[0] == 200
+        assert os.read(fake.peer.rx, 1024) == b"q"
+        fake.peer.sendall(b"\r\n ok\n0 > \r\x1b[4C\x1b[J\x07")
+        assert job.result()[0] == 200
+
+
 def refusal_test(directory):
     fake = Fake()
     with patch("socket.create_connection"):
@@ -479,6 +509,7 @@ def verify(config):
     refusal_test(directory)
     fake_test(directory)
     pager_test(directory)
+    redraw_test(directory)
     for case in ("prompt", "eof", "tx"):
         ordering_test(directory, case)
     for line in (r"pwd \ setenv", '( setenv ) pwd', '." write-blocks"', 's" setenv"',

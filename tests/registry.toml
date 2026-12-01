@@ -3607,7 +3607,8 @@ gates = ["push", "main"]
 mutations = [
  { id = "skip_nvram", config = "core", when = "after_build", replace = "tools/of_console/policy.py", old = "if word in NVRAM:", new = "if False:", fail = "missing nvram refusal" },
  { id = "empty_ref", config = "core", when = "after_build", replace = "tools/of_console/policy.py", old = "or not approval_ref.strip()", new = "or False", fail = "missing approval refusal" },
- { id = "early_ready", config = "core", when = "after_build", replace = "tools/of_console/session.py", old = 'self.prompt_end = re.compile(prompt + rb"\Z")', new = 'self.prompt_end = re.compile(rb"(?s).\Z")', fail = "early ready" },
+ { id = "early_ready", config = "core", when = "after_build", replace = "tools/of_console/session.py", old = 'self.prompt_end = re.compile(prompt + TRAILER + rb"\Z")', new = 'self.prompt_end = re.compile(rb"(?s).\Z")', fail = "early ready" },
+ { id = "strict_prompt_end", config = "core", when = "after_build", replace = "tools/of_console/session.py", old = 'self.prompt_end = re.compile(prompt + TRAILER + rb"\Z")', new = 'self.prompt_end = re.compile(prompt + rb"\Z")', fail = "prompt with redraw trailer not seen" },
  { id = "skip_pager", config = "core", when = "after_build", replace = "tools/of_console/session.py", old = "elif (match := PAGER_END.search(self.tail)) and (", new = "elif False and (", fail = "missing pager after timeout" }]
 
 [[check]]
