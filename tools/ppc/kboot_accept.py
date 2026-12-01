@@ -70,7 +70,7 @@ def build(out, *settings):
 
 
 def build_media(out, *settings):
-    elf = build(out, *settings, 'iso')
+    elf = build(out, *settings, 'private-iso')
     media = Media(elf, out/'PPCKERN.map', out/'boot.iso')
     media.verify()
     return media

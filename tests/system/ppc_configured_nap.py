@@ -21,7 +21,7 @@ def verify():
     manifest = json.loads(Path("build/ppc-ram-root.json").read_text())
     manifest["/etc/machine.cfg"] = str(cfg)
     template.write_text(json.dumps(manifest))
-    make(*PPC_MAKE, "IMAGE=powermac", f"KB_OUT={out}", f"ROOT_MANIFEST={template}", "all", "iso")
+    make(*PPC_MAKE, "IMAGE=powermac", f"KB_OUT={out}", f"ROOT_MANIFEST={template}", "all", "private-iso")
     for cpu, version in {**PVR, "7450": 0x8000}.items():
         directory = Path("evidence") / cpu / "configured"
         with guest(out / "boot.iso", cpu, directory, devices=["-nic", "none"],

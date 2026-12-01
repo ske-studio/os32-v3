@@ -42,7 +42,7 @@ def prerequisites(environment, cpu, config, sources):
     if not ppc:
         tools += ["gcc", "cargo", "rustc", "xorriso", "nasm"]
         modules = ["lz4", "yaml", "PIL", "fontTools"]
-    elif "make:iso" in sources:
+    elif {"make:iso", "make:private-iso"}.intersection(sources):
         tools += ["genisoimage", "isoinfo"]
         modules = ["lz4"]
         if config in ("sh", "link-sh", "powermac"):
