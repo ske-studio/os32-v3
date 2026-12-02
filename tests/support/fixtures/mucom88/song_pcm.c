@@ -1,106 +1,139 @@
-/* Run the guest player with a synchronous PCM sink. The write limit and the
- * capacity differ so the live frame producer must retain partial submissions. */
+/* Run the player against the device supply loop with a controllable PCM sink. */
 #define main pcm_player_main
 #include "userland/cmds/mucom/play.c"
 #undef main
+#include "soft_opna_contract.h"
+#include "lib/os32_opna/opna_kernel.h"
 
-/* The host core archive references this symbol even with panic=abort. */
-void rust_eh_personality(void) { abort(); }
-
-static unsigned published, output_hz, capacity, write_limit;
-static int started, finite, final_buffer, closed, cut_tail, fail_tail, tail_prefix;
-static unsigned remaining, attempt;
+static struct soft_opna fm;
+static _Alignas(OPNA_STATE_ALIGN) unsigned char state[OPNA_STATE_BYTES];
+static unsigned char ram[OPNA_ADPCM_BYTES], pcm[FM_FRAMES*4];
+static unsigned capacity, limit, published, pending, target, attempts;
+static int draining, fault, aborted, closed, finite;
 static FILE *recording;
+static unsigned char expected_ram[OPNA_ADPCM_BYTES];
+static size_t upload_size;
+static int first_run = 1;
 
-static int device_count(void) { return 1; }
-static int device_info(u32 id, SND2_DevInfo *info)
+void synth_panic(void) { abort(); }
+void rust_eh_personality(void) { abort(); }
+int sndl_init(KernelAPI *api) { return 0; }
+int sndl_chip_open(const SNDL_ChipReq *r, u32 *h, SNDL_ChipGot *g) { abort(); }
+int sndl_chip_read(u32 h,u32 bank,u32 what,u32 reg) { abort(); }
+int sndl_chip_write(u32 h,const SND2_RegW *w,u32 n,u32 at) { abort(); }
+int sndl_chip_close(u32 h) { abort(); }
+static int count(void) { return 1; }
+static int info(u32 i, SND2_DevInfo *d)
 {
-    *info = (SND2_DevInfo){.kind=SND2_KIND_PCM_OUT, .flags=SND2_DEV_SOFT_CPU | SND2_DEV_FM_SOFT};
+    *d = (SND2_DevInfo){.dev=7,.kind=SND2_KIND_FM,.flags=SND2_DEV_SOFT_CPU};
     return 0;
 }
-static int device_caps(u32 id, SND2_Caps *caps, u32 size)
+static int caps(u32 i,SND2_ChipCaps *c,u32 bytes)
 {
-    *caps = (SND2_Caps){.fmt_count=1, .fmt={{output_hz,16,2,SND2_ENC_S16LE,0}}};
+    *c = (SND2_ChipCaps){.chip=SND2_CHIP_OPNA,.fm_ch=6,.ssg_ch=3,.banks=2,
+        .flags=SND2_CHF_ADPCM|SND2_CHF_TIMER|SND2_CHF_RHYTHM,.adpcm_bytes=sizeof ram};
     return 0;
 }
-static int open_stream(const SND2_StreamDesc *desc, u32 *stream) { *stream=1; return 0; }
-static int start_stream(u32 id) { if (started || !published) abort(); started=1; return 0; }
-static int close_stream(u32 id, u32 how)
+static int open_chip(u32 dev,u32 *handle)
 {
-    int drain = finite && !cut_tail && !fail_tail;
-    if (how != (drain ? SND2_CLOSE_DRAIN : SND2_CLOSE_ABORT) || (drain && remaining)) abort();
+    static unsigned char pack[262144], decoded[4*sizeof pack];
+    FILE *f = fopen("build/out/rhythm.pak","rb");
+    if (!f) abort();
+    unsigned size = fread(pack,1,sizeof pack,f);
+    fclose(f);
+    fm = (struct soft_opna){.state=state,.opened=1,.pcm=pcm};
+    *handle = 1;
+    return opna_kernel_init(state,sizeof state,ram,sizeof ram,&fm.irq_level) ||
+           opna_rhythm_pack(state,pack,size,decoded,sizeof decoded);
+}
+static int write_chip(u32 h,const SND2_RegW *w,u32 n)
+{
+    for (unsigned i=0;i<n;++i)
+        pending |= opna_kernel_write(state,256*w[i].bank+w[i].reg,w[i].val,&fm.irq_level);
+    return n;
+}
+static int read_chip(u32 h,u32 bank,u32 what,u32 reg)
+{
+    unsigned value;
+    pending |= opna_kernel_read(state,256*bank+reg,what==1,&value,&fm.irq_level);
+    return value;
+}
+static int run_chip(u32 h)
+{
+    if (first_run && memcmp(ram, expected_ram, upload_size)) {
+        fputs("ADPCM RAM differs\n", stderr);
+        abort();
+    }
+    first_run = 0;
+    if (!pending) return soft_opna_supply(&fm);
+    unsigned edge = pending;
+    pending = 0;
+    return edge;
+}
+static int reset_chip(u32 h) { aborted=1; return soft_opna_finish(&fm,0); }
+static int close_chip(u32 h)
+{
+    draining = !aborted;
+    target = published + (fm.filled ? FM_FRAMES-fm.sent : 0);
+    if (finite && !fault && fm.filled && fm.filled < FM_FRAMES)
+        memset(fm.pcm+4*fm.filled,0x55,4*(FM_FRAMES-fm.filled));
+    return soft_opna_finish(&fm,1);
+}
+int snd2_stream_pos(u32 stream,SND2_Pos *p)
+{
+    *p = (SND2_Pos){.cap=capacity,.state=SND2_ST_RUN};
+    return 0;
+}
+int snd2_stream_write(u32 stream,const void *data,u32 bytes)
+{
+    if (draining && fault && fm.sent) return OS32_ERR_IO;
+    if (limit < FM_FRAMES && ++attempts%3==0) return 0;
+    unsigned frames=bytes/4;
+    if (frames>limit) frames=limit;
+    if (!finite && frames>220500-published) frames=220500-published;
+    if (draining && fm.filled < FM_FRAMES)
+        for (unsigned i=0;i<frames;++i)
+            if (fm.sent+i >= fm.filled && memcmp((const u8 *)data+4*i,"\0\0\0",4))
+                abort();
+    if (fwrite(data,4,frames,recording)!=frames) abort();
+    published+=frames;
+    return 4*frames;
+}
+int snd2_stream_start(u32 id) { return 0; }
+int snd2_stream_close_interruptible(u32 id,u32 how,const volatile int *stop,int *owned)
+{
+    if (how != (finite && !fault ? SND2_CLOSE_DRAIN : SND2_CLOSE_ABORT)) abort();
     ++closed;
+    *owned=0;
     return 0;
 }
-static int position(u32 id, SND2_Pos *pos)
-{
-    // A clock session never queries the play cursor to generate or submit PCM.
-    abort();
-}
-static int publish(u32 id, const void *pcm, u32 bytes)
-{
-    if (!remaining) {
-        if (final_buffer || !bytes || bytes > 1024 || (!finite && bytes != 1024)) abort();
-        remaining = bytes / 4;
-        final_buffer = bytes < 1024;
-    }
-    if (bytes != remaining * 4) abort();
-    if (final_buffer && tail_prefix && fail_tail) return OS32_ERR_IO;
-    if (final_buffer && (cut_tail || fail_tail)) {
-        if (remaining < 2) abort();
-        bytes = 4;
-        tail_prefix = 1;
-    }
-    if (!tail_prefix && write_limit < capacity && !(++attempt % 3)) return 0;
-    if (!finite && bytes > (10 * output_hz - published) * 4) bytes = (10 * output_hz - published) * 4;
-    if (bytes > write_limit * 4) bytes = write_limit * 4;
-    if (bytes % 4 || (!finite && bytes / 4 > 10 * output_hz - published) ||
-        fwrite(pcm,1,bytes,recording) != bytes) abort();
-    remaining -= bytes / 4;
-    published += bytes / 4;
-    return bytes;
-}
-static int now(u32 *lo, u32 *hi)
-{
-    static u32 ticks;
-    *lo = ++ticks;
-    *hi = 0;
-    return 0;
-}
-static void *allocate(u32 bytes) { return malloc(bytes); }
-static int key(void) { return (cut_tail && tail_prefix) || (!finite && published == 10 * output_hz) ? 27 : -1; }
+void *kmemset(void *p,int c,u32 size) { return memset(p,c,size); }
+u32 tick_clock_ms(void) { return attempts; }
+int exec_sys_yield(void) { return 0; }
+static int key(void) { return !finite && published==220500 ? 27 : -1; }
 static i32 idle(void) { return 0; }
 static const char *cwd(void) { static char path[1024]; return getcwd(path,sizeof path); }
 
-int __real_open(const char *, int, ...);
-int __wrap_open(const char *path, int flags, ...)
+int main(int argc,char **argv)
 {
-    const char prefix[] = "/sys/share/mucom88/rhythm/";
-    if (strncmp(path,prefix,sizeof prefix-1) == 0) {
-        char local[128];
-        snprintf(local,sizeof local,"lib/mucom88/rhythm/%s",path+sizeof prefix-1);
-        return __real_open(local,flags);
+    if (strstr(argv[1], "sampl1.mub")) {
+        FILE *bank = fopen("lib/mucom88/mucompcm.bin", "rb");
+        if (!bank || fseek(bank, 1024, SEEK_SET)) return 1;
+        upload_size = fread(expected_ram, 1, sizeof expected_ram, bank);
+        if (!upload_size || ferror(bank) || fclose(bank)) return 1;
     }
-    return __real_open(path,flags);
-}
-
-int main(int argc, char **argv)
-{
-    if (argc != 6 && argc != 7) return 2;
-    finite = argc == 7;
-    cut_tail = finite && !strcmp(argv[6],"escape");
-    fail_tail = finite && !strcmp(argv[6],"fault");
-    output_hz = atoi(argv[2]);
-    capacity = atoi(argv[3]);
-    write_limit = atoi(argv[4]);
-    recording = fopen(argv[5],"wb");
+    finite=argc==7;
+    fault=finite && !strcmp(argv[6],"fault");
+    capacity=atoi(argv[3]);
+    limit=atoi(argv[4]);
+    recording=fopen(argv[5],"wb");
     if (!recording) return 1;
-    KernelAPI api = {.mem_alloc=allocate, .mem_free=free, .sys_time_now=now,
-        .kbd_trygetchar=key, .sys_getcwd=cwd, .sys_chdir=chdir, .sys_yield=idle,
-        .snd2_dev_count=device_count, .snd2_dev_info=device_info, .snd2_caps=device_caps,
-        .snd2_stream_open=open_stream, .snd2_stream_write=publish, .snd2_stream_pos=position,
-        .snd2_stream_close=close_stream, .snd2_stream_start=start_stream};
-    int rc = pcm_player_main(2,argv,&api);
-    return fclose(recording) || rc != fail_tail || closed != 1 || !published ||
-           (!finite && published != 10 * output_hz);
+    KernelAPI api={.kbd_trygetchar=key,.sys_getcwd=cwd,.sys_chdir=chdir,.sys_yield=idle,
+        .snd2_dev_count=count,.snd2_dev_info=info,.snd2_chip_caps=caps,.snd2_chip_open=open_chip,
+        .snd2_chip_write=write_chip,.snd2_chip_read=read_chip,.snd2_chip_run=run_chip,
+        .snd2_chip_reset=reset_chip,.snd2_chip_close=close_chip};
+    int rc=pcm_player_main(2,argv,&api);
+    if (fault && rc!=1) fprintf(stderr,"DRAIN failure lost\n");
+    return fclose(recording) || rc!=fault || closed!=1 ||
+        (!finite && published!=220500) || (finite && !fault && published!=target);
 }

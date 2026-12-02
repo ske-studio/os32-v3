@@ -48,3 +48,5 @@ int main(int argc, char **argv)
     };
     return command_main(argc, argv, &api);
 }
+
+void rust_eh_personality(void) { abort(); }

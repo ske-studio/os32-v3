@@ -1,5 +1,4 @@
-"""Exercise playback IRQ, tick, refill outcomes and the diagnostic's binary capture."""
-import os
+"""Exercise playback IRQ, tick, refill outcomes."""
 from pathlib import Path
 import subprocess
 import sys
@@ -23,11 +22,6 @@ def verify(config):
                         "sys/platform/pc98/legacy/v86_pic.c", codec / "pcm_hw.c", *[f"sys/hal/sound/snd2_{name}.c" for name in
                         ("reg", "caps", "stream", "seg", "stg")], "-o", exe], check=True)
         subprocess.run(["qemu-x86_64", exe], check=True)
-        cross = Path(os.environ["CROSS_DIR"]) / "bin/i386-elf-gcc"
-        subprocess.run([cross, *flags, "-Isdk/include/os32", "-Isdk/include", "-nostartfiles",
-                        "-static", "-Wl,-e,_start", "tests/support/fixtures/sndl_soft_feed/pi_dump.c",
-                        "-o", exe], check=True)
-        subprocess.run(["qemu-i386", exe], check=True)
 
 
 if __name__ == "__main__":

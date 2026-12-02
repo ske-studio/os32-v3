@@ -1,9 +1,7 @@
 #include "live.h"
 
-static u32 stream, refs, rate, written, sent, buffered;
-u32 sndl_frame_owner;
-static int explicit_open, clock_started;
-static u32 pcm_period, last_submit_ms, half_period_ms;
+static u32 stream, rate, written, sent, buffered;
+static int opened;
 static int16_t scratch[2048];
 static int32_t stereo[2048];
 static SndlMixSpan records[512];
@@ -11,16 +9,11 @@ static uint32_t generations[512];
 static unsigned count;
 static struct { u32 voice, buffer, frame, generation; } cursor[SNDL_VOICE_MAX];
 
-static int pcm_acquire(const SND2_Fmt *fmt, u32 period, u32 lead)
+int sndl_open(const SND2_Fmt *fmt, u32 period, u32 lead)
 {
     if (!sound_api || !fmt || fmt->channels != 2 || fmt->bits != 16 ||
         fmt->enc != SND2_ENC_S16LE || !fmt->rate || fmt->flags) return OS32_ERR_INVAL;
-    if (sndl_frame_owner) return OS32_ERR_BUSY;
-    if (refs) {
-        if (rate != fmt->rate) return OS32_ERR_INVAL;
-        ++refs;
-        return 0;
-    }
+    if (opened) return OS32_ERR_BUSY;
     int failure = OS32_ERR_NOSYS;
     int devices = sound_api->snd2_dev_count();
     for (int i = 0; i < devices; ++i) {
@@ -33,34 +26,13 @@ static int pcm_acquire(const SND2_Fmt *fmt, u32 period, u32 lead)
             failure = rc;
             continue;
         }
-        last_submit_ms = 0;
-        half_period_ms = (SNDL_SOFT_PERIOD * 500 + fmt->rate - 1) / fmt->rate;
-        pcm_period = period;
         rate = fmt->rate;
-        refs = 1;
+        opened = 1;
         written = count = buffered = sent = 0;
-        clock_started = 0;
         __builtin_memset(cursor, 0, sizeof cursor);
         return 0;
     }
     return failure;
-}
-
-int sndl_soft_pcm_acquire(const SND2_Fmt *fmt)
-{
-    if (sndl_frame_owner) return OS32_ERR_BUSY;
-    if (!refs) return pcm_acquire(fmt, SNDL_SOFT_PERIOD, 3);
-    if (rate != 22050) return OS32_ERR_NOSYS;
-    ++refs;
-    return 0;
-}
-
-int sndl_open(const SND2_Fmt *fmt, u32 period, u32 lead)
-{
-    if (explicit_open) return OS32_ERR_BUSY;
-    int rc = pcm_acquire(fmt, period, lead);
-    if (!rc) explicit_open = 1;
-    return rc;
 }
 
 static int record(void *ctx, const SndlMixSpan *s)
@@ -101,7 +73,7 @@ static void retire(u32 played)
 
 int sndl_voice_pos(u32 voice, u32 *buffer, u32 *play, u32 *gen)
 {
-    if (!refs || !play || sndl_mix_position(voice, buffer, gen)) return OS32_ERR_INVAL;
+    if (!opened || !play || sndl_mix_position(voice, buffer, gen)) return OS32_ERR_INVAL;
     SND2_Pos p;
     int rc = sound_api->snd2_stream_pos(stream, &p);
     if (rc) return rc;
@@ -129,22 +101,15 @@ int sndl_voice_pos(u32 voice, u32 *buffer, u32 *play, u32 *gen)
     return 0;
 }
 
-/* Append to the unsent suffix. Voice positions include that suffix in their
- * stream offset even when the HAL accepted only part of the last write. */
-static int render(struct SndlWindow *window, u32 n)
+/* Render after the preceding buffer has been accepted in full. */
+static int render(u32 n)
 {
     __builtin_memset(stereo, 0, n * 2 * sizeof(*stereo));
     int rc = sndl_mix_render(stereo, n, rate, record, 0);
-    if (!rc) rc = sndl_chip_mix(stereo, n, rate, window);
     if (rc) return rc;
-    if (sent == buffered || buffered + n > sizeof scratch / (2 * sizeof *scratch)) {
-        buffered -= sent;
-        if (buffered) __builtin_memmove(scratch, scratch + 2 * sent, buffered * 4);
-        sent = 0;
-    }
-    sndl_mix_finish(stereo, scratch + 2 * buffered, n);
-    buffered += n;
-    window->offset += n;
+    sndl_mix_finish(stereo, scratch, n);
+    sent = 0;
+    buffered = n;
     return 0;
 }
 
@@ -158,52 +123,9 @@ static int publish_frames(u32 n)
     return bytes / 4;
 }
 
-/* Fill retired segments first. While the HAL owns all four, prepare the
- * next two periods so a retirement can be supplied without synthesizing. */
-static int soft_feed(SND2_Pos pos)
-{
-    const u32 period = SNDL_SOFT_PERIOD;
-    u32 free_frames = pos.cap - (written - pos.played);
-    struct SndlWindow window = {.frames = (free_frames / period + 2) * period};
-    int synced = 0;
-    for (;;) {
-        if (pos.state != SND2_ST_RUN || written - pos.played > pos.cap) return OS32_ERR_IO;
-        u32 pending = buffered - sent;
-        u32 room = pos.cap - (written - pos.played);
-        u32 offset = pos.played % period;
-        if (!pos.underruns && room >= offset) room -= offset;
-        /* A coarse DMA count can retire two closely spaced periods followed
-         * by a long gap. Pace the last writable period on ordinary turns. */
-        if (room == period && pos.time_ms - last_submit_ms < half_period_ms)
-            room = 0;
-        if (pending && room) {
-            u32 nframes = pending;
-            if (nframes > period) nframes = period;
-            int n = publish_frames(nframes);
-            if (n <= 0) return n;
-            last_submit_ms = pos.time_ms;
-        } else {
-            int full = pending >= 2 * period || window.offset == window.frames;
-            if (full && synced) return 0;
-            struct SndlWindow empty = {0};
-            int rc = sndl_chip_prepare(full ? &empty : &window);
-            if (rc) return rc;
-            synced = 1;
-            if (!full) {
-                u32 n = room ? period : 2 * period - pending;
-                if (n > window.frames - window.offset) n = window.frames - window.offset;
-                rc = render(&window, n);
-                if (rc) return rc;
-            }
-        }
-        int rc = sound_api->snd2_stream_pos(stream, &pos);
-        if (rc) return rc;
-    }
-}
-
 static int pump(int draining)
 {
-    if (!refs) return OS32_ERR_INVAL;
+    if (!opened) return OS32_ERR_INVAL;
     SND2_Pos pos;
     int rc = sound_api->snd2_stream_pos(stream, &pos);
     if (rc) return rc;
@@ -212,21 +134,11 @@ static int pump(int draining)
     u32 queued = written - pos.played;
     if (queued > pos.cap) return -1;
     u32 space = pos.cap - queued;
-    if (!explicit_open && !draining && pcm_period == SNDL_SOFT_PERIOD && pos.state == SND2_ST_RUN)
-        return soft_feed(pos);
-    struct SndlWindow window = {0};
     while (space) {
         if (sent == buffered) {
             if (draining && pos.state != SND2_ST_IDLE && !sndl_mix_queued()) break;
-            if (!window.frames) window.frames = space;
-            rc = sndl_chip_prepare(&window);
-            if (rc) return rc;
             u32 n = space > 1024 ? 1024 : space;
-            if (window.render_limit && pos.state == SND2_ST_RUN &&
-                n > window.render_limit && written - pos.played < written % window.render_limit +
-                    (2 * n + 2) / 3 + window.render_limit + window.render_limit / 2)
-                n = window.render_limit;
-            rc = render(&window, n);
+            rc = render(n);
             if (rc) return rc;
         }
         u32 n = buffered - sent;
@@ -234,15 +146,6 @@ static int pump(int draining)
         int accepted = publish_frames(n);
         if (accepted <= 0) return accepted;
         space -= accepted;
-        if (space && sent == buffered && window.render_limit && pos.state == SND2_ST_RUN) {
-            rc = sound_api->snd2_stream_pos(stream, &pos);
-            if (rc) return rc;
-            if (pos.state == SND2_ST_FAULTED) return OS32_ERR_IO;
-        }
-    }
-    if (!window.frames) {
-        rc = sndl_chip_prepare(&window);
-        if (rc) return rc;
     }
     if (pos.state == SND2_ST_IDLE && pos.cap)
         return sound_api->snd2_stream_start(stream);
@@ -251,7 +154,6 @@ static int pump(int draining)
 
 int sndl_pump(void)
 {
-    if (sndl_frame_owner) return OS32_ERR_BUSY;
     return pump(0);
 }
 
@@ -260,20 +162,15 @@ static int close_stream(u32 how)
     int rc = sound_api->snd2_stream_close(stream, how);
     SND2_Pos pos;
     if (!rc || sound_api->snd2_stream_pos(stream, &pos) == OS32_ERR_STALE) {
-        refs = 0;
+        opened = 0;
         if (how == SND2_CLOSE_ABORT || rc) sndl_mix_abort();
     }
     return rc;
 }
 
-int sndl_pcm_release(u32 how)
+int sndl_close(u32 how)
 {
-    if (!refs || how > SND2_CLOSE_ABORT) return OS32_ERR_INVAL;
-    if (refs > 1) {
-        --refs;
-        if (how == SND2_CLOSE_ABORT) sndl_mix_abort();
-        return 0;
-    }
+    if (!opened || how > SND2_CLOSE_ABORT) return OS32_ERR_INVAL;
     int drain_error = 0;
     if (how == SND2_CLOSE_DRAIN) {
         /* A stopped queue or an unbounded loop needs an application decision. */
@@ -291,61 +188,4 @@ int sndl_pcm_release(u32 how)
     }
     int rc = close_stream(how);
     return drain_error ? drain_error : rc;
-}
-
-int sndl_close(u32 how)
-{
-    if (!explicit_open) return OS32_ERR_INVAL;
-    int rc = sndl_pcm_release(how);
-    if (!rc || !refs) explicit_open = 0;
-    return rc;
-}
-
-int sndl_pcm_active(void)
-{
-    return refs != 0;
-}
-
-int sndl_frame_claim(u32 handle)
-{
-    if (refs != 1 || explicit_open || (!sndl_frame_owner && (written || buffered)))
-        return OS32_ERR_BUSY;
-    if (sndl_frame_owner && sndl_frame_owner != handle) return OS32_ERR_BUSY;
-    sndl_frame_owner = handle;
-    return 0;
-}
-
-int sndl_pcm_clock_close(u32 how)
-{
-    return close_stream(how);
-}
-
-u32 sndl_pcm_rate(void)
-{
-    return rate;
-}
-
-int sndl_pcm_submit(const unsigned char *pcm, u32 frames)
-{
-    int bytes = sound_api->snd2_stream_write(stream, pcm, frames * 4);
-    if (bytes <= 0) return bytes;
-    if ((bytes & 3) || (u32)bytes > frames * 4) return OS32_ERR_IO;
-    if (!clock_started) {
-        int rc = sound_api->snd2_stream_start(stream);
-        if (rc) return rc;
-        clock_started = 1;
-    }
-    return bytes / 4;
-}
-
-int sndl_clock_room(u32 handle)
-{
-    SND2_Pos pos;
-    if (!handle || handle != sndl_frame_owner) return OS32_ERR_INVAL;
-    int rc = sound_api->snd2_stream_pos(stream, &pos);
-    if (rc) return rc;
-    u32 queued = pos.written - pos.played;
-    if ((pos.state != SND2_ST_IDLE && pos.state != SND2_ST_RUN) || queued > pos.cap)
-        return OS32_ERR_IO;
-    return pos.cap - queued;
 }

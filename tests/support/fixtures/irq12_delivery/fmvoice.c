@@ -1,6 +1,6 @@
-#include "live.h"
+#include "reference_live.h"
 #include "fmvoice.h"
-#include "../../../lib/os32_opna/opna.h"
+#include "lib/os32_opna/opna.h"
 
 enum { IO = -1, NOSPC = -4, INVAL = -9, CSM = 512 };
 typedef struct Event Event;

@@ -17,5 +17,7 @@
 ## 1. 詳細設計 (確定) の要約
 全文は [AV_HAL_DESIGN](../../decisions/sound/AV_HAL_DESIGN.md)。
 - カーネル: 装置の一覧と能力の表・PCM 1 本・位置・DSP の口・FM/PSG チップの口 (追記 2)・前景・入力 (raw 128・独占・パッド 4 台・1ms)。ミキサ無し。
-- HAL ライブラリ libos32snd (userland/lib/snd、旧 libos32snd を置き換え): ミキサ (カーネルの流れの唯一の書き手)・voice・ソフトの FM 合成器・MIDI・本物/ソフトの選び方 (SOFT・FALLDOWN・FAIL)。
+- HAL ライブラリ libos32snd (userland/lib/snd、旧 libos32snd を置き換え): ミキサ (カーネルの流れの唯一の書き手)・voice・MIDI・本物/ソフトの選び方 (SOFT・FALLDOWN・FAIL)。
 - 段: HAL v2 A0・[KAPI v89 の容量拡張](../../decisions/KAPI_CAPACITY_V89_DESIGN.md) → AV0 (宣言と MML の廃止) → 入力の段 → 1kHz tick 段 B → 音の段 (S・C) → 合成器の照らし直し → L・V → USB 段 1 の後に P。約 8,600 行。
+
+ソフト OPNA の段 4 で PC-98 の MUCOM は chip HAL の仮想装置を使う。合成と PCM 提出は装置が担う。段 5 は PowerMac の PCM 出力の別票とし、現段階ではコンパイラを提供する。

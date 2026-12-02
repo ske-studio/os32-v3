@@ -47,46 +47,7 @@ int sndl_pump(void);
 int sndl_close(u32 how);
 int sndl_voice_pos(u32 voice, u32 *buffer, u32 *play, u32 *gen);
 int sndl_chip_open(const SNDL_ChipReq *rq, u32 *handle, SNDL_ChipGot *got);
-/* Read-only descriptors are borrowed for the duration of open. */
-typedef struct {
-    void *file;
-    uint32_t length;
-    int (*read_at)(void *, uint32_t, void *, uint32_t);
-} SNDL_Sample;
-int sndl_chip_open_rhythm(const SNDL_ChipReq *, u32 *, SNDL_ChipGot *,
-                          const SNDL_Sample samples[6], int *bad_sample);
 int sndl_chip_write(u32 handle, const SND2_RegW *w, u32 n, u32 at_us);
 int sndl_chip_read(u32 handle, u32 bank, u32 what, u32 reg);
-/* Legacy sessions write up to 256 KiB after a bank 1 status read has applied
- * setup writes. Upload mode is required
- * even for zero bytes. Success (0) consumes the data synchronously without
- * advancing time, submitting PCM or polling status. INVAL covers invalid
- * arguments, hardware handles and wrong mode. BUSY means queued writes. Sample-clock sessions upload after synchronous
- * setup writes and receive rising IRQ causes. An older table returns NOSYS. */
-int sndl_adpcm_write(u32 handle, const unsigned char *data, u32 count);
 int sndl_chip_close(u32 handle);
-
-/* DRAIN retires accepted PCM. ABORT stops the device and releases the chip. */
-int sndl_frame_close(u32 handle, u32 how);
-
-/* Select the sample clock on a fresh, exclusive SOFT chip. The rate is
- * 44100 or 22050. Register I/O and ADPCM writes now return the causes on
- * a rising IRQ (A=1, B=2, EOS=4), zero for no edge, or a negative error.
- * reg includes the bank bit. Set status to 1 to read that bank's status. */
-int sndl_clock_begin(u32 handle, u32 *rate);
-int sndl_sync_write(u32 handle, u32 reg, u32 value);
-#include "os32_opna_snapshot.h"
-int sndl_clock_snapshot(u32 handle, OS32_OpnaSnapshot *out);
-int sndl_sync_read(u32 handle, u32 reg, u32 status, u32 *value);
-/* Supply room for 1..256 stereo output frames. The clock stops after the
- * first event sample. Even a discarded half-rate sample advances samples.
- * Returns the rising IRQ causes. Append at the current PCM buffer offset. */
-int sndl_clock_render(u32 handle, unsigned char *pcm, u32 room, u32 *samples, u32 *frames);
-/* Available output frames for an exclusive sample-clock chip. */
-int sndl_clock_room(u32 handle);
-/* Submit complete stereo frames. Retry the unaccepted suffix on short
- * writes. Zero means FULL. The first positive write starts the stream.
- * Use frame_close with DRAIN after submitting the final partial buffer,
- * or ABORT to discard pending output. */
-int sndl_clock_submit(u32 handle, const unsigned char *pcm, u32 frames);
 #endif

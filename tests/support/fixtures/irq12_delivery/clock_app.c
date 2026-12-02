@@ -1,10 +1,11 @@
+#include "reference_live.h"
 #define main v86_command_main
 #include "userland/cmds/v86.c"
 #undef main
 #include "sndl.h"
 #include "batch_client.inc"
 #define sndl_clock_render voice_render
-#include "userland/lib/snd/fmvoice.c"
+#include "fmvoice.c"
 #undef sndl_clock_render
 #include "check.h"
 

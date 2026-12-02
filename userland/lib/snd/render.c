@@ -1,6 +1,8 @@
 #include "os32api.h"
 #include "mix.h"
 
+OS32_KAPI_LAYOUT_STAMP();
+
 KernelAPI *sound_api;
 
 int sndl_init(KernelAPI *api)

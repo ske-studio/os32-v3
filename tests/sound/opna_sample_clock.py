@@ -86,7 +86,7 @@ def compare(out, guest):
 
 
 def verify(config):
-    run("make", "opna-staticlib")
+    run("make", "-f", "Makefile", "-f", "tests/sound/opna_reference.mk", "opna-staticlib")
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         for module in PRODUCT.glob("*.rs"):
