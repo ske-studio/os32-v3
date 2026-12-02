@@ -19,6 +19,10 @@ int opna_init(void *state, unsigned int bytes, unsigned char *adpcm,
               unsigned int adpcm_bytes);
 /* Reset registers, phase and timers. Retain ADPCM RAM contents and samples. */
 int opna_reset(void *state);
+/* Decode the complete RPAK once into pcm (2 bytes per sample) and borrow pcm
+ * until playback stops. Invalid packs leave state intact. */
+int opna_rhythm_pack(void *state, const unsigned char *pack, unsigned int len,
+                     unsigned char *pcm, unsigned int pcm_bytes);
 /* Stopped only. Borrow mono PCM16 LE until playback and callbacks stop.
  * ch = 0..5, source_rate > 0. Enable rhythm when all six samples exist. */
 int opna_rhythm(void *state, unsigned int ch, const unsigned char *s16le,
@@ -46,10 +50,10 @@ int opna_sync_adpcm_write(void *state, const unsigned char *data, unsigned bytes
 unsigned opna_sync_write(void *state, unsigned reg, unsigned char value);
 void opna_clock_snapshot(const void *state, void *out);
 unsigned opna_sync_read(void *state, unsigned reg, unsigned status, unsigned *value);
-/* Render up to 256 internal samples, stopping on a timer/EOS boundary.
- * Return consumed samples, emit only phase-selected stereo frames and set
- * edge to the newly asserted, unmasked IRQ causes (zero for a held line). */
-unsigned opna_render_span(void *state, unsigned char *out, unsigned limit, unsigned stride, unsigned phase, unsigned *edge);
+/* Render up to 256 stereo frames at 22,050 Hz, stopping on a timer/EOS
+ * boundary. Return the frames written and set edge to the newly asserted,
+ * unmasked IRQ causes (zero for a held line). */
+unsigned opna_render_span(void *state, unsigned char *out, unsigned limit, unsigned *edge);
 
 #ifdef __cplusplus
 }

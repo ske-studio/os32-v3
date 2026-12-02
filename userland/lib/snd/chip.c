@@ -40,6 +40,7 @@ static int hardware(Chip *slot, const SNDL_ChipReq *r, int fall)
         SND2_DevInfo info;
         SND2_ChipCaps c;
         if (sound_api->snd2_dev_info(i, &info) || info.kind != SND2_KIND_FM ||
+            (info.flags & SND2_DEV_SOFT_CPU) ||
             sound_api->snd2_chip_caps(info.dev, &c, sizeof c)) continue;
         if (!c.adpcm_bytes) c.flags &= ~SND2_CHF_ADPCM;
         u32 lost = 0, channels = 0;
@@ -69,7 +70,7 @@ static int software(Chip *slot, const SNDL_ChipReq *r, const SND2_Fmt *fmt,
     SND2_ChipCaps c = {.chip=SND2_CHIP_OPNA, .fm_ch=6, .ssg_ch=3, .banks=2,
                        .adpcm_bytes=0x40000, .flags=SND2_CHF_TIMER | SND2_CHF_ADPCM};
     if (samples) c.flags |= SND2_CHF_RHYTHM;
-    if ((fmt->rate != 44100 && fmt->rate != 22050) || !fits(r, &c)) return OS32_ERR_NOSYS;
+    if (fmt->rate != 22050 || !fits(r, &c)) return OS32_ERR_NOSYS;
     u32 now;
     int rc = clock_now(&now);
     if (rc) return rc;
@@ -126,8 +127,9 @@ int sndl_chip_open_rhythm(const SNDL_ChipReq *rq, u32 *handle, SNDL_ChipGot *got
         mode = info.flags & SND2_DEV_FM_MASK;
         if (info.kind == SND2_KIND_PCM_OUT && (info.flags & SND2_DEV_SOFT_CPU)) {
             SND2_Caps caps;
-            if (!sound_api->snd2_caps(info.dev, &caps, sizeof caps) && caps.fmt_count)
-                fmt = caps.fmt[0];
+            if (sound_api->snd2_caps(info.dev, &caps, sizeof caps)) continue;
+            for (u32 k = 0; k < caps.fmt_count; ++k)
+                if (caps.fmt[k].rate == 22050) fmt = caps.fmt[k];
         }
     }
     if (mode == SND2_DEV_FM_NONE) return OS32_ERR_NOSYS;
@@ -230,15 +232,14 @@ static int sample_le(const unsigned char *p)
 int sndl_chip_mix(int32_t *stereo, unsigned frames, unsigned rate, const struct SndlWindow *window)
 {
     static unsigned char pcm[8192];
-    unsigned stride = rate == 22050 ? 2 : 1;
     for (unsigned i = 0; i < 8; ++i) {
         if (!slots[i].fm) continue;
         int rc = fmv_render_part(slots[i].fm, window->now, pcm,
-                                 window->frames*stride, window->offset*stride, frames*stride);
+                                 window->frames, window->offset, frames);
         if (rc) return rc;
         for (unsigned j = 0; j < frames; ++j) {
-            stereo[2*j] += sample_le(pcm + 4*j*stride);
-            stereo[2*j+1] += sample_le(pcm + 4*j*stride + 2);
+            stereo[2*j] += sample_le(pcm + 4*j);
+            stereo[2*j+1] += sample_le(pcm + 4*j + 2);
         }
     }
     return 0;

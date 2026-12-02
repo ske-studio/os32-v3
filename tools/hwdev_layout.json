@@ -758,6 +758,7 @@
       "snd2_chip_open",
       "snd2_chip_read",
       "snd2_chip_reset",
+      "snd2_chip_run",
       "snd2_chip_write",
       "snd2_dev_count",
       "snd2_dev_info",

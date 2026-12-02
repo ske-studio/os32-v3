@@ -1,12 +1,12 @@
-#include "v86_sound.h"
+#include "soft_opna_contract.h"
 #include "check.h"
 
 static u8 pcm[FM_FRAMES * 4];
-static struct boot_fm fm;
+static struct soft_opna fm;
 static u32 capacity, samples, accepted, limit, edge_at, starts, closes;
 static int stop_on_room, stop_on_render, stop_on_yield;
 
-int v86_sound_render(struct boot_fm *f, u8 *dst, u32 room, u32 *used, u32 *frames)
+int soft_opna_render(struct soft_opna *f, u8 *dst, u32 room, u32 *used, u32 *frames)
 {
     check(dst == pcm + 4 * (samples % FM_FRAMES), "PCM append position");
     if (edge_at > samples && room > edge_at - samples) room = edge_at - samples;
@@ -51,37 +51,38 @@ void *kmemset(void *dst, int val, u32 n)
     return dst;
 }
 int exec_sys_yield(void) { check(stop_on_yield, "unexpected yield"); fm.stop = 1; return 0; }
+u32 tick_clock_ms(void) { return 0; }
 
 void _start(void)
 {
-    fm = (struct boot_fm){.pcm = pcm, .opened = 1};
+    fm = (struct soft_opna){.pcm = pcm, .opened = 1};
     edge_at = 256;
     for (capacity = 0; capacity < FM_FRAMES; ++capacity)
-        check(!v86_sound_supply(&fm) && samples == capacity && !accepted, "short room");
-    check(v86_sound_supply(&fm) && samples == 256 && !accepted, "edge before submit");
+        check(!soft_opna_supply(&fm) && samples == capacity && !accepted, "short room");
+    check(soft_opna_supply(&fm) && samples == 256 && !accepted, "edge before submit");
     capacity = 0;
-    check(!v86_sound_supply(&fm) && !starts && !accepted, "full sink");
+    check(!soft_opna_supply(&fm) && !starts && !accepted, "full sink");
     limit = 37;
-    check(!v86_sound_supply(&fm) && starts == 1 && accepted == 37, "positive start");
+    check(!soft_opna_supply(&fm) && starts == 1 && accepted == 37, "positive start");
     limit = 256;
-    check(!v86_sound_supply(&fm) && starts == 1 && accepted == 256, "suffix submit");
+    check(!soft_opna_supply(&fm) && starts == 1 && accepted == 256, "suffix submit");
     capacity = 13;
-    check(!v86_sound_supply(&fm) && samples == 269, "tail supply");
-    check(!v86_sound_finish(&fm, 1) && accepted == 512 && !fm.opened && closes == 1, "tail drain");
-    fm = (struct boot_fm){.pcm = pcm, .opened = 1};
+    check(!soft_opna_supply(&fm) && samples == 269, "tail supply");
+    check(!soft_opna_finish(&fm, 1) && accepted == 512 && !fm.opened && closes == 1, "tail drain");
+    fm = (struct soft_opna){.pcm = pcm, .opened = 1};
     samples = accepted = limit = 0;
     stop_on_yield = 1;
-    check(!v86_sound_supply(&fm) && !v86_sound_finish(&fm, 1) && fm.stop && !accepted, "STOP at full tail");
-    fm = (struct boot_fm){.pcm = pcm, .opened = 1};
+    check(!soft_opna_supply(&fm) && !soft_opna_finish(&fm, 1) && fm.stop && !accepted, "STOP at full tail");
+    fm = (struct soft_opna){.pcm = pcm, .opened = 1};
     samples = 0;
     capacity = 512;
     edge_at = 0;
     limit = FM_FRAMES;
     stop_on_room = 1;
-    check(!v86_sound_supply(&fm) && fm.stop && !samples && !accepted, "STOP before render");
+    check(!soft_opna_supply(&fm) && fm.stop && !samples && !accepted, "STOP before render");
     stop_on_room = fm.stop = 0;
     stop_on_render = 1;
-    check(v86_sound_supply(&fm) >= 0 && fm.stop && !accepted &&
-          !v86_sound_finish(&fm, 0) && closes == 3, "STOP during render");
+    check(soft_opna_supply(&fm) >= 0 && fm.stop && !accepted &&
+          !soft_opna_finish(&fm, 0) && closes == 3, "STOP during render");
     passed();
 }

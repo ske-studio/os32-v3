@@ -70,6 +70,7 @@ typedef struct SndChipBackend { u32 abi;                                  /* sys
     int (*quiet)(void *c);   /* 静止の列。0 = 証拠あり */
 } SndChipBackend;
 int snd2_chip_register(const SndChipBackend *be, void *c, const SND2_DevInfo *i);  int snd2_chip_unregister(u32 dev);
+void snd2_chip_set_run(u32 dev, int (*run)(void *));
 int snd2_chip_dev_info(u32 index, SND2_DevInfo *out);
 void snd2_chip_fault(u32 dev);
 #ifdef TICK_PROBE

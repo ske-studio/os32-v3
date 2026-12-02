@@ -358,6 +358,7 @@ static const u8 kapi_fixed_count[] = {
     2, /* sys_same_file */
     2, /* install_begin_replace */
     3, /* v86s_run_batch */
+    1, /* snd2_chip_run */
 };
 static const u8 kapi_fixed_kind[][KAPI_FIXED_MAX] = {
     { 0 }, /* gfx_init */
@@ -713,5 +714,6 @@ static const u8 kapi_fixed_kind[][KAPI_FIXED_MAX] = {
     { KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* sys_same_file */
     { KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* install_begin_replace */
     { KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* v86s_run_batch */
+    { KAPI_VALUE_INTEGER }, /* snd2_chip_run */
 };
 #endif

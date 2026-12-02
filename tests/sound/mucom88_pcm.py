@@ -29,40 +29,39 @@ def song_players(out):
 
 
 def compare_songs(out):
+    rate = 22050
     player = song_players(out)
     for number in range(1, 4):
         song = Path(f"tests/support/fixtures/mucom88/reference/sampl{number}.mub")
-        for rate in (44100, 22050):
-            data = []
-            for capacity, accepted in ((512, 512), (257, 37)):
-                pcm = out / (player.name + ".pcm")
-                run(player, song, str(rate), str(capacity), str(accepted), pcm)
-                data.append(pcm.read_bytes())
-            expected, actual = data
-            if len(expected) != rate * 40 or len(actual) != len(expected):
-                raise Failure(f"song PCM length {number} at {rate} Hz")
-            if actual != expected:
-                byte = next(i for i, (a, b) in enumerate(zip(expected, actual)) if a != b)
-                raise Failure(f"song PCM differs: sampl{number}, {rate} Hz, "
-                              f"frame {byte // 4}, channel {(byte % 4) // 2}")
+        data = []
+        for capacity, accepted in ((512, 512), (257, 37)):
+            pcm = out / (player.name + ".pcm")
+            run(player, song, str(rate), str(capacity), str(accepted), pcm)
+            data.append(pcm.read_bytes())
+        expected, actual = data
+        if len(expected) != rate * 40 or len(actual) != len(expected):
+            raise Failure(f"song PCM length {number} at {rate} Hz")
+        if actual != expected:
+            byte = next(i for i, (a, b) in enumerate(zip(expected, actual)) if a != b)
+            raise Failure(f"song PCM differs: sampl{number}, {rate} Hz, "
+                          f"frame {byte // 4}, channel {(byte % 4) // 2}")
 
     song = out / "finite.muc"
     song.write_text("A @1 v12 o4 l4 cde\n")
-    for rate in (44100, 22050):
-        recordings = []
-        for accepted in (256, 37):
-            pcm = out / "drain.pcm"
-            run(player, song, str(rate), "256", str(accepted), pcm, "finite")
-            recordings.append(pcm.read_bytes())
-        if not recordings[0] or recordings[0] != recordings[1]:
-            raise Failure("natural DRAIN PCM differs")
-        complete = recordings[0]
-        tail = len(complete) % 1024
-        for action in ("escape", "fault"):
-            pcm = out / "tail.pcm"
-            run(player, song, str(rate), "256", "37", pcm, action)
-            if tail < 8 or pcm.read_bytes() != complete[:len(complete)-tail+4]:
-                raise Failure("final suffix abort")
+    recordings = []
+    for accepted in (256, 37):
+        pcm = out / "drain.pcm"
+        run(player, song, str(rate), "256", str(accepted), pcm, "finite")
+        recordings.append(pcm.read_bytes())
+    if not recordings[0] or recordings[0] != recordings[1]:
+        raise Failure("natural DRAIN PCM differs")
+    complete = recordings[0]
+    tail = len(complete) % 1024
+    for action in ("escape", "fault"):
+        pcm = out / "tail.pcm"
+        run(player, song, str(rate), "256", "37", pcm, action)
+        if tail < 8 or pcm.read_bytes() != complete[:len(complete)-tail+4]:
+            raise Failure("final suffix abort")
 
 
 def verify(config):

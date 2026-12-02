@@ -94,7 +94,7 @@ void v86_call_cleanup(void)
     if (soft && soft->foreground) {
         paging_load_cr3(paging_kernel_pd_phys());
         if (v86_session.open) v86_session_end();
-        v86_sound_release(&soft->fm);
+        soft_opna_release(&soft->fm.device);
         soft->foreground = 0;
     }
     paging_load_cr3(call.cr3);
@@ -230,7 +230,9 @@ static int prepare_soft(const char *path, const char *second)
     int rc = v86_boot_prepare(path, second, &soft->ctx);
     if (rc) return rc;
     for (u32 port = 0x188; port <= 0x18f; ++port) tss_iomap_deny(port);
-    if (v86_mem_enable_slices()) {
+    /* The foreground pump is kernel code only: it keeps the guest low map,
+     * page zero and mailbox in place between slices. A CPL3 caller does not. */
+    if (!soft->foreground && v86_mem_enable_slices()) {
         v86_session_end();
         return OS32_ERR_NOSPC;
     }
@@ -246,7 +248,7 @@ static int prepare_soft(const char *path, const char *second)
         v86_session.fm_index[0] = v86_session.fm_index[1] = 0;
     }
     v86_session.soft_input = 1;
-    v86_mem_suspend();
+    if (!soft->foreground) v86_mem_suspend();
     return 0;
 }
 
@@ -309,7 +311,7 @@ static int valid_soft_run(u32 sid, const V86_RunIn *in)
 static void run_soft_slice(const V86_RunIn *in, V86_Exit *out)
 {
     int reason = V86_EXIT_SLICE;
-    if (v86_session.soft_stop || soft->fm.stop) reason = V86_EXIT_HOTKEY;
+    if (v86_session.soft_stop || soft->fm.device.stop) reason = V86_EXIT_HOTKEY;
     else if (tick_count - v86_session.soft_jiffy >= V86_TICK_LIMIT) reason = V86_EXIT_TIMEOUT;
     else {
         u8 value = in->value;
@@ -317,8 +319,10 @@ static void run_soft_slice(const V86_RunIn *in, V86_Exit *out)
 #ifdef TICK_PROBE
         tick_probe_soft_begin(TP_SOFT_ENTER);
 #endif
-        if (!soft->foreground) paging_load_cr3(paging_kernel_pd_phys());
-        v86_mem_resume();
+        if (!soft->foreground) {
+            paging_load_cr3(paging_kernel_pd_phys());
+            v86_mem_resume();
+        }
         if (soft->ctx.io_length) {
             retire_fm_byte(value);
             soft->ctx.io_length = 0;
@@ -331,14 +335,16 @@ static void run_soft_slice(const V86_RunIn *in, V86_Exit *out)
             reason = v86_run_slice(&soft->ctx);
         }
         if (reason == V86_EXIT_SLICE) v86_session.sound_refill = 0;
-        v86_mem_suspend();
-        if (!soft->foreground) paging_load_cr3(call.cr3);
+        if (!soft->foreground) {
+            v86_mem_suspend();
+            paging_load_cr3(call.cr3);
+        }
 #ifdef TICK_PROBE
         tick_probe_soft_end(TP_SOFT_LEAVE);
 #endif
     }
     /* CTRL+STOP may arrive while the caller mapping is being restored. */
-    if (v86_session.soft_stop || soft->fm.stop) reason = V86_EXIT_HOTKEY;
+    if (v86_session.soft_stop || soft->fm.device.stop) reason = V86_EXIT_HOTKEY;
     *out = (V86_Exit){.size = sizeof *out, .code = reason};
     if (reason == V86_EXIT_SLICE) out->reason = V86S_SLICE;
     else if (reason == V86_EXIT_FM_FULL) out->reason = V86S_BATCH_FULL;
@@ -403,7 +409,7 @@ int v86_sound_stop(void)
 {
     struct boot_fm *fm = v86_sound_current();
     if (!fm) return 0;
-    fm->stop = 1;
+    fm->device.stop = 1;
     return 1;
 }
 
@@ -412,29 +418,30 @@ int v86_sound_boot(const char *path, const char *second)
     soft = kzalloc(sizeof *soft);
     if (!soft) return OS32_ERR_NOSPC;
     soft->foreground = 1;
-    struct boot_fm *fm = &soft->fm;
+    soft->fm.psg[7] = soft->fm.psg[14] = soft->fm.psg[15] = 255;
+    struct soft_opna *fm = &soft->fm.device;
     unsigned flags = irq_save();
     irq_restore(flags | EFLAGS_IF);
     int rc = prepare_soft(path, second);
-    if (!rc && !fm->stop) rc = v86_sound_open(fm);
+    if (!rc && !fm->stop) rc = soft_opna_open(fm);
     V86_RunIn in = {0};
     V86_Exit ex = {0};
     while (!rc && !fm->stop) {
         run_soft_slice(&in, &ex);
         if (ex.reason != V86S_SLICE || fm->stop) break;
-        int edge = v86_sound_supply(fm);
+        int edge = soft_opna_supply(fm);
         if (edge < 0) { rc = edge; break; }
         in.irq_edge = edge;
         if (!edge && !fm->stop) {
-            int room = v86_sound_room(fm);
+            int room = soft_opna_room(fm);
             if (room < 0) { rc = room; break; }
             if (room >= FM_FRAMES) v86_session.sound_refill = 1;
         }
     }
     if (v86_session.open) v86_session_end();
-    int closed = v86_sound_finish(fm, !rc && ex.reason == V86S_END && ex.code != V86_EXIT_HOTKEY);
+    int closed = soft_opna_finish(fm, !rc && ex.reason == V86S_END && ex.code != V86_EXIT_HOTKEY);
     if (!rc) rc = closed;
-    v86_sound_release(fm);
+    soft_opna_release(fm);
     irq_save();
     int stopped = fm->stop;
 #ifdef TICK_PROBE

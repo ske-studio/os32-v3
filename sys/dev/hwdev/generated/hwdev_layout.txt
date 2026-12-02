@@ -1216,8 +1216,8 @@ offset	KernelAPI.io_policy_set	1184
 member_size	KernelAPI.io_policy_set	4
 offset	KernelAPI.io_pump	1196
 member_size	KernelAPI.io_pump	4
-offset	KernelAPI.kapi_reserved	1420
-member_size	KernelAPI.kapi_reserved	124
+offset	KernelAPI.kapi_reserved	1424
+member_size	KernelAPI.kapi_reserved	120
 offset	KernelAPI.kbd_diag	924
 member_size	KernelAPI.kbd_diag	4
 offset	KernelAPI.kbd_diag_log	960
@@ -1416,6 +1416,8 @@ offset	KernelAPI.snd2_chip_read	1344
 member_size	KernelAPI.snd2_chip_read	4
 offset	KernelAPI.snd2_chip_reset	1348
 member_size	KernelAPI.snd2_chip_reset	4
+offset	KernelAPI.snd2_chip_run	1420
+member_size	KernelAPI.snd2_chip_run	4
 offset	KernelAPI.snd2_chip_write	1340
 member_size	KernelAPI.snd2_chip_write	4
 offset	KernelAPI.snd2_dev_count	1200

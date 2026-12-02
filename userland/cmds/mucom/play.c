@@ -41,7 +41,7 @@ struct player {
     void *state;
     u32 chip, tick, remainder, hz, tempo, divider, mode, period, capabilities;
     uint64_t deadline, origin;
-    int soft, b_edge;
+    int soft, device, b_edge;
 };
 
 static int clock_us(KernelAPI *api, uint64_t *us)
@@ -134,9 +134,37 @@ static int sync_write(void *context, uint8_t bank, uint8_t reg, uint8_t value)
         puts("mucom: rhythm unavailable");
         return -1;
     }
+    if (p->device) {
+        SND2_RegW w = {bank, reg, value, 0};
+        return p->api->snd2_chip_write(p->chip, &w, 1) == 1 ? 0 : -1;
+    }
     int edge = sndl_sync_write(p->chip, 256 * bank + reg, value);
     if (edge >= 0) p->b_edge |= edge & 2;
     return edge;
+}
+
+static int abort_device(struct player *p)
+{
+    int reset = p->api->snd2_chip_reset(p->chip);
+    int close = p->api->snd2_chip_close(p->chip);
+    return reset ? reset : close;
+}
+
+static int perform_device(struct player *p)
+{
+    if (mucom_play_step(p->state, MUCOM_START, sync_write, p)) goto failed;
+    while (!mucom_finished(p->state)) {
+        if (p->api->kbd_trygetchar() == 27) return abort_device(p);
+        int edge = p->api->snd2_chip_run(p->chip);
+        if (edge < 0) goto failed;
+        if (!edge) p->api->sys_yield();
+        if ((edge & 2) && mucom_play_step(p->state, MUCOM_BEAT, sync_write, p)) goto failed;
+    }
+    if (mucom_play_step(p->state, MUCOM_STOP, sync_write, p)) goto failed;
+    return p->api->snd2_chip_close(p->chip);
+failed:
+    abort_device(p);
+    return -1;
 }
 
 static int perform_soft(struct player *p)
@@ -207,7 +235,8 @@ static int upload_pcm(struct player *p, const uint8_t *data, unsigned size)
     SND2_RegW rows[64];
     int rc = upload_chunk(p, setup, sizeof(setup)/sizeof(setup[0]));
     while (!rc && size) {
-        if (p->soft) {
+        if (p->device && p->api->kbd_trygetchar() == 27) return 1;
+        if (p->soft && !p->device) {
             unsigned count = size < 4096 ? size : 4096;
             if (p->api->kbd_trygetchar() == 27) { rc = 1; break; }
             int edge = sndl_adpcm_write(p->chip, data, count);
@@ -221,6 +250,10 @@ static int upload_pcm(struct player *p, const uint8_t *data, unsigned size)
         for (unsigned i = 0; i < count; ++i)
             rows[i] = (SND2_RegW){1,8,*data++,0};
         rc = upload_chunk(p, rows, count);
+        if (!rc && p->device) {
+            int status = p->api->snd2_chip_read(p->chip, 1, 1, 0);
+            if (status < 0) return status;
+        }
         size -= count;
     }
     if (rc && p->soft) return rc;
@@ -271,7 +304,8 @@ done:
 }
 
 struct sound_devices {
-    int hw, hw_adpcm, hw_rhythm;
+    int hw, auto_fm, hw_adpcm, hw_rhythm;
+    u32 soft_dev;
 };
 
 static int sound_available(KernelAPI *api, struct sound_devices *devices)
@@ -285,6 +319,13 @@ static int sound_available(KernelAPI *api, struct sound_devices *devices)
         soft_pcm |= info.kind == SND2_KIND_PCM_OUT && (info.flags & SND2_DEV_SOFT_CPU) &&
                     (info.flags & SND2_DEV_FM_MASK) != SND2_DEV_FM_NONE;
         SND2_ChipCaps caps;
+        if (info.kind == SND2_KIND_FM && (info.flags & SND2_DEV_SOFT_CPU)) {
+            if (!api->snd2_chip_caps(info.dev, &caps, sizeof caps) && caps.chip == SND2_CHIP_OPNA)
+                devices->soft_dev = info.dev;
+            continue;
+        }
+        if (info.kind == SND2_KIND_FM && !(info.flags & SND2_DEV_FM_MASK))
+            devices->auto_fm = 1;
         if (devices->hw && info.kind == SND2_KIND_FM &&
             !api->snd2_chip_caps(info.dev, &caps, sizeof caps) && caps.chip == SND2_CHIP_OPNA) {
             devices->hw_adpcm |= (caps.flags & SND2_CHF_ADPCM) && caps.adpcm_bytes;
@@ -349,9 +390,27 @@ static int play_mub(uint8_t *m, uint32_t len, KernelAPI *api, const struct sound
     int prefer_soft = sample == '1' && composer && !hw;
     if (prefer_soft) req.flags |= SNDL_REQ_PREFER_SOFT;
     if (hw) req.pol[0] = SNDL_POL_FAIL;
-    if (prefer_soft && rhythm) {
+    int use_device = !hw && devices->soft_dev;
+    int opened_hw = 0;
+    if (use_device && devices->auto_fm && !prefer_soft) {
+        SNDL_ChipReq real = req;
+        real.pol[0] = SNDL_POL_FAIL;
+        opened_hw = !sndl_chip_open(&real, &p.chip, &got);
+        use_device = !opened_hw;
+    }
+    if (use_device) {
+        if (api->snd2_chip_open(devices->soft_dev, &p.chip)) goto done;
+        p.device = 1;
+        SND2_ChipCaps caps;
+        if (api->snd2_chip_caps(devices->soft_dev, &caps, sizeof caps)) {
+            abort_device(&p);
+            goto done;
+        }
+        got = (SNDL_ChipGot){sizeof got, SNDL_SOFT, caps.chip, caps.fm_ch,
+                             caps.ssg_ch, caps.flags, 0, 0};
+    } else if (prefer_soft && rhythm) {
         if (open_rhythm(&p, &req, &got)) goto done;
-    } else if (sndl_chip_open(&req, &p.chip, &got)) {
+    } else if (!opened_hw && sndl_chip_open(&req, &p.chip, &got)) {
         if (hw) {
             puts(adpcm && !devices->hw_adpcm ? "mucom: hardware lacks ADPCM RAM" :
                  rhythm && !devices->hw_rhythm ? "mucom: hardware lacks required OPNA rhythm capabilities" :
@@ -367,15 +426,15 @@ static int play_mub(uint8_t *m, uint32_t len, KernelAPI *api, const struct sound
                 !got.lost_flags && !got.lost_fm_ch && (got.flags & req.need) == req.need &&
                 got.chip == req.chip && got.fm_ch >= req.fm_ch && got.ssg_ch >= req.ssg_ch;
     if (!valid) puts("mucom: sound backend lacks required capabilities");
-    if (valid && p.soft && sndl_clock_begin(p.chip, &p.hz)) valid = 0;
+    if (valid && p.soft && !p.device && sndl_clock_begin(p.chip, &p.hz)) valid = 0;
     int upload = valid && adpcm ? upload_pcm(&p, m+pcm+1024, pcm_size-1024) : 0;
     if (!valid || upload) {
-        int closed = p.soft ? sndl_frame_close(p.chip, SND2_CLOSE_ABORT)
+        int closed = p.device ? abort_device(&p) : p.soft ? sndl_frame_close(p.chip, SND2_CLOSE_ABORT)
                             : sndl_chip_close(p.chip);
         if (upload == 1 && !closed) rc = 0;
         goto done;
     }
-    rc = (p.soft ? perform_soft(&p) : perform_hw(&p)) != 0;
+    rc = (p.device ? perform_device(&p) : p.soft ? perform_soft(&p) : perform_hw(&p)) != 0;
 done:
     free(p.state);
     return rc;

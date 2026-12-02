@@ -416,21 +416,19 @@ impl Operator {
         self.out
     }
     pub fn calc(&mut self, input: i32, clock: Clock, lfo: Option<Lfo>) -> i32 {
-        self.calc_with_envelope::<false>(
+        self.calc_with_envelope(
             input,
             clock,
             self.modulation(lfo).map(|v| self.tone_step(v)),
         )
     }
-    pub(crate) fn calc_with_envelope<const DEFER: bool>(
+    pub(crate) fn calc_with_envelope(
         &mut self,
         input: i32,
         clock: Clock,
         lfo: Option<ToneStep>,
     ) -> i32 {
-        if !DEFER {
-            self.step_envelope(clock);
-        }
+        self.step_envelope(clock);
         if lfo.is_none() {
             self.previous_out = self.out;
         }
@@ -445,21 +443,19 @@ impl Operator {
         }
     }
     pub fn feedback(&mut self, shift: u32, clock: Clock, lfo: Option<Lfo>) -> i32 {
-        self.feedback_with_envelope::<false>(
+        self.feedback_with_envelope(
             shift,
             clock,
             self.modulation(lfo).map(|v| self.tone_step(v)),
         )
     }
-    pub(crate) fn feedback_with_envelope<const DEFER: bool>(
+    pub(crate) fn feedback_with_envelope(
         &mut self,
         shift: u32,
         clock: Clock,
         lfo: Option<ToneStep>,
     ) -> i32 {
-        if !DEFER {
-            self.step_envelope(clock);
-        }
+        self.step_envelope(clock);
         let input = Self::feedback_phase(self.out, self.previous_out, shift);
         self.previous_out = self.out;
         self.tone(input, lfo);

@@ -1,4 +1,4 @@
-# KernelAPI v96 仕様書
+# KernelAPI v97 仕様書
 
 外部プログラム (OS32X) がカーネル機能を利用するためのAPIテーブル仕様。
 
@@ -16,8 +16,8 @@
 | 最大プログラムサイズ | 仮想配置で決まる: image・BSS・libc の初期域は 0x80100000 から、exec_heap の予約起点 0x88000000 の手前まで (配置と検査は [09_exec.md](09_exec.md)「Ring3 の USER 写像」) |
 | プログラム専用ヒープ | exec_heap 0x88000000〜 (既定 64KB だけ map、`mem_map` で伸長) と libc の sbrk |
 | プログラム専用スタック | 0x90000000 の直下に可変量 (既定 256KiB、OS32X ヘッダの `stack_size`)、その下に guard 1 ページ |
-| 現在のバージョン | **96** |
-| 合計エントリ数 | **388** (ヘッダ 2 + 関数表の容量 384 (うち実装 352・予約 32) + データフィールド 2)。データ欄は **0x608 に固定** (§4-0) |
+| 現在のバージョン | **97** |
+| 合計エントリ数 | **388** (ヘッダ 2 + 関数表の容量 384 (うち実装 353・予約 31) + データフィールド 2)。データ欄は **0x608 に固定** (§4-0) |
 
 ---
 
@@ -142,6 +142,7 @@ KAPI は append-only で版番号は単調増加。複数の計画が独立に�
 | v90 | **実装** | AV HAL の 39 口を slot 298〜336 に追加。関数表容量 384、使用 337、データ開始 0x608、ABI 世代 2。 |
 | v91 | **宣言追加** | 導入管理の install_begin / install_rescan / install_end (slot 337〜339)。 | B05 §5 |
 | v92 | **実装** | 鍵盤ポリシー・端末文脈・評価済み配送の `kbd_policy_*` 9 口 (slot 340〜348)。 | [入力 HAL 設計 §10](decisions/INPUT_HAL_DESIGN.md#10-a0z-追補案2026-11-28操作端末文脈の公開) |
+| v97 | 実装 | snd2_chip_run はソフト音源をタイマの縁または出力の空き切れまで進める。正は縁のビット、0 は yield、負はエラー。 | U53 |
 | v96 | 実装 | 診断が未提供のとき、kbd_diag・kbd_diag_log・gfx_stats は有効な照会に OS32_ERR_NOSYS を返す。スロットと配置は共通。 | [描画契約 G7](design/include/gfx_hal.md) |
 | v95 | 実装 | V86 のソフト FM を標本クロックに接続。v86s_run は一要素の同期 I/O と IRQ 立上りを受け渡す。旧 FM drain の slot 329 は予約。ABI 世代 3。PC-98 の末尾 slot 352 に v86s_run_batch を追加。V86_BatchIn が合成後のバス状態を渡し、V86_Batch が同じ標本位置の書込み・副作用を持つ読込みを発生順に返す。 | ソフトウェア音源 U50 |
 | v94 | 実装 | install_begin_replace (slot 351)。全体置換の確認後に予約する。 | HDD 導入 F2 |
@@ -335,6 +336,10 @@ CPL=3 の `gfx_present_raster(NULL)` は固定長入力の拒否で kill、
 
 ---
 
+### ソフト OPNA の実行
+
+PC-98 の仮想 FM は列挙時に SND2_DEV_SOFT_CPU を持つ。open 後の caps で、読み込めたパックに応じて RHYTHM を返す。snd2_chip_run は書込みで立った縁を先に返し、それ以外は次の縁か出力の空き切れまで進める。戻りは正が縁のビット、0 が yield、負がエラー。正常終了の close は残りを提出し、reset → close は未提出の音を捨てる。実 FM の run は NOSYS。
+
 ### §3-4 公開 ABI の比較基点と破断
 
 CI が比較元を明示する。main 取り込み候補は直前の main の SHA の生成物、途中の push は枝の分岐点の版の生成物と比べる。指定 SHA または対応する公開 ABI を取得できなければ ERROR とし、別の基点で代用しない。
@@ -359,7 +364,7 @@ v62 まではデータ欄 (`sbrk_heap_limit` / `shm_base`) を関数表の**直�
 |---|---|---|
 | 関数表の容量 R | **384** スロット (`KAPI_FUNC_CAPACITY`) | `sdk/kapi.json` の `func_capacity` |
 | データ欄の先頭 | **0x608** = 8 + 4 × R (`KAPI_DATA_FIELDS_OFF`) | `sdk/gen_kapi.py` が生成 |
-| 予約スロット | 329 と 353〜383。カーネル実表はすべて 0。ユーザー表はスタブを指し、dispatch が実装数で範囲外を拒否する。 | `sys/kern/exec/exec.c` |
+| 予約スロット | 329 と 354〜383。カーネル実表はすべて 0。ユーザー表はスタブを指し、dispatch が実装数で範囲外を拒否する。 | `sys/kern/exec/exec.c` |
 | ユーザー表の配置 | 第 1 頁に表 (0x000〜0x60f) と文字列 (0x610〜0x70f)。第 2 頁にスタブ (0x1000〜0x1bff) と sys_ls shim (0x1c00〜0x1cbf)。両頁とも USER/RO。 | `sys/kern/exec/ring3_str.h` |
 
 関数を足すときは `kapi_reserved[]` が 1 本減るだけで、データ欄は動かない。**関数数が R を
@@ -2302,6 +2307,7 @@ private import 表は `sys/kern/module/kdebug_imports.def` が正で、317 件
 | 0x580 | sys_same_file | `int(const char *first, const char *second)` |
 | 0x584 | install_begin_replace | `int(const InstallPlanV1 *plan, u32 *handle)` |
 | 0x588 | v86s_run_batch | `int(u32 sid, const void *in, void *batch)` |
+| 0x58C | snd2_chip_run | `int(u32 h)` |
 
 - `gfx2_check_op` と `gfx2_submit` は同じ規則に従う (照会が可と答えた操作は実行も通る)。**INDEX8 宛ての ALPHA は照会で 0/NOSUPPORT、実行で `OS32_ERR_NOSYS` (何も描かない)** — 以前は照会が SW で可・実行で NOSYS の不一致が x86 (PEGC) にもあった (GFX2-ALPHA-INDEX8-1、PowerPC の調べで見つけた、直しは 39d87fb53、NP21/W 依頼 47 で x86 の回帰なし、2026-11-24)。
 

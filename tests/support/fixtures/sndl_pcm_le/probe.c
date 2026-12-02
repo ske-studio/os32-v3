@@ -15,7 +15,7 @@ void _start(void)
     static int32_t mix[4] = {0};
     int16_t pcm[4];
     slots[0].fm = (FmVoice *)&w;
-    int rc = sndl_chip_mix(mix, 2, 44100, &w);
+    int rc = sndl_chip_mix(mix, 2, 22050, &w);
     if (mix[0] != 1 || mix[1] != -514 || mix[2] != -514 || mix[3] != 1) rc = 1;
     sndl_mix_finish(mix, pcm, 2);
     for (unsigned i = 0; i < sizeof source; ++i)

@@ -1,3 +1,4 @@
+#include "soft_opna_contract.h"
 #include "platform_kernel_entry.h"
 #include "usb_resident.h"
 #include "boot_token.h"
@@ -252,6 +253,7 @@ void platform_boot_machine(void)
     tvram_print(9, 4, "SND..", TATTR_GREEN);
     kprintf(KLOG_ATTR, "[BOOT] fm_module_load...\n");
     int snd_rc = fm_module_load();
+    soft_opna_register();
     if (memory_boot_dma_available()) {
         pcm_module_load();
     }
