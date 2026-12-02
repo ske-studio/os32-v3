@@ -19,6 +19,7 @@ HDD 起動の更新は hsync で既存ファイルを同期する。起動 HDD �
    **シリアル (rshell) で ver が返ること** — それでカーネルの正常動作は OK とみなす。画面はカメラで PM が判定してよい (§2、RA266 §3-1)。
    物理操作 (電源・FD・ケーブル)・音の確認・HDD の上書きや作り直し・配置の世代が変わる更新はユーザーに残す。
 2. **入れる版**: push 済みで **VERIFIED 以上の SHA** を選ぶ (`ci_fetch.sh --sha <SHA> --dry-run`)。
+   文書だけで媒体の無い main は、履歴のある作業木で `--media-ancestor` を足し、表示された媒体の SHA を更新版に使う。
    取得条件・検査状態の表示は [08_build §8-6](../../../docs/08_build.md#8-6-github-actions-での本体ビルド) が正典。
    実機調査では `--allow-built` を指定して BUILT を取得できる。
    **実機の試験・調べの版** (作業木の診断ビルドなど) は push・CI を待たず、ビルドが通れば入れてよい (ユーザー決定 2026-10-28、
@@ -46,7 +47,7 @@ OS32 実機 (Ra266) を os32-v3 main <SHA> に更新してください。ユー�
 世代: <memory_layout と KAPI の新旧、boot を先にする理由>。新しく配られるもの: <あれば>。
 手順 (シリアルで転送するときは `--fast 115200`、取りこぼしたら速度を下げる):
 1. ノートで git pull、`tools/ci_fetch.sh --sha <SHA> --wait` (VERIFIED を待って取得)。lanfs_host を止め、
-   新しい成果物の hostdrv を root にして起動し直す (peer は今の値)。
+   新しい成果物の hostdrv を root にして起動し直す (peer は今の値)。祖先を使う場合は取得にも同じ要求 SHA と `--media-ancestor` を指定し、表示された媒体 SHA を起動後の Commit と照合する。
 2. `sfs run hsync -n boot` (計画だけ確認) → `sfs run hsync boot` → reboot → ver で Commit <SHA>。
 3. `sfs run hsync` (全体、/sys は既定で外れる) → `sfs run hsync sys` (常駐 shell・共有ライブラリ・フォント) → reboot → ver (Commit・Image CRC・services の行が SERVICES_READY)、
    起動ログの部品の PAIR と rc、`mem` の leftover/audit_fail、`db_test`。

@@ -996,7 +996,10 @@ GitHub Actionsでの新規構築はf1a作業中は未実施、PMがCI runで確�
 
 今回の checks 成果物には実失敗の構成ログと evidence/ 以下の証拠を収める。
 
-[restructure-build.yml](../.github/workflows/restructure-build.yml) が変更の所属から媒体・検査・変異を選ぶ。文書だけでも PC-98 の起動 FD と PowerMac core を組む。公開契約・ABI・ビルド規則・workflow・登録・影響不明の変更、週次・手動実行は全件。選び方は ci_v2 §10、取り込み条件は [ci_v2 §0](design/tools/ci/ci_v2.md)。選択計画の集計は同文書 §4 に従う。
+[restructure-build.yml](../.github/workflows/restructure-build.yml) が変更の所属から媒体・検査・変異を選ぶ。文書だけの変更では文書に関わる検査を回し、媒体のビルドを省く。公開契約・ABI・ビルド規則・workflow・登録・影響不明の変更、週次・手動実行は全件。選び方は ci_v2 §10、取り込み条件は [ci_v2 §0](design/tools/ci/ci_v2.md)。選択計画の集計は同文書 §4 に従う。
+
+媒体の無い main の SHA は、Git 履歴と PyYAML がある作業木で `tools/ci_fetch.sh --sha <SHA> --media-ancestor` を使う。
+文書差分だけを第一親へたどり、直近の取得可能な PC-98 媒体の SHA と run を表示する。`--dry-run` で取得前に確認できる。
 
 ### CPU・機種のビルド選択
 

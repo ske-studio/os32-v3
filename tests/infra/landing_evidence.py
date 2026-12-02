@@ -88,6 +88,90 @@ def selection_artifact(run):
             raise Failure(f"invalid summary {field} accepted")
 
 
+def verify_media_ancestor():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+
+        def git(*args):
+            return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
+
+        def write(path, text):
+            target = root / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text)
+
+        def commit(message):
+            git("add", ".")
+            git("-c", "user.name=Media Test", "-c", "user.email=media@example.invalid",
+                "-c", "commit.gpgsign=false", "commit", "-qm", message)
+            return git("rev-parse", "HEAD")
+
+        git("init", "-q")
+        write("build/sources/ownership.mk",
+              "OWN_DIRECTORY += docs|文書|-\nOWN_PLACEMENT += docs|文書\n"
+              "OWN_DIRECTORY += .claude/skills|文書|-\nOWN_PLACEMENT += .claude/skills|文書\n")
+        write("build/sdk.mk", "")
+        for path in ("build/core.yaml", "userland/deploy.yaml"):
+            write(path, "filesystem: {files: [{host: docs/product.md}]}\n")
+        for path in ("build/ppc-fd-root.json", "build/ppc-ram-root.json"):
+            write(path, "{}")
+        write("docs/readme.md", "initial")
+        write("docs/product.md", "initial")
+        media = commit("media")
+        write("docs/readme.md", "first docs change")
+        docs = commit("docs with a VERIFIED marker")
+        write("docs/readme.md", "second docs change")
+        tip = commit("docs without a run")
+        write("docs/product.md", "changed product input")
+        mixed = commit("changes a media input despite the path being under docs")
+        git("checkout", "-q", "--detach", tip)
+        write(".claude/skills/tool.py", "print(1)")
+        script = commit("adds a script inside a documentation directory")
+
+        fake = root / "bin/gh"
+        write("bin/gh", """#!/bin/bash
+case "$1 $2" in
+    'auth status') exit 0 ;;
+    'run list')
+        while [[ "$1" != --commit && $# -gt 1 ]]; do shift; done
+        case "$2" in
+            "$MEDIA")
+                printf '[{"databaseId":21,"headSha":"%s","headBranch":"main","createdAt":"now"},' "$2"
+                printf '{"databaseId":19,"headSha":"%s","headBranch":"wt/int-media","createdAt":"earlier"}]\n' "$2"
+                exit 0
+                ;;
+            "$DOCS") id=20 ;;
+            *) echo '[]'; exit 0 ;;
+        esac
+        printf '[{"databaseId":%s,"headSha":"%s","headBranch":"main","createdAt":"now"}]\n' "$id" "$2"
+        ;;
+    'api --paginate')
+        case "$3" in
+            */19/artifacts*) printf 'os32-wt-int-media-%.7s-a2\nverified-%s-a2\n' "$MEDIA" "$MEDIA" ;;
+            */21/artifacts*) printf 'verified-%s-a2\n' "$MEDIA" ;;
+            */20/artifacts*) printf 'verified-%s-a2\n' "$DOCS" ;;
+            *) exit 2 ;;
+        esac
+        ;;
+    'api repos/'*) echo '{"run_attempt":2,"status":"completed"}' ;;
+    *) exit 2 ;;
+esac
+""")
+        fake.chmod(0o755)
+        env = dict(os.environ, PATH=str(fake.parent) + os.pathsep + os.environ["PATH"],
+                   MEDIA=media, DOCS=docs)
+        command = ["bash", ROOT / "tools/ci_fetch.sh", "--dry-run", "--media-ancestor", "--sha"]
+        result = subprocess.run([*command, tip[:12]], cwd=root, env=env, capture_output=True, text=True)
+        if result.returncode != 0 or f"media:     {media}" not in result.stdout \
+                or f"artifact: os32-wt-int-media-{media[:7]}-a2" not in result.stdout:
+            raise Failure(f"docs ancestry did not select media: {result.stdout}{result.stderr}")
+
+        for candidate in (mixed, script):
+            result = subprocess.run([*command, candidate], cwd=root, env=env, capture_output=True, text=True)
+            if result.returncode != 1 or "文書以外の差分" not in result.stderr or "artifact:" in result.stdout:
+                raise Failure(f"non-doc ancestry was not refused: {result.stdout}{result.stderr}")
+
+
 def verify(config):
     sha = "a" * 40
     repo = "owner/project"
@@ -96,6 +180,7 @@ def verify(config):
                status="completed", conclusion="success")
 
     selection_artifact(run)
+    verify_media_ancestor()
     evidence = dict(sha=sha, run_id=19, attempt=2,
                     boots=[dict(machine=m, sha=sha) for m in ("pc98", "powermac")])
 
@@ -174,7 +259,13 @@ esac
         else:
             raise Failure("missing selection plan accepted")
         with patch.object(gate, "planned_boots", return_value=({"pc98", "powermac"}, "distribution")):
+            if not gate.verify(repo, sha, dict(evidence, boots=[])):
+                raise Failure("empty machine boot evidence accepted")
             verify_verdict(gate, repo, sha, evidence, run, artifacts, verify_boot)
+
+        with patch.object(gate, "planned_boots", return_value=(set(), "none")):
+            if gate.verify(repo, sha, dict(evidence, boots=[])):
+                raise Failure("empty docs boot evidence rejected")
 
 
 def verify_verdict(gate, repo, sha, evidence, run, artifacts, verify_boot):

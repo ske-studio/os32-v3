@@ -141,6 +141,7 @@ mutations = [{ id = "weekly_only_on_candidate", config = "local", replace = "tes
              { id = "repack_filtered", config = "local", replace = "tests/infra/ci.py", old = "bundles = ppc_bundles(rows)", new = "rows = [r for r in rows if not args.check or r[\"id\"] == args.check]\n    bundles = ppc_bundles(rows)", fail = "filtered PPC placement", when = "after_build" },
              { id = "allow_linked_row", config = "local", replace = "tests/infra/ci.py", old = "if destination.is_symlink():", new = "if destination.is_symlink() and component != name:", fail = "accepted linked component evidence/first", when = "after_build" },
              { id = "omit_evidence_upload", config = "local", replace = ".github/workflows/restructure-check-bundle.yml", old = "/results/evidence/", new = "/results/absent/", fail = "failure evidence upload missing", when = "after_build" },
+             { id = "build_docs_media", config = "local", replace = "tests/support/impact.py", old = 'if "docs" in kinds and not docs_only:', new = 'if "docs" in kinds:', fail = "docs scope", when = "after_build" },
              { id = "omit_net_image", config = "local", replace = "tests/support/impact.py", old = "row[\"environment\"].startswith(\"qemu-ppc\")", new = "row[\"environment\"] == \"qemu-ppc\"", fail = "net fixture image selection", when = "after_build" },
              { id = "forward_red", config = "local", replace = "tests/infra/ci.py", old = "if result != \"RED\" else None", new = "if True else None", fail = "expected RED forwarded", when = "after_build" },
              { id = "first_missing_only", config = "local", replace = "tests/infra/ci.py", old = 'raise MissingPrerequisites("\n".join(sorted(missing)))', new = 'raise MissingPrerequisites("\n".join(sorted(missing)[:1]))', fail = "missing prerequisites incomplete", when = "after_build" },
@@ -155,11 +156,11 @@ id = "landing_evidence"
 spec = { path = "docs/design/tools/ci/ci_v2.md", section = "§8 取り込み SHA の固定" }
 subsystem = "infra"
 level = "M"
-sources = ["tools/ci/land_gate.py", "tools/ci_fetch.sh", "tests/support/impact.py"]
+sources = ["tools/ci/land_gate.py", "tools/ci_fetch.sh", "tools/ci/media_ancestor.py", "tests/support/impact.py"]
 environment = "python-yaml"
 arch = { host = ["local"] }
 needs = []
-expect = "候補 SHA の指定 run の最新 attempt の成功と両機種の今回の起動記録が揃う"
+expect = "候補 SHA の指定 run の最新 attempt の成功と両機種の今回の起動記録が揃い、文書だけの履歴から祖先の媒体を取得できる"
 limits = "API 応答を与えた関門の判定。媒体自体の起動は別の検査"
 gates = ["push", "main"]
 mutations = [
@@ -170,7 +171,12 @@ mutations = [
     { id = "require_fd_selftest", config = "local", replace = "tools/ci/land_gate.py", old = "if kind == 'hdd':", new = "if True:", fail = "PC-98 requires selftest_fail=0", when = "after_build" },
     { id = "accept_fd_for_distribution", config = "local", replace = "tools/ci/land_gate.py", old = "('distribution', 'hdd'), ('fd', 'fd')", new = "('distribution', 'hdd'), ('distribution', 'fd'), ('fd', 'fd')", fail = "FD accepted for distribution", when = "after_build" },
     { id = "ignore_fd_commit", config = "local", replace = "tools/ci/land_gate.py", old = "or not run['head_sha'].startswith(commit)", new = "or False", fail = "wrong FD Commit accepted", when = "after_build" },
+    { id = "accept_empty_boots", config = "local", replace = "tools/ci/land_gate.py", old = "if machines != required:", new = "if machines and machines != required:", fail = "empty machine boot evidence accepted", when = "after_build" },
+    { id = "require_docs_boot", config = "local", replace = "tools/ci/land_gate.py", old = "if machines != required:", new = "if not machines or machines != required:", fail = "empty docs boot evidence rejected", when = "after_build" },
     { id = "accept_partial_boot", config = "local", replace = "tools/ci/land_gate.py", old = "if machines != required:", new = "if not machines:", fail = "missing PowerMac boot accepted", when = "after_build" },
+    { id = "skip_docs_media_fallback", config = "local", replace = "tools/ci_fetch.sh", old = '    SHA=$(python3 -B "$(dirname "$0")/ci/media_ancestor.py" "$SHA")', new = "    exit 1", fail = "docs ancestry did not select media", when = "after_build" },
+    { id = "cross_non_docs_media", config = "local", replace = "tools/ci/media_ancestor.py", old = 'if any(scope(path, inventory, (), inputs) != "docs" for path in paths.decode().split("\0")[:-1]):', new = "if False:", fail = "non-doc ancestry was not refused", when = "after_build" },
+    { id = "cross_claude_script", config = "local", replace = "tests/support/impact.py", old = 'if path.startswith(".claude/") and not claude_doc:', new = "if False:", fail = "non-doc ancestry was not refused", when = "after_build" },
 ]
 
 [[check]]

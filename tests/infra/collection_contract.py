@@ -142,16 +142,22 @@ def verify_selection():
     check(result["pc98"] == "none" and result["powerpc"] == []
           and {("p2v", "pc98"), ("p2v", "link-sh")} <= entries, "independent cross checks")
     result, entries = plan("docs/INDEX.md")
-    check(result["pc98"] == "fd" and result["powerpc"] == ["core"]
+    check(result["pc98"] == "none" and result["powerpc"] == []
           and entries == {(r["id"], "local") for r in rows if r["id"].startswith("docs_")}, "docs scope")
-    jobs = {job: {"result": "success"} for job in ("plan", "artifacts", "powerpc", "checks-host")}
-    jobs.update({job: {"result": "skipped"} for job in ("checks-x86", "checks-ppc")})
+    for path in (".claude/skills/os32-land/SKILL.md", "AGENTS.md", "CLAUDE.md"):
+        doc, selected = plan(path)
+        check(doc["pc98"] == "none" and not doc["powerpc"] and selected == entries, f"docs scope: {path}")
+    jobs = {job: {"result": "success"} for job in ("plan", "checks-host")}
+    jobs.update({job: {"result": "skipped"} for job in ("artifacts", "powerpc", "checks-x86", "checks-ppc")})
     check(not job_errors(jobs, result, [{"bundle": "host"}]), "planned skip rejected")
     jobs["checks-ppc"]["result"] = "success"
     check(not job_errors(jobs, result, [{"bundle": name} for name in
                         ("host", "ppc-net-1", "ppc-guest-1")]), "PPC matrix success rejected")
     jobs["checks-ppc"]["result"] = "skipped"
-    jobs["powerpc"]["result"] = "skipped"
+    result = impact(rows, ["docs/INDEX.md", "tests/infra/p2v.py"], inventory)
+    check(result["pc98"] == "fd" and result["powerpc"] == ["core"]
+          and ["p2v", "pc98"] in result["entries"], "mixed docs and checks scope")
+    jobs["artifacts"]["result"] = "success"
     check(job_errors(jobs, result, [{"bundle": "host"}]), "missing required boot medium accepted")
     for path in ("sdk/kapi.json", "sys/include/ide_contract.h", "sys/kern/exec/os32x_hdr.h",
                  "build/image.mk", ".github/workflows/restructure-build.yml", "tests/registry.toml",
@@ -175,10 +181,10 @@ def verify_selection():
     for path in ("docs/design/tools/checks/tests_v2.md", "docs/design/tools/ci/ci_v2.md",
                  "docs/CONSTRAINTS.md"):
         result, entries = plan(path)
-        check(result["pc98"] == "fd" and result["powerpc"] == ["core"]
+        check(result["pc98"] == "none" and result["powerpc"] == []
               and entries == docs_entries | {("test_registration", "local")}, f"spec scope: {path}")
     _, entries = plan("docs/KAPI_SPEC.md")
-    check({("kapi_sync", "pc98"), ("kapi_sync", "link-sh")} <= entries, "KAPI document input")
+    check(entries == docs_entries | {("test_registration", "local")}, "KAPI document input")
 
 
 

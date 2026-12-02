@@ -55,7 +55,11 @@ def scope(path, inventory, direct, product_inputs):
             or name in ("callconv.h", "os32x_hdr.c", "os32x_hdr.h", "syscall_code.h")
             or "abi" in name or "generation" in name or owner["kind"] == "ビルドの定義"):
         return "full"
-    if owner["kind"] == "文書":
+    claude_doc = path.startswith(".claude/") and Path(path).suffix.lower() in (
+        ".md", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg")
+    if path.startswith(".claude/") and not claude_doc:
+        return "full"
+    if owner["kind"] == "文書" or claude_doc:
         if any(fnmatchcase(path, pattern) for pattern in product_inputs):
             return "full"
         return "docs"
@@ -128,6 +132,7 @@ def impact(rows, paths, inventory, force=False):
     if "shared-userland" in kinds:
         kinds.add("userland")
     full = force or not paths or "full" in kinds
+    docs_only = kinds == {"docs"} and not full
     cpu_bundles = kinds.intersection(("x86", "ppc"))
     if "kernel" in kinds:
         cpu_bundles.update(("x86", "ppc"))
@@ -142,7 +147,7 @@ def impact(rows, paths, inventory, force=False):
     for row in rows:
         name = row["id"]
         for bundle, configs in row["arch"].items():
-            selected = full or (name, bundle) in direct_pairs
+            selected = full or (name, bundle) in direct_pairs and (bundle == "host" or not docs_only)
             if ppc_install and (name == "ppc_install_media" or bundle == "x86" and name == "x86_media_build"):
                 selected = True
             if bundle in cpu_bundles and name != "ring3_instructions":
@@ -165,7 +170,7 @@ def impact(rows, paths, inventory, force=False):
                         pc98 = "distribution"
                 else:
                     skipped[f"{name}/{config}"] = "outside changed ownership and registered inputs"
-    if "docs" in kinds:
+    if "docs" in kinds and not docs_only:
         images.add("core")
         if pc98 == "none":
             pc98 = "fd"

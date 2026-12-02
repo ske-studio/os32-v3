@@ -50,7 +50,7 @@ Worktrees have no `.env`. Before anything else, export
 | 音・速さの直し | **前後の出力が一致するか (PCM のバイト一致など依頼が決める物差し)。** 一致を保証できない変形は入れずに理由を書く。音や体感の良し悪しは、ユーザーが NP21/W で確かめる | ROLES §6 のクリティカルなチューニング |
 | 報告 | **読み手 (PM とユーザー) が、それだけで次を決められるか。** やった事・確かめた事 (ログの絶対パス)・確かめていない事・見つかった問題・次の方向の提案 (推奨付き) を書く。失敗と飛ばした手順もそのまま書く | [V4] |
 
-The PM pushes the candidate to `wt/int-*` and runs `python3 -B tools/ci/land_gate.py <SHA> --evidence <JSON>` before fast-forwarding main. The evidence identifies the successful latest attempt of the same restructure-build run and records boots for the machines selected by the plan. Documentation-only candidates boot both PC-98 and PowerMac.
+The PM pushes the candidate to `wt/int-*` and runs `python3 -B tools/ci/land_gate.py <SHA> --evidence <JSON>` before fast-forwarding main. The evidence identifies the successful latest attempt of the same restructure-build run and records boots for the machines selected by the plan. Documentation-only candidates supply an empty boots list.
 
 ## Coding Style & Naming Conventions
 
