@@ -2469,6 +2469,25 @@ mutations = [
 ]
 
 [[check]]
+id = "ime_input_ops"
+x86_seconds = { pc98 = 1 }
+spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "5. 文字端末 bridge と互換" }
+subsystem = "input"
+level = "L1"
+sources = ["sys/kern/ime/ime.c", "sys/kern/ime/ime_cui_process.inc", "sys/hal/input/input_service.c", "sys/hal/input/input_service.h", "tests/support/fixtures/input_policy/ime_input_ops.c", "tests/support/fixtures/input_policy/entry.S"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "公開前のキーと GUI 注入入力は登録先の値を一度返す。待機は通常 0・KAPI 1。GUI 注入は再変換せず、CUI の Shift+Space は登録先の Shift で切り替える"
+limits = "IME の読み取り関数を抜き出して実 HAL とリンクする。FEP の読出し・変換・描画と端末状態は fixture"
+gates = ["push", "main"]
+mutations = [
+    { id = "early_direct_poll", config = "pc98", when = "after_build", replace = "sys/kern/ime/ime.c", old = "if (!services_public) return input_trygetkey();", new = "if (!services_public) return kbd_trygetkey();", fail = "IME input mismatch (probe 1)" },
+    { id = "gui_wait_flag", config = "pc98", when = "after_build", replace = "sys/kern/ime/ime.c", old = "before terminal injection. */\n    if (con_sink_is_enabled()) return input_getkey_wait(interruptible);", new = "before terminal injection. */\n    if (con_sink_is_enabled()) return input_getkey_wait(0);", fail = "IME input mismatch (probe 3)" },
+    { id = "direct_shift", config = "pc98", when = "after_build", replace = "sys/kern/ime/ime_cui_process.inc", old = "input_shift_state() & SHIFT_SHIFT", new = "kbd_shift_state & SHIFT_SHIFT", fail = "IME input mismatch (probe 5)" },
+]
+
+[[check]]
 id = "input_policy_abi"
 x86_seconds = { pc98 = 87 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "10.3 登録検査を先行させる" }
