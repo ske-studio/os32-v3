@@ -26,6 +26,19 @@ def verify(config):
         if rc:
             raise Failure(f"PC-98 table round trip mismatch (case {rc})")
 
+        from tools.ops.kernel_includes import include_flags
+        raw = Path("tests/support/fixtures/raw_disk")
+        subprocess.run([cc, "-Os", "-nostdlib", "-ffreestanding", "-ffunction-sections",
+                        "-fdata-sections", "-D__cdecl=", "-I" + str(raw), *include_flags(ROOT),
+                        "-I.", raw / "pc98.c", "tests/support/fixtures/input_policy/entry.S",
+                        "sys/hal/block/dev.c", "sys/dev/ide/device_ide.c", "sys/dev/ata/ide.c",
+                        "sys/dev/ata/ide_addr.c", "sys/dev/ata/ide_device.c",
+                        "sys/platform/pc98/boot_disk.c", "sys/kern/kstring.c",
+                        "sys/kern/kstring_c.c", "-Wl,--gc-sections", "-o", exe], cwd=ROOT, check=True)
+        rc = subprocess.run(["qemu-i386", exe]).returncode
+        if rc:
+            raise Failure(f"physical ATA contract (case {rc})")
+
 
 if __name__ == "__main__":
     main(lambda config: None, verify)

@@ -26,9 +26,7 @@
 #define IDE_SASI_HEADS_SMALL  4
 #define IDE_SASI_HEADS_MEDIUM 6
 #define IDE_SASI_HEADS_LARGE  8
-#if OS32_FEATURE_IDE
 static char identify_serial[IDE_MAX_DRIVES][IDE_SERIAL_LEN];
-#endif
 static int drive_present[IDE_MAX_DRIVES] = { 0, 0, 0, 0 };
 static IdeInfo drive_info[IDE_MAX_DRIVES];
 /* IdeInfo に無い IDENTIFY の語 (word 53-56 ほか)。IdeInfo は KAPI の並びなので
@@ -315,9 +313,7 @@ int ide_identify(int drive, IdeInfo *info)
         info->serial[i * 2]     = (char)(buf[IDE_ID_SERIAL_WORD + i] >> 8);
         info->serial[i * 2 + 1] = (char)(buf[IDE_ID_SERIAL_WORD + i] & 0xFF);
     }
-#if OS32_FEATURE_IDE
     __builtin_memcpy(identify_serial[drive & (IDE_MAX_DRIVES-1)], info->serial, IDE_SERIAL_LEN);
-#endif
     info->serial[IDE_SERIAL_LEN] = '\0';
     for (i = IDE_SERIAL_LEN - 1; i >= 0 && info->serial[i] == ' '; i--) {
         info->serial[i] = '\0';
@@ -391,7 +387,6 @@ int ide_range_ok(int drive, u32 lba, u32 count)
 
 #include "ide_request.inc"
 
-#if OS32_FEATURE_IDE
 /* Reservation callbacks have already passed admission. Do not enter public
  * dispatch again while the unit is being prepared or recovered. */
 int ide_install_identify(u32 unit, IdeInfo *info, char serial[IDE_SERIAL_LEN])
@@ -432,4 +427,3 @@ int ide_install_flush(u32 unit)
     ide_pio_settle();
     return ide_pio_finish(IDE_IO_TIMEOUT_MS);
 }
-#endif

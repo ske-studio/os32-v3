@@ -7,6 +7,7 @@
 #include "kmalloc.h"
 #include "io.h"
 #include "dev.h"
+#include "platform_device.h"
 #include "platform_install_management.h"
 #include "lib/crc32_core.inc"
 #include "kstring.h"
@@ -79,9 +80,9 @@ static int ata_prepare(const KernelAPI *api, int unit, const char *device, u32 *
     pm_apm_entry(map[1], 3, &plan.map);
     pm_apm_entry(map[2], 3, &plan.boot_hfs);
     pm_apm_entry(map[3], 3, &plan.root_ext2);
-    rc = ide_write_sectors(unit, 0, 1, map[0]);
+    rc = platform_ide_write_sectors(unit, 0, 1, map[0]);
     if (rc) return ata_failed("header", rc);
-    rc = ide_write_sectors(unit, 1, 3, map[1]);
+    rc = platform_ide_write_sectors(unit, 1, 3, map[1]);
     if (rc) return ata_failed("map", rc);
     rc = api->install_rescan(*handle);
     if (rc) return ata_failed("rescan", rc);
@@ -159,7 +160,7 @@ void ata_write_report(int deny)
     if (rc) { ata_failed("retry-begin", rc); return; }
     kprintf(7, "ATA end=%d\r\n", api->install_end(handle, OS32_INSTALL_END_ABORT));
     before = ata_commands;
-    int stale = old->blk_write(old, 0, 1, payload);
+    int stale = dev_blk_write_lba(old, 0, 1, payload);
     kprintf(7, "ATA stale=%d writes=%u\r\n", stale < 0, ata_commands-before);
     int live = 0;
     for (int i = 0; i < 3; ++i) {

@@ -31,15 +31,24 @@ void *kmemcpy(void *p, const void *q, u32 n) { return memcpy(p, q, n); }
 u32 ext2_current_time(void) { return 12345; }
 void ext2_read_cache_reset(void) { puts("cache"); }
 
-int platform_ide_drive_present(int drv) {
-    printf("present %d\n", drv);
-    return !mode("absent");
-}
-int platform_disk_geometry_get(int drv, struct platform_disk_geometry *out)
+Device *dev_raw_disk(unsigned unit)
 {
-    printf("geometry %d\n", drv);
-    out->total_sectors = capacity;
-    return mode("geometry-error") ? -1 : 0;
+    printf("lookup %u\n", unit);
+    return unit < 4 && !mode("absent") ? &disks[unit] : NULL;
+}
+
+static int disk_ioctl(Device *disk, int cmd, void *arg)
+{
+    if (cmd == DEV_BLOCK_GEOMETRY) {
+        printf("geometry %d\n", disk->bus_id);
+        ((struct platform_disk_geometry *)arg)->total_sectors = capacity;
+        return mode("geometry-error") ? -1 : 0;
+    }
+    if (cmd == DEV_BLOCK_RANGE) {
+        struct dev_range *r = arg;
+        return r->lba < capacity && r->count <= capacity - r->lba;
+    }
+    return -1;
 }
 int bootinfo_part_geom(int drv, u16 *heads, u16 *spt)
 {
@@ -48,10 +57,6 @@ int bootinfo_part_geom(int drv, u16 *heads, u16 *spt)
     *spt = 17;
     if (mode("no-bios")) return -1;
     return mode("identify") ? BOOTINFO_GEOM_IDENTIFY : BOOTINFO_GEOM_BIOS;
-}
-int platform_ide_range_ok(int drv, u32 lba, u32 count)
-{
-    return drv >= 0 && drv < 4 && lba < capacity && count <= capacity - lba;
 }
 Device *dev_find(const char *name)
 {
@@ -118,7 +123,7 @@ int main(int argc, char **argv)
     capacity = strtoul(argv[4], NULL, 10);
     const char *names[] = {"hd0","hd1","hd2","hd3"};
     for (int i = 0; i < 4; i++)
-        disks[i] = (Device){.name=names[i], .blk_read=hd_read, .blk_write=hd_write};
+        disks[i] = (Device){.name=names[i], .bus_id=i, .ioctl=disk_ioctl, .blk_read=hd_read, .blk_write=hd_write};
     if (providers & 1)
         if (ext2_medium_register(EXT2_MEDIUM_HD, &ext2_medium_ide_ops)) abort();
     if (providers & 2)

@@ -1,76 +1,113 @@
 #include "ide.h"
 #include "dev.h"
+#include "platform_device.h"
 
-/* ======================================================================== */
-/*  HDD ドライバ (IDE — LBA の API へ委譲)                                  */
-/*                                                                          */
-/*  以前はここで IDENTIFY の**既定**幾何を使って LBA → CHS にしていた        */
-/*  (ide.c にも同じ変換があった)。BIOS がドライブの現在の変換を変えていると  */
-/*  別の物理セクタを指す (票 TASK_HDD_INSTALL F8 / F13)。変換は ide.c の     */
-/*  1 か所 (sys/dev/ata/ide_addr.c の方式選択: LBA28 / 現在の CHS / 既定の CHS)  */
-/*  に寄せ、ここは LBA をそのまま渡す。範囲外は ide.c が 1 セクタも出さずに  */
-/*  断る (IDE_ERR_RANGE)。                                                  */
-/* ======================================================================== */
-
-static int hd_read(Device *self, int lba, int count, void *buf)
+static int read_many(Device *dev, u32 lba, int count, void *dst)
 {
-    if (count < 0) return -1;
-    return ide_read_sectors((int)self->bus_id, (u32)lba, (u32)count, buf);
+    return ide_install_read_many(dev->bus_id, lba, count, dst);
 }
 
-static int hd_write(Device *self, int lba, int count, const void *buf)
+static int write_many(Device *dev, u32 lba, int count, const void *src)
 {
-    if (count < 0) return -1;
-    return ide_write_sectors((int)self->bus_id, (u32)lba, (u32)count, buf);
+    return ide_install_write(dev->bus_id, lba, count, src);
 }
 
-/* cyls/heads/spt は情報用 (dev_register_hdd が IDENTIFY の既定値で埋める)。
- * I/O には使わない — blk_read / blk_write があるので dev_blk_read_lba は
- * CHS の経路を通らない。 */
-static Device hd0_dev = {
-    "hd0", DEV_BLOCK, DEV_BUS_IDE, 0, SYS_HDD_SECTOR_SIZE, 0,
-    hd_read, hd_write, 0, 0, 0, 0,   /* blk_read/write(LBA), chr, ioctl, priv */
-    0, 0,                            /* blk_read_chs/write_chs = NULL */
-    0, 0, 0,                         /* cyls/heads/spt: dev_register_hdd で設定 */
-    0, 0                    /* blk_read_u32, media_check */
-};
-
-static Device hd1_dev = {
-    "hd1", DEV_BLOCK, DEV_BUS_IDE, 1, SYS_HDD_SECTOR_SIZE, 0,
-    hd_read, hd_write, 0, 0, 0, 0,
-    0, 0,
-    0, 0, 0,
-    0, 0                    /* blk_read_u32, media_check */
-};
-
-static Device hd2_dev = {
-    "hd2", DEV_BLOCK, DEV_BUS_IDE, IDE_DRIVES_PER_BANK, SYS_HDD_SECTOR_SIZE, 0,
-    hd_read, hd_write, 0, 0, 0, 0,
-    0, 0,
-    0, 0, 0,
-    0, 0                    /* blk_read_u32, media_check */
-};
-
-static Device hd3_dev = {
-    "hd3", DEV_BLOCK, DEV_BUS_IDE, IDE_DRIVES_PER_BANK + 1, SYS_HDD_SECTOR_SIZE, 0,
-    hd_read, hd_write, 0, 0, 0, 0,
-    0, 0,
-    0, 0, 0,
-    0, 0                    /* blk_read_u32, media_check */
-};
-
-/* HDDを登録するユーティリティ (4ドライブ対応) */
-static Device *hd_devs[IDE_MAX_DRIVES] = { &hd0_dev, &hd1_dev, &hd2_dev, &hd3_dev };
-
-void dev_register_hdd(int drive)
+static int disk_ioctl(Device *dev, int cmd, void *arg)
 {
+    unsigned unit = dev->bus_id;
     IdeInfo info;
-    if (drive < 0 || drive > IDE_MAX_DRIVES - 1) return;
-    if (ide_get_info(drive, &info) == IDE_OK) {
-        hd_devs[drive]->total_sects = info.total_sectors;
-        hd_devs[drive]->cyls  = info.cylinders;
-        hd_devs[drive]->heads = info.heads;
-        hd_devs[drive]->spt   = info.sectors;
-        dev_register(hd_devs[drive]);
+    int rc;
+    switch (cmd) {
+    case DEV_BLOCK_GEOMETRY:
+        rc = ide_get_info(unit, &info);
+        if (!rc) *(struct platform_disk_geometry *)arg = (struct platform_disk_geometry){
+            info.total_sectors, info.cylinders, info.heads, info.sectors, info.phys_sector_size};
+        return rc;
+    case DEV_BLOCK_INFO:
+        return ide_get_info(unit, arg);
+    case DEV_BLOCK_IDENTIFY: {
+        struct dev_identify *id = arg;
+        return ide_install_identify(unit, &id->info, id->serial);
     }
+    case DEV_BLOCK_ATA_GEOM: {
+        IdeGeom g;
+        rc = ide_get_geom(unit, &g);
+        if (!rc) *(struct dev_ata_geom *)arg = (struct dev_ata_geom){
+            g.def_cyl, g.def_heads, g.def_spt, g.cur_cyl, g.cur_heads, g.cur_spt,
+            g.w49, g.w53, g.total, ide_addr_mode_of(unit)};
+        return rc;
+    }
+    case DEV_BLOCK_RANGE: {
+        struct dev_range *r = arg;
+        return ide_range_ok(unit, r->lba, r->count);
+    }
+    case DEV_BLOCK_READ_ONE: {
+        struct dev_one *r = arg;
+        return ide_install_read(unit, r->lba, r->dst);
+    }
+    case DEV_BLOCK_WRITE_ONE: {
+        struct dev_one *r = arg;
+        return ide_write_one(unit, r->lba, r->src);
+    }
+    case DEV_BLOCK_FLUSH:
+        return ide_install_flush(unit);
+    default:
+        return -1;
+    }
+}
+
+static Device parents[IDE_MAX_DRIVES];
+static const char *const names[] = {"hd0", "hd1", "hd2", "hd3"};
+static Device public_disks[IDE_MAX_DRIVES];
+
+Device *ide_probe_device(unsigned unit)
+{
+    if (unit >= IDE_MAX_DRIVES) return 0;
+    Device *d = &parents[unit];
+    d->bus_id = unit;
+    d->ioctl = disk_ioctl;
+    return d;
+}
+
+int ide_detect_devices(void)
+{
+    int found = ide_init();
+    for (unsigned i = 0; i < IDE_MAX_DRIVES; ++i) {
+        Device *d = ide_probe_device(i);
+        IdeInfo info;
+        dev_bind_raw_disk(i, 0);
+        if (ide_get_info(i, &info)) continue;
+        *d = (Device){.type = DEV_BLOCK, .bus_type = DEV_BUS_IDE, .bus_id = i,
+            .sect_size = SYS_HDD_SECTOR_SIZE, .total_sects = info.total_sectors,
+            .cyls = info.cylinders, .heads = info.heads, .spt = info.sectors,
+            .blk_read_u32 = read_many, .blk_write_u32 = write_many, .ioctl = disk_ioctl};
+        dev_bind_raw_disk(i, d);
+    }
+    return found;
+}
+
+/* PC-98's public read retains the signed callback boundary. */
+static int public_read(Device *d, int lba, int count, void *dst)
+{
+    Device *parent = dev_raw_disk(d->bus_id);
+    return parent ? parent->blk_read_u32(parent, lba, count, dst) : IDE_ERR_NO_DRIVE;
+}
+
+static int public_write(Device *d, u32 lba, int count, const void *src)
+{
+    Device *parent = dev_raw_disk(d->bus_id);
+    return parent ? parent->blk_write_u32(parent, lba, count, src) : IDE_ERR_NO_DRIVE;
+}
+
+void dev_register_hdd(int unit)
+{
+    Device *parent = dev_raw_disk(unit);
+    if (!parent || dev_find(names[unit])) return;
+    Device *d = &public_disks[unit];
+    *d = *parent;
+    d->name = names[unit];
+    d->blk_read = public_read;
+    d->blk_read_u32 = 0;
+    d->blk_write_u32 = public_write;
+    dev_register(d);
 }

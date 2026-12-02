@@ -112,7 +112,8 @@ def management(folder):
     obj = folder / "management.o"
     compile_exe([*flags, "-finstrument-functions", "-c", FIX / "management.c", "-o", obj])
     exe = folder / "management"
-    compile_exe([*flags, obj, FIX / "host.c", "sys/platform/powermac/install_backend.c", "sys/fs/ext2/ext2_layout.c",
+    compile_exe([*flags, obj, FIX / "host.c", "sys/hal/block/dev.c", "sys/platform/powermac/partition_view.c",
+                 "sys/platform/powermac/install_backend.c", "sys/fs/ext2/ext2_layout.c",
                  "sys/kern/kstring.c", "sys/kern/kstring_c.c", "-o", exe])
     result = subprocess.run(["qemu-i386", exe], timeout=30)
     if result.returncode:

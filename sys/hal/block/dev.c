@@ -5,7 +5,21 @@
 
 /* ======== デバイステーブル ======== */
 static Device *dev_table[MAX_DEVICES];
-static int     dev_num = 0;
+static Device *raw_disks[DEV_RAW_UNITS];
+
+Device *dev_raw_disk(unsigned unit)
+{
+    return unit < DEV_RAW_UNITS ? raw_disks[unit] : 0;
+}
+
+int dev_bind_raw_disk(unsigned unit, Device *dev)
+{
+    if (unit >= DEV_RAW_UNITS || (dev && raw_disks[unit])) return -1;
+    raw_disks[unit] = dev;
+    return 0;
+}
+
+static int dev_num;
 
 /* ======================================================================== */
 /*  汎用 LBA ラッパー                                                       */
@@ -68,6 +82,7 @@ static int dev_write_unmanaged(Device *dev, u32 lba, int count, const void *buf)
     if (!dev_span_ok(lba, count)) return -1;
 
     /* LBA ネイティブデバイス */
+    if (dev->blk_write_u32) return dev->blk_write_u32(dev, lba, count, buf);
     if (dev->blk_write)
         return dev->blk_write(dev, (int)lba, count, buf);
 
@@ -97,7 +112,10 @@ static int dev_managed_transfer(Device *dev, u32 lba, int count, void *dst,
     u32 unit, physical, generation;
     int mapped = 0, rc;
     if (medium && dev && count >= 0) {
-        mapped = medium->resolve(dev, lba, count, &unit, &physical, &generation);
+        Device *parent;
+        int ordinary_rc;
+        mapped = medium->resolve(dev, lba, count, writing, &unit, &physical,
+                                 &generation, &parent, &ordinary_rc);
         if (mapped < 0) return mapped;
         if (mapped) {
             int handled;
@@ -109,6 +127,12 @@ static int dev_managed_transfer(Device *dev, u32 lba, int count, void *dst,
                 install_complete(&access);
                 return OS32_ERR_STALE;
             }
+            if (ordinary_rc) {
+                install_complete(&access);
+                return ordinary_rc;
+            }
+            dev = parent;
+            lba = physical;
         }
     }
     if (writing) rc = dev_write_unmanaged(dev, lba, count, src);
@@ -137,6 +161,7 @@ void dev_init(void)
     for (i = 0; i < MAX_DEVICES; i++) {
         dev_table[i] = 0;
     }
+    for (i = 0; i < DEV_RAW_UNITS; ++i) raw_disks[i] = 0;
     dev_num = 0;
 }
 

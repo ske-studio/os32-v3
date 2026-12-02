@@ -13,8 +13,8 @@ from tools.mkmod import pair_crc
 from tools.module_schema import CONSTANTS, POLICIES
 
 OUT = Path("build/out")
-# Last generation before Device acquired the media attributes (da82eda).
-COMPONENTS = (("cd", 4, 0x62E00B33), ("lan", 9, 0x7E7BD935))
+# Stage 2 resident contract, before the physical write callback.
+COMPONENTS = (("cd", 4, 0xD21431F7), ("lan", 9, 0xED7C5340))
 
 
 def build(config):
@@ -32,7 +32,8 @@ def verify(config):
             image = (directory / (name + ".mod")).read_bytes()
             header = image[:CONSTANTS["HEADER_SIZE"]]
             abi = metadata["module_abi_gen"]
-            if abi == previous:
+            contracts = json.loads(Path(f"tools/prototypes/{name}_imports.def").read_text())["contracts"]
+            if "sys/hal/block/dev.h" not in contracts or abi == previous:
                 raise Failure("Device contract generation")
             fields = (module_id, len(image), abi, previous, pair, other_pair,
                       POLICIES[module_id]["ops_version"], len(metadata["imports"]))

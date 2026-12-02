@@ -501,7 +501,7 @@ ppc_seconds = { sh = 690 }
 spec = { path = "docs/design/tools/checks/tests_v2.md", section = "PowerMac の ATA ゲスト完了" }
 subsystem = "system"
 level = "L4"
-sources = ["make:all", "make:private-iso", "sys/platform/powermac/install_backend.c", "sys/fs/vfs.c", "sys/platform/powermac/partition_view.c", "sys/platform/powermac/root_boot.c", "sys/platform/powermac/platform_install_management.h", "sys/include/install_access.h", "sys/include/install_medium.h", "sys/platform/powermac/install_apm.h", "sys/kern/dev/install_management.c", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_ata", "sys/dev/ata/ide_request.inc", "sys/dev/ata/ide_pio.inc", "sys/dev/ata/ide.c", "sys/platform/powermac/ide_boot.c", "sys/platform/powermac/ide_tree.c", "sys/platform/powermac/platform_ide_bus.h", "sys/dev/ide/device_ide.c", "sys/platform/powermac/ppc_kernel.c", "userland/shell/main.c"]
+sources = ["sys/dev/ata/ide_device.c", "make:all", "make:private-iso", "sys/platform/powermac/install_backend.c", "sys/fs/vfs.c", "sys/platform/powermac/partition_view.c", "sys/platform/powermac/root_boot.c", "sys/platform/powermac/platform_install_management.h", "sys/include/install_access.h", "sys/include/install_medium.h", "sys/platform/powermac/install_apm.h", "sys/kern/dev/install_management.c", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_ata", "sys/dev/ata/ide_request.inc", "sys/dev/ata/ide_pio.inc", "sys/dev/ata/ide.c", "sys/platform/powermac/ide_boot.c", "sys/platform/powermac/ide_tree.c", "sys/platform/powermac/platform_ide_bus.h", "sys/dev/ide/device_ide.c", "sys/platform/powermac/ppc_kernel.c", "userland/shell/main.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["sh"] }
 weekly_only = ["sh"]
@@ -509,7 +509,7 @@ needs = []
 expect = "読出し・媒体なし・予約書込み・未予約/長さ/owner 拒否時の書込数・RAW_ONLY 再試行・旧ビュー拒否・反復後のヒープ使用量・unit 1 の管理 mount・本人 ACTIVE の復旧 STALE→IO・置換 COMMIT 失敗3種と再導入"
 limits = "mac99 IDE 専用 raw"
 gates = ["push", "main"]
-mutations = [{ id = "ata_read_lba", config = "sh", when = "after_build", replace = "sys/dev/ata/ide_request.inc", old = "else rc = ide_read_one(drive, lba, dst);", new = "else rc = ide_read_one(drive, lba == 2047 ? 2046 : lba, dst);", fail = "read 2047 returned sector 2046" }, { id = "ata_write_count", config = "sh", when = "after_build", replace = "sys/dev/ata/ide.c", old = "return ide_request(unit, lba, count, 0, sectors);", new = "for (u32 i=0; i<count; ++i) { int rc=ide_request(unit,lba+i,1,0,(const u8 *)sectors+i*512); if (rc) return rc; } return 0;", fail = "correct payload used two write commands" },
+mutations = [{ id = "ata_read_lba", config = "sh", when = "after_build", replace = "sys/dev/ata/ide_device.c", old = "return ide_install_read(unit, r->lba, r->dst);", new = "return ide_install_read(unit, r->lba == 2047 ? 2046 : r->lba, r->dst);", fail = "read 2047 returned sector 2046" }, { id = "ata_write_count", config = "sh", when = "after_build", replace = "sys/dev/ata/ide.c", old = "return ide_request(unit, lba, count, 0, sectors);", new = "for (u32 i=0; i<count; ++i) { int rc=ide_request(unit,lba+i,1,0,(const u8 *)sectors+i*512); if (rc) return rc; } return 0;", fail = "correct payload used two write commands" },
     { id = "ata_mount_hd0_only", config = "sh", when = "after_build", replace = "sys/fs/vfs.c", old = "kstrcmp(dev_name, target)", new = "kstrcmp(dev_name, target) || unit != 0", fail = "write1 ATA failed=mount rc=-9" },
     { id = "ata_owned_raw_error", config = "sh", when = "after_build", replace = "sys/platform/powermac/install_backend.c", old = "return format_reserved(drv, root, sectors);", new = "return ext2_format_at(drv, root.start_lba, root.sectors);", fail = "write1 owner leaked STALE" }]
 
@@ -3327,7 +3327,7 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/fs/HDPREP_DRIVE_DESIGN.md", section = "機種が引き受ける判定" }
 subsystem = "fs"
 level = "L2"
-sources = ["sys/platform/pc98/install_hdprep.c", "sys/platform/pc98/install_geometry.h", "sys/platform/pc98/install_plan.c", "sys/platform/pc98/platform_install_layout.h", "sys/fs/pc98pt.c", "sys/platform/pc98/storage/ext2_medium_ide.c"]
+sources = ["tests/support/fixtures/raw_disk/pc98.c", "tests/support/fixtures/raw_disk/platform_ide_bus.h", "sys/dev/ide/device_ide.c", "sys/dev/ata/ide.c", "sys/dev/ata/ide_device.c", "sys/dev/ata/ide_addr.c", "sys/dev/ata/ide_request.inc", "sys/hal/block/dev.c", "sys/hal/block/dev.h", "sys/platform/pc98/boot_disk.c", "sys/platform/pc98/install_hdprep.c", "sys/platform/pc98/install_geometry.h", "sys/platform/pc98/install_plan.c", "sys/platform/pc98/platform_install_layout.h", "sys/fs/pc98pt.c", "sys/platform/pc98/storage/ext2_medium_ide.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -3336,6 +3336,10 @@ expect = "hd0〜3 の表と探りの I/O 先、mount の開始・長さ、hd2/3 
 limits = "模擬 KAPI とブロック装置。ゲストのシェルと実機 I/O は後段"
 gates = ["push", "main"]
 mutations = [
+    { id = "raw_public_lookup", config = "pc98", when = "after_build", replace = "sys/hal/block/dev.c", old = "return unit < DEV_RAW_UNITS ? raw_disks[unit] : 0;", new = "return unit < DEV_RAW_UNITS ? dev_get(unit) : 0;", fail = "physical ATA contract" },
+    { id = "raw_frozen_geom", config = "pc98", when = "after_build", replace = "sys/dev/ata/ide.c", old = "IdeGeom *g = &drive_geom[drive & (IDE_MAX_DRIVES - 1)];", new = "IdeGeom unused; IdeGeom *g = &drive_geom[drive & (IDE_MAX_DRIVES - 1)]; if (g->valid) g = &unused;", fail = "physical ATA contract" },
+    { id = "raw_clear_failed_geom", config = "pc98", when = "after_build", replace = "sys/dev/ata/ide.c", old = "ret = ide_wait_drq();\n    if (ret != IDE_OK) return IDE_ERR_NO_DRIVE;", new = "ret = ide_wait_drq();\n    if (ret != IDE_OK) { drive_geom[drive & 3].valid = 0; return IDE_ERR_NO_DRIVE; }", fail = "physical ATA contract" },
+
     { id = "hdprep_live_geometry", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_hdprep.c", old = "geometry->table_heads = info.heads;\n        geometry->table_spt = info.sectors;", new = "geometry->table_heads = hg.ata_def_heads;\n        geometry->table_spt = hg.ata_def_spt;", fail = "PC-98 table round trip mismatch" },
     { id = "hdprep_current_geometry", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_hdprep.c", old = "geometry->table_heads = info.heads;\n        geometry->table_spt = info.sectors;", new = "geometry->table_heads = hg.ata_cur_heads;\n        geometry->table_spt = hg.ata_cur_spt;", fail = "PC-98 table round trip mismatch" },
 ]
@@ -3877,7 +3881,7 @@ x86_seconds = { pc98 = 19 }
 spec = { path = "docs/KAPI_SPEC.md", section = "HDD の全体置換 (v94)" }
 subsystem = "fs"
 level = "L2"
-sources = ["make:pc98-dev-iso", "make:private-iso", "tests/infra/ppc_fd_media.py", "userland/system/cdinst.c", "userland/system/install.c", "userland/system/inst_hdd.c", "userland/system/inst_hdd.h", "userland/system/inst_disk.c", "userland/system/inst_disk.h", "userland/shell/hdprep_plan.h", "userland/lib/rt/pkg.c", "sys/platform/pc98/platform_install_layout.h", "sys/platform/pc98/install_target.c", "sys/platform/powermac/install_target.c", "sys/platform/powermac/platform_install_layout.h", "sys/platform/powermac/install_backend.c", "sys/kern/dev/install_management.c", "sys/include/install_medium.h", "sys/include/inst_target.h", "sys/include/hdprep_plan_contract.h", "sdk/kapi.json", "sys/kapi/kapi_generated.c", "tools/mkpkg.py", "tools/ops/kernel_includes.py", "tests/support/fixtures/install_replace", "tests/support/fixtures/input_policy/arch_io.h", "tests/support/fixtures/input_policy/include/string.h", "sys/kern/kstring_c.c"]
+sources = ["sys/hal/block/dev.h", "sys/platform/powermac/partition_view.c", "sys/hal/block/dev.c", "make:pc98-dev-iso", "make:private-iso", "tests/infra/ppc_fd_media.py", "userland/system/cdinst.c", "userland/system/install.c", "userland/system/inst_hdd.c", "userland/system/inst_hdd.h", "userland/system/inst_disk.c", "userland/system/inst_disk.h", "userland/shell/hdprep_plan.h", "userland/lib/rt/pkg.c", "sys/platform/pc98/platform_install_layout.h", "sys/platform/pc98/install_target.c", "sys/platform/powermac/install_target.c", "sys/platform/powermac/platform_install_layout.h", "sys/platform/powermac/install_backend.c", "sys/kern/dev/install_management.c", "sys/include/install_medium.h", "sys/include/inst_target.h", "sys/include/hdprep_plan_contract.h", "sdk/kapi.json", "sys/kapi/kapi_generated.c", "tools/mkpkg.py", "tools/ops/kernel_includes.py", "tests/support/fixtures/install_replace", "tests/support/fixtures/input_policy/arch_io.h", "tests/support/fixtures/input_policy/include/string.h", "sys/kern/kstring_c.c"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 weekly_only = ["powermac"]
@@ -3885,7 +3889,11 @@ needs = []
 expect = "PowerMac の root 長 min(256 MiB, 残容量)、両入口の置換確認と取消時の媒体全体、cdinst の予約失敗時のマウント有無別の全文・終了値、PC-98 の基点版の表示・終了値と非対応 wrapper、COMMIT 失敗時の即時復旧・再予約、両機種の CD 配置・旧盤拒否・分割・欠品の順と承認取消を照合"
 limits = "qemu-i386 で両入口、qemu-ppc で FD 収録の cdinst を実行。IDE と VFS は模擬。"
 gates = ["push", "main"]
-mutations = [{ id = "cd_skip_old_layout", config = "pc98", when = "after_build", replace = "userland/system/cdinst.c", old = 'if (has_type(CD_MOUNT "/BOOT.PKG", OS_S_IFREG)', new = 'if (0 && has_type(CD_MOUNT "/BOOT.PKG", OS_S_IFREG)', fail = "layout refusal transcript mismatch" },
+mutations = [
+    { id = "view_offset_twice", config = "pc98", when = "after_build", replace = "sys/platform/powermac/partition_view.c", old = "v->first+lba : lba", new = "v->first+v->first+lba : lba", fail = "COMMIT recovery mismatch" },
+    { id = "view_write_before_admission", config = "pc98", when = "after_build", replace = "sys/hal/block/dev.c", old = "if (mapped < 0) return mapped;", new = "if (mapped < 0) return mapped; if (mapped && ordinary_rc) return ordinary_rc;", fail = "COMMIT recovery mismatch" },
+    { id = "restore_public_write", config = "pc98", when = "after_build", replace = "sys/platform/powermac/install_backend.c", old = "d->blk_write_u32(d, lba, count, src)", new = "dev_blk_write_lba(d, lba, count, src)", fail = "COMMIT recovery mismatch" },
+    { id = "cd_skip_old_layout", config = "pc98", when = "after_build", replace = "userland/system/cdinst.c", old = 'if (has_type(CD_MOUNT "/BOOT.PKG", OS_S_IFREG)', new = 'if (0 && has_type(CD_MOUNT "/BOOT.PKG", OS_S_IFREG)', fail = "layout refusal transcript mismatch" },
     { id = "skip_replace_confirmation", config = "pc98", when = "after_build", replace = "userland/system/cdinst.c", old = "if (inst_hdd_ask_erase(api, &tgt) != 0)", new = "if (0)", fail = "replacement confirmation skipped: rejected image changed" },
     { id = "powermac_root_cap", config = "pc98", when = "after_build", replace = "userland/system/inst_disk.h", old = "#define INST_PART_MB        HDPREP_MAX_MB", new = "#define INST_PART_MB        64", fail = "PowerMac installer root capacity mismatch" },
     { id = "skip_install_missing_hint", config = "powermac", when = "after_build", replace = "userland/system/install.c", old = 'api->kprintf(0x4F, "%s", PLATFORM_INSTALL_MISSING_MEDIA);', new = "(void)0;", fail = "PowerMac unified install refusal mismatch" },
@@ -4379,8 +4387,8 @@ sources = ["make:all", "build/cd-module.mk", "build/lan-module.mk", "tools/proto
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "通常と R1 の CD/LAN 部品のヘッダを対応する resident 条件で受け入れ、段1の ABI は両方向で ABI_MISMATCH、別像は PAIR_MISMATCH"
-limits = "登録検査はヘッダ照合まで。段1の実部品との混在と entry・登録・CD 読取は取り込み時のロード試験で照合"
+expect = "通常と R1 の CD/LAN 部品のヘッダを対応する resident 条件で受け入れ、段2の ABI は両方向で ABI_MISMATCH、別像は PAIR_MISMATCH"
+limits = "登録検査はヘッダ照合まで。段2の実部品との混在と entry・登録・CD 読取は取り込み時のロード試験で照合"
 gates = ["push", "main"]
 mutations = [
     { id = "old_lan_contract", config = "pc98", when = "after_build", replace = "tools/prototypes/lan_imports.def", old = "\"sys/hal/block/dev.h\",\n    \"sys/include/lan_contract.h\"", new = '"sys/include/lan_contract.h"', fail = "Device contract generation" },

@@ -98,7 +98,7 @@ DSTATUS disk_initialize(BYTE pdrv)
 
     case DRV_HDD:
         /* IDEはカーネル起動時に ide_init() で初期化済み */
-        if (platform_ide_drive_present(hdd_drive)) {
+        if (dev_raw_disk(hdd_drive)) {
             hdd_status = 0;
         } else {
             hdd_status = STA_NOINIT;
@@ -246,7 +246,7 @@ DRESULT disk_ioctl(BYTE pdrv, BYTE cmd, void *buff)
         case CTRL_SYNC:
             return RES_OK;
         case GET_SECTOR_COUNT:
-            if (platform_disk_geometry_get(hdd_drive, &ide_info) != 0) return RES_ERROR;
+            if (dev_block_ioctl(dev_raw_disk(hdd_drive), DEV_BLOCK_GEOMETRY, &ide_info) != 0) return RES_ERROR;
             /* パーティションオフセット分を差し引き、論理セクタ単位に変換 */
             *(LBA_t *)buff = (LBA_t)((ide_info.total_sectors - hdd_part_offset)
                                      / (hdd_sector_size / hdd_ide_phys_size));

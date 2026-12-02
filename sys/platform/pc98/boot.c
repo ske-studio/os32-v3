@@ -162,7 +162,7 @@ static void pc98_boot_disk(const struct boot_context *ctx)
     /* IDE/HDD 初期化と登録 (4ドライブ: IDE#0-#3) */
     tvram_print(0, 3, "IDE...", TATTR_GREEN);
     {
-        int n = ide_init();
+        int n = ide_detect_devices();
         if (n > 0) {
             int d;
             tvram_print(5, 3, "OK", TATTR_WHITE);

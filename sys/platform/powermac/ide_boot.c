@@ -9,7 +9,7 @@
 u32 pm_ide_base[PM_IDE_BANKS];
 void pm_ide_boot(void)
 {
-    ide_init();
+    ide_detect_devices();
     pm_format_register();
     CdModuleApi cd;
     if (pm_root_unit == -1 && pm_cd_bank >= 0 && pm_ide_base[pm_cd_bank] &&
@@ -20,7 +20,7 @@ void pm_ide_boot(void)
 int pm_root_select(void)
 {
     IdeInfo info;
-    if (!pm_partition_name(pm_root_unit) || ide_get_info(pm_root_unit, &info) || info.phys_sector_size != 512)
+    if (!pm_partition_name(pm_root_unit) || dev_block_ioctl(dev_raw_disk(pm_root_unit), DEV_BLOCK_INFO, &info) || info.phys_sector_size != 512)
         return EXT2_ERR_IO;
     return pm_partition_register(pm_root_unit, info.total_sectors, pm_root_partition);
 }
