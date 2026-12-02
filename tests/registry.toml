@@ -4004,7 +4004,7 @@ sources = ["sys/platform/pc98/legacy/v86_mouse.c", "sys/platform/pc98/legacy/v86
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "実際のポート振分けで幅、方向、ラッチ、移動量とボタンを照合"
+expect = "実際のポート振分けで幅、方向、HC=0 の回り込み、HC 立ち上がりの飽和とボタンを照合"
 limits = "入力は直接供給。実機操作は別段"
 gates = ["push", "main"]
 mutations = [
@@ -4012,9 +4012,10 @@ mutations = [
  { id = "width_out", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_io.c", old = "size == 1 && v86_mouse_is_port(port)) {\n        v86_mouse_out", new = "v86_mouse_is_port(port)) {\n        v86_mouse_out", fail = "mouse word write" },
  { id = "mouse_disable", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_mouse.c", old = "if (mouse.control & IRQ_DISABLE) return;", new = "if (0) return;", fail = "mouse clock disabled" },
  { id = "hc_level", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_mouse.c", old = "(next & HC) && !(mouse.control & HC)", new = "next & HC", fail = "mouse counts" },
- { id = "axis", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_mouse.c", old = "axes[!!", new = "axes[!", fail = "mouse counts" },
+ { id = "axis", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_mouse.c", old = "axis = !!", new = "axis = !", fail = "mouse counts" },
  { id = "nibble", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_mouse.c", old = "if (mouse.control & HIGH_NIBBLE)", new = "if (!(mouse.control & HIGH_NIBBLE))", fail = "mouse counts" },
  { id = "polarity", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_mouse.c", old = "if (mouse.buttons & MOUSE_BTN_LEFT)", new = "if (!(mouse.buttons & MOUSE_BTN_LEFT))", fail = "mouse buttons" },
+ { id = "live_clipped", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_mouse.c", old = ": mouse.live[axis]", new = ": latch_count((i16)mouse.live[axis])", fail = "mouse counts" },
  { id = "min", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_mouse.c", old = "return -128", new = "return -127", fail = "mouse counts" },
  { id = "max", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_mouse.c", old = "return 127", new = "return 126", fail = "mouse counts" },
  { id = "mode_any", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_mouse.c", old = "if (value & 0x80) {", new = "if (value == MOUSE_8255_MODE_INPUT) {", fail = "any mode set" }]

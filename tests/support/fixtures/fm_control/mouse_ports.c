@@ -115,10 +115,25 @@ void _start(void)
     for (unsigned i = 0; i < 4; i++) {
         v86_mouse_reset();
         v86_mouse_move(motions[i], 17);
-        counts(0, clipped[i], 17);
+        counts(0, motions[i], 17);
+        counts(0x80, clipped[i], 17);
+        counts(0, 0, 0);
+        v86_mouse_move(motions[i], 17);
         int reverse = motions[i] < 0 ? 1 : -1;
         v86_mouse_move(reverse, 0);
-        counts(0, clipped[i] + reverse, 17);
+        counts(0, motions[i] + reverse, 17);
     }
+    v86_mouse_reset();
+    v86_mouse_move(32767, -32768);
+    v86_mouse_move(1, -1);
+    counts(0, 0x00, 0xff);
+    counts(0x80, -128, 127);
+
+    v86_mouse_reset();
+    v86_mouse_move(15, 0);
+    check((v86_io_in(MOUSE_DATA, 1) & 15) == 15, "live low before move");
+    v86_mouse_move(1, 0);
+    v86_io_out(MOUSE_CTRL, 1, 0x20);
+    check((v86_io_in(MOUSE_DATA, 1) & 15) == 1, "live high after move");
     passed();
 }
