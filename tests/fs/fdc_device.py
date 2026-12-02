@@ -22,7 +22,7 @@ def verify(config):
               "-nostdlib", "-D__cdecl="]
     probe_includes = ["-I" + path for path in includes]
     driver = exe.with_name("fdc-driver.o")
-    subprocess.run([*common, "-I" + str(FIXTURE.parent), *probe_includes,
+    subprocess.run([*common, "-Werror=implicit-function-declaration", "-I" + str(FIXTURE.parent), *probe_includes,
                     "-c", "sys/dev/block/fdc.c", "-o", driver], check=True)
     wraps = ["-Wl,--wrap=fdc_" + name for name in (
         "media_gen", "track_slot", "sector_slot", "read_sector",
