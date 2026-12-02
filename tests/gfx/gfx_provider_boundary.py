@@ -20,16 +20,24 @@ def verify_object_boundary(config):
     make(*flags(config), *hal, *devices)
     # These are the static planar fallback entry points also supplied by PowerMac.
     planar_contract = {"gfx_planar_present_dirty", "gfx_planar_present_raster"}
-    functions = set()
+    fallback = {
+        "pc98": ("sys/hal/gfx/gfx_core.c", "sys/platform/pc98/video/backend_pc98.c", "gfx_backend_pc98"),
+        "powermac": ("sys/hal/gfx/gfx_core.c", "sys/dev/video/of_fb/backend_of_fb.c", "gfx_backend_of_fb"),
+    }
+    definitions = {}
     for obj in devices:
-        names = {name for name, kind in symbols(obj).items() if kind in ("T", "W")}
-        if objects[obj][0] == "sys/platform/pc98/video/gfx_vram.c":
-            names -= planar_contract
-        functions.update(names)
+        source = objects[obj][0]
+        for name, kind in symbols(obj).items():
+            if kind in ("T", "W") and source == "sys/platform/pc98/video/gfx_vram.c" and name in planar_contract:
+                continue
+            if kind in ("T", "W", "D", "B"):
+                definitions.setdefault(name, set()).add(source)
     for obj in hal:
         for name, kind in symbols(obj).items():
-            if kind in ("U", "w") and name in functions:
-                raise Failure(f"{config} display HAL device reference: {obj} -> {name}")
+            if kind in ("U", "w", "v"):
+                for source in definitions.get(name, ()):
+                    if (objects[obj][0], source, name) != fallback[config]:
+                        raise Failure(f"{config} display HAL device reference: {obj} -> {name} ({source})")
     print(f"{config} display object boundary: {len(hal)} HAL objects, {len(devices)} device objects")
 
 
