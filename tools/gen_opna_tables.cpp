@@ -36,7 +36,7 @@ void emit(const std::string& name, const T& data) {
 int main() {
     using namespace FM;
     static OPNA chip;
-    chip.OPNABase::SetRate(7987200, 44100, false);
+    chip.OPNABase::SetRate(7987200, 22050, false);
     chip.SetVolumeFM(0);
     chip.SetVolumePSG(0);
     chip.SetVolumeADPCM(0);

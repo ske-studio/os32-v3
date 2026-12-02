@@ -50,7 +50,7 @@ int sndl_soft_pcm_acquire(const SND2_Fmt *fmt)
 {
     if (sndl_frame_owner) return OS32_ERR_BUSY;
     if (!refs) return pcm_acquire(fmt, SNDL_SOFT_PERIOD, 3);
-    if (rate != 44100 && rate != 22050) return OS32_ERR_NOSYS;
+    if (rate != 22050) return OS32_ERR_NOSYS;
     ++refs;
     return 0;
 }

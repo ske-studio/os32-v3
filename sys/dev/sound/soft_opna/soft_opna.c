@@ -71,10 +71,12 @@ int soft_opna_open(struct soft_opna *fm)
         if (info.kind != SND2_KIND_PCM_OUT ||
             !(info.flags & SND2_DEV_SOFT_CPU)) continue;
         SND2_Caps caps;
-        if (!snd2_caps(info.dev, &caps, sizeof caps) && caps.fmt_count) fmt = caps.fmt[0];
+        if (snd2_caps(info.dev, &caps, sizeof caps)) continue;
+        for (u32 k = 0; k < caps.fmt_count; ++k)
+            if (caps.fmt[k].rate == 22050) fmt = caps.fmt[k];
     }
     if (mode == SND2_DEV_FM_NONE || mode == SND2_DEV_FM_HW) return OS32_ERR_NOSYS;
-    if ((fmt.rate != 44100 && fmt.rate != 22050) || fmt.channels != 2 ||
+    if (fmt.rate != 22050 || fmt.channels != 2 ||
         fmt.bits != 16 || fmt.enc != SND2_ENC_S16LE || fmt.flags) return OS32_ERR_NOSYS;
     fm->state_phys = pgalloc_alloc_phys(LEDGER_OWNER_KERNEL, STATE_PAGES);
     if (!fm->state_phys) return OS32_ERR_NOSPC;
@@ -88,7 +90,6 @@ int soft_opna_open(struct soft_opna *fm)
     if (rc) return rc;
     load_pack(fm);
     if (fm->stop) return 0;
-    fm->stride = fmt.rate == 22050 ? 2 : 1;
     rc = OS32_ERR_NOSYS;
     for (int i = 0; i < devices; ++i) {
         if (snd2_dev_info(i, &info) || info.kind != SND2_KIND_PCM_OUT) continue;
@@ -118,13 +119,10 @@ void soft_opna_release(struct soft_opna *fm)
 
 int soft_opna_render(struct soft_opna *fm, u8 *pcm, u32 room, u32 *samples, u32 *frames)
 {
-    if (!fm || !fm->state || !fm->stride || !pcm || !room || room > FM_FRAMES || !samples || !frames) return OS32_ERR_INVAL;
+    if (!fm || !fm->state || !pcm || !room || room > FM_FRAMES || !samples || !frames) return OS32_ERR_INVAL;
     unsigned edge;
-    unsigned used = opna_kernel_render(fm->state, pcm, room * fm->stride + fm->phase,
-                                      fm->stride, fm->phase, &edge, &fm->irq_level);
-    *samples = used;
-    *frames = (used + fm->stride - 1 - fm->phase) / fm->stride;
-    fm->phase = (fm->phase + used) % fm->stride;
+    unsigned used = opna_kernel_render(fm->state, pcm, room, &edge, &fm->irq_level);
+    *samples = *frames = used;
     return edge;
 }
 

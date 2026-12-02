@@ -4,7 +4,7 @@
 
 enum { FM_FRAMES = 256 };
 struct soft_opna {
-    u32 state_phys, ram_phys, stream, stride, phase, filled, sent;
+    u32 state_phys, ram_phys, stream, filled, sent;
     u32 pack_phys, pack_pages;
     int pack_fd_plus_one; /* Zero also represents an unopened session. */
     unsigned irq_level;

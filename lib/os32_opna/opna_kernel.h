@@ -10,7 +10,7 @@ int opna_kernel_init(void *state, unsigned bytes, unsigned char *ram, unsigned r
 unsigned opna_kernel_read(void *state, unsigned reg, unsigned status, unsigned *value,
                           unsigned *level);
 unsigned opna_kernel_write(void *state, unsigned reg, unsigned char data, unsigned *level);
-unsigned opna_kernel_render(void *state, unsigned char *out, unsigned limit, unsigned stride,
-                            unsigned phase, unsigned *edge, unsigned *level);
+unsigned opna_kernel_render(void *state, unsigned char *out, unsigned limit,
+                            unsigned *edge, unsigned *level);
 
 #endif
