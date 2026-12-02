@@ -4347,14 +4347,15 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/design/drivers/block/fdc_track.md", section = "Device の登録と FatFs の転送" }
 subsystem = "fs"
 level = "L2"
-sources = ["sys/hal/block/dev.c", "sys/hal/block/dev.h", "sys/dev/block/fdc_device.c", "sys/dev/block/fdc_track.c", "sys/dev/block/fat_diskio.c", "sys/platform/pc98/boot.c", "sys/fs/fat/fatfs_vfs_read_cache.inc", "tests/support/fixtures/fdc_device/file_cache.c", "tests/support/fixtures/fdc_device/boot.c", "tests/support/fixtures/fdc_device/media.c", "tests/support/fixtures/input_policy/entry.S"]
+sources = ["sys/hal/block/dev.c", "sys/hal/block/dev.h", "sys/dev/block/fdc.c", "sys/dev/block/fdc_device.c", "sys/dev/block/fdc_track.c", "sys/dev/block/fat_diskio.c", "sys/platform/pc98/boot.c", "sys/fs/fat/fatfs_vfs_read_cache.inc", "tests/support/fixtures/fdc_device/file_cache.c", "tests/support/fixtures/fdc_device/boot.c", "tests/support/fixtures/fdc_device/media.c", "tests/support/fixtures/fdc_device/platform_io.h", "tests/support/fixtures/input_policy/entry.S"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "二台目の登録失敗を戻し、通常読取りと先読みの転送回数・内容、両媒体の幾何、世代差と保護状態を照合する"
-limits = "FDC の物理転送と DMA バッファは代役。起動表示は出力先の代役で照合する"
+expect = "二台目の登録失敗を戻し、通常読取りと先読みの転送回数・内容、登録済みの同一 FD で媒体設定を変えた後の先読み・容量・セクタ長・末尾 CHS 書込み、世代差と保護状態を照合する"
+limits = "FDC の物理転送・DMA バッファ・3 モードのポート I/O は代役。起動表示は出力先の代役で照合する"
 gates = ["push", "main"]
 mutations = [
+    { id = "omit_media_geometry_update", config = "pc98", when = "after_build", replace = "sys/dev/block/fdc.c", old = "    fdc_update_device_geometry(drv);", new = "    /* Omit the registered device geometry update. */", fail = "media change capacity or sector size" },
     { id = "fixed_floppy_geometry", config = "pc98", when = "after_build", replace = "sys/dev/block/fdc_device.c", old = "const struct fdc_geom *g = fdc_get_geom(drv);", new = "const struct fdc_geom *g = fdc_get_geom(0);", fail = "geometry or selection" },
     { id = "fixed_floppy_generation", config = "pc98", when = "after_build", replace = "sys/dev/block/fdc_device.c", old = "*generation = fdc_media_gen(dev->bus_id);", new = "*generation = 0;", fail = "media generation" },
     { id = "split_floppy_reads", config = "pc98", when = "after_build", replace = "sys/dev/block/fat_diskio.c", old = "if (fdd_dev->ioctl) {", new = "if (0) {", fail = "read-ahead contents or count" }]
