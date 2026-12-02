@@ -28,6 +28,12 @@ const struct gfx_provider *display_provider_for(const GfxBackend *be)
     return be == unsupported.v1 ? &unsupported : NULL;
 }
 
+int display_provider_set_palette(GfxBackend *be, int first, int count, const u8 *rgb)
+{
+    (void)be;
+    return of_fb_palette(first, count, rgb);
+}
+
 static struct of_fb_desc saved;
 static GfxSyncCtx *sync_ctx;
 
