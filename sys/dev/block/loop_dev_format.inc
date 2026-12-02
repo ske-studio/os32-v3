@@ -60,6 +60,69 @@ static int attach_d88(LoopSlot *s, int fd, u32 fsize)
     return 0;
 }
 
+/* LED NFD r0: 163 physical tracks, each with 26 separate 16-byte IDs. */
+#define NFD_TRACKS 163
+#define NFD_SLOTS 26
+#define NFD_TABLE 0x120
+#define NFD_FIXED_SIZE 0x10a10
+typedef u8 NfdRow[NFD_SLOTS][16];
+
+static int nfd_read_row(int fd, unsigned track, NfdRow row)
+{
+    if (vfs_seek(fd, NFD_TABLE + track * sizeof(NfdRow), 0) < 0 ||
+        vfs_read_fd(fd, row, sizeof(NfdRow)) != sizeof(NfdRow))
+        return LOOP_ERR_IO;
+    return 0;
+}
+
+static int attach_nfd(LoopSlot *s, int fd, u32 fsize)
+{
+    u8 hdr[NFD_TABLE];
+    if (fsize < sizeof hdr) return LOOP_ERR_FORMAT;
+    if (vfs_seek(fd, 0, 0) < 0 || vfs_read_fd(fd, hdr, sizeof hdr) != sizeof hdr)
+        return LOOP_ERR_IO;
+    if (!memcmp(hdr, "T98FDDIMAGE.R1", 15)) return LOOP_ERR_UNSUPPORTED;
+    if (memcmp(hdr, "T98FDDIMAGE.R0", 15)) return LOOP_ERR_FORMAT;
+    u32 pos = le_read32(hdr + 0x110);
+    s->heads = hdr[0x115];
+    if (pos < NFD_FIXED_SIZE || pos > fsize || pos > S32_MAX ||
+        (s->heads != 1 && s->heads != 2)) return LOOP_ERR_FORMAT;
+    s->lba_sect_size = 0;
+    for (unsigned t = 0; t < NFD_TRACKS; ++t) {
+        NfdRow row;
+        if (nfd_read_row(fd, t, row)) return LOOP_ERR_IO;
+        u32 start = pos, seen = 0;
+        unsigned count = 0;
+        for (unsigned i = 0; i < NFD_SLOTS; ++i) {
+            const u8 *id = row[i];
+            if (id[0] == 0xff) continue;
+            if (s->heads == 1 && (t & 1)) return LOOP_ERR_FORMAT;
+            unsigned r = id[2], n = id[3];
+            if (!r || r > NFD_SLOTS || (seen & (1u << r)) || n > 3 ||
+                id[4] != 1 || id[5] || id[6] || (id[7] & ~7) ||
+                id[8] || id[9] || id[10] != LOOP_MEDIA_2HD_1232)
+                return LOOP_ERR_UNSUPPORTED;
+            seen |= 1u << r;
+            ++count;
+            unsigned len = 128u << n;
+            if (len > fsize - pos || len > S32_MAX - pos) return LOOP_ERR_FORMAT;
+            if (!t && !id[0] && !id[1] && r == 1) s->lba_sect_size = len;
+            pos += len;
+        }
+        if (seen != (2u << count) - 2) return LOOP_ERR_UNSUPPORTED;
+        s->track_offset[t] = count ? start : 0;
+        if (count) s->cyls = t / 2 + 1;
+        if (!t) s->spt = count;
+    }
+    if (!s->lba_sect_size) return LOOP_ERR_UNSUPPORTED;
+    s->file_size = pos; /* Bytes following the declared sectors are ignored. */
+    s->total_lba = (u32)s->cyls * s->heads * s->spt;
+    s->fmt = LOOP_FMT_NFD;
+    s->writable = 0;
+    s->dev.blk_read = d88_blk_read;
+    return 0;
+}
+
 /* ======================================================================== */
 /*  attach_fdi — FDI イメージのアタッチ処理                                 */
 /* ======================================================================== */

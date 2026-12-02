@@ -28,6 +28,12 @@ int  loop_dev_attach_fd(int fd, int slot, int fmt);
 #define LOOP_FMT_HDI      3
 #define LOOP_FMT_RAW      4
 #define LOOP_FMT_NHD      5
+#define LOOP_FMT_NFD      6
+
+static inline int loop_fmt_has_ids(int fmt)
+{
+    return fmt == LOOP_FMT_D88 || fmt == LOOP_FMT_NFD;
+}
 
 /* メディア種別定数 (DA/UA 上位ニブル) */
 #define LOOP_MEDIA_2HD_1232  0x90

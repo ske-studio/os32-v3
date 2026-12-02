@@ -167,7 +167,7 @@ static void disk_readid(u32 *frame)
         return;
     }
 
-    if (loop_dev_get_format(cur_fdd_slot) == LOOP_FMT_D88) {
+    if (loop_fmt_has_ids(loop_dev_get_format(cur_fdd_slot))) {
         if (loop_dev_track_id_d88(cur_fdd_slot, cur_cyl[cur_fdd_slot], (u8)head,
                                   (u16)cur_id_idx,
                                   &id_c, &id_h, &id_r, &id_n,
@@ -243,7 +243,7 @@ static void bios_fdd_int1b(u32 *frame)
     int d88_io = v86_drives[cur_fdd_slot].read_irq &&
                  (cmd == V86_DISK_READ || cmd == V86_DISK_READ_DIAG ||
                   cmd == V86_DISK_VERIFY || cmd == V86_DISK_READID) &&
-                 loop_dev_get_format(cur_fdd_slot) == LOOP_FMT_D88;
+                 loop_fmt_has_ids(loop_dev_get_format(cur_fdd_slot));
     u32 flags = 0;
     if (d88_io) {
         flags = irq_save();
