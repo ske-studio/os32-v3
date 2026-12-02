@@ -809,6 +809,7 @@ OWN_COMPILE += sys/dev/sound/cs4231/pcm_body.c|pc98
 OWN_COMPILE += sys/dev/sound/cs4231/pcm_cs4231.c|pc98
 OWN_COMPILE += sys/dev/sound/cs4231/pcm_cs4231_math.c|pc98
 OWN_COMPILE += sys/dev/sound/cs4231/pcm_hw.c|pc98
+OWN_COMPILE += sys/dev/sound/soft_opna/soft_opna_chip.c|pc98
 OWN_COMPILE += sys/dev/sound/soft_opna/soft_opna.c|pc98
 OWN_COMPILE += sys/dev/sound/soft_opna/soft_opna_run.c|pc98
 OWN_COMPILE += sys/dev/sound/fm/fm.c|pc98

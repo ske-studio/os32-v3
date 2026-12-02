@@ -117,6 +117,8 @@ unsigned inp(unsigned port)
 
 int platform_irq_reserved(unsigned irq) { return irq != 12 || reserved; }
 static int memory_boot_dma_available(void) { return available; }
+static int soft_registered;
+static void soft_opna_register(void) { ++soft_registered; }
 static int fm_module_load(void) { fm_called = 1; return -1; }
 void kprintf(u8 attr, const char *fmt, ...) {}
 int tick_register(unsigned slot, tick_fn callback) { return 0; }
@@ -154,8 +156,9 @@ static int exercise(int dma, int fm, int value, int wss, int board, int expect)
     family = board;
     bios_route = -1;
     route_sampled = fm_called = pcm_called = accepted = route_reads = 0;
+    soft_registered = 0;
     boot_sound();
-    return fm_called && pcm_called == dma && accepted == expect &&
+    return fm_called && soft_registered == 1 && pcm_called == dma && accepted == expect &&
            (!expect || pcm_module_irq_line() == (fm ? 10u : 12u));
 }
 

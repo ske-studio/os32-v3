@@ -70,7 +70,7 @@ extern int kapi_osri_show(const char *path, u32 duration_ms);
 #include "kapi_profile.h"
 
 #ifdef KAPI_PROFILE
-volatile u32 kapi_hits[353];
+volatile u32 kapi_hits[354];
 #endif
 
 /* 各スロットの cdecl 引数バイト数 (固定分)。int 0x80 ディスパッチャが
@@ -429,6 +429,7 @@ const u16 kapi_argsize[KAPI_FUNC_COUNT] = {
     8,  /* sys_same_file */
     8,  /* install_begin_replace */
     12,  /* v86s_run_batch */
+    4,  /* snd2_chip_run */
 };
 
 /* 各スロットの固定引数のうち早期検査するポインタのビットマスク (bit k = 引数 k)。
@@ -787,6 +788,7 @@ const u16 kapi_argptr[KAPI_FUNC_COUNT] = {
     0x0003,  /* sys_same_file: first,second */
     0x0000,  /* install_begin_replace */
     0x0000,  /* v86s_run_batch */
+    0x0000,  /* snd2_chip_run */
 };
 
 /* ---- 出力ポインタの書き込み可検査 (票 TASK_KAPI_OUTPUT_GUARD) --------
@@ -3576,5 +3578,11 @@ int __cdecl wrap_v86s_run_batch(u32 sid, const void *in, void *batch)
         ring3_fault_kill();
     }
     return v86s_run_batch(sid, in, batch);
+}
+
+int __cdecl wrap_snd2_chip_run(u32 h)
+{
+    KAPI_HIT(353);
+    return snd2_chip_run(h);
 }
 

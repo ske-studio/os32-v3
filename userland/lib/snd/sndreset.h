@@ -39,7 +39,7 @@ static inline int sndreset_hardware(KernelAPI *api)
         if (!rc) {
             if (!(info.flags & SND2_DEV_READY) || (info.flags & SND2_DEV_FAULTED)) continue;
             if (info.kind == SND2_KIND_PCM_OUT) rc = sndreset_pcm(api, info.dev);
-            else if (info.kind == SND2_KIND_FM) rc = sndreset_fm(api, info.dev);
+            else if (info.kind == SND2_KIND_FM && !(info.flags & SND2_DEV_SOFT_CPU)) rc = sndreset_fm(api, info.dev);
             else continue;
             if (!rc) result = 0;
         }

@@ -15,6 +15,7 @@ struct soft_opna {
 };
 
 /* Pass a zero-initialized session. Release it after every open attempt. */
+void soft_opna_register(void);
 int soft_opna_open(struct soft_opna *fm);
 void soft_opna_release(struct soft_opna *fm);
 int soft_opna_render(struct soft_opna *fm, u8 *pcm, u32 room, u32 *samples, u32 *frames);

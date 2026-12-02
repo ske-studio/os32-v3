@@ -357,8 +357,9 @@
 #define KAPI_SLOT_SYS_SAME_FILE 350
 #define KAPI_SLOT_INSTALL_BEGIN_REPLACE 351
 #define KAPI_SLOT_V86S_RUN_BATCH 352
+#define KAPI_SLOT_SND2_CHIP_RUN 353
 
-#define KAPI_SLOT_COUNT 353
+#define KAPI_SLOT_COUNT 354
 #define KAPI_FUNC_CAPACITY 384
 #define KAPI_DATA_FIELDS_OFF 0x608
 #define OS32_KAPI_LAYOUT_STAMP() __asm__(".pushsection .os32_kapi_layout,\"\",@progbits\n\t.p2align 2\n\t.long 0x608\n\t.popsection")

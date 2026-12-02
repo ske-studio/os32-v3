@@ -4000,3 +4000,17 @@ mutations = [
  { id = "omit_pack_distribution", config = "pc98", when = "after_build", replace = "userland/deploy.yaml", old = "guest: /sys/share/mucom88/rhythm.pak", new = "guest: /sys/share/mucom88/other.pak", fail = "rhythm pack distribution" },
  { id = "ignore_pack_tail", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/rhythm.rs", old = "if end != bytes.len() as u64", new = "if end > bytes.len() as u64", fail = "validation_is_atomic" },
  { id = "mute_pack_key", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/rhythm.rs", old = "s.rhythm_key |= data & 63", new = "s.rhythm_key |= data & 31", fail = "silent voice" }]
+
+[[check]]
+id = "soft_opna_chip"
+spec = { path = "docs/KAPI_SPEC.md", section = "ソフト OPNA の実行" }
+subsystem = "sound"
+level = "L1"
+sources = ["sys/dev/sound/soft_opna", "sys/hal/sound/snd2_chip.c", "sys/hal/sound/snd2_int.h", "tests/support/fixtures/fm_probe/soft_chip.c", "sys/include/soft_opna_contract.h"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "仮想 OPNA の列挙、パック能力、BUSY 後の再取得、0x108 転送、書込みの縁の先行返却、通常終了と中止を確かめる"
+limits = "装置の供給・音源と PCM は代役。発音はゲストで確認"
+gates = ["push", "main"]
+mutations = [{ id = "drop_write_edge", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna_chip.c", old = "pending |= soft_opna_write", new = "(void)soft_opna_write", fail = "virtual OPNA chip contract" }]

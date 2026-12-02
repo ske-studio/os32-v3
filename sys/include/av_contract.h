@@ -50,6 +50,7 @@ int snd2_chip_caps(u32 dev, SND2_ChipCaps *o, u32 size);
 int snd2_chip_open(u32 dev, u32 *h);
 int snd2_chip_write(u32 h, const SND2_RegW *w, u32 n);
 int snd2_chip_read(u32 h, u32 bank, u32 what, u32 reg);
+int snd2_chip_run(u32 h);
 int snd2_chip_reset(u32 h);
 int snd2_chip_close(u32 h);
 

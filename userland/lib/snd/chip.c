@@ -40,6 +40,7 @@ static int hardware(Chip *slot, const SNDL_ChipReq *r, int fall)
         SND2_DevInfo info;
         SND2_ChipCaps c;
         if (sound_api->snd2_dev_info(i, &info) || info.kind != SND2_KIND_FM ||
+            (info.flags & SND2_DEV_SOFT_CPU) ||
             sound_api->snd2_chip_caps(info.dev, &c, sizeof c)) continue;
         if (!c.adpcm_bytes) c.flags &= ~SND2_CHF_ADPCM;
         u32 lost = 0, channels = 0;

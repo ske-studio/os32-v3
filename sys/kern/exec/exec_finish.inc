@@ -151,6 +151,7 @@ static void exec_reclaim_resources(int id)
      * も FONT の FD を閉じるが lease 表は知らないので、表の枠を先に返す
      * (shell の lease は kind が違い、protect なのでどちらにも掛からない)。 */
     exec_font_lease_close_owned(id);
+    snd2_chip_reclaim(id); /* A virtual chip owns a PCM stream and can be loading a file. */
     vfs_close_owned(id);
     /* (4) パイプバッファ自動解放 */
     pipe_free_owned(id);
@@ -158,7 +159,6 @@ static void exec_reclaim_resources(int id)
     shm_free_owned(id);
     /* (6b) Stop playback and release the exiting owner's chip handles. */
     snd2_reclaim(id);
-    snd2_chip_reclaim(id);
     in2_reclaim(id); /* (6c) Before focus moves to the parent. */
 }
 

@@ -41,6 +41,7 @@ PROVIDER_GROUPS = {
         'snd2_chip_write',
         'snd2_chip_read',
         'snd2_chip_reset',
+        'snd2_chip_run',
         'snd2_chip_close',
         'fm_note_on',
         'fm_note_off',
