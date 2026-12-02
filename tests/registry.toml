@@ -4000,15 +4000,17 @@ id = "v86_mouse_ports"
 spec = { path = "docs/design/kernel/v86/README.md", section = "バスマウスのポートと部品 ABI" }
 subsystem = "input"
 level = "L2"
-sources = ["sys/arch/x86/kernel/tss.c", "sys/platform/pc98/legacy/v86_io.c", "tests/support/fm_control.py", "tests/support/fixtures/fm_control/mouse_ports.c", "tests/support/fixtures/fm_control/check.h", "tools/ops/kernel_includes.py"]
+sources = ["sys/arch/x86/kernel/tss.c", "sys/platform/pc98/legacy/v86_io.c", "tests/support/fm_control.py", "tests/support/fixtures/fm_control/mouse_ports.c", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/fm_probe/io.h", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "TSS の対象 5 ポート・隣接ポートと回収後の許可を照合"
+expect = "TSS の対象 5 ポート・隣接ポートと回収後の許可、ワード IN/OUT の実ポートへの中継を照合"
 limits = "入力は直接供給。実機操作は別段"
 gates = ["push", "main"]
 mutations = [
  { id = "interval", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_io.c", old = "{ MOUSE_INTERVAL, MOUSE_INTERVAL, 1 },", new = "/* missing */", fail = "guest mouse port" },
+ { id = "word_drop", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_io.c", old = "outp(port, (u8)value);", new = "/* drop word */", fail = "word mouse output" },
+ { id = "word_high", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_io.c", old = "outp(port, (u8)value);", new = "outp(port, (u8)value); outp(port + 1, value >> 8);", fail = "word mouse output" },
 ]
 
 [[check]]
