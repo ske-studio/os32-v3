@@ -19,6 +19,7 @@
 #include "vfs.h"
 #include "kprintf.h"
 #include "le_internal.h"
+#include "kstring.h"
 
 #define LOOP_FDD_SPT_MAX 64
 #define LOOP_HEADER_BYTES_MAX 65536
@@ -138,6 +139,7 @@ static int detect_format(const char *path)
         str_ends_with(path, ".d77") ||
         str_ends_with(path, ".88d"))
         return LOOP_FMT_D88;
+    if (str_ends_with(path, ".nfd")) return LOOP_FMT_NFD;
     if (str_ends_with(path, ".fdi"))
         return LOOP_FMT_FDI;
     if (str_ends_with(path, ".hdi"))
@@ -219,6 +221,10 @@ int loop_dev_attach_fd(int fd, int slot, int fmt)
 
     /* フォーマット別アタッチ処理 */
     switch (fmt) {
+    case LOOP_FMT_NFD:
+        ret = attach_nfd(s, fd, fsize);
+        fmt_name = "NFD";
+        break;
     case LOOP_FMT_D88:
         ret = attach_d88(s, fd, fsize);
         fmt_name = "D88";
@@ -293,7 +299,7 @@ int loop_dev_attach(const char *vfs_path, int slot)
      * フォールバックして読み取り専用フラグを立てる。
      * (vfs_fd.c は O_RDONLY fd への write を拒否する — 「成功と答えて
      *  書いていない」状態を作らないため、可否はここで確定させる) */
-    fd = vfs_open(vfs_path, O_RDWR);
+    fd = fmt == LOOP_FMT_NFD ? -1 : vfs_open(vfs_path, O_RDWR);
     if (fd >= 0) {
         s->writable = 1;
     } else {
@@ -373,7 +379,7 @@ int loop_dev_read_lba(int slot, u32 lba, u32 count, void *buf)
 
     s = lba_slot_ok(slot, lba, count);
     if (!s) return -1;
-    if (s->fmt == LOOP_FMT_D88) return LOOP_ERR_UNSUPPORTED;
+    if (loop_fmt_has_ids(s->fmt)) return LOOP_ERR_UNSUPPORTED;
 
     offset = s->data_offset + lba * (u32)s->lba_sect_size;
     total_bytes = count * (u32)s->lba_sect_size;
@@ -485,6 +491,8 @@ int loop_dev_get_media(int slot)
 
     if (s->fmt == LOOP_FMT_HDI || s->fmt == LOOP_FMT_NHD)
         return LOOP_MEDIA_HDD;
+
+    if (s->fmt == LOOP_FMT_NFD) return LOOP_MEDIA_2HD_1232;
 
     /* FDD: セクタサイズで判定 */
     if (s->lba_sect_size == LOOP_BIOS_HD_BPS)

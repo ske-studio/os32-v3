@@ -40,7 +40,7 @@ static int d88_read_sector(u32 phys_cyl, u32 head,
     if (to_read > buflen) {
         to_read = buflen;
     }
-    vfs_seek(fd, (int)off, 0);
+    if (vfs_seek(fd, (int)off, 0) < 0) return -1;
     if (vfs_read_fd(fd, buf, to_read) < (int)to_read) {
         return -1;
     }
@@ -75,12 +75,13 @@ static int d88_read_run(D88ReadRun *run, u32 cyl, u32 head, u32 id_c,
     u32 pos = run->index.offset[r];
     if (!pos || run->index.length[r] != len) return -1;
     if (pos < run->start || pos + len > run->end) {
+        u32 gap = loop_dev_get_format(cur_fdd_slot) == LOOP_FMT_NFD ? 0 : D88_SECT_HDR_SIZE;
         u32 size = len;
         for (u32 next = r + 1; next <= run->index.spt && count > len; ++next) {
-            if (size + D88_SECT_HDR_SIZE + len > sizeof run->bytes ||
-                run->index.offset[next] != pos + size + D88_SECT_HDR_SIZE ||
+            if (size + gap + len > sizeof run->bytes ||
+                run->index.offset[next] != pos + size + gap ||
                 run->index.length[next] != len) break;
-            size += D88_SECT_HDR_SIZE + len;
+            size += gap + len;
             count -= len;
         }
         int fd = loop_dev_get_fd(cur_fdd_slot);
@@ -119,7 +120,8 @@ static void disk_read_common(u32 *frame, int transfer)
     u32 al    = frame[V86F_EAX] & U8_MAX;            /* DA/UA */
     u32 phys_cyl;
     u32 phys_head = V86_FDC_HEAD(head, al);
-    int is_d88 = (loop_dev_get_format(cur_fdd_slot) == LOOP_FMT_D88);
+    int fmt = loop_dev_get_format(cur_fdd_slot);
+    int is_d88 = loop_fmt_has_ids(fmt);
     /* PC-98 のセクタ長は最大 1024 バイト (N=3)。 */
     static u8 secbuf[V86_SECTOR_BUFFER_BYTES];
 
@@ -174,6 +176,11 @@ static void disk_read_common(u32 *frame, int transfer)
      * ただし loop_dev はセクタの実長ぶんを書き込むので、ゲストのバッファへ
      * 直接読ませるとサイズが食い違ったときに溢れる。いったんカーネル側の
      * バウンスバッファへ受けてから、ゲストが要求した長さだけ渡す。 */
+    if (fmt == LOOP_FMT_NFD && n > 3) {
+        bios_set_ah(frame, V86_DISK_ST_RANGE);
+        bios_set_cf(frame, 1);
+        return;
+    }
     seclen = (unsigned long)BIOS_SECTOR_BASE_BYTES << (n & BIOS_SECTOR_N_MASK);
     static D88ReadRun run;
     int multi = is_d88 && count > seclen;
