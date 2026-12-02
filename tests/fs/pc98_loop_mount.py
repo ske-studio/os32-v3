@@ -62,6 +62,7 @@ def probe(flags):
                        40: "registered backing lookup", 33: "CD error mapping", 34: "ISO transfer bounds", 35: "CD replacement",
                        36: "initial PVD retry", 37: "FD media identity",
                        38: "pending PVD refresh", 39: "bounded media retry",
+                       41: "PVD volume bounds",
                        22: "foreground session attach", 23: "foreground pinned unmount",
                        24: "stale loop I/O", 25: "foreground session reuse",
                        29: "live backing sync error", 30: "stale backing recovery",

@@ -109,8 +109,14 @@ int probe_iso_media(void)
     transfers = 0;
     if (iso_read_device(dev, 7, 2, sector) != VFS_ERR_IO || transfers) return 34;
     dev->sect_size = ISO_SECTOR_SIZE;
-    dev->capacity_unverified = 1;
     error = 0;
+
+    /* The PVD and root directory fit; only the declared volume is too large. */
+    dev->total_sects = volume - 1;
+    pvds = 0;
+    if (vfs_mount("/disc", "cd0", "iso9660") != VFS_ERR_IO || pvds != 1) return 41;
+    dev->total_sects = volume;
+    dev->capacity_unverified = 1;
     if (vfs_mount("/disc", "cd0", "iso9660") || vfs_umount_checked("/disc")) return 35;
     volume = 64;
     for (int cache_only = 1; cache_only >= 0; cache_only--) {

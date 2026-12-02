@@ -2963,7 +2963,7 @@ sources = ["sys/hal/block/dev.c", "sys/hal/block/dev.h", "sys/platform/pc98/boot
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "ext2 上の像を lo0〜lo3 に装着して format・mount・書込み・umount・再 mount・読戻しが通り、HD と各 loop の mount 数・使用中の拒否・ISO との共存・低ヒープ時の元データ保持・HD 正常系の全要求を照合する。前景 SFS の終了で /host が外れ、再開後も旧 loop の I/O は失敗する。失効後の sync 失敗は通知して umount・detach・別の像の再装着が通り、有効な FD の sync 失敗は umount を断る。FAT の大小文字別名の二重装着は BUSY"
+expect = "ext2 上の像を lo0〜lo3 に装着して format・mount・書込み・umount・再 mount・読戻しが通り、HD と各 loop の mount 数・使用中の拒否・ISO との共存・低ヒープ時の元データ保持・HD 正常系の全要求を照合する。前景 SFS の終了で /host が外れ、再開後も旧 loop の I/O は失敗する。失効後の sync 失敗は通知して umount・detach・別の像の再装着が通り、有効な FD の sync 失敗は umount を断る。FAT の大小文字別名の二重装着は BUSY。PVD を読めても宣言された volume が信用できる媒体容量を超える場合は mount を断る"
 limits = "媒体・時計・SFS の通信相手は模型。製品シェルの入口をホストで呼び、ゲスト起動と打鍵は NP21/W の受入で確認する"
 gates = ["push", "main"]
 mutations = [
@@ -2973,6 +2973,7 @@ mutations = [
     { id = "lookup_first_row", config = "pc98", when = "after_build", replace = "sys/fs/vfs.c", old = "dev_find(mounts[i].dev_name)", new = "dev_find(mounts[0].dev_name)", fail = "stale backing recovery" },
     { id = "raw_cd_conversion", config = "pc98", when = "after_build", replace = "sys/dev/ata/cd_body.c", old = "return atapi_read_sectors((u32)lba, (u32)count, buf);", new = "int rc = atapi_read_sectors((u32)lba, (u32)count, buf); return rc ? VFS_ERR_IO : 0;", fail = "CD error mapping" },
     { id = "pvd_raw_error", config = "pc98", when = "after_build", replace = "sys/fs/isofs/iso9660_media.c", old = "iso_read_device(dev, ISO_PVD_LBA, 1, pvd)", new = "dev_blk_read_lba(dev, ISO_PVD_LBA, 1, pvd)", fail = "CD error mapping" },
+    { id = "pvd_volume_bounds", config = "pc98", when = "after_build", replace = "sys/fs/isofs/iso9660_media.c", old = "        (!dev->capacity_unverified &&\n         volume > dev->total_sects / (ISO_SECTOR_SIZE / dev->sect_size)) ||\n", new = "        0 ||\n", fail = "PVD volume bounds" },
     { id = "fd_generation_role", config = "pc98", when = "after_build", replace = "sys/fs/isofs/iso9660_media.c", old = "dev->cache_generation_only ? 0 : gen", new = "dev->cache_generation_only ? gen : 0", fail = "FD media identity" },
     { id = "extra_path_retry", config = "pc98", when = "after_build", replace = "sys/fs/isofs/iso9660.c", old = "attempt < ISO_IO_ATTEMPTS; attempt++) {\n        int ret = iso_check_media", new = "attempt <= ISO_IO_ATTEMPTS; attempt++) {\n        int ret = iso_check_media", fail = "bounded media retry" },
     { id = "extra_extent_retry", config = "pc98", when = "after_build", replace = "sys/fs/isofs/iso9660.c", old = "attempt < ISO_IO_ATTEMPTS; attempt++) {\n        u32 file_lba", new = "attempt <= ISO_IO_ATTEMPTS; attempt++) {\n        u32 file_lba", fail = "bounded media retry" },
