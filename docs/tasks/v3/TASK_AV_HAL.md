@@ -1,9 +1,10 @@
 # サウンド・入力の HAL (DirectSound・XInput 相当の土台)
 
-> 状態: **実装中 (2026-11-25)** — HAL v2 の A0 は main。AV0・R0a・R0b・F1・R0c は KAPI v90 として main に入った。詳細は [AV0_V90_ADDENDUM](../../decisions/sound/AV0_V90_ADDENDUM.md)。IS は main。受入の第 1 段は実機で欠音 0、NP21/W は lead 4 で測定する。
+> 状態: **実装中 (2026-12-02)** — A0・AV0・R0a/b/c・F1 と IS は main。合成時計は KAPI v95、ソフト OPNA の装置化の段1〜3と snd2_chip_run は KAPI v97 として main。ソフト OPNA は lead 7、合成・出力は 22.05 kHz (U53)。残りは段4のユーザーランド合成の整理、段5の PowerMac 対応、IS/IRQ12 の実機受入記録の照合。IS の NP21/W 測定条件は §0 の決定を参照。
 
 ## 0. ユーザー決定 (原文)
 - IS 受入 (2026-11-25):「実機で測ってから決める (推奨)」。選択肢の説明「実機で 0 なら NP21/W の DMA の粗さによるものとして、NP21/W の受入は lead を 1 増やす等で扱う」。
+- 照合結果: 11-25 の決定に基づく Ra266 の通常再生は lead 3・60 秒で欠音報告なし、underrun 0。NP21/W は lead 3 の間欠欠音を記録済み。lead 4 で生 PCM とゲスト計数を照合し、冷起動は SND-WAVE-COLDSTART で追う。記録: `~/os32-tmp/run/snd-accept3/RA266.md`、`~/os32-tmp/run/snd-gap/OBS.md`。
 - QEMU の PCM の試験の装置 (2026-11-24、PowerPC の PM 経由で起こし本線で原文を確かめた):「ES1370」(PCI)、設計は [ES1370_DESIGN](../../decisions/sound/ES1370_DESIGN.md)。設計まで — 実装の段は起こさない (原文「実装はしないでね」)。
 - 承認 (2026-11-14):「推奨: 16 枠に広げ、上限は定数 1 か所 (IN2_MAX_DEV) で持つ」→「OK」。
 決定の全文の原文は確定設計の冒頭が参照する記録 (~/os32-tmp/run/hal-av/DECISIONS.md) にある。主なもの:
@@ -19,3 +20,11 @@
 - カーネル: 装置の一覧と能力の表・PCM 1 本・位置・DSP の口・FM/PSG チップの口 (追記 2)・前景・入力 (raw 128・独占・パッド 4 台・1ms)。ミキサ無し。
 - HAL ライブラリ libos32snd (userland/lib/snd、旧 libos32snd を置き換え): ミキサ (カーネルの流れの唯一の書き手)・voice・ソフトの FM 合成器・MIDI・本物/ソフトの選び方 (SOFT・FALLDOWN・FAIL)。
 - 段: HAL v2 A0・[KAPI v89 の容量拡張](../../decisions/KAPI_CAPACITY_V89_DESIGN.md) → AV0 (宣言と MML の廃止) → 入力の段 → 1kHz tick 段 B → 音の段 (S・C) → 合成器の照らし直し → L・V → USB 段 1 の後に P。約 8,600 行。
+
+## 2. 音の段の状態
+| 段 | 状態 |
+|---|---|
+| IS・K1・E1・C2/C3 | PCM 補充、v1 shim、音源の列挙・回収は main (`248ba9a42`・`e821bda12`)。IRQ12 の S2/S3 は `be91d5ed0`・`c6a9d17ec`。IS の実機通常再生は合格。初段 S4 の NP21/W は req84 で合格。Ra266 の製品 IRQ12 S4／IF=0 は未測定。実 86+WSS／実 118 の物理ボードは無いので、NP21/W で 86 と 118 を両方オンにして動いた物を正とする (ユーザー 2026-12-02「物理デバイスがないのでNP21Wで86と118をオンにして動作したものを正とする」)。受入は pc98emu で両方オンの構成の PCM・FM・V86 の FM を確かめて閉じる。記録: `~/os32-tmp/run/int1127v-boot-pc98/req84-report.txt`。 |
+| 合成時計 | MUCOM・V86 の SOFT 経路は main (`c36d99df7`・`fdf30fc5d`・`b1fd2381f`、KAPI v95)。旧 V/L/Q の各段との対応は未確認。 |
+| U53 段 1〜3 | ソフト OPNA の装置化、リズム、HAL の chip 登録と MUCOM の接続は main (`9664bb464`・`ea283704e`・`7596cf4ba`、KAPI v97)。合成・出力 22.05 kHz と lead 7 の試聴記録は [決定一覧](../restructure/DECISIONS.md) U53。転送一括化 `92aa68a98` の受入は未確認。 |
+| U53 段 4・5 | 段 4 はユーザーランドに残る合成の整理、段 5 は PowerMac の装置経路。どちらも着手枝は未確認。 |
