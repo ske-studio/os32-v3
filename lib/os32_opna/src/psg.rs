@@ -125,22 +125,25 @@ impl Psg {
         });
         let use_env = envelope.contains(&true);
         let frames = (stereo.len() / 2) as u32;
+        let ticks = frames << OVERSAMPLING;
+        // Noise that no sounding voice mixes in only advances its phase.
+        let tones_only = !use_env
+            && (0..3).all(|ch| enabled & (8 << ch) == 0 || self.output_level[ch] == 0);
+        if tones_only && enabled & 0x38 != 0 {
+            self.noise_count = self
+                .noise_count
+                .wrapping_add(self.noise_period.wrapping_mul(ticks));
+        }
         // Games leave the mixer enabled through rests. Only the phases
         // need to advance until the next volume register write.
         if !use_env && self.output_level == [0; 3] {
-            let ticks = frames << OVERSAMPLING;
             for (phase, step) in self.tone_count.iter_mut().zip(self.tone_period) {
                 *phase = phase.wrapping_add(step.wrapping_mul(ticks));
-            }
-            if enabled & 0x38 != 0 {
-                self.noise_count = self
-                    .noise_count
-                    .wrapping_add(self.noise_period.wrapping_mul(ticks));
             }
             self.advance_idle_envelope(frames);
             return;
         }
-        if !use_env && enabled & 0x38 == 0 {
+        if tones_only {
             // Four substeps of a square wave. Each high contributes +level
             // and each low -level. Even silent oscillators retain their phase.
             let levels: [i32; 3] = core::array::from_fn(|ch| {
