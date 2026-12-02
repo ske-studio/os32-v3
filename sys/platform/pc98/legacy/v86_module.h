@@ -7,7 +7,7 @@
 #include "v86_io.h"
 #include "v86_pic.h"
 #include "v86_kbd.h"
-#define V86_MODULE_OPS_VERSION 2u
+#define V86_MODULE_OPS_VERSION 4u
 typedef struct {
     int (*v86_bios_attach_disk)(const char *path);
     int (*v86_bios_attach_second)(const char *path);

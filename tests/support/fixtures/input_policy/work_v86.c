@@ -5,6 +5,7 @@
 /* The guest entry is the hardware edge. The production session publishes
  * active and performs its normal longjmp unwind around this callback. */
 struct v86_session_state v86_session;
+void mouse_guest_begin(void) {}
 static int failure;
 void v86_longjmp_out(void);
 extern unsigned work_pending(void);

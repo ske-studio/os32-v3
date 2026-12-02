@@ -47,6 +47,9 @@ void mouse_cursor_hide(void);
 /* バスマウス: IRQ13割り込みハンドラ (isr_stub.asmから呼ばれる) */
 void mouse_irq_handler(void);
 
+/* 8255 ポート C の装置割り込み禁止ビット */
+#define BUS_MOUSE_INT_OFF 0x10
+
 /* バスマウス: 初期化 */
 int  bus_mouse_init(void);
 
@@ -61,6 +64,9 @@ int  seamless_mouse_poll(i16 *x, i16 *y);
 u8   mouse_read_buttons(void);
 
 /* Bus IRQ adapter. */
+void bus_mouse_configure(u8 intr);
+void mouse_guest_begin(void);
+void mouse_guest_end(void);
 void mouse_hal_seamless_init(void);
 void mouse_hal_seamless_poll(void);
 void mouse_hal_init(void);

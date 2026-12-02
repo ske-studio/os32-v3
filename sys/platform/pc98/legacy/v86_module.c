@@ -173,6 +173,7 @@ static int v86_start(struct module_record *r, u32 entry, u32 *exports)
 {
     (void)exports;
     int (*init)(V86ModuleApi *) = (int (*)(V86ModuleApi *))(uptr)entry;
+    kmemset(&candidate, 0, sizeof(candidate));
     int rc = init(&candidate);
     u32 entries[V86_MODULE_API_SLOTS];
     STATIC_ASSERT(sizeof(candidate) == sizeof(entries), v86_facade_size);

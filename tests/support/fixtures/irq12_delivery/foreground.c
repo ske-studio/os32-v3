@@ -16,10 +16,14 @@ static void *model_p2v(u32 address)
 #include "check.h"
 
 __attribute__((section(".guest"), aligned(16)))
-static const u8 guest_outs[16] = {0x6e};
+static const u8 guest_outs[16] = {0x6e, 0xf4};
 struct kdebug kdebug;
 struct ledger_surface ledger_surfaces[LEDGER_MAX_SURFACES];
 volatile u32 kctx_irq_depth, kctx_exc_depth, tick_count;
+static unsigned mouse_restores, mouse_begins;
+static int expected_exit;
+void mouse_guest_begin(void) { ++mouse_begins; }
+void mouse_guest_end(void) { ++mouse_restores; }
 static unsigned resets, detaches, releases;
 int v86_gp_handler(u32 *frame);
 
@@ -72,8 +76,26 @@ void v86_io_out(u16 port, int size, u32 value) {}
 int v86_bios_is_hle(u32 vector) { return 0; }
 void v86_bios_dispatch(u32 *frame, u32 vector) {}
 
-static void check_restore(int suspend_first)
+int exec_setjmp(k_jmpbuf env) { return 0; }
+void irq_enable(unsigned irq) {}
+void v86_enter(const struct v86_context *ctx)
 {
+    if (expected_exit == V86_EXIT_HOTKEY) {
+        v86_request_exit();
+    } else if (expected_exit == V86_EXIT_TIMEOUT) {
+        check(v86_tick_and_check_timeout(), "guest timeout");
+    } else {
+        u32 frame[V86F_SS + 1] = {0};
+        frame[V86F_CS] = (u32)guest_outs >> 4;
+        frame[V86F_EIP] = 1;
+        check(v86_gp_handler(frame), "guest halt");
+    }
+}
+
+static void check_restore(int suspend_first, int reason)
+{
+    mouse_restores = mouse_begins = 0;
+    expected_exit = reason;
     resets = detaches = releases = flushes = 0;
     v86_session = (struct v86_session_state){0};
     u32 frame[V86F_SS + 1] = {0};
@@ -125,17 +147,34 @@ static void check_restore(int suspend_first)
           kernel_tss.iomap_base == __builtin_offsetof(struct tss_entry, iomap), "resume DOS state");
     for (u16 port = 0x188; port <= 0x18f; port++)
         check(!tss_iomap_is_allowed(port), "guest FM port trap");
-    v86_session.active = 1;
-    ++kctx_exc_depth;
-    check(v86_gp_handler(frame) && v86_get_exit_reason() == V86_EXIT_UNKNOWN_OP &&
-          !frame[V86F_EIP], "unsupported instruction");
-    if (suspend_first) v86_mem_suspend();
+    v86_session.soft_stop = 0;
+    if (reason == V86_EXIT_UNKNOWN_OP) {
+        v86_session.active = 1;
+        v86_session.mouse_started = 1;
+        ++kctx_exc_depth;
+        check(v86_gp_handler(frame) && v86_get_exit_reason() == reason &&
+              !frame[V86F_EIP], "unsupported instruction");
+        if (suspend_first) v86_mem_suspend();
+        v86_session_end();
+        check(mouse_restores == 1, "restore mouse on fault");
+        check(!v86_session.mouse_started && v86_session.release_pending && !v86_session.open &&
+              !v86_session.active && resets == 1 && !releases && !detaches, "defer release");
+        --kctx_exc_depth;
+    } else {
+        check(v86_run_limit(0, 1) == reason && mouse_begins == 1, "guest exit reason");
+        check(v86_session.mouse_started && !mouse_restores, "mouse held until teardown");
+        v86_pic_reset();
+        for (int i = 0; i < 100; i++) v86_reflect_irq(keyboard_frame, 0);
+        check(!(v86_pic_state(1) & (32u << 8)), "no synthetic mouse IRQ");
+        v86_reflect_irq(keyboard_frame, 13);
+        v86_pic_set_imr(0, 0);
+        v86_pic_set_imr(1, 0);
+        check(v86_pic_candidate(&vector) == 13, "physical IRQ forwarded");
+        v86_mem_teardown();
+    }
     v86_session_end();
-    check(v86_session.release_pending && !v86_session.open && !v86_session.active &&
-          resets == 1 && !releases && !detaches, "defer release");
-    --kctx_exc_depth;
     v86_session_end();
-    v86_session_end();
+    check(!v86_session.mouse_started && mouse_restores == 1, "restore mouse once");
     check(!v86_session.release_pending && resets == 1 && releases == 1 && detaches == 1,
           "foreground release once");
     check(!legacy_active() && !v86_session.soft_stop && !slice_mem, "session input release");
@@ -153,7 +192,10 @@ static void check_restore(int suspend_first)
 
 void _start(void)
 {
-    check_restore(0);
-    check_restore(1);
+    check_restore(0, V86_EXIT_HLT);
+    check_restore(0, V86_EXIT_HOTKEY);
+    check_restore(0, V86_EXIT_TIMEOUT);
+    check_restore(0, V86_EXIT_UNKNOWN_OP);
+    check_restore(1, V86_EXIT_UNKNOWN_OP);
     passed();
 }

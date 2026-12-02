@@ -10,6 +10,7 @@
 /* ======================================================================== */
 
 #include "mouse.h"
+#include "../legacy/v86_mem.h"
 #include "pc98.h"
 #include "io.h"
 
@@ -24,14 +25,6 @@
 /* bit5: SHL   — 0=下位4bit, 1=上位4bit                                     */
 /* bit4: -INT  — 0=割り込み許可, 1=割り込み禁止                             */
 #define PORTC_HC    0x80
-#define PORTC_SXY   0x40
-#define PORTC_SHL   0x20
-#define PORTC_INT   0x10   /* 1=割り込み禁止 */
-
-/* ====================================================================== */
-/*  内部状態 (volatile — IRQハンドラから更新)                               */
-/* ====================================================================== */
-static volatile u8  bus_btn_raw;    /* 最新のボタン生データ */
 
 /* ====================================================================== */
 /*  mouse_read_buttons — ポートAからボタン状態を読取                        */
@@ -53,72 +46,54 @@ u8 mouse_read_buttons(void)
 }
 
 /* ====================================================================== */
-/*  mouse_irq_handler — IRQ13 割り込みハンドラ                              */
+/*  bus_mouse_read — カウンタをラッチして相対の移動量とボタンを読む        */
 /*                                                                          */
-/*  isr_stub.asm の irq_stub_13 から呼ばれる。                              */
-/*  カウンタをラッチし、4nibble読取で8bit符号付き差分を取得。               */
+/*  HC を 0→1 にしてラッチ＆クリアし、4nibble で 8bit 符号付きの差分を得る  */
+/*  IRQ13 は許可のまま、ボタンの生値を返す。                              */
 /* ====================================================================== */
-void mouse_irq_handler(void)
+static u8 bus_mouse_read(i8 *dx, i8 *dy)
 {
-    u8 data;
-    u8 xl, xh, yl, yh;
-    i8 dx, dy;
+    u8 nibble[4];
+    u8 raw = 0;
 
-    /* HC=0->1: カウンタをラッチ＆クリア、割り込み許可維持 */
-    outp(MOUSE_CTRL, PORTC_HC);
-
-    /* X軸 下位4bit (SXY=0, SHL=0) */
-    outp(MOUSE_CTRL, PORTC_HC | 0x00);
-    data = (u8)inp(MOUSE_DATA);
-    xl = data & MOUSE_COUNTER_NIBBLE_MASK;
-    /* ボタンも同時に読取 */
-    bus_btn_raw = data & (MOUSE_LEFT | MOUSE_MIDDLE | MOUSE_RIGHT);
-
-    /* X軸 上位4bit (SXY=0, SHL=1) */
-    outp(MOUSE_CTRL, PORTC_HC | PORTC_SHL);
-    data = (u8)inp(MOUSE_DATA);
-    xh = data & MOUSE_COUNTER_NIBBLE_MASK;
-
-    /* Y軸 下位4bit (SXY=1, SHL=0) */
-    outp(MOUSE_CTRL, PORTC_HC | PORTC_SXY);
-    data = (u8)inp(MOUSE_DATA);
-    yl = data & MOUSE_COUNTER_NIBBLE_MASK;
-
-    /* Y軸 上位4bit (SXY=1, SHL=1) */
-    outp(MOUSE_CTRL, PORTC_HC | PORTC_SXY | PORTC_SHL);
-    data = (u8)inp(MOUSE_DATA);
-    yh = data & MOUSE_COUNTER_NIBBLE_MASK;
-
-    /* 8bit符号付き差分に合成 */
-    dx = (i8)((xh << MOUSE_COUNTER_NIBBLE_SHIFT) | xl);
-    dy = (i8)((yh << MOUSE_COUNTER_NIBBLE_SHIFT) | yl);
-
-    /* 共通状態へ一度だけ採取 */
-    mouse_hal_capture(dx, dy, bus_btn_raw);
+    outp(MOUSE_CTRL, 0);
+    for (unsigned i = 0; i < 4; i++) {
+        /* SXY:SHL = X 下位、X 上位、Y 下位、Y 上位の順 */
+        outp(MOUSE_CTRL, PORTC_HC | (i << 5));
+        raw = (u8)inp(MOUSE_DATA);
+        nibble[i] = raw & MOUSE_COUNTER_NIBBLE_MASK;
+    }
+    *dx = (i8)((nibble[1] << MOUSE_COUNTER_NIBBLE_SHIFT) | nibble[0]);
+    *dy = (i8)((nibble[3] << MOUSE_COUNTER_NIBBLE_SHIFT) | nibble[2]);
+    return raw & (MOUSE_LEFT | MOUSE_MIDDLE | MOUSE_RIGHT);
 }
 
 /* ====================================================================== */
-/*  bus_mouse_init — バスマウス初期化                                       */
+/*  mouse_irq_handler — IRQ13 割り込みハンドラ                              */
 /*                                                                          */
-/*  8255をモード0入力に設定し、IRQ13を有効化する。                          */
+/*  isr_stub.asm の irq_stub_13 から呼ばれる。共通状態へ一度だけ採取。      */
 /* ====================================================================== */
+void mouse_irq_handler(void)
+{
+    if (v86_session.mouse_started) return;
+    i8 dx, dy;
+    u8 raw = bus_mouse_read(&dx, &dy);
+    mouse_hal_capture(dx, dy, raw);
+}
+
+/* ====================================================================== */
+/*  起動時と V86 回収時に、OS32 のモード・周期・割り込み設定を適用する。  */
+/* ====================================================================== */
+void bus_mouse_configure(u8 intr)
+{
+    outp(MOUSE_MODE, MOUSE_8255_MODE_INPUT);
+    outp(MOUSE_INTERVAL, 0);
+    outp(MOUSE_CTRL, intr);
+}
+
 int bus_mouse_init(void)
 {
-    /* 初期ボタンは解放 */
-    bus_btn_raw = (MOUSE_LEFT | MOUSE_MIDDLE | MOUSE_RIGHT); /* 全ボタン解放 (負論理) */
-
     mouse_hal_init();
-
-    /* 8255 モード設定: モード0, PortA入力, PortB入力, PortCH出力, PortCL入力 */
-    outp(MOUSE_MODE, MOUSE_8255_MODE_INPUT);
-
-    /* 割り込み周期: 120Hz (T1:T0 = 00) — UNDOCUMENTED: リセット時初期値 */
-    outp(MOUSE_INTERVAL, 0x00);
-
-    /* 割り込み許可 (PortC bit4 = 0) */
-    outp(MOUSE_CTRL, 0x00);  /* HC=0, SXY=0, SHL=0, INT=0(許可) */
-
-    /* IRQ13のPIC有効化は呼び出し元 (mouse.c) で行う */
-
+    bus_mouse_configure(0);
     return 1;
 }

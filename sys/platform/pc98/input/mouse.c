@@ -8,6 +8,8 @@
 /* PC-98 acquisition and text-cell geometry. */
 #include "irq_line.h"
 #include "mouse.h"
+#include "legacy_guest.h"
+#include "../legacy/v86_mem.h"
 #include "mouse_pointer_contract.h"
 #include "../../../hal/input/in2_int.h"
 #include "kcg_contract.h"
@@ -28,6 +30,7 @@ void mouse_init(void)
     /* NP21/W検出 → シームレスモード試行 */
     if (np2_detect()) {
         if (seamless_mouse_init()) {
+            bus_mouse_configure(BUS_MOUSE_INT_OFF);
             mouse_hal_seamless_init();
             mouse_ext_mode(1);
             mouse_mode_current = MOUSE_MODE_SEAMLESS;
@@ -48,10 +51,27 @@ void mouse_init(void)
     kprintf(KLOG_LEGACY_RED, "[mouse] no mouse available\n");
 }
 
+void mouse_guest_begin(void)
+{
+    irq_enable(PC98_IRQ_MOUSE);
+}
+
+void mouse_guest_end(void)
+{
+    if (mouse_mode_current == MOUSE_MODE_BUS) {
+        bus_mouse_configure(0);
+    } else {
+        irq_disable(PC98_IRQ_MOUSE);
+        bus_mouse_configure(BUS_MOUSE_INT_OFF);
+        pointer_absolute_reset();
+    }
+}
+
 __attribute__((noipa))
 static u8 mouse_pointer_snapshot(i16 *dx, i16 *dy, u8 *buttons, i16 *x, i16 *y)
 {
-    if (mouse_mode_current == MOUSE_MODE_SEAMLESS) mouse_hal_seamless_poll();
+    if (mouse_mode_current == MOUSE_MODE_SEAMLESS && !v86_session.mouse_started && !legacy_active())
+        mouse_hal_seamless_poll();
     if (mouse_mode_current != MOUSE_MODE_NONE) {
         mouse_legacy_snapshot(dx, dy, buttons, x, y);
     }

@@ -1,3 +1,4 @@
+#include "../input/mouse.h"
 #include "pc98.h"
 #include "bios_snapshot.h"
 #ifdef OS32_R1_FIXTURE
@@ -245,6 +246,10 @@ void v86_session_end(void)
     v86_session.open = 0;
     v86_session.release_pending = 1;
 release:
+    if (v86_session.mouse_started) {
+        mouse_guest_end();
+        v86_session.mouse_started = 0;
+    }
     irq_restore(flags);
     /* R1 forbids allocator/VFS reclamation on an exception stack. The kill
      * landing calls end again before exec_finish can reclaim the owner. */
