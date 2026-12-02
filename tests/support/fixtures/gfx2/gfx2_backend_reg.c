@@ -138,9 +138,30 @@ static int fake_dpms(void * p0, u32 p1, u32 p2)
     .dpms = fake_dpms, \
     .stop = stop
 const GfxBackendV2 gfx2_v1_shim = { OPS };
-const GfxBackendV2 gfx2_lost_be = { OPS };
+static unsigned lost_stops, new_stops, shutdowns;
+static int lost_stop(void *ctx)
+{
+    EXPECT(ctx == gfx2_adapter_get(0));
+    lost_stops++;
+    return 0;
+}
+static int new_stop(void *ctx)
+{
+    EXPECT(ctx == &new_stops);
+    new_stops++;
+    return stop_rc;
+}
+static void shutdown(void) { shutdowns++; }
+const GfxBackendV2 gfx2_lost_be = {.stop = lost_stop};
 static GfxBackendV2 ops = { OPS };
 static GfxBackend v1[6];
+const struct gfx_provider *display_provider_for(const GfxBackend *be)
+{
+    static const struct gfx_provider device = {.driver = "geforce", .connector_type = GFX2_CONN_VGA,
+        .shutdown_on_switch = true, .stop_before_detach = true};
+    static const struct gfx_provider planar = {.driver = "pc98", .connector_type = GFX2_CONN_PC98_ANALOG};
+    return be == &v1[0] ? &device : &planar;
+}
 
 static int run(void)
 {
@@ -170,6 +191,26 @@ static int run(void)
     if (gfx2_sync_get(gfx2_active(), 0, &ctx, &mode) || mode != GFXSYNC_SHADOW ||
         gfx2_sync_publish(GFX2_KIND_GEFORCE, 0, NULL) ||
         gfx2_sync_get(gfx2_active(), 0, &ctx, &mode) != OS32_ERR_NOTFOUND) return 5;
+    struct gfx2_adapter *a = gfx2_active();
+    gfx2_adapter_unregister(&v1[0]);
+    if (a->be != &gfx2_lost_be || a->ctx != a) return 8;
+    v1[0].shutdown = shutdown;
+    gfx2_detach_stopped_heads(a);
+    if (lost_stops != 1 || stop_calls || shutdowns) return 8;
+    if (gfx2_adapter_activate(gfx2_adapter_get(1)) || lost_stops != 2 ||
+        stop_calls || shutdowns != 1) return 8;
+    GfxBackendV2 replacement = ops;
+    replacement.ctx = &new_stops;
+    replacement.stop = new_stop;
+    v1[0].v2 = &replacement;
+    a->state = GFX2_AD_LOST_HELD;
+    stop_rc = OS32_ERR_IO;
+    if (gfx2_adapter_register(&v1[0], a->kind, GFX2_AF_ACTIVE) ||
+        a->state != GFX2_AD_LOST_HELD || new_stops != 1 || recovered) return 9;
+    stop_rc = 0;
+    if (gfx2_adapter_register(&v1[0], a->kind, GFX2_AF_ACTIVE) ||
+        a->state != GFX2_AD_OK || new_stops != 2 || recovered != 1 ||
+        a->index || a->be != &replacement || a->ctx != &new_stops || stop_calls) return 9;
     return failed ? 6 : 0;
 }
 void _start(void)

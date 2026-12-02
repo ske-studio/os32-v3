@@ -1,5 +1,6 @@
 #include "gfx2_int.h"
 #include "kstring.h"
+#include "display_provider.h"
 static struct gfx2_adapter adapter;
 static GfxBackend v1;
 static int fail_caps;
@@ -37,13 +38,16 @@ static int probe(void)
 {
     u8 data[304]; GFX2_Caps c;
     GfxMode mode = { .width = 1024, .height = 768 };
-    adapter.v1 = &v1; adapter.kind = GFX2_KIND_TRIDENT; adapter.index = 2;
+    adapter.v1 = &v1; adapter.kind = GFX2_KIND_PC98; adapter.index = 2;
+    struct gfx_provider provider = {.shim_scanout_formats = (1 << GFX2_FMT_INDEX8) |
+        (1 << GFX2_FMT_RGB565) | (1 << GFX2_FMT_XRGB8888)};
+    adapter.provider = &provider;
     v1.selected_mode = &mode;
     EXPECT(gfx2_caps_from_v1(&adapter, &c) == 0);
     EXPECT(c.max_w == 1024 && c.max_h == 768 && c.adapter == 2);
     EXPECT(c.caps2d_sw == 2046 && c.exact == (2046 & ~(8 | 256)));
     EXPECT(c.fmt_scanout == ((1 << GFX2_FMT_INDEX8) | (1 << GFX2_FMT_RGB565) | (1 << GFX2_FMT_XRGB8888)));
-    adapter.kind = GFX2_KIND_PC98;
+    provider.shim_scanout_formats = 0;
     EXPECT(gfx2_caps_from_v1(&adapter, &c) == 0 && c.fmt_scanout == 0);
     adapter.be = &backend; adapter.caps.max_w = 42; fail_caps = 1;
     gfx2_caps_refresh(&adapter); EXPECT(adapter.caps.max_w == 42);
@@ -52,7 +56,7 @@ static int probe(void)
     EXPECT(gfx2_caps(0, (GFX2_Caps *)data, 3) == OS32_ERR_INVAL && data[0] == 0xa5);
     EXPECT(gfx2_caps(1, (GFX2_Caps *)data, 8) == OS32_ERR_INVAL && data[0] == 0xa5);
     EXPECT(gfx2_caps(0, 0, 8) == OS32_ERR_INVAL);
-    EXPECT(gfx2_caps(0, (GFX2_Caps *)data, 8) == 0 && data[8] == 0xa5);
+    if (gfx2_caps(0, (GFX2_Caps *)data, 8) || data[8] != 0xa5) return 55;
     EXPECT(gfx2_caps(0, (GFX2_Caps *)data, 300) == 0 && data[255] != 0xa5 && data[256] == 0xa5);
     adapter.caps.cpu_direct = 7; adapter.caps.sync_mode = 7;
     adapter.caps.sync_profile[0] = 'x';

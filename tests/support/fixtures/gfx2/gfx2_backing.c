@@ -1,6 +1,7 @@
 /* Each allocator page has its own offset in a shared host memory file.
  * Inspect its physical alias independently of the VA installed by C7. */
 #include "gfx2_sw.h"
+#include "display_provider.h"
 #include "paging.h"
 #include "redir_access.h"
 
@@ -11,6 +12,13 @@ static u8 owners[PAGES], pins[PAGES], readback[3 * PAGE_SIZE];
 static struct addrspace app = {.owner = 7, .generation = 11, .pd_phys = PAGE_SIZE};
 static u32 cr3 = PAGE_SIZE;
 static GfxBackend v1, trident;
+const struct gfx_provider *display_provider_for(const GfxBackend *be)
+{
+    static const struct gfx_provider device = {.driver = "trident", .connector_type = GFX2_CONN_VGA,
+        .shim_scanout_formats = (1 << GFX2_FMT_INDEX8) | (1 << GFX2_FMT_RGB565) | (1 << GFX2_FMT_XRGB8888)};
+    static const struct gfx_provider planar = {.driver = "pc98", .connector_type = GFX2_CONN_PC98_ANALOG};
+    return be == &trident ? &device : &planar;
+}
 u32 gfx2_pal[256];
 
 static int host_call(u32 nr, u32 a, u32 b)

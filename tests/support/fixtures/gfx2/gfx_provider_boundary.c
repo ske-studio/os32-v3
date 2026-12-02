@@ -1,14 +1,16 @@
+#include "sys/platform/pc98/gfx_config.h"
 #include "sys/hal/gfx/gfx_core.c"
 #include "sys/kern/exec/exec_gfx_poll.h"
 
 GfxBackend gfx_backend_pc98, gfx_backend_pegc;
 struct ledger_surface ledger_surfaces[LEDGER_MAX_SURFACES];
-static struct ledger_surface client;
+static struct ledger_surface client, packed;
 unsigned input_test_irq;
 static unsigned polls, exits, claims, locks, errors, messages;
 
 struct ledger_surface *ledger_surface_find(u32 backend, u32 role)
 {
+    if (packed.backend && backend == packed.backend && role == LEDGER_ROLE_CLIENT) return &packed;
     return client.backend == backend && role == LEDGER_ROLE_CLIENT ? &client : NULL;
 }
 
@@ -23,8 +25,97 @@ void shell_print(const char *s, u8 attr)
 void kapi_sys_exit(int status) { if (status == 1) errors++; }
 int input_display_restore_lock(unsigned int *flags) { (void)flags; locks++; return -1; }
 int res_owner_get(void) { claims++; return 0; }
-int con_sink_is_enabled(void) { return 0; }
+static int gui;
+int con_sink_is_enabled(void) { return gui; }
 void gfx_policy_reeval(void) { }
+
+static unsigned starts, enters, binds, registrations, diagnostics, bad;
+static int missing, fallback, fail_start;
+static const GfxMode planar_modes[] = {
+    {.width=640, .height=400, .pitch=80, .format=GFX_FMT_PLANAR4},
+    {.width=640, .height=200, .pitch=80, .format=GFX_FMT_PLANAR4}
+};
+static const GfxMode packed_mode = {.width=640, .height=400, .pitch=640, .format=GFX_FMT_PACKED8};
+static int probes;
+
+unsigned long gfx_surface_unready;
+u32 paging_current_cr3(void) { return 0; }
+u32 paging_kernel_pd_phys(void) { return 0; }
+void paging_load_cr3(u32 pd) { (void)pd; }
+int lease_revoke_surface(u32 sid) { (void)sid; return 0; }
+int ledger_surface_regen(u32 sid, const struct ledger_surface *sf) { return 1; }
+int v1_bridge_rebind(void) { binds++; return 0; }
+void palette_shadow_reset(void) {}
+void gfx2_pal_reset16(void) {}
+void pc98_splash_raster_reset(void) {}
+int gfx_return_emergency(u32 owner, int reason) { return 0; }
+void kprintf(u8 attr, const char *fmt, ...) {}
+int serial_gate_active(void) { return 0; }
+void serial_puts_polled(const char *s)
+{
+    if (s[0] == '[') {
+        diagnostics++;
+        if (!binds || (gfx_is_started() != (enters != 0))) bad++;
+    }
+}
+
+int pc98_start_selected_mode(int legacy200, u8 *const planes[], u32 bytes)
+{
+    starts++;
+    if (!registrations || gfx_is_started() || gfx_current_height != (legacy200 ? 200 : 400) ||
+        bytes != (legacy200 ? GFX_PLANE_SZ_200 : GFX_PLANE_SZ) ||
+        prev_dirty.count != (legacy200 ? 7 : 0)) bad++;
+    for (unsigned i = 0; i < 4; i++)
+        if (planes[i] != (u8 *)P2V(client.first * PAGE_SIZE) + i * 32768) bad++;
+    return fail_start ? -1 : 0;
+}
+int gfx2_adapter_register(GfxBackend *be, u32 kind, u32 flags)
+{
+    if (flags & GFX2_AF_ACTIVE) {
+        registrations++;
+        if (fallback && (be != &gfx_backend_pc98 || bb[0] != (u8 *)P2V(client.first * PAGE_SIZE))) bad++;
+        /* The post-registration bind must observe the new backing. */
+        if (fallback) client.first++;
+        if (missing) client.closing = 1;
+    }
+    return 0;
+}
+static void enter(void) { if (!gfx_is_started() || !binds || diagnostics) bad++; enters++; }
+static void packed_init(void) {}
+static int probe(void) { return !fallback || !probes++; }
+
+static int start_cases(void)
+{
+    gui=1;
+    gfx_backend_pc98 = (GfxBackend){.name="pc98", .modes=planar_modes, .mode_count=2, .enter=enter};
+    gfx_backend_pegc = (GfxBackend){.name="packed", .modes=&packed_mode, .mode_count=1, .enter=enter,
+        .init=packed_init, .probe=probe};
+    client = (struct ledger_surface){.backend=LEDGER_SF_PC98, .first=42, .npages=32,
+        .planes=4, .format=GFX_FMT_PLANAR4, .plane_offset={0,32768,65536,98304}};
+    packed = (struct ledger_surface){.backend=LEDGER_SF_PEGC, .first=200, .npages=64,
+        .planes=1, .format=GFX_FMT_PACKED8};
+    for (unsigned i=0; i<LEDGER_MAX_SURFACES; i++) ledger_surfaces[i]=(struct ledger_surface){0};
+    ledger_surfaces[0]=packed;
+    ledger_surfaces[0].role=LEDGER_ROLE_DISPLAY;
+    gfx_set_backend_pref(GFX_PREF_PC98);
+    gfx_prepare_backend();
+    if (starts || registrations || enters) return 7;
+    for (unsigned i=0; i<6; i++) {
+        int packed_ok = i==5;
+        missing = i==2;
+        fallback = i==3;
+        fail_start = i==4;
+        enters=starts=registrations=binds=diagnostics=0;
+        client.closing=0;
+        probes=0;
+        prev_dirty.count=7;
+        gfx_set_backend_pref(fallback || packed_ok ? GFX_PREF_PEGC : GFX_PREF_PC98);
+        gfx_init_mode(i==1);
+        if (bad || starts != (!packed_ok && !missing) || registrations != 1 ||
+            enters != (!missing && !fail_start) || diagnostics != 1) return 8;
+    }
+    return 0;
+}
 
 static int verify(void)
 {
@@ -74,6 +165,7 @@ static int verify(void)
 void _start(void)
 {
     int rc = verify();
+    if (!rc) rc = start_cases();
     __asm__ volatile("int $0x80" :: "a"(1), "b"(rc));
     __builtin_unreachable();
 }

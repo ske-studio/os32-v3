@@ -1,5 +1,6 @@
 /* R5. Exercise the registry, GF stop result, and actual surface lifetime. */
 #include "gfx2_int.h"
+#include "display_provider.h"
 #include "redir_access.h"
 #include "sys/dev/video/geforce/gf_v2.h"
 #include "sys/dev/video/geforce/geforce_module.h"
@@ -38,7 +39,7 @@ static struct ledger_surface gf_display = {.first=0x1234, .npages=1, .width=8, .
 static struct ledger_surface pc_display = {.first=0x5678, .npages=1, .width=8, .height=8, .pitch=8, .backing=LEDGER_SB_VRAM};
 struct ledger_surface *ledger_surface_find(u32 backend, u32 role) {
     if (role != LEDGER_ROLE_DISPLAY) return 0;
-    return backend == GFX2_KIND_GEFORCE ? &gf_display : &pc_display;
+    return backend == GFX2_KIND_CIRRUS ? &gf_display : &pc_display;
 }
 i32 gfx_screen_owner(void) { return 1; }
 int caller_access_get_user(struct caller_access *c) { c->owner = 1; c->app_id = 1; return 1; }
@@ -51,21 +52,32 @@ void *kmemset(void *dst, int value, u32 n)
 }
 void *memset(void *dst, int value, unsigned n) { return kmemset(dst, value, n); }
 
+/* Deliberately give the stop-capable device a different ledger number. */
 static GfxBackend gf = {.shutdown = shutdown}, pc98;
+const struct gfx_provider *display_provider_for(const GfxBackend *be)
+{
+    static const struct gfx_provider device = {.driver = "geforce", .connector_type = GFX2_CONN_VGA,
+        .shutdown_on_switch = true, .stop_before_detach = true};
+    static const struct gfx_provider planar = {.driver = "pc98", .connector_type = GFX2_CONN_PC98_ANALOG};
+    return be == &gf ? &device : &planar;
+}
 GfxBackend *g_backend;
+#undef DISPLAY_FALLBACK_BACKEND
 #define DISPLAY_FALLBACK_BACKEND (&pc98)
 #define GFX_HEIGHT 400
 static int gfx_current_height, gfx_flip_enabled, gfx_display_page, gfx_started;
 static int finishes, returns;
-static u32 display_provider_ledger(const GfxBackend *be)
-{ return be == &pc98 ? GFX2_KIND_PC98 : GFX2_KIND_GEFORCE; }
-static void display_provider_each(void (*fn)(GfxBackend *, void *), void *arg) {}
+u32 display_provider_ledger(const GfxBackend *be)
+{ return be == &pc98 ? GFX2_KIND_PC98 : GFX2_KIND_CIRRUS; }
+void display_provider_each(void (*fn)(GfxBackend *, void *), void *arg) {}
 int ring3_call_from_user(void) { return 0; }
 int con_sink_is_enabled(void) { return 0; }
 int appslot_gfx_owner(void) { return 1; }
-static void display_provider_raster_reset(void) {}
+void display_provider_raster_reset(void) {}
+#define display_provider_console_owns_scanout fixture_display_provider_console_owns_scanout
 static int display_provider_console_owns_scanout(void) { return 0; }
-static int display_provider_restore_fallback(GfxBackend *be) { return be == &gf; }
+int display_provider_restore_fallback(GfxBackend *be) { return be == &gf; }
+#define display_provider_console_return fixture_display_provider_console_return
 static void display_provider_console_return(void) { returns++; }
 static void gfx_reinit_surfaces(int finish) { finishes += finish; }
 static void gfx_select_mode(GfxBackend *be, int legacy200) {}
@@ -75,7 +87,7 @@ static void gfx_bind_client(void) {}
 static int run(void)
 {
     for (int attempt = 0; attempt < 2; attempt++) {
-        if (gfx2_adapter_register(&gf, GFX2_KIND_GEFORCE, GFX2_AF_ACTIVE)) return 1;
+        if (gfx2_adapter_register(&gf, GFX2_KIND_CIRRUS, GFX2_AF_ACTIVE)) return 1;
         struct gfx2_adapter *a = gfx2_active();
         struct gfx2_surf *alias = &gfx2_surfs[0];
         struct gfx2_surf *scan = &gfx2_surfs[1], *pend = &gfx2_surfs[2];
@@ -85,7 +97,7 @@ static int run(void)
         a->head[1].pend_sid = pend->sid;
         gfx2_scan_ref_get(pend);
         u32 gen = a->gen;
-        if (gfx2_adapter_register(&gf, GFX2_KIND_GEFORCE, GFX2_AF_ACTIVE) ||
+        if (gfx2_adapter_register(&gf, GFX2_KIND_CIRRUS, GFX2_AF_ACTIVE) ||
             gfx2_active() != a || a->gen != gen || stops != attempt ||
             scan->scan_ref != 1 || pend->scan_ref != 1) return 1;
         if (!(alias->flags & GFX2_SF_ALIAS) || alias->adapter != a->index) return 5;

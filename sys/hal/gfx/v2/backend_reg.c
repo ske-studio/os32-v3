@@ -1,5 +1,6 @@
 /* HAL v2 adapter registry (HAL_V2_DESIGN §11-7, C1). */
 #include "gfx2_int.h"
+#include "display_provider.h"
 #include "module_runtime.h"
 #include "redir_access.h"
 #include "kprintf.h"
@@ -124,6 +125,7 @@ int gfx2_adapter_register(GfxBackend *v1, u32 kind, u32 flags)
     if (!a->v1) {
         a->index = (u32)(a - gfx2_adapters);
         a->gen = 1;
+        a->provider = display_provider_for(v1);
         a->v1 = v1;
         a->kind = kind;
         a->flags = flags & GFX2_AF_ONBOARD;
@@ -148,7 +150,7 @@ int gfx2_adapter_register(GfxBackend *v1, u32 kind, u32 flags)
 
 static int detach_stopped_heads(struct gfx2_adapter *a)
 {
-    int rc = a->kind == GFX2_KIND_GEFORCE ? a->be->stop(a->ctx) : 0;
+    int rc = a->provider && a->provider->stop_before_detach ? a->be->stop(a->ctx) : 0;
     if (rc) {
         gfx2_adapter_lost(a, 1);
         return rc;
@@ -172,7 +174,7 @@ int gfx2_adapter_activate(struct gfx2_adapter *a)
     if (old && old != a) {
         u32 gen = old->gen;
         old->flags &= ~GFX2_AF_ACTIVE;
-        if (old->kind == GFX2_KIND_GEFORCE && old->v1->shutdown) old->v1->shutdown();
+        if (old->provider && old->provider->shutdown_on_switch && old->v1->shutdown) old->v1->shutdown();
         stop_rc = detach_stopped_heads(old);
         old->gen = gen + 1;
         if (!old->gen) old->gen = 1;

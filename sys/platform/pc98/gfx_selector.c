@@ -2,6 +2,7 @@
  * the 9801 fallback. (第 5 段 B4: sys/hal/gfx/gfx_core.c から移した。順と条件は不変。)
  * ここではハードウェアを設定しない — probe と、共通側の mode の確定だけ。 */
 #include "gfx_config.h"
+#include "os32_gfx2.h"
 #include "sys/dev/video/trident/trident_display.h"
 #include "sys/dev/video/cirrus/cirrus_display.h"
 #include "sys/platform/pc98/video/pc98_video.h"
@@ -17,11 +18,14 @@
  * 1 を返したものを使う (Cirrus → PEGC → 9801)。
  * 9801 の probe は常に 1 なので、末尾が必ず受け皿になる。 */
 static const struct gfx_provider g_backend_list[] = {
-    { &gfx_backend_trident, false }, /* Explicit selection only. */
-    { &gfx_backend_geforce, false }, /* Explicit selection only. */
-    { &gfx_backend_cirrus, false }, /* Cirrus GD54xx アクセラレータ (H3)。ID 5Bh のみ */
-    { &gfx_backend_pegc, false },   /* 9821 PEGC 256 色 (H2)。9801 では probe が 0 */
-    { &gfx_backend_pc98, true }    /* 9801 標準グラフィック (H1)。最後の受け皿 */
+    { .v1 = &gfx_backend_trident, .driver = "trident", .connector_type = GFX2_CONN_VGA,
+      .shim_scanout_formats = (1UL << GFX2_FMT_INDEX8) | (1UL << GFX2_FMT_RGB565) | (1UL << GFX2_FMT_XRGB8888) }, /* Explicit selection only. */
+    { .v1 = &gfx_backend_geforce, .driver = "geforce", .connector_type = GFX2_CONN_VGA,
+      .shutdown_on_switch = true, .stop_before_detach = true }, /* Explicit selection only. */
+    { .v1 = &gfx_backend_cirrus, .driver = "cirrus", .connector_type = GFX2_CONN_VGA }, /* Cirrus GD54xx アクセラレータ (H3)。ID 5Bh のみ */
+    { .v1 = &gfx_backend_pegc, .driver = "pegc", .connector_type = GFX2_CONN_PC98_ANALOG },   /* 9821 PEGC 256 色 (H2)。9801 では probe が 0 */
+    { .v1 = &gfx_backend_pc98, .driver = "pc98", .connector_type = GFX2_CONN_PC98_ANALOG,
+      .display_per_plane = true, .start_selected_mode = pc98_start_selected_mode }    /* 9801 標準グラフィック (H1)。最後の受け皿 */
 };
 
 const struct gfx_provider *display_provider_for(const GfxBackend *be)

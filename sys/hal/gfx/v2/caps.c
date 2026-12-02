@@ -1,5 +1,6 @@
 /* Capability initialization is needed by I1 surface allocation, before C9. */
 #include "gfx2_int.h"
+#include "display_provider.h"
 #include "kstring.h"
 
 int gfx2_caps_from_v1(struct gfx2_adapter *a, GFX2_Caps *out)
@@ -13,9 +14,7 @@ int gfx2_caps_from_v1(struct gfx2_adapter *a, GFX2_Caps *out)
     c.fmt_surface = (1UL << GFX2_FMT_INDEX8) | (1UL << GFX2_FMT_RGB565) |
                     (1UL << GFX2_FMT_XRGB8888) | (1UL << GFX2_FMT_ARGB8888);
     c.fmt_render2d = c.fmt_src_stretch = c.fmt_surface;
-    if (a->kind == GFX2_KIND_TRIDENT)
-        c.fmt_scanout = (1UL << GFX2_FMT_INDEX8) | (1UL << GFX2_FMT_RGB565) |
-                        (1UL << GFX2_FMT_XRGB8888);
+    if (a->provider) c.fmt_scanout = a->provider->shim_scanout_formats;
     c.max_w = m ? m->width : GFX_WIDTH;
     c.max_h = m ? m->height : GFX_HEIGHT;
     c.pitch_align = c.offset_align = c.scanout_align = sizeof(u32);

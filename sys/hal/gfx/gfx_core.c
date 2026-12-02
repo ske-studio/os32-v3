@@ -162,23 +162,20 @@ static void gfx_select_backend(int legacy200)
 /* ======================================================================== */
 /*  初期化・終了                                                            */
 /* ======================================================================== */
-/* 共通初期化処理 (テキストVRAMクリア + バックバッファゼロクリア) */
-static void _gfx_common_init(int plane_sz)
+void gfx_reset_dirty(void)
 {
-    if (!bb_b || !bb_r || !bb_g || !bb_i) return;
     dirty_queue.count = 0;
+}
 
-    /* 順を保つ: 4 プレーンの確認の後にテキストを隠し、バックバッファを消してから
-     * 16 色モードにする (表示の実体は platform の provider、第 5 段 B3)。 */
-    display_text_hide();
+void gfx_reset_page_history(void)
+{
+    gfx_display_page = 0;
+    prev_dirty.count = 0;
+}
 
-    /* ゼロクリア (バックバッファ) — kmemset (rep stosd) で高速化 */
-    kmemset(bb_b, 0, plane_sz);
-    kmemset(bb_r, 0, plane_sz);
-    kmemset(bb_g, 0, plane_sz);
-    kmemset(bb_i, 0, plane_sz);
-
-    display_planar16();
+void gfx_set_flip_enabled(int enabled)
+{
+    gfx_flip_enabled = enabled;
 }
 
 /* ======================================================================== */

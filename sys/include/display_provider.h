@@ -15,6 +15,10 @@
 struct gfx_provider {
     GfxBackend *v1;
     bool display_per_plane;
+    int (*start_selected_mode)(int legacy200, u8 *const planes[], u32 plane_bytes);
+    const char *driver;
+    u32 connector_type, shim_scanout_formats;
+    bool shutdown_on_switch, stop_before_detach;
 };
 
 const struct gfx_provider *display_provider_for(const GfxBackend *backend);
