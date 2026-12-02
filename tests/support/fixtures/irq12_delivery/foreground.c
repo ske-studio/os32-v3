@@ -18,6 +18,10 @@ static void *model_p2v(u32 address)
 __attribute__((section(".guest"), aligned(16)))
 static const u8 guest_outs[16] = {0x6e};
 struct kdebug kdebug;
+void v86_mouse_move(i16 x, i16 y) { check(0, "mouse before entry"); }
+void v86_mouse_buttons(u8 mask) { check(0, "mouse before entry"); }
+void mouse_guest_poll(void) {}
+void v86_mouse_tick(void) {}
 struct ledger_surface ledger_surfaces[LEDGER_MAX_SURFACES];
 volatile u32 kctx_irq_depth, kctx_exc_depth, tick_count;
 static unsigned resets, detaches, releases;
@@ -105,6 +109,8 @@ static void check_restore(int suspend_first)
           kernel_tss.iomap_base == sizeof(kernel_tss) && !tss_iomap_is_allowed(0x187), "suspend host state");
     v86_session.active = 0;
     check(legacy_active(), "pump input owner");
+    legacy_mouse_move(3, 4);
+    legacy_mouse_buttons(1);
     v86_pic_reset();
     v86_kbd_reset();
     u32 keyboard_frame[V86I_EFLAGS + 1] = {0}, vector;
@@ -126,12 +132,13 @@ static void check_restore(int suspend_first)
     for (u16 port = 0x188; port <= 0x18f; port++)
         check(!tss_iomap_is_allowed(port), "guest FM port trap");
     v86_session.active = 1;
+    v86_session.mouse_started = 1;
     ++kctx_exc_depth;
     check(v86_gp_handler(frame) && v86_get_exit_reason() == V86_EXIT_UNKNOWN_OP &&
           !frame[V86F_EIP], "unsupported instruction");
     if (suspend_first) v86_mem_suspend();
     v86_session_end();
-    check(v86_session.release_pending && !v86_session.open && !v86_session.active &&
+    check(!v86_session.mouse_started && v86_session.release_pending && !v86_session.open && !v86_session.active &&
           resets == 1 && !releases && !detaches, "defer release");
     --kctx_exc_depth;
     v86_session_end();

@@ -21,6 +21,11 @@ static unsigned slave_writes, master_writes;
 static int fault_exit;
 static unsigned requests;
 struct v86_session_state v86_session;
+int legacy_active(void) { return v86_session.active || v86_session.soft_input; }
+void mouse_guest_poll(void) {}
+void v86_mouse_tick(void) {}
+u8 mouse_guest_begin(void) { return 0; }
+void v86_mouse_buttons(u8 mask) {}
 u32 tss_get_esp0(void) { return 0x200000; }
 void tss_set_esp0(u32 esp0) {}
 int exec_setjmp(k_jmpbuf buf) { return 0; }

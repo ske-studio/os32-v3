@@ -24,6 +24,7 @@ int input_capture(const InputEvent *event)
         case INPUT_EVENT_BUTTON:
             if (e.x || e.y || e.sc) goto out;
             if (!pointer_button(&e)) { rc = 0; goto out; }
+            legacy_mouse_buttons(pointer_buttons_locked());
             break;
         case INPUT_EVENT_ABS:
             if (e.x < 0 || e.y < 0 || e.sc || e.buttons) goto out;

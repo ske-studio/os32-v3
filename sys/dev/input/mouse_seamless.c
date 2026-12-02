@@ -29,6 +29,7 @@ int seamless_mouse_init(void)
     char buf[SEAMLESS_RESPONSE_BYTES];
     int len;
 
+    unsigned flags = irq_save();
     /* mode=0 パラメータ送信 (4バイト、全て0) */
     np2_send_val(0);
 
@@ -37,6 +38,7 @@ int seamless_mouse_init(void)
 
     /* レスポンス受信 */
     len = np2_recv_str(buf, sizeof(buf));
+    irq_restore(flags);
 
     /* 空文字列 = エラー/非対応 */
     if (len == 0) return 0;
@@ -75,6 +77,7 @@ int seamless_mouse_poll(i16 *abs_x, i16 *abs_y)
     int pos;
     int x_raw, y_raw;
 
+    unsigned flags = irq_save();
     /* 古いレスポンスがあれば掃く */
     {
         int i;
@@ -92,6 +95,7 @@ int seamless_mouse_poll(i16 *abs_x, i16 *abs_y)
 
     /* レスポンス受信 "X,Y" */
     len = np2_recv_str(buf, sizeof(buf));
+    irq_restore(flags);
     if (len == 0) return 0;
 
     /* パース: "数値,数値" */

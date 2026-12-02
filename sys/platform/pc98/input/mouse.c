@@ -8,6 +8,7 @@
 /* PC-98 acquisition and text-cell geometry. */
 #include "irq_line.h"
 #include "mouse.h"
+#include "legacy_guest.h"
 #include "mouse_pointer_contract.h"
 #include "../../../hal/input/in2_int.h"
 #include "kcg_contract.h"
@@ -48,10 +49,24 @@ void mouse_init(void)
     kprintf(KLOG_LEGACY_RED, "[mouse] no mouse available\n");
 }
 
+void mouse_guest_poll(void)
+{
+    if (mouse_mode_current == MOUSE_MODE_SEAMLESS) mouse_hal_seamless_poll();
+}
+
+u8 mouse_guest_begin(void)
+{
+    if (mouse_mode_current == MOUSE_MODE_SEAMLESS) {
+        pointer_absolute_reset();
+        mouse_hal_seamless_poll();
+    }
+    return input_buttons();
+}
+
 __attribute__((noipa))
 static u8 mouse_pointer_snapshot(i16 *dx, i16 *dy, u8 *buttons, i16 *x, i16 *y)
 {
-    if (mouse_mode_current == MOUSE_MODE_SEAMLESS) mouse_hal_seamless_poll();
+    if (!legacy_active()) mouse_guest_poll();
     if (mouse_mode_current != MOUSE_MODE_NONE) {
         mouse_legacy_snapshot(dx, dy, buttons, x, y);
     }

@@ -38,7 +38,7 @@ void mouse_hal_seamless_init(void)
     seamless_hal_src = src > 0 ? (u8)src : 0;
 }
 
-/* Foreground poll until the stage-B tick wiring is available. One device read. */
+/* One sample per foreground snapshot, or per host jiffy while a guest owns input. */
 void mouse_hal_seamless_poll(void)
 {
     i16 x, y;

@@ -15,6 +15,44 @@ void v86_pic_out(u16 port, u32 value) { __builtin_trap(); }
 int v86_kbd_pending(void) { __builtin_trap(); }
 void v86_pic_keyboard_read(int remaining) { __builtin_trap(); }
 
+static unsigned requests;
+void v86_pic_request(u32 irq)
+{
+    check(irq == 13, "mouse IRQ line");
+    ++requests;
+}
+static void clock_rates(void)
+{
+    const int rates[] = {100, 60, 30, 15};
+    for (int i = 0; i < 4; ++i) {
+        v86_mouse_reset();
+        requests = 0;
+        for (int j = 0; j < 100; ++j) v86_mouse_tick();
+        check(!requests, "mouse clock disabled");
+        v86_io_out(MOUSE_CTRL, 1, 0);
+        v86_io_out(MOUSE_INTERVAL, 1, i);
+        for (int j = 1; j <= 100; ++j) {
+            v86_mouse_tick();
+            check(requests == j * rates[i] / 100, "mouse clock rate");
+        }
+    }
+    v86_mouse_reset();
+    v86_mouse_out(MOUSE_CTRL, 0);
+    v86_mouse_out(MOUSE_INTERVAL, 1);
+    requests = 0;
+    v86_mouse_tick();
+    v86_mouse_out(MOUSE_CTRL, 0x10);
+    v86_mouse_out(MOUSE_CTRL, 0);
+    v86_mouse_tick();
+    check(!requests, "reset enable phase");
+    v86_mouse_out(MOUSE_INTERVAL, 1);
+    v86_mouse_tick();
+    check(requests == 1, "preserve same rate phase");
+    v86_mouse_tick();
+    v86_mouse_out(MOUSE_INTERVAL, 2);
+    v86_mouse_tick();
+    check(requests == 1, "reset rate phase");
+}
 static void counts(u8 control, int x, int y)
 {
     const int expect[] = {x, x >> 4, y, y >> 4};
@@ -26,6 +64,7 @@ static void counts(u8 control, int x, int y)
 
 void _start(void)
 {
+    clock_rates();
     const u16 ports[] = {MOUSE_DATA, MOUSE_DIPSW, MOUSE_CTRL, MOUSE_MODE, MOUSE_INTERVAL};
     v86_mouse_reset();
     check(v86_io_in(MOUSE_CTRL, 1) == 0x1f, "initial INT disable");

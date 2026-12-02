@@ -5,6 +5,8 @@
 
 int legacy_init(void) { return OS32_ERR_NOSYS; }
 int legacy_active(void) { return 0; }
+void legacy_mouse_move(i16 dx, i16 dy) { (void)dx; (void)dy; }
+void legacy_mouse_buttons(u8 mask) { (void)mask; }
 int legacy_pinned(void) { return 0; }
 int legacy_session_open(void) { return 0; }
 int legacy_closing(void) { return 0; }

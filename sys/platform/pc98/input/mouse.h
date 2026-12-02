@@ -61,6 +61,8 @@ int  seamless_mouse_poll(i16 *x, i16 *y);
 u8   mouse_read_buttons(void);
 
 /* Bus IRQ adapter. */
+void mouse_guest_poll(void);
+u8 mouse_guest_begin(void);
 void mouse_hal_seamless_init(void);
 void mouse_hal_seamless_poll(void);
 void mouse_hal_init(void);

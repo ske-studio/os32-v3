@@ -18,6 +18,9 @@
 #include "v86_mem.h"
 #include "exec.h"       /* exec_ledger_owner: 直接低位 (V86_LOW) の台帳の owner */
 #include "v86_io.h"
+#include "legacy_guest.h"
+#include "v86_mouse.h"
+#include "../input/mouse.h"
 #include "v86_pic.h"
 #include "v86_bios.h"
 #include "../../../kern/module/module.h"
@@ -447,6 +450,10 @@ void v86_reflect_irq(u32 *frame, u32 irq)
 #ifdef TICK_PROBE
     if (irq == 0) tick_probe_soft_jiffy(v86_active && (frame[V86I_EFLAGS] & EFLAGS_VM));
 #endif
+    if (irq == 0 && v86_session.mouse_started && legacy_active()) {
+        mouse_guest_poll();
+        v86_mouse_tick();
+    }
     if (!v86_active && !(irq == 1 && v86_session.soft_input)) return;
     if (irq == 0 && slice_context) slice_due = 1;
     if (irq || !slice_context || !v86_session.soft_input) v86_pic_request(irq);
@@ -599,6 +606,10 @@ int v86_run_limit(const struct v86_context *ctx, u32 tick_limit)
      * (irq_save は CLI も行うが、直後の v86_enter がゲスト EFLAGS を
      *  iretd でロードするので問題ない) */
     v86_session.saved_eflags = irq_save();
+    if (!v86_session.mouse_started) {
+        v86_mouse_buttons(mouse_guest_begin());
+        v86_session.mouse_started = 1;
+    }
     v86_session.running = 1;
 
     v86_exit_reason = V86_EXIT_NONE;

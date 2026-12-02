@@ -1,5 +1,6 @@
 #include "v86_mouse.h"
 #include "pc98.h"
+#include "v86_pic.h"
 #include "pointer_service.h"
 
 enum { IRQ_DISABLE = 0x10, HIGH_NIBBLE = 0x20, Y_AXIS = 0x40, HC = 0x80 };
@@ -38,8 +39,10 @@ void v86_mouse_tick(void)
     static const u8 rate[] = {100, 60, 30, 15};
     if (mouse.control & IRQ_DISABLE) return;
     mouse.phase += rate[mouse.interval];
-    if (mouse.phase >= 100)
+    if (mouse.phase >= 100) {
         mouse.phase -= 100;
+        v86_pic_request(13);
+    }
 }
 
 int v86_mouse_is_port(u16 port)

@@ -64,12 +64,21 @@ void np2_send_val(u32 val)
 /*  "NP2"をポート0x7EFに出力すると、エミュレータ側が"NP2"を返す              */
 /*  (np2spcmdテーブルの先頭エントリ)                                         */
 /* ======================================================================== */
+/* Capacities include the NUL. A truncated reply returns the bytes stored. */
+static int np2_query(const char *cmd, char *buf, int maxlen, int capacity)
+{
+    unsigned flags = irq_save();
+    np2_send_cmd(cmd);
+    int len = np2_recv_str(buf, maxlen < capacity ? maxlen : capacity);
+    irq_restore(flags);
+    return len;
+}
+
 int np2_detect(void)
 {
     char buf[8];
 
-    np2_send_cmd("NP2");
-    np2_recv_str(buf, sizeof(buf));
+    np2_query("NP2", buf, sizeof(buf), sizeof(buf));
 
     /* "NP2"が返ってきたらNP21/W上で動作中 */
     return (buf[0] == 'N' && buf[1] == 'P' && buf[2] == '2');
@@ -82,27 +91,23 @@ int np2_detect(void)
 /* バージョン取得 */
 int np2_get_version(char *buf, int maxlen)
 {
-    np2_send_cmd("ver");
-    return np2_recv_str(buf, maxlen);
+    return np2_query("ver", buf, maxlen, 64);
 }
 
 /* CPU種類取得 */
 int np2_get_cpu(char *buf, int maxlen)
 {
-    np2_send_cmd("cpu");
-    return np2_recv_str(buf, maxlen);
+    return np2_query("cpu", buf, maxlen, 64);
 }
 
 /* クロック取得 */
 int np2_get_clock(char *buf, int maxlen)
 {
-    np2_send_cmd("clock");
-    return np2_recv_str(buf, maxlen);
+    return np2_query("clock", buf, maxlen, 32);
 }
 
 /* hostdrv対応確認 */
 int np2_check_hostdrv(char *buf, int maxlen)
 {
-    np2_send_cmd("check_hostdrv");
-    return np2_recv_str(buf, maxlen);
+    return np2_query("check_hostdrv", buf, maxlen, 32);
 }

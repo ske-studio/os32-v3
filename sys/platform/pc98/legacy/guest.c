@@ -7,11 +7,20 @@
 #include "v86_mem.h"
 #include "v86_module.h"
 #include "v86_kbd.h"
+#include "v86_mouse.h"
 #include "v86_call.h"
 #include "x86_flags.h"
 
 int legacy_init(void) { return v86_module_load(); }
 int legacy_active(void) { return v86_is_active() || v86_session.soft_input; }
+void legacy_mouse_move(i16 dx, i16 dy)
+{
+    if (v86_session.mouse_started && legacy_active()) v86_mouse_move(dx, dy);
+}
+void legacy_mouse_buttons(u8 mask)
+{
+    if (v86_session.mouse_started && legacy_active()) v86_mouse_buttons(mask);
+}
 int legacy_pinned(void) { return v86_call_pinned(); }
 int legacy_session_open(void) { return v86_session.open; }
 int legacy_closing(void) { return v86_session.closing; }

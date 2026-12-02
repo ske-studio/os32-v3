@@ -1,5 +1,6 @@
 #include "v86_module.c"
 #include "pgalloc.h"
+#include "pc98.h"
 #include "check.h"
 
 extern u32 pack[];
@@ -37,6 +38,8 @@ int v86_call_init(void) { return 1; }
 int platform_module_pair(u32 *out) { *out = pack[MI_PAIR_CRC]; return 1; }
 void kprintf(u8 attr, const char *fmt, ...) {}
 struct kdebug kdebug;
+u32 v86_last_gp_cs(void) { return 0; }
+u32 v86_last_gp_ip(void) { return 0; }
 
 static int bad_init(V86ModuleApi *out)
 {
@@ -52,6 +55,9 @@ static int bad_init(V86ModuleApi *out)
 
 void _start(void)
 {
+    v86_mouse_move(1, 2);
+    v86_mouse_buttons(3);
+    v86_mouse_tick();
     check(sizeof(candidate) == 26 * sizeof(u32), "mouse API length");
     check(pack[MI_OPS_VERSION] == 3 && pack[MI_EXPORT_COUNT] == 1, "outer V86 ops");
     pack[MI_OPS_VERSION] = 2;
@@ -61,6 +67,15 @@ void _start(void)
     check(v86_module_load() == 0, "load real V86 pack");
     struct module_record *r = module_record_get(v86_handle);
     check(r && r->exports[1] == r->init, "packed initialize");
+    v86_mouse_move(5, 7);
+    v86_mouse_buttons(1);
+    check(v86_io_in(MOUSE_DATA, 1) == 0x75, "packed mouse input");
+    v86_io_out(MOUSE_CTRL, 1, 0);
+    v86_pic_set_imr(0, 0);
+    v86_pic_set_imr(1, 0);
+    v86_mouse_tick();
+    u32 vector;
+    check(v86_pic_candidate(&vector) == 13, "packed mouse clock");
     good = candidate;
     u32 entries[26];
     kmemcpy(entries, &candidate, sizeof(entries));
