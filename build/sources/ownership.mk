@@ -1048,6 +1048,7 @@ OWN_COMPILE += sys/platform/pc98/legacy/v86_body.c|pc98
 OWN_COMPILE += sys/platform/pc98/legacy/v86_io.c|pc98
 OWN_COMPILE += sys/platform/pc98/legacy/v86_sound_opna.c|pc98
 OWN_COMPILE += sys/platform/pc98/legacy/v86_kbd.c|pc98
+OWN_COMPILE += sys/platform/pc98/legacy/v86_mouse.c|pc98
 OWN_COMPILE += sys/platform/pc98/legacy/v86_pic.c|pc98
 OWN_COMPILE += sys/platform/pc98/usb_module.c|pc98
 OWN_COMPILE += sys/platform/pc98/usb_module_runtime.c|pc98

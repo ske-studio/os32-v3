@@ -1,11 +1,11 @@
 # T5c-3: reuse T4 function imports, VA0 packing and paired distribution.
 V86_OUT := $(BUILD_OUT)/v86
 V86_GEN := $(addprefix $(V86_OUT)/,v86_imports.h v86_imports.json v86_import_slots.c v86_import_stubs.S v86_provider_types.c v86_kexports.c)
-V86_DEF_SOURCES := sys/fs/vfs.h sys/dev/block/loop_dev.h sys/include/loop_contract.h sys/include/fm_contract.h sys/platform/pc98/bios_snapshot.h sys/platform/pc98/legacy/v86_module.h sys/platform/pc98/legacy/v86_bios.h sys/platform/pc98/legacy/v86_io.h sys/platform/pc98/legacy/v86_pic.h sys/platform/pc98/legacy/v86_kbd.h sys/kern/module/module.h
+V86_DEF_SOURCES := sys/fs/vfs.h sys/dev/block/loop_dev.h sys/include/loop_contract.h sys/include/fm_contract.h sys/platform/pc98/bios_snapshot.h sys/platform/pc98/legacy/v86_module.h sys/platform/pc98/legacy/v86_bios.h sys/platform/pc98/legacy/v86_io.h sys/platform/pc98/legacy/v86_pic.h sys/platform/pc98/legacy/v86_kbd.h sys/platform/pc98/legacy/v86_mouse.h sys/kern/module/module.h
 $(V86_GEN) &: tools/gen_sqlite_imports.py tools/gen_kdebug_imports.py tools/prototypes/v86_imports.def $(V86_DEF_SOURCES)
 	python3 tools/gen_sqlite_imports.py --module v86 --out-dir $(V86_OUT)
 
-V86_OBJS := $(addprefix $(V86_OUT)/,v86_body.o v86_io.o v86_pic.o v86_kbd.o v86_bios.o v86_import_slots.o v86_import_stubs.o)
+V86_OBJS := $(addprefix $(V86_OUT)/,v86_body.o v86_io.o v86_pic.o v86_kbd.o v86_mouse.o v86_bios.o v86_import_slots.o v86_import_stubs.o)
 V86_INC := $(INC_KERNEL) -I. -I$(V86_OUT)
 $(V86_OUT)/%.o: sys/platform/pc98/legacy/%.c $(V86_GEN) build/config.mk build/v86-module.mk
 	$(CC) $(CFLAGS_BASE) -Os -DOS32_V86_MODULE $(V86_INC) -c $< -o $@

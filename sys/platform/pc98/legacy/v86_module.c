@@ -154,6 +154,21 @@ int v86_kbd_pending(void)
     return 0;
 }
 
+void v86_mouse_move(i16 dx, i16 dy)
+{
+    if (body_callable()) candidate.v86_mouse_move(dx, dy);
+}
+
+void v86_mouse_buttons(u8 mask)
+{
+    if (body_callable()) candidate.v86_mouse_buttons(mask);
+}
+
+void v86_mouse_tick(void)
+{
+    if (body_callable()) candidate.v86_mouse_tick();
+}
+
 int v86_module_session_acquire(void)
 {
     struct module_record *r = module_record_get(v86_handle);
@@ -173,6 +188,7 @@ static int v86_start(struct module_record *r, u32 entry, u32 *exports)
 {
     (void)exports;
     int (*init)(V86ModuleApi *) = (int (*)(V86ModuleApi *))(uptr)entry;
+    kmemset(&candidate, 0, sizeof(candidate));
     int rc = init(&candidate);
     u32 entries[V86_MODULE_API_SLOTS];
     STATIC_ASSERT(sizeof(candidate) == sizeof(entries), v86_facade_size);

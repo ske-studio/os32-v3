@@ -25,6 +25,9 @@ int v86_module_init(V86ModuleApi *out)
         .v86_pic_commit = v86_pic_commit,
         .v86_kbd_push = v86_kbd_push,
         .v86_kbd_pending = v86_kbd_pending,
+        .v86_mouse_move = v86_mouse_move,
+        .v86_mouse_buttons = v86_mouse_buttons,
+        .v86_mouse_tick = v86_mouse_tick,
     };
     return 0;
 }
