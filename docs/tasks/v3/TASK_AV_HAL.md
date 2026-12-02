@@ -1,6 +1,6 @@
 # サウンド・入力の HAL (DirectSound・XInput 相当の土台)
 
-> 状態: **実装中 (2026-11-25)** — HAL v2 の A0 は main。AV0・R0a・R0b・F1・R0c は KAPI v90 として main に入った。詳細は [AV0_V90_ADDENDUM](../../decisions/sound/AV0_V90_ADDENDUM.md)。IS は main。受入の第 1 段は実機で欠音 0、NP21/W は lead 4 で測定する。
+> 状態: **実装中 (2026-12-02)** — A0・AV0・R0a/b/c・F1 と IS は main。合成時計は KAPI v95、ソフト OPNA の装置化の段1〜3と snd2_chip_run は KAPI v97 として main。ソフト OPNA は lead 7、合成・出力は 22.05 kHz (U53)。残りは段4のユーザーランド合成の整理、段5の PowerMac 対応、IS/IRQ12 の実機受入記録の照合。IS の NP21/W 測定条件は §0 の決定を参照。
 
 ## 0. ユーザー決定 (原文)
 - IS 受入 (2026-11-25):「実機で測ってから決める (推奨)」。選択肢の説明「実機で 0 なら NP21/W の DMA の粗さによるものとして、NP21/W の受入は lead を 1 増やす等で扱う」。
