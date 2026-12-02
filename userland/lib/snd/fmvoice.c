@@ -17,7 +17,7 @@ struct FmVoice {
     Event *pending, *audio, *tail;
     uint32_t tm_us, previous, window_start;
     int external, started;
-    unsigned stride, phase;
+    unsigned clocked;
     int legacy_clock;
 };
 
@@ -321,8 +321,8 @@ int sndl_adpcm_write(u32 handle, const unsigned char *data, u32 count)
 {
     FmVoice *v = sndl_frame_voice(handle);
     if (!v || (count && !data)) return OS32_ERR_INVAL;
-    if ((sndl_frame_owner && !v->stride) || v->pending || v->audio) return OS32_ERR_BUSY;
-    if (v->stride) return opna_sync_adpcm_write(v->state, data, count);
+    if ((sndl_frame_owner && !v->clocked) || v->pending || v->audio) return OS32_ERR_BUSY;
+    if (v->clocked) return opna_sync_adpcm_write(v->state, data, count);
     return opna_adpcm_write(v->state, data, count);
 }
 
@@ -334,14 +334,14 @@ int sndl_clock_begin(u32 handle, u32 *rate)
     int rc = sndl_frame_claim(handle);
     if (rc) return rc;
     *rate = sndl_pcm_rate();
-    v->stride = *rate == 22050 ? 2 : 1;
+    v->clocked = 1;
     return 0;
 }
 
 static FmVoice *clock_voice(u32 handle)
 {
     FmVoice *v = sndl_frame_voice(handle);
-    return v && v->stride && handle == sndl_frame_owner ? v : 0;
+    return v && v->clocked && handle == sndl_frame_owner ? v : 0;
 }
 
 int sndl_sync_write(u32 handle, u32 reg, u32 value)
@@ -366,11 +366,8 @@ int sndl_clock_render(u32 handle, unsigned char *pcm, u32 room, u32 *samples, u3
     FmVoice *v = clock_voice(handle);
     if (!v || !pcm || !room || room > 256 || !samples || !frames) return INVAL;
     unsigned edge;
-    unsigned used = opna_render_span(v->state, pcm, room * v->stride + v->phase,
-                                    v->stride, v->phase, &edge);
-    *samples = used;
-    *frames = (used + v->stride - 1 - v->phase) / v->stride;
-    v->phase = (v->phase + used) % v->stride;
+    unsigned used = opna_render_span(v->state, pcm, room, &edge);
+    *samples = *frames = used;
     return edge;
 }
 

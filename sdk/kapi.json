@@ -1,6 +1,6 @@
 {
   "generations": {"os32x_format": 5, "kapi_abi": 3, "memory_layout": 4, "shlib_protocol": 2},
-  "version": 96,
+  "version": 97,
   "func_capacity": 384,
   "crt_kapi_symbol": "os32_kapi_v89",
   "data_fields": [
@@ -2109,6 +2109,7 @@
     {"name": "sys_unlink_target", "target": "vfs_rm_target", "ret": "int", "args": ["const char *path"]},
     {"name": "sys_same_file", "target": "vfs_same_file", "ret": "int", "args": ["const char *first", "const char *second"]},
     {"name": "install_begin_replace", "target": "install_begin_replace", "ret": "int", "args": ["const InstallPlanV1 *plan", "u32 *handle"], "in": [{"arg": "plan", "size": "sizeof(InstallPlanV1)"}], "out": [{"arg": "handle", "size": "sizeof(u32)"}]},
-    {"name": "v86s_run_batch", "target": "v86s_run_batch", "ret": "int", "args": ["u32 sid", "const void *in", "void *batch"], "in": [{"arg": "in", "size": "sizeof(V86_BatchIn)"}], "out": [{"arg": "batch", "size": "sizeof(V86_Batch)"}]}
+    {"name": "v86s_run_batch", "target": "v86s_run_batch", "ret": "int", "args": ["u32 sid", "const void *in", "void *batch"], "in": [{"arg": "in", "size": "sizeof(V86_BatchIn)"}], "out": [{"arg": "batch", "size": "sizeof(V86_Batch)"}]},
+    {"name": "snd2_chip_run", "target": "snd2_chip_run", "ret": "int", "args": ["u32 h"]}
   ]
 }

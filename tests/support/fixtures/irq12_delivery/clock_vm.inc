@@ -52,16 +52,16 @@ static void clock_vm_enter(const struct v86_context *c)
     for (;;) {
         const u8 *pc = (const u8 *)((f[V86F_CS] << 4) + f[V86F_EIP]);
         if (pc == clock_isr) {
-            /* Old B deadline in 1/104 us, normalized to 44.1 kHz. */
-            unsigned expected = ((clock_irets + 1ull) * (256 - 210) * 30000 * 441 +
-                                 1039999) / 1040000;
-            if (clock_polling != 2) require(clock_samples == expected, "Ys Timer B deadline");
+            unsigned long long due = (clock_irets + 1ull) * 46 * 2304 * 22050;
+            unsigned long long now = clock_samples * 7987200ull;
+            if (clock_polling != 2)
+                require(now >= due && now - due < 7987200, "Ys Timer B deadline");
             record_bus(0x80000000 | clock_samples);
             irq_sample = clock_samples;
         }
         if (pc == clock_pitch_write) record_bus(0x40000000 | clock_samples);
         /* Wait for the first Timer B period with IRQ12 masked and IF set. */
-        if ((pc == clock_wait_mask && clock_samples < (46 * 30000ull * 441 + 1039999) / 1040000) ||
+        if ((pc == clock_wait_mask && clock_samples * 7987200ull < 46ull * 2304 * 22050) ||
             (!(f[V86F_EBX] & 255) && (pc == clock_busy || pc == clock_poll_resume))) {
             clock_demand = 1;
             u32 irq[V86I_GS+1];
@@ -130,7 +130,7 @@ static void clock_vm_enter(const struct v86_context *c)
                 unsigned b_hz = (END_IRQ - WARMUP_IRQ) * 1000 / ms;
                 clock_report(ms, clock_samples - start_samples, END_IRQ - WARMUP_IRQ,
                              clock_underruns - start_underruns);
-                require(hz >= 43600 && hz <= 44600 && b_hz >= 74 && b_hz <= 76,
+                require(hz >= 21800 && hz <= 22300 && b_hz >= 74 && b_hz <= 76,
                         "Ys wall clock rate");
                 require(clock_underruns == start_underruns, "Ys steady PCM underrun");
             }

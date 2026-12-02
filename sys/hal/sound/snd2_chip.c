@@ -9,6 +9,7 @@ extern int res_owner_get(void);
 typedef struct {
     const SndChipBackend *be;
     void *ctx;
+    int (*run)(void *);
     SND2_DevInfo info;
     SND2_ChipCaps caps;
     u32 gen;
@@ -43,13 +44,19 @@ int snd2_chip_register(const SndChipBackend *be, void *ctx, const SND2_DevInfo *
     c->info = *info;
     c->info.size = sizeof(c->info);
     c->info.dev = caps.dev = CHIP_BASE + i;
-    c->info.flags = (info->flags & SND2_DEV_DEFAULT) | SND2_DEV_PRESENT | SND2_DEV_READY;
+    c->info.flags = (info->flags & (SND2_DEV_DEFAULT | SND2_DEV_SOFT_CPU)) | SND2_DEV_PRESENT | SND2_DEV_READY;
     caps.kind = info->kind;
     caps.size = sizeof(caps);
     c->caps = caps;
+    c->run = 0;
     c->ctx = ctx;
     c->be = be;
     return caps.dev;
+}
+
+void snd2_chip_set_run(u32 dev, int (*run)(void *))
+{
+    device(dev)->run = run;
 }
 
 int snd2_chip_dev_info(u32 index, SND2_DevInfo *out)
@@ -67,7 +74,12 @@ int snd2_chip_caps(u32 dev, SND2_ChipCaps *out, u32 size)
     Chip *c = device(dev);
     if (!c || !out || !size || (size & 3) || size > sizeof(*out))
         return OS32_ERR_INVAL;
-    kmemcpy(out, &c->caps, size);
+    SND2_ChipCaps caps = c->caps;
+    if (c->run) {
+        int rc = c->be->caps(c->ctx, &caps);
+        if (rc < 0) return rc;
+    }
+    kmemcpy(out, &caps, size);
     return 0;
 }
 
@@ -94,9 +106,12 @@ static int acquire(Chip *c, int owner)
         return OS32_ERR_IO;
     if (c->owner)
         return c->owner == owner ? 0 : OS32_ERR_BUSY;
-    if (c->be->open(c->ctx) < 0)
-        return fault(c);
-    c->owner = owner;
+    c->owner = owner; /* Reclaim also covers a fault during the backend's open. */
+    int rc = c->be->open(c->ctx);
+    if (rc < 0) {
+        c->owner = 0;
+        return c->run ? rc : fault(c);
+    }
     return 0;
 }
 
@@ -127,7 +142,7 @@ int snd2_chip_diag_open(u32 dev, u32 *h)
 int snd2_chip_implicit(int owner)
 {
     for (u32 i = 0; i < CHIP_COUNT; ++i)
-        if (snd2_chips[i].be && snd2_chips[i].info.kind == SND2_KIND_FM)
+        if (snd2_chips[i].be && !snd2_chips[i].run && snd2_chips[i].info.kind == SND2_KIND_FM)
             return acquire(&snd2_chips[i], owner);
     return OS32_ERR_NOTFOUND;
 }
@@ -184,6 +199,14 @@ int snd2_chip_read(u32 h, u32 bank, u32 what, u32 reg)
     return rc == OS32_ERR_IO ? fault(c) : rc;
 }
 
+int snd2_chip_run(u32 h)
+{
+    Chip *c;
+    int rc = ready(h, &c);
+    if (rc) return rc;
+    return c->run ? c->run(c->ctx) : OS32_ERR_NOSYS;
+}
+
 int snd2_chip_reset(u32 h)
 {
     Chip *c;
@@ -198,6 +221,8 @@ static int finish_release(Chip *c, int status)
     int close = c->be->close(c->ctx);
     c->owner = 0;
     c->gen = (c->gen + 1) & 0xffffff;
+    if (c->run && (status < 0 || close < 0)) /* A virtual chip has released its session. */
+        return status < 0 ? status : close;
     if (status < 0 || close < 0)
         return fault(c);
     return c->info.flags & SND2_DEV_FAULTED ? OS32_ERR_IO : 0;
@@ -226,7 +251,8 @@ int snd2_chip_close(u32 h)
 {
     Chip *c;
     int rc = owned(h, &c);
-    return rc ? rc : release(c);
+    if (rc) return rc;
+    return c->run ? finish_release(c, 0) : release(c);
 }
 
 void snd2_chip_reclaim(int owner)

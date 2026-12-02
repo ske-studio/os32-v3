@@ -125,22 +125,25 @@ impl Psg {
         });
         let use_env = envelope.contains(&true);
         let frames = (stereo.len() / 2) as u32;
+        let ticks = frames << OVERSAMPLING;
+        // Noise that no sounding voice mixes in only advances its phase.
+        let tones_only = !use_env
+            && (0..3).all(|ch| enabled & (8 << ch) == 0 || self.output_level[ch] == 0);
+        if tones_only && enabled & 0x38 != 0 {
+            self.noise_count = self
+                .noise_count
+                .wrapping_add(self.noise_period.wrapping_mul(ticks));
+        }
         // Games leave the mixer enabled through rests. Only the phases
         // need to advance until the next volume register write.
         if !use_env && self.output_level == [0; 3] {
-            let ticks = frames << OVERSAMPLING;
             for (phase, step) in self.tone_count.iter_mut().zip(self.tone_period) {
                 *phase = phase.wrapping_add(step.wrapping_mul(ticks));
-            }
-            if enabled & 0x38 != 0 {
-                self.noise_count = self
-                    .noise_count
-                    .wrapping_add(self.noise_period.wrapping_mul(ticks));
             }
             self.advance_idle_envelope(frames);
             return;
         }
-        if !use_env && enabled & 0x38 == 0 {
+        if tones_only {
             // Four substeps of a square wave. Each high contributes +level
             // and each low -level. Even silent oscillators retain their phase.
             let levels: [i32; 3] = core::array::from_fn(|ch| {
@@ -337,29 +340,30 @@ impl Psg {
     fn noise_bits(mut phase: u32, step: u32, ticks: u32) -> u32 {
         const WIDTH: u32 = 1 << (NOISE_SHIFT + OVERSAMPLING + 1);
         if step >= WIDTH / 8 {
-            // At the fastest prescaler eight ticks span at most 21 cells.
-            // Align one 32-bit noise window for all eight sampled taps.
+            const WORD_WIDTH: u32 = 32 * WIDTH;
+            const LAST_WORD: u32 = u32::MAX / WORD_WIDTH;
+            // Keep the block's position relative to its first table word.
+            // Even at the fastest prescaler, 32 steps fit comfortably in i32.
+            let first = (phase % WORD_WIDTH) as i32;
+            let mut pos = first + clocked_delta(step, ticks) as i32 - step as i32;
+            let first_word = phase / WORD_WIDTH;
             let mut bits = 0;
-            for start in (0..ticks).step_by(8) {
-                let bit = phase / WIDTH;
-                let word = (bit >> 5) as usize;
-                let shift = bit & 31;
-                let mut window = PSG_NOISE[word] >> shift;
-                if shift != 0 {
-                    // The u32 phase wraps before the end of PSG_NOISE.
-                    const LAST_WORD: usize = (u32::MAX / WIDTH / 32) as usize;
-                    window |= PSG_NOISE[(word + 1) & LAST_WORD] << (32 - shift);
+            loop {
+                let word_offset = pos as u32 / WORD_WIDTH;
+                let index = (first_word + word_offset) & LAST_WORD;
+                let word = PSG_NOISE[index as usize];
+                let lower = first.max((word_offset * WORD_WIDTH) as i32);
+                // Descending taps append at bit zero. The last word stops
+                // at the first requested tick, including partial blocks.
+                while pos >= lower {
+                    let cell = (pos as u32 / WIDTH) & 31;
+                    bits = (bits << 1) | ((word >> cell) & 1);
+                    pos -= step as i32;
                 }
-                let offset = phase & (WIDTH - 1);
-                let mut group = 0;
-                for i in 0..8 {
-                    let tap = (offset + i * step) / WIDTH;
-                    group |= ((window >> tap) & 1) << i;
+                if pos < first {
+                    return bits;
                 }
-                bits |= group << start;
-                phase = phase.wrapping_add(8 * step);
             }
-            return bits;
         }
         let mut bits = 0;
         let mut pos = 0;

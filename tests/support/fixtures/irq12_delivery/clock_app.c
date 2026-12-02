@@ -38,6 +38,9 @@ static u8 reference_pcm[4 * 1024 * 1024];
 static unsigned reference_frames, kernel_run;
 static unsigned output_rate, accepted, played, fraction;
 unsigned clock_underruns;
+extern unsigned clock_ms;
+static unsigned retry_ms;
+static int retry_checked;
 void clock_millisecond(void)
 {
     fraction += output_rate;
@@ -67,6 +70,17 @@ extern int clock_partial_output(void);
 int sndl_pcm_submit(const unsigned char *pcm, u32 frames)
 {
     check(frames == 256 - accepted % 256, "complete PCM before submission");
+    /* Return FULL once with a whole period of demand still outstanding.
+     * Pick an intermediate PIT so waiting for the next 10 ms slice is visible. */
+    if (kernel_run && !retry_checked && accepted >= 4096) {
+        if (retry_ms) {
+            check(clock_ms - retry_ms <= 2, "PCM refill missed intermediate PIT");
+            retry_checked = 1;
+        } else if (clock_ms % 10 <= 4 && sndl_clock_room(1) >= 256) {
+            retry_ms = clock_ms;
+            return 0;
+        }
+    }
     if (clock_partial_output() && frames == 256) frames = 93;
     check((accepted + frames) * 4 <= sizeof reference_pcm, "reference capacity");
     if (kernel_run)
@@ -98,6 +112,7 @@ void clock_report(unsigned ms, unsigned samples, unsigned timers, unsigned under
 {
     u32 pitch;
     if (!kernel_run) check(sndl_sync_read(1, 0, 0, &pitch) == 0 && pitch == 37, "OPNA pitch replay");
+    if (kernel_run) check(retry_checked, "refill retry was not exercised");
     metric("io_exit=", io_exits - start_io);
     metric("batch_full=", full_exits - start_full);
     metric("output_Hz=", output_rate);
@@ -136,6 +151,7 @@ int clock_boot(unsigned rate, int kernel)
 {
     static KernelAPI table = {.v86_boot2 = clock_command_boot2, .v86s_begin = v86s_begin, .v86s_run_batch = timed_run, .v86s_end = v86s_end};
     foreground_ns = io_exits = full_exits = 0;
+    retry_ms = retry_checked = 0;
     output_rate = rate;
     accepted = played = fraction = clock_samples = clock_underruns = 0;
     api = &table;
@@ -171,7 +187,7 @@ extern int clock_close_stop(void), clock_is_mapped(void);
 extern void clock_foreground_fault(void), clock_check_level(void);
 int snd2_stream_open(const SND2_StreamDesc *desc, u32 *id)
 {
-    check(!clock_stream_live && !clock_is_mapped(), "open while suspended");
+    check(!clock_stream_live && clock_is_mapped(), "open with the guest map kept");
     clock_check_level();
     if (clock_device_failure == 1) return OS32_ERR_IO;
     clock_stream_live = 1;
@@ -209,18 +225,19 @@ int snd2_stream_close(u32 id, u32 how)
     return 0;
 }
 int exec_sys_yield(void) { return 0; }
+u32 tick_clock_ms(void) { return 0; }
 struct kernel_fm;
-int __real_v86_sound_render(struct kernel_fm *, u8 *, u32, u32 *, u32 *);
-int __wrap_v86_sound_render(struct kernel_fm *fm, u8 *pcm, u32 room, u32 *samples, u32 *frames) {
+int __real_soft_opna_render(struct kernel_fm *, u8 *, u32, u32 *, u32 *);
+int __wrap_soft_opna_render(struct kernel_fm *fm, u8 *pcm, u32 room, u32 *samples, u32 *frames) {
     clock_foreground_fault();
-    int edge = __real_v86_sound_render(fm, pcm, room, samples, frames);
+    int edge = __real_soft_opna_render(fm, pcm, room, samples, frames);
     clock_check_level();
     clock_samples += *samples;
     foreground_time(*samples * 14705u);
     return edge;
 }
-int __real_v86_sound_supply(struct kernel_fm *);
-int __wrap_v86_sound_supply(struct kernel_fm *fm) {
+int __real_soft_opna_supply(struct kernel_fm *);
+int __wrap_soft_opna_supply(struct kernel_fm *fm) {
     foreground_time(796000);
-    return __real_v86_sound_supply(fm);
+    return __real_soft_opna_supply(fm);
 }

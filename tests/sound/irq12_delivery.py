@@ -57,9 +57,9 @@ def verify(config, clock_archive=None):
             subprocess.run([cc.with_name("i386-elf-objcopy"), "--keep-global-symbols", globals_file,
                             client], check=True)
             defines = ["-DCLOCK_GUEST"]
-            extra = ["-Wl,--wrap=v86_sound_render,--wrap=v86_sound_supply,--wrap=v86_sound_io",
-                     "sys/platform/pc98/legacy/v86_sound_opna.c",
-                     "sys/platform/pc98/legacy/v86_sound_run.c", guest, client, kernel_archive, *libs]
+            extra = ["-Wl,--wrap=soft_opna_render,--wrap=soft_opna_supply,--wrap=v86_sound_io",
+                     "sys/platform/pc98/legacy/v86_sound_opna.c", "sys/dev/sound/soft_opna/soft_opna.c",
+                     "sys/dev/sound/soft_opna/soft_opna_run.c", guest, client, kernel_archive, *libs]
         subprocess.run(["gcc", *defines, "-m32", "-nostdlib", "-static", "-fno-pie", "-no-pie",
                         "-ffreestanding", "-fno-stack-protector", "-I" + tmp, "-std=gnu11", "-O2", "-ffunction-sections", "-fdata-sections",
                         "-Wl,--gc-sections,--wrap=v86_reflect_irq,--wrap=v86_boot_prepare,--wrap=v86_pic_candidate,--section-start=.guestdata=0x21000,--section-start=.guest=0x20000", "-D__cdecl=", "-Itests/support/fixtures/fm_probe", "-I.",
@@ -86,7 +86,7 @@ def verify(config, clock_archive=None):
         subprocess.run(["gcc", "-m32", "-nostdlib", "-static", "-fno-pie", "-no-pie",
                         "-ffreestanding", "-O2", "-D__cdecl=", "-Itests/support/fixtures/fm_control",
                         *include_flags(ROOT), fixture / "supply.c",
-                        "sys/platform/pc98/legacy/v86_sound_run.c", "-o", exe], check=True)
+                        "sys/dev/sound/soft_opna/soft_opna_run.c", "-o", exe], check=True)
         subprocess.run(["qemu-i386", exe], check=True)
         cc = Path(os.environ["CROSS_DIR"]) / "bin/i386-elf-gcc"
         subprocess.run([cc, "-nostartfiles", "-static", "-ffunction-sections", "-fdata-sections",

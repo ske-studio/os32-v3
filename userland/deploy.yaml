@@ -26,6 +26,9 @@ filesystem:
     - host: lib/mucom88/mucompcm.bin
       guest: /sys/share/mucom88/mucompcm.bin
       tags: [data]
+    - host: build/out/rhythm.pak
+      guest: /sys/share/mucom88/rhythm.pak
+      tags: [data]
     - host: lib/mucom88/rhythm/2608_BD.WAV
       guest: /sys/share/mucom88/rhythm/2608_BD.WAV
       tags: [data]

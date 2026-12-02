@@ -84,7 +84,7 @@ impl TimerState {
 use crate::state::SampleClock;
 
 const CRYSTAL: u32 = 7_987_200;
-const RATE: u32 = 44_100;
+const RATE: u32 = 22_050;
 
 impl SampleClock {
     pub fn write(&mut self, reg: u32, value: u8) {
@@ -110,9 +110,9 @@ impl SampleClock {
         if self.control & 2 != 0 { ticks = ticks.min(self.left_b); }
         if ticks == u32::MAX { return max; }
         let clocks = ticks * divider - self.divider_phase;
-        // Both rates and every reachable remainder are multiples of 300.
+        // Both rates and every reachable remainder are multiples of 150.
         // The longest deadline is 4096 ticks at 144 clocks per tick.
-        const UNIT: u32 = 300;
+        const UNIT: u32 = 150;
         max.min((clocks * (RATE / UNIT) - self.remainder / UNIT).div_ceil(CRYSTAL / UNIT))
     }
 

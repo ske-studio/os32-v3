@@ -58,7 +58,7 @@ def inspect(elf, objects):
     symbols = {name: int(addr, 16) for addr, name in SYMBOL.findall(link)}
     obj = elf.parent / "obj"
     providers = {
-        **{name: archive_owners for name in ("opna_render_span", "opna_kernel_init",
+        **{name: archive_owners for name in ("opna_render_span", "opna_rhythm_pack", "opna_kernel_init",
                                              "opna_kernel_read", "opna_kernel_write", "opna_kernel_render")},
         "synth_panic": {str(obj / "sys/platform/pc98/kernel.o")},
         **{name: {str(obj / "sys/kern/kstring_asm.o")} for name in ("memcpy", "memset")},
@@ -68,7 +68,9 @@ def inspect(elf, objects):
         address = symbols.get(symbol, -1)
         if not any(addr <= address < addr + size and owner in owners for addr, size, owner in sections):
             raise Failure(f"{elf}: wrong kernel provider for {symbol}")
-    owners = set.union(*providers.values(), {str(obj / "sys/platform/pc98/legacy/v86_sound_opna.o")})
+    owners = set.union(*providers.values(), {str(obj / path) for path in (
+        "sys/platform/pc98/legacy/v86_sound_opna.o", "sys/dev/sound/soft_opna/soft_opna.o",
+        "sys/dev/sound/soft_opna/soft_opna_run.o")})
     ranges = sorted((addr, addr + size) for addr, size, owner in sections if owner in owners)
     starts = [start for start, end in ranges]
     synth_sections = {addr for addr, _, owner in sections if owner in archive_owners}

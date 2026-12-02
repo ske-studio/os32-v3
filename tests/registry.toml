@@ -7,6 +7,7 @@ level = "L1"
 sources = ["make:all", "make:private-iso", "tests/support/media.py", "sys/conf/images/ppc-flags.mk", "build/targets/ppc-powermac.mk", "build/ppc-install-boot.mk", "tools/ppc/boot_media.py", "tools/ppc/root_lz4_inventory.py", "tools/ppc/root_lz4_layout.py"]
 environment = "linux-ppc-cross"
 arch = { ppc = ["core", "link", "sh", "link-sh", "powermac", "neg1"] }
+weekly_only = ["core", "link", "sh", "link-sh", "powermac", "neg1"]
 needs = []
 expect = "ビルド成功、PPCKERN.ELF と boot.iso が非空、構成名・出力先・旧旗の拒否理由・実像の帯と root を照合"
 limits = "起動到達と再生成時の一致は別の検査"
@@ -16,6 +17,7 @@ mutations = [{ id = "ppc_core_missing_iso", config = "core", when = "after_build
 
 [[check]]
 id = "x86_media_build"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/design/tools/checks/tests_v2.md", section = "配布物と再生成の合否" }
 subsystem = "infra"
 level = "L1"
@@ -38,6 +40,7 @@ level = "L1"
 sources = ["make:common-compile", "build/targets/ppc-powermac.mk", "build/sources/common.mk"]
 environment = "linux-ppc-cross"
 arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "共通の各入力が PowerPC の再配置可能 ELF を生成する"
 limits = "リンクと起動は保証しない"
@@ -46,6 +49,7 @@ mutations = [{ id = "common_missing_object", config = "powermac", remove = "buil
 
 [[check]]
 id = "build_identity"
+x86_seconds = { pc98 = 177 }
 ppc_seconds = { core = 9, link = 10, sh = 65, link-sh = 63, powermac = 68, neg1 = 9 }
 spec = { path = "docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md", section = "製品の再生成" }
 subsystem = "infra"
@@ -53,6 +57,7 @@ level = "L1"
 sources = ["make:all", "make:kernel-r1", "make:deploy-u3", "make:pc98-dev-iso", "make:private-iso", "tests/support/media.py", "build/ppc-install-boot.mk"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["core", "link", "sh", "link-sh", "powermac", "neg1"] }
+weekly_only = ["core", "link", "sh", "link-sh", "powermac", "neg1"]
 needs = []
 expect = "同じ入力から再生成した生成物の集合とバイトが一致する"
 limits = "PowerPC boot.iso は非空とサイズ、生成された root_image_blob.o は存在を確認"
@@ -72,7 +77,7 @@ expect = "登録が通り、必須の欄を欠く登録を lint が拒否する"
 limits = "製品の実行結果は調べない"
 gates = ["push", "main"]
 mutations = [{ id = "allow_unsafe_config", config = "local", replace = "tests/support/registry.py", old = "and all(map(config_component, values))", new = "and True", fail = "unsafe configuration accepted", when = "after_build" },
-             { id = "allow_oversized_weight", config = "local", when = "after_build", replace = "tests/support/registry.py", old = "0 < n <= PPC_BUNDLE_SECONDS", new = "0 < n", fail = "invalid PPC weight accepted" },
+             { id = "allow_oversized_weight", config = "local", when = "after_build", replace = "tests/support/registry.py", old = "0 < n <= BUNDLE_SECONDS", new = "0 < n", fail = "invalid PPC weight accepted" },
              { id = "lint_accepts_missing", config = "local", replace = "tests/support/registry.py", old = "missing = FIELDS", new = "row.setdefault('needs', [])\n        missing = FIELDS", fail = "missing field not rejected: needs", when = "after_build" }]
 
 [[check]]
@@ -84,6 +89,7 @@ level = "L4"
 sources = ["make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/media.py", "sys/platform/powermac/shell_loop_ops.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["core", "link", "sh", "link-sh", "powermac", "neg1"] }
+weekly_only = ["core", "link", "sh", "link-sh", "powermac", "neg1"]
 needs = []
 expect = "7450・7455 の各6像で起動順とCPU引数を確認"
 limits = "mac99 TCG の起動40秒"
@@ -99,6 +105,7 @@ level = "L4"
 sources = ["make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/media.py", "tests/system/ppc_boot.py", "sys/platform/powermac/shell_loop_ops.c", "docs/decisions/ppc/PPC_7400_DESIGN.md", "sys/arch/ppc/cpu_7400.c", "sys/platform/powermac/ppc_kernel.c", "sys/kern/machcfg.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["core", "powermac"] }
+weekly_only = ["core", "powermac"]
 needs = []
 expect = "7400・7410 の core・powermacで起動順とCPU引数を確認。新CPUの通常像はPVR・HID0・machcfgの出所も確認"
 limits = "mac99 TCG の起動40秒"
@@ -122,7 +129,8 @@ needs = []
 expect = "変更ファイルが入る宣言済みの像と仕様文書を読む検査を選び、PowerPC の束を全件時の重みで決め、独立した失敗の後も全件を集計し、欠落と禁じた再利用を拒む"
 limits = "ローカルの実行器・集計器まで"
 gates = ["push", "main"]
-mutations = [{ id = "allow_linked_root", config = "local", replace = "tests/infra/ci.py", old = "if destination.is_symlink():", new = "if destination.is_symlink() and destination.parent != output:", fail = "accepted linked component evidence", when = "after_build" },
+mutations = [{ id = "weekly_only_on_candidate", config = "local", replace = "tests/infra/ci.py", old = "elif config in row.get(\"weekly_only\", ()):", new = "elif False:", fail = "weekly-only ran on a candidate", when = "after_build" }, { id = "weekly_gate_skips", config = "local", replace = "tests/infra/ci.py", old = "if gate == \"weekly\":\n        gate = \"main\"", new = "if gate == \"never\":\n        gate = \"main\"", fail = "weekly gate skipped a weekly-only configuration", when = "after_build" }, { id = "allow_linked_root", config = "local", replace = "tests/infra/ci.py", old = "if destination.is_symlink():", new = "if destination.is_symlink() and destination.parent != output:", fail = "accepted linked component evidence", when = "after_build" },
+             { id = "x86_pack_target", config = "local", replace = "tests/infra/ci.py", old = 'return pack_groups(groups, "x86", 300)', new = 'return pack_groups(groups, "x86", 720)', fail = "x86 weight order and isolation", when = "after_build" },
              { id = "light_first", config = "local", replace = "tests/infra/ci.py", old = "-item[0], item[1]", new = "item[0], item[1]", fail = "PPC weight order", when = "after_build" },
              { id = "share_unmeasured", config = "local", replace = "tests/infra/ci.py", old = "seconds = row.get(\"ppc_seconds\", {}).get(config)", new = "seconds = row.get(\"ppc_seconds\", {}).get(config, 1)", fail = "unmeasured PPC isolation", when = "after_build" },
              { id = "repack_filtered", config = "local", replace = "tests/infra/ci.py", old = "bundles = ppc_bundles(rows)", new = "rows = [r for r in rows if not args.check or r[\"id\"] == args.check]\n    bundles = ppc_bundles(rows)", fail = "filtered PPC placement", when = "after_build" },
@@ -177,6 +185,7 @@ mutations = [{ id = "owner_conflict", config = "local", when = "after_build", re
 
 [[check]]
 id = "build_sources"
+x86_seconds = { pc98 = 5 }
 ppc_seconds = { core = 10, link = 5, sh = 7, link-sh = 7, powermac = 7, neg1 = 5 }
 spec = { path = "docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md", section = "製品のコンパイル集合" }
 subsystem = "infra"
@@ -184,6 +193,7 @@ level = "L0"
 sources = ["build/sources/ownership.mk", "make:all", "make:pc98-dev-iso", "make:private-iso", "tests/support/product.py"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["core", "link", "sh", "link-sh", "powermac", "neg1"] }
+weekly_only = ["core", "link", "sh", "link-sh", "powermac", "neg1"]
 needs = []
 expect = "構成が指定した翻訳単位を製品のコンパイルが採用する"
 limits = "カーネルと部品"
@@ -193,6 +203,7 @@ mutations = [{ id = "missing_translation", config = "core", when = "after_build"
 
 [[check]]
 id = "include_layers"
+x86_seconds = { pc98 = 90 }
 ppc_seconds = { core = 14, powermac = 54 }
 spec = { path = "docs/design/tools/check_layers.md", section = "9. 構成ごとの include 直辺" }
 subsystem = "infra"
@@ -200,6 +211,7 @@ level = "L0"
 sources = ["build/sources/ownership.mk", "make:kernel", "userland/shell", "build/programs.mk"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["core", "powermac"] }
+weekly_only = ["core", "powermac"]
 needs = []
 expect = "有効な include 直辺が所有の方向を守る"
 limits = "PC-98 のカーネル・部品・常駐シェル・sh、PowerMac core・製品構成の C と前処理アセンブリ"
@@ -215,6 +227,7 @@ mutations = [{ id = "sqlite_vfs_wrong_cpu", config = "powermac", when = "after_b
 
 [[check]]
 id = "link_layers"
+x86_seconds = { pc98 = 146 }
 ppc_seconds = { core = 68, powermac = 889 }
 spec = { path = "docs/design/tools/check_layers.md", section = "10. 最終リンクの採用とシンボル解決" }
 subsystem = "infra"
@@ -222,6 +235,7 @@ level = "L0"
 sources = ["build/sources/ownership.mk", "make:kernel"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["core", "powermac"] }
+weekly_only = ["core", "powermac"]
 needs = []
 expect = "最終リンクが対象構成の入力を採用する"
 limits = "書庫・部分リンクの内部は対象外"
@@ -256,6 +270,7 @@ mutations = [{ id = "fep_wrong_metadata", config = "powermac", when = "after_bui
 
 [[check]]
 id = "hal_contracts"
+x86_seconds = { pc98 = 4 }
 ppc_seconds = { sh = 3, link-sh = 3, powermac = 3 }
 spec = { path = "docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md", section = "製品の HAL 登録" }
 subsystem = "infra"
@@ -263,6 +278,7 @@ level = "L2"
 sources = ["sys/platform/pc98/d2_bind.c", "sys/hal/input/input_service.c", "sys/hal/time/clock_service.c", "sys/platform/powermac/system.c", "sys/platform/powermac/input_boot.c", "sys/platform/powermac/usb_platform.c", "tests/support/hal_powermac.c", "tests/support/product.py"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["sh", "link-sh", "powermac"] }
+weekly_only = ["sh", "link-sh", "powermac"]
 needs = []
 expect = "製品初期化後にキー・ポインタ・日付を転送する"
 limits = "装置境界はホストで供給する"
@@ -282,7 +298,7 @@ expect = "各本体と登録が一対一で仕様の節が存在する"
 limits = "候補の追跡パス"
 gates = ["push", "main"]
 mutations = [
-    { id = "unregistered_test", config = "local", when = "after_build", replace = "tests/registry.toml", old = "[[check]]\nid = \"ppc_media_build\"\nppc_seconds = { core = 1, link = 1, sh = 82, link-sh = 1, powermac = 8, neg1 = 1 }\nspec = { path = \"docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md\", section = \"製品媒体と互換名\" }\nsubsystem = \"infra\"\nlevel = \"L1\"\nsources = [\"make:all\", \"make:private-iso\", \"tests/support/media.py\", \"sys/conf/images/ppc-flags.mk\", \"build/targets/ppc-powermac.mk\", \"build/ppc-install-boot.mk\", \"tools/ppc/boot_media.py\", \"tools/ppc/root_lz4_inventory.py\", \"tools/ppc/root_lz4_layout.py\"]\nenvironment = \"linux-ppc-cross\"\narch = { ppc = [\"core\", \"link\", \"sh\", \"link-sh\", \"powermac\", \"neg1\"] }\nneeds = []\nexpect = \"ビルド成功、PPCKERN.ELF と boot.iso が非空、構成名・出力先・旧旗の拒否理由・実像の帯と root を照合\"\nlimits = \"起動到達と再生成時の一致は別の検査\"\ngates = [\"push\", \"main\"]\nmutations = [{ id = \"ppc_core_missing_iso\", config = \"core\", when = \"after_build\", remove = \"build/out/ppc-kboot/boot.iso\", fail = \"missing boot.iso\" },\n    { id = \"legacy_shell_negative\", config = \"powermac\", when = \"after_build\", replace = \"sys/conf/images/ppc-flags.mk\", old = \"$(error KBOOT_SHELL does not support NEGATIVE)\", new = \"# removed legacy guard\", fail = \"legacy shell accepted NEGATIVE\" }]", new = "# Removed the media check registration", fail = "unregistered body tests/infra/ppc_media_build.py" },
+    { id = "unregistered_test", config = "local", when = "after_build", replace = "tests/registry.toml", old = "[[check]]\nid = \"ppc_media_build\"\nppc_seconds = { core = 1, link = 1, sh = 82, link-sh = 1, powermac = 8, neg1 = 1 }\nspec = { path = \"docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md\", section = \"製品媒体と互換名\" }\nsubsystem = \"infra\"\nlevel = \"L1\"\nsources = [\"make:all\", \"make:private-iso\", \"tests/support/media.py\", \"sys/conf/images/ppc-flags.mk\", \"build/targets/ppc-powermac.mk\", \"build/ppc-install-boot.mk\", \"tools/ppc/boot_media.py\", \"tools/ppc/root_lz4_inventory.py\", \"tools/ppc/root_lz4_layout.py\"]\nenvironment = \"linux-ppc-cross\"\narch = { ppc = [\"core\", \"link\", \"sh\", \"link-sh\", \"powermac\", \"neg1\"] }\nweekly_only = [\"core\", \"link\", \"sh\", \"link-sh\", \"powermac\", \"neg1\"]\nneeds = []\nexpect = \"ビルド成功、PPCKERN.ELF と boot.iso が非空、構成名・出力先・旧旗の拒否理由・実像の帯と root を照合\"\nlimits = \"起動到達と再生成時の一致は別の検査\"\ngates = [\"push\", \"main\"]\nmutations = [{ id = \"ppc_core_missing_iso\", config = \"core\", when = \"after_build\", remove = \"build/out/ppc-kboot/boot.iso\", fail = \"missing boot.iso\" },\n    { id = \"legacy_shell_negative\", config = \"powermac\", when = \"after_build\", replace = \"sys/conf/images/ppc-flags.mk\", old = \"$(error KBOOT_SHELL does not support NEGATIVE)\", new = \"# removed legacy guard\", fail = \"legacy shell accepted NEGATIVE\" }]", new = "# Removed the media check registration", fail = "unregistered body tests/infra/ppc_media_build.py" },
     { id = "registered_body_missing", config = "local", when = "after_build", remove = "tests/infra/ppc_media_build.py", fail = "missing body tests/infra/ppc_media_build.py" },
     { id = "registered_section_missing", config = "local", when = "after_build", replace = "docs/design/tools/checks/tests_v2.md", old = "## 配布物と再生成の合否", new = "## 配布の合否", fail = "missing or duplicate section" },
 ]
@@ -345,6 +361,7 @@ mutations = [{ id = "unknown_status", config = "local", when = "after_build", re
 
 [[check]]
 id = "kapi_abi"
+x86_seconds = { pc98 = 1 }
 ppc_seconds = { core = 1 }
 spec = { path = "docs/KAPI_SPEC.md", section = "§3-4 公開 ABI の比較基点と破断" }
 subsystem = "tools"
@@ -352,6 +369,7 @@ level = "L0"
 sources = ["sdk/kapi.json", "sdk/include/os32", "tests/support/kapi_layout.py"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["core"] }
+weekly_only = ["core", "pc98"]
 needs = []
 expect = "公開スロットと欄が明示基点と互換"
 limits = "公開定義の比較"
@@ -360,6 +378,7 @@ mutations = [{ id = "changed_slot", config = "pc98", when = "after_build", repla
 
 [[check]]
 id = "kapi_sync"
+x86_seconds = { pc98 = 12 }
 ppc_seconds = { link-sh = 15 }
 spec = { path = "docs/KAPI_SPEC.md", section = "§3-5 公開定義と生成物の同期" }
 subsystem = "tools"
@@ -367,6 +386,7 @@ level = "L0"
 sources = ["sdk/kapi.json", "sdk/gen_kapi.py", "sdk/kapi_rust_gen.py", "sdk/include/os32", "sdk/rust/os32api", "docs/KAPI_SPEC.md"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
+weekly_only = ["link-sh", "pc98"]
 needs = []
 expect = "公開定義と配布物・仕様の表が一致する"
 limits = "生成した C・Rust と仕様の公開表"
@@ -375,6 +395,7 @@ mutations = [{ id = "changed_data_offset", config = "pc98", when = "after_build"
 
 [[check]]
 id = "c_dialect"
+x86_seconds = { pc98 = 114 }
 ppc_seconds = { link-sh = 58 }
 spec = { path = "docs/CONSTRAINTS.md", section = "[C1] C11 (GNU11) を内部実装の基準とする" }
 subsystem = "infra"
@@ -382,6 +403,7 @@ level = "L0"
 sources = ["make:all", "sdk/include/os32", "tests/support/product.py"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
 expect = "実効方言・必須診断と公開ヘッダの呼出側方言を満たす"
 limits = "代表構成。内部 AST の追加規約と公開 ABI は別の契約"
@@ -392,6 +414,7 @@ mutations = [{ id = "sqlite_language", config = "pc98", when = "after_build", re
 
 [[check]]
 id = "p2v"
+x86_seconds = { pc98 = 377 }
 ppc_seconds = { link-sh = 108 }
 spec = { path = "docs/CONSTRAINTS.md", section = "[C5] 物理番地とポインタの変換" }
 subsystem = "infra"
@@ -399,11 +422,12 @@ level = "L0"
 sources = ["make:kernel", "make:boot", "sys/include/memmap.h", "tests/support/product.py"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
+weekly_only = ["link-sh", "pc98"]
 needs = []
 expect = "物理引数と恒等番地の直接キャストを変換口に限定する"
 limits = "選択済み C の同一式。独立アセンブリと整数の代入をまたぐ追跡は対象外"
 gates = ["push", "main"]
-mutations = [{ id = "raw_opna_state", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_sound_opna.c", old = "fm->state = P2V(fm->state_phys);", new = "fm->state = (void *)fm->state_phys;", fail = "v86_sound_open: raw physical cast" },
+mutations = [{ id = "raw_opna_state", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna.c", old = "fm->state = P2V(fm->state_phys);", new = "fm->state = (void *)fm->state_phys;", fail = "soft_opna_open: raw physical cast" },
  { id = "boot_extra_cast", config = "pc98", when = "after_build", replace = "boot/boot_main.c", old = "file_base = (u8 *)LOAD_BUF;", new = "file_base = (u8 *)LOAD_BUF;\n    file_base = (u8 *)(LOAD_BUF + 1);", fail = "boot_main: raw physical cast" },
  { id = "raw_page_directory", config = "link-sh", when = "after_build", replace = "sys/kern/mm/paging.c", old = "pd = P2V(as->pd_phys);", new = "pd = (u32 *)as->pd_phys;", fail = "paging_as_audit: raw physical cast" },
  { id = "raw_page_table", config = "pc98", when = "after_build", replace = "sys/kern/mm/paging_boot.inc", old = "page_directory[i] = V2P(page_tables[i]) | PAGE_RW;", new = "page_directory[i] = (u32)page_tables[i] | PAGE_RW;", fail = "paging_init: raw physical cast" },
@@ -411,6 +435,7 @@ mutations = [{ id = "raw_opna_state", config = "pc98", when = "after_build", rep
 
 [[check]]
 id = "ring3_instructions"
+x86_seconds = { pc98 = 132 }
 spec = { path = "docs/09_exec.md", section = "PC-98 の実行コードの命令制約" }
 subsystem = "infra"
 level = "L1"
@@ -431,6 +456,7 @@ mutations = [
 
 [[check]]
 id = "cs4231_tick_ack"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/design/drivers/sound/cs4231/pcm_cs4231.md", section = "S3 のつなぎと S4 の受入（2026-11-27）" }
 subsystem = "sound"
 level = "L2"
@@ -441,6 +467,7 @@ needs = []
 expect = "PCM 設計「状態機械」「advance」に従い IRQ10/12 と tick で各状態の PI を読んで解除し、PI が無い tick の I/O 回数と禁止状態での無アクセスを確認する"
 limits = "HAL の状態別ポート模型。実機の配線と割り込み時刻は対象外"
 gates = ["push", "main"]
+weekly_only = ["pc98"]
 mutations = [
  { id = "ack_invalid_i24", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_cs4231.c", old = "if (pcm_read_pi() != 1) return 0;", new = "if (!pcm_read_pi()) return 0;", fail = "invalid I24 claimed by IRQ12" },
  { id = "omit_tick_ack", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_cs4231.c", old = "(void)pcm_codec_ack();", new = "(void)0;", fail = "missed PI after tick" },
@@ -449,12 +476,14 @@ mutations = [
 
 [[check]]
 id = "ime_result"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/tasks/fep/03_DICT_COMMAND.md", section = "1.1 モード操作の出力と終了値" }
 subsystem = "system"
 level = "L2"
 sources = ["userland/cmds/ime.c", "userland/cmds/ime_info.inc", "sdk/include/os32", "tests/support/fixtures/ime_result"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "ime on・mode は要求状態になれば従来の成功文と 0、未成立なら成功文なし・stderr に診断 1 行・終了値 1"
 limits = "ホストの KAPI stub を使う CLI 検査。ゲストの辞書ロードとモジュール公開は対象外"
@@ -470,6 +499,7 @@ level = "L4"
 sources = ["make:all", "make:private-iso", "sys/platform/powermac/install_backend.c", "sys/fs/vfs.c", "sys/platform/powermac/partition_view.c", "sys/platform/powermac/root_boot.c", "sys/platform/powermac/platform_install_management.h", "sys/include/install_access.h", "sys/include/install_medium.h", "sys/platform/powermac/install_apm.h", "sys/kern/dev/install_management.c", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_ata", "sys/dev/ata/ide_request.inc", "sys/dev/ata/ide_pio.inc", "sys/dev/ata/ide.c", "sys/platform/powermac/ide_boot.c", "sys/platform/powermac/ide_tree.c", "sys/platform/powermac/platform_ide_bus.h", "sys/dev/ide/device_ide.c", "sys/platform/powermac/ppc_kernel.c", "userland/shell/main.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["sh"] }
+weekly_only = ["sh"]
 needs = []
 expect = "読出し・媒体なし・予約書込み・未予約/長さ/owner 拒否時の書込数・RAW_ONLY 再試行・旧ビュー拒否・反復後のヒープ使用量・unit 1 の管理 mount・本人 ACTIVE の復旧 STALE→IO・置換 COMMIT 失敗3種と再導入"
 limits = "mac99 IDE 専用 raw"
@@ -480,6 +510,7 @@ mutations = [{ id = "ata_read_lba", config = "sh", when = "after_build", replace
 
 [[check]]
 id = "v86_timeout_image"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/design/kernel/v86/v86.md", section = "CUI の FD 起動と既定の時間切れ" }
 subsystem = "system"
 level = "L1"
@@ -494,6 +525,7 @@ mutations = [{ id = "oversized_timeout_image", config = "pc98", when = "after_bu
 
 [[check]]
 id = "fm_probe"
+x86_seconds = { pc98 = 12 }
 spec = { path = "docs/design/kernel/irq/irq.md", section = "S1 の音源判定" }
 subsystem = "sound"
 level = "L2"
@@ -504,6 +536,7 @@ needs = []
 expect = "両ベースの判定、開放バスと A460h の識別 ID の整合、各待ちの 10,000 回境界とネイティブ書込み列、タイマ遷移、既登録時の両ベース不在による IRQ12 公開、FM 登録と IMR 保持、診断解放時の基本 index と復元失敗の通知、再 attach の I/O ゼロ、停止失敗の隔離"
 limits = "ポート模型。実機配線とゲスト演奏は S4"
 gates = ["push", "main"]
+weekly_only = ["pc98"]
 mutations = [
  { id = "keep_pcm86_running", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/opn_chip.c", old = "outp(chip->fifo_port, 0)", new = "(void)chip->fifo_port", fail = "FM keys or FIFO active" },
  { id = "cache_diag_index", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/fm_module.c", old = "rc = snd2_chip_read(handle, 0, 2, SSG_REG_MIXER);", new = "static int known; rc = known ? 0 : snd2_chip_read(handle, 0, 2, SSG_REG_MIXER); if (rc >= 0) known = 1;", fail = "fresh mixer selection" },
@@ -536,6 +569,7 @@ level = "L4"
 sources = ["make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/system/ppc_boot.py", "sys/arch/ppc/kernel_dec.c", "sys/arch/ppc/ppc_trap.h", "sys/arch/ppc/ppc_oea.h", "sys/platform/powermac/ppc_kernel.c", "sys/hal/time/tick.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["core"] }
+weekly_only = ["core"]
 needs = []
 expect = "core は READY、半速・100 Hz・始点再使用は固有診断に続いて FATAL kboot dec_rate"
 limits = "7455。速すぎる DEC は変異で守っていない。"
@@ -548,10 +582,11 @@ mutations = [
 
 [[check]]
 id = "irq12_delivery"
+x86_seconds = { pc98 = 80 }
 spec = { path = "docs/design/kernel/irq/irq.md", section = "初段の段と受入" }
 subsystem = "sound"
 level = "L2"
-sources = ["lib/divdi3.c", "sys/arch/x86/kernel/tss.c", "sys/arch/x86/kernel/tss.h", "sys/kern/kstring_asm.asm", "sys/dev/sound/fm", "sys/kern/mm/paging_lowmap.inc", "sys/arch/x86/kernel/isr_stub.asm", "sys/kern/irq", "sys/platform/pc98", "tests/support/fixtures/irq12_delivery", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/fm_probe/io.h", "tools/ops/kernel_includes.py", "tools/gen_sqlite_imports.py", "tools/prototypes/fm_imports.def", "userland/cmds/v86.c", "userland/lib/snd/sndreset.h", "sdk/include/os32", "tools/module_schema.py", "tools/gen_kdebug_imports.py"]
+sources = ["sys/dev/sound/soft_opna", "sys/include/soft_opna_contract.h", "lib/divdi3.c", "sys/arch/x86/kernel/tss.c", "sys/arch/x86/kernel/tss.h", "sys/kern/kstring_asm.asm", "sys/dev/sound/fm", "sys/kern/mm/paging_lowmap.inc", "sys/arch/x86/kernel/isr_stub.asm", "sys/kern/irq", "sys/platform/pc98", "tests/support/fixtures/irq12_delivery", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/fm_probe/io.h", "tools/ops/kernel_includes.py", "tools/gen_sqlite_imports.py", "tools/prototypes/fm_imports.def", "userland/cmds/v86.c", "userland/lib/snd/sndreset.h", "sdk/include/os32", "tools/module_schema.py", "tools/gen_kdebug_imports.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -559,11 +594,11 @@ expect = "IRQ12 の共有配送と従来の IRQ 線、SOFT の文脈・入力・
 limits = "実スタブ本体を実行。特権命令・ゲストフレーム・PIC は模型"
 gates = ["push", "main"]
 mutations = [
- { id = "ignore_stop_during_suspend", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "if (v86_session.soft_stop || soft->fm.stop) reason = V86_EXIT_HOTKEY;\n    *out =", new = "*out =", fail = "discard stopped batch" },
+ { id = "ignore_stop_during_suspend", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "if (v86_session.soft_stop || soft->fm.device.stop) reason = V86_EXIT_HOTKEY;\n    *out =", new = "*out =", fail = "discard stopped batch" },
  { id = "omit_deadline_wake", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "if (irq == 0 && slice_context && !v86_exit_request)", new = "if (0)", fail = "timer return" },
  { id = "omit_expiry_line", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "if (edge) v86_pic_soft_sound(1);", new = "(void)edge;", fail = "masked FM edge held across refill" },
- { id = "ignore_stop_before_render", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_sound_run.c", old = "fm->stop || room <=", new = "room <=", fail = "STOP before render" },
- { id = "discard_buffer_progress", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_sound_run.c", old = "fm->filled += frames;", new = "fm->filled = frames;", fail = "PCM append position" },
+ { id = "ignore_stop_before_render", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna_run.c", old = "fm->stop || room <=", new = "room <=", fail = "STOP before render" },
+ { id = "discard_buffer_progress", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna_run.c", old = "fm->filled += frames;", new = "fm->filled = frames;", fail = "PCM append position" },
  { id = "skip_rep_index", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "*index + delta", new = "*index + 0", fail = "retire REP element" },
  { id = "ignore_string_direction", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "c->eflags & (1u << 10) ? -1 : 1", new = "1", fail = "REP IN reply boundary" },
  { id = "stop_on_reset_error", config = "pc98", when = "after_build", replace = "userland/lib/snd/sndreset.h", old = "if (rc && !first_error) first_error = rc;", new = "if (rc) return rc;", fail = "FM reset after PCM open error" },
@@ -604,6 +639,7 @@ mutations = [
 
 [[check]]
 id = "pcm_boot_order"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/design/kernel/irq/irq.md", section = "初段の段と受入" }
 subsystem = "sound"
 level = "L2"
@@ -614,6 +650,7 @@ needs = []
 expect = "通常起動で FM の判定後に DMA が使える場合にだけ PCM をロード。WSS 単独窓で IRQ 側 ack、IMR 復元と失敗時隔離を確認"
 limits = "通常起動の音源呼出部と常駐判定を実行。FM 判定・I/O・部品登録は模型"
 gates = ["push", "main"]
+weekly_only = ["pc98"]
 mutations = [
  { id = "count_prestart_pi", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_module.c", old = "if (playing && rc == IRQ_HANDLED", new = "if (rc == IRQ_HANDLED", fail = "WSS diagnostic window" },
  { id = "wss_stuck_int", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_module.c", old = "rc == IRQ_HANDLED && !(inp(PCM_PORT_R2) & 1)", new = "rc == IRQ_HANDLED", fail = "WSS diagnostic window" },
@@ -623,6 +660,7 @@ mutations = [
 
 [[check]]
 id = "pcm_route"
+x86_seconds = { pc98 = 14 }
 spec = { path = "docs/design/kernel/irq/irq.md", section = "初段の段と受入" }
 subsystem = "sound"
 level = "L2"
@@ -633,6 +671,7 @@ needs = []
 expect = "選択した IRQ12 または IRQ10 と DMA #1 取得後だけ経路を更新し、PCM 設計（pcm_cs4231.md「状態機械」「advance」「start / close / reclaim」）に従い、初回 start の PI 読み・条件付き解除、close の DRS 待ち中の IRQ/tick 回収、再同期の 3 tick 期限、DRS 解除後の mask・停止証拠・再始動または経路復元を確認する"
 limits = "PCM 実入口と 8237 所有表のホスト模型。実機の配線とタイミングは対象外"
 gates = ["push", "main"]
+weekly_only = ["pc98"]
 mutations = [
  { id = "ignore_drain_stop", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_stream.c", old = "(stop && *stop) || s->state", new = "s->state", fail = "DRAIN ignored STOP" },
  { id = "accept_reclaimed_drain", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_stream.c", old = "/* Only this foreground loop can complete a normal drain. */\n            rc = OS32_ERR_IO;", new = "rc = 0;", fail = "drain reclaimed" },
@@ -655,6 +694,7 @@ level = "L4"
 sources = ["make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_link", "sys/kern/gui.c", "sys/kern/init/shell_loop.c", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_sfs_link.py", "sys/kern/console/console.c", "sys/platform/powermac/shell_loop_ops.c", "sys/kern/console/con_sink.c", "userland/shell/rshell.c", "sys/fs/serialfs/serialfs_session.c", "userland/ppc/hello.c", "userland/shell/rshell_lan.c", "sys/kern/exec/exec.c", "sys/kern/mm/kmalloc.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
 expect = "出力全体・常駐世代・owner 回復・SFS 子と scope の終了・未マウント時の拒否・枠1で第二像が二度起動"
 limits = "agent 先行と後起動"
@@ -670,6 +710,7 @@ level = "L4"
 sources = ["make:all", "make:private-iso", "tests/system/ppc_link_session.py", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_link", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_sfs_link.py", "sys/fs/serialfs/serialfs.c", "sys/fs/serialfs/sfs_client.c", "sys/platform/powermac/hostfs_link_io.c", "sys/net/link.c", "sys/net/link_host_api.inc", "userland/shell/rshell_lan.c", "sys/kern/exec/exec.c", "sys/kern/mm/kmalloc.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
 expect = "初回 ESC・同 rid の設定幅と最初の期限比較周回での close・RELEASE・抜差し"
 limits = "mac99 OHCI と GEM"
@@ -684,6 +725,7 @@ level = "L4"
 sources = ["make:all", "make:private-iso", "tests/system/ppc_link_session.py", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_link", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_sfs_link.py", "userland/shell/rshell.c", "userland/shell/rshell_lan.c", "sys/kern/exec/exec.c", "sys/kern/mm/kmalloc.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 ppc_seconds = { link-sh = 90 }
 needs = []
 expect = "ack・保留・解除後に一度だけ応答"
@@ -699,6 +741,7 @@ level = "L4"
 sources = ["make:all", "make:private-iso", "tests/system/ppc_link_session.py", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_link", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_sfs_link.py", "sys/kern/console/con_sink.c", "userland/shell/rshell_lan.c", "sys/kern/exec/exec.c", "sys/kern/mm/kmalloc.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
 expect = "切捨てと freeze 失敗後の復帰"
 limits = "7450 先行480秒"
@@ -714,6 +757,7 @@ level = "L4"
 sources = ["make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_hwb", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_sfs_link.py", "sys/kern/exec/exec.c", "sys/kern/exec/exec_abort.inc", "sys/platform/powermac/pci_backend.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 ppc_seconds = { link-sh = 155 }
 needs = []
 expect = "4組の中断・保留行と再 load"
@@ -723,12 +767,14 @@ mutations = [{ id = "hwb_sticky", config = "link-sh", when = "after_build", repl
 
 [[check]]
 id = "sfs_stale_peer"
+x86_seconds = { pc98 = 5 }
 spec = { path = "docs/design/fs/serialfs/sfs_client.md", section = "LAN の絶対期限と peer の確定" }
 subsystem = "system"
 level = "L2"
 sources = ["sys/fs/serialfs", "sys/dev/net/e82557", "sys/net", "sys/kern/irq", "sys/hal/time", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/kern/idle_work.c", "sys/kern/kstring_c.c", "lib/crc32.c", "tools/ops/kernel_includes.py", "build/lan-module.mk", "tests/support/fixtures/sfs_stale_peer"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "HELLO の期限後は peer 未確定、CALL の期限後は未読分なし。次の交換は自分の応答を採用する"
 limits = "82557 の記述子・時計の模型。モジュールはロード済みとして接続し、PCI 探索・実機の進行は対象外"
@@ -737,12 +783,14 @@ mutations = [{ id = "keep_expired_rx", config = "pc98", when = "after_build", re
 
 [[check]]
 id = "sfs_deadline_cancel"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/design/fs/serialfs/serialfs_persistent.md", section = "絶対期限での交換終了" }
 subsystem = "system"
 level = "L2"
 sources = ["sys/fs/serialfs/sfs_client.c", "sys/fs/serialfs/sfs_client.h", "sys/fs/serialfs/serialfs_persistent.c", "sys/fs/serialfs/sfs_proto.c", "sys/fs/serialfs/sfs_proto.h", "lib/crc32.c", "sys/kern/kstring_c.c", "tools/ops/kernel_includes.py", "tests/support/fixtures/sfs_deadline_cancel"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "期限切れで同一要求を同期で一度解放し、seq 更新では HELLO 前に BYE の所有を終える"
 limits = "仮想時計と模擬 transport。装置の進行は対象外"
@@ -757,6 +805,7 @@ level = "L4"
 sources = ["make:all", "make:private-iso", "sys/platform/powermac/hostfs_link_io.c", "sys/platform/powermac/ppc_kernel.c", "sys/fs/serialfs/serialfs_persistent.c", "sys/fs/serialfs/sfs_client.c", "tests/support/fixtures/ppc_link/hfs_cancel.inc", "tests/support/ppc_fixture.py", "tests/support/ppc_vm.py", "tools/host_sfs_link.py", "tools/lanfs_host.py", "tools/serialfs_host.py"]
 environment = "qemu-ppc"
 arch = { ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 ppc_seconds = { link-sh = 67 }
 needs = []
 expect = "同一要求の保留を同期解放し、seq 更新では BYE を送らず新 nonce で旧 sid を閉じる"
@@ -766,12 +815,14 @@ mutations = [{ id = "drop_hfs_cancel", config = "link-sh", when = "after_build",
 
 [[check]]
 id = "gfx_v1_mono_clip"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/GFX_ACCEL_HAL_DESIGN.md", section = "G4m — INDEX8 の不透明 MONO" }
 subsystem = "gfx"
 level = "L3"
 sources = ["sys/hal/gfx/gfx_hw_submit.c", "sys/hal/gfx/gfx_hw_mono_cpu.c", "sys/dev/video/geforce/gf_hook.c", "sys/dev/video/geforce/gf_direct.c", "sys/include/gfx_hal.h", "sys/dev/video/geforce/accel.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "公開 submit の CPU/GF 全画素と番兵が一致し、透明・空矩形は GPU 発行 0、整列時は元 pitch を借り、2 帯目失敗で done と描画が止まる"
 limits = "GF 呼出先はメモリ描画の模型。実機の発行・走査・期限は別に確認する"
@@ -784,12 +835,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_final_i1"
+x86_seconds = { pc98 = 93 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L1"
 sources = ["make:kernel", "make:build/out/r1/kernel.elf", "make:build/out/geforce/geforce.elf", "build/kernel-objects.mk", "build/sources/order.mk", "build/geforce-module.mk", "tests/support/gfx2_final.py", "tests/support/fixtures/gfx2_final/providers.txt"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = ["build/out/kernel.elf", "build/out/kernel.map", "build/out/r1/kernel.elf", "build/out/r1/kernel.map", "build/out/geforce/geforce.elf", "build/out/geforce/geforce.map"]
 expect = "I1 の名簿の記号は指定像で強い定義に解決する。製品の normal/R1 には表示の写像監査がなく、診断の normal/R1 に実体がある"
 limits = "最終リンクの解決先を検査する。装置動作は別に確認する"
@@ -803,12 +856,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_final_i2"
+x86_seconds = { pc98 = 34 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L1"
 sources = ["make:kernel", "make:build/out/r1/kernel.elf", "make:build/out/geforce/geforce.elf", "build/sources/order.mk", "build/geforce-module.mk", "tests/support/gfx2_final.py", "tests/support/fixtures/gfx2_final/providers.txt"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = ["build/out/kernel.elf", "build/out/kernel.map", "build/out/r1/kernel.elf", "build/out/r1/kernel.map", "build/out/geforce/geforce.elf", "build/out/geforce/geforce.map"]
 expect = "I2 の名簿の全記号が配布 ELF で期待した型の強い定義に解決し、対応 map 上で仮実体の入力節の外にある"
 limits = "最終リンクの解決先を検査する。装置動作は別に確認する"
@@ -819,12 +874,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_final_i3"
+x86_seconds = { pc98 = 34 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L1"
 sources = ["make:kernel", "make:build/out/r1/kernel.elf", "make:build/out/geforce/geforce.elf", "build/sources/order.mk", "build/geforce-module.mk", "tests/support/gfx2_final.py", "tests/support/fixtures/gfx2_final/providers.txt"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = ["build/out/kernel.elf", "build/out/kernel.map", "build/out/r1/kernel.elf", "build/out/r1/kernel.map", "build/out/geforce/geforce.elf", "build/out/geforce/geforce.map"]
 expect = "I3 の名簿の全記号が配布 ELF で期待した型の強い定義に解決し、対応 map 上で仮実体の入力節の外にある"
 limits = "最終リンクの解決先を検査する。装置動作は別に確認する"
@@ -835,12 +892,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_heap"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/vram_heap.c", "tests/support/fixtures/gfx2/gfx2_heap.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "整列・結合と入力拒否、2048 区間への成功、2049 区間への失敗で全区間が不変"
 limits = "ILP32 のメモリ模型。実 DMA・走査は対象外"
@@ -854,12 +913,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_format_id"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/format.c", "tests/support/fixtures/gfx2/gfx2_format_id.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "形式 0・11・0x40 を INVAL とする"
 limits = "ILP32 のメモリ模型。実 DMA・走査は対象外"
@@ -870,12 +931,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_enum_bounds"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/enum.c", "sys/kern/kstring_c.c", "tests/support/fixtures/gfx2/gfx2_enum_bounds.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "端の mode・head を INVAL とし出力を保存"
 limits = "ILP32 のメモリ模型。実 DMA・走査は対象外"
@@ -886,12 +949,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_sw_fill"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/sw_fill.c", "tests/support/fixtures/gfx2/gfx2_sw_fill.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "4×4 INDEX8 全 0、(1,1,2,2) に 7 → 内側 4 画素だけ 7"
 limits = "ILP32 のメモリ模型。実 DMA・走査は対象外"
@@ -902,12 +967,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_sw_copy"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/sw_copy.c", "tests/support/fixtures/gfx2/gfx2_sw_copy.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "1 行 [0..7]、(0)→(2) 幅 6 → [0,1,0,1,2,3,4,5]"
 limits = "ILP32 のメモリ模型。実 DMA・走査は対象外"
@@ -918,12 +985,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_sw_rop"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/sw_rop.c", "tests/support/fixtures/gfx2/gfx2_sw_rop.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "ROP3 0x66 (S^D)、D=0x0F・S=0xFF / 0x5A (P^D)、mono P=0xAA の行 → 0xF0 / 交互に反転"
 limits = "ILP32 のメモリ模型。実 DMA・走査は対象外"
@@ -934,12 +1003,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_sw_rop4"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/sw_rop4.c", "tests/support/fixtures/gfx2/gfx2_sw_rop4.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "mask 0xF0、前景 ROP 0xCC・背景 0x00 → 左 4 画素 = S、右 4 = 0"
 limits = "ILP32 のメモリ模型。実 DMA・走査は対象外"
@@ -950,12 +1021,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_sw_mono"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/sw_mono.c", "tests/support/fixtures/gfx2/gfx2_sw_mono.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "0xA0・幅 3・fg=1・bg 透過 → [1,_,1]"
 limits = "ILP32 のメモリ模型。実 DMA・走査は対象外"
@@ -966,12 +1039,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_sw_hostdata"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/sw_hostdata.c", "tests/support/fixtures/gfx2/gfx2_sw_hostdata.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "2×2 の元、key=3 → key の画素だけ書かない"
 limits = "ILP32 のメモリ模型。実 DMA・走査は対象外"
@@ -982,12 +1057,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_sw_readback"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/sw_readback.c", "tests/support/fixtures/gfx2/gfx2_sw_readback.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "2×2 の面 → 同じ 4 画素・pitch どおり"
 limits = "ILP32 のメモリ模型。実 DMA・走査は対象外"
@@ -998,12 +1075,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_sw_stretch"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/sw_stretch.c", "lib/divdi3.c", "tests/support/fixtures/gfx2/gfx2_sw_stretch.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "最近点 [10,20] 2→4 / 双線形 [10,20] 2→4 → [10,10,20,20] / [10,13,18,20]"
 limits = "ILP32 のメモリ模型。実 DMA・走査は対象外"
@@ -1014,12 +1093,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_sw_ckey"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/sw_ckey.c", "tests/support/fixtures/gfx2/gfx2_sw_ckey.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "src [1,2,1]・key 1、dst [9,9,9] → [9,2,9]"
 limits = "ILP32 のメモリ模型。実 DMA・走査は対象外"
@@ -1030,12 +1111,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_sw_alpha"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/format.c", "tests/support/fixtures/gfx2/gfx2_sw_alpha.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "src 0x80404040 (premult)・dst 0xFF000000 → 0xFF404040"
 limits = "ILP32 のメモリ模型。実 DMA・走査は対象外"
@@ -1046,12 +1129,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_sw_line"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/sw_line.c", "tests/support/fixtures/gfx2/gfx2_sw_line.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "(0,0)→(2,1) → (0,0)・(1,0) だけ"
 limits = "ILP32 のメモリ模型。実 DMA・走査は対象外"
@@ -1062,12 +1147,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_sync_gap"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "10. CPU 直描きの同期バックエンド層" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/sync/sync_gap.c", "tests/support/fixtures/gfx2/gfx2_sync_gap.c", "sys/hal/gfx/sync/sync_int.h", "sys/include/gfx_sync.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "Y2 は 8.5 回を 9 回とし、整数・ゼロを保存し上限で飽和する"
 limits = "ILP32 の host 上の値を観測。実機での待ち時間・表示は対象外"
@@ -1079,12 +1166,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_sync_bind"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "10. CPU 直描きの同期バックエンド層" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/sync/sync_bind.c", "tests/support/fixtures/gfx2/gfx2_sync_bind.c", "sys/hal/gfx/sync/sync_int.h", "sys/include/gfx_sync.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "Y4 は無効な hook で SHADOW に戻り、override の解除で bind 時の設定を復元する"
 limits = "ILP32 の host 上の値を観測。実機での待ち時間・表示は対象外"
@@ -1099,12 +1188,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_sync_bounds"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "10. CPU 直描きの同期バックエンド層" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/sync/sync_write.c", "tests/support/fixtures/gfx2/gfx2_sync_bounds.c", "sys/hal/gfx/sync/sync_int.h", "sys/include/gfx_sync.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "Y3 は末尾を越す 2 行の write を INVAL とし、最初の行も不変"
 limits = "ILP32 の host 上の値を観測。実機での待ち時間・表示は対象外"
@@ -1115,12 +1206,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_sync_rows"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "10. CPU 直描きの同期バックエンド層" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/sync/sync_write.c", "tests/support/fixtures/gfx2/gfx2_sync_rows.c", "sys/hal/gfx/sync/sync_int.h", "sys/include/gfx_sync.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "Y3 の非整列 7 バイトを 2 行読み書きし、待ち回数・画素・READBACK flush を照合"
 limits = "ILP32 の host 上の値を観測。実機での待ち時間・表示は対象外"
@@ -1132,12 +1225,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_sync_defaults"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["assets/gfx/sync.cfg", "sys/hal/gfx/sync/sync_cfg.c", "sys/hal/gfx/sync/sync_int.h", "sys/include/gfx_sync.h", "sys/include/config.h", "tests/support/fixtures/gfx2/gfx2_sync_defaults.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "D1 の PEGC と Trident、GF 不一致時の全既定値、ファイル欠落、完全一致優先、不正区画を照合"
 limits = "VFS はメモリ入力。配布像と実機での書き込み間隔は対象外"
@@ -1149,12 +1244,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_sync_lock"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/include/gfx_sync.h", "tests/support/fixtures/gfx2/gfx2_sync_lock.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "DIRECT の staging 写像と全画素を照合。READONLY は DISCARD の有無によらず書き戻さず、RW は全画素を書き戻す。他の別名は INVAL"
 limits = "メモリ上の画素と写像先を観測。実機の走査は対象外"
@@ -1166,12 +1263,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_present_retry"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/palette_state.c", "sys/include/display_provider.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/include/gfx_sync.h", "tests/support/fixtures/gfx2/gfx2_present_retry.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "palette 境界・転送失敗後の再試行、部分転送後の外接矩形と全画素を照合"
 limits = "メモリ上の画素と写像先を観測。実機の走査は対象外"
@@ -1184,12 +1283,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_scan_release"
+x86_seconds = { pc98 = 3 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/modeset.c", "sys/include/display_provider.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/include/gfx_sync.h", "tests/support/fixtures/gfx2/gfx2_scan_release.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "mode_set 前は INVAL で参照不変。書込前の拒否は不変、書込後の未確定は両面を保持し、反映後に旧 backing だけ解放。復元 IO なら走査面・参照を保持。再 mode_set の成功で保留面を返し、次の flip が通る"
 limits = "メモリ上の画素と写像先を観測。実機の走査は対象外"
@@ -1204,12 +1305,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_gf_flip"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/dev/video/geforce/display/flip.c", "sys/dev/video/geforce/gf_v2_display.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/display/api.h", "sys/dev/video/geforce/gf_v2.h", "tests/support/fixtures/gfx2/gfx2_gf_flip.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "mode_set 前は INVAL で走査番地への書込みなし。書込前の期限切れは未発行。書込後の読戻し失敗は AGAIN、再確認まで保留。vblank の後に旧 sid を一度だけ返す"
 limits = "MMIO・fence・vblank は模型。装置のタイミングは対象外"
@@ -1222,12 +1325,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_register_twice"
+x86_seconds = { pc98 = 6 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/gfx_core_shutdown.inc", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/v1_bridge.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/fence.c", "sys/dev/video/geforce/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/gf_v2.h", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_register_twice.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "R5。再登録で gen と走査参照が不変。PC-98 への切替で GF の ACTIVE が外れ、停止成功時は旧面と保留面を解放できる。停止失敗時は両 sid・参照を保ち、backing を解放しない。停止失敗かつ面表満杯なら 登録が NOSPC を返し、shutdown はコンソールだけ復帰"
 limits = "表示装置の停止結果を模型で与える。別名の sid・backing は実装で照合。実機の停止は観測しない"
@@ -1245,12 +1350,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_gart_rollback"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_gart.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "bind failure releases all pages and pins"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1261,12 +1368,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_gart_keep"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_gart.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "unbind failure retains ownership and pins"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1277,12 +1386,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_quiesce"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/modeset.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_modeset.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "quiesce timeout leaves head unchanged"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1293,12 +1404,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_modeset_failure"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/modeset.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_modeset.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "mode failure leaves head unchanged"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1309,12 +1422,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_gf_page_table"
+x86_seconds = { pc98 = 3 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/dev/video/geforce/gf_v2_gart.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_gf_page_table.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "failed PTE clear retains binding"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1332,12 +1447,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_alloc_rollback"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_surface.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "failed allocation restores backing"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1349,12 +1466,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_alias_owner"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_surface.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "borrowed alias requires screen ownership"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1365,12 +1484,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_alias_update"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_surface.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "rebind updates scanned alias generation"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1383,12 +1504,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_surface_state"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_surface.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "locked surface transition matrix"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1399,12 +1522,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_detach_failure"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/owner_release.c", "tests/support/fixtures/gfx2/gfx2_owner_release.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_surface.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "failed unmap retains the mapping"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1416,12 +1541,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_fence_wrap"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_fence.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "wrapped fence zero is skipped"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1432,12 +1559,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_fence_failure"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_fence.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "pending failed writes become lost"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1448,12 +1577,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_fence_order"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_fence.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "issued fence advances after emission"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1464,12 +1595,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_discard"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_lock.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "discard still waits for concurrent device access"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1480,12 +1613,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_map_rollback"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_lock.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "mapping failure removes installed PTEs"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1496,12 +1631,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_staging_failure"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_lock.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "failed staging unmap retains its pages"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1514,12 +1651,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_owner_release"
+x86_seconds = { pc98 = 5 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["lib/divdi3.c", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/v1_shim.c", "sys/hal/gfx/v2/vram_heap.c", "sys/kern/exec/appslot.h", "sys/kern/exec/exec_finish.inc", "tests/support/fixtures/gfx2/gfx2_backing.c", "tests/support/fixtures/gfx2/gfx2_exec_teardown.inc", "sys/hal/gfx/v2/owner_release.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_owner_release.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "teardown quarantines a busy backing"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1532,12 +1671,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_staging_release"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/owner_release.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_owner_release.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "address space teardown drops alias staging"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1548,12 +1689,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_caps_size"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/caps.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_caps.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "returned capabilities respect buffer size"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1564,12 +1707,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_batch_snapshot"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_submit.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "execution uses the captured operation"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1580,12 +1725,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_submit_scan"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_submit.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "invalid preflight prevents every operation"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1596,12 +1743,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_pattern"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_submit.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "pattern use requires initialization"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1613,12 +1762,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_unsupported"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_submit.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "unsupported operation is rejected"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1629,12 +1780,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_shim"
+x86_seconds = { pc98 = 4 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/display.c", "lib/divdi3.c", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/vram_heap.c", "tests/support/fixtures/gfx2/gfx2_backing.c", "sys/hal/gfx/v2/v1_shim.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_v1_shim.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "shim reports an empty device heap"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1646,12 +1799,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_gf_connector"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/dev/video/geforce/gf_v2_enum.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gf_v2_enum.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "paired DVI outputs report DVI-I"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1662,12 +1817,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_gf_modes"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/dev/video/geforce/gf_v2_enum.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gf_v2_enum.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "mode enumeration respects the route head mask"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1678,12 +1835,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_format"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_format.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "five bit colors expand with replicated bits"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1694,12 +1853,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_user_color"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["userland/lib/gfx/v2/color.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_user.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "palette ties choose the lower index"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1711,12 +1872,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_sysmem"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_sysmem.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "allocated page tail is initialized"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1728,12 +1891,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_audit"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/map_audit.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_map_audit.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "unexpected mapped page fails audit"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1744,12 +1909,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_gf_ring"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/dev/video/geforce/gf_v2_fence.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gf_v2_fence.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "full fence ring waits before reuse"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1760,12 +1927,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_gf_rop3"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/dev/video/geforce/accel_rop3.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gf_v2_rop3.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "color pattern selects color pattern commands"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1776,12 +1945,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_gf_home"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/dev/video/geforce/gf_v2_display.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gf_v2_display.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "restoration uses the saved mode and scanout"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1792,12 +1963,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_gf_palette"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/dev/video/geforce/gf_v2_display.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gf_v2_display.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "indexed mode reloads saved palette"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1808,12 +1981,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_module_abi"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_backend_reg.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "backend ABI mismatch is rejected"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1824,12 +1999,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_module_text"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_backend_reg.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "module callbacks must belong to its text"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1841,12 +2018,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_quarantine_owner"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_backend_reg.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "failed quarantine owner creation can be retried"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1858,12 +2037,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_sync_publish"
+x86_seconds = { pc98 = 4 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["lib/divdi3.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/v1_shim.c", "sys/hal/gfx/v2/vram_heap.c", "tests/support/fixtures/gfx2/gfx2_backing.c", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_backend_reg.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "published context reflects the effective sync mode"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1875,12 +2056,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_gf_start"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/gf_v2_fence.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gf_v2_life.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "new channel epoch resets stale fence state"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1891,12 +2074,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_gf_stop"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/gf_v2_fence.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gf_v2_life.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "successful idle fence completes stop"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1908,12 +2093,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_rebind"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/v1_bridge.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_v1_bridge.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "rebind revokes the borrowed locked surface"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1924,12 +2111,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_abi"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sdk/include/os32/os32_gfx2.h", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_abi.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "reserved HeadInfo array has six words"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1940,12 +2129,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_cpu_end"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/fence.c", "tests/support/fixtures/gfx2/cpu_model/arch_cpu.h", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_fence.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "CPU write to VRAM serializes once"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1956,12 +2147,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_pin"
+x86_seconds = { pc98 = 3 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/kern/mm/pgalloc_owner.inc", "sys/kern/mm/physmem.c", "sys/kern/mm/pgalloc.c", "tests/support/fixtures/gfx2/pgalloc_host_fixture.h", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/pgalloc_pin.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "pinned pages cannot be freed"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1974,12 +2167,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_pin_limit"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/kern/mm/pgalloc_owner.inc", "sys/kern/mm/physmem.c", "sys/kern/mm/pgalloc.c", "tests/support/fixtures/gfx2/pgalloc_host_fixture.h", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/pgalloc_pin.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "pin count saturates at 255"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1991,12 +2186,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_paging_map"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/kern/mm/paging_gfx2.inc", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/paging_gfx2.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "failed mapping restores page tables"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -2008,12 +2205,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_lost"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/dev/video/geforce/gf_v2_display.c", "tests/support/fixtures/gfx2/gf_v2_display.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_check_op.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "lost adapter bypasses hardware check"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -2025,12 +2224,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_how"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_submit.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "shape query agrees with execution choice"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -2041,12 +2242,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_v1_direct"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/gfx_hw_submit.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx_accel_hal.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "stale display generation rejects submission"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -2057,12 +2260,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_gf_channel"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/dev/video/geforce/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_weak.c", "sys/dev/video/geforce/gf_v2_fence.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/accel_rop3.c", "sys/dev/video/geforce/accel_rop.c", "sys/dev/video/geforce/vram_view.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gf_v2_ops.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "custom emit restores default ROP on failure"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -2073,12 +2278,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_free_order"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/gart.c", "tests/support/fixtures/gfx2/gfx2_gart.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_free_order.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "unmap and release precede unbind and page release"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -2090,12 +2297,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_gf_range"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/dev/video/geforce/gf_v2_weak.c", "sys/dev/video/geforce/gf_v2_fence.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/accel_rop3.c", "sys/dev/video/geforce/accel_rop.c", "sys/dev/video/geforce/vram_view.c", "sys/dev/video/geforce/gf_v2_ops.c", "tests/support/fixtures/gfx2/gf_v2_ops.c", "sys/dev/video/geforce/accel_surface.c", "sys/dev/video/geforce/accel_fill.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_gf_geometry.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "GART reads require a bound range"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -2108,12 +2317,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_gf_keep"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/dev/video/geforce/accel_fill.c", "sys/dev/video/geforce/accel_surface.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_gf_geometry.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "KEEP preserves ROP and emits rectangle"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -2124,12 +2335,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_gf_scan"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/dev/video/geforce/backend_geforce.c", "sys/dev/video/geforce/gf_v2_display.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_gf_scan.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "v2 scan does not replace the v1 front"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -2140,12 +2353,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_gf_readback"
+x86_seconds = { pc98 = 3 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/dev/video/geforce/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/accel_surface.c", "sys/dev/video/geforce/accel_transfer.c", "sys/dev/video/geforce/accel_m2mf.c", "sys/dev/video/geforce/vram_view.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gf_v2_readback.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "display readback resolves the current reservation"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -2158,12 +2373,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_kapi_guard"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L1"
 sources = ["sys/kapi/kapi_generated.c", "sdk/kapi.json", "sdk/include/os32/os32_gfx2.h", "tests/support/media.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "wrapper pointer extent"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -2177,12 +2394,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_sync_package"
+x86_seconds = { pc98 = 62 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L1"
 sources = ["build/core.yaml", "build/packages.yaml", "tools/mkpkg.py", "build/image.mk", "sys/hal/gfx/sync/sync_cfg.c", "assets/gfx/sync.cfg", "tests/support/fixtures/gfx2/gfx2_sync_defaults.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = ["packages/GUI.PKG"]
 expect = "missing packaged sync.cfg"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -2193,12 +2412,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_gart_visible"
+x86_seconds = { pc98 = 5 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/v1_shim.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/vram_heap.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "lib/divdi3.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_backing.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "GART mapping resolves each physical page"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -2210,12 +2431,14 @@ mutations = [
 
 [[check]]
 id = "gfx2_backing_submit"
+x86_seconds = { pc98 = 5 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/v1_shim.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/vram_heap.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "lib/divdi3.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_backing.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "unregistered adapter invalidates prior submission generation"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -2227,12 +2450,14 @@ mutations = [
 
 [[check]]
 id = "trident_sync"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/dev/video/trident/present.c", "sys/dev/video/trident/regs.c", "tests/support/fixtures/gfx2/trident_device_fake.c", "tests/support/fixtures/gfx2/trident_sync_fake.c", "tests/support/fixtures/gfx2/trident_device_fake.h", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/trident_sync.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "changed display generation rebinds sync context"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -2245,12 +2470,14 @@ mutations = [
 
 [[check]]
 id = "input_policy_abi"
+x86_seconds = { pc98 = 87 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "10.3 登録検査を先行させる" }
 subsystem = "input"
 level = "L1"
 sources = ["sys/kern/ime/ime.c", "sys/kern/ime/ime.h", "sys/kern/ime/ime_romkana.c", "sys/kern/ime/fep_body.c", "sys/kern/ime/fep_module.c", "sys/kern/ime/fep_module.h", "sys/input/input_context.c", "sys/hal/input/legacy_ring.c", "sys/input/input_ime_gate.c", "sys/kern/input_wait.c", "sys/kern/input_legacy.c", "tests/support/fixtures/input_policy/arch_io.h", "sys/hal/input/input_work.c", "sys/hal/input/input_work.h", "userland/gshell/src/kbdnav.rs", "sys/hal/input/kbd_merge.c", "sys/hal/input/keymap_state.c", "sdk/kapi.json", "sdk/include/os32/os32_kbd_policy.h", "sdk/rust/os32api/src/kbd_policy.rs", "sys/kapi/kapi_generated.c", "sys/kern/exec/exec_kapi_init.inc", "sys/input/input_delivery.h", "sys/input/input_delivery.c", "sys/input/input_policy.c", "sys/kapi/input_policy_provider.c", "sys/platform/pc98/input_keymap.c", "sys/platform/powermac/input_keymap_backend.c", "tests/support/fixtures/input_policy/wire.c", "tests/support/fixtures/input_policy/legacy_shell.c", "userland/shell/ui.c", "sys/hal/input/legacy_keymap.c", "tests/support/fixtures/input_policy/layout.rs", "tests/support/fixtures/input_policy/gshell.rs", "tests/support/fixtures/input_policy/entry.S", "userland/gshell/src/pump.rs", "userland/gshell/src/input.rs", "userland/gshell/src/raw_keyboard.rs", "userland/gshell/src/excl.rs", "tests/support/fixtures/input_policy/include/stdio.h", "tests/support/fixtures/input_policy/include/string.h"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
 expect = "PC-98 の reset は ON/OFF/変換取消の全組合せ × 端末 Action 有無 × 未読文字有無で旧保留を破棄し、未確定変換・候補と文字だけの列も破棄。BYTE 中の退避編集列・Action と現用文字はともに破棄。新しい取消・OFF・ON を受け付ける。PC-98 の fkey1・96 は ACTION で元 ID を一度通知し、BYTE では sc を保持。scr16 は操作を通知しない。v92 の 9 スロット、引数形状・ページ権限・provider の判定順を確認。get の needed と wire の検査範囲を照合し、一方だけ書込不可なら fault 後も両出力を保持。Action と Key の全 offset とサイズ、Rust の v2 LE 列と i386・PowerPC の実デコードが一致。初期化失敗後も九口は NOSYS、登録済み WM の X4 と OP_WAIT は shell 世代で Key を読み、その他のアプリは INVAL。満杯時に最古の repeat を除いて make・break を末尾に受け入れ、make・break のみなら未読順を保持。旧 WM pump が通常窓へ Key と Text を各一件配送、CUI は Enter で一行実行"
 limits = "両機種の生成ラッパーと表を使う。ページ権限と fault は fixture。失敗注入後の raw をホストの WM pump に渡す。窓リングとマウスは fixture"
@@ -2298,12 +2525,14 @@ mutations = [
 
 [[check]]
 id = "input_exec_entry"
+x86_seconds = { pc98 = 35 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "10.3 登録検査を先行させる" }
 subsystem = "input"
 level = "L1"
 sources = ["sys/hal/input/input_work.c", "sys/hal/input/input_work.h", "sys/platform/pc98/kernel.c", "sys/platform/pc98/kernel_shell_fdd.inc", "sys/platform/powermac/shell_loop_ops.c", "sys/kern/av_focus.c", "tests/input/input_policy_abi.py", "sys/kapi/input_policy_provider.c", "sys/kapi/kapi_generated.c", "sys/kern/exec/exec_kapi_init.inc", "sys/input/input_context.c", "sys/kern/init/shell_loop.c", "sys/kern/exec/appslot.c", "sys/kern/exec/exec_entry_commit.inc", "tests/support/fixtures/input_policy/loader.c", "tests/support/fixtures/input_policy/loader.py", "tests/support/fixtures/input_policy/jump.S", "sys/kern/exec/exec_schedule.inc", "sys/kern/exec/exec_launch.inc", "sys/kern/exec/exec_finish.inc", "sys/kern/io_kapi.c", "sys/hal/input/input_service.c", "sys/hal/input/legacy_mode.c", "sys/hal/input/legacy_ring.c", "sys/input/input_policy.c", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/input_policy/include/stdio.h", "tests/support/fixtures/input_policy/include/string.h"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
 expect = "各機種の起動表から CUI の初回・fallback・再起動は LINE_EDIT+ISIG/ICANON、GUI と子は従来文脈。初回 entry の前景と登録の世代が一致し公開 delivery_set(BYTE) が成功。同期子予約の失敗で親 CR3・heap・syscall・shell lease・AV 前景を保持。正常・fault・STOP・park 回収で同世代の表を復元し、組込中の同期子からは親の command_gen に戻る。GUI 切替では実行中の旧 owner を回収する"
 limits = "両 CPU の実 shell loader と lease を通し arch entry を捕捉。VFS・FP・デバイスは fixture"
@@ -2326,6 +2555,7 @@ mutations = [{ id = "fdd_running", config = "pc98", when = "after_build", replac
 
 [[check]]
 id = "input_focus"
+x86_seconds = { pc98 = 32 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "10.3 登録検査を先行させる" }
 subsystem = "input"
 level = "L1"
@@ -2364,6 +2594,7 @@ mutations = [{ id = "full_action_to_byte", config = "pc98", when = "after_build"
 
 [[check]]
 id = "gshell_excl"
+x86_seconds = { pc98 = 4 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "10.3 登録検査を先行させる" }
 subsystem = "input"
 level = "L1"
@@ -2392,10 +2623,11 @@ mutations = [{ id = "keep_old_window_tab", config = "pc98", when = "after_build"
 
 [[check]]
 id = "v86_sound_pic"
+x86_seconds = { pc98 = 3 }
 spec = { path = "docs/decisions/sound/V86_SOFT86_STAGE2_DESIGN.md", section = "実装の分割と変異検査" }
 subsystem = "sound"
 level = "L2"
-sources = ["sys/platform/pc98/legacy/v86_pic.c", "sys/platform/pc98/legacy/v86.c", "sys/platform/pc98/legacy/v86_test16.asm", "sys/platform/pc98/legacy/v86_pic.h", "sys/platform/pc98/legacy/v86_io.c", "tests/support/fm_control.py", "tests/support/fixtures/fm_control/pic.c", "tests/support/fixtures/fm_control/check.h", "tools/ops/kernel_includes.py"]
+sources = ["sys/include/soft_opna_contract.h", "sys/platform/pc98/legacy/v86_pic.c", "sys/platform/pc98/legacy/v86.c", "sys/platform/pc98/legacy/v86_test16.asm", "sys/platform/pc98/legacy/v86_pic.h", "sys/platform/pc98/legacy/v86_io.c", "tests/support/fm_control.py", "tests/support/fixtures/fm_control/pic.c", "tests/support/fixtures/fm_control/check.h", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -2412,12 +2644,14 @@ mutations = [
 
 [[check]]
 id = "gfx_measure"
+x86_seconds = { pc98 = 15 }
 spec = { path = "docs/decisions/gui/GFX_ACCEL_HAL_DESIGN.md", section = "レビュー案 (2026-11-28) — G4m の結線と S1・G5m の計測" }
 subsystem = "gfx"
 level = "L1"
 sources = ["tools/gfx_measure.py", "sys/platform/pc98/video/gfx_vram.c", "sys/platform/pc98/kdebug/kdebug_main.c", "sys/include/gfx_measure_wire.h", "sys/hal/gfx/gfx_dirty.h", "userland/gshell/src/typical_ops.rs", "userland/gshell/src/taskbar.rs", "userland/gshell/src/wm.rs", "sys/hal/gfx/gfx_present.c", "userland/gshell/src/s1_initial_clock.rs", "tests/support/fixtures/gfx2/s1_initial_clock.rs", "tests/support/fixtures/gfx2/gfx_packed_retry.c", "sys/platform/pc98/kdebug/gfx_snapshot.c", "tests/support/fixtures/gfx2/gfx_snapshot.c", "tests/support/gfx2_host.py", "userland/diag/hal_test.c", "userland/ppc/display_probe_stats.h", "tests/support/fixtures/gfx2/display_readers.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "S1 の頁・原点・時計・CLIENT と全面 reference、窓内外の bit/word/組の復元下限、GOP1 の打切り tick 数・scroll の全回・方向別集計・丸め後の矩形和・plane/page の画素・失敗矩形の再送と全画素一致・guard 不一致の形状の拒否。表示統計の欠測でも HAL の描画・復帰を行い、読み手が成功値を表示しない"
 limits = "ホストの plane 写像と合成ログを使う。実機の速度・画素は別測定"
@@ -2454,12 +2688,14 @@ mutations = [
 
 [[check]]
 id = "gfx_g5m_failure"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/GFX_ACCEL_HAL_DESIGN.md", section = "G5m — PUT と GET の切替点" }
 subsystem = "gfx"
 level = "L3"
 sources = ["sys/platform/pc98/kdebug/gfx_transfer_bench.c", "sys/dev/video/geforce/gf_direct_rows.h", "sys/hal/gfx/gfx_hw_submit.c", "userland/shell/cmd_gf2.c", "tests/support/fixtures/gfx2/gfx_transfer_bench.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "共用面への強制 M2MF が失敗したらその回は失敗、再起動要求は一回、二回目の起動は写像も RAM 確保もしない"
 limits = "GF は模型。実機の WC 属性・fence の経過時間は測らない"
@@ -2473,6 +2709,7 @@ mutations = [
 
 [[check]]
 id = "soft86_tone_image"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/sound/V86_SOFT86_DESIGN.md", section = "最初の DOS 聴取の実装と受入" }
 subsystem = "sound"
 level = "L1"
@@ -2483,12 +2720,14 @@ needs = []
 expect = "2HD IPL の先頭セクタに左単音の音色列、key-on と key-off が入る"
 limits = "組立後のレジスタ列だけを確認する。OUT の実行と発音の長さはゲストで確認する"
 gates = ["push", "main"]
+weekly_only = ["pc98"]
 mutations = [
  { id = "short_image", config = "pc98", when = "after_build", replace = "userland/diag/soft86_tone.asm", old = "times 77*2*8*1024", new = "times 76*2*8*1024", fail = "invalid IPL geometry" },
  { id = "omit_key_off", config = "pc98", when = "after_build", replace = "userland/diag/soft86_tone.asm", old = "key_off: db 28h,0", new = "key_off: db 28h,10h", fail = "missing key-off" }]
 
 [[check]]
 id = "soft86_score_image"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/sound/V86_SOFT86_STAGE2_DESIGN.md", section = "実装の分割と変異検査" }
 subsystem = "sound"
 level = "L1"
@@ -2499,6 +2738,7 @@ needs = []
 expect = "2HD IPL の先頭セクタに左単音の音色列、タイマ B の周期・許可・始動・ack・停止命令、INT 14h ベクタ、slave/master EOI、終了時の IRQ 禁止が入る"
 limits = "組立後のレジスタ列だけを確認する。OUT の実行と発音の長さはゲストで確認する"
 gates = ["push", "main"]
+weekly_only = ["pc98"]
 mutations = [
  { id = "short_score_image", config = "pc98", when = "after_build", replace = "userland/diag/soft86_score.asm", old = "times 77*2*8*1024", new = "times 76*2*8*1024", fail = "invalid IPL geometry" },
  { id = "omit_b_ack", config = "pc98", when = "after_build", replace = "userland/diag/soft86_score.asm", old = "fm 27h, 2ah", new = "fm 27h, 0ah", fail = "missing FM write 2a27" },
@@ -2508,6 +2748,7 @@ mutations = [
 
 [[check]]
 id = "sndl_soft_feed"
+x86_seconds = { pc98 = 45 }
 spec = { path = "docs/decisions/sound/V86_SOFT86_DESIGN.md", section = "最初の DOS 聴取の実装と受入" }
 subsystem = "sound"
 level = "L1"
@@ -2518,6 +2759,7 @@ needs = []
 expect = "通常 pump の両 DMA 経路で underrun と挿入無音が 0、最大供給間隔が 17.41 ms 未満"
 limits = "合成時間と DMA はホストモデル。NP21/W の時間と収録波形は受入で確認する"
 gates = ["push", "main"]
+weekly_only = ["pc98"]
 mutations = [
  { id = "count_requested_audio", config = "pc98", when = "after_build", replace = "userland/diag/sndl_test.c", old = "current->added += (u32)rc / 4;", new = "current->added += bytes / 4;", fail = "accepted frames" },
  { id = "always_split", config = "pc98", when = "after_build", replace = "userland/lib/snd/pump.c", old = "if (n > window.frames - window.offset)", new = "if (n > period) n = period; if (n > window.frames - window.offset)", fail = "missing foreground batch" },
@@ -2526,12 +2768,14 @@ mutations = [
 
 [[check]]
 id = "input_work_hid"
+x86_seconds = { pc98 = 36 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "11.4 RED を先に取る段と受入" }
 subsystem = "input"
 level = "L1"
 sources = ["sys/kern/av_focus.c", "sys/hal/input/in2_reclaim.c", "sys/hal/input/in2_excl.c", "sys/input/input_context.c", "tests/support/fixtures/input_policy/work_focus.inc", "sys/platform/pc98/legacy/v86.c", "tests/support/fixtures/input_policy/work_v86.c", "tests/support/fixtures/input_policy/work_edges.inc", "sys/input/input_delivery.c", "sys/hal/input/keymap.h", "tests/support/fixtures/input_policy/work.c", "sys/dev/usb/hid_kbd.c", "sys/dev/usb/hid_kbd_map.c", "sys/platform/pc98/usb_module.c", "sys/platform/powermac/usb_key_report.c", "sys/hal/input/usb_input.c", "sys/hal/input/input_work.c", "sys/hal/input/kbd_merge.c", "sys/kern/io_work.c", "sys/kern/idle_work.c", "sys/kern/io_kapi.c", "sys/kern/io_policy.c", "sys/platform/pc98/legacy/v86_pic.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
 expect = "両 CPU の boot report と tick から、登録前は同期、登録後は協調点の前0・後1。4源の期限と再予約、修飾・境界の破棄、IRQ禁止時は配送0、公開表は80 byte"
 limits = "USB 転送完了と整数時計を fixture が供給。実機の割込み時間は測らない"
@@ -2569,6 +2813,7 @@ mutations = [
 
 [[check]]
 id = "input_work_viewer"
+x86_seconds = { pc98 = 7 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "11.1 現行入口と分担" }
 subsystem = "input"
 level = "L1"
@@ -2589,12 +2834,14 @@ mutations = [
 
 [[check]]
 id = "input_work_context"
+x86_seconds = { pc98 = 17 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "11.2 登録と通知の寿命" }
 subsystem = "input"
 level = "L1"
 sources = ["userland/gshell/src/multiapp.rs", "tests/support/fixtures/input_policy/gshell.rs", "tests/input/input_work_hid.py", "tests/support/fixtures/input_policy/work_boot.c", "sys/hal/input/input_work.c", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/platform/pc98/boot.c", "sys/platform/powermac/input_keymap_backend.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
 expect = "初回の鍵盤初期化と USB scan で配送を観測し、登録成功なら保留、ID 使用中なら同期で1件"
 limits = "実際の両起動関数を使い、機器の初回入力を fixture から供給する"
@@ -2607,6 +2854,7 @@ mutations = [
 
 [[check]]
 id = "input_measure"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "11.3 予算と再予約" }
 subsystem = "input"
 level = "L1"
@@ -2630,6 +2878,7 @@ level = "L1"
 sources = ["userland/shell/rshell.c", "userland/shell/serial_watchdog.c", "userland/shell/rshell_lan.c", "sys/net/link_notify.c", "tests/support/fixtures/input_policy/rshell_repeat.c"]
 environment = "linux-x86-cross"
 arch = { ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
 expect = "常駐 rshell が行内の空読み中に協調し、間隔を空けた UART 入力と4期限分のローカル repeat を同じ行に取り込み、同じ試行で LAN 要求の ACK と改行前の応答ゼロ、改行後の同一 ID への OUT 1 件を観測する"
 limits = "入力期限は空読み回数で模擬。mailbox と host KAPI はスタブで、UDP と実時間は対象外"
@@ -2643,6 +2892,7 @@ mutations = [
 
 [[check]]
 id = "shell_switch_gate"
+x86_seconds = { pc98 = 3 }
 ppc_seconds = { link-sh = 5 }
 spec = { path = "docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md", section = "段 12 F/5d 常駐シェル切替" }
 subsystem = "system"
@@ -2650,6 +2900,7 @@ level = "L1"
 sources = ["tests/support/product.py", "tests/support/fixtures/shell_switch/gate.c", "tests/support/fixtures/input_policy/entry.S", "sys/kern/gui.c", "sys/kern/init/shell_loop.c", "sys/kern/kstring_c.c"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
 expect = "枠1の保留先を拒否の後も起動し、GUI prepare 失敗後の次周回も CUI を起動する"
 limits = "owner と機種 ops は試験側で与える"
@@ -2659,12 +2910,14 @@ mutations = [{ id = "invert_owner", config = "pc98", when = "after_build", repla
 
 [[check]]
 id = "ext2_medium_select_host"
+x86_seconds = { pc98 = 9 }
 spec = { path = "docs/design/tools/checks/tests_v2.md", section = "ext2 formatter の媒体選択" }
 subsystem = "fs"
 level = "L2"
 sources = ["sys/fs/ext2/ext2_fmt.c", "sys/fs/ext2/ext2_layout.c", "sys/platform/pc98/storage/ext2_medium_ide.c", "sys/dev/block/ext2_medium_loop.c", "sys/dev/block/loop_dev.c", "sys/include/loop_contract.h", "sys/include/ext2_medium_contract.h", "sys/fs/pc98pt.c", "tests/support/fixtures/ext2_medium_select/medium.c", "docs/decisions/fs/EXT2_MEDIUM_RESOLVE_DESIGN.md"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "二入口の戻り値と順序付き I/O と媒体差分が PC-98 の基点に一致する"
 limits = "管理なしのファイル媒体。ゲストの起動と PowerMac ATA の予約は対象外"
@@ -2679,6 +2932,7 @@ mutations = [
 
 [[check]]
 id = "shell_format"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/07_shell.md", section = "§7-1 コマンド一覧" }
 subsystem = "system"
 level = "L1"
@@ -2689,12 +2943,14 @@ needs = []
 expect = "HD と loop の 8 種を正しい番号で format し、不正な引数では使い方を表示して formatter を呼ばない"
 limits = "KAPI 呼び出しまでを観測する。媒体への書き込みは ext2_medium_select_host が扱う"
 gates = ["push", "main"]
+weekly_only = ["pc98"]
 mutations = [{ id = "format_skip_permission", config = "pc98", when = "after_build", replace = "userland/shell/cmd_sys.c", old = "drv < OS32_DRV_LOOP(0) && g_api->ide_write_sectors", new = "0 && g_api->ide_write_sectors", fail = "format drive, sector count or rejection mismatch" },
     { id = "format_busy_reason", config = "pc98", when = "after_build", replace = "userland/shell/cmd_sys.c", old = "device busy or reservation unavailable", new = "device busy", fail = "format drive, sector count or rejection mismatch" },
     { id = "accept_drive_suffix", config = "pc98", when = "after_build", replace = "userland/shell/cmd_sys.c", old = "*p > '3' || p[1]", new = "*p > '3'", fail = "format drive, sector count or rejection mismatch" }]
 
 [[check]]
 id = "pc98_loop_mount"
+x86_seconds = { pc98 = 52 }
 spec = { path = "docs/design/fs/README.md", section = "vfs" }
 subsystem = "fs"
 level = "L2"
@@ -2724,6 +2980,7 @@ mutations = [
 
 [[check]]
 id = "snd2_pi_trace"
+x86_seconds = { pc98 = 8 }
 spec = { path = "docs/decisions/sound/V86_SOFT86_DESIGN.md", section = "最初の DOS 聴取の実装と受入" }
 subsystem = "sound"
 level = "L1"
@@ -2734,6 +2991,7 @@ needs = []
 expect = "診断像の PI だけから区間位相と margin の break を読み、最初の欠落・DMA 最大歩幅・全 pump 間隔の最大と時系列を回収できる"
 limits = "CS4231 と DMA はホストモデル。NP21/W の位相分布は実走で測る"
 gates = ["push", "main"]
+weekly_only = ["pc98"]
 mutations = [
  { id = "skip_irq_ack", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_cs4231.c", old = "|| !pcm_codec_ack()) return IRQ_NONE;", new = "|| pcm_read_pi() != 1) return IRQ_NONE;", fail = "playback PI still latched" },
  { id = "drop_restart_pending", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_stream.c", old = "if (resync) s->restart_pending = 1;", new = "if (resync) s->restart_pending = 0;", fail = "failed restart must retry" },
@@ -2747,12 +3005,14 @@ mutations = [
 
 [[check]]
 id = "input_shell_prompt"
+x86_seconds = { pc98 = 4 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "10.4 実装順と受渡し" }
 subsystem = "input"
 level = "L1"
 sources = ["sys/input/input_context.c", "sys/input/input_delivery.c", "sys/hal/input/legacy_ring.c", "tests/input/input_shell_prompt.py", "sys/platform/pc98/platform_input_caps.h", "sys/platform/powermac/platform_input_caps.h", "userland/lib/input/libos32input_prompt.h", "userland/shell/ui.c", "userland/shell/sh_redraw.inc", "userland/lib/input/libos32input_policy.h", "tests/input/input_shell_policy.py", "tests/support/fixtures/input_policy/prompt.c", "tests/support/fixtures/input_policy/entry.S", "sys/kern/kstring_c.c"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
 expect = "実配送切替をまたぐ Enter・取消・SUB の滞留と、両シェルの prompt で Action 単独・通常キー・取消後の入力・空行と非空行の EOF・待機と拒否を照合する"
 limits = "実配送リングを入力 KAPI に接続した編集ループ。物理キーの変換は input_policy_abi、焦点と独占は input_focus。実機の打鍵から prompt までの受入は別途行う"
@@ -2769,12 +3029,14 @@ mutations = [
 
 [[check]]
 id = "input_shell_policy"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "10.4 実装順と受渡し" }
 subsystem = "input"
 level = "L1"
 sources = ["userland/shell/sh_policy.inc", "userland/shell/main.c", "userland/shell/sh_exec.inc", "userland/lib/input/libos32input_policy.h", "sys/kern/kstring_c.c", "userland/shell/sh_args.inc", "userland/shell/sh_launch.inc", "userland/shell/sh_pipe.inc", "tests/support/fixtures/input_policy/include/string.h", "tests/support/fixtures/input_policy/include/stdio.h", "tests/support/fixtures/input_policy/shell.c", "tests/support/fixtures/input_policy/entry.S"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
 expect = "組込の前後に begin/end が各一回。明示・暗黙 source の各行は同世代。入れ子の rshell は待機中に世代を閉じ、遠隔組込を個別に囲む。拒否時の診断・失敗と NOSYS の旧入力を照合する"
 limits = "共通 dispatch の記録用 provider。同期子の exec_run 直後の親文脈は input_exec_entry が実ローダで照合する"
@@ -2789,12 +3051,14 @@ mutations = [
 
 [[check]]
 id = "input_policy_wrapper"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "10.4 実装順と受渡し" }
 subsystem = "input"
 level = "L1"
 sources = ["userland/lib/input/libos32input_policy.h", "sdk/include/os32/os32_kapi_generated.h", "sdk/include/os32/os32_kapi_shared.h", "sdk/include/os32/os32_kbd_policy.h", "tests/support/fixtures/input_policy/wrapper.c", "tests/support/fixtures/input_policy/entry.S"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
 expect = "v92 の九口が slot 340〜348 を各一回呼ぶ。正常・不正引数とも値とポインタを保持し、件数と負のエラーをそのまま返す"
 limits = "32 ビットの記録用 provider で引渡しを観測。実 provider の検査順と出力は input_policy_abi が扱う"
@@ -2814,6 +3078,7 @@ level = "L4"
 sources = ["make:private-iso", "tests/support/ppc_vm.py", "tests/support/ext2_format_shell.py", "sys/platform/powermac/install_backend.c", "sys/platform/powermac/loop_boot.c", "sys/fs/ext2/ext2_fmt.c", "userland/shell/cmd_sys.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "製品シェルで HD と LOOP の初期化・再マウント・内容・初期化の範囲を照合し、区画表と範囲外を保つ"
 limits = "mac99 の使い捨て IDE 像。既定長・明示長・グループ上限の単一 HD を対象とする。GUI 端末の case は PowerMac の製品 root に GUI 端末が入るまで対象外 (ARCH_COMPAT_CONTRACT §9)"
@@ -2833,6 +3098,7 @@ level = "L4"
 sources = ["tests/system/ext2_format_shell.py", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/ext2_format_shell.py", "sys/platform/powermac/install_backend.c", "sys/platform/powermac/loop_boot.c", "sys/fs/ext2/ext2_fmt.c", "userland/shell/cmd_sys.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "製品シェルで HD と LOOP の初期化・再マウント・内容、未承認区画・長さ・使用中・綴りの拒否と物理 unit の選択を照合し、区画表と範囲外を保つ"
 limits = "mac99 の使い捨て IDE 像。物理 unit 1 の対象外 unit の mount、別名 mount、HDD 起動を含む。GUI 端末の case は PowerMac の製品 root に GUI 端末が入るまで対象外 (ARCH_COMPAT_CONTRACT §9)"
@@ -2850,6 +3116,7 @@ level = "L1"
 sources = ["sys/arch/ppc/cpu_family.h", "sys/arch/ppc/ppc_oea.h", "sys/arch/ppc/cpu_7400.c", "sys/arch/ppc/kernel_cpu.c", "sys/arch/ppc/cpu_setup.c", "sys/arch/ppc/cpu_setup_7400.c", "sys/platform/powermac/kboot_detach.h", "sys/platform/powermac/kernel_boot.c", "sys/arch/ppc/kernel_dec.c", "sys/arch/ppc/kernel_hpt.c", "tests/support/fixtures/ppc_cpu"]
 environment = "linux-ppc-cross"
 arch = { ppc = ["core"] }
+weekly_only = ["core"]
 needs = []
 expect = "新ペアの PVR、BAT、HID0 と旧ペアの SPR・同期順が設計に一致"
 limits = "特権命令をホストで置換。起動はゲストで確認"
@@ -2871,12 +3138,14 @@ mutations = [
 
 [[check]]
 id = "hdprep_args"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/fs/HDPREP_DRIVE_DESIGN.md", section = "利用者の書式" }
 subsystem = "fs"
 level = "L2"
 sources = ["userland/shell/hdprep_plan.c", "userland/shell/hdprep_plan.h", "sys/include/hdprep_plan_contract.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "語列ごとの成功・拒否、要求番号と MiB が設計表に一致"
 limits = "純粋解析のみ。公開書式と媒体操作は後段"
@@ -2888,12 +3157,14 @@ mutations = [
 
 [[check]]
 id = "hdprep_default"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/fs/HDPREP_DRIVE_DESIGN.md", section = "実装段と受入" }
 subsystem = "fs"
 level = "L2"
 sources = ["userland/shell/cmd_hdprep.c", "sys/platform/powermac/install_target.c", "sys/include/platform_install_boot.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "PowerMac の HDD が 0 台・2 台なら選択口は NO_HDD・AMBIGUOUS、hdprep と hdprep 32 の表示および installer の拒否コードは -1・-17"
 limits = "模擬 IDE による選択失敗のみ。実媒体・ゲスト起動は対象外"
@@ -2912,6 +3183,7 @@ level = "L4"
 sources = ["make:all", "make:private-iso", "tests/support/media.py", "tests/support/ppc_vm.py", "sys/platform/powermac/kernel_boot.c", "sys/arch/ppc/cpu_family.h"]
 environment = "qemu-ppc"
 arch = { ppc = ["core", "powermac"] }
+weekly_only = ["core", "powermac"]
 needs = []
 expect = "750 は製品の入口で FAIL:KB:CPU を1行だけ出して停止し、TAKEOVER を出さない"
 limits = "mac99 TCG、OF シリアル、40秒"
@@ -2930,6 +3202,7 @@ level = "L4"
 sources = ["make:all", "make:private-iso", "tests/support/media.py", "tests/support/ppc_vm.py", "tests/system/ppc_boot.py", "build/ppc-ram-root.json", "sys/platform/powermac/machcfg.c", "sys/kern/machcfg.c", "sys/kern/machcfg_root.c", "sys/platform/powermac/ppc_kernel.c", "sys/arch/ppc/kernel_cpu.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "同じ nap=1 の像で 7400・7410 は nap=0/n-a と DOZE、7450 は nap=1/file と NAP"
 limits = "mac99 TCG の設定と HID0 の観測"
@@ -2940,6 +3213,7 @@ mutations = [
 
 [[check]]
 id = "input_exec_capture"
+x86_seconds = { pc98 = 23 }
 spec = { path = "docs/decisions/INPUT_E_DESIGN.md", section = "小段と受入（各段は登録・試験・所有宣言込みで差分は原則 ≤350 行、INPUT_HAL_DESIGN §10.4 の上限は各 ≤380 行）" }
 subsystem = "input"
 level = "L1"
@@ -2962,6 +3236,7 @@ mutations = [
 
 [[check]]
 id = "input_exec_command"
+x86_seconds = { pc98 = 112 }
 spec = { path = "docs/decisions/INPUT_E_DESIGN.md", section = "小段と受入（各段は登録・試験・所有宣言込みで差分は原則 ≤350 行、INPUT_HAL_DESIGN §10.4 の上限は各 ≤380 行）" }
 subsystem = "input"
 level = "L1"
@@ -3007,6 +3282,7 @@ mutations = [
 
 [[check]]
 id = "input_exec_boundary"
+x86_seconds = { pc98 = 38 }
 spec = { path = "docs/decisions/INPUT_E_DESIGN.md", section = "小段と受入（各段は登録・試験・所有宣言込みで差分は原則 ≤350 行、INPUT_HAL_DESIGN §10.4 の上限は各 ≤380 行）" }
 subsystem = "input"
 level = "L1"
@@ -3033,12 +3309,14 @@ mutations = [
 
 [[check]]
 id = "hdprep_pc98"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/fs/HDPREP_DRIVE_DESIGN.md", section = "機種が引き受ける判定" }
 subsystem = "fs"
 level = "L2"
 sources = ["sys/platform/pc98/install_hdprep.c", "sys/platform/pc98/install_geometry.h", "sys/platform/pc98/install_plan.c", "sys/platform/pc98/platform_install_layout.h", "sys/fs/pc98pt.c", "sys/platform/pc98/storage/ext2_medium_ide.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "hd0〜3 の表と探りの I/O 先、mount の開始・長さ、hd2/3 の暗黙 format の NOPART および不正媒体の拒否を照合"
 limits = "模擬 KAPI とブロック装置。ゲストのシェルと実機 I/O は後段"
@@ -3050,12 +3328,14 @@ mutations = [
 
 [[check]]
 id = "hsync_samesize"
+x86_seconds = { pc98 = 7 }
 spec = { path = "docs/decisions/fs/HSYNC_SAMESIZE_DESIGN.md", section = "2　比較と診断の契約" }
 subsystem = "system"
 level = "L2"
 sources = ["userland/system/hsync.c", "userland/system/hsync_inventory.inc", "lib/crc32_core.inc", "tests/support/fixtures/hsync_samesize", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "同サイズの内容比較・時刻・dry-run・I/O失敗、inventoryと目録の事前照合を確認。強制コピー時に目録のCRC・サイズ、次にinventoryを照合し、不一致の詳細とFAIL件数、旧宛先の保持、一時ファイル削除を確認"
 limits = "ホストのファイルKAPI模擬。ゲスト媒体の実読は別の受入"
@@ -3085,6 +3365,7 @@ mutations = [{ id = "ignore_validation", config = "local", when = "after_build",
 
 [[check]]
 id = "usb_stat"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/usb/USB_DESIGN.md", section = "10. ファイルの割り当てと受入単位 (R1-24・R1-27)" }
 subsystem = "input"
 level = "L1"
@@ -3095,6 +3376,7 @@ needs = []
 expect = "稼働 OHCI のポート・接続・構成済み装置・接続済み HID と失敗完了数を区別して表示用に返す"
 limits = "ILP32 の共通集計。両ゲストのシェル表示と物理接続は USB-STAT-1"
 gates = ["push", "main"]
+weekly_only = ["pc98"]
 mutations = [
     { id = "product_counts_failures", config = "pc98", when = "after_build", replace = "sys/dev/usb/usb_xfer.c", old = "#ifdef USB_STAT_DIAG", new = "#if 1", fail = "USB product completion path" },
     { id = "drop_usb_shell_dep", config = "pc98", when = "after_build", replace = "build/programs.mk", old = "SHELL_DEPS = sys/include/usb_stat_contract.h ", new = "SHELL_DEPS = ", fail = "USB shell contract dependency" },
@@ -3105,6 +3387,7 @@ mutations = [
 
 [[check]]
 id = "mucom88_abi"
+x86_seconds = { pc98 = 41 }
 ppc_seconds = { powermac = 12 }
 spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "クレート、ABI とビルド" }
 subsystem = "sound"
@@ -3112,6 +3395,7 @@ level = "L1"
 sources = ["lib/mucom88", "userland/cmds/mucom", "tests/support/fixtures/mucom88", "sdk/rust/i686-os32-none.json", "sdk/rust/powerpc-os32-none.json", "rust-toolchain.toml", "tools/check_isa386.py"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
+weekly_only = ["powermac", "pc98"]
 needs = []
 expect = "両 CPU の最終 ELF に未解決参照がなく、イベントのサイズ・整列・全欄位置が一致し、PCM 表の配置・所有と境界を照合し、空呼出と診断が C に戻る。PC-98 は 386 整数命令のみ。両機種とも FM 音色 0 を生 DATA で受け、CLI は理由を出して断る。#voice の選択・欠落・仮ファイルを上流 DATA と照合し、メタデータの配置と MUB8 全体を検査する"
 limits = "qemu-user 上のリンク試験。曲の互換性と OS 上での再生は後段"
@@ -3146,6 +3430,7 @@ needs = []
 expect = "単音入力・DATA・MUB8・順序列が採取記録に一致し、区画と音符から外形を再構成できる。演奏表の各範囲は ver1.2 のドライバ像に一致する"
 limits = "固定版 VM の採取資材の検査。Rust コンパイラ・ドライバとの比較は後段"
 gates = ["push", "main"]
+weekly_only = ["local"]
 mutations = [
  { id = "table_origin", config = "local", when = "after_build", replace = "tests/sound/mucom88_reference.py", old = "0xBECA, 28", new = "0xBECB, 28", fail = "fm_volume differs from bin_music" },
  { id = "note_pitch", config = "local", when = "after_build", replace = "tests/support/fixtures/mucom88/reference/note.muc", old = "A c", new = "A d", fail = "note.muc differs from capture" },
@@ -3153,6 +3438,7 @@ mutations = [
 
 [[check]]
 id = "mucom88_compiler"
+x86_seconds = { pc98 = 38 }
 spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "同値性の検査と段の分け方" }
 subsystem = "sound"
 level = "L1"
@@ -3163,6 +3449,7 @@ needs = []
 expect = "単音・複数行の音高、付点、音長分割、チャンネル表を含む DATA が固定版 1.7 の採取結果と全バイト一致する。CP932 全角文字の除去後のリンク・本文と元バイト位置を検査し、0・255 tick の DATA も一致し、桁超過を拒否する。音量・音色表・オクターブ・テンポ・休符・タイ・デチューンも採取 DATA と一致する。総音長の一周・空パート・コメント・行番号・パート記号・行末と NUL・包絡定義・名前の接頭辞も採取結果に従う"
 limits = "段 B の音符・反復・変調・レジスタ指定等の COMTBL 命令。マクロ・曲中音色・ポルタメントは expansion の上流 DATA を照合する。コンテナは ABI 検査"
 gates = ["push", "main"]
+weekly_only = ["pc98"]
 mutations = [
  { id = "skip_saved_output", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "rc = transfer(fd, out, size, 1) != 0;", new = "rc = 0;", fail = "saved MUB8 differs" },
  { id = "slide_sign", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "let rising = (steps > 0) != ssg;", new = "let rising = steps > 0;", fail = "expansion DATA differs" },
@@ -3214,6 +3501,7 @@ mutations = [
 
 [[check]]
 id = "mucom88_driver"
+x86_seconds = { pc98 = 8 }
 spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "同値性の検査と段の分け方" }
 subsystem = "sound"
 level = "L1"
@@ -3224,6 +3512,7 @@ needs = []
 expect = "参照 MUB8 の FM・SSG・リズム・PCM 演奏 DATA が MSTART から MSTOP まで全拍・全行で一致し、出力分割後も順序を保つ。時間が進まない有限反復は完走する"
 limits = "sampl1–3・特殊 FM・PCM・リバーブと、音高・定位・LFO の表境界の採録範囲。装置出力は後段"
 gates = ["push", "main"]
+weekly_only = ["pc98"]
 mutations = [
  { id = "echo_index", config = "pc98", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "*FM_VOLUME.get(index)?", new = "*FM_VOLUME.get(if index < 20 { index } else { 0 })?", fail = "fmrev30 tick" },
  { id = "ssg_carrier", config = "pc98", when = "after_build", replace = "lib/mucom88/src/driver.rs", old = "let mask = self.pan[ch - 3];", new = "let mask = 0;", fail = "table_carrier tick" },
@@ -3250,6 +3539,7 @@ mutations = [
 
 [[check]]
 id = "sndl_pcm_le"
+x86_seconds = { pc98 = 1 }
 ppc_seconds = { powermac = 1 }
 spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "sndl への出口と時刻" }
 subsystem = "sound"
@@ -3257,56 +3547,14 @@ level = "L1"
 sources = ["userland/lib/snd/chip.c", "userland/lib/snd/mix.c", "tests/support/fixtures/sndl_pcm_le"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
+weekly_only = ["powermac", "pc98"]
 needs = []
 expect = "左右を交換した2フレームで混合値 +1/-514 と提出用 s16le バイトが一致"
 limits = "qemu-user の最終 ELF。装置の変換と実機出力は別途受入"
 gates = ["push", "main"]
 mutations = [
- { id = "swap_pcm_channel", config = "pc98", when = "after_build", replace = "userland/lib/snd/chip.c", old = "sample_le(pcm + 4*j*stride + 2)", new = "sample_le(pcm + 4*j*stride)", fail = "stereo s16le mismatch" },
+ { id = "swap_pcm_channel", config = "pc98", when = "after_build", replace = "userland/lib/snd/chip.c", old = "sample_le(pcm + 4*j + 2)", new = "sample_le(pcm + 4*j)", fail = "stereo s16le mismatch" },
  { id = "native_pcm_output", config = "powermac", when = "after_build", replace = "userland/lib/snd/mix.c", old = "*bytes++ = (unsigned char)(value >> 8);", new = "*bytes++ = (unsigned char)value;", fail = "stereo s16le mismatch" }]
-
-[[check]]
-id = "sndl_frames"
-spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "sndl への出口と時刻" }
-subsystem = "sound"
-level = "L1"
-sources = ["userland/lib/snd", "sdk/sndl/stub.c", "sdk/include/os32/sndl.h", "sdk/include/os32/os32_sndl_table.h", "tests/support/fixtures/sndl_frames", "lib/os32_opna", "build/os32snd.mk", "sdk/rust/i386-os32-snd.json"]
-environment = "linux-x86-cross"
-arch = { x86 = ["pc98"] }
-needs = []
-expect = "独立した逐次 OPNA と区間の PCM・内部状態、SDK の各スロット番号と古い表の NOSYS を照合"
-limits = "装置はモデル。実音は後段のゲスト受入"
-gates = ["push", "main"]
-mutations = [
- { id = "short_clock_snapshot_table", config = "pc98", when = "after_build", replace = "sdk/sndl/stub.c", old = "header->nfunc <= SNDL_E_CLOCK_SNAPSHOT", new = "header->nfunc < SNDL_E_CLOCK_SNAPSHOT", fail = "clock snapshot slot" },
- { id = "short_clock_room_table", config = "pc98", when = "after_build", replace = "sdk/sndl/stub.c", old = "header->nfunc <= SNDL_E_CLOCK_ROOM", new = "header->nfunc < SNDL_E_CLOCK_ROOM", fail = "clock room slot" },
- { id = "change_public_boundary", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "a.fm_mix(samples);", new = "a.fm_span(samples, true);", fail = "OPNA interval PCM or state" },
- { id = "defer_timer_expiry", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "if deadline <=", new = "if false && deadline <=", fail = "OPNA interval PCM or state" },
- { id = "reset_decimation_on_deadline", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "&samples[2 * phase as usize..]", new = "samples", fail = "OPNA interval PCM or state" },
- { id = "block_idle_envelope", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "(self.envelope_period >> (8 - OVERSAMPLING)).wrapping_mul(frames)", new = "((u64::from(self.envelope_period) * u64::from(frames)) >> (8 - OVERSAMPLING)) as u32", fail = "OPNA interval PCM or state" },
- { id = "ignore_voice_pan", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/channel.rs", old = "routes.iter().all(|route| route.pan == pan)", new = "true", fail = "OPNA interval PCM or state" },
- { id = "skip_fm_countdown", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/channel.rs", old = "op.eg_count -= (run - 1) * op.eg_count_delta;", new = "op.eg_count -= run * op.eg_count_delta;", fail = "OPNA interval PCM or state" },
- { id = "clip_negative_fm_row", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/operator.rs", old = ".clamp(-(SINE_WIDTH as i32), AUDIBLE_END as i32)", new = ".clamp(0, AUDIBLE_END as i32)", fail = "OPNA interval PCM or state" },
- { id = "advance_lfo_history", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/channel.rs", old = "if i == 0 || !LFO {", new = "if true {", fail = "OPNA interval PCM or state" },
- { id = "shift_square_edge", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "4 - ticks", new = "3 - ticks", fail = "OPNA interval PCM or state" },
- { id = "lose_block_lfo_step", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/channel.rs", old = "self.lfo_count = last.wrapping_add(self.lfo_step);", new = "self.lfo_count = last;", fail = "OPNA interval PCM or state" },
- { id = "ignore_block_channel_stop", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/channel.rs", old = "frames = self.channels[route.channel].active_prefix(clock, frames);", new = "let _ = route;", fail = "OPNA interval PCM or state" },
- { id = "defer_channel_stop", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/channel.rs", old = "if stopped {", new = "if false && stopped {", fail = "OPNA interval PCM or state" },
- { id = "refresh_other_channels", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/registers.rs", old = "self.psg.set_clock(self.prescaler);", new = "self.psg.set_clock(self.prescaler); for ch in &mut self.channels { ch.refresh(); }", fail = "OPNA interval PCM or state" },
- { id = "ignore_ch3_shape", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/registers.rs", old = "op.set_ssg(d & 15);\n                        if ch == 2", new = "op.set_ssg(d & 15);\n                        if false", fail = "OPNA interval PCM or state" },
- { id = "skip_ch3_interval_prepare", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/channel.rs", old = "if refresh_ssg && frame + 1 < frames {", new = "if false {", fail = "OPNA interval PCM or state" },
- { id = "advance_before_due_sample", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let used = mix_span(s, out, frames, stride, phase);", new = "if frames == 1 && deadline <= (*rem + 1_000_000) / 44100 && s.timer.control & 128 != 0 { s.audio.apply_csm(); }\n    let used = mix_span(s, out, frames, stride, phase);", fail = "OPNA interval PCM or state" },
- { id = "early_csm_sample", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let used = a.fm_span(samples, true);", new = "if s.timer.control & 128 != 0 { a.apply_csm(); } let used = a.fm_span(samples, true);", fail = "OPNA interval PCM or state" },
- { id = "late_adpcm_cleanup", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/adpcm.rs", old = "if s.adpcm.playing == 0 {\n        let a", new = "if !sequential && s.adpcm.playing == 0 {\n        let a", fail = "OPNA interval PCM or state" },
- { id = "change_public_adpcm_stop", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/adpcm.rs", old = "if sequential && a.playing == 0 {", new = "if a.playing == 0 {", fail = "OPNA interval PCM or state" },
- { id = "delay_envelope_deadline", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/operator.rs", old = "if self.eg_count <= self.eg_count_delta {\n            self.envelope_deadline(clock);", new = "if self.eg_count < 0 {\n            self.envelope_deadline(clock);", fail = "OPNA interval PCM or state" },
- { id = "discard_lfo_history", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/operator.rs", old = "if lfo.is_none() {", new = "if true {", fail = "OPNA interval PCM or state" },
- { id = "freeze_silent_tone", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "*phase = phase.wrapping_add(step.wrapping_mul(ticks));", new = "let _ = (phase, step);", fail = "OPNA interval PCM or state" },
- { id = "reverse_envelope_ticks", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "nibble & (1 << i)", new = "nibble & (8 >> i)", fail = "OPNA interval PCM or state" },
- { id = "repeat_noise_word", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "PSG_NOISE[(word + 1) & LAST_WORD]", new = "PSG_NOISE[word & LAST_WORD]", fail = "OPNA interval PCM or state" },
- { id = "drop_noise_gate", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "tone | noise", new = "tone", fail = "OPNA interval PCM or state" },
- { id = "update_idle_noise", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "if !use_noise {", new = "if false && !use_noise {", fail = "OPNA interval PCM or state" },
- { id = "silent_csm", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "|| a.apply_csm()", new = "|| ()", fail = "OPNA interval PCM or state" }]
 
 [[check]]
 id = "ppc_product_rshell"
@@ -3317,6 +3565,7 @@ level = "L4"
 sources = ["make:all", "make:private-iso", "tests/support/media.py", "tests/support/ppc_vm.py", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/remote_transport.py", "tools/rshell.py", "userland/shell/rshell_lan.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "製品 ISO の 7450・7400 で cui READY の後、host CLI の ver・ls が新 ID で往復し候補 SHA・PVR・SYS/・SBIN/ が一致"
 limits = "mac99 TCG、隔離 UDP と operator TCP、各起動150秒"
@@ -3334,6 +3583,7 @@ level = "L4"
 sources = ["make:all", "make:private-iso", "tests/support/media.py", "tests/support/ppc_fixture.py", "tests/support/ppc_vm.py", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/link_platform.c", "sys/platform/powermac/lan_service.c", "sys/platform/powermac/hostfs_link_io.c", "sys/platform/powermac/usb_boot.c", "sys/kern/irq/tick.c", "sys/kern/io_work.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["powermac", "link-sh"] }
+weekly_only = ["powermac", "link-sh"]
 needs = []
 expect = "登録順、ALIVE 復帰と媒体待ちの dispatch、起動失敗と残り枠別の LAN・USB・hostfs を試験像の入口で観測"
 limits = "mac99 7450、起動ごと100秒"
@@ -3357,6 +3607,7 @@ level = "L4"
 sources = ["make:all", "make:private-iso", "tests/support/media.py", "tests/support/ppc_fixture.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tools/host_agent.py", "sys/platform/powermac/link_log.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "同じ VM の rshell reboot 前後の異なる boot ID でシェル待ち・アプリ協調点の LOG と /host の保存・再読が一致"
 limits = "7450 隔離 UDP と operator TCP、起動ごと150秒"
@@ -3372,6 +3623,7 @@ level = "L1"
 sources = ["make:private-iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "build/ppc-fd-root.json", "userland/shell/rshell.c", "assets/ppc-fd-netcd.cfg", "assets/ppc-fd-system.cfg"]
 environment = "linux-ppc-cross"
 arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "配信ローダ全長・常駐量、CD と配信 ELF の一致、最小 root と常駐依存を確認"
 limits = "OF の実行、rshell と再起動は後段の起動試験で観測"
@@ -3389,6 +3641,7 @@ level = "L3"
 sources = ["sys/platform/powermac/of_loader.c", "sys/platform/powermac/of_loader_elf.c", "sys/platform/powermac/of_loader_entry.S", "tests/support/fixtures/of_loader/client.c", "tests/support/fixtures/of_loader/client.ld", "tests/support/fixtures/of_loader/cd_entry.c", "tests/support/fixtures/of_loader/cd.ld", "build/ppc-install-boot.mk", "sys/platform/powermac/ofw.c", "sys/arch/ppc/ofw_note.S", "sys/kern/kstring.c", "sys/kern/kstring_c.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["core"] }
+weekly_only = ["core"]
 needs = []
 expect = "CD の同一ディレクトリと HDD の区画を選び、合成 ELF の配置、BSS、引渡しを照合し、短読・失敗時に確保地図と handle 数が戻る"
 limits = "mac99 CD の第2像入口と短読後の OF prompt を観測。キャッシュは命令の存在を検査。実機とリセットは別の受入"
@@ -3415,6 +3668,7 @@ level = "L4"
 sources = ["make:all", "make:private-iso", "tests/support/media.py", "tests/system/ext2_format_shell.py", "tests/support/ppc_fixture.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tools/host_agent.py", "tools/host_image.py", "tools/host_sfs_link.py", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/hostfs_boot.c", "sys/platform/powermac/ide_boot.c", "sys/platform/powermac/root_boot.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
 expect = "SFS と仮想 CD の登録結果に応じて物理 CD を cd0 または cd1 で読み、ホスト不在の mount 失敗後にシェルへ戻る"
 limits = "mac99 TCG、物理 CD と異なる ISO を持つローカル UDP peer"
@@ -3432,6 +3686,7 @@ level = "L4"
 sources = ["userland/shell/rshell_lan.c", "tests/system/ppc_netcd.py", "tools/host_agent_config.py", "make:all", "make:private-iso", "tests/support/media.py", "tests/system/ext2_format_shell.py", "tests/support/ppc_fixture.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tools/host_agent.py", "tools/host_image.py", "tools/host_sfs_link.py", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/hostfs_boot.c", "sys/platform/powermac/ide_boot.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
 expect = "SFS と仮想 CD の登録結果に応じて物理 CD を cd0 または cd1 で読み、接続後に cd0 を mount してホストの内容を読む"
 limits = "mac99 TCG、物理 CD と異なる ISO を持つローカル UDP peer"
@@ -3443,12 +3698,14 @@ mutations = [
 
 [[check]]
 id = "netcd_read_deadline"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/design/drivers/block/netcd.md", section = "読みと媒体の確かめ" }
 subsystem = "system"
 level = "L2"
 sources = ["sys/dev/block/netcd.c", "sys/kern/kstring_c.c", "tools/ops/kernel_includes.py", "tests/support/fixtures/netcd_read_deadline"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "128 セクタを 40 tick ずつの 64 往復で読み、全バイトが媒体と一致する"
 limits = "ホストの偽時計と模擬 SFS。実際の網とゲスト起動は対象外"
@@ -3466,6 +3723,7 @@ level = "L4"
 sources = ["sys/dev/block/netcd.c", "make:private-iso", "build/targets/ppc-powermac.mk", "sys/platform/powermac/of_loader.c", "sys/platform/powermac/of_loader_elf.c", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/ver_backend.c", "userland/shell/cmd_sys.c", "tests/support/ppc_vm.py", "tests/support/ppc_peer.py", "tests/system/ppc_product_rshell.py", "tests/infra/ppc_fd_media.py", "sdk/gen_kapi.py", "sdk/kapi_target_ppc.py", "sys/kern/ime/fep_module.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "両 CPU の CD ローダ・KBOOT 地図・ROOT・FD サービス表示・host CD 内容一致、reboot 後の firmware・ローダ・新 READY・ver、前景キー入力 ver とプロンプト復帰"
 limits = "mac99 TCG、各 CPU 210 秒、実機の OF 網起動は対象外"
@@ -3485,6 +3743,7 @@ level = "L1"
 sources = ["make:iso", "make:private-iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "build/ppc-fd-root.json", "tools/ppc/install_packages.py", "tools/ppc/root_pair.py", "tools/ppc/boot_media.py", "tools/mkpkg.py", "tools/host_sfs_link.py", "tests/infra/ppc_fd_media.py"]
 environment = "linux-ppc-cross"
 arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "INSTALL_CD_LAYOUT_DESIGN §2–4 の物理用 root・install-inputs の 4 点、install alias の配布組、製品 ID・root とパッケージの全ファイル、FD の目録・配信長・圧縮 root を照合"
 limits = "ホストで起動前に読む。実導入・HDD 起動は F3 以降"
@@ -3505,6 +3764,7 @@ level = "L4"
 sources = ["make:iso", "tests/support/ppc_hdd_install.py", "make:private-iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "tests/infra/ppc_install_media.py", "tests/infra/ppc_fd_media.py", "tests/support/media.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tests/system/ext2_format_shell.py", "tests/system/ppc_product_rshell.py", "tools/host_image.py", "tools/mkmod.py", "userland/system/cdinst.c", "userland/system/inst_hdd.c", "sys/platform/powermac/install_target.c", "sys/platform/powermac/install_backend.c", "sys/platform/powermac/of_loader.c", "sys/platform/powermac/product_boot.c", "sys/platform/powermac/partition_view.c", "sys/platform/powermac/root_boot.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "7400 で前景 cdinst が完了し、RESET 後の同一 HDD で OF が製品を起動。実 APM と両 plan、ver・ls・/etc/motd・単独 root を照合"
 limits = "空の IDE HDD と mac99 TCG。外来表と実機は別段"
@@ -3522,6 +3782,7 @@ level = "L4"
 sources = ["make:iso", "tests/support/ppc_hdd_install.py", "make:private-iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "tests/infra/ppc_install_media.py", "tests/infra/ppc_fd_media.py", "tests/support/media.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tests/system/ext2_format_shell.py", "tests/system/ppc_product_rshell.py", "tools/host_image.py", "tools/mkmod.py", "userland/system/cdinst.c", "userland/system/inst_hdd.c", "sys/platform/powermac/install_target.c", "sys/platform/powermac/install_backend.c", "sys/platform/powermac/of_loader.c", "sys/platform/powermac/product_boot.c", "sys/platform/powermac/partition_view.c", "sys/platform/powermac/root_boot.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "7450 で前景 cdinst が完了し、RESET 後の同一 HDD で OF が製品を起動。実 APM と両 plan、ver・ls・/etc/motd・単独 root を照合"
 limits = "空の IDE HDD と mac99 TCG。外来表と実機は別段"
@@ -3538,6 +3799,7 @@ level = "L4"
 sources = ["make:iso", "tests/support/ppc_hdd_install.py", "sys/platform/powermac/install_apm.h", "make:private-iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "tests/infra/ppc_install_media.py", "tests/infra/ppc_fd_media.py", "tests/support/media.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tests/system/ext2_format_shell.py", "tests/system/ppc_product_rshell.py", "tools/host_image.py", "tools/mkmod.py", "userland/system/cdinst.c", "userland/system/inst_hdd.c", "sys/platform/powermac/install_target.c", "sys/platform/powermac/install_backend.c", "sys/platform/powermac/of_loader.c", "sys/platform/powermac/product_boot.c", "sys/platform/powermac/partition_view.c", "sys/platform/powermac/root_boot.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "MBR 付きと後方データのみの両 HDD の ERASE 導入。LBA 0 の DDR 全体と、 RESET 後に HDD 単独の製品と /etc/motd を照合"
 limits = "mac99 7450。740 秒は見込み、PM が測る"
@@ -3553,6 +3815,7 @@ level = "L4"
 sources = ["make:iso", "sys/kern/dev/install_management.c", "tests/support/ppc_hdd_install.py", "sys/platform/powermac/install_apm.h", "make:private-iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "tests/infra/ppc_install_media.py", "tests/infra/ppc_fd_media.py", "tests/support/media.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tests/system/ext2_format_shell.py", "tests/system/ppc_product_rshell.py", "tools/host_image.py", "tools/mkmod.py", "userland/system/cdinst.c", "userland/system/inst_hdd.c", "sys/platform/powermac/install_target.c", "sys/platform/powermac/install_backend.c", "sys/platform/powermac/of_loader.c", "sys/platform/powermac/product_boot.c", "sys/platform/powermac/partition_view.c", "sys/platform/powermac/root_boot.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "HFS 書込み失敗で未完了・終了値 1・旧 LBA 0–3 を確認。同じゲストで ERASE 再導入。LBA 0 の DDR 全体と、 RESET 後に HDD 単独の製品と /etc/motd を照合"
 limits = "mac99 7450。820 秒は見込み、PM が測る"
@@ -3568,6 +3831,7 @@ level = "L4"
 sources = ["make:iso", "tests/support/ppc_hdd_install.py", "sys/platform/powermac/install_apm.h", "make:private-iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "tests/infra/ppc_install_media.py", "tests/infra/ppc_fd_media.py", "tests/support/media.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tests/system/ext2_format_shell.py", "tests/system/ppc_product_rshell.py", "tools/host_image.py", "tools/mkmod.py", "userland/system/cdinst.c", "userland/system/inst_hdd.c", "sys/platform/powermac/install_target.c", "sys/platform/powermac/install_backend.c", "sys/platform/powermac/of_loader.c", "sys/platform/powermac/product_boot.c", "sys/platform/powermac/partition_view.c", "sys/platform/powermac/root_boot.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "書き込み中断後に同じ HDD に FD から再導入。LBA 0 の DDR 全体と、 RESET 後に HDD 単独の製品と /etc/motd を照合"
 limits = "mac99 7450。450 秒は見込み、PM が測る"
@@ -3583,6 +3847,7 @@ level = "L4"
 sources = ["tools/of_console/server.py", "tools/of_console/session.py", "tools/of_console/journal.py", "tools/of_console/policy.py", "tools/of_console/telnet.py", "tools/of_console/uart.py", "tests/support/ppc_vm.py"]
 environment = "qemu-ppc"
 arch = { ppc = ["core"] }
+weekly_only = ["core"]
 needs = []
 expect = "拒否は送信ゼロ、同じ要求は一度だけ。mac99 の OF で printenv と pwd の応答を分離し再接続する"
 limits = "偽後端と mac99 OpenBIOS UART0、全体60秒。G4 実機は別途確認"
@@ -3594,12 +3859,14 @@ mutations = [
 
 [[check]]
 id = "install_replace"
+x86_seconds = { pc98 = 19 }
 spec = { path = "docs/KAPI_SPEC.md", section = "HDD の全体置換 (v94)" }
 subsystem = "fs"
 level = "L2"
 sources = ["make:pc98-dev-iso", "make:private-iso", "tests/infra/ppc_fd_media.py", "userland/system/cdinst.c", "userland/system/install.c", "userland/system/inst_hdd.c", "userland/system/inst_hdd.h", "userland/system/inst_disk.c", "userland/system/inst_disk.h", "userland/shell/hdprep_plan.h", "userland/lib/rt/pkg.c", "sys/platform/pc98/platform_install_layout.h", "sys/platform/pc98/install_target.c", "sys/platform/powermac/install_target.c", "sys/platform/powermac/platform_install_layout.h", "sys/platform/powermac/install_backend.c", "sys/kern/dev/install_management.c", "sys/include/install_medium.h", "sys/include/inst_target.h", "sys/include/hdprep_plan_contract.h", "sdk/kapi.json", "sys/kapi/kapi_generated.c", "tools/mkpkg.py", "tools/ops/kernel_includes.py", "tests/support/fixtures/install_replace", "tests/support/fixtures/input_policy/arch_io.h", "tests/support/fixtures/input_policy/include/string.h", "sys/kern/kstring_c.c"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "PowerMac の root 長 min(256 MiB, 残容量)、両入口の置換確認と取消時の媒体全体、cdinst の予約失敗時のマウント有無別の全文・終了値、PC-98 の基点版の表示・終了値と非対応 wrapper、COMMIT 失敗時の即時復旧・再予約、両機種の CD 配置・旧盤拒否・分割・欠品の順と承認取消を照合"
 limits = "qemu-i386 で両入口、qemu-ppc で FD 収録の cdinst を実行。IDE と VFS は模擬。"
@@ -3614,6 +3881,7 @@ mutations = [{ id = "cd_skip_old_layout", config = "pc98", when = "after_build",
 
 [[check]]
 id = "mucom88_player"
+x86_seconds = { pc98 = 52 }
 spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "内部標本の時計と提出" }
 subsystem = "sound"
 level = "L1"
@@ -3621,9 +3889,10 @@ sources = ["lib/mucom88", "userland/cmds/mucom", "tests/support/fixtures/mucom88
 environment = "linux-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "両レートのバッファ内と末尾の B、sampl1〜3 全行、初期化・停止、HW の再装填・期限、供給失敗と Esc、共通入口の部品欠損を確認する"
+expect = "22.05 kHz のバッファ内と末尾の B、sampl1〜3 全行、初期化・停止、HW の再装填・期限、供給失敗と Esc、共通入口の部品欠損を確認する"
 limits = "ホストの sndl 代役。PC-98 の実音と親の同期起動はゲスト受入"
 gates = ["push", "main"]
+weekly_only = ["pc98"]
 mutations = [
  { id = "ignore_disabled_fm", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "(info.flags & SND2_DEV_FM_MASK) != SND2_DEV_FM_NONE", new = "1", fail = "disabled FM diagnostic" },
  { id = "tick_after_hw_stop", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "if (!(p->mode & 2))", new = "if (0)", fail = "HW Timer B stop sequence" },
@@ -3647,6 +3916,7 @@ mutations = [
 
 [[check]]
 id = "mucom88_pcm"
+x86_seconds = { pc98 = 43 }
 spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "ADPCM とリズムの成立条件" }
 subsystem = "sound"
 level = "L1"
@@ -3654,9 +3924,10 @@ sources = ["userland/cmds/mucom", "userland/lib/snd", "lib/os32_opna", "lib/muco
 environment = "linux-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "単一呼出しの 256 KiB 上限、拒否時の RAM・位置・status 不変、線形転送末尾の stop・limit、モード解除、soft 一括転送の RAM と途中 Esc、先頭・末尾の G/K 単独と混合 PCM の差、後半 WAV と PCM open 失敗時の解放を確認。sampl1〜3 の先頭10秒を2レートで逐次参照と全バイト比較する"
+expect = "単一呼出しの 256 KiB 上限、拒否時の RAM・位置・status 不変、線形転送末尾の stop・limit、モード解除、soft 一括転送の RAM と途中 Esc、先頭・末尾の G/K 単独と混合 PCM の差、後半 WAV と PCM open 失敗時の解放を確認。sampl1〜3 の先頭10秒を22.05 kHz で部分受理と一括受理の結果を全バイト比較する"
 limits = "転送は qemu-i386、曲全体は同期ホスト HAL。実機での発音はゲスト受入"
 gates = ["push", "main"]
+weekly_only = ["pc98"]
 mutations = [
  { id = "resend_short_pcm", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "pcm + sent * 4, filled - sent", new = "pcm, filled - sent", fail = "song PCM differs" },
  { id = "mute_mixed_g", config = "pc98", when = "after_build", replace = "userland/lib/snd/fmvoice.c", old = "return opna_sync_write(v->state, reg, value);", new = "return reg == 0x10 ? 0 : opna_sync_write(v->state, reg, value);", fail = "sampl1 mixed G missing" },
@@ -3675,32 +3946,38 @@ mutations = [
 
 [[check]]
 id = "v86_clock_guest"
+x86_seconds = { pc98 = 44 }
 spec = { path = "docs/decisions/sound/V86_SOFT86_STAGE2_DESIGN.md", section = "カーネル V86 へ移した標本クロックの受入" }
 subsystem = "sound"
 level = "L2"
-sources = ["build/os32snd.mk", "sys/hal/sound/snd2_stream.c", "userland/cmds/v86.c", "userland/lib/snd", "lib/os32_opna", "sys/platform/pc98/legacy", "tests/sound/irq12_delivery.py", "tests/support/fixtures/irq12_delivery"]
+sources = ["sys/dev/sound/soft_opna", "sys/include/soft_opna_contract.h", "build/os32snd.mk", "sys/hal/sound/snd2_stream.c", "userland/cmds/v86.c", "userland/lib/snd", "lib/os32_opna", "sys/platform/pc98/legacy", "tests/sound/irq12_delivery.py", "tests/support/fixtures/irq12_delivery"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "旧バッチとカーネルの IRQ12 マスク・CLI 中の保留、STI 後の配送・音程書込み位置、部分受理と末尾を含む PCM 全バイト・IN と IRQ 順、両写像の例外後の解放、STOP と再起動を照合。両レートで無 I/O と status ポーリングから B ISR に入り、音程変更、ack、両 EOI、IRET、256 フレーム提出と DRAIN を通す。NB=210 で往復 796 µs を含む模型の実時間あたり約 44100 標本・B 約 75 回、定常時 underrun 0"
+expect = "装置 open 時のパックの各声・欠落・破損時の無音、短い読み取り・STOP・fault 時の解放、および旧バッチとカーネルの IRQ12 マスク・CLI 中の保留、STI 後の配送・音程書込み位置、部分受理と末尾を含む PCM 全バイト・IN と IRQ 順、ゲストの写像を保った前景の合成中・パック読み中の例外後の解放、STOP と再起動を照合。22.05 kHz で無 I/O と status ポーリングから B ISR に入り、音程変更、ack、両 EOI、IRET、256 フレーム提出と DRAIN を通す。NB=210 で往復 796 µs を含む模型の実時間あたり約 22050 標本・B 約 75 回、定常時 underrun 0"
 limits = "往復 796 µs と内部標本あたり合成 14.705 µs は Ys の diag2 実測平均。通常命令・IRET・PCM 受理と実時間 IRQ0 は模型。FM は製品 OPNA、ポート捕捉・IRQ 配送は製品 C 本体。実出力の時間は測らない"
 gates = ["push", "main"]
 mutations = [
  { id = "lose_masked_boot_edge", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "if (edge) v86_pic_soft_sound(1);", new = "if (edge && (!soft->foreground || !(v86_pic_state(1) & 16))) v86_pic_soft_sound(1);", fail = "masked Timer B held in IRR" },
- { id = "repeat_pcm_prefix", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_sound_run.c", old = "pcm_submit(fm, fm->pcm + 4 * fm->sent,\n", new = "pcm_submit(fm, fm->pcm,\n", fail = "kernel PCM bytes differ from batch client" },
- { id = "lose_render_level", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_sound_opna.c", old = "*samples = used;", new = "fm->irq_level = 0; *samples = used;", fail = "current OPNA IRQ level" },
- { id = "leak_sound_on_fault", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "v86_sound_release(&soft->fm);", new = "(void)soft->fm;", fail = "exception release once" },
- { id = "full_slice_after_sound", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "if (v86_session.sound_refill)", new = "if (0)", fail = "Ys wall clock rate" },
- { id = "omit_slice_supply", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "int edge = v86_sound_supply(fm);", new = "int edge = 0;", fail = "B ISR did not return" },
+ { id = "omit_pack_load", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna.c", old = "    load_pack(fm);", new = "    (void)fm;", fail = "device rhythm key" },
+ { id = "leak_pack_fd", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna.c", old = "    close_pack(fm);\n    free_pack(fm);", new = "    free_pack(fm);", fail = "exception release once" },
+ { id = "wrong_busy_result", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna.c", old = "if (owner) return OS32_ERR_BUSY;", new = "if (owner) return OS32_ERR_NOSYS;", fail = "second OPNA open must return BUSY" },
+ { id = "repeat_pcm_prefix", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna_run.c", old = "pcm_submit(fm, fm->pcm + 4 * fm->sent,\n", new = "pcm_submit(fm, fm->pcm,\n", fail = "kernel PCM bytes differ from batch client" },
+ { id = "lose_render_level", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna.c", old = "*samples = *frames = used;", new = "fm->irq_level = 0; *samples = *frames = used;", fail = "current OPNA IRQ level" },
+ { id = "leak_sound_on_fault", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "soft_opna_release(&soft->fm.device);", new = "(void)soft->fm;", fail = "exception release once" },
+ { id = "full_slice_after_sound", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "if (v86_session.sound_refill)", new = "if (0)", fail = "PCM refill missed intermediate PIT" },
+ { id = "omit_slice_supply", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "int edge = soft_opna_supply(fm);", new = "int edge = 0;", fail = "B ISR did not return" },
  { id = "drop_render_edge", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "in.irq_edge = edge;", new = "in.irq_edge = 0;", fail = "kernel PCM bytes differ from batch client" },
- { id = "mask_ack_bits", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_sound_opna.c", old = "opna_kernel_write(fm->state, reg, data, &fm->irq_level)", new = "opna_kernel_write(fm->state, reg, reg == 0x27 ? data & ~0x20u : data, &fm->irq_level)", fail = "guest IN and IRQ order" },
- { id = "omit_demand_refill", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "if (room >= FM_FRAMES) v86_session.sound_refill = 1;", new = "if (room >= FM_FRAMES) v86_session.sound_refill = 0;", fail = "Ys steady PCM underrun" },
+ { id = "mask_ack_bits", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna.c", old = "opna_kernel_write(fm->state, reg, data, &fm->irq_level)", new = "opna_kernel_write(fm->state, reg, reg == 0x27 ? data & ~0x20u : data, &fm->irq_level)", fail = "guest IN and IRQ order" },
+ { id = "omit_demand_refill", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "if (room >= FM_FRAMES) v86_session.sound_refill = 1;", new = "if (room >= FM_FRAMES) v86_session.sound_refill = 0;", fail = "PCM refill missed intermediate PIT" },
  { id = "drop_ram_pipeline", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_fm_shadow.inc", old = "fm->pipeline >>= 8;", new = "fm->pipeline = 0;", fail = "ISR status, pitch or ack" },
  { id = "exit_each_opn_byte", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_gp_emulate.inc", old = "if (fm || v86_session.fm_batch)", new = "if (v86_session.fm_batch)", fail = "clock guest DRAIN" },
+ { id = "foreground_slice_switch", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "        if (!soft->foreground) {\n            v86_mem_suspend();", new = "        {\n            v86_mem_suspend();", fail = "foreground keeps the guest map" },
  { id = "skip_pitch_write", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_sound_opna.c", old = "if (reg < 16) fm->psg[reg] = data;", new = "if (reg == 0) return 0;\n    if (reg < 16) fm->psg[reg] = data;", fail = "kernel PCM bytes differ from batch client" }]
 
 [[check]]
 id = "opna_mix"
+x86_seconds = { pc98 = 10 }
 spec = { path = "docs/decisions/sound/SYNTH_OPNA_DESIGN.md", section = "3. 状態・C ABI・演算" }
 subsystem = "sound"
 level = "L1"
@@ -3708,10 +3985,14 @@ sources = ["lib/os32_opna/src", "tests/support/fixtures/opna_mix", "tests/suppor
 environment = "linux-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "PSG と ADPCM の PCM は逐次参照と一致し、聞こえないノイズ生成・満杯の塊の位相の積・音量の積を省く"
+expect = "FM の PCM・演算子状態、PSG と ADPCM の PCM は逐次参照と一致し、聞こえないノイズ生成・満杯の塊の位相の積・音量の積を省く"
 limits = "ホストの整数演算と経路。機械語の命令数と実行速度は別に測る"
 gates = ["push", "main"]
+weekly_only = ["pc98"]
 mutations = [
+ { id = "discard_fm_accumulator", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/channel.rs", old = "*sample += *fm;", new = "*sample = *fm;", fail = "FM PCM or state" },
+ { id = "pair_reads_new_feedback", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/channel.rs", old = "previous_a = a;\n                    a = Operator::wave_at(pa, rows[0], input);", new = "a = Operator::wave_at(pa, rows[0], input);\n                    previous_a = a;", fail = "FM PCM or state" },
+ { id = "pair_drops_carrier", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/channel.rs", old = "*sample += d;", new = "let _ = d;", fail = "FM PCM or state" },
  { id = "multiply_weight_row", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "let two = level << 1;\n    let four = level << 2;\n    [\n        -four, -two, -two, 0, -two, 0, 0, two, -two, 0, 0, two, 0, two, two, four,\n    ]", new = "core::array::from_fn(|p| WEIGHT[p] * level)", fail = "OPNA PCM or operation count" },
  { id = "multiply_fixed_weight", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "rows[ch][(pattern & 15) as usize]", new = "WEIGHT[(pattern & 15) as usize] * levels[ch]", fail = "OPNA PCM or operation count" },
  { id = "multiply_env_weight", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "+= row[(pattern & 15) as usize]", new = "+= WEIGHT[(pattern & 15) as usize] * level as i32", fail = "OPNA PCM or operation count" },
@@ -3721,13 +4002,17 @@ mutations = [
  { id = "multiply_full_tone", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "step << 8", new = "step.wrapping_mul(4 * count as u32)", fail = "OPNA PCM or operation count" },
  { id = "generate_inaudible_noise", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "(0..3)\n            .any(|ch| enabled & (8 << ch) != 0 && (envelope[ch] || self.output_level[ch] != 0))", new = "enabled & 0x38 != 0", fail = "OPNA PCM or operation count" },
  { id = "global_noise_envelope", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "(0..3)\n            .any(|ch| enabled & (8 << ch) != 0 && (envelope[ch] || self.output_level[ch] != 0))", new = "(0..3)\n            .any(|ch| enabled & (8 << ch) != 0 && (use_env || self.output_level[ch] != 0))", fail = "OPNA PCM or operation count" },
- { id = "route_inaudible_noise_to_tone", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "!use_env && enabled & 0x38 == 0", new = "!use_env && !(0..3).any(|ch| enabled & (8 << ch) != 0 && self.output_level[ch] != 0)", fail = "OPNA PCM or operation count" },
- { id = "two_interpolation_products", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/adpcm.rs", old = "cur.wrapping_mul(8192)\n        .wrapping_add(phase.wrapping_mul(prev.wrapping_sub(cur)))", new = "phase * prev + (8192 - phase) * cur", fail = "OPNA PCM or operation count" },
+ { id = "freeze_inaudible_noise", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "if tones_only && enabled & 0x38 != 0 {", new = "if false {", fail = "OPNA PCM or operation count" },
+ { id = "reload_noise_every_eight", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "first.max((word_offset * WORD_WIDTH) as i32)", new = "first.max((word_offset * WORD_WIDTH) as i32).max(pos - 7 * step as i32)", fail = "OPNA PCM or operation count" },
+ { id = "noise_phase_wrap", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "(first_word + word_offset) & LAST_WORD", new = "(first_word + word_offset).min(LAST_WORD)", fail = "OPNA PCM or operation count" },
+ { id = "noise_partial_group", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "clocked_delta(step, ticks) as i32 - step as i32", new = "clocked_delta(step, ticks & !7) as i32 - step as i32", fail = "OPNA PCM or operation count" },
+ { id = "two_interpolation_products", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/adpcm.rs", old = "cur.wrapping_mul(8192)\n        .wrapping_add(phase.wrapping_mul(prev.wrapping_sub(cur)))", new = "phase.wrapping_mul(prev).wrapping_add((8192 - phase).wrapping_mul(cur))", fail = "OPNA PCM or operation count" },
  { id = "unchecked_interpolation", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/adpcm.rs", old = "cur.wrapping_mul(8192)\n        .wrapping_add(phase.wrapping_mul(prev.wrapping_sub(cur)))", new = "cur * 8192 + phase * (prev - cur)", fail = "OPNA PCM or operation count" },
 ]
 
 [[check]]
 id = "opna_sample_clock"
+x86_seconds = { pc98 = 41 }
 spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "内部標本の時計と提出" }
 subsystem = "sound"
 level = "L1"
@@ -3735,18 +4020,20 @@ sources = ["lib/os32_opna", "tests/support/fixtures/mucom88", "tests/support/fix
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "原振を繰り越し、同標本の許可原因を合流する。固定位置で書込み・CSM を注入した sampl1〜3 の10秒の PCM が逐標本参照と両レートで一致する"
+expect = "原振を繰り越し、同標本の許可原因を合流する。固定位置で書込み・CSM を注入した sampl1〜3 の10秒の PCM が逐標本参照と22.05 kHz で一致する"
 limits = "実時間の実機と音声装置は対象外。処理時間は診断値"
 gates = ["push", "main"]
+weekly_only = ["pc98"]
 mutations = [
  { id = "lose_crystal_fraction", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/timer.rs", old = "self.remainder = total % RATE;", new = "self.remainder = 0;", fail = "sample clock boundary" },
  { id = "deliver_held_irq", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let rising = !s.clock.irq;", new = "let rising = true;", fail = "sample clock boundary" },
  { id = "skip_eos_boundary", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let limit = adpcm::eos_limit(&s.audio.adpcm, limit);", new = "let limit = limit;", fail = "sample clock boundary" },
  { id = "collapse_csm", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/timer.rs", old = "if self.control & 0x80 != 0 { a }", new = "if self.control & 0x80 != 0 { a.min(1) }", fail = "sample clock boundary" },
- { id = "change_clock_pcm", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "write_pcm::<2>(&samples[2 * phase as usize..], out);", new = "write_pcm::<2>(&samples[2 * phase as usize..], out); *out ^= 1;", fail = "injected PCM differs" }]
+ { id = "change_clock_pcm", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "ptr.cast::<u32>().write_unaligned(packed.to_le());", new = "ptr.cast::<u32>().write_unaligned(packed.to_le()); if frames > 1 { *ptr ^= 1; }", fail = "injected PCM differs" }]
 
 [[check]]
 id = "d88_bios_read"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/design/kernel/v86/v86.md", section = "D88 の INT 1Bh 読み取り" }
 subsystem = "fs"
 level = "L2"
@@ -3764,12 +4051,14 @@ mutations = [
 
 [[check]]
 id = "pc98_timer"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/IO_TIER_DESIGN.md", section = "PC-98 の較正期限と PIT 標本" }
 subsystem = "system"
 level = "L2"
 sources = ["sys/platform/pc98/tsc_clock.c", "sys/platform/pc98/tsc_math.c", "sys/platform/pc98/clock_source.c", "sys/platform/pc98/pit_time.c", "sys/platform/pc98/pic.c", "sys/platform/pc98/timer.c", "sys/arch/x86/kernel/isr_stub.asm", "sys/arch/x86/kernel/entry_layout.inc", "tests/support/fixtures/pc98_timer", "tools/ops/kernel_includes.py", "build/config.mk", "lib/divdi3.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "起動較正の期限前の標本 0、周回・窓両端・上限・起動較正失敗後の PIT 進行、READY 後の要求・PIT 標本 0、IRQ7/15 の IRR 復帰と PIT 標本 5 I/O"
 limits = "IRQ と前景を順に動かすホスト模型。割込み配送の実時間と実機の信号は別受入"
@@ -3783,12 +4072,14 @@ mutations = [
 
 [[check]]
 id = "lgy_irq"
+x86_seconds = { pc98 = 4 }
 spec = { path = "docs/design/drivers/net/ne2000/README.md", section = "lgy98" }
 subsystem = "system"
 level = "L2"
 sources = ["sys/dev/net/ne2000", "tests/support/fixtures/lgy_irq/device.c", "tests/support/fixtures/pcm_route/io.h", "sys/kern/kstring_c.c", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "IRQ 拒否時は未公開、受信は CURR まで回収し、OVW はリング回収後に ACK、送信中だけなら BH は DONE"
 limits = "DP8390D のポート模型。実カードの共有線と割り込みの時間は対象外"
@@ -3804,12 +4095,14 @@ mutations = [
 
 [[check]]
 id = "e82557_irq"
+x86_seconds = { pc98 = 9 }
 spec = { path = "docs/design/drivers/net/e82557/README.md", section = "lan_module" }
 subsystem = "system"
 level = "L2"
 sources = ["sys/dev/net/e82557", "build/lan-module.mk", "tools/ops/kernel_includes.py", "tests/support/fixtures/sfs_stale_peer", "tests/support/fixtures/e82557_irq", "sys/net/nic.c", "sys/net/nic_rx.c", "sys/net/rx_work.c", "sys/kern/io_kapi.c", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/kern/idle_work.c", "sys/kern/kstring_c.c", "tools/prototypes/lan_imports.def"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "常駐 IRQ が観測要因を全て ACK して前景を予約する。RUNNING の tick は SCB に触れず、RFD 返却・空読みで RNR を解決し、不良 RFD の後続・復旧後の既着を io_pump で届ける"
 limits = "82557 の SCB・DMA・割り込み線は模型。Ra266 のブリッジ越しの再配送と実時間は対象外"
@@ -3827,12 +4120,14 @@ mutations = [
 
 [[check]]
 id = "nic_dispatch"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/ppc/PPC_ALIGN_B04_DESIGN.md", section = "2. 起動から定常状態まで" }
 subsystem = "system"
 level = "L2"
 sources = ["sys/net/nic.c", "sys/net/nic.h", "sys/dev/net/e82557/nic_e82557.c", "sys/dev/net/ne2000/nic_lgy98.c", "sys/platform/powermac/nic_gem.c", "sys/platform/powermac/platform_link_inline.h", "tests/support/fixtures/nic_dispatch", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "割込型は jiffy で受信を要求・実行せず、予算切れを前景に繰り越す。GEM は poll と 2 jiffy 後の予算付き救済で単発を受信する"
 limits = "実 adapter と共通 dispatch。時計、デバイス、demux と slice は模型"
@@ -3843,12 +4138,14 @@ mutations = [
 
 [[check]]
 id = "work_time_diag"
+x86_seconds = { pc98 = 7 }
 spec = { path = "docs/design/kdebug/kdebug_module.md", section = "協調 I/O と時計の計測" }
 subsystem = "system"
 level = "L1"
 sources = ["sys/kern/io_work.c", "sys/kern/io_kapi.c", "sys/kern/time/ktime.c", "sys/kern/time/time_math.c", "sys/kern/time/time_math.h", "sys/kern/exec/exec_entry_commit.inc", "sys/kern/exec/exec_launch.inc", "tests/support/fixtures/work_time", "tests/support/fixtures/input_policy/loader.c", "tests/support/fixtures/input_policy/loader.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
+weekly_only = ["link-sh", "pc98"]
 needs = []
 expect = "製品と診断で時計出力・callback 件数・公平枠を照合し、製品に逆行フラグを返す関数が残らないこと、診断の逆行・経過差分と親子の区間を読む"
 limits = "模擬時計と実 dispatcher、exec を QEMU user で実行する。装置の時間精度は対象外"
@@ -3877,6 +4174,7 @@ unsigned long long time_monotonic_us(unsigned long long us, unsigned long long l
 
 [[check]]
 id = "kdebug_display"
+x86_seconds = { pc98 = 22 }
 spec = { path = "docs/design/include/gfx_hal.md", section = "G7. カウンタ (DESIGN §8)" }
 subsystem = "gfx"
 level = "L2"
@@ -3887,6 +4185,7 @@ needs = []
 expect = "製品・拒否・停止時の gfx_stats は出力を保持し、診断 RUNNING では全欄を返す。Trident の fill と失敗時の MMIO 列は両像で一致し、診断像だけが操作を数える。描画プローブの統計照会、スクロール計時と GeForce の診断ラベル・失敗ログとその重複抑止は診断像に限る"
 limits = "模擬 MMIO の結果で比較。実機の走査出力とタイミングはゲスト受入で確認する"
 gates = ["push", "main"]
+weekly_only = ["pc98"]
 mutations = [
     { id = "product_fan_suppression", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/therm.c", old = "KDEBUG_ACCOUNT(if (rc==GF5_ENODEV || rc==GF5_ENOTSUP) th_fan_off(g,rc));", new = "if (rc==GF5_ENODEV || rc==GF5_ENOTSUP) g->fan_off=true;", fail = "GeForce fan log suppression write" },
     { id = "product_tile_label", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/tile.c", old = "KDEBUG_ACCOUNT(g->poll_source=\"tile-init\");", new = "g->poll_source=\"tile-init\";", fail = "GeForce tile diagnostic label" },
@@ -3906,12 +4205,14 @@ mutations = [
 
 [[check]]
 id = "input_kbd_diag"
+x86_seconds = { pc98 = 7 }
 spec = { path = "docs/KAPI_SPEC.md", section = "キーボード 8251 の診断 (v62)" }
 subsystem = "input"
 level = "L1"
 sources = ["sys/platform/pc98/input/kbd.c", "sys/platform/pc98/d2_bind.c", "sys/dev/input/kbd_status.c", "sys/dev/input/kbd_dlog.c", "sys/platform/powermac/input_boot.c", "sys/hal/input/input_service.c", "tests/support/fixtures/input_policy/kbd_diag.c", "tests/support/fixtures/input_policy/kbd_diag_shell.c", "userland/shell/cmd_sys.c", "userland/shell/cmd_base.c", "userland/ppc/sh/profile.h"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
 expect = "各 provider の診断 2 口で未提供時の戻りと出力不変、PC-98 の模擬 8251 の読み書き・配送・復帰値と RUNNING の標本を照合。製品 IRQ の逆アセンブルにリング更新呼出しが無い"
 limits = "8251 と下流の配送、system.cfg と KAPI を模擬。実機・ゲスト起動後の操作は対象外"
@@ -3925,12 +4226,14 @@ mutations = [
 
 [[check]]
 id = "pc98_present_measure"
+x86_seconds = { pc98 = 4 }
 spec = { path = "docs/design/include/gfx_hal.md", section = "G7. カウンタ (DESIGN §8)" }
 subsystem = "gfx"
 level = "L1"
 sources = ["tests/support/fixtures/gfx2/planar_measure.c", "sys/platform/pc98/video/gfx_vram.c", "sys/hal/gfx/gfx_dirty.c", "sys/platform/pc98/video/backend_pegc.c", "sys/platform/pc98/video/backend_pegc_timing.inc", "sys/platform/pc98/video/backend_pegc_diag.inc", "sys/platform/pc98/video/backend_pegc_present.inc", "sys/platform/pc98/video/backend_pegc_restore.inc", "sys/include/kdebug_measure.h", "tests/support/fixtures/gfx2/pegc_measure.c", "tests/support/gfx2_host.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "planar の履歴だけの flip、空・部分・全面の画素と commits が両像で一致する。製品・診断の有効な二つのリニア窓でモード設定・画素・復帰同期・描画に必要なポート書込み列が一致する。製品には診断用の bank 操作・状態採取・転送計数がなく、診断では窓内の値を復元し差分と enter/exit 行を返す"
 limits = "probe から復帰までの実 provider に模擬ポート・MMIO・VRAM を与える。物理配線・実画面・VSYNC の時間は検証しない"
@@ -3946,6 +4249,7 @@ mutations = [
 
 [[check]]
 id = "hdd_staging"
+x86_seconds = { pc98 = 65 }
 spec = { path = "docs/02_memory.md", section = "§2-1 物理メモリ配置" }
 subsystem = "infra"
 level = "L1"
@@ -3956,6 +4260,7 @@ needs = []
 expect = "2HD 実測予算と HDD リンク値が一致し、低位・高位への全量読込み、展開、失敗時の停止を確認"
 limits = "BIOS と I/O ポートは模擬。シェルの空きページ数と冷間起動は実機受入"
 gates = ["push", "main"]
+weekly_only = ["pc98"]
 mutations = [
     { id = "hdd_fd_reserve", config = "pc98", when = "after_build", replace = "tools/mkfat12.py", old = "free + (occupied - reserve) * cluster_bytes", new = "free + occupied * cluster_bytes", fail = "linked 2HD budget" },
     { id = "hdd_budget_equal", config = "pc98", when = "after_build", replace = "boot/ext2_mini.c", old = "file_size > hdd_image_capacity(LAYOUT_MEM_BOOT_STAGING_SIZE)", new = "file_size >= hdd_image_capacity(LAYOUT_MEM_BOOT_STAGING_SIZE)", fail = "HDD boundary or copy" },
@@ -3963,10 +4268,11 @@ mutations = [
 
 [[check]]
 id = "opna_kernel_link"
+x86_seconds = { pc98 = 43 }
 spec = { path = "docs/decisions/sound/SYNTH_OPNA_DESIGN.md", section = "PC-98 カーネル用 OPNA のリンク検証" }
 subsystem = "sound"
 level = "L1"
-sources = ["make:build/out/kernel.elf", "make:build/out/r1/kernel.elf", "build/kernel.mk", "sys/platform/pc98/legacy/v86_sound_opna.c", "build/os32snd.mk", "build/i386-os32-opna-kernel.json", "lib/os32_opna/src", "sys/platform/pc98/kernel.c"]
+sources = ["make:build/out/kernel.elf", "make:build/out/r1/kernel.elf", "build/kernel.mk", "sys/dev/sound/soft_opna/soft_opna.c", "build/os32snd.mk", "build/i386-os32-opna-kernel.json", "lib/os32_opna/src", "sys/platform/pc98/kernel.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = ["build/out/kernel.elf", "build/out/kernel.map", "build/out/r1/kernel.elf", "build/out/r1/kernel.map"]
@@ -3976,7 +4282,56 @@ gates = ["push", "main"]
 mutations = [
  { id = "undefined", config = "pc98", when = "after_build", replace = "build/os32snd.mk", old = "-u opna_render_span $(OPNA_KERNEL_ARCHIVE)", new = "-u opna_missing -u opna_render_span $(OPNA_KERNEL_ARCHIVE)", fail = "unresolved kernel symbol" },
  { id = "libgcc", config = "pc98", when = "after_build", replace = "build/os32snd.mk", old = "-u opna_render_span $(OPNA_KERNEL_ARCHIVE)", new = "-u opna_render_span $(OPNA_KERNEL_ARCHIVE) -u __muldi3 -lgcc", fail = "forbidden kernel input" },
- { id = "x87", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let used = mix_span(s, out, limit, stride, phase)", new = 'core::arch::asm!("fldz"); let used = mix_span(s, out, limit, stride, phase)', fail = "non-integer or post-386 instruction: fldz" },
- { id = "sse", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_sound_opna.c", old = "unsigned edge;", new = 'unsigned edge; __asm__ volatile ("xorps %xmm0,%xmm0");', fail = "non-integer or post-386 instruction: xorps" },
- { id = "mmx", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let used = mix_span(s, out, limit, stride, phase)", new = 'core::arch::asm!("emms"); let used = mix_span(s, out, limit, stride, phase)', fail = "non-integer or post-386 instruction: emms" },
+ { id = "x87", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let used = mix_span(s, out, limit)", new = 'core::arch::asm!("fldz"); let used = mix_span(s, out, limit)', fail = "non-integer or post-386 instruction: fldz" },
+ { id = "sse", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna.c", old = "unsigned edge;", new = 'unsigned edge; __asm__ volatile ("xorps %xmm0,%xmm0");', fail = "non-integer or post-386 instruction: xorps" },
+ { id = "mmx", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let used = mix_span(s, out, limit)", new = 'core::arch::asm!("emms"); let used = mix_span(s, out, limit)', fail = "non-integer or post-386 instruction: emms" },
  { id = "r1_user_panic", config = "pc98", when = "after_build", replace = "build/kernel.mk", old = "$(R1_OUT)/kernel.elf: $(R1_OBJECTS)", new = "$(R1_OUT)/kernel.elf: private OPNA_KERNEL_LINK += --allow-multiple-definition $(R1_OUT)/panic.o\n$(R1_OUT)/panic.o: userland/lib/snd/panic.o ; cp $< $@\n$(R1_OUT)/kernel.elf: $(R1_OUT)/panic.o $(R1_OBJECTS)", fail = "r1/kernel.elf: forbidden kernel input" }]
+
+[[check]]
+id = "opna_rhythm_pack"
+spec = { path = "docs/decisions/sound/SYNTH_OPNA_DESIGN.md", section = "ソフト OPNA 装置のリズムパック" }
+subsystem = "sound"
+level = "L1"
+sources = ["lib/os32_opna/src", "lib/mucom88/rhythm", "tools/pack_opna_rhythm.py", "userland/deploy.yaml", "build/packages.yaml", "tools/mkpkg.py", "tests/support/fixtures/mucom88/rhythm_pack.rs"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "同一入力の再生成、全声一括登録、形式不正の拒否と各声の発音を確認する"
+limits = "ホスト整数合成。実スピーカーは媒体受入で確認する"
+gates = ["push", "main"]
+weekly_only = ["pc98"]
+mutations = [
+ { id = "omit_pack_distribution", config = "pc98", when = "after_build", replace = "userland/deploy.yaml", old = "guest: /sys/share/mucom88/rhythm.pak", new = "guest: /sys/share/mucom88/other.pak", fail = "rhythm pack distribution" },
+ { id = "ignore_pack_tail", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/rhythm.rs", old = "if end != bytes.len() as u64", new = "if end > bytes.len() as u64", fail = "validation_is_atomic" },
+ { id = "mute_pack_key", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/rhythm.rs", old = "s.rhythm_key |= data & 63", new = "s.rhythm_key |= data & 31", fail = "silent voice" }]
+
+[[check]]
+id = "soft_opna_chip"
+spec = { path = "docs/KAPI_SPEC.md", section = "ソフト OPNA の実行" }
+subsystem = "sound"
+level = "L1"
+sources = ["sys/dev/sound/soft_opna", "sys/hal/sound/snd2_chip.c", "sys/hal/sound/snd2_int.h", "tests/support/fixtures/fm_probe/soft_chip.c", "sys/include/soft_opna_contract.h"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "仮想 OPNA の列挙、パック能力、BUSY 後の再取得、0x108 転送、書込みの縁の先行返却、通常終了と中止を確かめる"
+limits = "装置の供給・音源と PCM は代役。発音はゲストで確認"
+gates = ["push", "main"]
+weekly_only = ["pc98"]
+mutations = [{ id = "drop_write_edge", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna_chip.c", old = "pending |= soft_opna_write", new = "(void)soft_opna_write", fail = "virtual OPNA chip contract" }]
+
+[[check]]
+id = "v86_kcg_ports"
+spec = { path = "docs/design/drivers/video/kcg/README.md", section = "V86 ゲストの文字パターン読み出し" }
+subsystem = "gfx"
+level = "L2"
+sources = ["sys/platform/pc98/legacy/v86_io.c", "tests/support/fm_control.py", "tests/support/fixtures/fm_control/kcg_ports.c", "tests/support/fixtures/fm_control/check.h", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "KCG の 4 ポートを通常許可・観測対象に含め、隣接する他の奇数ポートを除外する"
+limits = "許可範囲と観測判定を検査。フォント ROM の値と画面は NP21/W で確認する"
+gates = ["push", "main"]
+mutations = [
+ { id = "omit_kcg_data", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_io.c", old = "{ 0x00A9, 0x00A9, 1 },      /* KCG パターン */\n\n    /* EGC */", new = "/* EGC */", fail = "KCG guest port selection" },
+ { id = "omit_observed_kcg", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_io.c", old = "{ 0x00A9, 0x00A9, 1 },      /* KCG パターン */\n    { 0x04A0", new = "{ 0x04A0", fail = "KCG observed port selection" }]

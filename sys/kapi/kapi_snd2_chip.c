@@ -16,6 +16,10 @@ int kapi_snd2_dev_info(u32 index, SND2_DevInfo *out)
 {
     u32 pcm = snd2_dev_count();
     int rc = index < pcm ? snd2_dev_info(index, out) : snd2_chip_dev_info(index - pcm, out);
-    if (!rc) out->flags |= machcfg_get()->snd_flags;
+    if (!rc) {
+        u32 flags = machcfg_get()->snd_flags;
+        if (index >= pcm) flags &= ~SND2_DEV_SOFT_CPU;
+        out->flags |= flags;
+    }
     return rc;
 }

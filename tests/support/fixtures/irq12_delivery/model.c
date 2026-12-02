@@ -1,5 +1,9 @@
 #include "sys/platform/pc98/legacy/v86_pic.h"
 #include "idt.h"
+#ifdef CLOCK_GUEST
+#include "vfs.h"
+#include "v86_sound.h"
+#endif
 #include "sys/platform/pc98/legacy/v86_mem.h"
 #include "sys/platform/pc98/legacy/v86.h"
 #include "ksetjmp.h"
@@ -265,6 +269,52 @@ static u8 fm_ram[0x40000] __attribute__((aligned(4096)));
 #ifdef CLOCK_GUEST
 static u8 state_pages[18 * 4096] __attribute__((aligned(4096)));
 static int fail_ram;
+static u8 pack_page[4096] __attribute__((aligned(4096)));
+static unsigned pack_off, pack_fd, pack_reads;
+enum pack_case { PACK_OK, PACK_ABSENT, PACK_INVALID, PACK_SHORT, PACK_NOMEM };
+static enum pack_case pack_case;
+static int pack_stop;
+static const u8 pack_source[] = {
+    'R','P','A','K',1,0,6,0,
+#define DESC(n) n,0,0,0, 1,0,0,0, 0x44,0xac,0,0
+    DESC(80),DESC(81),DESC(82),DESC(83),DESC(84),DESC(85),
+    0x70,0x70,0x70,0x70,0x70,0x70
+#undef DESC
+};
+
+int vfs_open(const char *path, int mode)
+{
+    require(cr3 == 0x4000 && mapped && !pack_fd && !mode, "rhythm open context");
+    require(!__builtin_strcmp(path, "/sys/share/mucom88/rhythm.pak"), "rhythm pack path");
+    if (pack_case == PACK_ABSENT) return -1;
+    pack_fd = 1;
+    pack_off = pack_reads = 0;
+    return 91;
+}
+int vfs_fstat(int fd, OS32_Stat *st)
+{
+    require(fd == 91 && pack_fd, "pack fstat");
+    st->st_size = sizeof pack_source;
+    return 0;
+}
+int vfs_read_fd(int fd, void *buf, u32 bytes)
+{
+    require(fd == 91 && pack_fd && mapped && bytes <= 4096, "pack read context");
+    require(!pack_stop || !pack_reads, "read after rhythm STOP");
+    fault_at(3);
+    ++pack_reads;
+    if (pack_case == PACK_SHORT && pack_off) return 0;
+    if (bytes > 13) bytes = 13;
+    for (unsigned i = 0; i < bytes; ++i) ((u8 *)buf)[i] = pack_source[pack_off++];
+    if (pack_case == PACK_INVALID && pack_reads == 1) ((u8 *)buf)[0] = 0;
+    if (pack_stop) v86_sound_stop();
+    return bytes;
+}
+void vfs_close(int fd)
+{
+    require(fd == 91 && pack_fd, "pack close once");
+    pack_fd = 0;
+}
 #endif
 u32 pgalloc_alloc_phys(u32 owner, int pages)
 {
@@ -273,6 +323,11 @@ u32 pgalloc_alloc_phys(u32 owner, int pages)
         require(!allocated, "state allocation");
         allocated += pages;
         return (u32)state_pages;
+    }
+    if (pages == 1) {
+        if (pack_case == PACK_NOMEM) return 0;
+        ++allocated;
+        return (u32)pack_page;
     }
     if (fail_ram) return 0;
     allocated += pages;
@@ -285,6 +340,10 @@ int pgalloc_free_n_owner(u32 owner, u32 pfn, int pages)
 #ifdef CLOCK_GUEST
     require(allocated >= pages, "page release once");
     allocated -= pages;
+    if (pfn == (u32)pack_page / 4096) {
+        require(pages == 1, "pack release count");
+        return 0;
+    }
     if (pfn == (u32)state_pages / 4096) {
         require(!allocated && pages == sizeof state_pages / 4096, "state release");
         return 0;
@@ -337,10 +396,18 @@ int __wrap_v86_boot_prepare(const char *path, const char *second, struct v86_con
 #endif
     return 0;
 }
-int v86_mem_enable_slices(void) { return 0; }
+/* The foreground pump keeps the guest low map for the whole session. */
+struct boot_fm;
+struct boot_fm *v86_sound_current(void);
+int v86_mem_enable_slices(void)
+{
+    require(!v86_sound_current(), "foreground keeps the guest map");
+    return 0;
+}
 void v86_mem_suspend(void)
 {
     require(cr3 == 0x4000, "suspend master");
+    require(!v86_sound_current(), "foreground keeps the guest map");
 #ifdef CLOCK_GUEST
     mapped = 0;
 #endif
@@ -349,9 +416,9 @@ void v86_mem_suspend(void)
 void v86_mem_resume(void)
 {
     require(cr3 == 0x4000, "resume master");
+    require(!v86_sound_current(), "foreground keeps the guest map");
 #ifdef CLOCK_GUEST
     mapped = 1;
-    fault_at(1);
 #endif
 }
 void v86_session_end(void) {
@@ -617,11 +684,13 @@ void _start(void)
     const int modes[] = {0, 2, 1}; /* Keep the polling reference for interrupted boots. */
     for (unsigned i = 0; i < sizeof modes / sizeof *modes; ++i) {
         clock_polling = modes[i];
-        for (unsigned rate = 22050; rate <= 44100; rate *= 2) {
+        for (unsigned variant = 0; variant < 2; ++variant) {
             for (int kernel = 0; kernel <= 1; ++kernel) {
+                pack_case = (enum pack_case)(2 * i + variant);
+                if (pack_case > PACK_NOMEM) pack_case = PACK_OK;
                 compare_trace = kernel;
                 trace_count = clock_irets = clock_demand = clock_traps = clock_ms = 0;
-                require(clock_boot(rate, kernel) == V86_EXIT_HLT && clock_irets == (clock_polling == 2 ? 2 : END_IRQ), "clock guest completion");
+                require(clock_boot(22050, kernel) == V86_EXIT_HLT && clock_irets == (clock_polling == 2 ? 2 : END_IRQ), "clock guest completion");
                 if (kernel) require(trace_count == reference_count, "guest trace length");
                 else reference_count = trace_count;
             }
@@ -639,12 +708,31 @@ void clock_check_level(void)
 {
     struct boot_fm *fm = v86_sound_current();
     OS32_OpnaSnapshot snap;
-    opna_clock_snapshot(fm->state, &snap);
-    require(fm->irq_level == snap.irq, "current OPNA IRQ level");
+    opna_clock_snapshot(fm->device.state, &snap);
+    require(fm->device.irq_level == snap.irq, "current OPNA IRQ level");
 }
+static int checked_busy;
 int __real_v86_sound_io(struct boot_fm *, u16, int, u8, u32 *);
 int __wrap_v86_sound_io(struct boot_fm *fm, u16 port, int writing, u8 data, u32 *out)
 {
+    if (!checked_busy) {
+        /* Listen to each rhythm key in a copy, preserving the guest clock. */
+        static _Alignas(OPNA_STATE_ALIGN) u8 copy[OPNA_STATE_BYTES];
+        for (unsigned voice = 0; voice < 6; ++voice) {
+            __builtin_memcpy(copy, fm->device.state, sizeof copy);
+            opna_write(copy, 0x11, 63);
+            opna_write(copy, 0x18 + voice, 0xdf);
+            opna_write(copy, 0x10, 1 << voice);
+            u8 pcm[4];
+            opna_render(copy, pcm, 1);
+            require(!!(pcm[0] | pcm[1] | pcm[2] | pcm[3]) == (pack_case == PACK_OK),
+                    "device rhythm key");
+        }
+        struct soft_opna second = {0};
+        require(soft_opna_open(&second) == OS32_ERR_BUSY, "second OPNA open must return BUSY");
+        soft_opna_release(&second);
+        checked_busy = 1;
+    }
     int edge = __real_v86_sound_io(fm, port, writing, data, out);
     clock_check_level();
     return edge;
@@ -689,6 +777,7 @@ int clock_is_mapped(void) { return mapped; }
 static int dispatch_boot(const char *path, const char *second, int both)
 {
     u32 result = -1;
+    checked_busy = 0;
     path_count = 0;
     primary_disk = path;
     second_disk = second;
@@ -702,7 +791,7 @@ static int checked_boot(const char *path, const char *second, int both)
     require(v86_call_init(), "boot mailbox");
     cr3 = 0x3000;
     int rc = dispatch_boot(path, second, both);
-    require(!v86_call_pinned() && !heap_busy && !allocated && !mapped && !clock_stream_live &&
+    require(!v86_call_pinned() && !heap_busy && !allocated && !pack_fd && !mapped && !clock_stream_live &&
             !v86_sound_stop() && cr3 == 0x3000, "normal boot cleanup");
     return rc;
 }
@@ -729,38 +818,41 @@ static void interrupted_boots(void)
     for (clock_device_failure = 1; clock_device_failure <= 4; ++clock_device_failure) {
         trace_count = clock_irets = clock_demand = clock_traps = clock_ms = 0;
         int expected = clock_device_failure == 2 ? OS32_ERR_BUSY : OS32_ERR_IO;
-        require(clock_boot(44100, 1) == expected, "device error and reopen");
+        require(clock_boot(22050, 1) == expected, "device error and reopen");
     }
     clock_device_failure = 0;
     fail_ram = 1;
     require(kernel_clock_boot() == OS32_ERR_NOSPC, "partial sound page allocation");
     fail_ram = 0;
-    for (fault_location = 1; fault_location <= 2; ++fault_location) {
+    for (fault_location = 2; fault_location <= 3; ++fault_location) {
         if (!__builtin_setjmp(landing)) {
             clock_demand = 1;
             clock_traps = clock_irets = clock_ms = 0;
             dispatch_boot("clock.img", "second.img", 1);
             require(0, "missing exception");
         }
-        require(mapped == (fault_location == 1) && v86_call_pinned() && clock_stream_live &&
+        require(mapped && v86_call_pinned() && (fault_location == 3 ? pack_fd && !clock_stream_live : clock_stream_live) &&
                 allocated && cr3 == 0x4000, "exception ownership");
         v86_call_cleanup();
         v86_call_cleanup();
         require(!v86_call_pinned() && !allocated && !clock_stream_live && !mapped &&
-                !heap_busy && !v86_sound_stop() && cr3 == 0x3000, "exception release once");
+                !heap_busy && !pack_fd && !v86_sound_stop() && cr3 == 0x3000, "exception release once");
     }
     fault_location = 0;
+    pack_stop = 1;
+    require(kernel_clock_boot() == V86_EXIT_HOTKEY && pack_reads == 1, "pack STOP");
+    pack_stop = 0;
     for (stop_location = 1; stop_location <= 2; ++stop_location) {
         compare_trace = 1;
         trace_count = clock_irets = clock_demand = clock_traps = clock_ms = 0;
-        require(clock_boot(44100, 1) == V86_EXIT_HOTKEY, "STOP returns five");
+        require(clock_boot(22050, 1) == V86_EXIT_HOTKEY, "STOP returns five");
     }
     stop_location = 0;
 }
 #else
 #include "v86_sound.h"
 int v86_sound_io(struct boot_fm *fm, u16 port, int writing, u8 data, u32 *out) { __builtin_trap(); }
-void v86_sound_release(struct boot_fm *fm) { __builtin_trap(); }
+void soft_opna_release(struct soft_opna *fm) { __builtin_trap(); }
 #endif
 #ifdef CLOCK_GUEST
 int v86_bios_attach_disk(const char *path)

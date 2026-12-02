@@ -81,10 +81,13 @@ static int device_info(u32 dev, SND2_DevInfo *info)
 }
 static int caps(u32 dev, SND2_Caps *out, u32 bytes)
 {
-    *out = (SND2_Caps){.fmt_count=1, .fmt={{.rate=44100}}};
+    *out = (SND2_Caps){.fmt_count=1, .fmt={{.rate=22050}}};
     return 0;
 }
 int sndl_soft_pcm_acquire(const SND2_Fmt *fmt) { return fail_pcm ? -1 : 0; }
+
+int sndl_frame_claim(u32 handle) { sndl_frame_owner = handle; return 0; }
+u32 sndl_pcm_rate(void) { return 22050; }
 
 enum { G = 1, K = 2 };
 static unsigned char audio[4][2][1024];
@@ -118,13 +121,9 @@ static void render_notes(struct player *p, unsigned parts)
     check(!sndl_chip_open_rhythm(&req, &p->chip, &got, files, &bad) &&
           got.backend == SNDL_SOFT && (got.flags & req.need) == req.need, "sampl1 chip setup");
     FmVoice *v = sndl_frame_voice(p->chip);
-    FmvMemory frame_mem = v->mem;
-    v->mem = (FmvMemory){take, release};
+    check(!sndl_clock_begin(p->chip, &p->hz), "sampl1 clock begin");
     check(!upload_pcm(p, pcm_bank+1024, pcm_bank_end-pcm_bank-1024), "sampl1 PCM upload");
-    v->mem = frame_mem;
     const unsigned char *r = ref_rows;
-    sndl_frame_owner = p->chip;
-    v->stride = 1;
     for (unsigned tick = 0; tick <= 6145; ++tick) {
         /* Isolate the attack at each end of the reference. */
         unsigned frames = tick == 1 || tick == 6145 ? 256 : 1;
@@ -284,9 +283,9 @@ void _start(void)
     /* A data-port write after upload must leave RAM untouched. */
     opna_write(voice.state, 0x108, 0);
     check(!memcmp(payload, voice.ram, sizeof payload), "upload mode still active");
+    check(!fmv_new(&slots[0].fm, (FmvMemory){wave_alloc, wave_release}, 0, 0, 0), "fresh soft voice");
     p.soft = 1;
-    voice.stride = 1;
-    sndl_frame_owner = 1;
+    check(!sndl_clock_begin(p.chip, &p.hz), "soft clock begin");
     memset(voice.ram, 0, sizeof voice.ram);
     check(!upload_pcm(&p, payload, sizeof payload), "soft upload failed");
     check(!memcmp(payload, voice.ram, sizeof payload), "soft ADPCM RAM differs");
@@ -295,12 +294,13 @@ void _start(void)
     check(upload_pcm(&p, payload, sizeof payload) == 1, "upload Esc ignored");
     check(!memcmp(payload, voice.ram, 4096) && !voice.ram[4096], "upload Esc boundary");
     sndl_frame_owner = 0;
-    voice.stride = 0;
-    opna_reset(voice.state);
+    fmv_delete(slots[0].fm);
+    memset(&voice, 0, sizeof voice);
+    check(!opna_init(voice.state, sizeof voice.state, voice.ram, sizeof voice.ram), "port voice");
     compare_ports();
     direct_upload();
     comparator_ends();
-    p.soft = 0;
+    slots[0] = (Chip){0};
     for (unsigned parts = 0; parts <= (G | K); ++parts) render_notes(&p, parts);
     for (unsigned note = 0; note < 2; ++note) {
         check(memcmp(audio[G|K][note], audio[K][note], 1024), "sampl1 mixed G missing");
