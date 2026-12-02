@@ -6,8 +6,6 @@ struct kapi_arg_source;
  * need not have opened low mappings yet. End precedes normal-stack cleanup. */
 int legacy_init(void);
 int legacy_active(void);
-void legacy_mouse_move(i16 dx, i16 dy);
-void legacy_mouse_buttons(u8 mask);
 int legacy_pinned(void);
 int legacy_session_open(void);
 int legacy_closing(void);

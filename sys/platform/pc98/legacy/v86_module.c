@@ -154,21 +154,6 @@ int v86_kbd_pending(void)
     return 0;
 }
 
-void v86_mouse_move(i16 dx, i16 dy)
-{
-    if (body_callable()) candidate.v86_mouse_move(dx, dy);
-}
-
-void v86_mouse_buttons(u8 mask)
-{
-    if (body_callable()) candidate.v86_mouse_buttons(mask);
-}
-
-void v86_mouse_tick(void)
-{
-    if (body_callable()) candidate.v86_mouse_tick();
-}
-
 int v86_module_session_acquire(void)
 {
     struct module_record *r = module_record_get(v86_handle);

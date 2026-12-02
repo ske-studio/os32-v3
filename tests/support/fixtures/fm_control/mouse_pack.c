@@ -5,7 +5,6 @@
 
 extern u32 pack[];
 extern u8 pack_end[], arena[];
-extern const u32 mouse_offsets[];
 static unsigned position;
 static V86ModuleApi good;
 static unsigned bad_slot;
@@ -44,7 +43,7 @@ u32 v86_last_gp_ip(void) { return 0; }
 static int bad_init(V86ModuleApi *out)
 {
     if (short_table) {
-        kmemcpy(out, &good, 23 * sizeof(u32));
+        kmemcpy(out, &good, 22 * sizeof(u32));
     } else {
         *out = good;
         u32 invalid = 1;
@@ -55,33 +54,17 @@ static int bad_init(V86ModuleApi *out)
 
 void _start(void)
 {
-    v86_mouse_move(1, 2);
-    v86_mouse_buttons(3);
-    v86_mouse_tick();
-    check(sizeof(candidate) == 26 * sizeof(u32), "mouse API length");
-    check(pack[MI_OPS_VERSION] == 3 && pack[MI_EXPORT_COUNT] == 1, "outer V86 ops");
-    pack[MI_OPS_VERSION] = 2;
-    check(v86_module_load() == MODULE_ABI_MISMATCH, "reject V86 version 2");
-    v86_handle = (struct module_handle){0};
+    check(sizeof(candidate) == 23 * sizeof(u32), "mouse API length");
+    check(pack[MI_OPS_VERSION] == 4 && pack[MI_EXPORT_COUNT] == 1, "outer V86 ops");
     pack[MI_OPS_VERSION] = 3;
+    check(v86_module_load() == MODULE_ABI_MISMATCH, "reject V86 version 3");
+    v86_handle = (struct module_handle){0};
+    pack[MI_OPS_VERSION] = 4;
     check(v86_module_load() == 0, "load real V86 pack");
     struct module_record *r = module_record_get(v86_handle);
     check(r && r->exports[1] == r->init, "packed initialize");
-    v86_mouse_move(5, 7);
-    v86_mouse_buttons(1);
-    check(v86_io_in(MOUSE_DATA, 1) == 0x75, "packed mouse input");
-    v86_io_out(MOUSE_CTRL, 1, 0);
-    v86_pic_set_imr(0, 0);
-    v86_pic_set_imr(1, 0);
-    v86_mouse_tick();
-    u32 vector;
-    check(v86_pic_candidate(&vector) == 13, "packed mouse clock");
     good = candidate;
-    u32 entries[26];
-    kmemcpy(entries, &candidate, sizeof(entries));
-    for (unsigned i = 0; i < 3; i++)
-        check(entries[23 + i] == r->base + mouse_offsets[i], "mouse API order");
-    for (bad_slot = 0; bad_slot < 26; bad_slot++) {
+    for (bad_slot = 0; bad_slot < 23; bad_slot++) {
         check(v86_start(r, (u32)bad_init, 0) == MODULE_INIT_FAILED, "reject invalid API slot");
     }
     candidate = good;

@@ -36,10 +36,7 @@ static i16 add16(i16 a, i16 b)
 }
 void mouse_ext_move(i16 x, i16 y, int marked)
 {
-    if (legacy_active()) {
-        if (!marked) legacy_mouse_move(x, y);
-        return;
-    }
+    if (legacy_active()) return;
     if (pointer_seamless() == !!marked && !marked) pointer_move(x, y);
     in2_x = add32(in2_x, x); in2_y = add32(in2_y, y);
     if (pointer_seamless() != !!marked) return;

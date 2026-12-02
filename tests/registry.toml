@@ -3997,32 +3997,23 @@ mutations = [
 
 [[check]]
 id = "v86_mouse_ports"
-spec = { path = "docs/design/kernel/v86/README.md", section = "仮想バスマウスのポートと部品 ABI" }
+spec = { path = "docs/design/kernel/v86/README.md", section = "バスマウスのポートと部品 ABI" }
 subsystem = "input"
 level = "L2"
-sources = ["sys/platform/pc98/legacy/v86_mouse.c", "sys/platform/pc98/legacy/v86_mouse.h", "sys/platform/pc98/legacy/v86_io.c", "tests/support/fm_control.py", "tests/support/fixtures/fm_control/mouse_ports.c", "tests/support/fixtures/fm_control/check.h", "tools/ops/kernel_includes.py"]
+sources = ["sys/arch/x86/kernel/tss.c", "sys/platform/pc98/legacy/v86_io.c", "tests/support/fm_control.py", "tests/support/fixtures/fm_control/mouse_ports.c", "tests/support/fixtures/fm_control/check.h", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "実際のポート振分けで幅、方向、HC=0 の回り込み、HC 立ち上がりの飽和とボタンを照合"
+expect = "TSS の対象 5 ポート・隣接ポートと回収後の許可を照合"
 limits = "入力は直接供給。実機操作は別段"
 gates = ["push", "main"]
 mutations = [
- { id = "width_in", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_io.c", old = "size == 1 && v86_mouse_is_port(port)) {\n        v =", new = "v86_mouse_is_port(port)) {\n        v =", fail = "mouse word read" },
- { id = "width_out", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_io.c", old = "size == 1 && v86_mouse_is_port(port)) {\n        v86_mouse_out", new = "v86_mouse_is_port(port)) {\n        v86_mouse_out", fail = "mouse word write" },
- { id = "mouse_disable", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_mouse.c", old = "if (mouse.control & IRQ_DISABLE) return;", new = "if (0) return;", fail = "mouse clock disabled" },
- { id = "hc_level", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_mouse.c", old = "(next & HC) && !(mouse.control & HC)", new = "next & HC", fail = "mouse counts" },
- { id = "axis", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_mouse.c", old = "axis = !!", new = "axis = !", fail = "mouse counts" },
- { id = "nibble", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_mouse.c", old = "if (mouse.control & HIGH_NIBBLE)", new = "if (!(mouse.control & HIGH_NIBBLE))", fail = "mouse counts" },
- { id = "polarity", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_mouse.c", old = "if (mouse.buttons & MOUSE_BTN_LEFT)", new = "if (!(mouse.buttons & MOUSE_BTN_LEFT))", fail = "mouse buttons" },
- { id = "live_clipped", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_mouse.c", old = ": mouse.live[axis]", new = ": latch_count((i16)mouse.live[axis])", fail = "mouse counts" },
- { id = "min", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_mouse.c", old = "return -128", new = "return -127", fail = "mouse counts" },
- { id = "max", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_mouse.c", old = "return 127", new = "return 126", fail = "mouse counts" },
- { id = "mode_any", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_mouse.c", old = "if (value & 0x80) {", new = "if (value == MOUSE_8255_MODE_INPUT) {", fail = "any mode set" }]
+ { id = "interval", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_io.c", old = "{ MOUSE_INTERVAL, MOUSE_INTERVAL, 1 },", new = "/* missing */", fail = "guest mouse port" },
+]
 
 [[check]]
 id = "v86_mouse_pack"
-spec = { path = "docs/design/kernel/v86/README.md", section = "仮想バスマウスのポートと部品 ABI" }
+spec = { path = "docs/design/kernel/v86/README.md", section = "バスマウスのポートと部品 ABI" }
 subsystem = "input"
 level = "L2"
 sources = ["sys/platform/pc98/legacy/v86_body.c", "sys/platform/pc98/legacy/v86_module.h", "sys/platform/pc98/legacy/v86_module.c", "build/v86-module.mk", "tools/module_schema.py", "tools/mkmod.py", "sys/kern/module/module_image.c", "sys/kern/module/module_runtime.c", "tests/support/fixtures/fm_control/mouse_pack.c", "tests/support/fixtures/fm_control/check.h", "tools/ops/kernel_includes.py"]
@@ -4038,29 +4029,21 @@ mutations = [
 
 [[check]]
 id = "v86_mouse_wiring"
-spec = { path = "docs/design/kernel/v86/README.md", section = "HAL のマウス入力と IRQ13" }
+spec = { path = "docs/design/kernel/v86/README.md", section = "バスマウスの所有と IRQ13" }
 subsystem = "input"
 level = "L2"
-sources = ["sys/dev/char/np2sysp.c", "sys/dev/input/mouse_seamless.c", "sys/hal/input/mouse_ext.c", "sys/hal/input/in2_state.c", "sys/hal/input/pointer_state.c", "sys/platform/pc98/input/mouse.c", "sys/platform/pc98/input/mouse_hal.c", "sys/platform/pc98/legacy/guest.c", "sys/platform/pc98/legacy/v86_mouse.c", "sys/platform/pc98/legacy/v86_pic.c", "sys/platform/pc98/legacy/v86.c", "tests/support/fixtures/fm_control/mouse_wiring.c", "tests/support/fixtures/fm_control/mouse_np2.c", "tests/support/fixtures/fm_control/check.h", "tests/support/fm_control.py", "tests/support/fixtures/fm_probe/io.h", "tools/ops/kernel_includes.py"]
+sources = ["sys/arch/x86/kernel/isr_stub.asm", "tests/sound/irq12_delivery.py", "tests/support/fixtures/irq12_delivery/foreground.c", "sys/platform/pc98/legacy/v86_mem.c", "sys/dev/char/np2sysp.c", "sys/dev/input/mouse_seamless.c", "sys/hal/input/mouse_ext.c", "sys/hal/input/in2_state.c", "sys/hal/input/pointer_state.c", "sys/platform/pc98/input/mouse.c", "sys/platform/pc98/input/mouse_hal.c", "sys/platform/pc98/legacy/guest.c", "sys/platform/pc98/input/mouse_bus.c", "sys/platform/pc98/legacy/v86_pic.c", "sys/platform/pc98/legacy/v86.c", "tests/support/fixtures/fm_control/mouse_wiring.c", "tests/support/fixtures/fm_control/mouse_np2.c", "tests/support/fixtures/fm_control/check.h", "tests/support/fm_control.py", "tests/support/fixtures/fm_probe/io.h", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "HAL の移動・集約ボタン、協調区間の採取と IRQ13 の保留・配送、NP2 の受信境界と割込み順を照合"
+expect = "実 IRQ13 の経路、OS32 の採取停止と両モードの装置復元を照合"
 limits = "機器・割込み到着はモデル、NP21/W の操作受入は別段"
 gates = ["push", "main"]
 mutations = [
- { id = "initial_buttons", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "v86_mouse_buttons(mouse_guest_begin());", new = "(void)mouse_guest_begin();", fail = "entry buttons" },
- { id = "baseline", config = "pc98", when = "after_build", replace = "sys/platform/pc98/input/mouse.c", old = "pointer_absolute_reset();", new = "(void)0;", fail = "seamless return" },
- { id = "entry_motion", config = "pc98", when = "after_build", replace = "sys/platform/pc98/input/mouse_hal.c", old = "if (!motion) dx = dy = 0;", new = "(void)motion;", fail = "entry motion" },
- { id = "guest_absolute", config = "pc98", when = "after_build", replace = "sys/platform/pc98/input/mouse.c", old = "mouse_mode_current == MOUSE_MODE_SEAMLESS && !legacy_active()", new = "mouse_mode_current == MOUSE_MODE_SEAMLESS", fail = "guest keeps host position" },
- { id = "source", config = "pc98", when = "after_build", replace = "sys/hal/input/mouse_ext.c", old = "if (!marked) legacy_mouse_move", new = "if (marked) legacy_mouse_move", fail = "selected source and aggregate" },
- { id = "host_move", config = "pc98", when = "after_build", replace = "sys/hal/input/mouse_ext.c", old = "if (legacy_active()) {", new = "if (legacy_active()) { if (!marked) pointer_move(x, y);", fail = "relative position" },
- { id = "delivery_tick", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "if (!(frame[flags] & EFLAGS_IF)) return 0;", new = "v86_mouse_tick(); if (!(frame[flags] & EFLAGS_IF)) return 0;", fail = "same jiffy" },
- { id = "host_jiffy", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "irq == 0 && v86_session.mouse_started", new = "irq == 0 && v86_active && v86_session.mouse_started", fail = "non-VM clock" },
- { id = "poll_order", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "mouse_guest_poll();\n        v86_mouse_tick();", new = "v86_mouse_tick();\n        mouse_guest_poll();", fail = "sample before IRQ" },
- { id = "mask_edge", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_pic.c", old = "p->irr |= bit;", new = "if (!(p->imr & bit)) p->irr |= bit;", fail = "pending mouse" },
- { id = "guest_if", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "if (!(frame[flags] & EFLAGS_IF)) return 0;", new = "if (0) return 0;", fail = "virtual IF" },
- { id = "isr", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_pic.c", old = "!(p->isr & (2u * bit - 1))", new = "1", fail = "mouse ISR" },
+ { id = "irq_forward", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "if (!v86_session.mouse_started) return;", new = "return;", fail = "physical IRQ forwarded" },
+ { id = "mouse_fault_restore", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_mem.c", old = "        mouse_guest_end();", new = "        if (!kctx_exc_depth) mouse_guest_end();", fail = "restore mouse on fault" },
+ { id = "guest_latch", config = "pc98", when = "after_build", replace = "sys/platform/pc98/input/mouse_bus.c", old = "if (v86_session.mouse_started) return;", new = "/* fall through to latch */", fail = "guest counters untouched" },
+ { id = "restore_bus", config = "pc98", when = "after_build", replace = "sys/platform/pc98/input/mouse.c", old = "        bus_mouse_configure(0);", new = "        /* skipped */", fail = "host 8255 restored" },
  { id = "np2_interrupt", config = "pc98", when = "after_build", replace = "sys/dev/char/np2sysp.c", old = "int len = np2_recv_str(buf, maxlen < capacity ? maxlen : capacity);", new = "irq_restore(flags); int len = np2_recv_str(buf, maxlen < capacity ? maxlen : capacity);", fail = "NP2 response atomicity" },
  { id = "np2_limit", config = "pc98", when = "after_build", replace = "sys/dev/char/np2sysp.c", old = "maxlen < capacity ? maxlen : capacity", new = "maxlen", fail = "NP2 response bound" },
 ]

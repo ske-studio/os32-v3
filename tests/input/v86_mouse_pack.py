@@ -15,19 +15,17 @@ def verify(config):
     directory = Path("build/out/v86")
     elf_data = (directory / "v86.elf").read_bytes()
     metadata = json.loads((directory / "v86_imports.json").read_text())
-    elf = mkmod.Elf(elf_data)
-    offsets = [elf.symbol("v86_mouse_" + name)["value"] for name in ("move", "buttons", "tick")]
     policy = mkmod.POLICIES[8]
     if policy["ops_slots"] != 1:
         raise Failure("outer V86 ops")
-    policy["ops_slots"] = 26
+    policy["ops_slots"] = 23
     try:
         mkmod.build(elf_data, metadata, Path("build/out/vmkernel.lz4").read_bytes(), 0, 0, module_id=8)
     except ValueError as exc:
         if str(exc) != "invalid module ops size":
             raise
     else:
-        raise Failure("accepted outer V86 ops with 26 slots")
+        raise Failure("accepted outer V86 ops with 23 slots")
     finally:
         policy["ops_slots"] = 1
 
@@ -38,8 +36,7 @@ def verify(config):
                 for row in metadata["imports"]]
         source.write_text('\n'.join([
             '.data', '.balign 4', '.global pack,pack_end', 'pack:',
-            '.incbin "build/out/v86.mod"', 'pack_end:', '.balign 4', '.global mouse_offsets',
-            'mouse_offsets:', '.long ' + ','.join(map(str, offsets)),
+            '.incbin "build/out/v86.mod"', 'pack_end:',
             '.section .arena,"awx",@nobits', '.balign 4096', '.global arena', 'arena: .skip 81920',
             '.text', 'unused_import: ud2', *weak, '.section .note.GNU-stack,"",@progbits', ''
         ]))

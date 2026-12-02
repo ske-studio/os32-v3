@@ -9,8 +9,6 @@ struct boot_fm *v86_sound_current(void) { return 0; }
 int v86_sound_io(struct boot_fm *fm, u16 port, int writing, u8 data, u32 *out) { __builtin_trap(); }
 struct v86_session_state v86_session;
 int legacy_active(void) { return v86_session.active || v86_session.soft_input; }
-void mouse_guest_poll(void) {}
-void v86_mouse_tick(void) {}
 volatile u32 tick_count;
 void v86_reflect_irq(u32 *frame, u32 irq);
 

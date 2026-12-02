@@ -94,6 +94,9 @@ struct io_range {
 };
 
 static const struct io_range v86_io_allow[] = {
+    { MOUSE_DATA, MOUSE_MODE, 2 },
+    { MOUSE_INTERVAL, MOUSE_INTERVAL, 1 },
+
     /* FM 音源 OPN (PC-9801-26K/86)。実測で I/O の 7〜8 割がここ。
      * 大半は書き込み前の BUSY ポーリングで、トラップしたら成立しない。 */
     { 0x0188, 0x018F, 1 },
@@ -312,7 +315,6 @@ void v86_io_apply_policy(void)
     v86_iolog_w = 0;
     v86_pic_reset();
     v86_kbd_reset();
-    v86_mouse_reset();
     /* `v86 -g` の採取は画面も音源も**触らずに**始める — 記録したいのは
      * 「今のモードから ROM が何を出すか」で、ここで 200 ライン等へ変えると
      * ROM が見る出発点が変わる。戻しも専用 (v86_io_reset_policy)。 */
@@ -385,8 +387,6 @@ u32 v86_io_in(u16 port, int size)
         /* `v86 -g`: 実機から幅どおりに読んで数えた */
     } else if (io_is_observed(port)) {
         v = inp(port);                  /* 観測: 実ポートを読んで中継 */
-    } else if (size == 1 && v86_mouse_is_port(port)) {
-        v = v86_mouse_in(port);
     } else if (v86_pic_is_port(port)) {
         v = v86_pic_in(port);
     } else if (v86_kbd_is_port(port)) {
@@ -410,8 +410,6 @@ void v86_io_out(u16 port, int size, u32 value)
         /* `v86 -g`: 記録してから実機へ幅どおりに書いた */
     } else if (io_is_observed(port)) {
         outp(port, value);              /* 観測: ログを取ってから実ポートへ */
-    } else if (size == 1 && v86_mouse_is_port(port)) {
-        v86_mouse_out(port, (u8)value);
     } else if (v86_pic_is_port(port)) {
         v86_pic_out(port, value);
     } else if (v86_kbd_is_port(port)) {
