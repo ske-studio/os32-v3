@@ -45,7 +45,7 @@ jobs:
       - uses: ./.github/actions/build-setup
         if: inputs.bundle != 'host'
       - name: Cache KAPI layout check dependencies
-        if: inputs.bundle == 'x86' || startsWith(inputs.bundle, 'ppc-')
+        if: startsWith(inputs.bundle, 'x86-') || startsWith(inputs.bundle, 'ppc-')
         uses: ./.github/actions/cache
         continue-on-error: true
         with:

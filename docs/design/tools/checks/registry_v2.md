@@ -24,7 +24,7 @@
 
 ### PowerPC の構成別重み（ppc_seconds）
 
-PowerPC の構成には任意の `ppc_seconds` 表を付ける。未計測の構成は値を省き、計測まで暫定の 900 秒で割り当てる。900 秒を超える登録は lint が拒む。実測が上限を超えた検査は G13 に従って中を分割する。
+x86 の構成には任意の `x86_seconds` 表を付け、以下と同じ測定方法・上限を使う。PowerPC の構成には任意の `ppc_seconds` 表を付ける。未計測の構成は値を省き、計測まで暫定の 900 秒で割り当てる。900 秒を超える登録は lint が拒む。実測が上限を超えた検査は G13 に従って中を分割する。
 
 1. hosted の `restructure-build` で conclusion が `success` の run を選ぶ。[workflow の collect ジョブ](../../../../.github/workflows/restructure-build.yml) は `if: always()` で失敗時も成果物を保存する。成功した attempt N の成果物 `summary-<N>` の `summary.json` だけを使い、`identity.attempt` が N に一致し、`identity.mutate` が true、`rc` が 0 で、対象行の全必須変異が RED であることを確認する。
 2. 対象の `(id, config)` に一致する `rows[]` の `status` が `PASS` であることを確認する。その行の `seconds` と同じ行の `mutations` にある全変異の `seconds` を合計し、最後に切り上げた正の整数を `tests/registry.toml` の該当検査の `ppc_seconds.<構成>` に書く。run 45992489854 の attempt 1 では、`ppc_boot_clock/core` の正常 6.37 秒と変異 5.91、6.24、5.81 秒の合計は約 24.3 秒で、登録値は 25 秒になる。

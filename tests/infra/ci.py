@@ -16,7 +16,7 @@ import time
 
 from tests.support.tracked import paths
 from tests.support.registry import config_component, load
-from tests.support.impact import comparison
+from tests.support.impact import comparison, weekly_configurations
 from tools.ownership import Inventory, OwnershipError
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -183,35 +183,50 @@ def ppc_bundles(rows):
             seconds = row.get("ppc_seconds", {}).get(config)
             groups[group].append((seconds, (row["id"], config)))
 
+    return pack_groups(groups, "ppc", PPC_PACK_SECONDS)
+
+
+def x86_bundles(rows):
+    groups = defaultdict(list)
+    for row in rows:
+        for config in row["arch"].get("x86", []):
+            group = "weekly" if config in row.get("weekly_only", ()) else "checks"
+            seconds = row.get("x86_seconds", {}).get(config)
+            groups[group].append((seconds, (row["id"], config)))
+    return pack_groups(groups, "x86", 300)
+
+
+def pack_groups(groups, cpu, target):
     bundles = {}
     for group, entries in groups.items():
         packed = []
         singles = []
         for seconds, key in entries:
-            if seconds is None or seconds > PPC_PACK_SECONDS:
+            if seconds is None or seconds > target:
                 singles.append(key)
             else:
                 packed.append((seconds, key))
         total = sum(seconds for seconds, _ in packed)
-        loads = [0] * ((total + PPC_PACK_SECONDS - 1) // PPC_PACK_SECONDS)
+        loads = [0] * ((total + target - 1) // target)
         for seconds, key in sorted(packed, key=lambda item: (-item[0], item[1])):
             index = min(range(len(loads)), key=loads.__getitem__)
-            if loads[index] + seconds > PPC_PACK_SECONDS:
+            if loads[index] + seconds > target:
                 index = len(loads)
                 loads.append(0)
             loads[index] += seconds
-            bundles[key] = f"ppc-{group}-{index + 1}"
+            bundles[key] = f"{cpu}-{group}-{index + 1}"
         for number, key in enumerate(sorted(singles), len(loads) + 1):
-            bundles[key] = f"ppc-{group}-{number}"
+            bundles[key] = f"{cpu}-{group}-{number}"
     return bundles
 
 
 def selection(rows, args):
     bundles = ppc_bundles(rows)
+    bundles.update(x86_bundles(rows))
     for row in rows:
         for cpu, configs in row["arch"].items():
             for config in configs:
-                bundle = bundles[row["id"], config] if cpu == "ppc" else cpu
+                bundle = bundles[row["id"], config] if cpu != "host" else cpu
                 if ((not args.check or args.check == row["id"])
                         and (not args.config or args.config == config)
                         and (not args.bundle or args.bundle in (cpu, bundle))):
@@ -575,15 +590,17 @@ def main():
         keys = {tuple(key) for key in selected["entries"]}
         expected["entries"] = [entry for entry in expected["entries"] if (entry["id"], entry["config"]) in keys]
         plan = [entry for entry in plan if (entry[0]["id"], entry[2]) in keys]
-        if args.command == "collect":
-            for key, reason in (selected["skipped"] | selected["omitted_products"]).items():
-                print(f"Skipped {key}: {reason}")
-            jobs = json.loads(os.environ["OS32_JOB_RESULTS"]) if "OS32_JOB_RESULTS" in os.environ else None
-            if jobs is not None:
-                plan_errors.extend(job_errors(jobs, selected, expected["entries"]))
     if args.gate != "weekly" and not args.check:
-        # Weekly-only configurations get no bundle, job or row on push and main candidates.
-        plan = [entry for entry in plan if entry[2] not in entry[0].get("weekly_only", ())]
+        weekly = weekly_configurations(rows)
+        plan = [entry for entry in plan if (entry[0]["id"], entry[2]) not in weekly]
+        expected["entries"] = [entry for entry in expected["entries"]
+                               if (entry["id"], entry["config"]) not in weekly]
+    if args.base and args.command == "collect":
+        for key, reason in (selected["skipped"] | selected["omitted_products"]).items():
+            print(f"Skipped {key}: {reason}")
+        jobs = json.loads(os.environ["OS32_JOB_RESULTS"]) if "OS32_JOB_RESULTS" in os.environ else None
+        if jobs is not None:
+            plan_errors.extend(job_errors(jobs, selected, expected["entries"]))
     keys = {(row["id"], config) for row, _, config in plan}
     filtered = dict(expected, entries=[
         entry for entry in expected["entries"] if (entry["id"], entry["config"]) in keys])

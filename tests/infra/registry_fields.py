@@ -15,6 +15,7 @@ def verify_configs(root, row):
         candidate = dict(row, arch={"host": [config]}, mutations=[
             dict(mutation, config=config) for mutation in row["mutations"]])
         candidate.pop("ppc_seconds", None)
+        candidate.pop("x86_seconds", None)
         try:
             validate([candidate], root)
         except ValueError as exc:

@@ -8,6 +8,10 @@ PPC = ("core", "link", "sh", "link-sh", "powermac", "neg1")
 GATE_CHECKS = {"collection_contract", "landing_evidence", "registry_fields", "test_registration"}
 
 
+def weekly_configurations(rows):
+    return {(row["id"], config) for row in rows for config in row.get("weekly_only", ())}
+
+
 def media_inputs(inventory):
     import yaml
     from tools.deploy_manifests import CORE_MANIFEST_RELPATHS

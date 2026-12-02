@@ -183,6 +183,13 @@ def verify_placement():
     check([bundle for _, bundle, _ in selection(rows, selector)] == ["ppc-build-4"],
           "filtered PPC placement")
 
+    selector.check = None
+    x86 = dict(id="sample", arch={"x86": ["a", "b", "c", "d", "e", "f"]},
+               weekly_only=["f"], x86_seconds={"a": 200, "b": 130, "c": 100, "d": 301, "f": 1})
+    check([name for _, name, _ in selection([x86], selector)] ==
+          ["x86-checks-1", "x86-checks-2", "x86-checks-2", "x86-checks-3",
+           "x86-checks-4", "x86-weekly-1"], "x86 weight order and isolation")
+
 
 def verify_plan_files(rows, root):
     def invoke(command, output, *options):

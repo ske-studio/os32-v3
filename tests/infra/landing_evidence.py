@@ -18,8 +18,8 @@ from tools.ci import land_gate as gate
 
 def selection_artifact(run):
     previous = "b" * 40
-    rows = '[[check]]\nid = "example"\ngates = ["main"]\nmutations = []'
-    expected = dict(pc98="none", powerpc=["core"], entries=[["example", "core"]],
+    rows = '[[check]]\nid = "example"\ngates = ["main"]\nweekly_only = ["weekly"]\nmutations = []'
+    expected = dict(pc98="none", powerpc=["core"], entries=[["example", "core"], ["example", "weekly"]],
                     skipped={"other/local": "outside changed ownership and registered inputs"})
     plan = dict(base=previous, selection=expected.copy(), entries=[dict(id="example", config="core")],
                 identity=dict(sha=run["head_sha"], kapi_base=previous, run="19", attempt="2",
@@ -62,6 +62,10 @@ def selection_artifact(run):
             pass
         else:
             raise Failure("missing second PPC bundle accepted")
+    with patch.dict(plan["entries"][0], bundle="x86-checks-1"), \
+         patch.dict(plan["entries"][1], bundle="x86-checks-2"):
+        if read_plan() != ({"powermac"}, "none"):
+            raise Failure("split x86 plan rejected")
     for field, changed in (("base", run["head_sha"]), ("entries", []),
                            ("selection", dict(expected, skipped={})),
                            ("identity", dict(plan["identity"], attempt="1"))):

@@ -17,6 +17,7 @@ mutations = [{ id = "ppc_core_missing_iso", config = "core", when = "after_build
 
 [[check]]
 id = "x86_media_build"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/design/tools/checks/tests_v2.md", section = "配布物と再生成の合否" }
 subsystem = "infra"
 level = "L1"
@@ -48,6 +49,7 @@ mutations = [{ id = "common_missing_object", config = "powermac", remove = "buil
 
 [[check]]
 id = "build_identity"
+x86_seconds = { pc98 = 177 }
 ppc_seconds = { core = 9, link = 10, sh = 65, link-sh = 63, powermac = 68, neg1 = 9 }
 spec = { path = "docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md", section = "製品の再生成" }
 subsystem = "infra"
@@ -75,7 +77,7 @@ expect = "登録が通り、必須の欄を欠く登録を lint が拒否する"
 limits = "製品の実行結果は調べない"
 gates = ["push", "main"]
 mutations = [{ id = "allow_unsafe_config", config = "local", replace = "tests/support/registry.py", old = "and all(map(config_component, values))", new = "and True", fail = "unsafe configuration accepted", when = "after_build" },
-             { id = "allow_oversized_weight", config = "local", when = "after_build", replace = "tests/support/registry.py", old = "0 < n <= PPC_BUNDLE_SECONDS", new = "0 < n", fail = "invalid PPC weight accepted" },
+             { id = "allow_oversized_weight", config = "local", when = "after_build", replace = "tests/support/registry.py", old = "0 < n <= BUNDLE_SECONDS", new = "0 < n", fail = "invalid PPC weight accepted" },
              { id = "lint_accepts_missing", config = "local", replace = "tests/support/registry.py", old = "missing = FIELDS", new = "row.setdefault('needs', [])\n        missing = FIELDS", fail = "missing field not rejected: needs", when = "after_build" }]
 
 [[check]]
@@ -128,6 +130,7 @@ expect = "変更ファイルが入る宣言済みの像と仕様文書を読む�
 limits = "ローカルの実行器・集計器まで"
 gates = ["push", "main"]
 mutations = [{ id = "weekly_only_on_candidate", config = "local", replace = "tests/infra/ci.py", old = "elif config in row.get(\"weekly_only\", ()):", new = "elif False:", fail = "weekly-only ran on a candidate", when = "after_build" }, { id = "weekly_gate_skips", config = "local", replace = "tests/infra/ci.py", old = "if gate == \"weekly\":\n        gate = \"main\"", new = "if gate == \"never\":\n        gate = \"main\"", fail = "weekly gate skipped a weekly-only configuration", when = "after_build" }, { id = "allow_linked_root", config = "local", replace = "tests/infra/ci.py", old = "if destination.is_symlink():", new = "if destination.is_symlink() and destination.parent != output:", fail = "accepted linked component evidence", when = "after_build" },
+             { id = "x86_pack_target", config = "local", replace = "tests/infra/ci.py", old = 'return pack_groups(groups, "x86", 300)', new = 'return pack_groups(groups, "x86", 720)', fail = "x86 weight order and isolation", when = "after_build" },
              { id = "light_first", config = "local", replace = "tests/infra/ci.py", old = "-item[0], item[1]", new = "item[0], item[1]", fail = "PPC weight order", when = "after_build" },
              { id = "share_unmeasured", config = "local", replace = "tests/infra/ci.py", old = "seconds = row.get(\"ppc_seconds\", {}).get(config)", new = "seconds = row.get(\"ppc_seconds\", {}).get(config, 1)", fail = "unmeasured PPC isolation", when = "after_build" },
              { id = "repack_filtered", config = "local", replace = "tests/infra/ci.py", old = "bundles = ppc_bundles(rows)", new = "rows = [r for r in rows if not args.check or r[\"id\"] == args.check]\n    bundles = ppc_bundles(rows)", fail = "filtered PPC placement", when = "after_build" },
@@ -182,6 +185,7 @@ mutations = [{ id = "owner_conflict", config = "local", when = "after_build", re
 
 [[check]]
 id = "build_sources"
+x86_seconds = { pc98 = 5 }
 ppc_seconds = { core = 10, link = 5, sh = 7, link-sh = 7, powermac = 7, neg1 = 5 }
 spec = { path = "docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md", section = "製品のコンパイル集合" }
 subsystem = "infra"
@@ -199,6 +203,7 @@ mutations = [{ id = "missing_translation", config = "core", when = "after_build"
 
 [[check]]
 id = "include_layers"
+x86_seconds = { pc98 = 90 }
 ppc_seconds = { core = 14, powermac = 54 }
 spec = { path = "docs/design/tools/check_layers.md", section = "9. 構成ごとの include 直辺" }
 subsystem = "infra"
@@ -222,6 +227,7 @@ mutations = [{ id = "sqlite_vfs_wrong_cpu", config = "powermac", when = "after_b
 
 [[check]]
 id = "link_layers"
+x86_seconds = { pc98 = 146 }
 ppc_seconds = { core = 68, powermac = 889 }
 spec = { path = "docs/design/tools/check_layers.md", section = "10. 最終リンクの採用とシンボル解決" }
 subsystem = "infra"
@@ -264,6 +270,7 @@ mutations = [{ id = "fep_wrong_metadata", config = "powermac", when = "after_bui
 
 [[check]]
 id = "hal_contracts"
+x86_seconds = { pc98 = 4 }
 ppc_seconds = { sh = 3, link-sh = 3, powermac = 3 }
 spec = { path = "docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md", section = "製品の HAL 登録" }
 subsystem = "infra"
@@ -291,7 +298,7 @@ expect = "各本体と登録が一対一で仕様の節が存在する"
 limits = "候補の追跡パス"
 gates = ["push", "main"]
 mutations = [
-    { id = "unregistered_test", config = "local", when = "after_build", replace = "tests/registry.toml", old = "[[check]]\nid = \"ppc_media_build\"\nppc_seconds = { core = 1, link = 1, sh = 82, link-sh = 1, powermac = 8, neg1 = 1 }\nspec = { path = \"docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md\", section = \"製品媒体と互換名\" }\nsubsystem = \"infra\"\nlevel = \"L1\"\nsources = [\"make:all\", \"make:private-iso\", \"tests/support/media.py\", \"sys/conf/images/ppc-flags.mk\", \"build/targets/ppc-powermac.mk\", \"build/ppc-install-boot.mk\", \"tools/ppc/boot_media.py\", \"tools/ppc/root_lz4_inventory.py\", \"tools/ppc/root_lz4_layout.py\"]\nenvironment = \"linux-ppc-cross\"\narch = { ppc = [\"core\", \"link\", \"sh\", \"link-sh\", \"powermac\", \"neg1\"] }\nneeds = []\nexpect = \"ビルド成功、PPCKERN.ELF と boot.iso が非空、構成名・出力先・旧旗の拒否理由・実像の帯と root を照合\"\nlimits = \"起動到達と再生成時の一致は別の検査\"\ngates = [\"push\", \"main\"]\nmutations = [{ id = \"ppc_core_missing_iso\", config = \"core\", when = \"after_build\", remove = \"build/out/ppc-kboot/boot.iso\", fail = \"missing boot.iso\" },\n    { id = \"legacy_shell_negative\", config = \"powermac\", when = \"after_build\", replace = \"sys/conf/images/ppc-flags.mk\", old = \"$(error KBOOT_SHELL does not support NEGATIVE)\", new = \"# removed legacy guard\", fail = \"legacy shell accepted NEGATIVE\" }]", new = "# Removed the media check registration", fail = "unregistered body tests/infra/ppc_media_build.py" },
+    { id = "unregistered_test", config = "local", when = "after_build", replace = "tests/registry.toml", old = "[[check]]\nid = \"ppc_media_build\"\nppc_seconds = { core = 1, link = 1, sh = 82, link-sh = 1, powermac = 8, neg1 = 1 }\nspec = { path = \"docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md\", section = \"製品媒体と互換名\" }\nsubsystem = \"infra\"\nlevel = \"L1\"\nsources = [\"make:all\", \"make:private-iso\", \"tests/support/media.py\", \"sys/conf/images/ppc-flags.mk\", \"build/targets/ppc-powermac.mk\", \"build/ppc-install-boot.mk\", \"tools/ppc/boot_media.py\", \"tools/ppc/root_lz4_inventory.py\", \"tools/ppc/root_lz4_layout.py\"]\nenvironment = \"linux-ppc-cross\"\narch = { ppc = [\"core\", \"link\", \"sh\", \"link-sh\", \"powermac\", \"neg1\"] }\nweekly_only = [\"core\", \"link\", \"sh\", \"link-sh\", \"powermac\", \"neg1\"]\nneeds = []\nexpect = \"ビルド成功、PPCKERN.ELF と boot.iso が非空、構成名・出力先・旧旗の拒否理由・実像の帯と root を照合\"\nlimits = \"起動到達と再生成時の一致は別の検査\"\ngates = [\"push\", \"main\"]\nmutations = [{ id = \"ppc_core_missing_iso\", config = \"core\", when = \"after_build\", remove = \"build/out/ppc-kboot/boot.iso\", fail = \"missing boot.iso\" },\n    { id = \"legacy_shell_negative\", config = \"powermac\", when = \"after_build\", replace = \"sys/conf/images/ppc-flags.mk\", old = \"$(error KBOOT_SHELL does not support NEGATIVE)\", new = \"# removed legacy guard\", fail = \"legacy shell accepted NEGATIVE\" }]", new = "# Removed the media check registration", fail = "unregistered body tests/infra/ppc_media_build.py" },
     { id = "registered_body_missing", config = "local", when = "after_build", remove = "tests/infra/ppc_media_build.py", fail = "missing body tests/infra/ppc_media_build.py" },
     { id = "registered_section_missing", config = "local", when = "after_build", replace = "docs/design/tools/checks/tests_v2.md", old = "## 配布物と再生成の合否", new = "## 配布の合否", fail = "missing or duplicate section" },
 ]
@@ -354,6 +361,7 @@ mutations = [{ id = "unknown_status", config = "local", when = "after_build", re
 
 [[check]]
 id = "kapi_abi"
+x86_seconds = { pc98 = 1 }
 ppc_seconds = { core = 1 }
 spec = { path = "docs/KAPI_SPEC.md", section = "§3-4 公開 ABI の比較基点と破断" }
 subsystem = "tools"
@@ -370,6 +378,7 @@ mutations = [{ id = "changed_slot", config = "pc98", when = "after_build", repla
 
 [[check]]
 id = "kapi_sync"
+x86_seconds = { pc98 = 12 }
 ppc_seconds = { link-sh = 15 }
 spec = { path = "docs/KAPI_SPEC.md", section = "§3-5 公開定義と生成物の同期" }
 subsystem = "tools"
@@ -386,6 +395,7 @@ mutations = [{ id = "changed_data_offset", config = "pc98", when = "after_build"
 
 [[check]]
 id = "c_dialect"
+x86_seconds = { pc98 = 114 }
 ppc_seconds = { link-sh = 58 }
 spec = { path = "docs/CONSTRAINTS.md", section = "[C1] C11 (GNU11) を内部実装の基準とする" }
 subsystem = "infra"
@@ -404,6 +414,7 @@ mutations = [{ id = "sqlite_language", config = "pc98", when = "after_build", re
 
 [[check]]
 id = "p2v"
+x86_seconds = { pc98 = 377 }
 ppc_seconds = { link-sh = 108 }
 spec = { path = "docs/CONSTRAINTS.md", section = "[C5] 物理番地とポインタの変換" }
 subsystem = "infra"
@@ -424,6 +435,7 @@ mutations = [{ id = "raw_opna_state", config = "pc98", when = "after_build", rep
 
 [[check]]
 id = "ring3_instructions"
+x86_seconds = { pc98 = 132 }
 spec = { path = "docs/09_exec.md", section = "PC-98 の実行コードの命令制約" }
 subsystem = "infra"
 level = "L1"
@@ -444,6 +456,7 @@ mutations = [
 
 [[check]]
 id = "cs4231_tick_ack"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/design/drivers/sound/cs4231/pcm_cs4231.md", section = "S3 のつなぎと S4 の受入（2026-11-27）" }
 subsystem = "sound"
 level = "L2"
@@ -463,6 +476,7 @@ mutations = [
 
 [[check]]
 id = "ime_result"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/tasks/fep/03_DICT_COMMAND.md", section = "1.1 モード操作の出力と終了値" }
 subsystem = "system"
 level = "L2"
@@ -496,6 +510,7 @@ mutations = [{ id = "ata_read_lba", config = "sh", when = "after_build", replace
 
 [[check]]
 id = "v86_timeout_image"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/design/kernel/v86/v86.md", section = "CUI の FD 起動と既定の時間切れ" }
 subsystem = "system"
 level = "L1"
@@ -510,6 +525,7 @@ mutations = [{ id = "oversized_timeout_image", config = "pc98", when = "after_bu
 
 [[check]]
 id = "fm_probe"
+x86_seconds = { pc98 = 12 }
 spec = { path = "docs/design/kernel/irq/irq.md", section = "S1 の音源判定" }
 subsystem = "sound"
 level = "L2"
@@ -566,6 +582,7 @@ mutations = [
 
 [[check]]
 id = "irq12_delivery"
+x86_seconds = { pc98 = 80 }
 spec = { path = "docs/design/kernel/irq/irq.md", section = "初段の段と受入" }
 subsystem = "sound"
 level = "L2"
@@ -622,6 +639,7 @@ mutations = [
 
 [[check]]
 id = "pcm_boot_order"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/design/kernel/irq/irq.md", section = "初段の段と受入" }
 subsystem = "sound"
 level = "L2"
@@ -642,6 +660,7 @@ mutations = [
 
 [[check]]
 id = "pcm_route"
+x86_seconds = { pc98 = 14 }
 spec = { path = "docs/design/kernel/irq/irq.md", section = "初段の段と受入" }
 subsystem = "sound"
 level = "L2"
@@ -748,6 +767,7 @@ mutations = [{ id = "hwb_sticky", config = "link-sh", when = "after_build", repl
 
 [[check]]
 id = "sfs_stale_peer"
+x86_seconds = { pc98 = 5 }
 spec = { path = "docs/design/fs/serialfs/sfs_client.md", section = "LAN の絶対期限と peer の確定" }
 subsystem = "system"
 level = "L2"
@@ -763,6 +783,7 @@ mutations = [{ id = "keep_expired_rx", config = "pc98", when = "after_build", re
 
 [[check]]
 id = "sfs_deadline_cancel"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/design/fs/serialfs/serialfs_persistent.md", section = "絶対期限での交換終了" }
 subsystem = "system"
 level = "L2"
@@ -794,6 +815,7 @@ mutations = [{ id = "drop_hfs_cancel", config = "link-sh", when = "after_build",
 
 [[check]]
 id = "gfx_v1_mono_clip"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/GFX_ACCEL_HAL_DESIGN.md", section = "G4m — INDEX8 の不透明 MONO" }
 subsystem = "gfx"
 level = "L3"
@@ -813,6 +835,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_final_i1"
+x86_seconds = { pc98 = 93 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L1"
@@ -833,6 +856,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_final_i2"
+x86_seconds = { pc98 = 34 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L1"
@@ -850,6 +874,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_final_i3"
+x86_seconds = { pc98 = 34 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L1"
@@ -867,6 +892,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_heap"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -887,6 +913,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_format_id"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -904,6 +931,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_enum_bounds"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -921,6 +949,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_sw_fill"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -938,6 +967,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_sw_copy"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -955,6 +985,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_sw_rop"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -972,6 +1003,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_sw_rop4"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -989,6 +1021,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_sw_mono"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1006,6 +1039,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_sw_hostdata"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1023,6 +1057,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_sw_readback"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1040,6 +1075,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_sw_stretch"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1057,6 +1093,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_sw_ckey"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1074,6 +1111,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_sw_alpha"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1091,6 +1129,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_sw_line"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1108,6 +1147,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_sync_gap"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "10. CPU 直描きの同期バックエンド層" }
 subsystem = "gfx"
 level = "L2"
@@ -1126,6 +1166,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_sync_bind"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "10. CPU 直描きの同期バックエンド層" }
 subsystem = "gfx"
 level = "L2"
@@ -1147,6 +1188,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_sync_bounds"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "10. CPU 直描きの同期バックエンド層" }
 subsystem = "gfx"
 level = "L2"
@@ -1164,6 +1206,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_sync_rows"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "10. CPU 直描きの同期バックエンド層" }
 subsystem = "gfx"
 level = "L2"
@@ -1182,6 +1225,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_sync_defaults"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1200,6 +1244,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_sync_lock"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1218,6 +1263,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_present_retry"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1237,6 +1283,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_scan_release"
+x86_seconds = { pc98 = 3 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1258,6 +1305,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_gf_flip"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1277,6 +1325,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_register_twice"
+x86_seconds = { pc98 = 6 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1301,6 +1350,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_gart_rollback"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1318,6 +1368,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_gart_keep"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1335,6 +1386,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_quiesce"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1352,6 +1404,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_modeset_failure"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1369,6 +1422,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_gf_page_table"
+x86_seconds = { pc98 = 3 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1393,6 +1447,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_alloc_rollback"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1411,6 +1466,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_alias_owner"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1428,6 +1484,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_alias_update"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1447,6 +1504,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_surface_state"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1464,6 +1522,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_detach_failure"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1482,6 +1541,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_fence_wrap"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1499,6 +1559,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_fence_failure"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1516,6 +1577,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_fence_order"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1533,6 +1595,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_discard"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1550,6 +1613,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_map_rollback"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1567,6 +1631,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_staging_failure"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1586,6 +1651,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_owner_release"
+x86_seconds = { pc98 = 5 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1605,6 +1671,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_staging_release"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1622,6 +1689,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_caps_size"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1639,6 +1707,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_batch_snapshot"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1656,6 +1725,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_submit_scan"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1673,6 +1743,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_pattern"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1691,6 +1762,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_unsupported"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1708,6 +1780,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_shim"
+x86_seconds = { pc98 = 4 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1726,6 +1799,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_gf_connector"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1743,6 +1817,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_gf_modes"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1760,6 +1835,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_format"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1777,6 +1853,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_user_color"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1795,6 +1872,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_sysmem"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1813,6 +1891,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_audit"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1830,6 +1909,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_gf_ring"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1847,6 +1927,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_gf_rop3"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1864,6 +1945,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_gf_home"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1881,6 +1963,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_gf_palette"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1898,6 +1981,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_module_abi"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1915,6 +1999,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_module_text"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1933,6 +2018,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_quarantine_owner"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1951,6 +2037,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_sync_publish"
+x86_seconds = { pc98 = 4 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1969,6 +2056,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_gf_start"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -1986,6 +2074,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_gf_stop"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -2004,6 +2093,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_rebind"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -2021,6 +2111,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_abi"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -2038,6 +2129,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_cpu_end"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -2055,6 +2147,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_pin"
+x86_seconds = { pc98 = 3 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -2074,6 +2167,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_pin_limit"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -2092,6 +2186,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_paging_map"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -2110,6 +2205,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_lost"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -2128,6 +2224,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_how"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -2145,6 +2242,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_v1_direct"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -2162,6 +2260,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_gf_channel"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -2179,6 +2278,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_free_order"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -2197,6 +2297,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_gf_range"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -2216,6 +2317,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_gf_keep"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -2233,6 +2335,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_gf_scan"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -2250,6 +2353,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_gf_readback"
+x86_seconds = { pc98 = 3 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -2269,6 +2373,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_kapi_guard"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L1"
@@ -2289,6 +2394,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_sync_package"
+x86_seconds = { pc98 = 62 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L1"
@@ -2306,6 +2412,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_gart_visible"
+x86_seconds = { pc98 = 5 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -2324,6 +2431,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_backing_submit"
+x86_seconds = { pc98 = 5 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -2342,6 +2450,7 @@ mutations = [
 
 [[check]]
 id = "trident_sync"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -2361,6 +2470,7 @@ mutations = [
 
 [[check]]
 id = "input_policy_abi"
+x86_seconds = { pc98 = 87 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "10.3 登録検査を先行させる" }
 subsystem = "input"
 level = "L1"
@@ -2415,6 +2525,7 @@ mutations = [
 
 [[check]]
 id = "input_exec_entry"
+x86_seconds = { pc98 = 35 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "10.3 登録検査を先行させる" }
 subsystem = "input"
 level = "L1"
@@ -2444,6 +2555,7 @@ mutations = [{ id = "fdd_running", config = "pc98", when = "after_build", replac
 
 [[check]]
 id = "input_focus"
+x86_seconds = { pc98 = 32 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "10.3 登録検査を先行させる" }
 subsystem = "input"
 level = "L1"
@@ -2482,6 +2594,7 @@ mutations = [{ id = "full_action_to_byte", config = "pc98", when = "after_build"
 
 [[check]]
 id = "gshell_excl"
+x86_seconds = { pc98 = 4 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "10.3 登録検査を先行させる" }
 subsystem = "input"
 level = "L1"
@@ -2510,6 +2623,7 @@ mutations = [{ id = "keep_old_window_tab", config = "pc98", when = "after_build"
 
 [[check]]
 id = "v86_sound_pic"
+x86_seconds = { pc98 = 3 }
 spec = { path = "docs/decisions/sound/V86_SOFT86_STAGE2_DESIGN.md", section = "実装の分割と変異検査" }
 subsystem = "sound"
 level = "L2"
@@ -2530,6 +2644,7 @@ mutations = [
 
 [[check]]
 id = "gfx_measure"
+x86_seconds = { pc98 = 15 }
 spec = { path = "docs/decisions/gui/GFX_ACCEL_HAL_DESIGN.md", section = "レビュー案 (2026-11-28) — G4m の結線と S1・G5m の計測" }
 subsystem = "gfx"
 level = "L1"
@@ -2573,6 +2688,7 @@ mutations = [
 
 [[check]]
 id = "gfx_g5m_failure"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/GFX_ACCEL_HAL_DESIGN.md", section = "G5m — PUT と GET の切替点" }
 subsystem = "gfx"
 level = "L3"
@@ -2593,6 +2709,7 @@ mutations = [
 
 [[check]]
 id = "soft86_tone_image"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/sound/V86_SOFT86_DESIGN.md", section = "最初の DOS 聴取の実装と受入" }
 subsystem = "sound"
 level = "L1"
@@ -2610,6 +2727,7 @@ mutations = [
 
 [[check]]
 id = "soft86_score_image"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/sound/V86_SOFT86_STAGE2_DESIGN.md", section = "実装の分割と変異検査" }
 subsystem = "sound"
 level = "L1"
@@ -2630,6 +2748,7 @@ mutations = [
 
 [[check]]
 id = "sndl_soft_feed"
+x86_seconds = { pc98 = 45 }
 spec = { path = "docs/decisions/sound/V86_SOFT86_DESIGN.md", section = "最初の DOS 聴取の実装と受入" }
 subsystem = "sound"
 level = "L1"
@@ -2649,6 +2768,7 @@ mutations = [
 
 [[check]]
 id = "input_work_hid"
+x86_seconds = { pc98 = 36 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "11.4 RED を先に取る段と受入" }
 subsystem = "input"
 level = "L1"
@@ -2693,6 +2813,7 @@ mutations = [
 
 [[check]]
 id = "input_work_viewer"
+x86_seconds = { pc98 = 7 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "11.1 現行入口と分担" }
 subsystem = "input"
 level = "L1"
@@ -2713,6 +2834,7 @@ mutations = [
 
 [[check]]
 id = "input_work_context"
+x86_seconds = { pc98 = 17 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "11.2 登録と通知の寿命" }
 subsystem = "input"
 level = "L1"
@@ -2732,6 +2854,7 @@ mutations = [
 
 [[check]]
 id = "input_measure"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "11.3 予算と再予約" }
 subsystem = "input"
 level = "L1"
@@ -2769,6 +2892,7 @@ mutations = [
 
 [[check]]
 id = "shell_switch_gate"
+x86_seconds = { pc98 = 3 }
 ppc_seconds = { link-sh = 5 }
 spec = { path = "docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md", section = "段 12 F/5d 常駐シェル切替" }
 subsystem = "system"
@@ -2786,6 +2910,7 @@ mutations = [{ id = "invert_owner", config = "pc98", when = "after_build", repla
 
 [[check]]
 id = "ext2_medium_select_host"
+x86_seconds = { pc98 = 9 }
 spec = { path = "docs/design/tools/checks/tests_v2.md", section = "ext2 formatter の媒体選択" }
 subsystem = "fs"
 level = "L2"
@@ -2807,6 +2932,7 @@ mutations = [
 
 [[check]]
 id = "shell_format"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/07_shell.md", section = "§7-1 コマンド一覧" }
 subsystem = "system"
 level = "L1"
@@ -2824,6 +2950,7 @@ mutations = [{ id = "format_skip_permission", config = "pc98", when = "after_bui
 
 [[check]]
 id = "pc98_loop_mount"
+x86_seconds = { pc98 = 52 }
 spec = { path = "docs/design/fs/README.md", section = "vfs" }
 subsystem = "fs"
 level = "L2"
@@ -2853,6 +2980,7 @@ mutations = [
 
 [[check]]
 id = "snd2_pi_trace"
+x86_seconds = { pc98 = 8 }
 spec = { path = "docs/decisions/sound/V86_SOFT86_DESIGN.md", section = "最初の DOS 聴取の実装と受入" }
 subsystem = "sound"
 level = "L1"
@@ -2877,6 +3005,7 @@ mutations = [
 
 [[check]]
 id = "input_shell_prompt"
+x86_seconds = { pc98 = 4 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "10.4 実装順と受渡し" }
 subsystem = "input"
 level = "L1"
@@ -2900,6 +3029,7 @@ mutations = [
 
 [[check]]
 id = "input_shell_policy"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "10.4 実装順と受渡し" }
 subsystem = "input"
 level = "L1"
@@ -2921,6 +3051,7 @@ mutations = [
 
 [[check]]
 id = "input_policy_wrapper"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "10.4 実装順と受渡し" }
 subsystem = "input"
 level = "L1"
@@ -3007,6 +3138,7 @@ mutations = [
 
 [[check]]
 id = "hdprep_args"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/fs/HDPREP_DRIVE_DESIGN.md", section = "利用者の書式" }
 subsystem = "fs"
 level = "L2"
@@ -3025,6 +3157,7 @@ mutations = [
 
 [[check]]
 id = "hdprep_default"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/fs/HDPREP_DRIVE_DESIGN.md", section = "実装段と受入" }
 subsystem = "fs"
 level = "L2"
@@ -3080,6 +3213,7 @@ mutations = [
 
 [[check]]
 id = "input_exec_capture"
+x86_seconds = { pc98 = 23 }
 spec = { path = "docs/decisions/INPUT_E_DESIGN.md", section = "小段と受入（各段は登録・試験・所有宣言込みで差分は原則 ≤350 行、INPUT_HAL_DESIGN §10.4 の上限は各 ≤380 行）" }
 subsystem = "input"
 level = "L1"
@@ -3102,6 +3236,7 @@ mutations = [
 
 [[check]]
 id = "input_exec_command"
+x86_seconds = { pc98 = 112 }
 spec = { path = "docs/decisions/INPUT_E_DESIGN.md", section = "小段と受入（各段は登録・試験・所有宣言込みで差分は原則 ≤350 行、INPUT_HAL_DESIGN §10.4 の上限は各 ≤380 行）" }
 subsystem = "input"
 level = "L1"
@@ -3147,6 +3282,7 @@ mutations = [
 
 [[check]]
 id = "input_exec_boundary"
+x86_seconds = { pc98 = 38 }
 spec = { path = "docs/decisions/INPUT_E_DESIGN.md", section = "小段と受入（各段は登録・試験・所有宣言込みで差分は原則 ≤350 行、INPUT_HAL_DESIGN §10.4 の上限は各 ≤380 行）" }
 subsystem = "input"
 level = "L1"
@@ -3173,6 +3309,7 @@ mutations = [
 
 [[check]]
 id = "hdprep_pc98"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/fs/HDPREP_DRIVE_DESIGN.md", section = "機種が引き受ける判定" }
 subsystem = "fs"
 level = "L2"
@@ -3191,6 +3328,7 @@ mutations = [
 
 [[check]]
 id = "hsync_samesize"
+x86_seconds = { pc98 = 7 }
 spec = { path = "docs/decisions/fs/HSYNC_SAMESIZE_DESIGN.md", section = "2　比較と診断の契約" }
 subsystem = "system"
 level = "L2"
@@ -3227,6 +3365,7 @@ mutations = [{ id = "ignore_validation", config = "local", when = "after_build",
 
 [[check]]
 id = "usb_stat"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/usb/USB_DESIGN.md", section = "10. ファイルの割り当てと受入単位 (R1-24・R1-27)" }
 subsystem = "input"
 level = "L1"
@@ -3248,6 +3387,7 @@ mutations = [
 
 [[check]]
 id = "mucom88_abi"
+x86_seconds = { pc98 = 41 }
 ppc_seconds = { powermac = 12 }
 spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "クレート、ABI とビルド" }
 subsystem = "sound"
@@ -3298,6 +3438,7 @@ mutations = [
 
 [[check]]
 id = "mucom88_compiler"
+x86_seconds = { pc98 = 38 }
 spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "同値性の検査と段の分け方" }
 subsystem = "sound"
 level = "L1"
@@ -3360,6 +3501,7 @@ mutations = [
 
 [[check]]
 id = "mucom88_driver"
+x86_seconds = { pc98 = 8 }
 spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "同値性の検査と段の分け方" }
 subsystem = "sound"
 level = "L1"
@@ -3397,6 +3539,7 @@ mutations = [
 
 [[check]]
 id = "sndl_pcm_le"
+x86_seconds = { pc98 = 1 }
 ppc_seconds = { powermac = 1 }
 spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "sndl への出口と時刻" }
 subsystem = "sound"
@@ -3555,6 +3698,7 @@ mutations = [
 
 [[check]]
 id = "netcd_read_deadline"
+x86_seconds = { pc98 = 1 }
 spec = { path = "docs/design/drivers/block/netcd.md", section = "読みと媒体の確かめ" }
 subsystem = "system"
 level = "L2"
@@ -3715,6 +3859,7 @@ mutations = [
 
 [[check]]
 id = "install_replace"
+x86_seconds = { pc98 = 19 }
 spec = { path = "docs/KAPI_SPEC.md", section = "HDD の全体置換 (v94)" }
 subsystem = "fs"
 level = "L2"
@@ -3736,6 +3881,7 @@ mutations = [{ id = "cd_skip_old_layout", config = "pc98", when = "after_build",
 
 [[check]]
 id = "mucom88_player"
+x86_seconds = { pc98 = 52 }
 spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "内部標本の時計と提出" }
 subsystem = "sound"
 level = "L1"
@@ -3770,6 +3916,7 @@ mutations = [
 
 [[check]]
 id = "mucom88_pcm"
+x86_seconds = { pc98 = 43 }
 spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "ADPCM とリズムの成立条件" }
 subsystem = "sound"
 level = "L1"
@@ -3799,6 +3946,7 @@ mutations = [
 
 [[check]]
 id = "v86_clock_guest"
+x86_seconds = { pc98 = 44 }
 spec = { path = "docs/decisions/sound/V86_SOFT86_STAGE2_DESIGN.md", section = "カーネル V86 へ移した標本クロックの受入" }
 subsystem = "sound"
 level = "L2"
@@ -3829,6 +3977,7 @@ mutations = [
 
 [[check]]
 id = "opna_mix"
+x86_seconds = { pc98 = 10 }
 spec = { path = "docs/decisions/sound/SYNTH_OPNA_DESIGN.md", section = "3. 状態・C ABI・演算" }
 subsystem = "sound"
 level = "L1"
@@ -3863,6 +4012,7 @@ mutations = [
 
 [[check]]
 id = "opna_sample_clock"
+x86_seconds = { pc98 = 41 }
 spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "内部標本の時計と提出" }
 subsystem = "sound"
 level = "L1"
@@ -3883,6 +4033,7 @@ mutations = [
 
 [[check]]
 id = "d88_bios_read"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/design/kernel/v86/v86.md", section = "D88 の INT 1Bh 読み取り" }
 subsystem = "fs"
 level = "L2"
@@ -3900,6 +4051,7 @@ mutations = [
 
 [[check]]
 id = "pc98_timer"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/IO_TIER_DESIGN.md", section = "PC-98 の較正期限と PIT 標本" }
 subsystem = "system"
 level = "L2"
@@ -3920,6 +4072,7 @@ mutations = [
 
 [[check]]
 id = "lgy_irq"
+x86_seconds = { pc98 = 4 }
 spec = { path = "docs/design/drivers/net/ne2000/README.md", section = "lgy98" }
 subsystem = "system"
 level = "L2"
@@ -3942,6 +4095,7 @@ mutations = [
 
 [[check]]
 id = "e82557_irq"
+x86_seconds = { pc98 = 9 }
 spec = { path = "docs/design/drivers/net/e82557/README.md", section = "lan_module" }
 subsystem = "system"
 level = "L2"
@@ -3966,6 +4120,7 @@ mutations = [
 
 [[check]]
 id = "nic_dispatch"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/ppc/PPC_ALIGN_B04_DESIGN.md", section = "2. 起動から定常状態まで" }
 subsystem = "system"
 level = "L2"
@@ -3983,6 +4138,7 @@ mutations = [
 
 [[check]]
 id = "work_time_diag"
+x86_seconds = { pc98 = 7 }
 spec = { path = "docs/design/kdebug/kdebug_module.md", section = "協調 I/O と時計の計測" }
 subsystem = "system"
 level = "L1"
@@ -4018,6 +4174,7 @@ unsigned long long time_monotonic_us(unsigned long long us, unsigned long long l
 
 [[check]]
 id = "kdebug_display"
+x86_seconds = { pc98 = 22 }
 spec = { path = "docs/design/include/gfx_hal.md", section = "G7. カウンタ (DESIGN §8)" }
 subsystem = "gfx"
 level = "L2"
@@ -4048,6 +4205,7 @@ mutations = [
 
 [[check]]
 id = "input_kbd_diag"
+x86_seconds = { pc98 = 7 }
 spec = { path = "docs/KAPI_SPEC.md", section = "キーボード 8251 の診断 (v62)" }
 subsystem = "input"
 level = "L1"
@@ -4068,6 +4226,7 @@ mutations = [
 
 [[check]]
 id = "pc98_present_measure"
+x86_seconds = { pc98 = 4 }
 spec = { path = "docs/design/include/gfx_hal.md", section = "G7. カウンタ (DESIGN §8)" }
 subsystem = "gfx"
 level = "L1"
@@ -4090,6 +4249,7 @@ mutations = [
 
 [[check]]
 id = "hdd_staging"
+x86_seconds = { pc98 = 65 }
 spec = { path = "docs/02_memory.md", section = "§2-1 物理メモリ配置" }
 subsystem = "infra"
 level = "L1"
@@ -4108,6 +4268,7 @@ mutations = [
 
 [[check]]
 id = "opna_kernel_link"
+x86_seconds = { pc98 = 43 }
 spec = { path = "docs/decisions/sound/SYNTH_OPNA_DESIGN.md", section = "PC-98 カーネル用 OPNA のリンク検証" }
 subsystem = "sound"
 level = "L1"
