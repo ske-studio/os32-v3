@@ -4,6 +4,7 @@ from contextlib import redirect_stdout
 import io
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 from types import SimpleNamespace
@@ -56,6 +57,7 @@ def verify_selection():
     )
     for body in legacy_bodies:
         check("OS32_VERIFY_OUT" not in (root / "tests" / body).read_text(), "legacy verify environment")
+    registered = rows.copy()
     rows.append(dict(next(row for row in rows if row["id"] == "ppc_boot"),
                      id="net_fixture", environment="qemu-ppc-net", sources=[]))
 
@@ -100,16 +102,19 @@ def verify_selection():
 
     def local(path, *options):
         # Exercise the CLI and collector. Gate exemptions avoid building either machine.
+        registry = [dict(row, gates=[]) if row["id"] == link["id"] else row for row in registered]
+        changes = (patch.object(ci, "worktree_changes", return_value=[path]) if path is not None
+                   else patch.object(ci, "git", side_effect=subprocess.CalledProcessError(
+                       128, ["git", "merge-base", "origin/main", "HEAD"])))
         output = io.StringIO()
         with (tempfile.TemporaryDirectory() as tmp,
               patch.object(sys, "argv", ["ci", "run", "--check", "link_layers", "--output", tmp, *options]),
-              patch.object(ci, "worktree_changes", return_value=[path]),
-              patch.object(ci, "load", return_value=[dict(link, gates=[])]),
+              changes, patch.object(ci, "load", return_value=registry),
               patch.object(ci, "Inventory", return_value=inventory), patch.object(ci, "snapshot"),
               patch.object(ci.subprocess, "check_output", return_value="fixture 0"),
               patch.dict(ci.os.environ, {"OS32_CI_BASE": "", "GITHUB_EVENT_NAME": "push"}),
               redirect_stdout(output)):
-            check(ci.main() == 0, "local runner failed")
+            check(ci.main() == 0, f"local runner failed for {path}")
             summary = json.loads((Path(tmp) / "summary.json").read_text())
         return {row["config"] for row in summary["rows"]}, output.getvalue()
 
@@ -121,6 +126,14 @@ def verify_selection():
     check(local(x86, "--all-configs")[0] == both, "local all configurations")
     check(local(x86, "--gate", "weekly")[0] == both, "local weekly selection")
     check(local(x86, "--config", "core")[0] == {"core"}, "local explicit configuration")
+
+    configs, log = local("docs/INDEX.md", "--mutate")
+    check(not configs and all(f"{cfg}: NOT_SELECTED (docs)" in log for cfg in both),
+          "local empty selection")
+    check(local("userland/cmds/cal.c")[0] == {"pc98"}, "local CPU from another check")
+    check(local("unknown/path")[0] == both, "local unknown path")
+    configs, log = local(None)
+    check(configs == both and "merge-base" in log, "local missing comparison base")
 
     result, entries = plan("tools/ci/land_gate.py")
     check(result["pc98"] == "none" and result["powerpc"] == []

@@ -420,6 +420,9 @@ def run_bundle(candidate, plan, args, env, identity):
     bundle = args.output / f"bundle-{args.bundle or 'all'}.json"
     pending = bundle.with_suffix(".tmp")
     bundle.unlink(missing_ok=True)
+    if not plan:
+        pending.write_text(json.dumps(dict(identity=identity, records=[], seconds=0)))
+        pending.replace(bundle)
     for row, cpu, config in plan:
         began = time.monotonic()
         name = row["id"]
@@ -674,7 +677,8 @@ def main():
                PYTHONDONTWRITEBYTECODE="1")
     with tempfile.TemporaryDirectory() as tmp:
         candidate = Path(tmp)
-        snapshot(candidate)
+        if plan:
+            snapshot(candidate)
         with tempfile.TemporaryDirectory() as cache:
             env["OS32_MEDIA_ROOT_CACHE"] = cache
             run_bundle(candidate, plan, args, env, identity)
