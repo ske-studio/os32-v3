@@ -12,11 +12,13 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+from tests.support.impact import impact
 from tests.support.media import Failure, main
+from tools.ownership import Inventory
 from tools.ci import land_gate as gate
 
 
-def selection_artifact(run):
+def selection_artifact(run, docs_verdict=None):
     previous = "b" * 40
     rows = '[[check]]\nid = "example"\ngates = ["main"]\nweekly_only = ["weekly"]\nmutations = []'
     expected = dict(pc98="none", powerpc=["core"], entries=[["example", "core"], ["example", "weekly"]],
@@ -28,7 +30,29 @@ def selection_artifact(run):
     summary = dict(rc=0, errors=[], selection=expected, identity=plan["identity"],
                    rows=[dict(id="example", config="core", status="PASS", reason="", mutations={})])
 
+    def compare(root, registry, base, sha, force):
+        if docs_verdict is not None:
+            return impact(registry, ["docs/INDEX.md"], Inventory(root), force)
+        return expected
+
+    if docs_verdict is not None:
+        rows = """[[check]]
+id = "docs_fixture"
+subsystem = "tools"
+gates = ["main"]
+mutations = []
+arch = {host = ["local"]}
+environment = "python-yaml"
+sources = []
+spec = {path = "docs/INDEX.md"}
+"""
+        expected = compare(ROOT, gate.tomllib.loads(rows)["check"], previous, run["head_sha"], False)
+        plan.update(selection=expected, entries=[dict(id="docs_fixture", config="local")])
+        summary.update(selection=expected,
+                       rows=[dict(id="docs_fixture", config="local", status="PASS", reason="", mutations={})])
+
     def read_plan():
+        base = f"repos/{run['head_repository']['full_name']}/actions" if docs_verdict is not None else ""
         commands = {("git", "rev-parse", "origin/main"): previous.encode(),
                     ("git", "merge-base", "--is-ancestor", previous, run["head_sha"]): b"",
                     ("git", "show", run["head_sha"] + ":tests/registry.toml"): rows.encode()}
@@ -42,10 +66,17 @@ def selection_artifact(run):
             data = contents.getvalue()
             artifacts.append(dict(name=name, expired=False, id=ident,
                                   digest="sha256:" + hashlib.sha256(data).hexdigest()))
-            commands["gh", "api", f"/artifacts/{ident}/zip"] = data
+            commands["gh", "api", f"{base}/artifacts/{ident}/zip"] = data
         with patch.object(gate, "command", side_effect=lambda *args: commands[args]), \
-             patch.object(gate, "comparison", return_value=expected):
-            return gate.planned_boots("", run, artifacts)
+             patch.object(gate, "comparison", side_effect=compare):
+            if docs_verdict is not None:
+                return docs_verdict(artifacts)
+            return gate.planned_boots(base, run, artifacts)
+
+    if docs_verdict is not None:
+        if read_plan():
+            raise Failure("empty docs boot evidence rejected")
+        return
 
     if read_plan() != ({"powermac"}, "none"):
         raise Failure("wrong boot evidence for a PowerMac-only plan")
@@ -122,6 +153,14 @@ def verify_media_ancestor():
         docs = commit("docs with a VERIFIED marker")
         write("docs/readme.md", "second docs change")
         tip = commit("docs without a run")
+        (root / "docs/readme.md").rename(root / "docs/renamed.md")
+        renamed = commit("renames a document")
+        (root / "docs/renamed.md").unlink()
+        deleted = commit("deletes a document")
+        git("checkout", "-q", "--detach", tip)
+        (root / "docs/product.md").unlink()
+        product_deleted = commit("deletes a media input")
+        git("checkout", "-q", "--detach", tip)
         write("docs/product.md", "changed product input")
         mixed = commit("changes a media input despite the path being under docs")
         git("checkout", "-q", "--detach", tip)
@@ -161,12 +200,13 @@ esac
         env = dict(os.environ, PATH=str(fake.parent) + os.pathsep + os.environ["PATH"],
                    MEDIA=media, DOCS=docs)
         command = ["bash", ROOT / "tools/ci_fetch.sh", "--dry-run", "--media-ancestor", "--sha"]
-        result = subprocess.run([*command, tip[:12]], cwd=root, env=env, capture_output=True, text=True)
-        if result.returncode != 0 or f"media:     {media}" not in result.stdout \
-                or f"artifact: os32-wt-int-media-{media[:7]}-a2" not in result.stdout:
-            raise Failure(f"docs ancestry did not select media: {result.stdout}{result.stderr}")
+        for candidate in (tip[:12], renamed, deleted):
+            result = subprocess.run([*command, candidate], cwd=root, env=env, capture_output=True, text=True)
+            if result.returncode != 0 or f"media:     {media}" not in result.stdout \
+                    or f"artifact: os32-wt-int-media-{media[:7]}-a2" not in result.stdout:
+                raise Failure(f"docs ancestry did not select media: {candidate}: {result.stdout}{result.stderr}")
 
-        for candidate in (mixed, script):
+        for candidate in (mixed, script, product_deleted):
             result = subprocess.run([*command, candidate], cwd=root, env=env, capture_output=True, text=True)
             if result.returncode != 1 or "文書以外の差分" not in result.stderr or "artifact:" in result.stdout:
                 raise Failure(f"non-doc ancestry was not refused: {result.stdout}{result.stderr}")
@@ -263,9 +303,11 @@ esac
                 raise Failure("empty machine boot evidence accepted")
             verify_verdict(gate, repo, sha, evidence, run, artifacts, verify_boot)
 
-        with patch.object(gate, "planned_boots", return_value=(set(), "none")):
-            if gate.verify(repo, sha, dict(evidence, boots=[])):
-                raise Failure("empty docs boot evidence rejected")
+        def docs_verdict(docs_artifacts):
+            with patch.object(gate, "pages", return_value=docs_artifacts):
+                return gate.verify(repo, sha, dict(evidence, boots=[]))
+
+        selection_artifact(run, docs_verdict)
 
 
 def verify_verdict(gate, repo, sha, evidence, run, artifacts, verify_boot):

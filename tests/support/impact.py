@@ -83,18 +83,25 @@ def scope(path, inventory, direct, product_inputs):
     return "full"
 
 
-def impact(rows, paths, inventory, force=False):
+def impact(rows, paths, inventory, force=False, *, removed=None):
     scopes = {}
     direct_pairs = set()
-    if inventory is not None and not hasattr(inventory, "media_inputs"):
-        inventory.media_inputs = media_inputs(inventory)
-    product_inputs = inventory.media_inputs if inventory is not None else []
+    path_inventories = {}
+    media_changed = False
     for path in sorted(paths):
+        owner_inventory = removed.get(path, inventory) if removed is not None else inventory
+        path_inventories[path] = owner_inventory
+        product_inputs = []
+        if owner_inventory is not None:
+            if not hasattr(owner_inventory, "media_inputs"):
+                owner_inventory.media_inputs = media_inputs(owner_inventory)
+            product_inputs = owner_inventory.media_inputs
+        media_changed |= any(fnmatchcase(path, pattern) for pattern in product_inputs)
         direct = {r["id"] for r in rows if path == f'tests/{r["subsystem"]}/{r["id"]}.py'
                   or any(path == source or path.startswith(source + "/") for source in r["sources"])}
         if any(row["spec"]["path"] == path for row in rows):
             direct.add("test_registration")
-        scopes[path] = scope(path, inventory, direct, product_inputs)
+        scopes[path] = scope(path, owner_inventory, direct, product_inputs)
         for name in direct:
             bundles = {"x86", "ppc", "host"}
             if scopes[path] in ("x86", "userland"):
@@ -107,15 +114,16 @@ def impact(rows, paths, inventory, force=False):
     shared_programs = set()
     if not force and "full" not in scopes.values() and product_scopes.intersection(scopes.values()):
         from tools.ownership_images import image_dependencies
-        if not hasattr(inventory, "declared_images"):
-            try:
-                inventory.declared_images = image_dependencies(inventory, declared_only=True)
-            except (OSError, CalledProcessError):
-                inventory.declared_images = {}  # Unknown product inputs require the full plan.
         for path, kind in scopes.items():
             if kind not in product_scopes:
                 continue
-            outputs = inventory.declared_images.get(path, ())
+            owner_inventory = path_inventories[path]
+            if not hasattr(owner_inventory, "declared_images"):
+                try:
+                    owner_inventory.declared_images = image_dependencies(owner_inventory, declared_only=True)
+                except (OSError, CalledProcessError):
+                    owner_inventory.declared_images = {}  # Unknown product inputs require the full plan.
+            outputs = owner_inventory.declared_images.get(path, ())
             declared_configs.update(config for config, _ in outputs)
             if not outputs or Path(path).suffix not in (".c", ".asm", ".s", ".S"):
                 scopes[path] = "full"
@@ -128,7 +136,7 @@ def impact(rows, paths, inventory, force=False):
     ppc_configs = declared_configs.intersection(PPC)
     for path, kind in scopes.items():
         if kind in ("ppc-userland", "shared-userland"):
-            ppc_configs.update(set(inventory.tables["OWN_COMPILE"].get(path, PPC)).intersection(PPC))
+            ppc_configs.update(set(path_inventories[path].tables["OWN_COMPILE"].get(path, PPC)).intersection(PPC))
     if "shared-userland" in kinds:
         kinds.add("userland")
     full = force or not paths or "full" in kinds
@@ -141,8 +149,7 @@ def impact(rows, paths, inventory, force=False):
     skipped = {}
     images = set(PPC) if full or "ppc" in cpu_bundles else set(ppc_configs)
     needs_distribution = full or "pc98" in declared_configs or "x86" in cpu_bundles or "userland" in kinds
-    ppc_install = "powermac" in ppc_configs or "ppc" in cpu_bundles or any(
-        fnmatchcase(path, pattern) for path in paths for pattern in product_inputs)
+    ppc_install = "powermac" in ppc_configs or "ppc" in cpu_bundles or media_changed
     pc98 = "distribution" if needs_distribution or ppc_install else "none"
     for row in rows:
         name = row["id"]
@@ -184,10 +191,28 @@ def impact(rows, paths, inventory, force=False):
                 userland=full or "userland" in kinds)
 
 
-def comparison(root, rows, base, sha, force):
-    paths = git(root, "diff", "--no-renames", "--name-only", "-z", base, sha, "--")
+def read_inventory(root, revision):
     try:
-        inventory = Inventory(root, sha)
-    except OwnershipError:
-        inventory = None  # The full run includes the ownership diagnostic.
-    return impact(rows, paths.decode().split("\0")[:-1], inventory, force)
+        return Inventory(root, revision)
+    except (OwnershipError, CalledProcessError):
+        return None  # The full run includes the ownership diagnostic.
+
+
+def comparison_inputs(root, base, sha):
+    # Callers supply the comparison base. With rename detection off, the old
+    # name is a deletion and the new name is an addition.
+    diff = git(root, "diff", "--no-renames", "--name-status", "-z", base, sha, "--")
+    fields = diff.decode().split("\0")[:-1]
+    changes = dict(zip(fields[1::2], fields[::2]))
+    inventory = read_inventory(root, sha)
+    deleted = {path for path, status in changes.items() if status == "D"}
+    removed = {}
+    if deleted:
+        baseline = read_inventory(root, base)
+        removed = dict.fromkeys(deleted, baseline)
+    return changes, inventory, removed
+
+
+def comparison(root, rows, base, sha, force):
+    changes, inventory, removed = comparison_inputs(root, base, sha)
+    return impact(rows, changes, inventory, force, removed=removed)

@@ -22,6 +22,83 @@ def check(value, why):
         raise Failure(why)
 
 
+def verify_deleted_paths(rows):
+    from tests.support.impact import comparison
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+
+        def git(*args):
+            return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
+
+        def write(path, contents):
+            target = root / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(contents)
+
+        def commit():
+            git("add", "-A")
+            git("-c", "user.name=Plan Test", "-c", "user.email=plan@example.invalid",
+                "-c", "commit.gpgsign=false", "commit", "-qm", "fixture")
+            return git("rev-parse", "HEAD")
+
+        git("init", "-q")
+        write("build/sources/ownership.mk",
+              "OWN_DIRECTORY += docs|文書|-\nOWN_PLACEMENT += docs|文書\n"
+              "OWN_DIRECTORY += .claude/skills|文書|-\nOWN_PLACEMENT += .claude/skills|文書\n")
+        write("build/sdk.mk", "")
+        for path in ("build/core.yaml", "userland/deploy.yaml"):
+            write(path, "filesystem: {files: [{host: docs/product.md}]}\n")
+        for path in ("build/ppc-fd-root.json", "build/ppc-ram-root.json"):
+            write(path, "{}")
+        for path in ("docs/readme.md", "docs/product.md", "unknown/file",
+                     ".claude/skills/guide.md", ".claude/skills/tool.py"):
+            write(path, "initial\n")
+        base = commit()
+        docs_checks = [[row["id"], "local"] for row in rows if row["id"].startswith("docs_")]
+
+        def plan():
+            return comparison(root, rows, base, commit(), False)
+
+        for rename in (False, True):
+            git("checkout", "-q", "--detach", base)
+            paths = {"docs/readme.md": "docs"}
+            if rename:
+                (root / "docs/readme.md").rename(root / "docs/renamed.md")
+                paths["docs/renamed.md"] = "docs"
+            else:
+                (root / "docs/readme.md").unlink()
+            result = plan()
+            check(result["paths"] == paths and not result["full"]
+                  and result["pc98"] == "none" and not result["powerpc"]
+                  and result["entries"] == docs_checks, f"docs deletion or rename selected full: {rename}")
+
+        git("checkout", "-q", "--detach", base)
+        write(".claude/skills/diagram.png", "image fixture")
+        result = plan()
+        check(not result["full"] and result["pc98"] == "none" and not result["powerpc"]
+              and result["entries"] == docs_checks, "docs asset selected full")
+
+        git("checkout", "-q", "--detach", base)
+        write(".claude/skills/guide.md", "edited guide")
+        write(".claude/skills/tool.py", "edited script")
+        result = plan()
+        check(result["full"] and result["pc98"] == "distribution" and len(result["powerpc"]) == 6,
+              "mixed Claude docs and script selected reduced plan")
+
+        for path in (".claude/skills/tool.py", "unknown/file"):
+            git("checkout", "-q", "--detach", base)
+            (root / path).unlink()
+            check(plan()["full"], f"non-doc deletion selected reduced plan: {path}")
+
+        git("checkout", "-q", "--detach", base)
+        (root / "docs/product.md").unlink()
+        for path in ("build/core.yaml", "userland/deploy.yaml"):
+            write(path, "filesystem: {files: []}\n")
+        result = plan()
+        check(result["paths"]["docs/product.md"] == "full", "deleted media input lost its base manifest")
+
+
 def verify_selection():
     import tomllib
     from tests.support.impact import impact, PPC
@@ -131,7 +208,6 @@ def verify_selection():
     check(not configs and all(f"{cfg}: NOT_SELECTED (docs)" in log for cfg in both),
           "local empty selection")
     check(local("userland/cmds/cal.c")[0] == {"pc98"}, "local CPU from another check")
-    check(local("unknown/path")[0] == both, "local unknown path")
     configs, log = local(None)
     check(configs == both and "merge-base" in log, "local missing comparison base")
 
@@ -155,8 +231,11 @@ def verify_selection():
                         ("host", "ppc-net-1", "ppc-guest-1")]), "PPC matrix success rejected")
     jobs["checks-ppc"]["result"] = "skipped"
     result = impact(rows, ["docs/INDEX.md", "tests/infra/p2v.py"], inventory)
-    check(result["pc98"] == "fd" and result["powerpc"] == ["core"]
-          and ["p2v", "pc98"] in result["entries"], "mixed docs and checks scope")
+    check(not result["full"] and result["pc98"] == "fd" and result["powerpc"] == ["core"]
+          and ["p2v", "pc98"] in result["entries"] and ["docs_links", "local"] in result["entries"],
+          "mixed docs and checks scope")
+    verify_deleted_paths(registered)
+    check(local("unknown/path")[0] == both, "local unknown path")
     jobs["artifacts"]["result"] = "success"
     check(job_errors(jobs, result, [{"bundle": "host"}]), "missing required boot medium accepted")
     for path in ("sdk/kapi.json", "sys/include/ide_contract.h", "sys/kern/exec/os32x_hdr.h",

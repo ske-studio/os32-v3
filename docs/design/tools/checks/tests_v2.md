@@ -31,7 +31,7 @@ kapi_sync は target 名・rustc の版・target JSON の内容で検査専用�
 
 ## 起動の受入と既存の道具
 
-PowerPC は QEMU で決めた到達点を採る。PC-98 は U11・U13 により、取り込みごとに pc98emu が CI の配布媒体を NP21/W で起動する。自動化する範囲は、候補 SHA、配布 run/attempt、媒体の sha256 を照合し、到達点と画面又はログの所在を集計へ渡すところまで。U21 により文書変更でも両機種の記録を取り直す。runner は hosted から始める。（DECISIONS の U11・U13・U21）
+PowerPC は QEMU で決めた到達点を採る。PC-98 の媒体を選んだ取り込みでは、U11・U13 により pc98emu が CI の媒体を NP21/W で起動する。自動化する範囲は、候補 SHA、配布 run/attempt、媒体の sha256 を照合し、到達点と画面又はログの所在を集計へ渡すところまで。起動の記録は計画が選んだ機種だけに取り、文書だけなら `"boots": []` とする。runner は hosted から始める。（DECISIONS の U11・U13・U21）
 
 D-8 はゲストに配備する診断と入力・実機台本を userland/diag/ にまとめる。atadeny.bin と learnprb.bin のソースも含む。同じ配備物を作る Rust クレートは現行 Cargo 入力位置に保ち、ホストの QA は tests/ に書く。（P1_LAYOUT の D-8）
 
