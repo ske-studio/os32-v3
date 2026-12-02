@@ -21,7 +21,7 @@ jobs:
       BUNDLE: ${{ inputs.bundle }}
       OS32_CI_BASE: ${{ inputs.kapi_base }}
       OS32_KAPI_BASE: ${{ inputs.kapi_base }}
-      GATE: ${{ (github.event_name != 'push' || startsWith(github.ref_name, 'wt/int-') || github.ref_name == 'main') && 'main' || 'push' }}
+      GATE: ${{ github.event_name != 'push' && 'weekly' || (startsWith(github.ref_name, 'wt/int-') || github.ref_name == 'main') && 'main' || 'push' }}
       OS32_ACCEPT_IPA_LICENSE: "1"
     steps:
       - uses: actions/checkout@v4
@@ -45,7 +45,7 @@ jobs:
       - uses: ./.github/actions/build-setup
         if: inputs.bundle != 'host'
       - name: Cache KAPI layout check dependencies
-        if: inputs.bundle == 'x86' || startsWith(inputs.bundle, 'ppc-')
+        if: startsWith(inputs.bundle, 'x86-') || startsWith(inputs.bundle, 'ppc-')
         uses: ./.github/actions/cache
         continue-on-error: true
         with:
