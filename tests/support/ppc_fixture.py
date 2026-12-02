@@ -44,6 +44,10 @@ def diagnostic_media(case):
     driver = ATA / "ide.c"
     source = driver.read_text()
     if case == "read":
+        site = "ret = ide_identify(idx, &drive_info[idx]);"
+        source = "int ata_hide_disk;\n" + edit(
+            source, site, "ret = ata_hide_disk && idx == 0 ? IDE_ERR_NO_DRIVE"
+            " : ide_identify(idx, &drive_info[idx]);")
         site = "static int ide_wait_bsy(u32 limit_ms)"
         source = edit(source, site, "static unsigned probing, polls;\n" + site)
         source = edit(source, "u8 st = ide_bus_alt();",
@@ -59,11 +63,11 @@ void ata_wait_probe(void)
 """
         boot = PM / "ide_boot.c"
         report = (FIXTURE / "read.inc").read_text()
-        adapter = edit(boot.read_text(), "void pm_ide_boot", report + "\nvoid pm_ide_boot")
-        adapter = edit(adapter, "    ide_detect_devices();", r'''    ata_wait_probe();
+        adapter = edit(boot.read_text(), "    ide_detect_devices();", r'''    ata_wait_probe();
     kprintf(7, "ATA pa=%08x\r\n", ata_first_pa);
     ide_detect_devices();
     ata_read_report();''')
+        adapter = edit(adapter, "void pm_ide_boot", report + "\nvoid pm_ide_boot")
         tree = PM / "ide_tree.c"
         walk = "walk(ofw_child(root), root, 0, 0, &left, &bank, pa);"
         capture = edit(tree.read_text(), "void pm_ide_capture", "u32 ata_first_pa;\nvoid pm_ide_capture")

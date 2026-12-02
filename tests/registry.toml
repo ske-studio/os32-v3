@@ -506,12 +506,13 @@ environment = "qemu-ppc"
 arch = { ppc = ["sh"] }
 weekly_only = ["sh"]
 needs = []
-expect = "読出し・媒体なし・予約書込み・未予約/長さ/owner 拒否時の書込数・RAW_ONLY 再試行・旧ビュー拒否・反復後のヒープ使用量・unit 1 の管理 mount・本人 ACTIVE の復旧 STALE→IO・置換 COMMIT 失敗3種と再導入"
+expect = "読出し・再検出時の物理表と公開区画・親への区画転送・媒体なし・予約書込み・未予約/長さ/owner 拒否時の書込数・RAW_ONLY 再試行・旧ビュー拒否・反復後のヒープ使用量・unit 1 の管理 mount・本人 ACTIVE の復旧 STALE→IO・置換 COMMIT 失敗3種と再導入"
 limits = "mac99 IDE 専用 raw"
 gates = ["push", "main"]
 mutations = [{ id = "ata_read_lba", config = "sh", when = "after_build", replace = "sys/dev/ata/ide_device.c", old = "return ide_install_read(unit, r->lba, r->dst);", new = "return ide_install_read(unit, r->lba == 2047 ? 2046 : r->lba, r->dst);", fail = "read 2047 returned sector 2046" }, { id = "ata_write_count", config = "sh", when = "after_build", replace = "sys/dev/ata/ide.c", old = "return ide_request(unit, lba, count, 0, sectors);", new = "for (u32 i=0; i<count; ++i) { int rc=ide_request(unit,lba+i,1,0,(const u8 *)sectors+i*512); if (rc) return rc; } return 0;", fail = "correct payload used two write commands" },
     { id = "ata_mount_hd0_only", config = "sh", when = "after_build", replace = "sys/fs/vfs.c", old = "kstrcmp(dev_name, target)", new = "kstrcmp(dev_name, target) || unit != 0", fail = "write1 ATA failed=mount rc=-9" },
-    { id = "ata_owned_raw_error", config = "sh", when = "after_build", replace = "sys/platform/powermac/install_backend.c", old = "return format_reserved(drv, root, sectors);", new = "return ext2_format_at(drv, root.start_lba, root.sectors);", fail = "write1 owner leaked STALE" }]
+    { id = "ata_owned_raw_error", config = "sh", when = "after_build", replace = "sys/platform/powermac/install_backend.c", old = "return format_reserved(drv, root, sectors);", new = "return ext2_format_at(drv, root.start_lba, root.sectors);", fail = "write1 owner leaked STALE" },
+    { id = "ata_keep_missing_parent", config = "sh", when = "after_build", replace = "sys/dev/ata/ide_device.c", old = "        dev_bind_raw_disk(i, 0);", new = "        /* Keep the old raw binding. */", fail = "missing rescan=1 raw=0" }]
 
 [[check]]
 id = "v86_timeout_image"
@@ -3327,7 +3328,7 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/fs/HDPREP_DRIVE_DESIGN.md", section = "機種が引き受ける判定" }
 subsystem = "fs"
 level = "L2"
-sources = ["tests/support/fixtures/raw_disk/pc98.c", "tests/support/fixtures/raw_disk/platform_ide_bus.h", "sys/dev/ide/device_ide.c", "sys/dev/ata/ide.c", "sys/dev/ata/ide_device.c", "sys/dev/ata/ide_addr.c", "sys/dev/ata/ide_request.inc", "sys/hal/block/dev.c", "sys/hal/block/dev.h", "sys/platform/pc98/boot_disk.c", "sys/platform/pc98/install_hdprep.c", "sys/platform/pc98/install_geometry.h", "sys/platform/pc98/install_plan.c", "sys/platform/pc98/platform_install_layout.h", "sys/fs/pc98pt.c", "sys/platform/pc98/storage/ext2_medium_ide.c"]
+sources = ["tests/support/fixtures/raw_disk/pc98.c", "tests/support/fixtures/raw_disk/platform_ide_bus.h", "sys/dev/ide/device_ide.c", "sys/dev/ata/ide.c", "sys/dev/ata/ide_device.c", "sys/dev/ata/ide_addr.c", "sys/dev/ata/ide_request.inc", "sys/hal/block/dev.c", "sys/hal/block/dev.h", "sys/platform/pc98/boot_disk.c", "sys/include/ide_contract.h", "sys/platform/pc98/install_hdprep.c", "sys/platform/pc98/install_geometry.h", "sys/platform/pc98/install_plan.c", "sys/platform/pc98/platform_install_layout.h", "sys/fs/pc98pt.c", "sys/platform/pc98/storage/ext2_medium_ide.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]

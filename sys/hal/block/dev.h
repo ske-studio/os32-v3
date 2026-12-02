@@ -95,15 +95,10 @@ int dev_unregister(Device *dev);
 
 enum { DEV_BLOCK_READ_AHEAD = 1, DEV_BLOCK_RESET_READ_CACHE, DEV_BLOCK_BACKING_STALE,
        DEV_BLOCK_GEOMETRY, DEV_BLOCK_INFO, DEV_BLOCK_IDENTIFY, DEV_BLOCK_RANGE,
-       DEV_BLOCK_FLUSH, DEV_BLOCK_READ_ONE, DEV_BLOCK_WRITE_ONE, DEV_BLOCK_ATA_GEOM };
+       DEV_BLOCK_FLUSH, DEV_BLOCK_READ_ONE, DEV_BLOCK_WRITE_ONE };
 
 struct dev_range { u32 lba, count; };
 struct dev_one { u32 lba; void *dst; const void *src; };
-struct dev_ata_geom {
-    u16 def_cyl, def_heads, def_spt, cur_cyl, cur_heads, cur_spt, w49, w53;
-    u32 total;
-    int addr_mode;
-};
 #define DEV_RAW_UNITS 4
 Device *dev_raw_disk(unsigned unit);
 int dev_bind_raw_disk(unsigned unit, Device *dev);
