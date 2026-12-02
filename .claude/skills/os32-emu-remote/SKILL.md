@@ -47,6 +47,7 @@ description: NP21/W の受入 (エミュレータの試験) を、別の機械�
 - 文書だけで媒体の無い main の受入では、依頼元で `tools/ci_fetch.sh --sha <SHA> --media-ancestor --dry-run` を使い、表示された媒体 SHA・run・attempt を渡す。PowerMac 像を使う場合は指定 run に対象の像があることも確かめる。
 - **PowerMac の起動の記録も pc98emu に頼む** (ユーザー 2026-12-03「PPCもpc98emuで回せるはずでが。」)。同じ依頼に、選択計画にある `ppc-<image>-<SHA>-a<attempt>` の像 (core は KBOOT READY、powermac は LINK HEAP) を QEMU の 7450 と 7455 で起動する項目を入れ、媒体の sha256・artifact_id・到達点・ログの所在を返させる。PM の手元の QEMU は、pc98emu が使えない時の予備。
 - **pc98emu は複数の候補を並列で回せる** (ユーザー 2026-12-03「複数の候補をpc98emuは並列で回せます。」)。CI が通った候補の受入は、前の依頼の返事を待たずに出す (依頼番号は別々に)。main への取り込みは順に行う。
+- **定型の受入は pc98emu の台本 `~/art/tools/acc.sh <reqNN> <run> <前の reqNN> [d88 の sha256] [core の sha256] [powermac の sha256]`** (2026-12-03 に pc98emu が作成): VERIFIED の確認 → 取得 → FD の ver → PowerMac 2 像 × 2 CPU → HDD の起動記録。依頼は「req 番号・run・sha256」と、その候補に固有の項目だけ書く。ほかの道具: `~/art/tools/d88tonfd.py`・`nfdcheck.sh` (NFD の像と全セクタ照合)、`~/art/tools/v86mouse/` (V86 のバスマウスの試験の IPL、D88 と NFD、`v86mouse.py` で /api/mouse から照合、HDD 起動で v86 -b)。
 
 req62〜req64 で使った最小の受入項目。毎回起動を記録し、製品ソースを変更した時は該当する行を加える。
 
