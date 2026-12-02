@@ -107,6 +107,7 @@ struct v86_session_state {
     u32 soft_jiffy; /* session start in 100-Hz jiffies */
     u32 delivery_jiffy, delivered;
     int soft_input;
+    int mouse_started;
     int fm_batch;
     u8 fm_index[2], fm_psg[16];
     struct v86_fm_shadow {

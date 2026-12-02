@@ -93,7 +93,10 @@ struct io_range {
     u8  step;       /* 1 = 連続, 2 = 1 つ飛ばし */
 };
 
+static const u16 mouse_ports[] = { MOUSE_DATA, MOUSE_DIPSW, MOUSE_CTRL, MOUSE_MODE, MOUSE_INTERVAL };
+
 static const struct io_range v86_io_allow[] = {
+
     /* FM 音源 OPN (PC-9801-26K/86)。実測で I/O の 7〜8 割がここ。
      * 大半は書き込み前の BUSY ポーリングで、トラップしたら成立しない。 */
     { 0x0188, 0x018F, 1 },
@@ -322,6 +325,8 @@ void v86_io_apply_policy(void)
 
     tss_iomap_deny_all();
 
+    for (i = 0; i < sizeof(mouse_ports) / sizeof(mouse_ports[0]); i++)
+        tss_iomap_allow(mouse_ports[i]);
     for (i = 0; i < sizeof(v86_io_allow) / sizeof(v86_io_allow[0]); i++) {
         const struct io_range *r = &v86_io_allow[i];
         u32 p;
@@ -376,11 +381,20 @@ void v86_io_reset_policy(void)
 /*  読みは 0xFF (何も繋がっていないときの実機の値)、書きは破棄。            */
 /*  PIC / PIT / FDC の実際の仮想化は Phase 3 で載せる。                     */
 /* ------------------------------------------------------------------------ */
+static int io_is_mouse_port(u16 port)
+{
+    for (unsigned i = 0; i < sizeof(mouse_ports) / sizeof(mouse_ports[0]); i++)
+        if (port == mouse_ports[i]) return 1;
+    return 0;
+}
+
 u32 v86_io_in(u16 port, int size)
 {
     u32 v;
 
-    if (v86_debug_ops()->gcap_pass_in && v86_debug_ops()->gcap_pass_in(port, size, &v)) {
+    if (size != 1 && io_is_mouse_port(port)) {
+        v = inp(port) | (size == 2 ? 0xFF00U : 0xFFFFFF00U);
+    } else if (v86_debug_ops()->gcap_pass_in && v86_debug_ops()->gcap_pass_in(port, size, &v)) {
         /* `v86 -g`: 実機から幅どおりに読んで数えた */
     } else if (io_is_observed(port)) {
         v = inp(port);                  /* 観測: 実ポートを読んで中継 */
@@ -390,7 +404,7 @@ u32 v86_io_in(u16 port, int size)
         v = v86_kbd_in(port);
         if (port == V86_KBD_DATA) v86_pic_keyboard_read(v86_kbd_pending());
     } else {
-        v = (size == 1) ? 0xFFU : U16_MAX;
+        v = size == 1 ? U8_MAX : size == 2 ? U16_MAX : ~0U;
     }
     /* 採取中だけ・通さなかったポートだけ数える (通したものは上で数えた) */
     if (v86_debug_ops()->gcap_note_in) v86_debug_ops()->gcap_note_in(port, size, v);
@@ -403,7 +417,9 @@ u32 v86_io_in(u16 port, int size)
 
 void v86_io_out(u16 port, int size, u32 value)
 {
-    if (v86_debug_ops()->gcap_pass_out && v86_debug_ops()->gcap_pass_out(port, size, value)) {
+    if (size != 1 && io_is_mouse_port(port)) {
+        outp(port, (u8)value);
+    } else if (v86_debug_ops()->gcap_pass_out && v86_debug_ops()->gcap_pass_out(port, size, value)) {
         /* `v86 -g`: 記録してから実機へ幅どおりに書いた */
     } else if (io_is_observed(port)) {
         outp(port, value);              /* 観測: ログを取ってから実ポートへ */

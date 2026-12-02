@@ -109,21 +109,17 @@ static int v86_gp_emulate(u32 *frame, const u8 *pc, u32 len, int opsize16)
         v86_advance_ip(frame, len + 2);
         return 0;
 
-    case 0xE5:  /* IN AX, imm8 */
-        port = pc[len + 1];
-        v86_set_ax(frame, v86_io_in(port, 2));
-        v86_advance_ip(frame, len + 2);
-        return 0;
-
     case 0xEC:  /* IN AL, DX */
         port = (u16)(frame[V86F_EDX] & U16_MAX);
         v86_set_al(frame, v86_io_in(port, 1));
         v86_advance_ip(frame, len + 1);
         return 0;
 
-    case 0xED:  /* IN AX, DX */
-        port = (u16)(frame[V86F_EDX] & U16_MAX);
-        v86_set_ax(frame, v86_io_in(port, 2));
+    case 0xE5:  /* IN AX/EAX, imm8 */
+    case 0xED:  /* IN AX/EAX, DX */
+        if (pc[len] == 0xE5) port = pc[++len];
+        if (opsize16) v86_set_ax(frame, v86_io_in(port, 2));
+        else frame[V86F_EAX] = v86_io_in(port, 4);
         v86_advance_ip(frame, len + 1);
         return 0;
 
@@ -134,12 +130,6 @@ static int v86_gp_emulate(u32 *frame, const u8 *pc, u32 len, int opsize16)
         v86_advance_ip(frame, len + 2);
         return 0;
 
-    case 0xE7:  /* OUT imm8, AX */
-        port = pc[len + 1];
-        v86_io_out(port, 2, frame[V86F_EAX] & U16_MAX);
-        v86_advance_ip(frame, len + 2);
-        return 0;
-
     case 0xEE:  /* OUT DX, AL */
         port = (u16)(frame[V86F_EDX] & U16_MAX);
 
@@ -147,9 +137,10 @@ static int v86_gp_emulate(u32 *frame, const u8 *pc, u32 len, int opsize16)
         v86_advance_ip(frame, len + 1);
         return 0;
 
-    case 0xEF:  /* OUT DX, AX */
-        port = (u16)(frame[V86F_EDX] & U16_MAX);
-        v86_io_out(port, 2, frame[V86F_EAX] & U16_MAX);
+    case 0xE7:  /* OUT imm8, AX/EAX */
+    case 0xEF:  /* OUT DX, AX/EAX */
+        if (pc[len] == 0xE7) port = pc[++len];
+        v86_io_out(port, opsize16 ? 2 : 4, opsize16 ? (u16)frame[V86F_EAX] : frame[V86F_EAX]);
         v86_advance_ip(frame, len + 1);
         return 0;
 

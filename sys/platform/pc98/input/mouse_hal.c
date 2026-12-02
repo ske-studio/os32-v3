@@ -27,6 +27,7 @@ void mouse_hal_capture(i8 dx, i8 dy, u8 raw)
     input_capture(&e);
 }
 
+
 static u8 seamless_hal_src;
 static u16 seamless_hal_generation;
 
@@ -38,7 +39,7 @@ void mouse_hal_seamless_init(void)
     seamless_hal_src = src > 0 ? (u8)src : 0;
 }
 
-/* Foreground poll until the stage-B tick wiring is available. One device read. */
+/* One absolute sample per foreground snapshot. */
 void mouse_hal_seamless_poll(void)
 {
     i16 x, y;
