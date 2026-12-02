@@ -69,6 +69,10 @@ struct _Device {
      * NULL media_check means fixed media, generation=0. task context only. */
     int (*blk_read_u32)(Device *, u32 lba, int count, void *buf);
     int (*media_check)(Device *, u32 *generation);
+    unsigned cache_generation_only : 1;
+    unsigned capacity_unverified : 1;
+    int (*iso_read_error)(int rc);
+    int (*blk_write_u32)(Device *, u32 lba, int count, const void *buf);
 };
 
 /* ======== 定数 ======== */
@@ -76,7 +80,7 @@ struct _Device {
 
 /* ======== API ======== */
 
-/* デバイスシステム初期化 (全ドライバ登録) */
+/* デバイス登録表の初期化 */
 void dev_init(void);
 
 /* Register last in init: 0=success, -1=full/duplicate/invalid. */
@@ -89,8 +93,26 @@ int dev_register(Device *dev);
  * permanent ledger DEVICE reservations. Indices are enumeration only. */
 int dev_unregister(Device *dev);
 
-/* HDDデバイスの登録 (ユーティリティ) */
-void dev_register_hdd(int drive);
+enum { DEV_BLOCK_READ_AHEAD = 1, DEV_BLOCK_RESET_READ_CACHE, DEV_BLOCK_BACKING_STALE,
+       DEV_BLOCK_GEOMETRY, DEV_BLOCK_INFO, DEV_BLOCK_IDENTIFY, DEV_BLOCK_RANGE,
+       DEV_BLOCK_FLUSH, DEV_BLOCK_READ_ONE, DEV_BLOCK_WRITE_ONE };
+
+struct dev_range { u32 lba, count; };
+struct dev_one { u32 lba; void *dst; const void *src; };
+#define DEV_RAW_UNITS 4
+Device *dev_raw_disk(unsigned unit);
+int dev_bind_raw_disk(unsigned unit, Device *dev);
+int dev_raw_read_one(unsigned unit, u32 lba, void *dst);
+
+static inline int dev_block_ioctl(Device *d, int cmd, void *arg)
+{
+    return d && d->ioctl ? d->ioctl(d, cmd, arg) : -1;
+}
+#define DEV_BLOCK_WRITE_PROTECTED (-4)
+struct dev_read_ahead {
+    u32 lba, count;
+    void *dst;
+};
 
 /* デバイス検索 (名前で) */
 Device *dev_find(const char *name);

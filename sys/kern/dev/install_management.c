@@ -477,8 +477,10 @@ void install_mount_unlock(unsigned flags)
 
 int install_sync_pin(struct _Device *dev, u32 start, struct install_access *pin)
 {
+    struct _Device *parent;
+    int ordinary_rc;
     u32 unit, physical, generation;
-    int rc = platform_install_medium()->resolve(dev, start, 1, &unit, &physical, &generation);
+    int rc = platform_install_medium()->resolve(dev, start, 1, 0, &unit, &physical, &generation, &parent, &ordinary_rc);
     if (rc != 1) return rc;
     if (unit >= VFS_DEV_UNIT_MAX) return OS32_ERR_INVAL;
     struct reservation *r = &units[unit];
@@ -654,9 +656,11 @@ int install_view_io(struct install_access *a, u32 unit, u32 generation,
 
 void install_dirty_begin(void *ctx, struct _Device *dev, u32 start, u32 sectors)
 {
+    struct _Device *parent;
+    int ordinary_rc;
     u32 unit, physical, generation;
     const struct install_medium *m = platform_install_medium();
-    if (m->resolve(dev, start, sectors, &unit, &physical, &generation) != 1 ||
+    if (m->resolve(dev, start, sectors, 1, &unit, &physical, &generation, &parent, &ordinary_rc) != 1 ||
         unit >= VFS_DEV_UNIT_MAX) return;
     struct reservation *r = &units[unit];
     unsigned flags = irq_save();
@@ -697,8 +701,10 @@ int install_dirty_transfer(void *ctx, struct _Device *dev, u32 lba, u32 count,
                            void *dst, const void *src, int *handled)
 {
     const struct install_medium *m = platform_install_medium();
+    struct _Device *parent;
+    int ordinary_rc;
     u32 unit, physical, generation;
-    int rc = m->resolve(dev, lba, count, &unit, &physical, &generation);
+    int rc = m->resolve(dev, lba, count, src != 0, &unit, &physical, &generation, &parent, &ordinary_rc);
     *handled = rc < 0;
     if (rc != 1 || unit >= VFS_DEV_UNIT_MAX || units[unit].state == AVAILABLE) return rc;
     for (unsigned i = 0; i < VFS_MAX_FS; i++) {

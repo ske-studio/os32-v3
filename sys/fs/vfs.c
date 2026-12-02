@@ -9,7 +9,8 @@
 /* ======================================================================== */
 
 #include "install_access.h"
-#include "loop_contract.h"
+#include "dev.h"
+#include "loop_contract.h"    /* LOOP_MAX_SLOTS */
 #include "vfs_device.h"
 #include "vfs.h"
 #include "os32_kapi_shared.h" /* O_RDONLY, SEEK_SET 等 */
@@ -625,8 +626,8 @@ static int vfs_umount_checked_internal(const char *prefix, int management)
         if (mounts[i].ops->sync) {
             rc = mounts[i].ops->sync(mounts[i].fs_ctx);
             if (rc < 0) {
-                if (mounts[i].dev_type != VFS_DEV_LOOP ||
-                    !vfs_fd_is_stale(loop_dev_get_fd(mounts[i].dev_id)))
+                Device *dev = dev_find(mounts[i].dev_name);
+                if (!dev || !dev->ioctl || dev->ioctl(dev, DEV_BLOCK_BACKING_STALE, 0) != 1)
                     return rc;
                 console_printf(ATTR_WHITE, "umount: %s: backing file lost, discarded unwritten changes\n",
                                prefix);

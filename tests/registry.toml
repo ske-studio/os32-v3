@@ -513,17 +513,18 @@ ppc_seconds = { sh = 690 }
 spec = { path = "docs/design/tools/checks/tests_v2.md", section = "PowerMac の ATA ゲスト完了" }
 subsystem = "system"
 level = "L4"
-sources = ["make:all", "make:private-iso", "sys/platform/powermac/install_backend.c", "sys/fs/vfs.c", "sys/platform/powermac/partition_view.c", "sys/platform/powermac/root_boot.c", "sys/platform/powermac/platform_install_management.h", "sys/include/install_access.h", "sys/include/install_medium.h", "sys/platform/powermac/install_apm.h", "sys/kern/dev/install_management.c", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_ata", "sys/dev/ata/ide_request.inc", "sys/dev/ata/ide_pio.inc", "sys/dev/ata/ide.c", "sys/platform/powermac/ide_boot.c", "sys/platform/powermac/ide_tree.c", "sys/platform/powermac/platform_ide_bus.h", "sys/dev/ide/device_ide.c", "sys/platform/powermac/ppc_kernel.c", "userland/shell/main.c"]
+sources = ["sys/dev/ata/ide_device.c", "make:all", "make:private-iso", "sys/platform/powermac/install_backend.c", "sys/fs/vfs.c", "sys/platform/powermac/partition_view.c", "sys/platform/powermac/root_boot.c", "sys/platform/powermac/platform_install_management.h", "sys/include/install_access.h", "sys/include/install_medium.h", "sys/platform/powermac/install_apm.h", "sys/kern/dev/install_management.c", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_ata", "sys/dev/ata/ide_request.inc", "sys/dev/ata/ide_pio.inc", "sys/dev/ata/ide.c", "sys/platform/powermac/ide_boot.c", "sys/platform/powermac/ide_tree.c", "sys/platform/powermac/platform_ide_bus.h", "sys/dev/ide/device_ide.c", "sys/platform/powermac/ppc_kernel.c", "userland/shell/main.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["sh"] }
 weekly_only = ["sh"]
 needs = []
-expect = "読出し・媒体なし・予約書込み・未予約/長さ/owner 拒否時の書込数・RAW_ONLY 再試行・旧ビュー拒否・反復後のヒープ使用量・unit 1 の管理 mount・本人 ACTIVE の復旧 STALE→IO・置換 COMMIT 失敗3種と再導入"
+expect = "読出し・再検出時の物理表と公開区画・親への区画転送・媒体なし・予約書込み・未予約/長さ/owner 拒否時の書込数・RAW_ONLY 再試行・旧ビュー拒否・反復後のヒープ使用量・unit 1 の管理 mount・本人 ACTIVE の復旧 STALE→IO・置換 COMMIT 失敗3種と再導入"
 limits = "mac99 IDE 専用 raw"
 gates = ["push", "main"]
-mutations = [{ id = "ata_read_lba", config = "sh", when = "after_build", replace = "sys/dev/ata/ide_request.inc", old = "else rc = ide_read_one(drive, lba, dst);", new = "else rc = ide_read_one(drive, lba == 2047 ? 2046 : lba, dst);", fail = "read 2047 returned sector 2046" }, { id = "ata_write_count", config = "sh", when = "after_build", replace = "sys/dev/ata/ide.c", old = "return ide_request(unit, lba, count, 0, sectors);", new = "for (u32 i=0; i<count; ++i) { int rc=ide_request(unit,lba+i,1,0,(const u8 *)sectors+i*512); if (rc) return rc; } return 0;", fail = "correct payload used two write commands" },
+mutations = [{ id = "ata_read_lba", config = "sh", when = "after_build", replace = "sys/dev/ata/ide_device.c", old = "return ide_install_read(unit, r->lba, r->dst);", new = "return ide_install_read(unit, r->lba == 2047 ? 2046 : r->lba, r->dst);", fail = "read 2047 returned sector 2046" }, { id = "ata_write_count", config = "sh", when = "after_build", replace = "sys/dev/ata/ide.c", old = "return ide_request(unit, lba, count, 0, sectors);", new = "for (u32 i=0; i<count; ++i) { int rc=ide_request(unit,lba+i,1,0,(const u8 *)sectors+i*512); if (rc) return rc; } return 0;", fail = "correct payload used two write commands" },
     { id = "ata_mount_hd0_only", config = "sh", when = "after_build", replace = "sys/fs/vfs.c", old = "kstrcmp(dev_name, target)", new = "kstrcmp(dev_name, target) || unit != 0", fail = "write1 ATA failed=mount rc=-9" },
-    { id = "ata_owned_raw_error", config = "sh", when = "after_build", replace = "sys/platform/powermac/install_backend.c", old = "return format_reserved(drv, root, sectors);", new = "return ext2_format_at(drv, root.start_lba, root.sectors);", fail = "write1 owner leaked STALE" }]
+    { id = "ata_owned_raw_error", config = "sh", when = "after_build", replace = "sys/platform/powermac/install_backend.c", old = "return format_reserved(drv, root, sectors);", new = "return ext2_format_at(drv, root.start_lba, root.sectors);", fail = "write1 owner leaked STALE" },
+    { id = "ata_keep_missing_parent", config = "sh", when = "after_build", replace = "sys/dev/ata/ide_device.c", old = "        dev_bind_raw_disk(i, 0);", new = "        /* Keep the old raw binding. */", fail = "missing rescan=1 raw=0" }]
 
 [[check]]
 id = "v86_timeout_image"
@@ -2931,7 +2932,7 @@ x86_seconds = { pc98 = 9 }
 spec = { path = "docs/design/tools/checks/tests_v2.md", section = "ext2 formatter の媒体選択" }
 subsystem = "fs"
 level = "L2"
-sources = ["sys/fs/ext2/ext2_fmt.c", "sys/fs/ext2/ext2_layout.c", "sys/platform/pc98/storage/ext2_medium_ide.c", "sys/dev/block/ext2_medium_loop.c", "sys/dev/block/loop_dev.c", "sys/include/loop_contract.h", "sys/include/ext2_medium_contract.h", "sys/fs/pc98pt.c", "tests/support/fixtures/ext2_medium_select/medium.c", "docs/decisions/fs/EXT2_MEDIUM_RESOLVE_DESIGN.md"]
+sources = ["sys/fs/ext2/ext2_fmt.c", "sys/fs/ext2/ext2_layout.c", "sys/platform/pc98/storage/ext2_medium_ide.c", "sys/dev/block/ext2_medium_loop.c", "sys/dev/block/loop_dev.c", "sys/include/loop_contract.h", "sys/include/ext2_medium_contract.h", "sys/fs/pc98pt.c", "sys/hal/block/dev.h", "tests/support/fixtures/ext2_medium_select/medium.c", "docs/decisions/fs/EXT2_MEDIUM_RESOLVE_DESIGN.md"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -2971,16 +2972,25 @@ x86_seconds = { pc98 = 52 }
 spec = { path = "docs/design/fs/README.md", section = "vfs" }
 subsystem = "fs"
 level = "L2"
-sources = ["sys/platform/pc98/boot_names.c", "sys/platform/pc98/storage/ext2_medium_ide.c", "sys/fs/vfs.c", "sys/fs/vfs_fd.c", "sys/fs/vfs.h", "sys/fs/vfs_device.h", "sys/fs/ext2", "sys/dev/block/loop_dev.c", "sys/dev/block/ext2_medium_loop.c", "sys/include/ext2_medium_contract.h", "sys/include/loop_contract.h", "sys/fs/isofs", "sys/kern/mm/kmalloc.c", "userland/shell/cmd_mnt.c", "userland/shell/cmd_sys.c", "userland/shell/cmd_fs_shared.c", "sys/fs/serialfs", "sys/fs/fat", "lib/os_time.c", "tools/mkfat12.py", "tests/support/fixtures/loop_mount/session.c", "tests/support/fixtures/loop_mount/fat.c", "tests/support/fixtures/loop_mount/devices.S", "tests/support/fixtures/loop_mount/shell.c", "tests/support/fixtures/loop_mount/hd-io.txt", "tests/support/fixtures/loop_mount/mount.c", "tests/support/fixtures/input_policy/entry.S"]
+sources = ["sys/hal/block/dev.c", "sys/hal/block/dev.h", "sys/platform/pc98/boot_names.c", "sys/platform/pc98/storage/ext2_medium_ide.c", "sys/fs/vfs.c", "sys/fs/vfs_fd.c", "sys/fs/vfs.h", "sys/fs/vfs_device.h", "sys/fs/ext2", "sys/dev/block/loop_dev.c", "sys/dev/block/ext2_medium_loop.c", "sys/include/ext2_medium_contract.h", "sys/include/loop_contract.h", "sys/fs/isofs", "sys/kern/mm/kmalloc.c", "userland/shell/cmd_mnt.c", "userland/shell/cmd_sys.c", "userland/shell/cmd_fs_shared.c", "sys/fs/serialfs", "sys/fs/fat", "lib/os_time.c", "tools/mkfat12.py", "sys/dev/ata/cd_body.c", "sys/kapi/kapi_generated.c", "tools/ops/kernel_includes.py", "tests/support/fixtures/loop_mount/media.c", "tests/support/fixtures/loop_mount/session.c", "tests/support/fixtures/loop_mount/fat.c", "tests/support/fixtures/loop_mount/devices.S", "tests/support/fixtures/loop_mount/shell.c", "tests/support/fixtures/loop_mount/hd-io.txt", "tests/support/fixtures/loop_mount/mount.c", "tests/support/fixtures/input_policy/entry.S"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "ext2 上の像を lo0〜lo3 に装着して format・mount・書込み・umount・再 mount・読戻しが通り、HD と各 loop の mount 数・使用中の拒否・ISO との共存・低ヒープ時の元データ保持・HD 正常系の全要求を照合する。前景 SFS の終了で /host が外れ、再開後も旧 loop の I/O は失敗する。失効後の sync 失敗は通知して umount・detach・別の像の再装着が通り、有効な FD の sync 失敗は umount を断る。FAT の大小文字別名の二重装着は BUSY"
+expect = "ext2 上の像を lo0〜lo3 に装着して format・mount・書込み・umount・再 mount・読戻しが通り、HD と各 loop の mount 数・使用中の拒否・ISO との共存・低ヒープ時の元データ保持・HD 正常系の全要求を照合する。前景 SFS の終了で /host が外れ、再開後も旧 loop の I/O は失敗する。失効後の sync 失敗は通知して umount・detach・別の像の再装着が通り、有効な FD の sync 失敗は umount を断る。FAT の大小文字別名の二重装着は BUSY。PVD を読めても宣言された volume が信用できる媒体容量を超える場合は mount を断る"
 limits = "媒体・時計・SFS の通信相手は模型。製品シェルの入口をホストで呼び、ゲスト起動と打鍵は NP21/W の受入で確認する"
 gates = ["push", "main"]
 mutations = [
-    { id = "keep_stale_loop", config = "pc98", when = "after_build", replace = "sys/fs/vfs.c", old = "!vfs_fd_is_stale(loop_dev_get_fd(mounts[i].dev_id))", new = "1", fail = "stale backing recovery" },
-    { id = "discard_live_loop", config = "pc98", when = "after_build", replace = "sys/fs/vfs.c", old = "!vfs_fd_is_stale(loop_dev_get_fd(mounts[i].dev_id))", new = "0", fail = "live backing sync error" },
+    { id = "keep_stale_loop", config = "pc98", when = "after_build", replace = "sys/fs/vfs.c", old = "dev->ioctl(dev, DEV_BLOCK_BACKING_STALE, 0) != 1", new = "1", fail = "stale backing recovery" },
+    { id = "discard_live_loop", config = "pc98", when = "after_build", replace = "sys/fs/vfs.c", old = "dev->ioctl(dev, DEV_BLOCK_BACKING_STALE, 0) != 1", new = "0", fail = "live backing sync error" },
+    { id = "lookup_by_prefix", config = "pc98", when = "after_build", replace = "sys/fs/vfs.c", old = "dev_find(mounts[i].dev_name)", new = "dev_find(mounts[i].prefix + 1)", fail = "registered backing lookup" },
+    { id = "lookup_first_row", config = "pc98", when = "after_build", replace = "sys/fs/vfs.c", old = "dev_find(mounts[i].dev_name)", new = "dev_find(mounts[0].dev_name)", fail = "stale backing recovery" },
+    { id = "raw_cd_conversion", config = "pc98", when = "after_build", replace = "sys/dev/ata/cd_body.c", old = "return atapi_read_sectors((u32)lba, (u32)count, buf);", new = "int rc = atapi_read_sectors((u32)lba, (u32)count, buf); return rc ? VFS_ERR_IO : 0;", fail = "CD error mapping" },
+    { id = "pvd_raw_error", config = "pc98", when = "after_build", replace = "sys/fs/isofs/iso9660_media.c", old = "iso_read_device(dev, ISO_PVD_LBA, 1, pvd)", new = "dev_blk_read_lba(dev, ISO_PVD_LBA, 1, pvd)", fail = "CD error mapping" },
+    { id = "pvd_volume_bounds", config = "pc98", when = "after_build", replace = "sys/fs/isofs/iso9660_media.c", old = "        (!dev->capacity_unverified &&\n         volume > dev->total_sects / (ISO_SECTOR_SIZE / dev->sect_size)) ||\n", new = "        0 ||\n", fail = "PVD volume bounds" },
+    { id = "fd_generation_role", config = "pc98", when = "after_build", replace = "sys/fs/isofs/iso9660_media.c", old = "dev->cache_generation_only ? 0 : gen", new = "dev->cache_generation_only ? gen : 0", fail = "FD media identity" },
+    { id = "extra_path_retry", config = "pc98", when = "after_build", replace = "sys/fs/isofs/iso9660.c", old = "attempt < ISO_IO_ATTEMPTS; attempt++) {\n        int ret = iso_check_media", new = "attempt <= ISO_IO_ATTEMPTS; attempt++) {\n        int ret = iso_check_media", fail = "bounded media retry" },
+    { id = "extra_extent_retry", config = "pc98", when = "after_build", replace = "sys/fs/isofs/iso9660.c", old = "attempt < ISO_IO_ATTEMPTS; attempt++) {\n        u32 file_lba", new = "attempt <= ISO_IO_ATTEMPTS; attempt++) {\n        u32 file_lba", fail = "bounded media retry" },
+    { id = "repeat_listing_notice", config = "pc98", when = "after_build", replace = "sys/fs/isofs/iso9660.c", old = "cb(&ent, user_ctx);", new = "cb(&ent, user_ctx); cb(&ent, user_ctx);", fail = "bounded media retry" },
     { id = "missing_loop_name", config = "pc98", when = "after_build", replace = "sys/platform/pc98/boot_names.c", old = '"lo", VFS_NAME_DIGIT_EXACT', new = '"lx", VFS_NAME_DIGIT_EXACT', fail = "loop name resolution" },
     { id = "count_loop_as_hd", config = "pc98", when = "after_build", replace = "sys/fs/vfs.c", old = "type = VFS_DEV_LOOP;", new = "type = VFS_DEV_HD;", fail = "loop mount count" },
     { id = "allow_mounted_format", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_fmt.c", old = "vfs_dev_mount_count(drive) > 0", new = "vfs_dev_mount_count(drive) > 1", fail = "mounted format" },
@@ -3256,7 +3266,7 @@ x86_seconds = { pc98 = 112 }
 spec = { path = "docs/decisions/INPUT_E_DESIGN.md", section = "小段と受入（各段は登録・試験・所有宣言込みで差分は原則 ≤350 行、INPUT_HAL_DESIGN §10.4 の上限は各 ≤380 行）" }
 subsystem = "input"
 level = "L1"
-sources = ["tools/serialfs_host.py", "sys/kern/kstring.c", "sys/fs/fat/fatfs_vfs.c", "sys/fs/isofs/iso9660.c", "sdk/kapi.json", "sys/kapi/kapi_generated.c", "userland/lib/rt/ls.c", "sys/input/input_context.c", "sys/input/input_delivery.c", "sys/input/input_interrupt.c", "sys/fs/ext2/ext2_dir.c", "sys/fs/ext2/ext2_vfs.c", "sys/fs/vfs.c", "sys/kern/exec/ring3_ls.c", "sys/hal/input/legacy_ring.c", "userland/shell/ui.c", "userland/shell/rshell.c", "tests/support/fixtures/input_policy/list_scan.c", "tests/support/fixtures/input_policy/stop_prompt.c", "tests/support/fixtures/input_policy/transfer.c", "sys/platform/pc98/input/kbd.c", "sys/kern/exec/exec_abort.inc", "tests/support/fixtures/input_policy/pc98_stop.c", "userland/shell/cmd_output.h", "userland/shell/hwb_exec.c", "userland/shell/hwb_parse.c", "userland/shell/hwb_probe.c", "userland/shell/hwb_log.c", "userland/shell/cmd_dir.c", "userland/shell/cmd_file.c", "userland/shell/cmd_hdprep.c", "userland/shell/cmd_hw.c", "userland/shell/sh_policy.inc", "tests/support/fixtures/input_policy/command.c", "tests/input/input_shell_policy.py"]
+sources = ["sys/fs/fat/fatfs_vfs_read_cache.inc", "sys/hal/block/dev.h", "tools/serialfs_host.py", "sys/kern/kstring.c", "sys/fs/fat/fatfs_vfs.c", "sys/fs/isofs/iso9660.c", "sys/fs/isofs/iso9660.h", "sys/fs/isofs/iso9660_media.h", "sdk/kapi.json", "sys/kapi/kapi_generated.c", "userland/lib/rt/ls.c", "sys/input/input_context.c", "sys/input/input_delivery.c", "sys/input/input_interrupt.c", "sys/fs/ext2/ext2_dir.c", "sys/fs/ext2/ext2_vfs.c", "sys/fs/vfs.c", "sys/kern/exec/ring3_ls.c", "sys/hal/input/legacy_ring.c", "userland/shell/ui.c", "userland/shell/rshell.c", "tests/support/fixtures/input_policy/list_scan.c", "tests/support/fixtures/input_policy/stop_prompt.c", "tests/support/fixtures/input_policy/transfer.c", "sys/platform/pc98/input/kbd.c", "sys/kern/exec/exec_abort.inc", "tests/support/fixtures/input_policy/pc98_stop.c", "userland/shell/cmd_output.h", "userland/shell/hwb_exec.c", "userland/shell/hwb_parse.c", "userland/shell/hwb_probe.c", "userland/shell/hwb_log.c", "userland/shell/cmd_dir.c", "userland/shell/cmd_file.c", "userland/shell/cmd_hdprep.c", "userland/shell/cmd_hw.c", "userland/shell/sh_policy.inc", "tests/support/fixtures/input_policy/command.c", "tests/input/input_shell_policy.py"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -3329,7 +3339,7 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/fs/HDPREP_DRIVE_DESIGN.md", section = "機種が引き受ける判定" }
 subsystem = "fs"
 level = "L2"
-sources = ["sys/platform/pc98/install_hdprep.c", "sys/platform/pc98/install_geometry.h", "sys/platform/pc98/install_plan.c", "sys/platform/pc98/platform_install_layout.h", "sys/fs/pc98pt.c", "sys/platform/pc98/storage/ext2_medium_ide.c"]
+sources = ["tests/support/fixtures/raw_disk/pc98.c", "tests/support/fixtures/raw_disk/platform_ide_bus.h", "sys/dev/ide/device_ide.c", "sys/dev/ata/ide.c", "sys/dev/ata/ide_device.c", "sys/dev/ata/ide_addr.c", "sys/dev/ata/ide_request.inc", "sys/hal/block/dev.c", "sys/hal/block/dev.h", "sys/platform/pc98/boot_disk.c", "sys/include/ide_contract.h", "sys/platform/pc98/install_hdprep.c", "sys/platform/pc98/install_geometry.h", "sys/platform/pc98/install_plan.c", "sys/platform/pc98/platform_install_layout.h", "sys/fs/pc98pt.c", "sys/platform/pc98/storage/ext2_medium_ide.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -3338,6 +3348,10 @@ expect = "hd0〜3 の表と探りの I/O 先、mount の開始・長さ、hd2/3 
 limits = "模擬 KAPI とブロック装置。ゲストのシェルと実機 I/O は後段"
 gates = ["push", "main"]
 mutations = [
+    { id = "raw_public_lookup", config = "pc98", when = "after_build", replace = "sys/hal/block/dev.c", old = "return unit < DEV_RAW_UNITS ? raw_disks[unit] : 0;", new = "return unit < DEV_RAW_UNITS ? dev_get(unit) : 0;", fail = "physical ATA contract" },
+    { id = "raw_frozen_geom", config = "pc98", when = "after_build", replace = "sys/dev/ata/ide.c", old = "IdeGeom *g = &drive_geom[drive & (IDE_MAX_DRIVES - 1)];", new = "IdeGeom unused; IdeGeom *g = &drive_geom[drive & (IDE_MAX_DRIVES - 1)]; if (g->valid) g = &unused;", fail = "physical ATA contract" },
+    { id = "raw_clear_failed_geom", config = "pc98", when = "after_build", replace = "sys/dev/ata/ide.c", old = "ret = ide_wait_drq();\n    if (ret != IDE_OK) return IDE_ERR_NO_DRIVE;", new = "ret = ide_wait_drq();\n    if (ret != IDE_OK) { drive_geom[drive & 3].valid = 0; return IDE_ERR_NO_DRIVE; }", fail = "physical ATA contract" },
+
     { id = "hdprep_live_geometry", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_hdprep.c", old = "geometry->table_heads = info.heads;\n        geometry->table_spt = info.sectors;", new = "geometry->table_heads = hg.ata_def_heads;\n        geometry->table_spt = hg.ata_def_spt;", fail = "PC-98 table round trip mismatch" },
     { id = "hdprep_current_geometry", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_hdprep.c", old = "geometry->table_heads = info.heads;\n        geometry->table_spt = info.sectors;", new = "geometry->table_heads = hg.ata_cur_heads;\n        geometry->table_spt = hg.ata_cur_spt;", fail = "PC-98 table round trip mismatch" },
 ]
@@ -3718,7 +3732,7 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/design/drivers/block/netcd.md", section = "読みと媒体の確かめ" }
 subsystem = "system"
 level = "L2"
-sources = ["sys/dev/block/netcd.c", "sys/kern/kstring_c.c", "tools/ops/kernel_includes.py", "tests/support/fixtures/netcd_read_deadline"]
+sources = ["sys/dev/block/netcd.c", "sys/hal/block/dev.h", "sys/kern/kstring_c.c", "tools/ops/kernel_includes.py", "tests/support/fixtures/netcd_read_deadline"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -3879,7 +3893,7 @@ x86_seconds = { pc98 = 19 }
 spec = { path = "docs/KAPI_SPEC.md", section = "HDD の全体置換 (v94)" }
 subsystem = "fs"
 level = "L2"
-sources = ["make:pc98-dev-iso", "make:private-iso", "tests/infra/ppc_fd_media.py", "userland/system/cdinst.c", "userland/system/install.c", "userland/system/inst_hdd.c", "userland/system/inst_hdd.h", "userland/system/inst_disk.c", "userland/system/inst_disk.h", "userland/shell/hdprep_plan.h", "userland/lib/rt/pkg.c", "sys/platform/pc98/platform_install_layout.h", "sys/platform/pc98/install_target.c", "sys/platform/powermac/install_target.c", "sys/platform/powermac/platform_install_layout.h", "sys/platform/powermac/install_backend.c", "sys/kern/dev/install_management.c", "sys/include/install_medium.h", "sys/include/inst_target.h", "sys/include/hdprep_plan_contract.h", "sdk/kapi.json", "sys/kapi/kapi_generated.c", "tools/mkpkg.py", "tools/ops/kernel_includes.py", "tests/support/fixtures/install_replace", "tests/support/fixtures/input_policy/arch_io.h", "tests/support/fixtures/input_policy/include/string.h", "sys/kern/kstring_c.c"]
+sources = ["sys/hal/block/dev.h", "sys/platform/powermac/partition_view.c", "sys/hal/block/dev.c", "make:pc98-dev-iso", "make:private-iso", "tests/infra/ppc_fd_media.py", "userland/system/cdinst.c", "userland/system/install.c", "userland/system/inst_hdd.c", "userland/system/inst_hdd.h", "userland/system/inst_disk.c", "userland/system/inst_disk.h", "userland/shell/hdprep_plan.h", "userland/lib/rt/pkg.c", "sys/platform/pc98/platform_install_layout.h", "sys/platform/pc98/install_target.c", "sys/platform/powermac/install_target.c", "sys/platform/powermac/platform_install_layout.h", "sys/platform/powermac/install_backend.c", "sys/kern/dev/install_management.c", "sys/include/install_medium.h", "sys/include/inst_target.h", "sys/include/hdprep_plan_contract.h", "sdk/kapi.json", "sys/kapi/kapi_generated.c", "tools/mkpkg.py", "tools/ops/kernel_includes.py", "tests/support/fixtures/install_replace", "tests/support/fixtures/input_policy/arch_io.h", "tests/support/fixtures/input_policy/include/string.h", "sys/kern/kstring_c.c"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 weekly_only = ["powermac"]
@@ -3887,7 +3901,11 @@ needs = []
 expect = "PowerMac の root 長 min(256 MiB, 残容量)、両入口の置換確認と取消時の媒体全体、cdinst の予約失敗時のマウント有無別の全文・終了値、PC-98 の基点版の表示・終了値と非対応 wrapper、COMMIT 失敗時の即時復旧・再予約、両機種の CD 配置・旧盤拒否・分割・欠品の順と承認取消を照合"
 limits = "qemu-i386 で両入口、qemu-ppc で FD 収録の cdinst を実行。IDE と VFS は模擬。"
 gates = ["push", "main"]
-mutations = [{ id = "cd_skip_old_layout", config = "pc98", when = "after_build", replace = "userland/system/cdinst.c", old = 'if (has_type(CD_MOUNT "/BOOT.PKG", OS_S_IFREG)', new = 'if (0 && has_type(CD_MOUNT "/BOOT.PKG", OS_S_IFREG)', fail = "layout refusal transcript mismatch" },
+mutations = [
+    { id = "view_offset_twice", config = "pc98", when = "after_build", replace = "sys/platform/powermac/partition_view.c", old = "v->first+lba : lba", new = "v->first+v->first+lba : lba", fail = "COMMIT recovery mismatch" },
+    { id = "view_write_before_admission", config = "pc98", when = "after_build", replace = "sys/hal/block/dev.c", old = "if (mapped < 0) return mapped;", new = "if (mapped < 0) return mapped; if (mapped && ordinary_rc) return ordinary_rc;", fail = "COMMIT recovery mismatch" },
+    { id = "restore_public_write", config = "pc98", when = "after_build", replace = "sys/platform/powermac/install_backend.c", old = "d->blk_write_u32(d, lba, count, src)", new = "dev_blk_write_lba(d, lba, count, src)", fail = "COMMIT recovery mismatch" },
+    { id = "cd_skip_old_layout", config = "pc98", when = "after_build", replace = "userland/system/cdinst.c", old = 'if (has_type(CD_MOUNT "/BOOT.PKG", OS_S_IFREG)', new = 'if (0 && has_type(CD_MOUNT "/BOOT.PKG", OS_S_IFREG)', fail = "layout refusal transcript mismatch" },
     { id = "skip_replace_confirmation", config = "pc98", when = "after_build", replace = "userland/system/cdinst.c", old = "if (inst_hdd_ask_erase(api, &tgt) != 0)", new = "if (0)", fail = "replacement confirmation skipped: rejected image changed" },
     { id = "powermac_root_cap", config = "pc98", when = "after_build", replace = "userland/system/inst_disk.h", old = "#define INST_PART_MB        HDPREP_MAX_MB", new = "#define INST_PART_MB        64", fail = "PowerMac installer root capacity mismatch" },
     { id = "skip_install_missing_hint", config = "powermac", when = "after_build", replace = "userland/system/install.c", old = 'api->kprintf(0x4F, "%s", PLATFORM_INSTALL_MISSING_MEDIA);', new = "(void)0;", fail = "PowerMac unified install refusal mismatch" },
@@ -4422,3 +4440,40 @@ mutations = [
  { id = "np2_interrupt", config = "pc98", when = "after_build", replace = "sys/dev/char/np2sysp.c", old = "int len = np2_recv_str(buf, maxlen < capacity ? maxlen : capacity);", new = "irq_restore(flags); int len = np2_recv_str(buf, maxlen < capacity ? maxlen : capacity);", fail = "NP2 response atomicity" },
  { id = "np2_limit", config = "pc98", when = "after_build", replace = "sys/dev/char/np2sysp.c", old = "maxlen < capacity ? maxlen : capacity", new = "maxlen", fail = "NP2 response bound" },
 ]
+
+[[check]]
+id = "fdc_device"
+x86_seconds = { pc98 = 2 }
+spec = { path = "docs/design/drivers/block/fdc_track.md", section = "Device の登録と FatFs の転送" }
+subsystem = "fs"
+level = "L2"
+sources = ["sys/hal/block/dev.c", "sys/hal/block/dev.h", "sys/dev/block/fdc.c", "sys/dev/block/fdc_device.c", "sys/dev/block/fdc_track.c", "sys/dev/block/fat_diskio.c", "sys/platform/pc98/boot.c", "sys/fs/fat/fatfs_vfs_read_cache.inc", "tests/support/fixtures/fdc_device/file_cache.c", "tests/support/fixtures/fdc_device/boot.c", "tests/support/fixtures/fdc_device/media.c", "tests/support/fixtures/fdc_device/platform_io.h", "tests/support/fixtures/input_policy/entry.S"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "二台目の登録失敗を戻し、通常読取りと先読みの転送回数・内容、登録済みの同一 FD で媒体設定を変えた後の先読み・容量・セクタ長・末尾 CHS 書込み、世代差と保護状態を照合する"
+limits = "FDC の物理転送・DMA バッファ・3 モードのポート I/O は代役。起動表示は出力先の代役で照合する"
+gates = ["push", "main"]
+mutations = [
+    { id = "omit_media_geometry_update", config = "pc98", when = "after_build", replace = "sys/dev/block/fdc.c", old = "    fdc_update_device_geometry(drv);", new = "    /* Omit the registered device geometry update. */", fail = "media change capacity or sector size" },
+    { id = "fixed_floppy_geometry", config = "pc98", when = "after_build", replace = "sys/dev/block/fdc_device.c", old = "const struct fdc_geom *g = fdc_get_geom(drv);", new = "const struct fdc_geom *g = fdc_get_geom(0);", fail = "geometry or selection" },
+    { id = "fixed_floppy_generation", config = "pc98", when = "after_build", replace = "sys/dev/block/fdc_device.c", old = "*generation = fdc_media_gen(dev->bus_id);", new = "*generation = 0;", fail = "media generation" },
+    { id = "split_floppy_reads", config = "pc98", when = "after_build", replace = "sys/dev/block/fat_diskio.c", old = "if (fdd_dev->ioctl) {", new = "if (0) {", fail = "read-ahead contents or count" }]
+
+[[check]]
+id = "block_module_pairs"
+x86_seconds = { pc98 = 80 }
+spec = { path = "docs/design/kernel/module/module_image.md", section = "3 つの関数" }
+subsystem = "fs"
+level = "L2"
+sources = ["make:all", "build/cd-module.mk", "build/lan-module.mk", "tools/prototypes/cd_imports.def", "tools/prototypes/lan_imports.def", "tools/gen_sqlite_imports.py", "sys/hal/block/dev.h", "sys/kern/module/module_image.c", "tools/mkmod.py", "tools/module_schema.py", "tools/ops/kernel_includes.py", "tests/support/fixtures/block_modules/header.c", "tests/support/fixtures/input_policy/entry.S"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "通常と R1 の CD/LAN 部品のヘッダを対応する resident 条件で受け入れ、段2の ABI は両方向で ABI_MISMATCH、別像は PAIR_MISMATCH"
+limits = "登録検査はヘッダ照合まで。段2の実部品との混在と entry・登録・CD 読取は取り込み時のロード試験で照合"
+gates = ["push", "main"]
+mutations = [
+    { id = "old_lan_contract", config = "pc98", when = "after_build", replace = "tools/prototypes/lan_imports.def", old = "\"sys/hal/block/dev.h\",\n    \"sys/include/lan_contract.h\"", new = '"sys/include/lan_contract.h"', fail = "Device contract generation" },
+    { id = "ignore_module_generation", config = "pc98", when = "after_build", replace = "sys/kern/module/module_image.c", old = "h[MI_ABI] != policy->module_abi_gen", new = "0", fail = "previous module generation" },
+    { id = "ignore_image_pair", config = "pc98", when = "after_build", replace = "sys/kern/module/module_image.c", old = "h[MI_PAIR_CRC] != policy->pair_image_crc", new = "0", fail = "wrong resident pair" }]

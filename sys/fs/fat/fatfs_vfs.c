@@ -511,7 +511,7 @@ static u32 pc98_find_fat_partition(int drv, u16 phys_sec_size)
 
     /* ジオメトリ取得。区画表の CHS → LBA は ext2 と同じ規則 (BIOS 幾何、無ければ
      * IDENTIFY の既定) で読む — 票 TASK_HDD_INSTALL 段 1 (m4)。 */
-    if (platform_disk_geometry_get(drv, &info) != 0) return 0;
+    if (dev_block_ioctl(dev_raw_disk(drv), DEV_BLOCK_GEOMETRY, &info) != 0) return 0;
     if (bootinfo_part_geom(drv, &heads, &spt) < 0) return 0;
 
     /* Device API ポインタ取得 */
@@ -643,7 +643,7 @@ static void *fatfs_vfs_mount(int dev_id)
         Device *blkdev = (Device *)0;
 
         /* IDE物理セクタサイズを取得 (SASI 256B判定) */
-        if (platform_disk_geometry_get(drv_num, &ide_info) == 0) {
+        if (dev_block_ioctl(dev_raw_disk(drv_num), DEV_BLOCK_GEOMETRY, &ide_info) == 0) {
             phys_sec_size = ide_info.phys_sector_size;
         }
         diskio_set_hdd_ide_phys_size(phys_sec_size);

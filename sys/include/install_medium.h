@@ -23,8 +23,8 @@ struct install_medium {
     int (*view_unit)(unsigned logical, u32 *unit);
     /* 0 = unrelated device, 1 = mapped, negative = stale or out of range.
      * A raw alias has generation 0. Views return their issuing generation. */
-    int (*resolve)(struct _Device *, u32 lba, u32 count, u32 *unit,
-                   u32 *physical, u32 *generation);
+    int (*resolve)(struct _Device *, u32 lba, u32 count, int writing, u32 *unit,
+                   u32 *physical, u32 *generation, struct _Device **parent, int *ordinary_rc);
     int (*read)(u32 unit, u32 lba, void *sector);
     int (*write)(u32 unit, u32 lba, u32 count, const void *sectors);
     /* Wait for issued transfers and flush old dirty buffers with their saved

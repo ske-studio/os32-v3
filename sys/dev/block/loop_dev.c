@@ -162,6 +162,14 @@ static int detect_format(const char *path)
 /*  公開 API                                                                */
 /* ======================================================================== */
 
+static int loop_ioctl(Device *dev, int cmd, void *arg)
+{
+    LoopSlot *slot = dev->priv;
+    (void)arg;
+    if (cmd != DEV_BLOCK_BACKING_STALE) return -1;
+    return slot->in_use && vfs_fd_is_stale(slot->fd);
+}
+
 void loop_dev_init(void)
 {
     int i;
@@ -182,7 +190,7 @@ void loop_dev_init(void)
         s->dev.blk_write   = 0;
         s->dev.chr_read    = 0;
         s->dev.chr_write   = 0;
-        s->dev.ioctl       = 0;
+        s->dev.ioctl       = loop_ioctl;
         s->dev.priv        = (void *)s;
         s->dev.blk_read_chs  = 0;
         s->dev.blk_write_chs = 0;

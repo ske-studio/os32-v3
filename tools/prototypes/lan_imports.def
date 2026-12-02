@@ -1,6 +1,7 @@
 {
   "schema": 1,
   "contracts": [
+    "sys/hal/block/dev.h",
     "sys/include/lan_contract.h",
     "sys/include/pci_dev_contract.h",
     "sys/include/pci_bind_contract.h",

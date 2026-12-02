@@ -44,6 +44,10 @@ def diagnostic_media(case):
     driver = ATA / "ide.c"
     source = driver.read_text()
     if case == "read":
+        site = "ret = ide_identify(idx, &drive_info[idx]);"
+        source = "int ata_hide_disk;\n" + edit(
+            source, site, "ret = ata_hide_disk && idx == 0 ? IDE_ERR_NO_DRIVE"
+            " : ide_identify(idx, &drive_info[idx]);")
         site = "static int ide_wait_bsy(u32 limit_ms)"
         source = edit(source, site, "static unsigned probing, polls;\n" + site)
         source = edit(source, "u8 st = ide_bus_alt();",
@@ -59,11 +63,11 @@ void ata_wait_probe(void)
 """
         boot = PM / "ide_boot.c"
         report = (FIXTURE / "read.inc").read_text()
-        adapter = edit(boot.read_text(), "void pm_ide_boot", report + "\nvoid pm_ide_boot")
-        adapter = edit(adapter, "    ide_init();", r'''    ata_wait_probe();
+        adapter = edit(boot.read_text(), "    ide_detect_devices();", r'''    ata_wait_probe();
     kprintf(7, "ATA pa=%08x\r\n", ata_first_pa);
-    ide_init();
+    ide_detect_devices();
     ata_read_report();''')
+        adapter = edit(adapter, "void pm_ide_boot", report + "\nvoid pm_ide_boot")
         tree = PM / "ide_tree.c"
         walk = "walk(ofw_child(root), root, 0, 0, &left, &bank, pa);"
         capture = edit(tree.read_text(), "void pm_ide_capture", "u32 ata_first_pa;\nvoid pm_ide_capture")
@@ -99,10 +103,11 @@ void ata_wait_probe(void)
         kprintf(7, "ATA done\r\n");
         for (;;) { /* Leave the disk at the diagnostic completion point. */ }''')
         device = Path("sys/dev/ide/device_ide.c")
-        provider = edit(device.read_text(), "(void)ide_init();",
+        provider = edit(device.read_text(), "(void)ide_detect_devices();",
                         f"extern void ata_write_report(int);\n    ata_write_report({int(case == 'deny')});")
-        for name in ("ide_write_sector", "ide_write_sectors"):
-            site = "    return " + name + "("
+        for call in ("raw_request(unit_of(drv), lba, 1, 0, buf, 1, 1)",
+                     "raw_request(unit_of(drv), lba, cnt, 0, buf, 0, 1)"):
+            site = "    return " + call
             provider = edit(provider, site, "    ++ata_provider_calls;\n" + site)
         substitute("KB_MUT_THIRD", device, "device.c", "extern unsigned ata_provider_calls;\n" + provider)
         main = Path("userland/shell/main.c")

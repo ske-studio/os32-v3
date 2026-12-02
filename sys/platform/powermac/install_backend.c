@@ -10,7 +10,7 @@
 #include "install_apm.h"
 #include "hdprep_plan_contract.h"
 #include "apm.h"
-#include "sys/dev/ata/ide.h"
+#include "ide_contract.h"
 #include "ext2_medium_contract.h"
 #include "sys/fs/ext2/ext2.h"
 #include "kmalloc.h"
@@ -30,13 +30,13 @@ static u32 word(const u8 *p)
 
 static int present(int unit)
 {
-    return (unsigned)unit < IDE_MAX_DRIVES && ide_drive_present(unit);
+    return (unsigned)unit < IDE_MAX_DRIVES && dev_raw_disk(unit);
 }
 
 static int capacity(int unit, u32 *size)
 {
     IdeInfo info;
-    if (!present(unit) || ide_get_info(unit, &info) || info.phys_sector_size != 512)
+    if (!present(unit) || dev_block_ioctl(dev_raw_disk(unit), DEV_BLOCK_INFO, &info) || info.phys_sector_size != 512)
         return OS32_ERR_INVAL;
     *size = info.total_sectors;
     return 0;
@@ -44,15 +44,39 @@ static int capacity(int unit, u32 *size)
 
 static int identify(u32 unit, struct install_identity *id)
 {
-    IdeInfo info;
-    char serial[IDE_SERIAL_LEN];
-    if (!present(unit) || ide_install_identify(unit, &info, serial) || info.phys_sector_size != 512)
-        return OS32_ERR_IO;
+    struct dev_identify id_data;
+    if (dev_block_ioctl(dev_raw_disk(unit), DEV_BLOCK_IDENTIFY, &id_data) ||
+        id_data.info.phys_sector_size != 512) return OS32_ERR_IO;
     *id = (struct install_identity){
-        crc32_core_final(crc32_core_update(CRC32_INIT, serial, sizeof(serial))),
-        info.total_sectors, info.phys_sector_size, 0
+        crc32_core_final(crc32_core_update(CRC32_INIT, id_data.serial, sizeof(id_data.serial))),
+        id_data.info.total_sectors, id_data.info.phys_sector_size, 0
     };
     return 0;
+}
+
+static int read_one(u32 unit, u32 lba, void *dst)
+{
+    struct dev_one one = {lba, dst, 0};
+    Device *d = dev_raw_disk(unit);
+    return d ? dev_block_ioctl(d, DEV_BLOCK_READ_ONE, &one) : IDE_ERR_NO_DRIVE;
+}
+
+static int write_many(u32 unit, u32 lba, u32 count, const void *src)
+{
+    Device *d = dev_raw_disk(unit);
+    return d ? d->blk_write_u32(d, lba, count, src) : IDE_ERR_NO_DRIVE;
+}
+
+static int flush(u32 unit)
+{
+    Device *d = dev_raw_disk(unit);
+    return d ? dev_block_ioctl(d, DEV_BLOCK_FLUSH, 0) : IDE_ERR_NO_DRIVE;
+}
+
+static int range_ok(int unit, u32 lba, u32 count)
+{
+    struct dev_range r = {lba, count};
+    return dev_block_ioctl(dev_raw_disk(unit), DEV_BLOCK_RANGE, &r) == 1;
 }
 
 static const InstallPlanPartitionV1 *partition(const InstallPlanV1 *p, u32 i)
@@ -65,13 +89,15 @@ static const InstallPlanPartitionV1 *partition(const InstallPlanV1 *p, u32 i)
 
 static int blank_media(const InstallPlanV1 *p, int retry)
 {
+    Device *parent = dev_raw_disk(p->raw_unit);
+    if (!parent) return IDE_ERR_NO_DRIVE;
     const u32 chunk = 32;
     u8 *block = kmalloc(chunk * 512);
     if (!block) return OS32_ERR_NOSPC;
     int rc = 0;
     for (u32 i = 0; !rc && i < p->capacity;) {
         u32 n = p->capacity-i < chunk ? p->capacity-i : chunk;
-        rc = ide_install_read_many(p->raw_unit, i, n, block);
+        rc = parent->blk_read_u32(parent, i, n, block);
         for (u32 j = 0; !rc && j < n; ++j) {
             u32 lba = i+j;
             if (retry && ((lba >= p->root_ext2.start_lba && lba-p->root_ext2.start_lba < p->root_ext2.sectors) ||
@@ -118,7 +144,7 @@ static int validate(const InstallPlanV1 *p, int replace, int retry, u32 *changed
     if (rc) return rc;
     if (id.capacity != p->capacity || id.serial_crc != p->serial_crc ||
         p->map.entry != 1 || p->original_table_sectors > PM_APM_MAX_ENTRIES+1 ||
-        !ide_range_ok(p->raw_unit, 0, p->capacity)) return OS32_ERR_INVAL;
+        !range_ok(p->raw_unit, 0, p->capacity)) return OS32_ERR_INVAL;
     if (replace) {
         for (int unit = 0; unit < IDE_MAX_DRIVES; ++unit)
             if ((u32)unit != p->raw_unit && present(unit)) return OS32_ERR_BUSY;
@@ -152,7 +178,7 @@ static int validate(const InstallPlanV1 *p, int replace, int retry, u32 *changed
     if (!t->sector) return OS32_ERR_NOSPC;
     u32 crc = CRC32_INIT;
     for (u32 i = 0; i < p->original_table_sectors; ++i) {
-        if (ide_install_read(p->raw_unit, i, t->sector[i])) return OS32_ERR_IO;
+        if (read_one(p->raw_unit, i, t->sector[i])) return OS32_ERR_IO;
         crc = crc32_core_update(crc, t->sector[i], 512);
     }
     if (crc32_core_final(crc) != p->original_table_crc) return OS32_ERR_INVAL;
@@ -200,11 +226,11 @@ static int verify(const InstallPlanV1 *p)
         return OS32_ERR_STALE;
     u8 s[512];
     for (u32 i = 0; i < tables[p->raw_unit].count; ++i) {
-        if (ide_install_read(p->raw_unit, i, s)) return OS32_ERR_IO;
+        if (read_one(p->raw_unit, i, s)) return OS32_ERR_IO;
         if (check_table(p, i, 1, s)) return OS32_ERR_INVAL;
     }
     if (p->root_ext2.sectors <= EXT2_SUPER_LBA ||
-        ide_install_read(p->raw_unit, p->root_ext2.start_lba+EXT2_SUPER_LBA, s))
+        read_one(p->raw_unit, p->root_ext2.start_lba+EXT2_SUPER_LBA, s))
         return OS32_ERR_IO;
     if (le16_rd(s + EXT2_SB_MAGIC_OFF) != EXT2_SUPER_MAGIC ||
         le32_rd(s + EXT2_SB_LOG_BLOCK_SIZE_OFF) != 0 ||
@@ -225,34 +251,15 @@ static int find_part(int unit, u32 *start, u32 *len)
     return EXT2_ERR_INVAL;
 }
 
-static int raw_read(Device *dev, u32 lba, int count, void *out)
-{
-    return ide_read_sectors(dev->bus_id, lba, count, out);
-}
-
-static int raw_write(Device *dev, int lba, int count, const void *in)
-{
-    return ide_write_sectors(dev->bus_id, (u32)lba, count, in);
-}
-
 static Device *format_device(int unit)
 {
-    /* Private raw descriptors have physical coordinates, whereas the
-     * registered partition descriptor starts at the partition's first sector. */
-    static Device raw[IDE_MAX_DRIVES];
     u32 size;
-    if (capacity(unit, &size)) return 0;
-    raw[unit] = (Device){
-        .type = DEV_BLOCK, .bus_type = DEV_BUS_IDE, .bus_id = unit,
-        .sect_size = 512, .total_sects = size,
-        .blk_read_u32 = raw_read, .blk_write = raw_write
-    };
-    return &raw[unit];
+    return capacity(unit, &size) ? 0 : dev_raw_disk(unit);
 }
 
 static const struct ext2_medium_ops ops = {
     .present = present, .total_sectors = capacity, .find_part = find_part,
-    .range_ok = ide_range_ok, .dev = format_device, .after_write = ext2_read_cache_reset, .min_lba = 1
+    .range_ok = range_ok, .dev = format_device, .after_write = ext2_read_cache_reset, .min_lba = 1
 };
 
 void pm_format_register(void)
@@ -277,7 +284,7 @@ static int existing_plan(int unit, InstallPlanV1 *p)
     struct install_identity id;
     if (identify(unit, &id)) return EXT2_ERR_IO;
     u8 s[512];
-    if (ide_install_read(unit, 0, s)) return EXT2_ERR_IO;
+    if (read_one(unit, 0, s)) return EXT2_ERR_IO;
     if (s[0] != 'E' || s[1] != 'R' || s[2] != 2 || s[3] ||
         word(s+4) != id.capacity || id.capacity < 2) return EXT2_ERR_INVAL;
     *p = (InstallPlanV1){.version = 1, .size = sizeof(*p), .sector_bytes = 512,
@@ -288,7 +295,7 @@ static int existing_plan(int unit, InstallPlanV1 *p)
     u32 count = 1;
     int ambiguous = 0;
     for (u32 i = 0; i < count; ++i) {
-        if (ide_install_read(unit, i+1, s)) return EXT2_ERR_IO;
+        if (read_one(unit, i+1, s)) return EXT2_ERR_IO;
         crc = crc32_core_update(crc, s, sizeof(s));
         if (!i) count = word(s+4);
         if (!count || count > PM_APM_MAX_ENTRIES || count >= id.capacity ||
@@ -342,7 +349,7 @@ int platform_install_format_hd(int drv, u32 sectors)
     int rc = existing_plan(drv, &plan);
     if (rc) return rc;
     root = plan.root_ext2;
-    if (!ide_range_ok(drv, root.start_lba, root.sectors)) return EXT2_ERR_INVAL;
+    if (!range_ok(drv, root.start_lba, root.sectors)) return EXT2_ERR_INVAL;
     if (sectors > root.sectors) sectors = root.sectors;
     const u32 group_limit = EXT2L_MAX_SECTORS(EXT2_MAX_GROUPS);
     if (sectors > group_limit) sectors = group_limit;
@@ -374,8 +381,8 @@ const struct install_medium *platform_install_medium(void)
         .requires_raw_reservation = 1, .is_view = pm_install_is_view,
         .identify = identify, .validate = validate, .changed_lba = changed_lba,
         .check_table = check_table, .view_unit = pm_install_view_unit,
-        .resolve = pm_install_resolve, .read = ide_install_read, .write = ide_install_write,
-        .drain = ide_install_flush, .sync = ide_install_flush, .rescan = rescan,
+        .resolve = pm_install_resolve, .read = read_one, .write = write_many,
+        .drain = flush, .sync = flush, .rescan = rescan,
         .verify = verify, .invalidate = pm_install_invalidate, .publish = pm_install_publish
     };
     return &ops;
