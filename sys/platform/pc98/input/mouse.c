@@ -51,14 +51,14 @@ void mouse_init(void)
 
 void mouse_guest_poll(void)
 {
-    if (mouse_mode_current == MOUSE_MODE_SEAMLESS) mouse_hal_seamless_poll();
+    if (mouse_mode_current == MOUSE_MODE_SEAMLESS) mouse_hal_guest_poll(1);
 }
 
 u8 mouse_guest_begin(void)
 {
     if (mouse_mode_current == MOUSE_MODE_SEAMLESS) {
         pointer_absolute_reset();
-        mouse_hal_seamless_poll();
+        mouse_hal_guest_poll(0);
     }
     return input_buttons();
 }
@@ -66,7 +66,7 @@ u8 mouse_guest_begin(void)
 __attribute__((noipa))
 static u8 mouse_pointer_snapshot(i16 *dx, i16 *dy, u8 *buttons, i16 *x, i16 *y)
 {
-    if (!legacy_active()) mouse_guest_poll();
+    if (mouse_mode_current == MOUSE_MODE_SEAMLESS && !legacy_active()) mouse_hal_seamless_poll();
     if (mouse_mode_current != MOUSE_MODE_NONE) {
         mouse_legacy_snapshot(dx, dy, buttons, x, y);
     }

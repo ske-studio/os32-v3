@@ -83,9 +83,9 @@ void v86_mouse_out(u16 port, u8 value)
     if (port == MOUSE_CTRL) {
         set_control(value);
     } else if (port == MOUSE_MODE) {
-        if (value == MOUSE_8255_MODE_INPUT) {
+        if (value & 0x80) {
             set_control(0);
-        } else if (!(value & 0x80)) {
+        } else {
             u8 bit = 1u << ((value >> 1) & 7);
             if (bit >= 0x10)
                 set_control(value & 1 ? mouse.control | bit : mouse.control & ~bit);

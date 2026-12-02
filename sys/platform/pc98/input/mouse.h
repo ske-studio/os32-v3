@@ -47,6 +47,10 @@ void mouse_cursor_hide(void);
 /* バスマウス: IRQ13割り込みハンドラ (isr_stub.asmから呼ばれる) */
 void mouse_irq_handler(void);
 
+/* バスマウス: ラッチして相対の移動量を読む。intr は -INT の値、戻り値はボタンの生値 */
+#define BUS_MOUSE_INT_OFF 0x10
+u8   bus_mouse_read(u8 intr, i8 *dx, i8 *dy);
+
 /* バスマウス: 初期化 */
 int  bus_mouse_init(void);
 
@@ -65,6 +69,7 @@ void mouse_guest_poll(void);
 u8 mouse_guest_begin(void);
 void mouse_hal_seamless_init(void);
 void mouse_hal_seamless_poll(void);
+void mouse_hal_guest_poll(int motion);
 void mouse_hal_init(void);
 void mouse_hal_capture(i8 dx, i8 dy, u8 raw);
 

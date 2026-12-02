@@ -4016,7 +4016,8 @@ mutations = [
  { id = "nibble", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_mouse.c", old = "if (mouse.control & HIGH_NIBBLE)", new = "if (!(mouse.control & HIGH_NIBBLE))", fail = "mouse counts" },
  { id = "polarity", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_mouse.c", old = "if (mouse.buttons & MOUSE_BTN_LEFT)", new = "if (!(mouse.buttons & MOUSE_BTN_LEFT))", fail = "mouse buttons" },
  { id = "min", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_mouse.c", old = "return -128", new = "return -127", fail = "mouse counts" },
- { id = "max", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_mouse.c", old = "return 127", new = "return 126", fail = "mouse counts" }]
+ { id = "max", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_mouse.c", old = "return 127", new = "return 126", fail = "mouse counts" },
+ { id = "mode_any", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_mouse.c", old = "if (value & 0x80) {", new = "if (value == MOUSE_8255_MODE_INPUT) {", fail = "any mode set" }]
 
 [[check]]
 id = "v86_mouse_pack"
@@ -4048,8 +4049,10 @@ limits = "機器・割込み到着はモデル、NP21/W の操作受入は別段
 gates = ["push", "main"]
 mutations = [
  { id = "initial_buttons", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "v86_mouse_buttons(mouse_guest_begin());", new = "(void)mouse_guest_begin();", fail = "entry buttons" },
- { id = "baseline", config = "pc98", when = "after_build", replace = "sys/platform/pc98/input/mouse.c", old = "pointer_absolute_reset();", new = "(void)0;", fail = "first valid sample" },
- { id = "source", config = "pc98", when = "after_build", replace = "sys/hal/input/mouse_ext.c", old = "== !!marked) legacy_mouse_move", new = "!= !!marked) legacy_mouse_move", fail = "selected source and aggregate" },
+ { id = "baseline", config = "pc98", when = "after_build", replace = "sys/platform/pc98/input/mouse.c", old = "pointer_absolute_reset();", new = "(void)0;", fail = "seamless return" },
+ { id = "entry_motion", config = "pc98", when = "after_build", replace = "sys/platform/pc98/input/mouse_hal.c", old = "if (!motion) dx = dy = 0;", new = "(void)motion;", fail = "entry motion" },
+ { id = "guest_absolute", config = "pc98", when = "after_build", replace = "sys/platform/pc98/input/mouse.c", old = "mouse_mode_current == MOUSE_MODE_SEAMLESS && !legacy_active()", new = "mouse_mode_current == MOUSE_MODE_SEAMLESS", fail = "guest keeps host position" },
+ { id = "source", config = "pc98", when = "after_build", replace = "sys/hal/input/mouse_ext.c", old = "if (!marked) legacy_mouse_move", new = "if (marked) legacy_mouse_move", fail = "selected source and aggregate" },
  { id = "host_move", config = "pc98", when = "after_build", replace = "sys/hal/input/mouse_ext.c", old = "if (legacy_active()) {", new = "if (legacy_active()) { if (!marked) pointer_move(x, y);", fail = "relative position" },
  { id = "delivery_tick", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "if (!(frame[flags] & EFLAGS_IF)) return 0;", new = "v86_mouse_tick(); if (!(frame[flags] & EFLAGS_IF)) return 0;", fail = "same jiffy" },
  { id = "host_jiffy", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "irq == 0 && v86_session.mouse_started", new = "irq == 0 && v86_active && v86_session.mouse_started", fail = "non-VM clock" },

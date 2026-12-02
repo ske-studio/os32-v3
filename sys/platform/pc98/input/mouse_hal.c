@@ -13,10 +13,10 @@ void mouse_hal_init(void)
     bus_hal_src = src > 0 ? (u8)src : 0;
 }
 
-void mouse_hal_capture(i8 dx, i8 dy, u8 raw)
+static void capture(u8 src, u16 generation, i8 dx, i8 dy, u8 raw)
 {
-    if (!bus_hal_src) return;
-    InputEvent e = { .src = bus_hal_src, .generation = bus_hal_generation,
+    if (!src) return;
+    InputEvent e = { .src = src, .generation = generation,
                      .time_ms = in2_time_ms(), .type = INPUT_EVENT_MOVE,
                      .x = dx, .y = dy };
     if (dx || dy) input_capture(&e);
@@ -25,6 +25,11 @@ void mouse_hal_capture(i8 dx, i8 dy, u8 raw)
     if (!(raw & MOUSE_RIGHT)) e.buttons |= MOUSE_BTN_RIGHT;
     if (!(raw & MOUSE_MIDDLE)) e.buttons |= MOUSE_BTN_MIDDLE;
     input_capture(&e);
+}
+
+void mouse_hal_capture(i8 dx, i8 dy, u8 raw)
+{
+    capture(bus_hal_src, bus_hal_generation, dx, dy, raw);
 }
 
 static u8 seamless_hal_src;
@@ -38,7 +43,7 @@ void mouse_hal_seamless_init(void)
     seamless_hal_src = src > 0 ? (u8)src : 0;
 }
 
-/* One sample per foreground snapshot, or per host jiffy while a guest owns input. */
+/* One absolute sample per foreground snapshot. */
 void mouse_hal_seamless_poll(void)
 {
     i16 x, y;
@@ -55,4 +60,16 @@ void mouse_hal_seamless_poll(void)
         input_capture(&e);
         irq_restore(f);
     }
+}
+
+/* シームレスで起動した機械のゲスト (V86) の間: NP21/W が模擬するバスマウスの相対の
+ * 移動量を jiffy ごとに読む。IRQ13 は禁止のまま。motion=0 は溜まった分を捨てる。 */
+void mouse_hal_guest_poll(int motion)
+{
+    i8 dx, dy;
+    u8 raw = bus_mouse_read(BUS_MOUSE_INT_OFF, &dx, &dy);
+    unsigned f = irq_save();
+    if (!motion) dx = dy = 0;
+    capture(seamless_hal_src, seamless_hal_generation, dx, dy, raw);
+    irq_restore(f);
 }

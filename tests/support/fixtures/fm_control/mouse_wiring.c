@@ -11,8 +11,9 @@ __attribute__((section(".guest_stack"), used))
 static volatile u16 stack[64];
 __attribute__((section(".guest_code"), used))
 static const u8 instructions[32] = {0xec, 0xec}; /* IN AL, DX twice */
-static int polls, rings, check_order;
+static int polls, absolute_polls, rings, check_order;
 static i16 sample;
+static i8 motion;
 static u8 expected_buttons;
 void tss_set_esp0(u32 esp) {}
 u32 tss_get_esp0(void) { return 0; }
@@ -48,11 +49,17 @@ u32 in2_time_ms(void) { return tick_count * 10; }
 u8 mouse_read_buttons(void) { return 0; }
 int seamless_mouse_poll(i16 *x, i16 *y)
 {
-    if (check_order) check(!(v86_pic_state(1) & (32u << 8)), "sample before IRQ");
-    ++polls;
-    if (sample < 0) return 0;
+    ++absolute_polls;
     *x = *y = sample;
     return 1;
+}
+u8 bus_mouse_read(u8 intr, i8 *dx, i8 *dy)
+{
+    check(intr == BUS_MOUSE_INT_OFF, "host mouse IRQ stays off");
+    if (check_order) check(!(v86_pic_state(1) & (32u << 8)), "sample before IRQ");
+    ++polls;
+    *dx = motion; *dy = -motion;
+    return 0xe0;
 }
 void v86_enter(const struct v86_context *ctx)
 {
@@ -105,17 +112,23 @@ void _start(void)
     mouse_hal_seamless_init();
     mouse_ext_mode(1);
     mouse_ext_sample(1, 1, 0, 0, 0);
-    sample = -1;
+    pointer_position(&x, &y);
+    check(!x && !y, "seamless entry position");
+    v86_session.soft_input = 0;
+    motion = 9;
+    mouse_ext_read(&total_x, &total_y);
+    mouse_hal_guest_poll(0);
+    mouse_ext_read(&total_x, &total_y);
+    check(polls == 1 && !total_x && !total_y, "entry motion");
+    v86_session.soft_input = 1;
     v86_mouse_reset();
     v86_run_limit(&ctx, 100);
-    check(polls == 1 && v86_mouse_in(MOUSE_DATA) == 0x70, "seamless baseline");
-    sample = 1000;
-    v86_reflect_irq(host, 0);
-    check(v86_mouse_in(MOUSE_DATA) == 0x70, "first valid sample");
-    sample = 2000;
+    check(polls == 2 && v86_mouse_in(MOUSE_DATA) == 0x70, "seamless entry");
+    motion = 0;
     for (int i = 0; i < 100; ++i) v86_reflect_irq(host, 0);
     check(polls == 102, "non-VM clock");
     check(!(v86_pic_state(1) & (32u << 8)), "disabled clock");
+    motion = 3;
     sample = 3000;
     v86_mouse_out(MOUSE_CTRL, 0);
     u32 gp[V86F_GS + 1] = {0};
@@ -129,12 +142,15 @@ void _start(void)
     check(polls == 102 && !(v86_pic_state(1) & (32u << 8)), "same jiffy");
     check_order = 1;
     v86_reflect_irq(host, 0);
-    check(polls == 103 && (v86_mouse_in(MOUSE_DATA) & 15) == ((58 - 19) & 15)
+    check(polls == 103 && (v86_mouse_in(MOUSE_DATA) & 15) == 3
           && host[V86I_EIP] == 0, "non-VM sample");
+    v86_mouse_out(MOUSE_CTRL, 0x40);
+    check((v86_mouse_in(MOUSE_DATA) & 15) == (-3 & 15), "non-VM sample");
+    v86_mouse_out(MOUSE_CTRL, 0);
     i16 dx, dy;
     u8 buttons;
     pc98_mouse_backend.snapshot(&dx, &dy, &buttons, &x, &y);
-    check(polls == 103 && x == 58 && y == 36 && !dx && !dy, "seamless position");
+    check(!absolute_polls && !x && !y && !dx && !dy, "guest keeps host position");
     check_order = 0;
     check(v86_pic_candidate(&vector) < 0, "masked mouse");
     v86_pic_set_imr(1, 0);
@@ -155,7 +171,7 @@ void _start(void)
     v86_run_slice(&ctx);
     check(ctx.esp == sizeof stack - 12 && polls == 104, "delivery after EOI");
     v86_session.soft_input = 0;
-    pointer_position(&x, &y);
-    check(x == 58 && y == 36, "seamless return");
+    pc98_mouse_backend.snapshot(&dx, &dy, &buttons, &x, &y);
+    check(absolute_polls == 1 && x == 58 && y == 36 && !dx && !dy, "seamless return");
     passed();
 }

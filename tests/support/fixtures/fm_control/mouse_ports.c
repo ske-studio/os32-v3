@@ -90,7 +90,7 @@ void _start(void)
     check(v86_io_in(MOUSE_DATA, 1) == 0xfa, "BSR latch");
     v86_io_out(MOUSE_MODE, 1, 7);
     v86_io_out(MOUSE_MODE, 1, 0x92);
-    check(v86_io_in(MOUSE_CTRL, 1) == 0x8f, "ignored mode");
+    check(v86_io_in(MOUSE_CTRL, 1) == 15, "any mode set");
     v86_io_out(MOUSE_MODE, 1, 14);
     check(v86_io_in(MOUSE_DATA, 1) == 0xf0, "BSR clear");
     for (unsigned i = 0; i < 5; i++) {

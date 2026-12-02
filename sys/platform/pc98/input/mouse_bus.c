@@ -24,14 +24,6 @@
 /* bit5: SHL   — 0=下位4bit, 1=上位4bit                                     */
 /* bit4: -INT  — 0=割り込み許可, 1=割り込み禁止                             */
 #define PORTC_HC    0x80
-#define PORTC_SXY   0x40
-#define PORTC_SHL   0x20
-#define PORTC_INT   0x10   /* 1=割り込み禁止 */
-
-/* ====================================================================== */
-/*  内部状態 (volatile — IRQハンドラから更新)                               */
-/* ====================================================================== */
-static volatile u8  bus_btn_raw;    /* 最新のボタン生データ */
 
 /* ====================================================================== */
 /*  mouse_read_buttons — ポートAからボタン状態を読取                        */
@@ -53,48 +45,39 @@ u8 mouse_read_buttons(void)
 }
 
 /* ====================================================================== */
+/*  bus_mouse_read — カウンタをラッチして相対の移動量とボタンを読む        */
+/*                                                                          */
+/*  HC を 0→1 にしてラッチ＆クリアし、4nibble で 8bit 符号付きの差分を得る  */
+/*  (UNDOCUMENTED io_mouse.md の手順)。intr は -INT (bit4) の値で、0 なら   */
+/*  IRQ13 を許可のまま、BUS_MOUSE_INT_OFF なら禁止のまま読む。戻り値はボタンの生値。*/
+/* ====================================================================== */
+u8 bus_mouse_read(u8 intr, i8 *dx, i8 *dy)
+{
+    u8 nibble[4];
+    u8 raw = 0;
+
+    outp(MOUSE_CTRL, intr);
+    for (unsigned i = 0; i < 4; i++) {
+        /* SXY:SHL = X 下位、X 上位、Y 下位、Y 上位の順 */
+        outp(MOUSE_CTRL, PORTC_HC | (i << 5) | intr);
+        raw = (u8)inp(MOUSE_DATA);
+        nibble[i] = raw & MOUSE_COUNTER_NIBBLE_MASK;
+    }
+    *dx = (i8)((nibble[1] << MOUSE_COUNTER_NIBBLE_SHIFT) | nibble[0]);
+    *dy = (i8)((nibble[3] << MOUSE_COUNTER_NIBBLE_SHIFT) | nibble[2]);
+    return raw & (MOUSE_LEFT | MOUSE_MIDDLE | MOUSE_RIGHT);
+}
+
+/* ====================================================================== */
 /*  mouse_irq_handler — IRQ13 割り込みハンドラ                              */
 /*                                                                          */
-/*  isr_stub.asm の irq_stub_13 から呼ばれる。                              */
-/*  カウンタをラッチし、4nibble読取で8bit符号付き差分を取得。               */
+/*  isr_stub.asm の irq_stub_13 から呼ばれる。共通状態へ一度だけ採取。      */
 /* ====================================================================== */
 void mouse_irq_handler(void)
 {
-    u8 data;
-    u8 xl, xh, yl, yh;
     i8 dx, dy;
-
-    /* HC=0->1: カウンタをラッチ＆クリア、割り込み許可維持 */
-    outp(MOUSE_CTRL, PORTC_HC);
-
-    /* X軸 下位4bit (SXY=0, SHL=0) */
-    outp(MOUSE_CTRL, PORTC_HC | 0x00);
-    data = (u8)inp(MOUSE_DATA);
-    xl = data & MOUSE_COUNTER_NIBBLE_MASK;
-    /* ボタンも同時に読取 */
-    bus_btn_raw = data & (MOUSE_LEFT | MOUSE_MIDDLE | MOUSE_RIGHT);
-
-    /* X軸 上位4bit (SXY=0, SHL=1) */
-    outp(MOUSE_CTRL, PORTC_HC | PORTC_SHL);
-    data = (u8)inp(MOUSE_DATA);
-    xh = data & MOUSE_COUNTER_NIBBLE_MASK;
-
-    /* Y軸 下位4bit (SXY=1, SHL=0) */
-    outp(MOUSE_CTRL, PORTC_HC | PORTC_SXY);
-    data = (u8)inp(MOUSE_DATA);
-    yl = data & MOUSE_COUNTER_NIBBLE_MASK;
-
-    /* Y軸 上位4bit (SXY=1, SHL=1) */
-    outp(MOUSE_CTRL, PORTC_HC | PORTC_SXY | PORTC_SHL);
-    data = (u8)inp(MOUSE_DATA);
-    yh = data & MOUSE_COUNTER_NIBBLE_MASK;
-
-    /* 8bit符号付き差分に合成 */
-    dx = (i8)((xh << MOUSE_COUNTER_NIBBLE_SHIFT) | xl);
-    dy = (i8)((yh << MOUSE_COUNTER_NIBBLE_SHIFT) | yl);
-
-    /* 共通状態へ一度だけ採取 */
-    mouse_hal_capture(dx, dy, bus_btn_raw);
+    u8 raw = bus_mouse_read(0, &dx, &dy);
+    mouse_hal_capture(dx, dy, raw);
 }
 
 /* ====================================================================== */
@@ -104,9 +87,6 @@ void mouse_irq_handler(void)
 /* ====================================================================== */
 int bus_mouse_init(void)
 {
-    /* 初期ボタンは解放 */
-    bus_btn_raw = (MOUSE_LEFT | MOUSE_MIDDLE | MOUSE_RIGHT); /* 全ボタン解放 (負論理) */
-
     mouse_hal_init();
 
     /* 8255 モード設定: モード0, PortA入力, PortB入力, PortCH出力, PortCL入力 */
