@@ -232,7 +232,7 @@ static int upload_pcm(struct player *p, const uint8_t *data, unsigned size)
         {1,0,1,0}, {1,1,0,0}, {1,2,0,0}, {1,3,0,0}, {1,4,255,0},
         {1,5,255,0}, {1,12,255,0}, {1,13,255,0}, {1,0,0x60,0}
     };
-    SND2_RegW rows[64];
+    SND2_RegW rows[256];
     int rc = upload_chunk(p, setup, sizeof(setup)/sizeof(setup[0]));
     while (!rc && size) {
         if (p->device && p->api->kbd_trygetchar() == 27) return 1;
@@ -246,10 +246,19 @@ static int upload_pcm(struct player *p, const uint8_t *data, unsigned size)
             size -= count;
             continue;
         }
-        unsigned count = size < 64 ? size : 64;
+        unsigned limit = p->device ? 256 : 64;
+        unsigned count = size < limit ? size : limit;
         for (unsigned i = 0; i < count; ++i)
             rows[i] = (SND2_RegW){1,8,*data++,0};
-        rc = upload_chunk(p, rows, count);
+        if (p->device) {
+            for (unsigned sent = 0; sent < count;) {
+                int n = p->api->snd2_chip_write(p->chip, rows + sent, count - sent);
+                if (n <= 0 || (unsigned)n > count - sent) { rc = -1; break; }
+                sent += n;
+            }
+        } else {
+            rc = upload_chunk(p, rows, count);
+        }
         if (!rc && p->device) {
             int status = p->api->snd2_chip_read(p->chip, 1, 1, 0);
             if (status < 0) return status;
