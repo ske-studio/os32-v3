@@ -11,7 +11,7 @@ def verify(config):
     run_host("gfx2_v1_shim", ["sys/hal/gfx/v2/v1_shim.c"],
                {88: "shim reports an empty device heap"}, gc_sections=True)
     run_host("gfx2_backing", BACKING_SOURCES,
-             {9: "v1 registration selects shim"}, gc_sections=True)
+             {9: "provider supplies software operations"}, gc_sections=True)
 
 
 if __name__ == "__main__":

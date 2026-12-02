@@ -31,30 +31,15 @@ static void gfx_init_mode(int legacy200)
     int plane_sz = legacy200 ? GFX_PLANE_SZ_200 : GFX_PLANE_SZ;
     gfx_current_height = gfx_backend_mode(g_backend)->height;
     /* 400 行では bind 前、200 行ではページ設定後にリセットしていた順を保つ。 */
-    if (!legacy200) {
-        gfx_display_page = 0;
-        prev_dirty.count = 0;
-    }
-
+    if (!legacy200) gfx_reset_page_history();
     gfx_bind_client(); /* retain 400-line plane stride in both modes */
-    if (!bb[0]) { gfx_reinit_surfaces(1); KDEBUG_ACCOUNT(gfx_diag_init()); return; }
-    _gfx_common_init(plane_sz);
-
-    /* 200/400 行の表示を始める (PC-98 は GDC の CSRFORM・モード F/F1・START)。 */
-    display_planar_start(legacy200);
-
-    gfx_clear_planar_pages(plane_sz);
-
-    /* ページ0を表示、ページ1に描画 */
-    display_flip_pages(0, 1);
-    gfx_flip_enabled = 1;
-    if (legacy200) {
-        gfx_display_page = 0;
-        prev_dirty.count = 0;
+    const struct gfx_provider *provider = display_provider_for(g_backend);
+    if (!bb[0] || !provider || !provider->start_selected_mode ||
+        provider->start_selected_mode(legacy200, bb, plane_sz) < 0) {
+        gfx_reinit_surfaces(1);
+        KDEBUG_ACCOUNT(gfx_diag_init());
+        return;
     }
-
-    palette_init();
-    gfx_scroll_init();
     gfx_reinit_surfaces(1);
     gfx_started = 1;
 

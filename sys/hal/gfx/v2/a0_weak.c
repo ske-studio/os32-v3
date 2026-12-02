@@ -226,10 +226,9 @@ __attribute__((weak)) struct gfx2_adapter * gfx2_adapter_get(u32 a)
     (void)a;
     return 0;
 }
-__attribute__((weak)) int gfx2_adapter_register(GfxBackend *v1, u32 kind, u32 flags)
+__attribute__((weak)) int gfx2_adapter_register(const struct gfx_provider *device, u32 flags)
 {
-    (void)v1;
-    (void)kind;
+    (void)device;
     (void)flags;
     return OS32_ERR_NOSYS;
 }

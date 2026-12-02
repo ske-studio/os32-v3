@@ -1,3 +1,4 @@
+#include "gfx_lifecycle.h"
 /*
  * Copyright 1993-2003 NVIDIA, Corporation
  * Copyright 2006 Dave Airlie
@@ -287,6 +288,6 @@ i32 gf4_service_failed(void *owner,i32 cause,u32 dl)
         c->recovery_rc=rc;
         gf_v2_stopped(rc);
     }
-    geforce_display_failed();
+    gfx_display_failed();
     return rec_result(c,cause);
 }

@@ -1,4 +1,7 @@
+#include "sys/dev/video/of_fb/of_fb_kind.h"
 #include "display_provider.h"
+#include "gfx_lifecycle.h"
+#include "kcg_contract.h"
 #include "sys/kern/gfx/osri/gfx_osri_view.h"
 #include "display_restore.h"
 #include "gfx_present_contract.h"
@@ -12,7 +15,25 @@
 #include "paging.h"
 #include "kstring.h"
 
+_Static_assert(GFX2_KIND_OF_FB == LEDGER_SF_OF_FB, "of_fb ledger kind");
+static GfxSyncCtx *of_fb_sync[2];
+
 GfxBackend gfx_backend_unsupported = { .name = "none" };
+const struct gfx_provider *display_provider_for(const GfxBackend *be)
+{
+    static const struct gfx_provider of = { .v1 = &gfx_backend_of_fb, .kind = GFX2_KIND_OF_FB, .sync = of_fb_sync,
+       .driver = "of_fb", .connector_type = GFX2_CONN_VGA };
+    static const struct gfx_provider unsupported = { .v1 = &gfx_backend_unsupported };
+    if (be == of.v1) return &of;
+    return be == unsupported.v1 ? &unsupported : NULL;
+}
+
+int display_provider_set_palette(GfxBackend *be, int first, int count, const u8 *rgb)
+{
+    (void)be;
+    return of_fb_palette(first, count, rgb);
+}
+
 static struct of_fb_desc saved;
 static GfxSyncCtx *sync_ctx;
 
@@ -47,7 +68,7 @@ static void init(void)
     if (!sync_ctx && gfxsync_bind("of_fb", &t, &sync_ctx)) { of_fb_unbind(); return; }
     (void)gfx2_sync_publish(GFX2_KIND_OF_FB, 0, sync_ctx);
 }
-int display_provider_pref(int pref) { (void)pref; return GFX_PREF_AUTO; }
+int display_provider_preference(void) { return 0; }
 GfxBackend *display_provider_select(int pref, int legacy200, display_select_mode_fn fn)
 {
     (void)pref;
@@ -56,9 +77,16 @@ GfxBackend *display_provider_select(int pref, int legacy200, display_select_mode
     fn(&gfx_backend_unsupported, legacy200);
     return &gfx_backend_unsupported;
 }
-u32 display_provider_ledger(const GfxBackend *b)
-{ return b == &gfx_backend_of_fb ? LEDGER_SF_OF_FB : 0; }
-int gfx_cirrus_probed(void) { return 0; }
+u32 display_provider_ledger(const GfxBackend *be)
+{
+    const struct gfx_provider *device = display_provider_for(be);
+    return device ? device->kind : 0;
+}
+
+const struct gfx_provider *display_provider_by_kind(u32 kind)
+{
+    return kind == GFX2_KIND_OF_FB ? display_provider_for(&gfx_backend_of_fb) : NULL;
+}
 void display_provider_boot_reserve(int pref, void (*bind_client)(void))
 {
     const struct pm_rh_fb *fb = pm_rh_full_framebuffer();
@@ -124,8 +152,13 @@ u32 display_provider_display_first(u32 plane)
     struct ledger_surface *s = ledger_surface_find(LEDGER_SF_OF_FB, LEDGER_ROLE_DISPLAY);
     return !plane && s ? s->first : 0;
 }
-void display_provider_each(void (*fn)(GfxBackend *, void *), void *arg)
-{ if (of_fb_ready()) fn(&gfx_backend_of_fb, arg); }
+int display_provider_register_selected(const struct gfx_provider *device)
+{
+    if (!device || !device->kind) return 0;
+    int rc = gfx2_adapter_register(device, GFX2_AF_ACTIVE);
+    return rc == OS32_ERR_NOSYS ? 0 : rc;
+}
+
 int display_provider_client_before_init(const GfxBackend *b) { return b == &gfx_backend_of_fb; }
 int display_provider_init_failed(GfxBackend *b) { (void)b; shutdown(); return -1; }
 int display_provider_idle_safe(int pref) { (void)pref; return 0; }
@@ -177,3 +210,12 @@ int kselftest_run_audit(const char *tag)
 {
     return !ledger_selfcheck(tag);
 }
+
+int display_provider_font_ready(void)
+{
+    return kcg_module_ready();
+}
+
+bool gfx_foreground_due(u32 now) { (void)now; return false; }
+void gfx_foreground_poll(void) { }
+void gfx_owner_exit(int id) { (void)id; }

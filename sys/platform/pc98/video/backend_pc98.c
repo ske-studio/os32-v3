@@ -20,6 +20,7 @@
 #include "memmap.h"
 #include "../../../hal/gfx/gfx_internal.h"   /* gfx.h, pc98.h, palette.h, 内部変数, _out 等 */
 #include "gfx_hal.h"
+#include "platform_display_fallback.h"
 #include "os32_kapi_shared.h"
 
 /* gfx_vram.c の VRAM 転送エンジン (低レベル present)。

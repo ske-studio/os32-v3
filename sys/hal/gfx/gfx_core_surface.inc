@@ -28,7 +28,7 @@
  * 世代・lease・公開の判定だけを持ち、CLIENT 面を bb へ結ぶ関数を渡す。 */
 void gfx_boot_reserve(void)
 {
-    display_provider_boot_reserve(g_backend_pref, gfx_bind_client);
+    display_provider_boot_reserve(display_provider_preference(), gfx_bind_client);
 }
 
 /* 選択中の backend の SURFACE 上の名前 (LEDGER_SF_*)。 */

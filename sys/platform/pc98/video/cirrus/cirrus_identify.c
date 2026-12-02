@@ -1,4 +1,5 @@
 /* Core-only, read-only board/window identification. No device I/O. */
+#include "sys/dev/video/cirrus/cirrus_display.h"
 #include "gfx_hal.h"
 #include "pgalloc.h"
 #include "paging.h"

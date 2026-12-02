@@ -1,5 +1,6 @@
 /* HAL v2 enumeration (HAL_V2_DESIGN §9-1). */
 #include "gfx2_int.h"
+#include "display_provider.h"
 #include "kstring.h"
 
 int gfx2_adapter_count(void)
@@ -12,12 +13,12 @@ int gfx2_adapter_count(void)
 
 int gfx2_adapter_info(u32 index, GFX2_AdapterInfo *out)
 {
-    static const char *const names[] = { "", "pc98", "pegc", "cirrus", "geforce", "trident", "of_fb" };
     struct gfx2_adapter *a = gfx2_adapter_get(index);
     GFX2_AdapterInfo v = {0};
     if (!a || !out) return OS32_ERR_INVAL;
     if (a->v1->name) kstrncpy(v.name, a->v1->name, sizeof(v.name));
-    if (a->kind <= GFX2_KIND_MAX) kstrncpy(v.driver, names[a->kind], sizeof(v.driver));
+    if (a->provider && a->provider->driver)
+        kstrncpy(v.driver, a->provider->driver, sizeof(v.driver));
     v.vram_bytes = a->caps.vram_bytes; v.gart_bytes = a->caps.gart_bytes;
     v.heads = a->heads; v.connectors = a->caps.connectors;
     v.backend_kind = a->kind; v.flags = a->flags;
@@ -111,7 +112,7 @@ int gfx2_v1_enum_conn(const GfxBackend *v1, u32 conn, GFX2_ConnectorInfo *out)
     for (u32 i = 0; i < GFX2_MAX_ADAPTERS; i++) {
         struct gfx2_adapter *a = gfx2_adapter_get(i);
         if (a && a->v1 == v1) {
-            v.type = (a->kind == GFX2_KIND_PC98 || a->kind == GFX2_KIND_PEGC) ? GFX2_CONN_PC98_ANALOG : GFX2_CONN_VGA;
+            v.type = a->provider ? a->provider->connector_type : 0;
             break;
         }
     }
