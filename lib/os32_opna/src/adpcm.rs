@@ -282,6 +282,11 @@ fn add_stereo(frame: &mut [i32], pan: u8, sample: i32) {
     }
 }
 
+fn interpolation_sum(phase: i32, prev: i32, cur: i32) -> i32 {
+    cur.wrapping_mul(8192)
+        .wrapping_add(phase.wrapping_mul(prev.wrapping_sub(cur)))
+}
+
 pub(crate) fn mix_span(s: &mut AudioState, ram: &Ram, dest: &mut [i32], sequential: bool) {
     let delta = s.adpcm.phase_delta;
     let pan = if s.adpcm.muted == 0 {
@@ -297,7 +302,7 @@ pub(crate) fn mix_span(s: &mut AudioState, ram: &Ram, dest: &mut [i32], sequenti
             }
             let a = &mut s.adpcm;
             let sample = if a.playing != 0 {
-                (a.phase * a.previous_mix + (8192 - a.phase) * a.current_mix) >> 13
+                interpolation_sum(a.phase, a.previous_mix, a.current_mix) >> 13
             } else {
                 if a.previous_mix == 0 {
                     break;

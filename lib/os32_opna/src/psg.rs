@@ -9,6 +9,22 @@ const NOISE_SHIFT: u32 = 14;
 // Net signed amplitude of four ticks, indexed by the four gate bits.
 const WEIGHT: [i32; 16] = [-4, -2, -2, 0, -2, 0, 0, 2, -2, 0, 0, 2, 0, 2, 2, 4];
 
+fn weighted_row(level: i32) -> [i32; 16] {
+    let two = level << 1;
+    let four = level << 2;
+    [
+        -four, -two, -two, 0, -two, 0, 0, two, -two, 0, 0, two, 0, two, two, four,
+    ]
+}
+
+fn clocked_delta(step: u32, ticks: u32) -> u32 {
+    if ticks == 32 {
+        step << 5
+    } else {
+        step.wrapping_mul(ticks)
+    }
+}
+
 impl Psg {
     /// Initialize zeroed chip storage. Subsequent hardware resets preserve tone/noise phase.
     pub fn init(&mut self, prescaler: u8) {
@@ -144,7 +160,12 @@ impl Psg {
                 for (ch, &level) in levels.iter().enumerate() {
                     let step = self.tone_period[ch];
                     let phase = self.tone_count[ch];
-                    self.tone_count[ch] = phase.wrapping_add(step.wrapping_mul(4 * count as u32));
+                    let delta = if count == BLOCK_FRAMES {
+                        step << 8
+                    } else {
+                        step.wrapping_mul(4 * count as u32)
+                    };
+                    self.tone_count[ch] = phase.wrapping_add(delta);
                     if level != 0 {
                         running += Self::add_square(changes, phase, step, level);
                     }
@@ -200,7 +221,8 @@ impl Psg {
         const ENV_LIMIT: u32 = 1 << (ENV_SHIFT + OVERSAMPLING + 6);
         let shape = usize::from(self.registers[13] & 15) * 64;
         let frames = (stereo.len() / 2) as u32;
-        let use_noise = enabled & 0x38 != 0;
+        let use_noise = (0..3)
+            .any(|ch| enabled & (8 << ch) != 0 && (envelope[ch] || self.output_level[ch] != 0));
         if !use_noise {
             self.noise_count = self
                 .noise_count
@@ -218,6 +240,7 @@ impl Psg {
                 self.output_level[ch] as i32
             }
         });
+        let rows = levels.map(weighted_row);
         // Each bit is one oversample. OR combines the tone and noise gates
         // before any rounding, including edges inside an output frame.
         for block in stereo.chunks_mut(16) {
@@ -226,7 +249,7 @@ impl Psg {
                 let bits = Self::noise_bits(self.noise_count, self.noise_period, ticks);
                 self.noise_count = self
                     .noise_count
-                    .wrapping_add(self.noise_period.wrapping_mul(ticks));
+                    .wrapping_add(clocked_delta(self.noise_period, ticks));
                 bits
             } else {
                 0
@@ -234,7 +257,7 @@ impl Psg {
             let gates: [u32; 3] = core::array::from_fn(|ch| {
                 let phase = self.tone_count[ch];
                 let step = self.tone_period[ch];
-                self.tone_count[ch] = phase.wrapping_add(step.wrapping_mul(ticks));
+                self.tone_count[ch] = phase.wrapping_add(clocked_delta(step, ticks));
                 let tone = if tone_enabled[ch] {
                     Self::square_bits(phase, step, ticks)
                 } else {
@@ -247,10 +270,13 @@ impl Psg {
                 }
             });
             let mut sums = [0i32; 8];
-            for (i, sum) in sums.iter_mut().enumerate() {
-                for ch in 0..3 {
-                    let pattern = (gates[ch] >> (4 * i)) & 15;
-                    *sum += WEIGHT[pattern as usize] * levels[ch];
+            for ch in 0..3 {
+                if levels[ch] != 0 {
+                    let mut pattern = gates[ch];
+                    for sum in &mut sums[..(ticks / 4) as usize] {
+                        *sum += rows[ch][(pattern & 15) as usize];
+                        pattern >>= 4;
+                    }
                 }
             }
             if use_env && self.envelope_period >= 1 << ENV_SHIFT {
@@ -366,9 +392,10 @@ impl Psg {
             return;
         }
         if pos == 0 && end == 32 {
+            let row = weighted_row(level as i32);
             let mut pattern = gates;
             for sum in sums {
-                *sum += WEIGHT[(pattern & 15) as usize] * level as i32;
+                *sum += row[(pattern & 15) as usize];
                 pattern >>= 4;
             }
             return;

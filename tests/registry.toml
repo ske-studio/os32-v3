@@ -3700,6 +3700,33 @@ mutations = [
  { id = "skip_pitch_write", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_sound_opna.c", old = "if (reg < 16) fm->psg[reg] = data;", new = "if (reg == 0) return 0;\n    if (reg < 16) fm->psg[reg] = data;", fail = "kernel PCM bytes differ from batch client" }]
 
 [[check]]
+id = "opna_mix"
+spec = { path = "docs/decisions/sound/SYNTH_OPNA_DESIGN.md", section = "3. 状態・C ABI・演算" }
+subsystem = "sound"
+level = "L1"
+sources = ["lib/os32_opna/src", "tests/support/fixtures/opna_mix", "tests/support/fixtures/sndl_frames/reference"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "PSG と ADPCM の PCM は逐次参照と一致し、聞こえないノイズ生成・満杯の塊の位相の積・音量の積を省く"
+limits = "ホストの整数演算と経路。機械語の命令数と実行速度は別に測る"
+gates = ["push", "main"]
+mutations = [
+ { id = "multiply_weight_row", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "let two = level << 1;\n    let four = level << 2;\n    [\n        -four, -two, -two, 0, -two, 0, 0, two, -two, 0, 0, two, 0, two, two, four,\n    ]", new = "core::array::from_fn(|p| WEIGHT[p] * level)", fail = "OPNA PCM or operation count" },
+ { id = "multiply_fixed_weight", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "rows[ch][(pattern & 15) as usize]", new = "WEIGHT[(pattern & 15) as usize] * levels[ch]", fail = "OPNA PCM or operation count" },
+ { id = "multiply_env_weight", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "+= row[(pattern & 15) as usize]", new = "+= WEIGHT[(pattern & 15) as usize] * level as i32", fail = "OPNA PCM or operation count" },
+ { id = "sum_silent_voice", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "if levels[ch] != 0 {", new = "if true {", fail = "OPNA PCM or operation count" },
+ { id = "multiply_full_clocked_tone", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "wrapping_add(clocked_delta(step, ticks))", new = "wrapping_add(step.wrapping_mul(ticks))", fail = "OPNA PCM or operation count" },
+ { id = "multiply_full_clocked_noise", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "clocked_delta(self.noise_period, ticks)", new = "self.noise_period.wrapping_mul(ticks)", fail = "OPNA PCM or operation count" },
+ { id = "multiply_full_tone", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "step << 8", new = "step.wrapping_mul(4 * count as u32)", fail = "OPNA PCM or operation count" },
+ { id = "generate_inaudible_noise", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "(0..3)\n            .any(|ch| enabled & (8 << ch) != 0 && (envelope[ch] || self.output_level[ch] != 0))", new = "enabled & 0x38 != 0", fail = "OPNA PCM or operation count" },
+ { id = "global_noise_envelope", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "(0..3)\n            .any(|ch| enabled & (8 << ch) != 0 && (envelope[ch] || self.output_level[ch] != 0))", new = "(0..3)\n            .any(|ch| enabled & (8 << ch) != 0 && (use_env || self.output_level[ch] != 0))", fail = "OPNA PCM or operation count" },
+ { id = "route_inaudible_noise_to_tone", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "!use_env && enabled & 0x38 == 0", new = "!use_env && !(0..3).any(|ch| enabled & (8 << ch) != 0 && self.output_level[ch] != 0)", fail = "OPNA PCM or operation count" },
+ { id = "two_interpolation_products", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/adpcm.rs", old = "cur.wrapping_mul(8192)\n        .wrapping_add(phase.wrapping_mul(prev.wrapping_sub(cur)))", new = "phase * prev + (8192 - phase) * cur", fail = "OPNA PCM or operation count" },
+ { id = "unchecked_interpolation", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/adpcm.rs", old = "cur.wrapping_mul(8192)\n        .wrapping_add(phase.wrapping_mul(prev.wrapping_sub(cur)))", new = "cur * 8192 + phase * (prev - cur)", fail = "OPNA PCM or operation count" },
+]
+
+[[check]]
 id = "opna_sample_clock"
 spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "内部標本の時計と提出" }
 subsystem = "sound"
