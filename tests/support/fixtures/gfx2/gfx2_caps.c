@@ -1,3 +1,4 @@
+#define FIXTURE_KIND_PC98 1
 #include "gfx2_int.h"
 #include "kstring.h"
 #include "display_provider.h"
@@ -38,7 +39,7 @@ static int probe(void)
 {
     u8 data[304]; GFX2_Caps c;
     GfxMode mode = { .width = 1024, .height = 768 };
-    adapter.v1 = &v1; adapter.kind = GFX2_KIND_PC98; adapter.index = 2;
+    adapter.v1 = &v1; adapter.kind = FIXTURE_KIND_PC98; adapter.index = 2;
     struct gfx_provider provider = {.shim_scanout_formats = (1 << GFX2_FMT_INDEX8) |
         (1 << GFX2_FMT_RGB565) | (1 << GFX2_FMT_XRGB8888)};
     adapter.provider = &provider;

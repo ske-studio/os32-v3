@@ -1,4 +1,6 @@
 /* R5. Exercise the registry, GF stop result, and actual surface lifetime. */
+#define FIXTURE_KIND_PC98 1
+#define FIXTURE_KIND_CIRRUS 3
 #include "gfx2_int.h"
 #include "display_provider.h"
 #include "redir_access.h"
@@ -39,7 +41,7 @@ static struct ledger_surface gf_display = {.first=0x1234, .npages=1, .width=8, .
 static struct ledger_surface pc_display = {.first=0x5678, .npages=1, .width=8, .height=8, .pitch=8, .backing=LEDGER_SB_VRAM};
 struct ledger_surface *ledger_surface_find(u32 backend, u32 role) {
     if (role != LEDGER_ROLE_DISPLAY) return 0;
-    return backend == GFX2_KIND_CIRRUS ? &gf_display : &pc_display;
+    return backend == FIXTURE_KIND_CIRRUS ? &gf_display : &pc_display;
 }
 i32 gfx_screen_owner(void) { return 1; }
 int caller_access_get_user(struct caller_access *c) { c->owner = 1; c->app_id = 1; return 1; }
@@ -56,11 +58,19 @@ void *memset(void *dst, int value, unsigned n) { return kmemset(dst, value, n); 
 static GfxBackend gf = {.shutdown = shutdown}, pc98;
 const struct gfx_provider *display_provider_for(const GfxBackend *be)
 {
-    static const struct gfx_provider device = {.driver = "geforce", .connector_type = GFX2_CONN_VGA,
+    static GfxSyncCtx *sync[2][2];
+    static const struct gfx_provider device = {.v1 = &gf, .kind = 3, .sync = sync[0],
+        .software_ops = &gfx2_v1_shim, .driver = "geforce", .connector_type = GFX2_CONN_VGA,
         .shutdown_on_switch = true, .stop_before_detach = true};
-    static const struct gfx_provider planar = {.driver = "pc98", .connector_type = GFX2_CONN_PC98_ANALOG};
-    return be == &gf ? &device : &planar;
+    static const struct gfx_provider planar = {.v1 = &pc98, .kind = 1, .sync = sync[1],
+        .software_ops = &gfx2_v1_shim, .driver = "pc98", .connector_type = GFX2_CONN_PC98_ANALOG};
+    return be == &gf ? &device : be == &pc98 ? &planar : NULL;
 }
+const struct gfx_provider *display_provider_by_kind(u32 kind)
+{
+    return display_provider_for(kind == 3 ? &gf : kind == 1 ? &pc98 : NULL);
+}
+
 GfxBackend *g_backend;
 #undef DISPLAY_FALLBACK_BACKEND
 #define DISPLAY_FALLBACK_BACKEND (&pc98)
@@ -68,8 +78,9 @@ GfxBackend *g_backend;
 static int gfx_current_height, gfx_flip_enabled, gfx_display_page, gfx_started;
 static int finishes, returns;
 u32 display_provider_ledger(const GfxBackend *be)
-{ return be == &pc98 ? GFX2_KIND_PC98 : GFX2_KIND_CIRRUS; }
-void display_provider_each(void (*fn)(GfxBackend *, void *), void *arg) {}
+{ return be == &pc98 ? FIXTURE_KIND_PC98 : FIXTURE_KIND_CIRRUS; }
+int display_provider_register_selected(const struct gfx_provider *device)
+{ return gfx2_adapter_register(device, GFX2_AF_ACTIVE); }
 int ring3_call_from_user(void) { return 0; }
 int con_sink_is_enabled(void) { return 0; }
 int appslot_gfx_owner(void) { return 1; }
@@ -87,7 +98,7 @@ static void gfx_bind_client(void) {}
 static int run(void)
 {
     for (int attempt = 0; attempt < 2; attempt++) {
-        if (gfx2_adapter_register(&gf, GFX2_KIND_CIRRUS, GFX2_AF_ACTIVE)) return 1;
+        if (gfx2_adapter_register(display_provider_for(&gf), GFX2_AF_ACTIVE)) return 1;
         struct gfx2_adapter *a = gfx2_active();
         struct gfx2_surf *alias = &gfx2_surfs[0];
         struct gfx2_surf *scan = &gfx2_surfs[1], *pend = &gfx2_surfs[2];
@@ -97,7 +108,7 @@ static int run(void)
         a->head[1].pend_sid = pend->sid;
         gfx2_scan_ref_get(pend);
         u32 gen = a->gen;
-        if (gfx2_adapter_register(&gf, GFX2_KIND_CIRRUS, GFX2_AF_ACTIVE) ||
+        if (gfx2_adapter_register(display_provider_for(&gf), GFX2_AF_ACTIVE) ||
             gfx2_active() != a || a->gen != gen || stops != attempt ||
             scan->scan_ref != 1 || pend->scan_ref != 1) return 1;
         if (!(alias->flags & GFX2_SF_ALIAS) || alias->adapter != a->index) return 5;
@@ -108,7 +119,7 @@ static int run(void)
             int before = revokes;
             for (u32 i = 3; i < GFX2_MAX_SURFACES; i++)
                 gfx2_surfs[i].state = GFX2_ST_IDLE;
-            if (gfx2_adapter_register(&pc98, GFX2_KIND_PC98, GFX2_AF_ACTIVE) != OS32_ERR_NOSPC ||
+            if (gfx2_adapter_register(display_provider_for(&pc98), GFX2_AF_ACTIVE) != OS32_ERR_NOSPC ||
                 warnings != 1) return 7;
             g_backend = &gf;
             gfx_started = 1;
@@ -120,7 +131,7 @@ static int run(void)
             if (gfx2_surf_alias_update(alias, NULL) != OS32_ERR_BUSY) return 6;
             gfx2_surfs[3].state = GFX2_ST_FREE;
         }
-        if (gfx2_adapter_register(&pc98, GFX2_KIND_PC98, GFX2_AF_ACTIVE) ||
+        if (gfx2_adapter_register(display_provider_for(&pc98), GFX2_AF_ACTIVE) ||
             gfx2_active()->v1 != &pc98 || (a->flags & GFX2_AF_ACTIVE)) return 2;
         if (attempt) gfx2_flip_poll(a);
         if (!attempt) {

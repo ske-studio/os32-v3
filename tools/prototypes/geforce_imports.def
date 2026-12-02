@@ -1,6 +1,7 @@
 {
   "schema": 1,
   "contracts": [
+    "sys/dev/video/geforce/geforce_kind.h",
     "sys/include/geforce_contract.h",
     "sys/include/gfx_lifecycle.h",
     "sys/dev/video/geforce/geforce_module.h",

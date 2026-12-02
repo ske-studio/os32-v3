@@ -2,7 +2,11 @@
 #include "sys/hal/gfx/gfx_core.c"
 #include "sys/kern/exec/exec_gfx_poll.h"
 
-GfxBackend gfx_backend_pc98, gfx_backend_pegc;
+const GfxBackendV2 gfx2_v1_shim = {0};
+GfxBackend gfx_backend_pc98, gfx_backend_pegc, gfx_backend_cirrus;
+GfxBackend gfx_backend_trident, gfx_backend_geforce;
+static int registry_case, active_rc;
+static u32 seen[5], seen_count;
 struct ledger_surface ledger_surfaces[LEDGER_MAX_SURFACES];
 static struct ledger_surface client, packed;
 unsigned input_test_irq;
@@ -69,11 +73,17 @@ int pc98_start_selected_mode(int legacy200, u8 *const planes[], u32 bytes)
         if (planes[i] != (u8 *)P2V(client.first * PAGE_SIZE) + i * 32768) bad++;
     return fail_start ? -1 : 0;
 }
-int gfx2_adapter_register(GfxBackend *be, u32 kind, u32 flags)
+int gfx2_adapter_register(const struct gfx_provider *device, u32 flags)
 {
+    if (registry_case) {
+        if (seen_count >= 5 || device != display_provider_by_kind(device->kind) ||
+            device != display_provider_for(device->v1) || !device->sync) bad++;
+        else seen[seen_count++] = device->kind;
+        return flags & GFX2_AF_ACTIVE ? active_rc : OS32_ERR_FULL;
+    }
     if (flags & GFX2_AF_ACTIVE) {
         registrations++;
-        if (fallback && (be != &gfx_backend_pc98 || bb[0] != (u8 *)P2V(client.first * PAGE_SIZE))) bad++;
+        if (fallback && (device->v1 != &gfx_backend_pc98 || bb[0] != (u8 *)P2V(client.first * PAGE_SIZE))) bad++;
         /* The post-registration bind must observe the new backing. */
         if (fallback) client.first++;
         if (missing) client.closing = 1;
@@ -83,6 +93,30 @@ int gfx2_adapter_register(GfxBackend *be, u32 kind, u32 flags)
 static void enter(void) { if (!gfx_is_started() || !binds || diagnostics) bad++; enters++; }
 static void packed_init(void) {}
 static int probe(void) { return !fallback || !probes++; }
+
+static int registry_cases(void)
+{
+    const struct gfx_provider *selected = display_provider_for(&gfx_backend_trident);
+    GfxBackend visible = {.modes = &packed_mode, .probe = probe};
+    gfx_backend_pc98 = gfx_backend_pegc = gfx_backend_cirrus = visible;
+    registry_case = 1;
+    const u32 order[] = {LEDGER_SF_TRIDENT, LEDGER_SF_CIRRUS, LEDGER_SF_PEGC, LEDGER_SF_PC98};
+    if (!selected || display_provider_by_kind(0) || display_provider_by_kind(99)) return 9;
+    active_rc = OS32_ERR_NOSYS;
+    if (display_provider_register_selected(selected) || seen_count != 1) return 9;
+    seen_count = 0;
+    active_rc = OS32_ERR_INVAL;
+    if (display_provider_register_selected(selected) != active_rc || seen_count != 1) return 9;
+    seen_count = 0;
+    active_rc = 0;
+    if (display_provider_register_selected(selected) || seen_count != 4) return 9;
+    for (u32 i = 0; i < 4; i++)
+        if (seen[i] != order[i]) return 9;
+    if (display_provider_register_selected(selected) || seen_count != 5 || seen[4] != order[0])
+        return 9;
+    registry_case = 0;
+    return bad ? 9 : 0;
+}
 
 static int start_cases(void)
 {
@@ -165,6 +199,7 @@ static int verify(void)
 void _start(void)
 {
     int rc = verify();
+    if (!rc) rc = registry_cases();
     if (!rc) rc = start_cases();
     __asm__ volatile("int $0x80" :: "a"(1), "b"(rc));
     __builtin_unreachable();

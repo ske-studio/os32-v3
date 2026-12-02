@@ -1335,7 +1335,7 @@ x86_seconds = { pc98 = 6 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/include/display_provider.h", "sys/hal/gfx/gfx_core_shutdown.inc", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/v1_bridge.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/fence.c", "sys/dev/video/geforce/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/gf_v2.h", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_register_twice.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/dev/video/geforce/geforce_kind.h", "sys/include/display_provider.h", "sys/hal/gfx/gfx_core_shutdown.inc", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/v1_bridge.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/fence.c", "sys/dev/video/geforce/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/gf_v2.h", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_register_twice.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -1344,8 +1344,8 @@ expect = "R5。再登録で gen と走査参照が不変。PC-98 への切替で
 limits = "表示装置の停止結果を模型で与える。別名の sid・backing は実装で照合。実機の停止は観測しない"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_fallback_ignores_switch", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core_shutdown.inc", old = "if (rc) return rc == OS32_ERR_NOSYS ? 0 : rc;", new = "if (rc) return 0;", fail = "FAIL fallback console after failed switch" },
-  { id = "gfx2_register_duplicate", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/backend_reg.c", old = "a = adapter_by_v1(v1);", new = "a = NULL;", fail = "FAIL repeated registration" },
+  { id = "gfx2_fallback_ignores_switch", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core_shutdown.inc", old = "return display_provider_register_selected(display_provider_for(g_backend));", new = "(void)display_provider_register_selected(display_provider_for(g_backend)); return 0;", fail = "FAIL fallback console after failed switch" },
+  { id = "gfx2_register_duplicate", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/backend_reg.c", old = "a = adapter_by_provider(device);", new = "a = NULL;", fail = "FAIL repeated registration" },
   { id = "gfx2_register_active", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/backend_reg.c", old = "old->flags &= ~GFX2_AF_ACTIVE;", new = "(void)old;", fail = "FAIL active fallback" },
   { id = "gfx2_stop_failure_forgotten", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_ops.c", old = "gf_v2_inst.lost = GF_V2_STOP_UNCONFIRMED;", new = "gf_v2_inst.lost = 1;", fail = "FAIL full alias table" },
   { id = "gfx2_detach_after_stop_failure", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/backend_reg.c", old = "if (rc) {\n        gfx2_adapter_lost(a, 1);", new = "if (0) {\n        gfx2_adapter_lost(a, 1);", fail = "FAIL full alias table" },
@@ -1799,7 +1799,7 @@ expect = "shim reports an empty device heap"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_shim_register", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/backend_reg.c", old = "be = v1->v2 ? v1->v2 : &gfx2_v1_shim;", new = "be = v1->v2 ? v1->v2 : &gfx2_lost_be;", fail = "FAIL v1 registration selects shim" },
+  { id = "gfx2_shim_register", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/backend_reg.c", old = "be = v1->v2 ? v1->v2 : device->software_ops;", new = "be = v1->v2 ? v1->v2 : &gfx2_lost_be;", fail = "FAIL provider supplies software operations" },
   { id = "gfx2_shim_skip", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/v1_shim.c", old = "*base = *size = *phys = 0;", new = "*base = *size = *phys = 1;", fail = "FAIL shim reports an empty device heap" },
 ]
 
@@ -2000,6 +2000,8 @@ expect = "backend ABI mismatch is rejected"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_repeat_resets_heap", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/backend_reg.c", old = "if (heap_retry[a->index]) adapter_heap_init(a);", new = "adapter_heap_init(a);", fail = "FAIL repeated registration preserves heap" },
+  { id = "gfx2_unregister_keeps_ops", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/backend_reg.c", old = "a->be = &gfx2_lost_be;", new = "(void)a;", fail = "FAIL lost stop dispatch" },
   { id = "gfx2_detach_old_stop", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/backend_reg.c", old = "? a->be->stop(a->ctx) : 0", new = "? a->v1->v2->stop(a->v1->v2->ctx) : 0", fail = "FAIL lost stop dispatch" },
   { id = "gfx2_failed_held_recovery", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/backend_reg.c", old = "|| !a->be->stop(a->ctx)", new = "|| (a->be->stop(a->ctx), 1)", fail = "FAIL held recovery" },
   { id = "gfx2_module_abi_skip", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/backend_reg.c", old = "if (be->abi != GFX_HAL2_ABI)", new = "if (0)", fail = "FAIL backend ABI mismatch is rejected" },
@@ -2272,7 +2274,7 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/dev/video/geforce/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_weak.c", "sys/dev/video/geforce/gf_v2_fence.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/accel_rop3.c", "sys/dev/video/geforce/accel_rop.c", "sys/dev/video/geforce/vram_view.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gf_v2_ops.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/dev/video/geforce/geforce_kind.h", "sys/dev/video/geforce/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_weak.c", "sys/dev/video/geforce/gf_v2_fence.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/accel_rop3.c", "sys/dev/video/geforce/accel_rop.c", "sys/dev/video/geforce/vram_view.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gf_v2_ops.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -2309,7 +2311,7 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/dev/video/geforce/gf_v2_weak.c", "sys/dev/video/geforce/gf_v2_fence.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/accel_rop3.c", "sys/dev/video/geforce/accel_rop.c", "sys/dev/video/geforce/vram_view.c", "sys/dev/video/geforce/gf_v2_ops.c", "tests/support/fixtures/gfx2/gf_v2_ops.c", "sys/dev/video/geforce/accel_surface.c", "sys/dev/video/geforce/accel_fill.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_gf_geometry.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/dev/video/geforce/geforce_kind.h", "sys/dev/video/geforce/gf_v2_weak.c", "sys/dev/video/geforce/gf_v2_fence.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/accel_rop3.c", "sys/dev/video/geforce/accel_rop.c", "sys/dev/video/geforce/vram_view.c", "sys/dev/video/geforce/gf_v2_ops.c", "tests/support/fixtures/gfx2/gf_v2_ops.c", "sys/dev/video/geforce/accel_surface.c", "sys/dev/video/geforce/accel_fill.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_gf_geometry.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -2365,7 +2367,7 @@ x86_seconds = { pc98 = 3 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/dev/video/geforce/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/accel_surface.c", "sys/dev/video/geforce/accel_transfer.c", "sys/dev/video/geforce/accel_m2mf.c", "sys/dev/video/geforce/vram_view.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gf_v2_readback.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/dev/video/geforce/geforce_kind.h", "sys/dev/video/geforce/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/accel_surface.c", "sys/dev/video/geforce/accel_transfer.c", "sys/dev/video/geforce/accel_m2mf.c", "sys/dev/video/geforce/vram_view.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gf_v2_readback.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -2462,7 +2464,7 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/dev/video/trident/present.c", "sys/dev/video/trident/regs.c", "tests/support/fixtures/gfx2/trident_device_fake.c", "tests/support/fixtures/gfx2/trident_sync_fake.c", "tests/support/fixtures/gfx2/trident_device_fake.h", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/trident_sync.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/dev/video/trident/trident_kind.h", "sys/dev/video/trident/present.c", "sys/dev/video/trident/regs.c", "tests/support/fixtures/gfx2/trident_device_fake.c", "tests/support/fixtures/gfx2/trident_sync_fake.c", "tests/support/fixtures/gfx2/trident_device_fake.h", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/trident_sync.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -4238,7 +4240,7 @@ x86_seconds = { pc98 = 4 }
 spec = { path = "docs/design/include/gfx_hal.md", section = "G7. カウンタ (DESIGN §8)" }
 subsystem = "gfx"
 level = "L1"
-sources = ["tests/support/fixtures/gfx2/planar_measure.c", "sys/platform/pc98/video/gfx_vram.c", "sys/hal/gfx/gfx_dirty.c", "sys/platform/pc98/video/backend_pegc.c", "sys/platform/pc98/video/backend_pegc_timing.inc", "sys/platform/pc98/video/backend_pegc_diag.inc", "sys/platform/pc98/video/backend_pegc_present.inc", "sys/platform/pc98/video/backend_pegc_restore.inc", "sys/include/kdebug_measure.h", "tests/support/fixtures/gfx2/pegc_measure.c", "tests/support/gfx2_host.py"]
+sources = ["sys/platform/pc98/video/pegc_kind.h", "tests/support/fixtures/gfx2/planar_measure.c", "sys/platform/pc98/video/gfx_vram.c", "sys/hal/gfx/gfx_dirty.c", "sys/platform/pc98/video/backend_pegc.c", "sys/platform/pc98/video/backend_pegc_timing.inc", "sys/platform/pc98/video/backend_pegc_diag.inc", "sys/platform/pc98/video/backend_pegc_present.inc", "sys/platform/pc98/video/backend_pegc_restore.inc", "sys/include/kdebug_measure.h", "tests/support/fixtures/gfx2/pegc_measure.c", "tests/support/gfx2_host.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -4347,17 +4349,20 @@ mutations = [
 [[check]]
 id = "gfx_provider_boundary"
 x86_seconds = { pc98 = 2 }
+ppc_seconds = { powermac = 1 }
 spec = { path = "docs/decisions/ARCH_COMPAT_CONTRACT.md", section = "4.3 表示・字形・Host/SFS・ビルド" }
 subsystem = "gfx"
 level = "L3"
-sources = ["sys/platform/pc98/gfx_init.c", "sys/hal/gfx/gfx_core_init.inc", "sys/hal/gfx/gfx_core_framebuffer.inc", "tests/support/fixtures/gfx2/pc98_planar_start.c", "sys/hal/gfx/gfx_core.c", "sys/include/display_provider.h", "sys/platform/pc98/gfx_selector.c", "sys/kern/exec/exec_gfx_poll.h", "sys/kern/exec/appslot.c", "sys/kern/exec/exec_syscall.inc", "sys/include/gfx_lifecycle.h", "tests/support/fixtures/gfx2/gfx_provider_boundary.c"]
-environment = "linux-x86-cross"
-arch = { x86 = ["pc98"] }
+sources = ["sys/dev/video/cirrus/cirrus_kind.h", "sys/dev/video/geforce/geforce_kind.h", "sys/dev/video/of_fb/of_fb_kind.h", "sys/dev/video/trident/trident_kind.h", "sys/platform/pc98/video/pc98_kind.h", "sys/platform/pc98/video/pegc_kind.h", "tests/support/fixtures/gfx2/of_start.c", "sys/platform/powermac/display_provider.c", "sys/platform/pc98/gfx_init.c", "sys/hal/gfx/gfx_core_init.inc", "sys/hal/gfx/gfx_core_framebuffer.inc", "tests/support/fixtures/gfx2/pc98_planar_start.c", "sys/hal/gfx/gfx_core.c", "sys/include/display_provider.h", "sys/platform/pc98/gfx_selector.c", "sys/kern/exec/exec_gfx_poll.h", "sys/kern/exec/appslot.c", "sys/kern/exec/exec_syscall.inc", "sys/include/gfx_lifecycle.h", "tests/support/fixtures/gfx2/gfx_provider_boundary.c"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "非 ACTIVE 時も前景を処理し、終了通知は1回、フォント不可時の所有権取得は0回。planar と packed の面予約条件、登録後の開始順、200/400 行の面間隔・消去範囲・ページ設定を保つ"
+expect = "非 ACTIVE 時も前景を処理し、終了通知は1回、フォント不可時の所有権取得は0回。planar と packed の面予約条件、両機種の登録と開始順、unsupported の未登録、PC-98 の初回列挙順、200/400 行の面間隔・消去範囲・ページ設定を保つ"
 limits = "機種の probe と scanout はホスト試験の範囲外"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx_repeat_enumeration", config = "pc98", when = "after_build", replace = "sys/platform/pc98/gfx_selector.c", old = "if (!rc && !enumerated)", new = "if (!rc)", fail = "provider enumeration" },
+  { id = "gfx_of_skip_register", config = "powermac", when = "after_build", replace = "sys/platform/powermac/display_provider.c", old = "int rc = gfx2_adapter_register(device, GFX2_AF_ACTIVE);", new = "int rc = 0;", fail = "OF packed start" },
   { id = "gfx_start_during_prepare", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "if (!g_backend) goto done;", new = "if (!g_backend) goto done; const struct gfx_provider *p = display_provider_for(g_backend); if (p->start_selected_mode) p->start_selected_mode(0, bb, GFX_PLANE_SZ);", fail = "prepare started display" },
   { id = "gfx_start_short_stride", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core_framebuffer.inc", old = "? base + sf->plane_offset[i] : 0", new = "? base + (gfx_current_height == 200 ? i * GFX_PLANE_SZ_200 : sf->plane_offset[i]) : 0", fail = "selected mode start sequence" },
   { id = "gfx_provider_poll_selected", config = "pc98", when = "after_build", replace = "sys/platform/pc98/gfx_selector.c", old = "{ geforce_foreground_poll(); }", new = "{ if (g_backend == &gfx_backend_geforce) geforce_foreground_poll(); }", fail = "inactive foreground poll" },

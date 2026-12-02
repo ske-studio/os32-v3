@@ -15,19 +15,6 @@ struct addrspace;
 #define GFX2_CPU_W 2u
 #define GFX2_SF_ALIAS 1
 #define GFX2_SF_KEEP 2
-#define GFX2_KIND_PC98 1
-_Static_assert(GFX2_KIND_PC98 == LEDGER_SF_PC98, "gfx2 kind PC98");
-#define GFX2_KIND_PEGC 2
-_Static_assert(GFX2_KIND_PEGC == LEDGER_SF_PEGC, "gfx2 kind PEGC");
-#define GFX2_KIND_CIRRUS 3
-_Static_assert(GFX2_KIND_CIRRUS == LEDGER_SF_CIRRUS, "gfx2 kind CIRRUS");
-#define GFX2_KIND_GEFORCE 4
-_Static_assert(GFX2_KIND_GEFORCE == LEDGER_SF_GEFORCE, "gfx2 kind GEFORCE");
-#define GFX2_KIND_TRIDENT 5
-_Static_assert(GFX2_KIND_TRIDENT == LEDGER_SF_TRIDENT, "gfx2 kind TRIDENT");
-#define GFX2_KIND_OF_FB 6
-_Static_assert(GFX2_KIND_OF_FB == LEDGER_SF_OF_FB, "gfx2 kind OF_FB");
-#define GFX2_KIND_MAX GFX2_KIND_OF_FB
 struct gfx2_rect { i32 x, y, w, h; };
 struct gfx2_head { u32 scan_sid, pend_sid, mode_id, conn_mask; };
 struct gfx2_heap { u32 base, size, n; struct { u32 off, bytes, used; } blk[GFX2_HEAP_BLOCKS /* 2048 */]; };
@@ -43,8 +30,7 @@ struct gfx2_adapter {
     const struct gfx_provider *provider;
     GfxBackend *v1;                      /* C1。hook は呼ぶたびに a->v1-> から読む (H4 が書き換える、D2) */
     const struct GfxBackendV2 *be; void *ctx;   /* C1 (be は kernel の中の表、常に非 NULL: v2 の表・C16 の shim・C16 の lost の表のどれか、§11-7) */
-    u32 kind;                            /* C1。GFX2_KIND_PC98 1・PEGC 2・CIRRUS 3・GEFORCE 4・TRIDENT 5 (LEDGER_SF_* と同じ値、
-                                            display_provider_ledger(v1) の戻り値をそのまま入れる) */
+    u32 kind;                            /* Provider ledger identifier. */
     GFX2_Caps caps;                      /* C10 */
     struct gfx2_fence_st fence;          /* C3 だけが書く (reserved は reserve、issued は commit) */
     struct gfx2_heap heap;               /* C5 だけが書く */
@@ -80,13 +66,11 @@ extern u32 gfx2_quar_owner;
 /* C4 alias sentinel: never a ledger-allocated owner. */
 #define GFX2_OWNER_SCREEN 0xffffffffUL
 extern u32 gfx2_pal[256];                                             /* 実体は C13 (§9-2 のパレットの写し) */
-/* GFX2_KIND_* は sys/kern/mm/pgalloc.h:297-301 の LEDGER_SF_* と同じ値。A0 が gfx2_int.h に置き、
-   _Static_assert で 5 つとも等しいことを確かめる */
 extern struct gfx2_surf gfx2_surfs[GFX2_MAX_SURFACES /* 1024 */];     /* 実体は C4 */
 
 extern const GfxBackendV2 gfx2_v1_shim, gfx2_lost_be;
 struct gfx2_adapter *gfx2_adapter_get(u32 a);
-int gfx2_adapter_register(GfxBackend *v1, u32 kind, u32 flags);
+int gfx2_adapter_register(const struct gfx_provider *device, u32 flags);
 void gfx2_detach_stopped_heads(struct gfx2_adapter *);
 int gfx2_adapter_activate(struct gfx2_adapter *);
 struct gfx2_adapter *gfx2_active(void);

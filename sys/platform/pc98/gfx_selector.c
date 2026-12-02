@@ -1,6 +1,11 @@
 /* PC-98 display provider: backend candidates, the GFX= preference, probing and
  * the 9801 fallback. (第 5 段 B4: sys/hal/gfx/gfx_core.c から移した。順と条件は不変。)
  * ここではハードウェアを設定しない — probe と、共通側の mode の確定だけ。 */
+#include "sys/platform/pc98/video/pc98_kind.h"
+#include "sys/platform/pc98/video/pegc_kind.h"
+#include "sys/dev/video/cirrus/cirrus_kind.h"
+#include "sys/dev/video/geforce/geforce_kind.h"
+#include "sys/dev/video/trident/trident_kind.h"
 #include "gfx_config.h"
 #include "os32_gfx2.h"
 #include "sys/dev/video/trident/trident_display.h"
@@ -14,17 +19,34 @@
 #include "pgalloc.h"      /* LEDGER_SF_* */
 #include "kprintf.h"
 
+#include "sys/hal/gfx/v2/gfx2_int.h"
+_Static_assert(GFX2_KIND_PC98 == LEDGER_SF_PC98, "pc98 ledger kind");
+static GfxSyncCtx *pc98_sync[2];
+_Static_assert(GFX2_KIND_PEGC == LEDGER_SF_PEGC, "pegc ledger kind");
+static GfxSyncCtx *pegc_sync[2];
+_Static_assert(GFX2_KIND_CIRRUS == LEDGER_SF_CIRRUS, "cirrus ledger kind");
+static GfxSyncCtx *cirrus_sync[2];
+_Static_assert(GFX2_KIND_GEFORCE == LEDGER_SF_GEFORCE, "geforce ledger kind");
+static GfxSyncCtx *geforce_sync[2];
+_Static_assert(GFX2_KIND_TRIDENT == LEDGER_SF_TRIDENT, "trident ledger kind");
+static GfxSyncCtx *trident_sync[2];
+
 /* probe 順のバックエンド一覧。速い/高機能な順に前から並べ、最初に probe() が
  * 1 を返したものを使う (Cirrus → PEGC → 9801)。
  * 9801 の probe は常に 1 なので、末尾が必ず受け皿になる。 */
 static const struct gfx_provider g_backend_list[] = {
-    { .v1 = &gfx_backend_trident, .driver = "trident", .connector_type = GFX2_CONN_VGA,
+    { .v1 = &gfx_backend_trident, .kind = GFX2_KIND_TRIDENT, .sync = trident_sync,
+      .software_ops = &gfx2_v1_shim,  .driver = "trident", .connector_type = GFX2_CONN_VGA,
       .shim_scanout_formats = (1UL << GFX2_FMT_INDEX8) | (1UL << GFX2_FMT_RGB565) | (1UL << GFX2_FMT_XRGB8888) }, /* Explicit selection only. */
-    { .v1 = &gfx_backend_geforce, .driver = "geforce", .connector_type = GFX2_CONN_VGA,
+    { .v1 = &gfx_backend_geforce, .kind = GFX2_KIND_GEFORCE, .sync = geforce_sync,
+      .software_ops = &gfx2_v1_shim,  .driver = "geforce", .connector_type = GFX2_CONN_VGA,
       .shutdown_on_switch = true, .stop_before_detach = true }, /* Explicit selection only. */
-    { .v1 = &gfx_backend_cirrus, .driver = "cirrus", .connector_type = GFX2_CONN_VGA }, /* Cirrus GD54xx アクセラレータ (H3)。ID 5Bh のみ */
-    { .v1 = &gfx_backend_pegc, .driver = "pegc", .connector_type = GFX2_CONN_PC98_ANALOG },   /* 9821 PEGC 256 色 (H2)。9801 では probe が 0 */
-    { .v1 = &gfx_backend_pc98, .driver = "pc98", .connector_type = GFX2_CONN_PC98_ANALOG,
+    { .v1 = &gfx_backend_cirrus, .kind = GFX2_KIND_CIRRUS, .sync = cirrus_sync,
+      .software_ops = &gfx2_v1_shim,  .driver = "cirrus", .connector_type = GFX2_CONN_VGA }, /* Cirrus GD54xx アクセラレータ (H3)。ID 5Bh のみ */
+    { .v1 = &gfx_backend_pegc, .kind = GFX2_KIND_PEGC, .sync = pegc_sync,
+      .driver = "pegc", .connector_type = GFX2_CONN_PC98_ANALOG },   /* 9821 PEGC 256 色 (H2)。9801 では probe が 0 */
+    { .v1 = &gfx_backend_pc98, .kind = GFX2_KIND_PC98, .sync = pc98_sync,
+      .software_ops = &gfx2_v1_shim,  .driver = "pc98", .connector_type = GFX2_CONN_PC98_ANALOG,
       .display_per_plane = true, .start_selected_mode = pc98_start_selected_mode }    /* 9801 標準グラフィック (H1)。最後の受け皿 */
 };
 
@@ -54,11 +76,15 @@ void gfx_set_backend_pref(int pref)
 
 u32 display_provider_ledger(const GfxBackend *be)
 {
-    return be == &gfx_backend_pc98 ? LEDGER_SF_PC98 :
-           be == &gfx_backend_pegc ? LEDGER_SF_PEGC :
-           be == &gfx_backend_cirrus ? LEDGER_SF_CIRRUS :
-           be == &gfx_backend_trident ? LEDGER_SF_TRIDENT :
-           be == &gfx_backend_geforce ? LEDGER_SF_GEFORCE : 0;
+    const struct gfx_provider *device = display_provider_for(be);
+    return device ? device->kind : 0;
+}
+
+const struct gfx_provider *display_provider_by_kind(u32 kind)
+{
+    for (u32 i = 0; i < sizeof(g_backend_list) / sizeof(g_backend_list[0]); i++)
+        if (g_backend_list[i].kind == kind) return &g_backend_list[i];
+    return NULL;
 }
 
 /* Missing module stubs do not count as a Cirrus hardware probe. */
@@ -76,18 +102,22 @@ static int gfx_probe_backend(const GfxBackend *backend)
     return backend->probe();
 }
 
-void display_provider_each(void (*fn)(GfxBackend *be, void *arg), void *arg)
+int display_provider_register_selected(const struct gfx_provider *device)
 {
-    for (u32 i = 0; i < sizeof(g_backend_list) / sizeof(g_backend_list[0]); i++) {
-        GfxBackend *be = g_backend_list[i].v1;
-        if (!be) continue;
-        if (be == &gfx_backend_trident || be == &gfx_backend_geforce) {
-            if (be == g_backend) fn(be, arg);
-            continue;
+    if (!device || !device->kind) return 0;
+    int rc = gfx2_adapter_register(device, GFX2_AF_ACTIVE);
+    static int enumerated;
+    if (!rc && !enumerated) {
+        enumerated = 1;
+        for (u32 i = 0; i < sizeof(g_backend_list) / sizeof(g_backend_list[0]); i++) {
+            const struct gfx_provider *other = &g_backend_list[i];
+            GfxBackend *be = other->v1;
+            if (!be || other == device || be == &gfx_backend_trident || be == &gfx_backend_geforce)
+                continue;
+            if (be->modes && be->probe && be->probe()) (void)gfx2_adapter_register(other, 0);
         }
-        /* Enumeration must not set cirrus_probed or configure hardware. */
-        if (be->modes && be->probe && be->probe()) fn(be, arg);
     }
+    return rc == OS32_ERR_NOSYS ? 0 : rc;
 }
 
 GfxBackend *display_provider_select(int pref, int legacy200,

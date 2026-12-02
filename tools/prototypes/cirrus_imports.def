@@ -1,6 +1,7 @@
 {
   "schema": 1,
   "contracts": [
+    "sys/dev/video/cirrus/cirrus_kind.h",
     "sys/dev/video/cirrus/cirrus_display.h",
     "sys/dev/video/cirrus/cirrus_module.h",
     "sys/include/gfx_hal.h",

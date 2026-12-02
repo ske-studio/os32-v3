@@ -45,8 +45,6 @@ extern DirtyRectQueue prev_dirty;  /* 前フレームdirty (ステイルペー�
 
 extern u32 gfx_init_gen;
 extern int gfx_diag_altwin;
-u32 pegc_window_base(void);
-int pegc_select_window(u32 base);
 void gfx_diag_first_present(u32 before);
 void gfx_reset_dirty(void);
 void gfx_reset_page_history(void);

@@ -1,4 +1,5 @@
 /* C1 dependency fakes; no other HAL v2 stage is linked. */
+#define FIXTURE_KIND_GEFORCE 4
 #include "sys/hal/gfx/v2/gfx2_int.h"
 #include "module_runtime.h"
 #include "redir_access.h"
@@ -157,41 +158,62 @@ static GfxBackendV2 ops = { OPS };
 static GfxBackend v1[6];
 const struct gfx_provider *display_provider_for(const GfxBackend *be)
 {
-    static const struct gfx_provider device = {.driver = "geforce", .connector_type = GFX2_CONN_VGA,
+    static GfxSyncCtx *sync[2][2];
+    static const struct gfx_provider device = {.v1 = &v1[0], .kind = 4, .sync = sync[0],
+        .software_ops = &gfx2_v1_shim, .driver = "geforce", .connector_type = GFX2_CONN_VGA,
         .shutdown_on_switch = true, .stop_before_detach = true};
-    static const struct gfx_provider planar = {.driver = "pc98", .connector_type = GFX2_CONN_PC98_ANALOG};
-    return be == &v1[0] ? &device : &planar;
+    static const struct gfx_provider planar = {.v1 = &v1[1], .kind = 1, .sync = sync[1],
+        .software_ops = &gfx2_v1_shim, .driver = "pc98", .connector_type = GFX2_CONN_PC98_ANALOG};
+    return be == &v1[0] ? &device : be == &v1[1] ? &planar : NULL;
 }
+const struct gfx_provider *display_provider_by_kind(u32 kind)
+{
+    return display_provider_for(kind == 4 ? &v1[0] : kind == 1 ? &v1[1] : NULL);
+}
+
 
 static int run(void)
 {
     struct module_record mod = {.text = (u32)(uptr)fake_caps, .text_size = 1};
-    v1[0].v2 = &ops;
-    ops.abi++;
-    if (gfx2_adapter_register(&v1[0], GFX2_KIND_GEFORCE, 0) != OS32_ERR_INVAL) return 1;
-    ops.abi--;
-    v1[0].v2_mod = &mod;
-    if (gfx2_adapter_register(&v1[0], GFX2_KIND_GEFORCE, 0) != OS32_ERR_INVAL) return 2;
-    v1[0].v2_mod = NULL;
-    ops.cursor_move = NULL;
-    if (gfx2_adapter_register(&v1[0], GFX2_KIND_GEFORCE, 0) != OS32_ERR_INVAL) return 7;
-    ops.cursor_move = fake_cursor_move;
-    if (gfx2_adapter_register(&v1[0], GFX2_KIND_GEFORCE, GFX2_AF_ACTIVE) ||
-        !gfx2_active() || gfx2_quar_owner || warnings != 1) return 3;
-    owner_ok = 1;
-    if (gfx2_adapter_register(&v1[0], GFX2_KIND_GEFORCE, GFX2_AF_ACTIVE) ||
-        owner_calls != 2 || !gfx2_quar_owner) return 3;
-    if (gfx2_adapter_register(&v1[1], GFX2_KIND_PC98, 0) ||
-        gfx2_adapter_get(1)->be != &gfx2_v1_shim) return 4;
     GfxSyncCtx direct = {.mode = GFXSYNC_DIRECT}, *ctx;
     u32 mode;
-    if (gfx2_sync_publish(GFX2_KIND_GEFORCE, 0, &direct) ||
-        gfx2_sync_get(gfx2_active(), 0, &ctx, &mode) || mode != GFXSYNC_DIRECT) return 5;
+    if (gfx2_sync_publish(FIXTURE_KIND_GEFORCE, 0, &direct) ||
+        gfx2_sync_publish(FIXTURE_KIND_GEFORCE, 2, NULL) != OS32_ERR_INVAL ||
+        gfx2_sync_publish(99, 0, NULL) != OS32_ERR_INVAL) return 5;
+    v1[0].v2 = &ops;
+    ops.abi++;
+    if (gfx2_adapter_register(display_provider_for(&v1[0]), 0) != OS32_ERR_INVAL) return 1;
+    ops.abi--;
+    v1[0].v2_mod = &mod;
+    if (gfx2_adapter_register(display_provider_for(&v1[0]), 0) != OS32_ERR_INVAL) return 2;
+    v1[0].v2_mod = NULL;
+    ops.cursor_move = NULL;
+    if (gfx2_adapter_register(display_provider_for(&v1[0]), 0) != OS32_ERR_INVAL) return 7;
+    ops.cursor_move = fake_cursor_move;
+    if (gfx2_adapter_register(display_provider_for(&v1[0]), GFX2_AF_ACTIVE) ||
+        !gfx2_active() || gfx2_quar_owner || warnings != 1) return 3;
+    struct gfx2_adapter *first = gfx2_active();
+    first->heap.n = 2;
+    owner_ok = 1;
+    if (gfx2_adapter_register(display_provider_for(&v1[0]), GFX2_AF_ACTIVE) ||
+        owner_calls != 2 || !gfx2_quar_owner) return 3;
+    if (gfx2_active() != first || first->heap.n != 2 || heap_calls != 1) return 10;
+    if (gfx2_adapter_register(display_provider_for(&v1[1]), 0) ||
+        gfx2_adapter_get(1)->be != &gfx2_v1_shim) return 4;
+    if (gfx2_sync_get(gfx2_active(), 0, &ctx, &mode) || mode != GFXSYNC_DIRECT) return 5;
     direct.mode = GFXSYNC_SHADOW;
     if (gfx2_sync_get(gfx2_active(), 0, &ctx, &mode) || mode != GFXSYNC_SHADOW ||
-        gfx2_sync_publish(GFX2_KIND_GEFORCE, 0, NULL) ||
+        gfx2_sync_publish(FIXTURE_KIND_GEFORCE, 0, NULL) ||
         gfx2_sync_get(gfx2_active(), 0, &ctx, &mode) != OS32_ERR_NOTFOUND) return 5;
     struct gfx2_adapter *a = gfx2_active();
+    GfxBackendV2 replacement = ops;
+    replacement.ctx = &new_stops;
+    replacement.stop = new_stop;
+    v1[0].v2 = &replacement;
+    if (gfx2_adapter_register(a->provider, GFX2_AF_ACTIVE) != OS32_ERR_INVAL ||
+        gfx2_active() != a || a->index || a->be != &ops || a->ctx != ops.ctx ||
+        a->heap.n != 2) return 11;
+    v1[0].v2 = &ops;
     gfx2_adapter_unregister(&v1[0]);
     if (a->be != &gfx2_lost_be || a->ctx != a) return 8;
     v1[0].shutdown = shutdown;
@@ -199,16 +221,13 @@ static int run(void)
     if (lost_stops != 1 || stop_calls || shutdowns) return 8;
     if (gfx2_adapter_activate(gfx2_adapter_get(1)) || lost_stops != 2 ||
         stop_calls || shutdowns != 1) return 8;
-    GfxBackendV2 replacement = ops;
-    replacement.ctx = &new_stops;
-    replacement.stop = new_stop;
     v1[0].v2 = &replacement;
     a->state = GFX2_AD_LOST_HELD;
     stop_rc = OS32_ERR_IO;
-    if (gfx2_adapter_register(&v1[0], a->kind, GFX2_AF_ACTIVE) ||
+    if (gfx2_adapter_register(display_provider_for(&v1[0]), GFX2_AF_ACTIVE) ||
         a->state != GFX2_AD_LOST_HELD || new_stops != 1 || recovered) return 9;
     stop_rc = 0;
-    if (gfx2_adapter_register(&v1[0], a->kind, GFX2_AF_ACTIVE) ||
+    if (gfx2_adapter_register(display_provider_for(&v1[0]), GFX2_AF_ACTIVE) ||
         a->state != GFX2_AD_OK || new_stops != 2 || recovered != 1 ||
         a->index || a->be != &replacement || a->ctx != &new_stops || stop_calls) return 9;
     return failed ? 6 : 0;

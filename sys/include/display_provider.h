@@ -14,6 +14,9 @@
 
 struct gfx_provider {
     GfxBackend *v1;
+    u32 kind;
+    const struct GfxBackendV2 *software_ops;
+    struct GfxSyncCtx **sync;
     bool display_per_plane;
     int (*start_selected_mode)(int legacy200, u8 *const planes[], u32 plane_bytes);
     const char *driver;
@@ -22,6 +25,8 @@ struct gfx_provider {
 };
 
 const struct gfx_provider *display_provider_for(const GfxBackend *backend);
+const struct gfx_provider *display_provider_by_kind(u32 kind);
+int display_provider_register_selected(const struct gfx_provider *device);
 int display_provider_font_ready(void);
 
 /* 共通側の「登録済みの mode が台帳の予約に収まるか」の判定。1 = 選べた。 */
@@ -49,8 +54,6 @@ void display_provider_boot_reserve(int pref, void (*bind_client)(void));
 int display_provider_bundle_ok(u32 role, u32 backend);
 u32 display_provider_display_records(u32 ledger_backend);
 u32 display_provider_display_first(u32 plane);
-
-void display_provider_each(void (*fn)(GfxBackend *be, void *arg), void *arg);
 
 /* Platform lifecycle policy. Common core retains mode selection and binding.
  * client_before_init: the backend consumes ledger CLIENT during init. */

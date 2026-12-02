@@ -1,3 +1,4 @@
+#define FIXTURE_KIND_TRIDENT 5
 #include "gfx2_int.h"
 #include "kstring.h"
 #include "display_provider.h"
@@ -26,7 +27,7 @@ int main(void)
     if (gfx2_head_info(0,0,&h) || h.connector_mask!=4) return 7;
     struct gfx_provider provider = {.connector_type=GFX2_CONN_PC98_ANALOG};
     a.provider=&provider;
-    a.kind=GFX2_KIND_TRIDENT;
+    a.kind=FIXTURE_KIND_TRIDENT;
     if (gfx2_v1_enum_conn(&v1,0,&c) || c.type!=GFX2_CONN_PC98_ANALOG || c.status!=GFX2_CONN_ON) return 4;
     GfxBackend unregistered = {0};
     if (gfx2_v1_enum_conn(&unregistered,0,&c) || c.type || c.status!=GFX2_CONN_ON) return 4;
