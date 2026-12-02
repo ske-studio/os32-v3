@@ -93,9 +93,9 @@ struct io_range {
     u8  step;       /* 1 = 連続, 2 = 1 つ飛ばし */
 };
 
+static const u16 mouse_ports[] = { MOUSE_DATA, MOUSE_DIPSW, MOUSE_CTRL, MOUSE_MODE, MOUSE_INTERVAL };
+
 static const struct io_range v86_io_allow[] = {
-    { MOUSE_DATA, MOUSE_MODE, 2 },
-    { MOUSE_INTERVAL, MOUSE_INTERVAL, 1 },
 
     /* FM 音源 OPN (PC-9801-26K/86)。実測で I/O の 7〜8 割がここ。
      * 大半は書き込み前の BUSY ポーリングで、トラップしたら成立しない。 */
@@ -325,6 +325,8 @@ void v86_io_apply_policy(void)
 
     tss_iomap_deny_all();
 
+    for (i = 0; i < sizeof(mouse_ports) / sizeof(mouse_ports[0]); i++)
+        tss_iomap_allow(mouse_ports[i]);
     for (i = 0; i < sizeof(v86_io_allow) / sizeof(v86_io_allow[0]); i++) {
         const struct io_range *r = &v86_io_allow[i];
         u32 p;
@@ -381,8 +383,9 @@ void v86_io_reset_policy(void)
 /* ------------------------------------------------------------------------ */
 static int io_is_mouse_port(u16 port)
 {
-    return port >= MOUSE_DATA && port <= MOUSE_MODE &&
-           (port - MOUSE_DATA) % 2 == 0;
+    for (unsigned i = 0; i < sizeof(mouse_ports) / sizeof(mouse_ports[0]); i++)
+        if (port == mouse_ports[i]) return 1;
+    return 0;
 }
 
 u32 v86_io_in(u16 port, int size)
@@ -401,7 +404,7 @@ u32 v86_io_in(u16 port, int size)
         v = v86_kbd_in(port);
         if (port == V86_KBD_DATA) v86_pic_keyboard_read(v86_kbd_pending());
     } else {
-        v = (size == 1) ? 0xFFU : U16_MAX;
+        v = size == 1 ? U8_MAX : size == 2 ? U16_MAX : ~0U;
     }
     /* 採取中だけ・通さなかったポートだけ数える (通したものは上で数えた) */
     if (v86_debug_ops()->gcap_note_in) v86_debug_ops()->gcap_note_in(port, size, v);

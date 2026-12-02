@@ -8,4 +8,6 @@ from tests.support.media import main
 
 if __name__ == "__main__":
     main(lambda config: None, lambda config: run(
-        "mouse_ports.c", ["sys/platform/pc98/legacy/v86_io.c", "sys/arch/x86/kernel/tss.c"], io_fixture=True))
+        "mouse_ports.c", ["sys/platform/pc98/legacy/v86_io.c", "sys/arch/x86/kernel/tss.c",
+                          "sys/platform/pc98/legacy/v86.c", "sys/platform/pc98/legacy/v86_pic.c"],
+        guest_sections=[(".guest_code", 0x30000)], io_fixture=True))

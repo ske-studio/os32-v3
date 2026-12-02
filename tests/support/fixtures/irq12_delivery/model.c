@@ -220,6 +220,7 @@ void input_work_invalidate_locked(void) {}
 void mouse_irq_handler(void) { ++mouse; }
 void __wrap_v86_reflect_irq(u32 *frame, u32 irq)
 {
+    if (irq == 13) require(eoi == 21, "mouse EOI before reflection");
     ++requests;
     if (vm) reflection += irq;
     if (timeout_irq) {
