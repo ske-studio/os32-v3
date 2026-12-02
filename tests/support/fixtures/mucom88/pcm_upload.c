@@ -124,7 +124,6 @@ static void render_notes(struct player *p, unsigned parts)
     v->mem = frame_mem;
     const unsigned char *r = ref_rows;
     sndl_frame_owner = p->chip;
-    v->stride = 1;
     for (unsigned tick = 0; tick <= 6145; ++tick) {
         /* Isolate the attack at each end of the reference. */
         unsigned frames = tick == 1 || tick == 6145 ? 256 : 1;
@@ -285,7 +284,6 @@ void _start(void)
     opna_write(voice.state, 0x108, 0);
     check(!memcmp(payload, voice.ram, sizeof payload), "upload mode still active");
     p.soft = 1;
-    voice.stride = 1;
     sndl_frame_owner = 1;
     memset(voice.ram, 0, sizeof voice.ram);
     check(!upload_pcm(&p, payload, sizeof payload), "soft upload failed");
@@ -295,7 +293,6 @@ void _start(void)
     check(upload_pcm(&p, payload, sizeof payload) == 1, "upload Esc ignored");
     check(!memcmp(payload, voice.ram, 4096) && !voice.ram[4096], "upload Esc boundary");
     sndl_frame_owner = 0;
-    voice.stride = 0;
     opna_reset(voice.state);
     compare_ports();
     direct_upload();

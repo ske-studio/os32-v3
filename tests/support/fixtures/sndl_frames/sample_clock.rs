@@ -19,7 +19,7 @@ unsafe fn timers(s: &mut OpnaState) {
     let mut position = 0u64;
     let mut edge = 0;
     // B's /16 stage runs during the initial 11 samples of silence.
-    assert_eq!(opna_render_span(s, out.as_mut_ptr(), 11, 1, 0, &mut edge), 11);
+    assert_eq!(opna_render_span(s, out.as_mut_ptr(), 11, &mut edge), 11);
     position += 11;
     opna_sync_write(s, 0x26, 254);
     opna_sync_write(s, 0x27, 10);
@@ -28,7 +28,7 @@ unsafe fn timers(s: &mut OpnaState) {
         while position < target {
             // Rewriting the active LOAD must not extend the deadline.
             opna_sync_write(s, 0x27, 10);
-            let used = opna_render_span(s, out.as_mut_ptr(), 23, 1, 0, &mut edge);
+            let used = opna_render_span(s, out.as_mut_ptr(), 23, &mut edge);
             position += u64::from(used);
             assert!(position <= target);
             assert_eq!(edge, if position == target { 2 } else { 0 });
@@ -42,10 +42,10 @@ unsafe fn timers(s: &mut OpnaState) {
     opna_sync_write(s, 0x26, 255);
     opna_sync_write(s, 0x27, 10);
     opna_sync_write(s, 0x26, 253);
-    assert_eq!(opna_render_span(s, out.as_mut_ptr(), 256, 1, 0, &mut edge), 13);
+    assert_eq!(opna_render_span(s, out.as_mut_ptr(), 256, &mut edge), 13);
     assert_eq!(edge, 2);
     opna_sync_write(s, 0x27, 42);
-    assert_eq!(opna_render_span(s, out.as_mut_ptr(), 256, 1, 0, &mut edge), 38);
+    assert_eq!(opna_render_span(s, out.as_mut_ptr(), 256, &mut edge), 38);
     assert_eq!(edge, 2);
     opna_sync_write(s, 0x2f, 0);
     opna_sync_write(s, 0x2e, 0);
@@ -91,7 +91,7 @@ unsafe fn status(s: &mut OpnaState) {
         let mut edges = std::vec::Vec::new();
         while pos < 15 {
             let mut edge = 0;
-            let n = opna_render_span(s, pcm.as_mut_ptr(), 15-pos, 2, pos % 2, &mut edge);
+            let n = opna_render_span(s, pcm.as_mut_ptr(), 15-pos, &mut edge);
             assert!(n > 0);
             pos += n;
             if edge != 0 {
@@ -118,12 +118,12 @@ unsafe fn status(s: &mut OpnaState) {
     opna_sync_write(s, 0x26, 255);
     opna_sync_write(s, 0x27, 15);
     let mut edge = 0;
-    assert_eq!(opna_render_span(s, pcm.as_mut_ptr(), 256, 1, 0, &mut edge), 13);
+    assert_eq!(opna_render_span(s, pcm.as_mut_ptr(), 256, &mut edge), 13);
     assert_eq!(edge, 7);
     let mut data = 0;
     assert_eq!(opna_sync_read(s, 0, 1, &mut data), 0);
     assert_eq!(data, 3);
-    opna_render_span(s, pcm.as_mut_ptr(), 256, 1, 0, &mut edge);
+    opna_render_span(s, pcm.as_mut_ptr(), 256, &mut edge);
     assert_eq!(edge, 0);
     assert_eq!(opna_sync_write(s, 0x29, 0), 0);
     assert_eq!(opna_sync_write(s, 0x29, 2), 2);
@@ -167,7 +167,7 @@ unsafe fn eos(s: &mut OpnaState) {
                 let limit = adpcm::eos_limit(a, 200);
                 for n in 1..=limit {
                     let mut edge = 0;
-                    opna_render_span(s, pcm.as_mut_ptr(), 1, 2, (n-1)%2, &mut edge);
+                    opna_render_span(s, pcm.as_mut_ptr(), 1, &mut edge);
                     assert_eq!(edge & 4 != 0, !repeat && n == limit);
                 }
             }
@@ -199,7 +199,7 @@ unsafe fn csm_and_isr(s: &mut OpnaState) {
         let mut got = [0;4];
         let mut expected = [0;4];
         let mut edge = 0;
-        assert_eq!(opna_render_span(s, got.as_mut_ptr(), 1, 1, 0, &mut edge), 1);
+        assert_eq!(opna_render_span(s, got.as_mut_ptr(), 1, &mut edge), 1);
         opna_render(&mut oracle, expected.as_mut_ptr(), 1);
         assert_eq!(got, expected);
         let ticks = n * 7987200 / (144 * 44100);
@@ -226,6 +226,6 @@ unsafe fn csm_and_isr(s: &mut OpnaState) {
     prepare_eos(s, 1);
     let mut pcm = [0;4];
     let mut edge = 0;
-    opna_render_span(s, pcm.as_mut_ptr(), 1, 1, 0, &mut edge);
+    opna_render_span(s, pcm.as_mut_ptr(), 1, &mut edge);
     assert_eq!(edge, 7);
 }
