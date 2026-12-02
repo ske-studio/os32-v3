@@ -30,6 +30,7 @@
 /*       (io/gdc.c gdc_work, vram/scrndraw.c scrndraw_draw)                  */
 /* ======================================================================== */
 
+#include "sys/platform/pc98/video/pc98_video.h"
 #include "kdebug_measure.h"
 #include "pc98.h"
 #include "kernel_tick.h"   /* tick_count */

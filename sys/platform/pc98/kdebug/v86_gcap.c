@@ -32,6 +32,7 @@
 /*  書くので (bios18.c)、ROM の採取では記録器を試験できない (票 B4)。         */
 /* ======================================================================== */
 
+#include "sys/platform/pc98/video/pc98_video.h"
 #include "memmap.h"
 #include "v86_gcap.h"
 #include "v86_gcap_math.h"
@@ -49,7 +50,6 @@
 #include "io.h"
 #include "pc98.h"
 #include "console.h"
-#include "gfx_hal.h"    /* pegc_restore_text_sync (weak) */
 #include "gfx.h"        /* gfx_get_height / GFX_HEIGHT */
 
 STATIC_ASSERT(sizeof(V86GcapOut) == 16, v86gcap_out_is_16_bytes);

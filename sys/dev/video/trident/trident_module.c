@@ -1,3 +1,4 @@
+#include "sys/dev/video/trident/trident_display.h"
 #include "debug_probe.h"
 #include "sys/hal/time/cpu_calibrate.h"
 /* Resident loans and pin precede prepare/arm; no hardware initialization here. */

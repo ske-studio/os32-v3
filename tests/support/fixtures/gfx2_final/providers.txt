@@ -6,6 +6,14 @@ I1 geforce gf_v2_gart_reset
 I1 geforce gf_v2_gart_start
 I1 geforce gf_v2_gart_unbind
 I1 geforce gf_v2_release
+I1 kernel cirrus_explicitly_selected
+I1 kernel display_provider_font_ready
+I1 kernel display_provider_for
+I1 kernel gfx_display_failed
+I1 kernel gfx_display_stopped
+I1 kernel gfx_foreground_due
+I1 kernel gfx_foreground_poll
+I1 kernel gfx_owner_exit
 I1 kernel gfx2_active
 I1 kernel gfx2_adapter_activate
 I1 kernel gfx2_adapter_gen

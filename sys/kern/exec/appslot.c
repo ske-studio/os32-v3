@@ -658,8 +658,8 @@ int appslot_gfx_claim(int gui_mode)
 int appslot_gfx_owner(void) { return g_gfx_owner; }
 
 /* Optional resident diagnostic display, absent from standalone appslot hosts. */
-#include "geforce_contract.h"
-#pragma weak gf_display_owner_exit
+#include "gfx_lifecycle.h"
+#pragma weak gfx_owner_exit
 /* Resource generations identify ownership intervals, including failed init. */
 void appslot_gfx_resource_acquire(int owner)
 {
@@ -691,7 +691,7 @@ static void gfx_resource_reserve(int id)
 /* FG1 only: no scheduler, WM pump or display acquisition in this path. */
 static void gfx_owner_cleanup(int id)
 {
-    if (gf_display_owner_exit) gf_display_owner_exit(id);
+    if (gfx_owner_exit) gfx_owner_exit(id);
     unsigned int irq = irq_save();
     int returned = g_gfx_owner == id;
     if (returned) g_gfx_owner = GFX_OWNER_WM;

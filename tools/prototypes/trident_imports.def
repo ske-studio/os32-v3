@@ -1,6 +1,7 @@
 {
   "schema": 1,
   "contracts": [
+    "sys/dev/video/trident/trident_display.h",
     "sys/dev/video/trident/trident_module.h",
     "sys/dev/video/trident/trident.h",
     "sys/include/gfx_hal.h",

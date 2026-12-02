@@ -2951,7 +2951,7 @@
       "stage": "S3",
       "kind": 1,
       "symbol": "pegc_restore_text_sync",
-      "source": "sys/include/gfx_hal.h",
+      "source": "sys/platform/pc98/video/pc98_video.h",
       "context_safe": false,
       "index": 195,
       "name": "pegc_restore_text_sync",

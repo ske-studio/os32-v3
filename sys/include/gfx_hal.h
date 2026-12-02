@@ -182,77 +182,12 @@ extern GfxCounters gfx_counters;
  * 静的初期化子で 9801 を指すので、gfx_init 前でも NULL にはならない。 */
 extern GfxBackend *g_backend;
 
-/* 9801 プレーンバックエンド (sys/platform/pc98/video/backend_pc98.c)。
- * H3 (Cirrus) はこの表にもう 1 枚足す。 */
-extern GfxBackend gfx_backend_pc98;
-
-/* 9821 PEGC 256 色バックエンド (sys/platform/pc98/video/backend_pegc.c, H2)。
- * **const ではない**: バックバッファは起動時の ⑥ が池から確保する (台帳の
- * SURFACE) から埋める。9801 も gfx_core の共通設定で CLIENT に結び付ける。
- *
- * **weak 宣言**: sys/platform/pc98/video/backend_pegc.c を build/kernel.mk の C_KERNEL に入れて
- * いないビルドではこのシンボルは 0 になり、バックエンド表の該当要素が NULL に
- * なって probe から外れる (= 9801 だけの従来どおりの動作)。表に強い参照を
- * 置くとファイルを足すまでリンクが通らなくなるため。 */
-extern GfxBackend gfx_backend_pegc __attribute__((weak));
-
-/* ROM (INT 18h AH=30h) で 400 ラインへ戻れなかったときの OS32 側の戻し
- * (sys/platform/pc98/video/backend_pegc.c、`v86 -g` だけが呼ぶ)。拡張モードを抜け、hsync31
- * (1 = 31kHz / 0 = 24kHz) の 400 ラインの SYNC を入れてグラフィック GDC を
- * 止める。backend_pegc.c を入れないビルドでは 0 (weak) — 呼ぶ側が確かめる。 */
-void pegc_restore_text_sync(int hsync31) __attribute__((weak));
-
-/* Cirrus GD54xx: core の表へ cirrus.mod が HAL callbacks を登録する。
- * 欠落時は probe=0。識別と永久窓の予約は core、probe/enable は graphics
- * 境界。bb_base は FE000000h のリニア窓内の CLIENT 面 (表示面は含まない)。
- * weak は backend を持たない host fixture のため維持する。 */
-extern GfxBackend gfx_backend_cirrus __attribute__((weak));
-extern GfxBackend gfx_backend_geforce __attribute__((weak));
-extern GfxBackend gfx_backend_trident __attribute__((weak));
 /* H1 NOSYS placeholders; H2 supplies the checked implementations. */
 int gfx_hw_submit(const GFX_Cmd *cmds, u32 n, u32 gen, u32 *done);
 int gfx_hw_get(int x, int y, int w, int h, u8 *dst, u32 pitch, u32 gen);
 
-/* Config-only boot reservation; absent until the Trident core is linked. */
-int trident_boot_reserve(void) __attribute__((weak));
-
-
-/* ------------------------------------------------------------------------ */
-/*  バックエンドの強制指定 (票 H2b)。                                        */
-/*                                                                            */
-/*  /etc/system.cfg の GFX= を kernel.c が読み、gfx_init より前に              */
-/*  gfx_set_backend_pref() へ渡す。probe より先に効く。                       */
-/*  目的: NP21/W は常に PEGC 相当なので、既定 (auto) のままでは 9801 プレーン  */
-/*  経路をエミュレータで回帰試験できない。GFX=pc98 でそれを強制する。          */
-/* ------------------------------------------------------------------------ */
-#define GFX_PREF_AUTO   0   /* 既定: probe 順 (Cirrus → PEGC → 9801) */
-#define GFX_PREF_PC98   1   /* 9801 プレーン強制 (probe を行わない) */
-#define GFX_PREF_PEGC   2   /* PEGC 強制。probe が通らなければ 9801 へ落とす */
-#define GFX_PREF_GEFORCE 4
-#define GFX_PREF_TRIDENT 5   /* Explicit only; never part of auto probing. */
-#define GFX_PREF_CIRRUS 3   /* Cirrus 強制。probe が通らなければ 9801 へ落とす */
-
-/* The config reader supplies GUI's existing default (0). */
-static inline int gfx_geforce_pref(int gui)
-{ return gui == 1 ? GFX_PREF_PC98 : GFX_PREF_GEFORCE; }
-
-/* 起動設定から読んだ希望バックエンドを覚える。gfx_init() より前に呼ぶこと
- * (probe の直前に参照される)。範囲外の値は GFX_PREF_AUTO 扱い。 */
-void gfx_set_backend_pref(int pref);
-
-/* 現在の希望値 (GFX_PREF_*)。既定は GFX_PREF_AUTO。 */
-int  gfx_get_backend_pref(void);
-
-/* Cirrus の実 probe が graphics 境界で試行済みか (成功・失敗とも記録)。 */
-int gfx_cirrus_probed(void);
-
 /* ver/About: internal backend identity, not a hardware detection result. */
 #define GFX_VER_UNKNOWN 0
-#define GFX_VER_PC98    1
-#define GFX_VER_PEGC    2
-#define GFX_VER_GEFORCE 4
-#define GFX_VER_CIRRUS  3
-#define GFX_VER_TRIDENT 5
 /* Saved query only: active height while started, selected GUI target otherwise.
  * No probe, mode switch or allocation. All outputs required (INVAL if NULL);
  * otherwise failure leaves zeros/UNKNOWN and returns NOSYS or the query error. */
@@ -280,12 +215,6 @@ void gfx_boot_reserve(void);
 /* ⑨: GUI の開始 (gshell の exec の直前) に選択中 backend の CLIENT を
  * boot → gshell へ移し、ledger_selfcheck("gui")。2 回目以降は無操作。 */
 void gfx_client_to_gshell(void);
-/* backend の副作用のない識別 (⑥ と各 probe の最初が使う)。BIOS ワークと
- * 物理地図・ボードの表を読むだけ。weak: backend を入れないビルドでは 0。 */
-int pegc_identify(void) __attribute__((weak));
-int cirrus_identify(void) __attribute__((weak));
-
-
 /* R7FIX2 boot-only stripes setting (internal, not KAPI). */
 extern int gfx_diag_stripes;
 extern int gfx_diag_altwin;

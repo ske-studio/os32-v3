@@ -1,3 +1,4 @@
+#include "sys/dev/video/cirrus/cirrus_display.h"
 #include "cirrus_module.h"
 #include "cirrus_imports.h"
 #include "platform_module_pair.h"

@@ -1,4 +1,6 @@
 #include "display_provider.h"
+#include "gfx_lifecycle.h"
+#include "kcg_contract.h"
 #include "sys/kern/gfx/osri/gfx_osri_view.h"
 #include "display_restore.h"
 #include "gfx_present_contract.h"
@@ -13,6 +15,14 @@
 #include "kstring.h"
 
 GfxBackend gfx_backend_unsupported = { .name = "none" };
+const struct gfx_provider *display_provider_for(const GfxBackend *be)
+{
+    static const struct gfx_provider of = { &gfx_backend_of_fb, false };
+    static const struct gfx_provider unsupported = { &gfx_backend_unsupported, false };
+    if (be == of.v1) return &of;
+    return be == unsupported.v1 ? &unsupported : NULL;
+}
+
 static struct of_fb_desc saved;
 static GfxSyncCtx *sync_ctx;
 
@@ -47,7 +57,7 @@ static void init(void)
     if (!sync_ctx && gfxsync_bind("of_fb", &t, &sync_ctx)) { of_fb_unbind(); return; }
     (void)gfx2_sync_publish(GFX2_KIND_OF_FB, 0, sync_ctx);
 }
-int display_provider_pref(int pref) { (void)pref; return GFX_PREF_AUTO; }
+int display_provider_preference(void) { return 0; }
 GfxBackend *display_provider_select(int pref, int legacy200, display_select_mode_fn fn)
 {
     (void)pref;
@@ -58,7 +68,6 @@ GfxBackend *display_provider_select(int pref, int legacy200, display_select_mode
 }
 u32 display_provider_ledger(const GfxBackend *b)
 { return b == &gfx_backend_of_fb ? LEDGER_SF_OF_FB : 0; }
-int gfx_cirrus_probed(void) { return 0; }
 void display_provider_boot_reserve(int pref, void (*bind_client)(void))
 {
     const struct pm_rh_fb *fb = pm_rh_full_framebuffer();
@@ -177,3 +186,12 @@ int kselftest_run_audit(const char *tag)
 {
     return !ledger_selfcheck(tag);
 }
+
+int display_provider_font_ready(void)
+{
+    return kcg_module_ready();
+}
+
+bool gfx_foreground_due(u32 now) { (void)now; return false; }
+void gfx_foreground_poll(void) { }
+void gfx_owner_exit(int id) { (void)id; }

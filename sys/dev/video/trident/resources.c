@@ -3,6 +3,7 @@
  * :520,564 skip MMIO enable/disable for PCI PC-98. No display I/O here.
  * The Ra266 bounds are NOT measured VRAM capacity. No BAR sizing writes.
  */
+#include "sys/dev/video/trident/trident_display.h"
 #include "trident.h"
 #include "sys/dev/pci/pci.h"
 #include "sys/kern/mm/pgalloc.h"

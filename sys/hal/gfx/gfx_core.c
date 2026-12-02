@@ -1,5 +1,5 @@
 #include "kdebug_measure.h"
-#include "geforce_contract.h"
+#include "gfx_lifecycle.h"
 #include "sys/input/input_context.h"
 #include "serial_diag.h"
 #include "memmap.h"
@@ -22,7 +22,6 @@
 #include "kdebug_resident_contract.h"
 #include "kselftest.h"
 #endif
-#include "kcg_contract.h"
 #include "gui.h"
 #include "../../kern/exec/surface_query.h"
 #include "../../kern/exec/appslot.h"
@@ -92,10 +91,6 @@ void __attribute__((cold)) gfx_diag_first_present(u32 before)
 }
 #endif
 
-/* 起動設定 (/etc/system.cfg GFX=) から渡される希望バックエンド (票 H2b)。
- * kernel.c が gfx_init より前に gfx_set_backend_pref() で設定する。 */
-static int g_backend_pref = GFX_PREF_AUTO;
-
 STATIC_ASSERT(LEDGER_MAX_SURFACES <= 32, gfx_surface_bitmap_width);
 /* The not-ready bitmap lives with the ledger (pgalloc.c); ledger_surface_create clears it on slot reuse (e8a). */
 static u32 gfx_reinit_pending;
@@ -105,21 +100,13 @@ volatile u32 gfx_reinit_fail_count;
 static void gfx_reinit_surfaces(int finish);
 static void gfx_bind_client(void);
 
-void gfx_set_backend_pref(int pref)
-{
-    g_backend_pref = display_provider_pref(pref);
-}
-
-int gfx_get_backend_pref(void)
-{
-    return g_backend_pref;
-}
-
 /* Compare display usage with existing reservation capacity, never resize it.
  * PC98 CLIENT planes retain their 400-line offsets even in 200-line mode. */
 static int gfx_mode_fits(const GfxBackend *be, const GfxMode *mode)
 {
     u32 plane, total, displays = 0;
+    const struct gfx_provider *provider = display_provider_for(be);
+    if (!provider) return 0;
     u32 backend = display_provider_ledger(be);
     const struct ledger_surface *client = ledger_surface_find(backend, LEDGER_ROLE_CLIENT);
     GfxFormatDesc format;
@@ -139,13 +126,12 @@ static int gfx_mode_fits(const GfxBackend *be, const GfxMode *mode)
         if (!sf->npages || sf->backend != backend || sf->role != LEDGER_ROLE_DISPLAY)
             continue;
         if (sf->closing || sf->npages > U32_MAX / PAGE_SIZE ||
-            (backend == LEDGER_SF_PC98 ? plane : total) > sf->npages * PAGE_SIZE)
+            (provider->display_per_plane ? plane : total) > sf->npages * PAGE_SIZE)
             return 0;
         displays++;
     }
-    /* PC98 can draw from CLIENT alone when boot DISPLAY registration fails.
-     * Existing DISPLAY records still have to fit; packed requires its record. */
-    return backend == LEDGER_SF_PC98 || displays == 1;
+    /* Per-plane providers can draw from CLIENT alone after a reservation failure. */
+    return provider->display_per_plane || displays == 1;
 }
 
 /* Select only registered data after probe, before any hardware setup. */
@@ -164,7 +150,7 @@ static int gfx_select_mode(GfxBackend *be, int legacy200)
  * mode の確定 (gfx_select_mode) だけ共通側で、provider から呼び返される。 */
 static void gfx_select_backend(int legacy200)
 {
-    g_backend = display_provider_select(g_backend_pref, legacy200, gfx_select_mode);
+    g_backend = display_provider_select(display_provider_preference(), legacy200, gfx_select_mode);
 }
 
 #include "gfx_core_framebuffer.inc"
@@ -230,7 +216,7 @@ static int gfx_select_and_init_backend(int legacy200)
         }
         return 1;
     }
-    return display_provider_idle_safe(g_backend_pref) ? 0 : -1;
+    return display_provider_idle_safe(display_provider_preference()) ? 0 : -1;
 }
 
 /* ======================================================================== */
@@ -317,7 +303,7 @@ void gfx_init_200(void)
 /* ======================================================================== */
 static int gfx_kapi_claim(void)
 {
-    if (!kcg_module_ready()) {
+    if (!display_provider_font_ready()) {
         shell_print("Error: KCG unavailable -> CUI\n", ATTR_RED);
         kapi_sys_exit(1);
         return -1;
@@ -361,15 +347,15 @@ i32 gfx_screen_owner(void)
 
 #include "gfx_core_shutdown.inc"
 
-void geforce_display_stopped(void)
+void gfx_display_stopped(void)
 {
     gfx_started = 0;
     gfx_reinit_surfaces(0);
 }
 
-void geforce_display_failed(void)
+void gfx_display_failed(void)
 {
-    geforce_display_stopped();
+    gfx_display_stopped();
     /* Queue the WM's existing SessionAction; CPL0 never consumes abort_req. */
     if (con_sink_is_enabled()) gui_display_failed();
 }

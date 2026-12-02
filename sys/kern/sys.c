@@ -5,7 +5,7 @@
 
 #include "sys.h"
 #include "gf_production.h"
-#include "geforce_contract.h"
+#include "gfx_lifecycle.h"
 #include "sys/kern/mm/pgalloc.h"
 #include "memmap.h"
 #include "io.h"
@@ -38,7 +38,7 @@ void sys_reboot(void)
 
 void sys_halt(void)
 {
-    geforce_foreground_poll();
+    gfx_foreground_poll();
     idle_wait_step();
 }
 

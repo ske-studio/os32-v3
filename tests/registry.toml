@@ -4340,3 +4340,23 @@ gates = ["push", "main"]
 mutations = [
  { id = "omit_kcg_data", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_io.c", old = "{ 0x00A9, 0x00A9, 1 },      /* KCG パターン */\n\n    /* EGC */", new = "/* EGC */", fail = "KCG guest port selection" },
  { id = "omit_observed_kcg", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_io.c", old = "{ 0x00A9, 0x00A9, 1 },      /* KCG パターン */\n    { 0x04A0", new = "{ 0x04A0", fail = "KCG observed port selection" }]
+
+[[check]]
+id = "gfx_provider_boundary"
+x86_seconds = { pc98 = 2 }
+spec = { path = "docs/decisions/ARCH_COMPAT_CONTRACT.md", section = "4.3 表示・字形・Host/SFS・ビルド" }
+subsystem = "gfx"
+level = "L3"
+sources = ["sys/hal/gfx/gfx_core.c", "sys/include/display_provider.h", "sys/platform/pc98/gfx_selector.c", "sys/kern/exec/exec_gfx_poll.h", "sys/kern/exec/appslot.c", "sys/kern/exec/exec_syscall.inc", "sys/include/gfx_lifecycle.h", "tests/support/fixtures/gfx2/gfx_provider_boundary.c"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "非 ACTIVE 時も前景を処理し、終了通知は1回、フォント不可時の所有権取得は0回。planar と packed の面予約条件を保つ"
+limits = "機種の probe と scanout はホスト試験の範囲外"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx_provider_poll_selected", config = "pc98", when = "after_build", replace = "sys/platform/pc98/gfx_selector.c", old = "{ geforce_foreground_poll(); }", new = "{ if (g_backend == &gfx_backend_geforce) geforce_foreground_poll(); }", fail = "inactive foreground poll" },
+  { id = "gfx_provider_skip_exit", config = "pc98", when = "after_build", replace = "sys/kern/exec/appslot.c", old = "if (gfx_owner_exit) gfx_owner_exit(id);", new = "(void)id;", fail = "owner exit" },
+  { id = "gfx_provider_single_display", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "return provider->display_per_plane || displays == 1;", new = "return displays == 1;", fail = "planar capacity" },
+  { id = "gfx_provider_total_plane", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "(provider->display_per_plane ? plane : total)", new = "total", fail = "planar capacity" },
+]

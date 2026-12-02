@@ -1,4 +1,5 @@
 /* HAL_V2_DESIGN P1: PEGC has CPU rendering and a SHADOW scanout. */
+#include "sys/platform/pc98/video/pc98_video.h"
 #include "../../../hal/gfx/v2/gfx2_int.h"
 #include "pegc.h"
 

@@ -1,7 +1,14 @@
 /* PC-98 display provider: backend candidates, the GFX= preference, probing and
  * the 9801 fallback. (第 5 段 B4: sys/hal/gfx/gfx_core.c から移した。順と条件は不変。)
  * ここではハードウェアを設定しない — probe と、共通側の mode の確定だけ。 */
+#include "gfx_config.h"
+#include "sys/dev/video/trident/trident_display.h"
+#include "sys/dev/video/cirrus/cirrus_display.h"
+#include "sys/platform/pc98/video/pc98_video.h"
 #include "display_provider.h"
+#include "gfx_lifecycle.h"
+#include "geforce_contract.h"
+#include "kcg_contract.h"
 #include "os32_kapi_shared.h"
 #include "pgalloc.h"      /* LEDGER_SF_* */
 #include "kprintf.h"
@@ -9,23 +16,36 @@
 /* probe 順のバックエンド一覧。速い/高機能な順に前から並べ、最初に probe() が
  * 1 を返したものを使う (Cirrus → PEGC → 9801)。
  * 9801 の probe は常に 1 なので、末尾が必ず受け皿になる。 */
-static GfxBackend *const g_backend_list[] = {
-    &gfx_backend_trident, /* Explicit selection only. */
-    &gfx_backend_geforce, /* Explicit selection only. */
-    &gfx_backend_cirrus, /* Cirrus GD54xx アクセラレータ (H3)。ID 5Bh のみ */
-    &gfx_backend_pegc,   /* 9821 PEGC 256 色 (H2)。9801 では probe が 0 */
-    &gfx_backend_pc98    /* 9801 標準グラフィック (H1)。最後の受け皿 */
+static const struct gfx_provider g_backend_list[] = {
+    { &gfx_backend_trident, false }, /* Explicit selection only. */
+    { &gfx_backend_geforce, false }, /* Explicit selection only. */
+    { &gfx_backend_cirrus, false }, /* Cirrus GD54xx アクセラレータ (H3)。ID 5Bh のみ */
+    { &gfx_backend_pegc, false },   /* 9821 PEGC 256 色 (H2)。9801 では probe が 0 */
+    { &gfx_backend_pc98, true }    /* 9801 標準グラフィック (H1)。最後の受け皿 */
 };
+
+const struct gfx_provider *display_provider_for(const GfxBackend *be)
+{
+    for (u32 i = 0; be && i < sizeof(g_backend_list) / sizeof(g_backend_list[0]); i++)
+        if (g_backend_list[i].v1 == be) return &g_backend_list[i];
+    return NULL;
+}
 
 #include "gfx_selector_lifecycle.inc"
 
-int display_provider_pref(int pref)
+static int backend_pref;
+
+int display_provider_preference(void) { return backend_pref; }
+int gfx_get_backend_pref(void) { return backend_pref; }
+int cirrus_explicitly_selected(void) { return backend_pref == GFX_PREF_CIRRUS; }
+
+void gfx_set_backend_pref(int pref)
 {
     if (pref != GFX_PREF_PC98 && pref != GFX_PREF_PEGC &&
         pref != GFX_PREF_CIRRUS && pref != GFX_PREF_GEFORCE &&
         pref != GFX_PREF_TRIDENT)
         pref = GFX_PREF_AUTO;
-    return pref;
+    backend_pref = pref;
 }
 
 u32 display_provider_ledger(const GfxBackend *be)
@@ -55,7 +75,7 @@ static int gfx_probe_backend(const GfxBackend *backend)
 void display_provider_each(void (*fn)(GfxBackend *be, void *arg), void *arg)
 {
     for (u32 i = 0; i < sizeof(g_backend_list) / sizeof(g_backend_list[0]); i++) {
-        GfxBackend *be = g_backend_list[i];
+        GfxBackend *be = g_backend_list[i].v1;
         if (!be) continue;
         if (be == &gfx_backend_trident || be == &gfx_backend_geforce) {
             if (be == g_backend) fn(be, arg);
@@ -92,11 +112,11 @@ GfxBackend *display_provider_select(int pref, int legacy200,
         if (want == &gfx_backend_trident && want && want->prepare) want->prepare();
         for (i = 0; i < n; i++) {
             /* weak 宣言なので未リンクなら要素が 0 (→ 9801 へ落ちる) */
-            if (!g_backend_list[i]) continue;
-            if (g_backend_list[i] != want) continue;
-            if (gfx_probe_backend(g_backend_list[i]) &&
-                select_mode(g_backend_list[i], legacy200))
-                return g_backend_list[i];
+            if (!g_backend_list[i].v1) continue;
+            if (g_backend_list[i].v1 != want) continue;
+            if (gfx_probe_backend(g_backend_list[i].v1) &&
+                select_mode(g_backend_list[i].v1, legacy200))
+                return g_backend_list[i].v1;
             break;
         }
         if (pref == GFX_PREF_TRIDENT) {
@@ -112,13 +132,27 @@ GfxBackend *display_provider_select(int pref, int legacy200,
     for (i = 0; i < n; i++) {
         /* weak 宣言のバックエンド (未リンクなら 0) を飛ばす。
          * → sys/include/gfx_hal.h の gfx_backend_pegc の注記 */
-        if (!g_backend_list[i] || g_backend_list[i] == &gfx_backend_geforce ||
-            g_backend_list[i] == &gfx_backend_trident) continue;
-        if (gfx_probe_backend(g_backend_list[i])) {
-            if (!select_mode(g_backend_list[i], legacy200)) break;
-            return g_backend_list[i];
+        if (!g_backend_list[i].v1 || g_backend_list[i].v1 == &gfx_backend_geforce ||
+            g_backend_list[i].v1 == &gfx_backend_trident) continue;
+        if (gfx_probe_backend(g_backend_list[i].v1)) {
+            if (!select_mode(g_backend_list[i].v1, legacy200)) break;
+            return g_backend_list[i].v1;
         }
     }
     select_mode(&gfx_backend_pc98, legacy200);
     return &gfx_backend_pc98;   /* フォールバック */
 }
+
+int display_provider_font_ready(void)
+{
+    return kcg_module_ready();
+}
+
+#pragma weak gf_display_owner_exit
+void gfx_owner_exit(int id)
+{
+    if (gf_display_owner_exit) gf_display_owner_exit(id);
+}
+
+bool gfx_foreground_due(u32 now) { return geforce_fg_due(now); }
+void gfx_foreground_poll(void) { geforce_foreground_poll(); }
