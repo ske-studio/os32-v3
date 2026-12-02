@@ -1,6 +1,6 @@
 /* Per-mount read-only FIL lifetime; included before FatFsCtx.
  * Contract: docs/design/fs/fat/fatfs_vfs_read_cache.md */
-#include "fdc_contract.h"
+#include "dev.h"
 
 #if FF_FS_LOCK != 0
 #error "fatfs_vfs_read_cache requires FF_FS_LOCK=0"
@@ -75,7 +75,13 @@ static FRESULT rc_read(FatReadCache *rc, int dev_id, const char *fpath,
 
     *br = 0;
     if (VFS_MOUNT_DEV_TYPE(dev_id) == VFS_DEV_FD) {
-        u32 gen = fdc_media_gen(VFS_MOUNT_DEV_ID(dev_id));
+        char name[] = "fd0";
+        u32 gen;
+        name[2] += VFS_MOUNT_DEV_ID(dev_id);
+        if (dev_media_check(dev_find(name), &gen)) {
+            rc_invalidate_all(rc);
+            return FR_DISK_ERR;
+        }
         if (gen != rc->media_gen)
             rc_invalidate_all(rc);
         /* Keep the entry generation even if it changes during this read. */

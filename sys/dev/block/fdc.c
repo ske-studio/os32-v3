@@ -440,6 +440,7 @@ int fdc_set_media(int drv, fdc_media_t media)
     default:                 return -1;
     }
     s_geom[drv] = g;
+    fdc_update_device_geometry(drv);
     /* メディアが変わった。覚えているシリンダは信じず、先読みも捨てさせる。 */
     fdc_forget_cyl(drv);
     fdc_bump_gen(drv);

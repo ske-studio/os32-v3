@@ -76,7 +76,7 @@ struct _Device {
 
 /* ======== API ======== */
 
-/* デバイスシステム初期化 (全ドライバ登録) */
+/* デバイス登録表の初期化 */
 void dev_init(void);
 
 /* Register last in init: 0=success, -1=full/duplicate/invalid. */
@@ -89,8 +89,12 @@ int dev_register(Device *dev);
  * permanent ledger DEVICE reservations. Indices are enumeration only. */
 int dev_unregister(Device *dev);
 
-/* HDDデバイスの登録 (ユーティリティ) */
-void dev_register_hdd(int drive);
+enum { DEV_BLOCK_READ_AHEAD = 1, DEV_BLOCK_RESET_READ_CACHE };
+#define DEV_BLOCK_WRITE_PROTECTED (-4)
+struct dev_read_ahead {
+    u32 lba, count;
+    void *dst;
+};
 
 /* デバイス検索 (名前で) */
 Device *dev_find(const char *name);

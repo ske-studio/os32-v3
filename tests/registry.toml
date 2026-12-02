@@ -2959,7 +2959,7 @@ x86_seconds = { pc98 = 52 }
 spec = { path = "docs/design/fs/README.md", section = "vfs" }
 subsystem = "fs"
 level = "L2"
-sources = ["sys/platform/pc98/boot_names.c", "sys/platform/pc98/storage/ext2_medium_ide.c", "sys/fs/vfs.c", "sys/fs/vfs_fd.c", "sys/fs/vfs.h", "sys/fs/vfs_device.h", "sys/fs/ext2", "sys/dev/block/loop_dev.c", "sys/dev/block/ext2_medium_loop.c", "sys/include/ext2_medium_contract.h", "sys/include/loop_contract.h", "sys/fs/isofs", "sys/kern/mm/kmalloc.c", "userland/shell/cmd_mnt.c", "userland/shell/cmd_sys.c", "userland/shell/cmd_fs_shared.c", "sys/fs/serialfs", "sys/fs/fat", "lib/os_time.c", "tools/mkfat12.py", "tests/support/fixtures/loop_mount/session.c", "tests/support/fixtures/loop_mount/fat.c", "tests/support/fixtures/loop_mount/devices.S", "tests/support/fixtures/loop_mount/shell.c", "tests/support/fixtures/loop_mount/hd-io.txt", "tests/support/fixtures/loop_mount/mount.c", "tests/support/fixtures/input_policy/entry.S"]
+sources = ["sys/hal/block/dev.c", "sys/hal/block/dev.h", "sys/platform/pc98/boot_names.c", "sys/platform/pc98/storage/ext2_medium_ide.c", "sys/fs/vfs.c", "sys/fs/vfs_fd.c", "sys/fs/vfs.h", "sys/fs/vfs_device.h", "sys/fs/ext2", "sys/dev/block/loop_dev.c", "sys/dev/block/ext2_medium_loop.c", "sys/include/ext2_medium_contract.h", "sys/include/loop_contract.h", "sys/fs/isofs", "sys/kern/mm/kmalloc.c", "userland/shell/cmd_mnt.c", "userland/shell/cmd_sys.c", "userland/shell/cmd_fs_shared.c", "sys/fs/serialfs", "sys/fs/fat", "lib/os_time.c", "tools/mkfat12.py", "tests/support/fixtures/loop_mount/session.c", "tests/support/fixtures/loop_mount/fat.c", "tests/support/fixtures/loop_mount/devices.S", "tests/support/fixtures/loop_mount/shell.c", "tests/support/fixtures/loop_mount/hd-io.txt", "tests/support/fixtures/loop_mount/mount.c", "tests/support/fixtures/input_policy/entry.S"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -3245,7 +3245,7 @@ x86_seconds = { pc98 = 112 }
 spec = { path = "docs/decisions/INPUT_E_DESIGN.md", section = "小段と受入（各段は登録・試験・所有宣言込みで差分は原則 ≤350 行、INPUT_HAL_DESIGN §10.4 の上限は各 ≤380 行）" }
 subsystem = "input"
 level = "L1"
-sources = ["tools/serialfs_host.py", "sys/kern/kstring.c", "sys/fs/fat/fatfs_vfs.c", "sys/fs/isofs/iso9660.c", "sdk/kapi.json", "sys/kapi/kapi_generated.c", "userland/lib/rt/ls.c", "sys/input/input_context.c", "sys/input/input_delivery.c", "sys/input/input_interrupt.c", "sys/fs/ext2/ext2_dir.c", "sys/fs/ext2/ext2_vfs.c", "sys/fs/vfs.c", "sys/kern/exec/ring3_ls.c", "sys/hal/input/legacy_ring.c", "userland/shell/ui.c", "userland/shell/rshell.c", "tests/support/fixtures/input_policy/list_scan.c", "tests/support/fixtures/input_policy/stop_prompt.c", "tests/support/fixtures/input_policy/transfer.c", "sys/platform/pc98/input/kbd.c", "sys/kern/exec/exec_abort.inc", "tests/support/fixtures/input_policy/pc98_stop.c", "userland/shell/cmd_output.h", "userland/shell/hwb_exec.c", "userland/shell/hwb_parse.c", "userland/shell/hwb_probe.c", "userland/shell/hwb_log.c", "userland/shell/cmd_dir.c", "userland/shell/cmd_file.c", "userland/shell/cmd_hdprep.c", "userland/shell/cmd_hw.c", "userland/shell/sh_policy.inc", "tests/support/fixtures/input_policy/command.c", "tests/input/input_shell_policy.py"]
+sources = ["sys/fs/fat/fatfs_vfs_read_cache.inc", "sys/hal/block/dev.h", "tools/serialfs_host.py", "sys/kern/kstring.c", "sys/fs/fat/fatfs_vfs.c", "sys/fs/isofs/iso9660.c", "sdk/kapi.json", "sys/kapi/kapi_generated.c", "userland/lib/rt/ls.c", "sys/input/input_context.c", "sys/input/input_delivery.c", "sys/input/input_interrupt.c", "sys/fs/ext2/ext2_dir.c", "sys/fs/ext2/ext2_vfs.c", "sys/fs/vfs.c", "sys/kern/exec/ring3_ls.c", "sys/hal/input/legacy_ring.c", "userland/shell/ui.c", "userland/shell/rshell.c", "tests/support/fixtures/input_policy/list_scan.c", "tests/support/fixtures/input_policy/stop_prompt.c", "tests/support/fixtures/input_policy/transfer.c", "sys/platform/pc98/input/kbd.c", "sys/kern/exec/exec_abort.inc", "tests/support/fixtures/input_policy/pc98_stop.c", "userland/shell/cmd_output.h", "userland/shell/hwb_exec.c", "userland/shell/hwb_parse.c", "userland/shell/hwb_probe.c", "userland/shell/hwb_log.c", "userland/shell/cmd_dir.c", "userland/shell/cmd_file.c", "userland/shell/cmd_hdprep.c", "userland/shell/cmd_hw.c", "userland/shell/sh_policy.inc", "tests/support/fixtures/input_policy/command.c", "tests/input/input_shell_policy.py"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -4340,3 +4340,21 @@ gates = ["push", "main"]
 mutations = [
  { id = "omit_kcg_data", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_io.c", old = "{ 0x00A9, 0x00A9, 1 },      /* KCG パターン */\n\n    /* EGC */", new = "/* EGC */", fail = "KCG guest port selection" },
  { id = "omit_observed_kcg", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_io.c", old = "{ 0x00A9, 0x00A9, 1 },      /* KCG パターン */\n    { 0x04A0", new = "{ 0x04A0", fail = "KCG observed port selection" }]
+
+[[check]]
+id = "fdc_device"
+x86_seconds = { pc98 = 2 }
+spec = { path = "docs/design/drivers/block/fdc_track.md", section = "Device の登録と FatFs の転送" }
+subsystem = "fs"
+level = "L2"
+sources = ["sys/hal/block/dev.c", "sys/hal/block/dev.h", "sys/dev/block/fdc_device.c", "sys/dev/block/fdc_track.c", "sys/dev/block/fat_diskio.c", "sys/platform/pc98/boot.c", "sys/fs/fat/fatfs_vfs_read_cache.inc", "tests/support/fixtures/fdc_device/file_cache.c", "tests/support/fixtures/fdc_device/boot.c", "tests/support/fixtures/fdc_device/media.c", "tests/support/fixtures/input_policy/entry.S"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "二台目の登録失敗を戻し、通常読取りと先読みの転送回数・内容、両媒体の幾何、世代差と保護状態を照合する"
+limits = "FDC の物理転送と DMA バッファは代役。起動表示は出力先の代役で照合する"
+gates = ["push", "main"]
+mutations = [
+    { id = "fixed_floppy_geometry", config = "pc98", when = "after_build", replace = "sys/dev/block/fdc_device.c", old = "const struct fdc_geom *g = fdc_get_geom(drv);", new = "const struct fdc_geom *g = fdc_get_geom(0);", fail = "geometry or selection" },
+    { id = "fixed_floppy_generation", config = "pc98", when = "after_build", replace = "sys/dev/block/fdc_device.c", old = "*generation = fdc_media_gen(dev->bus_id);", new = "*generation = 0;", fail = "media generation" },
+    { id = "split_floppy_reads", config = "pc98", when = "after_build", replace = "sys/dev/block/fat_diskio.c", old = "if (fdd_dev->ioctl) {", new = "if (0) {", fail = "read-ahead contents or count" }]

@@ -4,6 +4,8 @@
 
 #include "types.h"
 
+void dev_register_hdd(int drive);
+
 #define SASI_SECTOR_BYTES      256
 
 #define IDE_BANK_COUNT         2

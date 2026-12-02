@@ -1,6 +1,7 @@
 /* Product FatFs and its VFS adapter read a 1.44 MB FAT12 floppy. */
 #include "fat/fatfs/ff.h"
 #include "fat/fatfs/diskio.h"
+#include "dev.h"
 #include "kstring.h"
 #include "loop_contract.h"
 #include "vfs.h"
@@ -28,7 +29,8 @@ DRESULT disk_ioctl(BYTE drive, BYTE cmd, void *buf)
 
 int probe_fat(void)
 {
-    if (fatfs_init() || vfs_mount("/fat", "fd0", "fat") ||
+    static Device fd = {.name = "fd0", .sect_size = 512, .total_sects = 2880};
+    if (dev_register(&fd) || fatfs_init() || vfs_mount("/fat", "fd0", "fat") ||
         loop_dev_attach("/fat/A.IMG", 0)) return 26;
     if (loop_dev_attach("/fat/a.img", 1) != LOOP_ERR_BUSY) return 27;
     loop_dev_detach(0);

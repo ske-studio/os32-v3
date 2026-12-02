@@ -18,7 +18,6 @@ unused diskio_set_hdd_partition
 unused diskio_set_hdd_sector_size
 unused e82557_recv
 unused e82557_send
-unused fdc_media_gen
 unused idle_wait_step
 unused serial_gate_get
 unused serial_gate_put

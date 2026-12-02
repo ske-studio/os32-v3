@@ -358,7 +358,9 @@ int fdc_set_3mode(int drv, int on);
 const struct fdc_geom *fdc_get_geom(int drv);
 
 /* drv のメディアを選ぶ。0 で成功、-1 で未知の種別。
- * **dev_init() より前に呼ぶこと** — デバイス記述子がここから値を取る。 */
+ * 成功時はデバイス記述子の幾何も更新する。 */
+int fdc_register_devices(void);
+void fdc_update_device_geometry(int drv);
 int fdc_set_media(int drv, fdc_media_t media);
 
 /* ブートローダから渡された DA/UA でメディアを選ぶ (0x30 系 = 1.44MB)。

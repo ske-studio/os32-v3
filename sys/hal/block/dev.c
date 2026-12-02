@@ -1,170 +1,11 @@
-/* ======================================================================== */
-/*  DEV.C — デバイス抽象化層 実装                                           */
-/*                                                                          */
-/*  CHS / LBA 2系統デバイス:                                                */
-/*    fd0/fd1 — FDD (CHS ネイティブ via fdc_read_sector)                   */
-/*    hd0-3  — IDE HDD (LBA via ide_read_sectors、方式は ide_addr.c)       */
-/*    cd0    — ATAPI CD (LBA ネイティブ via atapi_read_sectors)             */
-/*    lo0-3  — ループバック (loop_dev.c が独自に登録)                       */
-/*                                                                          */
-/*  dev_blk_read_lba(): CHS デバイスには LBA→CHS 変換、                    */
-/*                      LBA デバイスには直接委譲する汎用ラッパー             */
-/* ======================================================================== */
-
+#include "dev.h"
 #include "install_access.h"
-#include "../../hal/block/dev.h"
 #include "os32_kapi_shared.h"
-#include "../block/disk.h"
-#include "../ata/ide.h"
-#include "../block/fdc.h"   /* fdc_read_sector, fdc_write_sector */
 #include "sys/kern/kstring.h"
 
 /* ======== デバイステーブル ======== */
 static Device *dev_table[MAX_DEVICES];
 static int     dev_num = 0;
-
-/* ======================================================================== */
-/*  FDD ドライバ (CHS ネイティブ)                                          */
-/* ======================================================================== */
-
-static int fdd0_read_chs(Device *self, u16 cyl, u8 head, u8 sect,
-                          void *buf)
-{
-    (void)self;
-    return fdc_read_sector(0, (int)cyl, (int)head, (int)sect, buf);
-}
-
-static int fdd0_write_chs(Device *self, u16 cyl, u8 head, u8 sect,
-                           const void *buf)
-{
-    (void)self;
-    return fdc_write_sector(0, (int)cyl, (int)head, (int)sect, buf);
-}
-
-static int fdd1_read_chs(Device *self, u16 cyl, u8 head, u8 sect,
-                          void *buf)
-{
-    (void)self;
-    return fdc_read_sector(1, (int)cyl, (int)head, (int)sect, buf);
-}
-
-static int fdd1_write_chs(Device *self, u16 cyl, u8 head, u8 sect,
-                           const void *buf)
-{
-    (void)self;
-    return fdc_write_sector(1, (int)cyl, (int)head, (int)sect, buf);
-}
-
-/* 下の 2 つは 2HD 1232KB の値で初期化してある。**dev_init() が
- * fdc_get_geom() から書き直す** — 1.44MB で起動したときに 1024B/8セクタの
- * ままだと、マウントはできても LBA が全部ずれる (票 FD144)。 */
-static Device fdd0_dev = {
-    "fd0",
-    DEV_BLOCK,
-    DEV_BUS_FDC, 0,         /* bus_type=FDC, bus_id=0 */
-    DISK_SECT_SZ,           /* sect_size */
-    DISK_TOTAL_SEC,         /* total_sects */
-    0,                      /* blk_read (LBA) = NULL — CHS デバイス */
-    0,                      /* blk_write (LBA) = NULL */
-    0, 0,                   /* chr_read, chr_write */
-    0,                      /* ioctl */
-    0,                      /* priv */
-    fdd0_read_chs,          /* blk_read_chs */
-    fdd0_write_chs,         /* blk_write_chs */
-    FDC_CYLINDERS,          /* cyls */
-    FDC_HEADS,              /* heads */
-    FDC_SPT,                /* spt */
-    0, 0                    /* blk_read_u32, media_check */
-};
-
-static Device fdd1_dev = {
-    "fd1",
-    DEV_BLOCK,
-    DEV_BUS_FDC, 1,         /* bus_type=FDC, bus_id=1 */
-    DISK_SECT_SZ,
-    DISK_TOTAL_SEC,
-    0, 0,                   /* blk_read/write (LBA) = NULL */
-    0, 0,                   /* chr_read, chr_write */
-    0, 0,                   /* ioctl, priv */
-    fdd1_read_chs,
-    fdd1_write_chs,
-    FDC_CYLINDERS, FDC_HEADS, FDC_SPT,
-    0, 0                    /* blk_read_u32, media_check */
-};
-
-/* ======================================================================== */
-/*  HDD ドライバ (IDE — LBA の API へ委譲)                                  */
-/*                                                                          */
-/*  以前はここで IDENTIFY の**既定**幾何を使って LBA → CHS にしていた        */
-/*  (ide.c にも同じ変換があった)。BIOS がドライブの現在の変換を変えていると  */
-/*  別の物理セクタを指す (票 TASK_HDD_INSTALL F8 / F13)。変換は ide.c の     */
-/*  1 か所 (sys/dev/ata/ide_addr.c の方式選択: LBA28 / 現在の CHS / 既定の CHS)  */
-/*  に寄せ、ここは LBA をそのまま渡す。範囲外は ide.c が 1 セクタも出さずに  */
-/*  断る (IDE_ERR_RANGE)。                                                  */
-/* ======================================================================== */
-
-static int hd_read(Device *self, int lba, int count, void *buf)
-{
-    if (count < 0) return -1;
-    return ide_read_sectors((int)self->bus_id, (u32)lba, (u32)count, buf);
-}
-
-static int hd_write(Device *self, int lba, int count, const void *buf)
-{
-    if (count < 0) return -1;
-    return ide_write_sectors((int)self->bus_id, (u32)lba, (u32)count, buf);
-}
-
-/* cyls/heads/spt は情報用 (dev_register_hdd が IDENTIFY の既定値で埋める)。
- * I/O には使わない — blk_read / blk_write があるので dev_blk_read_lba は
- * CHS の経路を通らない。 */
-static Device hd0_dev = {
-    "hd0", DEV_BLOCK, DEV_BUS_IDE, 0, SYS_HDD_SECTOR_SIZE, 0,
-    hd_read, hd_write, 0, 0, 0, 0,   /* blk_read/write(LBA), chr, ioctl, priv */
-    0, 0,                            /* blk_read_chs/write_chs = NULL */
-    0, 0, 0,                         /* cyls/heads/spt: dev_register_hdd で設定 */
-    0, 0                    /* blk_read_u32, media_check */
-};
-
-static Device hd1_dev = {
-    "hd1", DEV_BLOCK, DEV_BUS_IDE, 1, SYS_HDD_SECTOR_SIZE, 0,
-    hd_read, hd_write, 0, 0, 0, 0,
-    0, 0,
-    0, 0, 0,
-    0, 0                    /* blk_read_u32, media_check */
-};
-
-static Device hd2_dev = {
-    "hd2", DEV_BLOCK, DEV_BUS_IDE, IDE_DRIVES_PER_BANK, SYS_HDD_SECTOR_SIZE, 0,
-    hd_read, hd_write, 0, 0, 0, 0,
-    0, 0,
-    0, 0, 0,
-    0, 0                    /* blk_read_u32, media_check */
-};
-
-static Device hd3_dev = {
-    "hd3", DEV_BLOCK, DEV_BUS_IDE, IDE_DRIVES_PER_BANK + 1, SYS_HDD_SECTOR_SIZE, 0,
-    hd_read, hd_write, 0, 0, 0, 0,
-    0, 0,
-    0, 0, 0,
-    0, 0                    /* blk_read_u32, media_check */
-};
-
-/* HDDを登録するユーティリティ (4ドライブ対応) */
-static Device *hd_devs[IDE_MAX_DRIVES] = { &hd0_dev, &hd1_dev, &hd2_dev, &hd3_dev };
-
-void dev_register_hdd(int drive)
-{
-    IdeInfo info;
-    if (drive < 0 || drive > IDE_MAX_DRIVES - 1) return;
-    if (ide_get_info(drive, &info) == IDE_OK) {
-        hd_devs[drive]->total_sects = info.total_sectors;
-        hd_devs[drive]->cyls  = info.cylinders;
-        hd_devs[drive]->heads = info.heads;
-        hd_devs[drive]->spt   = info.sectors;
-        dev_register(hd_devs[drive]);
-    }
-}
 
 /* ======================================================================== */
 /*  汎用 LBA ラッパー                                                       */
@@ -290,18 +131,6 @@ int dev_blk_write_lba(Device *dev, u32 lba, int count, const void *buf)
 /*  公開API                                                                 */
 /* ======================================================================== */
 
-/* FDD の記述子をそのドライブのいまのジオメトリに合わせる。
- * fdc_set_media() の後、登録の前に呼ぶ。 */
-static void fdd_apply_geom(Device *d, int drv)
-{
-    const struct fdc_geom *g = fdc_get_geom(drv);
-    d->sect_size  = g->bps;
-    d->total_sects = (u32)g->cyls * (u32)g->heads * (u32)g->spt;
-    d->cyls  = g->cyls;
-    d->heads = g->heads;
-    d->spt   = g->spt;
-}
-
 void dev_init(void)
 {
     int i;
@@ -309,14 +138,6 @@ void dev_init(void)
         dev_table[i] = 0;
     }
     dev_num = 0;
-
-    /* 記述子の静的初期値は 2HD。**いまのメディアで上書きする** */
-    fdd_apply_geom(&fdd0_dev, 0);
-    fdd_apply_geom(&fdd1_dev, 1);
-
-    /* 標準デバイス登録 */
-    dev_register(&fdd0_dev);
-    dev_register(&fdd1_dev);
 }
 
 int dev_register(Device *dev)
