@@ -3262,7 +3262,7 @@ expect = "左右を交換した2フレームで混合値 +1/-514 と提出用 s1
 limits = "qemu-user の最終 ELF。装置の変換と実機出力は別途受入"
 gates = ["push", "main"]
 mutations = [
- { id = "swap_pcm_channel", config = "pc98", when = "after_build", replace = "userland/lib/snd/chip.c", old = "sample_le(pcm + 4*j*stride + 2)", new = "sample_le(pcm + 4*j*stride)", fail = "stereo s16le mismatch" },
+ { id = "swap_pcm_channel", config = "pc98", when = "after_build", replace = "userland/lib/snd/chip.c", old = "sample_le(pcm + 4*j + 2)", new = "sample_le(pcm + 4*j)", fail = "stereo s16le mismatch" },
  { id = "native_pcm_output", config = "powermac", when = "after_build", replace = "userland/lib/snd/mix.c", old = "*bytes++ = (unsigned char)(value >> 8);", new = "*bytes++ = (unsigned char)value;", fail = "stereo s16le mismatch" }]
 
 [[check]]
@@ -3578,7 +3578,7 @@ sources = ["lib/mucom88", "userland/cmds/mucom", "tests/support/fixtures/mucom88
 environment = "linux-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "両レートのバッファ内と末尾の B、sampl1〜3 全行、初期化・停止、HW の再装填・期限、供給失敗と Esc、共通入口の部品欠損を確認する"
+expect = "22.05 kHz のバッファ内と末尾の B、sampl1〜3 全行、初期化・停止、HW の再装填・期限、供給失敗と Esc、共通入口の部品欠損を確認する"
 limits = "ホストの sndl 代役。PC-98 の実音と親の同期起動はゲスト受入"
 gates = ["push", "main"]
 mutations = [
@@ -3611,7 +3611,7 @@ sources = ["userland/cmds/mucom", "userland/lib/snd", "lib/os32_opna", "lib/muco
 environment = "linux-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "単一呼出しの 256 KiB 上限、拒否時の RAM・位置・status 不変、線形転送末尾の stop・limit、モード解除、soft 一括転送の RAM と途中 Esc、先頭・末尾の G/K 単独と混合 PCM の差、後半 WAV と PCM open 失敗時の解放を確認。sampl1〜3 の先頭10秒を2レートで逐次参照と全バイト比較する"
+expect = "単一呼出しの 256 KiB 上限、拒否時の RAM・位置・status 不変、線形転送末尾の stop・limit、モード解除、soft 一括転送の RAM と途中 Esc、先頭・末尾の G/K 単独と混合 PCM の差、後半 WAV と PCM open 失敗時の解放を確認。sampl1〜3 の先頭10秒を22.05 kHz で部分受理と一括受理の結果を全バイト比較する"
 limits = "転送は qemu-i386、曲全体は同期ホスト HAL。実機での発音はゲスト受入"
 gates = ["push", "main"]
 mutations = [
@@ -3639,7 +3639,7 @@ sources = ["sys/dev/sound/soft_opna", "sys/include/soft_opna_contract.h", "build
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "装置 open 時のパックの各声・欠落・破損時の無音、短い読み取り・STOP・fault 時の解放、および旧バッチとカーネルの IRQ12 マスク・CLI 中の保留、STI 後の配送・音程書込み位置、部分受理と末尾を含む PCM 全バイト・IN と IRQ 順、両写像の例外後の解放、STOP と再起動を照合。両レートで無 I/O と status ポーリングから B ISR に入り、音程変更、ack、両 EOI、IRET、256 フレーム提出と DRAIN を通す。NB=210 で往復 796 µs を含む模型の実時間あたり約 44100 標本・B 約 75 回、定常時 underrun 0"
+expect = "装置 open 時のパックの各声・欠落・破損時の無音、短い読み取り・STOP・fault 時の解放、および旧バッチとカーネルの IRQ12 マスク・CLI 中の保留、STI 後の配送・音程書込み位置、部分受理と末尾を含む PCM 全バイト・IN と IRQ 順、両写像の例外後の解放、STOP と再起動を照合。22.05 kHz で無 I/O と status ポーリングから B ISR に入り、音程変更、ack、両 EOI、IRET、256 フレーム提出と DRAIN を通す。NB=210 で往復 796 µs を含む模型の実時間あたり約 22050 標本・B 約 75 回、定常時 underrun 0"
 limits = "往復 796 µs と内部標本あたり合成 14.705 µs は Ys の diag2 実測平均。通常命令・IRET・PCM 受理と実時間 IRQ0 は模型。FM は製品 OPNA、ポート捕捉・IRQ 配送は製品 C 本体。実出力の時間は測らない"
 gates = ["push", "main"]
 mutations = [
@@ -3648,13 +3648,13 @@ mutations = [
  { id = "leak_pack_fd", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna.c", old = "    close_pack(fm);\n    free_pack(fm);", new = "    free_pack(fm);", fail = "exception release once" },
  { id = "wrong_busy_result", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna.c", old = "if (owner) return OS32_ERR_BUSY;", new = "if (owner) return OS32_ERR_NOSYS;", fail = "second OPNA open must return BUSY" },
  { id = "repeat_pcm_prefix", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna_run.c", old = "pcm_submit(fm, fm->pcm + 4 * fm->sent,\n", new = "pcm_submit(fm, fm->pcm,\n", fail = "kernel PCM bytes differ from batch client" },
- { id = "lose_render_level", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna.c", old = "*samples = used;", new = "fm->irq_level = 0; *samples = used;", fail = "current OPNA IRQ level" },
+ { id = "lose_render_level", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna.c", old = "*samples = *frames = used;", new = "fm->irq_level = 0; *samples = *frames = used;", fail = "current OPNA IRQ level" },
  { id = "leak_sound_on_fault", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "soft_opna_release(&soft->fm.device);", new = "(void)soft->fm;", fail = "exception release once" },
- { id = "full_slice_after_sound", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "if (v86_session.sound_refill)", new = "if (0)", fail = "Ys wall clock rate" },
+ { id = "full_slice_after_sound", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "if (v86_session.sound_refill)", new = "if (0)", fail = "PCM refill missed intermediate PIT" },
  { id = "omit_slice_supply", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "int edge = soft_opna_supply(fm);", new = "int edge = 0;", fail = "B ISR did not return" },
  { id = "drop_render_edge", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "in.irq_edge = edge;", new = "in.irq_edge = 0;", fail = "kernel PCM bytes differ from batch client" },
  { id = "mask_ack_bits", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna.c", old = "opna_kernel_write(fm->state, reg, data, &fm->irq_level)", new = "opna_kernel_write(fm->state, reg, reg == 0x27 ? data & ~0x20u : data, &fm->irq_level)", fail = "guest IN and IRQ order" },
- { id = "omit_demand_refill", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "if (room >= FM_FRAMES) v86_session.sound_refill = 1;", new = "if (room >= FM_FRAMES) v86_session.sound_refill = 0;", fail = "Ys steady PCM underrun" },
+ { id = "omit_demand_refill", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "if (room >= FM_FRAMES) v86_session.sound_refill = 1;", new = "if (room >= FM_FRAMES) v86_session.sound_refill = 0;", fail = "PCM refill missed intermediate PIT" },
  { id = "drop_ram_pipeline", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_fm_shadow.inc", old = "fm->pipeline >>= 8;", new = "fm->pipeline = 0;", fail = "ISR status, pitch or ack" },
  { id = "exit_each_opn_byte", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_gp_emulate.inc", old = "if (fm || v86_session.fm_batch)", new = "if (v86_session.fm_batch)", fail = "clock guest DRAIN" },
  { id = "skip_pitch_write", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_sound_opna.c", old = "if (reg < 16) fm->psg[reg] = data;", new = "if (reg == 0) return 0;\n    if (reg < 16) fm->psg[reg] = data;", fail = "kernel PCM bytes differ from batch client" }]
@@ -3701,7 +3701,7 @@ sources = ["lib/os32_opna", "tests/support/fixtures/mucom88", "tests/support/fix
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "原振を繰り越し、同標本の許可原因を合流する。固定位置で書込み・CSM を注入した sampl1〜3 の10秒の PCM が逐標本参照と両レートで一致する"
+expect = "原振を繰り越し、同標本の許可原因を合流する。固定位置で書込み・CSM を注入した sampl1〜3 の10秒の PCM が逐標本参照と22.05 kHz で一致する"
 limits = "実時間の実機と音声装置は対象外。処理時間は診断値"
 gates = ["push", "main"]
 mutations = [
@@ -3709,7 +3709,7 @@ mutations = [
  { id = "deliver_held_irq", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let rising = !s.clock.irq;", new = "let rising = true;", fail = "sample clock boundary" },
  { id = "skip_eos_boundary", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let limit = adpcm::eos_limit(&s.audio.adpcm, limit);", new = "let limit = limit;", fail = "sample clock boundary" },
  { id = "collapse_csm", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/timer.rs", old = "if self.control & 0x80 != 0 { a }", new = "if self.control & 0x80 != 0 { a.min(1) }", fail = "sample clock boundary" },
- { id = "change_clock_pcm", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "write_pcm::<2>(&samples[2 * phase as usize..], out);", new = "write_pcm::<2>(&samples[2 * phase as usize..], out); *out ^= 1;", fail = "injected PCM differs" }]
+ { id = "change_clock_pcm", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "ptr.cast::<u32>().write_unaligned(packed.to_le());", new = "ptr.cast::<u32>().write_unaligned(packed.to_le()); if frames > 1 { *ptr ^= 1; }", fail = "injected PCM differs" }]
 
 [[check]]
 id = "d88_bios_read"
@@ -3942,9 +3942,9 @@ gates = ["push", "main"]
 mutations = [
  { id = "undefined", config = "pc98", when = "after_build", replace = "build/os32snd.mk", old = "-u opna_render_span $(OPNA_KERNEL_ARCHIVE)", new = "-u opna_missing -u opna_render_span $(OPNA_KERNEL_ARCHIVE)", fail = "unresolved kernel symbol" },
  { id = "libgcc", config = "pc98", when = "after_build", replace = "build/os32snd.mk", old = "-u opna_render_span $(OPNA_KERNEL_ARCHIVE)", new = "-u opna_render_span $(OPNA_KERNEL_ARCHIVE) -u __muldi3 -lgcc", fail = "forbidden kernel input" },
- { id = "x87", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let used = mix_span(s, out, limit, stride, phase)", new = 'core::arch::asm!("fldz"); let used = mix_span(s, out, limit, stride, phase)', fail = "non-integer or post-386 instruction: fldz" },
+ { id = "x87", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let used = mix_span(s, out, limit)", new = 'core::arch::asm!("fldz"); let used = mix_span(s, out, limit)', fail = "non-integer or post-386 instruction: fldz" },
  { id = "sse", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna.c", old = "unsigned edge;", new = 'unsigned edge; __asm__ volatile ("xorps %xmm0,%xmm0");', fail = "non-integer or post-386 instruction: xorps" },
- { id = "mmx", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let used = mix_span(s, out, limit, stride, phase)", new = 'core::arch::asm!("emms"); let used = mix_span(s, out, limit, stride, phase)', fail = "non-integer or post-386 instruction: emms" },
+ { id = "mmx", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let used = mix_span(s, out, limit)", new = 'core::arch::asm!("emms"); let used = mix_span(s, out, limit)', fail = "non-integer or post-386 instruction: emms" },
  { id = "r1_user_panic", config = "pc98", when = "after_build", replace = "build/kernel.mk", old = "$(R1_OUT)/kernel.elf: $(R1_OBJECTS)", new = "$(R1_OUT)/kernel.elf: private OPNA_KERNEL_LINK += --allow-multiple-definition $(R1_OUT)/panic.o\n$(R1_OUT)/panic.o: userland/lib/snd/panic.o ; cp $< $@\n$(R1_OUT)/kernel.elf: $(R1_OUT)/panic.o $(R1_OBJECTS)", fail = "r1/kernel.elf: forbidden kernel input" }]
 
 [[check]]

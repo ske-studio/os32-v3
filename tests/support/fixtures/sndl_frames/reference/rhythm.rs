@@ -14,7 +14,7 @@ pub fn install(s: &mut AudioState, ch: usize, samples: *const u8, frames: u32, r
     v.samples_s16le = samples;
     v.frames = frames;
     v.source_rate = rate;
-    v.step = ((u64::from(rate) * 1024) / 44100) as u32;
+    v.step = ((u64::from(rate) * 1024) / 22050) as u32;
     v.position = frames * 1024;
     s.rhythm_ready = u8::from(s.rhythm.iter().all(|v| !v.samples_s16le.is_null()));
     true

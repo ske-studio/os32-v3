@@ -676,13 +676,13 @@ void _start(void)
     const int modes[] = {0, 2, 1}; /* Keep the polling reference for interrupted boots. */
     for (unsigned i = 0; i < sizeof modes / sizeof *modes; ++i) {
         clock_polling = modes[i];
-        for (unsigned rate = 22050; rate <= 44100; rate *= 2) {
+        for (unsigned variant = 0; variant < 2; ++variant) {
             for (int kernel = 0; kernel <= 1; ++kernel) {
-                pack_case = (enum pack_case)(2 * i + (rate == 44100));
+                pack_case = (enum pack_case)(2 * i + variant);
                 if (pack_case > PACK_NOMEM) pack_case = PACK_OK;
                 compare_trace = kernel;
                 trace_count = clock_irets = clock_demand = clock_traps = clock_ms = 0;
-                require(clock_boot(rate, kernel) == V86_EXIT_HLT && clock_irets == (clock_polling == 2 ? 2 : END_IRQ), "clock guest completion");
+                require(clock_boot(22050, kernel) == V86_EXIT_HLT && clock_irets == (clock_polling == 2 ? 2 : END_IRQ), "clock guest completion");
                 if (kernel) require(trace_count == reference_count, "guest trace length");
                 else reference_count = trace_count;
             }
@@ -810,7 +810,7 @@ static void interrupted_boots(void)
     for (clock_device_failure = 1; clock_device_failure <= 4; ++clock_device_failure) {
         trace_count = clock_irets = clock_demand = clock_traps = clock_ms = 0;
         int expected = clock_device_failure == 2 ? OS32_ERR_BUSY : OS32_ERR_IO;
-        require(clock_boot(44100, 1) == expected, "device error and reopen");
+        require(clock_boot(22050, 1) == expected, "device error and reopen");
     }
     clock_device_failure = 0;
     fail_ram = 1;
@@ -837,7 +837,7 @@ static void interrupted_boots(void)
     for (stop_location = 1; stop_location <= 2; ++stop_location) {
         compare_trace = 1;
         trace_count = clock_irets = clock_demand = clock_traps = clock_ms = 0;
-        require(clock_boot(44100, 1) == V86_EXIT_HOTKEY, "STOP returns five");
+        require(clock_boot(22050, 1) == V86_EXIT_HOTKEY, "STOP returns five");
     }
     stop_location = 0;
 }

@@ -14,17 +14,24 @@ fn main() {
     }
 }
 
+const HZ: u64 = 22_050;
+const CRYSTAL_HZ: u64 = 7_987_200;
+
+fn frame_at(clocks: u64) -> u64 {
+    (clocks * HZ).div_ceil(CRYSTAL_HZ)
+}
+
 unsafe fn timers(s: &mut OpnaState) {
     let mut out = [0; 1024];
     let mut position = 0u64;
     let mut edge = 0;
-    // B's /16 stage runs during the initial 11 samples of silence.
-    assert_eq!(opna_render_span(s, out.as_mut_ptr(), 11, &mut edge), 11);
-    position += 11;
+    // B's /16 stage runs during the initial 5 samples of silence.
+    assert_eq!(opna_render_span(s, out.as_mut_ptr(), 5, &mut edge), 5);
+    position += 5;
     opna_sync_write(s, 0x26, 254);
     opna_sync_write(s, 0x27, 10);
     for period in 0..5000 {
-        let target = ((period + 1) * 4608u64 * 44100).div_ceil(7987200);
+        let target = frame_at((period + 1) * 4608);
         while position < target {
             // Rewriting the active LOAD must not extend the deadline.
             opna_sync_write(s, 0x27, 10);
@@ -35,17 +42,17 @@ unsafe fn timers(s: &mut OpnaState) {
         }
         opna_sync_write(s, 0x27, 42);
     }
-    assert_eq!(s.clock.remainder, (position * 7987200 % 44100) as u32);
+    assert_eq!(s.clock.remainder, (position * CRYSTAL_HZ % HZ) as u32);
     assert_eq!(s.timer.count_b, 0);
 
     opna_reset(s);
     opna_sync_write(s, 0x26, 255);
     opna_sync_write(s, 0x27, 10);
     opna_sync_write(s, 0x26, 253);
-    assert_eq!(opna_render_span(s, out.as_mut_ptr(), 256, &mut edge), 13);
+    assert_eq!(u64::from(opna_render_span(s, out.as_mut_ptr(), 256, &mut edge)), frame_at(2304));
     assert_eq!(edge, 2);
     opna_sync_write(s, 0x27, 42);
-    assert_eq!(opna_render_span(s, out.as_mut_ptr(), 256, &mut edge), 38);
+    assert_eq!(u64::from(opna_render_span(s, out.as_mut_ptr(), 256, &mut edge)), frame_at(4 * 2304) - frame_at(2304));
     assert_eq!(edge, 2);
     opna_sync_write(s, 0x2f, 0);
     opna_sync_write(s, 0x2e, 0);
@@ -56,14 +63,14 @@ unsafe fn timers(s: &mut OpnaState) {
     assert_eq!(divider(s), 72);
 
     // CH3 CSM count is independent of status enables. At /144 one sample
-    // can contain two expirations. Compare their sequence to manual CSM.
+    // can contain multiple expirations. Compare their sequence to manual CSM.
     opna_reset(s);
     opna_sync_write(s, 0x24, 255);
     opna_sync_write(s, 0x25, 3);
     opna_sync_write(s, 0x27, 129);
     let mut counts = [0; 4];
     for count in &mut counts { *count = s.clock.advance(1, 144); }
-    assert_eq!(counts, [1, 1, 1, 2]);
+    assert_eq!(counts, [2, 3, 2, 3]);
     opna_sync_write(s, 0x27, 1);
     assert_eq!(s.clock.advance(1, 144), 0);
 }
@@ -81,7 +88,8 @@ unsafe fn prepare_eos(s: &mut OpnaState, reads: u32) {
 
 unsafe fn status(s: &mut OpnaState) {
     let mut pcm = [0; 1024];
-    for (end, mask) in [(12,7), (13,7), (14,7), (13,4)] {
+    let b = frame_at(2304) as u32;
+    for (end, mask) in [(b-1,7), (b,7), (b+1,7), (b,4)] {
         opna_reset(s);
         opna_sync_write(s, 0x29, mask);
         prepare_eos(s, end);
@@ -89,36 +97,36 @@ unsafe fn status(s: &mut OpnaState) {
         opna_sync_write(s, 0x27, 10);
         let mut pos = 0;
         let mut edges = std::vec::Vec::new();
-        while pos < 15 {
+        while pos < b+2 {
             let mut edge = 0;
-            let n = opna_render_span(s, pcm.as_mut_ptr(), 15-pos, &mut edge);
+            let n = opna_render_span(s, pcm.as_mut_ptr(), b+2-pos, &mut edge);
             assert!(n > 0);
             pos += n;
             if edge != 0 {
                 edges.push((pos, edge));
-                if end != 13 {
+                if end != b {
                     if edge == 4 { opna_sync_write(s, 0x110, 128); }
                     if edge == 2 { opna_sync_write(s, 0x27, 42); }
                 }
             }
         }
-        match (end,mask) {
-            (12,_) => assert_eq!(edges, [(12,4),(13,2)]),
-            (14,_) => assert_eq!(edges, [(13,2),(14,4)]),
-            (13,7) => assert_eq!(edges, [(13,6)]),
-            _ => assert_eq!(edges, [(13,4)]),
+        match (end as i32 - b as i32, mask) {
+            (-1,_) => assert_eq!(edges, [(end,4),(b,2)]),
+            (1,_) => assert_eq!(edges, [(b,2),(end,4)]),
+            (0,7) => assert_eq!(edges, [(b,6)]),
+            _ => assert_eq!(edges, [(b,4)]),
         }
     }
     // A and B end on the same sample, with EOS. Keep the line high
     // through another expiration; unmasking a held B creates a fresh edge.
     opna_reset(s);
-    prepare_eos(s, 13);
+    prepare_eos(s, b);
     opna_sync_write(s, 0x24, 252); // A: 16 internal ticks
     opna_sync_write(s, 0x25, 0);
     opna_sync_write(s, 0x26, 255);
     opna_sync_write(s, 0x27, 15);
     let mut edge = 0;
-    assert_eq!(opna_render_span(s, pcm.as_mut_ptr(), 256, &mut edge), 13);
+    assert_eq!(opna_render_span(s, pcm.as_mut_ptr(), 256, &mut edge), b);
     assert_eq!(edge, 7);
     let mut data = 0;
     assert_eq!(opna_sync_read(s, 0, 1, &mut data), 0);
@@ -150,7 +158,7 @@ unsafe fn status(s: &mut OpnaState) {
 unsafe fn eos(s: &mut OpnaState) {
     let mut pcm = [0; 1024];
     // Verify predicted EOS against the decoder, including limit wrap,
-    // repeat, the final discarded half-rate sample and a mid-stream delta change.
+    // repeat and a mid-stream delta change.
     for delta in [1351, 8192, 12911] {
         for wrap in [false, true] {
             for repeat in [false, true] {
@@ -202,7 +210,7 @@ unsafe fn csm_and_isr(s: &mut OpnaState) {
         assert_eq!(opna_render_span(s, got.as_mut_ptr(), 1, &mut edge), 1);
         opna_render(&mut oracle, expected.as_mut_ptr(), 1);
         assert_eq!(got, expected);
-        let ticks = n * 7987200 / (144 * 44100);
+        let ticks = n * CRYSTAL_HZ / (144 * HZ);
         for _ in clocks..ticks { oracle.audio.apply_csm(); }
         clocks = ticks;
         if n == 3 {

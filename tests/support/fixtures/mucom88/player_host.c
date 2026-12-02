@@ -10,7 +10,7 @@ int player_main(int, char **, KernelAPI *);
 static uint64_t first;
 static int polls, escape_after;
 static int hw, yields;
-static u32 rate = 44100;
+static u32 rate = 22050;
 static uint64_t elapsed;
 static unsigned clock_step = 100;
 static int clock_now(u32 *lo, u32 *hi)
