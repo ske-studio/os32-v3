@@ -22,13 +22,20 @@ def library(out, name, source):
         if name == "candidate" and module == "psg":
             code = "use crate::{CountMultiply, WeightReads, NOISE};\n" + code
             code = code.replace(".wrapping_mul(", ".counted_mul(")
+            code = code.replace("PSG_NOISE[", "crate::NoiseWords[")
             code = code.replace("const WEIGHT:", "const RAW_WEIGHT:")
             code += "\nconst WEIGHT: WeightReads = WeightReads(RAW_WEIGHT);\n"
             code = code.replace("levels.map(weighted_row)", "levels.map(|l| crate::VoiceRow(weighted_row(l)))")
             signature = "fn noise_bits(mut phase: u32, step: u32, ticks: u32) -> u32 {"
             code = code.replace(signature, signature + "\nNOISE.set(NOISE.get() + 1);")
         if name == "candidate" and module == "adpcm":
-            code = code.replace("fn interpolation_sum(", "pub fn interpolation_sum(")
+            start = code.index("fn interpolation_sum(")
+            end = code.index("\n}", start)
+            probe = code[start:end].replace("fn ", "pub fn ", 1)
+            # The constant factor lowers to a shift on the guest.
+            probe = probe.replace(".wrapping_mul(", ".counted_mul(")
+            probe = probe.replace(".counted_mul(8192)", ".wrapping_mul(8192)")
+            code = code[:start] + probe + code[end:] + "\nuse crate::CountMultiply;\n"
         (root / f"{module}.rs").write_text(code)
     if name == "candidate":
         wrapper += (FIXTURE / "work.rs").read_text()

@@ -337,29 +337,30 @@ impl Psg {
     fn noise_bits(mut phase: u32, step: u32, ticks: u32) -> u32 {
         const WIDTH: u32 = 1 << (NOISE_SHIFT + OVERSAMPLING + 1);
         if step >= WIDTH / 8 {
-            // At the fastest prescaler eight ticks span at most 21 cells.
-            // Align one 32-bit noise window for all eight sampled taps.
+            const WORD_WIDTH: u32 = 32 * WIDTH;
+            const LAST_WORD: u32 = u32::MAX / WORD_WIDTH;
+            // Keep the block's position relative to its first table word.
+            // Even at the fastest prescaler, 32 steps fit comfortably in i32.
+            let first = (phase % WORD_WIDTH) as i32;
+            let mut pos = first + clocked_delta(step, ticks) as i32 - step as i32;
+            let first_word = phase / WORD_WIDTH;
             let mut bits = 0;
-            for start in (0..ticks).step_by(8) {
-                let bit = phase / WIDTH;
-                let word = (bit >> 5) as usize;
-                let shift = bit & 31;
-                let mut window = PSG_NOISE[word] >> shift;
-                if shift != 0 {
-                    // The u32 phase wraps before the end of PSG_NOISE.
-                    const LAST_WORD: usize = (u32::MAX / WIDTH / 32) as usize;
-                    window |= PSG_NOISE[(word + 1) & LAST_WORD] << (32 - shift);
+            loop {
+                let word_offset = pos as u32 / WORD_WIDTH;
+                let index = (first_word + word_offset) & LAST_WORD;
+                let word = PSG_NOISE[index as usize];
+                let lower = first.max((word_offset * WORD_WIDTH) as i32);
+                // Descending taps append at bit zero. The last word stops
+                // at the first requested tick, including partial blocks.
+                while pos >= lower {
+                    let cell = (pos as u32 / WIDTH) & 31;
+                    bits = (bits << 1) | ((word >> cell) & 1);
+                    pos -= step as i32;
                 }
-                let offset = phase & (WIDTH - 1);
-                let mut group = 0;
-                for i in 0..8 {
-                    let tap = (offset + i * step) / WIDTH;
-                    group |= ((window >> tap) & 1) << i;
+                if pos < first {
+                    return bits;
                 }
-                bits |= group << start;
-                phase = phase.wrapping_add(8 * step);
             }
-            return bits;
         }
         let mut bits = 0;
         let mut pos = 0;

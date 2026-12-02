@@ -97,6 +97,27 @@ fn periods() {
     println!("PSG noise slow={} fast={}", counts[0], counts[1]);
 }
 
+fn noise_boundaries() {
+    let mut pair = Pair::new();
+    pair.reg(7, 0x37, 0);
+    pair.reg(8, 15, 0);
+    let width = 1u32 << 17;
+    for step in [width / 8 - 1, width / 8, width - 1, width, 2 * width + 1] {
+        for boundary in [0u32, width, 32 * width, 1023 * 32 * width] {
+            for phase in [boundary.wrapping_sub(1), boundary, boundary + 1] {
+                for frames in 1..=8 {
+                    pair.old.noise_period = step;
+                    pair.new.noise_period = step;
+                    pair.old.noise_count = phase;
+                    pair.new.noise_count = phase;
+                    pair.compare(frames);
+                    assert_eq!(pair.old.noise_count, pair.new.noise_count);
+                }
+            }
+        }
+    }
+}
+
 fn playback() {
     let mut ram = [0; 0x40000];
     // Two successive maximum-magnitude nibbles reach each signed rail.
@@ -156,6 +177,7 @@ fn main() {
     }
     println!("ADPCM interpolation bit comparisons {}", 16385 * 49);
     gates();
+    noise_boundaries();
     periods();
     playback();
 }
