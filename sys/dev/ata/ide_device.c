@@ -1,7 +1,7 @@
 #include "ide.h"
 #include "dev.h"
 #include "platform_device.h"
-_Static_assert(DEV_BLOCK_ATA_GEOM > DEV_BLOCK_WRITE_ONE, "ATA ioctl number must follow the common block commands");
+_Static_assert((int)DEV_BLOCK_ATA_GEOM > (int)DEV_BLOCK_WRITE_ONE, "ATA ioctl number must follow the common block commands");
 
 static int read_many(Device *dev, u32 lba, int count, void *dst)
 {
