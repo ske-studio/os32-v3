@@ -4,6 +4,7 @@
 
 ## 0. ユーザー決定 (原文)
 - IS 受入 (2026-11-25):「実機で測ってから決める (推奨)」。選択肢の説明「実機で 0 なら NP21/W の DMA の粗さによるものとして、NP21/W の受入は lead を 1 増やす等で扱う」。
+- 照合結果: 11-25 の決定に基づく Ra266 の通常再生は lead 3・60 秒で欠音報告なし、underrun 0。NP21/W は lead 3 の間欠欠音を記録済み。lead 4 で生 PCM とゲスト計数を照合し、冷起動は SND-WAVE-COLDSTART で追う。記録: `~/os32-tmp/run/snd-accept3/RA266.md`、`~/os32-tmp/run/snd-gap/OBS.md`。
 - QEMU の PCM の試験の装置 (2026-11-24、PowerPC の PM 経由で起こし本線で原文を確かめた):「ES1370」(PCI)、設計は [ES1370_DESIGN](../../decisions/sound/ES1370_DESIGN.md)。設計まで — 実装の段は起こさない (原文「実装はしないでね」)。
 - 承認 (2026-11-14):「推奨: 16 枠に広げ、上限は定数 1 か所 (IN2_MAX_DEV) で持つ」→「OK」。
 決定の全文の原文は確定設計の冒頭が参照する記録 (~/os32-tmp/run/hal-av/DECISIONS.md) にある。主なもの:
@@ -23,7 +24,7 @@
 ## 2. 音の段の状態
 | 段 | 状態 |
 |---|---|
-| IS・K1・E1・C2/C3 | PCM 補充、v1 shim、音源の列挙・回収は main (`248ba9a42`・`e821bda12`)。IRQ12 の S2/S3 は `be91d5ed0`・`c6a9d17ec`。IS の欠音、実 86/118 の IRQ12 共用と S4/IF=0 の実機受入は未確認。 |
+| IS・K1・E1・C2/C3 | PCM 補充、v1 shim、音源の列挙・回収は main (`248ba9a42`・`e821bda12`)。IRQ12 の S2/S3 は `be91d5ed0`・`c6a9d17ec`。IS の実機通常再生は合格。初段 S4 の NP21/W は req84 で合格。Ra266 の製品 IRQ12 S4／IF=0 は未測定。実 86+WSS／実 118 の同線共有は、各実配線の確認と共有実装後の併走を待つ。記録: `~/os32-tmp/run/int1127v-boot-pc98/req84-report.txt`。 |
 | 合成時計 | MUCOM・V86 の SOFT 経路は main (`c36d99df7`・`fdf30fc5d`・`b1fd2381f`、KAPI v95)。旧 V/L/Q の各段との対応は未確認。 |
 | U53 段 1〜3 | ソフト OPNA の装置化、リズム、HAL の chip 登録と MUCOM の接続は main (`9664bb464`・`ea283704e`・`7596cf4ba`、KAPI v97)。合成・出力 22.05 kHz と lead 7 の試聴記録は [決定一覧](../restructure/DECISIONS.md) U53。転送一括化 `92aa68a98` の受入は未確認。 |
 | U53 段 4・5 | 段 4 はユーザーランドに残る合成の整理、段 5 は PowerMac の装置経路。どちらも着手枝は未確認。 |
