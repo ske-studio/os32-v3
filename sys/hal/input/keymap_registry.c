@@ -31,8 +31,8 @@ static int valid_cell(const KmExactCell *cell, int bank1)
 
 static int valid_map(const KmBackend *map)
 {
-    if (!map || (map->id != KM_MAP_PC98 && map->id != KM_MAP_HID) ||
-        map->count != (map->id == KM_MAP_PC98 ? 128 : 256) ||
+    if (!map || (map->id != KM_MAP_EXACT && map->id != KM_MAP_HID) ||
+        map->count != (map->id == KM_MAP_EXACT ? 128 : 256) ||
         !map->entries || !map->compat_sc || !map->extensions ||
         (map->id == KM_MAP_HID && !map->norepeat))
         return 0;
@@ -41,8 +41,8 @@ static int valid_map(const KmBackend *map)
         if (dead(e->command) || dead(e->group1[0]) || dead(e->group1[1]) ||
             dead(e->group2[0]) || dead(e->group2[1])) return 0;
     }
-    if (map->id == KM_MAP_PC98) {
-        const KmPc98Extensions *x = map->extensions;
+    if (map->id == KM_MAP_EXACT) {
+        const KmExactExtensions *x = map->extensions;
         if (!x->bank0 || !x->flags || x->accent_count || x->accents) return 0;
         for (unsigned i = 0; i < map->count; ++i) {
             if (x->flags[i] > 3) return 0;

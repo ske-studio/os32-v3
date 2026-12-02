@@ -19,15 +19,15 @@ typedef struct KmKey {
 } KmKey;
 
 typedef struct {
-    u16 id, count;              /* 1: PC98, 2: HID */
+    u16 id, count;              /* 1: exact-cell, 2: HID */
     const KmEntry *entries;
     const u8 *compat_sc;        /* 0xff: no legacy projection */
     const u8 *norepeat;         /* HID: 256 bits */
-    const void *extensions;     /* typed descriptor, e.g. PC98 overrides */
+    const void *extensions;     /* typed descriptor, exact-cell or HID */
 } KmBackend;
 
 /* H0b: internal contracts, not the public policy event ABI. */
-enum { KM_MAP_PC98 = 1, KM_MAP_HID = 2 };
+enum { KM_MAP_EXACT = 1, KM_MAP_HID = 2 };
 enum {
     KM_CHAR = 0, KM_BSD_SPECIAL = 1, KM_LEGACY_CONTROL = 2,
     KM_CELL_INHERIT = 255 /* bank1 only; never an evaluated/wire kind */
@@ -48,7 +48,7 @@ typedef struct {
     const u8 *flags;              /* count bytes: O=0 C=1 N=2 B=3 */
     const KmAccent *accents;      /* NULL iff accent_count == 0 */
     u8 accent_count;              /* 0..15 */
-} KmPc98Extensions;
+} KmExactExtensions;
 
 /* Shared by registry/evaluator and the generated HID descriptor. */
 typedef struct {
@@ -58,8 +58,6 @@ typedef struct {
     const u8 *no_keydata; /* 256 bits */
 } KmHidExtensions;
 
-/* S1pt/S1ht define these; S1x registers both, S1m registers HID only. */
-extern const KmBackend pc98_jp_backend;
 extern const KmBackend hid_jp_backend;
 
 static inline int km_hid_repeatable(const KmBackend *map, u8 usage)
@@ -128,9 +126,6 @@ static inline void km_source_release(u8 src, u16 generation)
 {
     km_registry_source_released(src, generation);
 }
-
-/* S1x: register both backends, then allocate/bind the native source. */
-int pc98_input_keymap_register(u16 *generation);
 
 /* Descriptors have static lifetime. Duplicate IDs are rejected. */
 int km_backend_register(const KmBackend *map);

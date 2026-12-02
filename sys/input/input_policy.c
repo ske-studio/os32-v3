@@ -354,7 +354,7 @@ static void policy_read(const KmBackend *map, u16 code, KmPolicyKey *out)
         else if (i < 3) out->entry.group1[i - 1] = (keysym_t)value;
         else out->entry.group2[i - 3] = (keysym_t)value;
     }
-    if (map->id != KM_MAP_PC98) return;
+    if (map->id != KM_MAP_EXACT) return;
     row.kind = 7; row.selector = 0;
     if (lookup(active, &row, &value)) out->flags = (u8)value;
     row.kind = 3;
@@ -374,7 +374,7 @@ int ikm_policy_init(u8 platform, const KmBackend *pc98, const KmBackend *hid,
 {
     if (machine || !pressed || !hid || hid->id != KM_MAP_HID || hid->count != 256 ||
         (platform != IKM_PLATFORM_PC98 && platform != IKM_PLATFORM_MAC) ||
-        (platform == IKM_PLATFORM_PC98 && (!pc98 || pc98->id != KM_MAP_PC98 || pc98->count != 128)))
+        (platform == IKM_PLATFORM_PC98 && (!pc98 || pc98->id != KM_MAP_EXACT || pc98->count != 128)))
         return OS32_ERR_INVAL;
     if (pc98 && platform == IKM_PLATFORM_PC98) policy_maps[0] = *pc98;
     policy_maps[1] = *hid;

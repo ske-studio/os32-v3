@@ -3,6 +3,9 @@
 #include "shell_loop.h"
 #include "in2_int.h"
 #include "kbd_contract.h"
+#ifndef __PPC__
+#include "sys/platform/pc98/input/kbd.h"
+#endif
 #include "endian_le.h"
 
 #include <setjmp.h>

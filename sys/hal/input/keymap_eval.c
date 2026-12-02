@@ -59,12 +59,12 @@ int km_eval(const KmBackend *map, u16 keycode, const KmState *state,
     KmPolicyKey policy;
     if (!map || !state || !out || !map->entries || !map->compat_sc ||
         !map->extensions || keycode >= map->count ||
-        !((map->id == KM_MAP_PC98 && map->count == 128) ||
+        !((map->id == KM_MAP_EXACT && map->count == 128) ||
           (map->id == KM_MAP_HID && map->count == 256))) return OS32_ERR_INVAL;
     entry = &map->entries[keycode];
     policy.entry = *entry;
-    if (map->id == KM_MAP_PC98) {
-        const KmPc98Extensions *ext = map->extensions;
+    if (map->id == KM_MAP_EXACT) {
+        const KmExactExtensions *ext = map->extensions;
         if (!ext->bank0 || !ext->flags) return OS32_ERR_INVAL;
         policy.flags = ext->flags[keycode];
         policy.bank1 = ext->bank1 != 0;
@@ -78,8 +78,8 @@ int km_eval(const KmBackend *map, u16 keycode, const KmState *state,
     entry = &policy.entry;
     result.command = entry->command;
     result.compat_sc = map->compat_sc[keycode];
-    if (map->id == KM_MAP_PC98) {
-        const KmPc98Extensions *ext = map->extensions;
+    if (map->id == KM_MAP_EXACT) {
+        const KmExactExtensions *ext = map->extensions;
         const KmExactCell *cell;
         unsigned col = (!!(state->mods & KM_MOD_SHIFT)) |
                        (!!(state->mods & KM_MOD_CTRL) << 1) |

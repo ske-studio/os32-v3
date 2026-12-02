@@ -38,10 +38,10 @@
       "source": "sys/include/redir_access.h"
     },
     {
-      "symbol": "fep_kbd_shift_state",
+      "symbol": "input_shift_state",
       "context": "normal",
       "irq": false,
-      "declaration": "u8 fep_kbd_shift_state(void);"
+      "source": "sys/hal/input/input_service.h"
     },
     {
       "symbol": "fep_boot_config_get",
@@ -80,22 +80,22 @@
       "declaration": "int fep_services_stage(void);"
     },
     {
-      "symbol": "kbd_getkey_wait",
+      "symbol": "input_getkey_wait",
       "context": "normal",
       "irq": false,
-      "source": "sys/include/kbd_contract.h"
+      "source": "sys/hal/input/input_service.h"
     },
     {
-      "symbol": "kbd_trygetchar",
+      "symbol": "input_trygetchar",
       "context": "normal",
       "irq": false,
-      "source": "sys/include/kbd_contract.h"
+      "source": "sys/hal/input/input_service.h"
     },
     {
-      "symbol": "kbd_trygetkey",
+      "symbol": "input_trygetkey",
       "context": "normal",
       "irq": false,
-      "source": "sys/include/kbd_contract.h"
+      "source": "sys/hal/input/input_service.h"
     },
     {
       "symbol": "kfree",

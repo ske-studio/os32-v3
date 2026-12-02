@@ -9,6 +9,7 @@
 #define OS32_PC98_KBD_H
 
 #include "types.h"
+#include "../../../hal/input/keymap.h"
 #include "../../../include/kbd.h"
 #include "../../../include/kbd_contract.h"
 #include "os32_kapi_shared.h"   /* KbdDiag / OS32_ERR_* */
@@ -56,5 +57,7 @@
 #define KBD_RSHELL_TIMEOUT_SEC 30  /* 遠隔セッションがキー待ちで止まらないための上限 */
 
 /* ======== 公開API ======== */
+extern const KmBackend pc98_jp_backend;
+int pc98_input_keymap_register(u16 *generation);
 
 #endif /* OS32_PC98_KBD_H */

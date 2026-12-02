@@ -1,6 +1,6 @@
 #include "../../input/input_policy.h"
 #include "kprintf.h"
-#include "../../hal/input/keymap.h"
+#include "input/kbd.h"
 #include "../../hal/input/in2_int.h"
 #include "os32_kapi_shared.h"
 
@@ -14,7 +14,7 @@ int pc98_input_keymap_register(u16 *generation)
     if (rc) return rc;
     src = input_src_register(INPUT_KIND_KBD, INPUT_ORIGIN_NATIVE, generation);
     if (src <= 0) return src;
-    rc = km_source_bind((u8)src, *generation, KM_MAP_PC98);
+    rc = km_source_bind((u8)src, *generation, KM_MAP_EXACT);
     if (rc) {
         input_src_release((u8)src, *generation);
         return rc;
