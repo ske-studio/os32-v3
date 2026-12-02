@@ -8,6 +8,8 @@ typedef struct {
     LoopSlot *slot;
     u32 next;
     u16 spt, remaining, length;
+    unsigned slot_index;
+    NfdRow row;
     u8 header[D88_SECT_HDR_SIZE];
 } D88TrackReader;
 
@@ -16,11 +18,19 @@ static int d88_track_open(D88TrackReader *reader, int slot, u8 cyl, u8 head)
     if (slot < 0 || slot >= LOOP_MAX_SLOTS) return -1;
     LoopSlot *s = &loop_slots[slot];
     u32 track = (u32)cyl * s->heads + head;
-    if (!s->in_use || s->fmt != LOOP_FMT_D88 || track >= D88_MAX_TRACKS)
+    if (!s->in_use) return -1;
+    reader->spt = 0;
+    if (s->fmt == LOOP_FMT_NFD) {
+        track = 2u * cyl + head;
+        if (head >= s->heads || track >= NFD_TRACKS || !s->track_offset[track] ||
+            nfd_read_row(s->fd, track, reader->row)) return -1;
+        reader->slot_index = 0;
+        for (unsigned i = 0; i < NFD_SLOTS; ++i)
+            if (reader->row[i][0] != 0xff) ++reader->spt;
+    } else if (s->fmt != LOOP_FMT_D88 || track >= D88_MAX_TRACKS)
         return -1;
     reader->slot = s;
     reader->next = s->track_offset[track];
-    reader->spt = 0;
     return reader->next && reader->next < s->file_size ? 0 : -1;
 }
 
@@ -29,6 +39,19 @@ static u32 d88_track_next(D88TrackReader *reader)
 {
     LoopSlot *s = reader->slot;
     u32 pos = reader->next;
+    if (s->fmt == LOOP_FMT_NFD) {
+        while (reader->slot_index < NFD_SLOTS) {
+            const u8 *id = reader->row[reader->slot_index++];
+            if (id[0] == 0xff) continue;
+            if (id[3] > 3) return 0;
+            memcpy(reader->header, id, 4);
+            reader->length = 128u << id[3];
+            if (reader->length > s->file_size - pos) return 0;
+            reader->next += reader->length;
+            return pos;
+        }
+        return 0;
+    }
     if ((reader->spt && !reader->remaining) || pos > s->file_size ||
         s->file_size - pos < D88_SECT_HDR_SIZE || vfs_seek(s->fd, pos, 0) < 0 ||
         vfs_read_fd(s->fd, reader->header, D88_SECT_HDR_SIZE) != D88_SECT_HDR_SIZE)
@@ -161,7 +184,8 @@ int loop_dev_read_chs(int slot, u16 cyl, u8 head, u8 sect, void *buf)
     s = &loop_slots[slot];
     if (!s->in_use) return -1;
 
-    if (s->fmt == LOOP_FMT_D88) {
+    if (s->fmt == LOOP_FMT_NFD && (cyl >= s->cyls || head >= s->heads)) return -1;
+    if (loop_fmt_has_ids(s->fmt)) {
         /* D88: 標準 CHS アクセス (物理=論理) */
         u32 data_len = 0;
         u32 off;
@@ -174,7 +198,7 @@ int loop_dev_read_chs(int slot, u16 cyl, u8 head, u8 sect, void *buf)
         to_read = data_len;
         if (to_read > (u32)s->lba_sect_size)
             to_read = (u32)s->lba_sect_size;
-        vfs_seek(s->fd, (int)off, 0);
+        if (vfs_seek(s->fd, (int)off, 0) < 0) return -1;
         rd = vfs_read_fd(s->fd, buf, to_read);
         if (rd < (int)to_read) return -1;
         /* BPS に満たない場合はゼロ埋め */
@@ -218,6 +242,7 @@ int loop_dev_write_chs(int slot, u16 cyl, u8 head, u8 sect,
     s = &loop_slots[slot];
     if (!s->in_use) return -1;
 
+    if (s->fmt == LOOP_FMT_NFD) return LOOP_ERR_WRITE_PROTECTED;
     if (s->fmt == LOOP_FMT_D88) {
         /* D88: seek_d88 でセクタデータ位置を取得 → 書き込み */
         u32 data_len = 0;

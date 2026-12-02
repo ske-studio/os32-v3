@@ -4068,6 +4068,31 @@ mutations = [
 ]
 
 [[check]]
+id = "nfd_bios_read"
+spec = { path = "docs/design/kernel/v86/v86.md", section = "NFD r0 の INT 1Bh 読み取り" }
+subsystem = "fs"
+level = "L2"
+sources = ["sys/dev/block", "sys/platform/pc98/legacy", "sys/kern/kstring_c.c", "tests/support/fixtures/nfd_bios", "tests/support/fm_control.py", "tests/support/fixtures/fm_control/check.h", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "合成 r0 の IPL、BIOS READ・VERIFY・READ ID、固定幅 Device、境界・状態・書込み拒否を照合"
+limits = "VFS は模型。実物の起動は PM の受入"
+gates = ["push", "main"]
+mutations = [
+ { id = "fixed_header", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev_format.inc", old = "u32 start = pos, seen = 0;", new = "if (!t) pos = NFD_FIXED_SIZE;\n        u32 start = pos, seen = 0;", fail = "attach failure" },
+ { id = "data_extent", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev_format.inc", old = "len > fsize - pos || ", new = "0 || ", fail = "attach failure" },
+ { id = "empty_slot", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev_chs_io.inc", old = "if (id[0] == 0xff) continue;", new = "if (id[0] == 0xff) { reader->next += 128; pos += 128; continue; }", fail = "IPL bytes" },
+ { id = "fixed_bps", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev_chs_io.inc", old = "reader->length = 128u << id[3];", new = "reader->length = s->lba_sect_size;", fail = "zero padding" },
+ { id = "read_length", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_bios_fdd_read.inc", old = " || data_len != seclen", new = " || 0", fail = "length mismatch" },
+ { id = "normal_mfm", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev_format.inc", old = "id[4] != 1", new = "id[4] > 2", fail = "attach failure" },
+ { id = "physical_row", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev_chs_io.inc", old = "track = 2u * cyl + head;", new = "track = s->heads * cyl + head;", fail = "single-sided physical track" },
+ { id = "request_n", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_bios_fdd_read.inc", old = "fmt == LOOP_FMT_NFD && n > 3", new = "0", fail = "invalid request N" },
+ { id = "release_pin", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev.c", old = "        vfs_fd_set_pinned(fd, 0);", new = "        (void)fd;", fail = "failed attach releases pin" },
+ { id = "chs_write", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev_chs_io.inc", old = "if (s->fmt == LOOP_FMT_NFD) return LOOP_ERR_WRITE_PROTECTED;", new = "if (0) return LOOP_ERR_WRITE_PROTECTED;", fail = "readonly fd" },
+]
+
+[[check]]
 id = "pc98_timer"
 x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/IO_TIER_DESIGN.md", section = "PC-98 の較正期限と PIT 標本" }
