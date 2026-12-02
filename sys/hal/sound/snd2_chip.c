@@ -221,6 +221,8 @@ static int finish_release(Chip *c, int status)
     int close = c->be->close(c->ctx);
     c->owner = 0;
     c->gen = (c->gen + 1) & 0xffffff;
+    if (c->run && (status < 0 || close < 0)) /* A virtual chip has released its session. */
+        return status < 0 ? status : close;
     if (status < 0 || close < 0)
         return fault(c);
     return c->info.flags & SND2_DEV_FAULTED ? OS32_ERR_IO : 0;
