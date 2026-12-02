@@ -3682,11 +3682,13 @@ sources = ["sys/dev/sound/soft_opna", "sys/include/soft_opna_contract.h", "build
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "旧バッチとカーネルの IRQ12 マスク・CLI 中の保留、STI 後の配送・音程書込み位置、部分受理と末尾を含む PCM 全バイト・IN と IRQ 順、両写像の例外後の解放、STOP と再起動を照合。両レートで無 I/O と status ポーリングから B ISR に入り、音程変更、ack、両 EOI、IRET、256 フレーム提出と DRAIN を通す。NB=210 で往復 796 µs を含む模型の実時間あたり約 44100 標本・B 約 75 回、定常時 underrun 0"
+expect = "装置 open 時のパックの各声・欠落・破損時の無音、短い読み取り・STOP・fault 時の解放、および旧バッチとカーネルの IRQ12 マスク・CLI 中の保留、STI 後の配送・音程書込み位置、部分受理と末尾を含む PCM 全バイト・IN と IRQ 順、両写像の例外後の解放、STOP と再起動を照合。両レートで無 I/O と status ポーリングから B ISR に入り、音程変更、ack、両 EOI、IRET、256 フレーム提出と DRAIN を通す。NB=210 で往復 796 µs を含む模型の実時間あたり約 44100 標本・B 約 75 回、定常時 underrun 0"
 limits = "往復 796 µs と内部標本あたり合成 14.705 µs は Ys の diag2 実測平均。通常命令・IRET・PCM 受理と実時間 IRQ0 は模型。FM は製品 OPNA、ポート捕捉・IRQ 配送は製品 C 本体。実出力の時間は測らない"
 gates = ["push", "main"]
 mutations = [
  { id = "lose_masked_boot_edge", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "if (edge) v86_pic_soft_sound(1);", new = "if (edge && (!soft->foreground || !(v86_pic_state(1) & 16))) v86_pic_soft_sound(1);", fail = "masked Timer B held in IRR" },
+ { id = "omit_pack_load", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna.c", old = "    load_pack(fm);", new = "    (void)fm;", fail = "device rhythm key" },
+ { id = "leak_pack_fd", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna.c", old = "    close_pack(fm);\n    free_pack(fm);", new = "    free_pack(fm);", fail = "exception release once" },
  { id = "wrong_busy_result", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna.c", old = "if (owner) return OS32_ERR_BUSY;", new = "if (owner) return OS32_ERR_NOSYS;", fail = "second OPNA open must return BUSY" },
  { id = "repeat_pcm_prefix", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna_run.c", old = "pcm_submit(fm, fm->pcm + 4 * fm->sent,\n", new = "pcm_submit(fm, fm->pcm,\n", fail = "kernel PCM bytes differ from batch client" },
  { id = "lose_render_level", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna.c", old = "*samples = used;", new = "fm->irq_level = 0; *samples = used;", fail = "current OPNA IRQ level" },
@@ -3981,3 +3983,20 @@ mutations = [
  { id = "sse", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna.c", old = "unsigned edge;", new = 'unsigned edge; __asm__ volatile ("xorps %xmm0,%xmm0");', fail = "non-integer or post-386 instruction: xorps" },
  { id = "mmx", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let used = mix_span(s, out, limit, stride, phase)", new = 'core::arch::asm!("emms"); let used = mix_span(s, out, limit, stride, phase)', fail = "non-integer or post-386 instruction: emms" },
  { id = "r1_user_panic", config = "pc98", when = "after_build", replace = "build/kernel.mk", old = "$(R1_OUT)/kernel.elf: $(R1_OBJECTS)", new = "$(R1_OUT)/kernel.elf: private OPNA_KERNEL_LINK += --allow-multiple-definition $(R1_OUT)/panic.o\n$(R1_OUT)/panic.o: userland/lib/snd/panic.o ; cp $< $@\n$(R1_OUT)/kernel.elf: $(R1_OUT)/panic.o $(R1_OBJECTS)", fail = "r1/kernel.elf: forbidden kernel input" }]
+
+[[check]]
+id = "opna_rhythm_pack"
+spec = { path = "docs/decisions/sound/SYNTH_OPNA_DESIGN.md", section = "ソフト OPNA 装置のリズムパック" }
+subsystem = "sound"
+level = "L1"
+sources = ["lib/os32_opna/src", "lib/mucom88/rhythm", "tools/pack_opna_rhythm.py", "userland/deploy.yaml", "build/packages.yaml", "tools/mkpkg.py", "tests/support/fixtures/mucom88/rhythm_pack.rs"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "同一入力の再生成、全声一括登録、形式不正の拒否と各声の発音を確認する"
+limits = "ホスト整数合成。実スピーカーは媒体受入で確認する"
+gates = ["push", "main"]
+mutations = [
+ { id = "omit_pack_distribution", config = "pc98", when = "after_build", replace = "userland/deploy.yaml", old = "guest: /sys/share/mucom88/rhythm.pak", new = "guest: /sys/share/mucom88/other.pak", fail = "rhythm pack distribution" },
+ { id = "ignore_pack_tail", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/rhythm.rs", old = "if end != bytes.len() as u64", new = "if end > bytes.len() as u64", fail = "validation_is_atomic" },
+ { id = "mute_pack_key", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/rhythm.rs", old = "s.rhythm_key |= data & 63", new = "s.rhythm_key |= data & 31", fail = "silent voice" }]

@@ -1,4 +1,5 @@
 #include "soft_opna_contract.h"
+#include "vfs.h"
 #include "pgalloc.h"
 #include "paging.h"
 #include "kstring.h"
@@ -10,6 +11,50 @@ enum {
 };
 
 static struct soft_opna *owner;
+
+static void close_pack(struct soft_opna *fm)
+{
+    if (fm->pack_fd_plus_one) {
+        vfs_close(fm->pack_fd_plus_one - 1);
+        fm->pack_fd_plus_one = 0;
+    }
+}
+
+static void free_pack(struct soft_opna *fm)
+{
+    if (fm->pack_phys)
+        pgalloc_free_n_owner(LEDGER_OWNER_KERNEL, fm->pack_phys / PAGE_SIZE, fm->pack_pages);
+    fm->pack_phys = fm->pack_pages = 0;
+}
+
+/* Publish resources in the session before the next VFS call can fault. */
+static void load_pack(struct soft_opna *fm)
+{
+    if (fm->stop) return;
+    int fd = vfs_open("/sys/share/mucom88/rhythm.pak", O_RDONLY);
+    if (fd < 0) return;
+    fm->pack_fd_plus_one = fd + 1;
+    OS32_Stat st;
+    if (fm->stop || vfs_fstat(fd, &st) || st.st_size < 86 || st.st_size > 262144 || fm->stop)
+        goto done;
+    fm->pack_pages = (st.st_size + PAGE_SIZE - 1) / PAGE_SIZE;
+    fm->pack_phys = pgalloc_alloc_phys(LEDGER_OWNER_KERNEL, fm->pack_pages);
+    if (!fm->pack_phys) goto done;
+    u8 *bytes = P2V(fm->pack_phys);
+    for (u32 used = 0; used < st.st_size;) {
+        if (fm->stop) goto discard;
+        u32 count = st.st_size - used;
+        if (count > PAGE_SIZE) count = PAGE_SIZE;
+        int n = vfs_read_fd(fd, bytes + used, count);
+        if (n <= 0 || (u32)n > count) goto discard;
+        used += n;
+    }
+    if (!fm->stop && !opna_rhythm_pack(fm->state, bytes, st.st_size)) goto done;
+discard:
+    free_pack(fm);
+done:
+    close_pack(fm);
+}
 
 int soft_opna_open(struct soft_opna *fm)
 {
@@ -39,6 +84,8 @@ int soft_opna_open(struct soft_opna *fm)
     kmemset(ram, 0, OPNA_ADPCM_BYTES);
     int rc = opna_kernel_init(fm->state, OPNA_STATE_BYTES, ram, OPNA_ADPCM_BYTES, &fm->irq_level);
     if (rc) return rc;
+    load_pack(fm);
+    if (fm->stop) return 0;
     fm->stride = fmt.rate == 22050 ? 2 : 1;
     rc = OS32_ERR_NOSYS;
     for (int i = 0; i < devices; ++i) {
@@ -55,6 +102,8 @@ void soft_opna_release(struct soft_opna *fm)
 {
     if (fm->opened) snd2_stream_close(fm->stream, SND2_CLOSE_ABORT);
     fm->opened = 0;
+    close_pack(fm);
+    free_pack(fm);
     if (fm->ram_phys)
         pgalloc_free_n_owner(LEDGER_OWNER_KERNEL, fm->ram_phys / PAGE_SIZE, RAM_PAGES);
     fm->ram_phys = 0;

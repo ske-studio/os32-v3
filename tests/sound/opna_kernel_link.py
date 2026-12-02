@@ -58,7 +58,7 @@ def inspect(elf, objects):
     symbols = {name: int(addr, 16) for addr, name in SYMBOL.findall(link)}
     obj = elf.parent / "obj"
     providers = {
-        **{name: archive_owners for name in ("opna_render_span", "opna_kernel_init",
+        **{name: archive_owners for name in ("opna_render_span", "opna_rhythm_pack", "opna_kernel_init",
                                              "opna_kernel_read", "opna_kernel_write", "opna_kernel_render")},
         "synth_panic": {str(obj / "sys/platform/pc98/kernel.o")},
         **{name: {str(obj / "sys/kern/kstring_asm.o")} for name in ("memcpy", "memset")},

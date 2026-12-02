@@ -120,3 +120,5 @@ prune-source-extra-delete:
 	python3 tools/deploy_source_check.py --root '$(HOSTDRV_DIR)' --prune-extra --delete
 
 .PHONY: prune-source-extra prune-source-extra-delete
+
+deploy deploy-u3 deploy-kernel deploy-nhd: build/out/rhythm.pak
