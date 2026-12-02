@@ -3673,6 +3673,8 @@ limits = "ホストの整数演算と経路。機械語の命令数と実行速�
 gates = ["push", "main"]
 mutations = [
  { id = "discard_fm_accumulator", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/channel.rs", old = "*sample += *fm;", new = "*sample = *fm;", fail = "FM PCM or state" },
+ { id = "pair_reads_new_feedback", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/channel.rs", old = "previous_a = a;\n                    a = Operator::wave_at(pa, rows[0], input);", new = "a = Operator::wave_at(pa, rows[0], input);\n                    previous_a = a;", fail = "FM PCM or state" },
+ { id = "pair_drops_carrier", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/channel.rs", old = "*sample += d;", new = "let _ = d;", fail = "FM PCM or state" },
  { id = "multiply_weight_row", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "let two = level << 1;\n    let four = level << 2;\n    [\n        -four, -two, -two, 0, -two, 0, 0, two, -two, 0, 0, two, 0, two, two, four,\n    ]", new = "core::array::from_fn(|p| WEIGHT[p] * level)", fail = "OPNA PCM or operation count" },
  { id = "multiply_fixed_weight", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "rows[ch][(pattern & 15) as usize]", new = "WEIGHT[(pattern & 15) as usize] * levels[ch]", fail = "OPNA PCM or operation count" },
  { id = "multiply_env_weight", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "+= row[(pattern & 15) as usize]", new = "+= WEIGHT[(pattern & 15) as usize] * level as i32", fail = "OPNA PCM or operation count" },

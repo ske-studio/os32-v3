@@ -154,6 +154,33 @@ impl Channel {
             let rows: [_; 4] = core::array::from_fn(|i| self.operators[i].wave_row(steps[i]));
             let (samples, tail) = remaining.split_at_mut(run);
             remaining = tail;
+            if ALGORITHM == 4 {
+                // (A→B) and (C→D) share nothing but the output. Each pair
+                // keeps its own phases and rows across the whole run.
+                use crate::state::Operator;
+                let [mut a, mut b, mut c, mut d] = out;
+                let (mut pc, mut pd) = (phase[2], phase[3]);
+                for sample in samples.iter_mut() {
+                    c = Operator::wave_at(pc, rows[2], 0);
+                    pc = pc.wrapping_add(delta[2]);
+                    d = Operator::wave_at(pd, rows[3], c >> 1);
+                    pd = pd.wrapping_add(delta[3]);
+                    *sample += d;
+                }
+                let (mut pa, mut pb) = (phase[0], phase[1]);
+                for sample in samples {
+                    b = Operator::wave_at(pb, rows[1], a >> 1);
+                    pb = pb.wrapping_add(delta[1]);
+                    let input = Operator::feedback_phase(a, previous_a, self.feedback);
+                    previous_a = a;
+                    a = Operator::wave_at(pa, rows[0], input);
+                    pa = pa.wrapping_add(delta[0]);
+                    *sample += b;
+                }
+                out = [a, b, c, d];
+                phase = [pa, pb, pc, pd];
+                continue;
+            }
             for sample in samples {
                 let tone = |i: usize, input: i32| {
                     let v = crate::state::Operator::wave_at(phase[i], rows[i], input);
