@@ -3978,3 +3978,19 @@ expect = "仮想 OPNA の列挙、パック能力、BUSY 後の再取得、0x108
 limits = "装置の供給・音源と PCM は代役。発音はゲストで確認"
 gates = ["push", "main"]
 mutations = [{ id = "drop_write_edge", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna_chip.c", old = "pending |= soft_opna_write", new = "(void)soft_opna_write", fail = "virtual OPNA chip contract" }]
+
+[[check]]
+id = "v86_kcg_ports"
+spec = { path = "docs/design/drivers/video/kcg/README.md", section = "V86 ゲストの文字パターン読み出し" }
+subsystem = "gfx"
+level = "L2"
+sources = ["sys/platform/pc98/legacy/v86_io.c", "tests/support/fm_control.py", "tests/support/fixtures/fm_control/kcg_ports.c", "tests/support/fixtures/fm_control/check.h", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "KCG の 4 ポートを通常許可・観測対象に含め、隣接する他の奇数ポートを除外する"
+limits = "許可範囲と観測判定を検査。フォント ROM の値と画面は NP21/W で確認する"
+gates = ["push", "main"]
+mutations = [
+ { id = "omit_kcg_data", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_io.c", old = "{ 0x00A9, 0x00A9, 1 },      /* KCG パターン */\n\n    /* EGC */", new = "/* EGC */", fail = "KCG guest port selection" },
+ { id = "omit_observed_kcg", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_io.c", old = "{ 0x00A9, 0x00A9, 1 },      /* KCG パターン */\n    { 0x04A0", new = "{ 0x04A0", fail = "KCG observed port selection" }]

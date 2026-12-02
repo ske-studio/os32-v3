@@ -119,6 +119,8 @@ static const struct io_range v86_io_allow[] = {
 
     /* グラフィック GDC / パレット / ページフリップ */
     { 0x00A0, 0x00AE, 2 },
+    { 0x00A1, 0x00A5, 2 },      /* KCG 文字コード / 行 */
+    { 0x00A9, 0x00A9, 1 },      /* KCG パターン */
 
     /* EGC */
     { 0x04A0, 0x04AF, 1 },
@@ -276,6 +278,8 @@ static const struct io_range v86_io_observe_list[] = {
     { 0x0070, 0x007A, 2 },      /* CRTC */
     { 0x007C, 0x007E, 2 },      /* GRCG */
     { 0x00A0, 0x00AE, 2 },      /* グラフィック GDC / パレット / ページ */
+    { 0x00A1, 0x00A5, 2 },      /* KCG 文字コード / 行 */
+    { 0x00A9, 0x00A9, 1 },      /* KCG パターン */
     { 0x04A0, 0x04AF, 1 },      /* EGC */
 };
 
