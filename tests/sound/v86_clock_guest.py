@@ -10,5 +10,5 @@ USER_ARCHIVE = Path("build/out/opna/pic/target/i386-os32-snd/release/libos32_opn
 KERNEL_ARCHIVE = Path("build/out/opna/kernel/target/i386-os32-opna-kernel/release/libos32_opna.a")
 
 if __name__ == "__main__":
-    main(lambda config: run("make", str(USER_ARCHIVE.resolve()), str(KERNEL_ARCHIVE.resolve())),
+    main(lambda config: run("make", "-f", "Makefile", "-f", "tests/sound/opna_reference.mk", str(USER_ARCHIVE.resolve()), str(KERNEL_ARCHIVE.resolve())),
          lambda config: verify(config, (USER_ARCHIVE, KERNEL_ARCHIVE)))

@@ -18,7 +18,7 @@
 ## 1. 詳細設計 (確定) の要約
 全文は [AV_HAL_DESIGN](../../decisions/sound/AV_HAL_DESIGN.md)。
 - カーネル: 装置の一覧と能力の表・PCM 1 本・位置・DSP の口・FM/PSG チップの口 (追記 2)・前景・入力 (raw 128・独占・パッド 4 台・1ms)。ミキサ無し。
-- HAL ライブラリ libos32snd (userland/lib/snd、旧 libos32snd を置き換え): ミキサ (カーネルの流れの唯一の書き手)・voice・ソフトの FM 合成器・MIDI・本物/ソフトの選び方 (SOFT・FALLDOWN・FAIL)。
+- libos32snd はミキサ・voice・MIDI と実チップの選択を扱う。PC-98 の MUCOM は仮想 OPNA を chip HAL から開き、装置が PCM を提出する。
 - 段: HAL v2 A0・[KAPI v89 の容量拡張](../../decisions/KAPI_CAPACITY_V89_DESIGN.md) → AV0 (宣言と MML の廃止) → 入力の段 → 1kHz tick 段 B → 音の段 (S・C) → 合成器の照らし直し → L・V → USB 段 1 の後に P。約 8,600 行。
 
 ## 2. 音の段の状態
@@ -27,4 +27,6 @@
 | IS・K1・E1・C2/C3 | PCM 補充、v1 shim、音源の列挙・回収は main (`248ba9a42`・`e821bda12`)。IRQ12 の S2/S3 は `be91d5ed0`・`c6a9d17ec`。IS の実機通常再生は合格。初段 S4 の NP21/W は req84 で合格。Ra266 の製品 IRQ12 S4／IF=0 は未測定。実 86+WSS／実 118 の物理ボードは無いので、NP21/W で 86 と 118 を両方オンにして動いた物を正とする (ユーザー 2026-12-02「物理デバイスがないのでNP21Wで86と118をオンにして動作したものを正とする」)。受入は pc98emu で両方オンの構成の PCM・FM・V86 の FM を確かめて閉じる。記録: `~/os32-tmp/run/int1127v-boot-pc98/req84-report.txt`。 |
 | 合成時計 | MUCOM・V86 の SOFT 経路は main (`c36d99df7`・`fdf30fc5d`・`b1fd2381f`、KAPI v95)。旧 V/L/Q の各段との対応は未確認。 |
 | U53 段 1〜3 | ソフト OPNA の装置化、リズム、HAL の chip 登録と MUCOM の接続は main (`9664bb464`・`ea283704e`・`7596cf4ba`、KAPI v97)。合成・出力 22.05 kHz と lead 7 の試聴記録は [決定一覧](../restructure/DECISIONS.md) U53。転送一括化 `92aa68a98` の受入は未確認。 |
-| U53 段 4・5 | 段 4 はユーザーランドに残る合成の整理、段 5 は PowerMac の装置経路。どちらも着手枝は未確認。 |
+| U53 段 4・5 | 段 4 (PC-98 の MUCOM は chip HAL の仮想装置だけ、ユーザーランドの合成を撤去、曲の終わりは装置の DRAIN) は wt/soft-opna-4 で実装・レビュー済み。段 5 (PowerMac の PCM の出口) は別票 (DEFERRED)。 |
+
+ソフト OPNA の段 4 で PC-98 の MUCOM は chip HAL の仮想装置を使う。合成と PCM 提出は装置が担う。段 5 は PowerMac の PCM 出力の別票とし、現段階ではコンパイラを提供する。

@@ -39,9 +39,9 @@ static uint32_t le32(const uint8_t *p)
 struct player {
     KernelAPI *api;
     void *state;
-    u32 chip, tick, remainder, hz, tempo, divider, mode, period, capabilities;
+    u32 chip, tick, remainder, tempo, divider, mode, period, capabilities;
     uint64_t deadline, origin;
-    int soft, device, b_edge;
+    int device;
 };
 
 static int clock_us(KernelAPI *api, uint64_t *us)
@@ -134,13 +134,8 @@ static int sync_write(void *context, uint8_t bank, uint8_t reg, uint8_t value)
         puts("mucom: rhythm unavailable");
         return -1;
     }
-    if (p->device) {
-        SND2_RegW w = {bank, reg, value, 0};
-        return p->api->snd2_chip_write(p->chip, &w, 1) == 1 ? 0 : -1;
-    }
-    int edge = sndl_sync_write(p->chip, 256 * bank + reg, value);
-    if (edge >= 0) p->b_edge |= edge & 2;
-    return edge;
+    SND2_RegW w = {bank, reg, value, 0};
+    return p->api->snd2_chip_write(p->chip, &w, 1) == 1 ? 0 : -1;
 }
 
 static int abort_device(struct player *p)
@@ -167,45 +162,9 @@ failed:
     return -1;
 }
 
-static int perform_soft(struct player *p)
-{
-    unsigned char pcm[256 * 4];
-    unsigned filled = 0;
-    int rc = -1;
-    if (mucom_play_step(p->state, MUCOM_START, sync_write, p)) goto abort;
-    for (;;) {
-        if (p->api->kbd_trygetchar() == 27) { rc = 0; goto abort; }
-        if (p->b_edge) {
-            p->b_edge = 0;
-            if (mucom_play_step(p->state, MUCOM_BEAT, sync_write, p)) goto abort;
-            if (p->b_edge) continue;
-        }
-        int finished = mucom_finished(p->state);
-        if (finished && mucom_play_step(p->state, MUCOM_STOP, sync_write, p)) goto abort;
-        if (filled == 256 || finished) {
-            for (unsigned sent = 0; sent < filled;) {
-                if (p->api->kbd_trygetchar() == 27) { rc = 0; goto abort; }
-                int n = sndl_clock_submit(p->chip, pcm + sent * 4, filled - sent);
-                if (n < 0 || (unsigned)n > filled - sent) goto abort;
-                if (!n) p->api->sys_yield();
-                sent += n;
-            }
-            filled = 0;
-        }
-        if (finished) return sndl_frame_close(p->chip, SND2_CLOSE_DRAIN);
-        u32 samples, frames;
-        int edge = sndl_clock_render(p->chip, pcm + filled * 4, 256 - filled, &samples, &frames);
-        if (edge < 0 || !samples || frames > 256 - filled) goto abort;
-        filled += frames;
-        p->b_edge |= edge & 2;
-    }
-abort:
-    return sndl_frame_close(p->chip, SND2_CLOSE_ABORT) ? -1 : rc;
-}
-
 static int upload_chunk(struct player *p, const SND2_RegW *rows, unsigned n)
 {
-    if (p->soft) {
+    if (p->device) {
         for (unsigned i = 0; i < n; ++i) {
             int edge = sync_write(p, rows[i].bank, rows[i].reg, rows[i].val);
             if (edge < 0) return edge;
@@ -236,16 +195,6 @@ static int upload_pcm(struct player *p, const uint8_t *data, unsigned size)
     int rc = upload_chunk(p, setup, sizeof(setup)/sizeof(setup[0]));
     while (!rc && size) {
         if (p->device && p->api->kbd_trygetchar() == 27) return 1;
-        if (p->soft && !p->device) {
-            unsigned count = size < 4096 ? size : 4096;
-            if (p->api->kbd_trygetchar() == 27) { rc = 1; break; }
-            int edge = sndl_adpcm_write(p->chip, data, count);
-            if (edge < 0) return edge;
-            p->b_edge |= edge & 2;
-            data += count;
-            size -= count;
-            continue;
-        }
         unsigned limit = p->device ? 256 : 64;
         unsigned count = size < limit ? size : limit;
         for (unsigned i = 0; i < count; ++i)
@@ -265,51 +214,9 @@ static int upload_pcm(struct player *p, const uint8_t *data, unsigned size)
         }
         size -= count;
     }
-    if (rc && p->soft) return rc;
+    if (rc && p->device) return rc;
     int stop = upload_chunk(p, setup, 1);
     return stop ? -1 : rc;
-}
-
-static int read_sample(void *file, uint32_t pos, void *dst, uint32_t size)
-{
-    int fd = *(int *)file;
-    if (lseek(fd, pos, SEEK_SET) < 0) return -1;
-    unsigned used = 0;
-    while (used < size) {
-        int n = read(fd, (char *)dst + used, size - used);
-        if (n <= 0) return -1;
-        used += n;
-    }
-    return used;
-}
-
-#define RHYTHM_DIR "/sys/share/mucom88/rhythm/2608_"
-static int open_rhythm(struct player *p, SNDL_ChipReq *req, SNDL_ChipGot *got)
-{
-    static const char *const paths[] = {
-        RHYTHM_DIR "BD.WAV", RHYTHM_DIR "SD.WAV", RHYTHM_DIR "TOP.WAV",
-        RHYTHM_DIR "HH.WAV", RHYTHM_DIR "TOM.WAV", RHYTHM_DIR "RIM.WAV"
-    };
-    int fd[6], bad = -1, rc = -1;
-    SNDL_Sample files[6];
-    unsigned opened = 0;
-    while (opened < 6) {
-        unsigned i = opened;
-        fd[i] = open(paths[i], O_RDONLY);
-        if (fd[i] < 0) {
-            printf("mucom: missing rhythm sample: %s\n", paths[i]);
-            goto done;
-        }
-        ++opened;
-        long length = lseek(fd[i], 0, SEEK_END);
-        if (length < 0) { bad = i; goto done; }
-        files[i] = (SNDL_Sample){&fd[i], length, read_sample};
-    }
-    rc = sndl_chip_open_rhythm(req, &p->chip, got, files, &bad);
-done:
-    while (opened) close(fd[--opened]);
-    if (rc && bad >= 0 && bad < 6) printf("mucom: invalid rhythm WAV: %s\n", paths[bad]);
-    return rc;
 }
 
 struct sound_devices {
@@ -320,14 +227,12 @@ struct sound_devices {
 static int sound_available(KernelAPI *api, struct sound_devices *devices)
 {
     if (sndl_init(api)) return 0;
-    int soft_pcm = 0;
     for (int i = 0, n = api->snd2_dev_count(); i < n; ++i) {
         SND2_DevInfo info;
         if (api->snd2_dev_info(i, &info)) continue;
         devices->hw |= (info.flags & SND2_DEV_FM_MASK) == SND2_DEV_FM_HW;
-        soft_pcm |= info.kind == SND2_KIND_PCM_OUT && (info.flags & SND2_DEV_SOFT_CPU) &&
-                    (info.flags & SND2_DEV_FM_MASK) != SND2_DEV_FM_NONE;
         SND2_ChipCaps caps;
+        if ((info.flags & SND2_DEV_FM_MASK) == SND2_DEV_FM_NONE) continue;
         if (info.kind == SND2_KIND_FM && (info.flags & SND2_DEV_SOFT_CPU)) {
             if (!api->snd2_chip_caps(info.dev, &caps, sizeof caps) && caps.chip == SND2_CHIP_OPNA)
                 devices->soft_dev = info.dev;
@@ -341,7 +246,7 @@ static int sound_available(KernelAPI *api, struct sound_devices *devices)
             devices->hw_rhythm |= !!(caps.flags & SND2_CHF_RHYTHM);
         }
     }
-    return devices->hw || soft_pcm;
+    return devices->hw || devices->auto_fm || devices->soft_dev;
 }
 
 static int play_mub(uint8_t *m, uint32_t len, KernelAPI *api, const struct sound_devices *devices)
@@ -386,7 +291,7 @@ static int play_mub(uint8_t *m, uint32_t len, KernelAPI *api, const struct sound
     if (direct < 0) goto done;
     rhythm |= direct;
     SNDL_ChipReq req = {.size=sizeof(req), .chip=SND2_CHIP_OPNA, .fm_ch=6,
-                        .ssg_ch=3, .banks=2, .pol={SNDL_POL_SOFT,SNDL_POL_FAIL,SNDL_POL_END}};
+                        .ssg_ch=3, .banks=2, .pol={SNDL_POL_FAIL,SNDL_POL_END}};
     struct mucom_pcm_voice voices[32];
     if (adpcm && (!pcm_size || mucom_pcm_table(m+pcm, pcm_size, voices) ||
                   mucom_set_pcm(p.state, voices))) {
@@ -397,8 +302,6 @@ static int play_mub(uint8_t *m, uint32_t len, KernelAPI *api, const struct sound
     SNDL_ChipGot got = {0};
     int hw = devices->hw;
     int prefer_soft = sample == '1' && composer && !hw;
-    if (prefer_soft) req.flags |= SNDL_REQ_PREFER_SOFT;
-    if (hw) req.pol[0] = SNDL_POL_FAIL;
     int use_device = !hw && devices->soft_dev;
     int opened_hw = 0;
     if (use_device && devices->auto_fm && !prefer_soft) {
@@ -417,8 +320,6 @@ static int play_mub(uint8_t *m, uint32_t len, KernelAPI *api, const struct sound
         }
         got = (SNDL_ChipGot){sizeof got, SNDL_SOFT, caps.chip, caps.fm_ch,
                              caps.ssg_ch, caps.flags, 0, 0};
-    } else if (prefer_soft && rhythm) {
-        if (open_rhythm(&p, &req, &got)) goto done;
     } else if (!opened_hw && sndl_chip_open(&req, &p.chip, &got)) {
         if (hw) {
             puts(adpcm && !devices->hw_adpcm ? "mucom: hardware lacks ADPCM RAM" :
@@ -426,24 +327,21 @@ static int play_mub(uint8_t *m, uint32_t len, KernelAPI *api, const struct sound
                           "mucom: required OPNA hardware unavailable");
             goto done;
         }
-        if (!rhythm) { puts("mucom: sound component unavailable"); goto done; }
-        if (open_rhythm(&p, &req, &got)) goto done;
+        puts("mucom: sound component unavailable");
+        goto done;
     }
     p.capabilities = got.flags;
-    p.soft = got.backend == SNDL_SOFT;
-    int valid = (p.soft ? !hw : got.backend == SNDL_HW && !prefer_soft) &&
+    int valid = (p.device ? !hw : got.backend == SNDL_HW && !prefer_soft) &&
                 !got.lost_flags && !got.lost_fm_ch && (got.flags & req.need) == req.need &&
                 got.chip == req.chip && got.fm_ch >= req.fm_ch && got.ssg_ch >= req.ssg_ch;
     if (!valid) puts("mucom: sound backend lacks required capabilities");
-    if (valid && p.soft && !p.device && sndl_clock_begin(p.chip, &p.hz)) valid = 0;
     int upload = valid && adpcm ? upload_pcm(&p, m+pcm+1024, pcm_size-1024) : 0;
     if (!valid || upload) {
-        int closed = p.device ? abort_device(&p) : p.soft ? sndl_frame_close(p.chip, SND2_CLOSE_ABORT)
-                            : sndl_chip_close(p.chip);
+        int closed = p.device ? abort_device(&p) : sndl_chip_close(p.chip);
         if (upload == 1 && !closed) rc = 0;
         goto done;
     }
-    rc = (p.device ? perform_device(&p) : p.soft ? perform_soft(&p) : perform_hw(&p)) != 0;
+    rc = (p.device ? perform_device(&p) : perform_hw(&p)) != 0;
 done:
     free(p.state);
     return rc;

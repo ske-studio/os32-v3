@@ -32,7 +32,8 @@ static i32 yield(void)
 }
 static int device_count(void) { return 1; }
 static int device_info(u32 id, SND2_DevInfo *info) {
-    *info = (SND2_DevInfo){.kind=SND2_KIND_PCM_OUT, .flags=hw ? SND2_DEV_FM_HW : SND2_DEV_FM_SOFT | SND2_DEV_SOFT_CPU};
+    *info = (SND2_DevInfo){.dev=7, .kind=SND2_KIND_FM,
+        .flags=hw ? SND2_DEV_FM_HW : SND2_DEV_FM_SOFT | SND2_DEV_SOFT_CPU};
     if (getenv("FM_NONE")) info->flags = SND2_DEV_FM_NONE | SND2_DEV_SOFT_CPU;
     return 0;
 }
@@ -94,54 +95,63 @@ int32_t __wrap_mucom_stop(void *state, struct mucom_event *rows, uint32_t cap)
     puts("stop");
     return 0;
 }
-#include "userland/lib/snd/fmvoice.h"
-static FmVoice *session;
-static void *alloc_wave(uint32_t n) { return malloc(n); }
-u32 sndl_frame_owner;
-u32 sndl_pcm_rate(void) { return rate; }
-FmVoice *sndl_frame_voice(u32 h) { return h == 1 ? session : NULL; }
-int sndl_frame_claim(u32 h) { sndl_frame_owner = h; return 0; }
-int __real_sndl_clock_begin(u32, u32 *);
-int __real_sndl_sync_write(u32, u32, u32);
-int __real_sndl_clock_render(u32, unsigned char *, u32, u32 *, u32 *);
-static int init_done;
-void synth_panic(void) { abort(); }
-void rust_eh_personality(void) { abort(); }
-int __wrap_sndl_clock_begin(u32 chip, u32 *hz)
+static int device_caps(u32 dev, SND2_ChipCaps *caps, u32 size)
 {
-    if (fmv_new(&session, (FmvMemory){alloc_wave, free}, 0, 0, 0)) abort();
-    return __real_sndl_clock_begin(chip, hz);
+    if (dev != 7 || size != sizeof *caps) abort();
+    *caps = (SND2_ChipCaps){.chip=SND2_CHIP_OPNA, .fm_ch=6, .ssg_ch=3, .banks=2,
+        .flags=SND2_CHF_RHYTHM | SND2_CHF_TIMER};
+    if (!hw) { caps->adpcm_bytes = 0x40000; caps->flags |= SND2_CHF_ADPCM; }
+    if (getenv("NO_TIMER")) caps->flags &= ~SND2_CHF_TIMER;
+    return 0;
 }
-int __wrap_sndl_sync_write(u32 chip, u32 reg, u32 value)
+static int opened, reset;
+static int device_open(u32 dev, u32 *handle)
 {
-    if (reg == 0x27) init_done = 1;
-    if (init_done) {
-        printf("row %llu %u %u %u\n", (unsigned long long)first, (unsigned)(reg >> 8), (unsigned)(reg & 255), (unsigned)value);
-        ++row_count;
+    if (hw || dev != 7 || opened) abort();
+    *handle = 13;
+    opened = 1;
+    return 0;
+}
+static int device_write(u32 handle, const SND2_RegW *rows, u32 n)
+{
+    static int started;
+    if (!opened || handle != 13 || !n || n > 256) abort();
+    if (n > 5) n = 5;
+    for (u32 i = 0; i < n; ++i) {
+        if (!rows[i].bank && rows[i].reg == 0x27) started = 1;
+        if (started) {
+            printf("row %llu %u %u %u\n", (unsigned long long)first,
+                   rows[i].bank, rows[i].reg, rows[i].val);
+            ++row_count;
+        }
     }
-    return __real_sndl_sync_write(chip, reg, value);
+    return n;
 }
-int __wrap_sndl_clock_render(u32 chip, unsigned char *pcm, u32 room, u32 *samples, u32 *frames)
+static int device_read(u32 handle, u32 bank, u32 what, u32 reg)
 {
-    if (getenv("RENDER_IO")) return OS32_ERR_IO;
-    int edge = __real_sndl_clock_render(chip, pcm, room, samples, frames);
-    first += *samples;
-    if (getenv("EOS_ONLY") && edge == 2) return 4;
-    return edge;
+    if (!opened || handle != 13 || bank != 1 || what != 1) abort();
+    return 0;
 }
-int __wrap_sndl_clock_submit(u32 chip, const unsigned char *pcm, u32 frames)
+static int device_run(u32 handle)
 {
-    printf("submit %lu\n", frames);
-    if (stop_sample) printf("submitted at %llu\n", (unsigned long long)first);
-    if (getenv("COMMIT_IO")) return OS32_ERR_IO;
+    if (!opened || handle != 13) abort();
+    ++first;
+    if (getenv("RUN_IO")) return OS32_ERR_IO;
     if (getenv("FULL")) return 0;
-    return frames;
+    return getenv("EOS_ONLY") ? 4 : 2;
 }
-int sndl_frame_close(u32 chip, u32 how)
+static int device_reset(u32 handle)
 {
-    if (how == SND2_CLOSE_ABORT) puts("abort");
-    else if (getenv("DRAIN_IO")) { puts("drain io"); return OS32_ERR_IO; }
-    else puts("drain");
+    if (!opened || handle != 13) abort();
+    reset = 1;
+    return 0;
+}
+static int device_close(u32 handle)
+{
+    if (!opened || handle != 13) abort();
+    opened = 0;
+    if (!reset && getenv("DRAIN_IO")) { puts("drain io"); return OS32_ERR_IO; }
+    puts(reset ? "abort" : "drain");
     return 0;
 }
 int sndl_chip_close(u32 chip) { puts("hw close"); return 0; }
@@ -156,7 +166,9 @@ int sndl_chip_write(u32 chip, const SND2_RegW *w, u32 n, u32 at)
 
 int main(int argc, char **argv)
 {
-    KernelAPI api = {.snd2_dev_count=device_count, .snd2_dev_info=device_info,.kbd_trygetchar=key, .sys_getcwd=cwd, .sys_chdir=chdir, .sys_yield=yield, .sys_time_now=clock_now};
+    KernelAPI api = {.snd2_dev_count=device_count, .snd2_dev_info=device_info,.snd2_chip_open=device_open, .snd2_chip_caps=device_caps, .snd2_chip_write=device_write,
+        .snd2_chip_read=device_read, .snd2_chip_run=device_run, .snd2_chip_reset=device_reset,
+        .snd2_chip_close=device_close, .kbd_trygetchar=key, .sys_getcwd=cwd, .sys_chdir=chdir, .sys_yield=yield, .sys_time_now=clock_now};
     if (getenv("FINE_CLOCK")) clock_step = 1;
     escape_after = atoi(argv[2]);
     if (getenv("SAMPLE_LIMIT")) stop_sample = atoi(getenv("SAMPLE_LIMIT"));
@@ -170,42 +182,5 @@ int main(int argc, char **argv)
 }
 
 int sndl_chip_read(u32 chip, u32 bank, u32 what, u32 reg) { return 0; }
-/* Use the shipped RIFF reader; the chip sink records the wave at each OPNA bit. */
-#include "userland/lib/snd/fmvoice.h"
-int __wrap_opna_rhythm(void *s, unsigned channel, const unsigned char *pcm, unsigned frames, unsigned hz)
-{
-    printf("sample %u %u\n", channel, frames);
-    return 0;
-}
-int sndl_chip_open_rhythm(const SNDL_ChipReq *rq, u32 *chip, SNDL_ChipGot *got,
-                          const SNDL_Sample samples[6], int *bad)
-{
-    FmvSample files[6];
-    for (unsigned i = 0; i < 6; ++i)
-        files[i] = (FmvSample){samples[i].file, samples[i].length, samples[i].read_at};
-    FmVoice *voice;
-    int rc = fmv_new_checked(&voice, (FmvMemory){alloc_wave, free}, 0, 0, files, bad);
-    if (rc) return rc;
-    fmv_delete(voice);
-    *chip = 1;
-    if (getenv("EXPECT_PREFER") && !(rq->flags & SNDL_REQ_PREFER_SOFT)) abort();
-    result(rq, got);
-    return 0;
-}
 
-int __real_open(const char *, int, ...);
-int __wrap_open(const char *path, int flags, ...)
-{
-    const char *dir = getenv("RHYTHM_FIXTURE");
-    if (dir && !strncmp(path, "/sys/share/mucom88/rhythm/", 26)) {
-        char file[1024];
-        snprintf(file, sizeof file, "%s/%s", dir, path+26);
-        return __real_open(file, flags);
-    }
-    return __real_open(path, flags);
-}
-
-int __wrap_sndl_adpcm_write(u32 handle, const unsigned char *data, u32 count)
-{
-    return hw || handle != 1 || !data || !count ? -1 : 0;
-}
+void rust_eh_personality(void) { abort(); }
