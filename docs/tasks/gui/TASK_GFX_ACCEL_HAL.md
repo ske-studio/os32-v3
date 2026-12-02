@@ -35,4 +35,6 @@ PEGC は資料どおり 16 ビットのバスで、dword と rep movsd が同じ
 | U2・U3+U4 | 実装済み (Opus レビュー・直し済み)。共有ライブラリの番号表に 122・123 |
 | G3・G3b | **実機受入完了 (2026-11-09、main 13a4ffd、Ra266 の GeForce)** — GeForce の既定は DIRECT。初回 (6b7e301) は gfx_draw_font に DIRECT の振り分けが無く文字が出ず低いメモリを壊した → 直し (振り分けと直書きの守り) の後、文字・窓の移動・スクロール・CUI と GUI の行き来・全画面・leftover 0 を確認。証拠はノートの `~/os32-tmp/evidence/2026-11-09/gfdirect2/` |
 | H2a | 不要で閉じた (2026-11-10、H2 が読みに既存の `ring3_user_range_ok` を使って着地、`sys/hal/gfx/gfx_hw_submit.c`) |
-| S1・G4m・G5m | 未着手 (確定設計 §7 の依存の順)。S1 は `sys/platform/pc98/video/gfx_vram.c` が PPC の初回成功集合に入ったので PPC でも組めるまま直す、damage.rs は `userland/gshell/src/damage.rs` |
+| S1 | planar 転送の診断 A1/A2 は main `7aef96e69`・`9678b9a95`。送信の修正 `ff3e05d91` は main 外。B1/B1b/B2/C の完了は未確認。変更時は gfx_vram.c の PPC ビルドを維持する。damage.rs は `userland/gshell/src/damage.rs`。 |
+| G4m | 不透明 MONO の製品経路は main `4a4a1fde3`。実機受入は未確認。 |
+| G5m | CPU と M2MF の計測基盤は main `b7329984b`・`95e899454`。Ra266 の PUT/GET 別の測定と製品経路の切替は未確認。 |
