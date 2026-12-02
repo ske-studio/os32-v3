@@ -26,9 +26,13 @@
 | 1p・1a・1b・2a〜2c・3a[n]・3c[n]・3d・4c-pre・4c・4d[n]・5a〜5d | main |
 | 3b・M1・M2 | 追補 2 の S1p・S1h・S0b・S3 に置き換えて main |
 | M0[n] | main |
-| keymap2 | 追補 2 [INPUT_KEYMAP_DESIGN](../../decisions/INPUT_KEYMAP_DESIGN.md) §7。H0〜S3d・S1h・S1ht・S2h は main。本線の W[1]〜W[4]・S3x は main。os32powerpc の H-usbp・S2u は実装中、S2a・S1m・S2m・S3m・S3b が続く (4a・4b の後継) |
+| keymap2 | [INPUT_KEYMAP_DESIGN](../../decisions/INPUT_KEYMAP_DESIGN.md) §7。H0〜S3d・S1h・S1ht・S2h、W[1]〜W[4]・S3x は main。PowerPC の H-usbp〜S3b と 5e 相当は下記。 |
 | M5・M6・M7[1]〜[3]・S4・S4i | main。S4・S4i は [INPUT_S4_DESIGN](../../decisions/INPUT_S4_DESIGN.md) |
-| U2-x0 | A0z の後に着手 |
+| U2-x0/p0・U2 第1/2段 | 初回の編集文脈は main `31f738b43`、組込の開始・終了は `6b66581cd`、Action と通常入力の順序は `cb856015a`・`ccfce09a1`。PC-98 実機での S4 取消は未確認。 |
 | 7b・A0y・7c | main。7c は公開の `in2_acquire` を閉じた形。 |
-| 7d | 統合枝 `wt/int-1122g` で受入中。 |
-| G[n]・A0z・6a・6b・7a・U1〜U3g・5e | 未着手 (G は A0z の後、5e は 4b の後継の後) |
+| 7d | A〜D は main `61b062037`。独占の公開は PC-98 が `55baac15a`、PowerPC が `fa8808a9f`。 |
+| 6a・6b | 6a 相当の InputOps/PointerOps 登録は main。6a 名義の SHA は未確認。6b の USB repeat と rshell・OSRI の待ちは main `277996cd2`・`c813ecffb`。G4 実測は未確認。 |
+| 7a | 前景所有に相当する F1 は main `f0021ee31`。 |
+| A0z・G | A0z の KAPI v92 は main `749bd60c8`。G の初段で評価済みの Key を WM に配送 (`b4fb124d8`)。旧 U1〜U3g は INPUT_KEYMAP_DESIGN §7 で組み替えた G の受入条件で追う。G/R の最終受入は未確認。 |
+| PowerPC H-usbp〜S3b・5e 相当 | USB usage から共通の鍵盤入力・ポインタへの経路は main (`d84eb462a`・`d5d94a630`・`fa8808a9f`)。LAN 入力の優先を維持。旧段ごとの完了記録と G4 実機受入は未確認。 |
+| E・L | E-x1〜3 のコマンド中断は main `3c5e5b066`・`23902a16f`。E-p と L (serial・LAN・注入の意味配送) の着地は未確認。 |

@@ -1,6 +1,6 @@
 # TASK_ARCH_CTX — 実行文脈ごとの約束 (ARCH_COMPAT W4、AC-CTX) を全 arch にそろえる
 
-> 状態: **設計中 (2026-11-14)** — 設計は確定して実装を待つ。詳細設計は [ARCH_CTX_DESIGN](../../decisions/ARCH_CTX_DESIGN.md)。
+> 状態: **実装中 (2026-12-02)** — W4b・c・e・f・g は main の履歴で確認。残る段の着地は未確認。詳細設計は [ARCH_CTX_DESIGN](../../decisions/ARCH_CTX_DESIGN.md)。
 > 関係: 互換契約 ARCH_COMPAT_CONTRACT の W4。PowerPC の P3 (LAN の SH) はこの票の受入まで止める。
 
 ## 0. ユーザー決定 (2026-11-14)
@@ -18,5 +18,7 @@
 ## 2. 段の状態
 | 段 | 状態 |
 |---|---|
-| W4a1・W4a2 (文書)、W4b (試験の土台) | 着手 |
-| W4c〜W4h | 未着手 (W4c・W4f・W4g は同じ統合の枝) |
+| W4a1・W4a2 (文書) | 着手。着地は未確認。 |
+| W4b・W4c・W4f・W4g | 試験の土台は `16f6cb585`、PowerPC の syscall と IRQ の変更は `67f6367f0`。 |
+| W4e | ゲストでの検査は PowerPC `2a7a0684c`、x86 `c8b3982b4`。 |
+| W4d・W4h | 着地は未確認。 |

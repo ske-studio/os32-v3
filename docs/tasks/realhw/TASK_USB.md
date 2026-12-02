@@ -21,7 +21,7 @@
 |---|---|
 | 段 1: 1A (型と契約)・1B (OHCI)・1C (中核)・1D の HID の class・1P (PowerMac の殻と QEMU の受入) | os32powerpc、1A から着手 (2026-11-13)。共通の場所に入れる前に本線へ知らせる。memmap.h・sys/kern/irq/tick.h は触らない |
 | 段 1: 1D の drivers/input/ の PC-98 の側・1E (常駐の部品・platform/pc98 の殻・pci_mmio・memmap.h・tick の枠・kdebug の `usbstat` (USB-STAT-1)・Ra266 の実機) | 本線、PowerPC の 1A〜1D の後 |
-| 段 2・3 | 未着手 (確定設計 §10・§11)、担当は段 1 の結果を見て決める |
+| 段 2・3 | EHCI と大容量は HAL 中心期の後まで保留。再開時は EHCI 対応を両機種で揃える ([決定一覧](../restructure/DECISIONS.md) U36)。 |
 
 ## 3. 実機の列挙 (Ra266、2026-11-09〜10、事実だけ)
 - カードは 3 機能: fn0・fn1 = 1033:0035 (OHCI)、fn2 = 1033:00e0 (EHCI)。BAR0 だけを使い、OHCI は 4KB・EHCI は 256B (どちらも mem32・非 prefetch)、BAR1〜5 は 0 (11-09 に HW-BASIC で全部 1 を書いて測った)。
