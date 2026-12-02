@@ -47,4 +47,4 @@ sys/kern/ver_collect.c と sys/kern/ver_format.c は C_COMMON_EXEC で両機種�
 
 ### PM の取り込み
 
-対応表・`.mk`・`config.mk` の差分と比較の結果を PM が読む (道具の出力そのものはレビューに出さない — 道具は L0 で astra のレビュー済み)。取り込みの検査は GitHub の CI。落ちた試験・検査は、同じ実装者か PM の Opus サブエージェントに直させ、対象を手元で確かめる。PM は候補の最新 attempt の計画・集計・媒体の起動を os32-land の手順で確認する。
+対応表・`.mk`・`config.mk` の差分と比較の結果を PM が読む (道具の出力そのものはレビューに出さない — 道具は L0 で astra のレビュー済み)。取り込みの検査は GitHub の CI。落ちた試験・検査の原因調べと直しは、書き込み可能な sol に依頼し、対象を手元で確かめる。PM は候補の最新 attempt の計画・集計・媒体の起動を os32-land の手順で確認する。

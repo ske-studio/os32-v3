@@ -17,7 +17,7 @@ OS32 は単一利用者・単一タスク・協調切替で攻撃者を想定し
 - 規則は `CLAUDE.md:53`〜`:75` の [C1]〜[D4]、割当て・完了条件は `docs/tasks/agents/ROLES.md`・`:17`〜`:24`、分割は `docs/POLICY_DEV.md`〜`:131`。状態行は同 `:347`〜`:362`。
 - GNU11・既存 kstring・既存 KAPI の番号/ABI・P2V/V2P・DMA の境界と寿命・HAL の制約を保つ。SDK の公開互換と生成物の扱いも従来どおり。分割のために契約の enum を増やさない（`docs/POLICY_DEV.md`）。
 - 表の `path:入口 (N)` は根拠の入口行と**ファイル全体の現行 N 行**。`0` は新規候補。削減は追加ヘルパを引いた純減の**推測**。試験の追従分と移動は削減に数えない。数値は着手時に再確認する。
-- 実装者欄の「terra 可」は、表の試験追従を含め 1,000 行超に触らない場合だけ。実際の編集対象に 1 本でも超過があれば **sol か astra** に替える。失敗時は terra → sol → astra、sol の実装の誤り 3 回で astra。同じ作業木・依頼パックを引き継ぐ（ROLES `:12`）。
+- 実装者欄の「terra 可」は、表の試験追従を含め 1,000 行超に触らない場合だけ。実際の編集対象に 1 本でも超過があれば担当を替える。新しい段の実装は astra、デバッグ・修正は sol に依頼する (ROLES §0)。
 - 直接試験欄の名前は `旧ホスト試験` 起点。`T` は §4 の追従候補群、`M` は既存の変異の目印の一意性の確認（§6）。試験を回すだけなら「触るファイル」には数えない。
 - ゲスト欄の「束」は次の指定関門へまとめることを示し、ホスト合格で受入完了にしない。「要」はその段の受入前に必要。共通の最小回帰と段固有の項目は §6。
 
@@ -109,7 +109,7 @@ U2-08 の `sys/platform/pc98/kernel.c` の呼出しは **gui_take_next_shell**�
 | T-P2V | `check_p2v_allow.txt (旧版 71d3829bcc20) (73)`。`file:function:reason`（`:1`）を移動先に対応付け、理由と例外の意味を維持 |
 
 対応する `tools/check_map.d/<check名>.yaml` と `build/checks.d/<check名>.mk` も、新しい入力を登録する必要がある段だけ編集対象へ含める。既存登録の行数と実際の変更要否は依頼パックで確定する（現時点で全件編集は予定しない）。新規 D04 は `tools/check_map.d/check-ne2000-dma-host.yaml (0)`・`build/checks.d/check-ne2000-dma-host.mk (0)` を指す。
-**1,000 行の判定は試験にも適用する**。例: T-FD、`test_h3_park_resume.py (旧版 2f5a6bd35459) (1724)`、`test_serialfs.py (1775)`、`test_hdd_stage1.py (1044)` に触る依頼は sol か astra。terra 可の段で追従が発生したら割当てを直してから出す。
+**1,000 行の判定は試験にも適用する**。例: T-FD、`test_h3_park_resume.py (旧版 2f5a6bd35459) (1724)`、`test_serialfs.py (1775)`、`test_hdd_stage1.py (1044)` に触る新しい段の実装は astra、修正は sol。terra 可の段で追従が発生したら割当てを直してから出す。
 パス依存の調査規模は `VERIFY.md:7` の exec.c 97 本・paging.c 61・gfx_core.c 35・appslot.c 28・ime.c 13・fdc.c 9 を出発点にする。これらは裏取り時の探索数で、今回の検索では綴り/対象拡張子によって数が異なり、編集本数とは断定しない。
 各 S 段の依頼前に `rg -n` でパス・basename・関数名を `旧ホスト試験`、対応表、ビルド定義から列挙し、実際に直す**各ファイルの行数**を付けてパックへ固定する。列挙が終わるまでは実装依頼を出さない。追従はソース移動と同段で完結させる。
 `test_vfs_fd_path.py (旧版 3062ccc08e29)`・`_mutant_one()` のように文字列一致数を確認する試験がある。include 先だけ替えても変異が元のパスを指せば不十分。変更後の実ソースと同じ試験経路で当たることを確認する。
@@ -140,7 +140,7 @@ G02a/G08/F10/G11 の補強も既存 fixture に不足する対象契約だけを
 
 ### 5.1 抽出（E 群、別々の依頼）
 
-> **ユーザー指示 (2026-10-30)**: 「これは対処しておかないとどんどん肥大化すると思います。このセクションだけ sol や terra ではなくすべて astra で行うように。再調査し直して事にあたってください。」— E 群は**実装も調べもすべて astra**。配置の整理の後の今のコードで再調査 (`~/os32-tmp/run/e-group/RESURVEY.md`) してから、段ごとに出す。E04 は main、E08 は外した (+41 行で追う先が増えただけ、2026-10-30)。
+> **ユーザー指示 (2026-10-30)**: 「これは対処しておかないとどんどん肥大化すると思います。このセクションだけ sol や terra ではなくすべて astra で行うように。再調査し直して事にあたってください。」— E 群は**実装も調べもすべて astra**。配置の整理の後の今のコードで再調査 (`~/os32-tmp/run/e-group/RESURVEY.md`) してから、段ごとに出す。E04 は main、E08 は外した (+41 行で追う先が増えただけ、2026-10-30)。今後のデバッグ・修正は sol が担当する (U57)。
 > **2026-10-30 の進み (すべて astra)**: kselftest.c を 1 試験 1 ファイル (kdebug/kselftest/*.inc 42 本、2,495→313 行、機械語一致、c34dbed8)。E01a・E02a・E03a・E05b・E06a・E07a は main (e25bfb4e、切り出した関数は別ファイル `<元>_<機能>.inc`、Opus レビュー)。E03b・E05a は切らない (再調査の判定)。kselftest の再設計 6 本 (時計 = E08 段 1・launch・db_v50・resume_mark・irq_dynamic・con_sink) は b84a13c8 — 人工の状態を作る判定をホストの試験へ、私有 import 27 枠を retained、NP21/W で自己試験 1817→1748・fail 0。**残り**: E01b・E02b・E06b・E07b (前の段のゲスト受入の後)、**E08 段 2** (カーネル側の試験の口 — time_test_feed・time_branch_hits の上書き・計数、launch_selftest・db_v50_selftest・appslot の resume mark selftest・irq の試験用の口 — を製品の時計・機能から切り離す。番号は残す)。
 > **2026-10-31 E 群 a 段のゲスト受入 (PM、NP21/W、main 06c1e230)**: 最小回帰・guest_tests 21/21・raw_wait 5 通り (CUI の CTRL+STOP は kind=3 code=-2)・v86 -t・recover status は PASS。E03a format・E02a MINIMAL・E01a park/resume・E06a 82557 は台帳 REDUNDANCY-E-GUEST へ。これで **E01b・E07b に進める**。E02b は MINIMAL、E06b は 82557 の受入の後。
 > **2026-10-31 E01b・E07b は main** (bbbdb2a7、astra 実装・Opus レビュー取り込み可、`sys/kern/exec/exec_argv.inc`・`sys/kern/kdebug/recover_plan/access_saved_matches.inc`、製品 +9・+7 行)。NP21/W の受入 PASS: 引数 (引用符の空白・複数ファイル・引数なし)・recover status・guest_tests 21/21・raw_wait fault/log・自己試験 1748/0・mem 残留 0 (`~/os32-tmp/run/e-group/guest-bbbdb2a7/`)。残り: E02b (MINIMAL の受入の後)・E06b (82557 の後)・E08 段 2。
@@ -205,7 +205,7 @@ static を別の翻訳単位へ移すと、インライン化や定数伝播が�
 3. 各段の検査は列挙を固定した**台本 1 本**にまとめ、コマンド・runner・開始/終了・rc を記録する。既存の台本を使い、足りない受入観測の台本だけ `旧手動受入` に置く（ROLES `:21`）。試験は直接実行する。検査を途中で止めて最初からやり直さない。
 4. 本票の連続段は Tx として、各段 `make kernel`（対の部品も）＋足した/触った直接試験 `MUTATE=0`＋`python3 tools/check_select.py --lint` の rc=0。最後の変更後のログだけを合格証拠にする。独立に閉じる依頼は `make all`。Tx 最後の段の後、レビュー前に `make all`＋全差分の候補 `MUTATE=0`＋静的 5 本を 1 回。
 5. **M の門:** 既存変異ごとに対象パス・関数・文字列/正規表現の目印を対応付け、変更後も 1 か所だけに当たることを確認する。0/複数一致、count=1 やファイル順による先頭だけの置換は不合格。意味が同じ新しい位置へ目印を移し、正常ケース/期待値/条件数は維持する。
-6. 独立レビューは terra/sol の実装を astra、astra の実装を別モデルの Opus が読む。レビュー後、PM が選択された変異を 1 回確認する。変異はビルド成功後の実行時 RED、原本は GREEN を証拠にし、コンパイル失敗を検出成功としない。新規変異を持つ試験は check-ci-stab-host も列挙する。
+6. 独立レビューは astra の実装を sol、sol の修正を Opus reviewer が読む。レビュー後、PM が選択された変異を 1 回確認する。変異はビルド成功後の実行時 RED、原本は GREEN を証拠にし、コンパイル失敗を検出成功としない。新規変異を持つ試験は check-ci-stab-host も列挙する。
 7. PM の取り込みは `make all`＋`make -k check-changed BASE=<前回の全体検査>`、節目の全体は専用作業木で `make all`＋`make -k check` を 1 回。静的 5 本は check-p2v / check-c-dialect / check-constraints / check-arch-asm / check-privileged。失敗後は直した所と落ちた検査だけ再確認する。
 8. カーネル層の受入は PM が実施する。最小回帰は ver の Commit/Image CRC/PAIR・起動自己試験/SERVICES_READY・mem の失敗/残留/監査・db_test/db_v50_test。表の段固有項目を加え、exec/STOP は raw_wait、入力/FEP は入力の約束、起動/部品は MINIMAL（ROLES `:86`）。heap/exec/paging の高危険段はゲストを通す前に次を積まない。
 9. host だけ、SKIP、環境不足、未結線は完了にしない。延期は `docs/tasks/DEFERRED_TESTS.md` の 1 か所へ理由と必ず回収する関門を書く。実機の構成差（NE2000/82557、PCM/FM、PEGC/Cirrus 等）は該当する既存の関門にまとめる。受入結果は票に合否と証拠パスだけ残す。
