@@ -35,6 +35,15 @@ def verify(config):
             if str(exc) == "invalid ppc_seconds":
                 continue
         raise Failure("invalid PPC weight accepted")
+    configs = [c for values in row["arch"].values() for c in values]
+    validate([dict(row, weekly_only=configs)], root)
+    for weekly in ([], ["unknown"], "core", [1]):
+        try:
+            validate([dict(row, weekly_only=weekly)], root)
+        except ValueError as exc:
+            if str(exc) == "invalid weekly_only":
+                continue
+        raise Failure("invalid weekly_only accepted")
     for field in FIELDS:
         incomplete = row.copy()
         del incomplete[field]

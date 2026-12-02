@@ -41,7 +41,7 @@ def validate(checks, root):
         demand(isinstance(row, dict), "invalid check")
         missing = FIELDS - row.keys()
         demand(not missing, "missing field " + ", ".join(sorted(missing)))
-        demand(row.keys() <= FIELDS | {"deferred", "ppc_seconds"}, "unexpected field")
+        demand(row.keys() <= FIELDS | {"deferred", "ppc_seconds", "weekly_only"}, "unexpected field")
         name = row["id"]
         demand(identifier(name) and name not in ids, f"invalid or duplicate id {name}")
         ids.add(name)
@@ -70,6 +70,8 @@ def validate(checks, root):
         for values in arch.values():
             demand(strings(values) and all(map(config_component, values)) and configs.isdisjoint(values), "invalid configs")
             configs.update(values)
+        if "weekly_only" in row:
+            demand(strings(row["weekly_only"]) and set(row["weekly_only"]) <= configs, "invalid weekly_only")
         if "deferred" in row:
             deferral = row["deferred"]
             demand(isinstance(deferral, dict) and deferral.keys() == {"ledger", "config", "gates"},

@@ -219,6 +219,12 @@ def selection(rows, args):
 
 
 def exemption(row, config, gate):
+    # The weekly gate (schedule and manual runs) measures every registration,
+    # including configurations that push and main candidates leave to it (U51・12-02 のユーザー決定).
+    if gate == "weekly":
+        gate = "main"
+    elif config in row.get("weekly_only", ()):
+        return "NOT_APPLICABLE", f"gate {gate}: weekly only"
     if gate not in row["gates"]:
         return "NOT_APPLICABLE", f"gate {gate} outside registration"
     approval = row.get("deferred")
@@ -540,7 +546,7 @@ def main():
     parser.add_argument("--check")
     parser.add_argument("--config")
     parser.add_argument("--bundle")
-    parser.add_argument("--gate", choices=["push", "main"], default="main")
+    parser.add_argument("--gate", choices=["push", "main", "weekly"], default="main")
     parser.add_argument("--output", type=Path, default=Path("build/out/check-results"))
     parser.add_argument("--github-output", type=Path)
     parser.add_argument("--base", default=os.getenv("OS32_CI_BASE"))
@@ -575,6 +581,9 @@ def main():
             jobs = json.loads(os.environ["OS32_JOB_RESULTS"]) if "OS32_JOB_RESULTS" in os.environ else None
             if jobs is not None:
                 plan_errors.extend(job_errors(jobs, selected, expected["entries"]))
+    if args.gate != "weekly" and not args.check:
+        # Weekly-only configurations get no bundle, job or row on push and main candidates.
+        plan = [entry for entry in plan if entry[2] not in entry[0].get("weekly_only", ())]
     keys = {(row["id"], config) for row, _, config in plan}
     filtered = dict(expected, entries=[
         entry for entry in expected["entries"] if (entry["id"], entry["config"]) in keys])

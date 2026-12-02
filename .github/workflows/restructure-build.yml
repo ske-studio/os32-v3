@@ -255,7 +255,7 @@ jobs:
           if-no-files-found: error
   plan:
     env:
-      GATE: ${{ (github.event_name != 'push' || startsWith(github.ref_name, 'wt/int-') || github.ref_name == 'main') && 'main' || 'push' }}
+      GATE: ${{ github.event_name != 'push' && 'weekly' || (startsWith(github.ref_name, 'wt/int-') || github.ref_name == 'main') && 'main' || 'push' }}
     runs-on: ubuntu-latest
     outputs:
       pc98: ${{ steps.plan.outputs.pc98 }}
@@ -337,7 +337,7 @@ jobs:
       OS32_JOB_RESULTS: ${{ toJSON(needs) }}
       OS32_CI_BASE: ${{ needs.plan.outputs.kapi_base }}
       OS32_KAPI_BASE: ${{ needs.plan.outputs.kapi_base }}
-      GATE: ${{ (github.event_name != 'push' || startsWith(github.ref_name, 'wt/int-') || github.ref_name == 'main') && 'main' || 'push' }}
+      GATE: ${{ github.event_name != 'push' && 'weekly' || (startsWith(github.ref_name, 'wt/int-') || github.ref_name == 'main') && 'main' || 'push' }}
     steps:
       - uses: actions/checkout@v4
         with:
