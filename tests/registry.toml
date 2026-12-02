@@ -403,7 +403,7 @@ needs = []
 expect = "物理引数と恒等番地の直接キャストを変換口に限定する"
 limits = "選択済み C の同一式。独立アセンブリと整数の代入をまたぐ追跡は対象外"
 gates = ["push", "main"]
-mutations = [{ id = "raw_opna_state", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_sound_opna.c", old = "fm->state = P2V(fm->state_phys);", new = "fm->state = (void *)fm->state_phys;", fail = "v86_sound_open: raw physical cast" },
+mutations = [{ id = "raw_opna_state", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna.c", old = "fm->state = P2V(fm->state_phys);", new = "fm->state = (void *)fm->state_phys;", fail = "soft_opna_open: raw physical cast" },
  { id = "boot_extra_cast", config = "pc98", when = "after_build", replace = "boot/boot_main.c", old = "file_base = (u8 *)LOAD_BUF;", new = "file_base = (u8 *)LOAD_BUF;\n    file_base = (u8 *)(LOAD_BUF + 1);", fail = "boot_main: raw physical cast" },
  { id = "raw_page_directory", config = "link-sh", when = "after_build", replace = "sys/kern/mm/paging.c", old = "pd = P2V(as->pd_phys);", new = "pd = (u32 *)as->pd_phys;", fail = "paging_as_audit: raw physical cast" },
  { id = "raw_page_table", config = "pc98", when = "after_build", replace = "sys/kern/mm/paging_boot.inc", old = "page_directory[i] = V2P(page_tables[i]) | PAGE_RW;", new = "page_directory[i] = (u32)page_tables[i] | PAGE_RW;", fail = "paging_init: raw physical cast" },
@@ -551,7 +551,7 @@ id = "irq12_delivery"
 spec = { path = "docs/design/kernel/irq/irq.md", section = "初段の段と受入" }
 subsystem = "sound"
 level = "L2"
-sources = ["lib/divdi3.c", "sys/arch/x86/kernel/tss.c", "sys/arch/x86/kernel/tss.h", "sys/kern/kstring_asm.asm", "sys/dev/sound/fm", "sys/kern/mm/paging_lowmap.inc", "sys/arch/x86/kernel/isr_stub.asm", "sys/kern/irq", "sys/platform/pc98", "tests/support/fixtures/irq12_delivery", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/fm_probe/io.h", "tools/ops/kernel_includes.py", "tools/gen_sqlite_imports.py", "tools/prototypes/fm_imports.def", "userland/cmds/v86.c", "userland/lib/snd/sndreset.h", "sdk/include/os32", "tools/module_schema.py", "tools/gen_kdebug_imports.py"]
+sources = ["sys/dev/sound/soft_opna", "sys/include/soft_opna_contract.h", "lib/divdi3.c", "sys/arch/x86/kernel/tss.c", "sys/arch/x86/kernel/tss.h", "sys/kern/kstring_asm.asm", "sys/dev/sound/fm", "sys/kern/mm/paging_lowmap.inc", "sys/arch/x86/kernel/isr_stub.asm", "sys/kern/irq", "sys/platform/pc98", "tests/support/fixtures/irq12_delivery", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/fm_probe/io.h", "tools/ops/kernel_includes.py", "tools/gen_sqlite_imports.py", "tools/prototypes/fm_imports.def", "userland/cmds/v86.c", "userland/lib/snd/sndreset.h", "sdk/include/os32", "tools/module_schema.py", "tools/gen_kdebug_imports.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -559,11 +559,11 @@ expect = "IRQ12 の共有配送と従来の IRQ 線、SOFT の文脈・入力・
 limits = "実スタブ本体を実行。特権命令・ゲストフレーム・PIC は模型"
 gates = ["push", "main"]
 mutations = [
- { id = "ignore_stop_during_suspend", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "if (v86_session.soft_stop || soft->fm.stop) reason = V86_EXIT_HOTKEY;\n    *out =", new = "*out =", fail = "discard stopped batch" },
+ { id = "ignore_stop_during_suspend", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "if (v86_session.soft_stop || soft->fm.device.stop) reason = V86_EXIT_HOTKEY;\n    *out =", new = "*out =", fail = "discard stopped batch" },
  { id = "omit_deadline_wake", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "if (irq == 0 && slice_context && !v86_exit_request)", new = "if (0)", fail = "timer return" },
  { id = "omit_expiry_line", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "if (edge) v86_pic_soft_sound(1);", new = "(void)edge;", fail = "masked FM edge held across refill" },
- { id = "ignore_stop_before_render", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_sound_run.c", old = "fm->stop || room <=", new = "room <=", fail = "STOP before render" },
- { id = "discard_buffer_progress", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_sound_run.c", old = "fm->filled += frames;", new = "fm->filled = frames;", fail = "PCM append position" },
+ { id = "ignore_stop_before_render", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna_run.c", old = "fm->stop || room <=", new = "room <=", fail = "STOP before render" },
+ { id = "discard_buffer_progress", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna_run.c", old = "fm->filled += frames;", new = "fm->filled = frames;", fail = "PCM append position" },
  { id = "skip_rep_index", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "*index + delta", new = "*index + 0", fail = "retire REP element" },
  { id = "ignore_string_direction", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "c->eflags & (1u << 10) ? -1 : 1", new = "1", fail = "REP IN reply boundary" },
  { id = "stop_on_reset_error", config = "pc98", when = "after_build", replace = "userland/lib/snd/sndreset.h", old = "if (rc && !first_error) first_error = rc;", new = "if (rc) return rc;", fail = "FM reset after PCM open error" },
@@ -2395,7 +2395,7 @@ id = "v86_sound_pic"
 spec = { path = "docs/decisions/sound/V86_SOFT86_STAGE2_DESIGN.md", section = "実装の分割と変異検査" }
 subsystem = "sound"
 level = "L2"
-sources = ["sys/platform/pc98/legacy/v86_pic.c", "sys/platform/pc98/legacy/v86.c", "sys/platform/pc98/legacy/v86_test16.asm", "sys/platform/pc98/legacy/v86_pic.h", "sys/platform/pc98/legacy/v86_io.c", "tests/support/fm_control.py", "tests/support/fixtures/fm_control/pic.c", "tests/support/fixtures/fm_control/check.h", "tools/ops/kernel_includes.py"]
+sources = ["sys/include/soft_opna_contract.h", "sys/platform/pc98/legacy/v86_pic.c", "sys/platform/pc98/legacy/v86.c", "sys/platform/pc98/legacy/v86_test16.asm", "sys/platform/pc98/legacy/v86_pic.h", "sys/platform/pc98/legacy/v86_io.c", "tests/support/fm_control.py", "tests/support/fixtures/fm_control/pic.c", "tests/support/fixtures/fm_control/check.h", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -3678,7 +3678,7 @@ id = "v86_clock_guest"
 spec = { path = "docs/decisions/sound/V86_SOFT86_STAGE2_DESIGN.md", section = "カーネル V86 へ移した標本クロックの受入" }
 subsystem = "sound"
 level = "L2"
-sources = ["build/os32snd.mk", "sys/hal/sound/snd2_stream.c", "userland/cmds/v86.c", "userland/lib/snd", "lib/os32_opna", "sys/platform/pc98/legacy", "tests/sound/irq12_delivery.py", "tests/support/fixtures/irq12_delivery"]
+sources = ["sys/dev/sound/soft_opna", "sys/include/soft_opna_contract.h", "build/os32snd.mk", "sys/hal/sound/snd2_stream.c", "userland/cmds/v86.c", "userland/lib/snd", "lib/os32_opna", "sys/platform/pc98/legacy", "tests/sound/irq12_delivery.py", "tests/support/fixtures/irq12_delivery"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -3687,13 +3687,14 @@ limits = "往復 796 µs と内部標本あたり合成 14.705 µs は Ys の di
 gates = ["push", "main"]
 mutations = [
  { id = "lose_masked_boot_edge", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "if (edge) v86_pic_soft_sound(1);", new = "if (edge && (!soft->foreground || !(v86_pic_state(1) & 16))) v86_pic_soft_sound(1);", fail = "masked Timer B held in IRR" },
- { id = "repeat_pcm_prefix", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_sound_run.c", old = "pcm_submit(fm, fm->pcm + 4 * fm->sent,\n", new = "pcm_submit(fm, fm->pcm,\n", fail = "kernel PCM bytes differ from batch client" },
- { id = "lose_render_level", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_sound_opna.c", old = "*samples = used;", new = "fm->irq_level = 0; *samples = used;", fail = "current OPNA IRQ level" },
- { id = "leak_sound_on_fault", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "v86_sound_release(&soft->fm);", new = "(void)soft->fm;", fail = "exception release once" },
+ { id = "wrong_busy_result", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna.c", old = "if (owner) return OS32_ERR_BUSY;", new = "if (owner) return OS32_ERR_NOSYS;", fail = "second OPNA open must return BUSY" },
+ { id = "repeat_pcm_prefix", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna_run.c", old = "pcm_submit(fm, fm->pcm + 4 * fm->sent,\n", new = "pcm_submit(fm, fm->pcm,\n", fail = "kernel PCM bytes differ from batch client" },
+ { id = "lose_render_level", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna.c", old = "*samples = used;", new = "fm->irq_level = 0; *samples = used;", fail = "current OPNA IRQ level" },
+ { id = "leak_sound_on_fault", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "soft_opna_release(&soft->fm.device);", new = "(void)soft->fm;", fail = "exception release once" },
  { id = "full_slice_after_sound", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "if (v86_session.sound_refill)", new = "if (0)", fail = "Ys wall clock rate" },
- { id = "omit_slice_supply", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "int edge = v86_sound_supply(fm);", new = "int edge = 0;", fail = "B ISR did not return" },
+ { id = "omit_slice_supply", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "int edge = soft_opna_supply(fm);", new = "int edge = 0;", fail = "B ISR did not return" },
  { id = "drop_render_edge", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "in.irq_edge = edge;", new = "in.irq_edge = 0;", fail = "kernel PCM bytes differ from batch client" },
- { id = "mask_ack_bits", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_sound_opna.c", old = "opna_kernel_write(fm->state, reg, data, &fm->irq_level)", new = "opna_kernel_write(fm->state, reg, reg == 0x27 ? data & ~0x20u : data, &fm->irq_level)", fail = "guest IN and IRQ order" },
+ { id = "mask_ack_bits", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna.c", old = "opna_kernel_write(fm->state, reg, data, &fm->irq_level)", new = "opna_kernel_write(fm->state, reg, reg == 0x27 ? data & ~0x20u : data, &fm->irq_level)", fail = "guest IN and IRQ order" },
  { id = "omit_demand_refill", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "if (room >= FM_FRAMES) v86_session.sound_refill = 1;", new = "if (room >= FM_FRAMES) v86_session.sound_refill = 0;", fail = "Ys steady PCM underrun" },
  { id = "drop_ram_pipeline", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_fm_shadow.inc", old = "fm->pipeline >>= 8;", new = "fm->pipeline = 0;", fail = "ISR status, pitch or ack" },
  { id = "exit_each_opn_byte", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_gp_emulate.inc", old = "if (fm || v86_session.fm_batch)", new = "if (v86_session.fm_batch)", fail = "clock guest DRAIN" },
@@ -3966,7 +3967,7 @@ id = "opna_kernel_link"
 spec = { path = "docs/decisions/sound/SYNTH_OPNA_DESIGN.md", section = "PC-98 カーネル用 OPNA のリンク検証" }
 subsystem = "sound"
 level = "L1"
-sources = ["make:build/out/kernel.elf", "make:build/out/r1/kernel.elf", "build/kernel.mk", "sys/platform/pc98/legacy/v86_sound_opna.c", "build/os32snd.mk", "build/i386-os32-opna-kernel.json", "lib/os32_opna/src", "sys/platform/pc98/kernel.c"]
+sources = ["make:build/out/kernel.elf", "make:build/out/r1/kernel.elf", "build/kernel.mk", "sys/dev/sound/soft_opna/soft_opna.c", "build/os32snd.mk", "build/i386-os32-opna-kernel.json", "lib/os32_opna/src", "sys/platform/pc98/kernel.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = ["build/out/kernel.elf", "build/out/kernel.map", "build/out/r1/kernel.elf", "build/out/r1/kernel.map"]
@@ -3977,6 +3978,6 @@ mutations = [
  { id = "undefined", config = "pc98", when = "after_build", replace = "build/os32snd.mk", old = "-u opna_render_span $(OPNA_KERNEL_ARCHIVE)", new = "-u opna_missing -u opna_render_span $(OPNA_KERNEL_ARCHIVE)", fail = "unresolved kernel symbol" },
  { id = "libgcc", config = "pc98", when = "after_build", replace = "build/os32snd.mk", old = "-u opna_render_span $(OPNA_KERNEL_ARCHIVE)", new = "-u opna_render_span $(OPNA_KERNEL_ARCHIVE) -u __muldi3 -lgcc", fail = "forbidden kernel input" },
  { id = "x87", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let used = mix_span(s, out, limit, stride, phase)", new = 'core::arch::asm!("fldz"); let used = mix_span(s, out, limit, stride, phase)', fail = "non-integer or post-386 instruction: fldz" },
- { id = "sse", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_sound_opna.c", old = "unsigned edge;", new = 'unsigned edge; __asm__ volatile ("xorps %xmm0,%xmm0");', fail = "non-integer or post-386 instruction: xorps" },
+ { id = "sse", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna.c", old = "unsigned edge;", new = 'unsigned edge; __asm__ volatile ("xorps %xmm0,%xmm0");', fail = "non-integer or post-386 instruction: xorps" },
  { id = "mmx", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let used = mix_span(s, out, limit, stride, phase)", new = 'core::arch::asm!("emms"); let used = mix_span(s, out, limit, stride, phase)', fail = "non-integer or post-386 instruction: emms" },
  { id = "r1_user_panic", config = "pc98", when = "after_build", replace = "build/kernel.mk", old = "$(R1_OUT)/kernel.elf: $(R1_OBJECTS)", new = "$(R1_OUT)/kernel.elf: private OPNA_KERNEL_LINK += --allow-multiple-definition $(R1_OUT)/panic.o\n$(R1_OUT)/panic.o: userland/lib/snd/panic.o ; cp $< $@\n$(R1_OUT)/kernel.elf: $(R1_OUT)/panic.o $(R1_OBJECTS)", fail = "r1/kernel.elf: forbidden kernel input" }]

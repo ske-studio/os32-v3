@@ -639,12 +639,19 @@ void clock_check_level(void)
 {
     struct boot_fm *fm = v86_sound_current();
     OS32_OpnaSnapshot snap;
-    opna_clock_snapshot(fm->state, &snap);
-    require(fm->irq_level == snap.irq, "current OPNA IRQ level");
+    opna_clock_snapshot(fm->device.state, &snap);
+    require(fm->device.irq_level == snap.irq, "current OPNA IRQ level");
 }
+static int checked_busy;
 int __real_v86_sound_io(struct boot_fm *, u16, int, u8, u32 *);
 int __wrap_v86_sound_io(struct boot_fm *fm, u16 port, int writing, u8 data, u32 *out)
 {
+    if (!checked_busy) {
+        struct soft_opna second = {0};
+        require(soft_opna_open(&second) == OS32_ERR_BUSY, "second OPNA open must return BUSY");
+        soft_opna_release(&second);
+        checked_busy = 1;
+    }
     int edge = __real_v86_sound_io(fm, port, writing, data, out);
     clock_check_level();
     return edge;
@@ -689,6 +696,7 @@ int clock_is_mapped(void) { return mapped; }
 static int dispatch_boot(const char *path, const char *second, int both)
 {
     u32 result = -1;
+    checked_busy = 0;
     path_count = 0;
     primary_disk = path;
     second_disk = second;
@@ -760,7 +768,7 @@ static void interrupted_boots(void)
 #else
 #include "v86_sound.h"
 int v86_sound_io(struct boot_fm *fm, u16 port, int writing, u8 data, u32 *out) { __builtin_trap(); }
-void v86_sound_release(struct boot_fm *fm) { __builtin_trap(); }
+void soft_opna_release(struct soft_opna *fm) { __builtin_trap(); }
 #endif
 #ifdef CLOCK_GUEST
 int v86_bios_attach_disk(const char *path)

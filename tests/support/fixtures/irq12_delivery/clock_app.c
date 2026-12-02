@@ -210,17 +210,17 @@ int snd2_stream_close(u32 id, u32 how)
 }
 int exec_sys_yield(void) { return 0; }
 struct kernel_fm;
-int __real_v86_sound_render(struct kernel_fm *, u8 *, u32, u32 *, u32 *);
-int __wrap_v86_sound_render(struct kernel_fm *fm, u8 *pcm, u32 room, u32 *samples, u32 *frames) {
+int __real_soft_opna_render(struct kernel_fm *, u8 *, u32, u32 *, u32 *);
+int __wrap_soft_opna_render(struct kernel_fm *fm, u8 *pcm, u32 room, u32 *samples, u32 *frames) {
     clock_foreground_fault();
-    int edge = __real_v86_sound_render(fm, pcm, room, samples, frames);
+    int edge = __real_soft_opna_render(fm, pcm, room, samples, frames);
     clock_check_level();
     clock_samples += *samples;
     foreground_time(*samples * 14705u);
     return edge;
 }
-int __real_v86_sound_supply(struct kernel_fm *);
-int __wrap_v86_sound_supply(struct kernel_fm *fm) {
+int __real_soft_opna_supply(struct kernel_fm *);
+int __wrap_soft_opna_supply(struct kernel_fm *fm) {
     foreground_time(796000);
-    return __real_v86_sound_supply(fm);
+    return __real_soft_opna_supply(fm);
 }

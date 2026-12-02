@@ -1,8 +1,8 @@
-#include "v86_sound.h"
+#include "soft_opna_contract.h"
 #include "kstring.h"
 #include "exec.h"
 
-static int pcm_submit(struct boot_fm *fm, const unsigned char *pcm, u32 frames)
+static int pcm_submit(struct soft_opna *fm, const unsigned char *pcm, u32 frames)
 {
     int bytes = snd2_stream_write(fm->stream, pcm, frames * 4);
     if (bytes <= 0) return bytes;
@@ -15,7 +15,7 @@ static int pcm_submit(struct boot_fm *fm, const unsigned char *pcm, u32 frames)
     return bytes / 4;
 }
 
-int v86_sound_room(struct boot_fm *fm)
+int soft_opna_room(struct soft_opna *fm)
 {
     SND2_Pos pos;
     int rc = snd2_stream_pos(fm->stream, &pos);
@@ -26,7 +26,7 @@ int v86_sound_room(struct boot_fm *fm)
     return pos.cap - queued;
 }
 
-int v86_sound_supply(struct boot_fm *fm)
+int soft_opna_supply(struct soft_opna *fm)
 {
     /* Take one demand snapshot per turn, after publishing any retained suffix. */
     int room = -1;
@@ -41,13 +41,13 @@ int v86_sound_supply(struct boot_fm *fm)
             if (room >= 0) room -= n;
         }
         if (room < 0) {
-            room = v86_sound_room(fm);
+            room = soft_opna_room(fm);
             if (room < 0) return room;
         }
         if (fm->stop || room <= (int)fm->filled) return 0;
         u32 limit = room < FM_FRAMES ? (u32)room : FM_FRAMES;
         u32 samples, frames;
-        int edge = v86_sound_render(fm, fm->pcm + 4 * fm->filled,
+        int edge = soft_opna_render(fm, fm->pcm + 4 * fm->filled,
                                      limit - fm->filled, &samples, &frames);
         if (edge < 0) return edge;
         if (!samples || frames > limit - fm->filled) return OS32_ERR_IO;
@@ -60,7 +60,7 @@ int v86_sound_supply(struct boot_fm *fm)
 
 /* After normal termination, silence fills the unused end of the last
  * device buffer. Only its unaccepted suffix is retried. */
-static int fm_drain(struct boot_fm *fm)
+static int fm_drain(struct soft_opna *fm)
 {
     if (!fm->filled) return 0;
     kmemset(fm->pcm + 4 * fm->filled, 0, 4 * (FM_FRAMES - fm->filled));
@@ -73,7 +73,7 @@ static int fm_drain(struct boot_fm *fm)
     return 0;
 }
 
-int v86_sound_finish(struct boot_fm *fm, int normal)
+int soft_opna_finish(struct soft_opna *fm, int normal)
 {
     if (!fm->opened) return 0;
     int rc = normal && !fm->stop ? fm_drain(fm) : 0;

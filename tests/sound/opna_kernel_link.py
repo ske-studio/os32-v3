@@ -68,7 +68,9 @@ def inspect(elf, objects):
         address = symbols.get(symbol, -1)
         if not any(addr <= address < addr + size and owner in owners for addr, size, owner in sections):
             raise Failure(f"{elf}: wrong kernel provider for {symbol}")
-    owners = set.union(*providers.values(), {str(obj / "sys/platform/pc98/legacy/v86_sound_opna.o")})
+    owners = set.union(*providers.values(), {str(obj / path) for path in (
+        "sys/platform/pc98/legacy/v86_sound_opna.o", "sys/dev/sound/soft_opna/soft_opna.o",
+        "sys/dev/sound/soft_opna/soft_opna_run.o")})
     ranges = sorted((addr, addr + size) for addr, size, owner in sections if owner in owners)
     starts = [start for start, end in ranges]
     synth_sections = {addr for addr, _, owner in sections if owner in archive_owners}
