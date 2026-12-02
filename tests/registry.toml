@@ -7,6 +7,7 @@ level = "L1"
 sources = ["make:all", "make:private-iso", "tests/support/media.py", "sys/conf/images/ppc-flags.mk", "build/targets/ppc-powermac.mk", "build/ppc-install-boot.mk", "tools/ppc/boot_media.py", "tools/ppc/root_lz4_inventory.py", "tools/ppc/root_lz4_layout.py"]
 environment = "linux-ppc-cross"
 arch = { ppc = ["core", "link", "sh", "link-sh", "powermac", "neg1"] }
+weekly_only = ["core", "link", "sh", "link-sh", "powermac", "neg1"]
 needs = []
 expect = "ビルド成功、PPCKERN.ELF と boot.iso が非空、構成名・出力先・旧旗の拒否理由・実像の帯と root を照合"
 limits = "起動到達と再生成時の一致は別の検査"
@@ -38,6 +39,7 @@ level = "L1"
 sources = ["make:common-compile", "build/targets/ppc-powermac.mk", "build/sources/common.mk"]
 environment = "linux-ppc-cross"
 arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "共通の各入力が PowerPC の再配置可能 ELF を生成する"
 limits = "リンクと起動は保証しない"
@@ -53,6 +55,7 @@ level = "L1"
 sources = ["make:all", "make:kernel-r1", "make:deploy-u3", "make:pc98-dev-iso", "make:private-iso", "tests/support/media.py", "build/ppc-install-boot.mk"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["core", "link", "sh", "link-sh", "powermac", "neg1"] }
+weekly_only = ["core", "link", "sh", "link-sh", "powermac", "neg1"]
 needs = []
 expect = "同じ入力から再生成した生成物の集合とバイトが一致する"
 limits = "PowerPC boot.iso は非空とサイズ、生成された root_image_blob.o は存在を確認"
@@ -84,6 +87,7 @@ level = "L4"
 sources = ["make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/media.py", "sys/platform/powermac/shell_loop_ops.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["core", "link", "sh", "link-sh", "powermac", "neg1"] }
+weekly_only = ["core", "link", "sh", "link-sh", "powermac", "neg1"]
 needs = []
 expect = "7450・7455 の各6像で起動順とCPU引数を確認"
 limits = "mac99 TCG の起動40秒"
@@ -99,6 +103,7 @@ level = "L4"
 sources = ["make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/media.py", "tests/system/ppc_boot.py", "sys/platform/powermac/shell_loop_ops.c", "docs/decisions/ppc/PPC_7400_DESIGN.md", "sys/arch/ppc/cpu_7400.c", "sys/platform/powermac/ppc_kernel.c", "sys/kern/machcfg.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["core", "powermac"] }
+weekly_only = ["core", "powermac"]
 needs = []
 expect = "7400・7410 の core・powermacで起動順とCPU引数を確認。新CPUの通常像はPVR・HID0・machcfgの出所も確認"
 limits = "mac99 TCG の起動40秒"
@@ -122,7 +127,7 @@ needs = []
 expect = "変更ファイルが入る宣言済みの像と仕様文書を読む検査を選び、PowerPC の束を全件時の重みで決め、独立した失敗の後も全件を集計し、欠落と禁じた再利用を拒む"
 limits = "ローカルの実行器・集計器まで"
 gates = ["push", "main"]
-mutations = [{ id = "allow_linked_root", config = "local", replace = "tests/infra/ci.py", old = "if destination.is_symlink():", new = "if destination.is_symlink() and destination.parent != output:", fail = "accepted linked component evidence", when = "after_build" },
+mutations = [{ id = "weekly_only_on_candidate", config = "local", replace = "tests/infra/ci.py", old = "elif config in row.get(\"weekly_only\", ()):", new = "elif False:", fail = "weekly-only ran on a candidate", when = "after_build" }, { id = "weekly_gate_skips", config = "local", replace = "tests/infra/ci.py", old = "if gate == \"weekly\":\n        gate = \"main\"", new = "if gate == \"never\":\n        gate = \"main\"", fail = "weekly gate skipped a weekly-only configuration", when = "after_build" }, { id = "allow_linked_root", config = "local", replace = "tests/infra/ci.py", old = "if destination.is_symlink():", new = "if destination.is_symlink() and destination.parent != output:", fail = "accepted linked component evidence", when = "after_build" },
              { id = "light_first", config = "local", replace = "tests/infra/ci.py", old = "-item[0], item[1]", new = "item[0], item[1]", fail = "PPC weight order", when = "after_build" },
              { id = "share_unmeasured", config = "local", replace = "tests/infra/ci.py", old = "seconds = row.get(\"ppc_seconds\", {}).get(config)", new = "seconds = row.get(\"ppc_seconds\", {}).get(config, 1)", fail = "unmeasured PPC isolation", when = "after_build" },
              { id = "repack_filtered", config = "local", replace = "tests/infra/ci.py", old = "bundles = ppc_bundles(rows)", new = "rows = [r for r in rows if not args.check or r[\"id\"] == args.check]\n    bundles = ppc_bundles(rows)", fail = "filtered PPC placement", when = "after_build" },
@@ -184,6 +189,7 @@ level = "L0"
 sources = ["build/sources/ownership.mk", "make:all", "make:pc98-dev-iso", "make:private-iso", "tests/support/product.py"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["core", "link", "sh", "link-sh", "powermac", "neg1"] }
+weekly_only = ["core", "link", "sh", "link-sh", "powermac", "neg1"]
 needs = []
 expect = "構成が指定した翻訳単位を製品のコンパイルが採用する"
 limits = "カーネルと部品"
@@ -200,6 +206,7 @@ level = "L0"
 sources = ["build/sources/ownership.mk", "make:kernel", "userland/shell", "build/programs.mk"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["core", "powermac"] }
+weekly_only = ["core", "powermac"]
 needs = []
 expect = "有効な include 直辺が所有の方向を守る"
 limits = "PC-98 のカーネル・部品・常駐シェル・sh、PowerMac core・製品構成の C と前処理アセンブリ"
@@ -222,6 +229,7 @@ level = "L0"
 sources = ["build/sources/ownership.mk", "make:kernel"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["core", "powermac"] }
+weekly_only = ["core", "powermac"]
 needs = []
 expect = "最終リンクが対象構成の入力を採用する"
 limits = "書庫・部分リンクの内部は対象外"
@@ -263,6 +271,7 @@ level = "L2"
 sources = ["sys/platform/pc98/d2_bind.c", "sys/hal/input/input_service.c", "sys/hal/time/clock_service.c", "sys/platform/powermac/system.c", "sys/platform/powermac/input_boot.c", "sys/platform/powermac/usb_platform.c", "tests/support/hal_powermac.c", "tests/support/product.py"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["sh", "link-sh", "powermac"] }
+weekly_only = ["sh", "link-sh", "powermac"]
 needs = []
 expect = "製品初期化後にキー・ポインタ・日付を転送する"
 limits = "装置境界はホストで供給する"
@@ -352,6 +361,7 @@ level = "L0"
 sources = ["sdk/kapi.json", "sdk/include/os32", "tests/support/kapi_layout.py"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["core"] }
+weekly_only = ["core"]
 needs = []
 expect = "公開スロットと欄が明示基点と互換"
 limits = "公開定義の比較"
@@ -367,6 +377,7 @@ level = "L0"
 sources = ["sdk/kapi.json", "sdk/gen_kapi.py", "sdk/kapi_rust_gen.py", "sdk/include/os32", "sdk/rust/os32api", "docs/KAPI_SPEC.md"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
 expect = "公開定義と配布物・仕様の表が一致する"
 limits = "生成した C・Rust と仕様の公開表"
@@ -382,6 +393,7 @@ level = "L0"
 sources = ["make:all", "sdk/include/os32", "tests/support/product.py"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
 expect = "実効方言・必須診断と公開ヘッダの呼出側方言を満たす"
 limits = "代表構成。内部 AST の追加規約と公開 ABI は別の契約"
@@ -399,6 +411,7 @@ level = "L0"
 sources = ["make:kernel", "make:boot", "sys/include/memmap.h", "tests/support/product.py"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
 expect = "物理引数と恒等番地の直接キャストを変換口に限定する"
 limits = "選択済み C の同一式。独立アセンブリと整数の代入をまたぐ追跡は対象外"
@@ -470,6 +483,7 @@ level = "L4"
 sources = ["make:all", "make:private-iso", "sys/platform/powermac/install_backend.c", "sys/fs/vfs.c", "sys/platform/powermac/partition_view.c", "sys/platform/powermac/root_boot.c", "sys/platform/powermac/platform_install_management.h", "sys/include/install_access.h", "sys/include/install_medium.h", "sys/platform/powermac/install_apm.h", "sys/kern/dev/install_management.c", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_ata", "sys/dev/ata/ide_request.inc", "sys/dev/ata/ide_pio.inc", "sys/dev/ata/ide.c", "sys/platform/powermac/ide_boot.c", "sys/platform/powermac/ide_tree.c", "sys/platform/powermac/platform_ide_bus.h", "sys/dev/ide/device_ide.c", "sys/platform/powermac/ppc_kernel.c", "userland/shell/main.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["sh"] }
+weekly_only = ["sh"]
 needs = []
 expect = "読出し・媒体なし・予約書込み・未予約/長さ/owner 拒否時の書込数・RAW_ONLY 再試行・旧ビュー拒否・反復後のヒープ使用量・unit 1 の管理 mount・本人 ACTIVE の復旧 STALE→IO・置換 COMMIT 失敗3種と再導入"
 limits = "mac99 IDE 専用 raw"
@@ -536,6 +550,7 @@ level = "L4"
 sources = ["make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/system/ppc_boot.py", "sys/arch/ppc/kernel_dec.c", "sys/arch/ppc/ppc_trap.h", "sys/arch/ppc/ppc_oea.h", "sys/platform/powermac/ppc_kernel.c", "sys/hal/time/tick.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["core"] }
+weekly_only = ["core"]
 needs = []
 expect = "core は READY、半速・100 Hz・始点再使用は固有診断に続いて FATAL kboot dec_rate"
 limits = "7455。速すぎる DEC は変異で守っていない。"
@@ -655,6 +670,7 @@ level = "L4"
 sources = ["make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_link", "sys/kern/gui.c", "sys/kern/init/shell_loop.c", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_sfs_link.py", "sys/kern/console/console.c", "sys/platform/powermac/shell_loop_ops.c", "sys/kern/console/con_sink.c", "userland/shell/rshell.c", "sys/fs/serialfs/serialfs_session.c", "userland/ppc/hello.c", "userland/shell/rshell_lan.c", "sys/kern/exec/exec.c", "sys/kern/mm/kmalloc.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
 expect = "出力全体・常駐世代・owner 回復・SFS 子と scope の終了・未マウント時の拒否・枠1で第二像が二度起動"
 limits = "agent 先行と後起動"
@@ -670,6 +686,7 @@ level = "L4"
 sources = ["make:all", "make:private-iso", "tests/system/ppc_link_session.py", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_link", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_sfs_link.py", "sys/fs/serialfs/serialfs.c", "sys/fs/serialfs/sfs_client.c", "sys/platform/powermac/hostfs_link_io.c", "sys/net/link.c", "sys/net/link_host_api.inc", "userland/shell/rshell_lan.c", "sys/kern/exec/exec.c", "sys/kern/mm/kmalloc.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
 expect = "初回 ESC・同 rid の設定幅と最初の期限比較周回での close・RELEASE・抜差し"
 limits = "mac99 OHCI と GEM"
@@ -684,6 +701,7 @@ level = "L4"
 sources = ["make:all", "make:private-iso", "tests/system/ppc_link_session.py", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_link", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_sfs_link.py", "userland/shell/rshell.c", "userland/shell/rshell_lan.c", "sys/kern/exec/exec.c", "sys/kern/mm/kmalloc.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 ppc_seconds = { link-sh = 90 }
 needs = []
 expect = "ack・保留・解除後に一度だけ応答"
@@ -699,6 +717,7 @@ level = "L4"
 sources = ["make:all", "make:private-iso", "tests/system/ppc_link_session.py", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_link", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_sfs_link.py", "sys/kern/console/con_sink.c", "userland/shell/rshell_lan.c", "sys/kern/exec/exec.c", "sys/kern/mm/kmalloc.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
 expect = "切捨てと freeze 失敗後の復帰"
 limits = "7450 先行480秒"
@@ -714,6 +733,7 @@ level = "L4"
 sources = ["make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_hwb", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_sfs_link.py", "sys/kern/exec/exec.c", "sys/kern/exec/exec_abort.inc", "sys/platform/powermac/pci_backend.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 ppc_seconds = { link-sh = 155 }
 needs = []
 expect = "4組の中断・保留行と再 load"
@@ -757,6 +777,7 @@ level = "L4"
 sources = ["make:all", "make:private-iso", "sys/platform/powermac/hostfs_link_io.c", "sys/platform/powermac/ppc_kernel.c", "sys/fs/serialfs/serialfs_persistent.c", "sys/fs/serialfs/sfs_client.c", "tests/support/fixtures/ppc_link/hfs_cancel.inc", "tests/support/ppc_fixture.py", "tests/support/ppc_vm.py", "tools/host_sfs_link.py", "tools/lanfs_host.py", "tools/serialfs_host.py"]
 environment = "qemu-ppc"
 arch = { ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 ppc_seconds = { link-sh = 67 }
 needs = []
 expect = "同一要求の保留を同期解放し、seq 更新では BYE を送らず新 nonce で旧 sid を閉じる"
@@ -2251,6 +2272,7 @@ level = "L1"
 sources = ["sys/kern/ime/ime.c", "sys/kern/ime/ime.h", "sys/kern/ime/ime_romkana.c", "sys/kern/ime/fep_body.c", "sys/kern/ime/fep_module.c", "sys/kern/ime/fep_module.h", "sys/input/input_context.c", "sys/hal/input/legacy_ring.c", "sys/input/input_ime_gate.c", "sys/kern/input_wait.c", "sys/kern/input_legacy.c", "tests/support/fixtures/input_policy/arch_io.h", "sys/hal/input/input_work.c", "sys/hal/input/input_work.h", "userland/gshell/src/kbdnav.rs", "sys/hal/input/kbd_merge.c", "sys/hal/input/keymap_state.c", "sdk/kapi.json", "sdk/include/os32/os32_kbd_policy.h", "sdk/rust/os32api/src/kbd_policy.rs", "sys/kapi/kapi_generated.c", "sys/kern/exec/exec_kapi_init.inc", "sys/input/input_delivery.h", "sys/input/input_delivery.c", "sys/input/input_policy.c", "sys/kapi/input_policy_provider.c", "sys/platform/pc98/input_keymap.c", "sys/platform/powermac/input_keymap_backend.c", "tests/support/fixtures/input_policy/wire.c", "tests/support/fixtures/input_policy/legacy_shell.c", "userland/shell/ui.c", "sys/hal/input/legacy_keymap.c", "tests/support/fixtures/input_policy/layout.rs", "tests/support/fixtures/input_policy/gshell.rs", "tests/support/fixtures/input_policy/entry.S", "userland/gshell/src/pump.rs", "userland/gshell/src/input.rs", "userland/gshell/src/raw_keyboard.rs", "userland/gshell/src/excl.rs", "tests/support/fixtures/input_policy/include/stdio.h", "tests/support/fixtures/input_policy/include/string.h"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
 expect = "PC-98 の reset は ON/OFF/変換取消の全組合せ × 端末 Action 有無 × 未読文字有無で旧保留を破棄し、未確定変換・候補と文字だけの列も破棄。BYTE 中の退避編集列・Action と現用文字はともに破棄。新しい取消・OFF・ON を受け付ける。PC-98 の fkey1・96 は ACTION で元 ID を一度通知し、BYTE では sc を保持。scr16 は操作を通知しない。v92 の 9 スロット、引数形状・ページ権限・provider の判定順を確認。get の needed と wire の検査範囲を照合し、一方だけ書込不可なら fault 後も両出力を保持。Action と Key の全 offset とサイズ、Rust の v2 LE 列と i386・PowerPC の実デコードが一致。初期化失敗後も九口は NOSYS、登録済み WM の X4 と OP_WAIT は shell 世代で Key を読み、その他のアプリは INVAL。満杯時に最古の repeat を除いて make・break を末尾に受け入れ、make・break のみなら未読順を保持。旧 WM pump が通常窓へ Key と Text を各一件配送、CUI は Enter で一行実行"
 limits = "両機種の生成ラッパーと表を使う。ページ権限と fault は fixture。失敗注入後の raw をホストの WM pump に渡す。窓リングとマウスは fixture"
@@ -2304,6 +2326,7 @@ level = "L1"
 sources = ["sys/hal/input/input_work.c", "sys/hal/input/input_work.h", "sys/platform/pc98/kernel.c", "sys/platform/pc98/kernel_shell_fdd.inc", "sys/platform/powermac/shell_loop_ops.c", "sys/kern/av_focus.c", "tests/input/input_policy_abi.py", "sys/kapi/input_policy_provider.c", "sys/kapi/kapi_generated.c", "sys/kern/exec/exec_kapi_init.inc", "sys/input/input_context.c", "sys/kern/init/shell_loop.c", "sys/kern/exec/appslot.c", "sys/kern/exec/exec_entry_commit.inc", "tests/support/fixtures/input_policy/loader.c", "tests/support/fixtures/input_policy/loader.py", "tests/support/fixtures/input_policy/jump.S", "sys/kern/exec/exec_schedule.inc", "sys/kern/exec/exec_launch.inc", "sys/kern/exec/exec_finish.inc", "sys/kern/io_kapi.c", "sys/hal/input/input_service.c", "sys/hal/input/legacy_mode.c", "sys/hal/input/legacy_ring.c", "sys/input/input_policy.c", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/input_policy/include/stdio.h", "tests/support/fixtures/input_policy/include/string.h"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
 expect = "各機種の起動表から CUI の初回・fallback・再起動は LINE_EDIT+ISIG/ICANON、GUI と子は従来文脈。初回 entry の前景と登録の世代が一致し公開 delivery_set(BYTE) が成功。同期子予約の失敗で親 CR3・heap・syscall・shell lease・AV 前景を保持。正常・fault・STOP・park 回収で同世代の表を復元し、組込中の同期子からは親の command_gen に戻る。GUI 切替では実行中の旧 owner を回収する"
 limits = "両 CPU の実 shell loader と lease を通し arch entry を捕捉。VFS・FP・デバイスは fixture"
@@ -2532,6 +2555,7 @@ level = "L1"
 sources = ["sys/kern/av_focus.c", "sys/hal/input/in2_reclaim.c", "sys/hal/input/in2_excl.c", "sys/input/input_context.c", "tests/support/fixtures/input_policy/work_focus.inc", "sys/platform/pc98/legacy/v86.c", "tests/support/fixtures/input_policy/work_v86.c", "tests/support/fixtures/input_policy/work_edges.inc", "sys/input/input_delivery.c", "sys/hal/input/keymap.h", "tests/support/fixtures/input_policy/work.c", "sys/dev/usb/hid_kbd.c", "sys/dev/usb/hid_kbd_map.c", "sys/platform/pc98/usb_module.c", "sys/platform/powermac/usb_key_report.c", "sys/hal/input/usb_input.c", "sys/hal/input/input_work.c", "sys/hal/input/kbd_merge.c", "sys/kern/io_work.c", "sys/kern/idle_work.c", "sys/kern/io_kapi.c", "sys/kern/io_policy.c", "sys/platform/pc98/legacy/v86_pic.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
 expect = "両 CPU の boot report と tick から、登録前は同期、登録後は協調点の前0・後1。4源の期限と再予約、修飾・境界の破棄、IRQ禁止時は配送0、公開表は80 byte"
 limits = "USB 転送完了と整数時計を fixture が供給。実機の割込み時間は測らない"
@@ -2595,6 +2619,7 @@ level = "L1"
 sources = ["userland/gshell/src/multiapp.rs", "tests/support/fixtures/input_policy/gshell.rs", "tests/input/input_work_hid.py", "tests/support/fixtures/input_policy/work_boot.c", "sys/hal/input/input_work.c", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/platform/pc98/boot.c", "sys/platform/powermac/input_keymap_backend.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
 expect = "初回の鍵盤初期化と USB scan で配送を観測し、登録成功なら保留、ID 使用中なら同期で1件"
 limits = "実際の両起動関数を使い、機器の初回入力を fixture から供給する"
@@ -2630,6 +2655,7 @@ level = "L1"
 sources = ["userland/shell/rshell.c", "userland/shell/serial_watchdog.c", "userland/shell/rshell_lan.c", "sys/net/link_notify.c", "tests/support/fixtures/input_policy/rshell_repeat.c"]
 environment = "linux-x86-cross"
 arch = { ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
 expect = "常駐 rshell が行内の空読み中に協調し、間隔を空けた UART 入力と4期限分のローカル repeat を同じ行に取り込み、同じ試行で LAN 要求の ACK と改行前の応答ゼロ、改行後の同一 ID への OUT 1 件を観測する"
 limits = "入力期限は空読み回数で模擬。mailbox と host KAPI はスタブで、UDP と実時間は対象外"
@@ -2650,6 +2676,7 @@ level = "L1"
 sources = ["tests/support/product.py", "tests/support/fixtures/shell_switch/gate.c", "tests/support/fixtures/input_policy/entry.S", "sys/kern/gui.c", "sys/kern/init/shell_loop.c", "sys/kern/kstring_c.c"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
 expect = "枠1の保留先を拒否の後も起動し、GUI prepare 失敗後の次周回も CUI を起動する"
 limits = "owner と機種 ops は試験側で与える"
@@ -2753,6 +2780,7 @@ level = "L1"
 sources = ["sys/input/input_context.c", "sys/input/input_delivery.c", "sys/hal/input/legacy_ring.c", "tests/input/input_shell_prompt.py", "sys/platform/pc98/platform_input_caps.h", "sys/platform/powermac/platform_input_caps.h", "userland/lib/input/libos32input_prompt.h", "userland/shell/ui.c", "userland/shell/sh_redraw.inc", "userland/lib/input/libos32input_policy.h", "tests/input/input_shell_policy.py", "tests/support/fixtures/input_policy/prompt.c", "tests/support/fixtures/input_policy/entry.S", "sys/kern/kstring_c.c"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
 expect = "実配送切替をまたぐ Enter・取消・SUB の滞留と、両シェルの prompt で Action 単独・通常キー・取消後の入力・空行と非空行の EOF・待機と拒否を照合する"
 limits = "実配送リングを入力 KAPI に接続した編集ループ。物理キーの変換は input_policy_abi、焦点と独占は input_focus。実機の打鍵から prompt までの受入は別途行う"
@@ -2775,6 +2803,7 @@ level = "L1"
 sources = ["userland/shell/sh_policy.inc", "userland/shell/main.c", "userland/shell/sh_exec.inc", "userland/lib/input/libos32input_policy.h", "sys/kern/kstring_c.c", "userland/shell/sh_args.inc", "userland/shell/sh_launch.inc", "userland/shell/sh_pipe.inc", "tests/support/fixtures/input_policy/include/string.h", "tests/support/fixtures/input_policy/include/stdio.h", "tests/support/fixtures/input_policy/shell.c", "tests/support/fixtures/input_policy/entry.S"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
 expect = "組込の前後に begin/end が各一回。明示・暗黙 source の各行は同世代。入れ子の rshell は待機中に世代を閉じ、遠隔組込を個別に囲む。拒否時の診断・失敗と NOSYS の旧入力を照合する"
 limits = "共通 dispatch の記録用 provider。同期子の exec_run 直後の親文脈は input_exec_entry が実ローダで照合する"
@@ -2795,6 +2824,7 @@ level = "L1"
 sources = ["userland/lib/input/libos32input_policy.h", "sdk/include/os32/os32_kapi_generated.h", "sdk/include/os32/os32_kapi_shared.h", "sdk/include/os32/os32_kbd_policy.h", "tests/support/fixtures/input_policy/wrapper.c", "tests/support/fixtures/input_policy/entry.S"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
 expect = "v92 の九口が slot 340〜348 を各一回呼ぶ。正常・不正引数とも値とポインタを保持し、件数と負のエラーをそのまま返す"
 limits = "32 ビットの記録用 provider で引渡しを観測。実 provider の検査順と出力は input_policy_abi が扱う"
@@ -2814,6 +2844,7 @@ level = "L4"
 sources = ["make:private-iso", "tests/support/ppc_vm.py", "tests/support/ext2_format_shell.py", "sys/platform/powermac/install_backend.c", "sys/platform/powermac/loop_boot.c", "sys/fs/ext2/ext2_fmt.c", "userland/shell/cmd_sys.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "製品シェルで HD と LOOP の初期化・再マウント・内容・初期化の範囲を照合し、区画表と範囲外を保つ"
 limits = "mac99 の使い捨て IDE 像。既定長・明示長・グループ上限の単一 HD を対象とする。GUI 端末の case は PowerMac の製品 root に GUI 端末が入るまで対象外 (ARCH_COMPAT_CONTRACT §9)"
@@ -2833,6 +2864,7 @@ level = "L4"
 sources = ["tests/system/ext2_format_shell.py", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/ext2_format_shell.py", "sys/platform/powermac/install_backend.c", "sys/platform/powermac/loop_boot.c", "sys/fs/ext2/ext2_fmt.c", "userland/shell/cmd_sys.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "製品シェルで HD と LOOP の初期化・再マウント・内容、未承認区画・長さ・使用中・綴りの拒否と物理 unit の選択を照合し、区画表と範囲外を保つ"
 limits = "mac99 の使い捨て IDE 像。物理 unit 1 の対象外 unit の mount、別名 mount、HDD 起動を含む。GUI 端末の case は PowerMac の製品 root に GUI 端末が入るまで対象外 (ARCH_COMPAT_CONTRACT §9)"
@@ -2850,6 +2882,7 @@ level = "L1"
 sources = ["sys/arch/ppc/cpu_family.h", "sys/arch/ppc/ppc_oea.h", "sys/arch/ppc/cpu_7400.c", "sys/arch/ppc/kernel_cpu.c", "sys/arch/ppc/cpu_setup.c", "sys/arch/ppc/cpu_setup_7400.c", "sys/platform/powermac/kboot_detach.h", "sys/platform/powermac/kernel_boot.c", "sys/arch/ppc/kernel_dec.c", "sys/arch/ppc/kernel_hpt.c", "tests/support/fixtures/ppc_cpu"]
 environment = "linux-ppc-cross"
 arch = { ppc = ["core"] }
+weekly_only = ["core"]
 needs = []
 expect = "新ペアの PVR、BAT、HID0 と旧ペアの SPR・同期順が設計に一致"
 limits = "特権命令をホストで置換。起動はゲストで確認"
@@ -2912,6 +2945,7 @@ level = "L4"
 sources = ["make:all", "make:private-iso", "tests/support/media.py", "tests/support/ppc_vm.py", "sys/platform/powermac/kernel_boot.c", "sys/arch/ppc/cpu_family.h"]
 environment = "qemu-ppc"
 arch = { ppc = ["core", "powermac"] }
+weekly_only = ["core", "powermac"]
 needs = []
 expect = "750 は製品の入口で FAIL:KB:CPU を1行だけ出して停止し、TAKEOVER を出さない"
 limits = "mac99 TCG、OF シリアル、40秒"
@@ -2930,6 +2964,7 @@ level = "L4"
 sources = ["make:all", "make:private-iso", "tests/support/media.py", "tests/support/ppc_vm.py", "tests/system/ppc_boot.py", "build/ppc-ram-root.json", "sys/platform/powermac/machcfg.c", "sys/kern/machcfg.c", "sys/kern/machcfg_root.c", "sys/platform/powermac/ppc_kernel.c", "sys/arch/ppc/kernel_cpu.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "同じ nap=1 の像で 7400・7410 は nap=0/n-a と DOZE、7450 は nap=1/file と NAP"
 limits = "mac99 TCG の設定と HID0 の観測"
@@ -3112,6 +3147,7 @@ level = "L1"
 sources = ["lib/mucom88", "userland/cmds/mucom", "tests/support/fixtures/mucom88", "sdk/rust/i686-os32-none.json", "sdk/rust/powerpc-os32-none.json", "rust-toolchain.toml", "tools/check_isa386.py"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "両 CPU の最終 ELF に未解決参照がなく、イベントのサイズ・整列・全欄位置が一致し、PCM 表の配置・所有と境界を照合し、空呼出と診断が C に戻る。PC-98 は 386 整数命令のみ。両機種とも FM 音色 0 を生 DATA で受け、CLI は理由を出して断る。#voice の選択・欠落・仮ファイルを上流 DATA と照合し、メタデータの配置と MUB8 全体を検査する"
 limits = "qemu-user 上のリンク試験。曲の互換性と OS 上での再生は後段"
@@ -3257,6 +3293,7 @@ level = "L1"
 sources = ["userland/lib/snd/chip.c", "userland/lib/snd/mix.c", "tests/support/fixtures/sndl_pcm_le"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "左右を交換した2フレームで混合値 +1/-514 と提出用 s16le バイトが一致"
 limits = "qemu-user の最終 ELF。装置の変換と実機出力は別途受入"
@@ -3317,6 +3354,7 @@ level = "L4"
 sources = ["make:all", "make:private-iso", "tests/support/media.py", "tests/support/ppc_vm.py", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/remote_transport.py", "tools/rshell.py", "userland/shell/rshell_lan.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "製品 ISO の 7450・7400 で cui READY の後、host CLI の ver・ls が新 ID で往復し候補 SHA・PVR・SYS/・SBIN/ が一致"
 limits = "mac99 TCG、隔離 UDP と operator TCP、各起動150秒"
@@ -3334,6 +3372,7 @@ level = "L4"
 sources = ["make:all", "make:private-iso", "tests/support/media.py", "tests/support/ppc_fixture.py", "tests/support/ppc_vm.py", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/link_platform.c", "sys/platform/powermac/lan_service.c", "sys/platform/powermac/hostfs_link_io.c", "sys/platform/powermac/usb_boot.c", "sys/kern/irq/tick.c", "sys/kern/io_work.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["powermac", "link-sh"] }
+weekly_only = ["powermac", "link-sh"]
 needs = []
 expect = "登録順、ALIVE 復帰と媒体待ちの dispatch、起動失敗と残り枠別の LAN・USB・hostfs を試験像の入口で観測"
 limits = "mac99 7450、起動ごと100秒"
@@ -3357,6 +3396,7 @@ level = "L4"
 sources = ["make:all", "make:private-iso", "tests/support/media.py", "tests/support/ppc_fixture.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tools/host_agent.py", "sys/platform/powermac/link_log.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "同じ VM の rshell reboot 前後の異なる boot ID でシェル待ち・アプリ協調点の LOG と /host の保存・再読が一致"
 limits = "7450 隔離 UDP と operator TCP、起動ごと150秒"
@@ -3372,6 +3412,7 @@ level = "L1"
 sources = ["make:private-iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "build/ppc-fd-root.json", "userland/shell/rshell.c", "assets/ppc-fd-netcd.cfg", "assets/ppc-fd-system.cfg"]
 environment = "linux-ppc-cross"
 arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "配信ローダ全長・常駐量、CD と配信 ELF の一致、最小 root と常駐依存を確認"
 limits = "OF の実行、rshell と再起動は後段の起動試験で観測"
@@ -3389,6 +3430,7 @@ level = "L3"
 sources = ["sys/platform/powermac/of_loader.c", "sys/platform/powermac/of_loader_elf.c", "sys/platform/powermac/of_loader_entry.S", "tests/support/fixtures/of_loader/client.c", "tests/support/fixtures/of_loader/client.ld", "tests/support/fixtures/of_loader/cd_entry.c", "tests/support/fixtures/of_loader/cd.ld", "build/ppc-install-boot.mk", "sys/platform/powermac/ofw.c", "sys/arch/ppc/ofw_note.S", "sys/kern/kstring.c", "sys/kern/kstring_c.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["core"] }
+weekly_only = ["core"]
 needs = []
 expect = "CD の同一ディレクトリと HDD の区画を選び、合成 ELF の配置、BSS、引渡しを照合し、短読・失敗時に確保地図と handle 数が戻る"
 limits = "mac99 CD の第2像入口と短読後の OF prompt を観測。キャッシュは命令の存在を検査。実機とリセットは別の受入"
@@ -3415,6 +3457,7 @@ level = "L4"
 sources = ["make:all", "make:private-iso", "tests/support/media.py", "tests/system/ext2_format_shell.py", "tests/support/ppc_fixture.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tools/host_agent.py", "tools/host_image.py", "tools/host_sfs_link.py", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/hostfs_boot.c", "sys/platform/powermac/ide_boot.c", "sys/platform/powermac/root_boot.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
 expect = "SFS と仮想 CD の登録結果に応じて物理 CD を cd0 または cd1 で読み、ホスト不在の mount 失敗後にシェルへ戻る"
 limits = "mac99 TCG、物理 CD と異なる ISO を持つローカル UDP peer"
@@ -3432,6 +3475,7 @@ level = "L4"
 sources = ["userland/shell/rshell_lan.c", "tests/system/ppc_netcd.py", "tools/host_agent_config.py", "make:all", "make:private-iso", "tests/support/media.py", "tests/system/ext2_format_shell.py", "tests/support/ppc_fixture.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tools/host_agent.py", "tools/host_image.py", "tools/host_sfs_link.py", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/hostfs_boot.c", "sys/platform/powermac/ide_boot.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
 expect = "SFS と仮想 CD の登録結果に応じて物理 CD を cd0 または cd1 で読み、接続後に cd0 を mount してホストの内容を読む"
 limits = "mac99 TCG、物理 CD と異なる ISO を持つローカル UDP peer"
@@ -3466,6 +3510,7 @@ level = "L4"
 sources = ["sys/dev/block/netcd.c", "make:private-iso", "build/targets/ppc-powermac.mk", "sys/platform/powermac/of_loader.c", "sys/platform/powermac/of_loader_elf.c", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/ver_backend.c", "userland/shell/cmd_sys.c", "tests/support/ppc_vm.py", "tests/support/ppc_peer.py", "tests/system/ppc_product_rshell.py", "tests/infra/ppc_fd_media.py", "sdk/gen_kapi.py", "sdk/kapi_target_ppc.py", "sys/kern/ime/fep_module.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "両 CPU の CD ローダ・KBOOT 地図・ROOT・FD サービス表示・host CD 内容一致、reboot 後の firmware・ローダ・新 READY・ver、前景キー入力 ver とプロンプト復帰"
 limits = "mac99 TCG、各 CPU 210 秒、実機の OF 網起動は対象外"
@@ -3485,6 +3530,7 @@ level = "L1"
 sources = ["make:iso", "make:private-iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "build/ppc-fd-root.json", "tools/ppc/install_packages.py", "tools/ppc/root_pair.py", "tools/ppc/boot_media.py", "tools/mkpkg.py", "tools/host_sfs_link.py", "tests/infra/ppc_fd_media.py"]
 environment = "linux-ppc-cross"
 arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "INSTALL_CD_LAYOUT_DESIGN §2–4 の物理用 root・install-inputs の 4 点、install alias の配布組、製品 ID・root とパッケージの全ファイル、FD の目録・配信長・圧縮 root を照合"
 limits = "ホストで起動前に読む。実導入・HDD 起動は F3 以降"
@@ -3505,6 +3551,7 @@ level = "L4"
 sources = ["make:iso", "tests/support/ppc_hdd_install.py", "make:private-iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "tests/infra/ppc_install_media.py", "tests/infra/ppc_fd_media.py", "tests/support/media.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tests/system/ext2_format_shell.py", "tests/system/ppc_product_rshell.py", "tools/host_image.py", "tools/mkmod.py", "userland/system/cdinst.c", "userland/system/inst_hdd.c", "sys/platform/powermac/install_target.c", "sys/platform/powermac/install_backend.c", "sys/platform/powermac/of_loader.c", "sys/platform/powermac/product_boot.c", "sys/platform/powermac/partition_view.c", "sys/platform/powermac/root_boot.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "7400 で前景 cdinst が完了し、RESET 後の同一 HDD で OF が製品を起動。実 APM と両 plan、ver・ls・/etc/motd・単独 root を照合"
 limits = "空の IDE HDD と mac99 TCG。外来表と実機は別段"
@@ -3522,6 +3569,7 @@ level = "L4"
 sources = ["make:iso", "tests/support/ppc_hdd_install.py", "make:private-iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "tests/infra/ppc_install_media.py", "tests/infra/ppc_fd_media.py", "tests/support/media.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tests/system/ext2_format_shell.py", "tests/system/ppc_product_rshell.py", "tools/host_image.py", "tools/mkmod.py", "userland/system/cdinst.c", "userland/system/inst_hdd.c", "sys/platform/powermac/install_target.c", "sys/platform/powermac/install_backend.c", "sys/platform/powermac/of_loader.c", "sys/platform/powermac/product_boot.c", "sys/platform/powermac/partition_view.c", "sys/platform/powermac/root_boot.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "7450 で前景 cdinst が完了し、RESET 後の同一 HDD で OF が製品を起動。実 APM と両 plan、ver・ls・/etc/motd・単独 root を照合"
 limits = "空の IDE HDD と mac99 TCG。外来表と実機は別段"
@@ -3538,6 +3586,7 @@ level = "L4"
 sources = ["make:iso", "tests/support/ppc_hdd_install.py", "sys/platform/powermac/install_apm.h", "make:private-iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "tests/infra/ppc_install_media.py", "tests/infra/ppc_fd_media.py", "tests/support/media.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tests/system/ext2_format_shell.py", "tests/system/ppc_product_rshell.py", "tools/host_image.py", "tools/mkmod.py", "userland/system/cdinst.c", "userland/system/inst_hdd.c", "sys/platform/powermac/install_target.c", "sys/platform/powermac/install_backend.c", "sys/platform/powermac/of_loader.c", "sys/platform/powermac/product_boot.c", "sys/platform/powermac/partition_view.c", "sys/platform/powermac/root_boot.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "MBR 付きと後方データのみの両 HDD の ERASE 導入。LBA 0 の DDR 全体と、 RESET 後に HDD 単独の製品と /etc/motd を照合"
 limits = "mac99 7450。740 秒は見込み、PM が測る"
@@ -3553,6 +3602,7 @@ level = "L4"
 sources = ["make:iso", "sys/kern/dev/install_management.c", "tests/support/ppc_hdd_install.py", "sys/platform/powermac/install_apm.h", "make:private-iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "tests/infra/ppc_install_media.py", "tests/infra/ppc_fd_media.py", "tests/support/media.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tests/system/ext2_format_shell.py", "tests/system/ppc_product_rshell.py", "tools/host_image.py", "tools/mkmod.py", "userland/system/cdinst.c", "userland/system/inst_hdd.c", "sys/platform/powermac/install_target.c", "sys/platform/powermac/install_backend.c", "sys/platform/powermac/of_loader.c", "sys/platform/powermac/product_boot.c", "sys/platform/powermac/partition_view.c", "sys/platform/powermac/root_boot.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "HFS 書込み失敗で未完了・終了値 1・旧 LBA 0–3 を確認。同じゲストで ERASE 再導入。LBA 0 の DDR 全体と、 RESET 後に HDD 単独の製品と /etc/motd を照合"
 limits = "mac99 7450。820 秒は見込み、PM が測る"
@@ -3568,6 +3618,7 @@ level = "L4"
 sources = ["make:iso", "tests/support/ppc_hdd_install.py", "sys/platform/powermac/install_apm.h", "make:private-iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "tests/infra/ppc_install_media.py", "tests/infra/ppc_fd_media.py", "tests/support/media.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tests/system/ext2_format_shell.py", "tests/system/ppc_product_rshell.py", "tools/host_image.py", "tools/mkmod.py", "userland/system/cdinst.c", "userland/system/inst_hdd.c", "sys/platform/powermac/install_target.c", "sys/platform/powermac/install_backend.c", "sys/platform/powermac/of_loader.c", "sys/platform/powermac/product_boot.c", "sys/platform/powermac/partition_view.c", "sys/platform/powermac/root_boot.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "書き込み中断後に同じ HDD に FD から再導入。LBA 0 の DDR 全体と、 RESET 後に HDD 単独の製品と /etc/motd を照合"
 limits = "mac99 7450。450 秒は見込み、PM が測る"
@@ -3583,6 +3634,7 @@ level = "L4"
 sources = ["tools/of_console/server.py", "tools/of_console/session.py", "tools/of_console/journal.py", "tools/of_console/policy.py", "tools/of_console/telnet.py", "tools/of_console/uart.py", "tests/support/ppc_vm.py"]
 environment = "qemu-ppc"
 arch = { ppc = ["core"] }
+weekly_only = ["core"]
 needs = []
 expect = "拒否は送信ゼロ、同じ要求は一度だけ。mac99 の OF で printenv と pwd の応答を分離し再接続する"
 limits = "偽後端と mac99 OpenBIOS UART0、全体60秒。G4 実機は別途確認"
@@ -3600,6 +3652,7 @@ level = "L2"
 sources = ["make:pc98-dev-iso", "make:private-iso", "tests/infra/ppc_fd_media.py", "userland/system/cdinst.c", "userland/system/install.c", "userland/system/inst_hdd.c", "userland/system/inst_hdd.h", "userland/system/inst_disk.c", "userland/system/inst_disk.h", "userland/shell/hdprep_plan.h", "userland/lib/rt/pkg.c", "sys/platform/pc98/platform_install_layout.h", "sys/platform/pc98/install_target.c", "sys/platform/powermac/install_target.c", "sys/platform/powermac/platform_install_layout.h", "sys/platform/powermac/install_backend.c", "sys/kern/dev/install_management.c", "sys/include/install_medium.h", "sys/include/inst_target.h", "sys/include/hdprep_plan_contract.h", "sdk/kapi.json", "sys/kapi/kapi_generated.c", "tools/mkpkg.py", "tools/ops/kernel_includes.py", "tests/support/fixtures/install_replace", "tests/support/fixtures/input_policy/arch_io.h", "tests/support/fixtures/input_policy/include/string.h", "sys/kern/kstring_c.c"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "PowerMac の root 長 min(256 MiB, 残容量)、両入口の置換確認と取消時の媒体全体、cdinst の予約失敗時のマウント有無別の全文・終了値、PC-98 の基点版の表示・終了値と非対応 wrapper、COMMIT 失敗時の即時復旧・再予約、両機種の CD 配置・旧盤拒否・分割・欠品の順と承認取消を照合"
 limits = "qemu-i386 で両入口、qemu-ppc で FD 収録の cdinst を実行。IDE と VFS は模擬。"
@@ -3849,6 +3902,7 @@ level = "L1"
 sources = ["sys/kern/io_work.c", "sys/kern/io_kapi.c", "sys/kern/time/ktime.c", "sys/kern/time/time_math.c", "sys/kern/time/time_math.h", "sys/kern/exec/exec_entry_commit.inc", "sys/kern/exec/exec_launch.inc", "tests/support/fixtures/work_time", "tests/support/fixtures/input_policy/loader.c", "tests/support/fixtures/input_policy/loader.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
 expect = "製品と診断で時計出力・callback 件数・公平枠を照合し、製品に逆行フラグを返す関数が残らないこと、診断の逆行・経過差分と親子の区間を読む"
 limits = "模擬時計と実 dispatcher、exec を QEMU user で実行する。装置の時間精度は対象外"
@@ -3912,6 +3966,7 @@ level = "L1"
 sources = ["sys/platform/pc98/input/kbd.c", "sys/platform/pc98/d2_bind.c", "sys/dev/input/kbd_status.c", "sys/dev/input/kbd_dlog.c", "sys/platform/powermac/input_boot.c", "sys/hal/input/input_service.c", "tests/support/fixtures/input_policy/kbd_diag.c", "tests/support/fixtures/input_policy/kbd_diag_shell.c", "userland/shell/cmd_sys.c", "userland/shell/cmd_base.c", "userland/ppc/sh/profile.h"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
 expect = "各 provider の診断 2 口で未提供時の戻りと出力不変、PC-98 の模擬 8251 の読み書き・配送・復帰値と RUNNING の標本を照合。製品 IRQ の逆アセンブルにリング更新呼出しが無い"
 limits = "8251 と下流の配送、system.cfg と KAPI を模擬。実機・ゲスト起動後の操作は対象外"

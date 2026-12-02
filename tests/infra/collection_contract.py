@@ -321,6 +321,12 @@ def verify(config):
         check(collect([plan[0]], args, identity) == 0, "gate exemption was rejected")
         check(json.loads((out / "summary.json").read_text())["rows"][0]["status"] == "NOT_APPLICABLE",
               "gate exemption missing")
+        row.update(gates=["push", "main"], weekly_only=[cfg])
+        for gate in ("push", "main"):
+            check(ci.exemption(row, cfg, gate) == ("NOT_APPLICABLE", f"gate {gate}: weekly only"),
+                  "weekly-only ran on a candidate")
+        check(ci.exemption(row, cfg, "weekly") is None, "weekly gate skipped a weekly-only configuration")
+        del row["weekly_only"]
 
         args.mutate = True
         row.update(environment="python", gates=["main"])
