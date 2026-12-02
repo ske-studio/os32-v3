@@ -7,6 +7,7 @@
 #include "ofw.h"
 #if KBOOT_SH
 #include "port_service.h"
+#include "kstring.h"
 #endif
 static const struct pm_log_sink *sinks[PM_LOG_SINK_MAX];
 static struct pm_log_stats stats[PM_LOG_SINK_MAX];
@@ -106,8 +107,10 @@ static int escc_port_status(u32 *mode, u32 *baud, u32 *fifo)
     return escc_baud ? 0 : -1;
 }
 
+static void escc_port_puts(const char *str) { pm_log_write(str, kstrlen(str)); }
+
 static const PortOps escc_port = {
-    .init = escc_port_init,
+    .init = escc_port_init, .puts = escc_port_puts,
     .getchar_kapi = pm_escc_getchar_kapi,
     .putchar = escc_port_putchar,
     .putchar_kapi = escc_port_putchar,

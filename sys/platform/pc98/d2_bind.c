@@ -56,6 +56,12 @@ static const PortOps pc98_port = {
     .trygetchar = serial_trygetchar, .is_initialized = serial_is_initialized,
     .init_vfast = pc98_port_init_vfast, .get_status = serial_get_status,
     .diag = serial_diag_get,
+    .puts = serial_puts,
+    .gate_set = serial_gate_set,
+    .gate_put = serial_gate_put,
+    .gate_get = serial_gate_get,
+    .hold_take = serial_hold_take,
+    .hold_dropped = serial_hold_dropped,
 };
 static const ConOutputOps pc98_console_output = { .putchar = serial_putchar };
 const EmergencyOps emergency_output = {

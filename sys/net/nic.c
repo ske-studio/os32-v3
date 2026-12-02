@@ -21,6 +21,8 @@
 #include "os32_kapi_shared.h"
 
 static const struct NetAdapter *adapters[NET_NIC_COUNT];
+static enum NetRxState (*rx_states[NET_NIC_COUNT])(void);
+static enum NetNicId owner_id;
 static const struct NetAdapter *owner;
 static const struct NetNicOps *bound;
 static u8 local_mac[6], peer_mac[6];
@@ -47,13 +49,20 @@ static int link_due_clock_valid;
 
 int net_adapter_register(enum NetNicId id, const struct NetAdapter *adapter)
 {
-    if (id != NET_NIC_E82557 && id != NET_NIC_LGY98)
+    return net_adapter_register_rx(id, adapter, 0);
+}
+
+int net_adapter_register_rx(enum NetNicId id, const struct NetAdapter *adapter,
+                            enum NetRxState (*rx_state)(void))
+{
+    if (id <= NET_NIC_AUTO || id >= NET_NIC_COUNT)
         return OS32_ERR_INVAL;
     if (!adapter || !adapter->acquire || !adapter->release)
         return OS32_ERR_INVAL;
     if (adapters[id])
-        return adapters[id] == adapter ? 0 : OS32_ERR_BUSY;
+        return adapters[id] == adapter && rx_states[id] == rx_state ? 0 : OS32_ERR_BUSY;
     adapters[id] = adapter;
+    rx_states[id] = rx_state;
     return 0;
 }
 
@@ -102,9 +111,12 @@ int net_start(enum NetNicId choice, const u8 peer[6])
     const struct NetNicOps *ops = 0;
     int rc;
 
-    if (choice == NET_NIC_AUTO)
-        choice = adapters[NET_NIC_E82557] ? NET_NIC_E82557 : NET_NIC_LGY98;
-    if (choice != NET_NIC_E82557 && choice != NET_NIC_LGY98)
+    if (choice == NET_NIC_AUTO) {
+        for (choice++; choice < NET_NIC_COUNT; choice++)
+            if (adapters[choice]) break;
+        if (choice == NET_NIC_COUNT) return bound ? OS32_ERR_BUSY : OS32_ERR_NOSYS;
+    }
+    if (choice <= NET_NIC_AUTO || choice >= NET_NIC_COUNT)
         return OS32_ERR_INVAL;
     adapter = adapters[choice];
     if (bound) {
@@ -130,6 +142,7 @@ int net_start(enum NetNicId choice, const u8 peer[6])
     rc = net_bind(ops);
     if (!rc) {
         owner = adapter;
+        owner_id = choice;
         fixed_peer = peer != 0;
         if (peer)
             for (u32 i = 0; i < sizeof(peer_mac); i++) peer_mac[i] = peer[i];
@@ -154,6 +167,7 @@ void net_unbind(void)
     bound = 0; /* Gates the permanently registered tick before releasing ops. */
     rx_ms_valid = 0;
     owner = 0;
+    owner_id = NET_NIC_AUTO;
     fixed_peer = 0;
     net_rx_reset(NET_RX_SFS);
     net_rx_reset(NET_RX_LINK);
@@ -182,6 +196,11 @@ int net_mac(u8 out[6])
     }
     link_platform_unlock(flags);
     return rc;
+}
+
+enum NetRxState net_rx_state(void)
+{
+    return rx_states[owner_id] ? rx_states[owner_id]() : NET_RX_DOWN;
 }
 
 u32 net_rx_credit_bytes(void)
@@ -375,8 +394,7 @@ void net_jiffy(void)
         }
         else {
             ticking = 1;
-            if (bound->poll && owner && (owner == adapters[NET_NIC_E82557] ||
-                (LINK_PLATFORM_TICK_RX_LGY98_SLOT && owner == adapters[NET_NIC_LGY98])) &&
+            if (bound->poll && owner &&
                 (u32)(link_platform_now() - last_idle_jiffy) >= LINK_RX_IDLE_RESCUE_JIFFIES &&
                 tick_budget_peek(tick_budget_cnt(IRQ0_SLOT_BUDGET_US / 2),
                                  tick_budget_cnt(NET_TAIL_RX_US))) {

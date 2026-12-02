@@ -17,7 +17,7 @@
 #include "ime_display_private.h"
 #include <platform_ime_render.h>
 #include "../sqlite_engine.h"
-#include "kbd_contract.h"
+#include "sys/hal/input/input_service.h"
 #include "text_screen.h"
 #include "console.h"
 #include "utf8.h"
@@ -41,7 +41,6 @@ extern void ring3_abort_check(void);
 #include "fep_imports.h"
 #define services_public fep_services_public()
 #define services_boot_fault fep_services_boot_fault()
-#define kbd_shift_state fep_kbd_shift_state()
 #endif
 
 
@@ -247,7 +246,7 @@ static int ime_getchar_wait(int interruptible, int *cancelled)
     int result;
 
     /* WM already passed GUI text through FEP before terminal injection. */
-    if (con_sink_is_enabled()) return kbd_getkey_wait(interruptible);
+    if (con_sink_is_enabled()) return input_getkey_wait(interruptible);
     ime_prepare_cui_input();
 
     for (;;) {
@@ -291,7 +290,7 @@ int ime_trygetchar(void)
     int keydata;
     int result;
 
-    if (con_sink_is_enabled()) return kbd_trygetchar();
+    if (con_sink_is_enabled()) return input_trygetchar();
 retry:
     ime_take_cancel();
     ime_prepare_cui_input();
@@ -390,13 +389,13 @@ void ime_set_render(void *table)
 
 static int ime_getkey_wait(int interruptible, int *cancelled)
 {
-    if (!services_public) return kbd_getkey_wait(interruptible);
+    if (!services_public) return input_getkey_wait(interruptible);
     u32 start_tick;
     int resume = 0;
     int keydata;
     int result;
 
-    if (con_sink_is_enabled()) return kbd_getkey_wait(interruptible);
+    if (con_sink_is_enabled()) return input_getkey_wait(interruptible);
     ime_prepare_cui_input();
 
     for (;;) {
@@ -427,10 +426,10 @@ static int ime_getkey_wait(int interruptible, int *cancelled)
 
 int ime_trygetkey(void)
 {
-    if (!services_public) return kbd_trygetkey();
+    if (!services_public) return input_trygetkey();
     int keydata;
 
-    if (con_sink_is_enabled()) return kbd_trygetkey();
+    if (con_sink_is_enabled()) return input_trygetkey();
 retry:
     ime_take_cancel();
     ime_prepare_cui_input();

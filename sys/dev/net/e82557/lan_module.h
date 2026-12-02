@@ -8,6 +8,7 @@
 #include "../../../kern/module/module_runtime.h"
 #include "../../../kern/irq/irq.h"
 #include "../../../kern/mm/dma_pool.h"
+extern const struct NetAdapter net_e82557_adapter;
 #define LAN_MODULE_OPS_VERSION 5u /* SfsIo includes accept_hello */
 typedef struct {
     int (*probe)(const struct pci_dev *dev);

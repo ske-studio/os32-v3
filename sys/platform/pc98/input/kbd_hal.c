@@ -1,5 +1,4 @@
 #include "../../../hal/input/in2_int.h"
-#include "../../../hal/input/keymap.h"
 #include "bootlog.h"
 #include "kbd.h"
 #include "io.h"

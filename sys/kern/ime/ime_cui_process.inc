@@ -3,7 +3,7 @@ static int ime_cui_process(int keydata)
 {
     /* Shift+Space is recognized both ON and OFF. */
     if (((keydata >> 8) & SCANCODE_KEY) == KEY_SPACE &&
-        (kbd_shift_state & SHIFT_SHIFT)) {
+        (input_shift_state() & SHIFT_SHIFT)) {
         ime_toggle();
         return ime_commit_take();
     }

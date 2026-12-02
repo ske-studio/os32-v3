@@ -24,7 +24,7 @@
 /*  EOT までのフレームでない部分を出力として出す)。                        */
 /* ======================================================================== */
 #include "serialfs.h"
-#include "serial_contract.h"
+#include "port_service.h"
 #include "io.h"
 #include "sys/kern/idle_work.h"
 #include "kprintf.h"
@@ -35,6 +35,7 @@
 #include "sfs_lan.h"
 #include "sys.h"
 #include "lan_contract.h"
+#include "sys/net/nic.h"
 #include "sysconfig.h"
 #include "config.h"
 
@@ -57,7 +58,6 @@ extern volatile u32 tick_count;
 static SfsClient g_cli;
 static SfsLan g_lan;
 static int g_use_lan;
-static const SfsLanNic g_nic = { e82557_send, e82557_recv, e82557_get_mac };
 static int g_active;            /* begin の準備から finish の解放まで */
 static u32 g_nonce_ctr;
 static u32 g_lan_rxfull;
@@ -66,13 +66,13 @@ static u32 g_lan_rxfull;
 static int sio_put(void *ctx, const u8 *buf, u32 n)
 {
     (void)ctx;
-    return serial_gate_put(buf, n) == KAPI_SER_TX_OK ? 0 : -1;
+    return port_gate_put(buf, n) == KAPI_SER_TX_OK ? 0 : -1;
 }
 
 static int sio_get(void *ctx)
 {
     (void)ctx;
-    return serial_gate_get();
+    return port_gate_get();
 }
 
 static u32 sio_now(void *ctx)
@@ -103,7 +103,7 @@ static void sfs_send_log(void)
     u32 n;
 
     for (;;) {
-        n = serial_hold_take(buf, (u32)SFS_MAX_PAYLOAD);
+        n = port_hold_take(buf, (u32)SFS_MAX_PAYLOAD);
         if (n == 0) break;
         if (sfs_client_oneway(&g_cli, SFS_T_LOG, buf, (u16)n) != 0) break;
     }
@@ -116,9 +116,9 @@ static void sfs_flush_hold_raw(void)
     u32 n, i;
 
     for (;;) {
-        n = serial_hold_take(buf, (u32)sizeof(buf));
+        n = port_hold_take(buf, (u32)sizeof(buf));
         if (n == 0) break;
-        for (i = 0; i < n; i++) (void)serial_putchar((char)buf[i]);
+        for (i = 0; i < n; i++) (void)port_putchar((char)buf[i]);
     }
 }
 
@@ -192,7 +192,7 @@ static int sfs_finish(int code)
                 g_cli.rtt_samples ? (u32)(g_cli.rtt_total_us / g_cli.rtt_samples) : 0,
                 g_cli.rtt_max_us);
         sfs_send_log();
-        dropped = serial_hold_dropped();
+        dropped = port_hold_dropped();
         if (dropped)
             kprintf(KLOG_LEGACY_YELLOW, "sfs: log dropped %u bytes (oldest)\n", dropped);
         kprintf(KLOG_LEGACY_CYAN, "sfs: exit=%d\n", code);
@@ -205,7 +205,7 @@ static int sfs_finish(int code)
         (void)sfs_client_oneway(&g_cli, SFS_T_EXIT, pl, SFS_EXIT_LEN);
     }
 
-    serial_gate_set(0);
+    port_gate_set(0);
     /* EXIT を送ってから下ろすまでに保留へ入った文字も捨てない (レビュー往復 1、
      * Fable m6)。HELLO が通らなかった回はここで全部を生で流す。どちらも
      * ホストは `sfs run` の行の EOT までの「フレームでない部分」として出す。
@@ -225,7 +225,7 @@ static int sfs_fg_begin(void)
     /* 常駐シェルの `sfs run` だけ (sh.bin・外部プログラムは断る) */
     if (res_owner_get() != APP_ID_SHELL) return OS32_ERR_INVAL;
     if (g_active) return OS32_ERR_BUSY;
-    if (!serial_is_initialized()) return OS32_ERR_INVAL;
+    if (!port_is_initialized()) return OS32_ERR_INVAL;
     /* 待てない (IF=0) まま始めない。tick が進まず期限が来ない */
     if (!_irq_enabled()) return OS32_ERR_INVAL;
     /* (1) /host が空いているか (HostDrv や既存のマウント) */
@@ -238,28 +238,27 @@ static int sfs_fg_begin(void)
             g_use_lan = 0;
             return OS32_ERR_IO;
         }
-        /* These driver entry points belong exclusively to the foreground. */
-        int state = e82557_state();
+        enum NetRxState state = net_rx_state();
         char peer[32]; /* room to detect a too-long configured MAC */
         u32 start;
-        g_lan_rxfull = state == E82557_RX_WAIT;
-        sfs_lan_init(&g_lan, &g_nic, &g_sio, 0);
+        g_lan_rxfull = state == NET_RX_FULL;
+        sfs_lan_init(&g_lan, 0, &g_sio, 0);
         sfs_client_init(&g_cli, &sfs_lan_io, &g_lan, SFS_LAN_BAUD);
         g_cli.max_payload = SFS_LAN_MAX_PAYLOAD;
         g_active = 1;
         /* Free stale frames before waiting for the existing tick recovery.
          * Reset clears peer configuration, so apply SFS_LAN_PEER afterwards. */
-        if (state == E82557_RUNNING || state == E82557_RX_WAIT)
+        if (state != NET_RX_DOWN)
             sfs_lan_reset(&g_lan);
         (void)sysconfig_get_str(SYS_SYSTEM_CFG, "SFS_LAN_PEER", peer, sizeof(peer));
-        if ((state != E82557_RUNNING && state != E82557_RX_WAIT) ||
+        if (state == NET_RX_DOWN ||
             sfs_lan_set_peer(&g_lan, peer) != 0) {
             kprintf(KLOG_LEGACY_LIGHT_RED, "sfs: LAN unavailable or invalid SFS_LAN_PEER\n");
             (void)sfs_finish(OS32_ERR_IO);
             return OS32_ERR_IO;
         }
         start = tick_count;
-        while (!e82557_rx_ready()) {
+        while (net_rx_state() != NET_RX_READY) {
             if ((u32)(tick_count - start) >= sfs_ms_ticks(SFS_LAN_READY_MS)) {
                 kprintf(KLOG_LEGACY_YELLOW,
                         "sfs: LAN RX not ready after %ums; trying HELLO anyway\n",
@@ -269,7 +268,7 @@ static int sfs_fg_begin(void)
             sio_idle(0);
         }
     } else {
-        (void)serial_get_status(&mode, &baud, &fifo);
+        (void)port_get_status(&mode, &baud, &fifo);
         sfs_client_init(&g_cli, &g_sio, (void *)0, baud);
     }
     g_active = 1;
@@ -277,7 +276,7 @@ static int sfs_fg_begin(void)
     g_cli.time_us = sys_time_now;
 
     /* (2) ゲート → (3) HELLO */
-    if (!g_use_lan) serial_gate_set(1);
+    if (!g_use_lan) port_gate_set(1);
     g_nonce_ctr++;
     rc = sfs_client_hello(&g_cli, tick_count ^ (g_nonce_ctr * SFS_NONCE_MIX));
     if (rc != 0) {

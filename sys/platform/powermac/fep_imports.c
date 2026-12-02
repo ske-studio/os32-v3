@@ -1,15 +1,7 @@
 /* Resident providers for the shared FEP private ABI. */
 #include "fep_providers.h"
-#include "input_service.h"
 #include "sqlite_format_contract.h"
-#include "kboot_log.h"
-#include "kstring.h"
 #include <stdarg.h>
-
-int kbd_getkey_wait(int interruptible) { return input_getkey_wait(interruptible); }
-int kbd_trygetchar(void) { return input_trygetchar(); }
-int kbd_trygetkey(void) { return input_trygetkey(); }
-void serial_puts(const char *s) { pm_log_write(s, kstrlen(s)); }
 
 /* FEP only formats integers and strings. Keep va_list on the soft-float side. */
 char *os32_sqlite_snprintf(int size, char *out, const char *format, ...)

@@ -28,7 +28,7 @@
 #include "vfs.h"
 #include "utf8.h"
 #include "kprintf.h"
-#include "serial_contract.h"
+#include "port_service.h"
 #include "kstring.h"
 #include "../mm/kmalloc.h"
 #include "os32_kapi_shared.h"
@@ -56,13 +56,13 @@ static void ime_dict_log_probe(void)
 {
     if (!ring3_call_from_user()) return;
     u32 start = tick_count;
-    serial_puts("raw_wait LOG BEGIN\r\n");
+    port_puts("raw_wait LOG BEGIN\r\n");
     while ((u32)(tick_count - start) < OS32_RAW_WAIT_LOG_TICKS) {
         u32 tick = tick_count;
-        serial_puts(".");
+        port_puts(".");
         while (tick_count == tick) io_wait();
     }
-    serial_puts("\r\nraw_wait LOG END\r\n");
+    port_puts("\r\nraw_wait LOG END\r\n");
 }
 #endif
 
@@ -176,9 +176,9 @@ int ime_dict_open(IME_Dict *dict, const char *path)
     /* 成功の知らせはシリアルだけに出す。GUI (gshell) 中に SHIFT+SPACE で
      * 初めて辞書を開くと、この行が TVRAM に残って GFX 画面に透けるため
      * (2026-09-06 G3 で実測)。失敗は今までどおり画面にも出す。 */
-    serial_puts("IME: Dict loaded (SQLite): ");
-    serial_puts(path);
-    serial_puts("\r\n");
+    port_puts("IME: Dict loaded (SQLite): ");
+    port_puts(path);
+    port_puts("\r\n");
 #if defined(OS32_RAW_WAIT_LOG_TICKS) && OS32_RAW_WAIT_LOG_TICKS > 0
     ime_dict_log_probe();
 #endif
@@ -248,7 +248,7 @@ static int dict_recover(IME_Dict *dict)
     }
     /* 失効による開き直しは印を持ち越さない。I/O エラーによる開き直しは 1 回 */
     dict->io_retried = stale ? 0 : 1;
-    serial_puts("IME: dictionary reopened\r\n");
+    port_puts("IME: dictionary reopened\r\n");
     return 1;
 }
 
