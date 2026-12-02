@@ -17,9 +17,17 @@ static int cd_media_check(Device *self, u32 *generation)
     return 0;
 }
 
+static int cd_iso_read_error(int rc)
+{
+    return rc == OS32_ERR_HOSTDOWN || rc == OS32_ERR_STALE ? rc : VFS_ERR_IO;
+}
+
 static Device cd_device = {
     .name = "cd0", .type = DEV_BLOCK, .bus_type = DEV_BUS_ATAPI,
-    .sect_size = ATAPI_SECTOR_SIZE, .blk_read = cd_read, .blk_read_u32 = 0, .media_check = cd_media_check};
+    .sect_size = ATAPI_SECTOR_SIZE, .blk_read = cd_read, .media_check = cd_media_check,
+    .cache_generation_only = 1, .capacity_unverified = 1,
+    .iso_read_error = cd_iso_read_error
+};
 
 int cd_module_init(CdModuleApi *out)
 {

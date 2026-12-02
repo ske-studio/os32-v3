@@ -30,6 +30,11 @@ def probe(flags):
                "sys/dev/block/ext2_medium_loop.c", "sys/platform/pc98/boot_names.c",
                "sys/platform/pc98/storage/ext2_medium_ide.c", "sys/kern/mm/kmalloc.c",
                "sys/kern/kstring.c", "sys/kern/kstring_c.c"]
+    if "-DISO_MEDIA_PROBE" in flags:
+        sources += [FIXTURE.with_name("media.c"), "sys/dev/ata/cd_body.c"]
+        from tools.ops.kernel_includes import include_flags
+        sources += ["sys/kapi/kapi_generated.c"]
+        flags = [*flags, *include_flags(Path.cwd())]
     if "-DBACKING_PROBE" in flags:
         directory = exe.parent
         image = directory / "a.img"
@@ -54,6 +59,9 @@ def probe(flags):
                        8: "loop remount content", 11: "duplicate image", 12: "backing mount",
                        13: "mounted format", 14: "mounted detach", 15: "ISO heap budget",
                        16: "low heap setup", 17: "low heap truncate",
+                       40: "registered backing lookup", 33: "CD error mapping", 34: "ISO transfer bounds", 35: "CD replacement",
+                       36: "initial PVD retry", 37: "FD media identity",
+                       38: "pending PVD refresh", 39: "bounded media retry",
                        22: "foreground session attach", 23: "foreground pinned unmount",
                        24: "stale loop I/O", 25: "foreground session reuse",
                        29: "live backing sync error", 30: "stale backing recovery",
@@ -66,6 +74,8 @@ def probe(flags):
 def verify(config):
     result = probe([])
     probe(["-DBACKING_PROBE"])
+    probe(["-DLOOKUP_PROBE"])
+    probe(["-DISO_MEDIA_PROBE"])
     trace = probe(["-DHD_TRACE"])
     actual = [f'{"W" if write else "R"} {lba} {count}'
               for write, lba, count in struct.iter_unpack("<III", trace)]

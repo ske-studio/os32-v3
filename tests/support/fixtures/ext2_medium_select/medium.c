@@ -87,6 +87,7 @@ int vfs_open(const char *path, int flags)
 }
 void vfs_close(int fd) { fclose(backing); }
 u32 vfs_get_size(int fd) { fseek(backing, 0, SEEK_END); return ftell(backing); }
+int vfs_fd_is_stale(int fd) { return 0; }
 int vfs_fd_set_pinned(int fd, int on) { return 0; }
 int vfs_seek(int fd, int off, int whence) { return fseek(backing, off, whence); }
 int vfs_read_fd(int fd, void *buf, u32 n)

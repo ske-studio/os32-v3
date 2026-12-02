@@ -125,6 +125,66 @@ static int low_heap_writes(void)
     return 0;
 }
 
+/* Two registered devices have different query results and mount order. */
+static int queries, syncs, sync_result, query_result;
+static int contexts[2];
+
+static int backing_query(Device *dev, int cmd, void *arg)
+{
+    if (cmd != DEV_BLOCK_BACKING_STALE || arg) __builtin_trap();
+    queries++;
+    return dev->bus_id == 1 ? query_result : 0;
+}
+
+static void *backing_mount(int encoded)
+{
+    return &contexts[VFS_MOUNT_DEV_ID(encoded)];
+}
+
+static void backing_umount(void *ctx) {}
+static int backing_mounted(void *ctx) { return 1; }
+static int backing_sync(void *ctx)
+{
+    syncs++;
+    return sync_result;
+}
+
+static int probe_checked_lookup(void)
+{
+    static Device stale = {.name = "lo1", .bus_id = 1, .ioctl = backing_query};
+    static Device live = {.name = "lo0", .ioctl = backing_query};
+    static VfsOps fs = {.name = "backing", .mount = backing_mount,
+                        .umount = backing_umount, .is_mounted = backing_mounted, .sync = backing_sync};
+    dev_init();
+    if (dev_register(&stale) || dev_register(&live) || vfs_register_fs(&fs) ||
+        vfs_mount("/other", "lo0", "backing") || vfs_mount("/media", "lo1", "backing"))
+        return 40;
+    query_result = 1;
+    sync_result = VFS_ERR_NOSPC;
+    if (vfs_umount_checked("/media/") != VFS_ERR_NOTFOUND || syncs || queries) return 40;
+    if (vfs_umount_checked("/other") != sync_result || queries != 1 ||
+        discard_messages || !vfs_is_mounted("/other")) return 40;
+    query_result = -1;
+    if (vfs_umount_checked("/media") != sync_result || queries != 2 ||
+        !vfs_is_mounted("/media")) return 40;
+    query_result = 2;
+    if (vfs_umount_checked("/media") != sync_result || !vfs_is_mounted("/media"))
+        return 40;
+    stale.ioctl = 0;
+    if (vfs_umount_checked("/media") != sync_result || dev_unregister(&stale) ||
+        vfs_umount_checked("/media") != sync_result || queries != 3 ||
+        !vfs_is_mounted("/media") || discard_messages) return 40;
+    stale.ioctl = backing_query;
+    query_result = 1;
+    if (dev_register(&stale) || vfs_umount_checked("/media") || queries != 4 ||
+        discard_messages != 1 || vfs_is_mounted("/media")) return 40;
+    sync_result = 0;
+    if (vfs_umount_checked("/other") || queries != 4 || discard_messages != 1 ||
+        vfs_mount("/", "lo0", "backing")) return 40;
+    int before = syncs;
+    return vfs_umount_checked("/") == VFS_ERR_BUSY && before == syncs && queries == 4 ? 0 : 40;
+}
+
 int probe(void)
 {
     static Device hd = {.name = "hd0", .blk_read = disk_read, .blk_write = disk_write};
@@ -143,6 +203,13 @@ int probe(void)
     loop_dev_init();
     ext2_medium_register(EXT2_MEDIUM_HD, &ext2_medium_ide_ops);
     ext2_medium_register(EXT2_MEDIUM_LOOP, &ext2_medium_loop_ops);
+#ifdef LOOKUP_PROBE
+    return probe_checked_lookup();
+#endif
+#ifdef ISO_MEDIA_PROBE
+    extern int probe_iso_media(void);
+    return probe_iso_media();
+#endif
 #ifdef HD_TRACE
     trace_hd = 1;
 #endif

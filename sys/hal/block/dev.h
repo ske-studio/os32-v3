@@ -69,6 +69,9 @@ struct _Device {
      * NULL media_check means fixed media, generation=0. task context only. */
     int (*blk_read_u32)(Device *, u32 lba, int count, void *buf);
     int (*media_check)(Device *, u32 *generation);
+    unsigned cache_generation_only : 1;
+    unsigned capacity_unverified : 1;
+    int (*iso_read_error)(int rc);
 };
 
 /* ======== 定数 ======== */
@@ -89,7 +92,7 @@ int dev_register(Device *dev);
  * permanent ledger DEVICE reservations. Indices are enumeration only. */
 int dev_unregister(Device *dev);
 
-enum { DEV_BLOCK_READ_AHEAD = 1, DEV_BLOCK_RESET_READ_CACHE };
+enum { DEV_BLOCK_READ_AHEAD = 1, DEV_BLOCK_RESET_READ_CACHE, DEV_BLOCK_BACKING_STALE };
 #define DEV_BLOCK_WRITE_PROTECTED (-4)
 struct dev_read_ahead {
     u32 lba, count;

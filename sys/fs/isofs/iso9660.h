@@ -14,7 +14,6 @@
 
 #include "../vfs.h"
 #include "memmap.h"   /* PIT_HZ */
-#include "atapi_contract.h"    /* ATAPI_READ_MAX_SECTORS */
 
 /* ISO 9660 定数 */
 #define ISO_SECTOR_SIZE       2048
@@ -91,7 +90,7 @@
  * ISO_IDLE_TICKS を超えて空いたとき (FD の「2 秒規則」と同じ考え方)。
  * **CD を入れ替えたら umount / mount する** のが約束 (docs/06_filesystem.md §6-6)。 */
 #define ISO_SCACHE_SLOTS      4       /* 8KB (kzalloc した ctx の中に持つ) */
-#define ISO_RA_SECTORS        ATAPI_READ_MAX_SECTORS   /* 先読みの窓 (mount で kmalloc) */
+#define ISO_RA_SECTORS        16   /* 先読みの窓 (mount で kmalloc) */
 #define ISO_RA_BYTES          ((u32)ISO_RA_SECTORS * ISO_SECTOR_SIZE)
 #define ISO_IDLE_TICKS        (2 * PIT_HZ)  /* 2 秒 */
 #define ISO_PATH_CACHE_MAX    VFS_MAX_PATH

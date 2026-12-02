@@ -49,9 +49,9 @@ int iso9660_resource_check(void *raw, u32 *generation)
     }
     /* ATAPI generations include reset/UA, not just media replacement. Keep
      * the FD resource identity stable while tracking cache identity locally. */
-    if (generation) *generation = dev->bus_type == DEV_BUS_ATAPI ? 0 : gen;
+    if (generation) *generation = dev->cache_generation_only ? 0 : gen;
     if (gen != ctx->media_gen) {
-        if (dev->bus_type == DEV_BUS_ATAPI) {
+        if (dev->cache_generation_only) {
             media_drop_caches(ctx);
             ctx->media_gen = gen;
             return 0;
@@ -62,25 +62,6 @@ int iso9660_resource_check(void *raw, u32 *generation)
         return OS32_ERR_STALE;
     }
     return ctx->block_size ? 0 : OS32_ERR_STALE;
-}
-
-/* ISO sectors -> Device sectors. The shared Device wrapper owns u32/legacy
- * dispatch (#9); do not select ATAPI/netcd here. Used for rebuilding the PVD. */
-static int media_read(Device *dev, u32 lba, u32 count, void *buf)
-{
-    u32 ratio;
-    if (dev->sect_size <= 0 || dev->sect_size > ISO_SECTOR_SIZE ||
-        ISO_SECTOR_SIZE % dev->sect_size) return VFS_ERR_IO;
-    ratio = ISO_SECTOR_SIZE / (u32)dev->sect_size;
-    if (lba > U32_MAX / ratio || count > (u32)S32_MAX / ratio ||
-        (dev->bus_type != DEV_BUS_ATAPI &&
-         (lba > dev->total_sects / ratio ||
-          count > dev->total_sects / ratio - lba))) return VFS_ERR_IO;
-    int rc = dev_blk_read_lba(dev, lba * ratio, (int)(count * ratio), buf);
-    /* Legacy ATAPI -1..-4 are private statuses, not VFS errors. */
-    if (rc && dev->bus_type == DEV_BUS_ATAPI &&
-        rc != OS32_ERR_HOSTDOWN && rc != OS32_ERR_STALE) return VFS_ERR_IO;
-    return rc;
 }
 
 int iso9660_resource_refresh(void *raw)
@@ -100,7 +81,7 @@ int iso9660_resource_refresh(void *raw)
     iso9660_media_drop(ctx);
     rc = dev_media_check(dev, &before);
     if (rc) return rc;
-    rc = media_read(dev, ISO_PVD_LBA, 1, pvd);
+    rc = iso_read_device(dev, ISO_PVD_LBA, 1, pvd);
     checked = dev_media_check(dev, &after);
     if (checked) return checked;
     if (after != before) return OS32_ERR_STALE;
@@ -116,7 +97,7 @@ int iso9660_resource_refresh(void *raw)
         pvd[5] != ISO_PVD_MAGIC[4] || pvd[6] != ISO_PVD_VERSION ||
         le16_rd(pvd + ISO_PVD_BLOCK_SIZE) != ISO_SECTOR_SIZE ||
         volume <= ISO_PVD_LBA ||
-        (dev->bus_type != DEV_BUS_ATAPI &&
+        (!dev->capacity_unverified &&
          volume > dev->total_sects / (ISO_SECTOR_SIZE / dev->sect_size)) ||
         pvd[ISO_PVD_ROOT_REC] < ISO_ROOT_REC_LEN ||
         !(pvd[ISO_PVD_ROOT_REC + ISO_DR_FLAGS] & ISO_FLAG_DIRECTORY) ||
