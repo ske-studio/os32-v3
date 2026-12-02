@@ -24,7 +24,7 @@
 ## 2. 音の段の状態
 | 段 | 状態 |
 |---|---|
-| IS・K1・E1・C2/C3 | PCM 補充、v1 shim、音源の列挙・回収は main (`248ba9a42`・`e821bda12`)。IRQ12 の S2/S3 は `be91d5ed0`・`c6a9d17ec`。IS の実機通常再生は合格。初段 S4 の NP21/W は req84 で合格。Ra266 の製品 IRQ12 S4／IF=0 は未測定。実 86+WSS／実 118 の同線共有は、各実配線の確認と共有実装後の併走を待つ。記録: `~/os32-tmp/run/int1127v-boot-pc98/req84-report.txt`。 |
+| IS・K1・E1・C2/C3 | PCM 補充、v1 shim、音源の列挙・回収は main (`248ba9a42`・`e821bda12`)。IRQ12 の S2/S3 は `be91d5ed0`・`c6a9d17ec`。IS の実機通常再生は合格。初段 S4 の NP21/W は req84 で合格。Ra266 の製品 IRQ12 S4／IF=0 は未測定。実 86+WSS／実 118 の物理ボードは無いので、NP21/W で 86 と 118 を両方オンにして動いた物を正とする (ユーザー 2026-12-02「物理デバイスがないのでNP21Wで86と118をオンにして動作したものを正とする」)。受入は pc98emu で両方オンの構成の PCM・FM・V86 の FM を確かめて閉じる。記録: `~/os32-tmp/run/int1127v-boot-pc98/req84-report.txt`。 |
 | 合成時計 | MUCOM・V86 の SOFT 経路は main (`c36d99df7`・`fdf30fc5d`・`b1fd2381f`、KAPI v95)。旧 V/L/Q の各段との対応は未確認。 |
 | U53 段 1〜3 | ソフト OPNA の装置化、リズム、HAL の chip 登録と MUCOM の接続は main (`9664bb464`・`ea283704e`・`7596cf4ba`、KAPI v97)。合成・出力 22.05 kHz と lead 7 の試聴記録は [決定一覧](../restructure/DECISIONS.md) U53。転送一括化 `92aa68a98` の受入は未確認。 |
 | U53 段 4・5 | 段 4 はユーザーランドに残る合成の整理、段 5 は PowerMac の装置経路。どちらも着手枝は未確認。 |
