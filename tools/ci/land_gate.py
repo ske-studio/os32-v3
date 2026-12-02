@@ -18,7 +18,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from tests.support.impact import comparison
+from tests.support.impact import comparison, weekly_configurations
 from tests.infra.ci import exemption
 
 
@@ -144,13 +144,15 @@ def planned_boots(base, run, artifacts):
                     mutate=True, gate="main")
     rows = tomllib.loads(command("git", "show", f"{sha}:tests/registry.toml").decode())["check"]
     expected = comparison(ROOT, rows, previous, sha, False)
+    weekly = weekly_configurations(rows)
+    candidate_entries = [key for key in expected["entries"] if tuple(key) not in weekly]
     if (plan["identity"] != identity or plan["base"] != previous or plan["selection"] != expected
-            or [[e["id"], e["config"]] for e in plan["entries"]] != expected["entries"]):
+            or [[e["id"], e["config"]] for e in plan["entries"]] != candidate_entries):
         raise ValueError("candidate selection plan differs from current main comparison")
     summary = artifact_json(base, artifacts, f"verified-{sha}-a{attempt}", "summary.json")
     if (type(summary["rc"]) is not int or summary["rc"] != 0 or summary["errors"] != []
             or summary["identity"] != identity or summary["selection"] != expected
-            or [[r["id"], r["config"]] for r in summary["rows"]] != expected["entries"]):
+            or [[r["id"], r["config"]] for r in summary["rows"]] != candidate_entries):
         raise ValueError("candidate collection differs from successful expected plan")
     registry = {row["id"]: row for row in rows}
     for result in summary["rows"]:

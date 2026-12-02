@@ -37,6 +37,46 @@ def package(elf, iso, *assets):
         image.replace(iso)
 
 
+def normalize_access_times(disk):
+    # ISO 9660 PVD root directory record. Walk the generated directories so
+    # Rock Ridge timestamps stay independent of directory order and extent.
+    sector = 2048
+    disk.seek(16 * sector + 156)
+    root = disk.read(34)
+    directories = [root]
+    while directories:
+        directory = directories.pop()
+        start = int.from_bytes(directory[2:6], 'little') * sector
+        size = int.from_bytes(directory[10:14], 'little')
+        disk.seek(start)
+        data = bytearray(disk.read(size))
+        pos = 0
+        while pos < size:
+            length = data[pos]
+            if not length:
+                pos += sector - pos % sector
+                continue
+            end = pos + length
+            name_len = data[pos + 32]
+            name = data[pos + 33:pos + 33 + name_len]
+            if data[pos + 25] & 2 and name not in (b'\x00', b'\x01'):
+                directories.append(data[pos:end])
+            field = pos + 33 + name_len + (name_len % 2 == 0)
+            while field + 4 <= end:
+                field_len = data[field + 2]
+                if field_len < 4 or field + field_len > end:
+                    raise ValueError('invalid ISO system use entry')
+                if data[field:field + 2] == b'TF':
+                    # genisoimage -r emits short modify/access/attribute times.
+                    if data[field + 2:field + 5] != b'\x1a\x01\x0e':
+                        raise ValueError('unexpected Rock Ridge timestamp format')
+                    data[field + 12:field + 19] = data[field + 5:field + 12]
+                field += field_len
+            pos = end
+        disk.seek(start)
+        disk.write(data)
+
+
 def unified(iso, pc98, ppc):
     epoch = int(os.environ['SOURCE_DATE_EPOCH'])
     timestamp = datetime.fromtimestamp(epoch, timezone.utc).strftime('%Y-%m-%d %H:%M:%S')
@@ -76,6 +116,7 @@ def unified(iso, pc98, ppc):
                 raise ValueError('expected a 512-byte Apple driver descriptor block')
             disk.seek(12)
             disk.write(bytes(512 - 12))
+            normalize_access_times(disk)
         listing = subprocess.check_output(['isoinfo', '-i', image, '-f'], text=True)
         if set(listing.splitlines()) != members:
             raise ValueError('incorrect unified ISO inventory')
