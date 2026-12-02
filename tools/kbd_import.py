@@ -82,8 +82,8 @@ def render(rows):
     out += ['};', 'static const u8 s1p_compat[128] = {']
     for pos in range(0, 128, 16):
         out.append('    ' + ', '.join('0x%02x' % i for i in range(pos, pos+16)) + ',')
-    out += ['};', 'static const KmPc98Extensions s1p_ext = { s1p_bank0, 0, s1p_flags, 0, 0 };',
-            'const KmBackend s1p_pc98_backend = { KM_MAP_PC98, 128, s1p_entries, s1p_compat, 0, &s1p_ext };', '']
+    out += ['};', 'static const KmExactExtensions s1p_ext = { s1p_bank0, 0, s1p_flags, 0, 0 };',
+            'const KmBackend s1p_pc98_backend = { KM_MAP_EXACT, 128, s1p_entries, s1p_compat, 0, &s1p_ext };', '']
     return '\n'.join(out)
 
 

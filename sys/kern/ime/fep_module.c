@@ -37,7 +37,6 @@ static void fep_close_input(void)
 }
 int fep_services_stage(void) { return services_stage; }
 u32 fep_services_boot_fault(void) { return services_boot_fault; }
-u8 fep_kbd_shift_state(void) { return input_shift_state(); }
 
 #endif
 

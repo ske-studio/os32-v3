@@ -6,6 +6,9 @@
 #include "io.h"
 #include "in2_int.h"
 #include "kbd_contract.h"
+#ifndef __PPC__
+#include "sys/platform/pc98/input/kbd.h"
+#endif
 
 unsigned input_test_irq;
 static int exclusive, caller = 1, user, deny_read;
@@ -668,7 +671,7 @@ static int test_provider(void)
     unsigned modifier = KEY_CTRL, letter = 0x2b;
     u8 direction;
     for (unsigned shift = 0; shift <= 1; ++shift)
-        if (ikm_policy_action(2, INPUT_CONTEXT_GUI, KM_MAP_PC98, KEY_TAB, KEY_TAB,
+        if (ikm_policy_action(2, INPUT_CONTEXT_GUI, KM_MAP_EXACT, KEY_TAB, KEY_TAB,
                               KM_MOD_ALT | shift, &direction) ||
             direction != KBD_POLICY_ACTION_SWITCH_APP) return 86;
 #endif

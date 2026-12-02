@@ -85,9 +85,10 @@ static int check_edges(void)
 }
 
 #ifndef __PPC__
+#include "sys/platform/pc98/input/kbd.h"
 static void shift_a_map(const KmBackend *map, u16 code, KmPolicyKey *out)
 {
-    if (map->id != KM_MAP_PC98 || code != KEY_SHIFT) return;
+    if (map->id != KM_MAP_EXACT || code != KEY_SHIFT) return;
     for (unsigned i = 0; i < 8; ++i)
         out->bank[0][i] = (KmExactCell){0xf500, KM_BSD_SPECIAL, 0x9b};
 }
@@ -103,7 +104,7 @@ static int check_native(void)
     u16 gen;
     int src = input_src_register(INPUT_KIND_KBD, INPUT_ORIGIN_NATIVE, &gen);
     if (src < 0 || km_backend_register(&pc98_jp_backend) ||
-        km_source_bind(src, gen, KM_MAP_PC98)) return 61;
+        km_source_bind(src, gen, KM_MAP_EXACT)) return 61;
     km_policy_read_install(shift_a_map);
     KmState state;
     tick(2, milliseconds + 30);
