@@ -76,9 +76,9 @@ PII 266 MHz で声数 1→3→6、SSG、FIFO、リズムを順に加え、各 pe
 
 1. NP21/W は req86 の**窓 2**（FM なし、WSS 単独、ini の表記は `SNDboard=60`）を選ぶ。PM は窓 2 の ini の写しを今回の試験名 `soft86-w2.ini` として明示的に `/isoft86-w2.ini` で起動し、実際の ini 名・値、像 SHA と媒体 CRC を収録に添える。保存済み 0188h・0288h の双方 ABSENT、WSS の BIOS INT5、実 stream open 成功、IRQ12・DMA #1 と played 増加を同じ起動で記録してから聴取する。0x64 は実 86 素通しの回帰窓。窓 2 の既存記録は wave の再生までで、冷間初回には underrun が一度ある。初回と再起動後の結果を別記する。[冷間起動の記録](../../tasks/DEFERRED_TESTS.md)
 2. CI 配布物の fmtone.img（RAW 77×2×8、1024 byte/sector）を使う。HostDrv 配備後、OS32 シェルで `v86 -b /host/test/fmtone.img` を実行する。FMTONE は先頭セクタから直接起動し、仮想 IRQ0 のベクタを設定する。通常の -b は FM_SOFT を指定して begin を試す。カーネルは保存 probe を読み、実音源・UNKNOWN・対象出力なしは資源取得前に NOSYS を返す。この戻りだけ従来の boot2 に進む。両 ABSENT の候補で begin が成功したら、アプリは最初の run より前に L3 のソフト OPNA と stream を開く。begin の BUSY や候補選択後の open 失敗はエラー終了し、取得済みの sid は end する。snd2 のユーザー設定値を probe の代用にしない。ゲストは sndl_test.c の左単音（algorithm 7、block 4、F-number 0269h）を基本 bank の byte OUT で設定する。28h=10h の後、仮想 IRQ0 の経過 tick をメモリで待ち、2 秒後に 28h=00h。待ちループ自体は I/O を行わない。消音を 1 秒保持して終了する。DOS 起動・終了、キーボードの既存経路を保つ。
-ソフト OPNA は空きが複数 period のときも共通の合成時刻窓を保つ。明示的に開いた stream は、残量が少なければ最初の 256 frames を確定し、余裕があれば最大 1024 frames をまとめて供給する。DOS へ戻る前は次の 10 ms、復帰・drain、最初の確定、DMA 位置の観測遅れ、128 frames のガードまでの残量を確保する。暗黙 stream は退役待ちの間に既存 scratch へ最大 2 period を準備し、部分受理後も未送信の標本を先に送る。通常 pump は一度に 1 period まで供給し、最後の空き period は前回の書込みから半 period 経ってから供給する。DOS は実際に書込みが進み、HAL に 3 period、scratch に次の 1 period がある時に再入する。補充中もゲスト時計を進め、再入直前に満了した仮想要求を PIC の通常条件で配送する。初段の対象は IRQ0。後段の OPNA タイマと FIFO 閾値にも同じ時刻境界を使う。`sndl_test soft` は close 直前の underruns を表示し、0 以外は FAIL とする。
+ソフト OPNA は空きが複数 period のときも共通の合成時刻窓を保つ。明示的に開いた stream は、残量が少なければ最初の 256 frames を確定し、余裕があれば最大 1024 frames をまとめて供給する。DOS へ戻る前は次の 10 ms、復帰・drain、最初の確定、DMA 位置の観測遅れ、128 frames のガードまでの残量を確保する。暗黙 stream は退役待ちの間に既存 scratch へ最大 2 period を準備し、部分受理後も未送信の標本を先に送る。通常 pump は一度に 1 period まで供給し、最後の空き period は前回の書込みから半 period 経ってから供給する。DOS は実際に書込みが進み、HAL に 3 period、scratch に次の 1 period がある時に再入する。補充中もゲスト時計を進め、再入直前に満了した仮想要求を PIC の通常条件で配送する。初段の対象は IRQ0。後段の OPNA タイマと FIFO 閾値にも同じ時刻境界を使う。現行の受入は装置出力の PCM と提出列を照合し、無音区間と underruns を記録する。
 
-対の kernel-tick-probe 像で `sndl_test_diag.bin soft` を実行すると、close の直前に記録を確定し、終了時に HostDrv に出す。`pump.bin` は発音ループの直近 8192 回。`pi.bin` には再生 IRQ の直近 512 回について、同じ DMA 読みの区間内位相、p+1 の margin 拒否とその break で後続区間を調べずに終えた印を残す。tick の救済は PI 件数に含めない。ヘッダに PI 総数、DMA_STEP、最初の underrun の EVENT_STG・REFILL_TRIED、その時点までの underruns、発音ループ全体の pump 最大間隔 (µs) を置く。
+履歴（段 4 で廃止した診断像の記録形式）。対の kernel-tick-probe 像で `sndl_test_diag.bin soft` を実行すると、close の直前に記録を確定し、終了時に HostDrv に出す。`pump.bin` は発音ループの直近 8192 回。`pi.bin` には再生 IRQ の直近 512 回について、同じ DMA 読みの区間内位相、p+1 の margin 拒否とその break で後続区間を調べずに終えた印を残す。tick の救済は PI 件数に含めない。ヘッダに PI 総数、DMA_STEP、最初の underrun の EVENT_STG・REFILL_TRIED、その時点までの underruns、発音ループ全体の pump 最大間隔 (µs) を置く。
 
 補充中の AGAIN は最初の返却から同じ 50 ms の期限を使う。各回の `v86s_run` に `slice_ms=0` を渡すと、保留中の CTRL+STOP は通常の END として回収し、それ以外はゲストを再開せず SLICE と現在時刻を返す。期限切れと待機中の停止は、部分受理分の残りを再送待ちせず stream を ABORT してからセッションを end する。正常終了は従来どおり drain する。
 
@@ -91,7 +91,7 @@ PII 266 MHz で声数 1→3→6、SSG、FIFO、リズムを順に加え、各 pe
 
 | 段（製品行数の概算） | 入口で検証する差分 | 変更対象（新設予定を含む）と落とす変異 |
 |---|---| --- |
-| 最初の聴取（既存、NP21/W） | CS4231 が使える構成で診断コマンド `sndl_test soft` を実行。左の FM 単音を 2 秒聴き、右の 256 frames ごとの目印と PASS を確認する。実 FM を搭載した設定でもこのコマンドは SOFT を指定する。 | userland/diag/sndl_test.c。左の発音と右の目印を別々に収録する。 |
+| 履歴（段 4 で廃止した IL 診断） | CS4231 が使える構成で診断コマンド `sndl_test soft` を実行。左の FM 単音を 2 秒聴き、右の 256 frames ごとの目印と PASS を確認する。実 FM を搭載した設定でもこのコマンドは SOFT を指定する。 | userland/diag/sndl_test.c。左の発音と右の目印を別々に収録する。 |
 | 最初の DOS 聴取（Q1・L3 後、下記手順） | 窓 2 の PCM 単独機で自動 SOFT を選び、同じ DOS ゲストの発音・消音を二回収録する。通常 tick の SLICE を使う。 | V2 の byte OUT、V3 の文脈保存・drain・回収、V5 の既存四口、V6 の合成・pump だけを先行する。REP、IOREAD、期限起床、FIFO は後段。 |
 | V0 資料・実線測定 | 下記の未照合欄を埋める。I/O なし短周期、PI 単独、TI＋PI 同時で予定期限→検出→run 復帰→VM 再入→注入を実測し、上記の周期別予算と比較する。PI 単独では仮想要求ゼロ、同時 PI では補充完了を確認する。 | CS4231 の pcm_e4_diag.c と VM 復帰の診断対。PI を期限扱いする変異 |
 | 共通 IRQ/PIC（200–350） | 実 FM 反射と仮想要求で両 IMR、STI shadow、ICW2、片側 EOI、別要因残存、stack fault 時の IRR/ISR 不変を検査。 | v86_pic.c・v86.c。stack 検査前に IRR を消費 |

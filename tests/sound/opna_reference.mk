@@ -12,4 +12,3 @@ $(OPNA_ARCHIVE): $(wildcard lib/os32_opna/src/*.rs) lib/os32_opna/Cargo.toml lib
 	    CARGO_TARGET_DIR="$(OPNA_CARGO_DIR)" cargo build --locked --release \
 	    -Zjson-target-spec -Zbuild-std=core,compiler_builtins -Zbuild-std-features=compiler-builtins-mem \
 	    --manifest-path lib/os32_opna/Cargo.toml --target "$(OPNA_TARGET)"
-

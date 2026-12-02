@@ -3894,15 +3894,17 @@ x86_seconds = { pc98 = 43 }
 spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "ADPCM とリズムの成立条件" }
 subsystem = "sound"
 level = "L1"
-sources = ["userland/cmds/mucom", "userland/lib/snd", "lib/os32_opna", "lib/mucom88", "sdk/include/os32", "tests/support/fixtures/mucom88", "sys/dev/sound/soft_opna"]
+sources = ["userland/cmds/mucom", "userland/lib/snd", "lib/os32_opna", "lib/mucom88", "sdk/include/os32", "tests/support/fixtures/mucom88", "sys/dev/sound/soft_opna", "sys/kern/exec/exec_finish.inc", "sys/hal/sound/snd2_chip.c"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "sampl1〜3 の先頭10秒を22.05 kHz で部分受理と一括受理でバイト比較し、有限曲の DRAIN のゼロ埋めと送信故障を確認する"
+expect = "sampl1〜3 の先頭10秒を22.05 kHz で部分受理と一括受理でバイト比較し、旧経路の同音色の sampl1 と有限曲の PCM、FULL 待ちでの所有回収と再演奏、DRAIN のゼロ埋めと送信故障を確認する"
 limits = "同期ホスト PCM 出口。実音・underrun はゲスト受入"
 gates = ["push", "main"]
 weekly_only = ["pc98"]
 mutations = [
+ { id = "omit_exec_chip_reclaim", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_finish.inc", old = "    snd2_chip_reclaim(id);", new = "    (void)id;", fail = "MUCOM owner reclaim failed" },
+ { id = "silence_both_recordings", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna.c", old = "    *samples = *frames = used;", new = "    kmemset(pcm, 0, 4 * used); *samples = *frames = used;", fail = "song PCM differs from ADPCM rhythm reference" },
  { id = "resend_short_pcm", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna_run.c", old = "int n = pcm_submit(fm, fm->pcm + 4 * fm->sent,\n", new = "int n = pcm_submit(fm, fm->pcm,\n", fail = "song PCM differs" },
  { id = "wrong_upload_mode", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "{1,0,0x60,0}", new = "{1,0,0x20,0}", fail = "ADPCM RAM differs" },
  { id = "lose_drain_failure", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna_run.c", old = "return rc ? rc : closed;", new = "return closed;", fail = "DRAIN failure lost" }]

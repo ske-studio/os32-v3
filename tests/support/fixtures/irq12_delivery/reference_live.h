@@ -45,4 +45,3 @@ int sndl_clock_room(u32 handle);
  * or ABORT to discard pending output. */
 int sndl_clock_submit(u32 handle, const unsigned char *pcm, u32 frames);
 #endif
-
