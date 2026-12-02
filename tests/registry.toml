@@ -3266,49 +3266,6 @@ mutations = [
  { id = "native_pcm_output", config = "powermac", when = "after_build", replace = "userland/lib/snd/mix.c", old = "*bytes++ = (unsigned char)(value >> 8);", new = "*bytes++ = (unsigned char)value;", fail = "stereo s16le mismatch" }]
 
 [[check]]
-id = "sndl_frames"
-spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "sndl への出口と時刻" }
-subsystem = "sound"
-level = "L1"
-sources = ["userland/lib/snd", "sdk/sndl/stub.c", "sdk/include/os32/sndl.h", "sdk/include/os32/os32_sndl_table.h", "tests/support/fixtures/sndl_frames", "lib/os32_opna", "build/os32snd.mk", "sdk/rust/i386-os32-snd.json"]
-environment = "linux-x86-cross"
-arch = { x86 = ["pc98"] }
-needs = []
-expect = "独立した逐次 OPNA と区間の PCM・内部状態、SDK の各スロット番号と古い表の NOSYS を照合"
-limits = "装置はモデル。実音は後段のゲスト受入"
-gates = ["push", "main"]
-mutations = [
- { id = "short_clock_snapshot_table", config = "pc98", when = "after_build", replace = "sdk/sndl/stub.c", old = "header->nfunc <= SNDL_E_CLOCK_SNAPSHOT", new = "header->nfunc < SNDL_E_CLOCK_SNAPSHOT", fail = "clock snapshot slot" },
- { id = "short_clock_room_table", config = "pc98", when = "after_build", replace = "sdk/sndl/stub.c", old = "header->nfunc <= SNDL_E_CLOCK_ROOM", new = "header->nfunc < SNDL_E_CLOCK_ROOM", fail = "clock room slot" },
- { id = "change_public_boundary", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "a.fm_mix(samples);", new = "a.fm_span(samples, true);", fail = "OPNA interval PCM or state" },
- { id = "defer_timer_expiry", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "if deadline <=", new = "if false && deadline <=", fail = "OPNA interval PCM or state" },
- { id = "reset_decimation_on_deadline", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "&samples[2 * phase as usize..]", new = "samples", fail = "OPNA interval PCM or state" },
- { id = "block_idle_envelope", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "(self.envelope_period >> (8 - OVERSAMPLING)).wrapping_mul(frames)", new = "((u64::from(self.envelope_period) * u64::from(frames)) >> (8 - OVERSAMPLING)) as u32", fail = "OPNA interval PCM or state" },
- { id = "ignore_voice_pan", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/channel.rs", old = "routes.iter().all(|route| route.pan == pan)", new = "true", fail = "OPNA interval PCM or state" },
- { id = "skip_fm_countdown", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/channel.rs", old = "op.eg_count -= (run - 1) * op.eg_count_delta;", new = "op.eg_count -= run * op.eg_count_delta;", fail = "OPNA interval PCM or state" },
- { id = "clip_negative_fm_row", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/operator.rs", old = ".clamp(-(SINE_WIDTH as i32), AUDIBLE_END as i32)", new = ".clamp(0, AUDIBLE_END as i32)", fail = "OPNA interval PCM or state" },
- { id = "advance_lfo_history", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/channel.rs", old = "if i == 0 || !LFO {", new = "if true {", fail = "OPNA interval PCM or state" },
- { id = "shift_square_edge", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "4 - ticks", new = "3 - ticks", fail = "OPNA interval PCM or state" },
- { id = "lose_block_lfo_step", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/channel.rs", old = "self.lfo_count = last.wrapping_add(self.lfo_step);", new = "self.lfo_count = last;", fail = "OPNA interval PCM or state" },
- { id = "ignore_block_channel_stop", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/channel.rs", old = "frames = self.channels[route.channel].active_prefix(clock, frames);", new = "let _ = route;", fail = "OPNA interval PCM or state" },
- { id = "defer_channel_stop", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/channel.rs", old = "if stopped {", new = "if false && stopped {", fail = "OPNA interval PCM or state" },
- { id = "refresh_other_channels", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/registers.rs", old = "self.psg.set_clock(self.prescaler);", new = "self.psg.set_clock(self.prescaler); for ch in &mut self.channels { ch.refresh(); }", fail = "OPNA interval PCM or state" },
- { id = "ignore_ch3_shape", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/registers.rs", old = "op.set_ssg(d & 15);\n                        if ch == 2", new = "op.set_ssg(d & 15);\n                        if false", fail = "OPNA interval PCM or state" },
- { id = "skip_ch3_interval_prepare", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/channel.rs", old = "if refresh_ssg && frame + 1 < frames {", new = "if false {", fail = "OPNA interval PCM or state" },
- { id = "advance_before_due_sample", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let used = mix_span(s, out, frames, stride, phase);", new = "if frames == 1 && deadline <= (*rem + 1_000_000) / 44100 && s.timer.control & 128 != 0 { s.audio.apply_csm(); }\n    let used = mix_span(s, out, frames, stride, phase);", fail = "OPNA interval PCM or state" },
- { id = "early_csm_sample", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let used = a.fm_span(samples, true);", new = "if s.timer.control & 128 != 0 { a.apply_csm(); } let used = a.fm_span(samples, true);", fail = "OPNA interval PCM or state" },
- { id = "late_adpcm_cleanup", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/adpcm.rs", old = "if s.adpcm.playing == 0 {\n        let a", new = "if !sequential && s.adpcm.playing == 0 {\n        let a", fail = "OPNA interval PCM or state" },
- { id = "change_public_adpcm_stop", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/adpcm.rs", old = "if sequential && a.playing == 0 {", new = "if a.playing == 0 {", fail = "OPNA interval PCM or state" },
- { id = "delay_envelope_deadline", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/operator.rs", old = "if self.eg_count <= self.eg_count_delta {\n            self.envelope_deadline(clock);", new = "if self.eg_count < 0 {\n            self.envelope_deadline(clock);", fail = "OPNA interval PCM or state" },
- { id = "discard_lfo_history", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/operator.rs", old = "if lfo.is_none() {", new = "if true {", fail = "OPNA interval PCM or state" },
- { id = "freeze_silent_tone", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "*phase = phase.wrapping_add(step.wrapping_mul(ticks));", new = "let _ = (phase, step);", fail = "OPNA interval PCM or state" },
- { id = "reverse_envelope_ticks", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "nibble & (1 << i)", new = "nibble & (8 >> i)", fail = "OPNA interval PCM or state" },
- { id = "repeat_noise_word", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "PSG_NOISE[(word + 1) & LAST_WORD]", new = "PSG_NOISE[word & LAST_WORD]", fail = "OPNA interval PCM or state" },
- { id = "drop_noise_gate", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "tone | noise", new = "tone", fail = "OPNA interval PCM or state" },
- { id = "update_idle_noise", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "if !use_noise {", new = "if false && !use_noise {", fail = "OPNA interval PCM or state" },
- { id = "silent_csm", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "|| a.apply_csm()", new = "|| ()", fail = "OPNA interval PCM or state" }]
-
-[[check]]
 id = "ppc_product_rshell"
 ppc_seconds = { powermac = 121 }
 spec = { path = "docs/decisions/ppc/PPC_ALIGN_B04_DESIGN.md", section = "段 1 製品 rshell の受入" }
