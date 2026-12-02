@@ -284,7 +284,7 @@ static const u8 pack_source[] = {
 
 int vfs_open(const char *path, int mode)
 {
-    require(cr3 == 0x4000 && !mapped && !pack_fd && !mode, "rhythm open context");
+    require(cr3 == 0x4000 && mapped && !pack_fd && !mode, "rhythm open context");
     require(!__builtin_strcmp(path, "/sys/share/mucom88/rhythm.pak"), "rhythm pack path");
     if (pack_case == PACK_ABSENT) return -1;
     pack_fd = 1;
@@ -299,7 +299,7 @@ int vfs_fstat(int fd, OS32_Stat *st)
 }
 int vfs_read_fd(int fd, void *buf, u32 bytes)
 {
-    require(fd == 91 && pack_fd && !mapped && bytes <= 4096, "pack read context");
+    require(fd == 91 && pack_fd && mapped && bytes <= 4096, "pack read context");
     require(!pack_stop || !pack_reads, "read after rhythm STOP");
     fault_at(3);
     ++pack_reads;
@@ -396,10 +396,18 @@ int __wrap_v86_boot_prepare(const char *path, const char *second, struct v86_con
 #endif
     return 0;
 }
-int v86_mem_enable_slices(void) { return 0; }
+/* The foreground pump keeps the guest low map for the whole session. */
+struct boot_fm;
+struct boot_fm *v86_sound_current(void);
+int v86_mem_enable_slices(void)
+{
+    require(!v86_sound_current(), "foreground keeps the guest map");
+    return 0;
+}
 void v86_mem_suspend(void)
 {
     require(cr3 == 0x4000, "suspend master");
+    require(!v86_sound_current(), "foreground keeps the guest map");
 #ifdef CLOCK_GUEST
     mapped = 0;
 #endif
@@ -408,9 +416,9 @@ void v86_mem_suspend(void)
 void v86_mem_resume(void)
 {
     require(cr3 == 0x4000, "resume master");
+    require(!v86_sound_current(), "foreground keeps the guest map");
 #ifdef CLOCK_GUEST
     mapped = 1;
-    fault_at(1);
 #endif
 }
 void v86_session_end(void) {
@@ -816,14 +824,14 @@ static void interrupted_boots(void)
     fail_ram = 1;
     require(kernel_clock_boot() == OS32_ERR_NOSPC, "partial sound page allocation");
     fail_ram = 0;
-    for (fault_location = 1; fault_location <= 3; ++fault_location) {
+    for (fault_location = 2; fault_location <= 3; ++fault_location) {
         if (!__builtin_setjmp(landing)) {
             clock_demand = 1;
             clock_traps = clock_irets = clock_ms = 0;
             dispatch_boot("clock.img", "second.img", 1);
             require(0, "missing exception");
         }
-        require(mapped == (fault_location == 1) && v86_call_pinned() && (fault_location == 3 ? pack_fd && !clock_stream_live : clock_stream_live) &&
+        require(mapped && v86_call_pinned() && (fault_location == 3 ? pack_fd && !clock_stream_live : clock_stream_live) &&
                 allocated && cr3 == 0x4000, "exception ownership");
         v86_call_cleanup();
         v86_call_cleanup();

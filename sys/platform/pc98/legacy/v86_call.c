@@ -230,7 +230,9 @@ static int prepare_soft(const char *path, const char *second)
     int rc = v86_boot_prepare(path, second, &soft->ctx);
     if (rc) return rc;
     for (u32 port = 0x188; port <= 0x18f; ++port) tss_iomap_deny(port);
-    if (v86_mem_enable_slices()) {
+    /* The foreground pump is kernel code only: it keeps the guest low map,
+     * page zero and mailbox in place between slices. A CPL3 caller does not. */
+    if (!soft->foreground && v86_mem_enable_slices()) {
         v86_session_end();
         return OS32_ERR_NOSPC;
     }
@@ -246,7 +248,7 @@ static int prepare_soft(const char *path, const char *second)
         v86_session.fm_index[0] = v86_session.fm_index[1] = 0;
     }
     v86_session.soft_input = 1;
-    v86_mem_suspend();
+    if (!soft->foreground) v86_mem_suspend();
     return 0;
 }
 
@@ -317,8 +319,10 @@ static void run_soft_slice(const V86_RunIn *in, V86_Exit *out)
 #ifdef TICK_PROBE
         tick_probe_soft_begin(TP_SOFT_ENTER);
 #endif
-        if (!soft->foreground) paging_load_cr3(paging_kernel_pd_phys());
-        v86_mem_resume();
+        if (!soft->foreground) {
+            paging_load_cr3(paging_kernel_pd_phys());
+            v86_mem_resume();
+        }
         if (soft->ctx.io_length) {
             retire_fm_byte(value);
             soft->ctx.io_length = 0;
@@ -331,8 +335,10 @@ static void run_soft_slice(const V86_RunIn *in, V86_Exit *out)
             reason = v86_run_slice(&soft->ctx);
         }
         if (reason == V86_EXIT_SLICE) v86_session.sound_refill = 0;
-        v86_mem_suspend();
-        if (!soft->foreground) paging_load_cr3(call.cr3);
+        if (!soft->foreground) {
+            v86_mem_suspend();
+            paging_load_cr3(call.cr3);
+        }
 #ifdef TICK_PROBE
         tick_probe_soft_end(TP_SOFT_LEAVE);
 #endif

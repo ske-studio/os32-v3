@@ -171,7 +171,7 @@ extern int clock_close_stop(void), clock_is_mapped(void);
 extern void clock_foreground_fault(void), clock_check_level(void);
 int snd2_stream_open(const SND2_StreamDesc *desc, u32 *id)
 {
-    check(!clock_stream_live && !clock_is_mapped(), "open while suspended");
+    check(!clock_stream_live && clock_is_mapped(), "open with the guest map kept");
     clock_check_level();
     if (clock_device_failure == 1) return OS32_ERR_IO;
     clock_stream_live = 1;
