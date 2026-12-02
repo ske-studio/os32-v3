@@ -1,3 +1,4 @@
+#include "geforce_contract.h"
 #include "sys/input/input_context.h"
 /* GF_FEAT4_DESIGN final 2026-11-04 addendum, A3 wire/session/case0..7.
  * OS32's staged camera protocol has no nouveau equivalent. Hardware work

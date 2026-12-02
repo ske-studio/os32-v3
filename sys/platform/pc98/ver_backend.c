@@ -1,3 +1,4 @@
+#include "gfx_config.h"
 #include "platform_ver.h"
 #include "boot_diag.h"
 #include "cpu.h"

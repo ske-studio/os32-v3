@@ -1,0 +1,6 @@
+#ifndef OS32_TRIDENT_KIND_H
+#define OS32_TRIDENT_KIND_H
+
+#define GFX2_KIND_TRIDENT 5
+
+#endif

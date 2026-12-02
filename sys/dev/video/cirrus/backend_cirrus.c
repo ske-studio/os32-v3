@@ -34,6 +34,7 @@
 /*  デバイス窓の恒等 alias は USER にしない (契約 G4、e11b2)。              */
 /* ======================================================================== */
 
+#include "sys/dev/video/cirrus/cirrus_display.h"
 #include "kdebug_measure.h"
 #include "memmap.h"
 #include "../../../hal/gfx/gfx_internal.h"   /* gfx.h, pc98.h, memmap.h */
@@ -230,7 +231,7 @@ static int cirrus_probe(void)
         !ledger_surface_find(LEDGER_SF_CIRRUS, LEDGER_ROLE_CLIENT)) return 0;
 
     /* 段 2: auto では NP21/W の上でだけボードの ID を読む (上の段取りの注記)。 */
-    if (gfx_get_backend_pref() != GFX_PREF_CIRRUS && !np2_detect()) return 0;
+    if (!cirrus_explicitly_selected() && !np2_detect()) return 0;
 
     if (!s_glue->probe || !s_glue->probe()) { cirrus_sync_io(); return 0; }
     if (!wab_cirrus_probe(s_glue))          { cirrus_sync_io(); return 0; }

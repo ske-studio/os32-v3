@@ -1,3 +1,5 @@
+#include "geforce_contract.h"
+#include "gfx_lifecycle.h"
 /*
  * Copyright 1993-2003 NVIDIA, Corporation
  * Copyright 2006 Dave Airlie
@@ -49,7 +51,7 @@ int gf_v2_idle(void);
 #define gfx_flip_enabled (*geforce_context->flip)
 #define gfx_display_page (*geforce_context->page)
 #endif
-extern void geforce_display_failed(void) __attribute__((weak));
+extern void gfx_display_failed(void) __attribute__((weak));
 
 #define GF_WIDTH 640
 #define GF_HEIGHT 480
@@ -544,7 +546,7 @@ static void geforce_fail(void)
 {
     failed = 1;
     geforce_stop();
-    if (geforce_display_failed) geforce_display_failed();
+    if (gfx_display_failed) gfx_display_failed();
 }
 
 /* The video context retains its F4 loan even if start closed admission.
@@ -773,12 +775,12 @@ static void geforce_enter(void)
 }
 static void geforce_leave(void)
 {
-    if (active && routed && geforce_stop() && geforce_display_failed)
-        geforce_display_failed();
+    if (active && routed && geforce_stop() && gfx_display_failed)
+        gfx_display_failed();
 }
 static void geforce_shutdown(void)
 {
-    if (active && geforce_stop() && geforce_display_failed) geforce_display_failed();
+    if (active && geforce_stop() && gfx_display_failed) gfx_display_failed();
 }
 
 static const GfxMode geforce_modes[] = {

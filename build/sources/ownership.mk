@@ -515,6 +515,7 @@ OWN_CONTRACT += sys/include/exec_wait_contract.h|common
 OWN_CONTRACT += sys/include/ext2_medium_contract.h|common
 OWN_CONTRACT += sys/include/fdc_contract.h|common
 OWN_CONTRACT += sys/include/fm_contract.h|common
+OWN_CONTRACT += sys/include/gfx_lifecycle.h|common
 OWN_CONTRACT += sys/include/geforce_contract.h|common
 OWN_CONTRACT += sys/include/ide_contract.h|common
 OWN_CONTRACT += sys/include/kbd_contract.h|common

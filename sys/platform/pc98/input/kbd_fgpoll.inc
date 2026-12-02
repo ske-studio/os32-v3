@@ -3,10 +3,10 @@
  * OS32 uses foreground waits/tries instead of the alarm worker. The resident
  * adapter owns deadlines; keep no timer state here.
  * Included after kbd_gui_mode, outside IRQ and ring dequeue critical sections. */
-#include "../../../dev/video/geforce/geforce_module.h"
+#include "gfx_lifecycle.h"
 
 static void kbd_foreground_poll(void)
 {
     if (!kbd_gui_mode)
-        geforce_foreground_poll();
+        gfx_foreground_poll();
 }

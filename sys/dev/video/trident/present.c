@@ -1,4 +1,5 @@
 /* RAM CLIENT transfer policy; direct VRAM CLIENT only synchronizes. */
+#include "sys/dev/video/trident/trident_kind.h"
 #include "trident.h"
 #include "pc98.h"
 #include "sys/hal/gfx/gfx_internal.h"

@@ -1,6 +1,7 @@
 /* Each allocator page has its own offset in a shared host memory file.
  * Inspect its physical alias independently of the VA installed by C7. */
 #include "gfx2_sw.h"
+#include "display_provider.h"
 #include "paging.h"
 #include "redir_access.h"
 
@@ -11,6 +12,21 @@ static u8 owners[PAGES], pins[PAGES], readback[3 * PAGE_SIZE];
 static struct addrspace app = {.owner = 7, .generation = 11, .pd_phys = PAGE_SIZE};
 static u32 cr3 = PAGE_SIZE;
 static GfxBackend v1, trident;
+const struct gfx_provider *display_provider_for(const GfxBackend *be)
+{
+    static GfxSyncCtx *sync[2][2];
+    static const struct gfx_provider device = {.v1 = &trident, .kind = 5, .sync = sync[0],
+        .software_ops = &gfx2_v1_shim, .driver = "trident", .connector_type = GFX2_CONN_VGA,
+        .shim_scanout_formats = (1 << GFX2_FMT_INDEX8) | (1 << GFX2_FMT_RGB565) | (1 << GFX2_FMT_XRGB8888)};
+    static const struct gfx_provider planar = {.v1 = &v1, .kind = 1, .sync = sync[1],
+        .software_ops = &gfx2_v1_shim, .driver = "pc98", .connector_type = GFX2_CONN_PC98_ANALOG};
+    return be == &trident ? &device : be == &v1 ? &planar : NULL;
+}
+const struct gfx_provider *display_provider_by_kind(u32 kind)
+{
+    return display_provider_for(kind == 5 ? &trident : kind == 1 ? &v1 : NULL);
+}
+
 u32 gfx2_pal[256];
 
 static int host_call(u32 nr, u32 a, u32 b)
@@ -173,7 +189,7 @@ static int published(struct gfx2_adapter *a)
 static int run(void)
 {
     struct gfx2_adapter *a=&gfx2_adapters[0];
-    if (gfx2_adapter_register(&trident,GFX2_KIND_TRIDENT,GFX2_AF_ACTIVE) ||
+    if (gfx2_adapter_register(display_provider_for(&trident), GFX2_AF_ACTIVE) ||
         a->be!=&gfx2_v1_shim) return 9;
     fd=host_call(356,(uptr)"gfx2-pages",0);
     if (fd<0 || host_call(93,fd,PAGES*PAGE_SIZE) || map_pages(PHYS,PAGES*PAGE_SIZE,0)) return 7;
@@ -183,13 +199,13 @@ static int run(void)
     int rc=published(a);
     if (!rc) rc=exercise(a,GFX2_POOL_SYSMEM);
     if (rc) return rc;
-    if (gfx2_adapter_register(&v1,GFX2_KIND_PC98,GFX2_AF_ACTIVE)) return 9;
+    if (gfx2_adapter_register(display_provider_for(&v1), GFX2_AF_ACTIVE)) return 9;
     a=gfx2_active();
     if (!a || a->be!=&gfx2_v1_shim) return 9;
     rc=exercise(a,GFX2_POOL_SYSMEM);
     if (rc) return rc;
     /* The v1 shim has no GART. Supply just the device hooks for the GART case. */
-    if (gfx2_adapter_register(&v1,GFX2_KIND_PC98,GFX2_AF_ACTIVE)) return 9;
+    if (gfx2_adapter_register(display_provider_for(&v1), GFX2_AF_ACTIVE)) return 9;
     static GfxBackendV2 gart_device;
     gart_device=gfx2_v1_shim;
     gart_device.alloc=surf_ok; gart_device.release=surf_ok;

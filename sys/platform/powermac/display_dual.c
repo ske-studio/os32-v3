@@ -1,3 +1,4 @@
+#include "sys/dev/video/of_fb/of_fb_kind.h"
 #include "sys/kern/console/console_dual.h"
 #include "display_text.h"
 #include "sys/hal/gfx/v2/gfx2_int.h"

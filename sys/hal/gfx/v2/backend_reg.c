@@ -1,19 +1,19 @@
 /* HAL v2 adapter registry (HAL_V2_DESIGN §11-7, C1). */
 #include "gfx2_int.h"
+#include "display_provider.h"
 #include "module_runtime.h"
 #include "redir_access.h"
 #include "kprintf.h"
 
 struct gfx2_adapter gfx2_adapters[GFX2_MAX_ADAPTERS];
 u32 gfx2_quar_owner;
-static GfxSyncCtx *sync_tab[GFX2_KIND_MAX + 1][2];
 static u8 heap_retry[GFX2_MAX_ADAPTERS];
 static int quar_warned, heap_warned;
 
-static struct gfx2_adapter *adapter_by_v1(GfxBackend *v1)
+static struct gfx2_adapter *adapter_by_provider(const struct gfx_provider *device)
 {
     for (u32 i = 0; i < GFX2_MAX_ADAPTERS; i++)
-        if (gfx2_adapters[i].v1 == v1) return &gfx2_adapters[i];
+        if (device && gfx2_adapters[i].provider == device) return &gfx2_adapters[i];
     return NULL;
 }
 
@@ -96,17 +96,19 @@ static void adapter_heap_init(struct gfx2_adapter *a)
     a->vram_phys = phys;
 }
 
-int gfx2_adapter_register(GfxBackend *v1, u32 kind, u32 flags)
+int gfx2_adapter_register(const struct gfx_provider *device, u32 flags)
 {
     struct gfx2_adapter *a;
     const GfxBackendV2 *be;
     int rebound;
-    if (!v1 || !kind || kind > GFX2_KIND_MAX ||
+    if (!device || !device->v1 || !device->kind ||
         (flags & ~(GFX2_AF_ACTIVE | GFX2_AF_ONBOARD))) return OS32_ERR_INVAL;
-    be = v1->v2 ? v1->v2 : &gfx2_v1_shim;
+    GfxBackend *v1 = device->v1;
+    be = v1->v2 ? v1->v2 : device->software_ops;
+    if (!be) return OS32_ERR_INVAL;
     if (v1->v2 && be_check(be, v1->v2_mod)) return OS32_ERR_INVAL;
-    a = adapter_by_v1(v1);
-    if (a && (a->kind != kind || (a->be != be && a->be != &gfx2_lost_be)))
+    a = adapter_by_provider(device);
+    if (a && a->be != be && a->be != &gfx2_lost_be)
         return OS32_ERR_INVAL;
     if (!a) {
         for (u32 i = 0; i < GFX2_MAX_ADAPTERS; i++) {
@@ -124,8 +126,9 @@ int gfx2_adapter_register(GfxBackend *v1, u32 kind, u32 flags)
     if (!a->v1) {
         a->index = (u32)(a - gfx2_adapters);
         a->gen = 1;
+        a->provider = device;
         a->v1 = v1;
-        a->kind = kind;
+        a->kind = device->kind;
         a->flags = flags & GFX2_AF_ONBOARD;
     }
     rebound = a->be != be;
@@ -148,7 +151,7 @@ int gfx2_adapter_register(GfxBackend *v1, u32 kind, u32 flags)
 
 static int detach_stopped_heads(struct gfx2_adapter *a)
 {
-    int rc = a->kind == GFX2_KIND_GEFORCE ? a->be->stop(a->ctx) : 0;
+    int rc = a->provider && a->provider->stop_before_detach ? a->be->stop(a->ctx) : 0;
     if (rc) {
         gfx2_adapter_lost(a, 1);
         return rc;
@@ -172,7 +175,7 @@ int gfx2_adapter_activate(struct gfx2_adapter *a)
     if (old && old != a) {
         u32 gen = old->gen;
         old->flags &= ~GFX2_AF_ACTIVE;
-        if (old->kind == GFX2_KIND_GEFORCE && old->v1->shutdown) old->v1->shutdown();
+        if (old->provider && old->provider->shutdown_on_switch && old->v1->shutdown) old->v1->shutdown();
         stop_rc = detach_stopped_heads(old);
         old->gen = gen + 1;
         if (!old->gen) old->gen = 1;
@@ -191,7 +194,7 @@ int gfx2_adapter_activate(struct gfx2_adapter *a)
 
 void gfx2_adapter_unregister(GfxBackend *v1)
 {
-    struct gfx2_adapter *a = v1 ? adapter_by_v1(v1) : NULL;
+    struct gfx2_adapter *a = adapter_by_provider(display_provider_for(v1));
     if (!a || a->be == &gfx2_lost_be) return;
     gfx2_adapter_lost(a, 0);
     a->be = &gfx2_lost_be;
@@ -210,8 +213,9 @@ int gfx2_caller_get(struct gfx2_caller *c)
 
 int gfx2_sync_publish(u32 kind, u32 head, GfxSyncCtx *ctx)
 {
-    if (!kind || kind > GFX2_KIND_MAX || head >= 2) return OS32_ERR_INVAL;
-    sync_tab[kind][head] = ctx;
+    const struct gfx_provider *device = display_provider_by_kind(kind);
+    if (!device || !device->sync || head >= 2) return OS32_ERR_INVAL;
+    device->sync[head] = ctx;
     return 0;
 }
 
@@ -219,9 +223,9 @@ int gfx2_sync_get(const struct gfx2_adapter *a, u32 head, GfxSyncCtx **ctx, u32 
 {
     *ctx = NULL;
     *mode = 0;
-    if (!a || !a->kind || a->kind > GFX2_KIND_MAX || head >= 2 ||
-        !sync_tab[a->kind][head]) return OS32_ERR_NOTFOUND;
-    *ctx = sync_tab[a->kind][head];
+    if (!a || !a->provider || !a->provider->sync || head >= 2 ||
+        !a->provider->sync[head]) return OS32_ERR_NOTFOUND;
+    *ctx = a->provider->sync[head];
     *mode = (u32)gfxsync_mode(*ctx);
     return 0;
 }

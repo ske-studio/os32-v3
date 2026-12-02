@@ -199,7 +199,7 @@ syscall_complete:
 #endif
     /* Resident deadline/pending check only; F5 work runs at a due foreground
      * point after caller restoration and before the resulting abort check. */
-    if (exec_gfx_poll_due(tick_count)) exec_gfx_poll();
+    exec_gfx_poll_if_due(tick_count);
 #ifdef SND2_WRITER_DIAG
     sw_point(SW_GFX);
 #endif

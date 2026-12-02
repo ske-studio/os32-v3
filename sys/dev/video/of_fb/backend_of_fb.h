@@ -19,6 +19,7 @@ int of_fb_replace(const u8 *src, u32 pitch, u32 bytes);
 int of_fb_bind(const struct of_fb_desc *d);
 int of_fb_ready(void);
 void of_fb_unbind(void);
+int of_fb_palette(int first, int count, const u8 *rgb);
 int of_fb_present(int x, int y, int w, int h);
 int of_fb_copy(const u8 *src, u32 pitch, u32 bytes,
                int x, int y, int w, int h);

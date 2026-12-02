@@ -2,6 +2,7 @@
  * (第 5 段 B3: sys/hal/gfx/gfx_core.c・gfx_core_init.inc から移した。値と順は不変。)
  * UNDOCUMENTED io_disp.md: GDC CSRFORM、モード F/F1・F/F2、A4h/A6h のページ。 */
 #include "pc98.h"
+#include "video/pc98_video.h"
 #include "gfx_internal.h"
 #include "display_restore.h"
 #include "kstring.h"
@@ -75,4 +76,23 @@ void gfx_clear_planar_pages(u32 plane_size)
     kmemset((u8 *)P2V(VRAM_PLANE_R), 0, plane_size);
     kmemset((u8 *)P2V(VRAM_PLANE_G), 0, plane_size);
     kmemset((u8 *)P2V(VRAM_PLANE_I), 0, plane_size);
+}
+
+int pc98_start_selected_mode(int legacy200, u8 *const planes[], u32 plane_bytes)
+{
+    if (planes[0] && planes[1] && planes[2] && planes[3]) {
+        gfx_reset_dirty();
+        display_text_hide();
+        for (unsigned i = 0; i < GVRAM_PLANES; i++)
+            kmemset(planes[i], 0, plane_bytes);
+        display_planar16();
+    }
+    display_planar_start(legacy200);
+    gfx_clear_planar_pages(plane_bytes);
+    display_flip_pages(0, 1);
+    gfx_set_flip_enabled(1);
+    if (legacy200) gfx_reset_page_history();
+    palette_init();
+    gfx_scroll_init();
+    return 0;
 }

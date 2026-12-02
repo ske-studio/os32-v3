@@ -1,5 +1,5 @@
 /* Fixed INDEX8 OF scanout. CPU rendering uses common sysmem surfaces. */
-#include "sys/hal/gfx/v2/gfx2_int.h"
+#include "sys/hal/gfx/v2/gfx2_v1_display.h"
 #include "backend_of_fb.h"
 
 /* Native backends carry their v1 backend as context. */
@@ -19,38 +19,6 @@ static int shim_caps(void *c, GFX2_Caps *out)
         out->fmt_scanout = 1u << GFX2_FMT_INDEX8;
     out->palette_entries = 0;
     return rc;
-}
-
-static int shim_heap_range(void *c, u32 *base, u32 *size, u32 *phys)
-{
-    (void)c;
-    *base = *size = *phys = 0;
-    return 0;
-}
-
-static int shim_fence_state(void *c, u32 *done, u32 *fail)
-{
-    (void)c;
-    *done = *fail = 0;
-    return 0;
-}
-
-static int shim_enum_head(void *c, u32 head, GFX2_HeadInfo *out)
-{
-    const GfxBackend *b = c;
-    return gfx2_v1_enum_head(b, head, out);
-}
-
-static int shim_enum_conn(void *c, u32 conn, GFX2_ConnectorInfo *out)
-{
-    const GfxBackend *b = c;
-    return gfx2_v1_enum_conn(b, conn, out);
-}
-
-static int shim_enum_mode(void *c, u32 head, u32 fmt, u32 i, GFX2_ModeInfo *out)
-{
-    const GfxBackend *b = c;
-    return gfx2_v1_enum_mode(b, head, fmt, i, out);
 }
 
 /* No surface pointer survives a call: core owns scan references, detach and
@@ -83,70 +51,14 @@ static int shim_flip(void *c, u32 head, const struct gfx2_surf *s, u32 flags, u3
     return surface_copy(c, head, s);
 }
 
-static int shim_vblank_wait(void *c, u32 head, u32 after, u32 dl, u32 *seen)
-{
-    GfxBackend *b = c;
-    return !b->vsync ? OS32_ERR_NOSYS : b->vsync(head, after, dl, seen);
-}
-
 static int shim_palette(void *c, u32 first, u32 count, const u32 *xrgb)
 { (void)c; (void)first; (void)count; (void)xrgb; return OS32_ERR_NOSYS; }
-
-static int shim_gamma(void *c, u32 head, const u16 *rgb)
-{
-    GfxBackend *b = c;
-    return !b->gamma ? OS32_ERR_NOSYS :
-        b->gamma(head, (const u16 (*)[256])rgb);
-}
-
-static int shim_cursor_image(void *c, u32 head, const struct gfx2_surf *s)
-{
-    GfxBackend *b = c;
-    if (!b->cursor_image || !s->kva) return OS32_ERR_NOSYS;
-    const struct GfxCursorImage image = {
-        .argb_pm = (const u32 *)s->kva, .bytes = s->bytes, .pitch = s->pitch,
-        .width = s->w, .height = s->h, .hot_x = 0, .hot_y = 0,
-    };
-    return b->cursor_image(head, &image);
-}
-
-static int shim_cursor_move(void *c, u32 head, i32 x, i32 y)
-{
-    GfxBackend *b = c;
-    return !b->cursor_move ? OS32_ERR_NOSYS : b->cursor_move(head, x, y);
-}
-
-static int shim_cursor_show(void *c, u32 head, u32 show)
-{
-    GfxBackend *b = c;
-    return !b->cursor_show ? OS32_ERR_NOSYS : b->cursor_show(head, show);
-}
-
-static int shim_dpms(void *c, u32 head, u32 state)
-{
-    GfxBackend *b = c;
-    return !b->dpms ? OS32_ERR_NOSYS : b->dpms(head, state);
-}
-
-static int shim_check(void *c, const struct gfx2_exec *e)
-{
-    (void)c;
-    (void)e;
-    return OS32_ERR_NOSYS;
-}
 
 static int shim_alloc(void *c, struct gfx2_surf *s)
 {
     (void)c;
     (void)s;
     return OS32_ERR_NOSYS;
-}
-
-static int shim_release(void *c, struct gfx2_surf *s)
-{
-    (void)c;
-    (void)s;
-    return 0;
 }
 
 static int shim_kva(void *c, const struct gfx2_surf *s, u8 **va)
@@ -157,67 +69,11 @@ static int shim_kva(void *c, const struct gfx2_surf *s, u8 **va)
     return OS32_ERR_NOSYS;
 }
 
-static int shim_gart_bind(void *c, const u32 *pfn, u32 n, u32 *off)
-{
-    (void)c;
-    (void)pfn;
-    (void)n;
-    (void)off;
-    return OS32_ERR_NOSYS;
-}
-
-static int shim_gart_unbind(void *c, u32 off, u32 n)
-{
-    (void)c;
-    (void)off;
-    (void)n;
-    return 0;
-}
-
-static int shim_emit(void *c, const struct gfx2_exec *e, u32 fence)
-{
-    (void)c;
-    (void)e;
-    (void)fence;
-    return OS32_ERR_NOSYS;
-}
-
-static int shim_readback(void *c, const struct gfx2_exec *e, u8 *buf)
-{
-    (void)c;
-    (void)e;
-    (void)buf;
-    return OS32_ERR_NOSYS;
-}
-
-static int shim_kick(void *c)
-{
-    (void)c;
-    return 0;
-}
-
-static int shim_fence_emit(void *c, u32 fence, u32 dl)
+static int shim_fence(void *c, u32 fence, u32 dl)
 {
     (void)c;
     (void)fence;
     (void)dl;
-    return OS32_ERR_NOSYS;
-}
-
-static int shim_fence_wait(void *c, u32 fence, u32 dl)
-{
-    (void)c;
-    (void)fence;
-    (void)dl;
-    return OS32_ERR_NOSYS;
-}
-
-static int shim_edid(void *c, u32 conn, u32 block, u8 *out)
-{
-    (void)c;
-    (void)conn;
-    (void)block;
-    (void)out;
     return OS32_ERR_NOSYS;
 }
 
@@ -240,33 +96,33 @@ const GfxBackendV2 of_fb_v2 = {
     .abi = GFX_HAL2_ABI,
     .ctx = &gfx_backend_of_fb,
     .caps = shim_caps,
-    .check = shim_check,
-    .heap_range = shim_heap_range,
+    .check = gfx2_display_check,
+    .heap_range = gfx2_display_heap_range,
     .alloc = shim_alloc,
-    .release = shim_release,
+    .release = gfx2_display_release,
     .kva = shim_kva,
-    .gart_bind = shim_gart_bind,
-    .gart_unbind = shim_gart_unbind,
-    .emit = shim_emit,
-    .readback = shim_readback,
-    .kick = shim_kick,
-    .fence_emit = shim_fence_emit,
-    .fence_state = shim_fence_state,
-    .fence_wait = shim_fence_wait,
-    .enum_head = shim_enum_head,
-    .enum_conn = shim_enum_conn,
-    .enum_mode = shim_enum_mode,
-    .edid = shim_edid,
+    .gart_bind = gfx2_display_gart_bind,
+    .gart_unbind = gfx2_display_gart_unbind,
+    .emit = gfx2_display_emit,
+    .readback = gfx2_display_readback,
+    .kick = gfx2_display_kick,
+    .fence_emit = shim_fence,
+    .fence_state = gfx2_display_fence_state,
+    .fence_wait = shim_fence,
+    .enum_head = gfx2_display_enum_head,
+    .enum_conn = gfx2_display_enum_conn,
+    .enum_mode = gfx2_display_enum_mode,
+    .edid = gfx2_display_edid,
     .mode_set = shim_mode_set,
     .flip = shim_flip,
     .flip_done = shim_flip_done,
-    .vblank_wait = shim_vblank_wait,
+    .vblank_wait = gfx2_display_vblank_wait,
     .palette = shim_palette,
-    .gamma = shim_gamma,
-    .cursor_image = shim_cursor_image,
-    .cursor_move = shim_cursor_move,
-    .cursor_show = shim_cursor_show,
-    .dpms = shim_dpms,
+    .gamma = gfx2_display_gamma,
+    .cursor_image = gfx2_display_cursor_image,
+    .cursor_move = gfx2_display_cursor_move,
+    .cursor_show = gfx2_display_cursor_show,
+    .dpms = gfx2_display_dpms,
     .stop = shim_stop,
 };
 

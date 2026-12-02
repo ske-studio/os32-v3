@@ -1,7 +1,7 @@
 # Trident S3: VA0 body, function imports, paired optional GUI distribution.
 TRIDENT_OUT := $(BUILD_OUT)/trident
 TRIDENT_GEN := $(addprefix $(TRIDENT_OUT)/,trident_imports.h trident_imports.json trident_import_slots.c trident_import_stubs.S trident_provider_types.c trident_kexports.c)
-TRIDENT_DEF_SOURCES := sys/include/debug_probe.h sys/dev/video/trident/trident_module.h sys/include/gfx_hal.h sys/include/gfx_mode.h sys/dev/video/trident/trident.h sys/hal/gfx/palette.h lib/serial_diag.h sys/kern/mm/kmalloc.h sys/dev/char/serial.h sys/include/serial_contract.h sys/include/gfx_sync.h sys/hal/gfx/gfx_hal2.h sys/hal/gfx/v2/gfx2_int.h sys/hal/gfx/sync/sync_int.h
+TRIDENT_DEF_SOURCES := sys/dev/video/trident/trident_kind.h sys/include/debug_probe.h sys/dev/video/trident/trident_module.h sys/include/gfx_hal.h sys/include/gfx_mode.h sys/dev/video/trident/trident.h sys/hal/gfx/palette.h lib/serial_diag.h sys/kern/mm/kmalloc.h sys/dev/char/serial.h sys/include/serial_contract.h sys/include/gfx_sync.h sys/hal/gfx/gfx_hal2.h sys/hal/gfx/v2/gfx2_int.h sys/hal/gfx/sync/sync_int.h
 $(TRIDENT_GEN) &: tools/gen_sqlite_imports.py tools/gen_kdebug_imports.py tools/module_schema.py tools/prototypes/trident_imports.def $(TRIDENT_DEF_SOURCES)
 	python3 tools/gen_sqlite_imports.py --module trident --out-dir $(TRIDENT_OUT)
 

@@ -1,3 +1,4 @@
+#include "gfx_lifecycle.h"
 #include "kernel_tick.h"   /* tick_count */
 #include "sys/hal/gfx/v2/gfx2_int.h"
 #include "debug_probe.h"
@@ -116,7 +117,7 @@ static void heat_stop_consume(void)
     heat_bridge.stop_state.state=GF5_STOPPED;
     /* Stop and route precede the existing GUI -> CUI handoff. */
     if (recover_app) {
-        geforce_display_stopped();
+        gfx_display_stopped();
         AppSlot *app=appslot_get(appslot_cur());
         if (app && app->state!=APP_STATE_FREE) app->abort_req=1;
     }
