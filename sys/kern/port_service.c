@@ -31,6 +31,34 @@ static const PortOps *port_provider = &port_empty_port;
 static const ConOutputOps port_empty_output = { .putchar = port_empty_putchar };
 static const ConOutputOps *output_provider = &port_empty_output;
 
+void port_puts(const char *str)
+{
+    if (port_provider->puts) port_provider->puts(str);
+}
+void port_gate_set(int on)
+{
+    if (port_provider->gate_set) port_provider->gate_set(on);
+}
+int port_gate_put(const u8 *buf, u32 n)
+{
+    return port_provider->gate_put ? port_provider->gate_put(buf, n) : -1;
+}
+int port_gate_get(void)
+{
+    return port_provider->gate_get ? port_provider->gate_get() : -1;
+}
+u32 port_hold_take(u8 *buf, u32 max)
+{
+    return port_provider->hold_take ? port_provider->hold_take(buf, max) : 0;
+}
+u32 port_hold_dropped(void)
+{
+    return port_provider->hold_dropped ? port_provider->hold_dropped() : 0;
+}
+int port_putchar(char c)
+{
+    return port_provider->putchar ? port_provider->putchar(c) : -1;
+}
 void port_register(const PortOps *ops) { port_provider = ops; }
 void port_init(u32 baud) { port_provider->init(baud); }
 void port_puts_kapi(const char *str)

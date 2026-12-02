@@ -3,6 +3,7 @@
 #include "sys/platform/powermac/nic_gem.h"
 #include "sys/dev/net/gem/gem.h"
 #include "sys/dev/net/ne2000/ne2000.h"
+#include "sys/dev/net/ne2000/lgy98.h"
 #include "sys/dev/net/e82557/lan_module.h"
 #include "io.h"
 
@@ -36,6 +37,7 @@ void link_tick(void) { links++; }
 int lan_module_session_acquire(void) { return 1; }
 void lan_module_session_release(void) {}
 int e82557_state(void) { return E82557_RUNNING; }
+static enum NetRxState test_rx_state(void) { return NET_RX_FULL; }
 void e82557_get_mac(u8 *mac) {}
 u32 e82557_rx_free(void) { return 0; }
 int e82557_send(const void *p, u32 n) { return 0; }
@@ -81,7 +83,8 @@ u32 net_rx_demux_budget(const struct NetNicOps *ops, const u8 *mac,
 static int step(void) { return provider->step(provider->state, &slice); }
 static int interrupt_adapter(enum NetNicId id, const struct NetAdapter *adapter)
 {
-    if (net_adapter_register(id, adapter) || net_start(id, 0)) return 1;
+    if (id == NET_NIC_LGY98 && net_adapter_register(id, adapter)) return 1;
+    if (net_start(id, 0)) return 1;
     requests = links = receives = peeks = 0;
     allow_rescue = 1;
     net_rx_schedule();
@@ -99,6 +102,16 @@ static int interrupt_adapter(enum NetNicId id, const struct NetAdapter *adapter)
 
 int exercise(int gem)
 {
+    if (PM_NET_NIC_GEM == NET_NIC_LGY98) return 13;
+    if (gem && (net_adapter_register(PM_NET_NIC_GEM, &net_gem_adapter) ||
+                net_start(NET_NIC_AUTO, 0))) return 14;
+    if (gem) net_unbind();
+    if (net_rx_state() != NET_RX_DOWN) return 15;
+    if (net_adapter_register_rx(NET_NIC_E82557, &net_e82557_adapter, test_rx_state) ||
+        net_start(NET_NIC_AUTO, 0)) return 16;
+    if (net_rx_state() != NET_RX_FULL) return 17;
+    net_unbind();
+    if (net_rx_state() != NET_RX_DOWN) return 18;
     int rc = interrupt_adapter(NET_NIC_E82557, &net_e82557_adapter);
     if (rc) return rc;
     if (!gem) return interrupt_adapter(NET_NIC_LGY98, &net_lgy98_adapter);

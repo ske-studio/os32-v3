@@ -11,6 +11,7 @@
 #define LGY98_H
 
 #include "types.h"
+extern const struct NetAdapter net_lgy98_adapter;
 #include "ne2000_regs.h"
 
 /* ---- BASE からのオフセット ---- */

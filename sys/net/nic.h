@@ -8,6 +8,8 @@
  * rx preserves IF and only scans/copies/recycles a bounded number of frames:
  * no wait/yield. poll is optional for interrupt-driven adapters and must not repeat the E82557 recovery tick.
  * Credit is in bytes, including for LGY's page-based hardware. */
+enum NetRxState { NET_RX_DOWN, NET_RX_FULL, NET_RX_STARTING, NET_RX_READY };
+enum NetRxState net_rx_state(void);
 struct NetNicOps {
     int (*tx)(const void *, u32);
     int (*rx)(void *, u32, u32 *);
@@ -42,13 +44,14 @@ int net_rx_take(u16 protocol, void *out, u32 cap, u32 *len);
 /* Queued frames only; caller holds IF=0. */
 u32 net_rx_queued(u16 protocol);
 
-/* sys/net/nic.h: NetNicOps は段0のまま。id: AUTO=0, E82557=1, LGY98=2 */
-enum NetNicId { NET_NIC_AUTO, NET_NIC_E82557, NET_NIC_LGY98, NET_NIC_COUNT };
+/* Ascending concrete IDs are the AUTO preference order. */
+enum NetNicId { NET_NIC_AUTO, NET_NIC_E82557, NET_NIC_LGY98, NET_NIC_GEM, NET_NIC_COUNT };
 struct NetAdapter { int (*acquire)(const struct NetNicOps **out); void (*release)(void); };
 int net_adapter_register(enum NetNicId id, const struct NetAdapter *adapter);
+int net_adapter_register_rx(enum NetNicId id, const struct NetAdapter *adapter,
+                            enum NetRxState (*rx_state)(void));
 int net_start(enum NetNicId choice, const u8 peer[6]); void net_unbind(void);
 int net_tx(const void *frame, u32 len); int net_mac(u8 out[6]); u32 net_rx_credit_bytes(void);
-extern const struct NetAdapter net_lgy98_adapter, net_e82557_adapter;
 
 #define NET_RX_SCAN_MAX 8u
 /* Logical protocols, not EtherTypes. Empty AGAIN; insufficient cap NOSPC

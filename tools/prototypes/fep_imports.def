@@ -344,10 +344,10 @@
       "source": "sys/kern/exec/exec.h"
     },
     {
-      "symbol": "serial_puts",
+      "symbol": "port_puts",
       "context": "normal",
       "irq": false,
-      "source": "sys/include/serial_contract.h"
+      "source": "sys/include/port_service.h"
     },
     {
       "symbol": "sqlite_engine_available",

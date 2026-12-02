@@ -236,6 +236,14 @@ static int lan_stop_dma(struct module_record *r)
     if (!quiet_done || r->active_refs || irq_target || tick_target) return 0;
     return candidate.release() && !r->dma_refs;
 }
+static enum NetRxState lan_rx_state(void)
+{
+    int state = e82557_state();
+    if (state == E82557_RX_WAIT) return NET_RX_FULL;
+    if (state != E82557_RUNNING) return NET_RX_DOWN;
+    return e82557_rx_ready() ? NET_RX_READY : NET_RX_STARTING;
+}
+
 int lan_module_load(void)
 {
     if (tick_register(PC98_TICK_E82557, e82557_tick) != 0) return MODULE_INIT_FAILED;
@@ -262,7 +270,7 @@ int lan_module_load(void)
     if (!rc && candidate.adapter &&
         (e82557_state() == E82557_RUNNING || e82557_state() == E82557_RX_WAIT ||
          e82557_state() == E82557_RECOVER)) {
-        rc = net_adapter_register(NET_NIC_E82557, candidate.adapter);
+        rc = net_adapter_register_rx(NET_NIC_E82557, candidate.adapter, lan_rx_state);
         if (!rc) rc = net_start(NET_NIC_AUTO, NULL);
     }
     kprintf(KLOG_ATTR, "[lan] module rc=%d pair=%08x tick=%d\n", rc, pair, tick_target != 0);

@@ -1,12 +1,12 @@
 /* Run the foreground LAN lifecycle against an in-memory RPC peer. */
 #include "serialfs/serialfs.h"
 #include "serialfs/sfs_lan.h"
-#include "lan_contract.h"
+#include "sys/net/nic.h"
 #include "loop_contract.h"
 #include "kstring.h"
 #include "ext2.h"
 
-int serial_is_initialized(void) { return 1; }
+int port_is_initialized(void) { return 1; }
 int sysconfig_get_int(const char *path, const char *key, int def) { return 1; }
 int sysconfig_get_str(const char *path, const char *key, char *out, int cap)
 {
@@ -15,9 +15,7 @@ int sysconfig_get_str(const char *path, const char *key, char *out, int cap)
 }
 int lan_module_session_acquire(void) { return 1; }
 void lan_module_session_release(void) {}
-int e82557_state(void) { return E82557_RUNNING; }
-int e82557_rx_ready(void) { return 1; }
-void e82557_get_mac(u8 *mac) { kmemset(mac, 0, 6); }
+enum NetRxState net_rx_state(void) { return NET_RX_READY; }
 
 void sfs_client_init(SfsClient *c, const SfsIo *io, void *ctx, u32 baud)
 {
