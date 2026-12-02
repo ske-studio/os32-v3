@@ -209,6 +209,7 @@ int snd2_stream_close(u32 id, u32 how)
     return 0;
 }
 int exec_sys_yield(void) { return 0; }
+u32 tick_clock_ms(void) { return 0; }
 struct kernel_fm;
 int __real_soft_opna_render(struct kernel_fm *, u8 *, u32, u32 *, u32 *);
 int __wrap_soft_opna_render(struct kernel_fm *fm, u8 *pcm, u32 room, u32 *samples, u32 *frames) {

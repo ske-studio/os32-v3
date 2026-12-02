@@ -1,6 +1,7 @@
 #include "soft_opna_contract.h"
 #include "kstring.h"
 #include "exec.h"
+#include "tick_clock.h"
 
 static int pcm_submit(struct soft_opna *fm, const unsigned char *pcm, u32 frames)
 {
@@ -64,11 +65,15 @@ static int fm_drain(struct soft_opna *fm)
 {
     if (!fm->filled) return 0;
     kmemset(fm->pcm + 4 * fm->filled, 0, 4 * (FM_FRAMES - fm->filled));
+    u32 begin = tick_clock_ms();
     while (!fm->stop && fm->sent < FM_FRAMES) {
         int n = pcm_submit(fm, fm->pcm + 4 * fm->sent, FM_FRAMES - fm->sent);
         if (n < 0) return n;
         fm->sent += n;
-        if (!n && !fm->stop) exec_sys_yield();
+        if (n) begin = tick_clock_ms();
+        /* A running stream accepts frames well within a second. */
+        else if (tick_clock_ms() - begin >= 1000) return OS32_ERR_IO;
+        else if (!fm->stop) exec_sys_yield();
     }
     return 0;
 }

@@ -51,6 +51,7 @@ void *kmemset(void *dst, int val, u32 n)
     return dst;
 }
 int exec_sys_yield(void) { check(stop_on_yield, "unexpected yield"); fm.stop = 1; return 0; }
+u32 tick_clock_ms(void) { return 0; }
 
 void _start(void)
 {
