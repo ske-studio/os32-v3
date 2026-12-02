@@ -1,5 +1,6 @@
 """Compare the clocked PSG and ADPCM against the scalar OPNA at chip boundaries."""
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -44,6 +45,20 @@ def library(out, name, source):
         "-O", "-Coverflow-checks=yes", root / "lib.rs", "--out-dir", out)
 
 
+def fm_trace(out, name, source):
+    root = out / (name + "_fm")
+    shutil.copytree(source, root)
+    with (root / "lib.rs").open("a") as main:
+        main.write((FIXTURE / "fm.rs").read_text())
+    binary = root / "trace"
+    flags = ["--cfg", "candidate"] if name == "candidate" else []
+    run("rustc", "--edition=2021", "--cfg", "test", "-O", *flags, root / "lib.rs", "-o", binary)
+    result = subprocess.run([binary], stdout=subprocess.PIPE)
+    if result.returncode:
+        raise Failure("FM PCM or state")
+    return result.stdout
+
+
 def verify(config):
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp)
@@ -53,6 +68,9 @@ def verify(config):
         run("rustc", "--edition=2021", "-O", "-Coverflow-checks=yes", "-L", out, FIXTURE / "compare.rs", "-o", binary)
         if subprocess.run([binary]).returncode:
             raise Failure("OPNA PCM or operation count")
+
+        if fm_trace(out, "scalar", SCALAR) != fm_trace(out, "candidate", PRODUCT):
+            raise Failure("FM PCM or state")
 
 
 if __name__ == "__main__":

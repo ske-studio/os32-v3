@@ -3711,10 +3711,11 @@ sources = ["lib/os32_opna/src", "tests/support/fixtures/opna_mix", "tests/suppor
 environment = "linux-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "PSG と ADPCM の PCM は逐次参照と一致し、聞こえないノイズ生成・満杯の塊の位相の積・音量の積を省く"
+expect = "FM の PCM・演算子状態、PSG と ADPCM の PCM は逐次参照と一致し、聞こえないノイズ生成・満杯の塊の位相の積・音量の積を省く"
 limits = "ホストの整数演算と経路。機械語の命令数と実行速度は別に測る"
 gates = ["push", "main"]
 mutations = [
+ { id = "discard_fm_accumulator", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/channel.rs", old = "*sample += *fm;", new = "*sample = *fm;", fail = "FM PCM or state" },
  { id = "multiply_weight_row", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "let two = level << 1;\n    let four = level << 2;\n    [\n        -four, -two, -two, 0, -two, 0, 0, two, -two, 0, 0, two, 0, two, two, four,\n    ]", new = "core::array::from_fn(|p| WEIGHT[p] * level)", fail = "OPNA PCM or operation count" },
  { id = "multiply_fixed_weight", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "rows[ch][(pattern & 15) as usize]", new = "WEIGHT[(pattern & 15) as usize] * levels[ch]", fail = "OPNA PCM or operation count" },
  { id = "multiply_env_weight", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/psg.rs", old = "+= row[(pattern & 15) as usize]", new = "+= WEIGHT[(pattern & 15) as usize] * level as i32", fail = "OPNA PCM or operation count" },
