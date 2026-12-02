@@ -95,6 +95,33 @@ def verify_selection():
     check(result["pc98"] == "distribution" and result["powerpc"] == []
           and ("include_layers", "pc98") in entries and ("ring3_instructions", "pc98") not in entries,
           "x86 scope")
+    link = next(row for row in rows if row["id"] == "link_layers")
+    both = set(link["arch"]["x86"] + link["arch"]["ppc"])
+
+    def local(path, *options):
+        # Exercise the CLI and collector. Gate exemptions avoid building either machine.
+        output = io.StringIO()
+        with (tempfile.TemporaryDirectory() as tmp,
+              patch.object(sys, "argv", ["ci", "run", "--check", "link_layers", "--output", tmp, *options]),
+              patch.object(ci, "worktree_changes", return_value=[path]),
+              patch.object(ci, "load", return_value=[dict(link, gates=[])]),
+              patch.object(ci, "Inventory", return_value=inventory), patch.object(ci, "snapshot"),
+              patch.object(ci.subprocess, "check_output", return_value="fixture 0"),
+              patch.dict(ci.os.environ, {"OS32_CI_BASE": "", "GITHUB_EVENT_NAME": "push"}),
+              redirect_stdout(output)):
+            check(ci.main() == 0, "local runner failed")
+            summary = json.loads((Path(tmp) / "summary.json").read_text())
+        return {row["config"] for row in summary["rows"]}, output.getvalue()
+
+    x86 = "sys/arch/x86/kernel/gdt.c"
+    configs, log = local(x86, "--mutate")
+    check(configs == {"pc98"} and all(f"{cfg}: NOT_SELECTED (x86)" in log
+          for cfg in both - configs), "local x86 selection")
+    check(local("sys/kern/av_focus.c")[0] == both, "local shared selection")
+    check(local(x86, "--all-configs")[0] == both, "local all configurations")
+    check(local(x86, "--gate", "weekly")[0] == both, "local weekly selection")
+    check(local(x86, "--config", "core")[0] == {"core"}, "local explicit configuration")
+
     result, entries = plan("tools/ci/land_gate.py")
     check(result["pc98"] == "none" and result["powerpc"] == []
           and {("landing_evidence", "local"), ("collection_contract", "local")} <= entries, "gate scope")

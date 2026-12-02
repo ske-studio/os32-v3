@@ -16,8 +16,8 @@ import time
 
 from tests.support.tracked import paths
 from tests.support.registry import config_component, load
-from tests.support.impact import comparison, weekly_configurations
-from tools.ownership import Inventory, OwnershipError
+from tests.support.impact import comparison, impact, weekly_configurations
+from tools.ownership import Inventory, OwnershipError, git
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -231,6 +231,40 @@ def selection(rows, args):
                         and (not args.config or args.config == config)
                         and (not args.bundle or args.bundle in (cpu, bundle))):
                     yield row, (cpu if args.bundle == cpu else bundle), config
+
+
+def worktree_changes(root):
+    base = git(root, "merge-base", "origin/main", "HEAD").decode().strip()
+    tracked = git(root, "diff", "--no-renames", "--name-only", "-z", base, "--")
+    added = git(root, "ls-files", "--others", "--exclude-standard", "-z")
+    return os.fsdecode(tracked + added).split("\0")[:-1]
+
+
+def local_plan(rows, plan, args):
+    if (args.command != "run" or not args.check or args.config or args.all_configs
+            or args.full or args.gate == "weekly" or args.base or args.plan_file):
+        return plan
+    if all(bundle == "host" for _, bundle, _ in plan):
+        return plan
+    try:
+        selected = impact(rows, worktree_changes(ROOT), Inventory(ROOT))
+    except (OSError, subprocess.CalledProcessError, ValueError) as exc:
+        print(f"Using all configurations: {exc}")
+        return plan
+    keys = {tuple(entry) for entry in selected["entries"]}
+    cpus = {"host"}
+    for row in rows:
+        for cpu, configs in row["arch"].items():
+            if any((row["id"], config) in keys for config in configs):
+                cpus.add(cpu)
+    reason = ", ".join(sorted(set(selected["paths"].values())))
+    result = []
+    for row, bundle, config in plan:
+        if bundle.partition("-")[0] in cpus:
+            result.append((row, bundle, config))
+        else:
+            print(f"{row['id']}/{config}: NOT_SELECTED ({reason})")
+    return result
 
 
 def exemption(row, config, gate):
@@ -559,7 +593,9 @@ def main():
     parser.add_argument("command", choices=["lint", "plan", "run", "collect"])
     parser.add_argument("--mutate", action="store_true")
     parser.add_argument("--check")
-    parser.add_argument("--config")
+    configs = parser.add_mutually_exclusive_group()
+    configs.add_argument("--config")
+    configs.add_argument("--all-configs", action="store_true", help="run all configurations of the requested check")
     parser.add_argument("--bundle")
     parser.add_argument("--gate", choices=["push", "main", "weekly"], default="main")
     parser.add_argument("--output", type=Path, default=Path("build/out/check-results"))
@@ -601,6 +637,8 @@ def main():
         jobs = json.loads(os.environ["OS32_JOB_RESULTS"]) if "OS32_JOB_RESULTS" in os.environ else None
         if jobs is not None:
             plan_errors.extend(job_errors(jobs, selected, expected["entries"]))
+    registered_count = len(plan)
+    plan = local_plan(rows, plan, args)
     keys = {(row["id"], config) for row, _, config in plan}
     filtered = dict(expected, entries=[
         entry for entry in expected["entries"] if (entry["id"], entry["config"]) in keys])
@@ -617,7 +655,8 @@ def main():
         print(json.dumps(sorted({entry["bundle"] for entry in filtered["entries"]})))
         return 0
     if not args.plan_file:
-        (args.output / "plan.json").write_text(json.dumps(expected, ensure_ascii=False, indent=2))
+        output_plan = filtered if len(plan) < registered_count else expected
+        (args.output / "plan.json").write_text(json.dumps(output_plan, ensure_ascii=False, indent=2))
     if args.command == "collect":
         return collect(plan, args, identity, plan_errors)
     clear_selected_evidence(plan, args)
