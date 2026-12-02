@@ -19,7 +19,7 @@ BLOB(bank, "lib/mucom88/mucompcm.bin");
 DRUM(BD); DRUM(SD); DRUM(TOP); DRUM(HH); DRUM(TOM); DRUM(RIM);
 
 static _Alignas(OPNA_STATE_ALIGN) unsigned char state[OPNA_STATE_BYTES];
-static unsigned char ram[OPNA_ADPCM_BYTES], pcm[441000 * 4];
+static unsigned char ram[OPNA_ADPCM_BYTES], pcm[220500 * 4];
 static unsigned le32(const unsigned char *p)
 {
     return p[0] | (unsigned)p[1]<<8 | (unsigned)p[2]<<16 | (unsigned)p[3]<<24;
@@ -60,35 +60,31 @@ static void run_song(void)
     for (const unsigned char *p = bank+1024; p < bank_end; ++p) reg(0x108,*p);
     reg(0x100,1);
     const unsigned char *row = rows;
-    unsigned output = 0;
-    for (unsigned pos = 0; pos < 441000;) {
+    unsigned pos = 0;
+    while (pos < 220500) {
         while (row < rows_end && le32(row) == pos) {
             if (row[4] == 2) opna_apply_csm(state);
             else reg(256 * row[4] + row[5], row[6]);
             row += 7;
         }
-        unsigned end = row < rows_end ? le32(row) : 441000;
-        if (end > 441000) end = 441000;
+        unsigned end = row < rows_end ? le32(row) : 220500;
+        if (end > 220500) end = 220500;
 #ifdef SCALAR
-        unsigned char discard[4];
-        opna_render(state, pos % STRIDE ? discard : pcm + output * 4, 1);
-        output += pos % STRIDE == 0;
+        opna_render(state, pcm + pos * 4, 1);
         ++pos;
 #else
         unsigned limit = end - pos;
         if (limit > 251) limit = 251;
-        unsigned edge, phase = pos % STRIDE;
-        unsigned used = opna_render_span(state, pcm + output * 4, limit, STRIDE, phase, &edge);
-        output += (used + STRIDE - 1 - phase) / STRIDE;
-        pos += used;
+        unsigned edge;
+        pos += opna_render_span(state, pcm + pos * 4, limit, &edge);
 #endif
     }
 #ifdef GUEST
     int bytes;
-    __asm__ volatile("int $0x80" : "=a"(bytes) : "0"(4), "b"(1), "c"(pcm), "d"(output * 4) : "memory");
-    check(bytes == output * 4, "PCM write");
+    __asm__ volatile("int $0x80" : "=a"(bytes) : "0"(4), "b"(1), "c"(pcm), "d"(pos * 4) : "memory");
+    check(bytes == pos * 4, "PCM write");
 #else
-    if (fwrite(pcm, 4, output, stdout) != output) abort();
+    if (fwrite(pcm, 4, pos, stdout) != pos) abort();
 #endif
 }
 #ifdef GUEST

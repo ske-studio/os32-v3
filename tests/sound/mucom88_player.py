@@ -96,20 +96,19 @@ def verify(config):
         song_data = bytearray((fixtures / "reference/sampl3.mub").read_bytes())
         song_data[int.from_bytes(song_data[4:8], "little")+5] = 255
         fast.write_bytes(song_data)
-        for hz in (44100, 22050):
-            boundary = 12544 if hz == 44100 else 43520
-            result = subprocess.check_output([player, fast, "15000", str(hz)], text=True,
-                env={**env, "SAMPLE_LIMIT":str(boundary)}, timeout=10).splitlines()
-            beats = [int(r.split()[1]) for r in result if r.endswith(" 0 39 56")]
-            if len(beats) < 20 or any(sample != (n * 2304 * 44100 + 7987199) // 7987200
-                                      for n, sample in enumerate(beats, 1)):
-                raise Failure("sub-buffer Timer B")
-            # Inspect event order when the B boundary also fills a buffer.
-            if (f"submitted at {boundary}" not in result or
-                result.index(f"row {boundary} 0 39 56") > result.index(f"submitted at {boundary}")):
-                raise Failure(f"last sample beat {hz}: {result[-35:]}")
-            if "submit 256" not in result or result[-1] != "abort":
-                raise Failure("fixed buffer or escape")
+        boundary = 11520  # First 256-frame buffer ending on a Timer B edge at NB=255.
+        result = subprocess.check_output([player, fast, "15000", "22050"], text=True,
+            env={**env, "SAMPLE_LIMIT":str(boundary)}, timeout=10).splitlines()
+        beats = [int(r.split()[1]) for r in result if r.endswith(" 0 39 56")]
+        if len(beats) < 20 or any(not (sample-1) * 7987200 < n * 2304 * 22050 <= sample * 7987200
+                                  for n, sample in enumerate(beats, 1)):
+            raise Failure("sub-buffer Timer B")
+        # Inspect event order when the B boundary also fills a buffer.
+        if (f"submitted at {boundary}" not in result or
+            result.index(f"row {boundary} 0 39 56") > result.index(f"submitted at {boundary}")):
+            raise Failure(f"last sample beat: {result[-35:]}")
+        if "submit 256" not in result or result[-1] != "abort":
+            raise Failure("fixed buffer or escape")
         eos = subprocess.check_output([player, fast, "100"], text=True, env={**env, "EOS_ONLY":"1"})
         if " 0 39 56\n" in eos or "submit 256" not in eos:
             raise Failure("EOS-only IRQ advanced driver")
@@ -131,7 +130,7 @@ def verify(config):
             sample = 0
             for (actual, bank, reg, val), (t, *_) in zip(rows, reference):
                 if t != tick:
-                    sample = (due * 44100 + 7987199) // 7987200
+                    sample = (due * 22050 + 7987199) // 7987200
                     due += 2304 * (256 - nb)
                     tick = t
                 if actual != sample:
@@ -140,7 +139,7 @@ def verify(config):
                     nb = val
                 if bank == 0 and reg == 39:
                     if val & 2 and not mode & 2:
-                        cycles = sample * 7987200 // 44100
+                        cycles = sample * 7987200 // 22050
                         due = (cycles // 2304 + 256 - nb) * 2304
                     mode = val
         timing = fixtures / "reference/timing.mub"
@@ -175,16 +174,15 @@ def verify(config):
         lines = subprocess.check_output([player, direct, "0"], env={**os.environ, "RHYTHM_FIXTURE":str(rhythm_dir)}, text=True).splitlines()
         if not any(line.startswith("sample ") for line in lines) or not any(line.endswith(" 0 16 1") for line in lines):
             raise Failure("direct rhythm capability")
-        for hz in (44100, 22050):
-            result = subprocess.check_output([player, finite, "0", str(hz)], text=True, timeout=15).splitlines()
-            submitted = [int(r.split()[1]) for r in result if r.startswith("submit ")]
-            rows = [tuple(map(int,r.split()[1:])) for r in result if r.startswith("row ")]
-            last = rows[-1][0]
-            silence = [(0,40,ch) for ch in range(7)] + [(0,reg,0) for reg in range(8,11)]
-            if ([r[1:] for r in rows[-10:]] != silence or result[-1] != "drain" or
-                sum(submitted) != (last * hz + 44099) // 44100 or
-                any(n != 256 for n in submitted[:-1]) or not 0 < submitted[-1] <= 256):
-                raise Failure("natural end")
+        result = subprocess.check_output([player, finite, "0", "22050"], text=True, timeout=15).splitlines()
+        submitted = [int(r.split()[1]) for r in result if r.startswith("submit ")]
+        rows = [tuple(map(int,r.split()[1:])) for r in result if r.startswith("row ")]
+        last = rows[-1][0]
+        silence = [(0,40,ch) for ch in range(7)] + [(0,reg,0) for reg in range(8,11)]
+        if ([r[1:] for r in rows[-10:]] != silence or result[-1] != "drain" or
+            sum(submitted) != last or
+            any(n != 256 for n in submitted[:-1]) or not 0 < submitted[-1] <= 256):
+            raise Failure("natural end")
         failed = subprocess.run([player, finite, "0"], text=True, capture_output=True,
                                 timeout=15, env={**os.environ, "DRAIN_IO":"1"})
         if failed.returncode != 1 or failed.stdout.splitlines()[-2:] != [
