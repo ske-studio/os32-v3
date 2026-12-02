@@ -129,9 +129,11 @@ unsafe extern "C" fn opna_status(s: *mut OpnaState, bank: u32, out: *mut u32) ->
 }
 
 #[no_mangle]
-unsafe extern "C" fn opna_rhythm_pack(s: *mut OpnaState, pack: *const u8, len: u32) -> i32 {
-    if !valid(s) || pack.is_null() || !(86..=262144).contains(&len) { return INVALID; }
-    if rhythm::install_pack(&mut (*s).audio, slice::from_raw_parts(pack, len as usize)) { 0 } else { INVALID }
+unsafe extern "C" fn opna_rhythm_pack(s: *mut OpnaState, pack: *const u8, len: u32,
+                                      pcm: *mut u8, pcm_bytes: u32) -> i32 {
+    if !valid(s) || pack.is_null() || pcm.is_null() || !(86..=262144).contains(&len) { return INVALID; }
+    if rhythm::install_pack(&mut (*s).audio, slice::from_raw_parts(pack, len as usize),
+                            slice::from_raw_parts_mut(pcm, pcm_bytes as usize)) { 0 } else { INVALID }
 }
 
 #[no_mangle]

@@ -24,6 +24,10 @@ fn pack(data: &[u8], n: u32, hz: u32) -> Vec<u8> {
     bytes
 }
 
+fn install(s: &mut AudioState, bytes: &[u8]) -> bool {
+    rhythm::install_pack(s, bytes, Vec::leak(vec![0; 4 * bytes.len()]))
+}
+
 fn render(s: &mut AudioState, frames: usize) -> Vec<i32> {
     let mut result = vec![0; frames * 2];
     unsafe { rhythm::mix(s, &mut result); }
@@ -34,7 +38,7 @@ fn render(s: &mut AudioState, frames: usize) -> Vec<i32> {
 fn validation_is_atomic() {
     let good = pack(&[0x70], 1, 4000);
     for hz in [4000,96000] {
-        assert!(rhythm::install_pack(&mut state(), &pack(&[0x70], 1, hz)));
+        assert!(install(&mut state(), &pack(&[0x70], 1, hz)));
     }
     let mut errors = vec![good[..85].to_vec(), [good.as_slice(), &[0]].concat(),
                           pack(&[0], 0, 44100), pack(&[0], 2, 3999),
@@ -46,11 +50,11 @@ fn validation_is_atomic() {
     }
     for bad in errors {
         let mut s = state();
-        assert!(!rhythm::install_pack(&mut s, &bad));
+        assert!(!install(&mut s, &bad));
         assert_eq!(s.rhythm_ready,0);
-        assert!(rhythm::install_pack(&mut s, &good));
+        assert!(install(&mut s, &good));
         let previous = s.rhythm[0].samples_s16le;
-        assert!(!rhythm::install_pack(&mut s,&bad));
+        assert!(!install(&mut s,&bad));
         assert_eq!(s.rhythm[0].samples_s16le,previous);
         assert_eq!(s.rhythm_ready,1);
     }
@@ -60,7 +64,7 @@ fn validation_is_atomic() {
 fn each_voice_sounds() {
     let bytes = std::fs::read(std::env::var_os("RHYTHM_PACK").unwrap()).unwrap();
     let mut s = state();
-    assert!(rhythm::install_pack(&mut s, &bytes));
+    assert!(install(&mut s, &bytes));
     rhythm::write(&mut s, 0x11, 63);
     for voice in 0..6 {
         rhythm::reset(&mut s);

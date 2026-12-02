@@ -37,7 +37,8 @@ static void load_pack(struct soft_opna *fm)
     OS32_Stat st;
     if (fm->stop || vfs_fstat(fd, &st) || st.st_size < 86 || st.st_size > 262144 || fm->stop)
         goto done;
-    fm->pack_pages = (st.st_size + PAGE_SIZE - 1) / PAGE_SIZE;
+    /* The pack is followed by its PCM: each byte decodes to two 16-bit samples. */
+    fm->pack_pages = (5 * st.st_size + PAGE_SIZE - 1) / PAGE_SIZE;
     fm->pack_phys = pgalloc_alloc_phys(LEDGER_OWNER_KERNEL, fm->pack_pages);
     if (!fm->pack_phys) goto done;
     u8 *bytes = P2V(fm->pack_phys);
@@ -49,7 +50,8 @@ static void load_pack(struct soft_opna *fm)
         if (n <= 0 || (u32)n > count) goto discard;
         used += n;
     }
-    if (!fm->stop && !opna_rhythm_pack(fm->state, bytes, st.st_size)) goto done;
+    if (!fm->stop && !opna_rhythm_pack(fm->state, bytes, st.st_size,
+                                       bytes + st.st_size, 4 * st.st_size)) goto done;
 discard:
     free_pack(fm);
 done:

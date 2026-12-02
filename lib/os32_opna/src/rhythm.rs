@@ -11,7 +11,6 @@ pub fn install(s: &mut AudioState, ch: usize, samples: *const u8, frames: u32, r
         return false;
     }
     let v = &mut s.rhythm[ch];
-    v.packed = false;
     v.samples_s16le = samples;
     v.frames = frames;
     v.step = ((u64::from(rate) * 1024) / 44100) as u32;
@@ -37,11 +36,14 @@ fn decode(acc: &mut i16, index: &mut u8, code: u8) {
     *index = (*index as i32 + INDEX[m]).clamp(0, 48) as u8;
 }
 
-pub fn install_pack(s: &mut AudioState, bytes: &[u8]) -> bool {
+/// Decode every voice once into `out` and install the PCM. The caller keeps
+/// `out` alive like the buffers of install.
+pub fn install_pack(s: &mut AudioState, bytes: &[u8], out: &mut [u8]) -> bool {
     if !(86..=262144).contains(&bytes.len()) || &bytes[..8] != b"RPAK\x01\0\x06\0" {
         return false;
     }
     let mut end = 80u64;
+    let mut total = 0u64;
     let mut desc = [(0usize, 0u32, 0u32); 6];
     for (entry, row) in desc.iter_mut().zip(bytes[8..80].chunks_exact(12)) {
         let field = |i: usize| u32::from_le_bytes([row[i], row[i + 1], row[i + 2], row[i + 3]]);
@@ -50,17 +52,26 @@ pub fn install_pack(s: &mut AudioState, bytes: &[u8]) -> bool {
             return false;
         }
         end += u64::from(n).div_ceil(2);
+        total += u64::from(n) * 2;
         if end > bytes.len() as u64 {
             return false;
         }
         *entry = (offset as usize, n, hz);
     }
-    if end != bytes.len() as u64 {
+    if end != bytes.len() as u64 || total > out.len() as u64 {
         return false;
     }
+    let mut out = out;
     for (ch, (offset, n, hz)) in desc.into_iter().enumerate() {
-        install(s, ch, bytes[offset..].as_ptr(), n, hz);
-        s.rhythm[ch].packed = true;
+        let (pcm, rest) = out.split_at_mut(n as usize * 2);
+        let (mut acc, mut index) = (0i16, 0u8);
+        for (i, sample) in pcm.chunks_exact_mut(2).enumerate() {
+            let byte = bytes[offset + i / 2];
+            decode(&mut acc, &mut index, if i & 1 == 0 { byte >> 4 } else { byte & 15 });
+            sample.copy_from_slice(&(acc << 4).to_le_bytes());
+        }
+        install(s, ch, pcm.as_ptr(), n, hz);
+        out = rest;
     }
     true
 }
@@ -73,8 +84,6 @@ pub fn write(s: &mut AudioState, reg: u16, data: u8) {
             for (i, v) in s.rhythm.iter_mut().enumerate() {
                 if data & (1 << i) != 0 {
                     v.position = 0;
-                    v.acc = 0;
-                    v.index = 0;
                 }
             }
         }
@@ -124,27 +133,13 @@ pub unsafe fn mix(s: &mut AudioState, dest: &mut [i32]) {
         };
         let mut position = v.position;
         v.position += advance.min(remaining);
-        if !v.packed && (pan == 0 || gain == 0) {
+        if pan == 0 || gain == 0 {
             continue;
         }
         for frame in dest[..used as usize * 2].chunks_exact_mut(2) {
             let target = position / 1024;
-            let pcm = if v.packed {
-                let first = if position == 0 {
-                    0
-                } else {
-                    (position - v.step) / 1024 + 1
-                };
-                for n in first..=target {
-                    let byte = *v.samples_s16le.add((n / 2) as usize);
-                    let code = if n & 1 == 0 { byte >> 4 } else { byte & 15 };
-                    decode(&mut v.acc, &mut v.index, code);
-                }
-                v.acc << 4
-            } else {
-                let ptr = v.samples_s16le.add(target as usize * 2);
-                i16::from_le_bytes([*ptr, *ptr.add(1)])
-            };
+            let ptr = v.samples_s16le.add(target as usize * 2);
+            let pcm = i16::from_le_bytes([*ptr, *ptr.add(1)]);
             let sample = i32::from(pcm).wrapping_mul(gain) >> 12;
             position = position.wrapping_add(v.step);
             if pan & 2 != 0 {

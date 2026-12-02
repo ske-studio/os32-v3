@@ -114,9 +114,6 @@ pub struct Adpcm {
 pub struct RhythmVoice {
     pub samples_s16le: *const u8,
     pub frames: u32,
-    pub acc: i16,
-    pub index: u8,
-    pub packed: bool,
     pub position: u32,
     pub step: u32,
     pub pan: u8,

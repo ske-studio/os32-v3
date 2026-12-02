@@ -19,8 +19,10 @@ int opna_init(void *state, unsigned int bytes, unsigned char *adpcm,
               unsigned int adpcm_bytes);
 /* Reset registers, phase and timers. Retain ADPCM RAM contents and samples. */
 int opna_reset(void *state);
-/* Borrow the complete RPAK until playback stops. Invalid packs leave state intact. */
-int opna_rhythm_pack(void *state, const unsigned char *pack, unsigned int len);
+/* Decode the complete RPAK once into pcm (2 bytes per sample) and borrow pcm
+ * until playback stops. Invalid packs leave state intact. */
+int opna_rhythm_pack(void *state, const unsigned char *pack, unsigned int len,
+                     unsigned char *pcm, unsigned int pcm_bytes);
 /* Stopped only. Borrow mono PCM16 LE until playback and callbacks stop.
  * ch = 0..5, source_rate > 0. Enable rhythm when all six samples exist. */
 int opna_rhythm(void *state, unsigned int ch, const unsigned char *s16le,
