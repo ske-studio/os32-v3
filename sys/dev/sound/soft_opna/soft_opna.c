@@ -93,7 +93,7 @@ int soft_opna_open(struct soft_opna *fm)
     for (int i = 0; i < devices; ++i) {
         if (snd2_dev_info(i, &info) || info.kind != SND2_KIND_PCM_OUT) continue;
         SND2_StreamDesc desc = {.size = sizeof desc, .dev = info.dev, .fmt = fmt,
-                                .period_frames = FM_FRAMES, .lead_periods = 3};
+                                .period_frames = FM_FRAMES, .lead_periods = 7};
         rc = snd2_stream_open(&desc, &fm->stream);
         if (!rc) { owner = fm; fm->opened = 1; break; }
     }
