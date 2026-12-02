@@ -245,7 +245,7 @@ FD を含む計画では packages.yaml の fd から必要な入力を列挙し�
 
 plan.json は基点、候補、run、attempt、変更パスの分類、媒体、選択した登録構成・変異と省略理由を記録する。集計は計画を再計算し、各ジョブの success / skipped と個別の結果を照合して VERIFIED を出す。取り込み時に現在の origin/main と候補から同じ選択を再計算し、計画と最新 attempt の VERIFIED 集計（終了値・実行識別・選択と省略理由・各行と変異の結果）、選択された機種の起動記録を照合する。文書だけの push と候補は文書検査の成功で VERIFIED とし、取り込み時は `"boots": []` で ACCEPTED とする。U30 の文書だけの候補の扱いを変更した（ユーザー 2026-12-03「ドキュメントだけのメインへのマージなのにビルドや検査が走るのを止められないのか？」「検査の時に検査が回るのは理解できる」）。
 
-空の `boots` は媒体を選んだ候補で拒否する。検査本体だけの変更（例 `tests/infra/p2v.py`）も、計画が媒体を選ばなければ `"boots": []` で受け入れる。どちらも同じ候補の最新 attempt の VERIFIED が必要。
+空の `boots` は媒体を選んだ候補で拒否する。検査本体だけの変更（例 arch が host だけの `tests/infra/collection_contract.py`）も、計画が媒体を選ばなければ `"boots": []` で受け入れる。どちらも同じ候補の最新 attempt の VERIFIED が必要。
 
 PC-98 の起動種別は照合済みの計画で決める（U30）。`selection.pc98=fd` は候補の os32_boot.d88 を起動し、`ver` の Commit（候補 SHA の先頭 7 桁以上）、Image CRC（16 進 8 桁）、FD loader を記録する。FD は KDEBUG を含まず selftest は不要。`distribution` は HDD 起動で整数の `selftest_fail=0` が必須。計画と異なる起動種別は拒む。
 
