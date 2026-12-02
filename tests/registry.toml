@@ -361,7 +361,7 @@ level = "L0"
 sources = ["sdk/kapi.json", "sdk/include/os32", "tests/support/kapi_layout.py"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["core"] }
-weekly_only = ["core"]
+weekly_only = ["core", "pc98"]
 needs = []
 expect = "公開スロットと欄が明示基点と互換"
 limits = "公開定義の比較"
@@ -377,7 +377,7 @@ level = "L0"
 sources = ["sdk/kapi.json", "sdk/gen_kapi.py", "sdk/kapi_rust_gen.py", "sdk/include/os32", "sdk/rust/os32api", "docs/KAPI_SPEC.md"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
-weekly_only = ["link-sh"]
+weekly_only = ["link-sh", "pc98"]
 needs = []
 expect = "公開定義と配布物・仕様の表が一致する"
 limits = "生成した C・Rust と仕様の公開表"
@@ -411,7 +411,7 @@ level = "L0"
 sources = ["make:kernel", "make:boot", "sys/include/memmap.h", "tests/support/product.py"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
-weekly_only = ["link-sh"]
+weekly_only = ["link-sh", "pc98"]
 needs = []
 expect = "物理引数と恒等番地の直接キャストを変換口に限定する"
 limits = "選択済み C の同一式。独立アセンブリと整数の代入をまたぐ追跡は対象外"
@@ -468,6 +468,7 @@ level = "L2"
 sources = ["userland/cmds/ime.c", "userland/cmds/ime_info.inc", "sdk/include/os32", "tests/support/fixtures/ime_result"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "ime on・mode は要求状態になれば従来の成功文と 0、未成立なら成功文なし・stderr に診断 1 行・終了値 1"
 limits = "ホストの KAPI stub を使う CLI 検査。ゲストの辞書ロードとモジュール公開は対象外"
@@ -749,6 +750,7 @@ level = "L2"
 sources = ["sys/fs/serialfs", "sys/dev/net/e82557", "sys/net", "sys/kern/irq", "sys/hal/time", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/kern/idle_work.c", "sys/kern/kstring_c.c", "lib/crc32.c", "tools/ops/kernel_includes.py", "build/lan-module.mk", "tests/support/fixtures/sfs_stale_peer"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "HELLO の期限後は peer 未確定、CALL の期限後は未読分なし。次の交換は自分の応答を採用する"
 limits = "82557 の記述子・時計の模型。モジュールはロード済みとして接続し、PCI 探索・実機の進行は対象外"
@@ -763,6 +765,7 @@ level = "L2"
 sources = ["sys/fs/serialfs/sfs_client.c", "sys/fs/serialfs/sfs_client.h", "sys/fs/serialfs/serialfs_persistent.c", "sys/fs/serialfs/sfs_proto.c", "sys/fs/serialfs/sfs_proto.h", "lib/crc32.c", "sys/kern/kstring_c.c", "tools/ops/kernel_includes.py", "tests/support/fixtures/sfs_deadline_cancel"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "期限切れで同一要求を同期で一度解放し、seq 更新では HELLO 前に BYE の所有を終える"
 limits = "仮想時計と模擬 transport。装置の進行は対象外"
@@ -793,6 +796,7 @@ level = "L3"
 sources = ["sys/hal/gfx/gfx_hw_submit.c", "sys/hal/gfx/gfx_hw_mono_cpu.c", "sys/dev/video/geforce/gf_hook.c", "sys/dev/video/geforce/gf_direct.c", "sys/include/gfx_hal.h", "sys/dev/video/geforce/accel.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "公開 submit の CPU/GF 全画素と番兵が一致し、透明・空矩形は GPU 発行 0、整列時は元 pitch を借り、2 帯目失敗で done と描画が止まる"
 limits = "GF 呼出先はメモリ描画の模型。実機の発行・走査・期限は別に確認する"
@@ -811,6 +815,7 @@ level = "L1"
 sources = ["make:kernel", "make:build/out/r1/kernel.elf", "make:build/out/geforce/geforce.elf", "build/kernel-objects.mk", "build/sources/order.mk", "build/geforce-module.mk", "tests/support/gfx2_final.py", "tests/support/fixtures/gfx2_final/providers.txt"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = ["build/out/kernel.elf", "build/out/kernel.map", "build/out/r1/kernel.elf", "build/out/r1/kernel.map", "build/out/geforce/geforce.elf", "build/out/geforce/geforce.map"]
 expect = "I1 の名簿の記号は指定像で強い定義に解決する。製品の normal/R1 には表示の写像監査がなく、診断の normal/R1 に実体がある"
 limits = "最終リンクの解決先を検査する。装置動作は別に確認する"
@@ -830,6 +835,7 @@ level = "L1"
 sources = ["make:kernel", "make:build/out/r1/kernel.elf", "make:build/out/geforce/geforce.elf", "build/sources/order.mk", "build/geforce-module.mk", "tests/support/gfx2_final.py", "tests/support/fixtures/gfx2_final/providers.txt"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = ["build/out/kernel.elf", "build/out/kernel.map", "build/out/r1/kernel.elf", "build/out/r1/kernel.map", "build/out/geforce/geforce.elf", "build/out/geforce/geforce.map"]
 expect = "I2 の名簿の全記号が配布 ELF で期待した型の強い定義に解決し、対応 map 上で仮実体の入力節の外にある"
 limits = "最終リンクの解決先を検査する。装置動作は別に確認する"
@@ -846,6 +852,7 @@ level = "L1"
 sources = ["make:kernel", "make:build/out/r1/kernel.elf", "make:build/out/geforce/geforce.elf", "build/sources/order.mk", "build/geforce-module.mk", "tests/support/gfx2_final.py", "tests/support/fixtures/gfx2_final/providers.txt"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = ["build/out/kernel.elf", "build/out/kernel.map", "build/out/r1/kernel.elf", "build/out/r1/kernel.map", "build/out/geforce/geforce.elf", "build/out/geforce/geforce.map"]
 expect = "I3 の名簿の全記号が配布 ELF で期待した型の強い定義に解決し、対応 map 上で仮実体の入力節の外にある"
 limits = "最終リンクの解決先を検査する。装置動作は別に確認する"
@@ -862,6 +869,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/vram_heap.c", "tests/support/fixtures/gfx2/gfx2_heap.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "整列・結合と入力拒否、2048 区間への成功、2049 区間への失敗で全区間が不変"
 limits = "ILP32 のメモリ模型。実 DMA・走査は対象外"
@@ -881,6 +889,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/format.c", "tests/support/fixtures/gfx2/gfx2_format_id.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "形式 0・11・0x40 を INVAL とする"
 limits = "ILP32 のメモリ模型。実 DMA・走査は対象外"
@@ -897,6 +906,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/enum.c", "sys/kern/kstring_c.c", "tests/support/fixtures/gfx2/gfx2_enum_bounds.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "端の mode・head を INVAL とし出力を保存"
 limits = "ILP32 のメモリ模型。実 DMA・走査は対象外"
@@ -913,6 +923,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/sw_fill.c", "tests/support/fixtures/gfx2/gfx2_sw_fill.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "4×4 INDEX8 全 0、(1,1,2,2) に 7 → 内側 4 画素だけ 7"
 limits = "ILP32 のメモリ模型。実 DMA・走査は対象外"
@@ -929,6 +940,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/sw_copy.c", "tests/support/fixtures/gfx2/gfx2_sw_copy.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "1 行 [0..7]、(0)→(2) 幅 6 → [0,1,0,1,2,3,4,5]"
 limits = "ILP32 のメモリ模型。実 DMA・走査は対象外"
@@ -945,6 +957,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/sw_rop.c", "tests/support/fixtures/gfx2/gfx2_sw_rop.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "ROP3 0x66 (S^D)、D=0x0F・S=0xFF / 0x5A (P^D)、mono P=0xAA の行 → 0xF0 / 交互に反転"
 limits = "ILP32 のメモリ模型。実 DMA・走査は対象外"
@@ -961,6 +974,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/sw_rop4.c", "tests/support/fixtures/gfx2/gfx2_sw_rop4.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "mask 0xF0、前景 ROP 0xCC・背景 0x00 → 左 4 画素 = S、右 4 = 0"
 limits = "ILP32 のメモリ模型。実 DMA・走査は対象外"
@@ -977,6 +991,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/sw_mono.c", "tests/support/fixtures/gfx2/gfx2_sw_mono.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "0xA0・幅 3・fg=1・bg 透過 → [1,_,1]"
 limits = "ILP32 のメモリ模型。実 DMA・走査は対象外"
@@ -993,6 +1008,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/sw_hostdata.c", "tests/support/fixtures/gfx2/gfx2_sw_hostdata.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "2×2 の元、key=3 → key の画素だけ書かない"
 limits = "ILP32 のメモリ模型。実 DMA・走査は対象外"
@@ -1009,6 +1025,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/sw_readback.c", "tests/support/fixtures/gfx2/gfx2_sw_readback.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "2×2 の面 → 同じ 4 画素・pitch どおり"
 limits = "ILP32 のメモリ模型。実 DMA・走査は対象外"
@@ -1025,6 +1042,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/sw_stretch.c", "lib/divdi3.c", "tests/support/fixtures/gfx2/gfx2_sw_stretch.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "最近点 [10,20] 2→4 / 双線形 [10,20] 2→4 → [10,10,20,20] / [10,13,18,20]"
 limits = "ILP32 のメモリ模型。実 DMA・走査は対象外"
@@ -1041,6 +1059,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/sw_ckey.c", "tests/support/fixtures/gfx2/gfx2_sw_ckey.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "src [1,2,1]・key 1、dst [9,9,9] → [9,2,9]"
 limits = "ILP32 のメモリ模型。実 DMA・走査は対象外"
@@ -1057,6 +1076,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/format.c", "tests/support/fixtures/gfx2/gfx2_sw_alpha.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "src 0x80404040 (premult)・dst 0xFF000000 → 0xFF404040"
 limits = "ILP32 のメモリ模型。実 DMA・走査は対象外"
@@ -1073,6 +1093,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/sw_line.c", "tests/support/fixtures/gfx2/gfx2_sw_line.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "(0,0)→(2,1) → (0,0)・(1,0) だけ"
 limits = "ILP32 のメモリ模型。実 DMA・走査は対象外"
@@ -1089,6 +1110,7 @@ level = "L2"
 sources = ["sys/hal/gfx/sync/sync_gap.c", "tests/support/fixtures/gfx2/gfx2_sync_gap.c", "sys/hal/gfx/sync/sync_int.h", "sys/include/gfx_sync.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "Y2 は 8.5 回を 9 回とし、整数・ゼロを保存し上限で飽和する"
 limits = "ILP32 の host 上の値を観測。実機での待ち時間・表示は対象外"
@@ -1106,6 +1128,7 @@ level = "L2"
 sources = ["sys/hal/gfx/sync/sync_bind.c", "tests/support/fixtures/gfx2/gfx2_sync_bind.c", "sys/hal/gfx/sync/sync_int.h", "sys/include/gfx_sync.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "Y4 は無効な hook で SHADOW に戻り、override の解除で bind 時の設定を復元する"
 limits = "ILP32 の host 上の値を観測。実機での待ち時間・表示は対象外"
@@ -1126,6 +1149,7 @@ level = "L2"
 sources = ["sys/hal/gfx/sync/sync_write.c", "tests/support/fixtures/gfx2/gfx2_sync_bounds.c", "sys/hal/gfx/sync/sync_int.h", "sys/include/gfx_sync.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "Y3 は末尾を越す 2 行の write を INVAL とし、最初の行も不変"
 limits = "ILP32 の host 上の値を観測。実機での待ち時間・表示は対象外"
@@ -1142,6 +1166,7 @@ level = "L2"
 sources = ["sys/hal/gfx/sync/sync_write.c", "tests/support/fixtures/gfx2/gfx2_sync_rows.c", "sys/hal/gfx/sync/sync_int.h", "sys/include/gfx_sync.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "Y3 の非整列 7 バイトを 2 行読み書きし、待ち回数・画素・READBACK flush を照合"
 limits = "ILP32 の host 上の値を観測。実機での待ち時間・表示は対象外"
@@ -1159,6 +1184,7 @@ level = "L2"
 sources = ["assets/gfx/sync.cfg", "sys/hal/gfx/sync/sync_cfg.c", "sys/hal/gfx/sync/sync_int.h", "sys/include/gfx_sync.h", "sys/include/config.h", "tests/support/fixtures/gfx2/gfx2_sync_defaults.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "D1 の PEGC と Trident、GF 不一致時の全既定値、ファイル欠落、完全一致優先、不正区画を照合"
 limits = "VFS はメモリ入力。配布像と実機での書き込み間隔は対象外"
@@ -1176,6 +1202,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/include/gfx_sync.h", "tests/support/fixtures/gfx2/gfx2_sync_lock.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "DIRECT の staging 写像と全画素を照合。READONLY は DISCARD の有無によらず書き戻さず、RW は全画素を書き戻す。他の別名は INVAL"
 limits = "メモリ上の画素と写像先を観測。実機の走査は対象外"
@@ -1193,6 +1220,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/palette_state.c", "sys/include/display_provider.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/include/gfx_sync.h", "tests/support/fixtures/gfx2/gfx2_present_retry.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "palette 境界・転送失敗後の再試行、部分転送後の外接矩形と全画素を照合"
 limits = "メモリ上の画素と写像先を観測。実機の走査は対象外"
@@ -1211,6 +1239,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/modeset.c", "sys/include/display_provider.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/include/gfx_sync.h", "tests/support/fixtures/gfx2/gfx2_scan_release.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "mode_set 前は INVAL で参照不変。書込前の拒否は不変、書込後の未確定は両面を保持し、反映後に旧 backing だけ解放。復元 IO なら走査面・参照を保持。再 mode_set の成功で保留面を返し、次の flip が通る"
 limits = "メモリ上の画素と写像先を観測。実機の走査は対象外"
@@ -1231,6 +1260,7 @@ level = "L2"
 sources = ["sys/dev/video/geforce/display/flip.c", "sys/dev/video/geforce/gf_v2_display.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/display/api.h", "sys/dev/video/geforce/gf_v2.h", "tests/support/fixtures/gfx2/gfx2_gf_flip.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "mode_set 前は INVAL で走査番地への書込みなし。書込前の期限切れは未発行。書込後の読戻し失敗は AGAIN、再確認まで保留。vblank の後に旧 sid を一度だけ返す"
 limits = "MMIO・fence・vblank は模型。装置のタイミングは対象外"
@@ -1249,6 +1279,7 @@ level = "L2"
 sources = ["sys/hal/gfx/gfx_core_shutdown.inc", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/v1_bridge.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/fence.c", "sys/dev/video/geforce/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/gf_v2.h", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_register_twice.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "R5。再登録で gen と走査参照が不変。PC-98 への切替で GF の ACTIVE が外れ、停止成功時は旧面と保留面を解放できる。停止失敗時は両 sid・参照を保ち、backing を解放しない。停止失敗かつ面表満杯なら 登録が NOSPC を返し、shutdown はコンソールだけ復帰"
 limits = "表示装置の停止結果を模型で与える。別名の sid・backing は実装で照合。実機の停止は観測しない"
@@ -1272,6 +1303,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_gart.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "bind failure releases all pages and pins"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1288,6 +1320,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_gart.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "unbind failure retains ownership and pins"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1304,6 +1337,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/modeset.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_modeset.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "quiesce timeout leaves head unchanged"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1320,6 +1354,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/modeset.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_modeset.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "mode failure leaves head unchanged"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1336,6 +1371,7 @@ level = "L2"
 sources = ["sys/dev/video/geforce/gf_v2_gart.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_gf_page_table.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "failed PTE clear retains binding"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1359,6 +1395,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_surface.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "failed allocation restores backing"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1376,6 +1413,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_surface.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "borrowed alias requires screen ownership"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1392,6 +1430,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_surface.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "rebind updates scanned alias generation"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1410,6 +1449,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_surface.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "locked surface transition matrix"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1426,6 +1466,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/owner_release.c", "tests/support/fixtures/gfx2/gfx2_owner_release.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_surface.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "failed unmap retains the mapping"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1443,6 +1484,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_fence.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "wrapped fence zero is skipped"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1459,6 +1501,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_fence.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "pending failed writes become lost"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1475,6 +1518,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_fence.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "issued fence advances after emission"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1491,6 +1535,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_lock.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "discard still waits for concurrent device access"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1507,6 +1552,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_lock.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "mapping failure removes installed PTEs"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1523,6 +1569,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_lock.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "failed staging unmap retains its pages"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1541,6 +1588,7 @@ level = "L2"
 sources = ["lib/divdi3.c", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/v1_shim.c", "sys/hal/gfx/v2/vram_heap.c", "sys/kern/exec/appslot.h", "sys/kern/exec/exec_finish.inc", "tests/support/fixtures/gfx2/gfx2_backing.c", "tests/support/fixtures/gfx2/gfx2_exec_teardown.inc", "sys/hal/gfx/v2/owner_release.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_owner_release.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "teardown quarantines a busy backing"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1559,6 +1607,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/owner_release.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_owner_release.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "address space teardown drops alias staging"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1575,6 +1624,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/caps.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_caps.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "returned capabilities respect buffer size"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1591,6 +1641,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_submit.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "execution uses the captured operation"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1607,6 +1658,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_submit.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "invalid preflight prevents every operation"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1623,6 +1675,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_submit.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "pattern use requires initialization"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1640,6 +1693,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_submit.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "unsupported operation is rejected"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1656,6 +1710,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/display.c", "lib/divdi3.c", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/vram_heap.c", "tests/support/fixtures/gfx2/gfx2_backing.c", "sys/hal/gfx/v2/v1_shim.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_v1_shim.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "shim reports an empty device heap"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1673,6 +1728,7 @@ level = "L2"
 sources = ["sys/dev/video/geforce/gf_v2_enum.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gf_v2_enum.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "paired DVI outputs report DVI-I"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1689,6 +1745,7 @@ level = "L2"
 sources = ["sys/dev/video/geforce/gf_v2_enum.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gf_v2_enum.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "mode enumeration respects the route head mask"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1705,6 +1762,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_format.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "five bit colors expand with replicated bits"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1721,6 +1779,7 @@ level = "L2"
 sources = ["userland/lib/gfx/v2/color.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_user.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "palette ties choose the lower index"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1738,6 +1797,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_sysmem.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "allocated page tail is initialized"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1755,6 +1815,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/map_audit.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_map_audit.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "unexpected mapped page fails audit"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1771,6 +1832,7 @@ level = "L2"
 sources = ["sys/dev/video/geforce/gf_v2_fence.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gf_v2_fence.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "full fence ring waits before reuse"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1787,6 +1849,7 @@ level = "L2"
 sources = ["sys/dev/video/geforce/accel_rop3.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gf_v2_rop3.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "color pattern selects color pattern commands"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1803,6 +1866,7 @@ level = "L2"
 sources = ["sys/dev/video/geforce/gf_v2_display.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gf_v2_display.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "restoration uses the saved mode and scanout"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1819,6 +1883,7 @@ level = "L2"
 sources = ["sys/dev/video/geforce/gf_v2_display.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gf_v2_display.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "indexed mode reloads saved palette"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1835,6 +1900,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_backend_reg.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "backend ABI mismatch is rejected"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1851,6 +1917,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_backend_reg.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "module callbacks must belong to its text"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1868,6 +1935,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_backend_reg.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "failed quarantine owner creation can be retried"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1885,6 +1953,7 @@ level = "L2"
 sources = ["lib/divdi3.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/v1_shim.c", "sys/hal/gfx/v2/vram_heap.c", "tests/support/fixtures/gfx2/gfx2_backing.c", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_backend_reg.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "published context reflects the effective sync mode"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1902,6 +1971,7 @@ level = "L2"
 sources = ["sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/gf_v2_fence.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gf_v2_life.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "new channel epoch resets stale fence state"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1918,6 +1988,7 @@ level = "L2"
 sources = ["sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/gf_v2_fence.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gf_v2_life.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "successful idle fence completes stop"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1935,6 +2006,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/v1_bridge.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_v1_bridge.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "rebind revokes the borrowed locked surface"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1951,6 +2023,7 @@ level = "L2"
 sources = ["sdk/include/os32/os32_gfx2.h", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_abi.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "reserved HeadInfo array has six words"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1967,6 +2040,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/fence.c", "tests/support/fixtures/gfx2/cpu_model/arch_cpu.h", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_fence.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "CPU write to VRAM serializes once"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -1983,6 +2057,7 @@ level = "L2"
 sources = ["sys/kern/mm/pgalloc_owner.inc", "sys/kern/mm/physmem.c", "sys/kern/mm/pgalloc.c", "tests/support/fixtures/gfx2/pgalloc_host_fixture.h", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/pgalloc_pin.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "pinned pages cannot be freed"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -2001,6 +2076,7 @@ level = "L2"
 sources = ["sys/kern/mm/pgalloc_owner.inc", "sys/kern/mm/physmem.c", "sys/kern/mm/pgalloc.c", "tests/support/fixtures/gfx2/pgalloc_host_fixture.h", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/pgalloc_pin.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "pin count saturates at 255"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -2018,6 +2094,7 @@ level = "L2"
 sources = ["sys/kern/mm/paging_gfx2.inc", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/paging_gfx2.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "failed mapping restores page tables"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -2035,6 +2112,7 @@ level = "L2"
 sources = ["sys/dev/video/geforce/gf_v2_display.c", "tests/support/fixtures/gfx2/gf_v2_display.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_check_op.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "lost adapter bypasses hardware check"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -2052,6 +2130,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_submit.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "shape query agrees with execution choice"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -2068,6 +2147,7 @@ level = "L2"
 sources = ["sys/hal/gfx/gfx_hw_submit.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx_accel_hal.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "stale display generation rejects submission"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -2084,6 +2164,7 @@ level = "L2"
 sources = ["sys/dev/video/geforce/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_weak.c", "sys/dev/video/geforce/gf_v2_fence.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/accel_rop3.c", "sys/dev/video/geforce/accel_rop.c", "sys/dev/video/geforce/vram_view.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gf_v2_ops.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "custom emit restores default ROP on failure"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -2100,6 +2181,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/gart.c", "tests/support/fixtures/gfx2/gfx2_gart.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_free_order.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "unmap and release precede unbind and page release"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -2117,6 +2199,7 @@ level = "L2"
 sources = ["sys/dev/video/geforce/gf_v2_weak.c", "sys/dev/video/geforce/gf_v2_fence.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/accel_rop3.c", "sys/dev/video/geforce/accel_rop.c", "sys/dev/video/geforce/vram_view.c", "sys/dev/video/geforce/gf_v2_ops.c", "tests/support/fixtures/gfx2/gf_v2_ops.c", "sys/dev/video/geforce/accel_surface.c", "sys/dev/video/geforce/accel_fill.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_gf_geometry.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "GART reads require a bound range"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -2135,6 +2218,7 @@ level = "L2"
 sources = ["sys/dev/video/geforce/accel_fill.c", "sys/dev/video/geforce/accel_surface.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_gf_geometry.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "KEEP preserves ROP and emits rectangle"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -2151,6 +2235,7 @@ level = "L2"
 sources = ["sys/dev/video/geforce/backend_geforce.c", "sys/dev/video/geforce/gf_v2_display.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_gf_scan.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "v2 scan does not replace the v1 front"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -2167,6 +2252,7 @@ level = "L2"
 sources = ["sys/dev/video/geforce/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/accel_surface.c", "sys/dev/video/geforce/accel_transfer.c", "sys/dev/video/geforce/accel_m2mf.c", "sys/dev/video/geforce/vram_view.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gf_v2_readback.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "display readback resolves the current reservation"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -2185,6 +2271,7 @@ level = "L1"
 sources = ["sys/kapi/kapi_generated.c", "sdk/kapi.json", "sdk/include/os32/os32_gfx2.h", "tests/support/media.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "wrapper pointer extent"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -2204,6 +2291,7 @@ level = "L1"
 sources = ["build/core.yaml", "build/packages.yaml", "tools/mkpkg.py", "build/image.mk", "sys/hal/gfx/sync/sync_cfg.c", "assets/gfx/sync.cfg", "tests/support/fixtures/gfx2/gfx2_sync_defaults.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = ["packages/GUI.PKG"]
 expect = "missing packaged sync.cfg"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -2220,6 +2308,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/v1_shim.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/vram_heap.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "lib/divdi3.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_backing.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "GART mapping resolves each physical page"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -2237,6 +2326,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/v1_shim.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/vram_heap.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "lib/divdi3.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_backing.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "unregistered adapter invalidates prior submission generation"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -2254,6 +2344,7 @@ level = "L2"
 sources = ["sys/dev/video/trident/present.c", "sys/dev/video/trident/regs.c", "tests/support/fixtures/gfx2/trident_device_fake.c", "tests/support/fixtures/gfx2/trident_sync_fake.c", "tests/support/fixtures/gfx2/trident_device_fake.h", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/trident_sync.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "changed display generation rebinds sync context"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
@@ -2441,6 +2532,7 @@ level = "L1"
 sources = ["tools/gfx_measure.py", "sys/platform/pc98/video/gfx_vram.c", "sys/platform/pc98/kdebug/kdebug_main.c", "sys/include/gfx_measure_wire.h", "sys/hal/gfx/gfx_dirty.h", "userland/gshell/src/typical_ops.rs", "userland/gshell/src/taskbar.rs", "userland/gshell/src/wm.rs", "sys/hal/gfx/gfx_present.c", "userland/gshell/src/s1_initial_clock.rs", "tests/support/fixtures/gfx2/s1_initial_clock.rs", "tests/support/fixtures/gfx2/gfx_packed_retry.c", "sys/platform/pc98/kdebug/gfx_snapshot.c", "tests/support/fixtures/gfx2/gfx_snapshot.c", "tests/support/gfx2_host.py", "userland/diag/hal_test.c", "userland/ppc/display_probe_stats.h", "tests/support/fixtures/gfx2/display_readers.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "S1 の頁・原点・時計・CLIENT と全面 reference、窓内外の bit/word/組の復元下限、GOP1 の打切り tick 数・scroll の全回・方向別集計・丸め後の矩形和・plane/page の画素・失敗矩形の再送と全画素一致・guard 不一致の形状の拒否。表示統計の欠測でも HAL の描画・復帰を行い、読み手が成功値を表示しない"
 limits = "ホストの plane 写像と合成ログを使う。実機の速度・画素は別測定"
@@ -2483,6 +2575,7 @@ level = "L3"
 sources = ["sys/platform/pc98/kdebug/gfx_transfer_bench.c", "sys/dev/video/geforce/gf_direct_rows.h", "sys/hal/gfx/gfx_hw_submit.c", "userland/shell/cmd_gf2.c", "tests/support/fixtures/gfx2/gfx_transfer_bench.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "共用面への強制 M2MF が失敗したらその回は失敗、再起動要求は一回、二回目の起動は写像も RAM 確保もしない"
 limits = "GF は模型。実機の WC 属性・fence の経過時間は測らない"
@@ -2692,6 +2785,7 @@ level = "L2"
 sources = ["sys/fs/ext2/ext2_fmt.c", "sys/fs/ext2/ext2_layout.c", "sys/platform/pc98/storage/ext2_medium_ide.c", "sys/dev/block/ext2_medium_loop.c", "sys/dev/block/loop_dev.c", "sys/include/loop_contract.h", "sys/include/ext2_medium_contract.h", "sys/fs/pc98pt.c", "tests/support/fixtures/ext2_medium_select/medium.c", "docs/decisions/fs/EXT2_MEDIUM_RESOLVE_DESIGN.md"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "二入口の戻り値と順序付き I/O と媒体差分が PC-98 の基点に一致する"
 limits = "管理なしのファイル媒体。ゲストの起動と PowerMac ATA の予約は対象外"
@@ -2910,6 +3004,7 @@ level = "L2"
 sources = ["userland/shell/hdprep_plan.c", "userland/shell/hdprep_plan.h", "sys/include/hdprep_plan_contract.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "語列ごとの成功・拒否、要求番号と MiB が設計表に一致"
 limits = "純粋解析のみ。公開書式と媒体操作は後段"
@@ -2927,6 +3022,7 @@ level = "L2"
 sources = ["userland/shell/cmd_hdprep.c", "sys/platform/powermac/install_target.c", "sys/include/platform_install_boot.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "PowerMac の HDD が 0 台・2 台なら選択口は NO_HDD・AMBIGUOUS、hdprep と hdprep 32 の表示および installer の拒否コードは -1・-17"
 limits = "模擬 IDE による選択失敗のみ。実媒体・ゲスト起動は対象外"
@@ -3074,6 +3170,7 @@ level = "L2"
 sources = ["sys/platform/pc98/install_hdprep.c", "sys/platform/pc98/install_geometry.h", "sys/platform/pc98/install_plan.c", "sys/platform/pc98/platform_install_layout.h", "sys/fs/pc98pt.c", "sys/platform/pc98/storage/ext2_medium_ide.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "hd0〜3 の表と探りの I/O 先、mount の開始・長さ、hd2/3 の暗黙 format の NOPART および不正媒体の拒否を照合"
 limits = "模擬 KAPI とブロック装置。ゲストのシェルと実機 I/O は後段"
@@ -3091,6 +3188,7 @@ level = "L2"
 sources = ["userland/system/hsync.c", "userland/system/hsync_inventory.inc", "lib/crc32_core.inc", "tests/support/fixtures/hsync_samesize", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "同サイズの内容比較・時刻・dry-run・I/O失敗、inventoryと目録の事前照合を確認。強制コピー時に目録のCRC・サイズ、次にinventoryを照合し、不一致の詳細とFAIL件数、旧宛先の保持、一時ファイル削除を確認"
 limits = "ホストのファイルKAPI模擬。ゲスト媒体の実読は別の受入"
@@ -3450,6 +3548,7 @@ level = "L2"
 sources = ["sys/dev/block/netcd.c", "sys/kern/kstring_c.c", "tools/ops/kernel_includes.py", "tests/support/fixtures/netcd_read_deadline"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "128 セクタを 40 tick ずつの 64 往復で読み、全バイトが媒体と一致する"
 limits = "ホストの偽時計と模擬 SFS。実際の網とゲスト起動は対象外"
@@ -3790,6 +3889,7 @@ level = "L2"
 sources = ["sys/platform/pc98/tsc_clock.c", "sys/platform/pc98/tsc_math.c", "sys/platform/pc98/clock_source.c", "sys/platform/pc98/pit_time.c", "sys/platform/pc98/pic.c", "sys/platform/pc98/timer.c", "sys/arch/x86/kernel/isr_stub.asm", "sys/arch/x86/kernel/entry_layout.inc", "tests/support/fixtures/pc98_timer", "tools/ops/kernel_includes.py", "build/config.mk", "lib/divdi3.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "起動較正の期限前の標本 0、周回・窓両端・上限・起動較正失敗後の PIT 進行、READY 後の要求・PIT 標本 0、IRQ7/15 の IRR 復帰と PIT 標本 5 I/O"
 limits = "IRQ と前景を順に動かすホスト模型。割込み配送の実時間と実機の信号は別受入"
@@ -3809,6 +3909,7 @@ level = "L2"
 sources = ["sys/dev/net/ne2000", "tests/support/fixtures/lgy_irq/device.c", "tests/support/fixtures/pcm_route/io.h", "sys/kern/kstring_c.c", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "IRQ 拒否時は未公開、受信は CURR まで回収し、OVW はリング回収後に ACK、送信中だけなら BH は DONE"
 limits = "DP8390D のポート模型。実カードの共有線と割り込みの時間は対象外"
@@ -3830,6 +3931,7 @@ level = "L2"
 sources = ["sys/dev/net/e82557", "build/lan-module.mk", "tools/ops/kernel_includes.py", "tests/support/fixtures/sfs_stale_peer", "tests/support/fixtures/e82557_irq", "sys/net/nic.c", "sys/net/nic_rx.c", "sys/net/rx_work.c", "sys/kern/io_kapi.c", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/kern/idle_work.c", "sys/kern/kstring_c.c", "tools/prototypes/lan_imports.def"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "常駐 IRQ が観測要因を全て ACK して前景を予約する。RUNNING の tick は SCB に触れず、RFD 返却・空読みで RNR を解決し、不良 RFD の後続・復旧後の既着を io_pump で届ける"
 limits = "82557 の SCB・DMA・割り込み線は模型。Ra266 のブリッジ越しの再配送と実時間は対象外"
@@ -3853,6 +3955,7 @@ level = "L2"
 sources = ["sys/net/nic.c", "sys/net/nic.h", "sys/dev/net/e82557/nic_e82557.c", "sys/dev/net/ne2000/nic_lgy98.c", "sys/platform/powermac/nic_gem.c", "sys/platform/powermac/platform_link_inline.h", "tests/support/fixtures/nic_dispatch", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "割込型は jiffy で受信を要求・実行せず、予算切れを前景に繰り越す。GEM は poll と 2 jiffy 後の予算付き救済で単発を受信する"
 limits = "実 adapter と共通 dispatch。時計、デバイス、demux と slice は模型"
@@ -3953,6 +4056,7 @@ level = "L1"
 sources = ["tests/support/fixtures/gfx2/planar_measure.c", "sys/platform/pc98/video/gfx_vram.c", "sys/hal/gfx/gfx_dirty.c", "sys/platform/pc98/video/backend_pegc.c", "sys/platform/pc98/video/backend_pegc_timing.inc", "sys/platform/pc98/video/backend_pegc_diag.inc", "sys/platform/pc98/video/backend_pegc_present.inc", "sys/platform/pc98/video/backend_pegc_restore.inc", "sys/include/kdebug_measure.h", "tests/support/fixtures/gfx2/pegc_measure.c", "tests/support/gfx2_host.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
 needs = []
 expect = "planar の履歴だけの flip、空・部分・全面の画素と commits が両像で一致する。製品・診断の有効な二つのリニア窓でモード設定・画素・復帰同期・描画に必要なポート書込み列が一致する。製品には診断用の bank 操作・状態採取・転送計数がなく、診断では窓内の値を復元し差分と enter/exit 行を返す"
 limits = "probe から復帰までの実 provider に模擬ポート・MMIO・VRAM を与える。物理配線・実画面・VSYNC の時間は検証しない"
