@@ -2,7 +2,8 @@
 #include "boot_disk.h"
 #include "bootinfo_native.h"
 #include "../../kern/init/boot_disk.h"
-#include "../../dev/ata/ide.h"
+#include "dev.h"
+#include "ide_contract.h"
 #include "../../dev/ata/ide_addr.h"
 
 STATIC_ASSERT(HDD_AMODE_LBA28 == IDE_AMODE_LBA28 &&
@@ -24,9 +25,9 @@ static int pc98_disk_bios_da(int ide_drive)
 
 static int pc98_disk_report_ata(int drive, struct bootinfo_ata *out)
 {
-    IdeGeom g;
+    struct dev_ata_geom g;
 
-    if (ide_get_geom(drive, &g) != IDE_OK) return -1;
+    if (dev_block_ioctl(ide_probe_device(drive), DEV_BLOCK_ATA_GEOM, &g) != IDE_OK) return -1;
     out->def_cyl   = g.def_cyl;
     out->def_heads = g.def_heads;
     out->def_spt   = g.def_spt;
@@ -42,7 +43,7 @@ static int pc98_disk_report_ata(int drive, struct bootinfo_ata *out)
 static int pc98_disk_default_geom(int drive, u16 *heads, u16 *spt)
 {
     IdeInfo info;
-    if (ide_get_info(drive, &info) != IDE_OK) return -1;
+    if (dev_block_ioctl(dev_raw_disk(drive), DEV_BLOCK_INFO, &info) != IDE_OK) return -1;
     if (info.heads == 0 || info.sectors == 0) return -1;
     if (heads) *heads = info.heads;
     if (spt) *spt = info.sectors;
@@ -51,8 +52,8 @@ static int pc98_disk_default_geom(int drive, u16 *heads, u16 *spt)
 
 static void pc98_disk_fill_ata(int drive, HddGeom *out)
 {
-    IdeGeom g;
-    if (ide_get_geom(drive, &g) == IDE_OK && ide_drive_present(drive)) {
+    struct dev_ata_geom g;
+    if (dev_block_ioctl(ide_probe_device(drive), DEV_BLOCK_ATA_GEOM, &g) == IDE_OK && dev_raw_disk(drive)) {
         out->ata_present   = 1;
         out->ata_def_cyl   = g.def_cyl;
         out->ata_def_heads = g.def_heads;
@@ -63,7 +64,7 @@ static void pc98_disk_fill_ata(int drive, HddGeom *out)
         out->ata_w49       = g.w49;
         out->ata_w53       = g.w53;
         out->ata_total     = g.total;
-        out->addr_mode     = (u8)ide_addr_mode_of(drive);
+        out->addr_mode     = (u8)g.addr_mode;
     }
 }
 

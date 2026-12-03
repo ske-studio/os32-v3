@@ -40,7 +40,7 @@ static int ext2_find_partition_ex(int ide_drive, u32 *out_start, u32 *out_len,
 
     if (legacy) *legacy = 0;
     if (!out_start || !out_len) return EXT2_ERR_INVAL;
-    if (platform_disk_geometry_get(ide_drive, &info) != IDE_OK) return EXT2_ERR_IO;
+    if (dev_block_ioctl(dev_raw_disk(ide_drive & FS_IDE_DRIVE_ID_MASK), DEV_BLOCK_GEOMETRY, &info) != IDE_OK) return EXT2_ERR_IO;
 
     dev = ext2_dev_for(ide_drive);
     if (!dev) return EXT2_ERR_IO;
@@ -93,7 +93,7 @@ int platform_ext2_resolve(int ide_drive, Device **dev, u32 *base, u32 *len)
         return ret;
     }
     if (ide_drive < 0 || ide_drive >= VFS_DEV_UNIT_MAX) return EXT2_ERR_IO;
-    if (!platform_ide_drive_present(ide_drive)) return EXT2_ERR_IO;
+    if (!dev_raw_disk(ide_drive)) return EXT2_ERR_IO;
 
     /* Device API ポインタを取得 */
     *dev = ext2_dev_for(ide_drive);
@@ -123,7 +123,7 @@ int platform_ext2_resolve(int ide_drive, Device **dev, u32 *base, u32 *len)
 static int ide_total_sectors(int drv, u32 *out)
 {
     struct platform_disk_geometry info;
-    if (platform_disk_geometry_get(drv, &info) != IDE_OK) return EXT2_ERR_IO;
+    if (dev_block_ioctl(dev_raw_disk(drv & FS_IDE_DRIVE_ID_MASK), DEV_BLOCK_GEOMETRY, &info) != IDE_OK) return EXT2_ERR_IO;
     *out = info.total_sectors;
     return EXT2_OK;
 }
@@ -144,11 +144,22 @@ static int ide_find_part(int ide_drive, u32 *start, u32 *len)
     return EXT2_OK;
 }
 
+static int disk_present(int unit)
+{
+    return dev_raw_disk(unit & FS_IDE_DRIVE_ID_MASK) != 0;
+}
+
+static int disk_range_ok(int unit, u32 lba, u32 count)
+{
+    struct dev_range r = {lba, count};
+    return dev_block_ioctl(dev_raw_disk(unit), DEV_BLOCK_RANGE, &r) == 1;
+}
+
 const struct ext2_medium_ops ext2_medium_ide_ops = {
-    .present = platform_ide_drive_present,
+    .present = disk_present,
     .total_sectors = ide_total_sectors,
     .find_part = ide_find_part,
-    .range_ok = platform_ide_range_ok,
+    .range_ok = disk_range_ok,
     .dev = ext2_dev_for,
     .after_write = ext2_read_cache_reset,
     .min_lba = EXT2_FMT_MIN_LBA,

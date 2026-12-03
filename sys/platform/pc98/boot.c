@@ -103,7 +103,7 @@ static void pc98_boot_floppy(const struct boot_context *ctx)
     /* FD から起動したなら、その DA/UA でメディアを選ぶ。
      * 1.44MB (DA/UA 0x30 系) は 512B×18セクタで、2HD のまま読むと
      * ゴミを掴んで root マウントが落ちる (2026-09-18 に実測)。
-     * **dev_init() より前**でなければデバイス記述子が古い値で登録される。
+     * 起動媒体を選んでから fd0・fd1 を登録する。
      *
      * 1.44MB を選ぶと fdc_set_media が 04BEh でアクセスモードも切り替える。
      * **失敗しても起動は止めない** — BIOS が起動時に既に正しいモードへ
@@ -126,6 +126,8 @@ static void pc98_boot_dev_fs(const struct boot_context *ctx)
     /* デバイス・パスシステム初期化 */
     tvram_print(58, 1, "DEV...", TATTR_GREEN);
     dev_init();
+    int fdc_failed = fdc_register_devices() != 0;
+    if (fdc_failed) kprintf(TATTR_WHITE, "[fdc] device registration failed\n");
     loop_dev_init();  /* lo0..lo3 ループバックデバイス登録 */
     path_init();
     ext2_medium_register(EXT2_MEDIUM_HD, &ext2_medium_ide_ops);
@@ -136,7 +138,7 @@ static void pc98_boot_dev_fs(const struct boot_context *ctx)
     fs_registration_failed |= serialfs_init() != VFS_OK;
     serialfs_session_set_fg(&sfs_session_fg);
     path_set_device_validator(dev_name_present);
-    tvram_print(64, 1, fs_registration_failed ? "NG" : "OK", TATTR_WHITE);
+    tvram_print(64, 1, (fdc_failed || fs_registration_failed) ? "NG" : "OK", TATTR_WHITE);
     if (fs_registration_failed)
         kprintf(TATTR_WHITE, "VFS: filesystem registration failed\n");
 
@@ -160,7 +162,7 @@ static void pc98_boot_disk(const struct boot_context *ctx)
     /* IDE/HDD 初期化と登録 (4ドライブ: IDE#0-#3) */
     tvram_print(0, 3, "IDE...", TATTR_GREEN);
     {
-        int n = ide_init();
+        int n = ide_detect_devices();
         if (n > 0) {
             int d;
             tvram_print(5, 3, "OK", TATTR_WHITE);

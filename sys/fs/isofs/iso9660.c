@@ -30,20 +30,18 @@ extern volatile u32 tick_count;
 #endif
 
 /* CD reads use the shared Device API; diskio/FatFs and IDE/FDC stay core. */
-static int iso_read_device(Device *dev, u32 lba, u32 count, void *buf)
+int iso_read_device(Device *dev, u32 lba, u32 count, void *buf)
 {
     if (dev->sect_size <= 0 || dev->sect_size > ISO_SECTOR_SIZE ||
         ISO_SECTOR_SIZE % dev->sect_size) return VFS_ERR_IO;
     u32 ratio = ISO_SECTOR_SIZE / (u32)dev->sect_size;
     if (lba > U32_MAX / ratio || count > (u32)S32_MAX / ratio ||
-        (dev->bus_type != DEV_BUS_ATAPI &&
+        (count && count * ratio - 1 > U32_MAX - lba * ratio) ||
+        (!dev->capacity_unverified &&
          (lba > dev->total_sects / ratio || count > dev->total_sects / ratio - lba)))
         return VFS_ERR_IO;
     int rc = dev_blk_read_lba(dev, lba * ratio, (int)(count * ratio), buf);
-    /* The legacy ATAPI callback returns private -1..-4 status codes. */
-    if (rc && dev->bus_type == DEV_BUS_ATAPI &&
-        rc != OS32_ERR_HOSTDOWN && rc != OS32_ERR_STALE) return VFS_ERR_IO;
-    return rc;
+    return rc && dev->iso_read_error ? dev->iso_read_error(rc) : rc;
 }
 
 /* 媒体から count セクタ読む (キャッシュを通らない)。読めたら時刻を覚える */
@@ -420,10 +418,10 @@ static int iso9660_is_mounted(void *ctx_raw)
 
 /* ATAPI keeps the legacy single retry after reset/UNIT ATTENTION. Other
  * media retain #10's permanent FD invalidation and next-path refresh. */
-static int iso_legacy_atapi(Iso9660Ctx *ctx)
+static int iso_cache_generation_only(Iso9660Ctx *ctx)
 {
     Device *dev = dev_find(ctx->devname);
-    return dev && dev->bus_type == DEV_BUS_ATAPI;
+    return dev && dev->cache_generation_only;
 }
 
 static int iso_resolve_checked(Iso9660Ctx *ctx, const char *path,
@@ -438,7 +436,7 @@ static int iso_resolve_checked(Iso9660Ctx *ctx, const char *path,
         int checked = iso9660_resource_check(ctx, 0);
         if (checked) return checked;
         if (before != ctx->media_gen) {
-            if (iso_legacy_atapi(ctx)) continue;
+            if (iso_cache_generation_only(ctx)) continue;
             return OS32_ERR_STALE;
         }
         if (gen_out) *gen_out = before;
@@ -451,7 +449,7 @@ static int iso_resolve_checked(Iso9660Ctx *ctx, const char *path,
  * STALE so VFS can invalidate their open descriptors. */
 static int iso_list_error(Iso9660Ctx *ctx, int error)
 {
-    if (error == OS32_ERR_STALE && iso_legacy_atapi(ctx)) return VFS_ERR_IO;
+    if (error == OS32_ERR_STALE && iso_cache_generation_only(ctx)) return VFS_ERR_IO;
     return error;
 }
 
@@ -544,7 +542,7 @@ static int iso_read_range(Iso9660Ctx *ctx, const char *path,
         }
         int checked = iso9660_resource_check(ctx, 0);
         if (checked) return checked;
-        if (before != ctx->media_gen && iso_legacy_atapi(ctx)) continue;
+        if (before != ctx->media_gen && iso_cache_generation_only(ctx)) continue;
         return ret ? ret : (int)to_read;
     }
     return VFS_ERR_IO;

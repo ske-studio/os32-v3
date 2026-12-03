@@ -3,7 +3,7 @@
 #endif
 #include "apm.h"
 #include "platform_ext2.h"
-#include "sys/dev/ata/ide.h"
+#include "ide_contract.h"
 #include "sys/fs/ext2/ext2.h"
 #include "ext2_medium_contract.h"
 
@@ -14,40 +14,8 @@ struct partition_view {
     int writable;
 };
 static struct partition_view views[IDE_MAX_DRIVES];
-static Device view;
 
-static int view_lba(Device *dev, u32 offset, int count, u32 *lba)
-{
-    if (dev != views[dev->bus_id].current || count <= 0 || offset > dev->total_sects || (u32)count > dev->total_sects - offset)
-        return IDE_ERR_RANGE;
-    *lba = views[dev->bus_id].first + offset;
-    return IDE_OK;
-}
-
-static int view_read(Device *dev, u32 offset, int count, void *buf)
-{
-    u32 lba;
-    int rc = view_lba(dev, offset, count, &lba);
-    return rc ? rc : ide_read_sectors(dev->bus_id, lba, count, buf);
-}
-
-static int view_write(Device *dev, int offset, int count, const void *buf)
-{
-    u32 lba;
-    if (!views[dev->bus_id].writable || dev != views[dev->bus_id].current) return IDE_ERR_RANGE;
-    int rc = view_lba(dev, (u32)offset, count, &lba);
-    if (rc) return rc;
-#if OS32_FEATURE_IDE
-    return ide_install_write(dev->bus_id, lba, count, buf);
-#else
-    return ide_write_sectors(dev->bus_id, lba, count, buf);
-#endif
-}
-
-static Device view = {
-    .type = DEV_BLOCK, .bus_type = DEV_BUS_IDE, .sect_size = 512,
-    .blk_read_u32 = view_read, .blk_write = view_write
-};
+static Device view = {.type = DEV_BLOCK, .bus_type = DEV_BUS_IDE, .sect_size = 512};
 
 const char *pm_partition_name(unsigned unit)
 {
@@ -65,6 +33,7 @@ int pm_partition_register(int unit, u32 capacity, u32 number)
     if (number != pm_expected_plan.root_partition || part.start != pm_expected_plan.root_start ||
         part.sectors != pm_expected_plan.root_sectors) return EXT2_ERR_INVAL;
 #endif
+    view.priv = dev_raw_disk(unit);
     view.name = name;
     views[unit].first = part.start;
     view.bus_id = unit;
@@ -114,13 +83,17 @@ int pm_install_is_view(Device *dev)
     return dev && (unsigned)dev->bus_id < IDE_MAX_DRIVES && dev == views[dev->bus_id].current;
 }
 
-int pm_install_resolve(Device *dev, u32 lba, u32 count, u32 *unit,
-                       u32 *physical, u32 *generation)
+int pm_install_resolve(Device *dev, u32 lba, u32 count, int writing, u32 *unit,
+                       u32 *physical, u32 *generation, Device **parent, int *ordinary_rc)
 {
     if (!dev || dev->bus_type != DEV_BUS_IDE) return 0;
     if ((unsigned)dev->bus_id >= IDE_MAX_DRIVES) return OS32_ERR_INVAL;
     struct partition_view *v = &views[dev->bus_id];
-    if (dev->blk_read_u32 == view_read && dev != views[dev->bus_id].current) return OS32_ERR_STALE;
+    /* A view keeps the fixed parent descriptor across detection. Admission
+     * and recovery still own failed transfers if the medium disappears. */
+    if (dev->priv && dev != v->current) return OS32_ERR_STALE;
+    *parent = dev == v->current ? dev->priv : dev;
+    *ordinary_rc = dev == v->current && (!count || (writing && !v->writable)) ? IDE_ERR_RANGE : 0;
     if (lba > dev->total_sects || count > dev->total_sects-lba) return IDE_ERR_RANGE;
     *unit = dev->bus_id;
     *physical = dev == v->current ? v->first+lba : lba;
@@ -148,6 +121,7 @@ int pm_install_bind(const InstallPlanV1 *p, u32 generation)
     Device *next = kmalloc(sizeof(*next));
     if (!next) return OS32_ERR_NOSPC;
     *next = view;
+    next->priv = dev_raw_disk(unit);
     next->name = names[unit];
     next->bus_id = unit;
     next->total_sects = p->root_ext2.sectors;

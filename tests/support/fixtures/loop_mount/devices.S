@@ -16,7 +16,6 @@ unused diskio_set_hdd_drive
 unused diskio_set_hdd_ide_phys_size
 unused diskio_set_hdd_partition
 unused diskio_set_hdd_sector_size
-unused fdc_media_gen
 unused idle_wait_step
 unused port_gate_get
 unused port_gate_put

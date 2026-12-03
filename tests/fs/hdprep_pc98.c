@@ -44,10 +44,16 @@ static KernelAPI api = {.kprintf = kprintf, .ide_drive_present = platform_ide_dr
     .hdd_geom_info = geometry, .ide_get_info = info, .ide_read_sector = read_sector,
     .ide_write_sector = write_sector};
 
-int platform_disk_geometry_get(int n, struct platform_disk_geometry *out)
+static int disk_ioctl(Device *dev, int cmd, void *arg)
 {
-    out->total_sectors = cached.total_sectors;
-    return !platform_ide_drive_present(n);
+    if (cmd != DEV_BLOCK_GEOMETRY) return -1;
+    ((struct platform_disk_geometry *)arg)->total_sectors = cached.total_sectors;
+    return 0;
+}
+Device *dev_raw_disk(unsigned n)
+{
+    disk.ioctl = disk_ioctl;
+    return platform_ide_drive_present(n) ? &disk : 0;
 }
 int bootinfo_part_geom(int n, u16 *heads, u16 *spt)
 {

@@ -5,7 +5,7 @@
 #if PM_PRODUCT_BOOT
 #include "product_boot.h"
 #endif
-#include "ide_contract.h"
+#include "dev.h"
 #include "sys/fs/ext2/ext2.h"
 #include "kstring.h"
 
@@ -21,11 +21,11 @@ int pm_apm_root(int unit, u32 capacity, u32 number, struct pm_partition *root)
     u8 block[512];
     u32 count = 1;
     if (!number || capacity < 2) return EXT2_ERR_NOPART;
-    if (ide_read_sector(unit, 0, block)) return EXT2_ERR_IO;
+    if (dev_raw_read_one(unit, 0, block)) return EXT2_ERR_IO;
     if (block[0] != 'E' || block[1] != 'R' || block[2] != 2 || block[3] ||
         apm_word(block + 4) != capacity) return EXT2_ERR_NOPART;
     for (u32 i = 0; i < count; ++i) {
-        if (ide_read_sector(unit, i + 1, block)) return EXT2_ERR_IO;
+        if (dev_raw_read_one(unit, i + 1, block)) return EXT2_ERR_IO;
         if (block[0] != 'P' || block[1] != 'M' || !block[48]) return EXT2_ERR_NOPART;
         u32 entries = apm_word(block + 4);
         if (!i) count = entries;
@@ -51,7 +51,7 @@ int pm_apm_root(int unit, u32 capacity, u32 number, struct pm_partition *root)
     }
     struct pm_partition selected = parts[number - 1];
     if (selected.sectors < EXT2_MIN_PART_SECTORS) return EXT2_ERR_NOPART;
-    if (ide_read_sector(unit, selected.start + EXT2_SUPER_LBA, block)) return EXT2_ERR_IO;
+    if (dev_raw_read_one(unit, selected.start + EXT2_SUPER_LBA, block)) return EXT2_ERR_IO;
     if (block[EXT2_SB_MAGIC_OFF] != (EXT2_SUPER_MAGIC & 0xff) ||
         block[EXT2_SB_MAGIC_OFF + 1] != (EXT2_SUPER_MAGIC >> 8)) return EXT2_ERR_MAGIC;
     *root = selected;

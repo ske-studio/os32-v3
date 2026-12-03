@@ -132,9 +132,9 @@ def observe(exe, case, folder):
     if c.drv == 0x100 and c.start == 18 and lines[-1] == "result 0" and any(
             line.startswith("W hd0 ") for line in lines):
         raise Failure("masked drive wrote hd0")
-    if c.drv == 0x604 and c.start == 18 and lines[:-1] != ["present 1540", "geometry 1540"]:
+    if c.drv == 0x604 and c.start == 18 and lines[:-1] != ["lookup 0", "lookup 0", "geometry 0", "lookup 1540"]:
         raise Failure("explicit invalid drive probe sequence differs")
-    if c.state == "mounted" and lines[:-1] != [f"present {c.drv}"]:
+    if c.state == "mounted" and lines[:-1] != [f"lookup {c.drv}"]:
         raise Failure("mounted HD reached partition discovery")
     expected = NOPART if c.state == "identify" and c.start < 0 and 0 <= c.drv < 4 else c.rc
     if lines[-1] != f"result {expected}":
@@ -173,6 +173,8 @@ def observe(exe, case, folder):
     if expected != c.rc:
         # Keep the original baseline for all other observations, including I/O.
         trace = "\n".join([*lines[:-1], f"result {c.rc}"]) + "\n"
+    trace = "\n".join(line for line in trace.splitlines()
+                      if not line.startswith(("present ", "lookup ", "geometry "))) + "\n"
     return trace, digests
 
 
@@ -193,7 +195,7 @@ def verify(config):
                 for name, digest in sorted(media.items()):
                     observations.update(name.encode() + bytes.fromhex(digest))
         # Ordered I/O, return values and final file bytes observed on the PC-98 base.
-        if observations.hexdigest() != "c66f6ecba9b12b83eddcbc831ba8f1392dfafe26d7f22ac77bbaf5c2cb7cc79e":
+        if observations.hexdigest() != "c35f6854b6c1fa7ba99f4e2e1dc5e499ed8890f0f583c5f89ef0be81744a46ca":
             raise Failure("PC-98 formatter trace or medium differs from baseline")
 
 
