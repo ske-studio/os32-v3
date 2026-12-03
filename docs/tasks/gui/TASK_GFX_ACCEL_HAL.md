@@ -36,6 +36,6 @@ PEGC は資料どおり 16 ビットのバスで、dword と rep movsd が同じ
 | G3・G3b | **実機受入完了 (2026-11-09、main 13a4ffd、Ra266 の GeForce)** — GeForce の既定は DIRECT。初回 (6b7e301) は gfx_draw_font に DIRECT の振り分けが無く文字が出ず低いメモリを壊した → 直し (振り分けと直書きの守り) の後、文字・窓の移動・スクロール・CUI と GUI の行き来・全画面・leftover 0 を確認。証拠はノートの `~/os32-tmp/evidence/2026-11-09/gfdirect2/` |
 | H2a | 不要で閉じた (2026-11-10、H2 が読みに既存の `ring3_user_range_ok` を使って着地、`sys/hal/gfx/gfx_hw_submit.c`) |
 | 表示分離 | D/E1〜E3 は main。Cirrus の CUI↔GUI は受入済み (req181)。S1 を今の main に合わせる。 |
-| S1 | planar 転送の診断 A1/A2 は main `7aef96e69`・`9678b9a95`。送信の修正 `ff3e05d91` (wt/gfx-g4m、sol のレビュー 5 回目で取り込み可) は main 外。段 A の採取 (pc98emu req135) は途中 — 11-29 時点で menu 済み (復元だけの下限 0.527)、desktop は ff3e05d の一式で 4 走行を採り直し中。B1/B1b/B2/C は未着手。変更時は gfx_vram.c の PPC ビルドを維持する。damage.rs は `userland/gshell/src/damage.rs`。 |
+| S1 | planar 転送の診断 A1/A2 は main `7aef96e69`・`9678b9a95`。送信の修正 `ff3e05d91` (wt/gfx-g4m、sol のレビュー 5 回目で取り込み可) は main 外。段 A の採取 (pc98emu req135、11-30) は 6 組とも済み — 復元だけの byte 下限の比は move 0.222・scroll 0.301・menu 0.527・desktop 0・char 0.020・list 0.058 で、どれも合格の値 1.5 以下 (設計 §5 の諮りは不要)。今の T/P は 1.55〜2.10。B1/B1b/B2/C は未着手。変更時は gfx_vram.c の PPC ビルドを維持する。damage.rs は `userland/gshell/src/damage.rs`。 |
 | G4m | 不透明 MONO の製品経路は main `4a4a1fde3`。実機受入は未確認。 |
 | G5m | CPU と M2MF の計測基盤は main `b7329984b`・`95e899454`。Ra266 の PUT/GET 別の測定と製品経路の切替は未確認。 |
