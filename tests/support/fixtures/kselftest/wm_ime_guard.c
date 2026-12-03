@@ -45,5 +45,16 @@ int main(void)
     ring3_in_syscall = 0;
     gui_ime_set_render(&local);
     check(gui_ime_render_rejected == 3 && render == &local, "ime:resident accepted");
+
+    count = gui_ime_render_rejected;
+    owner = 2;
+    ring3_in_syscall = 1;
+    gui_ime_set_render(NULL);
+    check(gui_ime_render_rejected == count + 1 && render == &local,
+          "ime:app reset refused");
+    owner = GUI_SHELL_OWNER;
+    ring3_in_syscall = 0;
+    gui_ime_set_render(NULL);
+    check(gui_ime_render_rejected == count + 1 && !render, "ime:resident reset accepted");
     return 0;
 }

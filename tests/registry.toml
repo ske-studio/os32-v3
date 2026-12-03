@@ -5087,7 +5087,7 @@ environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
 needs = []
-expect = "余分な leave が深さ 0 を保って一度数えられ、負深度で書込拒否。IME 登録の拒否と許可を拒否数と転送先で照合する"
+expect = "余分な leave が深さ 0 を保って一度数えられ、負深度で書込拒否。IME 登録の拒否と許可を拒否数と転送先で照合する。深さ 0 でアプリの NULL は拒否数を 1 増やして登録を保ち、常駐側の NULL は拒否数を増やさず登録を解除する"
 limits = "保存 caller なし。実ページ表と通常の WM 出入りは毎回の起動、描画はゲストで確認する"
 gates = ["push", "main"]
 mutations = [
@@ -5095,6 +5095,8 @@ mutations = [
     { id = "wm_negative_trusted", config = "pc98", when = "after_build", replace = "sys/kern/exec/ring3_str.c", old = "if (wm_depth > 0) return 0;", new = "if (wm_depth != 0) return 0;", fail = "wm:negative depth guards" },
     { id = "ime_ignore_owner", config = "pc98", when = "after_build", replace = "sys/kern/gui.c", old = "if (res_owner_get() != GUI_SHELL_OWNER || ring3_call_from_user()) {\n        gui_ime_render_rejected++;", new = "if (ring3_call_from_user()) {\n        gui_ime_render_rejected++;", fail = "ime:non-shell refused" },
     { id = "ime_ignore_syscall", config = "pc98", when = "after_build", replace = "sys/kern/gui.c", old = "if (res_owner_get() != GUI_SHELL_OWNER || ring3_call_from_user()) {\n        gui_ime_render_rejected++;", new = "if (res_owner_get() != GUI_SHELL_OWNER) {\n        gui_ime_render_rejected++;", fail = "ime:shell syscall refused" },
+    { id = "ime_allow_any_reset", config = "pc98", when = "after_build", replace = "sys/kern/gui.c", old = "if (res_owner_get() != GUI_SHELL_OWNER || ring3_call_from_user()) {\n        gui_ime_render_rejected++;", new = "if (table && (res_owner_get() != GUI_SHELL_OWNER || ring3_call_from_user())) {\n        gui_ime_render_rejected++;", fail = "ime:app reset refused" },
+    { id = "ime_refuse_resident_reset", config = "pc98", when = "after_build", replace = "sys/kern/gui.c", old = "    ime_set_render(table);", new = "    if (table) ime_set_render(table);", fail = "ime:resident reset accepted" },
 ]
 
 [[check]]
