@@ -411,7 +411,7 @@ v63 で KernelAPI のデータ欄を 0x4B8 に固定し、OS32X ヘッダを v3 
    (`FATAL: shell.bin: rebuild required (KAPI data layout)`、FDD の shell があればそちら)
 
 **同一の形式・ABI・配置・shlib 世代内の機能版更新では「カーネルを先、ユーザーランドを後」** (v64 以降、ユーザー決裁 2026-09-24)。
-データ欄が固定なので、この条件内で新しいカーネルは古いユーザーランドを動かせる。OS32X v4 の世代照合契約は [KAPI_SPEC.md §4](KAPI_SPEC.md#4-kernelapi-構造体レイアウト)、現行値は [sdk/kapi.json](../sdk/kapi.json) を参照。
+データ欄が固定なので、この条件内で新しいカーネルは古いユーザーランドを動かせる。OS32X (現行 v5) の世代照合契約は [KAPI_SPEC.md §4](KAPI_SPEC.md#4-kernelapi-構造体レイアウト)、現行値は [sdk/kapi.json](../sdk/kapi.json) を参照。
 逆 (新しいユーザーランド + 古いカーネル) は、`min_api_ver` (exec と shlib ローダ) と
 `hsync` の「配備物の版 > カーネルの版」の拒否 (`reason=kapi_newer_than_kernel`) が止める。
 shlib ローダが要求版で断ったときは、GUI を選んでいても CUI shell で起動し
