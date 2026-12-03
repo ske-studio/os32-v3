@@ -172,6 +172,10 @@ def powermac(folder):
             expected = expected.split(" (code -1).\n", 1)[0] + " (code -1). Nothing was written.\n"
         if result.returncode != 1 or result.stdout != expected:
             raise Failure(f"cdinst {medium}: reservation refusal transcript or exit mismatch")
+    result = subprocess.run(["qemu-i386", exe, "install", "apm", "reserve"], cwd=folder,
+                            capture_output=True, text=True, timeout=60)
+    if result.returncode != 1 or "could not reserve the installation disk (code -1). Nothing was written." not in result.stdout:
+        raise Failure("install reservation refusal transcript or exit mismatch")
     reasons = {
         "absent": "Refused: no HDD found (code -1).",
         "multiple": "Refused: multiple HDDs found (code -17).",

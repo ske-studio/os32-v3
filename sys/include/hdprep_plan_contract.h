@@ -10,7 +10,7 @@
 #define HDPREP_DRIVE_DEFAULT (-1)
 enum {
     HDPREP_E_NO_HDD = -20, HDPREP_E_AMBIGUOUS = -21, HDPREP_E_UNSUPPORTED = -22,
-    HDPREP_E_DENIED = -23, HDPREP_E_BUSY = -24, HDPREP_E_IO = -25
+    HDPREP_E_DENIED = -23, HDPREP_E_BUSY = -24, HDPREP_E_IO = -25, HDPREP_E_INVAL = -26
 };
 
 /* argc excludes the command name. Outputs are valid on success. */

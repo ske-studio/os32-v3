@@ -3319,17 +3319,23 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/fs/HDPREP_DRIVE_DESIGN.md", section = "実装段と受入" }
 subsystem = "fs"
 level = "L2"
-sources = ["userland/shell/cmd_hdprep.c", "sys/platform/powermac/install_target.c", "sys/include/platform_install_boot.h"]
+sources = ["userland/shell/cmd_hdprep.c", "sys/platform/powermac/install_target.c", "sys/include/platform_install_boot.h", "sys/include/hdprep_plan_contract.h", "userland/shell/hdprep_plan.c", "tests/fs/hdprep_default.c", "sys/platform/powermac/install_apm.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
 needs = []
-expect = "PowerMac の HDD が 0 台・2 台なら選択口は NO_HDD・AMBIGUOUS、hdprep と hdprep 32 の表示および installer の拒否コードは -1・-17"
-limits = "模擬 IDE による選択失敗のみ。実媒体・ゲスト起動は対象外"
+expect = "PowerMac の HDD が 0 台・2 台なら選択口は NO_HDD・AMBIGUOUS、hdprep と hdprep 32 の表示および installer の拒否コードは -1・-17。明示 unit、hd1 root、IDENTIFY・各 read・begin の拒否理由を照合"
+limits = "模擬 IDE の書込み前の提供者境界。実媒体・ゲスト起動は対象外"
 gates = ["push", "main"]
 mutations = [
     { id = "hdprep_no_hdd_raw", config = "pc98", when = "after_build", replace = "sys/include/platform_install_boot.h", old = "if (rc == HDPREP_E_NO_HDD) return OS32_ERR_IO;", new = "if (rc == HDPREP_E_NO_HDD) return rc;", fail = "default refusal mismatch" },
     { id = "hdprep_ambiguous_raw", config = "pc98", when = "after_build", replace = "sys/include/platform_install_boot.h", old = "if (rc == HDPREP_E_AMBIGUOUS) return OS32_ERR_BUSY;", new = "if (rc == HDPREP_E_AMBIGUOUS) return rc;", fail = "default refusal mismatch" },
+    { id = "hdprep_pm_root_zero", config = "pc98", when = "after_build", replace = "userland/shell/cmd_hdprep.c", old = "hp_streq(rootdev, hdprep_device_name(g.drive))", new = "hp_streq(rootdev, hdprep_device_name(0))", fail = "default refusal mismatch" },
+    { id = "hdprep_pm_explicit", config = "pc98", when = "after_build", replace = "sys/platform/powermac/install_target.c", old = "if (requested != HDPREP_DRIVE_DEFAULT)", new = "if (0)", fail = "default refusal mismatch" },
+    { id = "hdprep_pm_busy_read", config = "pc98", when = "after_build", replace = "sys/platform/powermac/install_target.c", old = "if (rc == OS32_ERR_BUSY) return HDPREP_E_BUSY;", new = "if (rc == OS32_ERR_BUSY) return HDPREP_E_IO;", fail = "default refusal mismatch" },
+    { id = "hdprep_pm_seclen", config = "pc98", when = "after_build", replace = "sys/platform/powermac/install_target.c", old = "if (info.phys_sector_size != 512) return HDPREP_E_SECLEN;", new = "if (info.phys_sector_size != 512) return HDPREP_E_IO;", fail = "default refusal mismatch" },
+    { id = "hdprep_pm_begin_inval", config = "pc98", when = "after_build", replace = "sys/platform/powermac/install_target.c", old = "rc = HDPREP_E_INVAL; break;", new = "rc = HDPREP_E_IO; break;", fail = "default refusal mismatch" },
+    { id = "hdprep_pm_installer_busy", config = "pc98", when = "after_build", replace = "sys/platform/powermac/install_target.c", old = "return inst_hdd_refused(api, \"the installation disk is busy\", OS32_ERR_BUSY);", new = "return inst_hdd_refused(api, \"the installation disk is busy\", OS32_ERR_IO);", fail = "default refusal mismatch" },
 ]
 
 [[check]]
