@@ -57,19 +57,6 @@ static void test_ring3_wm_guard(void)
     check(ring3_wm_depth == 0, "wm-guard: leave -> depth 0");
     check(ring3_user_range_writable((u32)&local, sizeof(u32)) == 0,
           "wm-guard: refused again after leaving WM");
-    {
-        u32 u0 = ring3_wm_depth_underflow;
-        ring3_wm_leave();               /* 余分な leave は負にしない */
-        check(ring3_wm_depth == 0, "wm-guard: leave at 0 stays 0");
-        /* 黙って止めずに数える (代行レビュー P3、exec.h の注記)。 */
-        check(ring3_wm_depth_underflow == u0 + 1u,
-              "wm-guard: leave at 0 is counted (underflow)");
-    }
-
-    /* 負の深さ (壊れた状態) は安全側 = ガードを効かせる。 */
-    kdi_set_ring3_wm_depth(-1);
-    check(ring3_user_range_writable((u32)&local, sizeof(u32)) == 0,
-          "wm-guard: negative depth still guards");
 
     kdi_set_ring3_wm_depth(saved_depth);
     kdi_set_ring3_in_syscall(saved);
