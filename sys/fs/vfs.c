@@ -566,7 +566,7 @@ int vfs_install_precheck(u32 unit)
         MountPoint *mp = &mounts[i];
         if (!mp->in_use || mp->dev_type != VFS_DEV_HD ||
             !medium->view_unit(mp->dev_id, &raw) || raw != unit) continue;
-        if (!kstrcmp(mp->prefix, "/") || vfs_fd_mount_busy(mp->fs_ctx, 0))
+        if (vfs_prefix_same(mp->prefix, "/") || vfs_fd_mount_busy(mp->fs_ctx, 0))
             return VFS_ERR_BUSY;
     }
     return 0;
@@ -614,13 +614,13 @@ static int vfs_umount_checked_internal(const char *prefix, int management)
 
     if (!prefix) return VFS_ERR_INVAL;
     for (i = 0; i < VFS_MAX_FS; i++) {
-        if (!mounts[i].in_use || kstrcmp(mounts[i].prefix, prefix) != 0)
+        if (!mounts[i].in_use || !vfs_prefix_same(mounts[i].prefix, prefix))
             continue;
         if (platform_install_medium() && !management && !vfs_install_visible(mounts[i].fs_ctx))
             return VFS_ERR_BUSY;
         if (vfs_fd_mount_busy(mounts[i].fs_ctx, 1)) return VFS_ERR_BUSY;
         /* ルートを外すと以後のパスが全部行き先を失う (シェル・ライブラリも)。 */
-        if (mounts[i].prefix[0] == '/' && mounts[i].prefix[1] == '\0')
+        if (vfs_prefix_same(mounts[i].prefix, "/"))
             return VFS_ERR_BUSY;
         /* 失効した像の FD には再試行しても書き戻せない。 */
         if (mounts[i].ops->sync) {
@@ -688,7 +688,7 @@ const char *vfs_devname(const char *prefix)
 {
     int i;
     for (i = 0; i < VFS_MAX_FS; i++) {
-        if (mounts[i].in_use && kstrcmp(mounts[i].prefix, prefix) == 0) return mounts[i].dev_name;
+        if (mounts[i].in_use && vfs_prefix_same(mounts[i].prefix, prefix)) return mounts[i].dev_name;
     }
     return "";
 }

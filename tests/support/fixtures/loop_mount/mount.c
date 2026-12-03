@@ -157,13 +157,15 @@ static int probe_checked_lookup(void)
                         .umount = backing_umount, .is_mounted = backing_mounted, .sync = backing_sync};
     dev_init();
     if (dev_register(&stale) || dev_register(&live) || vfs_register_fs(&fs) ||
-        vfs_mount("/other", "lo0", "backing") || vfs_mount("/media", "lo1", "backing"))
+        vfs_mount("/hd0/", "lo0", "backing") || vfs_mount("/media", "lo1", "backing"))
         return 40;
     query_result = 1;
     sync_result = VFS_ERR_NOSPC;
-    if (vfs_umount_checked("/media/") != VFS_ERR_NOTFOUND || syncs || queries) return 40;
-    if (vfs_umount_checked("/other") != sync_result || queries != 1 ||
-        discard_messages || !vfs_is_mounted("/other")) return 40;
+    if (kstrcmp(vfs_devname("/hd0"), "lo0") || kstrcmp(vfs_devname("/media/"), "lo1") ||
+        *vfs_devname("/hd0/child") || vfs_umount_checked("/hd0/child") != VFS_ERR_NOTFOUND ||
+        syncs || queries) return 40;
+    if (vfs_umount_checked("/hd0") != sync_result || queries != 1 ||
+        discard_messages || !vfs_is_mounted("/hd0/")) return 40;
     query_result = -1;
     if (vfs_umount_checked("/media") != sync_result || queries != 2 ||
         !vfs_is_mounted("/media")) return 40;
@@ -176,11 +178,11 @@ static int probe_checked_lookup(void)
         !vfs_is_mounted("/media") || discard_messages) return 40;
     stale.ioctl = backing_query;
     query_result = 1;
-    if (dev_register(&stale) || vfs_umount_checked("/media") || queries != 4 ||
+    if (dev_register(&stale) || vfs_umount_checked("/media/") || queries != 4 ||
         discard_messages != 1 || vfs_is_mounted("/media")) return 40;
     sync_result = 0;
-    if (vfs_umount_checked("/other") || queries != 4 || discard_messages != 1 ||
-        vfs_mount("/", "lo0", "backing")) return 40;
+    if (vfs_umount_checked("/hd0") || queries != 4 || discard_messages != 1 ||
+        *vfs_devname("/hd0/") || vfs_mount("//", "lo0", "backing")) return 40;
     int before = syncs;
     return vfs_umount_checked("/") == VFS_ERR_BUSY && before == syncs && queries == 4 ? 0 : 40;
 }

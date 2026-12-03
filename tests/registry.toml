@@ -3125,11 +3125,13 @@ environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
 needs = []
-expect = "登録 backing の完全一致と行選択、ISO の転送範囲・媒体容量、再試行回数と列挙通知を照合"
+expect = "末尾 / を同一視した登録行の装置名照会・checked umount、ISO の転送範囲・媒体容量、再試行回数と列挙通知を照合"
 limits = "媒体は模型。ゲスト起動は別の受入で確認する"
 gates = ["push", "main"]
 mutations = [
     { id = "pvd_volume_bounds", config = "pc98", when = "after_build", replace = "sys/fs/isofs/iso9660_media.c", old = "        (!dev->capacity_unverified &&\n         volume > dev->total_sects / (ISO_SECTOR_SIZE / dev->sect_size)) ||\n", new = "        0 ||\n", fail = "PVD volume bounds" },
+    { id = "devname_exact_prefix", config = "pc98", when = "after_build", replace = "sys/fs/vfs.c", old = "vfs_prefix_same(mounts[i].prefix, prefix)) return mounts[i].dev_name", new = "!kstrcmp(mounts[i].prefix, prefix)) return mounts[i].dev_name", fail = "registered backing lookup" },
+    { id = "umount_exact_prefix", config = "pc98", when = "after_build", replace = "sys/fs/vfs.c", old = "!mounts[i].in_use || !vfs_prefix_same(mounts[i].prefix, prefix)", new = "!mounts[i].in_use || kstrcmp(mounts[i].prefix, prefix)", fail = "registered backing lookup" },
     { id = "lookup_by_prefix", config = "pc98", when = "after_build", replace = "sys/fs/vfs.c", old = "dev_find(mounts[i].dev_name)", new = "dev_find(mounts[i].prefix + 1)", fail = "registered backing lookup" },
     { id = "lookup_first_row", config = "pc98", when = "after_build", replace = "sys/fs/vfs.c", old = "dev_find(mounts[i].dev_name)", new = "dev_find(mounts[0].dev_name)", fail = "registered backing lookup" },
     { id = "extra_path_retry", config = "pc98", when = "after_build", replace = "sys/fs/isofs/iso9660.c", old = "attempt < ISO_IO_ATTEMPTS; attempt++) {\n        int ret = iso_check_media", new = "attempt <= ISO_IO_ATTEMPTS; attempt++) {\n        int ret = iso_check_media", fail = "bounded media retry" },
