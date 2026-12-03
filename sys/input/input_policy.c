@@ -593,12 +593,12 @@ int ikm_policy_compat(u8 profile, u8 sc, u8 *byte)
 
 
 /* Called after the physical rescue and IME paths, with IRQs excluded. */
-int ikm_capture_terminal(const KmKey *key, u16 map, u16 mods,
+static int capture_terminal(const KmKey *key, u16 map, u16 mods,
                          const KmEvalResult *result, u32 time_ms)
 {
     KbdPolicySnapshot dst;
-    u8 action;
-    if (!key->down || !machine || input_context_snapshot(&dst) ||
+    u8 action = 0;
+    if (!machine || input_context_snapshot(&dst) ||
         in2_excl_keyboard() ||
         dst.context == INPUT_CONTEXT_GUI || dst.context == INPUT_CONTEXT_BYTE_INPUT)
         return 0;
@@ -608,7 +608,7 @@ int ikm_capture_terminal(const KmKey *key, u16 map, u16 mods,
     if (!action_mode && !running) return 0;
     u8 profile = machine == IKM_PLATFORM_PC98 ? KBD_POLICY_PROFILE_PC98_CUI :
                                                 KBD_POLICY_PROFILE_MAC_CUI;
-    if (ikm_policy_action(profile, dst.context, map, key->keycode, result->compat_sc,
+    if (key && ikm_policy_action(profile, dst.context, map, key->keycode, result->compat_sc,
                           mods, &action)) return 0;
     /* BSD fkey1..96 carry their original special ID in the Action. */
     if (!action && result->kind == KM_BSD_SPECIAL &&
@@ -640,6 +640,18 @@ int ikm_capture_terminal(const KmKey *key, u16 map, u16 mods,
         dst.context == INPUT_CONTEXT_LINE_EDIT) event.value = 13; /* confirmation byte */
     input_delivery_action(&dst, &event);
     return 1; /* A full action ring still consumes the make. */
+}
+
+int ikm_capture_terminal(const KmKey *key, u16 map, u16 mods,
+                         const KmEvalResult *result, u32 time_ms)
+{
+    return key->down && capture_terminal(key, map, mods, result, time_ms);
+}
+
+int ikm_capture_terminal_byte(u8 byte, u32 time_ms)
+{
+    KmEvalResult result = { .kind = KM_CHAR, .sym = byte };
+    return capture_terminal(NULL, 0, 0, &result, time_ms);
 }
 
 /* The capture caller holds IRQ exclusion across evaluation and publication. */

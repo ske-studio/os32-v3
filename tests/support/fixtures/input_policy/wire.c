@@ -6,6 +6,9 @@
 #include "io.h"
 #include "in2_int.h"
 #include "kbd_contract.h"
+#include "kbd_inject.h"
+#include "con_sink.h"
+#include "launch.h"
 #ifndef __PPC__
 #include "sys/platform/pc98/input/kbd.h"
 #endif
@@ -331,6 +334,72 @@ static int terminal_interrupt(void)
     return input_capture_key(&k) || api.kbd_policy_context_set(INPUT_CONTEXT_RUNNING, INPUT_CONTEXT_ISIG);
 }
 
+static int terminal_head, bridge_gui;
+int appslot_gfx_owner(void) { return bridge_gui ? 2 : 0; }
+int con_sink_reader_get(void) { return CON_SINK_NO_READER; }
+i32 launch_child(i32 owner) { (void)owner; return 0; }
+static int terminal_peek(void) { return terminal_head; }
+static int inject_peek(void) { u8 byte; return kbd_inject_peek(&byte) ? byte : -1; }
+static int terminal_take(void) { int b = terminal_head; terminal_head = -1; return b; }
+static int inject_take(void) { u8 byte; return kbd_inject_take(&byte) ? byte : -1; }
+static int terminal_on(void) { return 1; }
+static int gui_on(void) { return bridge_gui; }
+static int pending(void) { return input_interrupt_pending_for(1, appslots[1].exec_gen, 1); }
+static void no_wait(void) { __builtin_trap(); }
+
+static int bridge_bytes(void)
+{
+    static const struct InputLegacyProvider provider = {
+        .terminal_enabled = terminal_on, .terminal_try = terminal_take, .terminal_peek = terminal_peek,
+        .gui_active = gui_on, .inject_try = inject_take, .inject_peek = inject_peek,
+        .wait_step = no_wait, .wait_pending = pending
+    };
+    KbdPolicySnapshot dst;
+    u32 reason;
+    input_legacy_register(&provider);
+    if (api.kbd_policy_command_begin() || input_context_snapshot(&dst)) return 1;
+    terminal_head = 3;
+    if (input_legacy_try(IL_LOCAL_CHAR) != -1 || input_legacy_peek(IL_KEY) != 3 ||
+        input_legacy_peek(IL_KEY) != 3 || pending()) return 1;
+    bridge_gui = 1;
+    const u8 injected[] = {3, 3};
+    appslots[2].parent = APP_ID_SHELL;
+    if (kbd_inject(injected, sizeof injected) != sizeof injected ||
+        input_legacy_peek(IL_KEY) != -1 || input_legacy_try(IL_KEY) != -1) return 1;
+    if (api.kbd_policy_reset()) return 1;
+    executing = 2;
+    if (input_legacy_peek(IL_KEY) != 3 ||
+        input_legacy_wait(IL_CHAR, 1) != 3 || pending()) return 1;
+    if (input_legacy_try(IL_CHAR) != 3 || input_legacy_try(IL_KEY) != -1 || pending()) return 1;
+    executing = 0;
+    appslots[2].parent = 0;
+    bridge_gui = 0;
+#ifndef __PPC__
+    if (input_legacy_wait(IL_CHAR, 1) != -1 || input_interrupt_take(&dst, &reason) ||
+        reason != KBD_POLICY_ACTION_INTERRUPT || pending() || terminal_head != -1) return 1;
+    terminal_head = 3;
+    if (input_legacy_try(IL_KEY) != -1 || input_interrupt_take(&dst, &reason) ||
+        reason != KBD_POLICY_ACTION_INTERRUPT || pending()) return 1;
+    const u8 remap[] = {'I','K','M','1',2,0,16,0,1,0,0,0,0,0,0,0,
+        KBD_POLICY_ROW_TERM,KBD_POLICY_PROFILE_PC98_CUI,INPUT_CONTEXT_RUNNING,0,
+        KBD_POLICY_TERM_VINTR,0,0,0,'e',0,0,0,0,0,0,0};
+    terminal_head = 'e';
+    if (input_legacy_peek(IL_KEY) != 'e' || api.kbd_policy_set(remap, sizeof remap) ||
+        input_legacy_try(IL_CHAR) != -1 || input_interrupt_take(&dst, &reason) ||
+        reason != KBD_POLICY_ACTION_INTERRUPT) return 1;
+    terminal_head = 'e';
+    if (api.kbd_policy_reset() || input_legacy_try(IL_KEY) != 'e') return 1;
+    terminal_head = 3;
+    if (api.kbd_policy_context_set(INPUT_CONTEXT_RUNNING, 0) ||
+        input_legacy_try(IL_KEY) != 3 || pending()) return 1;
+    terminal_head = 0xe3;
+    if (input_legacy_try(IL_KEY) != 0xe3) return 1;
+#endif
+    input_legacy_register(0);
+    ikm_policy_owner_exit(1, 1);
+    return api.kbd_policy_command_end();
+}
+
 #ifndef __PPC__
 #include "sys/kern/ime/ime.h"
 int services_public = 1;
@@ -644,6 +713,7 @@ static int test_provider(void)
         input_context_owner_register(2, 2, 1, 1) || input_context_snapshot(&snapshot))
         return 4;
     if (terminal_interrupt()) return 99;
+    if (bridge_bytes()) return 115;
 #ifndef __PPC__
 #ifdef CHECK_EXEC_CAPTURE
     if (running_capture()) return 114;

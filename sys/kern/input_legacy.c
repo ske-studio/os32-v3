@@ -1,5 +1,7 @@
 /* Nonblocking character-terminal selection; providers remain resident. */
 #include "../hal/input/in2_int.h"
+#include "../input/input_policy.h"
+#include "io.h"
 
 static const struct InputLegacyProvider *legacy;
 
@@ -10,6 +12,27 @@ void input_legacy_register(const struct InputLegacyProvider *provider)
 
 const struct InputLegacyProvider *input_legacy_provider(void) { return legacy; }
 
+/* The bridge acquires a terminal byte on take. Bind its meaning to the
+ * foreground in the same critical section. WM bytes already have a meaning. */
+enum InputReadStep input_legacy_byte(enum InputByteSource source, int peek, int *key)
+{
+    int evaluated = source == IL_GUI_EVALUATED;
+    int (*read_byte)(void) = evaluated
+        ? (peek ? legacy->inject_peek : legacy->inject_try)
+        : (peek ? legacy->terminal_peek : legacy->terminal_try);
+    if (!read_byte) return IR_EMPTY;
+    if (evaluated || peek) {
+        *key = read_byte();
+        return *key < 0 ? IR_EMPTY : IR_KEY;
+    }
+    unsigned flags = irq_save();
+    *key = read_byte();
+    int consumed = *key >= 0 && ikm_capture_terminal_byte(*key, in2_time_ms());
+    irq_restore(flags);
+    if (consumed) return IR_RECHECK;
+    return *key < 0 ? IR_EMPTY : IR_KEY;
+}
+
 static int legacy_read(int mode, int peek, int cancel, int *recheck)
 {
     const struct InputLegacyProvider *p = legacy;
@@ -19,15 +42,17 @@ static int legacy_read(int mode, int peek, int cancel, int *recheck)
     if (!p) return -1;
     if (p->gui_active && p->gui_active()) {
         if (mode == IL_LOCAL_CHAR) return -1;
-        read_key = peek ? p->inject_peek : p->inject_try;
-        key = read_key ? read_key() : -1;
-        if (key < 0 && !peek && p->park_poll) p->park_poll();
-        return key;
+        if (input_legacy_byte(IL_GUI_EVALUATED, peek, &key) == IR_KEY) return key;
+        if (!peek && p->park_poll) p->park_poll();
+        return -1;
     }
     if (mode != IL_LOCAL_CHAR && p->terminal_enabled && p->terminal_enabled()) {
-        read_key = peek ? p->terminal_peek : p->terminal_try;
-        key = read_key ? read_key() : -1;
-        if (key >= 0) return key;
+        enum InputReadStep step = input_legacy_byte(IL_TERMINAL, peek, &key);
+        if (step == IR_KEY) return key;
+        if (step == IR_RECHECK) {
+            if (cancel) *recheck = 1;
+            return -1;
+        }
     }
     if (!peek && p->read_cooked) {
         enum InputReadStep step;
