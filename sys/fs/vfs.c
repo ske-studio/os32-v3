@@ -303,6 +303,14 @@ int vfs_unregister_fs(VfsOps *ops)
 
 /* ======== マウントの検索とパスの分離 ======== */
 
+/* 末尾の '/' を除いた長さ。ルートの '/' は残す。 */
+static int vfs_prefix_length(const char *prefix)
+{
+    int len = (int)kstrlen(prefix);
+    while (len > 1 && prefix[len - 1] == '/') len--;
+    return len;
+}
+
 static MountPoint *vfs_find_mount(const char *path, const char **out_relpath)
 {
     int i, match_len;
@@ -312,7 +320,7 @@ static MountPoint *vfs_find_mount(const char *path, const char **out_relpath)
     for (i = 0; i < VFS_MAX_FS; i++) {
         if (!mounts[i].in_use) continue;
         
-        match_len = (int)kstrlen(mounts[i].prefix);
+        match_len = vfs_prefix_length(mounts[i].prefix);
         if (match_len == 1 && mounts[i].prefix[0] == '/') {
             if (best_len < 1) { best_len = 1; best_idx = i; }
         } else {
@@ -414,9 +422,7 @@ int vfs_dev_parse(const char *name, int *dev_type, int *dev_id)
 /* prefix が同じ場所か (末尾の `/` を除いて比べる。"/" 自身はそのまま) */
 static int vfs_prefix_same(const char *a, const char *b)
 {
-    int la = (int)kstrlen(a), lb = (int)kstrlen(b), i;
-    while (la > 1 && a[la - 1] == '/') la--;
-    while (lb > 1 && b[lb - 1] == '/') lb--;
+    int la = vfs_prefix_length(a), lb = vfs_prefix_length(b), i;
     if (la != lb) return 0;
     for (i = 0; i < la; i++) if (a[i] != b[i]) return 0;
     return 1;

@@ -1,0 +1,122 @@
+#include "dev.h"
+#include "install_access.h"
+#include "kstring.h"
+#include "ls.h"
+#include "os32api.h"
+#include "vfs_device.h"
+
+int main(int argc, char **argv, KernelAPI *api);
+
+static int fd_context, hd_context;
+static int allocations, syncs;
+static const char *checked_device;
+
+/* Stop hsync immediately after the FD guard. Observe its real KAPI lookup. */
+static void *stop_after_guard(u32 size)
+{
+    allocations++;
+    return 0;
+}
+
+static const char *device_name(const char *path)
+{
+    const char *dev = vfs_devname(path);
+    if (*dev) checked_device = dev;
+    return dev;
+}
+
+void kprintf(u8 attr, const char *fmt, ...) {}
+void console_printf(u8 attr, const char *fmt, ...) {}
+int os32_ls(const char *path, DirCallback cb, void *ctx) { __builtin_trap(); }
+
+int vfs_fd_mount_busy(void *ctx, int pinned_only) { return 0; }
+void vfs_fd_invalidate_mount(void *ctx) {}
+void vfs_fd_stale_mount(void *ctx) { __builtin_trap(); }
+Device *dev_find(const char *name) { __builtin_trap(); }
+
+static void *mount_fs(int encoded)
+{
+    return VFS_MOUNT_DEV_TYPE(encoded) == VFS_DEV_HD ? &hd_context : &fd_context;
+}
+
+static void unmount_fs(void *ctx) {}
+
+static int sync_fs(void *ctx)
+{
+    syncs++;
+    return VFS_OK;
+}
+
+static int mkdir_fs(void *ctx, const char *path)
+{
+    if (ctx == &hd_context && !kstrcmp(path, "/child")) {
+        hd_context++;
+        return VFS_OK;
+    }
+    if (ctx == &fd_context) fd_context++;
+    return VFS_ERR_IO;
+}
+
+#if defined(__PPC__)
+static int view_unit(unsigned logical, u32 *unit)
+{
+    if (logical != 0) return 0;
+    *unit = 1;
+    return 1;
+}
+
+const struct install_medium *platform_install_medium(void)
+{
+    static const struct install_medium medium = {.view_unit = view_unit};
+    return &medium;
+}
+
+int install_admit(struct install_access *access, u32 unit, enum install_op op,
+                  u32 lba, u32 count, const void *bytes)
+{
+    if (unit != 1 || op != INSTALL_MOUNT) __builtin_trap();
+    *access = (struct install_access){0};
+    return VFS_OK;
+}
+
+void install_complete(struct install_access *access) {}
+int install_mount_visible(u32 unit) { return unit == 1; }
+int install_mount_lock(const struct install_access *access, unsigned *flags) { __builtin_trap(); }
+void install_mount_unlock(unsigned flags) { __builtin_trap(); }
+#endif
+
+int probe(void)
+{
+    static const struct vfs_device_name names[] = {
+        {"fd0", VFS_NAME_EXACT, VFS_DEV_FD, 0, 1},
+        {"hd0", VFS_NAME_EXACT, VFS_DEV_HD, 0, 1},
+    };
+    static VfsOps fs = {.name = "ext2", .mount = mount_fs, .umount = unmount_fs,
+                        .sync = sync_fs, .mkdir = mkdir_fs};
+    static VfsOps fat = {.name = "fat", .mount = mount_fs, .umount = unmount_fs,
+                         .sync = sync_fs, .mkdir = mkdir_fs};
+    static KernelAPI api = {.version = KAPI_VERSION, .kprintf = kprintf,
+                            .mem_alloc = stop_after_guard, .vfs_devname = device_name};
+    char *argv[] = {"hsync", "hd0", 0};
+
+    vfs_device_names_register(names, sizeof(names) / sizeof(names[0]));
+    if (vfs_register_fs(&fat) || vfs_register_fs(&fs)) return 1;
+#if defined(__PPC__)
+    if (vfs_mount("//", "hd0", "ext2") || vfs_install_precheck(0) ||
+        vfs_install_precheck(1) != VFS_ERR_BUSY || syncs) return 4;
+    vfs_umount("//");
+#endif
+    if (vfs_mount("/", "fd0", "fat") || vfs_mount("/hd0/", "hd0", "ext2")) return 1;
+    if (main(2, argv, &api) != 1 || allocations != 1 ||
+        !checked_device || kstrcmp(checked_device, "hd0") ||
+        vfs_mkdir("/hd0//child/") || hd_context != 1 || fd_context ||
+        vfs_mkdir("/hd0") != VFS_ERR_EXIST) return 2;
+
+    if (*vfs_devname("/hd00") || vfs_umount_checked("/hd00") != VFS_ERR_NOTFOUND ||
+        syncs) return 3;
+    argv[1] = "hd00";
+    checked_device = 0;
+    if (main(2, argv, &api) != 1 || allocations != 1 ||
+        !checked_device || kstrcmp(checked_device, "fd0")) return 3;
+    return 0;
+}
