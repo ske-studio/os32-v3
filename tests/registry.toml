@@ -4541,6 +4541,7 @@ needs = []
 expect = "公開 CD の時刻差を許し、OS32 がマウントできない論理ブロック長を拒否し、ISO・HFS のパス、内容（HFS の両フォークを含む）、Apple パーティション範囲、HFS 起動ブロックの差を報告する"
 limits = "小さい混成 CD で照合し、実機での起動は扱わない"
 gates = ["push", "main"]
+weekly_only = ["local"]
 mutations = [
     { id = "iso_always_equal", config = "local", when = "after_build", replace = "tools/ci/compare_install_iso.py", old = "return bool(differences)", new = "return False", fail = "one-byte comparison" },
     { id = "iso_names_only", config = "local", when = "after_build", replace = "tools/ci/compare_install_iso.py", old = "elif before[key] != after[key]:", new = "elif False:", fail = "one-byte comparison" },
