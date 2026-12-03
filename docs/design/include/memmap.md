@@ -1,6 +1,6 @@
 # sys/include/memmap.h — 設計
 > 状態: **現行 (2026-10-31)** — 出所: MEMMAP_V3・API_CONTRACTS・DESIGN・GFX_MODES_DESIGN (D1 で移した)
-ソース: `sys/include/memmap.h`
+ソース: [sys/include/memmap.h](../../../sys/include/memmap.h)
 
 **カーネル・シェル・通常 RAM は恒等写像 (supervisor)**、**アプリだけ 0x80000000〜 の私有写像**
 
@@ -36,7 +36,7 @@ KHEAP 192KB → KAPI 4KB → ガード → SHM 224KB (末尾 64KB GUI) → ガ�
 | 0x3E1000–0x3FAFFF | 0 | 固定 supervisor | 104KB | 画像外の固定 PD/PT 枠26枚。使用11枚 (PD 1 + boot PT 8 + device PT 1 + 最上位 MMIO PT 1)、予備15枚も恒久予約 |
 | 0x3FB000–0x3FBFFF | 0 | NP | 4KB | ガード |
 | 0x3FC000–0x3FFFFF | 0 | 固定 | 16KB | カーネルスタック |
-| **0x400000–0x4FFFFF** | 1 | 固定 supervisor | 1MB | **常駐シェル帯 (1 箱)**: 画像 (gshell 219KB) → sbrk ↑ … exec_heap ↓ ← ガード ← スタック 40KB。全 PD 共有。gshell は CPL=0 なので池・VRAM 窓を直接触れる (D8) |
+| **0x400000–0x4FFFFF** | 1 | 固定 supervisor | 1MB | **常駐シェル帯 (1 箱)**: シェル像 → sbrk ↑ … exec_heap ↓ ← ガード ← スタック 40KB。全 PD 共有。gshell は CPL=0 なので池・VRAM 窓を直接触れる (D8) |
 
 | 番地 (物理 = 仮想。アプリ帯と lease 窓だけ仮想) | PDE | 種別 | 大きさ | 中身 |
 |---|---|---|---|---|
@@ -54,8 +54,7 @@ KHEAP 192KB → KAPI 4KB → ガード → SHM 224KB (末尾 64KB GUI) → ガ�
 `MEM_POOL_BASE = 0x500000`。
 **0x7F0000–0x7FFFFF は DMA 専用64KBを固定予約** (一般池へ配らない)
 
-**0x80000000–0xEFFFFFFF**
-**512–959**
+`[MEM_APP_BAND_BASE, MEM_APP_BAND_MAX_TOP)` が最大帯。上端は起点 + `MEM_APP_BAND_MAX_PDES × MEM_APP_BAND_PDE_SIZE` (現行は `[0x80000000, 0x90000000)`、PDE 512–575)。
 **アプリ帯 (仮想、PD ごと私有)**
 shlib 0x80000000〜 (仮想 1MB、物理は実ページ数) → exec 0x80100000 → sbrk → ガード → exec_heap → スタック (**既定 256KB、OS32X ヘッダで可変**)。master には PDE を持たない
 
@@ -68,14 +67,15 @@ shlib 0x80000000〜 (仮想 1MB、物理は実ページ数) → exec 0x80100000 
 **AS のページと lease は台帳 (PTE / SURFACE) から物理へ変換する別の関数**
 **DMA には物理の記述子 (PFN 区間) を渡す** — 仮想ポインタを受け取る DMA API を作らない (`dma_alloc` の戻りは物理と仮想の組)。
 
-**現行の区間表 (集積拡張は凍結、案5の配置契約を維持)**:
+**起動時と通常時の区間**。配布する像の上限は [ビルド手順](../../08_build.md)、PC-98 のブート用定数は [platform_boot_layout.h](../../../sys/platform/pc98/platform_boot_layout.h) を参照。
 
 | 区間 | 用途 | 上限 | 寿命 |
 |---|---|---|---|
-| 0x010000–0x08EFFF | 現行ローダの集積 | 508KiB | 展開・CRC完了まで |
+| 0x010000–0x08EFFF | FD と HDD の低位集積窓 | 508 KiB | 展開・CRC 完了まで |
 | 0x0009FFFC 以下 | ローダのstack・FAT buffer・bootinfo | — | boot consumer退去まで |
 | 0x100000–0x3DFFFF | coreと常駐鎖の配置枠 | 2,944KiB | 実際の常駐終端/SLACKを同一mapで計測 |
-| 0x500000–0x7EFFFF | 池 (集積移動・旧同梱予約は作らない) | — | 通常のowner割当 |
+| [0x500000,0x600000) | HDD 大像の高位集積域 | `MEM_BOOT_STAGING_SIZE` | 展開・CRC 完了まで。池の初期化後は通常の owner 割当 |
+| [0x600000,0x7F0000) | 池 | — | 通常の owner 割当 |
 | [0x7F0000,0x800000) | DMA専用予約 | 64KiB | 常駐、一般池へ配らない |
 
 SHM の容量と GUI 予約範囲の正典は [`sys/include/memmap.h`](../../../sys/include/memmap.h)

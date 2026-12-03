@@ -16,15 +16,15 @@ TASK_T2D_T2H (アーカイブ: `docs/archive/v3/TASK_T2D_T2H.md`) §5-1 / §5-2�
 | 1 | 面は query / lease / bundle から取得する。旧 token の VA を保存して再利用しない。RO 面へ書かず、部分取得失敗では全返却する | caller の監査、取得失敗・古い token の拒否、終了後 lease / owner の回収 |
 | 2 | TVRAM / GVRAM / font / Unicode の低位直読を撤去する。描画・文字・フォントは授権された入口を使い、Unicode は SDK / shlib の `unicode_to_jis` KAPI 経由にする | 低位ポインタの検索・caller ごとの監査、日本語表示、未取得時の代替表示 |
 | 3 | 高位アドレスを符号付き整数で比較・加算しない。範囲・overflow・整列を検査する | 高位ポインタの境界負例と caller 監査 |
-| 4 | OS32X ヘッダ v4 の 4 世代 (`os32x_format` / `kapi_abi` / `memory_layout` / `shlib_protocol`) を現行 SDK と一致させる。memory_layout 3 に追随する前の旧成果物は世代不一致で拒否される | 正典 `sdk/kapi.json` とヘッダ刻印、旧形式・世代不一致の入口前拒否 |
+| 4 | OS32X ヘッダの 4 世代 (`os32x_format` / `kapi_abi` / `memory_layout` / `shlib_protocol`) を再開時の SDK と一致させる | [世代の正典](../../../sdk/kapi.json)・[生成定義](../../../sdk/include/os32/os32_generations.h) とヘッダ刻印の照合、旧形式・世代不一致の入口前拒否 |
 | 5 | 私有 heap / map / unmap と C / Rust allocator、整列、可変 stack に追随する。SDK CRT の `libos32nano.a` は `-lc` より前にリンクする | 65535 / 65536 / 65537B と整列の対照、枯渇時失敗、解放後 owner 回収 |
 | 6 | backend / 面世代変更時に再 attach する。park / resume と trim 通知・TRIM_DONE に追随し、失敗後に古い面を描かない | 200 ライン化・backend 切替・park / resume・trim の guest 往復 |
 | 7 | 外部 Makefile を `link_guard.py` 経由のリンク・入力刻印へ移し、旧 `.o` / archive を残さず staged SDK だけで再構築する。配備物を自層 `deploy.yaml` に登録する | 新 SDK + 旧 `.o` のリンク拒否、正常再構築、build ID / hash / 世代 / リンク入力と配備集合の記録 |
 | 8 | 再開時の一式を配備し [D1][D2][V1]、対象構成で実 guest 受入を行う。外部未ビルドを外部 PASS に置き換えない | 起動・描画・入力・STOP / fault・終了・次起動、lease / owner 回収、反映した版・hash の確認 |
 
-L-h で **KAPI 74 / MemStat 200B** となる SDK で `make clean-external` →
-`make external` を実施する (再開を決めた後)。MemStat の旧 132B prefix は維持されるが、
-外部の手書き構造体・Rust binding と size 引数を監査し、200B 欄を使う caller は再構築する。
+再開を決めた後、再開時の SDK で `make clean-external` → `make external` を実行する。
+外部の手書き構造体・Rust binding のフィールド配置と大きさ、caller が渡す `size` を
+[SDK の MemStat 定義](../../../sdk/include/os32/os32_kapi_shared.h) に照らして監査する。
 4 世代の正典・リンク規則は [KAPI_SPEC](../../KAPI_SPEC.md) §3-1 と
 [SDK README](../../../sdk/README.md)。現行で `make external` がリンク刻印未追随のため
 失敗すること、c2 より古い libos32gfx の caller が面変更に追随しないことは H-7 の既知事項。

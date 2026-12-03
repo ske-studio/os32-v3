@@ -88,8 +88,8 @@ YM2203 (OPN) FM音源チップ制御。FM 3ch + SSG 3ch。
 | `fm_note_off(ch)` | FM消音 |
 | `fm_startup_sound()` | 起動ジングル再生 |
 | `fm_play_mml(mml)` | 簡易MML文字列再生 |
-| `ssg_beep()` | BEEP音 |
-| `ssg_tone(ch, period)` | SSGトーン設定 |
+| `ssg_volume(ch, vol)` | SSG の音量を設定する (戻り値 `void`) |
+| `ssg_tone(ch, period)` | SSG の周期を設定する (戻り値 `void`)。[FM・SSG の宣言](../sys/include/fm_contract.h) |
 
 ### §5-4 RS-232C (serial.c / serial.h)
 
@@ -254,8 +254,8 @@ IDEセカンダリバンクに接続されたATAPI CD-ROMデバイスをPIOモ�
 
 | 関数 | 説明 |
 |------|------|
-| `atapi_init()` | CD-ROM検出 (セカンダリバンクのATAPIシグネチャ確認) |
-| `atapi_present()` | CD-ROMドライブ存在チェック |
+| `atapi_init()` | セカンダリバンクを調べ、CD-ROM を検出すれば 1、未検出なら 0 を返す |
+| `atapi_drive_index()` | 選択したドライブの番号を返す (マスター 0、スレーブ 1)。[ATAPI の宣言](../sys/dev/ata/atapi.h) |
 | `atapi_test_unit_ready()` | メディア挿入確認 |
 | `atapi_read_capacity(cap)` | メディア容量取得 (AtapiCapacity構造体)。UNIT ATTENTION は REQUEST SENSE で消して出し直す、NOT READY は ASC 3Ah (媒体なし) だけ `ATAPI_ERR_NO_MEDIA` で確定し、04h/02h (initializing command required) には START STOP UNIT (開始) を 1 回だけ出して待たずに出し直し、他は 250ms 置いて `ATAPI_READY_RETRIES` (20) まで出し直す (待ちの合計は 1 装置あたり最大 5 秒 — トレイを閉じた直後の準備中 2〜5 秒を待ちきる。装置が 2 台なら `atapi_init` で最大 10 秒。`cpu_delay_us` は 1 回 100ms (`CPU_DELAY_US_MAX`) で丸めるので、`atapi_delay_us` が 100ms 以下の塊に分けて回す)。準備中のまま諦めたら `[atapi] NOT READY, gave up drv= st= asc/ascq=04/01` の形で最後の ASC/ASCQ を 1 行出す |
 | `atapi_read_sectors(lba, count, buf)` | セクタ読み出し (2048B/セクタ, LBA指定)。連続する count セクタを `ATAPI_READ_MAX_SECTORS` (既定 16 = 32KB) ずつの READ(10) で読む。複数セクタが失敗したらその範囲を 1 セクタずつ読み直し、1 セクタでも落ちればそこで失敗 |
