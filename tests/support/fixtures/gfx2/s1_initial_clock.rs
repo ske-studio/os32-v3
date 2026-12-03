@@ -4,6 +4,35 @@ use std::{ffi::CStr, fs::File, io::Read, sync::Mutex};
 #[path = "../../../../userland/gshell/src/s1_initial_clock.rs"]
 mod s1_initial_clock;
 use s1_initial_clock::Initial;
+#[path = "../../../../userland/gshell/src/s1_phases.rs"]
+mod phases;
+
+static mut TICK: u64 = 0;
+static mut READS: u32 = 0;
+fn now() -> Option<u64> {
+    unsafe { READS += 1; Some(TICK) }
+}
+
+fn check_phases() {
+    phases::enter(phases::CLIENT);
+    assert_eq!(unsafe { READS }, 0, "inactive sample read the clock");
+    phases::begin(Some(0));
+    unsafe { TICK = 2; }
+    phases::enter(phases::CLIENT);
+    unsafe { TICK = 5; }
+    phases::wm(|| {
+        unsafe { TICK = 11; } // WM redraw before present
+        let caller = phases::enter(phases::PRESENT);
+        unsafe { TICK = 14; }
+        phases::enter(caller);
+        unsafe { TICK = 15; }
+    });
+    unsafe { TICK = 19; }
+    let caller = phases::enter(phases::HALT);
+    unsafe { TICK = 21; }
+    phases::enter(caller);
+    assert_eq!(phases::end(Some(23)), Some([9, 9, 2, 3]), "WM redraw timing");
+}
 
 struct Api {
     sys_open: unsafe fn(*const u8, i32) -> i32,
@@ -31,6 +60,7 @@ unsafe fn close(fd: i32) {
 fn api() -> Api { Api { sys_open: open, sys_read: read, sys_close: close } }
 
 fn main() {
+    check_phases();
     let path = b"/s1clock.bin\0".as_ptr();
     let mut clock = Initial::Unread;
     let before = 8 * 3600 + 40 * 60;

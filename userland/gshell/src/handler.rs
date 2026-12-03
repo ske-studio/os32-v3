@@ -92,7 +92,7 @@ pub extern "C" fn gshell_gui_handler(op: u32, arg: u32, owner: i32) -> i32 {
         None => return OS32_ERR_INVAL, /* OP_INIT を先に呼ぶこと */
     };
     match lookup(op) {
-        Some(f) => invoke(f, st, owner, slot_no, arg, op),
+        Some(f) => invoke(f, st, owner, slot_no, arg),
         None => OS32_ERR_NOSYS,
     }
 }
@@ -801,13 +801,9 @@ fn report_accept_sample(st: &GuiState, slot_no: usize, owner: i32, timeout: u32,
 }
 
 #[inline(always)]
-fn invoke(f: OpFn, st: &mut GuiState, owner: i32, slot: usize, arg: u32, _op: u32) -> i32 {
+fn invoke(f: OpFn, st: &mut GuiState, owner: i32, slot: usize, arg: u32) -> i32 {
     #[cfg(feature = "s1_measure")]
-    use crate::typical_ops::phases;
-    #[cfg(feature = "s1_measure")]
-    phases::enter(if _op == GUI_OP_WAIT { phases::WM } else { phases::CLIENT });
-    let result = f(st, owner, slot, arg);
-    #[cfg(feature = "s1_measure")]
-    phases::enter(phases::CLIENT);
-    result
+    { crate::typical_ops::phases::wm(|| f(st, owner, slot, arg)) }
+    #[cfg(not(feature = "s1_measure"))]
+    { f(st, owner, slot, arg) }
 }

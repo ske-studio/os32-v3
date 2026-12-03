@@ -1816,7 +1816,7 @@ pub(crate) mod gf_accept {
     struct Store(UnsafeCell<State>);
     unsafe impl Sync for Store {}
     static STORE: Store = Store(UnsafeCell::new(State {
-        active: false, paused: false, valid: true, touched: false, warm: 0, count: 0,
+        active: false, paused: cfg!(feature = "s1_measure"), valid: true, touched: false, warm: 0, count: 0,
         start: 0, event: 0, event_present: 0, present: 0, samples: [[0; 4]; COUNT],
     }));
     fn state() -> &'static mut State { unsafe { &mut *STORE.0.get() } }
@@ -1826,7 +1826,7 @@ pub(crate) mod gf_accept {
         (u64::from(hi) << 32) | u64::from(lo)
     }
     pub(crate) fn busy() -> bool { let s = state(); s.count != 0 && s.count < COUNT }
-    pub(crate) fn pause(paused: bool) { state().paused = paused; }
+    pub(crate) fn pause(paused: bool) { state().paused = paused || cfg!(feature = "s1_measure"); }
     pub fn begin() {
         if state().paused { return; }
         if state().count == COUNT { return; }

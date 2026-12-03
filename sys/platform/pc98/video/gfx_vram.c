@@ -52,7 +52,7 @@ static u32 s1_flip;
 
 static enum s1_method { RECT, UNION, GROUP, WORD, BYTE, PREV_GROUP, PREV_WORD, PREV_BYTE } method;
 static struct {
-    u32 compared, spans, prepare_us, compare_us, copy_us, transfer_us;
+    u32 compared, spans, prepare_us, compare_us, copy_us, transfer_at, transfer_us;
     int clock_error;
 } cost;
 
@@ -61,6 +61,11 @@ static u32 s1_us(void)
     u32 lo = 0, hi;
     if (sys_time_now(&lo, &hi)) cost.clock_error = 1;
     return lo;
+}
+
+static int s1_timed(void)
+{
+    return s1_mode == GFX_S1_TIMING || s1_mode == GFX_S1_BREAKDOWN;
 }
 
 /* Classify each candidate byte as previous-only (1) or current (2). */
@@ -77,15 +82,16 @@ static void s1_copy_rows(u8 *dst[], u32 stored[])
 {
     u8 *src[] = {bb_b, bb_r, bb_g, bb_i};
     int grain = method == BYTE || method == PREV_BYTE ? 1 : 2;
+    const int detail = s1_mode == GFX_S1_BREAKDOWN;
     for (int y = 0; y < gfx_current_height; y++) {
-        u32 start = s1_us();
+        u32 start = detail ? s1_us() : 0;
         u8 candidate[GFX_BPL] = {0}, mask[GFX_BPL] = {0};
         mark_row(candidate, &prev_dirty, y, 1);
         mark_row(candidate, &dirty_queue, y, 2);
         int from = y * GFX_BPL;
         int to = (y + vram_scroll_y) % gfx_current_height * GFX_BPL;
-        u32 compared_at = s1_us();
-        cost.prepare_us += compared_at - start;
+        u32 compared_at = detail ? s1_us() : 0;
+        if (detail) cost.prepare_us += compared_at - start;
         for (int x = 0; x < GFX_BPL; x += grain) {
             if (!candidate[x]) continue;
             int planes = 15;
@@ -98,29 +104,37 @@ static void s1_copy_rows(u8 *dst[], u32 stored[])
                         *(volatile u16 *)v != *(const u16 *)r;
                     if (diff) planes |= 1 << p;
                 }
-                cost.compared += grain * 4;
+                if (s1_mode) cost.compared += grain * 4;
                 if (planes && (method == GROUP || method == PREV_GROUP)) planes = 15;
             }
             mask[x] = planes;
             if (grain == 2) mask[x+1] = planes;
         }
-        u32 copy_at = s1_us();
-        if (method == UNION) cost.prepare_us += copy_at - compared_at;
-        else cost.compare_us += copy_at - compared_at;
+        u32 scan_at = detail ? s1_us() : 0;
+        if (detail) {
+            if (method == UNION) cost.prepare_us += scan_at - compared_at;
+            else cost.compare_us += scan_at - compared_at;
+        }
         for (int p = 0; p < 4; p++) {
             for (int x = 0; x < GFX_BPL;) {
                 if (!(mask[x] & (1 << p))) { x++; continue; }
                 int first = x;
                 do { x++; } while (x < GFX_BPL && (mask[x] & (1 << p)));
                 int n = x - first;
+                u32 copy_at = detail ? s1_us() : 0;
                 if (grain == 2) _memcpy_w(dst[p]+to+first, src[p]+from+first, n/2);
                 else for (int k = first; k < x; k++)
                     *(volatile u8 *)(dst[p]+to+k) = src[p][from+k];
+                if (detail) {
+                    cost.prepare_us += copy_at - scan_at;
+                    scan_at = s1_us();
+                    cost.copy_us += scan_at - copy_at;
+                }
                 stored[p] += n;
-                cost.spans++;
+                if (s1_mode) cost.spans++;
             }
         }
-        cost.copy_us += s1_us() - copy_at;
+        if (detail) cost.prepare_us += s1_us() - scan_at;
     }
     for (int p = 0; p < 4; p++) gfx_counters.present_bytes += stored[p];
 }
@@ -133,18 +147,17 @@ static void trace_bank(int kind, int page)
 
 int platform_gfx_s1_session(int mode)
 {
-    s1_mode = 0;
-    if (!mode) {
+    if (mode && (!gfx_flip_enabled || g_backend != &gfx_backend_pc98)) return -1;
+    if (!mode && s1_mode) {
         serial_puts_polled("S1 done ");
         serial_diag_u32(s1_flip);
         serial_puts_polled(" ");
         serial_diag_u32(gfx_counters.commits);
         serial_puts_polled("\r\n");
-        return 0;
     }
-    if (!gfx_flip_enabled || g_backend != &gfx_backend_pc98) return -1;
     method = mode >> 8;
     s1_mode = mode & 255;
+    if (!s1_mode) return 0;
     s1_flip = 0;
     trace_bank(GFX_S1_VISIBLE, gfx_display_page);
     trace_bank(GFX_S1_HIDDEN, gfx_display_page ^ 1);
@@ -182,15 +195,10 @@ static void _flush_dirty_queue(void)
     u32 stored[GVRAM_PLANES] = {0};
     const int target_page = gfx_flip_enabled ? gfx_display_page ^ 1 : 0;
     const u32 bytes_before = gfx_counters.present_bytes;
-    if (s1_mode) {
-        s1_flip++;
-        trace_bank(GFX_S1_PRE, gfx_display_page ^ 1);
-    }
-    u32 transfer_at = s1_mode ? s1_us() : 0;
     const GFX_Rect screen = {0, 0, GFX_WIDTH, gfx_current_height};
     int full = dirty_queue.count && gfx_trace_present_policy(0) == GFX_TRACE_REDRAW;
     int count = full ? 1 : dirty_queue.count;
-    if (s1_mode && method && gfx_flip_enabled) {
+    if (method && gfx_flip_enabled) {
         u8 *planes[] = {vb_base, vr_base, vg_base, vi_base};
         s1_copy_rows(planes, stored);
         count = 0;
@@ -215,7 +223,7 @@ static void _flush_dirty_queue(void)
 
         physical_y = (r->y + vram_scroll_y) % gfx_current_height;
 #ifdef GFX_MEASURE_DIAG
-        if (s1_mode)
+        if (s1_mode == GFX_S1_PIXELS || s1_mode == GFX_S1_REFERENCE)
             GFX_TRACE(GFX_S1_COPY_RECT, gfx_counters.commits, byte_x * 8, physical_y,
                       words * 16, r->h, 0, target_page);
 #endif
@@ -223,12 +231,16 @@ static void _flush_dirty_queue(void)
         base_off = (unsigned long)r->y * GFX_BPL + byte_x;
 
         for (row = 0; row < r->h; row++) {
+#ifdef GFX_MEASURE_DIAG
+            u32 copy_at = s1_mode == GFX_S1_BREAKDOWN ? s1_us() : 0;
+#endif
             _memcpy_w(vb_base + phys_off, bb_b + base_off, words);
             _memcpy_w(vr_base + phys_off, bb_r + base_off, words);
             _memcpy_w(vg_base + phys_off, bb_g + base_off, words);
             _memcpy_w(vi_base + phys_off, bb_i + base_off, words);
 
 #ifdef GFX_MEASURE_DIAG
+            if (s1_mode == GFX_S1_BREAKDOWN) cost.copy_us += s1_us() - copy_at;
             if (s1_mode) cost.spans += GVRAM_PLANES;
             for (int plane = 0; plane < GVRAM_PLANES; plane++)
                 stored[plane] += words * 2U;
@@ -243,12 +255,10 @@ static void _flush_dirty_queue(void)
         }
     }
 #ifdef GFX_MEASURE_DIAG
-    if (s1_mode) {
-        cost.transfer_us = s1_us() - transfer_at;
-        if (method == RECT) {
-            cost.copy_us = cost.transfer_us;
-            cost.transfer_us += cost.prepare_us;
-        }
+    if (s1_timed() && gfx_flip_enabled) {
+        cost.transfer_us = s1_us() - cost.transfer_at;
+        if (s1_mode == GFX_S1_BREAKDOWN && method == RECT)
+            cost.prepare_us = cost.transfer_us - cost.copy_us;
     }
 #endif
     GFX_TRACE(GFX_S1_PLANE_TOTALS, gfx_counters.commits, stored[0], stored[1],
@@ -263,14 +273,13 @@ static void _merge_prev_dirty(void)
 #ifdef GFX_MEASURE_DIAG
     if (s1_mode) {
         cost = (typeof(cost)){0};
-        if (method != RECT) return;
+        s1_flip++;
+        trace_bank(GFX_S1_PRE, gfx_display_page ^ 1);
     }
-    u32 start = s1_mode ? s1_us() : 0;
+    if (s1_timed()) cost.transfer_at = s1_us();
+    if (method != RECT) return;
 #endif
     gfx_dirty_merge(&dirty_queue, &prev_dirty, GFX_WIDTH, gfx_current_height);
-#ifdef GFX_MEASURE_DIAG
-    if (s1_mode) cost.prepare_us = s1_us() - start;
-#endif
 }
 
 /* ======================================================================== */
@@ -279,24 +288,25 @@ static void _merge_prev_dirty(void)
 static void _flip_page(void)
 {
 #ifdef GFX_MEASURE_DIAG
-    u32 start = s1_mode ? s1_us() : 0;
+    int timed = s1_timed();
+    u32 start = timed ? s1_us() : 0;
 #endif
     (void)v1_bridge_begin(GFX2_ROLE_DISPLAY, GFX2_CPU_R);
     gfx_display_page ^= 1;
     display_flip_pages(gfx_display_page, gfx_display_page ^ 1);
 #ifdef GFX_MEASURE_DIAG
-    u32 switched = s1_mode ? s1_us() : 0;
+    u32 switched = timed ? s1_us() : 0;
     if (s1_mode) trace_bank(GFX_S1_POST, gfx_display_page);
-    u32 bridge = s1_mode ? s1_us() : 0;
+    u32 bridge = timed ? s1_us() : 0;
 #endif
     v1_bridge_end(GFX2_ROLE_DISPLAY, GFX2_CPU_R, 0);
 #ifdef GFX_MEASURE_DIAG
     if (s1_mode) {
-        u32 flip_us = switched - start + (s1_us() - bridge);
+        u32 flip_us = timed ? switched - start + (s1_us() - bridge) : 0;
         GFX_TRACE(GFX_S1_COST, gfx_counters.commits, cost.compared, cost.spans,
                   cost.prepare_us, cost.compare_us, cost.copy_us, gfx_display_page);
         GFX_TRACE(GFX_S1_TIME, gfx_counters.commits, method, cost.clock_error,
-                  0, 0, cost.transfer_us, flip_us);
+                  s1_mode, 0, cost.transfer_us, flip_us);
     }
 #endif
     KDEBUG_ACCOUNT(gfx_counters.io_accesses += 2);   /* OUT ×2 (表示ページ + 描画ページ) */

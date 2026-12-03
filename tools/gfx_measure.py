@@ -331,6 +331,7 @@ def s1_decode(lines, size):
     """Keep RLE evidence compact; feed only production windows to the GOP1 decoder."""
     measured, points, clocks, markers = [], [], [], []
     method = None
+    timing_mode = None
     phases = []
     cycle = 0
     initial_clock = route = next_commit = None
@@ -426,7 +427,8 @@ def s1_decode(lines, size):
                         if planes is not None:
                             values = [p['bytes'] for p in planes]
                             if (planes[0]['page'] != page or sum(values) != count or
-                                    not method and values != [sum(w*h//8 for _, _, w, h, _ in writes)]*4):
+                                    not method and (method is None or started in (2, 3) or writes) and
+                                    values != [sum(w*h//8 for _, _, w, h, _ in writes)]*4):
                                 raise ValueError('flip transfer byte count mismatch')
                             last['plane_bytes'] = values
                             planes = None
@@ -445,9 +447,14 @@ def s1_decode(lines, size):
                                             compare_us=h, copy_us=count)
                     else:
                         c = post.get('cost', {})
-                        if (display != method or origin or 'transfer_us' in c or 'copy_us' not in c or
+                        if (display != method or origin or h or w not in (0, started) or
+                                timing_mode not in (None, w) or
+                                'transfer_us' in c or 'copy_us' not in c or
                                 c['prepare_us'] + c['compare_us'] + c['copy_us'] > count):
                             raise ValueError('invalid transfer timing')
+                        timing_mode = w
+                        if w in (1, 2, 3) and any(c[k] for k in ('prepare_us', 'compare_us', 'copy_us')):
+                            raise ValueError('unexpected transfer breakdown')
                         c.update(transfer_us=count, flip_us=page)
                 elif kind == 13:
                     if planes is not None or commit != next_commit:
@@ -485,10 +492,16 @@ def s1_decode(lines, size):
     if method is not None:
         if any('transfer_us' not in p.get('cost', {}) for p in points if p['key'][0] == 12):
             raise ValueError('incomplete transfer costs')
-        for sample, phase in zip(run['samples'], phases, strict=True):
-            if not sample['rc'] and sum(phase.values()) != sample['us']:
-                raise ValueError('input phase sum disagrees with GOP1')
-            sample['phase'] = phase
+        if started == 5 or timing_mode == 0:
+            for sample, phase in zip(run['samples'], phases, strict=True):
+                if not sample['rc'] and sum(phase.values()) != sample['us']:
+                    raise ValueError('input phase sum disagrees with GOP1')
+                sample['phase'] = phase
+        elif phases:
+            raise ValueError('unexpected input phase breakdown')
+        if started == 1 and timing_mode == 1 and any(p.get('writes') for p in points):
+            raise ValueError('rectangle observations in outer timing run')
+        run['timing'] = {1: 'outer', 5: 'detail'}.get(timing_mode, 'legacy' if timing_mode == 0 else None)
         run['method'] = method
     run.update(route=route, commits=commits, mode=started, points=points, markers=markers, clocks=clocks, cycles=cycle, initial_clock=initial_clock)
     return run
@@ -504,11 +517,11 @@ def planar_bounds(d, h, e):
     r, n = diff & ~new, diff & new
     result = {}
     for name, pixels, unit in [('byte', 8, 1), ('word', 16, 2), ('group', 16, 8)]:
+        mask = int.from_bytes((b'\x0f' + bytes(pixels - 1)) * (length // pixels), 'little')
         def occupied(bits):
             for stride in (1, 2, 4, 8):
                 if stride < pixels:
                     bits |= bits >> (8 * stride)
-            mask = int.from_bytes((b'\x0f' + bytes(pixels - 1)) * (length // pixels), 'little')
             bits &= mask
             if name == 'group':
                 bits = (bits | bits >> 1 | bits >> 2 | bits >> 3) & (mask // 15)
@@ -517,33 +530,40 @@ def planar_bounds(d, h, e):
         restore, draw, mixed = ((v.bit_count() * unit) for v in (a & ~b, b & ~a, a & b))
         result[name] = dict(total=restore + draw + mixed, restore_only=restore,
                             draw_only=draw, mixed=mixed, restore=restore + mixed, draw=draw + mixed)
+        result[name]['plane_bytes'] = ([result[name]['total'] // 4] * 4 if name == 'group' else
+                                       [((a | b) & ((mask // 15) << p)).bit_count() * unit for p in range(4)])
     return result
 
 
 def costs(run):
-    if run.get('mode') != 1 or 'method' not in run or len(run['samples']) != 50:
+    timing = run.get('timing')
+    if timing not in ('outer', 'detail', 'legacy') or 'method' not in run or len(run['samples']) != 50:
         raise ValueError('expected 50 timing inputs with transfer costs')
     pages = defaultdict(list)
     if any(s['rc'] for s in run['samples']):
         raise ValueError('failed timing input')
-    inputs = [dict(s['phase'], input_us=s['us'], transfer_us=0, flip_us=0) for s in run['samples']]
+    inputs = [dict(s.get('phase', {}), input_us=s['us'], transfer_us=0, flip_us=0) for s in run['samples']]
     for j, point in enumerate(run['points']):
         kind, _, _, _, page, _, window = point['key']
         if kind != 12 or window is None or window >= 50:
             continue
-        c = point['cost']
+        c = point['cost'].copy()
+        if timing == 'outer':
+            for key in ('prepare_us', 'compare_us', 'copy_us'):
+                del c[key]
         written = sum(run['points'][j-1]['plane_bytes'])
         pages[page].append(dict(c, vram_write=written, vram_read=c['compared'],
                                 ram_read=written+c['compared'], ram_write=0))
         row = inputs[window]
         row['transfer_us'] += c['transfer_us']
         row['flip_us'] += c['flip_us']
-        row['present_us'] -= c['transfer_us'] + c['flip_us']
-        if row['present_us'] < 0:
-            raise ValueError('kernel time exceeds measured present calls')
+        if timing != 'outer':
+            row['present_us'] -= c['transfer_us'] + c['flip_us']
+            if row['present_us'] < 0:
+                raise ValueError('kernel time exceeds measured present calls')
     def percentiles(rows):
         return {k: [percentile([r[k] for r in rows], q) for q in (50, 95)] for k in rows[0]}
-    return dict(method=run['method'], operation=run['operation'], inputs=inputs,
+    return dict(method=run['method'], timing=timing, operation=run['operation'], inputs=inputs,
                 input_p50_p95=percentiles(inputs), summary=summary(run),
                 pages={p: dict(totals={k: sum(r[k] for r in rows) for k in rows[0]},
                                flip_p50_p95=percentiles(rows)) for p, rows in pages.items()})
@@ -577,7 +597,7 @@ def lower(recorded, before, pixels, reference, after=False):
     for field in ('operation', 'inputs', 'size', 'format', 'machine', 'initial'):
         if any(run[field] != recorded[field] for run in runs):
             raise ValueError('different run identity')
-    if [r['mode'] for r in runs] != [1, 2, 3]:
+    if before['mode'] not in (1, 5) or [pixels['mode'], reference['mode']] != [2, 3]:
         raise ValueError('incorrect capture modes')
     if [r['route'] for r in runs] != ['replay' if after else 'record', 'replay', 'replay']:
         raise ValueError('incorrect clock route')
@@ -643,7 +663,8 @@ def lower(recorded, before, pixels, reference, after=False):
                 raise ValueError('incorrect post-flip pixels or position')
             writes = pixels['points'][i-1]['writes']
             if (reference['points'][i-1]['writes'] != [[0, origin, width, height, page]] or
-                    writes != before['points'][i-1]['writes'] or any(w[-1] != page for w in writes)):
+                    before.get('timing') not in ('outer', 'detail') and writes != before['points'][i-1]['writes'] or
+                    any(w[-1] != page for w in writes)):
                 raise ValueError('incorrect reference or target writes')
             flip_point = pixels['points'][i-1]
             actual = flip_point.get('plane_bytes')
@@ -657,11 +678,13 @@ def lower(recorded, before, pixels, reference, after=False):
             if method:
                 if actual is None or writes:
                     raise ValueError('missing sparse transfer totals')
+                grain = 'group' if method in (1, 2, 5) else 'word' if method in (3, 6) else 'byte'
+                if any(a < b for a, b in zip(actual, bounds[grain]['plane_bytes'], strict=True)):
+                    raise ValueError('plane totals below pixel lower bound')
                 if rows[-1]['P'] == 0:
                     # Each plane byte is visited once; the validated POST proves coverage.
-                    rows[-1]['stores'] = {g: dict(missing=0, duplicate=0,
-                        outside=written-bounds[g]['restore']) for g in bounds
-                        if g == ('group' if method in (1, 2, 5) else 'word' if method in (3, 6) else 'byte')}
+                    rows[-1]['stores'] = {grain: dict(missing=0, duplicate=0,
+                        outside=written-bounds[grain]['restore'])}
             elif rows[-1]['P'] == 0:
                 covered = bytearray(width*height)
                 for x, physical_y, w, h, _ in writes:

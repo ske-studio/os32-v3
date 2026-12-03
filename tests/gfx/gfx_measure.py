@@ -24,24 +24,37 @@ def verify_s1():
     dark, lit, stale = '1000', '01010f00', '01060f00'
     # A complete serial session, including an unmeasured clock flip between inputs.
     from tools.gfx_measure import s1_decode
-    def session(mode, damage=None, totals=False, timed=False):
-        lines = [f'S1 start {mode}', 'S1 replay' if mode != 1 else 'S1 record', 'S1 initial-clock 08:40']
-        if timed:
-            lines.insert(1, 'S1 method 0')
+    def session(mode, damage=None, totals=False, timed=False, method=0, zero_p=False):
+        lines = [f'S1 start {mode}', 'S1 replay' if mode != 1 or method else 'S1 record', 'S1 initial-clock 08:40']
+        if timed or method:
+            lines.insert(1, f'S1 method {method}')
+        def stores(commit):
+            if not method:
+                return [2]*4
+            correct = {1: [1, 1, 1, 0], 2: [1, 0, 0, 0], 3: [0, 0, 0, 0]}
+            if commit == 2 and damage == 'short store':
+                return [0]*4
+            if commit == 2 and damage == 'wrong store plane':
+                return [0, 1, 0, 0]
+            return correct[commit]
         def event(kind, commit, display, page, count, pixels=None):
             if kind == 3 and totals:
-                if damage != 'missing geometry':
+                if not method and damage != 'missing geometry':
                     lines.append(f'GXT1 14 {commit} {display} 0 16 1 0 {page}')
                 if damage != 'missing totals':
-                    lines.append(f'GXT1 13 {commit} {count} {count} {count} {count} 0 {page}')
+                    planes = ' '.join(map(str, stores(commit)))
+                    lines.append(f'GXT1 13 {commit} {planes} 0 {page}')
                 return
             lines.append(f'GXT1 {kind} {commit} {display} 0 16 1 {count} {page}')
             if pixels and mode != 1:
                 lines.append('GXT1 pixels ' + ' '.join(pixels))
                 lines.append('GXT-pixel-waits 1')
-            if timed and kind == 12:
+            if method and kind == 12:
+                lines.extend([f'GXT1 15 {commit} 0 0 0 0 0 {page}',
+                              f'GXT1 16 {commit} {method} 0 {mode} 0 0 0'])
+            elif timed and kind == 12:
                 lines.extend([f'GXT1 15 {commit} 0 4 0 0 1 {page}',
-                              f'GXT1 16 {commit} 0 0 0 0 1 0'])
+                              f'GXT1 16 {commit} 0 0 {5 if mode == 5 else 0} 0 1 0'])
         event(9, 0, 0, 0, 0, (dark, dark))
         event(10, 0, 0, 1, 0, (stale, dark))
         lines.extend(['S1 cycle 1', 'S1 clock 123'])
@@ -51,10 +64,12 @@ def verify_s1():
                     lines.append(f'S1 cycle {seq + 1}')
                     if seq == 2:
                         lines.append('GXT1 begin 0')
-                    lines += [f'GXT1 0 {seq-1} 0 0 0 0 0 0', 'GXT1 1 0 0 0 16 1 0 0']
+                    lines.append(f'GXT1 0 {seq-1} 0 0 0 0 0 0')
+                    if seq != 2 or not zero_p:
+                        lines.append('GXT1 1 0 0 0 16 1 0 0')
                     event(11, seq, page^1, page, seq, (old, new))
                     event(3, seq, 0, page, 2)
-                    event(7, seq, 0, page, 8)
+                    event(7, seq, 0, page, sum(stores(seq)))
                     event(12, seq, page, page, seq, (new, new))
             else:
                 lines.append(f'GXT1 begin {index}')
@@ -62,13 +77,13 @@ def verify_s1():
             if index < 50:
                 if timed:
                     lines.append(f'GOP-phase {index} {int(index != 0)} 0 0 {int(index == 0)}')
-                lines.append(f'GOP1 char {index} 1 {8 if index == 0 else 0} {int(index == 0)} 0')
+                lines.append(f'GOP1 char {index} 1 {sum(stores(2)) if index == 0 else 0} {int(index == 0)} 0')
         lines.append('GXT1 0 2 0 0 0 0 0 0')
         if damage != 'tail':
             event(11, 3, 0, 1, 3, (lit, lit))
             if damage != 'gap rectangle':
                 event(3, 3, 0, 1, 2)
-            event(7, 3, 0, 1, 8)
+            event(7, 3, 0, 1, sum(stores(3)))
             if damage != 'post':
                 event(12, 3, 1, 1, 3, (lit, lit))
         lines.append('S1 done 3 3')
@@ -166,16 +181,38 @@ def verify_s1():
         raise Failure('accepted ' + damage)
 
     from tools.gfx_measure import costs
-    table = costs(session(1, totals=True, timed=True))
+    for zero_p in (False, True):
+        recorded, ref = (session(mode, zero_p=zero_p) for mode in (1, 3))
+        outer, images = (session(mode, totals=True, method=4, zero_p=zero_p) for mode in (1, 2))
+        row = lower(recorded, outer, images, ref, after=True)['flips'][1]
+        if row['bytes'] != 1 or (zero_p and row['stores']['byte'] != dict(missing=0, duplicate=0, outside=0)):
+            raise Failure('incorrect sparse pixel lower bound')
+        for damage in ('short store', 'wrong store plane'):
+            undercount, undercount_images = (
+                session(mode, damage, totals=True, method=4, zero_p=zero_p) for mode in (1, 2))
+            try:
+                lower(recorded, undercount, undercount_images, ref, after=True)
+            except ValueError as exc:
+                if str(exc) != 'plane totals below pixel lower bound':
+                    raise
+            else:
+                raise Failure('accepted stores below independent pixel lower bound')
+    outer_table = costs(outer)
+    if outer_table['timing'] != 'outer' or 'copy_us' in outer_table['pages'][0]['totals']:
+        raise Failure('outer timing contains inner timing')
+    table = costs(session(5, totals=True, timed=True))
     page = table['pages'][0]['totals']
-    if (page['vram_write'], page['ram_read'], page['spans'], table['inputs'][0]['present_us'],
-            table['input_p50_p95']['input_us']) != (8, 8, 4, 0, [1, 1]):
+    if (table['timing'], page['vram_write'], page['ram_read'], page['spans'],
+            table['inputs'][0]['present_us'], table['input_p50_p95']['input_us']) != ('detail', 8, 8, 4, 0, [1, 1]):
         raise Failure('incorrect transfer cost or nested timing')
 
 
 def verify(config):
     run_host('planar_measure', ['sys/platform/pc98/video/gfx_vram.c', 'sys/hal/gfx/gfx_dirty.c'],
-             {4: 'incorrect device plane totals', 5: 'incorrect sparse copy or plane count'}, gc_sections=True,
+             {4: 'incorrect device plane totals', 5: 'incorrect sparse copy or plane count',
+              6: 'nonuniform outer clock reads', 7: 'sparse scan charged to copy',
+              8: 'external candidate did not run with trace off',
+              9: 'device count below independent pixel lower bound'}, gc_sections=True,
              cflags=['-D__cdecl=', '-DKDEBUG_MEASURE', '-DGFX_MEASURE_DIAG'])
     for flags in ([], ['-DKDEBUG_MEASURE']):
         run_host('display_readers', [],

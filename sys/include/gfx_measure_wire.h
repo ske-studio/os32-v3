@@ -10,6 +10,9 @@
 #define GFX_S1_SESSION 0x47585331U
 #define GFX_S1_CLOCK 0x47585333U
 #define GFX_S1_CYCLE 0x47585332U
+#define GFX_S1_DETAIL 0x100U
+#define GFX_S1_UNTRACED 0x200U
+enum gfx_s1_mode { GFX_S1_TIMING = 1, GFX_S1_PIXELS, GFX_S1_REFERENCE, GFX_S1_BREAKDOWN = 5 };
 #define GFX_TRACE_BEGIN    0x80000000U
 /* Query from I1 acceptance, and its kernel-only completed scan event. */
 #define GFX_MAP_AUDIT_RUNS 0x474d4152U
