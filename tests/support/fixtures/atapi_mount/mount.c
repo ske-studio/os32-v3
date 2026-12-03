@@ -7,11 +7,12 @@
 #include "kmalloc.h"
 #include "kstring.h"
 
-enum medium_state { READY, SPINNING_UP, EMPTY, STUCK, NEEDS_START };
+enum medium_state { READY, SPINNING_UP, EMPTY, STUCK, NEEDS_START, JUST_SWAPPED };
 enum { READY_POLL_LIMIT = 20, READY_POLL_INTERVAL_US = 250000 };
 static enum medium_state medium = READY;
 static int unit_attention, reads, polls, sense_reads, bank;
 static u32 waited;
+static u8 readiness_qualifier;
 static u8 status, key, asc, ascq;
 static u8 reply[ISO_SECTOR_SIZE];
 static u16 reply_size;
@@ -93,9 +94,13 @@ void atapi_pio_send_cdb(const u8 *cdb)
         } else {
             reads++;
             if (cdb[ATAPI_READ10_LBA_OFF + 3] != ISO_PVD_LBA ||
-                cdb[ATAPI_READ10_COUNT_OFF + 1] != 1) __builtin_trap();
+                (medium != EMPTY && cdb[ATAPI_READ10_COUNT_OFF + 1] != 1))
+                __builtin_trap();
         }
-        if (unit_attention) {
+        if (medium == JUST_SWAPPED) {
+            medium = READY;
+            media_error(ATAPI_SK_NOT_READY, ATAPI_ASC_MEDIUM_NOT_PRESENT, 0);
+        } else if (unit_attention) {
             unit_attention = 0;
             media_error(ATAPI_SK_UNIT_ATTENTION, 0x28, 0);
         } else if (medium == EMPTY) {
@@ -103,7 +108,7 @@ void atapi_pio_send_cdb(const u8 *cdb)
         } else if (medium == NEEDS_START) {
             media_error(ATAPI_SK_NOT_READY, ATAPI_ASC_BECOMING_READY, ATAPI_ASCQ_INIT_CMD_REQUIRED);
         } else if (medium != READY) {
-            media_error(ATAPI_SK_NOT_READY, ATAPI_ASC_BECOMING_READY, 0x01);
+            media_error(ATAPI_SK_NOT_READY, ATAPI_ASC_BECOMING_READY, readiness_qualifier);
         } else if (cdb[0] == SCSI_CMD_READ_10) {
             reply[0] = ISO_PVD_TYPE_PRIMARY;
             kmemcpy(reply + 1, ISO_PVD_MAGIC, 5);
@@ -130,6 +135,7 @@ static void swap(enum medium_state state, int attention)
     unit_attention = attention;
     reads = polls = sense_reads = 0;
     waited = 0;
+    readiness_qualifier = ATAPI_ASCQ_BECOMING_READY;
 }
 
 int probe(void)
@@ -150,9 +156,24 @@ int probe(void)
             waited != (u32)(3 - attention) * READY_POLL_INTERVAL_US || bank) return 3;
     }
 
+    swap(SPINNING_UP, 0);
+    readiness_qualifier = 0;
+    if (vfs_mount("/disc", "cd0", "iso9660") || vfs_umount_checked("/disc") ||
+        reads != 3 || polls != 3 || sense_reads != 3 ||
+        waited != 3 * READY_POLL_INTERVAL_US || bank) return 8;
+
+    swap(JUST_SWAPPED, 1);
+    if (vfs_mount("/disc", "cd0", "iso9660") || vfs_umount_checked("/disc") ||
+        reads != 3 || polls != 2 || sense_reads != 2 || waited || bank) return 9;
+
     swap(EMPTY, 0);
     if (vfs_mount("/disc", "cd0", "iso9660") != VFS_ERR_IO ||
-        reads != 1 || polls || waited || sense_reads != 1 || bank) return 4;
+        reads != 1 || polls != 1 || waited || sense_reads != 2 || bank) return 4;
+
+    static u8 sectors[2 * ISO_SECTOR_SIZE];
+    swap(EMPTY, 0);
+    if (atapi_read_sectors(ISO_PVD_LBA, 2, sectors) != ATAPI_ERR_NO_MEDIA ||
+        reads != 1 || polls != 1 || waited || sense_reads != 2 || bank) return 10;
 
     swap(STUCK, 0);
     if (vfs_mount("/disc", "cd0", "iso9660") != VFS_ERR_IO ||

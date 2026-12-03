@@ -679,17 +679,24 @@ static int atapi_test_unit_ready_raw(void)
  * Clear pending sense, then poll without issuing media reads. */
 static int atapi_wait_read_ready(void)
 {
+    int saw_no_media = 0;
+
     for (int tries = 0; tries < ATAPI_READY_RETRIES; tries++) {
         u8 sk, asc, ascq;
         int ret = atapi_request_sense(&sk, &asc, &ascq);
         if (ret != ATAPI_OK) return ret;
-        if (sk == ATAPI_SK_NOT_READY && asc == ATAPI_ASC_MEDIUM_NOT_PRESENT)
-            return ATAPI_ERR_NO_MEDIA;
-        if (sk == ATAPI_SK_NOT_READY && asc == ATAPI_ASC_BECOMING_READY
-            && ascq == ATAPI_ASCQ_BECOMING_READY) {
-            atapi_delay_us(ATAPI_READY_WAIT_US);
-        } else if (sk != ATAPI_SK_UNIT_ATTENTION) {
-            return ATAPI_ERR_IO;
+        if (sk == ATAPI_SK_NOT_READY && asc == ATAPI_ASC_MEDIUM_NOT_PRESENT) {
+            /* NP21/W may report 3Ah once before signaling a media change. */
+            if (saw_no_media) return ATAPI_ERR_NO_MEDIA;
+            saw_no_media = 1;
+        } else {
+            saw_no_media = 0;
+            if (sk == ATAPI_SK_NOT_READY && asc == ATAPI_ASC_BECOMING_READY
+                && ascq != ATAPI_ASCQ_INIT_CMD_REQUIRED) {
+                atapi_delay_us(ATAPI_READY_WAIT_US);
+            } else if (sk != ATAPI_SK_UNIT_ATTENTION) {
+                return ATAPI_ERR_IO;
+            }
         }
 
         ret = atapi_test_unit_ready_raw();
@@ -816,8 +823,9 @@ int atapi_read_sectors(u32 lba, u32 count, void *buf)
 
         /* 複数セクタが失敗したら、その範囲を 1 セクタずつ読み直す
          * (ドライブとの相性・範囲のどこかの読めないセクタ)。
-         * 1 セクタでも落ちたらそこで失敗を返す */
-        if (ret != ATAPI_OK && n > 1) {
+         * 媒体なし・タイムアウト、または単セクタでの失敗はそのまま返す */
+        if (ret != ATAPI_OK && ret != ATAPI_ERR_NO_MEDIA &&
+            ret != ATAPI_ERR_TIMEOUT && n > 1) {
             u32 i;
             s_stats.multi_fail++;
             for (i = 0; i < n; i++) {

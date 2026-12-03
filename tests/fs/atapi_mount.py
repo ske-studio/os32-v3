@@ -37,6 +37,9 @@ def verify(config):
             5: "readiness poll bound",
             6: "non-transient NOT READY",
             7: "mount after previous failures",
+            8: "readiness polling for NOT READY 04h/00h",
+            9: "first mount after transient 3Ah",
+            10: "no single-sector retry for an empty tray",
         }.get(rc, f"ATAPI fixture exit {rc}"))
     print("ATAPI CD swap: first mount, empty tray and bounded readiness verified")
 
