@@ -724,7 +724,7 @@ x86_seconds = { pc98 = 14 }
 spec = { path = "docs/design/kernel/irq/irq.md", section = "初段の段と受入" }
 subsystem = "sound"
 level = "L2"
-sources = ["sys/dev/sound/cs4231", "sys/hal/sound", "sys/dev/dma", "lib/dma_contract.c", "tools/ops/kernel_includes.py", "tests/support/fixtures/pcm_route", "sys/include/memmap.h", "sys/include/pcm_contract.h", "sys/kern/module/module_runtime.c", "sys/kern/module/module_runtime.h", "tests/support/fixtures/install_replace/start.S", "tests/support/fixtures/fm_control/check.h", "tools/prototypes/pcm_imports.def", "tools/gen_sqlite_imports.py", "tools/gen_kdebug_imports.py", "tools/module_schema.py"]
+sources = ["sys/dev/sound/cs4231", "sys/hal/sound", "sys/dev/dma", "lib/dma_contract.c", "tools/ops/kernel_includes.py", "tests/support/fixtures/pcm_route", "sys/include/memmap.h", "sys/include/pcm_contract.h", "sys/kern/module/module_runtime.c", "sys/kern/module/module_runtime.h", "tests/support/fixtures/install_replace/start.S", "tests/support/fixtures/fm_control/check.h", "tools/prototypes/pcm_imports.def", "tools/gen_sqlite_imports.py", "tools/gen_kdebug_imports.py", "tools/module_schema.py", "sdk/include/os32", "sys/include/config.h", "sys/platform/pc98/pc98.h", "sys/kern/module/module_image.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -4772,7 +4772,7 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/kdebug/KSELFTEST_SPLIT_DESIGN.md", section = "2. ホストで動かす実装と変異" }
 subsystem = "system"
 level = "L2"
-sources = ["sys/kern/mm/dma_pool.c", "sys/kern/mm/dma_pool_math.c", "sys/kern/mm/dma_pool.h", "sys/include/memmap.h", "sys/include/dma_contract.h", "lib/dma_contract.c", "sys/include/types.h", "sdk/include/os32", "tests/support/fixtures/pcm_route/io.h", "tests/support/fixtures/install_replace/start.S", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/kselftest/dma_pool_bounds.c", "tests/support/kselftest_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/kern/mm/dma_pool.c", "sys/kern/mm/dma_pool_math.c", "sys/kern/mm/dma_pool.h", "sys/include/memmap.h", "sys/include/dma_contract.h", "lib/dma_contract.c", "sys/include/types.h", "sdk/include/os32", "tests/support/fixtures/pcm_route/io.h", "tests/support/fixtures/install_replace/start.S", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/kselftest/dma_pool_bounds.c", "tests/support/kselftest_host.py", "tools/ops/kernel_includes.py", "sys/include/callconv.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
