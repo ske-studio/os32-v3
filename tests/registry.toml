@@ -4470,5 +4470,7 @@ gates = ["push", "main"]
 mutations = [
     { id = "iso_always_equal", config = "local", when = "after_build", replace = "tools/ci/compare_install_iso.py", old = "return bool(differences)", new = "return False", fail = "one-byte comparison" },
     { id = "iso_names_only", config = "local", when = "after_build", replace = "tools/ci/compare_install_iso.py", old = "elif before[key] != after[key]:", new = "elif False:", fail = "one-byte comparison" },
+    { id = "iso_accept_block_size", config = "local", when = "after_build", replace = "tools/ci/compare_install_iso.py", old = "if block_size != ISO_SECTOR_SIZE:", new = "if False:", fail = "bad-block-size comparison" },
+    { id = "iso_ignore_partition_range", config = "local", when = "after_build", replace = "tools/ci/compare_install_iso.py", old = "result[f'boot/Apple partition {index} range'] = entry[8:16] + entry[80:88]", new = "pass", fail = "partition-range comparison" },
     { id = "iso_ignore_hfs_resource_fork", config = "local", when = "after_build", replace = "tools/ci/compare_install_iso.py", old = "digest(binary[offset:offset + resource])", new = "''", fail = "resource-fork comparison" },
 ]
