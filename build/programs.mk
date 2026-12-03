@@ -519,7 +519,7 @@ userland/diag/kstr_c_c.o: sys/kern/kstring_c.c sys/kern/kstring.h sys/include/ty
 	$(CC) $(PROGRAM_FLAGS) -Ilib -Isys/kern -c $< -o userland/diag/kstr_c_raw.o
 	@for f in $(KSTR_BENCH_FUNCS); do echo "$$f c_$$f"; done > userland/diag/kstr_ren_c.txt
 	$(OBJCOPY) --redefine-syms=userland/diag/kstr_ren_c.txt userland/diag/kstr_c_raw.o $@
-	@rm -f userland/diag/kstr_asm_raw.o userland/diag/kstr_c_raw.o userland/diag/kstr_c_raw.d userland/diag/kstr_ren_c.txt
+	@rm -f userland/diag/kstr_c_raw.o userland/diag/kstr_c_raw.d userland/diag/kstr_ren_c.txt
 
 userland/diag/kstr_bench.o: userland/diag/kstr_bench.c | $(ABI_CONTRACT_ORDER)
 	$(CC) $(PROGRAM_FLAGS) -c $< -o $@

@@ -385,6 +385,15 @@ python3 tools/gen_memmap.py --manifest --check
 
 対象の契約を [登録仕様](design/tools/checks/registry_v2.md) と `tests/registry.toml` で確認し、`python3 -B -m tests.infra.ci run --check <id>` を回す。追加・変更した検査は `--mutate` 付きで回し、登録は `python3 -B -m tests.infra.ci lint` で照合する。担当ごとの完了条件は [ROLES §0](tasks/agents/ROLES.md)。
 
+手元で週次の全構成を回すときは、リポジトリのルートで `python3 -B -m tests.infra.ci run --gate weekly` を実行する。変異も回すときは `--mutate` を付ける。
+- Ubuntu の apt 依存は [build-setup](../.github/actions/build-setup/action.yml) の一覧を参照。Python は `requirements.txt` と `markdown-it-py`、Rust は `rust-toolchain.toml`（`rust-src` を含む）に従い、フォントは `tools/preflight.sh --fix-fonts` で揃える。
+- 媒体用の手元の版は xorriso 1.5.6、genisoimage 9:1.1.11-5、hfsutils 3.2.6、libfaketime 0.9.10 系。媒体のサブ make は `env -i` で起動するため、xorriso は apt で共有ライブラリごと入れる。CI の固定版は [ppc-setup](../.github/actions/ppc-setup/action.yml) を参照。
+- PPC ゲスト用に `qemu-system-ppc`（手元は 10.2.1）、`seabios`、`/usr/share/qemu/openbios-ppc` が要る。ネットワーク検査は IPv4 ループバックに UDP ソケットを bind できる環境で回す。
+- `CROSS_DIR=$HOME/opt/cross` と `PPC_CROSS_DIR=$HOME/opt/cross-ppc` を export する。両方に GCC 13.2.0、binutils、newlib を揃え、`PATH` に Rust とホストツールを通す。
+- ディスク上の書き込み可能な `TMPDIR` と `HOST32_RUNNERS=qemu` を export する。標準位置以外の libfaketime を使うときは `LIBFAKETIME` に共有ライブラリの絶対パスを渡す。
+- KAPI 互換検査用に、比較する祖先コミットの完全な SHA を `OS32_KAPI_BASE` に設定する。作業ブランチでは `git merge-base origin/main HEAD` で求める。
+- 直列実行では数時間を見込む。週次の登録済み見積もりだけで約 3 時間あり、未計測の検査、コールドビルド、変異の時間は別にかかる。
+
 <a id="kapi-v63-移行"></a>
 #### KAPI v63 への移行 (データ欄の固定配置、票 TASK_KAPI_DATA_FIELDS (アーカイブ: `docs/archive/kernel_v21/TASK_KAPI_DATA_FIELDS.md`))
 
@@ -607,6 +616,9 @@ HostDrv デプロイ先 (`HOSTDRV_DIR`, 既定 `C:\os32`) への差分同期。s
 
 PC-98 の `make all` は `images/os32_install_pc98dev.iso` を生成する。NP21/W を停止し、同じビルドの起動 FD とこの開発盤をその名前で配備し、INI の FD・CD に指定して起動する。
 両機種を収録する公開盤は `make dist-iso` で `images/os32_install.iso` に生成する。
+公開インストール CD の再生成では ISO 9660 と HFS のパス・各ファイルの SHA-256、Apple の起動情報を照合し、時刻は除く。
+ユーザー 2026-12-03「配布物のバイト単位一致はそこまでシビアにするべきものか？」への中身照合案に「OK」。
+
 
 CD インストール媒体の `.PKG` を作る。`make packages`
 (`make iso` / `make all` から) が次を呼ぶ:
