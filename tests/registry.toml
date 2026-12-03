@@ -350,7 +350,10 @@ needs = []
 expect = "内部リンクのパスと断片が有効"
 limits = "履歴と外部の資料を除く"
 gates = ["push", "main"]
-mutations = [{ id = "docs_links_invalid", config = "local", when = "after_build", replace = "docs/08_build.md", old = "#### 起動時に読む部品の形式 (KMOD v1)", new = "#### 起動時に読む部品の形式 (KMOD v1) の例", fail = "missing anchor docs/08_build.md#起動時に読む部品の形式-kmod-v1" }]
+mutations = [
+    { id = "docs_links_invalid", config = "local", when = "after_build", replace = "docs/08_build.md", old = "#### 起動時に読む部品の形式 (KMOD v1)", new = "#### 起動時に読む部品の形式 (KMOD v1) の例", fail = "missing anchor docs/08_build.md#起動時に読む部品の形式-kmod-v1" },
+    { id = "docs_links_arch_missing", config = "local", when = "after_build", replace = "arch/README.md", old = "x86/x86_desc.h)", new = "x86/missing-x86-desc.h)", fail = "x86/missing-x86-desc.h" },
+]
 
 [[check]]
 id = "docs_navigation"

@@ -58,7 +58,7 @@ make programs
    - `target` — 実体の関数名がエントリ名と異なる場合に指定
    - `body` — ラッパー本体をインラインで書く場合に指定
    - `out` — **非 const のポインタ引数があるときは必須** (書式は §3-3)。
-     書き忘れは `make check` の `check-kapi-out` が落とす
+     書き忘れは [生成器](../sdk/gen_kapi.py) が拒否する。[生成定義と仕様の同期](../tests/registry.toml) は `python3 -B -m tests.infra.ci run --check kapi_sync` で照合する。
 2. `sdk/kapi.json` の `"version"` と `sdk/include/os32/os32_kapi_shared.h` の
    `KAPI_VERSION` を**両方**インクリメントする (一致必須)。
 3. 再生成して差分が意図した追加のみであることを確認する:
@@ -364,7 +364,7 @@ v62 まではデータ欄 (`sbrk_heap_limit` / `shm_base`) を関数表の**直�
 |---|---|---|
 | 関数表の容量 R | **384** スロット (`KAPI_FUNC_CAPACITY`) | `sdk/kapi.json` の `func_capacity` |
 | データ欄の先頭 | **0x608** = 8 + 4 × R (`KAPI_DATA_FIELDS_OFF`) | `sdk/gen_kapi.py` が生成 |
-| 予約スロット | 329 と 354〜383。カーネル実表はすべて 0。ユーザー表はスタブを指し、dispatch が実装数で範囲外を拒否する。 | `sys/kern/exec/exec.c` |
+| 予約スロット | 329 は旧口を予約したもので、実表の wrapper が `OS32_ERR_NOSYS` を返す。末尾の 354〜383 は実表が 0。ユーザー表のスタブから入ると dispatch が `slot >= KAPI_FUNC_COUNT` で拒否する。 | [実表の初期化](../sys/kern/exec/exec_kapi_init.inc)・[wrapper](../sys/kapi/kapi_generated.c)・[dispatch](../sys/kern/exec/exec_syscall.inc) |
 | ユーザー表の配置 | 第 1 頁に表 (0x000〜0x60f) と文字列 (0x610〜0x70f)。第 2 頁にスタブ (0x1000〜0x1bff) と sys_ls shim (0x1c00〜0x1cbf)。両頁とも USER/RO。 | `sys/kern/exec/ring3_str.h` |
 
 関数を足すときは `kapi_reserved[]` が 1 本減るだけで、データ欄は動かない。**関数数が R を

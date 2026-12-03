@@ -41,7 +41,7 @@ OS32 の移植点は **2 本の軸**に分かれている。
 も同じ)。
 
 **契約の無い、その arch だけの小物**は `arch_` で始めない名前にする
-(いまは [`sys/arch/x86/x86_desc.h`](x86/x86_desc.h) — GDT のロードと `ltr`)。
+(いまは [`sys/arch/x86/x86_desc.h`](../sys/arch/x86/x86_desc.h) — GDT のロードと `ltr`)。
 x86 にしか意味の無い仕組みなので `include/` に契約を置かず、x86 専用の
 `sys/arch/x86/kernel/gdt.c` / `sys/arch/x86/kernel/tss.c` だけが直接引く。`ARCH` が別の値なら
 見つからずに止まり、それが「このソースは x86 専用」という印になる。
@@ -128,26 +128,19 @@ ARM 実装は別票で行う。
 
 ## PowerPC の現在の到達点
 
-`make ARCH=ppc PLATFORM=powermac [IMAGE=<名>]` は PowerPC の製品の像
-`PPCKERN.ELF` を組む。ソースは x86 と同じ所有者集合 (`build/select.mk`) から
-像の構成 (`build/images/kboot-*.mk`、既定は `kboot-link`) で選び、規則は
-`build/targets/ppc-powermac.mk` が持つ (最上位からは sub-make で呼ぶ。道具は
-`make ARCH=ppc PLATFORM=powermac KBOOT_LINK=… KBOOT_SH=…` の旗でも同じ像を選べる)。
-出力は `build/out/ppc-kboot/` の下、コンパイラは `PPC_CROSS_DIR`
-（既定 `/home/hight/opt/cross-ppc`）から選ぶ。SDK/module/deploy は明示エラーとなる。
+`make ARCH=ppc PLATFORM=powermac` の既定像は `powermac`。製品は `build/out/ppc-powermac/PPCKERN.ELF` に出力する。診断用の `IMAGE=kboot-*` と互換の `KBOOT_*` 指定は `build/out/ppc-kboot/` 以下を使う。像の選択は [ppc-flags.mk](../sys/conf/images/ppc-flags.mk)、製品のビルド規則とクロスツールは [08_build §8-6](../docs/08_build.md#8-6-github-actions-での本体ビルド) を参照。
 x86 の feature off は compile-only である。
 
 共通の場所のソースのうち、PowerPC の像にまだ入っていない物は
 `build/sources/common.mk` の `C_COMMON_PC98_PENDING` に並んでいる。これらも
-PowerPC のコンパイラは通す (`make ppc-ci-image` の `common-compile`。リンクは
-しない)。共通のソースが機種・装置のヘッダを読む辺は
+`python3 -B -m tests.infra.ci run --check ppc_common_compile` で PowerPC 向けにコンパイルする。共通のソースが機種・装置のヘッダを読む辺は
 `include_layers` が検査する。リンク時の参照は `link_layers` で確かめる。直し方の表は
 docs/design/tools/check_layers.md §8。起動の順は共通の `sys/kern/init/kernel_start.c` が
-持ち、局面の中身は `platform/<機種>/` が実装する。
+持ち、局面の中身は `sys/platform/<機種>/` が実装する。
 
 像は QEMU mac99 で OF から入り、案 D の paging・例外・MPIC・decrementer まで
 初期化する (`python3 -B tools/ppc/kboot_accept.py`)。票は docs/tasks/ppc/ の TASK_PPC_KBOOT。
-既存 bootstrap は `make ppc-boot` / `make ppc-boot-check` で独立して扱う。
+独立 bootstrap のビルドは `make ppc-boot`。PowerPC 像の QEMU 起動は `python3 -B -m tests.infra.ci run --check ppc_boot --config powermac` で確認する。
 x86 の旧一覧を ARM に通す測定は別系列のまま維持する。
 
 内部呼出属性は [`callconv.h`](../sys/include/callconv.h) に集約する。

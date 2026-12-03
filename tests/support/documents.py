@@ -12,7 +12,9 @@ from tests.support.tracked import paths
 
 def documents(tracked):
     return sorted(p for p in tracked if p.endswith(".md") and
-                  ("/" not in p or p.startswith("docs/")) and
+                  ("/" not in p or p.startswith(("docs/", ".claude/skills/")) or
+                   p in ("arch/README.md", "platform/README.md") or
+                   posixpath.dirname(p) == "sdk") and
                   not p.startswith(("docs/archive/", "docs/hw/")))
 
 

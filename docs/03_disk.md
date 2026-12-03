@@ -20,7 +20,7 @@
 | DA/UA | 0x90 | 0x30 |
 | INT 1Bh セクタ長コード (CH) | 3 | 2 |
 | イメージ形式 | D88 | **生イメージ** (D88 は未対応、票 §6) |
-| イメージサイズ | D88: 1,281,968バイト (生イメージ: 1,261,568バイト) | 1,474,560バイト |
+| イメージサイズ ([生 FD](../tools/mkfat12.py)・[D88](../tools/mkd88.py)) | D88: 1,281,968バイト (生イメージ: 1,261,568バイト) | 1,474,560バイト |
 
 <!-- 以下は 2HD の元表 (互換のため残す) -->
 
@@ -38,7 +38,7 @@
 
 ブートFDは FAT12 ファイルシステム (`tools/mkfat12.py` で生成)。
 カーネル等はローセクタ配置ではなく **FAT12 上のファイル** として格納される。
-ゲスト側のマウントは FatFs (`fs/fat/fatfs/`) が担当する (自作 fat12 ドライバは廃止済み)。
+ゲスト側のマウントは FatFs ([sys/fs/fat/fatfs/](../sys/fs/fat/fatfs/)) が担当する。
 
 ```
 LBA     用途
@@ -51,16 +51,14 @@ LBA     用途
 ```
 
 主要ファイル (`build/image.mk` の `images/os32_boot.d88` ターゲットが配置)。
-**中身は CD の BOOT + MINIMAL と同じ集合**で、`build/packages.yaml` の `fd:` から
-`tools/mkpkg.py --fd-args` が作る (FD だけの物と 8.3 の置き場所は
-[08_build.md の「起動 FD と MINIMAL」](08_build.md#起動-fd-と-minimal)):
+起動 FD は BOOT + MINIMAL から除外分を引き、FD 専用ファイルを加えて FAT 用の名前に配置する。対象と理由は [パッケージ定義の `fd`](../build/packages.yaml)、生成手順は [起動 FD と MINIMAL](08_build.md#起動-fd-と-minimal) を参照。
 
 | ファイル | 内容 |
 |---------|------|
 | `/LOADER.BIN` | 第2ステージローダー (`loader_fat_new.bin`) |
-| `/VMKRNL.LZ4` | LZ4圧縮カーネルイメージ (kernel.bin + sqlite.bin) |
+| `/VMKRNL.LZ4` | LZ4 圧縮カーネルイメージ |
 | `/sys/shell.bin`, `/sys/unicode.bin` | シェル・Unicodeテーブル |
-| `/bin/*.bin` | 直す道具 less / grep / hexdump / cfg (配備マニフェストのタグ `base`) |
+| `/bin/*.bin` | 復旧用のコマンド (grep、cfg など) |
 | `/sbin/install.bin`, `/sbin/cdinst.bin` | HDD/CDインストーラ |
 | `/sbin/hsync.bin` | 残りを `/host` (HostDrv) から取ってくる |
 ```

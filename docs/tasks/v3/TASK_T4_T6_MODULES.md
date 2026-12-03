@@ -78,7 +78,7 @@ little-endianの明示的decodeを使い、C構造体のcast/sizeofでファイ�
 
 ヘッダword 0〜35は `magic,format,header_size,image_size,kapi,layout,module_abi,id,phase,flags,mem_size,payload_off,payload_size,text_off/size,ro_off/size,data_off/size,bss_off/size,reloc_off/count,import_off/count,export_off/count,names_off/size,init,stop,pair_crc,image_crc,ops_version,reserved0,reserved1`。表offsetはcontainer基点、節・入口・reloc書込先・slotはbody基点。relocは4B、importは `{u32 hash; u16 type_ver,kind; u32 slot_off}`、exportは `{u32 hash; u16 slot,ver; u32 entry_off}` の12B。名前は順序付きNUL列、63B上限、hashと実名を照合し衝突は生成失敗。CRCはimage_crc欄 (byte128〜131) を0にした容器全体 (`docs/archive/v3/TASK_DBGREF.md`)。
 現KDEBUG policyはID=1/POST_ROOT/PAIR必須/stop=0/ops の版 4・20 口 (T4 のときは 2・18、HWDEV M2 で 3・19 → 4・20、`tools/module_schema.py`)。T4a-1でID・phase・stop・ops・サイズ上限を生成policyへ移行済みで、KDEBUGの現契約とOFF/RUNNING/拒否診断を保持する。**部品ごとの大きさ・表の件数の上限 (値・由来・今の余裕) は [08_build §8-2 の表](../../08_build.md#起動時に読む部品の大きさの上限と由来)が 1 か所** (値の正は `tools/module_schema.py`)。超過を握り潰さない。旧連結SQLite 374,968BはKDEBUG用の上限に入らず、T4でSQLITE用policyを分離した。
-wire名 `kapi_abi_gen` は現KMODではKAPI機能版76を入れる欄であり、D35のKAPI ABI世代1とは別 (`docs/archive/v3/TASK_DBGREF.md`、`sdk/kapi.json`)。意味を黙って入れ替えず、4世代は生成物の印と配備一式で照合する。`module_abi_gen` はmodule別import定義のFNV-1a、`ops_version` はexport契約。KDEBUGのpair CRCは維持。T5の追加部品もPOST_ROOT・PAIR必須とする。EARLY用のPAIR例外は作らない。
+wire 名 `kapi_abi_gen` には、[mkmod.py](../../../tools/mkmod.py) にビルドが渡した KAPI 機能版を格納する。KAPI ABI 世代は [kapi.json](../../../sdk/kapi.json) の `generations.kapi_abi` で定め、4 世代は生成物の印と配備一式で照合する。`module_abi_gen` は module 別 import 定義の FNV-1a、`ops_version` は export 契約。KDEBUG の pair CRC は維持。T5 の追加部品も POST_ROOT・PAIR 必須とする。EARLY 用の PAIR 例外は作らない。
 
 | 項目 | 意味と検査 |
 |---|---|

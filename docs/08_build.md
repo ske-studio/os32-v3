@@ -55,8 +55,7 @@ kernel.elf      →  objcopy (-O binary)       → build/out/kernel.bin (カー�
                                                ↓
 kernel.bin             → mkvmkernel.py      → build/out/vmkernel.lz4 (LZ4圧縮カーネルイメージ)
                                                LZ4 高圧縮 (HC level 12、展開側は同じ形式で無変更)。
-                                               合計が MAX_IMAGE_SIZE (boot/boot_defs.h、508KiB) を
-                                               超えたら出力を消して失敗 (HDD ローダが読めない)。
+                                               配布像は MAX_IMAGE_SIZE を超えると出力を消して失敗。
                                                形式は VK32 v2 (エントリごとの展開後 CRC32 +
                                                完全長 + ファイル全体の CRC32)。両ローダが
                                                全部検査して外れたら止まる。
@@ -118,6 +117,12 @@ userland/rust/libos32gui       → ld -T sdk/link/shlib.ld     → userland/libo
 GUI アプリ      → libos32gui_stub (ジャンプ表への薄いスタブ) を静的リンク、libos32gfx は入れない
 ```
 
+**PC-98 の像と媒体の容量**
+
+- 配布する `vmkernel.lz4` の公開上限は 508 KiB。[mkvmkernel.py](../tools/mkvmkernel.py) が [boot_defs.h](../boot/boot_defs.h) の `MAX_IMAGE_SIZE` を読む。
+- 製品 HDD ローダには、同じビルドの標準 2HD に載せられるカーネルのバイト数をリンクする。[予算の計算](../tools/hdd_image_budget.py) は配布像が公開上限と 2HD 予算の両方に収まることも確認する。低位窓・高位集積域の選択と寿命は [物理メモリ配置](02_memory.md) を参照。
+- 生 FD は [FAT12 の媒体定義](../tools/mkfat12.py) で容量が決まり、D88 は [変換時](../tools/mkd88.py) にヘッダとセクタごとの付加情報を加える。媒体ごとのバイト数は [ディスク仕様](03_disk.md) の表を参照。ISO の論理ブロックは [ISO 9660 の定義](../sys/fs/isofs/iso9660.h) で 2,048 B。配布 ISO 全体のバイト数は生成したファイルで確認する。
+
 日常のターゲット (`make all` に含まれる): `kernel` `programs` `libs` `gshell` `shlib`。検査は登録 ID で回す
 ([§8-4 登録検査](#検査の3段))。`emu_agent` (ローカル AI) の `make` は
 許可リスト (`tools/emu_agent/agent.py` の `MAKE_TARGETS`) に載ったターゲットしか実行しない。
@@ -138,22 +143,26 @@ GUI アプリ      → libos32gui_stub (ジャンプ表への薄いスタブ) �
 
 インクルードパスは `Makefile` で細かく制御されており、基本的にソースファイルから他のヘッダディレクトリは `-I` によって自動解決できるため `#include "file.h"` で問題なく参照可能。
 
-`make kernel` は `build/kernel.mk` の `KERNEL_PAIRED_MODULES` にある
-`kdebug.bin` と `sqlite.mod` も組み、VK32 の CRC と対にする。
+`make kernel` は [KERNEL_PAIRED_MODULES](../build/kernel.mk) の部品を組み、VK32 の CRC と対にする。
 SQLite は既存 VA0/module 生成器で GNU89 の engine/VFS を組み、typed facade を
 初期化 export から受け取る。`/boot` の部品・Unicode 表を含む一式を `hsync boot`
 で更新する。`vmkernel.old` への巻戻しでは、同じ像と対の部品も一緒に復元する。
 
 #### 起動時に読む部品の形式 (KMOD v1)
 
-`/boot` の部品 (`kdebug.bin`・`*.mod`) は全部同じ形式。値の正は `tools/module_schema.py` (生成 `sys/kern/module/module_schema.h`)、検査の実体は `sys/kern/module/module_image.c`、生成は `tools/mkmod.py`。
+`/boot` の部品 (`kdebug.bin`・`*.mod`) はヘッダと表の順序を共有する。機種ごとの値は [module_schema.py](../tools/module_schema.py) の `MODULE_FORMATS`、ヘッダへの格納は [mkmod.py](../tools/mkmod.py) が定める。
+
+| 機種 | 形式 (語 1) | 対象タグ (語 34) | reloc 1 件 |
+|---|---|---|---|
+| PC-98 | v1 | 0 | 4 B (書込位置) |
+| PowerMac | v2 | 20 | 12 B (書込位置・種別・再配置先) |
 
 - **並び**: `header (144 B、u32 LE × 36 語) → reloc 表 → import 表 → export 表 → 名前表 → (4096 B 整列) → payload (text / rodata / data) → bss (ファイルには無い)`。C の構造体を cast して読まず、語ごとに little-endian で decode する。
-- **ヘッダの語** (添字): 0 magic `'KMOD'`、1 format 1、2 header_size 144、3 image_size (= payload_offset + payload_size)、4 KAPI 機能版、5 memory_layout 世代、6 module_abi_gen (`.def` 全文の FNV-1a)、7 module_id、8 phase (2 = POST_ROOT)、9 flags (bit0 = 対の CRC あり)、10 mem_size、11 payload_offset、12 payload_size、13〜20 text/ro/data/bss の off・size、21〜26 reloc/import/export 表の offset・**件数**、27〜28 名前表の offset・**バイト長** (NUL を含む、`tools/mkmod.py`)、29 init、30 stop、31 pair_image_crc、32 image_crc、33 ops_version、34〜35 予約。
+- **ヘッダの語** (添字): 0 magic `'KMOD'`、1 format、2 header_size 144、3 image_size (= payload_offset + payload_size)、4 KAPI 機能版、5 memory_layout 世代、6 module_abi_gen (`.def` 全文の FNV-1a)、7 module_id、8 phase (2 = POST_ROOT)、9 flags (bit0 = 対の CRC あり)、10 mem_size、11 payload_offset、12 payload_size、13〜20 text/ro/data/bss の off・size、21〜26 reloc/import/export 表の offset・**件数**、27〜28 名前表の offset・**バイト長** (NUL を含む、`tools/mkmod.py`)、29 init、30 stop、31 pair_image_crc、32 image_crc、33 ops_version、34 対象タグ、35 予約 (0)。
 - **基点**: 表の offset (21・23・25・27) は容器の先頭基点。節・init・stop・reloc の書込位置・import slot・export の入口は body 基点 (`body_base = container_base + payload_offset`、body は VA 0 でリンクした像)。`load_span = payload_offset + mem_size` を 1 回で確保する。
-- **表の 1 件**: reloc は `u32 off` (`R_386_32` の書込位置)。import は `{u32 name_hash; u16 type_ver; u16 kind; u32 slot_off}` 12 B、export は `{u32 name_hash; u16 slot; u16 ver; u32 entry_off}` 12 B。名前表は import の順、続いて export の順に NUL 区切りの名前を並べたもの。
-- **ローダーが拒否する条件** (`sys/kern/module/module_image.c`。本体は最初の 144 B だけで header の検査を済ませてから `load_span` を確保し、どれかが外れたら init を一度も呼ばずに断る):
-  - header (`:60`): magic・format・header_size が違う / image_size がファイルの実長と違うか部品の image 上限を超える / module_id が呼び手の期待と違う / phase が違う / 必須の flags が無いか未知の flags がある / stop を許さない部品で stop ≠ 0 / 予約欄が 0 でない。
+- **表の 1 件**: reloc は上表の機種別形式。import は `{u32 name_hash; u16 type_ver; u16 kind; u32 slot_off}` 12 B、export は `{u32 name_hash; u16 slot; u16 ver; u32 entry_off}` 12 B。名前表は import の順、続いて export の順に NUL 区切りの名前を並べたもの。
+- **PC-98 ローダーが拒否する条件** (`sys/kern/module/module_image.c`。本体は最初の 144 B だけで header の検査を済ませてから `load_span` を確保し、どれかが外れたら init を一度も呼ばずに断る):
+  - header (`:60`): magic・format・header_size が違う / image_size がファイルの実長と違うか部品の image 上限を超える / module_id が呼び手の期待と違う / phase が違う / 必須の flags が無いか未知の flags がある / stop を許さない部品で stop ≠ 0 / 対象タグが機種と違う / 語 35 が 0 でない。
   - 大きさ (`:69`): payload_offset が 4096 未満・4096 の倍数でない・ファイル長を超える / payload_size ≠ image_size − payload_offset / mem_size が 4096 の倍数でない・mem 上限を超える・payload_size 未満 / load_span が overflow するか上限を超える。
   - 節 (`:79`): text/ro/data/bss が mem_size からはみ出す、text/ro/data が payload_size からはみ出す、bss が payload の中に始まる、節どうしが重なる / init が text の外 / stop ≠ 0 で text の外。
   - 表 (`:91`): 各表が `[144, payload_offset)` からはみ出す、reloc・export の件数が部品の上限を超える (import の件数は世代の照合で本体の契約と完全一致させる)、4 つの表どうしが重なる。
@@ -162,13 +171,13 @@ SQLite は既存 VA0/module 生成器で GNU89 の engine/VFS を組み、typed 
   - import (`:162`): kind が 1〜5 でないか本体の契約と違う、type_ver・name_hash が契約と違う、名前が空・63 B 超・hash と合わない、slot が 4 B 整列でないか `.data` の外、slot または name_hash の重複。
   - export (`:178`): slot が 1〜ops の口数の外か重複、入口が text の外、ver・name_hash が契約と違う、名前が hash と合わない、name_hash の重複。名前表を import→export の順に読み切って長さがちょうど合わない (`:193`)。
   - reloc (`:197`): 書込位置の 4 B が payload の外、元の値 (VA 0 基点) が mem_size を超える (one-past は可)、reloc どうしの 4 B が重なる、import slot と重なる。再配置のときも base + mem_size の overflow を断る (`:228`)。
-- **KDEBUG (ID 1)**: POST_ROOT・対の CRC 必須・stop 無し・ops は版 4・20 口 (`KDEBUG_OPS_VERSION`、`tools/module_schema.py` の `KDEBUG_OPS_NAMES`)。他の部品は ops 1 口 (`initialize`)。大きさと表の件数の上限は次の表。
+- **KDEBUG (ID 1)**: POST_ROOT・対の CRC 必須・stop 無し・ops は版 4・20 口 (`KDEBUG_OPS_VERSION`、`tools/module_schema.py` の `KDEBUG_OPS_NAMES`)。部品ごとの ops の名前と順序は [schema の `COMPONENTS`](../tools/module_schema.py) に従う。大きさと表の件数の上限は次の表。
 - **KDEBUG の口と呼ぶ文脈** (slot は `KDEBUG_OPS_NAMES` の順で 1 から): 1〜4 `selftest_*`・5 `crt_diag_bootlog` は起動の通常文脈、6 `gcap_capture` と 19 `dbg_call` は KAPI (slot 239 `v86_gdc_capture`・253 `kdebug_call`) の通常文脈、7〜15 `gcap_*` は #GP・V86 入場・IRQ 停止中の例外文脈 (`.def` で印を付けた import だけを呼べる)、16 `gcap_release` と 17〜18 `nic_*` は通常文脈だけ (IRQ・tick・irq_save の中は不可)、20 `hwdev_core_get` は HWDEV の核 (`docs/design/hwdev/hwdev_imports.md`)。部品が無い・口が空のときは本体が呼ばずに OFF の振る舞い (KAPI は `OS32_ERR_NOSYS`、他は 0 か何もしない) をする。部品の `init` は候補表を埋めて返すだけで、割当・登録・装置の操作・import の呼出しをしない。そのため init が失敗しても回収だけで元に戻る。
 - **KDEBUG=0 でも本体に残るもの**: lifecycle の監査 (`sys/kern/kaudit.c`、`audit_runs` の回数は ON と同じ) と自己試験の計数 (`sys/kern/kselftest_report.c`)。部品に移したのは kselftest の試験本体・`v86 -g` の記録器・crt_diag で、OFF ではファイルを開かず 0 B。
 
 #### 起動時に読む部品の大きさの上限と由来
 
-値の正は `tools/module_schema.py` の `COMPONENTS` (生成 `sys/kern/module/module_schema.h`)。ここは値・由来・今の余裕の参照で、変えるときは schema と一緒にこの表を直す。
+値の正は [tools/module_schema.py](../tools/module_schema.py) の `COMPONENTS` (生成 `sys/kern/module/module_schema.h`)。ここは値・由来・今の余裕の参照で、変えるときは schema と一緒にこの表を直す。
 ユーザー決定 (2026-10-28): 「上限は物理の制約が無ければ広げてよい」。2026-10-22 の HWDEV の上限固定の決定を上書きし、物理の制約を確認して、制約が無ければ schema とこの表の上限を広げる。
 
 欄: image = ファイル (容器) の長さ、mem = body (BSS 込み)、load_span = `payload_offset + mem_size` (上の「起動時に読む部品の形式」)、表 = reloc / export の件数 (import の件数は上限を持たず、本体の契約と完全一致で照合する)。
@@ -189,6 +198,8 @@ SQLite は既存 VA0/module 生成器で GNU89 の engine/VFS を組み、typed 
 | CIRRUS (10) | 65,536 / 65,536 / 81,920 | 2,048 / 1 | **由来不明** (値だけ — T5c-5b a77b893、同上) | 9,624 (15%) / 8,192 (12%) / 12,288 (15%)、表 106 (5%) / 1 |
 | HWDEV (11) | 262,144 / 262,144 / 327,680 | 16,384 / 2 | **決定** (2026-11-04、GF 層 4 で実測 200,704 B、物理の制約が無いので PM が広げた。メモリは `pgalloc` から取り固定の帯を持たない、`sys/kern/module/module_runtime.c` の `pgalloc_alloc_phys` 呼出し)。reloc は実測 1,523 件が現上限内 | 148,336 (57%) / 200,704 (77%) / 208,896 (64%)、text 78,363 B・rodata 61,608 B・data 172 B・BSS 57,716 B、表 1,523 (9%) / 1 |
 | GEFORCE (12) | 262,144 / 393,216 / 458,752 | 8,192 / 2 | **決定** (2026-11-11、HAL v2 I3 の統合で mem の終わりが 305,616 B になり 256 KiB を超えたため PM が mem を 384 KiB に拡大。load_span は従来の表の余裕 64 KiB を加えた 448 KiB。`sys/kern/module/module_runtime.c` が `pgalloc_alloc_phys` から取り、固定の帯は無い。image は 256 KiB を維持) | HAL v2 I3 の mem の終わり 305,616 B (78%)、頁切上げ 307,200 B。容器と表を含む値は I3 の RESULT.md の実測を参照 |
+| TRIDENT (13) | 65,536 / 65,536 / 81,920 | 2,048 / 4 | `COMPONENTS` の TRIDENT 行 | 未測定 |
+| USB (14) | 65,536 / 65,536 / 81,920 | 2,048 / 1 | `COMPONENTS` の USB 行 | 未測定 |
 
 - export_max は各部品の ops 件数から **導出**。HWDEV・GEFORCE は `initialize` と `get_probe_decls` の 2、TRIDENT は `initialize`・`prepare`・`restore`・`get_probe_decls` の 4、他の独立部品は `initialize` の 1。KDEBUG の 64 は上の由来不明に含む。
 - load_span の上限が mem_max + 表最大の頁切上げより小さい部品がある (HWDEV: reloc を上限まで使うと prefix > 65,536 B)。load_span は別に検査するので読み込みは安全側に断る。
@@ -302,7 +313,7 @@ Makefile ターゲットとの対応 (`build/deploy.mk`)。**このリポジト�
 
 配備元が欠けると `make all` が `deploy-set.json` の生成で止まる。
 
-`make kernel` はカーネルの像と対の部品 (現在は `kdebug.bin`、像の CRC を埋めるため一緒に組み直す) を組む。ビルド側のターゲットは `make all` / `kernel` / `libs` / `programs` / `sdk` /
+`make kernel` はカーネルの像と対の部品 ([KERNEL_PAIRED_MODULES](../build/kernel.mk) に列挙、像の CRC を埋めるため一緒に組み直す) を組む。ビルド側のターゲットは `make all` / `kernel` / `libs` / `programs` / `sdk` /
 `apps` / `game` / `clean` / `clean-kernel` / `clean-libs` / `clean-programs`。
 KernelAPI の構造体を変えたときは `make clean` → `make all` が必須
 (古い `.o` が残ると ABI 不整合で静かに壊れる)。
@@ -383,6 +394,8 @@ python3 tools/gen_memmap.py --manifest --check
 <a id="検査の3段"></a>
 #### 登録検査の回し方
 
+登録検査の本数は `lint` が数える登録 ID の数。構成ごとの行数と変異の件数は別に数え、実行対象はその回の選択計画で確認する。
+
 対象の契約を [登録仕様](design/tools/checks/registry_v2.md) と `tests/registry.toml` で確認し、`python3 -B -m tests.infra.ci run --check <id>` を回す。追加・変更した検査は `--mutate` 付きで回し、登録は `python3 -B -m tests.infra.ci lint` で照合する。担当ごとの完了条件は [ROLES §0](tasks/agents/ROLES.md)。
 
 週次の全件は pc98emu の機械で日曜の深夜に自動実行し（U63）、GitHub では workflow_dispatch で手動実行できる。手元で週次の全構成を回すときは、リポジトリのルートで `python3 -B -m tests.infra.ci run --gate weekly` を実行する。変異も回すときは `--mutate` を付ける。
@@ -397,7 +410,7 @@ python3 tools/gen_memmap.py --manifest --check
 <a id="kapi-v63-移行"></a>
 #### KAPI v63 への移行 (データ欄の固定配置、票 TASK_KAPI_DATA_FIELDS (アーカイブ: `docs/archive/kernel_v21/TASK_KAPI_DATA_FIELDS.md`))
 
-v63 で KernelAPI のデータ欄を 0x4B8 に固定し、OS32X ヘッダを v3 にした
+以下は v63 移行当時の記録。v63 で KernelAPI のデータ欄を 0x4B8 に固定し、OS32X ヘッダを v3 にした
 ([KAPI_SPEC.md §4-0](KAPI_SPEC.md#4-0-データ欄の固定配置とヘッダ-v3-v63票-task_kapi_data_fields))。**v62 以前のバイナリ (アプリ・常駐シェル・
 `libos32gui.shlib`) は一度だけ全部断られる**ので、初回は次の順で入れ替える:
 
@@ -411,7 +424,7 @@ v63 で KernelAPI のデータ欄を 0x4B8 に固定し、OS32X ヘッダを v3 
    (`FATAL: shell.bin: rebuild required (KAPI data layout)`、FDD の shell があればそちら)
 
 **同一の形式・ABI・配置・shlib 世代内の機能版更新では「カーネルを先、ユーザーランドを後」** (v64 以降、ユーザー決裁 2026-09-24)。
-データ欄が固定なので、この条件内で新しいカーネルは古いユーザーランドを動かせる。OS32X v4 の世代照合契約は [KAPI_SPEC.md §4](KAPI_SPEC.md#4-kernelapi-構造体レイアウト)、現行値は [sdk/kapi.json](../sdk/kapi.json) を参照。
+データ欄が固定なので、この条件内で新しいカーネルは古いユーザーランドを動かせる。OS32X (現行 v5) の世代照合契約は [KAPI_SPEC.md §4](KAPI_SPEC.md#4-kernelapi-構造体レイアウト)、現行値は [sdk/kapi.json](../sdk/kapi.json) を参照。
 逆 (新しいユーザーランド + 古いカーネル) は、`min_api_ver` (exec と shlib ローダ) と
 `hsync` の「配備物の版 > カーネルの版」の拒否 (`reason=kapi_newer_than_kernel`) が止める。
 shlib ローダが要求版で断ったときは、GUI を選んでいても CUI shell で起動し
@@ -638,7 +651,7 @@ python3 tools/mkpkg.py --list packages/NORMAL.PKG                # 中身の一�
 | パッケージ | 中身 (タグ) | cdinst の選択肢 | 2026-09-25 の実測 |
 |---|---|---|---|
 | `BOOT.PKG` | IPL + ローダ (`type: boot`、セクタへ直接書く。分割しない、無圧縮) | 全部 | 2 本 / 6,376 B |
-| `MINIMAL.PKG` | `core` + `base` — **CUI のレスキュー兼インストーラ** (下)。カーネル、unicode.bin、shell、filetypes、settings.tsv、install / cdinst / hsync、less / grep / hexdump / cfg + 媒体だけの settings.db。**起動 FD と同じ集合** (下) | 1. Minimal 以上 | 13 本 / 861,245 B |
+| `MINIMAL.PKG` | `core` + `base` — **CUI のレスキュー兼インストーラ** (下)。カーネル、unicode.bin、shell、filetypes、settings.tsv、install / cdinst / hsync、less / grep / hexdump / cfg + 媒体だけの settings.db。FD への収録条件は下の「起動 FD と MINIMAL」 | 1. Minimal 以上 | 13 本 / 861,245 B |
 | `GUI.PKG` | `gui` — gshell、libos32gui.shlib、shlib を使うアプリ (filer / edit_gui / about)。shlib を使う試験アプリ (gui_demo / gdi_test / v12_api_test …) は `test` のまま DEBUG | 2. Normal 以上 | 5 本 / 430,530 B (2026-09-29、About を `ver` の中身に揃えた後) |
 | `NORMAL.PKG` | `programs` / `docs` / `data` — コマンドとアプリ (sh / more / find / sort / head / tail / wc / tee / touch / sleep / diff / du / cal / man / ime / v86 …)、man ページ、FEP 辞書。**TTF は入れない** (2026-09-30: 日本語 OpenType は同梱しない、サブセット TTF は廃止) | 2. Normal 以上 | 95 本 / 6,569,090 B (2026-09-30、サブセット TTF 3,348,916 B と MGX 7 本を外した後。外す前は 10,130,774 B) |
 | `DEBUG.PKG` | `test` — 試験バイナリと試験用データ | 3. Full | 62 本 / 1,272,396 B |
@@ -649,8 +662,7 @@ cdinst の展開は依存の順 BOOT → MINIMAL → GUI → NORMAL → DEBUG。
 `[shlib] ... not found (GUI shlib disabled)` で、拒否理由は立たない)。
 
 **MINIMAL =「起動して、HDD に入れて、壊れたときに直して、残りを取ってこられる」
-レスキュー兼インストーラ** (2026-09-25、ユーザー決定)。起動 FD と同じ集合なので 2HD に
-収まる大きさに保つ。2026-09-24 までは「CUI のシェル + 基本コマンド」で既定フォント (184KB)
+レスキュー兼インストーラ** (2026-09-25、ユーザー決定)。起動 FD に収録する分は下の `fd` 定義で選ぶ。2026-09-24 までは「CUI のシェル + 基本コマンド」で既定フォント (184KB)
 と一般コマンドも入れていて、2HD の FD の残りが 55KB しかなく、カーネルが約 4KB 増えただけで
 FD が作れなくなった (`mkfat12.py` の「ディスク容量不足」)。
 
@@ -659,7 +671,7 @@ FD が作れなくなった (`mkfat12.py` の「ディスク容量不足」)。
 | カーネル、unicode.bin、shell.bin (組み込みコマンド)、filetypes、settings.tsv / settings.db (FD は profile も) | 起動と設定 |
 | install / cdinst | HDD へ入れる |
 | hsync | 残り (NORMAL 以降) を `/host` から取ってくる。NP21/W は HostDrv、実機は SerialFS 経由で利用できる ([KAPI_SPEC.md v66](KAPI_SPEC.md#シリアル越しの-host-v66)、§8-6 の実機更新手順) |
-| less / grep (hexdump は MINIMAL にあるが起動 FD からは外す) | 壊れたファイルを見る |
+| less / grep / hexdump | 壊れたファイルを見る。FD への収録は下の `fd` 定義に従う |
 | cfg | 設定を直す |
 
 NORMAL へ移した物: more / find / sort / head / tail / wc / tee / touch / sleep /
@@ -668,7 +680,7 @@ diff / du / cal / man。残すコマンド・FD の profile・インストーラ
 **フォントの経路**: 全媒体で KCG 部品の ROM/cache を使う。旧 font ファイルは配備・hsync・CD/FD の一覧に含めない。部品欠落・確保失敗・init 失敗時も TVRAM CUI で操作を続ける。GUI は KCG 部品が RUNNING のときだけ起動する。
 
 - **タグの規則**: 配備マニフェストの 1 行はちょうど 1 つのパッケージに当たるタグを持つ。
-  `userland/tests/` 由来の行は必ず `test` (試験バイナリが NORMAL に混ざらないように)。
+  `userland/diag/` の試験バイナリの配布タグは [userland/deploy.yaml](../userland/deploy.yaml) を参照。
   パッケージに入れない物は `build/packages.yaml` の `exclude:` に**理由つきで**書く (今は無い)。
 - **分割**: 1 本の項目数 (ファイル + ディレクトリ) が消費側の上限 128
   (`userland/lib/rt/pkg.h` の `PKG_MAX_ENTRIES`) を超えると、mkpkg が `NAME.PKG`,
@@ -682,7 +694,7 @@ diff / du / cal / man。残すコマンド・FD の profile・インストーラ
   振り分けの否定側、分割、実物の mkpkg で作った PKG と ISO の中の PKG を読み戻して
   配備の全ファイルが同じバイト列で揃うこと、cdinst.c のベース名と展開順との一致、
   GUI.PKG = `gui` タグ、旧 font が全一覧に無いこと、
-  起動 FD = BOOT + MINIMAL と FD の空きの下限 (下)。
+  起動 FD の収録規則と空きの下限 (下)。
 - 試験用に `--defs` (ファイル一覧を直に書いた YAML) と `--name` (1 本) の形も残してある。
 
 ##### PKG の LZSS データ部
@@ -706,38 +718,26 @@ diff / du / cal / man。残すコマンド・FD の profile・インストーラ
 
 ##### 起動 FD と MINIMAL
 
-**起動 FD (2HD `images/os32_boot.d88` / 1.44MB `images/os32_boot144.img`) の中身は
-CD の BOOT + MINIMAL から `fd.exclude` を除いた集合。** `build/image.mk` は一覧を持たず、
-`python3 tools/mkpkg.py --plan build/packages.yaml --fd-args --fd-loader <LOADER.BIN のもと>`
-が `mkfat12.py --tree` の引数を出す (2026-09-24 まで `FDD_MIN_CMDS` を手で持っていて
-CD の MINIMAL とずれていた)。違いは `build/packages.yaml` の `fd:` に理由つきで書いた物だけ:
+起動 FD (2HD `images/os32_boot.d88` / 1.44MB `images/os32_boot144.img`) の内容は **(BOOT + MINIMAL − `fd.exclude`) + `fd.only`**。FAT 上の配置名には `fd.rename` を適用する。対象と理由は [build/packages.yaml の `fd`](../build/packages.yaml) に集約している。
 
-| FD | HDD / CD の同等物 | 理由 |
-|---|---|---|
-| 無し (`exclude`) | `/boot/kdebug.bin` | 2026-10-21 ユーザー決定: 開発用でレスキュー兼インストーラには不要。T3 の増分で 2HD の空きが下限 64KB を割ったため除外し、実機はインストール後に `hsync boot` で入れる |
-| `/LOADER.BIN` (only) | BOOT の `loader_hdd.bin` (ブート領域) | FAT の IPL が読む 2 段目。2HD は `loader_fat_new.bin`、1.44MB は `loader_fat144.bin` |
-| `/etc/profile` (only、`assets/profile_fdd`) | 無し (`assets/profile` は配備マニフェストに載っていない) | FD 用の PATH (`/bin:/sbin`) |
-| `/VMKRNL.LZ4` | `/boot/vmkernel.lz4` | FAT ローダはルートから読む。install.bin が `/hd0/boot/` へ写す |
-| `/sys/boot_hdd.bin` | `/boot/boot_hdd.bin` (BOOT) | install.bin が LBA 0 へ書く元 |
-| `/sys/loader_h.bin` | `/boot/loader_hdd.bin` (BOOT) | 8.3。install.bin が LBA 2〜へ書く元 |
-| `/etc/filetype` | `/etc/filetypes` | 8.3。シェルの filer は長い名前が無く、**`/etc` が FD のルートと同じマウントにあるときだけ**短い名前を読む (KAPI `sys_stat` の `st_dev` を `/` と `/etc` で比べ、`vfs_devname("/")` が FD。KAPI にパスから FS 種別を引く口が無いため) |
+`build/image.mk` は `python3 tools/mkpkg.py --plan build/packages.yaml --fd-args --fd-loader <LOADER.BIN のもと>` で `mkfat12.py --tree` の引数を得る。FD の IPL が読む `/LOADER.BIN` と起動用 `/etc/profile` は FD 専用。
 
+たとえば filer は、`/etc` と `/` の `st_dev` が一致し、`vfs_devname("/")` が FD のときに `/etc/filetypes` の短い名前 `/etc/filetype` を読む。
 短い名前へ落ちるのは LFN の無い FS (FAT) の上だけ — HDD で正規名が欠けたり壊れたりしても、
 FD ルートの上に HDD の ext2 を載せても、残っている短い名前を黙って掴まない (ホスト試験:
 `test_packages.py` case 8、`test_sh_truncation.py` 25n〜25q)。旧フォントの 8.3 名
 `/sys/font/default.kcg` を読む旧フォントローダ (`kernel/boot_font.c`) は b37783b2 (T7a-1b) で撤去済み。
 今のフォントは KCG の部品 (`kcg.mod`、窓口は `sys/dev/video/kcg/kcg_module.c`) から取る。
 FD に旧フォントを手で置いても読まない。**install.bin (FD → HDD) は
-この表を逆に当てて正規名で写し**、ブート領域へ書く物と FD だけの物は写さない
-(`userland/system/install.c` の `fd_renames` / `fd_only`。case 9 が packages.yaml と
+`fd.rename` を逆に当てて正規名で写し**、ブート領域へ書く物と FD だけの物は写さない
+(`userland/system/install.c` の `fd_renames` / `fd_only`。当時の記録では case 9 が packages.yaml と
 突き合わせ、実物の install.c を回して HDD の集合 = MINIMAL − `fd.exclude` を見る)。
 
 FD 上のパスはすべて 8.3 に収まること (mkfat12 は収まらない名前を黙って切り詰めるので、
 mkpkg が先に断る)。**`core` / `base` に足した物は `fd.exclude` 以外 FD にも入る** — 空きは 2026-09-25 に
 **2HD 359KB / 1221KB、1.44MB 568KB / 1424KB** (MINIMAL をレスキュー兼インストーラに絞った後。
-絞る前は 2HD が数 KB 溢れて作れず、1.44MB は 211KB)。2026-11-08 (アプリの .text を読み取り専用にして末尾をページの境目に揃え、2HD が 54KB に減ったので `fd.exclude` に hexdump.bin を足した後 — ユーザー決定) は **2HD 75KB、1.44MB 266KB** (1.44MB は hexdump を外す前の値)。2026-11-11 に sqlite.mod を除外した後は **2HD 443KB、1.44MB 655KB**。`fd.exclude` は kdebug.bin・hwdev.mod・geforce.mod・fm.mod・pcm.mod・fep.mod・sqlite.mod・hexdump.bin・less.bin (理由は build/packages.yaml の各行)。2HD が先に尽きるので、MINIMAL に
-足すときは `make all` の FD の行 (`クラスタ使用: … 残り …KB`) を見る。**空きが 64KB を切ったら**、 溢れて `make all` が割れる前に、MINIMAL に足す物を
-見直すか FD から外す物を決める合図。
+絞る前は 2HD が数 KB 溢れて作れず、1.44MB は 211KB)。2026-11-08 (アプリの .text を読み取り専用にして末尾をページの境目に揃え、2HD が 54KB に減ったので `fd.exclude` に hexdump.bin を足した後 — ユーザー決定) は **2HD 75KB、1.44MB 266KB** (1.44MB は hexdump を外す前の値)。2026-11-11 に sqlite.mod を除外した後は **2HD 443KB、1.44MB 655KB**。
+[mkfat12.py](../tools/mkfat12.py) は起動 FD の空きが 64 KiB 未満なら生成を失敗させる。MINIMAL を変更したら `make all` の FD の行 (`クラスタ使用: … 残り …KB`) で残量を確認する。
 以前 FD にだけあった試験用の `/bin/timetest.bin` / `/bin/pcmtest.bin` は外した (DEBUG の
 `/usr/bin/time_test.bin` / `pcm_test.bin`)。撤去前の配布試験では case 7 が
 実物の 2 つのイメージを FAT12 として読み戻し、構成とバイト列で等しいことを確かめた。case 7b は
@@ -748,7 +748,7 @@ mkpkg が先に断る)。**`core` / `base` に足した物は `fd.exclude` 以�
 
 `sdk/mkos32x.py` に渡す引数をプログラムごとに決めるデータファイル。`build/programs.mk` の
 `userland/%.bin` ルールが `awk` で引き、キーはリポジトリルートからの拡張子なしパス
-(例: `userland/tests/blit_test`)。`#` 始まりはコメント、行が無いプログラムは既定値。
+(例: `userland/diag/blit_test`)。`#` 始まりはコメント、行が無いプログラムは既定値。
 
 | 列 | 意味 | 省略時 |
 |---|---|---|
@@ -790,7 +790,7 @@ mkpkg が先に断る)。**`core` / `base` に足した物は `fd.exclude` 以�
 #### `tools/audit_cast_align.sh`
 
 同じ AST 判定で全実ビルド TU の整列要件が上がる cast を列挙する手動監査。
-`make check` の外で、人が候補を仕分ける。解析失敗は非0、候補があっても終了0。
+候補の仕分けは登録検査とは別に人が行う。解析失敗は非0、候補があっても終了0。
 
 ```bash
 tools/audit_cast_align.sh kernel   # userland/・SDK 以外の実ビルド TU
@@ -1029,7 +1029,7 @@ PowerPC の `make ARCH=ppc PLATFORM=powermac` は製品の `PPCKERN.ELF` を
 規則は `build/targets/ppc-powermac.mk` が持ち、クロスツールは `PPC_CROSS_DIR=/home/hight/opt/cross-ppc` を使う。
 module・SDK・配備へは進めない (明示エラー)。共通のソースが機種のヘッダを読む辺は
 `include_layers` が両方の像で数える。
-独立 bootstrap は `make ppc-boot` / `make ppc-boot-check`。
+独立 bootstrap は `make ppc-boot` で組む。登録検査 `python3 -B -m tests.infra.ci run --check ppc_boot --config powermac` は PowerPC の構成を QEMU で起動して確認する。
 原始命令ヘッダだけを足して移植完了とはしない（[arch の手順](../arch/README.md)）。
 
 観測口は `tools/build_profile.py`。`tools/build_compare.sh BASE HEAD` は fonts 不要の

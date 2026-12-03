@@ -13,7 +13,7 @@ OS のソースツリーを持たなくても、この SDK だけでアプリを
 | `lib/` | 静的アーカイブ (`libos32gfx.a` など 25 本) |
 | `crt/` | スタートアップ (`crt0.o`, `crt0_c.o`, `syscalls.o`, `help.o`) |
 | `link/` | リンカスクリプト (`app.ld`) |
-| `bin/mkos32x.py` | OS32X 実行ファイルヘッダ (v4、60B) の付加。`bin/os32x_hdr.py` を同じ場所に置いて使う |
+| `bin/mkos32x.py` | OS32X 実行ファイルヘッダ (v5、64B) の付加。`bin/os32x_hdr.py` を同じ場所に置いて使う |
 | `bin/target_profile.py`・`bin/target_profile_cli.py` | この SDK が組める target と、その CRT・リンカスクリプト・Rust ターゲット・ELF emulation・呼出し規約の組 |
 | `rust/` | Rust ターゲット定義と `os32api` クレート |
 | `example/hello/` | 動く最小例 |
@@ -55,9 +55,9 @@ int main(int argc, char **argv, KernelAPI *api);
 **OS32X ヘッダが要る。** リンクしただけの生バイナリは OS がロードしない。
 `mkos32x.py` で最低 API バージョンと要求ヒープサイズを埋め込む。
 最低 API バージョンは `KAPI_VERSION` 以下にします。生成定義
-`include/os32/os32_generations.h` の `OS32X_MIN_API` が下限 (現在 75) で、これより小さい指定は下限に上がります。
+`include/os32/os32_generations.h` の `OS32X_MIN_API` が下限 (現在 97、生成ヘッダの値が正) で、これより小さい指定は下限に上がります。
 
-**ヘッダは v4・60B。** `mkos32x.py` は `--elf <app.elf>` と ELF の刻印を照合します。
+**ヘッダは v5・64B。** `mkos32x.py` は `--elf <app.elf>` と ELF の刻印を照合します。
 形式・KAPI 配置・世代の条件は [KAPI_SPEC の世代契約](../docs/KAPI_SPEC.md#t2c-os32x-v4-と生成する世代-kapi-v69) を参照してください。
 SDK を差し替えたら旧オブジェクトを混ぜず、全て作り直してください。
 
@@ -125,7 +125,7 @@ OS 側の `docs/KAPI_SPEC.md` の「API関数」の注記。)
 
 ## T2c の世代契約
 
-OS32X v4 は60Bのヘッダで、アプリは0x80100000にリンクする。
+OS32X v5 は64Bのヘッダで、アプリは0x80100000にリンクする。
 旧SDKの .o / .a / Rust crate は新CRTと混ぜず、全て作り直す。
 C の全コンパイル単位には `-include $(OS32_SDK)/include/os32/os32_unit_stamp.h`、
 asm には `-p $(OS32_SDK)/crt/generations.inc` を付ける。

@@ -23,7 +23,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | HAL の分離と残件 | [HAL 作業プラン](tasks/v3/HAL_PLAN.md) | [ROADMAP](ROADMAP.md) |
 | 表示・記憶装置 HAL の分離契約 | [表示](decisions/gui/GFX_HAL_SEPARATION_DESIGN.md)、[記憶装置](decisions/fs/BLOCK_HAL_SEPARATION_DESIGN.md) | [HAL 作業プラン](tasks/v3/HAL_PLAN.md) |
 | 表示 surface lease の束 | [SURFACE_LEASE_BUNDLE_DESIGN](decisions/display/SURFACE_LEASE_BUNDLE_DESIGN.md) | [KAPI_SPEC.md](KAPI_SPEC.md)、[ARCH_COMPAT_CONTRACT.md](decisions/ARCH_COMPAT_CONTRACT.md) |
-| 制約規則 [C/HW/ABI/V/D] | [CONSTRAINTS.md](CONSTRAINTS.md) | CLAUDE.md (ID 参照、`make check` が照合)。Hermes 用の SOUL.md は 2026-09-29 に `SOUL.md` (非公開・リポジトリ外、`.gitignore`) へ (効力なし) |
+| 制約規則 [C/HW/ABI/V/D] | [CONSTRAINTS.md](CONSTRAINTS.md) | CLAUDE.md (規則 ID を参照)。Hermes 用の SOUL.md は 2026-09-29 に `SOUL.md` (非公開・リポジトリ外、`.gitignore`) へ (効力なし) |
 | 引き継ぎ (次の PM への申し送り)・現在地と残件 | [tasks/agents/HANDOVER_2026-10-25.md](tasks/agents/HANDOVER_2026-10-25.md) (入口の 1 枚、50 行以内・上書き。進捗の本文は持たない) | 前回は `docs/archive/agents/HANDOVER_2026-10-08.md` |
 | 文書の書き方 (置くもの・置かないもの・正典の 1 か所) | [POLICY_DEV.md §9](POLICY_DEV.md) | CLAUDE.md (1 行) |
 | エージェント運用体制 (役割・起動・規約・統合の枝と一括の受入) | [tasks/agents/ROLES.md](tasks/agents/ROLES.md) (§0 が現行の 1 表、統合の枝と一括の受入は §4-2。経緯は持たない) | CLAUDE.md (体制 1 段落 + リンク)。経緯は `docs/archive/agents/ROLES_HISTORY_2026-10-06.md`、見直しの根拠は `docs/archive/agents/REVIEW_2026-10-06.md` |
@@ -36,8 +36,8 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | PCI 装置の扱い (手本・不在・待ち・初期化・番地・PC-98・試験) | [POLICY_PCIDEV.md](POLICY_PCIDEV.md) | PORT_FLOW §4、WORK_GUIDE、POLICY_DEBUG §4、05_drivers (案内のみ) |
 | 実行形式 (`os32x_format`) が変わる版の実機への入れ方 | [REALHW_FORMAT_UPDATE.md](REALHW_FORMAT_UPDATE.md) | スキル os32-realhw-update の世代の表 (案内のみ) |
 | 延ばした試験・SKIP・ホストだけの合格・未結線 (持越し) | [tasks/DEFERRED_TESTS.md](tasks/DEFERRED_TESTS.md) (未完了だけを持つ。終わった行は消す) | 各票・引き継ぎは参照のみ。同じ延期を票や memory に写さない |
-| 番地・帯域 | `sys/include/memmap.h` (定義)、[02_memory.md §2-1](02_memory.md) (説明)、`build/out/MEMMAP.md` (実ビルドの生成地図、`make docs-gen`) | CLAUDE.md は入口のみ |
-| KAPI の一覧・オフセット・版 | `sdk/kapi.json` → [KAPI_SPEC.md §4](KAPI_SPEC.md#4-kernelapi-構造体レイアウト) | README.md / このファイル / KAPI_SPEC.md の版番号 (CLAUDE.md は版数を持たない) |
+| 番地・帯域 | [sys/include/memmap.h](../sys/include/memmap.h) (定義)、[02_memory.md §2-1](02_memory.md) (説明)、`build/out/MEMMAP.md` (実ビルドの生成地図、`make docs-gen`) | CLAUDE.md は入口のみ |
+| KAPI の一覧・オフセット・版 | [sdk/kapi.json](../sdk/kapi.json) → [KAPI_SPEC.md §4](KAPI_SPEC.md#4-kernelapi-構造体レイアウト) | README.md / このファイル / KAPI_SPEC.md の版番号 (CLAUDE.md は版数を持たない) |
 | KAPI 追加手順 | [KAPI_SPEC.md §3-1](KAPI_SPEC.md) | スキル `.claude/skills/os32-kapi-add` と CLAUDE.md (どちらもポインタのみ) |
 | KAPI 版番号・エラー番号の予約 (未実装の先取り調停) | [KAPI_SPEC.md §3-2](KAPI_SPEC.md) | 各計画 (GUI TASK_K1、network LINK_PLAN) は参照 |
 | エラーコード | `os32_kapi_shared.h` の `OS32_ERR_*` | 各 FS は境界で翻訳 |
@@ -73,7 +73,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | v3 の柱 (P0〜P10) と順序・v3 後半の票 | [tasks/v3/V3_PLAN.md](tasks/v3/V3_PLAN.md) (本案、2026-09-30 昇格) | メモリマップの決定の本文は MEMMAP_V3 (D 番号) |
 | v3 T2d〜T2h の詳細な実装契約・分割・受入 | T2d〜T2h詳細 (アーカイブ: `docs/archive/v3/TASK_T2D_T2H.md`) (契約・分割・受入条件・未実施の手順だけ。実行記録は `docs/archive/v3/TASK_T2D_T2H_RECORDS.md`、変異対応・分類別集計は T2E_MUTANTS (アーカイブ: `docs/archive/v3/T2E_MUTANTS.md`)、延期は [DEFERRED_TESTS](tasks/DEFERRED_TESTS.md)。決定はMEMMAP_V3とTASK_T2_APPBAND、a〜cの実績は後者§5-1) | TASK_T2_APPBAND §5-1は段の要約とリンク |
 | T2g の変異対応・分類別集計 | T2G_MUTANTS (アーカイブ: `docs/archive/v3/T2G_MUTANTS.md`) | T2d〜h詳細 §4-3、実行証拠は g5 の報告 |
-| T2h の外部再開ゲート・配備期待集合の扱い | [T2H_EXTERNAL_GATE](tasks/v3/T2H_EXTERNAL_GATE.md) (H-7 の追随 8 項目、KAPI 74 / MemStat 200B 再構築、deploy-set と配備元照合) | 持越しは DEFERRED_TESTS H-7、契約は T2d〜h詳細 §5 |
+| T2h の外部再開ゲート・配備期待集合の扱い | [T2H_EXTERNAL_GATE](tasks/v3/T2H_EXTERNAL_GATE.md) (H-7 の追随 8 項目、再開時の SDK に合わせた再構築、deploy-set と配備元照合) | 持越しは DEFERRED_TESTS H-7、契約は T2d〜h詳細 §5 |
 | NHD ext2のerrors印の原因調査 | ext2調査票 (アーカイブ: `docs/archive/v3/TASK_EXT2_ERRORS_INVESTIGATION.md`) (受入完了 2026-10-01、再インストールで印を解消・原因の発生時点は未確定。T2h受入前ゲートの照合先) | T2d〜h詳細 §0・§5・§8は順序とリンク |
 | v3 T3以降の実装契約・分割・受入と後半接続 | T3 配置の契約は [02_memory §2-1](02_memory.md) (Unicode の組表ファイルは [KAPI_SPEC §4-13](KAPI_SPEC.md)、T3 の票は受入完了でアーカイブ `docs/archive/v3/TASK_T3_LAYOUT.md`)、[T4〜T6bモジュール/起動](tasks/v3/TASK_T4_T6_MODULES.md)、[T7/後半接続](tasks/v3/TASK_T7_AND_FOLLOWUPS.md) (T3 は受入完了、T4〜T6b・T7 は受入完了・実機確認待ち。D決定の本文はMEMMAP_V3) | V3_PLAN / MEMMAP_V3 はリンクのみ |
 | 実機 Ra266 の機体構成・基準構成 (2026-10-15 のスナップショット) と実機の方針 (82557・PCI・Trident・1.44MB・しないこと) | [decisions/realhw/RA266.md](decisions/realhw/RA266.md) (2026-10-22 に realhw/PLAN の本文を節の番号のまま移した) | 実機の票の一覧は [tasks/realhw/PLAN.md](tasks/realhw/PLAN.md) (索引) |
@@ -141,7 +141,7 @@ OS の肥大化したコードを削る段 (表を詰める・カーネル常駐
 
 | ファイル | 内容 |
 |---------|------|
-| [CONSTRAINTS.md](CONSTRAINTS.md) | **プロジェクト制約の正典** — C/ABI・ハードウェア・KernelAPI・検証・破壊的操作。CLAUDE.md は ここの規則行を ID で参照する (`make check` が照合) |
+| [CONSTRAINTS.md](CONSTRAINTS.md) | **プロジェクト制約の正典** — C/ABI・ハードウェア・KernelAPI・検証・破壊的操作。CLAUDE.md は ここの規則行を ID で参照する。登録検査の入口は [TESTS.md](TESTS.md) |
 | [POLICY_DEV.md](POLICY_DEV.md) | **開発ポリシー** — コーディング規約、ビルド/デプロイ、Gitコミット、テスト、リリース |
 | [POLICY_DEBUG.md](POLICY_DEBUG.md) | **デバッグポリシー** — バイナリ反映確認、検証の制限、領域別の早見、道具箱 |
 | [POLICY_ARCHIVE.md](POLICY_ARCHIVE.md) | **アーカイブのポリシー** — 要約してから移す (移す物と時、要約する物、要約の書き方、移す順、検査) |
@@ -366,9 +366,9 @@ OS の肥大化したコードを削る段 (表を詰める・カーネル常駐
 |-------------|------|
 | `docs/archive/test/TASK_FSTAT_REDIR.md` | `fstat` がリダイレクトを見ない **受入完了 (2026-09-17)** — fd 0/1/2 を無条件でキャラクタデバイスと答えるので `isatty` と食い違う |
 | `docs/archive/test/TASK_TEST_RESULT.md` | 合否を機械が読める形にする **受入完了 (2026-09-17)** — ランナー 2 段目。終了コード 0/1/2 と集計行 `<名前>: PASS n/m`、結果チャネルは HostDrv (決裁 R1)。追補 §11 |
-| `docs/archive/test/TASK_TEST_RUNNER.md` | ゲストで一括実行してホストで集計する **受入完了 (2026-09-17)** — ランナー 3 段目。`make check-guest` として `make check` とは別 (R2〜R4 未実施は本文に記載) |
+| `docs/archive/test/TASK_TEST_RUNNER.md` | ゲストで一括実行してホストで集計する **受入完了 (2026-09-17)** — ランナー 3 段目。当時の記録では `make check-guest` として `make check` とは別 (R2〜R4 未実施は本文に記載) |
 | `docs/archive/tools/TASK_KEY_INJECT.md` | キー注入で任意のバイトを送る **受入完了 (2026-09-18)** — `/api/key` の `text=ABC` が `abc` になっていた (検証の側の穴) |
-| `docs/archive/tools/TASK_CHECK_MUT_PARALLEL.md` | `make check` の変異試験を写しの木で並列に **受入完了 (2026-09-26)** — check-mut の段と `-j1` を廃止。検査の 3 段は [08_build.md §8-4](08_build.md) |
+| `docs/archive/tools/TASK_CHECK_MUT_PARALLEL.md` | 当時の記録。`make check` の変異試験を写しの木で並列に **受入完了 (2026-09-26)** — check-mut の段と `-j1` を廃止。検査の 3 段は [08_build.md §8-4](08_build.md) |
 
 ### 設定レジストリ (settings、v1.3 で完了)
 
