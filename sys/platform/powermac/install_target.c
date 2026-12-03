@@ -177,16 +177,9 @@ int hdprep_plan(const HdprepGeom *g, unsigned long mb, HdprepPlan *out)
     return 0;
 }
 
-void platform_hdprep_refuse(KernelAPI *api, int code)
-{
-    api->kprintf(0x41, "hdprep: refused (rc=%d)\n", code);
-}
-
 int platform_hdprep_check(KernelAPI *api, int drive, HdprepGeom *g)
 {
-    int rc = inspect(api, drive, g, 0);
-    if (rc) platform_hdprep_refuse(api, rc);
-    return rc;
+    return inspect(api, drive, g, 0);
 }
 
 void platform_hdprep_describe(KernelAPI *api, const HdprepPlan *p)
@@ -207,15 +200,6 @@ void platform_hdprep_describe(KernelAPI *api, const HdprepPlan *p)
                  m->boot_hfs.sectors, p->start, p->len);
 }
 
-void platform_hdprep_incomplete(KernelAPI *api, const char *what, int rc)
-{
-    if (handle) {
-        api->install_end(handle, OS32_INSTALL_END_ABORT);
-        handle = 0;
-    }
-    api->kprintf(0x41, "hdprep: INCOMPLETE: %s (%d)\n", what, rc);
-}
-
 static int reserve(KernelAPI *api, const HdprepPlan *p, int replace)
 {
     commit_failure_reported = 0;
@@ -234,7 +218,6 @@ int platform_hdprep_probe(KernelAPI *api, const HdprepPlan *p)
     case OS32_ERR_NOSPC: rc = HDPREP_E_TOO_SMALL; break;
     default:             rc = HDPREP_E_IO; break;
     }
-    platform_hdprep_refuse(api, rc);
     return rc;
 }
 
@@ -243,10 +226,19 @@ int pm_hdprep_finish(KernelAPI *api, int success)
     if (!handle) return 0;
     int rc = api->install_end(handle, success ? OS32_INSTALL_END_COMMIT : OS32_INSTALL_END_ABORT);
     if (rc && success) {
-        platform_hdprep_incomplete(api, "end reservation", rc);
-        commit_failure_reported = 1;
+        api->install_end(handle, OS32_INSTALL_END_ABORT);
     }
     handle = 0;
+    return rc;
+}
+
+int pm_install_finish(KernelAPI *api, int success)
+{
+    int rc = pm_hdprep_finish(api, success);
+    if (rc && success) {
+        api->kprintf(ATTR_RED, "install: INCOMPLETE: end reservation (%d)\n", rc);
+        commit_failure_reported = 1;
+    }
     return rc;
 }
 
@@ -270,7 +262,6 @@ int platform_hdprep_partition(KernelAPI *api, const HdprepPlan *p)
         rc = api->install_rescan(handle);
         if (rc) handle = 0;
     }
-    if (rc) platform_hdprep_incomplete(api, "APM readback", rc);
     return rc;
 }
 
@@ -280,7 +271,7 @@ static int target_refused(KernelAPI *api, int rc)
         return inst_hdd_refused(api, "the installation disk is busy", OS32_ERR_BUSY);
     if (rc == HDPREP_E_IO || rc == HDPREP_E_SECLEN) rc = OS32_ERR_IO;
     const char *reason = rc == OS32_ERR_IO ? "could not identify or read the installation disk" :
-                         rc == OS32_ERR_BUSY ? "the installation disk is mounted" : hdprep_reason(rc);
+                         rc == OS32_ERR_BUSY ? "the installation disk is mounted" : hdprep_installer_reason(rc);
     return inst_hdd_refused(api, reason, rc);
 }
 
@@ -358,7 +349,9 @@ int inst_hdd_release(KernelAPI *api, InstTarget *t)
 
 int platform_install_partition(KernelAPI *api, const InstTarget *t)
 {
-    return platform_hdprep_partition(api, &t->plan);
+    int rc = platform_hdprep_partition(api, &t->plan);
+    if (rc) inst_hdd_incomplete(api, "APM readback", rc);
+    return rc;
 }
 
 /* PLAN.BIN identifies both reserved ELF fields in the exact distributed HFS. */

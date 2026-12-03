@@ -16,20 +16,6 @@ static int disk_memeq(const u8 *a, const u8 *b, int n)
     return 1;
 }
 
-void platform_hdprep_refuse(KernelAPI *api, int code)
-{
-    api->kprintf(ATTR_RED, "hdprep: refused: %s (code %d). Nothing was written.\n",
-                   hdprep_reason(code), code);
-}
-
-void platform_hdprep_incomplete(KernelAPI *api, const char *what, int rc)
-{
-    api->kprintf(ATTR_RED, "hdprep: INCOMPLETE: %s (rc=%d)\n", what, rc);
-    api->kprintf(ATTR_RED, "%s",
-                   "  The area is not usable. Run hdprep again only after checking "
-                   "LBA 0/1 (dd hd0 lba=1).\n");
-}
-
 static void hp_dump(KernelAPI *api, const char *label, const u8 *b)
 {
     int i, nz = 0;
@@ -70,19 +56,10 @@ int platform_hdprep_check(KernelAPI *api, int drive, HdprepGeom *geometry)
 
     IdeInfo info;
     if ((unsigned)drive >= IDE_MAX_DRIVES) return HDPREP_E_UNSUPPORTED;
-    if (api->hdd_geom_info(drive, &hg) || api->ide_get_info(drive, &info)) {
-        rc = HDPREP_E_IO;
-        goto refused;
-    }
+    if (api->hdd_geom_info(drive, &hg) || api->ide_get_info(drive, &info)) return HDPREP_E_IO;
     platform_install_geometry(drive, &hg, geometry);
-    if (!hg.ata_present) {
-        rc = HDPREP_E_IO;
-        goto refused;
-    }
-    if (info.phys_sector_size != HDPREP_SECLEN) {
-        rc = HDPREP_E_SECLEN;
-        goto refused;
-    }
+    if (!hg.ata_present) return HDPREP_E_IO;
+    if (info.phys_sector_size != HDPREP_SECLEN) return HDPREP_E_SECLEN;
     if (info.total_sectors < geometry->ata_total) geometry->ata_total = info.total_sectors;
     if (drive >= IDE_DRIVES_PER_BANK) {
         geometry->cached_table = 1;
@@ -103,24 +80,15 @@ int platform_hdprep_check(KernelAPI *api, int drive, HdprepGeom *geometry)
                    hp_amode_name(hg.addr_mode));
 
     rc = hdprep_check_geom(geometry);
-    if (rc != HDPREP_OK) goto refused;
+    if (rc != HDPREP_OK) return rc;
 
     /* ---- 1. ディスクが空か (LBA 0 / 1 の生の中身も見せる) ---- */
     rc = api->ide_read_sector(drive, 0, hp_lba0);
     if (!rc) rc = api->ide_read_sector(drive, PC98PT_LBA, hp_lba1);
-    if (rc) {
-        rc = HDPREP_E_IO;
-        goto refused;
-    }
+    if (rc) return HDPREP_E_IO;
     hp_dump(api, "LBA 0", hp_lba0);
     hp_dump(api, "LBA 1", hp_lba1);
-    rc = hdprep_check_disk(hp_lba0, hp_lba1);
-    if (rc != HDPREP_OK) goto refused;
-
-    return 0;
-refused:
-    platform_hdprep_refuse(api, rc);
-    return rc;
+    return hdprep_check_disk(hp_lba0, hp_lba1);
 }
 
 void platform_hdprep_describe(KernelAPI *api, const HdprepPlan *plan)
@@ -143,11 +111,7 @@ int platform_hdprep_probe(KernelAPI *api, const HdprepPlan *plan)
     rc = api->ide_write_sector(plan->drive, plan->probe_lba, hp_sect);
     if (rc == 0) rc = api->ide_read_sector(plan->drive, plan->probe_lba, hp_back);
     if (rc != 0 || !disk_memeq(hp_sect, hp_back, HDPREP_SECT)) {
-        api->kprintf(ATTR_RED,
-                       "hdprep: probe write/readback at LBA %u failed (rc=%d). "
-                       "Only that sector was written; partition table untouched.\n",
-                       plan->probe_lba, rc);
-        return -1;
+        return HDPREP_E_PROBE;
     }
 
     return 0;
@@ -160,13 +124,11 @@ int platform_hdprep_partition(KernelAPI *api, const HdprepPlan *plan)
     /* ---- 7. 区画表 → 読み戻し比較 ---- */
     rc = inst_build_pt(hp_sect, plan);
     if (rc != PC98PT_OK) {
-        platform_hdprep_incomplete(api, "cannot build partition entry (partition table not written)", rc);
         return -1;
     }
     rc = api->ide_write_sector(plan->drive, PC98PT_LBA, hp_sect);
     if (rc == 0) rc = api->ide_read_sector(plan->drive, PC98PT_LBA, hp_back);
     if (rc != 0 || !disk_memeq(hp_sect, hp_back, HDPREP_SECT)) {
-        platform_hdprep_incomplete(api, "partition table write/readback failed", rc);
         return -1;
     }
 

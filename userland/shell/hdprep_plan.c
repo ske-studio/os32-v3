@@ -78,6 +78,25 @@ const char *hdprep_reason(int code)
     case HDPREP_E_IO:            return "I/O error (-1)";
     case HDPREP_OK:              return "ok";
     case HDPREP_NEED_UMOUNT:     return "hd0 is mounted (will umount first)";
+    case HDPREP_E_NO_ATA:        return "drive geometry unavailable";
+    case HDPREP_E_NO_BIOS:       return "drive geometry unavailable";
+    case HDPREP_E_SECLEN:        return "sector size must be 512 bytes";
+    case HDPREP_E_ADDR:          return "unsupported addressing mode";
+    case HDPREP_E_PT_USED:       return "disk layout is not usable";
+    case HDPREP_E_MBR_SIG:       return "disk layout is not usable";
+    case HDPREP_E_ROOT:          return "device busy or reservation unavailable (-17)";
+    case HDPREP_E_SIZE:          return "size must be 8..256 (MiB)";
+    case HDPREP_E_TOO_SMALL:     return "insufficient space";
+    case HDPREP_E_CYL:           return "invalid partition or length";
+    case HDPREP_E_STILL_MOUNTED: return "device busy or reservation unavailable (-17)";
+    case HDPREP_E_NO_TOTAL:      return "drive capacity unavailable";
+    default:                     return "bad argument";
+    }
+}
+
+const char *hdprep_installer_reason(int code)
+{
+    switch (code) {
     case HDPREP_E_NO_ATA:        return "hd0 does not answer IDENTIFY";
     case HDPREP_E_NO_BIOS:       return "no BIOS geometry (INT 1Bh AH=84h) for DA 80h";
     case HDPREP_E_SECLEN:        return "BIOS sector length (BX) is not 512";
@@ -85,11 +104,10 @@ const char *hdprep_reason(int code)
     case HDPREP_E_PT_USED:       return "LBA 1 has a partition entry (disk is not empty)";
     case HDPREP_E_MBR_SIG:       return "LBA 0 ends with 55AA (disk is not empty)";
     case HDPREP_E_ROOT:          return "hd0 is the root file system";
-    case HDPREP_E_SIZE:          return "size must be 8..256 (MiB)";
     case HDPREP_E_TOO_SMALL:     return "disk is too small for the area";
     case HDPREP_E_CYL:           return "end cylinder does not fit in 16 bits";
     case HDPREP_E_STILL_MOUNTED: return "hd0 is still mounted after umount";
     case HDPREP_E_NO_TOTAL:      return "IDENTIFY reports no total sector count";
-    default:                     return "bad argument";
+    default:                 return hdprep_reason(code);
     }
 }

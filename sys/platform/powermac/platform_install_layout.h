@@ -5,6 +5,8 @@
 
 #if OS32_FEATURE_IDE
 #define PLATFORM_HAS_INSTALL_TARGET 1
+#define PLATFORM_INSTALL_FINISH pm_install_finish
+int pm_install_finish(KernelAPI *api, int success);
 #define PLATFORM_HDPREP_FINISH pm_hdprep_finish
 int pm_hdprep_finish(KernelAPI *api, int success);
 #else
