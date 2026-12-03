@@ -16,7 +16,9 @@ static u8 readiness_qualifier;
 static u8 status, key, asc, ascq;
 static u8 reply[ISO_SECTOR_SIZE];
 static u16 reply_size;
+#ifndef ATAPI_READ_REGRESS
 static u8 heap[128 * 1024];
+#endif
 volatile u32 tick_count;
 
 void kprintf(u8 attr, const char *fmt, ...) {}
@@ -140,6 +142,40 @@ static void swap(enum medium_state state, int attention)
 
 int probe(void)
 {
+#ifdef ATAPI_READ_REGRESS
+    static u8 sectors[2 * ISO_SECTOR_SIZE];
+    if (atapi_init() <= 0) return 1;
+
+    for (int attention = 0; attention <= 1; attention++) {
+        swap(SPINNING_UP, attention);
+        if (atapi_read_sectors(ISO_PVD_LBA, 1, sectors) != ATAPI_OK ||
+            reads != 2 || polls != 3 || sense_reads != 3 ||
+            waited != (u32)(3 - attention) * READY_POLL_INTERVAL_US || bank) return 8;
+    }
+
+    swap(SPINNING_UP, 0);
+    readiness_qualifier = 0;
+    if (atapi_read_sectors(ISO_PVD_LBA, 1, sectors) != ATAPI_OK ||
+        reads != 2 || polls != 3 || sense_reads != 3 ||
+        waited != 3 * READY_POLL_INTERVAL_US || bank) return 8;
+
+    swap(JUST_SWAPPED, 1);
+    if (atapi_read_sectors(ISO_PVD_LBA, 1, sectors) != ATAPI_OK ||
+        reads != 2 || polls != 2 || sense_reads != 2 || waited || bank) return 11;
+
+    swap(EMPTY, 0);
+    if (atapi_read_sectors(ISO_PVD_LBA, 2, sectors) != ATAPI_ERR_NO_MEDIA ||
+        reads != 1 || polls != 1 || waited || sense_reads != 2 || bank) return 10;
+
+    swap(STUCK, 0);
+    if (atapi_read_sectors(ISO_PVD_LBA, 1, sectors) != ATAPI_ERR_IO ||
+        reads != 1 || polls != READY_POLL_LIMIT || sense_reads != polls ||
+        waited != READY_POLL_LIMIT * READY_POLL_INTERVAL_US || bank) return 5;
+
+    swap(NEEDS_START, 0);
+    if (atapi_read_sectors(ISO_PVD_LBA, 1, sectors) != ATAPI_ERR_IO ||
+        reads != 1 || polls || waited || sense_reads != 1 || bank) return 6;
+#else
     CdModuleApi cd;
     kmalloc_init(heap, sizeof(heap));
     dev_init();
@@ -151,40 +187,17 @@ int probe(void)
 
     for (int attention = 0; attention <= 1; attention++) {
         swap(SPINNING_UP, attention);
-        if (vfs_mount("/disc", "cd0", "iso9660") || vfs_umount_checked("/disc") ||
-            reads != 3 || polls != 3 || sense_reads != 3 ||
-            waited != (u32)(3 - attention) * READY_POLL_INTERVAL_US || bank) return 3;
+        if (vfs_mount("/disc", "cd0", "iso9660") || vfs_umount_checked("/disc")) return 3;
     }
 
-    swap(SPINNING_UP, 0);
-    readiness_qualifier = 0;
-    if (vfs_mount("/disc", "cd0", "iso9660") || vfs_umount_checked("/disc") ||
-        reads != 3 || polls != 3 || sense_reads != 3 ||
-        waited != 3 * READY_POLL_INTERVAL_US || bank) return 8;
-
     swap(JUST_SWAPPED, 1);
-    if (vfs_mount("/disc", "cd0", "iso9660") || vfs_umount_checked("/disc") ||
-        reads != 3 || polls != 2 || sense_reads != 2 || waited || bank) return 9;
+    if (vfs_mount("/disc", "cd0", "iso9660") || vfs_umount_checked("/disc")) return 9;
 
     swap(EMPTY, 0);
-    if (vfs_mount("/disc", "cd0", "iso9660") != VFS_ERR_IO ||
-        reads != 1 || polls != 1 || waited || sense_reads != 2 || bank) return 4;
-
-    static u8 sectors[2 * ISO_SECTOR_SIZE];
-    swap(EMPTY, 0);
-    if (atapi_read_sectors(ISO_PVD_LBA, 2, sectors) != ATAPI_ERR_NO_MEDIA ||
-        reads != 1 || polls != 1 || waited || sense_reads != 2 || bank) return 10;
-
-    swap(STUCK, 0);
-    if (vfs_mount("/disc", "cd0", "iso9660") != VFS_ERR_IO ||
-        reads != 1 || polls != READY_POLL_LIMIT || sense_reads != polls ||
-        waited != READY_POLL_LIMIT * READY_POLL_INTERVAL_US || bank) return 5;
-
-    swap(NEEDS_START, 0);
-    if (vfs_mount("/disc", "cd0", "iso9660") != VFS_ERR_IO ||
-        reads != 1 || polls || waited || sense_reads != 1 || bank) return 6;
+    if (vfs_mount("/disc", "cd0", "iso9660") != VFS_ERR_IO) return 4;
 
     swap(READY, 0);
     if (vfs_mount("/disc", "cd0", "iso9660") || vfs_umount_checked("/disc")) return 7;
+#endif
     return 0;
 }

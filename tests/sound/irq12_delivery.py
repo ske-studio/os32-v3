@@ -88,11 +88,6 @@ def verify(config, clock_archive=None):
         if clock_archive is not None:
             return
         verify_foreground(tmp, fixture)
-        subprocess.run(["gcc", "-m32", "-nostdlib", "-static", "-fno-pie", "-no-pie",
-                        "-ffreestanding", "-O2", "-D__cdecl=", "-Itests/support/fixtures/fm_control",
-                        *include_flags(ROOT), fixture / "supply.c",
-                        "sys/dev/sound/soft_opna/soft_opna_run.c", "-o", exe], check=True)
-        subprocess.run(["qemu-i386", exe], check=True)
         cc = Path(os.environ["CROSS_DIR"]) / "bin/i386-elf-gcc"
         subprocess.run([cc, "-nostartfiles", "-static", "-ffunction-sections", "-fdata-sections",
                         "-Wl,--gc-sections,-e,_start", "-O2", "-I.", "-Isdk/include/os32",

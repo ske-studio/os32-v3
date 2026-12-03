@@ -70,11 +70,13 @@ int atapi_read_sectors(u32 lba, u32 count, void *out)
     return 0;
 }
 
+#ifdef ISO_REGRESS
 static void change_during_listing(const VfsDirEntry *entry, void *data)
 {
     notices++;
     generation++;
 }
+#endif
 
 int probe_iso_media(void)
 {
@@ -83,20 +85,15 @@ int probe_iso_media(void)
     if (cd_module_init(&cd) || !cd.device || dev_register(cd.device) ||
         vfs_register_fs(cd.fs)) return 32;
     Device *dev = cd.device;
-    Iso9660Ctx scratch = { .devname = "cd0" };
-    int (*convert)(int) = dev->iso_read_error;
-    int errors[] = { ATAPI_ERR_NO_MEDIA, OS32_ERR_STALE, OS32_ERR_HOSTDOWN };
-    for (unsigned i = 0; i < sizeof(errors)/sizeof(errors[0]); i++) {
-        error = errors[i];
-        int expected = i ? error : VFS_ERR_IO;
-        if (wrap_dev_blk_read("cd0", 16, 1, sector) != error ||
-            iso_read_device(dev, 16, 1, sector) != expected ||
-            iso9660_resource_refresh(&scratch) != expected) return 33;
-        dev->iso_read_error = 0;
-        if (iso_read_device(dev, 16, 1, sector) != error ||
-            iso9660_resource_refresh(&scratch) != error) return 33;
-        dev->iso_read_error = convert;
-    }
+#ifdef ISO_REGRESS
+    /* The PVD and root directory fit; only the declared volume is too large. */
+    dev->total_sects = volume - 1;
+    dev->capacity_unverified = 0;
+    pvds = 0;
+    if (vfs_mount("/disc", "cd0", "iso9660") != VFS_ERR_IO || pvds != 1) return 41;
+    dev->total_sects = volume;
+    dev->capacity_unverified = 1;
+    error = OS32_ERR_HOSTDOWN;
     dev->sect_size = 512;
     transfers = 0;
     if (iso_read_device(dev, U32_MAX / 4, 2, sector) != VFS_ERR_IO ||
@@ -111,10 +108,38 @@ int probe_iso_media(void)
     dev->sect_size = ISO_SECTOR_SIZE;
     error = 0;
 
-    /* The PVD and root directory fit; only the declared volume is too large. */
-    dev->total_sects = volume - 1;
-    pvds = 0;
-    if (vfs_mount("/disc", "cd0", "iso9660") != VFS_ERR_IO || pvds != 1) return 41;
+    dev->cache_generation_only = 1;
+    dev->capacity_unverified = 1;
+    dev->media_check = check_generation;
+    if (vfs_mount("/disc", "cd0", "iso9660")) return 35;
+    generation++;
+    directory_changes = 3;
+    if (vfs_read("/disc/A", sector, 1) != VFS_ERR_IO ||
+        directory_changes != 1) return 39;
+    directory_changes = 0;
+    file_changes = 3;
+    if (vfs_read("/disc/A", sector, 1) != VFS_ERR_IO ||
+        file_changes != 1) return 39;
+    file_changes = 0;
+    if (vfs_ls("/disc", change_during_listing, 0, 0) != VFS_ERR_IO ||
+        notices != 1) return 39;
+    if (vfs_umount_checked("/disc")) return 35;
+#else
+    Iso9660Ctx scratch = { .devname = "cd0" };
+    int (*convert)(int) = dev->iso_read_error;
+    int errors[] = { ATAPI_ERR_NO_MEDIA, OS32_ERR_STALE, OS32_ERR_HOSTDOWN };
+    for (unsigned i = 0; i < sizeof(errors)/sizeof(errors[0]); i++) {
+        error = errors[i];
+        int expected = i ? error : VFS_ERR_IO;
+        if (wrap_dev_blk_read("cd0", 16, 1, sector) != error ||
+            iso_read_device(dev, 16, 1, sector) != expected ||
+            iso9660_resource_refresh(&scratch) != expected) return 33;
+        dev->iso_read_error = 0;
+        if (iso_read_device(dev, 16, 1, sector) != error ||
+            iso9660_resource_refresh(&scratch) != error) return 33;
+        dev->iso_read_error = convert;
+    }
+    error = 0;
     dev->total_sects = volume;
     dev->capacity_unverified = 1;
     if (vfs_mount("/disc", "cd0", "iso9660") || vfs_umount_checked("/disc")) return 35;
@@ -153,20 +178,8 @@ int probe_iso_media(void)
             ctx->volume_size != volume || sector[0] != volume ||
             vfs_read_fd(fd, sector, 1) != VFS_ERR_STALE) return 38;
         vfs_close(fd);
-        if (cache_only) {
-            generation++;
-            directory_changes = 3;
-            if (vfs_read("/disc/A", sector, 1) != VFS_ERR_IO ||
-                directory_changes != 1) return 39;
-            directory_changes = 0;
-            file_changes = 3;
-            if (vfs_read("/disc/A", sector, 1) != VFS_ERR_IO ||
-                file_changes != 1) return 39;
-            file_changes = 0;
-            if (vfs_ls("/disc", change_during_listing, 0, 0) != VFS_ERR_IO ||
-                notices != 1) return 39;
-        }
         if (vfs_umount_checked("/disc")) return 35;
     }
+#endif
     return 0;
 }

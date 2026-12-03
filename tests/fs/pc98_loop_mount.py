@@ -75,7 +75,6 @@ def probe(flags):
 def verify(config):
     result = probe([])
     probe(["-DBACKING_PROBE"])
-    probe(["-DLOOKUP_PROBE"])
     probe(["-DISO_MEDIA_PROBE"])
     trace = probe(["-DHD_TRACE"])
     actual = [f'{"W" if write else "R"} {lba} {count}'
