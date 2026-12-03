@@ -44,6 +44,8 @@ void *kmemset(void *dst, int c, u32 n)
 __attribute__((section(".guest_code"), aligned(16)))
 static const u8 code[32] = {0xef, 0xed, 0x66, 0xef, 0x66, 0xed};
 
+enum { INTERVAL_PORT = 0xbfdb };
+
 static void check_io(u16 port)
 {
     u32 frame[V86F_SS + 1] = {0};
@@ -51,19 +53,28 @@ static void check_io(u16 port)
     frame[V86F_EDX] = port;
     frame[V86F_EAX] = 0x1234ab80;
     reads = writes = 0;
-    check(!v86_gp_handler(frame) && frame[V86F_EIP] == 1 && writes == 1 &&
-          last_port == port && last_value == 0x80 && out_width == 2, "word mouse output");
+    check(!v86_gp_handler(frame) && frame[V86F_EIP] == 1 && out_width == 2, "word mouse decode");
+    if (port != INTERVAL_PORT)
+        check(writes == 1 && last_port == port && last_value == 0x80, "word mouse output");
+    writes = 0;
     check(!v86_gp_handler(frame) && frame[V86F_EIP] == 2 && reads == 1 &&
           last_port == port && frame[V86F_EAX] == 0x1234ff5a, "word mouse input");
-    check(!v86_gp_handler(frame) && frame[V86F_EIP] == 4 && writes == 2 &&
+    check(!v86_gp_handler(frame) && frame[V86F_EIP] == 4 && writes == 1 &&
           last_port == port && last_value == 0x5a && out_width == 4, "dword mouse output");
     check(!v86_gp_handler(frame) && frame[V86F_EIP] == 6 && reads == 2 &&
           last_port == port && frame[V86F_EAX] == 0xffffff5a, "dword mouse input");
 }
 
+void probe_interval(void)
+{
+    v86_io_out(INTERVAL_PORT, 2, 0xab80);
+    check(writes == 1 && last_port == INTERVAL_PORT && last_value == 0x80, "interval port word output");
+    passed();
+}
+
 void _start(void)
 {
-    const u16 ports[] = {0x7fd9, 0x7fdb, 0x7fdd, 0x7fdf, 0xbfdb};
+    const u16 ports[] = {0x7fd9, 0x7fdb, 0x7fdd, 0x7fdf, INTERVAL_PORT};
     tss_iomap_select(1);
     v86_io_apply_policy();
     for (unsigned i = 0; i < sizeof ports / sizeof ports[0]; ++i) {

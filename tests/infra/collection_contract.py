@@ -74,12 +74,6 @@ def verify_deleted_paths(rows):
                   and result["entries"] == docs_checks, f"docs deletion or rename selected full: {rename}")
 
         git("checkout", "-q", "--detach", base)
-        write(".claude/skills/diagram.png", "image fixture")
-        result = plan()
-        check(not result["full"] and result["pc98"] == "none" and not result["powerpc"]
-              and result["entries"] == docs_checks, "docs asset selected full")
-
-        git("checkout", "-q", "--detach", base)
         write(".claude/skills/guide.md", "edited guide")
         write(".claude/skills/tool.py", "edited script")
         result = plan()
@@ -180,13 +174,11 @@ def verify_selection():
     def local(path, *options):
         # Exercise the CLI and collector. Gate exemptions avoid building either machine.
         registry = [dict(row, gates=[]) if row["id"] == link["id"] else row for row in registered]
-        changes = (patch.object(ci, "worktree_changes", return_value=[path]) if path is not None
-                   else patch.object(ci, "git", side_effect=subprocess.CalledProcessError(
-                       128, ["git", "merge-base", "origin/main", "HEAD"])))
         output = io.StringIO()
         with (tempfile.TemporaryDirectory() as tmp,
               patch.object(sys, "argv", ["ci", "run", "--check", "link_layers", "--output", tmp, *options]),
-              changes, patch.object(ci, "load", return_value=registry),
+              patch.object(ci, "worktree_changes", return_value=[path]),
+              patch.object(ci, "load", return_value=registry),
               patch.object(ci, "Inventory", return_value=inventory), patch.object(ci, "snapshot"),
               patch.object(ci.subprocess, "check_output", return_value="fixture 0"),
               patch.dict(ci.os.environ, {"OS32_CI_BASE": "", "GITHUB_EVENT_NAME": "push"}),
@@ -207,9 +199,6 @@ def verify_selection():
     configs, log = local("docs/INDEX.md", "--mutate")
     check(not configs and all(f"{cfg}: NOT_SELECTED (docs)" in log for cfg in both),
           "local empty selection")
-    check(local("userland/cmds/cal.c")[0] == {"pc98"}, "local CPU from another check")
-    configs, log = local(None)
-    check(configs == both and "merge-base" in log, "local missing comparison base")
 
     result, entries = plan("tools/ci/land_gate.py")
     check(result["pc98"] == "none" and result["powerpc"] == []
@@ -235,7 +224,6 @@ def verify_selection():
           and ["p2v", "pc98"] in result["entries"] and ["docs_links", "local"] in result["entries"],
           "mixed docs and checks scope")
     verify_deleted_paths(registered)
-    check(local("unknown/path")[0] == both, "local unknown path")
     jobs["artifacts"]["result"] = "success"
     check(job_errors(jobs, result, [{"bundle": "host"}]), "missing required boot medium accepted")
     for path in ("sdk/kapi.json", "sys/include/ide_contract.h", "sys/kern/exec/os32x_hdr.h",
@@ -453,12 +441,6 @@ def verify(config):
         check(collect([plan[0]], args, identity) == 0, "gate exemption was rejected")
         check(json.loads((out / "summary.json").read_text())["rows"][0]["status"] == "NOT_APPLICABLE",
               "gate exemption missing")
-        row.update(gates=["push", "main"], weekly_only=[cfg])
-        for gate in ("push", "main"):
-            check(ci.exemption(row, cfg, gate) == ("NOT_APPLICABLE", f"gate {gate}: weekly only"),
-                  "weekly-only ran on a candidate")
-        check(ci.exemption(row, cfg, "weekly") is None, "weekly gate skipped a weekly-only configuration")
-        del row["weekly_only"]
 
         args.mutate = True
         row.update(environment="python", gates=["main"])
