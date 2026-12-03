@@ -11,6 +11,9 @@
 #include "platform_gfx_init.h"
 #endif
 #include "platform_hwb_session.h"
+#ifdef SND_GAP_DIAG
+#include "snd_gap_contract.h"
+#endif
 #ifdef PM_KDEBUG
 struct kdebug kdebug;
 #endif
@@ -24,6 +27,10 @@ STATIC_ASSERT(sizeof(KdebugPeek) == 40 + KDEBUG_PEEK_CHUNK, kdebug_peek_layout);
 
 i32 kdebug_call(u32 op, void *buf, u32 size)
 {
+#ifdef SND_GAP_DIAG
+    if (op == SND_GAP_ARM || op == SND_GAP_INFO || op == SND_GAP_READ)
+        return snd_gap_call(op, buf, size);
+#endif
 #ifdef INPUT_MEASURE_DIAG
     if (op == INPUT_MEASURE_USB || op == INPUT_MEASURE_FG1) return OS32_ERR_INVAL;
 #endif

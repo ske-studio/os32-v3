@@ -145,6 +145,12 @@ owner は既存の資源 owner と同じアプリ ID (`res_owner_get()`、CPL=0 
 NP21/W はフォークの `/api/sound` (CS4231 の PEN / IEN / MODE2 / I8 / Base / PI の累積 / 0F40h、`?pcm=1` で直近 1 秒の生 frame) を
 `SNDboard=0x64` の trial ini で使う。起動行は `[pcm] CS4231 v=100 irq 10 dma 1 fmt 0x5B` (NP21/W は I25 = 0x80)。
 
+### ソフト OPNA の欠音の観測
+
+診断像では退役前のリングと、各 period の最後の補充時刻・DMA 位置・PI 経由かどうかを採る。同じ period の補充で一度でも PI が次 period の余白の例外を使った場合は、退役までその印を保持する。採取領域は arm 時に確保し、容量を越えた採取は `lost` に数える。自然終了は DRAIN の結果とストリームのカウンタを残し、前景で HostDrv に書く。
+
+PI の観測位置が DMA の実際の消費位置に遅れると、後から補充したリングが期待 PCM と一致しても NP21/W の出力には無音が残り得る。窓 1 の同じ 2 回でゲストのリング一致と NP21/W の外部 PCM の無音区間を照合する。手順は [pc98emu 受入台本](../../../../../tools/sound/snd-gap/pc98emu-acceptance.md) を参照。
+
 ## 実機で確かめた事 (Ra266)
 
 検出と初期化が通り、`pcm_test` 3 回と `pcm_play` (44.1kHz・16bit・ステレオの WAV) 3 回で under / rep / resync 0・close 0・leftover 0。
