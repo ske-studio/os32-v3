@@ -4,18 +4,8 @@
 
 ### rtc
 
-```c
-/* sys/dev/char/rtc.c側adapter: readは1回。80/2000/1900は既存定数を使用。 */
-static void pc98_read_date(ClockDate *d) {
-    RTC_Time t; rtc_read(&t);
-    d->year = t.year + (t.year < RTC_YEAR_PIVOT ? RTC_YEAR_BASE_NEW : RTC_YEAR_BASE_OLD);
-    d->month=t.month; d->day=t.day; d->wday=t.wday;
-    d->hour=t.hour; d->min=t.min; d->sec=t.sec;
-}
-```
-
-- RTCのBCD・ビット送受信・2桁年補正はdriver内。read_legacy=rtc_readで7Bの旧ABIを厳密維持。
-
-- `const ClockOps pc98_clock = { pc98_read_date, rtc_read };` はsys/dev/char/rtc.cに置き、platformはexternの表を登録する（static adapterをファイル外から参照しない）。
+- `sys/dev/char/rtc.c` の 154 行 の公開関数 `rtc_read_date` は `rtc_read` を 1 回呼び、2 桁年を補正して `ClockDate` に変換する。BCD・ビット送受信もドライバ内に置く。旧 ABI の 7 バイトの読み出しには `rtc_read` を使う。
+- PC-98 の `sys/platform/pc98/d2_bind.c` の 14 行 は `rtc_read_date`・`rtc_read` と、保存済み CPU 校正結果を返す `pc98_cpu_measured` を `ClockOps` にまとめて登録する (`sys/platform/pc98/d2_bind.c` の 84 行)。
+- 共通の `ver_collect` は `clock_cpu_measured` を使う (`sys/kern/ver_collect.c` の 16 行)。時計提供者が計測コールバックを持たない場合は 0 を返す (`sys/hal/time/clock_service.c` の 20 行)。PC-98 は校正値に応じて measured / default を表示し、PowerMac はコールバックを提供しない。
 
 - [serial_plan](serial_plan.md)
