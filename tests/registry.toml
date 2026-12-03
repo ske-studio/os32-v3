@@ -661,22 +661,24 @@ mutations = [
 
 [[check]]
 id = "pcm_boot_order"
-x86_seconds = { pc98 = 2 }
+x86_seconds = { pc98 = 4 }
 spec = { path = "docs/design/kernel/irq/irq.md", section = "初段の段と受入" }
 subsystem = "sound"
 level = "L2"
-sources = ["sys/platform/pc98/kernel.c", "sys/platform/pc98/kernel_boot_memory.inc", "sys/dev/sound/cs4231", "tests/support/fixtures/pcm_route/boot.c", "tests/support/fixtures/fm_probe/io.h", "tools/prototypes/pcm_imports.def", "tools/gen_sqlite_imports.py", "tools/gen_kdebug_imports.py", "tools/module_schema.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/platform/pc98/kernel.c", "sys/platform/pc98/kernel_boot_memory.inc", "sys/dev/sound/cs4231", "sys/kern/module/module_image.c", "tests/support/fixtures/pcm_route/boot.c", "tests/support/fixtures/pcm_route/wss_timeout.c", "tests/support/fixtures/pcm_route/io.h", "sys/hal/sound", "sys/kern/irq", "sys/kern/kstring_c.c", "sys/dev/dma", "lib/dma_contract.c", "tests/support/fixtures/fm_probe/io.h", "tools/prototypes/pcm_imports.def", "tools/gen_sqlite_imports.py", "tools/gen_kdebug_imports.py", "tools/module_schema.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "通常起動で FM の判定後に DMA が使える場合にだけ PCM をロード。WSS 単独窓で IRQ 側 ack、IMR 復元と失敗時隔離を確認"
-limits = "通常起動の音源呼出部と常駐判定を実行。FM 判定・I/O・部品登録は模型"
+expect = "通常起動で FM の判定後に DMA が使える場合にだけ PCM をロード。旧 PCM 部品を entry 前に拒否。WSS 単独窓で IRQ 側 ack、IMR 復元と失敗時隔離を確認。再同期 STOP の DRS が期限切れになった診断終了時に DMA #1 隔離・リング保持・IRQ12 と部品の IRQ 参照の解除を同時に確認"
+limits = "通常起動の音源呼出部と常駐判定を実行。STOP 失敗の診断は実 HAL・codec・IRQ 表・DMA 所有表を使用。FM 判定・I/O・部品参照カウンタ・DMA プールは模型"
 gates = ["push", "main"]
 weekly_only = ["pc98"]
 mutations = [
+ { id = "start_rejected_pcm", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_module.c", old = "if (!rc) rc = module_start(pcm_handle);", new = "rc = module_start(pcm_handle);", fail = "previous PCM facade reached entry" },
  { id = "count_prestart_pi", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_module.c", old = "if (playing && rc == IRQ_HANDLED", new = "if (rc == IRQ_HANDLED", fail = "WSS diagnostic window" },
  { id = "wss_stuck_int", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_module.c", old = "rc == IRQ_HANDLED && !(inp(PCM_PORT_R2) & 1)", new = "rc == IRQ_HANDLED", fail = "WSS diagnostic window" },
  { id = "wss_restore_failed_stop", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_module.c", old = "(u8)inp(PCM_PORT_ROUTE) != bios_route) {\n        irq_quarantine_line(PCM_IRQ);", new = "(u8)inp(PCM_PORT_ROUTE) != bios_route) {\n        platform_irq_unmask(PCM_IRQ);", fail = "WSS diagnostic window" },
+ { id = "skip_wss_deferred_release", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_module.c", old = "if (pcm_quarantined && irq_target) (void)candidate.quiet();", new = "(void)0;", fail = "WSS resync timeout left resources in the wrong state" },
  { id = "dma_gate", config = "pc98", when = "after_build", replace = "sys/platform/pc98/kernel.c", old = "if (memory_boot_dma_available()) {", new = "if (1) {", fail = "PCM boot DMA gate" },
  { id = "reject_fm", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_module.c", old = "if (pcm_quarantined)", new = "if (platform_irq_reserved(PCM_IRQ)) return \"FM\"; if (pcm_quarantined)", fail = "PCM boot admission" }]
 
@@ -690,17 +692,19 @@ sources = ["sys/dev/sound/cs4231", "sys/hal/sound", "sys/dev/dma", "lib/dma_cont
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "選択した IRQ12 または IRQ10 と DMA #1 取得後だけ経路を更新し、PCM 設計（pcm_cs4231.md「状態機械」「advance」「start / close / reclaim」）に従い、初回 start の PI 読み・条件付き解除、close の DRS 待ち中の IRQ/tick 回収、再同期の 3 tick 期限、DRS 解除後の mask・停止証拠・再始動または経路復元を確認する"
+expect = "選択した IRQ12 または IRQ10 と DMA #1 取得後だけ経路を更新し、PCM 設計（pcm_cs4231.md「状態機械」「advance」「start / close / reclaim」）に従い、初回 start の PI 読み・条件付き解除、close の DRS 待ち中の IRQ/tick 回収、再同期の 3 tick 期限、DRS 解除後の mask・停止証拠（条件付き PI 解除と読み戻し）・再始動または経路復元を確認する"
 limits = "PCM 実入口と 8237 所有表のホスト模型。実機の配線とタイミングは対象外"
 gates = ["push", "main"]
 weekly_only = ["pc98"]
 mutations = [
  { id = "ignore_drain_stop", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_stream.c", old = "(stop && *stop) || s->state", new = "s->state", fail = "DRAIN ignored STOP" },
  { id = "accept_reclaimed_drain", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_stream.c", old = "/* Only this foreground loop can complete a normal drain. */\n            rc = OS32_ERR_IO;", new = "rc = 0;", fail = "drain reclaimed" },
+ { id = "v1_early_start", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_v1.c", old = "s->written - s->played >= 4096", new = "s->written - s->played >= 4095", fail = "v1 started before 4096 frames" },
  { id = "close_wait_ack", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_cs4231.c", old = "release_waiting_drs = 1;", new = "release_waiting_drs = 0;", fail = "close tick missed PI" },
  { id = "extend_resync_wait", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_cs4231.c", old = "s_deadline = tick_count + PCM_STOP_TICKS;", new = "s_deadline = tick_count + PCM_STOP_TICKS + 1;", fail = "resync timeout quarantine" },
+ { id = "skip_resync_pi_proof", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_cs4231.c", old = "!(iface & PCM_IFACE_PEN) && pcm_clear_release_pi())", new = "!(iface & PCM_IFACE_PEN))", fail = "resync PI stop proof" },
  { id = "fm_route", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_cs4231.c", old = "? PCM_ROUTE_INT41_DMA1 :", new = "? 0x22 :", fail = "codec before route readback" },
- { id = "skip_pi_readback", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_cs4231.c", old = "return pcm_read_pi() == 0;", new = "return 1;", fail = "legacy close with PI" },
+ { id = "skip_pi_readback", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_cs4231.c", old = "return pcm_read_pi() == 0;", new = "return 1;", fail = "resync PI stop proof" },
  { id = "unowned_mask", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_cs4231.c", old = "if (pcm_module_dma_acquire(&dma_owned)) {", new = "dma_chan_mask(PCM_DMA_CHAN, &dma_owned); if (pcm_module_dma_acquire(&dma_owned)) {", fail = "other owner mask" },
  { id = "mask_without_owner", config = "pc98", when = "after_build", replace = "sys/dev/dma/dma8237.c", old = "if (!owner || channel_owner[ch] != owner) {\n        irq_restore(flags);\n        return;\n    }\n    outp(DMA8237_MASK1, dma_mask_byte(ch, 1));", new = "outp(DMA8237_MASK1, dma_mask_byte(ch, 1));", fail = "other owner mask" },
  { id = "reuse_quarantined", config = "pc98", when = "after_build", replace = "sys/dev/dma/dma8237.c", old = "change_owner(ch, owner, &quarantined)", new = "change_owner(ch, owner, 0)", fail = "DMA quarantine ownership" },

@@ -119,11 +119,6 @@
 #define PCM_RING_FRAMES    4096U
 #define PCM_HALF_FRAMES    2048U
 #define PCM_RING_BYTES     (PCM_RING_FRAMES * PCM_FRAME_BYTES)   /* 16KB */
-/*  ステージングは **DMA しない**ので KHEAP (kmalloc) から取る。DMA プールは
- *  64KB しかなく 82557 の 16KB と分け合うため、リングだけをプールに置く。 */
-#define PCM_STG_FRAMES     4096U
-#define PCM_STG_BYTES      (PCM_STG_FRAMES * PCM_FRAME_BYTES)    /* 16KB */
-#define PCM_HALF_BYTES     (PCM_HALF_FRAMES * PCM_FRAME_BYTES)
 #define PCM_POOL_ALIGN     4096U
 
 /*  補充の余裕。装置の現在位置から半分の末尾まで**これ以上**あるときだけ
@@ -133,10 +128,6 @@
 /*  待ちの期限 (tick = 10ms)。全部 IF=1 の poll。 */
 #define PCM_WAIT_TICKS     5U   /* INIT / 再同期 / ACI (foreground) */
 #define PCM_STOP_TICKS     3U   /* DRS の落ちるのを tick で待つ */
-/*  close の 2 段目 (期限切れ → STOP_REQ) の待ちに足す余裕。入口の 3 tick に
- *  「入口を書いた tick の端数」と「証拠を読む 1 tick」を足す。 */
-#define PCM_STOP_WAIT_SLACK 2U
-
 /*  時間の単位。tick は PIT 100Hz (1-0 の後はどちらのクロックでも 10ms)。
  *  PCM_US_PER_TICK は sys_time_now が取れないときの µs 時計の代用。 */
 #define PCM_MS_PER_TICK    10U
@@ -147,48 +138,7 @@
 /*  診断 (kernel.map から読む。E3 の切り分け) — 番号の意味                   */
 /* ------------------------------------------------------------------------ */
 /* pcm_diag_fault_site: どこで FAULTED になったか (最初の 1 回だけ残す)。 */
-#define PCM_DIAG_FAULT_TAIL      1   /* 停止の後続列が失敗 */
-#define PCM_DIAG_FAULT_TAIL_DL   2   /* STOP_REQ の DRS 待ちが期限切れ */
-#define PCM_DIAG_FAULT_EVID_DL   3   /* STOP_REQ の証拠が期限内に読めない */
-#define PCM_DIAG_FAULT_CLOSE2    5   /* close の 2 段目 (停止待ち) が期限切れ */
 #define PCM_DIAG_FAULT_RECLAIM   6   /* reclaim / close が証拠なしで解放 */
-/* pcm_diag_evidence のビット (最後の証拠読み)。 */
-#define PCM_DIAG_EV_INIT         0x01
-#define PCM_DIAG_EV_PEN          0x02
-#define PCM_DIAG_EV_PI           0x04
-/* pcm_diag_df_site のビット (drain_failed をどこで立てたか)。 */
-#define PCM_DIAG_DF_RS_STOP_DL   0x01   /* RS_STOP の期限切れ */
-#define PCM_DIAG_DF_RESTART      0x02   /* RS_RESTART の失敗 */
-#define PCM_DIAG_DF_CLOSE_DL     0x04   /* close の期限切れ */
-#define PCM_DIAG_DF_OBS          0x08   /* 観測 (番犬・喪失) が先に立てていた */
-
-/* ------------------------------------------------------------------------ */
-/*  ホスト試験の割り込み点 (tools/tests/pcm_cs4231_host.c)                   */
-/*                                                                          */
-/*  カーネルでは PCM_PREEMPT は空。ホスト試験はこれを定義して「ここで IF=1   */
-/*  なら tick が割り込める」を差し込む。**IF=0 の区間の中に置いた点は、試験  */
-/*  側が割り込ませない** — それ自体が「この判定と公開は 1 つの禁止区間」の   */
-/*  証明になる (Codex 実装レビューの blocker 2/3、2026-09-23)。             */
-/* ------------------------------------------------------------------------ */
-#define PCM_PP_CLOSE_ENTRY    1   /* close: 状態を読んだ後、DRAINING / close_pending を書く前 */
-#define PCM_PP_CLOSE_TIMEOUT  2   /* close: 期限切れで STOP_REQ を公開した後、停止の入口の前 */
-#define PCM_PP_WAIT           3   /* close: 停止待ちのループの 1 周 */
-
-/* ======================================================================== */
-/*  4. 状態機械 (票 §2-1 の表)                                               */
-/* ======================================================================== */
-/*  drain の 3 段階 (+ 出た)。 */
-#define PCM_DRAIN_WAIT     0   /* last_data_half に入るのを待つ */
-#define PCM_DRAIN_IN       1   /* 読んでいる */
-#define PCM_DRAIN_SIL      2   /* 無音の半分を読んでいる */
-#define PCM_DRAIN_OUT      3   /* 出た */
-
-/*  連続性の判定 (位置だけ。PI は使わない — 票 往復 8)。 */
-#define PCM_CONT_SAME      0   /* 境界なし */
-#define PCM_CONT_SWITCH    1   /* 切り替え 1 回 */
-#define PCM_CONT_LOST      2   /* 同じ半分で戻った = 1 周 (2 境界) */
-
-/* ======================================================================== */
 /*  5. ポート書きの列 (純粋部が組み、sys/dev/sound/cs4231/pcm_cs4231.c が実行する)        */
 /*                                                                          */
 /*  順序そのものを試験で固定するために、列を**データ**にする。               */
@@ -207,10 +157,6 @@
 #define PCM_OP_DMA_MASK    7
 #define PCM_OP_DMA_UNMASK  8
 #define PCM_OP_DMA_SETUP   9   /* dma_chan_setup(1, ring, 16KB, FROM_MEM, CYCLIC) */
-#define PCM_OP_RING_CLEAR  10  /* リングを 0 で埋め、filled[] = 0 */
-#define PCM_OP_RING_FILL   11  /* ステージングから半分 0 (と 1) へ配る */
-#define PCM_OP_TIMEBASE    12  /* half/pos/gen と基準時刻・証拠の初期化 */
-#define PCM_OP_DEADLINE    13  /* 期限 = 今 + b tick (**入口でだけ**) */
 #define PCM_OP_ACK_TC      14  /* dma_chan_ack_tc (診断) */
 /*  PI の ack は専用の op を作らない — `PCM_OP_REG` で I24 に 0 を書くのが
  *  まさにそれ (DS139PP2 p.39)。op を 1 つ減らすと実行側の分岐も 1 つ減る。 */
@@ -228,111 +174,10 @@ struct pcm_op {
     u8 b;
 };
 
-/* ======================================================================== */
-/*  6. 純粋部が触る状態 (sys/dev/sound/cs4231/pcm_cs4231_math.c)                          */
-/* ======================================================================== */
-
-/*  ステージング (DMA しない 16KB)。foreground が書き、advance が読む。 */
-struct pcm_stg {
-    u32 w;        /* 公開済みの書き込み位置 (frame) */
-    u32 r;        /* 読み出し位置 (frame) */
-    u32 staged;   /* 公開済みで未転送の frame 数 */
-};
-
-/*  リング 1 周ぶんの観測と判定に要るものだけ。I/O は 1 つも持たない。 */
-struct pcm_core {
-    u8  state;            /* PCM_ST_* */
-    u8  half;             /* h0 = 前回観測した半分 */
-    u8  drain;            /* PCM_DRAIN_* */
-    u8  last_data_half;   /* 最後に正の frame を置いた半分 */
-    u8  drain_failed;     /* drain が番犬 / 喪失 / 期限で終わった */
-    u8  close_pending;    /* RS_RESTART の後に DRAINING へ */
-    u8  finalized;        /* 解放を 1 度だけに固定する */
-    u8  pad;
-    u32 pos;              /* p0 = 前回観測した frame 番号 (0..4095) */
-    u32 gen;
-    u32 filled[2];        /* 各半分に置いた実データの frame 数 */
-    u32 rate;
-    u32 last_progress;    /* 位置が進んだ最後の時刻 (µs) */
-    u32 now;              /* 最後に取れた時刻 (µs) */
-    u32 underruns;
-    u32 repeats;
-    u32 resyncs;
-    struct pcm_stg stg;
-};
-
-/*  advance が driver に頼む仕事 (メモリのコピーは driver 側)。 */
-struct pcm_act {
-    u8  refill;      /* 1 = 半分 to_half を書き直す */
-    u8  to_half;
-    u8  entered;     /* 1 = 停止の入口の列を流す (RS_STOP / STOP_REQ に入った) */
-    u8  pad;
-    u32 src_off;     /* ステージングの frame オフセット */
-    u32 frames;      /* 写す frame 数 (残りは 0 で埋める) */
-};
-
-/* ------------------------------------------------------------------------ */
-/*  純粋関数 (sys/dev/sound/cs4231/pcm_cs4231_math.c) — I/O を 1 つも出さない            */
-/* ------------------------------------------------------------------------ */
-
-/* レート → I8 の値。0 = 入れた / OS32_ERR_INVAL (出力は触らない)。 */
 int pcm_fmt_for_rate(u32 rate, u8 *fmt);
-
-/* 半周期 (2048 frame) のミリ秒と、番犬の期間 (2 半周期) のマイクロ秒。 */
-u32 pcm_half_ms(u32 rate);
-u32 pcm_watchdog_us(u32 rate);
-
-/* close の期限 (tick)。(ceil(staged/2048) + 3) × H + 3 tick を切り上げ。 */
-u32 pcm_close_ticks(u32 staged_frames, u32 rate);
-
-/* percent (0〜100) → I6/I7 の値。0 = 入れた / OS32_ERR_INVAL。 */
-int pcm_vol_reg(u32 percent, u8 *reg);
-
-/* 残バイト数 → リング全体の frame 番号 (0..4095)。 */
 u32 pcm_pos_frames(u32 bytes_left);
-
-/* 連続性の判定 (位置だけ)。PCM_CONT_*。 */
-int pcm_cont(u32 h0, u32 p0, u32 h1, u32 p1);
-
-/* 現在位置 p1 からその半分の末尾まで REFILL_MARGIN 以上あるか。1 = ある。 */
-int pcm_refill_ok(u32 p1);
-
-/* drain の段階を**1 段だけ**進める (切り替えを観測したときだけ呼ぶ)。 */
-int pcm_drain_next(int stage, u32 h1, u32 last_data_half);
-
-/* pcm_start の配り方。n0 / n1 と last_data_half と drain の初期段階。 */
-void pcm_start_plan(u32 staged, u32 *n0, u32 *n1, u32 *last_half,
-                    int *drain_stage);
-
-/* ステージング。frame 単位。 */
-u32  pcm_stg_free(const struct pcm_stg *s);
-u32  pcm_stg_reserve(const struct pcm_stg *s, u32 frames, u32 *off);
-void pcm_stg_publish(struct pcm_stg *s, u32 frames);
-u32  pcm_stg_consume(struct pcm_stg *s, u32 frames, u32 *off);
-/* 物理末尾 (PCM_STG_FRAMES) を跨ぐときの 2 分割。n1 + n2 == n。 */
-void pcm_split(u32 off, u32 n, u32 *n1, u32 *n2);
-
-/* 1 回の観測。have_pos = 0 は -EAGAIN (位置を更新しない)。 */
-void pcm_obs(struct pcm_core *c, int have_pos, u32 p1, u32 now,
-             struct pcm_act *act);
-
-/* カウンタ 3 本を 1 つの u32 に詰める (8/8/16 ビット、飽和)。 */
-u32 pcm_counters_pack(u32 underruns, u32 repeats, u32 resyncs);
-
-/* 列を引く。戻り値 = op の数、*out = 表の先頭 (**書き換えない**)。
- * 表そのものを返すので、呼び手は写しのためのスタックを持たない。 */
-int pcm_seq_prologue(const struct pcm_op **out);   /* open の (2)〜(4) */
-int pcm_seq_start(const struct pcm_op **out);      /* pcm_start */
-int pcm_seq_stop_entry(const struct pcm_op **out); /* RS_STOP / STOP_REQ の入口 */
-int pcm_seq_stop_tail(const struct pcm_op **out);  /* 後続の tick の確認 */
-int pcm_seq_restart(const struct pcm_op **out);    /* RS_RESTART */
-int pcm_seq_abort(const struct pcm_op **out);      /* reclaim の待たない abort */
-/* これだけは I8 の値が引数なので**写して差し替える** (out は PCM_SEQ_MAX 個)。 */
-int pcm_seq_init(u8 fmt, struct pcm_op *out);      /* open の (8)〜(10) */
-
-/* ------------------------------------------------------------------------ */
-/*  I/O を出す側 (sys/dev/sound/cs4231/pcm_cs4231.c)                                     */
-/* ------------------------------------------------------------------------ */
-
+int pcm_seq_prologue(const struct pcm_op **out);
+int pcm_seq_init(u8 fmt, struct pcm_op *out);
+int pcm_seq_restart(const struct pcm_op **out);
 
 #endif /* PCM_CS4231_H */

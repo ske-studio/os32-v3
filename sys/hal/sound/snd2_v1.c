@@ -1,5 +1,4 @@
 #include "snd2.h"
-#include "pcm_contract.h"
 #include "io.h"
 
 /* The implicit v1 handle shares S5's generation and ownership checks. */
@@ -7,21 +6,22 @@ static u32 stream_id;
 
 int pcm_open(u32 rate)
 {
+    int supported = rate == 44100U || rate == 22050U;
     SND2_DevInfo info;
     for (u32 i = 0; snd2_dev_info(i, &info) == 0; ++i) {
         if (!(info.flags & SND2_DEV_DEFAULT)) continue;
         if (info.flags & SND2_DEV_FAULTED) return OS32_ERR_IO;
-        if (snd2_device(info.dev)->stream.owner) return PCM_ERR_BUSY;
-        if (rate != PCM_RATE_44100 && rate != PCM_RATE_22050) return OS32_ERR_INVAL;
+        if (snd2_device(info.dev)->stream.owner) return OS32_ERR_FULL;
+        if (!supported) return OS32_ERR_INVAL;
         SND2_StreamDesc desc = {
             .size = sizeof(desc), .dev = info.dev,
             .fmt = {rate, 16, 2, SND2_ENC_S16LE, 0},
             .period_frames = 2048, .lead_periods = 1
         };
         int rc = snd2_open_mode(&desc, &stream_id, 1);
-        return rc == OS32_ERR_BUSY ? PCM_ERR_BUSY : rc;
+        return rc == OS32_ERR_BUSY ? OS32_ERR_FULL : rc;
     }
-    return rate == PCM_RATE_44100 || rate == PCM_RATE_22050 ? OS32_ERR_NOSYS : OS32_ERR_INVAL;
+    return supported ? OS32_ERR_NOSYS : OS32_ERR_INVAL;
 }
 
 static Snd2Stream *owned(void)
@@ -58,11 +58,11 @@ int pcm_status(u32 *free_bytes, u32 *counters)
     unsigned flags = irq_save();
     Snd2Stream *s = owned();
     if (s) {
-        if (free_bytes) *free_bytes = (s->cap - (s->written - s->played)) * PCM_FRAME_BYTES;
+        if (free_bytes) *free_bytes = (s->cap - (s->written - s->played)) * snd2_frame_bytes(s);
         if (counters)
-            *counters = (saturate(s->underruns, PCM_CNT_U8_MAX) << PCM_CNT_UND_SHIFT) |
-                        (saturate(s->repeats, PCM_CNT_U8_MAX) << PCM_CNT_REP_SHIFT) |
-                        saturate(s->epoch, PCM_CNT_U16_MAX);
+            *counters = (saturate(s->underruns, 255U) << 24) |
+                        (saturate(s->repeats, 255U) << 16) |
+                        saturate(s->epoch, 65535U);
     }
     irq_restore(flags);
     return s ? 0 : OS32_ERR_INVAL;
@@ -70,11 +70,11 @@ int pcm_status(u32 *free_bytes, u32 *counters)
 
 int pcm_set_volume(u32 percent)
 {
-    if (!owned() || percent > PCM_VOL_MAX) return OS32_ERR_INVAL;
+    if (!owned() || percent > 100U) return OS32_ERR_INVAL;
     Snd2Device *d = snd2_device(stream_id & 15U);
     u32 steps = d->caps.volume_steps;
     u32 level = percent && steps
-              ? steps - (PCM_VOL_MAX - percent) * (steps - 1) / (PCM_VOL_MAX - 1) : 0;
+              ? steps - (100U - percent) * (steps - 1) / 99U : 0;
     return snd2_stream_volume(stream_id, level, level);
 }
 

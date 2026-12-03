@@ -303,11 +303,11 @@ int pcm_diag_wss_irq(void)
     unsigned masked = inp(PIC2_DATA) & bit;
     diag_ack = 0;
     diag_window = 1;
-    int rc = candidate.open(PCM_RATE_44100);
+    int rc = pcm_open(PCM_RATE_44100);
     if (!rc) {
         static const u32 silence[64];
         for (unsigned frames = 0; frames < PCM_RING_FRAMES; frames += 64) {
-            if (candidate.write(silence, sizeof(silence)) != sizeof(silence)) {
+            if (pcm_write(silence, sizeof(silence)) != sizeof(silence)) {
                 rc = OS32_ERR_IO;
                 break;
             }
@@ -315,10 +315,15 @@ int pcm_diag_wss_irq(void)
         u32 begin = tick_count;
         while (!rc && !diag_ack && tick_count - begin < 2 * PIT_HZ) _halt();
         int observed = diag_ack != 0;
-        int closed = candidate.close();
+        int closed = pcm_close();
         if (closed) rc = closed;
         else if (!observed) rc = OS32_ERR_IO;
     }
+    /* A failed resync in tick/IRQ has closed the stream handle. The
+     * module's quiet callback finishes the deferred IRQ detach and ring
+     * retention before reporting that the quarantined backend is busy. */
+    if (pcm_quarantined && irq_target) (void)candidate.quiet();
+
     unsigned flags = irq_save();
     if (pcm_quarantined || irq_lines[idx].count || pcm_state() != PCM_ST_CLOSED ||
         (u8)inp(PCM_PORT_ROUTE) != bios_route) {

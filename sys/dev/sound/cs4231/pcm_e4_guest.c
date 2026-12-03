@@ -8,7 +8,7 @@
 
 #define PCM_E4_WAIT_TICKS (2U * PIT_HZ)
 #define PCM_E4_NUM_CHARS 12
-static u8 silence[PCM_STG_BYTES];
+static u8 silence[PCM_RING_BYTES];
 
 static void number(u32 value)
 {

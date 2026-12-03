@@ -1,8 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-static void preempt(unsigned site);
-#define PCM_PREEMPT(site) preempt(site)
 #include "sys/dev/sound/cs4231/pcm_cs4231.c"
 
 #include "sys/hal/sound/snd2.h"
@@ -12,6 +10,7 @@ unsigned model_if = 1;
 static unsigned frame;
 static int fail_next_setup;
 static int playing, resync_wait, resync_masks, observed_pi;
+static int resync_pi_reads;
 
 
 static int abort_irq, wait_delivered, starting, start_pi, start_reads, start_clears;
@@ -54,6 +53,7 @@ unsigned inp(unsigned port)
     if (port == PCM_PORT_R1) {
         if (index_reg == PCM_I_ALTSTAT) {
             if (starting) ++start_reads;
+            if (resync_masks == 1) ++resync_pi_reads;
             observed_pi = regs[index_reg] & PCM_ALT_PI;
             return regs[index_reg] | reserved_bit;
         }
@@ -140,6 +140,9 @@ void dma_chan_mask(unsigned ch, const void *owner)
     if (resync_wait) {
         require(!(regs[PCM_I_ERRSTAT] & PCM_ERR_DRS) || s_claimed, "mask before DRS");
         ++resync_masks;
+        /* PI may latch after tick ack and before the STOP proof. */
+        if (resync_masks == 1 && !s_claimed && !reserved_bit)
+            regs[PCM_I_ALTSTAT] = PCM_ALT_PI;
     }
     ++writes;
 }
@@ -152,6 +155,9 @@ void dma_chan_ack_tc(unsigned ch, const void *owner) { require(owned && ch == 1,
 int dma_chan_setup(unsigned ch, const void *owner, u32 phys, u32 size, int dir, int mode)
 {
     require(owned && ch == 1, "other owner setup");
+    if (resync_wait)
+        require(resync_pi_reads == (reserved_bit ? 1 : 2) &&
+                !regs[PCM_I_ALTSTAT], "resync PI stop proof");
     if (fail_next_setup) {
         fail_next_setup = 0;
         return -1;
@@ -177,9 +183,9 @@ int sys_time_now(u32 *lo, u32 *hi) { *lo = tick_count * PCM_US_PER_TICK; *hi = 0
 void tick_clock_jiffy64(u32 *lo, u32 *hi) { *lo = *hi = 0; }
 int res_owner_get(void) { return 1; }
 
-static void preempt(unsigned site)
+static void playback_tick(void)
 {
-    if (site != PCM_PP_WAIT || !playing) return;
+    if (!playing) return;
     ++tick_count;
     unsigned next = (frame + 441) % PCM_RING_FRAMES;
     if (next / PCM_HALF_FRAMES != frame / PCM_HALF_FRAMES)
@@ -202,7 +208,7 @@ i32 exec_sys_yield(void)
     } else if (reclaim_drain) {
         reclaim_drain = 0;
         snd2_reclaim(1);
-    } else preempt(PCM_PP_WAIT);
+    } else playback_tick();
     return 0;
 }
 
@@ -308,6 +314,7 @@ int main(int argc, char **argv)
         exercise_hal(argv[2]);
         return 0;
     }
+    require(!pcm_hw_register(), "register v1 backend");
     int rc = pcm_open(44100);
     if (irq_busy || !strcmp(argv[2], "dma")) {
         require(rc && !writes && !registered, "busy open wrote hardware");
@@ -318,12 +325,19 @@ int main(int argc, char **argv)
         return 0;
     }
     require(!rc && route == expected_route, "open route");
+    u32 free_bytes;
+    require(!pcm_status(&free_bytes, 0) && free_bytes == 32768, "v1 initial capacity");
     if (!strcmp(argv[2], "drain")) {
         static u8 samples[PCM_RING_BYTES];
+        for (unsigned i = 0; i < sizeof(samples); ++i) samples[i] = i ^ (i >> 8);
         playing = 1;
-        require(pcm_write(samples, sizeof(samples)) == sizeof(samples), "start playback");
-        for (unsigned i = 0; i < 8; ++i) preempt(PCM_PP_WAIT);
-        require(g_pcm.half == 1 && !regs[PCM_I_ALTSTAT], "recover missed IRQ");
+        require(pcm_write(samples, sizeof(samples) - 4) == sizeof(samples) - 4 &&
+                pcm_state() == PCM_ST_OPEN, "v1 started before 4096 frames");
+        require(pcm_write(samples + sizeof(samples) - 4, 4) == 4 &&
+                pcm_state() == PCM_ST_RUNNING, "start playback");
+        require(!memcmp(s_ring, samples, sizeof(samples)), "v1 DMA ring bytes");
+        for (unsigned i = 0; i < 8; ++i) playback_tick();
+        require(snd2_device(0)->stream.played > 0 && !regs[PCM_I_ALTSTAT], "recover missed IRQ");
         rc = pcm_close();
         require(!rc && !retained && route == bios, "tick-only drain");
         return 0;
