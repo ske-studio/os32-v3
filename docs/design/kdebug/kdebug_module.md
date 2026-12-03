@@ -47,15 +47,20 @@ PC-98 の TICK_PROBE_BUILD=1、PowerMac の INPUT_MEASURE_DIAG_BUILD=1 かつ FE
 
 post-exec で対の kdebug 部品が `/etc/kdebug-weekly` を一度 stat する。未発見なら通常、空の通常ファイルなら週次を選ぶ。その他の結果は自己試験失敗。空でない SLACK の通常試験は先頭 PFN の取得・返却、または既存 owner での再取得拒否を確かめ、owner と空き数を復元して 1 件を計上する。週次は続けて全頁を巡回する。空なら両端を記録し、逆転は失敗とする。
 
+製品像の同一性の範囲は `KDEBUG=0` の起動経路、常駐カーネル像、起動 FD とする。
+同梱する `kdebug.bin` と、そのハッシュに結び付く `hwdev.mod` の差は MINIMAL.PKG とインストール ISO に反映される。
+
 受入は当該配布物の kernel.map の resident 終端と SLACK 上限 ASSERT の配置式から、下端を含み上端を含まない PFN の組を求める。短縮行の両端と試した PFN、週次の全頁行の両端をそれぞれ照合する。全頁では free + busy が期待頁数、taken が free、fail が 0。空範囲の省略は map の両端が同一の場合だけ認める。通常では全頁行があれば失敗とする。
 
-pc98emu の週次台本は対象 main の checkout から、枠を確保して次を一度呼び、終了値をその週の STATUS に含める。NP21W_DIR はその枠の exe のディレクトリ。出力先は毎回新規とする。
+pc98emu は対象 main の checkout から、`pc98min.sh` の FD 導入と 16 項目を終えた HDD が稼働中の状態で次を一度呼ぶ。その段で選んだ配布物の展開ディレクトリと枠の API URL を渡し、終了値をその週の STATUS に含める。出力先は毎回新規とする。
 
 ```sh
-tools/ops/kselftest_weekly.sh "$weekly_dir/slack" "$NP21W_DIR/np21x64w-i$SLOT.ini"
+tools/ops/kselftest_weekly.sh "$artifact_dir" "$np21w_api" "$weekly_dir/slack"
 ```
 
-この入口は対象 SHA の検証済み配布物を取得し、同梱の BOOT とシステムパッケージから使い捨て HDD を作る。新規 root に過去の boot.log が含まれたら起動前に失敗する。起動後のシェル到達時に累積カウンタを読み、停止後に同じ HDD から boot.log を取り出す。SHA・Image CRC・HDD loader・対の部品の RUNNING・SERVICES_READY public=1、成功数正・失敗数ゼロ・監査 skip ゼロが合格条件。boot.log、カウンタ、候補の map・kernel・kdebug.bin、BUILD_INFO・SHA256SUMS と判定を一組に残す。
+この入口は枠を停止して導入済み HDD を複製し、配布物とのカーネル一致を照合する。複製に同じ配布物の診断部品と週次の印を入れて CUI で一度起動する。単独では `tools/ops/kselftest_weekly.sh "$weekly_dir/slack" "$slot_ini"` が検証済み配布物を取得し、パッケージから使い捨て HDD を作る。
+
+文書差分だけなら `ci_fetch.sh --media-ancestor` の規則で祖先の媒体を選び、対象 main と実際の媒体の両 SHA を `source.json` と成功時の `result.json` に残す。診断には map と診断部品を含む配布物が要る。シェル到達時に累積カウンタを読み、観測途中の失敗でも停止後に boot.log の回収を試み、原因を `failure.txt` に残す。SHA・Image CRC・HDD loader・対の部品の RUNNING・SERVICES_READY public=1、成功数正・失敗数ゼロ・監査 skip ゼロが合格条件。boot.log、カウンタ、媒体の map・kernel・kdebug.bin、BUILD_INFO・SHA256SUMS と判定を一組に残す。
 
 PM の初回予行は同一配布物に対し次を normal と weekly で各一回実行する。基準配置 232 頁の場合、第1段の通常 283 件は試算で、受入では各起動の実測を記録する。SLACK の境界、RAM 登録・予約・割当を変えた候補では、取り込み前に weekly の成功も要る。
 

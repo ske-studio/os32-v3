@@ -4647,7 +4647,7 @@ sources = ["sys/kern/kdebug/kselftest/slack_cycle.inc", "sys/platform/pc98/kdebu
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "通常の先頭頁と週次の全頁を区別し、空き・既存 owner の収支と候補 map に対する両端・頁数・失敗を観測する"
+expect = "通常の先頭頁と週次の全頁を区別し、空き・既存 owner の収支と候補 map に対する両端・頁数・失敗を観測する。起動観測の失敗後も停止して boot.log を回収し、元の失敗を返す"
 limits = "ホストの頁台帳と採取記録の試験。実 HDD の起動・最終カウンタは pc98emu で採る"
 gates = ["push", "main"]
 mutations = [
@@ -4664,4 +4664,5 @@ mutations = [
  { id = "old_pair", config = "pc98", when = "after_build", replace = "tests/support/fixtures/kselftest_slack/weekly.txt", old = "running pair 1234abcd", new = "running pair 1234abcc", fail = "missing boot record" },
  { id = "not_public", config = "pc98", when = "after_build", replace = "tests/support/fixtures/kselftest_slack/weekly.txt", old = "public=1", new = "public=0", fail = "missing boot record" },
  { id = "final_fail", config = "pc98", when = "after_build", replace = "tests/support/fixtures/kselftest_slack/counters.json", old = "\"kselftest_fail\": 0", new = "\"kselftest_fail\": 1", fail = "failed final counters" },
- { id = "skipped_audit", config = "pc98", when = "after_build", replace = "tests/support/fixtures/kselftest_slack/counters.json", old = "\"memmap_audit_skip\": 0", new = "\"memmap_audit_skip\": 1", fail = "skipped audit" }]
+ { id = "skipped_audit", config = "pc98", when = "after_build", replace = "tests/support/fixtures/kselftest_slack/counters.json", old = "\"memmap_audit_skip\": 0", new = "\"memmap_audit_skip\": 1", fail = "skipped audit" },
+ { id = "lose_failed_boot_log", config = "pc98", when = "after_build", replace = "tools/ops/kselftest_hdd.py", old = "            extract_partition(medium, partition)", new = "            if observation_error is not None:\n                raise observation_error\n            extract_partition(medium, partition)", fail = "boot.log not recovered after observation failure" }]

@@ -3,15 +3,39 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tests.support.media import Failure, main
 sys.path.insert(0, str(ROOT / 'tools/ops'))
-from kselftest_hdd import verify_boot
+import kselftest_hdd
 from kselftest_slack import verify_slack
 
 FIXTURE = ROOT / 'tests/support/fixtures/kselftest_slack'
+
+
+def verify_failed_observation(out):
+    boot_log = (FIXTURE / 'weekly.txt').read_bytes()
+    error = RuntimeError('HDD shell did not start')
+    start = subprocess.CompletedProcess(['start'], 0)
+    with patch.object(kselftest_hdd, 'observe_boot', side_effect=error), \
+            patch.object(kselftest_hdd, 'stop_slot') as stop, \
+            patch.object(kselftest_hdd, 'extract_partition') as extract, \
+            patch.object(kselftest_hdd, 'debugfs') as read:
+        extract.side_effect = lambda *args: stop.assert_called_once()
+        read.return_value = subprocess.CompletedProcess(['debugfs'], 0, stdout=boot_log)
+        try:
+            kselftest_hdd.collect_boot(start, 1, 'api', None, 'exe',
+                                     out / 'hdd', out / 'partition', out)
+        except RuntimeError as caught:
+            if caught is not error:
+                raise Failure('original observation error was replaced') from caught
+        else:
+            raise Failure('original observation error was swallowed')
+    log = out / 'boot.log'
+    if not log.exists() or log.read_bytes() != boot_log:
+        raise Failure('boot.log not recovered after observation failure')
 
 
 def verify(config):
@@ -22,7 +46,9 @@ def verify(config):
             (out / 'kernel.map').write_text(layout)
             (out / 'boot.log').write_text((FIXTURE / 'weekly.txt').read_text())
             (out / 'counters.json').write_text((FIXTURE / 'counters.json').read_text())
-            verify_boot(out, 'abcdef0' + '1' * 33, '1234abcd', 'weekly')
+            kselftest_hdd.verify_boot(out, 'abcdef0' + '1' * 33, '1234abcd', 'weekly')
+            (out / 'boot.log').unlink()
+            verify_failed_observation(out)
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / 'guest'
             subprocess.run(['gcc', '-Wall', '-Werror', '-I.', FIXTURE / 'guest.c',
