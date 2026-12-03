@@ -4454,3 +4454,20 @@ mutations = [
   { id = "gfx_provider_single_display", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "return provider->display_per_plane || displays == 1;", new = "return displays == 1;", fail = "planar capacity" },
   { id = "gfx_provider_total_plane", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "(provider->display_per_plane ? plane : total)", new = "total", fail = "planar capacity" },
 ]
+
+[[check]]
+id = "install_iso_content"
+spec = { path = "docs/design/tools/ci/ci_v2.md", section = "§0 最小 workflow と仮の関門" }
+subsystem = "infra"
+level = "L3"
+sources = ["tools/ci/compare_install_iso.py"]
+environment = "python"
+arch = { host = ["local"] }
+needs = []
+expect = "公開 CD の時刻差を許し、ISO・HFS のパス、内容、HFS 起動ブロックの差を報告する"
+limits = "小さい混成 CD で照合し、実機での起動は扱わない"
+gates = ["push", "main"]
+mutations = [
+    { id = "iso_always_equal", config = "local", when = "after_build", replace = "tools/ci/compare_install_iso.py", old = "return bool(differences)", new = "return False", fail = "one-byte comparison" },
+    { id = "iso_names_only", config = "local", when = "after_build", replace = "tools/ci/compare_install_iso.py", old = "elif before[key] != after[key]:", new = "elif False:", fail = "one-byte comparison" },
+]

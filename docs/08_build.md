@@ -607,6 +607,9 @@ HostDrv デプロイ先 (`HOSTDRV_DIR`, 既定 `C:\os32`) への差分同期。s
 
 PC-98 の `make all` は `images/os32_install_pc98dev.iso` を生成する。NP21/W を停止し、同じビルドの起動 FD とこの開発盤をその名前で配備し、INI の FD・CD に指定して起動する。
 両機種を収録する公開盤は `make dist-iso` で `images/os32_install.iso` に生成する。
+公開インストール CD の再生成では ISO 9660 と HFS のパス・各ファイルの SHA-256、Apple の起動情報を照合し、時刻は除く。
+ユーザー 2026-12-03「配布物のバイト単位一致はそこまでシビアにするべきものか？」への中身照合案に「OK」。
+
 
 CD インストール媒体の `.PKG` を作る。`make packages`
 (`make iso` / `make all` から) が次を呼ぶ:

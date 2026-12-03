@@ -122,7 +122,7 @@ jobs:
           make -j"$(nproc)" deploy-u3 dist-iso CROSS_DIR="$CROSS_DIR" NP21W_DIR="$RUNNER_TEMP/np21w" \
             HOSTDRV_DIR="$RUNNER_TEMP/hostdrv" NO_PRUNE=1
           SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" python3 -B tools/ppc/boot_media.py unified "$RUNNER_TEMP/rebuilt.iso" packages build/out/install-inputs
-          cmp images/os32_install.iso "$RUNNER_TEMP/rebuilt.iso"
+          python3 -B tools/ci/compare_install_iso.py images/os32_install.iso "$RUNNER_TEMP/rebuilt.iso"
           # make all の古い世代 hash を、今の成果物で更新する (make は再度呼ばない)。
           python3 tools/gen_generation_manifest.py
           python3 tools/gen_deploy_set.py
