@@ -48,7 +48,6 @@
 #include "bootinfo.h"
 #include "sys/platform/pc98/bootinfo_native.h"     /* ブート情報域 (票 TASK_HDD_INSTALL 段 0) */
 #include "bootlog.h"      /* 起動ログ (/var/log/boot.log) */
-#include "gui.h"          /* gui_ime_set_render (ime_set_render の門) */
 #include "memory_boot.h"
 #include "pgalloc.h"      /* pgalloc_model_state (T1a: legacy 経路の撤去) */
 #include "unicode_file.h" /* private boot-table diagnostics; never a KAPI */
@@ -160,14 +159,8 @@ int kselftest_run_post_unicode(void)
                 owned = 0;
         check(owned, "unicode:kernel owns 7 pages");
     }
-    check(unicode_file_lookup(0x3041) == 0x2421 &&
-          unicode_file_lookup(0x3093) == 0x2473 &&
-          unicode_file_lookup(0x30A1) == 0x2521 &&
-          unicode_file_lookup(0x30F6) == 0x2576, "unicode:kana endpoints");
     check(unicode_file_lookup(0x4E00) == (phys ? 0x306C : 0),
           "unicode:table or kana-only");
-    check(unicode_file_lookup(0xFFFF) == 0 &&
-          unicode_file_lookup(0x10000) == 0, "unicode:unmapped/BMP limit");
     return ksel_fail - before;
 }
 
@@ -210,7 +203,6 @@ int kselftest_run_post_exec(void)
     return ksel_fail - before;
 }
 
-#include "../../../kern/kdebug/kselftest/abort_admit.inc"
 
 #include "../../../kern/kdebug/kselftest/cpu_calibrate.inc"
 
@@ -230,7 +222,6 @@ int kselftest_run_post_exec(void)
 
 #include "../../../kern/kdebug/kselftest/ring3_wm_guard.inc"
 
-#include "../../../kern/kdebug/kselftest/ime_render_gate.inc"
 
 #include "../../../kern/kdebug/kselftest/fd_redirect_access_guard.inc"
 
@@ -248,7 +239,6 @@ int kselftest_run(void)
     test_kbd_cmd();
 #endif
     test_gfx_owner();
-    test_abort_admit();
     test_cpu_calibrate();
     test_pit_setup();
     test_bootinfo();
@@ -260,7 +250,6 @@ int kselftest_run(void)
     test_time_now();
     test_ring3_wm_guard();
     test_fd_redirect_access_guard();
-    test_ime_render_gate();
 
     if (ksel_fail == 0) {
         kprintf(0xA1, "[selftest] %d/%d passed\n", ksel_pass, ksel_pass);

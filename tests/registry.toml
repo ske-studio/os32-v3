@@ -4828,3 +4828,323 @@ mutations = [
  { id = "overwrite_failed_buf", config = "pc98", when = "after_build", replace = "sys/kern/mm/dma_pool_math.c", old = "if (rc != 0) return rc;", new = "if (rc != 0) { out->pa = pa; return rc; }", fail = "dmap:fail keeps out" },
  { id = "free_leaked_span", config = "pc98", when = "after_build", replace = "sys/kern/mm/dma_pool_math.c", old = "if (s->span[slot].state != DMA_SPAN_USED)", new = "if (s->span[slot].state == DMA_SPAN_FREE)", fail = "dmap:leaked no free" },
  { id = "allocate_over_leak", config = "pc98", when = "after_build", replace = "sys/kern/mm/dma_pool_math.c", old = "if (s->used[page + i]) break;", new = "if (s->used[page + i] && (dma_pool_span_at(s, page) < 0 || s->span[dma_pool_span_at(s, page)].state != DMA_SPAN_LEAKED)) break;", fail = "dmap:leaked reused" }]
+
+[[check]]
+id = "kbd_inject_fifo"
+spec = { path = "docs/decisions/kdebug/KSELFTEST_SPLIT_DESIGN.md", section = "2. ホストで動かす実装と変異" }
+subsystem = "system"
+level = "L2"
+sources = [
+    "build/config.mk",
+    "sdk/include/os32",
+    "sys/arch/x86/arch_exec_storage.h",
+    "sys/arch/x86/arch_jmp_storage.h",
+    "sys/fs/vfs_stdin.h",
+    "sys/include/app_ids.h",
+    "sys/include/appmem_types.h",
+    "sys/include/callconv.h",
+    "sys/include/con_sink.h",
+    "sys/include/exec_arch.h",
+    "sys/include/kbd_inject.h",
+    "sys/include/kselftest_probe.h",
+    "sys/include/ksetjmp.h",
+    "sys/include/launch.h",
+    "sys/include/memmap.h",
+    "sys/include/types.h",
+    "sys/kern/exec/appslot.h",
+    "sys/kern/kbd_inject.c",
+    "sys/kern/mm/paging.h",
+    "sys/kern/mm/physmem.h",
+    "tests/support/fixtures/fm_control/check.h",
+    "tests/support/fixtures/install_replace/start.S",
+    "tests/support/fixtures/kselftest/kbd_inject_fifo.c",
+    "tests/support/kselftest_host.py",
+    "tests/support/media.py",
+    "tools/ops/kernel_includes.py",
+]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
+needs = []
+expect = "UTF-8 FIFO・空読みの出力保持・満杯で新着破棄・discard 後の再利用。二度の peek は同じ p と残数 2 を保ち、take の次は q"
+limits = "シェルが読む合成入力。owner・reader 不在の拒否は毎回の起動で確認する"
+gates = ["push", "main"]
+mutations = [
+    { id = "inject_overwrite_oldest", config = "pc98", when = "after_build", replace = "sys/kern/kbd_inject.c", old = "if (n < len) kbd_inject_drop_count += (len - n);", new = "if (n < len) { g_inj_ring[g_inj_tail] = p[n]; kbd_inject_drop_count += (len - n); }", fail = "kbd:drop newest" },
+    { id = "inject_consume_peek", config = "pc98", when = "after_build", replace = "sys/kern/kbd_inject.c", old = "got = inj_read(out, inj_current_reader(), 0);", new = "got = inj_read(out, inj_current_reader(), 1);", fail = "kbd:peek retains p" },
+]
+
+[[check]]
+id = "appslot_policy"
+spec = { path = "docs/decisions/kdebug/KSELFTEST_SPLIT_DESIGN.md", section = "2. ホストで動かす実装と変異" }
+subsystem = "system"
+level = "L2"
+sources = [
+    "build/config.mk",
+    "sdk/include/os32",
+    "sys/arch/x86/arch_exec_storage.h",
+    "sys/arch/x86/arch_io.h",
+    "sys/arch/x86/arch_jmp_storage.h",
+    "sys/arch/x86/x86_flags.h",
+    "sys/fs/fd_redirect.h",
+    "sys/fs/vfs_stdin.h",
+    "sys/hal/gfx/gfx.h",
+    "sys/hal/gfx/gfx_hal2.h",
+    "sys/hal/gfx/gfx_policy.h",
+    "sys/hal/gfx/v2/gfx2_int.h",
+    "sys/include/app_ids.h",
+    "sys/include/appmem_types.h",
+    "sys/include/callconv.h",
+    "sys/include/con_sink.h",
+    "sys/include/exec_arch.h",
+    "sys/include/gfx_format.h",
+    "sys/include/gfx_hal.h",
+    "sys/include/gfx_lifecycle.h",
+    "sys/include/gfx_mode.h",
+    "sys/include/gfx_sync.h",
+    "sys/include/io.h",
+    "sys/include/ksetjmp.h",
+    "sys/include/memmap.h",
+    "sys/include/osri_view_contract.h",
+    "sys/include/redir_access.h",
+    "sys/include/sys.h",
+    "sys/include/types.h",
+    "sys/kern/exec/appslot.c",
+    "sys/kern/exec/appslot.h",
+    "sys/kern/exec/appslot_park.inc",
+    "sys/kern/exec/appslot_selftest.inc",
+    "sys/kern/exec/appslot_transition.inc",
+    "sys/kern/exec/exec_hooks.h",
+    "sys/kern/exec/exec_surface.h",
+    "sys/kern/exec/surface_limits.h",
+    "sys/kern/gfx/osri/gfx_osri_view.h",
+    "sys/kern/mm/paging.h",
+    "sys/kern/mm/pgalloc.h",
+    "sys/kern/mm/physmem.h",
+    "sys/platform/pc98/pc98.h",
+    "sys/platform/pc98/platform_io.h",
+    "sys/platform/pc98/platform_pic.h",
+    "tests/support/fixtures/fm_control/check.h",
+    "tests/support/fixtures/install_replace/start.S",
+    "tests/support/fixtures/kselftest/appslot_policy.c",
+    "tests/support/kselftest_host.py",
+    "tests/support/media.py",
+    "tools/ops/kernel_includes.py",
+]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
+needs = []
+expect = "STOP の CUI・GUI・OP_WAIT・暴走・シェル除外、trim の対象と要求集約・古い完了の拒否・回収"
+limits = "合成 slot と AS で判定する。実キーの IRQ と WM の宛先選択、実 AS の割当と回収はゲストで確認する"
+gates = ["push", "main"]
+mutations = [
+    { id = "stop_target_shell", config = "pc98", when = "after_build", replace = "sys/kern/exec/appslot.c", old = "if (!a || g_cur < APP_ID_MIN || a->state != APP_STATE_RUNNING) return 0;\n    a->abort_req", new = "if (!a || a->state != APP_STATE_RUNNING) return 0;\n    a->abort_req", fail = "stop:shell excluded" },
+    { id = "trim_accept_stale", config = "pc98", when = "after_build", replace = "sys/kern/exec/appslot.c", old = "a->trim_pending && a->trim_epoch == epoch", new = "a->trim_pending", fail = "trim:done and stale" },
+]
+
+[[check]]
+id = "wm_ime_guard"
+spec = { path = "docs/decisions/kdebug/KSELFTEST_SPLIT_DESIGN.md", section = "2. ホストで動かす実装と変異" }
+subsystem = "system"
+level = "L2"
+sources = [
+    "build/config.mk",
+    "lib/path.h",
+    "lib/serial_diag.h",
+    "lib/sqlite3/os32_sqlite_vfs.h",
+    "sdk/include/os32",
+    "sys/arch/x86/arch_abi.h",
+    "sys/arch/x86/arch_cpu.h",
+    "sys/arch/x86/arch_exec_cache.h",
+    "sys/arch/x86/arch_exec_kapi.h",
+    "sys/arch/x86/arch_exec_selftest.h",
+    "sys/arch/x86/arch_exec_storage.h",
+    "sys/arch/x86/arch_input_interrupt.h",
+    "sys/arch/x86/arch_io.h",
+    "sys/arch/x86/arch_jmp_storage.h",
+    "sys/arch/x86/kernel/gdt.h",
+    "sys/arch/x86/kernel/tss.h",
+    "sys/arch/x86/x86_flags.h",
+    "sys/fs/fd_redirect.h",
+    "sys/fs/pipe_buffer.h",
+    "sys/fs/vfs.h",
+    "sys/fs/vfs_stdin.h",
+    "sys/hal/gfx/gfx.h",
+    "sys/hal/gfx/gfx_emergency.h",
+    "sys/hal/gfx/v2/gfx2_exec.h",
+    "sys/hal/input/input_service.h",
+    "sys/hal/input/keymap.h",
+    "sys/include/abi.h",
+    "sys/include/app_ids.h",
+    "sys/include/appmem_types.h",
+    "sys/include/av_contract.h",
+    "sys/include/callconv.h",
+    "sys/include/con_sink.h",
+    "sys/include/config.h",
+    "sys/include/console.h",
+    "sys/include/cpu.h",
+    "sys/include/display_provider.h",
+    "sys/include/exec_arch.h",
+    "sys/include/exec_caller_contract.h",
+    "sys/include/exec_selftest.h",
+    "sys/include/exec_wait_contract.h",
+    "sys/include/font_fault_contract.h",
+    "sys/include/gfx_format.h",
+    "sys/include/gfx_hal.h",
+    "sys/include/gfx_lifecycle.h",
+    "sys/include/gfx_mode.h",
+    "sys/include/ime_boot.h",
+    "sys/include/ime_control.h",
+    "sys/include/install_management.h",
+    "sys/include/io.h",
+    "sys/include/kapi_call.h",
+    "sys/include/kapi_call_generated.h",
+    "sys/include/kapi_print.h",
+    "sys/include/kapi_strings.h",
+    "sys/include/kbd.h",
+    "sys/include/kbd_inject.h",
+    "sys/include/kprintf.h",
+    "sys/include/kselftest_probe.h",
+    "sys/include/ksetjmp.h",
+    "sys/include/launch.h",
+    "sys/include/legacy_guest.h",
+    "sys/include/memmap.h",
+    "sys/include/redir_access.h",
+    "sys/include/sys.h",
+    "sys/include/syscall_code.h",
+    "sys/include/types.h",
+    "sys/include/user_read_contract.h",
+    "sys/input/input_context.h",
+    "sys/input/input_delivery.h",
+    "sys/input/input_policy.h",
+    "sys/kapi/kapi_db.h",
+    "sys/kapi/kapi_host.h",
+    "sys/kern/console/font_guard.h",
+    "sys/kern/console/font_source.h",
+    "sys/kern/exec/appmem.h",
+    "sys/kern/exec/appslot.h",
+    "sys/kern/exec/exec.c",
+    "sys/kern/exec/exec.h",
+    "sys/kern/exec/exec_abort.inc",
+    "sys/kern/exec/exec_argv.inc",
+    "sys/kern/exec/exec_entry_commit.inc",
+    "sys/kern/exec/exec_fault.inc",
+    "sys/kern/exec/exec_finish.inc",
+    "sys/kern/exec/exec_font_guard.h",
+    "sys/kern/exec/exec_font_lease.h",
+    "sys/kern/exec/exec_gfx.h",
+    "sys/kern/exec/exec_gfx_poll.h",
+    "sys/kern/exec/exec_gui.h",
+    "sys/kern/exec/exec_heap.h",
+    "sys/kern/exec/exec_hooks.h",
+    "sys/kern/exec/exec_hwb.h",
+    "sys/kern/exec/exec_image.inc",
+    "sys/kern/exec/exec_image_map.inc",
+    "sys/kern/exec/exec_ime.h",
+    "sys/kern/exec/exec_kapi_db.h",
+    "sys/kern/exec/exec_kapi_init.inc",
+    "sys/kern/exec/exec_launch.inc",
+    "sys/kern/exec/exec_legacy.h",
+    "sys/kern/exec/exec_reclaim.h",
+    "sys/kern/exec/exec_schedule.inc",
+    "sys/kern/exec/exec_serial_diag.h",
+    "sys/kern/exec/exec_shlib.h",
+    "sys/kern/exec/exec_stdin.inc",
+    "sys/kern/exec/exec_syscall.inc",
+    "sys/kern/exec/exec_tramp_init.inc",
+    "sys/kern/exec/exec_tramp_strings.inc",
+    "sys/kern/exec/lease.h",
+    "sys/kern/exec/os32x_hdr.h",
+    "sys/kern/exec/owner_diag.h",
+    "sys/kern/exec/ring3_ls.h",
+    "sys/kern/exec/ring3_str.c",
+    "sys/kern/exec/ring3_str.h",
+    "sys/kern/exec/shell_service.h",
+    "sys/kern/exec/surface_limits.h",
+    "sys/kern/gui.c",
+    "sys/kern/gui.h",
+    "sys/kern/idle_work.h",
+    "sys/kern/ime/ime.h",
+    "sys/kern/ime/ime_render.h",
+    "sys/kern/ime/ime_store.h",
+    "sys/kern/io_kapi.h",
+    "sys/kern/kselftest.h",
+    "sys/kern/kstring.h",
+    "sys/kern/mm/kmalloc.h",
+    "sys/kern/mm/paging.h",
+    "sys/kern/mm/pgalloc.h",
+    "sys/kern/mm/physmem.h",
+    "sys/kern/mm/shlib.h",
+    "sys/kern/mm/shm.h",
+    "sys/kern/r1_fixture.h",
+    "sys/net/nic.h",
+    "sys/platform/pc98/pc98.h",
+    "sys/platform/pc98/platform_display_fallback.h",
+    "sys/platform/pc98/platform_hwb_session.h",
+    "sys/platform/pc98/platform_io.h",
+    "sys/platform/pc98/platform_pic.h",
+    "tests/support/fixtures/fm_control/check.h",
+    "tests/support/fixtures/install_replace/start.S",
+    "tests/support/fixtures/kselftest/wm_ime_guard.c",
+    "tests/support/kselftest_host.py",
+    "tests/support/media.py",
+    "tools/ops/kernel_includes.py",
+]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
+needs = []
+expect = "余分な leave が深さ 0 を保って一度数えられ、負深度で書込拒否。IME 登録の拒否と許可を拒否数と転送先で照合する。深さ 0 でアプリの NULL は拒否数を 1 増やして登録を保ち、常駐側の NULL は拒否数を増やさず登録を解除する"
+limits = "保存 caller なし。実ページ表と通常の WM 出入りは毎回の起動、描画はゲストで確認する"
+gates = ["push", "main"]
+mutations = [
+    { id = "wm_allow_underflow", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec.c", old = "ring3_wm_depth_underflow++;", new = "ring3_wm_depth--; ring3_wm_depth_underflow++;", fail = "wm:extra leave depth" },
+    { id = "wm_negative_trusted", config = "pc98", when = "after_build", replace = "sys/kern/exec/ring3_str.c", old = "if (wm_depth > 0) return 0;", new = "if (wm_depth != 0) return 0;", fail = "wm:negative depth guards" },
+    { id = "ime_ignore_owner", config = "pc98", when = "after_build", replace = "sys/kern/gui.c", old = "if (res_owner_get() != GUI_SHELL_OWNER || ring3_call_from_user()) {\n        gui_ime_render_rejected++;", new = "if (ring3_call_from_user()) {\n        gui_ime_render_rejected++;", fail = "ime:non-shell refused" },
+    { id = "ime_ignore_syscall", config = "pc98", when = "after_build", replace = "sys/kern/gui.c", old = "if (res_owner_get() != GUI_SHELL_OWNER || ring3_call_from_user()) {\n        gui_ime_render_rejected++;", new = "if (res_owner_get() != GUI_SHELL_OWNER) {\n        gui_ime_render_rejected++;", fail = "ime:shell syscall refused" },
+    { id = "ime_allow_any_reset", config = "pc98", when = "after_build", replace = "sys/kern/gui.c", old = "if (res_owner_get() != GUI_SHELL_OWNER || ring3_call_from_user()) {\n        gui_ime_render_rejected++;", new = "if (table && (res_owner_get() != GUI_SHELL_OWNER || ring3_call_from_user())) {\n        gui_ime_render_rejected++;", fail = "ime:app reset refused" },
+    { id = "ime_refuse_resident_reset", config = "pc98", when = "after_build", replace = "sys/kern/gui.c", old = "    ime_set_render(table);", new = "    if (table) ime_set_render(table);", fail = "ime:resident reset accepted" },
+]
+
+[[check]]
+id = "unicode_lookup"
+spec = { path = "docs/decisions/kdebug/KSELFTEST_SPLIT_DESIGN.md", section = "2. ホストで動かす実装と変異" }
+subsystem = "system"
+level = "L2"
+sources = [
+    "build/config.mk",
+    "lib/utf8.h",
+    "sdk/include/os32",
+    "sys/fs/vfs.h",
+    "sys/include/appmem_types.h",
+    "sys/include/config.h",
+    "sys/include/endian_le.h",
+    "sys/include/kprintf.h",
+    "sys/include/memmap.h",
+    "sys/include/sys.h",
+    "sys/include/types.h",
+    "sys/kern/console/unicode_file.c",
+    "sys/kern/console/unicode_file.h",
+    "sys/kern/exec/surface_limits.h",
+    "sys/kern/mm/paging.h",
+    "sys/kern/mm/pgalloc.h",
+    "sys/kern/mm/physmem.h",
+    "tests/support/fixtures/fm_control/check.h",
+    "tests/support/fixtures/install_replace/start.S",
+    "tests/support/fixtures/kselftest/unicode_lookup.c",
+    "tests/support/kselftest_host.py",
+    "tests/support/media.py",
+    "tools/ops/kernel_includes.py",
+]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
+needs = []
+expect = "ひらがな・カタカナの両端の JIS 値と U+FFFF / U+10000 の未対応値 0。U+0000 に値のある表で BMP 外の切詰めを検出する"
+limits = "整列した合成表を使う。実表の公開範囲・所有ページ・U+4E00 の値は毎回の起動で確認する"
+gates = ["push", "main"]
+mutations = [
+    { id = "unicode_drop_kana_last", config = "pc98", when = "after_build", replace = "sys/kern/console/unicode_file.c", old = "cp <= UCS_KATAKANA_LAST", new = "cp < UCS_KATAKANA_LAST", fail = "unicode:kana endpoints" },
+    { id = "unicode_wrap_bmp", config = "pc98", when = "after_build", replace = "sys/kern/console/unicode_file.c", old = "if (cp > 0xFFFF) return 0;", new = "cp = (u16)cp;", fail = "unicode:BMP limit" },
+]
