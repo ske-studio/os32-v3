@@ -15,6 +15,7 @@ struct gap_storage {
     u8 submitted[GAP_PCM_BYTES];
     u8 dma[GAP_PCM_BYTES];
     struct snd_gap_period periods[GAP_PERIODS];
+    struct snd_gap_append append[SND2_MAX_SEGMENTS];
 };
 
 static struct gap_storage *storage;
@@ -62,6 +63,7 @@ i32 snd_gap_call(u32 op, void *buf, u32 size)
             storage = P2V(phys);
         }
         info = (struct snd_gap_info){.rc = OS32_ERR_IO};
+        kmemset(storage->append, 0, sizeof(storage->append));
         ready = 0;
         armed = 1;
         return 0;
@@ -102,6 +104,20 @@ void snd_gap_submit(u32 id, const void *pcm, u32 bytes)
     info.submitted_bytes += bytes;
 }
 
+void snd_gap_clear(const struct Snd2Stream *s, u32 seg)
+{
+    if (stream == s) storage->append[seg] = (struct snd_gap_append){0};
+}
+
+void snd_gap_append(const struct Snd2Stream *s, u32 seg, u32 now, u32 hw, u32 flags)
+{
+    if (stream != s) return;
+    /* A later append can finish the period without taking the exception. */
+    flags |= storage->append[seg].flags & SND_GAP_PERIOD_MARGIN;
+    if (flags & SND_GAP_APPEND_MARGIN) flags |= SND_GAP_PERIOD_MARGIN;
+    storage->append[seg] = (struct snd_gap_append){now, s->last_hw, hw, flags};
+}
+
 void snd_gap_retire(const struct Snd2Stream *s, u32 seg, const void *pcm,
                     u32 before, u32 now, int from_pi)
 {
@@ -117,7 +133,7 @@ void snd_gap_retire(const struct Snd2Stream *s, u32 seg, const void *pcm,
     u32 copy_us = arch_tick_budget_elapsed(begin);
     storage->periods[index] = (struct snd_gap_period){
         s->seg_n[seg], s->seg_n[seg] ? s->seg_first[seg] : ~0U,
-        before, s->last_hw, now, from_pi, copy_us
+        before, s->last_hw, now, from_pi, copy_us, storage->append[seg]
     };
     if (s->seg_n[seg]) info.data_periods = index + 1;
     if (from_pi && copy_us > info.max_pi_copy_us) info.max_pi_copy_us = copy_us;

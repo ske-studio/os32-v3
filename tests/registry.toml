@@ -3011,6 +3011,27 @@ mutations = [
 ]
 
 [[check]]
+id = "snd_gap"
+x86_seconds = { pc98 = 3 }
+spec = { path = "docs/design/drivers/sound/cs4231/pcm_cs4231.md", section = "ソフト OPNA の欠音の観測" }
+subsystem = "sound"
+level = "L1"
+sources = ["sys/kern/kdebug/snd_gap.c", "sys/hal/sound/snd2_seg.c", "sys/hal/sound/snd2_int.h", "sys/include/snd_gap_contract.h", "userland/diag/snd_gap/main.c", "sdk/include/os32", "tests/support/fixtures/snd_gap", "tests/support/fixtures/mucom88/finite.pcm.gz", "tools/sound/snd-gap"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "arm から DRAIN までの採取、余白内の PI 補充記録、短い書き込みでの搬出、退役記録の容量境界、外部 PCM の無音と採取窓の欠けを照合する"
+limits = "ホストでの HAL リング・タイマ・ファイル入出力・外部 PCM 窓の模型。実際の欠音と IRQ 時間は NP21/W で別途測る"
+gates = ["push", "main"]
+weekly_only = ["pc98"]
+mutations = [
+ { id = "unbounded_retire", config = "pc98", when = "after_build", replace = "sys/kern/kdebug/snd_gap.c", old = "info.periods == GAP_PERIODS || ", new = "0 || ", fail = "retire capacity and capture loss" },
+ { id = "omit_margin_append_flag", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_seg.c", old = "if (i == 1 && inside_margin(s, hw)) flags |= SND_GAP_APPEND_MARGIN;", new = "/* omit margin flag */", fail = "PI margin append record" },
+ { id = "export_wrong_tail_offset", config = "pc98", when = "after_build", replace = "userland/diag/snd_gap/main.c", old = "SND_GAP_DMA, dma_bytes, tail_bytes", new = "SND_GAP_DMA, 0, tail_bytes", fail = "exported DMA tail offset" },
+ { id = "ignore_external_pcm", config = "pc98", when = "after_build", replace = "tools/sound/snd-gap/verify_snd_gap.py", old = "return compare(aligned, expected[first * FRAME_BYTES:], first)", new = "return []", fail = "external silence despite guest ring match" },
+]
+
+[[check]]
 id = "snd2_pi_trace"
 x86_seconds = { pc98 = 8 }
 spec = { path = "docs/decisions/sound/V86_SOFT86_DESIGN.md", section = "最初の DOS 聴取の実装と受入" }

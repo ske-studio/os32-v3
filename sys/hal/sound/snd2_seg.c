@@ -21,6 +21,9 @@ static void clear_segment(Snd2Stream *s, u32 seg)
 #ifdef SND2_REFILL_DIAG
     s->refill_tried &= ~(1U << seg);
 #endif
+#ifdef SND_GAP_DIAG
+    snd_gap_clear(s, seg);
+#endif
 }
 
 static void append(Snd2Stream *s, u32 seg)
@@ -41,6 +44,15 @@ static void append(Snd2Stream *s, u32 seg)
     s->copied += n;
 }
 
+#ifdef SND_GAP_DIAG
+static void append_observed(Snd2Stream *s, u32 seg, u32 now, u32 hw, u32 flags)
+{
+    u32 used = s->seg_n[seg];
+    append(s, seg);
+    if (s->seg_n[seg] != used) snd_gap_append(s, seg, now, hw, flags);
+}
+#endif
+
 void snd2_seg_reset(Snd2Stream *s, u32 now)
 {
     for (u32 i = 0; i < s->nseg; ++i)
@@ -53,7 +65,11 @@ void snd2_seg_reset(Snd2Stream *s, u32 now)
 void snd2_seg_prime(Snd2Stream *s)
 {
     for (u32 i = 0; i <= s->lead; ++i)
+#ifdef SND_GAP_DIAG
+        append_observed(s, i, s->last_obs_ms, s->last_hw, 0);
+#else
         append(s, i);
+#endif
 }
 
 void snd2_seg_resync(Snd2Stream *s, u32 now)
@@ -106,7 +122,11 @@ u32 snd2_seg_played_now(const Snd2Stream *s)
     return s->played + (offset < n ? offset : n);
 }
 
-static void refill(Snd2Stream *s, u32 p, u32 hw, int publishing, int from_pi)
+static void refill(Snd2Stream *s, u32 p, u32 hw, int publishing, int from_pi
+#ifdef SND_GAP_DIAG
+                   , u32 now
+#endif
+                   )
 {
     /* A 384-frame DMA step can pass the next short period between
      * observations. Publish two 256-frame periods within one 512-frame copy
@@ -123,7 +143,13 @@ static void refill(Snd2Stream *s, u32 p, u32 hw, int publishing, int from_pi)
 #endif
             break;
         }
+#ifdef SND_GAP_DIAG
+        u32 flags = from_pi ? SND_GAP_APPEND_PI : 0;
+        if (i == 1 && inside_margin(s, hw)) flags |= SND_GAP_APPEND_MARGIN;
+        append_observed(s, seg, now, hw, flags);
+#else
         append(s, seg);
+#endif
         if (publishing && (--copies == 0 || s->copied == s->written)) break;
     }
 }
@@ -135,7 +161,11 @@ void snd2_seg_after_publish(Snd2Stream *s, u32 hw, u32 now)
     if (p >= s->nseg || snd2_backtracked(s->last_hw / s->period, s->last_hw, p, hw) ||
         now - s->last_progress_ms >= s->period * s->nseg * 1000U / s->fmt.rate)
         return;
+#ifdef SND_GAP_DIAG
+    refill(s, p, hw, 1, 0, now);
+#else
     refill(s, p, hw, 1, 0);
+#endif
 }
 
 int snd2_seg_observe(Snd2Stream *s, int have_pos, u32 hw, u32 now, int from_pi)
@@ -191,6 +221,11 @@ int snd2_seg_observe(Snd2Stream *s, int have_pos, u32 hw, u32 now, int from_pi)
 #endif
         clear_segment(s, prev);
     }
-    if (!s->paused) refill(s, p, hw, 0, from_pi);
+    if (!s->paused)
+#ifdef SND_GAP_DIAG
+        refill(s, p, hw, 0, from_pi, now);
+#else
+        refill(s, p, hw, 0, from_pi);
+#endif
     return 0;
 }

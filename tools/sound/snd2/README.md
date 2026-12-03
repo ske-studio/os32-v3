@@ -117,4 +117,4 @@ if0.serial は行頭にホスト時刻等を挿入しない生シリアルで、
 
 ### ソフト OPNA の曲中 PCM
 
-PC-98 の窓 1 で MUCOM の仮想 OPNA の出力を収録し、装置が提出した PCM と照合する。曲中の無音区間と underrun 件数を併記する。旧 IL 診断の右チャンネルの目印は段 4 で廃止した。
+PC-98 の窓 1 での固定曲の採取と 8 回の判定は [SND-SOFT-GAP の受入台本](../snd-gap/pc98emu-acceptance.md) を参照。
