@@ -9,17 +9,17 @@
 
 「分離が終わっている」の定義 (3 つとも): (a) HAL に登録の口があり装置がその実装として登録している、(b) HAL のファイルが装置・機種の固有の物を知らない、(c) 上の層 (kern・KAPI・FS・シェル・GUI) が装置の関数を直に呼ばない。
 
-## 1. 分離の現状 (2026-12-03、main dca50b2ba)
+## 1. 分離の現状 (2026-12-04、main 410b130c2)
 
 | 領域 | 登録・移行した経路 | 残っている直結と受入 |
 |---|---|---|
 | 時計 | 両機種の RTC は ClockOps に登録 | ver_collect.c の CPU 計測表示は PC-98 の診断を直接呼ぶ。診断だけの登録表は増やさない。 |
-| 入力 A | IME の入力取得と機種別 keymap 登録を移行 | 対象経路は分離済み。E-p/L の着地と G/R・S4/G4 の受入は未確認。 |
+| 入力 A | IME の入力取得と機種別 keymap 登録を移行 | 対象経路は分離済み。E-p/L は main (50f643e、req176)。G/R・S4/G4 の受入は未確認。 |
 | 音 B | PC-98 の CS4231・FM・仮想 OPNA が登録され、段 4 の MUCOM は chip 経由 | 旧 FM/SSG・ブザーの KAPI 直結、snd2_v1.c の PCM 契約と pcm_cs4231.c の別経路が残る。欠音は別に判定する。PowerMac PCM は別票。 |
 | シリアル C | SerialFS と IME 辞書は PortOps 経由 | 対象経路は分離済み。 |
 | 網 C | SerialFS は net_rx_state を使い、GEM は独立枠 | nic.h の公開 ID は装置名の固定列挙。LAN 表示の受入が残る。 |
-| 表示 D/E1〜E3 | 登録と選択は機種側、kern の前景処理は HAL 経由 | 旧文字 ROM の KAPI は kcg_read_ank/kanji を直接呼ぶ。Cirrus の CUI↔GUI は受入待ち。 |
-| 記憶装置 1〜3 | FDC/IDE 登録、FAT・ISO の媒体世代、loop、旧 IDE と PowerMac 導入は Device 経由 | CD 交換直後の初回 mount は受入中。HDPREP 4b の明示番号は未実装。 |
+| 表示 D/E1〜E3 | 登録と選択は機種側、kern の前景処理は HAL 経由 | 旧文字 ROM の KAPI は kcg_read_ank/kanji を直接呼ぶ。Cirrus の CUI↔GUI は受入済み (req181、GFX-HAL-CIRRUS を閉鎖)。残りは S1 (planar の転送) と GFX-VER-TARGET (ver の文言)。 |
+| 記憶装置 1〜3 | FDC/IDE 登録、FAT・ISO の媒体世代、loop、旧 IDE と PowerMac 導入は Device 経由 | CD 交換直後の初回 mount (edeee60、req172・173) と HDPREP 4b の明示番号 (9450feb、req186・187) は main。 |
 
 ## 2. 第一波の結果
 
