@@ -2972,6 +2972,25 @@ mutations = [{ id = "format_skip_permission", config = "pc98", when = "after_bui
     { id = "accept_drive_suffix", config = "pc98", when = "after_build", replace = "userland/shell/cmd_sys.c", old = "*p > '3' || p[1]", new = "*p > '3'", fail = "format drive, sector count or rejection mismatch" }]
 
 [[check]]
+id = "atapi_mount"
+x86_seconds = { pc98 = 3 }
+spec = { path = "docs/design/drivers/ata/atapi.md", section = "CD 交換直後の読み出し" }
+subsystem = "fs"
+level = "L2"
+sources = ["sys/dev/ata/atapi.c", "sys/dev/ata/atapi.h", "sys/dev/ata/atapi_pio.inc", "sys/dev/ata/cd_body.c", "sys/dev/ata/cd_body.h", "sys/include/atapi_contract.h", "sys/include/ide_bus.h", "sys/fs/isofs", "sys/fs/vfs.c", "sys/fs/vfs_fd.c", "sys/hal/block/dev.c", "sys/platform/pc98/boot_names.c", "sys/kern/mm/kmalloc.c", "sys/kern/kstring.c", "sys/kern/kstring_c.c", "tests/fs/atapi_mount.py", "tests/support/fixtures/atapi_mount", "tests/support/fixtures/input_policy/entry.S"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "CD 交換後の 3Ah → UNIT ATTENTION → READY と、準備中（04h/00h・04h/01h）から READY への遷移で初回 mount が通る。空トレイは 3Ah を 2 回確認して待たずに失敗し、単セクタで読み直さない。開始指示待ちは即時失敗し、準備中が続く場合は回数と待ち時間が上限内"
+limits = "ATAPI の taskfile、PACKET 応答および時計は模型。VFS mount 経路を用い、実ドライブと NP21/W の交換操作は実行しない"
+gates = ["push", "main"]
+mutations = [
+    { id = "no_readiness_bound", config = "pc98", when = "after_build", replace = "sys/dev/ata/atapi.c", old = "for (int tries = 0; tries < ATAPI_READY_RETRIES; tries++) {", new = "for (;;) {", fail = "readiness poll bound" },
+    { id = "skip_readiness_wait", config = "pc98", when = "after_build", replace = "sys/dev/ata/atapi.c", old = "ret = atapi_wait_read_ready();", new = "ret = ATAPI_ERR_IO;", fail = "first mount after CD swap" },
+    { id = "skip_no_media_confirmation", config = "pc98", when = "after_build", replace = "sys/dev/ata/atapi.c", old = "if (saw_no_media) return ATAPI_ERR_NO_MEDIA;", new = "return ATAPI_ERR_NO_MEDIA;", fail = "first mount after transient 3Ah" },
+]
+
+[[check]]
 id = "pc98_loop_mount"
 x86_seconds = { pc98 = 52 }
 spec = { path = "docs/design/fs/README.md", section = "vfs" }

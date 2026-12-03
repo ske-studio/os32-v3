@@ -665,9 +665,50 @@ int atapi_drive_index(void)
     return (s_drvsel == ATAPI_DRV_SLAVE) ? 1 : 0;
 }
 
-int atapi_test_unit_ready(void)
+static int atapi_test_unit_ready_raw(void)
 {
     u8 cdb[ATAPI_CDB_BYTES];
+
+    atapi_clear_cdb(cdb);
+    cdb[0] = SCSI_CMD_TEST_UNIT_READY;
+    s_last_sense = ATAPI_SK_NO_SENSE;
+    return atapi_packet_nodata(cdb);
+}
+
+/* A READ(10) just reported a readiness error with the bank selected.
+ * Clear pending sense, then poll without issuing media reads. */
+static int atapi_wait_read_ready(void)
+{
+    int saw_no_media = 0;
+
+    for (int tries = 0; tries < ATAPI_READY_RETRIES; tries++) {
+        u8 sk, asc, ascq;
+        int ret = atapi_request_sense(&sk, &asc, &ascq);
+        if (ret != ATAPI_OK) return ret;
+        if (sk == ATAPI_SK_NOT_READY && asc == ATAPI_ASC_MEDIUM_NOT_PRESENT) {
+            /* NP21/W may report 3Ah once before signaling a media change. */
+            if (saw_no_media) return ATAPI_ERR_NO_MEDIA;
+            saw_no_media = 1;
+        } else {
+            saw_no_media = 0;
+            if (sk == ATAPI_SK_NOT_READY && asc == ATAPI_ASC_BECOMING_READY
+                && ascq != ATAPI_ASCQ_INIT_CMD_REQUIRED) {
+                atapi_delay_us(ATAPI_READY_WAIT_US);
+            } else if (sk != ATAPI_SK_UNIT_ATTENTION) {
+                return ATAPI_ERR_IO;
+            }
+        }
+
+        ret = atapi_test_unit_ready_raw();
+        if (ret != ATAPI_ERR_IO ||
+            (s_last_sense != ATAPI_SK_UNIT_ATTENTION &&
+             s_last_sense != ATAPI_SK_NOT_READY)) return ret;
+    }
+    return ATAPI_ERR_IO;
+}
+
+int atapi_test_unit_ready(void)
+{
     int ret;
 
     if (!cdrom_present) return ATAPI_ERR_NO_DRIVE;
@@ -675,10 +716,7 @@ int atapi_test_unit_ready(void)
 
     atapi_select_bank(1);
 
-    atapi_clear_cdb(cdb);
-    cdb[0] = SCSI_CMD_TEST_UNIT_READY;
-
-    ret = atapi_packet_nodata(cdb);
+    ret = atapi_test_unit_ready_raw();
 
     atapi_select_bank(0);
 
@@ -707,6 +745,7 @@ int atapi_read_capacity(AtapiCapacity *cap)
 static int atapi_read10(u32 lba, u32 n, u8 *dst)
 {
     int attempt;
+    int checked_ready = 0;
     int ret = ATAPI_ERR_IO;
 
     for (attempt = 0; attempt <= ATAPI_UA_RETRIES; attempt++) {
@@ -735,6 +774,14 @@ static int atapi_read10(u32 lba, u32 n, u8 *dst)
         /* 落ちたコマンドの引数 (診断の行は最後に落ちたコマンドとその時点の状態) */
         s_diag_lba = lba;
         s_diag_n = n;
+        if (!checked_ready && ret == ATAPI_ERR_IO &&
+            (s_last_sense == ATAPI_SK_UNIT_ATTENTION ||
+             s_last_sense == ATAPI_SK_NOT_READY)) {
+            checked_ready = 1;
+            ret = atapi_wait_read_ready();
+            if (ret != ATAPI_OK) return ret;
+            continue;
+        }
         if (s_last_sense != ATAPI_SK_UNIT_ATTENTION) break;
     }
     return ret;
@@ -743,7 +790,8 @@ static int atapi_read10(u32 lba, u32 n, u8 *dst)
 /* 読みが失敗したときの 1 行 (ATAPI_DIAG_MAX 行まで)。NP21/W と実機で
  * 「どこで落ちたか」を画面で分けるため。lba / n は**最後に落ちた READ(10)**
  * (複数セクタが落ちて 1 セクタずつ読み直したなら、その 1 セクタ) で、
- * st / err / sense / got もそのコマンドの終わった時点の値。req は呼び手の範囲:
+ * st / err / sense / got は最後の PACKET の値 (準備確認の PACKET も含む)。
+ * req は呼び手の範囲:
  *   sense=5 (ILLEGAL REQUEST) = 範囲外か、ドライブに媒体が無い (NP21/W は
  *            空のドライブへの READ(10) を ILLEGAL REQUEST / asc 21h で返す)
  *   sense=2 = NOT READY、sense=6 = UNIT ATTENTION (出し直しても落ちた)
@@ -775,8 +823,9 @@ int atapi_read_sectors(u32 lba, u32 count, void *buf)
 
         /* 複数セクタが失敗したら、その範囲を 1 セクタずつ読み直す
          * (ドライブとの相性・範囲のどこかの読めないセクタ)。
-         * 1 セクタでも落ちたらそこで失敗を返す */
-        if (ret != ATAPI_OK && n > 1) {
+         * 媒体なし・タイムアウト、または単セクタでの失敗はそのまま返す */
+        if (ret != ATAPI_OK && ret != ATAPI_ERR_NO_MEDIA &&
+            ret != ATAPI_ERR_TIMEOUT && n > 1) {
             u32 i;
             s_stats.multi_fail++;
             for (i = 0; i < n; i++) {

@@ -16,5 +16,23 @@ ATAPI 単体 DEVICE RESET は HDD の設定へ触れない。
 L2 の短い待ち 20 回×10µs、以後 100µs、SRST 保持・回復待ちを維持する。
 D5a では待ち・reset の条件や位置を変更しない。
 READ(10) は最大 `ATAPI_READ_MAX_SECTORS` ごと、複数読み失敗時は既存どおり
-必要な範囲を単セクタで再試行する。ISO 側はその失敗結果を受けて必要セクタを
+必要な範囲を単セクタで再試行する。媒体なしやタイムアウトでは再試行しない。
+ISO 側はその失敗結果を受けて必要セクタを
 再取得する場合がある。媒体世代は既存の UNIT ATTENTION / NOT READY 規則で進める。
+
+## CD 交換直後の読み出し
+
+READ(10) が UNIT ATTENTION または NOT READY を返したときは、REQUEST SENSE
+で原因を確かめる。UNIT ATTENTION と最初の 3Ah (媒体なし) では TEST UNIT READY
+を直ちに出す。3Ah が続けば媒体なしを返す。NOT READY の 04h/xx は 250ms 後に
+TEST UNIT READY を出す。開始指示を要する 04h/02h では直ちに失敗を返す。
+準備確認が通ったら READ(10) を再発行する。
+TEST UNIT READY は最大 20 回で、ポーリング間隔の合計は最大 5 秒。各 PACKET
+の転送には既存のコマンドタイムアウトが適用される。その他の NOT READY は
+待たずに失敗を返す。
+[SFF-8020i の TEST UNIT READY](https://www.jmargolin.com/project/SFF8020i.pdf#page=213)、
+[T10 の ASC/ASCQ 一覧](https://www.t10.org/lists/asc-num.htm)を参照。
+
+ISO9660 の PVD 読み出しが成功し、その間に ATAPI の媒体世代が進んだ場合、
+初回 mount は新しい世代で PVD を読み直してから公開する。ATAPI の準備確認を
+含む読み出しが失敗した場合はそのエラーで mount を終了する。
