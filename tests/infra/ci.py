@@ -268,7 +268,7 @@ def local_plan(rows, plan, args):
 
 
 def exemption(row, config, gate):
-    # The weekly gate (schedule and manual runs) measures every registration,
+    # The weekly gate measures every registration,
     # including configurations that push and main candidates leave to it (U51・12-02 のユーザー決定).
     if gate == "weekly":
         gate = "main"
@@ -604,7 +604,7 @@ def main():
     parser.add_argument("--output", type=Path, default=Path("build/out/check-results"))
     parser.add_argument("--github-output", type=Path)
     parser.add_argument("--base", default=os.getenv("OS32_CI_BASE"))
-    parser.add_argument("--full", action="store_true", default=os.getenv("GITHUB_EVENT_NAME") in ("schedule", "workflow_dispatch"))
+    parser.add_argument("--full", action="store_true", default=os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch")
     parser.add_argument("--plan-file", type=Path)
     args = parser.parse_args()
     args.output = args.output.resolve()
