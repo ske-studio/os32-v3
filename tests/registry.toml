@@ -773,16 +773,19 @@ id = "ppc_hwb_command"
 spec = { path = "docs/design/tools/checks/tests_v2.md", section = "PowerMac の HW run 中断" }
 subsystem = "system"
 level = "L4"
-sources = ["make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_hwb", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_sfs_link.py", "sys/kern/exec/exec.c", "sys/kern/exec/exec_abort.inc", "sys/platform/powermac/pci_backend.c"]
+sources = ["make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_hwb", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_sfs_link.py", "sys/kern/exec/exec.c", "sys/kern/exec/exec_abort.inc", "sys/platform/powermac/pci_backend.c", "userland/shell/cmd_hw.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
 ppc_seconds = { link-sh = 155 }
 needs = []
-expect = "4組の中断・保留行と再 load"
+expect = "LAN と USB 救済の wait・poll 4組で ABORT・先打ちを使った echo・再 load の POINT を確認。USB Ctrl+C の wait でも ABORT・先打ちを使った echo を確認"
 limits = "7450 KDEBUG"
 gates = ["push", "main"]
-mutations = [{ id = "hwb_sticky", config = "link-sh", when = "after_build", replace = "sys/kern/exec/exec_abort.inc", old = "u32 pending = g_hwb_abort_pending;\n    g_hwb_abort_pending = 0;", new = "u32 pending = g_hwb_abort_pending;", fail = "reload POINT retained abort" }]
+mutations = [
+    { id = "hwb_sticky", config = "link-sh", when = "after_build", replace = "sys/kern/exec/exec_abort.inc", old = "u32 pending = g_hwb_abort_pending;\n    g_hwb_abort_pending = 0;", new = "u32 pending = g_hwb_abort_pending;", fail = "reload POINT retained abort" },
+    { id = "ppc_hwb_ignore_interrupt", config = "link-sh", when = "after_build", replace = "userland/shell/cmd_hw.c", old = "int interrupted = exec_cmd_interrupted();", new = "int interrupted = 0;", fail = "ctrlc wait expected ABORT, got OK" },
+]
 
 [[check]]
 id = "sfs_stale_peer"
@@ -2537,6 +2540,7 @@ mutations = [
     { id = "key_overtakes_action", config = "pc98", when = "after_build", replace = "sys/hal/input/legacy_ring.c", old = "!cooked->count || input_delivery_action_due()", new = "!cooked->count", fail = "public policy ABI or v2 LE mismatch" },
     { id = "lose_bsd_fkeys", config = "pc98", when = "after_build", replace = "sys/input/input_policy.c", old = "action = KBD_POLICY_ACTION_BSD_SPECIAL;", new = "action = 0;", fail = "public policy ABI or v2 LE mismatch" },
     { id = "keep_interrupt_in_editor", config = "link-sh", when = "after_build", replace = "sys/input/input_policy.c", old = "if (dst.context == INPUT_CONTEXT_LINE_EDIT) action = KBD_POLICY_ACTION_CANCEL_LINE;", new = "if (0) action = KBD_POLICY_ACTION_CANCEL_LINE;", fail = "public policy ABI or v2 LE mismatch" },
+    { id = "ppc_interrupt_also_cooked", config = "link-sh", when = "after_build", replace = "sys/input/input_policy.c", old = "if (running) return input_interrupt_capture(&dst, action) == 0;", new = "if (running) { (void)input_interrupt_capture(&dst, action); return 0; }", fail = "mismatch (probe 99)" },
     { id = "pc98_reverse_tab", config = "pc98", when = "after_build", replace = "sys/input/input_policy.c", old = "(mask & KM_MOD_ALT) && !(mask & KM_MOD_CTRL)", new = "mask == KM_MOD_ALT", fail = "public policy ABI or v2 LE mismatch" },
     { id = "eat_copy_break", config = "link-sh", when = "after_build", replace = "sys/input/input_policy.c", old = "&& wm_action;", new = "&& action != 0;", fail = "public policy ABI or v2 LE mismatch" },
     { id = "eat_copy_make", config = "pc98", when = "after_build", replace = "userland/gshell/src/raw_keyboard.rs", old = "if evaluated && wm_action", new = "if evaluated && action != 0", fail = "legacy GUI window delivery mismatch" },

@@ -93,9 +93,11 @@ def interrupt(vm, peer, via, op, runs, deadline):
         vm.key("c", ("ctrl",), deadline)
     else:
         peer.notify_number(PPC_DIAG, 3, b"\x03", deadline)
-    end = f"HW run={ident} op=end rc=ABORT"
-    until(vm, deadline, f"{op} ABORT and prompt", lambda: not word("hwb_active") and
-          re.search(re.escape(end) + r"[\s\S]*" + PROMPT, screen_text(vm, deadline)))
+    end = rf"HW run={ident} op=end rc=(\w+)[\s\S]*{PROMPT}"
+    completed = until(vm, deadline, f"{via} {op} completion and prompt",
+                      lambda: not word("hwb_active") and re.search(end, screen_text(vm, deadline)))
+    if completed[1] != "ABORT":
+        raise Failure(f"{via} {op} expected ABORT, got {completed[1]}")
     record_run(vm, ident, op, active=0, result="ABORT")
     label = f"retained-{via}-{op}"
     bound = min(deadline, time.monotonic() + 20)
