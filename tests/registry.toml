@@ -4711,7 +4711,7 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/design/kdebug/kdebug_module.md", section = "PC-98 週次ホストの自己試験" }
 subsystem = "system"
 level = "L2"
-sources = ["sys/kern/kstring_asm.asm", "sys/kern/kstring.c", "sys/kern/kstring.h", "sys/kern/mm/kmalloc.c", "sys/kern/mm/kmalloc.h", "sys/kern/kprintf.c", "sys/kern/kprintf_format.inc", "sys/kern/kprintf_attr.c", "sys/platform/pc98/console_attr.c", "sys/platform/pc98/platform_kprintf.h", "sys/include/kprintf.h", "sys/include/console.h", "sys/include/console_attr.h", "sys/include/types.h", "tools/ops/kernel_includes.py", "tests/support/kselftest_host.py", "tests/support/fixtures/install_replace/start.S", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/kselftest/kernel_primitives.c"]
+sources = ["sys/kern/kstring_asm.asm", "sys/kern/kstring.c", "sys/kern/kstring.h", "sys/kern/mm/kmalloc.c", "sys/kern/mm/kmalloc.h", "sys/kern/kprintf.c", "sys/kern/kprintf_format.inc", "sys/kern/kprintf_attr.c", "sys/platform/pc98/console_attr.c", "sys/platform/pc98/platform_kprintf.h", "sys/include/kprintf.h", "sys/include/console.h", "sys/include/console_attr.h", "sys/include/types.h", "tools/ops/kernel_includes.py", "tests/support/kselftest_host.py", "tests/support/fixtures/install_replace/start.S", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/kselftest/kernel_primitives.c", "sys/platform/pc98/pc98.h", "sdk/include/os32", "sys/include/callconv.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -4731,7 +4731,7 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/design/kdebug/kdebug_module.md", section = "PC-98 週次ホストの自己試験" }
 subsystem = "system"
 level = "L2"
-sources = ["sys/kern/kprintf.c", "sys/kern/kprintf_format.inc", "sys/kern/kprintf_attr.c", "sys/platform/pc98/console_attr.c", "sys/platform/pc98/platform_kprintf.h", "sys/include/kprintf.h", "sys/include/console.h", "sys/include/console_attr.h", "sys/include/types.h", "tools/ops/kernel_includes.py", "tests/support/kselftest_host.py", "tests/support/fixtures/install_replace/start.S", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/kselftest/kernel_print.c"]
+sources = ["sys/kern/kprintf.c", "sys/kern/kprintf_format.inc", "sys/kern/kprintf_attr.c", "sys/platform/pc98/console_attr.c", "sys/platform/pc98/platform_kprintf.h", "sys/include/kprintf.h", "sys/include/console.h", "sys/include/console_attr.h", "sys/include/types.h", "tools/ops/kernel_includes.py", "tests/support/kselftest_host.py", "tests/support/fixtures/install_replace/start.S", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/kselftest/kernel_print.c", "sys/platform/pc98/pc98.h", "sdk/include/os32", "sys/include/callconv.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -4750,7 +4750,7 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/design/kdebug/kdebug_module.md", section = "PC-98 週次ホストの自己試験" }
 subsystem = "system"
 level = "L2"
-sources = ["sys/platform/pc98/bootinfo_check.c", "sys/kern/init/bootlog.c", "sys/platform/pc98/bootinfo_native.h", "sys/platform/pc98/bootinfo_wire.h", "sys/include/bootlog.h", "lib/le_internal.h", "lib/utf8.h", "sys/kern/kstring.h", "sys/kern/kstring_asm.asm", "sys/include/types.h", "tools/ops/kernel_includes.py", "tests/support/kselftest_host.py", "tests/support/fixtures/install_replace/start.S", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/kselftest/boot_records.c"]
+sources = ["sys/platform/pc98/bootinfo_check.c", "sys/kern/init/bootlog.c", "sys/platform/pc98/bootinfo_native.h", "sys/platform/pc98/bootinfo_wire.h", "sys/include/bootlog.h", "lib/le_internal.h", "lib/utf8.h", "sys/kern/kstring.h", "sys/kern/kstring_asm.asm", "sys/include/types.h", "tools/ops/kernel_includes.py", "tests/support/kselftest_host.py", "tests/support/fixtures/install_replace/start.S", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/kselftest/boot_records.c", "sys/include/config.h", "sdk/include/os32", "sys/include/callconv.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
