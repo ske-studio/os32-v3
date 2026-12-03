@@ -10,6 +10,7 @@ unsigned model_if = 1;
 static unsigned frame;
 static int fail_next_setup;
 static int playing, resync_wait, resync_masks, observed_pi;
+static int resync_pi_reads;
 
 
 static int abort_irq, wait_delivered, starting, start_pi, start_reads, start_clears;
@@ -52,6 +53,7 @@ unsigned inp(unsigned port)
     if (port == PCM_PORT_R1) {
         if (index_reg == PCM_I_ALTSTAT) {
             if (starting) ++start_reads;
+            if (resync_masks == 1) ++resync_pi_reads;
             observed_pi = regs[index_reg] & PCM_ALT_PI;
             return regs[index_reg] | reserved_bit;
         }
@@ -138,6 +140,9 @@ void dma_chan_mask(unsigned ch, const void *owner)
     if (resync_wait) {
         require(!(regs[PCM_I_ERRSTAT] & PCM_ERR_DRS) || s_claimed, "mask before DRS");
         ++resync_masks;
+        /* PI may latch after tick ack and before the STOP proof. */
+        if (resync_masks == 1 && !s_claimed && !reserved_bit)
+            regs[PCM_I_ALTSTAT] = PCM_ALT_PI;
     }
     ++writes;
 }
@@ -150,6 +155,9 @@ void dma_chan_ack_tc(unsigned ch, const void *owner) { require(owned && ch == 1,
 int dma_chan_setup(unsigned ch, const void *owner, u32 phys, u32 size, int dir, int mode)
 {
     require(owned && ch == 1, "other owner setup");
+    if (resync_wait)
+        require(resync_pi_reads == (reserved_bit ? 1 : 2) &&
+                !regs[PCM_I_ALTSTAT], "resync PI stop proof");
     if (fail_next_setup) {
         fail_next_setup = 0;
         return -1;

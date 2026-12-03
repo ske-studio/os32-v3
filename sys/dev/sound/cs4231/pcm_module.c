@@ -319,6 +319,11 @@ int pcm_diag_wss_irq(void)
         if (closed) rc = closed;
         else if (!observed) rc = OS32_ERR_IO;
     }
+    /* A failed resync in tick/IRQ has closed the stream handle. The
+     * module's quiet callback finishes the deferred IRQ detach and ring
+     * retention before reporting that the quarantined backend is busy. */
+    if (pcm_quarantined && irq_target) (void)candidate.quiet();
+
     unsigned flags = irq_save();
     if (pcm_quarantined || irq_lines[idx].count || pcm_state() != PCM_ST_CLOSED ||
         (u8)inp(PCM_PORT_ROUTE) != bios_route) {

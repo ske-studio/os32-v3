@@ -30,11 +30,13 @@ def verify(config):
         subprocess.run([sys.executable, "-B", "tools/gen_sqlite_imports.py", "--module", "pcm",
                         "--out-dir", tmp], check=True)
         exe = Path(tmp) / "boot"
-        subprocess.run(["gcc", "-m32", "-std=gnu11", "-O2", "-nostdlib", "-static",
-                        "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
-                        "-fno-pie", "-no-pie", "-ffreestanding", "-fno-stack-protector",
-                        "-DTICK_PROBE", "-D__cdecl=", "-I" + tmp, "-Itests/support/fixtures/fm_probe", "-I.",
-                        *include_flags(ROOT), "tests/support/fixtures/pcm_route/boot.c",
+        cc = ["gcc", "-m32", "-std=gnu11", "-O2", "-nostdlib", "-static",
+              "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
+              "-fno-pie", "-no-pie", "-ffreestanding", "-fno-stack-protector",
+              "-DTICK_PROBE", "-D__cdecl=", "-I" + tmp, "-I."]
+        includes = include_flags(ROOT)
+        subprocess.run([*cc, "-Itests/support/fixtures/fm_probe", *includes,
+                        "tests/support/fixtures/pcm_route/boot.c",
                         "sys/kern/module/module_image.c", "-o", exe], check=True)
         rc = subprocess.run(["qemu-i386", exe]).returncode
         if rc == 3:
@@ -43,6 +45,18 @@ def verify(config):
             raise RuntimeError("WSS diagnostic window")
         if rc:
             raise RuntimeError("PCM boot admission")
+
+        exe = Path(tmp) / "wss_timeout"
+        codec = "sys/dev/sound/cs4231"
+        subprocess.run([*cc, "-DOS32_PCM_MODULE", "-Itests/support/fixtures/pcm_route", *includes,
+                        "tests/support/fixtures/pcm_route/wss_timeout.c",
+                        *[f"{codec}/pcm_{name}.c" for name in ("body", "hw", "cs4231", "cs4231_math")],
+                        *[f"sys/hal/sound/snd2_{name}.c" for name in
+                          ("reg", "caps", "stream", "stg", "seg", "v1")],
+                        "sys/kern/irq/irq.c", "sys/kern/irq/irq_math.c", "sys/kern/kstring_c.c",
+                        "sys/dev/dma/dma8237.c", "sys/dev/dma/dma8237_math.c", "lib/dma_contract.c",
+                        "-o", exe], check=True)
+        subprocess.run(["qemu-i386", exe], check=True)
 
 
 if __name__ == "__main__":
