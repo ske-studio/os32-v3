@@ -42,3 +42,29 @@ PC-98 は `make kernel-tick-probe`、PowerMac は `make ARCH=ppc PLATFORM=powerm
 ## 協調 I/O と時計の計測
 
 PC-98 の TICK_PROBE_BUILD=1、PowerMac の INPUT_MEASURE_DIAG_BUILD=1 かつ FEATURE_KDEBUG=1 で、dispatcher の callback 数・経過 count・時計失敗と、親子 syscall をまたがない最外区間の最大値を記録する。時計は直前の成功値より小さい標本だけを数える。PC-98 の splash raster 診断像も SPLR 区間の逆行回数を記録する。製品ではこの記録を外し、既存の PC-98 clamp getter は 0 を返す。両構成で単調時計、失敗時の出力、dispatcher の戻り値・再予約・公平枠は同じ。互換 callback 後の最後の時計照合が失敗した回は公平枠を進めない。
+
+## PC-98 HDD の SLACK 自己試験
+
+post-exec で対の kdebug 部品が `/etc/kdebug-weekly` を一度 stat する。未発見なら通常、空の通常ファイルなら週次を選ぶ。その他の結果は自己試験失敗。空でない SLACK の通常試験は先頭 PFN の取得・返却、または既存 owner での再取得拒否を確かめ、owner と空き数を復元して 1 件を計上する。週次は続けて全頁を巡回する。空なら両端を記録し、逆転は失敗とする。
+
+製品像の同一性の範囲は `KDEBUG=0` の起動経路、常駐カーネル像、起動 FD とする。
+同梱する `kdebug.bin` と、そのハッシュに結び付く `hwdev.mod` の差は MINIMAL.PKG とインストール ISO に反映される。
+
+受入は当該配布物の kernel.map の resident 終端と SLACK 上限 ASSERT の配置式から、下端を含み上端を含まない PFN の組を求める。短縮行の両端と試した PFN、週次の全頁行の両端をそれぞれ照合する。全頁では free + busy が期待頁数、taken が free、fail が 0。空範囲の省略は map の両端が同一の場合だけ認める。通常では全頁行があれば失敗とする。
+
+pc98emu は対象 main の checkout から、`pc98min.sh` の FD 導入と 16 項目を終えた HDD が稼働中の状態で次を一度呼ぶ。その段で選んだ配布物の展開ディレクトリと枠の API URL を渡し、終了値をその週の STATUS に含める。出力先は毎回新規とする。
+
+```sh
+tools/ops/kselftest_weekly.sh "$artifact_dir" "$np21w_api" "$weekly_dir/slack"
+```
+
+この入口は枠を停止して導入済み HDD を複製し、配布物とのカーネル一致を照合する。複製に同じ配布物の診断部品と週次の印を入れて CUI で一度起動する。単独では `tools/ops/kselftest_weekly.sh "$weekly_dir/slack" "$slot_ini"` が検証済み配布物を取得し、パッケージから使い捨て HDD を作る。
+
+文書差分だけなら `ci_fetch.sh --media-ancestor` の規則で祖先の媒体を選び、対象 main と実際の媒体の両 SHA を `source.json` と成功時の `result.json` に残す。診断には map と診断部品を含む配布物が要る。シェル到達時に累積カウンタを読み、観測途中の失敗でも停止後に boot.log の回収を試み、原因を `failure.txt` に残す。SHA・Image CRC・HDD loader・対の部品の RUNNING・SERVICES_READY public=1、成功数正・失敗数ゼロ・監査 skip ゼロが合格条件。boot.log、カウンタ、媒体の map・kernel・kdebug.bin、BUILD_INFO・SHA256SUMS と判定を一組に残す。
+
+PM の初回予行は同一配布物に対し次を normal と weekly で各一回実行する。基準配置 232 頁の場合、第1段の通常 283 件は試算で、受入では各起動の実測を記録する。SLACK の境界、RAM 登録・予約・割当を変えた候補では、取り込み前に weekly の成功も要る。
+
+```sh
+python3 -B tools/ops/kselftest_hdd.py --artifact "$art" --sha "$sha" \
+    --ini "$ini" --mode "$mode" --out "$evidence/$mode"
+```

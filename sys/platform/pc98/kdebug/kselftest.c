@@ -223,7 +223,7 @@ int kselftest_run_post_exec(void)
     test_memmap();
     test_memmap_pool_user();
     test_pool_model();
-    test_slack_cycle();
+    test_slack();
     test_ledger();
     test_h4_backing();
     test_appmem();

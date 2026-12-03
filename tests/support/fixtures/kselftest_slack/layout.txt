@@ -1,0 +1,2 @@
+                0x00372000                        __kernel_resident_end = .
+                0x00000001                        ASSERT (((((((__kernel_resident_end + 0xfff) & 0xfffffffffffff000) + 0x30000) + 0x3a000) + 0x1000) <= 0x3e0000), resident chain exceeds SLACK ceiling)
