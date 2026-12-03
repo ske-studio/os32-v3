@@ -1,4 +1,5 @@
-/* HDPREP_DRIVE_DESIGN「機種が引き受ける判定」「共通表示と終了値」「PM の最終反映」 */
+/* HDPREP_DRIVE_DESIGN「機種が引き受ける判定」「共通表示と終了値」「PM の最終反映」「段 3 の取り込みで PM が決めたこと」。
+ * 起動時に登録されない非 512 B HDD は選択で NO_HDD。4096 を返す模擬 IDENTIFY は提供者の値検査用。 */
 #include <stdarg.h>
 #include "userland/shell/shell.h"
 #include "sys/include/platform_install_boot.h"
@@ -8,6 +9,7 @@
 
 enum { ABSENT, HDD, ATAPI };
 static int devices[4], printed, expected_unit, identify_rc, sector_size = 512;
+static const char *printed_reason;
 static int read_error, fail_read, reads, begin_rc, begins, root_unit = -1;
 static u8 sectors[4][512];
 enum { CAPACITY = PM_ROOT_START + 32768 };
@@ -61,7 +63,7 @@ static void capture(u8 attr, const char *fmt, ...)
     if (!strcmp(fmt, "hdprep: refused (rc=%d)\n"))
         printed = va_arg(args, int);
     if (!strcmp(fmt, "Refused: %s (code %d). Nothing was written.\n")) {
-        (void)va_arg(args, const char *);
+        printed_reason = va_arg(args, const char *);
         printed = va_arg(args, int);
     }
     va_end(args);
@@ -265,6 +267,11 @@ int main(void)
     if (platform_hdprep_check(&api, 1, &g) != HDPREP_E_IO) return 8;
     identify_rc = 0;
     sector_size = 4096;
+    devices[1] = ABSENT; /* 起動時の IDENTIFY で登録を拒否された unit */
+    reads = begins = 0;
+    if (platform_hdprep_select(&api, 1, &drive) != HDPREP_E_NO_HDD || reads || begins)
+        return 9;
+    devices[1] = HDD;
     if (platform_hdprep_check(&api, 1, &g) != HDPREP_E_SECLEN) return 9;
     sector_size = 512;
 
@@ -285,10 +292,13 @@ int main(void)
                 read_error = busy ? OS32_ERR_BUSY : OS32_ERR_IO;
                 int reason = busy ? HDPREP_E_BUSY : HDPREP_E_IO;
                 reads = printed = 0;
+                printed_reason = 0;
                 int rc = medium == 2 ? platform_install_identify(&api) :
                                        platform_hdprep_check(&api, 1, &g);
                 if (rc != (medium == 2 ? read_error : reason) || printed != rc ||
                     reads != fail_read) return 10;
+                if (medium == 2 && busy &&
+                    (!printed_reason || strcmp(printed_reason, "the installation disk is busy"))) return 10;
             }
         }
     }

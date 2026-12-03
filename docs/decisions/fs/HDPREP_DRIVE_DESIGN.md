@@ -110,3 +110,7 @@ STEP は両機種共通の段名 probe / format / partition / verify / finish。
 
 - begin の INVAL には専用の HDPREP_E_INVAL を使い、媒体の計画不一致を終了シリンダ超過と区別する。
 - installer は inspect の読取り BUSY を “the installation disk is busy” (-17) とし、マウント確認での拒否と区別する。
+
+## 段 3 の取り込みで PM が決めたこと
+
+- PC-98 と共通の ATA PIO は 1 セクタ 256 ワードを転送し、対象の PowerMac の ATA HDD は 512 B 論理セクタを使う。非 512 B の HDD は起動時の IDENTIFY (word 106) で IDE_ERR_RANGE として raw disk に登録せず、明示選択は NO_HDD とする。提供者の SECLEN 分岐は、成功した IDENTIFY が返す値の検査として残す。
