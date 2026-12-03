@@ -79,33 +79,46 @@ static int hp_ask_yes(void)
     return (!over && hp_streq(ans, "yes")) ? 1 : 0;
 }
 
+static int hp_refuse(int code)
+{
+    g_api->kprintf(ATTR_RED, "hdprep: refused: %s\n", hdprep_reason(code));
+    return SH_STATUS_ERROR;
+}
+
+static int hp_incomplete(int drive, const char *stage)
+{
+#ifdef PLATFORM_HDPREP_FINISH
+    PLATFORM_HDPREP_FINISH(g_api, 0);
+#endif
+    g_api->kprintf(ATTR_RED, "hdprep: INCOMPLETE: hd%d: %s failed\n", drive, stage);
+    return SH_STATUS_ERROR;
+}
+
 /* 通常のマウントで書いて読み戻して消す (R3-1 の確認) */
 static int hp_verify_mount(const char *device)
 {
     int fd, n, i, rc;
 
     rc = g_api->sys_mount(HDPREP_MOUNT_POINT, device, "ext2");
-    if (rc != 0) { platform_hdprep_incomplete(g_api, "mount /hd0 failed", rc); return -1; }
+    if (rc != 0) return -1;
 
     for (i = 0; i < HDPREP_CHECK_BYTES; i++) hp_file[i] = (u8)(i * 7 + 1);
     fd = g_api->sys_open(HDPREP_CHECK_FILE, KAPI_O_WRONLY | KAPI_O_CREAT | KAPI_O_TRUNC);
-    if (fd < 0) { platform_hdprep_incomplete(g_api, "create check file failed", fd); return -1; }
+    if (fd < 0) return -1;
     n = g_api->sys_write(fd, hp_file, HDPREP_CHECK_BYTES);
     g_api->sys_close(fd);   /* void — ext2 は write-through なので書いた時点で媒体へ */
     if (n != HDPREP_CHECK_BYTES) {
-        platform_hdprep_incomplete(g_api, "write check file failed", n);
         return -1;
     }
     fd = g_api->sys_open(HDPREP_CHECK_FILE, KAPI_O_RDONLY);
-    if (fd < 0) { platform_hdprep_incomplete(g_api, "reopen check file failed", fd); return -1; }
+    if (fd < 0) return -1;
     n = g_api->sys_read(fd, hp_fback, HDPREP_CHECK_BYTES);
     g_api->sys_close(fd);
     if (n != HDPREP_CHECK_BYTES || !hp_memeq(hp_file, hp_fback, HDPREP_CHECK_BYTES)) {
-        platform_hdprep_incomplete(g_api, "check file read back differs", n);
         return -1;
     }
     rc = g_api->sys_unlink(HDPREP_CHECK_FILE);
-    if (rc < 0) { platform_hdprep_incomplete(g_api, "remove check file failed", rc); return -1; }
+    if (rc < 0) return -1;
     return 0;
 }
 
@@ -122,24 +135,25 @@ static int cmd_hdprep(int argc, char **argv)
         return SH_STATUS_USAGE;
     }
     rc = hdprep_parse_mb(argc > 1 ? argv[1] : (const char *)0, &mb);
-    if (rc != HDPREP_OK) { platform_hdprep_refuse(g_api, rc); return SH_STATUS_USAGE; }
+    if (rc != HDPREP_OK) { shell_print_help(argv[0]); return SH_STATUS_USAGE; }
 
     int drive;
-    rc = platform_hdprep_select_default(g_api, &drive);
-    if (rc) { platform_hdprep_refuse(g_api, rc); return SH_STATUS_ERROR; }
-    if (platform_hdprep_check(g_api, drive, &g) != 0) return SH_STATUS_ERROR;
+    rc = platform_hdprep_select(g_api, HDPREP_DRIVE_DEFAULT, &drive);
+    if (rc) return hp_refuse(rc);
+    rc = platform_hdprep_check(g_api, drive, &g);
+    if (rc) return hp_refuse(rc);
 
     /* ---- 1. マウント ---- */
     rootdev = g_api->vfs_devname("/");
     root_target = (rootdev && hp_streq(rootdev, hdprep_device_name(g.drive))) ? 1 : 0;
     mounts = g_api->dev_mount_count(g.drive);
     rc = hdprep_check_mounts(mounts, root_target);
-    if (rc < 0) { platform_hdprep_refuse(g_api, rc); return SH_STATUS_ERROR; }
+    if (rc < 0) return hp_refuse(rc);
 
     /* ---- 計画と表示 ---- */
     {
         int prc = hdprep_plan(&g, mb, &p);
-        if (prc != HDPREP_OK) { platform_hdprep_refuse(g_api, prc); return SH_STATUS_ERROR; }
+        if (prc != HDPREP_OK) return hp_refuse(prc);
     }
     platform_hdprep_describe(g_api, &p);
     if (rc == HDPREP_NEED_UMOUNT)
@@ -159,36 +173,29 @@ static int cmd_hdprep(int argc, char **argv)
          * and let the count below refuse. */
         if (mdev && hp_streq(mdev, hdprep_device_name(p.drive))) {
             int urc = g_api->sys_umount_checked(HDPREP_MOUNT_POINT);
-            if (urc < 0) {
-                g_api->kprintf(ATTR_RED,
-                               "hdprep: refused: umount /hd0 failed (rc=%d). Nothing was written.\n",
-                               urc);
-                return SH_STATUS_ERROR;
-            }
+            if (urc < 0) return hp_refuse(urc == OS32_ERR_BUSY ? HDPREP_E_BUSY : HDPREP_E_IO);
         }
         if (g_api->dev_mount_count(p.drive) != 0) {
-            platform_hdprep_refuse(g_api, HDPREP_E_STILL_MOUNTED);
-            return SH_STATUS_ERROR;
+            return hp_refuse(HDPREP_E_STILL_MOUNTED);
         }
     }
 
-    if (platform_hdprep_probe(g_api, &p) != 0) return SH_STATUS_ERROR;
+    rc = platform_hdprep_probe(g_api, &p);
+    if (rc == HDPREP_E_PROBE) return hp_incomplete(drive, "probe");
+    if (rc) return hp_refuse(rc);
 
     /* ---- 6. ext2 (区画表を読まずに範囲だけ) ---- */
     g_api->kprintf(ATTR_CYAN, "%s", "hdprep: formatting ext2...\n");
     rc = g_api->ext2_format_at(p.drive, p.start, p.len);
-    if (rc != 0) {
-        platform_hdprep_incomplete(g_api, "ext2_format_at failed (partition table not written)", rc);
-        return SH_STATUS_ERROR;
-    }
+    if (rc) return hp_incomplete(drive, "format");
 
-    if (platform_hdprep_partition(g_api, &p) != 0) return SH_STATUS_ERROR;
+    if (platform_hdprep_partition(g_api, &p) != 0) return hp_incomplete(drive, "partition");
 
     /* ---- 8. 通常のマウントで確認 ---- */
-    if (hp_verify_mount(hdprep_device_name(p.drive)) != 0) return SH_STATUS_ERROR;
+    if (hp_verify_mount(hdprep_device_name(p.drive)) != 0) return hp_incomplete(drive, "verify");
 
 #ifdef PLATFORM_HDPREP_FINISH
-    if (PLATFORM_HDPREP_FINISH(g_api, 1)) return SH_STATUS_ERROR;
+    if (PLATFORM_HDPREP_FINISH(g_api, 1)) return hp_incomplete(drive, "finish");
     g_api->kprintf(ATTR_GREEN, "hdprep: verified ext2 at LBA %u (%u sectors)\n",
                    p.start, p.len);
 #else

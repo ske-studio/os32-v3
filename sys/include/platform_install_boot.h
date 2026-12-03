@@ -6,10 +6,10 @@
 
 /* Read-only inspection precedes confirmation. Probe and partition consume
  * the same plan whose drive/start/len the caller passes to ext2_format_at. */
-void platform_hdprep_refuse(KernelAPI *api, int code);
-void platform_hdprep_incomplete(KernelAPI *api, const char *what, int rc);
+/* Probe attempted a media write before failing. Other probe errors precede writes. */
+#define HDPREP_E_PROBE (-27)
 int platform_hdprep_select(KernelAPI *api, int requested, int *drive);
-/* Preserve the existing hdprep and installer refusal codes until stage 4b. */
+/* Preserve the installer refusal codes. */
 static inline int platform_hdprep_select_default(KernelAPI *api, int *drive)
 {
     int rc = platform_hdprep_select(api, HDPREP_DRIVE_DEFAULT, drive);

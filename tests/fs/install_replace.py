@@ -212,11 +212,11 @@ def powermac(folder):
                     raise Failure(f"{command} {medium} {reply}: {result.returncode} {result.stdout}")
                 if reply == "refuse" and medium != "io" and "Not erased. Nothing was written." not in result.stdout:
                     raise Failure(f"{command}: missing ERASE refusal")
-                if reply == "partition" and result.stdout.count("INCOMPLETE: APM readback") != 1:
+                if reply == "partition" and result.stdout.count("install: INCOMPLETE: APM readback") != 1:
                     raise Failure(f"{command}: missing partition failure")
                 if reply == "commit":
                     failures = [line for line in result.stdout.splitlines() if "INCOMPLETE:" in line]
-                    if (failures != ["hdprep: INCOMPLETE: end reservation (-1)"] or
+                    if (failures != ["install: INCOMPLETE: end reservation (-1)"] or
                             "installation complete" in result.stdout.lower()):
                         raise Failure(f"{command}: incorrect output on COMMIT failure: {failures}")
                 warning = ("WARNING: The OS32 area on hd1" if command == "install" else

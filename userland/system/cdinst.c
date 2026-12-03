@@ -812,8 +812,8 @@ static int install_packages(int choice, const InstTarget *target, const BootImg 
         println(COL_GREEN, " OK");
     }
 
-#ifdef PLATFORM_HDPREP_FINISH
-    if (PLATFORM_HDPREP_FINISH(api, 1)) return PKG_ERR_IO;
+#ifdef PLATFORM_INSTALL_FINISH
+    if (PLATFORM_INSTALL_FINISH(api, 1)) return PKG_ERR_IO;
 #endif
     /* 完了 */
     print(COL_NORMAL, "\n");

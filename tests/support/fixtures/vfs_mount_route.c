@@ -41,6 +41,8 @@ static void *mount_fs(int encoded)
 
 static void unmount_fs(void *ctx) {}
 
+static int is_mounted(void *ctx) { return ctx == &hd_context; }
+
 static int sync_fs(void *ctx)
 {
     syncs++;
@@ -92,9 +94,9 @@ int probe(void)
         {"hd0", VFS_NAME_EXACT, VFS_DEV_HD, 0, 1},
     };
     static VfsOps fs = {.name = "ext2", .mount = mount_fs, .umount = unmount_fs,
-                        .sync = sync_fs, .mkdir = mkdir_fs};
+                        .is_mounted = is_mounted, .sync = sync_fs, .mkdir = mkdir_fs};
     static VfsOps fat = {.name = "fat", .mount = mount_fs, .umount = unmount_fs,
-                         .sync = sync_fs, .mkdir = mkdir_fs};
+                         .is_mounted = is_mounted, .sync = sync_fs, .mkdir = mkdir_fs};
     static KernelAPI api = {.version = KAPI_VERSION, .kprintf = kprintf,
                             .mem_alloc = stop_after_guard, .vfs_devname = device_name};
     char *argv[] = {"hsync", "hd0", 0};
@@ -118,5 +120,12 @@ int probe(void)
     checked_device = 0;
     if (main(2, argv, &api) != 1 || allocations != 1 ||
         !checked_device || kstrcmp(checked_device, "fd0")) return 3;
+    vfs_umount("/hd00");
+    if (vfs_is_mounted("/hd00") || *vfs_fstype("/hd00") ||
+        !vfs_is_mounted("/hd0") || kstrcmp(vfs_fstype("/hd0"), "ext2")) return 3;
+    vfs_umount("/hd0");
+    if (*vfs_devname("/hd0/")) return 3;
+    if (vfs_mount("/hd0/", "hd0", "ext2") || vfs_umount_checked("/hd0") ||
+        syncs != 1 || *vfs_devname("/hd0/")) return 3;
     return 0;
 }

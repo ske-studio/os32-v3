@@ -704,8 +704,8 @@ int __cdecl main(int argc, char **argv, KernelAPI *api)
         goto end;
     }
 
-#ifdef PLATFORM_HDPREP_FINISH
-    if (PLATFORM_HDPREP_FINISH(api, 1)) goto end;
+#ifdef PLATFORM_INSTALL_FINISH
+    if (PLATFORM_INSTALL_FINISH(api, 1)) goto end;
 #endif
     api->kprintf(0x7E, "%s", "\n========================================\n");
     api->kprintf(ATTR_CYAN, "%s", " OS32 Installation complete!            \n");
@@ -719,7 +719,7 @@ missing_media:
 end:
 #ifdef PLATFORM_INSTALL_RELEASE_ASSETS
     PLATFORM_INSTALL_RELEASE_ASSETS(api);
-    if (rc) PLATFORM_HDPREP_FINISH(api, 0);
+    if (rc) PLATFORM_INSTALL_FINISH(api, 0);
 #endif
     api->mem_free(file_buf);
     file_buf = 0;

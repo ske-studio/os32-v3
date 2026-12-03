@@ -60,8 +60,10 @@ static void capture(u8 attr, const char *fmt, ...)
 {
     va_list args;
     va_start(args, fmt);
-    if (!strcmp(fmt, "hdprep: refused (rc=%d)\n"))
-        printed = va_arg(args, int);
+    if (!strcmp(fmt, "hdprep: refused: %s\n")) {
+        printed_reason = va_arg(args, const char *);
+        ++printed;
+    }
     if (!strcmp(fmt, "Refused: %s (code %d). Nothing was written.\n")) {
         printed_reason = va_arg(args, const char *);
         printed = va_arg(args, int);
@@ -142,11 +144,11 @@ static int end_disk(u32 h, u32 outcome)
 
 static void capture_stage(u8 attr, const char *fmt, ...)
 {
-    if (strcmp(fmt, "hdprep: INCOMPLETE: %s (%d)\n")) return;
+    if (strcmp(fmt, "hdprep: INCOMPLETE: hd%d: %s failed\n")) return;
     va_list args;
     va_start(args, fmt);
-    stage = va_arg(args, const char *);
     printed = va_arg(args, int);
+    stage = va_arg(args, const char *);
     va_end(args);
     ++messages;
 }
@@ -211,11 +213,9 @@ static int check_reserved_disk(void)
             table_mask[0] || table_mask[1] != (failure == FORMAT ? 0 : 15)) return 12;
         if (rescans != (failure != FORMAT) || commits != (failure >= COMMIT) ||
             aborts != (failure != RESCAN && failure != COMPLETE)) return 13;
-        const char *why = failure == FORMAT ? "ext2_format_at failed (partition table not written)" :
-                          failure == RESCAN ? "APM readback" : "end reservation";
+        const char *why = failure == FORMAT ? "format" : failure == RESCAN ? "partition" : "finish";
         if (messages != (failure != COMPLETE) ||
-            (messages && (strcmp(stage, why) ||
-             printed != (failure >= COMMIT ? OS32_ERR_INVAL : OS32_ERR_IO)))) return 14;
+            (messages && (strcmp(stage, why) || printed != expected_unit))) return 14;
         if (pm_hdprep_finish(&api, 0) || aborts != (failure != RESCAN && failure != COMPLETE))
             return 15;
         if (failure == RECOVERY_IO) live = 0; /* independent disk for the success case */
@@ -238,8 +238,8 @@ int main(void)
             return 1;
         for (int argc = 1; argc <= 2; ++argc) {
             printed = 0;
-            if (hdprep(argc, args) != SH_STATUS_ERROR || printed != legacy)
-                return 2;
+            if (hdprep(argc, args) != SH_STATUS_ERROR || printed != 1 ||
+                strcmp(printed_reason, disks ? "multiple HDDs found; specify a drive" : "no HDD found")) return 2;
         }
         printed = 0;
         if (platform_install_identify(&api) != legacy || printed != legacy)
@@ -260,8 +260,10 @@ int main(void)
     if (platform_hdprep_select(&api, 0, &drive) != HDPREP_E_NO_HDD ||
         platform_hdprep_select(&api, 2, &drive) != HDPREP_E_NO_HDD ||
         platform_hdprep_select(&api, HDPREP_DRIVE_DEFAULT, &drive) || drive != 1) return 6;
+    printed = 0;
     root_unit = 1;
-    if (hdprep(1, args) != SH_STATUS_ERROR || printed != HDPREP_E_ROOT || begins) return 7;
+    if (hdprep(1, args) != SH_STATUS_ERROR || printed != 1 || begins ||
+        strcmp(printed_reason, "device busy or reservation unavailable (-17)")) return 7;
     root_unit = -1;
     identify_rc = OS32_ERR_IO;
     if (platform_hdprep_check(&api, 1, &g) != HDPREP_E_IO) return 8;
@@ -295,7 +297,7 @@ int main(void)
                 printed_reason = 0;
                 int rc = medium == 2 ? platform_install_identify(&api) :
                                        platform_hdprep_check(&api, 1, &g);
-                if (rc != (medium == 2 ? read_error : reason) || printed != rc ||
+                if (rc != (medium == 2 ? read_error : reason) || printed != (medium == 2 ? rc : 0) ||
                     reads != fail_read) return 10;
                 if (medium == 2 && busy &&
                     (!printed_reason || strcmp(printed_reason, "the installation disk is busy"))) return 10;
@@ -308,11 +310,16 @@ int main(void)
         {OS32_ERR_NOSPC, HDPREP_E_TOO_SMALL}, {OS32_ERR_NOSYS, HDPREP_E_IO},
         {OS32_ERR_STALE, HDPREP_E_IO}
     };
+    __builtin_memset(sectors, 0, sizeof(sectors));
+    fail_read = 0;
+    api.kbd_getchar = key;
+    api.shell_putchar = put_char;
     for (unsigned i = 0; i < sizeof(errors)/sizeof(errors[0]); ++i) {
         begin_rc = errors[i][0];
         printed = 0;
-        if (platform_hdprep_probe(&api, &plan) != errors[i][1] ||
-            printed != errors[i][1] || begins != i+1) return 11;
+        answer = "yes\n";
+        if (hdprep(2, args) != SH_STATUS_ERROR || printed != 1 ||
+            strcmp(printed_reason, hdprep_reason(errors[i][1])) || begins != i+1) return 11;
     }
     return check_reserved_disk();
 }

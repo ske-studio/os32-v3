@@ -124,7 +124,7 @@ const char *inst_reason(int code)
     case INST_E_DEPTH:       return "a package path is deeper than the VFS allows (32 parts with /hd0)";
     case INST_E_FILE_SIZE:   return "a file is larger than ext2 can hold here (67,383,296 bytes)";
     case INST_E_GEOM:        return "the kernel did not return the geometry of hd0 (hdd_geom_info)";
-    default:                 return hdprep_reason(code);
+    default:                 return hdprep_installer_reason(code);
     }
 }
 

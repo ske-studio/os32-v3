@@ -599,7 +599,7 @@ void vfs_umount(const char *prefix)
 {
     int i;
     for (i = 0; i < VFS_MAX_FS; i++) {
-        if (mounts[i].in_use && kstrcmp(mounts[i].prefix, prefix) == 0) {
+        if (mounts[i].in_use && vfs_prefix_same(mounts[i].prefix, prefix)) {
             if (platform_install_medium() && !vfs_install_visible(mounts[i].fs_ctx)) return;
             /* そのマウントの FD 全部に失効の印を付けてから fs_ctx を解放する
              * (票 TASK_VFS_FD_PATH)。印を先に見るので、以後の read / write /
@@ -675,7 +675,7 @@ int vfs_is_mounted(const char *prefix)
 {
     int i;
     for (i = 0; i < VFS_MAX_FS; i++) {
-        if (mounts[i].in_use && kstrcmp(mounts[i].prefix, prefix) == 0)
+        if (mounts[i].in_use && vfs_prefix_same(mounts[i].prefix, prefix))
             return mounts[i].ops->is_mounted(mounts[i].fs_ctx);
     }
     return 0;
@@ -685,7 +685,7 @@ const char *vfs_fstype(const char *prefix)
 {
     int i;
     for (i = 0; i < VFS_MAX_FS; i++) {
-        if (mounts[i].in_use && kstrcmp(mounts[i].prefix, prefix) == 0) return mounts[i].ops->name;
+        if (mounts[i].in_use && vfs_prefix_same(mounts[i].prefix, prefix)) return mounts[i].ops->name;
     }
     return "";
 }

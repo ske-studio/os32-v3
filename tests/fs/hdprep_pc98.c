@@ -1,4 +1,6 @@
 #include "sys/include/platform_install_boot.h"
+#include "userland/shell/shell.h"
+#include <stdarg.h>
 #include "ide_contract.h"
 #include "platform_device.h"
 #include "dev.h"
@@ -14,7 +16,30 @@ static Device disk;
 static u8 sectors[3][512]; /* LBA 0, table, planned probe */
 static u32 probe_lba;
 
-void kprintf(u8 attr, const char *fmt, ...) {}
+static CmdHandler command;
+static const char *answer;
+static int refused, incomplete, fail_probe;
+static int same(const char *a, const char *b)
+{
+    while (*a && *a == *b) { ++a; ++b; }
+    return *a == *b;
+}
+void kprintf(u8 attr, const char *fmt, ...)
+{
+    va_list args;
+    va_start(args, fmt);
+    if (same(fmt, "hdprep: refused: %s\n") && same(va_arg(args, const char *), "no HDD found")) ++refused;
+    if (same(fmt, "hdprep: INCOMPLETE: hd%d: %s failed\n") &&
+        va_arg(args, int) == 0 && same(va_arg(args, const char *), "probe")) ++incomplete;
+    va_end(args);
+}
+void shell_register_cmds(const ShellCmd *cmds) { command = cmds[0].handler; }
+void shell_print_help(const char *name) {}
+int exec_cmd_interrupted(void) { return 0; }
+static int key(void) { return *answer++; }
+static void put(char ch, u8 attr) {}
+static const char *root(const char *path) { return "fd0"; }
+static int count(int drive) { return 0; }
 int platform_ide_drive_present(int n) { wrong_unit |= n != unit; return n == unit; }
 static int geometry(int n, HddGeom *out)
 {
@@ -37,12 +62,15 @@ static int write_sector(int n, u32 lba, const void *in)
 {
     if (!platform_ide_drive_present(n) || (lba != 1 && lba != probe_lba)) return -1;
     ++writes;
+    if (fail_probe) return -1;
     __builtin_memcpy(sectors[lba == 1 ? 1 : 2], in, 512);
     return 0;
 }
 static KernelAPI api = {.kprintf = kprintf, .ide_drive_present = platform_ide_drive_present,
     .hdd_geom_info = geometry, .ide_get_info = info, .ide_read_sector = read_sector,
-    .ide_write_sector = write_sector};
+    .ide_write_sector = write_sector, .vfs_devname = root, .dev_mount_count = count,
+    .kbd_getchar = key, .shell_putchar = put};
+KernelAPI *g_api = &api;
 
 static int disk_ioctl(Device *dev, int cmd, void *arg)
 {
@@ -122,5 +150,16 @@ int probe(void)
 {
     int rc = 0;
     for (unit = 0; unit < 4 && !rc; ++unit) rc = check();
-    return rc;
+    if (rc) return rc;
+    shell_cmd_hdprep_init();
+    char *argv[] = {"hdprep", "32"};
+    if (command(2, argv) != SH_STATUS_ERROR || refused != 1) return 12;
+    unit = wrong_unit = 0;
+    rc = check();
+    if (rc) return rc;
+    live.bios_valid = 1;
+    fail_probe = 1;
+    answer = "yes\n";
+    if (command(2, argv) != SH_STATUS_ERROR || incomplete != 1 || writes != 3) return 13;
+    return 0;
 }

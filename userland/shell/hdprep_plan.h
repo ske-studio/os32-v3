@@ -70,6 +70,7 @@ int hdprep_check_mounts(int mount_count, int root_is_hd0);
 int hdprep_parse_mb(const char *s, unsigned long *out_mb);
 
 /* 判定の短い説明 (英語 1 行、画面に出す)。 */
+const char *hdprep_installer_reason(int code);
 const char *hdprep_reason(int code);
 
 int inst_build_pt(unsigned char *sector, const HdprepPlan *plan);
