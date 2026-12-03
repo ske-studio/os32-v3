@@ -4636,3 +4636,32 @@ mutations = [
     { id = "iso_ignore_partition_range", config = "local", when = "after_build", replace = "tools/ci/compare_install_iso.py", old = "result[f'boot/Apple partition {index} range'] = entry[8:16] + entry[80:88]", new = "pass", fail = "partition-range comparison" },
     { id = "iso_ignore_hfs_resource_fork", config = "local", when = "after_build", replace = "tools/ci/compare_install_iso.py", old = "digest(binary[offset:offset + resource])", new = "''", fail = "resource-fork comparison" },
 ]
+
+[[check]]
+id = "kselftest_slack"
+x86_seconds = { pc98 = 1 }
+spec = { path = "docs/design/kdebug/kdebug_module.md", section = "PC-98 HDD の SLACK 自己試験" }
+subsystem = "system"
+level = "L2"
+sources = ["sys/kern/kdebug/kselftest/slack_cycle.inc", "sys/platform/pc98/kdebug/kselftest.c", "tools/ops/kselftest_slack.py", "tools/ops/kselftest_hdd.py", "tools/ops/kselftest_weekly.sh", "tests/support/fixtures/kselftest_slack"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "通常の先頭頁と週次の全頁を区別し、空き・既存 owner の収支と候補 map に対する両端・頁数・失敗を観測する"
+limits = "ホストの頁台帳と採取記録の試験。実 HDD の起動・最終カウンタは pc98emu で採る"
+gates = ["push", "main"]
+mutations = [
+ { id = "missing_cycle", config = "pc98", when = "after_build", replace = "tests/support/fixtures/kselftest_slack/weekly.txt", old = "[selftest] slack_cycle first=989 end=992 free=2 busy=1 taken=2 fail=0", new = "[omitted]", fail = "missing SLACK full-cycle evidence" },
+ { id = "page_count", config = "pc98", when = "after_build", replace = "tests/support/fixtures/kselftest_slack/weekly.txt", old = "free=2 busy=1", new = "free=2 busy=0", fail = "SLACK full-cycle page count" },
+ { id = "empty_skip", config = "pc98", when = "after_build", replace = "tests/support/fixtures/kselftest_slack/weekly.txt", old = "[selftest] slack_first first=989 end=992 pfn=989 fail=0", new = "[selftest] slack_first first=992 end=992 empty", fail = "SLACK first-page evidence" },
+ { id = "shift_first", config = "pc98", when = "after_build", replace = "tests/support/fixtures/kselftest_slack/weekly.txt", old = "[selftest] slack_first first=989 end=992 pfn=989 fail=0", new = "[selftest] slack_first first=990 end=993 pfn=990 fail=0", fail = "SLACK first-page evidence" },
+ { id = "shift_cycle", config = "pc98", when = "after_build", replace = "tests/support/fixtures/kselftest_slack/weekly.txt", old = "[selftest] slack_cycle first=989 end=992 free=2 busy=1 taken=2 fail=0", new = "[selftest] slack_cycle first=990 end=993 free=2 busy=1 taken=2 fail=0", fail = "SLACK full-cycle bounds" },
+ { id = "cycle_failure", config = "pc98", when = "after_build", replace = "tests/support/fixtures/kselftest_slack/weekly.txt", old = "taken=2 fail=0", new = "taken=2 fail=1", fail = "SLACK full-cycle allocation failure" },
+ { id = "short_take", config = "pc98", when = "after_build", replace = "tests/support/fixtures/kselftest_slack/weekly.txt", old = "taken=2 fail=0", new = "taken=1 fail=0", fail = "SLACK full-cycle allocation failure" },
+ { id = "deny_middle", config = "pc98", when = "after_build", replace = "tests/support/fixtures/kselftest_slack/guest.c", old = "if (owners[p]) continue;", new = "if (owners[p] || p == end - 2) continue;", fail = "SLACK full-cycle allocation failure" },
+ { id = "no_marker", config = "pc98", when = "after_build", replace = "tests/support/fixtures/kselftest_slack/weekly.txt", old = "slack mode=weekly", new = "slack mode=normal", fail = "SLACK mode mismatch" },
+ { id = "wrong_image", config = "pc98", when = "after_build", replace = "tests/support/fixtures/kselftest_slack/weekly.txt", old = "Commit abcdef0", new = "Commit 1234567", fail = "candidate boot.log identity" },
+ { id = "old_pair", config = "pc98", when = "after_build", replace = "tests/support/fixtures/kselftest_slack/weekly.txt", old = "running pair 1234abcd", new = "running pair 1234abcc", fail = "missing boot record" },
+ { id = "not_public", config = "pc98", when = "after_build", replace = "tests/support/fixtures/kselftest_slack/weekly.txt", old = "public=1", new = "public=0", fail = "missing boot record" },
+ { id = "final_fail", config = "pc98", when = "after_build", replace = "tests/support/fixtures/kselftest_slack/counters.json", old = "\"kselftest_fail\": 0", new = "\"kselftest_fail\": 1", fail = "failed final counters" },
+ { id = "skipped_audit", config = "pc98", when = "after_build", replace = "tests/support/fixtures/kselftest_slack/counters.json", old = "\"memmap_audit_skip\": 0", new = "\"memmap_audit_skip\": 1", fail = "skipped audit" }]

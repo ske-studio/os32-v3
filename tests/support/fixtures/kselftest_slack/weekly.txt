@@ -1,0 +1,7 @@
+# OS32 boot log  Build fixture  Commit abcdef0  Image CRC 1234ABCD (999 bytes)  uptime-ticks 123
+[boot] Image CRC: 1234abcd (999 bytes, src=hdd)
+[kdebug] running pair 1234abcd
+[services] SERVICES_READY public=1 sqlite_pages=231
+[selftest] slack mode=weekly
+[selftest] slack_first first=989 end=992 pfn=989 fail=0
+[selftest] slack_cycle first=989 end=992 free=2 busy=1 taken=2 fail=0
