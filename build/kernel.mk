@@ -143,6 +143,23 @@ kernel-pcm-e4-diag:
 	$(MAKE) BUILD_OUT=$(BUILD_OUT)/pcm-e4-diag PCM_E4_DIAG_BUILD=1 pcm-e4-diag-image
 pcm-e4-diag-image: $(BUILD_OUT)/vmkernel.lz4 $(KERNEL_PAIRED_MODULES)
 
+# Isolated PC-98 kdebug capture, paired modules and foreground exporter.
+.PHONY: kernel-snd-gap snd-gap-image
+kernel-snd-gap:
+	$(MAKE) BUILD_OUT=$(BUILD_OUT)/snd-gap SND_GAP_BUILD=1 snd-gap-image
+
+ifeq ($(SND_GAP_BUILD),1)
+snd-gap-image: $(BUILD_OUT)/vmkernel.lz4 $(KERNEL_PAIRED_MODULES) $(BUILD_OUT)/snd_gap.bin
+
+$(BUILD_OUT)/snd_gap.elf: userland/diag/snd_gap/main.c sys/include/snd_gap_contract.h sdk/link/app.ld $(CRT0_OBJ) $(BUILD_OUT)/lib/libos32nano.a
+	$(CC) $(PROGRAM_FLAGS) -c $< -o $(BUILD_OUT)/snd_gap.o
+	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) $(BUILD_OUT)/snd_gap.o -lc -lgcc
+$(BUILD_OUT)/snd_gap.raw: $(BUILD_OUT)/snd_gap.elf
+	$(OBJCOPY) -O binary $< $@
+$(BUILD_OUT)/snd_gap.bin: $(BUILD_OUT)/snd_gap.raw $(BUILD_OUT)/snd_gap.elf
+	python3 sdk/mkos32x.py $< $@ --elf $(BUILD_OUT)/snd_gap.elf --api 78 --cui-only
+endif
+
 # A1 remains 100Hz; all objects and paired modules live under tick-probe/.
 .PHONY: kernel-tick-probe tick-probe-image
 kernel-tick-probe:

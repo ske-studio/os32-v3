@@ -2,14 +2,24 @@
 #include "kstring.h"
 #include "exec.h"
 #include "tick_clock.h"
+#ifdef SND_GAP_DIAG
+#include "snd_gap_contract.h"
+#endif
 
 static int pcm_submit(struct soft_opna *fm, const unsigned char *pcm, u32 frames)
 {
     int bytes = snd2_stream_write(fm->stream, pcm, frames * 4);
     if (bytes <= 0) return bytes;
     if ((bytes & 3) || (u32)bytes > frames * 4) return OS32_ERR_IO;
+#ifdef SND_GAP_DIAG
+    if (!fm->started) snd_gap_stream(fm->stream);
+    snd_gap_submit(fm->stream, pcm, (u32)bytes);
+#endif
     if (!fm->started) {
         int rc = snd2_stream_start(fm->stream);
+#ifdef SND_GAP_DIAG
+        if (rc) snd_gap_finish(fm->stream, 0, rc);
+#endif
         if (rc) return rc;
         fm->started = 1;
     }
@@ -84,5 +94,8 @@ int soft_opna_finish(struct soft_opna *fm, int normal)
     int rc = normal && !fm->stop ? fm_drain(fm) : 0;
     u32 how = normal && !rc && !fm->stop ? SND2_CLOSE_DRAIN : SND2_CLOSE_ABORT;
     int closed = snd2_stream_close_interruptible(fm->stream, how, &fm->stop, &fm->opened);
+#ifdef SND_GAP_DIAG
+    snd_gap_finish(fm->stream, how == SND2_CLOSE_DRAIN && !fm->stop, rc ? rc : closed);
+#endif
     return rc ? rc : closed;
 }

@@ -4,6 +4,9 @@
 #include "snd2_refill_diag.h"
 #endif
 #include "kstring.h"
+#ifdef SND_GAP_DIAG
+#include "snd_gap_contract.h"
+#endif
 
 static u8 *segment(const Snd2Stream *s, u32 seg)
 {
@@ -161,6 +164,9 @@ int snd2_seg_observe(Snd2Stream *s, int have_pos, u32 hw, u32 now, int from_pi)
     u32 step = (hw + ring - s->last_hw) % ring;
     if (step > s->max_dma_step) s->max_dma_step = step;
 #endif
+#ifdef SND_GAP_DIAG
+    u32 before = s->last_hw;
+#endif
     s->last_hw = hw;
     for (; prev != p; prev = (prev + 1) % s->nseg) {
         u32 n = s->seg_n[prev];
@@ -180,6 +186,9 @@ int snd2_seg_observe(Snd2Stream *s, int have_pos, u32 hw, u32 now, int from_pi)
 #endif
             ++s->underruns;
         }
+#ifdef SND_GAP_DIAG
+        snd_gap_retire(s, prev, segment(s, prev), before, now, from_pi);
+#endif
         clear_segment(s, prev);
     }
     if (!s->paused) refill(s, p, hw, 0, from_pi);
