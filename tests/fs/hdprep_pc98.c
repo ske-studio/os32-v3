@@ -19,6 +19,8 @@ static u32 probe_lba;
 static CmdHandler command;
 static const char *answer;
 static int refused, incomplete, fail_probe;
+static const char *refusal, *root_device = "fd0", *mount_device = "";
+static int mounts, mount_queries, umounts, permission, inquiries, geometries;
 static int same(const char *a, const char *b)
 {
     while (*a && *a == *b) { ++a; ++b; }
@@ -28,7 +30,10 @@ void kprintf(u8 attr, const char *fmt, ...)
 {
     va_list args;
     va_start(args, fmt);
-    if (same(fmt, "hdprep: refused: %s\n") && same(va_arg(args, const char *), "no HDD found")) ++refused;
+    if (same(fmt, "hdprep: refused: %s\n")) {
+        refusal = va_arg(args, const char *);
+        ++refused;
+    }
     if (same(fmt, "hdprep: INCOMPLETE: hd%d: %s failed\n") &&
         va_arg(args, int) == 0 && same(va_arg(args, const char *), "probe")) ++incomplete;
     va_end(args);
@@ -38,11 +43,25 @@ void shell_print_help(const char *name) {}
 int exec_cmd_interrupted(void) { return 0; }
 static int key(void) { return *answer++; }
 static void put(char ch, u8 attr) {}
-static const char *root(const char *path) { return "fd0"; }
-static int count(int drive) { return 0; }
+static const char *devname(const char *path)
+{
+    if (same(path, "/")) return root_device;
+    /* Answer the /hd0/ registration on the normalized VFS lookup. */
+    if (same(path, "/hd0")) return mount_device;
+    return "";
+}
+static int count(int drive) { ++mount_queries; return mounts; }
+static int umount(const char *path) { ++umounts; return OS32_ERR_BUSY; }
+static int write_permission(int n, u32 lba, u32 count, const void *buf)
+{
+    if (n != unit || lba || count || buf) __builtin_trap();
+    ++inquiries;
+    return permission;
+}
 int platform_ide_drive_present(int n) { wrong_unit |= n != unit; return n == unit; }
 static int geometry(int n, HddGeom *out)
 {
+    ++geometries;
     *out = live;
     return !platform_ide_drive_present(n);
 }
@@ -68,7 +87,8 @@ static int write_sector(int n, u32 lba, const void *in)
 }
 static KernelAPI api = {.kprintf = kprintf, .ide_drive_present = platform_ide_drive_present,
     .hdd_geom_info = geometry, .ide_get_info = info, .ide_read_sector = read_sector,
-    .ide_write_sector = write_sector, .vfs_devname = root, .dev_mount_count = count,
+    .ide_write_sector = write_sector, .ide_write_sectors = write_permission,
+    .vfs_devname = devname, .dev_mount_count = count, .sys_umount_checked = umount,
     .kbd_getchar = key, .shell_putchar = put};
 KernelAPI *g_api = &api;
 
@@ -146,6 +166,31 @@ static int check(void)
     if (platform_hdprep_check(&api, unit, &g) != HDPREP_E_NO_BIOS) return 10;
     return wrong_unit || writes != 2 ? 11 : 0;
 }
+
+/* HDPREP_DRIVE_DESIGN「選択から書込みまで」: reject before inspecting or changing the medium. */
+static int check_refusals(char **argv)
+{
+    const char *yes = "yes\n";
+    const char *busy = "device busy or reservation unavailable (-17)";
+    for (int scenario = 0; scenario < 3; ++scenario) {
+        root_device = scenario == 1 ? "hd0" : "fd0";
+        mount_device = scenario == 0 ? "hd1" : scenario == 2 ? "hd0" : "";
+        mounts = scenario != 0;
+        permission = scenario == 2 ? -1 : 0;
+        answer = yes;
+        refused = geometries = inquiries = reads = writes = umounts = 0;
+        mount_queries = 0;
+        if (command(2, argv) != SH_STATUS_ERROR || refused != 1 ||
+            !same(refusal, permission ? "disk write not allowed (-1)" : busy) ||
+            inquiries != 1 || mount_queries != (scenario == 0) ||
+            geometries || reads || writes || umounts || answer != yes)
+            return 14 + scenario;
+    }
+    mount_device = "";
+    mounts = permission = 0;
+    return 0;
+}
+
 int probe(void)
 {
     int rc = 0;
@@ -153,13 +198,16 @@ int probe(void)
     if (rc) return rc;
     shell_cmd_hdprep_init();
     char *argv[] = {"hdprep", "32"};
-    if (command(2, argv) != SH_STATUS_ERROR || refused != 1) return 12;
+    if (command(2, argv) != SH_STATUS_ERROR || refused != 1 ||
+        !same(refusal, "no HDD found") || inquiries) return 12;
     unit = wrong_unit = 0;
     rc = check();
     if (rc) return rc;
     live.bios_valid = 1;
     fail_probe = 1;
+    rc = check_refusals(argv);
+    if (rc) return rc;
     answer = "yes\n";
-    if (command(2, argv) != SH_STATUS_ERROR || incomplete != 1 || writes != 3) return 13;
+    if (command(2, argv) != SH_STATUS_ERROR || incomplete != 1 || writes != 1) return 13;
     return 0;
 }

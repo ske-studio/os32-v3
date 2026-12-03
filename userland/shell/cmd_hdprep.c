@@ -127,8 +127,7 @@ static int cmd_hdprep(int argc, char **argv)
     HdprepGeom g;
     HdprepPlan p;
     unsigned long mb;
-    int rc, mounts, root_target;
-    const char *rootdev;
+    int rc, mounts;
 
     if (argc > 2) {
         shell_print_help(argv[0]);
@@ -140,23 +139,27 @@ static int cmd_hdprep(int argc, char **argv)
     int drive;
     rc = platform_hdprep_select(g_api, HDPREP_DRIVE_DEFAULT, &drive);
     if (rc) return hp_refuse(rc);
-    rc = platform_hdprep_check(g_api, drive, &g);
-    if (rc) return hp_refuse(rc);
+    if (g_api->ide_write_sectors(drive, 0, 0, NULL))
+        return hp_refuse(HDPREP_E_DENIED);
 
-    /* ---- 1. マウント ---- */
-    rootdev = g_api->vfs_devname("/");
-    root_target = (rootdev && hp_streq(rootdev, hdprep_device_name(g.drive))) ? 1 : 0;
-    mounts = g_api->dev_mount_count(g.drive);
-    rc = hdprep_check_mounts(mounts, root_target);
-    if (rc < 0) return hp_refuse(rc);
+    const char *device = hdprep_device_name(drive);
+    const char *rootdev = g_api->vfs_devname("/");
+    if (rootdev && hp_streq(rootdev, device)) return hp_refuse(HDPREP_E_ROOT);
+
+    mounts = g_api->dev_mount_count(drive);
+    if (mounts < 0) return hp_refuse(HDPREP_E_IO);
+    const char *mdev = g_api->vfs_devname(HDPREP_MOUNT_POINT);
+    if (mdev && *mdev && !hp_streq(mdev, device)) return hp_refuse(HDPREP_E_BUSY);
+    if (mounts > 1 || (mounts == 1 && (!mdev || !*mdev)))
+        return hp_refuse(HDPREP_E_BUSY);
 
     /* ---- 計画と表示 ---- */
-    {
-        int prc = hdprep_plan(&g, mb, &p);
-        if (prc != HDPREP_OK) return hp_refuse(prc);
-    }
+    rc = platform_hdprep_check(g_api, drive, &g);
+    if (rc) return hp_refuse(rc);
+    rc = hdprep_plan(&g, mb, &p);
+    if (rc != HDPREP_OK) return hp_refuse(rc);
     platform_hdprep_describe(g_api, &p);
-    if (rc == HDPREP_NEED_UMOUNT)
+    if (mounts == 1)
         g_api->kprintf(ATTR_YELLOW, "  hd0 is mounted (%d) and will be unmounted first\n",
                        mounts);
 
@@ -166,16 +169,10 @@ static int cmd_hdprep(int argc, char **argv)
     }
 
     /* ---- 4. アンマウント (書く前の最後の検査) ---- */
-    if (rc == HDPREP_NEED_UMOUNT) {
-        const char *mdev = g_api->sys_is_mounted(HDPREP_MOUNT_POINT) ?
-                           g_api->vfs_devname(HDPREP_MOUNT_POINT) : 0;
-        /* /hd0 holds the selected drive only; leave an unrelated mount alone
-         * and let the count below refuse. */
-        if (mdev && hp_streq(mdev, hdprep_device_name(p.drive))) {
-            int urc = g_api->sys_umount_checked(HDPREP_MOUNT_POINT);
-            if (urc < 0) return hp_refuse(urc == OS32_ERR_BUSY ? HDPREP_E_BUSY : HDPREP_E_IO);
-        }
-        if (g_api->dev_mount_count(p.drive) != 0) {
+    if (mounts == 1) {
+        int urc = g_api->sys_umount_checked(HDPREP_MOUNT_POINT);
+        if (urc < 0) return hp_refuse(urc == OS32_ERR_BUSY ? HDPREP_E_BUSY : HDPREP_E_IO);
+        if (g_api->dev_mount_count(drive) != 0) {
             return hp_refuse(HDPREP_E_STILL_MOUNTED);
         }
     }
