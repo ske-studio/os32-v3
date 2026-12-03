@@ -1,6 +1,7 @@
 /* HAL_V2_DESIGN sections 4, 11-6: adapt checked HAL operations to layer 3.
  * ROP state/draw separation follows MIT xf86-video-nouveau nv04_exa.c:31-85,
  * 141-160. Hardware methods remain in hwdev/gf; no MMIO here. */
+#include "sys/dev/video/geforce/geforce_kind.h"
 #include "gf_v2.h"
 
 struct gf_v2 gf_v2_inst;

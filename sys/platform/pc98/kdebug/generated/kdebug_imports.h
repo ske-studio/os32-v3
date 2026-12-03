@@ -25,7 +25,6 @@
 #include "sys/include/debug_probe.h"
 #include "sys/include/dma_contract.h"
 #include "sys/include/gf_production.h"
-#include "sys/include/gfx_hal.h"
 #include "sys/include/kbd_contract.h"
 #include "sys/include/kbd_inject.h"
 #include "sys/include/kernel_tick.h"
@@ -77,6 +76,7 @@
 #include "sys/platform/pc98/pit.h"
 #include "sys/platform/pc98/pit_time.h"
 #include "sys/platform/pc98/sysclk.h"
+#include "sys/platform/pc98/video/pc98_video.h"
 extern u32 v86_gp_cs;
 extern u32 v86_gp_ip;
 extern volatile int ring3_in_syscall;

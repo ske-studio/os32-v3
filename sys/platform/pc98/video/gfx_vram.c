@@ -6,6 +6,8 @@
 #include "memmap.h"
 #include "../../../hal/gfx/gfx_dirty.h"
 #include "gfx_hal.h"
+#include "platform_display_fallback.h"
+#include "pc98_video.h"
 #include "../../../hal/gfx/v2/gfx2_int.h"
 #include "display_restore.h"
 #include "os32_kapi_shared.h"

@@ -1,22 +1,6 @@
-static void gfx2_register_other(GfxBackend *be, void *arg)
-{
-    (void)arg;
-    u32 kind = display_provider_ledger(be);
-    if (kind && be != g_backend) (void)gfx2_adapter_register(be, kind, 0);
-}
-
 static int gfx2_register_selected(void)
 {
-    static int enumerated;
-    u32 kind = display_provider_ledger(g_backend);
-    if (!kind) return 0;
-    int rc = gfx2_adapter_register(g_backend, kind, GFX2_AF_ACTIVE);
-    if (rc) return rc == OS32_ERR_NOSYS ? 0 : rc; /* v1-only build */
-    if (!enumerated) {
-        enumerated = 1;
-        display_provider_each(gfx2_register_other, NULL);
-    }
-    return 0;
+    return display_provider_register_selected(display_provider_for(g_backend));
 }
 
 void gfx_shutdown(void)

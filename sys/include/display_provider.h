@@ -1,21 +1,39 @@
 /* Build-selected display provider (第 5 段 B4): which backends a platform has,
  * how the boot preference (GFX=) picks one, and which backend is the last resort.
  * The dirty queue, back buffers, generations and surface leases stay in gfx/.
- * PC-98: sys/platform/pc98/gfx_selector.c。PowerMac: 未対応の provider (描画は後段)。 */
+ * PC-98: sys/platform/pc98/gfx_selector.c。PowerMac: sys/platform/powermac/display_provider.c。 */
 #ifndef OS32_DISPLAY_PROVIDER_H
 #define OS32_DISPLAY_PROVIDER_H
 
+#include <stdbool.h>
 #include "types.h"
 #include "gfx_hal.h"
 /* -Iplatform/$(PLATFORM) で選ぶ。DISPLAY_FALLBACK_BACKEND = probe なしで必ず
  * 使える backend の番地 (リンク時定数。g_backend の静的な初期値にも使う)。 */
 #include <platform_display_fallback.h>
 
+struct gfx_provider {
+    GfxBackend *v1;
+    u32 kind;
+    const struct GfxBackendV2 *software_ops;
+    struct GfxSyncCtx **sync;
+    bool display_per_plane;
+    int (*start_selected_mode)(int legacy200, u8 *const planes[], u32 plane_bytes);
+    const char *driver;
+    u32 connector_type, shim_scanout_formats;
+    bool shutdown_on_switch, stop_before_detach;
+};
+
+const struct gfx_provider *display_provider_for(const GfxBackend *backend);
+const struct gfx_provider *display_provider_by_kind(u32 kind);
+int display_provider_register_selected(const struct gfx_provider *device);
+int display_provider_font_ready(void);
+
 /* 共通側の「登録済みの mode が台帳の予約に収まるか」の判定。1 = 選べた。 */
 typedef int (*display_select_mode_fn)(GfxBackend *backend, int legacy200);
 
-/* GFX= の値を provider が知る値に丸める。知らない値は GFX_PREF_AUTO。 */
-int display_provider_pref(int pref);
+/* Current platform preference, passed unchanged to selection and reservation. */
+int display_provider_preference(void);
 
 /* 希望 (GFX_PREF_*) と probe から backend を 1 つ選び、select_mode で mode を
  * 確かめて返す。ハードウェアの設定はしない。選べなければ受け皿を返す
@@ -36,8 +54,6 @@ void display_provider_boot_reserve(int pref, void (*bind_client)(void));
 int display_provider_bundle_ok(u32 role, u32 backend);
 u32 display_provider_display_records(u32 ledger_backend);
 u32 display_provider_display_first(u32 plane);
-
-void display_provider_each(void (*fn)(GfxBackend *be, void *arg), void *arg);
 
 /* Platform lifecycle policy. Common core retains mode selection and binding.
  * client_before_init: the backend consumes ledger CLIENT during init. */

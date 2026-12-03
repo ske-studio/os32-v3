@@ -1,3 +1,4 @@
+#define FIXTURE_KIND_PEGC 2
 #include "gfx2_int.h"
 #include "paging.h"
 #include "os32_kapi_shared.h"
@@ -96,7 +97,7 @@ static int tests(void)
 {
     u32 sid, old, pitch; void *va;
     current = &spaces[0]; current->owner = 7; current->generation = 1; current->pd_phys = PAGE_SIZE;
-    host_adapter.v1 = &backend; host_adapter.kind = GFX2_KIND_PEGC; host_adapter.heads = 1; host_adapter.flags = GFX2_AF_ACTIVE;
+    host_adapter.v1 = &backend; host_adapter.kind = FIXTURE_KIND_PEGC; host_adapter.heads = 1; host_adapter.flags = GFX2_AF_ACTIVE;
     ledger_surfaces[LEDGER_ROLE_DISPLAY] = (struct ledger_surface){
         .first = 0x100, .npages = 2, .width = 64, .height = 128, .pitch = 64,
         .format = GFX2_FMT_INDEX8, .backing = LEDGER_SB_VRAM};
@@ -118,7 +119,7 @@ static int tests(void)
     T(surf.sid == old && surf.staging && surf.map_as && allocated == 2);
     quiesce_rc = 0; ledger_surfaces[LEDGER_ROLE_DISPLAY].width = 32;
     v1_bridge_rebind();
-    T(surf.sid != old && surf.w == 32 && !surf.map_as && !surf.staging && !allocated);
+    if (surf.sid == old || surf.w != 32 || surf.map_as || surf.staging || allocated) return 1;
     T(!writes && end_calls == 1 && frees == 1);
     T(gfx2_unlock(old) == OS32_ERR_STALE);
     T(!gfx2_lock(surf.sid, GFX2_LOCK_READONLY, &va, &pitch));

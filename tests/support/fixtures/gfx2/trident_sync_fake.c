@@ -1,4 +1,5 @@
 /* T1's synchronous boundary double, not an implementation of Y2/Y3. */
+#define FIXTURE_KIND_TRIDENT 5
 #include "sys/dev/video/trident/trident.h"
 #include "sys/hal/gfx/sync/sync_int.h"
 #include "sys/hal/gfx/v2/gfx2_int.h"
@@ -8,7 +9,7 @@ int tri_test_bind_rc, tri_test_write_rc, tri_test_publish_rc, tri_test_order_bad
 u32 tri_test_binds, tri_test_unbinds, tri_test_writes, tri_test_unregisters;
 int gfx2_sync_publish(u32 kind, u32 head, GfxSyncCtx *ctx)
 {
-    if (kind != GFX2_KIND_TRIDENT || head) return OS32_ERR_INVAL;
+    if (kind != FIXTURE_KIND_TRIDENT || head) return OS32_ERR_INVAL;
     if (ctx && tri_test_publish_rc) return tri_test_publish_rc;
     published = ctx;
     return 0;

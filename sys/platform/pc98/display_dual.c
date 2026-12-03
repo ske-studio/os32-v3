@@ -1,3 +1,5 @@
+#include "sys/dev/video/geforce/geforce_kind.h"
+#include "sys/platform/pc98/video/pc98_kind.h"
 #include "pc98.h"
 #include "sys/kern/console/console_dual.h"
 #include "sys/hal/gfx/v2/gfx2_int.h"

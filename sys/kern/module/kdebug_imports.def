@@ -1584,7 +1584,7 @@
       "stage": "S3",
       "kind": "FUNC",
       "symbol": "pegc_restore_text_sync",
-      "source": "sys/include/gfx_hal.h",
+      "source": "sys/platform/pc98/video/pc98_video.h",
       "context_safe": false,
       "index": 195
     },

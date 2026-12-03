@@ -1,6 +1,10 @@
 /* PC-98 display provider: boot-time SURFACE reservation (⑥) and its tables.
  * (第 5 段 B5: sys/hal/gfx/gfx_core_surface.inc から移した。表の値・予約の順・BB の確保・
  * 識別と probe の区別は不変。世代・lease・公開の判定は gfx/ に残る。) */
+#include "gfx_config.h"
+#include "sys/dev/video/trident/trident_display.h"
+#include "sys/dev/video/cirrus/cirrus_display.h"
+#include "sys/platform/pc98/video/pc98_video.h"
 #include "pc98.h"
 #ifdef GFX_MEASURE_DIAG
 #include "kdebug_resident_contract.h"

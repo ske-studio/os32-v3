@@ -1,6 +1,8 @@
 {
   "schema": 1,
   "contracts": [
+    "sys/dev/video/cirrus/cirrus_kind.h",
+    "sys/dev/video/cirrus/cirrus_display.h",
     "sys/dev/video/cirrus/cirrus_module.h",
     "sys/include/gfx_hal.h",
     "sys/include/gfx_mode.h",
@@ -9,13 +11,13 @@
   "imports": [
     {
       "symbol": "cirrus_identify",
-      "source": "sys/include/gfx_hal.h",
+      "source": "sys/dev/video/cirrus/cirrus_display.h",
       "context": "normal",
       "irq": false
     },
     {
-      "symbol": "gfx_get_backend_pref",
-      "source": "sys/include/gfx_hal.h",
+      "symbol": "cirrus_explicitly_selected",
+      "source": "sys/dev/video/cirrus/cirrus_display.h",
       "context": "normal",
       "irq": false
     },

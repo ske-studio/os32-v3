@@ -1,3 +1,4 @@
+#include "gfx_config.h"
 #include "soft_opna_contract.h"
 #include "platform_kernel_entry.h"
 #include "usb_resident.h"
@@ -25,7 +26,7 @@
 #include "palette.h"
 #include "gfx.h"
 #include "gf_production.h"
-#include "gfx_hal.h"   /* H2b: GFX_PREF_* / gfx_set_backend_pref (GFX= の反映先) */
+#include "gfx_hal.h"
 #include "../../dev/video/kcg/kcg_module.h"
 #include "boot_splash.h"
 #include "console.h"

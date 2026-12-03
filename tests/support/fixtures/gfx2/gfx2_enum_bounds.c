@@ -1,5 +1,7 @@
+#define FIXTURE_KIND_TRIDENT 5
 #include "gfx2_int.h"
 #include "kstring.h"
+#include "display_provider.h"
 static struct gfx2_adapter a;
 static GfxBackend v1;
 static GfxMode modes[] = {{640, 480, 1, 8, 0, 0, 640}, {800, 600, 1, 8, 7, 0, 800}};
@@ -23,16 +25,21 @@ int main(void)
     if (gfx2_head_info(0,0,&h) || !h.attached || h.connector_mask!=2) return 6;
     a.head[0].conn_mask=4; /* State written by gfx2_mode_set. */
     if (gfx2_head_info(0,0,&h) || h.connector_mask!=4) return 7;
-    a.kind=GFX2_KIND_PC98;
+    struct gfx_provider provider = {.connector_type=GFX2_CONN_PC98_ANALOG};
+    a.provider=&provider;
+    a.kind=FIXTURE_KIND_TRIDENT;
     if (gfx2_v1_enum_conn(&v1,0,&c) || c.type!=GFX2_CONN_PC98_ANALOG || c.status!=GFX2_CONN_ON) return 4;
-    a.kind=GFX2_KIND_TRIDENT;
+    GfxBackend unregistered = {0};
+    if (gfx2_v1_enum_conn(&unregistered,0,&c) || c.type || c.status!=GFX2_CONN_ON) return 4;
+    provider.connector_type=GFX2_CONN_VGA;
     if (gfx2_v1_enum_conn(&v1,0,&c) || c.type!=GFX2_CONN_VGA) return 5;
     for (u32 kind=1; kind<=6; kind++) {
         static const char *const names[]={"", "pc98", "pegc", "cirrus", "geforce", "trident", "of_fb"};
         GFX2_AdapterInfo info;
         a.kind=kind;
+        provider.driver=names[7-kind];
         if (gfx2_adapter_info(0, &info) || info.backend_kind!=kind ||
-            kstrcmp(info.driver, names[kind])) return 8;
+            kstrcmp(info.driver, names[7-kind])) return 8;
     }
     return 0;
 }
