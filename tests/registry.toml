@@ -3356,6 +3356,66 @@ expect = "PowerMac の HDD が 0 台・2 台なら選択口は NO_HDD・AMBIGUOU
 limits = "模擬 IDE と VFS。実媒体・ゲスト起動は対象外"
 gates = ["push", "main"]
 mutations = [
+    { id = "hdprep_umount_before_confirm", config = "powermac", when = "after_build", replace = "userland/shell/cmd_hdprep.c", old = '''
+    if (!hp_ask_yes(drive)) {
+        g_api->kprintf(ATTR_YELLOW, "%s", "hdprep: cancelled. Nothing was written.\n");
+        return SH_STATUS_USAGE;
+    }
+
+    /* ---- 4. アンマウント (書く前の最後の検査) ---- */
+    if (mounts == 1) {
+        int urc = g_api->sys_umount_checked(HDPREP_MOUNT_POINT);
+        if (urc < 0) return hp_refuse(urc == OS32_ERR_BUSY ? HDPREP_E_BUSY : HDPREP_E_IO);
+        if (g_api->dev_mount_count(drive) != 0) {
+            return hp_refuse(HDPREP_E_STILL_MOUNTED);
+        }
+    }
+
+''', new = '''
+    /* ---- 4. アンマウント (書く前の最後の検査) ---- */
+    if (mounts == 1) {
+        int urc = g_api->sys_umount_checked(HDPREP_MOUNT_POINT);
+        if (urc < 0) return hp_refuse(urc == OS32_ERR_BUSY ? HDPREP_E_BUSY : HDPREP_E_IO);
+        if (g_api->dev_mount_count(drive) != 0) {
+            return hp_refuse(HDPREP_E_STILL_MOUNTED);
+        }
+    }
+
+    if (!hp_ask_yes(drive)) {
+        g_api->kprintf(ATTR_YELLOW, "%s", "hdprep: cancelled. Nothing was written.\n");
+        return SH_STATUS_USAGE;
+    }
+
+''', fail = "default refusal mismatch (case 21)" },
+    { id = "hdprep_reserve_before_umount", config = "powermac", when = "after_build", replace = "userland/shell/cmd_hdprep.c", old = '''
+    /* ---- 4. アンマウント (書く前の最後の検査) ---- */
+    if (mounts == 1) {
+        int urc = g_api->sys_umount_checked(HDPREP_MOUNT_POINT);
+        if (urc < 0) return hp_refuse(urc == OS32_ERR_BUSY ? HDPREP_E_BUSY : HDPREP_E_IO);
+        if (g_api->dev_mount_count(drive) != 0) {
+            return hp_refuse(HDPREP_E_STILL_MOUNTED);
+        }
+    }
+
+    rc = platform_hdprep_probe(g_api, &p);
+    if (rc == HDPREP_E_PROBE) return hp_incomplete(drive, "probe");
+    if (rc) return hp_refuse(rc);
+
+''', new = '''
+    rc = platform_hdprep_probe(g_api, &p);
+    if (rc == HDPREP_E_PROBE) return hp_incomplete(drive, "probe");
+    if (rc) return hp_refuse(rc);
+
+    /* ---- 4. アンマウント (書く前の最後の検査) ---- */
+    if (mounts == 1) {
+        int urc = g_api->sys_umount_checked(HDPREP_MOUNT_POINT);
+        if (urc < 0) return hp_refuse(urc == OS32_ERR_BUSY ? HDPREP_E_BUSY : HDPREP_E_IO);
+        if (g_api->dev_mount_count(drive) != 0) {
+            return hp_refuse(HDPREP_E_STILL_MOUNTED);
+        }
+    }
+
+''', fail = "default refusal mismatch (case 21)" },
     { id = "hdprep_command_umount", config = "powermac", when = "after_build", replace = "userland/shell/cmd_hdprep.c", old = "int urc = g_api->sys_umount_checked(HDPREP_MOUNT_POINT);", new = "int urc = 0;", fail = "default refusal mismatch" },
     { id = "hdprep_command_lookup", config = "powermac", when = "after_build", replace = "userland/shell/cmd_hdprep.c", old = "platform_hd_drive_lookup(requested, &target);", new = "(void)target;", fail = "default refusal mismatch" },
     { id = "hdprep_command_requested", config = "powermac", when = "after_build", replace = "userland/shell/cmd_hdprep.c", old = "select(g_api, requested,", new = "select(g_api, HDPREP_DRIVE_DEFAULT,", fail = "default refusal mismatch" },
@@ -3954,15 +4014,17 @@ id = "ppc_install_media"
 spec = { path = "docs/decisions/ppc/PPC_HDD_INSTALL_DESIGN.md", section = "6. 受入試験と実装順" }
 subsystem = "infra"
 level = "L1"
-sources = ["make:iso", "make:private-iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "build/ppc-fd-root.json", "tools/ppc/install_packages.py", "tools/ppc/root_pair.py", "tools/ppc/boot_media.py", "tools/mkpkg.py", "tools/host_sfs_link.py", "tests/infra/ppc_fd_media.py"]
+sources = ["make:iso", "make:private-iso", "build/packages.yaml", "userland/deploy.yaml", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "build/ppc-ram-root.json", "build/ppc-fd-root.json", "docs/manpages/format.1", "docs/manpages/hdprep.1", "tools/ppc/install_packages.py", "tools/ppc/root_pair.py", "tools/ppc/boot_media.py", "tools/mkpkg.py", "tools/host_sfs_link.py", "tests/infra/ppc_fd_media.py"]
 environment = "linux-ppc-cross"
 arch = { ppc = ["powermac"] }
 weekly_only = ["powermac"]
 needs = []
-expect = "INSTALL_CD_LAYOUT_DESIGN §2–4 の物理用 root・install-inputs の 4 点、install alias の配布組、製品 ID・root とパッケージの全ファイル、FD の目録・配信長・圧縮 root を照合"
+expect = "INSTALL_CD_LAYOUT_DESIGN §2–4 の物理用 root・install-inputs の 4 点、install alias の配布組、製品 ID・root とパッケージの全ファイル、FD の目録・配信長・圧縮 root、および通常・FD・MINIMAL.PKG の hdprep.1 と format.1 を PC-98 の NORMAL.PKG と照合"
 limits = "ホストで起動前に読む。実導入・HDD 起動は F3 以降"
 gates = ["push", "main"]
 mutations = [
+ { id = "product_format_manual_missing", config = "powermac", when = "after_build", replace = "build/ppc-ram-root.json", old = "  \"/usr/man/format.1\": \"docs/manpages/format.1\",\n  \"/usr/man/hdprep.1\": \"docs/manpages/hdprep.1\"", new = "  \"/usr/man/hdprep.1\": \"docs/manpages/hdprep.1\"", fail = "missing or changed manual format.1" },
+ { id = "fd_hdprep_manual_missing", config = "powermac", when = "after_build", replace = "build/ppc-fd-root.json", old = ",\n  \"/usr/man/hdprep.1\": \"docs/manpages/hdprep.1\"\n}", new = "\n}", fail = "missing or changed manual hdprep.1" },
  { id = "environment_system_cfg", config = "powermac", when = "after_build", replace = "Makefile", old = "MEDIA_ENV = PATH", new = "MEDIA_ENV = PPC_SYSTEM_CFG PATH", fail = "diagnostic system.cfg in public MINIMAL.PKG" },
  { id = "physical_netcd", config = "powermac", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = 'del d["/etc/netcd.cfg"]; ', new = "pass; ", fail = "incorrect physical rescue root inventory" },
  { id = "product_install_kernel", config = "powermac", when = "after_build", replace = "build/ppc-install-boot.mk", old = "cp $(PPC_PHYSICAL_OUT)/PPCKERN.ELF", new = "cp $(KB_ELF)", fail = "install-inputs differs at PPCKERN.ELF" },

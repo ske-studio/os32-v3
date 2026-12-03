@@ -2,5 +2,7 @@
   "/etc/netcd.cfg": "assets/ppc-fd-netcd.cfg",
   "/fonts/shino16.kcg": "assets/fonts/shino16.kcgfont",
   "/fonts/shino16.txt": "assets/fonts/JF-Dot-Shinonome16-LICENSE.txt",
-  "/sys/unicode.bin": "build/out/unicode.bin"
+  "/sys/unicode.bin": "build/out/unicode.bin",
+  "/usr/man/format.1": "docs/manpages/format.1",
+  "/usr/man/hdprep.1": "docs/manpages/hdprep.1"
 }

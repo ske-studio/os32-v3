@@ -17,10 +17,6 @@ from mkmod import Elf
 from mkpkg import read_pkg
 
 
-def build(config):
-    make(*PPC_MAKE, f"IMAGE={config}", "fd-media")
-
-
 def files(image):
     paths = subprocess.check_output(["isoinfo", "-i", image, "-f"], text=True)
     return {p[:-2].rstrip(".").lower(): p[1:-2] for p in paths.splitlines() if p.endswith(";1")}
@@ -39,6 +35,8 @@ def build_id(data):
 
 
 def verify(config):
+    # Manifest mutations run after the build phase. Refresh both rescue roots.
+    make(*PPC_MAKE, f"IMAGE={config}", "fd-media")
     product = ppc_output(config)
     fixture = product / "netcd/install.iso"
     fixture.unlink(missing_ok=True)
@@ -70,6 +68,15 @@ def verify(config):
             raise Failure(f"install alias missing {name}")
     hdd = product / "hdd"
     root = product / "root.iso"
+    _, pc98_entries = read_pkg(Path("packages/NORMAL.PKG"))
+    pc98_files = {path: data for path, _, data in pc98_entries}
+    for manual in ("format.1", "hdprep.1"):
+        source = (Path("docs/manpages") / manual).read_bytes()
+        if pc98_files.get("/usr/man/" + manual) != source:
+            raise Failure(f"PC-98 NORMAL.PKG: missing or changed manual {manual}")
+        for image in (root, FD / "root.iso"):
+            if extract(image, "USR/MAN/" + manual.upper()) != source:
+                raise Failure(f"{image}: missing or changed manual {manual}")
     for path in originals:
         data = extract(disc, "PPC/" + path.name)
         if data != path.read_bytes():
@@ -125,4 +132,4 @@ def verify(config):
 
 
 if __name__ == "__main__":
-    main(build, verify)
+    main(lambda config: None, verify)
