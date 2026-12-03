@@ -776,16 +776,19 @@ id = "ppc_hwb_command"
 spec = { path = "docs/design/tools/checks/tests_v2.md", section = "PowerMac の HW run 中断" }
 subsystem = "system"
 level = "L4"
-sources = ["make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_hwb", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_sfs_link.py", "sys/kern/exec/exec.c", "sys/kern/exec/exec_abort.inc", "sys/platform/powermac/pci_backend.c"]
+sources = ["make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_hwb", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_sfs_link.py", "sys/kern/exec/exec.c", "sys/kern/exec/exec_abort.inc", "sys/platform/powermac/pci_backend.c", "userland/shell/cmd_hw.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
 ppc_seconds = { link-sh = 155 }
 needs = []
-expect = "4組の中断・保留行と再 load"
+expect = "LAN と USB 救済の wait・poll 4組で ABORT・先打ちを使った echo・再 load の POINT を確認。USB Ctrl+C の wait でも ABORT・先打ちを使った echo を確認"
 limits = "7450 KDEBUG"
 gates = ["push", "main"]
-mutations = [{ id = "hwb_sticky", config = "link-sh", when = "after_build", replace = "sys/kern/exec/exec_abort.inc", old = "u32 pending = g_hwb_abort_pending;\n    g_hwb_abort_pending = 0;", new = "u32 pending = g_hwb_abort_pending;", fail = "reload POINT retained abort" }]
+mutations = [
+    { id = "hwb_sticky", config = "link-sh", when = "after_build", replace = "sys/kern/exec/exec_abort.inc", old = "u32 pending = g_hwb_abort_pending;\n    g_hwb_abort_pending = 0;", new = "u32 pending = g_hwb_abort_pending;", fail = "reload POINT retained abort" },
+    { id = "ppc_hwb_ignore_interrupt", config = "link-sh", when = "after_build", replace = "userland/shell/cmd_hw.c", old = "int interrupted = exec_cmd_interrupted();", new = "int interrupted = 0;", fail = "ctrlc wait expected ABORT, got OK" },
+]
 
 [[check]]
 id = "sfs_stale_peer"
@@ -2520,15 +2523,19 @@ x86_seconds = { pc98 = 87 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "10.3 登録検査を先行させる" }
 subsystem = "input"
 level = "L1"
-sources = ["sys/kern/ime/ime.c", "sys/kern/ime/ime.h", "sys/kern/ime/ime_romkana.c", "sys/kern/ime/fep_body.c", "sys/kern/ime/fep_module.c", "sys/kern/ime/fep_module.h", "sys/input/input_context.c", "sys/hal/input/legacy_ring.c", "sys/input/input_ime_gate.c", "sys/kern/input_wait.c", "sys/kern/input_legacy.c", "tests/support/fixtures/input_policy/arch_io.h", "sys/hal/input/input_work.c", "sys/hal/input/input_work.h", "userland/gshell/src/kbdnav.rs", "sys/hal/input/kbd_merge.c", "sys/hal/input/keymap_state.c", "sdk/kapi.json", "sdk/include/os32/os32_kbd_policy.h", "sdk/rust/os32api/src/kbd_policy.rs", "sys/kapi/kapi_generated.c", "sys/kern/exec/exec_kapi_init.inc", "sys/input/input_delivery.h", "sys/input/input_delivery.c", "sys/input/input_policy.c", "sys/kapi/input_policy_provider.c", "sys/platform/pc98/input_keymap.c", "sys/platform/powermac/input_keymap_backend.c", "tests/support/fixtures/input_policy/wire.c", "tests/support/fixtures/input_policy/legacy_shell.c", "userland/shell/ui.c", "sys/hal/input/legacy_keymap.c", "tests/support/fixtures/input_policy/layout.rs", "tests/support/fixtures/input_policy/gshell.rs", "tests/support/fixtures/input_policy/entry.S", "userland/gshell/src/pump.rs", "userland/gshell/src/input.rs", "userland/gshell/src/raw_keyboard.rs", "userland/gshell/src/excl.rs", "tests/support/fixtures/input_policy/include/stdio.h", "tests/support/fixtures/input_policy/include/string.h"]
+sources = ["sys/kern/kbd_inject.c", "sys/kern/ime/ime.c", "sys/kern/ime/ime.h", "sys/kern/ime/ime_romkana.c", "sys/kern/ime/fep_body.c", "sys/kern/ime/fep_module.c", "sys/kern/ime/fep_module.h", "sys/input/input_context.c", "sys/hal/input/legacy_ring.c", "sys/input/input_ime_gate.c", "sys/kern/input_wait.c", "sys/kern/input_legacy.c", "tests/support/fixtures/input_policy/arch_io.h", "sys/hal/input/input_work.c", "sys/hal/input/input_work.h", "userland/gshell/src/kbdnav.rs", "sys/hal/input/kbd_merge.c", "sys/hal/input/keymap_state.c", "sdk/kapi.json", "sdk/include/os32/os32_kbd_policy.h", "sdk/rust/os32api/src/kbd_policy.rs", "sys/kapi/kapi_generated.c", "sys/kern/exec/exec_kapi_init.inc", "sys/input/input_delivery.h", "sys/input/input_delivery.c", "sys/input/input_policy.c", "sys/kapi/input_policy_provider.c", "sys/platform/pc98/input_keymap.c", "sys/platform/powermac/input_keymap_backend.c", "tests/support/fixtures/input_policy/wire.c", "tests/support/fixtures/input_policy/legacy_shell.c", "userland/shell/ui.c", "sys/hal/input/legacy_keymap.c", "tests/support/fixtures/input_policy/layout.rs", "tests/support/fixtures/input_policy/gshell.rs", "tests/support/fixtures/input_policy/entry.S", "userland/gshell/src/pump.rs", "userland/gshell/src/input.rs", "userland/gshell/src/raw_keyboard.rs", "userland/gshell/src/excl.rs", "tests/support/fixtures/input_policy/include/stdio.h", "tests/support/fixtures/input_policy/include/string.h"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
 needs = []
-expect = "PC-98 の reset は ON/OFF/変換取消の全組合せ × 端末 Action 有無 × 未読文字有無で旧保留を破棄し、未確定変換・候補と文字だけの列も破棄。BYTE 中の退避編集列・Action と現用文字はともに破棄。新しい取消・OFF・ON を受け付ける。PC-98 の fkey1・96 は ACTION で元 ID を一度通知し、BYTE では sc を保持。scr16 は操作を通知しない。v92 の 9 スロット、引数形状・ページ権限・provider の判定順を確認。get の needed と wire の検査範囲を照合し、一方だけ書込不可なら fault 後も両出力を保持。Action と Key の全 offset とサイズ、Rust の v2 LE 列と i386・PowerPC の実デコードが一致。初期化失敗後も九口は NOSYS、登録済み WM の X4 と OP_WAIT は shell 世代で Key を読み、その他のアプリは INVAL。満杯時に最古の repeat を除いて make・break を末尾に受け入れ、make・break のみなら未読順を保持。旧 WM pump が通常窓へ Key と Text を各一件配送、CUI は Enter で一行実行"
+expect = "文字端末の peek は非消費、PC-98 の UART は try/wait の take 時の表で VINTR を一度配送。ETX は FEP 取消を優先し、物理 Ctrl+C が保留されていれば UART の未読文字を保持。両機種の GUI 注入は評価済み。PC-98 の reset は ON/OFF/変換取消の全組合せ × 端末 Action 有無 × 未読文字有無で旧保留を破棄し、未確定変換・候補と文字だけの列も破棄。BYTE 中の退避編集列・Action と現用文字はともに破棄。新しい取消・OFF・ON を受け付ける。PC-98 の fkey1・96 は ACTION で元 ID を一度通知し、BYTE では sc を保持。scr16 は操作を通知しない。v92 の 9 スロット、引数形状・ページ権限・provider の判定順を確認。get の needed と wire の検査範囲を照合し、一方だけ書込不可なら fault 後も両出力を保持。Action と Key の全 offset とサイズ、Rust の v2 LE 列と i386・PowerPC の実デコードが一致。初期化失敗後も九口は NOSYS、登録済み WM の X4 と OP_WAIT は shell 世代で Key を読み、その他のアプリは INVAL。満杯時に最古の repeat を除いて make・break を末尾に受け入れ、make・break のみなら未読順を保持。旧 WM pump が通常窓へ Key と Text を各一件配送、CUI は Enter で一行実行"
 limits = "両機種の生成ラッパーと表を使う。ページ権限と fault は fixture。失敗注入後の raw をホストの WM pump に渡す。窓リングとマウスは fixture"
 gates = ["push", "main"]
 mutations = [
+    { id = "evaluate_peek", config = "pc98", when = "after_build", replace = "sys/kern/input_legacy.c", old = "if (evaluated || peek)", new = "if (evaluated)", fail = "mismatch (probe 115)" },
+    { id = "uart_skip_ime_cancel", config = "pc98", when = "after_build", replace = "sys/input/input_policy.c", old = "if (byte == 3 && input_ime_cancel_foreground()) return 1;", new = "/* skip FEP cancellation */", fail = "mismatch (probe 115)" },
+    { id = "uart_pop_with_interrupt", config = "pc98", when = "after_build", replace = "sys/kern/input_legacy.c", old = "if (interruptible && legacy->wait_pending && legacy->wait_pending()) {", new = "if (0) {", fail = "mismatch (probe 115)" },
+    { id = "reinterpret_gui", config = "link-sh", when = "after_build", replace = "sys/kern/input_legacy.c", old = "if (evaluated || peek)", new = "if (peek)", fail = "mismatch (probe 115)" },
     { id = "retain_plain_edit", config = "pc98", when = "after_build", replace = "sys/input/input_policy.c", old = "    legacy_cooked_discard_current();", new = "    /* keep current reader */", fail = "mismatch (probe 113)" },
     { id = "retain_byte_with_parked_edit", config = "pc98", when = "after_build", replace = "sys/hal/input/legacy_ring.c", old = "void legacy_cooked_discard_current(void) { discard_slots(cooked); }", new = "void legacy_cooked_discard_current(void) { if (!edit) discard_slots(cooked); }", fail = "mismatch (probe 113)" },
     { id = "retain_fep_composition", config = "pc98", when = "after_build", replace = "sys/input/input_policy.c", old = "    input_ime_discard_composition();", new = "    /* keep old FEP composition */", fail = "mismatch (probe 113)" },
@@ -2540,6 +2547,7 @@ mutations = [
     { id = "key_overtakes_action", config = "pc98", when = "after_build", replace = "sys/hal/input/legacy_ring.c", old = "!cooked->count || input_delivery_action_due()", new = "!cooked->count", fail = "public policy ABI or v2 LE mismatch" },
     { id = "lose_bsd_fkeys", config = "pc98", when = "after_build", replace = "sys/input/input_policy.c", old = "action = KBD_POLICY_ACTION_BSD_SPECIAL;", new = "action = 0;", fail = "public policy ABI or v2 LE mismatch" },
     { id = "keep_interrupt_in_editor", config = "link-sh", when = "after_build", replace = "sys/input/input_policy.c", old = "if (dst.context == INPUT_CONTEXT_LINE_EDIT) action = KBD_POLICY_ACTION_CANCEL_LINE;", new = "if (0) action = KBD_POLICY_ACTION_CANCEL_LINE;", fail = "public policy ABI or v2 LE mismatch" },
+    { id = "ppc_interrupt_also_cooked", config = "link-sh", when = "after_build", replace = "sys/input/input_policy.c", old = "if (running) return input_interrupt_capture(&dst, action) == 0;", new = "if (running) { (void)input_interrupt_capture(&dst, action); return 0; }", fail = "mismatch (probe 99)" },
     { id = "pc98_reverse_tab", config = "pc98", when = "after_build", replace = "sys/input/input_policy.c", old = "(mask & KM_MOD_ALT) && !(mask & KM_MOD_CTRL)", new = "mask == KM_MOD_ALT", fail = "public policy ABI or v2 LE mismatch" },
     { id = "eat_copy_break", config = "link-sh", when = "after_build", replace = "sys/input/input_policy.c", old = "&& wm_action;", new = "&& action != 0;", fail = "public policy ABI or v2 LE mismatch" },
     { id = "eat_copy_make", config = "pc98", when = "after_build", replace = "userland/gshell/src/raw_keyboard.rs", old = "if evaluated && wm_action", new = "if evaluated && action != 0", fail = "legacy GUI window delivery mismatch" },
@@ -2901,13 +2909,13 @@ id = "input_rshell_repeat"
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "11.3 予算と再予約" }
 subsystem = "input"
 level = "L1"
-sources = ["userland/shell/rshell.c", "userland/shell/serial_watchdog.c", "userland/shell/rshell_lan.c", "sys/net/link_notify.c", "tests/support/fixtures/input_policy/rshell_repeat.c"]
+sources = ["userland/shell/rshell.c", "userland/shell/shell.h", "userland/shell/serial_watchdog.c", "userland/shell/rshell_lan.c", "sys/net/link_notify.c", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/input_policy/rshell_repeat.c"]
 environment = "linux-x86-cross"
 arch = { ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
 needs = []
 expect = "常駐 rshell が行内の空読み中に協調し、間隔を空けた UART 入力と4期限分のローカル repeat を同じ行に取り込み、同じ試行で LAN 要求の ACK と改行前の応答ゼロ、改行後の同一 ID への OUT 1 件を観測する"
-limits = "入力期限は空読み回数で模擬。mailbox と host KAPI はスタブで、UDP と実時間は対象外"
+limits = "入力期限は空読み回数で模擬。mailbox と host KAPI はスタブで、コマンド中断なしを模擬する。UDP と実時間は対象外"
 gates = ["push", "main"]
 mutations = [
     { id = "rshell_no_pump", config = "link-sh", when = "after_build", replace = "userland/shell/rshell.c", old = "g_api->io_pump(500);", new = "(void)0;", fail = "resident line missed deferred repeat" },
@@ -3339,14 +3347,15 @@ x86_seconds = { pc98 = 38 }
 spec = { path = "docs/decisions/INPUT_E_DESIGN.md", section = "小段と受入（各段は登録・試験・所有宣言込みで差分は原則 ≤350 行、INPUT_HAL_DESIGN §10.4 の上限は各 ≤380 行）" }
 subsystem = "input"
 level = "L1"
-sources = ["sys/input/input_context.c", "sys/input/input_interrupt.c", "sys/kern/exec/exec_abort.inc", "sys/kern/exec/exec_finish.inc", "sys/kern/exec/appslot.c", "sys/arch/x86/input_interrupt.c", "sys/kapi/input_policy_provider.c", "tests/support/fixtures/input_policy/loader.c", "tests/support/fixtures/input_policy/loader.py"]
+sources = ["sys/input/input_context.c", "sys/input/input_interrupt.c", "sys/kern/exec/exec_abort.inc", "sys/kern/exec/exec_finish.inc", "sys/kern/exec/appslot.c", "sys/arch/x86/input_interrupt.c", "sys/arch/ppc/input_interrupt.c", "sys/kapi/input_policy_provider.c", "tests/support/fixtures/input_policy/loader.c", "tests/support/fixtures/input_policy/loader.py"]
 environment = "linux-cross"
-arch = { x86 = ["pc98"] }
+arch = { x86 = ["pc98"], ppc = ["link-sh"] }
 needs = []
 expect = "begin・end・delivery_set・子の終了直後の印、資源世代の再取得、待機解除と wrap の外の中断、先打ちと物理救済を観測"
 limits = "QEMU user で製品の loader と回収を実行。表示の機器を試験提供者に置換"
 gates = ["push", "main"]
 mutations = [
+    { id = "ppc_ignore_child", config = "link-sh", when = "after_build", replace = "sys/arch/ppc/input_interrupt.c", old = "return pending;", new = "return 0;", fail = "foreground interrupt boundary mismatch" },
     { id = "ex_keep_begin", config = "pc98", when = "after_build", replace = "sys/input/input_context.c", old = "discard_pending();\n    state->context = INPUT_CONTEXT_RUNNING;", new = "state->context = INPUT_CONTEXT_RUNNING;", fail = "foreground interrupt boundary mismatch" },
     { id = "ex_keep_end", config = "pc98", when = "after_build", replace = "sys/input/input_context.c", old = "discard_pending();\n    state->command_gen = 0;", new = "state->command_gen = 0;", fail = "foreground interrupt boundary mismatch" },
     { id = "ex_keep_delivery", config = "pc98", when = "after_build", replace = "sys/input/input_context.c", old = "if (discard_pending) discard_pending();\n        input_delivery_mode_change", new = "input_delivery_mode_change", fail = "foreground interrupt boundary mismatch" },

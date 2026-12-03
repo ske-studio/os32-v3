@@ -97,7 +97,7 @@ UART trace、QMP 履歴、画面、要求と世代ごとの出力を evidence �
 
 ## PowerMac の HW run 中断
 
-7450 の KDEBUG 付き link-sh を 1 台起動し、300 秒以内に OHCI の正常読出しと wait・poll の LAN・USB 各中断を観測する。poll は実 PCI 読出しの進行を要求する。先に打った e を残し、同一 run の ABORT とプロンプト復帰後に cho retained-… を送り、20 秒内に retained-… の単独行を確認する。再 load の終了値は 0、中断と再 load の POINT は順に 1、0 とする。再 load の POINT が 1 の変異を検出する。
+7450 の KDEBUG 付き link-sh を 1 台起動し、300 秒以内に OHCI の正常読出しと wait・poll の LAN・USB 救済、USB Ctrl+C での wait の通常中断を観測する。poll は実 PCI 読出しの進行を要求する。各中断で先に打った e を残し、同一 run の ABORT とプロンプト復帰後に cho retained-… を送り、20 秒内に retained-… の単独行を確認する。LAN・USB 救済では再 load の終了値を 0、中断と再 load の POINT を順に 1、0 とする。再 load に中断印が残る変異と、組込の通常中断確認を外す変異を検出する。
 
 ## PowerMac の USB と RPC
 

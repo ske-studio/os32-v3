@@ -48,6 +48,17 @@ int input_ime_cancel_capture(const KbdPolicyImeSnapshot *destination)
     return 0;
 }
 
+/* Physical key and terminal byte capture already hold IRQ exclusion. */
+int input_ime_cancel_foreground(void)
+{
+    KbdPolicySnapshot dst;
+    if (input_context_snapshot(&dst)) return 0;
+    return ime_snapshot.active && ime_snapshot.owner == dst.owner &&
+           ime_snapshot.exec_gen == dst.exec_gen &&
+           ime_snapshot.command_gen == dst.command_gen &&
+           input_ime_cancel_capture(&ime_snapshot) == 0;
+}
+
 int input_ime_cancel_take(const KbdPolicySnapshot *current)
 {
     unsigned int irq = irq_save();

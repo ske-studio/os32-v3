@@ -16,7 +16,6 @@ static int sh_enter_prompt(void)
 static int sh_command_active;
 static int sh_interrupted;
 
-#ifndef __PPC__
 int exec_cmd_interrupted(void)
 {
     KbdPolicyAction action;
@@ -25,7 +24,6 @@ int exec_cmd_interrupted(void)
         action.action == KBD_POLICY_ACTION_INTERRUPT) sh_interrupted = 1;
     return sh_interrupted;
 }
-#endif
 
 static int sh_run_builtin(int (*handler)(int, char **), int argc, char **argv)
 {

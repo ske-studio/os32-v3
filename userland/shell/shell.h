@@ -117,11 +117,7 @@ int execute_command(const char *cmd);
 /*  初期値は 0。環境変数表には**書かない** (子に継承させない) ので、          */
 /*  `set ?=5` で作った変数があっても env_expand の特別扱いが先に効いて隠れる。*/
 /* ------------------------------------------------------------------------ */
-#ifdef __PPC__
-static inline int exec_cmd_interrupted(void) { return 0; } /* E-p1 */
-#else
 int exec_cmd_interrupted(void);
-#endif
 int  sh_status_get(void);
 void sh_status_set(int status);
 
