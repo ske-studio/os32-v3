@@ -24,12 +24,24 @@ def verify_s1():
     dark, lit, stale = '1000', '01010f00', '01060f00'
     # A complete serial session, including an unmeasured clock flip between inputs.
     from tools.gfx_measure import s1_decode
-    def session(mode, damage=None):
+    def session(mode, damage=None, totals=False, timed=False):
         lines = [f'S1 start {mode}', 'S1 replay' if mode != 1 else 'S1 record', 'S1 initial-clock 08:40']
+        if timed:
+            lines.insert(1, 'S1 method 0')
         def event(kind, commit, display, page, count, pixels=None):
+            if kind == 3 and totals:
+                if damage != 'missing geometry':
+                    lines.append(f'GXT1 14 {commit} {display} 0 16 1 0 {page}')
+                if damage != 'missing totals':
+                    lines.append(f'GXT1 13 {commit} {count} {count} {count} {count} 0 {page}')
+                return
             lines.append(f'GXT1 {kind} {commit} {display} 0 16 1 {count} {page}')
             if pixels and mode != 1:
                 lines.append('GXT1 pixels ' + ' '.join(pixels))
+                lines.append('GXT-pixel-waits 1')
+            if timed and kind == 12:
+                lines.extend([f'GXT1 15 {commit} 0 4 0 0 1 {page}',
+                              f'GXT1 16 {commit} 0 0 0 0 1 0'])
         event(9, 0, 0, 0, 0, (dark, dark))
         event(10, 0, 0, 1, 0, (stale, dark))
         lines.extend(['S1 cycle 1', 'S1 clock 123'])
@@ -48,6 +60,8 @@ def verify_s1():
                 lines.append(f'GXT1 begin {index}')
             lines.append(f'GXT1 end {index}')
             if index < 50:
+                if timed:
+                    lines.append(f'GOP-phase {index} {int(index != 0)} 0 0 {int(index == 0)}')
                 lines.append(f'GOP1 char {index} 1 {8 if index == 0 else 0} {int(index == 0)} 0')
         lines.append('GXT1 0 2 0 0 0 0 0 0')
         if damage != 'tail':
@@ -68,6 +82,10 @@ def verify_s1():
             lines[lines.index('GOP1 char 0 1 8 1 0')] = 'GOP1 char 0 1 8 3 0'
         return dict(s1_decode(lines, [16,1]), inputs=list(range(50)), machine='pc98', initial='fixture')
     before, pixels, reference = (session(mode) for mode in (1, 2, 3))
+    for run in (before, pixels, reference):
+        timing = summary(run)['all']
+        if (timing['valid'], timing['p50'], timing['p95']) != (50, 1, 1):
+            raise Failure('production timing included snapshot waits')
     from tools.gfx_measure import clock_file
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / 'clock'
@@ -136,8 +154,29 @@ def verify_s1():
             continue
         raise Failure('accepted different ' + problem)
 
+    timed, readback, full = (session(mode, totals=True) for mode in (1, 2, 3))
+    observed = lower(before, dict(timed, route='replay'), readback, full, after=True)
+    if any(f['plane_bytes'] != [2]*4 or f['bytes'] != 8 for f in observed['flips']):
+        raise Failure('missing per-flip plane totals')
+    for damage in ('missing totals', 'missing geometry'):
+        try:
+            session(1, damage, totals=True)
+        except ValueError:
+            continue
+        raise Failure('accepted ' + damage)
+
+    from tools.gfx_measure import costs
+    table = costs(session(1, totals=True, timed=True))
+    page = table['pages'][0]['totals']
+    if (page['vram_write'], page['ram_read'], page['spans'], table['inputs'][0]['present_us'],
+            table['input_p50_p95']['input_us']) != (8, 8, 4, 0, [1, 1]):
+        raise Failure('incorrect transfer cost or nested timing')
+
 
 def verify(config):
+    run_host('planar_measure', ['sys/platform/pc98/video/gfx_vram.c', 'sys/hal/gfx/gfx_dirty.c'],
+             {4: 'incorrect device plane totals', 5: 'incorrect sparse copy or plane count'}, gc_sections=True,
+             cflags=['-D__cdecl=', '-DKDEBUG_MEASURE', '-DGFX_MEASURE_DIAG'])
     for flags in ([], ['-DKDEBUG_MEASURE']):
         run_host('display_readers', [],
                  {1: 'HAL skipped drawing or shutdown', 2: 'HAL reported a missing sample',
@@ -147,8 +186,20 @@ def verify(config):
         run_host('gfx_packed_retry', ['sys/hal/gfx/gfx_present.c'],
                  {1: 'failed packed present lost dirty', 2: 'incorrect transfer observation mode'},
                  gc_sections=True, cflags=['-D__cdecl=', *flags])
-    run_host('gfx_snapshot', [], {1: 'scan bank, scroll or reference pixels', 2: 'wrong selected bank or failed restore'},
-             gc_sections=True, cflags=['-D__cdecl='])
+    capture = run_host('gfx_snapshot', [], {1: 'scan bank, scroll or reference pixels', 2: 'wrong selected bank or failed restore'},
+             gc_sections=True, cflags=['-D__cdecl='], capture_stdout=True)
+    lines = ['GXT1 begin 0', 'GXT1 0 1 0 0 0 0 0 0', 'GXT1 7 1 0 0 640 400 0 1',
+             *capture.decode().splitlines(), 'GXT1 end 0', 'GOP1 desktop 0 37 0 1 0']
+    try:
+        decoded = serial_trace(lines, [640, 400], 'PLANAR4')
+        frame, = decoded['samples'][0]['frames']
+        for offset, key in enumerate(('scan', 'reference')):
+            if bytes.fromhex(frame[key]) != bytes((i + offset) % 16 for i in range(640 * 400)):
+                raise ValueError(key)
+        if not any(line.startswith('GXT-pixel-waits ') and int(line.split()[1]) > 1 for line in lines):
+            raise ValueError('wait count')
+    except (KeyError, ValueError) as exc:
+        raise Failure('large snapshot lost on finite receiver') from exc
     frame = dict(draw=[[-2, 0, 6, 2], [2, 1, 8, 2]], raw=[], snap=[], merge=[], present=[],
                  writes=[dict(bytes=2, plane=p, page=1) for p in range(4)])
     sample, = s1(dict(size=[6, 2], format='PLANAR4', samples=[dict(frames=[frame, frame])]))
@@ -169,6 +220,12 @@ def verify(config):
     if (row['P'] != 16 or row['bytes'] != 8 or
             decoded['samples'][0]['frames'][0]['scan'] != '01' * 64):
         raise Failure('kernel present trace')
+    unequal = lines.copy()
+    unequal[3:5] = ['GXT1 13 1 0 1 2 5 0 1', 'GXT1 7 1 0 0 32 2 8 1']
+    sample, = serial_trace(unequal, [32, 2], 'PLANAR4')['samples']
+    if sample['frames'][0]['writes'] != [dict(page=1, plane=p, bytes=n)
+                                         for p, n in enumerate([0, 1, 2, 5])]:
+        raise Failure('incorrect per-plane totals')
     scroll = []
     for i, tail in enumerate(('20 8 1 0 D', '10 8 1 0 U', 'FAILED 8 1 0 U')):
         scroll.extend([f'GXT1 begin {i}', *lines[1:-2], f'GXT1 end {i}', f'GOP1 scroll {i} {tail}'])
@@ -198,7 +255,7 @@ def verify(config):
         mixed = [*lines[:3], f'GXT1 4 1 {previous} 0 16 1 0 0',
                  'GXT1 3 1 0 0 48 1 6 1', 'GXT1 end 0', 'GOP1 move 0 37 24 1 0']
         sample, = serial_trace(mixed, [48, 1], 'PLANAR4')['samples']
-        if sample['restore_bytes'] != expected:
+        if sample['restore_rect_estimate_bytes'] != expected:
             raise Failure('mixed page restoration')
     groups[-1]['guard_diff'] = 1
     if g5m(run)['put']['shapes']:

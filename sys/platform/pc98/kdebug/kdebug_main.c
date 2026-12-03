@@ -184,7 +184,7 @@ static int gfx_trace_call(u32 op, void *buf, u32 size)
         if ((event->kind == GFX_TRACE_PUT || event->kind == GFX_TRACE_GET) &&
             gfx_transfer_stopped()) return 0;
         if (trace_count < TRACE_PAGES * PAGE_SIZE / sizeof(*trace_events)) {
-            bool snapshot = s1_session ? event->kind >= GFX_S1_VISIBLE :
+            bool snapshot = s1_session ? (event->kind >= GFX_S1_VISIBLE && event->kind <= GFX_S1_POST) :
                                          input_active && event->kind == GFX_TRACE_FLIP;
             if (trace_mode >= 2 && snapshot &&
                 gfx_snapshot_take(trace_count, event)) trace_overflow = true;
@@ -196,7 +196,7 @@ static int gfx_trace_call(u32 op, void *buf, u32 size)
     u32 command = *(u32 *)buf;
     if (op == GFX_S1_SESSION) {
         if (!trace_events || trace_mode > 3) return -1;
-        if (command > 1) return -1;
+        if (command > 8 || (trace_mode == 3 && command > 1)) return -1;
         if (!command) flush_trace();
         trace_count = 0;
         trace_overflow = false;
@@ -204,9 +204,11 @@ static int gfx_trace_call(u32 op, void *buf, u32 size)
         if (command) {
             serial_puts_polled("S1 start ");
             serial_diag_u32(trace_mode);
+            serial_puts_polled("\r\nS1 method ");
+            serial_diag_u32(command - 1);
             serial_puts_polled("\r\n");
         }
-        return command ? (int)trace_mode : 0;
+        return command ? (int)(trace_mode | ((command - 1) << 8)) : 0;
     }
     if (op == GFX_S1_CYCLE || op == GFX_S1_CLOCK) {
         if (!s1_session) return OS32_ERR_INVAL;

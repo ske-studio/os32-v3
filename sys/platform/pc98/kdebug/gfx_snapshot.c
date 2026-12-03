@@ -3,6 +3,7 @@
 #include "gfx_measure_wire.h"
 #include "pc98.h"
 #include "io.h"
+#include "cpu_calibrate.h"
 #include "sys/hal/gfx/gfx.h"
 #include "sys/kern/exec/surface_query.h"
 #include "sys/kern/mm/pgalloc.h"
@@ -89,7 +90,17 @@ int gfx_snapshot_take(u32 event, const struct gfx_trace_event *e)
     return 0;
 }
 
-static void emit_pixels(const u8 *p, u32 n)
+/* Leave a service interval for the serial reader after each 4 KiB of
+ * encoded data. Trace draining runs on the foreground boundary path. */
+#define SNAPSHOT_CHUNK_BYTES 4096U
+
+static void snapshot_pause(void)
+{
+    if (_irq_enabled()) _halt();
+    else cpu_delay_us(10000);
+}
+
+static void emit_pixels(const u8 *p, u32 n, u32 *chunk, u32 *waits)
 {
     /* Each run is a hex count (1..255) and one palette index. */
     while (n) {
@@ -97,6 +108,12 @@ static void emit_pixels(const u8 *p, u32 n)
         while (run < n && run < 255 && p[run] == *p) run++;
         serial_diag_hex(run, 2);
         serial_diag_hex(*p, 2);
+        *chunk += 4;
+        if (*chunk == SNAPSHOT_CHUNK_BYTES) {
+            snapshot_pause();
+            (*waits)++;
+            *chunk = 0;
+        }
         p += run;
         n -= run;
     }
@@ -105,10 +122,18 @@ static void emit_pixels(const u8 *p, u32 n)
 void gfx_snapshot_emit(u32 event)
 {
     if (!head || head->event != event) return;
+    u32 chunk = 0, waits = 0;
     serial_puts_polled("GXT1 pixels ");
-    emit_pixels(head->data, head->pixels);
+    emit_pixels(head->data, head->pixels, &chunk, &waits);
     serial_puts_polled(" ");
-    emit_pixels(head->data + head->pixels, head->pixels);
+    emit_pixels(head->data + head->pixels, head->pixels, &chunk, &waits);
+    serial_puts_polled("\r\n");
+    if (chunk) {
+        snapshot_pause();
+        waits++;
+    }
+    serial_puts_polled("GXT-pixel-waits ");
+    serial_diag_u32(waits);
     serial_puts_polled("\r\n");
     struct image *old = head;
     head = head->next;

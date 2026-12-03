@@ -21,7 +21,11 @@ enum gfx_trace_policy { GFX_TRACE_NORMAL, GFX_TRACE_REDRAW, GFX_TRACE_FAIL_ONCE 
 enum gfx_trace_kind {
     GFX_TRACE_FRAME, GFX_TRACE_PRESENT, GFX_TRACE_PACKED,
     GFX_TRACE_PLANE, GFX_TRACE_PREVIOUS, GFX_TRACE_PUT, GFX_TRACE_GET,
-    GFX_TRACE_FLIP, GFX_TRACE_FAILED, GFX_S1_VISIBLE, GFX_S1_HIDDEN, GFX_S1_PRE, GFX_S1_POST
+    GFX_TRACE_FLIP, GFX_TRACE_FAILED, GFX_S1_VISIBLE, GFX_S1_HIDDEN, GFX_S1_PRE, GFX_S1_POST,
+    /* x/y/w/h are bytes stored in planes 0..3, detail is the target page. */
+    GFX_S1_PLANE_TOTALS,
+    /* Geometry of the bounded rectangle queue for the S1 pixel oracle. */
+    GFX_S1_COPY_RECT, GFX_S1_COST, GFX_S1_TIME
 };
 struct gfx_trace_event {
     u32 kind, frame;

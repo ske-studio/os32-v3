@@ -114,10 +114,15 @@ def compare(pair):
                 if len(actual) != len(expected) or len(actual) != run['size'][0] * run['size'][1]:
                     raise ValueError('incomplete flip snapshot')
                 diff += sum(a != b for a, b in zip(actual, expected))
-            necessary = sample['restore_bytes']
+            # Older JSON used restore_bytes for rectangle area, including equal bytes.
+            necessary = sample.get('restore_required_bytes')
+            if necessary is None:
+                extra = None
+                continue
             if not 0 <= necessary <= row['bytes']:
                 raise ValueError('invalid page restoration bytes')
-            extra += row['bytes'] - necessary
+            if extra is not None:
+                extra += row['bytes'] - necessary
         t = sum(s['T'] for s in rows)
         summary.append(dict(P=sum(s['P'] for s in rows), T=t, ratio=t/p if p else None,
                             bytes=sum(s['bytes'] for s in rows), extra=extra, diff=diff,
@@ -193,6 +198,12 @@ def retry(run):
     return dict(passed=failures == recovered == 1, failures=failures, recovered=recovered)
 
 
+def plane_totals(values, page):
+    if page not in (0, 1) or min(values) < 0:
+        raise ValueError('invalid page or plane totals')
+    return [dict(plane=plane, page=page, bytes=n) for plane, n in enumerate(values)]
+
+
 def serial_trace(lines, size, pixel_format):
     """Decode a single P0a operation or a G5m sweep from its serial capture."""
     samples, observed, groups = [], defaultdict(int), []
@@ -242,12 +253,22 @@ def serial_trace(lines, size, pixel_format):
                 elif kind == 8:
                     frame['failed'] = rect
                 elif kind == 7:
+                    if frame.get('plane_totals') and (frame['writes'][0]['page'] != detail or
+                            sum(write['bytes'] for write in frame['writes']) != n):
+                        raise ValueError('flip disagrees with plane totals')
                     frame['page'] = detail
                 elif kind == 4:
                     frame['previous'].append(rect)
                 elif kind == 2 and pixel_format == 'INDEX8':
                     frame['writes'].append(dict(rect=rect, bytes=n))
+                elif kind == 13 and pixel_format == 'PLANAR4':
+                    if frame['writes'] or 'page' in frame:
+                        raise ValueError('duplicate transfer observation')
+                    frame['plane_totals'] = True
+                    frame['writes'] = plane_totals(rect, detail)
                 elif kind == 3 and pixel_format == 'PLANAR4':
+                    if frame.get('plane_totals'):
+                        raise ValueError('mixed transfer observations')
                     for plane in range(4):
                         frame['writes'].append(dict(rect=rect, bytes=n, plane=plane, page=detail))
                 else:
@@ -274,7 +295,7 @@ def serial_trace(lines, size, pixel_format):
             samples.append(dict(frames=pending, us=0 if fields[3] == 'FAILED' else int(fields[3]),
                                 rc=int(fields[3] == 'FAILED' or any('failed' in f for f in pending)),
                                 commits=int(fields[5]),
-                                hw_ops=int(fields[6]), restore_bytes=restore))
+                                hw_ops=int(fields[6]), restore_rect_estimate_bytes=restore))
             if direction:
                 samples[-1]['direction'] = direction[0]
             pending = None
@@ -309,6 +330,8 @@ def serial_trace(lines, size, pixel_format):
 def s1_decode(lines, size):
     """Keep RLE evidence compact; feed only production windows to the GOP1 decoder."""
     measured, points, clocks, markers = [], [], [], []
+    method = None
+    phases = []
     cycle = 0
     initial_clock = route = next_commit = None
     commits = []
@@ -316,6 +339,7 @@ def s1_decode(lines, size):
     started = done = False
     last = None
     writes = []
+    planes = rect_kind = None
     sequence = 0
     boundary = 0
     windows = [*range(0x4000, 0x400a), *range(50)]
@@ -327,6 +351,10 @@ def s1_decode(lines, size):
             if started:
                 raise ValueError('duplicate session')
             started = int(f[2])
+        elif f[:2] == ['S1', 'method']:
+            if not started or done or method is not None or int(f[2]) not in range(8):
+                raise ValueError('invalid replay method')
+            method = int(f[2])
         elif f in (['S1', 'record'], ['S1', 'replay']):
             if not started or done or route:
                 raise ValueError('unexpected clock route')
@@ -391,22 +419,61 @@ def s1_decode(lines, size):
                         raise ValueError('skipped or duplicate flip')
                     last = dict(key=[kind, commit, display, origin, page, cycle, window])
                     if kind == 7:
-                        if count != sum(w*h//2 for _, _, w, h, _ in writes):
+                        if ((method is not None or rect_kind == 14) and planes is None or
+                                rect_kind == 3 and planes is not None):
+                            raise ValueError('missing or mixed plane totals')
+                        rect_kind = None
+                        if planes is not None:
+                            values = [p['bytes'] for p in planes]
+                            if (planes[0]['page'] != page or sum(values) != count or
+                                    not method and values != [sum(w*h//8 for _, _, w, h, _ in writes)]*4):
+                                raise ValueError('flip transfer byte count mismatch')
+                            last['plane_bytes'] = values
+                            planes = None
+                        elif count != sum(w*h//2 for _, _, w, h, _ in writes):
                             raise ValueError('flip transfer byte count mismatch')
                         last['writes'], writes = writes, []
                     points.append(last)
-                elif kind == 3:
-                    if count != w*h//8 or not (0 <= display < size[0] and 0 < w <= size[0]-display
+                elif kind in (15, 16):
+                    post = points[-1]
+                    if post['key'][:2] != [12, commit] or method is None:
+                        raise ValueError('unpaired transfer cost')
+                    if kind == 15:
+                        if page != post['key'][4] or 'cost' in post or min(display, origin, w, h, count) < 0:
+                            raise ValueError('invalid transfer cost')
+                        post['cost'] = dict(compared=display, spans=origin, prepare_us=w,
+                                            compare_us=h, copy_us=count)
+                    else:
+                        c = post.get('cost', {})
+                        if (display != method or origin or 'transfer_us' in c or 'copy_us' not in c or
+                                c['prepare_us'] + c['compare_us'] + c['copy_us'] > count):
+                            raise ValueError('invalid transfer timing')
+                        c.update(transfer_us=count, flip_us=page)
+                elif kind == 13:
+                    if planes is not None or commit != next_commit:
+                        raise ValueError('duplicate or misplaced plane totals')
+                    planes = plane_totals([display, origin, w, h], page)
+                elif kind in (3, 14):
+                    if rect_kind not in (None, kind) or commit != next_commit or page not in (0, 1):
+                        raise ValueError('mixed or misplaced copy rectangles')
+                    rect_kind = kind
+                    expected_count = w*h//8 if kind == 3 else 0
+                    if count != expected_count or not (0 <= display < size[0] and 0 < w <= size[0]-display
                             and display % 16 == w % 16 == 0 and 0 <= origin < size[1] and 0 < h <= size[1]):
                         raise ValueError('invalid plane transfer')
                     writes.append([display, origin, w, h, page])
-                if kind < 9 and window is not None and window < 50:
+                if (kind < 9 or kind == 13) and window is not None and window < 50:
                     measured.append(line)
+        elif f[0] == 'GOP-phase':
+            index, wm, client, halt, present = map(int, f[1:])
+            if index != len(phases) or min(wm, client, halt, present) < 0:
+                raise ValueError('invalid input timing')
+            phases.append(dict(wm_us=wm, client_us=client, halt_us=halt, present_us=present))
         elif f[0] == 'GOP1':
             if 'warm' in f and 'FAILED' in f:
                 raise ValueError('warmup failed')
             measured.append(line)
-    if not done or not started or not initial_clock or not route or writes:
+    if not done or not started or not initial_clock or not route or writes or planes is not None:
         raise ValueError('incomplete session')
     run = serial_trace(measured, size, 'PLANAR4')
     kinds = [point['key'][0] for point in points]
@@ -415,6 +482,14 @@ def s1_decode(lines, size):
     for sample in run['samples']:
         if sample['commits'] != len(sample['frames']):
             raise ValueError('GOP1 commit count mismatch')
+    if method is not None:
+        if any('transfer_us' not in p.get('cost', {}) for p in points if p['key'][0] == 12):
+            raise ValueError('incomplete transfer costs')
+        for sample, phase in zip(run['samples'], phases, strict=True):
+            if not sample['rc'] and sum(phase.values()) != sample['us']:
+                raise ValueError('input phase sum disagrees with GOP1')
+            sample['phase'] = phase
+        run['method'] = method
     run.update(route=route, commits=commits, mode=started, points=points, markers=markers, clocks=clocks, cycles=cycle, initial_clock=initial_clock)
     return run
 
@@ -443,6 +518,35 @@ def planar_bounds(d, h, e):
         result[name] = dict(total=restore + draw + mixed, restore_only=restore,
                             draw_only=draw, mixed=mixed, restore=restore + mixed, draw=draw + mixed)
     return result
+
+
+def costs(run):
+    if run.get('mode') != 1 or 'method' not in run or len(run['samples']) != 50:
+        raise ValueError('expected 50 timing inputs with transfer costs')
+    pages = defaultdict(list)
+    if any(s['rc'] for s in run['samples']):
+        raise ValueError('failed timing input')
+    inputs = [dict(s['phase'], input_us=s['us'], transfer_us=0, flip_us=0) for s in run['samples']]
+    for j, point in enumerate(run['points']):
+        kind, _, _, _, page, _, window = point['key']
+        if kind != 12 or window is None or window >= 50:
+            continue
+        c = point['cost']
+        written = sum(run['points'][j-1]['plane_bytes'])
+        pages[page].append(dict(c, vram_write=written, vram_read=c['compared'],
+                                ram_read=written+c['compared'], ram_write=0))
+        row = inputs[window]
+        row['transfer_us'] += c['transfer_us']
+        row['flip_us'] += c['flip_us']
+        row['present_us'] -= c['transfer_us'] + c['flip_us']
+        if row['present_us'] < 0:
+            raise ValueError('kernel time exceeds measured present calls')
+    def percentiles(rows):
+        return {k: [percentile([r[k] for r in rows], q) for q in (50, 95)] for k in rows[0]}
+    return dict(method=run['method'], operation=run['operation'], inputs=inputs,
+                input_p50_p95=percentiles(inputs), summary=summary(run),
+                pages={p: dict(totals={k: sum(r[k] for r in rows) for k in rows[0]},
+                               flip_p50_p95=percentiles(rows)) for p, rows in pages.items()})
 
 
 def initial_seconds(display):
@@ -491,6 +595,9 @@ def lower(recorded, before, pixels, reference, after=False):
     base = baseline(recorded)
     if any(baseline(run) != base for run in runs):
         raise ValueError('different input P or pages')
+    method = before.get('method', 0)
+    if method != pixels.get('method', 0) or reference.get('method', 0):
+        raise ValueError('different pixel replay method')
     width, height = recorded['size']
     def image(point):
         pair = []
@@ -538,11 +645,24 @@ def lower(recorded, before, pixels, reference, after=False):
             if (reference['points'][i-1]['writes'] != [[0, origin, width, height, page]] or
                     writes != before['points'][i-1]['writes'] or any(w[-1] != page for w in writes)):
                 raise ValueError('incorrect reference or target writes')
-            written = sum(w*h//2 for _, _, w, h, _ in writes)
+            flip_point = pixels['points'][i-1]
+            actual = flip_point.get('plane_bytes')
+            if actual != before['points'][i-1].get('plane_bytes'):
+                raise ValueError('different plane totals in timing and pixel runs')
+            written = sum(actual) if actual is not None else sum(w*h//2 for _, _, w, h, _ in writes)
             rows.append(dict(input=window, cycle=cycle, commit=commit, flip=(i-1)//3,
-                             display=display, page=page, origin=origin, bytes=written, bounds=bounds,
+                             display=display, page=page, origin=origin, bytes=written, plane_bytes=actual,
+                             restore_required_bytes=bounds['byte']['restore'], bounds=bounds,
                              P=base[window][0] if window is not None and window < 50 else None))
-            if rows[-1]['P'] == 0:
+            if method:
+                if actual is None or writes:
+                    raise ValueError('missing sparse transfer totals')
+                if rows[-1]['P'] == 0:
+                    # Each plane byte is visited once; the validated POST proves coverage.
+                    rows[-1]['stores'] = {g: dict(missing=0, duplicate=0,
+                        outside=written-bounds[g]['restore']) for g in bounds
+                        if g == ('group' if method in (1, 2, 5) else 'word' if method in (3, 6) else 'byte')}
+            elif rows[-1]['P'] == 0:
                 covered = bytearray(width*height)
                 for x, physical_y, w, h, _ in writes:
                     for dy in range(h):
@@ -573,7 +693,7 @@ def lower(recorded, before, pixels, reference, after=False):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('stage', choices=['s1', 'compare', 'summary', 'g5m', 'decode', 'retry', 's1decode', 'clock', 'lower'])
+    parser.add_argument('stage', choices=['s1', 'costs', 'compare', 'summary', 'g5m', 'decode', 'retry', 's1decode', 'clock', 'lower'])
     parser.add_argument('trace', type=argparse.FileType('r'))
     parser.add_argument('--machine', help='machine and video configuration for replay comparison')
     parser.add_argument('--initial', help='identifier of the saved initial state and input script')
@@ -602,4 +722,4 @@ if __name__ == '__main__':
                                for i, sample in enumerate(run['samples'])])
         print(json.dumps(run))
         raise SystemExit
-    print(json.dumps({'s1': s1, 'summary': summary, 'compare': compare, 'g5m': g5m, 'retry': retry}[args.stage](json.load(args.trace)), indent=2))
+    print(json.dumps({'s1': s1, 'costs': costs, 'summary': summary, 'compare': compare, 'g5m': g5m, 'retry': retry}[args.stage](json.load(args.trace)), indent=2))

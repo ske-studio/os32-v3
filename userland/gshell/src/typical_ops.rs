@@ -61,6 +61,13 @@ impl Clock {
 pub fn parse(arg: &[u8]) -> Option<(u8, u16)> {
     #[cfg(feature = "s1_measure")]
     let (arg, after) = arg.strip_prefix(b"after ").map_or((arg, false), |rest| (rest, true));
+    #[cfg(feature = "s1_measure")]
+    let (method, arg) = {
+        const METHODS: [&[u8]; 7] = [b"union ", b"group ", b"word ", b"byte ",
+                                     b"prev-group ", b"prev-word ", b"prev-byte "];
+        METHODS.iter().enumerate().find_map(|(i, &prefix)|
+            arg.strip_prefix(prefix).map(|rest| (i as u8 + 1, rest))).unwrap_or((0, arg))
+    };
     let mut words = arg.split(|b| *b == b' ');
     let name = words.next()?;
     let op = NAMES.iter().position(|s| s.as_bytes() == name)? as u8;
@@ -78,7 +85,7 @@ pub fn parse(arg: &[u8]) -> Option<(u8, u16)> {
     };
     if words.next().is_some() || n == 0 || usize::from(n) > MAX { return None; }
     #[cfg(feature = "s1_measure")]
-    let op = if after { op | 0x80 } else { op };
+    let op = op | (method << 3) | if after { 0x80 } else { 0 };
     Some((op, n))
 }
 // Bracket a measured P0a input. All geometry comes from the kernel.
@@ -91,6 +98,35 @@ fn now() -> Option<u64> {
     if unsafe { (os32api::api().sys_time_now)(&mut lo, &mut hi) } != 0 { return None; }
     Some((u64::from(hi) << 32) | u64::from(lo))
 }
+#[cfg(feature = "s1_measure")]
+pub mod phases {
+    pub const WM: usize = 0;
+    pub const CLIENT: usize = 1;
+    pub const HALT: usize = 2;
+    pub const PRESENT: usize = 3;
+    struct Phases { last: u64, active: usize, totals: [u64; 4] }
+    static mut SAMPLE: Option<Phases> = None;
+    pub fn begin(t: Option<u64>) {
+        unsafe { SAMPLE = t.map(|last| Phases { last, active: WM, totals: [0; 4] }); }
+    }
+    fn switch(t: Option<u64>, phase: usize) -> Option<usize> {
+        let s = unsafe { &mut *(&raw mut SAMPLE) };
+        let previous = s.as_mut()?;
+        let Some(elapsed) = t.and_then(|v| v.checked_sub(previous.last)) else {
+            *s = None;
+            return None;
+        };
+        previous.totals[previous.active] += elapsed;
+        previous.last += elapsed;
+        Some(core::mem::replace(&mut previous.active, phase))
+    }
+    pub fn enter(phase: usize) -> usize { switch(super::now(), phase).unwrap_or(WM) }
+    pub fn end(t: Option<u64>) -> Option<[u64; 4]> {
+        switch(t, WM)?;
+        unsafe { (&mut *(&raw mut SAMPLE)).take().map(|s| s.totals) }
+    }
+}
+
 fn stats() -> Option<GfxStats> {
     let mut s = GfxStats::ZERO;
     let rc = unsafe { (os32api::api().gfx_stats)((&raw mut s).cast()) };
@@ -121,7 +157,7 @@ fn title(st: &GuiState) -> Option<&[u8]> {
 }
 pub fn start(st: &mut GuiState, id: &[u8], op: u8, n: u16) -> Result<(), (&'static str, u8)> {
     #[cfg(feature = "s1_measure")]
-    let (op, after) = (op & 0x7f, op & 0x80 != 0);
+    let (op, method, after) = (op & 7, (op >> 3) & 7, op & 0x80 != 0);
     if st.ops.active || wm::gf_accept::busy() { return Err(("busy", 4)); }
     if usize::from(op) >= NAMES.len() || n == 0 || usize::from(n) > MAX || id.len() != 8 {
         return Err(("pre", 3));
@@ -148,7 +184,7 @@ pub fn start(st: &mut GuiState, id: &[u8], op: u8, n: u16) -> Result<(), (&'stat
     {
         let c = &mut st.ops.clock;
         c.initial = initial;
-        c.mode = s1_call(0x47585331, 1);
+        c.mode = s1_call(0x47585331, 1 + u32::from(method));
         if after && c.mode == 1 { c.mode = 2; }
         if c.mode >= 2 {
             c.fd = unsafe { (os32api::api().sys_open)(b"/s1clock.bin\0".as_ptr(), 0) };
@@ -253,6 +289,8 @@ pub fn on_cycle_end(st: &mut GuiState) {
         if st.ops.warm < WARM { trace_boundary(0x4000 + u16::from(st.ops.warm), true); }
         st.ops.base = s; st.ops.last_commit = st.ops.base.commits;
         let t = now(); st.ops.valid = t.is_some(); st.ops.t0 = t.unwrap_or(0);
+        #[cfg(feature = "s1_measure")]
+        phases::begin(t);
         st.ops.deadline = unsafe { (os32api::api().get_tick)() }.wrapping_add(TIMEOUT_TICKS);
         st.ops.waiting = true; st.ops.phase = 0;
         if !inject(st) { st.ops.valid = false; }
@@ -269,6 +307,8 @@ pub fn on_cycle_end(st: &mut GuiState) {
         return;
     }
     let t = now();
+    #[cfg(feature = "s1_measure")]
+    let phases = phases::end(t);
     let r = &mut st.ops;
     if r.warm == WARM { trace_boundary(r.i, false); }
         #[cfg(feature = "s1_measure")]
@@ -287,6 +327,10 @@ pub fn on_cycle_end(st: &mut GuiState) {
         r.warm += 1;
     }
     else {
+        #[cfg(feature = "s1_measure")]
+        if let Some([wm, client, halt, present]) = phases {
+            emit(r.lan, &r.id, format_args!("GOP-phase {} {} {} {} {}", r.i, wm, client, halt, present));
+        }
         match us {
             Some(us) => {
                 r.samples[r.count] = us; r.count += 1;

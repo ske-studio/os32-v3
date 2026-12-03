@@ -934,7 +934,7 @@ pub fn flush_present() {
     #[cfg(feature = "gf_accel_accept")]
     let timing = gf_accept::present_begin();
     unsafe {
-        (os32api::api().gfx_present_dirty)();
+        present_dirty();
     }
     #[cfg(feature = "gf_accel_accept")]
     gf_accept::present_end(timing);
@@ -1908,3 +1908,12 @@ pub(crate) mod gf_accept {
     }
 }
 // Acceptance timing end.
+
+#[inline(always)]
+unsafe fn present_dirty() {
+    #[cfg(feature = "s1_measure")]
+    let caller = crate::typical_ops::phases::enter(crate::typical_ops::phases::PRESENT);
+    unsafe { (os32api::api().gfx_present_dirty)(); }
+    #[cfg(feature = "s1_measure")]
+    crate::typical_ops::phases::enter(caller);
+}

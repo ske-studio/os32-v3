@@ -92,7 +92,7 @@ pub extern "C" fn gshell_gui_handler(op: u32, arg: u32, owner: i32) -> i32 {
         None => return OS32_ERR_INVAL, /* OP_INIT を先に呼ぶこと */
     };
     match lookup(op) {
-        Some(f) => f(st, owner, slot_no, arg),
+        Some(f) => invoke(f, st, owner, slot_no, arg, op),
         None => OS32_ERR_NOSYS,
     }
 }
@@ -442,7 +442,7 @@ fn op_wait(st: &mut GuiState, owner: i32, slot_no: usize, arg: u32) -> i32 {
         }
         /* 待ちは sys_halt だけ (get_tick スピン禁止)。PIT 10ms で必ず起きる。 */
         loop {
-            unsafe { (os32api::api().sys_halt)() };
+            crate::idle_halt();
             if crate::cycle_due(st.now) || input::capture_keyboard(st, input::Ctx::Wait) { break; }
         }
     }
@@ -798,4 +798,16 @@ fn report_accept_sample(st: &GuiState, slot_no: usize, owner: i32, timeout: u32,
             crate::excl::DELIVERIES.load(core::sync::atomic::Ordering::Relaxed) as i32, owner,
             (st.excl.observed == st.excl.settled) as i32]);
     }
+}
+
+#[inline(always)]
+fn invoke(f: OpFn, st: &mut GuiState, owner: i32, slot: usize, arg: u32, _op: u32) -> i32 {
+    #[cfg(feature = "s1_measure")]
+    use crate::typical_ops::phases;
+    #[cfg(feature = "s1_measure")]
+    phases::enter(if _op == GUI_OP_WAIT { phases::WM } else { phases::CLIENT });
+    let result = f(st, owner, slot, arg);
+    #[cfg(feature = "s1_measure")]
+    phases::enter(phases::CLIENT);
+    result
 }
