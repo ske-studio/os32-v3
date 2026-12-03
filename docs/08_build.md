@@ -398,7 +398,7 @@ python3 tools/gen_memmap.py --manifest --check
 
 対象の契約を [登録仕様](design/tools/checks/registry_v2.md) と `tests/registry.toml` で確認し、`python3 -B -m tests.infra.ci run --check <id>` を回す。追加・変更した検査は `--mutate` 付きで回し、登録は `python3 -B -m tests.infra.ci lint` で照合する。担当ごとの完了条件は [ROLES §0](tasks/agents/ROLES.md)。
 
-週次の全件は pc98emu の機械で日曜の深夜に自動実行し（U63）、GitHub では workflow_dispatch で手動実行できる。手元で週次の全構成を回すときは、リポジトリのルートで `python3 -B -m tests.infra.ci run --gate weekly` を実行する。変異も回すときは `--mutate` を付ける。
+週次の全件は pc98emu の機械で日曜の深夜に自動実行する計画で、cron の登録はユーザー待ち（U63）。GitHub では workflow_dispatch で手動実行できる。手元で週次の全構成を回すときは、リポジトリのルートで `python3 -B -m tests.infra.ci run --gate weekly` を実行する。変異も回すときは `--mutate` を付ける。
 - Ubuntu の apt 依存は [build-setup](../.github/actions/build-setup/action.yml) の一覧を参照。Python は `requirements.txt` と `markdown-it-py`、Rust は `rust-toolchain.toml`（`rust-src` を含む）に従い、フォントは `tools/preflight.sh --fix-fonts` で揃える。
 - 媒体用の手元の版は xorriso 1.5.6、genisoimage 9:1.1.11-5、hfsutils 3.2.6、libfaketime 0.9.10 系。媒体のサブ make は `env -i` で起動するため、xorriso は apt で共有ライブラリごと入れる。CI の固定版は [ppc-setup](../.github/actions/ppc-setup/action.yml) を参照。
 - PPC ゲスト用に `qemu-system-ppc`（手元は 10.2.1）、`seabios`、`/usr/share/qemu/openbios-ppc` が要る。ネットワーク検査は IPv4 ループバックに UDP ソケットを bind できる環境で回す。

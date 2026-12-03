@@ -27,3 +27,5 @@
 | 票を完了にする・文書を減らす | スキル `.claude/skills/os32-archive`、[POLICY_ARCHIVE.md](POLICY_ARCHIVE.md) | 要約は `docs/design/<ソースと同じパス>.md`、移動は `tools/move_docs.py` | 登録の docs_* 4 本、`python3 -B -m tests.infra.ci lint` |
 | ユーザーの決定を残す | スキル `.claude/skills/os32-decision-fold` | [POLICY_DEV §10](POLICY_DEV.md)・[ROLES §6](tasks/agents/ROLES.md) の表 | 文書の検査 |
 | 資料を直す | INDEX.md の正典表で更新先を 1 つに決める | その 1 か所 + 参照側は要約のみ | [08_build §8-4](08_build.md)・[ROLES §0「検査」](tasks/agents/ROLES.md) |
+
+起動自己試験の毎回・週次への仕分けは [KSELFTEST_SPLIT_DESIGN](decisions/kdebug/KSELFTEST_SPLIT_DESIGN.md)。

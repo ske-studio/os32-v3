@@ -48,13 +48,12 @@ description: NP21/W の受入 (エミュレータの試験) を、別の機械�
 - **PowerMac の起動の記録も pc98emu に頼む** (ユーザー 2026-12-03「PPCもpc98emuで回せるはずでが。」)。同じ依頼に、選択計画にある `ppc-<image>-<SHA>-a<attempt>` の像 (core は KBOOT READY、powermac は LINK HEAP) を QEMU の 7450 と 7455 で起動する項目を入れ、媒体の sha256・artifact_id・到達点・ログの所在を返させる。PM の手元の QEMU は、pc98emu が使えない時の予備。
 - **pc98emu は複数の候補を並列で回せる** (ユーザー 2026-12-03「複数の候補をpc98emuは並列で回せます。」)。CI が通った候補の受入は、前の依頼の返事を待たずに出す (依頼番号は別々に)。main への取り込みは順に行う。
 - **定型の受入は pc98emu の台本 `[SLOT=N] ~/art/tools/acc.sh <reqNN> <run> <前の reqNN> [d88 の sha256] [core の sha256] [powermac の sha256]`** (SLOT は 2〜5、既定 2、bootrec108b.sh・fullinstall108b.sh も同じ SLOT に従う) (2026-12-03 に pc98emu が作成): VERIFIED の確認 → 取得 → FD の ver → PowerMac 2 像 × 2 CPU → HDD の起動記録。依頼は「req 番号・run・sha256」と、その候補に固有の項目だけ書く。ほかの道具: `~/art/tools/d88tonfd.py`・`nfdcheck.sh` (NFD の像と全セクタ照合)、`~/art/tools/v86mouse/` (V86 のバスマウスの試験の IPL、D88 と NFD、`v86mouse.py` で /api/mouse から照合、HDD 起動で v86 -b)。
-- **pc98emu の並列の仕組み** (2026-12-03、ユーザーの指示で pc98emu が説明): acc.sh は並列版 — 配布物を取ったら PowerMac の段 (2 像 × 7450・7455 = QEMU 4 本) を裏で回し、その間に枠 2 で FD 起動と HDD の起動記録 (PowerMac の段は順番なら約 6 分、並列で約 90 秒)。`ppcboot.sh` は `PAR=1` で 2 CPU を同時に。上限は QEMU と NP21/W を合わせて 8 本、PowerMac の段は flock で 1 依頼ずつ (acc.sh を 2 本同時でも QEMU は 4 本)。NP21/W は今は枠 2 の 1 本だけ — 枠 3〜8 の ini は古い (clk_mult=204、C:\np21w を指す) ので、PC-98 を複数の枠で並べるには PM が枠 3〜8 の ini と NHD を用意し、使う枠を決める。依頼の出し方: 定型の依頼は続けて何本でも送る (PC-98 は順に、PowerMac は前の依頼の HDD のインストールの間に裏で)。PowerMac だけの依頼 (A/B の比較など) は QEMU 8 本まで同時。重い試験 (ベンチ・音の計測) は 1 本ずつ、ほかと並べない。
-- **QEMU は同時に 2 本まで** (ユーザー 2026-12-03「qemuの枠を減らしましょうか。2にします」— 並列にした時間帯に PowerMac の時間に敏感な検査が 7 本、QEMU の観測の期限切れや USB の待ち時間切れで落ち、HDD のインストールの 1 本が約 1,850〜2,030 秒と 1 本ずつの時の約 3 倍): 上の「QEMU 4 本・8 本」はこれで置き換える。acc.sh の PowerMac の段は core の 2 本 (7450+7455) → powermac の 2 本の順。週次の自動も既定の並列は 2。PC-98 の NP21/W の枠 2〜5 はそのまま。時間に敏感な検査 (QEMU の観測の期限・USB の待ち) は、並列の負荷で落ちたら 1 本ずつで回し直して環境かコードかを決める。
+- **QEMU は同時に 2 本まで** (ユーザー 2026-12-03「qemuの枠を減らしましょうか。2にします」— 並列にした時間帯に PowerMac の時間に敏感な検査が 7 本、QEMU の観測の期限切れや USB の待ち時間切れで落ち、HDD のインストールの 1 本が約 1,850〜2,030 秒と 1 本ずつの時の約 3 倍): acc.sh の PowerMac の段は core の 2 本 (7450+7455) → powermac の 2 本の順。週次の自動も既定の並列は 2。PC-98 の NP21/W の枠 2〜5 はそのまま。時間に敏感な検査 (QEMU の観測の期限・USB の待ち) は、並列の負荷で落ちたら 1 本ずつで回し直して環境かコードかを決める。
 - **週次の登録検査も pc98emu で回す** (ユーザー 2026-12-03「本来は週次のCIもpc98emuで回すべきです。」、DECISIONS U62): `--gate weekly` の検査 (PowerMac のインストール・UDP の要る物など) は、PM の手元でなく pc98emu に候補の SHA と検査の id・構成・通常/--mutate の一覧で頼む。実行条件は 08_build §8-4。PC-98 の枠は 2〜5 (U62)。
-- **日曜の深夜の自動の週次** (U63、2026-12-03 に pc98emu が作成): 台本 `~/art/weekly/weekly.sh` (origin/main の先端を `~/ppc-wt/weekly` に detach → plan `--gate weekly --mutate` → bundle ごとに run (並列 2、ppc の bundle は `~/art/tools/.qemu.lock` の flock で 1 つずつ) → collect)。cron `0 1 * * 1` (月曜 01:00 JST)。結果は `~/art/weekly/<日付>/` (STATUS・summary.md・failures.txt・bundles.tsv・logs/)。止め方: 次の回は `touch ~/art/weekly/DISABLED`、走っている回は `~/art/weekly/stop.sh`、二重の起動は flock で断る。知らせ: 月曜に pc98emu のセッションが STATUS を見て PM に送る (FAIL は回し直しでの切り分け付き、外向きの issue は使わない)。前提: 月曜 01:00 に Windows と WSL が起きていること (ユーザーの側)。
+- **日曜の深夜の自動の週次** (U63、2026-12-03 に pc98emu が作成): 台本 `~/art/weekly/weekly.sh` (origin/main の先端を `~/ppc-wt/weekly` に detach → plan `--gate weekly --mutate` → bundle ごとに run (並列 2、ppc の bundle は `~/art/tools/.qemu.lock` の flock で 1 つずつ) → collect)。cron `0 1 * * 1` (月曜 01:00 JST) の登録はユーザー待ち。結果は `~/art/weekly/<日付>/` (STATUS・summary.md・failures.txt・bundles.tsv・logs/)。止め方: 次の回は `touch ~/art/weekly/DISABLED`、走っている回は `~/art/weekly/stop.sh`、二重の起動は flock で断る。知らせ: 月曜に pc98emu のセッションが STATUS を見て PM に送る (FAIL は回し直しでの切り分け付き、外向きの issue は使わない)。前提: 月曜 01:00 に Windows と WSL が起きていること (ユーザーの側)。
 - **PC-98 の枠 2〜5** (2026-12-03 に pc98emu が用意、U62): どれも rev108β1・clk_mult=100・標準の構成。枠 N の aidbport は 8025+100(N-1)、NP2NETSOCK は 8026+100(N-1)、ini は `C:\np21w-rev108\np21x64w-iN.ini`、NHD・起動 FD は `C:\np21w-rev108\iN\` (base は `C:\np21w-rev108\base\os32.nhd`)、HostDrv は `C:\os32-N`。ソフト 86 の c41 の ini は枠 2 だけ。pc98emu の道具: `~/art/tools/s108.sh N` (枠 N の URL・HOSTDRV_DIR)、`~/art/tools/fdslot.sh N <d88> <out>` (枠 N で FD 起動の ver → 停止 → NHD を base に戻す)。
 
-req62〜req64 で使った最小の受入項目。毎回起動を記録し、製品ソースを変更した時は該当する行を加える。
+毎回は FD・HDD の ver、hsync、selftest、boot.log と PowerMac の起動を記録する。B1・B2・C1〜C11・S1・G1・M1 の最小一式は週次で回す (U65)。以下は変更箇所に応じた追加受入の目印。
 
 | 変更箇所 | pc98emu に頼む項目と合格の目印 |
 |---|---|
@@ -66,6 +65,10 @@ req62〜req64 で使った最小の受入項目。毎回起動を記録し、製
 | exec | `math_test` 110/110 の後にシェルへ戻り `ver` が応答。t5a_display から kbd_echo・kbd_echo.bin を起動し、打鍵が表示され、q で戻る。 |
 | FAT | ファイルを作成・更新し、各時刻と操作時刻の差が 2 秒以内。 |
 | GUI / 端末 | 打鍵、GUI の出入り、端末 2 つの起動・切替・終了を確認し、終了後の leftover・audit_fail がともに 0。 |
+
+週次の PC-98 段は `pc98min.sh`・`acc_min.py` で 16 項目を実行 (項目約 85 秒、段全体約 330 秒)。STATUS の 2 行目は `pc98-min`、`NOPC98=1` で省略。S1 は鍵盤で打ち、シリアルの owner-exit で判定する。週次診断は `tools/ops/kselftest_weekly.sh` で導入済み HDD の複製に印を置き 1 回起動する (約 37 秒、[設計](../../../docs/decisions/kdebug/KSELFTEST_SPLIT_DESIGN.md))。
+
+hsync の終了は印のファイルを待って判定する (12-03 修正、HDD 段の実測 23 分から 3.5 分)。
 
 ## 3. pc98emu の中の流れ (向こうの型。依頼に毎回は書かない)
 
