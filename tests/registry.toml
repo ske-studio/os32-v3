@@ -724,15 +724,18 @@ x86_seconds = { pc98 = 14 }
 spec = { path = "docs/design/kernel/irq/irq.md", section = "初段の段と受入" }
 subsystem = "sound"
 level = "L2"
-sources = ["sys/dev/sound/cs4231", "sys/hal/sound", "sys/dev/dma", "lib/dma_contract.c", "tools/ops/kernel_includes.py", "tests/support/fixtures/pcm_route"]
+sources = ["sys/dev/sound/cs4231", "sys/hal/sound", "sys/dev/dma", "lib/dma_contract.c", "tools/ops/kernel_includes.py", "tests/support/fixtures/pcm_route", "sys/include/memmap.h", "sys/include/pcm_contract.h", "sys/kern/module/module_runtime.c", "sys/kern/module/module_runtime.h", "tests/support/fixtures/install_replace/start.S", "tests/support/fixtures/fm_control/check.h", "tools/prototypes/pcm_imports.def", "tools/gen_sqlite_imports.py", "tools/gen_kdebug_imports.py", "tools/module_schema.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "選択した IRQ12 または IRQ10 と DMA #1 取得後だけ経路を更新し、PCM 設計（pcm_cs4231.md「状態機械」「advance」「start / close / reclaim」）に従い、初回 start の PI 読み・条件付き解除、close の DRS 待ち中の IRQ/tick 回収、再同期の 3 tick 期限、DRS 解除後の mask・停止証拠（条件付き PI 解除と読み戻し）・再始動または経路復元を確認する"
+expect = "選択した IRQ12 または IRQ10 と DMA #1 取得後だけ経路を更新し、PCM 設計（pcm_cs4231.md「状態機械」「advance」「start / close / reclaim」）に従い、初回 start の PI 読み・条件付き解除、close の DRS 待ち中の IRQ/tick 回収、再同期の 3 tick 期限、DRS 解除後の mask・停止証拠（条件付き PI 解除と読み戻し）・再始動または経路復元を確認する。取得・マスク済み8237で正常転送を設定し、不正4入力は DMA_ERR_ARG、読み書き0。未公開の PCM は不正 rate を拒否し CLOSED を維持する"
 limits = "PCM 実入口と 8237 所有表のホスト模型。実機の配線とタイミングは対象外"
 gates = ["push", "main"]
 weekly_only = ["pc98"]
 mutations = [
+ { id = "allow_dma_bank_cross", config = "pc98", when = "after_build", replace = "sys/dev/dma/dma8237_math.c", old = "if (dma_crosses_64k(phys, bytes)) return DMA_ERR_ARG;", new = "/* allow crossing */", fail = "invalid DMA setup ch 3 bytes 16384" },
+ { id = "read_on_invalid_setup", config = "pc98", when = "after_build", replace = "sys/dev/dma/dma8237.c", old = "rc = dma_check_args(ch, phys, bytes, dir, mode);", new = "(void)inp(DMA8237_STATUS); rc = dma_check_args(ch, phys, bytes, dir, mode);", fail = "invalid DMA setup ch 4 bytes 512" },
+ { id = "unpublished_bad_rate", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_v1.c", old = "return supported ? OS32_ERR_NOSYS : OS32_ERR_INVAL;", new = "return supported ? OS32_ERR_NOSYS : 0;", fail = "unpublished PCM rate refused" },
  { id = "ignore_drain_stop", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_stream.c", old = "(stop && *stop) || s->state", new = "s->state", fail = "DRAIN ignored STOP" },
  { id = "accept_reclaimed_drain", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_stream.c", old = "/* Only this foreground loop can complete a normal drain. */\n            rc = OS32_ERR_IO;", new = "rc = 0;", fail = "drain reclaimed" },
  { id = "v1_early_start", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_v1.c", old = "s->written - s->played >= 4096", new = "s->written - s->played >= 4095", fail = "v1 started before 4096 frames" },
@@ -4762,3 +4765,22 @@ mutations = [
     { id = "accept_bad_sum", config = "pc98", when = "after_build", replace = "sys/platform/pc98/bootinfo_check.c", old = "if (rd16(raw + BI_OFF_SUM) != bootinfo_sum(raw))", new = "if (0)", fail = "bootinfo:drive checksum" },
     { id = "skip_header_newline", config = "pc98", when = "after_build", replace = "sys/kern/init/bootlog.c", old = "buf[pos++] = '\\n';", new = "buf[pos++] = ' ';", fail = "bootlog header line" },
 ]
+
+[[check]]
+id = "dma_pool_bounds"
+x86_seconds = { pc98 = 1 }
+spec = { path = "docs/decisions/kdebug/KSELFTEST_SPLIT_DESIGN.md", section = "2. ホストで動かす実装と変異" }
+subsystem = "system"
+level = "L2"
+sources = ["sys/kern/mm/dma_pool.c", "sys/kern/mm/dma_pool_math.c", "sys/kern/mm/dma_pool.h", "sys/include/memmap.h", "sys/include/dma_contract.h", "lib/dma_contract.c", "sys/include/types.h", "sdk/include/os32", "tests/support/fixtures/pcm_route/io.h", "tests/support/fixtures/install_replace/start.S", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/kselftest/dma_pool_bounds.c", "tests/support/kselftest_host.py", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
+needs = []
+expect = "割当失敗時の出力保持、3本の同居と中間の穴の再利用、途中解放の拒否と計数、LEAKED の保持・再利用拒否、再初期化後の空き数"
+limits = "ホストの池で割当表と物理番地を観測する。実写像と R4 の同居・回収は起動時に確認する"
+gates = ["push", "main"]
+mutations = [
+ { id = "overwrite_failed_buf", config = "pc98", when = "after_build", replace = "sys/kern/mm/dma_pool_math.c", old = "if (rc != 0) return rc;", new = "if (rc != 0) { out->pa = pa; return rc; }", fail = "dmap:fail keeps out" },
+ { id = "free_leaked_span", config = "pc98", when = "after_build", replace = "sys/kern/mm/dma_pool_math.c", old = "if (s->span[slot].state != DMA_SPAN_USED)", new = "if (s->span[slot].state == DMA_SPAN_FREE)", fail = "dmap:leaked no free" },
+ { id = "allocate_over_leak", config = "pc98", when = "after_build", replace = "sys/kern/mm/dma_pool_math.c", old = "if (s->used[page + i]) break;", new = "if (s->used[page + i] && (dma_pool_span_at(s, page) < 0 || s->span[dma_pool_span_at(s, page)].state != DMA_SPAN_LEAKED)) break;", fail = "dmap:leaked reused" }]
