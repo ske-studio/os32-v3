@@ -1,8 +1,18 @@
+/* HDPREP_DRIVE_DESIGN「機種が引き受ける判定」「共通表示と終了値」「PM の最終反映」「段 3 の取り込みで PM が決めたこと」。
+ * 起動時に登録されない非 512 B HDD は選択で NO_HDD。4096 を返す模擬 IDENTIFY は提供者の値検査用。 */
 #include <stdarg.h>
 #include "userland/shell/shell.h"
 #include "sys/include/platform_install_boot.h"
 
-static int disks, printed;
+#include "ide_contract.h"
+#include "install_apm.h"
+
+enum { ABSENT, HDD, ATAPI };
+static int devices[4], printed, expected_unit, identify_rc, sector_size = 512;
+static const char *printed_reason;
+static int read_error, fail_read, reads, begin_rc, begins, root_unit = -1;
+static u8 sectors[4][512];
+enum { CAPACITY = PM_ROOT_START + 32768 };
 
 /* 入力 E (E-x) の中断の問い合わせ — ホストの試験では中断しない (他の shell の fixture と同じ stub) */
 int exec_cmd_interrupted(void) { return 0; }
@@ -10,7 +20,40 @@ static CmdHandler hdprep;
 
 static int present(int drive)
 {
-    return drive < disks;
+    return devices[drive] == HDD;
+}
+
+static int identify(int unit, void *buf)
+{
+    if (unit != expected_unit) __builtin_trap();
+    *(IdeInfo *)buf = (IdeInfo){.phys_sector_size = sector_size, .total_sectors = CAPACITY};
+    return identify_rc;
+}
+
+static int read_sector(int unit, u32 lba, void *buf)
+{
+    if (unit != expected_unit || lba >= 4) __builtin_trap();
+    if (++reads == fail_read) return read_error;
+    __builtin_memcpy(buf, sectors[lba], 512);
+    return 0;
+}
+
+static int begin(const InstallPlanV1 *p, u32 *handle)
+{
+    if (p->raw_unit != expected_unit) __builtin_trap();
+    ++begins;
+    return begin_rc;
+}
+
+static int count(int unit)
+{
+    if (unit != expected_unit) __builtin_trap();
+    return unit == root_unit;
+}
+
+static const char *devname(const char *path)
+{
+    return !strcmp(path, "/") && root_unit == 1 ? "hd1" : "fd0";
 }
 
 static void capture(u8 attr, const char *fmt, ...)
@@ -20,13 +63,17 @@ static void capture(u8 attr, const char *fmt, ...)
     if (!strcmp(fmt, "hdprep: refused (rc=%d)\n"))
         printed = va_arg(args, int);
     if (!strcmp(fmt, "Refused: %s (code %d). Nothing was written.\n")) {
-        (void)va_arg(args, const char *);
+        printed_reason = va_arg(args, const char *);
         printed = va_arg(args, int);
     }
     va_end(args);
 }
 
-static KernelAPI api = {.ide_drive_present = present, .kprintf = capture};
+static int cancel(void) { return '\n'; }
+
+static KernelAPI api = {.ide_drive_present = present, .kprintf = capture, .ide_identify = identify,
+    .ide_read_sector = read_sector, .dev_mount_count = count, .vfs_devname = devname,
+    .install_begin = begin, .kbd_getchar = cancel};
 KernelAPI *g_api = &api;
 
 void shell_register_cmds(const ShellCmd *cmds)
@@ -36,13 +83,155 @@ void shell_register_cmds(const ShellCmd *cmds)
 
 void shell_print_help(const char *name) {}
 
+/* HDPREP_DRIVE_DESIGN「機種が引き受ける判定」「実装段と受入」 */
+enum failure_point { FORMAT, RESCAN, COMMIT, RESTORED, RECOVERY_IO, COMPLETE };
+static enum failure_point failure;
+static u8 images[2][CAPACITY][512], untouched[CAPACITY][512], file_data[1024];
+static unsigned table_mask[2], serial, live;
+static int formats, rescans, commits, aborts, messages;
+static const char *answer, *stage;
+
+static int reserve_disk(const InstallPlanV1 *p, u32 *h)
+{
+    if (live || p->raw_unit != expected_unit) return OS32_ERR_BUSY;
+    *h = live = ++serial;
+    return 0;
+}
+
+static int format_disk(int unit, u32 start, u32 length)
+{
+    if (!live || unit != expected_unit || start != PM_ROOT_START ||
+        !length || length > CAPACITY - start) __builtin_trap();
+    ++formats;
+    images[unit][start][0] = 0xdb;
+    return failure == FORMAT ? OS32_ERR_IO : 0;
+}
+
+static int write_table(int unit, u32 lba, const void *buf)
+{
+    if (!live || (unsigned)unit >= 2 || lba >= 4) __builtin_trap();
+    table_mask[unit] |= 1u << lba;
+    __builtin_memcpy(images[unit][lba], buf, 512);
+    return 0;
+}
+
+static int rescan_disk(u32 h)
+{
+    if (!live || h != live) __builtin_trap();
+    ++rescans;
+    if (failure != RESCAN) return 0;
+    live = 0;
+    return OS32_ERR_IO;
+}
+
+static int end_disk(u32 h, u32 outcome)
+{
+    if (h != serial) __builtin_trap();
+    if (outcome == OS32_INSTALL_END_ABORT) {
+        ++aborts;
+        if (!live) return OS32_ERR_STALE;
+        if (failure == RECOVERY_IO) return OS32_ERR_IO;
+        live = 0;
+        return 0;
+    }
+    if (!live || outcome != OS32_INSTALL_END_COMMIT) __builtin_trap();
+    ++commits;
+    if (failure == RESTORED || failure == COMPLETE) live = 0;
+    return failure == COMPLETE ? 0 : OS32_ERR_INVAL;
+}
+
+static void capture_stage(u8 attr, const char *fmt, ...)
+{
+    if (strcmp(fmt, "hdprep: INCOMPLETE: %s (%d)\n")) return;
+    va_list args;
+    va_start(args, fmt);
+    stage = va_arg(args, const char *);
+    printed = va_arg(args, int);
+    va_end(args);
+    ++messages;
+}
+
+static int key(void) { return *answer ? *answer++ : '\n'; }
+static void put_char(char ch, u8 attr) {}
+static int mount_disk(const char *path, const char *dev, const char *fs)
+{
+    return strcmp(dev, "hd1");
+}
+static int open_file(const char *path, int mode) { return 1; }
+static void close_file(int fd) {}
+static int unlink_file(const char *path) { return 0; }
+static int write_file(int fd, const void *buf, u32 n)
+{
+    if (n > sizeof(file_data)) __builtin_trap();
+    __builtin_memcpy(file_data, buf, n);
+    return n;
+}
+static int read_file(int fd, void *buf, u32 n)
+{
+    if (n > sizeof(file_data)) __builtin_trap();
+    __builtin_memcpy(buf, file_data, n);
+    return n;
+}
+
+static int read_image(int unit, u32 lba, void *buf)
+{
+    if (unit != expected_unit || lba >= CAPACITY) __builtin_trap();
+    __builtin_memcpy(buf, images[unit][lba], 512);
+    return 0;
+}
+
+static int check_reserved_disk(void)
+{
+    char *args[] = {"hdprep", "8"};
+    api.ide_read_sector = read_image;
+    api.ide_write_sector = write_table;
+    api.install_begin = reserve_disk;
+    api.install_rescan = rescan_disk;
+    api.install_end = end_disk;
+    api.ext2_format_at = format_disk;
+    api.kprintf = capture_stage;
+    api.kbd_getchar = key;
+    api.shell_putchar = put_char;
+    api.sys_mount = mount_disk;
+    api.sys_open = open_file;
+    api.sys_close = close_file;
+    api.sys_write = write_file;
+    api.sys_read = read_file;
+    api.sys_unlink = unlink_file;
+    __builtin_memset(images[0], 0xa5, sizeof(untouched));
+    __builtin_memcpy(untouched, images[0], sizeof(untouched));
+    for (failure = FORMAT; failure <= COMPLETE; ++failure) {
+        __builtin_memset(images[1], 0, sizeof(images[1]));
+        table_mask[0] = table_mask[1] = 0;
+        formats = rescans = commits = aborts = messages = 0;
+        answer = "yes\n";
+        int rc = hdprep(2, args);
+        if (rc != (failure != COMPLETE) || formats != 1 ||
+            __builtin_memcmp(untouched, images[0], sizeof(untouched)) ||
+            table_mask[0] || table_mask[1] != (failure == FORMAT ? 0 : 15)) return 12;
+        if (rescans != (failure != FORMAT) || commits != (failure >= COMMIT) ||
+            aborts != (failure != RESCAN && failure != COMPLETE)) return 13;
+        const char *why = failure == FORMAT ? "ext2_format_at failed (partition table not written)" :
+                          failure == RESCAN ? "APM readback" : "end reservation";
+        if (messages != (failure != COMPLETE) ||
+            (messages && (strcmp(stage, why) ||
+             printed != (failure >= COMMIT ? OS32_ERR_INVAL : OS32_ERR_IO)))) return 14;
+        if (pm_hdprep_finish(&api, 0) || aborts != (failure != RESCAN && failure != COMPLETE))
+            return 15;
+        if (failure == RECOVERY_IO) live = 0; /* independent disk for the success case */
+        else if (live) return 16;
+    }
+    return 0;
+}
+
 int main(void)
 {
     char *args[] = {"hdprep", "32", 0};
     InstTarget target;
     int drive;
     shell_cmd_hdprep_init();
-    for (disks = 0; disks <= 2; disks += 2) {
+    for (int disks = 0; disks <= 2; disks += 2) {
+        devices[0] = devices[1] = disks ? HDD : ABSENT;
         int legacy = disks ? -17 : -1;
         int reason = disks ? HDPREP_E_AMBIGUOUS : HDPREP_E_NO_HDD;
         if (platform_hdprep_select(&api, HDPREP_DRIVE_DEFAULT, &drive) != reason)
@@ -58,5 +247,72 @@ int main(void)
         if (platform_install_target(&api, &target) != legacy)
             return 4;
     }
-    return 0;
+    HdprepGeom g;
+    HdprepPlan plan;
+    for (expected_unit = 0; expected_unit <= 1; ++expected_unit) {
+        if (platform_hdprep_select(&api, expected_unit, &drive) || drive != expected_unit ||
+            platform_hdprep_check(&api, drive, &g) || hdprep_plan(&g, 32, &plan) ||
+            g.drive != drive || g.media.raw_unit != drive || plan.drive != drive ||
+            plan.media.raw_unit != drive) return 5;
+    }
+    expected_unit = 1;
+    devices[0] = ATAPI;
+    if (platform_hdprep_select(&api, 0, &drive) != HDPREP_E_NO_HDD ||
+        platform_hdprep_select(&api, 2, &drive) != HDPREP_E_NO_HDD ||
+        platform_hdprep_select(&api, HDPREP_DRIVE_DEFAULT, &drive) || drive != 1) return 6;
+    root_unit = 1;
+    if (hdprep(1, args) != SH_STATUS_ERROR || printed != HDPREP_E_ROOT || begins) return 7;
+    root_unit = -1;
+    identify_rc = OS32_ERR_IO;
+    if (platform_hdprep_check(&api, 1, &g) != HDPREP_E_IO) return 8;
+    identify_rc = 0;
+    sector_size = 4096;
+    devices[1] = ABSENT; /* 起動時の IDENTIFY で登録を拒否された unit */
+    reads = begins = 0;
+    if (platform_hdprep_select(&api, 1, &drive) != HDPREP_E_NO_HDD || reads || begins)
+        return 9;
+    devices[1] = HDD;
+    if (platform_hdprep_check(&api, 1, &g) != HDPREP_E_SECLEN) return 9;
+    sector_size = 512;
+
+    /* Read order: blank 0,1; APM 0,1,2,3; foreign 0 then replacement 0..3. */
+    const InstallPlanPartitionV1 parts[] = {
+        {1, 1, PM_MAP_SECTORS, 1}, {2, PM_HFS_START, PM_HFS_SECTORS, 2},
+        {3, PM_ROOT_START, CAPACITY - PM_ROOT_START, 3}
+    };
+    for (int medium = 0; medium < 3; ++medium) {
+        int total = medium == 0 ? 2 : medium == 1 ? 4 : 5;
+        if (medium == 1) {
+            pm_apm_header(sectors[0], CAPACITY);
+            for (int i = 0; i < 3; ++i) pm_apm_entry(sectors[i+1], 3, &parts[i]);
+        }
+        if (medium == 2) sectors[0][0] = 1;
+        for (fail_read = 1; fail_read <= total; ++fail_read) {
+            for (int busy = 0; busy <= 1; ++busy) {
+                read_error = busy ? OS32_ERR_BUSY : OS32_ERR_IO;
+                int reason = busy ? HDPREP_E_BUSY : HDPREP_E_IO;
+                reads = printed = 0;
+                printed_reason = 0;
+                int rc = medium == 2 ? platform_install_identify(&api) :
+                                       platform_hdprep_check(&api, 1, &g);
+                if (rc != (medium == 2 ? read_error : reason) || printed != rc ||
+                    reads != fail_read) return 10;
+                if (medium == 2 && busy &&
+                    (!printed_reason || strcmp(printed_reason, "the installation disk is busy"))) return 10;
+            }
+        }
+    }
+    const int errors[][2] = {
+        {OS32_ERR_BUSY, HDPREP_E_BUSY}, {OS32_ERR_FULL, HDPREP_E_BUSY},
+        {OS32_ERR_IO, HDPREP_E_IO}, {OS32_ERR_INVAL, HDPREP_E_INVAL},
+        {OS32_ERR_NOSPC, HDPREP_E_TOO_SMALL}, {OS32_ERR_NOSYS, HDPREP_E_IO},
+        {OS32_ERR_STALE, HDPREP_E_IO}
+    };
+    for (unsigned i = 0; i < sizeof(errors)/sizeof(errors[0]); ++i) {
+        begin_rc = errors[i][0];
+        printed = 0;
+        if (platform_hdprep_probe(&api, &plan) != errors[i][1] ||
+            printed != errors[i][1] || begins != i+1) return 11;
+    }
+    return check_reserved_disk();
 }

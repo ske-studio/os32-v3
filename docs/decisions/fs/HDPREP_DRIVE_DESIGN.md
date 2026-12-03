@@ -105,3 +105,12 @@ STEP は両機種共通の段名 probe / format / partition / verify / finish。
 - **インストーラーとの共有**: PowerMac の `platform_install_identify` は `platform_hdprep_check` に委ね、install・cdinst の release・partition も hdprep の提供者と処理を共有する。hdprep の表示をシェルへ集める時も、媒体の判定と予約は共有のまま、インストーラー自身の拒否の理由と後始末を残す。段 3 で既定の選択に加え、install の inspect の拒否、install・cdinst の予約・区画の失敗を回帰で確かめる (`sys/platform/powermac/install_target.c`、`userland/system/install.c`、`userland/system/cdinst.c`)。
 - **拡張 HDD のスタブの置き場**: `format` は共通のコマンドで、PowerMac の常駐シェルは `install_target.c` を FEATURE_IDE で取り込むので、スタブは IDE の有無から独立した機種別のファイルに置き、両機種のシェルのソースの集合に入れる。新しく置くなら段 1 で所有とコンパイルの集合を登録し、段 4b で該当の構成のリンクと `format hd4` を確かめる (`build/ppc-user.mk`、`build/programs.mk`)。
 - **段の大きさと割り振り**: 段 3・4b・機種別の 5 は、本文の追加の条件も含めて受入の項目を数え、10 項目か 350 行を超えるなら依頼の前に分ける。旧い format の書式が残る EXT2_MEDIUM_RESOLVE_DESIGN §10–11 と help/man の更新、`src_owner`・`build_sources`、変える登録の検査の sources・mutations を担当の段に割り振る。通常の `format 2`・`format 3` の暗黙の入口の NOPART も、通常の mount と対で回帰を確かめる。
+
+## 段 3 の実装で設計者が決めたこと
+
+- begin の INVAL には専用の HDPREP_E_INVAL を使い、媒体の計画不一致を終了シリンダ超過と区別する。
+- installer は inspect の読取り BUSY を “the installation disk is busy” (-17) とし、マウント確認での拒否と区別する。
+
+## 段 3 の取り込みで PM が決めたこと
+
+- PC-98 と共通の ATA PIO は 1 セクタ 256 ワードを転送し、対象の PowerMac の ATA HDD は 512 B 論理セクタを使う。非 512 B の HDD は起動時の IDENTIFY (word 106) で IDE_ERR_RANGE として raw disk に登録せず、明示選択は NO_HDD とする。提供者の SECLEN 分岐は、成功した IDENTIFY が返す値の検査として残す。

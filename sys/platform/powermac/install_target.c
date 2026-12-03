@@ -5,6 +5,7 @@
 #include "lib/crc32_core.inc"
 
 static u32 handle;
+static int commit_failure_reported;
 /* Directory install inspects before checking its source files. Keep this
  * read-only result until target preparation; begin validates it on the disk. */
 static HdprepGeom identified;
@@ -23,6 +24,13 @@ static int has_type(const u8 *block, const char *type)
     return !block[48+i];
 }
 
+static int read_table(KernelAPI *api, int unit, u32 lba, u8 *block)
+{
+    int rc = api->ide_read_sector(unit, lba, block);
+    if (rc == OS32_ERR_BUSY) return HDPREP_E_BUSY;
+    return rc ? HDPREP_E_IO : 0;
+}
+
 /* Reuse the two OS32 slots in an existing map. Other entries, including
  * their table bytes, are left alone. begin independently checks this plan. */
 static int inspect_map(KernelAPI *api, HdprepGeom *g, u8 *block, u32 *crc)
@@ -33,7 +41,8 @@ static int inspect_map(KernelAPI *api, HdprepGeom *g, u8 *block, u32 *crc)
     if (block[0] != 'E' || block[1] != 'R' || block[2] != 2 || block[3] ||
         map_word(block+4) != p->capacity) return HDPREP_E_PT_USED;
     for (u32 i = 0; i < count; ++i) {
-        if (api->ide_read_sector(p->raw_unit, i+1, block)) return OS32_ERR_IO;
+        int rc = read_table(api, p->raw_unit, i+1, block);
+        if (rc) return rc;
         *crc = crc32_core_update(*crc, block, 512);
         if (!i) count = map_word(block+4);
         u32 start = map_word(block+8), n = map_word(block+12);
@@ -89,8 +98,8 @@ static int inspect(KernelAPI *api, int selected, HdprepGeom *g, int installer)
 {
     IdeInfo info;
     u8 block[512];
-    if (api->ide_identify(selected, &info) || info.phys_sector_size != 512)
-        return OS32_ERR_IO;
+    if (api->ide_identify(selected, &info)) return HDPREP_E_IO;
+    if (info.phys_sector_size != 512) return HDPREP_E_SECLEN;
     for (int i = IDE_SERIAL_LEN-1; i >= 0 && !info.serial[i]; --i) info.serial[i] = ' ';
     g->drive = selected;
     g->table_writes = 0;
@@ -100,12 +109,13 @@ static int inspect(KernelAPI *api, int selected, HdprepGeom *g, int installer)
         .serial_crc = crc32_core_final(crc32_core_update(CRC32_INIT, info.serial, IDE_SERIAL_LEN)),
         .map = {1, 1, PM_MAP_SECTORS, 1}, .boot_hfs = {2, PM_HFS_START, PM_HFS_SECTORS, 2}, .lba0_sectors = 1
     };
-    if (api->ide_read_sector(selected, 0, block)) return OS32_ERR_IO;
+    int rc = read_table(api, selected, 0, block);
+    if (rc) return rc;
     u32 crc = crc32_core_update(CRC32_INIT, block, sizeof(block));
     InstallPlanV1 fresh = g->media;
     int foreign = 0;
     if (block[0] == 'E') {
-        int rc = inspect_map(api, g, block, &crc);
+        rc = inspect_map(api, g, block, &crc);
         if (rc && (rc != HDPREP_E_PT_USED || !installer)) return rc;
         foreign = rc != 0;
         if (!rc && installer) {
@@ -116,7 +126,10 @@ static int inspect(KernelAPI *api, int selected, HdprepGeom *g, int installer)
         g->table_writes = 0xf;
         u32 limit = installer ? fresh.capacity : 2;
         for (u32 i = 0; i < limit && !foreign; ++i) {
-            if (i && api->ide_read_sector(selected, i, block)) return OS32_ERR_IO;
+            if (i) {
+                rc = read_table(api, selected, i, block);
+                if (rc) return rc;
+            }
             if (i == 1) crc = crc32_core_update(crc, block, sizeof(block));
             for (unsigned j = 0; j < sizeof(block); ++j) {
                 if (block[j]) {
@@ -136,7 +149,8 @@ static int inspect(KernelAPI *api, int selected, HdprepGeom *g, int installer)
         g->table_writes = 0xf;
         crc = CRC32_INIT;
         for (u32 i = 0; i < 4; ++i) {
-            if (api->ide_read_sector(selected, i, block)) return OS32_ERR_IO;
+            rc = read_table(api, selected, i, block);
+            if (rc) return rc;
             crc = crc32_core_update(crc, block, sizeof(block));
         }
     }
@@ -202,10 +216,25 @@ void platform_hdprep_incomplete(KernelAPI *api, const char *what, int rc)
     api->kprintf(0x41, "hdprep: INCOMPLETE: %s (%d)\n", what, rc);
 }
 
+static int reserve(KernelAPI *api, const HdprepPlan *p, int replace)
+{
+    commit_failure_reported = 0;
+    return replace ? api->install_begin_replace(&p->media, &handle) :
+                     api->install_begin(&p->media, &handle);
+}
+
 int platform_hdprep_probe(KernelAPI *api, const HdprepPlan *p)
 {
-    int rc = api->install_begin(&p->media, &handle);
-    if (rc) platform_hdprep_refuse(api, rc);
+    int rc = reserve(api, p, 0);
+    switch (rc) {
+    case 0: return 0;
+    case OS32_ERR_BUSY:
+    case OS32_ERR_FULL:  rc = HDPREP_E_BUSY; break;
+    case OS32_ERR_INVAL: rc = HDPREP_E_INVAL; break;
+    case OS32_ERR_NOSPC: rc = HDPREP_E_TOO_SMALL; break;
+    default:             rc = HDPREP_E_IO; break;
+    }
+    platform_hdprep_refuse(api, rc);
     return rc;
 }
 
@@ -213,8 +242,11 @@ int pm_hdprep_finish(KernelAPI *api, int success)
 {
     if (!handle) return 0;
     int rc = api->install_end(handle, success ? OS32_INSTALL_END_COMMIT : OS32_INSTALL_END_ABORT);
+    if (rc && success) {
+        platform_hdprep_incomplete(api, "end reservation", rc);
+        commit_failure_reported = 1;
+    }
     handle = 0;
-    if (rc) platform_hdprep_incomplete(api, "end reservation", rc);
     return rc;
 }
 
@@ -244,6 +276,9 @@ int platform_hdprep_partition(KernelAPI *api, const HdprepPlan *p)
 
 static int target_refused(KernelAPI *api, int rc)
 {
+    if (rc == HDPREP_E_BUSY)
+        return inst_hdd_refused(api, "the installation disk is busy", OS32_ERR_BUSY);
+    if (rc == HDPREP_E_IO || rc == HDPREP_E_SECLEN) rc = OS32_ERR_IO;
     const char *reason = rc == OS32_ERR_IO ? "could not identify or read the installation disk" :
                          rc == OS32_ERR_BUSY ? "the installation disk is mounted" : hdprep_reason(rc);
     return inst_hdd_refused(api, reason, rc);
@@ -302,14 +337,14 @@ void inst_hdd_describe(KernelAPI *api, const InstTarget *t)
 
 void inst_hdd_incomplete(KernelAPI *api, const char *what, int rc)
 {
+    if (commit_failure_reported) return;
     pm_hdprep_finish(api, 0);
     api->kprintf(0x41, "install: INCOMPLETE: %s (%d)\n", what, rc);
 }
 
 int inst_hdd_release(KernelAPI *api, InstTarget *t)
 {
-    int rc = t->erase_needed ? api->install_begin_replace(&t->plan.media, &handle) :
-                               api->install_begin(&t->plan.media, &handle);
+    int rc = reserve(api, &t->plan, t->erase_needed);
     if (rc && t->umount_hd0) {
         api->kprintf(ATTR_RED, "Refused: could not reserve the installation disk (code %d).\n", rc);
         api->kprintf(ATTR_RED, "%s",

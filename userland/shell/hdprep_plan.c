@@ -74,6 +74,7 @@ const char *hdprep_reason(int code)
     case HDPREP_E_UNSUPPORTED:   return "drive not supported";
     case HDPREP_E_DENIED:        return "disk write not allowed (-1)";
     case HDPREP_E_BUSY:          return "device busy or reservation unavailable (-17)";
+    case HDPREP_E_INVAL:         return "invalid partition or length";
     case HDPREP_E_IO:            return "I/O error (-1)";
     case HDPREP_OK:              return "ok";
     case HDPREP_NEED_UMOUNT:     return "hd0 is mounted (will umount first)";

@@ -172,6 +172,10 @@ def powermac(folder):
             expected = expected.split(" (code -1).\n", 1)[0] + " (code -1). Nothing was written.\n"
         if result.returncode != 1 or result.stdout != expected:
             raise Failure(f"cdinst {medium}: reservation refusal transcript or exit mismatch")
+    result = subprocess.run(["qemu-i386", exe, "install", "apm", "reserve"], cwd=folder,
+                            capture_output=True, text=True, timeout=60)
+    if result.returncode != 1 or "could not reserve the installation disk (code -1). Nothing was written." not in result.stdout:
+        raise Failure("install reservation refusal transcript or exit mismatch")
     reasons = {
         "absent": "Refused: no HDD found (code -1).",
         "multiple": "Refused: multiple HDDs found (code -17).",
@@ -196,7 +200,7 @@ def powermac(folder):
         raise Failure(f"cdinst corrupt boot package: {result.stdout}")
     boot.write_bytes(original)
     for command in ("install", "cdinst"):
-        for medium, replies in (("foreign", ("cancel", "refuse", "approve", "rescan", "commit")),
+        for medium, replies in (("foreign", ("cancel", "refuse", "approve", "partition", "rescan", "commit")),
                                 ("residue", ("refuse", "approve")), ("blank", ("approve",)),
                                 ("io", ("refuse",))):
             for reply in replies:
@@ -208,9 +212,13 @@ def powermac(folder):
                     raise Failure(f"{command} {medium} {reply}: {result.returncode} {result.stdout}")
                 if reply == "refuse" and medium != "io" and "Not erased. Nothing was written." not in result.stdout:
                     raise Failure(f"{command}: missing ERASE refusal")
-                if reply == "commit" and ("INCOMPLETE: end reservation" not in result.stdout or
-                                          "installation complete" in result.stdout.lower()):
-                    raise Failure(f"{command}: incorrect output on COMMIT failure")
+                if reply == "partition" and result.stdout.count("INCOMPLETE: APM readback") != 1:
+                    raise Failure(f"{command}: missing partition failure")
+                if reply == "commit":
+                    failures = [line for line in result.stdout.splitlines() if "INCOMPLETE:" in line]
+                    if (failures != ["hdprep: INCOMPLETE: end reservation (-1)"] or
+                            "installation complete" in result.stdout.lower()):
+                        raise Failure(f"{command}: incorrect output on COMMIT failure: {failures}")
                 warning = ("WARNING: The OS32 area on hd1" if command == "install" else
                            "WARNING: This will format the OS32 area of hd1")
                 if medium != "io" and warning not in result.stdout:
