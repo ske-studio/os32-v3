@@ -19,11 +19,14 @@
 #include "kprintf.h"
 #include "sys/kern/irq/tick.h"
 #include "os32_kapi_shared.h"
+#include "kstring.h"
 
-static const struct NetAdapter *adapters[NET_NIC_COUNT];
-static enum NetRxState (*rx_states[NET_NIC_COUNT])(void);
-static enum NetNicId owner_id;
-static const struct NetAdapter *owner;
+static struct net_registration {
+    const char *name;
+    const struct NetAdapter *adapter;
+    enum NetRxState (*rx_state)(void);
+} adapters[NET_NIC_LIMIT];
+static const struct net_registration *owner;
 static const struct NetNicOps *bound;
 static u8 local_mac[6], peer_mac[6];
 static int fixed_peer, ticking, tick_registered;
@@ -49,20 +52,27 @@ static int link_due_clock_valid;
 
 int net_adapter_register(enum NetNicId id, const struct NetAdapter *adapter)
 {
-    return net_adapter_register_rx(id, adapter, 0);
+    return net_adapter_register_named(0, id, adapter, 0);
 }
 
-int net_adapter_register_rx(enum NetNicId id, const struct NetAdapter *adapter,
-                            enum NetRxState (*rx_state)(void))
+int net_adapter_register_named(const char *name, unsigned priority, const struct NetAdapter *adapter,
+                               enum NetRxState (*rx_state)(void))
 {
-    if (id <= NET_NIC_AUTO || id >= NET_NIC_COUNT)
+    if (!priority || priority >= NET_NIC_LIMIT ||
+        !adapter || !adapter->acquire || !adapter->release)
         return OS32_ERR_INVAL;
-    if (!adapter || !adapter->acquire || !adapter->release)
-        return OS32_ERR_INVAL;
-    if (adapters[id])
-        return adapters[id] == adapter && rx_states[id] == rx_state ? 0 : OS32_ERR_BUSY;
-    adapters[id] = adapter;
-    rx_states[id] = rx_state;
+    struct net_registration *r = &adapters[priority];
+    if (r->adapter && (r->adapter != adapter || r->rx_state != rx_state))
+        return OS32_ERR_BUSY;
+    if (name) {
+        for (unsigned i = 1; i < NET_NIC_LIMIT; i++)
+            if (i != priority && adapters[i].name && !kstrcmp(adapters[i].name, name))
+                return OS32_ERR_BUSY;
+        if (r->name && kstrcmp(r->name, name)) return OS32_ERR_BUSY;
+        r->name = name;
+    }
+    r->adapter = adapter;
+    r->rx_state = rx_state;
     return 0;
 }
 
@@ -105,22 +115,21 @@ int net_bind(const struct NetNicOps *ops)
     return rc;
 }
 
-int net_start(enum NetNicId choice, const u8 peer[6])
+int net_start(const char *name, const u8 peer[6])
 {
-    const struct NetAdapter *adapter;
+    const struct net_registration *choice = 0;
     const struct NetNicOps *ops = 0;
     int rc;
 
-    if (choice == NET_NIC_AUTO) {
-        for (choice++; choice < NET_NIC_COUNT; choice++)
-            if (adapters[choice]) break;
-        if (choice == NET_NIC_COUNT) return bound ? OS32_ERR_BUSY : OS32_ERR_NOSYS;
+    for (unsigned i = 1; i < NET_NIC_LIMIT; i++) {
+        const struct net_registration *r = &adapters[i];
+        if (!r->adapter) continue;
+        if (name && (!r->name || kstrcmp(r->name, name))) continue;
+        choice = r;
+        break;
     }
-    if (choice <= NET_NIC_AUTO || choice >= NET_NIC_COUNT)
-        return OS32_ERR_INVAL;
-    adapter = adapters[choice];
     if (bound) {
-        if (!adapter || owner != adapter) return OS32_ERR_BUSY;
+        if (!choice || owner != choice) return OS32_ERR_BUSY;
         if (!fixed_peer && peer) {
             if (link_hello_ok)
                 for (u32 i = 0; i < sizeof(peer_mac); i++)
@@ -134,28 +143,27 @@ int net_start(enum NetNicId choice, const u8 peer[6])
                 if (peer_mac[i] != peer[i]) return OS32_ERR_BUSY;
         return 0; /* Same NIC/peer: preserve the handshake and its nonce. */
     }
-    if (!adapter) return OS32_ERR_NOSYS;
-    rc = adapter->acquire(&ops);
+    if (!choice) return OS32_ERR_NOSYS;
+    rc = choice->adapter->acquire(&ops);
     if (rc) return rc;
     /* Hold IF through publication of the reference and peer selection. */
     unsigned int flags = link_platform_lock();
     rc = net_bind(ops);
     if (!rc) {
-        owner = adapter;
-        owner_id = choice;
+        owner = choice;
         fixed_peer = peer != 0;
         if (peer)
             for (u32 i = 0; i < sizeof(peer_mac); i++) peer_mac[i] = peer[i];
     }
     link_platform_unlock(flags);
-    if (rc) adapter->release();
+    if (rc) choice->adapter->release();
     return rc;
 }
 
 void net_unbind(void)
 {
     unsigned int flags = link_platform_lock();
-    const struct NetAdapter *adapter = owner;
+    const struct net_registration *previous = owner;
     if (ticking) {
         unbind_due = 1;
         io_request(IO_SVC_NET_RX); /* deferred unbind */
@@ -167,12 +175,11 @@ void net_unbind(void)
     bound = 0; /* Gates the permanently registered tick before releasing ops. */
     rx_ms_valid = 0;
     owner = 0;
-    owner_id = NET_NIC_AUTO;
     fixed_peer = 0;
     net_rx_reset(NET_RX_SFS);
     net_rx_reset(NET_RX_LINK);
     link_platform_unlock(flags);
-    if (adapter) adapter->release();
+    if (previous) previous->adapter->release();
 }
 
 int net_tx(const void *frame, u32 len)
@@ -200,7 +207,7 @@ int net_mac(u8 out[6])
 
 enum NetRxState net_rx_state(void)
 {
-    return rx_states[owner_id] ? rx_states[owner_id]() : NET_RX_DOWN;
+    return owner && owner->rx_state ? owner->rx_state() : NET_RX_DOWN;
 }
 
 u32 net_rx_credit_bytes(void)

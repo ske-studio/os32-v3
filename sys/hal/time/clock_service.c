@@ -17,3 +17,7 @@ static const ClockOps *clock_provider = &clock_empty;
 void clock_register(const ClockOps *ops) { clock_provider = ops; }
 void clock_read_date(ClockDate *date) { clock_provider->read_date(date); }
 void clock_read_legacy(RTC_Time *time) { clock_provider->read_legacy(time); }
+int clock_cpu_measured(void)
+{
+    return clock_provider->cpu_measured && clock_provider->cpu_measured();
+}

@@ -310,7 +310,7 @@ ppc_seconds = { sh = 3, link-sh = 3, powermac = 3 }
 spec = { path = "docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md", section = "製品の HAL 登録" }
 subsystem = "infra"
 level = "L2"
-sources = ["sys/platform/pc98/d2_bind.c", "sys/hal/input/input_service.c", "sys/hal/time/clock_service.c", "sys/platform/powermac/system.c", "sys/platform/powermac/input_boot.c", "sys/platform/powermac/usb_platform.c", "tests/support/hal_powermac.c", "tests/support/product.py"]
+sources = ["sys/platform/pc98/d2_bind.c", "sys/hal/input/input_service.c", "sys/hal/time/clock_service.c", "sys/hal/time/clock_service.h", "sys/dev/char/rtc.c", "sys/dev/char/rtc.h", "tests/support/hal_pc98.c", "sys/platform/powermac/system.c", "sys/platform/powermac/input_boot.c", "sys/platform/powermac/usb_platform.c", "tests/support/hal_powermac.c", "tests/support/product.py"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["sh", "link-sh", "powermac"] }
 weekly_only = ["sh", "link-sh", "powermac"]
@@ -318,7 +318,8 @@ needs = []
 expect = "製品初期化後にキー・ポインタ・日付を転送する"
 limits = "装置境界はホストで供給する"
 gates = ["push", "main"]
-mutations = [{ id = "unregistered_input", config = "pc98", when = "after_build", replace = "sys/platform/pc98/d2_bind.c", old = "input_register(&pc98_input);", new = "(void)pc98_input;", fail = "HAL event did not reach" }]
+mutations = [{ id = "missing_cpu_measurement", config = "pc98", when = "after_build", replace = "sys/platform/pc98/d2_bind.c", old = ".cpu_measured = pc98_cpu_measured,", new = ".cpu_measured = 0,", fail = "HAL event did not reach" },
+             { id = "unregistered_input", config = "pc98", when = "after_build", replace = "sys/platform/pc98/d2_bind.c", old = "input_register(&pc98_input);", new = "(void)pc98_input;", fail = "HAL event did not reach" }]
 
 [[check]]
 id = "test_registration"
@@ -4301,7 +4302,7 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/ppc/PPC_ALIGN_B04_DESIGN.md", section = "2. 起動から定常状態まで" }
 subsystem = "system"
 level = "L2"
-sources = ["sys/net/nic.c", "sys/net/nic.h", "sys/dev/net/e82557/nic_e82557.c", "sys/dev/net/ne2000/nic_lgy98.c", "sys/platform/powermac/nic_gem.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/platform_link_inline.h", "tests/support/fixtures/nic_dispatch", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py"]
+sources = ["sys/net/nic.c", "sys/net/nic.h", "sys/kern/kstring_c.c", "sys/dev/net/e82557/nic_e82557.c", "sys/dev/net/ne2000/nic_lgy98.c", "sys/platform/powermac/nic_gem.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/platform_link_inline.h", "tests/support/fixtures/nic_dispatch", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -4310,8 +4311,8 @@ expect = "割込型は jiffy で受信を要求・実行せず、予算切れを
 limits = "実 adapter と共通 dispatch。時計、デバイス、demux と slice は模型"
 gates = ["push", "main"]
 mutations = [
-    { id = "gem_reuses_lgy_slot", config = "pc98", when = "after_build", replace = "sys/platform/powermac/nic_gem.h", old = "#define PM_NET_NIC_GEM NET_NIC_GEM", new = "#define PM_NET_NIC_GEM NET_NIC_LGY98", fail = "NIC dispatch mismatch at observation 13" },
-    { id = "lost_rx_state", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "owner_id = choice;", new = "owner_id = NET_NIC_AUTO;", fail = "NIC dispatch mismatch at observation 17" },
+    { id = "gem_reuses_lgy_slot", config = "pc98", when = "after_build", replace = "sys/platform/powermac/nic_gem.h", old = '#define PM_NET_NIC_GEM "gem"', new = '#define PM_NET_NIC_GEM "lgy98"', fail = "NIC dispatch mismatch at observation 13" },
+    { id = "lost_rx_state", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "owner = choice;", new = "owner = 0;", fail = "NIC dispatch mismatch at observation 17" },
     { id = "restore_irq_rx_rescue", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "if (bound->poll && owner &&", new = "if (owner &&", fail = "NIC dispatch mismatch at observation 2" },
     { id = "repeat_idle_scan", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "bound && (bound->poll || pending) ? IO_MORE", new = "bound ? IO_MORE", fail = "NIC dispatch mismatch at observation 3" }]
 

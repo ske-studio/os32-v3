@@ -296,7 +296,7 @@ void pm_lan_poll(u64 now)
         }
         if (!link_bound) {
             r = host_mailbox_init();
-            if (!r) r = net_adapter_register(PM_NET_NIC_GEM, &net_gem_adapter);
+            if (!r) r = net_adapter_register_named(PM_NET_NIC_GEM, 3, &net_gem_adapter, 0);
 #if KBOOT_SH
             if (!r) r = net_start(PM_NET_NIC_GEM, pm_hfs_link_allowed_peer());
 #else

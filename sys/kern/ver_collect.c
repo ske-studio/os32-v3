@@ -1,7 +1,7 @@
 /* Read saved device/diagnostic state only; no probing, output or yield. */
 #include "ver_info.h"
 #include "platform_ver.h"
-#include "../hal/time/cpu_calibrate.h"
+#include "clock_service.h"
 #include "port_service.h"
 #include "gfx_hal.h"
 #include "bootinfo.h"
@@ -13,7 +13,7 @@ void ver_collect(VerSnapshot *s)
     const struct ver_backend *backend = platform_ver_backend();
 
     kmemset(s, 0, sizeof(*s));
-    s->cpu_measured = !cpu_calibrate_used_fallback();
+    s->cpu_measured = clock_cpu_measured();
     s->ser_ready = port_get_status(&s->ser_mode, &s->ser_baud,
                                      &s->ser_fifo) >= 0;
     gfx_ver_state(&s->gfx, &s->gfx_kind, &s->gfx_active);

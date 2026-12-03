@@ -81,10 +81,9 @@ u32 net_rx_demux_budget(const struct NetNicOps *ops, const u8 *mac,
 }
 
 static int step(void) { return provider->step(provider->state, &slice); }
-static int interrupt_adapter(enum NetNicId id, const struct NetAdapter *adapter)
+static int interrupt_adapter(const char *name)
 {
-    if (id == NET_NIC_LGY98 && net_adapter_register(id, adapter)) return 1;
-    if (net_start(id, 0)) return 1;
+    if (net_start(name, 0)) return 1;
     requests = links = receives = peeks = 0;
     allow_rescue = 1;
     net_rx_schedule();
@@ -102,20 +101,21 @@ static int interrupt_adapter(enum NetNicId id, const struct NetAdapter *adapter)
 
 int exercise(int gem)
 {
-    if (PM_NET_NIC_GEM == NET_NIC_LGY98) return 13;
-    if (gem && (net_adapter_register(PM_NET_NIC_GEM, &net_gem_adapter) ||
+    if (gem && (net_adapter_register_named(PM_NET_NIC_GEM, 3, &net_gem_adapter, 0) ||
                 net_start(NET_NIC_AUTO, 0))) return 14;
     if (gem) net_unbind();
+    if (net_adapter_register(2, &net_lgy98_adapter) ||
+        net_adapter_register_named("lgy98", 2, &net_lgy98_adapter, 0)) return 13;
     if (net_rx_state() != NET_RX_DOWN) return 15;
-    if (net_adapter_register_rx(NET_NIC_E82557, &net_e82557_adapter, test_rx_state) ||
+    if (net_adapter_register_named("82557", 1, &net_e82557_adapter, test_rx_state) ||
         net_start(NET_NIC_AUTO, 0)) return 16;
     if (net_rx_state() != NET_RX_FULL) return 17;
     net_unbind();
     if (net_rx_state() != NET_RX_DOWN) return 18;
-    int rc = interrupt_adapter(NET_NIC_E82557, &net_e82557_adapter);
+    int rc = interrupt_adapter("82557");
     if (rc) return rc;
-    if (!gem) return interrupt_adapter(NET_NIC_LGY98, &net_lgy98_adapter);
-    if (net_adapter_register(PM_NET_NIC_GEM, &net_gem_adapter) ||
+    if (!gem) return interrupt_adapter("lgy98");
+    if (net_adapter_register_named(PM_NET_NIC_GEM, 3, &net_gem_adapter, 0) ||
         net_start(PM_NET_NIC_GEM, 0)) return 7;
     now++;
     packets = 1;
@@ -134,7 +134,7 @@ int exercise(int gem)
     jiffy();
     if (peeks != 2) return 12;
     net_unbind();
-    return interrupt_adapter(NET_NIC_E82557, &net_e82557_adapter);
+    return interrupt_adapter("82557");
 }
 
 __asm__(".global _start\n_start:\n mov (%esp),%eax\n dec %eax\n push %eax\n call exercise\n mov %eax,%ebx\n mov $1,%eax\n int $0x80");

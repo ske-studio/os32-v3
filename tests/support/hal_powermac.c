@@ -59,6 +59,7 @@ void _start(void)
     pm_via_prepare();
     clock_read_date(&date);
     clock_read_legacy(&legacy);
+    failed |= clock_cpu_measured();
     failed |= legacy.year != 4 || legacy.month != 1 || legacy.day != 2;
     failed |=  date.year != 1904 || date.month != 1 || date.day != 2;
 #if CHECK_INPUT

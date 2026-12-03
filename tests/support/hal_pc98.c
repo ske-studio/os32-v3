@@ -7,6 +7,8 @@
 
 void pc98_d2_bind(void);
 static int key = 37;
+static int fallback = 1;
+int cpu_calibrate_used_fallback(void) { return fallback; }
 int kbd_trygetkey(void)
 {
     int value = key;
@@ -39,6 +41,9 @@ void _start(void)
     RTC_Time legacy;
     int failed = input_trygetkey() != -1 || pointer_available() != 0;
     pc98_d2_bind();
+    failed |= clock_cpu_measured();
+    fallback = 0;
+    failed |= !clock_cpu_measured();
     pointer_poll(&state);
     clock_read_date(&date);
     clock_read_legacy(&legacy);

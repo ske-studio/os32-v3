@@ -10,7 +10,7 @@ sys.path.insert(0, str(ROOT))
 from tests.support.media import Failure, main
 from tools.ops.kernel_includes import include_flags
 
-SOURCES = ["tests/support/fixtures/nic_dispatch/dispatch.c", "sys/net/nic.c",
+SOURCES = ["tests/support/fixtures/nic_dispatch/dispatch.c", "sys/net/nic.c", "sys/kern/kstring_c.c",
            "sys/dev/net/ne2000/nic_lgy98.c", "sys/dev/net/e82557/nic_e82557.c",
            "sys/platform/powermac/nic_gem.c"]
 

@@ -88,12 +88,12 @@ int irq_unregister(unsigned int irq, irq_handler_fn fn, void *arg)
     registered = 0;
     return 0;
 }
-int net_adapter_register(enum NetNicId id, const struct NetAdapter *ops)
+int net_adapter_register_named(const char *name, unsigned priority, const struct NetAdapter *ops, enum NetRxState (*rx_state)(void))
 {
     published++;
     return registered && nic.imr_written ? 0 : -1;
 }
-int net_start(enum NetNicId id, const u8 peer[6]) { return start_rc; }
+int net_start(const char *name, const u8 peer[6]) { return start_rc; }
 void kprintf(u8 attr, const char *fmt, ...) {}
 void link_selftest(int rounds) {}
 void link_l1_bulk(unsigned int n, unsigned int len) {}

@@ -60,9 +60,7 @@ static void print(u8 attr, const char *fmt, ...)
 }
 void shell_print_help(const char *name) { __builtin_trap(); }
 void sh_refuse(const char *name, int max) { __builtin_trap(); }
-#ifndef __PPC__
 int exec_cmd_interrupted(void) { return 0; }
-#endif
 static KernelAPI sh_api = {
     .version = KAPI_VERSION, .kbd_diag = no_keyboard, .kprintf = print,
     .sys_open = open_config, .sys_read = read_config, .sys_write = write_config,

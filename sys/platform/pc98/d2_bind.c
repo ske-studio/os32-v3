@@ -1,6 +1,7 @@
 /* PC-9821 resident input wiring. Registration performs no device I/O. */
 #include "input_service.h"
 #include "clock_service.h"
+#include "cpu_calibrate.h"
 #include "../../dev/char/rtc.h"
 #include "port_service.h"
 #include "console_output.h"
@@ -9,6 +10,12 @@
 #include "pointer_service.h"
 #include "input/mouse.h"
 #include "input/kbd.h"
+
+static int pc98_cpu_measured(void) { return !cpu_calibrate_used_fallback(); }
+static const ClockOps pc98_clock = {
+    .read_date = rtc_read_date, .read_legacy = rtc_read,
+    .cpu_measured = pc98_cpu_measured,
+};
 
 static u8 pc98_shift_state(void) { return kbd_shift_state; }
 static const InputOps pc98_input = {

@@ -38,6 +38,8 @@ def verify(config):
         if not record:
             raise OSError(f"cannot inspect {typename}")
         fields = re.findall(r"\(\*(\w+)\)\s*\(", record[1])
+        if service == "clock":
+            fields.remove("cpu_measured")  # Optional provider diagnostic.
         if not fields:
             raise OSError(f"missing function pointers in {typename}")
         call = service + "_register"

@@ -65,7 +65,7 @@
 
 /* ======== API ======== */
 
-extern const ClockOps pc98_clock;
+void rtc_read_date(ClockDate *date);
 
 /* RTC初期化 (レジスタホールドモードに設定) */
 void rtc_init(void);

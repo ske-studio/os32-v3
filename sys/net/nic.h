@@ -44,13 +44,14 @@ int net_rx_take(u16 protocol, void *out, u32 cap, u32 *len);
 /* Queued frames only; caller holds IF=0. */
 u32 net_rx_queued(u16 protocol);
 
-/* Ascending concrete IDs are the AUTO preference order. */
-enum NetNicId { NET_NIC_AUTO, NET_NIC_E82557, NET_NIC_LGY98, NET_NIC_GEM, NET_NIC_COUNT };
+/* A resident name identifies each adapter. AUTO uses the lowest priority number. */
+enum NetNicId { NET_NIC_AUTO, NET_NIC_LIMIT = 4 };
 struct NetAdapter { int (*acquire)(const struct NetNicOps **out); void (*release)(void); };
+/* Numeric registration is an existing lan.mod import. */
 int net_adapter_register(enum NetNicId id, const struct NetAdapter *adapter);
-int net_adapter_register_rx(enum NetNicId id, const struct NetAdapter *adapter,
+int net_adapter_register_named(const char *name, unsigned priority, const struct NetAdapter *adapter,
                             enum NetRxState (*rx_state)(void));
-int net_start(enum NetNicId choice, const u8 peer[6]); void net_unbind(void);
+int net_start(const char *name, const u8 peer[6]); void net_unbind(void);
 int net_tx(const void *frame, u32 len); int net_mac(u8 out[6]); u32 net_rx_credit_bytes(void);
 
 #define NET_RX_SCAN_MAX 8u
@@ -58,7 +59,7 @@ int net_tx(const void *frame, u32 len); int net_mac(u8 out[6]); u32 net_rx_credi
  * sets required length without consuming; unknown protocol INVAL. */
 enum NetRxProtocol { NET_RX_SFS = 1, NET_RX_LINK = 2 };
 void net_rx_reset(u16 protocol); void net_tick(void); void net_jiffy(void);
-/* AUTO prefers E82557. Missing explicit adapter: NOSYS; double start: BUSY.
+/* Missing explicit adapter: NOSYS; double start: BUSY.
  * task acquire owns the module reference; unbind stops tick/queues with IF
  * saved, then releases in task context. Borrowed ops live until release.
  * tx accepts the whole Ethernet frame without FCS, never waits (0/AGAIN/

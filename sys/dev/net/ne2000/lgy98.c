@@ -128,7 +128,7 @@ int lgy98_attach(unsigned int base, unsigned int irq, unsigned int flags)
     /* link_init と PC98_TICK_LINK は net_bind が所有する。
      * 反射モードは RX を専有するので共有 NIC として登録しない。 */
     if (!(flags & LGY98_FLAG_REFLECT)) {
-        rc = net_adapter_register(NET_NIC_LGY98, &net_lgy98_adapter);
+        rc = net_adapter_register_named("lgy98", 2, &net_lgy98_adapter, 0);
         if (rc) {
             kprintf(ATTR_YELLOW, "[lgy98] adapter registration failed rc=%d\n", rc);
             ne2k_stop();

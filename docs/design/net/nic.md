@@ -14,7 +14,7 @@
 
 | 口 | 契約 |
 |---|---|
-| `net_adapter_register(id, adapter)` | 検出した装置だけが登録する。LGY-98 は `lgy98.c` (vmkernel、`nic_lgy98.c` も常にビルドし、使うかは実行時に LGY が見つかったかで決まる)。82557 は `lan_module.c` (lan.mod)。同じ id に別の adapter は `BUSY` |
+| `net_adapter_register_named(name, priority, adapter, rx_state)` | 検出した装置だけが登録する。LGY-98 は `lgy98.c` (vmkernel、`nic_lgy98.c` も常にビルドし、使うかは実行時に LGY が見つかったかで決まる)。82557 は `lan_module.c` (lan.mod)。提供者が名前と AUTO の優先順位を指定する。同じ順位に別の adapter、同じ名前に別の順位は `BUSY`。lan.mod の数値登録口は従来どおり |
 | `net_start(choice, peer)` | `NET_NIC_AUTO` は 82557 が登録されていれば 82557、無ければ LGY-98。明示した装置が無ければ `NOSYS`。`acquire` は task で呼び、82557 は `lan_module_session_acquire()` で lan.mod の参照を握る。同じ装置・同じ peer での 2 回目は既存のハンドシェイクを保って 0、違えば `BUSY`。peer=NULL なら相手の選別は各プロトコルに任せる |
 | `net_bind(ops)` | 起動中に 1 回。`link_init()` をここで呼び、tick (`net_jiffy`) は常駐で 1 回だけ登録する。`link_init` 自身は tick を登録しない (二重登録で link が初期化されなくなるため) |
 | `net_unbind()` | 受信の処理中なら遅らせる。`bound` を下ろしてから両方の待ち行列を捨て、最後に task で `release`。tick は登録したまま `bound` で門を閉じる |

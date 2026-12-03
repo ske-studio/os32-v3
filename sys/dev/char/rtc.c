@@ -151,7 +151,7 @@ void rtc_read(RTC_Time *t)
 }
 
 /* PC-9821 calendar adapter: one hardware read, one two-digit year pivot. */
-static void pc98_read_date(ClockDate *date)
+void rtc_read_date(ClockDate *date)
 {
     RTC_Time time;
     rtc_read(&time);
@@ -164,7 +164,3 @@ static void pc98_read_date(ClockDate *date)
     date->min = time.min;
     date->sec = time.sec;
 }
-
-const ClockOps pc98_clock = {
-    .read_date = pc98_read_date, .read_legacy = rtc_read,
-};

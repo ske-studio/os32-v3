@@ -270,7 +270,7 @@ int lan_module_load(void)
     if (!rc && candidate.adapter &&
         (e82557_state() == E82557_RUNNING || e82557_state() == E82557_RX_WAIT ||
          e82557_state() == E82557_RECOVER)) {
-        rc = net_adapter_register_rx(NET_NIC_E82557, candidate.adapter, lan_rx_state);
+        rc = net_adapter_register_named("82557", 1, candidate.adapter, lan_rx_state);
         if (!rc) rc = net_start(NET_NIC_AUTO, NULL);
     }
     kprintf(KLOG_ATTR, "[lan] module rc=%d pair=%08x tick=%d\n", rc, pair, tick_target != 0);
