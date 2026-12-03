@@ -148,7 +148,12 @@ def main():
                         dest.parent.mkdir(parents=True, exist_ok=True)
                         shutil.copyfile(host, dest)
                 create(staging)
-    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+    except subprocess.CalledProcessError as exc:
+        print(f'mkroot_image: {exc}', file=sys.stderr)
+        if exc.stderr:
+            print(exc.stderr.decode(errors='replace').rstrip(), file=sys.stderr)
+        return 1
+    except (OSError, ValueError) as exc:
         print(f'mkroot_image: {exc}', file=sys.stderr)
         return 1
     return 0
