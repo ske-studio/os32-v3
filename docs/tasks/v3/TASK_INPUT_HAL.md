@@ -35,4 +35,4 @@
 | 7a | 前景所有に相当する F1 は main `f0021ee31`。 |
 | A0z・G | A0z の KAPI v92 は main `749bd60c8`。G の初段で評価済みの Key を WM に配送 (`b4fb124d8`)。旧 U1〜U3g は INPUT_KEYMAP_DESIGN §7 で組み替えた G の受入条件で追う。G/R の最終受入は未確認。 |
 | PowerPC H-usbp〜S3b・5e 相当 | USB usage から共通の鍵盤入力・ポインタへの経路は main (`d84eb462a`・`d5d94a630`・`fa8808a9f`)。LAN 入力の優先を維持。旧段ごとの完了記録と G4 実機受入は未確認。 |
-| E・L | E-x1〜3 のコマンド中断は main `3c5e5b066`・`23902a16f`。E-p と L (serial・LAN・注入の意味配送) の着地は未確認。 |
+| E・L | E-x1〜3 のコマンド中断は main `3c5e5b066`・`23902a16f`。L の PC-98 UART の受入では F9(d) の CUI bridge の take 時点の前景・世代・表で中断を判定する。IRQ4 は受信バイトを格納する。E-p と L の着地は未確認。 |

@@ -650,6 +650,9 @@ int ikm_capture_terminal(const KmKey *key, u16 map, u16 mods,
 
 int ikm_capture_terminal_byte(u8 byte, u32 time_ms)
 {
+#if OS32_HOOK_IME
+    if (byte == 3 && input_ime_cancel_foreground()) return 1;
+#endif
     KmEvalResult result = { .kind = KM_CHAR, .sym = byte };
     return capture_terminal(NULL, 0, 0, &result, time_ms);
 }

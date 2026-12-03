@@ -14,7 +14,7 @@ const struct InputLegacyProvider *input_legacy_provider(void) { return legacy; }
 
 /* The bridge acquires a terminal byte on take. Bind its meaning to the
  * foreground in the same critical section. WM bytes already have a meaning. */
-enum InputReadStep input_legacy_byte(enum InputByteSource source, int peek, int *key)
+enum InputReadStep input_legacy_byte(enum InputByteSource source, int peek, int interruptible, int *key)
 {
     int evaluated = source == IL_GUI_EVALUATED;
     int (*read_byte)(void) = evaluated
@@ -26,6 +26,10 @@ enum InputReadStep input_legacy_byte(enum InputByteSource source, int peek, int 
         return *key < 0 ? IR_EMPTY : IR_KEY;
     }
     unsigned flags = irq_save();
+    if (interruptible && legacy->wait_pending && legacy->wait_pending()) {
+        irq_restore(flags);
+        return IR_INTERRUPTED;
+    }
     *key = read_byte();
     int consumed = *key >= 0 && ikm_capture_terminal_byte(*key, in2_time_ms());
     irq_restore(flags);
@@ -42,13 +46,14 @@ static int legacy_read(int mode, int peek, int cancel, int *recheck)
     if (!p) return -1;
     if (p->gui_active && p->gui_active()) {
         if (mode == IL_LOCAL_CHAR) return -1;
-        if (input_legacy_byte(IL_GUI_EVALUATED, peek, &key) == IR_KEY) return key;
+        if (input_legacy_byte(IL_GUI_EVALUATED, peek, 0, &key) == IR_KEY) return key;
         if (!peek && p->park_poll) p->park_poll();
         return -1;
     }
     if (mode != IL_LOCAL_CHAR && p->terminal_enabled && p->terminal_enabled()) {
-        enum InputReadStep step = input_legacy_byte(IL_TERMINAL, peek, &key);
+        enum InputReadStep step = input_legacy_byte(IL_TERMINAL, peek, 1, &key);
         if (step == IR_KEY) return key;
+        if (step == IR_INTERRUPTED) return -1;
         if (step == IR_RECHECK) {
             if (cancel) *recheck = 1;
             return -1;
