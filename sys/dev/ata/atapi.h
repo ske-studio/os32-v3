@@ -58,6 +58,7 @@
 /* ======== ASC (REQUEST SENSE の byte 12) ======== */
 #define ATAPI_ASC_BECOMING_READY      0x04   /* NOT READY: 準備中 (回転の立ち上がり等) */
 #define ATAPI_ASC_MEDIUM_NOT_PRESENT  0x3A   /* NOT READY: 媒体が無い (これだけが確定) */
+#define ATAPI_ASCQ_BECOMING_READY     0x01
 /* ASC 04h の ASCQ 02h = initializing command required (START UNIT が要る)。
  * 待っても変わらないので START STOP UNIT (開始) を 1 回出して出し直す */
 #define ATAPI_ASCQ_INIT_CMD_REQUIRED  0x02
@@ -186,8 +187,9 @@ int atapi_read_capacity(AtapiCapacity *cap);
  *
  * 連続する count セクタを ATAPI_READ_MAX_SECTORS ずつの READ(10) で読む。
  * 複数セクタの READ(10) が失敗したら、その範囲だけ 1 セクタずつ読み直す。
- * UNIT ATTENTION (媒体の交換の後の最初のコマンド) を受けたら媒体の世代を
- * 進めて同じコマンドを ATAPI_UA_RETRIES (3) 回まで出し直す。 */
+ * UNIT ATTENTION / NOT READY を受けたら媒体の世代を進める。
+ * UNIT ATTENTION / 04h/01h の準備確認が通れば同じコマンドを出し直す。
+ * UNIT ATTENTION による READ(10) の再発行は ATAPI_UA_RETRIES (3) 回まで。 */
 int atapi_read_sectors(u32 lba, u32 count, void *buf);
 
 /* 媒体の世代。UNIT ATTENTION / NOT READY を見るたびに進む。上の層 (iso9660)

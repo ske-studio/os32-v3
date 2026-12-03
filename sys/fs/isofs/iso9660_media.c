@@ -84,6 +84,9 @@ int iso9660_resource_refresh(void *raw)
     rc = iso_read_device(dev, ISO_PVD_LBA, 1, pvd);
     checked = dev_media_check(dev, &after);
     if (checked) return checked;
+    /* For ATAPI, the generation also counts readiness errors. Report a
+     * failed PVD read after the driver's bounded recovery. */
+    if (rc && dev->cache_generation_only) return rc;
     if (after != before) return OS32_ERR_STALE;
     if (rc) return rc;
 
