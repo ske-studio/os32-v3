@@ -1,4 +1,4 @@
-"""Verify eight naturally drained PC-98 captures of the MUCOM finite fixture."""
+"""Verify two naturally drained PC-98 captures of the MUCOM finite fixture."""
 
 import argparse
 import base64
@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import struct
 
-TAKES = 8
+TAKES = 2  # ユーザー 12-03「2回ででなければそれで良いです」
 RATE = 22050
 FRAME_BYTES = 4
 PERIOD = 256

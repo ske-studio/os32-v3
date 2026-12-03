@@ -117,4 +117,4 @@ if0.serial は行頭にホスト時刻等を挿入しない生シリアルで、
 
 ### ソフト OPNA の曲中 PCM
 
-PC-98 の窓 1 での固定曲の採取と 8 回の判定は [SND-SOFT-GAP の受入台本](../snd-gap/pc98emu-acceptance.md) を参照。
+PC-98 の窓 1 での固定曲の採取と 2 回の判定は [SND-SOFT-GAP の受入台本](../snd-gap/pc98emu-acceptance.md) を参照。
