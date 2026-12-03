@@ -9,12 +9,40 @@ import sys
 import tempfile
 
 
+# sys/fs/isofs/iso9660.h defines ISO_SECTOR_SIZE and ISO_PVD_LBA.
+ISO_SECTOR_SIZE = 2048
+ISO_PVD_LBA = 16
+
+
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def primary_volume_info(pvd, image_sectors):
+    # Match iso9660_resource_refresh() in sys/fs/isofs/iso9660_media.c.
+    # Descriptor offsets, record lengths and flags come from iso9660.h.
+    volume = int.from_bytes(pvd[80:84], 'little')
+    block_size = int.from_bytes(pvd[128:130], 'little')
+    root = pvd[156:]
+    extent = int.from_bytes(root[2:6], 'little')
+    size = int.from_bytes(root[10:14], 'little')
+    sectors = (size + ISO_SECTOR_SIZE - 1) // ISO_SECTOR_SIZE
+    if pvd[:7] != b'\x01CD001\x01':
+        raise ValueError('invalid ISO primary volume descriptor')
+    if block_size != ISO_SECTOR_SIZE:
+        raise ValueError(f'invalid ISO logical block size {block_size}')
+    if not ISO_PVD_LBA < volume <= image_sectors:
+        raise ValueError('invalid ISO volume size')
+    if (root[0] < 34 or not root[25] & 2 or not size
+            or extent >= volume or sectors > volume - extent):
+        raise ValueError('invalid ISO root directory record')
+    return volume, block_size, root[0], extent, size, root[25]
+
+
 def boot_info(image):
     with image.open('rb') as disk:
+        image_sectors = os.fstat(disk.fileno()).st_size // ISO_SECTOR_SIZE
+
         def read(offset, size):
             disk.seek(offset)
             data = disk.read(size)
@@ -35,6 +63,7 @@ def boot_info(image):
             kinds.append(kind)
             if entry[:2] != b'PM':
                 raise ValueError('invalid Apple partition map')
+            result[f'boot/Apple partition {index} range'] = entry[8:16] + entry[80:88]
             if kind == b'Apple_HFS':
                 # Resolve the partition before comparing its two boot blocks.
                 start = int.from_bytes(entry[8:12], 'big') * 512
@@ -47,9 +76,11 @@ def boot_info(image):
         if kinds != [b'Apple_partition_map', b'Apple_HFS']:
             raise ValueError('unexpected Apple partitions')
 
-        sector = 16
+        pvd = read(ISO_PVD_LBA * ISO_SECTOR_SIZE, ISO_SECTOR_SIZE)
+        result['ISO/primary volume descriptor'] = primary_volume_info(pvd, image_sectors)
+        sector = ISO_PVD_LBA + 1
         while True:
-            header = read(sector * 2048, 7)
+            header = read(sector * ISO_SECTOR_SIZE, 7)
             if header[1:] != b'CD001\x01':
                 raise ValueError('invalid ISO volume descriptor')
             if header[0] == 0:
