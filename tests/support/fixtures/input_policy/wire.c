@@ -73,7 +73,8 @@ int __wrap_ikm_policy_init(u8 platform, const KmBackend *pc98, const KmBackend *
 #endif
 volatile u32 tick_count;
 void appslot_poll_yield_reset(void) {}
-int legacy_active(void) { return 0; }
+static int guest_active;
+int legacy_active(void) { return guest_active; }
 u32 in2_time_ms(void) { return tick_count; }
 void input_emit_in2(const InputEvent *e) { (void)e; }
 int in2_excl_drop_raw(u8 sc, int is_break) { (void)sc; (void)is_break; return 0; }
@@ -393,18 +394,6 @@ static int bridge_bytes(void)
     appslots[2].parent = 0;
     bridge_gui = 0;
 #ifndef __PPC__
-    if (input_legacy_wait(IL_CHAR, 1) != -1 || input_interrupt_take(&dst, &reason) ||
-        reason != KBD_POLICY_ACTION_INTERRUPT || pending() || terminal_head != -1) return 1;
-    int key;
-    kbd_policy_ime_state(1, dst.owner, dst.command_gen);
-    terminal_head = 3;
-    if (fep_read_try(&key) != IR_RECHECK || terminal_head != -1 || pending() ||
-        input_ime_cancel_take(&dst)) return 1;
-    ime_cancel_input(); /* The FEP clears its active snapshot after consuming the cancel. */
-    terminal_head = 3;
-    if (fep_read_try(&key) != IR_RECHECK || input_ime_cancel_pending() ||
-        input_interrupt_take(&dst, &reason) ||
-        reason != KBD_POLICY_ACTION_INTERRUPT || pending()) return 1;
     terminal_head = 'x';
     interrupt_on_terminal = 2; /* After the wait's empty cooked read. */
     if (input_legacy_wait(IL_CHAR, 1) != -1 || terminal_head != 'x' ||
@@ -415,20 +404,6 @@ static int bridge_bytes(void)
     if (input_legacy_try(IL_CHAR) != -1 || terminal_head != 'y' ||
         input_interrupt_take(&dst, &reason) || reason != KBD_POLICY_ACTION_INTERRUPT ||
         input_legacy_try(IL_CHAR) != 'y') return 1;
-    const u8 remap[] = {'I','K','M','1',2,0,16,0,1,0,0,0,0,0,0,0,
-        KBD_POLICY_ROW_TERM,KBD_POLICY_PROFILE_PC98_CUI,INPUT_CONTEXT_RUNNING,0,
-        KBD_POLICY_TERM_VINTR,0,0,0,'e',0,0,0,0,0,0,0};
-    terminal_head = 'e';
-    /* The table changes after peek. The queued byte acquires its meaning on take. */
-    if (input_legacy_peek(IL_KEY) != 'e' || api.kbd_policy_set(remap, sizeof remap) ||
-        input_legacy_peek(IL_KEY) != 'e' || pending() ||
-        input_legacy_try(IL_CHAR) != -1 || input_interrupt_take(&dst, &reason) ||
-        reason != KBD_POLICY_ACTION_INTERRUPT) return 1;
-    terminal_head = 'e';
-    if (api.kbd_policy_reset() || input_legacy_try(IL_KEY) != 'e') return 1;
-    terminal_head = 3;
-    if (api.kbd_policy_context_set(INPUT_CONTEXT_RUNNING, 0) ||
-        input_legacy_try(IL_KEY) != 3 || pending()) return 1;
     terminal_head = 0xe3;
     if (input_legacy_try(IL_KEY) != 0xe3) return 1;
 #endif
@@ -438,6 +413,8 @@ static int bridge_bytes(void)
 }
 
 #ifndef __PPC__
+#include "uart_irq.inc"
+
 int services_public = 1;
 const IME_Render g_ime_render_tvram;
 int ime_display_preedit_row(void) { return 24; }
@@ -755,6 +732,8 @@ static int test_provider(void)
 #endif
     if (bridge_bytes()) return 115;
 #ifndef __PPC__
+    int uart_result = uart_irq();
+    if (uart_result) return uart_result;
     if (reset_pending_ime()) return 113;
     if (terminal_bsd_keys()) return 112;
     ikm_policy_owner_exit(1, 1);

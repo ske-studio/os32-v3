@@ -192,7 +192,7 @@
 - F9(a): UTF-8文字の全byte分を確認して全部または無しでリング投入 (欠落数を記録)。途中byteを制御文字へ再解釈しない。peekでは文脈操作を実行しない。
 - F9(b): Mac-CUIのESCは0x1bを保持、行取消にしない。既存のescape列decoderに渡し、未認識の単独ESCは編集側で無作用。PC98のESC取消は保持。
 - F9(c): 最初の常駐shellはEOT/SUBで終了しない。空行EOFはプロンプト再表示、非空行はその編集規則。EOF入力を要求したアプリのread終端とは区別する。
-- F9(d): serial/LANのETXはCUI bridgeで採取した時の前景owner/gen/contextによりRUNNING+ISIGなら同じ中断pendingへ。GUI内端末のbyteは焦点宛先を持つ端末配送側で一度だけ解釈する。sc/in2を合成せず、協調poll以前の停止は保証しない。WMからのGUI注入は解釈済み配送として再判定を禁止。
+- F9(d): PC-98 の CUI rshell が端末として受ける UART の ETX は、IRQ4 の受信時の前景 owner/gen/context で一度だけ評価する。FEP の変換取消を優先し、変換を抜けた後の新しい ETX は RUNNING+ISIG なら既存の中断 pending へ。取消・中断が取った ETX は受信リングに積まず、通したバイトは FIFO 順に保持する。bridge の take は pending の確認と pop を同じ IRQ 排他区間で行う。IRQ4 は EOI 後の非 V86・CPL3 復帰点で pending を消費し、カーネル文脈では syscall の安全点に委ねる。SerialFS gate・端末外の生 UART・GUI・V86 の UART はこの評価の対象外。LAN の ETX は CUI bridge で採取した時の前景で評価する設計で、協調 poll 以前の停止は保証しない。GUI 内端末の byte は焦点宛先を持つ端末配送側で一度だけ解釈し、WM からの GUI 注入は解釈済みとして配送する。いずれも sc/in2 を合成しない。
 
 ## 4. 搬送表・API・メモリ
 

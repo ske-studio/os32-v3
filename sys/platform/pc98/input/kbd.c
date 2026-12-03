@@ -21,6 +21,7 @@
 #include "../../../hal/input/in2_int.h"
 #include "../../../hal/input/keymap.h"
 #include "../../../input/input_context.h"
+#include "../../../input/input_policy.h"
 int fep_services_public(void);
 #include "con_sink.h"
 #include "../legacy/v86_bios.h"
@@ -29,6 +30,7 @@ int fep_services_public(void);
 #include "memmap.h"
 #include "pc98.h"        /* TATTR_WHITE */
 #include "../../../dev/char/serial.h"
+#include "../../../dev/char/serial_irq.h"
 #include "kbd_inject.h"   /* K7: GUI 中の打鍵は注入リングから来る */
 #include "kdebug_measure.h"
 #ifdef KDEBUG_MEASURE
@@ -425,6 +427,19 @@ static int kbd_legacy_terminal_enabled(void)
 {
     return rshell_active && !con_sink_capture_active();
 }
+
+/* IRQ4 binds CUI terminal input to the foreground before publishing bytes. */
+static int kbd_uart_capture(u8 byte)
+{
+    return ikm_capture_terminal_byte(byte, in2_time_ms());
+}
+
+void serial_irq_handler(void)
+{
+    int terminal = !kbd_gui_mode && !legacy_active() && kbd_legacy_terminal_enabled();
+    serial_irq_drain(terminal ? kbd_uart_capture : 0);
+}
+
 static int kbd_legacy_inject_peek(void)
 {
     u8 b = 0;
