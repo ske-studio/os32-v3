@@ -5,6 +5,7 @@
 #include "lib/crc32_core.inc"
 
 static u32 handle;
+static int commit_failure_reported;
 /* Directory install inspects before checking its source files. Keep this
  * read-only result until target preparation; begin validates it on the disk. */
 static HdprepGeom identified;
@@ -217,6 +218,7 @@ void platform_hdprep_incomplete(KernelAPI *api, const char *what, int rc)
 
 static int reserve(KernelAPI *api, const HdprepPlan *p, int replace)
 {
+    commit_failure_reported = 0;
     return replace ? api->install_begin_replace(&p->media, &handle) :
                      api->install_begin(&p->media, &handle);
 }
@@ -240,7 +242,10 @@ int pm_hdprep_finish(KernelAPI *api, int success)
 {
     if (!handle) return 0;
     int rc = api->install_end(handle, success ? OS32_INSTALL_END_COMMIT : OS32_INSTALL_END_ABORT);
-    if (rc && success) platform_hdprep_incomplete(api, "end reservation", rc);
+    if (rc && success) {
+        platform_hdprep_incomplete(api, "end reservation", rc);
+        commit_failure_reported = 1;
+    }
     handle = 0;
     return rc;
 }
@@ -332,6 +337,7 @@ void inst_hdd_describe(KernelAPI *api, const InstTarget *t)
 
 void inst_hdd_incomplete(KernelAPI *api, const char *what, int rc)
 {
+    if (commit_failure_reported) return;
     pm_hdprep_finish(api, 0);
     api->kprintf(0x41, "install: INCOMPLETE: %s (%d)\n", what, rc);
 }

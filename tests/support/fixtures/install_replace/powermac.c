@@ -87,7 +87,7 @@ static int end(u32 h, u32 outcome)
         return success ? 0 : OS32_ERR_IO;
     }
     ++aborts;
-    return 0;
+    return commit_failure ? OS32_ERR_STALE : 0;
 }
 static int rescan(u32 h) { return rescan_failure ? OS32_ERR_IO : 0; }
 static int write_sector(int unit, u32 lba, const void *buf)
