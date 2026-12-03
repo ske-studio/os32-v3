@@ -121,8 +121,8 @@ static void kernel_boot_memory(u32 mem_kb, struct boot_context *boot)
         for (;;) { _stop(); }
     }
 
-    /* D の予約・恒等写像確認の後だけ池を使う。自己診断は池を
-     * 再初期化するので、PCI/PCM が span を取るより前に済ませる。 */
+    /* D の予約・恒等写像確認の後だけ池を使う。PCI/PCM が span を取る前に
+     * 自己診断で R4 の同居と回収後の空き数を確認する。 */
     if (memory_boot_dma_available()) {
         dma_pool_init();
     } else {

@@ -10,8 +10,29 @@ from tests.support.media import main
 from tools.ops.kernel_includes import include_flags
 
 
+def verify_unpublished(tmp):
+    exe = tmp / "unpublished"
+    subprocess.run([sys.executable, "-B", "tools/gen_sqlite_imports.py", "--module", "pcm",
+                    "--out-dir", tmp], check=True)
+    subprocess.run(["gcc", "-m32", "-march=i386", "-std=gnu11", "-O2", "-g1",
+                    "-ffreestanding", "-fno-builtin", "-nostdlib", "-static", "-fno-pie",
+                    "-no-pie", "-fno-stack-protector", "-ffunction-sections", "-fdata-sections",
+                    "-Wl,--gc-sections", "-D__cdecl=", "-I" + str(tmp), "-I.",
+                    *include_flags(ROOT), "tests/support/fixtures/install_replace/start.S",
+                    "tests/support/fixtures/pcm_route/unpublished.c", "sys/hal/sound/snd2_v1.c",
+                    "sys/hal/sound/snd2_reg.c", "sys/dev/sound/cs4231/pcm_module.c",
+                    "sys/kern/module/module_runtime.c", "-o", exe], check=True)
+    for symbol, source in (("pcm_open", "sys/hal/sound/snd2_v1.c"),
+                           ("pcm_state", "sys/dev/sound/cs4231/pcm_module.c")):
+        location = subprocess.check_output(["addr2line", "-e", exe, symbol], text=True)
+        if Path(location.rsplit(":", 1)[0]).resolve() != ROOT / source:
+            raise RuntimeError(f"{symbol} linked from {location.strip()}")
+    subprocess.run(["qemu-i386", exe], check=True)
+
+
 def verify(config):
     with tempfile.TemporaryDirectory() as tmp:
+        verify_unpublished(Path(tmp))
         exe = Path(tmp) / "open"
         subprocess.run(["gcc", "-std=gnu11", "-O2", "-ffunction-sections", "-fdata-sections",
                         "-Wl,--gc-sections", "-D__cdecl=", "-Itests/support/fixtures/pcm_route",
