@@ -78,8 +78,11 @@ static int probe(void)
     if (!enumerate(1)) return 0;
     api->serial_puts("IN2 REATTACHED\n");
     if (!event(IN2_EV_MOVE, mouse, 12, -7)) return 0;
+    if (api->kbd_policy_context_set(KBD_POLICY_CONTEXT_BYTE_INPUT, 0)) return 0;
     api->serial_puts("IN2 CTRL-C\n");
-    if (api->kbd_getkey() != 0x2b03) return 0;
+    int etx = api->kbd_getkey();
+    if (api->kbd_policy_context_set(KBD_POLICY_CONTEXT_RUNNING, KBD_POLICY_ISIG) ||
+        etx != 0x2b03) return 0;
     api->serial_puts("IN2 WAIT\n");
     /* The kernel traces the wait result before syscall exit handles abort. */
     int result = api->kbd_getkey();

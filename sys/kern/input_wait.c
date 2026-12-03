@@ -69,8 +69,7 @@ static enum InputReadStep legacy_wait(int mode, int interruptible, int cancel, i
         if (interruptible && p->wait_pending && p->wait_pending()) return IR_INTERRUPTED;
         int key;
         if (gui) {
-            key = p->inject_try ? p->inject_try() : -1;
-            if (key >= 0) { *out = key; return IR_KEY; }
+            if (input_legacy_byte(IL_GUI_EVALUATED, 0, 0, &key) == IR_KEY) { *out = key; return IR_KEY; }
             if (p->park_kbd) p->park_kbd(interruptible);
         } else {
             if (p->wait_prepare) p->wait_prepare();
@@ -85,9 +84,10 @@ static enum InputReadStep legacy_wait(int mode, int interruptible, int cancel, i
             } else key = p->try_key ? p->try_key() : -1;
             if (key >= 0) { *out = mode == IL_KEY ? key : key & 0xff; return IR_KEY; }
             if (mode == IL_CHAR && p->terminal_enabled &&
-                p->terminal_enabled() && p->terminal_try) {
-                key = p->terminal_try();
-                if (key >= 0) { *out = key; return IR_KEY; }
+                p->terminal_enabled()) {
+                enum InputReadStep step = input_legacy_byte(IL_TERMINAL, 0, interruptible, &key);
+                if (step == IR_INTERRUPTED) return step;
+                if (step == IR_KEY) { *out = key; return IR_KEY; }
             }
         }
         if (interruptible && p->wait_pending && p->wait_pending()) return IR_INTERRUPTED;

@@ -173,6 +173,8 @@ struct InputLegacyProvider {
     enum InputReadStep (*read_cooked)(int cancel, int interruptible, int *key);
 };
 
+enum InputByteSource { IL_TERMINAL, IL_GUI_EVALUATED };
+enum InputReadStep input_legacy_byte(enum InputByteSource source, int peek, int interruptible, int *key);
 void input_legacy_register(const struct InputLegacyProvider *provider);
 const struct InputLegacyProvider *input_legacy_provider(void);
 

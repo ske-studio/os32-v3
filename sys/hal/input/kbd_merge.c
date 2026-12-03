@@ -95,7 +95,6 @@ u8 input_key_mods(void)
 int input_capture_ime(const KmKey *key, u8 old, const KmEvalResult *result)
 {
     KbdPolicySnapshot dst;
-    KbdPolicyImeSnapshot ime;
     if (result->action) {
         if (key->down && !old && !input_context_snapshot(&dst))
             input_ime_action_capture(result->action, &dst, legacy_cooked_pushed());
@@ -104,10 +103,7 @@ int input_capture_ime(const KmKey *key, u8 old, const KmEvalResult *result)
     if (!key->down || old ||
         (result->compat_sc != KEY_STOP && !(result->kind == KM_CHAR && result->sym == 3)))
         return 0;
-    if (input_context_snapshot(&dst)) return 0;
-    input_ime_snapshot(&ime);
-    if (!ime.active || ime.owner != dst.owner || ime.exec_gen != dst.exec_gen ||
-        ime.command_gen != dst.command_gen || input_ime_cancel_capture(&ime)) return 0;
+    if (!input_ime_cancel_foreground()) return 0;
     suppressed[key->src - 1][key->keycode >> 3] |= 1u << (key->keycode & 7);
     return 1;
 }

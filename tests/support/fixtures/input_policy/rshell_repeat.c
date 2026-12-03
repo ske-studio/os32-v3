@@ -130,6 +130,9 @@ int execute_command(const char *line)
     return 0;
 }
 
+/* Both commands run to completion in this fixture. */
+int exec_cmd_interrupted(void) { return 0; }
+
 static u32 clock_tick(void) { static u32 tick; return ++tick; }
 static int serial_status(u32 *mode, u32 *baud, u32 *fifo) { return 0; }
 static int initialized(void) { return 1; }

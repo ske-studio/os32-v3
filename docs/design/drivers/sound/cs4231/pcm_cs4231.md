@@ -63,37 +63,26 @@ SNDboard は NP21/W が載せる音源構成を選ぶ。IRQ の配送は OS が�
 
 ## データの形と不変条件
 
-- **リング** 16KB (4096 frame = 半分 2048 × 2) は DMA プールから (`dma_alloc(16384, 4096, DMA_PHYS_LIMIT)`、64KB 跨ぎ無し)。
-  **ステージング** 16KB (4096 frame) は DMA しないので `kmalloc` (KHEAP)。プール 64KB は 82557 と分け合う。open で両方を 0 で埋める。
-- **リングを書くのは `pcm_advance` (IRQ / tick、IF=0) と、停止中の `pcm_start` / RS_RESTART だけ**。foreground (`pcm_write`) が書くのは
-  ステージングだけで、**アプリのバッファを IRQ から読むことはしない**。
-- ステージングは `struct pcm_stg` (w / r / staged、frame 単位)。空きは `staged` から出す (w == r を空と満杯の両方に使わない)。
-  物理末尾を跨ぐ写しは `pcm_split` で 2 回に分ける (書き側も読み側も)。
-- 観測の状態は `struct pcm_core g_pcm` (kernel.map から読める): 前回の半分 `half` と frame 番号 `pos` (リング全体 0..4095)、
-  `filled[2]` (各半分の実データの frame 数)、`last_data_half`、drain の段階、`last_progress` / `now` (µs)、カウンタ 3 本、`finalized`。
-- レジスタは `cs_read` / `cs_write` で **Index と Data の組を 1 つの `irq_save` の中**で触る。MCE の列の途中 (`s_mce_busy`) は
-  IRQ / tick が装置に触らない。
-- 装置への書きの列は `struct pcm_op` の表 (`pcm_seq_prologue` / `_init` / `_start` / `_stop_entry` / `_stop_tail` / `_restart` / `_abort`) で持ち、
-  `pcm_run` が実行する。順序そのものが仕様なので表をホスト試験が配列として照合する。
+- **リング** 16KB (4096 frame = 半分 2048 × 2) は DMA プールから取る (64KB 跨ぎ無し)。ステージングは HAL の `kmalloc` 領域で、v1 の初期空きは 32KB。
+- `snd2_seg` が停止中にリングを初期充填し、再生中は DMA 位置で保護区間を判定して補充する。前景の `pcm_write` はアプリのバッファからステージングへ写し、IRQ / tick は HAL のステージングからリングへ写す。
+- ストリームの owner、位置、補充・drain の状態は `Snd2Stream` が持つ。codec の状態と解放済みフラグは `g_pcm` が持つ。
+- `cs_read` / `cs_write` は **Index と Data の組を 1 つの `irq_save` の中**で触る。MCE の列の途中 (`s_mce_busy`) は IRQ / tick が装置に触らない。
+- open と初回 start / 再始動の書き込みは `pcm_seq_prologue` / `pcm_seq_init` / `pcm_seq_restart` を `pcm_run` が実行する。停止と証拠の照合は `pcm_codec_stop` / `pcm_release` が行う。
 
 ## 状態機械 (`PCM_ST_*`)
 
-装置を触る遷移は tick 駆動の分割状態で、IRQ / tick の中で待たない。foreground の待ちは IF=1・tick の期限つき。
+装置側の状態と HAL のストリーム状態を持つ。再同期の DRS は tick / IRQ ごとに確認する。前景解放の DRS 待ちは IF=1・期限つき。
 
-| 状態 | advance | write | 遷移 |
-|---|---|---|---|
-| CLOSED / OPENING / FAULTED | 装置に触らない (Index 書きも 0 回) | 拒否 | open → OPENING → OPEN / 失敗は巻き戻して CLOSED |
-| OPEN | PI の ack だけ | ステージングへ | staged が 4096 (両半分) に達した write、または未転送ありの close → `pcm_start` → RUNNING (close なら DRAINING)。未転送なしの close → 再生せず解放 |
-| RUNNING | `pcm_advance_run` | ステージングへ | close → DRAINING / 番犬・連続性喪失 → RS_STOP |
-| DRAINING | 同上 | 拒否 | drain 完了 → STOP_REQ / 番犬・喪失 → drain 失敗を記録して STOP_REQ |
-| RS_STOP | 入口 1 回 (IEN=0 → PEN=0 → R2 → I24=0、期限 = 今 + 3 tick) の後、DRS = 0 を待って mask | ステージングへ | → RS_RESTART / 期限切れ → drain 失敗を記録して STOP_REQ |
-| RS_RESTART | mask → リング 0 → setup → I15/I14 → ステージングから配る → 基準を今に → unmask → PEN=1 → IEN=1、`resyncs` +1 | ステージングへ | → RUNNING (`close_pending` なら DRAINING) / 失敗 → STOP_REQ |
-| STOP_REQ | 入口は RS_STOP と同じ。DRS = 0 → mask → **証拠** (R0 != 0x80、I9 の PEN = 0、I24 の PI = 0) | 拒否 | → STOP_DONE / 期限内に証拠が無い → FAULTED |
-| STOP_DONE | PI の ack だけ | 拒否 | foreground が解放 → CLOSED |
+| codec の状態 | 動作と遷移 |
+|---|---|
+| CLOSED / OPENING | open で資源を確保して OPEN。失敗時は取得済み資源を巻き戻す |
+| OPEN | PI を回収できる。v1 の write が 4096 frame に達するか、未転送ありの close が始動すると RUNNING。未転送なしの close は再生せずに解放 |
+| RUNNING | PI 回収と HAL の位置・時刻観測。前景の close は HAL の DRAIN に移る。進行停止・位置の連続性喪失を HAL が検出すると RS_STOP |
+| RS_STOP | IEN=0 → PEN=0、期限を今 + 3 tick に設定。DRS=0 を確認してから DMA を mask し、PEN=0 と I24 の PI=0 を確認して RS_RESTART。残っている PI は I24 読み → PI=1 の時だけ I24=0 → PI=0 の読み戻しで処理する。証拠が取れなければ FAULTED として解放へ |
+| RS_RESTART | HAL がリングと時刻基準を再設定して初回 start と同じ列を実行し、RUNNING へ戻る |
+| FAULTED | DMA #1 を隔離し、リングを保持する。再起動まで open は `OS32_ERR_IO` |
 
-- 停止の期限は**入口でだけ**入れ、後続の tick で入れ直さない。PEN=0 は発行済みの DMA 要求の最後のサンプル転送の後に効く
-  (p.16/19) ので、DRS が落ちてから `dma_chan_mask` する。
-- FAULTED を一度踏むと再起動まで `pcm_open` は `OS32_ERR_IO` (`s_fault_sticky`)。
+停止の期限は入口でだけ設定する。PEN=0 は発行済みの DMA 要求の最後のサンプル転送の後に効く (p.16/19)。通常の mask は DRS=0 の確認後、期限切れの mask は DMA 隔離のために行う。
 
 ## 口の契約 (KAPI v61、実体は `sys/include/pcm_contract.h`)
 
@@ -102,7 +91,7 @@ SNDboard は NP21/W が載せる音源構成を選ぶ。IRQ の配送は OS が�
 | `pcm_open(rate)` | 44100 / 22050 だけ。0 / `OS32_ERR_NOSYS` (検出なし、部品なし) / `OS32_ERR_FULL` (= `PCM_ERR_BUSY`、他の owner が open 中・IRQ10 に結べない) / `OS32_ERR_INVAL` (rate) / `OS32_ERR_NOSPC` (= `PCM_ERR_NOMEM`) / `OS32_ERR_IO` (初期化の期限、FAULTED の後) |
 | `pcm_write(buf, bytes)` | 受け取ったバイト数 (frame の倍数、端数は切り捨て、0 = 満杯 → アプリが `sys_yield` して再試行)。wrapper は `pcm_write_check` (owner と状態) を**入力の検査より先に**呼ぶので、未 open・非 owner は bytes = 0 でも負。次に NULL・加算あふれ・`ring3_user_range_ok` |
 | `pcm_status(free, counters)` | free = ステージングの空き (バイト)。counters = `(underruns<<24) \| (repeats<<16) \| resyncs` (8/8/16 ビットで飽和)。出力 2 本は出力保護つき |
-| `pcm_close()` | drain して止まるまで IF=1 で待つ。0 / `OS32_ERR_IO` (drain 失敗・FAULTED) |
+| `pcm_close()` | drain して止まるまで IF=1 で待つ。0 / `OS32_ERR_IO` (drain・停止失敗) / `OS32_ERR_INVAL` (有効な owner が無い。再同期失敗で owner を失った場合を含む) |
 | `pcm_set_volume(percent)` | 1〜100 を I6/I7 の 6 ビット減衰へ線形 (100 = 0dB)、0 = D7 のミュート、101 以上は `OS32_ERR_INVAL`。回収中・MCE 中・FAULTED は `OS32_ERR_AGAIN` (判定と 2 つの書きは 1 つの禁止区間) |
 
 owner は既存の資源 owner と同じアプリ ID (`res_owner_get()`、CPL=0 のシェルは 1)。write / status / close / set_volume は owner 一致を要求する。
@@ -110,62 +99,24 @@ owner は既存の資源 owner と同じアプリ ID (`res_owner_get()`、CPL=0 
 
 ### open の列と巻き戻し
 
-`pcm_seq_prologue` (`dma_chan_mask(1)` → **`0F40h = 0x1A` を先に** → R2 → I9 の PEN=0 → I10 の IEN=0) → 検出 → リングとステージングの確保 →
-`irq_register(10, pcm_irq, 0, IRQ_F_SHARED)` → `pcm_seq_init` (INIT 待ち → MODE2 を書いて読み戻す → MCE 付きで I8 → INIT 待ち →
-MCE 付きで I9 = CAL 1 → MCE 付きで I16 = DACZ → R0 = 9 で MCE を落とす → INIT 待ち → ACI 待ち → I6/I7 = 0 → I24 = 0 → IEN=1 →
-`dma_chan_setup` (マスクのまま) → I15 → I14) → 状態 OPEN、owner を公開。待ちは全部 IF=1・5 tick。
-失敗は `pcm_release(0)` (unregister → ステージングを kfree → リングを dma_free) で、`0F40h` は 0x1A のまま残す (detach しない)。
+リング確保 → 選ばれた IRQ を共有登録 → DMA #1 の所有権取得と mask → `0F40h` を書き読み戻す → `pcm_seq_prologue` (R2 書き込み → PEN=0 → IEN=0) → 検出 → `pcm_seq_init`。
+初期化は INIT 待ち → MODE2 を書いて読み戻す → MCE 付きで I8 → INIT 待ち → MCE 付きで I9 と I16 → MCE を落とす → INIT / ACI 待ち → I6/I7 → I24=0 → IEN=1 → DMA setup → I15 → I14 → OPEN。HAL は open 成功後に owner を公開する。
+途中で失敗したときは取得済み資源だけを解放し、停止の証拠が取れた場合に BIOS 経路を復元する。
 
-### advance (IRQ10 と tick が呼ぶ唯一の入口)
+### advance (IRQ と tick)
 
-0. 回収済み・MCE 中・CLOSED / OPENING / FAULTED なら装置に触らず `IRQ_NONE`。それ以外は I24 を読み、PI があれば 0 を書いて handled。
-   **PI は割り込みの受理にだけ使い、連続性には使わない** (回数を持たないレベルのフラグで、古い PI と次の境界が合流する)。
-1. `dma_chan_remaining(1, &left, &tc)` が成功なら `p1 = pcm_pos_frames(left)`、`h1 = p1 / 2048`。`tc` は判定に使わない (立っていれば診断のため ack だけ)。
-   `-EAGAIN` なら位置を更新せず時刻だけ取る。時刻は `sys_time_now` (取れなければ `tick_clock_jiffy64` × 10000µs) を 64 ビットで前回値と max。
-2. 連続性 (`pcm_cont`、位置だけ): 半分が変わった → 切り替え 1 回、同じ半分で `p1 >= p0` → 0 回、同じ半分で `p1 < p0` → 1 周回った = **喪失**
-   (`repeats` +1 → RUNNING は RS_STOP、DRAINING は drain 失敗で STOP_REQ)。`changed` / `old` / `progressed` は更新の**前に**確定する。
-3. 切り替えなら `gen` +1。RUNNING で `filled[h1] < 2048` なら `underruns` +1 (**消す前に**数える。DRAINING の末尾の 0 埋めは数えない)。
-4. 補充: 現在位置から `h1` の末尾まで `PCM_REFILL_MARGIN` (512 frame) 以上あるときだけ、消費し終えた `old` へステージングから
-   min(2048, staged) を写し残りを 0 で埋める。足りなければ写さずに喪失と同じ扱い (書いている間に装置が追い越すと古い音が鳴る)。
-   正の frame を写したときだけ `last_data_half = old` とし drain を「入るのを待つ」に戻す。
-5. drain の段階 (1 回の観測で 1 段): 待つ → (`h1 == last_data_half`) 読んでいる → (離れた) 無音の半分 → (さらに切り替え) 出た。
-   **DRAINING で「出た」かつ staged = 0** で完了 → STOP_REQ (DMA の完了と DAC の出力は別なので無音の半分を丸ごと通す)。
-6. 番犬: `now − last_progress` (位置が進んだ最後の時刻) が 2 半周期 (44.1k で 92879µs) を超えたら RS_STOP / drain 失敗で STOP_REQ。
-   時計は長い IF=0 で過小評価する側なので、遅れて発火しても早くは発火しない。
-
-**tick の救済** (`pcm_refill.h`): tick から来た観測で半分の切り替えが見えても、もう 1 度位置を読み直し、1 半周期未満の間隔・喪失でない・
-次の境界までの距離が `pcm_refill_threshold(rate)` (= 512 + 10ms の tick 周期・揺れ・コピー・誤差の余裕を frame にした値) より遠い、
-のすべてなら何も公開せずに戻り、補充は IRQ10 に任せる。近ければ tick が補充する。閾値が半分以上になる rate は open で `OS32_ERR_INVAL`。
-この閾値の設計は `docs/decisions/time/TICK_T123_DESIGN.md` が持つ。
-
-**保証の範囲**: 連続性の判定が正しいのは、成功した位置取得どうしの間隔が 1 半周期 (44.1k で 46.4ms、22.05k で 92.9ms) 未満のとき
-(連続した `-EAGAIN` の空白も含む)。tick がそれを与えるのは IF=0 の区間 < 10ms という HAL の契約の中だけ。2 半周期以上の空白では
-0 回と 2 回、1 回と 3 回を区別できない (保証外。救済は番犬と `p1 < p0` の場合だけ)。
+- 所有中・MODE2 確認済みで、初期化中や FAULTED でない場合に PI を確認する。IRQ は R2.INT → I24 読み → PI=1 なら I24=0 → HAL の `snd2_advance`。tick は R2 を経由せず I24 を確認し、取りこぼした PI も回収する。
+- HAL は DMA 残数から frame 位置を観測し、保護区間を避けて補充する。観測の間隔または位置の停滞がリング一周分に達した場合や、位置の連続性を失った場合は再同期を開始する。停止証拠を得るまでリングを保持する。
+- 再同期の DRS 待ち中も PI を回収する。前景解放が引き取ったあとは、DRS 待ち中の PI 回収だけを許し、補充・再始動は止める。
 
 ### start / close / reclaim
 
-- `pcm_start` (IF=0 で `pcm_seq_start` を流す): 半分 0 へ min(2048, staged)、残りを半分 1 へ。`last_data_half` は最後に正の frame を置いた半分、
-  drain の初期段階は半分 0 だけなら「読んでいる」、半分 1 にもあれば「待つ」。TC と PI の証拠を消し、half = pos = 0・基準時刻 = 今で RUNNING を公開 →
-  unmask → PEN=1。両半分がそろうまで始めない (開始遅延 93ms @44.1k) のは、半分 1 つで始めると最初の切り替えで 2048 frame の無音が入るため。
-- `pcm_close`: 状態の判定と DRAINING / `close_pending` の公開を 1 つの禁止区間で。待ちの期限は半分単位
-  `pcm_close_ticks` = ceil((ceil(staged/2048) + 3) × H / 10ms) + 3 tick (staged = 0 で 44.1k は 17、22.05k は 31)。期限切れは
-  drain 失敗 → STOP_REQ と停止の入口を 1 つの禁止区間で公開し、さらに 3 + 2 tick 待つ。それでも STOP_DONE でなければ FAULTED。
-  **「PI が来ない」は止まった証拠にしない**。STOP_DONE ならリングを返す、FAULTED ならステージングだけ返してリングは `dma_mark_leaked`。
-- `pcm_reclaim(owner)` (`exec_reclaim_owned` から。保存した owner と引数だけを照合): **待たない abort**。IF=0 の中で `s_claimed` を立て、
-  RUNNING / DRAINING / RS_* / STOP_REQ なら `pcm_seq_abort` (DRS を待たずに mask)、証拠 (R0 != 0x80 かつ PEN = 0) を 1 回読む。
-  証拠があれば STOP_DONE として解放、無ければ FAULTED でリングだけ leaked。OPEN と STOP_DONE は止めずに解放、CLOSED / OPENING は何もしない。
-  正常終了・fault・CTRL+STOP で同じ経路。部品の巻き戻し (`pcm_module_quiet`) も同じ abort を使う。
-- 解放 (`pcm_release`) は `finalized` で**1 度だけ**。unregister → ステージングは**常に** kfree (装置が触らないので) → 証拠があればリングを
-  dma_free、無ければ leaked。`irq_unregister` と kfree / dma_free は foreground だけ (ISR からの解除は `IRQ_ERR_CTX`)。
+- 初回 start と再始動は、HAL がリングを準備し、codec が mask → DMA setup → I15/I14 → TC の ack → I24 読み・PI がある場合だけ解除 → unmask → PEN=1 → IEN=1 の順に進める。旧診断が通った停止列では入口で R2 → I24=0 と書いた。現行 HAL は再同期の入口で IEN/PEN を落とし、DRS=0 と mask の後に PI の条件付き解除と読み戻しを行う。
+- `pcm_close` は HAL の DRAIN で再生の進行を待つ。完了・期限切れ・STOP は同じ解放経路に入り、`pcm_reclaim` は drain を待たずに解放へ進む。前景解放は IEN=0 → PEN=0 → DRS 待ち → DMA mask → R0、PEN=0、IEN=0、DRS=0、PI=0 の証明 → BIOS 経路の復元と読み戻しの順。停止証拠や復元が失敗したときは DMA #1 を隔離し、リングを `dma_mark_leaked` で保持する。
+- tick / IRQ 内で再同期の停止が失敗すると、DMA #1 をその場で隔離し、IRQ 登録解除とリングの保持処理を前景に保留する。HAL はその時点でストリームの owner を外す。WSS 診断の前景は診断窓を閉じる前に保留分を処理し、IRQ12 の登録と部品の IRQ 参照を解除する。DMA リングと部品の DMA 参照は保持し、IRQ12 はマスクして隔離する。ホスト検査 `pcm_boot_order` は DRS の期限切れを注入し、これらを同じ診断の終了時に確認する。
 
 ## 落とし穴
 
-- **ISR と foreground の状態観測**: 停止待ちで通常の読みを使うと、最適化で読みがループ外へ移り、ISR が完了しても期限切れになる。
-  `pcm_wait_stopped` は ISR が更新する状態を volatile 経由で繰り返し読む。別の I/O 命令による偶然の再読込みに頼らず、この観測契約を保つ。
-  `pcm_cs4231_host.c (旧版 8d6596ae4052)` の `case_close()` は停止完了の状態遷移を検査する。
-- **foreground の判定と公開は 1 つの禁止区間**: close の入口、close の期限切れ (STOP_REQ の公開と停止の入口)、reclaim の引き取り、
-  set_volume の判定と書き。分けると tick が間に入り、止まった装置を DRAINING で上書きする・古い期限で FAULTED にする・
-  RS_RESTART が unmask してから foreground がリングを free する・FAULTED の後に装置へ書く、が起きた。
 - MODE1 のまま I24/I25 を選ばない (I8/I9 に化けて正常な装置を NOSYS にする)。MCE を保つ書きは R0 に `0x40 | idx` (素の idx は MCE が落ちる)。
 - NP21/W: `0F40h = 0` で detach すると `dmach = 0xff` になり、その状態で I8 を書くと `cs4231_control` が配列外を触る — **detach 状態で装置レジスタを書かない**
   (経路を先に結ぶ、停止確認後に BIOS の元値へ戻す)。NP21/W は IEN=0 のあいだ PI を立てない、CS4231 専用の DMA 経路は 8237 の TC を立てない、
@@ -194,6 +145,12 @@ MCE 付きで I9 = CAL 1 → MCE 付きで I16 = DACZ → R0 = 9 で MCE を落�
 NP21/W はフォークの `/api/sound` (CS4231 の PEN / IEN / MODE2 / I8 / Base / PI の累積 / 0F40h、`?pcm=1` で直近 1 秒の生 frame) を
 `SNDboard=0x64` の trial ini で使う。起動行は `[pcm] CS4231 v=100 irq 10 dma 1 fmt 0x5B` (NP21/W は I25 = 0x80)。
 
+### ソフト OPNA の欠音の観測
+
+診断像では退役前のリングと、各 period の最後の補充時刻・DMA 位置・PI 経由かどうかを採る。同じ period の補充で一度でも PI が次 period の余白の例外を使った場合は、退役までその印を保持する。採取領域は arm 時に確保し、容量を越えた採取は `lost` に数える。自然終了は DRAIN の結果とストリームのカウンタを残し、前景で HostDrv に書く。
+
+PI の観測位置が DMA の実際の消費位置に遅れると、後から補充したリングが期待 PCM と一致しても NP21/W の出力には無音が残り得る。窓 1 の同じ 2 回でゲストのリング一致と NP21/W の外部 PCM の無音区間を照合する。手順は [pc98emu 受入台本](../../../../../tools/sound/snd-gap/pc98emu-acceptance.md) を参照。
+
 ## 実機で確かめた事 (Ra266)
 
 検出と初期化が通り、`pcm_test` 3 回と `pcm_play` (44.1kHz・16bit・ステレオの WAV) 3 回で under / rep / resync 0・close 0・leftover 0。
@@ -209,8 +166,7 @@ NP21/W はフォークの `/api/sound` (CS4231 の PEN / IEN / MODE2 / I8 / Base
 - 64MB 構成の持越し (DEFERRED_TESTS の H-4): (b) GUI で鳴らしている間の park / resume (GUI で鳴らす fixture が無い)、
   (c) 停止後の I9 の PEN と 8237 の DMA マスクのレジスタ読み (読む API が無い。IMR の変化と STOP 後の解除は確認済み)。
 - CS4231 (V=100) と CS4231A で I11 の並びが同じこと (Appendix A に差分無しと読んだが再確認していない)。
-- ホスト試験に無いもの: 生成 wrapper を通した `pcm_write` の契約 (範囲・あふれ・端数の順序)、交互試験の補強 (2 段目の期限境界での STOP_DONE、
-  解放 → 再 open の claim の引き継ぎ、親 owner に戻った状態の reclaim)。
+- ホスト試験に無いもの: 生成 wrapper を通した `pcm_write` の契約 (範囲・あふれ・端数の順序)、親 owner に戻った状態の reclaim。
 - `PCM_REFILL_COPY_US` は仮の値で実機の受入が要る (`pcm_refill.h` の注記)。
 
 ## 次段で BIOS INT5 を保つ open（設計案）

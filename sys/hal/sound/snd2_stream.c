@@ -6,6 +6,9 @@
 #include "io.h"
 #include "sys/hal/time/tick_clock.h"
 #include "kstring.h"
+#ifdef SND_GAP_DIAG
+#include "snd_gap_contract.h"
+#endif
 
 /* Include time spent in backend calls even when an IRQ entered with IF clear. */
 #ifdef TICK_PROBE
@@ -83,6 +86,9 @@ static int teardown(Snd2Device *d, unsigned flags, int stop_failed, int opened)
     stream_metric(TP_SND_TEARDOWN);
 #ifdef TICK_PROBE
     tick_probe_soft_close(s->played, s->written, s->underruns);
+#endif
+#ifdef SND_GAP_DIAG
+    snd_gap_snapshot(s);
 #endif
     s->closing = 1;
     int leak = stop_failed || (opened && d->be->hw_stop(d->ctx, 1) < 0);
@@ -268,6 +274,16 @@ static int resync_hw(Snd2Device *d, unsigned flags)
     return start_hw(d, flags, 1);
 }
 
+#ifdef SND_GAP_DIAG
+void snd_gap_stream(u32 id)
+{
+    Snd2Device *d;
+    unsigned flags = irq_save();
+    if (!snd2_owned_device(id, &d)) snd_gap_bind(id, &d->stream);
+    irq_restore(flags);
+}
+#endif
+
 int snd2_stream_start(u32 id)
 {
     Snd2Device *d;
@@ -418,6 +434,9 @@ void snd2_advance(u32 dev)
             pi_trace.current = 0;
 #endif
             if (observed < 0) {
+#ifdef SND_GAP_DIAG
+                snd_gap_lost(s);
+#endif
                 stream_metric(TP_SND_RESYNC);
                 (void)resync_hw(d, flags);
                 return;

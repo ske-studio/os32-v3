@@ -6,6 +6,9 @@
 #include "io.h"
 #include "in2_int.h"
 #include "kbd_contract.h"
+#include "kbd_inject.h"
+#include "con_sink.h"
+#include "launch.h"
 #ifndef __PPC__
 #include "sys/platform/pc98/input/kbd.h"
 #endif
@@ -307,20 +310,134 @@ static int terminal_interrupt(void)
     if (input_capture_key(&k)) return 1;
 #ifdef __PPC__
     if (api.kbd_policy_command_begin()) return 1;
-    k.down = 1;
-    KbdPolicySnapshot dst;
-    u32 reason;
-    if (input_capture_key(&k) || input_context_snapshot(&dst) ||
-        (legacy_cooked_take() & 255) != 3 || !input_interrupt_take(&dst, &reason)) return 1;
-    k.down = 0;
+    for (unsigned chord = 0; chord < 2; ++chord) {
+        if (chord) {
+            k.keycode = control;
+            if (input_capture_key(&k)) return 1;
+            k.keycode = 0xe3; /* left Command */
+            k.down = 1;
+            if (input_capture_key(&k)) return 1;
+            k.keycode = 0x37; /* period */
+        }
+        k.down = 1;
+        legacy_cooked_push('e');
+        if (input_capture_key(&k) || api.kbd_policy_action_read(&event, 1) != 1 ||
+            event.action != KBD_POLICY_ACTION_INTERRUPT || !event.command_gen ||
+            legacy_cooked_take() != 'e' || legacy_cooked_take() != -1) return 1;
+        k.down = 0;
+        if (input_capture_key(&k)) return 1;
+    }
+    k.keycode = 0xe3;
     if (input_capture_key(&k) || api.kbd_policy_command_end()) return 1;
 #endif
     k.keycode = control;
     return input_capture_key(&k) || api.kbd_policy_context_set(INPUT_CONTEXT_RUNNING, INPUT_CONTEXT_ISIG);
 }
 
+static int terminal_head, bridge_gui;
 #ifndef __PPC__
 #include "sys/kern/ime/ime.h"
+static int interrupt_on_terminal;
+#endif
+int appslot_gfx_owner(void) { return bridge_gui ? 2 : 0; }
+int con_sink_reader_get(void) { return CON_SINK_NO_READER; }
+i32 launch_child(i32 owner) { (void)owner; return 0; }
+static int terminal_peek(void) { return terminal_head; }
+static int inject_peek(void) { u8 byte; return kbd_inject_peek(&byte) ? byte : -1; }
+static int terminal_take(void) { int b = terminal_head; terminal_head = -1; return b; }
+static int inject_take(void) { u8 byte; return kbd_inject_take(&byte) ? byte : -1; }
+static int terminal_on(void)
+{
+#ifndef __PPC__
+    /* Publish the same request as a physical Ctrl+C before the UART take. */
+    if (interrupt_on_terminal && !--interrupt_on_terminal) {
+        KbdPolicySnapshot dst;
+        if (input_test_irq || input_context_snapshot(&dst) ||
+            input_interrupt_capture(&dst, KBD_POLICY_ACTION_INTERRUPT)) __builtin_trap();
+    }
+#endif
+    return 1;
+}
+static int gui_on(void) { return bridge_gui; }
+static int pending(void) { return input_interrupt_pending_for(1, appslots[1].exec_gen, 1); }
+static void no_wait(void) { __builtin_trap(); }
+
+static int bridge_bytes(void)
+{
+    static const struct InputLegacyProvider provider = {
+        .terminal_enabled = terminal_on, .terminal_try = terminal_take, .terminal_peek = terminal_peek,
+        .gui_active = gui_on, .inject_try = inject_take, .inject_peek = inject_peek,
+        .wait_step = no_wait, .wait_pending = pending,
+#ifndef __PPC__
+        .read_cooked = input_read_cooked,
+#endif
+    };
+    KbdPolicySnapshot dst;
+    u32 reason;
+    input_legacy_register(&provider);
+    if (api.kbd_policy_command_begin() || input_context_snapshot(&dst)) return 1;
+    terminal_head = 3;
+    if (input_legacy_try(IL_LOCAL_CHAR) != -1 || input_legacy_peek(IL_KEY) != 3 ||
+        input_legacy_peek(IL_KEY) != 3 || pending()) return 1;
+    bridge_gui = 1;
+    const u8 injected[] = {3, 3};
+    appslots[2].parent = APP_ID_SHELL;
+    if (kbd_inject(injected, sizeof injected) != sizeof injected ||
+        input_legacy_peek(IL_KEY) != -1 || input_legacy_try(IL_KEY) != -1) return 1;
+    if (api.kbd_policy_reset()) return 1;
+    executing = 2;
+    if (input_legacy_peek(IL_KEY) != 3 ||
+        input_legacy_wait(IL_CHAR, 1) != 3 || pending()) return 1;
+    if (input_legacy_try(IL_CHAR) != 3 || input_legacy_try(IL_KEY) != -1 || pending()) return 1;
+    executing = 0;
+    appslots[2].parent = 0;
+    bridge_gui = 0;
+#ifndef __PPC__
+    if (input_legacy_wait(IL_CHAR, 1) != -1 || input_interrupt_take(&dst, &reason) ||
+        reason != KBD_POLICY_ACTION_INTERRUPT || pending() || terminal_head != -1) return 1;
+    int key;
+    kbd_policy_ime_state(1, dst.owner, dst.command_gen);
+    terminal_head = 3;
+    if (fep_read_try(&key) != IR_RECHECK || terminal_head != -1 || pending() ||
+        input_ime_cancel_take(&dst)) return 1;
+    ime_cancel_input(); /* The FEP clears its active snapshot after consuming the cancel. */
+    terminal_head = 3;
+    if (fep_read_try(&key) != IR_RECHECK || input_ime_cancel_pending() ||
+        input_interrupt_take(&dst, &reason) ||
+        reason != KBD_POLICY_ACTION_INTERRUPT || pending()) return 1;
+    terminal_head = 'x';
+    interrupt_on_terminal = 2; /* After the wait's empty cooked read. */
+    if (input_legacy_wait(IL_CHAR, 1) != -1 || terminal_head != 'x' ||
+        input_interrupt_take(&dst, &reason) || reason != KBD_POLICY_ACTION_INTERRUPT ||
+        input_legacy_wait(IL_CHAR, 1) != 'x') return 1;
+    terminal_head = 'y';
+    interrupt_on_terminal = 1; /* Try selects UART before cooked. */
+    if (input_legacy_try(IL_CHAR) != -1 || terminal_head != 'y' ||
+        input_interrupt_take(&dst, &reason) || reason != KBD_POLICY_ACTION_INTERRUPT ||
+        input_legacy_try(IL_CHAR) != 'y') return 1;
+    const u8 remap[] = {'I','K','M','1',2,0,16,0,1,0,0,0,0,0,0,0,
+        KBD_POLICY_ROW_TERM,KBD_POLICY_PROFILE_PC98_CUI,INPUT_CONTEXT_RUNNING,0,
+        KBD_POLICY_TERM_VINTR,0,0,0,'e',0,0,0,0,0,0,0};
+    terminal_head = 'e';
+    /* The table changes after peek. The queued byte acquires its meaning on take. */
+    if (input_legacy_peek(IL_KEY) != 'e' || api.kbd_policy_set(remap, sizeof remap) ||
+        input_legacy_peek(IL_KEY) != 'e' || pending() ||
+        input_legacy_try(IL_CHAR) != -1 || input_interrupt_take(&dst, &reason) ||
+        reason != KBD_POLICY_ACTION_INTERRUPT) return 1;
+    terminal_head = 'e';
+    if (api.kbd_policy_reset() || input_legacy_try(IL_KEY) != 'e') return 1;
+    terminal_head = 3;
+    if (api.kbd_policy_context_set(INPUT_CONTEXT_RUNNING, 0) ||
+        input_legacy_try(IL_KEY) != 3 || pending()) return 1;
+    terminal_head = 0xe3;
+    if (input_legacy_try(IL_KEY) != 0xe3) return 1;
+#endif
+    input_legacy_register(0);
+    ikm_policy_owner_exit(1, 1);
+    return api.kbd_policy_command_end();
+}
+
+#ifndef __PPC__
 int services_public = 1;
 const IME_Render g_ime_render_tvram;
 int ime_display_preedit_row(void) { return 24; }
@@ -632,10 +749,12 @@ static int test_provider(void)
         input_context_owner_register(2, 2, 1, 1) || input_context_snapshot(&snapshot))
         return 4;
     if (terminal_interrupt()) return 99;
-#ifndef __PPC__
 #ifdef CHECK_EXEC_CAPTURE
+    /* Probe physical capture before the bridge, which shares terminal policy. */
     if (running_capture()) return 114;
 #endif
+    if (bridge_bytes()) return 115;
+#ifndef __PPC__
     if (reset_pending_ime()) return 113;
     if (terminal_bsd_keys()) return 112;
     ikm_policy_owner_exit(1, 1);

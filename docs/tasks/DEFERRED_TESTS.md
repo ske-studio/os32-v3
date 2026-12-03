@@ -39,6 +39,7 @@
 | SYNTH-L7 | midi_fm の GM → OPN 変換と L6 経由の発音 | L7 が残る | [AV_HAL_DESIGN](../decisions/sound/AV_HAL_DESIGN.md) の L7・IL |
 | SYNTH-IL | V 段を通して DOS の FM ゲーム 1 本を NP21/W で鳴らす | 手元では通常アプリの SOFT OPNA の発音まで確認済み | TASK_SYNTH_OPNA の統合の枝で CI・NP21/W 受入 |
 | SND-SOFT-OPNA-PPC | ソフト OPNA の段 5: PowerMac の PCM の出口 | ユーザー決定 2026-12-02「段 4 を今やり段 5 は別票」 | 別票で PowerMac の PCM 出力を扱う |
+| SND-WSS-TICK-PROBE-SIZE | WSS 診断の TICK_PROBE 像がリンク後の容量検査で上限 520,192 B を超える (比較基点 edeee6077c で +3,128 B)。出所: `~/os32-tmp/run/snd-v1/review.md` | 別票。停止失敗後の IRQ・DMA 回収はホストで検査 | 診断像の容量を解消後、起動して WSS の成功・失敗の窓を確かめる |
 | SND-IRQ10-RA266 | Ra266 の PCM は INT5 配線と確定（11-27 診断 30 秒 IRQ12=5,138、IRQ10 経路=0）。記録: `~/os32-tmp/run/snd-irq10-cause2/ev/`、`~/os32-tmp/run/irq12-diag/REALHW_STEPS.md` | 初段 S2/S3 と受動判定の修正は main | 製品 S4 で IRQ12・IRQ 側 PI・wave・復元を確認して閉じる |
 | SND-IRQ0-RA266 | 実機 Ra266 で音を流している間の IRQ0 の最悪 211 µs が TICK 段 B のゲート (≤200 µs) を越えた (main 574a09a の診断像、~/os32-tmp/run/snd-accept3/RA266.md) | PI が来ないので 1 kHz の補充が全部 IRQ0 で走る疑い — SND-IRQ10-RA266 で下がるか | SND-IRQ10-RA266 の後に同じ測りで ≤200 µs |
 | SND-S9-SIDE | HAL の S9 で CS4231 の旧い副作用を移し忘れた残り: 旧い pcm_advance は OPEN・STOP_DONE・停止/再始動の間も PI を ack、旧い STOP の DRS の待ちと PI=0 の読み戻しが HAL の abort に無い、host の試験が RUNNING の条件・I24 の読み書きの回数と順序・R2 を書かないことを直に見ていない (sol のレビュー 2026-11-25) | POLICY_DEBUG §1 の決まり (移す段は旧い副作用の一覧) の後に見つかった | SND-IRQ10-RA266 の実機の結果の後に一覧を作って直す |
