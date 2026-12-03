@@ -3324,8 +3324,8 @@ environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
 needs = []
-expect = "PowerMac の HDD が 0 台・2 台なら選択口は NO_HDD・AMBIGUOUS、hdprep と hdprep 32 の表示および installer の拒否コードは -1・-17。明示 unit、hd1 root、IDENTIFY・各 read・begin の拒否理由を照合"
-limits = "模擬 IDE の書込み前の提供者境界。実媒体・ゲスト起動は対象外"
+expect = "PowerMac の HDD が 0 台・2 台なら選択口は NO_HDD・AMBIGUOUS、hdprep と hdprep 32 の表示および installer の拒否コードは -1・-17。明示 unit、hd1 root、IDENTIFY・各 read・begin の拒否理由、APM 書込先・非対象像、予約後の失敗段と復旧・再取得を照合"
+limits = "模擬 IDE と VFS。実媒体・ゲスト起動は対象外"
 gates = ["push", "main"]
 mutations = [
     { id = "hdprep_no_hdd_raw", config = "pc98", when = "after_build", replace = "sys/include/platform_install_boot.h", old = "if (rc == HDPREP_E_NO_HDD) return OS32_ERR_IO;", new = "if (rc == HDPREP_E_NO_HDD) return rc;", fail = "default refusal mismatch" },
@@ -3336,6 +3336,11 @@ mutations = [
     { id = "hdprep_pm_seclen", config = "pc98", when = "after_build", replace = "sys/platform/powermac/install_target.c", old = "if (info.phys_sector_size != 512) return HDPREP_E_SECLEN;", new = "if (info.phys_sector_size != 512) return HDPREP_E_IO;", fail = "default refusal mismatch" },
     { id = "hdprep_pm_begin_inval", config = "pc98", when = "after_build", replace = "sys/platform/powermac/install_target.c", old = "rc = HDPREP_E_INVAL; break;", new = "rc = HDPREP_E_IO; break;", fail = "default refusal mismatch" },
     { id = "hdprep_pm_installer_busy", config = "pc98", when = "after_build", replace = "sys/platform/powermac/install_target.c", old = "return inst_hdd_refused(api, \"the installation disk is busy\", OS32_ERR_BUSY);", new = "return inst_hdd_refused(api, \"the installation disk is busy\", OS32_ERR_IO);", fail = "default refusal mismatch" },
+    { id = "hdprep_pm_apm_unit", config = "pc98", when = "after_build", replace = "sys/platform/powermac/install_target.c", old = "ide_write_sector(p->drive, parts[i]->entry", new = "ide_write_sector(0, parts[i]->entry", fail = "default refusal mismatch" },
+    { id = "hdprep_pm_commit_abort", config = "pc98", when = "after_build", replace = "sys/platform/powermac/install_target.c", old = "if (rc && success) platform_hdprep_incomplete", new = "if (rc && success) handle = 0; if (rc && success) platform_hdprep_incomplete", fail = "default refusal mismatch" },
+    { id = "hdprep_pm_rescan_consumed", config = "pc98", when = "after_build", replace = "sys/platform/powermac/install_target.c", old = "if (rc) handle = 0;", new = "(void)rc;", fail = "default refusal mismatch" },
+    { id = "hdprep_pm_format_abort", config = "pc98", when = "after_build", replace = "userland/shell/cmd_hdprep.c", old = "platform_hdprep_incomplete(g_api, \"ext2_format_at failed (partition table not written)\", rc);", new = "platform_hdprep_refuse(g_api, rc);", fail = "default refusal mismatch" },
+    { id = "hdprep_pm_cleanup_stage", config = "pc98", when = "after_build", replace = "sys/platform/powermac/install_target.c", old = "        api->install_end(handle, OS32_INSTALL_END_ABORT);", new = "        rc = api->install_end(handle, OS32_INSTALL_END_ABORT);", fail = "default refusal mismatch" },
 ]
 
 [[check]]
@@ -4037,10 +4042,11 @@ environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 weekly_only = ["powermac"]
 needs = []
-expect = "PowerMac の root 長 min(256 MiB, 残容量)、両入口の置換確認と取消時の媒体全体、cdinst の予約失敗時のマウント有無別の全文・終了値、PC-98 の基点版の表示・終了値と非対応 wrapper、COMMIT 失敗時の即時復旧・再予約、両機種の CD 配置・旧盤拒否・分割・欠品の順と承認取消を照合"
+expect = "PowerMac の root 長 min(256 MiB, 残容量)、両入口の置換確認と取消時の媒体全体、cdinst の予約失敗時のマウント有無別の全文・終了値、PC-98 の基点版の表示・終了値と非対応 wrapper、両 installer の区画失敗、COMMIT 失敗時の即時復旧・再予約、両機種の CD 配置・旧盤拒否・分割・欠品の順と承認取消を照合"
 limits = "qemu-i386 で両入口、qemu-ppc で FD 収録の cdinst を実行。IDE と VFS は模擬。"
 gates = ["push", "main"]
 mutations = [
+    { id = "installer_ignore_partition", config = "pc98", when = "after_build", replace = "sys/platform/powermac/install_target.c", old = "return platform_hdprep_partition(api, &t->plan);", new = "platform_hdprep_partition(api, &t->plan); return 0;", fail = "install foreign partition" },
     { id = "view_offset_twice", config = "pc98", when = "after_build", replace = "sys/platform/powermac/partition_view.c", old = "v->first+lba : lba", new = "v->first+v->first+lba : lba", fail = "COMMIT recovery mismatch" },
     { id = "view_write_before_admission", config = "pc98", when = "after_build", replace = "sys/hal/block/dev.c", old = "if (mapped < 0) return mapped;", new = "if (mapped < 0) return mapped; if (mapped && ordinary_rc) return ordinary_rc;", fail = "COMMIT recovery mismatch" },
     { id = "restore_public_write", config = "pc98", when = "after_build", replace = "sys/platform/powermac/install_backend.c", old = "d->blk_write_u32(d, lba, count, src)", new = "dev_blk_write_lba(d, lba, count, src)", fail = "COMMIT recovery mismatch" },

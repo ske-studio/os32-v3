@@ -1,5 +1,6 @@
 /* HDD installation design §3, §6. Invoke install and cdinst with the same
- * writable raw disk. Final P1-2 requires COMMIT failure at both command entries. */
+ * HDPREP_DRIVE_DESIGN「PM の最終反映」 covers partition failure at both entries.
+ * Use a writable raw disk. Final P1-2 requires COMMIT failure at both command entries. */
 #include "ls.h"
 #include "host.h"
 #include "ide_contract.h"
@@ -11,6 +12,7 @@ static u32 reported_capacity = CAPACITY;
 static u8 disk[CAPACITY][512], original[sizeof(disk)];
 static int media_test, success;
 static int read_error, residue, ordinary, replace, writes;
+static int partition_failure, partition_writes;
 static int reserve_failure, hd0_mounted;
 static int commit_failure, commits, rescan_failure, aborts;
 static const char *keys, *medium = "";
@@ -75,10 +77,11 @@ static int format(int unit, u32 start, u32 n)
     if (unit != 1 || start != PM_ROOT_START || n != CAPACITY-start) abort();
     ++writes;
     disk[start][0] ^= 0xdb;
-    return success || commit_failure || rescan_failure ? 0 : OS32_ERR_IO;
+    return success || commit_failure || rescan_failure || partition_failure ? 0 : OS32_ERR_IO;
 }
 static int end(u32 h, u32 outcome)
 {
+    if (h != 1) abort();
     if (outcome == OS32_INSTALL_END_COMMIT) {
         ++commits;
         return success ? 0 : OS32_ERR_IO;
@@ -90,6 +93,8 @@ static int rescan(u32 h) { return rescan_failure ? OS32_ERR_IO : 0; }
 static int write_sector(int unit, u32 lba, const void *buf)
 {
     if (unit != 1 || lba >= CAPACITY) abort();
+    ++partition_writes;
+    if (partition_failure && lba == 1) return OS32_ERR_IO;
     memcpy(disk[lba], buf, 512);
     return 0;
 }
@@ -170,7 +175,8 @@ int main(int argc, char **argv)
     int approve = !strcmp(argv[3],"approve"), cancel = !strcmp(argv[3],"cancel");
     commit_failure = !strcmp(argv[3], "commit");
     rescan_failure = !strcmp(argv[3], "rescan");
-    approve |= commit_failure || rescan_failure;
+    partition_failure = !strcmp(argv[3], "partition");
+    approve |= commit_failure || rescan_failure || partition_failure;
     reserve_failure = !strcmp(argv[3], "reserve");
     if (reserve_failure) {
         hd0_mounted = !strcmp(medium, "mounted-apm");
@@ -212,6 +218,7 @@ int main(int argc, char **argv)
         if (memcmp(disk,original,sizeof(disk)) || ordinary || replace || writes) return 3;
         return rc != (read_error || !strcmp(argv[3], "error"));
     }
-    return rc != 1 || commits != commit_failure || aborts != !(rescan_failure || commit_failure) || writes != 1 || replace != (foreign || residue) ||
+    return rc != 1 || commits != commit_failure || aborts != !rescan_failure ||
+           (partition_failure && partition_writes != 2) || writes != 1 || replace != (foreign || residue) ||
            ordinary != !(foreign || residue);
 }

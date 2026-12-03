@@ -81,6 +81,147 @@ void shell_register_cmds(const ShellCmd *cmds)
 
 void shell_print_help(const char *name) {}
 
+/* HDPREP_DRIVE_DESIGN「機種が引き受ける判定」「実装段と受入」 */
+enum failure_point { FORMAT, RESCAN, COMMIT, RESTORED, RECOVERY_IO, COMPLETE };
+static enum failure_point failure;
+static u8 images[2][CAPACITY][512], untouched[CAPACITY][512], file_data[1024];
+static unsigned table_mask[2], serial, live;
+static int formats, rescans, commits, aborts, messages;
+static const char *answer, *stage;
+
+static int reserve_disk(const InstallPlanV1 *p, u32 *h)
+{
+    if (live || p->raw_unit != expected_unit) return OS32_ERR_BUSY;
+    *h = live = ++serial;
+    return 0;
+}
+
+static int format_disk(int unit, u32 start, u32 length)
+{
+    if (!live || unit != expected_unit || start != PM_ROOT_START ||
+        !length || length > CAPACITY - start) __builtin_trap();
+    ++formats;
+    images[unit][start][0] = 0xdb;
+    return failure == FORMAT ? OS32_ERR_IO : 0;
+}
+
+static int write_table(int unit, u32 lba, const void *buf)
+{
+    if (!live || (unsigned)unit >= 2 || lba >= 4) __builtin_trap();
+    table_mask[unit] |= 1u << lba;
+    __builtin_memcpy(images[unit][lba], buf, 512);
+    return 0;
+}
+
+static int rescan_disk(u32 h)
+{
+    if (!live || h != live) __builtin_trap();
+    ++rescans;
+    if (failure != RESCAN) return 0;
+    live = 0;
+    return OS32_ERR_IO;
+}
+
+static int end_disk(u32 h, u32 outcome)
+{
+    if (h != serial) __builtin_trap();
+    if (outcome == OS32_INSTALL_END_ABORT) {
+        ++aborts;
+        if (!live) return OS32_ERR_STALE;
+        if (failure == RECOVERY_IO) return OS32_ERR_IO;
+        live = 0;
+        return 0;
+    }
+    if (!live || outcome != OS32_INSTALL_END_COMMIT) __builtin_trap();
+    ++commits;
+    if (failure == RESTORED || failure == COMPLETE) live = 0;
+    return failure == COMPLETE ? 0 : OS32_ERR_INVAL;
+}
+
+static void capture_stage(u8 attr, const char *fmt, ...)
+{
+    if (strcmp(fmt, "hdprep: INCOMPLETE: %s (%d)\n")) return;
+    va_list args;
+    va_start(args, fmt);
+    stage = va_arg(args, const char *);
+    printed = va_arg(args, int);
+    va_end(args);
+    ++messages;
+}
+
+static int key(void) { return *answer ? *answer++ : '\n'; }
+static void put_char(char ch, u8 attr) {}
+static int mount_disk(const char *path, const char *dev, const char *fs)
+{
+    return strcmp(dev, "hd1");
+}
+static int open_file(const char *path, int mode) { return 1; }
+static void close_file(int fd) {}
+static int unlink_file(const char *path) { return 0; }
+static int write_file(int fd, const void *buf, u32 n)
+{
+    if (n > sizeof(file_data)) __builtin_trap();
+    __builtin_memcpy(file_data, buf, n);
+    return n;
+}
+static int read_file(int fd, void *buf, u32 n)
+{
+    if (n > sizeof(file_data)) __builtin_trap();
+    __builtin_memcpy(buf, file_data, n);
+    return n;
+}
+
+static int read_image(int unit, u32 lba, void *buf)
+{
+    if (unit != expected_unit || lba >= CAPACITY) __builtin_trap();
+    __builtin_memcpy(buf, images[unit][lba], 512);
+    return 0;
+}
+
+static int check_reserved_disk(void)
+{
+    char *args[] = {"hdprep", "8"};
+    api.ide_read_sector = read_image;
+    api.ide_write_sector = write_table;
+    api.install_begin = reserve_disk;
+    api.install_rescan = rescan_disk;
+    api.install_end = end_disk;
+    api.ext2_format_at = format_disk;
+    api.kprintf = capture_stage;
+    api.kbd_getchar = key;
+    api.shell_putchar = put_char;
+    api.sys_mount = mount_disk;
+    api.sys_open = open_file;
+    api.sys_close = close_file;
+    api.sys_write = write_file;
+    api.sys_read = read_file;
+    api.sys_unlink = unlink_file;
+    __builtin_memset(images[0], 0xa5, sizeof(untouched));
+    __builtin_memcpy(untouched, images[0], sizeof(untouched));
+    for (failure = FORMAT; failure <= COMPLETE; ++failure) {
+        __builtin_memset(images[1], 0, sizeof(images[1]));
+        table_mask[0] = table_mask[1] = 0;
+        formats = rescans = commits = aborts = messages = 0;
+        answer = "yes\n";
+        int rc = hdprep(2, args);
+        if (rc != (failure != COMPLETE) || formats != 1 ||
+            __builtin_memcmp(untouched, images[0], sizeof(untouched)) ||
+            table_mask[0] || table_mask[1] != (failure == FORMAT ? 0 : 15)) return 12;
+        if (rescans != (failure != FORMAT) || commits != (failure >= COMMIT) ||
+            aborts != (failure != RESCAN && failure != COMPLETE)) return 13;
+        const char *why = failure == FORMAT ? "ext2_format_at failed (partition table not written)" :
+                          failure == RESCAN ? "APM readback" : "end reservation";
+        if (messages != (failure != COMPLETE) ||
+            (messages && (strcmp(stage, why) ||
+             printed != (failure >= COMMIT ? OS32_ERR_INVAL : OS32_ERR_IO)))) return 14;
+        if (pm_hdprep_finish(&api, 0) || aborts != (failure != RESCAN && failure != COMPLETE))
+            return 15;
+        if (failure == RECOVERY_IO) live = 0; /* independent disk for the success case */
+        else if (live) return 16;
+    }
+    return 0;
+}
+
 int main(void)
 {
     char *args[] = {"hdprep", "32", 0};
@@ -163,5 +304,5 @@ int main(void)
         if (platform_hdprep_probe(&api, &plan) != errors[i][1] ||
             printed != errors[i][1] || begins != i+1) return 11;
     }
-    return 0;
+    return check_reserved_disk();
 }

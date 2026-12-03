@@ -240,8 +240,8 @@ int pm_hdprep_finish(KernelAPI *api, int success)
 {
     if (!handle) return 0;
     int rc = api->install_end(handle, success ? OS32_INSTALL_END_COMMIT : OS32_INSTALL_END_ABORT);
+    if (rc && success) platform_hdprep_incomplete(api, "end reservation", rc);
     handle = 0;
-    if (rc) platform_hdprep_incomplete(api, "end reservation", rc);
     return rc;
 }
 

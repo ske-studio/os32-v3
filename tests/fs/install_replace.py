@@ -200,7 +200,7 @@ def powermac(folder):
         raise Failure(f"cdinst corrupt boot package: {result.stdout}")
     boot.write_bytes(original)
     for command in ("install", "cdinst"):
-        for medium, replies in (("foreign", ("cancel", "refuse", "approve", "rescan", "commit")),
+        for medium, replies in (("foreign", ("cancel", "refuse", "approve", "partition", "rescan", "commit")),
                                 ("residue", ("refuse", "approve")), ("blank", ("approve",)),
                                 ("io", ("refuse",))):
             for reply in replies:
@@ -212,7 +212,9 @@ def powermac(folder):
                     raise Failure(f"{command} {medium} {reply}: {result.returncode} {result.stdout}")
                 if reply == "refuse" and medium != "io" and "Not erased. Nothing was written." not in result.stdout:
                     raise Failure(f"{command}: missing ERASE refusal")
-                if reply == "commit" and ("INCOMPLETE: end reservation" not in result.stdout or
+                if reply == "partition" and result.stdout.count("INCOMPLETE: APM readback") != 1:
+                    raise Failure(f"{command}: missing partition failure")
+                if reply == "commit" and (result.stdout.count("INCOMPLETE: end reservation") != 1 or
                                           "installation complete" in result.stdout.lower()):
                     raise Failure(f"{command}: incorrect output on COMMIT failure")
                 warning = ("WARNING: The OS32 area on hd1" if command == "install" else
