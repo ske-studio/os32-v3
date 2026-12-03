@@ -1,6 +1,6 @@
 # TASK_INPUT_HAL — 入力の HAL と USB HID の共通化
 
-> 状態: **実装中 (2026-12-02)** — W[1]〜W[4]・S3x、M5〜M7・S4・S4i、7b・A0y・7c・7d、A0z (KAPI v92)、G の初段、U2-x0/p0 と U2 第1/2段、6b、E-x1〜3 は main。PowerMac の USB は共通 in2 に接続済みで独占も公開済み。段 L と残る受入を追う。PC-98 の S4 取消と G4 実機の確認結果は受入記録に追記する。詳細は [INPUT_HAL_DESIGN](../../decisions/INPUT_HAL_DESIGN.md)。
+> 状態: **実装中 (2026-12-03)** — W[1]〜W[4]・S3x、M5〜M7・S4・S4i、7b・A0y・7c・7d、A0z (KAPI v92)、G の初段、U2-x0/p0 と U2 第1/2段、6b、E-x1〜3 は main。PowerMac の USB は共通 in2 に接続済みで独占も公開済み。A (IME・keymap 登録) は main。E-p/L の着地と G/R の受入を照合する。PC-98 の S4 取消と G4 実機の確認結果は受入記録に追記する。詳細は [INPUT_HAL_DESIGN](../../decisions/INPUT_HAL_DESIGN.md)。
 > 関係: 票 TASK_AV_HAL (入力の in2・XInput)、票 TASK_ARCH_CTX (実行文脈)、PowerPC の P3 (LAN の SH) はこの票の 1p・1a・1b・4c を前提にする。
 
 ## 0. ユーザー決定 (2026-11-14〜15)
@@ -35,4 +35,5 @@
 | 7a | 前景所有に相当する F1 は main `f0021ee31`。 |
 | A0z・G | A0z の KAPI v92 は main `749bd60c8`。G の初段で評価済みの Key を WM に配送 (`b4fb124d8`)。旧 U1〜U3g は INPUT_KEYMAP_DESIGN §7 で組み替えた G の受入条件で追う。G/R の最終受入は未確認。 |
 | PowerPC H-usbp〜S3b・5e 相当 | USB usage から共通の鍵盤入力・ポインタへの経路は main (`d84eb462a`・`d5d94a630`・`fa8808a9f`)。LAN 入力の優先を維持。旧段ごとの完了記録と G4 実機受入は未確認。 |
+| A | IME の取得と機種別 keymap 登録は main `3b09723ee`・`83f6e0d94`。 |
 | E・L | E-x1〜3 のコマンド中断は main `3c5e5b066`・`23902a16f`。E-p と L (serial・LAN・注入の意味配送) の着地は未確認。 |

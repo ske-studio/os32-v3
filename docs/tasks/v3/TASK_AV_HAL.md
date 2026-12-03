@@ -1,6 +1,6 @@
 # サウンド・入力の HAL (DirectSound・XInput 相当の土台)
 
-> 状態: **実装中 (2026-12-02)** — A0・AV0・R0a/b/c・F1 と IS は main。合成時計は KAPI v95、ソフト OPNA の装置化の段1〜3と snd2_chip_run は KAPI v97 として main。ソフト OPNA は lead 7、合成・出力は 22.05 kHz (U53)。残りは段4のユーザーランド合成の整理、段5の PowerMac 対応、IS/IRQ12 の実機受入記録の照合。IS の NP21/W 測定条件は §0 の決定を参照。
+> 状態: **実装中 (2026-12-03)** — A0・AV0・R0a/b/c・F1 と IS は main。合成時計は KAPI v95、ソフト OPNA の装置化の段1〜3と snd2_chip_run は KAPI v97 として main。ソフト OPNA は lead 7、合成・出力は 22.05 kHz (U53)。PC-98 段4は main。段5の PowerMac PCM は別票。欠音と IRQ の受入が残る。IS の NP21/W 測定条件は §0 の決定を参照。
 
 ## 0. ユーザー決定 (原文)
 - IS 受入 (2026-11-25):「実機で測ってから決める (推奨)」。選択肢の説明「実機で 0 なら NP21/W の DMA の粗さによるものとして、NP21/W の受入は lead を 1 増やす等で扱う」。
@@ -27,6 +27,7 @@
 | IS・K1・E1・C2/C3 | PCM 補充、v1 shim、音源の列挙・回収は main (`248ba9a42`・`e821bda12`)。IRQ12 の S2/S3 は `be91d5ed0`・`c6a9d17ec`。IS の実機通常再生は合格。初段 S4 の NP21/W は req84 で合格。Ra266 の製品 IRQ12 S4／IF=0 は未測定。実 86+WSS／実 118 の物理ボードは無いので、NP21/W で 86 と 118 を両方オンにして動いた物を正とする (ユーザー 2026-12-02「物理デバイスがないのでNP21Wで86と118をオンにして動作したものを正とする」)。受入は pc98emu で両方オンの構成の PCM・FM・V86 の FM を確かめて閉じる。記録: `~/os32-tmp/run/int1127v-boot-pc98/req84-report.txt`。 |
 | 合成時計 | MUCOM・V86 の SOFT 経路は main (`c36d99df7`・`fdf30fc5d`・`b1fd2381f`、KAPI v95)。旧 V/L/Q の各段との対応は未確認。 |
 | U53 段 1〜3 | ソフト OPNA の装置化、リズム、HAL の chip 登録と MUCOM の接続は main (`9664bb464`・`ea283704e`・`7596cf4ba`、KAPI v97)。合成・出力 22.05 kHz と lead 7 の試聴記録は [決定一覧](../restructure/DECISIONS.md) U53。転送一括化 `92aa68a98` の受入は未確認。 |
-| U53 段 4・5 | 段 4 (PC-98 の MUCOM は chip HAL の仮想装置だけ、ユーザーランドの合成を撤去、曲の終わりは装置の DRAIN) は wt/soft-opna-4 で実装・レビュー済み。段 5 (PowerMac の PCM の出口) は別票 (DEFERRED)。 |
+| U55 受入 | 86+118 は NP21/W で同時オンにして PCM・FM・V86 FM を確認。Ra266 内蔵 PCM の製品 S4 と IF=0 は実機で確認する。 |
+| U53 段 4・5 | 段 4 (PC-98 の MUCOM は chip HAL の仮想装置だけ、ユーザーランドの合成を撤去、曲の終わりは装置の DRAIN) は main `b94645d20`・`adda25314`。段 5 (PowerMac の PCM の出口) は別票 (DEFERRED)。 |
 
 ソフト OPNA の段 4 で PC-98 の MUCOM は chip HAL の仮想装置を使う。合成と PCM 提出は装置が担う。段 5 は PowerMac の PCM 出力の別票とし、現段階ではコンパイラを提供する。

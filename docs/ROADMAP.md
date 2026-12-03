@@ -254,10 +254,9 @@ v3 の新しい設計へ進む前に、現行系で判明した実機依存の�
 
 アーキテクチャの拡張と HAL と関係の薄い新しい装置の対応はいったん収め、ドライバ → シェル・GUI の直結を HAL へ向ける。HAL に乗せるべき装置 (GeForce の 3D・動画の支援、USB 入力の arch 依存の解消) は HAL の口の実装として続ける。方針の正典は [POLICY_DEV](POLICY_DEV.md) §1「HAL 中心期」。
 
-2026-12-02 の棚卸し (`~/os32-tmp/run/hal-inventory/REPORT.md` §4) では残り **9〜12 段**。G4・Ra266 の実機受入は別枠。3D・動画、P8、パッドは計数外。
-1. 入力 (2〜4 段)。E-p の着地、G/R と S4 取消の受入記録を照合し、L の serial・LAN・注入を結線する。
-2. 音 (2 段)。U53 段 4 で PowerMac が使う合成を確認して整理し、段 5 の移行条件を決める。IS の欠音と IRQ12 の IF=0・共用は Ra266 の記録を照合する。
-3. 表示 (4〜5 段) は S1 の送信修正を照合して B1/B1b/B2/C を進め、G5m は PUT/GET 別の実測で採否を決める。同じ優先度でストレージ (1 段) の ATA 直呼出と ATAPI 固有分岐を点検する。
+12-03 の main には入力 A、網・シリアル C、音の PC-98 段 4、[表示分離](decisions/gui/GFX_HAL_SEPARATION_DESIGN.md) D/E1〜E3、[記憶装置分離](decisions/fs/BLOCK_HAL_SEPARATION_DESIGN.md) 1〜3 が入った。残る直結は [HAL 作業プラン](tasks/v3/HAL_PLAN.md) §1。
+
+受入・実装の順は CD 交換直後の初回 mount、音の欠音・実機 IRQ、入力 E-p/L、Cirrus の往復と S1、HDPREP の両機種結線。機種別の条件は [引き継ぎ](tasks/agents/HANDOVER_2026-10-25.md) §2。
 
 ### 協調型マルチタスク
 
