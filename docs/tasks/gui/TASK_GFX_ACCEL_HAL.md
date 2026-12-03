@@ -1,6 +1,6 @@
 # HAL に織り込む描画の高速化 (DIRECT/SHADOW)
 
-> 状態: **実装中 (2026-11-09)** — 設計は確定 ([GFX_ACCEL_HAL_DESIGN](../../decisions/gui/GFX_ACCEL_HAL_DESIGN.md))。段 31 本、第 1 波 (P0a・P0b・H1・H2a) から。
+> 状態: **実装中 (2026-12-03)** — [高速化設計](../../decisions/gui/GFX_ACCEL_HAL_DESIGN.md)。[表示分離](../../decisions/gui/GFX_HAL_SEPARATION_DESIGN.md) D/E1〜E3 は main。Cirrus の往復と S1 の送信修正が残る。
 
 ## 0. ユーザー決定 (2026-11-08、原文)
 - 「すべて要ります。重要度別に分けて機能実装。あ、でもHALに織り込んだほうが良いのかも？」
@@ -35,6 +35,7 @@ PEGC は資料どおり 16 ビットのバスで、dword と rep movsd が同じ
 | U2・U3+U4 | 実装済み (Opus レビュー・直し済み)。共有ライブラリの番号表に 122・123 |
 | G3・G3b | **実機受入完了 (2026-11-09、main 13a4ffd、Ra266 の GeForce)** — GeForce の既定は DIRECT。初回 (6b7e301) は gfx_draw_font に DIRECT の振り分けが無く文字が出ず低いメモリを壊した → 直し (振り分けと直書きの守り) の後、文字・窓の移動・スクロール・CUI と GUI の行き来・全画面・leftover 0 を確認。証拠はノートの `~/os32-tmp/evidence/2026-11-09/gfdirect2/` |
 | H2a | 不要で閉じた (2026-11-10、H2 が読みに既存の `ring3_user_range_ok` を使って着地、`sys/hal/gfx/gfx_hw_submit.c`) |
+| 表示分離 | D/E1〜E3 は main。Cirrus の CUI↔GUI を受入後、S1 を E3 後に合わせる。 |
 | S1 | planar 転送の診断 A1/A2 は main `7aef96e69`・`9678b9a95`。送信の修正 `ff3e05d91` は main 外。B1/B1b/B2/C の完了は未確認。変更時は gfx_vram.c の PPC ビルドを維持する。damage.rs は `userland/gshell/src/damage.rs`。 |
 | G4m | 不透明 MONO の製品経路は main `4a4a1fde3`。実機受入は未確認。 |
 | G5m | CPU と M2MF の計測基盤は main `b7329984b`・`95e899454`。Ra266 の PUT/GET 別の測定と製品経路の切替は未確認。 |
