@@ -4726,3 +4726,61 @@ mutations = [
  { id = "final_fail", config = "pc98", when = "after_build", replace = "tests/support/fixtures/kselftest_slack/counters.json", old = "\"kselftest_fail\": 0", new = "\"kselftest_fail\": 1", fail = "failed final counters" },
  { id = "skipped_audit", config = "pc98", when = "after_build", replace = "tests/support/fixtures/kselftest_slack/counters.json", old = "\"memmap_audit_skip\": 0", new = "\"memmap_audit_skip\": 1", fail = "skipped audit" },
  { id = "lose_failed_boot_log", config = "pc98", when = "after_build", replace = "tools/ops/kselftest_hdd.py", old = "            extract_partition(medium, partition)", new = "            if observation_error is not None:\n                raise observation_error\n            extract_partition(medium, partition)", fail = "boot.log not recovered after observation failure" }]
+
+[[check]]
+id = "kernel_primitives"
+x86_seconds = { pc98 = 1 }
+spec = { path = "docs/design/kdebug/kdebug_module.md", section = "PC-98 週次ホストの自己試験" }
+subsystem = "system"
+level = "L2"
+sources = ["sys/kern/kstring_asm.asm", "sys/kern/kstring.c", "sys/kern/kstring.h", "sys/kern/mm/kmalloc.c", "sys/kern/mm/kmalloc.h", "sys/kern/kprintf.c", "sys/kern/kprintf_format.inc", "sys/kern/kprintf_attr.c", "sys/platform/pc98/console_attr.c", "sys/platform/pc98/platform_kprintf.h", "sys/include/kprintf.h", "sys/include/console.h", "sys/include/console_attr.h", "sys/include/types.h", "tools/ops/kernel_includes.py", "tests/support/kselftest_host.py", "tests/support/fixtures/install_replace/start.S", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/kselftest/kernel_primitives.c", "sys/platform/pc98/pc98.h", "sdk/include/os32", "sys/include/callconv.h"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
+needs = []
+expect = "番兵・0 長・重なり・比較の符号・切詰め・数値変換と専用 heap の整列・再利用・再結合"
+limits = "専用バッファ。実起動のヒープ配置と割込みは対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "copy_tail", config = "pc98", when = "after_build", replace = "sys/kern/kstring_asm.asm", old = ".do_bytes:\n    rep movsb", new = ".do_bytes:\n    nop", fail = "kmemcpy n=7 no overrun" },
+    { id = "signed_compare", config = "pc98", when = "after_build", replace = "sys/kern/kstring_asm.asm", old = ".sc_diff:\n    movzx eax, al\n    movzx ecx, cl", new = ".sc_diff:\n    movsx eax, al\n    movsx ecx, cl", fail = "kstrcmp high byte unsigned" },
+    { id = "skip_merge", config = "pc98", when = "after_build", replace = "sys/kern/mm/kmalloc.c", old = "blk->size += BLK_HDR_SIZE + next->size;", new = "/* omit forward merge */", fail = "kheap coalesce after fragmentation" },
+]
+
+[[check]]
+id = "kernel_print"
+x86_seconds = { pc98 = 1 }
+spec = { path = "docs/design/kdebug/kdebug_module.md", section = "PC-98 週次ホストの自己試験" }
+subsystem = "system"
+level = "L2"
+sources = ["sys/kern/kprintf.c", "sys/kern/kprintf_format.inc", "sys/kern/kprintf_attr.c", "sys/platform/pc98/console_attr.c", "sys/platform/pc98/platform_kprintf.h", "sys/include/kprintf.h", "sys/include/console.h", "sys/include/console_attr.h", "sys/include/types.h", "tools/ops/kernel_includes.py", "tests/support/kselftest_host.py", "tests/support/fixtures/install_replace/start.S", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/kselftest/kernel_print.c", "sys/platform/pc98/pc98.h", "sdk/include/os32", "sys/include/callconv.h"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
+needs = []
+expect = "不完全指定から戻り、末尾 %・%%・未知指定子の出力および PC-98 属性 10 件が一致"
+limits = "記録 sink。実 TVRAM と表示は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "incomplete_suffix", config = "pc98", when = "after_build", replace = "sys/kern/kprintf_format.inc", old = "if (!*p) break;", new = 'if (!*p) { KPRINTF_PRINT("%", attr); break; }', fail = "kprintf incomplete modifiers return at NUL" },
+    { id = "invisible_black", config = "pc98", when = "after_build", replace = "sys/platform/pc98/console_attr.c", old = "color = (u8)(TATTR_WHITE & KPRINTF_PC98_COLOR_MASK);", new = "color = 0;", fail = "kprintf attr 00 -> E1" },
+]
+
+[[check]]
+id = "boot_records"
+x86_seconds = { pc98 = 1 }
+spec = { path = "docs/design/kdebug/kdebug_module.md", section = "PC-98 週次ホストの自己試験" }
+subsystem = "system"
+level = "L2"
+sources = ["sys/platform/pc98/bootinfo_check.c", "sys/kern/init/bootlog.c", "sys/platform/pc98/bootinfo_native.h", "sys/platform/pc98/bootinfo_wire.h", "sys/include/bootlog.h", "lib/le_internal.h", "lib/utf8.h", "sys/kern/kstring.h", "sys/kern/kstring_asm.asm", "sys/include/types.h", "tools/ops/kernel_includes.py", "tests/support/kselftest_host.py", "tests/support/fixtures/install_replace/start.S", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/kselftest/boot_records.c", "sys/include/config.h", "sdk/include/os32", "sys/include/callconv.h"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
+needs = []
+expect = "人工 wire の幾何・CRC・チェック語、固定の起動文とヘッダ・末尾行のバイト列"
+limits = "人工入力と割込み境界の代役。loader、実割込み、VFS 保存は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "accept_bad_sum", config = "pc98", when = "after_build", replace = "sys/platform/pc98/bootinfo_check.c", old = "if (rd16(raw + BI_OFF_SUM) != bootinfo_sum(raw))", new = "if (0)", fail = "bootinfo:drive checksum" },
+    { id = "skip_header_newline", config = "pc98", when = "after_build", replace = "sys/kern/init/bootlog.c", old = "buf[pos++] = '\\n';", new = "buf[pos++] = ' ';", fail = "bootlog header line" },
+]

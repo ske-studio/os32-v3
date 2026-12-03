@@ -4,22 +4,7 @@
 #include "kcg.h"
 #include "v86_io.h"
 #include "v86_mem.h"
-/* ======================================================================== */
-/*  KSELFTEST.C — カーネル内プリミティブの自己診断                          */
-/*                                                                          */
-/*  なぜカーネル内でやるのか:                                                */
-/*    programs/tests/klibc_test.c は **newlib とリンクされる外部プログラム** */
-/*    なので、そこで通る strlen/memcpy/malloc は newlib の実装であって       */
-/*    カーネルの kstring_asm.asm / kmalloc.c ではない。つまりカーネルが      */
-/*    実際に使うプリミティブはこれまで一度もテストされていなかった。         */
-/*                                                                          */
-/*  ここでは「境界ケースだけ」を見る。通常ケースはシェルが動いている時点で   */
-/*  通っているので、n=0 / バッファぴったり / 重なりコピー / 二重解放 など、   */
-/*  実際にバグが潜んでいた形だけを実機で毎回踏んで確認する。                 */
-/*                                                                          */
-/*  ブート時に 1 回走り、全部通れば 1 行だけ出す。落ちた項目は赤で名前を     */
-/*  出す (実機で回帰した瞬間に画面で分かる)。                               */
-/* ======================================================================== */
+/* PC-98 boot diagnostics for the live kernel and devices. */
 
 #include "kselftest.h"
 #include "../../../kern/kdebug/selftest_internal.h"
@@ -86,18 +71,6 @@ static void __attribute__((noinline)) check(int cond, const char *name)
         kprintf(0xC1, "[selftest] FAIL: %s\n", name);
     }
 }
-
-#include "../../../kern/kdebug/kselftest/mem.inc"
-
-#include "../../../kern/kdebug/kselftest/str.inc"
-
-#include "../../../kern/kdebug/kselftest/utoa.inc"
-
-#include "../../../kern/kdebug/kselftest/heap.inc"
-
-#include "../../../kern/kdebug/kselftest/kprintf.inc"
-
-#include "kselftest/kprintf_attr.inc"
 
 #include "../../../arch/x86/kdebug/kselftest/ring3_pd.inc"
 
@@ -265,12 +238,6 @@ int kselftest_run(void)
 {
     kdi_kselftest_reset();
 
-    test_mem();
-    test_str();
-    test_utoa();
-    test_heap();
-    test_kprintf();
-    test_kprintf_attr();
     test_ring3_pd();
     test_map_user_keep();
     test_app_band_pde();
