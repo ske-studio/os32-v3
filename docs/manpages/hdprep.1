@@ -4,7 +4,7 @@ HDD に OS32 の一時置き場を作る
 
 ## SYNOPSIS
 
-`hdprep [MB]`
+`hdprep [DRIVE] [MB]`
 
 ## DESCRIPTION
 
@@ -14,16 +14,18 @@ HDD に OS32 の一時置き場を作る
 
 ## 機種による違い
 
-PC-98 の対象は hd0 (BIOS DA 80h) 固定で、空の HDD を使う。
+PC-98 は省略時に hd0 を選び、空の HDD を使う。
 
-PowerMac は ATA unit 0〜3 を調べ、応答する HDD がちょうど 1 台のときにその HDD を選ぶ。空のディスクには Apple Partition Map (APM) を作る。既存の APM が検査を通った場合も処理できる。表示された root 区画の既存データは失われる。
+PowerMac は省略時に ATA unit 0〜3 を調べ、応答する HDD がちょうど 1 台のときにその HDD を選ぶ。空のディスクには Apple Partition Map (APM) を作る。既存の APM が検査を通った場合も処理できる。表示された root 区画の既存データは失われる。
 
 ## OPTIONS
 
+- `DRIVE` — 内蔵 HDD は `0`〜`3`。拡張番号 `hdN` (4〜2147483647、先頭ゼロ不可) は現在未対応。
 - `MB` — ext2 に要求する容量を MiB 単位で指定する。範囲は 8〜256、省略時は 256。
 
 ## EXAMPLES
 
+- `hdprep 1 32` — hd1 に 32 MiB を要求する。
 - `hdprep 32` — 空の HDD に 32 MiB の一時置き場を要求する。
 
 ## SEE ALSO

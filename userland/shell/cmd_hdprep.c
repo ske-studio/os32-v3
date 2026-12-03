@@ -1,28 +1,11 @@
 /* ======================================================================== */
-/*  CMD_HDPREP.C — `hdprep [MB]`: 空の hd0 に OS32 の一時置き場を作る         */
-/*                                                                          */
+/*  CMD_HDPREP.C — hdprep [DRIVE] [MB]                                    */
 /*  票 docs/archive/realhw_v21/TASK_HDD_INSTALL.md 段 1-7 / §1-v3 N4・N6・R3-1。   */
-/*  hd0 (= DA 80h) 専用・空のディスク専用。手順 (R3-1 ユーザー決裁 B):       */
-/*                                                                          */
-/*   1. 検査 (1 つでも欠けたら 1 バイトも書かない)                           */
-/*      BIOS 幾何 (INT 1Bh AH=84h) がある・BX = 512・I/O が LBA28 か現在の   */
-/*      CHS・LBA 1 に区画項目が無い・LBA 0 に 55AA が無い・hd0 がルートでない */
-/*   2. 表示: ドライブ・BIOS / ATA 幾何・書く LBA 範囲・LBA 0 / 1 の生の中身  */
-/*   3. `yes` の入力                                                         */
-/*   4. hd0 がマウント中なら sys_umount_checked (sync の失敗も拾う)、        */
-/*      それでも残っていれば断る                                              */
-/*   5. 予定域の最終セクタへ 1 セクタの write → readback (探り)             */
-/*   6. ext2_format_at (区画表を読まずに範囲だけに作る)                      */
-/*   7. 区画表 (LBA 1) を書いて読み戻し比較                                  */
-/*   8. 通常のマウント (/hd0) → 書き → 読み戻し → 消す                       */
-/*   6〜8 の失敗は「INCOMPLETE」と出して止める (空のディスクなので失う        */
-/*   データは無い。区画表を書く前の失敗ならディスクは空のまま扱える)。       */
-/*                                                                          */
-/*  判定と計画は hdprep_plan.c (純粋関数、ホスト試験の対象)。区画表の中身は */
-/*  sys/fs/pc98pt.c (カーネル・ローダ・nhd_deploy.py と共有) で作る。      */
+/*  選択した HDD に ext2 領域を作り、/hd0 で書込みと読戻しを検証する。      */
 /* ======================================================================== */
 
 #include "shell.h"
+#include "sys/include/platform_hd_drive.h"
 #include "cmd_output.h"
 #include "sys/include/platform_install_boot.h"
 
@@ -48,12 +31,12 @@ static int hp_streq(const char *a, const char *b)
 }
 
 /* `yes` の入力。Enter までの 1 行を読み、"yes" ちょうどなら 1。 */
-static int hp_ask_yes(void)
+static int hp_ask_yes(int drive)
 {
     char ans[HDPREP_ANSWER_MAX];
     int len = 0, key, over = 0;
 
-    g_api->kprintf(ATTR_YELLOW, "%s", "Type 'yes' to write hd0 (anything else cancels): ");
+    g_api->kprintf(ATTR_YELLOW, "Type 'yes' to write hd%d (anything else cancels): ", drive);
     for (;;) {
         if (exec_cmd_interrupted()) return 0;
         key = g_api->kbd_getchar() & 0xFF;
@@ -127,17 +110,19 @@ static int cmd_hdprep(int argc, char **argv)
     HdprepGeom g;
     HdprepPlan p;
     unsigned long mb;
-    int rc, mounts;
+    int rc, mounts, requested, drive;
 
-    if (argc > 2) {
-        shell_print_help(argv[0]);
+    rc = hdprep_parse_args(argc - 1, (const char *const *)(argv + 1), &requested, &mb);
+    if (rc) {
+        g_api->kprintf(ATTR_RED, "%s", "usage: hdprep [DRIVE] [MB]\n");
         return SH_STATUS_USAGE;
     }
-    rc = hdprep_parse_mb(argc > 1 ? argv[1] : (const char *)0, &mb);
-    if (rc != HDPREP_OK) { shell_print_help(argv[0]); return SH_STATUS_USAGE; }
-
-    int drive;
-    rc = platform_hdprep_select(g_api, HDPREP_DRIVE_DEFAULT, &drive);
+    if (requested >= 4) {
+        HdDriveTarget target;
+        platform_hd_drive_lookup(requested, &target);
+        return hp_refuse(HDPREP_E_UNSUPPORTED);
+    }
+    rc = platform_hdprep_select(g_api, requested, &drive);
     if (rc) return hp_refuse(rc);
     if (g_api->ide_write_sectors(drive, 0, 0, NULL))
         return hp_refuse(HDPREP_E_DENIED);
@@ -160,10 +145,9 @@ static int cmd_hdprep(int argc, char **argv)
     if (rc != HDPREP_OK) return hp_refuse(rc);
     platform_hdprep_describe(g_api, &p);
     if (mounts == 1)
-        g_api->kprintf(ATTR_YELLOW, "  hd0 is mounted (%d) and will be unmounted first\n",
-                       mounts);
+        g_api->kprintf(ATTR_YELLOW, "  %s is mounted at /hd0 and will be unmounted first\n", device);
 
-    if (!hp_ask_yes()) {
+    if (!hp_ask_yes(drive)) {
         g_api->kprintf(ATTR_YELLOW, "%s", "hdprep: cancelled. Nothing was written.\n");
         return SH_STATUS_USAGE;
     }
@@ -193,19 +177,15 @@ static int cmd_hdprep(int argc, char **argv)
 
 #ifdef PLATFORM_HDPREP_FINISH
     if (PLATFORM_HDPREP_FINISH(g_api, 1)) return hp_incomplete(drive, "finish");
-    g_api->kprintf(ATTR_GREEN, "hdprep: verified ext2 at LBA %u (%u sectors)\n",
-                   p.start, p.len);
-#else
-    g_api->kprintf(ATTR_GREEN,
-                   "hdprep: done. /hd0 = ext2 at LBA %u (%u sectors). "
-                   "It is mounted at boot from now on.\n", p.start, p.len);
 #endif
+    g_api->kprintf(ATTR_GREEN, "hdprep: verified ext2 on hd%d at LBA %u (%u sectors)\n",
+                   drive, p.start, p.len);
     return SH_STATUS_OK;
 }
 
 static const ShellCmd hdprep_cmds[] = {
-    { "hdprep", cmd_hdprep, "[MB]",
-      "Create a temporary OS32 ext2 area on an EMPTY hd0 (8..256 MiB, default 256)" },
+    { "hdprep", cmd_hdprep, "[DRIVE] [MB]",
+      "Create a temporary OS32 ext2 area on the selected HDD (8..256 MiB, default 256)" },
     { (const char *)0, 0, 0, 0 }
 };
 

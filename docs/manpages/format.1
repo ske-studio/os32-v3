@@ -4,7 +4,7 @@
 
 ## SYNOPSIS
 
-`format <0-3|lo0-lo3> [SECTORS]`
+`format <0-3|hdN|lo0-lo3> [SECTORS]`
 
 ## DESCRIPTION
 
@@ -17,7 +17,7 @@ HD の書込み許可がある端末で実行する。対象 HD の全マウン�
 
 ## OPTIONS
 
-- `DRIVE` — HD は `0`〜`3`、loop は `lo0`〜`lo3`。loop は先に losetup で像を装着する
+- `DRIVE` — HD は `0`〜`3`、loop は `lo0`〜`lo3`。拡張番号 `hdN` (4〜2147483647、先頭ゼロ不可) は現在未対応。loop は先に losetup で像を装着する
 - `SECTORS` — 要求するセクタ数 (省略時: 2880)。実際に作る長さは要求・区画の長さ・32 グループの上限のうち一番小さい物
 
 ## EXAMPLES

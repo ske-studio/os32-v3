@@ -1,6 +1,7 @@
 /* HDPREP_DRIVE_DESIGN「機種が引き受ける判定」「共通表示と終了値」「PM の最終反映」「段 3 の取り込みで PM が決めたこと」。
  * 起動時に登録されない非 512 B HDD は選択で NO_HDD。4096 を返す模擬 IDENTIFY は提供者の値検査用。 */
 #include <stdarg.h>
+#include "sys/include/platform_hd_drive.h"
 #include "userland/shell/shell.h"
 #include "sys/include/platform_install_boot.h"
 
@@ -19,6 +20,14 @@ enum { CAPACITY = PM_ROOT_START + 32768 };
 /* 入力 E (E-x) の中断の問い合わせ — ホストの試験では中断しない (他の shell の fixture と同じ stub) */
 int exec_cmd_interrupted(void) { return 0; }
 static CmdHandler hdprep;
+static int lookups, lookup_unit, mounted_notice, usage, cancellations;
+
+int platform_hd_drive_lookup(int number, HdDriveTarget *out)
+{
+    ++lookups;
+    lookup_unit = number;
+    return HD_DRIVE_UNSUPPORTED;
+}
 
 static int present(int drive)
 {
@@ -63,7 +72,16 @@ static const char *devname(const char *path)
     return "";
 }
 
-static int umount(const char *path) { ++umounts; return OS32_ERR_BUSY; }
+static int umount_busy = 1;
+static int umount(const char *path)
+{
+    if (strcmp(path, "/hd0") || mounts != 1) __builtin_trap();
+    ++umounts;
+    if (umount_busy) return OS32_ERR_BUSY;
+    mounts = 0;
+    mount_device = "";
+    return 0;
+}
 
 static int write_permission(int unit, u32 lba, u32 count, const void *buf)
 {
@@ -76,6 +94,13 @@ static void capture(u8 attr, const char *fmt, ...)
 {
     va_list args;
     va_start(args, fmt);
+    if (!strcmp(fmt, "  %s is mounted at /hd0 and will be unmounted first\n"))
+        mounted_notice += !strcmp(va_arg(args, const char *), "hd1");
+    if (!strcmp(fmt, "%s")) {
+        const char *message = va_arg(args, const char *);
+        usage += !strcmp(message, "usage: hdprep [DRIVE] [MB]\n");
+        cancellations += !strcmp(message, "hdprep: cancelled. Nothing was written.\n");
+    }
     if (!strcmp(fmt, "hdprep: refused: %s\n")) {
         printed_reason = va_arg(args, const char *);
         ++printed;
@@ -102,14 +127,15 @@ void shell_print_help(const char *name) {}
 /* HDPREP_DRIVE_DESIGN「機種が引き受ける判定」「実装段と受入」 */
 enum failure_point { FORMAT, RESCAN, COMMIT, RESTORED, RECOVERY_IO, COMPLETE };
 static enum failure_point failure;
-static u8 images[2][CAPACITY][512], untouched[CAPACITY][512], file_data[1024];
-static unsigned table_mask[2], serial, live;
-static int formats, rescans, commits, aborts, messages;
+static u8 images[4][CAPACITY][512], untouched[CAPACITY][512], file_data[1024];
+static unsigned table_mask[4], serial, live;
+static int formats, rescans, commits, aborts, messages, prompts, successes;
 static const char *answer, *stage;
 
 static int reserve_disk(const InstallPlanV1 *p, u32 *h)
 {
-    if (live || p->raw_unit != expected_unit) return OS32_ERR_BUSY;
+    if (mounts || live || p->raw_unit != expected_unit ||
+        p->root_ext2.sectors != 8 * HDPREP_SECTORS_PER_MB) return OS32_ERR_BUSY;
     *h = live = ++serial;
     return 0;
 }
@@ -117,7 +143,7 @@ static int reserve_disk(const InstallPlanV1 *p, u32 *h)
 static int format_disk(int unit, u32 start, u32 length)
 {
     if (!live || unit != expected_unit || start != PM_ROOT_START ||
-        !length || length > CAPACITY - start) __builtin_trap();
+        length != 8 * HDPREP_SECTORS_PER_MB) __builtin_trap();
     ++formats;
     images[unit][start][0] = 0xdb;
     return failure == FORMAT ? OS32_ERR_IO : 0;
@@ -125,7 +151,7 @@ static int format_disk(int unit, u32 start, u32 length)
 
 static int write_table(int unit, u32 lba, const void *buf)
 {
-    if (!live || (unsigned)unit >= 2 || lba >= 4) __builtin_trap();
+    if (!live || (unsigned)unit >= 4 || lba >= 4) __builtin_trap();
     table_mask[unit] |= 1u << lba;
     __builtin_memcpy(images[unit][lba], buf, 512);
     return 0;
@@ -158,24 +184,30 @@ static int end_disk(u32 h, u32 outcome)
 
 static void capture_stage(u8 attr, const char *fmt, ...)
 {
-    if (strcmp(fmt, "hdprep: INCOMPLETE: hd%d: %s failed\n")) return;
     va_list args;
     va_start(args, fmt);
-    printed = va_arg(args, int);
-    stage = va_arg(args, const char *);
+    if (!strcmp(fmt, "hdprep: INCOMPLETE: hd%d: %s failed\n")) {
+        printed = va_arg(args, int);
+        stage = va_arg(args, const char *);
+        ++messages;
+    } else if (!strcmp(fmt, "Type 'yes' to write hd%d (anything else cancels): ")) {
+        prompts += va_arg(args, int) == expected_unit;
+    } else if (!strcmp(fmt, "hdprep: verified ext2 on hd%d at LBA %u (%u sectors)\n")) {
+        successes += va_arg(args, int) == expected_unit && va_arg(args, u32) == PM_ROOT_START &&
+                     va_arg(args, u32) == 8 * HDPREP_SECTORS_PER_MB;
+    }
     va_end(args);
-    ++messages;
 }
 
 static int key(void) { return *answer ? *answer++ : '\n'; }
 static void put_char(char ch, u8 attr) {}
 static int mount_disk(const char *path, const char *dev, const char *fs)
 {
-    return strcmp(dev, "hd1");
+    return strcmp(path, "/hd0") || strcmp(dev, hdprep_device_name(expected_unit)) || strcmp(fs, "ext2");
 }
-static int open_file(const char *path, int mode) { return 1; }
+static int open_file(const char *path, int mode) { return strcmp(path, "/hd0/.hdprep") ? -1 : 1; }
 static void close_file(int fd) {}
-static int unlink_file(const char *path) { return 0; }
+static int unlink_file(const char *path) { return strcmp(path, "/hd0/.hdprep"); }
 static int write_file(int fd, const void *buf, u32 n)
 {
     if (n > sizeof(file_data)) __builtin_trap();
@@ -198,7 +230,8 @@ static int read_image(int unit, u32 lba, void *buf)
 
 static int check_reserved_disk(void)
 {
-    char *args[] = {"hdprep", "8"};
+    char *automatic[] = {"hdprep", "8"};
+    char *explicit[] = {"hdprep", "1", "8"};
     api.ide_read_sector = read_image;
     api.ide_write_sector = write_table;
     api.install_begin = reserve_disk;
@@ -216,19 +249,28 @@ static int check_reserved_disk(void)
     api.sys_unlink = unlink_file;
     __builtin_memset(images[0], 0xa5, sizeof(untouched));
     __builtin_memcpy(untouched, images[0], sizeof(untouched));
-    for (failure = FORMAT; failure <= COMPLETE; ++failure) {
-        __builtin_memset(images[1], 0, sizeof(images[1]));
-        table_mask[0] = table_mask[1] = 0;
+    for (int scenario = FORMAT; scenario <= COMPLETE + 1; ++scenario) {
+        int automatic_drive = scenario > COMPLETE;
+        failure = automatic_drive ? COMPLETE : scenario;
+        expected_unit = automatic_drive ? 3 : 1;
+        devices[0] = devices[1] = automatic_drive ? ABSENT : HDD;
+        devices[3] = HDD;
+        __builtin_memset(images[expected_unit], 0, sizeof(untouched));
+        table_mask[0] = table_mask[expected_unit] = 0;
+        mounts = automatic_drive;
+        mount_device = mounts ? "hd3" : "";
+        umount_busy = umounts = prompts = successes = 0;
         formats = rescans = commits = aborts = messages = 0;
         answer = "yes\n";
-        int rc = hdprep(2, args);
+        int rc = automatic_drive ? hdprep(2, automatic) : hdprep(3, explicit);
         if (rc != (failure != COMPLETE) || formats != 1 ||
             __builtin_memcmp(untouched, images[0], sizeof(untouched)) ||
-            table_mask[0] || table_mask[1] != (failure == FORMAT ? 0 : 15)) return 12;
+            table_mask[0] || table_mask[expected_unit] != (failure == FORMAT ? 0 : 15)) return 12;
         if (rescans != (failure != FORMAT) || commits != (failure >= COMMIT) ||
             aborts != (failure != RESCAN && failure != COMPLETE)) return 13;
         const char *why = failure == FORMAT ? "format" : failure == RESCAN ? "partition" : "finish";
-        if (messages != (failure != COMPLETE) ||
+        if (prompts != 1 || successes != (failure == COMPLETE) || umounts != automatic_drive ||
+            messages != (failure != COMPLETE) ||
             (messages && (strcmp(stage, why) || printed != expected_unit))) return 14;
         if (pm_hdprep_finish(&api, 0) || aborts != (failure != RESCAN && failure != COMPLETE))
             return 15;
@@ -260,8 +302,22 @@ static int check_refusals(char **args)
             identifies || reads || begins || umounts || answer != yes)
             return 17 + scenario;
     }
+    permission = 0;
+    mount_device = "hd1";
+    mounts = 2; /* Another registration of hd1 at /mnt. */
+    if (hdprep(2, args) != SH_STATUS_ERROR || strcmp(printed_reason, busy) ||
+        identifies || umounts || begins || answer != yes) return 20;
+    mounts = 1;
+    for (int confirm = 0; confirm <= 1; ++confirm) {
+        answer = confirm ? yes : "no\n";
+        mounted_notice = printed = cancellations = 0;
+        int rc = hdprep(2, args);
+        if (rc != (confirm ? SH_STATUS_ERROR : SH_STATUS_USAGE) ||
+            umounts != confirm || begins || mounted_notice != 1 || mounts != 1 ||
+            printed != confirm || cancellations != !confirm || (confirm && strcmp(printed_reason, busy))) return 21;
+    }
     mount_device = "";
-    mounts = permission = 0;
+    mounts = 0;
     return 0;
 }
 
@@ -271,6 +327,23 @@ int main(void)
     InstTarget target;
     int drive;
     shell_cmd_hdprep_init();
+    KernelAPI display_only = {.kprintf = capture};
+    g_api = &display_only;
+    const struct { char *name; int unit; } extended[] = {
+        {"hd4", 4}, {"hd12", 12}, {"hd2147483647", 2147483647},
+        {"hd2147483648", -1}, {"hd04", -1}, {"4", -1}, {"lo0", -1}
+    };
+    for (unsigned i = 0; i < sizeof(extended)/sizeof(extended[0]); ++i) {
+        char *words[] = {"hdprep", extended[i].name, "32"};
+        int supported_syntax = extended[i].unit >= 4;
+        lookups = printed = usage = 0;
+        int rc = hdprep(3, words);
+        if (rc != (supported_syntax ? SH_STATUS_ERROR : SH_STATUS_USAGE) ||
+            inquiries || lookups != supported_syntax || usage != !supported_syntax ||
+            printed != supported_syntax || (printed && (lookup_unit != extended[i].unit ||
+            strcmp(printed_reason, "drive not supported")))) return 22;
+    }
+    g_api = &api;
     for (int disks = 0; disks <= 2; disks += 2) {
         devices[0] = devices[1] = disks ? HDD : ABSENT;
         int legacy = disks ? -17 : -1;

@@ -1,6 +1,7 @@
 /* Shared size parsing, mount checks and refusal messages for hdprep. */
 
 #include "hdprep_plan.h"
+#include "sys/include/platform_hd_drive.h"
 
 int hdprep_check_mounts(int mount_count, int root_is_hd0)
 {
@@ -32,20 +33,6 @@ int hdprep_parse_mb(const char *s, unsigned long *out_mb)
     return HDPREP_OK;
 }
 
-static int parse_drive(const char *s)
-{
-    if (s[0] >= '0' && s[0] <= '3' && !s[1]) return s[0] - '0';
-    if (s[0] != 'h' || s[1] != 'd' || s[2] < '1' || s[2] > '9')
-        return HDPREP_DRIVE_DEFAULT;
-    int drive = 0;
-    for (s += 2; *s; ++s) {
-        int digit = *s - '0';
-        if (digit < 0 || digit > 9 || drive > (2147483647 - digit) / 10)
-            return HDPREP_DRIVE_DEFAULT;
-        drive = drive * 10 + digit;
-    }
-    return drive >= 4 ? drive : HDPREP_DRIVE_DEFAULT;
-}
 
 int hdprep_parse_args(int argc, const char *const argv[], int *requested, unsigned long *mb)
 {
@@ -54,7 +41,7 @@ int hdprep_parse_args(int argc, const char *const argv[], int *requested, unsign
     unsigned long size = HDPREP_DEFAULT_MB;
     if (argc) {
         if (!argv || !argv[0] || !*argv[0]) return HDPREP_E_ARG;
-        drive = parse_drive(argv[0]);
+        drive = hd_drive_number(argv[0]);
         if (argc == 2 && drive == HDPREP_DRIVE_DEFAULT) return HDPREP_E_ARG;
         if (argc == 2 || drive == HDPREP_DRIVE_DEFAULT) {
             const char *word = argv[argc - 1];

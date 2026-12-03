@@ -26,7 +26,7 @@ def probe(flags):
     ext2 = ("dir", "file", "fmt", "inode", "layout", "super", "vfs")
     sources = [*[f"sys/fs/ext2/ext2_{unit}.c" for unit in ext2], "sys/fs/vfs.c", "sys/fs/vfs_fd.c",
                "sys/fs/isofs/iso9660.c", "sys/fs/isofs/iso9660_media.c",
-               "sys/fs/pc98pt.c", "sys/hal/block/dev.c", "sys/dev/block/loop_dev.c",
+               "sys/platform/pc98/hd_drive.c", "sys/fs/pc98pt.c", "sys/hal/block/dev.c", "sys/dev/block/loop_dev.c",
                "sys/dev/block/ext2_medium_loop.c", "sys/platform/pc98/boot_names.c",
                "sys/platform/pc98/storage/ext2_medium_ide.c", "sys/kern/mm/kmalloc.c",
                "sys/kern/kstring.c", "sys/kern/kstring_c.c"]

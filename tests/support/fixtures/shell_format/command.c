@@ -5,6 +5,13 @@ static int drive, denied, permission_calls, permission_drive, format_rc;
 static const char *target, *reason;
 static int shown_rc, complete, denied_message;
 static u32 sectors;
+static int lookup_unit, lookups, unsupported;
+int platform_hd_drive_lookup(int number, HdDriveTarget *out)
+{
+    ++lookups;
+    lookup_unit = number;
+    return HD_DRIVE_UNSUPPORTED;
+}
 
 static int record_format(int drv, u32 count)
 {
@@ -32,6 +39,7 @@ static void record_print(u8 attr, const char *fmt, ...)
         shown_rc = __builtin_va_arg(args, int);
     } else if (same(fmt, "%s")) {
         const char *msg = __builtin_va_arg(args, const char *);
+        unsupported += same(msg, "format: refused: drive not supported\n");
         complete += same(msg, "Format complete.\n");
         denied_message += same(msg, "Format failed: disk write not allowed (-1)\n");
     }
@@ -62,14 +70,23 @@ int probe(void)
         {"lo2", 0, 0x602, 2880}, {"lo3", "128", 0x603, 128},
         {0, 0, -1}, {"", 0, -1}, {"10", 0, -1}, {"4", 0, -1},
         {"lo", 0, -1}, {"lo4", 0, -1}, {"lo01", 0, -1}, {"0x", 0, -1},
-        {"0", "", -1}, {"0", "0", -1}, {"0", "-1", -1},
+        {"hd4", 0, 4}, {"hd12", "32", 12}, {"hd2147483647", 0, 2147483647},
+        {"hd2147483648", 0, -1}, {"hd04", 0, -1}, {"hd4", "0", -1},
+        {"32", 0, -1}, {"lo0x", 0, -1}, {"0", "", -1}, {"0", "0", -1}, {"0", "-1", -1},
         {"0", "12x", -1}, {"0", "4294967296", -1},
     };
     for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
         char *argv[] = {"format", cases[i].name, cases[i].count, 0};
         calls = helps = permission_calls = complete = 0;
         target = 0;
+        lookups = unsupported = 0;
         int rc = cmd_format(1 + !!argv[1] + !!argv[2], argv);
+        if (argv[1] && argv[1][0] == 'h' && cases[i].drv >= 4) {
+            if (rc != SH_STATUS_ERROR || calls || permission_calls || helps || target ||
+                unsupported != 1 || lookups != 1 || lookup_unit != cases[i].drv) return 5;
+            continue;
+        }
+        if (lookups || unsupported) return 6;
         if (cases[i].drv < 0) {
             if (rc != SH_STATUS_USAGE || calls || permission_calls || helps != 1) return 1;
         } else if (rc || calls != 1 || helps || drive != cases[i].drv ||

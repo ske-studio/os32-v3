@@ -189,7 +189,7 @@ static int command(int argc, char **argv)
         request = 1;
         vfs_ls_cb(&e, &opts);
 #endif
-    } else if (argc == 3) hp_ask_yes();
+    } else if (argc == 3) hp_ask_yes(0);
     return 0;
 }
 

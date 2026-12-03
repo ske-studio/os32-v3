@@ -3,6 +3,7 @@
 #include "config.h"
 #include "kbd_watch.h"
 #ifndef SH_SYS_MINIMAL
+#include "sys/include/platform_hd_drive.h"
 #include "memmap.h"
 #ifndef SHELL_AS_APP
 extern void os32_resident_sbrk_stats(u32 out[3]); /* private resident CRT */
@@ -213,11 +214,13 @@ static int cmd_format(int argc, char **argv)
     if (argc < 2 || argc > 3) goto usage;
     p = argv[1];
     if (p[0] == 'l' && p[1] == 'o') {
-        drv = OS32_DRV_LOOP(0);
         p += 2;
+        if (*p < '0' || *p > '3' || p[1]) goto usage;
+        drv = OS32_DRV_LOOP(*p - '0');
+    } else {
+        drv = hd_drive_number(p);
+        if (drv < 0) goto usage;
     }
-    if (*p < '0' || *p > '3' || p[1]) goto usage;
-    drv += *p - '0';
     if (argc == 3) {
         sects = 0;
         for (p = argv[2]; *p; ++p) {
@@ -227,6 +230,12 @@ static int cmd_format(int argc, char **argv)
             sects = sects * 10 + digit;
         }
         if (!sects) goto usage;
+    }
+    if (argv[1][0] == 'h') {
+        HdDriveTarget target;
+        platform_hd_drive_lookup(drv, &target);
+        g_api->kprintf(ATTR_RED, "%s", "format: refused: drive not supported\n");
+        return SH_STATUS_ERROR;
     }
     if (drv < OS32_DRV_LOOP(0) && g_api->ide_write_sectors(drv, 0, 0, NULL)) {
         g_api->kprintf(ATTR_RED, "%s", "Format failed: disk write not allowed (-1)\n");
@@ -715,7 +724,7 @@ static const ShellCmd sys_cmds[] = {
     { "dev",    cmd_dev,    "",              "List block/char devices" },
     { "df",     cmd_dev,    "",              "Alias for dev" },
     { "ide",    cmd_ide,    "[0-3]",         "Show IDE drive geometry" },
-    { "format", cmd_format, "<0-3|lo0-lo3> [SECTORS]", "Format a drive to ext2" },
+    { "format", cmd_format, "<0-3|hdN|lo0-lo3> [SECTORS]", "Format a drive to ext2" },
     { "os32gui",cmd_os32gui,"[on|off|-t seconds]", "Switch to GUI shell now, or set GUI at boot" },
     { "gfxmode",cmd_gfxmode,"pc98|pegc|cirrus|geforce|trident|auto|diag stripes|altwin|off","Force the graphics backend at next boot" },
     { "gfinit", shell_cmd_gfinit, "inspect <sid> | abort <sid> --allow-write", "Inspect GF ROM or release the session" },
