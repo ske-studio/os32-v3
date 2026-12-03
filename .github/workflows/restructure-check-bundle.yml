@@ -32,6 +32,12 @@ jobs:
         with:
           name: plan-${{ github.run_attempt }}
           path: ${{ runner.temp }}/planned
+      - name: Install hybrid CD inspection tools
+        if: inputs.bundle == 'host'
+        run: |
+          if jq -e 'any(.entries[]; .id == "install_iso_content")' "$RUNNER_TEMP/planned/plan.json" >/dev/null; then
+            sudo apt-get update && sudo apt-get install -y --no-install-recommends genisoimage hfsutils
+          fi
       - uses: actions/download-artifact@v4
         if: inputs.pc98_artifact != ''
         with:
