@@ -613,6 +613,7 @@ OWN_BUILD_ROLE += sys/platform/powermac/of_loader_entry.S|PowerMac HDD installat
 OWN_BUILD_ROLE += sys/platform/powermac/product_boot.c|PowerMac HDD installation image
 OWN_BUILD_ROLE += sys/platform/powermac/shell_putchar.c|PowerMac diagnostic shell console
 OWN_LOCATION_TARGET += sys/arch/x86|CPU固有実装|x86
+OWN_FILE += sys/arch/ppc/input_interrupt.c|CPU固有実装|ppc
 OWN_FILE += sys/arch/ppc/cpu_7400.c|CPU固有実装|ppc
 OWN_FILE += sys/arch/ppc/cpu_family.h|CPU固有実装|ppc
 OWN_LOCATION_TARGET += sys/arch/ppc|CPU固有実装|ppc

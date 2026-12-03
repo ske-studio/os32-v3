@@ -307,12 +307,24 @@ static int terminal_interrupt(void)
     if (input_capture_key(&k)) return 1;
 #ifdef __PPC__
     if (api.kbd_policy_command_begin()) return 1;
-    k.down = 1;
-    KbdPolicySnapshot dst;
-    u32 reason;
-    if (input_capture_key(&k) || input_context_snapshot(&dst) ||
-        (legacy_cooked_take() & 255) != 3 || !input_interrupt_take(&dst, &reason)) return 1;
-    k.down = 0;
+    for (unsigned chord = 0; chord < 2; ++chord) {
+        if (chord) {
+            k.keycode = control;
+            if (input_capture_key(&k)) return 1;
+            k.keycode = 0xe3; /* left Command */
+            k.down = 1;
+            if (input_capture_key(&k)) return 1;
+            k.keycode = 0x37; /* period */
+        }
+        k.down = 1;
+        legacy_cooked_push('e');
+        if (input_capture_key(&k) || api.kbd_policy_action_read(&event, 1) != 1 ||
+            event.action != KBD_POLICY_ACTION_INTERRUPT || !event.command_gen ||
+            legacy_cooked_take() != 'e' || legacy_cooked_take() != -1) return 1;
+        k.down = 0;
+        if (input_capture_key(&k)) return 1;
+    }
+    k.keycode = 0xe3;
     if (input_capture_key(&k) || api.kbd_policy_command_end()) return 1;
 #endif
     k.keycode = control;

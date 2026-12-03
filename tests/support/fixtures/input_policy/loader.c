@@ -202,7 +202,6 @@ static int check_park_reclaim(unsigned shell_gen)
     return 0;
 }
 
-#ifndef __PPC__
 /* A second capture coalesces only if the preceding boundary left a mark. */
 static int clear_after_boundary(KbdPolicySnapshot *s)
 {
@@ -230,15 +229,11 @@ static int check_command_boundaries(void)
     appslot_gfx_owner_exit(s.owner);
     return clear_after_boundary(&s) || kapi->kbd_policy_delivery_set(KBD_POLICY_DELIVERY_BYTE);
 }
-#endif
 
 static int check_child(unsigned shell_gen)
 {
-    int passes = 5;
-#ifndef __PPC__
+    int passes = 6;
     if (check_command_boundaries()) return 1;
-    ++passes;
-#endif
     for (int pass = 0; pass < passes; ++pass) {
         int attempt = pass < 2 ? pass : pass - 1;
         if (pass == 2 && kapi->kbd_policy_command_begin()) return 1;
@@ -270,14 +265,12 @@ static int check_child(unsigned shell_gen)
             after.context != parent.context || after.flags != parent.flags ||
             after.command_gen != parent.command_gen ||
             after.exec_gen != shell_gen || !restored() || appslot_get(APP_ID_MIN)) return 1;
-#ifndef __PPC__
         if (attempt == 1 && clear_after_boundary(&after)) return 1;
         if (attempt == 4) {
             int kind, code;
             if (exec_last_result(&kind, &code) || kind != EXEC_KIND_ABORTED ||
                 !wait_returned || legacy_cooked_take() != 'e' || legacy_cooked_take() != -1) return 1;
         }
-#endif
         if (!attempt) {
             if (parent_closes != lease_closes || parent_lease != g_shell_service.generation || parent_av != av_focus_get() ||
                 rc != EXEC_ERR_INVALID || fp_saves != saves || child_entries != entries ||
@@ -306,7 +299,6 @@ void arch_entry_enter(struct arch_entry_context *entry, u32 pd)
             s.context != INPUT_CONTEXT_RUNNING || s.flags != INPUT_CONTEXT_ISIG ||
             s.owner != APP_ID_MIN || !s.exec_gen || ikm_policy_reset(s.owner, s.exec_gen) ||
             restored()) bad = 1;
-#ifndef __PPC__
         if (child_kind == 1 || child_kind == 4) {
             if (child_kind == 4) legacy_cooked_push('e');
             if (input_interrupt_capture(&s, KBD_POLICY_ACTION_INTERRUPT)) bad = 1;
@@ -320,7 +312,6 @@ void arch_entry_enter(struct arch_entry_context *entry, u32 pd)
                 bad = 1;
             }
         }
-#endif
         if (child_kind == 2) exec_fault_recover();
         if (child_kind == 3) {
             kbd_set_gui_mode(1);

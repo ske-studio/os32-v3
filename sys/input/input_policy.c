@@ -603,7 +603,7 @@ int ikm_capture_terminal(const KmKey *key, u16 map, u16 mods,
         dst.context == INPUT_CONTEXT_GUI || dst.context == INPUT_CONTEXT_BYTE_INPUT)
         return 0;
     int action_mode = input_context_action_mode(dst.owner, dst.exec_gen);
-    int running = machine == IKM_PLATFORM_PC98 && dst.context == INPUT_CONTEXT_RUNNING &&
+    int running = dst.context == INPUT_CONTEXT_RUNNING &&
                   (dst.flags & INPUT_CONTEXT_ISIG);
     if (!action_mode && !running) return 0;
     u8 profile = machine == IKM_PLATFORM_PC98 ? KBD_POLICY_PROFILE_PC98_CUI :

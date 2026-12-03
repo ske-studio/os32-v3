@@ -3317,14 +3317,15 @@ x86_seconds = { pc98 = 38 }
 spec = { path = "docs/decisions/INPUT_E_DESIGN.md", section = "小段と受入（各段は登録・試験・所有宣言込みで差分は原則 ≤350 行、INPUT_HAL_DESIGN §10.4 の上限は各 ≤380 行）" }
 subsystem = "input"
 level = "L1"
-sources = ["sys/input/input_context.c", "sys/input/input_interrupt.c", "sys/kern/exec/exec_abort.inc", "sys/kern/exec/exec_finish.inc", "sys/kern/exec/appslot.c", "sys/arch/x86/input_interrupt.c", "sys/kapi/input_policy_provider.c", "tests/support/fixtures/input_policy/loader.c", "tests/support/fixtures/input_policy/loader.py"]
+sources = ["sys/input/input_context.c", "sys/input/input_interrupt.c", "sys/kern/exec/exec_abort.inc", "sys/kern/exec/exec_finish.inc", "sys/kern/exec/appslot.c", "sys/arch/x86/input_interrupt.c", "sys/arch/ppc/input_interrupt.c", "sys/kapi/input_policy_provider.c", "tests/support/fixtures/input_policy/loader.c", "tests/support/fixtures/input_policy/loader.py"]
 environment = "linux-cross"
-arch = { x86 = ["pc98"] }
+arch = { x86 = ["pc98"], ppc = ["link-sh"] }
 needs = []
 expect = "begin・end・delivery_set・子の終了直後の印、資源世代の再取得、待機解除と wrap の外の中断、先打ちと物理救済を観測"
 limits = "QEMU user で製品の loader と回収を実行。表示の機器を試験提供者に置換"
 gates = ["push", "main"]
 mutations = [
+    { id = "ppc_ignore_child", config = "link-sh", when = "after_build", replace = "sys/arch/ppc/input_interrupt.c", old = "return pending;", new = "return 0;", fail = "foreground interrupt boundary mismatch" },
     { id = "ex_keep_begin", config = "pc98", when = "after_build", replace = "sys/input/input_context.c", old = "discard_pending();\n    state->context = INPUT_CONTEXT_RUNNING;", new = "state->context = INPUT_CONTEXT_RUNNING;", fail = "foreground interrupt boundary mismatch" },
     { id = "ex_keep_end", config = "pc98", when = "after_build", replace = "sys/input/input_context.c", old = "discard_pending();\n    state->command_gen = 0;", new = "state->command_gen = 0;", fail = "foreground interrupt boundary mismatch" },
     { id = "ex_keep_delivery", config = "pc98", when = "after_build", replace = "sys/input/input_context.c", old = "if (discard_pending) discard_pending();\n        input_delivery_mode_change", new = "input_delivery_mode_change", fail = "foreground interrupt boundary mismatch" },

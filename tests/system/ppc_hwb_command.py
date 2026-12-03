@@ -70,8 +70,8 @@ def interrupt(vm, peer, via, op, runs, deadline):
     def word(symbol, offset=0):
         return vm.word(symbol, offset, deadline)
 
-    before = len(runs) * 2
-    if word("hw_points") != before:
+    before = word("hw_points") if via == "ctrlc" else len(runs) * 2
+    if via != "ctrlc" and word("hw_points") != before:
         raise Failure("unexpected POINT before run")
     vm.keys(f"hw run /hw/{op}.hwb\n", deadline)
 
@@ -89,6 +89,8 @@ def interrupt(vm, peer, via, op, runs, deadline):
     vm.key("e", (), deadline)
     if via == "usb":
         vm.key("pause", ("ctrl",), deadline)
+    elif via == "ctrlc":
+        vm.key("c", ("ctrl",), deadline)
     else:
         peer.notify_number(PPC_DIAG, 3, b"\x03", deadline)
     end = f"HW run={ident} op=end rc=ABORT"
@@ -99,6 +101,8 @@ def interrupt(vm, peer, via, op, runs, deadline):
     bound = min(deadline, time.monotonic() + 20)
     vm.keys(f"cho {label}\n", bound)
     until(vm, bound, label, lambda: label in screen_text(vm, bound).splitlines())
+    if via == "ctrlc":
+        return
     vm.keys(f"source /hw/{via}{op}.sh\n", deadline)
     until(vm, deadline, "reload status and POINT", lambda: word("hw_points") == before + 2 and
           not word("hwb_active") and f"loaded-{via}-{op} 0" in screen_text(vm, deadline).splitlines())
@@ -138,6 +142,7 @@ def observe(media, devices, connect=None, network_io=None):
             for via in (("lan", "usb") if connect else ("usb",)):
                 for op in ("wait", "poll"):
                     interrupt(vm, peer, via, op, runs, deadline)
+            interrupt(vm, peer, "ctrlc", "wait", runs, deadline)
 
 
 if __name__ == "__main__":
