@@ -18,7 +18,7 @@ def verify(config):
                         "-I.", *include_flags(ROOT), "tests/support/fixtures/pcm_route/open.c",
                         "sys/dev/sound/cs4231/pcm_cs4231_math.c", "sys/dev/sound/cs4231/pcm_hw.c",
                         *[f"sys/hal/sound/snd2_{name}.c" for name in
-                          ("reg", "caps", "stream", "stg", "seg")], "-o", exe], check=True)
+                          ("reg", "caps", "stream", "stg", "seg", "v1")], "-o", exe], check=True)
         owner = Path(tmp) / "owner"
         subprocess.run(["gcc", "-std=gnu11", "-O2", "-ffunction-sections", "-fdata-sections",
                         "-Wl,--gc-sections", "-D__cdecl=", "-Itests/support/fixtures/pcm_route",

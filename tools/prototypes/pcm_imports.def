@@ -72,24 +72,6 @@
       "irq": true
     },
     {
-      "symbol": "kmalloc",
-      "source": "sys/kern/mm/kmalloc.h",
-      "context": "normal",
-      "irq": false
-    },
-    {
-      "symbol": "kfree",
-      "source": "sys/kern/mm/kmalloc.h",
-      "context": "normal",
-      "irq": false
-    },
-    {
-      "symbol": "kmemcpy",
-      "source": "sys/kern/kstring.h",
-      "context": "normal",
-      "irq": true
-    },
-    {
       "symbol": "kmemset",
       "source": "sys/kern/kstring.h",
       "context": "normal",
@@ -118,12 +100,6 @@
       "context": "normal",
       "irq": true,
       "declaration": "u32 ktime_ticks(void);"
-    },
-    {
-      "symbol": "res_owner_get",
-      "context": "normal",
-      "irq": false,
-      "declaration": "int res_owner_get(void);"
     },
     {
       "symbol": "snd2_register",

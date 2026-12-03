@@ -46,7 +46,7 @@ int irq_unregister(unsigned irq, irq_handler_fn fn, void *arg)
     return 0;
 }
 static int model_state(void) { return state; }
-static int model_open(u32 rate)
+int pcm_open(u32 rate)
 {
     ++opens;
     state = PCM_ST_OPEN;
@@ -59,7 +59,7 @@ static int model_open(u32 rate)
     }
     return rc;
 }
-static int model_write(const void *buf, u32 bytes)
+int pcm_write(const void *buf, u32 bytes)
 {
     written += bytes;
     if (written >= PCM_RING_FRAMES * PCM_FRAME_BYTES) state = PCM_ST_RUNNING;
@@ -71,7 +71,7 @@ static void model_halt(void)
     ++tick_count;
     installed(PCM_IRQ, 0);
 }
-static int model_close(void)
+int pcm_close(void)
 {
     if (pcm_module_irq_unregister(PCM_IRQ, model_handler, 0)) return OS32_ERR_IO;
     state = fail_stop ? PCM_ST_FAULTED : PCM_ST_CLOSED;
@@ -83,9 +83,6 @@ static int window(void)
     pcm_irq_line = PCM_IRQ;
     route = bios_route = 0x20;
     candidate.state = model_state;
-    candidate.open = model_open;
-    candidate.write = model_write;
-    candidate.close = model_close;
     irq_lines[0].count = 1;
     if (pcm_diag_wss_irq() != OS32_ERR_BUSY || opens) return 0;
     irq_lines[0].count = 0;
@@ -123,9 +120,39 @@ static int fm_module_load(void) { fm_called = 1; return -1; }
 void kprintf(u8 attr, const char *fmt, ...) {}
 int tick_register(unsigned slot, tick_fn callback) { return 0; }
 int platform_module_pair(u32 *out) { *out = 1; return 1; }
+/* A minimal valid container header for each private facade version. */
+static int previous_pcm, header_rc;
+const u32 pcm_kexports[PCM_IMPORT_COUNT];
+const struct module_symbol_contract pcm_import_contracts[PCM_IMPORT_COUNT];
+const struct module_symbol_contract pcm_export_contracts[1];
+void tick_pcm_set(tick_fn fn) {}
+void *kmemcpy(void *dst, const void *src, u32 n)
+{
+    for (u32 i = 0; i < n; ++i) ((u8 *)dst)[i] = ((const u8 *)src)[i];
+    return dst;
+}
+
 int module_load(const struct module_request *request, struct module_handle *handle)
 {
-    return fm_called ? 0 : MODULE_INIT_FAILED;
+    if (!fm_called) return MODULE_INIT_FAILED;
+    const struct module_image_policy *p = &request->policy;
+    u32 imports = previous_pcm ? 27 : PCM_IMPORT_COUNT;
+    u32 end = MODULE_HEADER_SIZE + imports * MODULE_RECORD_SIZE;
+    u32 header[MI_WORDS] = {
+        [MI_MAGIC] = MODULE_MAGIC, [MI_FORMAT] = MODULE_FORMAT_VERSION,
+        [MI_HEADER_SIZE] = MODULE_HEADER_SIZE, [MI_IMAGE_SIZE] = MODULE_PAGE_SIZE + 4,
+        [MI_ID] = MODULE_ID_PCM, [MI_PHASE] = MODULE_PHASE_POST_ROOT,
+        [MI_FLAGS] = MODULE_FLAG_PAIR, [MI_PAIR_CRC] = p->pair_image_crc,
+        [MI_LAYOUT] = p->layout_gen, [MI_KAPI] = p->kapi_abi_gen,
+        [MI_OPS_VERSION] = previous_pcm ? 1 : 2,
+        [MI_ABI] = previous_pcm ? 0xfa509e1du : PCM_MODULE_ABI_GEN,
+        [MI_PAYLOAD_OFF] = MODULE_PAGE_SIZE, [MI_PAYLOAD_SIZE] = 4,
+        [MI_MEM_SIZE] = MODULE_PAGE_SIZE, [MI_TEXT_SIZE] = 4, [MI_BSS_OFF] = 4,
+        [MI_RELOC_OFF] = MODULE_HEADER_SIZE, [MI_IMPORT_OFF] = MODULE_HEADER_SIZE,
+        [MI_IMPORT_COUNT] = imports, [MI_EXPORT_OFF] = end, [MI_NAMES_OFF] = end
+    };
+    header_rc = module_image_header((const u8 *)header, sizeof(header), header[MI_IMAGE_SIZE], p, 0);
+    return header_rc;
 }
 int module_start(struct module_handle handle) { ++accepted; return 0; }
 const u32 *module_exports(struct module_handle handle)
@@ -179,6 +206,11 @@ void _start(void)
     ok &= !pcm_boot_refusal() && pcm_module_bios_route() == 0x61 && route_reads == 1;
     pcm_quarantined = 1;
     ok &= pcm_boot_refusal() != 0;
+    pcm_quarantined = 0;
+    previous_pcm = 1;
+    if (!exercise(1, 0, 0x20, 4, 0xff, 0) || header_rc != MODULE_ABI_MISMATCH) {
+        __asm__ volatile("int $0x80" : : "a"(1), "b"(3));
+    }
     if (ok && !window()) ok = -1;
     __asm__ volatile("int $0x80" : : "a"(1), "b"(ok < 0 ? 2 : !ok));
     __builtin_unreachable();

@@ -2,7 +2,7 @@
 > 状態: **現行 (2026-10-31)** — 出所: DEP_DIR_A_DESIGN (D1 で移した)
 ソース: `drivers/README`
 
-- PcmModuleApi/FmModuleApi/LanModuleApi 自体は kernel の既存ヘッダに残す。スロット数/順序/sizeof/offsetof と OPS_VERSION は固定。LAN の pci_dev は前方宣言、必要なPCI型は独立契約へ。
+- PcmModuleApi/FmModuleApi/LanModuleApi 自体は kernel の既存ヘッダに残す。同じ OPS_VERSION 内でスロット数・順序・サイズ・オフセットを固定する。PCM の版 2 は state・present・tick・quiet の順に4欄を持つ。常駐側は版1の pcm.mod を初期化前に拒否する。公開 PCM の5口は snd2 の v1 shim が受ける。LAN の pci_dev は前方宣言、必要なPCI型は独立契約へ。
 
 - DMA pool状態/割当/leaseはkernel、8237実行状態とPCM ringはdrivers、module_handle/candidateは常駐facade。新登録はない。
 

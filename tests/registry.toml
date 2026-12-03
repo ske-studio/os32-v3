@@ -662,15 +662,16 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/design/kernel/irq/irq.md", section = "初段の段と受入" }
 subsystem = "sound"
 level = "L2"
-sources = ["sys/platform/pc98/kernel.c", "sys/platform/pc98/kernel_boot_memory.inc", "sys/dev/sound/cs4231", "tests/support/fixtures/pcm_route/boot.c", "tests/support/fixtures/fm_probe/io.h", "tools/prototypes/pcm_imports.def", "tools/gen_sqlite_imports.py", "tools/gen_kdebug_imports.py", "tools/module_schema.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/platform/pc98/kernel.c", "sys/platform/pc98/kernel_boot_memory.inc", "sys/dev/sound/cs4231", "sys/kern/module/module_image.c", "tests/support/fixtures/pcm_route/boot.c", "tests/support/fixtures/fm_probe/io.h", "tools/prototypes/pcm_imports.def", "tools/gen_sqlite_imports.py", "tools/gen_kdebug_imports.py", "tools/module_schema.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "通常起動で FM の判定後に DMA が使える場合にだけ PCM をロード。WSS 単独窓で IRQ 側 ack、IMR 復元と失敗時隔離を確認"
+expect = "通常起動で FM の判定後に DMA が使える場合にだけ PCM をロード。旧 PCM 部品を entry 前に拒否。WSS 単独窓で IRQ 側 ack、IMR 復元と失敗時隔離を確認"
 limits = "通常起動の音源呼出部と常駐判定を実行。FM 判定・I/O・部品登録は模型"
 gates = ["push", "main"]
 weekly_only = ["pc98"]
 mutations = [
+ { id = "start_rejected_pcm", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_module.c", old = "if (!rc) rc = module_start(pcm_handle);", new = "rc = module_start(pcm_handle);", fail = "previous PCM facade reached entry" },
  { id = "count_prestart_pi", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_module.c", old = "if (playing && rc == IRQ_HANDLED", new = "if (rc == IRQ_HANDLED", fail = "WSS diagnostic window" },
  { id = "wss_stuck_int", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_module.c", old = "rc == IRQ_HANDLED && !(inp(PCM_PORT_R2) & 1)", new = "rc == IRQ_HANDLED", fail = "WSS diagnostic window" },
  { id = "wss_restore_failed_stop", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_module.c", old = "(u8)inp(PCM_PORT_ROUTE) != bios_route) {\n        irq_quarantine_line(PCM_IRQ);", new = "(u8)inp(PCM_PORT_ROUTE) != bios_route) {\n        platform_irq_unmask(PCM_IRQ);", fail = "WSS diagnostic window" },
@@ -694,6 +695,7 @@ weekly_only = ["pc98"]
 mutations = [
  { id = "ignore_drain_stop", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_stream.c", old = "(stop && *stop) || s->state", new = "s->state", fail = "DRAIN ignored STOP" },
  { id = "accept_reclaimed_drain", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_stream.c", old = "/* Only this foreground loop can complete a normal drain. */\n            rc = OS32_ERR_IO;", new = "rc = 0;", fail = "drain reclaimed" },
+ { id = "v1_early_start", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_v1.c", old = "s->written - s->played >= 4096", new = "s->written - s->played >= 4095", fail = "v1 started before 4096 frames" },
  { id = "close_wait_ack", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_cs4231.c", old = "release_waiting_drs = 1;", new = "release_waiting_drs = 0;", fail = "close tick missed PI" },
  { id = "extend_resync_wait", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_cs4231.c", old = "s_deadline = tick_count + PCM_STOP_TICKS;", new = "s_deadline = tick_count + PCM_STOP_TICKS + 1;", fail = "resync timeout quarantine" },
  { id = "fm_route", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_cs4231.c", old = "? PCM_ROUTE_INT41_DMA1 :", new = "? 0x22 :", fail = "codec before route readback" },

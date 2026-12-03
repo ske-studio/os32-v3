@@ -35,8 +35,10 @@ def verify(config):
                         "-fno-pie", "-no-pie", "-ffreestanding", "-fno-stack-protector",
                         "-DTICK_PROBE", "-D__cdecl=", "-I" + tmp, "-Itests/support/fixtures/fm_probe", "-I.",
                         *include_flags(ROOT), "tests/support/fixtures/pcm_route/boot.c",
-                        "-o", exe], check=True)
+                        "sys/kern/module/module_image.c", "-o", exe], check=True)
         rc = subprocess.run(["qemu-i386", exe]).returncode
+        if rc == 3:
+            raise RuntimeError("previous PCM facade reached entry")
         if rc == 2:
             raise RuntimeError("WSS diagnostic window")
         if rc:
