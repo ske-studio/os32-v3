@@ -1,6 +1,8 @@
 /* Nonblocking character-terminal selection; providers remain resident. */
 #include "../hal/input/in2_int.h"
-#include "../input/input_policy.h"
+#if OS32_HOOK_IME
+#include "../input/input_context.h"
+#endif
 #include "io.h"
 
 static const struct InputLegacyProvider *legacy;
@@ -12,16 +14,17 @@ void input_legacy_register(const struct InputLegacyProvider *provider)
 
 const struct InputLegacyProvider *input_legacy_provider(void) { return legacy; }
 
-/* The bridge acquires a terminal byte on take. Bind its meaning to the
- * foreground in the same critical section. WM bytes already have a meaning. */
-enum InputReadStep input_legacy_byte(enum InputByteSource source, int peek, int interruptible, int *key)
+/* The producer has already evaluated terminal input. Keep the pending check
+ * and the terminal pop under the same IRQ exclusion. */
+enum InputReadStep input_legacy_byte(enum InputByteSource source, int peek, int interruptible,
+                                    int cancel, int *key)
 {
-    int evaluated = source == IL_GUI_EVALUATED;
-    int (*read_byte)(void) = evaluated
+    int gui = source == IL_GUI_EVALUATED;
+    int (*read_byte)(void) = gui
         ? (peek ? legacy->inject_peek : legacy->inject_try)
         : (peek ? legacy->terminal_peek : legacy->terminal_try);
     if (!read_byte) return IR_EMPTY;
-    if (evaluated || peek) {
+    if (gui || peek) {
         *key = read_byte();
         return *key < 0 ? IR_EMPTY : IR_KEY;
     }
@@ -30,10 +33,16 @@ enum InputReadStep input_legacy_byte(enum InputByteSource source, int peek, int 
         irq_restore(flags);
         return IR_INTERRUPTED;
     }
+#if OS32_HOOK_IME
+    if (cancel && input_ime_cancel_pending()) {
+        irq_restore(flags);
+        return IR_RECHECK;
+    }
+#else
+    (void)cancel;
+#endif
     *key = read_byte();
-    int consumed = *key >= 0 && ikm_capture_terminal_byte(*key, in2_time_ms());
     irq_restore(flags);
-    if (consumed) return IR_RECHECK;
     return *key < 0 ? IR_EMPTY : IR_KEY;
 }
 
@@ -46,12 +55,12 @@ static int legacy_read(int mode, int peek, int cancel, int *recheck)
     if (!p) return -1;
     if (p->gui_active && p->gui_active()) {
         if (mode == IL_LOCAL_CHAR) return -1;
-        if (input_legacy_byte(IL_GUI_EVALUATED, peek, 0, &key) == IR_KEY) return key;
+        if (input_legacy_byte(IL_GUI_EVALUATED, peek, 0, 0, &key) == IR_KEY) return key;
         if (!peek && p->park_poll) p->park_poll();
         return -1;
     }
     if (mode != IL_LOCAL_CHAR && p->terminal_enabled && p->terminal_enabled()) {
-        enum InputReadStep step = input_legacy_byte(IL_TERMINAL, peek, 1, &key);
+        enum InputReadStep step = input_legacy_byte(IL_TERMINAL, peek, 1, cancel, &key);
         if (step == IR_KEY) return key;
         if (step == IR_INTERRUPTED) return -1;
         if (step == IR_RECHECK) {

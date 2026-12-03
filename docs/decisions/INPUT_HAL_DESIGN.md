@@ -390,7 +390,7 @@ R は各 ≤350 行の観測単位に分割する。既済み 7d は正常対照
 |U2 の細目（EOF と取消）|空行の EOF_INPUT は PC-98 では直後の Enter で確定し、PowerMac では即時に確定する。非空行では編集を続ける。確定時は sh が終了し、常駐は空コマンドを実行せず次の prompt へ進む。CANCEL_LINE（PC-98 の ESC 等）は候補と編集行を消し、そのまま次の入力を受ける。Mac の単独 ESC は B §3 F9(b) に従い編集中の行を保つ。|
 |U2 の細目（表交換とリセット）|同じ前景で kbd_policy の set/reset が成功したら、compose・pending、FEP の未確定変換と候補、未配送の FEP ON/OFF・取消、端末 Action、退避中の未読編集列、現用の未読 BYTE をすべて破棄する。適用済みの FEP ON/OFF モードと行編集の文脈設定は保持する。|
 |E-x / E-p 各 ≤380 行|細目は [INPUT_E_DESIGN](INPUT_E_DESIGN.md)。U2 と M6/M7 後、arch adapter を exec_abort に接続。RUNNING の真正な中断だけを同世代へ配送、IME 取消と表示復帰、PC-98 CTRL+STOP と PPC Ctrl+Pause の救済を確認|
-|L 各 ≤350 行|PC-98 UART は F9(d) の CUI bridge の take 時点の前景・世代・表で一度だけ評価する。IRQ4 はバイトの格納まで、peek は非消費・未評価。両機種の WM 注入は評価済みとして配送する。LAN と ESCC は別途扱う。|
+|L 各 ≤350 行|PC-98 CUI の UART は F9(d) に従い、IRQ4 の受信時に前景・世代・表で一度だけ評価する。peek は非消費で、take ともに再評価しない。両機種の WM 注入は評価済みとして配送する。LAN と ESCC は別途扱う。|
 |L の受入|同じ前景・世代に FEP の未確定入力があれば最初の ETX は変換を取り消し、次の ETX は RUNNING+ISIG の通常中断になる。物理 Ctrl+C で中断が先に保留された場合、割り込める読み取りは UART の未読バイトを保持する。|
 |G[n] 各 ≤380 行|A0z・共通ラッパー後に CUI と並行。**最初に実打鍵の採取 (input_capture_key) から Key のリングへ積む結線** (input_delivery_key、採取時の評価済み世代を持つ — A0z は口の公開だけで、それまで key_read は 0 件、PM の決定 2026-11-28)。WM が評価済み Key を一度配送、独占・焦点・消費 make/break を R と同時に通す|
 

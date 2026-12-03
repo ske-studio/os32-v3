@@ -132,7 +132,18 @@ def verify(config, capture=False):
                         "sys/hal/input/keymap_state.c", fixture / "wire.c", fixture / "entry.S", wrap]
         if not ppc:
             (folder / "arch_io.h").write_text((fixture / "arch_io.h").read_text() +
-                "static inline int _irq_enabled(void) { return !input_test_irq; }\n")
+                "static inline int _irq_enabled(void) { return !input_test_irq; }\n"
+                "static inline void _halt(void) { __builtin_trap(); }\n")
+            (folder / "platform_io.h").write_text((fixture / "uart_io.h").read_text())
+            irq4 = Path("sys/arch/x86/kernel/isr_stub.asm").read_text()
+            irq4 = irq4[irq4.index("global irq_stub_4\n"):]
+            (folder / "irq4_body.inc").write_text(irq4[:irq4.index("IRETD_USER") + len("IRETD_USER")])
+            irq_obj = folder / "uart_irq.o"
+            subprocess.run(["nasm", "-felf32", "-Isys/arch/x86/kernel/", f"-I{folder}/",
+                            fixture / "uart_irq.asm", "-o", irq_obj], check=True)
+            command += [irq_obj, "sys/dev/char/serial.c", "sys/dev/char/serial_plan.c",
+                        "sys/platform/pc98/input/kbd.c",
+                        "sys/arch/x86/input_interrupt.c", "-Isys/arch/x86/kernel", "-Ilib"]
             for source in ("sys/kern/ime/ime.c", "sys/kern/ime/ime_romkana.c", "lib/utf8.c"):
                 obj = folder / (Path(source).stem + ".o")
                 subprocess.run([cc, "-std=gnu11", "-Os", "-ffunction-sections", "-fdata-sections",

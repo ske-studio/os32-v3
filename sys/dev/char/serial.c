@@ -17,6 +17,7 @@
 /* ======================================================================== */
 
 #include "serial.h"
+#include "serial_irq.h"
 #include "serial_kapi.h"
 #include "serial_plan.h"   /* 速度と FIFO の純粋な判定 (ホストで試験する) */
 #include "io.h"
@@ -499,7 +500,7 @@ int serial_get_status(u32 *mode, u32 *baud, u32 *fifo)
 }
 
 /* ======================================================================== */
-/*  serial_irq_handler — IRQ4 割り込みハンドラ (Cレベル)                    */
+/*  serial_irq_drain — IRQ4 の受信処理                                     */
 /*                                                                          */
 /*  PC-98ではRS-232Cの送受信が同一IRQ4を共有                                */
 /*  ステータスを読んで受信か送信かを判定                                      */
@@ -508,7 +509,7 @@ int serial_get_status(u32 *mode, u32 *baud, u32 *fifo)
  * static にするとホストから読めないので意図的にグローバル。 */
 u32 ser_overflow_n = 0;
 
-void serial_irq_handler(void)
+void serial_irq_drain(int (*capture)(u8))
 {
     u8 sts;
     u8 data;
@@ -543,12 +544,14 @@ void serial_irq_handler(void)
          * 満杯なら捨てるしかないが、黙って捨てると「rshell の応答が
          * たまに欠ける」の原因が分からなくなるので回数を残す
          * (ISR 内なので kprintf は使えない — 出力先が自分自身)。 */
-        if (ser_count < SER_BUF_SIZE) {
-            ser_buf[ser_tail] = data;
-            ser_tail = (ser_tail + 1) % SER_BUF_SIZE;
-            ser_count++;
-        } else {
-            ser_overflow_n++;
+        if (s_gate || !capture || !capture(data)) {
+            if (ser_count < SER_BUF_SIZE) {
+                ser_buf[ser_tail] = data;
+                ser_tail = (ser_tail + 1) % SER_BUF_SIZE;
+                ser_count++;
+            } else {
+                ser_overflow_n++;
+            }
         }
 
         /* 異常な割り込み嵐を防ぐため、上限まで読んだら一旦抜ける

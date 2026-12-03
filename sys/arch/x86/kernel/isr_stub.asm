@@ -675,6 +675,15 @@ irq_stub_4:
         mov     al, OCW2_EOI
         out     PIC1_CMD, al
 
+        ;; IRQ1 と同じ安全点。カーネル文脈では syscall に要求を残す。
+        test    dword [esp + ISR_IRQ_EFLAGS_OFF], EFLAGS_VM
+        jnz     .no_abort
+        mov     eax, [esp + ISR_IRQ_CS_OFF]
+        and     eax, X86_SEL_RPL_MASK
+        cmp     eax, X86_SEL_RPL_MASK
+        jne     .no_abort
+        call    ring3_abort_check
+.no_abort:
         IRQ_LEAVE
         popad
         IRETD_USER
