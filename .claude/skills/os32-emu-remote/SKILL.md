@@ -49,6 +49,7 @@ description: NP21/W の受入 (エミュレータの試験) を、別の機械�
 - **pc98emu は複数の候補を並列で回せる** (ユーザー 2026-12-03「複数の候補をpc98emuは並列で回せます。」)。CI が通った候補の受入は、前の依頼の返事を待たずに出す (依頼番号は別々に)。main への取り込みは順に行う。
 - **定型の受入は pc98emu の台本 `~/art/tools/acc.sh <reqNN> <run> <前の reqNN> [d88 の sha256] [core の sha256] [powermac の sha256]`** (2026-12-03 に pc98emu が作成): VERIFIED の確認 → 取得 → FD の ver → PowerMac 2 像 × 2 CPU → HDD の起動記録。依頼は「req 番号・run・sha256」と、その候補に固有の項目だけ書く。ほかの道具: `~/art/tools/d88tonfd.py`・`nfdcheck.sh` (NFD の像と全セクタ照合)、`~/art/tools/v86mouse/` (V86 のバスマウスの試験の IPL、D88 と NFD、`v86mouse.py` で /api/mouse から照合、HDD 起動で v86 -b)。
 - **pc98emu の並列の仕組み** (2026-12-03、ユーザーの指示で pc98emu が説明): acc.sh は並列版 — 配布物を取ったら PowerMac の段 (2 像 × 7450・7455 = QEMU 4 本) を裏で回し、その間に枠 2 で FD 起動と HDD の起動記録 (PowerMac の段は順番なら約 6 分、並列で約 90 秒)。`ppcboot.sh` は `PAR=1` で 2 CPU を同時に。上限は QEMU と NP21/W を合わせて 8 本、PowerMac の段は flock で 1 依頼ずつ (acc.sh を 2 本同時でも QEMU は 4 本)。NP21/W は今は枠 2 の 1 本だけ — 枠 3〜8 の ini は古い (clk_mult=204、C:\np21w を指す) ので、PC-98 を複数の枠で並べるには PM が枠 3〜8 の ini と NHD を用意し、使う枠を決める。依頼の出し方: 定型の依頼は続けて何本でも送る (PC-98 は順に、PowerMac は前の依頼の HDD のインストールの間に裏で)。PowerMac だけの依頼 (A/B の比較など) は QEMU 8 本まで同時。重い試験 (ベンチ・音の計測) は 1 本ずつ、ほかと並べない。
+- **週次の登録検査も pc98emu で回す** (ユーザー 2026-12-03「本来は週次のCIもpc98emuで回すべきです。」、DECISIONS U62): `--gate weekly` の検査 (PowerMac のインストール・UDP の要る物など) は、PM の手元でなく pc98emu に候補の SHA と検査の id・構成・通常/--mutate の一覧で頼む。実行条件は 08_build §8-4。PC-98 の枠は 2〜5 (U62)。
 
 req62〜req64 で使った最小の受入項目。毎回起動を記録し、製品ソースを変更した時は該当する行を加える。
 
