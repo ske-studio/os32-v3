@@ -41,7 +41,7 @@ OS32 の移植点は **2 本の軸**に分かれている。
 も同じ)。
 
 **契約の無い、その arch だけの小物**は `arch_` で始めない名前にする
-(いまは [`sys/arch/x86/x86_desc.h`](x86/x86_desc.h) — GDT のロードと `ltr`)。
+(いまは [`sys/arch/x86/x86_desc.h`](../sys/arch/x86/x86_desc.h) — GDT のロードと `ltr`)。
 x86 にしか意味の無い仕組みなので `include/` に契約を置かず、x86 専用の
 `sys/arch/x86/kernel/gdt.c` / `sys/arch/x86/kernel/tss.c` だけが直接引く。`ARCH` が別の値なら
 見つからずに止まり、それが「このソースは x86 専用」という印になる。
