@@ -1010,6 +1010,8 @@ GitHub Actionsでの新規構築はf1a作業中は未実施、PMがCI runで確�
 
 [restructure-build.yml](../.github/workflows/restructure-build.yml) が変更の所属から媒体・検査・変異を選ぶ。文書だけの変更では文書に関わる検査を回し、媒体のビルドを省く。公開契約・ABI・ビルド規則・workflow・登録・影響不明の変更、週次・手動実行は全件。選び方は ci_v2 §10、取り込み条件は [ci_v2 §0](design/tools/ci/ci_v2.md)。選択計画の集計は同文書 §4 に従う。
 
+外のリポジトリ (os32-zsnes など) が os32-v3 を別のパスに置いて `.github/actions/build-setup` を呼ぶと、入れ子のローカルの composite action (`.github/actions/cache`) の後始末が `Input required and not supplied: path` になり、クロスコンパイラのキャッシュの保存が空振りする (os32-v3 本体の run では起きない)。キャッシュはリポジトリごとなので、外のリポジトリはワークフローの側で同じキー (`build_cross.sh` の GCC_VER・NEWLIB_VER と `check_nano_inputs.py --cache-key`) を計算し、`actions/cache/save@v4` で `~/opt/cross` を保存する (os32-zsnes e9c08f7、run 47116795424 で保存を確認)。
+
 媒体の無い main の SHA は、Git 履歴と PyYAML がある作業木で `tools/ci_fetch.sh --sha <SHA> --media-ancestor` を使う。
 文書差分だけを第一親へたどり、直近の取得可能な PC-98 媒体の SHA と run を表示する。`--dry-run` で取得前に確認できる。
 
