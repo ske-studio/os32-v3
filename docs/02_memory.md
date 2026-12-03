@@ -21,7 +21,7 @@
 - 32bit フラットアドレス空間の設計対象は 4GiB（0x00000000〜0xFFFFFFFF）。
   これは全域が利用可能 RAM、単一アプリの利用可能領域、または実装済み容量を意味しない。
   ROM・MMIO・予約帯・ガード・カーネル領域を区別し、物理 RAM の利用可能範囲を管理する。
-- 実 RAM の人為的な上限は無い (K6-RAM、2026-09-11 に 16MB の RAM 管理を撤廃)。起動時の静的な恒等写像は 32MB までで、それより上は検出量だけ動的に張る (下の「ページング」)。RAM として登録できる上端は 2GB (D11、`MEM_PHYS_RAM_CEILING`)。これらは現行実装の値であり、製品の設計上限ではない (2GB の上端は v4 で見直す — ROADMAP「他アーキテクチャへの移植」)。
+- K6-RAM (2026-09-11) で旧 16 MiB 制限を撤廃した。起動時の静的な恒等写像は 32 MiB までで、それより上は検出量に応じて動的に張る。現在の RAM 登録上端は 2 GiB (`MEM_PHYS_RAM_CEILING`、[memmap.h](../sys/include/memmap.h))。v4 でこの上端を見直す (ROADMAP「他アーキテクチャへの移植」)。
   大容量対応には RAM 検出、ページ割当、ページ表、exec 配置、デバイス窓、媒体・転送用予約、
   境界演算を一貫して拡張し、検証する。定数だけの拡大で対応済みとは扱わない。
 - 4GiB の exclusive end は u32 に格納できない。上端・長さの計算は広い整数または
@@ -43,13 +43,11 @@
 >
 > カーネル本体の上限は `MEM_KERNEL_IMAGE_MAX` で、**`build/os32.ld` の
 > `ASSERT` がリンク時に守る**。超えるとリンクが失敗し、何をすればよいかを
-> メッセージが言う。`make check` の `check-memmap` は、その予算・帯どうしの
-> 重なり・範囲の逆転・写しのずれ・定数の整合をまとめて見る。生成文書との一致は検査しない。
+> メッセージが言う。
 
-PC-98 の HDD ローダは 508 KiB 以下を低位に読む。大像の試験では、同版の標準 2HD で
-必須ファイルとディレクトリを載せ、64 KiB を残せるクラスタ数を上限とする。
-大像だけを連続 RAM の集積域 `[MEM_BOOT_STAGING_BASE, +MEM_BOOT_STAGING_SIZE)` に読み、
-各ブロックを写す直前に A20 を検査する。最後の BIOS 読み以降は展開と CRC 照合で
+PC-98 の HDD ローダは `MAX_IMAGE_SIZE` 以下の像を低位窓に読む。製品ビルドでは標準 2HD に必須ファイル・ディレクトリと所定の空きを確保し、残るクラスタのバイト数を HDD ローダにリンクする。読める長さはこの予算と集積域容量の小さい方で決まる。[予算を組み込む規則](../build/boot.mk)・[配布時の上限と媒体の大きさ](08_build.md)
+
+大像だけを連続 RAM の集積域 `[MEM_BOOT_STAGING_BASE, MEM_BOOT_STAGING_BASE + MEM_BOOT_STAGING_SIZE)` (1 MiB) に読み、各ブロックを写す直前に A20 を検査する。`python3 -B -m tests.infra.ci run --check hdd_staging` は予算とリンク値、読み先、展開と失敗時の停止を照合する。最後の BIOS 読み以降は展開と CRC 照合で
 入力の寿命が終わる。プール初期化時にこの領域を予約しないため、通常の空きページになる。
 
 実ビルドの地図は `build/out/MEMMAP.md` に生成する
@@ -78,7 +76,7 @@ SLACK/pool の内数であり、別枠として再加算しない。`[sqlite] ow
 は起動後の独立観測で、既存の boot audit 回数を増やさず総和の diff を表示する。
 memory_layout は4を維持する。変更はリンク時に浮く core 内部の常駐鎖と owner 割当であり、
 USER/shlib VA、固定 paging/stack/shell、公開 KAPI slot とデータ配置は変わらない。
-部品の新旧は独立した ops版2・import/facade ABI印・VK32の対CRCで拒否する。
+部品と本体の組合せは [SQLite の ops 版](../tools/module_schema.py)、import/facade の ABI 印、VK32 の対 CRC で照合する。
 
 T5-0b の #DF (vector 8) は専用 task gate (GDT末尾 idx6 / selector 0x30) で受ける。
 既存 idx3 の ring3/V86 TSS・idx4/5 の利用者セグメントは維持する。core BSS の
@@ -153,7 +151,7 @@ mem_alloc)・CUI shell 1,032 B (NP21/W、filer・edit_gui と FEP 変換・設�
 #### ページング (H3b 2026-09-06 / K6-RAM 2026-09-11)
 
 静的 PT (bootstrap) の守備範囲は 32MB (PAGING_BOOT_MAP_SIZE = PAGING_MAP_SIZE、固定 PT 8 枚、画像外)。
-**実 RAM の人為的な上限は無い** (K6-RAM で PAGING_RAM_LIMIT を撤廃)。paging_init が恒等で張るのは
+RAM の登録は §2-1 の `MEM_PHYS_RAM_CEILING` まで。paging_init が恒等で張るのは
 min(検出量, 32MB) — その上端が paging_boot_identity_end() — で、それより上の RAM は
 pgalloc_stage_online() が paging_map_phys() で張り、PT はブート workspace から動的に取る。高位 RAM のある構成では、GeForce の BAR0 16MiB、BAR2 先頭の instmem、BAR1 の DISPLAY・push・層3 VRAM view 用に PT 70 頁 (4+2+64) を追加予約する。BAR1 は整列済み 256MiB の最大 64 頁を共有し、起動時には DISPLAY 終端から BAR1 長まで全体に PT を作る。BAR2 は R_max = align4096((4980h×8+4000h)×32+100000h) = 618000h を BAR2 長で切り、起動時に UC 写像して直ちに P=0 に戻す。追加 PT 数は ceil((base の 4MiB 内 offset + R)/4MiB) で、整列済み BAR2 では最大 2 頁。PT は master の寿命まで残し、後の map/unmap で回収しない。BAR2 の予約は起動時の永久予約で、層1 は予約済み範囲と全対象 PTE の Present=0 を確認して supervisor/RW/PCD で恒等写像する。unmap は P を落とし TLB を flush するだけで、予約と PT を保持して再開始時に再利用する。FIXED 型の低メモリ構成は従来の workspace 1 頁を保ち、GF の写像に不足すれば 98 へフォールバックする。
 **GeForce 層2 push の予算と寿命**: pushbuffer は一般 VRAM から 4KiB 整列の

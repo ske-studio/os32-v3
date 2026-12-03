@@ -17,7 +17,7 @@
 5. MACHCFG は root 初期化直後に /etc/machine.cfg を読んで確定する。FEP 起動時の再読込を設けない。
 6. KAPI v89 の ABI 世代 2、384 口、2 頁 trampoline を基準にする。
 7. KAPI v90 の slot 298–336 を含む現行表から生成し、IME は既存 slot の target だけを接続する。
-8. 入力 M5〜S4・7c の in2 と現在の FEP 私有 ops v6 を引き継ぐ。B-P の v5 指定は当時の基点。
+8. 2026-11-22 の設計基点は入力 M5〜S4・7c の in2 と FEP 私有 ops v6。B-P の v5 指定はそれ以前の基点。現行の契約は [部品 schema の FEP 行](../../../tools/module_schema.py) を参照。
 9. C04 共通の debug_probe_snapshot と依存検査が main に入った。
 10. PPC の L2・kdebug 窓口は wip/ppc-c04-diag を含む wt/int-ppc-1122b の統合結果を待って使う。
 11. B10 の起動診断は ESCC・LAN のログへ出し、通常像に受入用の成功表示を足さない。
@@ -52,7 +52,7 @@ userland/system/install.c の confirm_install、copy_file、copy_directory と V
 
 | 本線の段 | 後続の PowerPC 段 |
 | --- | --- |
-| M7[3] の B1〜B8 と ime.c（統合済み）。現行の私有 ops v6 を継承する。 | 段1〜4 の共通基点 |
+| M7[3] の B1〜B8 と ime.c（統合済み）。私有 ops は上記の設計基点を使った。 | 段1〜4 の共通基点 |
 | 段1の共有生成器と import 定義の生成依存を整える。 | 段1の PPC pack・pair |
 | 段3の FEP／SQLite 起動・公開・rollback を共通化し、x86 の差分と既存 rollback 試験を承認する。 | 段3の B-P 製品結線 |
 | 段4で共有 KAPI 生成器・描画権限口に変更が及ぶ場合は本線で先に統合する。 | 描画権限口を使う段2、生成器を使う段4 |
@@ -64,7 +64,7 @@ userland/system/install.c の confirm_install、copy_file、copy_directory と V
 
 ## §4 検証と公開
 
-段1・2は make ppc-ci-image と専用 CHECK、段3は同ビルドと静的 SQL の境界・既存 x86 rollback 試験、段4は make all と make ppc-ci-image。各段で変更試験の変異と check lint。pair 誤受理、remote の切詰め、失敗時の予約解除、素入力への target 差戻しを各段の観測で赤にする。公開 KAPI の番号・署名・版を維持する。B-P 単独では承認済み共通化の直後と B-P 統合直後を同一条件でビルドし、x86 成果物のバイト差ゼロを受入条件とする。各統合基点で x86 の生成表・部品・map・関数別逆アセンブルを比較し、上記で予想した差を実測で特定する。
+当時の記録。段1・2は make ppc-ci-image と専用 CHECK、段3は同ビルドと静的 SQL の境界・既存 x86 rollback 試験、段4は make all と make ppc-ci-image。各段で変更試験の変異と check lint。pair 誤受理、remote の切詰め、失敗時の予約解除、素入力への target 差戻しを各段の観測で赤にする。公開 KAPI の番号・署名・版を維持する。B-P 単独では承認済み共通化の直後と B-P 統合直後を同一条件でビルドし、x86 成果物のバイト差ゼロを受入条件とする。各統合基点で x86 の生成表・部品・map・関数別逆アセンブルを比較し、上記で予想した差を実測で特定する。
 
 使い捨て HDD へ install し、その HDD を / として起動。PC-98 と mac99 の通常シェルで Shift+Space、候補、確定、学習、再起動後の list/export、delete/clear、切替・info・suspend/reopen を同一辞書で比較する。壊れた辞書・pair 不一致は素入力で操作可能。PM は SHA、pair、辞書・媒体識別値、mount 元を記録し、PC-98 固有の入力・画面は NP21/W、G4 公開判定は実機の USB 変換と電源再投入後の学習で確認する。
 

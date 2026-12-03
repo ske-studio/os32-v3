@@ -13,7 +13,7 @@
 **このリポジトリ os32-v3 が現行** (os32 の v2.x は戻り先、[VERSIONS](docs/decisions/VERSIONS.md) §2)。
 **カーネル層に分かっている不具合があるあいだは新機能より先に直す**、**カーネルの機能は整数演算が第一、浮動小数点が要るときは実装前にユーザーに確認**、**2026-11-14 から HAL 中心期: 装置は HAL の口の実装として作り、arch の拡張と HAL と関係の薄い新装置は着手しない** ([POLICY_DEV](docs/POLICY_DEV.md) §1・§2)。
 
-実装者の完了条件と PM の取り込み・節目の検査は [ROLES §0「検査」](docs/tasks/agents/ROLES.md) に従う。`make all` は PM が担当する。手本がある移植は [PORT_FLOW](docs/tasks/agents/PORT_FLOW.md) に従い、宣言・コーディングの段ではビルドしない。
+実装者の完了条件と PM の取り込み・節目の検査は [ROLES §0「検査」](docs/tasks/agents/ROLES.md) に従う。実装者は触った機種の `make all` と触った検査を回し (ROLES §0「検査」、os32-delegate)、PM は取り込みの CI・受入と節目の全体の `make all` を担当する。手本がある移植は [PORT_FLOW](docs/tasks/agents/PORT_FLOW.md) に従い、宣言・コーディングの段ではビルドしない。
 
 ## Build Commands
 

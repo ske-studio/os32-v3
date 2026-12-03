@@ -105,7 +105,7 @@ python3 .claude/skills/run-os32/driver.py build kernel programs
 ある本体で回る** (worktree には `.env` が無く、`-lc` が見つからず落ちる)。
 worktree で直接 `make` するなら `make CROSS_DIR=~/opt/cross <target>`。
 
-`make check` はホスト試験と検査の全体を回すもので、このスキルの範囲外。
+ホストの登録検査は `python3 -B -m tests.infra.ci run --check <id>` で個別に実行する。ID と実行範囲は [検査の索引](../../../docs/TESTS.md) を参照。
 どのビルドと検証が要るかは `docs/08_build.md` §8-4 を参照。
 
 ## 配備

@@ -242,13 +242,9 @@ shim はパスを最初に一度だけ自分のスタックへ写す。束の370
 
 ### `exec_run` の構造と分割壁
 
-`exec_run()` は約 280 行だが**関数分割はしない**。内部で `exec_setjmp()` / `exec_longjmp()`
-によるコルーチン的制御を持ち、setjmp 後のブロック (ローカル変数の寿命、`saved_esp` の
-インライン asm、`exec_nest_level` の増減) は物理的に別関数へ出せない。
+`exec_run()` と `exec_start()` は、[exec.c](../sys/kern/exec/exec.c) が取り込む [exec_launch.inc](../sys/kern/exec/exec_launch.inc) の `exec_launch()` を呼ぶ。パス解決・ヘッダ検証・起動準備を共通化し、そこで子の終了または park から戻る点を `exec_setjmp()` に保存する。
 
-1. setjmp 後のブロック (argv 構築 + asm 実行) は分離禁止
-2. 拡張は setjmp 前のブロック (パス解決・ファイル読込・ヘッダ検証) にだけ足す
-3. 300 行を超えたら、setjmp 前を `exec_load_binary()` として切り出すことを検討する
+`exec_longjmp()` が戻るまで、復帰点を持つ呼出しフレームは生きている必要がある。先に return する補助関数に復帰点を移さない。復帰側では setjmp 後に変更した自動変数に頼らず、保存済みの呼出し元の文脈を使う。
 
 (構造分析レポート `exec_run_analysis.md` (2026-04-16) は削除済み。必要なら git 履歴。)
 

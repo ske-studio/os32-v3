@@ -29,5 +29,7 @@ CD の `.PKG` から hd0 へ入れる。hd0 の扱い (順序・ERASE・鍵) は
 
 ## 確かめ
 
-`make check-hdd-stage2-host` (`test_hdd_stage2.py (旧版 f26dff44ab09)`、`cdinst_host.c (旧版 02d9e8c00598)`) のケース `ok817`・`ok1663`・`modes`・
+`python3 -B -m tests.infra.ci run --check install_replace` は再導入の確認・取消・失敗時の復旧を模擬媒体で検査する。
+
+当時の記録。`make check-hdd-stage2-host` (`test_hdd_stage2.py (旧版 f26dff44ab09)`、`cdinst_host.c (旧版 02d9e8c00598)`) のケース `ok817`・`ok1663`・`modes`・
 `preflight`・`paths`・`final`・`incomplete` と real PKG paths (実物の `packages/*.PKG` の全項目が `inst_check_path` を通る)。

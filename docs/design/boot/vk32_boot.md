@@ -3,7 +3,7 @@
 ソース: `boot/vk32_boot.c` (`vk32_boot`)・形式 `boot/boot_defs.h` (「VK32 ヘッダ (v2)」・`VK32_ERR_*`・`VK32_LOAD_MIN`・`VK32_LOAD_END`)・呼び手 `boot/boot_main.c`・FD の同じ手続き `boot/loader_fat_new.asm` (`pm_vk32_boot`)・生成 `tools/mkvmkernel.py`
 
 `vmkernel.lz4` (VK32 v2) を検査して展開する HDD ローダの手続き。FD ローダの `pm_vk32_boot` は**同じ順序・同じ `VK32_ERR_*`**で
-検査する (同じ壊れた像に同じ番号を返す)。生成側 (HC level 12・`MAX_IMAGE_SIZE` の上限) は `docs/08_build.md` §8-2。
+検査する。長さの上限は読み込み経路ごとに決まる。生成時の公開上限は [ビルド手順](../../08_build.md) を参照。
 
 ## 形式 (VK32 v2、リトルエンディアン)
 
@@ -23,7 +23,7 @@ CRC32 は zlib.crc32 と同じ。v1 の像はどちらのローダも `VK32_ERR_
 
 ## 検査の順序と戻り値
 
-1. 長さ: 共通部 16B 未満か `MAX_IMAGE_SIZE` 超 → `VK32_ERR_SIZE` (-1)
+1. 長さが共通部 16 B 未満、または経路の上限を超えると `VK32_ERR_SIZE` (-1)。FD は `MAX_IMAGE_SIZE`、HDD は [hdd_image_capacity](../../../boot/boot_defs.h) に高位集積域の容量を渡した値。
 2. magic → `ERR_MAGIC` (-2)、version → `ERR_VERSION` (-3)、entry_count が 0 か上限超 → `ERR_COUNT` (-4)
 3. header_size ≠ `VK32_HEADER_SIZE(n)` かファイルより長い → `ERR_HEADER` (-5)
 4. image_size ≠ 読んだ長さ (完全長。切り詰め・1B 足す) → `ERR_LENGTH` (-6)

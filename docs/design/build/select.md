@@ -1,7 +1,7 @@
 # build/select.mk — カーネルのビルドを 1 系統にし、像の構成の軸を作る (BUILD_UNIFY_DESIGN)
 
 > 状態: **現行 (2026-11-17)** — 出所: 機種依存の分離の作り直しの 2 段目 (ユーザー決定 2026-11-17「共通ソースが機種ヘッダを読む数 0・ビルド 1 系統・入口の骨格 1 本」)。Opus 5.5 のレビュー 2 回で確定。段 1a〜5 は実装済み。§1 の実物は段 1a の前 (origin/main `75c7c6f69`) の姿。
-ソース: `build/select.mk`、`build/images/`、`build/sources/`、`build/arch/`、`build/platform/`、`build/features/`、`build/targets/ppc-powermac.mk`
+ソース: `build/select.mk`、[sys/conf/images/](../../../sys/conf/images/)、`build/sources/`、`build/arch/`、`build/platform/`、[sys/conf/features/](../../../sys/conf/features/)、`build/targets/ppc-powermac.mk`
 
 ## 1. 実物 (origin/main `75c7c6f69`)
 
@@ -119,7 +119,7 @@ legacy の式は今の `select.mk` に末尾の一覧を足しただけ (x86 の
 ### 段 1b — compile だけの計測を消し、`make ARCH=ppc` を製品の入口にする
 
 - `C_COMMON_COMPILE_ONLY_PPC` は PPC 製品外の共通ソースを `common-compile` で検査する。
-- compile だけの計測は持たない。共通のソースが機種のヘッダを読まないことは層の検査 `include_layers` が、PowerPC でも組めることは `make ppc-ci-image` の `common-compile` が見る。
+- compile だけの計測は持たない。共通のソースが機種のヘッダを読まないことは層の検査 `include_layers` が、PowerPC でも組めることは 登録検査 `python3 -B -m tests.infra.ci run --check ppc_common_compile` が見る。
 - 最上位の `make ARCH=ppc PLATFORM=powermac [IMAGE=kboot-*] [旗] [kernel]` が製品の入口。最上位の `Makefile` が `build/config.mk` (→ `select.mk`) と `build/targets/ppc-powermac.mk` を 1 回ずつ読む (別の Makefile への sub-make は挟まない)。
 - root の像に入るユーザーのバイナリ (`kb-user`) は、この make の `build/ppc-user.mk` の置き場 `PPC_USER_OUT` が像の置き場 `KB_SH_OUT` と同じならそのまま組む。違う時 (link の像は置き場と profile が別) は、置き場と profile を替えて同じ `Makefile` を呼ぶ。
 - 最上位の ARCH=ppc の `kernel-compile` は拒否する (像を組むのは `kernel` の旗と出力だけ。`build/targets/ppc-powermac.mk` は `build/kernel-objects.mk` を読まない)。x86 の式から、定義する所が無くなった `C_PLATFORM_NEW` を外した。
