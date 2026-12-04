@@ -14,6 +14,9 @@
 | クロスの道具 | `/home/hight/opt/cross` (binutils 2.41・GCC 13.2.0・newlib 4.4、newlib は nano 構成が必須 — 通常構成だと各 .bin が約 3 倍で FD に収まらない)。PowerPC は `/home/hight/opt/cross-ppc` (powerpc-elf、GCC 13.2.0、tools/ppc/build_cross.sh)。ビルドは PATH に `$HOME/opt/cross/bin` と `$HOME/.cargo/bin` |
 | `.env` | 本体にだけある (中身は出力しない [D3])。作業木には無いので `CROSS_DIR ?= /usr/local/cross` が効いて試験が落ちる — 作業木では `CROSS_DIR=/home/hight/opt/cross` を明示し、依頼文にも書く。codex の sandbox では 32 bit の native が SIGSYS で動かないので native は PM が回す |
 | NHD の sudo | `/etc/sudoers.d/os32-nhd` (mount・umount・losetup・e2fsck・mkfs・cp・mkdir・rm を NOPASSWD、nhd_deploy.py 用) |
+| 手元 NP21/W への配備 | 作業木では配備先が `/tmp/np21w` になるため、`export NP21W_DIR=/mnt/c/Users/hight/Documents/np21w` で実際の置き場を指定する。 |
+| 200 MB の NHD | deploy-kernel の sync-from-hostdrv は HDI・ROM・zold まで写して容量を超える。NP21/W を止め、`tools/nhd_deploy.py` の `pull` → `sync` → `deploy` で系のファイルだけを配備する。 |
+| zsnes の保持 | prune を呼ぶ make の配備には `NO_PRUNE=1` を渡し、ゲストの `/usr/bin` にある zsnes を残す。 |
 | Windows の Python | `C:\WATCOM\.venv\Scripts\python.exe` (uv、pillow・pyserial)。WSL のパスは `wslpath -w` で渡す |
 | WSL のネットワーク | NAT (2026-10-16、WSL 3 の mirrored は不具合とユーザー判断)。WSL から Windows の 127.0.0.1 は直接届かないので、NP21/W へは `tools/np21w_mcp/np21w_client.py` (直接 → 失敗なら `/mnt/c/Windows/System32/curl.exe`) を通す。新しい道具も urllib を直接使わない。`.wslconfig` は PC 全体の設定なのでユーザーの指示なしに変えない |
 | NP21/W の ai-debug フォーク | `/home/hight/np21w-src` が正 (説明は同じ所の `docs/`)。`make build` で Windows の MSBuild まで、`make deploy` で exe を更新。Windows 側のミラーは編集しない。ソースは CP932・CRLF (新しいファイルは ASCII だけ) |

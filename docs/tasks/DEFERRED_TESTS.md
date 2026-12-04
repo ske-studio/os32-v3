@@ -32,9 +32,7 @@
 
 | ID | 何を残したか | 理由 | 渡し先 |
 |---|---|---|---|
-| GFX-D3 | PEGC・Trident の SHADOW 差分転送 | 現計画から外した | NP21/W の PEGC で P0 の送った面積／塗った面積を 1 回測り、1.5 超なら対象を再検討 |
-| GFX-G5M | GeForce の CPU 転送と M2MF の PUT/GET 別の切替点 | 実機待ち | Ra266 で方向別に測って製品経路を決める |
-| TIME-NOW-COST | CPL=3 からの sys_time_now が 1 回約 171 µs | zsnes の計測で観測 | sol が調査中 (`~/os32-tmp/run/time-now-cost`) |
+| KTIME-TSC-COST | 手元 NP21/W (`7e35e42`) で TSC の起動較正が COST×5・LIMIT で無効になり、sys_time_now は毎回 PIT を読む。CPL=3 で sys_time_now 約 174 µs、get_tick 約 21 µs | カーネル層の不具合。候補 wt/int-1204k の `0a19ddc` で PIT の換算を 32 ビット divl に変更。手元で state=2 READY、diag 全 0、tsc_generation=1、sys_time_now 約 142 µs | PM の解釈: 残りの差約 120 µs は KAPI 出力範囲の確認 (ページ表 6 回、64+56 枠の照合) が候補。sol が wt/kapi-range で修正中 (2026-12-04) |
 | YIELD-HLT | CUI の sys_yield が HLT で次の割り込みまで待ち、短い待ちを超過する | tick 100 Hz で最大 10 ms | 時計の調査と合わせて扱う (`~/os32-tmp/run/time-now-cost`) |
 | PPC-IN2PROB-CUI | PowerMac の in2prob の CUI 受入 (req176 の C) | pc98emu に道具がなく未実施 | 道具を整えて CUI から受入 |
 | SND2-OPNA-EXIT | snd2_test exit で dev=16 を開いたまま dev=17 の OPNA chip_open が rc=9 | 基点 d640009 でも同じ、期待どおりか未判定 | 契約と再現条件を調べる |
