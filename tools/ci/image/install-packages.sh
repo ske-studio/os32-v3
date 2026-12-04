@@ -18,7 +18,20 @@ rm /etc/apt/sources.list.d/ubuntu.sources
 for suite in noble noble-updates noble-security; do
     echo "deb [check-valid-until=no signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $SNAPSHOT $suite main universe restricted multiverse"
 done > /etc/apt/sources.list
-apt-get update --error-on=any
+# One 503 after the retries discards the whole transaction (run 47312748482:
+# 312 of 313 MB fetched in 54 minutes, then failed). Repeat the fetch; archives
+# already downloaded stay in /var/cache/apt/archives within this RUN.
+again() {
+    local attempt
+    for attempt in 1 2 3 4 5 6; do
+        if "$@"; then return 0; fi
+        echo "apt attempt $attempt failed" >&2
+        sleep 60
+    done
+    return 1
+}
+again apt-get update --error-on=any
+again xargs -a /tmp/packages apt-get install -y --no-install-recommends --download-only
 xargs -a /tmp/packages apt-get install -y --no-install-recommends
 mkdir -p /usr/share/doc/os32-ci
 python3 /tmp/notice.py apt > /usr/share/doc/os32-ci/NOTICE
