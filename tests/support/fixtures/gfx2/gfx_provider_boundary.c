@@ -1,6 +1,7 @@
 #include "sys/platform/pc98/gfx_config.h"
 #include "sys/hal/gfx/gfx_core.c"
 #include "sys/kern/exec/exec_gfx_poll.h"
+#include "sys/platform/pc98/ver_backend.c"
 
 const GfxBackendV2 gfx2_v1_shim = {0};
 GfxBackend gfx_backend_pc98, gfx_backend_pegc, gfx_backend_cirrus;
@@ -151,6 +152,62 @@ static int start_cases(void)
     return 0;
 }
 
+/* Dependencies of the CUI shutdown path and the PC-98 device lines. */
+int ring3_call_from_user(void) { return 0; }
+int caller_access_get_user(struct caller_access *out) { (void)out; return 0; }
+struct gfx2_adapter *gfx2_active(void) { return NULL; }
+void gfx2_detach_stopped_heads(struct gfx2_adapter *a) { (void)a; }
+u32 input_irq(void) { return 1; }
+
+static int query_480(GFX_ScreenInfo *info)
+{
+    *info = (GFX_ScreenInfo){.width=640, .height=480, .bpp=8};
+    return 0;
+}
+
+static int has_gfx_line(const char *expected)
+{
+    VerSnapshot snapshot = {0};
+    OS32_VerInfo report = {0};
+    gfx_ver_state(&snapshot.gfx, &snapshot.gfx_kind, &snapshot.gfx_active);
+    pc98_ver_devices(&snapshot, &report);
+    for (u32 i = 0; i < report.count; i++)
+        if (!kstrcmp(report.lines[i].text, expected)) return 1;
+    return 0;
+}
+
+static int ver_target_cases(void)
+{
+    static const GfxMode mode = {.width=640, .height=480, .pitch=640, .format=GFX_FMT_PACKED8};
+    gfx_set_backend_pref(GFX_PREF_AUTO);
+    gfx_backend_cirrus = (GfxBackend){0};
+    gfx_backend_pegc = (GfxBackend){.name="packed", .modes=&mode, .mode_count=1, .query=query_480,
+                                    .init=packed_init, .probe=probe};
+    gui = 1;
+    fallback = 0;
+    client = (struct ledger_surface){0};
+    packed = (struct ledger_surface){.backend=LEDGER_SF_PEGC, .first=200, .npages=75,
+                                     .planes=1, .format=GFX_FMT_PACKED8};
+    kmemset(ledger_surfaces, 0, sizeof(ledger_surfaces));
+    ledger_surfaces[0] = packed;
+    ledger_surfaces[0].role = LEDGER_ROLE_DISPLAY;
+    gfx_prepare_backend();
+    gfx_backend_cirrus = gfx_backend_pegc;
+    if (!has_gfx_line("GFX: PEGC 640x480x8 bpp; GUI target")) return 10;
+    client = packed;
+    client.backend = LEDGER_SF_CIRRUS;
+    client.first += packed.npages;
+    ledger_surfaces[1] = ledger_surfaces[0];
+    ledger_surfaces[1].backend = LEDGER_SF_CIRRUS;
+    if (!has_gfx_line("GFX: unknown; GUI target")) return 11;
+    gfx_prepare_backend();
+    gfx_init_mode(0);
+    if (!has_gfx_line("GFX: Cirrus 640x480x8 bpp; active")) return 12;
+    gfx_shutdown();
+    if (!has_gfx_line("GFX: Cirrus 640x480x8 bpp; GUI target")) return 13;
+    return 0;
+}
+
 static int verify(void)
 {
     GfxMode m = {.width = 640, .height = 200, .pitch = 80, .format = GFX_FMT_PLANAR4};
@@ -201,6 +258,7 @@ void _start(void)
     int rc = verify();
     if (!rc) rc = registry_cases();
     if (!rc) rc = start_cases();
+    if (!rc) rc = ver_target_cases();
     __asm__ volatile("int $0x80" :: "a"(1), "b"(rc));
     __builtin_unreachable();
 }

@@ -13,7 +13,7 @@ SYS_VERSION は20文字以内を静的検査。
 - 実行時 NOSPC / count=0 の経路は作らない。上限付き helper の超過検出は host では失敗とし、実行時は当該行だけ `<label>: unknown` にする。Commit/CRC は最大長が既知の専用書式で必ず維持。
 formatter に cold 属性を付ける。
 
-- formatter は gfx_active に応じて `active` / `GUI target` を必ず付ける。同設定でも GUI 起動前後で語尾は変わり得る。
+- formatter は gfx_active に応じて `active` / `GUI target` を必ず付ける。CUI で描画先が未確定なら `GFX: unknown; GUI target`、GUI 往復後は保存した選択に `GUI target` を付ける。
 
 - formatter は `sqlite stack high-water=%u of %u` と `services: %s public=%u` を debug 行にする。詳細ページ数等は既存 services_report に残し、ver の要約には含めない。
 

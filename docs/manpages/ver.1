@@ -19,6 +19,8 @@ OS32のバージョン番号、ハードウェア構成、KernelAPI バージョ
 - KernelAPI バージョン番号
 
 GFX の `active` は稼働中の backend、`GUI target` は次回の描画先を示す。
+Cirrus が候補で描画先が未確定なら、起動直後は `GFX: unknown; GUI target` と表示する。
+GUI から戻ると、選択された描画先とモードを表示する。
 `gf2 leave` 後の `GeForce ...; GUI target` は選択が残っていることを表す。
 このとき実際の表示出力は98へ戻っている。
 
