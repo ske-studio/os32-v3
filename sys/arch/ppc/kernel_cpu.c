@@ -73,7 +73,7 @@ void ppc_cpu_power_init(u32 pvr)
     if (version == PPC_PVR_7455)
         hid |= PPC_HID_NAP;
     else
-        hid &= ~PPC_HID_NAP; /* 7450: QuickSilver hangs with NAP; MACHCFG P-R4. */
+        hid &= ~PPC_HID_NAP; /* 7450: no NAP (QuickSilver hung; MPC7450CE errata 39/49 suspected, rev unrecorded); MACHCFG P-R4. */
     /* SGE/BTIC/LRSTK/FOLD/BHT are unrelated to power saving; preserve them. */
     ppc_sync();
     ppc_write_hid0(hid);
