@@ -34,7 +34,7 @@
 正典の手順はスキル [os32-delegate](../../../.claude/skills/os32-delegate/SKILL.md) §2-1 (起動は `~/os32-tmp/bin/codex_run.sh`、見張りは `~/os32-tmp/bin/watch_new.sh <段>/impl.log` を裏で)。
 
 - **モデルは正式な ID** (表は [ROLES](ROLES.md) §2、確かめ方は `codex debug models`)。略称は rc=1。`resume` も `-m` を付ける (ユーザー指摘 2026-11-18)。
-- **見張りは途中も** (ユーザー指示 2026-11-04): watch_new.sh は new (終わった)・stall (10 分伸びない)・alert (混雑)・tick (15 分) を知らせる。tick と stall では `~/os32-tmp/bin/progress.sh <段>` で差分の量とログの最後を見て、ずれていれば止めて出し直す。
+- **見張りは途中も** (ユーザー指示 2026-11-04): watch_new.sh は new (終わった)・stall (10 分伸びない)・alert (混雑)・tick (15 分) を知らせる。 **tick と stall は終わりではない** — 張り直す (2026-12-04、tick を終わりと読み違え、自前の pgrep の待ちに切り替えて sol の 2 件を 1〜2 時間見落とした)。tick と stall では `~/os32-tmp/bin/progress.sh <段>` で差分の量とログの最後を見て、ずれていれば止めて出し直す。
 - **nohup で切り離した codex は終わっても知らせが来ない** (2026-11-04 に 2 時間半気づかなかった) — 必ず codex_run.sh と watch_new.sh を使う。ログの `rc=` を grep する待ちは、試験の出力の `rc=0` と取り違える。
 - **`--add-dir` は書き込みも許す** (2026-11-04、照らすために渡した別の段の作業木が書き換えられた)。渡すのは書いてよい場所 (自分の run の置き場) だけ。読ませるだけなら merge するか `git show <枝>:<パス>` で読めと書く。メーカー資料のミラーも渡さない (読むだけなら渡さなくても読める)。
 - **codex の sandbox は api.github.com に届かない** — CI の実測など GitHub の run・artifacts を読む段は、PM が `gh` で取って run の置き場に置き、依頼に「gh は叩かない、このデータを使う」と書く。

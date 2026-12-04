@@ -135,6 +135,8 @@ HTTP の timeout はコマンドの未実行・停止を意味しない。
 画面・実行状態・完了印を照合し、実行中かシリアル不整合かを切り分ける。
 待ち時間は [V3]、再送・再起動の判断は [run-os32](../.claude/skills/run-os32/SKILL.md#実行制御と通信) を参照。
 
+aidebug が起動時から応答しない場合は Windows で `netsh interface ipv4 show excludedportrange protocol=tcp` を実行する。HNS (WinNAT) の予約に aidbport が含まれると bind に失敗し、NP21/W だけが起動する。12-04 は 7981〜8080 に 8025 が入り、Windows の再起動で空いた。ポートを移す場合は ini の aidbport・NP2NETSOCK と接続側の NP21W_AIDEBUG_URL を合わせれば再ビルドは不要。
+
 ### 4-8. NHD の配備とロック
 
 NP21/W が NHD を開いたままでは配備が反映されない ([D1])。
@@ -237,6 +239,7 @@ I/O 許可で n だけ開けると、ワード幅の命令は n+1 が閉じて�
 
 | 道具・口 | 用途・参照先 |
 |---|---|
+| NP21/W aidebug の HTTP | 応答ごとに接続を閉じる。req189 では約 25 万回の読み取りすべてで再接続し、pixels (約 85 MB/走行) の並列採取は読み手が追いつかず unpaired になった。大量のシリアル採取は 1 本ずつ行う |
 | `driver.py cmd` / `cmd --wait` | 短いコマンド / 長い試験と完了印。run-os32「短いコマンド」「長いコマンド」 |
 | `driver.py smoke` | 生存確認。run-os32「生きていることを示す」 |
 | `driver.py pull` | ゲストのファイル採取。run-os32「ゲストのファイルをホストへ」 |

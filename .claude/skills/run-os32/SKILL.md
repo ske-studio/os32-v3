@@ -259,6 +259,7 @@ CUI で `os32gui on` を実行して `GUI=1` を永続化する (既存の設定
 
 | 症状 | 観測と注意 |
 |---|---|
+| NP21/W は起動するが aidebug に接続できない | [POLICY_DEBUG §4-7](../../../docs/POLICY_DEBUG.md#4-7-api-timeout-とハング) の手順で Windows の予約ポートを照合する |
 | 例外・ハング | `emu_fault`、`emu_regs`、`emu_disasm`、必要範囲の `emu_read_mem`。CS:EIP、CPUモード、ページ変換を照合する |
 | IRQ が来ない | `emu_pic` と EFLAGS.IF、IDT/ISR、デバイスの許可状態を照合する。PC/AT の IRQ/EOI 定数を持ち込まない |
 | 画面 | テキストは `emu_tvram`、描画は `emu_screenshot`、モードは `emu_gdc`。スクリーンショットを取得しただけで正常としない |

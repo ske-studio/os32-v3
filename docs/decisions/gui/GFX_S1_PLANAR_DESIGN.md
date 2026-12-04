@@ -1,6 +1,6 @@
 # S1 設計票（r3 起草）　PC-98 PLANAR4 のページ復元と転送量
 
-> 状態: **確定 (2026-11-29、sol 3 回で確定可、PM が B1b の採時点を補記)** — 親設計 [GFX_ACCEL_HAL_DESIGN](GFX_ACCEL_HAL_DESIGN.md) の S1。基準の計測は pc98emu req129 (~/os32-tmp/evidence/gfx-s1-6d568c208/ は pc98emu 側、集計の写しは本線の ~/os32-tmp/run/gfx-s1-result/)。合格値 1.5 を維持、復元だけの下限が 1.5 を超えた組は実測後に PM に戻す。
+> 状態: **確定 (2026-12-04)** — S1 は方式 0 で閉鎖。選定結果は末尾の「結論」、元の対象と条件は [親設計](GFX_ACCEL_HAL_DESIGN.md) §4 を参照。
 
 ## r2 → r3 の変更点
 
@@ -109,3 +109,17 @@ VRAM 読みが支配的なら後段の候補は頁別の RAM 影。全面なら 
 ## 5　ユーザーに諮ること
 
 現時点の採決事項は 0 件。段 A の結果 (pc98emu req135、2026-11-30、証拠は pc98emu 側の ~/os32-tmp/evidence/gfx-s1a-5a09872/summary_6ops.md) では、復元だけの byte 下限の比は 6 組とも 1.5 以下 (最大は menu の 0.527)。段 A で復元のみの byte 下限が 1.5 超と確認された組についてのみ、PM から「当該組の実測下限に基づく合格値」を諮る。対象・実測・実現できた書込量を揃えて提示する。
+
+## 結論 (2026-12-04)
+
+ユーザー「今の書き方のまま閉じる (推奨)」。pc98emu req189 の outer では move・scroll・menu・desktop・char・list の 6 操作すべてで方式 0 (現行の矩形コピー) が最速だった。
+
+| 方式 | outer の所要時間 (方式 0 比、6 操作) |
+|---|---|
+| 0 | 基準。6 操作とも最速 |
+| 1 | +3〜283% |
+| 2〜4 | +6〜904%。書込バイトは減少 |
+
+§3 の選定条件を満たす候補がなく、B2・C は行わず、pixels の残り 11 組の採取を終了した。証拠は pc98emu の `~/os32-tmp/evidence/gfx-s1b-fix/` の `c_selection.json` と `step1_vs_stageA.md`。Ra266 での比較は [持越し台帳](../../tasks/DEFERRED_TESTS.md) の GFX-S1-RA266。
+
+req189 では段 A と同じ warm 308 回で揃えた。診断版 gshell の `s1_measure` は `gf_accept` の計時を止め、`s1_phases` が採時するため、GFW1 の増加を終了条件に使えない。

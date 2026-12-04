@@ -1,6 +1,6 @@
 # TASK_IO_TIER — I/O の Tier 制御 (協調点の Tier・予算・設定表・pump)
 
-> 状態: **受入待ち (2026-11-21)** — A0〜A5・T1・T2・D1〜D5・C1・C2・L1・E1・E2 は済み。LAN 一括転送に依る受入は TASK_LAN_BULK 着手時。詳細設計は [IO_TIER_DESIGN](../../decisions/IO_TIER_DESIGN.md)。
+> 状態: **持越し・保留 (TASK_LAN_BULK 待ち、12-04)** — A0〜A5・T1・T2・D1〜D5・C1・C2・L1・E1・E2 は済み。LAN 一括転送に依る受入は TASK_LAN_BULK 着手時。詳細設計は [IO_TIER_DESIGN](../../decisions/IO_TIER_DESIGN.md)。
 > 関係: 最初の利用者は票 TASK_LAN_BULK (docs/tasks/network/)。時計は票 TASK_TICK_1KHZ の T1。
 
 ## 0. ユーザー決定 (2026-11-14)

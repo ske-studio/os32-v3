@@ -74,7 +74,7 @@ STEP は両機種共通の段名 probe / format / partition / verify / finish。
 
 ## 実装段と受入
 
-明示番号を受ける段 4b は未実装で、現行の hdprep は容量引数 1 個を受ける。段 5 の両機種受入は未確認。
+明示番号を受ける段 4b は main 9450feb。U35 の両機種共通の書式を配るため、tests/infra/ppc_install_media.py の verify は媒体内の format.1・hdprep.1 を docs/manpages/ の原本と照合する。段 5 の両機種受入は未確認。
 
 各段は試験・文書を含む差分（追加＋削除）350 行以内、受入 10 項以内。各段で両提供者をビルド可能にし、公開書式の切替は提供者の準備後に行う。
 
