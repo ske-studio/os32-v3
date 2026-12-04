@@ -4364,7 +4364,7 @@ environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
 needs = []
-expect = "起動較正の期限前の標本 0、周回・窓両端・上限・起動較正失敗後の PIT 進行、READY 後の要求・PIT 標本 0、IRQ7/15 の IRR 復帰と PIT 標本 5 I/O"
+expect = "起動較正の期限前の標本 0、周回・窓両端・上限・起動較正失敗後の PIT 進行、READY 後の要求・PIT 標本 0、IRQ7/15 の IRR 復帰と PIT 標本 5 I/O、両 PIT 周波数で物理 IRQ 数の下位語周回前後の有理式換算"
 limits = "IRQ と前景を順に動かすホスト模型。割込み配送の実時間と実機の信号は別受入"
 gates = ["push", "main"]
 mutations = [
@@ -4372,6 +4372,7 @@ mutations = [
  { id = "early_sample", config = "pc98", when = "after_build", replace = "sys/platform/pc98/tsc_clock.c", old = "if ((int)(ms - next_work_ms) < 0) return;", new = "/* sample immediately */", fail = "early calibration sample" },
  { id = "master_stays_isr", config = "pc98", when = "after_build", replace = "sys/arch/x86/kernel/isr_stub.asm", old = "mov     al, OCW3_IRR", new = "mov     al, OCW3_ISR", fail = "master IRR restore" },
  { id = "slave_stays_isr", config = "pc98", when = "after_build", replace = "sys/platform/pc98/pic.c", old = "slave_isr = (u8)inp(PIC2_CMD);\n    outp(PIC2_CMD, OCW3_IRR);", new = "slave_isr = (u8)inp(PIC2_CMD);", fail = "slave IRR restore" },
+ { id = "pit_conversion_loses_high_word", config = "pc98", when = "after_build", replace = "sys/platform/pc98/pit_time.c", old = "(unsigned int)(cycles >> BITS_PER_U32)", new = "0", fail = "PIT conversion across high word" },
 ]
 
 [[check]]
