@@ -73,6 +73,7 @@
 | U65 | ユーザー 2026-12-03「PC98EmuでやらせるPC98内のテスト内容も同じような棚卸しをしてください。」問いへの回答「週次で一式、毎回は今のまま (推奨)」 | PM の解釈: B1・B2・C1〜C11・S1・G1・M1 の 16 項目は U63 の pc98emu 週次。毎回は FD・HDD の ver、hsync、selftest、boot.log、PowerMac の起動を確認する。 |
 | U66 | ユーザー 2026-12-03、同じ問いへの回答「別票で分ける (推奨)」 | PM の解釈: 起動自己試験の閉じた確認はホスト週次へ移し、起動は本筋を残す。SLACK 全一巡は週次診断起動へ。[確定設計](../../decisions/kdebug/KSELFTEST_SPLIT_DESIGN.md)。 |
 | U67 | ユーザー 2026-12-04 (fable reviewer のセッション)「効果の測定はいらない」「いや、明示的に私が求めなければ比較は要らないです。訂正するのではなく削除する方向で修正して」 | PM の解釈: 設計・レビュー・依頼に比較検討や効果の測定を入れるのは、ユーザーが明示して求めた時だけ。既存の比較・測定の段は削除する。 |
+| U68 | ユーザー 2026-12-04 (fable reviewer のセッション)、問い「A: 通常の配信元に替える / B: 戻るのを待つ / C: CI イメージをやめて外す」への答え「a」 | PM の解釈: CI イメージ (ghcr.io/ske-studio/os32-ci) の apt は、日時を固定した snapshot.ubuntu.com に頼らず、base イメージの通常の Ubuntu の配信元から入れる (main 5e944d0)。snapshot の不調 (502・503・低速・digest 不一致) で公開が落ち続けたため。[CI イメージの設計](../../decisions/tools/CI_IMAGE_DESIGN.md)。 |
 
 
 「push ごとに全部を変異込み」と書いていた所 (2026-11-25 に直した。P7-3 で但し書きを消す): `docs/POLICY_CI.md` G1・R4、`docs/tasks/agents/ROLES.md` §0「検査」、`docs/tasks/agents/PARALLEL_BRANCHES.md` §3、`docs/tasks/agents/PORT_FLOW.md` の段 8、`docs/tasks/agents/HANDOVER_2026-10-25.md` §1 の 2 行、`docs/08_build.md` (§8-1 の CI の段落・木の図・`make check` の表・§8-6)、`docs/POLICY_DEV.md` §6 の 1 行、`docs/design/tools/ci/gate.md` (F1・§2)・`sep_identity.md` §4、`CLAUDE.md` の Build Commands、スキル `os32-ci-read`・`os32-delegate`・`os32-test-basis`・`os32-arch-sep`。
