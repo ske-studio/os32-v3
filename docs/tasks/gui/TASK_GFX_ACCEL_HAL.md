@@ -11,7 +11,7 @@
 
 ## 1. 要約
 - 方式: 描画の速い backend (GeForce) は DIRECT — libos32gfx・libos32gui・WM が HAL の口 (KAPI の submit) から VRAM へ直接。Trident・PEGC・PC-98・Cirrus は SHADOW (RAM の CLIENT + present) のまま。
-- 重要度の順: P0 (典型操作の計測) → D1 (GPU の fill と put) → D2 (窓の移動・スクロールを VRAM の中の複写) → D3 (SHADOW の変わった所だけ。PEGC・Trident 分は現計画から外し、再検討の条件は [持越し台帳](../DEFERRED_TESTS.md) の GFX-D3) → D4 (文字の mono) → D5 (M2MF)。
+- 重要度の順: P0 (典型操作の計測) → D1 (GPU の fill と put) → D2 (窓の移動・スクロールを VRAM の中の複写) → D4 (文字の mono) → D5 (M2MF)。
 - 今回足す口は INDEX8 専用。16/32bpp の形式付きの口は別の版 (他社カードの調べ `~/os32-tmp/run/gpu-survey/SURVEY.md` §6 の 17 件と合わせる)。
 - 段の表・並列の順・試験と変異は確定設計の §7・§8。
 
@@ -38,6 +38,5 @@ PEGC は資料どおり 16 ビットのバスで、dword と rep movsd が同じ
 | 表示分離 | D/E1〜E3 は main。Cirrus の CUI↔GUI は受入済み (req181)。 |
 | S1 | 閉鎖。[PLANAR4 設計の結論](../../decisions/gui/GFX_S1_PLANAR_DESIGN.md#結論-2026-12-04)。 |
 | G4m | 不透明 MONO の製品経路は main `4a4a1fde3`。実機受入は未確認。 |
-| G5m | 持越し (実機 Ra266 待ち)。CPU と M2MF の計測基盤は main `b7329984b`・`95e899454`。再開条件は [持越し台帳](../DEFERRED_TESTS.md) の GFX-G5M。 |
 
-S1 専用の診断コードと検査はこの段で撤去済み。P0 の面積計測は GFX-D3 の再検討条件を測るために残した。
+S1 専用の診断コードと検査はこの段で撤去済み。

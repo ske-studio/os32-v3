@@ -270,7 +270,6 @@ add_dirty(w, rv − cp)                               // Paint で返す
 | D2 (D1 の文字) | 600×400 を 16 行スクロール | 240KB = 5.9ms | 2 (アプリ 1 + WM の SCROLL) / 3 / blit 1・fill 1・put 3 (16 行 × 600B を 4KiB の小片で) / 2 + 3 t_d / 約 9.7KB = 0.23ms |
 | D4 | 同じスクロール | — | 2 / 3 / blit 1・fill 1・mono 1 / 3 / 約 1.3KB |
 | D5 | 64KB の不透明の画像 | 1.5ms | 16 (区画ごと) / 16 / M2MF 16 / 16 / 64KB (CPU は空かない) |
-- D3 (変わった所だけ、SHADOW の側) は Trident・PEGC・GeForce の SHADOW に効く。対象は P0 で「塗った面積に対する送った面積の比」が 1.5 を超えた操作。
 - P0 は r2 のとおり (区間は入力 → GPU の完了、warmup 10・本番 50、Trident は 80ns の版)。D1 の後に回し直して t_f が大きければ (命令数 × t_f が SHADOW の present を超える操作があれば)、「束の中では待たない」口を層 3 の別票にする。これは性能の改善の票で、既定を DIRECT にすることは変えない。
 
 ## 5. backend ごとの対応
@@ -314,10 +313,8 @@ vmkernel +3KB (FD に入る。FD_MIN_FREE_KB=64 を check-packages-host で確�
 | W2 | gshell/src/input.rs:896-926、wm.rs | W1 を呼ぶ、flush_present の前と各周の頭で check → take_regen → 描き直し | W1・L0 | 50 |
 | W3 | gshell/src/scroll_op.rs (新)・handler.rs の表・reqs.rs、os32_gui_shared.h・proto.rs | §3-6 の WM の式、GUI の proto の版を上げる | W1 | 140 |
 | W4 | gshell/src/cursor.rs | DIRECT の下地は gfx_hw_get を 1 回 (160B) | L1 | 30 |
-| S1 | sys/platform/pc98/video/gfx_vram.c・userland/gshell/src/damage.rs | D3。P0 の機種×操作で対象を決める。packed の候補は sys/hal/gfx/gfx_present.c、gfx_vram.c は PC-98 所有 | P0 | 未定 |
 | G4m | sys/dev/video/geforce/gf_hook.c・gf_direct.c | D4: 不透明の mono を gf3_mono で | G3 | 60 |
-| G5m | sys/dev/video/geforce/ (gf_direct.c の PUT/GET 結線) | D5: PUT/GET は方向別の実測で PM が採否・境界・形状を決める | G3・P0 | 70 |
-- 並列: P0a・P0b・H1・H2a は最初に同時に出せる。H1 の後に H2・H3・H4・G1・G2・L0・L1 を同時に。H4 の後に H5・H6。L1 の後に L2〜L7・U1・W4 を同時に。W1 の後に W2・W3。U2 は L0 と W3 の後で、U3・U4 はその後。G4m・G5m は G3 の後。
+- 並列: P0a・P0b・H1・H2a は最初に同時に出せる。H1 の後に H2・H3・H4・G1・G2・L0・L1 を同時に。H4 の後に H5・H6。L1 の後に L2〜L7・U1・W4 を同時に。W1 の後に W2・W3。U2 は L0 と W3 の後で、U3・U4 はその後。G4m は G3 の後。
 
 ## 8. 受入 → 試験・変異 (r2 の表に足す。変異は製品の行を 1 つずつ変える)
 | 指摘 | 試験 | 変異 |
@@ -340,7 +337,7 @@ vmkernel +3KB (FD に入る。FD_MIN_FREE_KB=64 を check-packages-host で確�
 - 実機 Ra266 (ノート、シリアル + カメラ): GeForce の既定 DIRECT で GUI↔全画面↔CUI、page_flip の往復、6 操作 (効果を記録するため)。
 
 ## 9. 未決
-- なし。GeForce の既定 DIRECT はユーザー決定で閉じた (「GeforceはHALからVRAM」)。M2MF を使う大きさは P0 の実測から PM が決める。Cirrus は今のまま。
+- なし。GeForce の既定 DIRECT はユーザー決定で閉じた (「GeforceはHALからVRAM」)。Cirrus は今のまま。
 
 ## 将来への申し送り (今回の範囲外)
 - 3D・浮動小数点の口について、ユーザー決定 (2026-11-08、原文): 「HALではCPUチェックを行いMMX Pentium以上から受け付けるのが現状良いと思います。それ以下は大きめのテーブルを用意して計算させるほうが実用的に思います。」— その口を設計するときに、CPU の検査 (MMX Pentium 以上) と、それより下の CPU に向けた表引きの経路を入れる。
@@ -437,7 +434,7 @@ void gfx_cmd_drop(void);
 ## 確定の後の追記 (2026-11-10、今の main cfb9cec3 との前提の照らし直し、PM 決定)
 - **H2a は不要で閉じる**: H2 は命令の読みの検査に既存の `ring3_user_range_ok` (`sys/kern/exec/exec.c`) を使って着地した (`sys/hal/gfx/gfx_hw_submit.c`)。「要れば `ring3_user_range_readable`」の条件は満たされないので H2a は出さない。§3-2 の断片と §7 の H2a の行を書き換えた (writable は今 `sys/kern/exec/exec.c`)。
 - **S1 と PPC**: `sys/platform/pc98/video/gfx_vram.c` は PC-98 の表示の装置のソース (PowerPC では組まない)。`_flush_dirty_queue()` の `_memcpy_w` は `arch_copy16` 経由。S1 は共通の `gfx/` に asm・pc98 のヘッダを足さない (足すと層の検査 `include_layers` と PowerPC の `common-compile` が止める)。damage.rs のパスは `userland/gshell/src/damage.rs`。
-- **G4m・G5m の位置**: GeForce の PCI の位置は `recover_gf_dev()` (`sys/dev/video/geforce/diag/recover.h`) で決まる。新しい段は 0:13 の直値を書かない (`sys/dev/video/geforce/gf_accept.c` の型を真似ない)。
+- **G4m の位置**: GeForce の PCI の位置は `recover_gf_dev()` (`sys/dev/video/geforce/diag/recover.h`) で決まる。新しい段は 0:13 の直値を書かない (`sys/dev/video/geforce/gf_accept.c` の型を真似ない)。
 
 ## レビュー案 (2026-11-28) — G4m の結線と S1・G5m の計測
 
@@ -454,43 +451,6 @@ G3 の `gf_direct_ops` (sys/dev/video/geforce/gf_direct.c) に mono を置く。
 4. active・INDEX8・ctx を確認し、各帯の送出前に fill と同じ poll と期限取得を通す。poll の rc はそのまま、期限取得失敗と GF の非ゼロ rc（期限切れを含む）は fill と同じ OS32_ERR_IO。gf3_mono の fence 待ちまでを hook の寿命とする。途中の IO・期限切れは上へ返す。当該命令を done に含めず、既に書いた帯を CPU で再送しない。
 5. 登録案 gfx_v1_mono_clip。公開 submit から CPU と GF の結果を同じ番兵面で比べる。幅 1,7,8,9,31,32,33、左欠け 0..7、上下・右欠け、pitch の余白、末尾ぴったり、複数帯、背景 0/255/透過を含む。画素差・範囲外変更とも 0。透明時 GPU 呼出 0、不透明・無欠け時は元 pitch の借用経路で 1。変異は左欠けを byte に切り捨てる、透明を HW に送る、帯 2 の失敗を成功にする。帯 2 の失敗では帯 1 が残り、後続帯の送出 0、done は直前の命令まで。Ra266 GF の DIRECT で公開 submit に不透明 MONO を渡し、GF 発行と背景を含む READBACK 一致を採る。別に通常の PageDown で gfx_draw_font の key=-1、GF MONO 呼出 0、露出帯と周囲の画素一致を採る。§4 D4 の約 1.3KB は、背景が確定した露出帯を不透明命令にするクライアント変更後の見積もり。今回の hook 単独の合否には用いない。
 
-### S1 — SHADOW で転送が増えた場所を決める
-
-以下は 11-28 の計測案。PC-98 PLANAR4 は [S1 の結論](GFX_S1_PLANAR_DESIGN.md#結論-2026-12-04) で閉じた。PEGC・Trident の D3 と G5m は [持越し台帳](../../tasks/DEFERRED_TESTS.md) の GFX-D3・GFX-G5M を参照。
-
-転送の観測点は診断の像だけに組み込む。S1・G5m の実機計測には `make kernel-gfx-measure-diag` の `build/out/gfx-measure-diag/` 一式を os32-realhw-update の診断像の手順で渡す。
-
-同じ画面寸法・配置・入力で P0a の move / scroll / menu / desktop / char / list を PEGC (NP21/W)、Trident (Ra266、gap 80ns)、GF (Ra266、SHADOW を確認) で採る。PEGC は PACKED8。NP21/W の PLANAR4 構成も別枠で同じ操作を採り、gfx_vram.c の候補判定に使う。各操作 warmup 10、本番 50。開始と終了は P0a §6、GOP1 の時間・present_bytes・commits・hw_ops の差と有効数を保存する。FAILED と焦点不足は原因を記録して採り直す。
-
-S1 は kdebug の対の部品を常駐契約で登録し、カーネル側の backend present 入口で丸めた後の矩形、gfx_vram.c の plane 転送入口で実転送を採る。シングルタスクでは WM の矩形は present 入口とほぼ一致するため WM 側は採らず、不足があれば後で検討する。矩形の和集合・画素比較・統計はホストで求める。
-
-診断版 gshell (`GF_ACCEPT_ID`・`GF_ACCEPT_MODE` を設定し、`CARGO_PROFILE_RELEASE_OPT_LEVEL=s make gshell GSHELL_FEATURES=gf_accel_accept` でリンク) で `gf2 trace on` の後に対象操作を再生する。GOP1 の本番入力ごとに開始・終了を通知し、描画中は kdebug の RAM に矩形を保存して採時後にシリアルへ出す。画素照合は同じ入力列の別走行で `gf2 trace pixels` を選ぶ。各 present の完了時（PLANAR4 は描画頁が表示頁になる直前）に走査画素と CLIENT 全面を採り、INDEX8 に展開した可逆 RLE で出す。画素採取の時間は性能値から外す。`gf2 trace off` で終了する。一操作のシリアルログは `python3 -B tools/gfx_measure.py decode trace.log --size 640 480 --format INDEX8` で JSON に戻る。PLANAR4 の場合は実際の高さと形式を指定する。入力境界・転送バイト・画素長の不一致や採取領域のあふれは欠測とする。比較用には decode に同じ `--machine` と `--initial`（保存済み初期画面・台本の識別子）を指定する。`compare` の JSON に採時走行 before/after、画素走行 before_pixels/after_pixels、同じ開始状態で `gf2 trace reference` を選び、各フレームで CLIENT 全面を転送した走行 reference を渡す。reference を省いた単独の転送検査は同じ flip の CLIENT 全面と照合する。
-
-packed の dirty present は、完了した矩形だけをキューから外す。失敗した矩形とその後ろを次回に再送し、一括 commit は全体が完了した時に数える。別の画素走行で `gf2 trace retry` を指定すると、本番の最初の packed dirty present を一回だけ失敗させる。decode の結果を `tools/gfx_measure.py retry` に渡し、失敗が一回、次の転送がその領域を覆い、全画素が CLIENT と一致することを確かめる。
-
-1. 一回の入力につき、各フレームの present 入口の矩形を clip し、その和集合の画素数 P を合計する。転送画素数 T は同じ画素へ二度書けば二度数える。PLANAR4 は plane ごとの実バイトとページを記録し、4 plane 一組の 1 byte 幅を 8px と換算する。前ページ差分・端数の丸めも含める。packed INDEX8 は実 payload 1B=1px。pitch の穴は実際に書いた時だけ加算する。P=0,T=0 と P=0,T>0 を分け、後者の bytes を不要転送・必須ページ復元に追跡する。
-2. 基準ランの初期状態・入力列と各入力の P を P基準 として保存し、変更後の実描画 P は診断に併記する。機種・操作ごとに基準ランの ΣP基準 > 0 かつ ΣT/ΣP基準 > 1.5 の組を対象にする。増分が最初に出る段を選ぶ。WM の結合が原因なら damage.rs、packed present なら sys/hal/gfx/gfx_present.c、PLANAR4 の前ページとの差なら sys/platform/pc98/video/gfx_vram.c。頁交替に必要な差分も含めた完全描画との照合を優先する。
-3. 受入案は対象の同じ 50 入力を再生し、変更後の ΣT/ΣP基準 ≤ 1.5、基準より実書込バイト減、全画素差 0、失敗 0。初期画面と 50 入力列を保存し、同じ初期状態から全画面を再描画した各 flip の期待画素と比較し、C14 混在も照合する。ΣP基準=0 の組には比を使わず、必須ページ復元を差し引いた余分な書込バイト 0 と各 flip の全画素一致で判定する。別の画素試験で present を一度失敗させ、次回の dirty 再送後に完全描画と一致することを確認する。6 操作のうち非対象の組も bytes と p50/p95 を併記する。必要なページ復元だけで 1.5 を超える組は、その下限の実測を PM に戻し、合格値を再決定する。
-
 ### G5m — PUT と GET の切替点
 
-Ra266 GF の DIRECT・INDEX8・走査面と同じ VRAM・形式・pitch の画面外の面で CPU 行転送と同期 M2MF を交互に測る。P0b の prim 5/6 は試験面への IFC/M2MF upload であり、WC PUT と GET の比較値はここで採る。強制経路・採時・入口の分布採取は kdebug 有効時の診断部品に置く。受入用プローブで同じ検査済み矩形を両経路に渡し、CPU GET は使用中の読出写像属性を記録する。M2MF PUT は gf3_upload の force_m2mf=true で IFC を排除する。PUT は最後の WC drain/fence 復帰、GET は dst の最終行が読める時点まで計時する。staging への写し、行 pitch、poll と待ちを含める。ほかの診断を止めた間だけ、kdebug の道具が GF サービスの既存の共用試験面を借りる。M2MF または fence が一度でも失敗したら、その回を無効と記録する。道具の static な印で再起動まで PUT・GET 両方の G5m 計測を止め、再起動を求める一行を出す。未完了の DMA が後から書き込んでも表示画素を壊さないよう、試験面を走査面から分ける。
-
-DIRECT の公開入口の分布は `gf2 trace on` で対象クライアントを動かし、`gf2 trace off` で出す。続いて他診断が停止した状態で `gf2 g5m` を実行する。試験面の使用範囲が既存 WC 窓に収まることを確認し、最初の同期 GET の成功後に初期化する。G5M1 の各行は方向・幅・高さ・RAM pitch・ずれ・経路・組番号・完了本数・µs・rc・画素差・guard 差・同期回数。GXT1 と G5M1 を合わせて decode し、`python3 -B tools/gfx_measure.py g5m trace.json` で方向別に集計する。
-
-- 各方向で 160B、1/2/4/8/16/32/64KiB を掃引する。下表の二形状とも RAM pitch=w と w+7、RAM 先頭ずれ 0/1/3、試験面は現行 pitch を記録する。各矩形が試験面内に入ることを起動時に確認する。比較単位は clip 後の w*h。通常の lib の PUT は 4KiB に分かれるので、公開 submit/get と通常クライアントで実際に届くサイズの分布も記録する。
-- P0b と同じ 100 本を 1 組、warmup 1 組、本番 50 組。組ごとに方向・寸法・pitch・転送方式・同期回数・µs・rc を記録する。転送後に別手段で payload とガードを照合し、差 0、失敗 0 を必須とする。
-- PM に渡す候補 T_put と T_get は、採用する形状集合のうち当該サイズ以上の全組で M2MF の p50 と p95 がともに CPU 未満となる最小 payload。境界付近を細分し T−1/T/T+1 で選択と画素を確認する。同点・逆転・未測定範囲は CPU を既定とし、全点で勝てない方向は切替を導入しない。色鍵 PUT と短い転送は CPU。送出前に DMA 利用不可なら CPU、送出後の失敗は返す。公開入口で観測した (w,h,pitch,ずれ) のうち、その方向で実測した p50・p95 がともに勝った組だけを形状ガードの許可表にする。byte 境界だけで疎な点間を補間しない。採用後は境界前後と表外の同一 payload で経路・画素を記録する。最終票には PM の方向別採否、byte 境界、適用表と機種・SHA・測定表を添える。
-
-| payload (B) | 多行 w×h | 少行 w×h |
-|---:|---:|---:|
-| 160 | 8×20 | 160×1 |
-| 1024 | 16×64 | 512×2 |
-| 2048 | 32×64 | 512×4 |
-| 4095 / 4096 / 4097 (staging 1頁前後) | 63×65 / 64×64 / 17×241 | 455×9 / 512×8 / 241×17 |
-| 8192 | 64×128 | 512×16 |
-| 16384 | 64×256 | 512×32 |
-| 32768 | 128×256 | 512×64 |
-| 65536 | 256×256 | 512×128 |
-
-境界 T±1 に試験面内の因数形状が無い場合は選択関数の byte 境界を host で検査し、実機では表内外それぞれの到達可能な直近形状で画素を採る。
+CPU 転送と M2MF の診断基盤は main (`b7329984b`・`95e899454`)。試験面を走査面から分け、未完了の DMA が表示画素を壊さないようにする。M2MF または fence が失敗した回は無効とし、再起動まで診断の PUT・GET を両方止める。
