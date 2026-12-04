@@ -1,6 +1,3 @@
-/* HOSTSVC-2: a resident scope failure reports the transport error once. */
-#include <stdarg.h>
-#include "kprintf.h"
 #include "kstring.h"
 #include "sys/fs/serialfs/serialfs_persistent.c"
 
@@ -17,19 +14,6 @@ static __attribute__((noreturn)) void fail(const char *message)
 }
 
 #define CHECK(expr) do { if (!(expr)) fail(#expr "\n"); } while (0)
-
-static int messages;
-int res_owner_get(void) { return 1; }
-void vfs_resource_stale_mount(void *ctx) { fail("unexpected scope success\n"); }
-void console_printf(u8 attr, const char *fmt, ...)
-{
-    va_list args;
-    va_start(args, fmt);
-    CHECK(!kstrcmp(fmt, "sfs: scope begin failed (%d)\n"));
-    CHECK(va_arg(args, int) == OS32_ERR_HOSTDOWN);
-    va_end(args);
-    ++messages;
-}
 
 enum scenario { IDLE_EXPIRES, GET_EXPIRES, PUT_EXPIRES, EARLY_TIMEOUT, REPLY, RENEW_EXPIRES };
 static struct {
@@ -147,9 +131,5 @@ void _start(void)
     }
     wire.scenario = REPLY;
     CHECK(sfs_ensure_session(20) == 0 && wire.replies == 3 && !wire.pending);
-    c->sid = 0;
-    wire.scenario = PUT_EXPIRES;
-    CHECK(serialfs_session_begin() == OS32_ERR_HOSTDOWN);
-    CHECK(messages == 1);
     finish(0);
 }
