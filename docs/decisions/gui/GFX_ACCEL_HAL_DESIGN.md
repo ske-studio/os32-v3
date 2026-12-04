@@ -456,7 +456,7 @@ G3 の `gf_direct_ops` (sys/dev/video/geforce/gf_direct.c) に mono を置く。
 
 ### S1 — SHADOW で転送が増えた場所を決める
 
-PC-98 PLANAR4 の直しの確定設計は [GFX_S1_PLANAR_DESIGN](GFX_S1_PLANAR_DESIGN.md) (2026-11-29)。
+以下は 11-28 の計測案。PC-98 PLANAR4 は [S1 の結論](GFX_S1_PLANAR_DESIGN.md#結論-2026-12-04) で閉じた。PEGC・Trident の D3 と G5m は [持越し台帳](../../tasks/DEFERRED_TESTS.md) の GFX-D3・GFX-G5M を参照。
 
 転送の観測点は診断の像だけに組み込む。S1・G5m の実機計測には `make kernel-gfx-measure-diag` の `build/out/gfx-measure-diag/` 一式を os32-realhw-update の診断像の手順で渡す。
 

@@ -1675,8 +1675,8 @@ TRIDENT・OF_FB は番号だけの追加で構造体・スロットを変えな�
 `OS32_PAGE_SIZE=4096`、`OS32_SHM_BLOCK_SIZE=16384` も kernel と静的照合する。
 
 - `surface_query`: 初期化済みの選択 backend の値 snapshot を返す。lease は増やさない。
-- `surface_lease`: query の単一 ref を B1 で取り込み、授権・世代・最大 access を再検証して貸す。PC98 planar DISPLAY の単面取得は不可。
-- `gfx_surface_lease`: 提供者が選ぶ束の全 ref を query と同順で渡す。PC-98 は PC98 DISPLAY の 4 件、PowerMac の公開配線後は OF_FB CLIENT の 1 件。全件を一括取得し、公開に失敗したら巻き戻す。件数違い・欠落・重複・順序違い・別束は INVAL、世代だけが古ければ STALE。
+- `surface_lease`: query の単一 ref を B1 で取り込み、授権・世代・最大 access を再検証して貸す。PEGC・Trident・Cirrus・GeForce の DISPLAY はそれぞれ 1 件を取得する (台帳の gfx_pegc_display ほか、診断 gfx2_i3)。表示面の属性は PEGC・Trident・Cirrus が UC、GeForce が WC。PC98 planar DISPLAY の単面取得は不可。
+- `gfx_surface_lease`: 提供者が選ぶ束の全 ref を query と同順で渡す。PC98 planar は DISPLAY の 4 件、PowerMac の公開配線後は OF_FB CLIENT の 1 件。全件を一括取得し、公開に失敗したら巻き戻す。件数違い・欠落・重複・順序違い・別束は INVAL、世代だけが古ければ STALE。
 - `surface_unlease`: 保存 USER caller の AS が持つ token のみ返却する。他人・無効・互換 token は INVAL。再 init/終了による revoke は内部処理。
 
 PowerMac の EXEC 像では、初期化済み OF FB の RAM 上の CLIENT 1 面に対して

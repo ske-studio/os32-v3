@@ -26,10 +26,17 @@
 | 決定による持越し | H-7、S-4、E11-A3 | 再開時ゲート (H-7) / U6 で足さない (E11-A3) |
 | 記録 | R7-4 | — |
 
+12-04 閉鎖: SND-SOFT-GAP と NP21W-CS4231-RATE はユーザー「これは問題がなくなっていると思います」。窓 1 の追加採取 2 回は未実施のまま打ち切り、DMA レートの追加の切り分けも終了した。既採取分は pc98emu の `~/art/zs4e/out/samples.json`。zsnes の起動時の途切れは zsnes 側の A2 で扱う。
+
 ## 2. 渡す — 後続の段
 
 | ID | 何を残したか | 理由 | 渡し先 |
 |---|---|---|---|
+| GFX-D3 | PEGC・Trident の SHADOW 差分転送 | 現計画から外した | NP21/W の PEGC で P0 の送った面積／塗った面積を 1 回測り、1.5 超なら対象を再検討 |
+| GFX-S1-RA266 | PLANAR4 の方式 0 と方式 2〜4 の書込費用 | req189 は NP21/W の値 | Ra266 が使える回に実機で比較 |
+| GFX-G5M | GeForce の CPU 転送と M2MF の PUT/GET 別の切替点 | 実機待ち | Ra266 で方向別に測って製品経路を決める |
+| TIME-NOW-COST | CPL=3 からの sys_time_now が 1 回約 171 µs | zsnes の計測で観測 | sol が調査中 (`~/os32-tmp/run/time-now-cost`) |
+| YIELD-HLT | CUI の sys_yield が HLT で次の割り込みまで待ち、短い待ちを超過する | tick 100 Hz で最大 10 ms | 時計の調査と合わせて扱う (`~/os32-tmp/run/time-now-cost`) |
 | PPC-IN2PROB-CUI | PowerMac の in2prob の CUI 受入 (req176 の C) | pc98emu に道具がなく未実施 | 道具を整えて CUI から受入 |
 | SND2-OPNA-EXIT | snd2_test exit で dev=16 を開いたまま dev=17 の OPNA chip_open が rc=9 | 基点 d640009 でも同じ、期待どおりか未判定 | 契約と再現条件を調べる |
 | VERIFIED-SYMBOLS-DISK | VerifiedSymbols が `ambiguous ELF symbol: disk_ioctl` で kernel.map を拒否 | pc98emu の週次で発覚 | シンボルの扱いと map を調べる |
@@ -50,7 +57,6 @@
 | TRI-320x240-RA266 | 実機 Ra266 の内蔵 Trident (TGUI9682) で 320×240 (画素クロック半分 + 走査線の倍化、水平 31.5kHz) が出るかの試験。ウェブの資料 (PC-9821 の仕様は 640×400・640×480 まで、Trident の資料の 320×200 は TVGA9000i 以降と名指し) では 9680/9682 での可否を確かめられなかった。ドライバは TRI_MODE_DOUBLESCAN を持つが、モードの表 (sys/dev/video/trident/mode_640.c の tri_modes) は 640×480/400/350 だけ (ユーザー 2026-12-04 に記録の指示) | 実機が今は使えない (2026-12-04)。作るかどうか (HAL 中心期の表示の段で扱うか) はユーザーの判断待ち | 実機 Ra266 で 320×240 の試験のモードに切り替え、モニタに崩れずに映ることをカメラで確かめ、640×480 へ戻ることも確かめる |
 | GF-BOX-RESIDUE | 実機 Ra266 の GeForce (GFX=geforce) で gui_demo を ESC で閉じた直後から画面の中央に小さな窓の形の箱 (緑の帯 + 白、約 160×90) が出て、hello_gfx の全画面・CUI・再起動の起動ログの上にも残る。85b53be (G4m の前) の GeForce でも同じ (前からの動き)、Trident では出ない。gserial の leave も GeForce の時だけ rc=1 | 原因は未確定 (候補: PVIDEO・カーソルの寸法・走査面の復元・モニタの OSD — 表示の流れの調べの報告) | 実機の GeForce で gui_demo の開閉の後に箱が出ない事をカメラで確かめる |
 | GUI-TERM-CTRL | GUI の端末 (t5a_display の inject.rs の from_key) は制御キーのうち RETURN・BS・TAB だけを子へ注ぎ、Ctrl+C などは捨てる — 窓までは KEY で届く (WM の event ring +2、pc98emu req103)。端末で走る子を Ctrl+C で止められない (前からの端末の作り) | 入力の U2 (端末) の段で扱う | GUI の端末で走る子が Ctrl+C で止まる |
-| SND-SOFT-GAP | NP21/W の窓 1 (SNDboard=8、FM 在り、PCM は IRQ10・DMA#3) でソフト音源の出力に 1 か所 256〜450 frame の無音が挟まる間欠の事象 (main 5e8af30 で 1/4、前からの不具合)。旧診断 sndl_test soft は段 4 で撤去 (U60) | PC-98 段 4 は main。窓 1 の診断像による採取 2 回は未実施。欠音の解消は装置経路での 2 回の比較で判定する (U60「A」) | 窓 1 で MUCOM の固定の曲を仮想 OPNA に通して 2 回採り (ユーザー 12-03「無駄に試験しないで。」「2回ででなければそれで良いです」)、装置の出力の期待 PCM とのバイト比較、想定外の無音区間なし、underrun 0。曲の終わりは装置の DRAIN の契約で評価 |
 | SFS-LAN-NIC-LABEL | SerialFS を LAN で使った時の「sfs: transport=lan nic=…」の表示が HAL の C の後も前と同じか (main 817dbc4、req166 でソースの上では同じ) | pc98emu の機械では sfs lan on と AF_PACKET を回せない | 実機 Ra266 か AF_PACKET を使える機械で sfs lan on の表示を照合 |
 | GFX-VER-TARGET | 起動直後の ver の「GFX: PEGC 640x480x8 bpp; GUI target」は、GUI の境界で Cirrus を選び直す設計のため次の GUI の描画先と一致しない (req181、main 825bafb、Cirrus の構成。GUI から戻った後は「Cirrus …」)。調べは sol (~/os32-tmp/run/gfx-ver-target/report.md) | 表示の文言の変更なので、次の表示の段でユーザーに確かめてから。推奨は、選択が未確定の間は既存の「GFX: unknown; GUI target」、確定後は保存した選択結果 | Cirrus の構成で起動直後と GUI 往復後の ver の GFX 行が、その時の GUI の描画先と一致する |
 | HSYNC-SAMESIZE | 同じ大きさ・同じ mtime のファイルの差し替えで hsync が古い中身を残す・または manifest_crc_mismatch で断る (2026-11-29 pc98emu req129、診断版 gshell の v1→v2/v3、292192 B・同じ mtime)。調べ (sol、~/os32-tmp/run/hsync-samesize/REPORT.md): 既定の比較は同サイズ・同 mtime なら内容を見ずに SAME (旧い中身が残る、確定)。FAIL の原因は目録と本体のどちらの古い版を読んだかが未確定 | U43 案 A。既定で同サイズの内容を比較し、コピー不一致時は期待・実読のサイズと CRC を表示する。配備は同じ回の JSON で全量を検査し、公開木を選ぶ。[設計・受入 §6](../decisions/fs/HSYNC_SAMESIZE_DESIGN.md) | ホスト回帰は hsync_samesize・deploy_generation。ゲスト受入待ち。NP21/W で候補 hsync の絶対パス・実読 CRC を記録し、同サイズ同時刻の gshell 更新後の宛先 CRC・再起動後の版・再実行 SAME を照合。Ra266 は同じ公開木で LAN・シリアルを確認し、LAN の変更有無別の時間・CRC 比較件数を採取。PowerMac のゲスト受入は hsync 提供段。 実機 Ra266 で受入 (2026-11-30、main dff3ea4、LAN・常駐の配信側を入れ替えた後): 既定の予行 11.8・11.9 秒、--verify 11.9 秒、3 回とも copied=0 unchanged=264 errors=0・compare=crc local_crc_files=264 (約 9.2 秒)、sfs の要求 34。残り: NP21/W で同じ大きさの gshell の差し替えが hsync で入ることの確かめ |
@@ -70,14 +76,13 @@
 | PCAT-1 | x86 の PC/AT への対応 (見積り 2026-11-24: CUI 5 段 1,370〜2,540 行、GUI 6 段 1,570〜2,940 行) | 着手はユーザーの判断待ち | ユーザーの指示で着手 |
 | USB-STAT-1 | 1E (h)、PC-98 のシェルで `usbstat` を確認 | U36。PowerMac 7450 は kdebug 有無とマウス抜き差しを確認済み (2026-11-29、実装報告 `stat-report.md`)。PC-98 も同じ表示と計数の変化を照合する | PC-98 の次回 OHCI 起動受入 |
 | NP21W-KEYEDGE-MERGE | NP21/W のフォークの aidebug-key-edge (b49b96a83、/api/key の scan と down) をフォークの main に取り込むか | ユーザーの判断待ち (今は非公開の pre-release の exe で pc98emu が使用) | ユーザーの判断 |
-| NP21W-CS4231-RATE | NP21/W の CS4231 の DMA がエミュの時間で名目より速い (22,050 Hz の指定で 23,083 組/秒 = +4.69%、OS の tick とホストの壁時計の比は 0.9983 で時計は遅れない)。名目どおり書くアプリは underrun する (os32-zsnes の観測、pc98emu の測り 2026-12-04、d640009・SNDboard=64) | NP21/W 側の性質か OS32 のレート設定 (CS4231 の分周の選び) かが未確定。os32-zsnes は ±8% の追従で回避済み。Ra266 は名目に近い見込み | 22,050/44,100 Hz の両方で、NP21/W と Ra266 の DMA の組/秒を OS の tick で測り、分周の設定と名目の差を切り分ける |
 | CI-WAIT-PPC20 | GitHub Actions の push から最後のジョブまで約 28〜32 分。PowerPC の check の 20 組が同時の runner の上限を越え開始が最大 12 分待つ | 組の数は 2026-11-24 のユーザー決定「20組に」 — 変えるならユーザーに諮る | 2026-11-25: 文書・作り直しの道具だけの変更は独立した `ppc-scope` で判定し、統合枝と main でもジョブの `if` で ppc-qemu の 20 組と ppc-compile を飛ばす。PPC が必要な変更の待ち時間は引き続き実測する |
 | USB-TICK-BUDGET-1 | Ra266 で OHCI 完了・HID 入力・挿抜と共有 IRQ 負荷時の USB slot と IRQ0 の最大時間を測る。idle 繰り越し導入（2026-11-23）後は、完了の集中・挿抜・共有 IRQ 負荷で前景の usb_service の連続 IF=0 の最大時間と HID 入力の遅れも測る | 予約 90 µs は 3 HC × 30 µs の仮定 | 実測最大に余裕を加えて予約を再設定し、1 kHz で IRQ0 最大 200 µs 以内と入力継続を確認して閉じる |
 | USB-PPC-MASK | PowerMac の USB サービス全体の IRQ マスク時間。6b 前（5e8af30c8）の診断像の usb_service() 呼出しだけで QEMU 7450 で最大 2,111 µs、7455 で 1,811 µs（起動を含む） | 入力配送の FG1 移行前からある。後続の機器走査・ログを含む全マスク区間と実機の内訳は未測定 | USB サービスの予算を扱う段で、HC の走査・転送完了・探索のどこで時間を使うか実機で確認 |
 | USB-IDLE-LATENCY-1 | CPU を使い切る処理が協調点に戻らない間の HID 配送の遅れと IRQ の無い HC の見回り（sol レビュー 2026-11-23） | tick の予算拒否が続くと次の協調点まで配送が待たされ、遅れの上限がない。IRQ の無い HC の見回りも止まる | Ra266 で測定後、予算付きの実行点を設けるか、許容する遅れと条件を設計で決める |
 | INPUT-REPEAT | 押し続けたキーのリピート配送 | NP21/W の hold はメイクを繰り返さない | TASK_INPUT_HAL。メイクを反復する鍵盤で確認 |
 | INPUT-V86 | V86 ゲストへのキー配送 | ゲストで配送を確認する手順が無い | TASK_INPUT_HAL。V86 の受入手順を整えた時 |
-| IO-TIER-LOAD | 音・LAN・入力の同時負荷を 30 回かけて応答を測る | 前景のシェル 1 本では同時に負荷をかけられない | TASK_LAN_BULK 着手時 |
+| IO-TIER-LOAD | 音・LAN・入力の同時負荷を 30 回かけて応答を測る | 前景のシェル 1 本では同時に負荷をかけられない | HAL 中心期は保留。TASK_LAN_BULK 着手時 |
 | INPUT-CUI-BYTES | CUI で GRPH+A・KANA+A が返す生のバイトを前の版と比べる | 前の版との実測比較が残る | TASK_INPUT_HAL の CUI 受入 |
 | INPUT-S4-CANCEL | 実機で S4 の取消が届くことを確認 | 実機の配送確認は U2-x0 に依る | TASK_INPUT_HAL の U2-x0 の後 |
 | USB-LANG | USB 鍵盤で LANG1・LANG2 の実際の HID report を採取して確認 | 実機での採取は USB の段 1E に依る | TASK_USB の 1E の後 |
