@@ -30,10 +30,20 @@
 
 /* Cooked keys occupy the low 16 bits. Keep Actions distinct from scan codes. */
 #define SH_ACTION INPUT_POLICY_ACTION_KEY
+static int prompt_wait(void)
+{
+#ifdef SHELL_AS_APP
+    int rc = g_api->sys_yield();
+    if (rc != OS32_ERR_NOSYS) return rc;
+#endif
+    g_api->sys_halt();
+    return 0;
+}
+
 static int prompt_key(int actions, int empty)
 {
     if (!actions) return sh_getkey();
-    return input_policy_prompt_key(g_api, sh_trykey, empty);
+    return input_policy_prompt_key(g_api, sh_trykey, prompt_wait, empty);
 }
 
 /* 履歴ファイル名。常駐の ~/.history を sh.bin が壊さないよう別名 (D2(c))。

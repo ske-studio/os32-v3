@@ -70,12 +70,30 @@ static int key(void)
     return result;
 }
 
-static i32 yield(void)
+static void wait_for_input(void)
 {
     if (queued || *input != IDLE || (waits && !cleared)) __builtin_trap();
     ++input;
     ++waits;
+}
+
+static i32 yield(void)
+{
+#ifdef SHELL_AS_APP
+    wait_for_input();
+#else
+    __builtin_trap();
+#endif
     return 0;
+}
+
+static void halt(void)
+{
+#ifdef SHELL_AS_APP
+    __builtin_trap();
+#else
+    wait_for_input();
+#endif
 }
 int execute_command(const char *line)
 {
@@ -166,6 +184,7 @@ int probe(void)
     api.ime_trygetkey = key;
 #endif
     api.sys_yield = yield;
+    api.sys_halt = halt;
     api.kprintf = print;
     api.shell_putchar = put;
     api.shell_print_utf8 = utf8;
@@ -174,20 +193,21 @@ int probe(void)
     api.sys_getcwd = cwd;
     api.sys_open = open_file;
     api.serial_get_status = serial;
-    /* Both rings contain the entire counterexample before the first read. */
+    /* After the idle wait, both rings receive the full batch before input is read. */
 #ifdef __PPC__
-    input = (const int[]){13, 'x', ACTION(CANCEL_LINE), 13, ACTION(EOF_INPUT), STOP};
+    input = (const int[]){IDLE, 13, 'x', ACTION(CANCEL_LINE), 13, ACTION(EOF_INPUT), STOP};
     const int expected_empty = 2;
 #else
-    input = (const int[]){13, ACTION(EOF_INPUT), 13, STOP};
+    input = (const int[]){IDLE, 13, ACTION(EOF_INPUT), 13, STOP};
     const int expected_empty = 1;
 #endif
     if (!__builtin_setjmp(landing)) shell_run(0);
-    if (commands || empty_commands != expected_empty || queued || *input != STOP) return 5;
+    if (commands || empty_commands != expected_empty || waits != 1 || queued || *input != STOP) return 5;
 #ifdef SHELL_AS_APP
     if (input_context_action_mode(1, 1)) return 6;
 #endif
     if (queued_byte_tail()) return 7;
+    waits = 0;
     input = edited;
     if (!__builtin_setjmp(landing)) shell_run(0);
 #ifdef SHELL_AS_APP
