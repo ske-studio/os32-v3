@@ -1,20 +1,12 @@
 /* Two short rows in the four discontiguous display planes. */
 #include "io.h"
-static void select_page(unsigned int port, unsigned int page);
 static void drain(void);
 #define _halt drain
-#define outp select_page
 #include "sys/platform/pc98/kdebug/gfx_snapshot.c"
 static struct ledger_surface surfaces[5];
 static u8 backing[5][PAGE_SIZE] __attribute__((aligned(4096)));
 static u8 storage[PAGE_SIZE] __attribute__((aligned(4096)));
-static int allocated, released, page_writes, bad_port;
-static void select_page(unsigned int port, unsigned int page)
-{
-    page_writes++;
-    bad_port |= port != GDC_ACCESS_PAGE;
-    backing[1][1] = page ? 0 : 0x80;
-}
+static int allocated, released;
 struct ledger_surface *kdi_ptr_ledger_surfaces(void) { return surfaces; }
 int gfx_surface_source(u32 role, struct surface_query_source *out)
 {
@@ -69,11 +61,6 @@ void _start(void)
         gfx_snapshot_emit(3);
         if (head || released != 1 || allocated != 1) rc = 1;
     }
-    event.kind = GFX_S1_POST;
-    event.detail = 0;
-    backing[1][1] = 0;
-    if (!rc && (gfx_snapshot_take(4, &event) || !head || head->data[0] != 1 ||
-                backing[1][1] || page_writes != 2 || bad_port)) rc = 2;
     static struct {
         struct image header;
         u8 data[2 * 640 * 400];

@@ -2748,44 +2748,17 @@ x86_seconds = { pc98 = 15 }
 spec = { path = "docs/decisions/gui/GFX_ACCEL_HAL_DESIGN.md", section = "レビュー案 (2026-11-28) — G4m の結線と S1・G5m の計測" }
 subsystem = "gfx"
 level = "L1"
-sources = ["userland/gshell/src/multiapp.rs", "userland/gshell/src/handler.rs", "userland/gshell/src/lib.rs", "tests/support/fixtures/gfx2/planar_measure.c", "sys/hal/gfx/gfx_dirty.c", "tools/gfx_measure.py", "sys/platform/pc98/video/gfx_vram.c", "sys/platform/pc98/kdebug/kdebug_main.c", "sys/include/gfx_measure_wire.h", "sys/hal/gfx/gfx_dirty.h", "userland/gshell/src/typical_ops.rs", "userland/gshell/src/s1_phases.rs", "userland/gshell/src/taskbar.rs", "userland/gshell/src/wm.rs", "sys/hal/gfx/gfx_present.c", "userland/gshell/src/s1_initial_clock.rs", "tests/support/fixtures/gfx2/s1_initial_clock.rs", "tests/support/fixtures/gfx2/gfx_packed_retry.c", "sys/platform/pc98/kdebug/gfx_snapshot.c", "tests/support/fixtures/gfx2/gfx_snapshot.c", "tests/support/gfx2_host.py", "userland/diag/hal_test.c", "userland/ppc/display_probe_stats.h", "tests/support/fixtures/gfx2/display_readers.c"]
+sources = ["tools/gfx_measure.py", "sys/platform/pc98/video/gfx_vram.c", "sys/platform/pc98/kdebug/kdebug_main.c", "sys/include/gfx_measure_wire.h", "sys/hal/gfx/gfx_dirty.h", "userland/gshell/src/typical_ops.rs", "sys/hal/gfx/gfx_present.c", "tests/support/fixtures/gfx2/gfx_packed_retry.c", "sys/platform/pc98/kdebug/gfx_snapshot.c", "tests/support/fixtures/gfx2/gfx_snapshot.c", "tests/support/gfx2_host.py", "userland/diag/hal_test.c", "userland/ppc/display_probe_stats.h", "tests/support/fixtures/gfx2/display_readers.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
 needs = []
-expect = "全方式共通の外側採時、別走行の WM 描画・区間抽出・コピーの内訳、画素下限を下回る plane 報告の棄却、頁・plane 別の実書込 B と GOP1 の突合、有限受信器での全面画素の分割排出、S1 の頁・原点・時計・CLIENT と全面 reference、窓内外の bit/word/組の復元下限、GOP1 の打切り tick 数・scroll の全回・方向別集計・丸め後の矩形和・plane/page の画素・失敗矩形の再送と全画素一致・guard 不一致の形状の拒否を確かめ、表示統計の欠測でも HAL の描画・復帰を行い、読み手が成功値を表示しない"
+expect = "有限受信器での全面画素の分割排出、GOP1 の打切り tick 数・scroll の全回・方向別集計・丸め後の矩形和・plane/page の画素・失敗矩形の再送と全画素一致・guard 不一致の形状の拒否。撤去前と現行の INDEX8 JSON を各 50 入力で比較できる。表示統計の欠測でも HAL の描画・復帰を行い、読み手が成功値を表示しない"
 limits = "ホストの plane 写像と合成ログを使う。実機の速度・画素は別測定"
 gates = ["push", "main"]
 mutations = [
-    { id = "ignore_pixel_store_floor", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "if any(a < b for a, b in zip(actual, bounds[grain]['plane_bytes'], strict=True)):", new = "if False:", fail = "accepted stores below independent pixel lower bound" },
-    { id = "undercount_single_byte_store", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/gfx_vram.c", old = "stored[p] += n;", new = "stored[p] += n > 1 ? n : 0;", fail = "device count below independent pixel lower bound" },
-    { id = "time_rows_in_selection", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/gfx_vram.c", old = "const int detail = s1_mode == GFX_S1_BREAKDOWN;", new = "const int detail = s1_timed();", fail = "nonuniform outer clock reads" },
-    { id = "charge_sparse_scan_to_copy", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/gfx_vram.c", old = "cost.prepare_us += copy_at - scan_at;", new = "cost.copy_us += copy_at - scan_at;", fail = "sparse scan charged to copy" },
-    { id = "charge_wm_redraw_to_client", config = "pc98", when = "after_build", replace = "userland/gshell/src/s1_phases.rs", old = "let caller = enter(WM);", new = "let caller = enter(CLIENT);", fail = "WM redraw timing" },
-    { id = "read_clock_outside_sample", config = "pc98", when = "after_build", replace = "userland/gshell/src/s1_phases.rs", old = "if unsafe { (&*(&raw const SAMPLE)).is_none() } { return WM; }", new = "// mutate inactive sample guard", fail = "inactive sample read the clock" },
-    { id = "double_count_transfer_time", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "row['present_us'] -= c['transfer_us'] + c['flip_us']", new = "row['present_us'] -= c['flip_us']", fail = "incorrect transfer cost or nested timing" },
-    { id = "copy_equal_group", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/gfx_vram.c", old = "if (diff) planes |=", new = "if (1) planes |=", fail = "incorrect sparse copy or plane count" },
-    { id = "drop_last_plane_total", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/gfx_vram.c", old = "stored[2], stored[3], 0, target_page", new = "stored[2], 0, 0, target_page", fail = "incorrect device plane totals" },
-    { id = "swap_plane_totals", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "dict(plane=plane, page=page, bytes=n)", new = "dict(plane=3-plane, page=page, bytes=n)", fail = "incorrect per-plane totals" },
     { id = "skip_pixel_chunk_pause", config = "pc98", when = "after_build", replace = "sys/platform/pc98/kdebug/gfx_snapshot.c", old = "if (*chunk == SNAPSHOT_CHUNK_BYTES)", new = "if (0)", fail = "large snapshot lost on finite receiver" },
     { id = "ignore_hal_final_sample", config = "pc98", when = "after_build", replace = "userland/diag/hal_test.c", old = "if (!before && !after)", new = "if (!before)", fail = "HAL reported a missing sample" },
-    { id = "initial_replay_uses_rtc", config = "pc98", when = "after_build", replace = "userland/gshell/src/s1_initial_clock.rs", old = "Initial::Replay(epoch) => Some(epoch)", new = "Initial::Replay(_) => Some(rtc())", fail = "initial replay consulted RTC" },
-    { id = "allow_missing_replay", config = "pc98", when = "after_build", replace = "userland/gshell/src/s1_initial_clock.rs", old = "fd >= 0 && matches!", new = "fd < 0 || matches!", fail = "accepted missing replay" },
-    { id = "ignore_initial_display", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "'clocks', 'cycles', 'initial_clock'", new = "'clocks', 'cycles'", fail = "accepted different initial display" },
-    { id = "accept_missing_gap_rect", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "elif count != sum(w*h//2 for _, _, w, h, _ in writes):", new = "elif False:", fail = "accepted gap rectangle" },
-    { id = "accept_post", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "if kinds != [9, 10] + [11, 7, 12] * sequence:", new = "if False:", fail = "accepted post" },
-    { id = "accept_tail", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "[sequence, next_commit]", new = "[int(f[2]), next_commit]", fail = "accepted tail" },
-    { id = "accept_window_count", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "sample['commits'] != len(sample['frames'])", new = "False", fail = "accepted commit count" },
-    { id = "accept_duplicate_clock", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "(clocks and clocks[-1][0] >= cycle)", new = "False", fail = "accepted duplicate clock" },
-    { id = "accept_record_as_after", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "'replay' if after else 'record'", new = "'record'", fail = "accepted recording as after" },
-    { id = "accept_clock_pixel", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "kind != 11 and scan != ref", new = "False", fail = "accepted different clock" },
-    { id = "accept_bad_client", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "client != ref_client", new = "False", fail = "accepted different client" },
-    { id = "accept_missing_flip", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "[p['key'] for p in run['points']] != keys", new = "False", fail = "accepted different missing" },
-    { id = "ignore_origin", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "[p['key'] for p in run['points']] != keys", new = "[p['key'][:3]+p['key'][4:] for p in run['points']] != [k[:3]+k[4:] for k in keys]", fail = "accepted different origin" },
-    { id = "ignore_page", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "[p['key'] for p in run['points']] != keys", new = "[p['key'][:4]+p['key'][5:] for p in run['points']] != [k[:4]+k[5:] for k in keys]", fail = "accepted different page" },
-    { id = "equal_restore", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "r, n = diff & ~new, diff & new", new = "r, n = ~new & ((1 << (8*length))-1), diff & new", fail = "bitwise planar restoration" },
-    { id = "include_gap", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "if (row['P'] is not None) == (interval == 'production')", new = "if True", fail = "outside window lower bound" },
-    { id = "wrong_draw_bank", config = "pc98", when = "after_build", replace = "sys/platform/pc98/kdebug/gfx_snapshot.c", old = "if (visible) outp(GDC_ACCESS_PAGE, e->detail);", new = "if (visible) outp(GDC_ACCESS_PAGE, e->detail ^ 1U);", fail = "wrong selected bank or failed restore" },
     { id = "lose_timeout", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "timeout_ticks = int(fields[3])", new = "timeout_ticks = None", fail = "recorded timeout ticks" },
     { id = "lose_scroll_direction", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "samples[-1]['direction'] = direction[0]", new = "pass", fail = "scroll direction summary" },
     { id = "trace_product", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_dirty.h", old = "#ifdef GFX_MEASURE_DIAG", new = "#if 1", fail = "incorrect transfer observation mode" },
@@ -4541,7 +4514,7 @@ environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
 needs = []
-expect = "planar の履歴だけの flip、空・部分・全面の画素と commits が両像で一致する。製品・診断の有効な二つのリニア窓でモード設定・画素・復帰同期・描画に必要なポート書込み列が一致する。製品には診断用の bank 操作・状態採取・転送計数がなく、診断では窓内の値を復元し差分と enter/exit 行を返す"
+expect = "planar の履歴だけの flip、空・部分・全面の画素と commits が両像で一致し、診断の方式 0 の転送イベントの矩形・頁・書込量が一致する。製品・診断の有効な二つのリニア窓でモード設定・画素・復帰同期・描画に必要なポート書込み列が一致する。製品には診断用の bank 操作・状態採取・転送計数がなく、診断では窓内の値を復元し差分と enter/exit 行を返す"
 limits = "probe から復帰までの実 provider に模擬ポート・MMIO・VRAM を与える。物理配線・実画面・VSYNC の時間は検証しない"
 gates = ["push", "main"]
 mutations = [
@@ -4549,6 +4522,7 @@ mutations = [
     { id = "skip_probe_bank_select", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pegc.c", old = "mmio_w16(PEGC_MMIO_BANK0, 0);", new = "/* retain the previous bank */", fail = "PEGC mode, pixels or restoration" },
     { id = "production_bytes", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pegc_present.inc", old = "KDEBUG_ACCOUNT(gfx_counters.present_bytes += bytes * (u32)h)", new = "gfx_counters.present_bytes += bytes * (u32)h", fail = "PEGC production counted or sampled" },
     { id = "skip_history_flip", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/gfx_vram.c", old = "if (dirty_queue.count == 0 && prev_dirty.count == 0) return;", new = "if (dirty_queue.count == 0) return;", fail = "planar pixels, history flip or commit" },
+    { id = "drop_planar_transfer_event", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/gfx_vram.c", old = "GFX_TRACE(GFX_TRACE_PLANE, gfx_counters.commits, byte_x * 8, physical_y,", new = "if (0) GFX_TRACE(GFX_TRACE_PLANE, gfx_counters.commits, byte_x * 8, physical_y,", fail = "planar transfer rectangle, page or bytes" },
     { id = "ignore_altwin", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pegc.c", old = "which = which || gfx_diag_altwin;", new = "which = which;", fail = "PEGC stripes or window preference" },
     { id = "lose_saved_window", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pegc.c", old = "*a = saved[0]; *f = saved[1];", new = "*a = saved[1]; *f = saved[0];", fail = "PEGC mode, pixels or restoration" },
     { id = "lose_exit_sample", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pegc_restore.inc", old = "pegc_diag_print(\"exit \", &d);", new = "(void)d;", fail = "PEGC diagnostic observations" }]
