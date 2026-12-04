@@ -12,6 +12,8 @@ dpkg-deb --fsys-tarfile /tmp/roots.deb | tar -xOf - --wildcards './usr/share/ca-
 chmod 755 /transaction
 chmod 644 /transaction/roots.pem
 echo 'Acquire::https::CaInfo "/transaction/roots.pem";' > /etc/apt/apt.conf.d/99bootstrap
+# snapshot.ubuntu.com answers 502/503 in bursts (runs 47297267650, 47301504557).
+echo 'Acquire::Retries "8";' >> /etc/apt/apt.conf.d/99bootstrap
 rm /etc/apt/sources.list.d/ubuntu.sources
 for suite in noble noble-updates noble-security; do
     echo "deb [check-valid-until=no signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $SNAPSHOT $suite main universe restricted multiverse"

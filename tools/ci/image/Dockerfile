@@ -15,7 +15,7 @@ RUN --mount=type=bind,source=tools/ci/image/apt.txt,target=/tmp/packages \
     bash /tmp/install-packages.sh
 
 FROM packages AS builder
-RUN apt-get update --error-on=any && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libgmp-dev libmpfr-dev libmpc-dev texinfo bison flex
+RUN apt-get -o Acquire::Retries=8 update --error-on=any && DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=8 install -y --no-install-recommends libgmp-dev libmpfr-dev libmpc-dev texinfo bison flex
 WORKDIR /src
 COPY tools/ci/build_cross.sh tools/ci/build_cross_ppc.sh tools/ci/
 COPY tools/check_nano_inputs.py tools/check_nano_inputs_target.py tools/fetch_fonts.py tools/
