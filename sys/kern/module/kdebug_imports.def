@@ -2527,8 +2527,8 @@
     },
     {
       "index": 311,
-      "symbol": "gf_display_test",
-      "source": "sys/dev/video/geforce/diag/gf_display_test.h",
+      "symbol": "gfx_init",
+      "source": "sys/hal/gfx/gfx.h",
       "kind": "FUNC",
       "stage": "S6",
       "context_safe": false,
@@ -2536,8 +2536,8 @@
     },
     {
       "index": 312,
-      "symbol": "gf5_test",
-      "source": "sys/dev/video/geforce/diag/gf5_test.h",
+      "symbol": "gfx_shutdown",
+      "source": "sys/hal/gfx/gfx.h",
       "kind": "FUNC",
       "stage": "S6",
       "context_safe": false,

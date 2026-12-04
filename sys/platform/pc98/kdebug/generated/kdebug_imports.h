@@ -9,8 +9,6 @@
 #include "sys/dev/dma/dma8237.h"
 #include "sys/dev/hwdev/hwdev_module.h"
 #include "sys/dev/pci/pci.h"
-#include "sys/dev/video/geforce/diag/gf5_test.h"
-#include "sys/dev/video/geforce/diag/gf_display_test.h"
 #include "sys/dev/video/geforce/geforce_module.h"
 #include "sys/dev/video/kcg/kcg_module.h"
 #include "sys/dev/video/trident/trident_module.h"
@@ -153,7 +151,7 @@ const u8 *kdi_ptr_ring3_ls_start(void);
 const u8 *kdi_ptr_ring3_ls_end(void);
 u32 *kdi_ptr___kernel_resident_end(void);
 #define KDEBUG_IMPORT_COUNT 336
-#define KDEBUG_ABI_GEN 0xdcf0cb9fu
+#define KDEBUG_ABI_GEN 0x3b3b4ae1u
 #include "sys/kern/module/module_image.h"
 extern void (*const kdebug_kexports[])(void);
 extern const struct module_symbol_contract kdebug_import_contracts[];

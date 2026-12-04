@@ -296,15 +296,15 @@
     },
     {
       "index": 42,
-      "symbol": "gf_display_test",
-      "source": "sys/dev/video/geforce/diag/gf_display_test.h",
+      "symbol": "gfx_init",
+      "source": "sys/hal/gfx/gfx.h",
       "kind": "FUNC",
       "group": "kernel"
     },
     {
       "index": 43,
-      "symbol": "gf5_test",
-      "source": "sys/dev/video/geforce/diag/gf5_test.h",
+      "symbol": "gfx_shutdown",
+      "source": "sys/hal/gfx/gfx.h",
       "kind": "FUNC",
       "group": "kernel"
     },
@@ -334,6 +334,27 @@
       "symbol": "pci_bar_get",
       "source": "sys/dev/pci/pci.h",
       "index": 47,
+      "group": "kernel"
+    },
+    {
+      "index": 48,
+      "symbol": "serial_gate_active",
+      "source": "lib/serial_diag.h",
+      "kind": "FUNC",
+      "group": "kernel"
+    },
+    {
+      "index": 49,
+      "symbol": "res_owner_get",
+      "source": "sys/fs/fd_redirect.h",
+      "kind": "FUNC",
+      "group": "kernel"
+    },
+    {
+      "index": 50,
+      "symbol": "input_display_restore_drain",
+      "source": "sys/input/input_context.h",
+      "kind": "FUNC",
       "group": "kernel"
     }
   ]

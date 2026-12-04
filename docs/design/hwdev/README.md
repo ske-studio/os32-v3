@@ -27,7 +27,7 @@ struct hwdev_lease {
 
 ### hwdev_main
 
-- KMOD export の `initialize` は `int (__cdecl *)(const struct hwdev_manifest **manifest, const struct hwdev_ops **ops)`。slot 充填後に一度呼び、静的な RO の2ポインタを返すだけ。登録・確保・I/O・core 呼出しをしない。失敗時は公開しない。manifest/ops の全 span が当該 body の RO 内、call/release_work が text 内であることを facade が checked 範囲検査する。
+- KMOD export の `initialize` は `int (__cdecl *)(const struct hwdev_manifest **manifest, const struct hwdev_ops **ops, const struct gf_diag_services *services)`。slot 充填後に一度呼ぶ。GF4/GF5 が使う常駐側の取得口を保持し、静的な RO の manifest と ops を返す。登録・確保・I/O・core 呼出しをしない。失敗時は公開しない。manifest/ops の全 span が当該 body の RO 内、call/release_work/display_owner_exit が text 内であることを facade が checked 範囲検査する。
 
 - M3a の body は `gfinit_call` と `gfinit_recover_end` を call/release_work に型照合して結ぶ。
 

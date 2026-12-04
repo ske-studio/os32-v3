@@ -62,7 +62,7 @@ def hwdev_gf_objects(root=ROOT):
     names = hwdev_inventory('HWDEV_GF', root)
     # P6 links the common runner and opcode implementations into HWDEV.
     names += ('gf/runner', 'gf/save', 'gf/pll') + tuple(
-        'gf/op/' + p.stem for p in sorted((Path(root)/'hwdev/gf/op').glob('*.c')))
+        'gf/op/' + p.stem for p in sorted((Path(root)/'sys/dev/video/geforce/op/op').glob('*.c')))
     if not names or len(names) != len(set(names)):
         raise ValueError('empty/duplicate HWDEV_GF inventory')
     return names

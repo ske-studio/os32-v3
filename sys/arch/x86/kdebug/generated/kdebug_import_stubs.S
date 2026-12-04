@@ -1556,16 +1556,16 @@ geforce_accel_ops:
 gfx_present:
     jmp *kdebug_import_slots+1240
 .size gfx_present, .-gfx_present
-.globl gf_display_test
-.type gf_display_test, @function
-gf_display_test:
+.globl gfx_init
+.type gfx_init, @function
+gfx_init:
     jmp *kdebug_import_slots+1244
-.size gf_display_test, .-gf_display_test
-.globl gf5_test
-.type gf5_test, @function
-gf5_test:
+.size gfx_init, .-gfx_init
+.globl gfx_shutdown
+.type gfx_shutdown, @function
+gfx_shutdown:
     jmp *kdebug_import_slots+1248
-.size gf5_test, .-gf5_test
+.size gfx_shutdown, .-gfx_shutdown
 .globl pci_hwb_read
 .type pci_hwb_read, @function
 pci_hwb_read:

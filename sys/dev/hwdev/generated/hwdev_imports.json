@@ -1,5 +1,5 @@
 {
-  "module_abi_gen": 410402648,
+  "module_abi_gen": 460730543,
   "imports": [
     {
       "name": "trial_begin",
@@ -254,13 +254,13 @@
       "type_ver": 1
     },
     {
-      "name": "gf_display_test",
+      "name": "gfx_init",
       "index": 42,
       "kind": 1,
       "type_ver": 1
     },
     {
-      "name": "gf5_test",
+      "name": "gfx_shutdown",
       "index": 43,
       "kind": 1,
       "type_ver": 1
@@ -286,6 +286,24 @@
     {
       "name": "pci_bar_get",
       "index": 47,
+      "kind": 1,
+      "type_ver": 1
+    },
+    {
+      "name": "serial_gate_active",
+      "index": 48,
+      "kind": 1,
+      "type_ver": 1
+    },
+    {
+      "name": "res_owner_get",
+      "index": 49,
+      "kind": 1,
+      "type_ver": 1
+    },
+    {
+      "name": "input_display_restore_drain",
+      "index": 50,
       "kind": 1,
       "type_ver": 1
     }

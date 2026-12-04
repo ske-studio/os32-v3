@@ -238,6 +238,8 @@ PC-9801 の VRAM は各プレーンに物理 2 バンク (64KB) あり、A4h (�
 | `gfx_util.asm` | NASM高速ユーティリティ (memcpy/memset最適化等) |
 | `lconsole.c` | グラフィックモード用論理コンソール |
 
+GeForce の GF4 表示試験と GF5 機能試験は `sys/dev/video/geforce/diag/` にあり、PC-98 では kdebug が読み込む `hwdev.mod` に収録する。
+
 ### §5-6 ATAPI CD-ROM (atapi.c / atapi.h)
 
 IDEセカンダリバンクに接続されたATAPI CD-ROMデバイスをPIOモードで制御する。SCSIコマンド (CDB) をPACKETコマンド経由で発行し、セクタ読み出しを行う。

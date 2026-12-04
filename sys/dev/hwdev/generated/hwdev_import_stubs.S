@@ -211,16 +211,16 @@ geforce_accel_ops:
 gfx_present:
     jmp *hwdev_import_slots+164
 .size gfx_present, .-gfx_present
-.globl gf_display_test
-.type gf_display_test, @function
-gf_display_test:
+.globl gfx_init
+.type gfx_init, @function
+gfx_init:
     jmp *hwdev_import_slots+168
-.size gf_display_test, .-gf_display_test
-.globl gf5_test
-.type gf5_test, @function
-gf5_test:
+.size gfx_init, .-gfx_init
+.globl gfx_shutdown
+.type gfx_shutdown, @function
+gfx_shutdown:
     jmp *hwdev_import_slots+172
-.size gf5_test, .-gf5_test
+.size gfx_shutdown, .-gfx_shutdown
 .globl geforce_resource_lookup
 .type geforce_resource_lookup, @function
 geforce_resource_lookup:
@@ -241,4 +241,19 @@ paging_device_unmap:
 pci_bar_get:
     jmp *hwdev_import_slots+188
 .size pci_bar_get, .-pci_bar_get
+.globl serial_gate_active
+.type serial_gate_active, @function
+serial_gate_active:
+    jmp *hwdev_import_slots+192
+.size serial_gate_active, .-serial_gate_active
+.globl res_owner_get
+.type res_owner_get, @function
+res_owner_get:
+    jmp *hwdev_import_slots+196
+.size res_owner_get, .-res_owner_get
+.globl input_display_restore_drain
+.type input_display_restore_drain, @function
+input_display_restore_drain:
+    jmp *hwdev_import_slots+200
+.size input_display_restore_drain, .-input_display_restore_drain
 .section .note.GNU-stack,"",@progbits

@@ -27,6 +27,7 @@
  * Never retain a module callback/table across a call. Only caller-owned
  * image/plan data and owner identity tokens survive a diagnostic command. */
 #include "gf5_test.h"
+#include "sys/dev/hwdev/hwdev_private.h"
 #include "gf_command_wire.h"
 #include "../feature5.h"
 #include "../command.h"
@@ -71,7 +72,7 @@ static void clock_record(const char *stage, const struct gf5_clock *clock)
 static void extent_record(const char *stage, const struct gf_vram_reservation *key,
                           const u8 *saved)
 {
-    const struct gf5_test_ops *o = geforce_feature5_ops();
+    const struct gf5_test_ops *o = hwdev_gf_services->feature5();
     if (serial_gate_active() || !o || !o->ctx) return;
     struct gf5 *g = o->ctx;
     i32 last = g->last_rc, source = g->source_rc;
@@ -106,7 +107,7 @@ static void vram_records(const char *stage, const struct gf5_image *image)
             extent_record(stage, &image->extent[i].key,
                           image->complete ? image->extent[i].host_copy : NULL);
     } else {
-        const struct gf5_test_ops *o = geforce_feature5_ops();
+        const struct gf5_test_ops *o = hwdev_gf_services->feature5();
         if (!o || !o->ctx || !o->ctx->display) return;
         struct gf4_ctx *d = o->ctx->display;
         /* The resident diagnostic borrows the display's reservation keys;
@@ -129,7 +130,7 @@ static void vram_records(const char *stage, const struct gf5_image *image)
  * only: state_restore writes B's host copies back after RAM programming. */
 static void test_vram_record(const char *stage)
 {
-    const struct gf5_test_ops *o = geforce_feature5_ops();
+    const struct gf5_test_ops *o = hwdev_gf_services->feature5();
     if (o && o->ctx && o->ctx->display && o->ctx->display->test.value.owner)
         extent_record(stage, &o->ctx->display->test.value, NULL);
     else if (!serial_gate_active()) {
@@ -146,28 +147,28 @@ static bool same_clock(const struct gf5_clock *a, const struct gf5_clock *b)
  * clock differs from the current read. No synthesized performance target. */
 static i32 different_performance(bool *local)
 {
-    const struct gf5_test_ops *o = geforce_feature5_ops();
+    const struct gf5_test_ops *o = hwdev_gf_services->feature5();
     if (!o || !o->ctx || !o->clock_read) { *local = true; return GF5_ENOTSUP; }
     struct gf5 *owner = o->ctx;
     struct gf5_clock before, after;
     i32 rc = o->clock_read(owner, &before);
     if (rc) return rc;
     clock_record("before", &before);
-    o = geforce_feature5_ops();
+    o = hwdev_gf_services->feature5();
     if (!o || o->ctx != owner || !o->perf_count) { *local = true; return o && o->ctx && o->ctx != owner ? GF5_ESTATE : GF5_ENOTSUP; }
     u32 count;
     rc = o->perf_count(owner, &count);
     if (rc) return rc;
     for (u32 i = 0; i < count; ++i) {
         struct gf5_perf_entry entry;
-        o = geforce_feature5_ops();
+        o = hwdev_gf_services->feature5();
         if (!o || o->ctx != owner || !o->perf_get) { *local = true; return o && o->ctx && o->ctx != owner ? GF5_ESTATE : GF5_ENOTSUP; }
         rc = o->perf_get(owner, i, &entry);
         if (rc) return rc;
         if (same_clock(&before, &entry.clock)) continue;
         clock_record("requested", &entry.clock);
         test_vram_record("before");
-        o = geforce_feature5_ops();
+        o = hwdev_gf_services->feature5();
         if (!o || o->ctx != owner || !o->perf_select) { *local = true; return o && o->ctx && o->ctx != owner ? GF5_ESTATE : GF5_ENOTSUP; }
         rc = o->perf_select(owner, (u8)i);
         if (rc) {
@@ -176,7 +177,7 @@ static i32 different_performance(bool *local)
             return rc;
         }
         test_vram_record("after");
-        o = geforce_feature5_ops();
+        o = hwdev_gf_services->feature5();
         if (!o || o->ctx != owner || !o->clock_read) { *local = true; return o && o->ctx && o->ctx != owner ? GF5_ESTATE : GF5_ENOTSUP; }
         rc = o->clock_read(owner, &after);
         if (rc) return rc;
@@ -206,7 +207,7 @@ static i32 result_record(u32 stage, i32 rc, i32 last, i32 source)
 static i32 finish(u32 stage, i32 rc, bool local)
 {
     i32 last = rc, source = rc;
-    const struct gf5_test_ops *o = geforce_feature5_ops();
+    const struct gf5_test_ops *o = hwdev_gf_services->feature5();
     if (o && o->ctx) {
         source = local ? rc : o->ctx->source_rc;
         last = o->ctx->last_rc;
@@ -215,7 +216,7 @@ static i32 finish(u32 stage, i32 rc, bool local)
 }
 /* A single module call per expansion; callers must not use o afterwards. */
 #define CALL(member, ...) do { \
-    const struct gf5_test_ops *o = geforce_feature5_ops(); \
+    const struct gf5_test_ops *o = hwdev_gf_services->feature5(); \
     if (!o || !o->ctx || !o->member) { \
         local = true; rc = GF5_ENOTSUP; \
     } else rc = o->member(o->ctx, ##__VA_ARGS__); \
@@ -223,7 +224,7 @@ static i32 finish(u32 stage, i32 rc, bool local)
 
 static i32 poll(bool *local)
 {
-    const struct gf5_test_ops *o = geforce_feature5_ops();
+    const struct gf5_test_ops *o = hwdev_gf_services->feature5();
     if (!o || !o->ctx || !o->service_poll) {
         *local = true; return GF5_ENOTSUP;
     }
@@ -237,7 +238,7 @@ static i32 diagnostic_wait(u32 us, i32 *source, bool *local)
     while (us) {
         i32 rc = poll(local);
         if (rc) return rc;
-        const struct gf5_test_ops *o = geforce_feature5_ops();
+        const struct gf5_test_ops *o = hwdev_gf_services->feature5();
         if (!o || !o->ctx) return *source = GF5_ENOTSUP;
         if (!o->ctx->ch || !o->ctx->ch->f) return *source = GF5_ESTATE;
         struct gf_foundation *f = o->ctx->ch->f;
@@ -445,7 +446,7 @@ static void observation(struct gf5 *g)
     i32 status[(sizeof(regs) / sizeof(regs[0]))];
     for (u32 i = 0; i < (sizeof(regs) / sizeof(regs[0])); ++i) {
         /* Every callback borrows the current slot; no saved module ops. */
-        const struct gf5_test_ops *o = geforce_feature5_ops();
+        const struct gf5_test_ops *o = hwdev_gf_services->feature5();
         bool readable = o && o->ctx == g && observation_window(o->ctx);
         status[i] = GF5_ESTATE;
         if (readable) {
@@ -493,11 +494,11 @@ static void observation(struct gf5 *g)
 }
 static i32 info(bool *local)
 {
-    const struct gf5_test_ops *o = geforce_feature5_ops();
+    const struct gf5_test_ops *o = hwdev_gf_services->feature5();
     if (!o || !o->ctx) { *local = true; return GF5_ENOTSUP; }
     struct gf5 *owner = o->ctx;
     observation(owner);
-    o = geforce_feature5_ops();
+    o = hwdev_gf_services->feature5();
     if (!o || o->ctx != owner) { *local = true; return GF5_ESTATE; }
     if (!serial_gate_active()) {
         const struct gf5 *g = o->ctx;
@@ -519,7 +520,7 @@ static i32 info(bool *local)
     if (rc) { *local = true; return rc; }
     /* Enumerate the dense valid performance list, not raw BIOS positions.
      * Every get rereads the accessor after the preceding call. */
-    o = geforce_feature5_ops();
+    o = hwdev_gf_services->feature5();
     if (!o || o->ctx != owner || !o->perf_count) {
         *local = true; return GF5_ENOTSUP;
     }
@@ -537,7 +538,7 @@ static i32 info(bool *local)
     if (rc) return rc;
     for (u32 i = 0; i < count; ++i) {
         struct gf5_perf_entry entry;
-        o = geforce_feature5_ops();
+        o = hwdev_gf_services->feature5();
         if (!o || o->ctx != owner || !o->perf_get) {
             *local = true; return GF5_ENOTSUP;
         }
@@ -575,7 +576,7 @@ i32 gf5_test(u32 session)
     u32 format = gpio ? GF5_WIRE_GPIO_TAG : 0;
     if ((session & ~GF5_WIRE_BYTE_MASK) != format || stage > GF5T_BOOT_TARGET)
         return finish(stage, GF5_EINVAL, true);
-    const struct gf5_test_ops *o = geforce_feature5_ops();
+    const struct gf5_test_ops *o = hwdev_gf_services->feature5();
     if (!o || !o->ctx) return finish(stage, GF5_ENOTSUP, true);
     if (o->ctx->phase != GF5_RUN && stage != GF5T_INFO && stage != GF5T_RESTORE &&
         stage != GF5T_FREE && stage != GF5T_LAST_RC && stage != GF5T_BOOT_TARGET) {
@@ -587,7 +588,7 @@ i32 gf5_test(u32 session)
         struct gf5 *owner = o->ctx;
         i32 last = owner->last_rc, source = owner->source_rc;
         rc = info(&local);
-        o = geforce_feature5_ops();
+        o = hwdev_gf_services->feature5();
         if (o && o->ctx == owner) {
             o->ctx->last_rc = last; o->ctx->source_rc = source;
         }
@@ -602,7 +603,7 @@ i32 gf5_test(u32 session)
     case GF5T_CLOCK_CALC: {
         struct gf5_clock clock = {a[0], a[1], a[2]};
         diagnostic.planned = false;
-        o = geforce_feature5_ops();
+        o = hwdev_gf_services->feature5();
         if (!o || !o->ctx || !o->clock_calc) { rc = GF5_ENOTSUP; local = true; break; }
         diagnostic.plan_owner = o->ctx;
         rc = o->clock_calc(o->ctx, &clock, &diagnostic.plan);
@@ -622,7 +623,7 @@ i32 gf5_test(u32 session)
     }
     case GF5T_CLOCK_PROG:
     case GF5T_RAM_PROG:
-        o = geforce_feature5_ops();
+        o = hwdev_gf_services->feature5();
         if (!o || !o->ctx || !diagnostic.planned || o->ctx != diagnostic.plan_owner) {
             if (!serial_gate_active()) serial_puts_polled("GF5 DATA stage=plan boundary=no_plan_or_owner\r\n");
             rc = GF5_ESTATE; local = true; break;
@@ -717,7 +718,7 @@ i32 gf5_test(u32 session)
             rc = GF5_EINVAL; local = true; break;
         }
         u8 line, log[2];
-        o = geforce_feature5_ops();
+        o = hwdev_gf_services->feature5();
         if (!o || !o->ctx || !o->gpio_find) {
             rc = GF5_ENOTSUP; local = true; break;
         }
@@ -726,7 +727,7 @@ i32 gf5_test(u32 session)
         rc = o->gpio_find(owner, (u8)a[0], &line, log);
         if (rc) break;
         /* Reacquire after the callback; resolved wiring belongs to owner. */
-        o = geforce_feature5_ops();
+        o = hwdev_gf_services->feature5();
         if (!o || o->ctx != owner) {
             rc = GF5_ESTATE; local = true; break;
         }
@@ -756,7 +757,7 @@ i32 gf5_test(u32 session)
     case GF5T_SAVE:
         if (a[0] > 1U) { rc = GF5_EINVAL; local = true; break; }
         if (diagnostic.image[a[0]]) { rc = GF5_EBUSY; local = true; break; }
-        o = geforce_feature5_ops();
+        o = hwdev_gf_services->feature5();
         if (!o || !o->ctx || !o->state_save) { rc = GF5_ENOTSUP; local = true; break; }
         diagnostic.image_owner[a[0]] = o->ctx;
         /* Direct out retains a partial image even if save/stop fails. */
@@ -784,7 +785,7 @@ i32 gf5_test(u32 session)
     case GF5T_RESTORE:
     case GF5T_FREE:
         if (a[0] > 1U) { rc = GF5_EINVAL; local = true; break; }
-        o = geforce_feature5_ops();
+        o = hwdev_gf_services->feature5();
         if (!o || !o->ctx || !diagnostic.image[a[0]] ||
             o->ctx != diagnostic.image_owner[a[0]]) {
             if (!serial_gate_active()) serial_puts_polled("GF5 DATA stage=image boundary=no_image_or_owner\r\n");
@@ -804,7 +805,7 @@ i32 gf5_test(u32 session)
         } else {
             if (!o->state_free) { rc = GF5_ENOTSUP; local = true; break; }
             o->state_free(o->ctx, diagnostic.image[a[0]]);
-            o = geforce_feature5_ops();
+            o = hwdev_gf_services->feature5();
             if (!o || o->ctx != diagnostic.image_owner[a[0]] || o->ctx->busy) {
                 rc = GF5_EBUSY; local = true; break;
             }
@@ -812,7 +813,7 @@ i32 gf5_test(u32 session)
         }
         break;
     case GF5T_BOOT_TARGET:
-        o = geforce_feature5_ops();
+        o = hwdev_gf_services->feature5();
         if (!o || !o->ctx || !diagnostic.image[0] || !diagnostic.image[1] ||
             diagnostic.image_owner[0] != o->ctx || diagnostic.image_owner[1] != o->ctx) {
             rc = GF5_ESTATE; local = true; break;
@@ -826,14 +827,14 @@ i32 gf5_test(u32 session)
         rc = diagnostic_wait(a[0], &source, &local);
         if (source) {
             /* Timing failures are outside the module's public exit mapper. */
-            o = geforce_feature5_ops();
+            o = hwdev_gf_services->feature5();
             i32 last = o && o->ctx ? o->ctx->last_rc : rc;
             return result_record(stage, rc, last, source);
         }
         break;
     }
     case GF5T_LAST_RC:
-        o = geforce_feature5_ops();
+        o = hwdev_gf_services->feature5();
         if (!o || !o->ctx || !o->last_rc) { rc = GF5_ENOTSUP; local = true; }
         else rc = o->last_rc(o->ctx);
         break;

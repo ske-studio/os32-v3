@@ -44,8 +44,13 @@ static void hwdev_release(void)
     const struct hwdev_ops *ops = current_ops();
     if (ops) ops->release_work();
 }
+void gf_display_owner_exit(int id)
+{
+    const struct hwdev_ops *ops = current_ops();
+    if (ops) ops->display_owner_exit(id);
+}
 static const struct hwdev_ops facade = {
-    HWDEV_ABI, sizeof(struct hwdev_ops), hwdev_call, hwdev_release
+    HWDEV_ABI, sizeof(struct hwdev_ops), hwdev_call, hwdev_release, gf_display_owner_exit
 };
 const struct hwdev_ops *hwdev_module_ops(void)
 {
@@ -70,9 +75,16 @@ static int hwdev_start(struct module_record *r, u32 entry, u32 *exports)
     if (init(exports)) return MODULE_INIT_FAILED;
     const struct hwdev_manifest *m = 0;
     const struct hwdev_ops *ops = 0;
-    int (*initialize)(const struct hwdev_manifest **, const struct hwdev_ops **) =
-        (int (*)(const struct hwdev_manifest **, const struct hwdev_ops **))(uptr)r->exports[1];
-    if (!initialize || initialize(&m, &ops)) return MODULE_INIT_FAILED;
+    static const struct gf_diag_services services = {
+        .display = geforce_display_ops, .restore = geforce_display_restore_ops,
+        .feature5 = geforce_feature5_ops, .heat_clear = geforce_heat_latch_clear,
+        .backend = &gfx_backend_geforce
+    };
+    int (*initialize)(const struct hwdev_manifest **, const struct hwdev_ops **,
+                      const struct gf_diag_services *) =
+        (int (*)(const struct hwdev_manifest **, const struct hwdev_ops **,
+                 const struct gf_diag_services *))(uptr)r->exports[1];
+    if (!initialize || initialize(&m, &ops, &services)) return MODULE_INIT_FAILED;
     if (!contains(r->ro, r->ro_size, (u32)(uptr)m, sizeof(*m)) ||
         !contains(r->ro, r->ro_size, (u32)(uptr)ops, sizeof(*ops))) return MODULE_INIT_FAILED;
     if (m->identity.abi != HWDEV_ABI || m->identity.size != sizeof(m->identity) ||
@@ -88,7 +100,8 @@ static int hwdev_start(struct module_record *r, u32 entry, u32 *exports)
         m->ops_abi != HWDEV_ABI || m->ops_size != sizeof(*ops) || m->reserved ||
         ops->abi != HWDEV_ABI || ops->size != sizeof(*ops)) return MODULE_ABI_MISMATCH;
     if (!contains(r->text, r->text_size, (u32)(uptr)ops->call, 1) ||
-        !contains(r->text, r->text_size, (u32)(uptr)ops->release_work, 1)) return MODULE_INIT_FAILED;
+        !contains(r->text, r->text_size, (u32)(uptr)ops->release_work, 1) ||
+        !contains(r->text, r->text_size, (u32)(uptr)ops->display_owner_exit, 1)) return MODULE_INIT_FAILED;
     const struct probe_decl *probe_table = 0;
     u32 probe_count = 0;
     if (!module_text_contains(r, exports[2])) return MODULE_INIT_FAILED;

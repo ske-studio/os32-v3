@@ -22,10 +22,11 @@ struct hwdev_ops {
     /* G1: gfinit_call (sys/dev/video/geforce/diag/gfinit.h) と同じ 6 引数。wrapper は名前を変えずに素通しする
        (GF は transport と S0 profile を受けて開始する、gfinit.c:154) */
     void (__cdecl *release_work)(void); /* cleanup 後のみ、HW 操作なし */
+    void (__cdecl *display_owner_exit)(int id);
 };
 ```
 
-装置境界は `recover.h` の recover_ops/opaque を再利用し、HWDEV 固有の口は call/release_work だけ。
+装置境界は `recover.h` の recover_ops/opaque を再利用し、所有者の退出は公開済み HWDEV の display_owner_exit に渡す。initialize で常駐の gf_diag_services を貸し、GF4/GF5 は操作ごとに製品部品の最新 slot を引く。
 
 ## 9. 部品の寿命 manifest v1 (M2/M3a の入力契約)
 
@@ -38,7 +39,7 @@ struct hwdev_ops {
 | 40 | `u32 layout_crc` | §8 の配置表 CRC |
 | 44 | `u32 lifetime_flags` | 7 = BOOT_BODY(1) / SYNC_CALLBACKS(2) / NO_DMA(4)、完全一致 |
 | 48 | `u32 work_max_pages, dma_max_pages` | 269、0 (下記の試行 RAM 上限、DMA なし) |
-| 56 | `u32 ops_abi, ops_size` | 1、16 (`hwdev_ops`: prefix 8B + call/release_work 各4B) |
+| 56 | `u32 ops_abi, ops_size` | 1、20 (`hwdev_ops`: prefix 8B + callback 3 本各4B) |
 | 64 | `u32 reserved` | 0 |
 
 - `hwdev_ops.call` の第5引数は実宣言どおり **`struct recover_transport *`** (const なし)。GF が max_polls を更新する。第4・6引数の const は維持。

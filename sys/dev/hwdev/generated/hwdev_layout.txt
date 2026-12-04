@@ -14,6 +14,12 @@ offset	BootImageInfo.reserved2	36
 member_size	BootImageInfo.reserved2	4
 offset	BootImageInfo.source	9
 member_size	BootImageInfo.source	1
+size	CallerAccessFrame	28
+align	CallerAccessFrame	4
+offset	CallerAccessFrame.access	0
+member_size	CallerAccessFrame.access	24
+offset	CallerAccessFrame.valid	24
+member_size	CallerAccessFrame.valid	4
 size	DB_ColumnInfo	12
 align	DB_ColumnInfo	4
 offset	DB_ColumnInfo.data_offset	8
@@ -38,6 +44,28 @@ offset	DirEntry_Ext.size	256
 member_size	DirEntry_Ext.size	4
 offset	DirEntry_Ext.type	260
 member_size	DirEntry_Ext.type	1
+size	FdRedirect	52
+align	FdRedirect	4
+offset	FdRedirect.access	28
+member_size	FdRedirect.access	24
+offset	FdRedirect.buf_capacity	12
+member_size	FdRedirect.buf_capacity	4
+offset	FdRedirect.buf_len	20
+member_size	FdRedirect.buf_len	4
+offset	FdRedirect.buf_pos	16
+member_size	FdRedirect.buf_pos	4
+offset	FdRedirect.buffer	8
+member_size	FdRedirect.buffer	4
+offset	FdRedirect.file_fd	4
+member_size	FdRedirect.file_fd	4
+offset	FdRedirect.owner	24
+member_size	FdRedirect.owner	4
+offset	FdRedirect.target_type	0
+member_size	FdRedirect.target_type	4
+size	FdRedirectState	156
+align	FdRedirectState	4
+offset	FdRedirectState.fd	0
+member_size	FdRedirectState.fd	156
 size	GFX2_AdapterInfo	128
 align	GFX2_AdapterInfo	4
 offset	GFX2_AdapterInfo.backend_kind	122
@@ -840,6 +868,32 @@ offset	KbdPolicyAction.time_ms	8
 member_size	KbdPolicyAction.time_ms	4
 offset	KbdPolicyAction.value	12
 member_size	KbdPolicyAction.value	4
+size	KbdPolicyContext	28
+align	KbdPolicyContext	4
+offset	KbdPolicyContext.command_active	24
+member_size	KbdPolicyContext.command_active	4
+offset	KbdPolicyContext.command_gen	8
+member_size	KbdPolicyContext.command_gen	4
+offset	KbdPolicyContext.context	0
+member_size	KbdPolicyContext.context	4
+offset	KbdPolicyContext.flags	4
+member_size	KbdPolicyContext.flags	4
+offset	KbdPolicyContext.next_gen	12
+member_size	KbdPolicyContext.next_gen	4
+offset	KbdPolicyContext.saved_context	16
+member_size	KbdPolicyContext.saved_context	4
+offset	KbdPolicyContext.saved_flags	20
+member_size	KbdPolicyContext.saved_flags	4
+size	KbdPolicyImeSnapshot	16
+align	KbdPolicyImeSnapshot	4
+offset	KbdPolicyImeSnapshot.active	0
+member_size	KbdPolicyImeSnapshot.active	4
+offset	KbdPolicyImeSnapshot.command_gen	12
+member_size	KbdPolicyImeSnapshot.command_gen	4
+offset	KbdPolicyImeSnapshot.exec_gen	8
+member_size	KbdPolicyImeSnapshot.exec_gen	4
+offset	KbdPolicyImeSnapshot.owner	4
+member_size	KbdPolicyImeSnapshot.owner	4
 size	KbdPolicyKey	48
 align	KbdPolicyKey	4
 offset	KbdPolicyKey.action	40
@@ -866,6 +920,18 @@ offset	KbdPolicyKey.time_ms	24
 member_size	KbdPolicyKey.time_ms	4
 offset	KbdPolicyKey.value	44
 member_size	KbdPolicyKey.value	4
+size	KbdPolicySnapshot	20
+align	KbdPolicySnapshot	4
+offset	KbdPolicySnapshot.command_gen	8
+member_size	KbdPolicySnapshot.command_gen	4
+offset	KbdPolicySnapshot.context	12
+member_size	KbdPolicySnapshot.context	4
+offset	KbdPolicySnapshot.exec_gen	4
+member_size	KbdPolicySnapshot.exec_gen	4
+offset	KbdPolicySnapshot.flags	16
+member_size	KbdPolicySnapshot.flags	4
+offset	KbdPolicySnapshot.owner	0
+member_size	KbdPolicySnapshot.owner	4
 size	KdebugPeek	1064
 align	KdebugPeek	4
 offset	KdebugPeek.addr	4
@@ -2594,6 +2660,28 @@ offset	struct bootinfo_wire_drive.rsvd	11
 member_size	struct bootinfo_wire_drive.rsvd	5
 offset	struct bootinfo_wire_drive.valid	1
 member_size	struct bootinfo_wire_drive.valid	1
+size	struct caller_access	24
+align	struct caller_access	4
+offset	struct caller_access.app_id	4
+member_size	struct caller_access.app_id	4
+offset	struct caller_access.as	8
+member_size	struct caller_access.as	4
+offset	struct caller_access.generation	20
+member_size	struct caller_access.generation	4
+offset	struct caller_access.origin	0
+member_size	struct caller_access.origin	4
+offset	struct caller_access.owner	16
+member_size	struct caller_access.owner	4
+offset	struct caller_access.pd_phys	12
+member_size	struct caller_access.pd_phys	4
+size	struct caller_identity	12
+align	struct caller_identity	4
+offset	struct caller_identity.app_id	0
+member_size	struct caller_identity.app_id	4
+offset	struct caller_identity.generation	8
+member_size	struct caller_identity.generation	4
+offset	struct caller_identity.owner	4
+member_size	struct caller_identity.owner	4
 size	struct geforce_heat_bridge	32
 align	struct geforce_heat_bridge	4
 offset	struct geforce_heat_bridge.backend_active	28
@@ -3882,6 +3970,18 @@ offset	struct gf5_vid_ops.owner	8
 member_size	struct gf5_vid_ops.owner	4
 offset	struct gf5_vid_ops.set	4
 member_size	struct gf5_vid_ops.set	4
+size	struct gf_diag_services	20
+align	struct gf_diag_services	4
+offset	struct gf_diag_services.backend	16
+member_size	struct gf_diag_services.backend	4
+offset	struct gf_diag_services.display	0
+member_size	struct gf_diag_services.display	4
+offset	struct gf_diag_services.feature5	8
+member_size	struct gf_diag_services.feature5	4
+offset	struct gf_diag_services.heat_clear	12
+member_size	struct gf_diag_services.heat_clear	4
+offset	struct gf_diag_services.restore	4
+member_size	struct gf_diag_services.restore	4
 size	struct gf_display_context	1896
 align	struct gf_display_context	4
 offset	struct gf_display_context.active	278
@@ -4908,12 +5008,14 @@ offset	struct hwdev_manifest.version	32
 member_size	struct hwdev_manifest.version	4
 offset	struct hwdev_manifest.work_max_pages	48
 member_size	struct hwdev_manifest.work_max_pages	4
-size	struct hwdev_ops	16
+size	struct hwdev_ops	20
 align	struct hwdev_ops	4
 offset	struct hwdev_ops.abi	0
 member_size	struct hwdev_ops.abi	4
 offset	struct hwdev_ops.call	8
 member_size	struct hwdev_ops.call	4
+offset	struct hwdev_ops.display_owner_exit	16
+member_size	struct hwdev_ops.display_owner_exit	4
 offset	struct hwdev_ops.release_work	12
 member_size	struct hwdev_ops.release_work	4
 offset	struct hwdev_ops.size	4
@@ -6013,6 +6115,8 @@ enum	APPMEM_EXEC_ARENA	4
 enum	APPMEM_EXEC_INITIAL	2
 enum	APPMEM_EXEC_LARGE	5
 enum	APPMEM_LIBC_INITIAL	1
+enum	CALLER_TRUSTED	0
+enum	CALLER_USER	1
 enum	EXEC_ERR_FAULT	4294967294
 enum	EXEC_ERR_GENERAL	4294967295
 enum	EXEC_ERR_INVALID	4294967291
@@ -6300,6 +6404,14 @@ enum	GF_TILE_UNKNOWN	2
 enum	GF_VERIFY_CR	1
 enum	GF_VERIFY_MMIO	0
 enum	GF_VERIFY_SR	2
+enum	INPUT_CONTEXT_BYTE_INPUT	3
+enum	INPUT_CONTEXT_GUI	4
+enum	INPUT_CONTEXT_ICANON	2
+enum	INPUT_CONTEXT_ISIG	1
+enum	INPUT_CONTEXT_LINE_EDIT	1
+enum	INPUT_CONTEXT_RUNNING	2
+enum	INPUT_IME_OFF	2
+enum	INPUT_IME_ON	1
 enum	KBD_POLICY_ACTION_BSD_SPECIAL	18
 enum	KBD_POLICY_ACTION_CANCEL_LINE	4
 enum	KBD_POLICY_ACTION_CLEAR_VIEW	9

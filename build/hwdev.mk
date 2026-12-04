@@ -3,14 +3,14 @@ HWDEV_OUT := $(BUILD_OUT)/hwdev
 GF_CALC_NAMES := calc timing format pitch start dac_format output cursor fifo extended pll_program
 GF_CALC_OBJS := $(addprefix $(HWDEV_OUT)/,$(addsuffix .o,$(GF_CALC_NAMES)))
 HWDEV_SHARED := pci_locate recover_gf_locate
-HWDEV_GF := gf_load_state gf_stage_state gf_foundation_test gf_command_test gf_accel_test gf_prim_bench gfinit_bus gfinit gfinit_plan gfinit_plan_c gfinit_resources gfinit_decode gfinit_exec gfinit_pll gfinit_mode recover_gf calc timing format pitch start dac_format output cursor fifo extended pll_program
+HWDEV_GF := gf_display_test gf5_test gf_load_state gf_stage_state gf_foundation_test gf_command_test gf_accel_test gf_prim_bench gfinit_bus gfinit gfinit_plan gfinit_plan_c gfinit_resources gfinit_decode gfinit_exec gfinit_pll gfinit_mode recover_gf calc timing format pitch start dac_format output cursor fifo extended pll_program
 HWDEV_OBJS := $(addprefix $(HWDEV_OUT)/,$(addsuffix .o,$(HWDEV_SHARED) $(HWDEV_GF))) \
     $(HWDEV_OUT)/hwdev_main.o $(HWDEV_OUT)/hwdev_import_slots.o $(HWDEV_OUT)/hwdev_import_stubs.o
 $(HWDEV_OUT)/pci_locate.o: sys/dev/pci/pci_locate.c $(HWDEV_GENERATED) build/config.mk build/hwdev.mk
 	mkdir -p $(@D)
 	$(CC) $(KERNEL_CFLAGS) $(INC_KERNEL) -DHWDEV_MODULE -c $< -o $@
-# Normal and R1 share this decoder object; keep all other units at -O2.
-$(HWDEV_OUT)/gfinit_decode.o: private KERNEL_CFLAGS += -Os
+# Normal and R1 share these objects. Keep the display diagnostic within the HWDEV RAM limit.
+$(HWDEV_OUT)/gfinit_decode.o $(HWDEV_OUT)/gf_display_test.o: private KERNEL_CFLAGS += -Os
 $(HWDEV_OUT)/%.o: sys/dev/video/geforce/diag/%.c $(HWDEV_GENERATED) build/config.mk build/hwdev.mk
 	mkdir -p $(@D)
 	$(CC) $(KERNEL_CFLAGS) $(INC_KERNEL) -DHWDEV_MODULE -c $< -o $@
@@ -77,7 +77,7 @@ $(VPLL_OUT)/kdebug.bin: $(VPLL_OUT)/core/kdebug.elf $(KDEBUG_GEN)/kdebug_imports
 	python3 tools/mkmod.py --target $(ARCH)-$(PLATFORM) --elf $< --metadata $(KDEBUG_GEN)/kdebug_imports.json --vmkernel $(BUILD_OUT)/vmkernel.lz4 --kapi-abi-gen $(KDEBUG_KAPI_GEN) --layout-gen $(KDEBUG_LAYOUT_GEN) -o $@
 $(VPLL_OUT)/hw/%.o: sys/dev/video/geforce/diag/%.c $(HWDEV_GENERATED) build/config.mk build/hwdev.mk
 	mkdir -p $(@D)
-	$(CC) $(KERNEL_CFLAGS) $(if $(filter gfinit_decode,$*),-Os) $(INC_KERNEL) -DHWDEV_MODULE -DGF_VPLL_PROBE=1 -c $< -o $@
+	$(CC) $(KERNEL_CFLAGS) $(if $(filter gfinit_decode gf_display_test,$*),-Os) $(INC_KERNEL) -DHWDEV_MODULE -DGF_VPLL_PROBE=1 -c $< -o $@
 $(VPLL_OUT)/hw/hwdev_pair.h: $(VPLL_OUT)/kdebug.bin tools/gen_hwdev_pair.py
 	mkdir -p $(@D)
 	python3 tools/gen_hwdev_pair.py --kernel $(BUILD_OUT)/vmkernel.lz4 --core $(VPLL_OUT)/kdebug.bin --out $@

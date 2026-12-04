@@ -1,6 +1,6 @@
 #include "hwdev_contract.h"
 #include "sys/kern/module/module_image.h"
-static const u8 hwdev_core_import[HWDEV_IMPORT_COUNT] = {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0};
+static const u8 hwdev_core_import[HWDEV_IMPORT_COUNT] = {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
 static const struct module_symbol_contract hwdev_import_contracts[] = {
     {0x92f2e639U, 1, 1},
     {0xa2272b76U, 1, 1},
@@ -44,12 +44,15 @@ static const struct module_symbol_contract hwdev_import_contracts[] = {
     {0x3de73f21U, 1, 1},
     {0x4dc22420U, 1, 1},
     {0x5da6d33cU, 1, 1},
-    {0x5af3cc4eU, 1, 1},
-    {0xcd343994U, 1, 1},
+    {0xd167da83U, 1, 1},
+    {0x2d61ad3bU, 1, 1},
     {0x13aac9d0U, 1, 1},
     {0xd0d1dfc5U, 1, 1},
     {0x942474e8U, 1, 1},
     {0x863d0062U, 1, 1},
+    {0xe57549c0U, 1, 1},
+    {0x0fff86d2U, 1, 1},
+    {0x05d0c682U, 1, 1},
 };
 static const struct module_symbol_contract hwdev_export_contracts[] = {
     {0xce92964bU, 1, 0},
@@ -98,10 +101,13 @@ static void hwdev_fill_imports(u32 *slots, const struct hwdev_core_api *core) {
     slots[39] = (u32)(uptr)sys_time_now;
     slots[40] = (u32)(uptr)geforce_accel_ops;
     slots[41] = (u32)(uptr)gfx_present;
-    slots[42] = (u32)(uptr)gf_display_test;
-    slots[43] = (u32)(uptr)gf5_test;
+    slots[42] = (u32)(uptr)gfx_init;
+    slots[43] = (u32)(uptr)gfx_shutdown;
     slots[44] = (u32)(uptr)geforce_resource_lookup;
     slots[45] = (u32)(uptr)paging_device_map;
     slots[46] = (u32)(uptr)paging_device_unmap;
     slots[47] = (u32)(uptr)pci_bar_get;
+    slots[48] = (u32)(uptr)serial_gate_active;
+    slots[49] = (u32)(uptr)res_owner_get;
+    slots[50] = (u32)(uptr)input_display_restore_drain;
 }

@@ -9,6 +9,10 @@
       "reserved2",
       "source"
     ],
+    "CallerAccessFrame": [
+      "access",
+      "valid"
+    ],
     "DB_ColumnInfo": [
       "data_offset",
       "length",
@@ -23,6 +27,19 @@
       "name",
       "size",
       "type"
+    ],
+    "FdRedirect": [
+      "access",
+      "buf_capacity",
+      "buf_len",
+      "buf_pos",
+      "buffer",
+      "file_fd",
+      "owner",
+      "target_type"
+    ],
+    "FdRedirectState": [
+      "fd"
     ],
     "GFX2_AdapterInfo": [
       "backend_kind",
@@ -468,6 +485,21 @@
       "time_ms",
       "value"
     ],
+    "KbdPolicyContext": [
+      "command_active",
+      "command_gen",
+      "context",
+      "flags",
+      "next_gen",
+      "saved_context",
+      "saved_flags"
+    ],
+    "KbdPolicyImeSnapshot": [
+      "active",
+      "command_gen",
+      "exec_gen",
+      "owner"
+    ],
     "KbdPolicyKey": [
       "action",
       "keycode",
@@ -481,6 +513,13 @@
       "src_generation",
       "time_ms",
       "value"
+    ],
+    "KbdPolicySnapshot": [
+      "command_gen",
+      "context",
+      "exec_gen",
+      "flags",
+      "owner"
     ],
     "KdebugPeek": [
       "addr",
@@ -1401,6 +1440,19 @@
       "rsvd",
       "valid"
     ],
+    "struct caller_access": [
+      "app_id",
+      "as",
+      "generation",
+      "origin",
+      "owner",
+      "pd_phys"
+    ],
+    "struct caller_identity": [
+      "app_id",
+      "generation",
+      "owner"
+    ],
     "struct geforce_heat_bridge": [
       "backend_active",
       "clear",
@@ -2109,6 +2161,13 @@
       "owner",
       "set"
     ],
+    "struct gf_diag_services": [
+      "backend",
+      "display",
+      "feature5",
+      "heat_clear",
+      "restore"
+    ],
     "struct gf_display_context": [
       "active",
       "bar0_map",
@@ -2677,6 +2736,7 @@
     "struct hwdev_ops": [
       "abi",
       "call",
+      "display_owner_exit",
       "release_work",
       "size"
     ],
@@ -3289,6 +3349,8 @@
     "APPMEM_EXEC_INITIAL",
     "APPMEM_EXEC_LARGE",
     "APPMEM_LIBC_INITIAL",
+    "CALLER_TRUSTED",
+    "CALLER_USER",
     "EXEC_ERR_FAULT",
     "EXEC_ERR_GENERAL",
     "EXEC_ERR_INVALID",
@@ -3576,6 +3638,14 @@
     "GF_VERIFY_CR",
     "GF_VERIFY_MMIO",
     "GF_VERIFY_SR",
+    "INPUT_CONTEXT_BYTE_INPUT",
+    "INPUT_CONTEXT_GUI",
+    "INPUT_CONTEXT_ICANON",
+    "INPUT_CONTEXT_ISIG",
+    "INPUT_CONTEXT_LINE_EDIT",
+    "INPUT_CONTEXT_RUNNING",
+    "INPUT_IME_OFF",
+    "INPUT_IME_ON",
     "KBD_POLICY_ACTION_BSD_SPECIAL",
     "KBD_POLICY_ACTION_CANCEL_LINE",
     "KBD_POLICY_ACTION_CLEAR_VIEW",

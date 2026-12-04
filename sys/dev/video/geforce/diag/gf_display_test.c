@@ -1,4 +1,5 @@
 #include "geforce_contract.h"
+#include "sys/dev/hwdev/hwdev_private.h"
 #include "sys/input/input_context.h"
 /* GF_FEAT4_DESIGN final 2026-11-04 addendum, A3 wire/session/case0..7.
  * OS32's staged camera protocol has no nouveau equivalent. Hardware work
@@ -12,9 +13,7 @@
 #include "../../../../../lib/serial_diag.h"
 #include "../../../../../lib/crc32_core.inc"
 
-/* Frozen addendum declarations; C3 owns their eventual shared-header lines. */
-extern const struct gf4_test_ops *geforce_display_ops(void);
-extern const struct gf4_restore_ops *geforce_display_restore_ops(void);
+const struct gf_diag_services *hwdev_gf_services;
 
 /* Wire bits are fixed by A3-case, rather than hardware fields. */
 #define DISPLAY_BYTE_MASK 0xffU
@@ -92,13 +91,13 @@ static inline i32 display_restore(bool finish)
 {
     if (!display_session.valid) return 0;
     display_session.running = false;
-    const struct gf4_restore_ops *o = geforce_display_restore_ops();
+    const struct gf4_restore_ops *o = hwdev_gf_services->restore();
     u32 dl;
     if (!o || !o->restore) return GF4_ESTATE;
     i32 rc = display_deadline(o->ctx, &dl);
     if (rc) return rc;
     /* clock and each module call may invalidate a borrowed slot. */
-    o = geforce_display_restore_ops();
+    o = hwdev_gf_services->restore();
     if (!o || !o->ctx || !o->restore) return GF4_ESTATE;
     rc = o->restore(o->ctx, &display_session.saved, dl);
     if (rc) return rc;
@@ -112,13 +111,13 @@ static inline i32 display_restore(bool finish)
             }
             display_session.prepared = false;
         }
-        o = geforce_display_restore_ops();
+        o = hwdev_gf_services->restore();
         if (!o || !o->ctx || !o->saved_release) return GF4_ESTATE;
         rc = o->saved_release(o->ctx, &display_session.saved);
         if (rc) return rc;
         display_session.valid = false;
     } else {
-        const struct gf4_test_ops *normal = geforce_display_ops();
+        const struct gf4_test_ops *normal = hwdev_gf_services->display();
         if (!normal || !normal->ctx) return GF4_ESTATE;
         display_session.running = true;
     }
@@ -130,14 +129,14 @@ static inline i32 display_begin(const struct display_request *q)
     if (rc) return rc;
     if (q->test == DISPLAY_ENUM || q->test == DISPLAY_RESTORE || q->phase)
         return GF4_EINVAL; /* Only image-case phase0 starts a snapshot. */
-    const struct gf4_test_ops *o = geforce_display_ops();
+    const struct gf4_test_ops *o = hwdev_gf_services->display();
     u32 dl;
     if (!o || !o->ctx || !o->display_save) return GF4_ESTATE;
     /* Final addendum (b): F5 owns a closed save without diagnostic_saved. */
     if (o->ctx->saved_closed && !o->ctx->diagnostic_saved) return GF4_ESTATE;
     rc = display_deadline(o->ctx, &dl);
     if (rc) return rc;
-    o = geforce_display_ops();
+    o = hwdev_gf_services->display();
     if (!o || !o->ctx || !o->display_save) return GF4_ESTATE;
     if (o->ctx->saved_closed && !o->ctx->diagnostic_saved) return GF4_ESTATE;
     rc = o->display_save(o->ctx, &display_session.saved, dl);
@@ -186,7 +185,7 @@ static void display_record(const struct display_request *q, const char *status,
 static i32 display_mode_at(u8 connector, u32 index, struct gf4_mode *mode,
                            u32 *count)
 {
-    const struct gf4_test_ops *o = geforce_display_ops();
+    const struct gf4_test_ops *o = hwdev_gf_services->display();
     const struct gf4_mode *m;
     u32 n;
     if (!o || !o->ctx || !o->modes) return GF4_ESTATE;
@@ -200,7 +199,7 @@ static i32 display_mode_at(u8 connector, u32 index, struct gf4_mode *mode,
 }
 static i32 display_route(const struct display_request *q, struct gf4_route *out)
 {
-    const struct gf4_test_ops *o = geforce_display_ops();
+    const struct gf4_test_ops *o = hwdev_gf_services->display();
     if (!o || !o->ctx) return GF4_ESTATE;
     for (u32 i = 0; i < o->ctx->nroutes; ++i) {
         const struct gf4_route *r = &o->ctx->routes[i];
@@ -292,7 +291,7 @@ static void display_edid_parse(const struct display_request *q, u8 bus, u32 bloc
  * that rebuilds the mode table and is forbidden on an active display. */
 static i32 display_enumerate(const struct display_request *q)
 {
-    const struct gf4_test_ops *o = geforce_display_ops();
+    const struct gf4_test_ops *o = hwdev_gf_services->display();
     if (!o || !o->ctx) return GF4_ESTATE;
     /* Detect retains the last connector's image, including TV mode lists. */
     if (o->ctx->state && !serial_gate_active()) {
@@ -310,7 +309,7 @@ static i32 display_enumerate(const struct display_request *q)
     }
     i32 result = 0;
     for (u32 i = 0; i < nroutes; ++i) {
-        o = geforce_display_ops();
+        o = hwdev_gf_services->display();
         if (!o || !o->ctx || i >= o->ctx->nroutes) return GF4_ESTATE;
         struct display_request item = *q;
         item.connector = o->ctx->routes[i].connector;
@@ -327,7 +326,7 @@ static i32 display_enumerate(const struct display_request *q)
         if (seen) continue;
         u8 bus = U8_MAX;
         for (u32 j = i; j < nroutes; ++j) {
-            o = geforce_display_ops();
+            o = hwdev_gf_services->display();
             if (!o || !o->ctx || j >= o->ctx->nroutes) return GF4_ESTATE;
             const struct gf4_route r = o->ctx->routes[j];
             if (r.connector != item.connector || r.i2c_index == U8_MAX) continue;
@@ -358,18 +357,18 @@ static i32 display_enumerate(const struct display_request *q)
         }
         struct gf4_edid_state edid = {0};
         u32 blocks = 1, dl = 0;
-        o = geforce_display_ops();
+        o = hwdev_gf_services->display();
         if (!o || !o->ctx || !o->ddc_read) return GF4_ESTATE;
         /* Each EDID block read gets its own transfer budget. */
         i32 probe_rc = bus == U8_MAX ? GF4_ENODEV : display_deadline(o->ctx, &dl);
         for (u32 block = 0; block < blocks; ++block) {
             i32 rc = probe_rc;
             if (!rc) {
-                o = geforce_display_ops();
+                o = hwdev_gf_services->display();
                 if (!o || !o->ctx || !o->ddc_read) return GF4_ESTATE;
                 rc = display_deadline(o->ctx, &dl);
                 if (rc) return rc;
-                o = geforce_display_ops();
+                o = hwdev_gf_services->display();
                 if (!o || !o->ctx || !o->ddc_read) return GF4_ESTATE;
                 rc = o->ddc_read(o->ctx, bus, (u8)block, display_row, dl);
             }
@@ -383,7 +382,7 @@ static i32 display_enumerate(const struct display_request *q)
                 serial_puts_polled("\r\n");
             }
             if (rc) { if (!result) result = rc; break; }
-            o = geforce_display_ops();
+            o = hwdev_gf_services->display();
             if (!o || !o->ctx) return GF4_ESTATE;
             display_edid_parse(&item, bus, block, o->ctx->data, &edid);
             /* EDID base byte126 is the extension count (0..255). */
@@ -394,11 +393,11 @@ static i32 display_enumerate(const struct display_request *q)
 }
 static i32 display_discard(u8 head, u32 dl)
 {
-    const struct gf4_test_ops *o = geforce_display_ops();
+    const struct gf4_test_ops *o = hwdev_gf_services->display();
     if (!o || !o->ctx || !o->scan_discard) return GF4_ESTATE;
     i32 rc = display_deadline(o->ctx, &dl);
     if (rc) return rc;
-    o = geforce_display_ops();
+    o = hwdev_gf_services->display();
     if (!o || !o->ctx || !o->scan_discard) return GF4_ESTATE;
     return o->scan_discard(o->ctx, head, dl);
 }
@@ -493,13 +492,13 @@ static i32 display_image(const struct display_request *q, u32 index, u32 dl,
         rc = display_route(q, &route);
         if (rc) return rc;
     }
-    const struct gf4_test_ops *o = geforce_display_ops();
+    const struct gf4_test_ops *o = hwdev_gf_services->display();
     if (!o || !o->ctx || !o->scan_prepare) return GF4_ESTATE;
     display_session.prepared = true; /* A failed prepare may retain nodes. */
     display_session.prepared_heads |= 1U << q->head;
     rc = display_deadline(o->ctx, &dl);
     if (rc) return rc;
-    o = geforce_display_ops();
+    o = hwdev_gf_services->display();
     if (!o || !o->ctx || !o->scan_prepare) return GF4_ESTATE;
     rc = o->scan_prepare(o->ctx, q->head, m.id, scan, dl);
     if (rc) return rc;
@@ -515,15 +514,15 @@ static i32 display_image(const struct display_request *q, u32 index, u32 dl,
                           q->test == DISPLAY_OUTPUTS ? 2U - q->head : 2U);
         if (rc) return rc;
     }
-    o = geforce_display_ops();
+    o = hwdev_gf_services->display();
     if (!o || !o->ctx || !o->set_mode) return GF4_ESTATE;
     rc = display_deadline(o->ctx, &dl);
     if (rc) return rc;
-    o = geforce_display_ops();
+    o = hwdev_gf_services->display();
     if (!o || !o->ctx || !o->set_mode) return GF4_ESTATE;
     rc = o->set_mode(o->ctx, &route, m.id, &scan[0], dl);
     if (rc || m.fmt != GF3_INDEX8) return rc;
-    o = geforce_display_ops();
+    o = hwdev_gf_services->display();
     if (!o || !o->ctx || !o->palette_set) return GF4_ESTATE;
     return o->palette_set(o->ctx, q->head, 0, DISPLAY_COLORS, display_palette);
 }
@@ -561,11 +560,11 @@ static i32 display_cursor_step(const struct display_request *q, u32 step, u32 dl
         struct gf4_cursor image = {.argb_pm=display_cursor_pixels,
             .bytes=side*side*sizeof(u32), .pitch=side*sizeof(u32), .w=side,.h=side,
             .hot_x=DISPLAY_CURSOR_HOT_X,.hot_y=DISPLAY_CURSOR_HOT_Y};
-        o = geforce_display_ops();
+        o = hwdev_gf_services->display();
         if (!o || !o->ctx || !o->cursor_image) return GF4_ESTATE;
         rc = display_deadline(o->ctx, &dl);
         if (rc) return rc;
-        o = geforce_display_ops();
+        o = hwdev_gf_services->display();
         if (!o || !o->ctx || !o->cursor_image) return GF4_ESTATE;
         rc = o->cursor_image(o->ctx, q->head, &image, dl);
         if (rc) return rc;
@@ -573,7 +572,7 @@ static i32 display_cursor_step(const struct display_request *q, u32 step, u32 dl
             CRC32_INIT, display_cursor_pixels, image.bytes));
     }
     if (step == CURSOR_HIDE || step == CURSOR_SHOW) {
-        o = geforce_display_ops();
+        o = hwdev_gf_services->display();
         if (!o || !o->ctx || !o->cursor_show) return GF4_ESTATE;
         return o->cursor_show(o->ctx, q->head, step == CURSOR_SHOW);
     }
@@ -584,11 +583,11 @@ static i32 display_cursor_step(const struct display_request *q, u32 step, u32 dl
         y = step >= CURSOR_BOTTOM_LEFT ? (i32)s->height - 1 : 0;
     } else if (step == CURSOR_NEGATIVE) {
         x = DISPLAY_CURSOR_NEGATIVE_POS; y = DISPLAY_CURSOR_NEGATIVE_POS; }
-    o = geforce_display_ops();
+    o = hwdev_gf_services->display();
     if (!o || !o->ctx || !o->cursor_move) return GF4_ESTATE;
     rc = o->cursor_move(o->ctx, q->head, x, y);
     if (rc) return rc;
-    o = geforce_display_ops();
+    o = hwdev_gf_services->display();
     if (!o || !o->ctx || !o->cursor_show) return GF4_ESTATE;
     return o->cursor_show(o->ctx, q->head, true);
 }
@@ -599,7 +598,7 @@ static i32 display_flip_step(const struct display_request *q, u32 step, u32 dl)
 {
     for (u32 i = 0; i < DISPLAY_FLIP_REPEATS; ++i) {
         u32 target = (i + 1U) & 1U, seen;
-        const struct gf4_test_ops *o = geforce_display_ops();
+        const struct gf4_test_ops *o = hwdev_gf_services->display();
         if (!o || !o->ctx || !o->ctx->ch || !o->ctx->ch->f) return GF4_ESTATE;
         const struct gf1_test_ops *f = geforce_foundation_ops();
         if (!f || !f->production || !f->call || f->production != o->ctx->ch->f)
@@ -610,28 +609,28 @@ static i32 display_flip_step(const struct display_request *q, u32 step, u32 dl)
         if (rc) return rc;
         u32 after = reply.stats.vblank[q->head];
         seen = after;
-        o = geforce_display_ops();
+        o = hwdev_gf_services->display();
         if (!o || !o->ctx || !o->flip) return GF4_ESTATE;
         rc = display_deadline(o->ctx, &dl);
         if (rc) return rc;
-        o = geforce_display_ops();
+        o = hwdev_gf_services->display();
         if (!o || !o->ctx || !o->flip) return GF4_ESTATE;
         rc = o->flip(o->ctx, q->head, &display_session.scan[target], step == 0, dl);
         if (!rc) {
-            o = geforce_display_ops();
+            o = hwdev_gf_services->display();
             if (!o || !o->ctx || !o->vblank_wait) rc = GF4_ESTATE;
             else {
                 u32 observed;
                 rc = display_deadline(o->ctx, &dl);
                 if (rc) return rc;
-                o = geforce_display_ops();
+                o = hwdev_gf_services->display();
                 if (!o || !o->ctx || !o->vblank_wait) return GF4_ESTATE;
                 rc = o->vblank_wait(o->ctx, q->head, after, dl, &observed);
                 if (!rc) seen = observed;
             }
         }
         /* base is B7/C2's verified, committed front, never a requested off. */
-        o = geforce_display_ops();
+        o = hwdev_gf_services->display();
         if (!rc && (!o || !o->ctx || !o->ctx->state ||
             o->ctx->state->head[q->head].front.off != display_session.scan[target].off))
             rc = GF4_ESTATE;
@@ -672,7 +671,7 @@ static i32 display_step(const struct display_request *q)
             if (rc) return rc;
         }
     }
-    const struct gf4_test_ops *o = geforce_display_ops();
+    const struct gf4_test_ops *o = hwdev_gf_services->display();
     u32 dl;
     if (!o || !o->ctx) return GF4_ESTATE;
     i32 rc = display_deadline(o->ctx, &dl);
@@ -691,12 +690,12 @@ static i32 display_step(const struct display_request *q)
         if (rc) return rc;
     }
     if (q->test == DISPLAY_DPMS) {
-        o = geforce_display_ops();
+        o = hwdev_gf_services->display();
         if (!o || !o->ctx || !o->dpms_set) return GF4_ESTATE;
         /* nouveau dispnv04/crtc.c:175-233: ON/STANDBY/SUSPEND/OFF. */
         rc = display_deadline(o->ctx, &dl);
         if (rc) return rc;
-        o = geforce_display_ops();
+        o = hwdev_gf_services->display();
         if (!o || !o->ctx || !o->dpms_set) return GF4_ESTATE;
         rc = o->dpms_set(o->ctx, q->head, display_power[step], dl);
         if (rc) return rc;
@@ -731,7 +730,7 @@ static i32 display_reset_images(u32 *dl)
 {
     i32 rc = display_restore(false);
     if (rc) return rc;
-    const struct gf4_test_ops *o = geforce_display_ops();
+    const struct gf4_test_ops *o = hwdev_gf_services->display();
     if (!o || !o->ctx) return GF4_ESTATE;
     rc = display_deadline(o->ctx, dl);
     if (rc) return rc;
@@ -752,7 +751,7 @@ static i32 display_gamma_step(const struct display_request *q)
     i32 rc;
     if (step == DISPLAY_GAMMA_STEPS - 1U) rc = display_reset_images(&dl);
     else {
-        const struct gf4_test_ops *o = geforce_display_ops();
+        const struct gf4_test_ops *o = hwdev_gf_services->display();
         if (!o || !o->ctx) return GF4_ESTATE;
         rc = display_deadline(o->ctx, &dl);
     }
@@ -769,7 +768,7 @@ static i32 display_gamma_step(const struct display_request *q)
             for (u32 c = 0; c < 3U; ++c)
                 display_ramp[c][i] = step == 1U ?
                     i * i * DISPLAY_LUT_SCALE / DISPLAY_LUT_MAX : i * DISPLAY_LUT_SCALE;
-        const struct gf4_test_ops *o = geforce_display_ops();
+        const struct gf4_test_ops *o = hwdev_gf_services->display();
         if (!o || !o->ctx || !o->gamma) return GF4_ESTATE;
         rc = o->gamma(o->ctx, q->head, display_ramp);
         if (rc) return rc;
@@ -792,7 +791,7 @@ static i32 display_gamma_step(const struct display_request *q)
 }
 static i32 display_output_route(u32 i, u8 head, struct gf4_route *route)
 {
-    const struct gf4_test_ops *o = geforce_display_ops();
+    const struct gf4_test_ops *o = hwdev_gf_services->display();
     if (!o || !o->ctx) return GF4_ESTATE;
     if (i >= o->ctx->nroutes) return GF4_ENODEV;
     *route = o->ctx->routes[i];
@@ -836,7 +835,7 @@ static i32 display_output_pair(struct gf4_route pair[GF4_HEADS], u32 n)
 }
 static i32 display_outputs_step(const struct display_request *q)
 {
-    const struct gf4_test_ops *o = geforce_display_ops();
+    const struct gf4_test_ops *o = hwdev_gf_services->display();
     if (!o || !o->ctx) return GF4_ESTATE;
     u32 n = o->ctx->nroutes, step = display_session.step + (q->phase ? 1U : 0U), dl;
     if (step >= n + 3U) return display_restore(true);
@@ -857,14 +856,14 @@ static i32 display_outputs_step(const struct display_request *q)
             if (rc) return rc;
             rc = display_output_image(&item, &pair[0], 0, dl);
             if (rc) return rc;
-            o = geforce_display_ops();
+            o = hwdev_gf_services->display();
             if (!o || !o->ctx || !o->ctx->state) return GF4_ESTATE;
             u8 other = item.head ^ 1U;
             if (o->ctx->state->head[other].enabled) {
                 if (!o->dpms_set) return GF4_ESTATE;
                 rc = display_deadline(o->ctx, &dl);
                 if (rc) return rc;
-                o = geforce_display_ops();
+                o = hwdev_gf_services->display();
                 if (!o || !o->ctx || !o->dpms_set) return GF4_ESTATE;
                 rc = o->dpms_set(o->ctx, other, GF4_OFF, dl);
             }
@@ -886,7 +885,7 @@ static i32 display_outputs_step(const struct display_request *q)
             rc = display_output_image(&item, &pair[h], index, dl);
             if (rc) return rc;
         }
-        o = geforce_display_ops();
+        o = hwdev_gf_services->display();
         if (!o || !o->ctx || !o->ctx->state) return GF4_ESTATE;
         for (u8 h = 0; h < GF4_HEADS; ++h) {
             const struct gf4_head_image *head = &o->ctx->state->head[h];
@@ -903,7 +902,7 @@ static i32 display_outputs_step(const struct display_request *q)
     /* Keep A visible while B powers off/on and flips its distinct card.
      * DPMS and flip register work is delegated (crtc.c:175-233,1136-1217). */
     item = display_session.output_request[1];
-    o = geforce_display_ops();
+    o = hwdev_gf_services->display();
     if (!o || !o->ctx || !o->ctx->state || !o->dpms_set) return GF4_ESTATE;
     const struct gf4_head_image *other = &o->ctx->state->head[0];
     u32 other_mode = other->mode.id, other_front = other->front.off;
@@ -911,21 +910,21 @@ static i32 display_outputs_step(const struct display_request *q)
     enum gf4_dpms other_dpms = other->dpms;
     rc = display_deadline(o->ctx, &dl);
     if (rc) return rc;
-    o = geforce_display_ops();
+    o = hwdev_gf_services->display();
     if (!o || !o->ctx || !o->dpms_set) return GF4_ESTATE;
     rc = o->dpms_set(o->ctx, 1, step == n + 1U ? GF4_OFF : GF4_ON, dl);
     if (rc) return rc;
     if (step == n + 2U) {
-        o = geforce_display_ops();
+        o = hwdev_gf_services->display();
         if (!o || !o->ctx || !o->flip) return GF4_ESTATE;
         rc = display_deadline(o->ctx, &dl);
         if (rc) return rc;
-        o = geforce_display_ops();
+        o = hwdev_gf_services->display();
         if (!o || !o->ctx || !o->flip) return GF4_ESTATE;
         rc = o->flip(o->ctx, 1, &display_session.output_scan[1][1], true, dl);
         if (rc) return rc;
     }
-    o = geforce_display_ops();
+    o = hwdev_gf_services->display();
     if (!o || !o->ctx || !o->ctx->state) return GF4_ESTATE;
     const struct gf4_head_image *a = &o->ctx->state->head[0];
     const struct gf4_head_image *b = &o->ctx->state->head[1];
@@ -944,7 +943,7 @@ static i32 display_lifecycle(const struct display_request *q)
 {
     u32 step = q->phase ? display_session.step + 1U : 0U;
     if (!q->phase) {
-        const struct gf4_test_ops *o = geforce_display_ops();
+        const struct gf4_test_ops *o = hwdev_gf_services->display();
         if (!o || !o->ctx || !o->ctx->ready || o->ctx->saved_closed) return GF4_ESTATE;
         display_session.request = *q;
         display_session.lifecycle = display_session.running = true;
@@ -952,15 +951,15 @@ static i32 display_lifecycle(const struct display_request *q)
     }
     display_session.step = step;
     i32 rc = 0;
-    if (&gfx_backend_geforce == NULL) rc = GF4_ENODEV;
+    if (!hwdev_gf_services->backend) rc = GF4_ENODEV;
     else if (step == 1U) {
-        if (!gfx_backend_geforce.leave) rc = GF4_EUNSUPPORTED;
-        else gfx_backend_geforce.leave();
+        if (!hwdev_gf_services->backend->leave) rc = GF4_EUNSUPPORTED;
+        else hwdev_gf_services->backend->leave();
     } else {
-        if (!gfx_backend_geforce.enter) rc = GF4_EUNSUPPORTED;
-        else gfx_backend_geforce.enter();
+        if (!hwdev_gf_services->backend->enter) rc = GF4_EUNSUPPORTED;
+        else hwdev_gf_services->backend->enter();
     }
-    const struct gf4_test_ops *o = geforce_display_ops();
+    const struct gf4_test_ops *o = hwdev_gf_services->display();
     if (!rc && step == 1U) {
         if (o && o->ctx && o->ctx->ready) rc = GF4_ESTATE;
     } else if (!rc) {
@@ -1001,13 +1000,13 @@ static void display_failure(const char *stage, i32 rc)
 static i32 display_cui_cleanup(void)
 {
     display_session.running = display_session.lifecycle = false;
-    const struct gf4_restore_ops *m = geforce_display_restore_ops();
+    const struct gf4_restore_ops *m = hwdev_gf_services->restore();
     if (display_session.valid || (m && m->ctx && m->ctx->cleanup_pending)) {
         if (!m || !m->ctx || !m->abandon) return GF4_ESTATE;
         i32 rc = m->abandon(m->ctx, &display_session.saved);
         if (rc) return rc;
     } else {
-        const struct gf4_test_ops *o = geforce_display_ops();
+        const struct gf4_test_ops *o = hwdev_gf_services->display();
         if (o && o->ctx && o->ctx->ready) return GF4_ESTATE;
     }
     display_cui_owner = 0;
@@ -1016,7 +1015,7 @@ static i32 display_cui_cleanup(void)
 }
 static i32 display_cui_restore(void)
 {
-    const struct gf4_restore_ops *m = geforce_display_restore_ops();
+    const struct gf4_restore_ops *m = hwdev_gf_services->restore();
     /* A stopped, partially released image has no restore path. Retry only
      * terminal cleanup; saved_release may already have ended the borrow. */
     if (m && m->ctx && !m->ctx->ready && m->ctx->cleanup_pending) return 0;
@@ -1025,23 +1024,24 @@ static i32 display_cui_restore(void)
 static i32 display_cui(bool enter)
 {
     i32 rc = 0;
-    const struct gf4_test_ops *o = geforce_display_ops();
+    const struct gf4_test_ops *o = hwdev_gf_services->display();
     if (enter) {
         if (input_display_restore_drain() < 0) return GF4_ESTATE;
         /* A GUI app may have already left through the shared backend. */
-        const struct gf4_restore_ops *m = geforce_display_restore_ops();
+        const struct gf4_restore_ops *m = hwdev_gf_services->restore();
         if (display_cui_owner && !display_session.valid &&
             (!m || !m->ctx || !m->ctx->cleanup_pending) &&
             (!o || !o->ctx || !o->ctx->ready)) display_cui_owner = 0;
         if (display_cui_owner || display_session.valid || (o && o->ctx && o->ctx->ready)) rc = GF4_EBUSY;
-        else if (!gfx_backend_geforce.enter || !gfx_backend_geforce.leave) rc = GF4_ENODEV;
-        else if ((rc=geforce_heat_latch_clear())!=0) { /* Keep the latch on failure. */ }
+        else if (!hwdev_gf_services->backend || !hwdev_gf_services->backend->enter ||
+                 !hwdev_gf_services->backend->leave) rc = GF4_ENODEV;
+        else if ((rc=hwdev_gf_services->heat_clear())!=0) { /* Keep the latch on failure. */ }
         else {
             display_cui_owner = res_owner_get();
             /* Like a CUI graphics app, select the configured backend and bind
              * its CLIENT buffer before backend init/enter. */
             gfx_init();
-            o = geforce_display_ops();
+            o = hwdev_gf_services->display();
             if (!o || !o->ctx || !o->ctx->ready) {
                 gfx_shutdown();
                 i32 cleanup_rc = display_cui_cleanup();
@@ -1063,7 +1063,7 @@ static i32 display_cui(bool enter)
     if (rc) display_failure(enter ? "enter" : "leave", rc);
     return rc;
 }
-void gf_display_owner_exit(int id)
+void hwdev_display_owner_exit(int id)
 {
     if (!display_cui_owner || display_cui_owner != id) return;
     /* A failing restore must not prevent routing back to 98 on owner death. */
