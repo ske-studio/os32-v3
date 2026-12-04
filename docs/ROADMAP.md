@@ -256,7 +256,7 @@ v3 の新しい設計へ進む前に、現行系で判明した実機依存の�
 
 12-03 の main には入力 A、網・シリアル C、音の PC-98 段 4、[表示分離](decisions/gui/GFX_HAL_SEPARATION_DESIGN.md) D/E1〜E3、[記憶装置分離](decisions/fs/BLOCK_HAL_SEPARATION_DESIGN.md) 1〜3 が入った。残る直結は [HAL 作業プラン](tasks/v3/HAL_PLAN.md) §1。
 
-CD 交換直後の初回 mount、入力 E-p/L、Cirrus の往復、HDPREP の両機種結線は 12-04 までに main。残る順は表示 S1、KAPI の束 (旧 FM/SSG/ブザー・`ide_*`・`kcg_read_*`)、音の欠音・実機 IRQ。機種別の条件は [引き継ぎ](tasks/agents/HANDOVER_2026-10-25.md) §2。
+CD 交換直後の初回 mount、入力 E-p/L、Cirrus の往復、HDPREP の両機種結線は 12-04 までに main。残る順は表示 S1、KAPI の束の残り (`kcg_read_*` の直呼び — 旧 FM/SSG・ブザー・`ide_*` は済み)、音の欠音・実機 IRQ。機種別の条件は [引き継ぎ](tasks/agents/HANDOVER_2026-10-25.md) §2。
 
 ### 協調型マルチタスク
 

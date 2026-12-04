@@ -15,7 +15,7 @@
 |---|---|---|
 | 時計 | 両機種の RTC は ClockOps に登録 | ver_collect.c の CPU 計測表示は PC-98 の診断を直接呼ぶ。診断だけの登録表は増やさない。 |
 | 入力 A | IME の入力取得と機種別 keymap 登録を移行 | 対象経路は分離済み。E-p/L は main (50f643e、req176)。G/R・S4/G4 の受入は未確認。 |
-| 音 B | PC-98 の CS4231・FM・仮想 OPNA が登録され、段 4 の MUCOM は chip 経由 | 旧 FM/SSG・ブザーの KAPI 直結、snd2_v1.c の PCM 契約と pcm_cs4231.c の別経路が残る。欠音は別に判定する。PowerMac PCM は別票。 |
+| 音 B | PC-98 の CS4231・FM・仮想 OPNA が登録され、段 4 の MUCOM は chip 経由 | 旧 FM/SSG の 6 口は [AV_HAL 設計](../../decisions/sound/AV_HAL_DESIGN.md) の決めで残し、所有は snd2_chip_implicit で HAL を通る (済)。ブザーは機種の口 platform_buzzer_on/off (済)。snd2_v1.c の PCM 契約と pcm_cs4231.c の別経路が残る。欠音は別に判定する。PowerMac PCM は別票。 |
 | シリアル C | SerialFS と IME 辞書は PortOps 経由 | 対象経路は分離済み。 |
 | 網 C | SerialFS は net_rx_state を使い、GEM は独立枠 | nic.h の公開 ID は装置名の固定列挙。LAN 表示の受入が残る。 |
 | 表示 D/E1〜E3 | 登録と選択は機種側、kern の前景処理は HAL 経由 | 旧文字 ROM の KAPI は kcg_read_ank/kanji を直接呼ぶ。Cirrus の CUI↔GUI は受入済み (req181、GFX-HAL-CIRRUS を閉鎖)。残りは S1 (planar の転送) と GFX-VER-TARGET (ver の文言)。 |
@@ -28,7 +28,7 @@ A は IME と keymap、C は SerialFS・辞書と GEM の分離を完了。B は
 ## 3. 第二波と共有ファイル
 
 - [表示の確定設計](../../decisions/gui/GFX_HAL_SEPARATION_DESIGN.md) の E1〜E3 と [記憶装置の確定設計](../../decisions/fs/BLOCK_HAL_SEPARATION_DESIGN.md) の取り込み 1〜3 は main。
-- 旧 FM・IDE・KCG 等の公開名・ABI は維持する。sdk/kapi.json に及ぶ変更は各流れの最後に 1 本ずつ取り込む (U59)。
+- 旧 FM・IDE・KCG 等の公開名・ABI は維持する。sdk/kapi.json に及ぶ変更は各流れの最後に 1 本ずつ取り込む (U59)。12-04 の照合: 旧 IDE の KAPI は記憶装置の取り込み 3 で物理 Device 経由、旧 FM/SSG とブザーは上の音 B の行のとおりで、残る束は KCG (kcg_read_ank/kanji の直呼び) だけ。
 - 共有のビルド一覧と d2_bind.c の取り込みは PM が担当する。次の順序は [引き継ぎ](../agents/HANDOVER_2026-10-25.md) §2。
 
 ## 4. 手を入れない所 (ユーザー OK)
