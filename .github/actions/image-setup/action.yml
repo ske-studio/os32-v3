@@ -15,6 +15,10 @@ runs:
           rm "$probe"
         done
         echo 'CROSS_DIR=/opt/cross' >> "$GITHUB_ENV"
+        # Both cross toolchains are always in the image (ppc-setup sets these on the VM).
+        test -x /opt/cross-ppc/bin/powerpc-elf-gcc
+        echo 'PPC_CROSS_DIR=/opt/cross-ppc' >> "$GITHUB_ENV"
+        echo 'OS32_REQUIRE_PPC=1' >> "$GITHUB_ENV"
         echo '/opt/cross/bin' >> "$GITHUB_PATH"
         mkdir -p "$RUNNER_TEMP/ccache"
         echo "CCACHE_DIR=$RUNNER_TEMP/ccache" >> "$GITHUB_ENV"

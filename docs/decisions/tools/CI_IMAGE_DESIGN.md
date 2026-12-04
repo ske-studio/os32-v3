@@ -103,6 +103,7 @@ defaults: {run: {shell: bash}}
 |3 cache|保存可能な同一 ref・同じ鍵の2 run で、空の Cargo/KAPI cache の post save → 次 run の restore と実データを確認。mount された HOME から /opt/cargo/bin の proxy で cargo check -Zbuild-std を既存 target・nightly で通す。ccache は job 内のみ|保存・復元を確認するまで移行を保留|
 |4 定着|候補入力 miss で native build が要るため S/P を残す。通常の hit では apt・pip・rustup install・cross build が0回であることをログで確認。cache-warm は fallback 用の手動救済として残し、全 consumer の latest 利用が消え、24.04 で復元した両 cross の起動・リンク確認後に latest apt-only 行だけ削除。旧 cross 鍵で動かない場合は該当する S/P の鍵を24.04用に世代更新して warm・復元を再確認|移行差分を段単位で revert。main の cache-warm で apt/i386 を再準備|
 - 段1から入力変更のたび、候補が使う runner ごとに main の cache-warm の該当行を通し（24.04 は apt/i386、powerpc が latest の間は latest の apt-only、必要な PPC cross も準備）、候補は旧経路で受け入れる。旧経路が完走できなければ取り込みを保留。取り込み後は main の公開 workflow 完了を待ち、同一 SHA の main 通常 CI を全 job 再走して像を使う job の hit を確認する（段1は consumer 未導入のため digest pull まで）。
+- 段 3 の実装での変更: plan の照会 (registry.py consumer) が失敗した時は警告を出して空文字にし、その run は VM の setup で走る (GHCR の不調で CI 全体を止めない)。KAPI の cache の鍵は VM の鍵に `-image` を足して分ける。image-setup は PPC_CROSS_DIR と OS32_REQUIRE_PPC をいつも設定する (像に両方の cross が入っているため)。host の束と plan・collect は VM のまま。
 - 運用中の障害では plan の照会を止めて空文字を出し、B/C の container と image-setup を無効化して VM 上の元の setup 条件を同じ差分で復元。pull 失敗を再試行するときは全 job を再走し、当該 run_attempt の plan・媒体・summary がそろったことを確認。
 - 時間の事実は、候補で apt の取得約40 MB が遅延し通常の Host dependencies の上限1,200秒に達した PM の記録。S の Host dependencies の warm 上限は3,600秒。hit でも restore・ローカル deb 導入・pip が残る。成功時の時刻資料は PACK に無い。
 

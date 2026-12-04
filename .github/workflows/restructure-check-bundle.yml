@@ -13,9 +13,14 @@ on:
         default: false
       pc98_artifact:
         type: string
+      ci_image:
+        type: string
+        default: ''
 jobs:
   checks:
     runs-on: ubuntu-24.04
+    container: ${{ inputs.ci_image }}
+    defaults: {run: {shell: bash}}
     timeout-minutes: 150
     env:
       BUNDLE: ${{ inputs.bundle }}
@@ -28,6 +33,7 @@ jobs:
         with:
           fetch-depth: 0
       - run: python3 -m pip install markdown-it-py PyYAML
+        if: inputs.ci_image == ''
       - uses: actions/download-artifact@v4
         with:
           name: plan-${{ github.run_attempt }}
@@ -48,8 +54,10 @@ jobs:
         with:
           pattern: ppc-*-${{ github.sha }}-a${{ github.run_attempt }}
           path: ${{ runner.temp }}/products
+      - uses: ./.github/actions/image-setup
+        if: inputs.ci_image != ''
       - uses: ./.github/actions/build-setup
-        if: inputs.bundle != 'host'
+        if: inputs.bundle != 'host' && inputs.ci_image == ''
       - name: Cache KAPI layout check dependencies
         if: startsWith(inputs.bundle, 'x86-') || startsWith(inputs.bundle, 'ppc-')
         uses: ./.github/actions/cache
@@ -59,7 +67,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             ${{ runner.temp }}/kapi-targets
-          key: kapi-layout-v1-${{ runner.os }}-${{ inputs.bundle }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', 'sdk/rust/*-os32-none.json') }}
+          key: kapi-layout-v1-${{ runner.os }}${{ inputs.ci_image != '' && '-image' || '' }}-${{ inputs.bundle }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', 'sdk/rust/*-os32-none.json') }}
       - id: media
         run: |
           count=$(jq --arg bundle "$BUNDLE" '[.entries[] | select(.bundle == $bundle and (.inputs | has("make:iso")))] | length' "$RUNNER_TEMP/planned/plan.json")
@@ -68,10 +76,10 @@ jobs:
             echo "OS32_PRODUCT_DIR=$RUNNER_TEMP/products" >> "$GITHUB_ENV"
           fi
       - uses: ./.github/actions/ppc-setup
-        if: startsWith(inputs.bundle, 'ppc-') || steps.media.outputs.public != '0'
+        if: (startsWith(inputs.bundle, 'ppc-') || steps.media.outputs.public != '0') && inputs.ci_image == ''
         with:
           install-iso-tools: ${{ steps.media.outputs.public != '0' }}
-      - if: startsWith(inputs.bundle, 'ppc-')
+      - if: startsWith(inputs.bundle, 'ppc-') && inputs.ci_image == ''
         # 推奨パッケージ (GUI・音声の pipewire ほか) は入れない — runner の索引の古さで security の 404 を 2 回踏んだ (2026-11-26)
         run: |
           sudo apt-get update

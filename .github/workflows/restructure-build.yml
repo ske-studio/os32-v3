@@ -63,14 +63,19 @@ jobs:
     outputs:
       name: ${{ steps.name.outputs.artifact }}
     runs-on: ubuntu-24.04
+    container: ${{ needs.plan.outputs.ci_image }}
+    defaults: {run: {shell: bash}}
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
+      - uses: ./.github/actions/image-setup
+        if: needs.plan.outputs.ci_image != ''
       - uses: ./.github/actions/build-setup
+        if: needs.plan.outputs.ci_image == ''
       - uses: ./.github/actions/ppc-setup
-        if: needs.plan.outputs.pc98 == 'distribution'
+        if: needs.plan.outputs.pc98 == 'distribution' && needs.plan.outputs.ci_image == ''
         with:
           install-iso-tools: 'true'
       - name: Set product build identity
@@ -212,6 +217,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.powerpc != '[]'
     runs-on: ubuntu-latest
+    container: ${{ needs.plan.outputs.ci_image }}
+    defaults: {run: {shell: bash}}
     timeout-minutes: 150
     strategy:
       fail-fast: false
@@ -221,8 +228,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
+      - uses: ./.github/actions/image-setup
+        if: needs.plan.outputs.ci_image != ''
       - uses: ./.github/actions/build-setup
+        if: needs.plan.outputs.ci_image == ''
       - uses: ./.github/actions/ppc-setup
+        if: needs.plan.outputs.ci_image == ''
       - name: Set product build identity
         run: |
           echo "OS32_BUILD_COMMIT=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_ENV"
@@ -264,6 +275,7 @@ jobs:
       x86_bundles: ${{ steps.plan.outputs.x86_bundles }}
       ppc_bundles: ${{ steps.plan.outputs.ppc_bundles }}
       kapi_base: ${{ steps.comparison.outputs.sha }}
+      ci_image: ${{ steps.image.outputs.ref }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -283,6 +295,14 @@ jobs:
           echo "OS32_CI_BASE=$base" >> "$GITHUB_ENV"
           echo "OS32_KAPI_BASE=$base" >> "$GITHUB_ENV"
       - run: python3 -m pip install markdown-it-py PyYAML
+      # The published image for this tree's environment inputs, pinned by digest.
+      # Empty (tag not published, or GHCR unreachable) runs the jobs on the VM setup.
+      - id: image
+        run: |
+          ref=$(python3 -B tools/ci/image/registry.py consumer "$(tools/ci/image/key.sh)") || {
+            echo "::warning::CI image lookup failed; using the VM setup"; ref=; }
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "ci_image=${ref:-none (VM setup)}"
       - id: plan
         run: |
           bundles=$(python3 -B -m tests.infra.ci plan --gate "$GATE" --mutate --output "$RUNNER_TEMP/planned")
@@ -318,6 +338,7 @@ jobs:
       bundle: ${{ matrix.bundle }}
       kapi_base: ${{ needs.plan.outputs.kapi_base }}
       pc98_artifact: ${{ needs.artifacts.outputs.name }}
+      ci_image: ${{ needs.plan.outputs.ci_image }}
   checks-ppc:
     needs: [plan, powerpc]
     if: >-
@@ -332,6 +353,7 @@ jobs:
     with:
       bundle: ${{ matrix.bundle }}
       ppc_media: ${{ needs.plan.outputs.powerpc != '[]' }}
+      ci_image: ${{ needs.plan.outputs.ci_image }}
       kapi_base: ${{ needs.plan.outputs.kapi_base }}
   collect:
     needs: [plan, artifacts, powerpc, checks-host, checks-x86, checks-ppc]
