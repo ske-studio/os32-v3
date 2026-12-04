@@ -2634,10 +2634,11 @@ environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
 needs = []
-expect = "各機種の起動表から CUI の初回・fallback・再起動は LINE_EDIT+ISIG/ICANON、GUI と子は従来文脈。初回 entry の前景と登録の世代が一致し公開 delivery_set(BYTE) が成功。同期子予約の失敗で親 CR3・heap・syscall・shell lease・AV 前景を保持。正常・fault・STOP・park 回収で同世代の表を復元し、組込中の同期子からは親の command_gen に戻る。GUI 切替では実行中の旧 owner を回収する"
-limits = "両 CPU の実 shell loader と lease を通し arch entry を捕捉。VFS・FP・デバイスは fixture"
+expect = "各機種の起動表から CUI の初回・fallback・再起動は LINE_EDIT+ISIG/ICANON、GUI と子は従来文脈。CUI の sys_yield は保守処理を 1 回通り、模擬 tick が進む前に 0 を返す。初回 entry の前景と登録の世代が一致し公開 delivery_set(BYTE) が成功。同期子予約の失敗で親 CR3・heap・syscall・shell lease・AV 前景を保持。正常・fault・STOP・park 回収で同世代の表を復元し、組込中の同期子からは親の command_gen に戻る。GUI 切替では実行中の旧 owner を回収する"
+limits = "両 CPU の実 shell loader と lease を通し arch entry を捕捉。VFS・FP・デバイス・割り込み待ちは fixture"
 gates = ["push", "main"]
-mutations = [{ id = "fdd_running", config = "pc98", when = "after_build", replace = "sys/platform/pc98/kernel_shell_fdd.inc", old = "exec_run_shell(SYS_SHELL_BIN_FDD, 1)", new = "exec_run(SYS_SHELL_BIN_FDD)", fail = "first arch entry or failed reservation" },
+mutations = [{ id = "cui_yield_wait_tick", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_schedule.inc", old = "    if (!con_sink_is_enabled()) return 0;\n\n    /* Preserve IF", new = "    if (!con_sink_is_enabled()) {\n        if (_irq_enabled() && !net_rx_recent(NET_RX_ACTIVE_MS)) _halt();\n        return 0;\n    }\n\n    /* Preserve IF", fail = "first arch entry or failed reservation" },
+    { id = "fdd_running", config = "pc98", when = "after_build", replace = "sys/platform/pc98/kernel_shell_fdd.inc", old = "exec_run_shell(SYS_SHELL_BIN_FDD, 1)", new = "exec_run(SYS_SHELL_BIN_FDD)", fail = "first arch entry or failed reservation" },
     { id = "lose_shell_line_edit", config = "link-sh", when = "after_build", replace = "sys/kern/exec/exec_launch.inc", old = "is_shell && line_edit ?", new = "0 && line_edit ?", fail = "first arch entry or failed reservation" },
     { id = "premature_retire", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_entry_commit.inc", old = "    if (input_context_owner_reserve", new = "    if (!is_shell) shell_service_retire();\n    if (input_context_owner_reserve", fail = "first arch entry or failed reservation" },
     { id = "keep_old_window_key", config = "pc98", when = "after_build", replace = "sys/kern/av_focus.c", old = "input_delivery_flush();", new = "/* preserve unread keys */", fail = "first arch entry or failed reservation" },
@@ -3184,14 +3185,15 @@ environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
 needs = []
-expect = "実配送切替をまたぐ Enter・取消・SUB の滞留と、両シェルの prompt で Action 単独・通常キー・取消後の入力・空行と非空行の EOF・待機と拒否を照合する"
+expect = "実配送切替をまたぐ Enter・取消・SUB の滞留と、両シェルの prompt で Action 単独・通常キー・取消後の入力・空行と非空行の EOF・待機と拒否を照合する。入力が空なら常駐は sys_halt、sh は sys_yield を通る"
 limits = "実配送リングを入力 KAPI に接続した編集ループ。物理キーの変換は input_policy_abi、焦点と独占は input_focus。実機の打鍵から prompt までの受入は別途行う"
 gates = ["push", "main"]
 mutations = [
     { id = "drop_queued_cancel", config = "link-sh", when = "after_build", replace = "sys/input/input_delivery.c", old = "        legacy_cooked_park();", new = "        action_count = suspended = 0;", fail = "shell prompt mismatch" },
     { id = "drop_queued_sub", config = "pc98", when = "after_build", replace = "sys/input/input_delivery.c", old = "        legacy_cooked_park();", new = "        action_count = suspended = 0;", fail = "shell prompt mismatch" },
     { id = "later_key_first", config = "link-sh", when = "after_build", replace = "sys/hal/input/legacy_ring.c", old = "!cooked->count || input_delivery_action_due()", new = "!cooked->count", fail = "shell prompt mismatch" },
-    { id = "block_on_empty", config = "link-sh", when = "after_build", replace = "userland/lib/input/libos32input_prompt.h", old = "rc = api->sys_yield();", new = "return api->kbd_getkey();", fail = "shell prompt mismatch" },
+    { id = "block_on_empty", config = "link-sh", when = "after_build", replace = "userland/lib/input/libos32input_prompt.h", old = "rc = wait();", new = "return api->kbd_getkey();", fail = "shell prompt mismatch" },
+    { id = "resident_yield_on_empty", config = "pc98", when = "after_build", replace = "userland/shell/ui.c", old = "    g_api->sys_halt();", new = "    return g_api->sys_yield();", fail = "resident: shell prompt mismatch" },
     { id = "no_cancel", config = "pc98", when = "after_build", replace = "userland/shell/ui.c", old = "key = 0x1b;", new = "continue;", fail = "shell prompt mismatch" },
     { id = "immediate_sub", config = "pc98", when = "after_build", replace = "userland/lib/input/libos32input_prompt.h", old = "if (empty) confirm = event.value;", new = "if (empty) return INPUT_POLICY_ACTION_KEY + KBD_POLICY_ACTION_EOF_INPUT;", fail = "shell prompt mismatch" },
     { id = "nonempty_eof", config = "link-sh", when = "after_build", replace = "userland/shell/ui.c", old = "eof = !cmd_len && !cmd_dropped;", new = "eof = 1;", fail = "shell prompt mismatch" }

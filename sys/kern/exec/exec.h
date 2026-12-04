@@ -87,11 +87,10 @@ int exec_park_kbd(void);
  * 0 = 譲れなかった (呼び手はそのまま -1 を返す)。 */
 int exec_park_poll(u32 now_tick);
 
-/* 第 4 の park 点 (票 T9 D5、KAPI v49 sys_yield): 明示的な譲り。GUI 中は
- * tick の間引き無しで **必ず** WAIT_POLL へ park し、印 parked_from_yield を
- * 立てる (起こすとき注入リングを読まず EAX = 0)。成立すれば **戻らない**。
- * park できない文脈 (CUI / CPL=0 / syscall の外 / 入れ子の子) では `hlt` を
- * 1 回して 0 を返す。 */
+/* 第 4 の park 点 (票 T9 D5、KAPI v49 sys_yield): 明示的な譲り。CUI では
+ * 描画と保守処理を進め、割り込みを待たず 0 を返す。GUI では tick の間引き
+ * 無しで WAIT_POLL へ park し、起こすとき注入リングを読まず結果を 0 にする。
+ * GUI で park できない場合は割り込み許可中かつ直近の受信がなければ halt する。 */
 i32 exec_sys_yield(void);
 
 /* 止めてあるアプリを起こさずに畳む。0 / OS32_ERR_INVAL / OS32_ERR_STALE。

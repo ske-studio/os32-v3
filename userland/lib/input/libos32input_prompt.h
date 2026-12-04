@@ -7,7 +7,7 @@
 /* A terminal profile can require the next cooked byte to confirm EOF. */
 #define INPUT_POLICY_ACTION_KEY 0x10000
 static __inline__ int input_policy_prompt_key(const KernelAPI *api, int (*trykey)(void),
-                                              int empty)
+                                              int (*wait)(void), int empty)
 {
     int confirm = 0;
     for (;;) {
@@ -17,9 +17,8 @@ static __inline__ int input_policy_prompt_key(const KernelAPI *api, int (*trykey
             int rc = input_policy_action_read(api, &event, 1);
             if (rc < 0) return rc;
             if (!rc) {
-                rc = api->sys_yield();
-                if (rc == OS32_ERR_NOSYS) api->sys_halt();
-                else if (rc < 0) return rc;
+                rc = wait();
+                if (rc < 0) return rc;
                 continue;
             }
             confirm = 0;

@@ -1638,7 +1638,7 @@ CPL=3 は生成 wrap が全出力範囲を検査してから target を呼ぶ。
 | `launch_poll` | 要求者 | `status`: `0` PENDING / `1` TAKEN / `0x100 + child` RUNNING / `0x200` DONE / `0x300 + (-rc)` FAILED。`DONE` / `FAILED` を渡した時点で表は IDLE に戻る (再 poll は `OS32_ERR_STALE`) |
 | `launch_cancel` | 要求者 | `RUNNING` → `kind = KILL(child)`, `PENDING` (child は保持); `PENDING` / `TAKEN` → `OS32_ERR_AGAIN` (**これだけが「次のタイマで再試行」の合図**); `DONE` / `FAILED` / 要求者の不一致 (別 ID からの cancel、孤児回収中の表を再利用 ID が指した旧 token) → `OS32_ERR_STALE` |
 | `launch_child` | 誰でも | その ID の表が所有する子 (phase を問わず)。不正 ID → 0。WM が CTRL+STOP の宛先を連鎖の末尾へ解決するのに使う |
-| `sys_yield` | CPL=3 | GUI 中は **必ず** `WAIT_POLL` に park する (tick の間引きなし)。印は専用の `parked_from_yield` で、resume は**注入リングを読まず** EAX = 0 — 読むと、譲っている側が子宛の 1 バイトを吸って捨てる。park できない文脈 (CUI / CPL=0 / syscall の外 / 入れ子の子) では `hlt` 1 回して 0 |
+| `sys_yield` | CPL=3 | CUI では描画確認と保守処理を 1 回呼び、次の割り込みを待たず 0 を返す。GUI 中は `WAIT_POLL` に park する (tick の間引きなし)。印は専用の `parked_from_yield` で、resume は**注入リングを読まず** EAX = 0 — 読むと、譲っている側が子宛の 1 バイトを吸って捨てる。GUI で park できない場合 (CPL=0 / syscall の外 / 入れ子の子) は、割り込み許可中で直近の受信がなければ `hlt` 1 回を行い、0 を返す。 |
 
 **回収通知**: `exec_reclaim_owned(x)` の中 (`con_sink_owner_exit` と同じ位置) で、`child == x` の表を
 `DONE` + `child = 0` に、`requester == x` の表を孤児回収 (`KILL(child)` の `PENDING`、`requester` は -1)

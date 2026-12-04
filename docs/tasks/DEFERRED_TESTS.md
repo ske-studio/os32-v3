@@ -32,8 +32,7 @@
 
 | ID | 何を残したか | 理由 | 渡し先 |
 |---|---|---|---|
-| KTIME-TSC-COST | 手元 NP21/W (`7e35e42`) で TSC の起動較正が COST×5・LIMIT で無効になり、sys_time_now は毎回 PIT を読む。CPL=3 で sys_time_now 約 174 µs、get_tick 約 21 µs | カーネル層の不具合。候補 wt/int-1204k の `0a19ddc` で PIT の換算を 32 ビット divl に変更。手元で state=2 READY、diag 全 0、tsc_generation=1、sys_time_now 約 142 µs | PM の解釈: 残りの差約 120 µs は KAPI 出力範囲の確認 (ページ表 6 回、64+56 枠の照合) が候補。sol が wt/kapi-range で修正中 (2026-12-04) |
-| YIELD-HLT | CUI の sys_yield が HLT で次の割り込みまで待ち、短い待ちを超過する | tick 100 Hz で最大 10 ms | 時計の調査と合わせて扱う (`~/os32-tmp/run/time-now-cost`) |
+| YIELD-HLT | CUI の sys_yield は保守処理の後、次の割り込みを待たず戻る修正を候補に入れた | 短い待ちのゲスト受入が残る | PM がゲストで確認してから閉じる |
 | PPC-IN2PROB-CUI | PowerMac の in2prob の CUI 受入 (req176 の C) | pc98emu に道具がなく未実施 | 道具を整えて CUI から受入 |
 | SND2-OPNA-EXIT | snd2_test exit で dev=16 を開いたまま dev=17 の OPNA chip_open が rc=9 | 基点 d640009 でも同じ、期待どおりか未判定 | 契約と再現条件を調べる |
 | VERIFIED-SYMBOLS-DISK | VerifiedSymbols が `ambiguous ELF symbol: disk_ioctl` で kernel.map を拒否 | pc98emu の週次で発覚 | シンボルの扱いと map を調べる |

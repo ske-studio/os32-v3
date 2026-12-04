@@ -151,6 +151,11 @@ V86 に入るのは CPL=3 の `v86` コマンドが呼ぶ KAPI (`V86_SELFTEST` /
   ポンプ (X4) を回し、計算ループ中でもカーソルとクリックを取りこぼさない (契約 T6)。WM 自身 (owner 1) は除外。
 - CPL=3 の KAPI 呼び出しは **IF=1** で走る (`int80_stub` の `sti` / 出口 `cli`。[ring3_entry「落とし穴」](design/arch/x86/kernel/ring3_entry.md#落とし穴))。
 
+### CUI の sys_yield
+
+CUI の前景は 1 本。`sys_yield` は描画確認と保守処理を 1 回呼び、次の割り込みを待たず 0 を返す。時刻や入出力の完了を待つ呼び手は条件を再確認する。
+人の操作を待つときや長い待ちには `sys_halt` を使う。
+
 ### GUI アプリのスロットと譲り合い
 
 - **割当**: GUI アプリは起動直後に `gui_call(OP_INIT)` を呼び、戻り値でスロット番号 (0〜3、`GUI_SLOT_MAX` = 4) を受け取る。スロットの先頭は `shm_base + GUI_SHM_OFFSET + 番号 × GUI_SLOT_SIZE` (16KB)。WM はスロットを窓の所有者 (owner) に結び、同じ owner がもう一度 `OP_INIT` を呼べば同じ番号を返す。アプリの終了・kill で回収する。空きが無ければ `OS32_ERR_FULL` (5 本目は起動しない)。実体は `userland/gshell/src/handler.rs` の `op_init` と `wm.rs` の `alloc_slot`。
