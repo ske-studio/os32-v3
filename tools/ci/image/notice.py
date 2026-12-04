@@ -27,8 +27,9 @@ def apt_notice():
             lookup[fields["Package"], fields["Version"], fields["Architecture"]] = (
                 fields["Filename"], fields["SHA256"])
     for name, version, arch in records:
-        filename, checksum = lookup[name, version, arch]
-        print(name, version, arch, os.environ["SNAPSHOT"] + filename, checksum)
+        # A package the base image shipped may no longer be in today's index.
+        filename, checksum = lookup.get((name, version, arch), ("", ""))
+        print(name, version, arch, "http://archive.ubuntu.com/ubuntu/" + filename if filename else "", checksum)
 
 
 def build_notice():
@@ -37,8 +38,6 @@ def build_notice():
     recipe = (root / "tools/ci/image/Dockerfile").read_text()
     base = re.search(r"^FROM (ubuntu:[^ ]+) AS ubuntu$", recipe, re.M)[1]
     print("Ubuntu 24.04", base, "https://hub.docker.com/_/ubuntu")
-    bootstrap = re.search(r"^ADD --checksum=sha256:([0-9a-f]{64}) (https://[^ ]+) /roots.deb$", recipe, re.M)
-    print("Bootstrap CA archive", bootstrap[2], bootstrap[1], "tools/ci/image/install-packages.sh")
     print(Path("/usr/share/doc/os32-ci/NOTICE").read_text(), end="")
     for script in ("tools/ci/build_cross.sh", "tools/ci/build_cross_ppc.sh"):
         print(script, os.environ["REVISION"])

@@ -1,15 +1,9 @@
 # syntax=docker/dockerfile:1
 FROM ubuntu:24.04@sha256:b7521181b30c566b297c6b60a0a59124213353c05552c67c76285ffef2866486 AS ubuntu
 
-# Bootstrap TLS with public roots from a checksum-pinned Ubuntu archive.
-# Only the certificates are read. The deb never enters a runtime layer.
-FROM scratch AS roots
-ADD --checksum=sha256:f7025ab9b24cd73215510931037b02d6960d89584d0d00afba81851abdbe6ef1 https://snapshot.ubuntu.com/ubuntu/20261120T235959Z/pool/main/c/ca-certificates/ca-certificates_20260223_all.deb /roots.deb
-
 FROM ubuntu AS packages
 RUN --mount=type=bind,source=tools/ci/image/apt.txt,target=/tmp/packages \
     --mount=type=bind,source=tools/ci/image/notice.py,target=/tmp/notice.py \
-    --mount=type=bind,from=roots,source=/roots.deb,target=/tmp/roots.deb \
     --mount=type=bind,source=tools/ci/image/install-packages.sh,target=/tmp/install-packages.sh \
     --mount=type=tmpfs,target=/transaction \
     bash /tmp/install-packages.sh

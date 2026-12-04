@@ -48,7 +48,7 @@ C の media / ppc-setup の PPC 条件は「ppc-* または当該 bundle の mak
 - 展開約 2,100–4,700 MB、圧縮転送約 700–1,800 MB の予算。いずれも未測定。段1で amd64 manifest の layers[].size の和と docker image inspect の Size を記録する。
 - builder の作業領域は一組ごとに片付ける。両 prefix の gcc、cc1、ld の共有ライブラリ解決と stdio.h を使うコンパイル・newlib リンクを**最終像**で試す。
 - builder には tools/check_nano_inputs{,_target}.py と sdk/allocator/{nano_inputs.json,nano.LICENSE} を repo と同じ相対配置で COPY（両 builder の末尾で使用）。最終像の試験には同じ checkout を読み取り専用で渡し、各 prefix の os32-nano-build.json / os32-nano-build-powerpc.json の存在と、対応する台本の --cross-dir 検査が build receipt で PASS することを確認。
-- /usr/share/doc/os32-ci/NOTICE 一枚に名前・版・公式 URL・配布アーカイブ SHA-256・構築台本のリポジトリパスとコミットを記載。apt は base の既設分を含む dpkg-query の版を apt の配布元・同版 .deb の SHA256 に結合する。実装時に base digest と対応する Ubuntu snapshot の日時・配布元を確定して Dockerfile に固定。初回 build 時に署名付き索引で base 既設分の同版・arch も照合し、必要な過去 snapshot を固定する。追加分は固定索引から導入し、配布元・版・arch・.deb SHA256 の欠落は公開前に失敗させる。フォントの許諾原文は各 TTF に添える。
+- /usr/share/doc/os32-ci/NOTICE 一枚に名前・版・公式 URL・配布アーカイブ SHA-256・構築台本のリポジトリパスとコミットを記載。apt は base イメージの持つ通常の Ubuntu の配信元 (署名付きの索引) から入れ、dpkg-query の版を名前・版・arch で記載する。その時の索引にある版には配布元の URL と .deb の SHA256 を添える (ユーザー決定 2026-12-04: 日時を固定した snapshot.ubuntu.com からの導入は、同日の 502・503・低速・中身違いで公開が 4 回落ちたのでやめた)。フォントの許諾原文は各 TTF に添える。
 - pip は PyPI の初回 install --report から依存を含む URL・解決版・SHA256、Rust は static.rust-lang.org の指定 nightly の manifest・component 版とハッシュを記録。最終像で pip check、主要 import、rustc -Vv、cargo -V、rust-src の存在を確認。
 
 ## 3. 入力を識別し、公開する
