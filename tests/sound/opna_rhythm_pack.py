@@ -1,6 +1,7 @@
-"""Verify wire format, repeatable encoding and rhythm-only synth playback."""
+"""Verify rhythm pack distribution, file mode, wire format and playback."""
 from pathlib import Path
 import os
+import stat
 import subprocess
 import sys
 import tempfile
@@ -20,7 +21,11 @@ def verify(config):
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         for name in ("first", "second"):
-            run(sys.executable, "tools/pack_opna_rhythm.py", "lib/mucom88/rhythm", tmp/name)
+            output = tmp / name
+            run(sys.executable, "tools/pack_opna_rhythm.py", "lib/mucom88/rhythm", output)
+            mode = stat.S_IMODE(output.stat().st_mode)
+            if mode != 0o644:
+                raise Failure(f"rhythm pack mode: expected 0644, got {mode:04o}")
         data = (tmp/"first").read_bytes()
         if data != (tmp/"second").read_bytes():
             raise Failure("pack encoding differs")

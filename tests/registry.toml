@@ -4577,14 +4577,15 @@ sources = ["lib/os32_opna/src", "lib/mucom88/rhythm", "tools/pack_opna_rhythm.py
 environment = "linux-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "同一入力の再生成、全声一括登録、形式不正の拒否と各声の発音を確認する"
+expect = "配布先、出力のモード 0644、同一入力の再生成、全声一括登録、形式不正の拒否と各声の発音を確認する"
 limits = "ホスト整数合成。実スピーカーは媒体受入で確認する"
 gates = ["push", "main"]
 weekly_only = ["pc98"]
 mutations = [
  { id = "omit_pack_distribution", config = "pc98", when = "after_build", replace = "userland/deploy.yaml", old = "guest: /sys/share/mucom88/rhythm.pak", new = "guest: /sys/share/mucom88/other.pak", fail = "rhythm pack distribution" },
  { id = "ignore_pack_tail", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/rhythm.rs", old = "if end != bytes.len() as u64", new = "if end > bytes.len() as u64", fail = "validation_is_atomic" },
- { id = "mute_pack_key", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/rhythm.rs", old = "s.rhythm_key |= data & 63", new = "s.rhythm_key |= data & 31", fail = "silent voice" }]
+ { id = "mute_pack_key", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/rhythm.rs", old = "s.rhythm_key |= data & 63", new = "s.rhythm_key |= data & 31", fail = "silent voice" },
+ { id = "omit_pack_chmod", config = "pc98", when = "after_build", replace = "tools/pack_opna_rhythm.py", old = "os.chmod(tmp.name, 0o644)", new = "pass", fail = "rhythm pack mode: expected 0644, got 0600" }]
 
 [[check]]
 id = "soft_opna_chip"

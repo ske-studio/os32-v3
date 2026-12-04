@@ -68,6 +68,7 @@ def main():
             try:
                 tmp.write(data)
                 tmp.close()
+                os.chmod(tmp.name, 0o644)
                 os.replace(tmp.name, args.output)
             finally:
                 Path(tmp.name).unlink(missing_ok=True)
