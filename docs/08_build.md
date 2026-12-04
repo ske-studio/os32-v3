@@ -1006,7 +1006,7 @@ GitHub Actionsでの新規構築はf1a作業中は未実施、PMがCI runで確�
 
 ### §8-6 GitHub Actions での本体ビルド
 
-GHCR イメージの公開は [CI イメージ設計](decisions/tools/CI_IMAGE_DESIGN.md) を参照。
+GHCR イメージの公開は [CI イメージ設計](decisions/tools/CI_IMAGE_DESIGN.md) を参照。restructure-build の artifacts・powerpc・x86 と PPC の検査の束は、plan が照会したこのイメージのコンテナの中で動く (作業木は `/__w/os32-v3/os32-v3`)。イメージが引けない時と、入力の鍵 (`tools/ci/image/inputs.txt`) に合うタグが無い時は、plan のログに `ci_image=none (VM setup)` が出て、元の VM の setup で動く。host の束・plan・collect は VM のまま。
 
 今回の checks 成果物には実失敗の構成ログと evidence/ 以下の証拠を収める。
 
