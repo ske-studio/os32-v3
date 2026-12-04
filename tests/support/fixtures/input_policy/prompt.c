@@ -87,10 +87,35 @@ static i32 yield(void)
     return 0;
 }
 
+#ifdef __PPC__
+#include "arch_exec_kapi.h"
+#include "arch_io.h"
+#include "ppc_oea.h"
+#include "io_work.h"
+#include "sys/net/nic.h"
+volatile u32 kctx_irq_depth;
+u32 ppc_irq_save(void)
+{
+    unsigned previous = input_test_irq;
+    input_test_irq = 1;
+    return previous;
+}
+void ppc_irq_restore(u32 saved) { input_test_irq = saved; }
+int ppc_irq_enabled(void) { return !input_test_irq; }
+void ppc_enable(void) { input_test_irq = 0; }
+int io_dispatch(u32 budget) { return 0; }
+int net_rx_recent(u32 window_ms) { return 0; }
+u32 ppc_read_pvr(void) { return PPC_PVR_7400 << 16; }
+void ppc_7400_stream_stop(void) {}
+void ppc_cpu_nap(void) { wait_for_input(); }
+#endif
+
 static void halt(void)
 {
 #ifdef SHELL_AS_APP
     __builtin_trap();
+#elif defined(__PPC__)
+    if (arch_kapi_wait_once()) __builtin_trap();
 #else
     wait_for_input();
 #endif

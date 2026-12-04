@@ -16,7 +16,10 @@ int serialfs_session_begin(void)
     if (sfs_persistent_enabled()) {
         struct SfsTransportInfo ti = { "?", {0}, 0 };
         int rc = sfs_persistent_scope_begin_owned(res_owner_get());
-        if (rc != 0) return rc;
+        if (rc != 0) {
+            console_printf(KLOG_LEGACY_LIGHT_RED, "sfs: scope begin failed (%d)\n", rc);
+            return rc;
+        }
         (void)sfs_persistent_describe(&ti);
         console_printf(KLOG_LEGACY_CYAN,
                 "sfs: transport=lan nic=%s peer=%02x:%02x:%02x:%02x:%02x:%02x sid=%u\n",

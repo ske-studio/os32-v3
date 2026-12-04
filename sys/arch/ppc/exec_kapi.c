@@ -11,6 +11,6 @@ const u32 *exec_kapi_table(void) { return (const u32 *)&ppc_kapi_table; }
  * 生成された sys_halt wrapper が呼ぶ。 */
 i32 arch_kapi_wait_once(void)
 {
-    idle_work_run();
+    idle_wait_step();
     return 0;
 }
