@@ -475,8 +475,8 @@ def verify(config):
         workflow = yaml.safe_load(Path(".github/workflows/restructure-check-bundle.yml").read_text())
         uploads = [step["with"]["path"].splitlines() for job in workflow["jobs"].values()
                    for step in job["steps"] if step.get("uses", "").startswith("actions/upload-artifact@")]
-        check(["${{ runner.temp }}/results/bundle-*.json", "${{ steps.run_checks.outputs.failure_logs }}",
-               "${{ runner.temp }}/results/evidence/"] in uploads,
+        check(["${{ steps.temp.outputs.dir }}/results/bundle-*.json", "${{ steps.run_checks.outputs.failure_logs }}",
+               "${{ steps.temp.outputs.dir }}/results/evidence/"] in uploads,
               "failure evidence upload missing")
 
 

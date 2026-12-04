@@ -32,6 +32,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      # In a job container only a `with:` value that starts with runner.temp is mapped to the
+      # container path; later lines of a multi-line value are not (run 47367638964: the bundle
+      # JSON was stored under __w/_temp/results/ and collect saw no rows). Use the real path.
+      - id: temp
+        run: echo "dir=$RUNNER_TEMP" >> "$GITHUB_OUTPUT"
       - run: python3 -m pip install markdown-it-py PyYAML
         if: inputs.ci_image == ''
       - uses: actions/download-artifact@v4
@@ -66,7 +71,7 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            ${{ runner.temp }}/kapi-targets
+            ${{ steps.temp.outputs.dir }}/kapi-targets
           key: kapi-layout-v1-${{ runner.os }}${{ inputs.ci_image != '' && '-image' || '' }}-${{ inputs.bundle }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', 'sdk/rust/*-os32-none.json') }}
       - id: media
         run: |
@@ -86,14 +91,14 @@ jobs:
           sudo apt-get install -y --no-install-recommends qemu-system-ppc seabios || { sudo apt-get update && sudo apt-get install -y --no-install-recommends --fix-missing qemu-system-ppc seabios; }
       - id: run_checks
         env:
-          OS32_KAPI_CACHE: ${{ runner.temp }}/kapi-targets
+          OS32_KAPI_CACHE: ${{ steps.temp.outputs.dir }}/kapi-targets
         run: python3 -B -m tests.infra.ci run --bundle "$BUNDLE" --mutate --gate "$GATE" --output "$RUNNER_TEMP/results" --github-output "$GITHUB_OUTPUT" --plan-file "$RUNNER_TEMP/planned/plan.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: checks-${{ github.run_attempt }}-${{ inputs.bundle }}
           path: |
-            ${{ runner.temp }}/results/bundle-*.json
+            ${{ steps.temp.outputs.dir }}/results/bundle-*.json
             ${{ steps.run_checks.outputs.failure_logs }}
-            ${{ runner.temp }}/results/evidence/
+            ${{ steps.temp.outputs.dir }}/results/evidence/
           if-no-files-found: error
