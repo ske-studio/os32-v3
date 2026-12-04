@@ -26,7 +26,6 @@ r1_fixture = []
 c_gui_accept = []
 # TASK_GF_ACCEL: buffered update/compose/present timings, acceptance images only.
 gf_accel_accept = []
-s1_measure = ["gf_accel_accept"]
 
 [dependencies]
 # in-repo クレートのみ。os32api が KernelAPI バインディング / GUI 共有定義

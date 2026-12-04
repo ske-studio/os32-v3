@@ -374,7 +374,7 @@ fn standalone_loop(st: &mut wm::GuiState) -> bool {
             continue;
         }
         /* 待ちは sys_halt のみ (get_tick スピン禁止)。 */
-        idle_halt();
+        unsafe { (os32api::api().sys_halt)() };
         halted = true;
     }
     true
@@ -923,13 +923,4 @@ fn cfg_line_is_gui(line: &[u8]) -> bool {
         i += 1;
     }
     i < line.len() && line[i] == b'='
-}
-
-#[inline(always)]
-fn idle_halt() {
-    #[cfg(feature = "s1_measure")]
-    let caller = typical_ops::phases::enter(typical_ops::phases::HALT);
-    unsafe { (os32api::api().sys_halt)() };
-    #[cfg(feature = "s1_measure")]
-    typical_ops::phases::enter(caller);
 }

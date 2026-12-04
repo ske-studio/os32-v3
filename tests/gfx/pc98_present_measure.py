@@ -10,12 +10,14 @@ from tests.support.media import Failure, main
 def verify(config):
     traces = []
     for flags in ([], ["-DKDEBUG_MEASURE"]):
+        planar_flags = [*flags, "-DGFX_MEASURE_DIAG"] if flags else []
         run_host("planar_measure", ["sys/platform/pc98/video/gfx_vram.c",
                                     "sys/hal/gfx/gfx_dirty.c"], {
             1: "planar pixels, history flip or commit",
             2: "planar diagnostic counters",
             3: "planar production counted",
-        }, gc_sections=True, cflags=["-D__cdecl=", *flags])
+            4: "planar transfer rectangle, page or bytes",
+        }, gc_sections=True, cflags=["-D__cdecl=", *planar_flags])
         traces.append(run_host("pegc_measure", [], {
             1: "PEGC mode, pixels or restoration",
             2: "PEGC diagnostic observations",

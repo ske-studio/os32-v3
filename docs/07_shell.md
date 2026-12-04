@@ -30,7 +30,7 @@ OS32カーネルは内蔵シェルを持たず、起動時に外部プログラ�
 | `dev` / `df` | `dev` | ブロック・キャラクタデバイス一覧 |
 | `ide` | `ide [0-3]` | IDEドライブのCH/S・LBA情報 |
 | `format` | `format DRIVE [SECTORS]`。DRIVE は内蔵 0〜3、loop lo0〜lo3、拡張 hdN (4〜2147483647、先頭ゼロ不可、現在は未対応)。SECTORS は正の 32 ビット符号なし十進数、省略時 2880。不正な引数は使い方を表示して書き込み前に戻る | HD は書込み許可のある端末で、対象の全マウントを解除して実行する。既存の OS32 区画先頭に ext2 を作る (区画が無ければ断る。長さは区画長と群上限で頭打ち)。loop は losetup で装着した像に作る。対象がマウント中なら EXT2_ERR_BUSY (-17) を表示し、シェル終了値は 1。 |
-| `hdprep` | `hdprep [DRIVE] [MB]`。DRIVE は内蔵 0〜3、拡張 hdN (4〜2147483647、先頭ゼロ不可、現在は未対応)。MB は 8〜256 MiB、既定 256。1 語の `1` は hd1 に 256 MiB、`032` は既定の HDD に 32 MiB を要求する | HDD に ext2 の一時置き場を作る。ドライブを省くと PC-98 は hd0、PowerMac は ATA unit 0〜3 中の HDD 1 台を自動選択。対象と範囲を見て `yes` で進む。詳しくは `help hdprep`。 |
+| `hdprep` | `hdprep [DRIVE] [MB]`。DRIVE は内蔵 0〜3、拡張 hdN (4〜2147483647、先頭ゼロ不可、現在は未対応)。MB は 8〜256 MiB、既定 256。1 語の拡張番号 `hdN` もドライブ指定で容量は既定。1 語の `1` は hd1 に 256 MiB、`032` は既定の HDD に 32 MiB を要求する | HDD に ext2 の一時置き場を作る。ドライブを省くと PC-98 は hd0、PowerMac は ATA unit 0〜3 中の HDD 1 台を自動選択。対象と範囲を見て `yes` で進む。詳しくは `help hdprep`。 |
 | `os32gui` | `os32gui [on\|off]` | GUI シェル (/bin/gshell.bin) へ切り替え / 起動時 GUI の既定を `/etc/system.cfg` に書く (GUI v1.1 K4) |
 | `gfxmode` | `gfxmode pc98\|pegc\|cirrus\|auto` | 次回起動のグラフィクスバックエンドを `/etc/system.cfg` の `GFX=` に書く (GUI v1.1 H2b) |
 | `kdebug` | `kdebug [on\|off]` | 設定値と部品の実状態を表示 / 次回起動の `KDEBUG=1`・`0` を `/etc/system.cfg` に書く (KAPI v75) |
