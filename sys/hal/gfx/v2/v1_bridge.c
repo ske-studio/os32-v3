@@ -1,5 +1,6 @@
 /* HAL v2 C14: borrowed v1 surfaces and synchronous access boundaries. */
 #include "gfx2_int.h"
+#include "paging.h"
 #include "physmem.h"
 
 #define GFX2_REBIND_DL 1000000u
@@ -35,6 +36,17 @@ static int v1_alias_desc(u32 role, struct gfx2_alias_desc *d)
     return 0;
 }
 
+static void revoke_alias(struct gfx2_surf *s)
+{
+    u32 saved = paging_current_cr3();
+    u32 master = paging_kernel_pd_phys();
+    /* Rebind can run from a child while the alias is mapped by its parent. */
+    int foreign = s->map_as && saved != s->map_as->pd_phys && saved != master;
+    if (foreign) paging_load_cr3(master);
+    (void)gfx2_lock_revoke(s);
+    if (foreign) paging_load_cr3(saved);
+}
+
 int v1_bridge_rebind(void)
 {
     for (u32 role = GFX2_ROLE_DISPLAY; role <= GFX2_ROLE_CLIENT; role++) {
@@ -53,13 +65,13 @@ int v1_bridge_rebind(void)
             /* Allocate before revoking: a failed switch preserves the old alias. */
             int rc = gfx2_surf_alias(gfx2_active(), &d, &alias[role]);
             if (rc) return rc == OS32_ERR_FULL ? OS32_ERR_NOSPC : rc;
-            (void)gfx2_lock_revoke(s);
+            revoke_alias(s);
             s->role = 0; /* The old head still owns this slot. */
             continue;
         }
         int rc = gfx2_surf_quiesce(s, GFX2_REBIND_DL);
         if (rc == OS32_ERR_TIMEOUT) continue;
-        (void)gfx2_lock_revoke(s);
+        revoke_alias(s);
         (void)gfx2_surf_alias_update(s, has ? &d : NULL);
     }
     return 0;

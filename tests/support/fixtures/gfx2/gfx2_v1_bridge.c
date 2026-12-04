@@ -23,6 +23,7 @@ static int map_fail, unmap_fail, alloc_fail, read_fail, write_fail, begin_fail;
 static u32 sync_mode, begin_calls, begin_access, end_calls, reads, writes, order;
 static int pending;
 static struct addrspace *current;
+static u32 cr3;
 void *kmemset(void *p, int c, unsigned int n)
 { u8 *b = p; while (n--) *b++ = c; return p; }
 struct gfx2_adapter *gfx2_adapter_get(u32 i) { return i > 1 ? 0 : &host_adapter; }
@@ -35,7 +36,9 @@ int gfx2_cpu_begin(struct gfx2_surf *s, u32 access, u32 dl)
 void gfx2_cpu_end(struct gfx2_surf *s, u32 access, const struct gfx2_rect *r)
 { (void)access; (void)r; end_roles |= 1u << s->role; end_calls++; order = order * 10 + 2; }
 int gfx2_fence_done(struct gfx2_adapter *a, u32 f) { (void)a; return !f || !pending; }
-u32 paging_current_cr3(void) { return current->pd_phys; }
+u32 paging_current_cr3(void) { return cr3; }
+u32 paging_kernel_pd_phys(void) { return 3 * PAGE_SIZE; }
+void paging_load_cr3(u32 pd) { cr3 = pd; }
 u32 paging_pte_flags(u32 va) { (void)va; return PAGE_RW | PTE_PCD; }
 int gfx2_gart_pfns(const struct gfx2_surf *s, const u32 **out, u32 *n)
 { (void)s; *out = pfns; *n = 3; return 0; }
@@ -52,8 +55,8 @@ int paging_gfx2_map(struct addrspace *as, u32 va, u32 pa, u32 n, u32 flags)
 }
 int paging_lease_unmap(struct addrspace *as, u32 va, u32 n)
 {
-    (void)as; unmap_calls++; order = order * 10 + 3;
-    if (unmap_fail) return -1;
+    unmap_calls++; order = order * 10 + 3;
+    if (unmap_fail || (cr3 != as->pd_phys && cr3 != paging_kernel_pd_phys())) return -1;
     for (u32 i = 0; i < n; i++) pages[(va - MEM_GFX2_MAP_BASE) / PAGE_SIZE + i] = 0;
     return 0;
 }
@@ -66,7 +69,7 @@ int pgalloc_alloc_n_owner(u32 owner, int n, u32 lo, u32 hi, u32 flags, u32 *pfn)
 }
 int pgalloc_free_n_owner(u32 owner, u32 pfn, int n)
 {
-    if (owner != current->owner || pfn != (u32)(uptr)staging_pages / PAGE_SIZE) return 0;
+    if (owner != spaces[0].owner || pfn != (u32)(uptr)staging_pages / PAGE_SIZE) return 0;
     allocated -= n; frees++; order = order * 10 + 4; return 1;
 }
 int gfxsync_read_rows(GfxSyncCtx *ctx, u32 x, u32 y, u32 w, u32 h, u8 *dst, u32 pitch)
@@ -96,7 +99,7 @@ int gfx2_surf_quiesce(struct gfx2_surf *s, u32 dl)
 static int tests(void)
 {
     u32 sid, old, pitch; void *va;
-    current = &spaces[0]; current->owner = 7; current->generation = 1; current->pd_phys = PAGE_SIZE;
+    current = &spaces[0]; current->owner = 7; current->generation = 1; current->pd_phys = PAGE_SIZE; cr3 = current->pd_phys;
     host_adapter.v1 = &backend; host_adapter.kind = FIXTURE_KIND_PEGC; host_adapter.heads = 1; host_adapter.flags = GFX2_AF_ACTIVE;
     ledger_surfaces[LEDGER_ROLE_DISPLAY] = (struct ledger_surface){
         .first = 0x100, .npages = 2, .width = 64, .height = 128, .pitch = 64,
@@ -126,6 +129,18 @@ static int tests(void)
     T(!v1_bridge_begin(GFX2_ROLE_DISPLAY, GFX2_CPU_R));
     T(v1_bridge_begin(GFX2_ROLE_DISPLAY, GFX2_CPU_W) == OS32_ERR_BUSY);
     quiesce_rc = OS32_ERR_STALE; v1_bridge_rebind(); T(!surf.staging && !allocated);
+    quiesce_rc = 0;
+    old = surf.sid;
+    T(!gfx2_lock(old, 0, &va, &pitch));
+    const u32 page = ((u32)(uptr)va - MEM_GFX2_MAP_BASE) / PAGE_SIZE;
+    T(pages[page] && allocated == 2);
+    current = &spaces[1]; current->owner = 8; current->pd_phys = 2 * PAGE_SIZE;
+    cr3 = current->pd_phys;
+    ledger_surfaces[LEDGER_ROLE_DISPLAY].width = 48;
+    if (v1_bridge_rebind() || surf.sid == old || surf.w != 48 ||
+        pages[page] || allocated || surf.map_as || surf.staging ||
+        cr3 != current->pd_phys) return 240;
+    current = &spaces[0]; cr3 = current->pd_phys;
     ledger_surfaces[LEDGER_ROLE_DISPLAY].lease_count = 1;
     T(v1_bridge_begin(GFX2_ROLE_DISPLAY, GFX2_CPU_R) == OS32_ERR_BUSY);
     ledger_surfaces[LEDGER_ROLE_DISPLAY].lease_count = 0;

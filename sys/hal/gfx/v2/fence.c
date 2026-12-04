@@ -48,19 +48,32 @@ void gfx2_adapter_recovered(struct gfx2_adapter *a)
     gfx2_quarantine_drain(a);
 }
 
+static void record_failure(struct gfx2_adapter *a, u32 failed)
+{
+    if (failed && (!a->fence.failed_upto || !reached(a->fence.failed_upto, failed))) {
+        a->fence.prev_failed_after = a->fence.failed_after;
+        a->fence.prev_failed_upto = a->fence.failed_upto;
+        a->fence.failed_after = a->fence.completed;
+        a->fence.failed_upto = failed;
+    }
+    gfx2_adapter_lost(a, 0);
+}
+
 static int refresh(struct gfx2_adapter *a)
 {
-    u32 completed, failed;
+    u32 completed = a->fence.completed, failed = 0;
     int rc;
     if (a->state != GFX2_AD_OK) return OS32_ERR_STALE;
     rc = a->be->fence_state(a->ctx, &completed, &failed);
-    if (rc) { a->fence.failed_upto = a->fence.issued; gfx2_adapter_lost(a, 0); return rc; }
-    if (failed && failed != a->fence.failed_upto) {
-        a->fence.failed_upto = failed;
-        gfx2_adapter_lost(a, 0);
-        return 0;
-    }
     a->fence.completed = completed;
+    if (rc) {
+        record_failure(a, a->fence.issued);
+        return rc;
+    }
+    if (failed && (!a->fence.failed_upto || !reached(a->fence.failed_upto, failed))) {
+        record_failure(a, failed);
+        return OS32_ERR_IO;
+    }
     return 0;
 }
 
@@ -89,8 +102,7 @@ void gfx2_fence_commit_fail(struct gfx2_adapter *a, u32 f, struct gfx2_surf *dst
     (void)rc;
     note(dst, src, f);
     a->fence.reserved = 0;
-    a->fence.failed_upto = f;
-    gfx2_adapter_lost(a, 0);
+    record_failure(a, f);
 }
 
 int gfx2_fence_commit(struct gfx2_adapter *a, u32 f, struct gfx2_surf *dst, struct gfx2_surf *src)
@@ -101,9 +113,10 @@ int gfx2_fence_commit(struct gfx2_adapter *a, u32 f, struct gfx2_surf *dst, stru
     if (rc) { gfx2_fence_commit_fail(a, f, NULL, NULL, rc); return rc; }
     a->fence.issued = f;
     if ((f / GFX2_SWEEP_STEP) != (a->fence.last_sweep / GFX2_SWEEP_STEP)) {
-        (void)refresh(a);
+        rc = refresh(a);
         sweep(a);
         a->fence.last_sweep = f;
+        if (rc) return rc;
     }
     return 0;
 }
@@ -119,29 +132,32 @@ int gfx2_fence_done(struct gfx2_adapter *a, u32 f)
         (a->fence.failed_upto && reached(a->fence.failed_upto, f));
 }
 
+static int in_failure_interval(u32 after, u32 upto, u32 f)
+{
+    return upto && reached(upto, f) && (!after || !reached(after, f));
+}
+
 static int failed_fence(const struct gfx2_adapter *a, u32 f)
 {
     /* Failure completion remains STALE when recovery advances completed. */
-    return a->fence.failed_upto && reached(a->fence.failed_upto, f);
+    if (in_failure_interval(a->fence.failed_after, a->fence.failed_upto, f)) return 1;
+    return in_failure_interval(a->fence.prev_failed_after, a->fence.prev_failed_upto, f);
 }
 
 int gfx2_fence_wait_k(struct gfx2_adapter *a, u32 f, u32 dl_us)
 {
     int rc;
     if (!f) return 0;
+    if (failed_fence(a, f)) return OS32_ERR_STALE;
     if (a->state == GFX2_AD_OK) {
         rc = refresh(a);
         if (rc) return rc;
     }
-    if (failed_fence(a, f)) return OS32_ERR_STALE;
     if (reached(a->fence.completed, f)) return 0;
     if (a->state != GFX2_AD_OK) return OS32_ERR_STALE;
     rc = a->be->fence_wait(a->ctx, f, dl_us);
-    if (rc) { a->fence.failed_upto = a->fence.issued; gfx2_adapter_lost(a, 0); return rc; }
-    rc = refresh(a);
-    if (rc) return rc;
-    if (failed_fence(a, f)) return OS32_ERR_STALE;
-    return 0;
+    if (rc) { record_failure(a, a->fence.issued); return rc; }
+    return refresh(a);
 }
 
 int gfx2_cpu_begin(struct gfx2_surf *s, u32 access, u32 dl_us)

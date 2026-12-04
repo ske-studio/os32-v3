@@ -48,17 +48,19 @@ int gf_v2_fence_emit(struct gf_v2 *g, u32 v2, u32 dl)
 int gf_v2_fence_state(struct gf_v2 *g, u32 *completed, u32 *failed_upto)
 {
     struct gf_v2_ring *r = &g->ring;
+    int rc = 0;
     while (r->count) {
-        int done, rc = gf2_fence_poll(g->ch, r->e[r->tail].f, &done);
-        if (rc) return gf_v2_fail(g, rc);
-        if (!done) break;
+        int done;
+        rc = gf2_fence_poll(g->ch, r->e[r->tail].f, &done);
+        if (rc || !done) break;
         g->completed = r->e[r->tail].v2;
         r->tail = (r->tail + 1) % GF_V2_RING;
         r->count--;
     }
     *completed = g->completed;
+    if (rc) gf_v2_fail(g, rc);
     *failed_upto = g->failed_upto;
-    return 0;
+    return rc;
 }
 
 int gf_v2_fence_wait(struct gf_v2 *g, u32 v2, u32 dl)

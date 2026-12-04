@@ -89,6 +89,7 @@ static int hal_rc(int rc)
     case TRI_E_INVAL: case TRI_E_SURFACE: return OS32_ERR_INVAL;
     case TRI_E_NOSYS: return OS32_ERR_NOSYS;
     case TRI_E_BUSY: return OS32_ERR_BUSY;
+    case TRI_E_TIMEOUT: return OS32_ERR_TIMEOUT;
     default: return OS32_ERR_IO;
     }
 }

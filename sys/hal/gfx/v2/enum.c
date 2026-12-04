@@ -98,8 +98,16 @@ int gfx2_v1_enum_head(const GfxBackend *v1, u32 head, GFX2_HeadInfo *out)
     GFX2_HeadInfo v = {0};
     if (!v1 || !out || head) return OS32_ERR_INVAL;
     m = gfx_backend_mode(v1);
-    if (m) { v.w = m->width; v.h = m->height; v.max_w = m->width; v.max_h = m->height;
-        if (m->format >= 1 && m->format <= 3) v.fmt_scanout = 1UL << m->format; }
+    if (m) {
+        v.w = m->width; v.h = m->height; v.max_w = m->width; v.max_h = m->height;
+        if (m->format >= GFX2_FMT_INDEX8 && m->format <= GFX2_FMT_XRGB8888)
+            v.fmt_scanout = 1UL << m->format;
+    }
+    for (u32 i = 0; i < v1->mode_count; i++) {
+        u32 fmt = v1->modes[i].format;
+        if (fmt >= GFX2_FMT_INDEX8 && fmt <= GFX2_FMT_XRGB8888)
+            v.fmt_scanout |= 1UL << fmt;
+    }
     v.attached = 1; v.connector_mask = 1;
     *out = v;
     return 0;

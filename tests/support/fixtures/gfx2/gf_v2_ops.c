@@ -2,6 +2,11 @@
 #include "sys/dev/video/geforce/gf_v2_ops.c"
 #include "sys/dev/video/geforce/geforce_module.h"
 #include "sys/dev/video/geforce/display/api.h"
+static struct gfx2_adapter hal = {.be = &gf_backend_v2, .ctx = &gf_v2_inst};
+struct gfx2_adapter *gfx2_adapter_get(u32 index) { return index ? NULL : &hal; }
+int gfx2_cpu_visible(const struct gfx2_surf *s) { return s->kva != NULL; }
+int gfx2_sync_get(const struct gfx2_adapter *a, u32 head, GfxSyncCtx **ctx, u32 *mode)
+{ (void)a; (void)head; (void)ctx; (void)mode; return OS32_ERR_NOTFOUND; }
 static struct gf_foundation f;
 static struct gf2_chan ch = {.f = &f, .state = GF2_RUN, .epoch = 1};
 static struct gf3_ctx g3 = {.ch = &ch, .ready = true, .epoch = 1};
@@ -68,6 +73,29 @@ int gf2_fence_wait(struct gf2_chan *c,struct gf2_fence mark,u32 dl)
 { (void)c;(void)mark; last_dl=dl; return io_rc; }
 int gf2_fence_poll(struct gf2_chan *c,struct gf2_fence mark,int *done)
 { (void)c;(void)mark; *done=1; return io_rc; }
+static void mono_edge(const struct gfx2_surf *surface)
+{
+    static u8 bits[1] = {0x80};
+    struct gfx2_surf dst = *surface;
+    GFX2_Op op = {.op=GFX2_OP_MONO, .dw=2, .dh=1, .pitch=1};
+    struct gfx2_exec ex = {.op=&op, .dst=&dst, .cpu=bits, .cpu_pitch=1, .clip={0, 0, 2, 1}};
+    u32 how;
+    dst.kva = bits;
+    CHECK(!gfx2_check_exec(&hal, &ex, &how) && how == GFX2_HOW_HW);
+    CHECK(!gf_backend_v2.emit(hal.ctx, &ex, 5));
+    op.dx = -1; ex.clip.w = 1;
+    if (gfx2_check_exec(&hal, &ex, &how) || how != GFX2_HOW_SW ||
+        gf_backend_v2.emit(hal.ctx, &ex, 5) != OS32_ERR_NOSYS) {
+        __asm__ volatile("int $0x80" : : "a"(1), "b"(2));
+        __builtin_unreachable();
+    }
+    CHECK(!gfx2_check_op(0, &op, 0, dst.fmt, 0, dst.pool, &how) && how == GFX2_HOW_HW);
+    op.dx = -2; ex.clip.w = 0;
+    u32 clocks = clock_calls;
+    CHECK(!gf_backend_v2.check(hal.ctx, &ex) && !gf_backend_v2.emit(hal.ctx, &ex, 5));
+    CHECK(clock_calls == clocks);
+}
+
 void _start(void)
 {
     struct gfx2_surf d={.w=32,.h=32,.pitch=64,.bytes=2048,.fmt=GFX2_FMT_RGB565,.pool=GFX2_POOL_VRAM,.priv={7,9}};
@@ -131,6 +159,7 @@ void _start(void)
     CHECK(!gf_backend_v2.emit(g,&ex,4));
     op.op=GFX2_OP_MONO; CHECK(!gf_backend_v2.emit(g,&ex,5));
     draw_rc=GF2_ETIME; CHECK(gf_backend_v2.emit(g,&ex,6)==OS32_ERR_TIMEOUT); draw_rc=0;
+    mono_edge(&d);
     /* Real I3 order: a borrowed DISPLAY's first HW FILL, then every HW path.
      * The fake engine uses the real registry identity/range validator. */
     alias_test = 1;

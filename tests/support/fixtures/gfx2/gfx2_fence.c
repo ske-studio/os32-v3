@@ -3,7 +3,7 @@
 
 struct gfx2_surf gfx2_surfs[GFX2_MAX_SURFACES];
 static struct gfx2_adapter adapter;
-static u32 completed, failed, waits[4], wait_count, wait_dl;
+static u32 completed, failed, waits[4], wait_count, wait_dl, fail_on_wait;
 static u32 serials, flushes, dirties, sync_mode, state_calls;
 static u32 drains, closings, stops, policies, events[4], event_count;
 static u32 expected_issued, expected_f, emit_calls;
@@ -46,7 +46,8 @@ static int wait_f(void *c, u32 f, u32 dl)
     (void)c;
     if (wait_count < 4) waits[wait_count] = f;
     wait_count++; wait_dl = dl;
-    if (!wait_rc) completed = f;
+    if (fail_on_wait) failed = f;
+    else if (!wait_rc) completed = f;
     return wait_rc;
 }
 static int draw(void *c, const struct gfx2_exec *e, u32 f)
@@ -76,7 +77,7 @@ static void reset(void)
     zero(gfx2_surfs, sizeof(gfx2_surfs));
     adapter.be = &be; adapter.gen = 7;
     gfx2_surfs[0].state = GFX2_ST_IDLE;
-    completed = failed = wait_count = wait_dl = state_calls = 0;
+    completed = failed = wait_count = wait_dl = state_calls = fail_on_wait = 0;
     serials = flushes = dirties = sync_mode = drains = closings = 0;
     stops = policies = event_count = emit_calls = 0;
     expected_issued = expected_f = 0;
@@ -124,9 +125,9 @@ static int failure(void)
     gfx2_surfs[3].state = GFX2_ST_IDLE; gfx2_surfs[3].last_write = 9;
     gfx2_surfs[4].state = GFX2_ST_IDLE; gfx2_surfs[4].last_write = 8;
     gfx2_surfs[4].adapter = 1;
-    /* Fake epoch change, including backend reporting done == failed. */
-    completed = failed = 8;
-    if (gfx2_fence_wait_k(&adapter, 8, 1) != OS32_ERR_STALE ||
+    /* An epoch change drops the pending work. */
+    completed = 4; failed = 8;
+    if (gfx2_fence_wait_k(&adapter, 8, 1) != OS32_ERR_IO ||
         s->state != GFX2_ST_LOST || adapter.gen != 8 ||
         adapter.state != GFX2_AD_LOST || stops != 1 || policies != 1) return 21;
     if (gfx2_surfs[1].state != GFX2_ST_IDLE || gfx2_surfs[2].state != GFX2_ST_IDLE ||
@@ -150,6 +151,72 @@ static int failure(void)
         gfx2_fence_query(0, &d, &f) || d != 9 || f != 8 ||
         gfx2_fence_wait(0, 8, 1) != OS32_ERR_STALE) return 28;
     return 0;
+}
+
+static int known_failure_first(void)
+{
+    reset();
+    gfx2_fence_commit_fail(&adapter, 5, NULL, NULL, OS32_ERR_IO);
+    gfx2_adapter_recovered(&adapter);
+    adapter.fence.issued = 6;
+    state_rc = OS32_ERR_IO;
+    return gfx2_fence_wait(0, 5, 1) == OS32_ERR_STALE && !state_calls &&
+           gfx2_fence_wait(0, 6, 1) == OS32_ERR_IO && state_calls == 1;
+}
+
+static int new_failure(void)
+{
+    u32 d = 98, f = 99;
+    int ok;
+    reset(); adapter.fence.issued = failed = 8;
+    ok = gfx2_fence_query(0, &d, &f) == OS32_ERR_IO && d == 98 && f == 99;
+    ok &= !gfx2_fence_query(0, &d, &f) && !d && f == 8 && state_calls == 1;
+    reset(); adapter.fence.issued = 8; fail_on_wait = 1;
+    ok &= gfx2_fence_wait(0, 8, 1) == OS32_ERR_IO && state_calls == 2 && wait_count == 1;
+    ok &= gfx2_fence_wait(0, 8, 1) == OS32_ERR_STALE && state_calls == 2;
+    reset(); expected_issued = adapter.fence.issued = 0x3fffffffUL;
+    failed = expected_f = 0x40000000UL;
+    ok &= gfx2_fence_commit(&adapter, gfx2_fence_reserve(&adapter), NULL, NULL) == OS32_ERR_IO &&
+          adapter.fence.issued == failed && adapter.fence.failed_upto == failed;
+    return ok;
+}
+
+static int failure_interval(void)
+{
+    int ok = 1;
+    for (int same_poll = 0; same_poll <= 1; same_poll++) {
+        u32 d, f;
+        reset(); adapter.fence.issued = 2;
+        completed = 1;
+        gfx2_surfs[0].last_write = 1;
+        gfx2_surfs[1].state = GFX2_ST_IDLE;
+        gfx2_surfs[1].last_write = 2;
+        if (!same_poll) ok &= !gfx2_fence_wait(0, 1, 1);
+        state_rc = OS32_ERR_IO;
+        ok &= gfx2_fence_wait(0, 2, 1) == OS32_ERR_IO;
+        ok &= gfx2_surfs[0].state == GFX2_ST_IDLE && gfx2_surfs[1].state == GFX2_ST_LOST;
+        ok &= gfx2_fence_wait(0, 1, 1) == 0 && gfx2_fence_wait(0, 2, 1) == OS32_ERR_STALE;
+        ok &= !gfx2_fence_query(0, &d, &f) && d == 1 && f == 2;
+        gfx2_adapter_recovered(&adapter);
+        state_rc = 0; completed = adapter.fence.issued = 3;
+        ok &= !gfx2_fence_wait(0, 3, 1) && gfx2_fence_wait(0, 2, 1) == OS32_ERR_STALE;
+        if (ok) {
+            adapter.fence.issued = 4;
+            state_rc = OS32_ERR_IO;
+            if (gfx2_fence_wait(0, 4, 1) != OS32_ERR_IO) return 16;
+            int rc = gfx2_fence_wait(0, 2, 1);
+            if (rc == 0) return 8;
+            if (rc != OS32_ERR_STALE || gfx2_fence_wait(0, 4, 1) != OS32_ERR_STALE ||
+                gfx2_fence_wait(0, 3, 1) != 0) return 16;
+        }
+    }
+    return ok ? 0 : 4;
+}
+
+static int failure_regressions(void)
+{
+    int failures = !known_failure_first() | (!new_failure() << 1) | failure_interval();
+    return failures ? 64 + failures : 0;
 }
 
 static int ordering(void)
@@ -266,6 +333,7 @@ static int sweeping(void)
 static int run(void)
 {
     int rc = wrap();
+    if (!rc) rc = failure_regressions();
     if (!rc) rc = failure();
     if (!rc) rc = ordering();
     if (!rc) rc = timeout_and_quiesce();

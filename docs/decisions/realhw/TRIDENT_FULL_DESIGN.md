@@ -69,7 +69,7 @@ int tri_mode_set(struct trident_device *, const struct tri_mode *);
 | A:509-561 Mono8x8Pattern | FCOLOUR→透明bgならBCOLOUR=~fg/flag bit12、他は複製bg→DRAWFLAG=PAT2SCR\|PATMONO\|透過→PATLOC=pattern byte offset>>6→FMIX→DEST→DIM→BLT→Sync。screen origin/MSB first |
 | A:328-379 実線 | FMIX→FCOLOUR→DRAWFLAG(SOLIDFILL/STENCIL/方向)→SRC(dmin-dmaj,dmin)→DEST→DIM(dmin+e,len)→BRESLINE(4)→Sync。水平/垂直はA:367のDRAWFLAG=SOLIDFILLからDIM→DEST→BLT→Sync |
 | A:383-445 破線 | 長さ2/4/8/16を16bitへ複製→fg/bg/透過→FMIX→phase回転したSTYLE→DRAWFLAG→SRC→DEST→DIM→BRESLINE→Sync。誤差項12bit、NO_PLANEMASK |
-| A:226-277 Sync/ClearSync | SyncのみOPERMODEを書き、STATUS bit80hをpoll。count=10000000で通知→9990000へ戻す→8回目にSTATUS=00→return。独自deadlineや永久失敗ラッチを足さない |
+| A:226-277 Sync/ClearSync | SyncのみOPERMODEを書き、STATUS bit80hをpoll。count=10000000で通知→9990000へ戻す→8回目にSTATUS=00を書いて TIMEOUT を返す。STATUS の書込みが失敗した場合はそのエラーを返す。fill/blit は失敗時に 98 表示への復帰を試みる |
 | A:101-111 / R:280-287 clip | ソフト状態Clipping=false、9682ではclip窓書込みなし、OPERMODE\|100h。矩形の切取りはHAL |
 
 レジスタ対応（R:147-189,350-361,371-434）: STATUS=2120h/8、OPERMODE=2122h/16、COMMAND=2124h/8、FMIX=2127h/8、DRAWFLAG=2128h/32、FCOLOUR=212Ch/32、BCOLOUR=2130h/32、PATLOC=2134h/16、DEST=2138h/32、SRC=213Ch/32、DIM=2140h/32、STYLE=2144h/32、CKEY=2168h/32。
@@ -147,7 +147,7 @@ int tri_hal_dpms(u8 head,u32 state); /* head0、On=0/Standby=1/Suspend=2/Off=3 (
 9682はD:3744-3748、V:75-114,378-383の経路、videoFlags=0/keyOffset=50h。広告形式はRV16(RGB565),YV12,YUY2の3種(V:182-204)。分岐だけあるI420/UYVY/RGB15を広告しない。
 | 手本の関数・前提 | OS32で同順に移す手順 |
 |---|---|
-| V:225-300 ResetVideo | VSYNC low→high×2→CR8E=84→DAC[57]=C0→CRBE=26→key50..52/mask54..56。8bppはkey/00/00,FF/00/00、15/16はpacked key下位2byte/maskFFFF、24はBGR/maskFFFFFF |
+| V:225-300 ResetVideo | VSYNC low→high×2→CR8E=84→DAC[57]=C0→CRBE=26→key50..52/mask54..56。8bppはkey/00/00,FF/00/00、15/16はpacked key下位2byte/maskFFFF、24はBGR/maskFFFFFF。全書込みが成功した時点で論理色キー・深度・FixFrame の周期を確定する |
 | V:779-899 PutImage | src/dstを16.16でclip→viewportを減算→dstPitch=ALIGN(width*2,16)→領域確保→top/leftを偶数境界に補正→YV12をYUY2へ変換、RV16/YUY2はpacked copy→変化したclipへ色key塗り→top offset→doublescan補正→FixFrame→DisplayVideo |
 | V:568-605 / 907-940 | 16画素整列の再利用→resize→解放/再確保→必要ならキャッシュpurge。QueryImageは最大1024×1024、幅偶数、YV12高さ偶数、Y pitch ALIGN(w,4)、UV pitch ALIGN(w/2,4) |
 | V:1186-1276 FixFrame | 初回とcounter周期でGR30読出→shadow条件時のみ切替→CR00/04/05/06/07/10とGR53/52読出→restore→生CR値からHTotal/HSyncStart/VTotal/VSyncStartを原式で復号→hsync=HT-HS+23+7、vsync=VT-VS-2。独自の「補正した標準total」へ置換しない |

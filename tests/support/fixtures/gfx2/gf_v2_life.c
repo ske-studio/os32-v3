@@ -22,6 +22,24 @@ int gf_v2_gart_range(void *a, u32 b, u32 c, u32 d) { (void)a; (void)b; (void)c; 
 void gf3_range_query_set(struct gf3_ctx *c, gf3_range_fn fn, void *a) { (void)c; (void)fn; (void)a; ranges = ++seq; }
 int gf_v2_gart_start(struct gf_v2 *a, u32 dl) { (void)a; (void)dl; garts = ++seq; return 0; }
 static i32 failed(void *owner, i32 rc, u32 dl) { (void)owner; (void)rc; (void)dl; failures++; if (off) ch.state = GF2_OFF; return 0; }
+#ifdef GFX2_TEST_EPOCH_FAILURE
+struct gfx2_surf gfx2_surfs[GFX2_MAX_SURFACES];
+int gfx2_surf_state_set(struct gfx2_surf *s, u32 state) { s->state = state; return 0; }
+void gfx_policy_reeval(void) {}
+static int epoch_fence_state(void *ctx, u32 *done, u32 *failed)
+{
+    return gf_v2_rc(gf_v2_fence_state(ctx, done, failed));
+}
+static int epoch_stop(void *ctx) { (void)ctx; return 0; }
+static int epoch_failure(void)
+{
+    const GfxBackendV2 be = {.fence_state=epoch_fence_state, .stop=epoch_stop};
+    struct gfx2_adapter a = {.be=&be, .ctx=&g, .fence={.issued=7, .completed=6}};
+    return gfx2_fence_wait_k(&a, 7, 1) == OS32_ERR_IO &&
+        gfx2_fence_wait_k(&a, 7, 1) == OS32_ERR_STALE &&
+        gfx2_fence_wait_k(&a, 6, 1) == 0 && a.fence.failed_upto == 7;
+}
+#endif
 static int test(void)
 {
     static const struct gf4_links links = { .failed = failed };
@@ -31,8 +49,11 @@ static int test(void)
     foundation.io.timing.clock_us = clock_now;
     u32 deadline;
     if (gf_v2_deadline(&ch, 100, &deadline) || deadline != 142) return 9;
-    g.epoch = 1; g.ring.count = 1; g.ring.head = 1; g.ring.e[0].v2 = 7;
+    g.epoch = 1; g.completed = 6; g.ring.count = 1; g.ring.head = 1; g.ring.e[0].v2 = 7;
     if (gf_v2_start(&g, 100) || g.lost || g.ring.count || g.failed_upto != 7 || ranges != 1 || garts != 2) return 1;
+    #ifdef GFX2_TEST_EPOCH_FAILURE
+    if (!epoch_failure()) return 20;
+#endif
     g.failed_upto = 0;
     g.ring.head = 3; g.ring.tail = 0; g.ring.count = 3;
     g.ring.e[0].v2 = 8; g.ring.e[1].v2 = 9; g.ring.e[2].v2 = 10;

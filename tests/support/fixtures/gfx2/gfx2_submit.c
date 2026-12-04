@@ -64,11 +64,11 @@ static int kick(void *c) { (void)c; kicks++; events[nevents++]=3; return 0; }
 static const GfxBackendV2 be={.check=backend_check,.emit=emit,.readback=readback,.kick=kick};
 u32 gfx2_fence_reserve(struct gfx2_adapter *p) { return p->fence.reserved=p->fence.issued+1; }
 int gfx2_fence_commit(struct gfx2_adapter *p,u32 f,struct gfx2_surf *d,struct gfx2_surf *s)
-{ (void)s; events[nevents++]=2; p->fence.reserved=0; if(commit_rc) { lost++; return commit_rc; } p->fence.issued=f; if(d)d->last_write=f; return 0; }
+{ (void)s; events[nevents++]=2; p->fence.reserved=0; if(commit_rc) { gfx2_adapter_lost(p, 0); return commit_rc; } p->fence.issued=f; if(d)d->last_write=f; return 0; }
 void gfx2_fence_commit_fail(struct gfx2_adapter *p,u32 f,struct gfx2_surf *d,struct gfx2_surf *s,int rc)
-{ (void)d;(void)s;(void)rc; p->fence.reserved=0; p->fence.failed_upto=f; lost++; }
+{ (void)d;(void)s;(void)rc; p->fence.reserved=0; p->fence.failed_upto=f; gfx2_adapter_lost(p, 0); }
 void gfx2_fence_abandon(struct gfx2_adapter *p,u32 f) { (void)f; p->fence.reserved=0; abandon++; }
-void gfx2_adapter_lost(struct gfx2_adapter *p,int held) { (void)p;(void)held; lost++; }
+void gfx2_adapter_lost(struct gfx2_adapter *p,int held) { p->state = held ? GFX2_AD_LOST_HELD : GFX2_AD_LOST; lost++; }
 int gfx2_cpu_begin(struct gfx2_surf *s,u32 access,u32 dl)
 { (void)s;(void)access; if(dl!=1000000)bad=1; begins++; events[nevents++]=4; return wait_rc; }
 void gfx2_cpu_end(struct gfx2_surf *s,u32 access,const struct gfx2_rect *r)
@@ -114,7 +114,7 @@ static int test(void)
     reset(); REQUIRE(!SUB(3),3);
     reset(); ops[2].src=2; REQUIRE(SUB(3)==OS32_ERR_INVAL&&done==0&&!calls,3);
     reset(); hw=1; fail_at=3;emit_rc=OS32_ERR_IO;
-    REQUIRE(SUB(3)==OS32_ERR_IO&&done==2&&fence==22&&lost==1&&emits==3&&kicks==1,4);
+    REQUIRE(SUB(3)==OS32_ERR_IO&&done==2&&fence==22&&lost==1&&emits==3&&!kicks,4);
     REQUIRE(events[0]==1&&events[1]==2&&events[2]==1&&events[3]==2&&seen_fence==23,5);
     reset(); ops[0]=shape(6);ops[0].data=(u32)(uptr)&ops[1];ops[0].pitch=sizeof(GFX2_Op);rb_write=1;
     REQUIRE(!SUB(2)&&done==2&&ops[1].fg.v==42&&calls==2&&sw_id==1&&!bad,6);
@@ -134,6 +134,8 @@ static int test(void)
     REQUIRE(events[0]==1&&events[1]==2&&events[2]==4&&events[3]==1&&events[4]==2&&events[5]==3,12);
     reset(); hw=1;fail_at=1;emit_rc=OS32_ERR_NOSYS;
     REQUIRE(SUB(1)==OS32_ERR_NOSYS&&done==0&&fence==20&&abandon==1&&!lost&&!kicks,13);
+    reset(); hw=1; fail_at=2; emit_rc=OS32_ERR_NOSYS;
+    REQUIRE(SUB(2)==OS32_ERR_NOSYS&&done==1&&fence==21&&abandon==1&&!lost&&kicks==1,36);
     reset(); hw=1;commit_rc=OS32_ERR_IO;
     REQUIRE(SUB(1)==OS32_ERR_IO&&done==0&&fence==20&&lost==1,14);
     reset(); invisible=1; REQUIRE(SUB(1)==OS32_ERR_NOSYS&&!calls&&done==0,15);

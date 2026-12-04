@@ -21,6 +21,7 @@ typedef struct GfxBackendV2 {   /* sys/hal/gfx/gfx_hal2.h (A0)。戻り値は OS
     int (*readback)(void *, const struct gfx2_exec *, u8 *kbuf);        /* 完了まで待って kbuf に */
     int (*kick)(void *);
     int (*fence_emit)(void *, u32 v2, u32 dl_us);
+    /* Report confirmed completion even when returning a device fault. */
     int (*fence_state)(void *, u32 *completed, u32 *failed_upto);
     int (*fence_wait)(void *, u32 v2, u32 dl_us);
     int (*enum_head)(void *, u32 head, GFX2_HeadInfo *);

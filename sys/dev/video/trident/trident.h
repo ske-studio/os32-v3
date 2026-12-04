@@ -124,7 +124,8 @@ enum trident_rc {
     TRI_E_RESOURCE = -3, TRI_E_MAP = -4, TRI_E_SURFACE = -5,
     TRI_E_ACCESS = -6, TRI_E_RESTORE = -7, TRI_E_CAP_TOO_SMALL = -8,
     TRI_E_BUSY = -9, TRI_E_STATE = -10, TRI_E_MODULE = -11,
-    TRI_E_NOSYS = -12 /* unsupported image/operation: HAL maps to NOSYS */
+    TRI_E_NOSYS = -12, /* unsupported image/operation: HAL maps to NOSYS */
+    TRI_E_TIMEOUT = -13
 };
 /* step = last completed stage, failed_step/last_rc = first failed operation.
  * Lifecycle owns these fields; primitive functions return rc without clearing

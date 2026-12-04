@@ -1012,6 +1012,7 @@ expect = "端の mode・head を INVAL とし出力を保存"
 limits = "ILP32 のメモリ模型。実 DMA・走査は対象外"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_shim_only_active_scanout_format", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/enum.c", old = "            v.fmt_scanout |= 1UL << fmt;", new = "            (void)fmt;", fail = "FAIL shim advertises all scanout formats" },
   { id = "gfx2_fixed_connector", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/enum.c", old = "a->provider ? a->provider->connector_type : 0", new = "GFX2_CONN_VGA", fail = "FAIL provider connector" },
   { id = "gfx2_enum_bounds_mode_at_count", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/enum.c", old = "i >= (u32)count", new = "i > (u32)count", fail = "FAIL mode at count" },
 ]
@@ -1637,10 +1638,14 @@ environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
 needs = []
-expect = "pending failed writes become lost"
+expect = "pending failed writes become lost and waits on both retained failure intervals return STALE"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_fence_ignores_failure_lower_bound", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/fence.c", old = "if (in_failure_interval(a->fence.failed_after, a->fence.failed_upto, f)) return 1;", new = "if (in_failure_interval(0, a->fence.failed_upto, f)) return 1;", fail = "FAIL F4 confirmed completion precedes the failure interval" },
+  { id = "gfx2_fence_ignores_previous_failure_interval", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/fence.c", old = "return in_failure_interval(a->fence.prev_failed_after, a->fence.prev_failed_upto, f);", new = "return 0;", fail = "FAIL wait(2) returned 0 after the second failure" },
+  { id = "gfx2_fence_discovery_returns_success", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/fence.c", old = "        record_failure(a, failed);\n        return OS32_ERR_IO;", new = "        record_failure(a, failed);\n        return 0;", fail = "FAIL F2 newly observed failure returns IO" },
+  { id = "gfx2_fence_refresh_before_known_failure", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/fence.c", old = "    if (failed_fence(a, f)) return OS32_ERR_STALE;\n    if (a->state == GFX2_AD_OK) {\n        rc = refresh(a);\n        if (rc) return rc;\n    }", new = "    if (a->state == GFX2_AD_OK) {\n        rc = refresh(a);\n        if (rc) return rc;\n    }\n    if (failed_fence(a, f)) return OS32_ERR_STALE;", fail = "FAIL F1 known failure precedes refresh" },
   { id = "gfx2_fence_failure_skip", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/fence.c", old = "reached(a->fence.failed_upto, s->last_write))", new = "1)", fail = "FAIL pending failed writes become lost" },
 ]
 
@@ -1789,6 +1794,7 @@ expect = "execution uses the captured operation"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_batch_kick_after_stop", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "    if (k_hw && a->state == GFX2_AD_OK) {", new = "    if (k_hw) {", fail = "FAIL stopped batch skips the final kick" },
   { id = "gfx2_batch_snapshot_skip", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "rc = run_one(a, &execs[i]);", new = "struct gfx2_exec altered = execs[i]; altered.op = &ops[i]; rc = run_one(a, &altered);", fail = "FAIL execution uses the captured operation" },
 ]
 
@@ -1991,6 +1997,7 @@ expect = "full fence ring waits before reuse"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_gf_poll_drops_partial_completion", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_fence.c", old = "    *completed = g->completed;\n    if (rc) gf_v2_fail(g, rc);", new = "    if (rc) return gf_v2_fail(g, rc);\n    *completed = g->completed;", fail = "FAIL poll preserves completion before fault" },
   { id = "gfx2_gf_ring_skip", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_fence.c", old = "if (r->count == GF_V2_RING) {", new = "if (r->count > GF_V2_RING) {", fail = "FAIL full fence ring waits before reuse" },
 ]
 
@@ -2133,7 +2140,7 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/gf_v2_fence.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gf_v2_life.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/gf_v2_fence.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gf_v2_life.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "sys/hal/gfx/v2/fence.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -2179,7 +2186,8 @@ expect = "rebind revokes the borrowed locked surface"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_rebind_skip", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/v1_bridge.c", old = "(void)gfx2_lock_revoke(s);\n        (void)gfx2_surf_alias_update", new = "(void)gfx2_surf_alias_update", fail = "FAIL rebind revokes the borrowed locked surface" },
+  { id = "gfx2_rebind_unmaps_under_child_cr3", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/v1_bridge.c", old = "    if (foreign) paging_load_cr3(master);", new = "    (void)master;", fail = "FAIL DIRECT rebind revokes the parent mapping from a child AS" },
+  { id = "gfx2_rebind_skip", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/v1_bridge.c", old = "revoke_alias(s);\n        (void)gfx2_surf_alias_update", new = "(void)gfx2_surf_alias_update", fail = "FAIL rebind revokes the borrowed locked surface" },
 ]
 
 [[check]]
@@ -2301,7 +2309,7 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_submit.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_submit.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "tests/gfx/gfx2_gf_channel.py", "tests/support/fixtures/gfx2/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_weak.c", "sys/dev/video/geforce/gf_v2_fence.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/accel_rop3.c", "sys/dev/video/geforce/accel_rop.c", "sys/dev/video/geforce/vram_view.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -2337,7 +2345,7 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/dev/video/geforce/geforce_kind.h", "sys/dev/video/geforce/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_weak.c", "sys/dev/video/geforce/gf_v2_fence.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/accel_rop3.c", "sys/dev/video/geforce/accel_rop.c", "sys/dev/video/geforce/vram_view.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gf_v2_ops.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/dev/video/geforce/geforce_kind.h", "sys/dev/video/geforce/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_weak.c", "sys/dev/video/geforce/gf_v2_fence.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/accel_rop3.c", "sys/dev/video/geforce/accel_rop.c", "sys/dev/video/geforce/vram_view.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gf_v2_ops.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "sys/hal/gfx/v2/check_op.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -2346,6 +2354,7 @@ expect = "custom emit restores default ROP on failure"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_gf_mono_accepts_surface_edge", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_ops.c", old = "        if (ex->cpu && ex->clip.w > 0 && ex->clip.h > 0 &&\n            (op->dx < 0 || op->dy < 0 ||\n             (u32)op->dx + op->dw > d->w || (u32)op->dy + op->dh > d->h))\n            return OS32_ERR_NOSYS;", new = "        /* Accept MONO with its origin outside the destination. */", fail = "FAIL clipped opaque MONO selects SW" },
   { id = "gfx2_gf_channel_skip", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_ops.c", old = "if (custom) {\n            int restore", new = "if (custom && !rc) {\n            int restore", fail = "FAIL custom emit restores default ROP on failure" },
 ]
 
@@ -2374,7 +2383,7 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/dev/video/geforce/geforce_kind.h", "sys/dev/video/geforce/gf_v2_weak.c", "sys/dev/video/geforce/gf_v2_fence.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/accel_rop3.c", "sys/dev/video/geforce/accel_rop.c", "sys/dev/video/geforce/vram_view.c", "sys/dev/video/geforce/gf_v2_ops.c", "tests/support/fixtures/gfx2/gf_v2_ops.c", "sys/dev/video/geforce/accel_surface.c", "sys/dev/video/geforce/accel_fill.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_gf_geometry.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/dev/video/geforce/geforce_kind.h", "sys/dev/video/geforce/gf_v2_weak.c", "sys/dev/video/geforce/gf_v2_fence.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/accel_rop3.c", "sys/dev/video/geforce/accel_rop.c", "sys/dev/video/geforce/vram_view.c", "sys/dev/video/geforce/gf_v2_ops.c", "tests/support/fixtures/gfx2/gf_v2_ops.c", "sys/dev/video/geforce/accel_surface.c", "sys/dev/video/geforce/accel_fill.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_gf_geometry.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "tests/gfx/gfx2_gf_channel.py", "sys/hal/gfx/v2/check_op.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -2527,7 +2536,7 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/dev/video/trident/trident_kind.h", "sys/dev/video/trident/present.c", "sys/dev/video/trident/regs.c", "tests/support/fixtures/gfx2/trident_device_fake.c", "tests/support/fixtures/gfx2/trident_sync_fake.c", "tests/support/fixtures/gfx2/trident_device_fake.h", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/trident_sync.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/dev/video/trident/trident_kind.h", "sys/dev/video/trident/present.c", "sys/dev/video/trident/regs.c", "tests/support/fixtures/gfx2/trident_device_fake.c", "tests/support/fixtures/gfx2/trident_sync_fake.c", "tests/support/fixtures/gfx2/trident_device_fake.h", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/trident_sync.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "sys/dev/video/trident/video.c", "sys/dev/video/trident/trident.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -2536,6 +2545,7 @@ expect = "changed display generation rebinds sync context"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
 gates = ["push", "main"]
 mutations = [
+  { id = "trident_video_reset_commits_key_early", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/video.c", old = "    if (!d->mode.valid) key = 0xFF;\n    TRY(video_vblank(d));", new = "    if (!d->mode.valid) key = 0xFF;\n    d->video.color_key = key;\n    TRY(video_vblank(d));", fail = "FAIL failed video reset leaves the old key until put retries" },
   { id = "trident_sync_unbind", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/present.c", old = "if (rc) { trident_sync_unbind(d); return rc; }", new = "if (rc) return rc;", fail = "FAIL publication failure discards context" },
   { id = "trident_sync_clear", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/present.c", old = "gfxsync_override_clear(d->sync_ctx);", new = "(void)d;", fail = "FAIL clear restores default sync settings" },
   { id = "trident_sync_skip", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/present.c", old = "d->sync_generation == d->res->generation", new = "d->sync_generation != 0", fail = "FAIL changed display generation rebinds sync context" },
@@ -4461,7 +4471,7 @@ x86_seconds = { pc98 = 22 }
 spec = { path = "docs/design/include/gfx_hal.md", section = "G7. カウンタ (DESIGN §8)" }
 subsystem = "gfx"
 level = "L2"
-sources = ["userland/ppc/gfx2prob.c", "userland/diag/hal_test.c", "userland/rust/gdi_test/src/lib.rs", "userland/rust/gdi_test/Cargo.toml", "sys/dev/video/geforce/feature5_service.c", "sys/dev/video/geforce/therm.c", "sys/dev/video/geforce/tile.c", "build/programs.mk", "userland/ppc/dispprb.c", "userland/ppc/display_probe_stats.h", "sys/dev/video/geforce/backend_geforce.c", "sys/platform/powermac/platform_mem_stat.h", "tests/input/input_kbd_diag.py", "tests/support/fixtures/input_policy/kbd_diag.c", "sys/platform/pc98/input/kbd.c", "sys/include/kdebug_measure.h", "sys/hal/gfx/gfx_core.c", "sys/hal/gfx/gfx_core_api.inc", "sys/dev/video/trident/accel.c", "sys/dev/video/trident/regs.c", "tests/support/fixtures/gfx2/trident_device_fake.c", "tests/support/fixtures/gfx2/trident_device_fake.h", "tests/support/fixtures/gfx2/kdebug_display.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["userland/ppc/gfx2prob.c", "userland/diag/hal_test.c", "userland/rust/gdi_test/src/lib.rs", "userland/rust/gdi_test/Cargo.toml", "sys/dev/video/geforce/feature5_service.c", "sys/dev/video/geforce/therm.c", "sys/dev/video/geforce/tile.c", "build/programs.mk", "userland/ppc/dispprb.c", "userland/ppc/display_probe_stats.h", "sys/dev/video/geforce/backend_geforce.c", "sys/platform/powermac/platform_mem_stat.h", "tests/input/input_kbd_diag.py", "tests/support/fixtures/input_policy/kbd_diag.c", "sys/platform/pc98/input/kbd.c", "sys/include/kdebug_measure.h", "sys/hal/gfx/gfx_core.c", "sys/hal/gfx/gfx_core_api.inc", "sys/dev/video/trident/accel.c", "sys/dev/video/trident/regs.c", "tests/support/fixtures/gfx2/trident_device_fake.c", "tests/support/fixtures/gfx2/trident_device_fake.h", "tests/support/fixtures/gfx2/kdebug_display.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "sys/dev/video/trident/trident.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -4470,6 +4480,7 @@ limits = "模擬 MMIO の結果で比較。実機の走査出力とタイミン�
 gates = ["push", "main"]
 weekly_only = ["pc98"]
 mutations = [
+  { id = "trident_ge_reset_returns_success", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/accel.c", old = "                TRY(ge_write8(d, GE_STATUS, 0));\n                return TRI_E_TIMEOUT;", new = "                return ge_write8(d, GE_STATUS, 0);", fail = "FAIL Trident GE timeout after reset" },
     { id = "product_fan_suppression", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/therm.c", old = "KDEBUG_ACCOUNT(if (rc==GF5_ENODEV || rc==GF5_ENOTSUP) th_fan_off(g,rc));", new = "if (rc==GF5_ENODEV || rc==GF5_ENOTSUP) g->fan_off=true;", fail = "GeForce fan log suppression write" },
     { id = "product_tile_label", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/tile.c", old = "KDEBUG_ACCOUNT(g->poll_source=\"tile-init\");", new = "g->poll_source=\"tile-init\";", fail = "GeForce tile diagnostic label" },
     { id = "product_fan_label", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/therm.c", old = "#ifdef KDEBUG_MEASURE\n    if (g) g->poll_source=\"other\";\n#endif", new = "    if (g) g->poll_source=\"other\";", fail = "GeForce therm diagnostic label" },

@@ -24,7 +24,8 @@ static int shim_fence_state(void *c, u32 *done, u32 *fail)
 static int lost_fence_state(void *c, u32 *done, u32 *fail)
 {
     const struct gfx2_adapter *a = c;
-    *done = *fail = a->fence.issued;
+    *done = a->fence.completed;
+    *fail = a->fence.issued;
     return 0;
 }
 

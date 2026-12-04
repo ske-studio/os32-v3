@@ -56,9 +56,72 @@ static int test(void)
     CHECK(tri_test_unbinds == 4 && !tri_test_order_bad);
     return 0;
 }
+static int deny_key, blank_edge;
+
+static int video_read8(void *ctx, enum trident_space space, u32 off, u8 *out)
+{
+    if (space == TRI_SPACE_REGS && off == d.cur_vga_base + 6u) {
+        blank_edge ^= 1;
+        *out = blank_edge ? 0 : 8;
+        return 0;
+    }
+    return trident_fake_io.read8(ctx, space, off, out);
+}
+
+static int video_write8(void *ctx, enum trident_space space, u32 off, u8 val)
+{
+    if (deny_key && space == TRI_SPACE_REGS && off == TRI_EXT_DAC_DATA &&
+        f.ext_index == 0x50) return TRI_E_ACCESS;
+    return trident_fake_io.write8(ctx, space, off, val);
+}
+
+int tri_vram_resize(struct trident_device *p, struct tri_vram_block *block,
+                    enum tri_vram_kind kind, u32 bytes, u32 align)
+{
+    if (p != &d || kind != TRI_VRAM_VIDEO || !bytes || !align) return TRI_E_INVAL;
+    block->off = 4096;
+    return 0;
+}
+
+static int video_reset(void)
+{
+    struct trident_io io = trident_fake_io;
+    io.read8 = video_read8;
+    io.write8 = video_write8;
+    d.io = &io;
+    d.cur_vga_base = TRI_CR_COLOR;
+    f.regs[TRI_MISC_WRITE] = 1;
+    f.resources.ram_fallback = false;
+    f.pc98_initialized = true;
+    f.cr_color[0x21] = 0x20;
+    d.mode.valid = true;
+    d.mode.selected = (struct tri_mode){.depth=8, .hd=8, .vd=8};
+    if (trident_video_reset(&d) || f.ext_dac[0x50] != 0xff) return 100;
+    const u32 fix_frame = 7;
+    d.video.fix_frame = fix_frame;
+    d.mode.selected.depth = 16;
+    d.mode.display.cpp = 2;
+    deny_key = 1;
+    if (trident_video_reset(&d) != TRI_E_ACCESS || f.ext_dac[0x50] != 0xff) return 100;
+    const int retained = d.video.color_key == 0xff && d.video.fix_frame == fix_frame;
+    deny_key = 0;
+    const u32 key = 0x83e;
+    static const u8 pixels[4] = {0};
+    const struct tri_video_image img = {.width=2, .height=1, .format=TRI_VIDEO_RV16,
+        .pitch={4}, .bytes=4, .data=pixels};
+    const struct tri_rect box = {0, 0, 2, 1};
+    if (tri_video_put(&d, &img, &box, &box, key)) return 100;
+    if (!retained || f.ext_dac[0x50] != 0x3e || f.ext_dac[0x51] != 8 ||
+        vram[d.mode.display.off] != 0x3e || vram[d.mode.display.off + 1] != 8) return 101;
+    if (tri_video_set_key(&d, 0x1234) || trident_video_reset(&d) ||
+        d.video.color_key != key || f.ext_dac[0x50] != 0x3e || f.ext_dac[0x51] != 8) return 101;
+    return 0;
+}
+
 void _start(void)
 {
     int rc = test();
+    if (!rc) rc = video_reset();
     if (rc) { char line[4] = {'0'+rc/100%10,'0'+rc/10%10,'0'+rc%10,'\n'};
         __asm__ volatile("int $0x80" :: "a"(4), "b"(1), "c"(line), "d"(4) : "memory"); }
     __asm__ volatile("int $0x80" :: "a"(1), "b"(rc) : "memory");

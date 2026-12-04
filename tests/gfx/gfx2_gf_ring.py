@@ -8,4 +8,4 @@ from tests.support.gfx2_host import host_check
 
 if __name__ == "__main__":
     host_check("gf_v2_fence", ["sys/dev/video/geforce/gf_v2_fence.c"],
-               {20: "full fence ring waits before reuse"}, gc_sections=True)
+               {21: "full fence ring waits before reuse", 70: "poll preserves completion before fault"}, gc_sections=True)

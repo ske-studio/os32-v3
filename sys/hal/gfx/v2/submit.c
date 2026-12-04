@@ -276,7 +276,7 @@ int gfx2_submit(u32 adapter, const GFX2_Op *ops, u32 n, u32 gen, u32 *done, u32 
         k_done = i + 1;
         k_hw += execs[i].how == GFX2_HOW_HW;
     }
-    if (k_hw) {
+    if (k_hw && a->state == GFX2_AD_OK) {
         int kick_rc = a->be->kick(a->ctx);
         if (!rc && kick_rc) { rc = kick_rc; gfx2_adapter_lost(a, 0); }
     }

@@ -68,7 +68,8 @@ def verify(config):
                "sys/dev/video/trident/regs.c", "tests/support/fixtures/gfx2/trident_device_fake.c"]
     errors = {1: "NULL display query", 2: "diagnostic display snapshot",
               3: "unavailable display snapshot", 4: "Trident MMIO sequence",
-              5: "Trident accounting", 6: "PowerMac loader state"}
+              5: "Trident accounting", 6: "PowerMac loader state",
+              7: "Trident GE timeout after reset", 8: "Trident GE poll and reset outcomes"}
     for measure, loader in ((0, 0), (0, 1), (1, 1)):
         flags = ["-D__cdecl=", f"-DEXPECT_MEASURE={measure}", f"-DPM_LOAD_KDEBUG={loader}"]
         if measure:

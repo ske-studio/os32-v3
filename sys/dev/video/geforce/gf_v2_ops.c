@@ -99,6 +99,11 @@ static int check(void *ctx, const struct gfx2_exec *ex)
         if (!(op->flags & GFX2_F_PAT) && op->rop == (op->op == GFX2_OP_FILL ? 0xf0 : 0xcc)) return 0;
         return d->fmt <= GFX2_FMT_RGB565 ? 0 : OS32_ERR_NOSYS;
     case GFX2_OP_MONO:
+        /* Only an executable operation has host data and real surface bounds. */
+        if (ex->cpu && ex->clip.w > 0 && ex->clip.h > 0 &&
+            (op->dx < 0 || op->dy < 0 ||
+             (u32)op->dx + op->dw > d->w || (u32)op->dy + op->dh > d->h))
+            return OS32_ERR_NOSYS;
         return d->fmt <= GFX2_FMT_RGB565 && !(op->bg.x & GFX2_CX_TRANSPARENT) ? 0 : OS32_ERR_NOSYS;
     case GFX2_OP_HOSTDATA:
         return d->pool == GFX2_POOL_VRAM ? 0 : OS32_ERR_NOSYS;

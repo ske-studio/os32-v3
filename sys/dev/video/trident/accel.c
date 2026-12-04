@@ -135,8 +135,10 @@ static int ge_poll(struct trident_device *d)
         if (++count == GE_POLL_FIRST) {
             serial_puts("Trident: BitBLT engine time-out.\n");
             count = GE_POLL_RESTART;
-            if (++timeout == GE_POLL_REPORTS)
-                return ge_write8(d, GE_STATUS, 0);
+            if (++timeout == GE_POLL_REPORTS) {
+                TRY(ge_write8(d, GE_STATUS, 0));
+                return TRI_E_TIMEOUT;
+            }
         }
     }
 }

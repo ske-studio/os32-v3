@@ -46,6 +46,9 @@ struct ledger_surface *ledger_surface_find(u32 backend, u32 role) {
 i32 gfx_screen_owner(void) { return 1; }
 int caller_access_get_user(struct caller_access *c) { c->owner = 1; c->app_id = 1; return 1; }
 int gfxsync_mode(const GfxSyncCtx *c) { return 0; }
+u32 paging_current_cr3(void) { return 0; }
+u32 paging_kernel_pd_phys(void) { return 0; }
+void paging_load_cr3(u32 pd) { (void)pd; }
 int gfx2_lock_revoke(struct gfx2_surf *s) { revokes++; return 0; }
 void *kmemset(void *dst, int value, u32 n)
 {

@@ -265,6 +265,9 @@ int gf_v2_fence_emit(struct gf_v2 *g, u32 v2, u32 dl)
 ```
 - 正常な停止 (`gfx_shutdown` → `geforce_stop_common`) では、channel を止める前に backend が輪を idle にする (nouveau_drm.c:356-363 の `nouveau_accel_gr_fini` が `nouveau_channel_idle` → `nouveau_channel_del` の順、idle は nouveau_chan.c:66-85 で新しい fence を出して待つ、del の `nouveau_fence_context_del` は nouveau_fence.c:97-100 で `context_kill(fctx, 0)` = 残りを error 無しで signal)。GF は `gf_v2_fence_idle`: 輪が空でなく channel が RUN で epoch が同じなら kick と輪の最新の印の `gf2_fence_wait`、通れば `completed` = 輪の最新の v2 にして輪を空にする。失敗なら `gf_v2_fail` (下の行の異常の道)。`gf_v2_stop` の drain が通った時も同じ関数で輪を消化する。
 - GF の epoch が変わった (再初期化) 時に輪に残りがあれば (idle できなかった分、nouveau_chan.c:44-48 の `nouveau_channel_kill` の `-ENODEV` に当たる)、backend はそれまでに発行した v2 の番号を全部 `failed_upto` にする。中核は `failed_upto` 以下を待つ面のうち未完了だった書きの先を `LOST` にし、adapter の `gen` を上げる。`gen` が違う submit は STALE、LOST の面は `free` と `desc` だけ通り、lock は `OS32_ERR_STALE`。
+- `fence_state` は装置の失敗を返す時も、同じ走査中に確認した分を含む `completed` を返す。中核は完了位置を採用してから、そこより後から `failed_upto` までを失敗として記録し、未完了だった書き先を LOST にする。
+- 中核が保持する失敗区間は直近 2 組で、3 回目以降の故障で新しい区間を記録するたびに最も古い区間を捨てる。
+- `fence_wait(f)` は記録済みの失敗区間に入る番号を更新前に STALE で返す。新しい装置故障を観測した wait または query は IO を返す。後続の query は保持中の `completed` と `failed_upto` を返す。個別の番号の結果は wait で確かめる。
 - 待ちの上限 (`GF3_TIMEOUT_US` 等) を越えたら `OS32_ERR_TIMEOUT`、adapter を `LOST` にして同じ処理。上限は物理の制約ではない (切れたらユーザーへ報告)。
 - 停止の確認に失敗した (`gf3_fini` が失敗し資源を保持する) 場合は adapter を `LOST_HELD` にする。この間は VRAM・GART の頁を一切返さない (§8 の回収も止める)。回復が成功して停止が確認できた時に初めて解放を進める。
 - **LOST の後は自動の回復をしない** (ユーザー判断 2026-11-10)。v1: `gfx2_adapter_lost` (C3) は最後に `gfx_policy_reeval()` を呼ぶ。GF の `geforce_direct_ok` (backend_geforce.c) は G1 が足す 1 行で `gf_v2` が LOST の間 0 を返し、`gfx_direct_wanted` (sys/hal/gfx/gfx_policy.c) が偽になって v1 の hook は SHADOW へ移る (gfx_policy.c)。v2: LOST の面 (失敗した書きの先) は free と desc だけ、それ以外の面は `gfx2_check_op` の (2) で SW に回り、`kva` のある面 (と持ち主の AS に写像のある GART の面) はそのまま描ける。HW の口 (`be->emit`・`kick`・`fence_*`) は呼ばない。復帰は次の mode_set (`gfx2_mode_set` §9-3、または gfx_init のやり直しで C1 の `gfx2_adapter_register` が呼ばれた時 §11-7) が装置の初期化に成功した時に C3 の `gfx2_adapter_recovered` を呼ぶか、再起動。GF の `be->stop` と再開の中身 (channel が止まらなければ層 4 の失敗の道へ渡し、その後は再起動でだけ戻る) は末尾の「確定の後の追記 (2026-11-11、I3 の G2・D1、設計者決定)」の G11。
@@ -713,7 +716,10 @@ typedef char gfx2_chk_op[sizeof(GFX2_Op) == 80 ? 1 : -1];   /* 以下同形: Col
 struct gfx2_rect { i32 x, y, w, h; };
 struct gfx2_head { u32 scan_sid, pend_sid, mode_id, conn_mask; };
 struct gfx2_heap { u32 base, size, n; struct { u32 off, bytes, used; } blk[GFX2_HEAP_BLOCKS /* 2048 */]; };
-struct gfx2_fence_st { u32 issued, reserved, completed, failed_upto, last_sweep; };  /* reserved: 予約済みで commit 前 (0 = 無し) */
+struct gfx2_fence_st {
+    u32 issued, reserved, completed, failed_upto, last_sweep, failed_after;  /* reserved: 予約済みで commit 前 (0 = 無し) */
+    u32 prev_failed_after, prev_failed_upto;
+};
 #define GFX2_AD_OK 0  #define GFX2_AD_LOST 1  #define GFX2_AD_LOST_HELD 2
 struct gfx2_caller { int app_id; struct addrspace *as; u32 owner; };   /* C1 の gfx2_caller_get (§6-5) */
 struct gfx2_adapter {
@@ -831,11 +837,10 @@ void gfx2_fence_commit_fail(struct gfx2_adapter *a, u32 f, struct gfx2_surf *dst
 {
     if (dst || src) gfx2_fence_note(dst, src, f);
     a->fence.reserved = 0;
-    a->fence.failed_upto = f;           /* 予約の番号まで失敗の完了 → note 済みの書き先は LOST */
-    gfx2_adapter_lost(a, 0);            /* gen+1・LOST の掃き出し・be->stop (stop の失敗で中が LOST_HELD に) */
+    record_failure(a, f);             /* 確認済みの完了位置より後から予約番号 f までを失敗に記録して停止 */
 }
 ```
-- 束の終わり: C9 は HW で行った命令が 1 つ以上なら `be->kick`、`*fence = a->fence.issued`。sw の命令は `gfx2_cpu_begin` が前の HW の命令の commit 済みの番号を待つので、混在の束 (hw・sw・hw) で CPU が描画の前に触ることは無い。
+- 束の終わり: C9 は HW で行った命令が 1 つ以上あり、adapter が稼働中なら `be->kick`。`*fence = a->fence.issued`。sw の命令は `gfx2_cpu_begin` が前の HW の命令の commit 済みの番号を待つので、混在の束 (hw・sw・hw) で CPU が描画の前に触ることは無い。
 
 ### 11-3. 形式と sw (sys/hal/gfx/v2/gfx2_sw.h、A0)
 ```c
@@ -1138,7 +1143,7 @@ const GfxBackendV2 gfx2_v1_shim = {
 };
 /* gfx2_lost_be: unregister の後の表。全 hook が OS32_ERR_STALE、kick・stop・release・gart_unbind は 0 (装置は止まっているので、
  * 解放の道 §7-3 を STALE で KEEP にしない)、
- * fence_state は completed = failed_upto = a->fence.issued (待つ物を全部「失敗の完了」にする) */
+ * fence_state は completed = a->fence.completed、failed_upto = a->fence.issued を返す */
 
 /* sys/hal/gfx/v2/backend_reg.c (C1)。gfx_init のたびに呼ばれてよい (冪等) */
 int gfx2_adapter_register(GfxBackend *v1, u32 kind, u32 flags)   /* kind = display_provider_ledger(v1) */
@@ -1755,7 +1760,7 @@ __attribute__((weak)) int gf_v2_owns(const struct gf3_surface *a0) { (void)a0; r
 ## 確定の後の追記 (2026-11-12、実機の正常な停止の後の failed_upto、PM 決定)
 - 実機 (main 40074740、GF): `gfx2_rh` (fence 512 回と gfx_shutdown→gfx_init) の後、次のプロセスの `gfx2_i2` が fence-completed で FAIL し、再起動まで続いた。起動直後・i1 の後の i2 は PASS。原因は、正常な停止の道 (`geforce_stop_common`) が `gf_v2` の輪を idle にせず、次の `gf_v2_start` の `gf_v2_fence_reset` が HW で終わっていた項目まで `failed_upto` に入れ、中核の `failed_upto` (累積、戻さない) が 0 でなくなったこと。
 - 決定: §6-3 の正常な停止の行のとおり nouveau の idle → del (kill 0) に寄せる (`gf_v2_fence_idle` を `geforce_stop_common` の `stop_device` の前で呼ぶ)。中核 (sys/hal/gfx/v2/fence.c) と `gf_v2_fence_reset` は変えない。
-- 試験の期待: `failed_upto` は設計どおり累積なので、ゲスト試験 (gfx2_i2 の fence-completed、gfx2_rh の fence-state) は「自分の fence が失敗の範囲に入っていない」を見る: `(!failed || (i32)(failed - fence) < 0) && (!fence || (i32)(completed - fence) >= 0)`。正常な停止で failed が 0 のまま残ることは host 試験 gf_v2_life で押さえる (輪 3 件 → idle → count 0・completed が最新・failed_upto 0、続けて epoch を進めて `gf_v2_start` → failed_upto 0)。
+- 試験の期待: ゲスト試験 (gfx2_i2 の fence-completed、gfx2_rh の fence-state) は、その回に発行した fence が完了し、`failed_upto` がその番号に届いていないことを照合する。保持中の個別の番号の判定は §6-3 の wait で行う。正常な停止で failed が 0 のまま残ることは host 試験 gf_v2_life で押さえる (輪 3 件 → idle → count 0・completed が最新・failed_upto 0、続けて epoch を進めて `gf_v2_start` → failed_upto 0)。
 
 ## レビュー案 (2026-11-28) — I1〜I3 の登録検査の復旧
 

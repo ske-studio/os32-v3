@@ -18,7 +18,11 @@ struct addrspace;
 struct gfx2_rect { i32 x, y, w, h; };
 struct gfx2_head { u32 scan_sid, pend_sid, mode_id, conn_mask; };
 struct gfx2_heap { u32 base, size, n; struct { u32 off, bytes, used; } blk[GFX2_HEAP_BLOCKS /* 2048 */]; };
-struct gfx2_fence_st { u32 issued, reserved, completed, failed_upto, last_sweep; };  /* reserved: 予約済みで commit 前 (0 = 無し) */
+struct gfx2_fence_st {
+    u32 issued, reserved, completed, failed_upto, last_sweep; /* reserved: 予約済みで commit 前 (0 = 無し) */
+    u32 failed_after; /* 確認済みの完了位置。失敗の区間の下限 (含まない)。 */
+    u32 prev_failed_after, prev_failed_upto;
+};
 #define GFX2_AD_OK 0
 #define GFX2_AD_LOST 1
 #define GFX2_AD_LOST_HELD 2

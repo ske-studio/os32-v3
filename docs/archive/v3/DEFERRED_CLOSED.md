@@ -636,3 +636,17 @@ PowerMac 製品構成の include・link・弱シンボル違反は各 0 件。�
 | YIELD-HLT | CUI の短い待ちと空のプロンプト | 2026-12-05 | pc98emu `~/art/req200/` (main 7c2a38d)。空のプロンプトで CPU の張り付きなし。打鍵・IME・GUI 往復・time_test 合格。 |
 | FEPLEARN-1 | 学習 DB の同期・再起動後の保持 | 2026-12-05 | pc98emu `~/art/req199/item2/`。「かみ」で「紙」を確定し、FEP 終了・hsync sys・再起動後も 4 列が一致し「紙」が第 1 候補。S/L の切替はホスト試験で確認。 |
 | SLIM-S3C-GUEST | KDEBUG OFF の起動と常駐の監査 | 2026-12-05 | pc98emu `~/art/req199b/item5b/`。KDEBUG=0 で ver は `kdebug: off`、boot.log は自己試験を skipped と記録。mem の leftover・audit_fail はともに 0。 |
+
+## gfx2 波 0 の現行不具合
+
+証拠は `~/os32-tmp/run/gfx2-wave0-fix/report.md`。対象のホスト試験と製品の直しを戻す変異で確認した。
+
+| ID | 中身 | 日付 | 検査 |
+|---|---|---|---|
+| GFX2-W0-F1 | 記録済みの失敗 fence は復帰後も装置の状態を読む前に STALE | 2026-12-05 | `gfx2_fence_failure` |
+| GFX2-W0-F2 | 初回と末尾の状態更新で新しく観測した装置故障は IO、後続の query は失敗上限を返す | 2026-12-05 | `gfx2_fence_failure`・`gfx2_gf_start` |
+| GFX2-W0-F4 | 故障と同じ走査中に確認した完了も採用し、そこより後の fence を失敗として記録 | 2026-12-05 | `gfx2_fence_failure`・`gfx2_gf_ring` |
+| GFX2-W0-MONO | GeForce で面端をまたぐ不透明 MONO は可視面なら SW を選ぶ | 2026-12-05 | `gfx2_gf_channel`・`gfx2_how` |
+| GFX2-W0-KICK | 発行済みの前半があっても装置の停止後は束末の kick を省く | 2026-12-05 | `gfx2_batch_snapshot` |
+| GFX2-W0-SCANOUT-FMT | v1 shim は現在の面寸法と利用できる走査形式の和を返す | 2026-12-05 | `gfx2_enum_bounds` |
+| GFX2-W0-DIRECT-REVOKE | ホスト模型で、CUI 同期子からの DIRECT alias 再結線で親の写像と staging を解放。DIRECT 構成のゲスト確認は GFX2-W0-DIRECT-GUEST に持越し | 2026-12-05 | `gfx2_rebind` |

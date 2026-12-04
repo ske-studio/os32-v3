@@ -91,40 +91,37 @@ static u32 video_depth(const struct trident_device *d)
 int trident_video_reset(struct trident_device *d)
 {
     static u32 key_depth; /* Single Trident device; depth of the packed key. */
-    u32 depth;
     if (!d) return TRI_E_INVAL;
-    depth = video_depth(d);
+    u32 depth = video_depth(d);
+    u32 key = d->video.color_key;
     /* V:356-362 adaptor setup, D:2090-2093 default packed color key.
      * Surface resets preserve the key until the framebuffer depth changes. */
-    if (key_depth != depth ||
-        (!d->video.fix_frame && !d->video.hsync && !d->video.vsync)) {
-        if (depth == 8) d->video.color_key = 0xFF;
-        else if (depth == 15) d->video.color_key = (1u << 10) | (1u << 5) | ((1u << 5) - 2);
-        else if (depth == 16) d->video.color_key = (1u << 11) | (1u << 5) | ((1u << 5) - 2);
-        else d->video.color_key = (1u << 16) | (1u << 8) | ((1u << 8) - 2);
-        d->video.fix_frame = VIDEO_FIX_PERIOD;
-        key_depth = depth;
+    bool reset_key = key_depth != depth ||
+        (!d->video.fix_frame && !d->video.hsync && !d->video.vsync);
+    if (reset_key) {
+        if (depth == 8) key = 0xFF;
+        else if (depth == 15) key = (1u << 10) | (1u << 5) | ((1u << 5) - 2);
+        else if (depth == 16) key = (1u << 11) | (1u << 5) | ((1u << 5) - 2);
+        else key = (1u << 16) | (1u << 8) | ((1u << 8) - 2);
     }
+    /* Preserve the S3 reset contract before a selected mode is published. */
+    if (!d->mode.valid) key = 0xFF;
     TRY(video_vblank(d));
     TRY(trident_indexed_write(d, d->cur_vga_base, 0x8E, 0x84));
     TRY(video_out(d, 0x57, 0xC0));
     TRY(trident_indexed_write(d, d->cur_vga_base, 0xBE, 0x26));
-    /* Preserve the S3 reset contract before a selected mode is published. */
-    if (!d->mode.valid) {
-        d->video.color_key = 0xFF;
-        TRY(video_out(d, 0x50, 0xFF));
-        TRY(video_out(d, 0x51, 0));
-        TRY(video_out(d, 0x52, 0));
-        TRY(video_out(d, 0x54, 0xFF));
-        TRY(video_out(d, 0x55, 0));
-        return video_out(d, 0x56, 0);
-    }
-    TRY(video_out(d, VIDEO_KEY_BASE, (u8)d->video.color_key));
-    TRY(video_out(d, VIDEO_KEY_BASE + 1, depth == 8 ? 0 : (u8)(d->video.color_key >> 8)));
-    TRY(video_out(d, VIDEO_KEY_BASE + 2, depth == 24 ? (u8)(d->video.color_key >> 16) : 0));
+    TRY(video_out(d, VIDEO_KEY_BASE, (u8)key));
+    TRY(video_out(d, VIDEO_KEY_BASE + 1, depth == 8 ? 0 : (u8)(key >> 8)));
+    TRY(video_out(d, VIDEO_KEY_BASE + 2, depth == 24 ? (u8)(key >> 16) : 0));
     TRY(video_out(d, VIDEO_KEY_BASE + 4, 0xFF));
     TRY(video_out(d, VIDEO_KEY_BASE + 5, depth == 8 ? 0 : 0xFF));
-    return video_out(d, VIDEO_KEY_BASE + 6, depth == 24 ? 0xFF : 0);
+    TRY(video_out(d, VIDEO_KEY_BASE + 6, depth == 24 ? 0xFF : 0));
+    d->video.color_key = key;
+    if (reset_key) {
+        d->video.fix_frame = VIDEO_FIX_PERIOD;
+        key_depth = depth;
+    }
+    return 0;
 }
 
 static int video_disable(struct trident_device *d)

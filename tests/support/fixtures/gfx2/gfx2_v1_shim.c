@@ -159,7 +159,9 @@ static int probe(void)
     EXPECT(b->cursor_move(c, 1, -123, 456) == OS32_ERR_STALE);
     EXPECT(b->cursor_show(c, 1, 1) == OS32_ERR_STALE);
     EXPECT(b->dpms(c, 1, 3) == OS32_ERR_STALE);
-    EXPECT(b->fence_state(c, &done, &fail) == 0 && done == adapter.fence.issued && fail == done);
+    adapter.fence.completed = 0xffffffefu;
+    EXPECT(b->fence_state(c, &done, &fail) == 0 && done == adapter.fence.completed &&
+           fail == adapter.fence.issued);
     EXPECT(b->release(c, &surf) == 0 && b->gart_unbind(c, 0, 1) == 0);
     EXPECT(b->kick(c) == 0 && b->stop(c) == 0 && calls == 0);
     return 0;

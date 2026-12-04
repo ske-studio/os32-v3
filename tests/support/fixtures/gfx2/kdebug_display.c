@@ -84,11 +84,51 @@ static int fill(void)
     return 0;
 }
 
+static unsigned busy_reads, reset_writes;
+static int reset_rc;
+
+static int busy_status(void *ctx, enum trident_space space, u32 off, u8 *out)
+{
+    if (space != TRI_SPACE_REGS || off != 0x2120)
+        return trident_fake_io.read8(ctx, space, off, out);
+    *out = busy_reads ? 0x80 : 0;
+    if (busy_reads != U32_MAX && busy_reads) --busy_reads;
+    return 0;
+}
+
+static int reset_write(void *ctx, enum trident_space space, u32 off, u8 value)
+{
+    if (space == TRI_SPACE_REGS && off == 0x2120 && !value) {
+        ++reset_writes;
+        if (reset_rc) return reset_rc;
+    }
+    return trident_fake_io.write8(ctx, space, off, value);
+}
+
+static int engine_timeout(void)
+{
+    const struct tri_surface surface = {.width=16, .height=8, .pitch=16, .cpp=1};
+    struct trident_io io = trident_fake_io;
+    io.read8 = busy_status;
+    io.write8 = reset_write;
+    driver.io = &io;
+    busy_reads = 2;
+    if (tri_fill(&driver, &surface, 1, 2, 3, 4, 0x16, 3) || reset_writes) return 8;
+    busy_reads = U32_MAX;
+    int expired = tri_fill(&driver, &surface, 1, 2, 3, 4, 0x16, 3);
+    if (reset_writes != 1) return 8;
+    reset_rc = TRI_E_ACCESS;
+    if (tri_fill(&driver, &surface, 1, 2, 3, 4, 0x16, 3) != TRI_E_ACCESS ||
+        reset_writes != 2) return 8;
+    return expired == TRI_E_TIMEOUT ? 0 : 7;
+}
+
 void _start(void)
 {
     int rc = snapshot();
     if (!rc) rc = fill();
     if (!rc) rc = loader_state();
+    if (!rc) rc = engine_timeout();
     __asm__ volatile("int $0x80" :: "a"(1), "b"(rc) : "memory");
     __builtin_unreachable();
 }

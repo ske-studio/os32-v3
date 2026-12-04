@@ -4,7 +4,8 @@
 #include "display_provider.h"
 static struct gfx2_adapter a;
 static GfxBackend v1;
-static GfxMode modes[] = {{640, 480, 1, 8, 0, 0, 640}, {800, 600, 1, 8, 7, 0, 800}};
+static GfxMode modes[] = {{640, 480, 1, 8, 0, 0, 640}, {800, 600, 1, 8, 7, 0, 800},
+                          {640, 480, GFX2_FMT_RGB565, 8, 8, 0, 1280}};
 struct gfx2_adapter *gfx2_adapter_get(u32 i) { return i == 0 ? &a : 0; }
 static int head(void *c, u32 h, GFX2_HeadInfo *o) { (void)c; (void)h; *o = (GFX2_HeadInfo){.attached=1, .connector_mask=2}; return 0; }
 static int conn(void *c, u32 h, GFX2_ConnectorInfo *o) { (void)c; (void)h; *o = (GFX2_ConnectorInfo){0}; return 0; }
@@ -16,7 +17,7 @@ int main(void)
 {
     GFX2_ModeInfo m = {0}; GFX2_HeadInfo h = {0}; GFX2_ConnectorInfo c = {0};
     a.v1=&v1; a.be=&be; a.heads=1; a.caps.connectors=1;
-    v1.modes=modes; v1.mode_count=2;
+    v1.modes=modes; v1.mode_count=3; v1.selected_mode=&modes[0];
     if (gfx2_mode_count(0,0,1)!=2 || gfx2_mode_get(0,0,1,1,&m) || m.id!=7) return 1;
     m.id=123; calls=0;
     if (gfx2_mode_get(0,0,1,2,&m)!=OS32_ERR_INVAL || m.id!=123 || calls!=3) return 2;
@@ -41,6 +42,9 @@ int main(void)
         if (gfx2_adapter_info(0, &info) || info.backend_kind!=kind ||
             kstrcmp(info.driver, names[7-kind])) return 8;
     }
+    if (gfx2_mode_get(0, 0, GFX2_FMT_RGB565, 0, &m) || m.id != 8 ||
+        gfx2_v1_enum_head(&v1, 0, &h) || h.w != 640 || h.h != 480 ||
+        h.fmt_scanout != ((1u << GFX2_FMT_INDEX8) | (1u << GFX2_FMT_RGB565))) return 9;
     return 0;
 }
 void _start(void) { int rc=main(); __asm__ volatile("int $0x80" : : "a"(1), "b"(rc)); __builtin_unreachable(); }
