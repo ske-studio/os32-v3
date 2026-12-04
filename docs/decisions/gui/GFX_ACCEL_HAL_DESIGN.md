@@ -441,6 +441,9 @@ void gfx_cmd_drop(void);
 
 ## レビュー案 (2026-11-28) — G4m の結線と S1・G5m の計測
 
+診断の pixels・reference では、計時の外で scan と CLIENT の RLE を分割送信し、受信側が排出できる待ちを挟む。画素行の直後に `GXT-pixel-waits N` でその行の待ち回数を記録する。画素行と区間タグの形式は共通で、p50/p95 は本番入力の成功標本から求める。
+
+
 ### G4m — INDEX8 の不透明 MONO
 
 G3 の `gf_direct_ops` (sys/dev/video/geforce/gf_direct.c) に mono を置く。backend_geforce.c は既にこの表を公開し、gfx_policy.c が DIRECT に入る時だけ mono を写す。gf_hook.c 内に実体を置けば、現走査面・ctx・温度 poll・deadline の所有者を増やさずに済む。新規ファイル案からの変更はこの一点。公開 ABI と v2 の emit は対象外。

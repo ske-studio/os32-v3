@@ -1148,7 +1148,11 @@ pub fn resume_one(st: &mut GuiState) -> bool {
     };
     let saved = save_turn(k);
     mark_resumed(k);
+    #[cfg(feature = "s1_measure")]
+    crate::typical_ops::phases::enter(crate::typical_ops::phases::CLIENT);
     let rc = unsafe { (os32api::api().exec_resume)(k, wait_ret) };
+    #[cfg(feature = "s1_measure")]
+    crate::typical_ops::phases::enter(crate::typical_ops::phases::WM);
     m().running = 0;
     if let Some(i) = idx(rc) { m().key_wait_checks[i] = true; }
     /* 所有者の問い合わせ (票 T8 D3/D4)。全画面 GFX プログラムが `gfx_init` を
