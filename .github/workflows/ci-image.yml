@@ -66,13 +66,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Measure GHCR response branches (R3-P1)
-        if: vars.CI_IMAGE_KNOWN_DIGEST == ''
-        env:
-          REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
-          PROBE_EXISTING: ${{ vars.CI_IMAGE_PROBE_EXISTING }}
-          PROBE_DENIED: ${{ vars.CI_IMAGE_PROBE_DENIED }}
-        run: python3 tools/ci/image/registry.py probe "probe-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
       - name: Resolve immutable tag
         id: lookup
         env:

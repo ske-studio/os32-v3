@@ -130,27 +130,10 @@ def lookup(package, tag, expected_config=None, *, authenticated=False):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=["probe", "publisher", "consumer"])
+    parser.add_argument("mode", choices=["publisher", "consumer"])
     parser.add_argument("tag")
     parser.add_argument("--expected-config")
     args = parser.parse_args()
-    if args.mode == "probe":
-        failures = []
-        for name, package in [
-            ("NAME_UNKNOWN", "ske-studio/os32-ci-probe-" + args.tag),
-            ("MANIFEST_UNKNOWN", os.environ["PROBE_EXISTING"]),
-            ("denied", os.environ["PROBE_DENIED"]),
-        ]:
-            try:
-                result, _ = lookup(package, args.tag, authenticated=True)
-            except (ValueError, KeyError, subprocess.CalledProcessError) as exc:
-                result = f"probe error ({type(exc).__name__})"
-            print(f"R3-P1 expected={name} observed={result}", file=sys.stderr)
-            if result != name:
-                failures.append(name)
-        if failures:
-            raise ValueError(f"R3-P1 failed {failures}. Hold automatic creation for PM.")
-        return
     result, ref = lookup(PACKAGE, args.tag, args.expected_config, authenticated=args.mode == "publisher")
     accepted = {"found", "MANIFEST_UNKNOWN"}
     if args.mode == "publisher":

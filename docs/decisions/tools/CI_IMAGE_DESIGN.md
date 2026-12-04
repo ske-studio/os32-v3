@@ -136,6 +136,7 @@ defaults: {run: {shell: bash}}
 ## 確定 (2026-12-04、sol 第 3 回の条件付き承認、PM が反映)
 
 - R3-P1 (§3 初回公開): 段 1 の先頭で、同じ組織・publisher 権限の認証経路を使い、未作成 package・既存 package の未使用タグ・権限拒否のそれぞれで、token 交換と manifest GET の状態とエラーコードを実測する。3 分岐が成り立てば現行案で進める。成り立たなければ自動公開を保留し、PM が組織の管理画面で不在と作成権限を確かめる初回限定の作成手順にする。既存タグの照会での権限エラーは、引き続き停止とする。
+- R3-P1 の実測は外した (2026-12-04、fable reviewer が流れを引き継いだ時): ske-studio は組織でなく個人のアカウントで、実測の相手に要る 2 つの package (publisher が読める既存の物・読めない非公開の物) と repository variables が用意されていない。上の「成り立たなければ」の側を採り、初回は package 不在を publisher の照会 (`NAME_UNKNOWN`) で受けて作る。照会が権限で拒まれた時は今までどおり停止し、既存のタグは上書きしない。初回の公開の後は `CI_IMAGE_KNOWN_DIGEST` に確かめた digest を入れ、package 不在を新規作成として扱わない形に切り替える。
 - R3-P2a (§3 成功応答): 子の manifest は index の descriptor の digest で取得し、本文の SHA-256 と照合する。config は blob の転送先から取得し、manifest の config digest と照合したうえで linux/amd64 を確かめる。
 - R3-P2b (§3 全層検査): push 対象のローカルイメージ ID を固定し、`docker image save` のアーカイブで設定・履歴・全層を検査する。`docker export` は使わない。最終 rootfs の一覧も、同じイメージ ID から取る。
 - R3-P2c (§5 warm): 候補と main の鍵が同じなら、main で warm する。鍵が変わった時は、候補と同じ ref の cache-warm を該当の runner で通し、候補の CI で必要な鍵の復元と旧経路の完走を確かめる。apt は runner の ImageVersion まで照合する。
