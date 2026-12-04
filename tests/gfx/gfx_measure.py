@@ -5,7 +5,32 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.gfx2_host import run_host
 from tests.support.media import Failure, main
-from tools.gfx_measure import summary, s1, g5m, retry, serial_trace
+from tools.gfx_measure import compare, summary, s1, g5m, retry, serial_trace
+
+
+def verify_compare():
+    lines = []
+    for i in range(50):
+        lines.extend([f'GXT1 begin {i}', 'GXT1 0 0 0 0 0 0 0 0',
+                      'GXT1 1 0 0 0 2 1 0 0', 'GXT1 2 1 0 0 2 1 2 0',
+                      'GXT1 7 1 0 0 2 1 0 0', 'GXT1 pixels 0203 0203',
+                      f'GXT1 end {i}', f'GOP1 move {i} 10 2 1 0'])
+    current = serial_trace(lines, [2, 1], 'INDEX8')
+    current.update(machine='pc98-pegc', initial='fixture', inputs=[['move', i] for i in range(50)])
+    # The decoder before S1 cleanup used this name for the same estimate.
+    base = dict(current, samples=[
+        dict(sample, restore_rect_estimate_bytes=sample['restore_bytes'])
+        for sample in current['samples']
+    ])
+    for sample in base['samples']:
+        del sample['restore_bytes']
+    for before, after in ((current, current), (base, base), (base, current)):
+        result = compare(dict(before=before, after=after))
+        if (not result['passed'] or result['target'] or
+                any((result[key]['P'], result[key]['T'], result[key]['bytes'],
+                     result[key]['extra'], result[key]['diff']) != (100, 100, 100, 100, 0)
+                    for key in ('baseline', 'replay'))):
+            raise Failure('INDEX8 compare with current or pre-cleanup JSON')
 
 
 def verify(config):
@@ -96,6 +121,7 @@ def verify(config):
         decoded['observed'] = [shape]
         if g5m(decoded)['put']['threshold'] is not None:
             raise Failure('incomplete or failed sweep accepted')
+    verify_compare()
 
 
 if __name__ == '__main__':

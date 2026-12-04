@@ -2753,7 +2753,7 @@ environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
 needs = []
-expect = "有限受信器での全面画素の分割排出、GOP1 の打切り tick 数・scroll の全回・方向別集計・丸め後の矩形和・plane/page の画素・失敗矩形の再送と全画素一致・guard 不一致の形状の拒否。表示統計の欠測でも HAL の描画・復帰を行い、読み手が成功値を表示しない"
+expect = "有限受信器での全面画素の分割排出、GOP1 の打切り tick 数・scroll の全回・方向別集計・丸め後の矩形和・plane/page の画素・失敗矩形の再送と全画素一致・guard 不一致の形状の拒否。撤去前と現行の INDEX8 JSON を各 50 入力で比較できる。表示統計の欠測でも HAL の描画・復帰を行い、読み手が成功値を表示しない"
 limits = "ホストの plane 写像と合成ログを使う。実機の速度・画素は別測定"
 gates = ["push", "main"]
 mutations = [
@@ -4514,7 +4514,7 @@ environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
 needs = []
-expect = "planar の履歴だけの flip、空・部分・全面の画素と commits が両像で一致する。製品・診断の有効な二つのリニア窓でモード設定・画素・復帰同期・描画に必要なポート書込み列が一致する。製品には診断用の bank 操作・状態採取・転送計数がなく、診断では窓内の値を復元し差分と enter/exit 行を返す"
+expect = "planar の履歴だけの flip、空・部分・全面の画素と commits が両像で一致し、診断の方式 0 の転送イベントの矩形・頁・書込量が一致する。製品・診断の有効な二つのリニア窓でモード設定・画素・復帰同期・描画に必要なポート書込み列が一致する。製品には診断用の bank 操作・状態採取・転送計数がなく、診断では窓内の値を復元し差分と enter/exit 行を返す"
 limits = "probe から復帰までの実 provider に模擬ポート・MMIO・VRAM を与える。物理配線・実画面・VSYNC の時間は検証しない"
 gates = ["push", "main"]
 mutations = [
@@ -4522,6 +4522,7 @@ mutations = [
     { id = "skip_probe_bank_select", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pegc.c", old = "mmio_w16(PEGC_MMIO_BANK0, 0);", new = "/* retain the previous bank */", fail = "PEGC mode, pixels or restoration" },
     { id = "production_bytes", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pegc_present.inc", old = "KDEBUG_ACCOUNT(gfx_counters.present_bytes += bytes * (u32)h)", new = "gfx_counters.present_bytes += bytes * (u32)h", fail = "PEGC production counted or sampled" },
     { id = "skip_history_flip", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/gfx_vram.c", old = "if (dirty_queue.count == 0 && prev_dirty.count == 0) return;", new = "if (dirty_queue.count == 0) return;", fail = "planar pixels, history flip or commit" },
+    { id = "drop_planar_transfer_event", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/gfx_vram.c", old = "GFX_TRACE(GFX_TRACE_PLANE, gfx_counters.commits, byte_x * 8, physical_y,", new = "if (0) GFX_TRACE(GFX_TRACE_PLANE, gfx_counters.commits, byte_x * 8, physical_y,", fail = "planar transfer rectangle, page or bytes" },
     { id = "ignore_altwin", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pegc.c", old = "which = which || gfx_diag_altwin;", new = "which = which;", fail = "PEGC stripes or window preference" },
     { id = "lose_saved_window", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pegc.c", old = "*a = saved[0]; *f = saved[1];", new = "*a = saved[1]; *f = saved[0];", fail = "PEGC mode, pixels or restoration" },
     { id = "lose_exit_sample", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pegc_restore.inc", old = "pegc_diag_print(\"exit \", &d);", new = "(void)d;", fail = "PEGC diagnostic observations" }]

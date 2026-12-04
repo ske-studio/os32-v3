@@ -109,7 +109,8 @@ def compare(pair):
                 if len(actual) != len(expected) or len(actual) != run['size'][0] * run['size'][1]:
                     raise ValueError('incomplete flip snapshot')
                 diff += sum(a != b for a, b in zip(actual, expected))
-            necessary = sample['restore_bytes']
+            restore_key = 'restore_bytes' if 'restore_bytes' in sample else 'restore_rect_estimate_bytes'
+            necessary = sample[restore_key]
             if not 0 <= necessary <= row['bytes']:
                 raise ValueError('invalid page restoration bytes')
             extra += row['bytes'] - necessary

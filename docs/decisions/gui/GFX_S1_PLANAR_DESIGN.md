@@ -120,6 +120,6 @@ VRAM 読みが支配的なら後段の候補は頁別の RAM 影。全面なら 
 | 1 | +3〜283% |
 | 2〜4 | +6〜904%。書込バイトは減少 |
 
-§3 の選定条件を満たす候補がなく、B2・C は行わず、pixels の残り 11 組の採取を終了した。証拠は pc98emu の `~/os32-tmp/evidence/gfx-s1b-fix/` の `c_selection.json` と `step1_vs_stageA.md`。Ra266 での比較は [持越し台帳](../../tasks/DEFERRED_TESTS.md) の GFX-S1-RA266。
+§3 の選定条件を満たす候補がなく、B2・C は行わず、pixels の残り 11 組の採取を終了した。証拠は pc98emu の `~/os32-tmp/evidence/gfx-s1b-fix/` の `c_selection.json` と `step1_vs_stageA.md`。Ra266 での方式 0 と方式 2〜4 の比較は、撤去前の main `c81d5323a` の診断像と同版の CI 製品配布物（run 47243649873、attempt 3）が揃う回に行う。[持越し台帳](../../tasks/DEFERRED_TESTS.md) の GFX-S1-RA266 を参照。
 
 req189 では段 A と同じ warm 308 回で揃えた。診断版 gshell の `s1_measure` は `gf_accept` の計時を止め、`s1_phases` が採時していたため、GFW1 の増加を終了条件に使えなかった。段 A・B1・B1b 専用の診断コードと検査はこの段で撤去済み。
