@@ -40,4 +40,4 @@ PEGC は資料どおり 16 ビットのバスで、dword と rep movsd が同じ
 | G4m | 不透明 MONO の製品経路は main `4a4a1fde3`。実機受入は未確認。 |
 | G5m | 持越し (実機 Ra266 待ち)。CPU と M2MF の計測基盤は main `b7329984b`・`95e899454`。再開条件は [持越し台帳](../DEFERRED_TESTS.md) の GFX-G5M。 |
 
-S1 の診断コード (B1/B1b の gfx_vram.c の GFX_MEASURE_DIAG、gshell の s1_measure、tools/gfx_measure.py の S1 分、tests/registry.toml の登録) は別の片付けの段で外す (PM が出す)。
+S1 専用の診断コードと検査はこの段で撤去済み。P0 の面積計測は GFX-D3 の再検討条件を測るために残した。

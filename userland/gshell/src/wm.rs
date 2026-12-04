@@ -934,7 +934,7 @@ pub fn flush_present() {
     #[cfg(feature = "gf_accel_accept")]
     let timing = gf_accept::present_begin();
     unsafe {
-        present_dirty();
+        (os32api::api().gfx_present_dirty)();
     }
     #[cfg(feature = "gf_accel_accept")]
     gf_accept::present_end(timing);
@@ -1211,12 +1211,12 @@ static mut C_GUI_POINTER: [i32; 11] = [0; 11];
 /// WM の 1 周: 入力取り込み → パレットのリース調停 → FEP の配置 →
 /// クローム/デスクトップの present → FEP の描画。
 /// 文脈は [`input::Ctx`] (X3 = Wait / Standalone、X4 = Pump)。
+///
 /// 順序が肝: FEP の配置決め ([`fep::pre_cycle`]) を **`flush_screen_dirty` の前**に
 /// 置き、旧 ∪ 新の領域を先に損傷として積む。こうすると同じ周で下地が塗り直され、
-/// その上に FEP が乗る。逆順では描いた次の周で消えてちらつく。
+/// その上に FEP が乗る (逆順にすると「描く → 次の周で消される → また描く」で
+/// ちらつく)。
 pub fn wm_cycle(st: &mut GuiState, ctx: input::Ctx) {
-    #[cfg(feature = "s1_measure")]
-    if ctx != input::Ctx::Pump && st.ops.active { st.ops.clock.begin_cycle(); }
     crate::excl::observe(st);
     let gfx_ok = unsafe { libos32gfx_check() } >= 0;
     if gfx_ok {
@@ -1816,7 +1816,7 @@ pub(crate) mod gf_accept {
     struct Store(UnsafeCell<State>);
     unsafe impl Sync for Store {}
     static STORE: Store = Store(UnsafeCell::new(State {
-        active: false, paused: cfg!(feature = "s1_measure"), valid: true, touched: false, warm: 0, count: 0,
+        active: false, paused: false, valid: true, touched: false, warm: 0, count: 0,
         start: 0, event: 0, event_present: 0, present: 0, samples: [[0; 4]; COUNT],
     }));
     fn state() -> &'static mut State { unsafe { &mut *STORE.0.get() } }
@@ -1826,7 +1826,7 @@ pub(crate) mod gf_accept {
         (u64::from(hi) << 32) | u64::from(lo)
     }
     pub(crate) fn busy() -> bool { let s = state(); s.count != 0 && s.count < COUNT }
-    pub(crate) fn pause(paused: bool) { state().paused = paused || cfg!(feature = "s1_measure"); }
+    pub(crate) fn pause(paused: bool) { state().paused = paused; }
     pub fn begin() {
         if state().paused { return; }
         if state().count == COUNT { return; }
@@ -1908,12 +1908,3 @@ pub(crate) mod gf_accept {
     }
 }
 // Acceptance timing end.
-
-#[inline(always)]
-unsafe fn present_dirty() {
-    #[cfg(feature = "s1_measure")]
-    let caller = crate::typical_ops::phases::enter(crate::typical_ops::phases::PRESENT);
-    unsafe { (os32api::api().gfx_present_dirty)(); }
-    #[cfg(feature = "s1_measure")]
-    crate::typical_ops::phases::enter(caller);
-}
