@@ -15,9 +15,29 @@ TOKEN = re.compile(rb"(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,}
 BLOCK = 1 << 20
 
 
-def check(data, needles):
-    if DOCKER_AUTH.search(data) or TOKEN.search(data) or any(value in data for value in needles):
-        raise ValueError("credential found in saved image (value suppressed)")
+def credential_match(data, needles):
+    for rule, pattern in (("DOCKER_AUTH", DOCKER_AUTH), ("TOKEN", TOKEN)):
+        match = pattern.search(data)
+        if match:
+            return rule, match.start()
+    for value in needles:
+        offset = data.find(value)
+        if offset >= 0:
+            return "needle", offset
+    return None
+
+
+def check(data, needles, digest, member_path, *, base_offset=0, source="content"):
+    hit = credential_match(data, needles)
+    if hit:
+        rule, offset = hit
+        display_path = ascii(member_path)
+        if (credential_match(member_path.encode(errors="surrogateescape"), needles)
+                or credential_match(display_path.encode(), needles)):
+            display_path = "<suppressed>"
+        raise ValueError("credential found in saved image (value suppressed): "
+                         f"rule={rule} digest={digest} path={display_path} "
+                         f"source={source} offset={base_offset + offset}")
 
 
 def path(name):
@@ -121,7 +141,7 @@ def audit(args):
         config = saved.extractfile(manifest["Config"]).read()
         if args.id != "sha256:" + hashlib.sha256(config).hexdigest():
             raise ValueError("inspection ID differs from saved image")
-        check(config, needles)  # includes Config.Env, labels and full History.created_by
+        check(config, needles, args.id, "config")  # includes Config.Env, labels and history
         config = json.loads(config)
         runtime_config(config["config"], parent["Config"])
         layers = config["rootfs"]["diff_ids"]
@@ -134,7 +154,8 @@ def audit(args):
             added, removed, opaque = set(), set(), set()
             with tarfile.open(fileobj=saved.extractfile(name), mode="r|*") as layer:
                 for member in layer:
-                    check(repr((member.name, member.linkname, member.pax_headers)).encode(), needles)
+                    metadata = repr((member.name, member.linkname, member.pax_headers)).encode()
+                    check(metadata, needles, digest, member.name, source="metadata")
                     if BAD_PATH.search(member.linkname):
                         raise ValueError("forbidden archive link (value suppressed)")
                     p = path(member.name)
@@ -148,9 +169,12 @@ def audit(args):
                     if member.isfile():
                         stream = layer.extractfile(member)
                         overlap = b""
+                        offset = 0
                         while block := stream.read(BLOCK):
                             data = overlap + block
-                            check(data, needles)
+                            check(data, needles, digest, member.name,
+                                  base_offset=offset - len(overlap))
+                            offset += len(block)
                             overlap = data[-overlap_size:]
             # A tar entry for a nested file may create its parent directories
             # implicitly even when no separate directory headers were emitted.
