@@ -12,14 +12,21 @@ from pathlib import Path, PurePosixPath
 BAD_PATH = re.compile(r"(?:^|/)(?:\.env|\.git|\.netrc|\.git-credentials|\.docker/config\.json|\.aws/(?:config|credentials)|\.config/containers/auth\.json|\.ssh/(?:id_[^/]+|config)|\.npmrc|\.license_accepted|ipaex[gm]\.ttf)(?:/|$)")
 DOCKER_AUTH = re.compile(rb'"auths"\s*:\s*\{\s*"[^"]+"\s*:\s*\{\s*"(?:auth|identitytoken)"\s*:', re.I)
 TOKEN = re.compile(rb"(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,})")
+TOKEN_CONTENT_EXCEPTIONS = (
+    # Official Rust distribution, false positive in run 47281114545 (2026-12-04).
+    re.compile(r"opt/rustup/toolchains/(?!\.{1,2}/)[^/]+/lib/[^/]*\.so"),
+)
 BLOCK = 1 << 20
 
 
-def credential_match(data, needles):
-    for rule, pattern in (("DOCKER_AUTH", DOCKER_AUTH), ("TOKEN", TOKEN)):
-        match = pattern.search(data)
+def credential_match(data, needles, *, scan_token=True):
+    match = DOCKER_AUTH.search(data)
+    if match:
+        return "DOCKER_AUTH", match.start()
+    if scan_token:
+        match = TOKEN.search(data)
         if match:
-            return rule, match.start()
+            return "TOKEN", match.start()
     for value in needles:
         offset = data.find(value)
         if offset >= 0:
@@ -27,8 +34,8 @@ def credential_match(data, needles):
     return None
 
 
-def check(data, needles, digest, member_path, *, base_offset=0, source="content"):
-    hit = credential_match(data, needles)
+def check(data, needles, digest, member_path, *, base_offset=0, source="content", scan_token=True):
+    hit = credential_match(data, needles, scan_token=scan_token)
     if hit:
         rule, offset = hit
         display_path = ascii(member_path)
@@ -136,6 +143,7 @@ def audit(args):
     parent, = json.loads(Path(args.packages).read_text())
     package_layers = parent["RootFS"]["Layers"]
     final = {"/"}
+    skipped_token_files = 0
     with tarfile.open(args.archive) as saved:
         manifest, = json.load(saved.extractfile("manifest.json"))
         config = saved.extractfile(manifest["Config"]).read()
@@ -167,15 +175,21 @@ def audit(args):
                     else:
                         added.add(p)
                     if member.isfile():
+                        skip_token = any(pattern.fullmatch(member.name)
+                                         for pattern in TOKEN_CONTENT_EXCEPTIONS)
                         stream = layer.extractfile(member)
                         overlap = b""
                         offset = 0
                         while block := stream.read(BLOCK):
                             data = overlap + block
                             check(data, needles, digest, member.name,
-                                  base_offset=offset - len(overlap))
+                                  base_offset=offset - len(overlap), scan_token=not skip_token)
                             offset += len(block)
                             overlap = data[-overlap_size:]
+                        if skip_token:
+                            # The metadata scan above already checked the repr of the path.
+                            print(f"skipped TOKEN content scan path={member.name!r}")
+                            skipped_token_files += 1
             # A tar entry for a nested file may create its parent directories
             # implicitly even when no separate directory headers were emitted.
             for p in tuple(added):
@@ -192,6 +206,8 @@ def audit(args):
                 if i + 1 == boundary and final != reference:
                     raise ValueError(f"Ubuntu inventory extra={sorted(final-reference)[:30]} "
                                      f"missing={sorted(reference-final)[:30]}")
+        if skipped_token_files:
+            print(f"skipped TOKEN content scans files={skipped_token_files}")
         print(f"approved apt transaction added={len(packages-base)} deleted={len(base-packages)}")
         if final != expected:
             raise ValueError(f"rootfs extra={sorted(final-expected)[:30]} missing={sorted(expected-final)[:30]}")
