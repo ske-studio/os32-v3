@@ -33,7 +33,6 @@
 | ID | 何を残したか | 理由 | 渡し先 |
 |---|---|---|---|
 | GFX-D3 | PEGC・Trident の SHADOW 差分転送 | 現計画から外した | NP21/W の PEGC で P0 の送った面積／塗った面積を 1 回測り、1.5 超なら対象を再検討 |
-| GFX-S1-RA266 | PLANAR4 の方式 0 と方式 2〜4 の書込費用 | req189 は NP21/W の値 | Ra266 が使え、撤去前の main `c81d5323a` の診断像と同版の CI 製品配布物（run 47243649873、attempt 3）が揃う回に実機で比較 |
 | GFX-G5M | GeForce の CPU 転送と M2MF の PUT/GET 別の切替点 | 実機待ち | Ra266 で方向別に測って製品経路を決める |
 | TIME-NOW-COST | CPL=3 からの sys_time_now が 1 回約 171 µs | zsnes の計測で観測 | sol が調査中 (`~/os32-tmp/run/time-now-cost`) |
 | YIELD-HLT | CUI の sys_yield が HLT で次の割り込みまで待ち、短い待ちを超過する | tick 100 Hz で最大 10 ms | 時計の調査と合わせて扱う (`~/os32-tmp/run/time-now-cost`) |
