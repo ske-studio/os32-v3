@@ -1,0 +1,126 @@
+name: ci-image
+on:
+  workflow_dispatch:
+    inputs:
+      verify_public:
+        description: Verify anonymous digest pull after the package is made public
+        type: boolean
+        default: false
+  push:
+    branches: [main, 'wt/**']
+    paths:
+      - .github/workflows/ci-image.yml
+      - requirements.txt
+      - rust-toolchain.toml
+      - sdk/allocator/nano.LICENSE
+      - sdk/allocator/nano_inputs.json
+      - tools/check_nano_inputs.py
+      - tools/check_nano_inputs_target.py
+      - tools/ci/build_cross.sh
+      - tools/ci/build_cross_ppc.sh
+      - tools/ci/image/Dockerfile
+      - tools/ci/image/allow.txt
+      - tools/ci/image/apt.txt
+      - tools/ci/image/audit.py
+      - tools/ci/image/build-audit.sh
+      - tools/ci/image/build.sh
+      - tools/ci/image/inputs.txt
+      - tools/ci/image/install-packages.sh
+      - tools/ci/image/key.sh
+      - tools/ci/image/notice.py
+      - tools/ci/image/registry.py
+      - tools/ci/image/smoke.sh
+      - tools/fetch_fonts.py
+permissions:
+  contents: read
+jobs:
+  candidate:
+    if: startsWith(github.ref, 'refs/heads/wt/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and inspect candidate
+        run: tools/ci/image/build-audit.sh
+
+      - name: Preserve NOTICE and inventories
+        uses: actions/upload-artifact@v4
+        with: &audit_files
+          name: ci-image-audit-${{ github.sha }}-a${{ github.run_attempt }}
+          path: ${{ runner.temp }}/inventory/
+          if-no-files-found: error
+
+  publish:
+    if: github.ref == 'refs/heads/main' && !inputs.verify_public
+    concurrency:
+      group: os32-ci-ghcr-publisher
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Measure GHCR response branches (R3-P1)
+        if: vars.CI_IMAGE_KNOWN_DIGEST == ''
+        env:
+          REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+          PROBE_EXISTING: ${{ vars.CI_IMAGE_PROBE_EXISTING }}
+          PROBE_DENIED: ${{ vars.CI_IMAGE_PROBE_DENIED }}
+        run: python3 tools/ci/image/registry.py probe "probe-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+      - name: Resolve immutable tag
+        id: lookup
+        env:
+          KNOWN_DIGEST: ${{ vars.CI_IMAGE_KNOWN_DIGEST }}
+          REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag=$(tools/ci/image/key.sh)
+          ref=$(python3 tools/ci/image/registry.py publisher "$tag")
+          echo "existing=$ref" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag existing=${ref:-absent}"
+      - name: Build and inspect publication
+        if: steps.lookup.outputs.existing == ''
+        env:
+          REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        run: tools/ci/image/build-audit.sh
+      - name: Preserve NOTICE and inventories
+        if: steps.lookup.outputs.existing == ''
+        uses: actions/upload-artifact@v4
+        with: *audit_files
+      - name: Push inspected image ID
+        if: steps.lookup.outputs.existing == ''
+        env:
+          REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.lookup.outputs.tag }}
+        run: |
+          export DOCKER_CONFIG="$(mktemp -d "$RUNNER_TEMP/docker-login.XXXXXX")"
+          trap 'docker logout ghcr.io >/dev/null; rm -f "$DOCKER_CONFIG/config.json"; rmdir "$DOCKER_CONFIG"' EXIT
+          echo "$REGISTRY_PASSWORD" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          name=ghcr.io/ske-studio/os32-ci:$TAG
+          id=$(cat "$RUNNER_TEMP/runtime.id")
+          docker tag "$id" "$name"
+          docker push "$name"
+          ref=$(python3 tools/ci/image/registry.py publisher "$TAG" --expected-config "$id")
+          test -n "$ref"
+          echo "published=$ref"
+  public-pull:
+    if: github.ref == 'refs/heads/main' && inputs.verify_public
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Pull verified linux/amd64 digest without credentials
+        run: |
+          export DOCKER_CONFIG="$(mktemp -d "$RUNNER_TEMP/anonymous.XXXXXX")"
+          ref=$(python3 tools/ci/image/registry.py consumer "$(tools/ci/image/key.sh)")
+          test -n "$ref"
+          docker pull --platform linux/amd64 "$ref"
+          docker image inspect -f '{{json .RepoDigests}}' "$ref" | jq -e --arg ref "$ref" 'index($ref) != null'
+          echo "anonymous pull PASS $ref"

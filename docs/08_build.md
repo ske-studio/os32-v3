@@ -1006,6 +1006,8 @@ GitHub Actionsでの新規構築はf1a作業中は未実施、PMがCI runで確�
 
 ### §8-6 GitHub Actions での本体ビルド
 
+GHCR イメージの公開と tick-s1 の比較条件は [CI イメージ設計](decisions/tools/CI_IMAGE_DESIGN.md) を参照。
+
 今回の checks 成果物には実失敗の構成ログと evidence/ 以下の証拠を収める。
 
 [restructure-build.yml](../.github/workflows/restructure-build.yml) が変更の所属から媒体・検査・変異を選ぶ。文書だけの変更では文書に関わる検査を回し、媒体のビルドを省く。公開契約・ABI・ビルド規則・workflow・登録・影響不明の変更、週次・手動実行は全件。選び方は ci_v2 §10、取り込み条件は [ci_v2 §0](design/tools/ci/ci_v2.md)。選択計画の集計は同文書 §4 に従う。

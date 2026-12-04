@@ -1,6 +1,9 @@
 name: OS32 build setup
 description: Host dependencies, Rust, cross toolchain and fonts for both build jobs
 inputs:
+  apt-key-suffix:
+    description: Isolate a manual tick-s1 apt miss trial
+    default: ''
   warm-cache:
     description: "'false' sets up the build, 'true' warms apt and i386, 'apt-only' warms apt"
     default: 'false'
@@ -42,6 +45,8 @@ runs:
       # Python の依存は requirements.txt (ビルドの必須は lz4・PyYAML・fonttools (東雲 16 の束 .g16)、フォント生成に Pillow)。
       - name: Apt cache key
         id: apt-key
+        env:
+          APT_KEY_SUFFIX: ${{ inputs.apt-key-suffix }}
         shell: timeout 300 bash --noprofile --norc -e -o pipefail {0}
         run: |
           packages='build-essential nasm genisoimage xorriso liblz4-1 e2fsprogs qemu-user clang libclang-dev llvm-dev python3-clang libgmp-dev libmpfr-dev libmpc-dev texinfo bison flex'
@@ -49,7 +54,7 @@ runs:
           # Image updates can change both installed dependencies and apt indexes.
           test -n "$ImageVersion"
           digest="$(printf '%s\n' "$packages" | sha256sum | cut -d ' ' -f 1)"
-          echo "key=apt-debs-v1-${ID}-${VERSION_ID}-${{ runner.arch }}-${ImageVersion}-${digest}" >> "$GITHUB_OUTPUT"
+          echo "key=apt-debs-v1-${ID}-${VERSION_ID}-${{ runner.arch }}-${ImageVersion}-${digest}${APT_KEY_SUFFIX}" >> "$GITHUB_OUTPUT"
           echo "packages=$packages" >> "$GITHUB_OUTPUT"
 
       - name: Cache apt archives
@@ -93,6 +98,7 @@ runs:
           APT_PACKAGES: ${{ steps.apt-key.outputs.packages }}
           APT_CACHE_HIT: ${{ steps.apt-cache.outputs.cache-hit }}
         run: |
+          echo "VM setup apt-hit=${APT_CACHE_HIT:-false} cross-hit=${CROSS_CACHE_HIT:-false}"
           read -r -a packages <<< "$APT_PACKAGES"
           mkdir -p "$RUNNER_TEMP/apt-archives"
           # Keep the runner's default mirrors and let apt handle fallback.

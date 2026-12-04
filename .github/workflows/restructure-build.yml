@@ -8,6 +8,11 @@ on:
         description: Build the Ra266 tick-s1 diagnostic HostDrv image
         type: boolean
         default: false
+      tick_trial:
+        description: Environment for the manual tick-s1 diagnostic
+        type: choice
+        options: [vm-hit, vm-miss, image]
+        default: vm-hit
       kapi_base:
         description: Previous main SHA for a manual main candidate
         type: string
@@ -17,23 +22,30 @@ concurrency:
   group: restructure-build-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  tick-s1:
-    if: github.event_name == 'workflow_dispatch' && inputs.diag_tick_s1
-    runs-on: ubuntu-latest
+  tick-s1-vm:
+    if: github.event_name == 'workflow_dispatch' && inputs.diag_tick_s1 && inputs.tick_trial != 'image'
+    runs-on: ubuntu-24.04
     timeout-minutes: 150
     env:
       OS32_ACCEPT_IPA_LICENSE: "1"
-    steps:
+      CI_IMAGE: ''
+    steps: &tick_steps
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
-      - uses: ./.github/actions/build-setup
+      - if: env.CI_IMAGE != ''
+        uses: ./.github/actions/image-setup
+      - if: env.CI_IMAGE == ''
+        uses: ./.github/actions/build-setup
+        with:
+          apt-key-suffix: ${{ inputs.tick_trial == 'vm-miss' && format('-tick-{0}-{1}', github.run_id, github.run_attempt) || '' }}
       - name: Build tick-s1 diagnostic image
         shell: bash
         run: |
           export PATH="$CROSS_DIR/bin:$PATH" TZ=UTC LC_ALL=C
           export OS32_BUILD_COMMIT="$(git rev-parse --short=7 HEAD)"
           export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          echo "make start=$(date -u +%FT%TZ) run=$GITHUB_RUN_ID attempt=$GITHUB_RUN_ATTEMPT image=${CI_IMAGE:-VM}"
           make -j"$(nproc)" TICK_PROBE_BUILD=1 all build/out/tickprobe.bin build/out/snd2_test_diag.bin
       - name: Package tick-s1 HostDrv and matching symbols
         shell: bash
@@ -48,15 +60,40 @@ jobs:
           (cd "$HOSTDRV_DIR" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > "$RUNNER_TEMP/s1-sums"
           cp "$RUNNER_TEMP/s1-sums" "$HOSTDRV_DIR/SHA256SUMS"
           tar -C "$RUNNER_TEMP" -czf "$package/tick-s1-hostdrv.tar.gz" s1-hostdrv
-          cp build/out/kernel.map "$package/"
+          cp build/out/{kernel.bin,kernel.map} "$package/"
           cp "build/out/$object" "$package/$object"
-          (cd "$package" && sha256sum tick-s1-hostdrv.tar.gz kernel.map "$object" > SHA256SUMS)
+          (cd "$package" && sha256sum tick-s1-hostdrv.tar.gz kernel.bin kernel.map "$object" > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
           name: tick-s1-${{ github.sha }}-a${{ github.run_attempt }}
           path: ${{ runner.temp }}/tick-s1/
           retention-days: 30
           if-no-files-found: error
+  tick-s1:
+    needs: plan
+    if: github.event_name == 'workflow_dispatch' && inputs.diag_tick_s1 && inputs.tick_trial == 'image'
+    runs-on: ubuntu-24.04
+    container: ${{ needs.plan.outputs.ci_image }}
+    defaults: {run: {shell: bash}}
+    timeout-minutes: 150
+    env:
+      OS32_ACCEPT_IPA_LICENSE: "1"
+      CI_IMAGE: ${{ needs.plan.outputs.ci_image }}
+    steps: *tick_steps
+  tick-s1-verify:
+    needs: [tick-s1, tick-s1-vm]
+    if: >-
+      !cancelled() && (needs.tick-s1.result == 'success' || needs.tick-s1-vm.result == 'success')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: tick-s1-${{ github.sha }}-a${{ github.run_attempt }}
+      - name: Verify tick artifact on VM
+        run: |
+          sha256sum -c SHA256SUMS
+          tar -xzf tick-s1-hostdrv.tar.gz
+          (cd s1-hostdrv && sha256sum -c SHA256SUMS)
   artifacts:
     needs: plan
     if: needs.plan.outputs.pc98 != 'none'
@@ -256,6 +293,7 @@ jobs:
       GATE: ${{ github.event_name != 'push' && 'weekly' || (startsWith(github.ref_name, 'wt/int-') || github.ref_name == 'main') && 'main' || 'push' }}
     runs-on: ubuntu-latest
     outputs:
+      ci_image: ${{ steps.image.outputs.ci_image }}
       pc98: ${{ steps.plan.outputs.pc98 }}
       powerpc: ${{ steps.plan.outputs.powerpc }}
       sdk: ${{ steps.plan.outputs.sdk }}
@@ -290,6 +328,14 @@ jobs:
           echo "x86_bundles=$(jq -c '[.[] | select(startswith("x86-"))]' <<< "$bundles")" >> "$GITHUB_OUTPUT"
           echo "ppc_bundles=$(jq -c '[.[] | select(startswith("ppc-"))]' <<< "$bundles")" >> "$GITHUB_OUTPUT"
           echo "bundles=$bundles" >> "$GITHUB_OUTPUT"
+      - name: Resolve tick-s1 image
+        id: image
+        if: github.event_name == 'workflow_dispatch' && inputs.diag_tick_s1 && inputs.tick_trial == 'image'
+        run: |
+          tag=$(tools/ci/image/key.sh)
+          ref=$(python3 tools/ci/image/registry.py consumer "$tag")
+          echo "tag=$tag image=${ref:-VM}"
+          echo "ci_image=$ref" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: plan-${{ github.run_attempt }}

@@ -1,0 +1,11 @@
+/opt/cargo/bin
+/opt/cross
+/opt/cross-ppc
+/opt/os32/fonts/Inconsolata-OFL.txt
+/opt/os32/fonts/Inconsolata-Regular.ttf
+/opt/os32/fonts/JF-Dot-Shinonome16-LICENSE.txt
+/opt/os32/fonts/JF-Dot-Shinonome16.ttf
+/opt/rustup
+/opt/venv
+/usr/local/bin/ccache
+/usr/share/doc/os32-ci/NOTICE

@@ -1,0 +1,39 @@
+name: OS32 image setup
+description: Bind the prebuilt toolchain and fonts to the checked-out build
+runs:
+  using: composite
+  steps:
+    - name: Check runner mounts and select image tools
+      shell: bash
+      run: |
+        id
+        git config --global --add safe.directory "$GITHUB_WORKSPACE"
+        git rev-parse HEAD
+        for mount in "$HOME" "$GITHUB_WORKSPACE" "$RUNNER_TEMP"; do
+          stat -c '%u:%g %a %n' "$mount"
+          probe=$(mktemp "$mount/.os32-write.XXXXXX")
+          rm "$probe"
+        done
+        echo 'CROSS_DIR=/opt/cross' >> "$GITHUB_ENV"
+        echo '/opt/cross/bin' >> "$GITHUB_PATH"
+        mkdir -p "$RUNNER_TEMP/ccache"
+        echo "CCACHE_DIR=$RUNNER_TEMP/ccache" >> "$GITHUB_ENV"
+        rustc -Vv
+        cargo -V
+    - id: ipaex
+      shell: bash
+      run: echo "key=ipaex-$(python3 tools/fetch_fonts.py --print-zip-sha256)" >> "$GITHUB_OUTPUT"
+    - name: Cache IPAex fonts
+      uses: ./.github/actions/cache
+      with:
+        path: |
+          assets/fonts/ipaexg.ttf
+          assets/fonts/ipaexm.ttf
+        key: ${{ steps.ipaex.outputs.key }}
+    - name: Install image fonts
+      shell: bash
+      run: |
+        cp /opt/os32/fonts/{Inconsolata-Regular.ttf,Inconsolata-OFL.txt,JF-Dot-Shinonome16.ttf,JF-Dot-Shinonome16-LICENSE.txt} assets/fonts/
+        for family in inconsolata jfdot-shinonome16; do
+          python3 tools/fetch_fonts.py --family "$family" --check
+        done
