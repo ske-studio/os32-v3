@@ -1,20 +1,41 @@
 name: cache-warm
 on:
   workflow_dispatch:
+    inputs:
+      warm_ppc:
+        description: Also warm the PowerPC toolchain cache
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   warm:
-    runs-on: ubuntu-24.04
-    # Allow 60 minutes each for apt and two cold compiler builds, plus cache I/O.
-    timeout-minutes: 210
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # ubuntu-24.04 serves artifacts and the reusable workflow's checks jobs.
+          - runner: ubuntu-24.04
+            mode: 'true'
+          # ubuntu-latest serves powerpc and tick-s1.
+          - runner: ubuntu-latest
+            mode: apt-only
+    runs-on: ${{ matrix.runner }}
+    # Allow 60 minutes each for apt and the cold i386 build, plus cache I/O.
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/build-setup
-        env:
-          OS32_ACCEPT_IPA_LICENSE: '1'
         with:
-          warm-cache: 'true'
+          warm-cache: ${{ matrix.mode }}
+
+  warm-ppc:
+    if: inputs.warm_ppc
+    runs-on: ubuntu-24.04
+    # Allow 60 minutes for the cold PPC build, plus apt and cache I/O.
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
       - uses: ./.github/actions/ppc-setup

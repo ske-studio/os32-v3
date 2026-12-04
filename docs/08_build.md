@@ -1010,7 +1010,10 @@ GitHub Actionsでの新規構築はf1a作業中は未実施、PMがCI runで確�
 
 [restructure-build.yml](../.github/workflows/restructure-build.yml) が変更の所属から媒体・検査・変異を選ぶ。文書だけの変更では文書に関わる検査を回し、媒体のビルドを省く。公開契約・ABI・ビルド規則・workflow・登録・影響不明の変更、週次・手動実行は全件。選び方は ci_v2 §10、取り込み条件は [ci_v2 §0](design/tools/ci/ci_v2.md)。選択計画の集計は同文書 §4 に従う。
 
-build-setup が時間切れになった時や、runner イメージの更新で apt のキャッシュが外れ始めた時は、PM が `gh workflow run cache-warm --ref main` を実行する。ジョブが成功すると、取得した deb やクロスコンパイラが main のキャッシュに保存され、同じキーを使う `wt/**` のジョブが再利用できる。
+build-setup が時間切れになった時や、runner イメージの更新で apt のキャッシュが外れ始めた時は、PM が `gh workflow run cache-warm --ref main` を実行する。手動起動は workflow が既定枝の main に入ってから使える。main を指定すると、同じキーを使う `wt/**` のジョブから再利用できる。既定では `ubuntu-24.04` と `ubuntu-latest` の apt と、24.04 で構築する i386 を準備する。PPC のコンパイラも準備する場合は `-f warm_ppc=true` を付ける。
+
+1. 手動実行の各 runner のログで、ジョブ末尾の `Cache saved with key: apt-debs-v1-…` を確認し、キー全体を控える。既にヒットしていた場合は `Cache apt archives` の `Cache restored from key:` で確認する。
+2. 次の候補 CI で、対応する runner の `Cache apt archives` に同じキーの `Cache restored from key:` が出ることを確認する。キーには ImageVersion が入るため、イメージ更新で違うキーになった場合は対象のイメージで再度準備する。
 
 外のリポジトリ (os32-zsnes など) が os32-v3 を別のパスに置いて `.github/actions/build-setup` を呼ぶと、入れ子のローカルの composite action (`.github/actions/cache`) の後始末が `Input required and not supplied: path` になり、クロスコンパイラのキャッシュの保存が空振りする (os32-v3 本体の run では起きない)。キャッシュはリポジトリごとなので、外のリポジトリはワークフローの側で同じキー (`build_cross.sh` の GCC_VER・NEWLIB_VER と `check_nano_inputs.py --cache-key`) を計算し、`actions/cache/save@v4` で `~/opt/cross` を保存する (os32-zsnes e9c08f7、run 47116795424 で保存を確認)。
 
