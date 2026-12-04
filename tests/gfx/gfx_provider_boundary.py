@@ -55,7 +55,10 @@ def verify(config):
                 4: "inactive foreground poll", 5: "owner exit", 6: "font unavailable",
                 7: "prepare started display", 8: "selected mode start sequence", 9: "provider enumeration",
                 10: "PEGC GUI target", 11: "unresolved Cirrus GUI target",
-                12: "active Cirrus", 13: "saved Cirrus GUI target"},
+                12: "active Cirrus", 13: "saved Cirrus GUI target",
+                14: "PEGC after auto Cirrus probe failure",
+                15: "98 after explicit Cirrus probe failure",
+                16: "98 after Cirrus init failure"},
                gc_sections=True, cflags=["-DKDEBUG_MEASURE", "-D__cdecl=", "-fdata-sections", "-Itests/support/fixtures/input_policy"])
     run_host("pc98_planar_start", [], {1: "planar page order", 2: "planar clear length"},
              gc_sections=True, cflags=["-D__cdecl="])
