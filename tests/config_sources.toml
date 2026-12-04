@@ -1,0 +1,196 @@
+# Hand-maintained inputs outside the product recipes. Regenerate with tools.ci.config_sources.
+
+# Shared helpers and build rules outside the compilation inputs.
+[include_layers]
+common = [
+  "build/programs.mk",
+  "build/sources/ownership.mk",
+  "sys/include/memmap.h",
+  "tests/support/product.py",
+  "tools/gen_memmap.py",
+]
+
+# Owner rules and helpers read by the final-link audit.
+[link_layers]
+common = [
+  "build/sources/ownership.mk",
+  "tests/infra/include_layers.py",
+  "tests/support/link_symbols.py",
+  "tests/support/product.py",
+]
+
+# Sources and headers read by the registration probe.
+[hal_contracts]
+common = [
+  "sys/hal/input/input_service.c",
+  "sys/hal/input/input_service.h",
+  "sys/hal/input/mouse_pointer.c",
+  "sys/hal/input/pointer_service.h",
+  "sys/hal/time/clock_service.c",
+  "sys/hal/time/clock_service.h",
+  "tests/support/product.py",
+]
+pc98 = [
+  "sys/dev/char/rtc.c",
+  "sys/dev/char/rtc.h",
+  "sys/platform/pc98/d2_bind.c",
+  "tests/support/hal_pc98.c",
+]
+ppc = [
+  "sys/kern/input_legacy.c",
+  "sys/platform/powermac/input_boot.c",
+  "sys/platform/powermac/system.c",
+  "sys/platform/powermac/usb_platform.c",
+  "tests/support/hal_powermac.c",
+]
+
+# The dialect check also compiles the public headers on their own.
+[c_dialect]
+common = [
+  "sdk/include/os32",
+  "tests/support/product.py",
+]
+
+# Shared Python helpers and the fixed contract used by the distribution image.
+[ring3_instructions]
+common = [
+  "sdk/os32_generations.py",
+  "sdk/target_profile.py",
+  "sys/include/ide_contract.h",
+  "tests/support/product.py",
+]
+
+# Inputs of the cross-compiled VFS and hsync fixture.
+[vfs_mount_route]
+common = [
+  "lib/crc32_core.inc",
+  "sdk/include/os32",
+  "sys/fs/vfs.c",
+  "sys/fs/vfs.h",
+  "sys/fs/vfs_device.h",
+  "sys/hal/block/dev.h",
+  "sys/include/callconv.h",
+  "sys/include/console.h",
+  "sys/include/endian_le.h",
+  "sys/include/install_access.h",
+  "sys/include/install_medium.h",
+  "sys/include/kprintf.h",
+  "sys/include/loop_contract.h",
+  "sys/include/memmap.h",
+  "sys/include/types.h",
+  "sys/kern/exec/os32x_hdr.c",
+  "sys/kern/exec/os32x_hdr.h",
+  "sys/kern/kstring.c",
+  "sys/kern/kstring.h",
+  "sys/kern/kstring_c.c",
+  "tests/support/fixtures/input_policy/entry.S",
+  "tests/support/fixtures/vfs_mount_route.c",
+  "tests/support/product.py",
+  "userland/system/hsync.c",
+  "userland/system/hsync_bootold.inc",
+  "userland/system/hsync_fep.inc",
+  "userland/system/hsync_inventory.inc",
+  "userland/system/hsync_protect.inc",
+]
+pc98 = [
+  "sys/arch/x86/arch_exec_image.h",
+  "sys/platform/pc98/platform_install_management.h",
+]
+powermac = [
+  "sys/arch/ppc/arch_exec_image.h",
+  "sys/platform/powermac/platform_install_management.h",
+]
+
+# Inputs of the cross-compiled loader fixture.
+[input_exec_boundary]
+common = [
+  "sdk/gen_kapi.py",
+  "sdk/kapi.json",
+  "sys/fs/fd_redirect.c",
+  "sys/hal/input/in2_excl.c",
+  "sys/hal/input/in2_reclaim.c",
+  "sys/hal/input/input_service.c",
+  "sys/hal/input/input_work.c",
+  "sys/hal/input/keymap_eval.c",
+  "sys/hal/input/keymap_registry.c",
+  "sys/hal/input/legacy_mode.c",
+  "sys/hal/input/legacy_ring.c",
+  "sys/input/input_context.c",
+  "sys/input/input_delivery.c",
+  "sys/input/input_ime_gate.c",
+  "sys/input/input_interrupt.c",
+  "sys/input/input_policy.c",
+  "sys/input/keymaps/hid_jp.c",
+  "sys/input/keymaps/pc98_jp.c",
+  "sys/kapi/input_policy_provider.c",
+  "sys/kern/av_focus.c",
+  "sys/kern/exec/appslot.c",
+  "sys/kern/exec/exec_abort.inc",
+  "sys/kern/exec/exec_finish.inc",
+  "sys/kern/exec/launch.c",
+  "sys/kern/exec/os32x_hdr.c",
+  "sys/kern/exec/ring3_str.c",
+  "sys/kern/exec/shell_service.c",
+  "sys/kern/init/shell_loop.c",
+  "sys/kern/io_kapi.c",
+  "sys/kern/kstring_c.c",
+  "tests/input/input_policy_abi.py",
+  "tests/support/fixtures/input_policy/entry.S",
+  "tests/support/fixtures/input_policy/jump.S",
+  "tests/support/fixtures/input_policy/loader.c",
+  "tests/support/fixtures/input_policy/loader.py",
+  "tests/support/product.py",
+]
+pc98 = [
+  "sys/arch/x86/input_interrupt.c",
+  "sys/platform/pc98/kernel.c",
+]
+link-sh = [
+  "sys/arch/ppc/input_interrupt.c",
+  "sys/platform/powermac/shell_loop_ops.c",
+]
+
+# Host fixtures and their inputs in addition to the selected product objects.
+[gfx_provider_boundary]
+common = [
+  "sys/dev/video/cirrus/cirrus_kind.h",
+  "sys/dev/video/geforce/geforce_kind.h",
+  "sys/dev/video/of_fb/backend_of_fb.h",
+  "sys/dev/video/of_fb/of_fb_kind.h",
+  "sys/dev/video/trident/trident_kind.h",
+  "sys/hal/gfx/gfx_core.c",
+  "sys/hal/gfx/gfx_core_api.inc",
+  "sys/hal/gfx/gfx_core_framebuffer.inc",
+  "sys/hal/gfx/gfx_core_init.inc",
+  "sys/hal/gfx/gfx_core_shutdown.inc",
+  "sys/hal/gfx/gfx_dirty.c",
+  "sys/hal/gfx/gfx_present_contract.h",
+  "sys/include/display_provider.h",
+  "sys/include/gfx_lifecycle.h",
+  "tests/support/gfx2_host.py",
+  "tests/support/link_symbols.py",
+  "tests/support/product.py",
+  "tools/ops/kernel_includes.py",
+]
+pc98 = [
+  "sys/kern/exec/appslot.c",
+  "sys/kern/exec/exec_gfx_poll.h",
+  "sys/kern/exec/exec_syscall.inc",
+  "sys/kern/kstring_c.c",
+  "sys/kern/ver_format.c",
+  "sys/platform/pc98/gfx_init.c",
+  "sys/platform/pc98/gfx_selector.c",
+  "sys/platform/pc98/gfx_selector_lifecycle.inc",
+  "sys/platform/pc98/platform_display_fallback.h",
+  "sys/platform/pc98/ver_backend.c",
+  "sys/platform/pc98/video/gfx_vram.c",
+  "sys/platform/pc98/video/pc98_kind.h",
+  "sys/platform/pc98/video/pegc_kind.h",
+  "tests/support/fixtures/gfx2/gfx_provider_boundary.c",
+  "tests/support/fixtures/gfx2/pc98_planar_start.c",
+]
+powermac = [
+  "sys/platform/powermac/display_provider.c",
+  "sys/platform/powermac/platform_display_fallback.h",
+  "tests/support/fixtures/gfx2/of_start.c",
+]

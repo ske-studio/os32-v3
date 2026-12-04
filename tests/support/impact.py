@@ -238,7 +238,8 @@ STRUCTURAL_CHECKS = {name for name, _ in SOURCE_CHECKS | REGISTRY_CHECKS | DOC_C
 IMAGE_RECIPES = {"tools/ci/image/" + name for name in (
     "Dockerfile", "allow.txt", "apt.txt", "audit.py", "build-audit.sh", "build.sh",
     "install-packages.sh", "notice.py", "smoke.sh")}
-KAPI_FILES = set("""sdk/kapi.json sdk/gen_kapi.py sys/include/kapi_call_generated.h
+KAPI_FILES = set("""sdk/kapi.json sdk/gen_kapi.py sdk/kapi_rust_gen.py sdk/rust/os32api/src/kapi_generated.rs
+sys/include/kapi_call_generated.h
 sys/include/ppc_kapi_adapter_generated.h sdk/include/os32/os32_kapi_generated.h
 sdk/include/os32/os32_kapi_slots.h sys/kapi/kapi_generated.c sys/kern/exec/exec_kapi_init.inc
 sdk/include/os32/os32_generations.h sdk/os32_generations.py sdk/rust/os32api/src/generations.rs
@@ -281,7 +282,8 @@ def check_scope(path, owner, direct, deployed):
         return "checks" if direct else "gate"
     if (path.startswith(("tests/support/", "build/", ".github/")) or path in KAPI_FILES
             or path in ("tests/infra/ci.py", "sys/include/memmap.h", "tools/ci/image/key.sh",
-                        "tools/ci/image/registry.py", "tools/ci/image/inputs.txt")
+                        "tools/ci/image/registry.py", "tools/ci/image/inputs.txt",
+                        "tools/gen_memmap.py", "sdk/os32x_hdr.py")
             or path.startswith("tools/ownership") or name in ("Makefile", "Cargo.toml", "Cargo.lock",
             "callconv.h", "os32x_hdr.c", "os32x_hdr.h", "syscall_code.h") or name.endswith(".mk")
             or (owner["kind"] != "文書" and not path.startswith("tests/")

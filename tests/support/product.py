@@ -40,7 +40,11 @@ def recipe_lines(config, goals=("kernel",)):
 
 
 def commands(config, goals=("kernel",)):
-    for line in recipe_lines(config, goals):
+    yield from parse_commands(recipe_lines(config, goals))
+
+
+def parse_commands(lines):
+    for line in lines:
         if "-o " not in line:
             continue
         args = shlex.split(line)
@@ -51,8 +55,12 @@ def commands(config, goals=("kernel",)):
 
 
 def recipes(config, goals=("kernel",), nasm=None):
+    return parse_recipes(config, commands(config, goals), nasm)
+
+
+def parse_recipes(config, build_commands, nasm=None):
     objects, links, preprocessed = {}, {}, {}
-    for output, args in commands(config, goals):
+    for output, args in build_commands:
         compiler = next((i for i, arg in enumerate(args) if arg.endswith("-elf-gcc")), None)
         if "-traditional-cpp" in args:
             inputs = [a for a in args if a.endswith(".asm") and a != output]

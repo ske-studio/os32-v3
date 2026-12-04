@@ -257,6 +257,12 @@ main push は更新直前の SHA、枝は origin/main と候補の merge-base �
 
 登録の任意欄 config_sources は全構成をキーとし、構成ごとの追跡相対パスに完全一致する。省略時は sources のファイル・ディレクトリ境界で照合する。固定変異先も対応構成の入力となる。include・生成元・ホスト試験の引数を追加、削除、移動したら同じ候補で登録を更新する。削除側には基点の所有・登録を使い、現在も登録された構成を選ぶ。媒体宣言は追加で候補、削除で基点、変更で双方を見る。候補の配備宣言不正は計画失敗、必要な旧宣言が読めない場合は全媒体・全候補となる。
 
+### 構成別入力の更新
+
+PC-98 と PowerMac のクロス環境を用意し、入力ファイルを Git の追跡対象に加えてから `python3 -B -m tools.ci.config_sources` を実行する。構成ごとの Make レシピ、実際の前処理・最終リンク・Cargo の依存情報と `tests/config_sources.toml` の手書きの補足を合わせ、`tests/registry.toml` の `config_sources` を更新する。補足には製品レシピから得られない検査・fixture の入力を置く。生成と Cargo ビルドは一時ディレクトリで行う。
+
+`--check` を付けると更新差分を出して失敗する。週次の `config_sources_current` もこの照合を構成ごとに行う。plan は登録済みの静的な入力を読む。
+
 PM は変更した動作ごとに関係行の expect と検査内容を照合する。該当行がなければ候補 SHA・パス・利用入口・構成・期待・結果・ログを記録し、削除では旧入口の消失か移行を確認する。PowerMac system.c の HAL 動作は候補で hal_contracts/powermac を指定する。比較器 tools/ci/compare_install_iso.py の単独変更は通常の行と媒体が空になる。混合差分を含め、候補で `python3 -B -m tests.infra.ci run --gate weekly --check install_iso_content --config local --mutate` の正常と5変異の結果を添える。
 
 plan.json は基点、候補、run、attempt、変更パスの分類、媒体、選択した登録構成・変異と省略理由を記録する。集計は計画を再計算し、各ジョブの success / skipped と個別の結果を照合して VERIFIED を出す。取り込み時に現在の origin/main と候補から同じ選択を再計算し、計画と最新 attempt の VERIFIED 集計（終了値・実行識別・選択と省略理由・各行と変異の結果）、選択された機種の起動記録を照合する。文書だけの push と候補は文書検査の成功で VERIFIED とし、取り込み時は `"boots": []` で ACCEPTED とする。U30 の文書だけの候補の扱いを変更した（ユーザー 2026-12-03「ドキュメントだけのメインへのマージなのにビルドや検査が走るのを止められないのか？」「検査の時に検査が回るのは理解できる」）。

@@ -223,6 +223,12 @@ def verify_fixed_plans(rows, inventory):
     gdt = "sys/arch/x86/kernel/gdt.c"
     iso = "tools/ci/compare_install_iso.py"
     cases = [
+        ("userland/rust/libos32gui/src/lib.rs", M | I | Q, H, P, True, True),
+        ("sdk/kapi_rust_gen.py", all_main, H, P, True, True),
+        ("sdk/rust/os32api/src/kapi_generated.rs", all_main, H, P, True, True),
+        ("tools/gen_memmap.py", all_main, H, P, True, True),
+        ("sdk/os32x_hdr.py", all_main, H, P, True, True),
+        ("tests/infra/include_layers.py", L | K, "none", [], False, False),
         (gdt, M | I | L | C | K, H, [], False, False),
         ("sys/arch/x86/x86_desc.h", M | I | L | C, H, P, True, True),
         ("sys/arch/x86/kernel/unwired.c", M | I | B, H, P, True, True),
@@ -258,6 +264,8 @@ def verify_fixed_plans(rows, inventory):
     from tests.support.registry import validate
     from tools.ownership import git
     import tomllib
+
+    check(Q <= direct_checks(rows, "userland/diag/h3/state.inc"), "programs fixture input lost")
 
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)

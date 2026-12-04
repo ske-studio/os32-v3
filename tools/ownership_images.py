@@ -21,6 +21,24 @@ def relative(root, name):
     return os.path.relpath(name, root) if os.path.isabs(name) else os.path.normpath(name)
 
 
+def make_prerequisites(root, output):
+    """Read normal prerequisites from the GNU Make databases in a dry run."""
+    graph = defaultdict(set)
+    in_files = False
+    for line in output.splitlines():
+        if line == "# Files":
+            in_files = True
+        if line.startswith("# Finished Make data base"):
+            in_files = False
+        if not in_files:
+            continue
+        rule = re.fullmatch(r"([^\s:#%]+):(?: (.*))?", line)
+        if rule and rule[2] and "=" not in rule[2]:
+            graph[relative(root, rule[1])].update(relative(root, p) for p in
+                                                  rule[2].split("|", 1)[0].split())
+    return graph
+
+
 def compile_edges(root, lines, cache):
     jobs = {}
     for line in lines:
@@ -137,26 +155,15 @@ def observe(root, tracked, declared_only=False):
                               cwd=root, capture_output=True, text=True, errors="replace")
         if declared_only and proc.returncode:
             raise OSError(f"{config}: incomplete Make dependency graph: {proc.stderr}")
-        graph = defaultdict(set)
         output = proc.stdout.replace("\\\n", " ")
+        graph = make_prerequisites(root, output)
         if not declared_only:
             dependencies, unknown = compile_edges(root, output.partition("# GNU Make")[0].splitlines(), cache)
-            graph.update(dependencies)
+            for target, paths in dependencies.items():
+                graph[target].update(paths)
             if proc.returncode or unknown:
                 print(f"{config}: incomplete dependencies; Make rc={proc.returncode}, "
                       f"unknown objects={','.join(unknown)}", file=sys.stderr)
-        in_files = False
-        for line in output.splitlines():
-            if line == "# Files":
-                in_files = True
-            if line.startswith("# Finished Make data base"):
-                in_files = False
-            if not in_files:
-                continue
-            rule = re.fullmatch(r"([^\s:#%]+):(?: (.*))?", line)
-            if rule and rule[2] and "=" not in rule[2]:
-                graph[relative(root, rule[1])].update(relative(root, p) for p in
-                                                      rule[2].split("|", 1)[0].split())
         if not declared_only:
             recipe_edges(root, output.partition("# GNU Make")[0], graph, cargo)
         if not graph:
