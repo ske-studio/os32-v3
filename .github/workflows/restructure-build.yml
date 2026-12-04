@@ -299,7 +299,7 @@ jobs:
       # Empty (tag not published, or GHCR unreachable) runs the jobs on the VM setup.
       - id: image
         run: |
-          ref=$(python3 -B tools/ci/image/registry.py consumer "$(tools/ci/image/key.sh)") || {
+          key=$(tools/ci/image/key.sh) && ref=$(timeout 300 python3 -B tools/ci/image/registry.py consumer "$key") || {
             echo "::warning::CI image lookup failed; using the VM setup"; ref=; }
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
           echo "ci_image=${ref:-none (VM setup)}"

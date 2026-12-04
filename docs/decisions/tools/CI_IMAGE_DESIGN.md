@@ -58,9 +58,9 @@ C の media / ppc-setup の PPC 条件は「ppc-* または当該 bundle の mak
 - GHCR の資格情報は runner の照会と push にだけ使用する。認証設定は context の外に置き、Dockerfile・build-arg・ENV に渡さない。push する像をローカルに export し、設定（Env・labels 等）、省略なしの履歴、削除済みファイルを含む各層の tar のパスと内容を調べる。トークン・認証設定の混入または検査不能なら値をログに出さず停止する。
 - 初回はpackage 不在から push し、private のまま再走して login 済み照会が同じ digest を返し build/push とも0回であることを確認。PM が承認済みの決定に従って public 化し、資格情報なしの digest pull が通ってから consumer を有効にする。OCI source/revision label と NOTICE を保存する。
 - publisher と consumer は curl で GHCR の Bearer challenge の realm・service・scope に従って token を取得する（publisher は runner の資格情報、public consumer は匿名）。Bearer 付きで /v2/ske-studio/os32-ci/manifests/<tag> を GET し、OCI・Docker v2 の manifest/index を Accept に含め、HTTP 状態とヘッダーと本文を別々に取得する。
-- 受入は (1) 初回 publisher の 404＋errors[].code が NAME_UNKNOWN のときだけ package 作成へ進む、(2) 既存 package の 404＋MANIFEST_UNKNOWN は publisher が新タグを構築、consumer は空文字で VM へ戻る、(3) token 交換失敗・401/403・UNAUTHORIZED/DENIED は失敗とし build も fallback もしない、の3ケースを個別に試す。曖昧な404、混在するコード、通信障害等は不在扱いせず、通信の一時障害は短く再試行して原因を報告する。
+- 受入は (1) 初回 publisher の 404＋errors[].code が NAME_UNKNOWN のときだけ package 作成へ進む、(2) 既存 package の 404＋MANIFEST_UNKNOWN は publisher が新タグを構築、consumer は空文字で VM へ戻る、(3) token 交換失敗・401/403・UNAUTHORIZED/DENIED は publisher では失敗とし build しない、consumer (plan の照会) では警告を出して空文字にし VM へ戻る (GHCR の不調で CI 全体を止めない)、の3ケースを個別に試す。曖昧な404、混在するコード、通信障害等は不在扱いせず、通信の一時障害は短く再試行して原因を報告する。
 - consumer は plan の checkout で候補 SHA の鍵を計算。200 なら index は linux/amd64 の子 manifest を取得し、単体でも config の os/architecture を確認する。対象 manifest の生バイトの SHA256 と Docker-Content-Digest の一致を確かめ、ghcr.io/ske-studio/os32-ci@sha256:… を ci_image に出す。publisher の既存タグ照会にも同じ検証を使う。
-- 照会は plan の選定後、段3は artifacts・powerpc・x86/PPC bundle のいずれかが像を使う時だけ。文書のみで host だけなら空文字を出す。plan/collect は VM と pip を維持。consumer のイベントは main・wt/** push と dispatch の現行どおり、PR は追加しない。
+- 照会は plan が毎回行う (上限 300 秒)。像を使うのは artifacts・powerpc・x86/PPC bundle で、host の束は入力を渡さず VM で走る。plan/collect は VM と pip を維持。consumer のイベントは main・wt/** push と dispatch の現行どおり、PR は追加しない。
 
 ## 4. 利用側の変更
 道具のコピー方式では apt の共有ライブラリや QEMU の firmware まで VM に展開する必要がある。準備を使う job は job container に入れ、ホストも ubuntu-24.04 にそろえる。軽量な plan/collect と通常の checks-host は VM のまま。次は既存 job に差し込む断片。
@@ -78,7 +78,7 @@ steps:
     uses: ./.github/actions/build-setup
   # P を呼んでいる job のみ、既存 if に「かつ ci_image == ''」を加える
 ```
-- image-setup は GITHUB_ENV に CROSS_DIR=/opt/cross、GITHUB_PATH に /opt/cross/bin を登録。PATH の venv と rustup proxy は Dockerfile の ENV で設定。P の元の条件が成立した時だけ PPC_CROSS_DIR=/opt/cross-ppc と OS32_REQUIRE_PPC=1 を書く。B の artifacts / ppc-setup の distribution、B の powerpc / ppc-setup の全構成、C の ppc-setup の判定後に短い env 設定 step を置く。PPC を使わない行で強制フラグを立てない。
+- image-setup は GITHUB_ENV に CROSS_DIR=/opt/cross、GITHUB_PATH に /opt/cross/bin を登録。PATH の venv と rustup proxy は Dockerfile の ENV で設定。PPC_CROSS_DIR=/opt/cross-ppc と OS32_REQUIRE_PPC=1 はいつも書く (像に両方の cross が入っているので、前提が欠ける行が無い)。
 - B の checks-{x86,ppc} の with に `ci_image: ${{ needs.plan.outputs.ci_image }}`、checks-host は既定の空文字。C の workflow_call に string 型、required: false、default: '' を追加する。
 ```yaml
 # C: checks。container はスカラー式。入力省略時は空文字となり VM で走る。
@@ -92,7 +92,7 @@ defaults: {run: {shell: bash}}
 - image-setup は IPAex のみ S の Font cache key / Cache IPAex fonts と同じ鍵・パスで K を呼び、残り2種を配置。既存 OS32_ACCEPT_IPA_LICENSE の適用範囲を維持。apt 用の sudo は VM fallback に限る。
 - コンテナの run 既定 sh では B の Build distribution prerequisites の配列、B の Artifact name の文字列展開、C の media の [[ ]] が失敗するため bash を明示。checkout・cache・artifact action は runner が渡す Node を使う。Ubuntu の glibc、git、tar、zstd を段3で実動確認する。
 - job container は既定 root、workspace・HOME・RUNNER_TEMP は Actions の mount を使用。像の構築時に checkout 先や /root/.cargo を埋め込まない。checkout 後に id、stat、git rev-parse、各 mount に作成・削除を試し、post action の保存と後続 job の取得まで観測する。
-- C の Cache KAPI layout check dependencies の registry/git と runner.temp/kapi-targets はコンテナ内から cache action を呼ぶ。像側の鍵は `kapi-layout-v2-<環境入力hash>-<bundle>-<従来のRust入力hash>` とし VM と分離。CCACHE_DIR は setup で "$RUNNER_TEMP/ccache" にして作成し、job 内だけで再利用。
+- C の Cache KAPI layout check dependencies の registry/git と runner.temp/kapi-targets はコンテナ内から cache action を呼ぶ。像側の鍵は VM の鍵の runner.os の後ろに `-image` を足して VM と分離 (`kapi-layout-v1-<os>-image-<bundle>-<従来のRust入力hash>`)。CCACHE_DIR は setup で "$RUNNER_TEMP/ccache" にして作成し、job 内だけで再利用。
 - 段1で /usr/share/qemu/openbios-ppc の実体を読み、qemu-i386 と qemu-ppc で各 arch の Linux user-mode ELF を実行。段3では tests/support/ppc_vm.py の guest_args の TCG と tests/infra/ci.py の prerequisites の firmware・loopback UDP 条件で ppc_boot と ppc_link_session を現行構成・登録変異込みで実行する。sudo・KVM・privileged の追加は不要かをそこで確かめる。
 
 ## 5. 移行、取り消し
@@ -103,7 +103,6 @@ defaults: {run: {shell: bash}}
 |3 cache|保存可能な同一 ref・同じ鍵の2 run で、空の Cargo/KAPI cache の post save → 次 run の restore と実データを確認。mount された HOME から /opt/cargo/bin の proxy で cargo check -Zbuild-std を既存 target・nightly で通す。ccache は job 内のみ|保存・復元を確認するまで移行を保留|
 |4 定着|候補入力 miss で native build が要るため S/P を残す。通常の hit では apt・pip・rustup install・cross build が0回であることをログで確認。cache-warm は fallback 用の手動救済として残し、全 consumer の latest 利用が消え、24.04 で復元した両 cross の起動・リンク確認後に latest apt-only 行だけ削除。旧 cross 鍵で動かない場合は該当する S/P の鍵を24.04用に世代更新して warm・復元を再確認|移行差分を段単位で revert。main の cache-warm で apt/i386 を再準備|
 - 段1から入力変更のたび、候補が使う runner ごとに main の cache-warm の該当行を通し（24.04 は apt/i386、powerpc が latest の間は latest の apt-only、必要な PPC cross も準備）、候補は旧経路で受け入れる。旧経路が完走できなければ取り込みを保留。取り込み後は main の公開 workflow 完了を待ち、同一 SHA の main 通常 CI を全 job 再走して像を使う job の hit を確認する（段1は consumer 未導入のため digest pull まで）。
-- 段 3 の実装での変更: plan の照会 (registry.py consumer) が失敗した時は警告を出して空文字にし、その run は VM の setup で走る (GHCR の不調で CI 全体を止めない)。KAPI の cache の鍵は VM の鍵に `-image` を足して分ける。image-setup は PPC_CROSS_DIR と OS32_REQUIRE_PPC をいつも設定する (像に両方の cross が入っているため)。host の束と plan・collect は VM のまま。
 - 運用中の障害では plan の照会を止めて空文字を出し、B/C の container と image-setup を無効化して VM 上の元の setup 条件を同じ差分で復元。pull 失敗を再試行するときは全 job を再走し、当該 run_attempt の plan・媒体・summary がそろったことを確認。
 - 時間の事実は、候補で apt の取得約40 MB が遅延し通常の Host dependencies の上限1,200秒に達した PM の記録。S の Host dependencies の warm 上限は3,600秒。hit でも restore・ローカル deb 導入・pip が残る。成功時の時刻資料は PACK に無い。
 
