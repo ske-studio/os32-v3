@@ -19,7 +19,7 @@ def verify(config):
                         "-fno-pie", "-fno-stack-protector", "-std=gnu11", "-O2", "-ffunction-sections",
                         "-fdata-sections", "-Wl,--gc-sections", "-D__cdecl=", "-I.",
                         *include_flags(ROOT), "tests/support/fixtures/sfs_deadline_cancel/exchange.c",
-                        "sys/fs/serialfs/sfs_client.c", "sys/fs/serialfs/sfs_proto.c",
+                        "sys/fs/serialfs/serialfs_session.c", "sys/fs/serialfs/sfs_client.c", "sys/fs/serialfs/sfs_proto.c",
                         "lib/crc32.c", "sys/kern/kstring_c.c", "-o", exe], check=True)
         subprocess.run(["qemu-i386", exe], check=True)
 
