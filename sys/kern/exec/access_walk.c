@@ -7,12 +7,14 @@
 
 int as_access_page(const struct addrspace *as, u32 va, int write, u32 *pa)
 {
-    u32 d, table, expected, pdi = PDE_INDEX(va), result, frame, i;
+    u32 d, pte, table, expected, pdi = PDE_INDEX(va), result, frame, i;
     const u32 mask = PTE_FRAME_MASK;
+    const u32 need = PTE_PRESENT | PTE_USER | (write ? PTE_RW : 0);
     if (!as->pd_phys || (as->pd_phys & ~mask) ||
-        !pgalloc_page_owned(as->pd_phys / PAGE_SIZE, as->owner)) return 0;
-    d = ((const u32 *)P2V(as->pd_phys))[pdi];
-    if (d & PTE_PS) return 0;
+        !pgalloc_page_owned(as->pd_phys / PAGE_SIZE, as->owner) ||
+        !paging_is_present((uptr)P2V(as->pd_phys))) return 0;
+    d = ((const volatile u32 *)P2V_IO(as->pd_phys))[pdi];
+    if ((d & need) != need || (d & PTE_PS)) return 0;
     table = d & mask;
     if (va >= MEM_APP_BAND_BASE && va < MEM_APP_BAND_MAX_TOP)
         expected = as->app_pt_phys[pdi - APP_BAND_PDE];
@@ -27,10 +29,12 @@ int as_access_page(const struct addrspace *as, u32 va, int write, u32 *pa)
     }
     if (!pgalloc_page_owned(expected / PAGE_SIZE, as->owner)) return 0;
 shared:
-    if (!expected || table != expected) return 0;
-    if (write ? as_va_to_pa(as->pd_phys, va, &result) :
-                as_va_to_pa_read(as->pd_phys, va, &result)) return 0;
-    frame = result & mask;
+    if (!expected || table != expected ||
+        !paging_is_present((uptr)P2V(table))) return 0;
+    pte = ((const volatile u32 *)P2V_IO(table))[PTE_INDEX(va)];
+    if ((pte & need) != need) return 0;
+    frame = pte & mask;
+    result = frame | (va & ~mask);
     if (va >= MEM_LEASE_BASE && va < MEM_LEASE_END) {
         for (i = 0; i < MEM_LEASE_MAX; i++) {
             const struct as_lease *l = &as->leases[i];
@@ -67,8 +71,7 @@ shared:
     if (result != va) return 0;
     if (va >= (u32)MEM_SHM_BASE && va - (u32)MEM_SHM_BASE < MEM_SHM_SIZE)
         goto allowed;
-    if (!write && paging_boot_user_page(frame) &&
-        !(((const u32 *)P2V(table))[(va >> PAGE_SHIFT) % PTE_COUNT] & PTE_RW))
+    if (!write && paging_boot_user_page(frame) && !(pte & PTE_RW))
         goto allowed;
     return 0;
 allowed:

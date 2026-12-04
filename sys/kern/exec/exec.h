@@ -169,6 +169,9 @@ int ring3_user_ranges_writable(u32 va, u32 la, u32 vb, u32 lb);
  * この関数は「いま渡されたポインタ」の既存出力ガード用。 */
 int ring3_user_ranges_writable_always(u32 va, u32 la, u32 vb, u32 lb);
 
+/* Two nonnull, nonwrapping u32 outputs. Return 1 if writable, 0 if unreadable,
+ * or -1 if readable but unwritable. */
+int ring3_user_output_words(u32 a, u32 b);
 
 /* Internal raw-disk KAPI authorization; no public ABI field. */
 int exec_disk_write_allowed(void);

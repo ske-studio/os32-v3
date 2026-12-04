@@ -299,7 +299,7 @@ CPL=3 が出力引数に渡した**読み取り専用の USER ページ** — �
 | `"out": [{"arg": "buf", "len": "count", "unit": 512}]` | `count` × `unit` バイト (`unit` は整数か C の式) |
 | `"out": [{"arg": "info", "size": "sizeof(IdeInfo)"}]` | 固定長 (整数か C の式。式は kapi.json の `includes` で見える型のみ) |
 | `"out": "none"` | 非 const のポインタが**入力**か関数ポインタ (`mem_free` / `sys_shm_lock` / `sys_shm_free` / `sys_ls` / `gui_register` / `ime_set_render`) |
-| `"out": "target"` | target / body 自身が `ring3_user_ranges_writable` で検査している (`dev_blk_read` / `sys_time_now` / `pci_bind_info`)。生成wrapでの二重検査は不要 |
+| `"out": "target"` | target / body 自身が呼び手の出力範囲を検査する (`dev_blk_read` / `sys_time_now` / `pci_bind_info`)。生成wrapでの二重検査は不要 |
 
 1 本の KAPI に出力が複数あるときは**全部を並べる**。生成されるコードは
 **全範囲を検査してから target を呼ぶ**ので、2 つ目が不可のときに 1 つ目だけ書かれることはない。
@@ -1177,18 +1177,16 @@ v46 はそれを**カーネル内の 8KB のリング (シンク)** に溜め、
   `tick_count` も 10ms 遅れる — 検出はしない。呼び手は `tick_count × 10000` に
   落とせるが、その値は同じ tick の補間値より**小さい**ので、fallback は単調性の
   保証に含めない (呼び手が前回値と max を取る)。
-- CPL=3 の検証は 2 段。(1) 生成される `kapi_argptr` → `ring3_ptr_ok` が**先頭番地の
-  帯**を見て、外れていれば `ring3_fault_kill` (他の KAPI と同じ)。(2) `kapi_sys_time_now`
-  が NULL・4 バイトの帯境界跨ぎ・**2 本の範囲の交差**を `OS32_ERR_INVAL` で断り、
-  **書く前に**両方の出力ページが present + RW + USER であることを
-  `ring3_user_ranges_writable` で確かめる (落ちたら kill)。
+- CPL=3 の出力番地は `"out": "target"` の指定により `kapi_sys_time_now` が検査する。
+  NULL・折返し・**2 本の範囲の交差**は `OS32_ERR_INVAL` で断る。
+  **書く前に** `ring3_user_output_words` が呼び手の AS と B1 台帳で、
+  2 本が触れる各ページの present + RW + USER と書込み権を確かめる。
+  どちらかの範囲を読めなければ `OS32_ERR_INVAL`、両方読めて書けない頁があれば kill。
   **OS32 は CR0.WP = 0 で走る** (`sys/kern/mm/shlib.c` がカーネルからの書き込みに依存)
   ので、読み取り専用の USER ページ = 共有ライブラリの `.text` へ CPL=0 から書いても
   #PF は起きない。帯の検証だけでは止まらない。
-- `ring3_user_ranges_writable` は `caller_access_get_user` で syscall 入口の呼び手を
-  取得し、2 本の出力をそれぞれ `check_caller_write_range` で検査する
-  (`sys/kern/exec/exec.c`)。呼び手の AS と B1 台帳に基づくページ単位の検査で、
-  検査のための master CR3 への切替は行わない。caller の検証契約は §3-3 を参照。
+- 両方が触れるページは 1 回の書込み検査で足りる。検査から書込みまで前景は切り
+  替わらず、割込みは呼び手の写像を変更しない。caller の検証契約は §3-3 を参照。
 
 ### PCI 結線の診断 (v60)
 

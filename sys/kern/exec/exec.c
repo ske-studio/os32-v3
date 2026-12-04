@@ -493,6 +493,37 @@ int ring3_user_range_ok(u32 p, u32 len)
     return 1;
 }
 
+int ring3_user_output_words(u32 a, u32 b)
+{
+    const u32 len = sizeof(u32);
+    struct caller_access c;
+    u32 failed = a;
+
+    if (!ring3_guard_active(ring3_in_syscall, ring3_wm_depth)) return 1;
+    if (caller_access_get_user(&c) &&
+        check_caller_write_range(&c, (void *)(uptr)a, len)) {
+        u32 first = PAGE_ALIGN_DOWN(a), last = PAGE_ALIGN_DOWN(a + len - 1);
+        u32 b_first = PAGE_ALIGN_DOWN(b), b_last = PAGE_ALIGN_DOWN(b + len - 1);
+        /* The first word already checked every page in [first, last].
+         * No yield, callback or IRQ handler changes these mappings here. */
+        if (b_first >= first && b_last <= last) return 1;
+        failed = b;
+        if (b_first >= first && b_first <= last) {
+            if (check_caller_write_range(&c, (void *)(uptr)b_last, 1)) return 1;
+        } else if (b_last >= first && b_last <= last) {
+            if (check_caller_write_range(&c, (void *)(uptr)b, 1)) return 1;
+        } else if (check_caller_write_range(&c, (void *)(uptr)b, len)) {
+            return 1;
+        }
+    }
+
+    /* Only on refusal distinguish an unreadable range from a read-only one.
+     * An unreadable range in either output takes precedence over a write fault. */
+    if (!ring3_user_range_ok(a, len) || !ring3_user_range_ok(b, len)) return 0;
+    ring3_range_refuse(RING3_RANGE_WR_TABLE, failed, 0);
+    return -1;
+}
+
 #include "ksetjmp.h"
 
 #include "exec_image_map.inc"

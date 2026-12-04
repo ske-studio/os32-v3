@@ -234,20 +234,29 @@ int check_caller_write_range(const struct caller_access *c, void *dst, u32 len)
 static int caller_copy(const struct caller_access *c, u32 va, void *staging,
                        u32 len, int write)
 {
+    if (!len) return 1;
+    if (!va || !staging || len - 1 > ~(u32)0 - va) return 0;
+
     unsigned int flags = irq_save();
     u8 *bytes = staging;
-    int ok = (!len || staging) && caller_range(c, va, len, write, 0);
+    u32 pa, n = PAGE_SIZE - (va & (PAGE_SIZE - 1));
+    int ok = caller_access_page(c, va, write, &pa);
     if (!ok) goto out;
-    while (len) {
-        u32 pa, n = PAGE_SIZE - (va & (PAGE_SIZE - 1));
-        /* Same IRQ interval as preflight: no AS/map mutation can intervene. */
-        if (!caller_access_page(c, va, write, &pa)) { ok = 0; goto out; }
+    if (len > n && !caller_range(c, va + n, len - n, write, 0)) {
+        ok = 0;
+        goto out;
+    }
+    /* Reuse the first translation: no AS/map mutation in this IRQ interval. */
+    for (;;) {
         if (n > len) n = len;
         if (write) kmemcpy(P2V(pa), bytes, n);
         else kmemcpy(bytes, P2V(pa), n);
-        bytes += n;
         len -= n;
-        if (len) va += n;
+        if (!len) break;
+        bytes += n;
+        va += n;
+        n = PAGE_SIZE;
+        if (!caller_access_page(c, va, write, &pa)) { ok = 0; goto out; }
     }
 out:
     irq_restore(flags);

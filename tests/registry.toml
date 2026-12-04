@@ -5202,3 +5202,43 @@ mutations = [
     { id = "unicode_drop_kana_last", config = "pc98", when = "after_build", replace = "sys/kern/console/unicode_file.c", old = "cp <= UCS_KATAKANA_LAST", new = "cp < UCS_KATAKANA_LAST", fail = "unicode:kana endpoints" },
     { id = "unicode_wrap_bmp", config = "pc98", when = "after_build", replace = "sys/kern/console/unicode_file.c", old = "if (cp > 0xFFFF) return 0;", new = "cp = (u16)cp;", fail = "unicode:BMP limit" },
 ]
+
+[[check]]
+id = "kapi_range"
+spec = { path = "docs/KAPI_SPEC.md", section = "µs 時計 (v59)" }
+subsystem = "system"
+level = "L2"
+sources = [
+    "docs/09_exec.md",
+    "sys/arch/x86/kernel/kapi_call.c",
+    "sys/include/redir_access.h",
+    "sys/kapi/kapi_sysinfo.c",
+    "sys/kern/exec/access_walk.c",
+    "sys/kern/exec/exec.c",
+    "sys/kern/exec/exec.h",
+    "sys/kern/exec/redir_access.c",
+    "sys/kern/exec/ring3_str.c",
+    "sys/kern/mm/paging.h",
+    "sys/kern/kstring_asm.asm",
+    "tests/support/fixtures/fm_control/check.h",
+    "tests/support/fixtures/input_policy/arch_io.h",
+    "tests/support/fixtures/install_replace/start.S",
+    "tests/support/fixtures/kselftest/kapi_range.c",
+    "tests/support/fixtures/kselftest/kapi_range_irq.h",
+    "tests/support/kselftest_host.py",
+    "tests/support/media.py",
+    "tools/ops/kernel_includes.py",
+]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "固定引数のコピーは未検査の頁を使わず、境界をまたぐコピーの拒否では出力不変。時計は呼び手の書ける頁へだけ 2 語を書き、片方でも読めなければ負を返し、両方読めて RO 頁があれば書く前に fault とする"
+limits = "ホストで合成したページ表と caller を使う。実際の CPL=3 遷移・例外からの復帰は time_test / kout_test のゲスト受入で確認する"
+gates = ["push", "main"]
+mutations = [
+    { id = "kapi_range_copy_tail", config = "pc98", when = "after_build", replace = "sys/kern/exec/redir_access.c", old = "if (len > n && !caller_range(c, va + n, len - n, write, 0))", new = "if (0)", fail = "failed spanning read leaves staging unchanged" },
+    { id = "kapi_range_skip_shared_tail", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec.c", old = "b_first >= first && b_last <= last", new = "b_first >= first && b_first <= last", fail = "shared page cannot hide read-only tail" },
+    { id = "kapi_range_ignore_rw", config = "pc98", when = "after_build", replace = "sys/kern/exec/access_walk.c", old = "if ((pte & need) != need) return 0;", new = "if ((pte & (PTE_PRESENT | PTE_USER)) != (PTE_PRESENT | PTE_USER)) return 0;", fail = "read-only second output faults before store" },
+    { id = "kapi_range_foreign_payload", config = "pc98", when = "after_build", replace = "sys/kern/exec/access_walk.c", old = "if (pgalloc_page_owned(frame / PAGE_SIZE, as->owner))", new = "if (1)", fail = "foreign payload refused" },
+    { id = "kapi_range_table_payload", config = "pc98", when = "after_build", replace = "sys/kern/exec/access_walk.c", old = "if (frame == as->app_pt_phys[i]) return 0;", new = "if (0) return 0;", fail = "table payload refused" },
+]
