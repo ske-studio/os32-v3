@@ -42,7 +42,7 @@ description: NP21/W の受入 (エミュレータの試験) を、別の機械�
 後片付け: 使った枠を止め、NHD を base に戻す。
 ```
 
-- 製品像の配備前に製品の木から `hostdrv/boot/kdebug.bin` を除き、起動後の `ver` で `kdebug: off` を確認する。
+- 製品像の配備前に製品の木から `hostdrv/boot/kdebug.bin` を除き、起動後の `ver` を設定に合わせて確認する。KDEBUG=1 でファイルが無ければ `kdebug: rejected 2 NOT_FOUND`、KDEBUG=0 なら `kdebug: off`。
 - 受入の項目は、段の票・持越し台帳 (docs/tasks/DEFERRED_TESTS.md) の行から写す。PM の推測で増やさない。
 - 候補 SHA を `wt/int-*` に push し、`restructure-build` の同じ run の最新 attempt が選択計画の集計まで成功したことを確かめる。選択計画の対象機種の起動記録を揃えて `python3 -B tools/ci/land_gate.py <SHA> --evidence <JSON>` を回す。 依頼の run 番号と成果物名を指定して gh run download で取得し、同じ run の verified-<SHA>-a<n> の札の有無と、配布物の artifact_id・媒体名・sha256・到達点とログを報告する。
 - 文書だけで媒体の無い main の受入では、依頼元で `tools/ci_fetch.sh --sha <SHA> --media-ancestor --dry-run` を使い、表示された媒体 SHA・run・attempt を渡す。PowerMac 像を使う場合は指定 run に対象の像があることも確かめる。

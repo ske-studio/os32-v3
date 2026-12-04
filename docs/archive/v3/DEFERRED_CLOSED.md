@@ -630,3 +630,9 @@ PowerMac 製品構成の include・link・弱シンボル違反は各 0 件。�
 - GFX-VER-TARGET (2026-12-04 完了)。ver の GFX 行を、GUI の描画先が未確定の起動直後は「GFX: unknown; GUI target」、GUI で選んだ後は保存した選択の結果にした (ユーザー 12-04「未確定の間は unknown (推奨)」、main ed22763)。pc98emu req196: req181 と同じ Cirrus の構成 (USEGD5430=true) で起動直後「GFX: unknown; GUI target」、os32gui → nop.bin → CUI の後「GFX: Cirrus 640x480x8 bpp; GUI target」(G1 PASS、leftover=0)。std の構成の起動直後も unknown (cirrus.mod の部品と予約面があり、GUI の probe まで Cirrus の有無が決まらないため)。証跡は pc98emu の `~/art/req196c/g1/`。
 - KTIME-TSC-COST (2026-12-04 完了)。PIT の換算を 32 ビット divl にして TSC が READY (`0a19ddc`)。KAPI の出力範囲の確認の重複を外し (`00b8191ae`)、NP21/W の CPL=3 で sys_time_now は 174 → 約 64 µs。main `d34f688`、pc98emu req195 で time_test・kout_test PASS。get_tick の約 21 µs は KAPI 入口に共通の重さとして現状維持。
 - HOSTSVC-2 (2026-12-05 完了)。LAN 常駐で sfs run の scope の開始に失敗した時の表示は、シェルの sfs run (userland/shell/rshell.c の「sfs: session not started (...)」) に既にあった。QEMU の 7455 でホストの SFS の応答を止めて rshell (LAN) から `sfs run ver` → 「sfs: session not started (-18)」が 1 行 (os32powerpc、wt/int-ppc-idle)。PC-98 (pc98emu req201、LAN の rshell) でも同じ経路で「sfs: session not started (-17: /host in use or session active)」が 1 行 (ホストドライブが /host にあり起動時に BUSY、応答を止めた形は未採取)。製品の変更なし。sfs_persistent_start は PowerMac の hostfs_boot.c と PC-98 の kernel_boot_memory.inc (LAN が有効な時) から呼ばれる。
+
+| ID | 中身 | 日付 | 証拠の所在・閉じた理由 |
+|---|---|---|---|
+| YIELD-HLT | CUI の短い待ちと空のプロンプト | 2026-12-05 | pc98emu `~/art/req200/` (main 7c2a38d)。空のプロンプトで CPU の張り付きなし。打鍵・IME・GUI 往復・time_test 合格。 |
+| FEPLEARN-1 | 学習 DB の同期・再起動後の保持 | 2026-12-05 | pc98emu `~/art/req199/item2/`。「かみ」で「紙」を確定し、FEP 終了・hsync sys・再起動後も 4 列が一致し「紙」が第 1 候補。S/L の切替はホスト試験で確認。 |
+| SLIM-S3C-GUEST | KDEBUG OFF の起動と常駐の監査 | 2026-12-05 | pc98emu `~/art/req199b/item5b/`。KDEBUG=0 で ver は `kdebug: off`、boot.log は自己試験を skipped と記録。mem の leftover・audit_fail はともに 0。 |
