@@ -1,6 +1,7 @@
 #include "sys/platform/pc98/gfx_config.h"
 #include "sys/hal/gfx/gfx_core.c"
 #include "sys/kern/exec/exec_gfx_poll.h"
+#include "sys/platform/pc98/ver_backend.c"
 
 const GfxBackendV2 gfx2_v1_shim = {0};
 GfxBackend gfx_backend_pc98, gfx_backend_pegc, gfx_backend_cirrus;
@@ -15,7 +16,11 @@ static unsigned polls, exits, claims, locks, errors, messages;
 struct ledger_surface *ledger_surface_find(u32 backend, u32 role)
 {
     if (packed.backend && backend == packed.backend && role == LEDGER_ROLE_CLIENT) return &packed;
-    return client.backend == backend && role == LEDGER_ROLE_CLIENT ? &client : NULL;
+    if (client.backend == backend && role == LEDGER_ROLE_CLIENT) return &client;
+    for (u32 i = 0; i < LEDGER_MAX_SURFACES; i++)
+        if (ledger_surfaces[i].npages && ledger_surfaces[i].backend == backend &&
+            ledger_surfaces[i].role == role) return &ledger_surfaces[i];
+    return NULL;
 }
 
 void geforce_foreground_poll(void) { polls++; }
@@ -151,6 +156,99 @@ static int start_cases(void)
     return 0;
 }
 
+/* Dependencies of the CUI shutdown path and the PC-98 device lines. */
+int ring3_call_from_user(void) { return 0; }
+int caller_access_get_user(struct caller_access *out) { (void)out; return 0; }
+struct gfx2_adapter *gfx2_active(void) { return NULL; }
+void gfx2_detach_stopped_heads(struct gfx2_adapter *a) { (void)a; }
+u32 input_irq(void) { return 1; }
+
+static int query_480(GFX_ScreenInfo *info)
+{
+    *info = (GFX_ScreenInfo){.width=640, .height=480, .bpp=8};
+    return 0;
+}
+
+static int query_planar(GFX_ScreenInfo *info)
+{
+    *info = (GFX_ScreenInfo){.width=640, .height=400, .bpp=4};
+    return 0;
+}
+
+static int cirrus_present, fail_cirrus_init;
+static int cirrus_probe(void) { return cirrus_present; }
+static void cirrus_init(void) { if (fail_cirrus_init) cirrus_present = 0; }
+
+static int has_gfx_line(const char *expected)
+{
+    VerSnapshot snapshot = {0};
+    OS32_VerInfo report = {0};
+    gfx_ver_state(&snapshot.gfx, &snapshot.gfx_kind, &snapshot.gfx_active);
+    pc98_ver_devices(&snapshot, &report);
+    for (u32 i = 0; i < report.count; i++)
+        if (!kstrcmp(report.lines[i].text, expected)) return 1;
+    return 0;
+}
+
+static int ver_target_cases(void)
+{
+    static const GfxMode mode = {.width=640, .height=480, .pitch=640, .format=GFX_FMT_PACKED8};
+    gfx_set_backend_pref(GFX_PREF_AUTO);
+    gfx_backend_cirrus = (GfxBackend){0};
+    gfx_backend_pc98.query = query_planar;
+    gfx_backend_pegc = (GfxBackend){.name="packed", .modes=&mode, .mode_count=1, .query=query_480,
+                                    .init=packed_init, .probe=probe};
+    gui = 1;
+    fallback = 0;
+    client = (struct ledger_surface){.backend=LEDGER_SF_PC98, .first=42, .npages=32,
+        .planes=4, .format=GFX_FMT_PLANAR4, .plane_offset={0,32768,65536,98304}};
+    packed = (struct ledger_surface){.backend=LEDGER_SF_PEGC, .first=200, .npages=75,
+                                     .planes=1, .format=GFX_FMT_PACKED8};
+    kmemset(ledger_surfaces, 0, sizeof(ledger_surfaces));
+    ledger_surfaces[0] = packed;
+    ledger_surfaces[0].role = LEDGER_ROLE_DISPLAY;
+    gfx_prepare_backend();
+    gfx_backend_cirrus = gfx_backend_pegc;
+    gfx_backend_cirrus.init = cirrus_init;
+    gfx_backend_cirrus.probe = cirrus_probe;
+    if (!has_gfx_line("GFX: PEGC 640x480x8 bpp; GUI target")) return 10;
+    ledger_surfaces[1] = ledger_surfaces[0];
+    ledger_surfaces[1].backend = LEDGER_SF_CIRRUS;
+    ledger_surfaces[2] = packed;
+    ledger_surfaces[2].backend = LEDGER_SF_CIRRUS;
+    ledger_surfaces[2].role = LEDGER_ROLE_CLIENT;
+    ledger_surfaces[2].first += packed.npages;
+    if (!has_gfx_line("GFX: unknown; GUI target")) return 11;
+    gfx_prepare_backend();
+    if (!has_gfx_line("GFX: PEGC 640x480x8 bpp; GUI target")) return 14;
+    gfx_init_mode(0);
+    if (!has_gfx_line("GFX: PEGC 640x480x8 bpp; active")) return 14;
+    gfx_shutdown();
+    if (!has_gfx_line("GFX: PEGC 640x480x8 bpp; GUI target")) return 14;
+
+    gfx_set_backend_pref(GFX_PREF_CIRRUS);
+    gfx_init_mode(0);
+    if (!has_gfx_line("GFX: 98 640x400x4 bpp; active")) return 15;
+    gfx_shutdown();
+    if (!has_gfx_line("GFX: 98 640x400x4 bpp; GUI target")) return 15;
+
+    gfx_set_backend_pref(GFX_PREF_AUTO);
+    cirrus_present = 1;
+    fail_cirrus_init = 1;
+    gfx_init_mode(0);
+    if (!has_gfx_line("GFX: 98 640x400x4 bpp; active")) return 16;
+    gfx_shutdown();
+    if (!has_gfx_line("GFX: 98 640x400x4 bpp; GUI target")) return 16;
+
+    cirrus_present = 1;
+    fail_cirrus_init = 0;
+    gfx_init_mode(0);
+    if (!has_gfx_line("GFX: Cirrus 640x480x8 bpp; active")) return 12;
+    gfx_shutdown();
+    if (!has_gfx_line("GFX: Cirrus 640x480x8 bpp; GUI target")) return 13;
+    return 0;
+}
+
 static int verify(void)
 {
     GfxMode m = {.width = 640, .height = 200, .pitch = 80, .format = GFX_FMT_PLANAR4};
@@ -201,6 +299,7 @@ void _start(void)
     int rc = verify();
     if (!rc) rc = registry_cases();
     if (!rc) rc = start_cases();
+    if (!rc) rc = ver_target_cases();
     __asm__ volatile("int $0x80" :: "a"(1), "b"(rc));
     __builtin_unreachable();
 }

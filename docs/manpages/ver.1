@@ -18,9 +18,16 @@ OS32のバージョン番号、ハードウェア構成、KernelAPI バージョ
 - CPU、PIC、PIT、KBD、SER、SND、GFX の各ハードウェア情報
 - KernelAPI バージョン番号
 
-GFX の `active` は稼働中の backend、`GUI target` は次回の描画先を示す。
+PC-98 では、GFX の `active` は稼働中の描画先を示す。Cirrus が候補で
+描画先が未確定なら、起動直後は `GFX: unknown; GUI target` と表示する。
+GUI から CUI へ戻ると、保存している描画先とモードに `GUI target` を付ける。
+次に GUI を開始するときの再選択で、描画先は変わることがある。
 `gf2 leave` 後の `GeForce ...; GUI target` は選択が残っていることを表す。
 このとき実際の表示出力は98へ戻っている。
+
+PowerMac では、起動時や GUI からの復帰時に OF-fb コンソールが稼働すると、
+OF-fb の幅・高さ・bpp に `active` を付ける。幅・高さ・bpp のいずれかが
+得られない場合は GFX 行を省く。
 
 ## SEE ALSO
 

@@ -49,10 +49,16 @@ def verify(config):
                  cflags=["-D__cdecl=", "-fdata-sections", "-Itests/support/fixtures/input_policy",
                          "-Isys/platform/powermac", "-Isys/arch/ppc", "-Isys/arch/ppc/boot"])
         return
-    run_host("gfx_provider_boundary", ["sys/platform/pc98/gfx_selector.c", "sys/kern/exec/appslot.c"],
+    run_host("gfx_provider_boundary", ["sys/platform/pc98/gfx_selector.c", "sys/kern/exec/appslot.c",
+                                       "sys/kern/ver_format.c", "sys/kern/kstring_c.c"],
                {1: "planar capacity", 2: "short plane", 3: "packed capacity",
                 4: "inactive foreground poll", 5: "owner exit", 6: "font unavailable",
-                7: "prepare started display", 8: "selected mode start sequence", 9: "provider enumeration"},
+                7: "prepare started display", 8: "selected mode start sequence", 9: "provider enumeration",
+                10: "PEGC GUI target", 11: "unresolved Cirrus GUI target",
+                12: "active Cirrus", 13: "saved Cirrus GUI target",
+                14: "PEGC after auto Cirrus probe failure",
+                15: "98 after explicit Cirrus probe failure",
+                16: "98 after Cirrus init failure"},
                gc_sections=True, cflags=["-DKDEBUG_MEASURE", "-D__cdecl=", "-fdata-sections", "-Itests/support/fixtures/input_policy"])
     run_host("pc98_planar_start", [], {1: "planar page order", 2: "planar clear length"},
              gc_sections=True, cflags=["-D__cdecl="])
