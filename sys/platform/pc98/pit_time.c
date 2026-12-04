@@ -1,4 +1,5 @@
 #include "pit_time.h"
+#include "time_units.h"
 #include "types.h"
 
 /* 退役した私有 import の保存領域。判定経路では増分しない。 */
@@ -32,6 +33,15 @@ int time_decide(int p1, int p2, unsigned int t, unsigned int count,
     return TIME_DECIDE_OK;
 }
 
+/* The caller reduces the high word below clk_hz so DIV's quotient fits. */
+static unsigned int pit_div_word(unsigned int hi, unsigned int lo,
+                                 unsigned int clk_hz, unsigned int *remainder)
+{
+    __asm__("divl %2" : "+a"(lo), "+d"(hi) : "rm"(clk_hz) : "cc");
+    *remainder = hi;
+    return lo;
+}
+
 void time_us_from64(unsigned int raw_lo, unsigned int raw_hi,
                     unsigned int count, unsigned int reload,
                     unsigned int clk_hz, unsigned int *lo, unsigned int *hi)
@@ -41,11 +51,18 @@ void time_us_from64(unsigned int raw_lo, unsigned int raw_hi,
     unsigned long long cycles = raw * reload + elapsed;
     unsigned long long us = 0;
 
-    /* 商と剰余に分け、cycles * 10^6 の中間オーバーフローを避ける。
-     * 64bit 除算は lib/divdi3.c の自前 helper で解く。 */
+    /* Convert whole seconds and the fractional part separately to avoid
+     * overflowing cycles * USEC_PER_SEC. Use i386 DIV for the word-sized
+     * quotients so neither calibration nor PIT fallback runs bitwise division. */
     if (clk_hz != 0) {
-        us = (cycles / clk_hz) * 1000000ULL +
-             (cycles % clk_hz) * 1000000ULL / clk_hz;
+        unsigned int high = (unsigned int)(cycles >> BITS_PER_U32);
+        unsigned int remainder;
+        unsigned long long seconds = (unsigned long long)(high / clk_hz) << BITS_PER_U32;
+        seconds |= pit_div_word(high % clk_hz, (unsigned int)cycles, clk_hz, &remainder);
+        unsigned long long fraction = (unsigned long long)remainder * USEC_PER_SEC;
+        us = seconds * USEC_PER_SEC +
+             pit_div_word((unsigned int)(fraction >> BITS_PER_U32),
+                          (unsigned int)fraction, clk_hz, &remainder);
     }
     if (lo) *lo = (unsigned int)(us & (unsigned long long)U32_MAX);
     if (hi) *hi = (unsigned int)(us >> BITS_PER_U32);

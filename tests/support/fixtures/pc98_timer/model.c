@@ -98,6 +98,12 @@ void _start(void)
     require(platform_clock_read_us(&lo, &hi) == OS32_ERR_AGAIN &&
             lo == 42 && hi == 7, "reload across latch");
     cross_reload = 0;
+    /* floor((raw * reload + reload - count) * 1000000 / clk_hz) */
+    unsigned int pit_lo, pit_hi;
+    time_us_from64(U32_MAX, 0, 15, 1997, SYSCLK_1997, &pit_lo, &pit_hi);
+    require(join(pit_lo, pit_hi) == 4295397481018ULL, "PIT conversion across high word");
+    time_us_from64(0, 1, 1234, 2458, SYSCLK_2458, &pit_lo, &pit_hi);
+    require(join(pit_lo, pit_hi) == 4295666347164ULL, "PIT conversion across high word");
     now_ms = 0u - 200u;
     require(!pc98_tsc_init() && requests == 1, "initial request");
     enabled = 0;
