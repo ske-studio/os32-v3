@@ -1006,7 +1006,7 @@ GitHub Actionsでの新規構築はf1a作業中は未実施、PMがCI runで確�
 
 ### §8-6 GitHub Actions での本体ビルド
 
-GHCR イメージの公開と tick-s1 の比較条件は [CI イメージ設計](decisions/tools/CI_IMAGE_DESIGN.md) を参照。
+GHCR イメージの公開は [CI イメージ設計](decisions/tools/CI_IMAGE_DESIGN.md) を参照。
 
 今回の checks 成果物には実失敗の構成ログと evidence/ 以下の証拠を収める。
 
