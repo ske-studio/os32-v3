@@ -1,5 +1,9 @@
 name: OS32 build setup
 description: Host dependencies, Rust, cross toolchain and fonts for both build jobs
+inputs:
+  warm-cache:
+    description: Populate shared caches without preparing a build environment
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -15,6 +19,7 @@ runs:
           key: ccache-bin-4.14.1-${{ runner.os }}-${{ runner.arch }}
 
       - name: Install ccache binary
+        if: inputs.warm-cache != 'true' || steps.ccache-binary.outputs.cache-hit != 'true'
         shell: timeout 240 bash --noprofile --norc -e -o pipefail {0}
         run: |
           archive="$RUNNER_TEMP/ccache-4.14.1-linux-x86_64-musl-static.tar.xz"
@@ -55,46 +60,6 @@ runs:
           path: ${{ runner.temp }}/apt-archives
           key: ${{ steps.apt-key.outputs.key }}
 
-      - name: Host dependencies
-        shell: timeout 1200 bash --noprofile --norc -e -o pipefail {0}
-        env:
-          APT_PACKAGES: ${{ steps.apt-key.outputs.packages }}
-          APT_CACHE_HIT: ${{ steps.apt-cache.outputs.cache-hit }}
-        run: |
-          read -r -a packages <<< "$APT_PACKAGES"
-          mkdir -p "$RUNNER_TEMP/apt-archives"
-          # Keep the runner's default mirrors and let apt handle fallback.
-          # Stage debs before install: apt cleanup hooks may remove the originals.
-          if [ "$APT_CACHE_HIT" != 'true' ]; then
-            sudo apt-get -o Acquire::Retries=8 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 install -y --no-install-recommends --download-only "${packages[@]}"
-            find /var/cache/apt/archives -maxdepth 1 -name '*.deb' -exec cp -t "$RUNNER_TEMP/apt-archives" {} +
-          fi
-          find "$RUNNER_TEMP/apt-archives" -maxdepth 1 -name '*.deb' -exec sudo cp -t /var/cache/apt/archives {} +
-          sudo apt-get install -y --no-install-recommends --no-download "${packages[@]}"
-          python3 -m pip install --retries 8 --timeout 20 --quiet -r requirements.txt
-
-      # ② rust-toolchain.toml (nightly + rust-src) を rustup に解決させる。
-      #    rustup 1.28 以降は引数なしの install で toml を読む (古い rustup は `rustup show` で入る)。
-      #    runner が同じ版の toolchain を中途半端に持って始まることがある (2026-11-18、49 ジョブ中 1 本:
-      #    rust-src のファイルは在るが部品として登録されておらず、install が `detected conflict` で落ちる。
-      #    この手順より前に rustc を呼ぶ手順は無い)。その時は toolchain を消してから入れ直す。
-      #    判定はリポジトリの外で auto-install を止めて打つ — 中で打つと rust-toolchain.toml を読んだ
-      #    rustup が判定の前に toolchain を入れてしまい、runner の元の状態を見ない (2026-11-18 の 62 ジョブ)。
-      - name: Rust toolchain (rust-toolchain.toml)
-        shell: timeout 300 bash --noprofile --norc -e -o pipefail {0}
-        run: |
-          tc="$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)"
-          probe() { (cd "$HOME" && RUSTUP_AUTO_INSTALL=0 rustup "$@"); }
-          if probe toolchain list | grep -q "^$tc-"; then
-            if ! probe component list --installed --toolchain "$tc" | grep -qx 'rust-src'; then
-              echo "::warning::$tc は在るが rust-src が登録されていない。消してから入れ直す"
-              probe toolchain uninstall "$tc"
-            fi
-          fi
-          rustup toolchain install --no-self-update || rustup show
-          rustup show active-toolchain
-          rustc --version
-
       # ① i386-elf ツールチェーン (~/opt/cross、tools/ci/build_cross.sh の既定と同じ)。
       #    キー = OS + gcc/newlib の版 + 構築入力 / builder hash / inventory名 (SDK入力は除外)。
       - name: Toolchain cache key
@@ -116,6 +81,55 @@ runs:
           path: ~/opt/cross
           key: ${{ steps.crosskey.outputs.key }}
 
+      - name: Host dependencies
+        if: inputs.warm-cache != 'true' || steps.apt-cache.outputs.cache-hit != 'true' || steps.cross-cache.outputs.cache-hit != 'true'
+        shell: timeout ${{ inputs.warm-cache == 'true' && '3600' || '1200' }} bash --noprofile --norc -e -o pipefail {0}
+        env:
+          WARM_CACHE: ${{ inputs.warm-cache }}
+          CROSS_CACHE_HIT: ${{ steps.cross-cache.outputs.cache-hit }}
+          APT_PACKAGES: ${{ steps.apt-key.outputs.packages }}
+          APT_CACHE_HIT: ${{ steps.apt-cache.outputs.cache-hit }}
+        run: |
+          read -r -a packages <<< "$APT_PACKAGES"
+          mkdir -p "$RUNNER_TEMP/apt-archives"
+          # Keep the runner's default mirrors and let apt handle fallback.
+          # Stage debs before install: apt cleanup hooks may remove the originals.
+          if [ "$APT_CACHE_HIT" != 'true' ]; then
+            sudo apt-get -o Acquire::Retries=8 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 install -y --no-install-recommends --download-only "${packages[@]}"
+            find /var/cache/apt/archives -maxdepth 1 -name '*.deb' -exec cp -t "$RUNNER_TEMP/apt-archives" {} +
+          fi
+          if [ "$WARM_CACHE" = 'true' ] && [ "$CROSS_CACHE_HIT" = 'true' ]; then
+            exit 0
+          fi
+          find "$RUNNER_TEMP/apt-archives" -maxdepth 1 -name '*.deb' -exec sudo cp -t /var/cache/apt/archives {} +
+          sudo apt-get install -y --no-install-recommends --no-download "${packages[@]}"
+          if [ "$WARM_CACHE" != 'true' ]; then
+            python3 -m pip install --retries 8 --timeout 20 --quiet -r requirements.txt
+          fi
+
+      # ② rust-toolchain.toml (nightly + rust-src) を rustup に解決させる。
+      #    rustup 1.28 以降は引数なしの install で toml を読む (古い rustup は `rustup show` で入る)。
+      #    runner が同じ版の toolchain を中途半端に持って始まることがある (2026-11-18、49 ジョブ中 1 本:
+      #    rust-src のファイルは在るが部品として登録されておらず、install が `detected conflict` で落ちる。
+      #    この手順より前に rustc を呼ぶ手順は無い)。その時は toolchain を消してから入れ直す。
+      #    判定はリポジトリの外で auto-install を止めて打つ — 中で打つと rust-toolchain.toml を読んだ
+      #    rustup が判定の前に toolchain を入れてしまい、runner の元の状態を見ない (2026-11-18 の 62 ジョブ)。
+      - name: Rust toolchain (rust-toolchain.toml)
+        if: inputs.warm-cache != 'true'
+        shell: timeout 300 bash --noprofile --norc -e -o pipefail {0}
+        run: |
+          tc="$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)"
+          probe() { (cd "$HOME" && RUSTUP_AUTO_INSTALL=0 rustup "$@"); }
+          if probe toolchain list | grep -q "^$tc-"; then
+            if ! probe component list --installed --toolchain "$tc" | grep -qx 'rust-src'; then
+              echo "::warning::$tc は在るが rust-src が登録されていない。消してから入れ直す"
+              probe toolchain uninstall "$tc"
+            fi
+          fi
+          rustup toolchain install --no-self-update || rustup show
+          rustup show active-toolchain
+          rustc --version
+
       - name: Build i386-elf toolchain (cache miss only)
         if: steps.cross-cache.outputs.cache-hit != 'true'
         shell: timeout 3600 bash --noprofile --norc -e -o pipefail {0}
@@ -132,6 +146,7 @@ runs:
           echo "latin=inconsolata-$(python3 tools/fetch_fonts.py --family inconsolata --print-zip-sha256)" >> "$GITHUB_OUTPUT"
 
       - name: Cache IPAex fonts
+        id: ipaex-cache
         uses: ./.github/actions/cache
         env:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: '2'
@@ -141,8 +156,14 @@ runs:
             assets/fonts/ipaexm.ttf
           key: ${{ steps.fontkey.outputs.key }}
 
+      - name: Fetch IPAex fonts for cache warming
+        if: inputs.warm-cache == 'true' && steps.ipaex-cache.outputs.cache-hit != 'true'
+        shell: timeout 300 bash --noprofile --norc -e -o pipefail {0}
+        run: python3 tools/fetch_fonts.py
+
       # 欧文 (Inconsolata + OFL) は IPA と別の key にして、IPA の既存キャッシュを使い続ける。
       - name: Cache Inconsolata font
+        id: latin-cache
         uses: ./.github/actions/cache
         env:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: '2'
@@ -153,12 +174,14 @@ runs:
           key: ${{ steps.fontkey.outputs.latin }}
 
       - name: Fetch Inconsolata (verify cached font and OFL)
+        if: inputs.warm-cache != 'true' || steps.latin-cache.outputs.cache-hit != 'true'
         shell: timeout 300 bash --noprofile --norc -e -o pipefail {0}
         run: python3 tools/fetch_fonts.py --family inconsolata
 
       # 41MB の zip は保存せず、必要な TTF とライセンスだけを独立した key で保存する。
       # 束 (JF-Dot-Shinonome16.g16、TASK_FONTPERF) は cache せず make all が毎回 TTF から作る (1〜2 s)。
       - name: Cache JF Dot Shinonome16 font
+        id: jfdot-cache
         uses: ./.github/actions/cache
         env:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: '2'
@@ -169,6 +192,7 @@ runs:
           key: ${{ steps.fontkey.outputs.jfdot }}
 
       - name: Fetch JF Dot Shinonome16 (verify cached font and license)
+        if: inputs.warm-cache != 'true' || steps.jfdot-cache.outputs.cache-hit != 'true'
         shell: timeout 300 bash --noprofile --norc -e -o pipefail {0}
         run: python3 tools/fetch_fonts.py --family jfdot-shinonome16
 

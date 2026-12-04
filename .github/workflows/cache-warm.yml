@@ -1,0 +1,20 @@
+name: cache-warm
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  warm:
+    runs-on: ubuntu-24.04
+    # Allow 60 minutes each for apt and two cold compiler builds, plus cache I/O.
+    timeout-minutes: 210
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/build-setup
+        env:
+          OS32_ACCEPT_IPA_LICENSE: '1'
+        with:
+          warm-cache: 'true'
+      - uses: ./.github/actions/ppc-setup

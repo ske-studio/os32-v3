@@ -196,6 +196,8 @@ P3 の移動で check・build・sep・selfhost-probe の起動を止める。新
 
 PC-98 と PowerMac のビルド環境は build-setup と ppc-setup が用意する。land_gate.py と ci_fetch は restructure-build の結果を読む。
 
+build-setup の時間切れや apt キャッシュのミスが続き始めたら、PM が `gh workflow run cache-warm --ref main` で build-setup と ppc-setup のキャッシュを温める。apt のキーは runner の ImageVersion を含む。保存先は実行した ref の範囲なので、候補枝 `wt/**` から再利用するには main を指定する。
+
 ## §8 取り込み SHA の固定
 
 旧 land_gate.py の `--via V S` は、V の全件に S の文書差分と static-check の成功を足せば通る。新しい関門は文書だけでも S 自身を検査する。§1・§4 の対象外の行の実行時間は 0 分。媒体を作る取り込み候補にはビルド・一致・起動受入も要るため、CI の所要は §6 の全件と同じ中央値 30 分以内を目標とする。新 CI の文書変更の所要は未実測。pc98emu の記録待ちは別に計る。
