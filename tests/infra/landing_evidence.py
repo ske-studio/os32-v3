@@ -6,6 +6,7 @@ from pathlib import Path
 import os
 import subprocess
 import sys
+import tomllib
 import tempfile
 import zipfile
 from unittest.mock import patch
@@ -30,7 +31,9 @@ def selection_artifact(run, docs_verdict=None):
     summary = dict(rc=0, errors=[], selection=expected, identity=plan["identity"],
                    rows=[dict(id="example", config="core", status="PASS", reason="", mutations={})])
 
-    def compare(root, registry, base, sha, force):
+    def compare(root, registry, base, sha, force, gate="main"):
+        if gate != "main" or base != previous:
+            raise Failure("wrong candidate comparison")
         if docs_verdict is not None:
             return impact(registry, ["docs/INDEX.md"], Inventory(root), force)
         return expected
@@ -46,16 +49,15 @@ environment = "python-yaml"
 sources = []
 spec = {path = "docs/INDEX.md"}
 """
-        expected = compare(ROOT, gate.tomllib.loads(rows)["check"], previous, run["head_sha"], False)
-        plan.update(selection=expected, entries=[dict(id="docs_fixture", config="local")])
+        expected = compare(ROOT, tomllib.loads(rows)["check"], previous, run["head_sha"], False)
+        plan.update(selection=expected, entries=[dict(id="docs_fixture", config="local", mutations=[])])
         summary.update(selection=expected,
                        rows=[dict(id="docs_fixture", config="local", status="PASS", reason="", mutations={})])
 
     def read_plan():
         base = f"repos/{run['head_repository']['full_name']}/actions" if docs_verdict is not None else ""
         commands = {("git", "rev-parse", "origin/main"): previous.encode(),
-                    ("git", "merge-base", "--is-ancestor", previous, run["head_sha"]): b"",
-                    ("git", "show", run["head_sha"] + ":tests/registry.toml"): rows.encode()}
+                    ("git", "merge-base", "--is-ancestor", previous, run["head_sha"]): b""}
         artifacts = []
         for ident, name, filename, payload in (
                 (42, "plan-2", "plan.json", plan),
@@ -68,6 +70,7 @@ spec = {path = "docs/INDEX.md"}
                                   digest="sha256:" + hashlib.sha256(data).hexdigest()))
             commands["gh", "api", f"{base}/artifacts/{ident}/zip"] = data
         with patch.object(gate, "command", side_effect=lambda *args: commands[args]), \
+             patch.object(gate, "load", return_value=tomllib.loads(rows)["check"]), \
              patch.object(gate, "comparison", side_effect=compare):
             if docs_verdict is not None:
                 return docs_verdict(artifacts)
@@ -78,12 +81,22 @@ spec = {path = "docs/INDEX.md"}
             raise Failure("empty docs boot evidence rejected")
         return
 
+    rows = rows.replace("mutations = []", 'mutations = [{id="required_red", config="core"}]')
+    plan["entries"][0]["mutations"] = ["required_red"]
+    try:
+        read_plan()
+    except ValueError as exc:
+        if "unsuccessful selected mutations" not in str(exc):
+            raise
+    else:
+        raise Failure("missing required RED accepted")
+    summary["rows"][0]["mutations"] = {"required_red": {"result":"RED"}}
     if read_plan() != ({"powermac"}, "none"):
         raise Failure("wrong boot evidence for a PowerMac-only plan")
     plan["entries"][0]["bundle"] = "ppc-guest-1"
     expected["entries"].append(["example", "link"])
-    plan["entries"].append(dict(id="example", config="link", bundle="ppc-net-1"))
-    summary["rows"].append(dict(summary["rows"][0], config="link"))
+    plan["entries"].append(dict(id="example", config="link", bundle="ppc-net-1", mutations=[]))
+    summary["rows"].append(dict(summary["rows"][0], config="link", mutations={}))
     if read_plan() != ({"powermac"}, "none"):
         raise Failure("split PowerPC plan rejected")
     with patch.dict(summary, rows=summary["rows"][:1]):
@@ -212,6 +225,206 @@ esac
                 raise Failure(f"non-doc ancestry was not refused: {result.stdout}{result.stderr}")
 
 
+def verify_candidate_fetch():
+    """Exercise the fetch command and candidate verifier with a local Actions API."""
+    from tests.support.impact import comparison
+    from tools.ownership import git
+
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        main_tree, candidate = folder / "main", folder / "candidate"
+        main_tree.mkdir()
+        def write(tree, path, data):
+            target = tree / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(data)
+        def commit(tree):
+            git(tree, "add", "-A")
+            git(tree, "-c", "user.name=Gate Test", "-c", "user.email=gate@example.invalid",
+                "-c", "commit.gpgsign=false", "commit", "-qm", "fixture")
+            return git(tree, "rev-parse", "HEAD").decode().strip()
+
+        git(main_tree, "init", "-q")
+        verifier = "tools/ci/land_gate.py"
+        write(main_tree, verifier, 'raise SystemExit("base verifier")\n')
+        write(main_tree, "tools/ci_fetch.sh", (ROOT / "tools/ci_fetch.sh").read_text())
+        write(main_tree, "build/sources/ownership.mk",
+              "OWN_DIRECTORY += docs|文書|-\nOWN_PLACEMENT += docs|文書\n"
+              "OWN_DIRECTORY += tools|開発・検査用実装|-\nOWN_PLACEMENT += tools|開発・検査用実装\n")
+        comparator = "tools/ci/compare_install_iso.py"
+        write(main_tree, comparator, "pass\n")
+        write(main_tree, "build/sdk.mk", "")
+        for path in ("userland/deploy.yaml", "build/core.yaml"):
+            write(main_tree, path, "filesystem: {files: [{host: docs/product.md}]}\n")
+        for path in ("build/ppc-fd-root.json", "build/ppc-ram-root.json"):
+            write(main_tree, path, "{}")
+        write(main_tree, "docs/product.md", "deployed")
+        write(main_tree, "docs/spec.md", "# Fixture\n")
+        write(main_tree, "tests/tools/example.py", "pass\n")
+        write(main_tree, "tests/registry.toml", """[[check]]
+id = "example"
+subsystem = "tools"
+level = "M"
+sources = ["tools/ci/compare_install_iso.py"]
+weekly_only = ["local"]
+arch = {host=["local"]}
+spec = {path="docs/spec.md", section="Fixture"}
+environment = "python"
+needs = []
+gates = ["main"]
+expect = "fixture"
+limits = "fixture"
+mutations = [{id="example_bad", config="local", when="after_build", remove="tests/tools/example.py", fail="fixture"}]
+""")
+        write(main_tree, ".gitignore", "boot.log\nboot.medium\n")
+        write(main_tree, "boot.medium", "media")
+        write(main_tree, "boot.log", "shell")
+        base = commit(main_tree)
+        git(main_tree, "worktree", "add", "-q", "--detach", str(candidate), base)
+        write(candidate, verifier, (ROOT / verifier).read_text())
+        for source in ("tests/__init__.py", "tests/support/__init__.py", "tests/support/impact.py",
+                       "tests/support/registry.py", "tests/support/documents.py", "tests/support/tracked.py",
+                       "tools/ownership.py", "tools/deploy_manifests.py"):
+            write(candidate, source, (ROOT / source).read_text())
+        # The gate program belongs to the candidate. Only the deployed document
+        # changes across the comparison base used for the synthetic Actions run.
+        write(candidate, "boot.medium", "wrong candidate-relative medium")
+        previous = commit(candidate)
+        git(candidate, "update-ref", "refs/remotes/origin/main", previous)
+        write(candidate, "docs/product.md", "updated")
+        sha = commit(candidate)
+        rows = gate.load(candidate)
+        expected = comparison(candidate, rows, previous, sha, False, gate="main")
+        if expected["entries"] or expected["pc98"] != "distribution" or not expected["powerpc"]:
+            raise Failure("candidate rules did not narrow the deployed document plan")
+        identity = dict(sha=sha, kapi_base=previous, run="19", attempt="2", gate="main", mutate=True)
+        plan = dict(base=previous, selection=expected, entries=[], identity=identity)
+        summary = dict(rc=0, errors=[], selection=expected, rows=[], identity=identity)
+        repo = "owner/project"
+        branch = "wt/int-test"
+        run = dict(id=19, run_attempt=2, head_sha=sha, head_branch=branch,
+                   head_repository=dict(full_name=repo), workflow_id=3, event="push",
+                   status="completed", conclusion="success")
+        art = f"os32-wt-int-test-{sha[:7]}-a2"
+        marker = f"verified-{sha}-a2"
+        medium = b"media"
+        digest = hashlib.sha256(medium).hexdigest()
+        artifacts = []
+        def archive(ident, name, filename, data):
+            path = folder / f"{ident}.zip"
+            with zipfile.ZipFile(path, "w") as out:
+                out.writestr(filename, data)
+            artifacts.append(dict(id=ident, name=name, expired=False, size_in_bytes=path.stat().st_size,
+                                  digest="sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()))
+        archive(11, art, "os32_install.iso", medium)
+        archive(12, f"ppc-powermac-{sha}-a2", "boot.iso", medium)
+        archive(13, "plan-2", "plan.json", json.dumps(plan))
+        archive(14, marker, "summary.json", json.dumps(summary))
+        boots = [dict(machine=machine, sha=sha, run_id=19, attempt=2, artifact_id=ident,
+                      sha256=digest, result="success", reached="shell", log="boot.log",
+                      media="boot.medium", filename=filename, selftest_fail=0, image="powermac")
+                 for machine, ident, filename in (("pc98", 11, "os32_install.iso"), ("powermac", 12, "boot.iso"))]
+        evidence = dict(sha=sha, run_id=19, attempt=2, boots=boots)
+        write(folder, "records/evidence.json", json.dumps(evidence))
+        write(folder, "run.json", json.dumps(run))
+        write(folder, "artifacts.json", json.dumps(dict(total_count=len(artifacts), artifacts=artifacts)))
+        write(folder, "list.json", json.dumps([dict(databaseId=19, headSha=sha, headBranch=branch, createdAt="now")]))
+        write(folder, "names", "\n".join(item["name"] for item in artifacts))
+        write(folder, "bin/gh", r"""#!/bin/bash
+set -eu
+case "$1 $2" in
+  'auth status') exit 0 ;;
+  'run list') cat "$FIXTURE/list.json" ;;
+  'run download')
+    dest=${!#}
+    cp "$FIXTURE/main/boot.medium" "$dest/os32_install.iso"
+    echo fixture > "$dest/BUILD_INFO.txt"
+    (cd "$dest" && sha256sum os32_install.iso > SHA256SUMS) ;;
+  'api --paginate') cat "$FIXTURE/names" ;;
+  'api repos/'*)
+    case "$2" in
+      */workflows/*) echo '{"id":3}' ;;
+      */runs/19) cat "$FIXTURE/run.json" ;;
+      */runs/19/artifacts\?*) cat "$FIXTURE/artifacts.json" ;;
+      */artifacts/*/zip) id=${2%/zip}; cat "$FIXTURE/${id##*/}.zip" ;;
+      *) exit 2 ;;
+    esac ;;
+  *) exit 2 ;;
+esac
+""")
+        (folder / "bin/gh").chmod(0o755)
+        env = dict(os.environ, FIXTURE=str(folder), PYTHONPATH="",
+                   PYTHONDONTWRITEBYTECODE="1", PATH=str(folder / "bin") + os.pathsep + os.environ["PATH"])
+        def fetch(tree, label, *args, accepted=True, state="ACCEPTED"):
+            dest = folder / label
+            result = subprocess.run(["bash", main_tree / "tools/ci_fetch.sh", "--sha", sha, "--branch", branch,
+                                     "--repo", repo, "--dir", os.path.relpath(dest, tree), *args],
+                                    cwd=tree, env=env, text=True, capture_output=True)
+            if accepted:
+                if result.returncode or state not in result.stdout or gate.digest(dest / art / "os32_install.iso") != digest:
+                    raise Failure(f"{label} rejected: {result.stdout}{result.stderr}")
+            elif not result.returncode or dest.exists():
+                raise Failure(f"{label} accepted")
+        record = ("--evidence", "../records/evidence.json")
+        explicit = (*record, "--candidate-tree", "../candidate")
+        fetch(main_tree, "ordinary", state="VERIFIED")
+        fetch(main_tree, "caller-relative", *explicit)
+        # Supply the old CPU-bundle plan with a valid artifact digest.
+        original = (folder / "13.zip").read_bytes()
+        old_selection = impact(rows, ["docs/product.md"], Inventory(candidate))
+        if old_selection["entries"] == expected["entries"]:
+            raise Failure("fixture did not distinguish the base and candidate selectors")
+        with zipfile.ZipFile(folder / "13.zip", "w") as out:
+            out.writestr("plan.json", json.dumps(dict(plan, selection=old_selection)))
+        old_artifacts = [dict(a, digest="sha256:" + gate.digest(folder / "13.zip")) if a["id"] == 13 else a for a in artifacts]
+        write(folder, "artifacts.json", json.dumps(dict(total_count=len(old_artifacts), artifacts=old_artifacts)))
+        fetch(main_tree, "old-plan", *explicit, accepted=False)
+        (folder / "13.zip").write_bytes(original)
+        write(folder, "artifacts.json", json.dumps(dict(total_count=len(artifacts), artifacts=artifacts)))
+        fetch(main_tree, "main-head", *record, accepted=False)
+        (main_tree / "boot.log").unlink()
+        fetch(main_tree, "missing-log", *explicit, accepted=False)
+        write(main_tree, "boot.log", "shell")
+        write(main_tree, "boot.medium", "changed")
+        fetch(main_tree, "altered-medium", *explicit, accepted=False)
+        write(main_tree, "boot.medium", "media")
+        write(candidate, "boot.medium", "media")
+        write(candidate, "boot.log", "shell")
+        fetch(candidate, "implicit", *record)
+        write(candidate, verifier, (ROOT / verifier).read_text() + "\n")
+        fetch(main_tree, "dirty-verifier", *explicit, accepted=False)
+        git(candidate, "restore", verifier)
+        git(candidate, "checkout", "-q", "--detach", previous)
+        verdict = subprocess.run([sys.executable, "-B", verifier, sha, "--evidence", record[1]],
+                                 cwd=candidate, env=dict(env, GITHUB_REPOSITORY=repo), capture_output=True)
+        if verdict.returncode == 0 or b"candidate HEAD" not in verdict.stderr:
+            raise Failure("candidate HEAD mismatch accepted")
+        git(candidate, "checkout", "-q", "--detach", sha)
+        for key, value in (("run_id", 20), ("attempt", 1), ("sha", base)):
+            write(folder, "records/evidence.json", json.dumps(dict(evidence, **{key:value})))
+            fetch(main_tree, "wrong-" + key, *explicit, accepted=False)
+
+        # A comparator-only push has a weekly check and no distribution medium.
+        git(candidate, "update-ref", "refs/remotes/origin/main", sha)
+        write(candidate, comparator, "# comparator changed\n")
+        tip = commit(candidate)
+        selection = comparison(candidate, rows, sha, tip, False, gate="main")
+        if selection["entries"] != [["example", "local"]] or selection["pc98"] != "none" or selection["powerpc"]:
+            raise Failure("comparator-only selection differs")
+        ident = dict(identity, sha=tip, kapi_base=sha)
+        artifacts.clear()
+        archive(13, "plan-2", "plan.json", json.dumps(dict(plan, identity=ident, base=sha, selection=selection)))
+        archive(14, f"verified-{tip}-a2", "summary.json", json.dumps(dict(summary, identity=ident, selection=selection)))
+        write(folder, "artifacts.json", json.dumps(dict(total_count=len(artifacts), artifacts=artifacts)))
+        write(folder, "run.json", json.dumps(dict(run, head_sha=tip)))
+        write(folder, "records/evidence.json", json.dumps(dict(evidence, sha=tip, boots=[])))
+        verdict = subprocess.run([sys.executable, "-B", verifier, tip, *record], cwd=candidate,
+                                 env=dict(env, GITHUB_REPOSITORY=repo), capture_output=True, text=True)
+        if verdict.returncode or "ACCEPTED" not in verdict.stdout:
+            raise Failure(f"comparator-only empty boots rejected: {verdict.stderr}")
+
+
+
 def verify(config):
     sha = "a" * 40
     repo = "owner/project"
@@ -308,6 +521,7 @@ esac
                 return gate.verify(repo, sha, dict(evidence, boots=[]))
 
         selection_artifact(run, docs_verdict)
+    verify_candidate_fetch()
 
 
 def verify_verdict(gate, repo, sha, evidence, run, artifacts, verify_boot):

@@ -41,7 +41,7 @@ SHA-256 を照合。第三者ミラーは使わない。プロキシは `https_p
 
 ### §8-2 ビルドパイプライン
 
-候補 SHA を `wt/int-*` に push し、`restructure-build` の同じ run の最新 attempt が選択計画の集計まで成功したことを確かめる。文書だけの変更も、その候補の PC-98 と PowerMac の起動記録を揃えて `python3 -B tools/ci/land_gate.py <SHA> --evidence <JSON>` を回す。 [CI 設計](design/tools/ci/ci_v2.md)
+候補 SHA を `wt/int-*` に push し、`restructure-build` の同じ run の最新 attempt が選択計画の集計まで成功したことを確かめる。清潔な候補作業木で fetch した origin/main を基点に、計画で選んだ機種の起動記録（媒体なしは `"boots": []`）を揃えて `python3 -B tools/ci/land_gate.py <SHA> --evidence <JSON>` を回す。 [CI 設計](design/tools/ci/ci_v2.md)
 
 ```
 === カーネルビルド ===
@@ -397,6 +397,8 @@ python3 tools/gen_memmap.py --manifest --check
 登録検査の本数は `lint` が数える登録 ID の数。構成ごとの行数と変異の件数は別に数え、実行対象はその回の選択計画で確認する。
 
 対象の契約を [登録仕様](design/tools/checks/registry_v2.md) と `tests/registry.toml` で確認し、`python3 -B -m tests.infra.ci run --check <id>` を回す。追加・変更した検査は `--mutate` 付きで回し、登録は `python3 -B -m tests.infra.ci lint` で照合する。担当ごとの完了条件は [ROLES §0](tasks/agents/ROLES.md)。
+
+通常 CI はパスごとの構成別入力の和を選ぶ。媒体は製品宣言で計算する。取り込み時は清潔な候補 HEAD から同じ基点で照合する。
 
 週次の全件は、pc98emu の Windows タスクスケジューラ「pc98emu weekly」が毎週月曜 01:00 JST に実行する（U63、初回 12-07、ログオン中のみ、スリープ解除なし）。GitHub では workflow_dispatch で手動実行できる。手元で週次の全構成を回すときは、リポジトリのルートで `python3 -B -m tests.infra.ci run --gate weekly` を実行する。変異も回すときは `--mutate` を付ける。
 - Ubuntu の apt 依存は [build-setup](../.github/actions/build-setup/action.yml) の一覧を参照。Python は `requirements.txt` と `markdown-it-py`、Rust は `rust-toolchain.toml`（`rust-src` を含む）に従い、フォントは `tools/preflight.sh --fix-fonts` で揃える。
@@ -924,7 +926,7 @@ python3 -B -m tests.infra.ci lint
 python3 -B -m tests.infra.ci run --check docs_links
 ```
 
-登録検査の全件は `python3 -B -m tests.infra.ci run --mutate` で実行する (§8-4)。PowerMac G4 の製品の像は `make ARCH=ppc PLATFORM=powermac` で作る。像の選択と出力先は本章の PowerPC 製品規則、CI の構成は [§8-6](#8-6-github-actions-での本体ビルド)、機種の技術資料は [docs/ppc/](ppc/README.md) を参照。
+登録検査の全件は `python3 -B -m tests.infra.ci run --gate weekly --mutate` で実行する (§8-4)。PowerMac G4 の製品の像は `make ARCH=ppc PLATFORM=powermac` で作る。像の選択と出力先は本章の PowerPC 製品規則、CI の構成は [§8-6](#8-6-github-actions-での本体ビルド)、機種の技術資料は [docs/ppc/](ppc/README.md) を参照。
 
 #### nano allocator の入力台帳 (T2f f1a)
 
@@ -1010,7 +1012,7 @@ GHCR イメージの公開は [CI イメージ設計](decisions/tools/CI_IMAGE_D
 
 今回の checks 成果物には実失敗の構成ログと evidence/ 以下の証拠を収める。
 
-[restructure-build.yml](../.github/workflows/restructure-build.yml) が変更の所属から媒体・検査・変異を選ぶ。文書だけの変更では文書に関わる検査を回し、媒体のビルドを省く。公開契約・ABI・ビルド規則・workflow・登録・影響不明の変更、週次・手動実行は全件。選び方は ci_v2 §10、取り込み条件は [ci_v2 §0](design/tools/ci/ci_v2.md)。選択計画の集計は同文書 §4 に従う。
+[restructure-build.yml](../.github/workflows/restructure-build.yml) が変更の所属から媒体・検査・変異を選ぶ。文書だけの変更では文書に関わる検査を回し、媒体のビルドを省く。公開契約は構成別入力、登録更新は変更 ID と登録検査を選ぶ。共有機構・ABI・一般ビルド規則・影響不明は週次専用を除く全候補、週次・手動全件では週次専用を含める。選び方は ci_v2 §10、取り込み条件は [ci_v2 §0](design/tools/ci/ci_v2.md)。選択計画の集計は同文書 §4 に従う。
 
 build-setup が時間切れになった時や、runner イメージの更新で apt のキャッシュが外れ始めた時は、PM が `gh workflow run cache-warm --ref main` を実行する。手動起動は workflow が既定枝の main に入ってから使える。main を指定すると、同じキーを使う `wt/**` のジョブから再利用できる。既定では `ubuntu-24.04` と `ubuntu-latest` の apt と、24.04 で構築する i386 を準備する。PPC のコンパイラも準備する場合は `-f warm_ppc=true` を付ける。
 

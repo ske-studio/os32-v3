@@ -5,13 +5,14 @@
 # artifact の API ダウンロードには認証が要る)。
 #
 # 使い方:
-#   tools/ci_fetch.sh [--branch main] [--sha SHA] [--media-ancestor] [--dir DIR] [--repo OWNER/REPO] [--dry-run] [--wait] [--allow-built] [--evidence JSON]
+#   tools/ci_fetch.sh [--branch main] [--sha SHA] [--media-ancestor] [--dir DIR] [--repo OWNER/REPO] [--dry-run] [--wait] [--allow-built] [--evidence JSON --candidate-tree DIR]
 #     --branch  最新の run をこのブランチから選ぶ (既定 main)
 #     --sha     このコミットの run を選ぶ (短縮 SHA 可。--branch と併用すると両方で絞る)
 #     --media-ancestor  --sha の媒体が無ければ、文書差分だけを親へたどる（要 Git 履歴・PyYAML）
 #     --dir     保存先の親 (既定 ./os32-ci)。中に artifact 名のディレクトリを作る
 #     --allow-built  実機調査用に BUILT から取得する (既定は VERIFIED 以上)
 #     --evidence JSON  land_gate で両機種の記録を照合して ACCEPTED を表示する
+#     --candidate-tree DIR  証拠を照合する清潔な候補作業木 (省略時は呼出元の作業木)
 #     --wait    指定した状態になるまで待つ
 #     --dry-run 選んだ run と artifact を表示するだけでダウンロードしない
 #
@@ -30,6 +31,7 @@ WAIT=0
 ALLOW_BUILT=0
 MEDIA_ANCESTOR=0
 EVIDENCE=""
+CANDIDATE_TREE=""
 
 usage() { awk 'NR>1 && !/^#/ {exit} NR>1 {sub(/^# ?/, ""); print}' "$0"; }
 
@@ -42,6 +44,7 @@ while [ $# -gt 0 ]; do
         --media-ancestor) MEDIA_ANCESTOR=1; shift ;;
         --allow-built) ALLOW_BUILT=1; shift ;;
         --evidence) EVIDENCE="$2"; shift 2 ;;
+        --candidate-tree) CANDIDATE_TREE="$2"; shift 2 ;;
         --wait)    WAIT=1; shift ;;
         --dry-run) DRY=1; shift ;;
         -h|--help) usage; exit 0 ;;
@@ -151,7 +154,16 @@ if [[ -n "$EVIDENCE" ]]; then
     python3 -c 'import json,sys
 e=json.load(open(sys.argv[1]))
 sys.exit((e["run_id"],e["attempt"]) != (int(sys.argv[2]),int(sys.argv[3])))' "$EVIDENCE" "$RUN_ID" "$ATTEMPT"
-    GITHUB_REPOSITORY="$REPO" python3 -B "$(dirname "$0")/ci/land_gate.py" "$HEAD_SHA" --evidence "$EVIDENCE"
+    EVIDENCE=$(realpath "$EVIDENCE")
+    CALLER=$(pwd -P)
+    CANDIDATE_TREE=$(git -C "${CANDIDATE_TREE:-$CALLER}" rev-parse --show-toplevel)
+    if [[ "$(git -C "$CANDIDATE_TREE" rev-parse HEAD)" != "$HEAD_SHA" ||
+          -n "$(git -C "$CANDIDATE_TREE" status --porcelain)" ]]; then
+        echo "ci_fetch.sh: 候補 HEAD と清潔な作業木が必要です" >&2
+        exit 1
+    fi
+    (cd "$CANDIDATE_TREE" && GITHUB_REPOSITORY="$REPO" python3 -B tools/ci/land_gate.py \
+        "$HEAD_SHA" --evidence "$EVIDENCE" --evidence-root "$CALLER")
     STATE=ACCEPTED
 fi
 echo "state:    $STATE (attempt $ATTEMPT)"

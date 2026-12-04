@@ -40,7 +40,7 @@ Worktrees have no `.env`. Before anything else, export
 | 迷う事 | 判断の基準 | 理由・出所 |
 |---|---|---|
 | どこまで手を動かすか | **その結果が自分の作業木と run の置き場 (`~/os32-tmp/run/<stage>/`) の中に閉じるか。** 閉じる物 (ソースの変更・ビルド・手元の検査・報告) は進める。外に及ぶ物 (コミット・push・CI・main や `wt/int-*`・NP21/W・NHD・HostDrv・実機・他の作業木) は、取り込みの単位と確かめを決める PM とユーザーの物なので、必要なら報告で提案する。sandbox も `.git` を読み取りにしている | ROLES §0、CLAUDE.md の [D1]〜[D2] |
-| どの検査を回すか | **自分が触ったファイルが入力になる検査と、自分が足した・変えた検査 (その変異を `--mutate` で)。** 加えて、触った機種の `make all` と層の検査 (`src_owner`・`build_sources`・`include_layers`・`link_layers`)。ほかの登録検査の全件は CI が回す | ユーザー 2026-12-02、os32-delegate |
+| どの検査を回すか | **自分が触ったファイルが入力になる検査と、自分が足した・変えた検査 (その変異を `--mutate` で)。** 加えて、触った機種の `make all` と層の検査 (`src_owner`・`build_sources`・`include_layers`・`link_layers`)。通常 CI は変更箇所の登録構成を選び、週次で全登録を回す | ユーザー 2026-12-02、os32-delegate |
 | 検査が通ったと言えるか | **最後のソースの変更より後に、最後まで走ったログか。** 途中のログの読み直しや、走りの中断・やり直しは、根拠にならないので数えない。前景で待つ | ROLES §0「検査」 |
 | 変更の大きさ | **課題に要る所だけか。** 周りの書き方に合わせ、関係ない書き直し・整形・名前の付け替えは差分に入れない。依頼が「処理・コードを減らす」なら、仕組みを足して解く案は採る前に費用と効き目を測り、効かなければ入れずに報告する | U53、POLICY_DEV §10 |
 | 仕組みを足すか | **シングルタスク・協調切替で実際に起きる事か。** 並行・横取り・悪意の相手・起きない番号の一周への備えは足さない。観測のための仕組みは製品の経路でなく kdebug の側に置く | POLICY_DEV §10 |
@@ -50,7 +50,7 @@ Worktrees have no `.env`. Before anything else, export
 | 音・速さの直し | **前後の出力が一致するか (PCM のバイト一致など依頼が決める物差し)。** 一致を保証できない変形は入れずに理由を書く。音や体感の良し悪しは、ユーザーが NP21/W で確かめる | ROLES §6 のクリティカルなチューニング |
 | 報告 | **読み手 (PM とユーザー) が、それだけで次を決められるか。** やった事・確かめた事 (ログの絶対パス)・確かめていない事・見つかった問題・次の方向の提案 (推奨付き) を書く。失敗と飛ばした手順もそのまま書く | [V4] |
 
-The PM pushes the candidate to `wt/int-*` and runs `python3 -B tools/ci/land_gate.py <SHA> --evidence <JSON>` before fast-forwarding main. The evidence identifies the successful latest attempt of the same restructure-build run and records boots for the machines selected by the plan. Documentation-only candidates supply an empty boots list.
+The PM pushes the candidate to `wt/int-*` and fetches origin/main in the clean candidate worktree. With HEAD at the full candidate SHA and origin/main its ancestor, the PM runs `python3 -B tools/ci/land_gate.py <SHA> --evidence <JSON>` there and verifies that the main worktree is on main at that same base before fast-forwarding main. The evidence identifies the successful latest attempt of the same restructure-build run and records boots for the machines selected by the plan. Documentation-only candidates supply an empty boots list.
 
 ## Coding Style & Naming Conventions
 

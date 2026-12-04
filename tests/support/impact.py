@@ -1,10 +1,15 @@
 """Select registered configurations and their distribution media for one Git diff."""
+import json
+import tomllib
+import yaml
 from fnmatch import fnmatchcase
 from pathlib import Path
 from subprocess import CalledProcessError
+from tests.support.registry import exemption, validate
 from tools.ownership import Inventory, OwnershipError, git
 
 PPC = ("core", "link", "sh", "link-sh", "powermac", "neg1")
+DOC_SUFFIXES = (".md", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg")
 GATE_CHECKS = {"collection_contract", "landing_evidence", "registry_fields", "test_registration"}
 
 
@@ -12,24 +17,34 @@ def weekly_configurations(rows):
     return {(row["id"], config) for row in rows for config in row.get("weekly_only", ())}
 
 
-def media_inputs(inventory):
-    import yaml
+def revision_media_inputs(root, revision):
     from tools.deploy_manifests import CORE_MANIFEST_RELPATHS
 
     inputs = ["docs/design/hwdev/hwdev_imports.md", "assets/ppc-fd-system.cfg",
               "assets/ipadic/*", "assets/joyo_kanji.txt", "lib/mucom88/*", "LICENSES/mucom88/*"]
-    for path in CORE_MANIFEST_RELPATHS:
-        data = (git(inventory.root, "show", f"{inventory.revision}:{path}") if inventory.revision
-                else (inventory.root / path).read_bytes())
-        entries = yaml.safe_load(data)["filesystem"]["files"]
-        inputs.extend(entry["host"] for entry in entries if not entry.get("host_only"))
-    import json
-    for path in ("build/ppc-fd-root.json", "build/ppc-ram-root.json"):
-        data = (git(inventory.root, "show", f"{inventory.revision}:{path}") if inventory.revision
-                else (inventory.root / path).read_bytes())
-        inputs.extend(json.loads(data).values())
-        inputs.append(path)
+    def read(path):
+        return git(root, "show", f"{revision}:{path}") if revision else (root / path).read_bytes()
+
+    try:
+        for path in CORE_MANIFEST_RELPATHS:
+            entries = yaml.safe_load(read(path))["filesystem"]["files"]
+            if not isinstance(entries, list) or not all(isinstance(e, dict) and isinstance(e.get("host"), str)
+                    and e["host"] and type(e.get("host_only", False)) is bool for e in entries):
+                raise ValueError("invalid files")
+            inputs.extend(entry["host"] for entry in entries if not entry.get("host_only"))
+        for path in ("build/ppc-fd-root.json", "build/ppc-ram-root.json"):
+            entries = json.loads(read(path))
+            if not isinstance(entries, dict) or not all(isinstance(v, str) and v for v in entries.values()):
+                raise ValueError("invalid root entries")
+            inputs.extend(entries.values())
+            inputs.append(path)
+    except (OSError, CalledProcessError, KeyError, TypeError, ValueError, yaml.YAMLError) as exc:
+        raise ValueError(f"{path}: {exc}") from exc
     return inputs
+
+
+def media_inputs(inventory):
+    return revision_media_inputs(inventory.root, inventory.revision)
 
 
 def scope(path, inventory, direct, product_inputs):
@@ -55,8 +70,7 @@ def scope(path, inventory, direct, product_inputs):
             or name in ("callconv.h", "os32x_hdr.c", "os32x_hdr.h", "syscall_code.h")
             or "abi" in name or "generation" in name or owner["kind"] == "ビルドの定義"):
         return "full"
-    claude_doc = path.startswith(".claude/") and Path(path).suffix.lower() in (
-        ".md", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg")
+    claude_doc = path.startswith(".claude/") and Path(path).suffix.lower() in DOC_SUFFIXES
     if path.startswith(".claude/") and not claude_doc:
         return "full"
     if owner["kind"] == "文書" or claude_doc:
@@ -83,7 +97,7 @@ def scope(path, inventory, direct, product_inputs):
     return "full"
 
 
-def impact(rows, paths, inventory, force=False, *, removed=None):
+def impact(rows, paths, inventory, force=False, *, removed=None, media_paths=None):
     scopes = {}
     direct_pairs = set()
     path_inventories = {}
@@ -96,6 +110,8 @@ def impact(rows, paths, inventory, force=False, *, removed=None):
             if not hasattr(owner_inventory, "media_inputs"):
                 owner_inventory.media_inputs = media_inputs(owner_inventory)
             product_inputs = owner_inventory.media_inputs
+        if media_paths is not None and path in media_paths:
+            product_inputs = [*product_inputs, path]
         media_changed |= any(fnmatchcase(path, pattern) for pattern in product_inputs)
         direct = {r["id"] for r in rows if path == f'tests/{r["subsystem"]}/{r["id"]}.py'
                   or any(path == source or path.startswith(source + "/") for source in r["sources"])}
@@ -194,7 +210,7 @@ def impact(rows, paths, inventory, force=False, *, removed=None):
 def read_inventory(root, revision):
     try:
         return Inventory(root, revision)
-    except (OwnershipError, CalledProcessError):
+    except (ValueError, OSError, CalledProcessError):
         return None  # The full run includes the ownership diagnostic.
 
 
@@ -213,6 +229,159 @@ def comparison_inputs(root, base, sha):
     return changes, inventory, removed
 
 
-def comparison(root, rows, base, sha, force):
+REGISTRY_CHECKS = {("registry_fields", "local"), ("test_registration", "local")}
+SOURCE_CHECKS = {("src_owner", "local"), ("build_sources", "pc98"),
+                 ("include_layers", "pc98"), ("link_layers", "pc98")}
+DOC_CHECKS = {(name, "local") for name in ("docs_links", "docs_navigation", "docs_source_refs", "docs_status")}
+STRUCTURAL_CHECKS = {name for name, _ in SOURCE_CHECKS | REGISTRY_CHECKS | DOC_CHECKS} | {
+    "c_dialect", "build_identity", "x86_media_build", "ppc_media_build", "ppc_install_media"}
+IMAGE_RECIPES = {"tools/ci/image/" + name for name in (
+    "Dockerfile", "allow.txt", "apt.txt", "audit.py", "build-audit.sh", "build.sh",
+    "install-packages.sh", "notice.py", "smoke.sh")}
+KAPI_FILES = set("""sdk/kapi.json sdk/gen_kapi.py sys/include/kapi_call_generated.h
+sys/include/ppc_kapi_adapter_generated.h sdk/include/os32/os32_kapi_generated.h
+sdk/include/os32/os32_kapi_slots.h sys/kapi/kapi_generated.c sys/kern/exec/exec_kapi_init.inc
+sdk/include/os32/os32_generations.h sdk/os32_generations.py sdk/rust/os32api/src/generations.rs
+sdk/include/os32/os32_unit_stamp.h sdk/crt/generations.inc sdk/link/generations.ld sdk/link/app.ld sdk/link/ppc/app.ld sdk/link/app_sys.ld
+sdk/link/ppc/app_sys.ld sdk/link/shlib.ld build/os32.ld""".split())
+
+
+def registered_keys(rows):
+    return [(row["id"], cfg) for row in rows for configs in row["arch"].values() for cfg in configs]
+
+
+def direct_checks(rows, path, target=None):
+    keys = set()
+    for row in rows:
+        body = path == f'tests/{row["subsystem"]}/{row["id"]}.py'
+        legacy = any(path == s or path.startswith(s + "/") for s in row["sources"])
+        for cpu, configs in row["arch"].items():
+            target_matches = not (cpu == "ppc" and target in ("x86", "pc98")
+                                  or cpu == "x86" and target in ("ppc", "powermac"))
+            for cfg in configs:
+                match = (path in row["config_sources"][cfg] if "config_sources" in row
+                         else legacy and target_matches)
+                if body or match or any(m.get("replace") == path and m["config"] == cfg for m in row["mutations"]):
+                    keys.add((row["id"], cfg))
+    return keys
+
+
+def check_scope(path, owner, direct, deployed):
+    if owner is None:
+        return "full"
+    name = Path(path).name
+    if path == "tests/registry.toml":
+        return "registry"
+    if Path(path).parent == Path("build/sources") and name.endswith(".mk"):
+        return "sources"
+    if path in IMAGE_RECIPES or path in (".github/workflows/ci-image.yml", "tools/ci/land_gate.py",
+                                         "tools/ci_fetch.sh", "tools/ci/media_ancestor.py"):
+        return "gate"
+    if path.startswith("tests/support/fixtures/"):
+        return "checks" if direct else "gate"
+    if (path.startswith(("tests/support/", "build/", ".github/")) or path in KAPI_FILES
+            or path in ("tests/infra/ci.py", "sys/include/memmap.h", "tools/ci/image/key.sh",
+                        "tools/ci/image/registry.py", "tools/ci/image/inputs.txt")
+            or path.startswith("tools/ownership") or name in ("Makefile", "Cargo.toml", "Cargo.lock",
+            "callconv.h", "os32x_hdr.c", "os32x_hdr.h", "syscall_code.h") or name.endswith(".mk")
+            or (owner["kind"] != "文書" and not path.startswith("tests/")
+                and ("generation" in name or "abi" in name))):
+        return "full"
+    if path.startswith(("tests/", "tools/")) and direct:
+        return "checks"
+    if deployed:
+        return "product"
+    if owner["kind"] == "文書":
+        if Path(path).suffix.lower() in (".py", ".sh", ".bash", ".ps1"):
+            return "checks" if direct else "full"
+        if path.startswith(".claude/") and Path(path).suffix.lower() not in DOC_SUFFIXES:
+            return "full"
+        return "docs"
+    if owner["kind"] == "ビルドの定義":
+        return "full"
+    if path.startswith(("sys/", "userland/", "lib/", "sdk/", "boot/")) and Path(path).suffix in (
+            ".S", ".s", ".asm", ".c", ".h", ".inc", ".rs"):
+        return "product"
+    return "checks" if direct else "full"
+
+
+def select_checks(rows, old_rows, changes, inventory, removed, products, gate, force=False, media_paths=None):
+    ordered = registered_keys(rows)
+    available = set(ordered)
+    old = {r["id"]: r for r in old_rows}
+    registry = {r["id"]: r for r in rows}
+    keys, scopes, related = set(), {}, {}
+    full = force or gate == "weekly" or not changes
+    for path, status in changes.items():
+        source_inventory = removed.get(path, inventory)
+        try:
+            owner = source_inventory.lookup(path) if source_inventory else None
+        except OwnershipError:
+            owner = None
+        inputs = old_rows if status == "D" else rows
+        matches = direct_checks(inputs, path, owner["target"] if owner else None)
+        direct = matches & available
+        deployed = (path in media_paths if media_paths is not None else
+                    source_inventory and any(fnmatchcase(path, p) for p in source_inventory.media_inputs))
+        kind = check_scope(path, owner, matches, deployed)
+        scopes[path] = kind
+        if kind == "registry":
+            changed = [r for r in rows if r != old.get(r["id"])]
+            selected = set(registered_keys(changed)) | REGISTRY_CHECKS
+        elif kind == "sources":
+            selected = SOURCE_CHECKS | direct
+        elif kind == "docs":
+            selected = DOC_CHECKS | direct
+            if any(r["spec"]["path"] == path for r in inputs):
+                selected.add(("test_registration", "local"))
+        else:
+            selected = direct.copy()
+            if kind == "gate":
+                selected.update((n, "local") for n in GATE_CHECKS)
+        if kind in ("sources", "product") and products["pc98"] == "distribution":
+            selected.add(("x86_media_build", "pc98"))
+            if gate == "main":
+                selected.add(("build_identity", "pc98"))
+        if (status in ("A", "D") and owner and Path(path).parts[0] in source_inventory.tables["OWN_SOURCE_ROOT"]
+                and Path(path).suffix in (".S", ".s", ".asm", ".c")):
+            selected.add(("build_sources", "pc98"))
+        full |= kind == "full"
+        keys.update(selected)
+        related[path] = {(n, c) for n, c in direct if n not in STRUCTURAL_CHECKS
+                         and kind != "registry" and not exemption(registry[n], c, gate)}
+    if full:
+        keys = available
+    return dict(products, full=full, paths=scopes, entries=[list(k) for k in ordered if k in keys],
+                skipped={f"{n}/{c}": "outside changed ownership and registered inputs"
+                         for n, c in ordered if (n, c) not in keys}), related
+
+
+def comparison(root, rows, base, sha, force, gate="main"):
     changes, inventory, removed = comparison_inputs(root, base, sha)
-    return impact(rows, changes, inventory, force, removed=removed)
+    current = revision_media_inputs(root, sha)
+    if inventory is not None:
+        inventory.media_inputs = current
+    old_patterns = []
+    unknown_media = False
+    if any(s != "A" for s in changes.values()):
+        try:
+            old_patterns = revision_media_inputs(root, base)
+        except ValueError:
+            unknown_media = True
+        for owner in removed.values():
+            if owner is not None:
+                owner.media_inputs = old_patterns
+    media_paths = {p for p, s in changes.items() if any(fnmatchcase(p, pattern)
+                  for pattern in ((current if s != "D" else []) + (old_patterns if s != "A" else [])))}
+    unknown_registry = False
+    try:
+        data = tomllib.loads(git(root, "show", f"{base}:tests/registry.toml").decode())
+        if data.keys() != {"check"}:
+            raise ValueError("expected check table")
+        old_rows = validate(data["check"])
+    except (CalledProcessError, ValueError, TypeError, KeyError):
+        old_rows = []
+        unknown_registry = True
+    force |= gate == "weekly" or unknown_media
+    products = impact(rows, {} if unknown_media else changes, inventory, force, removed=removed, media_paths=media_paths)
+    return select_checks(rows, old_rows, changes, inventory, removed, products, gate, force or unknown_registry, media_paths)[0]

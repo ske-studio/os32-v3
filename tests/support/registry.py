@@ -34,20 +34,20 @@ def relative(name):
     return string(name) and not Path(name).is_absolute() and ".." not in Path(name).parts and name == str(Path(name))
 
 
-def validate(checks, root):
+def validate(checks, root=None):
     ids, mutation_ids = set(), set()
     demand(isinstance(checks, list) and checks, "expected [[check]]")
     for row in checks:
         demand(isinstance(row, dict), "invalid check")
         missing = FIELDS - row.keys()
         demand(not missing, "missing field " + ", ".join(sorted(missing)))
-        demand(row.keys() <= FIELDS | {"deferred", "x86_seconds", "ppc_seconds", "weekly_only"}, "unexpected field")
+        demand(row.keys() <= FIELDS | {"deferred", "x86_seconds", "ppc_seconds", "weekly_only", "config_sources"}, "unexpected field")
         name = row["id"]
         demand(identifier(name) and name not in ids, f"invalid or duplicate id {name}")
         ids.add(name)
         owner = row["subsystem"]
         demand(string(owner) and owner in OWNERS, "invalid subsystem")
-        demand((root / "tests" / owner / f"{name}.py").is_file(), f"missing body {name}")
+        demand(root is None or (root / "tests" / owner / f"{name}.py").is_file(), f"missing body {name}")
         for field in ("environment", "level", "expect", "limits"):
             demand(string(row[field]), f"invalid {field}")
         demand(row["environment"] in ENVIRONMENTS, "unknown environment")
@@ -59,8 +59,7 @@ def validate(checks, root):
         demand(isinstance(spec, dict) and spec.keys() == {"path", "section"}, "invalid spec")
         path = spec["path"]
         demand(relative(path) and path.startswith("docs/") and not path.startswith(("docs/archive/", "docs/hw/")), "invalid spec path")
-        document = root / path
-        demand(document.is_file() and string(spec["section"]), "missing spec")
+        demand((root is None or (root / path).is_file()) and string(spec["section"]), "missing spec")
         arch = row["arch"]
         demand(isinstance(arch, dict) and arch and arch.keys() <= {"x86", "ppc", "host"}, "invalid arch")
         for cpu in ("x86", "ppc"):
@@ -71,6 +70,12 @@ def validate(checks, root):
         for values in arch.values():
             demand(strings(values) and all(map(config_component, values)) and configs.isdisjoint(values), "invalid configs")
             configs.update(values)
+        if "config_sources" in row:
+            inputs = row["config_sources"]
+            demand(isinstance(inputs, dict) and inputs.keys() == configs, "invalid config_sources configs")
+            for paths in inputs.values():
+                demand(strings(paths, empty=True) and all(relative(p) and p != "."
+                       and not any(ch in p for ch in "\\*?[]:\0") for p in paths), "invalid config_sources paths")
         if "weekly_only" in row:
             demand(strings(row["weekly_only"]) and set(row["weekly_only"]) <= configs, "invalid weekly_only")
         if "deferred" in row:
@@ -79,8 +84,9 @@ def validate(checks, root):
                    "invalid deferral")
             ledger_id = deferral["ledger"]
             demand(string(ledger_id) and re.fullmatch(r"[A-Za-z0-9_-]+", ledger_id), "invalid ledger ID")
-            ledger = (root / "docs/tasks/DEFERRED_TESTS.md").read_text()
-            demand(re.search(r"^\| " + re.escape(ledger_id) + r" \|", ledger, re.M), "unknown ledger ID")
+            if root is not None:
+                ledger = (root / "docs/tasks/DEFERRED_TESTS.md").read_text()
+                demand(re.search(r"^\| " + re.escape(ledger_id) + r" \|", ledger, re.M), "unknown ledger ID")
             conditions = deferral["config"]
             conditions = [conditions] if isinstance(conditions, str) else conditions
             demand(strings(conditions) and set(conditions) <= set(configs) and strings(deferral["gates"])
@@ -99,6 +105,24 @@ def validate(checks, root):
             target = next(mutation[k] for k in ("remove", "append", "replace") if k in mutation)
             demand(relative(target), "invalid mutation target")
     return checks
+
+
+def exemption(row, config, gate):
+    # The weekly gate measures every registration,
+    # including configurations that push and main candidates leave to it (U51・12-02 のユーザー決定).
+    if gate == "weekly":
+        gate = "main"
+    elif config in row.get("weekly_only", ()):
+        return "NOT_APPLICABLE", f"gate {gate}: weekly only"
+    if gate not in row["gates"]:
+        return "NOT_APPLICABLE", f"gate {gate} outside registration"
+    approval = row.get("deferred")
+    if approval and gate in approval["gates"]:
+        configs = approval["config"]
+        if config not in ([configs] if isinstance(configs, str) else configs):
+            return None
+        return "DEFERRED", f'{approval["ledger"]}: {config} at {gate}'
+    return None
 
 
 def load(root):

@@ -37,6 +37,23 @@ def verify(config):
                 continue
         raise Failure("invalid PPC weight accepted")
     configs = [c for values in row["arch"].values() for c in values]
+    inputs = dict.fromkeys(configs, [])
+    validate([dict(row, config_sources=inputs)], root)
+    for paths in ("a", [1], ["a", "a"], [""], ["/a"], ["."], ["../x"], ["a/./x"],
+                  ["a//x"], ["a/"], ["a\\x"], ["*.c"], ["a[1]"], ["make:all"]):
+        try:
+            validate([dict(row, config_sources=dict(inputs, **{configs[0]: paths}))], root)
+        except ValueError as exc:
+            if str(exc) == "invalid config_sources paths":
+                continue
+        raise Failure("invalid config_sources path accepted")
+    for invalid in (None, {}, dict(inputs, unknown=[])):
+        try:
+            validate([dict(row, config_sources=invalid)], root)
+        except ValueError as exc:
+            if str(exc) == "invalid config_sources configs":
+                continue
+        raise Failure("invalid config_sources keys accepted")
     validate([dict(row, weekly_only=configs)], root)
     for weekly in ([], ["unknown"], "core", [1]):
         try:

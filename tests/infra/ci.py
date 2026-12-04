@@ -15,7 +15,7 @@ import tempfile
 import time
 
 from tests.support.tracked import paths
-from tests.support.registry import config_component, load
+from tests.support.registry import config_component, exemption, load
 from tests.support.impact import comparison, impact, weekly_configurations
 from tools.ownership import Inventory, OwnershipError, git
 
@@ -265,24 +265,6 @@ def local_plan(rows, plan, args):
         else:
             print(f"{row['id']}/{config}: NOT_SELECTED ({reason})")
     return result
-
-
-def exemption(row, config, gate):
-    # The weekly gate measures every registration,
-    # including configurations that push and main candidates leave to it (U51・12-02 のユーザー決定).
-    if gate == "weekly":
-        gate = "main"
-    elif config in row.get("weekly_only", ()):
-        return "NOT_APPLICABLE", f"gate {gate}: weekly only"
-    if gate not in row["gates"]:
-        return "NOT_APPLICABLE", f"gate {gate} outside registration"
-    approval = row.get("deferred")
-    if approval and gate in approval["gates"]:
-        configs = approval["config"]
-        if config not in ([configs] if isinstance(configs, str) else configs):
-            return None
-        return "DEFERRED", f'{approval["ledger"]}: {config} at {gate}'
-    return None
 
 
 def manifest(plan, identity):
@@ -623,7 +605,7 @@ def main():
     expected = manifest(selection(rows, all_args), identity)
     plan_errors = []
     if args.base:
-        selected = comparison(ROOT, rows, args.base, commit, args.full)
+        selected = comparison(ROOT, rows, args.base, commit, args.full, gate=args.gate)
         args.impact = selected
         expected.update(base=args.base, selection=selected)
         keys = {tuple(key) for key in selected["entries"]}

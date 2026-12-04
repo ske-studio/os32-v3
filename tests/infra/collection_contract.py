@@ -5,6 +5,7 @@ import io
 import json
 from pathlib import Path
 import subprocess
+import re
 import sys
 import tempfile
 from types import SimpleNamespace
@@ -54,6 +55,7 @@ def verify_deleted_paths(rows):
         for path in ("docs/readme.md", "docs/product.md", "unknown/file",
                      ".claude/skills/guide.md", ".claude/skills/tool.py"):
             write(path, "initial\n")
+        write("tests/registry.toml", Path("tests/registry.toml").read_text())
         base = commit()
         docs_checks = [[row["id"], "local"] for row in rows if row["id"].startswith("docs_")]
 
@@ -90,8 +92,497 @@ def verify_deleted_paths(rows):
         for path in ("build/core.yaml", "userland/deploy.yaml"):
             write(path, "filesystem: {files: []}\n")
         result = plan()
-        check(result["paths"]["docs/product.md"] == "full", "deleted media input lost its base manifest")
+        check(result["paths"]["docs/product.md"] == "product", "deleted media input lost its base manifest")
 
+
+# Required REDs for the ordinary configurations in the fixed comparison cases.
+FIXED_MUTATIONS = {
+    ("x86_media_build", "pc98"): (
+        "changed_fmgen_notice x86_missing_iso"
+    ).split(),
+    ("build_identity", "pc98"): (
+        ""
+    ).split(),
+    ("ring3_instructions", "pc98"): (
+        "user_halt fault_extra_halt fault_moved_halt user_bswap"
+    ).split(),
+    ("src_owner", "local"): (
+        "owner_conflict misplaced_cpu_header"
+    ).split(),
+    ("build_sources", "pc98"): (
+        ""
+    ).split(),
+    ("include_layers", "pc98"): (
+        "shell_device_header new_nasm_device_edge other_component_import_macro resident_import_macro"
+    ).split(),
+    ("link_layers", "pc98"): (
+        "generated_input_cpu private_slot_extent private_stub_missing"
+    ).split(),
+    ("c_dialect", "pc98"): (
+        "sqlite_language weaken_vla"
+    ).split(),
+    ("gfx_provider_boundary", "pc98"): (
+        "gfx_ver_premature_target gfx_ver_lost_saved_target gfx_pc98_direct_data gfx_repeat_enumeration "
+        "gfx_start_during_prepare gfx_start_short_stride gfx_provider_poll_selected gfx_provider_skip_exit "
+        "gfx_provider_single_display gfx_provider_total_plane"
+    ).split(),
+    ("gfx_provider_boundary", "powermac"): (
+        "gfx_of_direct_palette gfx_of_skip_register"
+    ).split(),
+    ("input_exec_command", "pc98"): (
+        "ex_drop_scan_probe ex_scan_next_block ex_scan_next_path ex_remove_existing ex_follow_dest "
+        "ex_unlink_alias ex_serial_alias ex_fat_case ex_print_fat ex_print_iso ex_print_kind ex_print_size "
+        "ex_open_leak ex_print_interrupted ex_unlink_link_name ex_keep_partial ex_copy_close "
+        "ex_move_unlink ex_move_after_publish ex_move_bad_size ex_stop_eats_key ex_omit_output "
+        "ex_omit_copy ex_omit_wait ex_skip_rescue ex_skip_stop_display ex_only_hw ex_only_normal "
+        "ex_short_circuit ex_exit_shell"
+    ).split(),
+    ("pc98_loop_mount", "pc98"): (
+        "keep_stale_loop discard_live_loop raw_cd_conversion pvd_raw_error fd_generation_role "
+        "missing_loop_name count_loop_as_hd allow_mounted_format allow_mounted_detach ignore_backing_pin "
+        "block_forced_unmount allow_duplicate_path allow_duplicate_image truncate_before_workspace "
+        "reserve_resident_bitmaps extra_hd_read reuse_loop_device"
+    ).split(),
+    ("install_replace", "pc98"): (
+        "installer_repeat_commit_failure installer_ignore_partition view_offset_twice "
+        "view_write_before_admission restore_public_write cd_skip_old_layout skip_replace_confirmation "
+        "powermac_root_cap"
+    ).split(),
+    ("docs_links", "local"): (
+        "docs_links_invalid docs_links_arch_missing"
+    ).split(),
+    ("docs_navigation", "local"): (
+        "docs_navigation_invalid"
+    ).split(),
+    ("docs_source_refs", "local"): (
+        "docs_source_refs_invalid"
+    ).split(),
+    ("docs_status", "local"): (
+        "unknown_status"
+    ).split(),
+    ("collection_contract", "local"): (
+        "allow_linked_root ignore_local_selection drop_empty_bundle x86_pack_target light_first "
+        "share_unmeasured repack_filtered allow_linked_row omit_evidence_upload build_docs_media "
+        "ignore_deleted_ownership ignore_deleted_media_inputs omit_net_image forward_red "
+        "first_missing_only drop_userland_check drop_declared_configs drop_spec_input drop_shared_program "
+        "allow_reuse drop_direct_configuration restore_cpu_bundle full_public_contract "
+        "overwrite_path_union drop_registry_diagnostics drop_deleted_registry_diagnostics "
+        "ignore_forced_selection derive_media_from_rows drop_gdt_compile_input drop_nasm_link_input "
+        "drop_descriptor_header skip_unwired_source drop_program_on_full_media hal_on_both_cpus "
+        "assign_mixed_function use_candidate_for_deleted_source stop_on_old_declaration "
+        "allow_bad_candidate_declaration drop_new_include_layer drop_new_include_dialect"
+    ).split(),
+    ("landing_evidence", "local"): (
+        "accept_failed_summary accept_built accept_stale_attempt accept_failed_selftest "
+        "require_fd_selftest accept_fd_for_distribution ignore_fd_commit accept_empty_boots "
+        "require_docs_boot accept_partial_boot skip_docs_media_fallback cross_non_docs_media "
+        "docs_deleted_at_head cross_claude_script ignore_candidate_head ignore_current_base "
+        "allow_missing_red call_base_verifier"
+    ).split(),
+    ("registry_fields", "local"): (
+        "allow_unsafe_config allow_oversized_weight lint_accepts_missing partial_config_sources "
+        "logical_config_source"
+    ).split(),
+    ("test_registration", "local"): (
+        "unregistered_test registered_body_missing registered_section_missing"
+    ).split(),
+    ("input_exec_boundary", "pc98"): (
+        "ex_keep_begin ex_keep_end ex_keep_delivery ex_keep_exit ex_clear_display_at_end ex_lose_display "
+        "ex_owner_only ex_stay_waiting ex_kill_in_wrap ex_skip_abort ex_lose_typeahead"
+    ).split(),
+    ("input_exec_boundary", "link-sh"): (
+        "ppc_ignore_child"
+    ).split(),
+    ("vfs_mount_route", "pc98"): (
+        "route_slash_pc98 mount_hd00_prefix"
+    ).split(),
+    ("vfs_mount_route", "powermac"): (
+        "route_slash_powermac install_exact_root"
+    ).split(),
+}
+
+
+def verify_fixed_plans(rows, inventory):
+    from tests.support.impact import PPC, impact, select_checks, weekly_configurations
+    M = {("x86_media_build", "pc98")}
+    I = {("build_identity", "pc98")}
+    L = {("include_layers", "pc98")}
+    C = {("c_dialect", "pc98")}
+    K = {("link_layers", "pc98")}
+    B = {("build_sources", "pc98")}
+    Q = {("ring3_instructions", "pc98")}
+    R = {("registry_fields", "local"), ("test_registration", "local")}
+    G = R | {("collection_contract", "local"), ("landing_evidence", "local")}
+    D = {(name, "local") for name in ("docs_links", "docs_navigation", "docs_source_refs", "docs_status")}
+    S = L | K | B | {("src_owner", "local")}
+    gfx = {("gfx_provider_boundary", cfg) for cfg in ("pc98", "powermac")}
+    H, P, T = "distribution", list(PPC), ["sh", "link-sh", "powermac"]
+    all_keys = {(r["id"], cfg) for r in rows for configs in r["arch"].values() for cfg in configs}
+    weekly = weekly_configurations(rows)
+    all_main = all_keys - weekly
+    gdt = "sys/arch/x86/kernel/gdt.c"
+    iso = "tools/ci/compare_install_iso.py"
+    cases = [
+        (gdt, M | I | L | C | K, H, [], False, False),
+        ("sys/arch/x86/x86_desc.h", M | I | L | C, H, P, True, True),
+        ("sys/arch/x86/kernel/unwired.c", M | I | B, H, P, True, True),
+        ("sys/dev/net/ne2000/ne2000_io.asm", M | I | L | K, H, P, False, False),
+        ("sys/platform/powermac/system.c", M | I, H, P, False, False),
+        ("sys/platform/powermac/apm.c", M | I, H, P, False, False),
+        ("sys/platform/powermac/display_provider.c", M | I | {("gfx_provider_boundary", "powermac")}, H, P, False, False),
+        ("sys/hal/gfx/gfx_scroll.c", M | I | L | C | K | gfx, H, P, False, False),
+        ("userland/diag/faulttest.c", M | I | Q | C, H, [], True, False),
+        ("lib/lz4.c", M | I | Q | L | C | K, H, P, True, False),
+        ("userland/shell/cmd_dir.c", M | I | Q | L | C | {("input_exec_command", "pc98")}, H, T, True, False),
+        ("sys/include/ide_contract.h", M | I | Q | L | C | {(n, "pc98") for n in ("pc98_loop_mount", "input_exec_command", "install_replace")}, H, P, True, True),
+        ("build/sources/ownership.mk", M | I | S, H, P, True, True),
+        ("docs/manpages/ver.1", M | I, H, P, True, True),
+        ("docs/manpages/format.1", M | I, H, P, True, True),
+        ("docs/INDEX.md", D, "none", [], False, False),
+        ("docs/design/tools/ci/ci_v2.md", D | {("test_registration", "local")}, "none", [], False, False),
+        ("tools/ci/land_gate.py", G, "none", [], False, False),
+        (iso, set(), "none", [], False, False),
+        (gdt + " " + iso, M | I | L | C | K, H, [], False, False),
+        ("tools/ci/image/Dockerfile", G, H, P, True, True),
+        ("docs/INDEX.md tools/ci/land_gate.py", D | G, "fd", ["core"], False, False),
+        ("tests/fs/vfs_mount_route.py", {("vfs_mount_route", c) for c in ("pc98", "powermac")}, "none", [], False, False),
+        ("tests/input/input_exec_boundary.py", {("input_exec_boundary", c) for c in ("pc98", "link-sh")}, "none", [], False, False),
+    ]
+    cases.append(("tests/registry.toml", R, H, P, True, True))
+    for path in ("tests/registry.toml tests/support/product.py", "sdk/include/os32/os32_kapi_generated.h", "build/image.mk", "unknown/path",
+                 "tools/ci/image/key.sh", "tools/ci/image/registry.py", "tools/ci/image/inputs.txt"):
+        cases.append((path, all_main, H, P, True, True))
+    unwired = "sys/arch/x86/kernel/unwired.c"
+    cases.append((unwired + " build/sources/ownership.mk", M | I | S, H, P, True, True))
+    from tests.support.impact import comparison, direct_checks, read_inventory
+    from tests.support.registry import validate
+    from tools.ownership import git
+    import tomllib
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        git(root, "init", "-q")
+        git(root, "config", "user.email", "plan@example.invalid")
+        git(root, "config", "user.name", "Plan Test")
+
+        def write(path, data):
+            target = root / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(data)
+
+        def commit():
+            git(root, "add", "-A")
+            git(root, "-c", "commit.gpgsign=false", "commit", "-qm", "fixture")
+            return git(root, "rev-parse", "HEAD").decode().strip()
+
+        registry_path = "tests/registry.toml"
+        registry_text = Path(registry_path).read_text()
+        header = "sys/arch/x86/gdt_input.h"
+        gfx_path = "sys/hal/gfx/gfx_scroll.c"
+        doc = "docs/manpages/ver.1"
+        declaration = "userland/deploy.yaml"
+        fixture_files = {p for paths, *_ in cases for p in paths.split() if p in inventory.paths}
+        for table in ("OWN_FILE", "OWN_HEADER", "OWN_BUILD_ROLE", "OWN_CONTRACT"):
+            fixture_files.update(inventory.tables[table])
+        # The ownership validator needs indexed names. Only the manifests and
+        # registration participate by content in these comparison fixtures.
+        for path in fixture_files:
+            write(path, "")
+        for path in (registry_path, "build/sources/ownership.mk", "build/sdk.mk", declaration,
+                     "build/core.yaml", "build/ppc-fd-root.json", "build/ppc-ram-root.json"):
+            write(path, Path(path).read_text())
+        write(header, "/* unused */")
+        base = commit()
+
+        def reset(revision=base):
+            git(root, "checkout", "-q", "--detach", revision)
+
+        def plan(previous, head, wanted, products, gate="main", force=False, candidate_rows=None):
+            candidate_rows = rows if candidate_rows is None else candidate_rows
+            out = root / ".git/fixture-plan"
+            argv = ["ci", "plan", "--base", previous, "--gate", gate, "--output", str(out), "--mutate"]
+            if force:
+                argv.append("--full")
+            with patch.object(ci, "ROOT", root), patch.object(ci, "load", return_value=candidate_rows), \
+                    patch.object(sys, "argv", argv), patch.dict(ci.os.environ, GITHUB_EVENT_NAME="push"), \
+                    redirect_stdout(io.StringIO()):
+                check(ci.main() == 0, "candidate CLI plan failed")
+            manifest = json.loads((out / "plan.json").read_text())
+            check(manifest["identity"]["sha"] == head, "candidate CLI used the wrong HEAD")
+            keys = {(e["id"], e["config"]) for e in manifest["entries"]}
+            result = manifest["selection"]
+            check(len(keys) == len(manifest["entries"]), "duplicate planned configuration")
+            check(keys == wanted, f"plan {result['paths']} {gate} rows: missing {wanted-keys}, extra {keys-wanted}")
+            actual = (result["pc98"], result["powerpc"], result["userland"], result["sdk"])
+            check(actual == products, f"plan {result['paths']} media {actual} != {products}")
+            by_id = {r["id"]: r for r in candidate_rows}
+            for entry in manifest["entries"]:
+                key = entry["id"], entry["config"]
+                row = by_id[key[0]]
+                required = FIXED_MUTATIONS.get(key)
+                if gate == "weekly" or required is None:
+                    required = [m["id"] for m in row["mutations"] if m["config"] == key[1]]
+                if ci.exemption(row, key[1], gate):
+                    required = []
+                check(sorted(entry["mutations"]) == sorted(required), f"{key}: plan mutation set")
+            print(gate, result["paths"], sorted(keys), actual,
+                  {e["id"] + "/" + e["config"]:e["mutations"] for e in manifest["entries"]})
+            (out / "plan.json").unlink()
+            out.rmdir()
+            return result
+
+        full_products = (H, P, True, True)
+        with patch("tools.ownership_images.image_dependencies", return_value=inventory.declared_images):
+            for paths, expected, pc98, powerpc, userland, sdk in cases:
+                reset()
+                for path in paths.split():
+                    (root / path).parent.mkdir(parents=True, exist_ok=True)
+                    with (root / path).open("a") as stream:
+                        stream.write("\n# fixture\n")
+                head = commit()
+                products = (pc98, powerpc, userland, sdk)
+                result = plan(base, head, expected, products)
+                plan(base, head, expected - I if expected != all_main else expected, products, "push")
+                if paths == "sys/platform/powermac/display_provider.c":
+                    with patch("tests.support.product.recipes", side_effect=AssertionError("unexpected recipes")), \
+                         patch("tools.ownership_images.image_dependencies", side_effect=AssertionError("unexpected media graph")):
+                        _, related = select_checks(rows, rows, {paths: "M"}, inventory, {}, result,
+                                                   "main", media_paths=set())
+                    check(related[paths] == {("gfx_provider_boundary", "powermac")}, "display functional check")
+                if paths == gdt + " " + iso:
+                    _, related = select_checks(rows, rows, {p: "M" for p in (gdt, iso)}, inventory, {},
+                                               result, "main")
+                    check(not related[iso] and not related[gdt], "unrelated functional check")
+                if paths == gdt:
+                    plan(base, head, all_main, full_products, force=True)
+                    plan(base, head, all_keys, full_products, "weekly")
+                if paths == "sys/platform/powermac/system.c":
+                    selected = {c for n, c in result["entries"] if n == "hal_contracts"}
+                    check(selected == {"sh", "link-sh", "powermac"}, "HAL input configurations")
+            for path, target, expected, products in (
+                    (doc, None, M | I, full_products), (doc, "docs/note.md", M | I | D, full_products),
+                    ("docs/INDEX.md", None, D, ("none", [], False, False)),
+                    ("docs/INDEX.md", "docs/note.md", D, ("none", [], False, False))):
+                reset()
+                if target:
+                    (root / path).rename(root / target)
+                else:
+                    (root / path).unlink()
+                plan(base, commit(), expected, products)
+
+            reset()
+            (root / gfx_path).unlink()
+            blocks = re.split(r"(?m)^\[\[check\]\]$", registry_text)
+            changed = []
+            for block in blocks[1:]:
+                row, = tomllib.loads("[[check]]" + block)["check"]
+                if row["id"] in ("include_layers", "c_dialect", "link_layers", "gfx_provider_boundary"):
+                    block = block.replace('  "' + gfx_path + '",\n', '')
+                changed.append(block)
+            new_text = "[[check]]".join([blocks[0], *changed])
+            write(registry_path, new_text)
+            head = commit()
+            new_rows = validate(tomllib.loads(new_text)["check"])
+            result = plan(base, head, M | I | B | R | L | C | K | gfx, full_products, candidate_rows=new_rows)
+            deleted, _ = select_checks(new_rows, rows, {gfx_path:"D"}, read_inventory(root, head),
+                                       {gfx_path:read_inventory(root, base)}, result, "main", media_paths=set())
+            check({tuple(k) for k in deleted["entries"]} - weekly == M | I | B | L | C | K | gfx,
+                  "old source registration lost")
+            reset()
+            renamed = "sys/arch/x86/kernel/renamed.c"
+            (root / gdt).rename(root / renamed)
+            head = commit()
+            for p, status, owner in ((gdt, "D", read_inventory(root, base)), (renamed, "A", read_inventory(root, head))):
+                result, _ = select_checks(rows, rows, {p:status}, owner, {}, dict(pc98=H), "main", media_paths=set())
+                check(["build_sources", "pc98"] in result["entries"], "translation unit status")
+
+            reset()
+            write(gdt, '#include "../gdt_input.h"\n')
+            def add_header(block):
+                if any(block.startswith('\nid = "' + n + '"') for n in ("c_dialect", "include_layers")):
+                    return block.replace('pc98 = [\n', 'pc98 = [\n  "' + header + '",\n', 1)
+                return block
+            new_text = "[[check]]".join(add_header(block) for block in blocks)
+            write(registry_path, new_text)
+            b = commit()
+            new_rows = validate(tomllib.loads(new_text)["check"])
+            plan(base, b, M | I | L | C | K | R, full_products, candidate_rows=new_rows)
+            write(header, "/* now used */")
+            plan(b, commit(), M | I | L | C, full_products, candidate_rows=new_rows)
+
+            # Registration edits apply to the candidate, independent of body additions/deletions.
+            fixture_block = next(block for block in blocks if block.startswith('\nid = "docs_status"'))
+            def registration(name):
+                return "[[check]]" + fixture_block.replace("docs_status", name).replace("unknown_status", "bad_" + name)
+            fixture = "tests/tools/fixture_check.py"
+            host_added = validate(tomllib.loads(registry_text + registration("fixture_check"))["check"])
+            host_next = validate(tomllib.loads(registry_text + registration("fixture_next"))["check"])
+            for old, new, added_keys in ((rows, host_added, {("fixture_check", "local")}),
+                                         (host_added, rows, set()), (host_added, host_next, {("fixture_next", "local")})):
+                result, _ = select_checks(new, old, {registry_path:"M"}, inventory, {}, dict(pc98=H),
+                                          "main", media_paths=set())
+                check({tuple(k) for k in result["entries"]} == R | added_keys, "registry-only changes")
+            reset()
+            write(registry_path, registry_text + registration("fixture_check"))
+            write(fixture, "pass\n")
+            added = commit()
+            fixture_rows = validate(tomllib.loads((root / registry_path).read_text())["check"])
+            plan(base, added, R | {("fixture_check", "local")}, full_products, candidate_rows=fixture_rows)
+            write(registry_path, registry_text + registration("fixture_check").replace('level = "L0"', 'level = "L1"').replace('expect = "', 'expect = "updated '))
+            updated = commit()
+            updated_rows = validate(tomllib.loads((root / registry_path).read_text())["check"])
+            plan(added, updated, R | {("fixture_check", "local")}, full_products, candidate_rows=updated_rows)
+            (root / fixture).rename(root / "tests/tools/fixture_next.py")
+            write(registry_path, registry_text + registration("fixture_next"))
+            head = commit()
+            renamed_rows = validate(tomllib.loads((root / registry_path).read_text())["check"])
+            plan(updated, head, R | {("fixture_next", "local")}, full_products, candidate_rows=renamed_rows)
+            (root / "tests/tools/fixture_next.py").unlink()
+            write(registry_path, registry_text)
+            plan(head, commit(), R, full_products)
+
+            reset()
+            weekly_row = next(r for r in rows if set(sum(r["arch"].values(), [])) == set(r.get("weekly_only", [])))
+            new_text = "[[check]]".join(b.replace('expect = "', 'expect = "updated ', 1)
+                       if b.startswith('\nid = "' + weekly_row["id"] + '"') else b for b in blocks)
+            write(registry_path, new_text)
+            result = plan(base, commit(), R, full_products, candidate_rows=validate(tomllib.loads(new_text)["check"]))
+            check({c for n, c in result["entries"] if n==weekly_row["id"]} == set(weekly_row["weekly_only"]),
+                  "weekly registry update")
+
+            # Compare the next isolated edits after removing the last include,
+            # changing a generator input and moving the host probe to PowerMac.
+            reset()
+            last = "sys/arch/x86/last_reader.h"
+            first = "tests/support/fixtures/old_generator.c"
+            second = "tests/support/fixtures/new_generator.c"
+            host = "tests/support/fixtures/host_probe.c"
+            for path in (last, first, second, host):
+                write(path, "/* fixture input */")
+            write(gdt, '#include "../last_reader.h"\n')
+            def host_registry(inputs):
+                values = ", ".join(f"{cfg} = {json.dumps(paths)}" for cfg, paths in inputs.items())
+                return (registry_text + registration("fixture_route")
+                        .replace('arch = { host = ["local"] }', 'arch = { x86 = ["pc98"], ppc = ["powermac"] }')
+                        .replace('config = "local"', 'config = "pc98"')
+                        + "\nconfig_sources = { " + values + " }\n")
+            def probe_body(generator, host_config):
+                return ("from pathlib import Path\nimport subprocess\n\n"
+                        "def probe(config, output):\n"
+                        f'    source = "{gdt}" if config == "pc98" else "sys/platform/powermac/probe.c"\n'
+                        '    subprocess.run(["cc", "-I.", "-fsyntax-only", source], check=True)\n'
+                        f'    if config == "pc98":\n        output.write_bytes(Path("{generator}").read_bytes())\n'
+                        f'    if config == "{host_config}":\n        subprocess.run(["cc", "-fsyntax-only", "{host}"], check=True)\n')
+            write("sys/platform/powermac/probe.c", f'#include "{last}"\n')
+            write("tests/tools/fixture_route.py", probe_body(first, "pc98"))
+            old_text = host_registry({"pc98": [gdt, last, first, host], "powermac": ["sys/platform/powermac/probe.c", last]})
+            write(registry_path, old_text)
+            commit()
+            write(gdt, "/* include removed */")
+            write("tests/tools/fixture_route.py", probe_body(second, "powermac"))
+            current_text = host_registry({"pc98": [gdt, second], "powermac": ["sys/platform/powermac/probe.c", last, host]})
+            write(registry_path, current_text)
+            b = commit()
+            moved_rows = validate(tomllib.loads(current_text)["check"])
+            for path, cfgs in ((last, ["powermac"]), (first, []), (second, ["pc98"]), (host, ["powermac"])):
+                reset(b)
+                write(path, "/* next change */")
+                head = commit()
+                result = comparison(root, moved_rows, b, head, False)
+                check({c for n, c in result["entries"] if n == "fixture_route"} == set(cfgs),
+                      f"moved input: {path}")
+                with patch("tests.support.product.recipes", side_effect=AssertionError("unexpected recipes")), \
+                     patch("tools.ownership_images.image_dependencies", side_effect=AssertionError("unexpected media graph")):
+                    direct = direct_checks(moved_rows, path)
+                check({c for n, c in direct if n == "fixture_route"} == set(cfgs), f"static input: {path}")
+                print("moved input", path, cfgs)
+
+            reset()
+            legacy = re.sub(r"(?ms)^config_sources = \{ .*?^\] \}\n", "", registry_text)
+            write(registry_path, legacy)
+            before = commit()
+            write(registry_path, registry_text)
+            write("tests/support/product.py", "# shared helper changed\n")
+            plan(before, commit(), all_main, full_products)
+
+            reset()
+            (root / declaration).unlink()
+            broken = commit()
+            (root / doc).unlink()
+            write(declaration, Path(declaration).read_text())
+            try:
+                plan(broken, commit(), all_main, full_products)
+            except ValueError as exc:
+                raise Failure(f"old declaration unexpectedly required: {exc}") from exc
+            for invalid in (None, "filesystem: {files: {}}"):
+                reset()
+                (root / doc).unlink()
+                if invalid is None:
+                    (root / declaration).unlink()
+                else:
+                    write(declaration, invalid)
+                try:
+                    comparison(root, rows, base, commit(), False)
+                except ValueError as exc:
+                    check(declaration in str(exc), "missing candidate declaration path")
+                    print("invalid candidate media", "missing" if invalid is None else "files type", exc)
+                else:
+                    raise Failure("accepted invalid candidate media declaration")
+            reset()
+            (root / registry_path).unlink()
+            missing = commit()
+            write(registry_path, registry_text)
+            plan(missing, commit(), all_main, full_products)
+            reset()
+            write(registry_path, registry_text + '\nconfig_sources = { invalid = [] }\n')
+            invalid = commit()
+            write(registry_path, registry_text)
+            plan(invalid, commit(), all_main, full_products)
+
+
+
+def verify_candidate_registry():
+    from tests.support.registry import load
+    from tools.ownership import git
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        git(root, "init", "-q")
+        (root / "tests/tools").mkdir(parents=True)
+        (root / "docs").mkdir()
+        (root / "docs/spec.md").write_text("# Fixture\n")
+        body = root / "tests/tools/example.py"
+        body.write_text("pass\n")
+        path = root / "tests/registry.toml"
+        good = """[[check]]
+id = "example"
+subsystem = "tools"
+level = "M"
+sources = ["tests/tools/example.py"]
+arch = {host=["local"]}
+spec = {path="docs/spec.md", section="Fixture"}
+environment = "python"
+needs = []
+gates = ["main"]
+expect = "fixture"
+limits = "fixture"
+mutations = [{id="fixture_bad", config="local", when="after_build", remove="docs/spec.md", fail="fixture"}]
+"""
+        path.write_text(good)
+        git(root, "add", ".")
+        check(len(load(root)) == 1, "valid candidate rejected")
+        argv = ["ci", "plan", "--base", "HEAD", "--full"]
+        for invalid in ("[[check", "other = 1\n" + good, good + good,
+                        good + 'config_sources = { other = [] }\n', good + 'config_sources = { local = [".."] }\n',
+                        good.replace('id = "example"', 'id = "missing_body"')):
+            path.write_text(invalid)
+            with patch.object(ci, "ROOT", root), patch.object(sys, "argv", argv), \
+                    patch.object(ci, "comparison", side_effect=AssertionError("unvalidated candidate")):
+                try:
+                    ci.main()
+                except ValueError:
+                    continue
+                raise Failure("invalid candidate registration accepted")
 
 def verify_selection():
     import tomllib
@@ -252,6 +743,8 @@ def verify_selection():
               and entries == docs_entries | {("test_registration", "local")}, f"spec scope: {path}")
     _, entries = plan("docs/KAPI_SPEC.md")
     check(entries == docs_entries | {("test_registration", "local")}, "KAPI document input")
+    verify_candidate_registry()
+    verify_fixed_plans(registered, inventory)
 
 
 

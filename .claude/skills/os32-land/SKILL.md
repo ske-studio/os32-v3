@@ -134,12 +134,18 @@ GitHub の CI (ユーザー決定 2026-11-05、メインストリームを含む
 ## 5. main への取り込みと CI
 
 ```bash
-git switch main
-python3 -B tools/ci/land_gate.py <SHA> --evidence <JSON> &&
-git merge --ff-only <SHA>
-git push -q origin main
+(cd "$candidate" && git fetch origin main &&
+ test "$(git rev-parse HEAD)" = "$sha" &&
+ git merge-base --is-ancestor origin/main "$sha" &&
+ python3 -B tools/ci/land_gate.py "$sha" --evidence "$evidence") &&
+test "$(git -C "$main_tree" branch --show-current)" = main &&
+test "$(git -C "$main_tree" rev-parse HEAD)" = "$(git -C "$candidate" rev-parse origin/main)" &&
+git -C "$main_tree" merge --ff-only "$sha" &&
+git -C "$main_tree" push origin main
 ```
 
+- `candidate` は清潔な候補作業木、`evidence` は絶対パス。本線からの取得は `--candidate-tree "$candidate"` と `--evidence "$evidence"` を指定する。初回取り込み前は候補版 ci_fetch.sh を本線から呼ぶ。基点が進んだら新基点の候補 push と起動証拠を取り直す。
+- 変更した動作ごとに当該パスの関係行と expect を確かめる。該当行がなければ同じ候補 SHA の利用入口・構成・期待・結果・ログを記録する。比較器と PowerMac HAL の指定実行は [CI 設計 §10](../../../docs/design/tools/ci/ci_v2.md#10-変更の所属による選択u29) に従う。
 - 取り消された attempt は成功に数えない。
 - main の restructure-build が赤なら最優先で直す。
 - 実機に入れる SHA は VERIFIED 以上のものを選ぶ (os32-realhw-update)。

@@ -64,6 +64,8 @@ verify は毎回、候補の木内の空ディレクトリを OS32_VERIFY_OUT �
 
 集計ジョブは全ての束を needs に指定し、失敗時も各束の終了を待って collect を実行する。再実行時は全ジョブを回し直す。計画と各束の結果は attempt ごとの成果物に保存し、collect は今回の attempt の分だけを集計する。
 
+集計は候補の登録と同じ gate で基点との差分を再計算し、選択行・変異と媒体ジョブの要否を照合する。
+
 取り込み候補では、pc98emu の手動起動記録を CI の外から受け取る。§0 の媒体の ID と sha256 を照合し、到達点を起動検査の行に反映する。PC-98 配布の HDD 起動記録には到達点とは別に起動 selftest の失敗数を整数の `selftest_fail` として記録し、0 を必須とする。起動記録を照合する機種は §10 の計画で決まる。
 
 現行の PC-98 ビルドでは tools/gen_build_id.py が HEAD の短縮 SHA を os32_build_commit に書き、build/kernel.mk が build_id.o をリンクして vmkernel.lz4 を生成する。build/image.mk の FDD 媒体にもこのカーネルが入るため、文書コミットでも通常は媒体の sha256 が変わる。案として、配布ビルドの OS32_BUILD_COMMIT に直近の製品入力変更の SHA を指定し、候補 SHA は媒体の外の manifest に記録する。継承の判定には完成した媒体の sha256 を使う。
@@ -207,9 +209,11 @@ build-setup の時間切れや apt キャッシュのミスが続き始めたら
 取り込み後の媒体取得では、`ci_fetch.sh --sha S --media-ancestor` で文書差分だけを第一親へたどれる。要求した SHA と媒体の SHA を表示し、取り込みの証拠は引き続き S の run に結び付ける。
 差分計画と同じく、削除側の所有と媒体入力は第一親から、候補に残る側は候補から判定する。改名は削除と追加として扱う。
 
-取り込み時は候補 SHA である S の指定 run の最新 attempt が完了・成功したことを照合する。全件の成立は同じ attempt の collect が検査し、欠落や失敗があれば run が失敗する。
+清潔な候補作業木で origin/main を fetch し、HEAD が指定した完全 SHA、origin/main がその祖先であることを確認する。候補版の land_gate が main gate の plan と summary を再計算する。本線から証拠付き取得する場合は `tools/ci_fetch.sh --sha "$sha" --branch "$integration" --evidence "$evidence" --candidate-tree "$candidate" --dir "$dest"`。相対の媒体・ログ・保存先は呼出元を基準とする。
 
-**GitHub の取り込み制御（A1 推奨）** は、判定を通った S をそのまま `git push origin <S>:main` で早送りする。main が先に分岐していれば push は拒否され、新しい候補を検査する。受入記録には候補 SHA、run、attempt と起動した媒体の sha256 を残す。
+取り込み時は候補 SHA である S の指定 run の最新 attempt が完了・成功したことを照合する。選択した全行の成立は同じ attempt の collect が検査し、欠落や失敗があれば run が失敗する。
+
+本線作業木が main 枝で、HEAD が候補で照合した origin/main と一致することを確認してから S を merge --ff-only し、main を push する。origin/main が進んだ場合は新基点で候補の push と起動証拠を取り直す。受入記録には候補 SHA、run、attempt と起動した媒体の sha256 を残す。
 
 ## §9 A1 で示す簡略化
 
@@ -238,22 +242,22 @@ checks-<attempt>-<束> にある。全件集計の欠け・失敗・別 attempt 
 
 ## §10 変更の所属による選択（U29）
 
-手元の `run --check <id>`（`--mutate` を含む）は、origin/main との merge-base から作業木までの差分と Git の無視対象外の未追跡ファイルに、この節の選択規則を適用する。候補の検査行に含まれる機種について指定した検査の構成を回し、外れた構成は `NOT_SELECTED` と変更の所属を表示する。指定した検査の全構成が外れた場合も、各構成の理由を表示し、実行件数 0・終了値 0 で集計する。host の検査は常に対象。比較元を取得できない時や所属不明の変更では全構成を対象とする。`--config <構成>` はその構成だけ、`--all-configs` は指定検査の全構成を対象とする。関門による適用条件は維持し、`--gate weekly` では作業木で絞り込まない。
+手元の `run --check <id>`（`--mutate` を含む）は、origin/main との merge-base から作業木までの差分と Git の無視対象外の未追跡ファイルに、従来の製品所属による機種判定を適用する。対象機種について指定した検査の構成を回し、外れた構成は `NOT_SELECTED` と変更の所属を表示する。指定した検査の全構成が外れた場合も、各構成の理由を表示し、実行件数 0・終了値 0 で集計する。host の検査は常に対象。比較元を取得できない時や所属不明の変更では全構成を対象とする。`--config <構成>` はその構成だけ、`--all-configs` は指定検査の全構成を対象とする。関門による適用条件は維持し、`--gate weekly` では作業木で絞り込まない。
 
-途中の push と取り込み候補には同じ規則を使う。main の push は更新直前の SHA、枝は候補と origin/main の merge-base を基点とする。改名は旧名と新名の両方を照合し、削除など候補の所属表で確定できないパスは全件に広げる。複数の変更は必要な構成の和集合を取る。週に一度の main と手動実行は全件とする。
+main push は更新直前の SHA、枝は origin/main と候補の merge-base を基点とする。各パスの行を合流し、通常の plan.entries から週次専用構成を除く。週次・手動全件は全登録構成を対象とする。媒体・SDK・programs は従来の製品依存で計算し、検査行とは独立に集計する。
 
-| 変更の所属 | 媒体・ビルド | 検査 |
-|---|---|---|
-| 共通カーネル・共通デバイス | PC-98 配布と PowerPC 6 像 | 両 CPU の層・HAL・KAPI・媒体・起動、所有 |
-| CPU・機種固有 | 該当機種の媒体 | その CPU の構成と所有 |
-| userland | PC-98 配布の programs。PowerPC 専用は同機種、共用ソースは両方 | PC-98 は Ring3・C 方言・配布物・再生成、PowerPC の利用はコンパイル登録を参照 |
-| 文書だけ | なし | docs_ 系と、変更文書を入力とする host の登録検査 |
-| 検査本体・関門 | 選んだ検査が実際に読む配布媒体 | 本体・登録入力の該当検査と登録・集計・取り込みの関門試験 |
-| 公開口・固定契約・ABI、ビルド規則、workflow、登録、未知の影響 | PC-98 配布・6 像・programs・SDK | 全登録構成と変異 |
+| 差分 | 通常の検査行 |
+|---|---|
+| 製品ソース・内部ヘッダ・公開契約・配備文書 | 構成別の直接入力。PC-98 配布が要る場合は x86_media_build/pc98、main 関門では build_identity/pc98 も加える。programs の入力には ring3_instructions/pc98。 |
+| build/sources の .mk | src_owner/local、build_sources・include_layers・link_layers の pc98 と上記配布検査。所有宣言のソースルート内の翻訳単位の追加・削除にも build_sources/pc98。 |
+| 純文書 | docs_links・docs_navigation・docs_source_refs・docs_status。登録仕様の節に該当すれば test_registration/local。 |
+| 検査本体・個別道具・fixture | 入力の一致する構成。本体はその全構成。関門・ci-image 専用レシピ・登録入力のない共有 fixture には collection_contract・landing_evidence・registry_fields・test_registration の local。 |
+| 登録 | registry_fields/local と test_registration/local。追加・更新 ID の候補構成を加える。削除は残った登録で照合し、改名は削除と追加に分ける。 |
+| 共通の選択器・ヘルパ・workflow（通常ジョブが使う image/key.sh・registry.py・inputs.txt を含む）・一般ビルド規則・KAPI 生成元と生成先・ABI 境界・所属不明・空差分 | 全候補。通常 gate では週次専用構成を除く。 |
 
-FD を含む計画では packages.yaml の fd から必要な入力を列挙し、そこに載るコマンドだけを組む。PC-98 の通常配布では ISO と HostDrv が programs を必要とし、配布用カーネルも候補 SHA のものを使う。カーネル単独で省くのは独立した Ring3 検査と SDK ビルドで、媒体中の programs を過去の成果物から再利用するのは P6-6 の続きで扱う。製品ソースでは所属から選んだ構成に、Make の依存が宣言する像の構成をすべて加える。登録の spec.path は、仕様の節を照合する test_registration の入力に数える。文書の内容を実行時に読む検査は、その文書を sources に登録する。共有ソースは Make の依存をたどり、PC-98 のユーザーランド ELF にも入れば Ring3 と C 方言を追加し、入力先が不明なら全件にする。
+登録の任意欄 config_sources は全構成をキーとし、構成ごとの追跡相対パスに完全一致する。省略時は sources のファイル・ディレクトリ境界で照合する。固定変異先も対応構成の入力となる。include・生成元・ホスト試験の引数を追加、削除、移動したら同じ候補で登録を更新する。削除側には基点の所有・登録を使い、現在も登録された構成を選ぶ。媒体宣言は追加で候補、削除で基点、変更で双方を見る。候補の配備宣言不正は計画失敗、必要な旧宣言が読めない場合は全媒体・全候補となる。
 
-削除パスと改名前のパスは比較基点、追加・変更パスと改名後のパスは候補の所有表と媒体入力で判定する。所属不明のパスがあれば全件を選ぶ。媒体入力に含まれない文書とその画像資産は文書として扱い、`.claude/` 配下のスクリプトや設定を含むと全件を選ぶ。
+PM は変更した動作ごとに関係行の expect と検査内容を照合する。該当行がなければ候補 SHA・パス・利用入口・構成・期待・結果・ログを記録し、削除では旧入口の消失か移行を確認する。PowerMac system.c の HAL 動作は候補で hal_contracts/powermac を指定する。比較器 tools/ci/compare_install_iso.py の単独変更は通常の行と媒体が空になる。混合差分を含め、候補で `python3 -B -m tests.infra.ci run --gate weekly --check install_iso_content --config local --mutate` の正常と5変異の結果を添える。
 
 plan.json は基点、候補、run、attempt、変更パスの分類、媒体、選択した登録構成・変異と省略理由を記録する。集計は計画を再計算し、各ジョブの success / skipped と個別の結果を照合して VERIFIED を出す。取り込み時に現在の origin/main と候補から同じ選択を再計算し、計画と最新 attempt の VERIFIED 集計（終了値・実行識別・選択と省略理由・各行と変異の結果）、選択された機種の起動記録を照合する。文書だけの push と候補は文書検査の成功で VERIFIED とし、取り込み時は `"boots": []` で ACCEPTED とする。U30 の文書だけの候補の扱いを変更した（ユーザー 2026-12-03「ドキュメントだけのメインへのマージなのにビルドや検査が走るのを止められないのか？」「検査の時に検査が回るのは理解できる」）。
 

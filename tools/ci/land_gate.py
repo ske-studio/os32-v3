@@ -10,7 +10,6 @@ import os
 import re
 import subprocess
 import sys
-import tomllib
 from urllib.parse import urlencode
 from pathlib import Path
 
@@ -19,7 +18,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tests.support.impact import comparison, weekly_configurations
-from tests.infra.ci import exemption
+from tests.support.registry import exemption, load
 
 
 def command(*args, timeout=30):
@@ -142,8 +141,8 @@ def planned_boots(base, run, artifacts):
     command("git", "merge-base", "--is-ancestor", previous, sha)
     identity = dict(sha=sha, kapi_base=previous, run=str(run["id"]), attempt=str(attempt),
                     mutate=True, gate="main")
-    rows = tomllib.loads(command("git", "show", f"{sha}:tests/registry.toml").decode())["check"]
-    expected = comparison(ROOT, rows, previous, sha, False)
+    rows = load(ROOT)
+    expected = comparison(ROOT, rows, previous, sha, False, gate="main")
     weekly = weekly_configurations(rows)
     candidate_entries = [key for key in expected["entries"] if tuple(key) not in weekly]
     if (plan["identity"] != identity or plan["base"] != previous or plan["selection"] != expected
@@ -155,7 +154,7 @@ def planned_boots(base, run, artifacts):
             or [[r["id"], r["config"]] for r in summary["rows"]] != candidate_entries):
         raise ValueError("candidate collection differs from successful expected plan")
     registry = {row["id"]: row for row in rows}
-    for result in summary["rows"]:
+    for entry, result in zip(plan["entries"], summary["rows"]):
         row = registry[result["id"]]
         config = result["config"]
         exempt = exemption(row, config, "main")
@@ -164,6 +163,8 @@ def planned_boots(base, run, artifacts):
         if not passed and (result["status"], result["reason"]) != exempt:
             raise ValueError("unsuccessful selected check")
         mutations = {m["id"] for m in row["mutations"] if applicable and m["config"] == config}
+        if sorted(entry["mutations"]) != sorted(mutations):
+            raise ValueError("candidate plan mutation set differs from registration")
         if (result["mutations"].keys() != mutations
                 or any(m["result"] != "RED" for m in result["mutations"].values())):
             raise ValueError("unsuccessful selected mutations")
@@ -206,12 +207,20 @@ def verify(repo, sha, evidence):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('sha')
+    parser.add_argument('--evidence-root', type=Path, default=Path.cwd())
     parser.add_argument('--evidence', required=True, type=Path)
     args = parser.parse_args()
     try:
         if not re.fullmatch('[0-9a-f]{40}', args.sha):
             raise ValueError('expected a full candidate SHA')
+        if Path.cwd() != ROOT or command("git", "rev-parse", "HEAD").decode().strip() != args.sha:
+            raise ValueError("run the candidate verifier at the candidate HEAD")
+        if command("git", "status", "--porcelain"):
+            raise ValueError("candidate worktree has uncommitted changes")
         evidence = json.loads(args.evidence.read_text())
+        for boot in evidence["boots"]:
+            for key in ("media", "log"):
+                boot[key] = str(args.evidence_root / boot[key])
         repo = os.environ.get('GITHUB_REPOSITORY') or command(
             'gh', 'repo', 'view', '--json', 'nameWithOwner', '--jq', '.nameWithOwner').decode().strip()
         failures = verify(repo, args.sha, evidence)
