@@ -63,6 +63,15 @@ static void discard_stop(void)
 }
 static KernelAPI probe_api;
 unsigned input_test_irq;
+static unsigned yield_tick, yield_work;
+static inline void _halt(void) { ++yield_tick; } /* next interrupt in the fixture */
+int net_rx_recent(u32 window_ms) { (void)window_ms; return 0; }
+void idle_work_run(void) { ++yield_work; }
+#if OS32_HOOK_GFX_POLL
+void gfx_foreground_poll(void) {}
+#else
+void exec_gfx_poll(void) {}
+#endif
 volatile u32 font_guard_active;
 volatile u32 kctx_irq_depth, kctx_exc_depth;
 unsigned char shell_area[0x100000] __attribute__((section(".probe_shell"),used));
@@ -329,6 +338,10 @@ void arch_entry_enter(struct arch_entry_context *entry, u32 pd)
         __builtin_longjmp(entered,1);
     }
     if (!gui && kapi->kbd_trygetkey() != -1) bad = 1;
+    if (!gui) {
+        unsigned tick = yield_tick, work = yield_work;
+        if (kapi->sys_yield() || yield_tick != tick || yield_work != work + 1) bad = 1;
+    }
     if (initial_cui) return;
     /* The CUI exits for GUI with its builtin generation still open. */
     if (round_no == 0) bad |= check_child(s.exec_gen);

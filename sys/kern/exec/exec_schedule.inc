@@ -163,9 +163,9 @@ void exec_wait_park(unsigned int begin)
 /*      1 バイトを sh が吸って捨てる (票 §6 blocker 1)。                     */
 /*                                                                          */
 /*  状態は WAIT_POLL のまま (WM から見た起こし方の規則を増やさない)。        */
-/*  GUI 中は **必ず** park する (tick 制限なし)。park できない文脈            */
-/*  (CUI / CPL=0 / syscall の外 / 入れ子 exec_run の子) では `hlt` 1 回して    */
-/*  0 で戻る — 呼び手から見れば「譲った」で同じ。                             */
+/*  CUI では描画と保守処理を進め、そのまま 0 を返す。GUI では tick 制限なしで */
+/*  park を試みる。park できない文脈 (CPL=0 / syscall の外 / 入れ子の子)      */
+/*  では、割り込み許可中で直近の受信がなければ `hlt` 1 回で 0 を返す。       */
 /* ======================================================================== */
 i32 exec_sys_yield(void)
 {
@@ -173,17 +173,13 @@ i32 exec_sys_yield(void)
     int id;
     AppSlot *a;
 
-    /* CUI / CPL=0 を含む各 halt と GUI の park より前に 1 回。 */
+    /* CUI の復帰や GUI の park より前に 1 回。 */
     exec_gfx_poll();
     idle_work_run();
 
-    /* Work already ran once above. Preserve IF and keep recent RX active
-     * at each non-park return, using the same decision as idle_wait_step. */
-    if (!con_sink_is_enabled()) {
-        if (_irq_enabled() && !net_rx_recent(NET_RX_ACTIVE_MS)) _halt();
-        return 0;
-    }
+    if (!con_sink_is_enabled()) return 0;
 
+    /* Preserve IF and keep recent RX active when GUI cannot park. */
     /* R1 (exec_park_kbd / exec_park_poll と同じ): CPL=3 のアプリが syscall の
      * 中に居るときだけ。CPL=0 の呼び手はここで落ちる。 */
     if (!g_cur_app || !g_cur_app->cpl3 || g_cur_frame == 0) {
