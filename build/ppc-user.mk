@@ -4,6 +4,21 @@ PPC_USER_OUT ?= build/out/ppc-user
 PPC_USER_CRT := $(addprefix $(PPC_USER_OUT)/,$(notdir $(SDK_TARGET_CRT_USER)))
 PPC_USER_FLAGS := $(filter-out -mcpu=7450 -msoft-float,$(USER_CFLAGS)) $(PPC_USER_ABI) -fno-common -I sdk/include -I sdk/include/os32 -Wno-attributes
 
+PPC_GFX2_SRC := $(wildcard userland/lib/gfx/v2/*.c) sys/hal/gfx/v2/format.c userland/lib/math/trig.c
+PPC_GFX2_OBJ := $(addprefix $(PPC_USER_OUT)/gfx2/,$(PPC_GFX2_SRC:.c=.o))
+PPC_GFX2 := $(PPC_USER_OUT)/libos32gfx2.a
+ifeq ($(IMAGE),powermac)
+all: $(PPC_GFX2)
+endif
+$(PPC_GFX2_OBJ): $(PPC_USER_OUT)/gfx2/%.o: %.c
+	@mkdir -p $(@D)
+	$(CC) $(PPC_USER_FLAGS) -I. -Isys/include -MMD -MP -c $< -o $@
+
+-include $(PPC_GFX2_OBJ:.o=.d)
+$(PPC_GFX2): $(PPC_GFX2_OBJ)
+	@rm -f $@
+	$(AR) rcsD $@ $^
+
 # All USER links share one validated CRT/allocator closure.
 PPC_USER_CRT += $(PPC_USER_OUT)/syscalls.o $(PPC_USER_OUT)/help.o
 PPC_USER_NANO := $(PPC_USER_OUT)/nano/libos32nano.a
@@ -168,7 +183,7 @@ $(PPC_GUI_LIB): ppc-gshell-cargo
 	@if ! test -f $(@D)/.c-gui-mode || [ "$$(cat $(@D)/.c-gui-mode)" != "[$(PPC_C_GUI) $(PPC_GUI_TRIAL)]" ]; then \
 		echo "[$(PPC_C_GUI) $(PPC_GUI_TRIAL)]" > $(@D)/.c-gui-mode; touch "$@"; fi
 
-$(PPC_USER_OUT)/gshell.elf: $(filter-out $(PPC_USER_OUT)/syscalls.o,$(PPC_USER_CRT)) $(PPC_RES_DIR)/sdk/crt/syscalls.o $(PPC_RES_DIR)/sdk/allocator/nano_adapter.o $(PPC_GUI_OBJ) $(PPC_GUI_LIB) $(PPC_RES_DIR)/app_sys.ld
+$(PPC_USER_OUT)/gshell.elf: $(filter-out $(PPC_USER_OUT)/syscalls.o,$(PPC_USER_CRT)) $(PPC_RES_DIR)/sdk/crt/syscalls.o $(PPC_RES_DIR)/sdk/allocator/nano_adapter.o $(PPC_GUI_OBJ) $(PPC_GUI_LIB) $(PPC_GFX2) $(PPC_RES_DIR)/app_sys.ld
 	$(PPC_GUARDED_LD) -m $(SDK_TARGET_ELF_EMULATION) --no-undefined --gc-sections -z noexecstack -T $(PPC_RES_DIR)/app_sys.ld -Map=$(@:.elf=.map) -o $@ $(filter %.o %.a,$^) -L$(dir $(PPC_USER_LIBC)) -L$(dir $(PPC_USER_LIBGCC)) -lc -lgcc
 
 $(PPC_USER_OUT)/gshell.raw: $(PPC_USER_OUT)/gshell.elf

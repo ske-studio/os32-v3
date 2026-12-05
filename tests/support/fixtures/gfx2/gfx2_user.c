@@ -1,4 +1,5 @@
 #include "userland/lib/gfx/v2/os32gfx2u.h"
+#include "os32_gfx2_draw.h"
 
 static u32 pal[256];
 static int probe(void)
@@ -55,6 +56,13 @@ static int probe(void)
         if (gfx2_color_pack(i, 0, pal, &out) != OS32_ERR_NOSYS || out != 0x12345678u) return 14;
     }
     if (gfx2_color_pack(GFX2_FMT_RGB565, 0, 0, 0) != OS32_ERR_INVAL) return 15;
+    for (i = 0; i < 256; i++) pal[i] = 0;
+    pal[16] = 0xff00ff;
+    if (gx_pack_n(GFX2_FMT_INDEX8,(GXColor){GX_COLOR_ARGB,0xffff00ff},pal,16,&out) || out ||
+        gx_pack_n(GFX2_FMT_INDEX8,(GXColor){GX_COLOR_INDEX,15},pal,16,&out) || out!=15 ||
+        gx_pack_n(GFX2_FMT_INDEX8,(GXColor){GX_COLOR_INDEX,16},pal,16,&out)!=OS32_ERR_INVAL ||
+        out!=15 || gx_pack_n(GFX2_FMT_XRGB8888,(GXColor){GX_COLOR_INDEX,16},pal,256,&out) ||
+        out!=0xffff00ff) return 16;
     return 0;
 }
 void _start(void)

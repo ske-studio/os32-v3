@@ -190,11 +190,11 @@ $(GSHELL_LIB): FORCE $(RUST_KAPI_RS)
 	@if [ "$$(cat $(GSHELL_FEATURE_STAMP) 2>/dev/null)" != "[$(GSHELL_FEATURES)]" ]; then \
 		echo "[$(GSHELL_FEATURES)]" > $(GSHELL_FEATURE_STAMP); touch $@; fi
 
-$(RESIDENT_OUT)/gshell.elf: $(BUILD_OUT)/app_sys.ld $(CRT0_RESIDENT_OBJ) $(GSHELL_LIB) $(GFX_OBJ) $(LIBCFG_OBJ)
+$(RESIDENT_OUT)/gshell.elf: $(BUILD_OUT)/app_sys.ld $(CRT0_RESIDENT_OBJ) $(GSHELL_LIB) $(GFX_OBJ) $(GFX2_OBJ) $(LIBCFG_OBJ)
 	@mkdir -p $(@D)
 	$(LD) -m elf_i386 -T $(BUILD_OUT)/app_sys.ld -nostdlib --nmagic --gc-sections --allow-multiple-definition \
 		-L$(LIBDIR) -L$(CROSS_DIR)/i386-elf/lib -L$(CROSS_DIR)/lib/gcc/i386-elf/13.2.0 \
-		-o $@ $(CRT0_RESIDENT_OBJ) $(LGRP_BEG) $(GFX_OBJ) $(LIBCFG_OBJ) $(GSHELL_LIB) $(LGRP_END) -lc -lgcc
+		-o $@ $(CRT0_RESIDENT_OBJ) $(LGRP_BEG) $(GFX_OBJ) $(GFX2_OBJ) $(LIBCFG_OBJ) $(GSHELL_LIB) $(LGRP_END) -lc -lgcc
 
 gshell: $(CRT0_RESIDENT_OBJ) userland/gshell.bin
 
@@ -720,11 +720,11 @@ $(SHLIB_GUI_LIB): FORCE $(RUST_KAPI_RS)
 # メモリ: libos32host の bss 16KB (print_stream の g_stream_buf) で shlib の
 # per-app .data/.bss が 4 → 8 ページ (data_pages=8、K3 がアプリごとに複製)。
 # GUI アプリ 1 本あたり +16KB。共有 .text は host_* ぶんだけ増える。
-userland/libos32gui.elf: sdk/link/shlib.ld $(SHLIB_GUI_LIB) $(GFX_OBJ) $(LIBCFG_OBJ) $(LIBHOST_OBJ)
+userland/libos32gui.elf: sdk/link/shlib.ld $(SHLIB_GUI_LIB) $(GFX_OBJ) $(GFX2_OBJ) $(LIBCFG_OBJ) $(LIBHOST_OBJ)
 	$(LD) -m elf_i386 -T sdk/link/shlib.ld -nostdlib --nmagic --gc-sections \
 		--allow-multiple-definition -L$(LIBDIR) -L$(CROSS_DIR)/i386-elf/lib \
 		-L$(CROSS_DIR)/lib/gcc/i386-elf/13.2.0 -o $@ \
-		$(LGRP_BEG) $(GFX_OBJ) $(LIBCFG_OBJ) $(LIBHOST_OBJ) $(SHLIB_GUI_LIB) $(LGRP_END) -lc -lgcc
+		$(LGRP_BEG) $(GFX_OBJ) $(GFX2_OBJ) $(LIBCFG_OBJ) $(LIBHOST_OBJ) $(SHLIB_GUI_LIB) $(LGRP_END) -lc -lgcc
 
 userland/libos32gui.raw: userland/libos32gui.elf
 	$(OBJCOPY) -O binary $< $@

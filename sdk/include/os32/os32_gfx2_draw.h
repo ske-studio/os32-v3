@@ -31,4 +31,15 @@ int gfx2_draw_get(GXSurface *s, GXRect r, void *pixels, unsigned long pitch);
 int gfx2_draw_flush(GX *g);
 int gfx2_draw_present(GX *g, const GXRect *r);
 
+typedef struct GXRaster GXRaster;
+int gfx2_draw_affine(GXSurface *d, int cx, int cy, GXSurface *s, int angle, int scale, GXColor key);
+int gfx2_draw_rotated(GXSurface *d, int cx, int cy, GXSurface *s, int angle);
+int gfx2_draw_enter_200(GX **out, GXSurface **canvas);
+int gfx2_draw_present_200(GX *g, GXSurface *canvas);
+int gfx2_draw_raster_open(GX *g, GXRaster **out);
+int gfx2_draw_raster_clear(GXRaster *t);
+int gfx2_draw_raster_add(GXRaster *t, int line, int index, GXColor rgb);
+int gfx2_draw_raster_present(GXRaster *t, GXSurface *src);
+int gfx2_draw_raster_close(GXRaster *t);
+
 #endif

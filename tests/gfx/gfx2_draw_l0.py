@@ -1,0 +1,21 @@
+"""Observe SDK operations through the resident service callbacks."""
+import os
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tests.support.gfx2_host import host_check
+
+
+if __name__ == "__main__":
+    headers = Path(os.environ.get("CROSS_DIR", "/home/hight/opt/cross")) / "i386-elf/include"
+    host_check("gfx2_draw_l0",
+               ["tests/support/fixtures/gfx2/gx_heap.c", "sys/hal/gfx/v2/format.c", "userland/lib/math/trig.c",
+                *[f"userland/lib/gfx/v2/{name}.c" for name in
+                  ("context", "queue", "surface", "transfer", "color", "affine")]],
+               {1: "mode and borrowed lifetimes", 2: "closed display retry",
+                3: "owned band and synchronous readback", 4: "NOSYS discards the unsent queue",
+                5: "original registration around wait and query", 6: "resident CPU band via service table",
+                7: "fixed packed mode through USER and WM",
+                8: "mode refresh failure retains both owned scan surfaces"},
+               cflags=("-isystem", str(headers)), gc_sections=True)

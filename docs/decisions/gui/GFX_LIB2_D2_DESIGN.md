@@ -86,8 +86,8 @@ V の候補は同形式 PUT/GET 双方向、非可視、front/hold/DMA 予約と
 
 |列挙・既定（enter 0）|mode_set / flip の要求面と実 scan|
 |---|---|
-|PEGC・Cirrus、既定表0＝公開 ID 1、固定640×480 INDEX8|同じ固定 mode と現表示用 sid の組だけを受け、設置済み窓／VIS を選ぶ。別面への再配置・raw flip は NOSYS。旧 set_mode=NULL を呼ばない。|
-|Trident、検出後の default_mode が指す hw_mode|対応 mode は§2.5 の仮配置を発行した後の mode.display。現表示の alias で固定 scan の選択を要求する。任意 sid の差替え・物理 flip は NOSYS。サイズ検査は選ぶ mode の実面で行う。|
+|PEGC・Cirrus、既定表0＝公開 ID 1、固定640×480 INDEX8|scan_pool=0。同じ固定 mode と現表示用 sid の組だけを受け、設置済み窓／VIS を選ぶ。別面への再配置・raw flip は NOSYS。旧 set_mode=NULL を呼ばない。|
+|Trident、検出後の default_mode が指す hw_mode|scan_pool=0。対応 mode は§2.5 の仮配置を発行した後の mode.display。現表示の alias で固定 scan の選択を要求する。任意 sid の差替え・物理 flip は NOSYS。サイズ検査は選ぶ mode の実面で行う。|
 |GF RAM/DIRECT、head の route に属す preferred_mode_id|要求の適合 V を pin して物理 base/pitch を照合。home は head 0 の保持済み route/mode/front を照合する。head 1 は自 head の予約 V。|
 |of_fb、固定 ID 1、firmware 寸法|適合 S は全面置換の入力。mode_set と flags=0 の flip が saved を更新し、実 scan は固定 FB。入力 sid を物理 scan の alias として公開しない。|
 
@@ -111,7 +111,7 @@ V の候補は同形式 PUT/GET 双方向、非可視、front/hold/DMA 予約と
 connector/head 不正・block>255 は先に INVAL。sys/hal/gfx/v2/enum.c（gfx2_connector_edid） は block 0 の無能力を先に分け、128 B の一時出力を成功時だけ転記。GF wait/flip は channel running・epoch 一致・ready・heads/wanted_heads の該当 bit・head enabled・DPMS ON を検査する。OFF/無効な表示への要求は発行前 NOSYS、現世代の channel 故障は IO、seen と公開 scan は失敗時不変（復元時の alias 世代は §2.5）。 GF は route/接続世代ごとに最後の有効な検出 block 数を保持し、独立した sense の valid→切断、DCB route の再構成（connector/i2c/type/head_mask の変更）、adapter の detach/reprobe で世代を替えて破棄。sys/dev/video/geforce/gf_v2_enum.c（gf_v2_enum_conn） の一時 DDC 障害で初期値 digital OFF や DPMS OFF を切断証拠にせず、独立 sense のない DVI では DDC 失敗時 status=UNKNOWN・既知範囲保持とし、既知 block の今回の失敗は IO。新世代は有効な base EDID の取得成功で block 数を再設定する。HAL は enabled かつ同じ adapter_gen/head の公開 binding にだけ mode/scan を反映し、無効 head は scanout_sid=0。
 
 走査形式は [境目の表 v4](GFX_LIB2_SHARED.md) の S-H-1。実面入口は [境目の表 v4](GFX_LIB2_SHARED.md) の S-R-1・S-C-1。T を選べる GX は同期 READBACK→整数 SW→HOSTDATA とし、rows の中から T を呼ばない。
-mode_get の scan_pool は packed VRAM の mode で GFX2_POOL_VRAM、of_fb の固定 INDEX8 mode で GFX2_POOL_SYSMEM。専有 fmt=0 の列は詳細1が0を返す（S-H-2）。
+mode_get の scan_pool は GeForce で GFX2_POOL_VRAM、of_fb の固定 INDEX8 mode で GFX2_POOL_SYSMEM。PEGC・Cirrus・Trident は0で現表示 sid を要求する。専有4面も0を返し、fmt=0 で識別する（S-H-2、PM 決定 2026-12-05）。
 
 ### 2.3　詳細3に渡す適合境界
 
@@ -236,6 +236,7 @@ PPC 受入は IDE 有効の mac99 に APM の ext2 HDD を IDE 接続し、RAM r
 
 |段・入力順|host／ゲストの合格条件|検出する変異|
 |---|---|---|
+|固定 packed の mode 設定（PM 決定 2026-12-05）|PEGC・Cirrus・Trident の scan_pool=0。現 head の表示 sid で選択し候補の確保・返却0回。|固定 packed に V の候補を要求。|
 |K0 値渡し。GXRect={−3,5,11,17}、GXColor={0,0x81a203f4}、欄29 の window=7、dx=23、dy=−29を上記の各リンク境界へ渡す。|6通りで callee の全フィールド、後続の dx/dy、返り値 −19 が一致。|PPC 静的リンクの C→Rust だけ、次は Rust→C だけをポインタ渡しにし、各片方向の不一致を検出。|
 |K1c 各 head/mode を列挙→bind 失敗→成功→detach。|末尾 INVAL、失敗 out の採用0、成功 D が実 head/gen に帰属。drain 完了まで表/ctx が生存。|失敗 out の採用、退役前に module 解放。|
 |各 packed 提供者の D に2矩形 PUT→先の矩形 present→残りを GET/present。|先の交差だけが選択 front に現れ、未確定分を D で読める。GF は head と off=0/予約 V、Trident は SHADOW/DIRECT、各対応 cpp で guard/padding も一致。|head 0 固定、cpp=1 固定、古い pitch、dirty 全消去。|

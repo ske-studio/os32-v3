@@ -1,0 +1,47 @@
+#ifndef OS32_GX_INTERNAL_H
+#define OS32_GX_INTERNAL_H
+#include "os32gfx2u.h"
+#include "sys/kern/exec/shell_service.h"
+#include "sys/hal/gfx/v2/gfx2_fmt.h"
+
+enum gx_kind { GX_OWNER, GX_ATTACH, GX_BORROW };
+struct GXSurface {
+    GX *gx;
+    GXSurface *next;
+    GFX2_SurfaceDesc desc;
+    int screen, locked;
+};
+struct gx_queue {
+    GFX2_Op ops[GFX2_MAX_CMDS];
+    u8 input[8192];
+    u32 count, bytes, fence;
+};
+struct GX {
+    enum gx_kind kind;
+    const WmGfx *wm;
+    KernelAPI *api;
+    GX *owner, *borrowers, *next;
+    u32 app, ledger, generation, a, ag;
+    GFX2_HeadInfo head;
+    GFX2_SessionInfo session;
+    GXSurface *surfaces, *screen;
+    struct gx_queue *queue;
+    u32 candidate, pending_candidate;
+    int closed;
+};
+#define GX_CALL(g, name, ...) ((g)->wm ? (g)->wm->name(__VA_ARGS__) : (g)->api->gfx2_##name(__VA_ARGS__))
+int gx_enter_wm(const WmGfx *ops,u32 mode,GX **out);
+int gx_screen_refresh(GX *owner);
+int gx_bound_identity(GXSurface *s,u32 *a,u32 *ag,u32 *sid,u32 *sg);
+int gx_live(GX *g);
+int gx_surface_live(GXSurface *s);
+int gx_flush_prior(GX *owner,u32 a,u32 ag,u32 *unreaped);
+int gx_wait_prior(GX *owner,u32 a,u32 ag,u32 f);
+int gx_sync(GX *g);
+int gx_enqueue(GX *g,GFX2_Op op,const void *input,u32 bytes);
+int gx_rect_valid(GXRect r);
+int gx_palette_read(GX *g, u32 *rgb, u32 *count);
+int gx_row_open(GX *g, int w, u32 fmt, GXSurface **surface, u8 **pixels);
+int gx_row_close(GXSurface *s);
+int gx_pack(GXSurface *s,GXColor c,u32 *out);
+#endif

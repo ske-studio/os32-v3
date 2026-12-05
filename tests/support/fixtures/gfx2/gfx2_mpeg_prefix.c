@@ -70,9 +70,6 @@ static int sequence(struct gfx2_adapter *a, const u32 dst[3], const u32 src[3], 
         a->fence.issued != f || plane->last_write != f || reference != plane->kva ||
         waits || kicks != 1 || copies || plane->kva[0] != 17) return 1;
 
-    /* L0: send these same 64/two ops through owning GX, then invoke MPEG
-     * through borrowed GX. Its original registration and saved f must drive
-     * synchronize, with no resubmit. The current WM table reserves those slots. */
     u32 wm_done = 99, wm_f = 99;
     ring3_wm_depth = 1;
     int submit_rc = fixture_wm->submit(a->index, ops, count, a->gen, &wm_done, &wm_f);
@@ -124,6 +121,8 @@ static int setup_device(struct gfx2_adapter **out, u32 dst[3], u32 src[3])
     return 0;
 }
 
+#include "gx_mpeg.inc"
+
 static int mpeg_prefix(void)
 {
     struct gfx2_adapter *a;
@@ -131,8 +130,9 @@ static int mpeg_prefix(void)
     if (open_wm() || setup_device(&a, dst, src)) return 3;
     int rc = sequence(a, dst, src, false);
     if (!rc) rc = sequence(a, dst, src, true);
+    if (!rc) rc = sdk_prefix(a,src[0]);
     if (rc) return rc;
-    EXPECTED_RED("L0/6a: WM synchronize slots are reserved; USER and WM reject 412-byte MPEG");
+    EXPECTED_RED("6a: WM synchronize slots are reserved; USER and WM reject 412-byte MPEG");
     return 0;
 }
 

@@ -236,6 +236,18 @@ extern "C" {
     pub fn gfx2_draw_mono(d: *mut GXSurface, r: GXRect, bits: *const core::ffi::c_void, pitch: u32, fg: GXColor, bg: *const GXColor) -> i32;
     pub fn gfx2_draw_put(d: *mut GXSurface, r: GXRect, pixels: *const core::ffi::c_void, pitch: u32) -> i32;
     pub fn gfx2_draw_get(s: *mut GXSurface, r: GXRect, pixels: *mut core::ffi::c_void, pitch: u32) -> i32;
+    pub fn gfx2_draw_affine(d: *mut GXSurface, cx: i32, cy: i32, s: *mut GXSurface, angle: i32, scale: i32, key: GXColor) -> i32;
+    pub fn gfx2_draw_rotated(d: *mut GXSurface, cx: i32, cy: i32, s: *mut GXSurface, angle: i32) -> i32;
+    pub fn gfx2_draw_enter_200(out: *mut *mut GX, canvas: *mut *mut GXSurface) -> i32;
+    pub fn gfx2_draw_present_200(g: *mut GX, canvas: *mut GXSurface) -> i32;
+    pub fn gfx2_draw_raster_open(g: *mut GX, out: *mut *mut GXRaster) -> i32;
+    pub fn gfx2_draw_raster_clear(t: *mut GXRaster) -> i32;
+    pub fn gfx2_draw_raster_add(t: *mut GXRaster, line: i32, index: i32, rgb: GXColor) -> i32;
+    pub fn gfx2_draw_raster_present(t: *mut GXRaster, src: *mut GXSurface) -> i32;
+    pub fn gfx2_draw_raster_close(t: *mut GXRaster) -> i32;
     pub fn gfx2_draw_flush(g: *mut GX) -> i32;
     pub fn gfx2_draw_present(g: *mut GX, r: *const GXRect) -> i32;
 }
+
+#[repr(C)]
+pub struct GXRaster { _private: [u8; 0] }

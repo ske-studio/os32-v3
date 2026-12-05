@@ -98,15 +98,21 @@ GFX_SRC = $(wildcard userland/lib/gfx/*.c) \
           $(wildcard userland/lib/gfx/draw/*.c) \
           $(wildcard userland/lib/gfx/text/*.c) \
           $(wildcard userland/lib/gfx/geom/*.c) \
-          $(wildcard userland/lib/gfx/v2/*.c) \
+          userland/lib/gfx/v2/color.c \
           sys/hal/gfx/v2/format.c
+GFX2_SRC = $(wildcard userland/lib/gfx/v2/*.c) sys/hal/gfx/v2/format.c userland/lib/math/trig.c
+GFX2_OBJ = $(LIBDIR)/libos32gfx2.a
+$(GFX2_OBJ): $(GFX2_SRC:.c=.o)
+	@rm -f $@
+	$(AR) rcsD $@ $^
+
 ASM_GFX_SRC = $(wildcard userland/lib/gfx/asm/*.asm)
 ASM_GFX_OBJ = $(ASM_GFX_SRC:.asm=.o)
 # lib/utf8_prog.o もここに入れる。ユーザー空間で utf8 を引くのは gfx の
 # 文字描画 (lconsole.c / gfx_kcg.c) だけなので、gfx の一部として配る。
 GFX_ARCHIVE_OBJ = $(GFX_SRC:.c=.o) $(ASM_GFX_OBJ) lib/utf8_prog.o
 GFX_OBJ = $(LIBDIR)/libos32gfx.a $(LIBMATH_OBJ)
-ALL_LIB_OBJ += $(GFX_SRC:.c=.o) $(ASM_GFX_OBJ)
+ALL_LIB_OBJ += $(GFX2_SRC:.c=.o) $(GFX_SRC:.c=.o) $(ASM_GFX_OBJ)
 
 $(LIBDIR)/libos32gfx.a: $(GFX_ARCHIVE_OBJ)
 	@rm -f $@
@@ -264,7 +270,7 @@ $(LIBDIR)/libos32filer.a: $(FILER_ARCHIVE_OBJ)
 # 全ライブラリのアーカイブを作る。SDK 切り出し時はこの LIBDIR がそのまま
 # sysroot の lib/ になる。
 ALL_LIB_ARCHIVES = $(LIBDIR)/libos32sndl.a $(LIBDIR)/libmmtime.a $(LIBDIR)/libos32math.a \
-                   $(LIBDIR)/libos32gfx.a \
+                   $(GFX2_OBJ) $(LIBDIR)/libos32gfx.a \
                    $(LIBDIR)/libos32db.a \
                    $(LIBDIR)/libos32asset.a \
                    $(LIBDIR)/libos32save.a \

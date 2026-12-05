@@ -1,0 +1,154 @@
+#include "gx_internal.h"
+#include <stdlib.h>
+
+int gx_surface_live(GXSurface *s)
+{
+    if (!s) return OS32_ERR_INVAL;
+    int rc = gx_live(s->gx);
+    if (!rc && s->screen && s != s->gx->screen) rc = OS32_ERR_STALE;
+    return rc;
+}
+
+int gx_bound_identity(GXSurface *s,u32 *a,u32 *ag,u32 *sid,u32 *sg)
+{
+    int rc = gx_surface_live(s);
+    if (rc) return rc;
+    if (!a || !ag || !sid || !sg) return OS32_ERR_INVAL;
+    *a = s->gx->a;
+    *ag = s->gx->ag;
+    *sid = s->desc.sid;
+    *sg = s->desc.gen;
+    return 0;
+}
+
+int gfx2_draw_create(GX *g,int w,int h,u32 fmt,u32 usage,GXSurface **out)
+{
+    int rc = gx_live(g);
+    if (rc) return rc;
+    if (!out || w <= 0 || h <= 0 || w > 65535 || h > 65535 ||
+        !fmt || fmt > GFX2_FMT_UYVY || usage > GX_USAGE_REUSE) return OS32_ERR_INVAL;
+    GXSurface *s = malloc(sizeof(*s));
+    if (!s) return OS32_ERR_NOSPC;
+    u32 sid;
+    if (usage == GX_USAGE_REUSE) {
+        rc = GX_CALL(g, surface_create, g->a,w,h,fmt,GFX2_POOL_VRAM,GFX2_USE_RENDER2D,&sid);
+        if (!rc) {
+            u32 how, pixel = 0;
+            struct gfx2_fmt_info info;
+            gfx2_fmt_info(fmt, &info);
+            GFX2_Op put = {.op=GFX2_OP_HOSTDATA,.dst=sid,.dw=1,.dh=1,.rop=GFX2_ROP_SRCCOPY,.data=(u32)&pixel,.pitch=info.cpp};
+            GFX2_Op get = {.op=GFX2_OP_READBACK,.src=sid,.sw=1,.sh=1,.data=(u32)&pixel,.pitch=info.cpp};
+            rc = GX_CALL(g, check_actual, g->a,g->ag,&put,&how);
+            if (!rc && !how) rc = OS32_ERR_NOSYS;
+            if (!rc) rc = GX_CALL(g, check_actual, g->a,g->ag,&get,&how);
+            if (!rc && !how) rc = OS32_ERR_NOSYS;
+            if (rc) GX_CALL(g, surface_free, sid);
+        }
+    }
+    if (usage == GX_USAGE_CPU || rc == OS32_ERR_NOSYS || rc == OS32_ERR_NOSPC)
+        rc = GX_CALL(g, surface_create, g->a,w,h,fmt,GFX2_POOL_SYSMEM,GFX2_USE_RENDER2D,&sid);
+    if (!rc) {
+        rc = GX_CALL(g, surface_desc, sid, &s->desc);
+        if (rc) GX_CALL(g, surface_free, sid);
+    }
+    if (rc) { free(s); return rc; }
+    s->screen = s->locked = 0;
+    s->gx = g;
+    s->next = g->surfaces;
+    g->surfaces = s;
+    *out = s;
+    return 0;
+}
+
+int gfx2_draw_free(GXSurface *s)
+{
+    int rc = gx_surface_live(s);
+    if (rc) return rc;
+    if (s->screen) return OS32_ERR_INVAL;
+    GX *g = s->gx;
+    rc = gx_sync(g);
+    if (!rc) rc = GX_CALL(g, surface_free, s->desc.sid);
+    if (rc) return rc;
+    GXSurface **p = &g->surfaces;
+    while (*p != s) p = &(*p)->next;
+    *p = s->next;
+    free(s);
+    return 0;
+}
+
+int gx_palette_read(GX *g, u32 *rgb, u32 *count)
+{
+    int n = GX_CALL(g, palette_get, g->a, 0, 0, NULL);
+    if (n < 0) return n;
+    if (!n) {
+        for (u32 i = 0; i < 256; i++) {
+            u32 level = i < 8 ? 119 : i < 16 ? 255 : 0;
+            rgb[i] = ((i & 2 ? level : 0) << 16) | ((i & 4 ? level : 0) << 8) |
+                     (i & 1 ? level : 0);
+        }
+        *count = 256;
+        return 0;
+    }
+    if (n != 16 && n != 256) return OS32_ERR_INVAL;
+    *count = n;
+    return GX_CALL(g, palette_get, g->a, 0, n, rgb);
+}
+
+int gx_pack(GXSurface *s,GXColor c,u32 *out)
+{
+    u32 fmt = s->desc.fmt;
+    if (s->screen) fmt = s->gx->session.transfer_fmt;
+    if (fmt != GFX2_FMT_INDEX8 && c.kind == GX_COLOR_ARGB)
+        return gx_pack_n(fmt,c,NULL,0,out);
+    u32 rgb[256], n;
+    int rc = gx_palette_read(s->gx,rgb,&n);
+    return rc ? rc : gx_pack_n(fmt,c,rgb,n,out);
+}
+
+int gfx2_draw_palette(GX *g,u32 first,u32 n,const u32 *rgb)
+{
+    int rc = gx_live(g);
+    if (rc) return rc;
+    if (g->kind == GX_ATTACH || (n && !rgb)) return OS32_ERR_INVAL;
+    rc = gx_sync(g);
+    return rc ? rc : GX_CALL(g, palette, g->a, first, n, rgb);
+}
+
+int gfx2_draw_present(GX *g,const GXRect *r)
+{
+    GXSurface *s;
+    int rc = gfx2_draw_screen(g,&s);
+    if (rc) return rc;
+    GXRect area = r ? *r : (GXRect){0,0,s->desc.w,s->desc.h};
+    if (!gx_rect_valid(area)) return OS32_ERR_INVAL;
+    rc = gx_sync(g);
+    return rc ? rc : GX_CALL(g,present_draw,g->a,g->owner->head.head,area.x,area.y,area.w,area.h);
+}
+
+int gx_row_open(GX *g,int w,u32 fmt,GXSurface **surface,u8 **pixels)
+{
+    GXSurface *s;
+    void *address;
+    u32 pitch;
+    int rc = gx_sync(g);
+    if (!rc) rc = gfx2_draw_create(g,w,1,fmt,GX_USAGE_CPU,&s);
+    if (rc) return rc;
+    rc = GX_CALL(g,lock,s->desc.sid,GFX2_LOCK_DISCARD,&address,&pitch);
+    if (rc) {
+        gfx2_draw_free(s);
+        return rc;
+    }
+    s->locked = 1;
+    *surface = s;
+    *pixels = address;
+    return 0;
+}
+
+int gx_row_close(GXSurface *s)
+{
+    if (!s) return 0;
+    int rc = GX_CALL(s->gx,unlock,s->desc.sid);
+    if (rc) return rc;
+    s->locked = 0;
+    return gfx2_draw_free(s);
+}

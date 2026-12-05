@@ -31,6 +31,7 @@ int appslot_gfx_arm(u32 enable) { __builtin_trap(); }
 int gfx2_head_info(u32 a, u32 head, GFX2_HeadInfo *info) { __builtin_trap(); }
 int gfx_enter_for(int id, u32 mode, u32 *a, u32 *gen) { __builtin_trap(); }
 int gfx_leave_for(int id, u32 a) { __builtin_trap(); }
+__attribute__((weak)) struct gfx2_adapter *gfx2_active(void) { __builtin_trap(); }
 
 i32 FIXTURE_FONT_ENTRY(shell_open)(const char *p, u32 gen, u32 *id, u32 *size) { __builtin_trap(); }
 i32 FIXTURE_FONT_ENTRY(shell_read_at)(u32 id, u32 gen, u32 off, void *dst, u32 size) { __builtin_trap(); }
