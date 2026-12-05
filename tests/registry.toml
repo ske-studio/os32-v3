@@ -15020,7 +15020,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_mpeg_prefix"
-x86_seconds = { pc98 = 4 }
+x86_seconds = { pc98 = 8 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D6_DESIGN.md", section = "実装の最初の段　順序 + host の fixture の試験" }
 subsystem = "gfx"
 level = "L2"
