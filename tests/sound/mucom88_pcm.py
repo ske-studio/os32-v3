@@ -17,7 +17,7 @@ def song_players(out):
         "--cfg", 'feature="kernel"', "lib/os32_opna/src/lib.rs", "-o", opna)
     # Exercise the same owner cleanup routine as exec, stubbing unrelated resources.
     finish = Path("sys/kern/exec/exec_finish.inc").read_text()
-    start = finish.index("static void exec_reclaim_resources(")
+    start = finish.index("static void exec_reclaim_resources(int id)\n{")  # skip the K0b prototype
     end = finish.index("\n}", start) + 2
     (out / "reclaim.inc").write_text(finish[start:end])
     binary = out / "player"
