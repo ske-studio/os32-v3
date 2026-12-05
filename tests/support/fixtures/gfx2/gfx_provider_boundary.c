@@ -79,11 +79,14 @@ int pc98_start_selected_mode(int legacy200, u8 *const planes[], u32 bytes)
         if (planes[i] != (u8 *)P2V(client.first * PAGE_SIZE) + i * 32768) bad++;
     return fail_start ? -1 : 0;
 }
+int pc98_session_read_scan(u8 *pixels, u32 bytes) { __builtin_trap(); }
 int gfx2_adapter_register(const struct gfx_provider *device, u32 flags)
 {
     if (registry_case) {
         if (seen_count >= 5 || device != display_provider_by_kind(device->kind) ||
-            device != display_provider_for(device->v1) || !device->sync) bad++;
+            device != display_provider_for(device->v1) || !device->sync ||
+            device->session_read_scan !=
+                (device->kind == LEDGER_SF_PC98 ? pc98_session_read_scan : NULL)) bad++;
         else seen[seen_count++] = device->kind;
         return flags & GFX2_AF_ACTIVE ? active_rc : OS32_ERR_FULL;
     }

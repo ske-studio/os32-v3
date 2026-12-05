@@ -3,6 +3,7 @@
 #include "gfx_hal.h"
 
 int pc98_start_selected_mode(int legacy200, u8 *const planes[], u32 plane_bytes);
+int pc98_session_read_scan(u8 *pixels, u32 bytes);
 extern GfxBackend gfx_backend_pegc __attribute__((weak));
 u32 pegc_window_base(void);
 int pegc_select_window(u32 base);

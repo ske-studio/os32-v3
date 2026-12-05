@@ -4,6 +4,13 @@
 #include "sys/fs/fd_redirect.h"
 #include "tests/support/fixtures/fm_control/check.h"
 
+#if CASE == 34
+#include "gfx_dirty.h"
+#include "pc98.h"
+#include "sys/platform/pc98/video/pc98_video.h"
+#include "sys/platform/pc98/video/splash_raster.h"
+#endif
+
 enum { FRAME_BYTES = 640 * 480, HEAP_BYTES = 192 * 1024 };
 static u8 draw[FRAME_BYTES] __attribute__((aligned(PAGE_SIZE)));
 static u8 scan[FRAME_BYTES];
@@ -24,6 +31,47 @@ unsigned input_test_irq;
 u32 gfx_surface_unready;
 struct ledger_surface ledger_surfaces[LEDGER_MAX_SURFACES];
 struct gfx2_adapter gfx2_adapters[GFX2_MAX_ADAPTERS];
+
+#if CASE == 34
+static u8 banks[2][GFX_BB_PLANES][GFX_PLANE_SZ];
+static u16 chars[TVRAM_COLS * TVRAM_ROWS], attrs[TVRAM_COLS * TVRAM_ROWS];
+static int visible_page, access_page;
+int vram_scroll_y;
+
+static void port(unsigned reg, unsigned value)
+{
+    if (reg == GDC_DISP_PAGE) visible_page = value == GDC_PAGE_1;
+    if (reg == GDC_ACCESS_PAGE) access_page = value == GDC_PAGE_1;
+}
+
+static void *vram_plane(u32 address)
+{
+    static const u32 planes[] = {VRAM_PLANE_B, VRAM_PLANE_R, VRAM_PLANE_G, VRAM_PLANE_I};
+    for (unsigned i = 0; i < GFX_BB_PLANES; ++i)
+        if (address == planes[i]) return banks[access_page][i];
+    __builtin_trap();
+}
+
+#pragma push_macro("P2V")
+#pragma push_macro("P2V_IO")
+#undef P2V
+#undef P2V_IO
+#undef _out
+#undef _in
+#define P2V(address) vram_plane(address)
+#define P2V_IO(address) ((address) == TVRAM_CHAR_BASE ? chars : attrs)
+#define _out(reg, value) port(reg, value)
+#define _in(reg) GDC_STAT_VSYNC
+#include "sys/platform/pc98/gfx_init.c"
+#pragma pop_macro("P2V_IO")
+#pragma pop_macro("P2V")
+
+void palette_init(void) {}
+void gfx_scroll_init(void) { gfx_scroll_reset_origin(); }
+struct SplashRaster *pc98_splash_raster_state(void) { __builtin_trap(); }
+int pc98_splash_raster_table(struct SplashRaster *state, const GFX_RasterPalTable *table)
+{ __builtin_trap(); }
+#endif
 
 static void initialize(void)
 {
@@ -75,7 +123,7 @@ GfxBackend *display_provider_select(int pref, int legacy, display_select_mode_fn
 }
 u32 display_provider_ledger(const GfxBackend *be) { return provider.kind; }
 int display_provider_client_before_init(const GfxBackend *be) { return 0; }
-int display_provider_idle_safe(int pref) { return 0; }
+int display_provider_idle_safe(int pref) { return CASE == 34; }
 #if !OF_FIXTURE
 void display_provider_raster_reset(void) {}
 #endif
@@ -89,6 +137,7 @@ int display_provider_register_selected(const struct gfx_provider *p)
 {
     if (bind_fail) { bind_fail--; return OS32_ERR_IO; }
     gfx2_adapters[0].gen++;
+    if (CASE == 34) return v1_bridge_rebind();
     const struct gfx2_alias_desc desc = {
         .w=mode.width,.h=mode.height,.pitch=mode.pitch,.fmt=GFX2_FMT_INDEX8,
         .pool=GFX2_POOL_SYSMEM,.role=GFX2_ROLE_DRAW,.kva=draw,.bytes=mode.pitch * mode.height,
@@ -165,8 +214,10 @@ int gfx_fullscreen_owner(void) { return appslot_gfx_owner() != APP_ID_SHELL; }
 int gfx2_surf_quiesce(struct gfx2_surf *surf, u32 dl) { return 0; }
 void gfx2_adapter_recovered(struct gfx2_adapter *a) { a->state = GFX2_AD_OK; }
 void gfx2_detach_stopped_heads(struct gfx2_adapter *a) { gfx2_head_detach(a, 0); }
+#if CASE != 34
 void gfx_planar_present_dirty(int sync) {}
 void gfx_planar_present_raster(GFX_RasterPalTable *table) {}
+#endif
 int gfx2_sync_get(const struct gfx2_adapter *a, u32 head, GfxSyncCtx **ctx, u32 *m)
 { return OS32_ERR_NOTFOUND; }
 int gfx2_cpu_begin(struct gfx2_surf *s, u32 access, u32 deadline) { return 0; }
@@ -243,6 +294,22 @@ static void setup(unsigned bytes)
     ledger_surfaces[1].role = LEDGER_ROLE_DISPLAY;
     ledger_surfaces[1].first = 1;
     ledger_surfaces[1].backing = LEDGER_SB_VRAM;
+#if CASE == 34
+    mode = (GfxMode){.width=GFX_WIDTH, .height=GFX_HEIGHT, .pitch=GFX_BPL, .format=GFX_FMT_PLANAR4};
+    provider.kind = LEDGER_SF_PC98;
+    provider.display_per_plane = true;
+    provider.start_selected_mode = pc98_start_selected_mode;
+    provider.session_read_scan = pc98_session_read_scan;
+    provider.v1->init = NULL;
+    ledger_surfaces[0].npages = MEM_GFX_BB_SIZE / PAGE_SIZE;
+    ledger_surfaces[0].backend = provider.kind;
+    ledger_surfaces[0].planes = GFX_BB_PLANES;
+    ledger_surfaces[0].format = mode.format;
+    ledger_surfaces[0].pitch = mode.pitch;
+    for (unsigned i = 0; i < GFX_BB_PLANES; ++i)
+        ledger_surfaces[0].plane_offset[i] = i * GFX_PLANE_SZ;
+    ledger_surfaces[1] = (struct ledger_surface){0};
+#endif
     gfx2_adapters[0] = (struct gfx2_adapter){.heads=1,.flags=GFX2_AF_ACTIVE,.be=&v2,
         .v1=provider.v1,.kind=provider.kind,.provider=&provider};
     appslot_gui_registration(1);
@@ -266,9 +333,52 @@ static int enter_child(void)
     return gfx2_display_enter(0, &a, &gen);
 }
 
+#if CASE == 34
+static void check_planar_parent(void)
+{
+    bb[0][0] = 0x80;
+    gfx_add_dirty_rect(0, 0, 32, 1);
+    gfx_present_dirty();
+    bb[1][40] = 0x80;
+    gfx_add_dirty_rect(320, 0, 32, 1);
+    gfx_present_dirty();
+    check(banks[visible_page][0][0] == 0x80, "x=0 present before child");
+    bb[1][40] = 0x40; /* An unregistered change inside the old prev_dirty. */
+    bb[2][60] = 0x80;
+    gfx_add_dirty_rect(480, 0, 32, 1);
+    check(!enter_child(), "planar child enter");
+    check(!gfx2_display_leave(0), "planar child leave");
+    check(gfx_resume_parent(APP_ID_SHELL, APP_ID_MIN, 5) == 1, "planar parent restore");
+    appslot_gfx_owner_exit(APP_ID_MIN);
+    owner = APP_ID_SHELL;
+    appslot_switch_to(owner);
+    check(banks[visible_page][0][0] == 0x80, "x=0 present immediately after restore");
+    check(banks[visible_page][1][40] == 0x80 && !banks[visible_page][2][60],
+          "restore uses committed pixels");
+    check(bb[1][40] == 0x40 && bb[2][60] == 0x80 &&
+          dirty_queue.count == 1 && gfx_dirty_at(&dirty_queue, 0)->x == 480,
+          "restore preserves uncommitted CLIENT and dirty");
+    int identical = 1;
+    for (unsigned plane = 0; plane < GFX_BB_PLANES; ++plane)
+        for (unsigned i = 0; i < GFX_PLANE_SZ; ++i)
+            identical &= banks[0][plane][i] == banks[1][plane][i];
+    int previous = prev_dirty.count;
+    gfx_present_dirty();
+    check(banks[visible_page][2][60] == 0x80, "x=480 present after restore");
+    check(banks[visible_page][0][0] == 0x80, "x=0 lost after x=480 present");
+    check(banks[visible_page][1][40] == 0x80, "x=320 committed pixel survives x=480 present");
+    check(identical, "parent banks differ at restore");
+    check(previous == 0, "parent previous dirty survived restore");
+    passed();
+}
+#endif
+
 void _start(void)
 {
     setup(CASE == 1 ? FRAME_BYTES : 5 * PAGE_SIZE);
+#if CASE == 34
+    check_planar_parent();
+#endif
     draw[0] = draw[1] = 7;
     gfx_present();
     draw[0] = 4;

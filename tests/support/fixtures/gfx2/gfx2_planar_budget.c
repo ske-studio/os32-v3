@@ -57,6 +57,7 @@ static int scroll_trial(void)
 GfxBackend gfx_backend_pc98, gfx_backend_pegc, gfx_backend_cirrus;
 GfxBackend gfx_backend_geforce, gfx_backend_trident;
 int pc98_start_selected_mode(int mode, u8 *const planes[], u32 bytes) { return 0; }
+int pc98_session_read_scan(u8 *pixels, u32 bytes) { __builtin_trap(); }
 
 void gfx2_quarantine_drain(struct gfx2_adapter *a) {}
 void gfx_policy_reeval(void) {}

@@ -334,7 +334,7 @@ struct parent_display {
     GfxBackend *backend;
     u32 bytes, pages, legacy200;
     bool has_scan;
-    DirtyRectQueue dirty, previous;
+    DirtyRectQueue dirty;
     PaletteEntry palette[16];
     u8 pixels[];
 };
@@ -366,7 +366,6 @@ static int capture_parent(void **out)
     image->legacy200 = gfx_current_height == 200;
     kmemcpy(image->palette, palette_get_all(), sizeof(image->palette));
     image->dirty = dirty_queue;
-    image->previous = prev_dirty;
     kmemcpy(image->pixels, bb[0], bytes);
     if (has_scan && provider->session_read_scan(image->pixels + bytes, bytes)) {
         drop_parent(image);
@@ -434,7 +433,6 @@ static int restore_parent(void *saved)
     if (gfx_present_restore()) return OS32_ERR_IO;
     kmemcpy(bb[0], image->pixels, image->bytes);
     dirty_queue = image->dirty;
-    prev_dirty = image->previous;
     return publish_display(APP_ID_SHELL);
 }
 

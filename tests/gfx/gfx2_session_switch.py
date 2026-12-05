@@ -24,6 +24,7 @@ CASES = {
     31: "OF console fallback runs once",
     32: "rebind failure clears active state",
     33: "declared child reports missing reservation",
+    34: "planar parent banks and dirty history",
 }
 
 
@@ -41,6 +42,9 @@ def verify(config):
 def run_case(case, observation):
     flags = [f"-DCASE={case}", "-D__cdecl=", "-fdata-sections",
              "-Itests/support/fixtures/input_policy"]
+    platform_sources = []
+    if case == 34:
+        platform_sources.append("sys/platform/pc98/video/gfx_vram.c")
     with tempfile.TemporaryDirectory() as temporary:
         if case in (3, 22, 24, 31):
             # Exercise the real OF grant and palette policy, with the same
@@ -62,6 +66,7 @@ def run_case(case, observation):
             "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/surface.c",
             "sys/hal/gfx/v2/modeset.c", "sys/hal/gfx/v2/v1_bridge.c",
             "sys/hal/gfx/v2/lock.c", "sys/kern/exec/appslot.c", "sys/kern/kstring_c.c",
+            *platform_sources,
         ], {1: observation}, gc_sections=True, cflags=flags)
 
 

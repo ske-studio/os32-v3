@@ -161,6 +161,9 @@ int gfx_present_restore(void)
         gfx_dirty_add(&dirty_queue, DISPLAY_V1_WIDTH, gfx_current_height,
                       0, 0, DISPLAY_V1_WIDTH, gfx_current_height);
         gfx_planar_present_dirty(1);
+        /* The first flip leaves a full prev_dirty. Replay it into the
+         * other page while CLIENT still contains the committed pixels. */
+        if (gfx_flip_enabled) gfx_planar_present_dirty(1);
     } else {
         gfx_v1_present_rect(0, 0, DISPLAY_V1_WIDTH, gfx_current_height);
     }
