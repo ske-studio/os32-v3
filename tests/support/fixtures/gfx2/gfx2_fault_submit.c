@@ -181,8 +181,9 @@ static int download(void)
             if (releases || stage_allocs != 1 || stage_frees ||
                 gfx2_surfs[1].state != GFX2_ST_QUAR) return 14;
             if (!backing_held(a, source)) return 16;
-            if (destroys == 1 && reclaims == 1 && freed_as == 1) return 21;
-            if (destroys || reclaims || freed_as) return 14;
+            if (!slot.as && !slot.cpl3 && !held_exits &&
+                destroys == 1 && reclaims == 1 && freed_as == 1) return 21;
+            return 22;
         }
     }
     return 0;

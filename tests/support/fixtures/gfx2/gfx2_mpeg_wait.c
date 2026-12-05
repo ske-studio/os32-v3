@@ -9,6 +9,7 @@ static u32 copy_origin, header_reads, other_reads;
 static u8 fields[2], chroma[2];
 static u32 lost_gen, lost_backing, observed_reader;
 
+struct gfx2_adapter *gfx2_active(void) { __builtin_trap(); }
 int ring3_call_from_user(void) { return 0; }
 
 int caller_access_get_user(struct caller_access *out)

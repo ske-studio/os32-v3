@@ -5,6 +5,8 @@
 #include "expected_red.h"
 #include "wm_endpoint.h"
 
+struct gfx2_adapter *gfx2_active(void) { __builtin_trap(); }
+
 static struct gfx2_adapter adapters[2];
 static GFX2_ExtHeader command = {.code = 32, .bytes = 8};
 static struct {

@@ -10,4 +10,5 @@ if __name__ == "__main__":
     host_check(
         "gfx2_planar_budget", ["sys/hal/gfx/v2/modeset.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/extended.c",
                                "sys/hal/gfx/v2/fence.c", "sys/platform/pc98/gfx_selector.c"],
-        {4: "scroll port order", 5: "fence wait arguments", 6: "stop callbacks"}, gc_sections=True)
+        {4: "scroll port order", 5: "fence wait arguments", 6: "stop callbacks",
+         7: "reserved present_draw"}, gc_sections=True)

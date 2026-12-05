@@ -14412,12 +14412,12 @@ x86_seconds = { pc98 = 9 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D3_DESIGN.md", section = "5　受入　順序・host fixture・変異" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/gfx_hal2.h", "sdk/include/os32/os32_gfx2.h", "sys/dev/video/geforce/accel.h", "sys/dev/video/geforce/command.h", "sys/dev/video/geforce/gf_v2_fence.c", "sys/dev/video/geforce/command_platform.c", "sys/kern/exec/exec_finish.inc", "sys/hal/gfx/v2/owner_release.c", "tests/support/fixtures/gfx2/gfx2_exec_teardown.inc", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/vram_heap.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "lib/divdi3.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/v1_shim.c", "tests/support/fixtures/gfx2/gfx2_fault_device.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/push.c", "sys/dev/video/geforce/accel_surface.c", "sys/dev/video/geforce/accel_fill.c", "sys/dev/video/geforce/accel_copy.c", "sys/dev/video/geforce/accel_ifc.c", "sys/dev/video/geforce/accel_mono.c", "sys/dev/video/geforce/accel_rop.c", "sys/dev/video/geforce/accel_rop3.c", "sys/dev/video/geforce/accel_scale.c", "sys/dev/video/geforce/accel_transfer.c", "sys/dev/video/geforce/accel_m2mf.c", "sys/dev/video/geforce/vram_view.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/dev/video/geforce/gf_v2_ops.c", "tests/support/fixtures/gfx2/gfx2_backing.c", "tests/support/fixtures/gfx2/gfx2_fault_submit.c", "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py", "sys/dev/video/geforce/vram_view.h"]
+sources = ["sys/hal/gfx/gfx_hal2.h", "sdk/include/os32/os32_gfx2.h", "sys/dev/video/geforce/accel.h", "sys/dev/video/geforce/command.h", "sys/dev/video/geforce/gf_v2_fence.c", "sys/dev/video/geforce/command_platform.c", "sys/kern/exec/exec_finish.inc", "sys/kern/exec/exec_schedule.inc", "tests/gfx/gfx2_owner_release.py", "sys/hal/gfx/v2/owner_release.c", "tests/support/fixtures/gfx2/gfx2_exec_teardown.inc", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/vram_heap.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "lib/divdi3.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/v1_shim.c", "tests/support/fixtures/gfx2/gfx2_fault_device.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/push.c", "sys/dev/video/geforce/accel_surface.c", "sys/dev/video/geforce/accel_fill.c", "sys/dev/video/geforce/accel_copy.c", "sys/dev/video/geforce/accel_ifc.c", "sys/dev/video/geforce/accel_mono.c", "sys/dev/video/geforce/accel_rop.c", "sys/dev/video/geforce/accel_rop3.c", "sys/dev/video/geforce/accel_scale.c", "sys/dev/video/geforce/accel_transfer.c", "sys/dev/video/geforce/accel_m2mf.c", "sys/dev/video/geforce/vram_view.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/dev/video/geforce/gf_v2_ops.c", "tests/support/fixtures/gfx2/gfx2_backing.c", "tests/support/fixtures/gfx2/gfx2_fault_submit.c", "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py", "sys/dev/video/geforce/vram_view.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
 expect = "実 submit と GF push の故障位置、M2MF 内部 wait と stop 失敗時の番兵・面解放拒否"
-limits = "D3-D の開始伝達は全故障で f2 登録・f1 返却、D3-D/D8 の停止未確認時は AS 解放を現行の期待 RED とする"
+limits = "D3-D の開始伝達は全故障で f2 登録・f1 返却、D3-D の READBACK 停止未確認で VRAM と PCI staging は隔離し、この列での AS 解放を期待 RED とする"
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_fault_early_start_report", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "    k_fence = a->fence.issued;\n    gfx2_closing_sweep(a);", new = "    k_fence = rc && k_hw ? a->fence.failed_upto : a->fence.issued;\n    gfx2_closing_sweep(a);", fail = "FAIL unexpected fence or surface" },
@@ -14549,26 +14549,26 @@ sources = [
   "sdk/include/os32/os32_opna_snapshot.h",  "sdk/include/os32/os32_snd2.h",  "sdk/include/os32/os32_surface.h",
   "sdk/include/os32/os32_v86s.h",  "sdk/include/os32/os32_ver_info.h",  "sys/hal/gfx/gfx.h",
   "sys/hal/gfx/gfx_hal2.h",  "sys/hal/gfx/gfx_policy.h",  "sys/hal/gfx/v2/display.c",
-  "sys/hal/gfx/v2/extended.c",  "sys/hal/gfx/v2/extended.h",  "sys/hal/gfx/v2/gfx2_fmt.h",
-  "sys/hal/gfx/v2/gfx2_int.h",  "sys/hal/gfx/v2/gfx2_sw.h",  "sys/hal/gfx/v2/modeset.c",
-  "sys/hal/gfx/v2/reserved_caps.h",  "sys/hal/gfx/v2/surface.c",  "sys/include/appmem_types.h",
+  "sys/hal/gfx/gfx_core.c",  "sys/hal/gfx/v2/gfx2_int.h",  "sys/hal/gfx/v2/modeset.c",
+  "sys/hal/gfx/v2/session.c",  "sys/hal/gfx/v2/session.h",  "sys/hal/gfx/v2/surface.c",  "sys/include/appmem_types.h",
   "sys/include/callconv.h",  "sys/include/display_provider.h",  "sys/include/gfx_format.h",
   "sys/include/gfx_hal.h",  "sys/include/gfx_mode.h",  "sys/include/gfx_sync.h",  "sys/include/memmap.h",
   "sys/include/redir_access.h",  "sys/include/sys.h",  "sys/include/types.h",  "sys/kern/exec/surface_limits.h",
   "sys/kern/kstring.h",  "sys/kern/mm/paging.h",  "sys/kern/mm/pgalloc.h",  "sys/kern/mm/physmem.h",
-  "sys/platform/pc98/platform_display_fallback.h",  "tests/support/fixtures/gfx2/expected_red.h",
+  "sys/kern/exec/appslot.h",  "sys/platform/pc98/platform_display_fallback.h",
   "tests/support/fixtures/gfx2/gfx2_planar_parent.c",  "tests/support/fixtures/gfx2/mode_endpoint.h",
   "tests/support/gfx2_host.py",  "tools/ops/kernel_includes.py",
 ]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "親像の mode/色/DP/WP/saved/DRAW/dirty と scan 参照を復元・公開の順に照合"
-limits = "実 head_restore_v1 と scan 参照を対照にする。専有 leave の親 restore/drop と保持移管は NOSYS の期待 RED"
+expect = "子の leave と再 leave で停止は計1回。退出時に親像の mode/色/DP/WP/saved/DRAW/dirty と scan 参照を復元・公開し、退避像を1回返却"
+limits = "実 leave・session・head_restore_v1 を通す。4面の画素と物理レジスタを扱う提供者は fixture"
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_parent_detach_before_restore", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/display.c", old = "    if (a->be->mode_set(a->ctx, head, a->head[head].conn_mask, &mode, s))", new = "    gfx2_head_detach(a, head);\n    if (a->be->mode_set(a->ctx, head, a->head[head].conn_mask, &mode, s))", fail = "FAIL parent image before publication" },
-  { id = "gfx2_parent_draw_lost", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_parent.c", old = "    live = parent;", new = "    live = parent; live.draw = live.saved;", fail = "FAIL parent image before publication" },
+  { id = "gfx2_parent_draw_lost", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_parent.c", old = "    live = *restoring;", new = "    live = *restoring; live.draw = live.saved;", fail = "FAIL parent image before publication" },
+  { id = "gfx2_planar_parent_leave_without_stop", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "        return gfx2_session_stop(id, appslot_get(id)->exec_gen);\n    gfx_shutdown();", new = "        return 0;\n    gfx_shutdown();", fail = "FAIL parent leave boundary" },
 ]
 
 [[check]]
@@ -14612,7 +14612,7 @@ environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
 expect = "実 scroll の全 IN/OUT と 200 行 PRAM、実 mode_set/fence の各待ち引数と stop 呼出を照合"
-limits = "帰線前 SCROLL・FIFO 待ちなし・両 wait の 1s・期限なし stop は期待 RED。期限付き selector stop と中断再開は未結線"
+limits = "帰線前 SCROLL・FIFO 待ちなし・両 wait の 1s・期限なし stop は期待 RED。present_draw は NOSYS。期限付き selector stop と中断再開は未結線"
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_scroll_retrace_missing", config = "pc98", when = "after_build", replace = "sys/platform/pc98/gfx_scroll.c", old = "    gfx_vsync_wait();", new = "    (void)0;", fail = "FAIL scroll port order" },
@@ -15118,19 +15118,21 @@ sources = [
   "sys/include/gfx_hal.h", "sys/include/gfx_mode.h", "sys/include/gfx_sync.h", "sys/include/memmap.h",
   "sys/include/sys.h", "sys/include/types.h", "sys/kern/exec/surface_limits.h", "sys/kern/kstring.h",
   "sys/kern/mm/paging.h", "sys/kern/mm/pgalloc.h", "sys/kern/mm/physmem.h",
-  "tests/support/fixtures/gfx2/expected_red.h", "tests/support/fixtures/gfx2/gfx2_layer_revoke.c",
+  "tests/support/fixtures/gfx2/gfx2_layer_revoke.c",
   "tests/support/fixtures/gfx2/gfx2_v1_bridge.c", "tests/support/gfx2_host.py",
   "tests/support/media.py", "tools/ops/kernel_includes.py",
 ]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "実 rebind・旧 sid の別人/本人 unlock・sweep で戻り、PTE、staging、転送、返却を照合。"
-limits = "旧 sid の両者 STALE と新 alias 公開を期待 RED。5b の本人 IO と通常 lookup 先行変異は解除専用 lookup の結線時。"
+expect = "実 rebind の解除失敗で alias は非公開。別人は STALE、本人の解除失敗は IO。sweep 後の PTE と staging、解除成功後の返却と新 sid を照合。"
+limits = "PTE 操作と staging の物理割当は fixture。通常操作と本人の再解除は製品の lookup を通す。"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_layer_revoke_free_staging", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/lock.c", old = "if (s->staging && !(s->flags & GFX2_SF_KEEP))", new = "if (s->staging)", fail = "FAIL failed mapping retained" },
+  { id = "gfx2_layer_revoke_free_staging", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/lock.c", old = "    if (rc) {\n        s->role = 0;\n        s->flags |= GFX2_SF_KEEP;", new = "    if (rc) {\n        gfx2_staging_drop(s);\n        s->role = 0;\n        s->flags |= GFX2_SF_KEEP;", fail = "FAIL failed mapping retained" },
   { id = "gfx2_layer_revoke_unlock_loses_stale", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/lock.c", old = "    if (!s) return lookup_rc;\n    if (s->state != GFX2_ST_LOCKED_RO", new = "    if (!s) return OS32_ERR_INVAL;\n    if (s->state != GFX2_ST_LOCKED_RO", fail = "FAIL revoke-only unlock" },
+  { id = "gfx2_layer_revoke_ordinary_lookup_first", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/lock.c", old = "    /* An unpublished alias keeps its old sid solely for the mapping owner\n     * to retry the unmap. The first unlock already ended CPU access. */\n    s = &gfx2_surfs[sid & (GFX2_MAX_SURFACES - 1)];\n    if (sid && s->sid == sid && !s->role &&\n        s->flags == (GFX2_SF_ALIAS | GFX2_SF_KEEP) && s->map_as && s->map_as == c.as)\n        return gfx2_lock_revoke(s);\n    s = gfx2_surf_get(sid, c.owner, &lookup_rc);\n    if (!s) return lookup_rc;\n", new = "    s = gfx2_surf_get(sid, c.owner, &lookup_rc);\n    if (!s) return lookup_rc;\n    /* An unpublished alias keeps its old sid solely for the mapping owner\n     * to retry the unmap. The first unlock already ended CPU access. */\n    s = &gfx2_surfs[sid & (GFX2_MAX_SURFACES - 1)];\n    if (sid && s->sid == sid && !s->role &&\n        s->flags == (GFX2_SF_ALIAS | GFX2_SF_KEEP) && s->map_as && s->map_as == c.as)\n        return gfx2_lock_revoke(s);\n", fail = "FAIL revoke-only unlock" },
+  { id = "gfx2_layer_revoke_ignore_unmap_error", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/v1_bridge.c", old = "        rc = revoke_alias(s);\n        if (rc) return rc;", new = "        (void)revoke_alias(s);", fail = "FAIL failed mapping retained" },
 ]
 
 [[check]]
@@ -15455,7 +15457,7 @@ sources = [
   "sys/platform/pc98/platform_io.h", "sys/platform/pc98/platform_irq_limits.h",
   "sys/platform/pc98/platform_kernel_entry.h", "sys/platform/pc98/platform_pic.h",
   "sys/platform/pc98/platform_usb_identity.h", "sys/platform/pc98/sysclk.h",
-  "sys/platform/pc98/usb_resident.h", "tests/support/fixtures/gfx2/expected_red.h",
+  "sys/platform/pc98/usb_resident.h",
   "tests/support/fixtures/gfx2/gfx2_layer_park.c", "tests/support/fixtures/input_policy",
   "tests/support/fixtures/input_policy/arch_io.h", "tests/support/fixtures/input_policy/entry.S",
   "tests/support/fixtures/input_policy/jump.S", "tests/support/fixtures/input_policy/loader.c",
@@ -15467,12 +15469,13 @@ environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
 expect = "通常 finish、別 AS での park STOP、CPL0 親復帰と再 drain で解除と解放の CR3・件数・順を照合。"
-limits = "5b の保留 drain 未実装。親復帰前に別 PD で解除から解放まで完了する基点の挙動を期待 RED。"
+limits = "実 exec・appslot が別 PD では保留し、master PD 復帰時に1回だけ解除・解放する。ページ表と資源回収は fixture。"
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_layer_park_finish_foreign", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_finish.inc", old = "if (g_cur_app) {\n        paging_load_cr3(paging_kernel_pd_phys());", new = "if (0) {\n        paging_load_cr3(paging_kernel_pd_phys());", fail = "normal finish master PD" },
-  { id = "gfx2_layer_park_early_free", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_schedule.inc", old = "exec_teardown_app(a);\n    appslot_reclaim(id);", new = "kfree(a->as);\n    exec_teardown_app(a);\n    appslot_reclaim(id);", fail = "park drain lifetime" },
-  { id = "gfx2_layer_park_early_master_pd", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_schedule.inc", old = "    exec_teardown_app(a);\n    appslot_reclaim(id);", new = "    u32 previous_pd = paging_current_cr3();\n    paging_load_cr3(paging_kernel_pd_phys());\n    exec_teardown_app(a);\n    paging_load_cr3(previous_pd);\n    appslot_reclaim(id);", fail = "park drain lifetime" },
+  { id = "gfx2_layer_park_early_free", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_finish.inc", old = "    exec_teardown_app(a);\n    appslot_reclaim(id);", new = "    if (a->state == APP_STATE_ABORT_PENDING) kfree(a->as);\n    exec_teardown_app(a);\n    appslot_reclaim(id);", fail = "park drain lifetime" },
+  { id = "gfx2_layer_park_early_master_pd", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_schedule.inc", old = "    parked_exit[parked_count].id = id;", new = "    u32 previous_pd = paging_current_cr3();\n    paging_load_cr3(paging_kernel_pd_phys());\n    exec_kill_on_master(id, a);\n    paging_load_cr3(previous_pd);\n    return;", fail = "park drain lifetime" },
+  { id = "gfx2_layer_park_drain_foreign", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_finish.inc", old = "    if (paging_current_cr3() != paging_kernel_pd_phys()) return;\n    exec_drain_held();", new = "    exec_drain_held();", fail = "park drain lifetime" },
 ]
 
 [[check]]

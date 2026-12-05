@@ -137,11 +137,8 @@ static int trial(void)
     adapter.provider = 0;
     rc = budget_trial(1);
     if (rc) return rc;
-    u32 a = 17, gen = 19;
-    if (gfx2_display_enter(1, &a, &gen) != OS32_ERR_NOSYS || a != 17 || gen != 19 ||
-        gfx2_display_leave(0) != OS32_ERR_NOSYS ||
-        gfx2_present_draw(0, 0, 0, 0, 640, 400) != OS32_ERR_NOSYS) return 7;
-    EXPECTED_RED("K0b/K1c display_enter/leave and present_draw return NOSYS");
+    if (gfx2_present_draw(0, 0, 0, 0, 640, 400) != OS32_ERR_NOSYS) return 7;
+    EXPECTED_RED("K1c present_draw returns NOSYS");
     return 0;
 }
 

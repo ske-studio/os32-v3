@@ -9,23 +9,27 @@ from tests.support.gfx2_host import BACKING_SOURCES, run_host
 from tests.support.media import main
 
 
-def verify(config):
-    owner_release = "sys/hal/gfx/v2/owner_release.c"
-    run_host("gfx2_owner_release", [owner_release],
-             {1: "teardown quarantines a busy backing"}, gc_sections=True)
+def teardown_body():
     # X1 is static inside the exec module. Compile the full candidate function
     # with its real AppSlot/addrspace types and simulated non-graphics services.
     source = (ROOT / "sys/kern/exec/exec_finish.inc").read_text()
     start = source.index("static struct addrspace *held_exits;")
     end = source.index("/* V86", start)
+    park = source[source.index("static struct {", end):
+                  source.index("static void exec_restore_context", end)]
+    schedule = (ROOT / "sys/kern/exec/exec_schedule.inc").read_text()
+    kill = schedule[schedule.index("static void exec_kill_on_master"):
+                    schedule.index("i32 exec_kill(i32 app_id)")]
+    return source[start:end] + park + kill
+
+
+def verify(config):
+    owner_release = "sys/hal/gfx/v2/owner_release.c"
+    run_host("gfx2_owner_release", [owner_release],
+             {1: "teardown quarantines a busy backing"}, gc_sections=True)
     with tempfile.TemporaryDirectory() as directory:
         body = Path(directory) / "teardown.inc"
-        park = source[source.index("static struct {", end):
-                      source.index("static void exec_restore_context", end)]
-        schedule = (ROOT / "sys/kern/exec/exec_schedule.inc").read_text()
-        kill = schedule[schedule.index("static void exec_kill_on_master"):
-                        schedule.index("i32 exec_kill(i32 app_id)")]
-        body.write_text(source[start:end] + park + kill)
+        body.write_text(teardown_body())
         run_host("gfx2_backing", [*BACKING_SOURCES, owner_release],
                  {13: "exit releases locked pages", 14: "failed unmap retains AS until master retry"},
                  gc_sections=True, cflags=[f'-DGFX2_TEARDOWN_BODY="{body}"'])

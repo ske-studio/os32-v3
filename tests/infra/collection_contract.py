@@ -240,7 +240,8 @@ def verify_fixed_plans(rows, inventory):
         ("userland/diag/faulttest.c", M | I | Q | C, H, [], True, False),
         ("lib/lz4.c", M | I | Q | L | C | K, H, P, True, False),
         ("userland/shell/cmd_dir.c", M | I | Q | L | C | {("input_exec_command", "pc98")}, H, T, True, False),
-        ("sys/include/ide_contract.h", M | I | Q | L | C | {(n, "pc98") for n in ("pc98_loop_mount", "input_exec_command", "install_replace")}, H, P, True, True),
+        ("sys/include/ide_contract.h", M | I | Q | L | C | {(n, "pc98") for n in
+         ("pc98_loop_mount", "input_exec_command", "install_replace", "gfx2_layer_park")}, H, P, True, True),
         ("build/sources/ownership.mk", M | I | S, H, P, True, True),
         ("docs/manpages/ver.1", M | I, H, P, True, True),
         ("docs/manpages/format.1", M | I, H, P, True, True),
