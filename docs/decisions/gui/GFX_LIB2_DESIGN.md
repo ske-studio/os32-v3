@@ -1,7 +1,7 @@
 # gfx2 描画ライブラリ　段0の約束（第8稿）
 
 > 出所: gfx-lib2 の DESIGN.final.md（2026-12-05、fable reviewer 全体承認、P1 0件）。
-> 状態: **現行 (2026-12-05)** — fable reviewer 全体承認版。段の状態は TASK_GFX_LIB2 に記録する。
+> 状態: **現行 (2026-12-06)** — fable reviewer 全体承認版。段の状態は TASK_GFX_LIB2 に記録する。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。書き換えの後の独立レビューは未実施。
 
 | 設計 | 全文 |
 |---|---|
@@ -80,7 +80,7 @@ TIMEOUT（-19）は flip・mode_set・present・SET/OFF が期限内に終わら
 公開の flip と mode_set は、期限内に着地か巻戻しを終えて最終の rc を返す。AGAIN を返さない。
 有効世代で判明した装置故障は発行前でも IO、失効世代は STALE。 SW 再送を許すのは、有効な同一世代で対象命令が副作用前の不適合 NOSYS を返し、先行 HW fence がないか正常完了した場合だけ。
 
-submit の done は受理済みの件数、fence はその束の最後の HW fence（HW なしは0）。全束の発行前拒否は両方0。部分発行失敗では失敗対象を含む fence を返し、先頭の失敗でも done=0 と失敗 fence が両立する。同じ adapter の保持中の失敗 f は wait(f) が STALE、query が failed_upto=f を返す。
+submit の done は受理済みの件数、fence はその adapter の最新の発行済み fence（今の gfx2_submit の戻り。HW の発行が一度も無い adapter では0）。束が発行前に拒否された時は done=0。GX は非零の fence を保存し、次の同期で 1 回待つ。同じ adapter の失敗として記録済みの f は wait(f) が STALE、query が failed_upto を返す。
 
 GUI protocol 3 を os32_gui_shared.h と gui/proto.rs で共有する。offset は各16KiB slot 先頭からのバイト数。version@0 は u16、req@16、resp@528、ring@1040。gui_call の戻りは i32。INIT 以外の公開 op は slot owner と版を照合する。
 
@@ -98,7 +98,7 @@ GUI protocol 3 を os32_gui_shared.h と gui/proto.rs で共有する。offset �
 
 ## B　内部の表の型
 
-両表は先頭に version@0=1、size@4=sizeof(table)（各 u32）。受け手は版と必要な欄までのサイズを照合する。既存欄の offset を保ち、新しい関数は末尾に追加できる。ILP32 の関数ポインタは4B。
+native_ops は kernel と提供者（組込・部品）の間の内部の表で、版・size の欄を持たない。offset とバイト数は C の宣言が正。宣言の違う部品は、読み込み時の module ABI の世代の照合が拒む（[境目の表](GFX_LIB2_SHARED.md) S-R-5）。WM の表（WmGfx）は実装済みの version@0・size@4 の欄を持ち、取得口 gfx_table_get(version, required) が 1 回だけ照合する。利用者は欄ごとに見直さない。どちらの表も新しい関数は末尾に追加する。ILP32 の関数ポインタは4B。
 
 組込と module は同じ native_screen と native_ops を使う。先頭2関数は provider、残る4関数は bind が返す head/mode の ctx を受ける。
 ```c
@@ -112,7 +112,6 @@ struct native_screen {
     void *ctx; /* この head/mode の描画・確定用。提供者所有 */
 };
 struct native_ops {
-    u32 version, size;
     int (*native_mode)(void *provider,u32 head,u32 fmt,u32 index,GFX2_ModeInfo *out);
     int (*bind_screen)(void *provider,u32 head,const GFX2_ModeInfo *mode,struct native_screen *out);
     int (*check_native)(void *ctx,const struct gfx2_exec *ex,u32 *how);
@@ -121,8 +120,8 @@ struct native_ops {
     int (*present)(void *ctx,const struct gfx2_rect *r);
 };
 ```
-native_ops の6欄は offset 8,12,16,20,24,28、初版32B。check_native は副作用なし。成功時の how は HW/SW/NOSUPPORT。rows の write=0 は p への読出し、1 は p からの書込み、pitch はバイト数。present は指定交差の同期完了を返す。
-native_changes は ILP32 で8B（ctx@0、rect@4）。通知先は run_native の呼出し中だけ有効で、r は通知中だけ有効。各通知は宛先面座標のクリップ済み非空矩形を表し、その和集合は実際に書き込んだ画素に一致する (この一致は run_native が 0 を返した時の契約。失敗時の通知は採用しない)。書込み範囲が分からない失敗 (発行後の期限切れなど) は IO を返し、その DRAW は確定不可として隔離する (確定・SW 再送をしない、復旧は詳細 1・2・3)。密な矩形は1件、疎な行の連続区間 [x0,x1) は {x0,y,x1-x0,1} の1件。読取りのみ・全画素透過なら0件。
+native_ops は6欄。check_native は副作用なし。成功時の how は HW/SW/NOSUPPORT。rows の write=0 は p への読出し、1 は p からの書込み、pitch はバイト数。present は指定交差の同期完了を返す。
+native_changes は ILP32 で8B（ctx@0、rect@4）。通知先は run_native の呼出し中だけ有効で、r は通知中だけ有効。各通知は宛先面座標のクリップ済み非空矩形を表し、その和集合は実際に書き込んだ画素に一致する (この一致は run_native が 0 を返した時の契約。失敗時の通知は採用しない)。書込み範囲が分からない失敗 (発行後の期限切れなど) は装置の故障で、IO を返し adapter は LOST になる。以後の口は IO か STALE を返す。DRAW ごとの隔離の状態は持たない。CPU が直に書く提供者 (PC-98 の4面・PEGC・of_fb) にこの失敗は無い。密な矩形は1件、疎な行の連続区間 [x0,x1) は {x0,y,x1-x0,1} の1件。読取りのみ・全画素透過なら0件。
 run_native と rows は、戻った時に完了している。完了を待たない発行は emit/kick/fence だけ。
 
 常駐 WM は shell_service.h の取得口から gfx 表を受け取る。gshell/src/ffi.rs では repr(C)、各欄は unsafe extern "C" fn。欄は下表の左から右、上から下の順で offset=8+4×通番（0起点）。32欄、初版136B。SDK 同名欄の名前は A または os32_gfx2.h の関数から gfx2_ を除き、署名は元の関数と同じ。追加4欄も戻り I。
@@ -145,12 +144,12 @@ run_native と rows は、戻った時に完了している。完了を待たな
 - run_native と rows は、戻った時に完了している。完了を待たない発行は emit/kick/fence だけ。 （詳細1・2）
 - 公開の flip と mode_set は、期限内に着地か巻戻しを終えて最終の rc を返す。AGAIN を返さない。 （詳細2）
 - 有効世代で判明した装置故障は発行前でも IO、失効世代は STALE。 （詳細3）
-- 画面変更は有効な owner/grant に限る。仮所有中の画面は非公開で、物理切替後の旧 alias は失効する。 （詳細2・8）
-- scan・fence・DMA が参照する backing と AS は保持または隔離の対象であり、使用中は再利用できない。 （詳細2・8）
+- 画面変更は有効な owner/grant に限る。物理切替後の旧 alias は失効する。切替は 1 回の呼出しの中で終わる。 （詳細2・8）
+- scan・fence・DMA が参照する backing と AS は、使用中は解放も再利用もしない。 （詳細2・8）
 - 所有 GX と同じ AS の借用 GX は queue と画面を共有する。mode/leave は所有者専用、screen は借用面で free 対象外。 （詳細8）
 - WM の表は resident の AS・owner で S/V と借用 DRAW を扱い、USER の G は本人の AS に帰属する。 （詳細2・8）
 - 窓 BIND は本人の S・装置世代・面世代・client 寸法・形式に結ぶ。同一装置世代で条件が保たれた窓面は全画面往復で存続する。 （詳細8）
-- 書込み範囲が分からない IO の後、その DRAW は確定にも SW 再送にも使わない。 （詳細1・2・3）
+- 書込み範囲が分からない IO は装置の故障で、adapter は LOST になる。回復のための状態は持たない。 （詳細1・2・3）
 - DRAW の dirty は実書込み画素を表し、透過・色鍵で飛ばした画素の dirty は変わらない。DRAW と確定画像は独立し、部分 present と窓 COMMIT は同期確定した交差だけを clean にする。外側の画素・未確定分は保持する。 （詳細1・2・5・8）
 - PC-98 の4面とページは機種が所有する。専有 DRAW の転送は1画素1番号（0..15）、通常面の fmt0 は INVAL。 （詳細1）
 - 色表は session/head が所有し、窓の有効 lease と通知は全色更新の成否に一致する。 （詳細1・2・8）
@@ -160,8 +159,20 @@ run_native と rows は、戻った時に完了している。完了を待たな
 - 両 CPU は同じ公開 ABI と利用者入口を使い、旧 gfx_* 23口は全機能・呼び手の移行完了まで維持する。 （詳細8）
 
 
-確定前の PM の反映 (2026-12-05、sol 第 7 回の P1 1 件、sol の推奨どおり): native_changes の一致は成功時の契約、範囲不明の IO の DRAW は確定不可として隔離 (B と C に 1 行ずつ)。
+確定前の PM の反映 (2026-12-05、sol 第 7 回の P1 1 件、sol の推奨どおり): native_changes の一致は成功時の契約 (B と C に 1 行ずつ)。範囲不明の IO の扱いは 2026-12-06 の棚卸しで adapter の LOST に書き換えた。
 
 確定 (2026-12-05、fable reviewer の承認、ユーザー指示「fable reviewerがapproveするまで繰り返して」)。P1 なし。申し送り: (1) 表題を第 8 稿に (済) (2) 構造体の値渡し (WM 表の copy_window の GXRect、SDK の GXRect・GXColor) がPC-98 の静的リンク・shlib と PowerMac の静的リンクで、各 C/Rust 間 で同じ渡し方か、K0 の実装の最初に offset の検査と同じ所で確かめる。通らなければポインタ渡しに替える (A/B の変更なので fable reviewer に知らせる) (3)・(4) は詳細 8 へ。
 
 **ユーザーの選択の反映 (2026-12-05)**　4面・packed・2D を先行し、詳細4〜6は予約の NOSYS。GeForce の拡縮は全機種で同じ画素。 PowerMac は静的リンク。MPEG-2 復元核はユーザーランド、装置別実装は module。Ra266 は使用可能で、実機観測を受入に残し操作は個別承認（ROLES §6）とする。
+
+## シングルタスクの棚卸し (2026-12-06)
+ユーザー指示 (2026-12-06)「設計書のシングルタスクで過剰な部分を訂正」による。本文は書き換え済み。公開 KAPI v98 と GUI protocol 3 の形は変えていない。
+
+| 節 | 削った物 | 代わりに足りる物 |
+|---|---|---|
+| B | native_ops の version/size の欄と、受け手の版・size の照合 | 部品の読み込み時の module ABI の世代の照合 |
+| B | WM の表の利用者が欄ごとに size を見直す事 | 取得口 gfx_table_get の 1 回 |
+| B・C | 範囲不明の IO の後の DRAW の隔離と復旧 | adapter の LOST |
+| C | 仮所有中の画面の非公開の状態 | 切替は 1 回の呼出しの中で終わる |
+| A | submit の fence を「束の最後の HW fence」「失敗対象を含む fence」に作り替える事 | 今の gfx2_submit の戻り。GX は非零なら保存して 1 回待つ |
+
