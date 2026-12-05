@@ -13,6 +13,7 @@ from tests.support.media import Failure, main, make
 from tests.support.gfx2_host import run_host
 from tools import mkshlib
 
+FIXTURE = ROOT / "tests/support/fixtures/gfx2"
 MPEG_SLOT = 125
 MPEG_SYMBOL = "os32gui_gfx2_mpeg_block"
 
@@ -112,12 +113,10 @@ def independent_probe(work, tree, names):
 
 
 def run_child(work, packed, product, version, count):
-    fixture = ROOT / "tests/support/fixtures/gfx2/gfx2_mpeg_bind.rs"
-    manifest = work / "Cargo.toml"
-    manifest.write_text('[package]\nname = "mpeg-bind"\nversion = "0.1.0"\nedition = "2021"\n'
-                        f'[lib]\npath = {json.dumps(str(fixture))}\n')
+    # Match gfx2_draw_abi: the default sysroot features resolve backtrace crates.
     subprocess.run(["cargo", "build", "--offline", "--release", "-Zjson-target-spec",
-                    "-Zbuild-std=core", "--manifest-path", manifest, "--target",
+                    "-Zbuild-std=core", "-Zbuild-std-features=compiler-builtins-mem",
+                    "--manifest-path", FIXTURE / "Cargo.toml", "--target",
                     ROOT / "sdk/rust/i686-os32-none.json", "--target-dir", work / "target"],
                    check=True)
     binder = work / "target/i686-os32-none/release/libmpeg_bind.rlib"

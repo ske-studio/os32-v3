@@ -1,0 +1,9 @@
+[package]
+name = "mpeg-bind"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+path = "gfx2_mpeg_bind.rs"
+crate-type = ["rlib"]

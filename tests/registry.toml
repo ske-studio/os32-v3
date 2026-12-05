@@ -15496,6 +15496,7 @@ sources = [
   "sdk/rust/os32api/src/gui/export_table.rs", "sdk/rust/os32api/src/gui/proto.rs",
   "sdk/rust/os32api/src/gui/stub.rs", "sdk/target_profile.py", "sys/include/callconv.h",
   "sys/include/memmap.h", "sys/include/types.h", "sys/kern/exec/exec.h",
+  "tests/support/fixtures/gfx2/Cargo.toml", "tests/support/fixtures/gfx2/Cargo.lock",
   "tests/support/fixtures/gfx2/expected_red.h",
   "tests/support/fixtures/gfx2/gfx2_mpeg_bind.rs", "tests/support/fixtures/gfx2/gfx2_mpeg_child.c",
   "tests/support/gfx2_host.py", "tests/support/media.py", "tools/mkshlib.py",
