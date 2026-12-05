@@ -1,7 +1,7 @@
 # gfx2 詳細 3　第 6 稿　2D 画素演算・MASKED_ROP・COMPOSITE
 
 > 出所: gfx-lib2 の d3/DESIGN.final.md（2026-12-05、fable reviewer 全体承認、P1 0件）。
-> 状態: **現行 (2026-12-06)** — 2026-12-05 の版が確定 (fixture 先行) (境目の表 SHARED v4 に合わせた r6、sol の確かめ CHECK.r6、PM が末尾の行を反映)。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。承認と確定は 2026-12-05 の版に対する物。この版は sol のレビュー r1（要修正）の直しを反映した所で、確定は再レビューの後。
+> 状態: **現行 (2026-12-06)** — 2026-12-05 の版が確定 (fixture 先行) (境目の表 SHARED v4 に合わせた r6、sol の確かめ CHECK.r6、PM が末尾の行を反映)。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。承認と確定は 2026-12-05 の版に対する物。この版は sol のレビュー r1・r2（要修正）の直しと 2026-12-06 のユーザー決定 3 件を反映した所で、確定は再レビューの後。
 
 
 
@@ -161,11 +161,12 @@ int gx_run_band(GX *g, const struct gx_band *b); /* SDK 内部。op または ex
 GXRect の元座標/clip/線端を広い符号付き整数で検証し、raw 化する各座標は −32768..32767、各寸法は0..65535かつ op 別の正寸法条件内。外れる値を cast して送らない。正当な広い幾何はキューの先行命令を flush/wait 後、元の値のまま T、無効な元範囲・入力長は INVAL。帯の終端転送に raw 表現可能な面内矩形が作れず同期 CPU/rows もなければ発行前 NOSYS。
 帯の引数は (元 op/広い幾何, 面内 clip, 今回の行・x区間, 元データ/pitch, 色表)。STRETCH/ALPHA の i=x−元dx、j=y−元dy、LINE は元始点の誤差列を走査し区間内だけ出力、MONO は元 bit i で読んで転送帯へ詰め直す。帯幅を倍率の分母に使わない。
 
-submit の戻りは次の表のとおり。fence の出力は、どの行でも「その adapter の最新の発行済み f」（今の gfx2_submit の k_fence。HW の発行が一度も無ければ 0）で、done は実行を終えた件数。GX は非零の fence を保存し、次の同期点で 1 回待つ。
+submit の戻りは次の表のとおり。fence の出力は、入口の拒否の行を除くどの行でも「その adapter の最新の発行済み f」（今の gfx2_submit の k_fence。HW の発行が一度も無ければ 0）で、done は実行を終えた件数。GX は非零の fence を保存し、次の同期点で 1 回待つ。
 
 |束の結果|rc|done|adapter|返した f の wait・query|
 |---|---|---|---|---|
-|走査1の拒否（文法・owner・世代・範囲・経路なし・確保）。束の前に発行済みの f があっても同じ。|INVAL/BUSY/STALE/NOSYS/NOSPC|0|不変|f は前の束の物。wait は完了を待って 0。|
+|入口の拒否。done・fence の書込み先の不正（INVAL）、adapter の番号の不正（INVAL）、未 ACTIVE（NOSYS）、旧世代（STALE）、n の過大・ops の範囲の不正（INVAL）、呼び手の取得の失敗（INVAL）。|左のとおり|書かない|不変|出力は無い。GX は呼ぶ前に done と fence を 0 にしている（実装済みの userland/lib/gfx/v2/queue.c（gx_flush_prior））。|
+|走査1の拒否（文法・owner・面の世代・範囲・経路なし・確保）。束の前に発行済みの f があっても同じ。|INVAL/BUSY/STALE/NOSYS/NOSPC|0|不変|f は前の束の物。wait は完了を待って 0。|
 |先頭 k 件の成功の後、次の emit が副作用前の NOSYS/INVAL。束末の kick は成功。|NOSYS/INVAL|k|不変|wait は 0。|
 |同じ束で、束末の kick が故障。|IO（kick の故障を優先する）|k|LOST。最新の発行済み f までを失敗として記録。|完了済みの f は 0、未完の f は STALE。query の failed_upto は最新の発行済み f。|
 |途中の emit・fence の発行・同期辺の故障（副作用の後）。|IO|失敗の前までの件数|LOST。失敗した f までを失敗として記録（gfx2_fence_commit_fail）。|同上。|
@@ -228,7 +229,7 @@ if (ex->planemask != fullmask) {
 |A　fixture 先行・K0後|新設 sdk/include/os32/os32_gfx2_ext2d.h 約45行、sdk/rust/os32api/src/gfx2_ext2d.rs 約45行。payload、定数、GNU89/Rust の size/offset。段0の359/360を両 CPU から利用する。|
 |B　A後|新設 H/plan_actual.c 約110行で解決済み面の適合。op は今の gfx2_submit の写しを使い、柄と転送入力を私有化するファイルは作らない。専有4面 HOSTDATA の番号の事前検査は H/submit.c の最初の走査に置く。H/check_op.c、H/submit.c の既存二走査へ各20–40行、詳細1の native_submit と共用。 B が H/gfx2_sw.h の gfx2_exec.planemask（80B op は全幅、code1 は正規化値）、詳細1と共有する caller/input_view/exec、plan/work の型と面解決、予約境界を先に提供する。|
 |C　B後|新設 lib/gfx2_pixel.h 約90行にポインタ非依存の整数 ROP・量子化・合成係数を置き、H の sw_*.c は担当 op ごとに約8–30行で実区間を送る。sys/hal/gfx/v2/caps.c（gfx2_caps_from_v1）、sys/hal/gfx/v2/surface.c（gfx2_surf_new） に通常 S の 1..8 の作成と pool 別適合を結線（約15行）。scan や V の対応形式は独立に判定。新設 H/masked_rop.c 約75行、H/composite.c 約125行。H/extended_2d.c 新設約80行で header、面、重複退避、同期完了を結線する。C の HAL 帯終端は新設 H/transfer_rows.c に置く。C では S の辺だけを実装し、D/V/G の辺は事前 NOSYS にする。D/V/G の辺は F の最初に結線する。360 の SW 結線後の値（§2.4 末尾）は C の最後に返す。|
-|D　B後、Cと並行可|H/submit.c の発行部と H/fence.c は今の戻り（INVAL/NOSYS は予約の放棄、他の失敗は gfx2_fence_commit_fail で LOST）のままにする。sys/hal/gfx/gfx_hal2.h の GfxBackendV2 の署名と内部 ABI の版は変えない。同期 readback の失敗は H/transfer_rows.c が rc をそのまま返す。新設 G/gf_v2_preflight.c 約105行、G/gf_v2_ops.c 約45行で共通判定と mask を結線。B の planemask と許可集合を使い、G/accel_rop.c の mono 選択を明示する。既存 check/emit と native 判定が同じ値を読む。部分 mask 非対応の提供者で素演算に化けないよう HAL が候補を絞る。|
+|D　B後、Cと並行可|H/submit.c の発行部と H/fence.c は今の戻り（INVAL/NOSYS は予約の放棄、他の失敗は gfx2_fence_commit_fail で LOST）のままにする。入口の拒否が done・fence を書かない事も今のまま。直すのは 1 点だけで、束末の kick の故障を rc が負の時にも IO で優先し、最新の発行済み f を失敗として記録する（§2.3 の表、末尾の「既存の直し」。この段で H/submit.c に入れる）。sys/hal/gfx/gfx_hal2.h の GfxBackendV2 の署名と内部 ABI の版は変えない。同期 readback の失敗は H/transfer_rows.c が rc をそのまま返す。新設 G/gf_v2_preflight.c 約105行、G/gf_v2_ops.c 約45行で共通判定と mask を結線。B の planemask と許可集合を使い、G/accel_rop.c の mono 選択を明示する。既存 check/emit と native 判定が同じ値を読む。部分 mask 非対応の提供者で素演算に化けないよう HAL が候補を絞る。|
 |E　B と詳細2の面指定後|新設 T/trident_draw_2d.c 約105行で操作→低層引数と同期結果、詳細2の trident_draw.c に呼出し約10行。鍵の物理観測を満たすまでは純粋判定を SW とする。 T/accel.c の poll の期限切れと比較状態の復元を同段で結線する。|
 |F　B/C/Dと詳細1/2の rows 後|新設 userland/lib/gfx/v2/extended.c 約50行で SDK のハンドル束縛。F の最初に H/transfer_rows.c の D/V/G の辺を結線し、C が置いた事前 NOSYS を外す。L0 で詳細3が新設した queue.c と詳細8が新設した transfer.c に F で各約60行を追記し、 prefix、帯転送、USER G を扱う。queue.c の同期は §2.3 手順8 の「flush の後、保存した最新の f を 1 回待つ」だけにする。単発 T の画素にも C の演算を使う。|
 |各段と同時|tests/support/fixtures/gfx2/ に §5 の機能別 C、tests/gfx/ に runner、tests/registry.toml に sources/basis/mutations。host の故障注入は製品の経路に入れない。|

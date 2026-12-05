@@ -1,7 +1,7 @@
 # gfx-lib2 詳細4　動画面・拡縮　第6稿
 
 > 出所: gfx-lib2 の d4/DESIGN.final.md（2026-12-05、fable reviewer 全体承認、P1 0件）。
-> 状態: **現行 (2026-12-06)** — 2026-12-05 の版が確定 (fixture 先行) (境目の表 SHARED v4 に合わせた r6、sol の確かめ CHECK.r6、PM が末尾の行を反映)。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。承認と確定は 2026-12-05 の版に対する物。この版は sol のレビュー r1（要修正）の直しを反映した所で、確定は再レビューの後。
+> 状態: **現行 (2026-12-06)** — 2026-12-05 の版が確定 (fixture 先行) (境目の表 SHARED v4 に合わせた r6、sol の確かめ CHECK.r6、PM が末尾の行を反映)。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。承認と確定は 2026-12-05 の版に対する物。この版は sol のレビュー r1・r2（要修正）の直しと 2026-12-06 のユーザー決定 3 件を反映した所で、確定は再レビューの後。
 
 基点 main 3e9748338。段0は [公開 ABI・内部の表・不変条件](GFX_LIB2_DESIGN.md)、境目は [境目の表 v4](GFX_LIB2_SHARED.md)。
 
@@ -111,7 +111,7 @@ GF/gf_v2_ops.c に gf_video_hw_ops を定義し、GF 部品が既存の GfxBacke
 
 1. K0 から [境目の表 v4](GFX_LIB2_SHARED.md) の S-I-5 の形で命令を受け、video_request の caller、a/ag、code、対応する union のメンバーを planner と実行で使う。入口の状態判定は S-R-1、caller は S-C-1。
 2. planner は全 Ref・矩形・補正・Input を先に検査する。各行の rowBytes≤pitch、offset+(rows−1)×pitch+rowBytes≤bytes、base+offset と最終バイト≤UINT32_MAX を64 bitで計算。有効行だけを caller_range の read 方向で1回 probe する。check=1 の画素コピー・確保・wait・dirty は0。
-3. 経路なし（how=NOSUPPORT）の実行は待たずに NOSYS を返す。画素取得・CPU begin・転送は0。SW UPLOAD は入力の snapshot を取らない。呼出しの間アプリは走らないので、probe 済みの有効行を待ちの後に USER から直に読む。一時ページを確保しないので NOSPC の出口は無い。
+3. 経路なし（how=NOSUPPORT）の実行は待たずに NOSYS を返す。画素取得・CPU begin・転送は0。SW UPLOAD は入力の snapshot を取らない。入力の範囲が、宛先の plane と同じ backing を持つ面（alias を含む）の lock の map と重なる時は、転送の前に INVAL（入力を直に読むので、書きながら読む事になるため）。呼出しの間アプリは走らないので、probe 済みの有効行を待ちの後に USER から直に読む。一時ページを確保しないので NOSPC の出口は無い。
 4. CPU アクセスは既存の gfx2_cpu_begin（sys/hal/gfx/v2/fence.c）を plane 順に呼ぶ。書込みは面の last_write と last_read、読取りは last_write を待つ（[境目の表 v4](GFX_LIB2_SHARED.md) の S-I-2）。begin の負 rc はそのまま返し、書込みは0（S-I-3）。UPLOAD は全 plane の begin が成功してから plane 順に有効行だけを書き、plane ごとに gfx2_cpu_end で書込みの完了を通知する。CPU の同期コピーは probe の後は途中で失敗しない。部分書込みの出口と、面を LOST にする経路は持たない。
 5. BLIT は source の読取りと宛先の書込みの begin、作業帯を先に揃える。HAL の video_blit が clip 内の各帯を標本化・量子化し同期書込みする。成功した DRAW 帯だけその場で詳細1/2の dirty に加える。rows の負 rc は IO として返し、後続の帯を書かない。装置の故障なら adapter は既存の gfx2_adapter_lost（sys/hal/gfx/v2/fence.c）で LOST になり、以後の present・再送は adapter の状態で IO か STALE になる。動画の側に DRAW ごとの隔離の状態を持たない。通常面への CPU 書込みは途中で失敗しない。成功後の物理表示は明示の present で行う。
 
@@ -267,6 +267,6 @@ V/video_snapshot.c の video_snapshot は video_plan_input で Frame を解決�
 
 ### 後で削る候補（実装済みのコードと試験）
 コードと試験はこの棚卸しでは直していない。
-- tests/registry.toml の gfx2_video_order と tests/support/fixtures/gfx2/gfx2_video_order.c: hold の R/W・own_holds・resolve・休止組・隔離・返却待ちの模擬と、その変異 22 件（gfx2_video_alias_by_sid・gfx2_video_free_always_busy など）。残せるのは gfx2_video_restore_old と snapshot の画素の観測。
+- tests/registry.toml の gfx2_video_order と tests/support/fixtures/gfx2/gfx2_video_order.c: hold の R/W・own_holds・resolve・休止組・隔離・返却待ちの模擬と、その変異 22 件（gfx2_video_alias_by_sid・gfx2_video_free_always_busy など）。残せるのは gfx2_video_restore_old と snapshot の画素の観測。外す前に、今も有効な重なりの制約（scan alias・plane 同士・宛先との backing の重複の INVAL、lock 中の BUSY、入力と宛先の map の重なりの INVAL）の観測を、新しい判定（video_plan_input）の試験へ移す。
 - tests/registry.toml の gfx2_upload_copy: 変異 gfx2_upload_header_reread・gfx2_upload_peer_recopies_header・gfx2_upload_tail_recopies_header と「先頭 1 回・残部取得 0」の期待。短い長さの 2 件は残す。
 - tests/registry.toml の gfx2_mpeg_wait: resolver・stop_lost・逆順解除の結線を待つ期待 RED だけ。待ちが読取りだけである事を見る gfx2_mpeg_wait_read_only は残す。

@@ -1,7 +1,7 @@
 # gfx2 描画ライブラリ　段0の約束（第8稿）
 
 > 出所: gfx-lib2 の DESIGN.final.md（2026-12-05、fable reviewer 全体承認、P1 0件）。
-> 状態: **現行 (2026-12-06)** — 2026-12-05 の版が fable reviewer の全体承認版。段の状態は TASK_GFX_LIB2 に記録する。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。承認と確定は 2026-12-05 の版に対する物。この版は sol のレビュー r1（要修正）の直しを反映した所で、確定は再レビューの後。
+> 状態: **現行 (2026-12-06)** — 2026-12-05 の版が fable reviewer の全体承認版。段の状態は TASK_GFX_LIB2 に記録する。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。承認と確定は 2026-12-05 の版に対する物。この版は sol のレビュー r1・r2（要修正）の直しと 2026-12-06 のユーザー決定 3 件を反映した所で、確定は再レビューの後。
 
 | 設計 | 全文 |
 |---|---|
@@ -80,7 +80,7 @@ TIMEOUT（-19）は、提供者の装置の待ち（帰線・GE の idle・DDC �
 公開の mode_set は同期で、戻った時に結果が決まっている。公開の flip は、提供者（GF）が引数の期限の中で着地を確認できなかった時に AGAIN を返す。要求は pending のまま残り、次の flip・vblank_wait・fence_query が既存の gfx2_flip_poll で着地を確かめて旧 scan を退役させる。pending の間の flip は BUSY。flip_done を持たない提供者は flip が同期で、戻った時に着地している。DRAW の binding を持つ head の flip は BUSY（詳細2 §2.5）。旧表示への巻戻しは持たない。
 有効世代で判明した装置故障は発行前でも IO、失効世代は STALE。 SW 再送を許すのは、有効な同一世代で対象命令が副作用前の不適合 NOSYS を返し、先行 HW fence がないか正常完了した場合だけ。
 
-submit の done は受理済みの件数、fence はその adapter の最新の発行済み fence（今の gfx2_submit の戻り。HW の発行が一度も無い adapter では0）。束が発行前に拒否された時は done=0。GX は非零の fence を保存し、次の同期で 1 回待つ。同じ adapter の失敗として記録済みの f は wait(f) が STALE、query が failed_upto を返す。完了済みの f の wait は adapter が LOST でも 0。束の結果ごとの done・fence・adapter の状態は詳細3 §2.3 の表。束の中で、READBACK の出力先のメモリが後続の命令の入力（HOSTDATA・MONO・柄）のメモリと重なる時は、発行の前に INVAL。
+submit の done は受理済みの件数、fence はその adapter の最新の発行済み fence（今の gfx2_submit の戻り。HW の発行が一度も無い adapter では0）。入口の拒否（出力先の不正・adapter の番号の不正・未 ACTIVE・旧世代・n と ops の範囲）は done・fence を書かない。走査で束が発行前に拒否された時は done=0。GX は非零の fence を保存し、次の同期で 1 回待つ。同じ adapter の失敗として記録済みの f は wait(f) が STALE、query が failed_upto を返す。完了済みの f の wait は adapter が LOST でも 0。束の結果ごとの done・fence・adapter の状態は詳細3 §2.3 の表。束の中で、READBACK の出力先のメモリが後続の命令の入力（HOSTDATA・MONO・柄）のメモリと重なる時は、発行の前に INVAL。
 
 GUI protocol 3 を os32_gui_shared.h と gui/proto.rs で共有する。offset は各16KiB slot 先頭からのバイト数。version@0 は u16、req@16、resp@528、ring@1040。gui_call の戻りは i32。INIT 以外の公開 op は、kernel が渡す呼び手の owner で slot を引く。版の照合は INIT の 1 回。窓を指定する op は、WM が窓の持ち主を 1 回照合する（[境目の表](GFX_LIB2_SHARED.md) S-C-2）。
 
@@ -91,8 +91,8 @@ GUI protocol 3 を os32_gui_shared.h と gui/proto.rs で共有する。offset �
 |17 WIN_DESTROY、arg=window|window@16:u32|既存の gui_call の戻り。|
 |26 WIN_BIND、arg=0|window@16、adapter@20、adapter_gen@24、sid@28、surface_gen@32、w@36、h@40（各 u32、28B）。|result@528:i32=戻り値。有効登録への BIND は BUSY。|
 |19 WIN_RESIZE、arg=0|26 と同じ28B。新 client 寸法と新 sid。|result@528:i32=戻り値。失敗時は旧寸法・sid・issued を保持。|
-|4 COMMIT、arg=window|既存の issued/visible と要求の交差。|同期確定の結果を gui_call で返す。|
-|27 WIN_BIND_INFO、arg=0|window@16:u32|adapter@528、adapter_gen@532、window_fmt@536、w@540、h@544、bound@548（各 u32、24B）。成功0、bound は有効登録1・未登録0。復帰途中は BUSY。|
+|4 COMMIT、arg=window|既存の issued/visible と要求の交差。|同期確定の結果を gui_call で返す。途中の負 rc はそこで止めて返し、WM は残りを確定も記録もしない。アプリが呼び直す（ユーザー決定 2026-12-06、詳細8 §2.4）。|
+|27 WIN_BIND_INFO、arg=0|window@16:u32|adapter@528、adapter_gen@532、window_fmt@536、w@540、h@544、bound@548（各 u32、24B）。成功0。bound は WM が窓ごとに持つ値（登録済み1・未登録0）。bound=1 の後でも、S だけが失効していれば次の COMMIT が STALE を返し、その時 bound=0 になる（詳細8 §2.4）。|
 
 内部通知 OWNER_EXIT（80）は kernel 専用。USER gui_call からは拒否する。
 
@@ -143,6 +143,8 @@ run_native と rows は、戻った時に完了している。完了を待たな
 - 別の持ち主の面を読めるのは copy_window だけ。通常の submit の面の解決は持ち主をまたがない。copy_window はどの提供者でも結果を出す (native の COPY が無ければ rows)。 （詳細1・2）
 - run_native と rows は、戻った時に完了している。完了を待たない発行は emit/kick/fence だけ。 （詳細1・2）
 - 公開の mode_set は同期。公開の flip は着地を確認できなければ AGAIN を返し、pending は次の poll で退役する。巻戻しは持たない。 （詳細2）
+- screen_surface(DRAW) で取った DRAW は 0 で始まり、bind は画面に触らない。画面は owner の最初の present まで前のまま。binding を持つ head の mode_set は、確保を物理の設定の前に済ませる。 （ユーザー決定 2026-12-06、詳細1・2）
+- WM は全画面の子に譲る直前に自分の描画を全部確定し、失敗したら子を起動しない。復帰はその像 1 枚を出す。 （ユーザー決定 2026-12-06、詳細1・2・8）
 - 有効世代で判明した装置故障は発行前でも IO、失効世代は STALE。 （詳細3）
 - 画面変更は有効な owner/grant に限る。物理切替後の旧 alias は失効する。切替は 1 回の呼出しの中で終わる。 （詳細2・8）
 - scan・fence・DMA が参照する backing と AS は、使用中は解放も再利用もしない。 （詳細2・8）

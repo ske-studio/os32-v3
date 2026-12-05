@@ -1,7 +1,7 @@
 # gfx-lib2 詳細5　第6稿　保持型動画表示とカーソル
 
 > 出所: gfx-lib2 の d5/DESIGN.final.md（2026-12-05、fable reviewer 全体承認、P1 0件）。
-> 状態: **現行 (2026-12-06)** — 2026-12-05 の版が確定 (fixture 先行) (境目の表 SHARED v4 に合わせた r6、sol の確かめ CHECK.r6、PM が末尾の行を反映)。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。承認と確定は 2026-12-05 の版に対する物。この版は sol のレビュー r1（要修正）の直しを反映した所で、確定は再レビューの後。
+> 状態: **現行 (2026-12-06)** — 2026-12-05 の版が確定 (fixture 先行) (境目の表 SHARED v4 に合わせた r6、sol の確かめ CHECK.r6、PM が末尾の行を反映)。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。承認と確定は 2026-12-05 の版に対する物。この版は sol のレビュー r1・r2（要修正）の直しと 2026-12-06 のユーザー決定 3 件を反映した所で、確定は再レビューの後。
 
 基点 main 3e9748338。[段0](GFX_LIB2_DESIGN.md) の A/B/C を用いる。
 
@@ -103,7 +103,8 @@ struct layer_candidate { W mode, kind, how, visible; GXRect box,clip; struct lay
 struct layer_head { W a,ag,head; void *bind_ctx; const struct layer_io *io;
     struct layer_colors colors; struct layer_candidate current[2]; struct layer_res res[2];
     struct overlay_state *overlay; struct layer_pages *cursor; void *base_owner;
-    struct layer_direct_head locked; }; /* locked: DIRECT の lock から unlock までの作業域 */
+    struct layer_direct_head locked; struct gfx2_surf *locked_surf; };
+    /* locked: DIRECT の lock から unlock までの作業域。locked_surf: lock した面、NULL は空き */
 struct layer_direct_head { struct layer_head *head; struct gfx2_surf *scan;
     struct layer_pages *stage; GXRect take; W access, mapped, publish_rw, stopped_layers; };
 /* 1 回の lock または submit の間だけの作業域。heads は adapter の head 数まで。発行の台帳は持たない。 */
@@ -146,7 +147,7 @@ SET は宛先 scan と backing が重なる入力を拒否する。取得には 
 
 レイヤー交換は操作層と経路・可視性の変わる全層の旧矩形と新矩形を個別に clip し、その和集合だけ再表示（重なりは一度）。同 head の残る層も毎回同じ順で重ねる。色変更は詳細2・8の全表更新の一部として、新表で全 enabled head の索引・cursor 色・動画色を再評価する。確定番号は保存。色の書込みの失敗は詳細2 §2.6 に従う。GX の GET は DRAW を返す。
 
-DIRECT の入口は V/lock.c の lock/unlock と V/submit.c の面解決後・emit 前、出口は CPU end と V/fence.c の完了確認。DISPLAY alias、DIRECT で同 backing の CLIENT、flip で scan になった通常 sid を backing と範囲で判定。DRAW 等の独立面は通常経路。先行する writer・scan の fence は既存の待ち（gfx2_cpu_begin・gfx2_surf_quiesce）で待つ。口は同期で、戻った時に終わっているので、binding ごとの排他は持たない。lock から unlock までの間は、既存の面の状態（LOCKED）と、その head の layer_head の locked（取得域・止めた層・staging）を使う。1 つの head の scan の lock は面の LOCKED で同時に 1 つなので、置き場は head ごとに 1 つで足りる。lock は add→begin の結果を locked に置いて戻り、unlock は locked から finish する。submit の束は呼出しの中で終わるので、スタックの struct layer_direct を使う。
+DIRECT の入口は V/lock.c の lock/unlock と V/submit.c の面解決後・emit 前、出口は CPU end と V/fence.c の完了確認。DISPLAY alias、DIRECT で同 backing の CLIENT、flip で scan になった通常 sid を backing と範囲で判定。DRAW 等の独立面は通常経路。先行する writer・scan の fence は既存の待ち（gfx2_cpu_begin・gfx2_surf_quiesce）で待つ。口は同期で、戻った時に終わっているので、binding ごとの排他は持たない。lock から unlock までの間は、既存の面の状態（LOCKED）と、その head の layer_head の locked（取得域・止めた層・staging）を使う。面の LOCKED は sid ごとなので、同じ scan を指す別の sid（DISPLAY の alias と、flip で scan になった通常 sid）の lock は互いに見えない。そこで locked の隣に、lock した面の 1 欄（locked_surf。NULL は空き）を置く。locked_surf が NULL でない head に当たる DIRECT の lock は、物理に触る前に BUSY を返す。1 つの head の DIRECT の lock は同時に 1 つで、置き場は head ごとに 1 つで足りる。lock は add→begin の結果を locked に置き、locked_surf に面を入れて戻る。unlock は、面が locked_surf と同じ時だけ locked から finish して locked_surf を NULL にする。その面の強制の解除（owner の終了と leave の gfx2_lock_revoke）も、同じ面なら locked_surf を NULL にする（finish は呼ばない。止めた層は [境目の表 v4](GFX_LIB2_SHARED.md) の S-O-1 の片付けが扱う）。submit の束は呼出しの中で終わるので、スタックの struct layer_direct を使う。
 READONLY/RW は B の有効画素、DISCARD はゼロで staging を初期化し、padding・ページ末尾はゼロ。DONOTWAIT で未完 fence は BUSY。正常 RW は変更域（不明なら全面）を同期合成して B に採用する。転送の失敗は present と同じ扱いで、旧 B への書き戻しはしない。map・unmap の失敗の扱いは [境目の表 v4](GFX_LIB2_SHARED.md) の S-O-3、退出時に実行する既存入口は S-O-2。
 DIRECT submit は全 op の src/dst を layer_direct_add に渡す。layer_direct_add は面を backing と byte 範囲で全 head に照合し、交差する現 binding を重複なく集め、読取り・書込み・停止する層・取得域（take）を struct layer_direct に head 別に記録する。D3 は面座標の推定域を渡し、不明なら全面を渡す。layer_direct_begin は確保と先行する fence の待ちを先に済ませる。そのあと全 head の該当 HW を停止し、読書き域、停止層の旧箱、完了後の取得域を純粋な B に戻す。最初の op の発行はその後。成功範囲が事前に限定できず全面取得し得る dst は範囲外の SW 層も含めて全面を戻す。確保の失敗（NOSPC）と待ちの失敗は層を外す前なので、発行0でそのまま返す。層を外す途中の失敗は装置の故障で、IO を返して発行0。
 DIRECT の束は発行の台帳を持たない。発行済みで未完の命令が触る面は、既存の面の last_read/last_write（sys/hal/gfx/v2/fence.c の gfx2_fence_commit が付ける）と scan 参照が、完了まで解放を止める。口が同期で戻った時に束は終わっているので、束ごとの記録は struct layer_direct で足りる。layer_direct_add・layer_direct_begin・layer_direct_finish の宣言は [境目の表 v4](GFX_LIB2_SHARED.md) の S-I-6、発行と失敗の戻りは S-F-4、S-F-5（詳細3 §2.3 の手順6）。emit、commit 内 kick、束末 kick、依存待ち、finish 待ちのどの故障も、既存の同じ経路（gfx2_fence_commit_fail・gfx2_adapter_lost）に入る。成功 DRAW の dirty は共有する各 binding に面座標で通知する。
@@ -164,7 +165,7 @@ layer_direct_finish は、引数 f（束の最後の fence）を既存の待ち�
 - 遷移は全入力検証・新 snapshot/帯/参照確保→先行 fence 完了→旧 HW を上から停止→旧・新範囲を候補状態で下から再出力→新 HW image/位置/show→同期完了→状態交換・旧参照解放。副作用前の経路不適合だけ SW に選び直す。新規割当失敗は NOSPC で旧表示を維持する。副作用の後の装置の IO と待ちの期限切れは装置の故障で、失敗した HW 操作を送り直さず、旧表示の復元もしない。IO を返し、adapter を既存の gfx2_adapter_lost で LOST にする。使用中の資源は解放しない。 期限は既存の定数をそのまま使う。mode・通常 present・SET/OFF・cursor 三口・色交換は sys/hal/gfx/v2/modeset.c の GFX2_MODESET_DL と同じ 1000000 µs、DIRECT submit は GFX2_SUBMIT_DL、lock/unlock は GFX2_LOCK_DL_US、owner の終了は GFX2_RELEASE_DL、flip は詳細2 §2.5 の既存の期限。入口は装置の待ちを伴う callback（prepare・display・stop）と layer_direct_begin・layer_direct_finish に、この定数を dl_us として渡す。入口で採った絶対期限を低層へ引き回す仕組みと、発行・作業・復元の段ごとの期限は持たない。CPU の行ループは期限で打ち切らない。
 - 専有4面の mode_set・present_draw・窓経由 copy_window の待ちは、詳細1 が持つ既存の帰線待ちだけ。本票は期限を足さない。部分 store の一単位は層の合成を含めて途中で打ち切らない。
 - GF は callback に渡った dl_us を既存の gf_v2_deadline(ch,dl_us,&dl)（sys/dev/video/geforce/gf_v2_life.c（gf_v2_deadline））で装置時計 u32 の期限に一度換算し、同じ dl を cursor の符号付き差の判定（sys/dev/video/geforce/display/cursor.c（cursor_deadline））まで渡す。装置時計は u32 の µs で約 71.6 分で一周するので、符号付き差の比較は残す。装置時計の読出失敗は IO。副作用前なら新規発行0で候補のみ回収。発行後の失敗は上の遷移の項のとおり装置の故障で、adapter を LOST にする。
-- 親子切替では子を空の層から始める。親復帰時は mode・色・DRAW の像を戻し（詳細2 §2.1）、新 binding の clip で親の層を再表示してから grant を公開する。明示 mode 変更では現層を新 head に clip する。切替の前の拒否は旧 binding・層のまま。新 mode に着地して bind が失敗した時は binding が無いので、その head の組は stop して snapshot を drop する。旧 binding・層へ巻き戻す経路は無い（詳細2 §2.5 の表）。
+- 親子切替では子を空の層から始める。親復帰時は mode・色・DRAW の像を戻し（詳細2 §2.1）、新 binding の clip で親の層を再表示してから grant を公開する。明示 mode 変更では現層を新 head に clip する。切替の前の拒否は旧 binding・層のまま。mode_set が装置の故障で LOST になった時は binding が使えないので、その head の組は stop して snapshot を drop する。旧 binding・層へ巻き戻す経路は無い（詳細2 §2.5 の表）。
 
 層の組は head ごとに 1 つ（その head の overlay_state と cursor）。ほかに、全画面の子へ譲っている間だけ親 session が保管する 1 つがある。候補・隔離済みという別の組は持たない。SET の新しい snapshot は同じ呼出しの中で現行と入れ替わり、呼出しをまたいで残らない。協調切替で起きる順は次の 3 つだけ。
 
@@ -203,7 +204,7 @@ layer_direct_finish は、引数 f（束の最後の fence）を既存の待ち�
 
 |結線段・順序|観測|落とす変異|
 |---|---|---|
-|5b　GF の同じ refresh で疎な DRAW の f1 が完了し、別 scan の f2 が故障。|故障応答の完了位置は f1。f1 の宛先の DRAW は LOST にならず、f2 の宛先の scan は LOST、adapter は LOST。|完了採用を飛ばす／f1 も閉鎖。|
+|5b　GF の同じ refresh で通常 V 宛の f1 が完了し、別 scan 宛の f2 が故障。|故障応答の完了位置は f1。wait(f1) は 0、f2 は STALE、adapter は LOST（DRAW 宛の命令は同期で f を持たないので、通常面で観測する）。|完了採用を飛ばす／f1 も失敗区間に入れる。|
 |5b　同じ先頭 op の emit で時計読出し直後と最初の設定書込み直後に同じ IO を注入。|どちらも IO、後続の発行0、adapter は LOST（今の sys/hal/gfx/v2/submit.c の戻り、詳細3 §2.3 の手順6）。開始位置で戻りを分けない。|IO を成功として返す／時計の失敗を無視。|
 |5b・詳細8　別 AS の PD 上で実 park STOP→CPL0 親への復帰。通常 finish も対照とする。|[境目の表 v4](GFX_LIB2_SHARED.md) の S-O-2 の既存入口で CR3 を観測。別 PD で解除0、master PD で残ページ解除・最終 AS 解放各1。|STOP 中に unmap／slot 返却時に AS を解放。|
 |5b　実 rebind の revoke で解除失敗。|IO を返す。新 alias の公開0。面・staging・AS は解放されずに残る。|失敗を無視して rebind／失敗後に staging を返す。|
@@ -224,7 +225,7 @@ fixture は B/DRAW/front を別配列とし、HW plane 模型は鍵・座標・e
 |5a　両 CPU の C/Rust offset、所有・借用 GX と raw/WM で check=0/1、正長・8B・末尾不足を実 dispatcher に渡す。|戻り値は [境目の表 v4](GFX_LIB2_SHARED.md) の S-L-4、S-L-5。queue と dispatch 件数は S-Q-1、S-Q-2。5c は同じ payload で実行する。|誤長を受理／照会で flush／同期失敗後に dispatch。|
 |5c/d　有効世代で CPU begin または先行 fence 失敗、古い grant/gen と同時に fault。|前者 IO・新規発行と SW 再送0、後者 STALE。raw cursor も同結果。|wait の STALE をそのまま公開／IO で SW 再送。|
 |5c/d　GX で先行の失敗 f、raw/WM で未対応実面＋先行失敗。raw cursor に grant 未取得・記録済み失効・他 owner 画像・locked・本人 LOST。|GX は [境目の表 v4](GFX_LIB2_SHARED.md) の S-Q-2 で判定、raw/WM 実行 IO・発行0、照会は既知故障だけ IO。cursor は順に BUSY/STALE/BUSY/BUSY/IO。|GX が wait rc を直返し／先に NOSYS／grant 未取得を STALE／他 owner を INVAL。|
-|5c　奇数の crop と負原点、5形式×3filter を SET。負原点・非既定 filter の SET 後に部分 present・色交換・親復帰を行い、元 src/target の位相を独立計算と比較。元 plane を書換え、同 sid 再 SET、OFF。|端の U/V 位相が詳細4の既知標本と一致。書換え後は旧画素、SET 後に新画素。free は保持中 BUSY、OFF 後成功。|clip 後を原点にする／復帰時 filter を nearest に固定／snapshot を live plane に置換。|
+|5c　奇数の crop と負原点、5形式×3filter を SET。負原点・非既定 filter の SET 後に部分 present・色交換・親復帰を行い、元 src/target の位相を独立計算と比較。元 plane を書換え、同 sid 再 SET、OFF。|端の U/V 位相が詳細4の既知標本と一致。書換え後は旧画素、SET 後に新画素。SET の後の元面の free は成功し（層は snapshot の写しを持つ）、表示は同じ画素のまま。新しい面で再 SET すると新画素。|clip 後を原点にする／復帰時 filter を nearest に固定／snapshot を live plane に置換／SET の後の元面の free を BUSY にする。|
 |5b　raw shadow/CLIENT と DRAW に別番兵。同じ x の前行成功→次行 span の途中 IO、離れた交差と穴も置く。raw・present_draw を個別実行。|入口ごとの元だけ現れ対応 dirty だけ更新。前行は新 B/front、失敗 span と後続は dirty のまま、穴は不変。|raw に DRAW を使う／前行も巻戻す／失敗 span を clean／離れた span 間の穴まで転送。|
 |5b　4面 raw DISPLAY、旧 CLIENT、DRAW の部分 store と、動画・cursor 表示中の全面 DP。|DISPLAY は0・出力0、旧 CLIENT と DRAW は固有番兵と端 bit を保存。部分 store の端 bit は B＋両層、saved は B のみ。全面 DP の後の表 bank は新 B＋両層、saved は新 B のみ。|raw DISPLAY で DRAW を出す／裏 bank に素 DRAW／saved に層を書込。|
 |5b　GF の2 head に同じ DRAW と別 scan。片方ずつ present。兄弟の現在・保留 scan と重なる通常 sid へ bind/flip。|片方の clean 後も兄弟は旧 B/front・dirty、二度目で更新。重複は BUSY・物理発行0。|dirty 一組を共用／保留 scan の比較を省く。|
@@ -310,14 +311,14 @@ fixture は B/DRAW/front を別配列とし、HW plane 模型は鍵・座標・e
 - §2.2: stop が着地を確認できない時の扱いが、grant 失効・隔離・受付閉鎖・drain 保持と箇所ごとに違い、持ち主が無かった → 既存の gfx2_adapter_lost で LOST にして予約を解放しない、の 1 つに決めた。
 - §2.2: 親の休止・復帰・持ち主の終了で、組を誰がどの順で片付けるかが S-O-1 への参照だけだった → 3 つの順を本文に書いた。
 - §2.1・§2.2: 持ち主の終了で組を探す鍵が無かった → overlay_state に SET を呼んだ owner の 1 欄を置き、それで引く。stop が失敗した時は装置の予約を残し、snapshot だけ drop する。
-- §2.1: lock から unlock までの DIRECT の作業域の置き場と、finish が待つ f の出所が無かった → 置き場は layer_head の locked、f は finish の引数（submit は最新の発行済み f、unlock は 0）。
+- §2.1: lock から unlock までの DIRECT の作業域の置き場と、finish が待つ f の出所が無かった → 置き場は layer_head の locked、f は finish の引数（submit は最新の発行済み f、unlock は 0）。同じ scan を指す別の sid の lock が locked を上書きしないよう、locked_surf の 1 欄で head ごとに 1 つに絞った（sol のレビュー r2）。
 - §2.1: 色の更新と層の再表示の前後と完了点 → DAC・LUT→層の再表示→色の影・lease・通知の確定、の 1 つ（詳細2 §2.6、詳細8 §2.5 と同じ）。
 - §4: 先行する段（K1c・K1a・K1b・M2）が本票の何を使うかが書かれていなかった → 新設の型と関数は呼ばない。使うのは binding ごとの B と dirty、既存のカーソルの口、K0a の予約口の NOSYS だけ、と書いた。
 
 ### 後で削る候補（実装済みの試験）
 コードと試験はこの棚卸しでは直していない。
 - gfx2_layer_issue（tests/support/fixtures/gfx2/gfx2_layer_issue.c）: issue_failure と prefix_before_packet の期待 RED 3 件と「5b must read the product's started slot」の注記、registry の limits。開始位置で戻りを分けないので、今の戻りが正。
-- gfx2_layer_completion: 期待 RED「no sparse completion notification before scan closure and failure record」、issue log の注記、__wrap_gfx2_dirty_add と confirmed[] の通知の観測、registry の limits。docs/tasks/DEFERRED_TESTS.md の GFX2-D5-COMPLETION-WIRE も要らなくなる。
+- gfx2_layer_completion: 期待 RED「no sparse completion notification before scan closure and failure record」、issue log の注記、__wrap_gfx2_dirty_add と confirmed[] の通知の観測、registry の limits。外す前に、成功した区間だけが clean になる事と、故障の時に adapter が LOST になる事を、5b の製品の接続（layer_present が書く実 binding の画素）の試験で採点する形へ移す。docs/tasks/DEFERRED_TESTS.md の GFX2-D5-COMPLETION-WIRE は、その持越しに書き換えてから閉じる。
 - gfx2_layer_revoke: 変異 gfx2_layer_revoke_unlock_loses_stale・gfx2_layer_revoke_ordinary_lookup_first と、fixture の本人の再解除・sweep 後の列。sys/hal/gfx/v2/lock.c の、非公開の alias を旧 sid で再解除する枝（持ち主は S-O-3、詳細8）。
 - gfx2_layer_park: 再 drain の観測（持ち主は S-O-2、詳細8）。
 - gfx2_layer_dac: 期待 RED 2 件（reset の復元、失敗の後の同値 put）と registry の limits の二重故障。
