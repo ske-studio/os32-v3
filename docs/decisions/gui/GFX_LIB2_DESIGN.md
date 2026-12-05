@@ -1,7 +1,7 @@
 # gfx2 描画ライブラリ　段0の約束（第8稿）
 
 > 出所: gfx-lib2 の DESIGN.final.md（2026-12-05、fable reviewer 全体承認、P1 0件）。
-> 状態: **現行 (2026-12-06)** — 2026-12-05 の版が fable reviewer の全体承認版。段の状態は TASK_GFX_LIB2 に記録する。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。承認と確定は 2026-12-05 の版に対する物。この版は sol のレビュー r1・r2（要修正）の直しと 2026-12-06 のユーザー決定 3 件を反映した所で、確定は再レビューの後。
+> 状態: **現行 (2026-12-06)** — 2026-12-05 の版が fable reviewer の全体承認版。段の状態は TASK_GFX_LIB2 に記録する。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。承認と確定は 2026-12-05 の版に対する物。この版は sol のレビュー r1〜r3（要修正）の直しと 2026-12-06 のユーザー決定 3 件を反映した所で、確定は再レビューの後。
 
 | 設計 | 全文 |
 |---|---|
@@ -31,7 +31,7 @@ PC-9821 と PowerMac G4 は ILP32、native endian、C ABI。公開 C ヘッダ�
 |354|gfx2_display_enter(W mode,W *adapter,W *gen)|out 各4B、相互非重複、成功時だけ公開。|
 |355|gfx2_display_leave(W adapter)|out なし。各口で呼出者を解決。|
 |356|gfx2_palette_get(W a,W first,W count,W *rgb)|out len=count,unit=4。count=0,first=0,NULL は有効色数。|
-|357|gfx2_session_info(W a,GFX2_SessionInfo *out)|out 32B。順に W owner_app,adapter_gen,display_fmt,transfer_fmt,colors,lease_mask,lease_first,lease_count。offset 0,4,8,12,16,20,24,28。|
+|357|gfx2_session_info(W a,GFX2_SessionInfo *out)|out 32B。順に W owner_app,adapter_gen,display_fmt,transfer_fmt,colors,lease_mask,lease_first,lease_count。offset 0,4,8,12,16,20,24,28。adapter が登録済みなら成功し、LOST の間も読める。呼び手は照合しない。owner_app は画面の owner、adapter_gen は今の世代、display_fmt は head 0 の今の mode の fmt（専有4面は 0）、transfer_fmt は rows の形式（専有4面と INDEX8 は INDEX8、ほかは mode の fmt）、colors と lease の 3 欄は session の色表の値（詳細1 §2.4、詳細2 §2.6）。今は NOSYS の予約で、実体は K1c-登録が入れる（詳細1 §4）。|
 |358|osri_show(const char *path,W duration_ms)|slot 257 同様 path は in.target=true、target=kapi_osri_show。|
 |359|gfx2_extended(W a,W gen,const GFX2_ExtHeader *cmd)|新設 GFX2_ExtHeader（C/Rust 共通）は W code,bytes の8B、in size=8。code@0、bytes@4。payload は各詳細票。|
 |360|gfx2_ext_caps(W a,W gen,W code,GFX2_ExtCaps *out)|out 16B、W hw,now_hw,now_sw,exact。offset 0,4,8,12、各0/1。hw は当該装置で証拠あり、now は現在の提供経路の存在、exact は公開の厳密結果を提供可。個々の面での発行可否は別途判定。|
@@ -72,7 +72,7 @@ int gfx2_draw_present(GX *g,const GXRect *r);
 |GX_USAGE_CPU=0、GX_USAGE_REUSE=1|create の CPU 用と窓は S。再利用用は同形式 PUT/GET 可能な V を優先し、不足・非対応なら S。未知 usage は INVAL。|
 |gfx2_draw_present(g,NULL)|現 DRAW の全 dirty。矩形指定時は dirty との交差。成功確定した部分だけ clean。|
 gfx2_draw_extended と gfx2_draw_cursor_image/move/show の名前を予約し、署名は担当詳細票で確定する。enter の mode=0 は preferred。screen_surface の role は DISPLAY=1、CLIENT=2、GFX2_ROLE_DRAW=3。既存 GFX2_Op は80B、submit の署名と形式は sdk/include/os32/os32_gfx2.h の通り。
-GFX2_ModeInfo の末尾 reserved（offset 36、W）を scan_pool とする。全体は40 B。非零は SCANOUT 候補面の作成に使う pool。0 は現 head の表示 sid を使う固定 scan で、候補面の確保・返却は不要。fmt=0 は専有4面、packed fmt は固定 packed を表す（[境目の表](GFX_LIB2_SHARED.md) S-H-2）。
+GFX2_ModeInfo の末尾 reserved（offset 36、W）を scan_pool とする。全体は40 B。非零は SCANOUT 候補面の作成に使う pool。0 は現 head の表示 sid を使う固定 scan で、候補面の確保・返却は不要。fmt=0 は専有4面、packed fmt は固定 packed を表す（[境目の表](GFX_LIB2_SHARED.md) S-H-2）。どちらも mode_set に渡す sid は head_info の scanout_sid で、DRAW の sid は INVAL。
 拡張番号は独立の GFX2_EXT_*。1 MASKED_ROP、2 COMPOSITE、3 VIDEO_UPLOAD、4 OVERLAY_SET、5 OVERLAY_OFF、6 MPEG_BLOCK、7 VIDEO_BLIT を予約。32〜42 は順に 3D_DRAW、3D_RASTER、3D_VERTEX、3D_TEXTURE、3D_PROGRAM、3D_CONSTANT、3D_TARGET、3D_CLEAR、3D_DEPTH_STENCIL、3D_BLEND、3D_QUERY。未知 code・不正長は INVAL。K0 の予約口は active/gen と header（bytes=8）確認後 NOSYS、出力・状態・fence は不変。3D は全機種で now_hw=now_sw=exact=0。NV44A の hw は確認済み分類だけ。2D・動画の payload、能力の入力別細分は詳細票で追加する。
 8 は照会専用 GFX2_EXT_TILED_SURFACE。ext_caps(8) の hw は装置の tiled 面対応の証拠、now_hw/now_sw は現提供経路で公開 tiled 面を割当・利用できるか、exact は公開 layout 契約の充足。初期 linear のみなら now と exact は0。extended(8) は INVAL。3D_TEXTURE（35）はテクスチャ命令の能力を返す。詳細7で両 code を別々に照合する。
 公開エラーは INVAL（-9、引数・形式・長さ）、VERSION（-12、GUI 版不一致）、BUSY（-17、他 owner・排他・復帰中）、STALE（-11、失効・世代違い）、NOSPC（-4、資源不足）、NOSYS（-10、正当な入力に対応経路なし）、IO（-1、装置故障）。LOST は装置状態。実面照会の how は NOSUPPORT=0、SW=1、HW=2。
@@ -124,7 +124,7 @@ native_ops は6欄。check_native は副作用なし。成功時の how は HW/S
 native_changes は ILP32 で8B（ctx@0、rect@4）。通知先は run_native の呼出し中だけ有効で、r は通知中だけ有効。各通知は宛先面座標のクリップ済み非空矩形を表し、その和集合は実際に書き込んだ画素に一致する (この一致は run_native が 0 を返した時の契約。失敗時の通知は採用しない)。書込み範囲が分からない失敗 (発行後の期限切れなど) は装置の故障で、IO を返し adapter は LOST になる。以後の口は IO か STALE を返す。DRAW ごとの隔離の状態は持たない。CPU が直に書く提供者 (PC-98 の4面・PEGC・of_fb) にこの失敗は無い。密な矩形は1件、疎な行の連続区間 [x0,x1) は {x0,y,x1-x0,1} の1件。読取りのみ・全画素透過なら0件。
 run_native と rows は、戻った時に完了している。完了を待たない発行は emit/kick/fence だけ。
 
-常駐 WM は shell_service.h の取得口から gfx 表を受け取る。gshell/src/ffi.rs では repr(C)、各欄は unsafe extern "C" fn。欄は下表の左から右、上から下の順で offset=8+4×通番（0起点）。32欄、初版136B。SDK 同名欄の名前は A または os32_gfx2.h の関数から gfx2_ を除き、署名は元の関数と同じ。追加4欄も戻り I。
+常駐 WM は shell_service.h の取得口から gfx 表を受け取る。gshell/src/ffi.rs では repr(C)、各欄は unsafe extern "C" fn。欄は下表の左から右、上から下の順で offset=8+4×通番（0起点）。32欄、初版136B。SDK 同名欄の名前は A または os32_gfx2.h の関数から gfx2_ を除き、署名は元の関数と同じ。追加4欄も戻り I。今は欄 0・1・23・24 と末尾の 32・33 だけが実体で、残りは予約（NOSYS）。差し替える段・それまでの戻り・実体の関数は詳細8 §2.3 の「WM の表の欄の担当」の表（欄 2〜22 は K1c-登録、28〜31 は K1c-確定、25〜27 は詳細5 の 5c）。
 
 |欄の番号（0起点）|名前・署名|
 |---|---|
@@ -144,7 +144,7 @@ run_native と rows は、戻った時に完了している。完了を待たな
 - run_native と rows は、戻った時に完了している。完了を待たない発行は emit/kick/fence だけ。 （詳細1・2）
 - 公開の mode_set は同期。公開の flip は着地を確認できなければ AGAIN を返し、pending は次の poll で退役する。巻戻しは持たない。 （詳細2）
 - screen_surface(DRAW) で取った DRAW は 0 で始まり、bind は画面に触らない。画面は owner の最初の present まで前のまま。binding を持つ head の mode_set は、確保を物理の設定の前に済ませる。 （ユーザー決定 2026-12-06、詳細1・2）
-- WM は全画面の子に譲る直前に自分の描画を全部確定し、失敗したら子を起動しない。復帰はその像 1 枚を出す。 （ユーザー決定 2026-12-06、詳細1・2・8）
+- WM は全画面の子に譲る直前に自分の描画を全部確定し、失敗したら子を起動しない。復帰はその像 1 枚を出す。WM は DRAW を取った直後に全面を塗って合成するので、DRAW は常に WM の全面を持つ。 （ユーザー決定 2026-12-06、詳細1・2・8）
 - 有効世代で判明した装置故障は発行前でも IO、失効世代は STALE。 （詳細3）
 - 画面変更は有効な owner/grant に限る。物理切替後の旧 alias は失効する。切替は 1 回の呼出しの中で終わる。 （詳細2・8）
 - scan・fence・DMA が参照する backing と AS は、使用中は解放も再利用もしない。 （詳細2・8）

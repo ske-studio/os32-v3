@@ -1,7 +1,7 @@
 # 詳細6 r6　MPEG-2 のブロック復元
 
 > 出所: gfx-lib2 の d6/DESIGN.final.md（2026-12-05、fable reviewer 全体承認、P1 0件）。
-> 状態: **現行 (2026-12-06)** — 2026-12-05 の版が確定 (fixture 先行) (境目の表 SHARED v4 に合わせた r6、sol の確かめ CHECK.r6、PM が末尾の行を反映)。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。承認と確定は 2026-12-05 の版に対する物。この版は sol のレビュー r1・r2（要修正）の直しと 2026-12-06 のユーザー決定 3 件を反映した所で、確定は再レビューの後。
+> 状態: **現行 (2026-12-06)** — 2026-12-05 の版が確定 (fixture 先行) (境目の表 SHARED v4 に合わせた r6、sol の確かめ CHECK.r6、PM が末尾の行を反映)。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。承認と確定は 2026-12-05 の版に対する物。この版は sol のレビュー r1〜r3（要修正）の直しと 2026-12-06 のユーザー決定 3 件を反映した所で、確定は再レビューの後。
 
 基点 main `3e9748338`。
 
@@ -118,7 +118,7 @@ C の GFX2_MPEG_CAPS_FORMAT(F)、GFX2_MPEG_CAPS_STAGE(F,S) と Rust の同名 co
 ソフト復元は SDK の中で動くので、kernel の caller の照合と命令のコピーを通らない。整数核は呼び手の Block を直に読む。
 
 1. §2 の header・check・各欄・未使用欄・alias・参照 parity を検査する。違反は INVAL。alias は Ref の sid の一致で判定する。F=1,2 の正常な入力は check=1 で HOW_NOSUPPORT、check=0 で NOSYS を返し、面に触れない。
-2. 使う plane（dst と、有効 tap が指す src）を gfx2_surface_desc で照会し、寸法・形式・pitch・有効行末を詳細4 §2 と照合する。不一致は INVAL、Ref の gen が desc の世代と違えば STALE（面の世代）、desc の負 rc はそのまま返す。GX の失効はこれとは別に、6e の入口で 1 回だけ見る。session_info の adapter_gen が GX の ag と違えば STALE（既存の gx_screen_refresh と同じ照合。desc は sid と面の世代しか見ず、空の flush と wait(0) は kernel を呼ばないので、ここで見ないと旧 GX が通る）。plane の adapter は照合しない。ソフト復元は本人の lock の map を CPU で読み書きするだけで装置を使わないので、lock が通る通常 S ならどの adapter の面でも結果は同じ。plane のどれかが通常 S でなければ、check=1 は HOW_NOSUPPORT、check=0 は NOSYS。全部が通常 S なら check=1 はここで HOW_SW を返す。flush・wait・lock は0。
+2. 使う plane（dst と、有効 tap が指す src）を gfx2_surface_desc で照会し、寸法・形式・pitch・有効行末を詳細4 §2 と照合する。不一致は INVAL、Ref の gen が desc の世代と違えば STALE（面の世代）、desc の負 rc はそのまま返す。GX の失効はこれとは別に、6e の入口で 1 回だけ見る。既存の gfx2_adapter_gen（sys/hal/gfx/v2/backend_reg.c。要るのは世代だけで、LOST の間も読める。WM の表では欄2）が GX の ag と違えば STALE（desc は sid と面の世代しか見ず、空の flush と wait(0) は kernel を呼ばないので、ここで見ないと旧 GX が通る）。plane の adapter は照合しない。ソフト復元は本人の lock の map を CPU で読み書きするだけで装置を使わないので、lock が通る通常 S ならどの adapter の面でも結果は同じ。plane のどれかが通常 S でなければ、check=1 は HOW_NOSUPPORT、check=0 は NOSYS。全部が通常 S なら check=1 はここで HOW_SW を返す。flush・wait・lock は0。
 3. check=0 は [境目の表 v4](GFX_LIB2_SHARED.md) の S-Q-1 の gx_flush_prior と gx_wait_prior で先行描画を待つ。失敗はその rc を返し、lock・格納は0。次に、使う plane を dst、src の添字順に、同じ sid は1回だけ gfx2_lock する。書く plane は読書き、読むだけの plane は GFX2_LOCK_READONLY。field picture で dst と src が同じ plane を共有する時は、1回の読書きの lock を両方に使う。面の先行 fence は lock が待つ（既存の gfx2_cpu_begin、S-I-2）。lock の負 rc はそのまま返し、取得済みの lock を逆順に各1回 unlock する。格納は0（S-I-3）。
 4. 全 lock の成功後に初めて参照を標本化し、64画素を復元して、各有効行の選択 byte だけを lock の va/pitch へ格納する。終わったら逆順に各1回 unlock する。書込みの完了は unlock が通知する。unlock が負 rc を返しても残りの unlock は続け、最初の負 rc を返す。失敗時の再送は0。表示・present・新規 fence は発行しない。
 5. 空ブロックにも同じ header・係数・ゼロ欄・宛先全 Ref の形と desc の検査を適用する。正常な420なら HOW_SW／実行0。有効な読書きは0件なので、先行描画の待ち・lock・標本化・格納はいずれも0。422は空でも HOW=0／NOSYS。
@@ -244,7 +244,7 @@ mpeg_block.c は cmd と書込行から (i,j)・区画を得る。S では step=
 - §2 能力、実行順、失敗: ソフト復元はユーザーランドと決まっていたが、手順は旧 HAL 案の参照値しか無く、SDK がどの順で何を確かめるかが未決だった → SDK の順（形の検査 → desc → 先行描画の待ち → lock → 復元 → unlock）を本文に書いた。
 - §2 能力、実行順、失敗: raw 359/360 と SDK の返り値のどちらを表が指すかが曖昧だった → check=1・check=0 の列は SDK の gfx2_mpeg_block の返り値、360 の4欄は装置経路を出す段の値と決めた。それまで raw 360 は S-R-1 の予約の値のまま。
 - §2 能力、実行順、失敗: 「必要な plane の直アクセスが未結線」の判定の持ち主が無かった → lock の成否で決め、lock の負 rc をそのまま返す。
-- §2・§4: 6a の公開から 6e の実体までの戻り値と、raw の code 6 の正長を切り替える担当が無かった → 6a は SDK が形の検査だけで HOW_NOSUPPORT／NOSYS、kernel は extended.c の予約の 1 行を正長 412B に差し替える。6e は通常 S の plane だけを復元し、ほかは HOW_NOSUPPORT／NOSYS。旧世代の GX は 6e の入口の adapter_gen の照合 1 回で STALE、unlock の失敗は最初の負 rc。
+- §2・§4: 6a の公開から 6e の実体までの戻り値と、raw の code 6 の正長を切り替える担当が無かった → 6a は SDK が形の検査だけで HOW_NOSUPPORT／NOSYS、kernel は extended.c の予約の 1 行を正長 412B に差し替える。6e は通常 S の plane だけを復元し、ほかは HOW_NOSUPPORT／NOSYS。旧世代の GX は 6e の入口の gfx2_adapter_gen の照合 1 回で STALE、unlock の失敗は最初の負 rc。
 - §4: 6e が詳細4の4b（V/video.h）を待つ依存になっていた → ソフト復元は4a の動画面の割当だけに依存する。
 - §5: 別の持ち主の面の返り値を BUSY と書いていたが、SDK から見えるのは desc と lock の rc → 既存の rc のままと決めた。
 

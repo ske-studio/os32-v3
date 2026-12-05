@@ -1,7 +1,7 @@
 # gfx-lib2 詳細5　第6稿　保持型動画表示とカーソル
 
 > 出所: gfx-lib2 の d5/DESIGN.final.md（2026-12-05、fable reviewer 全体承認、P1 0件）。
-> 状態: **現行 (2026-12-06)** — 2026-12-05 の版が確定 (fixture 先行) (境目の表 SHARED v4 に合わせた r6、sol の確かめ CHECK.r6、PM が末尾の行を反映)。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。承認と確定は 2026-12-05 の版に対する物。この版は sol のレビュー r1・r2（要修正）の直しと 2026-12-06 のユーザー決定 3 件を反映した所で、確定は再レビューの後。
+> 状態: **現行 (2026-12-06)** — 2026-12-05 の版が確定 (fixture 先行) (境目の表 SHARED v4 に合わせた r6、sol の確かめ CHECK.r6、PM が末尾の行を反映)。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。承認と確定は 2026-12-05 の版に対する物。この版は sol のレビュー r1〜r3（要修正）の直しと 2026-12-06 のユーザー決定 3 件を反映した所で、確定は再レビューの後。
 
 基点 main 3e9748338。[段0](GFX_LIB2_DESIGN.md) の A/B/C を用いる。
 
@@ -147,7 +147,7 @@ SET は宛先 scan と backing が重なる入力を拒否する。取得には 
 
 レイヤー交換は操作層と経路・可視性の変わる全層の旧矩形と新矩形を個別に clip し、その和集合だけ再表示（重なりは一度）。同 head の残る層も毎回同じ順で重ねる。色変更は詳細2・8の全表更新の一部として、新表で全 enabled head の索引・cursor 色・動画色を再評価する。確定番号は保存。色の書込みの失敗は詳細2 §2.6 に従う。GX の GET は DRAW を返す。
 
-DIRECT の入口は V/lock.c の lock/unlock と V/submit.c の面解決後・emit 前、出口は CPU end と V/fence.c の完了確認。DISPLAY alias、DIRECT で同 backing の CLIENT、flip で scan になった通常 sid を backing と範囲で判定。DRAW 等の独立面は通常経路。先行する writer・scan の fence は既存の待ち（gfx2_cpu_begin・gfx2_surf_quiesce）で待つ。口は同期で、戻った時に終わっているので、binding ごとの排他は持たない。lock から unlock までの間は、既存の面の状態（LOCKED）と、その head の layer_head の locked（取得域・止めた層・staging）を使う。面の LOCKED は sid ごとなので、同じ scan を指す別の sid（DISPLAY の alias と、flip で scan になった通常 sid）の lock は互いに見えない。そこで locked の隣に、lock した面の 1 欄（locked_surf。NULL は空き）を置く。locked_surf が NULL でない head に当たる DIRECT の lock は、物理に触る前に BUSY を返す。1 つの head の DIRECT の lock は同時に 1 つで、置き場は head ごとに 1 つで足りる。lock は add→begin の結果を locked に置き、locked_surf に面を入れて戻る。unlock は、面が locked_surf と同じ時だけ locked から finish して locked_surf を NULL にする。その面の強制の解除（owner の終了と leave の gfx2_lock_revoke）も、同じ面なら locked_surf を NULL にする（finish は呼ばない。止めた層は [境目の表 v4](GFX_LIB2_SHARED.md) の S-O-1 の片付けが扱う）。submit の束は呼出しの中で終わるので、スタックの struct layer_direct を使う。
+DIRECT の入口は V/lock.c の lock/unlock と V/submit.c の面解決後・emit 前、出口は CPU end と V/fence.c の完了確認。DISPLAY alias、DIRECT で同 backing の CLIENT、flip で scan になった通常 sid を backing と範囲で判定。DRAW 等の独立面は通常経路。先行する writer・scan の fence は既存の待ち（gfx2_cpu_begin・gfx2_surf_quiesce）で待つ。口は同期で、戻った時に終わっているので、binding ごとの排他は持たない。lock から unlock までの間は、既存の面の状態（LOCKED）と、その head の layer_head の locked（取得域・止めた層・staging）を使う。面の LOCKED は sid ごとなので、同じ scan を指す別の sid（DISPLAY の alias と、flip で scan になった通常 sid）の lock は互いに見えない。そこで locked の隣に、lock した面の 1 欄（locked_surf。NULL は空き）を置く。locked_surf が NULL でない head に当たる DIRECT の lock は、物理に触る前に BUSY を返す。1 つの head の DIRECT の lock は同時に 1 つで、置き場は head ごとに 1 つで足りる。lock が開いている間は、その head の scan の backing に当たる DIRECT の submit も、走査1（発行の前）で BUSY にする。submit の面の LOCKED の判定（sys/hal/gfx/v2/submit.c）は sid ごとなので、別の sid から同じ scan に書けてしまい、unlock の時に古い staging がその書込みを上書きするため。判定は同じ locked_surf の 1 欄で、範囲は比べない。lock は add→begin の結果を locked に置き、locked_surf に面を入れて戻る。unlock は、面が locked_surf と同じ時だけ locked から finish して locked_surf を NULL にする。その面の強制の解除（owner の終了と leave の gfx2_lock_revoke）も、同じ面なら locked_surf を NULL にする（finish は呼ばない。止めた層は [境目の表 v4](GFX_LIB2_SHARED.md) の S-O-1 の片付けが扱う）。submit の束は呼出しの中で終わるので、スタックの struct layer_direct を使う。
 READONLY/RW は B の有効画素、DISCARD はゼロで staging を初期化し、padding・ページ末尾はゼロ。DONOTWAIT で未完 fence は BUSY。正常 RW は変更域（不明なら全面）を同期合成して B に採用する。転送の失敗は present と同じ扱いで、旧 B への書き戻しはしない。map・unmap の失敗の扱いは [境目の表 v4](GFX_LIB2_SHARED.md) の S-O-3、退出時に実行する既存入口は S-O-2。
 DIRECT submit は全 op の src/dst を layer_direct_add に渡す。layer_direct_add は面を backing と byte 範囲で全 head に照合し、交差する現 binding を重複なく集め、読取り・書込み・停止する層・取得域（take）を struct layer_direct に head 別に記録する。D3 は面座標の推定域を渡し、不明なら全面を渡す。layer_direct_begin は確保と先行する fence の待ちを先に済ませる。そのあと全 head の該当 HW を停止し、読書き域、停止層の旧箱、完了後の取得域を純粋な B に戻す。最初の op の発行はその後。成功範囲が事前に限定できず全面取得し得る dst は範囲外の SW 層も含めて全面を戻す。確保の失敗（NOSPC）と待ちの失敗は層を外す前なので、発行0でそのまま返す。層を外す途中の失敗は装置の故障で、IO を返して発行0。
 DIRECT の束は発行の台帳を持たない。発行済みで未完の命令が触る面は、既存の面の last_read/last_write（sys/hal/gfx/v2/fence.c の gfx2_fence_commit が付ける）と scan 参照が、完了まで解放を止める。口が同期で戻った時に束は終わっているので、束ごとの記録は struct layer_direct で足りる。layer_direct_add・layer_direct_begin・layer_direct_finish の宣言は [境目の表 v4](GFX_LIB2_SHARED.md) の S-I-6、発行と失敗の戻りは S-F-4、S-F-5（詳細3 §2.3 の手順6）。emit、commit 内 kick、束末 kick、依存待ち、finish 待ちのどの故障も、既存の同じ経路（gfx2_fence_commit_fail・gfx2_adapter_lost）に入る。成功 DRAW の dirty は共有する各 binding に面座標で通知する。
@@ -207,6 +207,7 @@ layer_direct_finish は、引数 f（束の最後の fence）を既存の待ち�
 |5b　GF の同じ refresh で通常 V 宛の f1 が完了し、別 scan 宛の f2 が故障。|故障応答の完了位置は f1。wait(f1) は 0、f2 は STALE、adapter は LOST（DRAW 宛の命令は同期で f を持たないので、通常面で観測する）。|完了採用を飛ばす／f1 も失敗区間に入れる。|
 |5b　同じ先頭 op の emit で時計読出し直後と最初の設定書込み直後に同じ IO を注入。|どちらも IO、後続の発行0、adapter は LOST（今の sys/hal/gfx/v2/submit.c の戻り、詳細3 §2.3 の手順6）。開始位置で戻りを分けない。|IO を成功として返す／時計の失敗を無視。|
 |5b・詳細8　別 AS の PD 上で実 park STOP→CPL0 親への復帰。通常 finish も対照とする。|[境目の表 v4](GFX_LIB2_SHARED.md) の S-O-2 の既存入口で CR3 を観測。別 PD で解除0、master PD で残ページ解除・最終 AS 解放各1。|STOP 中に unmap／slot 返却時に AS を解放。|
+|5b　DISPLAY の alias を DIRECT で lock したまま、同じ scan を指す通常 sid で lock、次に同じ通常 sid 宛の submit。lock を解いてからもう一度 submit。|開いている間は lock も submit も BUSY で発行0、scan の画素は不変。unlock の後の submit は成功し、staging の上書き0。|locked_surf を lock だけで見る、sid の LOCKED だけで判定する。|
 |5b　実 rebind の revoke で解除失敗。|IO を返す。新 alias の公開0。面・staging・AS は解放されずに残る。|失敗を無視して rebind／失敗後に staging を返す。|
 |5e　Trident reset の DAC 書込み途中で IO→次の put で別の鍵を塗る。|IO の時、論理鍵・深度・clip は旧値のまま（採用は 6 バイトの成功の後）。次の put の鍵設定と front の塗り値が一致。|reset 冒頭で論理鍵を採用／深度を先に採用／put で鍵設定を省く。|
 |5f　GF の flip で deadline_ms が大きい時と、装置時計が wrap 直前の時。|ms から µs への換算があふれない。装置時計の wrap を越えても元の期限までは満了せず、期限で満了する。完了待ちは発行と同じ期限を使う。|ms を u32 で乗算／符号なしで比較／完了待ちに別の期限を渡す。|
@@ -311,7 +312,7 @@ fixture は B/DRAW/front を別配列とし、HW plane 模型は鍵・座標・e
 - §2.2: stop が着地を確認できない時の扱いが、grant 失効・隔離・受付閉鎖・drain 保持と箇所ごとに違い、持ち主が無かった → 既存の gfx2_adapter_lost で LOST にして予約を解放しない、の 1 つに決めた。
 - §2.2: 親の休止・復帰・持ち主の終了で、組を誰がどの順で片付けるかが S-O-1 への参照だけだった → 3 つの順を本文に書いた。
 - §2.1・§2.2: 持ち主の終了で組を探す鍵が無かった → overlay_state に SET を呼んだ owner の 1 欄を置き、それで引く。stop が失敗した時は装置の予約を残し、snapshot だけ drop する。
-- §2.1: lock から unlock までの DIRECT の作業域の置き場と、finish が待つ f の出所が無かった → 置き場は layer_head の locked、f は finish の引数（submit は最新の発行済み f、unlock は 0）。同じ scan を指す別の sid の lock が locked を上書きしないよう、locked_surf の 1 欄で head ごとに 1 つに絞った（sol のレビュー r2）。
+- §2.1: lock から unlock までの DIRECT の作業域の置き場と、finish が待つ f の出所が無かった → 置き場は layer_head の locked、f は finish の引数（submit は最新の発行済み f、unlock は 0）。同じ scan を指す別の sid の lock が locked を上書きしないよう、locked_surf の 1 欄で head ごとに 1 つに絞った（sol のレビュー r2）。lock が開いている間の同じ scan への DIRECT の submit も、同じ欄で BUSY にした（r3）。
 - §2.1: 色の更新と層の再表示の前後と完了点 → DAC・LUT→層の再表示→色の影・lease・通知の確定、の 1 つ（詳細2 §2.6、詳細8 §2.5 と同じ）。
 - §4: 先行する段（K1c・K1a・K1b・M2）が本票の何を使うかが書かれていなかった → 新設の型と関数は呼ばない。使うのは binding ごとの B と dirty、既存のカーソルの口、K0a の予約口の NOSYS だけ、と書いた。
 
