@@ -20,6 +20,7 @@ if __name__ == "__main__":
             1: "DAC setup",
             2: "partial reset logical key",
             3: "put key and front disagree",
+            4: "5e DAC rollback now works; update the expectation",
         },
         gc_sections=True,
         cflags=("-Wl,-e,dac_start",),

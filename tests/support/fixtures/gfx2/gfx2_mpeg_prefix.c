@@ -1,31 +1,15 @@
 #include "gfx2_backing.c"
 #include "extended.h"
+#include "expected_red.h"
+#include "mpeg_block_input.h"
+#include "wm_endpoint.h"
 
-/* Script the SDK call sequence until L0 supplies the real owning/borrowed GX.
- * The device changes the reference byte only on retirement of the issued work. */
-static u32 emitted, completed, marked, waits, kicks, copies;
+enum { FULL_BATCH = 64 };
+static u32 emitted, marked, waits, kicks, copies, bad_copy;
 static bool reject_second;
 static u8 *reference;
-static GFX2_ExtHeader command;
-
-/* L0 will supply this state on the owning GX. Both test callers reference
- * the same registration, including after a full or partially rejected batch. */
-struct pending_batch {
-    struct gfx2_adapter *adapter;
-    GFX2_Op ops[64];
-    u32 count, done, fence, submits;
-};
-
-static int flush(struct pending_batch *batch)
-{
-    if (!batch->count) return 0;
-    batch->submits++;
-    struct gfx2_adapter *a = batch->adapter;
-    int rc = gfx2_submit(a->index, batch->ops, batch->count, a->gen,
-                         &batch->done, &batch->fence);
-    batch->count = 0;
-    return rc;
-}
+static struct mpeg_block_input command;
+static u32 expected_origin;
 
 static int emit(void *ctx, const struct gfx2_exec *ex, u32 f)
 {
@@ -36,76 +20,104 @@ static int emit(void *ctx, const struct gfx2_exec *ex, u32 f)
 }
 static int mark(void *ctx, u32 f, u32 dl) { marked = f; return 0; }
 static int kick(void *ctx) { kicks++; return 0; }
-static int state(void *ctx, u32 *done, u32 *failed)
+static int wait(void *ctx, u32 f, u32 dl) { waits++; return OS32_ERR_IO; }
+
+int __real_caller_access_get_user(struct caller_access *out);
+int __wrap_caller_access_get_user(struct caller_access *out)
 {
-    *done = completed;
-    *failed = 0;
-    return 0;
+    int ok = __real_caller_access_get_user(out);
+    out->origin = CALLER_USER;
+    return ok;
 }
-static int wait(void *ctx, u32 f, u32 dl)
-{
-    if (!reference || f != marked || !dl) return OS32_ERR_INVAL;
-    *reference = 93;
-    completed = f;
-    waits++;
-    return 0;
-}
+
 int copy_caller_bytes(const struct caller_access *caller, const void *src, void *dst, u32 len)
 {
-    if (src != &command || len != sizeof(command)) return 0;
+    if (src != &command.header || len != sizeof(command.header) ||
+        caller->origin != expected_origin ||
+        (expected_origin == CALLER_USER ? caller->as != &app || caller->owner != app.owner :
+         !wm_identity(caller))) {
+        bad_copy++;
+        return 0;
+    }
     copies++;
-    *(GFX2_ExtHeader *)dst = command;
+    *(GFX2_ExtHeader *)dst = command.header;
     return 1;
 }
 
-static int sequence(struct gfx2_adapter *a, u32 sid, u32 origin, bool partial)
+int copy_to_caller(const struct caller_access *c, void *dst, const void *src, u32 n)
 {
-    struct pending_batch owner = {.adapter = a, .count = partial ? 2 : 64};
-    struct pending_batch *borrowed = &owner;
-    for (unsigned i = 0; i < 64; i++)
-        owner.ops[i] = (GFX2_Op){.op=GFX2_OP_FILL, .dst=sid, .dw=1, .dh=1,
-                           .rop=GFX2_ROP_PATCOPY, .fg.v=93};
+    return wm_table_copy(c, dst, src, n);
+}
+
+static int sequence(struct gfx2_adapter *a, const u32 dst[3], const u32 src[3], bool partial)
+{
+    GFX2_Op ops[FULL_BATCH];
+    for (u32 i = 0; i < FULL_BATCH; i++)
+        ops[i] = (GFX2_Op){.op = GFX2_OP_FILL, .dst = src[0], .dw = 1, .dh = 1,
+                            .rop = GFX2_ROP_PATCOPY, .fg.v = 93};
     int lookup;
-    struct gfx2_surf *plane = gfx2_surf_get(sid, app.owner, &lookup);
+    struct gfx2_surf *plane = gfx2_surf_get(src[0], app.owner, &lookup);
     if (!plane || !plane->kva) return 3;
     plane->kva[0] = 17;
-    emitted = waits = kicks = copies = 0;
+    emitted = waits = kicks = copies = bad_copy = 0;
     reject_second = partial;
     u32 first = a->fence.issued + 1;
-    int rc = flush(&owner);
-    if (rc != (partial ? OS32_ERR_INVAL : 0) || owner.done != (partial ? 1u : 64u) ||
-        owner.fence != first + owner.done - 1 || emitted != (partial ? 2u : 64u) ||
+    u32 done = 99, f = 99;
+    const u32 count = partial ? 2 : FULL_BATCH;
+    int rc = gfx2_submit(a->index, ops, count, a->gen, &done, &f);
+    if (rc != (partial ? OS32_ERR_INVAL : 0) || done != (partial ? 1u : count) ||
+        f != first + done - 1 || emitted != count || marked != f ||
+        a->fence.issued != f || plane->last_write != f || reference != plane->kva ||
         waits || kicks != 1 || copies || plane->kva[0] != 17) return 1;
 
-    if (flush(borrowed) || owner.submits != 1) return 3;
-    u32 saved = borrowed->fence;
-    if (gfx2_fence_wait(a->index, saved, 100) || waits != 1 || *reference != 93) return 3;
-    struct gfx2_ext_caller caller = {.access = {.origin=origin, .owner=app.owner, .as=&app}};
-    command = (GFX2_ExtHeader){.code=GFX2_EXT_MPEG_BLOCK, .bytes=412};
-    if (gfx2_extended_for(&caller, a->index, a->gen, &command) != OS32_ERR_INVAL ||
-        copies != 1) return 2;
-    command.bytes = 8;
-    if (gfx2_extended_for(&caller, a->index, a->gen, &command) != OS32_ERR_NOSYS ||
-        copies != 2) return 2;
+    /* L0: send these same 64/two ops through owning GX, then invoke MPEG
+     * through borrowed GX. Its original registration and saved f must drive
+     * synchronize, with no resubmit. The current WM table reserves those slots. */
+    u32 wm_done = 99, wm_f = 99;
+    ring3_wm_depth = 1;
+    int submit_rc = fixture_wm->submit(a->index, ops, count, a->gen, &wm_done, &wm_f);
+    int wait_rc = fixture_wm->fence_wait(a->index, f, 100);
+    int query_rc = fixture_wm->fence_query(a->index, &wm_done, &wm_f);
+    ring3_wm_depth = 0;
+    if (submit_rc != OS32_ERR_NOSYS || wait_rc != OS32_ERR_NOSYS || query_rc != OS32_ERR_NOSYS ||
+        wm_done != 99 || wm_f != 99 || a->fence.issued != f || emitted != count ||
+        kicks != 1 || waits || copies) return 3;
+
+    const u32 origins[] = {CALLER_USER, CALLER_TRUSTED};
+    for (unsigned i = 0; i < 2; i++) {
+        expected_origin = origins[i];
+        command = mpeg_zero(dst, src, 2, 2);
+        copies = 0;
+        if (extension_call(expected_origin, a->index, a->gen, &command.header) != OS32_ERR_INVAL ||
+            copies != 1 || bad_copy || waits || plane->kva[0] != 17) return 2;
+        command.header.bytes = sizeof(command.header);
+        if (extension_call(expected_origin, a->index, a->gen, &command.header) != OS32_ERR_NOSYS ||
+            copies != 2 || bad_copy || waits || kicks != 1 || a->fence.issued != f ||
+            plane->last_write != f || plane->kva[0] != 17) return 2;
+    }
     return 0;
 }
 
-static int setup_device(struct gfx2_adapter **out, u32 *sid)
+static int setup_device(struct gfx2_adapter **out, u32 dst[3], u32 src[3])
 {
     if (gfx2_adapter_register(display_provider_for(&trident), GFX2_AF_ACTIVE)) return 3;
     struct gfx2_adapter *a = gfx2_active();
     fd = host_call(356, (uptr)"mpeg-frame", 0);
     if (fd < 0 || host_call(93, fd, PAGES * PAGE_SIZE) || map_pages(PHYS, PAGES * PAGE_SIZE, 0))
         return 3;
-    if (gfx2_surface_create(a->index, 8, 8, GFX2_FMT_INDEX8, GFX2_POOL_SYSMEM,
-                            GFX2_USE_RENDER2D, sid)) return 3;
+    for (u32 i = 0; i < 3; i++) {
+        const u32 size = i ? 1 : 2;
+        if (gfx2_surface_create(a->index, size, size, GFX2_FMT_INDEX8, GFX2_POOL_SYSMEM,
+                                GFX2_USE_RENDER2D, &dst[i]) ||
+            gfx2_surface_create(a->index, size, size, GFX2_FMT_INDEX8, GFX2_POOL_SYSMEM,
+                                GFX2_USE_RENDER2D, &src[i])) return 3;
+    }
     static GfxBackendV2 device;
     device = *a->be;
     device.check = hw_check;
     device.emit = emit;
     device.fence_emit = mark;
     device.fence_wait = wait;
-    device.fence_state = state;
     device.kick = kick;
     a->be = &device;
     *out = a;
@@ -115,18 +127,15 @@ static int setup_device(struct gfx2_adapter **out, u32 *sid)
 static int mpeg_prefix(void)
 {
     struct gfx2_adapter *a;
-    u32 sid;
-    if (setup_device(&a, &sid)) return 3;
-    const u32 origins[] = {CALLER_USER, CALLER_TRUSTED};
-    for (unsigned i = 0; i < 2; i++) {
-        int rc = sequence(a, sid, origins[i], false);
-        if (!rc) rc = sequence(a, sid, origins[i], true);
-        if (rc) return rc;
-    }
-    static const char msg[] = "XFAIL 6a: 412-byte MPEG rejected, queue owner and export 125 unimplemented\n";
-    __asm__ volatile("int $0x80" :: "a"(4), "b"(1), "c"(msg), "d"(sizeof(msg)-1) : "memory");
+    u32 dst[3], src[3];
+    if (open_wm() || setup_device(&a, dst, src)) return 3;
+    int rc = sequence(a, dst, src, false);
+    if (!rc) rc = sequence(a, dst, src, true);
+    if (rc) return rc;
+    EXPECTED_RED("L0/6a: WM synchronize slots are reserved; USER and WM reject 412-byte MPEG");
     return 0;
 }
+
 void mpeg_start(void)
 {
     __asm__ volatile("int $0x80" :: "a"(1), "b"(mpeg_prefix()));

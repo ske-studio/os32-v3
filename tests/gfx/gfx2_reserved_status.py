@@ -12,6 +12,7 @@ if __name__ == "__main__":
         [
             "sys/hal/gfx/v2/extended.c",
             "sys/hal/gfx/v2/reserved_caps.c",
+            "sys/kern/exec/shell_service.c",
         ],
         {
             1: "reserved command status or input reads",
@@ -23,5 +24,5 @@ if __name__ == "__main__":
             7: "overlay length read residual",
         },
         gc_sections=True,
-        cflags=("-Wl,--wrap=gfx2_reserved_caps",),
+        cflags=("-Wl,--wrap=gfx2_reserved_caps", "-fno-optimize-sibling-calls"),
     )

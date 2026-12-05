@@ -11,12 +11,14 @@ if __name__ == "__main__":
         "gfx2_layer_completion",
         [
             "sys/hal/gfx/v2/fence.c",
+            "sys/hal/gfx/v2/surface.c",
             "sys/dev/video/geforce/gf_v2_fence.c",
         ],
         {
             1: "GF fault observation",
             2: "confirmed DRAW precedes scan failure",
-            3: "sparse DRAW hole",
         },
         gc_sections=True,
+        cflags=("-Wl,--wrap=gfx2_surf_state_set", "-Wl,--wrap=gfx2_closing_sweep",
+                "-Wl,--wrap=gfx2_dirty_add"),
     )

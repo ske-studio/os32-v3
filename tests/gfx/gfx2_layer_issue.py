@@ -3,16 +3,21 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tests.support.gfx2_host import host_check
+from tests.support.gfx2_host import BACKING_SOURCES, host_check
 
 
 if __name__ == "__main__":
     host_check(
         "gfx2_layer_issue",
         [
-            "sys/hal/gfx/v2/submit.c",
-            "sys/hal/gfx/v2/check_op.c",
-            "sys/hal/gfx/v2/sw_table.c",
+            *BACKING_SOURCES,
+            "sys/dev/video/geforce/gf_v2_ops.c",
+            "sys/dev/video/geforce/gf_v2_weak.c",
+            "sys/dev/video/geforce/gf_v2_life.c",
+            "sys/dev/video/geforce/gf_v2_fence.c",
+            "sys/dev/video/geforce/accel_fill.c",
+            "sys/dev/video/geforce/accel_rop.c",
+            "sys/dev/video/geforce/accel_surface.c",
         ],
         {
             1: "emit IO or progress",

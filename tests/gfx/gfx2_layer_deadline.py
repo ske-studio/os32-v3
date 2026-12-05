@@ -20,5 +20,5 @@ if __name__ == "__main__":
             2: "original deadline across wrap",
         },
         gc_sections=True,
-        cflags=("-Wl,-e,deadline_start", "-Wl,--wrap=gf4_flip_complete"),
+        cflags=("-Wl,-e,deadline_start", "-Wl,--wrap=gf4_flip", "-Wl,--wrap=gf4_flip_complete"),
     )

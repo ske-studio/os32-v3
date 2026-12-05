@@ -1,71 +1,73 @@
-#include "gfx2_mpeg_prefix.c"
+#include "memmap.h"
+#include "os32_kapi_shared.h"
+#include "expected_red.h"
 
-/* The independent shlib's slot 125 forwards to the child-supplied probe.
- * 6f replaces this callback with the product ZERO reconstruction. */
-struct child_queue {
-    int (*run)(struct child_queue *, const void *);
-    struct gfx2_adapter *adapter;
-    GFX2_Op op;
-    u32 count, submissions;
-};
-static struct child_queue owner, empty;
-static u8 predicted;
+extern const u8 packaged[], packaged_end[], product_image[], product_end[];
+extern int mpeg_bind(u32 base, u32 version, u32 count, u32 protocol,
+                     KernelAPI *api, const u32 **entries);
 
-static int zero_probe(struct child_queue *queue, const void *cmd)
+static unsigned attached;
+static u8 heap[1024 * 1024] __attribute__((aligned(16)));
+static u32 heap_used;
+
+static void *allocate(u32 bytes)
 {
-    const GFX2_ExtHeader *header = cmd;
-    if (header->code != 6 || header->bytes != 412) return OS32_ERR_INVAL;
-    if (queue->count) {
-        u32 done, f;
-        queue->submissions++;
-        if (gfx2_submit(queue->adapter->index, &queue->op, 1, queue->adapter->gen,
-                        &done, &f) || done != 1 || !f) return OS32_ERR_IO;
-        queue->count = 0;
-        if (gfx2_fence_wait(queue->adapter->index, f, 100)) return OS32_ERR_IO;
-    }
-    /* Zero displacement and zero residual: observe the retired reference. */
-    predicted = *reference;
-    return 0;
+    u32 aligned = (bytes + 15) & ~15u;
+    if (aligned > sizeof(heap) - heap_used) __builtin_trap();
+    void *p = heap + heap_used;
+    heap_used += aligned;
+    return p;
 }
 
-extern const u8 packaged[], packaged_end[];
+static void screen_info(void *out)
+{
+    GFX_ScreenInfo *s = out;
+    attached++;
+    s->flags = GFX_CAP_DIRECT;
+    s->reserved[0] = 1;
+    s->width = s->height = 8;
+    s->format = GFX_FMT_PACKED8;
+}
+
+static const u32 *load(const u8 *image, const u8 *end)
+{
+    const u32 *outer = (const u32 *)image;
+    const u32 base = outer[10], bytes = outer[5], bss = outer[6], header = outer[1];
+    if (header != 64 || header + bytes != (u32)(end - image) ||
+        base != MEM_SHLIB_BASE || bytes > MEM_SHLIB_SIZE || bss > MEM_SHLIB_SIZE - bytes)
+        return NULL;
+    u32 args[] = {base, MEM_SHLIB_SIZE, 7, 0x32, U32_MAX, 0}, result;
+    __asm__ volatile("int $0x80" : "=a"(result) : "0"(90), "b"(args) : "memory");
+    if (result != base) return NULL;
+    u8 *dst = (u8 *)base;
+    for (u32 i = 0; i < bytes; i++) dst[i] = image[header + i];
+    return (const u32 *)base;
+}
+
 static int child(void)
 {
-    struct gfx2_adapter *a;
-    u32 sid;
-    if (setup_device(&a, &sid)) return 1;
-    int rc;
-    struct gfx2_surf *plane = gfx2_surf_get(sid, app.owner, &rc);
-    if (!plane || !plane->kva) return 1;
-    reference = plane->kva;
-    *reference = 17;
-    owner.run = empty.run = zero_probe;
-    owner.adapter = empty.adapter = a;
-    owner.op = (GFX2_Op){.op=GFX2_OP_FILL, .dst=sid, .dw=1, .dh=1,
-                         .rop=GFX2_ROP_PATCOPY, .fg.v=93};
-    owner.count = 1;
-    const u32 *outer = (const u32 *)packaged;
-    u32 header = outer[1], bytes = outer[5], base = outer[10];
-    if (header != 64 || header + bytes != (u32)(packaged_end - packaged) ||
-        base != 0x80000000u || bytes > 0x80000u) return 1;
-    u32 args[] = {base, 0x80000, 7, 0x32, U32_MAX, 0};
-    if ((u32)host_call(90, (u32)args, 0) != base) return 1;
-    kmemcpy((void *)base, packaged + header, bytes);
-    const u32 *table = (const u32 *)base;
-    if (table[1] != 4 || table[2] != 126) return 1;
-    int (*block)(struct child_queue *, const void *) = (void *)table[8 + 125];
-    u32 payload[103] = {6, 412};
-    payload[12/4] = payload[48/4] = 3; /* I420 dst/src, one valid luma sample. */
-    payload[16/4] = payload[20/4] = payload[52/4] = payload[56/4] = 1;
-    for (u32 i = 0; i < 3; i++) {
-        payload[24/4 + 2*i] = 4+i; payload[24/4 + 2*i+1] = 1;
-        payload[60/4 + 2*i] = 1+i; payload[60/4 + 2*i+1] = 1;
-    }
-    payload[144/4] = 1; /* frame prediction */
-    payload[148/4] = 2; /* ZERO */
-    payload[156/4] = 1; /* first source */
-    if (block(&owner, payload) || owner.submissions != 1 || waits != 1 ||
-        empty.submissions || owner.count || predicted != 93) return 2;
+    static KernelAPI api = {.version = KAPI_VERSION, .mem_alloc = allocate,
+                            .gfx_screen_info = screen_info};
+    const u32 *header = load(packaged, packaged_end);
+    const u32 *entries = NULL;
+    if (!header || mpeg_bind(MEM_SHLIB_BASE, 4, 126, OS32_SHLIB_PROTOCOL, &api, &entries) ||
+        entries != header + 8) return 1;
+    u32 (*slot125)(u32, u32) = (void *)entries[125];
+    if (slot125(0x1357, 0x1234) != 0x0163) return 2;
+
+    header = load(product_image, product_end);
+    entries = NULL;
+    if (!header || header[1] != PRODUCT_EXPORT_VERSION || header[2] != PRODUCT_EXPORT_COUNT ||
+        mpeg_bind(MEM_SHLIB_BASE, PRODUCT_EXPORT_VERSION, PRODUCT_EXPORT_COUNT,
+                  OS32_SHLIB_PROTOCOL, &api, &entries) || entries != header + 8 || attached != 1 || !heap_used)
+        return 1;
+    /* 6f: the product child must bind v4/126, initialize through slot 0,
+     * execute the real slot 125 after retiring the prefix and read back the
+     * destination plane (93, with the untouched bytes preserving sentinels). */
+    entries = NULL;
+    if (mpeg_bind(MEM_SHLIB_BASE, 4, 126, OS32_SHLIB_PROTOCOL, &api, &entries) != -1 ||
+        entries || attached != 1 || header[2] > 125) return 3;
+    EXPECTED_RED("6f: product slot 0 initialized but MPEG bind rejected the old product export table");
     return 0;
 }
 

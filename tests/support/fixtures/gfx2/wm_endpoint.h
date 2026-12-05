@@ -1,0 +1,71 @@
+#ifndef GFX2_FIXTURE_WM_ENDPOINT_H
+#define GFX2_FIXTURE_WM_ENDPOINT_H
+
+#include "sys/kern/exec/appslot.h"
+#include "sys/kern/exec/exec_font_guard.h"
+#include "sys/kern/exec/exec_font_lease.h"
+#include "sys/kern/exec/shell_service.h"
+#include "sys/kern/mm/paging.h"
+
+static const WmGfx *fixture_wm;
+volatile int ring3_in_syscall, ring3_wm_depth;
+
+int appslot_cur(void) { return APP_ID_SHELL; }
+AppSlot *appslot_get(int id) { __builtin_trap(); }
+int res_owner_get(void) { __builtin_trap(); }
+u32 paging_kernel_pd_phys(void) { return 0x123000; }
+
+#if OS32_HOOK_FONT_LEASE
+#define FIXTURE_FONT_ENTRY(name) font_lease_##name
+#else
+#define FIXTURE_FONT_ENTRY(name) exec_font_lease_##name
+#endif
+#if OS32_HOOK_FONT_GUARD
+#define FIXTURE_GUARD font_guard_run
+#else
+#define FIXTURE_GUARD exec_font_guard_run
+#endif
+
+/* The real table also retains its unrelated font entries. */
+i32 FIXTURE_FONT_ENTRY(shell_open)(const char *p, u32 gen, u32 *id, u32 *size) { __builtin_trap(); }
+i32 FIXTURE_FONT_ENTRY(shell_read_at)(u32 id, u32 gen, u32 off, void *dst, u32 size) { __builtin_trap(); }
+i32 FIXTURE_FONT_ENTRY(shell_validate)(u32 id, u32 gen) { __builtin_trap(); }
+i32 FIXTURE_FONT_ENTRY(shell_close)(u32 id, u32 gen) { __builtin_trap(); }
+int FIXTURE_GUARD(int (*call)(void *), void *ctx) { __builtin_trap(); }
+
+#undef FIXTURE_FONT_ENTRY
+#undef FIXTURE_GUARD
+
+static int wm_identity(const struct caller_access *c)
+{
+    return c->origin == CALLER_TRUSTED && c->app_id == APP_ID_SHELL && !c->as &&
+           c->pd_phys == paging_kernel_pd_phys() && c->owner == LEDGER_OWNER_GSHELL;
+}
+
+static int wm_table_copy(const struct caller_access *c, void *dst, const void *src, u32 n)
+{
+    if (dst != &fixture_wm || n != sizeof(fixture_wm) || !wm_identity(c)) return 0;
+    fixture_wm = *(const WmGfx *const *)src;
+    return 1;
+}
+
+static int open_wm(void)
+{
+    shell_service_publish(1, 1);
+    shell_service_wm_mark();
+    ring3_wm_depth = 1;
+    int rc = g_shell_service.gfx_table_get(1, sizeof(*fixture_wm), &fixture_wm);
+    ring3_wm_depth = 0;
+    return rc;
+}
+
+static int extension_call(u32 origin, u32 a, u32 gen, const GFX2_ExtHeader *cmd)
+{
+    if (origin == CALLER_USER) return gfx2_extended(a, gen, cmd);
+    ring3_wm_depth = 1;
+    int rc = fixture_wm->extended(a, gen, cmd);
+    ring3_wm_depth = 0;
+    return rc;
+}
+
+#endif

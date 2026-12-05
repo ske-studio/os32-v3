@@ -11,12 +11,15 @@ if __name__ == "__main__":
         "gfx2_mpeg_wait",
         [
             "sys/hal/gfx/v2/fence.c",
+            "sys/hal/gfx/v2/extended.c",
+            "sys/hal/gfx/v2/reserved_caps.c",
+            "sys/kern/exec/shell_service.c",
         ],
         {
             1: "shared plane reader dependency",
             2: "reader waited after writer IO",
-            3: "MPEG reverse hold release",
+            3: "MPEG reserved entry side effects",
         },
         gc_sections=True,
-        cflags=("-Wl,-e,mpeg_wait_start",),
+        cflags=("-Wl,-e,mpeg_wait_start", "-fno-optimize-sibling-calls",),
     )

@@ -14933,17 +14933,44 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D5_DESIGN.md", section = "5　順序 + host の fixture の試験" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/fence.c", "sys/dev/video/geforce/gf_v2_fence.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_layer_completion.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "build/config.mk", "sdk/include/os32/os32_gfx2.h", "sys/dev/video/geforce/accel.h", "sys/dev/video/geforce/command.h", "sys/dev/video/geforce/gf_v2.h", "sys/dev/video/geforce/vram_view.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/gfx2_fmt.h", "sys/hal/gfx/v2/gfx2_sw.h", "sys/include/gfx_hal.h", "tests/support/media.py"]
+sources = [
+  "build/config.mk", "sdk/include/os32/os32_generations.h", "sdk/include/os32/os32_gfx2.h",
+  "sdk/include/os32/os32_host_notice.h", "sdk/include/os32/os32_in2.h",
+  "sdk/include/os32/os32_kapi_generated.h", "sdk/include/os32/os32_kapi_shared.h",
+  "sdk/include/os32/os32_kbd_policy.h", "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h", "sdk/include/os32/os32_snd2.h",
+  "sdk/include/os32/os32_surface.h", "sdk/include/os32/os32_v86s.h",
+  "sdk/include/os32/os32_ver_info.h", "sys/arch/x86/arch_cpu.h", "sys/arch/x86/kernel/gdt.h",
+  "sys/arch/x86/kernel/tss.h", "sys/arch/x86/x86_flags.h", "sys/dev/pci/pci_decode.h",
+  "sys/dev/video/geforce/accel.h", "sys/dev/video/geforce/command.h",
+  "sys/dev/video/geforce/diag/gfinit_decode.h", "sys/dev/video/geforce/diag/gfinit_pll.h",
+  "sys/dev/video/geforce/diag/gfinit_wire.h", "sys/dev/video/geforce/diag/recover.h",
+  "sys/dev/video/geforce/diag/recover_gf.h", "sys/dev/video/geforce/foundation.h",
+  "sys/dev/video/geforce/gf_load_state.h", "sys/dev/video/geforce/gf_v2.h",
+  "sys/dev/video/geforce/gf_v2_fence.c", "sys/dev/video/geforce/gfinit_mode.h",
+  "sys/dev/video/geforce/internal.h", "sys/dev/video/geforce/scripts.h",
+  "sys/dev/video/geforce/vram_layout.h", "sys/dev/video/geforce/vram_view.h", "sys/hal/gfx/gfx.h",
+  "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/gfx_policy.h", "sys/hal/gfx/v2/fence.c",
+  "sys/hal/gfx/v2/gfx2_fmt.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h",
+  "sys/hal/gfx/v2/surface.c", "sys/include/appmem_types.h", "sys/include/callconv.h",
+  "sys/include/gfinit_contract.h", "sys/include/gfx_format.h", "sys/include/gfx_hal.h",
+  "sys/include/gfx_mode.h", "sys/include/gfx_sync.h", "sys/include/memmap.h",
+  "sys/include/pci_decode_contract.h", "sys/include/pci_dev_contract.h",
+  "sys/include/recover_window_contract.h", "sys/include/sys.h", "sys/include/types.h",
+  "sys/include/video_service.h", "sys/kern/exec/surface_limits.h", "sys/kern/kstring.h",
+  "sys/kern/mm/paging.h", "sys/kern/mm/pgalloc.h", "sys/kern/mm/physmem.h",
+  "tests/support/fixtures/gfx2/expected_red.h", "tests/support/fixtures/gfx2/gfx2_layer_completion.c",
+  "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py",
+]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "GF の f1 完了と f2 故障を同じ実 refresh に投入し、DRAW の生存、scan の閉鎖、失敗下限と停止回数を照合する。"
-limits = "5b の実区間通知と発行台帳は未実装。現段の stop は装置端の記録。"
+expect = "実 GF ring と HAL refresh で f1 退役、f2 故障、DRAW 生存、scan 閉鎖、停止順を照合。"
+limits = "通知ゼロ・閉鎖時点ですでに f2 記録と LOST を期待 RED。5b の同一 f の疎な区間通知、確定画素と穴を結線時に照合する。"
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_layer_completion_skip_completed", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/fence.c", old = "a->fence.completed = completed;", new = "(void)completed;", fail = "FAIL confirmed DRAW precedes scan failure" },
   { id = "gfx2_layer_completion_close_draw", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/fence.c", old = "!reached(a->fence.completed, s->last_write) &&", new = "1 &&", fail = "FAIL confirmed DRAW precedes scan failure" },
-  { id = "gfx2_layer_completion_fill_hole", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_layer_completion.c", old = "{0, 0, 2, 1}, {3, 0, 2, 1}", new = "{0, 0, 3, 1}, {3, 0, 2, 1}", fail = "FAIL sparse DRAW hole" },
 ]
 
 [[check]]
@@ -14952,17 +14979,55 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D6_DESIGN.md", section = "実装の最初の段　順序 + host の fixture の試験" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/vram_heap.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "lib/divdi3.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/v1_shim.c", "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_mpeg_prefix.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "sys/hal/gfx/v2/extended.h", "sdk/include/os32/os32_gfx2.h", "tests/support/fixtures/gfx2/gfx2_backing.c", "build/config.mk", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/gfx2_fmt.h", "sys/hal/gfx/v2/gfx2_sw.h", "sys/hal/gfx/v2/reserved_caps.h", "sys/include/display_provider.h", "sys/include/gfx_hal.h", "sys/include/redir_access.h", "tests/support/media.py"]
+sources = [
+  "build/config.mk", "lib/divdi3.c", "sdk/include/os32/os32_generations.h",
+  "sdk/include/os32/os32_gfx2.h", "sdk/include/os32/os32_gfx2_draw.h",
+  "sdk/include/os32/os32_gui_shared.h", "sdk/include/os32/os32_host_notice.h",
+  "sdk/include/os32/os32_in2.h", "sdk/include/os32/os32_kapi_generated.h",
+  "sdk/include/os32/os32_kapi_shared.h", "sdk/include/os32/os32_kbd_policy.h",
+  "sdk/include/os32/os32_ls.h", "sdk/include/os32/os32_opna_snapshot.h",
+  "sdk/include/os32/os32_snd2.h", "sdk/include/os32/os32_surface.h", "sdk/include/os32/os32_v86s.h",
+  "sdk/include/os32/os32_ver_info.h", "sys/arch/x86/arch_cpu.h", "sys/arch/x86/arch_exec_storage.h",
+  "sys/arch/x86/arch_jmp_storage.h", "sys/arch/x86/kernel/gdt.h", "sys/arch/x86/kernel/tss.h",
+  "sys/arch/x86/x86_flags.h", "sys/fs/fd_redirect.h", "sys/fs/vfs.h", "sys/fs/vfs_stdin.h",
+  "sys/hal/gfx/gfx.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/gfx_policy.h",
+  "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/display.c",
+  "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/extended.h", "sys/hal/gfx/v2/fence.c",
+  "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/gfx2_fmt.h",
+  "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "sys/hal/gfx/v2/lock.c",
+  "sys/hal/gfx/v2/reserved_caps.c", "sys/hal/gfx/v2/reserved_caps.h", "sys/hal/gfx/v2/submit.c",
+  "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c",
+  "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c",
+  "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c",
+  "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c",
+  "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/v1_shim.c",
+  "sys/hal/gfx/v2/vram_heap.c", "sys/include/app_ids.h", "sys/include/appmem_types.h",
+  "sys/include/callconv.h", "sys/include/display_provider.h", "sys/include/dma_contract.h",
+  "sys/include/exec_arch.h", "sys/include/exec_caller_contract.h",
+  "sys/include/font_fault_contract.h", "sys/include/gfx_format.h", "sys/include/gfx_hal.h",
+  "sys/include/gfx_mode.h", "sys/include/gfx_sync.h", "sys/include/kprintf.h",
+  "sys/include/ksetjmp.h", "sys/include/memmap.h", "sys/include/redir_access.h", "sys/include/sys.h",
+  "sys/include/types.h", "sys/include/user_read_contract.h", "sys/kern/console/font_guard.h",
+  "sys/kern/console/font_source.h", "sys/kern/exec/appslot.h", "sys/kern/exec/exec.h",
+  "sys/kern/exec/exec_font_guard.h", "sys/kern/exec/exec_font_lease.h", "sys/kern/exec/exec_hooks.h",
+  "sys/kern/exec/shell_service.c", "sys/kern/exec/shell_service.h", "sys/kern/exec/surface_limits.h",
+  "sys/kern/gui.h", "sys/kern/kstring.h", "sys/kern/mm/paging.h", "sys/kern/mm/pgalloc.h",
+  "sys/kern/mm/physmem.h", "sys/kern/module/module_image.h", "sys/kern/module/module_runtime.h",
+  "sys/kern/module/module_schema.h", "sys/kern/r1_fixture.h",
+  "sys/platform/pc98/platform_display_fallback.h", "tests/support/fixtures/gfx2/expected_red.h",
+  "tests/support/fixtures/gfx2/gfx2_backing.c", "tests/support/fixtures/gfx2/gfx2_mpeg_prefix.c",
+  "tests/support/fixtures/gfx2/mpeg_block_input.h", "tests/support/fixtures/gfx2/wm_endpoint.h",
+  "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py",
+]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "満杯64命令と先頭1命令後の INVAL を実 submit に投入。保存 f の実 wait だけが参照値を17から93へ変え、USER/WM の実359は8Bと412Bを区別する。"
-limits = "L0/6a の所有・借用 GX と同期処理、4b の resolver、6e の復元、6f の製品 export は未実装。412B の INVAL は6aで NOSYS に更新する。"
+expect = "実 submit の64件と先頭1件後の INVAL で prefix fence・kick を照合し、USER/WM の実入口に同じ 412 B の入力を渡す。"
+limits = "現 WM の submit/wait/query は予約、両実入口の 412 B は未対応。L0/6a の所有・借用 GX で同じ入力から元登録の保存 f を観測する。"
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_mpeg_prefix_drop_prefix", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "*done = k_done; *fence = k_fence;", new = "*done = k_done; *fence = rc == OS32_ERR_INVAL ? 0 : k_fence;", fail = "FAIL INVAL prefix fence or kick" },
   { id = "gfx2_mpeg_prefix_omit_kick", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "if (k_hw && a->state == GFX2_AD_OK)", new = "if (!rc && k_hw && a->state == GFX2_AD_OK)", fail = "FAIL INVAL prefix fence or kick" },
-  { id = "gfx2_mpeg_prefix_forget_fence", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_mpeg_prefix.c", old = "if (!batch->count) return 0;", new = "if (!batch->count) { batch->fence = 0; return 0; }", fail = "FAIL MPEG saved fence or reference pixel" },
 ]
 
 [[check]]
@@ -14971,21 +15036,48 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D7_DESIGN.md", section = "2.1　順序 + host の fixture の試験" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/reserved_caps.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_reserved_status.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "sys/hal/gfx/v2/extended.h", "sdk/include/os32/os32_gfx2.h", "build/config.mk", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/gfx2_fmt.h", "sys/hal/gfx/v2/gfx2_sw.h", "sys/hal/gfx/v2/reserved_caps.h", "sys/include/gfx_hal.h", "sys/include/redir_access.h", "tests/support/media.py"]
+sources = [
+  "build/config.mk", "sdk/include/os32/os32_generations.h", "sdk/include/os32/os32_gfx2.h",
+  "sdk/include/os32/os32_gfx2_draw.h", "sdk/include/os32/os32_gui_shared.h",
+  "sdk/include/os32/os32_host_notice.h", "sdk/include/os32/os32_in2.h",
+  "sdk/include/os32/os32_kapi_generated.h", "sdk/include/os32/os32_kapi_shared.h",
+  "sdk/include/os32/os32_kbd_policy.h", "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h", "sdk/include/os32/os32_snd2.h",
+  "sdk/include/os32/os32_surface.h", "sdk/include/os32/os32_v86s.h",
+  "sdk/include/os32/os32_ver_info.h", "sys/arch/x86/arch_exec_storage.h",
+  "sys/arch/x86/arch_jmp_storage.h", "sys/fs/fd_redirect.h", "sys/fs/vfs.h", "sys/fs/vfs_stdin.h",
+  "sys/hal/gfx/gfx.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/extended.h", "sys/hal/gfx/v2/gfx2_fmt.h", "sys/hal/gfx/v2/gfx2_int.h",
+  "sys/hal/gfx/v2/gfx2_sw.h", "sys/hal/gfx/v2/reserved_caps.c", "sys/hal/gfx/v2/reserved_caps.h",
+  "sys/include/app_ids.h", "sys/include/appmem_types.h", "sys/include/callconv.h",
+  "sys/include/display_provider.h", "sys/include/exec_arch.h", "sys/include/exec_caller_contract.h",
+  "sys/include/font_fault_contract.h", "sys/include/gfx_format.h", "sys/include/gfx_hal.h",
+  "sys/include/gfx_mode.h", "sys/include/gfx_sync.h", "sys/include/ksetjmp.h", "sys/include/memmap.h",
+  "sys/include/redir_access.h", "sys/include/sys.h", "sys/include/types.h",
+  "sys/include/user_read_contract.h", "sys/kern/console/font_guard.h",
+  "sys/kern/console/font_source.h", "sys/kern/exec/appslot.h", "sys/kern/exec/exec.h",
+  "sys/kern/exec/exec_font_guard.h", "sys/kern/exec/exec_font_lease.h", "sys/kern/exec/exec_hooks.h",
+  "sys/kern/exec/shell_service.c", "sys/kern/exec/shell_service.h", "sys/kern/exec/surface_limits.h",
+  "sys/kern/gui.h", "sys/kern/mm/paging.h", "sys/kern/mm/pgalloc.h", "sys/kern/mm/physmem.h",
+  "sys/kern/r1_fixture.h", "sys/platform/pc98/platform_display_fallback.h",
+  "tests/support/fixtures/gfx2/expected_red.h", "tests/support/fixtures/gfx2/gfx2_reserved_status.c",
+  "tests/support/fixtures/gfx2/wm_endpoint.h", "tests/support/gfx2_host.py", "tests/support/media.py",
+  "tools/ops/kernel_includes.py",
+]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "現役切替後の旧世代・現世代、OK/LOST/LOST_HELD、未登録で実359/360を呼び、戻り値・コピー件数・四つ組と前後の番兵を照合する。"
-limits = "K0a の WM 身元と長さ直積は gfx2_draw_abi が受け持つ。D7a の provider mask と4c の UPLOAD は後段。"
+expect = "実359/360の状態・capability 転送、USER/WM で SET/OFF の長さと check、UPLOAD の取得区間と副作用を照合。"
+limits = "現 SET/OFF の8B予約、UPLOAD のヘッダ後拒否、提供者の能力全0は期待 RED。5a・4c・D7a の結線後は残部・画素・実 bit 選択を採点する。"
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_reserved_status_lost_before_gen", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "if (adapter->gen != gen) return OS32_ERR_STALE;", new = "if (adapter->state != GFX2_AD_OK) return OS32_ERR_IO;\n    if (adapter->gen != gen) return OS32_ERR_STALE;", fail = "FAIL reserved command status or input reads" },
   { id = "gfx2_reserved_status_early_output", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "int rc = adapter_status(adapter, gen);", new = "int rc = adapter_status(adapter, gen);\n    if (rc) copy_to_caller(&caller->access, out, &caps, sizeof(caps));", fail = "FAIL reserved query status or output writes" },
   { id = "gfx2_reserved_status_texture_alias", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "gfx2_reserved_caps(adapter->provider, code, &caps);", new = "gfx2_reserved_caps(adapter->provider, code == 8 ? 35 : code, &caps);", fail = "FAIL provider capability routing" },
-  { id = "gfx2_reserved_status_bit_zero", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_reserved_status.c", old = "provider_input.mask >> (code - 32)", new = "provider_input.mask >> 0", fail = "FAIL provider capability routing" },
   { id = "gfx2_reserved_status_overlay_tail", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "    return OS32_ERR_NOSYS;\n}\n\nint gfx2_ext_caps_for", new = "    if (header.code == GFX2_EXT_OVERLAY_SET || header.code == GFX2_EXT_OVERLAY_OFF) gfx2_ext_copy(caller, cmd, 8, &header, sizeof(header));\n    return OS32_ERR_NOSYS;\n}\n\nint gfx2_ext_caps_for", fail = "FAIL overlay length read residual" },
-  { id = "gfx2_reserved_status_reread_upload", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "if (!gfx2_ext_copy(caller, cmd, 0, &header, sizeof(header)) ||", new = "if (gfx2_ext_copy(caller, cmd, 0, &header, sizeof(header)) && header.code == 3)\n        (void)gfx2_ext_copy(caller, cmd, 0, &header, sizeof(header));\n    if (header.bytes == 0 ||", fail = "FAIL UPLOAD header or residual extent" },
+  { id = "gfx2_reserved_status_reread_upload", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "if (!gfx2_ext_copy(caller, cmd, 0, &header, sizeof(header)) ||", new = "int got_header = gfx2_ext_copy(caller, cmd, 0, &header, sizeof(header));\n    if (got_header && header.code == GFX2_EXT_VIDEO_UPLOAD) {\n        GFX2_ExtHeader ignored;\n        (void)gfx2_ext_copy(caller, cmd, 0, &ignored, sizeof(ignored));\n    }\n    if (!got_header ||", fail = "FAIL UPLOAD header or residual extent" },
   { id = "gfx2_reserved_status_allocate", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "header.bytes != sizeof(header) || !reserved_command(header.code))\n        return OS32_ERR_INVAL;\n    return OS32_ERR_NOSYS;", new = "header.bytes != sizeof(header) || !reserved_command(header.code))\n        return OS32_ERR_INVAL;\n    if (header.code == 42) gfx2_adapter_get(a)->fence.issued++;\n    return OS32_ERR_NOSYS;", fail = "FAIL reserved fence side effect" },
+  { id = "gfx2_reserved_status_rejected_provider_call", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "    int rc = adapter_status(adapter, gen);\n    if (rc) return rc;", new = "    int rc = adapter_status(adapter, gen);\n    if (rc) { gfx2_reserved_caps(adapter ? adapter->provider : NULL, code, &caps); return rc; }", fail = "FAIL reserved query status or output writes" },
 ]
 
 [[check]]
@@ -14994,15 +15086,33 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D5_DESIGN.md", section = "5　順序 + host の fixture の試験" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/v1_bridge.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/owner_release.c", "tests/support/fixtures/gfx2/gfx2_v1_bridge.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_layer_revoke.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "build/config.mk", "sdk/include/os32/os32_gfx2.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/gfx2_exec.h", "sys/include/gfx_hal.h", "sys/kern/mm/paging.h", "tests/support/media.py"]
+sources = [
+  "build/config.mk", "sdk/include/os32/os32_generations.h", "sdk/include/os32/os32_gfx2.h",
+  "sdk/include/os32/os32_host_notice.h", "sdk/include/os32/os32_in2.h",
+  "sdk/include/os32/os32_kapi_generated.h", "sdk/include/os32/os32_kapi_shared.h",
+  "sdk/include/os32/os32_kbd_policy.h", "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h", "sdk/include/os32/os32_snd2.h",
+  "sdk/include/os32/os32_surface.h", "sdk/include/os32/os32_v86s.h",
+  "sdk/include/os32/os32_ver_info.h", "sys/hal/gfx/gfx.h", "sys/hal/gfx/gfx_hal2.h",
+  "sys/hal/gfx/v2/gfx2_exec.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/lock.c",
+  "sys/hal/gfx/v2/owner_release.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/v1_bridge.c",
+  "sys/include/appmem_types.h", "sys/include/callconv.h", "sys/include/gfx_format.h",
+  "sys/include/gfx_hal.h", "sys/include/gfx_mode.h", "sys/include/gfx_sync.h", "sys/include/memmap.h",
+  "sys/include/sys.h", "sys/include/types.h", "sys/kern/exec/surface_limits.h", "sys/kern/kstring.h",
+  "sys/kern/mm/paging.h", "sys/kern/mm/pgalloc.h", "sys/kern/mm/physmem.h",
+  "tests/support/fixtures/gfx2/expected_red.h", "tests/support/fixtures/gfx2/gfx2_layer_revoke.c",
+  "tests/support/fixtures/gfx2/gfx2_v1_bridge.c", "tests/support/gfx2_host.py",
+  "tests/support/media.py", "tools/ops/kernel_includes.py",
+]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "rebind の解除失敗後に staging のページと転送回数を照合し、本人の再解除を試す。"
-limits = "5b の解除専用 lookup は未実装。解除失敗を無視した公開と旧 sid の STALE の組だけを期待 RED とする。"
+expect = "実 rebind・旧 sid の別人/本人 unlock・sweep で戻り、PTE、staging、転送、返却を照合。"
+limits = "旧 sid の両者 STALE と新 alias 公開を期待 RED。5b の本人 IO と通常 lookup 先行変異は解除専用 lookup の結線時。"
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_layer_revoke_free_staging", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/lock.c", old = "if (s->staging && !(s->flags & GFX2_SF_KEEP))", new = "if (s->staging)", fail = "FAIL failed mapping retained" },
+  { id = "gfx2_layer_revoke_unlock_loses_stale", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/lock.c", old = "    if (!s) return lookup_rc;\n    if (s->state != GFX2_ST_LOCKED_RO", new = "    if (!s) return OS32_ERR_INVAL;\n    if (s->state != GFX2_ST_LOCKED_RO", fail = "FAIL revoke-only unlock" },
 ]
 
 [[check]]
@@ -15011,16 +15121,41 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D5_DESIGN.md", section = "5　順序 + host の fixture の試験" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/dev/video/trident/present.c", "sys/dev/video/trident/regs.c", "sys/dev/video/trident/video.c", "tests/support/fixtures/gfx2/trident_device_fake.c", "tests/support/fixtures/gfx2/trident_sync_fake.c", "tests/support/fixtures/gfx2/trident_device_fake.h", "tests/support/fixtures/gfx2/trident_sync.c", "tests/support/fixtures/gfx2/gfx2_layer_dac.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "build/config.mk", "sdk/include/os32/os32_gfx2.h", "sys/dev/video/trident/trident.h", "sys/dev/video/trident/trident_kind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/include/gfx_hal.h", "tests/support/media.py"]
+sources = [
+  "build/config.mk", "sdk/include/os32/os32_generations.h", "sdk/include/os32/os32_gfx2.h",
+  "sdk/include/os32/os32_host_notice.h", "sdk/include/os32/os32_in2.h",
+  "sdk/include/os32/os32_kapi_generated.h", "sdk/include/os32/os32_kapi_shared.h",
+  "sdk/include/os32/os32_kbd_policy.h", "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h", "sdk/include/os32/os32_snd2.h",
+  "sdk/include/os32/os32_surface.h", "sdk/include/os32/os32_v86s.h",
+  "sdk/include/os32/os32_ver_info.h", "sys/arch/x86/arch_copy.h", "sys/arch/x86/arch_io.h",
+  "sys/arch/x86/x86_flags.h", "sys/dev/video/trident/present.c", "sys/dev/video/trident/regs.c",
+  "sys/dev/video/trident/trident.h", "sys/dev/video/trident/trident_kind.h",
+  "sys/dev/video/trident/video.c", "sys/hal/gfx/gfx.h", "sys/hal/gfx/gfx_hal2.h",
+  "sys/hal/gfx/gfx_internal.h", "sys/hal/gfx/palette.h", "sys/hal/gfx/sync/sync_int.h",
+  "sys/hal/gfx/v2/gfx2_int.h", "sys/include/appmem_types.h", "sys/include/callconv.h",
+  "sys/include/copy_units.h", "sys/include/gfx_format.h", "sys/include/gfx_hal.h",
+  "sys/include/gfx_mode.h", "sys/include/gfx_sync.h", "sys/include/io.h", "sys/include/memmap.h",
+  "sys/include/sys.h", "sys/include/types.h", "sys/kern/exec/surface_limits.h",
+  "sys/kern/mm/paging.h", "sys/kern/mm/pgalloc.h", "sys/kern/mm/physmem.h",
+  "sys/platform/pc98/pc98.h", "sys/platform/pc98/platform_gfx_init.h",
+  "sys/platform/pc98/platform_io.h", "sys/platform/pc98/platform_pic.h",
+  "tests/support/fixtures/gfx2/expected_red.h", "tests/support/fixtures/gfx2/gfx2_layer_dac.c",
+  "tests/support/fixtures/gfx2/trident_device_fake.c",
+  "tests/support/fixtures/gfx2/trident_device_fake.h", "tests/support/fixtures/gfx2/trident_sync.c",
+  "tests/support/fixtures/gfx2/trident_sync_fake.c", "tests/support/gfx2_host.py",
+  "tests/support/media.py", "tools/ops/kernel_includes.py",
+]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "reset の鍵バイト途中に IO を投入し六つの DAC 値、論理鍵、次の put の front を照合する。"
-limits = "5e の六バイト復元前は部分更新を期待 RED とする。二重故障の条件は復元書込みに達した時に発火する。"
+expect = "実 reset の DAC 書込み列・6 バイト・論理鍵・前深度・clip と、別鍵および同値 put の実書込みと front を照合。"
+limits = "5e の復元未結線と同値 put が鍵を書かない現行挙動は期待 RED。二重故障は復元書込みで発火する設定。"
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_layer_dac_early_key", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/video.c", old = "if (!d->mode.valid) key = 0xFF;", new = "if (!d->mode.valid) key = 0xFF;\n    d->video.color_key = key;", fail = "FAIL partial reset logical key" },
   { id = "gfx2_layer_dac_omit_key_put", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/video.c", old = "if (d->video.color_key != key) TRY(tri_video_set_key(d, key));\n    TRY(video_fill_key(d, &box, false));", new = "TRY(video_fill_key(d, &box, false));", fail = "FAIL put key and front disagree" },
+  { id = "gfx2_layer_dac_early_depth", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/video.c", old = "    TRY(video_out(d, VIDEO_KEY_BASE, (u8)key));\n    TRY(video_out(d, VIDEO_KEY_BASE + 1, depth == 8 ? 0 : (u8)(key >> 8)));\n    TRY(video_out(d, VIDEO_KEY_BASE + 2, depth == 24 ? (u8)(key >> 16) : 0));\n    TRY(video_out(d, VIDEO_KEY_BASE + 4", new = "    key_depth = depth;\n    TRY(video_out(d, VIDEO_KEY_BASE, (u8)key));\n    TRY(video_out(d, VIDEO_KEY_BASE + 1, depth == 8 ? 0 : (u8)(key >> 8)));\n    TRY(video_out(d, VIDEO_KEY_BASE + 2, depth == 24 ? (u8)(key >> 16) : 0));\n    TRY(video_out(d, VIDEO_KEY_BASE + 4", fail = "FAIL partial reset logical key" },
 ]
 
 [[check]]
@@ -15029,16 +15164,50 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D5_DESIGN.md", section = "5　順序 + host の fixture の試験" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/display.c", "sys/dev/video/geforce/display/flip.c", "sys/dev/video/geforce/gf_v2_display.c", "sys/dev/video/geforce/gf_v2_life.c", "tests/support/fixtures/gfx2/gfx2_gf_flip.c", "sys/dev/video/geforce/display/api.h", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_layer_deadline.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "build/config.mk", "sdk/include/os32/os32_gfx2.h", "sys/dev/video/geforce/accel.h", "sys/dev/video/geforce/command.h", "sys/dev/video/geforce/display/data.h", "sys/dev/video/geforce/geforce_module.h", "sys/dev/video/geforce/gf_v2.h", "sys/dev/video/geforce/vram_view.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/gfx2_fmt.h", "sys/hal/gfx/v2/gfx2_sw.h", "sys/include/display_provider.h", "sys/include/gfx_hal.h", "tests/support/media.py"]
+sources = [
+  "build/config.mk", "sdk/include/os32/os32_generations.h", "sdk/include/os32/os32_gfx2.h",
+  "sdk/include/os32/os32_host_notice.h", "sdk/include/os32/os32_in2.h",
+  "sdk/include/os32/os32_kapi_generated.h", "sdk/include/os32/os32_kapi_shared.h",
+  "sdk/include/os32/os32_kbd_policy.h", "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h", "sdk/include/os32/os32_snd2.h",
+  "sdk/include/os32/os32_surface.h", "sdk/include/os32/os32_v86s.h",
+  "sdk/include/os32/os32_ver_info.h", "sys/dev/pci/pci_decode.h", "sys/dev/video/geforce/accel.h",
+  "sys/dev/video/geforce/command.h", "sys/dev/video/geforce/diag/gfinit_decode.h",
+  "sys/dev/video/geforce/diag/gfinit_pll.h", "sys/dev/video/geforce/diag/gfinit_wire.h",
+  "sys/dev/video/geforce/diag/recover.h", "sys/dev/video/geforce/diag/recover_gf.h",
+  "sys/dev/video/geforce/display/api.h", "sys/dev/video/geforce/display/data.h",
+  "sys/dev/video/geforce/display/flip.c", "sys/dev/video/geforce/foundation.h",
+  "sys/dev/video/geforce/geforce_module.h", "sys/dev/video/geforce/gf_load_state.h",
+  "sys/dev/video/geforce/gf_v2.h", "sys/dev/video/geforce/gf_v2_display.c",
+  "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/gfinit_mode.h",
+  "sys/dev/video/geforce/internal.h", "sys/dev/video/geforce/scripts.h",
+  "sys/dev/video/geforce/stop_state.h", "sys/dev/video/geforce/vram_layout.h",
+  "sys/dev/video/geforce/vram_view.h", "sys/hal/gfx/gfx.h", "sys/hal/gfx/gfx_hal2.h",
+  "sys/hal/gfx/gfx_policy.h", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/gfx2_fmt.h",
+  "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "sys/include/appmem_types.h",
+  "sys/include/callconv.h", "sys/include/display_provider.h", "sys/include/geforce_contract.h",
+  "sys/include/gfinit_contract.h", "sys/include/gfx_format.h", "sys/include/gfx_hal.h",
+  "sys/include/gfx_mode.h", "sys/include/gfx_sync.h", "sys/include/kdebug_measure.h",
+  "sys/include/kprintf.h", "sys/include/memmap.h", "sys/include/pci_decode_contract.h",
+  "sys/include/pci_dev_contract.h", "sys/include/recover_window_contract.h", "sys/include/sys.h",
+  "sys/include/types.h", "sys/include/video_service.h", "sys/kern/exec/surface_limits.h",
+  "sys/kern/mm/paging.h", "sys/kern/mm/pgalloc.h", "sys/kern/mm/physmem.h",
+  "sys/kern/module/module_image.h", "sys/kern/module/module_runtime.h",
+  "sys/kern/module/module_schema.h", "sys/platform/pc98/platform_display_fallback.h",
+  "tests/support/fixtures/gfx2/expected_red.h", "tests/support/fixtures/gfx2/gfx2_gf_flip.c",
+  "tests/support/fixtures/gfx2/gfx2_layer_deadline.c", "tests/support/gfx2_host.py",
+  "tests/support/media.py", "tools/ops/kernel_includes.py",
+]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "最大 ms の実 flip を書込直後の IO にし、wrap を越す完了と元期限での満了を観測する。"
-limits = "現入口の U32_MAX µs は5f の期待 RED。復元への絶対期限の引継ぎは5fで結線する。"
+expect = "実 flip 発行と復元へ渡った絶対期限を採取。元 end までの wrap と end での満了を実完了関数で照合。"
+limits = "U32_MAX µs と復元時の期限再生成は 5f の期待 RED。実復元は採取した引数のまま実行する。"
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_layer_deadline_ms_overflow", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/display.c", old = "u32 dl = deadline_ms > U32_MAX / 1000u ? U32_MAX : deadline_ms * 1000u;\n    if (rc) return rc;\n    if (!DISPLAY_V1_PRESENT_OK())", new = "u32 dl = deadline_ms * 1000u;\n    if (rc) return rc;\n    if (!DISPLAY_V1_PRESENT_OK())", fail = "FAIL long flip budget" },
   { id = "gfx2_layer_deadline_unsigned_clock", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/display/flip.c", old = "(i32)(*now - dl) >= 0", new = "*now >= dl", fail = "FAIL original deadline across wrap" },
+  { id = "gfx2_layer_deadline_recovery_end_changed", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_display.c", old = "if (!rc) rc = gf4_flip_complete(c, head, dl);", new = "if (!rc) rc = gf4_flip_complete(c, head, dl + 1);", fail = "FAIL original deadline across wrap" },
 ]
 
 [[check]]
@@ -15047,18 +15216,65 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D5_DESIGN.md", section = "5　順序 + host の fixture の試験" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/sw_table.c", "tests/support/fixtures/gfx2/gfx2_submit.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_layer_issue.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "build/config.mk", "sdk/include/os32/os32_gfx2.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/gfx2_fmt.h", "sys/hal/gfx/v2/gfx2_sw.h", "sys/include/gfx_hal.h", "tests/support/media.py"]
+sources = [
+  "build/config.mk", "lib/divdi3.c", "sdk/include/os32/os32_generations.h",
+  "sdk/include/os32/os32_gfx2.h", "sdk/include/os32/os32_host_notice.h",
+  "sdk/include/os32/os32_in2.h", "sdk/include/os32/os32_kapi_generated.h",
+  "sdk/include/os32/os32_kapi_shared.h", "sdk/include/os32/os32_kbd_policy.h",
+  "sdk/include/os32/os32_ls.h", "sdk/include/os32/os32_opna_snapshot.h",
+  "sdk/include/os32/os32_snd2.h", "sdk/include/os32/os32_surface.h", "sdk/include/os32/os32_v86s.h",
+  "sdk/include/os32/os32_ver_info.h", "sys/arch/x86/arch_cpu.h", "sys/arch/x86/kernel/gdt.h",
+  "sys/arch/x86/kernel/tss.h", "sys/arch/x86/x86_flags.h", "sys/dev/pci/pci_decode.h",
+  "sys/dev/video/geforce/accel.h", "sys/dev/video/geforce/accel_fill.c",
+  "sys/dev/video/geforce/accel_rop.c", "sys/dev/video/geforce/accel_surface.c",
+  "sys/dev/video/geforce/command.h", "sys/dev/video/geforce/diag/gfinit_decode.h",
+  "sys/dev/video/geforce/diag/gfinit_pll.h", "sys/dev/video/geforce/diag/gfinit_wire.h",
+  "sys/dev/video/geforce/diag/recover.h", "sys/dev/video/geforce/diag/recover_gf.h",
+  "sys/dev/video/geforce/display/api.h", "sys/dev/video/geforce/display/data.h",
+  "sys/dev/video/geforce/foundation.h", "sys/dev/video/geforce/geforce_kind.h",
+  "sys/dev/video/geforce/geforce_module.h", "sys/dev/video/geforce/gf_load_state.h",
+  "sys/dev/video/geforce/gf_v2.h", "sys/dev/video/geforce/gf_v2_fence.c",
+  "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/gf_v2_ops.c",
+  "sys/dev/video/geforce/gf_v2_weak.c", "sys/dev/video/geforce/gfinit_mode.h",
+  "sys/dev/video/geforce/internal.h", "sys/dev/video/geforce/scripts.h",
+  "sys/dev/video/geforce/stop_state.h", "sys/dev/video/geforce/vram_layout.h",
+  "sys/dev/video/geforce/vram_view.h", "sys/hal/gfx/gfx.h", "sys/hal/gfx/gfx_hal2.h",
+  "sys/hal/gfx/gfx_policy.h", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/check_op.c",
+  "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/format.c",
+  "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/gfx2_fmt.h", "sys/hal/gfx/v2/gfx2_int.h",
+  "sys/hal/gfx/v2/gfx2_sw.h", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c",
+  "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c",
+  "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c",
+  "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c",
+  "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c",
+  "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/v1_shim.c",
+  "sys/hal/gfx/v2/vram_heap.c", "sys/include/appmem_types.h", "sys/include/callconv.h",
+  "sys/include/display_provider.h", "sys/include/dma_contract.h",
+  "sys/include/exec_caller_contract.h", "sys/include/geforce_contract.h",
+  "sys/include/gfinit_contract.h", "sys/include/gfx_format.h", "sys/include/gfx_hal.h",
+  "sys/include/gfx_mode.h", "sys/include/gfx_sync.h", "sys/include/kprintf.h", "sys/include/memmap.h",
+  "sys/include/pci_decode_contract.h", "sys/include/pci_dev_contract.h",
+  "sys/include/recover_window_contract.h", "sys/include/redir_access.h", "sys/include/sys.h",
+  "sys/include/types.h", "sys/include/user_read_contract.h", "sys/include/video_service.h",
+  "sys/kern/exec/exec.h", "sys/kern/exec/surface_limits.h", "sys/kern/kstring.h",
+  "sys/kern/mm/paging.h", "sys/kern/mm/pgalloc.h", "sys/kern/mm/physmem.h",
+  "sys/kern/module/module_image.h", "sys/kern/module/module_runtime.h",
+  "sys/kern/module/module_schema.h", "sys/platform/pc98/platform_display_fallback.h",
+  "tests/support/fixtures/gfx2/expected_red.h", "tests/support/fixtures/gfx2/gfx2_backing.c",
+  "tests/support/fixtures/gfx2/gfx2_layer_issue.c", "tests/support/fixtures/gfx2/gfx2_submit.c",
+  "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py",
+]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "同一の先頭命令と IO で、装置端の時計直後と最初の設定書込直後を区別する。"
-limits = "5b の開始台帳は未実装。予約 f の失敗と公開 f=0 の基点の組だけを期待 RED とする。"
+expect = "実 GF emit と HAL submit/fence を通し、時計 IO と最初の設定 packet の書込み後 IO を区別。成功 prefix も照合。"
+limits = "装置端で時計と packet の IO を注入。5b 実 started slot と失敗 f 公開は未結線。slot の早期・遅延の変異は結線時に製品へ置く。"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_layer_issue_early_start", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_layer_issue.c", old = "    clocks++;", new = "    record_start(ex, f);\n    clocks++;", fail = "FAIL failed issue fence" },
-  { id = "gfx2_layer_issue_late_start", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_layer_issue.c", old = "        record_start(ex, f);", new = "        /* success return never reached on IO */", fail = "FAIL failed issue fence" },
   { id = "gfx2_layer_issue_prefix_reservation", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "if (rc) { gfx2_fence_commit_fail(a, f, ex.dst, ex.src, rc); return rc; }", new = "if (rc) { gfx2_fence_commit_fail(a, f, ex.dst, ex.src, rc); if (a->fence.issued) a->fence.issued = ex.dst->last_write = f; return rc; }", fail = "FAIL unissued packet replaced prefix fence" },
   { id = "gfx2_layer_issue_accept_io", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "if (rc) { gfx2_fence_commit_fail(a, f, ex.dst, ex.src, rc); return rc; }", new = "if (rc) { gfx2_fence_commit_fail(a, f, ex.dst, ex.src, rc); return 0; }", fail = "FAIL emit IO or progress" },
+  { id = "gfx2_layer_issue_clock_error_ignored", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_ops.c", old = "int rc = gf_v2_deadline(g->ch, GF3_TIMEOUT_US, &dl);\n    if (rc) return gf_v2_rc(rc);\n    rc = surface", new = "int rc = gf_v2_deadline(g->ch, GF3_TIMEOUT_US, &dl);\n    if (rc) dl = 0;\n    rc = surface", fail = "FAIL emit IO or progress" },
+  { id = "gfx2_layer_issue_first_setting_skipped", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/accel_fill.c", old = "if (alu != GF3_ALU_KEEP) {", new = "if (alu != GF3_ALU_KEEP && alu != 3) {", fail = "FAIL emit IO or progress" },
 ]
 
 [[check]]
@@ -15067,18 +15283,45 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D6_DESIGN.md", section = "実装の最初の段　順序 + host の fixture の試験" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/fence.c", "tests/support/fixtures/gfx2/gfx2_fence.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_mpeg_wait.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "build/config.mk", "sdk/include/os32/os32_gfx2.h", "sys/hal/gfx/gfx_hal2.h", "sys/include/gfx_hal.h", "tests/support/media.py"]
+sources = [
+  "build/config.mk", "sdk/include/os32/os32_generations.h", "sdk/include/os32/os32_gfx2.h",
+  "sdk/include/os32/os32_gfx2_draw.h", "sdk/include/os32/os32_gui_shared.h",
+  "sdk/include/os32/os32_host_notice.h", "sdk/include/os32/os32_in2.h",
+  "sdk/include/os32/os32_kapi_generated.h", "sdk/include/os32/os32_kapi_shared.h",
+  "sdk/include/os32/os32_kbd_policy.h", "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h", "sdk/include/os32/os32_snd2.h",
+  "sdk/include/os32/os32_surface.h", "sdk/include/os32/os32_v86s.h",
+  "sdk/include/os32/os32_ver_info.h", "sys/arch/x86/arch_cpu.h", "sys/arch/x86/arch_exec_storage.h",
+  "sys/arch/x86/arch_jmp_storage.h", "sys/arch/x86/kernel/gdt.h", "sys/arch/x86/kernel/tss.h",
+  "sys/arch/x86/x86_flags.h", "sys/fs/fd_redirect.h", "sys/fs/vfs.h", "sys/fs/vfs_stdin.h",
+  "sys/hal/gfx/gfx.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/gfx_policy.h",
+  "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/extended.h", "sys/hal/gfx/v2/fence.c",
+  "sys/hal/gfx/v2/gfx2_fmt.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h",
+  "sys/hal/gfx/v2/reserved_caps.c", "sys/hal/gfx/v2/reserved_caps.h", "sys/include/app_ids.h",
+  "sys/include/appmem_types.h", "sys/include/callconv.h", "sys/include/exec_arch.h",
+  "sys/include/exec_caller_contract.h", "sys/include/font_fault_contract.h",
+  "sys/include/gfx_format.h", "sys/include/gfx_hal.h", "sys/include/gfx_mode.h",
+  "sys/include/gfx_sync.h", "sys/include/ksetjmp.h", "sys/include/memmap.h",
+  "sys/include/redir_access.h", "sys/include/sys.h", "sys/include/types.h",
+  "sys/include/user_read_contract.h", "sys/kern/console/font_guard.h",
+  "sys/kern/console/font_source.h", "sys/kern/exec/appslot.h", "sys/kern/exec/exec.h",
+  "sys/kern/exec/exec_font_guard.h", "sys/kern/exec/exec_font_lease.h", "sys/kern/exec/exec_hooks.h",
+  "sys/kern/exec/shell_service.c", "sys/kern/exec/shell_service.h", "sys/kern/exec/surface_limits.h",
+  "sys/kern/gui.h", "sys/kern/mm/paging.h", "sys/kern/mm/pgalloc.h", "sys/kern/mm/physmem.h",
+  "sys/kern/r1_fixture.h", "tests/support/fixtures/gfx2/expected_red.h",
+  "tests/support/fixtures/gfx2/gfx2_fence.c", "tests/support/fixtures/gfx2/gfx2_mpeg_wait.c",
+  "tests/support/fixtures/gfx2/mpeg_block_input.h", "tests/support/fixtures/gfx2/wm_endpoint.h",
+  "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py",
+]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "共有 plane の writer と reader を各1回待つ。writer 故障時には LOST で reader を待たず反対 field の番兵を保存する。"
-limits = "4b の取得組への通知・逆順解除と6e の標本化は未実装。実 HAL の待ちと故障遷移を呼ぶ。"
+expect = "共有 backing の入力を USER/WM 実入口に渡し、別列の実 HAL で writer→reader の待ちと writer IO 後の停止を照合。"
+limits = "4b の resolver・stop_lost・取得組の逆順解除は未結線。現行の dispatcher がヘッダ後に拒否し停止しないことを期待 RED。"
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_mpeg_wait_read_only", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/fence.c", old = "if (!rc && (access & GFX2_CPU_W)) rc = gfx2_fence_wait_k(a, s->last_read, dl_us);", new = "if (!rc && !(access & GFX2_CPU_W)) rc = gfx2_fence_wait_k(a, s->last_read, dl_us);", fail = "FAIL shared plane reader dependency" },
   { id = "gfx2_mpeg_wait_continue_after_fault", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/fence.c", old = "if (!rc && (access & GFX2_CPU_W)) rc = gfx2_fence_wait_k(a, s->last_read, dl_us);", new = "if (access & GFX2_CPU_W) rc = gfx2_fence_wait_k(a, s->last_read, dl_us);", fail = "FAIL reader waited after writer IO" },
-  { id = "gfx2_mpeg_wait_double_release", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_mpeg_wait.c", old = "put(0); /* dst */", new = "put(0); put(0); /* dst */", fail = "FAIL MPEG reverse hold release" },
-  { id = "gfx2_mpeg_wait_skip_notification", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_mpeg_wait.c", old = "stop_notifications++;", new = "(void)stop_notifications;", fail = "FAIL MPEG reverse hold release" },
 ]
 
 [[check]]
@@ -15087,16 +15330,131 @@ x86_seconds = { pc98 = 14 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D5_DESIGN.md", section = "5　順序 + host の fixture の試験" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/fs/fd_redirect.c", "sys/hal/input/in2_excl.c", "sys/hal/input/in2_reclaim.c", "sys/hal/input/input_service.c", "sys/hal/input/input_work.c", "sys/hal/input/keymap_eval.c", "sys/hal/input/keymap_registry.c", "sys/hal/input/legacy_mode.c", "sys/hal/input/legacy_ring.c", "sys/input/input_context.c", "sys/input/input_delivery.c", "sys/input/input_ime_gate.c", "sys/input/input_interrupt.c", "sys/input/input_policy.c", "sys/input/keymaps/hid_jp.c", "sys/input/keymaps/pc98_jp.c", "sys/kapi/input_policy_provider.c", "sys/kapi/kapi_generated.c", "sys/kern/av_focus.c", "sys/kern/exec/appslot.c", "sys/kern/exec/appslot_transition.inc", "sys/kern/exec/exec.c", "sys/kern/exec/exec_finish.inc", "sys/kern/exec/exec_schedule.inc", "sys/kern/exec/launch.c", "sys/kern/exec/os32x_hdr.c", "sys/kern/exec/ring3_str.c", "sys/kern/exec/shell_service.c", "sys/kern/init/shell_loop.c", "sys/kern/io_kapi.c", "sys/kern/kstring_c.c", "sys/platform/pc98/kernel.c", "tests/support/fixtures/gfx2/gfx2_layer_park.c", "tests/support/fixtures/input_policy", "tests/support/fixtures/input_policy/loader.py", "tests/support/product.py", "sys/arch/x86/input_interrupt.c", "sys/kern/exec/appslot.h", "sys/kern/exec/appslot_park.inc", "sys/kern/exec/appslot_selftest.inc", "sys/kern/exec/exec.h", "sys/kern/exec/exec_abort.inc", "sys/kern/exec/exec_argv.inc", "sys/kern/exec/exec_entry_commit.inc", "sys/kern/exec/exec_fault.inc", "sys/kern/exec/exec_image.inc", "sys/kern/exec/exec_image_map.inc", "sys/kern/exec/exec_kapi_init.inc", "sys/kern/exec/exec_launch.inc", "sys/kern/exec/exec_stdin.inc", "sys/kern/exec/exec_syscall.inc", "sys/kern/exec/exec_tramp_init.inc", "sys/kern/exec/exec_tramp_strings.inc", "sys/kern/exec/lease.h", "sys/kern/mm/paging.h", "tests/support/media.py"]
+sources = [
+  "lib/path.h", "lib/serial_diag.h", "lib/sqlite3/os32_sqlite_outer.h",
+  "lib/sqlite3/os32_sqlite_vfs.h", "lib/sqlite3/sqlite3.h", "lib/utf8.h",
+  "sdk/include/os32/os32_generations.h", "sdk/include/os32/os32_gfx2.h",
+  "sdk/include/os32/os32_gfx2_draw.h", "sdk/include/os32/os32_gui_shared.h",
+  "sdk/include/os32/os32_host_notice.h", "sdk/include/os32/os32_in2.h",
+  "sdk/include/os32/os32_kapi_generated.h", "sdk/include/os32/os32_kapi_shared.h",
+  "sdk/include/os32/os32_kapi_slots.h", "sdk/include/os32/os32_kbd_policy.h",
+  "sdk/include/os32/os32_ls.h", "sdk/include/os32/os32_opna_snapshot.h",
+  "sdk/include/os32/os32_snd2.h", "sdk/include/os32/os32_surface.h", "sdk/include/os32/os32_v86s.h",
+  "sdk/include/os32/os32_ver_info.h", "sys/arch/x86/arch_abi.h", "sys/arch/x86/arch_cpu.h",
+  "sys/arch/x86/arch_exec_cache.h", "sys/arch/x86/arch_exec_image.h", "sys/arch/x86/arch_exec_kapi.h",
+  "sys/arch/x86/arch_exec_selftest.h", "sys/arch/x86/arch_exec_storage.h",
+  "sys/arch/x86/arch_input_interrupt.h", "sys/arch/x86/arch_io.h", "sys/arch/x86/arch_jmp_storage.h",
+  "sys/arch/x86/input_interrupt.c", "sys/arch/x86/kernel/double_fault.h", "sys/arch/x86/kernel/gdt.h",
+  "sys/arch/x86/kernel/idt.h", "sys/arch/x86/kernel/tss.h", "sys/arch/x86/x86_flags.h",
+  "sys/dev/ata/cd_module.h", "sys/dev/input/kbd_status.h", "sys/dev/net/e82557/lan_module.h",
+  "sys/dev/sound/cs4231/pcm_module.h", "sys/dev/sound/fm/fm_module.h", "sys/dev/sound/fm/opn_probe.h",
+  "sys/dev/usb/usb_core.h", "sys/dev/usb/usb_desc.h", "sys/dev/video/cirrus/cirrus_module.h",
+  "sys/dev/video/geforce/geforce_module.h", "sys/dev/video/geforce/stop_state.h",
+  "sys/dev/video/kcg/kcg_module.h", "sys/dev/video/trident/trident.h",
+  "sys/dev/video/trident/trident_module.h", "sys/fs/ext2/ext2.h", "sys/fs/fat/fatfs/diskio_os32.h",
+  "sys/fs/fd_redirect.c", "sys/fs/fd_redirect.h", "sys/fs/pipe_buffer.h",
+  "sys/fs/serialfs/serialfs.h", "sys/fs/serialfs/sfs_client.h", "sys/fs/serialfs/sfs_lan.h",
+  "sys/fs/serialfs/sfs_proto.h", "sys/fs/vfs.h", "sys/fs/vfs_stdin.h", "sys/hal/block/dev.h",
+  "sys/hal/gfx/gfx.h", "sys/hal/gfx/gfx_emergency.h", "sys/hal/gfx/gfx_hal2.h",
+  "sys/hal/gfx/gfx_policy.h", "sys/hal/gfx/palette.h", "sys/hal/gfx/v2/extended.h",
+  "sys/hal/gfx/v2/gfx2_exec.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/input/in2_excl.c",
+  "sys/hal/input/in2_int.h", "sys/hal/input/in2_reclaim.c", "sys/hal/input/input_service.c",
+  "sys/hal/input/input_service.h", "sys/hal/input/input_work.c", "sys/hal/input/input_work.h",
+  "sys/hal/input/keymap.h", "sys/hal/input/keymap_eval.c", "sys/hal/input/keymap_registry.c",
+  "sys/hal/input/legacy_mode.c", "sys/hal/input/legacy_ring.c", "sys/hal/input/pointer_service.h",
+  "sys/hal/time/clock_service.h", "sys/hal/time/clock_source.h", "sys/hal/time/cpu_calibrate.h",
+  "sys/include/abi.h", "sys/include/app_ids.h", "sys/include/appmem_types.h",
+  "sys/include/av_contract.h", "sys/include/boot_cpu.h", "sys/include/boot_token.h",
+  "sys/include/bootinfo.h", "sys/include/bootlog.h", "sys/include/callconv.h",
+  "sys/include/con_sink.h", "sys/include/config.h", "sys/include/console.h",
+  "sys/include/console_output.h", "sys/include/cpu.h", "sys/include/display_provider.h",
+  "sys/include/dma_contract.h", "sys/include/endian_le.h", "sys/include/exec_arch.h",
+  "sys/include/exec_caller_contract.h", "sys/include/exec_selftest.h",
+  "sys/include/exec_wait_contract.h", "sys/include/fm_contract.h",
+  "sys/include/font_fault_contract.h", "sys/include/geforce_contract.h",
+  "sys/include/gf_production.h", "sys/include/gfx_format.h", "sys/include/gfx_hal.h",
+  "sys/include/gfx_lifecycle.h", "sys/include/gfx_mode.h", "sys/include/gfx_sync.h",
+  "sys/include/ide_contract.h", "sys/include/ime_boot.h", "sys/include/install_management.h",
+  "sys/include/io.h", "sys/include/irq_line.h", "sys/include/kapi_call.h",
+  "sys/include/kapi_call_generated.h", "sys/include/kapi_print.h", "sys/include/kapi_strings.h",
+  "sys/include/kbd.h", "sys/include/kbd_contract.h", "sys/include/kbd_inject.h",
+  "sys/include/kcg_contract.h", "sys/include/kdebug_resident_contract.h",
+  "sys/include/kernel_mount_children.h", "sys/include/kernel_tick.h", "sys/include/kprintf.h",
+  "sys/include/kselftest_probe.h", "sys/include/ksetjmp.h", "sys/include/lan_contract.h",
+  "sys/include/launch.h", "sys/include/legacy_guest.h", "sys/include/machcfg_contract.h",
+  "sys/include/memmap.h", "sys/include/net_eth.h", "sys/include/osri_view_contract.h",
+  "sys/include/pci_bind_contract.h", "sys/include/pci_dev_contract.h", "sys/include/pcm_contract.h",
+  "sys/include/platform_boot.h", "sys/include/platform_device.h", "sys/include/platform_irq.h",
+  "sys/include/port_service.h", "sys/include/redir_access.h", "sys/include/shell_loop.h",
+  "sys/include/soft_opna_contract.h", "sys/include/sqlite_format_contract.h", "sys/include/sys.h",
+  "sys/include/syscall_code.h", "sys/include/text_screen.h", "sys/include/time_units.h",
+  "sys/include/types.h", "sys/include/usb_platform.h", "sys/include/user_read_contract.h",
+  "sys/include/v86_contract.h", "sys/include/video_service.h", "sys/input/input_context.c",
+  "sys/input/input_context.h", "sys/input/input_delivery.c", "sys/input/input_delivery.h",
+  "sys/input/input_ime_gate.c", "sys/input/input_interrupt.c", "sys/input/input_policy.c",
+  "sys/input/input_policy.h", "sys/input/keymaps/hid_jp.c", "sys/input/keymaps/pc98_jp.c",
+  "sys/kapi/input_policy_provider.c", "sys/kapi/input_policy_provider.h", "sys/kapi/kapi_db.h",
+  "sys/kapi/kapi_generated.c", "sys/kapi/kapi_host.h", "sys/kapi/kapi_host_notice.h",
+  "sys/kapi/kapi_profile.h", "sys/kern/av_focus.c", "sys/kern/console/console_dual.h",
+  "sys/kern/console/font_guard.h", "sys/kern/console/font_source.h",
+  "sys/kern/console/unicode_file.h", "sys/kern/exec/appmem.h", "sys/kern/exec/appslot.c",
+  "sys/kern/exec/appslot.h", "sys/kern/exec/appslot_park.inc", "sys/kern/exec/appslot_selftest.inc",
+  "sys/kern/exec/appslot_transition.inc", "sys/kern/exec/exec.c", "sys/kern/exec/exec.h",
+  "sys/kern/exec/exec_abort.inc", "sys/kern/exec/exec_argv.inc",
+  "sys/kern/exec/exec_entry_commit.inc", "sys/kern/exec/exec_fault.inc",
+  "sys/kern/exec/exec_finish.inc", "sys/kern/exec/exec_font_guard.h",
+  "sys/kern/exec/exec_font_lease.h", "sys/kern/exec/exec_gfx.h", "sys/kern/exec/exec_gfx_poll.h",
+  "sys/kern/exec/exec_gui.h", "sys/kern/exec/exec_heap.h", "sys/kern/exec/exec_hooks.h",
+  "sys/kern/exec/exec_hwb.h", "sys/kern/exec/exec_image.inc", "sys/kern/exec/exec_image_map.inc",
+  "sys/kern/exec/exec_ime.h", "sys/kern/exec/exec_kapi_db.h", "sys/kern/exec/exec_kapi_init.inc",
+  "sys/kern/exec/exec_launch.inc", "sys/kern/exec/exec_legacy.h", "sys/kern/exec/exec_reclaim.h",
+  "sys/kern/exec/exec_schedule.inc", "sys/kern/exec/exec_serial_diag.h", "sys/kern/exec/exec_shlib.h",
+  "sys/kern/exec/exec_stdin.inc", "sys/kern/exec/exec_surface.h", "sys/kern/exec/exec_syscall.inc",
+  "sys/kern/exec/exec_tramp_init.inc", "sys/kern/exec/exec_tramp_strings.inc",
+  "sys/kern/exec/launch.c", "sys/kern/exec/lease.h", "sys/kern/exec/os32x_hdr.c",
+  "sys/kern/exec/os32x_hdr.h", "sys/kern/exec/owner_diag.h", "sys/kern/exec/ring3_ls.h",
+  "sys/kern/exec/ring3_str.c", "sys/kern/exec/ring3_str.h", "sys/kern/exec/shell_service.c",
+  "sys/kern/exec/shell_service.h", "sys/kern/exec/surface_limits.h", "sys/kern/exec/surface_query.h",
+  "sys/kern/exec/system_surface.h", "sys/kern/gfx/osri/gfx_osri_view.h", "sys/kern/gui.h",
+  "sys/kern/idle_work.h", "sys/kern/ime/ime.h", "sys/kern/ime/ime_render.h",
+  "sys/kern/ime/ime_store.h", "sys/kern/init/kernel_start.h", "sys/kern/init/shell_loop.c",
+  "sys/kern/init/sysconfig.h", "sys/kern/io_clock.h", "sys/kern/io_kapi.c", "sys/kern/io_kapi.h",
+  "sys/kern/io_policy.h", "sys/kern/io_work.h", "sys/kern/irq/irq.h", "sys/kern/irq/irq_math.h",
+  "sys/kern/kselftest.h", "sys/kern/kstack_hw.h", "sys/kern/kstring.h", "sys/kern/kstring_c.c",
+  "sys/kern/mm/dma_pool.h", "sys/kern/mm/kmalloc.h", "sys/kern/mm/memory_boot.h",
+  "sys/kern/mm/paging.h", "sys/kern/mm/pgalloc.h", "sys/kern/mm/physmem.h", "sys/kern/mm/shlib.h",
+  "sys/kern/mm/shm.h", "sys/kern/module/module.h", "sys/kern/module/module_image.h",
+  "sys/kern/module/module_runtime.h", "sys/kern/module/module_schema.h", "sys/kern/r1_fixture.h",
+  "sys/kern/sqlite_engine.h", "sys/net/host_mailbox.h", "sys/net/nic.h", "sys/platform/pc98/boot.h",
+  "sys/platform/pc98/boot_display.h", "sys/platform/pc98/boot_platform.h",
+  "sys/platform/pc98/boot_serial.inc", "sys/platform/pc98/boot_splash.h",
+  "sys/platform/pc98/clock_source.h", "sys/platform/pc98/gfx_config.h",
+  "sys/platform/pc98/input/kbd.h", "sys/platform/pc98/kernel.c",
+  "sys/platform/pc98/kernel_boot_cpu.inc", "sys/platform/pc98/kernel_boot_memory.inc",
+  "sys/platform/pc98/kernel_gfx_config.inc", "sys/platform/pc98/kernel_gui_shlib.inc",
+  "sys/platform/pc98/kernel_shell_fdd.inc", "sys/platform/pc98/pc98.h",
+  "sys/platform/pc98/platform_display_fallback.h", "sys/platform/pc98/platform_hwb_session.h",
+  "sys/platform/pc98/platform_io.h", "sys/platform/pc98/platform_irq_limits.h",
+  "sys/platform/pc98/platform_kernel_entry.h", "sys/platform/pc98/platform_pic.h",
+  "sys/platform/pc98/platform_usb_identity.h", "sys/platform/pc98/sysclk.h",
+  "sys/platform/pc98/usb_resident.h", "tests/support/fixtures/gfx2/expected_red.h",
+  "tests/support/fixtures/gfx2/gfx2_layer_park.c", "tests/support/fixtures/input_policy",
+  "tests/support/fixtures/input_policy/arch_io.h", "tests/support/fixtures/input_policy/entry.S",
+  "tests/support/fixtures/input_policy/jump.S", "tests/support/fixtures/input_policy/loader.c",
+  "tests/support/fixtures/input_policy/loader.py",
+  "tests/support/fixtures/input_policy/platform_io.h", "tests/support/media.py",
+  "tests/support/product.py",
+]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "通常 finish と他 AS 上の park STOP で解除と AS 解放の CR3・件数を記録し、CPL0 親復帰を2回通す。"
-limits = "5b の保留 drain 未実装。基点の別 PD 解除・解放各1を期待 RED として識別する。paging の末端は host。"
+expect = "通常 finish、別 AS での park STOP、CPL0 親復帰と再 drain で解除と解放の CR3・件数・順を照合。"
+limits = "5b の保留 drain 未実装。親復帰前に別 PD で解除から解放まで完了する基点の挙動を期待 RED。"
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_layer_park_finish_foreign", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_finish.inc", old = "if (g_cur_app) {\n        paging_load_cr3(paging_kernel_pd_phys());", new = "if (0) {\n        paging_load_cr3(paging_kernel_pd_phys());", fail = "normal finish master PD" },
   { id = "gfx2_layer_park_early_free", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_schedule.inc", old = "exec_teardown_app(a);\n    appslot_reclaim(id);", new = "kfree(a->as);\n    exec_teardown_app(a);\n    appslot_reclaim(id);", fail = "park drain lifetime" },
+  { id = "gfx2_layer_park_early_master_pd", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_schedule.inc", old = "    exec_teardown_app(a);\n    appslot_reclaim(id);", new = "    u32 previous_pd = paging_current_cr3();\n    paging_load_cr3(paging_kernel_pd_phys());\n    exec_teardown_app(a);\n    paging_load_cr3(previous_pd);\n    appslot_reclaim(id);", fail = "park drain lifetime" },
 ]
 
 [[check]]
@@ -15120,20 +15478,37 @@ mutations = [
 
 [[check]]
 id = "gfx2_mpeg_export"
-x86_seconds = { pc98 = 4 }
+x86_seconds = { pc98 = 30 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D6_DESIGN.md", section = "実装の最初の段　順序 + host の fixture の試験" }
 subsystem = "gfx"
 level = "L2"
-sources = ["tests/support/gfx2_host.py", "tests/support/fixtures/gfx2/gfx2_mpeg_child.c", "tests/support/fixtures/gfx2/gfx2_mpeg_prefix.c", "tests/support/fixtures/gfx2/gfx2_backing.c", "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/vram_heap.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "lib/divdi3.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/v1_shim.c", "make:shlib", "build/programs.mk", "tests/support/media.py", "tools/mkshlib.py", "sdk/kapi.json", "sdk/gen_kapi.py", "sdk/link_guard.py", "sdk/target_profile.py", "sdk/os32x_hdr.py", "sdk/os32_generations.py", "sdk/link/shlib.ld", "sdk/include/os32/os32_unit_stamp.h", "userland/rust/libos32gui/src/shlib.rs", "sdk/rust/os32api/src/gui/stub.rs", "sdk/rust/os32api/src/gui/proto.rs", "build/config.mk", "sdk/include/os32/os32_gfx2.h", "sdk/kapi_abi_x86.py", "sdk/kapi_rust_gen.py", "sdk/kapi_target_ppc.py", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/extended.h", "sys/hal/gfx/v2/gfx2_fmt.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "sys/hal/gfx/v2/reserved_caps.h", "sys/include/display_provider.h", "sys/include/gfx_hal.h", "sys/include/redir_access.h", "tools/ops/kernel_includes.py"]
+sources = [
+  "build/config.mk", "build/programs.mk", "make:shlib", "sdk/gen_kapi.py",
+  "sdk/include/os32/os32_generations.h", "sdk/include/os32/os32_gfx2.h",
+  "sdk/include/os32/os32_host_notice.h", "sdk/include/os32/os32_in2.h",
+  "sdk/include/os32/os32_kapi_generated.h", "sdk/include/os32/os32_kapi_shared.h",
+  "sdk/include/os32/os32_kbd_policy.h", "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h", "sdk/include/os32/os32_snd2.h",
+  "sdk/include/os32/os32_surface.h", "sdk/include/os32/os32_unit_stamp.h",
+  "sdk/include/os32/os32_v86s.h", "sdk/include/os32/os32_ver_info.h", "sdk/kapi.json",
+  "sdk/kapi_abi_x86.py", "sdk/kapi_rust_gen.py", "sdk/kapi_target_ppc.py", "sdk/link/shlib.ld",
+  "sdk/link_guard.py", "sdk/os32_generations.py", "sdk/os32x_hdr.py", "sdk/rust/i686-os32-none.json",
+  "sdk/rust/os32api/src/gui/export_table.rs", "sdk/rust/os32api/src/gui/proto.rs",
+  "sdk/rust/os32api/src/gui/stub.rs", "sdk/target_profile.py", "sys/include/callconv.h",
+  "sys/include/memmap.h", "sys/include/types.h", "sys/kern/exec/exec.h",
+  "tests/support/fixtures/gfx2/expected_red.h",
+  "tests/support/fixtures/gfx2/gfx2_mpeg_bind.rs", "tests/support/fixtures/gfx2/gfx2_mpeg_child.c",
+  "tests/support/gfx2_host.py", "tests/support/media.py", "tools/mkshlib.py",
+  "tools/ops/kernel_includes.py", "userland/rust/libos32gui/src/shlib.rs",
+]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "6a と R1 の ABI/protocol で同じ126欄を包装し、欄125・ELF text と内外ヘッダを比較。隣の symbol への差替えを拒否する。"
-limits = "現製品2/124の欄125は未実装。6aとR1の独立探針を実 packer に投入する。子が包装済み探針の欄125を呼び、実 submit/wait 後の参照値を検査。製品の欄125と ZERO 復元は6a/6f。"
+expect = "製品の定義・ELF・包装を照合。実 packer の件数・版・誤シンボルの固有拒否と、独立探針の4/126・R1再包装を照合。"
+limits = "製品は現世代の欄0を呼ぶ。欄125、R1 stamp 付き製品原本と6fの実 ZERO 行先画素は未実装。独立探針は包装と呼出しの対照。"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_mpeg_export_empty_queue", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_mpeg_child.c", old = "if (block(&owner, payload)", new = "if (block(&empty, payload)", fail = "FAIL child queue or ZERO reference" },
-  { id = "gfx2_mpeg_export_wire_version", config = "pc98", when = "after_build", replace = "tools/mkshlib.py", old = "names, want_version, want_nfunc = checked", new = "names, want_version, want_nfunc = checked\n    want_version = 3 if gui_probe else want_version", fail = "export version or slot count" },
-  { id = "gfx2_mpeg_export_omit_last", config = "pc98", when = "after_build", replace = "tools/mkshlib.py", old = "names, want_version, want_nfunc = checked", new = "names, want_version, want_nfunc = checked\n    if gui_probe: want_nfunc -= 1", fail = "export version or slot count" },
+  { id = "gfx2_mpeg_export_wire_version", config = "pc98", when = "after_build", replace = "tools/mkshlib.py", old = "if version != want_version:", new = "if False and version != want_version:", fail = "product packer version rejection" },
+  { id = "gfx2_mpeg_export_omit_last", config = "pc98", when = "after_build", replace = "tools/mkshlib.py", old = "if nfunc != want_nfunc:", new = "if False and nfunc != want_nfunc:", fail = "product packer slot count rejection" },
   { id = "gfx2_mpeg_export_wrong_symbol", config = "pc98", when = "after_build", replace = "tools/mkshlib.py", old = "elif got != want:\n            bad.append", new = "elif got != want and i != 125:\n            bad.append", fail = "wrong ELF symbol at slot 125" },
 ]

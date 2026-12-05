@@ -19,6 +19,7 @@ if __name__ == "__main__":
             1: "locked alias setup",
             2: "failed mapping retained",
             3: "revoke-only unlock",
+            4: "5b revoke now works; update the expectation and mutate ordinary lookup priority",
         },
         gc_sections=True,
         cflags=("-Wl,-e,revoke_start",),
