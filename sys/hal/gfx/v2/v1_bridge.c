@@ -77,10 +77,15 @@ int v1_bridge_rebind(void)
         if (s->state == GFX2_ST_QUAR) continue;
         if (s->scan_ref && gfx2_adapters[s->adapter].state == GFX2_AD_LOST_HELD) {
             if (!has || s->adapter == d.adapter || role != GFX2_ROLE_DISPLAY) continue;
-            int rc = s->map_as || s->staging ? revoke_alias(s) : 0;
-            if (rc) return rc;
-            rc = gfx2_surf_alias(gfx2_active(), &d, &alias[role]);
+            struct gfx2_surf *replacement;
+            int rc = gfx2_surf_alias(gfx2_active(), &d, &replacement);
             if (rc) return rc == OS32_ERR_FULL ? OS32_ERR_NOSPC : rc;
+            rc = s->map_as || s->staging ? revoke_alias(s) : 0;
+            if (rc) {
+                gfx2_surf_alias_discard(replacement);
+                return rc;
+            }
+            alias[role] = replacement;
             s->role = 0; /* The old head still owns this slot. */
             continue;
         }

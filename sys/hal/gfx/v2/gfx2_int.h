@@ -91,6 +91,7 @@ int gfx2_sync_get(const struct gfx2_adapter *, u32 head, GfxSyncCtx **ctx, u32 *
 struct gfx2_surf *gfx2_surf_get(u32 sid, u32 caller_owner, int *rc);
 int gfx2_surf_new(struct gfx2_adapter *, u16 w, u16 h, u8 fmt, u8 pool, u8 usage, u32 owner, struct gfx2_surf **out);
 int gfx2_surf_alias(struct gfx2_adapter *, const struct gfx2_alias_desc *, struct gfx2_surf **out);
+void gfx2_surf_alias_discard(struct gfx2_surf *);
 int gfx2_surf_alias_update(struct gfx2_surf *, const struct gfx2_alias_desc * );
 int gfx2_surf_destroy(struct gfx2_surf *);
 int gfx2_surf_state_set(struct gfx2_surf *, u32 st);

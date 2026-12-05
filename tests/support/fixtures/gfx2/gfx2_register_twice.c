@@ -11,7 +11,8 @@
 
 extern struct gf_v2 gf_v2_inst;
 const GeforceModuleContext *geforce_context;
-static int stop_result, stops, released, warnings, revokes;
+static int stop_result, stops, released, warnings, revokes, revoke_error;
+static struct addrspace mapped;
 static void shutdown(void) { stops++; gf_v2_stopped(stop_result); }
 static int flip_done(void *ctx, u32 head, u32 *retired) { return OS32_ERR_NOSYS; }
 void gfx_policy_scan_changed(void) {}
@@ -51,7 +52,17 @@ int gfxsync_mode(const GfxSyncCtx *c) { return 0; }
 u32 paging_current_cr3(void) { return 0; }
 u32 paging_kernel_pd_phys(void) { return 0; }
 void paging_load_cr3(u32 pd) { (void)pd; }
-int gfx2_lock_revoke(struct gfx2_surf *s) { revokes++; return 0; }
+int gfx2_lock_revoke(struct gfx2_surf *s)
+{
+    revokes++;
+    if (revoke_error) {
+        s->role = 0;
+        s->flags |= GFX2_SF_KEEP;
+        return revoke_error;
+    }
+    s->map_as = NULL;
+    return 0;
+}
 void *kmemset(void *dst, int value, u32 n)
 {
     for (u32 i = 0; i < n; i++) ((u8 *)dst)[i] = value;
@@ -124,6 +135,7 @@ static int run(void)
         stop_result = attempt ? OS32_ERR_IO : 0;
         if (attempt) {
             int before = revokes;
+            alias->map_as = &mapped;
             for (u32 i = 3; i < GFX2_MAX_SURFACES; i++)
                 gfx2_surfs[i].state = GFX2_ST_IDLE;
             if (gfx2_adapter_register(display_provider_for(&pc98), GFX2_AF_ACTIVE) != OS32_ERR_NOSPC ||
@@ -134,8 +146,8 @@ static int run(void)
             if (finishes || returns != 1 || gfx_started || g_backend != &pc98) return 11;
             if (warnings != 2 || gfx2_active() != a || alias->scan_ref != 1 || alias->sid != old_sid ||
                 alias->gpu_off != old_off) return 7;
-            if (before != revokes) return 9;
-            if (gfx2_surf_alias_update(alias, NULL) != OS32_ERR_BUSY) return 6;
+            if (before != revokes || alias->map_as != &mapped ||
+                alias->role != GFX2_ROLE_DISPLAY) return 9;
             gfx2_surfs[3].state = GFX2_ST_FREE;
         }
         if (gfx2_adapter_register(display_provider_for(&pc98), GFX2_AF_ACTIVE) ||
@@ -160,9 +172,23 @@ static int run(void)
             if (gfx2_surf_get(old_sid, 1, &rc) || rc != OS32_ERR_STALE) return 10;
         }
         if (attempt && (a->head[0].scan_sid != old_sid || alias->sid != old_sid ||
-                        alias->scan_ref != 1 || alias->gpu_off != old_off ||
+                        alias->scan_ref != 1 || alias->gpu_off != old_off || alias->map_as ||
                         alias->adapter != a->index)) return 6;
+        if (attempt && gfx2_surf_alias_update(alias, NULL) != OS32_ERR_BUSY) return 6;
     }
+    /* Switch once more with one free slot and a failing old mapping revoke. */
+    struct gfx2_adapter *a = gfx2_active();
+    struct gfx2_surf *old = &gfx2_surfs[3];
+    a->state = GFX2_AD_LOST_HELD;
+    gfx2_scan_ref_swap(a, 0, old);
+    old->map_as = &mapped;
+    gfx2_surfs[4].state = GFX2_ST_FREE;
+    revoke_error = OS32_ERR_IO;
+    if (gfx2_adapter_register(display_provider_for(&gf), GFX2_AF_ACTIVE) != OS32_ERR_IO ||
+        gfx2_active() != a || old->map_as != &mapped || old->scan_ref != 1 ||
+        !(old->flags & GFX2_SF_KEEP) || gfx2_surfs[4].state != GFX2_ST_FREE)
+        return 12;
+    if (v1_bridge_rebind() != OS32_ERR_IO) return 12;
     return 0;
 }
 void _start(void)

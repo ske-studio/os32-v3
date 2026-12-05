@@ -161,6 +161,12 @@ int gfx2_surf_alias(struct gfx2_adapter *a, const struct gfx2_alias_desc *d,
     return 0;
 }
 
+/* A newly allocated alias has no mapping or scanout reference to release. */
+void gfx2_surf_alias_discard(struct gfx2_surf *s)
+{
+    surf_clear(s);
+}
+
 int gfx2_surf_alias_update(struct gfx2_surf *s, const struct gfx2_alias_desc *d)
 {
     u32 old_sid = s->sid;

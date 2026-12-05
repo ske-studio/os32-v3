@@ -27,6 +27,7 @@ def verify(config):
         body.write_text("\n".join([
             item("userland/gshell/src/lib.rs", "fn run_program("),
             item("userland/gshell/src/lib.rs", "pub(crate) fn after_exec("),
+            item("userland/gshell/src/multiapp.rs", "fn fullscreen_restore_pending("),
             next(line for line in handler.read_text().splitlines() if line.startswith("const OWNER_EXIT_ABORTED")),
             item(handler, 'pub extern "C" fn gshell_gui_handler('),
         ]))

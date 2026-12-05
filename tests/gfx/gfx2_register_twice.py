@@ -12,5 +12,6 @@ if __name__ == "__main__":
         "sys/dev/video/geforce/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_life.c",
     ], {1: "repeated registration", 2: "active fallback", 3: "confirmed stop",
         4: "unconfirmed stop", 5: "alias rebind", 6: "held alias", 7: "full alias table", 8: "replacement alias",
-        9: "failed switch revoked alias", 10: "retired alias still public",
-        11: "fallback console after failed switch"}, gc_sections=True)
+        9: "full table preserves old alias", 10: "retired alias still public",
+        11: "fallback console after failed switch",
+        12: "revoke failure returns replacement slot"}, gc_sections=True)

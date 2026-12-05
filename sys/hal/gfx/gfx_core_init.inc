@@ -11,6 +11,7 @@ static void gfx_init_mode(int legacy200)
     gfx2_pal_reset16();
     display_provider_raster_reset();
     gfx_init_gen++;
+    gfx_started = 0;
     /* GDC 初期化より前にバックエンドを決める。 */
     int initialized = gfx_select_and_init_backend(legacy200);
     if (initialized < 0) return;

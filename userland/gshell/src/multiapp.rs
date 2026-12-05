@@ -742,7 +742,7 @@ fn poll_live(cur: i32) -> bool {
 ///
 /// KAPI は全画面中だけ 1 本 (`fullscreen::active()` で短絡する)。
 fn fullscreen_restore_pending() -> bool {
-    if !crate::fullscreen::active() {
+    if !crate::fullscreen::active() || crate::fullscreen::awaiting_acquisition() {
         return false;
     }
     unsafe { (os32api::api().gfx_screen_owner)() == APP_ID_SHELL }

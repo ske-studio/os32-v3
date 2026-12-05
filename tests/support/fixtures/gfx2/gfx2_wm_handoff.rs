@@ -9,13 +9,14 @@ thread_local! {
     static OWNER: Cell<i32> = const { Cell::new(1) };
     static EXEC_RC: Cell<i32> = const { Cell::new(2) };
     static SUSPEND_ERROR: Cell<i32> = const { Cell::new(0) };
-    static CANCEL_ERROR: Cell<bool> = const { Cell::new(false) };
+    static ARMED: Cell<bool> = const { Cell::new(false) };
     static TRACE: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
 }
 
 const OS32_ERR_INVAL: i32 = -2;
 const OS32_ERR_NOSYS: i32 = -10;
 const RUN_REFUSED: i32 = 0;
+const APP_ID_SHELL: i32 = 1;
 
 fn record(event: &'static str) { TRACE.with(|trace| trace.borrow_mut().push(event)); }
 fn trace() -> Vec<&'static str> { TRACE.with(|trace| trace.take()) }
@@ -26,7 +27,16 @@ pub struct Api {
     get_tick: unsafe extern "C" fn() -> u32,
 }
 unsafe extern "C" fn screen_owner() -> i32 { OWNER.get() }
-unsafe extern "C" fn exec_start(_: *const u8) -> i32 { record("exec"); EXEC_RC.get() }
+unsafe extern "C" fn exec_start(_: *const u8) -> i32 {
+    record("exec");
+    let rc = EXEC_RC.get();
+    if rc == 0 {
+        // The kernel reclaims a child that exits before its first park.
+        ARMED.set(false);
+        gshell_gui_handler(80, 0, 2);
+    }
+    rc
+}
 unsafe extern "C" fn get_tick() -> u32 { 0 }
 pub fn api() -> &'static Api { &Api { gfx_screen_owner: screen_owner, exec_start, get_tick } }
 
@@ -75,6 +85,7 @@ pub mod gui {
 }
 
 mod ffi {
+    pub const OS32_ERR_BUSY: i32 = -17;
     pub const OS32_ERR_NOSYS: i32 = super::OS32_ERR_NOSYS;
     pub struct WmGfx {
         pub handoff_arm: unsafe extern "C" fn(u32, u32) -> i32,
@@ -85,7 +96,8 @@ mod ffi {
     unsafe extern "C" fn arm(a: u32, enable: u32) -> i32 {
         assert_eq!(a, 2);
         super::record(if enable == 1 { "arm" } else { "cancel" });
-        if enable == 0 && super::CANCEL_ERROR.get() { -1 } else { 0 }
+        super::ARMED.set(enable == 1);
+        0
     }
     static TABLE: WmGfx = WmGfx { handoff_arm: arm };
     unsafe extern "C" fn get(v: u32, n: u32, out: *mut *const WmGfx) -> i32 {
@@ -143,20 +155,38 @@ fn main() {
     assert_eq!(launch(-8), -8);
     assert_eq!(trace(), ["flush", "unlock", "detach", "arm", "exec", "cancel", "attach"],
                "failed launch cancels reservation");
-    for rc in [0, 2] {
-        assert_eq!(launch(rc), rc);
-        assert_eq!(trace(), ["flush", "unlock", "detach", "arm", "exec", "cancel", "attach", "draw"],
-                   "cancel reservation before attach after exit or park without acquisition");
-        assert!(!fullscreen::active());
-    }
-    CANCEL_ERROR.set(true);
     assert_eq!(launch(2), 2);
-    assert_eq!(trace(), ["flush", "unlock", "detach", "arm", "exec", "cancel"],
-               "failed cancellation leaves drawing closed");
+    assert!(ARMED.get(), "park before acquisition must keep the reservation");
+    assert_eq!(trace(), ["flush", "unlock", "detach", "arm", "exec"]);
     assert!(fullscreen::active());
-    CANCEL_ERROR.set(false);
+    assert_eq!(fullscreen::owner(), 2, "keys can reach the parked child");
+    assert!(!fullscreen_restore_pending(), "a reservation is not a restore request");
+    assert_eq!(run_program(wm::g(), &[0; 256], LaunchVia::Table), ffi::OS32_ERR_BUSY);
+    assert!(trace().is_empty(), "a second launch must leave the WM detached");
+    assert_eq!(gshell_gui_handler(80, 0, 3), 0);
+    assert!(after_exec(wm::g()), "an unrelated exit must leave WM drawing closed");
+    assert!(trace().is_empty());
+    // The resumed child consumes the kernel reservation. The C fixture
+    // checks this transition through the real legacy gfx_init entry.
+    assert!(ARMED.replace(false));
+    OWNER.set(2);
+    assert!(after_exec(wm::g()));
+    assert!(trace().is_empty(), "no WM drawing while the child owns the display");
+    OWNER.set(1);
     assert!(!after_exec(wm::g()));
-    assert_eq!(trace(), ["cancel", "attach", "draw"]);
+    assert_eq!(trace(), ["attach", "draw"]);
+
+    assert_eq!(launch(2), 2);
+    assert_eq!(trace(), ["flush", "unlock", "detach", "arm", "exec"]);
+    ARMED.set(false);
+    assert_eq!(gshell_gui_handler(80, 0, 2), 0);
+    assert!(!after_exec(wm::g()));
+    assert_eq!(trace(), ["attach", "draw"], "exit releases an unacquired reservation");
+
+    assert_eq!(launch(0), 0);
+    assert_eq!(trace(), ["flush", "unlock", "detach", "arm", "exec", "attach", "draw"],
+               "an unacquired child can exit before its first park");
+    assert!(!fullscreen::active());
 
     OWNER.set(2);
     assert_eq!(launch(2), 2);

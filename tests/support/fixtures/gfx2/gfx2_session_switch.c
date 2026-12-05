@@ -1,6 +1,7 @@
 /* Hardware, memory budget and console endpoints for the real display entry points. */
 #include "sys/hal/gfx/gfx_core.c"
 #include "sys/dev/video/of_fb/of_fb_kind.h"
+#include "sys/fs/fd_redirect.h"
 #include "tests/support/fixtures/fm_control/check.h"
 
 enum { FRAME_BYTES = 640 * 480, HEAP_BYTES = 192 * 1024 };
@@ -10,6 +11,9 @@ static u8 scratch[FRAME_BYTES * 2 + 2 * PAGE_SIZE] __attribute__((aligned(PAGE_S
 static unsigned heap_used, page_used, capacity = sizeof(scratch) / PAGE_SIZE;
 static unsigned owner = APP_ID_SHELL, stop_calls, faults;
 static int gui = 1, cui, bound, restore_calls, bind_fail, stop_fail, grant_fail, present_fail;
+static int rebind_fail;
+static unsigned enters;
+static const char *claim_error;
 static unsigned present_owner_at_transfer, presents;
 static struct addrspace as;
 static PaletteEntry palette[16];
@@ -46,13 +50,14 @@ static void set_palette(int first, int count, const u8 *rgb)
 }
 
 static void shutdown(void) { bound = 0; cui = 0; }
+static void enter(void) { enters++; }
 #if OF_FIXTURE
 GfxBackend gfx_backend_of_fb =
 #else
 GfxBackend gfx_backend_pc98 =
 #endif
     {.name="fixture", .mode_count=1, .modes=&mode,
-    .init=initialize, .shutdown=shutdown, .present_rect=present, .set_palette=set_palette};
+    .init=initialize, .shutdown=shutdown, .enter=enter, .present_rect=present, .set_palette=set_palette};
 static int stop(void *ctx)
 {
     stop_calls++;
@@ -99,11 +104,21 @@ struct ledger_surface *ledger_surface_find(u32 backend, u32 role)
             return &ledger_surfaces[i];
     return NULL;
 }
-int ledger_surface_regen(u32 sid, const struct ledger_surface *s) { return 1; }
+int ledger_surface_regen(u32 sid, const struct ledger_surface *s)
+{
+    if (rebind_fail)
+        for (u32 i = 0; i < GFX2_MAX_SURFACES; i++)
+            if (gfx2_surfs[i].role == GFX2_ROLE_DISPLAY)
+                gfx2_surfs[i].flags |= GFX2_SF_KEEP;
+    return 1;
+}
 int lease_cancel_surface(u32 sid) { return 0; }
 u32 paging_current_cr3(void) { return 0; }
 u32 paging_kernel_pd_phys(void) { return 0; }
 void paging_load_cr3(u32 p) {}
+void fd_redirect_save(FdRedirectState *state) {}
+void fd_redirect_restore(const FdRedirectState *state) {}
+void fd_redirect_clear_state(FdRedirectState *state) {}
 void palette_shadow_reset(void) { kmemset(palette, 0, sizeof(palette)); }
 const PaletteEntry *palette_get_all(void) { return palette; }
 void palette_set(int idx, u8 r, u8 g, u8 b) { }
@@ -116,7 +131,7 @@ void res_owner_set(int id) { owner = id; }
 int input_display_restore_lock(unsigned *flags) { *flags = 0; return 0; }
 int ring3_call_from_user(void) { return owner != APP_ID_SHELL; }
 int caller_access_get_user(struct caller_access *c) { c->app_id = owner; return 1; }
-void shell_print(const char *s, u8 attr) {}
+void shell_print(const char *s, u8 attr) { claim_error = s; }
 void kapi_sys_exit(int status) { check(0, "unexpected exit"); }
 void gui_display_failed(void) { faults++; }
 void *kmalloc(u32 bytes)
@@ -360,6 +375,18 @@ void _start(void)
         u32 sid;
         check(gfx2_screen_surface(0, 0, GFX2_ROLE_DRAW, &sid) != 0,
               "failed restore unpublishes screen aliases");
+    } else if (CASE == 32) {
+        check(gfx_is_started() && enters == 1, "display active before reinitialization");
+        rebind_fail = 1;
+        check(start_display(0) == OS32_ERR_IO && !gfx_is_started() && enters == 1,
+              "failed final rebind clears the active state");
+    } else if (CASE == 33) {
+        owner = APP_ID_MIN;
+        appslot_switch_to(owner);
+        gfx_kapi_init();
+        check(claim_error && !kstrcmp(claim_error, "Error: gfx_init without GFX reservation\n") &&
+              appslot_gfx_owner() == APP_ID_SHELL && !page_used &&
+              !appslot_at(owner)->abort_req, "declared child without reservation is busy");
     } else if (CASE == 29 || CASE == 30) {
         check(!appslot_gfx_arm(1), "parent arm");
         appslot_gfx_commit(APP_ID_MIN);
@@ -371,6 +398,10 @@ void _start(void)
               appslot_gfx_owner() == APP_ID_SHELL, "reject stale child generation");
         child->exec_gen--;
         if (CASE == 29) {
+            appslot_park_poll_commit();
+            check(!appslot_resume_check(APP_ID_MIN) &&
+                  appslot_gfx_owner() == APP_ID_SHELL, "child parked before acquisition");
+            appslot_resume_commit(APP_ID_MIN);
             gfx_kapi_init();
             check(appslot_gfx_owner() == APP_ID_MIN && page_used, "old init consumes reservation");
             check(gfx2_display_enter(0, &a, &gen) == OS32_ERR_BUSY && stop_calls == 1,

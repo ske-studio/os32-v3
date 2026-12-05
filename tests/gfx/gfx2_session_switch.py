@@ -22,6 +22,8 @@ CASES = {
     29: "legacy init consumes reservation once",
     30: "new enter consumes reservation once",
     31: "OF console fallback runs once",
+    32: "rebind failure clears active state",
+    33: "declared child reports missing reservation",
 }
 
 

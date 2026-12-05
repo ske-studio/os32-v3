@@ -196,7 +196,6 @@ void gfx_set_flip_enabled(int enabled)
 /* ======================================================================== */
 static int gfx_select_and_init_backend(int legacy200)
 {
-    gfx_started = 0;
     gfx_reinit_surfaces(0);
     gfx_select_backend(legacy200);
     gfx_reinit_surfaces(0);
@@ -316,6 +315,10 @@ static int gfx_kapi_claim(void)
     if (rc >= 0) {
         gfx_policy_reeval();
         return 0;
+    }
+    if (rc == OS32_ERR_BUSY) {
+        shell_print("Error: gfx_init without GFX reservation\n", ATTR_RED);
+        return rc;
     }
     /* 票 T8-2 (受入 F6 の実測): 断って **続行させる**と、プログラムは失敗を
      * 知らないまま描画 KAPI と VRAM 直書きで描き続け GUI を壊す。断ったら

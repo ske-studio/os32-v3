@@ -27,7 +27,7 @@ pub const OWNER_WM: i32 = 1;
 struct Fs {
     /// 全画面モード中 (= WM は描かない)。
     active: bool,
-    /// 画面を持っている ID (0 = 宣言だけで所有者はまだ分からない)。
+    /// 入力を向ける全画面の子 (0 = 起動中で ID がまだ分からない)。
     owner: i32,
     reservation: Option<(u32, &'static crate::ffi::WmGfx)>,
     /// 入る時点で控えた 16 色 (`wm::save_palette`)。復帰でそのまま戻す。
@@ -58,7 +58,7 @@ pub fn active() -> bool {
     f().active
 }
 
-/// 画面を持っているアプリ ID (0 = WM、または宣言だけでまだ分からない)。
+/// 全画面の子の ID (予約中は取得前の子。0 = 全画面の子がまだ分からない)。
 #[inline]
 pub fn owner() -> i32 {
     let fs = f();
@@ -95,6 +95,9 @@ extern "C" {
 }
 
 pub fn reserve(saved: &[u8; 48]) -> Result<(), i32> {
+    if awaiting_acquisition() {
+        return Err(crate::ffi::OS32_ERR_BUSY);
+    }
     let service = crate::ffi::shell_service().ok_or(crate::ffi::OS32_ERR_NOSYS)?;
     let mut table = core::ptr::null();
     let rc = unsafe { (service.gfx_table_get)(1, 140, &mut table) };
@@ -128,7 +131,7 @@ fn cancel_reservation(fs: &mut Fs) -> bool {
     true
 }
 
-pub fn cancel_launch() {
+fn cancel_launch() {
     let fs = f();
     if fs.reservation.is_some() && cancel_reservation(fs) {
         attach();
@@ -138,6 +141,33 @@ pub fn cancel_launch() {
 
 pub fn parent_restored() {
     f().reservation = None;
+}
+
+pub fn launch_returned(rc: i32) {
+    if rc < 0 {
+        cancel_launch();
+        return;
+    }
+    let fs = f();
+    if fs.reservation.is_some() {
+        if rc == 0 {
+            // The kernel has reclaimed the child and canceled its reservation.
+            fs.reservation = None;
+        } else {
+            fs.owner = rc;
+        }
+    }
+}
+
+pub fn child_exited(owner: i32) {
+    let fs = f();
+    if fs.owner == owner {
+        fs.reservation = None;
+    }
+}
+
+pub fn awaiting_acquisition() -> bool {
+    f().reservation.is_some()
 }
 
 /// [`observe`] が見つけた変化。
@@ -168,8 +198,8 @@ pub fn observe() -> Change {
         fs.owner = now;
         Change::Fullscreen
     } else if fs.active {
-        // A declared child can park before acquiring the display.
-        if !cancel_reservation(fs) {
+        // A parked child can still take its reserved display on resume.
+        if fs.reservation.is_some() {
             return Change::Fullscreen;
         }
         fs.active = false;

@@ -451,7 +451,8 @@ fn run_program(st: &mut wm::GuiState, path: &[u8; 256], via: LaunchVia) -> i32 {
      * 理由を出す (カーネルの `OS32_ERR_INVAL` が最後の砦)。`--gfx` は
      * `exec_start` の前に全画面モードの印を立てる — 所有者が付くまでの隙間に
      * WM が上書きしないため (所有者の問い合わせと二重)。 */
-    match os32x::classify_path(path) {
+    let kind = os32x::classify_path(path);
+    match kind {
         os32x::Kind::CuiOnly => {
             /* 票 T9 実装レビュー 1 (blocker 1): 要求表経由では **負** を返す。
              * `RUN_REFUSED` = 0 をそのまま `launch_report` へ渡すと表は `DONE`
@@ -478,8 +479,10 @@ fn run_program(st: &mut wm::GuiState, path: &[u8; 256], via: LaunchVia) -> i32 {
      * 往復は要らない。生成物は手で触らない ([ABI])。 */
     let rc = unsafe { (os32api::api().exec_start)(path.as_ptr()) };
     multiapp::end_start(rc);
+    if matches!(kind, os32x::Kind::FullScreen) {
+        fullscreen::launch_returned(rc);
+    }
     if rc < 0 {
-        fullscreen::cancel_launch();
         return rc;
     }
     /* 所有者の問い合わせ (票 T8 D3/D4)。全画面に入った / 戻ったはここで決まる。
