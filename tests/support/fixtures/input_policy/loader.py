@@ -36,7 +36,7 @@ shm_free_owned snd2_chip_reclaim snd2_reclaim vfs_close vfs_close_owned vfs_open
 """.split())
 
 
-def run(config, folder, diagnostic=False):
+def run(config, folder, diagnostic=False, loader_source=None):
     ppc = config == "link-sh"
     prefix = "powerpc" if ppc else "i386"
     cross = os.environ["PPC_CROSS_DIR" if ppc else "CROSS_DIR"]
@@ -54,7 +54,7 @@ def run(config, folder, diagnostic=False):
     if ppc:
         flags.extend(["-msdata=none", "-msoft-float"])
 
-    sources = [fixture / "loader.c", fixture / "jump.S", fixture / "entry.S",
+    sources = [loader_source or fixture / "loader.c", fixture / "jump.S", fixture / "entry.S",
                "sys/kern/exec/ring3_str.c", "sys/kern/av_focus.c", "sys/kern/init/shell_loop.c", "sys/kern/exec/appslot.c", "sys/kern/exec/os32x_hdr.c",
                "sys/kern/kstring_c.c", "sys/fs/fd_redirect.c", "sys/kern/exec/shell_service.c",
                "sys/input/input_context.c", "sys/input/input_interrupt.c", "sys/input/input_ime_gate.c",
