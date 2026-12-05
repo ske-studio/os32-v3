@@ -12,6 +12,7 @@ from tests.support.media import main
 
 # Independent expected sizes, including both directions and both output pointers.
 EXPECTED = {
+    'extended': {'cmd': '8'}, 'ext_caps': {'out': '16'},
     'adapter_info': {'o': 'sizeof(GFX2_AdapterInfo)'},
     'adapter_gen': {'gen': '4'}, 'caps': {'o': '32'},
     'check_op': {'shape': 'sizeof(GFX2_Op)', 'how': '4'},

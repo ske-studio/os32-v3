@@ -28,6 +28,7 @@ mkshlib.py — 共有ライブラリ (OS32X_FLAG_SHLIB) の先頭ページを検
     python3 tools/mkshlib.py --check            # 番号表の突き合わせだけ
 """
 
+import json
 import os
 import re
 import struct
@@ -191,6 +192,18 @@ def sound_table(path):
     return entries, int(version[1]), len(entries)
 
 
+def gui_probe_table(path):
+    """Independent test exports, packed at the regular GUI base."""
+    with open(path, encoding='ascii') as source:
+        table = json.load(source)
+    names = [entry['symbol'] for entry in table['entries']]
+    if (not 0 < len(names) <= OS32_SHLIB_MAX_FUNC or len(set(names)) != len(names)
+            or any(not re.fullmatch(r'[A-Za-z_]\w*', name) for name in names)
+            or table['entries'][0]['signature'] != 'init'):
+        die("invalid GUI probe export definition")
+    return names, table['version'], len(names)
+
+
 def main():
     argv = sys.argv[1:]
     if not argv or argv[0] == '--check':
@@ -206,6 +219,7 @@ def main():
     in_path, out_path = argv[0], argv[1]
     elf_path = None
     entries = None
+    gui_probe = None
     min_api = 1
     i = 2
     while i < len(argv):
@@ -215,6 +229,9 @@ def main():
         elif argv[i] == '--entries' and i + 1 < len(argv):
             entries = argv[i + 1]
             i += 2
+        elif argv[i] == '--gui-probe' and i + 1 < len(argv):
+            gui_probe = argv[i + 1]
+            i += 2
         elif argv[i] == '--api' and i + 1 < len(argv):
             min_api = int(argv[i + 1], 0)
             i += 2
@@ -223,7 +240,14 @@ def main():
     if not elf_path:
         die("--elf <lib.elf> が要ります (ページ数と BSS をここから求めます)")
 
-    checked = check_table() if entries is None else sound_table(entries)
+    if entries and gui_probe:
+        die("--entries and --gui-probe are mutually exclusive")
+    if gui_probe:
+        checked = gui_probe_table(gui_probe)
+    elif entries:
+        checked = sound_table(entries)
+    else:
+        checked = check_table()
     if checked is None:
         sys.exit(1)
     names, want_version, want_nfunc = checked

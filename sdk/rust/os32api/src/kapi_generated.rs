@@ -276,14 +276,14 @@ pub struct KernelAPI {
     /* idx 266 */ pub gfx2_adapter_info: unsafe extern "C" fn(a: u32, o: *mut u8) -> i32,
     /* idx 267 */ pub gfx2_adapter_gen: unsafe extern "C" fn(a: u32, gen: *mut u32) -> i32,
     /* idx 268 */ pub gfx2_caps: unsafe extern "C" fn(a: u32, o: *mut u8, size: u32) -> i32,
-    /* idx 269 */ pub gfx2_check_op: unsafe extern "C" fn(a: u32, shape: *mut u8, sfmt: u32, dfmt: u32, spool: u32, dpool: u32, how: *mut u32) -> i32,
+    /* idx 269 */ pub gfx2_check_op: unsafe extern "C" fn(a: u32, shape: *const crate::gfx2::GFX2_Op, sfmt: u32, dfmt: u32, spool: u32, dpool: u32, how: *mut u32) -> i32,
     /* idx 270 */ pub gfx2_surface_create: unsafe extern "C" fn(a: u32, w: u16, h: u16, fmt: u8, pool: u8, usage: u8, sid: *mut u32) -> i32,
     /* idx 271 */ pub gfx2_surface_free: unsafe extern "C" fn(sid: u32) -> i32,
     /* idx 272 */ pub gfx2_surface_desc: unsafe extern "C" fn(sid: u32, o: *mut u8) -> i32,
     /* idx 273 */ pub gfx2_screen_surface: unsafe extern "C" fn(a: u32, head: u32, role: u32, sid: *mut u32) -> i32,
     /* idx 274 */ pub gfx2_lock: unsafe extern "C" fn(sid: u32, flags: u32, va: *mut u8, pitch: *mut u32) -> i32,
     /* idx 275 */ pub gfx2_unlock: unsafe extern "C" fn(sid: u32) -> i32,
-    /* idx 276 */ pub gfx2_submit: unsafe extern "C" fn(a: u32, ops: *mut u8, n: u32, gen: u32, done: *mut u32, fence: *mut u32) -> i32,
+    /* idx 276 */ pub gfx2_submit: unsafe extern "C" fn(a: u32, ops: *const crate::gfx2::GFX2_Op, n: u32, gen: u32, done: *mut u32, fence: *mut u32) -> i32,
     /* idx 277 */ pub gfx2_fence_wait: unsafe extern "C" fn(a: u32, fence: u32, deadline_ms: u32) -> i32,
     /* idx 278 */ pub gfx2_fence_query: unsafe extern "C" fn(a: u32, completed: *mut u32, failed_upto: *mut u32) -> i32,
     /* idx 279 */ pub gfx2_head_info: unsafe extern "C" fn(a: u32, head: u32, o: *mut u8) -> i32,
@@ -363,17 +363,27 @@ pub struct KernelAPI {
     /* idx 353 */ pub install_begin_replace: unsafe extern "C" fn(plan: *const crate::install::InstallPlanV1, handle: *mut u32) -> i32,
     /* idx 354 */ pub v86s_run_batch: unsafe extern "C" fn(sid: u32, r#in: *const u8, batch: *mut u8) -> i32,
     /* idx 355 */ pub snd2_chip_run: unsafe extern "C" fn(h: u32) -> i32,
-    /* idx 356..385 予約 (C の kapi_reserved[]) */ pub kapi_reserved: [u32; 30],
+    /* idx 356 */ pub gfx2_display_enter: unsafe extern "C" fn(mode: u32, adapter: *mut u32, gen: *mut u32) -> i32,
+    /* idx 357 */ pub gfx2_display_leave: unsafe extern "C" fn(adapter: u32) -> i32,
+    /* idx 358 */ pub gfx2_palette_get: unsafe extern "C" fn(a: u32, first: u32, count: u32, rgb: *mut u32) -> i32,
+    /* idx 359 */ pub gfx2_session_info: unsafe extern "C" fn(a: u32, out: *mut crate::gfx2::GFX2_SessionInfo) -> i32,
+    /* idx 360 */ pub osri_show: unsafe extern "C" fn(path: *const u8, duration_ms: u32) -> i32,
+    /* idx 361 */ pub gfx2_extended: unsafe extern "C" fn(a: u32, gen: u32, cmd: *const crate::gfx2::GFX2_ExtHeader) -> i32,
+    /* idx 362 */ pub gfx2_ext_caps: unsafe extern "C" fn(a: u32, gen: u32, code: u32, out: *mut crate::gfx2::GFX2_ExtCaps) -> i32,
+    /* idx 363 */ pub gfx2_check_actual: unsafe extern "C" fn(a: u32, gen: u32, op: *const crate::gfx2::GFX2_Op, how: *mut u32) -> i32,
+    /* idx 364 */ pub gfx2_present_draw: unsafe extern "C" fn(a: u32, head: u32, x: i16, y: i16, w: u16, h: u16) -> i32,
+    /* idx 365 */ pub gfx2_surface_free_ref: unsafe extern "C" fn(a: u32, alloc_ag: u32, sid: u32, sg: u32, gone: *mut u32) -> i32,
+    /* idx 366..385 予約 (C の kapi_reserved[]) */ pub kapi_reserved: [u32; 20],
     pub sbrk_heap_limit: u32,  /* newlib _sbrk用ヒープ上限アドレス (exec_runでセットされる) */
     pub shm_base: u32,  /* 共有メモリ (MEM_SHM_BASE) の先頭アドレス。DB結果受け渡しに使用 (exec_initでセット) */
 }
 
 /* KernelAPI マジックナンバー */
 pub const KAPI_MAGIC: u32 = 0x4B415049;  /* "KAPI" */
-pub const KAPI_VERSION: u32 = 97;
+pub const KAPI_VERSION: u32 = 98;
 
 /* 関数表の容量とデータ欄の固定配置 (票 TASK_KAPI_DATA_FIELDS、v63) */
-pub const KAPI_FUNC_COUNT: u32 = 354;
+pub const KAPI_FUNC_COUNT: u32 = 364;
 pub const KAPI_FUNC_CAPACITY: u32 = 384;
 pub const KAPI_DATA_FIELDS_OFF: u32 = 0x608;
 /// データ欄が固定になった KAPI 版 (= C の OS32X_HDR_V3_MIN_API)。これ未満の

@@ -60,40 +60,9 @@ pub const SIZE_ABSOLUTE: u32 = 2;
 /*  常駐先と先頭ページの形                                            */
 /* ================================================================ */
 
-/// 共有ライブラリの常駐先 (正典: `sys/include/memmap.h` の `MEM_SHLIB_BASE`、K3)。
 pub const MEM_SHLIB_BASE: u32 = 0x8000_0000;
-
-/// `'SLIB'` (リトルエンディアン)。正典: `os32_kapi_shared.h` `OS32_SHLIB_MAGIC`。
-pub const OS32_SHLIB_MAGIC: u32 = 0x4249_4C53;
-/// ジャンプ表を含む先頭ページ。
-pub const OS32_SHLIB_HDR_SIZE: usize = 4096;
-/// `entry[0]` のヘッダ先頭からのオフセット。
-pub const OS32_SHLIB_ENTRY_OFF: usize = 32;
-/// `entry[]` に置ける最大本数。
-pub const OS32_SHLIB_MAX_FUNC: usize = (OS32_SHLIB_HDR_SIZE - OS32_SHLIB_ENTRY_OFF) / 4;
-
-/// 先頭 32 バイト。C の `OS32ShlibHeader` と同一レイアウト。
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct ShlibHeader {
-    /// 0x00: [`OS32_SHLIB_MAGIC`]
-    pub magic: u32,
-    /// 0x04: ライブラリの版 (libos32gui は `GUI_PROTO_VERSION`)
-    pub version: u32,
-    /// 0x08: `entry[]` の有効数
-    pub nfunc: u32,
-    /// 0x0C: `.data`/`.bss` の先頭仮想アドレス (ページ境界)
-    pub data_vaddr: u32,
-    /// 0x10: アプリごとに複製する物理ページ数
-    pub data_pages: u32,
-    /// 0x14: 共有する read-only ページ数 (先頭ページ含む)
-    pub text_pages: u32,
-    /// 0x18: 0
-    pub _rsvd: [u32; 2],
-    /* 0x20: u32 entry[nfunc] */
-}
-
-const _: () = assert!(core::mem::size_of::<ShlibHeader>() == OS32_SHLIB_ENTRY_OFF);
+pub use super::export_table::{ OS32_SHLIB_MAGIC, OS32_SHLIB_HDR_SIZE,
+    OS32_SHLIB_ENTRY_OFF, OS32_SHLIB_MAX_FUNC, ShlibHeader};
 
 /* ================================================================ */
 /*  ジャンプ表の番号 (**末尾追記のみ**)                                */
@@ -642,21 +611,13 @@ pub fn bind() {
         if !(*slot).is_null() {
             return;
         }
-        let h = core::ptr::read_volatile(MEM_SHLIB_BASE as *const ShlibHeader);
-        if h._rsvd[0] != __os32_shlib_dependency() || h.magic != OS32_SHLIB_MAGIC {
-            refuse(b"bad magic at MEM_SHLIB_BASE", h.magic as i32, OS32_SHLIB_MAGIC as i32);
-        }
-        if h.version != GUI_PROTO_VERSION as u32 {
-            refuse(b"version mismatch", h.version as i32, GUI_PROTO_VERSION as i32);
-        }
-        if (h.nfunc as usize) < SHLIB_NFUNC {
-            refuse(b"jump table too short", h.nfunc as i32, SHLIB_NFUNC as i32);
-        }
-        let tbl = (MEM_SHLIB_BASE as usize + OS32_SHLIB_ENTRY_OFF) as *const u32;
+        let tbl = super::export_table::resolve(MEM_SHLIB_BASE, GUI_PROTO_VERSION as u32, SHLIB_NFUNC,
+                                               __os32_shlib_dependency())
+            .unwrap_or_else(|(msg, got, want)| refuse(msg, got, want));
         *slot = tbl;
         /* ライブラリへ KAPI を渡す (ライブラリの .data にある os32api の実体)。 */
         let init: extern "C" fn(*mut KernelAPI) -> i32 =
-            core::mem::transmute_copy(&(*tbl.add(E_SHLIB_INIT) as usize));
+            super::export_table::function(tbl, E_SHLIB_INIT);
         /* 初期化の失敗 (旧カーネルの KAPI を断った等、票 TASK_KAPI_DATA_FIELDS)
          * を捨てない。以後の呼び出しはライブラリの門で失敗するだけなので、
          * 黙って進まず理由を出して終わる。 */
@@ -679,8 +640,7 @@ pub unsafe fn fp<F: Copy>(idx: usize) -> F {
     if (*slot).is_null() {
         bind();
     }
-    let a = *(*slot).add(idx) as usize;
-    core::mem::transmute_copy::<usize, F>(&a)
+    super::export_table::function(*slot, idx)
 }
 
 /// 束縛済みか (試験用)。

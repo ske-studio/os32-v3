@@ -1,0 +1,205 @@
+"""Run the drawing ABI across independently compiled C and Rust boundaries."""
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from tests.support.media import Failure, main
+from tests.support.product import build, recipes
+
+FIXTURE = ROOT / "tests/support/fixtures/gfx2_draw_abi"
+
+
+def generate_exports(work):
+    definition = json.loads((FIXTURE / "exports.json").read_text())
+    entries = definition["entries"]
+    signatures = {
+        "init": "*mut core::ffi::c_void",
+        "copy_window": "u32, GXRect, i32, i32",
+        "fill": "*mut GXSurface, GXRect, GXColor",
+    }
+    header = ['.section .shlib_hdr,"a"', '.globl __os32_shlib_header',
+              '__os32_shlib_header:', f'.long 0x42494c53, {definition["version"]}, {len(entries)}',
+              '.long __shlib_data_start, __shlib_data_pages, __shlib_text_pages, 0, 0']
+    stubs = [f'const EXPORT_VERSION: u32 = {definition["version"]};',
+             f'const EXPORT_COUNT: usize = {len(entries)};']
+    for index, entry in enumerate(entries):
+        symbol = entry["symbol"]
+        signature = signatures[entry["signature"]]
+        header.append(f'.long {symbol}')
+        stubs.append(f'unsafe fn import_{symbol}(table: *const u32)'
+                     f' -> unsafe extern "C" fn({signature}) -> i32 {{'
+                     f' export_table::function(table, {index}) }}')
+    (work / "probe_exports.rs").write_text("\n".join(stubs) + "\n")
+    (work / "exports.c").write_text("asm(" + json.dumps("\n".join(header)) + ");\n")
+
+
+def package_pc98(cc, rust, work):
+    objcopy = cc.with_name("i386-elf-objcopy")
+    flags = [cc, "-march=i386", "-Os", "-ffreestanding", "-ffunction-sections",
+             "-fdata-sections", "-nostdlib", "-Wl,--gc-sections", "-Isys/include",
+             "-Isys/kern/exec", "-Isdk/include/os32"]
+    archive = work / "libprobe.a"
+    shutil.copyfile(rust, archive)
+    for name, script, sources, packer, options in [
+        ("libos32gui", "shlib.ld", [work / "exports.c", FIXTURE / "shlib.c", FIXTURE / "receiver.c"],
+         "tools/mkshlib.py", ["--gui-probe", FIXTURE / "exports.json"]),
+        ("child", "app.ld", [FIXTURE / "child.c"], "sdk/mkos32x.py", ["--ring3"]),
+    ]:
+        elf = work / (name + ".elf")
+        raw = work / (name + ".raw")
+        objects = []
+        for src in sources:
+            obj = work / (src.stem + ".o")
+            subprocess.run([*flags, "-include", "os32_unit_stamp.h", "-c", src, "-o", obj], check=True)
+            objects.append(obj)
+        subprocess.run([sys.executable, ROOT / "sdk/link_guard.py", "--ar", cc.with_name("i386-elf-ar"),
+                        cc.with_name("i386-elf-ld"), "--gc-sections", "-T", ROOT / "sdk/link" / script,
+                        *objects, archive, "-o", elf], check=True)
+        subprocess.run([objcopy, "-O", "binary", elf, raw], check=True)
+        subprocess.run([sys.executable, ROOT / packer, raw, work / (name + ".bin"),
+                        "--elf", elf, "--api", "98", *options], check=True)
+
+
+def loader_probe(work):
+    from tests.fs.pc98_loop_mount import probe
+
+    product = (ROOT / "sys/kern/exec/exec_image_map.inc").read_text()
+    start = product.index("static const char *exec_image_reject_reason(")
+    (work / "image_reject.inc").write_text(product[start:product.index("\n}", start) + 2])
+    images = []
+    for symbol, image in [("child", "child.bin"), ("original", "libos32gui.bin")]:
+        images.extend(['.section .rodata', f'.globl {symbol}_begin, {symbol}_end',
+                       f'{symbol}_begin:', f'.incbin "{image}"', f'{symbol}_end:'])
+    (work / "images.S").write_text("\n".join(images))
+    probe(["-DGFX2_ABI_PROBE", "-Isys/kern/exec", "-Isys/hal/time", "-I" + str(work),
+           "-Wa,-I" + str(work)], output=work,
+          extra_sources=[work / "images.S", FIXTURE / "loader.c", "sys/kern/mm/shlib.c",
+                         "sys/kern/exec/os32x_hdr.c"])
+    print("PC-98 ext2 GUI dependency: missing entry=0, present entry/init/copy/fill=1")
+
+
+def verify_slots(config, cc, flags, work):
+    ppc = config == "powermac"
+    objects, _ = recipes(config)
+    by_name = {Path(source).name: (obj, args) for obj, (source, args) in objects.items()}
+    objdump = cc.with_name(cc.name.replace("gcc", "objdump"))
+    image_dir = ROOT / "build/out" / ("ppc-powermac" if ppc else "")
+    link_map = (image_dir / ("PPCKERN.map" if ppc else "kernel.map")).read_text()
+    wrappers = by_name["kapi_generated.c"][0]
+    relocations = subprocess.check_output([objdump, "-dr", wrappers], text=True)
+    init = subprocess.check_output([objdump, "-r", by_name["exec.c"][0]], text=True)
+    spec = json.loads((ROOT / "sdk/kapi.json").read_text())["api"]
+    names = ("gfx2_display_enter", "gfx2_display_leave", "gfx2_palette_get", "gfx2_session_info",
+             "osri_show", "gfx2_extended", "gfx2_ext_caps", "gfx2_check_actual", "gfx2_present_draw",
+             "gfx2_surface_free_ref")
+    if tuple(row["name"] for row in spec[354:364]) != names:
+        raise Failure("K0a slot order")
+    for slot, row in enumerate(spec[354:364], 354):
+        wrapper = "wrap_" + row["name"]
+        target = "kapi_osri_show" if slot == 358 else row["name"]
+        body = relocations.split("<" + wrapper + ">:", 1)[1].split("\n\n", 1)[0]
+        if (not re.search(r"\s" + wrapper + "$", init, re.M) or
+                not re.search(r"\s" + target + "$", body, re.M) or
+                not re.search(r"^\s+0x[0-9a-f]+\s+" + target + "$", link_map, re.M)):
+            raise Failure(f"slot {slot} missing linked target {target}")
+    if not ppc:
+        _, args = objects["build/out/obj/sys/platform/pc98/kernel.o"]
+        boot_obj = work / "boot.o"
+        command = args.copy()
+        command[command.index("-o") + 1] = str(boot_obj)
+        subprocess.run(command, check=True)
+        boot = subprocess.check_output([objdump, "-r", boot_obj], text=True)
+        if len(re.findall(r"\sshlib_init$", boot, re.M)) != 1 or len(re.findall(
+                r"^\s+0x[0-9a-f]+\s+shlib_init$", link_map, re.M)) != 1:
+            raise Failure("PC-98 boot loader call")
+    # Only the ten K0a entries are called. Resolve unrelated entries in the
+    # product initializer to null, and retain the real wrappers under test.
+    observed = spec[354:364]
+    (work / "slot_addresses.inc").write_text("".join(
+        f"if (((void **)kapi)[{slot + 2}] != (void *)wrap_{row['name']}) return 7;\n"
+        for slot, row in enumerate(observed, 354)))
+    symbols = ["console_printf", *["wrap_" + row["name"] for row in spec[:354]]]
+    (work / "other_slots.S").write_text("".join(f".globl {name}\n.set {name},0\n" for name in symbols))
+    inputs = []
+    sources = ["kapi_generated.c", "sys/hal/gfx/v2/extended.c", "reserved_caps.c"]
+    if ppc:
+        sources.append("sys/arch/ppc/kapi_call.c")
+    for suffix in sources:
+        _, args = next(value for value in objects.values() if value[0].endswith(suffix))
+        command = [*args, "-ffunction-sections", "-fdata-sections"]
+        obj = work / (Path(suffix).stem + ".o")
+        command[command.index("-o") + 1] = str(obj)
+        subprocess.run(command, check=True)
+        if suffix == "kapi_generated.c":
+            retained = work / "wrappers.o"
+            roots = []
+            for row in observed:
+                roots.extend(["-u", "wrap_" + row["name"]])
+            subprocess.run([cc.with_name(cc.name.replace("gcc", "ld")), "-r",
+                            "--gc-sections", *roots, obj, "-o", retained], check=True)
+            obj = retained
+        inputs.append(obj)
+    exec_src, args = objects[by_name["exec.c"][0]]
+    command = args.copy()
+    command[command.index(exec_src)] = str(FIXTURE / "slots.c")
+    slot_obj = work / "slots.o"
+    command[command.index("-o") + 1] = str(slot_obj)
+    subprocess.run([*command, "-I" + str(work), "-Isys/hal/gfx/v2", "-Isys/kern/exec",
+                    "-ffunction-sections", "-fdata-sections"], check=True)
+    subprocess.run([cc, *flags, "-ffreestanding", "-nostdlib", "-Wl,--gc-sections",
+                    work / "other_slots.S", slot_obj, ROOT / "tests/support/fixtures/input_policy/entry.S",
+                    *inputs, "-lc", "-lgcc", "-o", work / "slots"], check=True)
+    result = subprocess.run(["qemu-ppc" if ppc else "qemu-i386", work / "slots"], timeout=30)
+    if result.returncode:
+        raise Failure({4: "extended command length or code", 5: "slot 360 code mismatch",
+                       7: "slot address mismatch"}.get(result.returncode, f"slot call failed {result.returncode}"))
+    print(f"{config} slots 354–363 linked, 363 sentinel and 354 output separation verified")
+
+
+def verify(config):
+    ppc = config == "powermac"
+    arch = "powerpc" if ppc else "i386"
+    rust_target = ("powerpc" if ppc else "i686") + "-os32-none"
+    target = ROOT / "sdk/rust" / (rust_target + ".json")
+    cross = Path(os.environ.get("PPC_CROSS_DIR", "/home/hight/opt/cross-ppc")
+                 if ppc else os.environ["CROSS_DIR"])
+    cc = cross / "bin" / (arch + "-elf-gcc")
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        generate_exports(work)
+        header = (ROOT / "sys/kern/exec/shell_service.h").read_text()
+        constants = re.findall(r"^#define (SHELL_SERVICE_\w+) (0x[\da-fA-F]+|\d+)u$", header, re.M)
+        (work / "shell_service.rs").write_text("".join(
+            f"pub const {name}: u32 = {value};\n" for name, value in constants))
+        (work / "kapi_err.rs").write_text("")
+        subprocess.run(["cargo", "build", "--offline", "--release", "-Zjson-target-spec",
+                        "-Zbuild-std=core", "-Zbuild-std-features=compiler-builtins-mem", "--manifest-path", FIXTURE / "Cargo.toml",
+                        "--target", target, "--target-dir", work / "target"],
+                       env=dict(os.environ, OUT_DIR=directory, PATH=str(cc.parent) + os.pathsep + os.environ["PATH"],
+                                **({} if ppc else {"RUSTC_WRAPPER": str(ROOT / "sdk/rustc_stamp.py")})), check=True)
+        rust = work / "target" / rust_target / "release/libgfx2_draw_abi.rlib"
+        flags = ["-mcpu=750", "-mhard-float", "-mcall-sysv", "-mno-eabi", "-msdata=none", "-D__PPC__"] if ppc else ["-march=i386"]
+        subprocess.run([cc, *flags, "-Os", "-std=gnu11", "-ffreestanding", "-nostdlib",
+                        "-Wl,--gc-sections", "-Wl,-e,_start", f"-Wl,-Map={work / 'probe.map'}", "-Isys/include", "-Isdk/include/os32",
+                        "-Isys/kern/exec", ROOT / "tests/support/fixtures/input_policy/entry.S",
+                        FIXTURE / "receiver.c", rust, "-lgcc", "-o", work / "probe"], cwd=ROOT, check=True)
+        result = subprocess.run(["qemu-ppc" if ppc else "qemu-i386", work / "probe"], timeout=30)
+        if result.returncode:
+            raise Failure(f"FAIL drawing value ABI ({arch}, rc={result.returncode})")
+        if ppc and not re.search(r"^\s+0x[0-9a-f]+\s+gfx2_draw_fill$", (work / "probe.map").read_text(), re.M):
+            raise Failure("PowerMac static drawing map")
+        verify_slots(config, cc, flags, work)
+        if not ppc:
+            package_pc98(cc, rust, work)
+            loader_probe(work)
+
+
+if __name__ == "__main__":
+    main(build, verify)

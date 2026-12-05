@@ -43,7 +43,45 @@ include!(concat!(env!("OUT_DIR"), "/shell_service.rs"));
 // OS32_ERR_NOSPC / NOSYS / BUSY (os32_kapi_shared.h から build.rs が写す、[C4])。
 include!(concat!(env!("OUT_DIR"), "/kapi_err.rs"));
 
-/// `sys/kern/exec/shell_service.h` の `ShellService` と同じ並び (i386 で 32 バイト、version 2)。
+#[repr(C)]
+pub struct WmGfx {
+    pub version: u32,
+    pub size: u32,
+    pub display_enter: unsafe extern "C" fn(u32, *mut u32, *mut u32) -> i32,
+    pub display_leave: unsafe extern "C" fn(u32) -> i32,
+    pub adapter_gen: unsafe extern "C" fn(u32, *mut u32) -> i32,
+    pub caps: unsafe extern "C" fn(u32, *mut os32api::gfx2::GFX2_Caps, u32) -> i32,
+    pub session_info: unsafe extern "C" fn(u32, *mut os32api::gfx2::GFX2_SessionInfo) -> i32,
+    pub mode_count: unsafe extern "C" fn(u32, u32, u32) -> i32,
+    pub mode_get: unsafe extern "C" fn(u32, u32, u32, u32, *mut os32api::gfx2::GFX2_ModeInfo) -> i32,
+    pub mode_set: unsafe extern "C" fn(u32, u32, u32, u32, u32) -> i32,
+    pub screen_surface: unsafe extern "C" fn(u32, u32, u32, *mut u32) -> i32,
+    pub surface_create: unsafe extern "C" fn(u32, u16, u16, u8, u8, u8, *mut u32) -> i32,
+    pub surface_desc: unsafe extern "C" fn(u32, *mut os32api::gfx2::GFX2_SurfaceDesc) -> i32,
+    pub surface_free: unsafe extern "C" fn(u32) -> i32,
+    pub lock: unsafe extern "C" fn(u32, u32, *mut *mut core::ffi::c_void, *mut u32) -> i32,
+    pub unlock: unsafe extern "C" fn(u32) -> i32,
+    pub check_op: unsafe extern "C" fn(u32, *const os32api::gfx2::GFX2_Op, u32, u32, u32, u32, *mut u32) -> i32,
+    pub check_actual: unsafe extern "C" fn(u32, u32, *const os32api::gfx2::GFX2_Op, *mut u32) -> i32,
+    pub submit: unsafe extern "C" fn(u32, *const os32api::gfx2::GFX2_Op, u32, u32, *mut u32, *mut u32) -> i32,
+    pub fence_wait: unsafe extern "C" fn(u32, u32, u32) -> i32,
+    pub fence_query: unsafe extern "C" fn(u32, *mut u32, *mut u32) -> i32,
+    pub palette_get: unsafe extern "C" fn(u32, u32, u32, *mut u32) -> i32,
+    pub palette: unsafe extern "C" fn(u32, u32, u32, *const u32) -> i32,
+    pub present: unsafe extern "C" fn(u32, u32, i16, i16, u16, u16) -> i32,
+    pub present_draw: unsafe extern "C" fn(u32, u32, i16, i16, u16, u16) -> i32,
+    pub extended: unsafe extern "C" fn(u32, u32, *const os32api::gfx2::GFX2_ExtHeader) -> i32,
+    pub ext_caps: unsafe extern "C" fn(u32, u32, u32, *mut os32api::gfx2::GFX2_ExtCaps) -> i32,
+    pub cursor_image: unsafe extern "C" fn(u32, u32, u32) -> i32,
+    pub cursor_move: unsafe extern "C" fn(u32, u32, i32, i32) -> i32,
+    pub cursor_show: unsafe extern "C" fn(u32, u32, u32) -> i32,
+    pub bind_window: unsafe extern "C" fn(u32, u32, u32, u32, u32, u32, u32) -> i32,
+    pub copy_window: unsafe extern "C" fn(u32, os32api::gfx2::GXRect, i32, i32) -> i32,
+    pub unbind_window: unsafe extern "C" fn(u32) -> i32,
+    pub palette_replace: unsafe extern "C" fn(u32, u32, *const u32) -> i32,
+}
+
+/// `sys/kern/exec/shell_service.h` の `ShellService` と同じ並び (i386 で 36 バイト、version 3)。
 #[repr(C)]
 pub struct ShellService {
     pub magic: u32,
@@ -63,6 +101,7 @@ pub struct ShellService {
     pub font_guard_run: Option<
         unsafe extern "C" fn(call: Option<unsafe extern "C" fn(ctx: *mut u8) -> i32>,
                              ctx: *mut u8) -> i32>,
+    pub gfx_table_get: unsafe extern "C" fn(u32, u32, *mut *const WmGfx) -> i32,
 }
 
 #[cfg(target_pointer_width = "32")]

@@ -1,0 +1,9 @@
+[package]
+name = "gfx2-draw-abi"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+path = "probe.rs"
+crate-type = ["rlib"]

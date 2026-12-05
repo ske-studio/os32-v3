@@ -359,15 +359,25 @@ typedef struct {
     int (__cdecl *install_begin_replace)(const InstallPlanV1 *plan, u32 *handle);
     int (__cdecl *v86s_run_batch)(u32 sid, const void *in, void *batch);
     int (__cdecl *snd2_chip_run)(u32 h);
-    /* 予約 (KAPI_FUNC_COUNT..KAPI_FUNC_CAPACITY-1、30 本)。末尾追記はここを削って使う */
-    i32 (__cdecl *kapi_reserved[30])(void);
+    int (__cdecl *gfx2_display_enter)(u32 mode, u32 *adapter, u32 *gen);
+    int (__cdecl *gfx2_display_leave)(u32 adapter);
+    int (__cdecl *gfx2_palette_get)(u32 a, u32 first, u32 count, u32 *rgb);
+    int (__cdecl *gfx2_session_info)(u32 a, GFX2_SessionInfo *out);
+    int (__cdecl *osri_show)(const char *path, u32 duration_ms);
+    int (__cdecl *gfx2_extended)(u32 a, u32 gen, const GFX2_ExtHeader *cmd);
+    int (__cdecl *gfx2_ext_caps)(u32 a, u32 gen, u32 code, GFX2_ExtCaps *out);
+    int (__cdecl *gfx2_check_actual)(u32 a, u32 gen, const GFX2_Op *op, u32 *how);
+    int (__cdecl *gfx2_present_draw)(u32 a, u32 head, i16 x, i16 y, u16 w, u16 h);
+    int (__cdecl *gfx2_surface_free_ref)(u32 a, u32 alloc_ag, u32 sid, u32 sg, u32 *gone);
+    /* 予約 (KAPI_FUNC_COUNT..KAPI_FUNC_CAPACITY-1、20 本)。末尾追記はここを削って使う */
+    i32 (__cdecl *kapi_reserved[20])(void);
     u32 sbrk_heap_limit;  /* newlib _sbrk用ヒープ上限アドレス (exec_runでセットされる) */
     u32 shm_base;  /* 共有メモリ (MEM_SHM_BASE) の先頭アドレス。DB結果受け渡しに使用 (exec_initでセット) */
 } KernelAPI;
 
-#define KAPI_FUNC_COUNT 354
+#define KAPI_FUNC_COUNT 364
 #define KAPI_FUNC_CAPACITY 384
-#define KAPI_FUNC_RESERVED 30
+#define KAPI_FUNC_RESERVED 20
 #define KAPI_DATA_FIELDS_OFF 0x608
 #define KAPI_DATA_IDX_SBRK_HEAP_LIMIT 386
 #define KAPI_DATA_IDX_SHM_BASE 387

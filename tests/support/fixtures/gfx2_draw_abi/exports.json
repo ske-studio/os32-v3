@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "entries": [
+    {
+      "symbol": "probe_init",
+      "signature": "init"
+    },
+    {
+      "symbol": "rust_copy",
+      "signature": "copy_window"
+    },
+    {
+      "symbol": "gfx2_draw_fill",
+      "signature": "fill"
+    },
+    {
+      "symbol": "rust_fill",
+      "signature": "fill"
+    },
+    {
+      "symbol": "c_copy",
+      "signature": "copy_window"
+    }
+  ]
+}

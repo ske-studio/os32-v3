@@ -13,6 +13,7 @@
 //!   ヘッダの形・エントリ番号・`App` / `Ui` / `AppVTable` はライブラリ側と
 //!   アプリ側の両方がこの 1 か所を見る。
 pub mod proto;
+mod export_table;
 pub mod stub;
 pub mod types;
 

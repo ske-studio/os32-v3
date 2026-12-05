@@ -1,0 +1,143 @@
+#![no_std]
+#![allow(dead_code)]
+extern crate self as os32api;
+
+#[path = "../../../../sdk/rust/os32api/src/gfx2.rs"]
+pub mod gfx2;
+#[path = "../../../../userland/gshell/src/ffi.rs"]
+mod ffi;
+use gfx2::{GXColor, GXRect, GXSurface};
+
+#[path = "../../../../sdk/rust/os32api/src/av.rs"]
+pub mod av;
+#[path = "../../../../sdk/rust/os32api/src/kbd_policy.rs"]
+pub mod kbd_policy;
+#[path = "../../../../sdk/rust/os32api/src/install.rs"]
+pub mod install;
+#[path = "../../../../sdk/rust/os32api/src/kapi_generated.rs"]
+pub mod kapi_generated;
+
+const _: () = assert!(core::mem::offset_of!(kapi_generated::KernelAPI, gfx2_submit) == 8 + 4 * 274);
+fn submit_type(api: &kapi_generated::KernelAPI) {
+    let _: unsafe extern "C" fn(u32, *const gfx2::GFX2_Op, u32, u32, *mut u32, *mut u32) -> i32 =
+        api.gfx2_submit;
+    let _: unsafe extern "C" fn(u32, u32, *const GFX2_ExtHeader) -> i32 = api.gfx2_extended;
+    let _: unsafe extern "C" fn(u32, u32, u32, *mut GFX2_ExtCaps) -> i32 = api.gfx2_ext_caps;
+}
+
+fn rect_ok(r: GXRect) -> bool {
+    r.x == -17 && r.y == 23 && r.w == 31 && r.h == 47
+}
+
+#[no_mangle]
+pub extern "C" fn rust_copy(window: u32, r: GXRect, dx: i32, dy: i32) -> i32 {
+    if window == 59 && rect_ok(r) && dx == -67 && dy == 73 { -11 } else { 1 }
+}
+
+#[no_mangle]
+pub extern "C" fn rust_fill(d: *mut GXSurface, r: GXRect, c: GXColor) -> i32 {
+    if d.is_null() && rect_ok(r) && c.kind == 1 && c.value == 0xf1234567 { -17 } else { 2 }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rust_call(table: *const ffi::WmGfx) -> i32 {
+    let r = GXRect { x: -17, y: 23, w: 31, h: 47 };
+    let c = GXColor { kind: 1, value: 0xf1234567 };
+    if ((*table).copy_window)(59, r, -67, 73) != -11 { return 3; }
+    if gfx2::gfx2_draw_fill(core::ptr::null_mut(), r, c) != -17 { return 4; }
+    0
+}
+
+use gfx2::{GFX2_ExtHeader, GFX2_ExtCaps, GFX2_SessionInfo, GFX2_Op};
+use ffi::WmGfx;
+const _: () = {
+    assert!(core::mem::size_of::<GFX2_Op>() == 80);
+    assert!(core::mem::size_of::<GXRect>() == 16);
+    assert!(core::mem::offset_of!(GXRect, x) == 0);
+    assert!(core::mem::offset_of!(GXRect, y) == 4);
+    assert!(core::mem::offset_of!(GXRect, w) == 8);
+    assert!(core::mem::offset_of!(GXRect, h) == 12);
+    assert!(core::mem::size_of::<GXColor>() == 8);
+    assert!(core::mem::offset_of!(GXColor, kind) == 0);
+    assert!(core::mem::offset_of!(GXColor, value) == 4);
+    assert!(core::mem::size_of::<GFX2_ExtHeader>() == 8);
+    assert!(core::mem::offset_of!(GFX2_ExtHeader, code) == 0);
+    assert!(core::mem::offset_of!(GFX2_ExtHeader, bytes) == 4);
+    assert!(core::mem::size_of::<GFX2_ExtCaps>() == 16);
+    assert!(core::mem::offset_of!(GFX2_ExtCaps, hw) == 0);
+    assert!(core::mem::offset_of!(GFX2_ExtCaps, now_hw) == 4, "ExtCaps.now_hw offset");
+    assert!(core::mem::offset_of!(GFX2_ExtCaps, now_sw) == 8);
+    assert!(core::mem::offset_of!(GFX2_ExtCaps, exact) == 12);
+    assert!(core::mem::size_of::<GFX2_SessionInfo>() == 32);
+    assert!(core::mem::offset_of!(GFX2_SessionInfo, owner_app) == 0);
+    assert!(core::mem::offset_of!(GFX2_SessionInfo, adapter_gen) == 4);
+    assert!(core::mem::offset_of!(GFX2_SessionInfo, display_fmt) == 8);
+    assert!(core::mem::offset_of!(GFX2_SessionInfo, transfer_fmt) == 12);
+    assert!(core::mem::offset_of!(GFX2_SessionInfo, colors) == 16);
+    assert!(core::mem::offset_of!(GFX2_SessionInfo, lease_mask) == 20);
+    assert!(core::mem::offset_of!(GFX2_SessionInfo, lease_first) == 24);
+    assert!(core::mem::offset_of!(GFX2_SessionInfo, lease_count) == 28);
+    assert!(core::mem::size_of::<WmGfx>() == 136);
+    assert!(core::mem::offset_of!(WmGfx, version) == 0);
+    assert!(core::mem::offset_of!(WmGfx, size) == 4);
+    assert!(core::mem::offset_of!(WmGfx, display_enter) == 8);
+    assert!(core::mem::offset_of!(WmGfx, display_leave) == 12);
+    assert!(core::mem::offset_of!(WmGfx, adapter_gen) == 16);
+    assert!(core::mem::offset_of!(WmGfx, caps) == 20);
+    assert!(core::mem::offset_of!(WmGfx, session_info) == 24);
+    assert!(core::mem::offset_of!(WmGfx, mode_count) == 28);
+    assert!(core::mem::offset_of!(WmGfx, mode_get) == 32);
+    assert!(core::mem::offset_of!(WmGfx, mode_set) == 36);
+    assert!(core::mem::offset_of!(WmGfx, screen_surface) == 40);
+    assert!(core::mem::offset_of!(WmGfx, surface_create) == 44);
+    assert!(core::mem::offset_of!(WmGfx, surface_desc) == 48);
+    assert!(core::mem::offset_of!(WmGfx, surface_free) == 52);
+    assert!(core::mem::offset_of!(WmGfx, lock) == 56);
+    assert!(core::mem::offset_of!(WmGfx, unlock) == 60);
+    assert!(core::mem::offset_of!(WmGfx, check_op) == 64);
+    assert!(core::mem::offset_of!(WmGfx, check_actual) == 68);
+    assert!(core::mem::offset_of!(WmGfx, submit) == 72);
+    assert!(core::mem::offset_of!(WmGfx, fence_wait) == 76);
+    assert!(core::mem::offset_of!(WmGfx, fence_query) == 80);
+    assert!(core::mem::offset_of!(WmGfx, palette_get) == 84);
+    assert!(core::mem::offset_of!(WmGfx, palette) == 88);
+    assert!(core::mem::offset_of!(WmGfx, present) == 92);
+    assert!(core::mem::offset_of!(WmGfx, present_draw) == 96);
+    assert!(core::mem::offset_of!(WmGfx, extended) == 100);
+    assert!(core::mem::offset_of!(WmGfx, ext_caps) == 104);
+    assert!(core::mem::offset_of!(WmGfx, cursor_image) == 108);
+    assert!(core::mem::offset_of!(WmGfx, cursor_move) == 112);
+    assert!(core::mem::offset_of!(WmGfx, cursor_show) == 116);
+    assert!(core::mem::offset_of!(WmGfx, bind_window) == 120);
+    assert!(core::mem::offset_of!(WmGfx, copy_window) == 124);
+    assert!(core::mem::offset_of!(WmGfx, unbind_window) == 128);
+    assert!(core::mem::offset_of!(WmGfx, palette_replace) == 132);
+};
+
+#[path = "../../../../sdk/rust/os32api/src/gui/export_table.rs"]
+mod export_table;
+
+// The packaging step derives these typed stubs from the same ordered exports.
+include!(concat!(env!("OUT_DIR"), "/probe_exports.rs"));
+
+#[no_mangle]
+pub unsafe extern "C" fn probe_bind(api: *mut core::ffi::c_void, table: *mut *const u32) -> i32 {
+    let Ok(entries) = export_table::resolve(0x80000000, EXPORT_VERSION, EXPORT_COUNT, 2) else {
+        return 5;
+    };
+    let rc = import_probe_init(entries)(api);
+    if rc == 0 { *table = entries; }
+    rc
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn probe_copy(table: *const u32, w: u32, r: GXRect, x: i32, y: i32) -> i32 {
+    if import_c_copy(table)(w, r, x, y) != -11 { return 6; }
+    import_rust_copy(table)(w, r, x, y)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn probe_fill(table: *const u32, r: GXRect, c: GXColor) -> i32 {
+    if import_rust_fill(table)(core::ptr::null_mut(), r, c) != -17 { return 7; }
+    import_gfx2_draw_fill(table)(core::ptr::null_mut(), r, c)
+}

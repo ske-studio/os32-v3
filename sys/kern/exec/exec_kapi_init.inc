@@ -352,9 +352,19 @@ extern int __cdecl wrap_sys_same_file(const char *first, const char *second);
 extern int __cdecl wrap_install_begin_replace(const InstallPlanV1 *plan, u32 *handle);
 extern int __cdecl wrap_v86s_run_batch(u32 sid, const void *in, void *batch);
 extern int __cdecl wrap_snd2_chip_run(u32 h);
+extern int __cdecl wrap_gfx2_display_enter(u32 mode, u32 *adapter, u32 *gen);
+extern int __cdecl wrap_gfx2_display_leave(u32 adapter);
+extern int __cdecl wrap_gfx2_palette_get(u32 a, u32 first, u32 count, u32 *rgb);
+extern int __cdecl wrap_gfx2_session_info(u32 a, GFX2_SessionInfo *out);
+extern int __cdecl wrap_osri_show(const char *path, u32 duration_ms);
+extern int __cdecl wrap_gfx2_extended(u32 a, u32 gen, const GFX2_ExtHeader *cmd);
+extern int __cdecl wrap_gfx2_ext_caps(u32 a, u32 gen, u32 code, GFX2_ExtCaps *out);
+extern int __cdecl wrap_gfx2_check_actual(u32 a, u32 gen, const GFX2_Op *op, u32 *how);
+extern int __cdecl wrap_gfx2_present_draw(u32 a, u32 head, i16 x, i16 y, u16 w, u16 h);
+extern int __cdecl wrap_gfx2_surface_free_ref(u32 a, u32 alloc_ag, u32 sid, u32 sg, u32 *gone);
 
 kapi->magic = 0x4B415049UL;
-kapi->version = 97;
+kapi->version = 98;
 
     kapi->gfx_init = wrap_gfx_init;
     kapi->gfx_init_200 = wrap_gfx_init_200;
@@ -710,6 +720,16 @@ kapi->version = 97;
     kapi->install_begin_replace = wrap_install_begin_replace;
     kapi->v86s_run_batch = wrap_v86s_run_batch;
     kapi->snd2_chip_run = wrap_snd2_chip_run;
+    kapi->gfx2_display_enter = wrap_gfx2_display_enter;
+    kapi->gfx2_display_leave = wrap_gfx2_display_leave;
+    kapi->gfx2_palette_get = wrap_gfx2_palette_get;
+    kapi->gfx2_session_info = wrap_gfx2_session_info;
+    kapi->osri_show = wrap_osri_show;
+    kapi->gfx2_extended = wrap_gfx2_extended;
+    kapi->gfx2_ext_caps = wrap_gfx2_ext_caps;
+    kapi->gfx2_check_actual = wrap_gfx2_check_actual;
+    kapi->gfx2_present_draw = wrap_gfx2_present_draw;
+    kapi->gfx2_surface_free_ref = wrap_gfx2_surface_free_ref;
     {
         u32 _kr;
         for (_kr = 0; _kr < (u32)KAPI_FUNC_RESERVED; _kr++)

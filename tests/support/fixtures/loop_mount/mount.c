@@ -206,6 +206,11 @@ int probe(void)
     loop_dev_init();
     ext2_medium_register(EXT2_MEDIUM_HD, &ext2_medium_ide_ops);
     ext2_medium_register(EXT2_MEDIUM_LOOP, &ext2_medium_loop_ops);
+#ifdef GFX2_ABI_PROBE
+    extern int probe_shlib(void);
+    if (ext2_init() || ext2_format(0, 4000) || vfs_mount("/", "hd0", "ext2")) return 1;
+    return probe_shlib();
+#endif
 #ifdef LOOKUP_PROBE
     return probe_checked_lookup();
 #endif

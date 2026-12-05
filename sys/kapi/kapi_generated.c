@@ -70,7 +70,7 @@ extern int kapi_osri_show(const char *path, u32 duration_ms);
 #include "kapi_profile.h"
 
 #ifdef KAPI_PROFILE
-volatile u32 kapi_hits[354];
+volatile u32 kapi_hits[364];
 #endif
 
 /* 各スロットの cdecl 引数バイト数 (固定分)。int 0x80 ディスパッチャが
@@ -430,6 +430,16 @@ const u16 kapi_argsize[KAPI_FUNC_COUNT] = {
     8,  /* install_begin_replace */
     12,  /* v86s_run_batch */
     4,  /* snd2_chip_run */
+    12,  /* gfx2_display_enter */
+    4,  /* gfx2_display_leave */
+    16,  /* gfx2_palette_get */
+    8,  /* gfx2_session_info */
+    8,  /* osri_show */
+    12,  /* gfx2_extended */
+    16,  /* gfx2_ext_caps */
+    16,  /* gfx2_check_actual */
+    24,  /* gfx2_present_draw */
+    20,  /* gfx2_surface_free_ref */
 };
 
 /* 各スロットの固定引数のうち早期検査するポインタのビットマスク (bit k = 引数 k)。
@@ -789,6 +799,16 @@ const u16 kapi_argptr[KAPI_FUNC_COUNT] = {
     0x0000,  /* install_begin_replace */
     0x0000,  /* v86s_run_batch */
     0x0000,  /* snd2_chip_run */
+    0x0000,  /* gfx2_display_enter */
+    0x0000,  /* gfx2_display_leave */
+    0x0000,  /* gfx2_palette_get */
+    0x0000,  /* gfx2_session_info */
+    0x0000,  /* osri_show */
+    0x0000,  /* gfx2_extended */
+    0x0000,  /* gfx2_ext_caps */
+    0x0000,  /* gfx2_check_actual */
+    0x0000,  /* gfx2_present_draw */
+    0x0000,  /* gfx2_surface_free_ref */
 };
 
 /* ---- 出力ポインタの書き込み可検査 (票 TASK_KAPI_OUTPUT_GUARD) --------
@@ -3584,5 +3604,105 @@ int __cdecl wrap_snd2_chip_run(u32 h)
 {
     KAPI_HIT(353);
     return snd2_chip_run(h);
+}
+
+int __cdecl wrap_gfx2_display_enter(u32 mode, u32 *adapter, u32 *gen)
+{
+    KAPI_HIT(354);
+    if ((u32)adapter - (u32)gen < 4 || (u32)gen - (u32)adapter < 4) return OS32_ERR_INVAL;
+    /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
+    if (!ring3_user_ranges_writable((u32)adapter, KAPI_OUT_LEN(adapter, 4u),
+                                    (u32)gen, KAPI_OUT_LEN(gen, 4u))) {
+        ring3_fault_kill();   /* 戻らない */
+    }
+    return gfx2_display_enter(mode, adapter, gen);
+}
+
+int __cdecl wrap_gfx2_display_leave(u32 adapter)
+{
+    KAPI_HIT(355);
+    return gfx2_display_leave(adapter);
+}
+
+int __cdecl wrap_gfx2_palette_get(u32 a, u32 first, u32 count, u32 *rgb)
+{
+    KAPI_HIT(356);
+    if (count > 256) return OS32_ERR_INVAL;
+    /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
+    if (!ring3_user_ranges_writable((u32)rgb, kapi_out_mul(KAPI_OUT_LEN(rgb, count), 4u),
+                                    (u32)0, 0u)) {
+        ring3_fault_kill();   /* 戻らない */
+    }
+    return gfx2_palette_get(a, first, count, rgb);
+}
+
+int __cdecl wrap_gfx2_session_info(u32 a, GFX2_SessionInfo *out)
+{
+    KAPI_HIT(357);
+    /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
+    if (!ring3_user_ranges_writable((u32)out, KAPI_OUT_LEN(out, 32u),
+                                    (u32)0, 0u)) {
+        ring3_fault_kill();   /* 戻らない */
+    }
+    return gfx2_session_info(a, out);
+}
+
+int __cdecl wrap_osri_show(const char *path, u32 duration_ms)
+{
+    KAPI_HIT(358);
+    return kapi_osri_show(path, duration_ms);
+}
+
+int __cdecl wrap_gfx2_extended(u32 a, u32 gen, const GFX2_ExtHeader *cmd)
+{
+    KAPI_HIT(359);
+    /* 入力の全範囲を B1 で検査 (USER/read)。 */
+    if (!kapi_in_range((u32)cmd, KAPI_OUT_LEN(cmd, 8u))) {
+        ring3_fault_kill();
+    }
+    return gfx2_extended(a, gen, cmd);
+}
+
+int __cdecl wrap_gfx2_ext_caps(u32 a, u32 gen, u32 code, GFX2_ExtCaps *out)
+{
+    KAPI_HIT(360);
+    /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
+    if (!ring3_user_ranges_writable((u32)out, KAPI_OUT_LEN(out, 16u),
+                                    (u32)0, 0u)) {
+        ring3_fault_kill();   /* 戻らない */
+    }
+    return gfx2_ext_caps(a, gen, code, out);
+}
+
+int __cdecl wrap_gfx2_check_actual(u32 a, u32 gen, const GFX2_Op *op, u32 *how)
+{
+    KAPI_HIT(361);
+    /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
+    if (!ring3_user_ranges_writable((u32)how, KAPI_OUT_LEN(how, 4u),
+                                    (u32)0, 0u)) {
+        ring3_fault_kill();   /* 戻らない */
+    }
+    /* 入力の全範囲を B1 で検査 (USER/read)。 */
+    if (!kapi_in_range((u32)op, KAPI_OUT_LEN(op, 80u))) {
+        ring3_fault_kill();
+    }
+    return gfx2_check_actual(a, gen, op, how);
+}
+
+int __cdecl wrap_gfx2_present_draw(u32 a, u32 head, i16 x, i16 y, u16 w, u16 h)
+{
+    KAPI_HIT(362);
+    return gfx2_present_draw(a, head, x, y, w, h);
+}
+
+int __cdecl wrap_gfx2_surface_free_ref(u32 a, u32 alloc_ag, u32 sid, u32 sg, u32 *gone)
+{
+    KAPI_HIT(363);
+    /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
+    if (!ring3_user_ranges_writable((u32)gone, KAPI_OUT_LEN(gone, 4u),
+                                    (u32)0, 0u)) {
+        ring3_fault_kill();   /* 戻らない */
+    }
+    return gfx2_surface_free_ref(a, alloc_ag, sid, sg, gone);
 }
 

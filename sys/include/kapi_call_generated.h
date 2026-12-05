@@ -359,6 +359,16 @@ static const u8 kapi_fixed_count[] = {
     2, /* install_begin_replace */
     3, /* v86s_run_batch */
     1, /* snd2_chip_run */
+    3, /* gfx2_display_enter */
+    1, /* gfx2_display_leave */
+    4, /* gfx2_palette_get */
+    2, /* gfx2_session_info */
+    2, /* osri_show */
+    3, /* gfx2_extended */
+    4, /* gfx2_ext_caps */
+    4, /* gfx2_check_actual */
+    6, /* gfx2_present_draw */
+    5, /* gfx2_surface_free_ref */
 };
 static const u8 kapi_fixed_kind[][KAPI_FIXED_MAX] = {
     { 0 }, /* gfx_init */
@@ -715,5 +725,15 @@ static const u8 kapi_fixed_kind[][KAPI_FIXED_MAX] = {
     { KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* install_begin_replace */
     { KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* v86s_run_batch */
     { KAPI_VALUE_INTEGER }, /* snd2_chip_run */
+    { KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* gfx2_display_enter */
+    { KAPI_VALUE_INTEGER }, /* gfx2_display_leave */
+    { KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER }, /* gfx2_palette_get */
+    { KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER }, /* gfx2_session_info */
+    { KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* osri_show */
+    { KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER }, /* gfx2_extended */
+    { KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER }, /* gfx2_ext_caps */
+    { KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* gfx2_check_actual */
+    { KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER }, /* gfx2_present_draw */
+    { KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER }, /* gfx2_surface_free_ref */
 };
 #endif

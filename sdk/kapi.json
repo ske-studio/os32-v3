@@ -1,6 +1,6 @@
 {
   "generations": {"os32x_format": 5, "kapi_abi": 3, "memory_layout": 4, "shlib_protocol": 2},
-  "version": 97,
+  "version": 98,
   "func_capacity": 384,
   "crt_kapi_symbol": "os32_kapi_v89",
   "data_fields": [
@@ -2110,6 +2110,16 @@
     {"name": "sys_same_file", "target": "vfs_same_file", "ret": "int", "args": ["const char *first", "const char *second"]},
     {"name": "install_begin_replace", "target": "install_begin_replace", "ret": "int", "args": ["const InstallPlanV1 *plan", "u32 *handle"], "in": [{"arg": "plan", "size": "sizeof(InstallPlanV1)"}], "out": [{"arg": "handle", "size": "sizeof(u32)"}]},
     {"name": "v86s_run_batch", "target": "v86s_run_batch", "ret": "int", "args": ["u32 sid", "const void *in", "void *batch"], "in": [{"arg": "in", "size": "sizeof(V86_BatchIn)"}], "out": [{"arg": "batch", "size": "sizeof(V86_Batch)"}]},
-    {"name": "snd2_chip_run", "target": "snd2_chip_run", "ret": "int", "args": ["u32 h"]}
+    {"name": "snd2_chip_run", "target": "snd2_chip_run", "ret": "int", "args": ["u32 h"]},
+    {"name": "gfx2_display_enter", "target": "gfx2_display_enter", "ret": "int", "args": ["u32 mode", "u32 *adapter", "u32 *gen"], "out": [{"arg": "adapter", "size": 4}, {"arg": "gen", "size": 4}], "invalid_length": "(u32)adapter - (u32)gen < 4 || (u32)gen - (u32)adapter < 4"},
+    {"name": "gfx2_display_leave", "target": "gfx2_display_leave", "ret": "int", "args": ["u32 adapter"]},
+    {"name": "gfx2_palette_get", "target": "gfx2_palette_get", "ret": "int", "args": ["u32 a", "u32 first", "u32 count", "u32 *rgb"], "out": [{"arg": "rgb", "len": "count", "unit": 4}], "invalid_length": "count > 256"},
+    {"name": "gfx2_session_info", "target": "gfx2_session_info", "ret": "int", "args": ["u32 a", "GFX2_SessionInfo *out"], "out": [{"arg": "out", "size": 32}]},
+    {"name": "osri_show", "ret": "int", "args": ["const char *path", "u32 duration_ms"], "in": [{"arg": "path", "target": true}], "target": "kapi_osri_show"},
+    {"name": "gfx2_extended", "target": "gfx2_extended", "ret": "int", "args": ["u32 a", "u32 gen", "const GFX2_ExtHeader *cmd"], "in": [{"arg": "cmd", "size": 8}]},
+    {"name": "gfx2_ext_caps", "target": "gfx2_ext_caps", "ret": "int", "args": ["u32 a", "u32 gen", "u32 code", "GFX2_ExtCaps *out"], "out": [{"arg": "out", "size": 16}]},
+    {"name": "gfx2_check_actual", "target": "gfx2_check_actual", "ret": "int", "args": ["u32 a", "u32 gen", "const GFX2_Op *op", "u32 *how"], "in": [{"arg": "op", "size": 80}], "out": [{"arg": "how", "size": 4}]},
+    {"name": "gfx2_present_draw", "target": "gfx2_present_draw", "ret": "int", "args": ["u32 a", "u32 head", "i16 x", "i16 y", "u16 w", "u16 h"]},
+    {"name": "gfx2_surface_free_ref", "target": "gfx2_surface_free_ref", "ret": "int", "args": ["u32 a", "u32 alloc_ag", "u32 sid", "u32 sg", "u32 *gone"], "out": [{"arg": "gone", "size": 4}]}
   ]
 }

@@ -1,0 +1,34 @@
+#ifndef OS32_GFX2_DRAW_H
+#define OS32_GFX2_DRAW_H
+
+typedef struct GX GX;
+typedef struct GXSurface GXSurface;
+typedef struct { int x, y, w, h; } GXRect;
+typedef struct { unsigned long kind, value; } GXColor;
+
+#define GX_COLOR_ARGB 0u
+#define GX_COLOR_INDEX 1u
+#define GX_USAGE_CPU 0u
+#define GX_USAGE_REUSE 1u
+
+int gfx2_draw_enter(unsigned long mode, GX **out);
+int gfx2_draw_attach(unsigned long adapter, GX **out);
+int gfx2_draw_borrow_display(GX *owner, GX **out);
+int gfx2_draw_screen(GX *g, GXSurface **borrowed);
+int gfx2_draw_mode(GX *g, unsigned long id);
+int gfx2_draw_close(GX *g);
+int gfx2_draw_create(GX *g, int w, int h, unsigned long fmt, unsigned long usage, GXSurface **out);
+int gfx2_draw_free(GXSurface *s);
+int gfx2_draw_palette(GX *g, unsigned long first, unsigned long n, const unsigned long *rgb);
+int gfx2_draw_fill(GXSurface *d, GXRect r, GXColor c);
+int gfx2_draw_line(GXSurface *d, int x, int y, int u, int v, GXColor c);
+int gfx2_draw_copy(GXSurface *d, GXRect dr, GXSurface *s, GXRect sr, const GXColor *raw_key);
+int gfx2_draw_stretch(GXSurface *d, GXRect dr, GXSurface *s, GXRect sr, int filter);
+int gfx2_draw_alpha(GXSurface *d, GXRect dr, GXSurface *s, GXRect sr, unsigned int opacity);
+int gfx2_draw_mono(GXSurface *d, GXRect r, const void *bits, unsigned long pitch, GXColor fg, const GXColor *bg);
+int gfx2_draw_put(GXSurface *d, GXRect r, const void *pixels, unsigned long pitch);
+int gfx2_draw_get(GXSurface *s, GXRect r, void *pixels, unsigned long pitch);
+int gfx2_draw_flush(GX *g);
+int gfx2_draw_present(GX *g, const GXRect *r);
+
+#endif

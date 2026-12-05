@@ -15,6 +15,9 @@
  *  sys/kern/exec/exec.c に入る。ホスト試験は shell_service_host.c (旧版 9520172b43c3)。
  * ======================================================================== */
 #include "shell_service.h"
+#include "sys/hal/gfx/v2/extended.h"
+#include "pgalloc.h"
+#include "paging.h"
 #include "appslot.h"        /* appslot_cur / appslot_get / APP_ID_SHELL / APP_STATE_RUNNING */
 #include "exec.h"           /* ring3_wm_depth / ring3_call_from_user / OS32_ERR_* */
 #include "gui.h"            /* GUI_SHELL_OWNER */
@@ -144,6 +147,127 @@ shell_svc_font_guard_run(int (*call)(void *), void *ctx)
     return r;
 }
 
+static int wm_context(u32 ret_addr)
+{
+    u32 reason;
+    return shell_caller_ok(ret_addr, &reason) && shell_read_context();
+}
+
+static int wm_caller(struct gfx2_ext_caller *caller, u32 ret_addr)
+{
+    if (!wm_context(ret_addr)) return 0;
+    caller->access = (struct caller_access){
+        .origin = CALLER_TRUSTED, .app_id = APP_ID_SHELL,
+        .pd_phys = paging_kernel_pd_phys(), .owner = LEDGER_OWNER_GSHELL
+    };
+    return 1;
+}
+
+static __attribute__((noinline)) int wm_reserved(u32 slot, u32 ret_addr)
+{
+    (void)slot; /* All reserved slots currently return the same status. */
+    return wm_context(ret_addr) ? OS32_ERR_NOSYS : OS32_ERR_INVAL;
+}
+
+/* Keep each reservation callable through its declared prototype. */
+#define WM_RESERVED(slot, name, args) \
+    static __attribute__((noinline)) int wm_##name args \
+    { \
+        return wm_reserved(slot, (u32)__builtin_return_address(0)); \
+    }
+
+WM_RESERVED(0, display_enter, (u32, u32 *, u32 *))
+WM_RESERVED(1, display_leave, (u32))
+WM_RESERVED(2, adapter_gen, (u32, u32 *))
+WM_RESERVED(3, caps, (u32, GFX2_Caps *, u32))
+WM_RESERVED(4, session_info, (u32, GFX2_SessionInfo *))
+WM_RESERVED(5, mode_count, (u32, u32, u32))
+WM_RESERVED(6, mode_get, (u32, u32, u32, u32, GFX2_ModeInfo *))
+WM_RESERVED(7, mode_set, (u32, u32, u32, u32, u32))
+WM_RESERVED(8, screen_surface, (u32, u32, u32, u32 *))
+WM_RESERVED(9, surface_create, (u32, u16, u16, u8, u8, u8, u32 *))
+WM_RESERVED(10, surface_desc, (u32, GFX2_SurfaceDesc *))
+WM_RESERVED(11, surface_free, (u32))
+WM_RESERVED(12, lock, (u32, u32, void **, u32 *))
+WM_RESERVED(13, unlock, (u32))
+WM_RESERVED(14, check_op, (u32, const GFX2_Op *, u32, u32, u32, u32, u32 *))
+WM_RESERVED(15, check_actual, (u32, u32, const GFX2_Op *, u32 *))
+WM_RESERVED(16, submit, (u32, const GFX2_Op *, u32, u32, u32 *, u32 *))
+WM_RESERVED(17, fence_wait, (u32, u32, u32))
+WM_RESERVED(18, fence_query, (u32, u32 *, u32 *))
+WM_RESERVED(19, palette_get, (u32, u32, u32, u32 *))
+WM_RESERVED(20, palette, (u32, u32, u32, const u32 *))
+WM_RESERVED(21, present, (u32, u32, i16, i16, u16, u16))
+WM_RESERVED(22, present_draw, (u32, u32, i16, i16, u16, u16))
+static __attribute__((noinline)) int wm_extended(u32 a, u32 gen, const GFX2_ExtHeader *cmd)
+{
+    struct gfx2_ext_caller caller;
+    if (!wm_caller(&caller, (u32)__builtin_return_address(0))) return OS32_ERR_INVAL;
+    return gfx2_extended_for(&caller, a, gen, cmd);
+}
+
+static __attribute__((noinline)) int wm_ext_caps(u32 a, u32 gen, u32 code, GFX2_ExtCaps *out)
+{
+    struct gfx2_ext_caller caller;
+    if (!wm_caller(&caller, (u32)__builtin_return_address(0))) return OS32_ERR_INVAL;
+    return gfx2_ext_caps_for(&caller, a, gen, code, out);
+}
+
+WM_RESERVED(25, cursor_image, (u32, u32, u32))
+WM_RESERVED(26, cursor_move, (u32, u32, i32, i32))
+WM_RESERVED(27, cursor_show, (u32, u32, u32))
+WM_RESERVED(28, bind_window, (u32, u32, u32, u32, u32, u32, u32))
+WM_RESERVED(29, copy_window, (u32, GXRect, int, int))
+WM_RESERVED(30, unbind_window, (u32))
+WM_RESERVED(31, palette_replace, (u32, u32, const u32 *))
+#undef WM_RESERVED
+
+static const WmGfx wm_gfx = {
+    .version = 1, .size = sizeof(WmGfx),
+    .display_enter = wm_display_enter,
+    .display_leave = wm_display_leave,
+    .adapter_gen = wm_adapter_gen,
+    .caps = wm_caps,
+    .session_info = wm_session_info,
+    .mode_count = wm_mode_count,
+    .mode_get = wm_mode_get,
+    .mode_set = wm_mode_set,
+    .screen_surface = wm_screen_surface,
+    .surface_create = wm_surface_create,
+    .surface_desc = wm_surface_desc,
+    .surface_free = wm_surface_free,
+    .lock = wm_lock,
+    .unlock = wm_unlock,
+    .check_op = wm_check_op,
+    .check_actual = wm_check_actual,
+    .submit = wm_submit,
+    .fence_wait = wm_fence_wait,
+    .fence_query = wm_fence_query,
+    .palette_get = wm_palette_get,
+    .palette = wm_palette,
+    .present = wm_present,
+    .present_draw = wm_present_draw,
+    .extended = wm_extended,
+    .ext_caps = wm_ext_caps,
+    .cursor_image = wm_cursor_image,
+    .cursor_move = wm_cursor_move,
+    .cursor_show = wm_cursor_show,
+    .bind_window = wm_bind_window,
+    .copy_window = wm_copy_window,
+    .unbind_window = wm_unbind_window,
+    .palette_replace = wm_palette_replace,
+};
+
+static __attribute__((noinline)) int shell_gfx_table_get(u32 version, u32 required,
+                                                         const WmGfx **out)
+{
+    struct gfx2_ext_caller caller;
+    const WmGfx *table = &wm_gfx;
+    if (!wm_caller(&caller, (u32)__builtin_return_address(0))) return OS32_ERR_INVAL;
+    if (version != table->version || required > table->size) return OS32_ERR_VERSION;
+    return copy_to_caller(&caller.access, out, &table, sizeof(table)) ? 0 : OS32_ERR_INVAL;
+}
+
 void shell_service_publish(u32 load_addr, u32 text_size)
 {
     u32 hi = load_addr + text_size;
@@ -161,6 +285,7 @@ void shell_service_publish(u32 load_addr, u32 text_size)
     g_shell_service.font_source_validate = shell_svc_font_source_validate;
     g_shell_service.font_source_close = shell_svc_font_source_close;
     g_shell_service.font_guard_run = shell_svc_font_guard_run;
+    g_shell_service.gfx_table_get = shell_gfx_table_get;
     g_shell_text_lo = load_addr;
     g_shell_text_hi = hi;
     g_shell_active = 1;

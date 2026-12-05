@@ -34,9 +34,9 @@
 
 /* 表の印 ("SVS1" の little endian) と版。欄の追加・意味の変更で版を上げる。 */
 #define SHELL_SERVICE_MAGIC 0x31535653u
-#define SHELL_SERVICE_VERSION 2u
-/* i386 での表の大きさ (u32 3 語 + 関数番地 5 語)。 */
-#define SHELL_SERVICE_SIZE 32u
+#define SHELL_SERVICE_VERSION 3u
+/* ILP32 の版3。u32 3語と関数番地6語。 */
+#define SHELL_SERVICE_SIZE 36u
 
 /* shell_service_reject_last の理由番号 (どの段で落ちたか)。 */
 #define SHELL_SVC_REJ_INACTIVE  1   /* 段 A: 登録されていない (retire 後・publish 前) */
@@ -44,6 +44,45 @@
 #define SHELL_SVC_REJ_CTX_OPEN  3   /* 段 B: open/close の文脈でない (WM 中・app 由来など) */
 #define SHELL_SVC_REJ_CTX_READ  4   /* 段 B: read/validate の文脈でない */
 #define SHELL_SVC_REJ_CTX_GUARD 5   /* 段 B: font_guard_run の文脈でない (read と同じ条件) */
+
+#include "os32_gfx2.h"
+#include "os32_gfx2_draw.h"
+
+typedef struct WmGfx {
+    u32 version, size;
+    int (*display_enter)(u32 mode, u32 *adapter, u32 *gen);
+    int (*display_leave)(u32 adapter);
+    int (*adapter_gen)(u32 a, u32 *gen);
+    int (*caps)(u32 a, GFX2_Caps *o, u32 size);
+    int (*session_info)(u32 a, GFX2_SessionInfo *out);
+    int (*mode_count)(u32 a, u32 head, u32 fmt);
+    int (*mode_get)(u32 a, u32 head, u32 fmt, u32 i, GFX2_ModeInfo *o);
+    int (*mode_set)(u32 a, u32 head, u32 conn_mask, u32 mode_id, u32 sid);
+    int (*screen_surface)(u32 a, u32 head, u32 role, u32 *sid);
+    int (*surface_create)(u32 a, u16 w, u16 h, u8 fmt, u8 pool, u8 usage, u32 *sid);
+    int (*surface_desc)(u32 sid, GFX2_SurfaceDesc *o);
+    int (*surface_free)(u32 sid);
+    int (*lock)(u32 sid, u32 flags, void **va, u32 *pitch);
+    int (*unlock)(u32 sid);
+    int (*check_op)(u32 a, const GFX2_Op *shape, u32 sfmt, u32 dfmt, u32 spool, u32 dpool, u32 *how);
+    int (*check_actual)(u32 a, u32 gen, const GFX2_Op *op, u32 *how);
+    int (*submit)(u32 a, const GFX2_Op *ops, u32 n, u32 gen, u32 *done, u32 *fence);
+    int (*fence_wait)(u32 a, u32 fence, u32 deadline_ms);
+    int (*fence_query)(u32 a, u32 *completed, u32 *failed_upto);
+    int (*palette_get)(u32 a, u32 first, u32 count, u32 *rgb);
+    int (*palette)(u32 a, u32 first, u32 count, const u32 *xrgb);
+    int (*present)(u32 a, u32 head, i16 x, i16 y, u16 w, u16 h);
+    int (*present_draw)(u32 a, u32 head, i16 x, i16 y, u16 w, u16 h);
+    int (*extended)(u32 a, u32 gen, const GFX2_ExtHeader *cmd);
+    int (*ext_caps)(u32 a, u32 gen, u32 code, GFX2_ExtCaps *out);
+    int (*cursor_image)(u32 a, u32 head, u32 sid);
+    int (*cursor_move)(u32 a, u32 head, i32 x, i32 y);
+    int (*cursor_show)(u32 a, u32 head, u32 show);
+    int (*bind_window)(u32 window, u32 a, u32 ag, u32 sid, u32 sg, u32 w, u32 h);
+    int (*copy_window)(u32 window, GXRect src, int dx, int dy);
+    int (*unbind_window)(u32 window);
+    int (*palette_replace)(u32 a, u32 count, const u32 *rgb);
+} WmGfx;
 
 typedef struct {
     u32 magic, version;            /* SHELL_SERVICE_MAGIC / SHELL_SERVICE_VERSION */
@@ -57,6 +96,7 @@ typedef struct {
      * で撤去 (ラスタは整数だけ)、欄・版はそのまま。再入・IRQ/例外文脈は
      * OS32_ERR_BUSY (この呼出しだけ KCG)。 */
     i32 (__cdecl *font_guard_run)(int (*call)(void *), void *ctx);
+    int (*gfx_table_get)(u32 version, u32 required, const WmGfx **out);
 } ShellService;
 
 #if defined(__i386__) || (defined(__powerpc__) && __SIZEOF_POINTER__ == 4)

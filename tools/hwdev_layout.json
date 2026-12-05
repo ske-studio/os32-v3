@@ -137,6 +137,16 @@
       "status",
       "type"
     ],
+    "GFX2_ExtCaps": [
+      "exact",
+      "hw",
+      "now_hw",
+      "now_sw"
+    ],
+    "GFX2_ExtHeader": [
+      "bytes",
+      "code"
+    ],
     "GFX2_HeadInfo": [
       "attached",
       "connector_mask",
@@ -193,6 +203,16 @@
       "sw",
       "sx",
       "sy"
+    ],
+    "GFX2_SessionInfo": [
+      "adapter_gen",
+      "colors",
+      "display_fmt",
+      "lease_count",
+      "lease_first",
+      "lease_mask",
+      "owner_app",
+      "transfer_fmt"
     ],
     "GFX2_SurfaceDesc": [
       "bytes",
@@ -595,13 +615,18 @@
       "gfx2_adapter_gen",
       "gfx2_adapter_info",
       "gfx2_caps",
+      "gfx2_check_actual",
       "gfx2_check_op",
       "gfx2_connector_edid",
       "gfx2_connector_info",
       "gfx2_cursor_image",
       "gfx2_cursor_move",
       "gfx2_cursor_show",
+      "gfx2_display_enter",
+      "gfx2_display_leave",
       "gfx2_dpms",
+      "gfx2_ext_caps",
+      "gfx2_extended",
       "gfx2_fence_query",
       "gfx2_fence_wait",
       "gfx2_flip",
@@ -612,12 +637,16 @@
       "gfx2_mode_get",
       "gfx2_mode_set",
       "gfx2_palette",
+      "gfx2_palette_get",
       "gfx2_present",
+      "gfx2_present_draw",
       "gfx2_screen_surface",
+      "gfx2_session_info",
       "gfx2_submit",
       "gfx2_surface_create",
       "gfx2_surface_desc",
       "gfx2_surface_free",
+      "gfx2_surface_free_ref",
       "gfx2_unlock",
       "gfx2_vblank_wait",
       "gfx_add_dirty_rect",
@@ -758,6 +787,7 @@
       "np2_get_clock",
       "np2_get_cpu",
       "np2_get_version",
+      "osri_show",
       "paging_enabled",
       "paging_is_present",
       "path_get_cwd",

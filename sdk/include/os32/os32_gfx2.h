@@ -121,6 +121,40 @@ typedef struct { unsigned short vendor, device; unsigned long subsys; unsigned c
 typedef struct { unsigned long head, attached, connector_mask; signed short x, y; unsigned short w, h; unsigned long rotation, mode_id, scanout_sid, fmt_scanout; unsigned short max_w, max_h; unsigned long reserved[6]; } GFX2_HeadInfo;
 typedef struct { unsigned long id, type, possible_heads, clone_mask, status, edid_blocks; char monitor_name[16]; unsigned short mm_w, mm_h; unsigned long preferred_mode_id, reserved[4]; } GFX2_ConnectorInfo;
 typedef struct { unsigned long id; unsigned short w, h; unsigned long fmt, refresh_mhz, pixclk_khz; unsigned short htotal, vtotal; unsigned long hsync_khz10, flags; unsigned char source, scaling; unsigned short pad; unsigned long reserved; } GFX2_ModeInfo;
+typedef struct { unsigned long owner_app, adapter_gen, display_fmt, transfer_fmt, colors, lease_mask, lease_first, lease_count; } GFX2_SessionInfo;
+typedef struct { unsigned long code, bytes; } GFX2_ExtHeader;
+typedef struct { unsigned long hw, now_hw, now_sw, exact; } GFX2_ExtCaps;
+#define GFX2_EXT_MASKED_ROP 1u
+#define GFX2_EXT_COMPOSITE 2u
+#define GFX2_EXT_VIDEO_UPLOAD 3u
+#define GFX2_EXT_OVERLAY_SET 4u
+#define GFX2_EXT_OVERLAY_OFF 5u
+#define GFX2_EXT_MPEG_BLOCK 6u
+#define GFX2_EXT_VIDEO_BLIT 7u
+#define GFX2_EXT_TILED_SURFACE 8u
+#define GFX2_EXT_3D_DRAW 32u
+#define GFX2_EXT_3D_RASTER 33u
+#define GFX2_EXT_3D_VERTEX 34u
+#define GFX2_EXT_3D_TEXTURE 35u
+#define GFX2_EXT_3D_PROGRAM 36u
+#define GFX2_EXT_3D_CONSTANT 37u
+#define GFX2_EXT_3D_TARGET 38u
+#define GFX2_EXT_3D_CLEAR 39u
+#define GFX2_EXT_3D_DEPTH_STENCIL 40u
+#define GFX2_EXT_3D_BLEND 41u
+#define GFX2_EXT_3D_QUERY 42u
+
+int gfx2_display_enter(unsigned long mode, unsigned long *adapter, unsigned long *gen);
+int gfx2_display_leave(unsigned long adapter);
+int gfx2_palette_get(unsigned long a, unsigned long first, unsigned long count, unsigned long *rgb);
+int gfx2_session_info(unsigned long a, GFX2_SessionInfo *out);
+int osri_show(const char *path, unsigned long duration_ms);
+int gfx2_extended(unsigned long a, unsigned long gen, const GFX2_ExtHeader *cmd);
+int gfx2_ext_caps(unsigned long a, unsigned long gen, unsigned long code, GFX2_ExtCaps *out);
+int gfx2_check_actual(unsigned long a, unsigned long gen, const GFX2_Op *op, unsigned long *how);
+int gfx2_present_draw(unsigned long a, unsigned long head, signed short x, signed short y, unsigned short w, unsigned short h);
+int gfx2_surface_free_ref(unsigned long a, unsigned long alloc_ag, unsigned long sid, unsigned long sg, unsigned long *gone);
+
 int gfx2_adapter_count(void);
 int gfx2_adapter_info(unsigned long a, GFX2_AdapterInfo *o);
 int gfx2_adapter_gen(unsigned long a, unsigned long *gen);

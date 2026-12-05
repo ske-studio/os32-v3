@@ -11,9 +11,9 @@ from tests.support.media import Failure, main, require
 FIXTURE = Path("tests/support/fixtures/loop_mount/mount.c")
 
 
-def probe(flags):
+def probe(flags, *, extra_sources=(), output=None):
     cc = Path(os.environ["CROSS_DIR"]) / "bin/i386-elf-gcc"
-    exe = Path(os.environ["OS32_VERIFY_OUT"]) / "loop-mount"
+    exe = (output or Path(os.environ["OS32_VERIFY_OUT"])) / "loop-mount"
     shell = exe.with_suffix(".o")
     subprocess.run([cc, "-O2", "-ffunction-sections", "-fdata-sections", "-nostdlib",
                     "-D__OS32_USERLAND__", "-I.", "-Isdk/include", "-Isdk/include/os32",
@@ -50,7 +50,7 @@ def probe(flags):
                  f"-Wa,-I{directory}"]
     subprocess.run([cc, *flags, "-O2", "-ffreestanding", "-ffunction-sections", "-fdata-sections",
                     "-D__cdecl=", "-nostdlib", *["-I" + path for path in includes], FIXTURE, shell,
-                    "tests/support/fixtures/input_policy/entry.S", *sources,
+                    "tests/support/fixtures/input_policy/entry.S", *sources, *extra_sources,
                     "-Wl,--gc-sections", "-lc", "-lgcc", "-o", exe], check=True)
     result = subprocess.run(["qemu-i386", exe], stdout=subprocess.PIPE, timeout=30)
     rc = result.returncode
