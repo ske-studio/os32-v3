@@ -34,14 +34,18 @@ struct gfx2_adapter gfx2_adapters[GFX2_MAX_ADAPTERS];
 
 #if CASE == 34
 static u8 banks[2][GFX_BB_PLANES][GFX_PLANE_SZ];
+static u8 parent_scan[GFX_BB_PLANES][GFX_PLANE_SZ];
 static u16 chars[TVRAM_COLS * TVRAM_ROWS], attrs[TVRAM_COLS * TVRAM_ROWS];
 static int visible_page, access_page;
-int vram_scroll_y;
+static unsigned phase, pram_count;
+static u8 pram[GDC_PRAM_BYTES];
 
 static void port(unsigned reg, unsigned value)
 {
     if (reg == GDC_DISP_PAGE) visible_page = value == GDC_PAGE_1;
     if (reg == GDC_ACCESS_PAGE) access_page = value == GDC_PAGE_1;
+    if (reg == GDC_GFX_CMD && value == GDC_CMD_SCROLL) pram_count = 0;
+    if (reg == GDC_GFX_PARAM && pram_count < sizeof(pram)) pram[pram_count++] = value;
 }
 
 static void *vram_plane(u32 address)
@@ -61,16 +65,19 @@ static void *vram_plane(u32 address)
 #define P2V(address) vram_plane(address)
 #define P2V_IO(address) ((address) == TVRAM_CHAR_BASE ? chars : attrs)
 #define _out(reg, value) port(reg, value)
-#define _in(reg) GDC_STAT_VSYNC
+#define _in(reg) ((++phase & 1) ? GDC_STAT_VSYNC : 0)
 #include "sys/platform/pc98/gfx_init.c"
+#include "sys/platform/pc98/gfx_scroll.c"
 #pragma pop_macro("P2V_IO")
 #pragma pop_macro("P2V")
 
 void palette_init(void) {}
-void gfx_scroll_init(void) { gfx_scroll_reset_origin(); }
 struct SplashRaster *pc98_splash_raster_state(void) { __builtin_trap(); }
 int pc98_splash_raster_table(struct SplashRaster *state, const GFX_RasterPalTable *table)
 { __builtin_trap(); }
+#else
+void display_scroll(int y, int height, int flip, int page) { __builtin_trap(); }
+void display_flip_pages(int display, int access) { __builtin_trap(); }
 #endif
 
 static void initialize(void)
@@ -336,13 +343,32 @@ static int enter_child(void)
 #if CASE == 34
 static void check_planar_parent(void)
 {
+    const int origin = PARENT_ORIGIN;
+    unsigned first = origin * GFX_BPL;
+    unsigned second = (origin + 1) % GFX_HEIGHT * GFX_BPL;
+    gfx_hardware_scroll(origin);
     bb[0][0] = 0x80;
-    gfx_add_dirty_rect(0, 0, 32, 1);
+    bb[0][GFX_BPL] = 0x40;
+    gfx_add_dirty_rect(0, 0, 32, 2);
     gfx_present_dirty();
+    if (origin == GFX_HEIGHT - 1) gfx_present_dirty(); /* Return with DP=1. */
+    if (origin == 137) gfx_hardware_scroll(0); /* Program SAD on page 1, then flip. */
     bb[1][40] = 0x80;
     gfx_add_dirty_rect(320, 0, 32, 1);
     gfx_present_dirty();
-    check(banks[visible_page][0][0] == 0x80, "x=0 present before child");
+    check(banks[visible_page][0][first] == 0x80 && banks[visible_page][0][second] == 0x40,
+          "physical rows before child");
+    int front = visible_page, back = access_page;
+    int sad_base = origin == 137 ? GFX_HEIGHT * GFX_WPL : 0;
+    check(front == (origin == GFX_HEIGHT - 1) && back == (front ^ 1),
+          "DP/WP before child");
+    check(pram_count == sizeof(pram) &&
+          (pram[0] | pram[1] << 8) == sad_base + origin * GFX_WPL &&
+          (pram[4] | pram[5] << 8) == sad_base,
+          "SAD before child");
+    u8 parent_pram[GDC_PRAM_BYTES];
+    kmemcpy(parent_pram, pram, sizeof(parent_pram));
+    kmemcpy(parent_scan, banks[front], sizeof(parent_scan));
     bb[1][40] = 0x40; /* An unregistered change inside the old prev_dirty. */
     bb[2][60] = 0x80;
     gfx_add_dirty_rect(480, 0, 32, 1);
@@ -352,22 +378,28 @@ static void check_planar_parent(void)
     appslot_gfx_owner_exit(APP_ID_MIN);
     owner = APP_ID_SHELL;
     appslot_switch_to(owner);
-    check(banks[visible_page][0][0] == 0x80, "x=0 present immediately after restore");
-    check(banks[visible_page][1][40] == 0x80 && !banks[visible_page][2][60],
+    check(vram_scroll_y == origin && pram_count == sizeof(pram), "restore scroll origin");
+    for (unsigned i = 0; i < sizeof(pram); ++i)
+        check(pram[i] == parent_pram[i], "restore SAD and SL");
+    check(visible_page == front && access_page == back && gfx_display_page == front &&
+          gfx_flip_enabled, "restore DP/WP and flip");
+    check(banks[front][0][first] == 0x80 && banks[front][0][second] == 0x40,
+          "restore physical row order");
+    check(banks[front][1][first + 40] == 0x80 && !banks[front][2][first + 60],
           "restore uses committed pixels");
     check(bb[1][40] == 0x40 && bb[2][60] == 0x80 &&
           dirty_queue.count == 1 && gfx_dirty_at(&dirty_queue, 0)->x == 480,
           "restore preserves uncommitted CLIENT and dirty");
-    int identical = 1;
     for (unsigned plane = 0; plane < GFX_BB_PLANES; ++plane)
         for (unsigned i = 0; i < GFX_PLANE_SZ; ++i)
-            identical &= banks[0][plane][i] == banks[1][plane][i];
+            check(banks[0][plane][i] == parent_scan[plane][i] &&
+                  banks[1][plane][i] == parent_scan[plane][i], "restore both banks");
     int previous = prev_dirty.count;
     gfx_present_dirty();
-    check(banks[visible_page][2][60] == 0x80, "x=480 present after restore");
-    check(banks[visible_page][0][0] == 0x80, "x=0 lost after x=480 present");
-    check(banks[visible_page][1][40] == 0x80, "x=320 committed pixel survives x=480 present");
-    check(identical, "parent banks differ at restore");
+    check(banks[visible_page][2][first + 60] == 0x80, "x=480 present after restore");
+    check(banks[visible_page][0][first] == 0x80 && banks[visible_page][0][second] == 0x40,
+          "committed rows survive x=480 present");
+    check(banks[visible_page][1][first + 40] == 0x80, "x=320 committed pixel survives x=480 present");
     check(previous == 0, "parent previous dirty survived restore");
     passed();
 }

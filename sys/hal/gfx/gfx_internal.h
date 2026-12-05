@@ -33,6 +33,7 @@ extern int gfx_current_height;  /* 現在高さ: planar 200/400、packed は選�
 /* ページフリッピング状態 (200/400ライン共通) */
 extern int gfx_flip_enabled;     /* 0=無効, 1=有効 */
 extern int gfx_display_page;     /* 現在表示中のページ (0 or 1) */
+extern int gfx_scroll_page;
 
 #define MAX_DIRTY_RECTS 64
 typedef struct {

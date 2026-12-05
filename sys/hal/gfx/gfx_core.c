@@ -51,6 +51,7 @@ DirtyRectQueue prev_dirty = {0};   /* 前フレームdirty (ステイルペー�
 
 int gfx_flip_enabled = 0;
 int gfx_display_page = 0;
+int gfx_scroll_page;   /* Page used when SAD was last programmed. */
 
 /* ======================================================================== */
 /*  HAL バックエンド選択とカウンタ (GUI v1.1, レーン H1)                     */
@@ -333,6 +334,7 @@ static int gfx_kapi_claim(void)
 struct parent_display {
     GfxBackend *backend;
     u32 bytes, pages, legacy200;
+    int origin, display_page, scroll_page;
     bool has_scan;
     DirtyRectQueue dirty;
     PaletteEntry palette[16];
@@ -364,6 +366,9 @@ static int capture_parent(void **out)
     image->has_scan = has_scan;
     image->backend = g_backend;
     image->legacy200 = gfx_current_height == 200;
+    image->origin = vram_scroll_y;
+    image->display_page = gfx_display_page;
+    image->scroll_page = gfx_scroll_page;
     kmemcpy(image->palette, palette_get_all(), sizeof(image->palette));
     image->dirty = dirty_queue;
     kmemcpy(image->pixels, bb[0], bytes);
@@ -430,7 +435,15 @@ static int restore_parent(void *saved)
     if (display_provider_restore_palette(g_backend, 0, count, rgb)) return OS32_ERR_IO;
     gfx2_pal_set_v1(0, count, rgb);
     kmemcpy(bb[0], image->pixels + (image->has_scan ? image->bytes : 0), image->bytes);
+    if (g_backend->bb_format == GFX_BB_PLANAR4)
+        vram_scroll_y = image->origin;
     if (gfx_present_restore()) return OS32_ERR_IO;
+    if (g_backend->bb_format == GFX_BB_PLANAR4) {
+        gfx_display_page = image->display_page;
+        gfx_scroll_page = image->scroll_page;
+        display_scroll(vram_scroll_y, gfx_current_height, gfx_flip_enabled, gfx_scroll_page);
+        display_flip_pages(gfx_display_page, gfx_display_page ^ 1);
+    }
     kmemcpy(bb[0], image->pixels, image->bytes);
     dirty_queue = image->dirty;
     return publish_display(APP_ID_SHELL);

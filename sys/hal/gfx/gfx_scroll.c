@@ -21,6 +21,7 @@ void gfx_hardware_scroll(int lines)
     if (vram_scroll_y < 0) vram_scroll_y += gfx_current_height;
     vram_scroll_y %= gfx_current_height;
 
+    gfx_scroll_page = gfx_display_page;
     display_scroll(vram_scroll_y, gfx_current_height,
-                   gfx_flip_enabled, gfx_display_page);
+                   gfx_flip_enabled, gfx_scroll_page);
 }

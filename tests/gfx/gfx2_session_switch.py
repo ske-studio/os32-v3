@@ -31,20 +31,23 @@ CASES = {
 def verify(config):
     failures = []
     for case, observation in CASES.items():
-        try:
-            run_case(case, observation)
-        except SystemExit as exc:
-            failures.append(str(exc))
+        origins = (0, 399, 137) if case == 34 else (0,)
+        for origin in origins:
+            try:
+                run_case(case, observation, origin)
+            except SystemExit as exc:
+                failures.append(str(exc))
     if failures:
         raise SystemExit("\n".join(failures))
 
 
-def run_case(case, observation):
+def run_case(case, observation, origin):
     flags = [f"-DCASE={case}", "-D__cdecl=", "-fdata-sections",
              "-Itests/support/fixtures/input_policy"]
     platform_sources = []
     if case == 34:
         platform_sources.append("sys/platform/pc98/video/gfx_vram.c")
+        flags.append(f"-DPARENT_ORIGIN={origin}")
     with tempfile.TemporaryDirectory() as temporary:
         if case in (3, 22, 24, 31):
             # Exercise the real OF grant and palette policy, with the same
@@ -62,7 +65,7 @@ def run_case(case, observation):
         else:
             flags += ["-DOF_FIXTURE=0"]
         run_host("gfx2_session_switch", [
-            "sys/hal/gfx/gfx_present.c", "sys/hal/gfx/gfx_dirty.c",
+            "sys/hal/gfx/gfx_present.c", "sys/hal/gfx/gfx_dirty.c", "sys/hal/gfx/gfx_scroll.c",
             "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/surface.c",
             "sys/hal/gfx/v2/modeset.c", "sys/hal/gfx/v2/v1_bridge.c",
             "sys/hal/gfx/v2/lock.c", "sys/kern/exec/appslot.c", "sys/kern/kstring_c.c",
