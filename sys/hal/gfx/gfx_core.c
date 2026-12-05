@@ -435,13 +435,14 @@ static int restore_parent(void *saved)
     if (display_provider_restore_palette(g_backend, 0, count, rgb)) return OS32_ERR_IO;
     gfx2_pal_set_v1(0, count, rgb);
     kmemcpy(bb[0], image->pixels + (image->has_scan ? image->bytes : 0), image->bytes);
-    if (g_backend->bb_format == GFX_BB_PLANAR4)
+    if (g_backend->bb_format == GFX_BB_PLANAR4) {
         vram_scroll_y = image->origin;
+        gfx_scroll_page = image->scroll_page;
+        display_scroll(vram_scroll_y, gfx_current_height, gfx_flip_enabled, gfx_scroll_page);
+    }
     if (gfx_present_restore()) return OS32_ERR_IO;
     if (g_backend->bb_format == GFX_BB_PLANAR4) {
         gfx_display_page = image->display_page;
-        gfx_scroll_page = image->scroll_page;
-        display_scroll(vram_scroll_y, gfx_current_height, gfx_flip_enabled, gfx_scroll_page);
         display_flip_pages(gfx_display_page, gfx_display_page ^ 1);
     }
     kmemcpy(bb[0], image->pixels, image->bytes);

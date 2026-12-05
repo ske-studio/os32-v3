@@ -38,11 +38,21 @@ static u8 parent_scan[GFX_BB_PLANES][GFX_PLANE_SZ];
 static u16 chars[TVRAM_COLS * TVRAM_ROWS], attrs[TVRAM_COLS * TVRAM_ROWS];
 static int visible_page, access_page;
 static unsigned phase, pram_count;
+static unsigned replay_flips;
+static u8 parent_pram[GDC_PRAM_BYTES];
 static u8 pram[GDC_PRAM_BYTES];
 
 static void port(unsigned reg, unsigned value)
 {
-    if (reg == GDC_DISP_PAGE) visible_page = value == GDC_PAGE_1;
+    if (reg == GDC_DISP_PAGE) {
+        int next = value == GDC_PAGE_1;
+        if (replay_flips && next != visible_page) {
+            for (unsigned i = 0; i < sizeof(pram); i++)
+                check(pram[i] == parent_pram[i], "parent SAD before replay flip");
+            replay_flips--;
+        }
+        visible_page = next;
+    }
     if (reg == GDC_ACCESS_PAGE) access_page = value == GDC_PAGE_1;
     if (reg == GDC_GFX_CMD && value == GDC_CMD_SCROLL) pram_count = 0;
     if (reg == GDC_GFX_PARAM && pram_count < sizeof(pram)) pram[pram_count++] = value;
@@ -302,7 +312,13 @@ static void setup(unsigned bytes)
     ledger_surfaces[1].first = 1;
     ledger_surfaces[1].backing = LEDGER_SB_VRAM;
 #if CASE == 34
-    mode = (GfxMode){.width=GFX_WIDTH, .height=GFX_HEIGHT, .pitch=GFX_BPL, .format=GFX_FMT_PLANAR4};
+    static const GfxMode planar_modes[] = {
+        {.width=GFX_WIDTH, .height=GFX_HEIGHT, .pitch=GFX_BPL, .format=GFX_FMT_PLANAR4},
+        {.width=GFX_WIDTH, .height=GFX_HEIGHT_200, .pitch=GFX_BPL, .format=GFX_FMT_PLANAR4}
+    };
+    provider.v1->modes = planar_modes;
+    provider.v1->mode_count = 2;
+    mode = planar_modes[0];
     provider.kind = LEDGER_SF_PC98;
     provider.display_per_plane = true;
     provider.start_selected_mode = pc98_start_selected_mode;
@@ -321,7 +337,11 @@ static void setup(unsigned bytes)
         .v1=provider.v1,.kind=provider.kind,.provider=&provider};
     appslot_gui_registration(1);
     u32 a, gen;
-    check(!gfx_enter_for(APP_ID_SHELL, 0, &a, &gen), "parent start");
+    u32 parent_mode = 0;
+#if CASE == 34
+    parent_mode = PARENT_HEIGHT == GFX_HEIGHT_200 ? 2 : 1;
+#endif
+    check(!gfx_enter_for(APP_ID_SHELL, parent_mode, &a, &gen), "parent start");
     AppSlot *child = appslot_at(APP_ID_MIN);
     child->state = APP_STATE_RUNNING;
     child->cpl3 = child->gui = 1;
@@ -344,14 +364,15 @@ static int enter_child(void)
 static void check_planar_parent(void)
 {
     const int origin = PARENT_ORIGIN;
+    check(gfx_current_height == PARENT_HEIGHT, "parent mode height");
     unsigned first = origin * GFX_BPL;
-    unsigned second = (origin + 1) % GFX_HEIGHT * GFX_BPL;
+    unsigned second = (origin + 1) % PARENT_HEIGHT * GFX_BPL;
     gfx_hardware_scroll(origin);
     bb[0][0] = 0x80;
     bb[0][GFX_BPL] = 0x40;
     gfx_add_dirty_rect(0, 0, 32, 2);
     gfx_present_dirty();
-    if (origin == GFX_HEIGHT - 1) gfx_present_dirty(); /* Return with DP=1. */
+    if (origin == PARENT_HEIGHT - 1) gfx_present_dirty(); /* Return with DP=1. */
     if (origin == 137) gfx_hardware_scroll(0); /* Program SAD on page 1, then flip. */
     bb[1][40] = 0x80;
     gfx_add_dirty_rect(320, 0, 32, 1);
@@ -359,14 +380,16 @@ static void check_planar_parent(void)
     check(banks[visible_page][0][first] == 0x80 && banks[visible_page][0][second] == 0x40,
           "physical rows before child");
     int front = visible_page, back = access_page;
-    int sad_base = origin == 137 ? GFX_HEIGHT * GFX_WPL : 0;
-    check(front == (origin == GFX_HEIGHT - 1) && back == (front ^ 1),
+    int sad_base = origin == 137 ? PARENT_HEIGHT * GFX_WPL : 0;
+    check(front == (origin == PARENT_HEIGHT - 1) && back == (front ^ 1),
           "DP/WP before child");
     check(pram_count == sizeof(pram) &&
           (pram[0] | pram[1] << 8) == sad_base + origin * GFX_WPL &&
           (pram[4] | pram[5] << 8) == sad_base,
           "SAD before child");
-    u8 parent_pram[GDC_PRAM_BYTES];
+    int line_repeat = GFX_HEIGHT / PARENT_HEIGHT;
+    check((pram[2] >> 4 | pram[3] << 4) == (PARENT_HEIGHT - origin) * line_repeat &&
+          (pram[6] >> 4 | pram[7] << 4) == origin * line_repeat, "SL before child");
     kmemcpy(parent_pram, pram, sizeof(parent_pram));
     kmemcpy(parent_scan, banks[front], sizeof(parent_scan));
     bb[1][40] = 0x40; /* An unregistered change inside the old prev_dirty. */
@@ -374,7 +397,9 @@ static void check_planar_parent(void)
     gfx_add_dirty_rect(480, 0, 32, 1);
     check(!enter_child(), "planar child enter");
     check(!gfx2_display_leave(0), "planar child leave");
+    replay_flips = 2;
     check(gfx_resume_parent(APP_ID_SHELL, APP_ID_MIN, 5) == 1, "planar parent restore");
+    check(!replay_flips && gfx_current_height == PARENT_HEIGHT, "parent replay and height");
     appslot_gfx_owner_exit(APP_ID_MIN);
     owner = APP_ID_SHELL;
     appslot_switch_to(owner);
