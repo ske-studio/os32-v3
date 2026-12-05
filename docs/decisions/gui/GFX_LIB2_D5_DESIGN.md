@@ -1,7 +1,7 @@
 # gfx-lib2 詳細5　第6稿　保持型動画表示とカーソル
 
 > 出所: gfx-lib2 の d5/DESIGN.final.md（2026-12-05、fable reviewer 全体承認、P1 0件）。
-> 状態: **現行 (2026-12-06)** — 2026-12-05 の版が確定 (fixture 先行) (境目の表 SHARED v4 に合わせた r6、sol の確かめ CHECK.r6、PM が末尾の行を反映)。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。承認と確定は 2026-12-05 の版に対する物。この版は sol のレビュー r1〜r3（要修正）の直しと 2026-12-06 のユーザー決定 3 件を反映した所で、確定は再レビューの後。
+> 状態: **現行 (2026-12-06)** — 2026-12-05 の版が確定 (fixture 先行) (境目の表 SHARED v4 に合わせた r6、sol の確かめ CHECK.r6、PM が末尾の行を反映)。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。承認と確定は 2026-12-05 の版に対する物。この版は sol のレビュー r1〜r4（要修正）の直しと 2026-12-06 のユーザー決定 3 件を反映した所で、確定は再レビューの後。
 
 基点 main 3e9748338。[段0](GFX_LIB2_DESIGN.md) の A/B/C を用いる。
 
@@ -193,7 +193,7 @@ layer_direct_finish は、引数 f（束の最後の fence）を既存の待ち�
 |5b、詳細1・2 bind 後|V/＋layer_head.c 100（head 状態、停止、復帰）、＋layer_present.c 135（区間合成）、＋layer_private.h 40（内部境界）。各提供者の bind/present に base_row/front_row を結ぶ薄い接続各20–45行。同段の bind teardown で解除。 [境目の表 v4](GFX_LIB2_SHARED.md) の S-R-5 の layers の欄を、詳細2 §2.1 の native_ops と同じ渡し方で GfxBackend（sys/include/gfx_hal.h）の末尾に足し、Trident・GF の module が組む GfxBackend に入れる。layer_private.h を tools/prototypes の trident_imports.def・geforce_imports.def の contracts と、build の trident-module.mk・geforce-module.mk の *_DEF_SOURCES に追加する。宣言の変更は module ABI の世代に入り、loader は表ごとの検証を足さない。|
 |5b DIRECT|V/lock.c、submit.c、fence.c、owner_release.c と layer_present.c に現 scan 判定・staging・完了待ち・B への取り込みを layer_direct_add・layer_direct_begin・layer_direct_finish で接続。GF の bind/flip に兄弟の現/保留 backing 照合を追加。 退出は [境目の表 v4](GFX_LIB2_SHARED.md) の S-O-2、S-O-3 を詳細8の実入口で検査。|
 |5c、5b・詳細4後|V/＋overlay.c 125（SET/OFF・snapshot・参照）、詳細4の planner の入力照会部分を共用、詳細4の video_snapshot・video_drop_snapshot と sampler を使い、gfx2_owner_release（sys/hal/gfx/v2/owner_release.c）に layer の停止口を結ぶ（S-I-7）。照会の結線は [境目の表 v4](GFX_LIB2_SHARED.md) の S-R-3。 この段の能力試験は公開 SW と enabled head の集約まで。|
-|5d、5b後、5cと並列可|V/＋cursor_layer.c 100（画像・位置・可視性）、＋cursor_blend.c 40（整数 over）。V/display.c の3口を委譲、caps の提供寸法を更新し、O/of_fb_v2.c の通常 ARGB8888 S 割当・PUT を同段で接続。|
+|5d、5b後、5cと並列可|V/＋cursor_layer.c 100（画像・位置・可視性）、＋cursor_blend.c 40（整数 over）。V/display.c の3口を委譲し、同じ段で WM の表の欄 25〜27 を thunk に差し替え（詳細8 §2.3 の表。それまでは予約のまま）、caps の提供寸法を更新し、O/of_fb_v2.c の通常 ARGB8888 S 割当・PUT を同段で接続。|
 |5e、5c/d 後|T/＋layer_video.c 85（RV16 と front 鍵）、T/video.c の鍵出力を分離約20行。T/＋layer_cursor.c 40 と G/＋layer_cursor.c 45（実面適合）。装置表を実装し 5b の loader に登録。 停止口登録後の製品 OFF と試験 RV16 の能力・実面 how をここで照合。|
 |5f、5e・詳細2/8後|色交換の後の再評価、mode/flip、owner 復帰、of_fb OSRI の最終出力を5bへ接続各15–30行。tests/support/fixtures/gfx2/ の合成・装置 fixture と tests/gfx/ の起動口を各機能の作成段に追加、tests/registry.toml に basis・入力・変異を登録する。|
 |5f ゲスト、K0/詳細8の grant・GX と5aの wrapper 追加後|userland/diag/gxlayer.c（新設）を両 CPU 共通の試験本体にし、PC-98 の programs と PPC_USER_APPS に同じ gxlayer を登録、両起動像へ収録し shell から起動する。|
