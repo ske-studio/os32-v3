@@ -150,7 +150,9 @@ shell_svc_font_guard_run(int (*call)(void *), void *ctx)
 static int wm_context(u32 ret_addr)
 {
     u32 reason;
-    return shell_caller_ok(ret_addr, &reason) && shell_read_context();
+    if (ring3_wm_depth > 0)
+        return g_shell_active && ring3_wm_shell_gen == g_shell_service.generation;
+    return shell_caller_ok(ret_addr, &reason) && shell_plain_context();
 }
 
 static int wm_caller(struct gfx2_ext_caller *caller, u32 ret_addr)

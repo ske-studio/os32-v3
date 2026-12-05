@@ -55,18 +55,25 @@ u32 paging_addrspace_free_user_range(struct addrspace *as, u32 begin, u32 end)
 #include "image_reject.inc"
 
 static char events[4];
-static unsigned count;
+static unsigned count, exits;
 static int record_event(u8 ch)
 {
     if (count >= sizeof(events)) __builtin_trap();
     events[count++] = ch;
     return 0;
 }
+static void record_exit(int rc)
+{
+    if (rc) __builtin_trap();
+    exits++;
+}
 
 int probe_shlib(void)
 {
     static struct addrspace as = {.owner = 1, .app_pt_phys = {1}};
-    static KernelAPI api = {.version = KAPI_VERSION, .serial_putchar = record_event};
+    static KernelAPI api = {
+        .version = KAPI_VERSION, .serial_putchar = record_event, .sys_exit = record_exit
+    };
     OS32Header child;
     if (vfs_mkdir("/sys") || vfs_mkdir("/sys/lib")) return 41;
     if (os32x_decode(&child, child_begin, child_end - child_begin) ||
@@ -83,8 +90,9 @@ int probe_shlib(void)
     if (shlib_addrspace_attach(&as) || !mapped ||
         host_map(child.load_addr, PAGE_ALIGN_UP(child.text_size + child.bss_size))) return 47;
     kmemcpy((void *)child.load_addr, child_begin + OS32X_HDR_SIZE, child.text_size);
-    int (*entry)(KernelAPI *) = (void *)(child.load_addr + child.entry_offset);
-    if (entry(&api) || count != 3 || memcmp(events, "EIP", 3)) return 48;
+    ExecEntry entry = (void *)(child.load_addr + child.entry_offset);
+    entry(0, 0, &api);
+    if (exits != 1 || count != 3 || memcmp(events, "EIP", 3)) return 48;
     shlib_addrspace_detach(&as);
     return unmapped == mapped ? 0 : 49;
 }

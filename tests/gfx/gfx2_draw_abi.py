@@ -40,18 +40,28 @@ def generate_exports(work):
     (work / "exports.c").write_text("asm(" + json.dumps("\n".join(header)) + ");\n")
 
 
-def package_pc98(cc, rust, work):
-    objcopy = cc.with_name("i386-elf-objcopy")
-    flags = [cc, "-march=i386", "-Os", "-ffreestanding", "-ffunction-sections",
-             "-fdata-sections", "-nostdlib", "-Wl,--gc-sections", "-Isys/include",
-             "-Isys/kern/exec", "-Isdk/include/os32"]
+def package_probes(config, cc, flags, rust, work):
+    ppc = config == "powermac"
+    target = "ppc-powermac" if ppc else "x86-pc98"
+    flags = [cc, *flags, "-O2", "-ffreestanding", "-ffunction-sections",
+             "-fdata-sections", "-fno-pie", "-Isys/include", "-Isys/kern/exec",
+             "-Isdk/include/os32"]
+    if ppc:
+        flags.append("-Wno-attributes")
     archive = work / "libprobe.a"
     shutil.copyfile(rust, archive)
-    for name, script, sources, packer, options in [
-        ("libos32gui", "shlib.ld", [work / "exports.c", FIXTURE / "shlib.c", FIXTURE / "receiver.c"],
-         "tools/mkshlib.py", ["--gui-probe", FIXTURE / "exports.json"]),
-        ("child", "app.ld", [FIXTURE / "child.c"], "sdk/mkos32x.py", ["--ring3"]),
-    ]:
+    products = [
+        ("static", "ppc/app.ld" if ppc else "app.ld",
+         [FIXTURE / "static_guest.c", FIXTURE / "receiver.c"],
+         "sdk/mkos32x.py", ["--ring3"]),
+    ]
+    if not ppc:
+        products.extend([
+            ("libos32gui", "shlib.ld", [work / "exports.c", FIXTURE / "shlib.c", FIXTURE / "receiver.c"],
+             "tools/mkshlib.py", ["--gui-probe", FIXTURE / "exports.json"]),
+            ("child", "app.ld", [FIXTURE / "child.c"], "sdk/mkos32x.py", ["--ring3"]),
+        ])
+    for name, script, sources, packer, options in products:
         elf = work / (name + ".elf")
         raw = work / (name + ".raw")
         objects = []
@@ -59,12 +69,20 @@ def package_pc98(cc, rust, work):
             obj = work / (src.stem + ".o")
             subprocess.run([*flags, "-include", "os32_unit_stamp.h", "-c", src, "-o", obj], check=True)
             objects.append(obj)
-        subprocess.run([sys.executable, ROOT / "sdk/link_guard.py", "--ar", cc.with_name("i386-elf-ar"),
-                        cc.with_name("i386-elf-ld"), "--gc-sections", "-T", ROOT / "sdk/link" / script,
-                        *objects, archive, "-o", elf], check=True)
-        subprocess.run([objcopy, "-O", "binary", elf, raw], check=True)
+        subprocess.run([sys.executable, ROOT / "sdk/link_guard.py", "--target", target,
+                        "--ar", cc.with_name(cc.name.replace("gcc", "ar")),
+                        cc.with_name(cc.name.replace("gcc", "ld")), "--gc-sections",
+                        "-T", ROOT / "sdk/link" / script, *objects, archive,
+                        f"-Map={work / (name + '.map')}", "-o", elf], check=True)
+        subprocess.run([cc.with_name(cc.name.replace("gcc", "objcopy")),
+                        "-O", "binary", elf, raw], check=True)
         subprocess.run([sys.executable, ROOT / packer, raw, work / (name + ".bin"),
-                        "--elf", elf, "--api", "98", *options], check=True)
+                        "--elf", elf, "--api", "98",
+                        *(["--target", target] if ppc else []), *options], check=True)
+    link_map = (work / "static.map").read_text()
+    for name in ("rust_copy", "rust_fill", "gfx2_draw_fill"):
+        if not re.search(r"^\s+0x[0-9a-f]+\s+" + name + "$", link_map, re.M):
+            raise Failure(f"{config} static drawing map lacks {name}")
 
 
 def loader_probe(work):
@@ -119,16 +137,17 @@ def verify_slots(config, cc, flags, work):
         if len(re.findall(r"\sshlib_init$", boot, re.M)) != 1 or len(re.findall(
                 r"^\s+0x[0-9a-f]+\s+shlib_init$", link_map, re.M)) != 1:
             raise Failure("PC-98 boot loader call")
-    # Only the ten K0a entries are called. Resolve unrelated entries in the
-    # product initializer to null, and retain the real wrappers under test.
+    # Retain the K0a entries and the legacy OSRI entry for comparison.
     observed = spec[354:364]
     (work / "slot_addresses.inc").write_text("".join(
         f"if (((void **)kapi)[{slot + 2}] != (void *)wrap_{row['name']}) return 7;\n"
         for slot, row in enumerate(observed, 354)))
     symbols = ["console_printf", *["wrap_" + row["name"] for row in spec[:354]]]
+    symbols.remove("wrap_gfx_osri_show")
     (work / "other_slots.S").write_text("".join(f".globl {name}\n.set {name},0\n" for name in symbols))
     inputs = []
-    sources = ["kapi_generated.c", "sys/hal/gfx/v2/extended.c", "reserved_caps.c"]
+    sources = ["kapi_generated.c", "sys/hal/gfx/v2/extended.c", "reserved_caps.c",
+               "shell_service.c", "ring3_str.c"]
     if ppc:
         sources.append("sys/arch/ppc/kapi_call.c")
     for suffix in sources:
@@ -142,6 +161,7 @@ def verify_slots(config, cc, flags, work):
             roots = []
             for row in observed:
                 roots.extend(["-u", "wrap_" + row["name"]])
+            roots.extend(["-u", "wrap_gfx_osri_show"])
             subprocess.run([cc.with_name(cc.name.replace("gcc", "ld")), "-r",
                             "--gc-sections", *roots, obj, "-o", retained], check=True)
             obj = retained
@@ -159,11 +179,19 @@ def verify_slots(config, cc, flags, work):
     result = subprocess.run(["qemu-ppc" if ppc else "qemu-i386", work / "slots"], timeout=30)
     if result.returncode:
         raise Failure({4: "extended command length or code", 5: "slot 360 code mismatch",
-                       7: "slot address mismatch"}.get(result.returncode, f"slot call failed {result.returncode}"))
-    print(f"{config} slots 354–363 linked, 363 sentinel and 354 output separation verified")
+                       7: "slot address mismatch", 10: "WM table acquisition",
+                       11: "WM normal shell text context", 12: "WM invalid normal context",
+                       13: "WM unmarked context accepted", 14: "WM same-generation handler rejected",
+                       15: "WM same-generation pump rejected", 16: "WM retired service accepted",
+                       17: "WM stale generation accepted", 18: "slot 355 reservation",
+                       19: "slot 356 palette sentinel", 20: "slot 357 session sentinel",
+                       21: "slot 358 OSRI forwarding", 22: "slot 361 how sentinel",
+                       23: "slot 362 reservation"}.get(
+                           result.returncode, f"slot call failed {result.returncode}"))
+    print(f"{config} slots 354–363 and WM slots 23/24 and reserved thunk verified")
 
 
-def verify(config):
+def verify(config, media_dir=None):
     ppc = config == "powermac"
     arch = "powerpc" if ppc else "i386"
     rust_target = ("powerpc" if ppc else "i686") + "-os32-none"
@@ -182,24 +210,31 @@ def verify(config):
         subprocess.run(["cargo", "build", "--offline", "--release", "-Zjson-target-spec",
                         "-Zbuild-std=core", "-Zbuild-std-features=compiler-builtins-mem", "--manifest-path", FIXTURE / "Cargo.toml",
                         "--target", target, "--target-dir", work / "target"],
-                       env=dict(os.environ, OUT_DIR=directory, PATH=str(cc.parent) + os.pathsep + os.environ["PATH"],
-                                **({} if ppc else {"RUSTC_WRAPPER": str(ROOT / "sdk/rustc_stamp.py")})), check=True)
+                       env=dict(os.environ, OUT_DIR=directory,
+                                PATH=str(cc.parent) + os.pathsep + os.environ["PATH"],
+                                OS32_SDK_TARGET="ppc-powermac" if ppc else "x86-pc98",
+                                OS32_PPC_RESIDENT="1" if ppc else "0",
+                                RUSTC_WRAPPER=str(ROOT / "sdk/rustc_stamp.py")), check=True)
         rust = work / "target" / rust_target / "release/libgfx2_draw_abi.rlib"
         flags = ["-mcpu=750", "-mhard-float", "-mcall-sysv", "-mno-eabi", "-msdata=none", "-D__PPC__"] if ppc else ["-march=i386"]
         subprocess.run([cc, *flags, "-Os", "-std=gnu11", "-ffreestanding", "-nostdlib",
-                        "-Wl,--gc-sections", "-Wl,-e,_start", f"-Wl,-Map={work / 'probe.map'}", "-Isys/include", "-Isdk/include/os32",
+                        "-Wl,--gc-sections", "-Wl,-e,_start", "-Isys/include", "-Isdk/include/os32",
                         "-Isys/kern/exec", ROOT / "tests/support/fixtures/input_policy/entry.S",
                         FIXTURE / "receiver.c", rust, "-lgcc", "-o", work / "probe"], cwd=ROOT, check=True)
         result = subprocess.run(["qemu-ppc" if ppc else "qemu-i386", work / "probe"], timeout=30)
         if result.returncode:
             raise Failure(f"FAIL drawing value ABI ({arch}, rc={result.returncode})")
-        if ppc and not re.search(r"^\s+0x[0-9a-f]+\s+gfx2_draw_fill$", (work / "probe.map").read_text(), re.M):
-            raise Failure("PowerMac static drawing map")
         verify_slots(config, cc, flags, work)
+        package_probes(config, cc, flags, rust, work)
         if not ppc:
-            package_pc98(cc, rust, work)
             loader_probe(work)
+        if media_dir is not None:
+            from tests.support.fixtures.gfx2_draw_abi.media import create_media
+            create_media(config, work, media_dir)
 
 
 if __name__ == "__main__":
-    main(build, verify)
+    if len(sys.argv) == 4 and sys.argv[2] == "--guest-media":
+        verify(sys.argv[1], Path(sys.argv[3]).resolve())
+    else:
+        main(build, verify)

@@ -276,7 +276,7 @@ pub struct KernelAPI {
     /* idx 266 */ pub gfx2_adapter_info: unsafe extern "C" fn(a: u32, o: *mut u8) -> i32,
     /* idx 267 */ pub gfx2_adapter_gen: unsafe extern "C" fn(a: u32, gen: *mut u32) -> i32,
     /* idx 268 */ pub gfx2_caps: unsafe extern "C" fn(a: u32, o: *mut u8, size: u32) -> i32,
-    /* idx 269 */ pub gfx2_check_op: unsafe extern "C" fn(a: u32, shape: *const crate::gfx2::GFX2_Op, sfmt: u32, dfmt: u32, spool: u32, dpool: u32, how: *mut u32) -> i32,
+    /* idx 269 */ pub gfx2_check_op: unsafe extern "C" fn(a: u32, shape: *mut u8, sfmt: u32, dfmt: u32, spool: u32, dpool: u32, how: *mut u32) -> i32,
     /* idx 270 */ pub gfx2_surface_create: unsafe extern "C" fn(a: u32, w: u16, h: u16, fmt: u8, pool: u8, usage: u8, sid: *mut u32) -> i32,
     /* idx 271 */ pub gfx2_surface_free: unsafe extern "C" fn(sid: u32) -> i32,
     /* idx 272 */ pub gfx2_surface_desc: unsafe extern "C" fn(sid: u32, o: *mut u8) -> i32,

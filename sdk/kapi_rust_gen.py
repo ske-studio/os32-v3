@@ -39,7 +39,6 @@ TYPE_MAP = {
     "void *":          "*mut u8",
     "u8 *":            "*mut u8",
     "const u8 *":      "*const u8",
-    "const GFX2_Op *": "*const crate::gfx2::GFX2_Op",
     "const GFX2_ExtHeader *": "*const crate::gfx2::GFX2_ExtHeader",
     "GFX2_ExtCaps *": "*mut crate::gfx2::GFX2_ExtCaps",
     "GFX2_SessionInfo *": "*mut crate::gfx2::GFX2_SessionInfo",
@@ -82,7 +81,7 @@ RUST_KEYWORDS = frozenset((
 RUST_RAW_UNSAFE = frozenset(("crate", "self", "Self", "super"))
 
 
-def parse_arg(arg_str):
+def parse_arg(arg_str, slot):
     """
     C引数文字列 (例: "u32 size", "const char *fmt") を
     (name, rust_type) タプルに変換する
@@ -111,7 +110,11 @@ def parse_arg(arg_str):
     elif name in RUST_KEYWORDS:
         name = "r#" + name
 
-    rust_type = c_type_to_rust(type_part)
+    # The earlier gfx2_check_op slot keeps its published opaque Rust pointer.
+    if slot in (274, 361) and type_part == "const GFX2_Op *":
+        rust_type = "*const crate::gfx2::GFX2_Op"
+    else:
+        rust_type = c_type_to_rust(type_part)
     return (name, rust_type)
 
 
@@ -148,7 +151,7 @@ def generate_rust(data, output_path):
         for a in args:
             if a == "...":
                 break
-            pname, ptype = parse_arg(a)
+            pname, ptype = parse_arg(a, i)
             rust_args.append("{}: {}".format(pname, ptype))
 
         args_str = ", ".join(rust_args)

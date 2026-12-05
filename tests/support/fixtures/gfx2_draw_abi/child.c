@@ -7,7 +7,7 @@ extern int probe_bind(KernelAPI *, const u32 **);
 extern int probe_copy(const u32 *, u32, GXRect, int, int);
 extern int probe_fill(const u32 *, GXRect, GXColor);
 
-int _start(KernelAPI *api)
+static int run(KernelAPI *api)
 {
     const u32 *table;
     GXRect rect = {-17, 23, 31, 47};
@@ -18,4 +18,9 @@ int _start(KernelAPI *api)
     if (probe_fill(table, rect, color) != -17) return 3;
     api->serial_putchar('P');
     return 0;
+}
+
+__attribute__((section(".text.startup"))) void _start(int, char **, KernelAPI *api)
+{
+    api->sys_exit(run(api));
 }

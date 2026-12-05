@@ -18,9 +18,12 @@ pub mod install;
 pub mod kapi_generated;
 
 const _: () = assert!(core::mem::offset_of!(kapi_generated::KernelAPI, gfx2_submit) == 8 + 4 * 274);
-fn submit_type(api: &kapi_generated::KernelAPI) {
+fn slot_types(api: &kapi_generated::KernelAPI, legacy_shape: *mut u8) {
+    let _ = || unsafe { (api.gfx2_check_op)(0, legacy_shape, 0, 0, 0, 0, core::ptr::null_mut()) };
     let _: unsafe extern "C" fn(u32, *const gfx2::GFX2_Op, u32, u32, *mut u32, *mut u32) -> i32 =
         api.gfx2_submit;
+    let _: unsafe extern "C" fn(u32, u32, *const gfx2::GFX2_Op, *mut u32) -> i32 =
+        api.gfx2_check_actual;
     let _: unsafe extern "C" fn(u32, u32, *const GFX2_ExtHeader) -> i32 = api.gfx2_extended;
     let _: unsafe extern "C" fn(u32, u32, u32, *mut GFX2_ExtCaps) -> i32 = api.gfx2_ext_caps;
 }
@@ -45,6 +48,11 @@ pub unsafe extern "C" fn rust_call(table: *const ffi::WmGfx) -> i32 {
     let c = GXColor { kind: 1, value: 0xf1234567 };
     if ((*table).copy_window)(59, r, -67, 73) != -11 { return 3; }
     if gfx2::gfx2_draw_fill(core::ptr::null_mut(), r, c) != -17 { return 4; }
+    // Check field offsets after the calls so a one-sided reorder exercises the ABI.
+    if core::mem::offset_of!(GXRect, x) != 0 || core::mem::offset_of!(GXRect, y) != 4 ||
+        core::mem::offset_of!(GXRect, w) != 8 || core::mem::offset_of!(GXRect, h) != 12 {
+        return 8;
+    }
     0
 }
 
@@ -53,10 +61,6 @@ use ffi::WmGfx;
 const _: () = {
     assert!(core::mem::size_of::<GFX2_Op>() == 80);
     assert!(core::mem::size_of::<GXRect>() == 16);
-    assert!(core::mem::offset_of!(GXRect, x) == 0);
-    assert!(core::mem::offset_of!(GXRect, y) == 4);
-    assert!(core::mem::offset_of!(GXRect, w) == 8);
-    assert!(core::mem::offset_of!(GXRect, h) == 12);
     assert!(core::mem::size_of::<GXColor>() == 8);
     assert!(core::mem::offset_of!(GXColor, kind) == 0);
     assert!(core::mem::offset_of!(GXColor, value) == 4);

@@ -14320,13 +14320,14 @@ sources = ["tests/support/fixtures/gfx2/poll_order.py", "tests/support/media.py"
 environment = "python"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "応答19でBに交換し、同窓の旧Configure/PAINT配送0・別窓1、BのConfigure→全面PAINT各1。短い取得でも旧PAINTは0"
+expect = "応答19で面と確定寸法をBに交換し、同窓の旧Configure/PAINT配送0・別窓1、BのConfigure→全面PAINT各1。短い取得でも旧PAINTは0"
 limits = "先行host fixtureの代理応答と配送記録。製品のPOLLへの接続はM2"
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_poll_old_configure", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/poll_order.py", old = 'event.kind in ("configure", "paint")', new = 'event.kind == "paint"', fail = "old configure delivered" },
   { id = "gfx2_poll_old_paint", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/poll_order.py", old = 'event.kind in ("configure", "paint")', new = 'event.kind == "configure"', fail = "old paint delivered" },
   { id = "gfx2_poll_paint_first", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/poll_order.py", old = "self.ring.extend((configure, paint))", new = "self.ring.extend((paint, configure))", fail = "new configure before full paint" },
+  { id = "gfx2_poll_commit_size", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/poll_order.py", old = "self.committed_size = (event.surface.width, event.surface.height)", new = "self.committed_size = self.layout", fail = "resize response committed size" },
 ]
 
 [[check]]
@@ -14334,12 +14335,12 @@ id = "gfx2_draw_abi"
 spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "2.1　K0 の最初の ABI 試験" }
 subsystem = "gfx"
 level = "L1"
-sources = ["make:kernel", "tests/support/product.py", "tests/fs/pc98_loop_mount.py", "tests/support/fixtures/loop_mount", "sys/fs/ext2", "sys/fs/vfs.c", "sys/fs/vfs_fd.c", "sys/kern/exec/os32x_hdr.c", "sys/kern/exec/exec_image_map.inc", "sys/kern/mm/shlib.c", "sys/platform/pc98/kernel.c", "sys/kapi/kapi_generated.c", "sys/kern/exec/exec_kapi_init.inc", "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/extended.h", "sys/hal/gfx/v2/reserved_caps.c", "sys/hal/gfx/v2/reserved_caps.h", "sys/arch/ppc/kapi_call.c", "sdk/kapi_target_ppc.py", "sdk/gen_kapi.py", "sdk/kapi_abi_x86.py", "sdk/target_profile.py", "build/targets/ppc-powermac.mk", "sys/conf/images/powermac.mk", "sdk/kapi.json", "sdk/rust/os32api/src/gui/export_table.rs", "sdk/rust/os32api/src/kapi_generated.rs", "sdk/rust/os32api/src/av.rs", "sdk/rust/os32api/src/install.rs", "sdk/rust/os32api/src/kbd_policy.rs", "tools/mkshlib.py", "sdk/mkos32x.py", "sdk/link_guard.py", "sdk/link/app.ld", "sdk/link/shlib.ld", "sdk/rustc_stamp.py", "sdk/os32x_hdr.py", "sdk/include/os32/os32_gfx2_draw.h", "sdk/include/os32/os32_gfx2.h", "sdk/rust/os32api/src/gfx2.rs", "userland/gshell/src/ffi.rs", "sys/kern/exec/shell_service.h", "sys/include/types.h", "sys/include/callconv.h", "tests/support/fixtures/gfx2_draw_abi/*", "tests/support/fixtures/input_policy/entry.S", "tests/support/media.py", "sdk/rust/i686-os32-none.json", "sdk/rust/powerpc-os32-none.json"]
+sources = ["make:kernel", "tests/support/product.py", "tests/fs/pc98_loop_mount.py", "tests/support/fixtures/loop_mount", "sys/fs/ext2", "sys/fs/vfs.c", "sys/fs/vfs_fd.c", "sys/kern/exec/os32x_hdr.c", "sys/kern/exec/exec_image_map.inc", "sys/kern/mm/shlib.c", "sys/platform/pc98/kernel.c", "sys/kapi/kapi_generated.c", "sys/kern/exec/exec_kapi_init.inc", "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/extended.h", "sys/hal/gfx/v2/reserved_caps.c", "sys/hal/gfx/v2/reserved_caps.h", "sys/arch/ppc/kapi_call.c", "sdk/kapi_target_ppc.py", "sdk/kapi_rust_gen.py", "sdk/gen_kapi.py", "sdk/kapi_abi_x86.py", "sdk/target_profile.py", "build/targets/ppc-powermac.mk", "sys/conf/images/powermac.mk", "sdk/kapi.json", "sdk/rust/os32api/src/gui/export_table.rs", "sdk/rust/os32api/src/kapi_generated.rs", "sdk/rust/os32api/src/av.rs", "sdk/rust/os32api/src/install.rs", "sdk/rust/os32api/src/kbd_policy.rs", "tools/mkshlib.py", "sdk/mkos32x.py", "sdk/link_guard.py", "sdk/link/app.ld", "sdk/link/shlib.ld", "sdk/link/ppc/app.ld", "sdk/rustc_stamp.py", "sdk/os32x_hdr.py", "sdk/include/os32/os32_gfx2_draw.h", "sdk/include/os32/os32_gfx2.h", "sdk/rust/os32api/src/gfx2.rs", "userland/gshell/src/ffi.rs", "sys/kern/exec/shell_service.h", "sys/kern/exec/shell_service.c", "sys/kern/exec/ring3_str.c", "sys/include/types.h", "sys/include/callconv.h", "tests/support/fixtures/gfx2_draw_abi/*", "tests/support/fixtures/input_policy/entry.S", "tests/support/media.py", "sdk/rust/i686-os32-none.json", "sdk/rust/powerpc-os32-none.json"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "両 CPU の静的探針と PC-98 の GUI shlib で値渡し・負 rc が一致。354〜363 の結線と番兵、ext2 原本の有無による子入口の回数を照合"
-limits = "qemu-user と製品の OS32X loader・ext2。MMU の写像はホストページで代用し、実機の画面は対象外"
+expect = "両 CPU の静的探針と PC-98 の GUI shlib で値渡し・負 rc が一致。354〜363 を実呼出しし番兵と OSRI 転送を照合。WM 欄23・24と予約欄の通常／同世代／不正文脈、ext2 原本の有無による子入口を照合"
+limits = "qemu-user。PC-98 の依存判定関数・製品 shlib loader・ext2 を使い、MMU はホストページで代用。試験媒体のゲスト exec と画面は受入で確認"
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_slot_swap_pc98", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_kapi_init.inc", old = "    kapi->gfx2_extended = wrap_gfx2_extended;\n    kapi->gfx2_ext_caps = wrap_gfx2_ext_caps;", new = "    kapi->gfx2_extended = (__typeof__(kapi->gfx2_extended))(void (*)(void))wrap_gfx2_ext_caps;\n    kapi->gfx2_ext_caps = (__typeof__(kapi->gfx2_ext_caps))(void (*)(void))wrap_gfx2_extended;", fail = "slot address mismatch" },
@@ -14353,6 +14354,16 @@ mutations = [
   { id = "gfx2_gui_only_flag", config = "pc98", when = "after_build", replace = "sdk/mkos32x.py", old = "if shlib_dependency and load_addr", new = "if shlib_dependency: flags |= H.OS32X_FLAG_WITH_GUI\n        if shlib_dependency and load_addr", fail = "loop lifecycle step 42" },
   { id = "gfx2_original_cpu", config = "pc98", when = "after_build", replace = "tools/mkshlib.py", old = "H.build_header(OS32X_FLAG_SHLIB, 0,", new = "H.build_header(OS32X_FLAG_SHLIB | H.OS32X_FLAG_PPC32, 0,", fail = "loop lifecycle step 46" },
   { id = "gfx2_boot_loader", config = "pc98", when = "after_build", replace = "sys/platform/pc98/kernel.c", old = "    shlib_init();", new = "    (void)0;", fail = "PC-98 boot loader call" },
-  { id = "gfx2_draw_rect_order", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2_draw_abi/probe.rs", old = "x: -17, y: 23", new = "y: -17, x: 23", fail = "FAIL drawing value ABI" },
+  { id = "gfx2_draw_rect_order", config = "pc98", when = "after_build", replace = "sdk/rust/os32api/src/gfx2.rs", old = "    pub x: i32,\n    pub y: i32,", new = "    pub y: i32,\n    pub x: i32,", fail = "FAIL drawing value ABI" },
   { id = "gfx2_draw_rc_sign", config = "powermac", when = "after_build", replace = "tests/support/fixtures/gfx2_draw_abi/receiver.c", old = "? -17 : 2", new = "? 17 : 2", fail = "FAIL drawing value ABI" },
+  { id = "gfx2_wm_handler_text_pc98", config = "pc98", when = "after_build", replace = "sys/kern/exec/shell_service.c", old = "return g_shell_active && ring3_wm_shell_gen == g_shell_service.generation;", new = "return shell_caller_ok(ret_addr, &reason) && ring3_wm_shell_gen == g_shell_service.generation;", fail = "WM same-generation handler rejected" },
+  { id = "gfx2_wm_handler_text_powermac", config = "powermac", when = "after_build", replace = "sys/kern/exec/shell_service.c", old = "return g_shell_active && ring3_wm_shell_gen == g_shell_service.generation;", new = "return shell_caller_ok(ret_addr, &reason) && ring3_wm_shell_gen == g_shell_service.generation;", fail = "WM same-generation handler rejected" },
+  { id = "gfx2_wm_no_generation", config = "pc98", when = "after_build", replace = "sys/kern/exec/shell_service.c", old = "return g_shell_active && ring3_wm_shell_gen == g_shell_service.generation;", new = "return g_shell_active;", fail = "WM unmarked context accepted" },
+  { id = "gfx2_wm_retired", config = "pc98", when = "after_build", replace = "sys/kern/exec/shell_service.c", old = "return g_shell_active && ring3_wm_shell_gen == g_shell_service.generation;", new = "return ring3_wm_shell_gen == g_shell_service.generation;", fail = "WM retired service accepted" },
+  { id = "gfx2_wm_normal_no_text", config = "pc98", when = "after_build", replace = "sys/kern/exec/shell_service.c", old = "return shell_caller_ok(ret_addr, &reason) && shell_plain_context();", new = "return shell_caller_ok(g_shell_text_lo, &reason) && shell_plain_context();", fail = "WM normal shell text context" },
+  { id = "gfx2_wm_normal_no_context", config = "pc98", when = "after_build", replace = "sys/kern/exec/shell_service.c", old = "return shell_caller_ok(ret_addr, &reason) && shell_plain_context();", new = "return shell_caller_ok(ret_addr, &reason);", fail = "WM invalid normal context" },
+  { id = "gfx2_reserved_write_rgb", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "    (void)rgb;\n    return OS32_ERR_NOSYS;", new = "    rgb[1] = 0;\n    return OS32_ERR_NOSYS;", fail = "slot 356 palette sentinel" },
+  { id = "gfx2_reserved_write_out", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "    (void)out;\n    return OS32_ERR_NOSYS;", new = "    out->lease_count = 0;\n    return OS32_ERR_NOSYS;", fail = "slot 357 session sentinel" },
+  { id = "gfx2_reserved_write_how", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "    (void)how;\n    return OS32_ERR_NOSYS;", new = "    *how = 0;\n    return OS32_ERR_NOSYS;", fail = "slot 361 how sentinel" },
+  { id = "gfx2_osri_forwarding", config = "pc98", when = "after_build", replace = "sys/kapi/kapi_generated.c", old = "KAPI_HIT(358);\n    return kapi_osri_show(path, duration_ms);", new = "KAPI_HIT(358);\n    return kapi_osri_show(path, duration_ms + 1);", fail = "slot 358 OSRI forwarding" },
 ]

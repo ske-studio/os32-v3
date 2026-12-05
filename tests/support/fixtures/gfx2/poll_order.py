@@ -10,6 +10,7 @@ B = Surface(27, 80, 48)
 class ResizePeer:
     def __init__(self):
         self.surface = A
+        self.committed_size = (A.width, A.height)
         self.layout = (A.width, A.height)
         self.ring = [
             Event(1, "configure", A), Event(1, "proposal", B),
@@ -20,6 +21,7 @@ class ResizePeer:
     def resize(self, event):
         self.responses.append((19, event.window, event.surface))
         self.surface = event.surface
+        self.committed_size = (event.surface.width, event.surface.height)
         configure = Event(event.window, "configure", self.surface)
         paint = Event(event.window, "paint", self.surface)
         self.ring.extend((configure, paint))
