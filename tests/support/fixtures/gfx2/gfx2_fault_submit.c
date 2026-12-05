@@ -2,6 +2,7 @@
 #include "gfx2_backing.c"
 #undef _start
 #include "sys/dev/video/geforce/gf_v2.h"
+#include "sys/dev/video/geforce/accel.h"
 
 #include "sys/dev/video/geforce/geforce_module.h"
 const GeforceModuleContext *geforce_context;
@@ -12,6 +13,7 @@ static struct gf2_chan channel;
 static struct gf3_ctx accel;
 static struct gf_vram_reservation_node nodes[2];
 static u32 ring_words[512];
+static const u32 empty_word = 0xdeadbeef;
 static u8 staging[4096], output[4];
 enum fault { NO_FAULT, KICK_FAIL, GET_FAIL, AFTER_PACKET, DMA_FAIL };
 static enum fault injection;
@@ -79,6 +81,7 @@ static struct gfx2_adapter *setup(enum fault fault)
     struct gfx2_adapter *a = &gfx2_adapters[0];
     injection = fault;
     puts = gets = dma_waits = stops = releases = 0;
+    for (u32 i = 0; i < sizeof(ring_words) / sizeof(ring_words[0]); i++) ring_words[i] = empty_word;
     foundation.imem.vram_bytes = 16384;
     foundation.io.timing.clock_us = clock_us;
     foundation.io.read = mmio_get;
@@ -103,7 +106,7 @@ static struct gfx2_adapter *setup(enum fault fault)
         if (!n->value.owner && gf_vram_reserve(&channel, n, 4096 * i, 4096, n)) return NULL;
         gfx2_surfs[i] = (struct gfx2_surf){.sid = i, .owner = app.owner, .state = GFX2_ST_IDLE,
             .w = 64, .h = 64, .bytes = 4096, .pitch = 64, .fmt = GFX2_FMT_INDEX8,
-            .gpu_off = i * 4096, .pool = GFX2_POOL_VRAM,
+            .gpu_off = i * 4096, .heap_off = i * 4096, .pool = GFX2_POOL_VRAM,
             .priv = {n->value.reservation_id, n->value.generation}};
     }
     return a;
@@ -113,20 +116,42 @@ static int packets(void)
 {
     GFX2_Op ops[] = {{.op = GFX2_OP_FILL, .dst = 1, .dw = 1, .dh = 1, .rop = 0xf0},
                      {.op = GFX2_OP_FILL, .dst = 2, .dw = 1, .dh = 1, .rop = 0xf0}};
-    int missing = 0;
+    unsigned legacy = 0, corrected = 0;
     for (enum fault f = KICK_FAIL; f <= AFTER_PACKET; f++) {
         u32 done, fence;
-        if (!setup(f)) return 10;
+        struct gfx2_adapter *a = setup(f);
+        if (!a) return 10;
         int rc = gfx2_submit(0, ops, 2, 1, &done, &fence);
+        /* The target fill starts with a one-word GDI SET_OPERATION (COPY). */
+        const u32 method = (1u << GF2_METHOD_COUNT_SHIFT) |
+                           (GF3_SUBC_GDI << GF2_METHOD_SUBCHANNEL_SHIFT) | 0x02fcu;
         if (rc != OS32_ERR_IO || done != 1 || puts != 1 || gets != (f == GET_FAIL) ||
-            !prefix_end || (channel.cur > prefix_end) != (f == AFTER_PACKET)) return 11;
+            prefix_end <= GF2_PUSH_SKIPS || prefix_end + 1 >= channel.max) return 11;
+        if (f == AFTER_PACKET) {
+            if (channel.cur != prefix_end + 2 || ring_words[prefix_end] != method ||
+                ring_words[prefix_end + 1] != 3) return 11;
+        } else if (channel.cur != prefix_end || ring_words[prefix_end] != empty_word) return 11;
+        if (a->fence.reserved) return 15;
         u32 expected = f == AFTER_PACKET ? 2 : 1;
-        if (fence == expected && gfx2_surfs[2].last_write == (expected == 2 ? 2 : 0)) continue;
-        /* Only the observed pre-S-F-5 result is an expected failure. */
-        if (fence != 1 || gfx2_surfs[2].last_write != 2) return 12;
-        missing++;
+        if (fence == expected && gfx2_surfs[2].last_write == (expected == 2 ? 2 : 0)) corrected++;
+        else if (fence == 1 && gfx2_surfs[2].last_write == 2) legacy++;
+        else return 12;
     }
-    return missing ? 20 : 0;
+    if (legacy && corrected) return 12;
+    return legacy ? 20 : 0;
+}
+
+static int backing_held(struct gfx2_adapter *a, struct gf_vram_reservation source)
+{
+    struct gf_vram_reservation_node retry = {0};
+    struct gf_vram_reservation found;
+    u32 off = U32_MAX;
+    if (gfx2_heap_alloc(&a->heap, source.bytes, PAGE_SIZE, &off) != OS32_ERR_NOSPC ||
+        off != U32_MAX) return 0;
+    if (gf_vram_reserve(&channel, &retry, source.off, source.bytes, &retry) != GF2_EEXIST ||
+        retry.value.owner) return 0;
+    return !gf_vram_match(&channel, source.owner, source.reservation_id, source.generation,
+                          source.off, source.bytes, &found);
 }
 
 static int download(void)
@@ -137,6 +162,10 @@ static int download(void)
         GFX2_Op op = {.op = GFX2_OP_READBACK, .src = 1, .sx = 3, .sy = 1,
             .sw = 2, .sh = 1, .pitch = 4, .data = (uptr)output};
         if (!a) return 10;
+        const struct gf_vram_reservation source = nodes[0].value;
+        u32 off;
+        if (gfx2_heap_init(&a->heap, source.off, source.bytes) ||
+            gfx2_heap_alloc(&a->heap, source.bytes, PAGE_SIZE, &off) || off != source.off) return 10;
         kmemset(output, 0xab, sizeof(output));
         int rc = gfx2_submit(0, &op, 1, 1, &done, &fence);
         if (fence || dma_waits != (fail && stops ? 2 : 1) || output[2] != 0xab || output[3] != 0xab) return 13;
@@ -151,6 +180,7 @@ static int download(void)
             exec_teardown_app(&slot);
             if (releases || stage_allocs != 1 || stage_frees ||
                 gfx2_surfs[1].state != GFX2_ST_QUAR) return 14;
+            if (!backing_held(a, source)) return 16;
             if (destroys == 1 && reclaims == 1 && freed_as == 1) return 21;
             if (destroys || reclaims || freed_as) return 14;
         }

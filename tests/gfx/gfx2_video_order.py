@@ -10,10 +10,12 @@ from tests.support.media import main
 def verify(config):
     observations = {10: "plane setup", 11: "competing hold excluded", 12: "own hold or unused generation",
                     13: "wait changed plane fences", 14: "reader before writer stop or release order",
+                    15: "mismatched hold excluded",
                     20: "snapshot transfer", 21: "snapshot still blocks upload", 22: "retired display reused",
                     23: "retired hold retained", 24: "retry after allocation", 30: "isolated drain result",
                     31: "suspended group skipped", 32: "suspended group restorable", 33: "live unregister",
-                    40: "4b lifetime hold not connected to free", 41: "unexpected free result"}
+                    34: "unrelated group drained", 40: "4b lifetime hold not connected to free",
+                    41: "unexpected free result", 42: "free after hold release"}
     try:
         run_host("gfx2_video_order", BACKING_SOURCES, observations, gc_sections=True)
     except SystemExit as exc:

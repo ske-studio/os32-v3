@@ -8,8 +8,11 @@ struct upload {
 _Static_assert(sizeof(struct upload) == 96, "VIDEO_UPLOAD wire size");
 static u8 storage[98];
 static u8 *const original = storage + 1;
+/* Four raw bytes form one packed YUY2 cell, including the unused second Y. */
+static u8 cell[] = {41, 128, 42, 129};
 static struct gfx2_adapter adapter = {.flags = GFX2_AF_ACTIVE, .gen = 7};
 static u32 limit, header_reads, tail_reads, other_reads;
+static u32 waits, issues;
 static enum caller_origin origin;
 
 struct gfx2_adapter *gfx2_adapter_get(u32 a) { return a == 1 ? &adapter : NULL; }
@@ -29,49 +32,64 @@ int copy_caller_bytes(const struct caller_access *c, const void *src, void *dst,
     return 1;
 }
 
-/* Before 4c is linked, drive the product copy helper as its peer. A short
- * tail never reaches the transfer endpoint, even when the header is valid. */
-static int copy_tail(const struct gfx2_ext_caller *caller, struct upload *local)
+#ifdef GFX2_UPLOAD_PEER
+static int wait_plane(void)
 {
-    if (!gfx2_ext_copy(caller, original, 0, &local->header, 8)) return OS32_ERR_INVAL;
-    if (local->header.bytes != sizeof(*local)) return OS32_ERR_INVAL;
-    if (!gfx2_ext_copy(caller, original, 8, (u8 *)local + 8, sizeof(*local) - 8))
-        return OS32_ERR_INVAL;
+    waits++;
     return 0;
 }
+
+static int issue_upload(const struct upload *local)
+{
+    issues++;
+    return local->input[0] == (uptr)cell && local->refs[0] == 1 ? 0 : OS32_ERR_IO;
+}
+
+/* 4c's peer starts at the handoff from the real entry. */
+int fixture_upload(const struct gfx2_ext_caller *caller, const GFX2_ExtHeader *header,
+                   const void *original)
+{
+    struct upload local = {.header = *header};
+    if (local.header.bytes != sizeof(local)) return OS32_ERR_INVAL;
+    if (!gfx2_ext_copy(caller, original, sizeof(*header), (u8 *)&local + sizeof(*header),
+                       sizeof(local) - sizeof(*header)))
+        return OS32_ERR_INVAL;
+    int rc = wait_plane();
+    return rc ? rc : issue_upload(&local);
+}
+#endif
 
 static int probe(void)
 {
     const struct gfx2_ext_caller shell = {.access = {.origin = CALLER_TRUSTED, .owner = 11}};
     struct upload cmd = {.header = {GFX2_EXT_VIDEO_UPLOAD, 96}, .fmt = 1, .w = 1, .h = 1,
         .refs = {1, 1}, .input = {0, 0, 4, 4}};
-    /* Four raw bytes form one packed YUY2 cell, including the unused second Y. */
-    static u8 cell[] = {41, 128, 42, 129};
     cmd.input[0] = (uptr)cell;
     for (origin = CALLER_TRUSTED; origin <= CALLER_USER; origin++) {
         for (int input = 0; input < 4; input++) {
             cmd.header.bytes = input == 0 ? 95 : input == 1 ? 8 : 96;
             limit = input == 2 ? 95 : 96;
             for (u32 i = 0; i < sizeof(cmd); i++) original[i] = ((const u8 *)&cmd)[i];
-            header_reads = tail_reads = other_reads = 0;
+            header_reads = tail_reads = other_reads = waits = issues = 0;
             const GFX2_ExtHeader *h = (const void *)original;
             int rc = origin == CALLER_USER ? gfx2_extended(1, 7, h) : gfx2_extended_for(&shell, 1, 7, h);
+#ifdef GFX2_UPLOAD_PEER
+            if (header_reads != 1 || other_reads || tail_reads != (input >= 2)) return 5;
+            if (waits != (input == 3) || issues != (input == 3)) return 6;
+            if (rc != (input == 1 ? OS32_ERR_NOSYS : input == 3 ? 0 : OS32_ERR_INVAL)) return 5;
+#else
             if (header_reads != 1 || other_reads) return 1;
             if (input < 2) {
                 if (tail_reads || rc != (input == 1 ? OS32_ERR_NOSYS : OS32_ERR_INVAL)) return 2;
             } else if (tail_reads || rc != OS32_ERR_INVAL) return 3;
-
-            struct gfx2_ext_caller peer = {.access = {.origin = origin, .owner = 11}};
-            struct upload local = {0};
-            header_reads = tail_reads = other_reads = 0;
-            rc = copy_tail(&peer, &local);
-            if (header_reads != 1 || other_reads || tail_reads != (input >= 2)) return 5;
-            if (input == 3) {
-                if (rc || local.input[0] != (uptr)cell || local.refs[0] != 1) return 5;
-            } else if (rc != OS32_ERR_INVAL || local.input[0]) return 5;
+#endif
         }
     }
+#ifdef GFX2_UPLOAD_PEER
+    return 0;
+#else
     return 4; /* K0a dispatch accepts only the 8-byte reservation. */
+#endif
 }
 
 void _start(void)

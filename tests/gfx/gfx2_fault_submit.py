@@ -15,6 +15,7 @@ SOURCES = [*BACKING_SOURCES, "tests/support/fixtures/gfx2/gfx2_fault_device.c",
                "accel_transfer", "accel_m2mf", "vram_view"))]
 ERRORS = {10: "device setup", 11: "target packet boundary", 12: "unexpected fence or surface",
           13: "M2MF wait before copyout", 14: "public zero fence quarantine",
+          15: "fault retained reservation", 16: "unconfirmed stop allowed backing reallocation",
           21: "held AS released at exit"}
 
 
