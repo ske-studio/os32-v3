@@ -8,7 +8,6 @@ from tests.support.gfx2_host import host_check
 
 if __name__ == "__main__":
     host_check(
-        "gfx2_packed_lease", ["sys/hal/gfx/v2/modeset.c"],
-        {
-            3: "single mode issue",
-        }, gc_sections=True)
+        "gfx2_packed_lease", ["sys/hal/gfx/v2/modeset.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/display.c", "sys/kern/exec/lease.c"],
+        {2: "reservation preserves live lease", 3: "single mode issue", 4: "old lease at publication"}, gc_sections=True,
+        cflags=("-include", "tests/support/fixtures/gfx2/host_irq.h"))

@@ -7,10 +7,5 @@ from tests.support.gfx2_host import host_check
 
 
 if __name__ == "__main__":
-    host_check(
-        "gfx2_planar_parent", ["sys/hal/gfx/v2/modeset.c"],
-        {
-            1: "parent owns snapshot",
-            2: "parent survives release",
-            4: "parent image restored",
-        }, gc_sections=True)
+    host_check("gfx2_planar_parent", ['sys/hal/gfx/v2/modeset.c', 'sys/hal/gfx/v2/surface.c', 'sys/hal/gfx/v2/display.c', 'sys/hal/gfx/v2/extended.c'],
+               {2: "parent leave boundary", 4: "parent image before publication"}, gc_sections=True)

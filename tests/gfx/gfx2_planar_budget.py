@@ -8,10 +8,6 @@ from tests.support.gfx2_host import host_check
 
 if __name__ == "__main__":
     host_check(
-        "gfx2_planar_budget", ["sys/hal/gfx/v2/modeset.c", "sys/hal/gfx/v2/extended.c"],
-        {
-            4: "scroll trace",
-            2: "resume interrupted step",
-            6: "entry stop deadline",
-            5: "remaining fence budget",
-        }, gc_sections=True)
+        "gfx2_planar_budget", ["sys/hal/gfx/v2/modeset.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/extended.c",
+                               "sys/hal/gfx/v2/fence.c", "sys/platform/pc98/gfx_selector.c"],
+        {4: "scroll port order", 5: "fence wait arguments", 6: "stop callbacks"}, gc_sections=True)

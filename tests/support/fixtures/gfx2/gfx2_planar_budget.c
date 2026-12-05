@@ -1,115 +1,153 @@
+#define GFX2_REAL_FENCE
 #include "mode_endpoint.h"
+#include "expected_red.h"
+#include "display_provider.h"
+#include "sys/platform/pc98/video/pc98_kind.h"
 #include "pc98.h"
 #include "gfx_internal.h"
 
-static u8 params[8];
-static unsigned captured, reads, commands;
-static int capture_error;
-static void capture(u32 port, u32 value)
+enum { STATUS = 256, SCROLL = 512 };
+static u32 trace[32], events, reads;
+static int bad_port;
+
+static void record(u32 value)
 {
-    if (port==GDC_GFX_CMD && value==GDC_CMD_SCROLL) commands++;
-    else if (port==GDC_GFX_PARAM && captured<8) params[captured++]=value;
-    else capture_error=1;
+    if (events < sizeof(trace) / sizeof(trace[0])) trace[events] = value;
+    ++events;
 }
+
+static void capture_out(u32 port, u32 value)
+{
+    if (port == GDC_GFX_CMD && value == GDC_CMD_SCROLL) record(SCROLL);
+    else if (port == GDC_GFX_PARAM) record(value);
+    else bad_port = 1;
+}
+
+static u32 capture_in(u32 port)
+{
+    if (port != GDC_GFX_STAT) bad_port = 1;
+    /* Return non-full throughout; only alternating samples are empty. */
+    const u32 samples[] = {GDC_STAT_VSYNC, 0, GDC_STAT_VSYNC | GDC_STAT_FEMP};
+    u32 status = reads < sizeof(samples) / sizeof(samples[0]) ? samples[reads] : GDC_STAT_VSYNC;
+    ++reads;
+    record(STATUS + status);
+    return status;
+}
+
 #undef _out
 #undef _in
-#define _out(port,val) capture(port,val)
-#define _in(port) ((reads++ & 1) ? GDC_STAT_VSYNC : 0)
+#define _out(port, val) capture_out(port, val)
+#define _in(port) capture_in(port)
 #include "sys/platform/pc98/gfx_scroll.c"
 
-enum event { RETRACE=256, SCROLL, EMPTY, NONFULL, DP, LANDED };
-static u32 history[24], count, pos, now, stop_end;
-static void record(u32 value) { if (count<24) history[count++]=value; }
-static int scroll_until(u32 deadline, int pause)
+static int scroll_trial(void)
 {
-    /* The cursor includes both empties; resume exactly the interrupted step. */
-    const u32 schedule[]={RETRACE, SCROLL, params[0],params[1],params[2],params[3],
-                          EMPTY, params[4],params[5],params[6],params[7],EMPTY,DP,LANDED};
-    while (pos<sizeof(schedule)/sizeof(schedule[0])) {
-        if ((int)pos==pause) {
-            if (pos==6) record(NONFULL);
-            now=deadline;
-            return OS32_ERR_TIMEOUT;
-        }
-        if (now>=deadline) return OS32_ERR_TIMEOUT;
-        record(schedule[pos++]);
+    display_scroll(1, 200, 0, 0);
+    const u32 legacy[] = {SCROLL, STATUS + GDC_STAT_VSYNC, STATUS,
+                          STATUS + GDC_STAT_VSYNC + GDC_STAT_FEMP,
+                          40, 0, 0xe0, 24, 0, 0, 32, 0};
+    if (bad_port || events != sizeof(legacy) / sizeof(legacy[0])) return 4;
+    for (u32 i = 0; i < events; ++i)
+        if (trace[i] != legacy[i]) return 4;
+    EXPECTED_RED("K1a scroll order: product OUT SCROLL precedes retrace IN");
+    EXPECTED_RED("K1a scroll FIFO: product makes no status IN between PRAM bytes or after byte 8");
+    return 0;
+}
+
+GfxBackend gfx_backend_pc98, gfx_backend_pegc, gfx_backend_cirrus;
+GfxBackend gfx_backend_geforce, gfx_backend_trident;
+int pc98_start_selected_mode(int mode, u8 *const planes[], u32 bytes) { return 0; }
+
+void gfx2_quarantine_drain(struct gfx2_adapter *a) {}
+void gfx_policy_reeval(void) {}
+
+static u32 now, completed, waits, fences[2], budgets[2], stops, stop_at;
+static int fail_writer;
+
+static int fence_state(void *ctx, u32 *done, u32 *failed)
+{
+    *done = completed;
+    *failed = 0;
+    return 0;
+}
+
+static int fence_wait(void *ctx, u32 fence, u32 budget)
+{
+    if (waits >= 2) return OS32_ERR_INVAL;
+    fences[waits] = fence;
+    budgets[waits++] = budget;
+    if (fail_writer) {
+        now += 90000;
+        return OS32_ERR_IO;
+    }
+    u32 work = fence == 1 ? 90000 : 10001;
+    now += work < budget ? work : budget;
+    if (work > budget) return OS32_ERR_TIMEOUT;
+    completed = fence;
+    return 0;
+}
+
+static int legacy_stop(void *ctx)
+{
+    ++stops;
+    stop_at = now;
+    now += 110000;
+    return OS32_ERR_TIMEOUT;
+}
+
+static int budget_trial(int fault)
+{
+    const u32 start = 1500;
+    now = start;
+    completed = waits = stops = stop_at = issues = publications = 0;
+    fail_writer = fault;
+    adapter.state = GFX2_AD_OK;
+    adapter.fence = (struct gfx2_fence_st){.issued = 2};
+    gfx2_surfs[NEXT_SCAN].last_write = 1;
+    gfx2_surfs[NEXT_SCAN].last_read = 2;
+    int rc = gfx2_mode_set(0, 0, 1, 2, NEXT_SCAN);
+    if (fences[0] != 1 || budgets[0] != 1000000) return 5;
+    if (fault) {
+        if (rc != OS32_ERR_IO || waits != 1 || issues || publications ||
+            stops != 1 || stop_at != start + 90000 || now != start + 200000 ||
+            adapter.state != GFX2_AD_LOST_HELD) return 6;
+        EXPECTED_RED("K1c stop: fence failure invokes deadline-less stop once");
+    } else {
+        if (rc || waits != 2 || fences[1] != 2 || budgets[1] != 1000000 ||
+            now != start + 100001 || issues != 1 || publications != 1 || stops) return 5;
+        EXPECTED_RED("K1c fence: mode_set passes 1s to both waits and issues after 100ms");
     }
     return 0;
 }
 
-static void stop_until(u32 deadline)
-{
-    stop_end=deadline;
-    now=deadline;
-}
-static u32 land, end, waits, write_budget, read_budget, legacy_budget;
-static int fail_writer;
-static int drain(u32 hal_budget)
-{
-    legacy_budget=hal_budget;
-    write_budget=land-now;
-    waits++;
-    now+=90000;
-    if (fail_writer) {
-        stop_until(end);
-        return OS32_ERR_IO;
-    }
-    u32 remaining=land-now;
-    read_budget=remaining;
-    waits++;
-    now+=remaining;
-    return OS32_ERR_TIMEOUT;
-}
-static int budget_trial(int stop)
-{
-    const u32 start=1500;
-    now=start;
-    land=start+100000;
-    end=start+200000;
-    waits=read_budget=stop_end=0;
-    fail_writer=stop;
-    endpoint_wait=drain;
-    int rc=gfx2_mode_set(0,0,1,2,12);
-    if (issues || publications || write_budget!=100000) return 5;
-    if (stop) {
-        if (rc!=OS32_ERR_IO || waits!=1 || read_budget ||
-            now!=start+200000 || stop_end!=end) return 6;
-    } else if (rc!=OS32_ERR_TIMEOUT || waits!=2 || read_budget!=10000 || now!=land)
-        return 5;
-    /* Record the observed legacy mode-set argument separately: the control
-     * endpoint applies the shared budget until native stop_until is wired. */
-    if (legacy_budget==1000000) {
-        static const char msg[]="XFAIL K1c: mode_set still passes 1s to quiesce\n";
-        __asm__ volatile("int $0x80" :: "a"(4),"b"(1),"c"(msg),"d"(sizeof(msg)-1) : "memory");
-    } else if (legacy_budget!=100000) return 5;
-    return 0;
-}
 static int trial(void)
 {
-    display_scroll(1,200,0,0); /* retain the product's eight PRAM bytes */
-    if (commands!=1 || captured!=8 || capture_error) return 1;
-    const u32 expected[]={RETRACE,SCROLL,40,0,0xe0,24,EMPTY,0,0,32,0,EMPTY,DP,LANDED};
-    for (int pause=0; pause<14; pause++) {
-        pos=count=now=0;
-        if (scroll_until(100000,pause)!=OS32_ERR_TIMEOUT || pos!=(u32)pause) return 2;
-        if (pause==6 && (count!=7 || history[6]!=NONFULL)) return 3;
-        if (scroll_until(200000,-1) || count!=14u+(pause==6)) return 3;
-        for (u32 i=0;i<14;i++)
-            if (history[i+(pause==6 && i>=6)]!=expected[i]) return 4;
-    }
-    /* These reserved public entries are the K0b/K1c integration boundary. */
-    u32 a=17, gen=19;
-    if (gfx2_display_enter(1,&a,&gen)!=OS32_ERR_NOSYS || a!=17 || gen!=19 ||
-        gfx2_display_leave(0)!=OS32_ERR_NOSYS ||
-        gfx2_present_draw(0,0,0,0,640,400)!=OS32_ERR_NOSYS) return 7;
-    static const char gap[]="XFAIL K0b/K1c: display_enter/leave and present_draw unimplemented (NOSYS)\n";
-    __asm__ volatile("int $0x80" :: "a"(4),"b"(1),"c"(gap),"d"(sizeof(gap)-1) : "memory");
-    int rc=budget_trial(0);
-    return rc ? rc : budget_trial(1);
+    init_scans();
+    int rc = scroll_trial();
+    if (rc) return rc;
+    adapter.provider = display_provider_by_kind(GFX2_KIND_PC98);
+    if (!adapter.provider || adapter.provider->v1 != &gfx_backend_pc98) return 6;
+    endpoint.fence_state = fence_state;
+    endpoint.fence_wait = fence_wait;
+    endpoint.stop = legacy_stop;
+    rc = budget_trial(0);
+    if (!rc) rc = budget_trial(1);
+    if (rc) return rc;
+    /* An endpoint with no registered provider takes the same legacy stop. */
+    adapter.provider = 0;
+    rc = budget_trial(1);
+    if (rc) return rc;
+    u32 a = 17, gen = 19;
+    if (gfx2_display_enter(1, &a, &gen) != OS32_ERR_NOSYS || a != 17 || gen != 19 ||
+        gfx2_display_leave(0) != OS32_ERR_NOSYS ||
+        gfx2_present_draw(0, 0, 0, 0, 640, 400) != OS32_ERR_NOSYS) return 7;
+    EXPECTED_RED("K0b/K1c display_enter/leave and present_draw return NOSYS");
+    return 0;
 }
+
 void _start(void)
 {
-    int rc=trial();
-    __asm__ volatile("int $0x80" :: "a"(1),"b"(rc));
+    int rc = trial();
+    __asm__ volatile("int $0x80" :: "a"(1), "b"(rc));
     __builtin_unreachable();
 }

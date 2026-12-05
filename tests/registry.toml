@@ -14477,19 +14477,45 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D1_DESIGN.md", section = "5　順序 + host の fixture の試験、変異と受入" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/modeset.c", "sys/kern/exec/lease.c", "tests/support/fixtures/gfx2/mode_endpoint.h", "sys/kern/exec/lease.h", "tests/support/fixtures/gfx2/gfx2_planar_reserve.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = [
+  "sdk/include/os32/os32_generations.h",  "sdk/include/os32/os32_gfx2.h",  "sdk/include/os32/os32_host_notice.h",
+  "sdk/include/os32/os32_in2.h",  "sdk/include/os32/os32_kapi_generated.h",
+  "sdk/include/os32/os32_kapi_shared.h",  "sdk/include/os32/os32_kbd_policy.h",  "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h",  "sdk/include/os32/os32_snd2.h",  "sdk/include/os32/os32_surface.h",
+  "sdk/include/os32/os32_v86s.h",  "sdk/include/os32/os32_ver_info.h",  "sys/arch/x86/arch_copy.h",
+  "sys/arch/x86/arch_exec_storage.h",  "sys/arch/x86/arch_io.h",  "sys/arch/x86/arch_jmp_storage.h",
+  "sys/fs/vfs_stdin.h",  "sys/hal/gfx/gfx.h",  "sys/hal/gfx/gfx_core_bridge.inc",  "sys/hal/gfx/gfx_hal2.h",
+  "sys/hal/gfx/gfx_internal.h",  "sys/hal/gfx/gfx_policy.c",  "sys/hal/gfx/gfx_policy.h",
+  "sys/hal/gfx/palette.h",  "sys/hal/gfx/v2/display.c",  "sys/hal/gfx/v2/gfx2_int.h",
+  "sys/hal/gfx/v2/modeset.c",  "sys/hal/gfx/v2/surface.c",  "sys/include/app_ids.h",
+  "sys/include/appmem_types.h",  "sys/include/callconv.h",  "sys/include/con_sink.h",
+  "sys/include/copy_units.h",  "sys/include/display_provider.h",  "sys/include/exec_arch.h",
+  "sys/include/gfx_format.h",  "sys/include/gfx_hal.h",  "sys/include/gfx_mode.h",  "sys/include/gfx_sync.h",
+  "sys/include/io.h",  "sys/include/kprintf.h",  "sys/include/kselftest_probe.h",  "sys/include/ksetjmp.h",
+  "sys/include/legacy_guest.h",  "sys/include/memmap.h",  "sys/include/redir_access.h",  "sys/include/sys.h",
+  "sys/include/types.h",  "sys/kern/exec/appslot.h",  "sys/kern/exec/exec_hooks.h",
+  "sys/kern/exec/exec_surface.h",  "sys/kern/exec/lease.c",  "sys/kern/exec/lease.h",
+  "sys/kern/exec/surface_limits.h",  "sys/kern/exec/surface_query.c",  "sys/kern/exec/surface_query.h",
+  "sys/kern/exec/system_surface.h",  "sys/kern/kstring.h",  "sys/kern/mm/paging.h",  "sys/kern/mm/paging_app.h",
+  "sys/kern/mm/pgalloc.h",  "sys/kern/mm/physmem.h",  "sys/kern/mm/shlib.h",
+  "sys/platform/pc98/display_bundle.c",  "sys/platform/pc98/pc98.h",
+  "sys/platform/pc98/platform_display_fallback.h",  "sys/platform/pc98/platform_gfx_init.h",
+  "sys/platform/pc98/platform_io.h",  "sys/platform/pc98/platform_pic.h",
+  "tests/support/fixtures/gfx2/expected_red.h",  "tests/support/fixtures/gfx2/gfx2_planar_reserve.c",
+  "tests/support/fixtures/gfx2/host_irq.h",  "tests/support/fixtures/gfx2/lease_endpoint.h",
+  "tests/support/fixtures/gfx2/mode_endpoint.h",  "tests/support/fixtures/gfx2/surface_endpoint.h",
+  "tests/support/gfx2_host.py",  "tools/ops/kernel_includes.py",
+]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "予約3箇所の失敗で旧token/PTEと3役が不変、物理変更前の失敗では同世代で再取得。仮切替中はsource取得とmapが0"
-limits = "実mode_setとlease_acquire。予約・grantとページ表の端はfixture。K0b/K1c/K1aで実入口へ接続"
+expect = "実単面・束・旧 framebuffer で source、PTE、公開値と同世代の再取得を照合"
+limits = "実 mode_set、surface_api と旧 USER bridge。予約 3 点と仮切替の閉鎖は未結線。現行の source 呼出、map、旧 framebuffer 公開を期待 RED とする"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_reserve_before_revoke", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_reserve.c", old = "for (int reservation", new = "revoke();\n    for (int reservation", fail = "FAIL reservation preserves live lease" },
-  { id = "gfx2_unchanged_regen", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_reserve.c", old = "if (fault == 4) {", new = "if (fault == 4) {\n        ledger_surfaces[0].gen++;", fail = "FAIL unchanged roles reacquire" },
-  { id = "gfx2_old_scan_geometry", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_reserve.c", old = "mode,scans[mode-1].sid", new = "mode,scans[0].sid", fail = "FAIL mode round trip" },
-  { id = "gfx2_pending_after_source", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_reserve.c", old = "if (!ready) return OS32_ERR_BUSY;\n    sources++;", new = "sources++;\n    if (!ready) return OS32_ERR_BUSY;", fail = "FAIL pending before source" },
-  { id = "gfx2_pending_grant_open", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_reserve.c", old = "if (!ready) return OS32_ERR_BUSY;", new = "if (!ready && role==0) return OS32_ERR_BUSY;", fail = "FAIL pending before source" },
+  { id = "gfx2_rejected_issue_publishes", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/modeset.c", old = "rc = a->be->mode_set(a->ctx, head, conn_mask, &mode, s);\n    if (rc) return rc;", new = "rc = a->be->mode_set(a->ctx, head, conn_mask, &mode, s);\n    if (rc) { gfx2_scan_ref_swap(a, head, s); return rc; }", fail = "FAIL reservation preserves live lease" },
+  { id = "gfx2_pending_generation_inval", config = "pc98", when = "after_build", replace = "sys/kern/exec/surface_query.c", old = "if (stale) { rc = OS32_ERR_STALE; goto done; }", new = "if (stale) { rc = OS32_ERR_INVAL; goto done; }", fail = "FAIL pending public entries" },
+  { id = "gfx2_old_scan_geometry", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_reserve.c", old = "mode_issue = 0;\n    mode_rc = 0;\n    if (gfx2_mode_set(0, 0, 1, 2, NEXT_SCAN)", new = "mode_issue = 0;\n    mode_rc = 0;\n    if (gfx2_mode_set(0, 0, 1, 2, OLD_SCAN)", fail = "FAIL mode round trip" },
 ]
 
 [[check]]
@@ -14498,19 +14524,33 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D1_DESIGN.md", section = "5　順序 + host の fixture の試験、変異と受入" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/modeset.c", "tests/support/fixtures/gfx2/mode_endpoint.h", "tests/support/fixtures/gfx2/gfx2_planar_parent.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = [
+  "sdk/include/os32/os32_generations.h",  "sdk/include/os32/os32_gfx2.h",  "sdk/include/os32/os32_host_notice.h",
+  "sdk/include/os32/os32_in2.h",  "sdk/include/os32/os32_kapi_generated.h",
+  "sdk/include/os32/os32_kapi_shared.h",  "sdk/include/os32/os32_kbd_policy.h",  "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h",  "sdk/include/os32/os32_snd2.h",  "sdk/include/os32/os32_surface.h",
+  "sdk/include/os32/os32_v86s.h",  "sdk/include/os32/os32_ver_info.h",  "sys/hal/gfx/gfx.h",
+  "sys/hal/gfx/gfx_hal2.h",  "sys/hal/gfx/gfx_policy.h",  "sys/hal/gfx/v2/display.c",
+  "sys/hal/gfx/v2/extended.c",  "sys/hal/gfx/v2/extended.h",  "sys/hal/gfx/v2/gfx2_fmt.h",
+  "sys/hal/gfx/v2/gfx2_int.h",  "sys/hal/gfx/v2/gfx2_sw.h",  "sys/hal/gfx/v2/modeset.c",
+  "sys/hal/gfx/v2/reserved_caps.h",  "sys/hal/gfx/v2/surface.c",  "sys/include/appmem_types.h",
+  "sys/include/callconv.h",  "sys/include/display_provider.h",  "sys/include/gfx_format.h",
+  "sys/include/gfx_hal.h",  "sys/include/gfx_mode.h",  "sys/include/gfx_sync.h",  "sys/include/memmap.h",
+  "sys/include/redir_access.h",  "sys/include/sys.h",  "sys/include/types.h",  "sys/kern/exec/surface_limits.h",
+  "sys/kern/kstring.h",  "sys/kern/mm/paging.h",  "sys/kern/mm/pgalloc.h",  "sys/kern/mm/physmem.h",
+  "sys/platform/pc98/platform_display_fallback.h",  "tests/support/fixtures/gfx2/expected_red.h",
+  "tests/support/fixtures/gfx2/gfx2_planar_parent.c",  "tests/support/fixtures/gfx2/mode_endpoint.h",
+  "tests/support/gfx2_host.py",  "tools/ops/kernel_includes.py",
+]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "子の切替後に同じ親像を1回復元、savedと未確定DRAW・dirtyを保持"
-limits = "親sessionとtxは試験端、K0b/K1aで製品結線"
+expect = "親像の mode/色/DP/WP/saved/DRAW/dirty と scan 参照を復元・公開の順に照合"
+limits = "実 head_restore_v1 と scan 参照を対照にする。専有 leave の親 restore/drop と保持移管は NOSYS の期待 RED"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_parent_owner", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_parent.c", old = "parent.held=transaction.held", new = "child.held=transaction.held", fail = "FAIL parent owns snapshot" },
-  { id = "gfx2_parent_tx_drop", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_parent.c", old = "drop(&transaction);", new = "drop(&parent);", fail = "FAIL parent survives release" },
-  { id = "gfx2_parent_child_drop", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_parent.c", old = "drop(&child);", new = "drop(&parent);", fail = "FAIL parent survives release" },
-  { id = "gfx2_parent_draw_lost", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_parent.c", old = "live=*transaction.held;", new = "live=*transaction.held; live.draw=live.saved;", fail = "FAIL parent image restored" },
-  { id = "gfx2_parent_dirty_lost", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_parent.c", old = "live=*transaction.held;", new = "live=*transaction.held; live.dirty=0;", fail = "FAIL parent image restored" },
+  { id = "gfx2_parent_detach_before_restore", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/display.c", old = "    if (a->be->mode_set(a->ctx, head, a->head[head].conn_mask, &mode, s))", new = "    gfx2_head_detach(a, head);\n    if (a->be->mode_set(a->ctx, head, a->head[head].conn_mask, &mode, s))", fail = "FAIL parent image before publication" },
+  { id = "gfx2_parent_draw_lost", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_parent.c", old = "    live = parent;", new = "    live = parent; live.draw = live.saved;", fail = "FAIL parent image before publication" },
 ]
 
 [[check]]
@@ -14519,20 +14559,48 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D1_DESIGN.md", section = "5　順序 + host の fixture の試験、変異と受入" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/modeset.c", "sys/hal/gfx/v2/extended.c", "tests/support/fixtures/gfx2/mode_endpoint.h", "sys/platform/pc98/gfx_scroll.c", "tests/support/fixtures/gfx2/gfx2_planar_budget.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = [
+  "sdk/include/os32/os32_generations.h",  "sdk/include/os32/os32_gfx2.h",  "sdk/include/os32/os32_host_notice.h",
+  "sdk/include/os32/os32_in2.h",  "sdk/include/os32/os32_kapi_generated.h",
+  "sdk/include/os32/os32_kapi_shared.h",  "sdk/include/os32/os32_kbd_policy.h",  "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h",  "sdk/include/os32/os32_snd2.h",  "sdk/include/os32/os32_surface.h",
+  "sdk/include/os32/os32_v86s.h",  "sdk/include/os32/os32_ver_info.h",  "sys/arch/x86/arch_copy.h",
+  "sys/arch/x86/arch_cpu.h",  "sys/arch/x86/arch_io.h",  "sys/arch/x86/kernel/gdt.h",
+  "sys/arch/x86/kernel/tss.h",  "sys/arch/x86/x86_flags.h",  "sys/dev/video/cirrus/cirrus_display.h",
+  "sys/dev/video/cirrus/cirrus_kind.h",  "sys/dev/video/geforce/geforce_kind.h",
+  "sys/dev/video/trident/trident_display.h",  "sys/dev/video/trident/trident_kind.h",  "sys/hal/gfx/gfx.h",
+  "sys/hal/gfx/gfx_emergency.h",  "sys/hal/gfx/gfx_hal2.h",  "sys/hal/gfx/gfx_internal.h",
+  "sys/hal/gfx/gfx_policy.h",  "sys/hal/gfx/palette.h",  "sys/hal/gfx/v2/display.c",
+  "sys/hal/gfx/v2/extended.c",  "sys/hal/gfx/v2/extended.h",  "sys/hal/gfx/v2/fence.c",
+  "sys/hal/gfx/v2/gfx2_fmt.h",  "sys/hal/gfx/v2/gfx2_int.h",  "sys/hal/gfx/v2/gfx2_sw.h",
+  "sys/hal/gfx/v2/modeset.c",  "sys/hal/gfx/v2/reserved_caps.h",  "sys/hal/gfx/v2/surface.c",
+  "sys/include/appmem_types.h",  "sys/include/callconv.h",  "sys/include/copy_units.h",
+  "sys/include/display_provider.h",  "sys/include/geforce_contract.h",  "sys/include/gfx_format.h",
+  "sys/include/gfx_hal.h",  "sys/include/gfx_lifecycle.h",  "sys/include/gfx_mode.h",  "sys/include/gfx_sync.h",
+  "sys/include/io.h",  "sys/include/kcg_contract.h",  "sys/include/kprintf.h",  "sys/include/memmap.h",
+  "sys/include/redir_access.h",  "sys/include/sys.h",  "sys/include/types.h",
+  "sys/kern/console/display_restore.h",  "sys/kern/exec/surface_limits.h",  "sys/kern/kstring.h",
+  "sys/kern/mm/paging.h",  "sys/kern/mm/pgalloc.h",  "sys/kern/mm/physmem.h",  "sys/platform/pc98/gfx_config.h",
+  "sys/platform/pc98/gfx_scroll.c",  "sys/platform/pc98/gfx_selector.c",
+  "sys/platform/pc98/gfx_selector_lifecycle.inc",  "sys/platform/pc98/pc98.h",
+  "sys/platform/pc98/platform_display_fallback.h",  "sys/platform/pc98/platform_gfx_init.h",
+  "sys/platform/pc98/platform_io.h",  "sys/platform/pc98/platform_pic.h",  "sys/platform/pc98/video/pc98_kind.h",
+  "sys/platform/pc98/video/pc98_route.h",  "sys/platform/pc98/video/pc98_video.h",
+  "sys/platform/pc98/video/pegc_kind.h",  "sys/platform/pc98/video/splash_raster.h",
+  "tests/support/fixtures/gfx2/expected_red.h",  "tests/support/fixtures/gfx2/gfx2_planar_budget.c",
+  "tests/support/fixtures/gfx2/mode_endpoint.h",  "tests/support/gfx2_host.py",  "tools/ops/kernel_includes.py",
+]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "200行のPRAM各byte・empty・DP・帰線と14箇所の停止再開、入口から100/200msの期限を照合"
-limits = "既存scrollのパラメータを実行して採取。期限付き端はK1a、公開enter/leaveはK0b、present_drawはK1cでNOSYSを解消"
+expect = "実 scroll の全 IN/OUT と 200 行 PRAM、実 mode_set/fence の各待ち引数と stop 呼出を照合"
+limits = "帰線前 SCROLL・FIFO 待ちなし・両 wait の 1s・期限なし stop は期待 RED。期限付き selector stop と中断再開は未結線"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_scroll_before_sync", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_budget.c", old = "RETRACE, SCROLL, params", new = "SCROLL, RETRACE, params", fail = "FAIL scroll trace" },
-  { id = "gfx2_fifo_not_empty", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_budget.c", old = "EMPTY, params[4]", new = "NONFULL, params[4]", fail = "FAIL scroll trace" },
-  { id = "gfx2_fifo_resume_skip", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_budget.c", old = "now=deadline;\n            return", new = "pos++; now=deadline;\n            return", fail = "FAIL resume interrupted step" },
-  { id = "gfx2_stop_new_second", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_budget.c", old = "stop_until(end);", new = "stop_until(now+1000000);", fail = "FAIL entry stop deadline" },
-  { id = "gfx2_fence_fresh_budget", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_budget.c", old = "u32 remaining=land-now;", new = "u32 remaining=100000;", fail = "FAIL remaining fence budget" },
-  { id = "gfx2_post_dp_no_retrace", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_budget.c", old = "params[7],EMPTY,DP,LANDED", new = "params[7],EMPTY,DP,DP", fail = "FAIL scroll trace" },
+  { id = "gfx2_scroll_retrace_missing", config = "pc98", when = "after_build", replace = "sys/platform/pc98/gfx_scroll.c", old = "    gfx_vsync_wait();", new = "    (void)0;", fail = "FAIL scroll port order" },
+  { id = "gfx2_scroll_pram_skipped", config = "pc98", when = "after_build", replace = "sys/platform/pc98/gfx_scroll.c", old = "for (i = 0; i < GDC_SCROLL_PART_BYTES", new = "for (i = 1; i < GDC_SCROLL_PART_BYTES", fail = "FAIL scroll port order" },
+  { id = "gfx2_fence_read_fresh_budget", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/fence.c", old = "    if (!rc) rc = gfx2_fence_wait_k(a, s->last_read, dl_us);", new = "    if (!rc) rc = gfx2_fence_wait_k(a, s->last_read, dl_us + 1000000u);", fail = "FAIL fence wait arguments" },
+  { id = "gfx2_legacy_double_stop", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/fence.c", old = "    if (held || a->be->stop(a->ctx))", new = "    if (!held) (void)a->be->stop(a->ctx);\n    if (held || a->be->stop(a->ctx))", fail = "FAIL stop callbacks" },
 ]
 
 [[check]]
@@ -14541,18 +14609,45 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D1_DESIGN.md", section = "5　順序 + host の fixture の試験、変異と受入" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/modeset.c", "tests/support/fixtures/gfx2/mode_endpoint.h", "tests/support/fixtures/gfx2/gfx2_planar_landing.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = [
+  "sdk/include/os32/os32_generations.h",  "sdk/include/os32/os32_gfx2.h",  "sdk/include/os32/os32_host_notice.h",
+  "sdk/include/os32/os32_in2.h",  "sdk/include/os32/os32_kapi_generated.h",
+  "sdk/include/os32/os32_kapi_shared.h",  "sdk/include/os32/os32_kbd_policy.h",  "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h",  "sdk/include/os32/os32_snd2.h",  "sdk/include/os32/os32_surface.h",
+  "sdk/include/os32/os32_v86s.h",  "sdk/include/os32/os32_ver_info.h",  "sys/arch/x86/arch_copy.h",
+  "sys/arch/x86/arch_exec_storage.h",  "sys/arch/x86/arch_io.h",  "sys/arch/x86/arch_jmp_storage.h",
+  "sys/fs/vfs_stdin.h",  "sys/hal/gfx/gfx.h",  "sys/hal/gfx/gfx_hal2.h",  "sys/hal/gfx/gfx_internal.h",
+  "sys/hal/gfx/gfx_policy.c",  "sys/hal/gfx/gfx_policy.h",  "sys/hal/gfx/palette.h",  "sys/hal/gfx/v2/display.c",
+  "sys/hal/gfx/v2/extended.c",  "sys/hal/gfx/v2/extended.h",  "sys/hal/gfx/v2/gfx2_fmt.h",
+  "sys/hal/gfx/v2/gfx2_int.h",  "sys/hal/gfx/v2/gfx2_sw.h",  "sys/hal/gfx/v2/modeset.c",
+  "sys/hal/gfx/v2/reserved_caps.h",  "sys/hal/gfx/v2/surface.c",  "sys/include/app_ids.h",
+  "sys/include/appmem_types.h",  "sys/include/callconv.h",  "sys/include/con_sink.h",
+  "sys/include/copy_units.h",  "sys/include/display_provider.h",  "sys/include/exec_arch.h",
+  "sys/include/gfx_format.h",  "sys/include/gfx_hal.h",  "sys/include/gfx_mode.h",  "sys/include/gfx_sync.h",
+  "sys/include/io.h",  "sys/include/kprintf.h",  "sys/include/kselftest_probe.h",  "sys/include/ksetjmp.h",
+  "sys/include/legacy_guest.h",  "sys/include/memmap.h",  "sys/include/redir_access.h",  "sys/include/sys.h",
+  "sys/include/types.h",  "sys/kern/exec/appslot.h",  "sys/kern/exec/exec_hooks.h",
+  "sys/kern/exec/exec_surface.h",  "sys/kern/exec/lease.c",  "sys/kern/exec/lease.h",
+  "sys/kern/exec/surface_limits.h",  "sys/kern/exec/surface_query.c",  "sys/kern/exec/surface_query.h",
+  "sys/kern/exec/system_surface.h",  "sys/kern/kstring.h",  "sys/kern/mm/paging.h",  "sys/kern/mm/paging_app.h",
+  "sys/kern/mm/pgalloc.h",  "sys/kern/mm/physmem.h",  "sys/kern/mm/shlib.h",
+  "sys/platform/pc98/display_bundle.c",  "sys/platform/pc98/pc98.h",
+  "sys/platform/pc98/platform_display_fallback.h",  "sys/platform/pc98/platform_gfx_init.h",
+  "sys/platform/pc98/platform_io.h",  "sys/platform/pc98/platform_pic.h",
+  "tests/support/fixtures/gfx2/expected_red.h",  "tests/support/fixtures/gfx2/gfx2_planar_landing.c",
+  "tests/support/fixtures/gfx2/host_irq.h",  "tests/support/fixtures/gfx2/lease_endpoint.h",
+  "tests/support/fixtures/gfx2/mode_endpoint.h",  "tests/support/fixtures/gfx2/surface_endpoint.h",
+  "tests/support/gfx2_host.py",  "tools/ops/kernel_includes.py",
+]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "DP前停止は旧画面不変、DP後復元は新sid・親DRAW/dirty保持、残り5msのalias待ち失敗では公開0"
-limits = "時計・DP/WPはhost端。K1a/K1cで実present・stop_until・再bindを結線"
+expect = "発行前の旧 head 維持と alias 失敗時の実 head/scan 参照/CLIENT・DISPLAY の公開を照合"
+limits = "alias エラーの握り潰しと先行公開は期待 RED。DP 巻戻しと DRAW/session は NOSYS の期待 RED"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_present_stop_extend", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_landing.c", old = "last_stop=end;", new = "last_stop=tick+1000000;", fail = "FAIL present stop deadline" },
-  { id = "gfx2_present_assume_landed", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_landing.c", old = "outs++;\n    sleep_until", new = "outs++; return 0;\n    sleep_until", fail = "FAIL post DP recovery" },
-  { id = "gfx2_present_saved_draw", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_landing.c", old = "hw=snapshot;", new = "hw=snapshot; hw.draw=hw.saved;", fail = "FAIL post DP recovery" },
-  { id = "gfx2_alias_fresh_deadline", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_landing.c", old = "sleep_until(7000,end)", new = "sleep_until(7000,tick+1000000)", fail = "FAIL alias remaining deadline" },
+  { id = "gfx2_landing_before_quiesce", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/modeset.c", old = "    rc = gfx2_surf_quiesce(s, GFX2_MODESET_DL);", new = "    gfx2_scan_ref_swap(a, head, s);\n    rc = gfx2_surf_quiesce(s, GFX2_MODESET_DL);", fail = "FAIL pre-issue rejection preserves head" },
+  { id = "gfx2_alias_fresh_deadline", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_landing.c", old = "    alias_budget = end - tick;", new = "    alias_budget = 1000000;", fail = "FAIL alias failure publication" },
 ]
 
 [[check]]
@@ -14561,17 +14656,39 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "順序 + host の fixture の試験（最初の実装段）" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/dev/video/of_fb/backend_of_fb.c", "sys/dev/video/of_fb/of_fb_osri.inc", "tests/support/fixtures/gfx2/gfx2_endpoint_restore.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = [
+  "sdk/include/os32/os32_generations.h",  "sdk/include/os32/os32_gfx2.h",  "sdk/include/os32/os32_host_notice.h",
+  "sdk/include/os32/os32_in2.h",  "sdk/include/os32/os32_kapi_generated.h",
+  "sdk/include/os32/os32_kapi_shared.h",  "sdk/include/os32/os32_kbd_policy.h",  "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h",  "sdk/include/os32/os32_snd2.h",  "sdk/include/os32/os32_surface.h",
+  "sdk/include/os32/os32_v86s.h",  "sdk/include/os32/os32_ver_info.h",  "sys/dev/video/of_fb/backend_of_fb.c",
+  "sys/dev/video/of_fb/backend_of_fb.h",  "sys/dev/video/of_fb/of_fb_osri.inc",  "sys/hal/gfx/gfx.h",
+  "sys/hal/gfx/gfx_hal2.h",  "sys/hal/gfx/gfx_policy.h",  "sys/hal/gfx/gfx_present_contract.h",
+  "sys/hal/gfx/palette.h",  "sys/hal/gfx/v2/backend_reg.c",  "sys/hal/gfx/v2/display.c",
+  "sys/hal/gfx/v2/gfx2_int.h",  "sys/hal/gfx/v2/modeset.c",  "sys/hal/gfx/v2/surface.c",
+  "sys/include/appmem_types.h",  "sys/include/callconv.h",  "sys/include/display_provider.h",
+  "sys/include/gfx_format.h",  "sys/include/gfx_hal.h",  "sys/include/gfx_mode.h",  "sys/include/gfx_sync.h",
+  "sys/include/kdebug_measure.h",  "sys/include/kernel_tick.h",  "sys/include/kprintf.h",
+  "sys/include/memmap.h",  "sys/include/osri_view_contract.h",  "sys/include/redir_access.h",
+  "sys/include/sys.h",  "sys/include/types.h",  "sys/kern/exec/surface_limits.h",
+  "sys/kern/gfx/osri/gfx_osri.h",  "sys/kern/gfx/osri/gfx_osri_view.h",  "sys/kern/gfx/osri/osri_profile.h",
+  "sys/kern/idle_work.h",  "sys/kern/kstring.h",  "sys/kern/mm/kmalloc.h",  "sys/kern/mm/paging.h",
+  "sys/kern/mm/pgalloc.h",  "sys/kern/mm/physmem.h",  "sys/kern/module/module_image.h",
+  "sys/kern/module/module_runtime.h",  "sys/kern/module/module_schema.h",
+  "sys/platform/pc98/platform_display_fallback.h",  "tests/support/fixtures/gfx2/expected_red.h",
+  "tests/support/fixtures/gfx2/gfx2_backend_reg.c",  "tests/support/fixtures/gfx2/gfx2_endpoint_restore.c",
+  "tests/support/gfx2_host.py",  "tools/ops/kernel_includes.py",
+]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "旧停止故障と新未発行拒否で旧側を1回復元し、同じ物理色の2論理番号を保持"
-limits = "of_fb_replaceを実行、切替順序は試験端。K1c/K1bでtxを接続"
+expect = "旧 stop の部分 IO と候補の未発行拒否で、実 activate/mode_set の順序・head・旧論理画素を照合"
+limits = "切替側の復元は未結線で期待 RED。候補の OLD_FINAL に当たる拒否は既存の rc 境界を使用。旧 of_fb 明示復元が対照"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_endpoint_double_stop", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_endpoint_restore.c", old = "record(NEW_START);", new = "record(OLD_STOP); record(NEW_START);", fail = "FAIL endpoint restoration order" },
-  { id = "gfx2_new_old_final", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_endpoint_restore.c", old = "record(NEW_STOP);", new = "record(NEW_STOP); grant++;", fail = "FAIL endpoint restoration order" },
-  { id = "gfx2_of_saved_physical", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_endpoint_restore.c", old = "kmemcpy(backup,logical", new = "kmemcpy(backup,aperture", fail = "FAIL logical indices restored" },
+  { id = "gfx2_endpoint_double_stop", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/backend_reg.c", old = "        stop_rc = detach_stopped_heads(old);", new = "        (void)detach_stopped_heads(old);\n        stop_rc = detach_stopped_heads(old);", fail = "FAIL endpoint restoration order" },
+  { id = "gfx2_new_old_final_drops_old", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/backend_reg.c", old = "        if (old) old->flags |= GFX2_AF_ACTIVE;", new = "        if (old && rc != OS32_ERR_AGAIN) old->flags |= GFX2_AF_ACTIVE;", fail = "FAIL endpoint restoration order" },
+  { id = "gfx2_of_saved_physical", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_endpoint_restore.c", old = "    kmemcpy(snapshot, logical, sizeof(snapshot));", new = "    kmemcpy(snapshot, aperture, sizeof(snapshot));", fail = "FAIL logical indices restored" },
 ]
 
 [[check]]
@@ -14580,16 +14697,43 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "順序 + host の fixture の試験（最初の実装段）" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/sync/sync_write.c", "tests/support/fixtures/gfx2/packed_window.h", "tests/support/fixtures/gfx2/gfx2_candidate_window.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = [
+  "lib/serial_diag.h",  "sdk/include/os32/os32_generations.h",  "sdk/include/os32/os32_gfx2.h",
+  "sdk/include/os32/os32_host_notice.h",  "sdk/include/os32/os32_in2.h",
+  "sdk/include/os32/os32_kapi_generated.h",  "sdk/include/os32/os32_kapi_shared.h",
+  "sdk/include/os32/os32_kbd_policy.h",  "sdk/include/os32/os32_ls.h",  "sdk/include/os32/os32_opna_snapshot.h",
+  "sdk/include/os32/os32_snd2.h",  "sdk/include/os32/os32_surface.h",  "sdk/include/os32/os32_v86s.h",
+  "sdk/include/os32/os32_ver_info.h",  "sys/arch/x86/arch_copy.h",  "sys/arch/x86/arch_cpu.h",
+  "sys/arch/x86/arch_exec_storage.h",  "sys/arch/x86/arch_io.h",  "sys/arch/x86/arch_jmp_storage.h",
+  "sys/arch/x86/kernel/gdt.h",  "sys/arch/x86/kernel/tss.h",  "sys/arch/x86/x86_flags.h",
+  "sys/dev/video/trident/backend_trident.c",  "sys/dev/video/trident/present.c",
+  "sys/dev/video/trident/trident.h",  "sys/dev/video/trident/trident_kind.h",
+  "sys/dev/video/trident/trident_module.h",  "sys/fs/vfs_stdin.h",  "sys/hal/gfx/gfx.h",
+  "sys/hal/gfx/gfx_hal2.h",  "sys/hal/gfx/gfx_internal.h",  "sys/hal/gfx/gfx_policy.h",  "sys/hal/gfx/palette.h",
+  "sys/hal/gfx/sync/sync_int.h",  "sys/hal/gfx/sync/sync_write.c",  "sys/hal/gfx/v2/gfx2_int.h",
+  "sys/include/app_ids.h",  "sys/include/appmem_types.h",  "sys/include/callconv.h",  "sys/include/copy_units.h",
+  "sys/include/exec_arch.h",  "sys/include/gfx_format.h",  "sys/include/gfx_hal.h",  "sys/include/gfx_mode.h",
+  "sys/include/gfx_sync.h",  "sys/include/io.h",  "sys/include/kdebug_measure.h",
+  "sys/include/kselftest_probe.h",  "sys/include/ksetjmp.h",  "sys/include/legacy_guest.h",
+  "sys/include/memmap.h",  "sys/include/redir_access.h",  "sys/include/sys.h",  "sys/include/types.h",
+  "sys/kern/exec/appslot.h",  "sys/kern/exec/exec_hooks.h",  "sys/kern/exec/exec_surface.h",
+  "sys/kern/exec/lease.c",  "sys/kern/exec/lease.h",  "sys/kern/exec/surface_limits.h",
+  "sys/kern/exec/surface_query.h",  "sys/kern/kstring.h",  "sys/kern/mm/paging.h",  "sys/kern/mm/paging_app.h",
+  "sys/kern/mm/pgalloc.h",  "sys/kern/mm/physmem.h",  "sys/kern/mm/shlib.h",  "sys/platform/pc98/pc98.h",
+  "sys/platform/pc98/platform_gfx_init.h",  "sys/platform/pc98/platform_io.h",
+  "sys/platform/pc98/platform_pic.h",  "tests/support/fixtures/gfx2/expected_red.h",
+  "tests/support/fixtures/gfx2/gfx2_candidate_window.c",  "tests/support/fixtures/gfx2/host_irq.h",
+  "tests/support/fixtures/gfx2/lease_endpoint.h",  "tests/support/gfx2_host.py",  "tools/ops/kernel_includes.py",
+]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "候補窓の末行を公開前に読み、初期化失敗で旧窓の末行とCLIENTを保持"
-limits = "実rowsを使う。Tridentの窓登録はK1bで結線"
+expect = "実 tri_hal_mode で公開前の候補末行と初期化失敗で復元へ渡る窓・CLIENT・旧 token/gen を照合"
+limits = "sync 初期化のエラーを注入。旧 CLIENT token/PTE 退役後に候補の窓で復元が呼ばれる現行動作は期待 RED"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_candidate_old_window", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_candidate_window.c", old = "gfxsync_read_rows(&next", new = "gfxsync_read_rows(&old", fail = "FAIL candidate last row" },
-  { id = "gfx2_restore_new_window", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_candidate_window.c", old = "gfxsync_read_rows(&old", new = "gfxsync_read_rows(&next", fail = "FAIL old last row" },
+  { id = "gfx2_candidate_old_window", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/present.c", old = "d->mode.display.off + off, v", new = "off, v", fail = "FAIL candidate last row" },
+  { id = "gfx2_candidate_restore_skipped", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/backend_trident.c", old = "    rc = trident_sync_bind(&device);\n    if (rc) return mode_failure(TRI_STEP_CLIENT, rc);", new = "    rc = trident_sync_bind(&device);\n    if (rc) return hal_rc(rc);", fail = "FAIL old window and CLIENT lease" },
 ]
 
 [[check]]
@@ -14598,15 +14742,39 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "順序 + host の fixture の試験（最初の実装段）" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/modeset.c", "tests/support/fixtures/gfx2/mode_endpoint.h", "sys/kern/exec/exec_surface.h", "tests/support/fixtures/gfx2/gfx2_packed_lease.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = [
+  "sdk/include/os32/os32_generations.h",  "sdk/include/os32/os32_gfx2.h",  "sdk/include/os32/os32_host_notice.h",
+  "sdk/include/os32/os32_in2.h",  "sdk/include/os32/os32_kapi_generated.h",
+  "sdk/include/os32/os32_kapi_shared.h",  "sdk/include/os32/os32_kbd_policy.h",  "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h",  "sdk/include/os32/os32_snd2.h",  "sdk/include/os32/os32_surface.h",
+  "sdk/include/os32/os32_v86s.h",  "sdk/include/os32/os32_ver_info.h",  "sys/arch/x86/arch_exec_storage.h",
+  "sys/arch/x86/arch_io.h",  "sys/arch/x86/arch_jmp_storage.h",  "sys/fs/vfs_stdin.h",  "sys/hal/gfx/gfx.h",
+  "sys/hal/gfx/gfx_hal2.h",  "sys/hal/gfx/gfx_policy.h",  "sys/hal/gfx/v2/display.c",
+  "sys/hal/gfx/v2/gfx2_int.h",  "sys/hal/gfx/v2/modeset.c",  "sys/hal/gfx/v2/surface.c",
+  "sys/include/app_ids.h",  "sys/include/appmem_types.h",  "sys/include/callconv.h",
+  "sys/include/display_provider.h",  "sys/include/exec_arch.h",  "sys/include/gfx_format.h",
+  "sys/include/gfx_hal.h",  "sys/include/gfx_mode.h",  "sys/include/gfx_sync.h",  "sys/include/io.h",
+  "sys/include/kselftest_probe.h",  "sys/include/ksetjmp.h",  "sys/include/legacy_guest.h",
+  "sys/include/memmap.h",  "sys/include/redir_access.h",  "sys/include/sys.h",  "sys/include/types.h",
+  "sys/kern/exec/appslot.h",  "sys/kern/exec/exec_hooks.h",  "sys/kern/exec/exec_surface.h",
+  "sys/kern/exec/lease.c",  "sys/kern/exec/lease.h",  "sys/kern/exec/surface_limits.h",
+  "sys/kern/exec/surface_query.h",  "sys/kern/kstring.h",  "sys/kern/mm/paging.h",  "sys/kern/mm/paging_app.h",
+  "sys/kern/mm/pgalloc.h",  "sys/kern/mm/physmem.h",  "sys/kern/mm/shlib.h",  "sys/platform/pc98/pc98.h",
+  "sys/platform/pc98/platform_display_fallback.h",  "sys/platform/pc98/platform_io.h",
+  "sys/platform/pc98/platform_pic.h",  "tests/support/fixtures/gfx2/expected_red.h",
+  "tests/support/fixtures/gfx2/gfx2_packed_lease.c",  "tests/support/fixtures/gfx2/host_irq.h",
+  "tests/support/fixtures/gfx2/lease_endpoint.h",  "tests/support/fixtures/gfx2/mode_endpoint.h",
+  "tests/support/gfx2_host.py",  "tools/ops/kernel_includes.py",
+]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "最終DISPLAY leaseの切替でmode発行と公開各1、通常復元0"
-limits = "実mode_setと模擬lease解除。K0b/K1cで最後の解除を結線"
+expect = "実 lease の token/PTE と restore 呼出を新 scan 公開時および最後の DISPLAY release 後に照合"
+limits = "旧 token/PTE を残した公開と従来の復元呼出は期待 RED。ページ表の書込みは host mapper"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_lease_restore_hook", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_packed_lease.c", old = "adapter.restore_on_leave=0;", new = "adapter.restore_on_leave=1;", fail = "FAIL single mode issue" },
+  { id = "gfx2_lease_pte_not_retired", config = "pc98", when = "after_build", replace = "sys/kern/exec/lease.c", old = "        if (paging_lease_unmap(as, l->base, l->npages)) {", new = "        if (0 && paging_lease_unmap(as, l->base, l->npages)) {", fail = "FAIL single mode issue" },
+  { id = "gfx2_lease_double_restore", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_surface.h", old = "            (void)gfx2_head_restore_v1(a, h);", new = "            { (void)gfx2_head_restore_v1(a, h); (void)gfx2_head_restore_v1(a, h); }", fail = "FAIL single mode issue" },
 ]
 
 [[check]]
@@ -14615,16 +14783,41 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "順序 + host の fixture の試験（最初の実装段）" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/dev/video/geforce/display/tmds.c", "sys/dev/video/geforce/display/api.h", "tests/support/fixtures/gfx2/gfx2_tmds_budget.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = [
+  "sdk/include/os32/os32_generations.h",  "sdk/include/os32/os32_gfx2.h",  "sdk/include/os32/os32_host_notice.h",
+  "sdk/include/os32/os32_in2.h",  "sdk/include/os32/os32_kapi_generated.h",
+  "sdk/include/os32/os32_kapi_shared.h",  "sdk/include/os32/os32_kbd_policy.h",  "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h",  "sdk/include/os32/os32_snd2.h",  "sdk/include/os32/os32_surface.h",
+  "sdk/include/os32/os32_v86s.h",  "sdk/include/os32/os32_ver_info.h",  "sys/dev/pci/pci_decode.h",
+  "sys/dev/video/geforce/accel.h",  "sys/dev/video/geforce/accel_service.h",  "sys/dev/video/geforce/command.h",
+  "sys/dev/video/geforce/diag/gfinit_decode.h",  "sys/dev/video/geforce/diag/gfinit_pll.h",
+  "sys/dev/video/geforce/diag/gfinit_wire.h",  "sys/dev/video/geforce/diag/recover.h",
+  "sys/dev/video/geforce/diag/recover_gf.h",  "sys/dev/video/geforce/display/api.h",
+  "sys/dev/video/geforce/display/data.h",  "sys/dev/video/geforce/display/modeset.c",
+  "sys/dev/video/geforce/display/save.c",  "sys/dev/video/geforce/display/stage.h",
+  "sys/dev/video/geforce/display/timeout.h",  "sys/dev/video/geforce/display/tmds.c",
+  "sys/dev/video/geforce/display/transaction.c",  "sys/dev/video/geforce/feature5.h",
+  "sys/dev/video/geforce/foundation.h",  "sys/dev/video/geforce/gf_load_state.h",
+  "sys/dev/video/geforce/gfinit_mode.h",  "sys/dev/video/geforce/internal.h",
+  "sys/dev/video/geforce/production.h",  "sys/dev/video/geforce/scripts.h",
+  "sys/dev/video/geforce/stop_state.h",  "sys/dev/video/geforce/vram_layout.h",
+  "sys/dev/video/geforce/vram_view.h",  "sys/include/callconv.h",  "sys/include/gf5_result_contract.h",
+  "sys/include/gfinit_contract.h",  "sys/include/kdebug_measure.h",  "sys/include/kprintf.h",
+  "sys/include/memmap.h",  "sys/include/pci_decode_contract.h",  "sys/include/pci_dev_contract.h",
+  "sys/include/recover_window_contract.h",  "sys/include/types.h",  "sys/include/video_service.h",
+  "tests/support/fixtures/gfx2/expected_red.h",  "tests/support/fixtures/gfx2/gfx2_tmds_budget.c",
+  "tests/support/gfx2_host.py",  "tools/ops/kernel_includes.py",
+]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "GFの発行・復元の期限でscript後のMMIOとowner復帰を個別に停止"
-limits = "実gf4_tmds_loadの期限再採番・期限後I/OはK1b表示段の期待RED、保護した端との対照"
+expect = "実 GF モード発行・復元・TMDS 葉で元の期限と期限後の MMIO/owner 要求を照合"
+limits = "別々に script 直後と owner 復帰前で期限切れ。TMDS の再採番・期限後要求を無遮断で記録し期待 RED"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_tmds_post_extend", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_tmds_budget.c", old = "if (guarded && now >= end) return GF4_ETIME;\n        post_reads++;", new = "if (guarded && now >= end+2000000) return GF4_ETIME;\n        post_reads++;", fail = "FAIL late post-script MMIO" },
-  { id = "gfx2_tmds_owner_first", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_tmds_budget.c", old = "if (guarded && now >= end) return GF4_ETIME;\n    if (now >= end)", new = "if (guarded && now >= end && !owner) return GF4_ETIME;\n    if (now >= end)", fail = "FAIL late owner restore" },
+  { id = "gfx2_tmds_issue_deadline_renewed", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/display/modeset.c", old = "ms_encoder(ctx,route,true,&s->work[head],GF4_ON,dl)", new = "ms_encoder(ctx,route,true,&s->work[head],GF4_ON,dl+1000000U)", fail = "FAIL original GF deadline" },
+  { id = "gfx2_tmds_restore_deadline_renewed", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/display/save.c", old = "rc=gf4_tmds_load(c,&v->route,&c->state->work[h],dl);", new = "rc=gf4_tmds_load(c,&v->route,&c->state->work[h],dl+1000000U);", fail = "FAIL original GF deadline" },
+  { id = "gfx2_tmds_owner_duplicate", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/display/tmds.c", old = "    i32 restore=fp_index(io,FP_CR,FP_OWNER,owner);", new = "    (void)fp_index(io,FP_CR,FP_OWNER,owner);\n    i32 restore=fp_index(io,FP_CR,FP_OWNER,owner);", fail = "FAIL late owner restore" },
 ]
 
 [[check]]
@@ -14633,18 +14826,32 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "順序 + host の fixture の試験（最初の実装段）" }
 subsystem = "gfx"
 level = "L2"
-sources = ["tests/support/fixtures/gfx2/gfx2_backend_reg.c", "sys/hal/gfx/v2/backend_reg.c", "tests/support/fixtures/gfx2/gfx2_candidate_generation.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = [
+  "sdk/include/os32/os32_generations.h",  "sdk/include/os32/os32_gfx2.h",  "sdk/include/os32/os32_host_notice.h",
+  "sdk/include/os32/os32_in2.h",  "sdk/include/os32/os32_kapi_generated.h",
+  "sdk/include/os32/os32_kapi_shared.h",  "sdk/include/os32/os32_kbd_policy.h",  "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h",  "sdk/include/os32/os32_snd2.h",  "sdk/include/os32/os32_surface.h",
+  "sdk/include/os32/os32_v86s.h",  "sdk/include/os32/os32_ver_info.h",  "sys/hal/gfx/gfx.h",
+  "sys/hal/gfx/gfx_hal2.h",  "sys/hal/gfx/v2/backend_reg.c",  "sys/hal/gfx/v2/enum.c",
+  "sys/hal/gfx/v2/gfx2_int.h",  "sys/include/appmem_types.h",  "sys/include/callconv.h",
+  "sys/include/display_provider.h",  "sys/include/gfx_format.h",  "sys/include/gfx_hal.h",
+  "sys/include/gfx_mode.h",  "sys/include/gfx_sync.h",  "sys/include/kprintf.h",  "sys/include/memmap.h",
+  "sys/include/redir_access.h",  "sys/include/sys.h",  "sys/include/types.h",  "sys/kern/exec/surface_limits.h",
+  "sys/kern/kstring.h",  "sys/kern/mm/paging.h",  "sys/kern/mm/pgalloc.h",  "sys/kern/mm/physmem.h",
+  "sys/kern/module/module_image.h",  "sys/kern/module/module_runtime.h",  "sys/kern/module/module_schema.h",
+  "sys/platform/pc98/platform_display_fallback.h",  "tests/support/fixtures/gfx2/expected_red.h",
+  "tests/support/fixtures/gfx2/gfx2_backend_reg.c",  "tests/support/fixtures/gfx2/gfx2_candidate_generation.c",
+  "tests/support/gfx2_host.py",  "tools/ops/kernel_includes.py",
+]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "候補検証と準備拒否で旧表全欄・gen・scan/hold保持、成功公開時だけ新世代で照会再開"
-limits = "実登録・activate・gen。候補準備と照会ゲートはhost端、K1bでGF moduleを接続"
+expect = "実登録と activate の準備失敗、旧登録と新登録の照会先・scan/hold・ag を照合"
+limits = "現行の rebind NOSPC 前の旧停止/退役、両 head 照会と新登録の同じ ag は期待 RED。packed 動画照会ゲートは未結線"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_candidate_kcopy", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_candidate_generation.c", old = "video_open=0;", new = "ops.ctx=next->v1->v2->ctx; video_open=0;", fail = "FAIL old registration preserved" },
-  { id = "gfx2_candidate_shutdown", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_candidate_generation.c", old = "video_open=0;", new = "shutdown(); video_open=0;", fail = "FAIL old registration preserved" },
-  { id = "gfx2_candidate_old_gen", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_candidate_generation.c", old = "candidate->gen=previous+1", new = "candidate->gen=previous", fail = "FAIL new registration generation" },
-  { id = "gfx2_candidate_video_open", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_candidate_generation.c", old = "video_open=0;", new = "video_open=1;", fail = "FAIL old registration preserved" },
+  { id = "gfx2_candidate_ctx_overwrite", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/backend_reg.c", old = "        u32 gen = old->gen;", new = "        old->ctx = a->ctx;\n        u32 gen = old->gen;", fail = "FAIL query endpoint identity" },
+  { id = "gfx2_candidate_early_shutdown_twice", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/backend_reg.c", old = "        stop_rc = detach_stopped_heads(old);", new = "        if (old->v1->shutdown) old->v1->shutdown();\n        stop_rc = detach_stopped_heads(old);", fail = "FAIL old registration failure state" },
 ]
 
 [[check]]
@@ -14653,16 +14860,27 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "順序 + host の fixture の試験（最初の実装段）" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/sync/sync_write.c", "tests/support/fixtures/gfx2/packed_window.h", "tests/support/fixtures/gfx2/gfx2_packed_recovery.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = [
+  "sdk/include/os32/os32_generations.h",  "sdk/include/os32/os32_gfx2.h",  "sdk/include/os32/os32_host_notice.h",
+  "sdk/include/os32/os32_in2.h",  "sdk/include/os32/os32_kapi_generated.h",
+  "sdk/include/os32/os32_kapi_shared.h",  "sdk/include/os32/os32_kbd_policy.h",  "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h",  "sdk/include/os32/os32_snd2.h",  "sdk/include/os32/os32_surface.h",
+  "sdk/include/os32/os32_v86s.h",  "sdk/include/os32/os32_ver_info.h",  "sys/arch/x86/arch_cpu.h",
+  "sys/arch/x86/kernel/gdt.h",  "sys/arch/x86/kernel/tss.h",  "sys/arch/x86/x86_flags.h",
+  "sys/hal/gfx/sync/sync_int.h",  "sys/hal/gfx/sync/sync_write.c",  "sys/include/callconv.h",
+  "sys/include/gfx_sync.h",  "sys/include/types.h",  "tests/support/fixtures/gfx2/gfx2_packed_recovery.c",
+  "tests/support/fixtures/gfx2/packed_window.h",  "tests/support/gfx2_host.py",  "tools/ops/kernel_includes.py",
+]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "全面予約失敗の発行0、第2行の途中故障で成功行と矩形外raw画素を含む全面を復元"
+expect = "予約失敗の直後に全 raw 画素と pitch 番兵が不変。第2行の途中故障で成功行と矩形外の raw を復元"
 limits = "実rows、Cirrus・Trident・GF共通の模擬窓。K1b各提供者で停止・再始動を結線"
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_packed_late_reserve", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_packed_recovery.c", old = "if (!backup) return OS32_ERR_NOSPC;", new = "if (!backup) { ++*issued; gfxsync_write_rows(scan,1,0,2,1,draw,2); return OS32_ERR_NOSPC; }", fail = "FAIL reserve before store" },
   { id = "gfx2_packed_prefix_missing", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_packed_recovery.c", old = "backup[4 * row + 1] = draw[2 * row];", new = "backup[4 * row + 1] = 0;", fail = "FAIL completed rows and raw pixels restored" },
+  { id = "gfx2_packed_reserve_padding", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_packed_recovery.c", old = "    if (!backup) return OS32_ERR_NOSPC;", new = "    if (!backup) { if (scan->t.pitch > 4) scan->t.va[4] = 0; return OS32_ERR_NOSPC; }", fail = "FAIL reserve before store" },
 ]
 
 [[check]]
@@ -14671,7 +14889,33 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "順序 + host の fixture の試験（最初の実装段）" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/fence.c", "sys/dev/video/geforce/gf_v2_fence.c", "tests/support/fixtures/gfx2/gfx2_packed_prefix.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = [
+  "sdk/include/os32/os32_generations.h",  "sdk/include/os32/os32_gfx2.h",  "sdk/include/os32/os32_host_notice.h",
+  "sdk/include/os32/os32_in2.h",  "sdk/include/os32/os32_kapi_generated.h",
+  "sdk/include/os32/os32_kapi_shared.h",  "sdk/include/os32/os32_kbd_policy.h",  "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h",  "sdk/include/os32/os32_snd2.h",  "sdk/include/os32/os32_surface.h",
+  "sdk/include/os32/os32_v86s.h",  "sdk/include/os32/os32_ver_info.h",  "sys/arch/x86/arch_cpu.h",
+  "sys/arch/x86/kernel/gdt.h",  "sys/arch/x86/kernel/tss.h",  "sys/arch/x86/x86_flags.h",
+  "sys/dev/pci/pci_decode.h",  "sys/dev/video/geforce/accel.h",  "sys/dev/video/geforce/command.h",
+  "sys/dev/video/geforce/diag/gfinit_decode.h",  "sys/dev/video/geforce/diag/gfinit_pll.h",
+  "sys/dev/video/geforce/diag/gfinit_wire.h",  "sys/dev/video/geforce/diag/recover.h",
+  "sys/dev/video/geforce/diag/recover_gf.h",  "sys/dev/video/geforce/foundation.h",
+  "sys/dev/video/geforce/gf_load_state.h",  "sys/dev/video/geforce/gf_v2.h",
+  "sys/dev/video/geforce/gf_v2_fence.c",  "sys/dev/video/geforce/gfinit_mode.h",
+  "sys/dev/video/geforce/internal.h",  "sys/dev/video/geforce/scripts.h",  "sys/dev/video/geforce/vram_layout.h",
+  "sys/dev/video/geforce/vram_view.h",  "sys/hal/gfx/gfx.h",  "sys/hal/gfx/gfx_hal2.h",
+  "sys/hal/gfx/gfx_policy.h",  "sys/hal/gfx/v2/fence.c",  "sys/hal/gfx/v2/gfx2_fmt.h",
+  "sys/hal/gfx/v2/gfx2_int.h",  "sys/hal/gfx/v2/gfx2_sw.h",  "sys/hal/gfx/v2/submit.c",
+  "sys/include/appmem_types.h",  "sys/include/callconv.h",  "sys/include/exec_caller_contract.h",
+  "sys/include/gfinit_contract.h",  "sys/include/gfx_format.h",  "sys/include/gfx_hal.h",
+  "sys/include/gfx_mode.h",  "sys/include/gfx_sync.h",  "sys/include/memmap.h",
+  "sys/include/pci_decode_contract.h",  "sys/include/pci_dev_contract.h",
+  "sys/include/recover_window_contract.h",  "sys/include/sys.h",  "sys/include/types.h",
+  "sys/include/user_read_contract.h",  "sys/include/video_service.h",  "sys/kern/exec/exec.h",
+  "sys/kern/exec/surface_limits.h",  "sys/kern/kstring.h",  "sys/kern/mm/paging.h",  "sys/kern/mm/pgalloc.h",
+  "sys/kern/mm/physmem.h",  "tests/support/fixtures/gfx2/gfx2_packed_prefix.c",  "tests/support/gfx2_host.py",
+  "tools/ops/kernel_includes.py",
+]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []

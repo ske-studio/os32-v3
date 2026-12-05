@@ -1,69 +1,64 @@
+#define GFX2_REAL_POLICY
 #include "mode_endpoint.h"
+#include "surface_endpoint.h"
+#include "expected_red.h"
 
-struct banks { u8 visible, write, saved, draw, dirty, color; };
-static const struct banks old={1,0,3,7,1,0x63};
-static struct banks hw;
-static u32 tick, last_stop, sid;
-static int outs, held;
+struct gfx2_adapter *gfx2_active(void) { return &adapter; }
 
-static int sleep_until(u32 duration, u32 deadline)
+static const struct gfx2_rect dirty = {1, 2, 3, 4};
+static u32 alias_calls, alias_budget, sid_at_alias, grants_at_alias;
+static u32 tick;
+static int restore_alias(void)
 {
-    if (duration >= deadline-tick) { tick=deadline; return OS32_ERR_TIMEOUT; }
-    tick+=duration;
-    return 0;
-}
-enum fault { FENCE, STOP, PRE_DP, POST_DP, RESTORE_ALIAS, RESTORE };
-static int present(enum fault fail)
-{
-    const u32 land=tick+100000, end=tick+200000;
-    struct banks snapshot=hw;
-    if (fail==FENCE) {
-        if (sleep_until(100000,land)) return OS32_ERR_IO;
-    }
-    if (fail==STOP) {
-        sleep_until(90000,land);
-        last_stop=end;
-        sleep_until(110000,last_stop);
-        held=1; sid=0;
-        return OS32_ERR_IO;
-    }
-    if (fail==PRE_DP) return sleep_until(100000,land);
-    hw.visible=0;
-    hw.write=1;
-    outs++;
-    sleep_until(100000,land);
-    sid=0;
-    if (fail==RESTORE || sleep_until(95000,end)) { held=1; return OS32_ERR_IO; }
-    if (gfx2_mode_set(0,0,1,1,11)) return OS32_ERR_IO;
-    hw=snapshot;
-    if (fail==RESTORE_ALIAS && sleep_until(7000,end)) {
-        held=1;
-        return OS32_ERR_IO;
-    }
-    sid=24;
+    const u32 end = 200250;
+    ++alias_calls;
+    sid_at_alias = adapter.head[0].scan_sid;
+    grants_at_alias = 0;
+    struct surface_query_result out;
+    if (!surface_api_query(LEDGER_ROLE_DISPLAY, &out) && out.count == 4)
+        grants_at_alias |= 1;
+    if (!surface_api_query(LEDGER_ROLE_CLIENT, &out) && out.count == 1)
+        grants_at_alias |= 2;
+    alias_budget = end - tick;
+    tick += alias_budget;
     return OS32_ERR_TIMEOUT;
 }
+
 static int trial(void)
 {
-    for (enum fault f=FENCE;f<=RESTORE;f++) {
-        hw=old; tick=250; sid=13; outs=held=last_stop=0;
-        int rc=present(f);
-        if (f==FENCE && (rc!=OS32_ERR_IO || outs || tick!=100250)) return 1;
-        if (f==STOP && (rc!=OS32_ERR_IO || outs || last_stop!=200250 ||
-            tick!=200250 || !held || sid)) return 2;
-        if (f==PRE_DP && (rc!=OS32_ERR_TIMEOUT || outs || sid!=13 || hw.visible!=1 ||
-            hw.write || hw.saved!=3 || hw.dirty!=1)) return 3;
-        if (f==POST_DP && (rc!=OS32_ERR_TIMEOUT || outs!=1 || sid!=24 || held ||
-            hw.visible!=1 || hw.write || hw.saved!=3 || hw.draw!=7 ||
-            hw.dirty!=1 || hw.color!=0x63)) return 4;
-        if (f==RESTORE_ALIAS && (tick!=200250 || rc!=OS32_ERR_IO || !held || sid)) return 5;
-        if (f==RESTORE && (rc!=OS32_ERR_IO || !held || sid)) return 6;
-    }
+    init_scans();
+    init_planar_records();
+    gfx2_surfs[OLD_SCAN].dirty = dirty;
+    if (gfx2_mode_set(0, 0, 1, 1, OLD_SCAN)) return 1;
+    /* A failure before the endpoint is reached leaves the old head intact. */
+    wait_rc = OS32_ERR_TIMEOUT;
+    if (gfx2_mode_set(0, 0, 1, 2, NEXT_SCAN) != OS32_ERR_TIMEOUT ||
+        issues != 1 || publications != 1 || adapter.head[0].scan_sid != OLD_SCAN) return 2;
+
+    wait_rc = 0;
+    if (gfx2_mode_set(0, 0, 1, 2, NEXT_SCAN) || adapter.head[0].scan_sid != NEXT_SCAN) return 3;
+    adapter.be = &gfx2_v1_shim;
+    bridge_rebind = restore_alias;
+    tick = 195250;
+    int rc = gfx2_mode_set(0, 0, 1, 1, OLD_SCAN);
+    if (alias_calls != 1 || tick != 200250 || alias_budget != 5000) return 5;
+    if (rc || sid_at_alias != OLD_SCAN || grants_at_alias != 3 ||
+        adapter.head[0].scan_sid != OLD_SCAN || gfx2_surfs[OLD_SCAN].scan_ref != 1 ||
+        gfx2_surfs[NEXT_SCAN].scan_ref || publications != 3 || issues != 3) return 5;
+    if (gfx2_surfs[OLD_SCAN].dirty.x != dirty.x || gfx2_surfs[OLD_SCAN].dirty.y != dirty.y ||
+        gfx2_surfs[OLD_SCAN].dirty.w != dirty.w || gfx2_surfs[OLD_SCAN].dirty.h != dirty.h) return 4;
+    EXPECTED_RED("K1a/K1c alias: restore publishes head and old CLIENT/DISPLAY before failing rebind");
+
+    GFX2_SessionInfo session = {.lease_count = 23};
+    if (gfx2_session_info(0, &session) != OS32_ERR_NOSYS || session.lease_count != 23 ||
+        gfx2_present_draw(0, 0, 0, 0, 640, 400) != OS32_ERR_NOSYS) return 6;
+    EXPECTED_RED("K1c landing: DRAW session/grant and DP recovery are unwired (NOSYS)");
     return 0;
 }
+
 void _start(void)
 {
-    int rc=trial();
-    __asm__ volatile("int $0x80" :: "a"(1),"b"(rc));
+    int rc = trial();
+    __asm__ volatile("int $0x80" :: "a"(1), "b"(rc));
     __builtin_unreachable();
 }

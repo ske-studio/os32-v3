@@ -7,9 +7,5 @@ from tests.support.gfx2_host import host_check
 
 
 if __name__ == "__main__":
-    host_check(
-        "gfx2_candidate_generation", [],
-        {
-            2: "old registration preserved",
-            3: "new registration generation",
-        }, gc_sections=True)
+    host_check("gfx2_candidate_generation", ['sys/hal/gfx/v2/enum.c'],
+               {2: "old registration failure state", 3: "replacement generation", 4: "query endpoint identity"}, gc_sections=True)

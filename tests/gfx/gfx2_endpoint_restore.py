@@ -8,8 +8,9 @@ from tests.support.gfx2_host import host_check
 
 if __name__ == "__main__":
     host_check(
-        "gfx2_endpoint_restore", [],
+        "gfx2_endpoint_restore", ["sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/modeset.c",
+                                  "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/surface.c"],
         {
             2: "endpoint restoration order",
             3: "logical indices restored",
-        }, gc_sections=True)
+        }, gc_sections=True, cflags=("-fdata-sections",))

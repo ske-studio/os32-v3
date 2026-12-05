@@ -8,9 +8,9 @@ from tests.support.gfx2_host import host_check
 
 if __name__ == "__main__":
     host_check(
-        "gfx2_planar_landing", ["sys/hal/gfx/v2/modeset.c"],
-        {
-            2: "present stop deadline",
-            4: "post DP recovery",
-            5: "alias remaining deadline",
-        }, gc_sections=True)
+        "gfx2_planar_landing", ["sys/hal/gfx/v2/modeset.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/display.c",
+                                "sys/hal/gfx/gfx_policy.c", "sys/hal/gfx/v2/extended.c",
+                                "sys/kern/exec/surface_query.c", "sys/kern/exec/lease.c",
+                                "sys/platform/pc98/display_bundle.c"],
+        {2: "pre-issue rejection preserves head", 4: "parent dirty", 5: "alias failure publication"}, gc_sections=True,
+        cflags=("-Wl,--wrap=gfx_policy_scan_changed", "-include", "tests/support/fixtures/gfx2/host_irq.h"))

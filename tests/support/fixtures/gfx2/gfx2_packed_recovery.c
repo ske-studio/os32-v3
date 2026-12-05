@@ -24,6 +24,16 @@ static int present(GfxSyncCtx *scan, const u8 *draw, u8 *dirty,
 static int stores;
 static int fail_second_row(void *p) { (void)p; return ++stores == 3; }
 
+static int matches(const u8 *raw, u32 bytes, const u8 *pixels, u32 pitch)
+{
+    for (u32 i = 0; i < bytes; ++i) {
+        u8 expected = i < 2 * pitch && i % pitch < 4 ?
+                      pixels[i / pitch * 4 + i % pitch] : 0xd6;
+        if (raw[i] != expected) return 0;
+    }
+    return 1;
+}
+
 static int trial(u32 pitch)
 {
     u8 raw[32], backup[8], draw[] = {11,12,13,14}, dirty=3;
@@ -36,15 +46,11 @@ static int trial(u32 pitch)
     scan.t.sync_read = fail_second_row;
     int issued = 0;
     if (present(&scan,draw,&dirty,0,&issued) != OS32_ERR_NOSPC ||
-        issued || stores || dirty != 3 || raw[1] != 1) return 2;
+        issued || stores || dirty != 3 || !matches(raw, sizeof(raw), initial, pitch)) return 2;
     if (present(&scan,draw,&dirty,backup,&issued) != OS32_ERR_IO ||
         issued != 2 || stores != 3 || dirty != 2) return 3;
     const u8 expected[] = {9,11,12,8,7,3,4,6};
-    for (u32 i=0; i<sizeof(raw); i++) {
-        u8 pixel=(i<2*pitch && i%pitch<4) ? expected[i/pitch*4+i%pitch] : 0xd6;
-        if (raw[i]!=pixel) return 4;
-    }
-    return 0;
+    return matches(raw, sizeof(raw), expected, pitch) ? 0 : 4;
 }
 void _start(void)
 {
