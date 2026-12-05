@@ -14470,3 +14470,215 @@ mutations = [
   { id = "gfx2_video_skip_retry", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_video_order.c", old = "    if (pending.n && pending.owner == owner) {", new = "    if (0 && pending.n && pending.owner == owner) {", fail = "FAIL retry after allocation" },
   { id = "gfx2_video_retain_reader", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_video_order.c", old = "if (!rc) h->access = 0;", new = "if (!rc) h->access = READ;", fail = "FAIL snapshot still blocks upload" },
 ]
+
+[[check]]
+id = "gfx2_planar_reserve"
+x86_seconds = { pc98 = 2 }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D1_DESIGN.md", section = "5　順序 + host の fixture の試験、変異と受入" }
+subsystem = "gfx"
+level = "L2"
+sources = ["sys/hal/gfx/v2/modeset.c", "sys/kern/exec/lease.c", "tests/support/fixtures/gfx2/mode_endpoint.h", "sys/kern/exec/lease.h", "tests/support/fixtures/gfx2/gfx2_planar_reserve.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "予約3箇所の失敗で旧token/PTEと3役が不変、物理変更前の失敗では同世代で再取得。仮切替中はsource取得とmapが0"
+limits = "実mode_setとlease_acquire。予約・grantとページ表の端はfixture。K0b/K1c/K1aで実入口へ接続"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx2_reserve_before_revoke", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_reserve.c", old = "for (int reservation", new = "revoke();\n    for (int reservation", fail = "FAIL reservation preserves live lease" },
+  { id = "gfx2_unchanged_regen", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_reserve.c", old = "if (fault == 4) {", new = "if (fault == 4) {\n        ledger_surfaces[0].gen++;", fail = "FAIL unchanged roles reacquire" },
+  { id = "gfx2_old_scan_geometry", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_reserve.c", old = "mode,scans[mode-1].sid", new = "mode,scans[0].sid", fail = "FAIL mode round trip" },
+  { id = "gfx2_pending_after_source", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_reserve.c", old = "if (!ready) return OS32_ERR_BUSY;\n    sources++;", new = "sources++;\n    if (!ready) return OS32_ERR_BUSY;", fail = "FAIL pending before source" },
+  { id = "gfx2_pending_grant_open", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_reserve.c", old = "if (!ready) return OS32_ERR_BUSY;", new = "if (!ready && role==0) return OS32_ERR_BUSY;", fail = "FAIL pending before source" },
+]
+
+[[check]]
+id = "gfx2_planar_parent"
+x86_seconds = { pc98 = 2 }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D1_DESIGN.md", section = "5　順序 + host の fixture の試験、変異と受入" }
+subsystem = "gfx"
+level = "L2"
+sources = ["sys/hal/gfx/v2/modeset.c", "tests/support/fixtures/gfx2/mode_endpoint.h", "tests/support/fixtures/gfx2/gfx2_planar_parent.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "子の切替後に同じ親像を1回復元、savedと未確定DRAW・dirtyを保持"
+limits = "親sessionとtxは試験端、K0b/K1aで製品結線"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx2_parent_owner", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_parent.c", old = "parent.held=transaction.held", new = "child.held=transaction.held", fail = "FAIL parent owns snapshot" },
+  { id = "gfx2_parent_tx_drop", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_parent.c", old = "drop(&transaction);", new = "drop(&parent);", fail = "FAIL parent survives release" },
+  { id = "gfx2_parent_child_drop", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_parent.c", old = "drop(&child);", new = "drop(&parent);", fail = "FAIL parent survives release" },
+  { id = "gfx2_parent_draw_lost", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_parent.c", old = "live=*transaction.held;", new = "live=*transaction.held; live.draw=live.saved;", fail = "FAIL parent image restored" },
+  { id = "gfx2_parent_dirty_lost", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_parent.c", old = "live=*transaction.held;", new = "live=*transaction.held; live.dirty=0;", fail = "FAIL parent image restored" },
+]
+
+[[check]]
+id = "gfx2_planar_budget"
+x86_seconds = { pc98 = 2 }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D1_DESIGN.md", section = "5　順序 + host の fixture の試験、変異と受入" }
+subsystem = "gfx"
+level = "L2"
+sources = ["sys/hal/gfx/v2/modeset.c", "sys/hal/gfx/v2/extended.c", "tests/support/fixtures/gfx2/mode_endpoint.h", "sys/platform/pc98/gfx_scroll.c", "tests/support/fixtures/gfx2/gfx2_planar_budget.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "200行のPRAM各byte・empty・DP・帰線と14箇所の停止再開、入口から100/200msの期限を照合"
+limits = "既存scrollのパラメータを実行して採取。期限付き端はK1a、公開enter/leaveはK0b、present_drawはK1cでNOSYSを解消"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx2_scroll_before_sync", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_budget.c", old = "RETRACE, SCROLL, params", new = "SCROLL, RETRACE, params", fail = "FAIL scroll trace" },
+  { id = "gfx2_fifo_not_empty", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_budget.c", old = "EMPTY, params[4]", new = "NONFULL, params[4]", fail = "FAIL scroll trace" },
+  { id = "gfx2_fifo_resume_skip", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_budget.c", old = "now=deadline;\n            return", new = "pos++; now=deadline;\n            return", fail = "FAIL resume interrupted step" },
+  { id = "gfx2_stop_new_second", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_budget.c", old = "stop_until(end);", new = "stop_until(now+1000000);", fail = "FAIL entry stop deadline" },
+  { id = "gfx2_fence_fresh_budget", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_budget.c", old = "u32 remaining=land-now;", new = "u32 remaining=100000;", fail = "FAIL remaining fence budget" },
+  { id = "gfx2_post_dp_no_retrace", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_budget.c", old = "params[7],EMPTY,DP,LANDED", new = "params[7],EMPTY,DP,DP", fail = "FAIL scroll trace" },
+]
+
+[[check]]
+id = "gfx2_planar_landing"
+x86_seconds = { pc98 = 2 }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D1_DESIGN.md", section = "5　順序 + host の fixture の試験、変異と受入" }
+subsystem = "gfx"
+level = "L2"
+sources = ["sys/hal/gfx/v2/modeset.c", "tests/support/fixtures/gfx2/mode_endpoint.h", "tests/support/fixtures/gfx2/gfx2_planar_landing.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "DP前停止は旧画面不変、DP後復元は新sid・親DRAW/dirty保持、残り5msのalias待ち失敗では公開0"
+limits = "時計・DP/WPはhost端。K1a/K1cで実present・stop_until・再bindを結線"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx2_present_stop_extend", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_landing.c", old = "last_stop=end;", new = "last_stop=tick+1000000;", fail = "FAIL present stop deadline" },
+  { id = "gfx2_present_assume_landed", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_landing.c", old = "outs++;\n    sleep_until", new = "outs++; return 0;\n    sleep_until", fail = "FAIL post DP recovery" },
+  { id = "gfx2_present_saved_draw", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_landing.c", old = "hw=snapshot;", new = "hw=snapshot; hw.draw=hw.saved;", fail = "FAIL post DP recovery" },
+  { id = "gfx2_alias_fresh_deadline", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_landing.c", old = "sleep_until(7000,end)", new = "sleep_until(7000,tick+1000000)", fail = "FAIL alias remaining deadline" },
+]
+
+[[check]]
+id = "gfx2_endpoint_restore"
+x86_seconds = { pc98 = 2 }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "順序 + host の fixture の試験（最初の実装段）" }
+subsystem = "gfx"
+level = "L2"
+sources = ["sys/dev/video/of_fb/backend_of_fb.c", "sys/dev/video/of_fb/of_fb_osri.inc", "tests/support/fixtures/gfx2/gfx2_endpoint_restore.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "旧停止故障と新未発行拒否で旧側を1回復元し、同じ物理色の2論理番号を保持"
+limits = "of_fb_replaceを実行、切替順序は試験端。K1c/K1bでtxを接続"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx2_endpoint_double_stop", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_endpoint_restore.c", old = "record(NEW_START);", new = "record(OLD_STOP); record(NEW_START);", fail = "FAIL endpoint restoration order" },
+  { id = "gfx2_new_old_final", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_endpoint_restore.c", old = "record(NEW_STOP);", new = "record(NEW_STOP); grant++;", fail = "FAIL endpoint restoration order" },
+  { id = "gfx2_of_saved_physical", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_endpoint_restore.c", old = "kmemcpy(backup,logical", new = "kmemcpy(backup,aperture", fail = "FAIL logical indices restored" },
+]
+
+[[check]]
+id = "gfx2_candidate_window"
+x86_seconds = { pc98 = 2 }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "順序 + host の fixture の試験（最初の実装段）" }
+subsystem = "gfx"
+level = "L2"
+sources = ["sys/hal/gfx/sync/sync_write.c", "tests/support/fixtures/gfx2/packed_window.h", "tests/support/fixtures/gfx2/gfx2_candidate_window.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "候補窓の末行を公開前に読み、初期化失敗で旧窓の末行とCLIENTを保持"
+limits = "実rowsを使う。Tridentの窓登録はK1bで結線"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx2_candidate_old_window", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_candidate_window.c", old = "gfxsync_read_rows(&next", new = "gfxsync_read_rows(&old", fail = "FAIL candidate last row" },
+  { id = "gfx2_restore_new_window", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_candidate_window.c", old = "gfxsync_read_rows(&old", new = "gfxsync_read_rows(&next", fail = "FAIL old last row" },
+]
+
+[[check]]
+id = "gfx2_packed_lease"
+x86_seconds = { pc98 = 2 }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "順序 + host の fixture の試験（最初の実装段）" }
+subsystem = "gfx"
+level = "L2"
+sources = ["sys/hal/gfx/v2/modeset.c", "tests/support/fixtures/gfx2/mode_endpoint.h", "sys/kern/exec/exec_surface.h", "tests/support/fixtures/gfx2/gfx2_packed_lease.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "最終DISPLAY leaseの切替でmode発行と公開各1、通常復元0"
+limits = "実mode_setと模擬lease解除。K0b/K1cで最後の解除を結線"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx2_lease_restore_hook", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_packed_lease.c", old = "adapter.restore_on_leave=0;", new = "adapter.restore_on_leave=1;", fail = "FAIL single mode issue" },
+]
+
+[[check]]
+id = "gfx2_tmds_budget"
+x86_seconds = { pc98 = 2 }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "順序 + host の fixture の試験（最初の実装段）" }
+subsystem = "gfx"
+level = "L2"
+sources = ["sys/dev/video/geforce/display/tmds.c", "sys/dev/video/geforce/display/api.h", "tests/support/fixtures/gfx2/gfx2_tmds_budget.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "GFの発行・復元の期限でscript後のMMIOとowner復帰を個別に停止"
+limits = "実gf4_tmds_loadの期限再採番・期限後I/OはK1b表示段の期待RED、保護した端との対照"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx2_tmds_post_extend", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_tmds_budget.c", old = "if (guarded && now >= end) return GF4_ETIME;\n        post_reads++;", new = "if (guarded && now >= end+2000000) return GF4_ETIME;\n        post_reads++;", fail = "FAIL late post-script MMIO" },
+  { id = "gfx2_tmds_owner_first", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_tmds_budget.c", old = "if (guarded && now >= end) return GF4_ETIME;\n    if (now >= end)", new = "if (guarded && now >= end && !owner) return GF4_ETIME;\n    if (now >= end)", fail = "FAIL late owner restore" },
+]
+
+[[check]]
+id = "gfx2_candidate_generation"
+x86_seconds = { pc98 = 2 }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "順序 + host の fixture の試験（最初の実装段）" }
+subsystem = "gfx"
+level = "L2"
+sources = ["tests/support/fixtures/gfx2/gfx2_backend_reg.c", "sys/hal/gfx/v2/backend_reg.c", "tests/support/fixtures/gfx2/gfx2_candidate_generation.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "候補検証と準備拒否で旧表全欄・gen・scan/hold保持、成功公開時だけ新世代で照会再開"
+limits = "実登録・activate・gen。候補準備と照会ゲートはhost端、K1bでGF moduleを接続"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx2_candidate_kcopy", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_candidate_generation.c", old = "video_open=0;", new = "ops.ctx=next->v1->v2->ctx; video_open=0;", fail = "FAIL old registration preserved" },
+  { id = "gfx2_candidate_shutdown", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_candidate_generation.c", old = "video_open=0;", new = "shutdown(); video_open=0;", fail = "FAIL old registration preserved" },
+  { id = "gfx2_candidate_old_gen", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_candidate_generation.c", old = "candidate->gen=previous+1", new = "candidate->gen=previous", fail = "FAIL new registration generation" },
+  { id = "gfx2_candidate_video_open", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_candidate_generation.c", old = "video_open=0;", new = "video_open=1;", fail = "FAIL old registration preserved" },
+]
+
+[[check]]
+id = "gfx2_packed_recovery"
+x86_seconds = { pc98 = 2 }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "順序 + host の fixture の試験（最初の実装段）" }
+subsystem = "gfx"
+level = "L2"
+sources = ["sys/hal/gfx/sync/sync_write.c", "tests/support/fixtures/gfx2/packed_window.h", "tests/support/fixtures/gfx2/gfx2_packed_recovery.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "全面予約失敗の発行0、第2行の途中故障で成功行と矩形外raw画素を含む全面を復元"
+limits = "実rows、Cirrus・Trident・GF共通の模擬窓。K1b各提供者で停止・再始動を結線"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx2_packed_late_reserve", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_packed_recovery.c", old = "if (!backup) return OS32_ERR_NOSPC;", new = "if (!backup) { ++*issued; gfxsync_write_rows(scan,1,0,2,1,draw,2); return OS32_ERR_NOSPC; }", fail = "FAIL reserve before store" },
+  { id = "gfx2_packed_prefix_missing", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_packed_recovery.c", old = "backup[4 * row + 1] = draw[2 * row];", new = "backup[4 * row + 1] = 0;", fail = "FAIL completed rows and raw pixels restored" },
+]
+
+[[check]]
+id = "gfx2_packed_prefix"
+x86_seconds = { pc98 = 2 }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "順序 + host の fixture の試験（最初の実装段）" }
+subsystem = "gfx"
+level = "L2"
+sources = ["sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/fence.c", "sys/dev/video/geforce/gf_v2_fence.c", "tests/support/fixtures/gfx2/gfx2_packed_prefix.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "成功prefixの次が故障なら停止後kick 0、健全な未発行拒否ならprefix kick 1"
+limits = "実submit・HAL台帳・GF ringをリンク。装置発行端で第2印にIO。失敗f=22の公開はS-F-5（詳細3）で解消"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx2_packed_stop_kick", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "if (k_hw && a->state == GFX2_AD_OK)", new = "if (k_hw)", fail = "FAIL stopped batch skips final kick" },
+  { id = "gfx2_packed_drop_prefix", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "if (k_hw && a->state == GFX2_AD_OK)", new = "if (k_hw && !rc && a->state == GFX2_AD_OK)", fail = "FAIL healthy prefix needs final kick" },
+]
