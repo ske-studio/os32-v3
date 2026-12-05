@@ -11,7 +11,8 @@
 | 物 | 所在・使い方 |
 |---|---|
 | リポジトリ | 現行は os32-v3 (`/home/hight/os32-v3`、github.com/ske-studio/os32-v3、2026-09-30 に v2.1 から新しい履歴で fork)。`/home/hight/os32` は v2.1 の戻り先で新機能は入れない ([VERSIONS](../../decisions/VERSIONS.md) §2) |
-| codex の service tier | ユーザー 2026-12-05「codexをultrafastで動かしていいです」。PM の解釈: `~/os32-tmp/run/codex_tier` に ultrafast と期限を置く。今回の期限は PM が 24 時間に設定した。 |
+| codex の service tier | ユーザー 2026-12-05「codexをultrafastで動かしていいです」。PM の解釈: `~/os32-tmp/run/codex_tier` に tier と期限を置く (期限は PM が 24 時間に設定)。同日、利用の上限に当たった時にユーザー「クレジットを足すがfastで動かす。」— 今は fast。上限に当たったら止まった段を回し直す前にユーザーに聞く。 |
+| 作業の置き場の片付け | 2026-12-05 に並列 4 本の ccache・ビルドの写し・検査の一時ファイルで `~/os32-tmp/run` が埋まり、ディスクが尽きて止まった (ユーザーが整理)。依頼に「終わったら一時ファイルと ccache を消す」を入れ、取り込んだ段の `art/`・`ccache/` は PM が消す。 |
 | クロスの道具 | `/home/hight/opt/cross` (binutils 2.41・GCC 13.2.0・newlib 4.4、newlib は nano 構成が必須 — 通常構成だと各 .bin が約 3 倍で FD に収まらない)。PowerPC は `/home/hight/opt/cross-ppc` (powerpc-elf、GCC 13.2.0、tools/ppc/build_cross.sh)。ビルドは PATH に `$HOME/opt/cross/bin` と `$HOME/.cargo/bin` |
 | `.env` | 本体にだけある (中身は出力しない [D3])。作業木には無いので `CROSS_DIR ?= /usr/local/cross` が効いて試験が落ちる — 作業木では `CROSS_DIR=/home/hight/opt/cross` を明示し、依頼文にも書く。codex の sandbox では 32 bit の native が SIGSYS で動かないので native は PM が回す |
 | NHD の sudo | `/etc/sudoers.d/os32-nhd` (mount・umount・losetup・e2fsck・mkfs・cp・mkdir・rm を NOPASSWD、nhd_deploy.py 用) |
