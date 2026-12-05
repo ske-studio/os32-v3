@@ -14367,3 +14367,87 @@ mutations = [
   { id = "gfx2_reserved_write_how", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "    (void)how;\n    return OS32_ERR_NOSYS;", new = "    *how = 0;\n    return OS32_ERR_NOSYS;", fail = "slot 361 how sentinel" },
   { id = "gfx2_osri_forwarding", config = "pc98", when = "after_build", replace = "sys/kapi/kapi_generated.c", old = "KAPI_HIT(358);\n    return kapi_osri_show(path, duration_ms);", new = "KAPI_HIT(358);\n    return kapi_osri_show(path, duration_ms + 1);", fail = "slot 358 OSRI forwarding" },
 ]
+
+[[check]]
+id = "gfx2_fault_refresh"
+x86_seconds = { pc98 = 2 }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D3_DESIGN.md", section = "5　受入　順序・host fixture・変異" }
+subsystem = "gfx"
+level = "L2"
+sources = ["sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/dev/video/geforce/gf_v2_fence.c", "sys/dev/video/geforce/gf_v2.h", "tests/support/fixtures/gfx2/gfx2_fault_refresh.c", "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "同一 refresh の f1 完了・f2 故障、回復後の失敗区間、初回・末尾・query の新故障と refresh 回数"
+limits = "host の装置端に poll 故障を注入。DIRECT 実区間の通知は D5 台帳結線後"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx2_refresh_lower_bound", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/fence.c", old = "if (in_failure_interval(a->fence.failed_after, a->fence.failed_upto, f)) return 1;", new = "if (in_failure_interval(0, a->fence.failed_upto, f)) return 1;", fail = "FAIL failure lower bound lost" },
+  { id = "gfx2_refresh_partial", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_fence.c", old = "    *completed = g->completed;\n    if (rc) gf_v2_fail(g, rc);", new = "    if (rc) return gf_v2_fail(g, rc);\n    *completed = g->completed;", fail = "FAIL GeForce partial completion lost" },
+  { id = "gfx2_refresh_new_fault", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/fence.c", old = "        record_failure(a, failed);\n        return OS32_ERR_IO;", new = "        record_failure(a, failed);\n        return 0;", fail = "FAIL new failure outside requested fence" },
+  { id = "gfx2_refresh_precedes_history", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/fence.c", old = "    if (failed_fence(a, f)) return OS32_ERR_STALE;\n    if (a->state == GFX2_AD_OK) {\n        rc = refresh(a);\n        if (rc) return rc;\n    }", new = "    if (a->state == GFX2_AD_OK) {\n        rc = refresh(a);\n        if (rc) return rc;\n    }\n    if (failed_fence(a, f)) return OS32_ERR_STALE;", fail = "FAIL known failure refreshed" },
+]
+
+[[check]]
+id = "gfx2_fault_submit"
+x86_seconds = { pc98 = 9 }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D3_DESIGN.md", section = "5　受入　順序・host fixture・変異" }
+subsystem = "gfx"
+level = "L2"
+sources = ["sys/dev/video/geforce/gf_v2_fence.c", "sys/dev/video/geforce/command_platform.c", "sys/kern/exec/exec_finish.inc", "sys/hal/gfx/v2/owner_release.c", "tests/support/fixtures/gfx2/gfx2_exec_teardown.inc", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/vram_heap.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "lib/divdi3.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/v1_shim.c", "tests/support/fixtures/gfx2/gfx2_fault_device.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/push.c", "sys/dev/video/geforce/accel_surface.c", "sys/dev/video/geforce/accel_fill.c", "sys/dev/video/geforce/accel_copy.c", "sys/dev/video/geforce/accel_ifc.c", "sys/dev/video/geforce/accel_mono.c", "sys/dev/video/geforce/accel_rop.c", "sys/dev/video/geforce/accel_rop3.c", "sys/dev/video/geforce/accel_scale.c", "sys/dev/video/geforce/accel_transfer.c", "sys/dev/video/geforce/accel_m2mf.c", "sys/dev/video/geforce/vram_view.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/dev/video/geforce/gf_v2_ops.c", "tests/support/fixtures/gfx2/gfx2_backing.c", "tests/support/fixtures/gfx2/gfx2_fault_submit.c", "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "実 submit と GF push の故障位置、M2MF 内部 wait と stop 失敗時の番兵・面解放拒否"
+limits = "S-F-5 の開始伝達は D3-D。現行の f2 登録・f1 返却だけを期待 RED とする"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx2_fault_start_before_reserve", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/push.c", old = "int rc = push_reserve(ch, words, deadline);", new = "int rc = push_reserve(ch, words, deadline);\n    if (rc) ch->va[ch->cur++] = method;", fail = "FAIL target packet boundary" },
+  { id = "gfx2_fault_skips_zero_fence", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "gfx2_cpu_end(ex.src, GFX2_CPU_R, 0);\n        if (rc &&", new = "gfx2_cpu_end(ex.src, GFX2_CPU_R, 0);\n        if (a->fence.issued && rc &&", fail = "FAIL public zero fence quarantine" },
+]
+
+[[check]]
+id = "gfx2_upload_copy"
+x86_seconds = { pc98 = 1 }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D4_DESIGN.md", section = "5　順序 + host の fixture の試験" }
+subsystem = "gfx"
+level = "L2"
+sources = ["sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/extended.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/include/redir_access.h", "tests/support/fixtures/gfx2/gfx2_upload_copy.c", "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "USER と固定 WM caller の非整列入力で先頭取得1回、誤長の残部取得0"
+limits = "K0a は8Bの予約のみ。4c が96Bの有効入力・末尾不足・残部取得を結線する"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx2_upload_header_reread", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "header.bytes != sizeof(header) || !reserved_command(header.code)", new = "!gfx2_ext_copy(caller, cmd, 0, &header, sizeof(header)) ||\n        header.bytes != sizeof(header) || !reserved_command(header.code)", fail = "FAIL header read range or count" },
+  { id = "gfx2_upload_tail_recopies_header", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_upload_copy.c", old = "original, 8, (u8 *)local + 8, sizeof(*local) - 8", new = "original, 0, local, sizeof(*local)", fail = "FAIL upload tail range or count" },
+]
+
+[[check]]
+id = "gfx2_video_order"
+x86_seconds = { pc98 = 4 }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D4_DESIGN.md", section = "5　順序 + host の fixture の試験" }
+subsystem = "gfx"
+level = "L2"
+sources = ["sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/vram_heap.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "lib/divdi3.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/v1_shim.c", "tests/support/fixtures/gfx2/gfx2_backing.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_video_order.c", "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "本人・競合 hold、待ち順、親休止と返却、確定後 drop 故障、再 SET までの snapshot 画素"
+limits = "製品 sid・転送・wait・heap と先行 consumer 代理。4b/5c/6e の実登録後に代理を交換し、寿命保持中 free の期待 RED を解消"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx2_video_all_own", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_video_order.c", old = "&holds[i] == own || holds[i].sid != ref", new = "own || holds[i].sid != ref", fail = "FAIL competing hold excluded" },
+  { id = "gfx2_video_ignore_own", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_video_order.c", old = "&holds[i] == own || holds[i].sid != ref", new = "holds[i].sid != ref", fail = "FAIL own hold or unused generation" },
+  { id = "gfx2_video_unused_gen", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_video_order.c", old = "if (s->gen != gen)", new = "if (access && s->gen != gen)", fail = "FAIL own hold or unused generation" },
+  { id = "gfx2_video_cpu_begin", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_video_order.c", old = "gfx2_surf_quiesce(s, 10)", new = "gfx2_cpu_begin(s, WRITE, 10)", fail = "FAIL wait changed plane fences" },
+  { id = "gfx2_video_reader_first", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_video_order.c", old = "if (!rc) {\n        reader_checks++;", new = "if (s->last_read) {\n        reader_checks++;", fail = "FAIL reader before writer stop or release order" },
+  { id = "gfx2_video_skip_suspended", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_video_order.c", old = "if (!g->held) continue;", new = "if (!g->held || i == SUSPENDED) continue;", fail = "FAIL suspended group skipped" },
+  { id = "gfx2_video_retain_restore", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_video_order.c", old = "g->restorable = 0;", new = "if (i != SUSPENDED) g->restorable = 0;", fail = "FAIL suspended group restorable" },
+  { id = "gfx2_video_unregister_live", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_video_order.c", old = "if (groups[i].held) return OS32_ERR_BUSY;", new = "if (groups[i].held && i != ISOLATED) return OS32_ERR_BUSY;", fail = "FAIL live unregister" },
+  { id = "gfx2_video_restore_old", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_video_order.c", old = "pending = old->off;", new = "display = old; pending = old->off;", fail = "FAIL retired display reused" },
+  { id = "gfx2_video_retain_old_hold", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_video_order.c", old = "release_hold(old->hold);", new = "if (!drop_fails) release_hold(old->hold);", fail = "FAIL retired hold retained" },
+  { id = "gfx2_video_skip_retry", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_video_order.c", old = "if (pending) {", new = "if (0 && pending) {", fail = "FAIL retry after allocation" },
+  { id = "gfx2_video_retain_reader", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_video_order.c", old = "if (!rc) h->access = 0;", new = "if (!rc) h->access = READ;", fail = "FAIL snapshot still blocks upload" },
+]
