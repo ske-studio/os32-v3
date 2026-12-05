@@ -9668,7 +9668,7 @@ expect = "failed unmap retains the mapping"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_detach_failure_detach", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/owner_release.c", old = "if (gfx2_unmap(s)) {", new = "if (gfx2_unmap(s)) { gfx2_map_detach(s);", fail = "FAIL teardown detaches a failed mapping" },
+  { id = "gfx2_detach_failure_detach", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/owner_release.c", old = "|| gfx2_unmap(s)) {\n                s->role = 0;", new = "|| gfx2_unmap(s)) {\n                gfx2_map_detach(s);\n                s->role = 0;", fail = "FAIL teardown detaches a failed mapping" },
   { id = "gfx2_detach_failure_skip", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/surface.c", old = "/* C7 leaves map_* unchanged on IO;", new = "s->map_as = NULL; /* C7 leaves map_* unchanged on IO;", fail = "FAIL failed unmap retains the mapping" },
 ]
 
@@ -15225,7 +15225,7 @@ expect = "実 flip 発行と復元へ渡った絶対期限を採取。元 end �
 limits = "U32_MAX µs と復元時の期限再生成は 5f の期待 RED。実復元は採取した引数のまま実行する。"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_layer_deadline_ms_overflow", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/display.c", old = "u32 dl = deadline_ms > U32_MAX / 1000u ? U32_MAX : deadline_ms * 1000u;\n    if (rc) return rc;\n    if (!DISPLAY_V1_PRESENT_OK())", new = "u32 dl = deadline_ms * 1000u;\n    if (rc) return rc;\n    if (!DISPLAY_V1_PRESENT_OK())", fail = "FAIL long flip budget" },
+  { id = "gfx2_layer_deadline_ms_overflow", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/display.c", old = "u32 dl = deadline_ms > U32_MAX / 1000u ? U32_MAX : deadline_ms * 1000u;\n    if (rc) return rc;\n    if (!a->head[head].scan_sid)", new = "u32 dl = deadline_ms * 1000u;\n    if (rc) return rc;\n    if (!a->head[head].scan_sid)", fail = "FAIL long flip budget" },
   { id = "gfx2_layer_deadline_unsigned_clock", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/display/flip.c", old = "(i32)(*now - dl) >= 0", new = "*now >= dl", fail = "FAIL original deadline across wrap" },
   { id = "gfx2_layer_deadline_recovery_end_changed", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_display.c", old = "if (!rc) rc = gf4_flip_complete(c, head, dl);", new = "if (!rc) rc = gf4_flip_complete(c, head, dl + 1);", fail = "FAIL original deadline across wrap" },
 ]
