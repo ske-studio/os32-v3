@@ -6,7 +6,9 @@
 #include "redir_access.h"
 
 #define PHYS 0xa00000u
+#ifndef PAGES
 #define PAGES 12u
+#endif
 static int fd, inject_unmap;
 static u8 owners[PAGES], pins[PAGES], readback[3 * PAGE_SIZE];
 static struct addrspace app = {.owner = 7, .generation = 11, .pd_phys = PAGE_SIZE};

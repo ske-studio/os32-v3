@@ -14380,7 +14380,7 @@ id = "gfx2_draw_abi"
 spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "2.1　K0 の最初の ABI 試験" }
 subsystem = "gfx"
 level = "L1"
-sources = ["make:kernel", "tests/support/product.py", "tests/fs/pc98_loop_mount.py", "tests/support/fixtures/loop_mount", "sys/fs/ext2", "sys/fs/vfs.c", "sys/fs/vfs_fd.c", "sys/kern/exec/os32x_hdr.c", "sys/kern/exec/exec_image_map.inc", "sys/kern/mm/shlib.c", "sys/platform/pc98/kernel.c", "sys/kapi/kapi_generated.c", "sys/kern/exec/exec_kapi_init.inc", "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/extended.h", "sys/hal/gfx/v2/reserved_caps.c", "sys/hal/gfx/v2/reserved_caps.h", "sys/arch/ppc/kapi_call.c", "sdk/kapi_target_ppc.py", "sdk/kapi_rust_gen.py", "sdk/gen_kapi.py", "sdk/kapi_abi_x86.py", "sdk/target_profile.py", "build/targets/ppc-powermac.mk", "sys/conf/images/powermac.mk", "sdk/kapi.json", "sdk/rust/os32api/src/gui/export_table.rs", "sdk/rust/os32api/src/kapi_generated.rs", "sdk/rust/os32api/src/av.rs", "sdk/rust/os32api/src/install.rs", "sdk/rust/os32api/src/kbd_policy.rs", "tools/mkshlib.py", "sdk/mkos32x.py", "sdk/link_guard.py", "sdk/link/app.ld", "sdk/link/shlib.ld", "sdk/link/ppc/app.ld", "sdk/rustc_stamp.py", "sdk/os32x_hdr.py", "sdk/include/os32/os32_gfx2_draw.h", "sdk/include/os32/os32_gfx2.h", "sdk/rust/os32api/src/gfx2.rs", "userland/gshell/src/ffi.rs", "sys/kern/exec/shell_service.h", "sys/kern/exec/shell_service.c", "sys/kern/exec/ring3_str.c", "sys/include/types.h", "sys/include/callconv.h", "tests/support/fixtures/gfx2_draw_abi/*", "tests/support/fixtures/input_policy/entry.S", "tests/support/media.py", "sdk/rust/i686-os32-none.json", "sdk/rust/powerpc-os32-none.json"]
+sources = ["make:kernel", "tests/support/product.py", "tests/fs/pc98_loop_mount.py", "tests/support/fixtures/loop_mount", "sys/fs/ext2", "sys/fs/vfs.c", "sys/fs/vfs_fd.c", "sys/kern/exec/os32x_hdr.c", "sys/kern/exec/exec_image_map.inc", "sys/kern/mm/shlib.c", "sys/platform/pc98/kernel.c", "sys/kapi/kapi_generated.c", "sys/kern/exec/exec_kapi_init.inc", "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/extended.h", "sys/hal/gfx/v2/reserved_caps.c", "sys/hal/gfx/v2/reserved_caps.h", "sys/arch/ppc/kapi_call.c", "sdk/kapi_target_ppc.py", "sdk/kapi_rust_gen.py", "sdk/gen_kapi.py", "sdk/kapi_abi_x86.py", "sdk/target_profile.py", "build/targets/ppc-powermac.mk", "sys/conf/images/powermac.mk", "sdk/kapi.json", "sdk/rust/os32api/src/gui/export_table.rs", "sdk/rust/os32api/src/kapi_generated.rs", "sdk/rust/os32api/src/av.rs", "sdk/rust/os32api/src/install.rs", "sdk/rust/os32api/src/kbd_policy.rs", "tools/mkshlib.py", "sdk/mkos32x.py", "sdk/link_guard.py", "sdk/link/app.ld", "sdk/link/shlib.ld", "sdk/link/ppc/app.ld", "sdk/rustc_stamp.py", "sdk/os32x_hdr.py", "sdk/include/os32/os32_gfx2_draw.h", "sdk/include/os32/os32_gfx2.h", "sdk/rust/os32api/src/gfx2.rs", "userland/gshell/src/ffi.rs", "sys/kern/exec/shell_service.h", "sys/kern/exec/shell_service.c", "sys/kern/exec/ring3_str.c", "sys/include/types.h", "sys/include/callconv.h", "tests/support/fixtures/gfx2_draw_abi", "tests/support/fixtures/input_policy/entry.S", "tests/support/media.py", "sdk/rust/i686-os32-none.json", "sdk/rust/powerpc-os32-none.json"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
@@ -15020,7 +15020,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_mpeg_prefix"
-x86_seconds = { pc98 = 2 }
+x86_seconds = { pc98 = 4 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D6_DESIGN.md", section = "実装の最初の段　順序 + host の fixture の試験" }
 subsystem = "gfx"
 level = "L2"
@@ -15061,20 +15061,38 @@ sources = [
   "tests/support/fixtures/gfx2/gx_heap.c", "tests/support/fixtures/gfx2/gx_mpeg.inc",
   "tests/support/fixtures/gfx2/mpeg_block_input.h", "tests/support/fixtures/gfx2/wm_endpoint.h",
   "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py",
-  "userland/lib/gfx/v2/color.c", "userland/lib/gfx/v2/context.c", "userland/lib/gfx/v2/gx_internal.h",
+  "userland/lib/gfx/v2/affine.c", "userland/lib/gfx/v2/canvas200.c", "userland/lib/gfx/v2/color.c", "userland/lib/gfx/v2/context.c", "userland/lib/gfx/v2/gx_internal.h",
   "userland/lib/gfx/v2/os32gfx2u.h", "userland/lib/gfx/v2/queue.c", "userland/lib/gfx/v2/surface.c",
-  "userland/lib/gfx/v2/transfer.c",
+  "userland/lib/gfx/v2/raster.c", "userland/lib/gfx/v2/transfer.c",
+  "userland/lib/math/libos32math.h", "userland/lib/math/trig.c",
 ]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "実 submit の64件と先頭1件後の INVAL で prefix fence・kick を照合し、USER/WM の実入口に同じ 412 B の入力を渡す。"
-limits = "現 WM の submit/wait/query は予約、両実入口の 412 B は未対応。所有・借用 GX の元登録と保存 f は SDK と実 submit/wait で検査する。412 B の同期拡張との一体化は 6a。"
+expect = "実 submit の64件と先頭1件後の INVAL で prefix fence・kick を照合し、USER/WM の実入口に同じ 412 B の入力を渡す。D8 の公開 SDK から命令形式・色・帯・行境界と部分失敗時の発行／保存 f を実 submit で照合する。"
+limits = "現 WM の submit/wait/query は予約、両実入口の 412 B は未対応。所有・借用 GX の元登録と保存 f は SDK と実 submit/wait で検査する。412 B の同期拡張との一体化は 6a。SDK の表示と実面照会の予約欄は fixture で供給し、実面照会の命令形式は実 submit で検査する。"
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_mpeg_prefix_forget_empty", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/queue.c", old = "*unreaped = q->fence;", new = "*unreaped = 0;", fail = "FAIL borrowed GX waits for its issuing registration" },
   { id = "gfx2_mpeg_prefix_drop_prefix", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "*done = k_done; *fence = k_fence;", new = "*done = k_done; *fence = rc == OS32_ERR_INVAL ? 0 : k_fence;", fail = "FAIL INVAL prefix fence or kick" },
   { id = "gfx2_mpeg_prefix_omit_kick", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "if (k_hw && a->state == GFX2_AD_OK)", new = "if (!rc && k_hw && a->state == GFX2_AD_OK)", fail = "FAIL INVAL prefix fence or kick" },
+  { id = "gfx2_mpeg_prefix_put_rop", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/transfer.c", old = "(GFX2_Op){.op=GFX2_OP_HOSTDATA}", new = "(GFX2_Op){.op=GFX2_OP_HOSTDATA,.rop=GFX2_ROP_SRCCOPY}", fail = "FAIL SDK PUT pixels through submit" },
+  { id = "gfx2_mpeg_prefix_mono_rop", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/transfer.c", old = "GFX2_Op op = {.op=GFX2_OP_MONO};", new = "GFX2_Op op = {.op=GFX2_OP_MONO,.rop=GFX2_ROP_SRCCOPY};", fail = "FAIL SDK MONO pixels through submit" },
+  { id = "gfx2_mpeg_prefix_alpha_rop", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/transfer.c", old = "if (op.op != GFX2_OP_ALPHA) op.rop = GFX2_ROP_SRCCOPY;", new = "op.rop = GFX2_ROP_SRCCOPY;", fail = "FAIL SDK ALPHA pixels through submit" },
+  { id = "gfx2_mpeg_prefix_key_range", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/transfer.c", old = "op.skey.x = op.skey.v;", new = "op.skey.x = 0;", fail = "FAIL SDK single color key through submit" },
+  { id = "gfx2_mpeg_prefix_vram_put_rop", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/surface.c", old = "GFX2_Op put = {.op=GFX2_OP_HOSTDATA,", new = "GFX2_Op put = {.op=GFX2_OP_HOSTDATA,.rop=GFX2_ROP_SRCCOPY,", fail = "FAIL SDK VRAM candidate PUT through submit" },
+  { id = "gfx2_mpeg_prefix_active_truecolor", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/surface.c", old = "if (fmt != GFX2_FMT_INDEX8) {", new = "if (fmt != GFX2_FMT_INDEX8 && c.kind != GX_COLOR_INDEX) {", fail = "FAIL SDK default logical color on TrueColor" },
+  { id = "gfx2_mpeg_prefix_default_index8", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/surface.c", old = "return GX_CALL(g, palette_get, g->a, 0, n, rgb);", new = "for (u32 i = 0; i < *count; i++) rgb[i] = default_color(i);\n    return 0;", fail = "FAIL SDK effective quantization on INDEX8" },
+  { id = "gfx2_mpeg_prefix_mode_locked_band", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "        if (!s->locked) continue;", new = "        continue;", fail = "FAIL SDK mode retries work-band unlock" },
+  { id = "gfx2_mpeg_prefix_borrowed_band", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "for (GX *b = g->borrowers; !rc && b; b = b->next)\n        rc = close_locked_bands(b);", new = "/* Skip the borrowed work bands. */", fail = "FAIL SDK mode retries borrowed work-band unlock" },
+  { id = "gfx2_mpeg_prefix_mode_unlock_rc", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "int rc = gx_row_close(s);\n        if (rc) return rc;", new = "(void)gx_row_close(s);", fail = "FAIL SDK mode retries work-band unlock" },
+  { id = "gfx2_mpeg_prefix_retain_suffix", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/queue.c", old = "        q->count = q->bytes = 0;", new = "        if (rc != OS32_ERR_INVAL) q->count = q->bytes = 0;", fail = "FAIL SDK flush partial INVAL" },
+  { id = "gfx2_mpeg_prefix_lose_io_fence", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/queue.c", old = "if (fence) q->fence = fence;\n            if (rc != ", new = "if (fence && rc != OS32_ERR_IO) q->fence = fence;\n            if (rc != ", fail = "FAIL SDK GET partial IO" },
+  { id = "gfx2_mpeg_prefix_early_band_flush", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/queue.c", old = "bytes > sizeof(q->input) - q->bytes", new = "bytes >= sizeof(q->input) - q->bytes", fail = "FAIL SDK exact 8192 byte batch" },
+  { id = "gfx2_mpeg_prefix_padded_rows", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/transfer.c", old = "if (pitch == row && row <= limit)", new = "if (row <= limit)", fail = "FAIL SDK padded row split" },
+  { id = "gfx2_mpeg_prefix_raster_boundary", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/raster.c", old = "(u32)t->entries[entry].line == y", new = "(u32)t->entries[entry].line + 1 == y", fail = "FAIL SDK raster color boundary" },
+  { id = "gfx2_mpeg_prefix_rotation_angle", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/affine.c", old = "return gfx2_draw_affine(d,cx,cy,s,angle,256", new = "return gfx2_draw_affine(d,cx,cy,s,0,256", fail = "FAIL SDK asymmetric rotation intervals" },
+  { id = "gfx2_mpeg_prefix_canvas_last_line", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/canvas200.c", old = "int sy = y*200/d->desc.h;", new = "int sy = y*199/d->desc.h;", fail = "FAIL SDK 200 line canvas last row" },
 ]
 
 [[check]]

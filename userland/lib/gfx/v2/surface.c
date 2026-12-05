@@ -36,7 +36,7 @@ int gfx2_draw_create(GX *g,int w,int h,u32 fmt,u32 usage,GXSurface **out)
             u32 how, pixel = 0;
             struct gfx2_fmt_info info;
             gfx2_fmt_info(fmt, &info);
-            GFX2_Op put = {.op=GFX2_OP_HOSTDATA,.dst=sid,.dw=1,.dh=1,.rop=GFX2_ROP_SRCCOPY,.data=(u32)&pixel,.pitch=info.cpp};
+            GFX2_Op put = {.op=GFX2_OP_HOSTDATA,.dst=sid,.dw=1,.dh=1,.data=(u32)&pixel,.pitch=info.cpp};
             GFX2_Op get = {.op=GFX2_OP_READBACK,.src=sid,.sw=1,.sh=1,.data=(u32)&pixel,.pitch=info.cpp};
             rc = GX_CALL(g, check_actual, g->a,g->ag,&put,&how);
             if (!rc && !how) rc = OS32_ERR_NOSYS;
@@ -76,16 +76,19 @@ int gfx2_draw_free(GXSurface *s)
     return 0;
 }
 
+static u32 default_color(u32 i)
+{
+    u32 level = i < 8 ? 119 : i < 16 ? 255 : 0;
+    return ((i & 2 ? level : 0) << 16) | ((i & 4 ? level : 0) << 8) |
+           (i & 1 ? level : 0);
+}
+
 int gx_palette_read(GX *g, u32 *rgb, u32 *count)
 {
     int n = GX_CALL(g, palette_get, g->a, 0, 0, NULL);
     if (n < 0) return n;
     if (!n) {
-        for (u32 i = 0; i < 256; i++) {
-            u32 level = i < 8 ? 119 : i < 16 ? 255 : 0;
-            rgb[i] = ((i & 2 ? level : 0) << 16) | ((i & 4 ? level : 0) << 8) |
-                     (i & 1 ? level : 0);
-        }
+        for (u32 i = 0; i < 256; i++) rgb[i] = default_color(i);
         *count = 256;
         return 0;
     }
@@ -98,8 +101,11 @@ int gx_pack(GXSurface *s,GXColor c,u32 *out)
 {
     u32 fmt = s->desc.fmt;
     if (s->screen) fmt = s->gx->session.transfer_fmt;
-    if (fmt != GFX2_FMT_INDEX8 && c.kind == GX_COLOR_ARGB)
+    if (fmt != GFX2_FMT_INDEX8) {
+        if (c.kind == GX_COLOR_INDEX && c.value < 256)
+            c = (GXColor){GX_COLOR_ARGB, default_color(c.value) | 0xff000000u};
         return gx_pack_n(fmt,c,NULL,0,out);
+    }
     u32 rgb[256], n;
     int rc = gx_palette_read(s->gx,rgb,&n);
     return rc ? rc : gx_pack_n(fmt,c,rgb,n,out);

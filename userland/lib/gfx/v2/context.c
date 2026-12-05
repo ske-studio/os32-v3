@@ -153,6 +153,17 @@ static int retire_candidates(GX *g, u32 active)
     return 0;
 }
 
+static int close_locked_bands(GX *g)
+{
+    for (GXSurface *s = g->surfaces, *next; s; s = next) {
+        next = s->next;
+        if (!s->locked) continue;
+        int rc = gx_row_close(s);
+        if (rc) return rc;
+    }
+    return 0;
+}
+
 int gfx2_draw_mode(GX *g, u32 id)
 {
     int rc = gx_live(g);
@@ -163,6 +174,10 @@ int gfx2_draw_mode(GX *g, u32 id)
     if (!rc) rc = retire_candidates(g, g->head.scanout_sid);
     if (!rc) rc = find_mode(g, id, &mode);
     if (!rc) rc = gx_sync(g);
+    if (rc) return rc;
+    rc = close_locked_bands(g);
+    for (GX *b = g->borrowers; !rc && b; b = b->next)
+        rc = close_locked_bands(b);
     if (rc) return rc;
     u32 candidate = g->head.scanout_sid;
     u32 scan_pool = mode.reserved;

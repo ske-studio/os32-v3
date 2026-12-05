@@ -37,7 +37,7 @@ static int blit(GXSurface *d,GXRect dr,GXSurface *s,GXRect sr,GFX2_Op op,const G
     if (rc) return rc;
     if (d->gx->owner != s->gx->owner || !gx_rect_valid(dr) || !gx_rect_valid(sr))
         return OS32_ERR_INVAL;
-    op.rop = GFX2_ROP_SRCCOPY;
+    if (op.op != GFX2_OP_ALPHA) op.rop = GFX2_ROP_SRCCOPY;
     op.dst = d->desc.sid;
     op.src = s->desc.sid;
     op.dx = dr.x; op.dy = dr.y; op.dw = dr.w; op.dh = dr.h;
@@ -45,6 +45,7 @@ static int blit(GXSurface *d,GXRect dr,GXSurface *s,GXRect sr,GFX2_Op op,const G
     if (key) {
         op.flags |= GFX2_F_SRCKEY;
         rc = gx_pack(s,*key,&op.skey.v);
+        op.skey.x = op.skey.v;
     }
     return rc ? rc : gx_enqueue(d->gx,op,NULL,0);
 }
@@ -115,7 +116,7 @@ static int transfer(GXSurface *s,GXRect r,const void *pixels,u32 pitch,GFX2_Op o
 
 int gfx2_draw_put(GXSurface *d,GXRect r,const void *p,u32 pitch)
 {
-    return transfer(d,r,p,pitch,(GFX2_Op){.op=GFX2_OP_HOSTDATA,.rop=GFX2_ROP_SRCCOPY});
+    return transfer(d,r,p,pitch,(GFX2_Op){.op=GFX2_OP_HOSTDATA});
 }
 
 int gfx2_draw_get(GXSurface *s,GXRect r,void *p,u32 pitch)
@@ -125,7 +126,7 @@ int gfx2_draw_get(GXSurface *s,GXRect r,void *p,u32 pitch)
 
 int gfx2_draw_mono(GXSurface *d,GXRect r,const void *bits,u32 pitch,GXColor fg,const GXColor *bg)
 {
-    GFX2_Op op = {.op=GFX2_OP_MONO,.rop=GFX2_ROP_SRCCOPY};
+    GFX2_Op op = {.op=GFX2_OP_MONO};
     int rc = gx_surface_live(d);
     if (!rc) rc = gx_pack(d,fg,&op.fg.v);
     if (!rc && bg) rc = gx_pack(d,*bg,&op.bg.v);

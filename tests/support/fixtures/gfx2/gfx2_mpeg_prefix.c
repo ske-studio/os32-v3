@@ -1,3 +1,4 @@
+#define PAGES 56u
 #include "gfx2_backing.c"
 #include "extended.h"
 #include "expected_red.h"
@@ -6,7 +7,7 @@
 
 enum { FULL_BATCH = 64 };
 static u32 emitted, marked, waits, kicks, copies, bad_copy;
-static bool reject_second;
+static int second_rc;
 static u8 *reference;
 static struct mpeg_block_input command;
 static u32 expected_origin;
@@ -14,7 +15,7 @@ static u32 expected_origin;
 static int emit(void *ctx, const struct gfx2_exec *ex, u32 f)
 {
     emitted++;
-    if (reject_second && emitted == 2) return OS32_ERR_INVAL;
+    if (second_rc && emitted == 2) return second_rc;
     reference = ex->dst->kva;
     return 0;
 }
@@ -60,7 +61,7 @@ static int sequence(struct gfx2_adapter *a, const u32 dst[3], const u32 src[3], 
     if (!plane || !plane->kva) return 3;
     plane->kva[0] = 17;
     emitted = waits = kicks = copies = bad_copy = 0;
-    reject_second = partial;
+    second_rc = partial ? OS32_ERR_INVAL : 0;
     u32 first = a->fence.issued + 1;
     u32 done = 99, f = 99;
     const u32 count = partial ? 2 : FULL_BATCH;
@@ -111,6 +112,7 @@ static int setup_device(struct gfx2_adapter **out, u32 dst[3], u32 src[3])
     }
     static GfxBackendV2 device;
     device = *a->be;
+    a->caps.fmt_surface |= (1u << GFX2_FMT_XRGB8888) | (1u << GFX2_FMT_ARGB8888);
     device.check = hw_check;
     device.emit = emit;
     device.fence_emit = mark;
@@ -131,6 +133,8 @@ static int mpeg_prefix(void)
     int rc = sequence(a, dst, src, false);
     if (!rc) rc = sequence(a, dst, src, true);
     if (!rc) rc = sdk_prefix(a,src[0]);
+    if (!rc) rc = sdk_drawing(a,dst[0]);
+    if (!rc) rc = sdk_errors(a,dst[0]);
     if (rc) return rc;
     EXPECTED_RED("6a: WM synchronize slots are reserved; USER and WM reject 412-byte MPEG");
     return 0;
