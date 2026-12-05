@@ -63,6 +63,9 @@ pub extern "C" fn gshell_gui_handler(op: u32, arg: u32, owner: i32) -> i32 {
 
     /* スロットを要らない (あるいは持てない) op を先に片づける。 */
     if op == GUI_OP_OWNER_EXIT {
+        if arg & (1 << 31) != 0 {
+            crate::fullscreen::parent_restored();
+        }
         if arg & 0x7fff_ffff == OWNER_EXIT_ABORTED {
             input::discard_stop(st);
         }

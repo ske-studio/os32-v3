@@ -10,6 +10,7 @@
  * VSYNC 待ち (sync != 0 かつ非 flip の時だけ)、flip、ラスタの再生を担当する。 */
 void gfx_planar_present_dirty(int sync);
 void gfx_planar_present_raster(GFX_RasterPalTable *table);
+int gfx_present_restore(void);
 
 /* present 後の診断。診断のない機種では空で定義する。 */
 void gfx_present_diag(void);

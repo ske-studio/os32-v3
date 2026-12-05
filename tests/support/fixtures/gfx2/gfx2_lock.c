@@ -4,7 +4,8 @@
 
 #define T(x) do { if (!(x)) return __LINE__; } while (0)
 static struct gfx2_adapter adapter;
-static struct gfx2_surf surf;
+struct gfx2_surf gfx2_surfs[GFX2_MAX_SURFACES];
+#define surf gfx2_surfs[1]
 static struct addrspace spaces[5];
 static u32 pfns[3] = {0x100, 0x200, 0x300};
 static u8 staging_pages[3 * PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
@@ -103,7 +104,7 @@ static int tests(void)
     reset(); surf.pool = GFX2_POOL_GART; surf.bytes = 3 * PAGE_SIZE;
     map_fail = 2; va = 123;
     T(gfx2_map(&surf, current, &va) == OS32_ERR_NOSPC);
-    T(map_calls == 2 && unmap_calls == 1 && !pages[0] && !surf.map_as && va == 123);
+    if (map_calls != 2 || unmap_calls != 1 || pages[0] || surf.map_as || va != 123) return 201;
     T(pfns[0] == 0x100 && pfns[1] == 0x200 && pfns[2] == 0x300);
     map_fail = 0; T(!gfx2_map(&surf, current, &va)); T(va == MEM_GFX2_MAP_BASE);
     T(pages[0] == pfns[0] * PAGE_SIZE && pages[2] == pfns[2] * PAGE_SIZE);
@@ -123,7 +124,7 @@ static int tests(void)
     reset(); surf.last_write = 42; pending = 1;
     T(gfx2_lock(1, GFX2_LOCK_DONOTWAIT, &ptr, &pitch) == OS32_ERR_BUSY && !begin_calls);
     T(!gfx2_lock(1, GFX2_LOCK_DISCARD, &ptr, &pitch));
-    T(begin_calls == 1 && begin_access == (GFX2_CPU_R | GFX2_CPU_W));
+    if (begin_calls != 1 || begin_access != (GFX2_CPU_R | GFX2_CPU_W)) return 202;
     T(surf.state == GFX2_ST_LOCKED_RW && (u32)(uptr)ptr == MEM_GFX2_MAP_BASE);
     T(gfx2_lock(1, 0, &ptr, &pitch) == OS32_ERR_BUSY);
     T(!gfx2_unlock(1) && surf.state == GFX2_ST_IDLE && surf.map_as == current);
@@ -138,14 +139,17 @@ static int tests(void)
     reset(); direct(); T(!gfx2_lock(1, GFX2_LOCK_DISCARD, &ptr, &pitch));
     T((u32)(uptr)ptr == MEM_GFX2_MAP_BASE && ptr != surf.staging && pitch == surf.pitch);
     T(allocated == 2 && surf.staging_owner == current->owner && !reads);
-    for (u32 i = 0; i < 2 * PAGE_SIZE; i++) T(staging_pages[i] == 0);
+    for (u32 i = 0; i < 2 * PAGE_SIZE; i++)
+        if (staging_pages[i]) return 203;
     T(!gfx2_surf_page(&surf, 0, &pa, &attr) && pa == (u32)(uptr)staging_pages && !attr);
     order = 0; T(!gfx2_unlock(1));
-    T(order == 1234 && writes == 1 && !allocated && !surf.staging && !surf.map_as && surf.state == GFX2_ST_IDLE);
+    if (order != 1234 || writes != 1 || allocated || surf.staging || surf.map_as ||
+        surf.state != GFX2_ST_IDLE) return 204;
     T(!surf.staging_n && !surf.staging_owner && !surf.staging_pfn && !surf.staging_pitch);
     reset(); direct(); T(!gfx2_lock(1, 0, &ptr, &pitch)); T(reads == 1 && staging_pages[0] == 0x5a);
     unmap_fail = 1; T(gfx2_unlock(1) == OS32_ERR_IO);
-    T(allocated == 2 && !frees && !surf.staging && !surf.map_as && surf.state == GFX2_ST_IDLE && !(surf.flags & GFX2_SF_KEEP));
+    if (allocated != 2 || frees || !surf.staging || surf.map_as != current ||
+        surf.state != GFX2_ST_IDLE || !(surf.flags & GFX2_SF_KEEP)) return 205;
     reset(); direct(); read_fail = 1;
     T(gfx2_lock(1, 0, &ptr, &pitch) == OS32_ERR_IO && !allocated && !surf.staging && !surf.map_as && surf.state == GFX2_ST_IDLE);
     reset(); direct(); map_fail = 1;
@@ -156,7 +160,8 @@ static int tests(void)
     T(gfx2_lock(1, 0, &ptr, &pitch) == OS32_ERR_INVAL && !begin_calls);
     sync_mode = 0; T(gfx2_lock(1, 0, &ptr, &pitch) == OS32_ERR_INVAL);
     reset(); direct(); T(!gfx2_lock(1, 0, &ptr, &pitch)); surf.flags |= GFX2_SF_KEEP;
-    gfx2_staging_drop(&surf); T(allocated == 2 && !surf.staging && !frees);
+    gfx2_staging_drop(&surf);
+    if (allocated != 2 || surf.staging || frees) return 205;
     reset(); direct(); T(!gfx2_lock(1, 0, &ptr, &pitch));
     T(!gfx2_lock_revoke(&surf));
     T(!surf.map_as && !surf.staging && !allocated && frees == 1);
@@ -164,7 +169,7 @@ static int tests(void)
     reset(); direct(); T(!gfx2_lock(1, GFX2_LOCK_READONLY, &ptr, &pitch));
     unmap_fail = 1;
     T(gfx2_lock_revoke(&surf) == OS32_ERR_IO);
-    T(!surf.map_as && !surf.staging && allocated == 2 && !frees);
+    T(surf.map_as == current && surf.staging && allocated == 2 && !frees);
     T(surf.state == GFX2_ST_IDLE && !writes && !end_calls);
     reset(); direct(); T(!gfx2_lock(1, 0, &ptr, &pitch)); surf.state = GFX2_ST_LOST;
     T(!gfx2_lock_revoke(&surf) && surf.state == GFX2_ST_LOST && !allocated);
@@ -176,6 +181,6 @@ static int tests(void)
 void _start(void)
 {
     int rc = tests();
-    __asm__ volatile("int $0x80" : : "a"(1), "b"(rc ? rc % 254 + 1 : 0));
+    __asm__ volatile("int $0x80" : : "a"(1), "b"(rc));
     __builtin_unreachable();
 }

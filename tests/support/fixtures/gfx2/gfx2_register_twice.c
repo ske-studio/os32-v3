@@ -4,6 +4,8 @@
 #include "gfx2_int.h"
 #include "display_provider.h"
 #include "redir_access.h"
+#include "appslot.h"
+#include "session.h"
 #include "sys/dev/video/geforce/gf_v2.h"
 #include "sys/dev/video/geforce/geforce_module.h"
 
@@ -87,6 +89,8 @@ int display_provider_register_selected(const struct gfx_provider *device)
 int ring3_call_from_user(void) { return 0; }
 int con_sink_is_enabled(void) { return 0; }
 int appslot_gfx_owner(void) { return 1; }
+AppSlot *appslot_get(int id) { return NULL; }
+int gfx2_session_stop(int child, u32 generation) { return OS32_ERR_NOSYS; }
 void display_provider_raster_reset(void) {}
 #define display_provider_console_owns_scanout fixture_display_provider_console_owns_scanout
 static int display_provider_console_owns_scanout(void) { return 0; }

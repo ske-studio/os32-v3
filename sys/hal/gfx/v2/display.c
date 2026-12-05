@@ -19,7 +19,8 @@ static int context(u32 id, u32 head, int owner, struct gfx2_adapter **out,
     if (rc) return rc;
     if (!a || head >= a->heads) return OS32_ERR_INVAL;
     if (!(a->flags & GFX2_AF_ACTIVE)) return OS32_ERR_NOSYS;
-    if (owner && c->app_id != gfx_screen_owner()) return OS32_ERR_BUSY;
+    if (owner && (c->app_id != gfx_screen_owner() || !DISPLAY_V1_PRESENT_OK()))
+        return OS32_ERR_BUSY;
     *out = a;
     return 0;
 }
@@ -57,7 +58,6 @@ int gfx2_flip(u32 id, u32 head, u32 sid, u32 flags, u32 deadline_ms)
     int rc = context(id, head, 1, &a, &c);
     u32 dl = deadline_ms > U32_MAX / 1000u ? U32_MAX : deadline_ms * 1000u;
     if (rc) return rc;
-    if (!DISPLAY_V1_PRESENT_OK()) return OS32_ERR_BUSY;
     if (!a->head[head].scan_sid) return OS32_ERR_INVAL;
     gfx2_flip_poll(a);
     if (a->head[head].pend_sid) return OS32_ERR_BUSY;

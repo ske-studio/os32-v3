@@ -64,12 +64,10 @@ int gfx_resume_parent(int parent, int child, u32 generation)
     const struct gfx2_session_ops *ops = suspended.ops;
     if (suspended.parent != parent || !session_matches(child, generation)) return 0;
     int rc = stop_child();
-    if (rc) {
-        ops->console();
-        return rc;
-    }
-    rc = ops->restore(suspended.image);
+    if (!rc) rc = ops->restore(suspended.image);
     if (rc) ops->console();
+    /* The snapshot is CPU-only. Any unconfirmed device references remain
+     * with the adapter and the exiting address space. */
     ops->drop(suspended.image);
     suspended.ops = 0;
     return rc ? OS32_ERR_IO : 1;

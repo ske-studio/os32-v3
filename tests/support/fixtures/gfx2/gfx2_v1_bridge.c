@@ -141,6 +141,25 @@ static int tests(void)
         pages[page] || allocated || surf.map_as || surf.staging ||
         cr3 != current->pd_phys) return 240;
     current = &spaces[0]; cr3 = current->pd_phys;
+    old = surf.sid;
+    T(!gfx2_lock(old, 0, &va, &pitch));
+    unmap_fail = 1;
+    T(gfx2_unlock(old) == OS32_ERR_IO);
+    if (surf.sid != old || surf.role || surf.map_as != current ||
+        !surf.staging || allocated != 2 || !pages[page]) return 241;
+    unsigned transfers = writes;
+    unmap_fail = 0;
+    T(!gfx2_unlock(old) && writes == transfers && !pages[page] && !allocated);
+    T(!v1_bridge_rebind() && surf.sid != old && surf.role == GFX2_ROLE_DISPLAY);
+
+    old = surf.sid;
+    T(!gfx2_lock(old, GFX2_LOCK_READONLY, &va, &pitch));
+    unmap_fail = 1;
+    if (v1_bridge_rebind() != OS32_ERR_IO || surf.sid != old || surf.role ||
+        surf.map_as != current || !surf.staging || allocated != 2) return 242;
+    unmap_fail = 0;
+    T(!gfx2_unlock(old) && !allocated);
+    T(!v1_bridge_rebind() && surf.sid != old);
     ledger_surfaces[LEDGER_ROLE_DISPLAY].lease_count = 1;
     T(v1_bridge_begin(GFX2_ROLE_DISPLAY, GFX2_CPU_R) == OS32_ERR_BUSY);
     ledger_surfaces[LEDGER_ROLE_DISPLAY].lease_count = 0;

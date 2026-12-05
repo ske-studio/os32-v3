@@ -133,9 +133,10 @@ static void surf_alias_shape(struct gfx2_surf *s, const struct gfx2_alias_desc *
     s->w = d ? d->w : 0; s->h = d ? d->h : 0;
     s->pitch = d ? d->pitch : 0; s->bytes = d ? d->bytes : 0;
     s->gpu_off = d ? d->gpu_off : 0; s->kva = d ? d->kva : NULL;
+    s->role = d ? d->role : 0;
     if (d) {
         s->adapter = d->adapter; s->fmt = d->fmt; s->pool = d->pool;
-        s->head = d->head; s->role = d->role;
+        s->head = d->head;
     }
     s->last_read = s->last_write = 0;
     s->dirty = (struct gfx2_rect){0};

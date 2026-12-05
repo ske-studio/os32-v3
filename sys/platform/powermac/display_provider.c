@@ -34,6 +34,12 @@ int display_provider_set_palette(GfxBackend *be, int first, int count, const u8 
     return of_fb_palette(first, count, rgb);
 }
 
+int display_provider_restore_palette(GfxBackend *be, int first, int count, const u8 *rgb)
+{
+    (void)be;
+    return of_fb_restore_palette(first, count, rgb);
+}
+
 static struct of_fb_desc saved;
 static GfxSyncCtx *sync_ctx;
 
@@ -167,11 +173,14 @@ void display_provider_prepare_failed(GfxBackend *b) { (void)b; shutdown(); }
 static int present_owner;
 static u32 present_generation;
 
-void display_provider_public_init_ok(void)
+int display_provider_public_init_ok(int owner)
 {
     struct gfx2_adapter *a = gfx2_active();
-    present_owner = a ? appslot_cur() : 0;
-    if (a) present_generation = a->gen;
+    if (!a || a->kind != GFX2_KIND_OF_FB || a->state != GFX2_AD_OK || !of_fb_ready())
+        return OS32_ERR_IO;
+    present_generation = a->gen;
+    present_owner = owner;
+    return 0;
 }
 
 int display_provider_present_ok(void)

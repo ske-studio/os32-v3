@@ -408,6 +408,7 @@ int appslot_gfx_claim(int gui_mode);
 
 /* 画面の所有者 (KAPI v48 gfx_screen_owner の実体)。誰でも呼べる。 */
 int appslot_gfx_owner(void);
+void appslot_gfx_access(int enable);
 
 /* 回収 (exec_reclaim_owned から)。所有者がこの ID なら WM へ戻す。 */
 void appslot_gfx_owner_exit(int id);

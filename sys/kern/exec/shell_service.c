@@ -239,6 +239,7 @@ WM_RESERVED(31, palette_replace, (u32, u32, const u32 *))
 static __attribute__((noinline)) int wm_handoff_arm(u32 a, u32 enable)
 {
     if (!wm_context((u32)__builtin_return_address(0))) return OS32_ERR_INVAL;
+    if (!enable) return appslot_gfx_arm(0);
     struct gfx2_adapter *active = gfx2_active();
     if (!active || active->index != a) return OS32_ERR_INVAL;
     return appslot_gfx_arm(enable);

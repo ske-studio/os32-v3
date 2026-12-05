@@ -4,7 +4,8 @@
 
 #define T(x) do { if (!(x)) return __LINE__; } while (0)
 static struct gfx2_adapter adapter;
-static struct gfx2_surf surf;
+struct gfx2_surf gfx2_surfs[GFX2_MAX_SURFACES];
+#define surf gfx2_surfs[1]
 static struct addrspace spaces[5];
 static u32 pfns[3] = {0x100, 0x200, 0x300};
 static u8 staging_pages[3 * PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));

@@ -110,7 +110,7 @@ int gfx_selected_selfcheck(void)
  * phases the publisher is not-ready, so public query/lease cannot acquire it.
  * The normal-context transition performs no scheduling or callbacks.
  * regen rechecks zero references even if this normal-context contract breaks. */
-void gfx_reinit_surface_roles(int finish, int display_only)
+int gfx_reinit_surface_roles(int finish, int display_only)
 {
     unsigned int flags = irq_save();
     u32 cr3 = paging_current_cr3(), i;
@@ -139,13 +139,14 @@ void gfx_reinit_surface_roles(int finish, int display_only)
     if (finish) {
         gfx_reinit_pending = 0;
         gfx_bind_client();
-        v1_bridge_rebind();
+        return v1_bridge_rebind();
     }
+    return 0;
 }
 
-static void gfx_reinit_surfaces(int finish)
+static int gfx_reinit_surfaces(int finish)
 {
-    gfx_reinit_surface_roles(finish, 0);
+    return gfx_reinit_surface_roles(finish, 0);
 }
 
 /* TVRAM is independent of the selected graphics backend. Revoke even on

@@ -208,15 +208,13 @@ static int nearest_clut(int red, int green, int blue)
     return best;
 }
 
-int of_fb_palette(int first, int count, const u8 *rgb)
+static int replace_palette(int first, int count, const u8 *rgb, int restoring)
 {
     if (!live) return OS32_ERR_STALE;
     if (!fb.clut) return OS32_ERR_NOSYS;
     if (!rgb || first < 0 || first >= 256 ||
         count <= 0 || count > 256 - first) return OS32_ERR_INVAL;
-    /* Changing the mapping repaints the committed image, so use the same ownership
-     * and generation check as a public present. */
-    if (!fb.palette_allowed || !fb.palette_allowed()) return OS32_ERR_BUSY;
+    if (!restoring && (!fb.palette_allowed || !fb.palette_allowed())) return OS32_ERR_BUSY;
     int changed = 0;
     for (int i = first; i < first + count; i++, rgb += 3) {
         int best = nearest_clut((rgb[0] & 15) * 17, (rgb[1] & 15) * 17, (rgb[2] & 15) * 17);
@@ -231,6 +229,17 @@ int of_fb_palette(int first, int count, const u8 *rgb)
         gfx_counters.commits++;
     }
     return 0;
+}
+
+int of_fb_palette(int first, int count, const u8 *rgb)
+{
+    /* Changing the mapping repaints the committed image. */
+    return replace_palette(first, count, rgb, 0);
+}
+
+int of_fb_restore_palette(int first, int count, const u8 *rgb)
+{
+    return replace_palette(first, count, rgb, 1);
 }
 static void palette(int first, int count, const u8 *rgb)
 {

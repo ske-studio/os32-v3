@@ -44,7 +44,10 @@ int gfx2_owner_release(struct addrspace *as)
                       gfx2_surf_quiesce(s, GFX2_RELEASE_DL) &&
                       gfx2_adapter_get(s->adapter)->state == GFX2_AD_LOST_HELD;
         if (!pending && s->map_as == as) {
-            if (gfx2_unmap(s)) {
+            /* Carry a failed close into the exit record before retrying it
+             * on master entry, with the original VA and backing intact. */
+            if (((s->flags & (GFX2_SF_ALIAS | GFX2_SF_KEEP)) ==
+                 (GFX2_SF_ALIAS | GFX2_SF_KEEP) && !s->held_as) || gfx2_unmap(s)) {
                 s->role = 0; /* unpublish the retained alias */
                 pending = 1;
             }

@@ -93,6 +93,7 @@ volatile u32 appslot_trim_pages_total;
  * 留まる。static にしないのは kernel.map から emu_read_mem で読むため
  * (fault_kill_count と同じ流儀)。 */
 volatile int g_gfx_owner = GFX_OWNER_WM;
+static int gfx_access_closed;
 /* Zero is idle, -1 awaits commit, a child ID awaits claim. */
 static struct { int child; u32 parent_gen, child_gen; } handoff;
 static u32 gfx_resource_owner, gfx_resource_gen, next_resource_gen;
@@ -161,9 +162,15 @@ int appslot_present_owner(void)
 
 int appslot_gui_present_ok(void)
 {
+    if (gfx_access_closed) return 0;
     AppSlot *slot = appslot_get(g_cur);
     if (!registered_generation && (!slot || !slot->gui)) return 1;
     return appslot_present_owner() == g_gfx_owner;
+}
+
+void appslot_gfx_access(int enable)
+{
+    gfx_access_closed = !enable;
 }
 
 /* ポーリング型 yield (票 T8 §7 D8) の間引き: 最後に譲った PIT tick。
@@ -210,6 +217,7 @@ void appslot_init(void)
     g_cur = APP_ID_SHELL;
     g_cur_op_is_wait = 0;
     handoff.child = 0;
+    gfx_access_closed = 0;
     gfx_resource_owner = gfx_resource_gen = next_resource_gen = 0;
     g_gfx_owner = GFX_OWNER_WM;   /* 画面は WM のもの (票 T8 D1) */
     /* リダイレクトの枠も空から (票 T9 §12 T1)。いまの表は fd_redirect_init

@@ -15,6 +15,12 @@ void _start(void)
     check(gfx2_owner_release(&as) == OS32_ERR_IO, "failed staging unmap must report IO");
     check(s->map_as == &as && s->map_npages == 3 && s->staging && !drops,
           "failed staging unmap lost map/AS or staging");
+    fail_unmap = 0;
+    check(!gfx2_owner_release(&as) && unmaps == 2 && !s->map_as && !s->held_as &&
+          !s->staging && !staging_pages && !kept_staging && drops == 1,
+          "master retry releases the original alias backing");
+    check(!gfx2_owner_release(&as) && unmaps == 2,
+          "master retry does not unmap twice");
     for (u32 issued = 0; issued <= 1; issued++) {
         reset();
         s = surface(1, GFX2_POOL_GART);

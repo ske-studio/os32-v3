@@ -36,15 +36,28 @@ static int v1_alias_desc(u32 role, struct gfx2_alias_desc *d)
     return 0;
 }
 
-static void revoke_alias(struct gfx2_surf *s)
+static int revoke_alias(struct gfx2_surf *s)
 {
     u32 saved = paging_current_cr3();
     u32 master = paging_kernel_pd_phys();
     /* Rebind can run from a child while the alias is mapped by its parent. */
     int foreign = s->map_as && saved != s->map_as->pd_phys && saved != master;
     if (foreign) paging_load_cr3(master);
-    (void)gfx2_lock_revoke(s);
+    int rc = gfx2_lock_revoke(s);
     if (foreign) paging_load_cr3(saved);
+    return rc;
+}
+
+int v1_bridge_retire(struct gfx2_adapter *a)
+{
+    int rc = 0;
+    for (u32 i = 0; i < GFX2_MAX_SURFACES; i++) {
+        struct gfx2_surf *s = &gfx2_surfs[i];
+        if (!(s->flags & GFX2_SF_ALIAS) || s->adapter != a->index) continue;
+        s->role = 0;
+        if (s->flags & GFX2_SF_KEEP || revoke_alias(s)) rc = OS32_ERR_IO;
+    }
+    return rc;
 }
 
 int v1_bridge_rebind(void)
@@ -60,19 +73,21 @@ int v1_bridge_rebind(void)
             }
             continue;
         }
+        if (s->flags & GFX2_SF_KEEP) return OS32_ERR_IO;
         if (s->state == GFX2_ST_QUAR) continue;
         if (s->scan_ref && gfx2_adapters[s->adapter].state == GFX2_AD_LOST_HELD) {
             if (!has || s->adapter == d.adapter || role != GFX2_ROLE_DISPLAY) continue;
-            /* Allocate before revoking: a failed switch preserves the old alias. */
-            int rc = gfx2_surf_alias(gfx2_active(), &d, &alias[role]);
+            int rc = s->map_as || s->staging ? revoke_alias(s) : 0;
+            if (rc) return rc;
+            rc = gfx2_surf_alias(gfx2_active(), &d, &alias[role]);
             if (rc) return rc == OS32_ERR_FULL ? OS32_ERR_NOSPC : rc;
-            revoke_alias(s);
             s->role = 0; /* The old head still owns this slot. */
             continue;
         }
         int rc = gfx2_surf_quiesce(s, GFX2_REBIND_DL);
         if (rc == OS32_ERR_TIMEOUT) continue;
-        revoke_alias(s);
+        rc = revoke_alias(s);
+        if (rc) return rc;
         (void)gfx2_surf_alias_update(s, has ? &d : NULL);
     }
     return 0;

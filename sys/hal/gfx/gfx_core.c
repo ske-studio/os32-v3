@@ -1,7 +1,7 @@
 #include "kdebug_measure.h"
 #include "gfx_lifecycle.h"
 #include "v2/session.h"
-#include "kmalloc.h"
+#include "gfx_present_contract.h"
 #include "sys/input/input_context.h"
 #include "serial_diag.h"
 #include "memmap.h"
@@ -99,7 +99,7 @@ static u32 gfx_reinit_pending;
 #ifdef KDEBUG_MEASURE
 volatile u32 gfx_reinit_fail_count;
 #endif
-static void gfx_reinit_surfaces(int finish);
+static int gfx_reinit_surfaces(int finish);
 static void gfx_bind_client(void);
 
 /* Compare display usage with existing reservation capacity, never resize it.
@@ -281,12 +281,12 @@ static __attribute__((noinline)) int start_display(u32 legacy200)
 
 void gfx_init(void)
 {
-    (void)start_display(0);
+    if (!start_display(0)) appslot_gfx_access(1);
 }
 
 void gfx_init_200(void)
 {
-    (void)start_display(1);
+    if (!start_display(1)) appslot_gfx_access(1);
 }
 
 /* ======================================================================== */
@@ -329,25 +329,46 @@ static int gfx_kapi_claim(void)
 
 struct parent_display {
     GfxBackend *backend;
-    u32 bytes, legacy200;
+    u32 bytes, pages, legacy200;
+    bool has_scan;
     DirtyRectQueue dirty, previous;
     PaletteEntry palette[16];
     u8 pixels[];
 };
 
+static void drop_parent(void *saved)
+{
+    struct parent_display *image = saved;
+    (void)pgalloc_free_n_owner(LEDGER_OWNER_KERNEL, V2P(image) / PAGE_SIZE, image->pages);
+}
+
 static int capture_parent(void **out)
 {
     if (!gfx_started || !bb[0]) return OS32_ERR_IO;
+    const struct gfx_provider *provider = display_provider_for(g_backend);
+    bool has_scan = provider->session_read_scan != NULL;
     u32 bytes = g_backend->bb_size;
-    struct parent_display *image = kmalloc(sizeof(*image) + bytes);
-    if (!image) return OS32_ERR_NOSPC;
+    u32 copies = 1 + has_scan;
+    if (bytes > (U32_MAX - sizeof(struct parent_display)) / copies)
+        return OS32_ERR_NOSPC;
+    u32 pages = 1 + (sizeof(struct parent_display) + copies * bytes - 1) / PAGE_SIZE;
+    u32 pfn;
+    if (!pgalloc_alloc_n_owner(LEDGER_OWNER_KERNEL, pages, MEM_PHYS_EXEC_FLOOR / PAGE_SIZE,
+                               pgalloc_arena_end(), 0, &pfn)) return OS32_ERR_NOSPC;
+    struct parent_display *image = P2V(pfn * PAGE_SIZE);
     image->bytes = bytes;
+    image->pages = pages;
+    image->has_scan = has_scan;
     image->backend = g_backend;
     image->legacy200 = gfx_current_height == 200;
     kmemcpy(image->palette, palette_get_all(), sizeof(image->palette));
     image->dirty = dirty_queue;
     image->previous = prev_dirty;
     kmemcpy(image->pixels, bb[0], bytes);
+    if (has_scan && provider->session_read_scan(image->pixels + bytes, bytes)) {
+        drop_parent(image);
+        return OS32_ERR_IO;
+    }
     *out = image;
     return 0;
 }
@@ -356,13 +377,16 @@ static int stop_display(void)
 {
     struct gfx2_adapter *a = gfx2_active();
     if (!a) return OS32_ERR_IO;
+    appslot_gfx_access(0);
+    display_provider_raster_reset();
+    int rc = v1_bridge_retire(a);
+    gfx_display_stopped();
     if (a->state == GFX2_AD_LOST_HELD || a->be->stop(a->ctx)) {
         gfx2_adapter_lost(a, 1);
         return OS32_ERR_IO;
     }
     for (u32 head = 0; head < a->heads; head++) gfx2_head_detach(a, head);
-    gfx_display_stopped();
-    return 0;
+    return rc;
 }
 
 int gfx_exit_stop(int id, u32 gen)
@@ -370,11 +394,26 @@ int gfx_exit_stop(int id, u32 gen)
     if (id != appslot_gfx_owner()) return 0;
     if (con_sink_is_enabled() && id != APP_ID_SHELL)
         return gfx2_session_stop(id, gen);
-    if (!gfx_started) return 0;
+    if (!gfx_started || display_provider_console_owns_scanout()) return 0;
     int rc = stop_display();
     if (rc) gfx_display_failed();
     else gfx_shutdown();
     return rc;
+}
+
+static int publish_display(int owner)
+{
+    struct gfx2_adapter *a = gfx2_active();
+    if (a && a->state != GFX2_AD_OK) return OS32_ERR_IO;
+    int rc = DISPLAY_V1_PUBLIC_INIT_OK(owner);
+    if (!rc) appslot_gfx_access(1);
+    return rc;
+}
+
+static int start_child(u32 mode)
+{
+    int rc = start_display(mode);
+    return rc ? rc : publish_display(appslot_gfx_owner());
 }
 
 static int restore_parent(void *saved)
@@ -382,19 +421,22 @@ static int restore_parent(void *saved)
     struct parent_display *image = saved;
     if (start_display(image->legacy200) || g_backend != image->backend ||
         g_backend->bb_size != image->bytes) return OS32_ERR_IO;
-    for (unsigned i = 0; i < 16; i++) {
-        const PaletteEntry *color = &image->palette[i];
-        gfx_set_palette_hal(i, color->r, color->g, color->b);
-    }
+    struct gfx2_adapter *a = gfx2_active();
+    if (!a || a->state != GFX2_AD_OK) return OS32_ERR_IO;
+    const u8 *rgb = (const u8 *)image->palette;
+    int count = sizeof(image->palette) / sizeof(image->palette[0]);
+    if (display_provider_restore_palette(g_backend, 0, count, rgb)) return OS32_ERR_IO;
+    gfx2_pal_set_v1(0, count, rgb);
+    kmemcpy(bb[0], image->pixels + (image->has_scan ? image->bytes : 0), image->bytes);
+    if (gfx_present_restore()) return OS32_ERR_IO;
     kmemcpy(bb[0], image->pixels, image->bytes);
-    gfx_present();
     dirty_queue = image->dirty;
     prev_dirty = image->previous;
-    return 0;
+    return publish_display(APP_ID_SHELL);
 }
 
 static const struct gfx2_session_ops session_ops = {
-    capture_parent, stop_display, start_display, restore_parent, kfree, gfx_display_failed
+    capture_parent, stop_display, start_child, restore_parent, drop_parent, gfx_display_failed
 };
 
 static int enter_display(u32 legacy200)
@@ -406,8 +448,10 @@ static int enter_display(u32 legacy200)
         rc = gfx2_session_start(&session_ops, APP_ID_SHELL, id,
                                 appslot_get(id)->exec_gen, legacy200);
         if (rc) appslot_gfx_owner_exit(id);
-    } else rc = start_display(legacy200);
-    if (!rc) DISPLAY_V1_PUBLIC_INIT_OK();
+    } else {
+        rc = start_display(legacy200);
+        if (!rc) rc = publish_display(appslot_cur());
+    }
     return rc;
 }
 
@@ -428,6 +472,7 @@ int gfx_enter_for(int id, u32 mode, u32 *adapter, u32 *gen)
         (uptr)gen - (uptr)adapter < sizeof(*adapter)) return OS32_ERR_INVAL;
     if (id == APP_ID_SHELL && appslot_gfx_owner() != id) return OS32_ERR_BUSY;
     int rc = id == APP_ID_SHELL ? start_display(mode == 2) : enter_display(mode == 2);
+    if (!rc && id == APP_ID_SHELL) rc = publish_display(id);
     if (rc) return rc;
     struct gfx2_adapter *active = gfx2_active();
     if (!active) return OS32_ERR_IO;
@@ -476,6 +521,10 @@ void gfx_display_stopped(void)
 
 void gfx_display_failed(void)
 {
+    appslot_gfx_access(0);
+    display_provider_raster_reset();
+    struct gfx2_adapter *a = gfx2_active();
+    if (a) (void)v1_bridge_retire(a);
     gfx_display_stopped();
     /* Queue the WM's existing SessionAction; CPL0 never consumes abort_req. */
     if (con_sink_is_enabled()) gui_display_failed();

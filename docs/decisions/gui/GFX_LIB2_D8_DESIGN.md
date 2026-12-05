@@ -59,6 +59,8 @@ PC-98 は試験 NHD、PowerMac は mac99 の APM/IDE HDD の ext2 に /bin の�
 
 表示の予約・rollback・親退避は [境目の表 v4](GFX_LIB2_SHARED.md) の S-O-4、全出口と面・動画の回収は S-O-1〜S-O-3 を参照する。明示 close は flush/unlock、正常終了・STOP・fault は未送信を破棄する。復元待ちの親には gfx_resume_parent の結果を内部80で渡す。窓だけの子は親の scan/grant を維持する。復元不能なら両 grant を閉じて emergency CUI と IO・表示故障通知。
 
+取得前に子が park し WM が描画を再開する場合は、その子世代の予約を先に取り消す。親の退避はカーネル所有のページ資源を使う。独立した確定画素を読める提供者では DRAW と確定画素を別々に保存し、内部の物理復元を済ませてから現装置世代の grant を公開する。停止が未確認でも CPU 専用の退避画像は譲渡終了時に返し、装置参照の PFN と依存 AS は退出記録に残す。
+
 PM 決定 2026-12-05（S-O-2・S-O-3）。子の backing を走査・DMA しない provider では stop の 0 を停止の証拠とする。読む provider が出来た時に停止の確認の口を足す。GeForce は既存の gf_v2_stop を使う（PM 決定 2026-12-05）。ここでいう backing は子の AS に属する物理ページを指す。装置 VRAM を子の VA に公開しても、VRAM の所有は変わらない。
 
 PM 決定 2026-12-05。全画面の子は既存の stop を使う。窓だけの子は当人の面の last_read/last_write を待ち、完了すれば親の scan/grant を保ったまま回収する。待ちの失敗では既存の stop の結果を使う。公開 fence が 0 または古くても、当人の GART 面に未完の内部予約番号・失敗区間の参照があり stop が IO なら、参照 PFN と依存する AS を保持する。

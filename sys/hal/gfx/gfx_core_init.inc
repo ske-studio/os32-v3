@@ -20,7 +20,7 @@ static void gfx_init_mode(int legacy200)
     }
     if (initialized) {
         const GfxMode *mode = gfx_backend_mode(g_backend);
-        gfx_reinit_surfaces(1);
+        if (gfx_reinit_surfaces(1)) return;
         gfx_started = bb[0] != 0;
         if (gfx_started && mode) gfx_current_height = mode->height;
         if (g_backend->enter) g_backend->enter();
@@ -40,7 +40,7 @@ static void gfx_init_mode(int legacy200)
         KDEBUG_ACCOUNT(gfx_diag_init());
         return;
     }
-    gfx_reinit_surfaces(1);
+    if (gfx_reinit_surfaces(1)) return;
     gfx_started = 1;
 
     /* 表示出力を有効化 (9801 の enter は空)。 */

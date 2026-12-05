@@ -29,6 +29,7 @@ struct Fs {
     active: bool,
     /// 画面を持っている ID (0 = 宣言だけで所有者はまだ分からない)。
     owner: i32,
+    reservation: Option<(u32, &'static crate::ffi::WmGfx)>,
     /// 入る時点で控えた 16 色 (`wm::save_palette`)。復帰でそのまま戻す。
     palette: [u8; 48],
 }
@@ -37,6 +38,7 @@ impl Fs {
     const NEW: Fs = Fs {
         active: false,
         owner: 0,
+        reservation: None,
         palette: [0; 48],
     };
 }
@@ -77,7 +79,7 @@ pub fn palette() -> [u8; 48] {
 ///
 /// `saved` は WM が持っている今のパレット。`exec_start` から戻った時点では
 /// プログラムがもう書き換えているので、控えるのはここでなければならない。
-pub fn arm(saved: &[u8; 48]) {
+fn arm(saved: &[u8; 48]) {
     let fs = f();
     if !fs.active {
         fs.active = true;
@@ -92,7 +94,7 @@ extern "C" {
     fn libos32gfx_attach_checked() -> i32;
 }
 
-pub fn reserve(saved: &[u8; 48]) -> Result<(u32, &'static crate::ffi::WmGfx), i32> {
+pub fn reserve(saved: &[u8; 48]) -> Result<(), i32> {
     let service = crate::ffi::shell_service().ok_or(crate::ffi::OS32_ERR_NOSYS)?;
     let mut table = core::ptr::null();
     let rc = unsafe { (service.gfx_table_get)(1, 140, &mut table) };
@@ -108,16 +110,34 @@ pub fn reserve(saved: &[u8; 48]) -> Result<(u32, &'static crate::ffi::WmGfx), i3
         return Err(rc);
     }
     arm(saved);
-    Ok((a as u32, table))
+    f().reservation = Some((a as u32, table));
+    Ok(())
 }
 
 pub fn attach() {
     unsafe { libos32gfx_attach_checked(); }
 }
 
-pub fn cancel(a: u32, table: &crate::ffi::WmGfx) {
-    unsafe { (table.handoff_arm)(a, 0); libos32gfx_attach_checked(); }
-    reset();
+fn cancel_reservation(fs: &mut Fs) -> bool {
+    if let Some((a, table)) = fs.reservation {
+        if unsafe { (table.handoff_arm)(a, 0) } != 0 {
+            return false;
+        }
+        fs.reservation = None;
+    }
+    true
+}
+
+pub fn cancel_launch() {
+    let fs = f();
+    if fs.reservation.is_some() && cancel_reservation(fs) {
+        attach();
+        reset();
+    }
+}
+
+pub fn parent_restored() {
+    f().reservation = None;
 }
 
 /// [`observe`] が見つけた変化。
@@ -140,6 +160,7 @@ pub fn observe() -> Change {
     let now = unsafe { (os32api::api().gfx_screen_owner)() };
     let fs = f();
     if now != OWNER_WM {
+        fs.reservation = None;
         if !fs.active {
             fs.active = true;
             fs.palette = crate::wm::save_palette();
@@ -147,8 +168,10 @@ pub fn observe() -> Change {
         fs.owner = now;
         Change::Fullscreen
     } else if fs.active {
-        /* 宣言だけ立てて `gfx_init` を呼ばずに終わったプログラムもここへ来る
-         * (画面は誰も壊していないが、復帰処理は無害で 1 周期で終わる)。 */
+        // A declared child can park before acquiring the display.
+        if !cancel_reservation(fs) {
+            return Change::Fullscreen;
+        }
         fs.active = false;
         fs.owner = 0;
         Change::Restored

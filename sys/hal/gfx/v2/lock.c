@@ -138,14 +138,17 @@ void gfx2_staging_drop(struct gfx2_surf *s)
     s->staging_pfn = s->staging_n = s->staging_owner = 0;
 }
 
-/* Only transient alias staging is detached on an unmap failure. */
 static int staging_unmap(struct gfx2_surf *s)
 {
     int rc = gfx2_unmap(s);
-    if (rc) { s->flags |= GFX2_SF_KEEP; gfx2_map_detach(s); }
-    gfx2_staging_drop(s);
+    if (rc) {
+        s->role = 0;
+        s->flags |= GFX2_SF_KEEP;
+        return rc;
+    }
     s->flags &= ~GFX2_SF_KEEP;
-    return rc;
+    gfx2_staging_drop(s);
+    return 0;
 }
 
 int gfx2_lock_revoke(struct gfx2_surf *s)
@@ -218,6 +221,12 @@ int gfx2_unlock(u32 sid)
     struct gfx2_rect all;
     int rc = 0, lookup_rc;
     if (gfx2_caller_get(&c)) return OS32_ERR_INVAL;
+    /* An unpublished alias keeps its old sid solely for the mapping owner
+     * to retry the unmap. The first unlock already ended CPU access. */
+    s = &gfx2_surfs[sid & (GFX2_MAX_SURFACES - 1)];
+    if (sid && s->sid == sid && !s->role &&
+        s->flags == (GFX2_SF_ALIAS | GFX2_SF_KEEP) && s->map_as && s->map_as == c.as)
+        return gfx2_lock_revoke(s);
     s = gfx2_surf_get(sid, c.owner, &lookup_rc);
     if (!s) return lookup_rc;
     if (s->state != GFX2_ST_LOCKED_RO && s->state != GFX2_ST_LOCKED_RW &&

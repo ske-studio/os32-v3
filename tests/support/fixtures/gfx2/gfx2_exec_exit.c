@@ -2,6 +2,10 @@
  * Model the page directory, hardware stop, registration and other services. */
 #include "appslot.h"
 #include "session.h"
+#include "gfx2_int.h"
+#include "gfx2_exec.h"
+#include "os32_kapi_generated.h"
+#include "os32_kapi_slots.h"
 #include "gui.h"
 #include "lease.h"
 #include "os32_kapi_shared.h"
@@ -10,7 +14,13 @@
 static AppSlot slots[APP_SLOT_COUNT], *g_cur_app;
 static struct addrspace child_as;
 static unsigned pd, generation, notifications, kind_seen, failures, closes, frees;
-static unsigned stops, restores, cui, shell_retires;
+static unsigned stops, restores, cui, shell_retires, pages_owned, adapter_refs, snapshots;
+static int stop_io;
+static KernelAPI api, *kapi = &api;
+static uptr ring3_tramp_page;
+struct gfx2_adapter gfx2_adapters[GFX2_MAX_ADAPTERS];
+struct gfx2_surf gfx2_surfs[GFX2_MAX_SURFACES];
+u32 gfx2_quar_owner;
 volatile u32 ring3_transition_count;
 static int gfx_started, owner, restore_error, interrupted_child;
 static struct ledger_surface display;
@@ -41,18 +51,24 @@ u32 paging_kernel_pd_phys(void) { return PAGE_SIZE; }
 u32 paging_current_cr3(void) { return pd; }
 void paging_load_cr3(u32 cr3) { pd = cr3; }
 
-static int capture(void **out) { *out = &slots[1]; return 0; }
+static int capture(void **out) { *out = &slots[1]; snapshots++; return 0; }
 static int stop_display(void)
 {
     stops++;
     gfx_started = 0;
-    return lease_cancel_surface(0);
+    int rc = lease_cancel_surface(0);
+    if (stop_io) {
+        gfx2_adapters[0].state = GFX2_AD_LOST_HELD;
+        return OS32_ERR_IO;
+    }
+    return rc;
 }
 static int start(u32 mode) { gfx_started = 1; return 0; }
 static int restore(void *image) { restores++; return restore_error; }
-static void drop(void *image) {}
-static void gfx_shutdown(void) { cui++; gfx_started = 0; }
-static void record(int op, u32 arg, int id)
+static void drop(void *image) { snapshots--; }
+void gfx_shutdown(void) { cui++; gfx_started = 0; }
+static int display_provider_console_owns_scanout(void) { return 0; }
+static i32 record(u32 op, u32 arg, int id)
 {
     if (op == GUI_OP_OWNER_EXIT) { notifications++; kind_seen = arg; }
     else {
@@ -60,8 +76,9 @@ static void record(int op, u32 arg, int id)
               id == APP_ID_SHELL, "display fault callback");
         failures++;
     }
+    return 0;
 }
-static void (*g_gui_handler)(int,u32,int) = record;
+static GuiHandler g_gui_handler = record;
 static void *g_gui_pump;
 #define gui_dispatch(op,arg,id) g_gui_handler(op,arg,id)
 #define input_set_gui_mode(mode) ((void)0)
@@ -70,21 +87,54 @@ void appslot_gui_registration(int active) {}
 static void gfx_display_failed(void) { gui_display_failed(); }
 static const struct gfx2_session_ops ops = {capture,stop_display,start,restore,drop,gfx_display_failed};
 static void exec_reclaim_resources(int id) { closes++; }
-static void exec_teardown_app(AppSlot *a)
+static int exec_gfx_owner_release(struct addrspace *as) { return gfx2_owner_release(as); }
+static void exec_shlib_addrspace_detach(struct addrspace *as) {}
+static void exec_owner_diag(AppSlot *a, int exit, u32 pages, u32 left) {}
+static void exec_serial_puts_polled(const char *s) {}
+static void exec_heap_restore_state(u32 base, u32 size, u32 used) {}
+static u32 exec_as_leftover_pages;
+u32 ledger_owner_pages(u32 id) { return pages_owned; }
+int ledger_reclaim_owner(u32 id, u32 *left) { *left = 0; return 1; }
+int ledger_owner_retire(u32 id) { return 1; }
+u32 paging_addrspace_free_user_range(struct addrspace *as, u32 start, u32 end) { return 0; }
+void paging_addrspace_poison(struct addrspace *as) { check(0, "unexpected AS poison"); }
+void paging_addrspace_destroy(struct addrspace *as)
 {
-    check(pd == paging_kernel_pd_phys() && a->as == &child_as && a->cpl3, "master teardown");
-    check(!lease_revoke_all(a->as), "exit revoke");
-    frees++;
-    a->as = 0;
-    a->cpl3 = 0;
+    check(pd == paging_kernel_pd_phys() && as == &child_as && !adapter_refs && !pages_owned,
+          "AS destroyed under master after reference retirement");
+    as->pd_phys = 0;
 }
-static void exec_restore_context(int id) { g_cur_app = 0; }
+static void kfree(void *ptr)
+{
+    check(ptr == &child_as && !child_as.pd_phys, "free after AS destroy");
+    frees++;
+}
+
+struct gfx2_adapter *gfx2_adapter_get(u32 i) { return i ? NULL : gfx2_adapters; }
+int gfx2_surf_quiesce(struct gfx2_surf *s, u32 deadline) { return adapter_refs ? OS32_ERR_IO : 0; }
+int gfx2_unmap(struct gfx2_surf *s) { s->map_as = 0; return 0; }
+void gfx2_map_detach(struct gfx2_surf *s) { s->map_as = 0; }
+int gfx2_surf_state_set(struct gfx2_surf *s, u32 state) { s->state = state; return 0; }
+int gfx2_gart_quarantine(struct gfx2_surf *s) { check(0, "unexpected GART transfer"); return 0; }
+int gfx2_head_restore_v1(struct gfx2_adapter *a, u32 head)
+{
+    check(0, "duplicate scan restoration");
+    return 0;
+}
+void gfx2_staging_drop(struct gfx2_surf *s) {}
+void gfx2_vaspace_drop(struct addrspace *as) {}
+int gfx2_surf_destroy(struct gfx2_surf *s)
+{
+    check(!adapter_refs && pages_owned == 3, "private PFNs released once after stop");
+    pages_owned = 0;
+    s->state = GFX2_ST_FREE;
+    return 0;
+}
 static void shell_service_retire(void) { shell_retires++; }
 #define OS32_HOOK_GFX 1
 #define exec_gui_owner_exit gui_owner_exit
 #define exec_gfx_return_emergency(id,kind) 0
 #define exec_gfx_owner_exit(id) ((void)0)
-#define exec_drain_held() ((void)0)
 #define k_jmp_copy(to,from) ((void)0)
 #define res_owner_set(id) ((void)0)
 #define ikm_policy_owner_exit(id,gen) ((void)0)
@@ -109,21 +159,32 @@ static void shell_service_retire(void) { shell_retires++; }
 #define irq_restore(saved) ((void)0)
 #include GFX2_EXIT_BODY
 
-static void child(int kind, int full, int explicit_close, int parked, int broken)
+static void child(int kind, int full, int explicit_close, int parked, int broken, int fail_stop)
 {
     const int id = APP_ID_MIN;
     g_cur_app = &slots[id];
     *g_cur_app = (AppSlot){.cpl3=1,.as=&child_as,.exec_gen=++generation,.state=APP_STATE_RUNNING};
     pd = 2 * PAGE_SIZE;
     owner = full ? id : APP_ID_SHELL;
+    stop_io = 0;
     if (full) check(!gfx2_session_start(&ops, APP_ID_SHELL, id, generation, 0), "session start");
     stops = restores = failures = frees = closes = notifications = 0;
     child_as.pd_phys = pd;
+    child_as.owner = LEDGER_OWNER_KERNEL + 5;
     child_as.leases[0] = (struct as_lease){.token=5,.sid=0,.npages=1};
     display.role = LEDGER_ROLE_DISPLAY;
     display.lease_count = 1;
     unmaps = transfers = lease_restores = 0;
     restore_error = broken;
+    stop_io = fail_stop;
+    if (fail_stop) {
+        adapter_refs = 1;
+        pages_owned = 3;
+        gfx2_surfs[1] = (struct gfx2_surf){
+            .owner=child_as.owner, .sid=1, .state=GFX2_ST_IDLE,
+            .pool=GFX2_POOL_GART, .last_read=1, .gart_n=3,
+        };
+    }
     if (explicit_close) check(!gfx2_session_stop(id, generation), "explicit close");
     if (parked) {
         slots[id].state = APP_STATE_PARKED;
@@ -132,26 +193,43 @@ static void child(int kind, int full, int explicit_close, int parked, int broken
         exec_drain_parked();
         check(closes == 1 && !frees && !stops && !notifications && !slots[id].as,
               "parked STOP must transfer to master");
-        paging_load_cr3(paging_kernel_pd_phys());
-        exec_drain_parked();
-        exec_drain_parked();
+        exec_restore_context(APP_ID_SHELL);
+        exec_restore_context(APP_ID_SHELL);
     } else exec_finish(id, 0, kind);
     check(unmaps == 1 && !display.lease_count && !child_as.leases[0].token &&
           !transfers && !lease_restores, "display lease cancelled once without writeback");
-    check(frees == 1 && closes == 1 && notifications == 1, "exit reclaim count");
-    check(stops == (unsigned)full && restores == (unsigned)full && failures == (unsigned)broken,
-          "exit display count");
-    check(kind_seen == ((u32)kind | (full && !broken ? 1u<<31 : 0)), "WM exit kind");
+    check(frees == !fail_stop && closes == 1 && notifications == 1, "exit reclaim count");
+    check(stops == (unsigned)full && restores == (unsigned)(full && !fail_stop) &&
+          failures == (unsigned)(broken || fail_stop) && !snapshots, "exit display count");
+    check(kind_seen == ((u32)kind | (full && !broken && !fail_stop ? 1u<<31 : 0)), "WM exit kind");
+    if (fail_stop) {
+        struct gfx2_surf *s = &gfx2_surfs[1];
+        check(held_exits == &child_as && !slots[id].as && child_as.pd_phys &&
+              pages_owned == 3 && !frees && s->held_as == &child_as && s->state == GFX2_ST_QUAR,
+              "stop failure retains AS and PFNs after lease cancellation");
+        exec_restore_context(APP_ID_SHELL);
+        check(held_exits == &child_as && !frees && pages_owned == 3, "master keeps unretired AS");
+        adapter_refs = 0;
+        gfx2_adapters[0].state = GFX2_AD_LOST;
+        exec_restore_context(APP_ID_SHELL);
+        exec_restore_context(APP_ID_SHELL);
+        check(!held_exits && !pages_owned && frees == 1 && stops == 1 &&
+              notifications == 1 && failures == 1 && closes == 1,
+              "master retires confirmed AS and PFNs once");
+    }
 }
 
 void _start(void)
 {
-    child(EXEC_KIND_EXITED, 1, 1, 0, 0);
-    child(EXEC_KIND_ABORTED, 1, 0, 0, 0);
-    child(EXEC_KIND_FAULT, 1, 0, 0, 1);
-    child(EXEC_KIND_EXITED, 0, 0, 0, 0);
-    child(EXEC_KIND_ABORTED, 1, 0, 1, 0);
-    child(EXEC_KIND_ABORTED, 0, 0, 1, 0);
+    child(EXEC_KIND_EXITED, 1, 1, 0, 0, 0);
+    child(EXEC_KIND_ABORTED, 1, 0, 0, 0, 0);
+    child(EXEC_KIND_FAULT, 1, 0, 0, 1, 0);
+    child(EXEC_KIND_EXITED, 0, 0, 0, 0, 0);
+    child(EXEC_KIND_ABORTED, 1, 0, 1, 0, 0);
+    child(EXEC_KIND_ABORTED, 0, 0, 1, 0, 0);
+    child(EXEC_KIND_EXITED, 1, 0, 0, 0, 1);
+    child(EXEC_KIND_ABORTED, 1, 0, 1, 0, 1);
+    stop_io = 0;
     for (int kind=EXEC_KIND_EXITED; kind<=EXEC_KIND_ABORTED; kind++) {
         cui = shell_retires = 0;
         owner = APP_ID_SHELL;

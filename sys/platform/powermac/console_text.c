@@ -89,7 +89,10 @@ int display_provider_console_owns_scanout(void)
 void display_provider_console_return(void)
 {
     if (!pm_text_was_up || pm_console_text_ready()) return;
+    /* gfx_init may ask for console fallback when registration fails. */
+    pm_text_was_up = 0;
     gfx_init();
+    if (!gfx_is_started()) { text_off("target", OS32_ERR_IO); return; }
     int rc = gfx_console_close(&target);
     if (rc) kprintf(KBOOT_ATTR, "FB close rc=%d\r\n", rc);
     target = (struct gfx_console_target){0};
@@ -98,6 +101,7 @@ void display_provider_console_return(void)
     rc = pm_console_retarget(&target);
     if (rc) { text_off("retarget", rc); return; }
     pm_console_text_state(1, 1, 1, target.generation);
+    pm_text_was_up = 1;
     const struct pm_rh_colors *colors = pm_rh_full_colors();
     kprintf(KBOOT_ATTR, "FB text ready generation=%u fg=%u bg=%u\r\n",
             target.generation, colors->foreground, colors->background);

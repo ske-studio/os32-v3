@@ -52,7 +52,7 @@ void gfx_set_flip_enabled(int enabled);
 void gfx_scroll_init(void);
 /* H4: normal context, revoke (finish=0) before regen (finish=1).
  * display_only=0 covers CLIENT and DISPLAY; 1 covers DISPLAY only. */
-void gfx_reinit_surface_roles(int finish, int display_only);
+int gfx_reinit_surface_roles(int finish, int display_only);
 /* PC98 planar の初期化・スプラッシュ終了専用 (戻りの描画ページは1)。 */
 #include "platform_gfx_init.h"
 

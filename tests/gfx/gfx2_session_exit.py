@@ -31,18 +31,21 @@ def verify(config):
         body = Path(tmp) / "exit.inc"
         body.write_text("\n".join([
             release,
+            finish[finish.index("static struct addrspace *held_exits;"):
+                   finish.index("/* V86 バッキング")],
             function(gui, "void gui_display_failed(void)"),
             function(gui, "void gui_owner_exit(int owner, int kind)"),
             function(gfx, "int gfx_exit_stop(int id, u32 gen)"),
             parked,
+            function(finish, "static void exec_restore_context(int id)"),
             function(finish, "static void exec_notify_owned(int id, int kind, u32 exec_gen)"),
             function(finish, "static void exec_reclaim_owned(int id, int kind, u32 exec_gen)"),
             function(schedule, "static void exec_kill_on_master(int id, AppSlot *a)"),
             function(schedule, "static void exec_kill_one(int id)"),
             function(finish, "static void exec_finish(int id, int status, int kind)"),
         ]))
-        run_host("gfx2_exec_exit", ["sys/hal/gfx/v2/session.c"], {1: "exec display exit"},
-                 gc_sections=True, cflags=[f'-DGFX2_EXIT_BODY="{body}"'])
+        run_host("gfx2_exec_exit", ["sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/owner_release.c"], {1: "exec display exit"},
+                 gc_sections=True, cflags=["-D__cdecl=", f'-DGFX2_EXIT_BODY="{body}"'])
 
 
 if __name__ == "__main__":

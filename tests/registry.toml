@@ -9460,7 +9460,7 @@ x86_seconds = { pc98 = 6 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/dev/video/geforce/geforce_kind.h", "sys/include/display_provider.h", "sys/hal/gfx/gfx_core_shutdown.inc", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/v1_bridge.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/fence.c", "sys/dev/video/geforce/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/gf_v2.h", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_register_twice.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/kern/exec/appslot.h", "sys/hal/gfx/v2/session.h", "sys/dev/video/geforce/geforce_kind.h", "sys/include/display_provider.h", "sys/hal/gfx/gfx_core_shutdown.inc", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/v1_bridge.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/fence.c", "sys/dev/video/geforce/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/gf_v2.h", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_register_twice.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -10247,8 +10247,10 @@ expect = "rebind revokes the borrowed locked surface"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_unlock_loses_staging", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/lock.c", old = "s->role = 0;\n        s->flags |= GFX2_SF_KEEP;\n        return rc;", new = "s->flags |= GFX2_SF_KEEP;\n        gfx2_map_detach(s);\n        gfx2_staging_drop(s);\n        s->flags &= ~GFX2_SF_KEEP;\n        return rc;", fail = "FAIL unlock retains unpublished alias and staging" },
+  { id = "gfx2_rebind_ignores_unmap", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/v1_bridge.c", old = "rc = revoke_alias(s);\n        if (rc) return rc;", new = "rc = revoke_alias(s);\n        (void)rc;", fail = "FAIL rebind retains unpublished alias and staging" },
   { id = "gfx2_rebind_unmaps_under_child_cr3", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/v1_bridge.c", old = "    if (foreign) paging_load_cr3(master);", new = "    (void)master;", fail = "FAIL DIRECT rebind revokes the parent mapping from a child AS" },
-  { id = "gfx2_rebind_skip", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/v1_bridge.c", old = "revoke_alias(s);\n        (void)gfx2_surf_alias_update", new = "(void)gfx2_surf_alias_update", fail = "FAIL rebind revokes the borrowed locked surface" },
+  { id = "gfx2_rebind_skip", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/v1_bridge.c", old = "rc = revoke_alias(s);\n        if (rc) return rc;\n        (void)gfx2_surf_alias_update", new = "(void)gfx2_surf_alias_update", fail = "FAIL rebind revokes the borrowed locked surface" },
 ]
 
 [[check]]
@@ -15533,32 +15535,54 @@ id = "gfx2_session_handoff"
 spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "5　受入項目 → 試験と変異" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/kern/exec/appslot.c", "tests/support/fixtures/gfx2/gfx2_session_handoff.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/input_policy"]
+sources = ["sys/fs/fd_redirect.h", "userland/gshell/src/fullscreen.rs", "userland/gshell/src/lib.rs", "userland/gshell/src/handler.rs", "userland/lib/gfx/libos32gfx_core.c", "userland/lib/gfx/libos32gfx.h", "userland/lib/gfx/libgfx_attach_internal.h", "userland/lib/gfx/gfx_direct_internal.h", "sdk/include/os32", "tests/support/fixtures/gfx2/gfx2_wm_handoff.rs", "tests/support/fixtures/gfx2/gfx2_wm_suspend.c", "sys/kern/exec/exec_entry_commit.inc", "sys/kern/exec/appslot.h", "sys/include/exec_arch.h", "sys/input/input_context.h", "sys/kern/console/con_sink.h", "sys/kern/exec/appslot.c", "tests/support/fixtures/gfx2/gfx2_session_handoff.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/input_policy"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "unarmed child refused"
+expect = "実起動・世代付き予約消費と取消、flush/unlock 失敗で起動0回、USER op66 拒否"
 limits = "ホストの試験用 provider と qemu-user で検査する。実表示はゲストで照合する。"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_wm_park_keeps_arm", config = "pc98", when = "after_build", replace = "userland/gshell/src/fullscreen.rs", old = "if !cancel_reservation(fs) {", new = "if false {", fail = "FAIL WM fullscreen reservation" },
+  { id = "gfx2_wm_flush_failure", config = "pc98", when = "after_build", replace = "userland/lib/gfx/libos32gfx_core.c", old = "int rc = gfx_flush();\n    if (rc) return rc;\n    if (gfx_view.token) {", new = "int rc = gfx_flush();\n    if (0 && rc) return rc;\n    if (gfx_view.token) {", fail = "FAIL WM fullscreen reservation" },
+  { id = "gfx2_wm_unlock_failure", config = "pc98", when = "after_build", replace = "userland/lib/gfx/libos32gfx_core.c", old = "rc = gfx_attach_port->unlease(gfx_view.token);\n        if (rc) return rc;", new = "rc = gfx_attach_port->unlease(gfx_view.token);\n        if (0 && rc) return rc;", fail = "FAIL WM fullscreen reservation" },
+  { id = "gfx2_wm_user_cui", config = "pc98", when = "after_build", replace = "userland/gshell/src/handler.rs", old = "&& owner == multiapp::APP_ID_SHELL && arg == os32api::gui::proto::GUI_SESSION_SWITCH_CUI as u32", new = "&& arg == os32api::gui::proto::GUI_SESSION_SWITCH_CUI as u32", fail = "FAIL WM fullscreen reservation" },
+  { id = "gfx2_handoff_old_child", config = "pc98", when = "after_build", replace = "sys/kern/exec/appslot.c", old = "handoff.child_gen != child->exec_gen ||", new = "0 ||", fail = "FAIL unarmed child refused" },
+  { id = "gfx2_handoff_old_parent", config = "pc98", when = "after_build", replace = "sys/kern/exec/appslot.c", old = "handoff.parent_gen != g_slot[GFX_OWNER_WM].exec_gen ||", new = "0 ||", fail = "FAIL unarmed child refused" },
+  { id = "gfx2_handoff_exit_keeps_arm", config = "pc98", when = "after_build", replace = "sys/kern/exec/appslot.c", old = "if (handoff.child == id && handoff.child_gen == a->exec_gen) handoff.child = 0;", new = "(void)id;", fail = "FAIL unarmed child refused" },
+  { id = "gfx2_handoff_commit_missing", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_entry_commit.inc", old = "appslot_gfx_commit(id);", new = "(void)id;", fail = "FAIL unarmed child refused" },
   { id = "gfx2_session_handoff_skip", config = "pc98", when = "after_build", replace = "sys/kern/exec/appslot.c", old = "if (gui_mode && !handoff_consume(a, caller))", new = "if (0 && !handoff_consume(a, caller))", fail = "FAIL unarmed child refused" },
 ]
 
 [[check]]
 id = "gfx2_session_switch"
 spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "5　受入項目 → 試験と変異" }
+x86_seconds = { pc98 = 25 }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/session.h", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/gfx2/gfx2_session_switch.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/hal/gfx/gfx_core.c", "sys/hal/gfx/gfx_present.c", "sys/hal/gfx/gfx_present_contract.h", "sys/hal/gfx/gfx_dirty.c", "sys/hal/gfx/gfx_core_init.inc", "sys/hal/gfx/gfx_core_shutdown.inc", "sys/hal/gfx/gfx_core_surface.inc", "sys/hal/gfx/gfx_core_framebuffer.inc", "sys/hal/gfx/gfx_core_api.inc", "sys/hal/gfx/v2/modeset.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/v1_bridge.c", "sys/kern/exec/appslot.c", "sys/kern/exec/appslot.h", "sys/include/display_provider.h", "sys/platform/pc98/platform_display_fallback.h", "sys/platform/powermac/platform_display_fallback.h", "sys/platform/powermac/display_provider.c", "sys/platform/powermac/console_text.c", "sys/dev/video/of_fb/of_fb_kind.h", "sys/dev/video/of_fb/backend_of_fb.h", "tests/support/fixtures/input_policy", "sys/kern/kstring_c.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/session.h", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/gfx2/gfx2_session_switch.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "owner resolves published DRAW"
+expect = "300 KiB の取得・返却、異なる DRAW/確定画素、現世代 grant、明示 leave、CUI の復帰と失敗時 rollback"
 limits = "ホストの試験用 provider と qemu-user で検査する。実表示はゲストで照合する。"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_session_switch_stop", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/session.c", old = "suspended.ops->stop() ? OS32_ERR_IO : 1", new = "(suspended.ops->stop(), 1)", fail = "FAIL owner resolves published DRAW" },
-  { id = "gfx2_session_switch_skip", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/surface.c", old = "role != GFX2_ROLE_CLIENT && role != GFX2_ROLE_DRAW", new = "role != GFX2_ROLE_CLIENT", fail = "FAIL owner resolves published DRAW" },
+  { id = "gfx2_session_heap_limit", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "if (!pgalloc_alloc_n_owner(LEDGER_OWNER_KERNEL, pages,", new = "if (bytes > 192u * 1024u || !pgalloc_alloc_n_owner(LEDGER_OWNER_KERNEL, pages,", fail = "FAIL 300 KiB parent snapshot" },
+  { id = "gfx2_session_public_present", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "if (gfx_present_restore()) return OS32_ERR_IO;", new = "gfx_present();", fail = "FAIL parent scan, draw and grant restoration" },
+  { id = "gfx2_session_current_grant", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "return publish_display(APP_ID_SHELL);", new = "return publish_display(appslot_gfx_owner());", fail = "FAIL OF parent grant on current adapter generation" },
+  { id = "gfx2_session_stop_cui", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "if (!gfx_started || display_provider_console_owns_scanout()) return 0;", new = "if (!gfx_started) return 0;", fail = "FAIL CUI scanout survives shell exit" },
+  { id = "gfx2_session_recursive_cui", config = "pc98", when = "after_build", replace = "sys/platform/powermac/console_text.c", old = "pm_text_was_up = 0;\n    gfx_init();", new = "gfx_init();", fail = "FAIL OF console fallback runs once" },
+  { id = "gfx2_session_leave_alias", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "int rc = v1_bridge_retire(a);", new = "int rc = 0;", fail = "FAIL child grant closed at leave" },
+  { id = "gfx2_session_leave_grant", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "    appslot_gfx_access(0);\n    display_provider_raster_reset();\n    int rc = v1_bridge_retire(a);", new = "    display_provider_raster_reset();\n    int rc = v1_bridge_retire(a);", fail = "FAIL child grant closed at leave" },
+  { id = "gfx2_session_busy_after_io", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/session.c", old = "if (rc) ops->console();\n    /* The snapshot", new = "if (rc) { ops->console(); return rc; }\n    /* The snapshot", fail = "FAIL failed session releases detached snapshot" },
+  { id = "gfx2_session_restore_bind", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "if (start_display(image->legacy200) ||", new = "if ((start_display(image->legacy200), 0) ||", fail = "FAIL restore bind failure" },
+  { id = "gfx2_session_restore_grant_io", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "return publish_display(APP_ID_SHELL);", new = "return (publish_display(APP_ID_SHELL), 0);", fail = "FAIL OF restore grant failure" },
+  { id = "gfx2_session_restore_present_io", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "if (gfx_present_restore()) return OS32_ERR_IO;", new = "(void)gfx_present_restore();", fail = "FAIL physical restore failure" },
+  { id = "gfx2_session_rollback_skip", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/session.c", old = "if (ops->restore(image)) {", new = "if (0) {", fail = "FAIL child start rollback" },
+  { id = "gfx2_session_reuses_reservation", config = "pc98", when = "after_build", replace = "sys/kern/exec/appslot.c", old = "handoff.child = 0;\n    return 1;", new = "return 1;", fail = "FAIL child start rollback" },
+  { id = "gfx2_session_switch_stop", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/session.c", old = "suspended.ops->stop() ? OS32_ERR_IO : 1", new = "(suspended.ops->stop(), 1)", fail = "FAIL failed session releases detached snapshot" },
+  { id = "gfx2_session_switch_skip", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/surface.c", old = "role != GFX2_ROLE_CLIENT && role != GFX2_ROLE_DRAW", new = "role != GFX2_ROLE_CLIENT", fail = "FAIL parent scan, draw and grant restoration" },
 ]
 
 [[check]]
@@ -15566,7 +15590,7 @@ id = "gfx2_session_exit"
 spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "5　受入項目 → 試験と変異" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/kern/exec/lease.c", "sys/kern/exec/lease.h", "sys/kern/exec/exec_finish.inc", "sys/kern/exec/exec_schedule.inc", "sys/kern/exec/appslot.h", "sys/kern/gui.c", "sys/hal/gfx/gfx_core.c", "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/session.h", "tests/support/fixtures/gfx2/gfx2_exec_exit.c", "sys/hal/gfx/v2/owner_release.c", "tests/support/fixtures/gfx2/gfx2_session_exit.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "tests/support/fixtures/gfx2/gfx2_owner_release.c", "tests/support/fixtures/fm_control/check.h"]
+sources = ["sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_exec.h", "sdk/include/os32/os32_kapi_generated.h", "sdk/include/os32/os32_kapi_slots.h", "sys/kern/exec/lease.c", "sys/kern/exec/lease.h", "sys/kern/exec/exec_finish.inc", "sys/kern/exec/exec_schedule.inc", "sys/kern/exec/appslot.h", "sys/kern/gui.c", "sys/hal/gfx/gfx_core.c", "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/session.h", "tests/support/fixtures/gfx2/gfx2_exec_exit.c", "sys/hal/gfx/v2/owner_release.c", "tests/support/fixtures/gfx2/gfx2_session_exit.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "tests/support/fixtures/gfx2/gfx2_owner_release.c", "tests/support/fixtures/fm_control/check.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -15574,6 +15598,7 @@ expect = "正常・STOP・fault の通知と親または CUI の復元各1回、
 limits = "ホストの試験用 provider と qemu-user で検査する。実表示はゲストで照合する。"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_exit_never_drains", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_finish.inc", old = "    exec_drain_held();", new = "    (void)exec_drain_held;", fail = "FAIL exec display exit" },
   { id = "gfx2_session_exit_surface_lease", config = "pc98", when = "after_build", replace = "sys/kern/exec/lease.c", old = "return revoke_surface(sid, 1);", new = "return revoke_surface(sid, 0);", fail = "FAIL exec display exit" },
   { id = "gfx2_session_exit_remaining_lease", config = "pc98", when = "after_build", replace = "sys/kern/exec/lease.c", old = "revoke_sid(as, LEDGER_MAX_SURFACES, 1)", new = "revoke_sid(as, LEDGER_MAX_SURFACES, 0)", fail = "FAIL exec display exit" },
   { id = "gfx2_session_exit_master", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_finish.inc", old = "if (paging_current_cr3() != paging_kernel_pd_phys()) return;", new = "/* premature drain */", fail = "FAIL exec display exit" },

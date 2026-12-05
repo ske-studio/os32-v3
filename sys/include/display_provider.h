@@ -22,6 +22,8 @@ struct gfx_provider {
     const char *driver;
     u32 connector_type, shim_scanout_formats;
     bool shutdown_on_switch, stop_before_detach;
+    /* Optional committed pixels in the selected CLIENT layout. */
+    int (*session_read_scan)(u8 *pixels, u32 bytes);
 };
 
 const struct gfx_provider *display_provider_for(const GfxBackend *backend);

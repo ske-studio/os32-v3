@@ -138,6 +138,7 @@ void gfx2_quarantine_drain(struct gfx2_adapter *);
 int v1_bridge_begin(u32 role, u32 access);
 void v1_bridge_end(u32 role, u32 access, u32 fence);
 int v1_bridge_rebind(void);
+int v1_bridge_retire(struct gfx2_adapter *a);
 void gfx2_scan_ref_get(struct gfx2_surf *);
 void gfx2_scan_ref_put(struct gfx2_surf *);
 

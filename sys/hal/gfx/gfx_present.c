@@ -152,6 +152,21 @@ diag:
     KDEBUG_ACCOUNT(gfx_present_diag());
 }
 
+/* A session restore runs before ownership is returned to the parent. */
+int gfx_present_restore(void)
+{
+    if (!bb_b || !g_backend || !g_backend->present_rect) return OS32_ERR_IO;
+    u32 before = gfx_counters.commits;
+    if (g_backend->bb_format == GFX_BB_PLANAR4) {
+        gfx_dirty_add(&dirty_queue, DISPLAY_V1_WIDTH, gfx_current_height,
+                      0, 0, DISPLAY_V1_WIDTH, gfx_current_height);
+        gfx_planar_present_dirty(1);
+    } else {
+        gfx_v1_present_rect(0, 0, DISPLAY_V1_WIDTH, gfx_current_height);
+    }
+    return gfx_counters.commits == before ? OS32_ERR_IO : 0;
+}
+
 void __cdecl gfx_present_rect(int rx, int ry, int rw, int rh)
 {
     KDEBUG_ACCOUNT(u32 before = gfx_counters.present_bytes);
