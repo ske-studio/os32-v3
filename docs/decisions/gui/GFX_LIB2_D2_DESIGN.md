@@ -1,7 +1,7 @@
 # gfx-lib2 詳細2 r5　packed 描画面、部分確定、転送と表示切替
 
 > 出所: gfx-lib2 の d2/DESIGN.final.md（2026-12-05、fable reviewer 全体承認、P1 0件）。
-> 状態: **現行 (2026-12-06)** — 確定 (fixture 先行) (2026-12-05、境目の表 SHARED v4 に合わせた r5、sol の確かめ CHECK.r5、PM が末尾の行を反映)。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。書き換えの後の独立レビューは未実施。
+> 状態: **現行 (2026-12-06)** — 2026-12-05 の版が確定 (fixture 先行) (境目の表 SHARED v4 に合わせた r5、sol の確かめ CHECK.r5、PM が末尾の行を反映)。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。承認と確定は 2026-12-05 の版に対する物。この版は sol のレビュー r1（要修正）の直しを反映した所で、確定は再レビューの後。
 
 
 
@@ -35,7 +35,7 @@ PC-98 と PowerMac は共通 SDK で enter→DRAW の PUT/GET→部分 present�
 
 ### 2.1　bind と実面
 
-登録は段0 B の native_ops と不透明 provider の対。組込の提供者（PEGC・of_fb）は struct gfx_provider の native_ops・native_provider・native_release（[詳細1](GFX_LIB2_D1_DESIGN.md) §2.1）で渡す。部品（Cirrus・Trident・GF）は、既存の GfxBackendV2（sys/hal/gfx/gfx_hal2.h）の末尾に足す同名の 3 欄で渡す。HAL は native_ops が NULL でない時に 6 欄が NULL でない事だけを見る。表ごとの版・size・全域・callback の番地は確かめない。部品の読み込み時の module ABI の世代の照合（sys/kern/module/module_image.c（module_image_header））で足りる（[境目の表 v4](GFX_LIB2_SHARED.md) の S-R-5）。native_mode は head/形式別の現在の列を索引順に返し、末尾 INVAL。bind_screen の一時出力を成功時だけ採用。head/mode/adapter_gen が一致する間だけ ctx を使う。packed に PLANAR4 の専有印を付けない。各 module と組込が同じ表を登録する。
+登録は段0 B の native_ops と不透明 provider の対。渡す場所は全提供者で 1 つで、既存の GfxBackend（sys/include/gfx_hal.h）の末尾に足す 3 欄（[境目の表 v4](GFX_LIB2_SHARED.md) の S-R-5）。組込（4面・PEGC・of_fb）も部品（Cirrus・Trident・GF）も GfxBackend を持ち、HAL は登録済みの提供者の v1 からこの欄を読む。Cirrus・Trident が kernel の gfx2_v1_shim（software_ops）で登録される事は変えない。命令の発行は shim のまま、native の 6 欄だけを部品の表から呼ぶ。HAL は native_ops が NULL でない時に 6 欄が NULL でない事だけを見る。表ごとの版・size・全域・callback の番地は確かめない。宣言の違う部品は、読み込み時の module ABI の世代の照合（sys/kern/module/module_image.c（module_image_header））が拒む。世代の入力は、各部品の tools/prototypes の cirrus_imports.def・trident_imports.def・geforce_imports.def の contracts に並べたヘッダの本文（tools/gen_sqlite_imports.py）。gfx_hal.h は 3 部品とも入っている。native_ops の型を宣言する draw_bind.h は、K1b の各部品の段が自分の contracts と、build の cirrus-module.mk・trident-module.mk・geforce-module.mk の *_DEF_SOURCES に足す。これで欄の追加と表の宣言の変更の両方が世代に入る。native_mode は head/形式別の現在の列を索引順に返し、末尾 INVAL。bind_screen の一時出力を成功時だけ採用。head/mode/adapter_gen が一致する間だけ ctx を使う。packed に PLANAR4 の専有印を付けない。各 module と組込が同じ表を登録する。
 
 ```c
 /* 新設 HAL/draw_bind.h。段0 B の型（native_changes・native_screen・native_ops）と binding を宣言。 */
@@ -46,14 +46,16 @@ struct gfx2_binding {             /* head ごとに1つ、HAL 所有 */
     u32 generation, mode_id;
     u8 *dirty;                    /* 1 bit/画素、bind 時に確保 */
 };
-/* 既存 GfxBackendV2 の末尾に追加（部品）。組込は struct gfx_provider の同名の欄。 */
+/* 既存 GfxBackend (sys/include/gfx_hal.h) の末尾に追加。全提供者で共通。 */
 const struct native_ops *native_ops; void *native_provider;
 void (*native_release)(void *ctx); /* bind_screen が作った ctx を返す */
 ```
 
-表示の取得・切替・復帰は実装済みの経路を使う。enter・leave・全画面の子への譲渡と親の復帰は K0b の session（sys/hal/gfx/v2/session.h（gfx2_session_ops）、sys/hal/gfx/gfx_core.c（capture_parent・restore_parent））。公開の mode_set と flip は既存の gfx2_mode_set（sys/hal/gfx/v2/modeset.c）と gfx2_flip・gfx2_flip_poll（sys/hal/gfx/v2/display.c）。K1c が足すのは次の 1 手だけ。物理の設定が成功した後に bind_screen(provider,head,mode,&tmp) を呼び、確定画素（front）の全面を既存の session_read_scan で読んで新 D に rows(write) で写し、対象 head の色を適用し、dirty を空にして DRAW の sid を公開する。
-bind_screen が失敗した時（D の確保の NOSPC）は、表示は新 mode のまま DRAW だけが無い。mode_set はその rc を返し、screen_surface(DRAW) も同じ rc を返す。raw の DISPLAY/CLIENT は有効。GX は取り直しの失敗として close だけを受ける（[詳細8](GFX_LIB2_D8_DESIGN.md) §2.3）。提供者ごとの切替の表（prepare・stop・start・issue・observe・restore）、切替の tx、着地の状態、段ごとの期限は持たない。
-部品が渡す表と loader の照合は [境目の表 v4](GFX_LIB2_SHARED.md) の S-R-5。登録は既存の gfx2_adapter_register（sys/hal/gfx/v2/backend_reg.c）のまま。登録の差し替えを候補で準備して一括で切り替える仕組みは持たない。tools/module_schema.py に draw_bind.h を登録する。
+表示の取得・切替・復帰は実装済みの経路を使う。enter・leave・全画面の子への譲渡と親の復帰は K0b の session（sys/hal/gfx/v2/session.h（gfx2_session_ops）、sys/hal/gfx/gfx_core.c（capture_parent・restore_parent））。公開の mode_set と flip は既存の gfx2_mode_set（sys/hal/gfx/v2/modeset.c）と gfx2_flip・gfx2_flip_poll（sys/hal/gfx/v2/display.c）。bind する時点は詳細1 §2.1 と同じ 3 つ。(a) owner が screen_surface(DRAW) を最初に呼んだ時。(b) binding を持つ head への公開 mode_set。(c) binding を持っていた親の復帰（restore_parent の中、grant を開く publish_display の前）。enter は bind しない。
+HAL の bind の順は次のとおり。①dirty と DRAW の alias の枠を確保する。②bind_screen(provider,head,mode,&tmp) を呼ぶ。③DRAW を 0 で埋め、全面を present で確定する。front も 0 になり、DRAW と front が一致する。④対象 head の色を適用する。⑤dirty を空にして DRAW の sid を公開する。front を読み戻して DRAW を初期化する口は持たない。DRAW を取ると画面は 0 で始まる（4面の起動の列が両ページを消すのと同じ）。
+(a) の確保の失敗（①②の NOSPC）は、何も変えずに NOSPC を返す。raw の表示はそのまま。(b) は既存の gfx2_mode_set が物理を設定した後に bind する。この bind の確保が失敗した時は、表示は新 mode のまま DRAW だけが無い。mode_set はその rc を返し、head は binding を持たない状態に戻る。raw の DISPLAY/CLIENT は有効。結果ごとの扱いは §2.5 の表。(c) の失敗は restore_parent が IO を返し、session が既存の console の枝に入る。grant は開かない。提供者ごとの切替の表（prepare・stop・start・issue・observe・restore）、切替の tx、着地の状態、段ごとの期限は持たない。
+binding を持つ親の退避と復帰は、K1c が capture_parent・restore_parent に足す。capture は bind 済みの head ごとに、head の mode_id・conn_mask・scan_sid（sys/hal/gfx/v2/gfx2_int.h の head の欄）と、DRAW を rows(read) で写した像と、色の影の 256 件を像に写す。確定画素を front から読む口は持たない。restore は既存の start_display の後、head ごとに次を行う。保存した scan_sid が今の head の scan と違えば、保存した 3 欄で既存の mode の設定を 1 回行う（gfx2_mode_set の本体の quiesce から head の欄の更新までを 1 つの static 関数に括り、公開口と restore の両方から呼ぶ）。次に bind し、色を適用し、像を rows(write) で DRAW に戻し、全面を present で確定する。全 head が終わってから publish_display を呼ぶ。保存した scan の面が無くなっている時と、途中の失敗は IO を返して console の枝。復帰の後は front と DRAW が同じで dirty は空。譲る前の未確定の画素は復帰の時に見える（理由は詳細1 §2.1）。of_fb は present が saved と保護行を扱うので、同じ順で戻る。
+部品が渡す表と loader の照合は [境目の表 v4](GFX_LIB2_SHARED.md) の S-R-5。登録は既存の gfx2_adapter_register（sys/hal/gfx/v2/backend_reg.c）のまま。登録の差し替えを候補で準備して一括で切り替える仕組みは持たない。
 HAL は head ごとに DISPLAY/CLIENT（既存の raw view と従来 usage）と DRAW（tmp.draw、ALIAS のみ、SCANOUT/V1 を除外）の 3 role を持つ。screen_surface は現 binding の該当 role だけを返す。raw mode/flip は DRAW を INVAL。HeadInfo は通常 GF V が scan ならその通常 sid、固定 scan/home は公開 DISPLAY sid。SHADOW の raw DISPLAY が CLIENT を指す時は内部の scan で物理宛先を解決する。scan の参照（pin・hold）の持ち方と退役は、既存の sys/hal/gfx/v2/surface.c（gfx2_scan_ref_get・gfx2_scan_ref_swap）と sys/hal/gfx/v2/display.c（gfx2_flip_poll・gfx2_head_detach）のまま。mode の切替で旧 3 role は失効する。通常の要求 sid の世代・owner は維持し、通常 free は scan 使用中 BUSY、退役後は本人が行う。of_fb の要求 S は全面コピー完了まで借用する。SHADOW の CLIENT alias に物理参照を足さない。
 check_native の rc=0 で how が HW/SW の場合だけ run_native へ進む。NOSUPPORT の実命令は発行前 NOSYS。run_native の成功時は書いた密な矩形または疎な行区間を native_changes.rect へ渡し、読取り・全透過は通知0。戻り時には同期完了している。再送は [境目の表 v4](GFX_LIB2_SHARED.md) の S-F-3・S-Q-2。
 
@@ -113,7 +115,7 @@ Trident 新設 int tri_transfer(struct trident_device *d,const struct tri_surfac
 
 ### 2.4　部分確定と窓コピー
 
-新設の binding ごとに実画素の dirty を bitset（1 bit/画素、bind 時に確保）で持つ。HAL は run_native が 0 を返した呼出しの native_changes.rect の通知を dirty に OR する。通知は呼出しの間に直に OR してよい。失敗は装置の故障で adapter が LOST になり、その dirty はもう使われない。通知の仮保存と DRAW ごとの隔離の状態は持たない。DRAW を含む命令は同期経路限定。sys/hal/gfx/v2/submit.c（surface） と sys/hal/gfx/v2/lock.c（gfx2_lock・gfx2_unlock） の汎用 ALIAS 分岐より前に role=DRAW を分ける。GET/PUT は D の rows、RW/DISCARD lock は NOSYS。READONLY は D→読取専用 snapshot、unlock は写像解除だけ。raw は元の lock 経路。
+新設の binding ごとに実画素の dirty を bitset（1 bit/画素、bind 時に確保）で持つ。DRAW を使う口（screen_surface(DRAW)、DRAW を含む submit、present_draw、copy_window、DRAW の lock）は、binding を引く 1 つの関数を通る。この関数は、binding の generation が adapter の今の世代と違えば STALE を返す。gfx2_adapter_lost（sys/hal/gfx/v2/fence.c。部品の解除もここを通る）は世代を進めるので、装置の故障の後や登録のやり直しの後に、旧 binding で描く事も確定する事も無い。回復は既存のとおり mode_set の成功（gfx2_adapter_recovered）で、その時 §2.1 の (b) で bind し直す。世代を引数に持たない raw の口（gfx2_present・gfx2_flip・gfx2_fence_wait）は今のコードのまま。HAL は run_native が 0 を返した呼出しの native_changes.rect の通知を dirty に OR する。通知は呼出しの間に直に OR してよい。失敗は装置の故障で adapter が LOST になり、その dirty はもう使われない。通知の仮保存と DRAW ごとの隔離の状態は持たない。DRAW を含む命令は同期経路限定。sys/hal/gfx/v2/submit.c（surface） と sys/hal/gfx/v2/lock.c（gfx2_lock・gfx2_unlock） の汎用 ALIAS 分岐より前に role=DRAW を分ける。GET/PUT は D の rows、RW/DISCARD lock は NOSYS。READONLY は D→読取専用 snapshot、unlock は写像解除だけ。raw は元の lock 経路。
 |HAL の入口・検査|同期実行と dirty の反映点|
 |---|---|
 |実面 check_native が HW/SW|HAL は ex->src/dst 各々の role/head/gen から binding または通常 view を解決。dst が DRAW なら dst.ctx、src だけ DRAW なら src.ctx で B を呼び、実装が ex の両面を扱える場合だけ native。成功通知は宛先座標で、宛先 DRAW にだけ dirty を反映。|
@@ -132,13 +134,26 @@ of_fb の各行は clip 済み [x,right) の番号だけ saved に写す。物�
 
 |局面|順と公開条件|
 |---|---|
-|enter・leave・親の復帰|K0b の session（実装済み）。成功の後に §2.1 の bind。初回失敗は端末復帰・grant なし。|
-|公開 mode_set|既存の gfx2_mode_set。成功の後に旧 3 role を失効させ、§2.1 の bind で新 D を確定画素から初期化し、対象 head の色を適用して新 sid を公開する。失敗は既存の戻り値のまま（GF は既存の transaction が旧表示へ戻して TIMEOUT か IO、旧 sid は有効）。|
-|公開 flip|既存の gfx2_flip と gfx2_flip_poll。着地の後に D を新 front の全体から初期化し、dirty を空にする。AGAIN を返さない（段0 C）。|
+|enter・leave|K0b の session（実装済み）のまま。bind しない。|
+|screen_surface(DRAW) の最初の呼出し|§2.1 の (a)。確保の失敗は NOSPC で raw はそのまま。|
+|親の復帰|§2.1 の (c)。失敗は IO で console の枝。|
+|公開 mode_set|既存の gfx2_mode_set。scan_pool=0 の mode（固定の scan。PEGC・Cirrus・Trident・専有4面）は、sid が現 head の表示 sid である事だけを見て、既存の「面の寸法・形式と mode の一致」の比較より前に分ける。Trident の寸法の違う mode を現表示 sid で指定できる。binding を持つ head は、物理の設定の成功の後に §2.1 の (b)。提供者の mode_set の失敗は既存の戻り値のまま返す。旧表示への巻戻しは足さない。|
+|公開 flip|binding を持つ head は BUSY（4面の専有と同じ。DRAW の確定は present_draw の 1 本）。binding を持たない head は既存の gfx2_flip・gfx2_flip_poll のまま（段0 A）。|
 |固定面（PEGC・Cirrus）|同じ固定 mode と現表示用 sid の組だけを受け、物理の発行0で成功。sid・dirty は保持。|
 |Trident|mode の切替は既存の配置（sys/dev/video/trident/resources.c（configure））をそのまま使う。仮配置・ticket・旧配置への巻戻しは持たない。|
 
-期限は既存の定数（sys/hal/gfx/v2/modeset.c（GFX2_MODESET_DL）、GF の stage の待ち）のまま使う。入口で採った絶対期限を全部の低層へ引き回す仕組み、行ごと・LUT の entry ごとの期限の確かめは足さない。of_fb は origin、保護行、OSRI 表示状態を保ったまま saved を再提示する。
+公開 mode_set の結果と、その後の扱いは次の表のとおり。SDK の候補があるのは scan_pool が非零の GF と of_fb だけ。
+
+|結果|表示と scan|DRAW|SDK の候補|raw の口|
+|---|---|---|---|---|
+|切替の前の拒否（引数・owner・世代の INVAL/BUSY/STALE、専有4面の確保の NOSPC、提供者の mode_set の負 rc）|旧のまま|旧のまま|新候補を free。旧候補は持つ。|有効|
+|成功|新 mode。head の scan は新候補。|新 DRAW（0 で始まる）|旧候補を free。|有効|
+|新 scan に着地した後の bind の失敗（NOSPC）|新 mode。head の scan は新候補。|なし|旧候補を free。新候補は scan 中なので持ち、close の leave の後に free。|有効。GX は close だけ受ける（詳細8 §2.3）。|
+|提供者の mode_set が装置の故障（adapter は LOST）|不定|使えない（STALE）|free しない。|世代を持つ口は STALE|
+
+SDK は mode_set が返った後に head_info を 1 回読み、持っている候補のうち scanout_sid でない物を free する。この 1 つの規則で上の 3 行を扱う（実装済みの userland/lib/gfx/v2/context.c（retire_candidates））。head_info が読めない時は free せず、close の leave の後に free する。LOST の時は free しない。
+
+期限は既存の定数（sys/hal/gfx/v2/modeset.c（GFX2_MODESET_DL）、GF の stage の待ち）のまま使う。入口で採った絶対期限を全部の低層へ引き回す仕組み、行ごと・LUT の entry ごとの期限の確かめは足さない。提供者の装置の待ちが上限で切れた時は、提供者の rc（TIMEOUT か IO）をそのまま返す。HAL は旧表示への復元をしない（段0 A）。of_fb は origin、保護行、OSRI 表示状態を保ったまま saved を再提示する。
 
 ### 2.6　色表と DAC
 
@@ -149,14 +164,14 @@ of_fb の各行は clip 済み [x,right) の番号だけ saved に写す。物�
 |of_fb INDEX8|256、0/16/240|要求 RGB888 を保存し palette_get で返す。実効 RGB は固定 CLUT 上の二乗距離最小、同距離は最小索引。GET は番号。確定済み saved だけを再写像。|
 |565/XRGB|0、0/0/0|物理 palette/lease の非空更新は NOSYS。GX 通常 INDEX8 の既定論理256色は先頭16色=既定 RGB444×17、残り黒。|
 
-色数照会は段0 A slot356 の first=count=0、rgb=NULL で N を返す。enter で提供者が初期化した全色を session/head に取り込む。新設の session 更新に raw gfx2_palette、WM palette_replace、移行中の旧 slot 88/174 を接続し、旧89は同表を最近 RGB444 に戻す。旧入力のみ ×17。owner/grant→全範囲/値検証→旧 lease 復元分と新 lease 適用分の和集合を全対象 head に適用→表・lease・通知を確定。DAC・LUT の書込みが失敗したら IO で、adapter は LOST になる。色の巻戻しの像は持たない。旧 void の失敗は故障を通知し、成功通知0。GF 内部の palette cache も成功と同時に公開する。
+色数照会は段0 A slot356 の first=count=0、rgb=NULL で N を返す。enter で提供者が初期化した全色を session/head に取り込む。新設の session 更新に raw gfx2_palette、WM palette_replace、移行中の旧 slot 88/174 を接続し、旧89は同表を最近 RGB444 に戻す。旧入力のみ ×17。owner/grant→全範囲/値検証→旧 lease 復元分と新 lease 適用分の和集合を全対象 head に適用→詳細5 の層の再表示→表・lease・通知を確定。完了点はこの 1 つで、全対象 head の書込みと層の再表示が終わった後。その前に DAC・LUT の書込みか層の再表示が失敗したら、色の影・lease を旧のままにし、通知0で IO を返し、adapter は LOST になる。先に書いた head の DAC は戻さない。色の巻戻しの像は持たない。旧 void の失敗は故障を通知し、成功通知0。GF 内部の palette cache も成功と同時に公開する。
 
 初期値は既存の色の影（sys/hal/gfx/v2/palette_state.c（gfx2_pal_set））から取り、更新は既存の GfxBackendV2 の palette（組込は apply_palette）で書く。PEGC/Cirrus は初期化と以降の DAC 書込み成功値を全256色記録、Trident は d->dac の6 bit を展開、GF INDEX8 は各 head の有効 palette、of_fb は初期恒等写像時の firmware CLUT と以降の要求 RGB を保持する。head 単位に session 表・lease 前の元表を保存。A→B は A の元色まで一旦戻した像に B を重ね、返却は B と A が重なる位置も元表に戻す。INDEX8→TrueColor は旧 INDEX 表と lease 前の色を控え N=0・lease=空を公開。INDEX8 に戻る際は保存した lease 前の全色（初回は provider の初期全色）を適用して N=256、空 lease で再開。INDEX8 同士の切替は同じ session の有効表を引継ぐ。親復帰は親の旧表と lease を復元する。TrueColor 化は対象 head だけ N=0、他の enabled INDEX8 head の有効表・lease・DAC を維持する。
 
 ## 3　部品の大きさの見積もり
 
 共通の bind・確定・切替は K1c 全体枠の text/rodata +3〜6 KiB、各提供者 +1〜2 KiB を設計予算とする（未実測）。GF/Cirrus/Trident は各装置の module、PEGC は x86、of_fb は PPC に入る。全画面の静的配列を kernel・MINIMAL・kdebug.bin に置かない。
-動的 RAM は head ごとに D=draw_pitch×height（旧 CLIENT と別領域）、dirty は ceil(width×height/8) B。640×480 INDEX8、pitch=640 の独立 D は 300 KiB、bitset は 37.5 KiB。色表は1表1 KiB 以下。親の退避の像は K0b の実装（CLIENT と確定画素）に、専有親では D と dirty の写しが加わる。of_fb の saved は既存 width×height B を使う。kernel 圧縮像508 KiB、FD 空き64 KiB以上、kdebug.bin image/mem 各256 KiBの既存条件を実装段で確認する。Cirrus 1 MiB は VIS・CLIENT・D で 921600 B＋pattern。再設定で4枚目の V（合計1228800 B）を要求せず、再結線時の新 S に RAM 307200 B を見込む。
+動的 RAM は head ごとに D=draw_pitch×height（旧 CLIENT と別領域）、dirty は ceil(width×height/8) B。640×480 INDEX8、pitch=640 の独立 D は 300 KiB、bitset は 37.5 KiB。色表は1表1 KiB 以下。親の退避の像は K0b の実装（CLIENT と確定画素）に、binding を持つ親では head ごとの D の像と色 256 件が加わる。of_fb の saved は既存 width×height B を使う。kernel 圧縮像508 KiB、FD 空き64 KiB以上、kdebug.bin image/mem 各256 KiBの既存条件を実装段で確認する。Cirrus 1 MiB は VIS・CLIENT・D で 921600 B＋pattern。再設定で4枚目の V（合計1228800 B）を要求せず、再結線時の新 S に RAM 307200 B を見込む。
 
 ## 4　ファイルと段の分け方
 
@@ -166,14 +181,14 @@ of_fb の各行は clip 済み [x,right) の番号だけ saved に写す。物�
 |---|---|---|
 |詳細2の最初の段（実装済み）|§5「順序 + host の fixture の試験」の fixture と変異。2026-12-06 の棚卸しで、切替の tx・候補表・期限・退避の fixture は設計から外した。|登録済みの検査は末尾の「後で削る候補」。|
 |K0、詳細1/2/8共通|段0の ABI。両 CPU の探針と製品包装は [境目の表 v4](GFX_LIB2_SHARED.md) の S-P-1〜2。|段0 確定時の申し送りに従い、実 calls/returns が一致してから後続を開始する。|
-|K1c bind（K0後、詳細1と共通）|HAL/draw_bind.c 約100行、head に結ぶ native 表と D の生存管理。mode_set・flip・親の復帰の後の bind もここに置く。|HAL/backend_reg.c、enum.c、modeset.c、display.c、surface.c、sys/hal/gfx/gfx_core.c 各10〜35行。native 表の受け取り、初回/公開 bind、役割の解決。|
+|K1c bind（K0後、詳細1と共通）|HAL/draw_bind.h に段0 B の型、HAL/draw_bind.c 約100行に head に結ぶ native 表と D の生存管理。§2.1 の (a)(b)(c) の bind と、binding を引く 1 つの関数（世代の照合）をここに置く。|sys/include/gfx_hal.h の GfxBackend の末尾に 3 欄。HAL/enum.c、modeset.c（固定 scan の分岐、mode の設定の本体の括り出し）、display.c（binding を持つ head の flip の BUSY）、surface.c、sys/hal/gfx/gfx_core.c（capture_parent・restore_parent・stop_display）各10〜35行。|
 |K1c 確定|HAL/draw_dirty.c 約90行、正確な dirty と同期 present（詳細1 §4 と同じファイル）。|HAL/check_op.c、submit.c、display.c 各10〜45行。実面判定、通知を接続。|
 |K1b PEGC|P/pegc_draw.c 約75行、shadow/同期窓。|P/pegc_v2.c、backend_pegc.c、backend_pegc_present.inc 各5〜20行。status 付き部分転送、RGB888。|
-|K1b Cirrus|C/cirrus_draw.c 約110行、私有非表示 V と同期 BLT。|C/backend_cirrus.c、wab_cirrus.c、cirrus_body.c の entry/export、cirrus_module.c 各10〜30行。旧 void hook と新同期口は同じ装置処理から結果を得る。|
-|K1b Trident|T/trident_draw.c 約125行、SHADOW/DIRECT の面解決と明示面 GE。|T/backend_trident.c、present.c、accel.c、palette.c、resources.c、trident_body.c の entry/export、trident_module.c 各10〜30行。GE 事前検査を実行と共有。|
+|K1b Cirrus|C/cirrus_draw.c 約110行、私有非表示 V と同期 BLT。|C/backend_cirrus.c、wab_cirrus.c、cirrus_body.c の entry/export、cirrus_module.c 各10〜30行。旧 void hook と新同期口は同じ装置処理から結果を得る。cirrus_module.c が組む GfxBackend に 3 欄を入れ、tools/prototypes/cirrus_imports.def の contracts と build/cirrus-module.mk の CIRRUS_DEF_SOURCES に draw_bind.h を足す。|
+|K1b Trident|T/trident_draw.c 約125行、SHADOW/DIRECT の面解決と明示面 GE。|T/backend_trident.c、present.c、accel.c、palette.c、resources.c、trident_body.c の entry/export、trident_module.c 各10〜30行。GE 事前検査を実行と共有。trident_module.c が組む GfxBackend に 3 欄を入れ、tools/prototypes/trident_imports.def の contracts と build/trident-module.mk の TRIDENT_DEF_SOURCES に draw_bind.h を足す。|
 |K1b of_fb|O/of_fb_draw.c 約65行、rows/確定の native 表。|O/backend_of_fb.c 約45行で saved と整列語の更新、of_fb_osri.inc、of_fb_v2.c と sys/platform/powermac/display_provider.c 各10行で登録。|
 |K1b GF 転送|G/gf_draw_transfer.c 約130行、S/V/G と head 指定 front。|G/backend_geforce.c、gf_v2_ops.c、accel_copy.c、accel_scale.c 各10〜35行、check/emit の適合判定を共用。|
-|K1b GF 表示（転送後）|G/gf_draw_bind.c 約80行、head ごとの front と D の bind。|G/gf_v2_display.c、gf_v2_enum.c、geforce_body.c の entry/export、geforce_module.c 各10〜25行。GfxBackendV2 の末尾の 3 欄の結線を同段に置く。|
+|K1b GF 表示（転送後）|G/gf_draw_bind.c 約80行、head ごとの front と D の bind。|G/gf_v2_display.c、gf_v2_enum.c、geforce_body.c の entry/export、geforce_module.c 各10〜25行。geforce_module.c が組む GfxBackend に 3 欄を入れ、tools/prototypes/geforce_imports.def の contracts と build/geforce-module.mk の GEFORCE_DEF_SOURCES に draw_bind.h を足す。|
 |K1c 色・窓（K1c-確定）|window_copy.c、session_palette.c と旧色入口への共通接続は詳細1が一度実装する（S-C-3）。|詳細2は packed 提供者の色適用・同期 rows、詳細8は WM の BIND/COMMIT と lease/issued の通知を接続。|
 |各段の試験|tests/support/fixtures/gfx2/ に操作別 fixture（1機能1本）、tests/gfx/ の runner と tests/registry.toml に同段登録。|各 fixture 約50〜150行。対象装置の段は K1c 後に並行可。共通ファイル変更は先に K1c、最後に両像の統合受入。|
 
@@ -192,14 +207,17 @@ PPC 受入は IDE 有効の mac99 に APM の ext2 HDD を IDE 接続し、RAM r
 |---|---|---|
 |固定 packed の mode 設定（PM 決定 2026-12-05）|PEGC・Cirrus・Trident の scan_pool=0。現 head の表示 sid で選択し候補の確保・返却0回。|固定 packed に V の候補を要求。|
 |K0 値渡し。GXRect={−3,5,11,17}、GXColor={0,0x81a203f4}、欄29 の window=7、dx=23、dy=−29を上記の各リンク境界へ渡す。|6通りで callee の全フィールド、後続の dx/dy、返り値 −19 が一致。|PPC 静的リンクの C→Rust だけ、次は Rust→C だけをポインタ渡しにし、各片方向の不一致を検出。|
-|K1c 各 head/mode を列挙→bind 失敗→成功→detach。|末尾 INVAL、失敗 out の採用0、成功 D が実 head/gen に帰属。bind 失敗の後は DRAW なし・raw 有効・screen_surface(DRAW) が同じ rc。|失敗 out の採用。|
+|K1c 各 head/mode を列挙→enter→screen_surface(DRAW) の bind 失敗→成功→detach。|末尾 INVAL。enter だけでは binding なし・D の確保0。失敗 out の採用0、失敗は NOSPC で raw 有効・物理不変。成功 D が実 head/gen に帰属し、D と front は 0、dirty 空。|失敗 out の採用、enter で bind する、front を読んで D を初期化する。|
 |各 packed 提供者の D に2矩形 PUT→先の矩形 present→残りを GET/present。|先の交差だけが選択 front に現れ、未確定分を D で読める。GF は head と off=0/予約 V、Trident は SHADOW/DIRECT、各対応 cpp で guard/padding も一致。|head 0 固定、cpp=1 固定、古い pitch、dirty 全消去。|
 |疎な MONO・同色鍵 COPY→飛ばされた穴の raw DIRECT 色を変更→矩形指定→次の矩形。|離れた実区間だけ確定。穴の raw 色と矩形外の旧 front を保存し、外側の dirty を次回確定。全透過は転送0。|外接矩形化、raw 色を D で上書き。|
 |PEGC 同期窓の選択失敗→再 bind、Cirrus BLT の事前不適合→CPU。|窓無しで clean しない。CPU は交差のみ。|void return を成功扱い。|
 |Trident INDEX8/565/XRGB に同座標で異なる base/pitch の面を与えて check→run。|旧 hook は INDEX8 CLIENT 限定。明示面 GE は表 §2.3 の実条件でのみ D に書く。SHADOW と pitch 不適合は SW、front は present 前のまま。|fmt のみで GE、または off/pitch の行補正を省略。|
 |of_fb の幅4の語内で x=1,w=1 を確定、未確定の両隣・異 pitch の padding を置く。origin を回して保護行、OSRI の x=639/640 境界をまたぎ、色変更→OSRI 解除。|saved は対象番号だけ更新。保護画素・padding に書込み0。解除後の物理値は最新 saved の最近索引。shadow の隣番号は漏れない。|丸めた幅を saved に複写、origin 前に保護判定、再表示元を shadow に変更。|
 |窓 BIND 後、COPY 非対応の D で COMMIT と SCROLL。|異 pitch の帯転送を [境目の表 v4](GFX_LIB2_SHARED.md) の S-C-2 で照合。|帯幅を pitch に置換。|
-|GF RAM/DIRECT・of_fb の enter と flip/mode。|enter 失敗は grant なし、切替前の失敗は旧 sid/grant/画素を維持。成功時に新 D=新 front 全体、dirty 空、旧画面 alias=STALE、AGAIN 0件。|初期化前に公開。|
+|GF RAM/DIRECT・of_fb の enter→DRAW の取得→mode_set。|切替前の失敗は旧 sid/grant/画素を維持。成功時に新 D と front が 0、dirty 空、旧画面 alias=STALE。mode の着地の後の bind を NOSPC にすると、新 mode・DRAW なし・raw 有効で、SDK は旧候補だけを free し、新候補は close の leave の後に free。binding を持つ head の flip は BUSY。固定の Trident で寸法の違う mode を現表示 sid で指定して成功。|初期化前に公開、bind の失敗で新候補を先に free、寸法の比較を固定 scan にも掛ける。|
+|binding を持つ親。GF で head 0 を既定でない mode、head 1 も有効にし、色を変え、D に確定済みと未確定の画素を置く→子 enter→leave。|head ごとの mode・scan・色 256 件・D の像が戻り、全面が確定済み、dirty 空。grant は全 head の後。保存した scan の面を先に free しておくと IO・console の枝。of_fb は保護行の下の番号も戻る。|head 0 だけ戻す、既定の mode で戻す、色を 16 件だけ戻す、bind より先に grant を開く。|
+|D への HW の発行を故障させて adapter を LOST にする→present_draw、D を含む submit、screen_surface(DRAW)、D の lock。|どれも STALE、front への転送0。mode_set の成功の後は新しい D（0）で再開する。|binding の世代の照合を外す。|
+|GF の INDEX8 の 2 head で色を更新し、2 つ目の head の LUT の書込みを失敗させる。|IO、adapter は LOST、色の影・lease は旧のまま、通知0。1 つ目の head の DAC は戻さない。|1 つ目の成功で通知する、失敗の後に色の影を更新する。|
 |G→V→帯と帯→V→G。両面で offset・pitch を変える。|行端・guard を含む byte 一致、範囲外は発行0。|双方に dst pitch を使う。|
 |GF 無接続/有効 EDID、Trident DDC1、各固定 mode の gamma/DPMS/vblank/flip を照会・要求。|§2.2 の検出・SW 提示・未対応が一致。of_fb の全面 copy は完了後成功、vblank 指定は NOSYS。|固定 head に EDID 合成、SW copy を物理 flip と報告。|
 |各 DAC に 0,1,127,128,254,255→GET。離れた旧 lease と新 lease。|§2.6 の論理値・実効色、of_fb 同距離時の最小索引、TrueColor N=0。|8bit を RGB444 経由、早期通知。|
@@ -254,22 +272,23 @@ PPC 受入は IDE 有効の mac99 に APM の ext2 HDD を IDE 接続し、RAM r
 
 | 節 | 削った物 | 代わりに足りる物 |
 |---|---|---|
-| §2.1 | native_ops の版・size・6欄の所在・module の常駐範囲の検査、packed_candidate と候補の一括採用 | 部品の読み込み時の module ABI の世代の照合。表は既存の GfxBackendV2 の末尾の欄で渡す |
+| §2.1 | native_ops の版・size・6欄の所在・module の常駐範囲の検査、packed_candidate と候補の一括採用 | 部品の読み込み時の module ABI の世代の照合。表は既存の GfxBackend の末尾の欄で渡し、型のヘッダを部品の contracts に足す |
 | §2.1・§2.5 | packed_display_ops の 11 欄、k0_packed_switch、切替の tx、landing の 4 状態、started/restored の記録 | K0b の session と既存の gfx2_mode_set・gfx2_flip。成功の後の bind の 1 手 |
 | §2.5 | 入口の絶対期限 3 段（発行・作業・終了）の引き回し、rows_until・lut_until、GF の stage の期限の付け替え | 既存の定数の期限（GFX2_MODESET_DL、GF の stage の待ち） |
 | §2.5 | Trident の仮配置（reserve/publish/discard の ticket）と旧配置への巻戻し | 既存の configure の配置 |
 | §2.4 | 通知の仮保存の bitset、範囲不明の IO の後の DRAW の隔離と新 DRAW の再 bind | adapter の LOST（既存の gfx2_adapter_lost） |
 | §2.4 | present の区間の退避（front_undo）・復元・全面の予約・emergency CUI | CPU の行転送は失敗しない。装置の IO は LOST |
 | §2.4 | session_access の仮所有中の BUSY、全入口の列挙の照合 | 各口の入口の owner/grant の照合 1 回。切替は 1 回の呼出しの中で終わる |
-| §2.6 | 色の途中失敗の巻戻し、GF の gf_color_undo、palette_snapshot/apply の表 | DAC・LUT の失敗は IO で LOST。既存の色の影と GfxBackendV2 の palette |
+| §2.6 | 色の途中失敗の巻戻し、GF の gf_color_undo、palette_snapshot/apply の表 | DAC・LUT の失敗は IO で LOST。既存の色の影と提供者の既存の palette の口。完了点は全 head と層の再表示の後の 1 つ |
 | §5 | 最初の段の fixture 7 本の行、期限・着地不明・復元・版/size の受入の行 | 利用者に見える画素・返り値の行だけ |
 
 ### 埋めた欠け
-- §2.1: 部品が native 表を渡す形が、検証を求める S-R-5 と宣言とで食い違っていた（K1c の停止 3 件目）。既存の GfxBackendV2 の末尾に 3 欄を足す形に決めた。
+- §2.1: 部品が native 表を渡す形が、検証を求める S-R-5 と宣言とで食い違っていた（K1c の停止 3 件目）。全提供者が持つ既存の GfxBackend の末尾に 3 欄を足す形に決め、世代の入力（contracts と *_DEF_SOURCES）に型のヘッダを足す段を書いた。Cirrus・Trident は shim の登録のまま。
 - §2.1: 表示の切替の持ち主が、実装済みの K0b（session の 6 欄）と設計（packed_display_ops）とで二重だった。K0b と既存の口を正とし、K1c は成功の後の bind だけを足すと決めた。
 - §2.1: mode_set の後に DRAW の取り直しが失敗した時の形（L0 で実装者が埋めた所）。表示は新 mode のまま DRAW なし、GX は close だけを受ける、と決めた。回収の再試行の道は持たない。
+- §2.1・§2.5: bind する時点（3 つ）、bind の順、D の初期値（0 で始まり front を読まない）、binding を持つ親の head ごとの退避と復帰、mode_set の結果ごとの候補の扱いの表、固定 scan の mode の寸法の比較の分岐、binding を持つ head の flip（BUSY）を書いた。
+- §2.4: LOST の後に旧 binding を使わせない所。binding を引く 1 つの関数の世代の照合に決めた。
 - §2.6: 色の初期値と更新の口の持ち主。既存の色の影と GfxBackendV2 の palette（組込は apply_palette）に決めた。
 
 ### 後で削る候補（実装済みの試験）
-- tests/registry.toml の gfx2_endpoint_restore、gfx2_candidate_window、gfx2_packed_lease、gfx2_tmds_budget、gfx2_packed_prefix、gfx2_candidate_generation、gfx2_packed_recovery と各 fixture。設計から外した順序の模擬。
-
+- tests/registry.toml の gfx2_endpoint_restore、gfx2_candidate_window、gfx2_packed_lease、gfx2_tmds_budget、gfx2_packed_prefix、gfx2_candidate_generation、gfx2_packed_recovery のうち、切替の tx・候補表の一括採用・期限の引き回し・全面退避という順序に固有の期待だけ。旧表示・色・参照（sid の失効、scan の参照、画素）の観測は残す。

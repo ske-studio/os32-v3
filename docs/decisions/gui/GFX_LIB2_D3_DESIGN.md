@@ -1,7 +1,7 @@
 # gfx2 詳細 3　第 6 稿　2D 画素演算・MASKED_ROP・COMPOSITE
 
 > 出所: gfx-lib2 の d3/DESIGN.final.md（2026-12-05、fable reviewer 全体承認、P1 0件）。
-> 状態: **現行 (2026-12-06)** — 確定 (fixture 先行) (2026-12-05、境目の表 SHARED v4 に合わせた r6、sol の確かめ CHECK.r6、PM が末尾の行を反映)。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。書き換えの後の独立レビューは未実施。
+> 状態: **現行 (2026-12-06)** — 2026-12-05 の版が確定 (fixture 先行) (境目の表 SHARED v4 に合わせた r6、sol の確かめ CHECK.r6、PM が末尾の行を反映)。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。承認と確定は 2026-12-05 の版に対する物。この版は sol のレビュー r1（要修正）の直しを反映した所で、確定は再レビューの後。
 
 
 
@@ -150,16 +150,28 @@ struct gx_band { GXSurface *src, *aux, *dst; GFX2_SurfaceDesc desc[3]; const GFX
 int gx_run_band(GX *g, const struct gx_band *b); /* SDK 内部。op または ext、線端は元座標 */
 ```
 
-1. submit は両出力の書込み先を確認した直後に done=fence=0。入口判定は [境目の表 v4](GFX_LIB2_SHARED.md) の S-R-1・S-C-1。束の op は今の gfx2_submit の 1 回の写しを使う。入力行と柄は入口で範囲を 1 回確かめ、実行の時に USER から直に読む。呼出しの間アプリは走らないので値は変わらない。束内の SET_PATTERN は実行の順に kernel の柄の状態へ写し、後続の命令はその時点の状態を使う。専有4面 HOSTDATA は clip 外も含む各有効入力 byte が0..15かを発行前に直に読んで調べ、16以上なら全束 INVAL。padding は対象外。READBACK は出力範囲だけ検証。全件の文法、権限、面状態、範囲、適合と scratch の確保を発行前に済ませる。後ろの拒否でも先頭を書かない。元画素自体の退避は**その命令の直前**、prefix の書込みを反映した時点で行う。
+1. submit は両出力の書込み先を確認する。done と fence の戻りは下の表。入口判定は [境目の表 v4](GFX_LIB2_SHARED.md) の S-R-1・S-C-1。束の op は今の gfx2_submit の 1 回の写しを使う。入力行と柄は入口で範囲を 1 回確かめ、実行の時に USER から直に読む。呼出しの間アプリは走らないので値は変わらない。束内の SET_PATTERN は実行の順に kernel の柄の状態へ写し、後続の命令はその時点の状態を使う。専有4面 HOSTDATA は clip 外も含む各有効入力 byte が0..15かを発行前に直に読んで調べ、16以上なら全束 INVAL。padding は対象外。READBACK は出力範囲を検証する。その出力範囲（先頭行から末行の有効 byte まで）が、同じ束の後続の命令の入力（HOSTDATA・MONO の data、SET_PATTERN の柄）の範囲と 1 B でも重なれば、走査1が全束を INVAL で拒む。入力は実行の時に直に読むので、重なりを許すと後続の入力が束の中で書き換わるため。全件の文法、権限、面状態、範囲、適合と scratch の確保を発行前に済ませる。後ろの拒否でも先頭を書かない。元画素自体の退避は**その命令の直前**、prefix の書込みを反映した時点で行う。
 2. 361 と submit の入口は [境目の表 v4](GFX_LIB2_SHARED.md) の S-R-1。361 は割当、kick、柄設定、wait、dirty 変更をしない。専有面は詳細1/2 の check_native、通常面は backend check→見える backing の HAL SW。照会の後に世代が変われば、次の submit の入口が STALE を返す。 361 は束先頭相当。4面 HOSTDATA は有効 byte を読んで番号を検査し、写しを持たない。PAT 使用 op は未設定 INVAL、正当な単独 SET_PATTERN は入力8/256Bの読出し範囲を調べ 0/how=SW（保持なし）。束内の PAT だけが直前の SET_PATTERN の柄を使う。READBACK は元形式から有効幅を計算し、各出力行末の桁あふれ・pitch・書込み権限を検査、転送は0。
 3. 名前の違う sid も同一 DMA 空間、確保世代、各行の base/pitch/byte 範囲で重複を調べる。等形式・同 pitch の平行移動は同じ物理空間の clip 後の byte 開始差 Δ=(dst.base+dy*pitch+dx*cpp)−(src.base+sy*pitch+sx*cpp) を広い整数で求める。全行・各対応画素で一定なら、交差かつ Δ>0 は高番地の行・横帯から、それ以外は低番地から読む。各帯は PUT 前に退避し、局所 y や sid で順を選ばない。拡縮、変換、複数入力の合成、単一移動で表せない交差は全交差の依存元と mask を最初の宛先書込み前に退避。拡縮はフィルタの隣接標本まで含む。必要サイズは広い整数で算出し、確保不能は事前 NOSPC。
 4. HAL の同期実行または GX の T は、前の依存 fence を待ち、GET→整数演算→各行の実書込み区間だけ PUT。COMPOSITE の定色 Src・mask 無しは旧 D に依存せず GET は不要。同幅の全行を埋める密な出力は予約帯に収まる連続行を一つの矩形 PUT とし、計画と終端で同じ断片を使う。4面は番号 rows、packed は実 DRAW の rows。raw 拡張359にも同じ転送手段を内部で用意する。本人の未 map の G には先に1行以上の V を確保し、G→V COPY/wait→READBACK、逆は HOSTDATA/wait→V→G COPY/wait。最後の待ちまで保持。所有照合は [境目の表 v4](GFX_LIB2_SHARED.md) の S-C-1。読めない／書けない辺を成功扱いしない。 新設の終端 gfx2_transfer_rows は S/可視面＝同期 CPU access、D＝native rows、未 map G＝同形式 GF 素 COPY と V の HOSTDATA/READBACK の直接発行・wait。SDK は raw submit/wait または lock/unlock、HAL は解決済み面の同じ低層 emit/wait を呼ぶ。HAL 側の V↔CPU は provider の upload/readback を同期完了まで、G↔V は M2MF の同形式 COPY を完了まで行う。辺の preflight で不適合なら NOSYS、再び planner/T を呼ばない。 GX は raw surface_create(VRAM,STAGING)、HAL は gfx2_surf_new で実幅1行以上の同形式 V を取得。未 map の src/aux/dst 各1、最大3面を各経路の発行前にまとめて確保（CPU帯と依存元全退避も同時）。一部不足は予約者が逆順解放して NOSPC。run か待ちが失敗した時は adapter が LOST になり（gfx2_adapter_lost）、予約者は確保した V と帯を通常の解放で返す。LOST の間の解放の扱いは既存の経路（sys/hal/gfx/v2/surface.c の gfx2_surface_free）のままにし、拡張のための隔離の状態を足さない。 各 V は帯の最大幅・高さに対し pitch×(h−1)+w×cpp が予約内であることを確認する。V↔CPU は直接 access できれば CPU、PUT のみ sys/dev/video/geforce/accel_transfer.c（transfer_ifc） と sys/dev/video/geforce/accel_ifc.c（gf3_ifc） の形式・帯長・整列後 word 数・面全体の2D条件に加え、各非空断片が rows ≤ (16384−1)/rowbytes を満たし、これらが全断片で成立すれば IFC。他は PCI M2MF で staging_live 必須、cpp 単位の横分割と行数制限を満たす。疎な PUT は可能な最短区間も検査する。詳細2 の gf_plan(ctx,ex,&how) が各断片の適合と必要な staging_live を判定する。GF check は 0/HW を成功、0/NOSUPPORT を NOSYS に写し、HAL はこの NOSYS だけで可視 SW を調べる。全経路なしは361が 0/how=0、実行が発行前 NOSYS。必要な PCI staging の不足は NOSPC。gf_plan は適合だけを判定し、装置の故障を調べない。既知の故障（LOST）は 361・submit・359 の入口が [境目の表 v4](GFX_LIB2_SHARED.md) の S-R-1 の順で IO を返す。新しい故障は既存の発行の経路（各 accel_* の発行列が呼ぶ gf2_fault_check）と fence の待ちが検出し、§2.3 手順6で処理する。361 は判定を返して終わる。raw359 は同じ判定で全辺を予約し、GX は予約した V 上の必要な各辺を361で照会する。負 rc なら両者とも予約を解放し終了。準備時に判明した不足は先行 G→V COPY を含む全発行より前に返す。
 5. DRAW の書込み集合を発行前に用意。SW・native は成功時の通知を採用、HW は dense が既知の場合に矩形、疎な DRAW は省略位置が事前に確定できる時だけ HW。先行書込みを待たずに古い鍵値を測って通知しない。未知の途中書込みは IO、DRAW の扱いは段0 C、窓 COPY は [境目の表 v4](GFX_LIB2_SHARED.md) の S-C-2。 Trident の疎な D は既定 SW。候補にする時は先行依存 fence 完了後・最初の設定前に、退避した変換前 S と旧 D の鍵述語、または設定済みの mono の位相から書く連続区間を作れる場合に限る。同色上書きも含め、完了後の差分を使わない。 DSTKEY の DRAW は S=D=k を1画素でも含む、または発行前にその不在を証明できない場合は命令全体を SW とする。先行命令が判定画素を書き得る束では計画時に SW を選ぶ。
-6. HW の発行と失敗は今の sys/hal/gfx/v2/submit.c（run_one）のままにする。emit が INVAL か NOSYS を返したら予約を放棄し、副作用前の拒否とする。それ以外の失敗は gfx2_fence_commit_fail が f を失敗にし、adapter は LOST になる。submit は IO を返し、後続を発行しない。以後の口は IO か STALE を返す。故障の種類や位置で戻りを分けない。対象の開始位置と kick 済みを低層から返す出力は足さず、GfxBackendV2 の emit・fence_emit・kick の署名を変えない。fence の公開の戻りは [境目の表 v4](GFX_LIB2_SHARED.md) の S-F-1〜S-F-5。DIRECT は [境目の表 v4](GFX_LIB2_SHARED.md) の S-I-6（layer_direct_add・begin・finish、結ぶのは詳細5 の 5b）、動画の待ちは S-I-2・S-I-3 を使う。同期辺（CPU・native rows）の前は、既存の gfx2_cpu_begin か gfx2_surf_quiesce で触る面の依存 fence を待つ。旧束の依存も同じ待ちに入る。未 kick の命令は提供者の fence_wait が送り出す（sys/dev/video/geforce/gf_v2_fence.c の gf_v2_fence_wait）。同期辺の途中 IO は後続の発行を止める。
+6. HW の発行と失敗は今の sys/hal/gfx/v2/submit.c（run_one）のままにする。emit が INVAL か NOSYS を返したら予約を放棄し、副作用前の拒否とする。それ以外の失敗は gfx2_fence_commit_fail が f を失敗にし、adapter は LOST になる。submit は IO を返し、後続を発行しない。束末の kick が故障した時は、rc が NOSYS/INVAL でも IO を返し、最新の発行済み f を失敗として記録して LOST にする。以後の口は IO か STALE を返す。故障の種類や位置で戻りを分けない。対象の開始位置と kick 済みを低層から返す出力は足さず、GfxBackendV2 の emit・fence_emit・kick の署名を変えない。fence の公開の戻りは [境目の表 v4](GFX_LIB2_SHARED.md) の S-F-1〜S-F-5。DIRECT は [境目の表 v4](GFX_LIB2_SHARED.md) の S-I-6（layer_direct_add・begin・finish、結ぶのは詳細5 の 5b）、動画の待ちは S-I-2・S-I-3 を使う。同期辺（CPU・native rows）の前は、既存の gfx2_cpu_begin か gfx2_surf_quiesce で触る面の依存 fence を待つ。旧束の依存も同じ待ちに入る。未 kick の命令は提供者の fence_wait が送り出す（sys/dev/video/geforce/gf_v2_fence.c の gf_v2_fence_wait）。同期辺の途中 IO は後続の発行を止める。
 7. READBACK の同期転送が失敗した時は、今の run_one のとおり IO を返して adapter を LOST にする（gfx2_adapter_lost）。公開 f が 0 でも同じ。G/gf_v2_ops.c の readback → G/accel_transfer.c の download → G/accel_m2mf.c の内部 wait の失敗を呼出し元まで戻す。完了した帯だけを copyout する。停止の確認ごとに backing・staging・AS を分けて持つ状態は足さない。
 8. GX の queue は64命令・入力8192B。put/mono は戻る前に有効 byte を所有領域へ写す。満杯なら順に flush、幅超過は横分割して mono の開始 bit を詰め直す。GET、CPU access、free、色変更、mode、park、COMMIT、present、close、同期拡張が同期点。同期点は flush の後、保存した最新の f を 1 回 fence_wait する。成功したら保存 f を 0 にし、失敗はその rc を返す。待ちの前後で登録・世代を照合し直さない。失効は kernel の各口が入口で STALE を返す。保存 f と再送可否は [境目の表 v4](GFX_LIB2_SHARED.md) の S-Q-1・S-Q-2・S-F-3。raw 柄束は分割しない。
 GXRect の元座標/clip/線端を広い符号付き整数で検証し、raw 化する各座標は −32768..32767、各寸法は0..65535かつ op 別の正寸法条件内。外れる値を cast して送らない。正当な広い幾何はキューの先行命令を flush/wait 後、元の値のまま T、無効な元範囲・入力長は INVAL。帯の終端転送に raw 表現可能な面内矩形が作れず同期 CPU/rows もなければ発行前 NOSYS。
 帯の引数は (元 op/広い幾何, 面内 clip, 今回の行・x区間, 元データ/pitch, 色表)。STRETCH/ALPHA の i=x−元dx、j=y−元dy、LINE は元始点の誤差列を走査し区間内だけ出力、MONO は元 bit i で読んで転送帯へ詰め直す。帯幅を倍率の分母に使わない。
+
+submit の戻りは次の表のとおり。fence の出力は、どの行でも「その adapter の最新の発行済み f」（今の gfx2_submit の k_fence。HW の発行が一度も無ければ 0）で、done は実行を終えた件数。GX は非零の fence を保存し、次の同期点で 1 回待つ。
+
+|束の結果|rc|done|adapter|返した f の wait・query|
+|---|---|---|---|---|
+|走査1の拒否（文法・owner・世代・範囲・経路なし・確保）。束の前に発行済みの f があっても同じ。|INVAL/BUSY/STALE/NOSYS/NOSPC|0|不変|f は前の束の物。wait は完了を待って 0。|
+|先頭 k 件の成功の後、次の emit が副作用前の NOSYS/INVAL。束末の kick は成功。|NOSYS/INVAL|k|不変|wait は 0。|
+|同じ束で、束末の kick が故障。|IO（kick の故障を優先する）|k|LOST。最新の発行済み f までを失敗として記録。|完了済みの f は 0、未完の f は STALE。query の failed_upto は最新の発行済み f。|
+|途中の emit・fence の発行・同期辺の故障（副作用の後）。|IO|失敗の前までの件数|LOST。失敗した f までを失敗として記録（gfx2_fence_commit_fail）。|同上。|
+|全件成功。|0|n|不変|wait は完了を待って 0。|
+
+wait(f) の規則は 1 つ。完了済みの f は adapter が LOST でも 0、失敗区間に入る f と LOST の時の未完の f は STALE（sys/hal/gfx/v2/fence.c（gfx2_fence_wait_k）、実装済み）。束末の kick の故障の行だけが今のコードと違う。今の gfx2_submit は rc が既に負の時に kick の故障を捨て、失敗区間も記録しない。直しは末尾の「既存の直し」の 1 件。
 
 単発へ進める条件は [境目の表 v4](GFX_LIB2_SHARED.md) の S-F-3・S-Q-2。単発の SW・T の前に、保存 f を 1 回待つ。以下は GX が生成した独立命令に適用する。
 
@@ -168,7 +180,7 @@ GXRect の元座標/clip/線端を広い符号付き整数で検証し、raw 化
 |361 が0/how=0|未発行。T 一度、成功時だけ次へ。|
 |361 が0/HOW_SW|HAL SW へ単発 submit。成功時の T は0回。|
 |361 が0/HOW_HW|HW へ単発 submit し依存を待つ。|
-|上記の単発 submit が副作用前 NOSYS、done=f=0|T 一度。|
+|上記の単発 submit が副作用前 NOSYS、done=0|保存 f（返った最新の f を含む）を 1 回待ってから T 一度。|
 |361 の負 rc、submit の INVAL/BUSY/NOSPC/IO/STALE、非零 f の失敗、prefix wait 失敗、T の失敗|rc を返し停止。queue の残りは捨てる。T の再入・次命令の発行は0。GX は自動で再 bind・再送をしない。STALE・IO の後の取り直しは [詳細8](GFX_LIB2_D8_DESIGN.md) §2.3 の mode・close の手順。|
 
 ### 2.4　x86 と PowerPC の適合境界
@@ -230,8 +242,8 @@ if (ex->planemask != fullmask) {
 |C|両 CPU の USER と WM thunk に、正常・誤長・末尾不足の2D payload を渡し [境目の表 v4](GFX_LIB2_SHARED.md) の S-I-5・S-C-1 と照合。誤入力で面・fence 不変。|短い入力で発行する。|
 |A/C|常駐表の offsetof(extended)=100 と隣接欄96/104、raw 359/360 の予約番号を [境目の表 v4](GFX_LIB2_SHARED.md) の S-L-8・S-L-32〜S-L-42・S-R-1 と照合。|隣接欄を使う、予約された3Dを発行する。|
 |F|実 SDK extended.c から resident GX で有効な拡張を実行。署名別の表 stub で欄23だけ1回、隣の22/24は各0、引数と rc の伝達を照合。|SDK の呼出し先を隣の欄へずらす。|
-|B|全束の最後に不正文法・別 owner・失効・経路無しを各々置く → INVAL/BUSY/STALE/NOSYS、先頭未実行、done=f=0。故障中の有効世代は IO。2回 SET_PATTERN の間と後で異なる画素、次束には持越し0。|先頭を先行発行、最後の柄を双方に使用。|
-|B|先頭 FILL、後続の4面 HOSTDATA 有効行末に16 → INVAL、done=f=0、書込み0。padding の16は無視。|rows まで番号検証を遅延。|
+|B|全束の最後に不正文法・別 owner・失効・経路無しを各々置く → INVAL/BUSY/STALE/NOSYS、先頭未実行、done=0、fence は束の前の最新の発行済み f（先に 1 束を発行しておき、その f が返る事を照合）。故障中の有効世代は IO。2回 SET_PATTERN の間と後で異なる画素、次束には持越し0。|先頭を先行発行、最後の柄を双方に使用、拒否の時に fence を 0 にする。|
+|B|先頭 FILL、後続の4面 HOSTDATA 有効行末に16 → INVAL、done=0、書込み0。padding の16は無視。READBACK の出力先を後続の HOSTDATA・MONO・SET_PATTERN の入力と 1 B 重ねた束は INVAL・done=0・書込み0、隣接（重なり0）は成功。|rows まで番号検証を遅延、重なりの拒否を外す。|
 |B|361 と単発 submit の SET_PATTERN、柄なし PAT、書込み不可な末行の READBACK、実面不適合を比較。照会時の割当・kick・wait・柄・dirty 更新は全て0。|361 で待ちを呼ぶ、単発間で柄を保持。|
 |B/C|実 GF readback・HAL SW・native rows それぞれで、(sx,sy)=(3,2)、幅5・高さ3の行別画素を INDEX8 の1行帯へ読み、caller pitch=13 で返す。終端の各 rect=(3,2+y,5,1)、pitch=5、有効5B、kernel 帯末尾・caller padding・別 caller の番兵を照合。USER と常駐表（通常／USER frame を残した WM）で成功。末行だけ USER の PTE を書込不可、常駐は末行の有効範囲を APP 帯境界越えにし、361/submit とも INVAL、全行の終端・copyout 0回。|GF/SW に元 op を渡す、native に caller pitch を渡す、常駐で保存 USER frame を選ぶ。|
 |B/C・P2-1|非零原点 (3,2) の G から原点 (0,0) の予約 V へ COPY/wait。GF と SW の帯 hook で src・sv・rect を採取し、V の元画素列だけが caller に届くことを照合。元 G の (0,0) には別色の番兵を置く。|元の ex.src または ex.sv を残す。|
@@ -247,6 +259,7 @@ if (ex->planemask != fullmask) {
 |D|純粋 geom に仮想元幅4097で sx=4095/4096・幅1、同一 DMA の半開区間の隣接/1B交差、倍率4095:1/4096:1を与え、各対の前者だけ許可。実面は幅4096以下、整列済みの隣接 allocation と同一 backing の交差 alias で試す。565、sr=(3,2,3,2)、dr=(1,1,3,2)、元6色を行ごとに変え、周囲を別色にして登録後の GET が6色の順と外側番兵に一致。負 dr、部分 clip、非等倍、filter、未登録候補は HW 発行0。|12.4 切捨て、矩形だけで交差判定、sr 原点無視。|
 |D/C|CPU 可視な GF 実面へ SET_PATTERN(10100000、透明 bg) と幅8 STRETCH を同じ raw 束で submit。GF emit=0、HAL SW の書込み区間は [0,1),[2,3)、他6画素不変。色柄・不透明 mono は全8画素。SRCKEY/DSTKEY の GX 単発 T は §5 F の HOW_NOSUPPORT 対照で各々通過画素だけ PUT。|柄束を単発化、透明区間を全面 PUT。|
 |D|実 submit.c＋fence.c と遅延 backend。束の途中の HW の発行が失敗 → IO、done は失敗の前までの件数、adapter は LOST、後続の発行と再送は各0回。f1 を受理した後に次の emit が副作用前 NOSYS を返した対照は、予約を放棄して NOSYS/1 を返し、LOST にならない。|失敗の後に後続を発行する、副作用前の NOSYS で LOST にする。|
+|D|先頭 1 件の HW を受理（f1）→次の emit が副作用前 NOSYS→束末の kick を故障させる。IO、done=1、fence=f1、adapter は LOST、wait(f1) は STALE、query の failed_upto=f1。kick が成功する対照は NOSYS/1 で LOST にならない。|rc が負の時に kick の故障を捨てる、失敗区間を記録しない。|
 |D|旧束の HW 書込み f1→新束先頭の CPU/native 読取り、旧束の HW 読取り f1→新束先頭の同期書込み。同期辺は f1 の完了後に実行し、画素が参照と一致する。待ちの故障は IO、同期辺・後続0。|束内の発行だけを待つ、書込み前の last_read を無視、依存故障後に同期辺を呼ぶ。|
 |D/E|GF の INDEX8/565 V で別色柄→部分 mask FILL/COPY→全幅 COPY→別色柄。PATCOPY/SRCCOPY（ALU=3）と試験登録した非 copy（例 XOR=6）で custom/ALU_KEEP 呼出し0、低層 alu と正規化 mask を採取。各登録候補 ALU で全 S,D bit 対、mask=交互/その反転、選択 bit の結果と非選択 bit の保存を実画素 GET で検査。不合格組は SW。登録前後に caps、32bit/LINE の SW、次命令の ROP を検査。Trident は 下記の鍵対照、鍵0xff、画面原点からずれた柄、逆向き線を検査。|GF mask=~0u 固定、鍵の向き反転、off/pitch を省略。|
 |E|実 T/accel.c と fake GE で BUSY 固定＋リセット成功/失敗 → 両方 IO、adapter は LOST、再送0。idle が期限前に出た対照だけ成功。|リセット成功を完了成功として返す。|
@@ -288,7 +301,8 @@ if (ex->planemask != fullmask) {
 
 ## 既存の直し (台帳の候補)
 
-- 0件。sys/hal/gfx/v2/fence.c の gfx2_fence_wait_k と refresh は、[境目の表 v4](GFX_LIB2_SHARED.md) の S-F-1・S-F-2 の順（失敗区間の判定が先、新しい故障を検出した回は失敗を返す）になっている。
+- 1件（段 D）。sys/hal/gfx/v2/submit.c（gfx2_submit）の束末の kick。今は rc が 0 の時だけ kick の故障を採り、失敗区間を記録しない。kick が故障したら、rc が NOSYS/INVAL でも IO にし、最新の発行済み f を gfx2_fence_commit_fail で失敗として記録する（§2.3 の表）。
+- sys/hal/gfx/v2/fence.c の gfx2_fence_wait_k と refresh は直さない。[境目の表 v4](GFX_LIB2_SHARED.md) の S-F-1・S-F-2 の順（失敗区間の判定が先、新しい故障を検出した回は失敗を返す）になっている。
 
 ## 段 0 への問い
 
@@ -326,11 +340,13 @@ if (ex->planemask != fullmask) {
 - §3: 像の上限の確認の時期と、見積もりを超えた時の扱いが無かった → 各段の make all で確認し、物理の上限に触れる時だけ止まる。
 - §7: Trident の鍵の物理観測と GF の登録表が揃う前の受入が決まっていなかった → SW のまま（登録表は空のまま）で E・D を受け入れる。
 - §4 fixture 先行: 実装済みかどうかと照合の範囲が書かれていなかった → main の gfx2_fault_submit・gfx2_fault_refresh で、今の戻りだけを照合する。
-- 既存の直し: fence.c の wait と refresh の直しが台帳の候補に残っていた → 今のコードが S-F-1・S-F-2 の順なので 0 件。
+- 既存の直し: fence.c の wait と refresh の直しが台帳の候補に残っていた → 今のコードが S-F-1・S-F-2 の順なので fence.c は 0 件。束末の kick の故障の扱いが決まっていなかった → submit.c の 1 件。
+- §2.3: 拒否の時の fence の出力が段0（最新の発行済み f）と食い違っていた → 全部の戻りで最新の発行済み f とし、束の結果ごとの表を置いた。
+- §2.3 手順1: 同じ束の READBACK の出力が後続の入力を書き換える場合 → 走査1が INVAL で拒む。
 - §2.4: ge_poll の期限切れの戻りの記述が今のコードと違っていた → 期限切れの失敗を返す今の形に合わせ、E はそれを IO に写すだけにした。
 
 ### 後で削る候補（実装済みのコードと試験）
 コードと試験はこの棚卸しでは直していない。
 - userland/lib/gfx/v2/queue.c の gx_wait_prior・gx_flush_prior: 待ち・照会の前後の registration の繰り返しと、STALE の後に gfx2_fence_query で IO と STALE を分ける分岐。kernel の入口の STALE の 1 回で足りる。tests/registry.toml の変異 gfx2_draw_l0_query_gen、gfx2_mpeg_prefix_lose_io_fence。
-- tests/registry.toml の gfx2_fault_submit: 変異 gfx2_fault_early_start_report・gfx2_fault_partial_start_report・gfx2_fault_start_before_reserve・gfx2_fault_reuse_held_backing と、開始位置の出力を待つ期待 RED。開始位置で戻りを分けない。
+- tests/registry.toml の gfx2_fault_submit: 変異 gfx2_fault_early_start_report・gfx2_fault_partial_start_report・gfx2_fault_start_before_reserve と、開始位置の出力を待つ期待 RED。開始位置で戻りを分けない。停止を確認していない backing の再利用を見る gfx2_fault_reuse_held_backing は残す（早期の再利用は実害）。
 - tests/registry.toml の gfx2_batch_snapshot の変異 gfx2_batch_snapshot_skip。柄の snapshot を設計から外した。

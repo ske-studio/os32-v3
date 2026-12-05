@@ -1,7 +1,7 @@
 # 詳細6 r6　MPEG-2 のブロック復元
 
 > 出所: gfx-lib2 の d6/DESIGN.final.md（2026-12-05、fable reviewer 全体承認、P1 0件）。
-> 状態: **現行 (2026-12-06)** — 確定 (fixture 先行) (2026-12-05、境目の表 SHARED v4 に合わせた r6、sol の確かめ CHECK.r6、PM が末尾の行を反映)。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。書き換えの後の独立レビューは未実施。
+> 状態: **現行 (2026-12-06)** — 2026-12-05 の版が確定 (fixture 先行) (境目の表 SHARED v4 に合わせた r6、sol の確かめ CHECK.r6、PM が末尾の行を反映)。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。承認と確定は 2026-12-05 の版に対する物。この版は sol のレビュー r1（要修正）の直しを反映した所で、確定は再レビューの後。
 
 基点 main `3e9748338`。
 
@@ -46,7 +46,7 @@ typedef struct {
     GFX2_MpegTap tap[2][2];                /* [区画][寄与] */
     signed short coeff[64]; unsigned char matrix[64];
 } GFX2_MpegBlock;
-int gfx2_mpeg_block(GX *g, const GFX2_MpegBlock *cmd);   /* 359、同期 */
+int gfx2_mpeg_block(GX *g, const GFX2_MpegBlock *cmd);   /* SDK の中で同期に実行。kernel の拡張口は呼ばない */
 ```
 
 Rust 側は同名の #[repr(C)] struct。Tap の ref（r#ref）,parity は u32、dx,dy は i32。Block の h は GFX2_ExtHeader、dst は GFX2_VideoFrame、src は [GFX2_VideoFrame;2]、単独 W 欄は u32、tap は [[GFX2_MpegTap;2];2]、coeff は [i16;64]、matrix は [u8;64]。FFI は extern "C" { pub fn gfx2_mpeg_block(g:*mut GX,cmd:*const GFX2_MpegBlock)->i32; }。以下の内部宣言だけ Block を GFX2_MpegBlock の typedef とする。
@@ -95,7 +95,7 @@ pred 1..3 は区画ごとに tap 0 だけ（前または後）、または tap 0
 
 ### 能力、実行順、失敗
 
-C の GFX2_MPEG_CAPS_FORMAT(F)、GFX2_MPEG_CAPS_STAGE(F,S) と Rust の同名 const fn は [境目の表 v4](GFX_LIB2_SHARED.md) の S-R-2・S-R-4 の番号を使う。ソフト復元は SDK の gfx2_mpeg_block の中で動き、下の手順はその SDK の順。raw 359 の code 6 は予約のまま NOSYS。raw 360 は S-R-1 の予約の値（基本6は全欄0、細分は INVAL）のまま。SDK のソフト実装によって raw の now_sw を立てない。次の能力表の4欄は、装置経路を出す段で raw 360 が返す値。
+C の GFX2_MPEG_CAPS_FORMAT(F)、GFX2_MPEG_CAPS_STAGE(F,S) と Rust の同名 const fn は [境目の表 v4](GFX_LIB2_SHARED.md) の S-R-2・S-R-4 の番号を使う。ソフト復元は SDK の gfx2_mpeg_block の中で動き、下の手順はその SDK の順。raw 359 の code 6 は、6a が正長を 412B に差し替えた予約の NOSYS のまま（誤長は INVAL）。ソフト復元は raw を通らない。raw 360 は S-R-1 の予約の値（基本6は全欄0、細分は INVAL）のまま。SDK のソフト実装によって raw の now_sw を立てない。次の能力表の4欄は、装置経路を出す段で raw 360 が返す値。
 
 |照会対象|10de:0221 の hw,now_hw,now_sw,exact|その他の PC-98 提供者・PowerMac|
 |---|---|---|
@@ -110,6 +110,7 @@ C の GFX2_MPEG_CAPS_FORMAT(F)、GFX2_MPEG_CAPS_STAGE(F,S) と Rust の同名 co
 |1,2 の正常な422 Frame（詳細4の packed セル・未使用 Ref=0）、正常な Block 構文|0,0,0,0|HOW_NOSUPPORT=0|NOSYS|
 |既知 F で不正な寸法・pitch・Ref 配置・未使用欄|上表（面を取らない）|INVAL|INVAL|
 |3..5 の正常な通常 S の組|上表|HOW_SW=1|成功0|
+|3..5 で、使う plane のどれかが通常 S でない（desc の pool が GFX2_POOL_SYSMEM でない、または usage に GFX2_USE_SCANOUT がある）|上表|HOW_NOSUPPORT=0|NOSYS|
 |正常な3..5で必要な plane の lock が失敗|上表|HOW_SW=1（照会は lock しない）|lock の負 rc|
 
 422 でも同じ component/block/picture/pred/stage の構文検査を行う。区画の計算だけ色差 MB 幅8・高さ16とし、色差 block=0 は上側8行と定義する。能力0の入力では画素を読まない。失効・排他・故障は下記の公開 rc が優先する。
@@ -117,9 +118,9 @@ C の GFX2_MPEG_CAPS_FORMAT(F)、GFX2_MPEG_CAPS_STAGE(F,S) と Rust の同名 co
 ソフト復元は SDK の中で動くので、kernel の caller の照合と命令のコピーを通らない。整数核は呼び手の Block を直に読む。
 
 1. §2 の header・check・各欄・未使用欄・alias・参照 parity を検査する。違反は INVAL。alias は Ref の sid の一致で判定する。F=1,2 の正常な入力は check=1 で HOW_NOSUPPORT、check=0 で NOSYS を返し、面に触れない。
-2. 使う plane（dst と、有効 tap が指す src）を gfx2_surface_desc で照会し、寸法・形式・pitch・有効行末を詳細4 §2 と照合する。不一致は INVAL、Ref の gen が desc の世代と違えば STALE、desc の負 rc はそのまま返す。check=1 はここで HOW_SW を返す。flush・wait・lock は0。
+2. 使う plane（dst と、有効 tap が指す src）を gfx2_surface_desc で照会し、寸法・形式・pitch・有効行末を詳細4 §2 と照合する。不一致は INVAL、Ref の gen が desc の世代と違えば STALE、desc の負 rc はそのまま返す（GX の世代が古い時は desc が STALE を返す。SDK は自分で世代を比べない）。plane のどれかが通常 S でなければ、check=1 は HOW_NOSUPPORT、check=0 は NOSYS。全部が通常 S なら check=1 はここで HOW_SW を返す。flush・wait・lock は0。
 3. check=0 は [境目の表 v4](GFX_LIB2_SHARED.md) の S-Q-1 の gx_flush_prior と gx_wait_prior で先行描画を待つ。失敗はその rc を返し、lock・格納は0。次に、使う plane を dst、src の添字順に、同じ sid は1回だけ gfx2_lock する。書く plane は読書き、読むだけの plane は GFX2_LOCK_READONLY。field picture で dst と src が同じ plane を共有する時は、1回の読書きの lock を両方に使う。面の先行 fence は lock が待つ（既存の gfx2_cpu_begin、S-I-2）。lock の負 rc はそのまま返し、取得済みの lock を逆順に各1回 unlock する。格納は0（S-I-3）。
-4. 全 lock の成功後に初めて参照を標本化し、64画素を復元して、各有効行の選択 byte だけを lock の va/pitch へ格納する。終わったら逆順に各1回 unlock する。書込みの完了は unlock が通知する。失敗時の再送は0。表示・present・新規 fence は発行しない。
+4. 全 lock の成功後に初めて参照を標本化し、64画素を復元して、各有効行の選択 byte だけを lock の va/pitch へ格納する。終わったら逆順に各1回 unlock する。書込みの完了は unlock が通知する。unlock が負 rc を返しても残りの unlock は続け、最初の負 rc を返す。失敗時の再送は0。表示・present・新規 fence は発行しない。
 5. 空ブロックにも同じ header・係数・ゼロ欄・宛先全 Ref の形と desc の検査を適用する。正常な420なら HOW_SW／実行0。有効な読書きは0件なので、先行描画の待ち・lock・標本化・格納はいずれも0。422は空でも HOW=0／NOSYS。
 
 装置経路を出す段では、能力は [境目の表 v4](GFX_LIB2_SHARED.md) の S-R-5 の video_hw の query から取る。GF の query は PCI ID が 0x022110de で上表の hw=1 の組に該当する場合だけ1を返す。装置経路の kernel 側の宣言と順序は、再開の時に見直してから書く。
@@ -139,7 +140,7 @@ U=userland/lib/gfx/v2。復元核は両 CPU の SDK archive に登録する。PC
 
 |順序と host の投入点|観測する結果|落とす変異|
 |---|---|---|
-|L0 の実 queue.c を 4e と 6a にリンクし、所有 GX で満杯 flush → 空 queue → 借用 GX で同期|USER/WM とも空 queue の submit 0、保存 f の wait 1、その後に各 extended 1。根拠は [境目の表 v4](GFX_LIB2_SHARED.md) の S-Q-1。|件数0で保存 f を消す。|
+|L0 の実 queue.c を 4e と 6e にリンクし、所有 GX で満杯 flush → 空 queue → 借用 GX で同期|USER/WM とも空 queue の submit 0、保存 f の wait 1。4e はその後に extended 1、6e は lock→復元→unlock（extended 0）。6a は flush・wait・extended とも0で NOSYS。根拠は [境目の表 v4](GFX_LIB2_SHARED.md) の S-Q-1。|件数0で保存 f を消す、6a の stub が kernel を呼ぶ。|
 |実 submit の HW prefix → 副作用前 INVAL → 空 queue → MPEG 同期|当回は INVAL・再送/extended 0。保存した prefix の f を次の同期が 1 回待ってから復元する。根拠は [境目の表 v4](GFX_LIB2_SHARED.md) の S-Q-2。|INVAL で未完了 f を捨てる。|
 |同一 Frame の反対 field を予測（dst と src が同じ plane）、plane に未完の先行書込みと読取り|SDK は共有 plane を1回の読書きの lock で使う。lock が writer、reader の順に各1回待ち（[境目の表 v4](GFX_LIB2_SHARED.md) の S-I-2）、反対 field の元標本を保つ。|共有 plane を READONLY で lock する。|
 |dst の lock の待ちで writer の fence が故障|IO。reader の待ちは0、取得済みの lock を逆順に各1回 unlock、標本化・格納は0、dst 不変。根拠は [境目の表 v4](GFX_LIB2_SHARED.md) の S-I-3。|writer の失敗の後に reader を待つ、失敗の後に格納する、取得済みの lock を返さない変異を個別に落とす。|
@@ -148,11 +149,11 @@ U=userland/lib/gfx/v2。復元核は両 CPU の SDK archive に登録する。PC
 
 |段（各0.5–1日）|ファイルと境目|
 |---|---|
-|6a、4の Frame・4e の共通同期受入・K0a・L0・M2 製品表 後|新設 sdk/include/os32/os32_gfx2_mpeg.h 約55行、新設 sdk/rust/os32api/src/gfx2_mpeg.rs 約50行。新設 userland/lib/gfx/v2/mpeg_block.c 約20行。内部宣言 U/mpeg_int.h 約35行をこの段で置く。PC-98 の static/shlib と PowerMac の static に同じ入口を登録。|
+|6a、4の Frame・4e の共通同期受入・K0a・L0・M2 製品表 後|新設 sdk/include/os32/os32_gfx2_mpeg.h 約55行、新設 sdk/rust/os32api/src/gfx2_mpeg.rs 約50行。新設 userland/lib/gfx/v2/mpeg_block.c 約20行。内部宣言 U/mpeg_int.h 約35行をこの段で置く。PC-98 の static/shlib と PowerMac の static に同じ入口を登録。6a の gfx2_mpeg_block は §2 の手順1（形の検査）だけを行い、正常な入力は全 F で check=1 が HOW_NOSUPPORT、check=0 が NOSYS。flush・wait・desc・lock・kernel の呼出しは0。kernel は sys/hal/gfx/v2/extended.c の code 6 の予約の行を 1 つ差し替える（正長 412B は NOSYS、誤長は INVAL）。|
 |6b、6a後|新設 U/mpeg_iq.c 約45行。新設 mpeg_iq(const Block *, short out[64]) は LEVEL の DC・飽和・mismatch を確定。|
 |6c、6bと並行|新設 U/mpeg_idct.c 約55行。新設 mpeg_idct(const short in[64], short out[64]) は固定表と2パスの純整数関数。|
 |6d、6b/cと並行|新設 U/mpeg_predict.c 約120行。新設 mpeg_predict(plan,x,y) は解決済み plane と §2 の tap から1標本を返す。plan は新設内部型で Frame の解決済み base/pitch・寸法・pred を持つ。|
-|6e、詳細4の4a と6a–d後|U/mpeg_block.c に検査・予測・残差加算・格納を結ぶ。SDK が先行描画の完了を待ち、本人の面の lock が返す va/pitch を使い、処理後に unlock する。ソフト復元のための raw 359/360 実体は追加しない。|
+|6e、詳細4の4a と6a–d後|U/mpeg_block.c に検査・予測・残差加算・格納を結ぶ（§2 の手順2〜5）。この段から F=3..5 の通常 S の組が HOW_SW／成功0 になる。SDK が先行描画の完了を待ち、本人の面の lock が返す va/pitch を使い、処理後に unlock する。kernel は変えない。raw 359 の code 6 は 6a の NOSYS のまま、raw 360 も予約の値のまま。|
 |6f、6e・4e・詳細8の gfxdiag 後|§5 の能力・復元ベクトルを登録し、先行 fixture を製品と結ぶ。両像の gfxdiag で読戻す。|
 
 ユーザーランドの復元核には caller_access、kva、kernel の面構造体を渡さない。
@@ -220,7 +221,7 @@ mpeg_block.c は cmd と書込行から (i,j)・区画を得る。S では step=
 0件。
 
 ## 確定時の PM の反映 (sol の CHECK.r6 より)
-- P2・§4 137／§5 204・部分 INVAL 後の同期試験が復元成功までを期待する一方、6a の 359 は予約枝（S-L-6）・fixture の行の追加として、6a は保存 f の wait→正長 359 の NOSYS、6e は同じ順で実復元成功を採点する。
+- 部分 INVAL の後の同期の試験は、6a では「形の検査だけで NOSYS、flush・wait・kernel の呼出し0」、6e では「保存 f の wait→lock→復元の成功」を採点する。raw 359 の code 6 は 6a から正長 412B の NOSYS（S-L-6）。
 
 **ユーザーの選択の反映 (2026-12-05)**　初期は MPEG を予約し NOSYS。後段で MPEG-2 の復元核をユーザーランドの描画ライブラリに置く。装置固有部は module に置く。
 
@@ -243,10 +244,11 @@ mpeg_block.c は cmd と書込行から (i,j)・区画を得る。S では step=
 - §2 能力、実行順、失敗: ソフト復元はユーザーランドと決まっていたが、手順は旧 HAL 案の参照値しか無く、SDK がどの順で何を確かめるかが未決だった → SDK の順（形の検査 → desc → 先行描画の待ち → lock → 復元 → unlock）を本文に書いた。
 - §2 能力、実行順、失敗: raw 359/360 と SDK の返り値のどちらを表が指すかが曖昧だった → check=1・check=0 の列は SDK の gfx2_mpeg_block の返り値、360 の4欄は装置経路を出す段の値と決めた。それまで raw 360 は S-R-1 の予約の値のまま。
 - §2 能力、実行順、失敗: 「必要な plane の直アクセスが未結線」の判定の持ち主が無かった → lock の成否で決め、lock の負 rc をそのまま返す。
+- §2・§4: 6a の公開から 6e の実体までの戻り値と、raw の code 6 の正長を切り替える担当が無かった → 6a は SDK が形の検査だけで HOW_NOSUPPORT／NOSYS、kernel は extended.c の予約の 1 行を正長 412B に差し替える。6e は通常 S の plane だけを復元し、ほかは HOW_NOSUPPORT／NOSYS。旧世代は desc の STALE、unlock の失敗は最初の負 rc。
 - §4: 6e が詳細4の4b（V/video.h）を待つ依存になっていた → ソフト復元は4a の動画面の割当だけに依存する。
 - §5: 別の持ち主の面の返り値を BUSY と書いていたが、SDK から見えるのは desc と lock の rc → 既存の rc のままと決めた。
 
 ### 後で削る候補（実装済みのコードと試験）
 コードと試験はこの棚卸しでは直していない。
-- tests/registry.toml の gfx2_mpeg_wait: resolver・stop_lost・逆順解除の結線を待つ期待 RED（詳細4 と同じ物）。
+- tests/registry.toml の gfx2_mpeg_wait: resolver・stop_lost・逆順解除の結線を待つ期待 RED だけ（詳細4 と同じ物）。変異 gfx2_mpeg_wait_read_only は残す。
 - tests/registry.toml の gfx2_mpeg_prefix の変異 gfx2_mpeg_prefix_lose_io_fence: STALE の後の query での切り分けに依る（持ち主は S-Q-2、詳細3）。

@@ -1,7 +1,7 @@
 # 詳細7　Curie 3D スタブ（r6）
 
 > 出所: gfx-lib2 の d7/DESIGN.final.md（2026-12-05、fable reviewer 全体承認、P1 0件）。
-> 状態: **現行 (2026-12-06)** — 確定 (fixture 先行) (2026-12-05、境目の表 SHARED v4 に合わせた r6、sol の確かめ CHECK.r6、PM が末尾の行を反映)。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。書き換えの後の独立レビューは未実施。
+> 状態: **現行 (2026-12-06)** — 2026-12-05 の版が確定 (fixture 先行) (境目の表 SHARED v4 に合わせた r6、sol の確かめ CHECK.r6、PM が末尾の行を反映)。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。承認と確定は 2026-12-05 の版に対する物。この版は sol のレビュー r1（要修正）の直しを反映した所で、確定は再レビューの後。
 
 基点 main 3e9748338。
 
@@ -150,7 +150,7 @@ provider 末尾は ILP32 で8B増、PC-98 の5件で40B、of_fb の1件で8B。c
 |359 の gfx2_plan_ext → run_masked / run_composite、360 の code 1・2 照会（詳細3）|[境目の表 v4](GFX_LIB2_SHARED.md) の S-L-0〜S-L-2・S-I-5|詳細3 C で各宣言の sizeof と正長±1を実359に通す。|
 |gfx2_video_upload_exec・gfx2_video_blit_exec / gfx2_video_caps|[境目の表 v4](GFX_LIB2_SHARED.md) の S-L-3・S-L-7・S-R-2・S-I-5|4b の実360に補正付き BLIT の有効 filter=1 と隣の無効 filter=4 を渡し、全欄と番兵を照合。有効番号を未知に落とす変異を検出する。4c/4d は実行の画素と対応する照会を同じ構成で検査する。|
 |gfx2_overlay_exec / gfx2_overlay_caps|[境目の表 v4](GFX_LIB2_SHARED.md) の S-L-0・S-L-4・S-L-5・S-R-3|5a の実359に SET/OFF それぞれで 8B、sizeof、sizeof±1、check=0/1 を入力。8B を予約正長に戻す変異を両番号で検出する。5a・5c の基本と細分を各段で照合し、5c は各有効組で caps → 実面 check → SET → OFF の how・画素・保持参照を検査する。|
-|gfx2_mpeg_exec / gfx2_mpeg_caps|[境目の表 v4](GFX_LIB2_SHARED.md) の S-L-6・S-R-4・S-I-5|6a と6e の同一入力を各段の期待で照合する。|
+|code 6 の予約の行（kernel に MPEG の実体は置かない。6a が正長を 412B に差し替える）|[境目の表 v4](GFX_LIB2_SHARED.md) の S-L-6・S-R-4|6a の実359に 8B・412B・412±1 を渡し、412B だけ NOSYS、ほかは INVAL。360 は S-R-1 の予約の値のまま。6e の後も同じ値。|
 
 ## 5　受入と変異
 
@@ -230,5 +230,5 @@ K0 の行の検査は K0a で main に入った。登録先は gfx2_draw_abi（[
 コードと試験はこの棚卸しでは直していない。
 - sys/hal/gfx/v2/extended.h の gfx2_ext_command（4 引数）と sys/hal/gfx/v2/extended.c の gfx2_ext_copy: snapshot と original を分けて渡す形。担当は 3 引数で正長を 1 回写せば足りる。
 - sys/kern/exec/shell_service.c の wm_extended・wm_ext_caps: thunk ごとの wm_context の照合（持ち主は S-C-1、詳細8）。
-- tests/registry.toml の gfx2_reserved_status: 変異 gfx2_reserved_status_reread_upload・gfx2_reserved_status_overlay_tail・gfx2_reserved_status_rejected_provider_call と、fixture の reads・tail_reads・input_reads・bad_copy の数え、USER/WM の 2 周、11 分類の loop。
+- tests/registry.toml の gfx2_reserved_status: 変異 gfx2_reserved_status_reread_upload・gfx2_reserved_status_overlay_tail と、fixture の reads・tail_reads・input_reads・bad_copy の数え、USER/WM の 2 周、11 分類の loop。拒否した入力で提供者を呼ばない事を見る gfx2_reserved_status_rejected_provider_call は残す。
 - tests/support/fixtures/gfx2/wm_endpoint.h の wm_identity と、gfx2_draw_abi の WM 欄 23・24 の 3 文脈の照合。

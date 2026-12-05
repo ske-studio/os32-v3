@@ -1,7 +1,7 @@
 # 詳細1　第6稿　PC-98 の4面を gfx2 の専有 DRAW として提供する
 
 > 出所: gfx-lib2 の d1/DESIGN.final.md（2026-12-05、fable reviewer 全体承認、P1 0件）。
-> 状態: **現行 (2026-12-06)** — 確定 (fixture 先行) (2026-12-05、境目の表 SHARED v4 に合わせた r6、sol の確かめ CHECK.r6、PM が末尾の行を反映)。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。書き換えの後の独立レビューは未実施。
+> 状態: **現行 (2026-12-06)** — 2026-12-05 の版が確定 (fixture 先行) (境目の表 SHARED v4 に合わせた r6、sol の確かめ CHECK.r6、PM が末尾の行を反映)。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。承認と確定は 2026-12-05 の版に対する物。この版は sol のレビュー r1（要修正）の直しを反映した所で、確定は再レビューの後。
 
 基点 main 3e9748338。
 
@@ -49,13 +49,14 @@ struct pc98_planar_ctx {
 };
 /* planar_native.h で宣言。実体は K1a-統合で planar_mode.c に定義する。 */
 extern const struct native_ops pc98_native_ops;
-/* 既存 struct gfx_provider (sys/include/display_provider.h) に追加するメンバー */
+/* 既存 GfxBackend (sys/include/gfx_hal.h) の末尾に追加する欄。全提供者で共通 (境目の表 S-R-5) */
 const struct native_ops *native_ops; void *native_provider;
 void (*native_release)(void *ctx); /* bind_screen が作った ctx を返す */
+/* 既存 struct gfx_provider (sys/include/display_provider.h) に追加する欄 */
 int (*apply_palette)(void *provider,u32 first,u32 count,const u32 *effective_rgb);
-/* selector の g_backend_list[] の PC98 行に追加する指定初期化子 */
- /* .native_ops = &pc98_native_ops, .native_provider = NULL,
-    .native_release = planar_release, .apply_palette = planar_apply_palette */
+/* gfx_backend_pc98 の初期化子に .native_ops・.native_release、g_backend_list[] の PC98 行に .apply_palette */
+ /* gfx_backend_pc98: .native_ops = &pc98_native_ops, .native_provider = NULL, .native_release = planar_release
+    g_backend_list[] の PC98 行: .apply_palette = planar_apply_palette */
 /* planar_mode.c */
 const struct native_ops pc98_native_ops = {
     .native_mode=pc98_native_mode, .bind_screen=pc98_native_bind,
@@ -68,19 +69,23 @@ const struct native_ops pc98_native_ops = {
 - HAL の count/get、mode_find、head/connector の形式列は [境目の表 v4](GFX_LIB2_SHARED.md) の S-H-1。専有列の探索は index=0 から始め、一致した info.id を使う。末尾 INVAL は未発見。
 - 実面照会・submit の入口は [境目の表 v4](GFX_LIB2_SHARED.md) の S-C-1・S-R-1。列挙は非 active 登録の列も照会できる。
 - bind_screen(provider,head,mode,out) の順は 3 手。①新 mode の DRAW と saved（各 4×80×h）を確保する。確保できなければ物理を変えずに NOSPC を返し、旧 binding はそのまま残る。②既存の起動の列（sys/platform/pc98/gfx_init.c（pc98_start_selected_mode））を実行する。文字を隠す→16色→行数→graphics START→両ページ消去→DP=0/WP=1→色・原点0。この列は OUT と VRAM の store だけで、途中の失敗が無い。③DRAW/saved=0、front=0/access=1 の ctx を out に返す。
-- HAL（K1c）は bind_screen が成功した後に、旧 DISPLAY/CLIENT/DRAW の sid を失効させ（以後 STALE）、旧 ctx を native_release で返し、3 role を既存の順（sys/hal/gfx/gfx_core_surface.inc（gfx_reinit_surfaces））で作り直して、DRAW の sid と空の dirty を公開する。切替は 1 回の呼出しの中で終わり、ほかの口はその間に呼ばれない。だから予約の tx、仮切替の状態、checked 版の revoke/regen、切替用の期限は持たない。
-- 帰線待ちは既存の display_wait_vsync（sys/platform/pc98/gfx_init.c）、原点と PRAM は既存の display_scroll（sys/platform/pc98/gfx_scroll.c）の列をそのまま使う。期限、poll の上限、FIFO の途中再開の記録を新しく足さない。先行 fence の待ちは既存の gfx2_surf_quiesce と GFX2_MODESET_DL（sys/hal/gfx/v2/modeset.c）のまま。
+- **bind する時点は 3 つだけ。** (a) owner が screen_surface(a,head,DRAW) を最初に呼んだ時。旧 gfx_init・gfx_init_200 の owner と、DRAW を取らない v98 の owner は binding を持たず、今の raw の経路（K0b）のまま動く。enter は bind しない。enter の失敗の出口を増やさず、raw の owner に DRAW と saved の 250 KiB を払わせないため。(b) binding を持つ head への公開 mode_set。(c) binding を持っていた親の復帰（restore_parent の中、grant を開く publish_display の前）。
+- **(a)(b) の HAL（K1c）の順。** ①raw の DISPLAY/CLIENT の alias に map か lock が残っていれば BUSY を返す。専有の間は直接の書込みを閉じるので（§2.3）、owner が先に unlock しておく。HAL から強制の解除はしない。②HAL の分を確保する。dirty（80×h B）と DRAW の alias の枠。足りなければ NOSPC。③bind_screen を呼ぶ。確保の失敗は NOSPC で、HAL は②を返す。ここまで物理・旧 sid・旧 DRAW/dirty は不変。④bind_screen が成功したら、旧 binding があれば旧 DRAW の sid を失効させ（以後 STALE）、旧 ctx を native_release で返し、旧 dirty を返す。raw の DISPLAY/CLIENT は既存の順（sys/hal/gfx/gfx_core_surface.inc（gfx_reinit_surfaces））で作り直す。①で map が無い事を見ているので、この作り直しは失敗しない。⑤DRAW の sid と空の dirty を公開する。④⑤は確保済みの物を結ぶだけで、失敗の出口は無い。切替は 1 回の呼出しの中で終わり、ほかの口はその間に呼ばれない。だから予約の tx、仮切替の状態、checked 版の revoke/regen、切替用の期限は持たない。
+- 専有の間の WP は front の反対（§2.3）。既存の pc98_session_read_scan（sys/platform/pc98/gfx_init.c）は読んだ後に WP を 0 へ戻すので、binding を持つ間は呼ばない。binding を持つ owner の画面の正本は DRAW で、確定画素を VRAM から読み戻す所は無い。
+- binding の解放は 1 か所。owner の leave・終了・全画面の譲渡で既存の stop_display（sys/hal/gfx/gfx_core.c）が走る時に、DRAW の sid を失効させ、ctx を native_release で返し、dirty を返す。
+- 帰線待ちは既存の gfx_vsync_wait（sys/platform/pc98/gfx_scroll.c）、原点と PRAM は既存の display_scroll（同）の列をそのまま使う。期限、poll の上限、FIFO の途中再開の記録を新しく足さない（根拠は §2.3 の手順4）。先行 fence の待ちは既存の gfx2_surf_quiesce と GFX2_MODESET_DL（sys/hal/gfx/v2/modeset.c）のまま。
 - bind 出力は draw={adapter,w=640,h,fmt=0,pool=SYSMEM,head=0,role=DRAW,pitch=80,bytes=4*80*h,gpu_off=0,kva=NULL}、display_fmt=0、transfer_fmt=INDEX8、ctx=機種側。pitch は1 plane の行幅。番号転送の pitch は呼出側が別に渡す。専有 DRAW は線形 lock 非対応 (NOSYS)、借用 sid は free 不可。生 DISPLAY/CLIENT からこの印を合成しない。
 - HAL は専有印と (provider,adapter_gen,head,mode_id,ctx) を sid に結ぶ。公開 mode_set は[境目の表 v4](GFX_LIB2_SHARED.md) の S-R-1 に合わせて sid・装置・owner/grant・head/conn・mode を検査し、通常の SCANOUT usage・packed pitch 検査の直前で分岐する。今の head の専有 sid だけが新しい専有 mode を指定可能。新 mode の高さと**旧** sid の高さの一致を要求しない。生きた別 owner は BUSY、別 head/通常面の組合せは INVAL、失効 sid/gen は STALE。
 - mode_set・leave・全画面の譲渡は、GX の flush と unlock の後に呼ばれる。物理を変えた後は旧 sid が失効する。
-- 親の退避と復帰は K0b の session（sys/hal/gfx/v2/session.h（gfx2_session_ops））が持つ。像の持ち主は session の 1 か所で、子の mode_set では動かない。raw 親（旧 gfx_* の WM）は実装済みの capture_parent・restore_parent（sys/hal/gfx/gfx_core.c）で、復帰は §2.3 の旧原点の行対応で両ページ・SAD/SL・DP/WP・色・CLIENT・dirty_queue を戻す。
-- 専有親（DRAW を bind した WM、M2 の後）は、K1c が同じ 2 関数に 2 手を足す。capture は親の DRAW を rows(read) で番号の帯として像に写し、dirty の bitmap を写す。restore は既存の手順（start→色→確定画素→原点→CLIENT と dirty_queue）の後に、新しい binding の DRAW へ rows(write) で戻し、dirty を戻す。確定画素は既存の session_read_scan と旧 present の経路が front と saved の両方に戻す。提供者に退避用の口を足さない。
+- 親の退避と復帰は K0b の session（sys/hal/gfx/v2/session.h（gfx2_session_ops））が持つ。像の持ち主は session の 1 か所で、子の mode_set では動かない。binding を持たない親（raw。今の WM）は実装済みの capture_parent・restore_parent（sys/hal/gfx/gfx_core.c）で、復帰は §2.3 の旧原点の行対応で両ページ・SAD/SL・DP/WP・色・CLIENT・dirty_queue を戻す。
+- binding を持つ親（DRAW を取った WM、M2 の後）は、K1c が同じ 2 関数に次を足す。capture は session_read_scan を呼ばず、親の DRAW を rows(read) で番号の帯 640×h として像に写す。CLIENT・dirty_queue・色・高さ（legacy200）は既存のまま写す。restore は、既存の start_display と色の後に、raw 親のための確定画素と原点の復元を行わず（専有の間は原点0）、(a) と同じ順で bind し、像を rows(write) で DRAW に戻し、全面を present で確定し、CLIENT と dirty_queue を既存のとおり戻してから publish_display を呼ぶ。bind の失敗は IO を返し、session が既存の console の枝（gfx_display_failed）に入る。grant は開かない。復帰の後、front と DRAW は同じで dirty は空。譲る前に未確定だった画素は復帰の時に見える。親は常に WM で、WM は自分の damage を次の周で確定するので、利用者に見える差は無い。確定画素を別に退避する像と、提供者に front を読む口は持たない。
 - bind と restore の後、機種は selected_mode を機種表から設定し、gfx_current_height、vram_scroll_y=0、gfx_flip_enabled=0、gfx_display_page、ctx の front/access を揃える。CLIENT は幅640・pitch 80・高さ h、plane_offset[i]=i*80*400（sys/platform/pc98/gfx_surfaces.c（gfx_sf））、DISPLAY は従来の各面の backing を保つ。全面 flip の成功時は ctx と gfx_display_page を同時に更新する。
 
 |切替結果|復帰と公開、返す rc|
 |---|---|
-|bind_screen の確保の失敗|物理・旧 sid・旧 grant・旧 DRAW/dirty は不変。NOSPC。|
+|①の BUSY、②③の確保の失敗|物理・旧 sid・旧 grant・旧 DRAW/dirty は不変。BUSY または NOSPC。|
 |bind 成功|新 ctx の DP=0/WP=1、原点0、色、両ページ0。新 sid を公開、旧 sid は STALE、0。|
+|親の復帰の中の bind の失敗|restore_parent が IO。session が既存の console の枝に入り、grant は開かない。|
 
 - host 対は §5 の M/B/R。切替後に旧 sid を新 ctx へ付け替える変異を検出する。
 
@@ -108,7 +113,7 @@ int gfx2_plan_actual(struct gfx2_adapter *a, const GFX2_Op *op,
     const struct gfx2_pattern *active_pat, struct gfx2_exec *ex, u32 *how);
 ```
 - SET_PATTERN ごとに束所有の別スロットへ kind・mono/color・fg/bg を解決し、後続 ex.pat はその const struct gfx2_pattern を指す（sys/hal/gfx/v2/gfx2_sw.h（gfx2_pattern・gfx2_exec））。全スロットは走査2の同期利用/emit 取込まで保持。束開始時の active_pat は空、単発照会は stack の一時値を捨て、先行 PAT が必要なら INVAL。HOW_NOSUPPORT を NOSYS にするのは submit のみ。
-- submit は既存の 2 走査（sys/hal/gfx/v2/submit.c（gfx2_submit））に専有面の枝を足す。走査1で全命令の形・範囲・番号（16以上は INVAL）と適合を確かめ、1 件でも拒否なら何も書かずに done=fence=0 で返す。走査2で実行する。専有面のために入力の複製と NOSPC の経路を新しく足さない（既存の走査が持つ複製はそのまま使う）。呼出しの間アプリは走らないので、検査と実行で同じ VA を 2 回読んでよい。束の中で READBACK の出力先を後の命令の入力に重ねた時の結果は定めない。
+- submit は既存の 2 走査（sys/hal/gfx/v2/submit.c（gfx2_submit））に専有面の枝を足す。走査1で全命令の形・範囲・番号（16以上は INVAL）と適合を確かめ、1 件でも拒否なら何も書かずに done=0 で返す（fence の出力は adapter の最新の発行済み f で、4面の adapter は発行を持たないので 0）。走査2で実行する。専有面のために入力の複製と NOSPC の経路を新しく足さない（既存の走査が持つ複製はそのまま使う）。呼出しの間アプリは走らないので、検査と実行で同じ VA を 2 回読んでよい。束の中で READBACK の出力先のメモリが後の命令の入力（HOSTDATA・MONO・柄）のメモリと重なる時は、走査1が INVAL で拒む（詳細3 §2.3）。重なりを許すために入力を写し取る仕組みは持たない。
 - 機種 SW の適合表は次の通り。各行で通常の命令 field 検査と clip を先に行う。色番号の検証対象は実際に使う色。照会で不正が分かれば負 rc を返す。WRITE の書込み区間を通知するのは成功時だけ。
 
 |実面と命令|入力条件と実行、dirty|
@@ -130,13 +135,12 @@ saved は機種所有の確定済み4面、DRAW は未確定分を含む RAM。�
 
 1. present_draw は current owner/grant/head と DRAW を照合し、要求と画面と dirty の交差を求める。解決済み DRAW binding と要求矩形を §2.4 の gfx2_commit_bound に渡し、同口が交差を列挙する。空なら I/O なし。交差の全画素が密なら1矩形、それ以外は行の連続区間。HAL は各交差を native present(ctx,&r) に渡し、0 が返った交差だけを消す。
 2. 部分確定は DP を固定し、WP を front に設定して4面を書く。各 byte の mask は [x,x+w) に入る bit の OR。中央は FFh、端は部分 mask、1 byte 内なら左右両条件の積。物理 byte は (旧物理 & ~mask)|(DRAW & mask)、saved byte も同じ式で旧 saved に適用する。指定外に古い dirty があっても転送しない。WP を元へ戻し、物理書込み完了後に saved の更新を確定する。
-3. native に渡った交差が面全体の場合だけ、WP=front^1、4本の有効 80*h byte を DRAW から全部同期転送する。過去の裏ページ履歴は信用しない。これで裏全面と今回の確定元が一致した状態を作る。帰線の立上がりを既存の display_wait_vsync で待ち、既存の DP → WP 順で反転し、front と saved 全面を更新して成功を返す。全画面要求でも dirty が疎なら手順2。全 dirty を外接で全面扱いしない。
-4. 4面の present は、検証の後は OUT と VRAM の store だけで進む。途中の失敗・TIMEOUT・巻戻し・復元用の予約を持たない。DP が次の帰線で着地する事は §5 H の実機観測で確かめる。
+3. native に渡った交差が面全体の場合だけ、WP=front^1、4本の有効 80*h byte を DRAW から全部同期転送する。過去の裏ページ履歴は信用しない。これで裏全面と今回の確定元が一致した状態を作る。帰線の立上がりを既存の gfx_vsync_wait（sys/platform/pc98/gfx_scroll.c）で待つ。この関数は VSYNC が落ちるのを待ってから立つのを待つので、呼んだ時が帰線の中でも次の立上がりまで待つ。水準だけを見る display_wait_vsync は使わない。続いて既存の DP → WP 順で反転し、front と saved 全面を更新して成功を返す。全画面要求でも dirty が疎なら手順2。全 dirty を外接で全面扱いしない。
+4. 4面の present は、検証の後は OUT と VRAM の store だけで進む。途中の失敗・TIMEOUT・巻戻し・復元用の予約を持たない。帰線の待ちに上限は付けない。GDC は graphics START の後 VSYNC を出し続ける（実機の仕様）。出なくなった時は装置の故障で、そこで止まる（[POLICY_DEV](../../POLICY_DEV.md) §10）。present は GDC にコマンドを出さない（A4h・A6h の OUT と VRAM の store だけ）ので、FIFO の受入と空の確かめは要らない。GDC のコマンドを出すのは起動の列と旧 raw 親の原点の復帰（既存の display_scroll）だけで、どちらも実機で使っている今の列のまま。DP が次の帰線で着地する事は §5 H の実機観測で確かめる。
 
 ### 2.4　別 owner の窓、色、文字画面
 
 - 窓の本人照合・交差の選択・確定は [境目の表 v4](GFX_LIB2_SHARED.md) の S-C-1・S-C-2。PC-98 は B の4引数から等寸の dst={dx,dy,src.w,src.h} を作り、src/dst の範囲外は INVAL。
-```c
 ```c
 int gfx2_copy_window(u32 window, GXRect src, int dx, int dy); /* B の thunk 先 */
 int gfx2_copy_bound_rect(struct gfx2_surf *s, GXRect src, struct gfx2_binding *draw, GXRect dst);
@@ -144,14 +148,15 @@ int gfx2_commit_bound(struct gfx2_binding *draw, GXRect dst); /* 新設、§2.3 
 int gfx2_bind_window(u32 win,u32 a,u32 ag,u32 sid,u32 sg,u32 w,u32 h);
 int gfx2_unbind_window(u32 win);
 ```
-- BIND 台帳は、窓 ID から保持した S（sid・面世代・装置世代・寸法・形式）を引く表で、kernel の window_copy.c が持つ。bind_window・copy_window・unbind_window を呼べるのは WM の表（WmGfx）だけ。kernel は呼出しの時点の op や USER frame を照合しない。窓とクライアントの対応は WM が持ち、別のクライアントの要求は gui_call の slot owner の照合（sys/kern/gui.c（gui_call）、既存）が BUSY で止める。
+- BIND 台帳は、窓 ID から保持した S（sid・面世代・装置世代・寸法・形式）を引く表で、kernel の window_copy.c が持つ。bind_window・copy_window・unbind_window を呼べるのは WM の表（WmGfx）だけ。kernel は呼出しの時点の op や USER frame を照合しない。kernel の gui_call（sys/kern/gui.c）は呼び手の owner を WM の handler に渡す（既存）。WM の op 4・82 の handler は、copy_window を呼ぶ前に、要求の窓の持ち主がその owner である事を既存の owned_index（userland/gshell/src/handler.rs）で 1 回照合する。違えば BUSY を返し、copy_window を呼ばない（転送0）。
 - 26 は空台帳だけ、19 は有効な旧対応だけ。bind_window は S の生存・世代・寸法・形式を確かめて保持する。19 では台帳を入れ替えてから旧 S の保持を外し、失敗時は旧対応のまま残す。17 は台帳から除いて保持を外す。持ち主の終了では kernel がその owner の S の行だけを除く。同じ装置世代の全画面往復では台帳を保ち、親の復帰の後に S が生きていれば WM が全面 PAINT を配る。S が失効していれば行を除き、27 が bound=0 を返す。
 - 欄29の PC-98 実体は、台帳の S から交差の番号を帯に読み（16以上は INVAL、書込み前）、等寸の帯を rows で DRAW に書き、書いた範囲を dirty にして戻る。後続の slot 362 が gfx2_commit_bound で §2.3 の確定を行う。
 - 色は session/head に16件、lease_mask=0xFF7E、lease_first=count=0。初期値は初期 DAC×17。palette_get(a,0,0,NULL)=16。新設の WM 内部 int wm_lease_check(u32 window,u32 first,u32 count) は窓 owner・範囲・全件の mask を検証（0/7 を含めば拒否）。WM は旧 lease を元色に戻し新 focus の要求を重ねて最終16件を作り、B の palette_replace(a,16,rgb) へ渡す。0/7 も現 session の正しい値を含む。全表の適用には窓用 mask を掛けない。
 - 新設 int gfx2_palette_apply(u32 a,u32 first,u32 count,const u32 *rgb) は有効 owner/grant と全範囲/XRGB を検証、q=(c*15+127)/255 の全適用後だけ実効値17*qを公開。raw gfx2_palette と所有者の旧 gfx_set_palette（RGB444×17）が同口へ、WM 全表 thunk は resident grant と count=16 を確認して同口へ。旧 gfx_lease_palette(first,count,rgb) は現 grant と従来の全範囲 lease_mask 検証後、RGB444×17 で同じ apply に接続（sys/hal/gfx/gfx_core_api.inc（gfx_lease_palette））。WM からの窓要求は wm_lease_check 経由。旧 gfx_get_palette は同じ表の実効成分/17。旧 void 更新の失敗は旧値保持・故障通知。通常更新で予約色を書けるのは画面所有者。RGB→番号は実効 RGB との整数二乗距離、同点は小さい番号。
 - PC-98 DAC は検証後の OUT が最後まで進み途中 status はない。WM は全表成功の後にだけ有効 lease・元色を交換し、palette イベント/必要な PAINT を配る。
 - 組込 gfx_provider の追加欄 int (*apply_palette)(void *provider,u32 first,u32 count,const u32 *effective_rgb) は検証・量子化済み XRGB888 を受け、PC-98 は各成分/17 を DAC へ書く。成功後 HAL が session/head → gfx2_pal_set(first,count,effective_rgb) → palette_shadow_set(index,r/17,g/17,b/17) の順で同期してから通知。mode/親復元も旧実効全色を適用して同順に同期した後に grant を開く。
-- leave の文字画面への復帰は、K0b の実装済みの経路（sys/hal/gfx/gfx_core.c（gfx_leave_for）→ gfx2_session_stop、CUI は gfx_shutdown、失敗時は gfx_display_failed）をそのまま使う。Ra266 の経路構成の route の切替も既存（sys/platform/pc98/video/pc98_route.c（pc98_route_to_98））のまま。文字復帰列は §1 の通り。K1a が足すのは DRAW と saved の解放（native_release）だけ。GUI 親は §2.1 の restore 経由、WM は sid を取り直す。試験 R。
+- leave の文字画面への復帰は、K0b の実装済みの経路（sys/hal/gfx/gfx_core.c（gfx_leave_for）→ gfx2_session_stop、CUI は gfx_shutdown、失敗時は gfx_display_failed）を使う。文字復帰列は §1 の通り。GUI 親は §2.1 の restore 経由、WM は sid を取り直す。試験 R。
+- Ra266 の route の切替は既存の pc98_route_to_98（sys/platform/pc98/video/pc98_route.c）を使い、K1a が 2 点を直す。①route の読戻しが成功しても cell の確かめ（pc98_route_cell_check）が失敗した時は、pc98_console_set_safe(0) にしてから失敗を返す。今のコードは失敗を返すが console を開いたままにする。以後の文字 VRAM への出力は、既存の門（sys/platform/pc98/console.c（con_backend_safe）、sys/platform/pc98/display.c（display_text_start・display_restore_98）の先頭）が止める。②CUI の leave（gfx_leave_for）は、gfx_shutdown の前に con_backend_safe が真で、後に偽になっていたら IO を返す。前から偽の構成（PowerMac で文字画面が起動の時から無い場合）は今のまま 0。gfx_shutdown は void のままで、戻り値の引き回しは足さない。
 - 旧 gfx_shutdown の入口は、専有 session では上の leave と同じ経路に委ねる。checked 版の revoke/regen と、失敗時に参照を保持して隔離する経路を新しく足さない。
 
 ## 3　大きさの見積もり
@@ -159,7 +164,7 @@ int gfx2_unbind_window(u32 win);
 |対象|増分の見積もりと寿命|
 |---|---|
 |PC-98 カーネルのテキスト|列挙/bind・rows・draw・present・復帰で約4–7KiB、共通境界約3–5KiB。PPC は共通分のみ。新しい実行ファイルは不要。FD/MINIMAL への増分はカーネル圧縮後の実寸。実装段で make all の FD 残量64KiB 下限を確認する（[docs/08_build.md](../../08_build.md)（起動 FD と MINIMAL））。kdebug.bin に製品処理を置かない。|
-|機種 RAM|1 binding の DRAW と saved は各 4×80×h、合計250KiB/125KiB（400/200行）。既存 client は raw role の寿命が別なのでこの見積もりから差し引かない。mode 切替の間だけ旧新の ctx が並び、400行同士で合計500KiB。専有親からの enter では親の DRAW の番号の帯 640×h と dirty を leave まで像に持つ。前景の帯640Bを共用。|
+|機種 RAM|1 binding の DRAW と saved は各 4×80×h、合計250KiB/125KiB（400/200行）。binding は DRAW を取った owner だけが持つ。既存 client は raw role の寿命が別なのでこの見積もりから差し引かない。mode 切替の間だけ旧新の ctx が並び、400行同士で合計500KiB。binding を持つ親からの enter では親の DRAW の番号の帯 640×h を leave まで像に持つ。前景の帯640Bを共用。|
 |HAL RAM|dirty は1 binding あたり80×h（400行31.25KiB）。通知の仮保存は持たない。物理2ページは既存 VRAM。|
 
 ## 4　ファイルごとの変更と段
@@ -169,14 +174,14 @@ K0 の共通 API は段0担当。K1c は詳細2と一度だけ実装する。各
 |段・依存|ファイルと担当機能|
 |---|---|
 |fixture 先行（詳細1の最初の段、実装済み）|R 専有親の順序を host の fixture と変異で作った（gfx2_planar_parent）。予約・期限・着地の fixture は 2026-12-06 の棚卸しで設計から外した（末尾）。|
-|K1c-登録（K0 の後）|sys/include/display_provider.h に native 表/実体・native_release・§2.4 の色適用口、v2/gfx2_int.h (+20) に binding、v2/backend_reg.c (+10) に native 表の受け取り、v2/enum.c (+35) に列挙、v2/caps.c に capability 整合。|
-|K1c-bind（登録後）|新設 v2/draw_bind.c に bind・公開・解放、v2/modeset.c (+25) に専有再 bind、v2/surface.c (+40) に専有 stamp と alias 取得、v2/lock.c (+4) に線形アクセス拒否。stamp は bind 成功経路のみ。sys/hal/gfx/gfx_core.c の capture_parent・restore_parent に専有親の 2 手。|
+|K1c-登録（K0 の後）|sys/include/gfx_hal.h の GfxBackend の末尾に native_ops・native_provider・native_release（S-R-5）、sys/include/display_provider.h に §2.4 の色適用口、v2/gfx2_int.h (+20) に binding、v2/enum.c (+35) に列挙、v2/caps.c に capability 整合。登録は既存の gfx2_adapter_register のままで、HAL は device->v1 の欄を読む。|
+|K1c-bind（登録後）|新設 v2/draw_bind.c に bind・公開・解放（§2.1 の (a)(b) の順）、v2/modeset.c (+25) に binding を持つ head の再 bind、v2/surface.c (+40) に専有 stamp と alias 取得（screen_surface(DRAW) の最初の呼出しで bind）、v2/lock.c (+4) に線形アクセス拒否。stamp は bind 成功経路のみ。sys/hal/gfx/gfx_core.c の capture_parent・restore_parent に binding を持つ親の退避と復帰、stop_display に binding の解放。|
 |K1c-発行（bind後）|v2/check_op.c (+20) に形状/実面、v2/submit.c (+45) に既存2走査との接続。新設 v2/native_submit.c (~100) に同期発行と rows の検証。|
 |K1c-確定（bind後、発行と並行可）|新設 v2/draw_dirty.c (~90) に bitmap と区間列挙、v2/display.c (+35) に確定1件ずつの同期、詳細1が v2/session_palette.c を新設し v2/palette_state.c (+25) に session の色更新接続。新設 v2/window_copy.c (~80) に BIND 台帳（B の bind_window/unbind_window）と copy_window 本体、詳細8 が WIN_BIND/RESIZE/DESTROY と WM の交差/issued をこの台帳に結線。旧 palette.c/旧 KAPI の色口を session 更新へ接続。|
 |K1a-mode（登録/bind後）|新設 pc98/video/planar_native.h (~20) に内部宣言、planar_mode.c (~80、同じディレクトリ) に列挙/bind/解放。|
 |K1a-rows → draw|新設 pc98/video/planar_rows.c (~65) に番号の双方向転送、planar_draw.c (~110) に適合/同じ入力条件での発行。|
 |K1a-present（rows と並行可）|新設 pc98/video/planar_present.c (~70) に部分/全面と raw 確定。gfx_present.c、gfx_scroll.c の旧入口で §2.3 の専有条件を適用。旧ラスタ入口の遮断を接続。|
-|K1a-統合|6欄がリンクできたこの段で planar_mode.c に extern 表の定義、pc98/gfx_selector.c (+2) の PC98 行に表を結線。tests/support/fixtures/gfx2/ に native binding、planar rows/present、別 owner COMMIT の host fixture を機能別に新設。tests/gfx/ の runner と tests/registry.toml に sources・basis・変異を同段登録。|
+|K1a-統合|6欄がリンクできたこの段で planar_mode.c に extern 表の定義、sys/platform/pc98/video/backend_pc98.c の gfx_backend_pc98 の初期化子に表、pc98/gfx_selector.c の PC98 行に apply_palette を結線。§2.4 の route の 2 点（pc98_route.c、gfx_core.c の gfx_leave_for）。tests/support/fixtures/gfx2/ に native binding、planar rows/present、別 owner COMMIT の host fixture を機能別に新設。tests/gfx/ の runner と tests/registry.toml に sources・basis・変異を同段登録。|
 
 各段は半日〜1日。mode の表から未実装欄を呼ぶ中間像を作らない。機種部品を単体リンク/fixture で先に成立させ、6欄が揃った段で selector を結線する。K1c と K1a の組合せを通してから詳細3が実面/T、詳細5が saved、詳細8が窓を接続する。
 
@@ -190,9 +195,9 @@ K0 の共通 API は段0担当。K1c は詳細2と一度だけ実装する。各
 |M 列挙|提供者あり/なし→head/caps→count/get→preferred→ID探索。4面だけ1/2、2件、末尾 INVAL/out 不変。形式 mask は [境目の表 v4](GFX_LIB2_SHARED.md) の S-H-1 と照合し、未使用 sfmt=0 の FILL は照会可能。|両 mode に1、または通常 create へ bit0 を追加。|
 |M 照会|未発見 ID は INVAL。失効 gen は STALE。正常な S→D COPY は照会0/HOW_NOSUPPORT、submit NOSYS・0/0。SET_PATTERN 照会後の単発 PAT は INVAL。各照会前後で pattern・dirty が不変。|照会で共有 pattern に保存。|
 |M USER 入力|不正 USER VA の SET_PATTERN と HOSTDATA を check_actual で INVAL、dirty 不変。|範囲の確かめを外す。|
-|B bind|400行の DISPLAY/CLIENT/DRAW を個別に取得→200行 bind→3個それぞれ desc が STALE、新しい各 role の高さ200→400行へ戻す。別走行で新 DRAW の確保を失敗させ、NOSPC・OUT 0・旧 3 sid と dirty が有効なまま。生きた別 owner の通常 S は BUSY、解放後の同じ番号は STALE。|bind 成功時に旧 DRAW sid を新 ctx へ付け替える。旧 CLIENT/DISPLAY の一方を残す。確保の前に物理を変える。新寸法を旧 sid の高さと比較する。|
+|B bind|DRAW を取らない enter では binding が無く、DRAW と saved の確保0。raw の DISPLAY を lock したままの screen_surface(DRAW) は BUSY で物理不変。400行の DISPLAY/CLIENT/DRAW を個別に取得→200行 bind→3個それぞれ desc が STALE、新しい各 role の高さ200→400行へ戻す。別走行で dirty の確保、新 DRAW の確保をそれぞれ失敗させ、NOSPC・OUT 0・旧 3 sid と dirty が有効なまま。生きた別 owner の通常 S は BUSY、解放後の同じ番号は STALE。|enter で bind する。bind 成功時に旧 DRAW sid を新 ctx へ付け替える。旧 CLIENT/DISPLAY の一方を残す。確保の前に物理を変える。新寸法を旧 sid の高さと比較する。|
 |T rows|両高さで x=0,7,8,639、y=0,h−1、全16番号を PUT→未確定 GET、異なる pitch と padding 番兵。末行の16、短い pitch、範囲外 VA を拒否し DRAW/dirty 不変。|左右 bit 反転、番号を15でマスク、pitch を幅に固定。|
-|T 束入力|正常 FILL→末行の番号16を含む PUT は INVAL、done=fence=0、DRAW・dirty・両 bank とも開始時の値。|走査2で初めて値を検査。|
+|T 束入力|正常 FILL→末行の番号16を含む PUT は INVAL、done=0（4面の adapter は発行を持たないので fence も 0）、DRAW・dirty・両 bank とも開始時の値。READBACK の出力先を後続の HOSTDATA の入力に重ねた束は INVAL、書込み0。|走査2で初めて値を検査。重なりの拒否を外す。|
 |T pattern|同一束 SET_PATTERN(A)→通常 PAT 演算→SET_PATTERN(B)→通常 PAT 演算。異なる kind・fg/bg・payload の独立期待値を両矩形で照合。|両 ex.pat を最後の可変スロットに結ぶ。|
 |D 疎な通知|透明 MONO、色鍵 COPY、SRCKEY 付き HOSTDATA の各々で同一行に2区間、外側に別の未確定1画素。先に2区間だけ確定、穴と隣の端 bit は旧色、外側は次の確定で初めて変わる。鍵/透明で飛ばした画素の DRAW・既存 dirty は不変、全透過後は通知0。MONO+SRCKEY は INVAL。重複 COPY は上下左右で元画像からの期待値と一致。|HOSTDATA の鍵を無視、透明 bg を書く、外接矩形を通知、または前向きに重複を上書き。|
 |P 部分確定|各高さで DP=0/1、端 bit の隣に別番号を配置。1bit・7から8をまたぐ2bit・右端を順に確定。2 bank×4 plane を全比較。部分確定中 DP 書込み0回、WP 復元。|端を1 byte 丸写し、裏 bank に書く。|
@@ -200,11 +205,12 @@ K0 の共通 API は段0担当。K1c は詳細2と一度だけ実装する。各
 |P 旧 geometry/ラスタ|200行への切替直後、旧 CLIENT desc/画面照会は640×200、原点0。行199と200を dirty 登録し旧 present、199だけ表示、200の番兵不変。旧ラスタ再生後に専有を取得し同 owner で gfx_present_raster を呼ぶ。DP・全 DAC・可視画素・saved・dirty の前後一致、旧再生呼出0。|旧高さを400に残す、旧ラスタを _flip_page/DAC 再生へ通す。|
 |H 全面 flip|部分→別矩形→全面を全画素書込み。裏ページの中央には旧表示と異なる値を置く。DP 出力時点で裏の全有効 byte が今回の確定元と一致。逆向きにも繰返し、200行の有効範囲外の番兵を保存。|部分 dirty で反転、裏を1行転送する前に DP を発行。|
 |W 窓 COPY（[境目の表 v4](GFX_LIB2_SHARED.md) の S-C-2）|実 gui_call(26) で S を登録。実 op 4・82 の handler から各交差の欄29出口と slot 362 出口で DRAW・dirty・front・issued を採取し、確定行と照合。|欄29内で確定、rows 成功だけで issued 消去。|
-|W 交換|本人の RESIZE を新 S 検証で失敗させ旧寸法・sid・issued・参照数不変。同世代の子 enter/leave 後に27で bound=1、同じ S に全面 PAINT→COMMIT 成功。別 client の COMMIT は gui_call の slot owner の照合で BUSY・転送0。|交換前に旧 S を解放、往復で有効 BIND を破棄。|
+|W 交換|本人の RESIZE を新 S 検証で失敗させ旧寸法・sid・issued・参照数不変。同世代の子 enter/leave 後に27で bound=1、同じ S に全面 PAINT→COMMIT 成功。別 client が生きている他人の窓 ID を指定した COMMIT は、WM の owned_index の照合で BUSY・copy_window の呼出し0・転送0。|交換前に旧 S を解放、往復で有効 BIND を破棄、窓の持ち主の照合を外す。|
 |C 色|初期16件と mask→RGB 成分8/9、246/247、255 を更新→実効0/17、238/255、255 を取得。画素番号不変、物理色一致。範囲跨ぎ・貸出不可番号は全件無変更。|下位4bit切捨て、0/7を貸出、範囲検査前に1色書く。|
 |C 色表と通知|旧 set/get RGB444 と raw palette_get の×17を突合。窓が0/7を要求すると全拒否、WM が予約色を維持した16色 replace は成功。入力拒否では DAC/表/lease 不変・通知0。成功時だけ lease 交換後にイベント/PAINT。|全表に lease_mask を掛ける、成功前に新色を公開/通知。|
 |C 通常 INDEX8|旧 set、WM replace、親復元の各直後に同じ番号の通常 INDEX8 S を1×1の最近傍 STRETCH で XRGB8888 S へ SW 変換（sys/hal/gfx/v2/sw_stretch.c（sample・gfx2_sw_stretch））。3経路の色を異なる実効 RGB に設定し、session 実効色・DAC×17・旧 shadow×17 と一致。|gfx2_pal 同期を省く。|
-|R 専有親（[境目の表 v4](GFX_LIB2_SHARED.md) の S-O-4）|親の saved と未確定 DRAW に別番号を置き dirty を記録→子 enter→子の mode_set で色と DP/WP を変更→leave。親 mode・色・DP/WP・確定画像を復元。新 sid の GET は親の未確定番号、記録した dirty の present で初めて表示が変わる。|親 DRAW の退避を外す、親 dirty の退避を外す、子の mode_set で親像を解放。|
+|R binding を持つ親（[境目の表 v4](GFX_LIB2_SHARED.md) の S-O-4）|親の DRAW に確定済みの番号 A と未確定の番号 B（dirty）を置く→子 enter→子が DRAW を取り mode_set で色と DP/WP を変更→leave。親の高さ・色・DP=0/WP=1 が戻り、表示は A と B の両方（B は復帰の時に確定）、新 sid の GET も同じ、dirty は空。raw の CLIENT の内容と dirty_queue は譲る前のまま。親の復帰の bind を失敗させると IO・grant なし・console の枝。|親 DRAW の退避を外す、復帰で全面を確定しない、binding を持つ親で session_read_scan を呼ぶ（WP が 0 に戻る）、bind より先に grant を開く。|
+|R Ra266 の route|route の読戻しは成功、cell の確かめだけ失敗にして CUI の leave。leave は IO、文字 VRAM への書込み0、console は閉じたまま。成功の時は console 返却1回・leave は 0。|cell の失敗で console_safe を落とさない、leave が 0 を返す。|
 |R 旧親/文字経路（実装済み、gfx2_session_switch）|旧 raw 親だけ origin=h−1 とし、2行の色が物理 h−1,0 に折り返す設定で子の leave。SAD/SL・旧 DP/WP・可視2行を照合。CUI への復帰は成功時に console 返却1回。|旧原点を0に丸める。|
 |R 次の旧 present（実装済み、gfx2_session_switch）|旧 WP≠DP、非0原点、prev_dirty 内に未登録の CLIENT 値 X、旧 dirty_queue の別ワードに Y。復元後の両 bank 一致と prev_dirty 空を確認。次の旧 present で Y だけ表示、X は旧確定値。|旧 prev_dirty を再利用、子の dirty_queue を戻す。|
 |R 旧 shutdown|旧 shutdown と新 leave を別々に同条件で呼び、物理復元各1回・追加 DP/WP 列0。同一 USER から CUI 復帰後の旧 framebuffer 取得は空・lease なし。GUI 親復元後は子と退避前の親の token/gen が失効、新しい親の lease だけで描画可。|旧 shutdown の物理列も通す。|
@@ -253,24 +259,24 @@ K0 の共通 API は段0担当。K1c は詳細2と一度だけ実装する。各
 |---|---|---|
 | §2.1 | native_ops の version/size と登録時の版・size・全欄の確認 | 部品の読み込み時の module ABI の世代の照合。組込は同じリンク |
 | §2.1 | 切替の tx（gfx2_switch）、next/recovery の予約、prepare・restore・release・set_pending・drop_parent・stop_until の口 | bind_screen の 3 手（確保→既存の起動の列→ctx）。確保の失敗は物理を変える前の NOSPC |
-| §2.1 | 入口の期限 land_us/end_us（100/200 ms）、行ごとの期限の確かめ、100 万 poll、gfx2_fence_wait_until・gfx2_adapter_lost_until・v1_bridge_rebind_until | 既存の display_wait_vsync と GFX2_MODESET_DL。4面は OUT と store だけで失敗しない |
+| §2.1 | 入口の期限 land_us/end_us（100/200 ms）、行ごとの期限の確かめ、100 万 poll、gfx2_fence_wait_until・gfx2_adapter_lost_until・v1_bridge_rebind_until | 既存の gfx_vsync_wait と GFX2_MODESET_DL。4面は OUT と store だけで失敗しない。GDC は VSYNC を出し続ける |
 | §2.1 | GDC の FIFO の途中再開の記録（fifo_pending、未送信位置の保存） | 既存の display_scroll の列 |
-| §2.1 | 親の退避像の所有の移管（tx の captured → 親 session → 借用）と専有親の ctx の保持 | K0b の session が像を 1 か所で持つ。専有親は rows と dirty の写しの 2 手 |
+| §2.1 | 親の退避像の所有の移管（tx の captured → 親 session → 借用）、専有親の ctx の保持、未確定の画素を未確定のまま戻すための確定画像の退避 | K0b の session が像を 1 か所で持つ。binding を持つ親は DRAW の像 1 枚で、復帰の時に全面を確定する |
 | §2.1・§2.4 | checked 版の revoke/regen、unmap 失敗の隔離、emergency CUI、pc98_restore_text_checked | K0b の実装済みの leave と gfx_reinit_surfaces |
-| §2.2 | 束の入力の kernel への複製と NOSPC、READBACK と入力の重なりの保証、通知の仮保存、範囲不明の IO の隔離と復旧 | 入口の範囲の確かめ 1 回。呼出しの間に値は変わらない。4面は書込みで失敗しない |
+| §2.2 | 束の入力の kernel への複製と NOSPC、通知の仮保存、範囲不明の IO の隔離と復旧 | 入口の範囲の確かめ 1 回。READBACK の出力と後続の入力が重なる束は INVAL。4面は書込みで失敗しない |
 | §2.2・§5 F | 4面での束内 fence・公開再送の試験 | 4面は HW の発行が無く fence は 0。詳細3 が HW の提供者で確かめる |
 | §2.3 | 仮切替中の旧 lease・旧入口の BUSY | 切替は 1 回の呼出しの中で終わり、その間ほかの口は呼ばれない |
-| §2.3 | 全面 flip の recovery の予約、2 回目の帰線の確認、DP 後の巻戻し、TIMEOUT | 既存の帰線待ち→DP/WP。着地は §5 H の実機観測 |
-| §2.4 | gfx2_dispatch_client（gui_call の実 op の記録と USER frame の照合、非局所退出での解除） | gui_call の slot owner の照合（既存）と WM の窓の対応 |
+| §2.3 | 全面 flip の recovery の予約、2 回目の帰線の確認、DP 後の巻戻し、TIMEOUT | 既存の gfx_vsync_wait→DP/WP。上限は付けない。着地は §5 H の実機観測 |
+| §2.4 | gfx2_dispatch_client（gui_call の実 op の記録と USER frame の照合、非局所退出での解除） | gui_call が渡す owner と、WM の既存の owned_index の 1 回の照合 |
 | §5 | B 予約・B 最終設定と期限・F の 5 行・P の仮切替の部分 | 上の各行のとおり |
 
 ### 埋めた欠け
 - §2.1: 切替の口の持ち主。設計は tx と 7 つの提供者の口を求めたが、実装済みの K0b は session の 6 欄で、合う宣言が無かった。bind_screen の 3 手と native_release の 1 欄に決めた。
-- §2.1: 専有親の退避と復帰の手順と持ち主（K1c の停止 1・2 件目と同じ型）。K1c が capture_parent・restore_parent に足す 2 手として書いた。
+- §2.1: binding を持つ親の退避と復帰の手順と持ち主（K1c の停止 1・2 件目と同じ型）。bind する時点を 3 つに決め、K1c が capture_parent・restore_parent に足す順を書いた。確定画素の読戻しは持たない（4面の読戻しは WP を 0 に戻すため）。
 - §2.2: 束の入力の読み方。既存の 2 走査のまま、直に読むと決めた。
-- §2.4: BIND 台帳の持ち主（kernel の window_copy.c）と、本人の照合の持ち主（gui_call の slot owner）。
-- §2.4: leave の文字画面への復帰の持ち主。K0b の実装済みの経路と決めた。
+- §2.4: BIND 台帳の持ち主（kernel の window_copy.c）と、窓の持ち主の照合の持ち主（WM の owned_index、copy_window の前に 1 回）。
+- §2.4: leave の文字画面への復帰の持ち主。K0b の実装済みの経路と決めた。Ra266 の cell の確かめが失敗した時に console を開かない事と、CUI の leave が IO を返す事は、既存の 2 か所の直しとして残した（実機の経路の安全のため）。
+- §2.1・§2.3: 物理を変える前に揃える物（raw の map の BUSY、dirty と alias の枠、DRAW と saved）の順と、帰線の待ちに使う関数（gfx_vsync_wait）と上限を付けない根拠。
 
 ### 後で削る候補（実装済みの試験）
-- tests/registry.toml の gfx2_planar_reserve（予約 3 箇所の失敗と仮切替中の拒否）、gfx2_planar_landing（DP 後の復元と残り 5 ms の待ち）、gfx2_planar_budget（14 箇所の停止再開と 100/200 ms の期限）と各 fixture。設計から外した順序の模擬。
-
+- tests/registry.toml の gfx2_planar_reserve・gfx2_planar_landing・gfx2_planar_budget のうち、予約の tx・仮切替・期限の停止再開という順序に固有の期待だけ。旧表示・色・参照（sid の失効、DP/WP、両 bank の画素）の観測は残す。

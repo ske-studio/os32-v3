@@ -1,7 +1,7 @@
 # gfx-lib2 詳細4　動画面・拡縮　第6稿
 
 > 出所: gfx-lib2 の d4/DESIGN.final.md（2026-12-05、fable reviewer 全体承認、P1 0件）。
-> 状態: **現行 (2026-12-06)** — 確定 (fixture 先行) (2026-12-05、境目の表 SHARED v4 に合わせた r6、sol の確かめ CHECK.r6、PM が末尾の行を反映)。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。書き換えの後の独立レビューは未実施。
+> 状態: **現行 (2026-12-06)** — 2026-12-05 の版が確定 (fixture 先行) (境目の表 SHARED v4 に合わせた r6、sol の確かめ CHECK.r6、PM が末尾の行を反映)。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。承認と確定は 2026-12-05 の版に対する物。この版は sol のレビュー r1（要修正）の直しを反映した所で、確定は再レビューの後。
 
 基点 main 3e9748338。段0は [公開 ABI・内部の表・不変条件](GFX_LIB2_DESIGN.md)、境目は [境目の表 v4](GFX_LIB2_SHARED.md)。
 
@@ -105,7 +105,7 @@ int gfx2_video_blit(GX *g,GXSurface *dst,const BlitArgs *args);
 |0221、無補正NV12 CONVERT、NV12 BLIT bilinear/bicubic|1,0,1,1。CONVERT は等倍の色変換。独立した nearest の証拠を採らず0,0,1,1。|
 |他の有効組、補正あり、他装置の本票操作|0,0,1,1。Trident の持続表示は詳細5。保留項目は有効組を割り当てない。|
 
-GF/gf_v2_ops.c に gf_video_hw_ops を定義し、GF 部品が packed 候補の欄で loader に渡す。動画表 gfx2_video_hw_ops は query の関数ポインタだけを持ち、版・size の欄を置かない。loader と HAL は表の版・size・全域・callback の text 番地を確かめない。部品の読み込み時の module ABI の世代の照合（sys/kern/module/module_image.c の module_image_header、module_abi_gen と ops_version）で足りる。装置 ID の出所は GF/geforce_platform.c の resources->identity.device（0221 は 0x022110de）。候補の欄と照会元は [境目の表 v4](GFX_LIB2_SHARED.md) の S-R-5。部品の解除では adapter の登録が消え、照会は S-R-1 の未登録の拒否になる。動画照会だけを閉じる状態は持たない。
+GF/gf_v2_ops.c に gf_video_hw_ops を定義し、GF 部品が既存の GfxBackend（sys/include/gfx_hal.h）の末尾の video_hw・video_pci_id の欄で渡す。動画表 gfx2_video_hw_ops は query の関数ポインタだけを持ち、版・size の欄を置かない。loader と HAL は表の版・size・全域・callback の text 番地を確かめない。部品の読み込み時の module ABI の世代の照合（sys/kern/module/module_image.c の module_image_header、module_abi_gen と ops_version）で足りる。装置 ID の出所は GF/geforce_platform.c の resources->identity.device（0221 は 0x022110de）。欄と照会元、世代の入力（contracts）は [境目の表 v4](GFX_LIB2_SHARED.md) の S-R-5。部品の解除では adapter の登録が消え、照会は S-R-1 の未登録の拒否になる。動画照会だけを閉じる状態は持たない。
 
 ### 発行順と整数処理
 
@@ -171,7 +171,7 @@ V/video_snapshot.c の video_snapshot は video_plan_input で Frame を解決�
 |段（各半日〜1日）|変更（新設、概算行数。指定以外は基点を利用）|依存と並行|
 |---|---|---|
 |4a|sdk/include/os32/os32_gfx2_video.h 80、sdk/rust/os32api/src/gfx2_video.rs 70、V/video_layout.c 70（plane 計算）、userland/lib/gfx/v2/video_frame.c 70（割当と解放）、C4 の割当世代・free_ref  を K0a 生成済みの slot 363 に接続（版98を維持）、of_fb と共通通常 S の割当判定、両機種5形式の割当・ABI fixture|段0後。ABI/割当の受入を先に行う。|
-|4b|V/video_plan.c、video_caps.c、video.h、video_snapshot.c、V/fence.c（末尾「既存の直し」の2件）。GF の照会実体と候補の欄は [境目の表 v4](GFX_LIB2_SHARED.md) の S-R-5、照会登録は S-R-2。|4a と詳細1/2の DRAW・scan 保護後。|
+|4b|V/video_plan.c、video_caps.c、video.h、video_snapshot.c。GF の照会実体は GF/gf_v2_ops.c、渡す欄は sys/include/gfx_hal.h の GfxBackend の末尾の video_hw・video_pci_id（[境目の表 v4](GFX_LIB2_SHARED.md) の S-R-5）、照会登録は S-R-2。動画表の型を宣言する V/video.h を tools/prototypes/geforce_imports.def の contracts と build/geforce-module.mk の GEFORCE_DEF_SOURCES に足す。|4a と詳細1/2の DRAW・scan 保護後。|
 |4c|V/video_upload.c 約110（全 plane の同期転送）、段0 dispatcher の code 3 分岐約12行、caller の read-probe の fixture|4b後、4dの整数核と並行。|
 |4d|V/video_sample.c 約145（整数採色・フィルタ）、V/video_blit.c 約95（書込み・dirty）、dispatcher の code 7 分岐約12行、帯通知と整数画素 fixture|4bと詳細3の宛先色・転送後。4cと結合して画素受入。|
 |4e|userland/lib/gfx/v2/video_draw.c 約60（flush・同期口）、詳細8と共有する userland/diag/gfxdiag.c に同一入力の動画項目約45行、tests/support/fixtures/gfx2/gfx2_video_*.c と tests/registry.toml に全25組と共有 GX の結合試験・変異|4c/d、専有/packed DRAW 接続後。詳細5/6への引渡し。|
@@ -217,7 +217,7 @@ V/video_snapshot.c の video_snapshot は video_plan_input で Frame を解決�
 |4a/b|gfx2_abi、gfx2_caps_size、gfx2_format_id、gfx2_alloc_rollback、gfx2_alias_owner、gfx2_surface_state。GFX2_Op=80、SurfaceDesc=32、fmt0拒否、単一面の rollback を保つ。新 payload の offset/size は別 fixture に置く。|
 |4b|gfx2_owner_release（tests/registry.toml（gfx2_owner_release））、gfx2_register_twice、gfx2_module_abi、gfx2_module_text は既存の期待を保つ。新しい動画の表に版・size・text の検証を足さない。gfx2_gf_channel、gfx2_gf_range、gfx2_gf_readback、gfx2_how、gfx2_unsupported。既存 STRETCH の exact 除外を維持。GF の物理能力定数を理由に既存 command の期待を緩めない。|
 |4b fence・回収|gfx2_fence_wrap、gfx2_fence_failure、gfx2_fence_order、gfx2_cpu_end の CPU begin で backend TIMEOUT の期待を IO に更新。gfx2_owner_release は、5c が layer の停止口を結ぶ段で単体リンクに stub を足す。gfx2_pin、gfx2_pin_limit、gfx2_pin_skip は触らない（snapshot は pin を使わない）。|
-|4b GF 候補の初期化子|gfx2_gf_scan と kdebug_display（tests/registry.toml（gfx2_gf_scan・kdebug_display））。GF の共有宣言で gf_video_hw_ops の型を合わせ、module 本番と登録 fixture は GF/gf_v2_ops.c の実定義にリンク。単体 scan は tests/gfx/gfx2_gf_scan.py のリンクに同じ型の fixture 定義を tests/support/fixtures/gfx2/gfx2_gf_scan.c から供給する。kdebug_display は tests/gfx/kdebug_display.py（verify_probe_build） で GF 部品の候補と既存 backend の初期化子を製品・診断それぞれで確認し、共有宣言を両構成で読めるようにする。|
+|4b GF の GfxBackend の初期化子|gfx2_gf_scan と kdebug_display（tests/registry.toml（gfx2_gf_scan・kdebug_display））。GF の共有宣言で gf_video_hw_ops の型を合わせ、module 本番と登録 fixture は GF/gf_v2_ops.c の実定義にリンク。単体 scan は tests/gfx/gfx2_gf_scan.py のリンクに同じ型の fixture 定義を tests/support/fixtures/gfx2/gfx2_gf_scan.c から供給する。kdebug_display は tests/gfx/kdebug_display.py（verify_probe_build） で GF 部品の backend の初期化子を製品・診断それぞれで確認し、共有宣言を両構成で読めるようにする。|
 |4c/d|gfx2_batch_snapshot、gfx2_submit_scan、gfx2_backing_submit、gfx2_sync_lock、gfx2_sw_stretch、gfx2_format。tests/registry.toml（gfx2_format_id・gfx2_sw_stretch・gfx2_surface_state） の形式範囲、中心座標、状態遷移の変異点は既存のまま、新しい動画経路の変異は §5 に登録。|
 |各段・4e|src_owner、build_sources、include_layers、link_layers、ppc_common_compile、touch した入力を組む登録検査、追加／変更した検査は --mutate。最終ソースで両機種の make all と像上限、PC-98 の静的/shlib と PowerMac の静的で同じ SDK 入口を確認。|
 ## 既存の直し (台帳の候補)
@@ -244,7 +244,7 @@ V/video_snapshot.c の video_snapshot は video_plan_input で Frame を解決�
 |---|---|---|
 | §2 割当 | create の最後の ag の再照合、desc の寸法・形式の照合 | 入口の1回の確認。面は kernel が要求どおりに作る |
 | §2 割当 | free_ref の「動画 hold 中は BUSY」 | lock 中の BUSY と scan 参照 |
-| §2 能力照会 | 動画表 gfx2_video_hw_ops の版・size・全域・text 番地の検証、detach で動画照会だけを閉じる状態、旧 callback の呼出しを数える試験 | 部品の読み込み時の module ABI の世代の照合。部品の解除で adapter の登録が消える |
+| §2 能力照会 | 動画表 gfx2_video_hw_ops の版・size・全域・text 番地の検証、detach で動画照会だけを閉じる状態、旧 callback の呼出しを数える試験 | 部品の読み込み時の module ABI の世代の照合（V/video.h を GF の contracts に足す）。部品の解除で adapter の登録が消える |
 | §2 発行順 3 | 経路なしの実行の前の待ち専用口（video_wait_ref、gfx2_fence_record） | 待たずに NOSYS。既知の故障は入口の adapter の状態で IO |
 | §2 発行順 3 | UPLOAD の入力の snapshot（owner のページの確保・NOSPC・返却・返却失敗の台帳） | 呼出しの間アプリは走らないので、probe 済みの行を USER から直に読む |
 | §2 発行順 4 | video_hold の R/W の access、hold 同士の BUSY、own_holds の除外、writer 待ち→再照合→reader 待ち→再照合、resolve の callback | 既存の gfx2_cpu_begin が面の last_write・last_read を待つ。口は同期で、戻った時に終わっている |
@@ -269,4 +269,4 @@ V/video_snapshot.c の video_snapshot は video_plan_input で Frame を解決�
 コードと試験はこの棚卸しでは直していない。
 - tests/registry.toml の gfx2_video_order と tests/support/fixtures/gfx2/gfx2_video_order.c: hold の R/W・own_holds・resolve・休止組・隔離・返却待ちの模擬と、その変異 22 件（gfx2_video_alias_by_sid・gfx2_video_free_always_busy など）。残せるのは gfx2_video_restore_old と snapshot の画素の観測。
 - tests/registry.toml の gfx2_upload_copy: 変異 gfx2_upload_header_reread・gfx2_upload_peer_recopies_header・gfx2_upload_tail_recopies_header と「先頭 1 回・残部取得 0」の期待。短い長さの 2 件は残す。
-- tests/registry.toml の gfx2_mpeg_wait: resolver・stop_lost・逆順解除の結線を待つ期待 RED。
+- tests/registry.toml の gfx2_mpeg_wait: resolver・stop_lost・逆順解除の結線を待つ期待 RED だけ。待ちが読取りだけである事を見る gfx2_mpeg_wait_read_only は残す。

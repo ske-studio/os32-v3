@@ -1,7 +1,7 @@
 # gfx2 描画ライブラリ　段0の約束（第8稿）
 
 > 出所: gfx-lib2 の DESIGN.final.md（2026-12-05、fable reviewer 全体承認、P1 0件）。
-> 状態: **現行 (2026-12-06)** — fable reviewer 全体承認版。段の状態は TASK_GFX_LIB2 に記録する。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。書き換えの後の独立レビューは未実施。
+> 状態: **現行 (2026-12-06)** — 2026-12-05 の版が fable reviewer の全体承認版。段の状態は TASK_GFX_LIB2 に記録する。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。承認と確定は 2026-12-05 の版に対する物。この版は sol のレビュー r1（要修正）の直しを反映した所で、確定は再レビューの後。
 
 | 設計 | 全文 |
 |---|---|
@@ -76,13 +76,13 @@ GFX2_ModeInfo の末尾 reserved（offset 36、W）を scan_pool とする。全
 拡張番号は独立の GFX2_EXT_*。1 MASKED_ROP、2 COMPOSITE、3 VIDEO_UPLOAD、4 OVERLAY_SET、5 OVERLAY_OFF、6 MPEG_BLOCK、7 VIDEO_BLIT を予約。32〜42 は順に 3D_DRAW、3D_RASTER、3D_VERTEX、3D_TEXTURE、3D_PROGRAM、3D_CONSTANT、3D_TARGET、3D_CLEAR、3D_DEPTH_STENCIL、3D_BLEND、3D_QUERY。未知 code・不正長は INVAL。K0 の予約口は active/gen と header（bytes=8）確認後 NOSYS、出力・状態・fence は不変。3D は全機種で now_hw=now_sw=exact=0。NV44A の hw は確認済み分類だけ。2D・動画の payload、能力の入力別細分は詳細票で追加する。
 8 は照会専用 GFX2_EXT_TILED_SURFACE。ext_caps(8) の hw は装置の tiled 面対応の証拠、now_hw/now_sw は現提供経路で公開 tiled 面を割当・利用できるか、exact は公開 layout 契約の充足。初期 linear のみなら now と exact は0。extended(8) は INVAL。3D_TEXTURE（35）はテクスチャ命令の能力を返す。詳細7で両 code を別々に照合する。
 公開エラーは INVAL（-9、引数・形式・長さ）、VERSION（-12、GUI 版不一致）、BUSY（-17、他 owner・排他・復帰中）、STALE（-11、失効・世代違い）、NOSPC（-4、資源不足）、NOSYS（-10、正当な入力に対応経路なし）、IO（-1、装置故障）。LOST は装置状態。実面照会の how は NOSUPPORT=0、SW=1、HW=2。
-TIMEOUT（-19）は flip・mode_set・present・SET/OFF が期限内に終わらず、旧表示への復元を完了し装置が健全な場合に返す。fence の待ちの期限切れは装置故障として IO。
-公開の flip と mode_set は、期限内に着地か巻戻しを終えて最終の rc を返す。AGAIN を返さない。
+TIMEOUT（-19）は、提供者の装置の待ち（帰線・GE の idle・DDC など）が既存の上限の中で終わらなかった時に、提供者の rc をそのまま返す値。HAL は旧表示への復元をしない。fence の待ちの期限切れは装置故障として IO。
+公開の mode_set は同期で、戻った時に結果が決まっている。公開の flip は、提供者（GF）が引数の期限の中で着地を確認できなかった時に AGAIN を返す。要求は pending のまま残り、次の flip・vblank_wait・fence_query が既存の gfx2_flip_poll で着地を確かめて旧 scan を退役させる。pending の間の flip は BUSY。flip_done を持たない提供者は flip が同期で、戻った時に着地している。DRAW の binding を持つ head の flip は BUSY（詳細2 §2.5）。旧表示への巻戻しは持たない。
 有効世代で判明した装置故障は発行前でも IO、失効世代は STALE。 SW 再送を許すのは、有効な同一世代で対象命令が副作用前の不適合 NOSYS を返し、先行 HW fence がないか正常完了した場合だけ。
 
-submit の done は受理済みの件数、fence はその adapter の最新の発行済み fence（今の gfx2_submit の戻り。HW の発行が一度も無い adapter では0）。束が発行前に拒否された時は done=0。GX は非零の fence を保存し、次の同期で 1 回待つ。同じ adapter の失敗として記録済みの f は wait(f) が STALE、query が failed_upto を返す。
+submit の done は受理済みの件数、fence はその adapter の最新の発行済み fence（今の gfx2_submit の戻り。HW の発行が一度も無い adapter では0）。束が発行前に拒否された時は done=0。GX は非零の fence を保存し、次の同期で 1 回待つ。同じ adapter の失敗として記録済みの f は wait(f) が STALE、query が failed_upto を返す。完了済みの f の wait は adapter が LOST でも 0。束の結果ごとの done・fence・adapter の状態は詳細3 §2.3 の表。束の中で、READBACK の出力先のメモリが後続の命令の入力（HOSTDATA・MONO・柄）のメモリと重なる時は、発行の前に INVAL。
 
-GUI protocol 3 を os32_gui_shared.h と gui/proto.rs で共有する。offset は各16KiB slot 先頭からのバイト数。version@0 は u16、req@16、resp@528、ring@1040。gui_call の戻りは i32。INIT 以外の公開 op は slot owner と版を照合する。
+GUI protocol 3 を os32_gui_shared.h と gui/proto.rs で共有する。offset は各16KiB slot 先頭からのバイト数。version@0 は u16、req@16、resp@528、ring@1040。gui_call の戻りは i32。INIT 以外の公開 op は、kernel が渡す呼び手の owner で slot を引く。版の照合は INIT の 1 回。窓を指定する op は、WM が窓の持ち主を 1 回照合する（[境目の表](GFX_LIB2_SHARED.md) S-C-2）。
 
 |op・arg|要求|応答・戻り|
 |---|---|---|
@@ -98,7 +98,7 @@ GUI protocol 3 を os32_gui_shared.h と gui/proto.rs で共有する。offset �
 
 ## B　内部の表の型
 
-native_ops は kernel と提供者（組込・部品）の間の内部の表で、版・size の欄を持たない。offset とバイト数は C の宣言が正。宣言の違う部品は、読み込み時の module ABI の世代の照合が拒む（[境目の表](GFX_LIB2_SHARED.md) S-R-5）。WM の表（WmGfx）は実装済みの version@0・size@4 の欄を持ち、取得口 gfx_table_get(version, required) が 1 回だけ照合する。利用者は欄ごとに見直さない。どちらの表も新しい関数は末尾に追加する。ILP32 の関数ポインタは4B。
+native_ops は kernel と提供者（組込・部品）の間の内部の表で、版・size の欄を持たない。offset とバイト数は C の宣言が正。渡す場所は、組込も部品も、既存の GfxBackend（sys/include/gfx_hal.h）の末尾の欄。宣言の違う部品は、読み込み時の module ABI の世代の照合が拒む。世代の入力に型のヘッダを足す段は [境目の表](GFX_LIB2_SHARED.md) S-R-5。WM の表（WmGfx）は実装済みの version@0・size@4 の欄を持ち、取得口 gfx_table_get(version, required) が 1 回だけ照合する。利用者は欄ごとに見直さない。どちらの表も新しい関数は末尾に追加する。ILP32 の関数ポインタは4B。
 
 組込と module は同じ native_screen と native_ops を使う。先頭2関数は provider、残る4関数は bind が返す head/mode の ctx を受ける。
 ```c
@@ -142,7 +142,7 @@ run_native と rows は、戻った時に完了している。完了を待たな
 - WM が窓の描画を止めた時は、その窓の持ち主を必ず起こす。 （詳細8）
 - 別の持ち主の面を読めるのは copy_window だけ。通常の submit の面の解決は持ち主をまたがない。copy_window はどの提供者でも結果を出す (native の COPY が無ければ rows)。 （詳細1・2）
 - run_native と rows は、戻った時に完了している。完了を待たない発行は emit/kick/fence だけ。 （詳細1・2）
-- 公開の flip と mode_set は、期限内に着地か巻戻しを終えて最終の rc を返す。AGAIN を返さない。 （詳細2）
+- 公開の mode_set は同期。公開の flip は着地を確認できなければ AGAIN を返し、pending は次の poll で退役する。巻戻しは持たない。 （詳細2）
 - 有効世代で判明した装置故障は発行前でも IO、失効世代は STALE。 （詳細3）
 - 画面変更は有効な owner/grant に限る。物理切替後の旧 alias は失効する。切替は 1 回の呼出しの中で終わる。 （詳細2・8）
 - scan・fence・DMA が参照する backing と AS は、使用中は解放も再利用もしない。 （詳細2・8）
@@ -175,4 +175,5 @@ run_native と rows は、戻った時に完了している。完了を待たな
 | B・C | 範囲不明の IO の後の DRAW の隔離と復旧 | adapter の LOST |
 | C | 仮所有中の画面の非公開の状態 | 切替は 1 回の呼出しの中で終わる |
 | A | submit の fence を「束の最後の HW fence」「失敗対象を含む fence」に作り替える事 | 今の gfx2_submit の戻り。GX は非零なら保存して 1 回待つ |
-
+| A・C | flip・mode_set が「期限内に着地か巻戻しを終える」事、TIMEOUT の前の旧表示への復元、flip の AGAIN の禁止 | 今の gfx2_flip・gfx2_flip_poll（AGAIN と次の poll での退役）。mode_set は同期。TIMEOUT は提供者の待ちの rc をそのまま返す |
+| A | INIT 以外の op ごとの版の照合 | INIT の 1 回。窓の持ち主は WM が 1 回照合する |
