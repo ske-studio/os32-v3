@@ -86,6 +86,40 @@ pub fn arm(saved: &[u8; 48]) {
     }
 }
 
+extern "C" {
+    fn libos32gfx_active_adapter() -> i32;
+    fn libos32gfx_suspend() -> i32;
+    fn libos32gfx_attach_checked() -> i32;
+}
+
+pub fn reserve(saved: &[u8; 48]) -> Result<(u32, &'static crate::ffi::WmGfx), i32> {
+    let service = crate::ffi::shell_service().ok_or(crate::ffi::OS32_ERR_NOSYS)?;
+    let mut table = core::ptr::null();
+    let rc = unsafe { (service.gfx_table_get)(1, 140, &mut table) };
+    if rc != 0 { return Err(rc); }
+    let a = unsafe { libos32gfx_active_adapter() };
+    if a < 0 { return Err(a); }
+    let rc = unsafe { libos32gfx_suspend() };
+    if rc != 0 { return Err(rc); }
+    let table = unsafe { &*table };
+    let rc = unsafe { (table.handoff_arm)(a as u32, 1) };
+    if rc != 0 {
+        unsafe { libos32gfx_attach_checked(); }
+        return Err(rc);
+    }
+    arm(saved);
+    Ok((a as u32, table))
+}
+
+pub fn attach() {
+    unsafe { libos32gfx_attach_checked(); }
+}
+
+pub fn cancel(a: u32, table: &crate::ffi::WmGfx) {
+    unsafe { (table.handoff_arm)(a, 0); libos32gfx_attach_checked(); }
+    reset();
+}
+
 /// [`observe`] が見つけた変化。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Change {

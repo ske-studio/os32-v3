@@ -53,6 +53,7 @@
 #define GFX2_FLIP_VBLANK 1
 #define GFX2_ROLE_DISPLAY 1
 #define GFX2_ROLE_CLIENT 2
+#define GFX2_ROLE_DRAW 3
 #define GFX2_CONN_VGA 1
 #define GFX2_CONN_DVI_I 2
 #define GFX2_CONN_DVI_D 3

@@ -52,6 +52,7 @@ int v1_bridge_rebind(void) { binds++; return 0; }
 u32 paging_current_cr3(void) {return 0;}
 u32 paging_kernel_pd_phys(void) {return 0;}
 void paging_load_cr3(u32 p) {}
+int lease_cancel_surface(u32 sid) { (void)sid; return 0; }
 int lease_revoke_surface(u32 sid) {return 0;}
 int ledger_surface_regen(u32 sid,const struct ledger_surface *s) {return 1;}
 void display_provider_console_return(void) {}

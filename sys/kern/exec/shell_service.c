@@ -15,6 +15,8 @@
  *  sys/kern/exec/exec.c に入る。ホスト試験は shell_service_host.c (旧版 9520172b43c3)。
  * ======================================================================== */
 #include "shell_service.h"
+#include "sys/hal/gfx/v2/session.h"
+#include "sys/hal/gfx/v2/gfx2_int.h"
 #include "sys/hal/gfx/v2/extended.h"
 #include "pgalloc.h"
 #include "paging.h"
@@ -178,8 +180,18 @@ static __attribute__((noinline)) int wm_reserved(u32 slot, u32 ret_addr)
         return wm_reserved(slot, (u32)__builtin_return_address(0)); \
     }
 
-WM_RESERVED(0, display_enter, (u32, u32 *, u32 *))
-WM_RESERVED(1, display_leave, (u32))
+static __attribute__((noinline)) int wm_display_enter(u32 mode, u32 *adapter, u32 *gen)
+{
+    if (!wm_context((u32)__builtin_return_address(0))) return OS32_ERR_INVAL;
+    return gfx_enter_for(APP_ID_SHELL, mode, adapter, gen);
+}
+
+static __attribute__((noinline)) int wm_display_leave(u32 adapter)
+{
+    if (!wm_context((u32)__builtin_return_address(0))) return OS32_ERR_INVAL;
+    return gfx_leave_for(APP_ID_SHELL, adapter);
+}
+
 WM_RESERVED(2, adapter_gen, (u32, u32 *))
 WM_RESERVED(3, caps, (u32, GFX2_Caps *, u32))
 WM_RESERVED(4, session_info, (u32, GFX2_SessionInfo *))
@@ -224,6 +236,24 @@ WM_RESERVED(30, unbind_window, (u32))
 WM_RESERVED(31, palette_replace, (u32, u32, const u32 *))
 #undef WM_RESERVED
 
+static __attribute__((noinline)) int wm_handoff_arm(u32 a, u32 enable)
+{
+    if (!wm_context((u32)__builtin_return_address(0))) return OS32_ERR_INVAL;
+    struct gfx2_adapter *active = gfx2_active();
+    if (!active || active->index != a) return OS32_ERR_INVAL;
+    return appslot_gfx_arm(enable);
+}
+
+static __attribute__((noinline)) int wm_head_info(u32 a, u32 head, GFX2_HeadInfo *out)
+{
+    struct gfx2_ext_caller caller;
+    GFX2_HeadInfo info;
+    if (!wm_caller(&caller, (u32)__builtin_return_address(0))) return OS32_ERR_INVAL;
+    int rc = gfx2_head_info(a, head, &info);
+    if (rc) return rc;
+    return copy_to_caller(&caller.access, out, &info, sizeof(info)) ? 0 : OS32_ERR_INVAL;
+}
+
 static const WmGfx wm_gfx = {
     .version = 1, .size = sizeof(WmGfx),
     .display_enter = wm_display_enter,
@@ -258,6 +288,8 @@ static const WmGfx wm_gfx = {
     .copy_window = wm_copy_window,
     .unbind_window = wm_unbind_window,
     .palette_replace = wm_palette_replace,
+    .handoff_arm = wm_handoff_arm,
+    .head_info = wm_head_info,
 };
 
 static __attribute__((noinline)) int shell_gfx_table_get(u32 version, u32 required,

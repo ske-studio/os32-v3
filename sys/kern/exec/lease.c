@@ -111,7 +111,7 @@ int lease_acquire(struct addrspace *as, const struct lease_authority *auth,
     return 0;
 }
 
-int lease_release(struct addrspace *as, u32 token)
+static int release_token(struct addrspace *as, u32 token, int cancel)
 {
     u32 i;
     unsigned int saved;
@@ -131,15 +131,20 @@ int lease_release(struct addrspace *as, u32 token)
         sf->lease_count--;
         if (sf->closing && !sf->lease_count) (void)ledger_surface_release(l->sid);
         irq_restore(saved);
-        if (display) exec_surface_bridge_end(bridge_access);
-        if (restore) exec_surface_restore_on_leave();
+        if (!cancel && display) exec_surface_bridge_end(bridge_access);
+        if (!cancel && restore) exec_surface_restore_on_leave();
         return 0;
     }
     return LEASE_INVAL;
 }
 
+int lease_release(struct addrspace *as, u32 token)
+{
+    return release_token(as, token, 0);
+}
+
 /* A failed slot must not prevent independent slots from being revoked. */
-int lease_revoke_sid(struct addrspace *as, u32 sid)
+static int revoke_sid(struct addrspace *as, u32 sid, int cancel)
 {
     u32 i;
     int failed = 0;
@@ -150,27 +155,42 @@ int lease_revoke_sid(struct addrspace *as, u32 sid)
     for (i = 0; i < MEM_LEASE_MAX; i++)
         if (as->leases[i].token &&
             (sid == LEDGER_MAX_SURFACES || as->leases[i].sid == sid) &&
-            lease_release(as, as->leases[i].token)) {
+            release_token(as, as->leases[i].token, cancel)) {
             failed++;
             lease_revoke_fail_count++;
         }
     return failed;
 }
 
+int lease_revoke_sid(struct addrspace *as, u32 sid)
+{
+    return revoke_sid(as, sid, 0);
+}
+
 /* The gfx caller owns the short master/IRQ interval, including ref checks. */
-int lease_revoke_surface(u32 sid)
+static int revoke_surface(u32 sid, int cancel)
 {
     int failed = 0;
     for (int id = APP_ID_SHELL; id <= APP_ID_MAX; id++) {
         AppSlot *a = appslot_at(id);
-        if (a && a->as && a->as->pd_phys) failed += lease_revoke_sid(a->as, sid);
+        if (a && a->as && a->as->pd_phys) failed += revoke_sid(a->as, sid, cancel);
     }
     return failed;
 }
 
+int lease_revoke_surface(u32 sid)
+{
+    return revoke_surface(sid, 0);
+}
+
+int lease_cancel_surface(u32 sid)
+{
+    return revoke_surface(sid, 1);
+}
+
 int lease_revoke_all(struct addrspace *as)
 {
-    int failed = lease_revoke_sid(as, LEDGER_MAX_SURFACES);
+    int failed = revoke_sid(as, LEDGER_MAX_SURFACES, 1);
     lease_revoke_all_fail_count += (u32)failed;
     return failed;
 }

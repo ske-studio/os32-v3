@@ -1,6 +1,14 @@
 //! Graphics ABI shared with the C SDK.
 
 #[repr(C)]
+pub struct GFX2_HeadInfo {
+    pub head: u32, pub attached: u32, pub connector_mask: u32,
+    pub x: i16, pub y: i16, pub w: u16, pub h: u16,
+    pub rotation: u32, pub mode_id: u32, pub scanout_sid: u32,
+    pub fmt_scanout: u32, pub max_w: u16, pub max_h: u16, pub reserved: [u32; 6],
+}
+
+#[repr(C)]
 #[derive(Copy, Clone)]
 pub struct GFX2_SessionInfo {
     pub owner_app: u32,

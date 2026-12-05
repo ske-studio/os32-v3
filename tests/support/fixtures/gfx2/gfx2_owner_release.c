@@ -18,7 +18,7 @@ int gfx2_unmap(struct gfx2_surf *s)
 {
     unmaps++;
     if (fail_unmap) return OS32_ERR_IO;
-    s->map_as = 0; s->map_va = s->map_npages = 0;
+    gfx2_map_detach(s);
     return 0;
 }
 void gfx2_map_detach(struct gfx2_surf *s)
@@ -129,8 +129,8 @@ static int cases(void)
     EXPECT(destroys == 1 && !quar_pages && !violation);
     reset(); s = surface(1, GFX2_POOL_GART); fail_unmap = 1; fail_destroy = 1;
     EXPECT(gfx2_owner_release(&as) == OS32_ERR_IO);
-    EXPECT(detaches == 1 && !s->map_as && !s->map_va && !s->map_npages && drops == 1);
-    EXPECT(s->owner != as.owner && s->state == GFX2_ST_QUAR && (s->flags & GFX2_SF_KEEP));
+    EXPECT(!detaches && s->map_as == &as && s->map_va && s->map_npages == 3 && !drops);
+    EXPECT(s->owner == as.owner && s->state == GFX2_ST_QUAR && (s->flags & GFX2_SF_KEEP));
     as.owner = 0xccccccccu;
     gfx2_quarantine_drain(&gfx2_adapters[0]);
     EXPECT(!destroys && gfx2_leak_pages == 3 && !violation);
@@ -155,8 +155,8 @@ static int cases(void)
     alias->state = GFX2_ST_LOCKED_RO; alias->staging = (u8 *)1;
     staging_pages = 2; fail_unmap = 1;
     EXPECT(gfx2_owner_release(&as) == OS32_ERR_IO);
-    EXPECT(kept_staging == 2 && !alias->staging && !alias->map_as);
-    EXPECT(!(alias->flags & GFX2_SF_KEEP) && alias->state == GFX2_ST_IDLE && !destroys);
+    EXPECT(staging_pages == 2 && alias->staging && alias->map_as == &as);
+    EXPECT((alias->flags & GFX2_SF_KEEP) && alias->state == GFX2_ST_QUAR && !destroys);
     reset(); s = surface(1, GFX2_POOL_GART);
     EXPECT(gfx2_surf_quarantine(s) == 0 && !s->map_as && transfers == 1);
     s->adapter = 1; gfx2_quarantine_drain(&gfx2_adapters[0]); EXPECT(!destroys);

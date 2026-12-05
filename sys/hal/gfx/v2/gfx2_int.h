@@ -54,6 +54,7 @@ struct gfx2_surf {
     u8 head, role;                       /* C4 (別名だけ。同期層の ctx を引く head) */
     struct gfx2_rect dirty;              /* C4 (gfx2_dirty_add)、C13 の present が未転送の外接矩形を残す */
     struct addrspace *map_as; u32 map_va, map_npages; /* C7 だけ */
+    struct addrspace *held_as;        /* Exit record, kept with the quarantined PFNs. */
     u8 *staging; u32 staging_pitch;      /* C7 (同期の面の lock の写し) */
     u32 staging_pfn, staging_n, staging_owner; /* C7 (staging の連続の頁と持ち主、§7-5) */
     u8 *kva;                             /* C4 (作成の時に be->kva)・C18 (SYSMEM の P2V)。GART の面は NULL (§7-2) */

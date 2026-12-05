@@ -79,6 +79,8 @@ pub struct WmGfx {
     pub copy_window: unsafe extern "C" fn(u32, os32api::gfx2::GXRect, i32, i32) -> i32,
     pub unbind_window: unsafe extern "C" fn(u32) -> i32,
     pub palette_replace: unsafe extern "C" fn(u32, u32, *const u32) -> i32,
+    pub handoff_arm: unsafe extern "C" fn(u32, u32) -> i32,
+    pub head_info: unsafe extern "C" fn(u32, u32, *mut os32api::gfx2::GFX2_HeadInfo) -> i32,
 }
 
 /// `sys/kern/exec/shell_service.h` の `ShellService` と同じ並び (i386 で 36 バイト、version 3)。

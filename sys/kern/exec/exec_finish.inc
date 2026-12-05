@@ -26,54 +26,91 @@ u32 exec_entry_calls; /* D35: rejected images leave this counter unchanged. */
 #include "sys/fs/serialfs/serialfs.h"
 #endif
 
-static void exec_teardown_app(AppSlot *a)
+static struct addrspace *held_exits;
+
+static int exec_exit_dependencies(struct addrspace *as)
+{
+    int leases = lease_revoke_all(as);
+    if (leases)
+        console_printf(ATTR_RED, "lease revoke failed during teardown\n");
+    return exec_gfx_owner_release(as) || leases;
+}
+
+static void exec_free_private(struct addrspace *as)
 {
     u32 left;
-    if (!a || !a->cpl3 || !a->as || !a->as->pd_phys) return;
-    u32 owner_pages_before = ledger_owner_pages(a->as->owner);
-    u32 before = exec_as_leftover_pages;
-    /* 共有ライブラリの .data 複製ページを返す (PD 破棄の前, K3) */
-    if (lease_revoke_all(a->as))
-        console_printf(ATTR_RED, "lease revoke failed during teardown\n");
-    if (exec_gfx_owner_release(a->as))
-        paging_addrspace_poison(a->as);
     /* Revoke foreign leases even when private pages are quarantined. */
-    if (a->as->appmem_poisoned) goto poisoned;
-    exec_shlib_addrspace_detach(a->as);
+    if (as->appmem_poisoned) goto poisoned;
+    exec_shlib_addrspace_detach(as);
     for (u32 i = 0; i < APPMEM_EXTENT_MAX; i++) {
-        const struct appmem_extent *e = &a->as->appmem.e[i];
+        const struct appmem_extent *e = &as->appmem.e[i];
         if (e->kind == APPMEM_ANON || e->kind == APPMEM_EXEC_ARENA || e->kind == APPMEM_EXEC_LARGE) {
             u32 pages = (e->end - e->base) / PAGE_SIZE;
-            if (paging_addrspace_free_user_range(a->as, e->base, e->end) != pages) {
-                paging_addrspace_poison(a->as);
+            if (paging_addrspace_free_user_range(as, e->base, e->end) != pages) {
+                paging_addrspace_poison(as);
                 goto poisoned;
             }
         }
     }
-    if (a->sbrk_heap_limit > a->load_addr)
-        paging_addrspace_free_user_range(a->as, a->load_addr,
-                                         a->sbrk_heap_limit);
-    if (a->exec_heap_size)
-        paging_addrspace_free_user_range(a->as, a->exec_heap_base,
-                                         a->exec_heap_base + a->exec_heap_size);
-    paging_addrspace_free_user_range(a->as, a->stack_base, a->stack_top);
-    paging_addrspace_destroy(a->as);
-    if (a->as->appmem_poisoned) goto poisoned;
+    if (as->exit_limit > as->exit_load)
+        paging_addrspace_free_user_range(as, as->exit_load,
+                                         as->exit_limit);
+    if (as->exit_heap_size)
+        paging_addrspace_free_user_range(as, as->exit_heap,
+                                         as->exit_heap + as->exit_heap_size);
+    paging_addrspace_free_user_range(as, as->exit_stack, as->exit_top);
+    paging_addrspace_destroy(as);
+    if (as->appmem_poisoned) goto poisoned;
     /* 最後に AS owner の取り残しを台帳から掃除し (件数は診断へ)、番号を返す
      * (TASK_T1_LEDGER §3-2、R5 (a))。 */
     left = 0;
-    if (ledger_reclaim_owner(a->as->owner, &left))
+    if (ledger_reclaim_owner(as->owner, &left))
         exec_as_leftover_pages += left;
-    (void)ledger_owner_retire(a->as->owner);
-    goto done;
+    (void)ledger_owner_retire(as->owner);
+    return;
 poisoned:
     exec_serial_puts_polled("OS32: appmem AS poisoned; owner pages retained\r\n");
-    exec_as_leftover_pages += ledger_owner_pages(a->as->owner);
-done:
-    exec_owner_diag(a, 1, owner_pages_before, exec_as_leftover_pages - before);
-    kfree(a->as);
-    a->as = 0;
+    exec_as_leftover_pages += ledger_owner_pages(as->owner);
+}
+
+static void exec_teardown_app(AppSlot *a)
+{
+    struct addrspace *as = a->as;
+    if (!a->cpl3 || !as || !as->pd_phys) return;
+    u32 pages = ledger_owner_pages(as->owner);
+    u32 before = exec_as_leftover_pages;
+    as->exit_load = a->load_addr;
+    as->exit_limit = a->sbrk_heap_limit;
+    as->exit_heap = a->exec_heap_base;
+    as->exit_heap_size = a->exec_heap_size;
+    as->exit_stack = a->stack_base;
+    as->exit_top = a->stack_top;
+    int held = exec_exit_dependencies(as);
+    if (held) {
+        as->exit_next = held_exits;
+        held_exits = as;
+    } else {
+        exec_free_private(as);
+    }
+    exec_owner_diag(a, 1, pages, exec_as_leftover_pages - before);
+    if (!held) kfree(as);
+    a->as = NULL;
     a->cpl3 = 0;
+}
+
+static void exec_drain_held(void)
+{
+    struct addrspace **link = &held_exits;
+    while (*link) {
+        struct addrspace *as = *link;
+        if (exec_exit_dependencies(as)) {
+            link = &as->exit_next;
+            continue;
+        }
+        *link = as->exit_next;
+        exec_free_private(as);
+        kfree(as);
+    }
 }
 
 /* V86 バッキングの owner (TASK_T1_LEDGER §4-8): KAPI 経由 (CPL=3 アプリの
@@ -92,6 +129,42 @@ u32 exec_ledger_owner(void)
 /*    CR3 / exec_heap の管理変数 / sbrk 上限 (本物の表と                      */
 /*    トランポリンの両方) / exec ネスト段。                                   */
 /* ======================================================================== */
+/* A parked child may exit from a WM callback running on another user PD.
+ * Keep the teardown geometry and AS together until the next master entry. */
+static struct {
+    struct addrspace *as;
+    int id;
+} parked_exit[APP_MAX_APPS];
+static unsigned parked_count;
+static void exec_reclaim_resources(int id);
+
+static __attribute__((noinline)) void exec_reclaim_child(int id, AppSlot *a, u32 exec_gen, int resources_closed)
+{
+    /* 装置・FD の利用終了を私有ページの返却より先に済ませる (R1)。 */
+#if OS32_HOOK_GFX
+    (void)gfx_exit_stop(id, exec_gen);
+#endif
+    if (!resources_closed) exec_reclaim_resources(id);
+    exec_teardown_app(a);
+    appslot_reclaim(id);
+}
+
+static void exec_kill_on_master(int id, AppSlot *a);
+
+static void exec_drain_parked(void)
+{
+    if (paging_current_cr3() != paging_kernel_pd_phys()) return;
+    exec_drain_held();
+    for (unsigned i = 0; i < parked_count; i++) {
+        int id = parked_exit[i].id;
+        AppSlot *a = appslot_at(id);
+        a->as = parked_exit[i].as;
+        a->cpl3 = a->as != NULL;
+        exec_kill_on_master(id, a);
+    }
+    parked_count = 0;
+}
+
 static void exec_restore_context(int id)
 {
     AppSlot *a = appslot_at(id);
@@ -103,6 +176,7 @@ static void exec_restore_context(int id)
     } else {
         g_cur_app = 0;
         paging_load_cr3(paging_kernel_pd_phys());
+        exec_drain_parked();
     }
 
     if (!a->cpl3 && a->exec_heap_base != 0) {
@@ -172,7 +246,12 @@ static void exec_notify_owned(int id, int kind, u32 exec_gen)
     else if (kind == EXEC_KIND_ABORTED) input_discard_stop();
     av_focus_exec_leave(id, res_owner_get());
     exec_ime_owner_exit(id);
-    exec_gui_owner_exit(id, kind);
+    int restored = 0;
+#if OS32_HOOK_GFX
+    restored = gfx_resume_parent(APP_ID_SHELL, id, exec_gen);
+    if (restored) appslot_gfx_owner_exit(id);
+#endif
+    exec_gui_owner_exit(id, kind | (restored == 1 ? (1u << 31) : 0));
     /* (8) 打鍵の注入リング (票 K7 D5)。注ぎ手は con_sink の読み手 1 本なので、
      * 畳んだのがその 1 本なら溜まっている打鍵を捨てる。**con_sink の所有を
      * 返す前**に呼ぶこと — 照合に g_reader を使うため。 */
@@ -225,11 +304,11 @@ static void exec_notify_owned(int id, int kind, u32 exec_gen)
      * (正常終了 / kill / fault / CTRL+STOP のどれでも) ら WM へ返す。
      * WM は exec_start / exec_resume から戻った直後に gfx_screen_owner()
      * を見て、1 に戻っていれば復帰の描き直しに入る。 */
-    int restore_rc = exec_gfx_return_emergency((u32)id, kind);
+    int restore_rc = restored ? 0 : exec_gfx_return_emergency((u32)id, kind);
     if (restore_rc)
         console_printf(KLOG_ATTR, "[gfx] emergency owner=%d restore rc=%d\n", id, restore_rc);
-    exec_gfx_owner_exit(id);
-    appslot_gfx_owner_exit(id);
+    if (!restored) exec_gfx_owner_exit(id);
+    if (!restored) appslot_gfx_owner_exit(id);
     (void)input_display_restore_drain();
     unsigned input_irq = irq_save();
     input_ime_exec_exit(id, exec_gen);
@@ -309,6 +388,7 @@ static void exec_finish(int id, int status, int kind)
         paging_load_cr3(paging_kernel_pd_phys());
     }
 
+    exec_drain_parked();
     k_jmp_copy(g_exit_jmpbuf, a->jmpbuf);
 
     /* WM 通知より先に親の文脈へ戻す。gui_owner_exit() は
@@ -322,6 +402,9 @@ static void exec_finish(int id, int status, int kind)
         g_cur_app = 0;
         exec_nest_level = 0;
         res_owner_set(0);
+#if OS32_HOOK_GFX
+        (void)gfx_exit_stop(id, exec_gen);
+#endif
         exec_reclaim_owned(id, kind, exec_gen);
         /* T7b-b2 §3-1: shell の内部入口を外し shell lease を全部閉じる。
          * 次の shell の publish はこの後 (exec_run の appslot_shell_commit 直後)。 */
@@ -331,10 +414,7 @@ static void exec_finish(int id, int status, int kind)
         exec_r1_fixture_parent(id);
 #endif
         parent = appslot_return_target(id);
-        /* 装置・FD の利用終了を私有ページの返却より先に済ませる (R1)。 */
-        exec_reclaim_resources(id);
-        exec_teardown_app(a);
-        appslot_reclaim(id);
+        exec_reclaim_child(id, a, exec_gen, 0);
         /* 終了に伴う master 復帰は「生存アプリの集合が変わる瞬間」= G7 の
          * 切替ではない。appslot_switch_to が transition_count で別勘定する。 */
         appslot_switch_to(parent);

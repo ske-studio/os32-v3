@@ -59,6 +59,21 @@ PC-98 は試験 NHD、PowerMac は mac99 の APM/IDE HDD の ext2 に /bin の�
 
 表示の予約・rollback・親退避は [境目の表 v4](GFX_LIB2_SHARED.md) の S-O-4、全出口と面・動画の回収は S-O-1〜S-O-3 を参照する。明示 close は flush/unlock、正常終了・STOP・fault は未送信を破棄する。復元待ちの親には gfx_resume_parent の結果を内部80で渡す。窓だけの子は親の scan/grant を維持する。復元不能なら両 grant を閉じて emergency CUI と IO・表示故障通知。
 
+PM 決定 2026-12-05（S-O-2・S-O-3）。子の backing を走査・DMA しない provider では stop の 0 を停止の証拠とする。読む provider が出来た時に停止の確認の口を足す。GeForce は既存の gf_v2_stop を使う（PM 決定 2026-12-05）。ここでいう backing は子の AS に属する物理ページを指す。装置 VRAM を子の VA に公開しても、VRAM の所有は変わらない。
+
+PM 決定 2026-12-05。全画面の子は既存の stop を使う。窓だけの子は当人の面の last_read/last_write を待ち、完了すれば親の scan/grant を保ったまま回収する。待ちの失敗では既存の stop の結果を使う。公開 fence が 0 または古くても、当人の GART 面に未完の内部予約番号・失敗区間の参照があり stop が IO なら、参照 PFN と依存する AS を保持する。
+
+|現行 provider|走査・DMA が子の backing を読むか|製品経路の根拠|
+|---|---|---|
+|PC-98 標準4面（v1 shim）|読まない|CPU が各バックバッファから装置の4面へ書く（`sys/platform/pc98/video/gfx_vram.c` の `_flush_dirty_queue`）。shim の stop は 0 を返す（`sys/hal/gfx/v2/v1_shim.c` の `shim_stop`）。|
+|PEGC|読まない|表示窓を転送先にし、CPU が行をコピーする（`sys/platform/pc98/video/backend_pegc_present.inc` の `pegc_present_rect`）。stop は 0 を返す（`sys/platform/pc98/video/pegc_v2.c` の `pegc2_stop`）。|
+|Cirrus|読まない|BLT の入力と出力はカード VRAM の CLIENT と表示面のオフセット（`sys/dev/video/cirrus/backend_cirrus.c` の `cirrus_present_rect`）。|
+|Trident|読まない|直接 VRAM の CLIENT は同期だけで帰る。RAM CLIENT は CPU が表示面の LFB に行転送する（`sys/dev/video/trident/present.c` の `trident_present・trident_sync_bind`）。|
+|GeForce（製品 v2）|**読む（DMA）**|子の owner で GART 面を作り、その AS に map する（`sys/hal/gfx/v2/surface.c` の `gfx2_surface_create・gfx2_surf_new`）。owner の PFN を pin・bind し（`sys/hal/gfx/v2/gart.c` の `gfx2_gart_alloc`）、GPU のページ表に書く（`sys/dev/video/geforce/gf_v2_gart.c` の `gf_v2_gart_bind`）。COPY は GART を入力 DMA ハンドルとして M2MF に渡す（`sys/dev/video/geforce/gf_v2_ops.c` の `surface・emit`）。製品 backend がこの v2 表を登録する（`sys/dev/video/geforce/backend_geforce.c` の `gfx_backend_geforce`）。|
+|PowerMac（OF framebuffer）|読まない|shadow の所有者は BOOT、表示面は装置 MMIO（`sys/platform/powermac/display_provider.c` の `display_provider_boot_reserve`）。CPU が表示先に書く（`sys/dev/video/of_fb/backend_of_fb.c` の `transfer`）。未対応時の none は描画口を持たない（`sys/platform/powermac/display_provider.c` の `gfx_backend_unsupported`）。|
+
+GeForce は既に対象に該当する。既存の `gf_v2_stop` は停止未確認を IO とし、稼働中のチャネルでは fence を待つ（`sys/dev/video/geforce/gf_v2_life.c` の `gf_v2_stop`）。退出では停止成功後に回収し、IO なら参照 PFN と依存 AS を保持する。
+
 解放前と親復元の C 境界（新設）。HAL session が保存画像・grant・復元待ち・隔離参照を所有し、exec が AS の解放と通知を担当する。
 ```c
 int gfx_exit_detach(int id, u32 gen, struct addrspace *as, bool *keep_as);
@@ -237,7 +252,7 @@ K0a/M2/6a/R1 の製品表・包装と import の照合は [境目の表 v4](GFX_
 |順序 + host の fixture の試験（最初の段）|同窓の確定 Configure A、異寸法の提案 B、A の旧 PAINT、別窓の通常イベントを同じ POLL に置く。B の応答19成功時に面・寸法が B に一致し、A の Configure/PAINT の配送数は各0、別窓は1。次に B の確定 Configure→B の全面 PAINT を各1回、新面と B の layout で受ける。短い out で B の直後に取得を区切る走行では、次回取得でも未読の旧 PAINT の配送は0。変異は同窓の旧 Configure または旧 PAINT を配送に残すもの、新 PAINT を新確定通知に先行させるものを個別に落とす。|
 |K0a ABI|§2.1 の全境界で実呼出、354〜363の target、363 の有効 out は NOSYS で番兵不変、slot 274 (gfx2_submit) の const 入力を C/Rust で照合、非重複 out、80B Op 不変 → 値渡し欄順交換/戻り符号変更。 PowerMac の map で描画の静的リンクを確認。PC-98 の link map に実 loader が1本。PC-98 の ext2 root で同じ絶対パスを VFS open し、原本ありでは open 成功・GUI 単独依存子の入口/init/探針各1回、原本なしでは open が未検出・依存拒否・入口0回 → WITH_GUI 単独刻印／原本 CPU 不一致／PC-98 の起動時 shlib_init 除去。|
 |K0b 譲渡|親 flush/unlock の各失敗で起動0、起動失敗・未取得終了後の次の子は拒否、対象子だけ旧 init/新 enter の一方一回 → exec_gen 照合または arm 消費を除去。|
-|K0b 切替|停止・bind・grant・rollback 故障を各 head に注入し §2.2 の grant/sid と実 scan/色を突合 → 物理復元を owner ビット更新だけに置換。 確定画像と異なる親 DRAW の隣接2画素を GET→片側 present、隣の dirty 保持 → DRAW を確定画像に置換／dirty 引継ぎだけ除去。|
+|K0b 切替|停止・bind・grant・rollback 故障を各 head に注入し §2.2 の grant/sid と実 scan/色を突合 → 物理復元を owner ビット更新だけに置換。 確定画像と異なる親 DRAW の隣接2画素を GET→片側 present、隣の dirty 保持 → DRAW を確定画像に置換／dirty 引継ぎだけ除去。<br>実 provider の 2 画素の照合は K1c と機種 provider の結合後に行う（PM 決定 2026-12-05、段の順と詳細1 §4・詳細2 §4 の割り当てに合わせる）。|
 |K0b 終了|明示 leave、正常、STOP、fault、INIT なし、窓のみの各出口で AS の寿命、親復元1回、子資源回収を照合。親再始動不能では gui_display_failed が slot 不要の登録済み内部 WM callback で CUI へ切替え、USER op66 は通常の本人/版検査を通す。fixture は slot なしの故障→CUI と同条件の USER 拒否を別々に検査 → drain 前に AS 解放/WM から再 init。 通常終了と park STOP の停止故障で外部 lease 取消、参照 AS/PFN 保持・再利用0、子 owner 参照終了を同時照合 → lease 取消を飛ばす／旧 scan 復帰または emergency 復帰を残す（物理復元回数が増える）。 通常終了・park STOP とも旧 shutdown 相当の面取消を通し、最後の RW DISPLAY token の成功取消1・旧 hook 0・親復元1。全取消に残した RW token でも同じ回数を照合。停止失敗と安全な scan への交換後の取消で旧 head 転送0・交換先 dirty 増加0 → 面単位だけ通常 release／退出時の旧 bridge_end 残置。[境目の表 v4](GFX_LIB2_SHARED.md) の S-O-2〜S-O-3 に対し、別 AS の PD からの park STOP→master 入口で解除・AS 解放各1回、停止成功後、正しい文脈で初回 staging unmap 失敗→detach が IO、keep_as=true、held の退出記録への移管1回。次の bind と sweep 後も記録・PFN 保持、解放0・再結線0を照合 → 旧 PD で解除／失敗を捨てて再結線。シェルの close→正常終了と未 close→fault/abort は各 CUI 復元1 → 最終 lease の旧 hook 残置／gui_owner_exit の gfx_shutdown 残置。|
 |L0 文脈|resident の create/lock/PUT/GET/check_actual/fence が service 表、USER G は本人 AS。借用 close 後に所有者が続行 → USER wrapper 混入/借用 close に leave。 通常2 mode の異寸法往復・専有400/200往復、確保失敗/物理 rollback の旧 mode/画素/色と候補参照を照合 → 通常口に旧 sid を渡す／候補を切離し前に解放。 of_fb の要求 id=1 を INDEX8 の列挙位置0で解決し、固定 mode を USER/WM から各々設定し、SYSMEM INDEX8 の参照・firmware FB の確定画素・切離し後の返却を照合 → 候補を VRAM 固定／mode_get の第4引数に要求 ID を渡す。 [境目の表 v4](GFX_LIB2_SHARED.md) の S-H-1 は Trident の INDEX8 起動から RGB565 ID を USER/WM ともに設定 → shim を現 mode の1 bit に戻す。|
 |L0 queue|64/65命令と8192/8193Bの先行 flush、get 同期、部分発行/失敗 fence の再送0 → done を0に戻す/失敗対象を queue に残して次回 flush に再送/fence=0 を失敗扱い/入力のポインタを保存。 等価 SW なし→空 flush→新命令 → 後続を残す。16色表外の番号16に最短 RGB を置く host pack_n → 色数を256固定。|

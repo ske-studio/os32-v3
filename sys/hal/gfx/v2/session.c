@@ -1,0 +1,76 @@
+#include "session.h"
+#include "os32_kapi_shared.h"
+
+/* Only the foreground shell may lend its display to a full-screen child. */
+static struct {
+    const struct gfx2_session_ops *ops;
+    void *image;
+    int parent, child;
+    u32 generation;
+    int stopped;
+} suspended;
+
+int gfx2_session_start(const struct gfx2_session_ops *ops, int parent, int child,
+                       u32 generation, u32 mode)
+{
+    void *image = 0;
+    if (suspended.ops) return OS32_ERR_BUSY;
+    int rc = ops->capture(&image);
+    if (rc) return rc;
+    rc = ops->stop();
+    if (rc) {
+        ops->console();
+        ops->drop(image);
+        return OS32_ERR_IO;
+    }
+    rc = ops->start(mode);
+    if (rc) {
+        if (ops->restore(image)) {
+            ops->console();
+            rc = OS32_ERR_IO;
+        }
+        ops->drop(image);
+        return rc;
+    }
+    suspended.ops = ops;
+    suspended.image = image;
+    suspended.parent = parent;
+    suspended.child = child;
+    suspended.generation = generation;
+    suspended.stopped = 0;
+    return 0;
+}
+
+static int session_matches(int child, u32 generation)
+{
+    return suspended.ops && suspended.child == child &&
+           suspended.generation == generation;
+}
+
+static __attribute__((noinline)) int stop_child(void)
+{
+    if (!suspended.stopped)
+        suspended.stopped = suspended.ops->stop() ? OS32_ERR_IO : 1;
+    return suspended.stopped < 0 ? OS32_ERR_IO : 0;
+}
+
+int gfx2_session_stop(int child, u32 generation)
+{
+    return session_matches(child, generation) ? stop_child() : 0;
+}
+
+int gfx_resume_parent(int parent, int child, u32 generation)
+{
+    const struct gfx2_session_ops *ops = suspended.ops;
+    if (suspended.parent != parent || !session_matches(child, generation)) return 0;
+    int rc = stop_child();
+    if (rc) {
+        ops->console();
+        return rc;
+    }
+    rc = ops->restore(suspended.image);
+    if (rc) ops->console();
+    ops->drop(suspended.image);
+    suspended.ops = 0;
+    return rc ? OS32_ERR_IO : 1;
+}

@@ -1132,6 +1132,8 @@ config_sources = { pc98 = [
   "sys/hal/gfx/v2/palette_state.c",
   "sys/hal/gfx/v2/reserved_caps.c",
   "sys/hal/gfx/v2/reserved_caps.h",
+  "sys/hal/gfx/v2/session.c",
+  "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/submit.c",
   "sys/hal/gfx/v2/surface.c",
   "sys/hal/gfx/v2/sw_alpha.c",
@@ -2530,6 +2532,8 @@ config_sources = { pc98 = [
   "sys/hal/gfx/v2/palette_state.c",
   "sys/hal/gfx/v2/reserved_caps.c",
   "sys/hal/gfx/v2/reserved_caps.h",
+  "sys/hal/gfx/v2/session.c",
+  "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/submit.c",
   "sys/hal/gfx/v2/surface.c",
   "sys/hal/gfx/v2/sw_alpha.c",
@@ -3751,6 +3755,7 @@ config_sources = { pc98 = [
   "sys/hal/gfx/v2/owner_release.c",
   "sys/hal/gfx/v2/palette_state.c",
   "sys/hal/gfx/v2/reserved_caps.c",
+  "sys/hal/gfx/v2/session.c",
   "sys/hal/gfx/v2/submit.c",
   "sys/hal/gfx/v2/surface.c",
   "sys/hal/gfx/v2/sw_alpha.c",
@@ -4371,6 +4376,7 @@ config_sources = { pc98 = [
   "sys/hal/gfx/v2/owner_release.c",
   "sys/hal/gfx/v2/palette_state.c",
   "sys/hal/gfx/v2/reserved_caps.c",
+  "sys/hal/gfx/v2/session.c",
   "sys/hal/gfx/v2/submit.c",
   "sys/hal/gfx/v2/surface.c",
   "sys/hal/gfx/v2/sw_alpha.c",
@@ -5756,6 +5762,8 @@ config_sources = { pc98 = [
   "sys/hal/gfx/v2/palette_state.c",
   "sys/hal/gfx/v2/reserved_caps.c",
   "sys/hal/gfx/v2/reserved_caps.h",
+  "sys/hal/gfx/v2/session.c",
+  "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/submit.c",
   "sys/hal/gfx/v2/surface.c",
   "sys/hal/gfx/v2/sw_alpha.c",
@@ -7138,6 +7146,8 @@ config_sources = { pc98 = [
   "sys/hal/gfx/v2/palette_state.c",
   "sys/hal/gfx/v2/reserved_caps.c",
   "sys/hal/gfx/v2/reserved_caps.h",
+  "sys/hal/gfx/v2/session.c",
+  "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/submit.c",
   "sys/hal/gfx/v2/surface.c",
   "sys/hal/gfx/v2/sw_alpha.c",
@@ -9656,7 +9666,7 @@ expect = "failed unmap retains the mapping"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_detach_failure_detach", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/owner_release.c", old = "            gfx2_map_detach(s);", new = "            (void)s;", fail = "FAIL teardown detaches a failed mapping" },
+  { id = "gfx2_detach_failure_detach", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/owner_release.c", old = "if (gfx2_unmap(s)) {", new = "if (gfx2_unmap(s)) { gfx2_map_detach(s);", fail = "FAIL teardown detaches a failed mapping" },
   { id = "gfx2_detach_failure_skip", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/surface.c", old = "/* C7 leaves map_* unchanged on IO;", new = "s->map_as = NULL; /* C7 leaves map_* unchanged on IO;", fail = "FAIL failed unmap retains the mapping" },
 ]
 
@@ -9780,7 +9790,7 @@ x86_seconds = { pc98 = 5 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/include/display_provider.h", "lib/divdi3.c", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/v1_shim.c", "sys/hal/gfx/v2/vram_heap.c", "sys/kern/exec/appslot.h", "sys/kern/exec/exec_finish.inc", "tests/support/fixtures/gfx2/gfx2_backing.c", "tests/support/fixtures/gfx2/gfx2_exec_teardown.inc", "sys/hal/gfx/v2/owner_release.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_owner_release.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/include/display_provider.h", "lib/divdi3.c", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/v1_shim.c", "sys/hal/gfx/v2/vram_heap.c", "sys/kern/exec/appslot.h", "sys/kern/exec/exec_finish.inc", "sys/kern/exec/exec_schedule.inc", "tests/support/fixtures/gfx2/gfx2_backing.c", "tests/support/fixtures/gfx2/gfx2_exec_teardown.inc", "sys/hal/gfx/v2/owner_release.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_owner_release.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -9789,9 +9799,9 @@ expect = "teardown quarantines a busy backing"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_owner_release_exit", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_finish.inc", old = "if (exec_gfx_owner_release(a->as))", new = "if (0)", fail = "FAIL exit releases locked pages" },
-  { id = "gfx2_owner_release_poison", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_finish.inc", old = "if (exec_gfx_owner_release(a->as))", new = "if (exec_gfx_owner_release(a->as) && 0)", fail = "FAIL failed unmap poisons address space" },
-  { id = "gfx2_owner_release_skip", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/owner_release.c", old = "if (gfx2_surf_quarantine(s)) poison = 1;", new = "if (gfx2_surf_destroy(s)) poison = 1;", fail = "FAIL teardown quarantines a busy backing" },
+  { id = "gfx2_owner_release_exit", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_finish.inc", old = "return exec_gfx_owner_release(as) || leases;", new = "return leases;", fail = "FAIL exit releases locked pages" },
+  { id = "gfx2_owner_release_held", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_finish.inc", old = "if (exec_exit_dependencies(as))", new = "if (0)", fail = "FAIL failed unmap retains AS until master retry" },
+  { id = "gfx2_owner_release_skip", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/owner_release.c", old = "if (gfx2_surf_quarantine(s)) held", new = "if (gfx2_surf_destroy(s)) held", fail = "FAIL teardown quarantines a busy backing" },
 ]
 
 [[check]]
@@ -9809,7 +9819,7 @@ expect = "address space teardown drops alias staging"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_staging_release_skip", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/owner_release.c", old = "        gfx2_staging_drop(s);", new = "        (void)s;", fail = "FAIL address space teardown drops alias staging" },
+  { id = "gfx2_staging_release_skip", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/owner_release.c", old = "gfx2_staging_drop(s);\n        if (s->flags", new = "(void)s;\n        if (s->flags", fail = "FAIL address space teardown drops alias staging" },
 ]
 
 [[check]]
@@ -13414,6 +13424,8 @@ config_sources = { pc98 = [
   "sys/hal/gfx/v2/palette_state.c",
   "sys/hal/gfx/v2/reserved_caps.c",
   "sys/hal/gfx/v2/reserved_caps.h",
+  "sys/hal/gfx/v2/session.c",
+  "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/submit.c",
   "sys/hal/gfx/v2/surface.c",
   "sys/hal/gfx/v2/sw_alpha.c",
@@ -13713,6 +13725,8 @@ config_sources = { pc98 = [
   "sys/hal/gfx/v2/palette_state.c",
   "sys/hal/gfx/v2/reserved_caps.c",
   "sys/hal/gfx/v2/reserved_caps.h",
+  "sys/hal/gfx/v2/session.c",
+  "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/submit.c",
   "sys/hal/gfx/v2/surface.c",
   "sys/hal/gfx/v2/sw_alpha.c",
@@ -15512,4 +15526,59 @@ mutations = [
   { id = "gfx2_mpeg_export_wire_version", config = "pc98", when = "after_build", replace = "tools/mkshlib.py", old = "if version != want_version:", new = "if False and version != want_version:", fail = "product packer version rejection" },
   { id = "gfx2_mpeg_export_omit_last", config = "pc98", when = "after_build", replace = "tools/mkshlib.py", old = "if nfunc != want_nfunc:", new = "if False and nfunc != want_nfunc:", fail = "product packer slot count rejection" },
   { id = "gfx2_mpeg_export_wrong_symbol", config = "pc98", when = "after_build", replace = "tools/mkshlib.py", old = "elif got != want:\n            bad.append", new = "elif got != want and i != 125:\n            bad.append", fail = "wrong ELF symbol at slot 125" },
+]
+
+[[check]]
+id = "gfx2_session_handoff"
+spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "5　受入項目 → 試験と変異" }
+subsystem = "gfx"
+level = "L2"
+sources = ["sys/kern/exec/appslot.c", "tests/support/fixtures/gfx2/gfx2_session_handoff.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/input_policy"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "unarmed child refused"
+limits = "ホストの試験用 provider と qemu-user で検査する。実表示はゲストで照合する。"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx2_session_handoff_skip", config = "pc98", when = "after_build", replace = "sys/kern/exec/appslot.c", old = "if (gui_mode && !handoff_consume(a, caller))", new = "if (0 && !handoff_consume(a, caller))", fail = "FAIL unarmed child refused" },
+]
+
+[[check]]
+id = "gfx2_session_switch"
+spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "5　受入項目 → 試験と変異" }
+subsystem = "gfx"
+level = "L2"
+sources = ["sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/session.h", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/gfx2/gfx2_session_switch.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "owner resolves published DRAW"
+limits = "ホストの試験用 provider と qemu-user で検査する。実表示はゲストで照合する。"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx2_session_switch_stop", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/session.c", old = "suspended.ops->stop() ? OS32_ERR_IO : 1", new = "(suspended.ops->stop(), 1)", fail = "FAIL owner resolves published DRAW" },
+  { id = "gfx2_session_switch_skip", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/surface.c", old = "role != GFX2_ROLE_CLIENT && role != GFX2_ROLE_DRAW", new = "role != GFX2_ROLE_CLIENT", fail = "FAIL owner resolves published DRAW" },
+]
+
+[[check]]
+id = "gfx2_session_exit"
+spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "5　受入項目 → 試験と変異" }
+subsystem = "gfx"
+level = "L2"
+sources = ["sys/kern/exec/lease.c", "sys/kern/exec/lease.h", "sys/kern/exec/exec_finish.inc", "sys/kern/exec/exec_schedule.inc", "sys/kern/exec/appslot.h", "sys/kern/gui.c", "sys/hal/gfx/gfx_core.c", "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/session.h", "tests/support/fixtures/gfx2/gfx2_exec_exit.c", "sys/hal/gfx/v2/owner_release.c", "tests/support/fixtures/gfx2/gfx2_session_exit.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "tests/support/fixtures/gfx2/gfx2_owner_release.c", "tests/support/fixtures/fm_control/check.h"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "正常・STOP・fault の通知と親または CUI の復元各1回、別 PD の park STOP は master で回収、unmap 故障では AS と staging 保持"
+limits = "ホストの試験用 provider と qemu-user で検査する。実表示はゲストで照合する。"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx2_session_exit_surface_lease", config = "pc98", when = "after_build", replace = "sys/kern/exec/lease.c", old = "return revoke_surface(sid, 1);", new = "return revoke_surface(sid, 0);", fail = "FAIL exec display exit" },
+  { id = "gfx2_session_exit_remaining_lease", config = "pc98", when = "after_build", replace = "sys/kern/exec/lease.c", old = "revoke_sid(as, LEDGER_MAX_SURFACES, 1)", new = "revoke_sid(as, LEDGER_MAX_SURFACES, 0)", fail = "FAIL exec display exit" },
+  { id = "gfx2_session_exit_master", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_finish.inc", old = "if (paging_current_cr3() != paging_kernel_pd_phys()) return;", new = "/* premature drain */", fail = "FAIL exec display exit" },
+  { id = "gfx2_session_exit_notify", config = "pc98", when = "after_build", replace = "sys/kern/gui.c", old = "gui_dispatch(GUI_OP_SESSION_REQUEST, GUI_SESSION_SWITCH_CUI, GUI_SHELL_OWNER);", new = "(void)0;", fail = "FAIL exec display exit" },
+  { id = "gfx2_session_exit_shell", config = "pc98", when = "after_build", replace = "sys/kern/gui.c", old = "appslot_gui_registration(0);", new = "gfx_shutdown(); appslot_gui_registration(0);", fail = "FAIL exec display exit" },
+  { id = "gfx2_session_exit_internal", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/owner_release.c", old = "(s->last_read || s->last_write)", new = "s->last_write", fail = "FAIL failed unmap retains staging and AS" },
+  { id = "gfx2_session_exit_skip", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/owner_release.c", old = "s->role = 0; /* unpublish the retained alias */", new = "gfx2_map_detach(s);", fail = "FAIL failed unmap retains staging and AS" },
 ]

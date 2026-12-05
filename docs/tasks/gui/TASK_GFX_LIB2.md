@@ -5,6 +5,9 @@
 
 ## 0　ユーザー決定
 
+- 2026-12-05「余りから K0b に回す (推奨)」。K0b は +2,560 B、K0a と合わせて 3,687 B。
+- 2026-12-05「物理的な障害でなければ実装してから削除でも良い」。K0b の 2,560 B は目安とし、完成後に棚卸しする。
+
 - 依頼 (fable reviewer のセッション): 「第2世代でもハードウェアで行っている処理が無いものはソフトウェアにフォールアウトしてほしいです。第1世代でそのままであれば第2世代として組み直してください。後方互換は考えません。設計書を作成して本線に仕事をさせてください。」
 - Q1 (PC-98 標準の 16 色を gfx2 で支えるか): 「独立してあったほうが良い。4planeは特殊な環境なので。」
   PM の解釈: 4 プレーンは gfx2 の共通の経路 (INDEX8 の影の書き出し等) に混ぜず、PC-98 の機種の側の独立した提供者として持つ。
@@ -37,8 +40,8 @@
 | 波 0 | 既存の不具合を直し、同じ構成の PC-98 像で残量を測り直す。 | [像予算](../../decisions/gui/GFX_LIB2_BUDGET.md) |
 | 各詳細の最初の段 | host fixture と変異を先に作る。製品像の増分は 0 B。 | [境目の表](../../decisions/gui/GFX_LIB2_SHARED.md) |
 | K0a | 版98の10欄を生成し、359/360 の照会・実行と3Dの予約口を固定する。上限 1,024 B。 | [詳細7](../../decisions/gui/GFX_LIB2_D7_DESIGN.md) |
-| K0b | 表示の所有、譲渡、復帰、退出を session と WM の呼出文脈で扱う。上限 2,048 B。 | [詳細8](../../decisions/gui/GFX_LIB2_D8_DESIGN.md) |
-| K1c | 提供者が共用する bind、dirty、部分確定、窓 COPY、色を実装する。 | [境目の表](../../decisions/gui/GFX_LIB2_SHARED.md) |
+| K0b | 表示の所有、譲渡、復帰、退出を session と WM の呼出文脈で扱う。目安 2,560 B。 | [詳細8](../../decisions/gui/GFX_LIB2_D8_DESIGN.md) |
+| K1c | 提供者が共用する bind、dirty、部分確定、窓 COPY、色を実装し、機種 provider 結合後に親復帰直後の未確定 2 画素・片側 present・隣の dirty を実表示と照合する。 | [境目の表](../../decisions/gui/GFX_LIB2_SHARED.md) |
 | K1a ∥ K1b | PC-98 の独立した4面提供者と packed 提供者を並行して実装する。 | [詳細1](../../decisions/gui/GFX_LIB2_D1_DESIGN.md)・[詳細2](../../decisions/gui/GFX_LIB2_D2_DESIGN.md) |
 | L0 | SDK の GX、実面の queue と転送を実装する。 | [詳細8](../../decisions/gui/GFX_LIB2_D8_DESIGN.md) |
 | 詳細 3 | 2D の画素演算と、装置で発行できない命令のソフト処理を実装する。 | [詳細3](../../decisions/gui/GFX_LIB2_D3_DESIGN.md) |
@@ -46,4 +49,4 @@
 | 詳細 4〜6 | 動画面・拡縮、保持表示・カーソル、MPEG-2 を再開する。復元の核はユーザーランドに置く。 | [詳細4](../../decisions/gui/GFX_LIB2_D4_DESIGN.md)・[詳細5](../../decisions/gui/GFX_LIB2_D5_DESIGN.md)・[詳細6](../../decisions/gui/GFX_LIB2_D6_DESIGN.md) |
 | R1 | 旧 gfx_* 23口を最後に引退させ、番号を予約する。 | [詳細8](../../decisions/gui/GFX_LIB2_D8_DESIGN.md) |
 
-今出せるのは波 0、各詳細の host fixture・変異、K0a・K0b（合計上限 3,072 B）。K1c 以降は img-inventory の棚卸しと波 0 取込み後の同構成での実測を像予算に反映し、余りが確認できてから出す。不足なら 2D のどこまでを先に入れるかユーザーに確認する。詳細 4〜6 の本体は再開時に1回見直す。
+今出せるのは波 0、各詳細の host fixture・変異、K0a・K0b（合計目安 3,687 B）。K1c 以降は img-inventory の棚卸しと波 0 取込み後の同構成での実測を像予算に反映し、余りが確認できてから出す。不足なら 2D のどこまでを先に入れるかユーザーに確認する。詳細 4〜6 の本体は再開時に1回見直す。

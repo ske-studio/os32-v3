@@ -64,6 +64,16 @@ static void      *g_gui_pump    = 0;
 /* 次に起動するシェルのパス (契約 T9)。空文字列 = 記録なし。 */
 static char g_next_shell[OS32_MAX_PATH];
 
+static __attribute__((noinline)) i32 gui_dispatch(u32 op, u32 arg, int owner)
+{
+    u32 previous = appslot_gui_draw_enter();
+    ring3_wm_enter();
+    i32 result = g_gui_handler(op, arg, owner);
+    ring3_wm_leave();
+    appslot_gui_draw_leave(previous);
+    return result;
+}
+
 /* ======================================================================== */
 /*  gui_call — アプリ → WM の唯一の入口 (契約 T1)                            */
 /* ======================================================================== */
@@ -80,11 +90,7 @@ i32 gui_call(u32 op, u32 arg)
      * (票 K5 の D0/C4)。WM が OP_WAIT の中で exec_park() を呼んだときは
      * longjmp するのでこの関数へは戻ってこない。 */
     appslot_gui_op_enter(op == GUI_OP_WAIT);
-    u32 previous = appslot_gui_draw_enter();
-    ring3_wm_enter();
-    r = g_gui_handler(op, arg, res_owner_get());
-    ring3_wm_leave();
-    appslot_gui_draw_leave(previous);
+    r = gui_dispatch(op, arg, res_owner_get());
     appslot_gui_op_leave();
     return r;
 }
@@ -141,13 +147,7 @@ i32 gui_register(void *handler, void *pump)
 /* ======================================================================== */
 void gui_owner_exit(int owner, int kind)
 {
-    if (g_gui_handler != 0) {
-        u32 previous = appslot_gui_draw_enter();
-        ring3_wm_enter();
-        g_gui_handler(GUI_OP_OWNER_EXIT, (u32)kind, owner);
-        ring3_wm_leave();
-        appslot_gui_draw_leave(previous);
-    }
+    if (g_gui_handler) gui_dispatch(GUI_OP_OWNER_EXIT, (u32)kind, owner);
     /* WM 自身 (gshell = shell 帯 owner 1) が終了するなら登録を解除する。
      * これをしないと、gshell.bin が抜けて同じシェル帯に shell.bin が
      * 載った後も g_gui_handler / g_gui_pump が旧コードを指したままになり、
@@ -163,9 +163,7 @@ void gui_owner_exit(int owner, int kind)
          * NULL を渡すが、クラッシュで抜けた場合もシェル帯の旧コードを
          * 指したままにしない。 */
         ime_set_render((void *)0);
-        /* Fault/abort recovery reaches here in ordinary context. Finish the
-         * display lifetime before the shell restart, as normal gshell does. */
-        if (kind != EXEC_KIND_EXITED) gfx_shutdown();
+
     }
 }
 
@@ -261,11 +259,6 @@ int gui_take_next_shell(char *out, int cap)
 
 void gui_display_failed(void)
 {
-    if (g_gui_handler) {
-        u32 previous = appslot_gui_draw_enter();
-        ring3_wm_enter();
-        g_gui_handler(GUI_OP_SESSION_REQUEST, GUI_SESSION_SWITCH_CUI, GUI_SHELL_OWNER);
-        ring3_wm_leave();
-        appslot_gui_draw_leave(previous);
-    }
+    if (g_gui_handler)
+        gui_dispatch(GUI_OP_SESSION_REQUEST, GUI_SESSION_SWITCH_CUI, GUI_SHELL_OWNER);
 }

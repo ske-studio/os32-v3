@@ -1,5 +1,7 @@
 #include "kdebug_measure.h"
 #include "gfx_lifecycle.h"
+#include "v2/session.h"
+#include "kmalloc.h"
 #include "sys/input/input_context.h"
 #include "serial_diag.h"
 #include "memmap.h"
@@ -267,22 +269,24 @@ done:
 
 #include "gfx_core_init.inc"
 
-void gfx_init(void)
+static __attribute__((noinline)) int start_display(u32 legacy200)
 {
     (void)v1_bridge_begin(GFX2_ROLE_DISPLAY, GFX2_CPU_W);
     (void)v1_bridge_begin(GFX2_ROLE_CLIENT, GFX2_CPU_W);
-    gfx_init_mode(0);
+    gfx_init_mode(legacy200);
     v1_bridge_end(GFX2_ROLE_CLIENT, GFX2_CPU_W, 0);
     v1_bridge_end(GFX2_ROLE_DISPLAY, GFX2_CPU_W, 0);
+    return gfx_started ? 0 : OS32_ERR_IO;
+}
+
+void gfx_init(void)
+{
+    (void)start_display(0);
 }
 
 void gfx_init_200(void)
 {
-    (void)v1_bridge_begin(GFX2_ROLE_DISPLAY, GFX2_CPU_W);
-    (void)v1_bridge_begin(GFX2_ROLE_CLIENT, GFX2_CPU_W);
-    gfx_init_mode(1);
-    v1_bridge_end(GFX2_ROLE_CLIENT, GFX2_CPU_W, 0);
-    v1_bridge_end(GFX2_ROLE_DISPLAY, GFX2_CPU_W, 0);
+    (void)start_display(1);
 }
 
 /* ======================================================================== */
@@ -320,21 +324,141 @@ static int gfx_kapi_claim(void)
      * 経由で端末に理由を出すだけ。 */
     shell_print("Error: gfx_init without GFX declaration -> kill app\n",
                 ATTR_RED);
-    return -1;
+    return rc;
+}
+
+struct parent_display {
+    GfxBackend *backend;
+    u32 bytes, legacy200;
+    DirtyRectQueue dirty, previous;
+    PaletteEntry palette[16];
+    u8 pixels[];
+};
+
+static int capture_parent(void **out)
+{
+    if (!gfx_started || !bb[0]) return OS32_ERR_IO;
+    u32 bytes = g_backend->bb_size;
+    struct parent_display *image = kmalloc(sizeof(*image) + bytes);
+    if (!image) return OS32_ERR_NOSPC;
+    image->bytes = bytes;
+    image->backend = g_backend;
+    image->legacy200 = gfx_current_height == 200;
+    kmemcpy(image->palette, palette_get_all(), sizeof(image->palette));
+    image->dirty = dirty_queue;
+    image->previous = prev_dirty;
+    kmemcpy(image->pixels, bb[0], bytes);
+    *out = image;
+    return 0;
+}
+
+static int stop_display(void)
+{
+    struct gfx2_adapter *a = gfx2_active();
+    if (!a) return OS32_ERR_IO;
+    if (a->state == GFX2_AD_LOST_HELD || a->be->stop(a->ctx)) {
+        gfx2_adapter_lost(a, 1);
+        return OS32_ERR_IO;
+    }
+    for (u32 head = 0; head < a->heads; head++) gfx2_head_detach(a, head);
+    gfx_display_stopped();
+    return 0;
+}
+
+int gfx_exit_stop(int id, u32 gen)
+{
+    if (id != appslot_gfx_owner()) return 0;
+    if (con_sink_is_enabled() && id != APP_ID_SHELL)
+        return gfx2_session_stop(id, gen);
+    if (!gfx_started) return 0;
+    int rc = stop_display();
+    if (rc) gfx_display_failed();
+    else gfx_shutdown();
+    return rc;
+}
+
+static int restore_parent(void *saved)
+{
+    struct parent_display *image = saved;
+    if (start_display(image->legacy200) || g_backend != image->backend ||
+        g_backend->bb_size != image->bytes) return OS32_ERR_IO;
+    for (unsigned i = 0; i < 16; i++) {
+        const PaletteEntry *color = &image->palette[i];
+        gfx_set_palette_hal(i, color->r, color->g, color->b);
+    }
+    kmemcpy(bb[0], image->pixels, image->bytes);
+    gfx_present();
+    dirty_queue = image->dirty;
+    prev_dirty = image->previous;
+    return 0;
+}
+
+static const struct gfx2_session_ops session_ops = {
+    capture_parent, stop_display, start_display, restore_parent, kfree, gfx_display_failed
+};
+
+static int enter_display(u32 legacy200)
+{
+    int id = res_owner_get();
+    int rc = gfx_kapi_claim();
+    if (rc) return rc;
+    if (id >= APP_ID_MIN && con_sink_is_enabled()) {
+        rc = gfx2_session_start(&session_ops, APP_ID_SHELL, id,
+                                appslot_get(id)->exec_gen, legacy200);
+        if (rc) appslot_gfx_owner_exit(id);
+    } else rc = start_display(legacy200);
+    if (!rc) DISPLAY_V1_PUBLIC_INIT_OK();
+    return rc;
 }
 
 void gfx_kapi_init(void)
 {
-    if (gfx_kapi_claim() < 0) return;
-    gfx_init();
-    if (gfx_started) DISPLAY_V1_PUBLIC_INIT_OK();
+    (void)enter_display(0);
 }
 
 void gfx_kapi_init_200(void)
 {
-    if (gfx_kapi_claim() < 0) return;
-    gfx_init_200();
-    if (gfx_started) DISPLAY_V1_PUBLIC_INIT_OK();
+    (void)enter_display(1);
+}
+
+int gfx_enter_for(int id, u32 mode, u32 *adapter, u32 *gen)
+{
+    if (!adapter || !gen || mode > 2 ||
+        (uptr)adapter - (uptr)gen < sizeof(*gen) ||
+        (uptr)gen - (uptr)adapter < sizeof(*adapter)) return OS32_ERR_INVAL;
+    if (id == APP_ID_SHELL && appslot_gfx_owner() != id) return OS32_ERR_BUSY;
+    int rc = id == APP_ID_SHELL ? start_display(mode == 2) : enter_display(mode == 2);
+    if (rc) return rc;
+    struct gfx2_adapter *active = gfx2_active();
+    if (!active) return OS32_ERR_IO;
+    *adapter = active->index;
+    *gen = active->gen;
+    return 0;
+}
+
+int gfx2_display_enter(u32 mode, u32 *adapter, u32 *gen)
+{
+    struct caller_access caller;
+    if (!caller_access_get_user(&caller)) return OS32_ERR_INVAL;
+    return gfx_enter_for(caller.app_id, mode, adapter, gen);
+}
+
+int gfx_leave_for(int id, u32 adapter)
+{
+    struct gfx2_adapter *a = gfx2_active();
+    if (!a || a->index != adapter || id != appslot_gfx_owner())
+        return OS32_ERR_INVAL;
+    if (id >= APP_ID_MIN && con_sink_is_enabled())
+        return gfx2_session_stop(id, appslot_get(id)->exec_gen);
+    gfx_shutdown();
+    return 0;
+}
+
+int gfx2_display_leave(u32 adapter)
+{
+    struct caller_access caller;
+    if (!caller_access_get_user(&caller)) return OS32_ERR_INVAL;
+    return gfx_leave_for(caller.app_id, adapter);
 }
 
 i32 gfx_screen_owner(void)

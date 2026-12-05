@@ -219,6 +219,9 @@ struct addrspace {
     struct as_lease leases[MEM_LEASE_MAX];
     struct appmem_table appmem;
     struct appmem_layout appmem_layout;
+    /* Exit-time geometry survives reuse of the application slot. */
+    struct addrspace *exit_next;
+    u32 exit_load, exit_limit, exit_heap, exit_heap_size, exit_stack, exit_top;
     u32 appmem_poisoned; /* Never run or reclaim this owner after a failed free. */
     u32 exec_heap_used; /* Validated aggregate; ~0U disables a corrupt heap. */
 };

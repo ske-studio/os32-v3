@@ -102,7 +102,7 @@ u32 appslot_gfx_owner_selftest(void)
     g_slot[id].hdr_flags = OS32X_FLAG_GFX;
     if (appslot_gfx_claim(0) != 0) bad |= 1u << 0;
     if (g_gfx_owner != id) bad |= 1u << 0;
-    if (appslot_gfx_claim(1) != 0) bad |= 1u << 0;
+    if (appslot_gfx_claim(1) != OS32_ERR_BUSY) bad |= 1u << 0;
     if (g_gfx_owner != id) bad |= 1u << 0;
     appslot_gfx_owner_exit(GFX_OWNER_WM);              /* 他人の回収では戻らない */
     if (g_gfx_owner != id) bad |= 1u << 0;

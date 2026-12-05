@@ -12,6 +12,10 @@ void gfx_shutdown(void)
         struct caller_access caller;
         if (!caller_access_get_user(&caller) ||
             caller.app_id != appslot_gfx_owner()) return;
+        if (caller.app_id >= APP_ID_MIN) {
+            (void)gfx2_session_stop(caller.app_id, appslot_get(caller.app_id)->exec_gen);
+            return;
+        }
     }
     display_provider_raster_reset();
     gfx_started = 0;

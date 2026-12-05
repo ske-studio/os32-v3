@@ -63,20 +63,6 @@ int gfx2_ext_caps(u32 a, u32 gen, u32 code, GFX2_ExtCaps *out)
     return gfx2_ext_caps_for(&caller, a, gen, code, out);
 }
 /* Reserved until the owning gfx-lib2 stage. */
-int gfx2_display_enter(u32 mode, u32 *adapter, u32 *gen)
-{
-    (void)mode;
-    (void)adapter;
-    (void)gen;
-    return OS32_ERR_NOSYS;
-}
-
-int gfx2_display_leave(u32 adapter)
-{
-    (void)adapter;
-    return OS32_ERR_NOSYS;
-}
-
 int gfx2_palette_get(u32 a, u32 first, u32 count, u32 *rgb)
 {
     (void)a;

@@ -146,7 +146,7 @@ int gfx2_surf_alias(struct gfx2_adapter *a, const struct gfx2_alias_desc *d,
 {
     struct gfx2_surf *s;
     if (!d || d->adapter != a->index || d->head >= a->heads ||
-        (d->role != GFX2_ROLE_DISPLAY && d->role != GFX2_ROLE_CLIENT) ||
+        (d->role != GFX2_ROLE_DISPLAY && d->role != GFX2_ROLE_CLIENT && d->role != GFX2_ROLE_DRAW) ||
         (d->pool != GFX2_POOL_VRAM && d->pool != GFX2_POOL_SYSMEM)) return OS32_ERR_INVAL;
     s = surf_slot();
     if (!s) return OS32_ERR_FULL;
@@ -306,12 +306,12 @@ int gfx2_screen_surface(u32 adapter, u32 head, u32 role, u32 *sid)
     int rc = gfx2_caller_get(&c);
     if (rc) return rc;
     if (!a || !sid || head >= a->heads ||
-        (role != GFX2_ROLE_DISPLAY && role != GFX2_ROLE_CLIENT)) return OS32_ERR_INVAL;
+        (role != GFX2_ROLE_DISPLAY && role != GFX2_ROLE_CLIENT && role != GFX2_ROLE_DRAW)) return OS32_ERR_INVAL;
     if (!(a->flags & GFX2_AF_ACTIVE)) return OS32_ERR_NOSYS;
     if (c.app_id != gfx_screen_owner()) return OS32_ERR_BUSY;
     for (u32 i = 0; i < GFX2_MAX_SURFACES; i++) {
         struct gfx2_surf *s = &gfx2_surfs[i];
-        if ((s->flags & GFX2_SF_ALIAS) && s->adapter == adapter && s->head == head && s->role == role) {
+        if (s->state != GFX2_ST_QUAR && (s->flags & GFX2_SF_ALIAS) && s->adapter == adapter && s->head == head && s->role == role) {
             *sid = s->sid;
             return 0;
         }

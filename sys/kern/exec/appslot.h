@@ -402,6 +402,8 @@ int appslot_gfx_claim_check(int gui_mode, int caller, int cpl3, u32 hdr_flags);
  * 票 T8-2: 拒否は **そのアプリを畳む** — appslot_abort_request() で abort_req
  * を立て、syscall 出口の ring3_abort_check() に畳ませる。拒否して続行させると
  * 描画 KAPI と VRAM 直書きで GUI を壊すことが実測で分かったため (受入 F6)。 */
+int appslot_gfx_arm(u32 enable);
+void appslot_gfx_commit(int id);
 int appslot_gfx_claim(int gui_mode);
 
 /* 画面の所有者 (KAPI v48 gfx_screen_owner の実体)。誰でも呼べる。 */

@@ -317,19 +317,28 @@ i32 exec_resume(i32 app_id, i32 wait_ret)
 /*  票 T9 D8 以後、畳むのは **id とその子孫** (起動要求表の child を末尾まで   */
 /*  辿ったもの) で、順番は **末尾から**。1 本分の手順が exec_kill_one。        */
 /* ======================================================================== */
+static void exec_kill_on_master(int id, AppSlot *a)
+{
+    u32 exec_gen = a->exec_gen;
+    exec_reclaim_child(id, a, exec_gen, 1);
+    exec_notify_owned(id, EXEC_KIND_ABORTED, exec_gen);
+    ring3_transition_count++;
+}
+
 static void exec_kill_one(int id)
 {
     AppSlot *a = appslot_get(id);
-    if (!a) return;
-    /* 走っていないので CR3 は master のまま。owner も 1 のまま動かさない
-     * — 回収は全部 ID を明示して呼ぶ (D3)。 */
-    u32 exec_gen = a->exec_gen;
+    if (!a || a->state == APP_STATE_ABORT_PENDING) return;
     exec_reclaim_resources(id);
-    exec_teardown_app(a);
-    appslot_reclaim(id);
-    exec_notify_owned(id, EXEC_KIND_ABORTED, exec_gen);
-    /* 生存アプリの集合が変わる瞬間 = transition。G7 の switch ではない。 */
-    ring3_transition_count++;
+    if (paging_current_cr3() == paging_kernel_pd_phys()) {
+        exec_kill_on_master(id, a);
+        return;
+    }
+    parked_exit[parked_count].id = id;
+    parked_exit[parked_count++].as = a->as;
+    a->state = APP_STATE_ABORT_PENDING;
+    a->as = NULL;
+    a->cpl3 = 0;
 }
 
 i32 exec_kill(i32 app_id)

@@ -82,6 +82,8 @@ typedef struct WmGfx {
     int (*copy_window)(u32 window, GXRect src, int dx, int dy);
     int (*unbind_window)(u32 window);
     int (*palette_replace)(u32 a, u32 count, const u32 *rgb);
+    int (*handoff_arm)(u32 a, u32 enable);
+    int (*head_info)(u32 a, u32 head, GFX2_HeadInfo *out);
 } WmGfx;
 
 typedef struct {

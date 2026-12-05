@@ -4,6 +4,20 @@
 #include "sys/hal/gfx/v2/gfx2_exec.h"
 
 extern u32 gfx2_leak_pages;
+static AppSlot parked_slot;
+static volatile u32 closed, notified;
+volatile u32 ring3_transition_count;
+
+AppSlot *appslot_at(int id) { return &parked_slot; }
+AppSlot *appslot_get(int id) { return &parked_slot; }
+u32 appslot_reclaim(int id) { parked_slot.state = APP_STATE_FREE; return 0; }
+u32 paging_kernel_pd_phys(void) { return 2 * PAGE_SIZE; }
+static void exec_reclaim_resources(int id) { closed++; }
+static void exec_notify_owned(int id, int kind, u32 generation)
+{
+    if (kind == EXEC_KIND_ABORTED && generation == 12) notified++;
+}
+
 static void console_printf(u8 attr, const char *fmt, ...) {}
 static u32 exec_as_leftover_pages, destroys, reclaims, poisoned, freed_as;
 static void exec_serial_puts_polled(const char *s) {}
@@ -54,19 +68,50 @@ static int teardown(struct gfx2_adapter *a)
         inject_unmap=fail;
         exec_teardown_app(&slot);
         struct gfx2_surf *s=&gfx2_surfs[sid%GFX2_MAX_SURFACES];
-        if (slot.as || slot.cpl3 || s->map_as || freed_as!=(u32)fail+1) return 13;
+        if (slot.as || slot.cpl3) return 13;
         if (!fail) {
-            if (s->state!=GFX2_ST_FREE || ledger_owner_pages(app.owner) ||
-                exec_as_leftover_pages || destroys!=1 || reclaims!=1 || poisoned) return 13;
+            if (s->map_as || s->state!=GFX2_ST_FREE || ledger_owner_pages(app.owner) ||
+                exec_as_leftover_pages || freed_as!=1 || destroys!=1 || reclaims!=1 || poisoned) return 13;
         } else {
-            if (!app.appmem_poisoned || poisoned!=1 || destroys!=1 || reclaims!=1 ||
-                exec_as_leftover_pages!=2 || ledger_owner_pages(app.owner)!=2 ||
+            if (s->map_as != &app || held_exits != &app || freed_as!=1 || poisoned || destroys!=1 || reclaims!=1 ||
+                exec_as_leftover_pages || ledger_owner_pages(app.owner)!=2 ||
                 s->state!=GFX2_ST_QUAR || !(s->flags&GFX2_SF_KEEP)) return 14;
-            kmemset(&app,0xcc,sizeof(app));
+            /* A retained mapping still depends on this address space. */
             gfx2_closing_sweep(a);
             gfx2_quarantine_drain(a);
-            if (gfx2_leak_pages!=2 || ((u8 *)va)[PAGE_SIZE]!=0x69) return 14;
+            exec_drain_held();
+            if (freed_as!=1 || gfx2_leak_pages!=2 || ((u8 *)va)[PAGE_SIZE]!=0x69) return 14;
+            inject_unmap=0;
+            exec_drain_held();
+            exec_drain_held();
+            if (held_exits || s->held_as || s->state!=GFX2_ST_FREE ||
+                freed_as!=2 || destroys!=2 || reclaims!=2 || ledger_owner_pages(app.owner))
+                return 14;
         }
     }
+    /* A WM callback on another user PD can dispose a parked child. Keep the
+     * mapping alive through that callback and through a failed master retry. */
+    u32 sid, pitch;
+    void *va;
+    if (gfx2_surface_create(a->index,64,128,GFX2_FMT_INDEX8,GFX2_POOL_SYSMEM,
+                            GFX2_USE_RENDER2D,&sid) || gfx2_lock(sid,0,&va,&pitch))
+        return 14;
+    parked_slot = (AppSlot){.cpl3=1, .as=&app, .exec_gen=12, .state=APP_STATE_PARKED};
+    cr3 = 3 * PAGE_SIZE;
+    inject_unmap = 1;
+    exec_kill_one(APP_ID_MIN);
+    exec_drain_parked();
+    if (parked_slot.as || parked_count!=1 || closed!=1 || notified || freed_as!=2)
+        return 14;
+    cr3 = paging_kernel_pd_phys();
+    exec_drain_parked();
+    exec_drain_parked();
+    if (parked_count || held_exits!=&app || notified!=1 || closed!=1 ||
+        freed_as!=2 || ledger_owner_pages(app.owner)!=2) return 14;
+    inject_unmap = 0;
+    exec_drain_parked();
+    exec_drain_parked();
+    if (held_exits || freed_as!=3 || destroys!=3 || reclaims!=3 ||
+        ledger_owner_pages(app.owner) || notified!=1 || closed!=1) return 14;
     return 0;
 }

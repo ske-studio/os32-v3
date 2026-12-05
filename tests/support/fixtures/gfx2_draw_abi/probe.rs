@@ -81,7 +81,9 @@ const _: () = {
     assert!(core::mem::offset_of!(GFX2_SessionInfo, lease_mask) == 20);
     assert!(core::mem::offset_of!(GFX2_SessionInfo, lease_first) == 24);
     assert!(core::mem::offset_of!(GFX2_SessionInfo, lease_count) == 28);
-    assert!(core::mem::size_of::<WmGfx>() == 136);
+    assert!(core::mem::size_of::<WmGfx>() == 144);
+    assert!(core::mem::offset_of!(WmGfx, handoff_arm) == 136);
+    assert!(core::mem::offset_of!(WmGfx, head_info) == 140);
     assert!(core::mem::offset_of!(WmGfx, version) == 0);
     assert!(core::mem::offset_of!(WmGfx, size) == 4);
     assert!(core::mem::offset_of!(WmGfx, display_enter) == 8);

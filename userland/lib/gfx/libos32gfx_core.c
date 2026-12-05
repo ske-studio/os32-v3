@@ -1,3 +1,4 @@
+#include "os32_gfx2.h"
 #include "libos32gfx.h"
 #include "libgfx_attach_internal.h"
 #include "gfx_direct_internal.h"
@@ -71,6 +72,29 @@ static unsigned int gfx_cpl(void)
     __asm__ volatile("mov %%cs,%0" : "=r"(cs));
     return cs & 3U;
 #endif
+}
+
+/* The resident launch path must keep its current access on failed release. */
+int libos32gfx_suspend(void)
+{
+    int rc = gfx_flush();
+    if (rc) return rc;
+    if (gfx_view.token) {
+        rc = gfx_attach_port->unlease(gfx_view.token);
+        if (rc) return rc;
+        gfx_view.token = 0;
+    }
+    libos32gfx_detach();
+    return 0;
+}
+
+int libos32gfx_active_adapter(void)
+{
+    GFX2_AdapterInfo info;
+    int n = gfx_api->gfx2_adapter_count();
+    for (int i = 0; i < n; ++i)
+        if (!gfx_api->gfx2_adapter_info(i, &info) && (info.flags & GFX2_AF_ACTIVE)) return i;
+    return OS32_ERR_NOSYS;
 }
 
 void libos32gfx_detach(void)

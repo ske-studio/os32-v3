@@ -125,7 +125,7 @@ void gfx_reinit_surface_roles(int finish, int display_only)
                 (gfx_reinit_pending & bit)) continue;
             gfx_reinit_pending |= bit;
             gfx_surface_unready |= bit;
-            (void)lease_revoke_surface(i);
+            (void)lease_cancel_surface(i);
         } else if (gfx_reinit_pending & bit) {
             /* 200 lines use each 400-line plane's first half. SDK checked
              * attach/geometry migration is deferred to e6/e7 (PM Q5 correction). */

@@ -21,6 +21,19 @@ _Static_assert(__builtin_offsetof(KernelAPI, gfx2_submit) == 8 + 4 * 274, "submi
 _Static_assert(__builtin_types_compatible_p(__typeof__(((KernelAPI *)0)->gfx2_submit),
                int (*)(u32, const GFX2_Op *, u32, u32, u32 *, u32 *)), "submit type");
 
+/* Model the display provider at this ABI boundary. Exercise wrapper outputs. */
+int gfx_enter_for(int id, u32 mode, u32 *a, u32 *gen)
+{
+    if (mode || id != APP_ID_SHELL) return OS32_ERR_INVAL;
+    *a = 3;
+    *gen = 17;
+    return 0;
+}
+int gfx_leave_for(int id, u32 a) { return id == APP_ID_SHELL && a == 3 ? 0 : OS32_ERR_INVAL; }
+int gfx2_display_enter(u32 mode, u32 *a, u32 *gen)
+{ return gfx_enter_for(APP_ID_SHELL, mode, a, gen); }
+int gfx2_display_leave(u32 a) { return gfx_leave_for(APP_ID_SHELL, a); }
+
 static u32 words[2] = {0xcafebabe, 0x1234abcd};
 static GFX2_ExtCaps caps;
 static GFX2_ExtHeader cmd;
@@ -44,6 +57,10 @@ static const void *wm_header, *wm_out;
 volatile int ring3_in_syscall, ring3_wm_depth;
 
 int appslot_cur(void) { return current; }
+struct gfx2_adapter *gfx2_active(void) { return &adapter; }
+int appslot_gfx_arm(u32 enable) { (void)enable; return OS32_ERR_BUSY; }
+int gfx2_head_info(u32 a, u32 head, GFX2_HeadInfo *out)
+{ (void)a; (void)head; (void)out; return OS32_ERR_INVAL; }
 AppSlot *appslot_get(int id) { return id == APP_ID_SHELL ? &shell : 0; }
 int res_owner_get(void) { return owner; }
 int ring3_call_from_user(void) { return ring3_guard_active(ring3_in_syscall, ring3_wm_depth); }
@@ -137,7 +154,7 @@ static SHELL_TEXT int get_wm_table(void)
         lookups = reads = writes = 0; \
         int ext_rc = wm->extended(3, 17, &header); \
         int caps_rc = wm->ext_caps(3, 17, GFX2_EXT_3D_DRAW, &out); \
-        int reserved_rc = wm->display_enter(0, reserved, reserved + 1); \
+        int reserved_rc = wm->adapter_gen(0, reserved); \
         wm_header = wm_out = 0; \
         if (reserved[0] != 0x12345678 || reserved[1] != 0xabcdef01 || \
             header.code != GFX2_EXT_3D_DRAW || header.bytes != sizeof(header)) return 1; \
@@ -226,10 +243,11 @@ int probe(void)
     if (initialize(&table)) return 7;
     if (table.gfx2_surface_free_ref(1, 2, 3, 4, words) != OS32_ERR_NOSYS ||
         words[0] != 0xcafebabe) return 1;
-    if (table.gfx2_display_enter(0, words, words + 1) != OS32_ERR_NOSYS ||
-        words[0] != 0xcafebabe || words[1] != 0x1234abcd) return 2;
+    if (table.gfx2_display_enter(0, words, words + 1) != 0 ||
+        words[0] != 3 || words[1] != 17) return 2;
     if (table.gfx2_display_enter(0, words, words) != OS32_ERR_INVAL) return 3;
-    if (table.gfx2_display_leave(3) != OS32_ERR_NOSYS) return 18;
+    if (table.gfx2_display_leave(3) != 0) return 18;
+    words[0] = 0xcafebabe; words[1] = 0x1234abcd;
     if (table.gfx2_palette_get(3, 17, 2, words) != OS32_ERR_NOSYS ||
         words[0] != 0xcafebabe || words[1] != 0x1234abcd) return 19;
     const __typeof__(session) saved_session = session;

@@ -33,6 +33,7 @@ static int exec_enter_prepared(AppSlot *ctx, int id, int launcher_id, int gui,
         *io_parent_depth = io_syscall_suspend(launcher_id); /* IO_SYSCALL_CHILD */
 #endif
         appslot_start_commit(id, gui, ctx->pages);
+        appslot_gfx_commit(id);
         if (ctx->cpl3) exec_owner_diag(ctx, 0, 0, 0);
         /* 暴走判定の起点 (票 T9 §12 S6)。 */
         appslot_mark_scheduled(id, tick_count);

@@ -16,13 +16,18 @@ def verify(config):
     # X1 is static inside the exec module. Compile the full candidate function
     # with its real AppSlot/addrspace types and simulated non-graphics services.
     source = (ROOT / "sys/kern/exec/exec_finish.inc").read_text()
-    start = source.index("static void exec_teardown_app(AppSlot *a)")
-    end = source.index("\n}", start) + 2
+    start = source.index("static struct addrspace *held_exits;")
+    end = source.index("/* V86", start)
     with tempfile.TemporaryDirectory() as directory:
         body = Path(directory) / "teardown.inc"
-        body.write_text(source[start:end])
+        park = source[source.index("static struct {", end):
+                      source.index("static void exec_restore_context", end)]
+        schedule = (ROOT / "sys/kern/exec/exec_schedule.inc").read_text()
+        kill = schedule[schedule.index("static void exec_kill_on_master"):
+                        schedule.index("i32 exec_kill(i32 app_id)")]
+        body.write_text(source[start:end] + park + kill)
         run_host("gfx2_backing", [*BACKING_SOURCES, owner_release],
-                 {13: "exit releases locked pages", 14: "failed unmap poisons address space"},
+                 {13: "exit releases locked pages", 14: "failed unmap retains AS until master retry"},
                  gc_sections=True, cflags=[f'-DGFX2_TEARDOWN_BODY="{body}"'])
 
 

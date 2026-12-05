@@ -451,7 +451,7 @@ fn run_program(st: &mut wm::GuiState, path: &[u8; 256], via: LaunchVia) -> i32 {
      * 理由を出す (カーネルの `OS32_ERR_INVAL` が最後の砦)。`--gfx` は
      * `exec_start` の前に全画面モードの印を立てる — 所有者が付くまでの隙間に
      * WM が上書きしないため (所有者の問い合わせと二重)。 */
-    match os32x::classify_path(path) {
+    let reservation = match os32x::classify_path(path) {
         os32x::Kind::CuiOnly => {
             /* 票 T9 実装レビュー 1 (blocker 1): 要求表経由では **負** を返す。
              * `RUN_REFUSED` = 0 をそのまま `launch_report` へ渡すと表は `DONE`
@@ -464,9 +464,12 @@ fn run_program(st: &mut wm::GuiState, path: &[u8; 256], via: LaunchVia) -> i32 {
             notify_cui_only(st, path);
             return RUN_REFUSED;
         }
-        os32x::Kind::FullScreen => fullscreen::arm(&saved),
-        os32x::Kind::Plain => {}
-    }
+        os32x::Kind::FullScreen => match fullscreen::reserve(&saved) {
+            Ok(reservation) => Some(reservation),
+            Err(rc) => return rc,
+        },
+        os32x::Kind::Plain => None,
+    };
     /* `exec_start` は「アプリが最初に park する」まで戻らない。その間、走って
      * いる ID はまだ分かっていない (戻り値そのものなので) ので、譲り合いの表に
      * 「起動が進行中」の印を立てておく (`multiapp::begin_start` の注記)。 */
@@ -475,6 +478,10 @@ fn run_program(st: &mut wm::GuiState, path: &[u8; 256], via: LaunchVia) -> i32 {
      * 往復は要らない。生成物は手で触らない ([ABI])。 */
     let rc = unsafe { (os32api::api().exec_start)(path.as_ptr()) };
     multiapp::end_start(rc);
+    if rc < 0 {
+        if let Some((a, table)) = reservation { fullscreen::cancel(a, table); }
+        return rc;
+    }
     /* 所有者の問い合わせ (票 T8 D3/D4)。全画面に入った / 戻ったはここで決まる。
      * `rc > 0` (park した) でも全画面はありうる — K7 以降、GFX プログラムは
      * `kbd_getchar` で park するので `exec_start` は走り切る前に戻る。 */
@@ -503,7 +510,6 @@ fn run_program(st: &mut wm::GuiState, path: &[u8; 256], via: LaunchVia) -> i32 {
      * = WM に attach 済みの GUI アプリ (画面は取っていない、上の問い合わせで
      * 確認済み。契約 T1 / gotcha §4-20)。復帰処理は要らない。 */
     if rc <= 0 {
-        restore_screen(st, &saved);
         return rc;
     }
     /* 退避しておいた 16 色をそのまま戻し、念のためシステム色を入れ直してから、
@@ -525,7 +531,7 @@ fn run_program(st: &mut wm::GuiState, path: &[u8; 256], via: LaunchVia) -> i32 {
 /// - 全画面 GFX プログラムが抜けて所有者が WM (1) に戻った (`exec_start` /
 ///   `exec_resume` のどちらから戻った直後でも)
 fn restore_screen(st: &mut wm::GuiState, saved: &[u8; 48]) {
-    gfx::init();
+    fullscreen::attach();
     wm::read_screen_info(st);
     damage::invalidate_all_clients(st);
     repaint_full(st, saved);

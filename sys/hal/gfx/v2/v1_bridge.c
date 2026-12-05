@@ -60,6 +60,7 @@ int v1_bridge_rebind(void)
             }
             continue;
         }
+        if (s->state == GFX2_ST_QUAR) continue;
         if (s->scan_ref && gfx2_adapters[s->adapter].state == GFX2_AD_LOST_HELD) {
             if (!has || s->adapter == d.adapter || role != GFX2_ROLE_DISPLAY) continue;
             /* Allocate before revoking: a failed switch preserves the old alias. */

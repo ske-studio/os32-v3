@@ -93,6 +93,8 @@ volatile u32 appslot_trim_pages_total;
  * 留まる。static にしないのは kernel.map から emu_read_mem で読むため
  * (fault_kill_count と同じ流儀)。 */
 volatile int g_gfx_owner = GFX_OWNER_WM;
+/* Zero is idle, -1 awaits commit, a child ID awaits claim. */
+static struct { int child; u32 parent_gen, child_gen; } handoff;
 static u32 gfx_resource_owner, gfx_resource_gen, next_resource_gen;
 
 /* A launch owns its ID before its context becomes visible to callers. */
@@ -207,6 +209,7 @@ void appslot_init(void)
     g_slot[APP_ID_SHELL].depth = 1;
     g_cur = APP_ID_SHELL;
     g_cur_op_is_wait = 0;
+    handoff.child = 0;
     gfx_resource_owner = gfx_resource_gen = next_resource_gen = 0;
     g_gfx_owner = GFX_OWNER_WM;   /* 画面は WM のもの (票 T8 D1) */
     /* リダイレクトの枠も空から (票 T9 §12 T1)。いまの表は fd_redirect_init
@@ -424,6 +427,7 @@ u32 appslot_reclaim(int id)
     AppSlot *a = appslot_get(id);
     u32 pages;
     if (!a || id == APP_ID_SHELL) return 0;
+    if (handoff.child == id && handoff.child_gen == a->exec_gen) handoff.child = 0;
     pages = a->pages;
     g_slot[APP_ID_SHELL].stop_wm_req = 0;
     /* 票 T9 §12 T1: 枠は **閉じずに空にするだけ**。枠の中の file_fd は
@@ -626,6 +630,44 @@ int appslot_gfx_claim_check(int gui_mode, int caller, int cpl3, u32 hdr_flags)
     return caller;
 }
 
+int appslot_gfx_arm(u32 enable)
+{
+    if (enable > 1) return OS32_ERR_INVAL;
+    if (g_gfx_owner != GFX_OWNER_WM) return OS32_ERR_BUSY;
+    if (!enable) {
+        handoff.child = 0;
+        return 0;
+    }
+    if (handoff.child) return OS32_ERR_BUSY;
+    handoff.child = -1;
+    handoff.parent_gen = g_slot[GFX_OWNER_WM].exec_gen;
+    return 0;
+}
+
+void appslot_gfx_commit(int id)
+{
+    AppSlot *a = &g_slot[id];
+    if (handoff.child != -1) return;
+    if (a->parent != GFX_OWNER_WM || !a->gui || !a->cpl3 ||
+        !(a->hdr_flags & OS32X_FLAG_GFX) ||
+        handoff.parent_gen != g_slot[GFX_OWNER_WM].exec_gen) {
+        handoff.child = 0;
+        return;
+    }
+    handoff.child = id;
+    handoff.child_gen = a->exec_gen;
+}
+
+static int handoff_consume(const AppSlot *child, int id)
+{
+    if (handoff.child != id ||
+        handoff.child_gen != child->exec_gen ||
+        handoff.parent_gen != g_slot[GFX_OWNER_WM].exec_gen ||
+        g_gfx_owner != GFX_OWNER_WM) return 0;
+    handoff.child = 0;
+    return 1;
+}
+
 int appslot_gfx_claim(int gui_mode)
 {
     int caller = res_owner_get();
@@ -647,6 +689,7 @@ int appslot_gfx_claim(int gui_mode)
         return r;
     }
     if (r > 0) {
+        if (gui_mode && !handoff_consume(a, caller)) return OS32_ERR_BUSY;
         unsigned int irq = irq_save();
         g_gfx_owner = r;
         appslot_gfx_resource_acquire(r);

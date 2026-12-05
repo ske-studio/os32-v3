@@ -42,6 +42,7 @@ int gfx_kernel_framebuffer(struct gfx_kernel_fb *out);
 struct surface_query_source;
 int gfx_surface_source(u32 role, struct surface_query_source *out);
 int gfx_selected_selfcheck(void);
+int gfx_is_started(void);
 void gfx_init(void);       /* 選択モードで開始 (planar 400 / packed 480)、起動予約を使う */
 void gfx_init_200(void);   /* planar は200 (HW縦2倍)、packed は通常の480 */
 /* KAPI スロット gfx_init / gfx_init_200 の実体 (票 T8 D1 / D1a)。

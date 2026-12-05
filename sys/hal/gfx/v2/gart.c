@@ -68,13 +68,14 @@ int gfx2_gart_pfns(const struct gfx2_surf *s, const u32 **pfn, u32 *n)
 
 int gfx2_gart_quarantine(struct gfx2_surf *s)
 {
-    u32 i, first = s->gart_first, owner = gart_owners[first];
-    s->gart_moved = 0;
+    u32 i, first = s->gart_first, owner;
     if (!GFX2_QUAR_OWNER) return OS32_ERR_IO;
-    for (i = 0; i < s->gart_n; i++)
+    if (s->gart_moved == s->gart_n) return 0;
+    owner = gart_owners[first + s->gart_moved];
+    for (i = s->gart_moved; i < s->gart_n; i++)
         if (!pgalloc_page_owned(gart_pfns[first + i], owner) ||
             !pgalloc_pinned(gart_pfns[first + i])) return OS32_ERR_IO;
-    for (i = 0; i < s->gart_n; i++) {
+    for (i = s->gart_moved; i < s->gart_n; i++) {
         if (!ledger_transfer_pinned(gart_pfns[first + i], 1, owner, GFX2_QUAR_OWNER))
             return OS32_ERR_IO;
         gart_owners[first + i] = GFX2_QUAR_OWNER;
