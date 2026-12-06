@@ -207,7 +207,7 @@ K0 の共通 API は段0担当。K1c は詳細2と一度だけ実装する。各
 |H 全面 flip|部分→別矩形→全面を全画素書込み。裏ページの中央には旧表示と異なる値を置く。DP 出力時点で裏の全有効 byte が今回の確定元と一致。逆向きにも繰返し、200行の有効範囲外の番兵を保存。|部分 dirty で反転、裏を1行転送する前に DP を発行。|
 |W 窓 COPY（[境目の表 v4](GFX_LIB2_SHARED.md) の S-C-2）|実 gui_call(26) で S を登録。実 op 4・82 の handler から各交差の欄29出口と欄22出口で DRAW・dirty・front・issued を採取し、確定行と照合（gui_call と handler を通す部分は M2a の受入、K1c は欄を直に呼ぶ。§4）。|欄29内で確定、rows 成功だけで issued 消去。|
 |W 交換|本人の RESIZE を新 S 検証で失敗させ旧寸法・sid・issued・台帳の行は不変。可視の issued を残したまま、unlock と完了が済んだ bind 中の S を本人が free すると 0 で面はその場で消え、最初に欄29 を呼ぶ COMMIT（この交差の COMMIT）が STALE で、WM が登録を外し、次の27は bound=0（この走行はここまで）。別走行で、S を生かしたまま同世代の子 enter/leave 後に27で bound=1、同じ S に全面 PAINT→COMMIT 成功。別 client が生きている他人の窓 ID を指定した COMMIT は、WM の owned_index の照合で今の INVAL・copy_window の呼出し0・転送0。|交換前に旧 S を解放、往復で有効 BIND を破棄、窓の持ち主の照合を外す、bind で参照を数えて free を CLOSING に残す。|
-|C 色|初期16件と mask→RGB 成分8/9、246/247、255 を更新→実効0/17、238/255、255 を取得。画素番号不変、物理色一致。範囲跨ぎ・貸出不可番号は全件無変更。|下位4bit切捨て、0/7を貸出、範囲検査前に1色書く。|
+|C 色|初期16件と mask→RGB 成分8/9、246/247、255 を更新→実効0/17、238/255、255 を取得。画素番号不変、物理色一致。範囲外（raw gfx2_palette は first≥256 か count>256−first、旧 gfx_lease_palette は貸せる連続範囲の外）と貸出不可番号は INVAL で全件無変更。4面の raw の (15,2) は今の動きのまま 0 で色15を更新する（16 は DAC に書かれず、影は今のとおり 15・16 とも更新。N=16 の境界は 356 の照会だけ）。|下位4bit切捨て、0/7を貸出、範囲検査前に1色書く。|
 |C 色表と通知|旧 set/get RGB444 と raw palette_get の×17を突合。窓が0/7を要求すると全拒否、WM が予約色を維持した16色 replace は成功。入力拒否では DAC/表/lease 不変・通知0。成功時だけ lease 交換後にイベント/PAINT。|全表に lease_mask を掛ける、成功前に新色を公開/通知。|
 |C 通常 INDEX8|旧 set、WM replace、親復元の各直後に同じ番号の通常 INDEX8 S を1×1の最近傍 STRETCH で XRGB8888 S へ SW 変換（sys/hal/gfx/v2/sw_stretch.c（sample・gfx2_sw_stretch））。3経路の色を異なる実効 RGB に設定し、session 実効色・DAC×17・旧 shadow×17 と一致。|gfx2_pal 同期を省く。|
 |R binding を持つ親（[境目の表 v4](GFX_LIB2_SHARED.md) の S-O-4）|親が DRAW に画面を描いて全部確定する（dirty は空）→子 enter→子が DRAW を取り mode_set で色と DP/WP を変更→leave。親の高さ・色が戻り、復帰の直後は DP=1/WP=0（譲る前の DP が 0 でも 1 でも同じ。start_display の DP=0/WP=1 から全面の確定 1 回の反転）、gfx_display_page と ctx の front は 1。表示（DP の bank）の画素と新 sid の GET は譲る前の画面と同じ、dirty は空。退避の間の session_read_scan の呼出しは 0 回。raw の CLIENT の内容と dirty_queue は譲る前のまま。親の復帰の bind を失敗させると（dirty の確保か bind_screen の NOSPC）、ctx は作られていないので解放0回・IO・grant なし・console の枝。bind の後の全面の確定を、装置の故障でない負 rc で失敗させると、sid の失効・dirty の返却・ctx の解放が各1回・IO・grant なし・console の枝。色の適用を失敗させると IO・grant なし・console の枝（binding はまだ無い。失敗を入れるのは HAL の fixture の代わりの GfxBackendV2 の palette で、4面の製品の口は失敗しない）。|親 DRAW の退避を外す、復帰で全面を確定しない、色を全面の確定の後に適用する、binding を持つ親で session_read_scan を呼ぶ（呼出しの数で検出）、復帰の後に raw 親の DP/WP の復元を通す（DP が譲る前の値に戻り、表示が全面の確定の前のページになる）、bind より先に grant を開く、失敗の時に binding を残す。|
@@ -266,7 +266,7 @@ K0 の共通 API は段0担当。K1c は詳細2と一度だけ実装する。各
 | §2.1 | GDC の FIFO の途中再開の記録（fifo_pending、未送信位置の保存） | 既存の display_scroll の列 |
 | §2.1 | 親の退避像の所有の移管（tx の captured → 親 session → 借用）、専有親の ctx の保持、未確定の画素を未確定のまま戻すための確定画像の退避 | K0b の session が像を 1 か所で持つ。WM が譲る前に全部確定するので、binding を持つ親の像は DRAW の 1 枚 |
 | §2.1・§2.4 | checked 版の revoke/regen、unmap 失敗の隔離、emergency CUI、pc98_restore_text_checked | K0b の実装済みの leave と gfx_reinit_surfaces |
-| §2.2 | 束の入力の kernel への複製と NOSPC、通知の仮保存、範囲不明の IO の隔離と復旧 | 入口の範囲の確かめ 1 回。READBACK の出力と後続の入力が重なる束は INVAL。4面は書込みで失敗しない |
+| §2.2 | 束の入力の kernel への複製と NOSPC、通知の仮保存、範囲不明の IO の隔離と復旧 | 入口の範囲の確かめ 1 回。READBACK の出力と後続の入力が重なる束は今のとおり通す（既存の gfx2_submit の試験 10）。4面は書込みで失敗しない |
 | §2.2・§5 F | 4面での束内 fence・公開再送の試験 | 4面は HW の発行が無く fence は 0。詳細3 が HW の提供者で確かめる |
 | §2.3 | 仮切替中の旧 lease・旧入口の BUSY | 切替は 1 回の呼出しの中で終わり、その間ほかの口は呼ばれない |
 | §2.3 | 全面 flip の recovery の予約、2 回目の帰線の確認、DP 後の巻戻し、TIMEOUT | 既存の gfx_vsync_wait→DP/WP。上限は付けない。着地は §5 H の実機観測 |
