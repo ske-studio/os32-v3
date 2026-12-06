@@ -137,7 +137,7 @@ binding が layer_head と B を所有し、candidate の画像は遷移中の�
 |確定入口|候補と成功時の clean 先|
 |---|---|
 |packed raw DISPLAY SHADOW|sys/hal/gfx/v2/display.c（gfx2_present） の旧 shadow/CLIENT 系の画素と対象 DISPLAY の raw dirty を使う。raw の範囲管理だけを更新。DIRECT の raw present は所有確認後0。|
-|4面 raw|gfx2_present(DISPLAY) は所有確認後0、物理出力・B・dirty 不変。旧 gfx_present_dirty は CLIENT/旧 dirty から機種の端 bit 保存経路へ送り、旧 dirty のみ更新。|
+|4面 raw|gfx2_present(DISPLAY) は grant が通った後、DISPLAY の alias があれば 0、欠けていれば今の INVAL（詳細1 §2.3）、物理出力・B・dirty 不変。旧 gfx_present_dirty は CLIENT/旧 dirty から機種の端 bit 保存経路へ送り、旧 dirty のみ更新。|
 |present_draw／これを用いる SDK・窓 COMMIT|選択 binding の DRAW/dirty の実交差から候補を採り、その binding の DRAW dirty だけ clean。|
 packed は一行の連続 span ごとに取得→合成・同期→B 採用→clean。front_row が失敗した時、下絵の span の扱いは詳細2 §2.4 に従う。本票は層のための復元を足さない。成功済みの行は B と clean に採用したまま、失敗 span と後続を dirty に残し、元の rc を返す。CPU が VRAM に直に書く提供者（4面、PEGC、of_fb など）の front_row は途中で失敗しない。装置の待ちを伴う提供者の IO は装置の故障で、既存の経路（sys/hal/gfx/v2/fence.c の gfx2_adapter_lost と failed_upto）で adapter が LOST になる。raw の旧外接 dirty は表現できる成功帯だけ縮める。4面の部分 store は開始した一区間を途中で打ち切らず、全4面の端 bit 更新→WP 復元→saved 採用まで完走する。全面交差の順は詳細1 §2.3 の手順3 に従う。binding を持つ head の公開 flip は BUSY（詳細2 §2.5）なので、層の側に flip の経路は無い。mode_set の後は、新しい binding の B（0 で始まる）に現層を合成する。 4面では部分 store の物理端 bit に候補 B＋動画＋cursor、saved の同じ mask に候補 B だけを入れる。全面交差は WP=裏で全4面を候補 B＋現層から埋め、既存の帰線待ちの後に DP を発行し、saved に候補 B 全面を採用して clean。4面は OUT と store だけで失敗しないので、本票は DP の前後の失敗と復元の経路を持たない。
 
