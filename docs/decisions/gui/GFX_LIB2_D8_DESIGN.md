@@ -357,7 +357,7 @@ K0a/M2/6a/R1 の製品表・包装と import の照合は [境目の表 v4](GFX_
 - §2.2・§2.3（sol のレビュー r4 の直し）: 全面を塗るのは空の DRAW を得た時だけで、親の復帰では戻された DRAW を引き継ぐ。新しい thunk は取得口の 1 回の照合と固定の WM の呼び手で揃え、文脈ごとの確かめを足さない。欄 25〜27 は 5d。固定 scan の head_info の接続は K1c-登録。leave が IO の後の free は CLOSING。
 - §2.3: WM の表の予約の欄を、どの段が何に差し替えるかが無かった（K1c の実装者が欄 8・22 などで止まる所）→ 欄ごとの担当・それまでの戻り・実体の表と、thunk の 1 つの形（HAL の 1 欄に固定の WM の呼び手を置く）を書いた。
 - §2.2・§2.3（sol のレビュー r3 の直し）: 譲る時に DRAW が WM の全面を持つ順（空の DRAW を得た時に全面を塗って composite_full）。所有 close は flush が STALE・IO の後、unlock・free の負 rc でも leave まで進む。所有 mode は世代（gfx2_adapter_gen）を見てから head_info。scan_pool=0 に渡す sid は表示 sid の 1 つの規則。session_info と WM の表の欄2・4 の担当は K1c-登録。
-- §2.2〜§2.4（sol のレビュー r2 の直しとユーザー決定 3 件、2026-12-06）: 全画面起動の前に WM が全部確定する順と持ち主（fullscreen.rs の reserve、M2）。COMMIT が途中で止まった残りに WM は関与しない。所有 mode の負 rc の扱い（screen_surface(DRAW) を呼ばず、adapter_gen で拒否と LOST を分ける）。close は flush が STALE・IO でも leave まで進み、leave が IO なら scan 中の候補を free しない。
+- §2.2〜§2.4（sol のレビュー r2 の直しとユーザー決定 3 件、2026-12-06）: 全画面起動の前に WM が全部確定する順と持ち主（fullscreen.rs の reserve、M2）。COMMIT が途中で止まった残りに WM は関与しない。所有 mode の負 rc の扱い（screen_surface(DRAW) を呼ばず、adapter_gen で拒否と LOST を分ける）。close は flush が STALE・IO でも leave まで進み、leave が IO なら scan 中の候補を free しない（r2 の時点の記録。現行は §2.3 の close の行: 公開の free を 1 回呼び、scan 中なら CLOSING・0）。
 - §2.4: 全画面からの復帰の後、窓の BIND が生きているかを誰が決めるか → WM が a/ag を比べて bound を持つ。面だけの失効は copy_window の STALE で bound=0 にする。窓の持ち主の照合は WM の owned_index の 1 回。
 - §2.2・§2.3: binding を持つ親の退避と復帰（詳細1・2 §2.1）、mode_set の結果ごとの候補の返し方（規則 1 つ、表は詳細2 §2.5）、空の queue の flush と LOST の後の口の戻り。
 - §2.5: 複数 head の色の更新の完了点（1 つ）と、後半の故障の戻り（IO・LOST・通知0、復元なし）。詳細2 §2.6 と揃えた。
