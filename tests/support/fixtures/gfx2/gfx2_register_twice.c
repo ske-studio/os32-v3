@@ -2,6 +2,12 @@
 #define FIXTURE_KIND_PC98 1
 #define FIXTURE_KIND_CIRRUS 3
 #include "gfx2_int.h"
+
+/* These packed endpoints have no native DRAW. */
+void gfx2_binding_invalidate(struct gfx2_binding *b)
+{ __builtin_trap(); }
+void gfx2_binding_release(struct gfx2_adapter *a, struct gfx2_binding *b)
+{ __builtin_trap(); }
 #include "display_provider.h"
 #include "redir_access.h"
 #include "appslot.h"
@@ -28,7 +34,17 @@ static int heap(void *ctx, u32 *base, u32 *size, u32 *phys)
     *base = *size = *phys = 0;
     return 0;
 }
-const GfxBackendV2 gfx2_v1_shim = {.flip_done = flip_done, .stop = stop, .release = release, .heap_range = heap};
+/* Neither endpoint supplies a native DRAW. */
+int gfx2_binding_get(struct gfx2_adapter *a, u32 head, struct gfx2_binding **out)
+{ __builtin_trap(); }
+int gfx2_bind_draw(struct gfx2_adapter *a, u32 head, const GFX2_ModeInfo *mode)
+{ __builtin_trap(); }
+static int enum_head(void *ctx, u32 head, GFX2_HeadInfo *out)
+{
+    const struct gfx2_adapter *a = ctx;
+    return gfx2_v1_enum_head(a->v1, head, out);
+}
+const GfxBackendV2 gfx2_v1_shim = {.enum_head = enum_head, .flip_done = flip_done, .stop = stop, .release = release, .heap_range = heap};
 const GfxBackendV2 gfx2_lost_be = {0};
 void gfx2_caps_refresh(struct gfx2_adapter *a) { a->caps.heads = 2; }
 void gfx_policy_reeval(void) {}
@@ -79,7 +95,7 @@ const struct gfx_provider *display_provider_for(const GfxBackend *be)
         .software_ops = &gfx2_v1_shim, .driver = "geforce", .connector_type = GFX2_CONN_VGA,
         .shutdown_on_switch = true, .stop_before_detach = true};
     static const struct gfx_provider planar = {.v1 = &pc98, .kind = 1, .sync = sync[1],
-        .software_ops = &gfx2_v1_shim, .driver = "pc98", .connector_type = GFX2_CONN_PC98_ANALOG};
+        .software_ops = &gfx2_v1_shim, .fixed_scan = true, .driver = "pc98", .connector_type = GFX2_CONN_PC98_ANALOG};
     return be == &gf ? &device : be == &pc98 ? &planar : NULL;
 }
 const struct gfx_provider *display_provider_by_kind(u32 kind)
@@ -115,9 +131,15 @@ static void gfx_bind_client(void) {}
 
 static int run(void)
 {
+    GFX2_HeadInfo head;
+    u32 sid;
+    if (gfx2_adapter_register(display_provider_for(&pc98), 0) ||
+        gfx2_head_info(0, 0, &head) || head.scanout_sid) return 13;
     for (int attempt = 0; attempt < 2; attempt++) {
         if (gfx2_adapter_register(display_provider_for(&gf), GFX2_AF_ACTIVE)) return 1;
         struct gfx2_adapter *a = gfx2_active();
+        if (!attempt && (gfx2_screen_surface(a->index, 0, GFX2_ROLE_DISPLAY, &sid) ||
+            !sid || gfx2_head_info(a->index, 0, &head) || head.scanout_sid)) return 13;
         struct gfx2_surf *alias = &gfx2_surfs[0];
         struct gfx2_surf *scan = &gfx2_surfs[1], *pend = &gfx2_surfs[2];
         *scan = (struct gfx2_surf){.state=GFX2_ST_IDLE, .sid=1025, .pool=GFX2_POOL_VRAM};
@@ -152,6 +174,10 @@ static int run(void)
         }
         if (gfx2_adapter_register(display_provider_for(&pc98), GFX2_AF_ACTIVE) ||
             gfx2_active()->v1 != &pc98 || (a->flags & GFX2_AF_ACTIVE)) return 2;
+        struct gfx2_adapter *active = gfx2_active();
+        if (gfx2_screen_surface(active->index, 0, GFX2_ROLE_DISPLAY, &sid) || !sid ||
+            gfx2_head_info(active->index, 0, &head) || head.scanout_sid != sid ||
+            active->head[0].scan_sid) return 13;
         if (attempt) gfx2_flip_poll(a);
         if (!attempt) {
             if (a->head[0].scan_sid || alias->scan_ref || alias->sid == old_sid ||

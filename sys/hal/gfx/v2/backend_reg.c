@@ -4,6 +4,7 @@
 #include "module_runtime.h"
 #include "redir_access.h"
 #include "kprintf.h"
+#include "app_ids.h"
 
 struct gfx2_adapter gfx2_adapters[GFX2_MAX_ADAPTERS];
 u32 gfx2_quar_owner;
@@ -104,6 +105,10 @@ int gfx2_adapter_register(const struct gfx_provider *device, u32 flags)
     if (!device || !device->v1 || !device->kind ||
         (flags & ~(GFX2_AF_ACTIVE | GFX2_AF_ONBOARD))) return OS32_ERR_INVAL;
     GfxBackend *v1 = device->v1;
+    const struct native_ops *ops = v1->native_ops;
+    if (ops && (!ops->native_mode || !ops->bind_screen || !ops->check_native ||
+                !ops->run_native || !ops->rows || !ops->present || !v1->native_release))
+        return OS32_ERR_INVAL;
     be = v1->v2 ? v1->v2 : device->software_ops;
     if (!be) return OS32_ERR_INVAL;
     if (v1->v2 && be_check(be, v1->v2_mod)) return OS32_ERR_INVAL;
@@ -201,10 +206,23 @@ void gfx2_adapter_unregister(GfxBackend *v1)
     a->ctx = a;
 }
 
+static const struct gfx2_caller wm = { .app_id = APP_ID_SHELL, .owner = LEDGER_OWNER_GSHELL };
+static const struct gfx2_caller *wm_caller;
+
+void gfx2_wm_enter(int active)
+{
+    wm_caller = active ? &wm : NULL;
+}
+
 int gfx2_caller_get(struct gfx2_caller *c)
 {
     struct caller_access caller;
-    if (!c || !caller_access_get_user(&caller)) return OS32_ERR_INVAL;
+    if (!c) return OS32_ERR_INVAL;
+    if (wm_caller) {
+        *c = *wm_caller;
+        return 0;
+    }
+    if (!caller_access_get_user(&caller)) return OS32_ERR_INVAL;
     c->app_id = caller.app_id;
     c->as = caller.as;
     c->owner = caller.owner;

@@ -2,6 +2,13 @@
 #include "gfx2_int.h"
 #include "paging.h"
 #include "os32_kapi_shared.h"
+/* These packed endpoints have no native DRAW. */
+int gfx2_binding_get(struct gfx2_adapter *a, u32 head, struct gfx2_binding **out)
+{ __builtin_trap(); }
+int gfx2_bind_draw(struct gfx2_adapter *a, u32 head, const GFX2_ModeInfo *mode)
+{ __builtin_trap(); }
+int gfx2_mode_find(struct gfx2_adapter *a, u32 head, u32 id, GFX2_ModeInfo *out)
+{ __builtin_trap(); }
 
 #define T(x) do { if (!(x)) return __LINE__; } while (0)
 struct gfx2_adapter gfx2_adapters[GFX2_MAX_ADAPTERS];

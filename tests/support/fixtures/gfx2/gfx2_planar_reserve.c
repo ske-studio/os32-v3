@@ -1,5 +1,7 @@
 #define GFX2_REAL_POLICY
 #include "mode_endpoint.h"
+int gfx2_planar_bound(void) { return 0; }
+
 #include "surface_endpoint.h"
 #include "expected_red.h"
 

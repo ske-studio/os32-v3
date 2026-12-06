@@ -26,6 +26,44 @@ int gfx2_adapter_info(u32 index, GFX2_AdapterInfo *out)
     return 0;
 }
 
+static int enum_mode(struct gfx2_adapter *a, u32 head, u32 fmt, u32 index,
+                     GFX2_ModeInfo *out)
+{
+    if (fmt) return a->be->enum_mode(a->ctx, head, fmt, index, out);
+    if (a->be == &gfx2_lost_be || !a->v1->native_ops) return OS32_ERR_INVAL;
+    return a->v1->native_ops->native_mode(a->v1->native_provider, head, fmt, index, out);
+}
+
+int gfx2_mode_find(struct gfx2_adapter *a, u32 head, u32 id, GFX2_ModeInfo *out)
+{
+    for (u32 fmt = 0; fmt <= GFX2_FMT_UYVY; fmt++)
+        for (u32 i = 0; !enum_mode(a, head, fmt, i, out); i++)
+            if (out->id == id) return 0;
+    return OS32_ERR_INVAL;
+}
+
+void gfx2_planar_head_mode(struct gfx2_adapter *a, int started)
+{
+    if (!a) return;
+    const GfxMode *m = gfx_backend_mode(a->v1);
+    if (!m || m->format != GFX_FMT_PLANAR4) return;
+    struct gfx2_head *h = &a->head[0];
+    h->mode_id = h->conn_mask = 0;
+    if (!started) return;
+    GFX2_HeadInfo info;
+    if (a->be->enum_head(a->ctx, 0, &info)) return;
+    h->conn_mask = info.connector_mask;
+    h->mode_id = info.mode_id;
+    if (h->mode_id) return;
+    GFX2_ModeInfo mode;
+    for (u32 i = 0; !enum_mode(a, 0, m->format, i, &mode); i++) {
+        if (mode.w == m->width && mode.h == m->height && mode.fmt == m->format) {
+            h->mode_id = mode.id;
+            break;
+        }
+    }
+}
+
 int gfx2_head_info(u32 index, u32 head, GFX2_HeadInfo *out)
 {
     struct gfx2_adapter *a = gfx2_adapter_get(index);
@@ -35,6 +73,12 @@ int gfx2_head_info(u32 index, u32 head, GFX2_HeadInfo *out)
     rc = a->be->enum_head(a->ctx, head, &v);
     if (rc) return rc;
     v.mode_id = a->head[head].mode_id; v.scanout_sid = a->head[head].scan_sid;
+    if (!v.scanout_sid && a->provider && a->provider->fixed_scan) {
+        struct gfx2_surf *display = gfx2_find_alias(index, head, GFX2_ROLE_DISPLAY);
+        if (display) v.scanout_sid = display->sid;
+    }
+    GFX2_ModeInfo mode;
+    if (!enum_mode(a, head, 0, 0, &mode)) v.fmt_scanout |= 1u;
     if (a->head[head].conn_mask) v.connector_mask = a->head[head].conn_mask;
     *out = v;
     return 0;
@@ -73,8 +117,9 @@ int gfx2_mode_count(u32 index, u32 head, u32 fmt)
     GFX2_ModeInfo mode;
     int rc;
     u32 n = 0;
-    if (!a || head >= a->heads || fmt < 1 || fmt > GFX2_FMT_UYVY) return OS32_ERR_INVAL;
-    while ((rc = a->be->enum_mode(a->ctx, head, fmt, n, &mode)) == 0) n++;
+    if (!a || head >= a->heads || fmt > GFX2_FMT_UYVY) return OS32_ERR_INVAL;
+    if (!fmt && (a->be == &gfx2_lost_be || !a->v1->native_ops)) return OS32_ERR_INVAL;
+    while ((rc = enum_mode(a, head, fmt, n, &mode)) == 0) n++;
     return rc == OS32_ERR_INVAL ? (int)n : rc;
 }
 
@@ -87,7 +132,7 @@ int gfx2_mode_get(u32 index, u32 head, u32 fmt, u32 i, GFX2_ModeInfo *out)
     count = gfx2_mode_count(index, head, fmt);
     if (count < 0) return count;
     if (i >= (u32)count) return OS32_ERR_INVAL;
-    rc = a->be->enum_mode(a->ctx, head, fmt, i, &v);
+    rc = enum_mode(a, head, fmt, i, &v);
     if (!rc) *out = v;
     return rc;
 }

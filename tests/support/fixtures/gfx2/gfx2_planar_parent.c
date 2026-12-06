@@ -27,7 +27,7 @@ int caller_access_get_user(struct caller_access *caller)
     *caller = (struct caller_access){.origin = CALLER_USER, .app_id = APP_ID_MIN};
     return 1;
 }
-void gfx_shutdown(void) { __builtin_trap(); }
+static int shutdown_display(void) { __builtin_trap(); }
 
 #include GFX2_LEAVE_BODY
 

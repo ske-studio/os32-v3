@@ -271,11 +271,17 @@ done:
 
 static __attribute__((noinline)) int start_display(u32 legacy200)
 {
+    struct gfx2_adapter *a = gfx2_active();
+    if (a && a->head[0].binding.alias) {
+        gfx2_binding_invalidate(&a->head[0].binding);
+        gfx2_binding_release(a, &a->head[0].binding);
+    }
     (void)v1_bridge_begin(GFX2_ROLE_DISPLAY, GFX2_CPU_W);
     (void)v1_bridge_begin(GFX2_ROLE_CLIENT, GFX2_CPU_W);
     gfx_init_mode(legacy200);
     v1_bridge_end(GFX2_ROLE_CLIENT, GFX2_CPU_W, 0);
     v1_bridge_end(GFX2_ROLE_DISPLAY, GFX2_CPU_W, 0);
+    if (gfx_started) gfx2_planar_head_mode(gfx2_active(), 1);
     return gfx_started ? 0 : OS32_ERR_IO;
 }
 
@@ -335,7 +341,7 @@ struct parent_display {
     GfxBackend *backend;
     u32 bytes, pages, legacy200;
     int origin, display_page, scroll_page;
-    bool has_scan;
+    bool has_scan, has_draw;
     DirtyRectQueue dirty;
     PaletteEntry palette[16];
     u8 pixels[];
@@ -351,12 +357,15 @@ static int capture_parent(void **out)
 {
     if (!gfx_started || !bb[0]) return OS32_ERR_IO;
     const struct gfx_provider *provider = display_provider_for(g_backend);
-    bool has_scan = provider->session_read_scan != NULL;
+    struct gfx2_adapter *a = gfx2_active();
+    struct gfx2_binding *draw = a && a->head[0].binding.alias ? &a->head[0].binding : NULL;
+    bool has_scan = !draw && provider->session_read_scan != NULL;
     u32 bytes = g_backend->bb_size;
-    u32 copies = 1 + has_scan;
-    if (bytes > (U32_MAX - sizeof(struct parent_display)) / copies)
+    u32 extra = draw ? (u32)draw->alias->w * draw->alias->h : has_scan ? bytes : 0;
+    if (extra > U32_MAX - sizeof(struct parent_display) ||
+        bytes > U32_MAX - sizeof(struct parent_display) - extra)
         return OS32_ERR_NOSPC;
-    u32 pages = 1 + (sizeof(struct parent_display) + copies * bytes - 1) / PAGE_SIZE;
+    u32 pages = 1 + (sizeof(struct parent_display) + bytes + extra - 1) / PAGE_SIZE;
     u32 pfn;
     if (!pgalloc_alloc_n_owner(LEDGER_OWNER_KERNEL, pages, MEM_PHYS_EXEC_FLOOR / PAGE_SIZE,
                                pgalloc_arena_end(), 0, &pfn)) return OS32_ERR_NOSPC;
@@ -364,6 +373,7 @@ static int capture_parent(void **out)
     image->bytes = bytes;
     image->pages = pages;
     image->has_scan = has_scan;
+    image->has_draw = draw != NULL;
     image->backend = g_backend;
     image->legacy200 = gfx_current_height == 200;
     image->origin = vram_scroll_y;
@@ -372,7 +382,14 @@ static int capture_parent(void **out)
     kmemcpy(image->palette, palette_get_all(), sizeof(image->palette));
     image->dirty = dirty_queue;
     kmemcpy(image->pixels, bb[0], bytes);
-    if (has_scan && provider->session_read_scan(image->pixels + bytes, bytes)) {
+    int rc = 0;
+    if (draw) {
+        struct gfx2_rect all = {0, 0, draw->alias->w, draw->alias->h};
+        rc = draw->ops->rows(draw->screen.ctx, 0, &all, image->pixels + bytes, all.w);
+    } else if (has_scan) {
+        rc = provider->session_read_scan(image->pixels + bytes, bytes);
+    }
+    if (rc) {
         drop_parent(image);
         return OS32_ERR_IO;
     }
@@ -387,12 +404,16 @@ static int stop_display(void)
     appslot_gfx_access(0);
     display_provider_raster_reset();
     int rc = v1_bridge_retire(a);
+    bool bound = a->head[0].binding.alias != NULL;
+    if (bound) gfx2_binding_invalidate(&a->head[0].binding);
     gfx_display_stopped();
     if (a->state == GFX2_AD_LOST_HELD || a->be->stop(a->ctx)) {
         gfx2_adapter_lost(a, 1);
         return OS32_ERR_IO;
     }
+    if (bound) gfx2_binding_release(a, &a->head[0].binding);
     for (u32 head = 0; head < a->heads; head++) gfx2_head_detach(a, head);
+    gfx2_planar_head_mode(a, 0);
     return rc;
 }
 
@@ -423,15 +444,8 @@ static int start_child(u32 mode)
     return rc ? rc : publish_display(appslot_gfx_owner());
 }
 
-static int restore_parent(void *saved)
+static int restore_raw_parent(struct parent_display *image, int count, const u8 *rgb)
 {
-    struct parent_display *image = saved;
-    if (start_display(image->legacy200) || g_backend != image->backend ||
-        g_backend->bb_size != image->bytes) return OS32_ERR_IO;
-    struct gfx2_adapter *a = gfx2_active();
-    if (!a || a->state != GFX2_AD_OK) return OS32_ERR_IO;
-    const u8 *rgb = (const u8 *)image->palette;
-    int count = sizeof(image->palette) / sizeof(image->palette[0]);
     if (display_provider_restore_palette(g_backend, 0, count, rgb)) return OS32_ERR_IO;
     gfx2_pal_set_v1(0, count, rgb);
     kmemcpy(bb[0], image->pixels + (image->has_scan ? image->bytes : 0), image->bytes);
@@ -445,9 +459,40 @@ static int restore_parent(void *saved)
         gfx_display_page = image->display_page;
         display_flip_pages(gfx_display_page, gfx_display_page ^ 1);
     }
+    return 0;
+}
+
+static int restore_parent(void *saved)
+{
+    struct parent_display *image = saved;
+    if (start_display(image->legacy200) || g_backend != image->backend ||
+        g_backend->bb_size != image->bytes) return OS32_ERR_IO;
+    struct gfx2_adapter *a = gfx2_active();
+    if (!a || a->state != GFX2_AD_OK) return OS32_ERR_IO;
+    const u8 *rgb = (const u8 *)image->palette;
+    int count = sizeof(image->palette) / sizeof(image->palette[0]);
+    if (image->has_draw) {
+        GFX2_ModeInfo mode;
+        if (gfx2_restore_palette16(a, rgb) ||
+            gfx2_mode_find(a, 0, a->head[0].mode_id, &mode) ||
+            gfx2_bind_draw(a, 0, &mode)) return OS32_ERR_IO;
+        struct gfx2_binding *b = &a->head[0].binding;
+        struct gfx2_rect all = {0, 0, mode.w, mode.h};
+        if (b->ops->rows(b->screen.ctx, 1, &all, image->pixels + image->bytes, all.w))
+            goto failed_binding;
+        gfx2_dirty_mark(b, &all);
+        if (gfx2_commit_bound(b, (GXRect){0, 0, all.w, all.h})) goto failed_binding;
+    } else if (restore_raw_parent(image, count, rgb)) {
+        return OS32_ERR_IO;
+    }
     kmemcpy(bb[0], image->pixels, image->bytes);
     dirty_queue = image->dirty;
-    return publish_display(APP_ID_SHELL);
+    if (!publish_display(APP_ID_SHELL)) return 0;
+    if (!image->has_draw) return OS32_ERR_IO;
+failed_binding:
+    gfx2_binding_invalidate(&a->head[0].binding);
+    gfx2_binding_release(a, &a->head[0].binding);
+    return OS32_ERR_IO;
 }
 
 static const struct gfx2_session_ops session_ops = {
@@ -503,6 +548,8 @@ int gfx2_display_enter(u32 mode, u32 *adapter, u32 *gen)
     return gfx_enter_for(caller.app_id, mode, adapter, gen);
 }
 
+static int shutdown_display(void);
+
 int gfx_leave_for(int id, u32 adapter)
 {
     struct gfx2_adapter *a = gfx2_active();
@@ -510,8 +557,7 @@ int gfx_leave_for(int id, u32 adapter)
         return OS32_ERR_INVAL;
     if (id >= APP_ID_MIN && con_sink_is_enabled())
         return gfx2_session_stop(id, appslot_get(id)->exec_gen);
-    gfx_shutdown();
-    return 0;
+    return shutdown_display();
 }
 
 int gfx2_display_leave(u32 adapter)
@@ -540,6 +586,7 @@ void gfx_display_failed(void)
     display_provider_raster_reset();
     struct gfx2_adapter *a = gfx2_active();
     if (a) (void)v1_bridge_retire(a);
+    gfx2_planar_head_mode(a, 0);
     gfx_display_stopped();
     /* Queue the WM's existing SessionAction; CPL0 never consumes abort_req. */
     if (con_sink_is_enabled()) gui_display_failed();

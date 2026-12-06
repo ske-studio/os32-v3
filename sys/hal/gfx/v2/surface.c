@@ -142,6 +142,11 @@ static void surf_alias_shape(struct gfx2_surf *s, const struct gfx2_alias_desc *
     s->dirty = (struct gfx2_rect){0};
 }
 
+void gfx2_draw_publish(struct gfx2_surf *s, const struct gfx2_alias_desc *desc)
+{
+    surf_alias_shape(s, desc);
+}
+
 int gfx2_surf_alias(struct gfx2_adapter *a, const struct gfx2_alias_desc *d,
                     struct gfx2_surf **out)
 {
@@ -301,9 +306,25 @@ int gfx2_surface_desc(u32 sid, GFX2_SurfaceDesc *out)
     if (!out) return OS32_ERR_INVAL;
     s = gfx2_surf_get(sid, c.owner, &rc);
     if (!s) return rc;
+    if (s->role == GFX2_ROLE_DRAW) {
+        struct gfx2_binding *b;
+        rc = gfx2_binding_get(gfx2_adapter_get(s->adapter), s->head, &b);
+        if (rc) return rc;
+    }
     *out = (GFX2_SurfaceDesc){s->sid, s->gen, s->w, s->h, s->fmt, s->pool,
         s->usage, s->tiling, s->pitch, s->bytes, s->gpu_off, s->state};
     return 0;
+}
+
+struct gfx2_surf *gfx2_find_alias(u32 adapter, u32 head, u32 role)
+{
+    for (u32 i = 0; i < GFX2_MAX_SURFACES; i++) {
+        struct gfx2_surf *s = &gfx2_surfs[i];
+        if (s->state != GFX2_ST_QUAR && (s->flags & GFX2_SF_ALIAS) && s->adapter == adapter && s->head == head && s->role == role) {
+            return s;
+        }
+    }
+    return NULL;
 }
 
 int gfx2_screen_surface(u32 adapter, u32 head, u32 role, u32 *sid)
@@ -316,12 +337,24 @@ int gfx2_screen_surface(u32 adapter, u32 head, u32 role, u32 *sid)
         (role != GFX2_ROLE_DISPLAY && role != GFX2_ROLE_CLIENT && role != GFX2_ROLE_DRAW)) return OS32_ERR_INVAL;
     if (!(a->flags & GFX2_AF_ACTIVE)) return OS32_ERR_NOSYS;
     if (c.app_id != gfx_screen_owner()) return OS32_ERR_BUSY;
-    for (u32 i = 0; i < GFX2_MAX_SURFACES; i++) {
-        struct gfx2_surf *s = &gfx2_surfs[i];
-        if (s->state != GFX2_ST_QUAR && (s->flags & GFX2_SF_ALIAS) && s->adapter == adapter && s->head == head && s->role == role) {
-            *sid = s->sid;
-            return 0;
+    if (role == GFX2_ROLE_DRAW) {
+        struct gfx2_binding *b = &a->head[head].binding;
+        if (a->state != GFX2_AD_OK) return OS32_ERR_STALE;
+        if (b->alias) {
+            rc = gfx2_binding_get(a, head, &b);
+            if (rc) return rc;
+        } else {
+            GFX2_ModeInfo mode;
+            if (!a->v1->native_ops || !a->head[head].mode_id ||
+                gfx2_mode_find(a, head, a->head[head].mode_id, &mode)) return OS32_ERR_NOSYS;
+            rc = gfx2_bind_draw(a, head, &mode);
+            if (rc) return rc;
         }
+        *sid = b->alias->sid;
+        return 0;
     }
-    return OS32_ERR_INVAL;
+    struct gfx2_surf *s = gfx2_find_alias(adapter, head, role);
+    if (!s) return OS32_ERR_INVAL;
+    *sid = s->sid;
+    return 0;
 }

@@ -735,3 +735,5 @@ __attribute__((weak)) u32 gfx2_div255(u32 t)
     (void)t;
     return 0;
 }
+
+__attribute__((weak)) void gfx2_wm_enter(int active) { (void)active; }

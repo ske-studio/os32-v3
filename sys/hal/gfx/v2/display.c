@@ -1,5 +1,6 @@
 /* HAL v2 display operations (HAL_V2_DESIGN §§7-3, 9-2). */
 #include "gfx2_int.h"
+#include "session.h"
 #include "display_provider.h"
 #include "gfx_policy.h"
 
@@ -19,6 +20,7 @@ static int context(u32 id, u32 head, int owner, struct gfx2_adapter **out,
     if (rc) return rc;
     if (!a || head >= a->heads) return OS32_ERR_INVAL;
     if (!(a->flags & GFX2_AF_ACTIVE)) return OS32_ERR_NOSYS;
+    if (a->state != GFX2_AD_OK) return OS32_ERR_IO;
     if (owner && (c->app_id != gfx_screen_owner() || !DISPLAY_V1_PRESENT_OK()))
         return OS32_ERR_BUSY;
     *out = a;
@@ -89,15 +91,33 @@ int gfx2_vblank_wait(u32 id, u32 head, u32 after, u32 deadline_ms, u32 *seen)
     return rc;
 }
 
-int gfx2_palette(u32 id, u32 first, u32 count, const u32 *rgb)
+int gfx2_palette_apply(u32 id, u32 first, u32 count, const u32 *rgb)
 {
     struct gfx2_adapter *a; struct gfx2_caller c;
     int rc = context(id, 0, 1, &a, &c);
     if (rc) return rc;
     if (!rgb || first >= 256 || !count || count > 256 - first) return OS32_ERR_INVAL;
-    rc = a->be->palette(a->ctx, first, count, rgb);
-    if (!rc) gfx2_pal_set(first, count, rgb);
-    return rc;
+    return gfx2_palette_update(a, first, count, rgb);
+}
+
+int gfx2_palette(u32 id, u32 first, u32 count, const u32 *rgb)
+{
+    return gfx2_palette_apply(id, first, count, rgb);
+}
+
+int gfx2_palette_get(u32 id, u32 first, u32 count, u32 *rgb)
+{
+    struct gfx2_adapter *a;
+    struct gfx2_caller caller;
+    int rc = context(id, 0, 0, &a, &caller);
+    if (rc) return rc;
+    GFX2_SessionInfo info;
+    gfx2_session_info(id, &info);
+    if (first > info.colors || count > info.colors - first) return OS32_ERR_INVAL;
+    if (!count) return info.colors;
+    if (!rgb) return OS32_ERR_INVAL;
+    for (u32 i = 0; i < count; ++i) rgb[i] = gfx2_pal[first+i];
+    return 0;
 }
 
 int gfx2_gamma(u32 id, u32 head, const u16 *rgb)
@@ -210,4 +230,16 @@ int gfx2_head_restore_v1(struct gfx2_adapter *a, u32 head)
     gfx2_scan_ref_swap(a, head, s);
     gfx_policy_scan_changed();
     return 0;
+}
+
+int gfx2_present_draw(u32 id, u32 head, i16 x, i16 y, u16 w, u16 h)
+{
+    struct gfx2_adapter *a;
+    struct gfx2_caller caller;
+    struct gfx2_binding *binding;
+    int rc = context(id, head, 1, &a, &caller);
+    if (rc) return rc;
+    rc = gfx2_binding_get(a, head, &binding);
+    if (rc) return rc;
+    return gfx2_commit_bound(binding, (GXRect){x, y, w, h});
 }

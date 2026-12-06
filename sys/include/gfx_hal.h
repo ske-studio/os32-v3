@@ -143,6 +143,9 @@ typedef struct GfxBackend {
     int (*shadow_blit)(int, int, int, int, int, int);
     const struct GfxBackendV2 *v2;
     const struct module_record *v2_mod;
+    const struct native_ops *native_ops;
+    void *native_provider;
+    void (*native_release)(void *ctx);
 } GfxBackend;
 
 static inline const GfxMode *gfx_mode_pick(const GfxBackend *be, int legacy200)

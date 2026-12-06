@@ -111,7 +111,7 @@ static int surface(struct gfx2_adapter *a, u32 sid, u32 owner, int write,
     GfxSyncCtx *ctx;
     u32 mode;
     struct gfx2_surf *s = gfx2_surf_get(sid, owner, &rc);
-    if (!s) return rc;
+    if (!s) return rc == OS32_ERR_INVAL ? OS32_ERR_BUSY : rc;
     if (s->adapter != a->index) return OS32_ERR_INVAL;
     if (s->state == GFX2_ST_LOCKED_RW || (write && s->state == GFX2_ST_LOCKED_RO))
         return OS32_ERR_BUSY;
@@ -120,6 +120,10 @@ static int surface(struct gfx2_adapter *a, u32 sid, u32 owner, int write,
     v->base = s->kva ? s->kva : (u8 *)(uptr)s->map_va;
     v->pitch = s->pitch; v->w = s->w; v->h = s->h; v->fmt = s->fmt;
     v->pal = gfx2_pal;
+    if (s->role == GFX2_ROLE_DRAW) {
+        struct gfx2_binding *binding;
+        return gfx2_binding_get(a, s->head, &binding);
+    }
     if ((s->flags & GFX2_SF_ALIAS) && !gfx2_sync_get(a, s->head, &ctx, &mode) &&
         mode == GFXSYNC_DIRECT) v->sync = ctx;
     return 0;
@@ -166,20 +170,81 @@ static int check_one(struct gfx2_adapter *a, const GFX2_Op *o,
             o->sy < o->dy + (i32)o->dh && o->dy < o->sy + (i32)o->sh) return OS32_ERR_INVAL;
         if (o->op == GFX2_OP_READBACK) {
             e->clip = (struct gfx2_rect){o->sx, o->sy, o->sw, o->sh};
-            if (gfx2_fmt_info(e->src->fmt, &fmt)) return OS32_ERR_INVAL;
-            row = o->sw * fmt.cpp; h = o->sh;
+            if (e->src->role == GFX2_ROLE_DRAW) row = o->sw;
+            else {
+                if (gfx2_fmt_info(e->src->fmt, &fmt)) return OS32_ERR_INVAL;
+                row = o->sw * fmt.cpp;
+            }
+            h = o->sh;
         }
     }
     if (o->op == GFX2_OP_HOSTDATA) {
-        if (gfx2_fmt_info(e->dst->fmt, &fmt)) return OS32_ERR_INVAL;
-        row = o->dw * fmt.cpp;
+        if (e->dst->role == GFX2_ROLE_DRAW) row = o->dw;
+        else {
+            if (gfx2_fmt_info(e->dst->fmt, &fmt)) return OS32_ERR_INVAL;
+            row = o->dw * fmt.cpp;
+        }
     } else if (o->op == GFX2_OP_MONO || o->op == GFX2_OP_ROP4) row = (o->dw + 7u) / 8u;
     if (row && !range(o->data, o->pitch, row, h, user, o->op == GFX2_OP_READBACK))
         return OS32_ERR_INVAL;
     e->cpu = (const u8 *)(uptr)o->data; e->cpu_pitch = o->pitch;
-    rc = gfx2_check_exec(a, e, &e->how);
-    if (rc) return rc;
-    return e->how == GFX2_HOW_NOSUPPORT ? OS32_ERR_NOSYS : 0;
+    struct gfx2_surf *draw = e->dst && e->dst->role == GFX2_ROLE_DRAW ? e->dst : e->src;
+    if (draw && draw->role == GFX2_ROLE_DRAW) {
+        struct gfx2_binding *binding = &a->head[draw->head].binding;
+        if (o->op == GFX2_OP_HOSTDATA || o->op == GFX2_OP_READBACK) {
+            if (o->op == GFX2_OP_HOSTDATA)
+                for (u32 y = 0; y < h; ++y)
+                    for (u32 x = 0; x < row; ++x)
+                        if (e->cpu[y * o->pitch + x] >= 16) return OS32_ERR_INVAL;
+            e->how = GFX2_HOW_SW;
+            return 0;
+        }
+        return binding->ops->check_native(binding->screen.ctx, e, &e->how);
+    }
+    return gfx2_check_exec(a, e, &e->how);
+}
+
+int gfx2_check_one(struct gfx2_adapter *a, const GFX2_Op *op, u32 owner, int user, u32 *how)
+{
+    struct gfx2_exec ex;
+    kmemset(&pattern, 0, sizeof(pattern));
+    int rc = check_one(a, op, &ex, owner, user);
+    if (!rc) *how = ex.how;
+    return rc;
+}
+
+static int run_draw(struct gfx2_binding *binding, const struct gfx2_exec *ex)
+{
+    const GFX2_Op *op = ex->op;
+    struct gfx2_rect r = ex->clip;
+    u8 *data = (u8 *)(uptr)op->data;
+    if (op->op == GFX2_OP_READBACK)
+        return binding->ops->rows(binding->screen.ctx, 0, &r, data, op->pitch);
+    if (op->op != GFX2_OP_HOSTDATA) {
+        const struct native_changes changes = {binding, gfx2_dirty_mark};
+        return binding->ops->run_native(binding->screen.ctx, ex, &changes);
+    }
+    if (!r.w || !r.h) return 0;
+    data += (r.y - op->dy) * op->pitch + (r.x - op->dx);
+    if (!(op->flags & GFX2_F_SRCKEY)) {
+        int rc = binding->ops->rows(binding->screen.ctx, 1, &r, data, op->pitch);
+        if (!rc) gfx2_dirty_mark(binding, &r);
+        return rc;
+    }
+    for (int y = 0; y < r.h; ++y, data += op->pitch) {
+        int start = 0;
+        for (int x = 0; x <= r.w; ++x) {
+            if (x < r.w && (data[x] < op->skey.v || data[x] > op->skey.x)) continue;
+            if (x > start) {
+                struct gfx2_rect run = {r.x + start, r.y + y, x - start, 1};
+                int rc = binding->ops->rows(binding->screen.ctx, 1, &run, data + start, op->pitch);
+                if (rc) return rc;
+                gfx2_dirty_mark(binding, &run);
+            }
+            start = x + 1;
+        }
+    }
+    return 0;
 }
 
 static int run_one(struct gfx2_adapter *a, const struct gfx2_exec *original)
@@ -196,6 +261,12 @@ static int run_one(struct gfx2_adapter *a, const struct gfx2_exec *original)
         kmemcpy(pattern.kind == 2 ? (void *)pattern.color : (void *)pattern.mono,
                 (const void *)(uptr)o->data, pattern.kind == 2 ? sizeof(pattern.color) : sizeof(pattern.mono));
         return 0;
+    }
+    struct gfx2_surf *draw = ex.dst && ex.dst->role == GFX2_ROLE_DRAW ? ex.dst : ex.src;
+    if (draw && draw->role == GFX2_ROLE_DRAW) {
+        rc = run_draw(&a->head[draw->head].binding, &ex);
+        if (rc) gfx2_adapter_lost(a, 0);
+        return rc;
     }
     if (ex.pat) {
         struct gfx2_fmt_info fmt;
@@ -267,6 +338,7 @@ int gfx2_submit(u32 adapter, const GFX2_Op *ops, u32 n, u32 gen, u32 *done, u32 
     kmemset(&pattern, 0, sizeof(pattern));
     for (u32 i = 0; i < n; i++) {
         rc = check_one(a, &k_ops[i], &execs[i], caller.owner, user);
+        if (!rc && execs[i].how == GFX2_HOW_NOSUPPORT) rc = OS32_ERR_NOSYS;
         if (rc) goto out;
     }
     kmemset(&pattern, 0, sizeof(pattern));

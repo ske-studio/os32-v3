@@ -50,9 +50,10 @@ static int trial(void)
     EXPECTED_RED("K1a/K1c alias: restore publishes head and old CLIENT/DISPLAY before failing rebind");
 
     GFX2_SessionInfo session = {.lease_count = 23};
-    if (gfx2_session_info(0, &session) != OS32_ERR_NOSYS || session.lease_count != 23 ||
-        gfx2_present_draw(0, 0, 0, 0, 640, 400) != OS32_ERR_NOSYS) return 6;
-    EXPECTED_RED("K1c landing: DRAW session/grant and DP recovery are unwired (NOSYS)");
+    if (gfx2_session_info(0, &session) || session.owner_app != 1 ||
+        session.adapter_gen != adapter.gen || session.display_fmt != GFX2_FMT_INDEX8 ||
+        session.colors != 256 || session.lease_count != 240 ||
+        gfx2_present_draw(0, 0, 0, 0, 640, 400) != OS32_ERR_STALE) return 6;
     return 0;
 }
 

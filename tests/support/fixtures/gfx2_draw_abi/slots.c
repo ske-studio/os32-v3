@@ -47,7 +47,19 @@ static const char path[] = "/data/example.osri";
 static const char *osri_path;
 static u32 osri_duration;
 static unsigned osri_calls;
-static struct gfx2_adapter adapter = {.gen = 17, .flags = GFX2_AF_ACTIVE};
+static const GfxMode planar = {.width = 640, .height = 400, .format = GFX_FMT_PLANAR4};
+static GfxBackend device = {.modes = &planar, .mode_count = 1};
+static u32 palette_calls, palette_first, palette_count, palette_color;
+static int record_palette(void *ctx, u32 first, u32 count, const u32 *rgb)
+{
+    (void)ctx;
+    ++palette_calls;
+    palette_first = first;
+    palette_count = count;
+    palette_color = rgb[0];
+    return 0;
+}
+static const GfxBackendV2 backend = {.palette = record_palette};
 static AppSlot shell = {.state = APP_STATE_RUNNING};
 static int current = APP_ID_SHELL;
 static int owner = GUI_SHELL_OWNER;
@@ -57,10 +69,19 @@ static const void *wm_header, *wm_out;
 volatile int ring3_in_syscall, ring3_wm_depth;
 
 int appslot_cur(void) { return current; }
-struct gfx2_adapter *gfx2_active(void) { return &adapter; }
+
 int appslot_gfx_arm(u32 enable) { (void)enable; return OS32_ERR_BUSY; }
-int gfx2_head_info(u32 a, u32 head, GFX2_HeadInfo *out)
-{ (void)a; (void)head; (void)out; return OS32_ERR_INVAL; }
+i32 gfx_screen_owner(void) { return APP_ID_SHELL; }
+void *kmemset(void *dst, int value, u32 n) { return __builtin_memset(dst, value, n); }
+void *kmemcpy(void *dst, const void *src, u32 n) { return __builtin_memcpy(dst, src, n); }
+struct gfx2_surf *gfx2_find_alias(u32, u32, u32) { __builtin_trap(); }
+int display_provider_shadow_push(int, int, int, int) { __builtin_trap(); }
+int appslot_gui_present_ok(void) { return 1; }
+int display_provider_present_ok(void) { return 1; }
+int gfxsync_mode(const GfxSyncCtx *) { __builtin_trap(); }
+int gfxsync_write_rows(GfxSyncCtx *, u32, u32, u32, u32, const u8 *, u32)
+{ __builtin_trap(); }
+int ring3_user_range_writable(u32, u32) { return 0; }
 AppSlot *appslot_get(int id) { return id == APP_ID_SHELL ? &shell : 0; }
 int res_owner_get(void) { return owner; }
 int ring3_call_from_user(void) { return ring3_guard_active(ring3_in_syscall, ring3_wm_depth); }
@@ -104,12 +125,13 @@ int ring3_user_ranges_writable(u32 va, u32 la, u32 vb, u32 lb)
            ((!vb && !lb) || (vb == (u32)(words + 1) && lb == 4));
 }
 void ring3_fault_kill(void) { __builtin_trap(); }
-struct gfx2_adapter *gfx2_adapter_get(u32 a)
+struct gfx2_adapter *__real_gfx2_adapter_get(u32 a);
+struct gfx2_adapter *__wrap_gfx2_adapter_get(u32 a)
 {
     lookups++;
-    return a == 3 ? &adapter : 0;
+    return __real_gfx2_adapter_get(a);
 }
-int caller_access_get_user(struct caller_access *out) { out->origin = CALLER_USER; return 1; }
+int caller_access_get_user(struct caller_access *out) { *out = (struct caller_access){.origin = CALLER_USER, .app_id = APP_ID_SHELL}; return 1; }
 int copy_caller_bytes(const struct caller_access *c, const void *src, void *dst, u32 len)
 {
     reads++;
@@ -154,16 +176,19 @@ static SHELL_TEXT int get_wm_table(void)
         lookups = reads = writes = 0; \
         int ext_rc = wm->extended(3, 17, &header); \
         int caps_rc = wm->ext_caps(3, 17, GFX2_EXT_3D_DRAW, &out); \
-        int reserved_rc = wm->adapter_gen(0, reserved); \
+        unsigned ext_lookups = lookups; \
+        int gen_rc = wm->adapter_gen(3, reserved); \
+        int absent_rc = wm->adapter_gen(0, reserved + 1); \
+        int reserved_rc = wm->cursor_image(3, 0, 0); \
         wm_header = wm_out = 0; \
-        if (reserved[0] != 0x12345678 || reserved[1] != 0xabcdef01 || \
+        if (gen_rc || absent_rc != OS32_ERR_INVAL || reserved[0] != 17 || reserved[1] != 0xabcdef01 || \
             header.code != GFX2_EXT_3D_DRAW || header.bytes != sizeof(header)) return 1; \
         if (valid) \
             return ext_rc != OS32_ERR_NOSYS || caps_rc || reserved_rc != OS32_ERR_NOSYS || \
-                   lookups != 2 || reads != 1 || writes != 1 || \
+                   ext_lookups != 2 || reads != 1 || writes != 1 || \
                    out.hw || out.now_hw || out.now_sw || out.exact; \
         return ext_rc != OS32_ERR_INVAL || caps_rc != OS32_ERR_INVAL || \
-               reserved_rc != OS32_ERR_INVAL || lookups || reads || writes || \
+               reserved_rc != OS32_ERR_INVAL || ext_lookups || reads || writes || \
                out.hw != 11 || out.now_hw != 22 || out.now_sw != 33 || out.exact != 44; \
     }
 
@@ -176,6 +201,27 @@ static int wm_probe(void)
     shell_service_publish((u32)__start_wm_shell_text,
                           (u32)(__stop_wm_shell_text - __start_wm_shell_text));
     if (get_wm_table() || !wm || wm->version != 1 || wm->size != sizeof(*wm)) return 10;
+    u8 mono[8] = {0};
+    GFX2_Op op = {.op=GFX2_OP_SET_PATTERN, .data=(u32)mono};
+    u32 how = 99, done = 99, fence = 99;
+    ring3_in_syscall = 1;
+    ring3_wm_depth = 1;
+    if (wm->check_actual(3,17,&op,&how) || how != GFX2_HOW_SW ||
+        wm->submit(3,NULL,0,17,&done,&fence) || done || fence) return 80;
+    ring3_wm_depth = 0;
+    how = done = fence = 99;
+    if (wm->check_actual(3,17,&op,&how) != OS32_ERR_INVAL || how != 99 ||
+        wm->submit(3,NULL,0,17,&done,&fence) != OS32_ERR_INVAL ||
+        done != 99 || fence != 99) return 81;
+    ring3_in_syscall = 0;
+    u32 color = 0x0908f7, before, after[2];
+    if (wm->palette_get(3, 1, 1, &before) ||
+        wm->palette_replace(3, 0, &color) != OS32_ERR_INVAL ||
+        wm->palette_replace(3, 1, NULL) != OS32_ERR_INVAL || palette_calls ||
+        wm->palette_replace(3, 1, &color) || palette_calls != 1 ||
+        palette_first || palette_count != 1 || palette_color != 0x1100ff ||
+        wm->palette_get(3, 0, 2, after) || after[0] != 0x1100ff || after[1] != before)
+        return 24;
     if (call_from_shell(1) || call_outside_shell(0)) return 11;
     shell.cpl3 = 1;
     if (call_from_shell(0)) return 12;
@@ -240,6 +286,8 @@ static int extended(int query, u32 code)
 
 int probe(void)
 {
+    gfx2_adapters[3] = (struct gfx2_adapter){.index = 3, .v1 = &device, .be = &backend, .gen = 17,
+                                           .flags = GFX2_AF_ACTIVE, .heads = 1};
     if (initialize(&table)) return 7;
     if (table.gfx2_surface_free_ref(1, 2, 3, 4, words) != OS32_ERR_NOSYS ||
         words[0] != 0xcafebabe) return 1;
@@ -248,18 +296,18 @@ int probe(void)
     if (table.gfx2_display_enter(0, words, words) != OS32_ERR_INVAL) return 3;
     if (table.gfx2_display_leave(3) != 0) return 18;
     words[0] = 0xcafebabe; words[1] = 0x1234abcd;
-    if (table.gfx2_palette_get(3, 17, 2, words) != OS32_ERR_NOSYS ||
+    if (table.gfx2_palette_get(0, 17, 2, words) != OS32_ERR_INVAL ||
         words[0] != 0xcafebabe || words[1] != 0x1234abcd) return 19;
     const __typeof__(session) saved_session = session;
-    if (table.gfx2_session_info(3, &session.value) != OS32_ERR_NOSYS ||
+    if (table.gfx2_session_info(0, &session.value) != OS32_ERR_INVAL ||
         __builtin_memcmp(&session, &saved_session, sizeof(session))) return 20;
     if (table.osri_show(path, 0x87654321) != OS32_ERR_IO || osri_calls != 1 ||
         osri_path != path || osri_duration != 0x87654321 ||
         table.gfx_osri_show(path, 0x12345678) != OS32_ERR_IO || osri_calls != 2 ||
         osri_path != path || osri_duration != 0x12345678) return 21;
-    if (table.gfx2_check_actual(3, 17, &shape, words) != OS32_ERR_NOSYS ||
+    if (table.gfx2_check_actual(3, 17, &shape, words) != OS32_ERR_INVAL ||
         words[0] != 0xcafebabe || words[1] != 0x1234abcd) return 22;
-    if (table.gfx2_present_draw(3, 1, -7, 11, 13, 17) != OS32_ERR_NOSYS) return 23;
+    if (table.gfx2_present_draw(3, 1, -7, 11, 13, 17) != OS32_ERR_INVAL) return 23;
     const u32 lengths[] = {0, 7, 8, 9, U32_MAX};
     for (u32 code = 1; code <= 43; code++) {
         int reserved = code <= 7 || (code >= 32 && code <= 42);

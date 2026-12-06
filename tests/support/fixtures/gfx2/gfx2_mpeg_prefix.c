@@ -1,9 +1,24 @@
+#define GFX2_FIXTURE_REAL_DISPLAY
 #define PAGES 56u
 #include "gfx2_backing.c"
 #include "extended.h"
 #include "expected_red.h"
 #include "mpeg_block_input.h"
 #include "wm_endpoint.h"
+
+/* The host fixture has no physical console. */
+int gfx_fullscreen_owner(void) { return 0; }
+struct ledger_surface ledger_surfaces[LEDGER_MAX_SURFACES];
+int vram_scroll_y, gfx_flip_enabled, gfx_scroll_page;
+int gfx_reinit_surface_roles(int finish, int display_only) { __builtin_trap(); }
+static u8 dirty_storage[20];
+void *kzalloc(u32 bytes)
+{
+    if (bytes != sizeof(dirty_storage)) __builtin_trap();
+    return kmemset(dirty_storage, 0, bytes);
+}
+void kfree(void *p) { __builtin_trap(); }
+void gfxsync_profile(const GfxSyncCtx *ctx, char out[16]) { __builtin_trap(); }
 
 enum { FULL_BATCH = 64 };
 static u32 emitted, marked, waits, kicks, copies, bad_copy;
@@ -71,16 +86,6 @@ static int sequence(struct gfx2_adapter *a, const u32 dst[3], const u32 src[3], 
         a->fence.issued != f || plane->last_write != f || reference != plane->kva ||
         waits || kicks != 1 || copies || plane->kva[0] != 17) return 1;
 
-    u32 wm_done = 99, wm_f = 99;
-    ring3_wm_depth = 1;
-    int submit_rc = fixture_wm->submit(a->index, ops, count, a->gen, &wm_done, &wm_f);
-    int wait_rc = fixture_wm->fence_wait(a->index, f, 100);
-    int query_rc = fixture_wm->fence_query(a->index, &wm_done, &wm_f);
-    ring3_wm_depth = 0;
-    if (submit_rc != OS32_ERR_NOSYS || wait_rc != OS32_ERR_NOSYS || query_rc != OS32_ERR_NOSYS ||
-        wm_done != 99 || wm_f != 99 || a->fence.issued != f || emitted != count ||
-        kicks != 1 || waits || copies) return 3;
-
     const u32 origins[] = {CALLER_USER, CALLER_TRUSTED};
     for (unsigned i = 0; i < 2; i++) {
         expected_origin = origins[i];
@@ -90,14 +95,26 @@ static int sequence(struct gfx2_adapter *a, const u32 dst[3], const u32 src[3], 
             copies != 1 || bad_copy || waits || plane->kva[0] != 17) return 2;
         command.header.bytes = sizeof(command.header);
         if (extension_call(expected_origin, a->index, a->gen, &command.header) != OS32_ERR_NOSYS ||
-            copies != 2 || bad_copy || waits || kicks != 1 || a->fence.issued != f ||
+            copies != 2 || bad_copy || emitted != count || waits || kicks != 1 || a->fence.issued != f ||
             plane->last_write != f || plane->kva[0] != 17) return 2;
     }
+    u32 wm_done = 99, wm_f = 99, completed = 99, failed = 99;
+    ring3_wm_depth = 1;
+    int submit_rc = fixture_wm->submit(a->index, ops, count, a->gen, &wm_done, &wm_f);
+    int wait_rc = fixture_wm->fence_wait(a->index, f, 100);
+    int query_rc = fixture_wm->fence_query(a->index, &completed, &failed);
+    ring3_wm_depth = 0;
+    if (submit_rc != OS32_ERR_BUSY || wm_done || wm_f != f || wait_rc || query_rc ||
+        completed != f || failed || plane->last_write || a->fence.issued != f ||
+        emitted != count || kicks != 1 || waits || copies != 2 || bad_copy) return 3;
     return 0;
 }
 
 static int setup_device(struct gfx2_adapter **out, u32 dst[3], u32 src[3])
 {
+    static const GfxMode mode = {.width=640, .height=480, .format=GFX2_FMT_INDEX8, .pitch=640};
+    trident.modes = &mode;
+    trident.mode_count = 1;
     if (gfx2_adapter_register(display_provider_for(&trident), GFX2_AF_ACTIVE)) return 3;
     struct gfx2_adapter *a = gfx2_active();
     fd = host_call(356, (uptr)"mpeg-frame", 0);
@@ -124,6 +141,7 @@ static int setup_device(struct gfx2_adapter **out, u32 dst[3], u32 src[3])
 }
 
 #include "gx_mpeg.inc"
+#include "planar_submission.inc"
 
 static int mpeg_prefix(void)
 {
@@ -135,8 +153,9 @@ static int mpeg_prefix(void)
     if (!rc) rc = sdk_prefix(a,src[0]);
     if (!rc) rc = sdk_drawing(a,dst[0]);
     if (!rc) rc = sdk_errors(a,dst[0]);
+    if (!rc) rc = planar_submission();
     if (rc) return rc;
-    EXPECTED_RED("6a: WM synchronize slots are reserved; USER and WM reject 412-byte MPEG");
+    EXPECTED_RED("6a: USER and WM reject 412-byte MPEG");
     return 0;
 }
 

@@ -2,6 +2,8 @@
 
 struct gfx2_surf gfx2_surfs[GFX2_MAX_SURFACES];
 static struct gfx2_adapter adapter;
+const GfxBackendV2 gfx2_lost_be;
+void gfx2_adapter_lost(struct gfx2_adapter *a, int held) { __builtin_trap(); }
 static u8 screen[32 * 32], pixels[32 * 32];
 static unsigned calls, palette_calls;
 static int fail;
@@ -79,7 +81,8 @@ static int run(void)
     s->kva = pixels;
     for (unsigned i = 0; i < sizeof(pixels); i++) pixels[i] = i % 251 + 1;
     if (gfx2_palette(0,250,7,rgb) != OS32_ERR_INVAL ||
-        gfx2_palette(0,0,0,rgb) != OS32_ERR_INVAL || palette_calls) return 1;
+        gfx2_palette(0,0,0,rgb) != OS32_ERR_INVAL ||
+        gfx2_palette(0,0,1,NULL) != OS32_ERR_INVAL || palette_calls) return 1;
     s->dirty = (struct gfx2_rect){2,3,5,6};
     fail = 1;
     if (gfx2_present(0,0,0,0,32,32) != OS32_ERR_IO) return 2;

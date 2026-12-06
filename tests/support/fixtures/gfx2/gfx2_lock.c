@@ -1,4 +1,8 @@
 #include "gfx2_int.h"
+
+/* These packed endpoints have no native DRAW. */
+int gfx2_binding_get(struct gfx2_adapter *a, u32 head, struct gfx2_binding **out)
+{ __builtin_trap(); }
 #include "paging.h"
 #include "os32_kapi_shared.h"
 

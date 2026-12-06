@@ -28,7 +28,20 @@ u32 paging_kernel_pd_phys(void) { return 0x123000; }
 
 /* The real table also retains entries outside the reserved-extension probes. */
 int appslot_gfx_arm(u32 enable) { __builtin_trap(); }
+#ifndef GFX2_FIXTURE_REAL_DISPLAY
+/* The extension-only fixtures acquire the complete table and call slots 23 and 24. */
+int gfx2_check_one(struct gfx2_adapter *a, const GFX2_Op *op, u32 owner, int user, u32 *how)
+{ __builtin_trap(); }
+int gfx2_bind_window(u32 window, u32 a, u32 ag, u32 sid, u32 sg, u32 w, u32 h)
+{ __builtin_trap(); }
+int gfx2_copy_window(u32 window, GXRect src, int dx, int dy) { __builtin_trap(); }
+int gfx2_unbind_window(u32 window) { __builtin_trap(); }
+int gfx2_palette_apply(u32 a, u32 first, u32 count, const u32 *rgb) { __builtin_trap(); }
+int gfx2_palette_get(u32 a, u32 first, u32 count, u32 *rgb) { __builtin_trap(); }
+int gfx2_session_info(u32 a, GFX2_SessionInfo *out) { __builtin_trap(); }
+int gfx2_present_draw(u32 a, u32 head, i16 x, i16 y, u16 w, u16 h) { __builtin_trap(); }
 int gfx2_head_info(u32 a, u32 head, GFX2_HeadInfo *info) { __builtin_trap(); }
+#endif
 int gfx_enter_for(int id, u32 mode, u32 *a, u32 *gen) { __builtin_trap(); }
 int gfx_leave_for(int id, u32 a) { __builtin_trap(); }
 

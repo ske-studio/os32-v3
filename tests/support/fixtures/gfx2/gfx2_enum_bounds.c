@@ -1,5 +1,10 @@
 #define FIXTURE_KIND_TRIDENT 5
 #include "gfx2_int.h"
+
+/* These packed endpoints have no native DRAW. */
+struct gfx2_surf *gfx2_find_alias(u32 adapter, u32 head, u32 role)
+{ __builtin_trap(); }
+const GfxBackendV2 gfx2_lost_be = {0};
 #include "kstring.h"
 #include "display_provider.h"
 static struct gfx2_adapter a;

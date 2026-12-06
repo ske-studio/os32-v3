@@ -1,5 +1,13 @@
 /* No libc; compile the real C4 TU against deterministic neighbouring stages. */
 #include "gfx2_int.h"
+
+/* These packed endpoints have no native DRAW. */
+int gfx2_binding_get(struct gfx2_adapter *a, u32 head, struct gfx2_binding **out)
+{ __builtin_trap(); }
+int gfx2_bind_draw(struct gfx2_adapter *a, u32 head, const GFX2_ModeInfo *mode)
+{ __builtin_trap(); }
+int gfx2_mode_find(struct gfx2_adapter *a, u32 head, u32 id, GFX2_ModeInfo *out)
+{ __builtin_trap(); }
 #include "kstring.h"
 
 struct gfx2_adapter gfx2_adapters[GFX2_MAX_ADAPTERS];

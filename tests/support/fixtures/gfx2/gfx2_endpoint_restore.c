@@ -11,6 +11,8 @@
 #undef _start
 #include "sys/dev/video/of_fb/backend_of_fb.c"
 #include "expected_red.h"
+int gfx2_bind_draw(struct gfx2_adapter *a, u32 head, const GFX2_ModeInfo *mode) { __builtin_trap(); }
+
 
 enum operation { OLD_STOP, NEW_START, NEW_ISSUE, NEW_STOP, OLD_RESTORE };
 static enum operation trace[12];

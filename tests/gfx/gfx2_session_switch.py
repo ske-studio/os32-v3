@@ -25,6 +25,7 @@ CASES = {
     32: "rebind failure clears active state",
     33: "declared child reports missing reservation",
     34: "planar parent banks and dirty history",
+    35: "failed DRAW capture preserves parent binding",
 }
 
 
@@ -45,7 +46,7 @@ def run_case(case, observation, origin, height):
     flags = [f"-DCASE={case}", "-D__cdecl=", "-fdata-sections",
              "-Itests/support/fixtures/input_policy"]
     platform_sources = []
-    if case == 34:
+    if case in (34, 35):
         platform_sources.append("sys/platform/pc98/video/gfx_vram.c")
         flags += [f"-DPARENT_ORIGIN={origin}", f"-DPARENT_HEIGHT={height}"]
     with tempfile.TemporaryDirectory() as temporary:
@@ -67,6 +68,8 @@ def run_case(case, observation, origin, height):
         run_host("gfx2_session_switch", [
             "sys/hal/gfx/gfx_present.c", "sys/hal/gfx/gfx_dirty.c", "sys/hal/gfx/gfx_scroll.c",
             "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/surface.c",
+            "sys/hal/gfx/v2/enum.c", "sys/hal/gfx/v2/display.c",
+            "sys/hal/gfx/v2/session_palette.c", "sys/hal/gfx/v2/draw_bind.c", "sys/hal/gfx/v2/draw_dirty.c",
             "sys/hal/gfx/v2/modeset.c", "sys/hal/gfx/v2/v1_bridge.c",
             "sys/hal/gfx/v2/lock.c", "sys/kern/exec/appslot.c", "sys/kern/kstring_c.c",
             *platform_sources,

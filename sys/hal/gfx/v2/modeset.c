@@ -21,14 +21,6 @@ static int connectors_ok(struct gfx2_adapter *a, u32 head, u32 mask)
     return 0;
 }
 
-static int mode_find(struct gfx2_adapter *a, u32 head, u32 id, GFX2_ModeInfo *m)
-{
-    for (u32 fmt = 1; fmt <= 10; fmt++)
-        for (u32 i = 0; !a->be->enum_mode(a->ctx, head, fmt, i, m); i++)
-            if (m->id == id) return 0;
-    return OS32_ERR_INVAL;
-}
-
 int gfx2_mode_set(u32 index, u32 head, u32 conn_mask, u32 mode_id, u32 sid)
 {
     struct gfx2_adapter *a = gfx2_adapter_get(index);
@@ -43,9 +35,22 @@ int gfx2_mode_set(u32 index, u32 head, u32 conn_mask, u32 mode_id, u32 sid)
     if (head >= a->heads || !conn_mask) return OS32_ERR_INVAL;
     rc = connectors_ok(a, head, conn_mask);
     if (rc) return rc;
-    if (mode_find(a, head, mode_id, &mode)) return OS32_ERR_INVAL;
+    if (gfx2_mode_find(a, head, mode_id, &mode)) return OS32_ERR_INVAL;
     s = gfx2_surf_get(sid, caller.owner, &rc);
     if (!s) return rc;
+    if (mode.fmt == GFX2_FMT_PLANAR4 && a->state == GFX2_AD_OK) {
+        struct gfx2_head *h = &a->head[head];
+        if (s != gfx2_find_alias(index, head, GFX2_ROLE_DISPLAY)) return OS32_ERR_INVAL;
+        if (h->mode_id == mode_id && h->conn_mask == conn_mask) return 0;
+        if (h->binding.alias) {
+            rc = gfx2_surf_quiesce(s, GFX2_MODESET_DL);
+            if (!rc) rc = gfx2_bind_draw(a, head, &mode);
+            if (rc) return rc;
+            h->mode_id = mode_id;
+            h->conn_mask = conn_mask;
+            return 0;
+        }
+    }
     if (s->adapter != index || !(s->usage & GFX2_USE_SCANOUT) ||
         s->fmt != mode.fmt || s->w != mode.w || s->h != mode.h ||
         (a->caps.scanout_align && s->gpu_off % a->caps.scanout_align) ||

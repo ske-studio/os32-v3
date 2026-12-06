@@ -2,6 +2,8 @@
 #include "sys/hal/gfx/gfx_core.c"
 #include "sys/kern/exec/exec_gfx_poll.h"
 #include "sys/platform/pc98/ver_backend.c"
+void gfx2_planar_head_mode(struct gfx2_adapter *a, int started) {}
+
 
 const GfxBackendV2 gfx2_v1_shim = {0};
 GfxBackend gfx_backend_pc98, gfx_backend_pegc, gfx_backend_cirrus;

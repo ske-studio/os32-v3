@@ -8,6 +8,8 @@ int v1_bridge_rebind(void);
 #undef _start
 #include "sys/hal/gfx/v2/backend_reg.c"
 #include "expected_red.h"
+struct gfx2_surf *gfx2_find_alias(u32 a, u32 h, u32 role) { return NULL; }
+
 
 struct query_endpoint { u32 calls, width; };
 static struct query_endpoint old_video = {.width = 640}, new_video = {.width = 800};

@@ -1,0 +1,44 @@
+#ifndef GFX2_DRAW_BIND_H
+#define GFX2_DRAW_BIND_H
+
+#include "gfx_hal2.h"
+
+struct gfx2_rect;
+struct gfx2_surf;
+
+struct gfx2_alias_desc {                 /* C14 が v1 の今の値から作り、C4 に渡す */
+    u32 adapter;                         /* ACTIVE の adapter (gfx2_active() の index) */
+    u16 w, h; u8 fmt, pool, head, role; u32 pitch, bytes, gpu_off;
+    u8 *kva;                             /* 借りる。C4 は解放しない */
+};
+
+struct native_changes {
+    void *ctx;
+    void (*rect)(void *ctx, const struct gfx2_rect *r);
+};
+
+struct native_screen {
+    struct gfx2_alias_desc draw;
+    u32 display_fmt, transfer_fmt;
+    void *ctx;
+};
+
+struct native_ops {
+    int (*native_mode)(void *provider, u32 head, u32 fmt, u32 index, GFX2_ModeInfo *out);
+    int (*bind_screen)(void *provider, u32 head, const GFX2_ModeInfo *mode,
+                       struct native_screen *out);
+    int (*check_native)(void *ctx, const struct gfx2_exec *ex, u32 *how);
+    int (*run_native)(void *ctx, const struct gfx2_exec *ex, const struct native_changes *changed);
+    int (*rows)(void *ctx, u32 write, const struct gfx2_rect *r, u8 *p, u32 pitch);
+    int (*present)(void *ctx, const struct gfx2_rect *r);
+};
+
+struct gfx2_binding {
+    const struct native_ops *ops;
+    struct native_screen screen;
+    struct gfx2_surf *alias;
+    u32 generation, mode_id;
+    u8 *dirty;
+};
+
+#endif

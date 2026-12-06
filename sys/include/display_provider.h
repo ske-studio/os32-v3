@@ -21,9 +21,10 @@ struct gfx_provider {
     int (*start_selected_mode)(int legacy200, u8 *const planes[], u32 plane_bytes);
     const char *driver;
     u32 connector_type, shim_scanout_formats;
-    bool shutdown_on_switch, stop_before_detach;
+    bool shutdown_on_switch, stop_before_detach, fixed_scan;
     /* Optional committed pixels in the selected CLIENT layout. */
     int (*session_read_scan)(u8 *pixels, u32 bytes);
+    int (*apply_palette)(void *provider, u32 first, u32 count, const u32 *effective_rgb);
 };
 
 const struct gfx_provider *display_provider_for(const GfxBackend *backend);

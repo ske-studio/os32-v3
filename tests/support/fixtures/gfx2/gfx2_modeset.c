@@ -1,5 +1,13 @@
 int appslot_gui_present_ok(void) { return 1; }
 #include "gfx2_int.h"
+
+/* These packed endpoints have no native DRAW. */
+int gfx2_bind_draw(struct gfx2_adapter *a, u32 head, const GFX2_ModeInfo *mode)
+{ __builtin_trap(); }
+struct gfx2_surf *gfx2_find_alias(u32 adapter, u32 head, u32 role)
+{ __builtin_trap(); }
+const GfxBackendV2 gfx2_lost_be = {0};
+static GfxBackend packed;
 static struct gfx2_adapter a;
 static struct gfx2_surf surf;
 static int qrc, mrc, calls, swaps, policy;
@@ -25,7 +33,7 @@ static int gate;
 int display_provider_present_ok(void) { return gate; }
 #endif
 static int test(void) {
- a.be=&be; a.flags=GFX2_AF_ACTIVE; a.heads=1; a.caps.connectors=1; a.gen=5;
+ a.v1=&packed; a.be=&be; a.flags=GFX2_AF_ACTIVE; a.heads=1; a.caps.connectors=1; a.gen=5;
  surf.sid=1; surf.usage=GFX2_USE_SCANOUT; surf.fmt=1; surf.w=640; surf.h=480;
 #ifdef TEST_POWERMAC
  if (gfx2_mode_set(0,0,1,7,1)!=OS32_ERR_BUSY || calls || swaps || policy) return 4;

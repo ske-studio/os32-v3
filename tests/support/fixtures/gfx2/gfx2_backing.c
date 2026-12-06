@@ -1,6 +1,14 @@
 /* Each allocator page has its own offset in a shared host memory file.
  * Inspect its physical alias independently of the VA installed by C7. */
 #include "gfx2_sw.h"
+
+#ifndef GFX2_FIXTURE_REAL_DISPLAY
+/* These packed endpoints have no native DRAW. */
+int gfx2_binding_get(struct gfx2_adapter *a, u32 head, struct gfx2_binding **out)
+{ __builtin_trap(); }
+void gfx2_dirty_mark(void *ctx, const struct gfx2_rect *r)
+{ __builtin_trap(); }
+#endif
 #include "display_provider.h"
 #include "paging.h"
 #include "redir_access.h"
@@ -29,7 +37,9 @@ const struct gfx_provider *display_provider_by_kind(u32 kind)
     return display_provider_for(kind == 5 ? &trident : kind == 1 ? &v1 : NULL);
 }
 
+#ifndef GFX2_FIXTURE_REAL_DISPLAY
 u32 gfx2_pal[256];
+#endif
 
 static int host_call(u32 nr, u32 a, u32 b)
 {
@@ -100,6 +110,7 @@ int ledger_owner_new(u32 kind, u32 id, const char *name, u32 *owner) { *owner=8;
 int v1_bridge_rebind(void) { return 0; }
 void gfx_policy_scan_changed(void) {}
 int appslot_gui_present_ok(void) { return 1; }
+#ifndef GFX2_FIXTURE_REAL_DISPLAY
 int gfx2_caps_from_v1(struct gfx2_adapter *a, GFX2_Caps *out)
 {
     *out=(GFX2_Caps){.max_w=640,.max_h=480,.fmt_surface=1u<<GFX2_FMT_INDEX8,.max_pitch=1024,.pitch_align=1};
@@ -109,6 +120,7 @@ void gfx2_caps_refresh(struct gfx2_adapter *a) { a->be->caps(a->ctx,&a->caps); }
 int gfx2_v1_enum_head(const GfxBackend *v,u32 h,GFX2_HeadInfo *o) { return OS32_ERR_NOSYS; }
 int gfx2_v1_enum_conn(const GfxBackend *v,u32 c,GFX2_ConnectorInfo *o) { return OS32_ERR_NOSYS; }
 int gfx2_v1_enum_mode(const GfxBackend *v,u32 h,u32 f,u32 i,GFX2_ModeInfo *o) { return OS32_ERR_NOSYS; }
+#endif
 static int surf_ok(void *ctx, struct gfx2_surf *s) { return 0; }
 static int stop(void *ctx) { return 0; }
 static int bind(void *ctx, const u32 *pfns, u32 n, u32 *off) { *off=0; return 0; }

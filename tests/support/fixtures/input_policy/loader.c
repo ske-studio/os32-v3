@@ -24,6 +24,8 @@ void exec_font_lease_close_shell(void) { ++lease_closes; }
 #endif
 static u8 lost[4];
 static unsigned lost_count;
+/* This loader runs outside WM thunks. Context teardown clears the caller. */
+void gfx2_wm_enter(int active) { if (active) __builtin_trap(); }
 int input_key_pressed(u8 sc) { (void)sc; return 0; }
 u32 input_key_release_gen(u8 sc) { (void)sc; return 0; }
 void in2_ring_clear(void) { lost_count = 0; }

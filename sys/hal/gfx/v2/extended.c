@@ -1,5 +1,6 @@
 #include "gfx2_sw.h"
 #include "extended.h"
+#include "exec_caller_contract.h"
 #include "reserved_caps.h"
 
 static int adapter_status(const struct gfx2_adapter *adapter, u32 gen)
@@ -62,41 +63,16 @@ int gfx2_ext_caps(u32 a, u32 gen, u32 code, GFX2_ExtCaps *out)
     if (!caller_access_get_user(&caller.access)) return OS32_ERR_INVAL;
     return gfx2_ext_caps_for(&caller, a, gen, code, out);
 }
-/* Reserved until the owning gfx-lib2 stage. */
-int gfx2_palette_get(u32 a, u32 first, u32 count, u32 *rgb)
-{
-    (void)a;
-    (void)first;
-    (void)count;
-    (void)rgb;
-    return OS32_ERR_NOSYS;
-}
-
-int gfx2_session_info(u32 a, GFX2_SessionInfo *out)
-{
-    (void)a;
-    (void)out;
-    return OS32_ERR_NOSYS;
-}
-
 int gfx2_check_actual(u32 a, u32 gen, const GFX2_Op *op, u32 *how)
 {
-    (void)a;
-    (void)gen;
-    (void)op;
-    (void)how;
-    return OS32_ERR_NOSYS;
-}
-
-int gfx2_present_draw(u32 a, u32 head, i16 x, i16 y, u16 w, u16 h)
-{
-    (void)a;
-    (void)head;
-    (void)x;
-    (void)y;
-    (void)w;
-    (void)h;
-    return OS32_ERR_NOSYS;
+    struct gfx2_adapter *adapter = gfx2_adapter_get(a);
+    struct gfx2_caller caller;
+    int rc = adapter_status(adapter, gen);
+    if (rc) return rc;
+    rc = gfx2_caller_get(&caller);
+    if (rc) return rc;
+    if (!op || !how) return OS32_ERR_INVAL;
+    return gfx2_check_one(adapter, op, caller.owner, ring3_call_from_user(), how);
 }
 
 int gfx2_surface_free_ref(u32 a, u32 alloc_ag, u32 sid, u32 sg, u32 *gone)

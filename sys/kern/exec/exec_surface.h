@@ -11,6 +11,7 @@ static inline u32 exec_surface_backend(void) { return gfx_sf_backend(); }
 static inline u32 exec_surface_bridge_access(u32 flags) { return GFX2_CPU_R | ((flags & PTE_RW) ? GFX2_CPU_W : 0); }
 static inline void exec_surface_bridge_begin(u32 access) { (void)v1_bridge_begin(GFX2_ROLE_DISPLAY, GFX2_CPU_R | (access == LEDGER_PERM_RW ? GFX2_CPU_W : 0)); }
 static inline void exec_surface_bridge_end(u32 access) { v1_bridge_end(GFX2_ROLE_DISPLAY, access, 0); }
+static inline int exec_surface_planar_bound(void) { return gfx2_planar_bound(); }
 static inline int exec_surface_map_audit(struct addrspace *as) { return gfx2_map_audit(as); }
 static inline void exec_surface_policy_reeval(void) { gfx_policy_reeval(); }
 static inline void exec_surface_restore_on_leave(void)
@@ -30,6 +31,7 @@ u32 exec_surface_backend(void);
 u32 exec_surface_bridge_access(u32 flags);
 void exec_surface_bridge_begin(u32 access);
 void exec_surface_bridge_end(u32 access);
+int exec_surface_planar_bound(void);
 int exec_surface_map_audit(struct addrspace *as);
 void exec_surface_policy_reeval(void);
 void exec_surface_restore_on_leave(void);

@@ -14,11 +14,11 @@ def verify(config):
         body = Path(tmp) / "leave.inc"
         body.write_text(leave)
         run_host("gfx2_planar_parent", [
-            "sys/hal/gfx/v2/modeset.c", "sys/hal/gfx/v2/surface.c",
+            "sys/hal/gfx/v2/enum.c", "sys/hal/gfx/v2/modeset.c", "sys/hal/gfx/v2/surface.c",
             "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/session.c",
         ], {2: "parent leave boundary", 3: "child switch setup",
             4: "parent image before publication"},
-            gc_sections=True, cflags=[f'-DGFX2_LEAVE_BODY="{body}"'])
+            gc_sections=True, cflags=["-Wl,--wrap=gfx2_bind_draw", f'-DGFX2_LEAVE_BODY="{body}"'])
 
 
 if __name__ == "__main__":

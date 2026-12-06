@@ -361,6 +361,8 @@ int surface_lease_bundle(const struct surface_query_source *source,
           source->backend != exec_surface_backend()) ? OS32_ERR_INVAL :
          surface_query_authorize(source, &caller);
     if (!rc) rc = surface_query_refs(source, refs, count, access);
+    if (!rc && source->role == LEDGER_ROLE_DISPLAY && exec_surface_planar_bound())
+        rc = OS32_ERR_BUSY;
     if (!rc) {
         auth = (struct lease_authority){caller.owner, source->backend, source->role};
         kmemcpy(previous, caller.as->leases, sizeof(previous));

@@ -1,6 +1,10 @@
 #include "gfx2_sw.h"
 #include "sys/dev/video/geforce/gf_v2.h"
 #include "kstring.h"
+int gfx2_binding_get(struct gfx2_adapter *a, u32 h, struct gfx2_binding **out)
+{ __builtin_trap(); }
+void gfx2_dirty_mark(void *ctx, const struct gfx2_rect *r) { __builtin_trap(); }
+
 
 static struct gf_v2 gf;
 static struct gfx2_adapter adapter;

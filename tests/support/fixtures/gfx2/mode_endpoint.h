@@ -36,13 +36,19 @@ static int issue(void *ctx, u32 head, u32 mask, const GFX2_ModeInfo *mode,
 }
 static GfxBackendV2 endpoint = {.enum_conn=connector, .enum_mode=enumerate, .mode_set=issue};
 const GfxBackendV2 gfx2_v1_shim = {.enum_conn=connector, .enum_mode=enumerate, .mode_set=issue};
-static struct gfx2_adapter adapter = {.be=&endpoint, .flags=GFX2_AF_ACTIVE, .heads=1,
+/* These scan candidates use a packed provider without native DRAW. */
+static GfxBackend packed_v1;
+const GfxBackendV2 gfx2_lost_be = {0};
+int __wrap_gfx2_bind_draw(struct gfx2_adapter *a, u32 head, const GFX2_ModeInfo *m)
+{ __builtin_trap(); }
+static struct gfx2_adapter adapter = {.v1=&packed_v1, .be=&endpoint, .flags=GFX2_AF_ACTIVE, .heads=1,
                                        .caps={.connectors=1}, .gen=5};
 struct gfx2_adapter *gfx2_adapter_get(u32 i) { return i ? 0 : &adapter; }
 int gfx2_caller_get(struct gfx2_caller *c) { c->app_id=1; c->owner=2; return 0; }
 i32 gfx_screen_owner(void) { return 1; }
 int appslot_gui_present_ok(void) { return 1; }
 #ifndef GFX2_REAL_FENCE
+void gfx2_adapter_lost(struct gfx2_adapter *a, int held) { __builtin_trap(); }
 int gfx2_surf_quiesce(struct gfx2_surf *s, u32 dl) { return wait_rc; }
 void gfx2_adapter_recovered(struct gfx2_adapter *a) { a->state=GFX2_AD_OK; }
 #endif

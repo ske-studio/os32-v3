@@ -57,8 +57,10 @@ static int sdk_session(u32 a,GFX2_SessionInfo *s)
     *s = (GFX2_SessionInfo){.transfer_fmt=GFX2_FMT_INDEX8,.colors=256};
     return gfx2_adapter_gen(a,&s->adapter_gen);
 }
+static int fail_caps;
 static int sdk_caps(u32 a,GFX2_Caps *c,u32 size)
 {
+    if (fail_caps) { fail_caps = 0; return OS32_ERR_IO; }
     *c = (GFX2_Caps){.heads=1};
     return 0;
 }
@@ -133,16 +135,16 @@ static int sdk_prefix(struct gfx2_adapter *a,u32 sid)
 {
     GX *owner, *borrow;
     GXSurface *screen;
-    /* K1c supplies session_info. Until then the real slot must roll enter back. */
     sdk_api.gfx2_session_info=gfx2_session_info;
+    fail_caps=1;
     owner=NULL;
-    if (gfx2_draw_enter(0,&owner)!=OS32_ERR_NOSYS || owner ||
+    if (gfx2_draw_enter(0,&owner)!=OS32_ERR_IO || owner || fail_caps ||
         leave_calls!=1 || left_adapter!=a->index) return 26;
-    EXPECTED_RED("K1c: USER session_info is reserved; SDK enter leaves once and preserves out");
-    sdk_api.gfx2_session_info=sdk_session;
     sdk_draw_sid = sid;
-    if (gfx2_draw_enter(0,&owner) || gfx2_draw_borrow_display(owner,&borrow) ||
+    if (gfx2_draw_enter(0,&owner) || owner->session.owner_app!=(u32)gfx_screen_owner() ||
+        owner->session.adapter_gen!=a->gen || gfx2_draw_borrow_display(owner,&borrow) ||
         gfx2_draw_screen(borrow,&screen)) return 21;
+    sdk_api.gfx2_session_info=sdk_session;
     second_rc = 0;
     emitted = kicks = waits = 0;
     for (int i=0; i<FULL_BATCH+1; i++)

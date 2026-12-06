@@ -4,6 +4,7 @@
 #include "types.h"
 #include "gfx_hal.h"
 #include "gfx_hal2.h"
+#include "draw_bind.h"
 #include "gfx_sync.h"
 #include "memmap.h"
 #include "pgalloc.h"
@@ -16,7 +17,10 @@ struct addrspace;
 #define GFX2_SF_ALIAS 1
 #define GFX2_SF_KEEP 2
 struct gfx2_rect { i32 x, y, w, h; };
-struct gfx2_head { u32 scan_sid, pend_sid, mode_id, conn_mask; };
+struct gfx2_head {
+    u32 scan_sid, pend_sid, mode_id, conn_mask;
+    struct gfx2_binding binding;
+};
 struct gfx2_heap { u32 base, size, n; struct { u32 off, bytes, used; } blk[GFX2_HEAP_BLOCKS /* 2048 */]; };
 struct gfx2_fence_st {
     u32 issued, reserved, completed, failed_upto, last_sweep; /* reserved: 予約済みで commit 前 (0 = 無し) */
@@ -41,11 +45,6 @@ struct gfx2_adapter {
     u32 heads; struct gfx2_head head[2]; /* C12・C13 だけが書く */
     u32 restore_on_leave;                /* C12 */
 };   /* 同期層の ctx は持たない。gfx2_sync_get で毎回引く (P1-2) */
-struct gfx2_alias_desc {                 /* C14 が v1 の今の値から作り、C4 に渡す */
-    u32 adapter;                         /* ACTIVE の adapter (gfx2_active() の index) */
-    u16 w, h; u8 fmt, pool, head, role; u32 pitch, bytes, gpu_off;
-    u8 *kva;                             /* 借りる。C4 は解放しない */
-};
 struct gfx2_surf {
     u32 sid, gen, adapter, owner, state; /* C4 だけが書く (state は C7 の lock/unlock も gfx2_surf_state_set 経由で) */
     u16 w, h; u8 fmt, pool, usage, tiling; u32 pitch, bytes, gpu_off;  /* C4 (作成の時だけ) */
@@ -83,6 +82,23 @@ void gfx2_adapter_unregister(GfxBackend *v1);
 int gfx2_caller_get(struct gfx2_caller *);
 int gfx2_caps_from_v1(struct gfx2_adapter *, GFX2_Caps *);
 void gfx2_caps_refresh(struct gfx2_adapter *a);
+struct gfx2_surf *gfx2_find_alias(u32 adapter, u32 head, u32 role);
+void gfx2_draw_publish(struct gfx2_surf *s, const struct gfx2_alias_desc *desc);
+int gfx2_binding_get(struct gfx2_adapter *a, u32 head, struct gfx2_binding **out);
+int gfx2_planar_bound(void);
+void gfx2_binding_invalidate(struct gfx2_binding *b);
+void gfx2_binding_release(struct gfx2_adapter *a, struct gfx2_binding *b);
+int gfx2_palette_apply(u32 id, u32 first, u32 count, const u32 *rgb);
+int gfx2_palette_update(struct gfx2_adapter *a, u32 first, u32 count, const u32 *rgb);
+int gfx2_palette_update_v1(struct gfx2_adapter *a, int first, int count, const u8 *rgb);
+int gfx2_restore_palette16(struct gfx2_adapter *a, const u8 *rgb);
+int gfx2_bind_draw(struct gfx2_adapter *a, u32 head, const GFX2_ModeInfo *m);
+int gfx2_dirty_alloc(struct gfx2_binding *b, const GFX2_ModeInfo *m);
+void gfx2_dirty_free(struct gfx2_binding *b);
+void gfx2_dirty_mark(void *ctx, const struct gfx2_rect *r);
+int gfx2_check_one(struct gfx2_adapter *a, const GFX2_Op *op, u32 owner, int user, u32 *how);
+void gfx2_planar_head_mode(struct gfx2_adapter *a, int started);
+int gfx2_mode_find(struct gfx2_adapter *a, u32 head, u32 id, GFX2_ModeInfo *out);
 int gfx2_v1_enum_head(const GfxBackend *v1, u32 head, GFX2_HeadInfo *o);
 int gfx2_v1_enum_conn(const GfxBackend *v1, u32 conn, GFX2_ConnectorInfo *o);
 int gfx2_v1_enum_mode(const GfxBackend *v1, u32 head, u32 fmt, u32 i, GFX2_ModeInfo *o);

@@ -1,5 +1,10 @@
 #include "gfx2_int.h"
 
+/* These packed endpoints have no native DRAW. */
+int gfx2_bind_draw(struct gfx2_adapter *a, u32 head, const GFX2_ModeInfo *mode)
+{ __builtin_trap(); }
+const GfxBackendV2 gfx2_lost_be = {0};
+
 static struct gfx2_adapter adapter;
 static unsigned released, retired;
 
@@ -74,6 +79,9 @@ static int run(void)
 {
     static const GfxBackendV2 be = {.enum_conn = enum_conn, .enum_mode = enum_mode, .flip = flip, .release = release, .flip_done = flip_done, .mode_set = set_mode};
     struct gfx2_surf *old = &gfx2_surfs[0], *next = &gfx2_surfs[1];
+    static const GfxMode mode = {.width = 640, .height = 480};
+    static GfxBackend v1 = {.selected_mode = &mode};
+    adapter.v1 = &v1;
     adapter.be = &be;
     adapter.heads = 1;
     adapter.flags = GFX2_AF_ACTIVE;
@@ -109,12 +117,9 @@ static int run(void)
     gfx2_closing_sweep(&adapter);
     if (released != retired || old->state != GFX2_ST_FREE ||
         next->scan_ref != 1 || adapter.head[0].scan_sid != next->sid) return 2;
-    static const GfxMode mode = {.width = 640, .height = 480};
-    static GfxBackend v1 = {.selected_mode = &mode};
     struct gfx2_surf *alias = &gfx2_surfs[2];
     *alias = (struct gfx2_surf){.sid = 1026, .state = GFX2_ST_IDLE,
                                 .flags = GFX2_SF_ALIAS, .role = GFX2_ROLE_DISPLAY};
-    adapter.v1 = &v1;
     next->owner = 7;
     next->pool = GFX2_POOL_VRAM;
     released = 0;

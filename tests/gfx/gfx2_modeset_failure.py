@@ -7,5 +7,5 @@ from tests.support.gfx2_host import host_check
 
 
 if __name__ == "__main__":
-    host_check("gfx2_modeset", ["sys/hal/gfx/v2/modeset.c"],
+    host_check("gfx2_modeset", ["sys/hal/gfx/v2/enum.c", "sys/hal/gfx/v2/modeset.c"],
                {2: "mode failure leaves head unchanged"}, gc_sections=True)

@@ -47,6 +47,11 @@ void __cdecl gfx_set_palette_hal(int idx, u8 r, u8 g, u8 b)
 {
     u8 rgb[GFX_RGB_COMPONENTS];
     rgb[GFX_RGB_R] = r; rgb[GFX_RGB_G] = g; rgb[GFX_RGB_B] = b;
+    struct gfx2_adapter *a = gfx2_active();
+    if (a && a->v1 == g_backend && a->provider && a->provider->apply_palette) {
+        (void)gfx2_palette_update_v1(a, idx, 1, rgb);
+        return;
+    }
     if (g_backend && g_backend->set_palette) {
         if (display_provider_set_palette(g_backend, idx, 1, rgb)) return;
     } else {
@@ -147,6 +152,9 @@ int __cdecl gfx_lease_palette(int first, int count, const u8 *rgb)
         }
     }
 
+    struct gfx2_adapter *a = gfx2_active();
+    if (a && a->v1 == g_backend && a->provider && a->provider->apply_palette)
+        return gfx2_palette_update_v1(a, first, count, rgb);
     int rc = display_provider_set_palette(g_backend, first, count, rgb);
     if (rc) return rc;
     gfx2_pal_set_v1(first, count, rgb);

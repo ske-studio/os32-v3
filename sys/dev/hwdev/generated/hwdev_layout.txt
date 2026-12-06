@@ -2356,7 +2356,7 @@ offset	V86_RunIn.size	0
 member_size	V86_RunIn.size	4
 offset	V86_RunIn.value	8
 member_size	V86_RunIn.value	4
-size	struct GfxBackend	156
+size	struct GfxBackend	168
 align	struct GfxBackend	4
 offset	struct GfxBackend.bb_base	44
 member_size	struct GfxBackend.bb_base	4
@@ -2404,6 +2404,12 @@ offset	struct GfxBackend.mono	128
 member_size	struct GfxBackend.mono	4
 offset	struct GfxBackend.name	0
 member_size	struct GfxBackend.name	4
+offset	struct GfxBackend.native_ops	156
+member_size	struct GfxBackend.native_ops	4
+offset	struct GfxBackend.native_provider	160
+member_size	struct GfxBackend.native_provider	4
+offset	struct GfxBackend.native_release	164
+member_size	struct GfxBackend.native_release	4
 offset	struct GfxBackend.osri_show	108
 member_size	struct GfxBackend.osri_show	4
 offset	struct GfxBackend.page_flip	100

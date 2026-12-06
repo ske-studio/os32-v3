@@ -138,8 +138,7 @@ static int trial(void)
     adapter.provider = 0;
     rc = budget_trial(1);
     if (rc) return rc;
-    if (gfx2_present_draw(0, 0, 0, 0, 640, 400) != OS32_ERR_NOSYS) return 7;
-    EXPECTED_RED("K1c present_draw returns NOSYS");
+    if (gfx2_present_draw(0, 0, 0, 0, 640, 400) != OS32_ERR_IO) return 7;
     return 0;
 }
 

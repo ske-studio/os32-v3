@@ -1,4 +1,6 @@
 #include "session.h"
+#include "gfx2_int.h"
+#include "../gfx.h"
 #include "os32_kapi_shared.h"
 
 /* Only the foreground shell may lend its display to a full-screen child. */
@@ -71,4 +73,30 @@ int gfx_resume_parent(int parent, int child, u32 generation)
     ops->drop(suspended.image);
     suspended.ops = 0;
     return rc ? OS32_ERR_IO : 1;
+}
+
+int gfx2_session_info(u32 index, GFX2_SessionInfo *out)
+{
+    struct gfx2_adapter *a = gfx2_adapter_get(index);
+    if (!a || !out) return OS32_ERR_INVAL;
+    GFX2_SessionInfo info = { .owner_app = gfx_screen_owner(), .adapter_gen = a->gen };
+    if (a->state == GFX2_AD_OK) {
+        GFX2_ModeInfo mode;
+        u32 id = a->head[0].mode_id;
+        const GfxMode *current = id ? NULL : gfx_backend_mode(a->v1);
+        if (current || (id && !gfx2_mode_find(a, 0, id, &mode))) {
+            info.display_fmt = current ? current->format : mode.fmt;
+            info.transfer_fmt = info.display_fmt ? info.display_fmt : GFX2_FMT_INDEX8;
+            if (info.display_fmt == GFX2_FMT_PLANAR4) {
+                info.colors = 16;
+                info.lease_mask = 0xff7e;
+            } else if (info.display_fmt == GFX2_FMT_INDEX8) {
+                info.colors = 256;
+                info.lease_first = 16;
+                info.lease_count = 240;
+            }
+        }
+    }
+    *out = info;
+    return 0;
 }

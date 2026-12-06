@@ -278,6 +278,7 @@ static void ring3_context_save(volatile Ring3CallContext *out)
 
 static void ring3_context_clear(void)
 {
+    gfx2_wm_enter(0);
     caller_access_invalidate();
     g_cur_frame = 0;
     ring3_in_syscall = 0;

@@ -147,12 +147,22 @@ def verify_slots(config, cc, flags, work):
     (work / "other_slots.S").write_text("".join(f".globl {name}\n.set {name},0\n" for name in symbols))
     inputs = []
     sources = ["kapi_generated.c", "sys/hal/gfx/v2/extended.c", "reserved_caps.c",
-               "shell_service.c", "ring3_str.c"]
+               "shell_service.c", "ring3_str.c", "sys/hal/gfx/v2/backend_reg.c",
+               "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/submit.c",
+               "sys/hal/gfx/v2/enum.c", "sys/hal/gfx/v2/window_copy.c",
+               "sys/hal/gfx/v2/draw_bind.c", "sys/hal/gfx/v2/draw_dirty.c",
+               "sys/hal/gfx/v2/session_palette.c", "sys/hal/gfx/v2/check_op.c",
+               "sys/hal/gfx/v2/a0_weak.c", "sys/hal/gfx/v2/palette_state.c", "sys/kern/kstring.c", "sys/hal/gfx/palette.c"]
     if ppc:
         sources.append("sys/arch/ppc/kapi_call.c")
     for suffix in sources:
-        _, args = next(value for value in objects.values() if value[0].endswith(suffix))
+        # The ABI probe uses the weak defaults for unexercised WM entries.
+        # PowerMac links only the strong definitions in its kernel image.
+        recipe = "sys/hal/gfx/v2/submit.c" if suffix.endswith("/a0_weak.c") else suffix
+        src, args = next(value for value in objects.values() if value[0].endswith(recipe))
         command = [*args, "-ffunction-sections", "-fdata-sections"]
+        if recipe != suffix:
+            command[command.index(src)] = suffix
         obj = work / (Path(suffix).stem + ".o")
         command[command.index("-o") + 1] = str(obj)
         subprocess.run(command, check=True)
@@ -175,7 +185,7 @@ def verify_slots(config, cc, flags, work):
                     "-ffunction-sections", "-fdata-sections"], check=True)
     subprocess.run([cc, *flags, "-ffreestanding", "-nostdlib", "-Wl,--gc-sections",
                     work / "other_slots.S", slot_obj, ROOT / "tests/support/fixtures/input_policy/entry.S",
-                    *inputs, "-lc", "-lgcc", "-o", work / "slots"], check=True)
+                    *inputs, "-lc", "-lgcc", "-Wl,--wrap=gfx2_adapter_get", "-o", work / "slots"], check=True)
     result = subprocess.run(["qemu-ppc" if ppc else "qemu-i386", work / "slots"], timeout=30)
     if result.returncode:
         raise Failure({4: "extended command length or code", 5: "slot 360 code mismatch",
@@ -186,9 +196,9 @@ def verify_slots(config, cc, flags, work):
                        17: "WM stale generation accepted", 18: "slot 355 reservation",
                        19: "slot 356 palette sentinel", 20: "slot 357 session sentinel",
                        21: "slot 358 OSRI forwarding", 22: "slot 361 how sentinel",
-                       23: "slot 362 reservation"}.get(
+                       23: "slot 362 invalid head", 24: "WM palette replacement"}.get(
                            result.returncode, f"slot call failed {result.returncode}"))
-    print(f"{config} slots 354–363 and WM slots 23/24 and reserved thunk verified")
+    print(f"{config} slots 354–363 and WM slots 2/19/23/24/25/31 verified")
 
 
 def verify(config, media_dir=None):

@@ -112,6 +112,7 @@ int gfx_selected_selfcheck(void)
  * regen rechecks zero references even if this normal-context contract breaks. */
 int gfx_reinit_surface_roles(int finish, int display_only)
 {
+    int failed = 0;
     unsigned int flags = irq_save();
     u32 cr3 = paging_current_cr3(), i;
     paging_load_cr3(paging_kernel_pd_phys());
@@ -125,12 +126,15 @@ int gfx_reinit_surface_roles(int finish, int display_only)
                 (gfx_reinit_pending & bit)) continue;
             gfx_reinit_pending |= bit;
             gfx_surface_unready |= bit;
-            (void)lease_cancel_surface(i);
+            if (lease_cancel_surface(i)) failed = 1;
         } else if (gfx_reinit_pending & bit) {
             /* 200 lines use each 400-line plane's first half. SDK checked
              * attach/geometry migration is deferred to e6/e7 (PM Q5 correction). */
             if (ledger_surface_regen(i, 0)) gfx_surface_unready &= ~bit;
-            else KDEBUG_ACCOUNT(gfx_reinit_fail_count++);
+            else {
+                failed = 1;
+                KDEBUG_ACCOUNT(gfx_reinit_fail_count++);
+            }
         }
     }
     /* Reload the caller even when it owns leases revoked under master. */
@@ -139,14 +143,16 @@ int gfx_reinit_surface_roles(int finish, int display_only)
     if (finish) {
         gfx_reinit_pending = 0;
         gfx_bind_client();
-        return v1_bridge_rebind();
+        int rc = v1_bridge_rebind();
+        if (rc < 0) return rc;
     }
-    return 0;
+    return failed;
 }
 
 static int gfx_reinit_surfaces(int finish)
 {
-    return gfx_reinit_surface_roles(finish, 0);
+    int rc = gfx_reinit_surface_roles(finish, 0);
+    return rc < 0 ? rc : 0;
 }
 
 /* TVRAM is independent of the selected graphics backend. Revoke even on

@@ -179,10 +179,16 @@ int gfx2_lock(u32 sid, u32 flags, void **va, u32 *pitch)
     if (s->state != GFX2_ST_IDLE) return OS32_ERR_STALE;
     a = gfx2_adapter_get(s->adapter);
     if (!a) return OS32_ERR_INVAL;
+    if (s->role == GFX2_ROLE_DRAW) {
+        struct gfx2_binding *b;
+        rc = gfx2_binding_get(a, s->head, &b);
+        return rc ? rc : OS32_ERR_NOSYS;
+    }
     if (s->flags & GFX2_SF_ALIAS) {
         if (gfx2_sync_get(a, s->head, &ctx, &mode) || mode != GFXSYNC_DIRECT)
             return OS32_ERR_INVAL;
     }
+    if (!c.as && (ctx || !s->kva)) return OS32_ERR_NOSYS;
     if ((flags & GFX2_LOCK_DONOTWAIT) &&
         (!gfx2_fence_done(a, s->last_write) ||
          ((access & GFX2_CPU_W) && !gfx2_fence_done(a, s->last_read)))) return OS32_ERR_BUSY;
@@ -196,7 +202,8 @@ int gfx2_lock(u32 sid, u32 flags, void **va, u32 *pitch)
         s->staging_pfn = pfn; s->staging_n = n; s->staging_owner = c.owner;
         kmemset(s->staging, 0, n * PAGE_SIZE); /* DISCARD and page tail never expose old data. */
     }
-    rc = gfx2_map(s, c.as, &addr);
+    if (c.as) rc = gfx2_map(s, c.as, &addr);
+    else addr = (u32)(uptr)s->kva;
     if (rc) {
         if (ctx) { (void)staging_unmap(s); }
         return rc;

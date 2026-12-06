@@ -8,7 +8,8 @@ from tests.support.gfx2_host import host_check
 
 if __name__ == "__main__":
     host_check(
-        "gfx2_planar_budget", ["sys/hal/gfx/v2/modeset.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/extended.c",
+        "gfx2_planar_budget", ["sys/hal/gfx/v2/modeset.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/enum.c", "sys/hal/gfx/v2/draw_bind.c",
+                                "sys/hal/gfx/v2/draw_dirty.c", "sys/hal/gfx/v2/session.c",
                                "sys/hal/gfx/v2/fence.c", "sys/platform/pc98/gfx_selector.c"],
         {4: "scroll port order", 5: "fence wait arguments", 6: "stop callbacks",
-         7: "reserved present_draw"}, gc_sections=True)
+         7: "present_draw on stopped adapter"}, gc_sections=True, cflags=("-Wl,--wrap=gfx2_bind_draw",))

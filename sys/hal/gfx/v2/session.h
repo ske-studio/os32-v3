@@ -2,6 +2,7 @@
 #define OS32_GFX2_SESSION_H
 
 #include "types.h"
+#include "os32_gfx2_draw.h"
 
 /* The provider owns the representation of a suspended display. The session
  * retains it across the child's lifetime, including changes of child mode. */
@@ -13,6 +14,14 @@ struct gfx2_session_ops {
     void (*drop)(void *image);
     void (*console)(void);
 };
+struct gfx2_binding;
+struct gfx2_surf;
+int gfx2_commit_bound(struct gfx2_binding *draw, GXRect dst);
+int gfx2_copy_bound_rect(struct gfx2_surf *s, GXRect src, struct gfx2_binding *draw, GXRect dst);
+int gfx2_bind_window(u32 window, u32 a, u32 ag, u32 sid, u32 sg, u32 w, u32 h);
+int gfx2_unbind_window(u32 window);
+int gfx2_copy_window(u32 window, GXRect src, int dx, int dy);
+void gfx2_wm_enter(int active);
 int gfx2_session_start(const struct gfx2_session_ops *ops, int parent, int child,
                        u32 generation, u32 mode);
 int gfx_resume_parent(int parent, int child, u32 generation);

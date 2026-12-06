@@ -192,27 +192,37 @@ static __attribute__((noinline)) int wm_display_leave(u32 adapter)
     return gfx_leave_for(APP_ID_SHELL, adapter);
 }
 
-WM_RESERVED(2, adapter_gen, (u32, u32 *))
-WM_RESERVED(3, caps, (u32, GFX2_Caps *, u32))
-WM_RESERVED(4, session_info, (u32, GFX2_SessionInfo *))
-WM_RESERVED(5, mode_count, (u32, u32, u32))
-WM_RESERVED(6, mode_get, (u32, u32, u32, u32, GFX2_ModeInfo *))
-WM_RESERVED(7, mode_set, (u32, u32, u32, u32, u32))
-WM_RESERVED(8, screen_surface, (u32, u32, u32, u32 *))
-WM_RESERVED(9, surface_create, (u32, u16, u16, u8, u8, u8, u32 *))
-WM_RESERVED(10, surface_desc, (u32, GFX2_SurfaceDesc *))
-WM_RESERVED(11, surface_free, (u32))
-WM_RESERVED(12, lock, (u32, u32, void **, u32 *))
-WM_RESERVED(13, unlock, (u32))
-WM_RESERVED(14, check_op, (u32, const GFX2_Op *, u32, u32, u32, u32, u32 *))
-WM_RESERVED(15, check_actual, (u32, u32, const GFX2_Op *, u32 *))
-WM_RESERVED(16, submit, (u32, const GFX2_Op *, u32, u32, u32 *, u32 *))
-WM_RESERVED(17, fence_wait, (u32, u32, u32))
-WM_RESERVED(18, fence_query, (u32, u32 *, u32 *))
-WM_RESERVED(19, palette_get, (u32, u32, u32, u32 *))
-WM_RESERVED(20, palette, (u32, u32, u32, const u32 *))
-WM_RESERVED(21, present, (u32, u32, i16, i16, u16, u16))
-WM_RESERVED(22, present_draw, (u32, u32, i16, i16, u16, u16))
+#define WM_THUNK(name, args, call) \
+    static int wm_##name args \
+    { \
+        gfx2_wm_enter(1); \
+        int rc = gfx2_##name call; \
+        gfx2_wm_enter(0); \
+        return rc; \
+    }
+
+WM_THUNK(adapter_gen, (u32 a, u32 *gen), (a, gen))
+WM_THUNK(caps, (u32 a, GFX2_Caps *out, u32 size), (a, out, size))
+WM_THUNK(session_info, (u32 a, GFX2_SessionInfo *out), (a, out))
+WM_THUNK(mode_count, (u32 a, u32 head, u32 fmt), (a, head, fmt))
+WM_THUNK(mode_get, (u32 a, u32 head, u32 fmt, u32 index, GFX2_ModeInfo *out), (a, head, fmt, index, out))
+WM_THUNK(mode_set, (u32 a, u32 head, u32 mask, u32 mode, u32 sid), (a, head, mask, mode, sid))
+WM_THUNK(screen_surface, (u32 a, u32 head, u32 role, u32 *sid), (a, head, role, sid))
+WM_THUNK(surface_create, (u32 a, u16 w, u16 h, u8 fmt, u8 pool, u8 usage, u32 *sid), (a, w, h, fmt, pool, usage, sid))
+WM_THUNK(surface_desc, (u32 sid, GFX2_SurfaceDesc *out), (sid, out))
+WM_THUNK(surface_free, (u32 sid), (sid))
+WM_THUNK(lock, (u32 sid, u32 flags, void **va, u32 *pitch), (sid, flags, va, pitch))
+WM_THUNK(unlock, (u32 sid), (sid))
+WM_THUNK(check_op, (u32 a, const GFX2_Op *op, u32 sf, u32 df, u32 sp, u32 dp, u32 *how), (a, op, sf, df, sp, dp, how))
+WM_THUNK(check_actual, (u32 a, u32 gen, const GFX2_Op *op, u32 *how), (a, gen, op, how))
+WM_THUNK(submit, (u32 a, const GFX2_Op *ops, u32 n, u32 gen, u32 *done, u32 *fence), (a, ops, n, gen, done, fence))
+WM_THUNK(fence_wait, (u32 a, u32 fence, u32 deadline), (a, fence, deadline))
+WM_THUNK(fence_query, (u32 a, u32 *issued, u32 *completed), (a, issued, completed))
+WM_THUNK(palette_get, (u32 a, u32 first, u32 count, u32 *rgb), (a, first, count, rgb))
+WM_THUNK(palette, (u32 a, u32 first, u32 count, const u32 *rgb), (a, first, count, rgb))
+WM_THUNK(present, (u32 a, u32 head, i16 x, i16 y, u16 w, u16 h), (a, head, x, y, w, h))
+WM_THUNK(present_draw, (u32 a, u32 head, i16 x, i16 y, u16 w, u16 h), (a, head, x, y, w, h))
+
 static __attribute__((noinline)) int wm_extended(u32 a, u32 gen, const GFX2_ExtHeader *cmd)
 {
     struct gfx2_ext_caller caller;
@@ -230,10 +240,18 @@ static __attribute__((noinline)) int wm_ext_caps(u32 a, u32 gen, u32 code, GFX2_
 WM_RESERVED(25, cursor_image, (u32, u32, u32))
 WM_RESERVED(26, cursor_move, (u32, u32, i32, i32))
 WM_RESERVED(27, cursor_show, (u32, u32, u32))
-WM_RESERVED(28, bind_window, (u32, u32, u32, u32, u32, u32, u32))
-WM_RESERVED(29, copy_window, (u32, GXRect, int, int))
-WM_RESERVED(30, unbind_window, (u32))
-WM_RESERVED(31, palette_replace, (u32, u32, const u32 *))
+WM_THUNK(bind_window, (u32 window, u32 a, u32 ag, u32 sid, u32 sg, u32 w, u32 h),
+         (window, a, ag, sid, sg, w, h))
+WM_THUNK(copy_window, (u32 window, GXRect src, int dx, int dy), (window, src, dx, dy))
+WM_THUNK(unbind_window, (u32 window), (window))
+static int wm_palette_replace(u32 a, u32 count, const u32 *rgb)
+{
+    gfx2_wm_enter(1);
+    int rc = gfx2_palette_apply(a, 0, count, rgb);
+    gfx2_wm_enter(0);
+    return rc;
+}
+#undef WM_THUNK
 #undef WM_RESERVED
 
 static __attribute__((noinline)) int wm_handoff_arm(u32 a, u32 enable)
