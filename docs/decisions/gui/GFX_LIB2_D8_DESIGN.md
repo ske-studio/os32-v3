@@ -102,7 +102,7 @@ I gx_bound_identity(GXSurface *s,W *a,W *ag,W *sid,W *sg); /* SDK/GUI 内部 */
 
 enter→session_info→screen(DRAW)、途中失敗は取得済み session を同じ表で leave。session_info（KAPI 357）の実体と、WM の表の予約の欄は、下の「WM の表の欄の担当」のとおり K1c が入れる。それまで GX の通常の enter は製品では通らない。attach は本人の通常面だけ。screen/free、別 AS の borrow、借用の mode/leave を拒否。借用 close は flush と返却。所有 mode/leave は借用を無効化し、物理成功の後に新 sid を取り直す。初期 out は全手順成功時にだけ書く。面の帰属は [境目の表 v4](GFX_LIB2_SHARED.md) の S-C-1。SDK は呼出しのたびに呼び手を照合し直さない。WM の G 作成は、AS が無いので既存の INVAL（sys/hal/gfx/v2/surface.c（gfx2_surf_new））。GART 操作は NOSYS。
 
-**WM の表の欄の担当。** 今の表（sys/kern/exec/shell_service.c）は、欄 0・1・23・24・32・33 だけが実体で、残りは予約。予約の欄は下の表の段が thunk に差し替える。呼び手の確かめは、取得口 gfx_table_get の 1 回だけ（[境目の表 v4](GFX_LIB2_SHARED.md) の S-C-1）。新しい thunk は、戻り番地や文脈を確かめ直さず、固定の WM の呼び手（TRUSTED、APP_ID_SHELL、owner は LEDGER_OWNER_GSHELL、kernel の PD、AS なし）を HAL の static の 1 欄に置いて、同名の公開の関数を呼び、戻る前に欄を空に戻す。gfx2_caller_get（sys/hal/gfx/v2/backend_reg.c）は、この欄が空でなければその呼び手を返す。呼び元の 13 か所は変えない。gfx2_submit の入力の範囲の検査も、この欄がある時は TRUSTED として扱い、保存された USER frame を見ない。走るのは 1 本なので欄は 1 つで足りる。関数ごとに呼び手を引数に取る版（_for）は足さない。実装済みの実体の欄（0・1・23・24・32・33）が持つ文脈の確かめは今のままで、この段では触らない（末尾の「後で削る候補」）。実体の関数がまだ予約の stub の間は、thunk はその NOSYS をそのまま返す。欄 12 の lock は、呼び手が AS を持たない時（WM）は gfx2_map を呼ばず、面の kva を返す。既存の lock の状態（LOCKED）・pitch・CPU の同期（gfx2_cpu_begin）はそのまま通す。WM の作業帯の S は kva を持つ（sys/hal/gfx/v2/sysmem.c）。kva の無い面（GF の通常 V など）は NOSYS。unlock は map の解除を飛ばす。AS を持たない呼び手の alias の lock は、staging を確保する前に NOSYS。DRAW の lock は呼び手に依らず NOSYS（詳細2 §2.4）。WM が lock するのは作業帯の S だけ。WM が欄 9 で作った面（owner は LEDGER_OWNER_GSHELL、AS なし）は、WM が自分で free する。shell の交代で残った分を片付ける 1 関数（その owner の面を既存の gfx2_surf_destroy で返す）は、gshell が欄 9 を使い始める M2a が shell_service_retire（sys/kern/exec/shell_service.c）に入れる。K1c は入れない（gshell が今使う欄は handoff_arm だけ）。
+**WM の表の欄の担当。** 今の表（sys/kern/exec/shell_service.c）は、欄 0・1・23・24・32・33 だけが実体で、残りは予約。予約の欄は下の表の段が thunk に差し替える。呼び手の確かめは、取得口 gfx_table_get の 1 回だけ（[境目の表 v4](GFX_LIB2_SHARED.md) の S-C-1）。新しい thunk は、戻り番地や文脈を確かめ直さず、固定の WM の呼び手（TRUSTED、APP_ID_SHELL、owner は LEDGER_OWNER_GSHELL、kernel の PD、AS なし）を HAL の static の 1 欄に置いて、同名の公開の関数を呼び、戻る前に欄を空に戻す。gfx2_caller_get（sys/hal/gfx/v2/backend_reg.c）は、この欄が空でなければその呼び手を返す。USER の保存 frame を読むか固定の呼び手を返すかの分け目はこの 1 か所で、gfx2_caller_get を呼ぶ共通の判定（sys/hal/gfx/v2/display.c の context など）は呼び手の出所を見ない。呼び元の 13 か所は変えない。gfx2_submit の入力の範囲の検査も、この欄がある時は TRUSTED として扱い、保存された USER frame を見ない。走るのは 1 本なので欄は 1 つで足りる。関数ごとに呼び手を引数に取る版（_for）は足さない。実装済みの実体の欄（0・1・23・24・32・33）が持つ文脈の確かめは今のままで、この段では触らない（末尾の「後で削る候補」）。実体の関数がまだ予約の stub の間は、thunk はその NOSYS をそのまま返す。欄 12 の lock は、呼び手が AS を持たない時（WM）は gfx2_map を呼ばず、面の kva を返す。既存の lock の状態（LOCKED）・pitch・CPU の同期（gfx2_cpu_begin）はそのまま通す。WM の作業帯の S は kva を持つ（sys/hal/gfx/v2/sysmem.c）。kva の無い面（GF の通常 V など）は NOSYS。unlock は map の解除を飛ばす。AS を持たない呼び手の alias の lock は、staging を確保する前に NOSYS。DRAW の lock は呼び手に依らず NOSYS（詳細2 §2.4）。WM が lock するのは作業帯の S だけ。WM が欄 9 で作った面（owner は LEDGER_OWNER_GSHELL、AS なし）は、WM が自分で free する。shell の交代で残った分を片付ける 1 関数（その owner の面を既存の gfx2_surf_destroy で返す）は、gshell が欄 9 を使い始める M2a が shell_service_retire（sys/kern/exec/shell_service.c）に入れる。K1c は入れない（gshell が今使う欄は handoff_arm だけ）。
 
 |欄|名前|thunk に差し替える段|それまでの戻り|実体の関数|
 |---|---|---|---|---|
@@ -119,10 +119,10 @@ enter→session_info→screen(DRAW)、途中失敗は取得済み session を同
 |15|check_actual|K1c-登録|NOSYS|gfx2_check_actual。KAPI 361。今は予約の stub で、実体は K1c-発行（詳細1 §4）。|
 |16|submit|K1c-登録|NOSYS|sys/hal/gfx/v2/submit.c（gfx2_submit）|
 |17・18|fence_wait・fence_query|K1c-登録|NOSYS|sys/hal/gfx/v2/fence.c（gfx2_fence_wait・gfx2_fence_query）|
-|19|palette_get|K1c-登録|NOSYS|gfx2_palette_get。KAPI 356。今は予約の stub で、実体は K1c-確定（session の色、詳細1 §2.4）。|
+|19|palette_get|K1c-登録|NOSYS|gfx2_palette_get。KAPI 356。今は予約の stub で、実体は K1c-確定（session の色、詳細1 §2.4）。thunk は生成 wrapper を通らず本体を呼ぶ。本体の context は gfx2_caller_get が返す固定の WM の呼び手で通る（USER の frame は要らない）。|
 |20|palette|K1c-登録|NOSYS|sys/hal/gfx/v2/display.c（gfx2_palette）|
 |21|present|K1c-登録|NOSYS|sys/hal/gfx/v2/display.c（gfx2_present）|
-|22|present_draw|K1c-登録|NOSYS|gfx2_present_draw。KAPI 362。今は予約の stub で、実体は K1c-確定。|
+|22|present_draw|K1c-登録|NOSYS|gfx2_present_draw。KAPI 362。今は予約の stub で、実体は K1c-確定。入口の context（owner の照合つき）は、欄19 と同じく固定の WM の呼び手で通る（詳細1 §2.3 の手順 1）。|
 |23・24|extended・ext_caps|K0a（実装済み）|—|sys/hal/gfx/v2/extended.c（gfx2_extended_for・gfx2_ext_caps_for）|
 |25・26・27|cursor_image・cursor_move・cursor_show|詳細5 の 5d|NOSYS|sys/hal/gfx/v2/display.c（gfx2_cursor_image・gfx2_cursor_move・gfx2_cursor_show）。カーソルの本体（cursor_layer.c）を入れる 5d が、3 口の委譲と一緒に差し替える。5d が済むまでは予約のまま。K1c と 5c は触らない。|
 |28・29・30|bind_window・copy_window・unbind_window|K1c-確定|NOSYS|gfx2_bind_window・gfx2_copy_window・gfx2_unbind_window。K1c-確定が新設する v2/window_copy.c（詳細1 §2.4）。公開の KAPI は無く、呼べるのはこの表だけ。bind_window は 7 引数のままで、S の持ち主を照合しない（§2.4）。|
@@ -346,6 +346,7 @@ K0a/M2/6a/R1 の製品表・包装と import の照合は [境目の表 v4](GFX_
 
 ### 埋めた欠け
 
+- §2.3（sol の照合の直し 2026-12-06）: WM の欄19・22 が既存の context を通れる理由が無かった → 呼び手の分け目は gfx2_caller_get の 1 か所で、context は出所を見ない。欄19 の thunk は生成 wrapper を通らない。
 - §2.2・§5（K1c の停止 2026-12-06（4 回目）の直し）: binding を持つ親の復帰の順の書き方が詳細1・2 と違っていた（bind の後に色）→ 全 head の mode → 色 → bind・書戻し・確定に揃えた。4面の復帰の直後は DP=1/WP=0。受入の「bind の失敗は作った binding の解放」を、失敗の所ごとの回数に分けた。
 - §2.2・§2.3・§2.4（K1c の総点検 2026-12-06）: WM の G 作成の戻りを既存の INVAL に、AS の無い呼び手の alias の lock と DRAW の lock は NOSYS、WM の面の片付けの段（M2a）、窓 COPY の形式の変換を外した。
 - §2.3・§2.4（K1c の停止 2026-12-06 の直し）: 初回の op 26 で窓の持ち主を欄28 に渡す方法が無かった → 渡さない。窓の持ち主の照合は WM の owned_index の 1 回で足り、kernel の bind_window は S の持ち主を誰とも比べない。
