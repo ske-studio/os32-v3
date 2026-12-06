@@ -243,7 +243,7 @@ if (ex->planemask != fullmask) {
 |C|両 CPU の USER と WM thunk に、正常・誤長・末尾不足の2D payload を渡し [境目の表 v4](GFX_LIB2_SHARED.md) の S-I-5・S-C-1 と照合。誤入力で面・fence 不変。|短い入力で発行する。|
 |A/C|常駐表の offsetof(extended)=100 と隣接欄96/104、raw 359/360 の予約番号を [境目の表 v4](GFX_LIB2_SHARED.md) の S-L-8・S-L-32〜S-L-42・S-R-1 と照合。|隣接欄を使う、予約された3Dを発行する。|
 |F|実 SDK extended.c から resident GX で有効な拡張を実行。署名別の表 stub で欄23だけ1回、隣の22/24は各0、引数と rc の伝達を照合。|SDK の呼出し先を隣の欄へずらす。|
-|B|全束の最後に不正文法・別 owner・失効・経路無しを各々置く → INVAL/BUSY/STALE/NOSYS、先頭未実行、done=0、fence は束の前の最新の発行済み f（先に 1 束を発行しておき、その f が返る事を照合）。故障中の有効世代は IO。2回 SET_PATTERN の間と後で異なる画素、次束には持越し0。|先頭を先行発行、最後の柄を双方に使用、拒否の時に fence を 0 にする。|
+|B|全束の最後に不正文法・別 owner・失効・経路無しを各々置く → INVAL/BUSY/STALE/NOSYS、先頭未実行、done=0、fence は束の前の最新の発行済み f（先に 1 束を発行しておき、その f が返る事を照合）。故障中の有効世代は、361 が IO、空の submit は今の submit.c のとおり 0・done=0・fence=最新の発行済み f（§2.3 手順4）。2回 SET_PATTERN の間と後で異なる画素、次束には持越し0。|先頭を先行発行、最後の柄を双方に使用、拒否の時に fence を 0 にする。|
 |B|先頭 FILL、後続の4面 HOSTDATA 有効行末に16 → INVAL、done=0、書込み0。padding の16は無視。READBACK の出力先を後続の HOSTDATA の入力と重ねた束は今のとおり成功し、HOSTDATA は READBACK が書いた値を読む。重ねた値が 16 以上（0x6d）の時も束は成功で、専有4面には下位 4 bit（0x0d）が書かれる。|rows まで番号検証を遅延、rows が 16 以上を拒む。|
 |B|361 と単発 submit の SET_PATTERN、柄なし PAT、書込み不可な末行の READBACK、実面不適合を比較。照会時の割当・kick・wait・柄・dirty 更新は全て0。|361 で待ちを呼ぶ、単発間で柄を保持。|
 |B/C|実 GF readback・HAL SW・native rows それぞれで、(sx,sy)=(3,2)、幅5・高さ3の行別画素を INDEX8 の1行帯へ読み、caller pitch=13 で返す。終端の各 rect=(3,2+y,5,1)、pitch=5、有効5B、kernel 帯末尾・caller padding・別 caller の番兵を照合。USER と常駐表（通常／USER frame を残した WM）で成功。末行だけ USER の PTE を書込不可、常駐は末行の有効範囲を APP 帯境界越えにし、361/submit とも INVAL、全行の終端・copyout 0回。|GF/SW に元 op を渡す、native に caller pitch を渡す、常駐で保存 USER frame を選ぶ。|
