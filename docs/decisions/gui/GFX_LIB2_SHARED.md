@@ -77,7 +77,7 @@
 |行|持ち主|使う詳細|中身|根拠・採らなかった記述|
 |---|---|---|---|---|
 |S-Q-1|3（L0）|4・5・6・8|userland/lib/gfx/v2/gx_internal.h に `I gx_flush_prior(GX *owner,W a,W ag,W *unreaped)` と `I gx_wait_prior(GX *owner,W a,W ag,W f)`（L0 で実装済み、queue.c）。所有 GX が保存 f（初期0）を持ち、借用 GX は同じ queue を引く。submit が返した非零の f を保存する。同期は flush→保存 f を 1 回 wait→成功で保存 f を 0。check=1 は flush/wait 0。|[詳細3](GFX_LIB2_D3_DESIGN.md) §2.3・§4、[詳細8](GFX_LIB2_D8_DESIGN.md) §2.3。sdk/include/os32/os32_gfx2.h（gfx2_submit・gfx2_fence_query）。|
-|S-Q-2|3|1・4・5・6・8|HW prefix の後の INVAL・IO・STALE は、その rc を返して queue の残りを捨てる。副作用前 NOSYS だけ、保存 f を 1 回待ってから単発 SW/T へ進む。待ち・照会・発行の前後で登録・世代・所属を照合し直さない。kernel の各口が入口で世代を見て STALE を返す 1 回で足りる。空の queue の flush は kernel を呼ばずに 0 を返し、失効は次に kernel を呼ぶ口の STALE で分かる。STALE の後に query で IO と切り分ける事もしない。GX は自動で再 bind・再送しない。|[詳細3](GFX_LIB2_D3_DESIGN.md) §2.3、[詳細8](GFX_LIB2_D8_DESIGN.md) §2.3。sys/hal/gfx/v2/fence.c（gfx2_fence_query）、sdk/include/os32/os32_gfx2.h（gfx2_submit・gfx2_fence_query）。|
+|S-Q-2|3|1・4・5・6・8|HW prefix の後の INVAL・IO・STALE は、その rc を返して queue の残りを捨てる。副作用前 NOSYS だけ、保存 f を 1 回待ってから単発 SW/T へ進む。待ち・照会・発行の前後で登録・世代・所属を照合し直さない。kernel の各口が入口で世代を見て STALE を返す 1 回で足りる。空の queue の flush は送信も adapter_gen の呼出しもせず、呼び手の照合（USER は今の gx_live の caller_identity の KAPI 1 回、WM は手元の照合）が通れば 0、通らなければその rc を返す。失効は次に kernel を呼ぶ口の STALE で分かる。STALE の後に query で IO と切り分ける事もしない。GX は自動で再 bind・再送しない。|[詳細3](GFX_LIB2_D3_DESIGN.md) §2.3、[詳細8](GFX_LIB2_D8_DESIGN.md) §2.3。sys/hal/gfx/v2/fence.c（gfx2_fence_query）、sdk/include/os32/os32_gfx2.h（gfx2_submit・gfx2_fence_query）。|
 
 ## 製品の包装
 
