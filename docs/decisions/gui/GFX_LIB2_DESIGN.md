@@ -80,7 +80,7 @@ TIMEOUT（-19）は、提供者の装置の待ち（帰線・GE の idle・DDC �
 公開の mode_set は同期で、戻った時に結果が決まっている。公開の flip は、提供者（GF）が引数の期限の中で着地を確認できなかった時に AGAIN を返す。要求は pending のまま残り、次の flip・vblank_wait・fence_query が既存の gfx2_flip_poll で着地を確かめて旧 scan を退役させる。pending の間の flip は BUSY。flip_done を持たない提供者は flip が同期で、戻った時に着地している。DRAW の binding を持つ head の flip は BUSY（詳細2 §2.5）。旧表示への巻戻しは持たない。
 有効世代で判明した装置故障は発行前でも IO、失効世代は STALE。 SW 再送を許すのは、有効な同一世代で対象命令が副作用前の不適合 NOSYS を返し、先行 HW fence がないか正常完了した場合だけ。
 
-submit の done は受理済みの件数、fence はその adapter の最新の発行済み fence（今の gfx2_submit の戻り。HW の発行が一度も無い adapter では0）。入口の拒否（出力先の不正・adapter の番号の不正・未 ACTIVE・旧世代・n と ops の範囲）は done・fence を書かない。走査で束が発行前に拒否された時は done=0。GX は非零の fence を保存し、次の同期で 1 回待つ。同じ adapter の失敗として記録済みの f は wait(f) が STALE、query が failed_upto を返す。完了済みの f の wait は adapter が LOST でも 0。束の結果ごとの done・fence・adapter の状態は詳細3 §2.3 の表。束の中で、READBACK の出力先のメモリが後続の命令の入力（HOSTDATA・MONO・柄）のメモリと重なる時は、発行の前に INVAL。
+submit の done は受理済みの件数、fence はその adapter の最新の発行済み fence（今の gfx2_submit の戻り。HW の発行が一度も無い adapter では0）。入口の拒否（出力先の不正・adapter の番号の不正・未 ACTIVE・旧世代・n と ops の範囲）は done・fence を書かない。走査で束が発行前に拒否された時は done=0。GX は非零の fence を保存し、次の同期で 1 回待つ。同じ adapter の失敗として記録済みの f は wait(f) が STALE、query が failed_upto を返す。完了済みの f の wait は adapter が LOST でも 0。束の結果ごとの done・fence・adapter の状態は詳細3 §2.3 の表。束の中で、READBACK の出力先のメモリが後続の命令の入力（HOSTDATA・MONO・柄）のメモリと重なる時は、今のとおり通し、後続は更新後の値を読む（詳細3 §2.3 手順1、既存の gfx2_submit の試験 10）。
 
 GUI protocol 3 を os32_gui_shared.h と gui/proto.rs で共有する。offset は各16KiB slot 先頭からのバイト数。version@0 は u16、req@16、resp@528、ring@1040。gui_call の戻りは i32。INIT 以外の公開 op は、kernel が渡す呼び手の owner で slot を引く。版の照合は INIT の 1 回。窓を指定する op は、WM が窓の持ち主を 1 回照合する（[境目の表](GFX_LIB2_SHARED.md) S-C-2）。
 
