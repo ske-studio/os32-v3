@@ -48,8 +48,8 @@
 | 各詳細の最初の段 | host fixture と変異を先に作る。製品像の増分は 0 B。 | [境目の表](../../decisions/gui/GFX_LIB2_SHARED.md) |
 | K0a | 版98の10欄を生成し、359/360 の照会・実行と3Dの予約口を固定する。上限 1,024 B。 | [詳細7](../../decisions/gui/GFX_LIB2_D7_DESIGN.md) |
 | K0b | 表示の所有、譲渡、復帰、退出を session で扱う。目安 2,560 B。 | [詳細8](../../decisions/gui/GFX_LIB2_D8_DESIGN.md) |
-| K1c | 提供者が共用する bind、dirty、部分確定、窓 COPY、色を実装する。機種 provider 結合後に、binding を持たない親の復帰直後の未確定 2 画素・片側 present・隣の dirty（K0b の持越し）と、binding を持つ親の復帰（全面が確定済み）を実表示と照合する。 | [境目の表](../../decisions/gui/GFX_LIB2_SHARED.md) |
-| K1a ∥ K1b | PC-98 の独立した4面提供者と packed 提供者を並行して実装する。 | [詳細1](../../decisions/gui/GFX_LIB2_D1_DESIGN.md)・[詳細2](../../decisions/gui/GFX_LIB2_D2_DESIGN.md) |
+| K1c | 共通の核（登録、標準4面の bind の枠、dirty、発行、部分確定、窓 COPY、色、WM の表、357）を実装する。持つ機種は PC-98 の標準4面だけで、packed（PEGC・Cirrus・Trident・GF・of_fb）の bind・mode の切替・raw の失効・2 つ目の head・部品の解除は K1b の最初の段（K1b-核）に回した（2026-12-06）。K1c の間の packed は今の動きのまま（native 表が無く、screen_surface(DRAW) は NOSYS で DRAW は取れない。[詳細1](../../decisions/gui/GFX_LIB2_D1_DESIGN.md) §4 の冒頭、[詳細2](../../decisions/gui/GFX_LIB2_D2_DESIGN.md) §4）。機種 provider 結合後に、binding を持たない親の復帰直後の未確定 2 画素・片側 present・隣の dirty（K0b の持越し）と、binding を持つ親の復帰（全面が確定済み）を実表示と照合する。 | [境目の表](../../decisions/gui/GFX_LIB2_SHARED.md) |
+| K1a ∥ K1b | PC-98 の独立した4面提供者と packed 提供者を並行して実装する。K1b は K1b-核（packed の共通の bind・mode の切替・head ごとの親の復帰）が最初で、その後に提供者ごとの段。K1b-核は、詳細2 §4 の「決めること」5 件を設計の往復で決めてから実装に出す。 | [詳細1](../../decisions/gui/GFX_LIB2_D1_DESIGN.md)・[詳細2](../../decisions/gui/GFX_LIB2_D2_DESIGN.md) |
 | L0 | SDK の GX、実面の queue と転送を実装する。 | [詳細8](../../decisions/gui/GFX_LIB2_D8_DESIGN.md) |
 | 詳細 3 | 2D の画素演算と、装置で発行できない命令のソフト処理を実装する。 | [詳細3](../../decisions/gui/GFX_LIB2_D3_DESIGN.md) |
 | M2 | WM とクライアントを GUI protocol 3、本人面、窓の部分確定へ移行する。 | [詳細8](../../decisions/gui/GFX_LIB2_D8_DESIGN.md) |
@@ -58,7 +58,7 @@
 
 **2026-12-06 の棚卸しの後の形（K1c から先の実装者が先に読む所）。**
 - 内部の表（native_ops、部品が渡す欄）に版・size の欄と検証は無い。表は全提供者が既存の GfxBackend の末尾の欄で渡す。部品の読み込み時の module ABI の世代の照合で足り、表の型のヘッダを部品の contracts に足す段が決まっている（境目の表 S-R-5）。
-- 表示の取得・切替・復帰は実装済みの K0b の session と既存の gfx2_mode_set・gfx2_flip を使う。K1c が足すのは bind（DRAW と dirty を作る）で、bind する時点は 3 つだけ（screen_surface(DRAW) の最初の呼出し、binding を持つ head の mode_set、binding を持っていた親の復帰）。enter は bind しない（詳細1 §2.1、詳細2 §2.1・§2.5）。切替の tx・期限の引き回し・退避と巻戻しは無い。
+- 表示の取得・切替・復帰は実装済みの K0b の session と既存の gfx2_mode_set・gfx2_flip を使う。K1c が足すのは標準4面の bind（DRAW と dirty を作る。packed の bind は K1b-核）で、bind する時点は 3 つだけ（screen_surface(DRAW) の最初の呼出し、binding を持つ head の mode_set、binding を持っていた親の復帰）。enter は bind しない（詳細1 §2.1、詳細2 §2.1・§2.5）。切替の tx・期限の引き回し・退避と巻戻しは無い。
 - 装置の故障（範囲不明の IO、fence の期限切れ）は adapter の LOST で終わる。隔離・張り替え・再送の道は無い。LOST の後の各口の戻りと submit の束の結果の表は境目の表 S-F-2・S-F-5、詳細3 §2.3。
 - 呼び手の確かめは入口の 1 回。WM の表は取得口を通れた事で足りる（境目の表 S-C-1）。窓の持ち主は WM が copy_window の前に 1 回照合する（S-C-2）。
 - 実機と利用者に見える所のために残した物: Ra266 の cell の確かめが失敗した時に console を開かない事（詳細1 §2.4）、unmap が失敗した面と AS を再利用しない印（S-O-3）、色の更新の完了点（詳細2 §2.6）。
