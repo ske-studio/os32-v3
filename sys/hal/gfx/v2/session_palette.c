@@ -9,6 +9,11 @@ static u32 effective(u32 component)
 
 int gfx2_palette_update(struct gfx2_adapter *a, u32 first, u32 count, const u32 *colors)
 {
+    if (!a->provider || !a->provider->apply_palette) {
+        int rc = a->be->palette(a->ctx, first, count, colors);
+        if (!rc) gfx2_pal_set(first, count, colors);
+        return rc;
+    }
     GFX2_SessionInfo info;
     gfx2_session_info(a->index, &info);
     bool planar = info.colors == 16;
@@ -22,9 +27,7 @@ int gfx2_palette_update(struct gfx2_adapter *a, u32 first, u32 count, const u32 
         }
         colors = rounded;
     }
-    bool native = a->provider && a->provider->apply_palette;
-    int rc = native ? a->provider->apply_palette(a->v1->native_provider, first, count, colors) :
-                      a->be->palette(a->ctx, first, count, colors);
+    int rc = a->provider->apply_palette(a->v1->native_provider, first, count, colors);
     if (rc) {
         if (planar && rc != OS32_ERR_INVAL && rc != OS32_ERR_NOSYS &&
             rc != OS32_ERR_BUSY && rc != OS32_ERR_NOSPC)
@@ -32,12 +35,11 @@ int gfx2_palette_update(struct gfx2_adapter *a, u32 first, u32 count, const u32 
         return rc;
     }
     gfx2_pal_set(first, count, colors);
-    if (native)
-        for (u32 i = 0; i < count && first + i < 16; ++i) {
-            u32 c = colors[i];
-            palette_shadow_set(first + i, ((c >> 16 & 255) + 8) / 17,
-                               ((c >> 8 & 255) + 8) / 17, ((c & 255) + 8) / 17);
-        }
+    for (u32 i = 0; i < count && first + i < 16; ++i) {
+        u32 c = colors[i];
+        palette_shadow_set(first + i, ((c >> 16 & 255) + 8) / 17,
+                           ((c >> 8 & 255) + 8) / 17, ((c & 255) + 8) / 17);
+    }
     return 0;
 }
 

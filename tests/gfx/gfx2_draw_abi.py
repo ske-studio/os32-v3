@@ -152,6 +152,7 @@ def verify_slots(config, cc, flags, work):
                "sys/hal/gfx/v2/enum.c", "sys/hal/gfx/v2/window_copy.c",
                "sys/hal/gfx/v2/draw_bind.c", "sys/hal/gfx/v2/draw_dirty.c",
                "sys/hal/gfx/v2/session_palette.c", "sys/hal/gfx/v2/check_op.c",
+               "sys/hal/gfx/v2/v1_shim.c",
                "sys/hal/gfx/v2/a0_weak.c", "sys/hal/gfx/v2/palette_state.c", "sys/kern/kstring.c", "sys/hal/gfx/palette.c"]
     if ppc:
         sources.append("sys/arch/ppc/kapi_call.c")
@@ -196,7 +197,8 @@ def verify_slots(config, cc, flags, work):
                        17: "WM stale generation accepted", 18: "slot 355 reservation",
                        19: "slot 356 palette sentinel", 20: "slot 357 session sentinel",
                        21: "slot 358 OSRI forwarding", 22: "slot 361 how sentinel",
-                       23: "slot 362 invalid head", 24: "WM palette replacement"}.get(
+                       23: "slot 362 invalid head", 24: "WM palette replacement through the legacy shim",
+                       25: "WM palette replacement through dedicated apply"}.get(
                            result.returncode, f"slot call failed {result.returncode}"))
     print(f"{config} slots 354–363 and WM slots 2/19/23/24/25/31 verified")
 

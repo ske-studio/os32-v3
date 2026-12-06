@@ -11,6 +11,8 @@
 #include "pgalloc.h"
 #include "ring3_str.h"
 #include "shell_service.h"
+#include "display_provider.h"
+#include "palette.h"
 #ifdef __PPC__
 #include "exec_arch.h"
 #include "kapi_call.h"
@@ -48,7 +50,17 @@ static const char *osri_path;
 static u32 osri_duration;
 static unsigned osri_calls;
 static const GfxMode planar = {.width = 640, .height = 400, .format = GFX_FMT_PLANAR4};
-static GfxBackend device = {.modes = &planar, .mode_count = 1};
+static PaletteEntry dac[16];
+static void record_rgb444(int first, int count, const u8 *rgb)
+{
+    for (int i = 0; i < count && first + i < 16; ++i) {
+        dac[first + i] = (PaletteEntry){rgb[3*i], rgb[3*i+1], rgb[3*i+2]};
+        palette_shadow_set(first + i, rgb[3*i], rgb[3*i+1], rgb[3*i+2]);
+    }
+}
+
+static GfxBackend device = {.modes = &planar, .mode_count = 1,
+                            .set_palette = record_rgb444};
 static u32 palette_calls, palette_first, palette_count, palette_color;
 static int record_palette(void *ctx, u32 first, u32 count, const u32 *rgb)
 {
@@ -59,7 +71,19 @@ static int record_palette(void *ctx, u32 first, u32 count, const u32 *rgb)
     palette_color = rgb[0];
     return 0;
 }
-static const GfxBackendV2 backend = {.palette = record_palette};
+static int apply_palette(void *ctx, u32 first, u32 count, const u32 *rgb)
+{
+    if (ctx != &device) return OS32_ERR_INVAL;
+    for (u32 i = 0; i < count && first + i < 16; ++i) {
+        u32 color = rgb[i];
+        dac[first + i] = (PaletteEntry){(color >> 16 & 255) / 17,
+            (color >> 8 & 255) / 17, (color & 255) / 17};
+    }
+    return record_palette(ctx, first, count, rgb);
+}
+
+static const struct gfx_provider legacy_provider = {.v1 = &device};
+static const struct gfx_provider wired_provider = {.v1 = &device, .apply_palette = apply_palette};
 static AppSlot shell = {.state = APP_STATE_RUNNING};
 static int current = APP_ID_SHELL;
 static int owner = GUI_SHELL_OWNER;
@@ -218,10 +242,20 @@ static int wm_probe(void)
     if (wm->palette_get(3, 1, 1, &before) ||
         wm->palette_replace(3, 0, &color) != OS32_ERR_INVAL ||
         wm->palette_replace(3, 1, NULL) != OS32_ERR_INVAL || palette_calls ||
-        wm->palette_replace(3, 1, &color) || palette_calls != 1 ||
-        palette_first || palette_count != 1 || palette_color != 0x1100ff ||
-        wm->palette_get(3, 0, 2, after) || after[0] != 0x1100ff || after[1] != before)
+        wm->palette_replace(3, 1, &color) || palette_calls ||
+        wm->palette_get(3, 0, 2, after) || after[0] != color || after[1] != before ||
+        dac[0].r || dac[0].g || dac[0].b != 15 ||
+        palette_get_all()[0].r || palette_get_all()[0].g || palette_get_all()[0].b != 15)
         return 24;
+    gfx2_adapters[3].provider = &wired_provider;
+    device.native_provider = &device;
+    if (wm->palette_replace(3, 1, &color) || palette_calls != 1 ||
+        palette_first || palette_count != 1 || palette_color != 0x1100ff ||
+        dac[0].r != 1 || dac[0].g || dac[0].b != 15 ||
+        palette_get_all()[0].r != 1 || palette_get_all()[0].g || palette_get_all()[0].b != 15 ||
+        wm->palette_get(3, 0, 2, after) || after[0] != 0x1100ff || after[1] != before)
+        return 25;
+    gfx2_adapters[3].provider = &legacy_provider;
     if (call_from_shell(1) || call_outside_shell(0)) return 11;
     shell.cpl3 = 1;
     if (call_from_shell(0)) return 12;
@@ -286,7 +320,9 @@ static int extended(int query, u32 code)
 
 int probe(void)
 {
-    gfx2_adapters[3] = (struct gfx2_adapter){.index = 3, .v1 = &device, .be = &backend, .gen = 17,
+    gfx2_adapters[3] = (struct gfx2_adapter){.index = 3, .v1 = &device, .be = &gfx2_v1_shim,
+                                           .provider = &legacy_provider,
+                                           .ctx = &gfx2_adapters[3], .gen = 17,
                                            .flags = GFX2_AF_ACTIVE, .heads = 1};
     if (initialize(&table)) return 7;
     if (table.gfx2_surface_free_ref(1, 2, 3, 4, words) != OS32_ERR_NOSYS ||

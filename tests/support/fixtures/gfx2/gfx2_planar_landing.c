@@ -24,6 +24,36 @@ static int restore_alias(void)
     return OS32_ERR_TIMEOUT;
 }
 
+static int bound_lease(void)
+{
+    static const struct surface_ref display[] = {{1, 7}, {2, 7}, {3, 7}, {4, 7}};
+    static const struct surface_ref client = {0, 7};
+    struct surface_lease_result out;
+    unsigned char *bytes = (unsigned char *)&out;
+    for (u32 i = 0; i < sizeof(out); ++i) bytes[i] = 0xa5;
+    struct gfx2_binding *binding = &adapter.head[0].binding;
+    binding->alias = &gfx2_surfs[PARENT_SCAN];
+    binding->generation = adapter.gen;
+    if (surface_api_bundle(LEDGER_ROLE_DISPLAY, display, 4, LEDGER_PERM_RW, &out) != OS32_ERR_BUSY ||
+        maps || unmaps) return 7;
+    for (u32 i = 0; i < sizeof(out); ++i)
+        if (bytes[i] != 0xa5) return 7;
+    for (u32 i = 0; i < MEM_LEASE_MAX; ++i)
+        if (space.leases[i].token) return 7;
+    for (u32 i = 1; i <= 4; ++i)
+        if (ledger_surfaces[i].lease_count) return 7;
+
+    struct lease_view view;
+    if (surface_api_lease(LEDGER_ROLE_CLIENT, &client, LEDGER_PERM_RW, &view) ||
+        view.token != 1 || maps != 1 || surface_api_unlease(view.token)) return 7;
+    binding->alias = NULL;
+    if (surface_api_bundle(LEDGER_ROLE_DISPLAY, display, 4, LEDGER_PERM_RW, &out) ||
+        out.count != 4 || out.views[0].token != 2 || maps != 5) return 7;
+    for (u32 i = 0; i < out.count; ++i)
+        if (surface_api_unlease(out.views[i].token)) return 7;
+    return 0;
+}
+
 static int trial(void)
 {
     init_scans();
@@ -54,7 +84,7 @@ static int trial(void)
         session.adapter_gen != adapter.gen || session.display_fmt != GFX2_FMT_INDEX8 ||
         session.colors != 256 || session.lease_count != 240 ||
         gfx2_present_draw(0, 0, 0, 0, 640, 400) != OS32_ERR_STALE) return 6;
-    return 0;
+    return bound_lease();
 }
 
 void _start(void)

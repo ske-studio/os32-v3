@@ -18,6 +18,37 @@ static int calls;
 static int mode(void *c, u32 h, u32 f, u32 i, GFX2_ModeInfo *o) { (void)c; calls++; return gfx2_v1_enum_mode(&v1,h,f,i,o); }
 static int edid(void *c, u32 h, u32 b, u8 *o) { (void)c; (void)h; (void)b; (void)o; return 0; }
 static const GfxBackendV2 be = {.enum_head=head, .enum_conn=conn, .enum_mode=mode, .edid=edid};
+
+static int native_mode(void *ctx, u32 head, u32 fmt, u32 i, GFX2_ModeInfo *out)
+{
+    if (ctx != &v1 || head || fmt || i > 1) return OS32_ERR_INVAL;
+    *out = (GFX2_ModeInfo){.id=i + 1, .w=640, .h=i ? 200 : 400};
+    return 0;
+}
+
+static int check_native_modes(void)
+{
+    static const struct native_ops ops = {.native_mode=native_mode};
+    GFX2_HeadInfo h;
+    if (gfx2_mode_count(0, 0, 0) != OS32_ERR_INVAL ||
+        gfx2_head_info(0, 0, &h) || (h.fmt_scanout & 1u)) return 10;
+    v1.native_ops = &ops;
+    v1.native_provider = &v1;
+    GFX2_ModeInfo m;
+    calls = 0;
+    if (gfx2_mode_count(0, 0, 0) != 2 ||
+        gfx2_mode_get(0, 0, 0, 0, &m) || m.id != 1 || m.w != 640 || m.h != 400 || m.fmt ||
+        gfx2_mode_get(0, 0, 0, 1, &m) || m.id != 2 || m.w != 640 || m.h != 200 || m.fmt ||
+        gfx2_mode_find(&a, 0, 2, &m) || m.id != 2 || m.h != 200 || calls) return 10;
+    unsigned char *bytes = (unsigned char *)&m;
+    kmemset(&m, 0xa5, sizeof(m));
+    if (gfx2_mode_get(0, 0, 0, 2, &m) != OS32_ERR_INVAL) return 11;
+    for (u32 i = 0; i < sizeof(m); i++)
+        if (bytes[i] != 0xa5) return 11;
+    if (gfx2_head_info(0, 0, &h) || !(h.fmt_scanout & 1u)) return 12;
+    return 0;
+}
+
 int main(void)
 {
     GFX2_ModeInfo m = {0}; GFX2_HeadInfo h = {0}; GFX2_ConnectorInfo c = {0};
@@ -50,6 +81,6 @@ int main(void)
     if (gfx2_mode_get(0, 0, GFX2_FMT_RGB565, 0, &m) || m.id != 8 ||
         gfx2_v1_enum_head(&v1, 0, &h) || h.w != 640 || h.h != 480 ||
         h.fmt_scanout != ((1u << GFX2_FMT_INDEX8) | (1u << GFX2_FMT_RGB565))) return 9;
-    return 0;
+    return check_native_modes();
 }
 void _start(void) { int rc=main(); __asm__ volatile("int $0x80" : : "a"(1), "b"(rc)); __builtin_unreachable(); }

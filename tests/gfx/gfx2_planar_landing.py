@@ -13,5 +13,7 @@ if __name__ == "__main__":
                                 "sys/hal/gfx/v2/draw_dirty.c", "sys/hal/gfx/v2/session.c",
                                 "sys/kern/exec/surface_query.c", "sys/kern/exec/lease.c",
                                 "sys/platform/pc98/display_bundle.c"],
-        {2: "pre-issue rejection preserves head", 4: "parent dirty", 5: "alias failure publication", 6: "session and unbound DRAW"}, gc_sections=True,
+        {2: "pre-issue rejection preserves head", 4: "parent dirty", 5: "alias failure publication",
+         6: "session and unbound DRAW", 7: "bound DISPLAY bundle is BUSY without a lease"},
+        gc_sections=True,
         cflags=("-Wl,--wrap=gfx2_bind_draw", "-Wl,--wrap=gfx_policy_scan_changed", "-include", "tests/support/fixtures/gfx2/host_irq.h"))

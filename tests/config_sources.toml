@@ -247,6 +247,7 @@ pc98 = [
   "sys/hal/gfx/v2/gfx2_int.h",
   "sys/hal/gfx/v2/lock.c",
   "sys/hal/gfx/v2/modeset.c",
+  "sys/hal/gfx/v2/palette_state.c",
   "sys/hal/gfx/v2/session.c",
   "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/session_palette.c",

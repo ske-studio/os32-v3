@@ -26,6 +26,7 @@ CASES = {
     33: "declared child reports missing reservation",
     34: "planar parent banks and dirty history",
     35: "failed DRAW capture preserves parent binding",
+    36: "bound DRAW mode_set preserves or retires resources",
 }
 
 
@@ -46,9 +47,11 @@ def run_case(case, observation, origin, height):
     flags = [f"-DCASE={case}", "-D__cdecl=", "-fdata-sections",
              "-Itests/support/fixtures/input_policy"]
     platform_sources = []
-    if case in (34, 35):
+    if case in (34, 35, 36):
         platform_sources.append("sys/platform/pc98/video/gfx_vram.c")
         flags += [f"-DPARENT_ORIGIN={origin}", f"-DPARENT_HEIGHT={height}"]
+    if case == 36:
+        platform_sources.append("sys/hal/gfx/v2/palette_state.c")
     with tempfile.TemporaryDirectory() as temporary:
         if case in (3, 22, 24, 31):
             # Exercise the real OF grant and palette policy, with the same
