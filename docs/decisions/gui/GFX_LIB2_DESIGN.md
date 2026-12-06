@@ -35,9 +35,11 @@ PC-9821 と PowerMac G4 は ILP32、native endian、C ABI。公開 C ヘッダ�
 |358|osri_show(const char *path,W duration_ms)|slot 257 同様 path は in.target=true、target=kapi_osri_show。|
 |359|gfx2_extended(W a,W gen,const GFX2_ExtHeader *cmd)|新設 GFX2_ExtHeader（C/Rust 共通）は W code,bytes の8B、in size=8。code@0、bytes@4。payload は各詳細票。|
 |360|gfx2_ext_caps(W a,W gen,W code,GFX2_ExtCaps *out)|out 16B、W hw,now_hw,now_sw,exact。offset 0,4,8,12、各0/1。hw は当該装置で証拠あり、now は現在の提供経路の存在、exact は公開の厳密結果を提供可。個々の面での発行可否は別途判定。|
-|361|gfx2_check_actual(W a,W gen,const GFX2_Op *op,W *how)|in 80B/out 4B。実 sid・owner・pool・範囲・alias を submit と同じ planner で解決する読み取り専用照会。割当・発行・fence・dirty の変更なし。|
+|361|gfx2_check_actual(W a,W gen,const GFX2_Op *op,W *how)|in 80B/out 4B。実 sid・owner・pool・範囲・alias を submit と同じ planner で解決する読み取り専用照会。割当・発行・fence・dirty の変更なし。how を書くのは 0 を返す時だけで、負 rc では出力に触れない。|
 |362|gfx2_present_draw(W a,W head,i16 x,i16 y,u16 w,u16 h)|引数は gfx2_present と同型。所有者の有効 grant で、現 DRAW の dirty を現 front へ同期確定。入口は既存の context を owner の照合つきで通す（raw の gfx2_present は owner を照合しない。詳細1 §2.3 の手順 1）。|
 |363|gfx2_surface_free_ref(W a,W alloc_ag,W sid,W sg,W *gone)|USER 専用、out 4 B。K0a の版98で予約し4aまでは NOSYS・out 不変。4a は受理時に 0/gone=1、消滅は STALE/1、生存する所属・世代違いは STALE/0、他 owner は BUSY/0。出力範囲は回収前に検証。|
+
+USER の呼出しは、本体の前に既存の生成 wrapper（sys/kapi/kapi_generated.c）を通る。wrapper は出力先の範囲（357 の out、361 の how、submit の done・fence、356 の rgb）と構造体の入力の範囲（361 の op 80 B、359 の cmd 8 B、submit の ops）を先に確かめ、外れていれば呼び手を kill する（戻らない。356 は count>256 の INVAL も wrapper が先、詳細1 §2.4）。上の表と各詳細・境目の表が書く rc の順は、wrapper を通った後の本体の順で、照合する所は HAL の直呼び（host の fixture）と WM の表の thunk。USER の不正な出力先は、本体の INVAL ではなく kill になる（今の動き。KAPI の宣言と wrapper は変えない）。op の中の data（HOSTDATA の入力、READBACK の出力先、SET_PATTERN の柄）の範囲は本体が確かめて INVAL。
 
 SDK の描画口（slot なし）。put/mono は呼出しから戻るまでに入力を取り込み、get は同期する。GXRect は16B（x@0,y@4,w@8,h@12）、GXColor は8B（kind@0,value@4）。Rust も同じ opaque ハンドルと値渡し型を使う。
 ```c
@@ -154,7 +156,7 @@ run_native と rows は、戻った時に完了している。完了を待たな
 - 書込み範囲が分からない IO は装置の故障で、adapter は LOST になる。回復のための状態は持たない。 （詳細1・2・3）
 - DRAW の dirty は実書込み画素を表し、透過・色鍵で飛ばした画素の dirty は変わらない。DRAW と確定画像は独立し、部分 present と窓 COMMIT は同期確定した交差だけを clean にする。外側の画素・未確定分は保持する。 （詳細1・2・5・8）
 - PC-98 の4面とページは機種が所有する。専有 DRAW の転送は1画素1番号（0..15）、通常面の fmt0 は INVAL。 （詳細1）
-- 色表は session が adapter に 1 つ所有し、窓の有効 lease と通知は全色更新の成否に一致する。 （詳細1・2・8）
+- 色表は session が adapter に 1 つ所有し（head ごとに持たない。実体はシステムに 1 配列の影で、enter が既定に戻す。詳細1 §2.4）、窓の有効 lease と通知は全色更新の成否に一致する。 （詳細1・2・8）
 - GeForce 6200 を機能の基準とし、厳密な結果を出せる実面だけ HW に渡す。残る2Dは整数優先の SW で提供する。動画の SW は後段に送る。 （詳細1・2・3・4・5・6）
 - 再送できるのは有効な同一世代で対象命令が副作用前の不適合 NOSYS を返し、先行 HW fence がないか正常完了した場合だけ。部分発行済みの命令は再送しない。 （詳細3）
 - 3D の予約11分類は全機種で副作用なし NOSYS。tiled 面の能力とテクスチャ命令の能力は独立する。 （詳細7）
@@ -179,3 +181,6 @@ run_native と rows は、戻った時に完了している。完了を待たな
 | A | submit の fence を「束の最後の HW fence」「失敗対象を含む fence」に作り替える事 | 今の gfx2_submit の戻り。GX は非零なら保存して 1 回待つ |
 | A・C | flip・mode_set が「期限内に着地か巻戻しを終える」事、TIMEOUT の前の旧表示への復元、flip の AGAIN の禁止 | 今の gfx2_flip・gfx2_flip_poll（AGAIN と次の poll での退役）。mode_set は同期。TIMEOUT は提供者の待ちの rc をそのまま返す |
 | A | INIT 以外の op ごとの版の照合 | INIT の 1 回。窓の持ち主は WM が 1 回照合する |
+
+### 埋めた欠け
+- A・C（2026-12-06、K1c の洗い出し 35 件。詳細1 の同じ日の項目と同じ基準）: USER の呼出しは生成 wrapper が先で、不正な出力先は本体の INVAL ではなく kill（今の動き）。各文書の rc の順は本体の順。361 は負 rc で how を書かない。色表の「adapter に 1 つ」の実体はシステムに 1 配列の影。
