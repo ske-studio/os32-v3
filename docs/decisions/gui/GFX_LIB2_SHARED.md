@@ -142,7 +142,7 @@
 | S-Q-1・S-Q-2 | 待ち・照会・発行の前後の登録と世代の再照合、STALE の後の query での切り分け | kernel の各口の入口の STALE の 1 回 |
 | S-P-1・S-P-2 | 同じ版・件数を実行時に別の層で照合し直す事 | 既存の各 1 回と、包装の時の mkshlib の検算 |
 | S-P-3 | 欄34〜36（present_wm_writes・bind_status・register_slot_check）、利用者が欄ごとに size を見直す事 | WM の damage の列と present_draw、WM が a/ag を比べる事、取得口の 1 回 |
-| S-C-1 | thunk ごとの shell text・service 世代・文脈の確かめ、TRUSTED のコピーの番地の検査 | WM は取得口を通れた事。USER は既存の 1 回 |
+| S-C-1 | thunk ごとの shell text・service 世代・文脈の確かめ、TRUSTED のコピーの番地の検査 | WM は取得口を通れた事。USER は既存の caller_access_get_user の 1 つの決め方（取得の回数の事ではない。本文） |
 | S-C-2 | 呼出しの時点の op・USER frame の照合、IO の後の DRAW の隔離と張り替え、op 別の再要求 | gui_call が渡す owner と WM の owned_index の 1 回の照合。adapter の LOST。失敗した矩形は issued に残る。装置の故障でない拒否は、原因が無くなった後にアプリが呼び直した COMMIT が通る。IO の後は adapter が LOST で世代が進むので、次の COMMIT も IO か STALE（今の gfx2_adapter_lost の世代の失効のまま） |
 | 冒頭・末尾 | 版の間の変更の履歴 2 節と、「確定」の補い 6 行（該当行に優先する追記） | 各行の本文に畳んだ |
 
