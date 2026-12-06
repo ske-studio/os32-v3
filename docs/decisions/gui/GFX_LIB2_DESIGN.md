@@ -31,7 +31,7 @@ PC-9821 と PowerMac G4 は ILP32、native endian、C ABI。公開 C ヘッダ�
 |354|gfx2_display_enter(W mode,W *adapter,W *gen)|out 各4B、相互非重複、成功時だけ公開。|
 |355|gfx2_display_leave(W adapter)|out なし。各口で呼出者を解決。|
 |356|gfx2_palette_get(W a,W first,W count,W *rgb)|out len=count,unit=4。count=0,first=0,NULL は有効色数。|
-|357|gfx2_session_info(W a,GFX2_SessionInfo *out)|out 32B。順に W owner_app,adapter_gen,display_fmt,transfer_fmt,colors,lease_mask,lease_first,lease_count。offset 0,4,8,12,16,20,24,28。adapter が登録済みなら成功し、LOST の間も読める。呼び手は照合しない。owner_app は画面の owner、adapter_gen は今の世代、display_fmt は head 0 の今の mode の fmt（専有4面は 0）、transfer_fmt は rows の形式（専有4面と INDEX8 は INDEX8、ほかは mode の fmt）、colors と lease の 3 欄は session の色表の値（詳細1 §2.4、詳細2 §2.6）。今は NOSYS の予約で、実体は K1c-登録が入れる（詳細1 §4）。|
+|357|gfx2_session_info(W a,GFX2_SessionInfo *out)|out 32B。順に W owner_app,adapter_gen,display_fmt,transfer_fmt,colors,lease_mask,lease_first,lease_count。offset 0,4,8,12,16,20,24,28。adapter が登録済みなら成功し、LOST の間も読める。呼び手は照合しない。owner_app は画面の owner、adapter_gen は今の世代、display_fmt は head 0 の今の mode の fmt（専有4面は 0）。出所は、head 0 の今の mode の欄が非 0 ならその mode の fmt（既存の mode_find）、0 なら v1 の選択中の mode の format（sys/include/gfx_hal.h（gfx_backend_mode））。transfer_fmt は rows の形式で、display_fmt が 0 か INDEX8 なら INDEX8、ほかは display_fmt。colors と lease の 3 欄は session の色表の値（詳細1 §2.4、詳細2 §2.6）。K1c-登録の時点では session の色表がまだ無いので、display_fmt から同じ値を定数で返す（0 は 16 と 0xFF7E/0/0、INDEX8 は 256 と 0/16/240、ほかは全部 0）。K1c-確定が session の表に結ぶ。adapter が LOST の間は、owner_app と adapter_gen だけを埋め、残りの 6 欄は 0（解除された部品の v1 を読まない）。今は NOSYS の予約で、実体は K1c-登録が入れる（詳細1 §4）。|
 |358|osri_show(const char *path,W duration_ms)|slot 257 同様 path は in.target=true、target=kapi_osri_show。|
 |359|gfx2_extended(W a,W gen,const GFX2_ExtHeader *cmd)|新設 GFX2_ExtHeader（C/Rust 共通）は W code,bytes の8B、in size=8。code@0、bytes@4。payload は各詳細票。|
 |360|gfx2_ext_caps(W a,W gen,W code,GFX2_ExtCaps *out)|out 16B、W hw,now_hw,now_sw,exact。offset 0,4,8,12、各0/1。hw は当該装置で証拠あり、now は現在の提供経路の存在、exact は公開の厳密結果を提供可。個々の面での発行可否は別途判定。|
@@ -154,7 +154,7 @@ run_native と rows は、戻った時に完了している。完了を待たな
 - 書込み範囲が分からない IO は装置の故障で、adapter は LOST になる。回復のための状態は持たない。 （詳細1・2・3）
 - DRAW の dirty は実書込み画素を表し、透過・色鍵で飛ばした画素の dirty は変わらない。DRAW と確定画像は独立し、部分 present と窓 COMMIT は同期確定した交差だけを clean にする。外側の画素・未確定分は保持する。 （詳細1・2・5・8）
 - PC-98 の4面とページは機種が所有する。専有 DRAW の転送は1画素1番号（0..15）、通常面の fmt0 は INVAL。 （詳細1）
-- 色表は session/head が所有し、窓の有効 lease と通知は全色更新の成否に一致する。 （詳細1・2・8）
+- 色表は session が adapter に 1 つ所有し、窓の有効 lease と通知は全色更新の成否に一致する。 （詳細1・2・8）
 - GeForce 6200 を機能の基準とし、厳密な結果を出せる実面だけ HW に渡す。残る2Dは整数優先の SW で提供する。動画の SW は後段に送る。 （詳細1・2・3・4・5・6）
 - 再送できるのは有効な同一世代で対象命令が副作用前の不適合 NOSYS を返し、先行 HW fence がないか正常完了した場合だけ。部分発行済みの命令は再送しない。 （詳細3）
 - 3D の予約11分類は全機種で副作用なし NOSYS。tiled 面の能力とテクスチャ命令の能力は独立する。 （詳細7）

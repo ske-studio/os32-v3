@@ -116,7 +116,7 @@ SDK の code 1・2 は cmd 内の sid=0 を検査し、同じ GX 系統の面か
 ### 2.3　実面 planner、帯、発行順
 
 ```c
-/* H/gfx2_int.h と H/gfx2_sw.h に詳細1 §2.2 と一度だけ定義。以下は新設・拡張。 */
+/* H/gfx2_int.h と H/gfx2_sw.h に、詳細3 の段 B が一度だけ定義する（K1c は足さない。詳細1 §2.2）。以下は新設・拡張。 */
 /* gfx2_caller の捕捉・保持は SHARED v4 の S-C-1。 */
 struct gfx2_input_view { const u8 *read; u8 *write; u32 pitch, row_bytes, rows; };
 enum gfx2_edge { EDGE_NONE, EDGE_CPU, EDGE_ROWS, EDGE_IFC, EDGE_PCI };

@@ -93,7 +93,7 @@ int gfx2_video_blit(GX *g,GXSurface *dst,const BlitArgs *args);
 
 操作 op（新設）は 1=UPLOAD、2=CONVERT（src と target 同寸、filter=0）、3=BLIT（filter=1 nearest,2 bilinear,3 bicubic）。UPLOAD は命令番号が op を決め filter=0。CONVERT の標本は物理源の (src.x+i,src.y+j)。BLIT の出力寸が等しい場合も指定した filter に従う。src は非空・全域内、target は非空で宛先との交差を取る。各幅高さ ≤65535、端点と積は拡張整数で計算。空交差は同期成功、dirty=0。
 
-宛先は INDEX8、RGB565、XRGB8888、ARGB8888 または有効な専有 DRAW。K0 の現 session/head の論理表を取得し、詳細3の共有整数関数に RGB と有効 N 色を渡す。RGB 二乗距離の最小、同点は最小番号。専有は16色、INDEX8 表示は256色、TrueColor 時の通常 INDEX8 は既定論理256色。その他の正当な宛先形式は NOSUPPORT。correct=1 はRGB各成分に対する3×4行列。各行の先頭3項は Q8.8 [-1024,1024]、末項は同じ Q8 のバイアス [-65280,65280]。補間後のRGBに各行を適用し floor((和+128)/256) を0..255へ飽和して一度量子化。A=255。単位行列の対角は256。行列外れは INVAL。
+宛先は INDEX8、RGB565、XRGB8888、ARGB8888 または有効な専有 DRAW。K0 の現 session の論理表を取得し、詳細3の共有整数関数に RGB と有効 N 色を渡す。RGB 二乗距離の最小、同点は最小番号。専有は16色、INDEX8 表示は256色、TrueColor 時の通常 INDEX8 は既定論理256色。その他の正当な宛先形式は NOSUPPORT。correct=1 はRGB各成分に対する3×4行列。各行の先頭3項は Q8.8 [-1024,1024]、末項は同じ Q8 のバイアス [-65280,65280]。補間後のRGBに各行を適用し floor((和+128)/256) を0..255へ飽和して一度量子化。A=255。単位行列の対角は256。行列外れは INVAL。
 
 ### 能力照会と装置側の根拠
 
