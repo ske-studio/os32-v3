@@ -90,6 +90,11 @@ static void rows_case(u32 a, u32 gen, u32 draw, unsigned h)
                     image[p][off] = (image[p][off] & ~mask) | ((value >> p & 1) ? mask : 0);
                     if (image[p][off] != ctx->draw[p][off]) pc98_host_exit(6);
                 }
+                u8 actual = 0xff;
+                GFX2_Op get = {.op=GFX2_OP_READBACK, .src=draw, .sx=x, .sy=y,
+                               .sw=1, .sh=1, .pitch=1, .data=(u32)&actual};
+                run_op(a, gen, &get);
+                if (actual != value) pc98_host_exit(15);
             }
     u8 in[6] = {4, 5, 0xab, 8, 9, 0xcd}, out[6];
     kmemset(out, 0xaa, sizeof(out));
@@ -279,16 +284,18 @@ static void old_entries(u32 a, u32 gen, u32 draw)
     }
     gfx_add_dirty_rect(0, 0, 32, 1);
     gfx_present_dirty();
-    if (!same_screen(ctx) || dp_writes != writes) pc98_host_exit(12);
-    for (unsigned p = 0; p < 4; ++p)
-        if (banks[dp][p][0] != 0x5a || ctx->saved[p][0] != 0x5a) pc98_host_exit(12);
+    int legacy_matches = same_screen(ctx) && dp_writes == writes;
     GFX2_Op one = {.op=GFX2_OP_FILL, .dst=draw, .dw=1, .dh=1,
                    .fg.v=15, .rop=GFX2_ROP_PATCOPY};
     run_op(a, gen, &one);
     if (gfx2_present_draw(a, 0, 0, 0, 1, 1) || dp_writes != writes) pc98_host_exit(12);
     for (unsigned p = 0; p < 4; ++p)
+        if ((ctx->saved[p][0] & 0x7f) != 0x5a || (banks[dp][p][0] & 0x7f) != 0x5a)
+            pc98_host_exit(16);
+    for (unsigned p = 0; p < 4; ++p)
         if (ctx->saved[p][0] != 0xda ||
             memcmp(ctx->saved[p], banks[dp][p], ctx->height * GFX_BPL)) pc98_host_exit(12);
+    if (!legacy_matches) pc98_host_exit(12);
     for (unsigned p = 0; p < 4; ++p) kmemset(bb[p], 0xa5, 4);
     gfx_add_dirty_rect(0, 0, 32, 1);
     snapshot(ctx);
@@ -357,9 +364,13 @@ static void check_pixels(u32 a, u32 gen, u32 draw, unsigned height)
         }
         flip_image = expected;
         flip_bytes = bytes;
+        expected_flip_dp = turn ? GDC_PAGE_0 : GDC_PAGE_1;
+        expected_flip_wp = expected_flip_dp;
         unsigned samples = flip_samples;
         if (gfx2_present_draw(a, 0, 0, 0, 640, height) || dp_writes != ++writes ||
-            wp != (dp ^ 1) || flip_samples != samples+1 || flip_errors) pc98_host_exit(8);
+            flip_samples != samples+1) pc98_host_exit(8);
+        if (flip_errors) pc98_host_exit(17);
+        if (dp != expected_flip_dp || wp != (expected_flip_wp ^ 1)) pc98_host_exit(8);
         flip_image = 0;
         for (unsigned p = 0; p < 4; ++p)
             if (memcmp(banks[dp][p], expected[p], GVRAM_PLANE_SIZE) ||

@@ -23,18 +23,41 @@ FLAGS = ["-D__cdecl=", "-fdata-sections", "-Itests/support/fixtures/input_policy
          "-include", "tests/support/fixtures/gfx2/gfx2_pc98_base.inc",
          "-Wl,--wrap=display_restore_98"]
 
-def verify(config):
-    for case in range(10):
-        run_host("gfx2_pc98_bind", [*SOURCES, "sys/platform/pc98/video/pc98_route.c",
+def run_case(case):
+    shutdown = "gfx_shutdown" if case == 4 else "gfx_leave_for"
+    run_host("gfx2_pc98_bind", [*SOURCES, "sys/platform/pc98/video/pc98_route.c",
                  "sys/kern/exec/shell_service.c", "sys/kern/exec/surface_query.c",
                  "sys/kern/exec/lease.c", "sys/platform/pc98/display_bundle.c"],
                  {1: "PC-98 raw mode entry", 2: "PC-98 default DAC palette",
                   3: "unexpected PC-98 fixture access", 4: "PC-98 startup scroll retrace",
                   5: "PC-98 native modes", 6: "PC-98 DRAW binding",
                   7: "PC-98 raster palette at bind", 8: "PC-98 effective palette",
-                  9: "PC-98 route restoration", 10: "PC-98 shutdown pages",
-                  13: "PC-98 parent lease", 11: "PC-98 parent restoration"},
+                  9: "PC-98 route restoration", 10: f"PC-98 shutdown pages: {shutdown}",
+                  13: "PC-98 parent lease", 11: "PC-98 parent restoration",
+                  14: "PC-98 parent restoration: display or grant active after leave",
+                  15: "PC-98 parent restoration: first OUT during capture was not MODE_FF2",
+                  16: "PC-98 parent restoration: undrawn pixel after resume",
+                  17: "PC-98 DRAW binding: NOSYS with zero allocations and unchanged display",
+                  18: "PC-98 DRAW binding: same-mode bind OUT sequence",
+                  19: "PC-98 DRAW binding: plane mismatch after first partial present",
+                  20: "PC-98 DRAW binding: first bind NOSPC changed the display"},
                  gc_sections=True, cflags=[*FLAGS, f"-DPARENT_CASE={case}"])
+
+
+def verify(config):
+    # Check DRAW before native mode enumeration can reject a missing native table.
+    run_case(10)
+    shutdown_failures = []
+    for case in (0, 4):
+        try:
+            run_case(case)
+        except SystemExit as failure:
+            shutdown_failures.append(str(failure))
+    if shutdown_failures:
+        raise SystemExit("\n".join(shutdown_failures))
+    # The partial parent exposes use of front pixels even when capture also does I/O.
+    for case in (2, 1, 3, 5, 6, 7, 8, 9):
+        run_case(case)
 
 
 if __name__ == "__main__":

@@ -57,7 +57,7 @@ static unsigned output_count;
 static int scroll_pending, scroll_low_seen, scroll_retrace_seen;
 static u8 red_at_flip;
 static const u8 (*flip_image)[GVRAM_PLANE_SIZE];
-static unsigned flip_bytes, flip_samples, flip_errors;
+static unsigned flip_bytes, flip_samples, flip_errors, expected_flip_dp, expected_flip_wp;
 static u8 dac[256][3];
 static const u32 plane_address[] = {VRAM_PLANE_B, VRAM_PLANE_R, VRAM_PLANE_G, VRAM_PLANE_I};
 static u8 banks[2][GVRAM_PLANES][GVRAM_PLANE_SIZE];
@@ -75,11 +75,12 @@ void pc98_host_exit(int code)
 }
 
 static unsigned route_value, route_stuck, cell_fault, cell_accesses;
+static int route_call_active;
 static u16 route_cell, failed_cell;
 
 unsigned pc98_host_in(unsigned port)
 {
-    if (port == PC98_ROUTE_PORT) return route_value;
+    if (port == PC98_ROUTE_PORT && route_call_active) return route_value;
     if (port != GDC_GFX_STAT && port != GDC_TEXT_STAT) pc98_host_exit(3);
     unsigned status = (++status_reads & 1) ? GDC_STAT_VSYNC : 0;
     if (port == GDC_GFX_STAT && scroll_pending) {
@@ -95,7 +96,10 @@ void pc98_host_out(unsigned port, unsigned value)
     outputs[output_count].port = port;
     outputs[output_count++].value = value;
     switch (port) {
-    case PC98_ROUTE_PORT: if (!route_stuck) route_value = value; break;
+    case PC98_ROUTE_PORT:
+        if (!route_call_active) pc98_host_exit(3);
+        if (!route_stuck) route_value = value;
+        break;
     case MODE_FF1_PORT:
     case MODE_FF2_PORT: break;
     case GDC_GFX_CMD:
@@ -107,8 +111,12 @@ void pc98_host_out(unsigned port, unsigned value)
         dp = value;
         if (flip_image) {
             ++flip_samples;
-            for (unsigned p = 0; p < GVRAM_PLANES; ++p)
-                if (memcmp(banks[dp][p], flip_image[p], flip_bytes)) ++flip_errors;
+            if (dp != expected_flip_dp || wp != expected_flip_wp) {
+                ++flip_errors;
+            } else {
+                for (unsigned p = 0; p < GVRAM_PLANES; ++p)
+                    if (memcmp(banks[dp][p], flip_image[p], flip_bytes)) ++flip_errors;
+            }
         }
         if (dp) red_at_flip = dac[2][0];
         ++dp_writes;
@@ -239,7 +247,7 @@ void *pc98_host_window(u32 address)
 {
     for (unsigned i = 0; i < GVRAM_PLANES; ++i)
         if (address == plane_address[i]) return banks[wp & 1][i];
-    if (address == DISPLAY_RECOVER_CELL) {
+    if (address == DISPLAY_RECOVER_CELL && route_call_active) {
         ++cell_accesses;
         return cell_fault && cell_accesses == 3 ? &failed_cell : &route_cell;
     }

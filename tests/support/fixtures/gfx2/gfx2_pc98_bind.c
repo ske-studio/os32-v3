@@ -76,21 +76,29 @@ static unsigned scroll_base(void)
     pc98_host_exit(6);
 }
 
+static int route_to_98(void)
+{
+    route_call_active = 1;
+    int rc = pc98_route_to_98();
+    route_call_active = 0;
+    return rc;
+}
+
 static void route_cases(void)
 {
     route_value = PC98_ROUTE_GF;
     cell_fault = 1;
-    if (pc98_route_to_98() >= 0 || pc98_console_safe() ||
+    if (route_to_98() >= 0 || pc98_console_safe() ||
         restore_calls != 1 || cursor_calls) pc98_host_exit(9);
     cell_fault = 0;
     cell_accesses = 0;
     route_value = PC98_ROUTE_GF;
-    if (pc98_route_to_98() || !pc98_console_safe() ||
+    if (route_to_98() || !pc98_console_safe() ||
         restore_calls != 2 || cursor_calls != 1) pc98_host_exit(9);
     route_value = PC98_ROUTE_GF;
     cell_accesses = 0;
     route_stuck = 1;
-    if (pc98_route_to_98() >= 0 || pc98_console_safe() ||
+    if (route_to_98() >= 0 || pc98_console_safe() ||
         restore_calls != 2 || cursor_calls != 1) pc98_host_exit(9);
 }
 
@@ -183,8 +191,10 @@ static void parent_case(void)
     appslot_switch_to(APP_ID_MIN);
     unsigned start = output_count;
     if (gfx_enter_for(APP_ID_MIN, PARENT_CASE == 8 ? 2 : 1, &a, &gen) ||
-        gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw) ||
-        outputs[start].port != MODE_FF2_PORT ||
+        output_count == start) pc98_host_exit(11);
+    /* Record the first OUT now. Check the recovered image before reporting it. */
+    int capture_io_ok = outputs[start].port == MODE_FF2_PORT;
+    if (gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw) ||
         gfx2_screen_surface(a, 0, GFX2_ROLE_DISPLAY, &display)) pc98_host_exit(11);
     value = 0x220000;
     if (gfx2_palette(a, 2, 1, &value) || (PARENT_CASE != 8 && gfx2_mode_set(a, 0, 1, 2, display)) ||
@@ -198,6 +208,9 @@ static void parent_case(void)
             gfx2_present_draw(a, 0, 0, 0, 640, 200) || dp != 1) pc98_host_exit(11);
     }
     if (gfx_leave_for(APP_ID_MIN, a)) pc98_host_exit(11);
+    GFX2_HeadInfo stopped;
+    if (pc98_planar_ctx() || appslot_gui_present_ok() ||
+        gfx2_head_info(a, 0, &stopped) || stopped.mode_id) pc98_host_exit(14);
     if (PARENT_CASE == 3) {
         fail_page_alloc = page_allocs + 1;
         if (gfx_resume_parent(APP_ID_SHELL, APP_ID_MIN, 5) != OS32_ERR_IO ||
@@ -207,15 +220,16 @@ static void parent_case(void)
         appslot_switch_to(APP_ID_SHELL);
         GFX2_HeadInfo head;
         unsigned allocs = page_allocs;
-        if (gfx2_head_info(a,0,&head) || head.mode_id ||
+        if (appslot_gui_present_ok() || gfx2_head_info(a,0,&head) || head.mode_id ||
             gfx2_screen_surface(a,0,GFX2_ROLE_DRAW,&draw) != OS32_ERR_NOSYS ||
             page_allocs != allocs) pc98_host_exit(11);
+        if (!capture_io_ok) pc98_host_exit(15);
         return;
     }
     if (gfx_resume_parent(APP_ID_SHELL, APP_ID_MIN, 5) != 1) pc98_host_exit(11);
     appslot_gfx_owner_exit(APP_ID_MIN);
     appslot_switch_to(APP_ID_SHELL);
-    if (dp != 1 || wp || gfx_display_page != 1 || red_at_flip != 15 ||
+    if (!appslot_gui_present_ok() || dp != 1 || wp || gfx_display_page != 1 || red_at_flip != 15 ||
         dac[2][0] != 15 || palette_get_all()[2].r != 15 ||
         gfx2_palette_get(a, 2, 1, &value) || value != 0xff0000) pc98_host_exit(11);
     static u8 recovered[GFX_WIDTH * GFX_HEIGHT];
@@ -224,6 +238,7 @@ static void parent_case(void)
     GFX2_Op get = {.op=GFX2_OP_READBACK, .src=draw, .sw=640, .sh=400,
                    .pitch=640, .data=(u32)recovered};
     if (gfx2_submit(a, &get, 1, gen, &done, &fence) || done != 1 || fence) pc98_host_exit(11);
+    if (width == 1 && (recovered[8] || banks[dp][1][1])) pc98_host_exit(16);
     for (unsigned i = 0; i < sizeof(recovered); ++i)
         if (recovered[i] != (width == 640 || !i ? 5 : 0)) pc98_host_exit(11);
     if (gfx2_palette_get(a,0,16,restored_palette) || memcmp(palette,restored_palette,sizeof(palette)) ||
@@ -241,8 +256,42 @@ static void parent_case(void)
             if (ctx->draw[p][i] != expected || banks[dp][p][i] != expected ||
                 gfx2_active()->head[0].binding.dirty[i]) pc98_host_exit(11);
         }
+    if (!capture_io_ok) pc98_host_exit(15);
 }
 #endif
+
+static struct {
+    u8 banks[2][GVRAM_PLANES][GVRAM_PLANE_SIZE];
+    u8 draw[GVRAM_PLANES][GFX_PLANE_SZ];
+    u8 saved[GVRAM_PLANES][GFX_PLANE_SZ];
+    u8 dirty[GFX_PLANE_SZ];
+} bind_expected;
+
+static int bind_matches(const struct pc98_planar_ctx *ctx)
+{
+    const struct gfx2_binding *binding = &gfx2_active()->head[0].binding;
+    if (!ctx || binding->screen.ctx != ctx || ctx->height != GFX_HEIGHT ||
+        memcmp(bind_expected.banks, banks, sizeof(banks)) ||
+        memcmp(bind_expected.dirty, binding->dirty, sizeof(bind_expected.dirty))) return 0;
+    for (unsigned p = 0; p < GVRAM_PLANES; ++p)
+        if (memcmp(bind_expected.draw[p], ctx->draw[p], GFX_PLANE_SZ) ||
+            memcmp(bind_expected.saved[p], ctx->saved[p], GFX_PLANE_SZ)) return 0;
+    return 1;
+}
+
+static void native_draw_case(void)
+{
+    u32 a, gen, draw;
+    if (gfx_enter_for(owner, 1, &a, &gen)) pc98_host_exit(1);
+    unsigned writes = output_count, allocs = page_allocs, heaps = heap_allocs;
+    kmemcpy(bind_expected.banks, banks, sizeof(banks));
+    int rc = gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw);
+    if (!rc) return;
+    if (rc == OS32_ERR_NOSYS && output_count == writes && page_allocs == allocs &&
+        heap_allocs == heaps && !memcmp(bind_expected.banks, banks, sizeof(banks)))
+        pc98_host_exit(17);
+    pc98_host_exit(6);
+}
 
 void _start(void)
 {
@@ -252,6 +301,10 @@ void _start(void)
     };
     u32 adapter, gen;
     pc98_base_init();
+    if (PARENT_CASE == 10) {
+        native_draw_case();
+        pc98_host_exit(0);
+    }
 #if (PARENT_CASE >= 1 && PARENT_CASE <= 3) || PARENT_CASE == 8
     parent_case();
     pc98_host_exit(0);
@@ -284,10 +337,13 @@ void _start(void)
         gfx2_mode_set(adapter, 0, 1, 2, display) != OS32_ERR_INVAL || output_count != raw_writes)
         pc98_host_exit(6);
     palette_case(adapter, gen);
-    bb[0][0] = 0x55;
+    const u8 raw[] = {0x55, 0x33, 0xaa, 0xcc};
+    for (unsigned p = 0; p < GVRAM_PLANES; ++p) bb[p][0] = raw[p];
     gfx_add_dirty_rect(0, 0, 32, 1);
     gfx_present_dirty();
-    if (dp != 1 || banks[dp][0][0] != 0x55) pc98_host_exit(6);
+    if (dp != 1) pc98_host_exit(6);
+    for (unsigned p = 0; p < GVRAM_PLANES; ++p)
+        if (banks[dp][p][0] != raw[p]) pc98_host_exit(6);
     if (PARENT_CASE == 5 || PARENT_CASE == 6) {
         gfx_hardware_scroll(PARENT_CASE == 5 ? 0 : 1);
         unsigned start = output_count, allocs = page_allocs;
@@ -298,24 +354,38 @@ void _start(void)
         pc98_host_exit(0);
     }
     dac[2][0] = 15;
+    kmemcpy(bind_expected.banks, banks, sizeof(banks));
+    for (unsigned p = 0; p < GVRAM_PLANES; ++p)
+        kmemcpy(bind_expected.saved[p], banks[dp][p], GFX_PLANE_SZ);
     unsigned before = output_count;
     unsigned dirty_allocs = heap_allocs, dirty_returns = heap_frees;
     fail_page_alloc = page_allocs + 1;
     if (gfx2_screen_surface(adapter, 0, GFX2_ROLE_DRAW, &draw) != OS32_ERR_NOSPC ||
-        output_count != before || heap_allocs != dirty_allocs+1 || heap_frees != dirty_returns+1) pc98_host_exit(6);
-    if (gfx2_screen_surface(adapter, 0, GFX2_ROLE_DRAW, &draw) ||
-        output_count != before + 2 || outputs[before].port != GDC_ACCESS_PAGE ||
-        outputs[before].value != dp || outputs[before+1].port != GDC_ACCESS_PAGE ||
-        outputs[before+1].value != (dp ^ 1)) pc98_host_exit(6);
+        heap_allocs != dirty_allocs+1 || heap_frees != dirty_returns+1) pc98_host_exit(6);
+    if (output_count != before || memcmp(bind_expected.banks, banks, sizeof(banks)))
+        pc98_host_exit(20);
+    if (gfx2_screen_surface(adapter, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(6);
+    int same_mode_io =
+        output_count == before + 2 && outputs[before].port == GDC_ACCESS_PAGE &&
+        outputs[before].value == dp && outputs[before+1].port == GDC_ACCESS_PAGE &&
+        outputs[before+1].value == (dp ^ 1);
     struct pc98_planar_ctx *ctx = pc98_planar_ctx();
-    if (ctx->saved[0][0] != 0x55 || ctx->draw[0][0] || banks[dp][0][0] != 0x55 ||
-        gfx2_active()->head[0].binding.dirty[0]) pc98_host_exit(6);
+    int same_mode_image = bind_matches(ctx);
+    if (!same_mode_io) pc98_host_exit(18);
     u32 first_done, first_fence;
     u8 pixel = 1;
     GFX2_Op put = {.op=GFX2_OP_HOSTDATA,.dst=draw,.dw=1,.dh=1,.pitch=1,.data=(u32)&pixel};
     if (gfx2_submit(adapter, &put, 1, gen, &first_done, &first_fence) || first_done != 1 ||
-        first_fence || gfx2_present_draw(adapter,0,0,0,1,1) || banks[dp][0][0] != 0xd5)
+        first_fence || gfx2_present_draw(adapter,0,0,0,1,1))
         pc98_host_exit(6);
+    for (unsigned p = 0; p < GVRAM_PLANES; ++p) {
+        u8 bit = (pixel >> p & 1) ? 0x80 : 0;
+        bind_expected.draw[p][0] = bit;
+        bind_expected.saved[p][0] = (raw[p] & 0x7f) | bit;
+        bind_expected.banks[dp][p][0] = bind_expected.saved[p][0];
+    }
+    if (!bind_matches(ctx)) pc98_host_exit(19);
+    if (!same_mode_image) pc98_host_exit(6);
     check_locks(display);
     if (dac[2][0] != 15 || gfx2_palette_get(adapter, 2, 1, &result) ||
         result != 0x770000) pc98_host_exit(7);
@@ -325,10 +395,23 @@ void _start(void)
     if (gfx2_screen_surface(adapter, 0, GFX2_ROLE_CLIENT, &old[1])) pc98_host_exit(6);
     if (gfx2_mode_set(adapter,0,1,1,draw) != OS32_ERR_INVAL) pc98_host_exit(6);
     if (PARENT_CASE == 7) {
+        pixel = 15;
+        put.dx = 8;
+        if (gfx2_surface_desc(draw, &desc) ||
+            gfx2_submit(adapter, &put, 1, gen, &first_done, &first_fence) ||
+            first_done != 1 || first_fence) pc98_host_exit(6);
+        for (unsigned p = 0; p < GVRAM_PLANES; ++p) bind_expected.draw[p][1] = 0x80;
+        bind_expected.dirty[1] = 0x80;
+        if (!bind_matches(ctx)) pc98_host_exit(6);
+        u8 old_dac[sizeof(dac)];
+        kmemcpy(old_dac, dac, sizeof(dac));
+        GFX2_SurfaceDesc previous = desc;
         fail_page_alloc = page_allocs + 1;
         before = output_count;
         if (gfx2_mode_set(adapter, 0, 1, 2, display) != OS32_ERR_NOSPC ||
-            output_count != before || gfx2_surface_desc(draw, &desc)) pc98_host_exit(6);
+            output_count != before || memcmp(old_dac, dac, sizeof(dac)) ||
+            gfx2_surface_desc(draw, &desc) || memcmp(&previous, &desc, sizeof(desc)) ||
+            !bind_matches(ctx)) pc98_host_exit(6);
         pc98_host_exit(0);
     }
     for (unsigned p = 0; p < 4; ++p) kmemset(bb[p], 0xaa, GFX_PLANE_SZ);
