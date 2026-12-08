@@ -150,6 +150,9 @@ def exercise(iso, directory, case, seed):
     subprocess.run(["cp", "--sparse=always", original, disk], check=True)
     devices = ["-icount", "shift=auto", "-nic", "none", "-usb", "-device", "usb-kbd", "-drive",
                f"if=ide,index=0,format=raw,cache=writethrough,file={disk}"]
+    if case == "spelling":
+        # Keep the input echo and the synopsis visible after format prints its full manual.
+        devices.extend(["-g", "1024x768x8"])
     with guest(iso, "7450", directory, devices=devices, deadline=time.monotonic()+240) as vm:
         wait_shell(vm)
         mounted = case == "long"
