@@ -319,6 +319,7 @@ pc98 = [
   "sys/platform/pc98/platform_pic.h",
   "sys/platform/pc98/video/gfx_vram.c",
   "sys/platform/pc98/video/pc98_video.h",
+  "sys/platform/pc98/video/planar_native.h",
   "sys/platform/pc98/video/splash_raster.h",
   "sys/platform/powermac/console_text.c",
   "sys/platform/powermac/display_provider.c",

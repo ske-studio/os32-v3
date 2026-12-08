@@ -11,6 +11,7 @@ SOURCES = [
     "sys/hal/gfx/gfx_core.c", "sys/hal/gfx/gfx_dirty.c", "sys/hal/gfx/gfx_policy.c",
     "sys/hal/gfx/gfx_present.c", "sys/hal/gfx/gfx_scroll.c", "sys/hal/gfx/palette.c",
     "sys/platform/pc98/video/planar_mode.c",
+    "sys/platform/pc98/video/planar_present.c",
     "sys/platform/pc98/video/planar_rows.c",
     "sys/platform/pc98/video/planar_draw.c",
     "sys/platform/pc98/video/backend_pc98.c", "sys/platform/pc98/video/gfx_vram.c",

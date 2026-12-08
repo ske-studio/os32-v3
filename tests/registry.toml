@@ -1863,6 +1863,7 @@ config_sources = { pc98 = [
   "sys/platform/pc98/video/planar_draw.c",
   "sys/platform/pc98/video/planar_mode.c",
   "sys/platform/pc98/video/planar_native.h",
+  "sys/platform/pc98/video/planar_present.c",
   "sys/platform/pc98/video/planar_rows.c",
   "sys/platform/pc98/video/route_ra266.c",
   "sys/platform/pc98/video/splash_raster.c",
@@ -4112,6 +4113,7 @@ config_sources = { pc98 = [
   "sys/platform/pc98/video/pegc_v2.c",
   "sys/platform/pc98/video/planar_draw.c",
   "sys/platform/pc98/video/planar_mode.c",
+  "sys/platform/pc98/video/planar_present.c",
   "sys/platform/pc98/video/planar_rows.c",
   "sys/platform/pc98/video/route_ra266.c",
   "sys/platform/pc98/video/splash_raster.c",
@@ -6518,6 +6520,7 @@ config_sources = { pc98 = [
   "sys/platform/pc98/video/planar_draw.c",
   "sys/platform/pc98/video/planar_mode.c",
   "sys/platform/pc98/video/planar_native.h",
+  "sys/platform/pc98/video/planar_present.c",
   "sys/platform/pc98/video/planar_rows.c",
   "sys/platform/pc98/video/route_ra266.c",
   "sys/platform/pc98/video/splash_raster.c",
@@ -12847,7 +12850,7 @@ x86_seconds = { pc98 = 4 }
 spec = { path = "docs/design/include/gfx_hal.md", section = "G7. カウンタ (DESIGN §8)" }
 subsystem = "gfx"
 level = "L1"
-sources = ["sys/platform/pc98/video/pegc_kind.h", "tests/support/fixtures/gfx2/planar_measure.c", "sys/platform/pc98/video/gfx_vram.c", "sys/hal/gfx/gfx_dirty.c", "sys/platform/pc98/video/backend_pegc.c", "sys/platform/pc98/video/backend_pegc_timing.inc", "sys/platform/pc98/video/backend_pegc_diag.inc", "sys/platform/pc98/video/backend_pegc_present.inc", "sys/platform/pc98/video/backend_pegc_restore.inc", "sys/include/kdebug_measure.h", "tests/support/fixtures/gfx2/pegc_measure.c", "tests/support/gfx2_host.py"]
+sources = ["sys/platform/pc98/video/pegc_kind.h", "tests/support/fixtures/gfx2/planar_measure.c", "sys/platform/pc98/video/gfx_vram.c", "sys/platform/pc98/video/planar_native.h", "sys/hal/gfx/gfx_dirty.c", "sys/platform/pc98/video/backend_pegc.c", "sys/platform/pc98/video/backend_pegc_timing.inc", "sys/platform/pc98/video/backend_pegc_diag.inc", "sys/platform/pc98/video/backend_pegc_present.inc", "sys/platform/pc98/video/backend_pegc_restore.inc", "sys/include/kdebug_measure.h", "tests/support/fixtures/gfx2/pegc_measure.c", "tests/support/gfx2_host.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -13691,6 +13694,7 @@ config_sources = { pc98 = [
   "sys/platform/pc98/video/planar_draw.c",
   "sys/platform/pc98/video/planar_mode.c",
   "sys/platform/pc98/video/planar_native.h",
+  "sys/platform/pc98/video/planar_present.c",
   "sys/platform/pc98/video/planar_rows.c",
   "sys/platform/pc98/video/route_ra266.c",
   "sys/platform/pc98/video/splash_raster.c",
@@ -15868,6 +15872,7 @@ config_sources = { pc98 = [
   "sys/platform/pc98/platform_pic.h",
   "sys/platform/pc98/video/gfx_vram.c",
   "sys/platform/pc98/video/pc98_video.h",
+  "sys/platform/pc98/video/planar_native.h",
   "sys/platform/pc98/video/splash_raster.h",
   "sys/platform/powermac/console_text.c",
   "sys/platform/powermac/display_provider.c",
@@ -16285,6 +16290,7 @@ sources = [
   "sys/platform/pc98/video/planar_draw.c",
   "sys/platform/pc98/video/planar_mode.c",
   "sys/platform/pc98/video/planar_native.h",
+  "sys/platform/pc98/video/planar_present.c",
   "sys/platform/pc98/video/planar_rows.c",
   "sys/platform/pc98/video/gfx_vram.c",
   "sys/platform/pc98/video/pc98_kind.h",

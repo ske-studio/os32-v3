@@ -2,6 +2,10 @@
 #include "gfx_hal.h"
 #include "gfx_present_contract.h"
 #include "display_restore.h"
+#include "v2/gfx2_int.h"
+
+int gfx2_planar_bound(void) { return 0; }
+struct gfx2_adapter *gfx2_active(void) { return NULL; }
 
 enum { ROWS = 2 };
 static u8 client[GVRAM_PLANES][ROWS * GFX_BPL];

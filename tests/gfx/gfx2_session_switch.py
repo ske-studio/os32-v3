@@ -48,7 +48,6 @@ def run_case(case, observation, origin, height):
              "-Itests/support/fixtures/input_policy"]
     platform_sources = []
     if case in (34, 35, 36):
-        platform_sources.append("sys/platform/pc98/video/gfx_vram.c")
         flags += [f"-DPARENT_ORIGIN={origin}", f"-DPARENT_HEIGHT={height}"]
     if case == 36:
         platform_sources.append("sys/hal/gfx/v2/palette_state.c")

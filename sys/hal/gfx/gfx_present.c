@@ -203,6 +203,7 @@ diag:
 void __cdecl gfx_present_raster(GFX_RasterPalTable *table)
 {
     KDEBUG_ACCOUNT(u32 before = gfx_counters.present_bytes);
+    if (gfx2_planar_bound()) return;
     if (!bb_b) goto diag;
     if (!DISPLAY_V1_PRESENT_OK()) return;
     if (!table || table->count <= 0 || table->count > GFX_RASTER_MAX_ENTRIES) goto diag;

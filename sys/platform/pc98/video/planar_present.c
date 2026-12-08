@@ -1,0 +1,44 @@
+#include "planar_native.h"
+#include "pc98.h"
+#include "../../../hal/gfx/gfx_internal.h"
+#include "display_restore.h"
+#include "kstring.h"
+
+int pc98_native_present(void *ptr, const struct gfx2_rect *r)
+{
+    struct pc98_planar_ctx *ctx = ptr;
+    if (r->x == 0 && r->y == 0 && r->w == GFX_WIDTH && r->h == ctx->height) {
+        u32 bytes = GFX_BPL * ctx->height;
+        for (int p = 0; p < GVRAM_PLANES; p++)
+            kmemcpy(display_planar_plane(p), ctx->draw[p], bytes);
+        gfx_vsync_wait();
+        gfx_display_page ^= 1;
+        display_flip_pages(gfx_display_page, gfx_display_page ^ 1);
+        for (int p = 0; p < GVRAM_PLANES; p++)
+            kmemcpy(ctx->saved[p], ctx->draw[p], bytes);
+        return 0;
+    }
+
+    int first = r->x >> 3;
+    int last_x = r->x + r->w - 1;
+    int last = last_x >> 3;
+    u8 left_mask = 0xffu >> (r->x & 7);
+    u8 right_mask = 0xffu << (7 - (last_x & 7));
+    _out(GDC_ACCESS_PAGE, gfx_display_page);
+    for (int p = 0; p < GVRAM_PLANES; p++) {
+        volatile u8 *front = display_planar_plane(p);
+        for (int y = r->y; y < r->y + r->h; y++) {
+            for (int x = first; x <= last; x++) {
+                u8 mask = 0xff;
+                if (x == first) mask &= left_mask;
+                if (x == last) mask &= right_mask;
+                int off = y * GFX_BPL + x;
+                u8 value = (ctx->saved[p][off] & ~mask) | (ctx->draw[p][off] & mask);
+                front[off] = value;
+                ctx->saved[p][off] = value;
+            }
+        }
+    }
+    _out(GDC_ACCESS_PAGE, gfx_display_page ^ 1);
+    return 0;
+}

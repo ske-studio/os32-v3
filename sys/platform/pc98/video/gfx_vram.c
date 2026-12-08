@@ -8,7 +8,7 @@
 #include "gfx_hal.h"
 #include "platform_display_fallback.h"
 #include "pc98_video.h"
-#include "../../../hal/gfx/v2/gfx2_int.h"
+#include "planar_native.h"
 #include "display_restore.h"
 #include "os32_kapi_shared.h"
 #include "splash_raster.h"
@@ -66,7 +66,9 @@ static void trace_planar_input(void)
 
 static void _flush_dirty_queue(void)
 {
+    struct pc98_planar_ctx *c = pc98_planar_ctx();
     int i, row;
+    if (c) _out(GDC_ACCESS_PAGE, gfx_display_page);
     /* 表示メモリの 4 プレーンの番地は platform の provider が持つ (第 5 段 B6)。 */
     u8 *vb_base = display_planar_plane(0);
     u8 *vr_base = display_planar_plane(1);
@@ -75,7 +77,7 @@ static void _flush_dirty_queue(void)
 
 #ifdef GFX_MEASURE_DIAG
     const GFX_Rect screen = {0, 0, GFX_WIDTH, gfx_current_height};
-    int full = dirty_queue.count && gfx_trace_present_policy(0) == GFX_TRACE_REDRAW;
+    int full = !c && dirty_queue.count && gfx_trace_present_policy(0) == GFX_TRACE_REDRAW;
     int count = full ? 1 : dirty_queue.count;
     for (i = 0; i < count; i++) {
         const GFX_Rect *r = full ? &screen : gfx_dirty_at(&dirty_queue, i);
@@ -98,7 +100,7 @@ static void _flush_dirty_queue(void)
         physical_y = (r->y + vram_scroll_y) % gfx_current_height;
         GFX_TRACE(GFX_TRACE_PLANE, gfx_counters.commits, byte_x * 8, physical_y,
                   words * 16, r->h, (u32)words * 2U * r->h,
-                  gfx_flip_enabled ? gfx_display_page ^ 1 : 0);
+                  c ? gfx_display_page : (gfx_flip_enabled ? gfx_display_page ^ 1 : 0));
         phys_off = (unsigned long)physical_y * GFX_BPL + byte_x;
         base_off = (unsigned long)r->y * GFX_BPL + byte_x;
 
@@ -107,6 +109,13 @@ static void _flush_dirty_queue(void)
             _memcpy_w(vr_base + phys_off, bb_r + base_off, words);
             _memcpy_w(vg_base + phys_off, bb_g + base_off, words);
             _memcpy_w(vi_base + phys_off, bb_i + base_off, words);
+
+            if (c) {
+                _memcpy_w(c->saved[0] + base_off, bb_b + base_off, words);
+                _memcpy_w(c->saved[1] + base_off, bb_r + base_off, words);
+                _memcpy_w(c->saved[2] + base_off, bb_g + base_off, words);
+                _memcpy_w(c->saved[3] + base_off, bb_i + base_off, words);
+            }
 
             base_off += GFX_BPL;
             phys_off += GFX_BPL;
@@ -117,8 +126,12 @@ static void _flush_dirty_queue(void)
             }
         }
     }
+    if (c) {
+        _out(GDC_ACCESS_PAGE, gfx_display_page ^ 1);
+        KDEBUG_ACCOUNT(gfx_counters.io_accesses += 2);
+    }
     GFX_TRACE(GFX_TRACE_FLIP, gfx_counters.commits, 0, vram_scroll_y,
-              GFX_WIDTH, gfx_current_height, 0, gfx_flip_enabled ? gfx_display_page ^ 1 : 0);
+              GFX_WIDTH, gfx_current_height, 0, c ? gfx_display_page : (gfx_flip_enabled ? gfx_display_page ^ 1 : 0));
     dirty_queue.count = 0;
 }
 

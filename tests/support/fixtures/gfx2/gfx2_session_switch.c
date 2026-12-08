@@ -88,6 +88,7 @@ static void *vram_plane(u32 address)
 #define _in(reg) ((++phase & 1) ? GDC_STAT_VSYNC : 0)
 #include "sys/platform/pc98/gfx_init.c"
 #include "sys/platform/pc98/gfx_scroll.c"
+#include "sys/platform/pc98/video/gfx_vram.c"
 #pragma pop_macro("P2V_IO")
 #pragma pop_macro("P2V")
 
