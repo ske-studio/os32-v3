@@ -246,7 +246,7 @@ K0 の共通 API は段0担当。K1c は詳細2と一度だけ実装する。各
 |K1a-rows → draw|新設 pc98/video/planar_rows.c (~65) に番号の双方向転送（pc98_native_rows）、planar_draw.c (~110) に適合/同じ入力条件での発行（pc98_native_check・pc98_native_run。画素の読み書きは rows を通す）。|
 |K1a-present（rows と並行可）|新設 pc98/video/planar_present.c (~70) に部分/全面（pc98_native_present）。旧 present の転送先は sys/platform/pc98/video/gfx_vram.c の _flush_dirty_queue に入れる（§2.5。planar_present.c に別の関数を作らない。計測の構成の全画面化を c が NULL の時に限る 1 か所も同じ関数）。gfx_present.c と gfx_scroll.c の旧入口で §2.3 の専有条件を適用（gfx_scroll.c は本体を static の 1 関数に移し、公開の gfx_hardware_scroll だけが専有の確かめを通る。gfx_scroll_init は static の関数を直に呼ぶ）。planar_native.h に gfx_vsync_wait の宣言。旧ラスタ入口の遮断を接続。結線の前は gfx2_planar_bound() が偽なので、この段の旧入口の直しは製品の今の動きを変えない。|
 |K1a-統合|6欄がリンクできたこの段で planar_mode.c に extern 表の定義と planar_apply_palette、sys/platform/pc98/video/backend_pc98.c の gfx_backend_pc98 の初期化子に表（native_ops・native_provider=NULL・native_release=planar_release の 3 欄だけ。PC98 行の software_ops は v1 shim のままで、独立の backend に置き換えない。raw の mode・色などの旧い呼出しが shim を使う）、pc98/gfx_selector.c の PC98 行に apply_palette を結線。backend_pc98.c の pc98_shutdown の DP/WP の戻しを旧 flip の条件の外へ（§2.1）。§2.4 の route の 1 点（pc98_route.c の cell の失敗の枝。gfx_core.c の gfx_leave_for と機種の platform_display_fallback.h は変えない）。§2.3 の OSRI の 1 行（sys/kern/gfx/osri/gfx_osri_view.c）。host fixture は K1a-台の土台の上で 3 つに揃える（K1a-台で作った gfx2_pc98_bind.c に受入の行を足し、同じ土台を include する gfx2_pc98_pixels.c・gfx2_pc98_window.c を tests/support/fixtures/gfx2/ に新設する。持つ行は §5 の「K1a の段と受入」）。runner は tests/gfx/ に同じ名前の .py、tests/registry.toml に sources・basis・変異を同段登録。|
-|K1a-ゲスト（K1a-統合の後。2026-12-08）|新設 userland/diag/gfx2draw.c（§5 の「ゲストの観測プログラム」。手順 1〜3 の列を SDK の口から呼び、採取点でキーを待ち、leave の後に行を出す）。登録は build/app.conf・build/sources/ownership.mk・build/targets/x86-pc98.mk・userland/deploy.yaml の各 1 か所と、tests/registry.toml の config_sources の作り直し（同じ節）。製品の kernel と SDK は変えず、起動の像は増えない。完了条件は PC-98 の make all と、触ったファイルが sources・config_sources に入る既存の検査（§6 の「全段」の行の引き方。src_owner・build_sources・c_dialect・ring3_instructions を含む）。host の検査は新設しない（同じ図柄の host の照合は gfx2_pc98_pixels が持つ）。実装者は NP21/W を操作しない。NP21/W での手順 1〜3 の走行は、取り込みの後に PM が pc98emu に頼む。|
+|K1a-ゲスト（K1a-統合の後。2026-12-08）|新設 userland/diag/gfx2draw.c（§5 の「ゲストの観測プログラム」。手順 1〜3 の列を SDK の口から呼び、採取点でキーを待ち、leave の後に行を出す）。登録は build/app.conf・build/sources/ownership.mk・build/targets/x86-pc98.mk・userland/deploy.yaml の各 1 か所と、tests/registry.toml の config_sources の作り直し（同じ節）。製品の kernel と SDK は変えず、起動の像は増えない。完了条件は PC-98 の make all と、触ったファイルが sources・config_sources に入る既存の検査（§6 の「全段」の行の引き方。src_owner・build_sources・c_dialect・ring3_instructions を含む）。host の検査は新設しない（最終行の 16 番号・x＝7・8 の部分 present・全面の地 5 と 10 の host の照合は gfx2_pc98_pixels が持つ。印 5 つと番号 8 の色はゲストだけの入力）。実装者は NP21/W を操作しない。NP21/W での手順 1〜3 の走行は、取り込みの後に PM が pc98emu に頼む。|
 
 各段は半日〜1日。mode の表から未実装欄を呼ぶ中間像を作らない。K1a の最初の段は K1a-台で、製品の 4 段より前に、3 つの fixture の共通の土台を実際にリンクして 1 つの場合を通す（リンクと I/O の模型の欠けを、製品を書き終える前に 1 回で出すため。各詳細の最初の段は host の fixture、という形に順を戻しただけで、仕事は足していない）。K1a-mode・rows・draw・present は製品の .c を足す段で、完了条件は PC-98 の make all と、触ったファイルが sources に入る既存の検査（§6）と、新設の .c を K1a-台の土台のリンク（gfx2_pc98_bind の sources）に足して同じ 1 つの場合が通る事。この 4 段は検査を新設しない（表が無いので HAL から呼べない。関数ごとの単体の fixture も作らない）。6欄が揃った K1a-統合で selector を結線し、受入の場合と変異をまとめて登録する（§5 の「K1a の段と受入」）。K1c と K1a の組合せを通してから詳細3が実面/T、詳細5が saved、詳細8が窓を接続する。
 
@@ -482,12 +482,12 @@ I/O とページの模型の決定。K1a-台の表に足すのは route の行�
 **ゲストと実機の観測手順。** PM が同じ SDK の owner から次の順に呼ぶ。各採取点で rc・mode ID・sid と画面写真/外部キャプチャを対応させる。host は同じ図柄で DP/WP と両 bank 全 byte を比較する。
 
 1. PC-98 標準4面で count/get→enter(preferred=400行)→screen(DRAW)。16番号の図柄を PUT/GET。部分 present 直前/直後に画面を採取し x=7/8 の端、左右の番兵、要求外の未確定番号を P と照合。
-2. 全画素にページ識別図柄 A を書き全面 present（0→1）、次は全画素を異なる図柄 B にし全面 present（1→0）。各呼出し直後と次の安定フレームで図柄の四隅と中央を採取、H の DP 発行時の全転送と対応させる。
+2. 全画素にページ識別図柄 A を書き全面 present（0→1）、次は全画素を異なる図柄 B にし全面 present（1→0）。各呼出し直後と次の安定フレームで図柄の四隅と中央を採取、H の DP 発行時の全転送と対応させる。採取の分担は上の「行ごとの受入の段」の H の行のとおりで、NP21/W のゲストが採るのは安定した画面と DP/WP、DP（A4h）を出した時点で裏の転送が済んでいる事は host の fixture（gfx2_pc98_pixels の A4h の時点の採取）、呼出しの戻り時点とフレームの対応（呼出し直後の採取）は手順 4 の実機（2026-12-08、sol のレビューで明記）。
 3. 現 sid で mode_set(ID=2)→旧 sid の実面照会/PUT は STALE→新 screen は640×200。最終行199と16番号を含め P と A/B 両方向の H を反復。mode_set(ID=1) で再び旧200行 sid を拒否。palette_get→leave→シェルで文字を入力して R を観測。
 4. Ra266 実機は標準4面、実際の水平同期設定を記録し、両高さ・両方向で戻り時点をフレームに対応づけて外部表示を採取する。次の帰線通過で期待図柄が見えること、後続フレームでも安定することを確認する。DP/WP のソフト値や NP21/W の成功だけでは実機着地の受入を閉じない。別周波数・機種へ広げる時は同条件で再観測する。
 5. PowerMac は（K1b の of_fb の段の後）同じ列挙・enter/screen・PUT/GET・部分/全面 present・leave の入口で of_fb が公開した寸法/形式を使い、指定外の保存、通常 fmt0 拒否、文字復帰を照合する。文字画面が無い構成（文字コンソールを開かない経路）では、初回の enter の直後、最初の mode_set の前に head_info を読み、scanout_sid が 0 である事を採る。3D は段0の NOSYS。
 
-**ゲストの観測プログラム（2026-12-08）。** 上の手順 1〜3 を NP21/W のゲストで回すプログラムを 1 本置く（段は §4 の K1a-ゲスト。製品の kernel は変えない）。手順 4 は同じプログラムを同じ入口（引数なし）で実機で走らせる。下の P3・P4・P7・P8・P9 が両高さ・両方向の全面 flip で、水平同期の設定の記録・外部の撮影・戻り時点とフレームの対応づけはプログラムの外で採り、プログラムには足さない。手順 5 は K1b の of_fb の段がこのソースを PowerMac の像にも登録して使う（コマンド・引数・キー・行の書式は同じ。足すのは、転送の形式が INDEX8・16 色でない時の番号の作り方と、手順 5 に固有の照合）。手順 1 の count/get は enter の直後に呼ぶ（adapter の番号は enter が返す。非 active の列挙は host の M 列挙が持つ）。
+**ゲストの観測プログラム（2026-12-08）。** 上の手順 1〜3 を NP21/W のゲストで回すプログラムを 1 本置く（段は §4 の K1a-ゲスト。製品の kernel は変えない）。手順 4 は同じプログラムを同じ入口（引数なし）で実機で走らせる。下の P3・P4・P7・P8・P9 が両高さ・両方向の全面 flip。NP21/W の走行が見るのは手順 2 の分担のとおり安定した画面と DP/WP までで、戻り直後のフレームは採らない。このプログラムはキー待ちの間に何も出さないので、外部の撮影だけでは口が戻った時点が分からない。戻り時点とフレームを対応づける方法（水平同期の設定の記録、外部の撮影の形も）は実機の観測の設計で決め、それが持越し GFX2-K1A-RA266 を閉じる前提になる（今は決めず、プログラムにも足さない）。手順 5 は K1b の of_fb の段がこのソースを PowerMac の像にも登録して使う（コマンド・引数・キー・行の書式は同じ。足すのは、転送の形式が INDEX8・16 色でない時の番号の作り方と、手順 5 に固有の照合）。手順 1 の count/get は enter の直後に呼ぶ（adapter の番号は enter が返す。非 active の列挙は host の M 列挙が持つ）。
 
 置き場と登録。
 
@@ -507,14 +507,14 @@ I/O とページの模型の決定。K1a-台の表に足すのは route の行�
 
 「4 点」（w・h は今の DRAW の desc）。
 
-- Z: 番号 0〜15 の 16 byte を HOSTDATA で (0, h−1) に 16×1・pitch 16 で PUT（gfx2_submit の done が 1。fence が 0 でなければ gfx2_fence_wait(a, fence, 1000)。以下の submit も同じ）→ 同じ矩形を READBACK で GET して 16 byte が一致 → 採取点。
+- Z: 番号 0〜15 の 16 byte を PUT する。op は GFX2_OP_HOSTDATA で、欄は dst＝draw、dx＝0、dy＝h−1、dw＝16、dh＝1、pitch＝16、data（gfx2_submit の done が 1。fence が 0 でなければ gfx2_fence_wait(a, fence, 1000)。以下の submit も同じ）→ 同じ矩形を GET する。op は GFX2_OP_READBACK で、欄は src＝draw、sx＝0、sy＝h−1、sw＝16、sh＝1、pitch＝16、data（done が 1）。16 byte が一致 → 採取点。op のほかの欄は 0。
 - N: gfx2_present_draw(a, 0, 7, h−1, 2, 1) → 採取点。
-- A: 図柄 A を FILL 6 件の束 1 つで書く（地、印 5 つの順。done が 6）→ 下の 6 点を READBACK 6 件の束で GET して番号が一致 → gfx2_present_draw(a, 0, 0, 0, w, h) → 採取点。
+- A: 図柄 A を GFX2_OP_FILL 6 件の束 1 つで書く（地、印 5 つの順。6 件とも rop＝GFX2_ROP_PATCOPY で、欄は dst＝draw、dx・dy・dw・dh、fg.v＝番号。rop を 0 のままにすると標準4面は NOSYS。done が 6）→ 下の 6 点を GFX2_OP_READBACK 6 件の束で GET する（1 件は src＝draw、sx・sy、sw＝sh＝1、pitch＝1、data。done が 6）。番号が一致 → gfx2_present_draw(a, 0, 0, 0, w, h) → 採取点。
 - B: 図柄 B で A と同じ。
 
 「切替」（行き先の mode の id）。gfx2_head_info を読み直す → gfx2_mode_set(a, 0, connector_mask, id, scanout_sid) が 0 → 旧 draw の gfx2_surface_desc と、Z の PUT の op（dst を旧 draw、dy を 0）の gfx2_check_actual・gfx2_submit が、3 つとも STALE（gen は enter の値のまま渡す。同じ gen で新しい面への submit が通るので、失効したのは sid）→ gfx2_screen_surface(DRAW) の sid が旧と違い、desc の w・h が行き先の mode の値、gfx2_head_info の mode_id が id。
 
-図柄。番号は 0〜15（転送は 1 画素 1 byte）。16 番号は host の gfx2_pc98_pixels と同じで、最終行の x＝0〜15 に番号 x、部分 present は x＝7・8 の 2 画素。A は地が番号 5（host の全面 flip の 1 回目と同じ）で、16×8 の印を 5 つ置く。左上 (0, 0) に 1、右上 (w−16, 0) に 2、左下 (0, h−8) に 4、右下 (w−16, h−8) に 7、中央 (w/2−8, h/2−4) に 3。B は全部の画素が 15−A（地は host の 2 回目と同じ 10。4 面のどの bit も A の逆）。GET と画面で見る 6 点は、地 (w/4, h/4) と、印の中の (8, 4)・(w−8, 4)・(8, h−4)・(w−8, h−4)・(w/2, h/2)。
+図柄。番号は 0〜15（転送は 1 画素 1 byte）。host の gfx2_pc98_pixels と同じなのは 3 つで、最終行の x＝0〜15 の番号 x、部分 present の x＝7・8 の 2 画素、全面の地の番号（1 回目が 5、2 回目が 10）。印 5 つと、番号 8 の 0x555555 は、画面で向きと番号を見分けるためのゲストだけの入力で、host には無い。A は地が番号 5 で、16×8 の印を 5 つ置く。左上 (0, 0) に 1、右上 (w−16, 0) に 2、左下 (0, h−8) に 4、右下 (w−16, h−8) に 7、中央 (w/2−8, h/2−4) に 3。B は全部の画素が 15−A（地は 10。4 面のどの bit も A の逆）。GET と画面で見る 6 点は、地 (w/4, h/4) と、印の中の (8, 4)・(w−8, 4)・(8, h−4)・(w−8, h−4)・(w/2, h/2)。
 
 止まり方。採取点では api->kbd_getchar() で 'n' を待つ（負の戻りと 'n' 以外は捨てる。rshell の間の待ちが時間切れで返す空白では進まない）。enter の成功から leave の戻りまで、kprintf と文字の面への書込みはしない（文字は図柄に重なり、mode の切替で消える）。合図は出さない。隣り合う採取点の期待は必ず違うので、早すぎた採取は期待の外れで分かる。
 
@@ -528,9 +528,9 @@ gfx2draw stage=%s rc=%d
 gfx2draw %s rc=%d points=%d
 ```
 
-1 行目は列の 1〜3 の値（fmt は display_fmt）。P の行は採取点ごとに 1 行で、番号は 1 から、mode は今の mode の id、寸法と sid は今の DRAW、rc はその画面を作った口の戻り（Z は PUT の submit、N・A・B は present_draw）、show は Z・N・A・B。stale の行は切替ごとに 1 行で、旧 sid と 3 つの戻り（3 つとも採ってから照合するので、外れた時も行が出る）。stage の行は失敗の時だけで、名前は enter・session・head・modes・screen・palette・put・get・part・fill・pixel・flip・mode-set・stale・new-screen・palette-get・leave、rc は口の負の戻り（照合の外れは 1）。最後の行は PASS か FAIL、rc は 0 か 1、points は通った採取点の数（PC-98 は 9）。PASS はプログラムが自分で決める分だけの合格。
+1 行目は列の 1〜3 の値（fmt は display_fmt）で、失敗の時も出す。まだ取れていない欄は 0。P の行は採取点ごとに 1 行で、番号は 1 から、mode は今の mode の id、寸法と sid は今の DRAW、rc はその画面を作った口の戻り（Z は PUT の submit、N・A・B は present_draw）、show は Z・N・A・B。stale の行は切替ごとに 1 行で、旧 sid と 3 つの戻り（3 つとも採ってから照合するので、外れた時も行が出る）。stage の行は失敗の時だけで、名前は enter・session・head・modes・screen・palette・put・get・part・fill・pixel・flip・mode-set・stale・new-screen・palette-get・leave、rc は口の負の戻り（照合の外れは 1）。最後の行は PASS か FAIL、rc は 0 か 1、points は通った採取点の数（PC-98 は 9）。PASS はプログラムが自分で決める分だけの合格。
 
-失敗。最初の 1 つで止め、enter が済んでいれば gfx2_display_leave を呼び、そこまでの P・stale の行、stage の行、FAIL の行を出して 1 を返す。キーは待たない。
+失敗。最初の 1 つで止め、その stage と rc を控える（後から書き換えない）。gfx2_display_leave は、成功した enter に対して 1 回だけ呼ぶ。enter が失敗した時は呼ばず、列の 8 の leave 自身が失敗した時は呼び直さない（stage＝leave）。途中の失敗の後片付けで呼んだ leave の戻りは見ない（控えた stage と rc のまま）。その後、1 行目、そこまでの P・stale の行、stage の行、FAIL の行を出して 1 を返す。キーは待たない。
 
 合否の分け。
 
@@ -553,12 +553,17 @@ PC-98 の期待（プログラムの出力から作らない値。番号の色�
 |A|地 077、左上 007、右上 700、左下 070、右下 777、中央 707。|
 |B|地 F00、左上 FF0、右上 0FF、左下 F0F、右下 555、中央 0F0。|
 
-走らせ方。標準4面が選ばれる構成の NP21/W で、CUI のシェルに gfx2draw と打つ（rshell の口から起動する時は後ろに行を積まない。待ちは rshell の間 serial の文字も読む）。起動の後と 'n' の後に 2 秒以上置いて /api/screenshot と /api/gdc を採り、/api/key で 'n' を送る。P の数だけ繰り返し、終わったら文字画面を採り、シェルに 1 行打ってもう 1 枚採る。道具は既存の物だけで、プログラムと PM の間に別の合図は置かない。
+走らせ方。標準4面が選ばれる構成の NP21/W で、CUI のシェルに gfx2draw と打つ（rshell の口から起動する時は後ろに行を積まない。待ちは rshell の間 serial の文字も読む）。その後は次の順（道具は既存の物だけで、プログラムと PM の間に別の合図は置かない）。
+
+1. 採取点ごとに、起動か前の 'n' から 2 秒以上置いて /api/screenshot と /api/gdc を 1 回ずつ採り、P の番号（1 から順）を付けて画像と GDC の応答を保存する。保存の後に POST /api/key の text=n を 1 回だけ送る。これを P の数（PC-98 は 9）だけ繰り返す。
+2. 最後の 'n' の後、文字画面に最後の行（PASS か FAIL）が出たのを確かめ、次のシェルの入力の前に、文字画面と /api/gdc を採って保存する（leave の後の disp_page・access_page の 0・0 はここで見る）。
+3. シェルに 1 行打ち、文字画面をもう 1 枚採る（R）。
+4. P の行の番号と、保存した画像・GDC の番号を対応させて照合する。
 
 記録の先。
 
-- 手順 1〜3 の合格は、pc98emu の返事（PASS の行、P・stale の行と画面写真・/api/gdc の対応、leave の後の文字画面）で PM が決め、取り込みのコミット本文か票の状態行に書く。持越しの台帳（docs/tasks/DEFERRED_TESTS.md）に K1a のゲストの行は今は無い。立てるのは PM で、要るのは 2 行（手順 1〜3 の NP21/W の走行と、手順 4 の Ra266 の着地。後者は NP21/W の成功では閉じない）。
-- GFX2-K1C-P3 の 3 点は K1a-統合の host の fixture（gfx2_pc98_bind・gfx2_draw_abi）の物で、このプログラムの走行を閉じる条件にしない。番号 8 の色は、1 点目と同じ例をゲストで 1 つ見るだけ。
+- 手順 1〜3 の合格は、pc98emu の返事（PASS の行、P・stale の行と画面写真・/api/gdc の対応、leave の後の文字画面）で PM が決め、取り込みのコミット本文か票の状態行に書く。持越しの台帳（docs/tasks/DEFERRED_TESTS.md）の行は 2 つで、手順 1〜3 の NP21/W の走行が GFX2-K1A-GUEST、手順 4 の Ra266 の着地が GFX2-K1A-RA266（NP21/W の成功では閉じない。閉じる前に、上の戻り時点とフレームの対応づけの方法を実機の観測の設計で決める）。
+- GFX2-K1C-P3 の 3 点は K1a-統合の host の fixture（gfx2_pc98_bind・gfx2_draw_abi）の物で、このプログラムの走行を閉じる条件にしない。番号 8 の 0x555555 は、その 1 点目の入力（色の番号も、丸めの掛かる値も）とは別の物で、GFX2-K1C-P3 の照合の代わりにならない。
 - このプログラムで閉じない行。GFX2-K0B-ORIGIN-FOLLOWUP（原点が 0 でない実機の SAD）、GFX2-L0-MODE-STALE（SDK の旧 screen。M2）、SURFACE-BUNDLE-GUEST（v1 の束の lease。専有の間は BUSY なので同じ走行に混ぜない）。
 
 ## 6　触る既存の検査と固定
@@ -625,6 +630,7 @@ PC-98 の期待（プログラムの出力から作らない値。番号の色�
 - §5・§6（2026-12-08、K1a-present の一覧の埋めへの sol の照合。要修正、P2 1）: 「registry はそのまま」では、gfx_vram.c が新しく読む planar_native.h だけの変更で gfx2_session_switch が CI の選択から漏れる（この検査は config_sources の完全一致で選ばれる）。tests/config_sources.toml の gfx2_session_switch の pc98 に planar_native.h を足して registry の config_sources を作り直す指示と、同じ理由で pc98_present_measure の sources に足す指示を書いた。接続・sources の gfx_vram.c・変異・期待は変えていない。
 - §5・§6（2026-12-08、K1a-統合の一覧。実装者が §5 の止まり方のとおり 1 枚で返した、3 つの fixture の未定義の記号 26・I/O とページの模型・受入の行の期待と変異の置換先を、設計者が 1 回で埋めた）: 製品の結線は済んでいて、欠けは fixture の側だけ。リンクする製品の .c は lib/divdi3.c と sys/kern/exec/ring3_str.c（3 つとも）、shell_service.c（bind・window）、surface_query.c・lease.c・display_bundle.c（bind だけ。専有親の取り直しの CLIENT の成功と DISPLAY の束の BUSY を lease の入口で見る）。呼び手は ring3_in_syscall・ring3_wm_depth の 2 つの変数で分け、USER の範囲は許可領域 user_ok の 1 つだけ（不正 VA は実在する user_bad）。フォントの口・gfxsync の 3 つ・paging_pte_flags は届いたら失敗。I/O の模型に足すのは route の 0FACh と窓の A1FFEh だけで、ページは 1 走行 316 のまま走行ごとに別のプロセス。W の行の S は GUI の子が持ち、欄は WM が呼ぶ。M 照会・M USER 入力は gfx2_pc98_pixels。変異は、提供者の .c を置換する物・HAL の .c を置換して製品の観測で落とす物・既存の段のままの物に分けた。collection_contract の固定の期待に新設の 2 つを足す。受入の行の観測と期待、§5 の表の変異の欄、製品は変えていない（§5 の冒頭の「K1a-統合の一覧の埋め」、§6 の K1a の行）。
 - §4・§5（2026-12-08、K1a のゲストの観測プログラム。K1a の全段が main に入った後、§5 の観測手順 1〜3 を NP21/W で回すプログラムが無かった）: userland/diag/gfx2draw.c の仕様を §5 の「ゲストの観測プログラム」に、段を §4 の K1a-ゲストに足した。呼ぶのは sdk/include/os32/os32_gfx2.h の口だけで、SDK の library はリンクしない。採取点は 'n' のキー待ち、行は leave の後、合否はプログラムが決める分（rc・STALE・寸法・GET・色表）と画面写真で見る分（front の色、文字画面）に分けた。手順 1 の count/get を enter の直後に置く事、番号 8 を 0x555555 にする事、home へ戻した後の A の 1 点は、この節で足した。手順 4 は同じプログラム、手順 5 は K1b の of_fb の段が同じソースを登録する。
+- §4・§5（2026-12-08、上のゲストの観測プログラムへの sol のレビュー。要修正、P2 3・P3 3）: P2。手順 2 の「呼出し直後」の採取の分担を明記した（NP21/W は安定した画面と DP/WP、A4h の時点の転送の完了は host、戻り時点とフレームの対応は手順 4。分担そのものは「行ごとの受入の段」の H の行に前からある）。手順 4 の対応づけの方法は決めず、GFX2-K1A-RA266 を閉じる前提と書いた。FILL の rop（PATCOPY）、PUT・GET の op の欄、GET の done の数を書いた。走らせ方に、leave の後の /api/gdc の採取、点ごとの画像と GDC の保存、'n' を採取の後に 1 回、を足した。P3。途中の失敗の 1 行目の欄は 0、leave は成功した enter に 1 回、最初の stage と rc を保つ。host と同じ部分（最終行の 16 番号・部分 present・地 5 と 10）とゲストだけの入力（印 5 つ・番号 8 の色）を分けて書いた。台帳の行を GFX2-K1A-GUEST・GFX2-K1A-RA266 の名前で引いた。
 - §2.1〜§2.4・§4〜§6（2026-12-06、K1c の洗い出し 35 件。実装をさせずに K1c の範囲の残りを全部洗い、1 回で決めた。基準は今のコードの動きを変えない方、比べる今の動きが無い所は仕組みが少ない方）: 色の適用口の入口は display.c（詳細8 の欄31 の行を揃えた）。head の今の mode の欄の書き手は K1c-bind で、K1c-登録は 357 の 2 つの出所を照合する。361 は既存の check_one を共用し、負 rc では how を書かない。部分確定の端 byte は saved から作り、VRAM を読まない。LOST の間の mode_set は DRAW の sid でも既存の経路のまま（INVAL は OK の間）。親の復帰の画面は DRAW の像で、「譲る前と同じ」は全面を書いた親。R の失敗の回数は装置の故障でない注入の値。旧 shutdown の後の lease は raw 親と専有親で分けた。§5 に行ごとの受入の段の表（K1c は HAL と代わりの callback、製品の plane・DP/WP は K1a-統合）。read_scan の後の WP は今の旧 flip の規則。再生成の失敗は正の 1 で返し、包みが負だけを返す。切替の前から欠けていた raw の role は欠けたままで、bind は確かめない。色の更新は非空・rgb 必須。bind 中の S の free は既存のまま（CLOSING は scan の参照か未完の fence がある時）。DRAW の desc の usage は helper の値のまま。④の後の色の失敗は⑤の 1 つの出口に合流。dirty の列挙は上から下・左から右で、1 矩形は要求と画面の交差が全部 dirty の時だけ。色鍵は転送元の値で比べる。欄31 は count を N と比べない。copy_window は行の ag を比べず、寸法 0 以下は INVAL。capture の rows の失敗は IO で子を起動しない。物理の前の出口の再生成の失敗は元の rc のまま（v1 は unready の role が INVAL、v2 の alias は既存の rebind が作り直す、を書き分けた — sol のレビューの P2）。§4 の K1c の欄の直呼びから front を外し（front と DAC は K1a-統合）、WM の lease の交換と通知は M2b に揃えた（同 P2）。旧色入口は下位 4 bit を取って ×17。色の影はシステムに 1 配列のままで enter が既定に戻す。stub の NOSYS を固定する検査に gfx2_mpeg_prefix を足し、gfx2_draw_abi は、欄2 で装置の登録の状態と出力を、欄 25 で予約の文脈ごとの rc を照合する（どちらも K1c-登録。欄 25 は出力の引数が無いので番兵の照合は移さない — sol のレビューの P2）。持越しの WM の 4 変異は M2b。
 - §2.1: 切替の口の持ち主。設計は tx と 7 つの提供者の口を求めたが、実装済みの K0b は session の 6 欄で、合う宣言が無かった。bind_screen の 3 手と native_release の 1 欄に決めた。
 - §2.1: binding を持つ親の退避と復帰の手順と持ち主（K1c の停止 1・2 件目と同じ型）。bind する時点を 3 つに決め、K1c が capture_parent・restore_parent に足す順を書いた。確定画素の読戻しは持たない（4面の読戻しは WP を旧 flip の規則で戻し、専有の front の反対に揃わないため。§2.1）。
