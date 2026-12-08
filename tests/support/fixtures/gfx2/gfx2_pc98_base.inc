@@ -24,6 +24,10 @@ static inline void io_wait(void) { pc98_host_exit(3); }
 /* The case includes the definitions once, in its own translation unit. */
 #ifdef GFX2_PC98_DEFINE_BASE
 #include "pc98.h"
+#include "pc98_route.h"
+#include "display_private.h"
+#include "planar_native.h"
+#include "gfx_internal.h"
 #include "gfx_config.h"
 #include "gfx.h"
 #include "gfx_hal.h"
@@ -31,7 +35,15 @@ static inline void io_wait(void) { pc98_host_exit(3); }
 #include "session.h"
 #include "pgalloc.h"
 #include "paging.h"
-#include "app_ids.h"
+#include "appslot.h"
+#include "display_provider.h"
+#include "exec.h"
+#include "exec_font_lease.h"
+#include "exec_font_guard.h"
+#include "fd_redirect.h"
+#include "lease.h"
+#include "ring3_str.h"
+#include "system_surface.h"
 #include "kstring.h"
 #include "sys/platform/pc98/video/splash_raster.h"
 
@@ -43,6 +55,9 @@ static unsigned status_reads, dp, wp, dp_writes, wp_writes, dac_writes, dac_inde
 static struct { u16 port; u8 value; } outputs[4096];
 static unsigned output_count;
 static int scroll_pending, scroll_low_seen, scroll_retrace_seen;
+static u8 red_at_flip;
+static const u8 (*flip_image)[GVRAM_PLANE_SIZE];
+static unsigned flip_bytes, flip_samples, flip_errors;
 static u8 dac[256][3];
 static const u32 plane_address[] = {VRAM_PLANE_B, VRAM_PLANE_R, VRAM_PLANE_G, VRAM_PLANE_I};
 static u8 banks[2][GVRAM_PLANES][GVRAM_PLANE_SIZE];
@@ -59,8 +74,12 @@ void pc98_host_exit(int code)
     __builtin_unreachable();
 }
 
+static unsigned route_value, route_stuck, cell_fault, cell_accesses;
+static u16 route_cell, failed_cell;
+
 unsigned pc98_host_in(unsigned port)
 {
+    if (port == PC98_ROUTE_PORT) return route_value;
     if (port != GDC_GFX_STAT && port != GDC_TEXT_STAT) pc98_host_exit(3);
     unsigned status = (++status_reads & 1) ? GDC_STAT_VSYNC : 0;
     if (port == GDC_GFX_STAT && scroll_pending) {
@@ -76,6 +95,7 @@ void pc98_host_out(unsigned port, unsigned value)
     outputs[output_count].port = port;
     outputs[output_count++].value = value;
     switch (port) {
+    case PC98_ROUTE_PORT: if (!route_stuck) route_value = value; break;
     case MODE_FF1_PORT:
     case MODE_FF2_PORT: break;
     case GDC_GFX_CMD:
@@ -83,7 +103,16 @@ void pc98_host_out(unsigned port, unsigned value)
         if (scroll_pending) scroll_low_seen = scroll_retrace_seen = 0;
         break;
     case GDC_GFX_PARAM: scroll_pending = 0; break;
-    case GDC_DISP_PAGE: dp = value; ++dp_writes; break;
+    case GDC_DISP_PAGE:
+        dp = value;
+        if (flip_image) {
+            ++flip_samples;
+            for (unsigned p = 0; p < GVRAM_PLANES; ++p)
+                if (memcmp(banks[dp][p], flip_image[p], flip_bytes)) ++flip_errors;
+        }
+        if (dp) red_at_flip = dac[2][0];
+        ++dp_writes;
+        break;
     case GDC_ACCESS_PAGE: wp = value; ++wp_writes; break;
     case PAL_IDX_PORT: dac_index = (u8)value; ++dac_writes; break;
     case PAL_R_PORT: dac[dac_index][0] = value; ++dac_writes; break;
@@ -93,8 +122,116 @@ void pc98_host_out(unsigned port, unsigned value)
     }
 }
 
+static struct addrspace spaces[APP_SLOT_COUNT];
+static u8 user_ok[2 * PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
+static u8 user_bad[PAGE_SIZE];
+static unsigned copies;
+volatile int ring3_in_syscall, ring3_wm_depth;
+
+int ring3_call_from_user(void)
+{
+    return ring3_guard_active(ring3_in_syscall, ring3_wm_depth);
+}
+
+int caller_access_get_user(struct caller_access *out)
+{
+    struct addrspace *as = &spaces[owner];
+    *out = (struct caller_access){CALLER_USER, owner, as, paging_current_cr3(),
+                                  as->owner, as->generation};
+    return 1;
+}
+
+int caller_access_get(struct caller_access *out)
+{
+    if (ring3_wm_depth) {
+        *out = (struct caller_access){CALLER_TRUSTED, appslot_cur(), 0,
+                                      paging_kernel_pd_phys(), res_owner_get(), 0};
+        return 1;
+    }
+    return ring3_in_syscall && caller_access_get_user(out);
+}
+
+static int allowed(u32 p, u32 len)
+{
+    return len <= sizeof(user_ok) && p - (u32)user_ok <= sizeof(user_ok) - len;
+}
+
+int ring3_user_range_ok(u32 p, u32 len)
+{
+    return !ring3_call_from_user() || (p && (!len || allowed(p, len)));
+}
+
+int ring3_user_range_writable(u32 p, u32 len)
+{
+    return !ring3_call_from_user() || !len || allowed(p, len);
+}
+
+static int caller_range(const struct caller_access *c, const void *p, u32 len)
+{
+    if (!len) return 1;
+    if (c->origin == CALLER_USER)
+        return c->app_id == owner && c->as == &spaces[owner] &&
+               c->owner == spaces[owner].owner && allowed((u32)p, len);
+    return c->origin == CALLER_TRUSTED && c->app_id == APP_ID_SHELL && !c->as &&
+           c->pd_phys == paging_kernel_pd_phys() && c->owner == LEDGER_OWNER_GSHELL &&
+           !c->generation && p;
+}
+int check_caller_write_range(const struct caller_access *c, void *dst, u32 len)
+{
+    return caller_range(c, dst, len);
+}
+int copy_to_caller(const struct caller_access *c, void *dst, const void *src, u32 len)
+{
+    if (!caller_range(c, dst, len)) return 0;
+    kmemcpy(dst, src, len);
+    ++copies;
+    return 1;
+}
+int copy_caller_bytes(const struct caller_access *c, const void *src, void *dst, u32 len)
+{
+    if (!caller_range(c, src, len)) return 0;
+    kmemcpy(dst, src, len);
+    ++copies;
+    return 1;
+}
+
+u32 display_provider_display_records(u32 backend)
+{
+    return backend == LEDGER_SF_PC98 ? GVRAM_PLANES : 1;
+}
+u32 display_provider_display_first(u32 plane) { return plane_address[plane] / PAGE_SIZE; }
+
+#ifdef GFX2_PC98_LEASE
+static u32 pd[PTE_COUNT] __attribute__((aligned(PAGE_SIZE)));
+static u32 pt[2][PTE_COUNT] __attribute__((aligned(PAGE_SIZE)));
+static unsigned maps;
+volatile u32 kctx_irq_depth, kctx_exc_depth;
+u32 paging_kernel_pd_phys(void) { return (u32)pd; }
+int paging_lease_root_context(const struct addrspace *as) { return as == &spaces[owner]; }
+int ledger_surface_validate(const struct ledger_surface *s) { return s->npages != 0; }
+int ledger_surface_release(u32 sid) { pc98_host_exit(3); }
+int system_surface_source(u32 role, struct surface_query_source *out) { pc98_host_exit(3); }
+
+int paging_lease_map(struct addrspace *as, const struct lease_mapping *m, u32 n)
+{
+    for (u32 i = 0; i < n; ++i) {
+        as->leases[m[i].slot] = (struct as_lease){m[i].token, m[i].sid, m[i].generation,
+                                                 m[i].base, m[i].npages, m[i].flags};
+        ++ledger_surfaces[m[i].sid].lease_count;
+    }
+    maps += n;
+    return 0;
+}
+#else
+u32 paging_kernel_pd_phys(void) { return 0; }
+int lease_cancel_surface(u32 sid) { return 0; }
+#endif
+
 static int model_ram(u32 address)
 {
+#ifdef GFX2_PC98_LEASE
+    if (address - (u32)pd < sizeof(pd) || address - (u32)pt < sizeof(pt)) return 1;
+#endif
     return address - (u32)client < sizeof(client) || address - (u32)pages < sizeof(pages);
 }
 
@@ -102,6 +239,10 @@ void *pc98_host_window(u32 address)
 {
     for (unsigned i = 0; i < GVRAM_PLANES; ++i)
         if (address == plane_address[i]) return banks[wp & 1][i];
+    if (address == DISPLAY_RECOVER_CELL) {
+        ++cell_accesses;
+        return cell_fault && cell_accesses == 3 ? &failed_cell : &route_cell;
+    }
     if (address == TVRAM_CHAR_BASE) return text_chars;
     if (address == TVRAM_ATTR_BASE) return text_attrs;
     if (model_ram(address)) return (void *)address;
@@ -121,6 +262,19 @@ u32 pc98_host_physical(const volatile void *p)
 
 static void pc98_base_init(void)
 {
+    for (int id = APP_ID_SHELL; id <= APP_ID_MAX; ++id) {
+        spaces[id].owner = id == APP_ID_SHELL ? LEDGER_OWNER_GSHELL : LEDGER_OWNER_FIXED_LAST + id;
+        spaces[id].generation = 1;
+        spaces[id].pd_phys = paging_kernel_pd_phys();
+    }
+#ifdef GFX2_PC98_LEASE
+    for (unsigned off = 0; off < sizeof(client); off += PAGE_SIZE) {
+        u32 va = (u32)client + off;
+        u32 *table = pt[(va >> 22) - ((u32)client >> 22)];
+        pd[va >> 22] = (u32)table | PTE_PRESENT;
+        table[(va / PAGE_SIZE) % PTE_COUNT] = va | PTE_PRESENT;
+    }
+#endif
     ledger_surfaces[0] = (struct ledger_surface){
         .first = V2P(client) / PAGE_SIZE, .npages = sizeof(client) / PAGE_SIZE,
         .gen = 1, .width = GFX_WIDTH, .height = GFX_HEIGHT, .pitch = GFX_BPL,
@@ -174,11 +328,9 @@ int pgalloc_alloc_n_owner(u32 who, int n, u32 first, u32 end, u32 flags, u32 *pf
 
 int pgalloc_free_n_owner(u32 who, u32 pfn, int n) { ++page_frees; return 1; }
 u32 pgalloc_arena_end(void) { return ~0u; }
-u32 paging_current_cr3(void) { return 0; }
-u32 paging_kernel_pd_phys(void) { return 0; }
+u32 paging_current_cr3(void) { return paging_kernel_pd_phys(); }
 void paging_load_cr3(u32 cr3) {}
 int paging_lease_unmap(struct addrspace *as, u32 base, u32 npages) { return 0; }
-int lease_cancel_surface(u32 sid) { return 0; }
 
 static u8 heap[4][MEM_GFX_BB_SIZE] __attribute__((aligned(16)));
 static unsigned heap_used[4], heap_allocs, fail_heap_alloc, heap_frees;
@@ -240,4 +392,15 @@ void kapi_sys_exit(int status) { pc98_host_exit(3); }
 int gfx_return_emergency(u32 who, int reason) { pc98_host_exit(3); }
 int gfxsync_flush(GfxSyncCtx *ctx) { pc98_host_exit(3); }
 int gfxsync_mode(const GfxSyncCtx *ctx) { pc98_host_exit(3); }
+i32 font_lease_shell_open(const char *p, u32 gen, u32 *id, u32 *size) { pc98_host_exit(3); }
+i32 font_lease_shell_read_at(u32 id, u32 gen, u32 off, void *dst, u32 size) { pc98_host_exit(3); }
+i32 font_lease_shell_validate(u32 id, u32 gen) { pc98_host_exit(3); }
+i32 font_lease_shell_close(u32 id, u32 gen) { pc98_host_exit(3); }
+int font_guard_run(int (*fn)(void *), void *ctx) { pc98_host_exit(3); }
+int gfxsync_read_rows(GfxSyncCtx *c, u32 x, u32 y, u32 w, u32 h, u8 *p, u32 pitch)
+{ pc98_host_exit(3); }
+int gfxsync_write_rows(GfxSyncCtx *c, u32 x, u32 y, u32 w, u32 h, const u8 *p, u32 pitch)
+{ pc98_host_exit(3); }
+void gfxsync_profile(const GfxSyncCtx *c, char out[16]) { pc98_host_exit(3); }
+u32 paging_pte_flags(u32 va) { pc98_host_exit(3); }
 #endif

@@ -11,6 +11,7 @@
 #include "sys/dev/video/trident/trident_display.h"
 #include "sys/dev/video/cirrus/cirrus_display.h"
 #include "sys/platform/pc98/video/pc98_video.h"
+#include "sys/platform/pc98/video/planar_native.h"
 #include "display_provider.h"
 #include "gfx_lifecycle.h"
 #include "geforce_contract.h"
@@ -47,7 +48,7 @@ static const struct gfx_provider g_backend_list[] = {
       .driver = "pegc", .connector_type = GFX2_CONN_PC98_ANALOG },   /* 9821 PEGC 256 色 (H2)。9801 では probe が 0 */
     { .v1 = &gfx_backend_pc98, .kind = GFX2_KIND_PC98, .sync = pc98_sync, .fixed_scan = true,
       .software_ops = &gfx2_v1_shim,  .driver = "pc98", .connector_type = GFX2_CONN_PC98_ANALOG,
-      .display_per_plane = true, .start_selected_mode = pc98_start_selected_mode,
+      .apply_palette = planar_apply_palette, .display_per_plane = true, .start_selected_mode = pc98_start_selected_mode,
       .session_read_scan = pc98_session_read_scan }    /* 9801 標準グラフィック (H1)。最後の受け皿 */
 };
 

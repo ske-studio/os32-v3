@@ -6,6 +6,7 @@ void gfx2_planar_head_mode(struct gfx2_adapter *a, int started) {}
 
 
 const GfxBackendV2 gfx2_v1_shim = {0};
+int planar_apply_palette(void *provider, u32 first, u32 count, const u32 *rgb) { return 0; }
 GfxBackend gfx_backend_pc98, gfx_backend_pegc, gfx_backend_cirrus;
 GfxBackend gfx_backend_trident, gfx_backend_geforce;
 static int registry_case, active_rc;

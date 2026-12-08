@@ -1,0 +1,16 @@
+"""Exercise PC-98 pixels through the product HAL and provider."""
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from tests.gfx.gfx2_pc98_bind import FLAGS, SOURCES
+from tests.support.gfx2_host import host_check
+
+if __name__ == "__main__":
+    host_check("gfx2_pc98_pixels", [*SOURCES, "sys/kern/gfx/osri/gfx_osri_view.c"],
+               {1: "PC-98 enter", 2: "PC-98 DRAW", 3: "PC-98 I/O", 5: "PC-98 submit", 6: "PC-98 plane bits", 7: "PC-98 partial present", 8: "PC-98 full flip", 9: "PC-98 OSRI",
+                10: "PC-98 overlapped batch", 11: "PC-98 sparse notification",
+                12: "PC-98 bound legacy entry", 13: "PC-98 native query",
+                14: "PC-98 USER input"},
+               gc_sections=True, cflags=FLAGS)

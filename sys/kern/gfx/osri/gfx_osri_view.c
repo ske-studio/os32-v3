@@ -15,6 +15,7 @@ int gfx_osri_view(const char *path, u32 duration_ms, int caller)
 {
     if (OSRI_VIEW_BUSY(caller))
         return OS32_ERR_BUSY;
+    if (gfx2_planar_bound()) return OS32_ERR_BUSY;
     if (!g_backend || !g_backend->osri_show) return OS32_ERR_NOSYS;
     struct gfx_kernel_fb fb;
     if (gfx_kernel_framebuffer(&fb) || fb.width != GFX_WIDTH ||

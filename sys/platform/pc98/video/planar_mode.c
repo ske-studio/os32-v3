@@ -1,6 +1,7 @@
 #include "planar_native.h"
 #include "pc98_video.h"
 #include "pc98.h"
+#include "kdebug_measure.h"
 #include "../../../hal/gfx/gfx_internal.h"
 #include "platform_display_fallback.h"
 #include "display_restore.h"
@@ -67,4 +68,26 @@ void planar_release(void *ptr)
 {
     struct pc98_planar_ctx *ctx = ptr;
     pgalloc_free_n_owner(LEDGER_OWNER_KERNEL, V2P(ctx) / PAGE_SIZE, planar_pages(ctx->height));
+}
+
+const struct native_ops pc98_native_ops = {
+    .native_mode = pc98_native_mode,
+    .bind_screen = pc98_native_bind,
+    .check_native = pc98_native_check,
+    .run_native = pc98_native_run,
+    .rows = pc98_native_rows,
+    .present = pc98_native_present
+};
+
+int planar_apply_palette(void *provider, u32 first, u32 count, const u32 *effective_rgb)
+{
+    (void)provider;
+    u32 i;
+    for (i = 0; i < count && first + i < 16; ++i) {
+        u32 c = effective_rgb[i];
+        display_palette4_write(first + i, ((c >> 16) & 255) / 17,
+                               ((c >> 8) & 255) / 17, (c & 255) / 17);
+    }
+    KDEBUG_ACCOUNT(gfx_counters.io_accesses += i * 4);
+    return 0;
 }

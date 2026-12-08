@@ -17,6 +17,7 @@
 
 #include "kdebug_measure.h"
 #include "pc98.h"
+#include "planar_native.h"
 #include "memmap.h"
 #include "../../../hal/gfx/gfx_internal.h"   /* gfx.h, pc98.h, palette.h, 内部変数, _out 等 */
 #include "gfx_hal.h"
@@ -82,12 +83,10 @@ static int pc98_query(GFX_ScreenInfo *info)
 /* ------------------------------------------------------------------------ */
 static void pc98_shutdown(void)
 {
-    if (gfx_flip_enabled) {
-        _out(GDC_DISP_PAGE, GDC_PAGE_0);
-        _out(GDC_ACCESS_PAGE, GDC_PAGE_0);
-        gfx_flip_enabled = 0;
-        gfx_display_page = 0;
-    }
+    _out(GDC_DISP_PAGE, GDC_PAGE_0);
+    _out(GDC_ACCESS_PAGE, GDC_PAGE_0);
+    gfx_flip_enabled = 0;
+    gfx_display_page = 0;
     gfx_backend_pc98.selected_mode = gfx_mode_pick(&gfx_backend_pc98, 0);
     gfx_current_height = gfx_backend_mode(&gfx_backend_pc98)->height;
     _out(GDC_GFX_CMD, GDC_CMD_STOP);
@@ -159,5 +158,8 @@ GfxBackend gfx_backend_pc98 = {
     PC98_MODE_400,           /* default_mode */
     (const GfxMode *)0       /* selected_mode */,
     .set_mode = 0,            /* optional display hooks default to unavailable */
-    .osri_show = pc98_osri_show
+    .osri_show = pc98_osri_show,
+    .native_ops = &pc98_native_ops,
+    .native_provider = NULL,
+    .native_release = planar_release
 };

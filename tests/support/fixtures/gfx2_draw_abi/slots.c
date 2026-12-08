@@ -255,6 +255,12 @@ static int wm_probe(void)
         palette_get_all()[0].r != 1 || palette_get_all()[0].g || palette_get_all()[0].b != 15 ||
         wm->palette_get(3, 0, 2, after) || after[0] != 0x1100ff || after[1] != before)
         return 25;
+    device.native_provider = NULL;
+    color = 0xff0000;
+    if (wm->palette_replace(3, 1, &color) != OS32_ERR_INVAL ||
+        wm->palette_get(3, 0, 1, after) || after[0] != 0x1100ff ||
+        palette_get_all()[0].r != 1 || palette_get_all()[0].g || palette_get_all()[0].b != 15)
+        return 25;
     gfx2_adapters[3].provider = &legacy_provider;
     if (call_from_shell(1) || call_outside_shell(0)) return 11;
     shell.cpl3 = 1;

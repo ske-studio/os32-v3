@@ -56,7 +56,10 @@ int pc98_route_to_98(void)
     display_restore_98();
     /* Live GUI geometry is retained until its existing shutdown boundary. */
     gfx_current_height = height; gfx_flip_enabled = flip; gfx_display_page = page;
-    if (pc98_route_cell_check()) return -1;
+    if (pc98_route_cell_check()) {
+        pc98_console_set_safe(0);
+        return -1;
+    }
     console_hw_cursor_enable();
     return 0;
 }
