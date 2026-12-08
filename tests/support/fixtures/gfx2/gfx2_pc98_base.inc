@@ -48,7 +48,8 @@ static const u32 plane_address[] = {VRAM_PLANE_B, VRAM_PLANE_R, VRAM_PLANE_G, VR
 static u8 banks[2][GVRAM_PLANES][GVRAM_PLANE_SIZE];
 static u16 text_chars[TVRAM_COLS * TVRAM_ROWS], text_attrs[TVRAM_COLS * TVRAM_ROWS];
 static u8 client[MEM_GFX_BB_SIZE] __attribute__((aligned(PAGE_SIZE)));
-static u8 pages[4 * MEM_GFX_BB_SIZE] __attribute__((aligned(PAGE_SIZE)));
+/* D1 §5, per run: B uses 63+32+63 pages; R peaks at 63+95 (parent image)+63+32+63. */
+static u8 pages[316 * PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
 static unsigned next_page, page_allocs, fail_page_alloc, page_frees;
 struct ledger_surface ledger_surfaces[LEDGER_MAX_SURFACES];
 
