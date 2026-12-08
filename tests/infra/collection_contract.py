@@ -217,6 +217,7 @@ def verify_fixed_plans(rows, inventory):
     S = L | K | B | {("src_owner", "local")}
     gfx = {("gfx_provider_boundary", cfg) for cfg in ("pc98", "powermac")}
     session = {("gfx2_session_switch", "pc98")}
+    bind = {("gfx2_pc98_bind", "pc98")}
     H, P, T = "distribution", list(PPC), ["sh", "link-sh", "powermac"]
     all_keys = {(r["id"], cfg) for r in rows for configs in r["arch"].values() for cfg in configs}
     weekly = weekly_configurations(rows)
@@ -237,7 +238,7 @@ def verify_fixed_plans(rows, inventory):
         ("sys/platform/powermac/system.c", M | I, H, P, False, False),
         ("sys/platform/powermac/apm.c", M | I, H, P, False, False),
         ("sys/platform/powermac/display_provider.c", M | I | session | {("gfx_provider_boundary", "powermac")}, H, P, False, False),
-        ("sys/hal/gfx/gfx_scroll.c", M | I | L | C | K | gfx | session, H, P, False, False),
+        ("sys/hal/gfx/gfx_scroll.c", M | I | L | C | K | gfx | session | bind, H, P, False, False),
         ("userland/diag/faulttest.c", M | I | Q | C, H, [], True, False),
         ("lib/lz4.c", M | I | Q | L | C | K, H, P, True, False),
         ("userland/shell/cmd_dir.c", M | I | Q | L | C | {("input_exec_command", "pc98")}, H, T, True, False),
@@ -386,17 +387,19 @@ def verify_fixed_plans(rows, inventory):
             changed = []
             for block in blocks[1:]:
                 row, = tomllib.loads("[[check]]" + block)["check"]
-                if row["id"] in ("include_layers", "c_dialect", "link_layers", "gfx_provider_boundary", "gfx2_session_switch"):
+                if row["id"] in ("include_layers", "c_dialect", "link_layers", "gfx_provider_boundary",
+                                 "gfx2_session_switch", "gfx2_pc98_bind"):
                     block = block.replace('  "' + gfx_path + '",\n', '')
                 changed.append(block)
             new_text = "[[check]]".join([blocks[0], *changed])
             write(registry_path, new_text)
             head = commit()
             new_rows = validate(tomllib.loads(new_text)["check"])
-            result = plan(base, head, M | I | B | R | L | C | K | gfx | session, full_products, candidate_rows=new_rows)
+            result = plan(base, head, M | I | B | R | L | C | K | gfx | session | bind,
+                          full_products, candidate_rows=new_rows)
             deleted, _ = select_checks(new_rows, rows, {gfx_path:"D"}, read_inventory(root, head),
                                        {gfx_path:read_inventory(root, base)}, result, "main", media_paths=set())
-            check({tuple(k) for k in deleted["entries"]} - weekly == M | I | B | L | C | K | gfx | session,
+            check({tuple(k) for k in deleted["entries"]} - weekly == M | I | B | L | C | K | gfx | session | bind,
                   "old source registration lost")
             reset()
             renamed = "sys/arch/x86/kernel/renamed.c"
