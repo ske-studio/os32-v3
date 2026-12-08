@@ -51,5 +51,6 @@
 ## 5. シェル・CI の待ちの罠
 
 - **プロセスを止めるのと起動するのを同じ Bash の呼び出しに入れない** — `pgrep -f`・`ps | grep` の型が自分のコマンド行に一致して自分が止まる (exit 144、2026-10-31〜11-01 に 3 回)。止める時は PID を見てから別の呼び出しで `kill`。待ちに `until [ "$(pgrep -fc …)" = 0 ]` を書くと待ちの bash 自身に一致して永久に回る。コミットを待ちの仕掛けに任せず PM が手で行う。
-- **`gh run list --commit SHA` は run があっても空を返す事がある** (2026-11-19〜20、待ちが 18 時間回っていた)。SHA は `--json headSha` を jq で絞る。待ちは `for i in $(seq 1 45); do …completed で break; sleep 120; done` を裏で走らせ、`gh run watch` を何本も回さない (API の上限)。毎時 `ps` で古い待ちが残っていないかを見る。
+- **CI の待ちはスキル [os32-ci-read](../../../.claude/skills/os32-ci-read/SKILL.md) の「候補の run を待つ」の手順で** (2026-12-08、ユーザー「待ち方はスキル化されてませんか？」): 自前のループを書かない。手元に jq が無く、`| jq` の待ちは何も返さないまま空回りした。絞り込みは `gh … --jq` を使う。
+- **`gh run list --commit SHA` は run があっても空を返す事がある** (2026-11-19〜20、待ちが 18 時間回っていた)。SHA は `--json headSha --jq` で絞る (手元に jq は無い)。待ちは `for i in $(seq 1 45); do …completed で break; sleep 120; done` を裏で走らせ、`gh run watch` を何本も回さない (API の上限)。毎時 `ps` で古い待ちが残っていないかを見る。
 - NP21/W のキーの注入は、窓を前に出さないと届かない事がある。`/api/key` は `hold=250` 程度。
