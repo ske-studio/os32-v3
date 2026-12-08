@@ -1,9 +1,14 @@
+#define GFX2_REAL_BIND
 #define GFX2_REAL_POLICY
 #include "mode_endpoint.h"
 #include "surface_endpoint.h"
 #include "expected_red.h"
 
 struct gfx2_adapter *gfx2_active(void) { return &adapter; }
+/* The linked bind entries are never reached: no head owns a DRAW binding. */
+void *kzalloc(u32 bytes) { __builtin_trap(); }
+void kfree(void *p) { __builtin_trap(); }
+void *kmemset(void *dst, int value, u32 n) { __builtin_trap(); }
 
 static const struct gfx2_rect dirty = {1, 2, 3, 4};
 static u32 alias_calls, alias_budget, sid_at_alias, grants_at_alias;
@@ -71,7 +76,7 @@ static int trial(void)
     bridge_rebind = restore_alias;
     tick = 195250;
     int rc = gfx2_mode_set(0, 0, 1, 1, OLD_SCAN);
-    if (alias_calls != 1 || tick != 200250 || alias_budget != 5000) return 5;
+    if (alias_calls != 1 || role_reinits != 1 || tick != 200250 || alias_budget != 5000) return 5;
     if (rc || sid_at_alias != OLD_SCAN || grants_at_alias != 3 ||
         adapter.head[0].scan_sid != OLD_SCAN || gfx2_surfs[OLD_SCAN].scan_ref != 1 ||
         gfx2_surfs[NEXT_SCAN].scan_ref || publications != 3 || issues != 3) return 5;

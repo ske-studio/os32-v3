@@ -17,5 +17,6 @@ if __name__ == "__main__":
                 3: "owned band and synchronous readback", 4: "NOSYS discards the unsent queue",
                 5: "original registration around wait and query", 6: "resident CPU band via service table",
                 7: "fixed packed mode through USER and WM",
-                8: "mode refresh failure retains both owned scan surfaces"},
+                8: "mode refresh failure retains both owned scan surfaces",
+                9: "lost mode set reads no head and frees no candidate"},
                cflags=("-isystem", str(headers)), gc_sections=True)

@@ -9134,7 +9134,7 @@ expect = "packed と専有4面を列挙し、端の mode・head の INVAL と出
 limits = "ILP32 のメモリ模型。実 DMA・走査は対象外"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_enum_native_dispatch", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/enum.c", old = "if (fmt) return a->be->enum_mode", new = "if (fmt || a->v1->native_ops) return a->be->enum_mode", fail = "FAIL native mode enumeration" },
+  { id = "gfx2_enum_native_dispatch", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/enum.c", old = "if (fmt) rc = a->be->enum_mode", new = "if (fmt || a->v1->native_ops) rc = a->be->enum_mode", fail = "FAIL native mode enumeration" },
   { id = "gfx2_enum_native_tail_output", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/enum.c", old = "if (i >= (u32)count) return OS32_ERR_INVAL;", new = "if (i >= (u32)count) { if (!fmt) out->id = 0; return OS32_ERR_INVAL; }", fail = "FAIL native mode tail preserves output" },
   { id = "gfx2_enum_native_head_bit", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/enum.c", old = "if (!enum_mode(a, head, 0, 0, &mode)) v.fmt_scanout |= 1u;", new = "if (!enum_mode(a, head, 0, 0, &mode)) v.fmt_scanout &= ~1u;", fail = "FAIL native head advertises format zero" },
   { id = "gfx2_shim_only_active_scanout_format", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/enum.c", old = "            v.fmt_scanout |= 1UL << fmt;", new = "            (void)fmt;", fail = "FAIL shim advertises all scanout formats" },
@@ -9482,7 +9482,8 @@ x86_seconds = { pc98 = 3 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/v2/session.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/enum.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/modeset.c", "sys/include/display_provider.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/include/gfx_sync.h", "tests/support/fixtures/gfx2/gfx2_scan_release.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = [
+  "sys/hal/gfx/gfx_internal.h","sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/v2/session.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/enum.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/modeset.c", "sys/include/display_provider.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/include/gfx_sync.h", "tests/support/fixtures/gfx2/gfx2_scan_release.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -9588,7 +9589,58 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/enum.c", "sys/hal/gfx/v2/modeset.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_modeset.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = [
+  "sdk/include/os32/os32_generations.h",
+  "sdk/include/os32/os32_gfx2.h",
+  "sdk/include/os32/os32_host_notice.h",
+  "sdk/include/os32/os32_in2.h",
+  "sdk/include/os32/os32_kapi_generated.h",
+  "sdk/include/os32/os32_kapi_shared.h",
+  "sdk/include/os32/os32_kbd_policy.h",
+  "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h",
+  "sdk/include/os32/os32_snd2.h",
+  "sdk/include/os32/os32_surface.h",
+  "sdk/include/os32/os32_v86s.h",
+  "sdk/include/os32/os32_ver_info.h",
+  "sys/arch/x86/arch_copy.h",
+  "sys/arch/x86/arch_io.h",
+  "sys/arch/x86/x86_flags.h",
+  "sys/hal/gfx/gfx.h",
+  "sys/hal/gfx/gfx_hal2.h",
+  "sys/hal/gfx/gfx_internal.h",
+  "sys/hal/gfx/gfx_policy.h",
+  "sys/hal/gfx/palette.h",
+  "sys/hal/gfx/v2/draw_bind.h",
+  "sys/hal/gfx/v2/enum.c",
+  "sys/hal/gfx/v2/gfx2_int.h",
+  "sys/hal/gfx/v2/modeset.c",
+  "sys/include/appmem_types.h",
+  "sys/include/callconv.h",
+  "sys/include/copy_units.h",
+  "sys/include/display_provider.h",
+  "sys/include/gfx_format.h",
+  "sys/include/gfx_hal.h",
+  "sys/include/gfx_mode.h",
+  "sys/include/gfx_sync.h",
+  "sys/include/io.h",
+  "sys/include/memmap.h",
+  "sys/include/sys.h",
+  "sys/include/types.h",
+  "sys/kern/exec/surface_limits.h",
+  "sys/kern/kstring.h",
+  "sys/kern/mm/paging.h",
+  "sys/kern/mm/pgalloc.h",
+  "sys/kern/mm/physmem.h",
+  "sys/platform/pc98/pc98.h",
+  "sys/platform/pc98/platform_display_fallback.h",
+  "sys/platform/pc98/platform_gfx_init.h",
+  "sys/platform/pc98/platform_io.h",
+  "sys/platform/pc98/platform_pic.h",
+  "tests/support/fixtures/gfx2/gfx2_modeset.c",
+  "tests/support/gfx2_host.py",
+  "tools/ops/kernel_includes.py",
+]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -9603,10 +9655,62 @@ mutations = [
 [[check]]
 id = "gfx2_modeset_failure"
 x86_seconds = { pc98 = 1 }
-spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "6　既存検査と固定" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/enum.c", "sys/hal/gfx/v2/modeset.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_modeset.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = [
+  "sys/platform/powermac/platform_display_fallback.h",
+  "sdk/include/os32/os32_generations.h",
+  "sdk/include/os32/os32_gfx2.h",
+  "sdk/include/os32/os32_host_notice.h",
+  "sdk/include/os32/os32_in2.h",
+  "sdk/include/os32/os32_kapi_generated.h",
+  "sdk/include/os32/os32_kapi_shared.h",
+  "sdk/include/os32/os32_kbd_policy.h",
+  "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h",
+  "sdk/include/os32/os32_snd2.h",
+  "sdk/include/os32/os32_surface.h",
+  "sdk/include/os32/os32_v86s.h",
+  "sdk/include/os32/os32_ver_info.h",
+  "sys/arch/x86/arch_copy.h",
+  "sys/arch/x86/arch_io.h",
+  "sys/arch/x86/x86_flags.h",
+  "sys/hal/gfx/gfx.h",
+  "sys/hal/gfx/gfx_hal2.h",
+  "sys/hal/gfx/gfx_internal.h",
+  "sys/hal/gfx/gfx_policy.h",
+  "sys/hal/gfx/palette.h",
+  "sys/hal/gfx/v2/draw_bind.h",
+  "sys/hal/gfx/v2/enum.c",
+  "sys/hal/gfx/v2/gfx2_int.h",
+  "sys/hal/gfx/v2/modeset.c",
+  "sys/include/appmem_types.h",
+  "sys/include/callconv.h",
+  "sys/include/copy_units.h",
+  "sys/include/display_provider.h",
+  "sys/include/gfx_format.h",
+  "sys/include/gfx_hal.h",
+  "sys/include/gfx_mode.h",
+  "sys/include/gfx_sync.h",
+  "sys/include/io.h",
+  "sys/include/memmap.h",
+  "sys/include/sys.h",
+  "sys/include/types.h",
+  "sys/kern/exec/surface_limits.h",
+  "sys/kern/kstring.h",
+  "sys/kern/mm/paging.h",
+  "sys/kern/mm/pgalloc.h",
+  "sys/kern/mm/physmem.h",
+  "sys/platform/pc98/pc98.h",
+  "sys/platform/pc98/platform_display_fallback.h",
+  "sys/platform/pc98/platform_gfx_init.h",
+  "sys/platform/pc98/platform_io.h",
+  "sys/platform/pc98/platform_pic.h",
+  "tests/support/fixtures/gfx2/gfx2_modeset.c",
+  "tests/support/gfx2_host.py",
+  "tools/ops/kernel_includes.py",
+]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -9615,7 +9719,82 @@ expect = "mode failure leaves head unchanged"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_modeset_failure_skip", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/modeset.c", old = "if (rc) return rc;\n    if (a->state != GFX2_AD_OK", new = "(void)rc;\n    if (a->state != GFX2_AD_OK", fail = "FAIL mode failure leaves head unchanged" },
+  { id = "gfx2_omit_mode_lost", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/modeset.c", old = "if (a->state == GFX2_AD_OK) gfx2_adapter_lost(a, 0);", new = "if (a->state == GFX2_AD_OK) (void)0;", fail = "FAIL mode failure leaves head unchanged" },
+  { id = "gfx2_modeset_failure_skip", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/modeset.c", old = "conn_mask, mode, s);\n    if (rc) {", new = "conn_mask, mode, s);\n    if (0) {", fail = "FAIL mode failure leaves head unchanged" },
+]
+
+[[check]]
+id = "gfx2_scan_pool"
+x86_seconds = { pc98 = 1 }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "製品接続後の受入" }
+subsystem = "gfx"
+level = "L2"
+sources = [
+  "sdk/include/os32/os32_generations.h",
+  "sdk/include/os32/os32_gfx2.h",
+  "sdk/include/os32/os32_host_notice.h",
+  "sdk/include/os32/os32_in2.h",
+  "sdk/include/os32/os32_kapi_generated.h",
+  "sdk/include/os32/os32_kapi_shared.h",
+  "sdk/include/os32/os32_kbd_policy.h",
+  "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h",
+  "sdk/include/os32/os32_snd2.h",
+  "sdk/include/os32/os32_surface.h",
+  "sdk/include/os32/os32_v86s.h",
+  "sdk/include/os32/os32_ver_info.h",
+  "sys/arch/x86/arch_copy.h",
+  "sys/arch/x86/arch_io.h",
+  "sys/arch/x86/x86_flags.h",
+  "sys/hal/gfx/gfx.h",
+  "sys/hal/gfx/gfx_hal2.h",
+  "sys/hal/gfx/gfx_internal.h",
+  "sys/hal/gfx/gfx_policy.h",
+  "sys/hal/gfx/palette.h",
+  "sys/hal/gfx/v2/draw_bind.h",
+  "sys/hal/gfx/v2/enum.c",
+  "sys/hal/gfx/v2/gfx2_int.h",
+  "sys/hal/gfx/v2/modeset.c",
+  "sys/include/appmem_types.h",
+  "sys/include/callconv.h",
+  "sys/include/copy_units.h",
+  "sys/include/display_provider.h",
+  "sys/include/gfx_format.h",
+  "sys/include/gfx_hal.h",
+  "sys/include/gfx_mode.h",
+  "sys/include/gfx_sync.h",
+  "sys/include/io.h",
+  "sys/include/memmap.h",
+  "sys/include/sys.h",
+  "sys/include/types.h",
+  "sys/kern/exec/surface_limits.h",
+  "sys/kern/kstring.h",
+  "sys/kern/mm/paging.h",
+  "sys/kern/mm/pgalloc.h",
+  "sys/kern/mm/physmem.h",
+  "sys/platform/pc98/pc98.h",
+  "sys/platform/pc98/platform_display_fallback.h",
+  "sys/platform/pc98/platform_gfx_init.h",
+  "sys/platform/pc98/platform_io.h",
+  "sys/platform/pc98/platform_pic.h",
+  "tests/support/fixtures/gfx2/gfx2_modeset.c",
+  "tests/support/gfx2_host.py",
+  "tools/ops/kernel_includes.py",
+]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
+needs = []
+expect = "packed scan candidate"
+limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx2_raw_reinit_v2", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/modeset.c", old = "if (a->be == &gfx2_v1_shim) (void)gfx_reinit_surface_roles", new = "(void)gfx_reinit_surface_roles", fail = "FAIL packed scan candidate" },
+  { id = "gfx2_fixed_checks_geometry", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/modeset.c", old = "} else if (s->adapter != index", new = "}\n    if (s->adapter != index", fail = "FAIL packed scan candidate" },
+  { id = "gfx2_pool_unset", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/enum.c", old = "out->reserved = a->provider ? a->provider->scan_pool : 0", new = "out->reserved = 0", fail = "FAIL packed scan candidate" },
+  { id = "gfx2_pool_all_fixed", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/modeset.c", old = "bool fixed = mode.fmt && !mode.reserved", new = "bool fixed = mode.fmt", fail = "FAIL packed scan candidate" },
+  { id = "gfx2_pool_no_early_return", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/modeset.c", old = "a->head[head].conn_mask == conn_mask) return 0;", new = "a->head[head].conn_mask == conn_mask) (void)0;", fail = "FAIL packed scan candidate" },
+  { id = "gfx2_pool_require_candidate", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/modeset.c", old = "if (fixed) {", new = "if (fixed && (s->flags & GFX2_SF_ALIAS)) return OS32_ERR_INVAL;\n    if (fixed) {", fail = "FAIL packed scan candidate" },
 ]
 
 [[check]]
@@ -10441,7 +10620,7 @@ expect = "lost adapter bypasses hardware check"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_lost_recover", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_display.c", old = "rc = gf_v2_start(g, dl); if (rc) return gf_v2_rc(rc);", new = "rc = gf_v2_start(g, dl); if (rc) g->lost = 0;", fail = "FAIL mode set preserves hard LOST" },
+  { id = "gfx2_lost_recover", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_display.c", old = "rc = gf_v2_start(g, dl); if (rc) return OS32_ERR_IO;", new = "rc = gf_v2_start(g, dl); if (rc) g->lost = 0;", fail = "FAIL mode set preserves hard LOST" },
   { id = "gfx2_lost_skip", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/check_op.c", old = "a->state == GFX2_AD_OK && !a->be->check(a->ctx, ex)", new = "!a->be->check(a->ctx, ex)", fail = "FAIL lost adapter bypasses hardware check" },
 ]
 
@@ -13920,6 +14099,9 @@ expect = "表示 HAL の製品オブジェクトに静的 planar fallback の関
 limits = "機種の probe と scanout はホスト試験の範囲外"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_of_scan_pool", config = "powermac", when = "after_build", replace = "sys/platform/powermac/display_provider.c", old = ".scan_pool = GFX2_POOL_SYSMEM, .driver", new = ".driver", fail = "FAIL OF packed start" },
+  { id = "gfx2_cirrus_scan_pool", config = "pc98", when = "after_build", replace = "sys/platform/pc98/gfx_selector.c", old = ".sync = cirrus_sync, .fixed_scan = true,", new = ".sync = cirrus_sync, .fixed_scan = true, .scan_pool = GFX2_POOL_VRAM,", fail = "FAIL provider enumeration" },
+  { id = "gfx2_geforce_scan_pool", config = "pc98", when = "after_build", replace = "sys/platform/pc98/gfx_selector.c", old = ".sync = geforce_sync, .scan_pool = GFX2_POOL_VRAM,", new = ".sync = geforce_sync,", fail = "FAIL provider enumeration" },
   { id = "gfx_ver_premature_target", config = "pc98", when = "after_build", replace = "sys/platform/pc98/gfx_selector_lifecycle.inc", old = "!gfx_cirrus_probed()", new = "0", fail = "unresolved Cirrus GUI target" },
   { id = "gfx_ver_lost_saved_target", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core_shutdown.inc", old = "gfx_reinit_surfaces(1);\n    display_provider_console_return();", new = "gfx_reinit_surfaces(1);\n    display_provider_console_return();\n    if (display_provider_ledger(g_backend) == LEDGER_SF_CIRRUS) g_backend = DISPLAY_FALLBACK_BACKEND;", fail = "saved Cirrus GUI target" },
   { id = "gfx_pc98_direct_data", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_dirty.c", old = '#include "gfx_dirty.h"', new = "#include \"gfx_dirty.h\"\n#include \"gfx_hal.h\"\nextern GfxBackend gfx_backend_pc98;\nGfxBackend *gfx_dirty_device = &gfx_backend_pc98;", fail = "gfx_backend_pc98 (sys/platform/pc98/video/backend_pc98.c)" },
@@ -14631,7 +14813,7 @@ expect = "実単面・束・旧 framebuffer で source、PTE、公開値と同�
 limits = "実 mode_set、surface_api と旧 USER bridge。予約 3 点と仮切替の閉鎖は未結線。現行の source 呼出、map、旧 framebuffer 公開を期待 RED とする"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_rejected_issue_publishes", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/modeset.c", old = "rc = a->be->mode_set(a->ctx, head, conn_mask, &mode, s);\n    if (rc) return rc;", new = "rc = a->be->mode_set(a->ctx, head, conn_mask, &mode, s);\n    if (rc) { gfx2_scan_ref_swap(a, head, s); return rc; }", fail = "FAIL reservation preserves live lease" },
+  { id = "gfx2_rejected_issue_publishes", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/modeset.c", old = "        }\n        return rc;\n    }\n    if (a->state != GFX2_AD_OK) gfx2_adapter_recovered(a);", new = "        }\n        gfx2_scan_ref_swap(a, head, s);\n        return rc;\n    }\n    if (a->state != GFX2_AD_OK) gfx2_adapter_recovered(a);", fail = "FAIL reservation preserves live lease" },
   { id = "gfx2_pending_generation_inval", config = "pc98", when = "after_build", replace = "sys/kern/exec/surface_query.c", old = "if (stale) { rc = OS32_ERR_STALE; goto done; }", new = "if (stale) { rc = OS32_ERR_INVAL; goto done; }", fail = "FAIL pending public entries" },
   { id = "gfx2_old_scan_geometry", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_reserve.c", old = "mode_issue = 0;\n    mode_rc = 0;\n    if (gfx2_mode_set(0, 0, 1, 2, NEXT_SCAN)", new = "mode_issue = 0;\n    mode_rc = 0;\n    if (gfx2_mode_set(0, 0, 1, 2, OLD_SCAN)", fail = "FAIL mode round trip" },
 ]
@@ -14643,6 +14825,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D1_DESIGN.md", section = "5　順�
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "sys/hal/gfx/gfx_internal.h",
   "sys/hal/gfx/v2/draw_bind.h",
   "sdk/include/os32/os32_gfx2_draw.h",
   "sdk/include/os32/os32_generations.h",  "sdk/include/os32/os32_gfx2.h",  "sdk/include/os32/os32_host_notice.h",
@@ -14783,8 +14966,10 @@ expect = "発行前の旧 head 維持と alias 失敗時の実 head/scan 参照/
 limits = "alias エラーの握り潰しと先行公開は期待 RED。binding の無い head の present_draw は STALE。357 は現在の世代と INDEX8 を返す"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_bridge_raw_reinit", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/modeset.c", old = "(void)gfx_reinit_surface_roles(1, 0);", new = "(void)v1_bridge_rebind();", fail = "FAIL alias failure publication" },
+  { id = "gfx2_no_raw_reinit", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/modeset.c", old = "(void)gfx_reinit_surface_roles(1, 0);", new = "(void)0;", fail = "FAIL alias failure publication" },
   { id = "gfx2_bound_display_bundle_allowed", config = "pc98", when = "after_build", replace = "sys/kern/exec/lease.c", old = "source->role == LEDGER_ROLE_DISPLAY && exec_surface_planar_bound()", new = "source->role == LEDGER_ROLE_DISPLAY && !exec_surface_planar_bound()", fail = "FAIL bound DISPLAY bundle is BUSY without a lease" },
-  { id = "gfx2_landing_before_quiesce", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/modeset.c", old = "    rc = gfx2_surf_quiesce(s, GFX2_MODESET_DL);\n    if (rc) return rc;", new = "    gfx2_scan_ref_swap(a, head, s);\n    rc = gfx2_surf_quiesce(s, GFX2_MODESET_DL);\n    if (rc) return rc;", fail = "FAIL pre-issue rejection preserves head" },
+  { id = "gfx2_landing_before_quiesce", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/modeset.c", old = "    int rc = gfx2_surf_quiesce(s, GFX2_MODESET_DL);\n    if (rc) return rc;", new = "    gfx2_scan_ref_swap(a, head, s);\n    int rc = gfx2_surf_quiesce(s, GFX2_MODESET_DL);\n    if (rc) return rc;", fail = "FAIL pre-issue rejection preserves head" },
   { id = "gfx2_alias_fresh_deadline", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_planar_landing.c", old = "    alias_budget = end - tick;", new = "    alias_budget = 1000000;", fail = "FAIL alias failure publication" },
 ]
 
@@ -14795,6 +14980,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "順序 + 
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "sys/hal/gfx/gfx_internal.h",
   "sys/hal/gfx/v2/draw_bind.h",
   "sys/hal/gfx/v2/session.h",
   "sdk/include/os32/os32_gfx2_draw.h",
@@ -14828,7 +15014,7 @@ limits = "切替側の復元は未結線で期待 RED。候補の OLD_FINAL に�
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_endpoint_double_stop", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/backend_reg.c", old = "        stop_rc = detach_stopped_heads(old);", new = "        (void)detach_stopped_heads(old);\n        stop_rc = detach_stopped_heads(old);", fail = "FAIL endpoint restoration order" },
-  { id = "gfx2_new_old_final_drops_old", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/backend_reg.c", old = "        if (old) old->flags |= GFX2_AF_ACTIVE;", new = "        if (old && rc != OS32_ERR_AGAIN) old->flags |= GFX2_AF_ACTIVE;", fail = "FAIL endpoint restoration order" },
+  { id = "gfx2_new_old_final_drops_old", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/backend_reg.c", old = "        if (old) old->flags |= GFX2_AF_ACTIVE;", new = "        if (old && rc != OS32_ERR_BUSY) old->flags |= GFX2_AF_ACTIVE;", fail = "FAIL endpoint restoration order" },
   { id = "gfx2_of_saved_physical", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_endpoint_restore.c", old = "    kmemcpy(snapshot, logical, sizeof(snapshot));", new = "    kmemcpy(snapshot, aperture, sizeof(snapshot));", fail = "FAIL logical indices restored" },
 ]
 
@@ -14874,6 +15060,7 @@ expect = "実 tri_hal_mode で公開前の候補末行と初期化失敗で復�
 limits = "sync 初期化のエラーを注入。旧 CLIENT token/PTE 退役後に候補の窓で復元が呼ばれる現行動作は期待 RED"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_bind_busy_after_configure", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/backend_trident.c", old = "publish_mode();\n    return OS32_ERR_IO;", new = "publish_mode();\n    return hal_rc(rc);", fail = "FAIL old window and CLIENT lease" },
   { id = "gfx2_candidate_old_window", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/present.c", old = "d->mode.display.off + off, v", new = "off, v", fail = "FAIL candidate last row" },
   { id = "gfx2_candidate_restore_skipped", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/backend_trident.c", old = "    rc = trident_sync_bind(&device);\n    if (rc) return mode_failure(TRI_STEP_CLIENT, rc);", new = "    rc = trident_sync_bind(&device);\n    if (rc) return hal_rc(rc);", fail = "FAIL old window and CLIENT lease" },
 ]
@@ -14885,6 +15072,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "順序 + 
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "sys/hal/gfx/gfx_internal.h",
   "sys/hal/gfx/v2/draw_bind.h",
   "sys/hal/gfx/v2/session.h",
   "sdk/include/os32/os32_gfx2_draw.h",
@@ -16027,29 +16215,29 @@ expect = "専有面の切替・拒否・CUI 復帰で色の順・寸法・sid �
 limits = "ホストの試験用 provider と qemu-user で検査する。実表示はゲストで照合する。"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_cui_keeps_draw_context", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core_shutdown.inc", old = "if (bound) gfx2_binding_release(a0, &a0->head[0].binding);", new = "if (bound) (void)a0->head[0].binding;", fail = "CUI leave retires DRAW and returns dirty and context" },
+  { id = "gfx2_cui_keeps_draw_context", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core_shutdown.inc", old = "for (u32 h = 0; h < a0->heads; h++) gfx2_binding_release(a0, &a0->head[h].binding);", new = "(void)a0;", fail = "CUI leave retires DRAW and returns dirty and context" },
   { id = "gfx2_modeset_skips_palette_restore", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_bind.c", old = "if (changing) rc = gfx2_restore_palette16(a, (const u8 *)colors);", new = "if (changing) rc = 0;", fail = "restore RGB444 before regeneration" },
-  { id = "gfx2_modeset_keeps_old_draw", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_bind.c", old = "    gfx2_binding_invalidate(old);", new = "    (void)old;", fail = "mode_set retires old DISPLAY CLIENT DRAW" },
+  { id = "gfx2_modeset_keeps_old_draw", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_bind.c", old = "    gfx2_binding_invalidate(old);\n    gfx2_binding_release(a, old);\n    if (changing", new = "    (void)old;\n    gfx2_binding_release(a, old);\n    if (changing", fail = "mode_set retires old DISPLAY CLIENT DRAW" },
   { id = "gfx2_modeset_invalidates_rejected_draw", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_bind.c", old = "unchanged:\n    gfx2_binding_invalidate(&next);", new = "unchanged:\n    gfx2_binding_invalidate(old);\n    gfx2_binding_invalidate(&next);", fail = "rejected mode_set preserves old DRAW and returns candidate dirty" },
   { id = "gfx2_session_late_scroll", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "        display_scroll(vram_scroll_y, gfx_current_height, gfx_flip_enabled, gfx_scroll_page);\n    }\n    if (gfx_present_restore()) return OS32_ERR_IO;", new = "    }\n    if (gfx_present_restore()) return OS32_ERR_IO;\n    if (g_backend->bb_format == GFX_BB_PLANAR4)\n        display_scroll(vram_scroll_y, gfx_current_height, gfx_flip_enabled, gfx_scroll_page);", fail = "FAIL planar parent banks and dirty history" },
   { id = "gfx2_session_restore_scroll_origin", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "        display_scroll(vram_scroll_y, gfx_current_height, gfx_flip_enabled, gfx_scroll_page);", new = "        display_scroll(0, gfx_current_height, gfx_flip_enabled, gfx_scroll_page);", fail = "FAIL planar parent banks and dirty history" },
   { id = "gfx2_session_restore_scroll_rows", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/gfx_vram.c", old = "physical_y = (r->y + vram_scroll_y) % gfx_current_height;", new = "physical_y = r->h == gfx_current_height ? r->y : (r->y + vram_scroll_y) % gfx_current_height;", fail = "FAIL planar parent banks and dirty history" },
   { id = "gfx2_session_restore_scroll_page", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "        gfx_scroll_page = image->scroll_page;", new = "        gfx_scroll_page = gfx_display_page;", fail = "FAIL planar parent banks and dirty history" },
   { id = "gfx2_session_restore_one_bank", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_present.c", old = "        if (gfx_flip_enabled) gfx_planar_present_dirty(1);", new = "        (void)gfx_flip_enabled;", fail = "FAIL planar parent banks and dirty history" },
-  { id = "gfx2_session_restore_overwrite_previous", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "    dirty_queue = image->dirty;", new = "    dirty_queue = image->dirty;\n    prev_dirty = image->dirty;", fail = "FAIL planar parent banks and dirty history" },
+  { id = "gfx2_session_restore_overwrite_previous", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "image->pixels, image->bytes);\n    dirty_queue = image->dirty;", new = "image->pixels, image->bytes);\n    dirty_queue = image->dirty;\n    prev_dirty = image->dirty;", fail = "FAIL planar parent banks and dirty history" },
   { id = "gfx2_rebind_keeps_started", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core_init.inc", old = "    gfx_started = 0;", new = "    (void)gfx_started;", fail = "FAIL rebind failure clears active state" },
   { id = "gfx2_claim_reports_no_declaration", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "Error: gfx_init without GFX reservation", new = "Error: gfx_init without GFX declaration -> kill app", fail = "FAIL declared child reports missing reservation" },
   { id = "gfx2_session_heap_limit", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "if (!pgalloc_alloc_n_owner(LEDGER_OWNER_KERNEL, pages,", new = "if (bytes > 192u * 1024u || !pgalloc_alloc_n_owner(LEDGER_OWNER_KERNEL, pages,", fail = "FAIL 300 KiB parent snapshot" },
-  { id = "gfx2_session_public_present", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "if (gfx_present_restore()) return OS32_ERR_IO;", new = "gfx_present();", fail = "FAIL parent scan, draw and grant restoration" },
-  { id = "gfx2_session_current_grant", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "if (!publish_display(APP_ID_SHELL)) return 0;", new = "if (!publish_display(appslot_gfx_owner())) return 0;", fail = "FAIL OF parent grant on current adapter generation" },
+  { id = "gfx2_session_public_present", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "\n    if (gfx_present_restore()) return OS32_ERR_IO;", new = "\n    gfx_present();", fail = "FAIL parent scan, draw and grant restoration" },
+  { id = "gfx2_session_current_grant", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "if (!publish_display(APP_ID_SHELL)) return 0;\n    if (!image->has_draw)", new = "if (!publish_display(appslot_gfx_owner())) return 0;\n    if (!image->has_draw)", fail = "FAIL OF parent grant on current adapter generation" },
   { id = "gfx2_session_stop_cui", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "if (!gfx_started || display_provider_console_owns_scanout()) return 0;", new = "if (!gfx_started) return 0;", fail = "FAIL CUI scanout survives shell exit" },
   { id = "gfx2_session_recursive_cui", config = "pc98", when = "after_build", replace = "sys/platform/powermac/console_text.c", old = "pm_text_was_up = 0;\n    gfx_init();", new = "gfx_init();", fail = "FAIL OF console fallback runs once" },
   { id = "gfx2_session_leave_alias", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "int rc = v1_bridge_retire(a);", new = "int rc = 0;", fail = "FAIL child grant closed at leave" },
   { id = "gfx2_session_leave_grant", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "    appslot_gfx_access(0);\n    display_provider_raster_reset();\n    int rc = v1_bridge_retire(a);", new = "    display_provider_raster_reset();\n    int rc = v1_bridge_retire(a);", fail = "FAIL child grant closed at leave" },
   { id = "gfx2_session_busy_after_io", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/session.c", old = "if (rc) ops->console();\n    /* The snapshot", new = "if (rc) { ops->console(); return rc; }\n    /* The snapshot", fail = "FAIL failed session releases detached snapshot" },
   { id = "gfx2_session_restore_bind", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "if (start_display(image->legacy200) ||", new = "if ((start_display(image->legacy200), 0) ||", fail = "FAIL restore bind failure" },
-  { id = "gfx2_session_restore_grant_io", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "if (!publish_display(APP_ID_SHELL)) return 0;", new = "(void)publish_display(APP_ID_SHELL); return 0;", fail = "FAIL OF restore grant failure" },
-  { id = "gfx2_session_restore_present_io", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "if (gfx_present_restore()) return OS32_ERR_IO;", new = "(void)gfx_present_restore();", fail = "FAIL physical restore failure" },
+  { id = "gfx2_session_restore_grant_io", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "if (!publish_display(APP_ID_SHELL)) return 0;\n    if (!image->has_draw)", new = "(void)publish_display(APP_ID_SHELL); return 0;\n    if (!image->has_draw)", fail = "FAIL OF restore grant failure" },
+  { id = "gfx2_session_restore_present_io", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "\n    if (gfx_present_restore()) return OS32_ERR_IO;", new = "\n    (void)gfx_present_restore();", fail = "FAIL physical restore failure" },
   { id = "gfx2_session_rollback_skip", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/session.c", old = "if (ops->restore(image)) {", new = "if (0) {", fail = "FAIL child start rollback" },
   { id = "gfx2_session_reuses_reservation", config = "pc98", when = "after_build", replace = "sys/kern/exec/appslot.c", old = "handoff.child = 0;\n    return 1;", new = "return 1;", fail = "FAIL child start rollback" },
   { id = "gfx2_draw_readonly_lock", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/lock.c", old = "return rc ? rc : OS32_ERR_NOSYS;", new = "return rc ? rc : OS32_ERR_INVAL;", fail = "FAIL failed DRAW capture preserves parent binding" },
@@ -16109,6 +16297,8 @@ expect = "SDK 公開入口から所有・借用の寿命、退役と再 close、
 limits = "下位の表示・面・fence の応答は host の service 表。提供者の物理 mode/rollback は詳細1・2の結合時に照合する。"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_keep_rejected_candidate", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "int retire = retire_candidates(g, g->head.scanout_sid);", new = "if (rc) return rc;\n    int retire = retire_candidates(g, g->head.scanout_sid);", fail = "FAIL mode and borrowed lifetimes" },
+  { id = "gfx2_read_lost_head", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "if (session.adapter_gen != g->ag) return OS32_ERR_STALE;", new = "(void)session.adapter_gen;", fail = "FAIL lost mode set reads no head and frees no candidate" },
   { id = "gfx2_draw_l0_drop_pending", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "        return rc ? rc : refresh;", new = "        g->pending_candidate = 0; return rc ? rc : refresh;", fail = "FAIL mode refresh failure retains both owned scan surfaces" },
   { id = "gfx2_draw_l0_fixed_candidate", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "if (scan_pool) {", new = "if (mode.fmt) {", fail = "FAIL fixed packed mode through USER and WM" },
   { id = "gfx2_draw_l0_current_screen", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/surface.c", old = "s != s->gx->screen", new = "!s->gx->screen", fail = "FAIL mode and borrowed lifetimes" },
@@ -16359,13 +16549,13 @@ mutations = [
   { id = "gfx2_pc98_unwired_palette", config = "pc98", when = "after_build", replace = "sys/platform/pc98/gfx_selector.c", old = ".apply_palette = planar_apply_palette,", new = ".apply_palette = NULL,", fail = "FAIL PC-98 effective palette" },
   { id = "gfx2_pc98_dac16", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/planar_mode.c", old = "i < count && first + i < 16", new = "i < count", fail = "FAIL PC-98 effective palette" },
   { id = "gfx2_pc98_truncate", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/session_palette.c", old = "(((component & 255) + 8) / 17) * 17", new = "((component & 255) >> 4) * 17", fail = "FAIL PC-98 effective palette" },
-  { id = "gfx2_pc98_omit_capture", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "rc = draw->ops->rows(draw->screen.ctx, 0, &all, image->pixels + bytes, all.w);", new = "kmemset(image->pixels + bytes, 0, all.w * all.h);", fail = "FAIL PC-98 parent restoration" },
-  { id = "gfx2_pc98_read_bound_scan", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "rc = draw->ops->rows(draw->screen.ctx, 0, &all, image->pixels + bytes, all.w);", new = "rc = provider->session_read_scan(image->pixels + bytes, bytes);\n        if (!rc) rc = draw->ops->rows(draw->screen.ctx, 0, &all, image->pixels + bytes, all.w);", fail = "FAIL PC-98 parent restoration: first OUT during capture was not MODE_FF2" },
+  { id = "gfx2_pc98_omit_capture", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "rc = draw->ops->rows(draw->screen.ctx, 0, &all, pixels + bytes, all.w);", new = "kmemset(pixels + bytes, 0, all.w * all.h);", fail = "FAIL PC-98 parent restoration" },
+  { id = "gfx2_pc98_read_bound_scan", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "rc = draw->ops->rows(draw->screen.ctx, 0, &all, pixels + bytes, all.w);", new = "rc = provider->session_read_scan(pixels + bytes, bytes);\n        if (!rc) rc = draw->ops->rows(draw->screen.ctx, 0, &all, pixels + bytes, all.w);", fail = "FAIL PC-98 parent restoration: first OUT during capture was not MODE_FF2" },
   { id = "gfx2_pc98_omit_restore_commit", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "if (gfx2_commit_bound(b, (GXRect){0, 0, all.w, all.h})) goto failed_binding;", new = "/* leave the restored draw pending */", fail = "FAIL PC-98 parent restoration" },
   { id = "gfx2_pc98_late_restore_palette", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "if (gfx2_restore_palette16(a, rgb) ||\n            gfx2_mode_find(a, 0, a->head[0].mode_id, &mode) ||\n            gfx2_bind_draw(a, 0, &mode)) return OS32_ERR_IO;\n        struct gfx2_binding *b = &a->head[0].binding;\n        struct gfx2_rect all = {0, 0, mode.w, mode.h};\n        if (b->ops->rows(b->screen.ctx, 1, &all, image->pixels + image->bytes, all.w))\n            goto failed_binding;\n        gfx2_dirty_mark(b, &all);\n        if (gfx2_commit_bound(b, (GXRect){0, 0, all.w, all.h})) goto failed_binding;", new = "if (gfx2_mode_find(a, 0, a->head[0].mode_id, &mode) ||\n            gfx2_bind_draw(a, 0, &mode)) return OS32_ERR_IO;\n        struct gfx2_binding *b = &a->head[0].binding;\n        struct gfx2_rect all = {0, 0, mode.w, mode.h};\n        if (b->ops->rows(b->screen.ctx, 1, &all, image->pixels + image->bytes, all.w))\n            goto failed_binding;\n        gfx2_dirty_mark(b, &all);\n        if (gfx2_commit_bound(b, (GXRect){0, 0, all.w, all.h})) goto failed_binding;\n        if (gfx2_restore_palette16(a, rgb)) goto failed_binding;", fail = "FAIL PC-98 parent restoration" },
   { id = "gfx2_pc98_raw_restore_pages", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "if (gfx2_commit_bound(b, (GXRect){0, 0, all.w, all.h})) goto failed_binding;", new = "if (gfx2_commit_bound(b, (GXRect){0, 0, all.w, all.h})) goto failed_binding;\n        gfx_display_page = image->display_page;\n        display_flip_pages(gfx_display_page, gfx_display_page ^ 1);", fail = "FAIL PC-98 parent restoration" },
-  { id = "gfx2_pc98_restore_only_dirty", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "        gfx2_dirty_mark(b, &all);", new = "        /* commit only pending damage */", fail = "FAIL PC-98 parent restoration" },
-  { id = "gfx2_pc98_capture_front", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "rc = draw->ops->rows(draw->screen.ctx, 0, &all, image->pixels + bytes, all.w);", new = "rc = draw->ops->rows(draw->screen.ctx, 0, &all, image->pixels + bytes, all.w);\n        if (!rc && provider->session_read_scan) {\n            rc = provider->session_read_scan(image->pixels, bytes);\n            for (unsigned i = 0; i < (unsigned)all.w * all.h; ++i)\n                if (!image->pixels[bytes+i])\n                    for (unsigned plane = 0; plane < 4; ++plane)\n                        image->pixels[bytes+i] |= ((image->pixels[plane * GFX_PLANE_SZ + i/8] >> (7-i%8)) & 1) << plane;\n            kmemcpy(image->pixels, bb[0], bytes);\n        }", fail = "FAIL PC-98 parent restoration: undrawn pixel after resume" },
+  { id = "gfx2_pc98_restore_only_dirty", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "            goto failed_binding;\n        gfx2_dirty_mark(b, &all);", new = "            goto failed_binding;\n        /* commit only pending damage */", fail = "FAIL PC-98 parent restoration" },
+  { id = "gfx2_pc98_capture_front", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "rc = draw->ops->rows(draw->screen.ctx, 0, &all, pixels + bytes, all.w);", new = "rc = draw->ops->rows(draw->screen.ctx, 0, &all, pixels + bytes, all.w);\n        if (!rc && provider->session_read_scan) {\n            rc = provider->session_read_scan(pixels, bytes);\n            for (unsigned i = 0; i < (unsigned)all.w * all.h; ++i)\n                if (!pixels[bytes+i])\n                    for (unsigned plane = 0; plane < 4; ++plane)\n                        pixels[bytes+i] |= ((pixels[plane * GFX_PLANE_SZ + i/8] >> (7-i%8)) & 1) << plane;\n            kmemcpy(pixels, bb[0], bytes);\n        }", fail = "FAIL PC-98 parent restoration: undrawn pixel after resume" },
   { id = "gfx2_pc98_display_lease", config = "pc98", when = "after_build", replace = "sys/kern/exec/lease.c", old = "source->role == LEDGER_ROLE_DISPLAY && exec_surface_planar_bound()", new = "source->role == LEDGER_ROLE_DISPLAY && !exec_surface_planar_bound()", fail = "FAIL PC-98 parent lease" },
   { id = "gfx2_pc98_double_shutdown", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core_shutdown.inc", old = "if (g_backend && g_backend->shutdown) g_backend->shutdown();", new = "if (g_backend && g_backend->shutdown) g_backend->shutdown();\n    if (g_backend && g_backend->shutdown) g_backend->shutdown();", fail = "FAIL PC-98 shutdown pages" },
 ]
@@ -16832,4 +17022,562 @@ mutations = [
   { id = "gfx2_pc98_window_commit", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/window_copy.c", old = "return gfx2_copy_bound_rect(s, src, draw, (GXRect){dx, dy, src.w, src.h});", new = "rc = gfx2_copy_bound_rect(s, src, draw, (GXRect){dx, dy, src.w, src.h});\n    return rc ? rc : gfx2_commit_bound(draw, (GXRect){dx, dy, src.w, src.h});", fail = "FAIL PC-98 window copy and present" },
   { id = "gfx2_pc98_stop_unbind", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "static int stop_display(void)\n{", new = "static int stop_display(void)\n{\n    gfx2_unbind_window(1u << 16);", fail = "FAIL PC-98 window return" },
   { id = "gfx2_pc98_window_ref", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/window_copy.c", old = "    *slot = (struct window_binding){window", new = "    gfx2_scan_ref_get(s);\n    *slot = (struct window_binding){window", fail = "FAIL PC-98 window free" },
+]
+[[check]]
+id = "gfx2_packed_core"
+x86_seconds = { pc98 = 45 }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "製品接続後の受入" }
+subsystem = "gfx"
+level = "L2"
+sources = [
+  "lib/serial_diag.h",
+  "sdk/include/os32/os32_generations.h",
+  "sdk/include/os32/os32_gfx2.h",
+  "sdk/include/os32/os32_gfx2_draw.h",
+  "sdk/include/os32/os32_gui_shared.h",
+  "sdk/include/os32/os32_host_notice.h",
+  "sdk/include/os32/os32_in2.h",
+  "sdk/include/os32/os32_kapi_generated.h",
+  "sdk/include/os32/os32_kapi_shared.h",
+  "sdk/include/os32/os32_kbd_policy.h",
+  "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h",
+  "sdk/include/os32/os32_snd2.h",
+  "sdk/include/os32/os32_surface.h",
+  "sdk/include/os32/os32_v86s.h",
+  "sdk/include/os32/os32_ver_info.h",
+  "sys/arch/x86/arch_copy.h",
+  "sys/arch/x86/arch_exec_storage.h",
+  "sys/arch/x86/arch_io.h",
+  "sys/arch/x86/arch_jmp_storage.h",
+  "sys/arch/x86/x86_flags.h",
+  "sys/dev/video/of_fb/of_fb_kind.h",
+  "sys/fs/fd_redirect.h",
+  "sys/fs/vfs_stdin.h",
+  "sys/hal/gfx/gfx.h",
+  "sys/hal/gfx/gfx_core.c",
+  "sys/hal/gfx/gfx_core_api.inc",
+  "sys/hal/gfx/gfx_core_bridge.inc",
+  "sys/hal/gfx/gfx_core_framebuffer.inc",
+  "sys/hal/gfx/gfx_core_init.inc",
+  "sys/hal/gfx/gfx_core_shutdown.inc",
+  "sys/hal/gfx/gfx_core_surface.inc",
+  "sys/hal/gfx/gfx_dirty.c",
+  "sys/hal/gfx/gfx_dirty.h",
+  "sys/hal/gfx/gfx_emergency.h",
+  "sys/hal/gfx/gfx_hal2.h",
+  "sys/hal/gfx/gfx_internal.h",
+  "sys/hal/gfx/gfx_policy.h",
+  "sys/hal/gfx/gfx_present.c",
+  "sys/hal/gfx/gfx_present_contract.h",
+  "sys/hal/gfx/gfx_scroll.c",
+  "sys/hal/gfx/palette.h",
+  "sys/hal/gfx/v2/display.c",
+  "sys/hal/gfx/v2/draw_bind.c",
+  "sys/hal/gfx/v2/draw_bind.h",
+  "sys/hal/gfx/v2/draw_dirty.c",
+  "sys/hal/gfx/v2/enum.c",
+  "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/extended.h",
+  "sys/hal/gfx/v2/gfx2_fmt.h",
+  "sys/hal/gfx/v2/gfx2_int.h",
+  "sys/hal/gfx/v2/gfx2_sw.h",
+  "sys/hal/gfx/v2/lock.c",
+  "sys/hal/gfx/v2/modeset.c",
+  "sys/hal/gfx/v2/palette_state.c",
+  "sys/hal/gfx/v2/reserved_caps.h",
+  "sys/hal/gfx/v2/session.c",
+  "sys/hal/gfx/v2/session.h",
+  "sys/hal/gfx/v2/session_palette.c",
+  "sys/hal/gfx/v2/submit.c",
+  "sys/hal/gfx/v2/surface.c",
+  "sys/hal/gfx/v2/v1_bridge.c",
+  "sys/hal/gfx/v2/window_copy.c",
+  "sys/include/app_ids.h",
+  "sys/include/appmem_types.h",
+  "sys/include/callconv.h",
+  "sys/include/con_sink.h",
+  "sys/include/console.h",
+  "sys/include/copy_units.h",
+  "sys/include/display_provider.h",
+  "sys/include/exec_arch.h",
+  "sys/include/exec_caller_contract.h",
+  "sys/include/gfx_format.h",
+  "sys/include/gfx_hal.h",
+  "sys/include/gfx_lifecycle.h",
+  "sys/include/gfx_measure_wire.h",
+  "sys/include/gfx_mode.h",
+  "sys/include/gfx_sync.h",
+  "sys/include/io.h",
+  "sys/include/kdebug_measure.h",
+  "sys/include/kdebug_resident_contract.h",
+  "sys/include/kprintf.h",
+  "sys/include/ksetjmp.h",
+  "sys/include/memmap.h",
+  "sys/include/osri_view_contract.h",
+  "sys/include/redir_access.h",
+  "sys/include/sys.h",
+  "sys/include/types.h",
+  "sys/include/user_read_contract.h",
+  "sys/input/input_context.h",
+  "sys/kern/console/console_dual.h",
+  "sys/kern/console/display_restore.h",
+  "sys/kern/exec/appslot.c",
+  "sys/kern/exec/appslot.h",
+  "sys/kern/exec/appslot_park.inc",
+  "sys/kern/exec/appslot_selftest.inc",
+  "sys/kern/exec/appslot_transition.inc",
+  "sys/kern/exec/exec.h",
+  "sys/kern/exec/exec_hooks.h",
+  "sys/kern/exec/exec_surface.h",
+  "sys/kern/exec/lease.h",
+  "sys/kern/exec/surface_limits.h",
+  "sys/kern/exec/surface_query.h",
+  "sys/kern/gfx/osri/gfx_osri_view.h",
+  "sys/kern/gui.h",
+  "sys/kern/kstring.h",
+  "sys/kern/kstring_c.c",
+  "sys/kern/mm/kmalloc.h",
+  "sys/kern/mm/paging.h",
+  "sys/kern/mm/pgalloc.h",
+  "sys/kern/mm/physmem.h",
+  "sys/platform/pc98/pc98.h",
+  "sys/platform/pc98/platform_display_fallback.h",
+  "sys/platform/pc98/platform_gfx_init.h",
+  "sys/platform/pc98/platform_io.h",
+  "sys/platform/pc98/platform_pic.h",
+  "sys/platform/pc98/video/pc98_kind.h",
+  "tests/support/fixtures/fm_control/check.h",
+  "tests/support/fixtures/gfx2/gfx2_packed_core.c",
+  "tests/support/fixtures/gfx2/gfx2_session_switch.c",
+  "tests/support/gfx2_host.py",
+  "tools/ops/kernel_includes.py",
+]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "packed display transitions and restoration"
+limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx2_cui_post_shutdown_state", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core_shutdown.inc", old = "    if (g_backend && g_backend->shutdown) g_backend->shutdown();\n    if (display_provider_restore_fallback(g_backend)) {\n        gfx_current_height = GFX_HEIGHT;\n        gfx_flip_enabled = gfx_display_page = 0;\n        /* The selected output is now 98 even while GeForce remains usable. */\n        gfx_select_mode(DISPLAY_FALLBACK_BACKEND, 0);\n        g_backend = DISPLAY_FALLBACK_BACKEND;\n        int rc = gfx2_register_selected();\n        gfx_bind_client();\n        if (rc) {\n            /* Restore the console with graphics leases still unpublished. */\n            display_provider_console_return();\n            return bound ? OS32_ERR_IO : 0;\n        }\n    } else {\n        if (a0) gfx2_detach_stopped_heads(a0);\n    }\nrebind:\n    gfx2_planar_head_mode(a0, 0);\n    if (bound)\n        for (u32 h = 0; h < a0->heads; h++) gfx2_binding_release(a0, &a0->head[h].binding);\n    gfx_reinit_surfaces(1);\n    display_provider_console_return();\n    return bound && a0->state == GFX2_AD_LOST_HELD ? OS32_ERR_IO : 0;", new = "    if (g_backend && g_backend->shutdown) g_backend->shutdown();\n    bool held = a0 && a0->state == GFX2_AD_LOST_HELD;\n    if (display_provider_restore_fallback(g_backend)) {\n        gfx_current_height = GFX_HEIGHT;\n        gfx_flip_enabled = gfx_display_page = 0;\n        /* The selected output is now 98 even while GeForce remains usable. */\n        gfx_select_mode(DISPLAY_FALLBACK_BACKEND, 0);\n        g_backend = DISPLAY_FALLBACK_BACKEND;\n        int rc = gfx2_register_selected();\n        gfx_bind_client();\n        if (rc) {\n            /* Restore the console with graphics leases still unpublished. */\n            display_provider_console_return();\n            return bound ? OS32_ERR_IO : 0;\n        }\n    } else {\n        if (a0) gfx2_detach_stopped_heads(a0);\n    }\nrebind:\n    gfx2_planar_head_mode(a0, 0);\n    if (bound)\n        for (u32 h = 0; h < a0->heads; h++) gfx2_binding_release(a0, &a0->head[h].binding);\n    gfx_reinit_surfaces(1);\n    display_provider_console_return();\n    return bound && held ? OS32_ERR_IO : 0;", fail = "FAIL packed display transition" },
+  { id = "gfx2_publish_before_restore_bind", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "    gfx2_pal_set(info.colors, 256 - info.colors, snapshot->colors + info.colors);", new = "    gfx2_pal_set(info.colors, 256 - info.colors, snapshot->colors + info.colors);\n    if (publish_display(APP_ID_SHELL)) return OS32_ERR_IO;", fail = "FAIL packed display transition" },
+  { id = "gfx2_palette_per_head", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "    struct packed_parent *snapshot = (struct packed_parent *)image->pixels;\n    for (u32 h = 0; h < a->heads; h++) {\n        struct parent_head *saved = &snapshot->head[h];\n        if (!saved->scan && !saved->scan_alias) continue;\n        struct gfx2_surf *scan = saved->scan;\n        if (!scan) scan = gfx2_find_alias(a->index, h, GFX2_ROLE_DISPLAY);\n        if (!scan) return OS32_ERR_IO;\n        if (a->head[h].scan_sid == scan->sid && a->head[h].mode_id == saved->mode_id &&\n            a->head[h].conn_mask == saved->conn_mask) continue;\n        GFX2_ModeInfo mode;\n        if (gfx2_mode_find(a, h, saved->mode_id, &mode) ||\n            gfx2_mode_apply(a, h, saved->conn_mask, &mode, scan)) return OS32_ERR_IO;\n    }\n    if (g_backend->bb_size != image->bytes) return OS32_ERR_IO;\n    if (image->has_scan) {\n        kmemcpy(bb[0], snapshot->pixels + image->bytes, image->bytes);\n        if (gfx_present_restore()) return OS32_ERR_IO;\n    }\n    kmemcpy(bb[0], snapshot->pixels, image->bytes);\n    GFX2_SessionInfo info;\n    if (gfx2_session_info(a->index, &info)) return OS32_ERR_IO;\n    if (info.colors && gfx2_palette_update(a, 0, info.colors, snapshot->colors)) return OS32_ERR_IO;", new = "    struct packed_parent *snapshot = (struct packed_parent *)image->pixels;\n    for (u32 h = 0; h < a->heads; h++) {\n        struct parent_head *saved = &snapshot->head[h];\n        if (!saved->scan && !saved->scan_alias) continue;\n        struct gfx2_surf *scan = saved->scan;\n        if (!scan) scan = gfx2_find_alias(a->index, h, GFX2_ROLE_DISPLAY);\n        if (!scan) return OS32_ERR_IO;\n        if (a->head[h].scan_sid == scan->sid && a->head[h].mode_id == saved->mode_id &&\n            a->head[h].conn_mask == saved->conn_mask) continue;\n        GFX2_ModeInfo mode;\n        if (gfx2_mode_find(a, h, saved->mode_id, &mode) ||\n            gfx2_mode_apply(a, h, saved->conn_mask, &mode, scan)) return OS32_ERR_IO;\n    GFX2_SessionInfo info;\n    if (gfx2_session_info(a->index, &info)) return OS32_ERR_IO;\n    if (info.colors && gfx2_palette_update(a, 0, info.colors, snapshot->colors)) return OS32_ERR_IO;\n    }\n    if (g_backend->bb_size != image->bytes) return OS32_ERR_IO;\n    if (image->has_scan) {\n        kmemcpy(bb[0], snapshot->pixels + image->bytes, image->bytes);\n        if (gfx_present_restore()) return OS32_ERR_IO;\n    }\n    kmemcpy(bb[0], snapshot->pixels, image->bytes);\n    GFX2_SessionInfo info; gfx2_session_info(a->index,&info);", fail = "FAIL packed display transition" },
+  { id = "gfx2_palette_before_modes", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "    struct packed_parent *snapshot = (struct packed_parent *)image->pixels;\n    for (u32 h = 0; h < a->heads; h++) {\n        struct parent_head *saved = &snapshot->head[h];\n        if (!saved->scan && !saved->scan_alias) continue;\n        struct gfx2_surf *scan = saved->scan;\n        if (!scan) scan = gfx2_find_alias(a->index, h, GFX2_ROLE_DISPLAY);\n        if (!scan) return OS32_ERR_IO;\n        if (a->head[h].scan_sid == scan->sid && a->head[h].mode_id == saved->mode_id &&\n            a->head[h].conn_mask == saved->conn_mask) continue;\n        GFX2_ModeInfo mode;\n        if (gfx2_mode_find(a, h, saved->mode_id, &mode) ||\n            gfx2_mode_apply(a, h, saved->conn_mask, &mode, scan)) return OS32_ERR_IO;\n    }\n    if (g_backend->bb_size != image->bytes) return OS32_ERR_IO;\n    if (image->has_scan) {\n        kmemcpy(bb[0], snapshot->pixels + image->bytes, image->bytes);\n        if (gfx_present_restore()) return OS32_ERR_IO;\n    }\n    kmemcpy(bb[0], snapshot->pixels, image->bytes);\n    GFX2_SessionInfo info;\n    if (gfx2_session_info(a->index, &info)) return OS32_ERR_IO;\n    if (info.colors && gfx2_palette_update(a, 0, info.colors, snapshot->colors)) return OS32_ERR_IO;", new = "    struct packed_parent *snapshot = (struct packed_parent *)image->pixels;\n    GFX2_SessionInfo info;\n    if (gfx2_session_info(a->index, &info)) return OS32_ERR_IO;\n    if (info.colors && gfx2_palette_update(a, 0, info.colors, snapshot->colors)) return OS32_ERR_IO;\n    for (u32 h = 0; h < a->heads; h++) {\n        struct parent_head *saved = &snapshot->head[h];\n        if (!saved->scan && !saved->scan_alias) continue;\n        struct gfx2_surf *scan = saved->scan;\n        if (!scan) scan = gfx2_find_alias(a->index, h, GFX2_ROLE_DISPLAY);\n        if (!scan) return OS32_ERR_IO;\n        if (a->head[h].scan_sid == scan->sid && a->head[h].mode_id == saved->mode_id &&\n            a->head[h].conn_mask == saved->conn_mask) continue;\n        GFX2_ModeInfo mode;\n        if (gfx2_mode_find(a, h, saved->mode_id, &mode) ||\n            gfx2_mode_apply(a, h, saved->conn_mask, &mode, scan)) return OS32_ERR_IO;\n    }\n    if (g_backend->bb_size != image->bytes) return OS32_ERR_IO;\n    if (image->has_scan) {\n        kmemcpy(bb[0], snapshot->pixels + image->bytes, image->bytes);\n        if (gfx_present_restore()) return OS32_ERR_IO;\n    }\n    kmemcpy(bb[0], snapshot->pixels, image->bytes);\n", fail = "FAIL packed display transition" },
+  { id = "gfx2_cui_keep_dirty", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core_shutdown.inc", old = "        gfx2_binding_invalidate", new = "        if (a0->state != GFX2_AD_LOST_HELD) gfx2_binding_invalidate", fail = "FAIL packed display transition" },
+  { id = "gfx2_cui_active_state", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core_shutdown.inc", old = "return bound && a0->state ==", new = "return bound && gfx2_active()->state ==", fail = "FAIL packed display transition" },
+  { id = "gfx2_cui_discard_io", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core_shutdown.inc", old = "return bound && a0->state == GFX2_AD_LOST_HELD ? OS32_ERR_IO : 0;", new = "return 0;", fail = "FAIL packed display transition" },
+  { id = "gfx2_cui_raw_io", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core_shutdown.inc", old = "return bound && a0->state ==", new = "return a0 && a0->state ==", fail = "FAIL packed display transition" },
+  { id = "gfx2_cui_bound_first", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core_shutdown.inc", old = "        bound = true;", new = "        bound = h == 0;", fail = "FAIL packed display transition" },
+  { id = "gfx2_cui_release_first", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core_shutdown.inc", old = "h < a0->heads; h++) gfx2_binding_release", new = "h < 1; h++) gfx2_binding_release", fail = "FAIL packed display transition" },
+  { id = "gfx2_palette_without_grant", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/display.c", old = "    struct gfx2_adapter *a; struct gfx2_caller c;\n    int rc = context(id, 0, 1, &a, &c);\n    if (rc) return rc;\n    if (!rgb || first >= 256", new = "    struct gfx2_adapter *a=gfx2_adapter_get(id);\n    if (!rgb || first >= 256", fail = "FAIL packed display transition" },
+  { id = "gfx2_palette_shadow_before_issue", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/session_palette.c", old = "        int rc = a->be->palette", new = "        gfx2_pal_set(first,count,colors);\n        int rc = a->be->palette", fail = "FAIL packed display transition" },
+  { id = "gfx2_omit_restore_scan", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "gfx2_mode_apply(a, h, saved->conn_mask, &mode, scan)", new = "0", fail = "FAIL packed display transition" },
+  { id = "gfx2_retain_failed_restore", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "failed:\n    for (u32 h = 0; h < a->heads; h++)", new = "failed:\n    for (u32 h = 0; h < 0; h++)", fail = "FAIL packed display transition" },
+  { id = "gfx2_omit_restore_damage", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "goto failed;\n        gfx2_dirty_mark(b, &all);", new = "goto failed;", fail = "FAIL packed display transition" },
+  { id = "gfx2_restore_rounded_palette", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "gfx2_palette_update(a, 0, info.colors, snapshot->colors)", new = "gfx2_restore_palette16(a, (const u8 *)snapshot->colors)", fail = "FAIL packed display transition" },
+  { id = "gfx2_restore_gated_palette", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "gfx2_palette_update(a, 0, info.colors, snapshot->colors)", new = "gfx2_palette_apply(a->index, 0, info.colors, snapshot->colors)", fail = "FAIL packed display transition" },
+  { id = "gfx2_restore_palette16", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "gfx2_palette_update(a, 0, info.colors, snapshot->colors)", new = "gfx2_palette_update(a, 0, 16, snapshot->colors)", fail = "FAIL packed display transition" },
+  { id = "gfx2_restore_default_mode", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "gfx2_mode_find(a, h, saved->mode_id, &mode)", new = "gfx2_mode_find(a, h, 1, &mode)", fail = "FAIL packed display transition" },
+  { id = "gfx2_restore_first_head", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "struct packed_parent *snapshot = (struct packed_parent *)image->pixels;\n    for (u32 h = 0; h < a->heads; h++)", new = "struct packed_parent *snapshot = (struct packed_parent *)image->pixels;\n    for (u32 h = 0; h < 1; h++)", fail = "FAIL packed display transition" },
+  { id = "gfx2_drop_snapshot_scan", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "if (heads[h].scan) gfx2_scan_ref_get(heads[h].scan);", new = "(void)heads;", fail = "FAIL packed display transition" },
+  { id = "gfx2_recovery_keep_held", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/modeset.c", old = "else a->state = a->be->stop(a->ctx) ? GFX2_AD_LOST_HELD : GFX2_AD_LOST;", new = "else if (a->be->stop(a->ctx)) a->state = GFX2_AD_LOST_HELD;", fail = "FAIL packed display transition" },
+  { id = "gfx2_recovery_omit_stop", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/modeset.c", old = "else a->state = a->be->stop(a->ctx) ? GFX2_AD_LOST_HELD : GFX2_AD_LOST;", new = "else a->state = GFX2_AD_LOST;", fail = "FAIL packed display transition" },
+  { id = "gfx2_issue_before_prepare", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/modeset.c", old = "    if (bound) rc = gfx2_bind_prepare(a, head, &mode, &next);\n    else if (fixed) rc = gfx2_raw_ready(a, head);\n    else rc = 0;\n    if (rc) return rc;\n    rc = gfx2_mode_apply(a, head, conn_mask, &mode, s);", new = "    rc = gfx2_mode_apply(a, head, conn_mask, &mode, s);\n    if (rc) return rc;\n    if (bound) rc = gfx2_bind_prepare(a, head, &mode, &next);\n    else if (fixed) rc = gfx2_raw_ready(a, head);\n    else rc = 0;\n    if (rc) return rc;", fail = "FAIL packed display transition" },
+  { id = "gfx2_abort_keeps_reserved_ctx", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_bind.c", old = "    a->v1->native_release(next->screen.ctx);", new = "    if (a->state != GFX2_AD_LOST_HELD) a->v1->native_release(next->screen.ctx);", fail = "FAIL packed display transition" },
+  { id = "gfx2_publish_reserved_draw", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_bind.c", old = "    next->alias->usage &=", new = "    a->head[head].binding = *next;\n    next->alias->usage &=", fail = "FAIL packed display transition" },
+  { id = "gfx2_stale_binding", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_bind.c", old = "!b->alias || b->generation != a->gen", new = "!b->alias", fail = "FAIL packed display transition" },
+  { id = "gfx2_prepare_only_alias", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/modeset.c", old = "bool bound = mode.fmt && a->head[head].binding.alias;", new = "bool bound = mode.fmt && (s->flags & GFX2_SF_ALIAS) && a->head[head].binding.alias;", fail = "FAIL packed display transition" },
+  { id = "gfx2_skip_raw_ready", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/modeset.c", old = "else if (fixed) rc = gfx2_raw_ready(a, head);", new = "else if (fixed) rc = 0;", fail = "FAIL packed display transition" },
+  { id = "gfx2_commit_error", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/modeset.c", old = "if (rc) gfx2_bind_abort(a, &next);", new = "if (rc) gfx2_bind_commit(a, head, &next);", fail = "FAIL packed display transition" },
+  { id = "gfx2_no_abort", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/modeset.c", old = "if (rc) gfx2_bind_abort(a, &next);", new = "if (rc) (void)0;", fail = "FAIL packed display transition" },
+  { id = "gfx2_present_head_zero", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/display.c", old = "rc = gfx2_binding_get(a, head, &binding);", new = "rc = gfx2_binding_get(a, 0, &binding);", fail = "FAIL packed display transition" },
+  { id = "gfx2_raw_head_zero", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/surface.c", old = "struct gfx2_surf *s = gfx2_find_alias(adapter, head, role);", new = "struct gfx2_surf *s = gfx2_find_alias(adapter, 0, role);", fail = "FAIL packed display transition" },
+  { id = "gfx2_bind_on_enter", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "    return gfx_started ? 0 : OS32_ERR_IO;", new = "    if (gfx_started) { u32 sid; gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&sid); }\n    return gfx_started ? 0 : OS32_ERR_IO;", fail = "FAIL packed display transition" },
+  { id = "gfx2_present_at_commit", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_bind.c", old = "    *old = *next;", new = "    *old = *next;\n    old->ops->present(old->screen.ctx,&(struct gfx2_rect){0,0,old->alias->w,old->alias->h});", fail = "FAIL packed display transition" },
+  { id = "gfx2_read_at_commit", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_bind.c", old = "    next->screen.draw.adapter = a->index;", new = "    struct gfx2_rect pixel = {0,0,1,1};\n    u8 value;\n    next->ops->rows(next->screen.ctx,0,&pixel,&value,1);\n    next->screen.draw.adapter = a->index;", fail = "FAIL packed display transition" },
+  { id = "gfx2_bind_during_flip", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_bind.c", old = "if (a->head[head].pend_sid) return OS32_ERR_BUSY;", new = "(void)head;", fail = "FAIL packed display transition" },
+  { id = "gfx2_ignore_bind_failure", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_bind.c", old = "    if (rc) gfx2_binding_invalidate(next);\n    return rc;", new = "    return 0;", fail = "FAIL packed display transition" },
+
+]
+
+[[check]]
+id = "gfx2_gf_recover"
+x86_seconds = { pc98 = 1 }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "製品接続後の受入" }
+subsystem = "gfx"
+level = "L2"
+sources = [
+  "sdk/include/os32/os32_generations.h",
+  "sdk/include/os32/os32_gfx2.h",
+  "sdk/include/os32/os32_host_notice.h",
+  "sdk/include/os32/os32_in2.h",
+  "sdk/include/os32/os32_kapi_generated.h",
+  "sdk/include/os32/os32_kapi_shared.h",
+  "sdk/include/os32/os32_kbd_policy.h",
+  "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h",
+  "sdk/include/os32/os32_snd2.h",
+  "sdk/include/os32/os32_surface.h",
+  "sdk/include/os32/os32_v86s.h",
+  "sdk/include/os32/os32_ver_info.h",
+  "sys/arch/x86/arch_copy.h",
+  "sys/arch/x86/arch_io.h",
+  "sys/arch/x86/x86_flags.h",
+  "sys/dev/pci/pci_decode.h",
+  "sys/dev/video/geforce/accel.h",
+  "sys/dev/video/geforce/command.h",
+  "sys/dev/video/geforce/diag/gfinit_decode.h",
+  "sys/dev/video/geforce/diag/gfinit_pll.h",
+  "sys/dev/video/geforce/diag/gfinit_wire.h",
+  "sys/dev/video/geforce/diag/recover.h",
+  "sys/dev/video/geforce/diag/recover_gf.h",
+  "sys/dev/video/geforce/display/api.h",
+  "sys/dev/video/geforce/display/data.h",
+  "sys/dev/video/geforce/foundation.h",
+  "sys/dev/video/geforce/geforce_module.h",
+  "sys/dev/video/geforce/gf_load_state.h",
+  "sys/dev/video/geforce/gf_v2.h",
+  "sys/dev/video/geforce/gf_v2_display.c",
+  "sys/dev/video/geforce/gf_v2_fence.c",
+  "sys/dev/video/geforce/gf_v2_gart.c",
+  "sys/dev/video/geforce/gf_v2_life.c",
+  "sys/dev/video/geforce/gfinit_mode.h",
+  "sys/dev/video/geforce/instmem.c",
+  "sys/dev/video/geforce/internal.h",
+  "sys/dev/video/geforce/scripts.h",
+  "sys/dev/video/geforce/stop_state.h",
+  "sys/dev/video/geforce/vram_layout.h",
+  "sys/dev/video/geforce/vram_view.h",
+  "sys/hal/gfx/gfx.h",
+  "sys/hal/gfx/gfx_hal2.h",
+  "sys/hal/gfx/gfx_internal.h",
+  "sys/hal/gfx/gfx_policy.h",
+  "sys/hal/gfx/palette.h",
+  "sys/hal/gfx/v2/draw_bind.h",
+  "sys/hal/gfx/v2/gfx2_fmt.h",
+  "sys/hal/gfx/v2/gfx2_int.h",
+  "sys/hal/gfx/v2/gfx2_sw.h",
+  "sys/hal/gfx/v2/modeset.c",
+  "sys/include/appmem_types.h",
+  "sys/include/callconv.h",
+  "sys/include/copy_units.h",
+  "sys/include/display_provider.h",
+  "sys/include/geforce_contract.h",
+  "sys/include/gfinit_contract.h",
+  "sys/include/gfx_format.h",
+  "sys/include/gfx_hal.h",
+  "sys/include/gfx_mode.h",
+  "sys/include/gfx_sync.h",
+  "sys/include/io.h",
+  "sys/include/kprintf.h",
+  "sys/include/memmap.h",
+  "sys/include/pci_decode_contract.h",
+  "sys/include/pci_dev_contract.h",
+  "sys/include/recover_window_contract.h",
+  "sys/include/sys.h",
+  "sys/include/types.h",
+  "sys/include/video_service.h",
+  "sys/kern/exec/surface_limits.h",
+  "sys/kern/mm/paging.h",
+  "sys/kern/mm/pgalloc.h",
+  "sys/kern/mm/physmem.h",
+  "sys/kern/module/module_image.h",
+  "sys/kern/module/module_runtime.h",
+  "sys/kern/module/module_schema.h",
+  "sys/platform/pc98/pc98.h",
+  "sys/platform/pc98/platform_display_fallback.h",
+  "sys/platform/pc98/platform_gfx_init.h",
+  "sys/platform/pc98/platform_io.h",
+  "sys/platform/pc98/platform_pic.h",
+  "tests/support/fixtures/gfx2/gf_modeset_endpoint.h",
+  "tests/support/fixtures/gfx2/gfx2_gf_recover.c",
+  "tests/support/gfx2_host.py",
+  "tools/ops/kernel_includes.py",
+]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
+needs = []
+expect = "GF restart failure and epoch fence"
+limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx2_late_epoch", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_life.c", old = "    g->epoch = c->ch->epoch;\n    gf3_range_query_set(g->g3, gf_v2_gart_range, g);\n    rc = gf_v2_gart_start(g, dl);\n    if (rc) return rc;\n", new = "    gf3_range_query_set(g->g3, gf_v2_gart_range, g);\n    rc = gf_v2_gart_start(g, dl);\n    if (rc) return rc;\n    g->epoch = c->ch->epoch;\n", fail = "FAIL gf recover" },
+  { id = "gfx2_start_returns_provider_rc", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_display.c", old = "rc = gf_v2_start(g, dl); if (rc) return OS32_ERR_IO;", new = "rc = gf_v2_start(g, dl); if (rc) return gf_v2_rc(rc);", fail = "FAIL gf recover" },
+
+]
+
+[[check]]
+id = "gfx2_gf_pll"
+x86_seconds = { pc98 = 1 }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "製品接続後の受入" }
+subsystem = "gfx"
+level = "L2"
+sources = [
+  "sdk/include/os32/os32_generations.h",
+  "sdk/include/os32/os32_gfx2.h",
+  "sdk/include/os32/os32_host_notice.h",
+  "sdk/include/os32/os32_in2.h",
+  "sdk/include/os32/os32_kapi_generated.h",
+  "sdk/include/os32/os32_kapi_shared.h",
+  "sdk/include/os32/os32_kbd_policy.h",
+  "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h",
+  "sdk/include/os32/os32_snd2.h",
+  "sdk/include/os32/os32_surface.h",
+  "sdk/include/os32/os32_v86s.h",
+  "sdk/include/os32/os32_ver_info.h",
+  "sys/arch/x86/arch_copy.h",
+  "sys/arch/x86/arch_io.h",
+  "sys/arch/x86/x86_flags.h",
+  "sys/dev/pci/pci_decode.h",
+  "sys/dev/video/geforce/accel.h",
+  "sys/dev/video/geforce/accel_service.h",
+  "sys/dev/video/geforce/command.h",
+  "sys/dev/video/geforce/diag/gfinit_decode.h",
+  "sys/dev/video/geforce/diag/gfinit_pll.h",
+  "sys/dev/video/geforce/diag/gfinit_wire.h",
+  "sys/dev/video/geforce/diag/recover.h",
+  "sys/dev/video/geforce/diag/recover_gf.h",
+  "sys/dev/video/geforce/display/api.h",
+  "sys/dev/video/geforce/display/data.h",
+  "sys/dev/video/geforce/display/modeset.c",
+  "sys/dev/video/geforce/display/save.c",
+  "sys/dev/video/geforce/display/stage.h",
+  "sys/dev/video/geforce/display/timeout.h",
+  "sys/dev/video/geforce/display/tmds.c",
+  "sys/dev/video/geforce/display/transaction.c",
+  "sys/dev/video/geforce/feature5.h",
+  "sys/dev/video/geforce/foundation.h",
+  "sys/dev/video/geforce/geforce_module.h",
+  "sys/dev/video/geforce/gf_load_state.h",
+  "sys/dev/video/geforce/gf_v2.h",
+  "sys/dev/video/geforce/gf_v2_display.c",
+  "sys/dev/video/geforce/gf_v2_life.c",
+  "sys/dev/video/geforce/gfinit_mode.h",
+  "sys/dev/video/geforce/internal.h",
+  "sys/dev/video/geforce/production.h",
+  "sys/dev/video/geforce/scripts.h",
+  "sys/dev/video/geforce/stop_state.h",
+  "sys/dev/video/geforce/vram_layout.h",
+  "sys/dev/video/geforce/vram_view.h",
+  "sys/hal/gfx/gfx.h",
+  "sys/hal/gfx/gfx_hal2.h",
+  "sys/hal/gfx/gfx_internal.h",
+  "sys/hal/gfx/gfx_policy.h",
+  "sys/hal/gfx/palette.h",
+  "sys/hal/gfx/v2/draw_bind.h",
+  "sys/hal/gfx/v2/gfx2_fmt.h",
+  "sys/hal/gfx/v2/gfx2_int.h",
+  "sys/hal/gfx/v2/gfx2_sw.h",
+  "sys/hal/gfx/v2/modeset.c",
+  "sys/include/appmem_types.h",
+  "sys/include/callconv.h",
+  "sys/include/copy_units.h",
+  "sys/include/display_provider.h",
+  "sys/include/geforce_contract.h",
+  "sys/include/gf5_result_contract.h",
+  "sys/include/gfinit_contract.h",
+  "sys/include/gfx_format.h",
+  "sys/include/gfx_hal.h",
+  "sys/include/gfx_mode.h",
+  "sys/include/gfx_sync.h",
+  "sys/include/io.h",
+  "sys/include/kdebug_measure.h",
+  "sys/include/kprintf.h",
+  "sys/include/memmap.h",
+  "sys/include/pci_decode_contract.h",
+  "sys/include/pci_dev_contract.h",
+  "sys/include/recover_window_contract.h",
+  "sys/include/sys.h",
+  "sys/include/types.h",
+  "sys/include/video_service.h",
+  "sys/kern/exec/surface_limits.h",
+  "sys/kern/mm/paging.h",
+  "sys/kern/mm/pgalloc.h",
+  "sys/kern/mm/physmem.h",
+  "sys/kern/module/module_image.h",
+  "sys/kern/module/module_runtime.h",
+  "sys/kern/module/module_schema.h",
+  "sys/platform/pc98/pc98.h",
+  "sys/platform/pc98/platform_display_fallback.h",
+  "sys/platform/pc98/platform_gfx_init.h",
+  "sys/platform/pc98/platform_io.h",
+  "sys/platform/pc98/platform_pic.h",
+  "tests/support/fixtures/gfx2/expected_red.h",
+  "tests/support/fixtures/gfx2/gf_modeset_endpoint.h",
+  "tests/support/fixtures/gfx2/gfx2_gf_pll.c",
+  "tests/support/gfx2_host.py",
+  "tools/ops/kernel_includes.py",
+]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
+needs = []
+expect = "GF PLL rollback and adapter state"
+limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx2_ordinary_pll_result", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_display.c", old = "\n    if (rc) return c->recovery_rc ? OS32_ERR_IO : gf_v2_rc(rc);", new = "\n    if (rc) return gf_v2_rc(rc);", fail = "FAIL gf pll" },
+  { id = "gfx2_home_pll_result", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_display.c", old = "\n        if (rc) return c->recovery_rc ? OS32_ERR_IO : gf_v2_rc(rc);", new = "\n        if (rc) return gf_v2_rc(rc);", fail = "FAIL gf pll" },
+
+]
+
+[[check]]
+id = "gfx2_gf_detach"
+x86_seconds = { pc98 = 1 }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "製品接続後の受入" }
+subsystem = "gfx"
+level = "L2"
+sources = [
+  "build/geforce-module.mk",
+  "lib/serial_diag.h",
+  "sdk/include/os32/os32_generations.h",
+  "sdk/include/os32/os32_gfx2.h",
+  "sdk/include/os32/os32_gfx2_draw.h",
+  "sdk/include/os32/os32_gui_shared.h",
+  "sdk/include/os32/os32_host_notice.h",
+  "sdk/include/os32/os32_in2.h",
+  "sdk/include/os32/os32_kapi_generated.h",
+  "sdk/include/os32/os32_kapi_shared.h",
+  "sdk/include/os32/os32_kbd_policy.h",
+  "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h",
+  "sdk/include/os32/os32_snd2.h",
+  "sdk/include/os32/os32_surface.h",
+  "sdk/include/os32/os32_v86s.h",
+  "sdk/include/os32/os32_ver_info.h",
+  "sys/arch/x86/arch_copy.h",
+  "sys/arch/x86/arch_cpu.h",
+  "sys/arch/x86/arch_exec_storage.h",
+  "sys/arch/x86/arch_io.h",
+  "sys/arch/x86/arch_jmp_storage.h",
+  "sys/arch/x86/kernel/gdt.h",
+  "sys/arch/x86/kernel/tss.h",
+  "sys/arch/x86/x86_flags.h",
+  "sys/dev/pci/pci.h",
+  "sys/dev/pci/pci_decode.h",
+  "sys/dev/video/geforce/accel.h",
+  "sys/dev/video/geforce/command.h",
+  "sys/dev/video/geforce/diag/gfinit_bus.h",
+  "sys/dev/video/geforce/diag/gfinit_decode.h",
+  "sys/dev/video/geforce/diag/gfinit_pll.h",
+  "sys/dev/video/geforce/diag/gfinit_wire.h",
+  "sys/dev/video/geforce/diag/recover.h",
+  "sys/dev/video/geforce/diag/recover_gf.h",
+  "sys/dev/video/geforce/display/api.h",
+  "sys/dev/video/geforce/display/data.h",
+  "sys/dev/video/geforce/feature5.h",
+  "sys/dev/video/geforce/foundation.h",
+  "sys/dev/video/geforce/geforce_kind.h",
+  "sys/dev/video/geforce/geforce_module.c",
+  "sys/dev/video/geforce/geforce_module.h",
+  "sys/dev/video/geforce/gf1_test.h",
+  "sys/dev/video/geforce/gf2_test.h",
+  "sys/dev/video/geforce/gf_load_state.h",
+  "sys/dev/video/geforce/gfinit_mode.h",
+  "sys/dev/video/geforce/internal.h",
+  "sys/dev/video/geforce/leave_log.h",
+  "sys/dev/video/geforce/production.h",
+  "sys/dev/video/geforce/scripts.h",
+  "sys/dev/video/geforce/stop_state.h",
+  "sys/dev/video/geforce/vram_layout.h",
+  "sys/dev/video/geforce/vram_view.h",
+  "sys/fs/vfs.h",
+  "sys/fs/vfs_stdin.h",
+  "sys/hal/gfx/gfx.h",
+  "sys/hal/gfx/gfx_hal2.h",
+  "sys/hal/gfx/gfx_internal.h",
+  "sys/hal/gfx/gfx_policy.h",
+  "sys/hal/gfx/palette.h",
+  "sys/hal/gfx/v2/backend_reg.c",
+  "sys/hal/gfx/v2/draw_bind.c",
+  "sys/hal/gfx/v2/draw_bind.h",
+  "sys/hal/gfx/v2/draw_dirty.c",
+  "sys/hal/gfx/v2/fence.c",
+  "sys/hal/gfx/v2/gfx2_int.h",
+  "sys/hal/gfx/v2/session.h",
+  "sys/hal/gfx/v2/surface.c",
+  "sys/include/app_ids.h",
+  "sys/include/appmem_types.h",
+  "sys/include/callconv.h",
+  "sys/include/con_sink.h",
+  "sys/include/config.h",
+  "sys/include/copy_units.h",
+  "sys/include/debug_probe.h",
+  "sys/include/display_provider.h",
+  "sys/include/exec_arch.h",
+  "sys/include/geforce_contract.h",
+  "sys/include/gf5_result_contract.h",
+  "sys/include/gf_production.h",
+  "sys/include/gfinit_contract.h",
+  "sys/include/gfx_format.h",
+  "sys/include/gfx_hal.h",
+  "sys/include/gfx_lifecycle.h",
+  "sys/include/gfx_mode.h",
+  "sys/include/gfx_sync.h",
+  "sys/include/io.h",
+  "sys/include/kernel_tick.h",
+  "sys/include/kprintf.h",
+  "sys/include/ksetjmp.h",
+  "sys/include/memmap.h",
+  "sys/include/osri_view_contract.h",
+  "sys/include/pci_bind_contract.h",
+  "sys/include/pci_contract.h",
+  "sys/include/pci_decode_contract.h",
+  "sys/include/pci_dev_contract.h",
+  "sys/include/platform_irq.h",
+  "sys/include/platform_module_pair.h",
+  "sys/include/recover_window_contract.h",
+  "sys/include/redir_access.h",
+  "sys/include/sys.h",
+  "sys/include/time_units.h",
+  "sys/include/types.h",
+  "sys/include/video_service.h",
+  "sys/kern/exec/appslot.h",
+  "sys/kern/exec/surface_limits.h",
+  "sys/kern/gfx/osri/gfx_osri_view.h",
+  "sys/kern/gui.h",
+  "sys/kern/irq/irq.h",
+  "sys/kern/irq/irq_math.h",
+  "sys/kern/irq/tick.h",
+  "sys/kern/kstring.h",
+  "sys/kern/kstring_c.c",
+  "sys/kern/mm/kmalloc.h",
+  "sys/kern/mm/paging.h",
+  "sys/kern/mm/pgalloc.h",
+  "sys/kern/mm/physmem.h",
+  "sys/kern/module/module_image.h",
+  "sys/kern/module/module_runtime.h",
+  "sys/kern/module/module_schema.h",
+  "sys/platform/pc98/pc98.h",
+  "sys/platform/pc98/platform_display_fallback.h",
+  "sys/platform/pc98/platform_gfx_init.h",
+  "sys/platform/pc98/platform_io.h",
+  "sys/platform/pc98/platform_irq_limits.h",
+  "sys/platform/pc98/platform_pic.h",
+  "sys/platform/pc98/video/geforce/geforce_tick.h",
+  "sys/platform/pc98/video/pc98_route.h",
+  "tests/support/fixtures/gfx2/gfx2_gf_detach.c",
+  "tests/support/gfx2_host.py",
+  "tests/support/media.py",
+  "tools/gen_kdebug_imports.py",
+  "tools/gen_sqlite_imports.py",
+  "tools/module_schema.py",
+  "tools/ops/kernel_includes.py",
+  "tools/prototypes/geforce_imports.def",
+]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
+needs = []
+expect = "GF detach stops before returning the head binding"
+limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx2_release_after_unregister", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/backend_reg.c", old = "    if (a->be == &gfx2_lost_be) return a->state == GFX2_AD_LOST_HELD ? OS32_ERR_IO : 0;\n    gfx2_adapter_lost(a, 0);\n    for (u32 h = 0; h < a->heads; h++) {\n        gfx2_binding_invalidate(&a->head[h].binding);\n        gfx2_binding_release(a, &a->head[h].binding);\n    }\n", new = "    if (a->be == &gfx2_lost_be) {\n        for (u32 h = 0; h < a->heads; h++) gfx2_binding_release(a, &a->head[h].binding);\n        return a->state == GFX2_AD_LOST_HELD ? OS32_ERR_IO : 0;\n    }\n    gfx2_adapter_lost(a, 0);\n    for (u32 h = 0; h < a->heads; h++) {\n        gfx2_binding_invalidate(&a->head[h].binding);\n    }\n", fail = "FAIL gf detach" },
+  { id = "gfx2_release_held_context", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/backend_reg.c", old = "        gfx2_binding_release(a, &a->head[h].binding);", new = "        u32 stopped = a->state;\n        a->state = GFX2_AD_LOST;\n        gfx2_binding_release(a, &a->head[h].binding);\n        a->state = stopped;", fail = "FAIL gf detach" },
+  { id = "gfx2_release_before_stop", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/backend_reg.c", old = "    gfx2_adapter_lost(a, 0);\n    for (u32 h = 0; h < a->heads; h++) {\n        gfx2_binding_invalidate(&a->head[h].binding);\n        gfx2_binding_release(a, &a->head[h].binding);\n    }\n", new = "    for (u32 h = 0; h < a->heads; h++) {\n        gfx2_binding_invalidate(&a->head[h].binding);\n        gfx2_binding_release(a, &a->head[h].binding);\n    }\n    gfx2_adapter_lost(a, 0);\n", fail = "FAIL gf detach" },
+
 ]

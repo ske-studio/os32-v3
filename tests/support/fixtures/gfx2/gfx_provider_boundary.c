@@ -114,6 +114,11 @@ static int registry_cases(void)
     registry_case = 1;
     const u32 order[] = {LEDGER_SF_TRIDENT, LEDGER_SF_CIRRUS, LEDGER_SF_PEGC, LEDGER_SF_PC98};
     if (!selected || display_provider_by_kind(0) || display_provider_by_kind(99)) return 9;
+    for (u32 kind = 1; kind < 99; kind++) {
+        const struct gfx_provider *device = display_provider_by_kind(kind);
+        if (device && device->scan_pool != (device->fixed_scan ? 0 : GFX2_POOL_VRAM)) return 9;
+    }
+    if (!display_provider_by_kind(LEDGER_SF_GEFORCE)) return 9;
     active_rc = OS32_ERR_NOSYS;
     if (display_provider_register_selected(selected) || seen_count != 1) return 9;
     seen_count = 0;

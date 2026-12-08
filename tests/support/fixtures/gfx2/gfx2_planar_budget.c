@@ -1,3 +1,4 @@
+#define GFX2_REAL_BIND
 #define GFX2_REAL_FENCE
 #include "mode_endpoint.h"
 #include "expected_red.h"
@@ -61,6 +62,10 @@ int pc98_start_selected_mode(int mode, u8 *const planes[], u32 bytes) { return 0
 int pc98_session_read_scan(u8 *pixels, u32 bytes) { __builtin_trap(); }
 
 void gfx2_quarantine_drain(struct gfx2_adapter *a) {}
+/* The linked bind entries are never reached: no head owns a DRAW binding. */
+void *kzalloc(u32 bytes) { __builtin_trap(); }
+void kfree(void *p) { __builtin_trap(); }
+void *kmemset(void *dst, int value, u32 n) { __builtin_trap(); }
 void gfx_policy_reeval(void) {}
 
 static u32 now, completed, waits, fences[2], budgets[2], stops, stop_at;
@@ -102,6 +107,7 @@ static int budget_trial(int fault)
     const u32 start = 1500;
     now = start;
     completed = waits = stops = stop_at = issues = publications = 0;
+    adapter.head[0].mode_id = adapter.head[0].conn_mask = 0;
     fail_writer = fault;
     adapter.state = GFX2_AD_OK;
     adapter.fence = (struct gfx2_fence_st){.issued = 2};
@@ -125,6 +131,9 @@ static int budget_trial(int fault)
 static int trial(void)
 {
     init_scans();
+    /* A fixed scan head selects modes with its DISPLAY alias. */
+    gfx2_surfs[NEXT_SCAN].flags = GFX2_SF_ALIAS;
+    gfx2_surfs[NEXT_SCAN].role = GFX2_ROLE_DISPLAY;
     int rc = scroll_trial();
     if (rc) return rc;
     adapter.provider = display_provider_by_kind(GFX2_KIND_PC98);

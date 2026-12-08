@@ -74,7 +74,8 @@ static int run(void)
     ready=1;
     gfx_init_mode(1);
     if (bad || regs!=1 || enters!=1 || inits!=1 || !binds || g_backend!=&gfx_backend_of_fb ||
-        display_provider_for(g_backend)->start_selected_mode) return 2;
+        display_provider_for(g_backend)->start_selected_mode ||
+        display_provider_for(g_backend)->scan_pool != GFX2_POOL_SYSMEM) return 2;
     palette_result = OS32_ERR_NOSYS;
     if (gfx_lease_palette(1, 2, colors) != OS32_ERR_NOSYS || palette_steps != 1) return 3;
     palette_steps = 0;

@@ -338,7 +338,7 @@ static int geforce_detach(struct module_record *r)
 {
     (void)r;
     if (geforce_handle.generation && debug_probe_unregister(geforce_handle)) return 0;
-    gfx2_adapter_unregister(&gfx_backend_geforce);
+    int rc = gfx2_adapter_unregister(&gfx_backend_geforce);
     /* Close admission even when the module must retain its resources. */
     accel_slot=0;
     display_slot=0;
@@ -348,7 +348,7 @@ static int geforce_detach(struct module_record *r)
     /* Device context and restoration callbacks live for the whole boot. */
     const struct geforce_platform *p=context.platform;
     const struct gf_production *owner=p ? p->opaque : 0;
-    if (registered || (owner && (owner->foundation.registered ||
+    if (rc || registered || (owner && (owner->foundation.registered ||
         owner->foundation.running || owner->foundation.bm ||
         owner->foundation.mapped || owner->foundation.imem.used ||
         owner->chan.state != GF2_OFF || owner->chan.fault.latched ||

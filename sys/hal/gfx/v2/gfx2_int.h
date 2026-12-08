@@ -78,7 +78,7 @@ int gfx2_adapter_register(const struct gfx_provider *device, u32 flags);
 void gfx2_detach_stopped_heads(struct gfx2_adapter *);
 int gfx2_adapter_activate(struct gfx2_adapter *);
 struct gfx2_adapter *gfx2_active(void);
-void gfx2_adapter_unregister(GfxBackend *v1);
+int gfx2_adapter_unregister(GfxBackend *v1);
 int gfx2_caller_get(struct gfx2_caller *);
 int gfx2_caps_from_v1(struct gfx2_adapter *, GFX2_Caps *);
 void gfx2_caps_refresh(struct gfx2_adapter *a);
@@ -92,6 +92,13 @@ int gfx2_palette_apply(u32 id, u32 first, u32 count, const u32 *rgb);
 int gfx2_palette_update(struct gfx2_adapter *a, u32 first, u32 count, const u32 *rgb);
 int gfx2_palette_update_v1(struct gfx2_adapter *a, int first, int count, const u8 *rgb);
 int gfx2_restore_palette16(struct gfx2_adapter *a, const u8 *rgb);
+int gfx2_mode_apply(struct gfx2_adapter *a, u32 head, u32 conn_mask,
+                    const GFX2_ModeInfo *mode, struct gfx2_surf *s);
+int gfx2_raw_ready(struct gfx2_adapter *a, u32 head);
+int gfx2_bind_prepare(struct gfx2_adapter *a, u32 head, const GFX2_ModeInfo *m,
+                      struct gfx2_binding *next);
+void gfx2_bind_abort(struct gfx2_adapter *a, struct gfx2_binding *next);
+void gfx2_bind_commit(struct gfx2_adapter *a, u32 head, struct gfx2_binding *next);
 int gfx2_bind_draw(struct gfx2_adapter *a, u32 head, const GFX2_ModeInfo *m);
 int gfx2_dirty_alloc(struct gfx2_binding *b, const GFX2_ModeInfo *m);
 void gfx2_dirty_free(struct gfx2_binding *b);

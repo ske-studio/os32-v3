@@ -39,7 +39,7 @@ static const struct gfx_provider g_backend_list[] = {
     { .v1 = &gfx_backend_trident, .kind = GFX2_KIND_TRIDENT, .sync = trident_sync, .fixed_scan = true,
       .software_ops = &gfx2_v1_shim,  .driver = "trident", .connector_type = GFX2_CONN_VGA,
       .shim_scanout_formats = (1UL << GFX2_FMT_INDEX8) | (1UL << GFX2_FMT_RGB565) | (1UL << GFX2_FMT_XRGB8888) }, /* Explicit selection only. */
-    { .v1 = &gfx_backend_geforce, .kind = GFX2_KIND_GEFORCE, .sync = geforce_sync,
+    { .v1 = &gfx_backend_geforce, .kind = GFX2_KIND_GEFORCE, .sync = geforce_sync, .scan_pool = GFX2_POOL_VRAM,
       .software_ops = &gfx2_v1_shim,  .driver = "geforce", .connector_type = GFX2_CONN_VGA,
       .shutdown_on_switch = true, .stop_before_detach = true }, /* Explicit selection only. */
     { .v1 = &gfx_backend_cirrus, .kind = GFX2_KIND_CIRRUS, .sync = cirrus_sync, .fixed_scan = true,

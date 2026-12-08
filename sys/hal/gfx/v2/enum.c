@@ -29,9 +29,14 @@ int gfx2_adapter_info(u32 index, GFX2_AdapterInfo *out)
 static int enum_mode(struct gfx2_adapter *a, u32 head, u32 fmt, u32 index,
                      GFX2_ModeInfo *out)
 {
-    if (fmt) return a->be->enum_mode(a->ctx, head, fmt, index, out);
-    if (a->be == &gfx2_lost_be || !a->v1->native_ops) return OS32_ERR_INVAL;
-    return a->v1->native_ops->native_mode(a->v1->native_provider, head, fmt, index, out);
+    int rc;
+    if (fmt) rc = a->be->enum_mode(a->ctx, head, fmt, index, out);
+    else {
+        if (a->be == &gfx2_lost_be || !a->v1->native_ops) return OS32_ERR_INVAL;
+        rc = a->v1->native_ops->native_mode(a->v1->native_provider, head, fmt, index, out);
+    }
+    if (!rc) out->reserved = a->provider ? a->provider->scan_pool : 0;
+    return rc;
 }
 
 int gfx2_mode_find(struct gfx2_adapter *a, u32 head, u32 id, GFX2_ModeInfo *out)
@@ -46,20 +51,21 @@ void gfx2_planar_head_mode(struct gfx2_adapter *a, int started)
 {
     if (!a) return;
     const GfxMode *m = gfx_backend_mode(a->v1);
-    if (!m || m->format != GFX_FMT_PLANAR4) return;
-    struct gfx2_head *h = &a->head[0];
-    h->mode_id = h->conn_mask = 0;
-    if (!started) return;
-    GFX2_HeadInfo info;
-    if (a->be->enum_head(a->ctx, 0, &info)) return;
-    h->conn_mask = info.connector_mask;
-    h->mode_id = info.mode_id;
-    if (h->mode_id) return;
-    GFX2_ModeInfo mode;
-    for (u32 i = 0; !enum_mode(a, 0, m->format, i, &mode); i++) {
-        if (mode.w == m->width && mode.h == m->height && mode.fmt == m->format) {
-            h->mode_id = mode.id;
-            break;
+    for (u32 head = 0; head < a->heads; head++) {
+        struct gfx2_head *h = &a->head[head];
+        h->mode_id = h->conn_mask = 0;
+        if (!started) continue;
+        GFX2_HeadInfo info;
+        if (a->be->enum_head(a->ctx, head, &info) || !info.attached) continue;
+        h->conn_mask = info.connector_mask;
+        h->mode_id = info.mode_id;
+        if (h->mode_id || !m) continue;
+        GFX2_ModeInfo mode;
+        for (u32 i = 0; !enum_mode(a, head, m->format, i, &mode); i++) {
+            if (mode.w == m->width && mode.h == m->height && mode.fmt == m->format) {
+                h->mode_id = mode.id;
+                break;
+            }
         }
     }
 }

@@ -43,7 +43,7 @@ static int pending_probe(const GFX2_ModeInfo *mode, const struct gfx2_surf *scan
         return OS32_ERR_INVAL;
     }
     EXPECTED_RED("K1c pending: public single/bundle enter source and map; old framebuffer is still exported");
-    return OS32_ERR_IO;
+    return OS32_ERR_BUSY;
 }
 
 static int trial(void)
@@ -81,7 +81,7 @@ static int trial(void)
         space.leases[0].generation != client.generation || !ptes[0]) return 3;
 
     mode_issue = pending_probe;
-    if (gfx2_mode_set(0, 0, 1, 2, NEXT_SCAN) != OS32_ERR_IO ||
+    if (gfx2_mode_set(0, 0, 1, 2, NEXT_SCAN) != OS32_ERR_BUSY ||
         pending_result || publications != 1 || adapter.head[0].scan_sid != OLD_SCAN) return 4;
     mode_issue = 0;
     mode_rc = 0;

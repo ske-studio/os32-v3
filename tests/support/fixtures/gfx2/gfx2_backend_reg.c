@@ -37,6 +37,9 @@ int v1_bridge_rebind(void) { EXPECT(gfx2_active() != NULL); rebinds++; return 0;
 void gfx2_adapter_lost(struct gfx2_adapter *a, int held)
 { EXPECT(!held); lost_calls++; a->state = GFX2_AD_LOST; a->gen++; }
 void gfx2_adapter_recovered(struct gfx2_adapter *a) { recovered++; a->state = GFX2_AD_OK; }
+/* No head of these adapters owns a DRAW binding. */
+void gfx2_binding_invalidate(struct gfx2_binding *b) { if (b->alias) __builtin_trap(); }
+void gfx2_binding_release(struct gfx2_adapter *a, struct gfx2_binding *b) { (void)a; if (b->ops) __builtin_trap(); }
 static int caller_ok, caller_calls;
 int caller_access_get_user(struct caller_access *c)
 {
@@ -159,7 +162,7 @@ static GfxBackend v1[6];
 const struct gfx_provider *display_provider_for(const GfxBackend *be)
 {
     static GfxSyncCtx *sync[2][2];
-    static const struct gfx_provider device = {.v1 = &v1[0], .kind = 4, .sync = sync[0],
+    static const struct gfx_provider device = {.v1 = &v1[0], .kind = 4, .sync = sync[0], .scan_pool = GFX2_POOL_VRAM,
         .software_ops = &gfx2_v1_shim, .driver = "geforce", .connector_type = GFX2_CONN_VGA,
         .shutdown_on_switch = true, .stop_before_detach = true};
     static const struct gfx_provider planar = {.v1 = &v1[1], .kind = 1, .sync = sync[1],

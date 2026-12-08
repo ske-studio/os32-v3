@@ -2,7 +2,7 @@
 #include "gfx2_int.h"
 #include "display_provider.h"
 #include "../gfx_policy.h"
-#include "../gfx.h"
+#include "../gfx_internal.h"
 
 #define GFX2_MODESET_DL 1000000u
 
@@ -51,22 +51,51 @@ int gfx2_mode_set(u32 index, u32 head, u32 conn_mask, u32 mode_id, u32 sid)
             return 0;
         }
     }
-    if (s->adapter != index || !(s->usage & GFX2_USE_SCANOUT) ||
+    bool fixed = mode.fmt && !mode.reserved;
+    if (fixed) {
+        if (s != gfx2_find_alias(index, head, GFX2_ROLE_DISPLAY)) return OS32_ERR_INVAL;
+        if (a->state == GFX2_AD_OK && a->head[head].mode_id == mode_id &&
+            a->head[head].conn_mask == conn_mask) return 0;
+    } else if (s->adapter != index || !(s->usage & GFX2_USE_SCANOUT) ||
         s->fmt != mode.fmt || s->w != mode.w || s->h != mode.h ||
         (a->caps.scanout_align && s->gpu_off % a->caps.scanout_align) ||
         (a->caps.pitch_align && s->pitch % a->caps.pitch_align)) return OS32_ERR_INVAL;
-    rc = gfx2_surf_quiesce(s, GFX2_MODESET_DL);
+    struct gfx2_binding next;
+    bool bound = mode.fmt && a->head[head].binding.alias;
+    if (bound) rc = gfx2_bind_prepare(a, head, &mode, &next);
+    else if (fixed) rc = gfx2_raw_ready(a, head);
+    else rc = 0;
+    if (rc) return rc;
+    rc = gfx2_mode_apply(a, head, conn_mask, &mode, s);
+    if (bound) {
+        if (rc) gfx2_bind_abort(a, &next);
+        else gfx2_bind_commit(a, head, &next);
+    }
+    return rc;
+}
+
+int gfx2_mode_apply(struct gfx2_adapter *a, u32 head, u32 conn_mask,
+                    const GFX2_ModeInfo *mode, struct gfx2_surf *s)
+{
+    int rc = gfx2_surf_quiesce(s, GFX2_MODESET_DL);
     if (rc) return rc;
     if (a->state == GFX2_AD_LOST_HELD && a->be->stop(a->ctx)) return OS32_ERR_STALE;
-    rc = a->be->mode_set(a->ctx, head, conn_mask, &mode, s);
-    if (rc) return rc;
+    rc = a->be->mode_set(a->ctx, head, conn_mask, mode, s);
+    if (rc) {
+        if (rc != OS32_ERR_INVAL && rc != OS32_ERR_NOSYS &&
+            rc != OS32_ERR_BUSY && rc != OS32_ERR_NOSPC) {
+            if (a->state == GFX2_AD_OK) gfx2_adapter_lost(a, 0);
+            else a->state = a->be->stop(a->ctx) ? GFX2_AD_LOST_HELD : GFX2_AD_LOST;
+        }
+        return rc;
+    }
     if (a->state != GFX2_AD_OK) gfx2_adapter_recovered(a);
     gfx2_head_detach(a, head);
     gfx2_scan_ref_swap(a, head, s);
-    a->head[head].mode_id = mode_id;
+    a->head[head].mode_id = mode->id;
     a->head[head].conn_mask = conn_mask;
     gfx_policy_scan_changed();
     if (gfx_fullscreen_owner()) a->restore_on_leave = 1;
-    if (a->be == &gfx2_v1_shim) v1_bridge_rebind();
+    if (a->be == &gfx2_v1_shim) (void)gfx_reinit_surface_roles(1, 0);
     return 0;
 }

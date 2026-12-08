@@ -3,7 +3,9 @@
 
 KernelAPI *kapi;
 static u32 ag=7, draw=51, scan=11, next_sid=80, active_mode=3;
-static int fixed_scan, fail_refresh;
+static int fixed_scan, fail_refresh, lose_on_mode;
+static u32 mode_screens;
+static u32 head_calls, screen_calls, lost_heads, lost_screens, lost_frees;
 static u32 create_calls, free_calls;
 static u32 submits, commands, leaves, releases, check_calls, wait_calls, queries, last_wait;
 static u32 issued, failed, released, prior_released, last_pool;
@@ -34,12 +36,14 @@ static int session(u32 a,GFX2_SessionInfo *s)
 static int caps(u32 a,GFX2_Caps *c,u32 n) { *c=(GFX2_Caps){.heads=2}; return 0; }
 static int head(u32 a,u32 h,GFX2_HeadInfo *info)
 {
+    head_calls++;
     *info=(GFX2_HeadInfo){.head=h,.attached=(h==1),.connector_mask=4,.scanout_sid=scan,
                           .fmt_scanout=(1u<<GFX2_FMT_INDEX8) | (fixed_scan ? 1u<<GFX2_FMT_RGB565 : 0),.mode_id=active_mode};
     return 0;
 }
 static int screen(u32 a,u32 h,u32 role,u32 *out)
 {
+    screen_calls++;
     if (h!=1 || role!=GFX2_ROLE_DRAW) return OS32_ERR_INVAL;
     *out=draw;
     return 0;
@@ -100,9 +104,14 @@ static int set_mode(u32 a,u32 h,u32 mask,u32 id,u32 sid)
     if (fixed_scan) {
         if (sid!=scan) return OS32_ERR_NOSYS;
     } else if (sid!=next_sid || last_pool!=GFX2_POOL_SYSMEM) return OS32_ERR_INVAL;
-    /* Rollback installs a fresh DRAW over the restored scan. */
-    draw++;
+    mode_screens=screen_calls;
+    /* A rejection keeps the mode and its DRAW. */
+    if (!mode_rc) draw++;
     if (fail_refresh==1) fail_refresh=2;
+    if (lose_on_mode) {
+        ag++; lost_heads=head_calls; lost_screens=screen_calls; lost_frees=free_calls;
+        return OS32_ERR_IO;
+    }
     if (!mode_rc) { scan=sid; active_mode=id; }
     return mode_rc;
 }
@@ -171,9 +180,10 @@ static int lifetime(void)
         gfx2_draw_put(s,(GXRect){0,0,1,1},pixels,1)!=OS32_ERR_STALE ||
         gfx2_draw_screen(borrow,&next)!=OS32_ERR_STALE || gfx2_draw_close(borrow)) return 1;
     if (gfx2_draw_screen(g,&s)) return 1;
-    mode_rc=OS32_ERR_IO;
+    mode_rc=OS32_ERR_BUSY;
     if (gfx2_draw_mode(g,3)!=mode_rc || released!=next_sid || releases!=1 ||
-        active_mode!=7 || gfx2_draw_get(s,(GXRect){0,0,1,1},pixels,1)!=OS32_ERR_STALE) return 1;
+        active_mode!=7 || screen_calls==mode_screens ||
+        gfx2_draw_screen(g,&next) || next!=s) return 1;
     mode_rc=0;
     if (gfx2_draw_borrow_display(g,&borrow) || gfx2_draw_screen(g,&s)) return 1;
     leave_rc=OS32_ERR_IO;
@@ -201,6 +211,19 @@ static int lost_refresh(void)
         gfx2_draw_close(borrow) || gfx2_draw_close(g) || releases!=before+2 ||
         !((prior_released==first && released==second) ||
           (prior_released==second && released==first))) return 8;
+    return 0;
+}
+
+static int lost_mode(void)
+{
+    GX *g;
+    if (gx_enter_wm(&wm,0,&g) || gfx2_draw_mode(g,7)) return 9;
+    lose_on_mode=1;
+    int rc=gfx2_draw_mode(g,3);
+    lose_on_mode=0;
+    if (rc!=OS32_ERR_IO || free_calls!=lost_frees || head_calls!=lost_heads || screen_calls!=lost_screens) return 9;
+    ag--;
+    if (gfx2_draw_close(g)) return 9;
     return 0;
 }
 
@@ -296,6 +319,7 @@ void _start(void)
 {
     int rc=lifetime();
     if (!rc) rc=lost_refresh();
+    if (!rc) rc=lost_mode();
     if (!rc) rc=fixed_modes();
     if (!rc) rc=transfer();
     if (!rc) rc=scratch_band();

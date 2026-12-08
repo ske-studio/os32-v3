@@ -17,8 +17,12 @@ static int shutdown_display(void)
         }
     }
     struct gfx2_adapter *a0 = gfx2_active();
-    bool bound = a0 && a0->head[0].binding.alias;
-    if (bound) gfx2_binding_invalidate(&a0->head[0].binding);
+    bool bound = false;
+    for (u32 h = 0; a0 && h < a0->heads; h++) {
+        if (!a0->head[h].binding.alias) continue;
+        bound = true;
+        gfx2_binding_invalidate(&a0->head[h].binding);
+    }
     display_provider_raster_reset();
     gfx_started = 0;
     gfx_policy_reeval();
@@ -48,7 +52,8 @@ static int shutdown_display(void)
     }
 rebind:
     gfx2_planar_head_mode(a0, 0);
-    if (bound) gfx2_binding_release(a0, &a0->head[0].binding);
+    if (bound)
+        for (u32 h = 0; h < a0->heads; h++) gfx2_binding_release(a0, &a0->head[h].binding);
     gfx_reinit_surfaces(1);
     display_provider_console_return();
     return bound && a0->state == GFX2_AD_LOST_HELD ? OS32_ERR_IO : 0;

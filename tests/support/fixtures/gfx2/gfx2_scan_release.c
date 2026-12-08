@@ -1,9 +1,20 @@
 #include "gfx2_int.h"
+#include "display_provider.h"
 
 /* These packed endpoints have no native DRAW. */
 int gfx2_bind_draw(struct gfx2_adapter *a, u32 head, const GFX2_ModeInfo *mode)
 { __builtin_trap(); }
 const GfxBackendV2 gfx2_lost_be = {0};
+/* The head owns no DRAW binding, takes ordinary VRAM candidates, is not the
+ * software shim, and its mode failures are rejections before the switch. */
+int gfx2_bind_prepare(struct gfx2_adapter *a, u32 head, const GFX2_ModeInfo *mode,
+                      struct gfx2_binding *next) { __builtin_trap(); }
+void gfx2_bind_abort(struct gfx2_adapter *a, struct gfx2_binding *next) { __builtin_trap(); }
+void gfx2_bind_commit(struct gfx2_adapter *a, u32 head, struct gfx2_binding *next) { __builtin_trap(); }
+int gfx2_raw_ready(struct gfx2_adapter *a, u32 head) { __builtin_trap(); }
+int gfx_reinit_surface_roles(int finish, int display_only) { __builtin_trap(); }
+void gfx2_adapter_lost(struct gfx2_adapter *a, int held) { __builtin_trap(); }
+static const struct gfx_provider provider = {.scan_pool = GFX2_POOL_VRAM};
 
 static struct gfx2_adapter adapter;
 static unsigned released, retired;
@@ -81,6 +92,7 @@ static int run(void)
     struct gfx2_surf *old = &gfx2_surfs[0], *next = &gfx2_surfs[1];
     static const GfxMode mode = {.width = 640, .height = 480};
     static GfxBackend v1 = {.selected_mode = &mode};
+    adapter.provider = &provider;
     adapter.v1 = &v1;
     adapter.be = &be;
     adapter.heads = 1;
@@ -144,8 +156,8 @@ static int run(void)
     retired = 0;
     if (gfx2_flip(0, 0, pending->sid, 0, 10) != OS32_ERR_AGAIN ||
         gfx2_surface_free(pending->sid)) return 9;
-    mode_result = OS32_ERR_IO;
-    if (gfx2_mode_set(0, 0, 1, 1, old->sid) != OS32_ERR_IO ||
+    mode_result = OS32_ERR_BUSY;
+    if (gfx2_mode_set(0, 0, 1, 1, old->sid) != OS32_ERR_BUSY ||
         pending->scan_ref != 1 || alias->scan_ref != 1) return 9;
     mode_result = 0;
     if (gfx2_mode_set(0, 0, 1, 1, old->sid)) return 9;

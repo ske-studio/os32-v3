@@ -241,9 +241,10 @@ __attribute__((weak)) struct gfx2_adapter * gfx2_active(void)
 {
     return 0;
 }
-__attribute__((weak)) void gfx2_adapter_unregister(GfxBackend *v1)
+__attribute__((weak)) int gfx2_adapter_unregister(GfxBackend *v1)
 {
     (void)v1;
+    return 0;
 }
 __attribute__((weak)) int gfx2_caller_get(struct gfx2_caller * a0)
 {

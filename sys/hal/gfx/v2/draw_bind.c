@@ -42,13 +42,8 @@ int gfx2_restore_palette16(struct gfx2_adapter *a, const u8 *rgb)
     return rc;
 }
 
-static int bind_ready(struct gfx2_adapter *a, u32 head)
+int gfx2_raw_ready(struct gfx2_adapter *a, u32 head)
 {
-    for (u32 i = 0; i < LEDGER_MAX_SURFACES; ++i) {
-        const struct ledger_surface *s = &ledger_surfaces[i];
-        if (s->backend == a->kind && s->role == LEDGER_ROLE_DISPLAY && s->lease_count)
-            return OS32_ERR_BUSY;
-    }
     for (u32 i = 0; i < GFX2_MAX_SURFACES; ++i) {
         const struct gfx2_surf *s = &gfx2_surfs[i];
         if (!(s->flags & GFX2_SF_ALIAS) || s->adapter != a->index ||
@@ -57,14 +52,73 @@ static int bind_ready(struct gfx2_adapter *a, u32 head)
         if (s->map_as || s->state == GFX2_ST_LOCKED_RO || s->state == GFX2_ST_LOCKED_RW)
             return OS32_ERR_BUSY;
     }
+    return 0;
+}
+
+static int bind_ready(struct gfx2_adapter *a, u32 head)
+{
+    for (u32 i = 0; i < LEDGER_MAX_SURFACES; ++i) {
+        const struct ledger_surface *s = &ledger_surfaces[i];
+        if (s->backend == a->kind && s->role == LEDGER_ROLE_DISPLAY && s->lease_count)
+            return OS32_ERR_BUSY;
+    }
+    int rc = gfx2_raw_ready(a, head);
+    if (rc) return rc;
     gfx2_flip_poll(a);
     if (a->head[head].pend_sid || (!a->head[head].binding.alias &&
         (vram_scroll_y || (gfx_flip_enabled && gfx_scroll_page)))) return OS32_ERR_BUSY;
     return 0;
 }
 
+int gfx2_bind_prepare(struct gfx2_adapter *a, u32 head, const GFX2_ModeInfo *m,
+                      struct gfx2_binding *next)
+{
+    struct gfx2_alias_desc desc = {.adapter = a->index, .head = head, .role = GFX2_ROLE_DRAW,
+                                   .pool = GFX2_POOL_SYSMEM, .w = m->w, .h = m->h};
+    int rc = gfx2_raw_ready(a, head);
+    if (rc) return rc;
+    gfx2_flip_poll(a);
+    if (a->head[head].pend_sid) return OS32_ERR_BUSY;
+    *next = (struct gfx2_binding){.ops = a->v1->native_ops, .generation = a->gen, .mode_id = m->id};
+    rc = gfx2_dirty_alloc(next, m);
+    if (rc) return rc;
+    rc = gfx2_surf_alias(a, &desc, &next->alias);
+    if (rc) {
+        gfx2_dirty_free(next);
+        return rc == OS32_ERR_FULL ? OS32_ERR_NOSPC : rc;
+    }
+    next->alias->usage &= ~(GFX2_USE_SCANOUT | GFX2_USE_V1);
+    rc = next->ops->bind_screen(a->v1->native_provider, head, m, &next->screen);
+    if (rc) gfx2_binding_invalidate(next);
+    return rc;
+}
+
+void gfx2_bind_abort(struct gfx2_adapter *a, struct gfx2_binding *next)
+{
+    gfx2_binding_invalidate(next);
+    a->v1->native_release(next->screen.ctx);
+}
+
+void gfx2_bind_commit(struct gfx2_adapter *a, u32 head, struct gfx2_binding *next)
+{
+    struct gfx2_binding *old = &a->head[head].binding;
+    gfx2_binding_invalidate(old);
+    gfx2_binding_release(a, old);
+    next->screen.draw.adapter = a->index;
+    next->screen.draw.head = head;
+    next->screen.draw.role = GFX2_ROLE_DRAW;
+    gfx2_draw_publish(next->alias, &next->screen.draw);
+    *old = *next;
+}
+
 int gfx2_bind_draw(struct gfx2_adapter *a, u32 head, const GFX2_ModeInfo *m)
 {
+    if (m->fmt) {
+        struct gfx2_binding next;
+        int rc = gfx2_bind_prepare(a, head, m, &next);
+        if (!rc) gfx2_bind_commit(a, head, &next);
+        return rc;
+    }
     struct gfx2_binding *old = &a->head[head].binding;
     struct gfx2_binding next = {.ops = a->v1->native_ops, .generation = a->gen, .mode_id = m->id};
     struct gfx2_alias_desc desc = {.adapter = a->index, .head = head, .role = GFX2_ROLE_DRAW,

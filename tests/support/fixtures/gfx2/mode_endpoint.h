@@ -1,5 +1,6 @@
 /* The production HAL selects this endpoint and publishes the accepted scan. */
 #include "gfx2_int.h"
+#include "display_provider.h"
 
 enum { OLD_SCAN = 11, NEXT_SCAN = 12, PARENT_SCAN = 23 };
 
@@ -34,14 +35,21 @@ static int issue(void *ctx, u32 head, u32 mask, const GFX2_ModeInfo *mode,
     issues++;
     return mode_issue ? mode_issue(mode, scan) : mode_rc;
 }
-static GfxBackendV2 endpoint = {.enum_conn=connector, .enum_mode=enumerate, .mode_set=issue};
-const GfxBackendV2 gfx2_v1_shim = {.enum_conn=connector, .enum_mode=enumerate, .mode_set=issue};
+static int head_state(void *ctx, u32 head, GFX2_HeadInfo *out)
+{
+    *out = (GFX2_HeadInfo){.attached = 1, .connector_mask = 1};
+    return 0;
+}
+static GfxBackendV2 endpoint = {.enum_head=head_state, .enum_conn=connector, .enum_mode=enumerate, .mode_set=issue};
+const GfxBackendV2 gfx2_v1_shim = {.enum_head=head_state, .enum_conn=connector, .enum_mode=enumerate, .mode_set=issue};
 /* These scan candidates use a packed provider without native DRAW. */
 static GfxBackend packed_v1;
 const GfxBackendV2 gfx2_lost_be = {0};
 int __wrap_gfx2_bind_draw(struct gfx2_adapter *a, u32 head, const GFX2_ModeInfo *m)
 { __builtin_trap(); }
-static struct gfx2_adapter adapter = {.v1=&packed_v1, .be=&endpoint, .flags=GFX2_AF_ACTIVE, .heads=1,
+/* Ordinary scan candidates belong to a provider that declares a scan pool. */
+static const struct gfx_provider candidate_provider = {.scan_pool = GFX2_POOL_VRAM};
+static struct gfx2_adapter adapter = {.provider=&candidate_provider, .v1=&packed_v1, .be=&endpoint, .flags=GFX2_AF_ACTIVE, .heads=1,
                                        .caps={.connectors=1}, .gen=5};
 struct gfx2_adapter *gfx2_adapter_get(u32 i) { return i ? 0 : &adapter; }
 int gfx2_caller_get(struct gfx2_caller *c) { c->app_id=1; c->owner=2; return 0; }
@@ -67,3 +75,18 @@ void gfx_policy_scan_changed(void)
     if (scan_changed) scan_changed();
 }
 int v1_bridge_rebind(void) { return bridge_rebind ? bridge_rebind() : 0; }
+/* The product rebinds CLIENT and then regenerates the raw aliases. */
+static u32 role_reinits;
+int gfx_reinit_surface_roles(int finish, int display_only)
+{
+    role_reinits++;
+    return finish ? v1_bridge_rebind() : 0;
+}
+#ifndef GFX2_REAL_BIND
+/* No head of this endpoint owns a DRAW binding or selects a fixed scan. */
+int gfx2_bind_prepare(struct gfx2_adapter *a, u32 head, const GFX2_ModeInfo *m,
+                      struct gfx2_binding *next) { __builtin_trap(); }
+void gfx2_bind_abort(struct gfx2_adapter *a, struct gfx2_binding *next) { __builtin_trap(); }
+void gfx2_bind_commit(struct gfx2_adapter *a, u32 head, struct gfx2_binding *next) { __builtin_trap(); }
+int gfx2_raw_ready(struct gfx2_adapter *a, u32 head) { __builtin_trap(); }
+#endif

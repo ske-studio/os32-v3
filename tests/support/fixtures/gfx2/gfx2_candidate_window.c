@@ -66,7 +66,8 @@ int tri_mode_set(struct trident_device *d, const struct tri_mode *m)
     return 0;
 }
 int tri_sync(struct trident_device *d) { return 0; }
-int tri_video_stop(struct trident_device *d, bool release) { return 0; }
+static int stop_error;
+int tri_video_stop(struct trident_device *d, bool release) { return stop_error; }
 int tri_vram_free(struct trident_device *d, struct tri_vram_block *b) { return 0; }
 int tri_vram_init(struct trident_device *d, const struct tri_mode *m) { return 0; }
 int trident_route_enable(struct trident_device *d) { return 0; }
@@ -116,7 +117,7 @@ int gfxsync_bind(const char *key, const GfxSyncTarget *target, GfxSyncCtx **out)
     if (target->pitch == 8 &&
         (published == ctx || publishes || last_pixel != 0x39 || last_offset != 24))
         observation = 2;
-    if (fault) return TRI_E_RESOURCE;
+    if (fault) return fault;
     *out = ctx;
     return 0;
 }
@@ -159,6 +160,13 @@ static int trial(int fail)
     fault = fail;
     publishes = 0;
     int rc = tri_hal_mode(1);
+    if (stop_error) {
+        int failed = rc != OS32_ERR_BUSY || binds != 1 || unbinds || restores ||
+            !published || published->t.va != aperture || !device.screen_ready ||
+            space.leases[0].token != old_token;
+        lease_release(&space, old_token);
+        return failed ? 4 : 0;
+    }
     if (observation || binds != 2 || unbinds != 1) return 2;
     if (!fail) {
         if (rc || restores || publishes != 1 || !published ||
@@ -166,21 +174,24 @@ static int trial(int fail)
             published->t.va != aperture + next.off || published->t.pitch != 8) return 2;
         return 0;
     }
-    if (rc != OS32_ERR_IO || device.last_rc != TRI_E_RESOURCE || restores != 1 ||
+    if (rc != OS32_ERR_IO || device.last_rc != fail || restores != 1 ||
         restore_offset != 16 || restore_pitch != 8 || restore_pixel != 0x39 ||
         restore_client != 0x59 || backend.bb_base != new_client ||
         published || device.sync_ctx || device.sync_generation || publishes ||
         space.leases[0].token || ptes[0] || unmaps != 1 ||
         ledger_surfaces[0].gen != 7 || old_client[0] != 0xa6 || aperture[7] != 8 ||
         lease_release(&space, view.token) != LEASE_INVAL) return 3;
-    EXPECTED_RED("K1b Trident failure: restore sees candidate window/CLIENT after old token retirement");
+    if (fail == TRI_E_RESOURCE) EXPECTED_RED("K1b Trident failure: restore sees candidate window/CLIENT after old token retirement");
     return 0;
 }
 
 void _start(void)
 {
     int rc = trial(0);
-    if (!rc) rc = trial(1);
+    if (!rc) rc = trial(TRI_E_RESOURCE);
+    if (!rc) rc = trial(TRI_E_BUSY);
+    stop_error = TRI_E_TIMEOUT;
+    if (!rc) rc = trial(0);
     __asm__ volatile("int $0x80" :: "a"(1), "b"(rc));
     __builtin_unreachable();
 }

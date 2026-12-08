@@ -22,7 +22,7 @@ GfxBackend gfx_backend_unsupported = { .name = "none" };
 const struct gfx_provider *display_provider_for(const GfxBackend *be)
 {
     static const struct gfx_provider of = { .v1 = &gfx_backend_of_fb, .kind = GFX2_KIND_OF_FB, .sync = of_fb_sync,
-       .driver = "of_fb", .connector_type = GFX2_CONN_VGA };
+       .scan_pool = GFX2_POOL_SYSMEM, .driver = "of_fb", .connector_type = GFX2_CONN_VGA };
     static const struct gfx_provider unsupported = { .v1 = &gfx_backend_unsupported };
     if (be == of.v1) return &of;
     return be == unsupported.v1 ? &unsupported : NULL;

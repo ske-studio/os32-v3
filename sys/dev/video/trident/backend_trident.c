@@ -509,7 +509,7 @@ static int mode_failure(u32 stage, int rc)
     device.screen_ready = false;
     finish(stage, rc, true);
     publish_mode();
-    return hal_rc(rc);
+    return OS32_ERR_IO;
 }
 int tri_hal_mode(u32 id)
 {
@@ -542,7 +542,7 @@ int tri_hal_mode(u32 id)
         device.video.last_rc = rc;
         remember(TRI_STEP_CLIENT, rc);
         report(TRI_STEP_CLIENT, rc);
-        return hal_rc(rc);
+        return OS32_ERR_BUSY;
     }
     rc = tri_vram_free(&device, &device.accel.pattern);
     if (rc) return mode_failure(TRI_STEP_CLIENT, rc);

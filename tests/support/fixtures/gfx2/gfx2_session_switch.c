@@ -149,7 +149,19 @@ static int apply_legacy_palette(void *ctx, u32 first, u32 count, const u32 *rgb)
 }
 #endif
 
+#ifdef GFX2_PACKED_CORE
+static int switch_active;
+static void shutdown(void)
+{
+    bound = cui = 0;
+    if (switch_active) {
+        gfx2_adapters[0].flags &= ~GFX2_AF_ACTIVE;
+        gfx2_adapters[1].flags |= GFX2_AF_ACTIVE;
+    }
+}
+#else
 static void shutdown(void) { bound = 0; cui = 0; }
+#endif
 static void enter(void) { enters++; }
 #if OF_FIXTURE
 GfxBackend gfx_backend_of_fb =
@@ -161,7 +173,12 @@ GfxBackend gfx_backend_pc98 =
 static int stop(void *ctx)
 {
     stop_calls++;
+#ifdef GFX2_PACKED_CORE
+    extern int stop_results[8];
+    return stop_calls <= 8 ? stop_results[stop_calls - 1] : 0;
+#else
     return stop_fail ? OS32_ERR_IO : 0;
+#endif
 }
 const GfxBackendV2 gfx2_v1_shim = {0};
 const GfxBackendV2 gfx2_lost_be = {0};
@@ -175,7 +192,15 @@ static int enum_conn(void *ctx, u32 conn, GFX2_ConnectorInfo *out)
     return gfx2_v1_enum_conn(provider.v1, conn, out);
 }
 #endif
-static const GfxBackendV2 v2 = {.stop=stop, .enum_head=enum_head,
+static int enum_mode(void *ctx, u32 head, u32 fmt, u32 index, GFX2_ModeInfo *out)
+{
+    return gfx2_v1_enum_mode(provider.v1, head, fmt, index, out);
+}
+#ifdef GFX2_PACKED_CORE
+static GfxBackendV2 v2 = {.stop=stop, .enum_head=enum_head, .enum_mode=enum_mode,
+#else
+static const GfxBackendV2 v2 = {.stop=stop, .enum_head=enum_head, .enum_mode=enum_mode,
+#endif
 #if CASE == 36
     .palette=apply_legacy_palette, .enum_conn=enum_conn,
 #endif
@@ -239,7 +264,9 @@ void palette_shadow_reset(void) { kmemset(palette, 0, sizeof(palette)); }
 const PaletteEntry *palette_get_all(void) { return palette; }
 void palette_set(int idx, u8 r, u8 g, u8 b) { }
 void palette_shadow_set(int idx, u8 r, u8 g, u8 b) { palette[idx] = (PaletteEntry){r, g, b}; }
-#if CASE != 36
+#if CASE != 36 && !defined(GFX2_PACKED_CORE)
+/* Read only by the packed parent snapshot, which these cases never take. */
+u32 gfx2_pal[256];
 void gfx2_pal_set(u32 first, u32 count, const u32 *rgb) { __builtin_trap(); }
 void gfx2_pal_reset16(void) {}
 void gfx2_pal_set_v1(int first, int count, const u8 *rgb) {}
@@ -249,7 +276,12 @@ int con_sink_is_enabled(void) { return gui; }
 int res_owner_get(void) { return owner; }
 void res_owner_set(int id) { owner = id; }
 int input_display_restore_lock(unsigned *flags) { *flags = 0; return 0; }
+#ifdef GFX2_PACKED_CORE
+volatile int ring3_in_syscall, ring3_wm_depth;
+int ring3_call_from_user(void) { return ring3_in_syscall && !ring3_wm_depth; }
+#else
 int ring3_call_from_user(void) { return owner != APP_ID_SHELL; }
+#endif
 int caller_access_get_user(struct caller_access *c) { c->app_id = owner; return 1; }
 void shell_print(const char *s, u8 attr) { claim_error = s; }
 void kapi_sys_exit(int status) { check(0, "unexpected exit"); }
@@ -266,7 +298,12 @@ void *kmalloc(u32 bytes)
 #else
     if (bytes > HEAP_BYTES - heap_used) return NULL;
     heap_used += bytes;
+#ifdef GFX2_PACKED_CORE
+    static u8 heap[HEAP_BYTES];
+    return heap + heap_used - bytes;
+#else
     return scratch;
+#endif
 #endif
 }
 void *kzalloc(u32 bytes)
@@ -287,38 +324,83 @@ void kfree(void *p)
     }
     check(0, "returned allocation belongs to DRAW dirty storage");
 #else
+#ifdef GFX2_PACKED_CORE
+    extern unsigned packed_frees;
+    if (p) packed_frees++;
+#else
     heap_used = 0;
+#endif
 #endif
 }
 u32 pgalloc_arena_end(void) { return ~0u; }
 int pgalloc_alloc_n_owner(u32 who, int n, u32 first, u32 end, u32 flags, u32 *pfn)
 {
+#ifdef GFX2_PACKED_CORE
+    if ((who != LEDGER_OWNER_KERNEL && who != owner) || page_used || (unsigned)n > capacity) return 0;
+#else
     if (who != LEDGER_OWNER_KERNEL || page_used || (unsigned)n > capacity) return 0;
+#endif
     page_used += n;
     *pfn = V2P(scratch) / PAGE_SIZE;
     return 1;
 }
 int pgalloc_free_n_owner(u32 who, u32 pfn, int n)
 {
+#ifdef GFX2_PACKED_CORE
+    check((who == LEDGER_OWNER_KERNEL || who == owner) && P2V(pfn * PAGE_SIZE) == scratch &&
+#else
     check(who == LEDGER_OWNER_KERNEL && P2V(pfn * PAGE_SIZE) == scratch &&
+#endif
           (unsigned)n == page_used, "wrong snapshot allocation returned");
     page_used = 0;
     return 1;
 }
+#ifdef GFX2_PACKED_CORE
+struct gfx2_adapter *gfx2_active(void) { return gfx2_adapters[0].flags & GFX2_AF_ACTIVE ? gfx2_adapters : &gfx2_adapters[1]; }
+#else
 struct gfx2_adapter *gfx2_active(void) { return gfx2_adapters; }
+#endif
 struct gfx2_adapter *gfx2_adapter_get(u32 i) { return i ? NULL : gfx2_adapters; }
+#ifdef GFX2_PACKED_CORE
+void gfx2_adapter_lost(struct gfx2_adapter *a, int held)
+{
+    if (a->state == GFX2_AD_OK) {
+        a->gen++;
+        a->state = held || a->be->stop(a->ctx) ? GFX2_AD_LOST_HELD : GFX2_AD_LOST;
+    } else if (held) {
+        a->state = GFX2_AD_LOST_HELD;
+    }
+}
+#else
 void gfx2_adapter_lost(struct gfx2_adapter *a, int held) { a->state = GFX2_AD_LOST_HELD; }
+#endif
 void gfx_policy_scan_changed(void) {}
 int gfx_fullscreen_owner(void) { return appslot_gfx_owner() != APP_ID_SHELL; }
 int gfx2_surf_quiesce(struct gfx2_surf *surf, u32 dl) { return 0; }
 void gfx2_adapter_recovered(struct gfx2_adapter *a) { a->state = GFX2_AD_OK; }
+#ifdef GFX2_PACKED_CORE
+void gfx2_detach_stopped_heads(struct gfx2_adapter *a)
+{
+    if (a->provider && a->provider->stop_before_detach && a->be->stop(a->ctx) < 0) {
+        gfx2_adapter_lost(a, 1);
+        return;
+    }
+    if (a->state != GFX2_AD_LOST_HELD)
+        for (u32 h = 0; h < a->heads; h++) gfx2_head_detach(a, h);
+}
+#else
 void gfx2_detach_stopped_heads(struct gfx2_adapter *a) { gfx2_head_detach(a, 0); }
+#endif
 #if CASE < 34
 void gfx_planar_present_dirty(int sync) {}
 void gfx_planar_present_raster(GFX_RasterPalTable *table) {}
 #endif
 int gfx2_sync_get(const struct gfx2_adapter *a, u32 head, GfxSyncCtx **ctx, u32 *m)
+#ifdef GFX2_PACKED_CORE
+{ extern int direct; if (!direct) return OS32_ERR_NOTFOUND; *ctx=(GfxSyncCtx *)&as; *m=GFXSYNC_DIRECT; return 0; }
+#else
 { return OS32_ERR_NOTFOUND; }
+#endif
 int gfx2_cpu_begin(struct gfx2_surf *s, u32 access, u32 deadline) { return 0; }
 void gfx2_cpu_end(struct gfx2_surf *s, u32 access, const struct gfx2_rect *r) {}
 int gfx2_fence_done(struct gfx2_adapter *a, u32 fence) { return 1; }
@@ -334,7 +416,12 @@ int gfxsync_read_rows(GfxSyncCtx *ctx, u32 x, u32 y, u32 w, u32 h, u8 *dst, u32 
 int gfxsync_write_rows(GfxSyncCtx *ctx, u32 x, u32 y, u32 w, u32 h, const u8 *src, u32 pitch)
 { __builtin_trap(); }
 #endif
+#ifdef GFX2_PACKED_CORE
+static int unmap_rc;
+int paging_lease_unmap(struct addrspace *mapped, u32 base, u32 pages) { return unmap_rc; }
+#else
 int paging_lease_unmap(struct addrspace *mapped, u32 base, u32 pages) { return 0; }
+#endif
 int gfx2_caller_get(struct gfx2_caller *c)
 {
     *c = (struct gfx2_caller){.app_id=owner,.owner=owner,.as=&as};
@@ -499,6 +586,13 @@ static void setup(unsigned bytes)
 #if CASE == 36
     gfx2_adapters[0].caps.connectors = 1;
     provider.fixed_scan = true;
+#endif
+#ifdef GFX2_PACKED_CORE
+    provider.scan_pool = GFX2_POOL_SYSMEM;
+    gfx2_adapters[0].heads = 2;
+    gfx2_adapters[0].caps.connectors = 1;
+    gfx2_adapters[1].index = 1;
+    gfx2_adapters[1].kind = GFX2_KIND_PC98;
 #endif
     appslot_gui_registration(1);
     u32 a, gen;

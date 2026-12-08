@@ -197,13 +197,19 @@ int gfx2_adapter_activate(struct gfx2_adapter *a)
     return rc;
 }
 
-void gfx2_adapter_unregister(GfxBackend *v1)
+int gfx2_adapter_unregister(GfxBackend *v1)
 {
     struct gfx2_adapter *a = adapter_by_provider(display_provider_for(v1));
-    if (!a || a->be == &gfx2_lost_be) return;
+    if (!a) return 0;
+    if (a->be == &gfx2_lost_be) return a->state == GFX2_AD_LOST_HELD ? OS32_ERR_IO : 0;
     gfx2_adapter_lost(a, 0);
+    for (u32 h = 0; h < a->heads; h++) {
+        gfx2_binding_invalidate(&a->head[h].binding);
+        gfx2_binding_release(a, &a->head[h].binding);
+    }
     a->be = &gfx2_lost_be;
     a->ctx = a;
+    return a->state == GFX2_AD_LOST_HELD ? OS32_ERR_IO : 0;
 }
 
 static const struct gfx2_caller wm = { .app_id = APP_ID_SHELL, .owner = LEDGER_OWNER_GSHELL };

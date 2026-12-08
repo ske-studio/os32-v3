@@ -43,10 +43,11 @@ int gf_v2_start(struct gf_v2 *g, u32 dl)
         !c->accel->ready || c->accel->epoch != c->ch->epoch) return GF3_ESTATE;
     if (g->epoch != c->ch->epoch) gf_v2_fence_reset(g);
     g->g3 = c->accel; g->ch = c->ch;
+    g->epoch = c->ch->epoch;
     gf3_range_query_set(g->g3, gf_v2_gart_range, g);
     rc = gf_v2_gart_start(g, dl);
     if (rc) return rc;
-    g->epoch = c->ch->epoch; g->lost = 0;
+    g->lost = 0;
     return 0;
 }
 

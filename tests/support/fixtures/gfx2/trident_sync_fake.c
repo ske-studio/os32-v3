@@ -14,7 +14,7 @@ int gfx2_sync_publish(u32 kind, u32 head, GfxSyncCtx *ctx)
     published = ctx;
     return 0;
 }
-void gfx2_adapter_unregister(GfxBackend *b) { (void)b; ++tri_test_unregisters; }
+int gfx2_adapter_unregister(GfxBackend *b) { (void)b; ++tri_test_unregisters; return 0; }
 u32 gfxsync_gap_loops(u32 lpt, u32 ns)
 {
     /* Tests use a fixed 1MHz calibration. Arithmetic is tested by Y2. */

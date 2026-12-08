@@ -272,9 +272,10 @@ done:
 static __attribute__((noinline)) int start_display(u32 legacy200)
 {
     struct gfx2_adapter *a = gfx2_active();
-    if (a && a->head[0].binding.alias) {
-        gfx2_binding_invalidate(&a->head[0].binding);
-        gfx2_binding_release(a, &a->head[0].binding);
+    for (u32 h = 0; a && h < a->heads; h++) {
+        if (!a->head[h].binding.alias) continue;
+        gfx2_binding_invalidate(&a->head[h].binding);
+        gfx2_binding_release(a, &a->head[h].binding);
     }
     (void)v1_bridge_begin(GFX2_ROLE_DISPLAY, GFX2_CPU_W);
     (void)v1_bridge_begin(GFX2_ROLE_CLIENT, GFX2_CPU_W);
@@ -337,11 +338,23 @@ static int gfx_kapi_claim(void)
     return rc;
 }
 
+struct parent_head {
+    u32 mode_id, conn_mask, draw_offset, draw_pitch;
+    struct gfx2_surf *scan;
+    bool scan_alias;
+};
+
+struct packed_parent {
+    struct parent_head head[2];
+    u32 colors[256];
+    u8 pixels[];
+};
+
 struct parent_display {
     GfxBackend *backend;
     u32 bytes, pages, legacy200;
     int origin, display_page, scroll_page;
-    bool has_scan, has_draw;
+    bool has_scan, has_draw, packed;
     DirtyRectQueue dirty;
     PaletteEntry palette[16];
     u8 pixels[];
@@ -350,6 +363,11 @@ struct parent_display {
 static void drop_parent(void *saved)
 {
     struct parent_display *image = saved;
+    if (image->packed) {
+        struct packed_parent *packed = (struct packed_parent *)image->pixels;
+        for (u32 h = 0; h < 2; h++)
+            if (packed->head[h].scan) gfx2_scan_ref_put(packed->head[h].scan);
+    }
     (void)pgalloc_free_n_owner(LEDGER_OWNER_KERNEL, V2P(image) / PAGE_SIZE, image->pages);
 }
 
@@ -362,14 +380,51 @@ static int capture_parent(void **out)
     bool has_scan = !draw && provider->session_read_scan != NULL;
     u32 bytes = g_backend->bb_size;
     u32 extra = draw ? (u32)draw->alias->w * draw->alias->h : has_scan ? bytes : 0;
-    if (extra > U32_MAX - sizeof(struct parent_display) ||
-        bytes > U32_MAX - sizeof(struct parent_display) - extra)
+    bool packed = false;
+    struct parent_head heads[2] = {0};
+    for (u32 h = 0; a && h < a->heads; h++)
+        if (a->head[h].binding.alias && a->head[h].binding.screen.display_fmt) packed = true;
+    if (packed) {
+        extra = has_scan ? bytes : 0;
+        for (u32 h = 0; h < a->heads; h++) {
+            GFX2_HeadInfo info;
+            if (a->be->enum_head(a->ctx, h, &info)) return OS32_ERR_IO;
+            if (!info.attached) continue;
+            struct gfx2_head *head = &a->head[h];
+            heads[h].mode_id = head->mode_id;
+            heads[h].conn_mask = head->conn_mask;
+            if (head->scan_sid) {
+                struct gfx2_surf *scan = &gfx2_surfs[head->scan_sid & (GFX2_MAX_SURFACES - 1)];
+                if (scan->flags & GFX2_SF_ALIAS) heads[h].scan_alias = true;
+                else heads[h].scan = scan;
+            }
+            if (head->binding.alias) {
+                const struct gfx2_alias_desc *d = &head->binding.screen.draw;
+                if (d->pitch > (U32_MAX - extra) / d->h) return OS32_ERR_NOSPC;
+                heads[h].draw_pitch = d->pitch;
+                heads[h].draw_offset = extra;
+                extra += d->pitch * d->h;
+            }
+        }
+    }
+    u32 header = sizeof(struct parent_display) + (packed ? sizeof(struct packed_parent) : 0);
+    if (extra > U32_MAX - header || bytes > U32_MAX - header - extra)
         return OS32_ERR_NOSPC;
-    u32 pages = 1 + (sizeof(struct parent_display) + bytes + extra - 1) / PAGE_SIZE;
+    u32 pages = 1 + (header + bytes + extra - 1) / PAGE_SIZE;
     u32 pfn;
     if (!pgalloc_alloc_n_owner(LEDGER_OWNER_KERNEL, pages, MEM_PHYS_EXEC_FLOOR / PAGE_SIZE,
                                pgalloc_arena_end(), 0, &pfn)) return OS32_ERR_NOSPC;
     struct parent_display *image = P2V(pfn * PAGE_SIZE);
+    image->packed = packed;
+    struct packed_parent *snapshot = (struct packed_parent *)image->pixels;
+    u8 *pixels = image->pixels;
+    if (packed) {
+        pixels = snapshot->pixels;
+        kmemcpy(snapshot->head, heads, sizeof(heads));
+        kmemcpy(snapshot->colors, gfx2_pal, sizeof(snapshot->colors));
+        for (u32 h = 0; h < a->heads; h++)
+            if (heads[h].scan) gfx2_scan_ref_get(heads[h].scan);
+    }
     image->bytes = bytes;
     image->pages = pages;
     image->has_scan = has_scan;
@@ -381,13 +436,23 @@ static int capture_parent(void **out)
     image->scroll_page = gfx_scroll_page;
     kmemcpy(image->palette, palette_get_all(), sizeof(image->palette));
     image->dirty = dirty_queue;
-    kmemcpy(image->pixels, bb[0], bytes);
+    kmemcpy(pixels, bb[0], bytes);
     int rc = 0;
-    if (draw) {
+    if (packed) {
+        if (has_scan) rc = provider->session_read_scan(pixels + bytes, bytes);
+        for (u32 h = 0; !rc && h < a->heads; h++) {
+            struct gfx2_binding *b = &a->head[h].binding;
+            if (!heads[h].draw_pitch) continue;
+            struct gfx2_rect all = {0, 0, b->alias->w, b->alias->h};
+            rc = b->ops->rows(b->screen.ctx, 0, &all,
+                              pixels + bytes + heads[h].draw_offset, b->alias->pitch);
+            snapshot->head[h].draw_offset += bytes;
+        }
+    } else if (draw) {
         struct gfx2_rect all = {0, 0, draw->alias->w, draw->alias->h};
-        rc = draw->ops->rows(draw->screen.ctx, 0, &all, image->pixels + bytes, all.w);
+        rc = draw->ops->rows(draw->screen.ctx, 0, &all, pixels + bytes, all.w);
     } else if (has_scan) {
-        rc = provider->session_read_scan(image->pixels + bytes, bytes);
+        rc = provider->session_read_scan(pixels + bytes, bytes);
     }
     if (rc) {
         drop_parent(image);
@@ -404,14 +469,19 @@ static int stop_display(void)
     appslot_gfx_access(0);
     display_provider_raster_reset();
     int rc = v1_bridge_retire(a);
-    bool bound = a->head[0].binding.alias != NULL;
-    if (bound) gfx2_binding_invalidate(&a->head[0].binding);
+    bool bound = false;
+    for (u32 h = 0; h < a->heads; h++) {
+        if (!a->head[h].binding.alias) continue;
+        bound = true;
+        gfx2_binding_invalidate(&a->head[h].binding);
+    }
     gfx_display_stopped();
     if (a->state == GFX2_AD_LOST_HELD || a->be->stop(a->ctx)) {
         gfx2_adapter_lost(a, 1);
         return OS32_ERR_IO;
     }
-    if (bound) gfx2_binding_release(a, &a->head[0].binding);
+    if (bound)
+        for (u32 h = 0; h < a->heads; h++) gfx2_binding_release(a, &a->head[h].binding);
     for (u32 head = 0; head < a->heads; head++) gfx2_head_detach(a, head);
     gfx2_planar_head_mode(a, 0);
     return rc;
@@ -462,13 +532,62 @@ static int restore_raw_parent(struct parent_display *image, int count, const u8 
     return 0;
 }
 
+static int restore_packed_parent(struct parent_display *image, struct gfx2_adapter *a)
+{
+    struct packed_parent *snapshot = (struct packed_parent *)image->pixels;
+    for (u32 h = 0; h < a->heads; h++) {
+        struct parent_head *saved = &snapshot->head[h];
+        if (!saved->scan && !saved->scan_alias) continue;
+        struct gfx2_surf *scan = saved->scan;
+        if (!scan) scan = gfx2_find_alias(a->index, h, GFX2_ROLE_DISPLAY);
+        if (!scan) return OS32_ERR_IO;
+        if (a->head[h].scan_sid == scan->sid && a->head[h].mode_id == saved->mode_id &&
+            a->head[h].conn_mask == saved->conn_mask) continue;
+        GFX2_ModeInfo mode;
+        if (gfx2_mode_find(a, h, saved->mode_id, &mode) ||
+            gfx2_mode_apply(a, h, saved->conn_mask, &mode, scan)) return OS32_ERR_IO;
+    }
+    if (g_backend->bb_size != image->bytes) return OS32_ERR_IO;
+    if (image->has_scan) {
+        kmemcpy(bb[0], snapshot->pixels + image->bytes, image->bytes);
+        if (gfx_present_restore()) return OS32_ERR_IO;
+    }
+    kmemcpy(bb[0], snapshot->pixels, image->bytes);
+    GFX2_SessionInfo info;
+    if (gfx2_session_info(a->index, &info)) return OS32_ERR_IO;
+    if (info.colors && gfx2_palette_update(a, 0, info.colors, snapshot->colors)) return OS32_ERR_IO;
+    gfx2_pal_set(info.colors, 256 - info.colors, snapshot->colors + info.colors);
+    for (u32 h = 0; h < a->heads; h++) {
+        struct parent_head *saved = &snapshot->head[h];
+        if (!saved->draw_pitch) continue;
+        GFX2_ModeInfo mode;
+        if (gfx2_mode_find(a, h, a->head[h].mode_id, &mode) ||
+            gfx2_bind_draw(a, h, &mode)) goto failed;
+        struct gfx2_binding *b = &a->head[h].binding;
+        struct gfx2_rect all = {0, 0, mode.w, mode.h};
+        if (b->ops->rows(b->screen.ctx, 1, &all, snapshot->pixels + saved->draw_offset,
+                         saved->draw_pitch)) goto failed;
+        gfx2_dirty_mark(b, &all);
+        if (gfx2_commit_bound(b, (GXRect){0, 0, all.w, all.h})) goto failed;
+    }
+    dirty_queue = image->dirty;
+    if (!publish_display(APP_ID_SHELL)) return 0;
+failed:
+    for (u32 h = 0; h < a->heads; h++) {
+        gfx2_binding_invalidate(&a->head[h].binding);
+        gfx2_binding_release(a, &a->head[h].binding);
+    }
+    return OS32_ERR_IO;
+}
+
 static int restore_parent(void *saved)
 {
     struct parent_display *image = saved;
     if (start_display(image->legacy200) || g_backend != image->backend ||
-        g_backend->bb_size != image->bytes) return OS32_ERR_IO;
+        (!image->packed && g_backend->bb_size != image->bytes)) return OS32_ERR_IO;
     struct gfx2_adapter *a = gfx2_active();
     if (!a || a->state != GFX2_AD_OK) return OS32_ERR_IO;
+    if (image->packed) return restore_packed_parent(image, a);
     const u8 *rgb = (const u8 *)image->palette;
     int count = sizeof(image->palette) / sizeof(image->palette[0]);
     if (image->has_draw) {

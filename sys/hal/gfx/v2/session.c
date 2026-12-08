@@ -90,7 +90,16 @@ int gfx2_session_info(u32 index, GFX2_SessionInfo *out)
             if (info.display_fmt == GFX2_FMT_PLANAR4) {
                 info.colors = 16;
                 info.lease_mask = 0xff7e;
-            } else if (info.display_fmt == GFX2_FMT_INDEX8) {
+            }
+        }
+        for (u32 h = 0; !info.colors && h < a->heads; h++) {
+            GFX2_HeadInfo hi;
+            if (a->be->enum_head(a->ctx, h, &hi) || !hi.attached) continue;
+            u32 fmt;
+            if (!h && current) fmt = current->format;
+            else if (gfx2_mode_find(a, h, a->head[h].mode_id, &mode)) continue;
+            else fmt = mode.fmt;
+            if (fmt == GFX2_FMT_INDEX8) {
                 info.colors = 256;
                 info.lease_first = 16;
                 info.lease_count = 240;

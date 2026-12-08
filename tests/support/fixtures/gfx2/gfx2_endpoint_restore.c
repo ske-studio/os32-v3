@@ -12,6 +12,14 @@
 #include "sys/dev/video/of_fb/backend_of_fb.c"
 #include "expected_red.h"
 int gfx2_bind_draw(struct gfx2_adapter *a, u32 head, const GFX2_ModeInfo *mode) { __builtin_trap(); }
+/* No head owns a DRAW binding, both endpoints use ordinary scan candidates
+ * and neither is the software shim. */
+int gfx2_bind_prepare(struct gfx2_adapter *a, u32 head, const GFX2_ModeInfo *mode,
+                      struct gfx2_binding *next) { __builtin_trap(); }
+void gfx2_bind_abort(struct gfx2_adapter *a, struct gfx2_binding *next) { __builtin_trap(); }
+void gfx2_bind_commit(struct gfx2_adapter *a, u32 head, struct gfx2_binding *next) { __builtin_trap(); }
+int gfx2_raw_ready(struct gfx2_adapter *a, u32 head) { __builtin_trap(); }
+int gfx_reinit_surface_roles(int finish, int display_only) { __builtin_trap(); }
 
 
 enum operation { OLD_STOP, NEW_START, NEW_ISSUE, NEW_STOP, OLD_RESTORE };
@@ -58,7 +66,7 @@ static int candidate_issue(void *ctx, u32 head, u32 mask,
     record(NEW_ISSUE);
     /* OLD_FINAL for this endpoint only: no issue reached its hardware.
      * The legacy callback conveys the rejection as rc without a landing field. */
-    return OS32_ERR_AGAIN;
+    return OS32_ERR_BUSY;
 }
 
 static int old_restore(void *ctx, u32 head, u32 mask,
@@ -116,7 +124,7 @@ static int trial(int fault)
     switching = 1;
     int rc = gfx2_adapter_activate(candidate);
     switching = 0;
-    if (rc != OS32_ERR_AGAIN || events != 3 || trace[0] != OLD_STOP ||
+    if (rc != OS32_ERR_BUSY || events != 3 || trace[0] != OLD_STOP ||
         trace[1] != NEW_START || trace[2] != NEW_ISSUE || grants || gfx2_active() != old ||
         candidate->head[0].scan_sid ||
         old->head[0].scan_sid != (fault ? old_scan.sid : 0) ||

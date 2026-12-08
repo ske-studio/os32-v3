@@ -8,6 +8,8 @@ int gfx2_binding_get(struct gfx2_adapter *a, u32 head, struct gfx2_binding **out
 { __builtin_trap(); }
 void gfx2_dirty_mark(void *ctx, const struct gfx2_rect *r)
 { __builtin_trap(); }
+void gfx2_binding_invalidate(struct gfx2_binding *b) { if (b->alias) __builtin_trap(); }
+void gfx2_binding_release(struct gfx2_adapter *a, struct gfx2_binding *b) { if (b->ops) __builtin_trap(); }
 #endif
 #include "display_provider.h"
 #include "paging.h"

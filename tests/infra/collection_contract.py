@@ -124,10 +124,10 @@ FIXED_MUTATIONS = {
     ("gfx_provider_boundary", "pc98"): (
         "gfx_ver_premature_target gfx_ver_lost_saved_target gfx_pc98_direct_data gfx_repeat_enumeration "
         "gfx_start_during_prepare gfx_start_short_stride gfx_provider_poll_selected gfx_provider_skip_exit "
-        "gfx_provider_single_display gfx_provider_total_plane"
+        "gfx_provider_single_display gfx_provider_total_plane gfx2_geforce_scan_pool gfx2_cirrus_scan_pool"
     ).split(),
     ("gfx_provider_boundary", "powermac"): (
-        "gfx_of_direct_palette gfx_of_skip_register"
+        "gfx_of_direct_palette gfx_of_skip_register gfx2_of_scan_pool"
     ).split(),
     ("input_exec_command", "pc98"): (
         "ex_drop_scan_probe ex_scan_next_block ex_scan_next_path ex_remove_existing ex_follow_dest "
@@ -217,6 +217,7 @@ def verify_fixed_plans(rows, inventory):
     S = L | K | B | {("src_owner", "local")}
     gfx = {("gfx_provider_boundary", cfg) for cfg in ("pc98", "powermac")}
     session = {("gfx2_session_switch", "pc98")}
+    packed = {("gfx2_packed_core", "pc98")}
     bind = {("gfx2_pc98_bind", "pc98"), ("gfx2_pc98_pixels", "pc98"),
             ("gfx2_pc98_window", "pc98")}
     H, P, T = "distribution", list(PPC), ["sh", "link-sh", "powermac"]
@@ -239,7 +240,7 @@ def verify_fixed_plans(rows, inventory):
         ("sys/platform/powermac/system.c", M | I, H, P, False, False),
         ("sys/platform/powermac/apm.c", M | I, H, P, False, False),
         ("sys/platform/powermac/display_provider.c", M | I | session | {("gfx_provider_boundary", "powermac")}, H, P, False, False),
-        ("sys/hal/gfx/gfx_scroll.c", M | I | L | C | K | gfx | session | bind, H, P, False, False),
+        ("sys/hal/gfx/gfx_scroll.c", M | I | L | C | K | gfx | session | bind | packed, H, P, False, False),
         ("userland/diag/faulttest.c", M | I | Q | C, H, [], True, False),
         ("lib/lz4.c", M | I | Q | L | C | K, H, P, True, False),
         ("userland/shell/cmd_dir.c", M | I | Q | L | C | {("input_exec_command", "pc98")}, H, T, True, False),
@@ -389,7 +390,7 @@ def verify_fixed_plans(rows, inventory):
             for block in blocks[1:]:
                 row, = tomllib.loads("[[check]]" + block)["check"]
                 if row["id"] in ("include_layers", "c_dialect", "link_layers", "gfx_provider_boundary",
-                                 "gfx2_session_switch", "gfx2_pc98_bind",
+                                 "gfx2_session_switch", "gfx2_packed_core", "gfx2_pc98_bind",
                                  "gfx2_pc98_pixels", "gfx2_pc98_window"):
                     block = block.replace('  "' + gfx_path + '",\n', '')
                 changed.append(block)
@@ -397,11 +398,11 @@ def verify_fixed_plans(rows, inventory):
             write(registry_path, new_text)
             head = commit()
             new_rows = validate(tomllib.loads(new_text)["check"])
-            result = plan(base, head, M | I | B | R | L | C | K | gfx | session | bind,
+            result = plan(base, head, M | I | B | R | L | C | K | gfx | session | bind | packed,
                           full_products, candidate_rows=new_rows)
             deleted, _ = select_checks(new_rows, rows, {gfx_path:"D"}, read_inventory(root, head),
                                        {gfx_path:read_inventory(root, base)}, result, "main", media_paths=set())
-            check({tuple(k) for k in deleted["entries"]} - weekly == M | I | B | L | C | K | gfx | session | bind,
+            check({tuple(k) for k in deleted["entries"]} - weekly == M | I | B | L | C | K | gfx | session | bind | packed,
                   "old source registration lost")
             reset()
             renamed = "sys/arch/x86/kernel/renamed.c"

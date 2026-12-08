@@ -11,7 +11,6 @@ static u32 sources;
 u32 gfx_sf_backend(void) { return LEDGER_SF_PC98; }
 static GfxBackend policy_backend = {.policy = GFX_POLICY_SHADOW};
 GfxBackend *g_backend = &policy_backend;
-void gfx_reinit_surface_roles(int finish, int display_only) {}
 void __cdecl kprintf(u8 attr, const char *fmt, ...) {}
 int system_surface_source(u32 role, struct surface_query_source *source) { return OS32_ERR_INVAL; }
 
