@@ -200,6 +200,13 @@ void _start(void)
         check(gfx2_screen_surface(0,1,GFX2_ROLE_DRAW,&unused)==OS32_ERR_NOSYS && !bind_count,"unconfigured head");
         check(!gfx2_mode_set(0,1,1,2,s->sid),"configure head 1");
     }
+    struct gfx2_surf *old_scan=&gfx2_surfs[51];
+    if (TEST>=28 && TEST<=31) {
+        *old_scan=*s;
+        old_scan->sid=51;
+        check(!gfx2_mode_set(0,0,1,1,old_scan->sid) &&
+              a->head[0].scan_sid==old_scan->sid && old_scan->scan_ref==1,"old scan ready");
+    }
     check(!gfx2_screen_surface(0,head,GFX2_ROLE_DRAW,&d),"packed bind");
     if (TEST==2) {
         check(bind_count==1 && !gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&head0_draw),"head zero DRAW");
@@ -218,14 +225,18 @@ void _start(void)
               gfx2_surface_desc(d,&desc)==OS32_ERR_STALE,"CUI head zero release");
     } else if (TEST>=28 && TEST<=31) {
         unsigned gen=a->gen, stops=stop_calls;
+        unsigned old_refs=old_scan->scan_ref;
         void *old=a->head[0].binding.screen.ctx;
         if (TEST>=30) a->state=GFX2_AD_LOST_HELD;
         else a->state=GFX2_AD_LOST;
         stop_results[stops+(TEST>=30)]=(TEST%2)?OS32_ERR_IO:0;
         set_rc=OS32_ERR_IO;
-        check(gfx2_mode_set(0,0,1,2,s->sid)==OS32_ERR_IO && a->gen==gen &&
+        int rc=gfx2_mode_set(0,0,1,2,s->sid);
+        check(a->head[0].scan_sid==old_scan->sid && old_scan->scan_ref==old_refs &&
+              !s->scan_ref,"recovery preserves old scan and references");
+        check(rc==OS32_ERR_IO && a->gen==gen &&
               stop_calls==stops+1+(TEST>=30) && release_count==1 && last_release!=old &&
-              release_stops==stop_calls && !s->scan_ref && !a->head[0].scan_sid && a->state==((TEST%2)?GFX2_AD_LOST_HELD:GFX2_AD_LOST),
+              release_stops==stop_calls && a->state==((TEST%2)?GFX2_AD_LOST_HELD:GFX2_AD_LOST),
               "recovery stop and context");
         gui=0;
         check(gfx2_display_leave(0)==((TEST%2)?OS32_ERR_IO:0) &&

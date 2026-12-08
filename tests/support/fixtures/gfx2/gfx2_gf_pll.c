@@ -12,7 +12,9 @@ static struct gf_foundation foundation;
 static struct gf2_chan channel = {.f = &foundation};
 static u32 end, now, script_dl, scripts, post_reads, late_mmio, late_owner, late_tail;
 static u32 drain_emit_dl, drain_wait_dl;
-static unsigned pll_calls,old_off;
+static unsigned pll_calls,dpms_calls;
+static enum gf4_dpms first_dpms,last_dpms;
+static u32 formatted_mode,formatted_front;
 static int recovery_fail;
 static int inject, owner_data, encoder_done;
 
@@ -69,8 +71,7 @@ static int write_reg(void *p, u32 bar, u32 reg, u32 width, u32 value)
     return 0;
 }
 
-/* Only the selected digital encoder and transaction are under test. The
- * unrelated mode arithmetic, common mode-register rows and DMA are ready. */
+/* Model the analog encoder while running the product transaction. */
 void __cdecl kprintf(u8 attr, const char *fmt, ...) {}
 i32 gf4_route_check(struct gf4_ctx *c, const struct gf4_route *r) { return 0; }
 i32 gf4_surface_check(struct gf4_ctx *c, const struct gf3_surface *s, const struct gf4_mode *m)
@@ -80,6 +81,8 @@ i32 gf4_surface_check(struct gf4_ctx *c, const struct gf3_surface *s, const stru
 i32 gf4_timing_calc(const struct gf4_mode *m, struct gfinit_mode *image) { return 0; }
 i32 gf4_format_calc(const struct gf4_mode *m, const struct gf3_surface *s, struct gfinit_mode *image)
 {
+    formatted_mode=m->id;
+    formatted_front=s->off;
     return 0;
 }
 void gf4_fifo_calc(struct gfinit_mode *image) {}
@@ -89,7 +92,11 @@ i32 gf4_pll_calc(const struct gf4_mode *m, const struct gf4_route *r,
 {
     return 0;
 }
-i32 gf4_pllsel_calc(const struct gf4_head_image h[GF4_HEADS], u32 *out) { *out = 0; return !pll_calls++ && old_off ? GF4_EBUSY : 0; }
+i32 gf4_pllsel_calc(const struct gf4_head_image h[GF4_HEADS], u32 *out)
+{
+    *out=0;
+    return !pll_calls++ && dpms_calls ? GF4_EBUSY : 0;
+}
 int gf_load_state(const struct gfinit_mode *m, void *image, const struct gf_load_io *io) { return 0; }
 const struct gf_mode_row gf_mode_rows[1];
 int gf_load_row(struct gf_display_context *c, const struct gfinit_mode *m, u32 row)
@@ -111,7 +118,9 @@ i32 gf4_tv_load(struct gf4_ctx *c, const struct gf4_route *r, const struct gfini
 }
 i32 gf4_analog_dpms(struct gf4_ctx *c, const struct gf4_route *r, enum gf4_dpms dpms, u32 dl)
 {
-    old_off++; return 0;
+    if (!dpms_calls++) first_dpms=dpms;
+    last_dpms=dpms;
+    return 0;
 }
 i32 gf4_tv_dpms(struct gf4_ctx *c, const struct gf4_route *r, enum gf4_dpms dpms, u32 dl)
 {
@@ -160,25 +169,45 @@ static int probe(int fault,int home)
 {
     static const struct gf4_links links={.admission=admission,.failed=failed_tx};
     static const struct gf4_route route={.type=GF4_ANALOG,.or_mask=1,.head_mask=1};
-    static const struct gf4_mode mode={.id=5,.t={1000,10,11,12,13,10,11,12,13}};
-    static const struct gf3_surface front={.reservation_id=3,.generation=2,.bytes=4096,.fmt=GF3_RGB565};
+    static const struct gf4_mode old_mode={.id=4,.t={900,10,11,12,13,10,11,12,13}};
+    static const struct gf4_mode new_mode={.id=5,.t={1000,10,11,12,13,10,11,12,13}};
+    static const struct gf3_surface old_front={.off=4096,.reservation_id=3,.generation=2,.bytes=4096,.fmt=GF3_RGB565};
+    static const struct gf3_surface new_front={.off=8192,.reservation_id=4,.generation=2,.bytes=4096,.fmt=GF3_RGB565};
     struct gf4_ctx ctx={.state=&state,.ch=&channel,.ready=1,.legacy=&legacy,.links=&links,.accepting=1,
                          .reusable=1,.limits_valid={1},.routes=&route,.nroutes=1};
-    state=(struct gf4_state){.nmodes=1};state.modes[0]=mode;
-    state.head[0]=(struct gf4_head_image){.enabled=1,.route=route,.mode=mode,.front=front,.dpms=GF4_ON};
-    gf_v2_inst.home=(struct gf_v2_home){.valid=home,.mode_id=5,.front=front};
+    state=(struct gf4_state){.nmodes=2,.modes={old_mode,new_mode}};
+    state.head[0]=(struct gf4_head_image){.enabled=1,.route=route,.mode=old_mode,.front=old_front,.dpms=GF4_ON};
+    gf_v2_inst.home=(struct gf_v2_home){.valid=home,.mode_id=new_mode.id,.front=new_front};
     ops.ctx=&ctx;ops.set_mode=gf4_set_mode;foundation.io.timing.clock_us=clock_us;
     foundation.io.read=read_reg; foundation.io.write=write_reg; foundation.io.timing.wait_us=wait_us;
-    GFX2_ModeInfo m={.id=5};struct gfx2_surf s={.fmt=GFX2_FMT_RGB565,.flags=home?GFX2_SF_ALIAS:0};
-    old_off=pll_calls=0;recovery_fail=fault;
+    GFX2_ModeInfo m={.id=new_mode.id};
+    struct gfx2_surf s={.fmt=GFX2_FMT_RGB565,.flags=home?GFX2_SF_ALIAS:0,
+                       .gpu_off=new_front.off,.bytes=new_front.bytes,
+                       .priv={new_front.reservation_id,new_front.generation}};
+    dpms_calls=pll_calls=0;recovery_fail=fault;
+    formatted_mode=formatted_front=0;
     struct gfx2_adapter a = {.be=&backend, .ctx=&gf_v2_inst, .gen=7};
     stops=0;
     int rc=gfx2_mode_apply(&a,0,1,&m,&s);
-    return a.gen!=7+fault || stops!=fault || a.state!=(fault?GFX2_AD_LOST:GFX2_AD_OK) || old_off<1 || pll_calls!=2 || !!ctx.recovery_rc!=fault ||
+    const struct gf4_head_image *head=&state.head[0];
+    if (!fault && (dpms_calls<2 || last_dpms!=GF4_ON || !head->enabled || head->dpms!=GF4_ON ||
+                   head->mode.id!=old_mode.id || head->front.off!=old_front.off ||
+                   head->front.reservation_id!=old_front.reservation_id ||
+                   head->front.generation!=old_front.generation ||
+                   formatted_mode!=old_mode.id || formatted_front!=old_front.off)) return 1;
+    return a.gen!=7+fault || stops!=fault || a.state!=(fault?GFX2_AD_LOST:GFX2_AD_OK) ||
+           !dpms_calls || first_dpms!=GF4_OFF || pll_calls!=2 || !!ctx.recovery_rc!=fault ||
            rc!=(fault?OS32_ERR_IO:OS32_ERR_BUSY);
 }
-void _start(void){int rc=probe(0,0)||probe(1,0)||probe(0,1)||probe(1,1);
-__asm__ volatile("int $0x80"::"a"(1),"b"(rc));__builtin_unreachable();}
+void _start(void)
+{
+    int rc=probe(0,0);
+    rc|=probe(1,0);
+    rc|=probe(0,1);
+    rc|=probe(1,1);
+    __asm__ volatile("int $0x80"::"a"(1),"b"(rc));
+    __builtin_unreachable();
+}
 void *memset(void *p,int v,unsigned n){unsigned char *q=p;while(n--)*q++=v;return p;}
 
 #include "gf_modeset_endpoint.h"
