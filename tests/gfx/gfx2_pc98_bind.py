@@ -10,6 +10,7 @@ SOURCES = [
     *sorted(p.relative_to(ROOT) for p in (ROOT / "sys/hal/gfx/v2").glob("*.c")),
     "sys/hal/gfx/gfx_core.c", "sys/hal/gfx/gfx_dirty.c", "sys/hal/gfx/gfx_policy.c",
     "sys/hal/gfx/gfx_present.c", "sys/hal/gfx/gfx_scroll.c", "sys/hal/gfx/palette.c",
+    "sys/platform/pc98/video/planar_mode.c",
     "sys/platform/pc98/video/backend_pc98.c", "sys/platform/pc98/video/gfx_vram.c",
     "sys/platform/pc98/gfx_selector.c", "sys/platform/pc98/gfx_init.c",
     "sys/platform/pc98/gfx_scroll.c", "sys/platform/pc98/display.c",
