@@ -1127,6 +1127,7 @@ OWN_COMPILE += userland/diag/gfx2_i1.c|pc98
 OWN_COMPILE += userland/diag/gfx2_i2.c|pc98
 OWN_COMPILE += userland/diag/gfx2_i3.c|pc98
 OWN_COMPILE += userland/diag/gfx2_rh.c|pc98
+OWN_COMPILE += userland/diag/gfx2draw.c|pc98
 OWN_COMPILE += userland/diag/gfx_demo200.c|pc98
 OWN_COMPILE += userland/diag/gui_busy.c|pc98
 OWN_COMPILE += userland/diag/gui_call_test.c|pc98
