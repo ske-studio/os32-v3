@@ -74,7 +74,7 @@
 - 段は K1a-mode → rows → draw → present → 統合。前の 4 段は製品の .c を足すだけで検査を新設せず、host fixture（gfx2_pc98_bind・gfx2_pc98_pixels・gfx2_pc98_window）と変異は統合の段でまとめて登録する。
 - DRAW と saved は連続ページ 1 つで取る（kheap は 192 KiB で入らない）。front の正は既存の gfx_display_page の 1 つ。提供者の rows・run・present は失敗の戻りを持たない。
 - 専有の間の OSRI の表示（KAPI 257・358）は BUSY（§0 の 2026-12-08 のユーザー決定）。足す 1 行は K1a-統合に入れる。
-- DRAW を取った owner が旧 API も呼ぶ時に見える違い（PAGE_FLIP bit、旧 present の帰線の待ち、scroll とラスタの無動作）と、結線の後の v2 の色の丸め（DRAW を取っていない raw の時も）は、詳細1 §2.3・§2.4 に並べた（どちらも §0 の 2026-12-08 のユーザー決定で受け入れ）。専有の間の旧 API の動きは受入に置かない。色の丸めは新しい口の振る舞いなので受入に置く。CUI の leave の戻りは今のまま変えない。
+- DRAW を取った owner が旧 API も呼ぶ時に見える違い（PAGE_FLIP bit、旧 present の帰線の待ち、scroll とラスタの無動作）と、結線の後の v2 の色の丸め（DRAW を取っていない raw の時も）は、詳細1 §2.3・§2.4 に並べた（どちらも §0 の 2026-12-08 のユーザー決定で受け入れ）。専有の間の旧 API の動きそのもの（PAGE_FLIP の印、帰線の待ち）は受入に置かない。旧入口が専有の画面と saved を壊さない事（旧 present の後に隣の 1 bit を確定して front と saved が一致、旧 scroll・旧ラスタの後に SAD・DAC・両 bank・saved が前のまま）は、新しい専有の約束の側の確かめとして受入に置く（詳細1 §5 の P 旧入口の行）。色の丸めは新しい口の振る舞いなので受入に置く（旧 set/get の値と結線前後の同値は判定しない）。CUI の leave の戻りは今のまま変えない。
 - 持越しは [DEFERRED_TESTS](../DEFERRED_TESTS.md) の gfx2 の行を今の設計に書き換えた。GFX2-K1C-P3 は K1a-統合が引き受ける。
 
 波 0、各詳細の host fixture・変異、K0a・K0b（合計目安 3,687 B）、L0 は main に入っている。K1c から先は、GF4/GF5 の移設の後の実測で余りが見えたので出している（[予算](../../decisions/gui/GFX_LIB2_BUDGET.md) の実測の節）。着手後は段ごとの配分を目安とし、各段の make all で像を測って予算の文書に記録する。止まるのは物理の上限 520,192 B に触れる時だけで、その時は 2D のどこまでを先に入れるかユーザーに確認する。詳細 4〜6 の本体は再開時に1回見直す。
