@@ -204,3 +204,6 @@ static int test(void)
     return 0;
 }
 void _start(void) { int rc=test(); __asm__ volatile("int $0x80"::"a"(1),"b"(rc)); for(;;){} }
+
+int gfx2_packed_check(const struct gfx2_adapter *a, const struct gfx2_exec *e, u32 *how) { __builtin_trap(); }
+int gfx2_packed_sw(struct gfx2_binding *s, struct gfx2_binding *d, const struct gfx2_exec *e, const struct native_changes *c) { __builtin_trap(); }

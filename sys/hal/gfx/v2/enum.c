@@ -108,10 +108,11 @@ int gfx2_connector_edid(u32 index, u32 conn, u32 block, u8 *out)
     GFX2_ConnectorInfo info;
     u8 data[128];
     int rc;
-    if (!a || !out) return OS32_ERR_INVAL;
+    if (!a || !out || block > 255) return OS32_ERR_INVAL;
     rc = gfx2_connector_info(index, conn, &info);
     if (rc) return rc;
-    if (block >= info.edid_blocks) return OS32_ERR_INVAL;
+    if (block >= info.edid_blocks)
+        return block || info.edid_blocks ? OS32_ERR_INVAL : OS32_ERR_NOSYS;
     rc = a->be->edid(a->ctx, conn, block, data);
     if (!rc) kmemcpy(out, data, sizeof(data));
     return rc;

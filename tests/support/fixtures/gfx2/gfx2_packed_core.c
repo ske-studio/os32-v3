@@ -8,7 +8,8 @@
 unsigned packed_frees;
 int stop_results[8];
 static u32 head_mode[2] = {1, 0};
-static u8 front[2][5*PAGE_SIZE];
+enum { DRAW_PITCH = TEST == 47 ? 16388 : 640, DRAW_BYTES = TEST == 47 ? 2*16388 : 5*PAGE_SIZE };
+static u8 front[2][DRAW_BYTES];
 enum event { MODE0, MODE1, PALETTE, BIND, WRITE, PRESENT };
 static enum event events[16];
 static unsigned nevents, tracking, palette_rc, present_rc;
@@ -20,12 +21,13 @@ static void record(enum event e)
     check(nevents < 16 && !appslot_gui_present_ok(),"closed grant during restore");
     events[nevents++]=e;
 }
-static unsigned row_calls, present_calls;
+static unsigned row_calls, row_writes, single_writes, present_calls;
+static struct gfx2_rect shown[2];
 static unsigned bind_count,release_count,set_count,pal_count,last_present;
 static int bind_rc,set_rc;
 static void *last_release;
 static unsigned release_stops;
-static unsigned char pixels[8][5*PAGE_SIZE];
+static unsigned char pixels[8][DRAW_BYTES];
 static unsigned ctx_head[8];
 static int hinfo(void *ctx,u32 h,GFX2_HeadInfo *out)
 {
@@ -38,7 +40,7 @@ static int minfo(void *ctx,u32 h,u32 fmt,u32 i,GFX2_ModeInfo *out)
         *out=(GFX2_ModeInfo){.id=3,.fmt=fmt,.w=160,.h=32}; return 0;
     }
     if (fmt!=GFX2_FMT_INDEX8 || i>=2) return OS32_ERR_INVAL;
-    *out=(GFX2_ModeInfo){.id=i+1,.fmt=fmt,.w=640,.h=32}; return 0;
+    *out=(GFX2_ModeInfo){.id=i+1,.fmt=fmt,.w=DRAW_PITCH,.h=TEST==47 ? 2 : 32}; return 0;
 }
 static int cinfo(void *ctx,u32 i,GFX2_ConnectorInfo *out)
 { *out=(GFX2_ConnectorInfo){.possible_heads=3}; return 0; }
@@ -54,22 +56,26 @@ static int bscreen(void *ctx,u32 h,const GFX2_ModeInfo *m,struct native_screen *
     ctx_head[i]=h;
     kmemset(pixels[i],0,sizeof(pixels[i]));
     *out=(struct native_screen){.display_fmt=m->fmt,.transfer_fmt=m->fmt,.ctx=&ctx_head[i],
-        .draw={.fmt=m->fmt,.w=m->w,.h=m->h,.pitch=640,.bytes=5*PAGE_SIZE,.pool=GFX2_POOL_SYSMEM,.kva=pixels[i]}};
+        .draw={.fmt=m->fmt,.w=m->w,.h=m->h,.pitch=DRAW_PITCH,.bytes=DRAW_BYTES,.pool=GFX2_POOL_SYSMEM,.kva=pixels[i]}};
     return bind_rc;
 }
 static int rows(void *ctx,u32 write,const struct gfx2_rect *r,u8 *p,u32 pitch)
 {
     u8 *data=pixels[(unsigned *)ctx-ctx_head];
-    if (write) record(WRITE);
+    if (write) {
+        record(WRITE); row_writes++;
+        if (r->w==1 && r->h==1) single_writes++;
+    }
     row_calls++;
-    data += r->y*640+r->x;
+    data += r->y*DRAW_PITCH+r->x;
     for (int y=0;y<r->h;y++) {
-        if (write) kmemcpy(data+y*640,p+y*pitch,r->w);
-        else kmemcpy(p+y*pitch,data+y*640,r->w);
+        if (write) kmemcpy(data+y*DRAW_PITCH,p+y*pitch,r->w);
+        else kmemcpy(p+y*pitch,data+y*DRAW_PITCH,r->w);
     }
     return 0;
 }
 static int show(void *ctx,const struct gfx2_rect *r) {
+    if (present_calls < 2) shown[present_calls] = *r;
     present_calls++;
     record(PRESENT);
     last_rect=*r;
@@ -78,12 +84,19 @@ static int show(void *ctx,const struct gfx2_rect *r) {
     last_present=head+1;
     u8 *data=pixels[(unsigned *)ctx-ctx_head];
     for (int y=r->y;y<r->y+r->h;y++)
-        kmemcpy(front[head]+640*y+r->x,data+640*y+r->x,r->w);
+        kmemcpy(front[head]+DRAW_PITCH*y+r->x,data+DRAW_PITCH*y+r->x,r->w);
     return 0;
 }
 static void release(void *ctx) { release_count++; last_release=ctx; release_stops=stop_calls; }
 static int native_enum(void *ctx,u32 h,u32 fmt,u32 i,GFX2_ModeInfo *out) {return OS32_ERR_INVAL;}
-static struct native_ops ops={.native_mode=native_enum,.bind_screen=bscreen,.present=show,.rows=rows};
+static int check_native(void *ctx, const struct gfx2_exec *ex, u32 *how)
+{
+    *how = GFX2_HOW_NOSUPPORT;
+    return 0;
+}
+static int run_native(void *ctx, const struct gfx2_exec *ex, const struct native_changes *changed)
+{ __builtin_trap(); }
+static struct native_ops ops={.check_native=check_native,.run_native=run_native,.native_mode=native_enum,.bind_screen=bscreen,.present=show,.rows=rows};
 int direct;
 static u32 retirement;
 static int flip_req(void *ctx,u32 h,const struct gfx2_surf *s,u32 fl,u32 dl){return OS32_ERR_AGAIN;}
@@ -134,6 +147,110 @@ static void check_fault_entries(u32 sid,u32 old,u32 current)
         check(gfx2_check_actual(0,gen,&user_ok.op,&user_ok.how)==(i ? OS32_ERR_IO : OS32_ERR_STALE),"fault query");
     }
 }
+static int issue(GFX2_Op *op, u32 gen)
+{
+    u32 done, fence;
+    int rc = gfx2_submit(0, op, 1, gen, &done, &fence);
+    if (!rc) check(done == 1, "completed command");
+    return rc;
+}
+
+static void packed_commands(u32 draw, struct gfx2_surf *s, u32 gen)
+{
+    u8 image[128], result[128];
+    for (unsigned i = 0; i < sizeof(image); i++) image[i] = 100 + i;
+    GFX2_Op put = {.op=GFX2_OP_HOSTDATA,.dst=draw,.dw=16,.dh=8,.pitch=16,.data=(u32)image};
+    GFX2_Op get = {.op=GFX2_OP_READBACK,.src=draw,.sw=16,.sh=8,.pitch=16,.data=(u32)result};
+    GFX2_Op fill = {.op=GFX2_OP_FILL,.dst=draw,.rop=GFX2_ROP_PATCOPY,.dw=1,.dh=1,.fg={15,0}};
+    if (TEST == 40) {
+        u8 values[] = {0,15,16,255};
+        kmemcpy(image, values, sizeof(values));
+        check(!issue(&put, gen) && !issue(&get, gen) && !memcmp(result, image, sizeof(image)), "packed PUT GET");
+        return;
+    }
+    if (TEST == 41) {
+        s->kva = pixels[7]; s->pitch = 640;
+        s->kva[0] = 16; s->kva[1] = 255;
+        check(!gfx2_bind_window(1,0,gen,s->sid,s->gen,s->w,s->h) &&
+              !gfx2_copy_window(1,(GXRect){0,0,2,1},0,0) && !issue(&get,gen) &&
+              result[0]==16 && result[1]==255,"packed window");
+        return;
+    }
+    if (TEST == 47) {
+        static u8 wide[16388*2];
+        u32 how;
+        get.sw=16388; get.sh=2; get.pitch=16388; get.data=(u32)wide;
+        fill.dw=16384;
+        check(!gfx2_check_actual(0,gen,&fill,&how) && how==GFX2_HOW_SW &&
+              !issue(&fill,gen) && !issue(&get,gen),"width 16384");
+        for (unsigned i=0;i<sizeof(wide);i++)
+            check(wide[i]==(i<16384 ? 15 : 0),"width boundary pixels");
+        fill.dw++; fill.fg.v=11;
+        unsigned writes=row_writes;
+        check(!gfx2_check_actual(0,gen,&fill,&how) && how==GFX2_HOW_NOSUPPORT &&
+              issue(&fill,gen)==OS32_ERR_NOSYS && writes==row_writes && !issue(&get,gen),"width 16385");
+        for (unsigned i=0;i<sizeof(wide);i++)
+            check(wide[i]==(i<16384 ? 15 : 0),"rejected width pixels");
+        return;
+    }
+    if (TEST==43) image[2*16+6]=9;
+    if (TEST==45) image[1*16+2]=image[2*16+3]=7;
+    check(!issue(&put,gen) && !gfx2_present_draw(0,0,0,0,640,32),"initial image");
+    if (TEST==46) {
+        fill.rop=0x55;
+        check(issue(&fill,gen)==OS32_ERR_NOSYS && !issue(&get,gen) &&
+              !memcmp(image,result,sizeof(image)),"unsupported FILL");
+        return;
+    }
+    if (TEST==45) {
+        GFX2_Op copy={.op=GFX2_OP_COPY,.dst=draw,.src=draw,.rop=GFX2_ROP_SRCCOPY,
+            .flags=GFX2_F_SRCKEY,.skey={7,7},.sx=1,.sy=1,.dx=2,.dy=2,.sw=5,.dw=5,.sh=4,.dh=4};
+        check(!issue(&copy,gen) && !issue(&get,gen),"overlap COPY");
+        for (unsigned y=0;y<8;y++) for (unsigned x=0;x<16;x++) {
+            u8 value=image[y*16+x];
+            if (x>=2 && x<7 && y>=2 && y<6 && image[(y-1)*16+x-1]!=7)
+                value=image[(y-1)*16+x-1];
+            check(result[y*16+x]==value,"overlap pixels");
+        }
+        return;
+    }
+    u8 bits[]={0xa0,0x50};
+    GFX2_Op op={.op=GFX2_OP_MONO,.dst=draw,.dx=2,.dy=1,.dw=8,.dh=2,
+        .fg={200,0},.bg={0,GFX2_CX_TRANSPARENT},.pitch=1,.data=(u32)bits};
+    static u8 source[3*7]={7,9,7,9,0,0,0, 9,7,7,9,0,0,0, 7,7,7,7};
+    if (TEST==43) {
+        s->kva=source; s->pitch=7; s->w=4; s->h=3;
+        op=(GFX2_Op){.op=GFX2_OP_COPY,.dst=draw,.src=s->sid,.rop=GFX2_ROP_SRCCOPY,
+            .flags=GFX2_F_SRCKEY,.skey={7,7},.dx=5,.dy=2,.sw=4,.dw=4,.sh=3,.dh=3};
+    }
+    if (TEST==44) bits[0]=bits[1]=0;
+    unsigned calls=row_calls, writes=row_writes;
+    check(!issue(&op,gen),"sparse command");
+    present_calls=0;
+    if (TEST==44) {
+        check(row_calls==calls && !gfx2_present_draw(0,0,0,0,640,32) && !present_calls,"transparent MONO");
+        return;
+    }
+    check(row_writes==writes+4 && single_writes==4,"four sparse writes");
+    const int mono_points[]={18,35,20,37}, key_points[]={38,53,40,56};
+    const int *points=TEST==43 ? key_points : mono_points;
+    for (int part=0;part<2;part++) {
+        present_calls=0;
+        int rc=part ? gfx2_present_draw(0,0,0,0,640,32) :
+                      gfx2_present_draw(0,0,op.dx,op.dy,2,2);
+        check(!rc && present_calls==2,"partial and remaining presents");
+        for (int i=0;i<2;i++) {
+            int point=points[part*2+i];
+            check(shown[i].w==1 && shown[i].h==1 && shown[i].x==point%16 &&
+                  shown[i].y==point/16,"sparse present rectangles");
+            image[point]=TEST==43 ? 9 : 200;
+        }
+    }
+    present_calls=0;
+    check(!gfx2_present_draw(0,0,0,0,640,32) && !present_calls &&
+          !issue(&get,gen) && !memcmp(result,image,sizeof(image)),"clean present and GET");
+}
+
 void _start(void)
 {
     u32 d=0xabcdef,raw,unused;
@@ -211,6 +328,7 @@ void _start(void)
     if (TEST==2) {
         check(bind_count==1 && !gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&head0_draw),"head zero DRAW");
     }
+    if (TEST>=40) { packed_commands(d,s,a->gen); passed(); }
     if (TEST>=32 && TEST<=35) {
         const int rejects[]={OS32_ERR_INVAL,OS32_ERR_NOSYS,OS32_ERR_BUSY,OS32_ERR_NOSPC};
         u32 gen=a->gen;
@@ -449,7 +567,7 @@ int gfx2_sw_rop(const struct gfx2_exec *e,struct gfx2_rect *r) { __builtin_trap(
 int gfx2_sw_ckey(const struct gfx2_exec *e,struct gfx2_rect *r) { __builtin_trap(); }
 int gfx2_sw_readback(const struct gfx2_exec *e,u8 *buf) { __builtin_trap(); }
 const gfx2_sw_fn gfx2_sw_table[GFX2_OP_MAX+1] = {0};
+u8 gfx2_sw_rowbuf[2][GFX2_SW_ROW_BYTES];
 int gfx2_sysmem_free(struct gfx2_surf *s) { __builtin_trap(); }
 int gfx2_gart_free(struct gfx2_adapter *a,struct gfx2_surf *s) { __builtin_trap(); }
 int gfx2_heap_free(struct gfx2_heap *heap,u32 offset) { __builtin_trap(); }
-void gfx2_quarantine_drain(struct gfx2_adapter *a) { __builtin_trap(); }

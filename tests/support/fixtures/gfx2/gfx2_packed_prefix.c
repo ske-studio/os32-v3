@@ -99,3 +99,6 @@ void _start(void)
     __asm__ volatile("int $0x80" :: "a"(1),"b"(rc));
     __builtin_unreachable();
 }
+
+int gfx2_packed_check(const struct gfx2_adapter *a, const struct gfx2_exec *e, u32 *how) { __builtin_trap(); }
+int gfx2_packed_sw(struct gfx2_binding *s, struct gfx2_binding *d, const struct gfx2_exec *e, const struct native_changes *c) { __builtin_trap(); }

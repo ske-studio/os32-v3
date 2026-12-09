@@ -365,6 +365,7 @@ OWN_FILE += sys/hal/gfx/v2/draw_bind.c|共通実装|-
 OWN_FILE += sys/hal/gfx/v2/draw_dirty.c|共通実装|-
 OWN_FILE += sys/hal/gfx/v2/session_palette.c|共通実装|-
 OWN_FILE += sys/hal/gfx/v2/window_copy.c|共通実装|-
+OWN_FILE += sys/hal/gfx/v2/packed_sw.c|共通実装|-
 OWN_FILE += sys/hal/gfx/v2/session.c|共通実装|-
 OWN_FILE += userland/lib/gfx/libos32gfx_core.c|CPU固有実装|x86
 OWN_PLACEMENT += userland/lib/host|共通実装

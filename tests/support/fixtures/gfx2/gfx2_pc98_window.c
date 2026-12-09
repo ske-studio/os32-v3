@@ -42,7 +42,7 @@ void _start(void)
     if (gfx2_surface_create(a, 2, 1, GFX2_FMT_INDEX8, GFX2_POOL_SYSMEM,
                            GFX2_USE_RENDER2D, &src)) pc98_host_exit(2);
     GFX2_SurfaceDesc desc;
-    u8 values[] = {5, 10};
+    u8 values[] = {5, 16};
     GFX2_Op put = {.op=GFX2_OP_HOSTDATA, .dst=src, .dw=2, .dh=1,
                    .pitch=2, .data=(u32)values};
     if (gfx2_surface_desc(src, &desc) || gfx2_submit(a, &put, 1, gen, &done, &fence) ||
@@ -59,6 +59,14 @@ void _start(void)
         wm->copy_window(window, (GXRect){0,0,-1,1}, 0, 0) != OS32_ERR_INVAL ||
         wm->copy_window(window, (GXRect){0,0,1,-1}, 0, 0) != OS32_ERR_INVAL) pc98_host_exit(6);
     window_image(0);
+    if (wm->copy_window(window, rect, 0, 0) != OS32_ERR_INVAL) pc98_host_exit(6);
+    window_image(0);
+    ring3_wm_depth = 0;
+    appslot_switch_to(APP_ID_MIN);
+    values[1] = 10;
+    if (gfx2_submit(a, &put, 1, gen, &done, &fence) || done != 1 || fence) pc98_host_exit(5);
+    appslot_switch_to(APP_ID_SHELL);
+    ring3_wm_depth = 1;
     if (wm->copy_window(window, rect, 0, 0)) pc98_host_exit(6);
     struct gfx2_binding *binding = &gfx2_active()->head[0].binding;
     struct pc98_planar_ctx *ctx = binding->screen.ctx;

@@ -58,7 +58,7 @@ int gfx2_copy_bound_rect(struct gfx2_surf *s, GXRect src, struct gfx2_binding *d
     if (!rect_fits(src, s->w, s->h) || !rect_fits(dst, draw->alias->w, draw->alias->h))
         return OS32_ERR_INVAL;
     u8 *pixels = s->kva + (u32)src.y * s->pitch + src.x;
-    for (int y = 0; y < src.h; y++)
+    for (int y = 0; !draw->screen.display_fmt && y < src.h; y++)
         for (int x = 0; x < src.w; x++)
             if (pixels[y * s->pitch + x] >= 16) return OS32_ERR_INVAL;
     struct gfx2_rect r = {dst.x, dst.y, dst.w, dst.h};

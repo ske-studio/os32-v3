@@ -13,10 +13,52 @@ static GfxMode modes[] = {{640, 480, 1, 8, 0, 0, 640}, {800, 600, 1, 8, 7, 0, 80
                           {640, 480, GFX2_FMT_RGB565, 8, 8, 0, 1280}};
 struct gfx2_adapter *gfx2_adapter_get(u32 i) { return i == 0 ? &a : 0; }
 static int head(void *c, u32 h, GFX2_HeadInfo *o) { (void)c; (void)h; *o = (GFX2_HeadInfo){.attached=1, .connector_mask=2}; return 0; }
-static int conn(void *c, u32 h, GFX2_ConnectorInfo *o) { (void)c; (void)h; *o = (GFX2_ConnectorInfo){0}; return 0; }
+static u32 blocks, conn_calls, edid_calls;
+static int conn_rc, edid_rc;
+static int conn(void *ctx, u32 h, GFX2_ConnectorInfo *out)
+{
+    conn_calls++;
+    *out = (GFX2_ConnectorInfo){.edid_blocks = blocks};
+    return conn_rc;
+}
 static int calls;
 static int mode(void *c, u32 h, u32 f, u32 i, GFX2_ModeInfo *o) { (void)c; calls++; return gfx2_v1_enum_mode(&v1,h,f,i,o); }
-static int edid(void *c, u32 h, u32 b, u8 *o) { (void)c; (void)h; (void)b; (void)o; return 0; }
+static int edid(void *ctx, u32 h, u32 block, u8 *out)
+{
+    edid_calls++;
+    kmemset(out, 0x5a + block, 128);
+    return edid_rc;
+}
+
+static int edid_case(u32 connector, u32 block, int expected, u32 queries, u32 reads)
+{
+    u8 out[128];
+    kmemset(out, 0xa5, sizeof(out));
+    conn_calls = edid_calls = 0;
+    if (gfx2_connector_edid(0, connector, block, out) != expected ||
+        conn_calls != queries || edid_calls != reads) return 13;
+    for (unsigned i = 0; i < sizeof(out); i++)
+        if (out[i] != (expected ? 0xa5 : 0x5a + block)) return 13;
+    return 0;
+}
+
+static int check_edid(void)
+{
+    if (edid_case(0, 0, OS32_ERR_NOSYS, 1, 0) ||
+        edid_case(0, 1, OS32_ERR_INVAL, 1, 0) ||
+        edid_case(0, 255, OS32_ERR_INVAL, 1, 0) ||
+        edid_case(1, 0, OS32_ERR_INVAL, 0, 0) ||
+        edid_case(0, 256, OS32_ERR_INVAL, 0, 0)) return 13;
+    conn_rc = OS32_ERR_IO;
+    if (edid_case(0, 0, OS32_ERR_IO, 1, 0) ||
+        edid_case(0, 256, OS32_ERR_INVAL, 0, 0)) return 13;
+    conn_rc = 0;
+    blocks = 2;
+    if (edid_case(0, 256, OS32_ERR_INVAL, 0, 0) ||
+        edid_case(0, 1, 0, 1, 1) || edid_case(0, 2, OS32_ERR_INVAL, 1, 0)) return 13;
+    edid_rc = OS32_ERR_IO;
+    return edid_case(0, 1, OS32_ERR_IO, 1, 1);
+}
 static const GfxBackendV2 be = {.enum_head=head, .enum_conn=conn, .enum_mode=mode, .edid=edid};
 
 static int native_mode(void *ctx, u32 head, u32 fmt, u32 i, GFX2_ModeInfo *out)
@@ -81,6 +123,7 @@ int main(void)
     if (gfx2_mode_get(0, 0, GFX2_FMT_RGB565, 0, &m) || m.id != 8 ||
         gfx2_v1_enum_head(&v1, 0, &h) || h.w != 640 || h.h != 480 ||
         h.fmt_scanout != ((1u << GFX2_FMT_INDEX8) | (1u << GFX2_FMT_RGB565))) return 9;
+    if (check_edid()) return 13;
     return check_native_modes();
 }
 void _start(void) { int rc=main(); __asm__ volatile("int $0x80" : : "a"(1), "b"(rc)); __builtin_unreachable(); }

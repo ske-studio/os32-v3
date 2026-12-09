@@ -192,14 +192,17 @@ static int check_one(struct gfx2_adapter *a, const GFX2_Op *o,
     if (draw && draw->role == GFX2_ROLE_DRAW) {
         struct gfx2_binding *binding = &a->head[draw->head].binding;
         if (o->op == GFX2_OP_HOSTDATA || o->op == GFX2_OP_READBACK) {
-            if (o->op == GFX2_OP_HOSTDATA)
+            if (o->op == GFX2_OP_HOSTDATA && !binding->screen.display_fmt)
                 for (u32 y = 0; y < h; ++y)
                     for (u32 x = 0; x < row; ++x)
                         if (e->cpu[y * o->pitch + x] >= 16) return OS32_ERR_INVAL;
             e->how = GFX2_HOW_SW;
             return 0;
         }
-        return binding->ops->check_native(binding->screen.ctx, e, &e->how);
+        rc = binding->ops->check_native(binding->screen.ctx, e, &e->how);
+        if (!rc && e->how == GFX2_HOW_NOSUPPORT && binding->screen.display_fmt)
+            rc = gfx2_packed_check(a, e, &e->how);
+        return rc;
     }
     return gfx2_check_exec(a, e, &e->how);
 }
@@ -213,7 +216,23 @@ int gfx2_check_one(struct gfx2_adapter *a, const GFX2_Op *op, u32 owner, int use
     return rc;
 }
 
-static int run_draw(struct gfx2_binding *binding, const struct gfx2_exec *ex)
+static int run_packed(struct gfx2_adapter *a, const struct gfx2_exec *ex)
+{
+    struct gfx2_binding *src = ex->src && ex->src->role == GFX2_ROLE_DRAW ?
+        &a->head[ex->src->head].binding : NULL;
+    struct gfx2_binding *dst = ex->dst->role == GFX2_ROLE_DRAW ?
+        &a->head[ex->dst->head].binding : NULL;
+    struct gfx2_surf *other = !dst ? ex->dst : !src ? ex->src : NULL;
+    u32 access = dst ? GFX2_CPU_R : GFX2_CPU_R | GFX2_CPU_W;
+    const struct native_changes changes = {dst, gfx2_dirty_mark};
+    int rc = other ? gfx2_cpu_begin(other, access, GFX2_SUBMIT_DL) : 0;
+    if (rc) return rc;
+    rc = gfx2_packed_sw(src, dst, ex, &changes);
+    if (other) gfx2_cpu_end(other, access, dst ? NULL : &ex->clip);
+    return rc;
+}
+
+static int run_draw(struct gfx2_adapter *a, struct gfx2_binding *binding, const struct gfx2_exec *ex)
 {
     const GFX2_Op *op = ex->op;
     struct gfx2_rect r = ex->clip;
@@ -222,6 +241,12 @@ static int run_draw(struct gfx2_binding *binding, const struct gfx2_exec *ex)
         return binding->ops->rows(binding->screen.ctx, 0, &r, data, op->pitch);
     if (op->op != GFX2_OP_HOSTDATA) {
         const struct native_changes changes = {binding, gfx2_dirty_mark};
+        if (binding->screen.display_fmt) {
+            u32 how = GFX2_HOW_NOSUPPORT;
+            int rc = binding->ops->check_native(binding->screen.ctx, ex, &how);
+            if (rc) return rc;
+            if (how == GFX2_HOW_NOSUPPORT) return run_packed(a, ex);
+        }
         return binding->ops->run_native(binding->screen.ctx, ex, &changes);
     }
     if (!r.w || !r.h) return 0;
@@ -264,7 +289,7 @@ static int run_one(struct gfx2_adapter *a, const struct gfx2_exec *original)
     }
     struct gfx2_surf *draw = ex.dst && ex.dst->role == GFX2_ROLE_DRAW ? ex.dst : ex.src;
     if (draw && draw->role == GFX2_ROLE_DRAW) {
-        rc = run_draw(&a->head[draw->head].binding, &ex);
+        rc = run_draw(a, &a->head[draw->head].binding, &ex);
         if (rc) gfx2_adapter_lost(a, 0);
         return rc;
     }
