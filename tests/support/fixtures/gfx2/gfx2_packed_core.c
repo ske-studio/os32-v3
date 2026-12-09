@@ -87,6 +87,17 @@ static int show(void *ctx,const struct gfx2_rect *r) {
         kmemcpy(front[head]+DRAW_PITCH*y+r->x,data+DRAW_PITCH*y+r->x,r->w);
     return 0;
 }
+static void raw_present(int x,int y,int w,int h)
+{
+    for (int row=y;row<y+h;row++)
+        kmemcpy(front[0]+row*DRAW_PITCH+x,draw+row*mode.pitch+x,w);
+}
+static void raw_fill(u8 color)
+{
+    for (int y=0;y<8;y++) kmemset(draw+y*mode.pitch,color,16);
+    DISPLAY_FALLBACK_BACKEND->present_rect=raw_present;
+    gfx_present_rect(0,0,16,8);
+}
 static void release(void *ctx) { release_count++; last_release=ctx; release_stops=stop_calls; }
 static int native_enum(void *ctx,u32 h,u32 fmt,u32 i,GFX2_ModeInfo *out) {return OS32_ERR_INVAL;}
 static int check_native(void *ctx, const struct gfx2_exec *ex, u32 *how)
@@ -232,18 +243,35 @@ static void packed_commands(u32 draw, struct gfx2_surf *s, u32 gen)
         return;
     }
     check(row_writes==writes+4 && single_writes==4,"four sparse writes");
+    const u8 raw_color=0xa7;
+    const int probe=2*16+6;
+    if (TEST==43) check(front[0][2*DRAW_PITCH+6]==9,"same-color COPY front before raw");
+    raw_fill(raw_color);
+    for (int y=0;y<8;y++)
+        check(uniform(front[0]+y*DRAW_PITCH,16,raw_color),"raw front");
+    check(!issue(&get,gen) && result[probe]==image[probe],"raw preserves DRAW at (6,2)");
+
+    u8 expected_front[128];
+    kmemset(expected_front,raw_color,sizeof(expected_front));
     const int mono_points[]={18,35,20,37}, key_points[]={38,53,40,56};
     const int *points=TEST==43 ? key_points : mono_points;
     for (int part=0;part<2;part++) {
         present_calls=0;
         int rc=part ? gfx2_present_draw(0,0,0,0,640,32) :
                       gfx2_present_draw(0,0,op.dx,op.dy,2,2);
-        check(!rc && present_calls==2,"partial and remaining presents");
+        check(!rc,"sparse present succeeds");
+        for (int i=0;i<2;i++) {
+            int point=points[part*2+i];
+            expected_front[point]=image[point]=TEST==43 ? 9 : 200;
+        }
+        for (int y=0;y<8;y++)
+            check(!memcmp(front[0]+y*DRAW_PITCH,expected_front+y*16,16),
+                  part ? "remaining sparse front" : "partial sparse front");
+        check(present_calls==2,"partial and remaining presents");
         for (int i=0;i<2;i++) {
             int point=points[part*2+i];
             check(shown[i].w==1 && shown[i].h==1 && shown[i].x==point%16 &&
                   shown[i].y==point/16,"sparse present rectangles");
-            image[point]=TEST==43 ? 9 : 200;
         }
     }
     present_calls=0;
