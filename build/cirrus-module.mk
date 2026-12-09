@@ -2,6 +2,7 @@
 CIRRUS_OUT := $(BUILD_OUT)/cirrus
 CIRRUS_GEN := $(addprefix $(CIRRUS_OUT)/,cirrus_imports.h cirrus_imports.json cirrus_import_slots.c cirrus_import_stubs.S cirrus_provider_types.c cirrus_kexports.c)
 CIRRUS_DEF_SOURCES := sys/dev/video/cirrus/cirrus_kind.h sys/dev/video/cirrus/cirrus_module.h sys/include/gfx_hal.h sys/include/gfx_mode.h sys/hal/gfx/v2/draw_bind.h sys/dev/video/cirrus/wab_glue.h
+CIRRUS_DEF_SOURCES += sys/hal/gfx/v2/gfx2_int.h
 $(CIRRUS_GEN) &: tools/gen_sqlite_imports.py tools/gen_kdebug_imports.py tools/prototypes/cirrus_imports.def $(CIRRUS_DEF_SOURCES)
 	python3 tools/gen_sqlite_imports.py --module cirrus --out-dir $(CIRRUS_OUT)
 

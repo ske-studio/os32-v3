@@ -7,6 +7,8 @@
 static u8 vram[1024 * 1024] __attribute__((aligned(PAGE_SIZE)));
 static u8 gr[256], gr_index, seq_index, seq_key, colors[256][3], dac_entry, component;
 static unsigned starts, busy_after, relay_on;
+enum { DIRTY_BYTES = ((CIRRUS_WIDTH + 7) / 8) * CIRRUS_HEIGHT };
+static u8 saved_vis[CIRRUS_SURFACE_SIZE];
 GfxBackend gfx_backend_cirrus;
 volatile u32 tick_count;
 int cirrus_module_init(GfxBackend *, const CirrusModuleContext *);
@@ -258,8 +260,17 @@ static void palette_cases(u32 a)
     check_legacy(a);
 }
 
-static void parent_roundtrip(u32 a)
+static void parent_roundtrip(u32 a, u32 parent_gen)
 {
+    const int bound = CIRRUS_CASE == 4;
+    u8 pixels[RW*RH];
+    u32 draw;
+    if (bound) {
+        for (unsigned i = 0; i < sizeof(pixels); ++i) pixels[i] = i + 1;
+        if (gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(19);
+        put_area(a, parent_gen, draw, pixels, 19);
+        kmemcpy(saved_vis, vram, sizeof(saved_vis));
+    }
     AppSlot *child = appslot_at(APP_ID_MIN);
     child->state = APP_STATE_RUNNING;
     child->cpl3 = child->gui = 1;
@@ -271,12 +282,72 @@ static void parent_roundtrip(u32 a)
     appslot_switch_to(APP_ID_MIN);
     u32 child_a, gen, white = 0xffffff;
     if (gfx_enter_for(APP_ID_MIN, 1, &child_a, &gen) ||
-        gfx2_palette(child_a, 20, 1, &white) || gfx_leave_for(APP_ID_MIN, child_a) ||
+        gfx2_palette(child_a, 20, 1, &white)) pc98_host_exit(19);
+    if (bound) {
+        u8 child_pixels[RW*RH];
+        kmemset(child_pixels, 0x59, sizeof(child_pixels));
+        if (gfx2_screen_surface(child_a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(19);
+        put_area(child_a, gen, draw, child_pixels, 19);
+    }
+    if (gfx_leave_for(APP_ID_MIN, child_a) ||
         gfx_resume_parent(APP_ID_SHELL, APP_ID_MIN, 5) != 1) pc98_host_exit(19);
     appslot_gfx_owner_exit(APP_ID_MIN);
     appslot_switch_to(APP_ID_SHELL);
     check_colors(a);
     check_legacy(a);
+    if (bound) {
+        if (gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(19);
+        check_area(a, gfx2_active()->gen, draw, pixels, 19);
+        if (memcmp(saved_vis, vram, sizeof(saved_vis))) pc98_host_exit(19);
+        present_clean(a, 19);
+    }
+}
+
+static const GfxBackendV2 *mode_backend;
+static unsigned mode_calls, bind_calls;
+
+static int count_mode(void *ctx, u32 head, u32 mask, const GFX2_ModeInfo *mode,
+                      const struct gfx2_surf *surf)
+{
+    ++mode_calls;
+    return mode_backend->mode_set(ctx, head, mask, mode, surf);
+}
+
+static int count_bind(void *provider, u32 head, const GFX2_ModeInfo *mode,
+                      struct native_screen *out)
+{
+    ++bind_calls;
+    return cirrus_native_ops.bind_screen(provider, head, mode, out);
+}
+
+static void check_fixed_mode(u32 a, u32 display, u32 raw, u32 draw)
+{
+    struct gfx2_adapter *adapter = gfx2_active();
+    const struct native_ops *native = adapter->v1->native_ops;
+    mode_backend = adapter->be;
+    GfxBackendV2 counted_mode = *mode_backend;
+    struct native_ops counted_native = *native;
+    counted_mode.mode_set = count_mode;
+    counted_native.bind_screen = count_bind;
+    adapter->be = &counted_mode;
+    adapter->v1->native_ops = &counted_native;
+
+    unsigned before = starts;
+    u8 *dirty = adapter->head[0].binding.dirty;
+    static u8 saved_dirty[DIRTY_BYTES];
+    kmemcpy(saved_dirty, dirty, sizeof(saved_dirty));
+    int rc = gfx2_mode_set(a, 0, 1, 1, display);
+    int bad_sid_rc = gfx2_mode_set(a, 0, 1, 1, draw);
+    adapter->be = mode_backend;
+    adapter->v1->native_ops = native;
+
+    u32 current;
+    if (rc || bad_sid_rc != OS32_ERR_INVAL || mode_calls || bind_calls || starts != before ||
+        gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &current) || current != draw ||
+        gfx2_screen_surface(a, 0, GFX2_ROLE_DISPLAY, &current) || current != display ||
+        gfx2_screen_surface(a, 0, GFX2_ROLE_CLIENT, &current) || current != raw ||
+        adapter->head[0].binding.dirty != dirty || memcmp(saved_dirty, dirty, sizeof(saved_dirty)))
+        pc98_host_exit(10);
 }
 
 void _start(void)
@@ -312,9 +383,7 @@ void _start(void)
     }
     palette_cases(a);
     if (CIRRUS_CASE >= 3) {
-        if (CIRRUS_CASE == 4 && gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw))
-            pc98_host_exit(19);
-        parent_roundtrip(a);
+        parent_roundtrip(a, gen);
         pc98_host_exit(0);
     }
     GFX2_Caps caps;
@@ -336,25 +405,37 @@ void _start(void)
         gfx2_connector_edid(a, 0, 0, edid) != OS32_ERR_NOSYS ||
         gfx2_connector_edid(a, 0, 1, edid) != OS32_ERR_INVAL) pc98_host_exit(10);
     for (unsigned i = 0; i < sizeof(edid); ++i) if (edid[i] != 0xa7) pc98_host_exit(10);
+    u32 raw, pitch;
+    void *va;
+    GFX2_SurfaceDesc raw_desc;
+    if (gfx2_screen_surface(a, 0, GFX2_ROLE_CLIENT, &raw)) pc98_host_exit(2);
     kmemset(vram + CIRRUS_CLIENT_OFF, 0xa7, CIRRUS_SURFACE_SIZE);
     gfx_backend_cirrus.present_rect(0, 0, CIRRUS_WIDTH, CIRRUS_HEIGHT);
+    kmemcpy(saved_vis, vram, sizeof(saved_vis));
     wab_glue_xe10.lin_size = CIRRUS_DRAW_OFF;
     draw = ~0u;
     if (gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw) != OS32_ERR_NOSPC ||
-        draw != ~0u || vram[CIRRUS_PITCH+3] != 0xa7) pc98_host_exit(2);
+        draw != ~0u || gfx2_screen_surface(a, 0, GFX2_ROLE_CLIENT, &current) ||
+        current != raw || gfx2_surface_desc(raw, &raw_desc) ||
+        memcmp(saved_vis, vram, sizeof(saved_vis))) pc98_host_exit(2);
     wab_glue_xe10.lin_size = sizeof(vram);
     kmemset(vram + CIRRUS_DRAW_OFF, 0x59, CIRRUS_SURFACE_SIZE);
+    unsigned before = starts;
     if (gfx2_screen_surface(a, 0, GFX2_ROLE_DISPLAY, &display) ||
-        gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(2);
+        gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw) || starts != before ||
+        memcmp(saved_vis, vram, sizeof(saved_vis))) pc98_host_exit(2);
     check_zero(vram + CIRRUS_DRAW_OFF, 2);
     present_clean(a, 2);
-    u32 raw, pitch;
-    void *va;
-    if (gfx2_screen_surface(a, 0, GFX2_ROLE_CLIENT, &raw) ||
-        gfx2_lock(raw, 0, &va, &pitch) != OS32_ERR_INVAL ||
+    if (gfx2_lock(raw, 0, &va, &pitch) != OS32_ERR_INVAL ||
         gfx2_lock(display, 0, &va, &pitch) != OS32_ERR_INVAL ||
-        gfx2_lock(draw, 0, &va, &pitch) != OS32_ERR_NOSYS ||
         gfx2_flip(a, 0, draw, 0, 1) != OS32_ERR_INVAL) pc98_host_exit(10);
+    const u32 lock_flags[] = {GFX2_LOCK_READONLY, 0, GFX2_LOCK_DISCARD};
+    struct gfx2_surf *alias = gfx2_active()->head[0].binding.alias;
+    for (unsigned i = 0; i < sizeof(lock_flags)/sizeof(lock_flags[0]); ++i) {
+        if (gfx2_lock(draw, lock_flags[i], &va, &pitch) != OS32_ERR_NOSYS ||
+            alias->state != GFX2_ST_IDLE) pc98_host_exit(10);
+    }
+    check_zero(vram + CIRRUS_DRAW_OFF, 10);
     u8 pixels[2][4] = {{1,2,0,0}, {3,4,0,0}}, got[2][4] = {{0}};
     GFX2_Op put = {.op=GFX2_OP_HOSTDATA,.dst=draw,.dx=3,.dy=1,.dw=2,.dh=2,.pitch=4,.data=(u32)pixels};
     GFX2_Op get = {.op=GFX2_OP_READBACK,.src=draw,.sx=3,.sy=1,.sw=2,.sh=2,.pitch=4,.data=(u32)got};
@@ -363,10 +444,7 @@ void _start(void)
     submit(a, gen, put, 4);
     put.dx = 13;
     submit(a, gen, put, 4);
-    unsigned before = starts;
-    if (gfx2_mode_set(a, 0, 1, 1, display) || gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &current) ||
-        current != draw || starts != before || gfx2_mode_set(a, 0, 1, 1, draw) != OS32_ERR_INVAL)
-        pc98_host_exit(10);
+    check_fixed_mode(a, display, raw, draw);
     if (gfx2_present_draw(a, 0, 3, 1, 2, 2)) pc98_host_exit(4);
     for (unsigned i = 0; i < CIRRUS_SURFACE_SIZE; ++i) {
         unsigned x = i % CIRRUS_PITCH, y = i / CIRRUS_PITCH;
@@ -387,9 +465,11 @@ void _start(void)
     before = starts;
     submit(a, gen, (GFX2_Op){.op=GFX2_OP_FILL,.dst=draw,.dx=22,.dy=1,.dw=3,.dh=2,
            .fg={17,0},.rop=GFX2_ROP_PATCOPY}, 5);
+    if (starts != before + 1) pc98_host_exit(5);
+    before = starts;
     submit(a, gen, (GFX2_Op){.op=GFX2_OP_COPY,.src=draw,.dst=draw,.sx=22,.sy=1,.dx=23,
            .dy=2,.sw=3,.sh=2,.dw=3,.dh=2,.rop=GFX2_ROP_SRCCOPY}, 5);
-    if (starts != before + 2 || gfx2_present_draw(a, 0, 25, 3, 1, 1) ||
+    if (starts != before + 1 || gfx2_present_draw(a, 0, 25, 3, 1, 1) ||
         vram[3*CIRRUS_PITCH+25] != 17) pc98_host_exit(5);
     submit(a, gen, put, 9);
     const unsigned dirty_byte = CIRRUS_PITCH / 8 + 13 / 8;

@@ -18188,6 +18188,9 @@ mutations = [
   { id = "cirrus_initial_16", config = "pc98", when = "after_build", replace = "sys/dev/video/cirrus/backend_cirrus.c", old = "gfx2_pal_set(index, 1, &color);", new = "if (index < 16) gfx2_pal_set(index, 1, &color);", fail = "FAIL Cirrus initial DAC" },
   { id = "cirrus_rgb444", config = "pc98", when = "after_build", replace = "sys/dev/video/cirrus/backend_cirrus.c", old = "(u8)(c >> 16) >> 2,\n                           (u8)(c >> 8) >> 2, (u8)c >> 2", new = "cirrus_pal6(c >> 20),\n                           cirrus_pal6(c >> 12), cirrus_pal6(c >> 4)", fail = "FAIL Cirrus palette" },
   { id = "cirrus_shim_palette", config = "pc98", when = "after_build", replace = "sys/platform/pc98/gfx_selector.c", old = ".apply_palette = cirrus_session_palette,", new = ".apply_palette = NULL,", fail = "FAIL Cirrus palette" },
+  { id = "cirrus_omit_restore_damage", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "goto failed;\n        gfx2_dirty_mark(b, &all);", new = "goto failed;", fail = "FAIL Cirrus parent restoration" },
+  { id = "cirrus_no_early_mode_return", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/modeset.c", old = "a->head[head].conn_mask == conn_mask) return 0;", new = "a->head[head].conn_mask == conn_mask) (void)0;", fail = "FAIL Cirrus fixed mode" },
+  { id = "cirrus_draw_lock_inval", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/lock.c", old = "return rc ? rc : OS32_ERR_NOSYS;", new = "return rc ? rc : OS32_ERR_INVAL;", fail = "FAIL Cirrus fixed mode" },
 ]
 
 [[check]]
