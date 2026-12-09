@@ -18967,6 +18967,7 @@ mutations = [
   { id = "tri_fixed_size", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/modeset.c", old = "} else if (s->adapter != index", new = "}\n    if (s->adapter != index", fail = "FAIL Trident fixed mode" },
   { id = "tri_early_size", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "(!image->packed && g_backend->bb_size != image->bytes)", new = "(g_backend->bb_size != image->bytes)", fail = "FAIL Trident parent" },
   { id = "tri_dirty_holes", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_dirty.c", old = "if (!is_dirty(b, x, y)) goto runs;", new = "if (0) goto runs;", fail = "FAIL Trident sparse pixels" },
+  { id = "tri_window_cpp", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/window_copy.c", old = "cpp = fmt.cpp;", new = "cpp = 1;", fail = "FAIL Trident window" },
   { id = "tri_window_pitch", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/window_copy.c", old = "pixels, s->pitch);", new = "pixels, src.w);", fail = "FAIL Trident window" },
   { id = "tri_copy_overlap", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/packed_sw.c", old = "ex->src == ex->dst && op->dy > op->sy", new = "ex->src == ex->dst && op->dy < op->sy", fail = "FAIL Trident copy" },
   { id = "tri_initial_colors", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/backend_trident.c", old = "gfx2_pal_set(i, 1, &color);", new = "if (i < 16) gfx2_pal_set(i, 1, &color);", fail = "FAIL Trident initial DAC" },

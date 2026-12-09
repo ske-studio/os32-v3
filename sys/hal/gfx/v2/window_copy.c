@@ -1,4 +1,5 @@
 #include "gfx2_int.h"
+#include "gfx2_fmt.h"
 #include "session.h"
 #include "os32_gui_shared.h"
 
@@ -57,7 +58,13 @@ int gfx2_copy_bound_rect(struct gfx2_surf *s, GXRect src, struct gfx2_binding *d
 {
     if (!rect_fits(src, s->w, s->h) || !rect_fits(dst, draw->alias->w, draw->alias->h))
         return OS32_ERR_INVAL;
-    u8 *pixels = s->kva + (u32)src.y * s->pitch + src.x;
+    u32 cpp = 1;
+    if (s->fmt != GFX2_FMT_INDEX8) {
+        struct gfx2_fmt_info fmt;
+        if (gfx2_fmt_info(s->fmt, &fmt)) return OS32_ERR_INVAL;
+        cpp = fmt.cpp;
+    }
+    u8 *pixels = s->kva + (u32)src.y * s->pitch + (u32)src.x * cpp;
     for (int y = 0; !draw->screen.display_fmt && y < src.h; y++)
         for (int x = 0; x < src.w; x++)
             if (pixels[y * s->pitch + x] >= 16) return OS32_ERR_INVAL;

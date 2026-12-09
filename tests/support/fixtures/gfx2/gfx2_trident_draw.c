@@ -89,9 +89,11 @@ int __wrap_tri_video_stop(struct trident_device *d, bool release)
     return fail_stop ? TRI_E_ACCESS : __real_tri_video_stop(d, release);
 }
 static u32 last_mode_id;
+static unsigned mode_calls;
 int __real_tri_mode_set(struct trident_device *, const struct tri_mode *);
 int __wrap_tri_mode_set(struct trident_device *d, const struct tri_mode *m)
 {
+    ++mode_calls;
     last_mode_id = m->id;
     return fail_reset ? TRI_E_BUSY : __real_tri_mode_set(d, m);
 }
@@ -100,27 +102,29 @@ static void check_lock(u32 a, u32 display, u32 sid, u32 target)
 {
     void *va;
     u32 pitch, restored;
+    unsigned modes = mode_calls;
     if (gfx2_lock(sid, GFX2_LOCK_DISCARD, &va, &pitch) ||
-        gfx2_mode_set(a, 0, 1, target, display) != OS32_ERR_BUSY) pc98_host_exit(11);
+        gfx2_mode_set(a, 0, 1, target, display) != OS32_ERR_BUSY || mode_calls != modes) pc98_host_exit(11);
     fail_unmap = 1;
     if (gfx2_unlock(sid) != OS32_ERR_IO ||
         gfx2_mode_set(a, 0, 1, target, display) !=
-            (sid == display ? OS32_ERR_STALE : OS32_ERR_IO)) pc98_host_exit(12);
+            (sid == display ? OS32_ERR_STALE : OS32_ERR_IO) || mode_calls != modes) pc98_host_exit(12);
     if (sid == display && gfx2_screen_surface(a, 0, GFX2_ROLE_DISPLAY, &restored) != OS32_ERR_INVAL)
         pc98_host_exit(12);
     fail_unmap = 0;
     if (gfx2_unlock(sid)) pc98_host_exit(12);
 }
 
+static const u8 pixel_pattern[2][12] = {{1,2,3,4,5,6,7,8}, {10,11,12,13,14,15,16,17}};
+
 static void pixels(u32 a, u32 gen, u32 draw)
 {
     const struct tri_surface *v = &resources.display;
     int y = v->height - 2;
-    u8 pattern[2][12] = {{1,2,3,4,5,6,7,8}, {10,11,12,13,14,15,16,17}};
     u8 *front = trident_aperture + v->off + y * v->pitch;
     for (int j = 0; j < 2; ++j) kmemset(front + j * v->pitch, 0x97, v->pitch);
     GFX2_Op op = {.op=GFX2_OP_HOSTDATA, .dst=draw, .dy=y, .dw=2, .dh=2,
-                  .pitch=sizeof(pattern[0]), .data=(u32)pattern};
+                  .pitch=sizeof(pixel_pattern[0]), .data=(u32)pixel_pattern};
     u32 done, fence;
     unsigned commands = ge_commands;
     for (int x = 3; x <= 9; x += 6) {
@@ -133,7 +137,7 @@ static void pixels(u32 a, u32 gen, u32 draw)
     if (gfx2_present_draw(a, 0, 3, y, 2, 2)) pc98_host_exit(5);
     for (int j = 0; j < 2; ++j)
         for (u32 i = 0; i < v->pitch; ++i) {
-            u8 expected = i >= 3u*v->cpp && i < 5u*v->cpp ? pattern[j][i-3u*v->cpp] : 0x97;
+            u8 expected = i >= 3u*v->cpp && i < 5u*v->cpp ? pixel_pattern[j][i-3u*v->cpp] : 0x97;
             if (front[j*v->pitch+i] != expected) pc98_host_exit(5);
         }
     if (ge_commands != commands) pc98_host_exit(5);
@@ -143,8 +147,8 @@ static void pixels(u32 a, u32 gen, u32 draw)
     if (gfx2_submit(a, &op, 1, gen, &done, &fence) || gfx2_present_draw(a, 0, 9, y, 2, 2))
         pc98_host_exit(5);
     for (int j = 0; j < 2; ++j)
-        if (memcmp(read[j], pattern[j], 2*v->cpp) ||
-            memcmp(front+j*v->pitch+9*v->cpp, pattern[j], 2*v->cpp)) pc98_host_exit(5);
+        if (memcmp(read[j], pixel_pattern[j], 2*v->cpp) ||
+            memcmp(front+j*v->pitch+9*v->cpp, pixel_pattern[j], 2*v->cpp)) pc98_host_exit(5);
 }
 
 static void submit(u32 a, u32 gen, GFX2_Op op)
@@ -153,35 +157,90 @@ static void submit(u32 a, u32 gen, GFX2_Op op)
     if (gfx2_submit(a, &op, 1, gen, &done, &fence) || done != 1 || fence) pc98_host_exit(17);
 }
 
-static void sparse_copy(u32 a, u32 gen, u32 draw)
+static void window_copy(u32 a, u32 gen, u32 fmt)
 {
-    const u8 data[2][5] = {{7,9,7,9,44},{9,7,7,9,55}};
+    const struct tri_surface *v = &resources.display;
+    const u8 data[2][20] = {
+        {1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16},
+        {20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35},
+    };
     u32 sid;
     GFX2_SurfaceDesc desc;
-    if (gfx2_surface_create(a, 7, 2, GFX2_FMT_INDEX8, GFX2_POOL_SYSMEM,
-                            GFX2_USE_RENDER2D, &sid) || gfx2_surface_desc(sid, &desc))
-        pc98_host_exit(17);
-    submit(a, gen, (GFX2_Op){.op=GFX2_OP_HOSTDATA, .dst=sid, .dw=5, .dh=2,
-                             .pitch=5, .data=(u32)data});
+    if (gfx2_surface_create(a, 7, 2, fmt, GFX2_POOL_SYSMEM, GFX2_USE_RENDER2D, &sid) ||
+        gfx2_surface_desc(sid, &desc) || desc.pitch == 3*v->cpp ||
+        desc.pitch == v->pitch) pc98_host_exit(18);
+    submit(a, gen, (GFX2_Op){.op=GFX2_OP_HOSTDATA, .dst=sid, .dw=4, .dh=2,
+                             .pitch=sizeof(data[0]), .data=(u32)data});
+    if (gfx2_bind_window(1, a, gen, sid, desc.gen, 7, 2) ||
+        gfx2_copy_window(1, (GXRect){1,0,3,2}, 19, 6) ||
+        gfx2_present_draw(a, 0, 19, 6, 3, 2) || gfx2_unbind_window(1))
+        pc98_host_exit(18);
+    for (int j = 0; j < 2; ++j)
+        if (memcmp(trident_aperture+v->off+(6+j)*v->pitch+19*v->cpp,
+                   &data[j][v->cpp], 3*v->cpp)) pc98_host_exit(18);
+    if (gfx2_surface_free(sid)) pc98_host_exit(18);
+}
+
+static void sparse_copy(u32 a, u32 gen, u32 draw)
+{
+    const u8 data[3][4] = {{7,9,7,9}, {9,7,7,9}, {7,7,7,7}};
+    u8 bits[] = {0xa0, 0x50};
+    enum { x0 = 32, y0 = 7, w = 16, h = 8, raw_color = 0xa7 };
+    u32 sid;
+    GFX2_SurfaceDesc desc;
+    if (gfx2_surface_create(a, 7, 3, GFX2_FMT_INDEX8, GFX2_POOL_SYSMEM,
+                            GFX2_USE_RENDER2D, &sid) || gfx2_surface_desc(sid, &desc) ||
+        desc.pitch == sizeof(data[0])) pc98_host_exit(17);
+    submit(a, gen, (GFX2_Op){.op=GFX2_OP_HOSTDATA, .dst=sid, .dw=4, .dh=3,
+                             .pitch=sizeof(data[0]), .data=(u32)data});
     for (int keyed = 0; keyed <= 1; ++keyed) {
-        u8 bits[] = {0x50, 0x90};
-        GFX2_Op op = {.op=GFX2_OP_MONO, .dst=draw, .dx=8, .dy=7, .dw=4, .dh=2,
-            .fg={9,0}, .bg={0,GFX2_CX_TRANSPARENT}, .pitch=1, .data=(u32)bits};
+        u8 initial[h][w], written[h][w] = {{0}}, result[h][w];
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x) initial[y][x] = 100 + y*w + x;
+        if (keyed) initial[2][6] = 9;
+        submit(a, gen, (GFX2_Op){.op=GFX2_OP_HOSTDATA, .dst=draw, .dx=x0, .dy=y0,
+                                 .dw=w, .dh=h, .pitch=w, .data=(u32)initial});
+        if (gfx2_present_draw(a, 0, x0, y0, w, h)) pc98_host_exit(17);
+
+        int dx = keyed ? 5 : 2, dy = keyed ? 2 : 1;
+        GFX2_Op op = {.op=GFX2_OP_MONO, .dst=draw, .dx=x0+dx, .dy=y0+dy, .dw=8, .dh=2,
+            .fg={200,0}, .bg={0,GFX2_CX_TRANSPARENT}, .pitch=1, .data=(u32)bits};
         if (keyed) op = (GFX2_Op){.op=GFX2_OP_COPY, .rop=GFX2_ROP_SRCCOPY,
-            .flags=GFX2_F_SRCKEY, .src=sid, .dst=draw, .dx=8, .dy=7, .dw=4, .dh=2,
-            .sw=4, .sh=2, .skey={7,7}};
+            .flags=GFX2_F_SRCKEY, .src=sid, .dst=draw, .dx=x0+dx, .dy=y0+dy, .dw=4, .dh=3,
+            .sw=4, .sh=3, .skey={7,7}};
         submit(a, gen, op);
-        for (int y = 7; y < 9; ++y) kmemset(resources.client+y*resources.client_surface.pitch+8, 0x77, 4);
-        gfx_backend_trident.present_rect(8, 7, 4, 2);
-        for (int x = 8; x < 12; x += 2) {
-            if (gfx2_present_draw(a, 0, x, 7, 2, 2)) pc98_host_exit(17);
-            for (int j = 0; j < 2; ++j)
-                for (int i = 0; i < 4; ++i) {
-                    u8 expected = 8+i < x+2 && data[j][i] != 7 ? 9 : 0x77;
-                    if (trident_aperture[(7+j)*resources.display.pitch+8+i] != expected)
-                        pc98_host_exit(17);
+        for (int y = 0; y < op.dh; ++y)
+            for (int x = 0; x < op.dw; ++x)
+                if (keyed ? data[y][x] != 7 : bits[y] & (0x80 >> x))
+                    written[dy+y][dx+x] = keyed ? 9 : 200;
+
+        const struct tri_surface *v = &resources.display;
+        u8 *front = trident_aperture + v->off + y0*v->pitch + x0;
+        if (keyed && front[2*v->pitch+6] != 9) pc98_host_exit(17);
+        for (int y = 0; y < h; ++y)
+            kmemset(resources.client+(y0+y)*resources.client_surface.pitch+x0, raw_color, w);
+        gfx_backend_trident.present_rect(x0, y0, w, h);
+        if (keyed && front[2*v->pitch+6] != raw_color) pc98_host_exit(17);
+
+        for (int partial = 1; partial >= 0; --partial) {
+            int rc = partial ? gfx2_present_draw(a, 0, x0+dx, y0+dy, 2, 2)
+                             : gfx2_present_draw(a, 0, x0, y0, w, h);
+            if (rc) pc98_host_exit(17);
+            for (int y = 0; y < h; ++y)
+                for (int x = 0; x < w; ++x) {
+                    int inside = x >= dx && x < dx+2 && y >= dy && y < dy+2;
+                    u8 expected = written[y][x] && (!partial || inside) ? written[y][x] : raw_color;
+                    if (front[y*v->pitch+x] != expected) pc98_host_exit(17);
                 }
         }
+        unsigned before = transfers;
+        if (gfx2_present_draw(a, 0, x0, y0, w, h) || transfers != before) pc98_host_exit(17);
+        submit(a, gen, (GFX2_Op){.op=GFX2_OP_READBACK, .src=draw, .sx=x0, .sy=y0,
+                                 .sw=w, .sh=h, .pitch=w, .data=(u32)result});
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x)
+                if (result[y][x] != (written[y][x] ? written[y][x] : initial[y][x]))
+                    pc98_host_exit(17);
     }
     unsigned before = transfers;
     u8 zero = 0;
@@ -191,12 +250,6 @@ static void sparse_copy(u32 a, u32 gen, u32 draw)
     submit(a, gen, (GFX2_Op){.op=GFX2_OP_COPY, .rop=GFX2_ROP_SRCCOPY, .flags=GFX2_F_SRCKEY,
         .src=sid, .dst=draw, .dx=8, .dy=7, .dw=4, .dh=1, .sw=4, .sh=1, .skey={7,9}});
     if (gfx2_present_draw(a, 0, 8, 7, 4, 1) || transfers != before) pc98_host_exit(17);
-    if (gfx2_bind_window(1, a, gen, sid, desc.gen, 7, 2) ||
-        gfx2_copy_window(1, (GXRect){1,0,3,2}, 19, 6) ||
-        gfx2_present_draw(a, 0, 19, 6, 3, 2) || gfx2_unbind_window(1)) pc98_host_exit(18);
-    for (int j = 0; j < 2; ++j)
-        if (memcmp(trident_aperture+(6+j)*resources.display.pitch+19, &data[j][1], 3))
-            pc98_host_exit(18);
     /* Right/down overlap must use the original source, including keyed holes. */
     u8 source[3][6] = {{1,2,7,4,5,6},{9,7,11,12,13,14},{15,16,17,18,19,20}};
     u8 expected[3][6], result[3][6];
@@ -212,8 +265,11 @@ static void sparse_copy(u32 a, u32 gen, u32 draw)
     submit(a, gen, (GFX2_Op){.op=GFX2_OP_READBACK, .src=draw, .sw=6, .sh=3,
                              .pitch=6, .data=(u32)result});
     if (memcmp(expected, result, sizeof(expected))) pc98_host_exit(20);
+    if (gfx2_present_draw(a, 0, 0, 0, 6, 3)) pc98_host_exit(20);
+    before = transfers;
     submit(a, gen, (GFX2_Op){.op=GFX2_OP_COPY, .rop=GFX2_ROP_SRCCOPY, .src=draw,
         .dst=sid, .sx=1, .dw=3, .dh=2, .sw=3, .sh=2});
+    if (gfx2_present_draw(a, 0, 0, 0, 6, 3) || transfers != before) pc98_host_exit(20);
     kmemset(result, 0xee, sizeof(result));
     submit(a, gen, (GFX2_Op){.op=GFX2_OP_READBACK, .src=sid, .sw=3, .sh=2,
                              .pitch=6, .data=(u32)result});
@@ -309,13 +365,40 @@ static void visit_child(u32 a, u32 gen)
 static void parent_roundtrip(u32 a, u32 gen, u32 draw)
 {
     pixels(a, gen, draw);
-    u32 pitch = resources.display.pitch, h = resources.display.height;
-    u8 saved = trident_aperture[(h-2)*pitch+3];
-    resources.client[5] = 0x69;
+    u32 w = resources.display.width, h = resources.display.height;
+    u32 pitch = resources.display.pitch;
+    u8 *client = resources.client;
+    u32 last = (h-1)*resources.client_surface.pitch + w-1;
+    client[5] = 0x69;
+    client[last] = 0xbc;
     visit_child(a, gen);
-    if (resources.client[5] != 0x69 || resources.display.height != h || resources.display.pitch != pitch ||
-        trident_aperture[(h-2)*pitch+3] != saved || bb[0] != resources.client ||
-        gfx_backend_trident.bb_base != bb[0]) pc98_host_exit(19);
+    const struct ledger_surface *sf = &ledger_surfaces[resources.client_sid];
+    u32 raw;
+    GFX2_SurfaceDesc desc;
+    if (gfx2_active()->v1 != &gfx_backend_trident || resources.client != client ||
+        client[5] != 0x69 || client[last] != 0xbc || sf->width != w || sf->height != h ||
+        sf->pitch != pitch || P2V(sf->first * PAGE_SIZE) != client ||
+        gfx2_screen_surface(a, 0, GFX2_ROLE_CLIENT, &raw) || gfx2_surface_desc(raw, &desc) ||
+        desc.w != sf->width || desc.h != sf->height || desc.pitch != sf->pitch ||
+        desc.bytes != sf->npages * PAGE_SIZE || bb[0] != client ||
+        gfx_backend_trident.bb_base != bb[0] || gfx_backend_trident.bb_pitch != sf->pitch ||
+        gfx_backend_trident.bb_size != desc.bytes || resources.display.width != w ||
+        resources.display.height != h || resources.display.pitch != pitch ||
+        gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(19);
+    gen = gfx2_active()->gen;
+    static u8 result[TRI_HEIGHT][TRI_WIDTH];
+    submit(a, gen, (GFX2_Op){.op=GFX2_OP_READBACK, .src=draw, .sw=w, .sh=h,
+                             .pitch=TRI_WIDTH, .data=(u32)result});
+    const u8 *front = trident_aperture + resources.display.off;
+    for (u32 y = 0; y < h; ++y) {
+        if (memcmp(front+y*pitch, result[y], w)) pc98_host_exit(19);
+        for (u32 x = 0; x < w; ++x) {
+            u8 expected = 0;
+            if (y >= h-2 && ((x >= 3 && x < 5) || (x >= 9 && x < 11)))
+                expected = pixel_pattern[y-(h-2)][x < 5 ? x-3 : x-9];
+            if (result[y][x] != expected) pc98_host_exit(19);
+        }
+    }
 }
 
 void _start(void)
@@ -410,31 +493,45 @@ void _start(void)
     gfx_backend_trident.present_rect(3, 0, 1, 1);
     if (front[3] != 0xc4) pc98_host_exit(4);
     draw = ~0u;
+    unsigned modes = mode_calls, before = transfers;
     fail_page_alloc = page_allocs + 1;
     if (gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw) != OS32_ERR_NOSPC ||
-        draw != ~0u || gfx2_surface_desc(display, &desc)) pc98_host_exit(4);
+        draw != ~0u || front[3] != 0xc4 || mode_calls != modes || transfers != before ||
+        gfx2_surface_desc(display, &desc)) pc98_host_exit(4);
     if (gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw) || gfx2_surface_desc(draw, &desc) ||
-        desc.pool != GFX2_POOL_SYSMEM) pc98_host_exit(4);
+        desc.pool != GFX2_POOL_SYSMEM || front[3] != 0xc4 ||
+        mode_calls != modes || transfers != before) pc98_host_exit(4);
+    u8 byte = 0xff;
+    submit(a, gen, (GFX2_Op){.op=GFX2_OP_READBACK, .src=draw, .sx=3, .sw=1, .sh=1,
+                             .pitch=1, .data=(u32)&byte});
+    if (byte) pc98_host_exit(4);
+
+    byte = 0xd5;
+    submit(a, gen, (GFX2_Op){.op=GFX2_OP_HOSTDATA, .dst=draw, .dx=3, .dw=1, .dh=1,
+                             .pitch=1, .data=(u32)&byte});
+    unsigned allocs = page_allocs, frees = page_frees;
     u32 same, lock_pitch;
     void *lock_va;
-    if (gfx2_mode_get(a, 0, GFX2_FMT_INDEX8, 0, &m) ||
-        gfx2_mode_set(a, 0, 1, m.id, display) ||
+    if (gfx2_screen_surface(a, 0, GFX2_ROLE_CLIENT, &raw) ||
+        gfx2_mode_get(a, 0, GFX2_FMT_INDEX8, 0, &m) ||
+        gfx2_mode_set(a, 0, 1, m.id, display) || mode_calls != modes ||
+        page_allocs != allocs || page_frees != frees || transfers != before ||
+        gfx2_active()->gen != gen || front[3] != 0xc4 ||
+        gfx2_screen_surface(a, 0, GFX2_ROLE_DISPLAY, &same) || same != display ||
+        gfx2_screen_surface(a, 0, GFX2_ROLE_CLIENT, &same) || same != raw ||
         gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &same) || same != draw ||
-        gfx2_mode_set(a, 0, 1, m.id, draw) != OS32_ERR_INVAL ||
+        gfx2_present_draw(a, 0, 3, 0, 1, 1) || front[3] != byte ||
+        gfx2_mode_set(a, 0, 1, m.id, draw) != OS32_ERR_INVAL || mode_calls != modes ||
         gfx2_flip(a, 0, draw, 0, 1) != OS32_ERR_INVAL ||
         gfx2_lock(draw, 0, &lock_va, &lock_pitch) != OS32_ERR_NOSYS ||
         gfx2_lock(draw, GFX2_LOCK_READONLY, &lock_va, &lock_pitch) != OS32_ERR_NOSYS ||
         gfx2_lock(draw, GFX2_LOCK_DISCARD, &lock_va, &lock_pitch) != OS32_ERR_NOSYS) pc98_host_exit(6);
-    u8 byte = 0xff;
-    GFX2_Op initial = {.op=GFX2_OP_READBACK, .src=draw, .sx=3, .sw=1, .sh=1,
-                       .pitch=1, .data=(u32)&byte};
-    submit(a, gen, initial);
-    if (byte || front[3] != 0xc4) pc98_host_exit(4);
     const u32 formats[] = {GFX2_FMT_INDEX8, GFX2_FMT_RGB565, GFX2_FMT_XRGB8888};
     for (unsigned i = 0; i < 3; ++i) {
         if (!!gfx_backend_trident.fill_rect != (TRI_DIRECT && i == 0) ||
             !!gfx_backend_trident.blit != (TRI_DIRECT && i == 0)) pc98_host_exit(13);
         pixels(a, gen, draw);
+        window_copy(a, gen, formats[i]);
         if (i == 0) sparse_copy(a, gen, draw);
         else {
             unsigned before = dac_data_writes;
@@ -480,16 +577,41 @@ void _start(void)
             gfx2_screen_surface(a, 0, GFX2_ROLE_DISPLAY, &display)) pc98_host_exit(19);
     }
     if (gfx2_mode_get(a, 0, GFX2_FMT_INDEX8, 0, &m)) pc98_host_exit(6);
+    if (gfx2_screen_surface(a, 0, GFX2_ROLE_CLIENT, &raw)) pc98_host_exit(14);
+    front = trident_aperture + resources.display.off;
+    byte = 0x8a;
+    resources.client[3] = 0xc4;
+    gfx_backend_trident.present_rect(3, 0, 1, 1);
+    submit(a, gen, (GFX2_Op){.op=GFX2_OP_HOSTDATA, .dst=draw, .dx=3, .dw=1, .dh=1,
+                             .pitch=1, .data=(u32)&byte});
+    modes = mode_calls;
+    before = transfers;
+    allocs = page_allocs;
+    frees = page_frees;
     fail_stop = 1;
     if (gfx2_mode_set(a, 0, 1, m.id, display) != OS32_ERR_BUSY ||
-        gfx2_active()->gen != gen || gfx2_surface_desc(draw, &desc)) pc98_host_exit(14);
+        mode_calls != modes || page_allocs != allocs+1 || page_frees != frees+1 ||
+        transfers != before || front[3] != 0xc4 ||
+        gfx2_active()->gen != gen || gfx2_active()->state != GFX2_AD_OK ||
+        gfx2_screen_surface(a, 0, GFX2_ROLE_DISPLAY, &same) || same != display ||
+        gfx2_screen_surface(a, 0, GFX2_ROLE_CLIENT, &same) || same != raw ||
+        gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &same) || same != draw) pc98_host_exit(14);
     fail_stop = 0;
+    if (gfx2_present_draw(a, 0, 3, 0, 1, 1) || front[3] != byte) pc98_host_exit(14);
+
     fail_reset = 1;
     if (gfx2_mode_set(a, 0, 1, m.id, display) != OS32_ERR_IO ||
         gfx2_active()->state != GFX2_AD_LOST || gfx2_active()->gen == gen) pc98_host_exit(15);
     fail_reset = 0;
     if (gfx2_mode_set(a, 0, 1, m.id, display) != OS32_ERR_IO || gfx2_active()->state != GFX2_AD_LOST ||
         gfx_leave_for(owner, a) || gfx_enter_for(owner, 1, &a, &gen) ||
+        gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(16);
+    old_draw = draw;
+    frees = page_frees;
+    if (gfx_leave_for(owner, a) || page_frees != frees+1 ||
+        gfx2_surface_desc(old_draw, &desc) != OS32_ERR_STALE ||
+        gfx_enter_for(owner, 1, &a, &gen) || page_frees != frees+1 ||
+        gfx2_surface_desc(old_draw, &desc) != OS32_ERR_STALE ||
         gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(16);
     pc98_host_exit(0);
 }
