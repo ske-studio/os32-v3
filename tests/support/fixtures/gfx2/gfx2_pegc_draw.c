@@ -68,7 +68,6 @@ static void sparse(u32 a, u32 gen, u32 draw, int keyed)
     const u8 written[4] = {keyed ? 2*RW+6 : RW+2, keyed ? 3*RW+5 : 2*RW+3,
                            keyed ? 2*RW+8 : RW+4, keyed ? 3*RW+8 : 2*RW+5};
     u8 expected[RW*RH], visible[RW*RH], bits[2] = {0xa0, 0x50};
-    u8 source[3][7] = {{7,9,7,9},{9,7,7,9},{7,7,7,7}};
     u32 sid;
     u8 *front = pegc_host_front() + RY*PEGC_PITCH + RX;
     for (unsigned i = 0; i < sizeof(expected); ++i) expected[i] = 100+i;
@@ -80,9 +79,14 @@ static void sparse(u32 a, u32 gen, u32 draw, int keyed)
     GFX2_Op op = {.op=GFX2_OP_MONO, .dst=draw, .dx=RX+x0, .dy=RY+y0, .dw=8, .dh=2,
                   .fg={200,0}, .bg={0,GFX2_CX_TRANSPARENT}, .pitch=1, .data=(u32)bits};
     if (keyed) {
-        if (gfx2_surface_create(a, 4, 3, GFX2_FMT_INDEX8, GFX2_POOL_SYSMEM,
-                                GFX2_USE_RENDER2D, &sid)) pc98_host_exit(error);
-        submit(a, gen, (GFX2_Op){.op=GFX2_OP_HOSTDATA, .dst=sid, .dw=4, .dh=3,
+        u8 source[3][7] = {{7,9,7,9,0xee,0xee,0xee},
+                           {9,7,7,9,0xee,0xee,0xee},
+                           {7,7,7,7,0xee,0xee,0xee}};
+        GFX2_SurfaceDesc desc;
+        if (gfx2_surface_create(a, 7, 3, GFX2_FMT_INDEX8, GFX2_POOL_SYSMEM,
+                                GFX2_USE_RENDER2D, &sid) ||
+            gfx2_surface_desc(sid, &desc) || desc.pitch != 8) pc98_host_exit(error);
+        submit(a, gen, (GFX2_Op){.op=GFX2_OP_HOSTDATA, .dst=sid, .dw=7, .dh=3,
                .data=(u32)source, .pitch=7}, error);
         op = (GFX2_Op){.op=GFX2_OP_COPY, .rop=GFX2_ROP_SRCCOPY, .flags=GFX2_F_SRCKEY,
                        .dst=draw, .src=sid, .dx=RX+x0, .dy=RY+y0, .dw=4, .dh=3,
@@ -115,7 +119,9 @@ static void sparse(u32 a, u32 gen, u32 draw, int keyed)
 
 static void copy_area(u32 a, u32 gen, u32 draw)
 {
-    u8 original[RW*RH], expected[RW*RH], result[6];
+    enum { COPY_W = 3, COPY_H = 2, READ_PITCH = COPY_W + 1, GUARD = 0xa7 };
+    u8 original[RW*RH], expected[RW*RH], sentinel[COPY_H][COPY_W];
+    u8 result[COPY_H][READ_PITCH];
     u32 sid, done, fence;
     for (unsigned i = 0; i < sizeof(original); ++i) original[i] = 100+i;
     original[RW+1] = original[2*RW+2] = 7;
@@ -129,15 +135,23 @@ static void copy_area(u32 a, u32 gen, u32 draw)
            .sw=5, .sh=4, .skey={7,7}}, 17);
     check_area(a, gen, draw, expected, 17);
     if (gfx2_present_draw(a, 0, 0, 0, PEGC_WIDTH, PEGC_HEIGHT_480) ||
-        gfx2_surface_create(a, 3, 2, GFX2_FMT_INDEX8, GFX2_POOL_SYSMEM, GFX2_USE_RENDER2D, &sid))
+        gfx2_surface_create(a, COPY_W, COPY_H, GFX2_FMT_INDEX8, GFX2_POOL_SYSMEM,
+                            GFX2_USE_RENDER2D, &sid))
         pc98_host_exit(18);
+    kmemset(sentinel, GUARD, sizeof(sentinel));
+    submit(a, gen, (GFX2_Op){.op=GFX2_OP_HOSTDATA, .dst=sid, .dw=COPY_W, .dh=COPY_H,
+           .data=(u32)sentinel, .pitch=COPY_W}, 18);
+    unsigned before = sync_writes;
     submit(a, gen, (GFX2_Op){.op=GFX2_OP_COPY, .rop=GFX2_ROP_SRCCOPY, .src=draw, .dst=sid,
-           .sx=RX+1, .sy=RY, .dw=3, .dh=2, .sw=3, .sh=2}, 18);
-    submit(a, gen, (GFX2_Op){.op=GFX2_OP_READBACK, .src=sid, .sw=3, .sh=2,
-           .data=(u32)result, .pitch=3}, 18);
-    for (int y = 0; y < 2; ++y)
-        if (memcmp(result+y*3, expected+y*RW+1, 3)) pc98_host_exit(18);
+           .sx=RX+1, .sy=RY, .dw=COPY_W, .dh=COPY_H, .sw=COPY_W, .sh=COPY_H}, 18);
+    if (sync_writes != before) pc98_host_exit(18);
     present_clean(a, 18);
+    kmemset(result, GUARD, sizeof(result));
+    submit(a, gen, (GFX2_Op){.op=GFX2_OP_READBACK, .src=sid, .sw=COPY_W, .sh=COPY_H,
+           .data=(u32)result, .pitch=READ_PITCH}, 18);
+    for (int y = 0; y < COPY_H; ++y)
+        if (memcmp(result[y], expected+y*RW+1, COPY_W) || result[y][COPY_W] != GUARD)
+            pc98_host_exit(18);
     GFX2_Op bad = {.op=GFX2_OP_FILL, .rop=0x55, .dst=draw, .dx=RX, .dy=RY, .dw=1, .dh=1};
     if (gfx2_submit(a, &bad, 1, gen, &done, &fence) != OS32_ERR_NOSYS ||
         gfx2_surface_free(sid)) pc98_host_exit(18);
@@ -203,8 +217,15 @@ void _start(void)
     gfx_backend_pegc.present_rect(0, 0, PEGC_WIDTH, PEGC_HEIGHT_480);
     kmemset(pages, 0xe5, sizeof(pages));
     fail_page_alloc = page_allocs + 1;
+    GFX2_SurfaceDesc desc;
     if (gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw) != OS32_ERR_NOSPC ||
-        draw != ~0u || gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(2);
+        draw != ~0u || gfx2_surface_desc(display, &desc)) pc98_host_exit(2);
+    for (u32 i = 0; i < sizeof(client); ++i)
+        if (front[i] != 0xa7) pc98_host_exit(2);
+    unsigned before = sync_writes;
+    if (gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw) ||
+        sync_writes != before) pc98_host_exit(2);
+    present_clean(a, 2);
     u8 data[7] = {1, 2, 0, 0, 0, 3, 4}, read[7] = {0};
     transfer(a, gen, draw, 1, 7, read);
     if (read[0] || read[1] || read[5] || read[6]) pc98_host_exit(2);
@@ -268,7 +289,6 @@ void _start(void)
             gfx2_palette_get(a, 32+i, 1, &actual) || actual != color) pc98_host_exit(8);
     }
     u32 sid;
-    GFX2_SurfaceDesc desc;
     u8 window_data[6] = {1, 2, 3, 4, 5, 255};
     if (gfx2_surface_create(a, 3, 2, GFX2_FMT_INDEX8, GFX2_POOL_SYSMEM,
                             GFX2_USE_RENDER2D, &sid) || gfx2_surface_desc(sid, &desc))
