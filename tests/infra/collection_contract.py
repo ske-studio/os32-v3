@@ -219,7 +219,8 @@ def verify_fixed_plans(rows, inventory):
     session = {("gfx2_session_switch", "pc98"), ("gfx2_of_session", "powermac")}
     packed = {("gfx2_packed_core", "pc98")}
     bind = {("gfx2_pc98_bind", "pc98"), ("gfx2_pc98_pixels", "pc98"),
-            ("gfx2_pc98_window", "pc98"), ("gfx2_pegc_draw", "pc98"), ("gfx2_cirrus_draw", "pc98")}
+            ("gfx2_pc98_window", "pc98"), ("gfx2_pegc_draw", "pc98"), ("gfx2_cirrus_draw", "pc98"),
+            ("gfx2_trident_draw", "pc98")}
     H, P, T = "distribution", list(PPC), ["sh", "link-sh", "powermac"]
     all_keys = {(r["id"], cfg) for r in rows for configs in r["arch"].values() for cfg in configs}
     weekly = weekly_configurations(rows)
@@ -391,7 +392,8 @@ def verify_fixed_plans(rows, inventory):
                 row, = tomllib.loads("[[check]]" + block)["check"]
                 if row["id"] in ("include_layers", "c_dialect", "link_layers", "gfx_provider_boundary",
                                  "gfx2_session_switch", "gfx2_packed_core", "gfx2_pc98_bind",
-                                 "gfx2_pc98_pixels", "gfx2_pc98_window", "gfx2_pegc_draw", "gfx2_cirrus_draw", "gfx2_of_session"):
+                                 "gfx2_pc98_pixels", "gfx2_pc98_window", "gfx2_pegc_draw", "gfx2_cirrus_draw",
+                                 "gfx2_trident_draw", "gfx2_of_session"):
                     block = block.replace('  "' + gfx_path + '",\n', '')
                 changed.append(block)
             new_text = "[[check]]".join([blocks[0], *changed])

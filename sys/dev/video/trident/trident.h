@@ -580,6 +580,13 @@ int tri_present_override(struct trident_device *, u32 method, u32 ns);
 void tri_present_clear(struct trident_device *);
 int trident_sync_bind(struct trident_device *);
 void trident_sync_unbind(struct trident_device *);
+struct gfx2_rect;
+extern const struct native_ops trident_draw_ops;
+int tri_hal_palette(void *provider, u32 first, u32 count, const u32 *rgb);
+int tri_palette_components(struct trident_device *, int first, int count, const u8 *rgb, u32 bits);
+void trident_draw_release(void *);
+int tri_transfer(struct trident_device *, const struct tri_surface *, u8 *,
+                 const struct tri_surface *, u8 *, const struct gfx2_rect *);
 int trident_present(struct trident_device *, int x, int y, int w, int h);
 /* HAL RGB components use GFX_PALETTE_COMPONENT_BITS (currently 4, up to 8
  * per component for 32bit color), not a backend-fixed input width.

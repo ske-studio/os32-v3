@@ -105,3 +105,38 @@ void tri_present_clear(struct trident_device *d)
 {
     gfxsync_override_clear(d->sync_ctx);
 }
+
+/* Validate the last byte of every row before waiting for the engine. */
+static int contains_rect(const struct tri_surface *s, const struct gfx2_rect *r)
+{
+    if (r->x < 0 || r->y < 0 || r->w <= 0 || r->h <= 0 ||
+        r->x > s->width - r->w || r->y > s->height - r->h)
+        return 0;
+    u32 end = (u32)(r->x + r->w) * s->cpp;
+    return s->pitch && end <= s->pitch && end <= s->bytes &&
+           (u32)(r->y + r->h - 1) <= (s->bytes - end) / s->pitch;
+}
+
+static int tri_packed_sync(struct trident_device *d)
+{
+    return tri_clear_sync(d) ? OS32_ERR_IO : 0;
+}
+
+int tri_transfer(struct trident_device *d, const struct tri_surface *src, u8 *src_ram,
+                 const struct tri_surface *dst, u8 *dst_ram, const struct gfx2_rect *r)
+{
+    if (!src_ram || dst_ram || dst != &d->mode.display || src->cpp != dst->cpp ||
+        src->format != dst->format || !contains_rect(src, r) || !contains_rect(dst, r))
+        return OS32_ERR_INVAL;
+    u32 limit = d->res->mapped_bytes;
+    if (limit > d->res->decode_bytes) limit = d->res->decode_bytes;
+    if (limit > d->declared_bytes) limit = d->declared_bytes;
+    if (dst->off > limit || dst->bytes > limit - dst->off) return OS32_ERR_INVAL;
+    int rc = tri_packed_sync(d);
+    if (rc) return rc;
+    rc = trident_sync_bind(d);
+    if (rc) return rc;
+    u8 *p = src_ram + r->y * src->pitch + r->x * src->cpp;
+    rc = gfxsync_write_rows(d->sync_ctx, r->x, r->y, r->w, r->h, p, src->pitch);
+    return rc ? rc : gfxsync_flush(d->sync_ctx);
+}

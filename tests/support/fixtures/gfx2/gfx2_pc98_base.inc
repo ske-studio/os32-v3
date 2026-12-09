@@ -24,6 +24,9 @@ static inline void io_wait(void) { pc98_host_exit(3); }
 /* The case includes the definitions once, in its own translation unit. */
 #ifdef GFX2_PC98_DEFINE_BASE
 #include "pc98.h"
+#ifdef TRIDENT_HOST_DRAW
+#include "sys/dev/video/trident/trident.h"
+#endif
 #ifdef PEGC_HOST_DRAW
 #include "pegc.h"
 #endif
@@ -71,7 +74,11 @@ static u8 client[PEGC_PITCH * PEGC_HEIGHT_480] __attribute__((aligned(PAGE_SIZE)
 static u8 client[MEM_GFX_BB_SIZE] __attribute__((aligned(PAGE_SIZE)));
 #endif
 /* D1 §5, per run: B uses 63+32+63 pages; R peaks at 63+95 (parent image)+63+32+63. */
+#ifdef TRIDENT_HOST_DRAW
+static u8 pages[32 * 1024 * 1024] __attribute__((aligned(PAGE_SIZE)));
+#else
 static u8 pages[316 * PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
+#endif
 static unsigned next_page, page_allocs, fail_page_alloc, page_frees;
 struct ledger_surface ledger_surfaces[LEDGER_MAX_SURFACES];
 
@@ -257,6 +264,10 @@ void *pc98_host_window(u32 address)
     if (address == PEGC_LINEAR_BASE || address == PEGC_LINEAR_ALT_BASE)
         return pegc_host_window(address);
 #endif
+#ifdef TRIDENT_HOST_DRAW
+    extern u8 trident_aperture[];
+    if (address == TRI_BAR0_PHYS) return trident_aperture;
+#endif
     for (unsigned i = 0; i < GVRAM_PLANES; ++i)
         if (address == plane_address[i]) return banks[wp & 1][i];
     if (address == DISPLAY_RECOVER_CELL && route_call_active) {
@@ -314,6 +325,7 @@ static void pc98_base_init(void)
     gfx_set_backend_pref(GFX_PREF_PC98);
 }
 
+#ifndef TRIDENT_HOST_DRAW
 struct ledger_surface *ledger_surface_find(u32 backend, u32 role)
 {
     for (unsigned i = 0; i < LEDGER_MAX_SURFACES; ++i) {
@@ -330,6 +342,8 @@ int ledger_surface_regen(u32 sid, const struct ledger_surface *geom)
     ++sf->gen;
     return 1;
 }
+
+#endif
 
 int ledger_owner_new(u32 kind, u32 id, const char *name, u32 *out)
 {
@@ -410,7 +424,7 @@ int pc98_splash_raster_table(struct SplashRaster *s, const GFX_RasterPalTable *t
 void shell_print(const char *s, u8 attr) { pc98_host_exit(3); }
 void kapi_sys_exit(int status) { pc98_host_exit(3); }
 int gfx_return_emergency(u32 who, int reason) { pc98_host_exit(3); }
-#ifndef PEGC_HOST_DRAW
+#if !defined(PEGC_HOST_DRAW) && !defined(TRIDENT_HOST_DRAW)
 int gfxsync_flush(GfxSyncCtx *ctx) { pc98_host_exit(3); }
 int gfxsync_mode(const GfxSyncCtx *ctx) { pc98_host_exit(3); }
 #endif
@@ -419,7 +433,7 @@ i32 font_lease_shell_read_at(u32 id, u32 gen, u32 off, void *dst, u32 size) { pc
 i32 font_lease_shell_validate(u32 id, u32 gen) { pc98_host_exit(3); }
 i32 font_lease_shell_close(u32 id, u32 gen) { pc98_host_exit(3); }
 int font_guard_run(int (*fn)(void *), void *ctx) { pc98_host_exit(3); }
-#ifndef PEGC_HOST_DRAW
+#if !defined(PEGC_HOST_DRAW) && !defined(TRIDENT_HOST_DRAW)
 int gfxsync_read_rows(GfxSyncCtx *c, u32 x, u32 y, u32 w, u32 h, u8 *p, u32 pitch)
 { pc98_host_exit(3); }
 int gfxsync_write_rows(GfxSyncCtx *c, u32 x, u32 y, u32 w, u32 h, const u8 *p, u32 pitch)

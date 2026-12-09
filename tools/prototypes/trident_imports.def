@@ -10,7 +10,8 @@
     "sys/hal/gfx/palette.h",
     "sys/include/debug_probe.h",
     "sys/include/gfx_sync.h",
-    "sys/hal/gfx/v2/gfx2_int.h"
+    "sys/hal/gfx/v2/gfx2_int.h",
+    "sys/hal/gfx/v2/draw_bind.h"
   ],
   "imports": [
     {
@@ -117,6 +118,24 @@
     },
     {
       "symbol": "gfx2_adapter_unregister",
+      "source": "sys/hal/gfx/v2/gfx2_int.h",
+      "context": "normal",
+      "irq": false
+    },
+    {
+      "symbol": "gfx2_sysmem_alloc",
+      "source": "sys/hal/gfx/v2/gfx2_int.h",
+      "context": "normal",
+      "irq": false
+    },
+    {
+      "symbol": "gfx2_sysmem_free",
+      "source": "sys/hal/gfx/v2/gfx2_int.h",
+      "context": "normal",
+      "irq": false
+    },
+    {
+      "symbol": "gfx2_pal_set",
       "source": "sys/hal/gfx/v2/gfx2_int.h",
       "context": "normal",
       "irq": false

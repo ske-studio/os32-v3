@@ -32,6 +32,11 @@ static GfxSyncCtx *geforce_sync[2];
 _Static_assert(GFX2_KIND_TRIDENT == LEDGER_SF_TRIDENT, "trident ledger kind");
 static GfxSyncCtx *trident_sync[2];
 
+static int trident_session_palette(void *provider, u32 first, u32 count, const u32 *rgb)
+{
+    return gfx_backend_trident.native_ops->palette(provider, first, count, rgb);
+}
+
 /* The built-in PEGC v2 palette accepts the session's effective RGB888 table. */
 static int pegc_session_palette(void *provider, u32 first, u32 count, const u32 *rgb)
 {
@@ -49,7 +54,8 @@ static int cirrus_session_palette(void *provider, u32 first, u32 count, const u3
  * 9801 の probe は常に 1 なので、末尾が必ず受け皿になる。 */
 static const struct gfx_provider g_backend_list[] = {
     { .v1 = &gfx_backend_trident, .kind = GFX2_KIND_TRIDENT, .sync = trident_sync, .fixed_scan = true,
-      .software_ops = &gfx2_v1_shim,  .driver = "trident", .connector_type = GFX2_CONN_VGA,
+      .software_ops = &gfx2_v1_shim, .apply_palette = trident_session_palette,
+      .driver = "trident", .connector_type = GFX2_CONN_VGA,
       .shim_scanout_formats = (1UL << GFX2_FMT_INDEX8) | (1UL << GFX2_FMT_RGB565) | (1UL << GFX2_FMT_XRGB8888) }, /* Explicit selection only. */
     { .v1 = &gfx_backend_geforce, .kind = GFX2_KIND_GEFORCE, .sync = geforce_sync, .scan_pool = GFX2_POOL_VRAM,
       .software_ops = &gfx2_v1_shim,  .driver = "geforce", .connector_type = GFX2_CONN_VGA,

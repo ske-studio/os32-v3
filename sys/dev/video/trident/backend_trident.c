@@ -206,7 +206,7 @@ int trident_backend_prepare(void)
     device.write_gap_ns = TRI_WRITE_GAP_DEFAULT_NS;
     device.write_gap_lpt = c->write_gap_lpt;
 
-    if (!device.active) {
+    if (!device.active || r->client_surface.format != TRI_FMT_INDEX8) {
         struct tri_mode provisional = tri_modes[TRI_MODE_DEFAULT_ID - 1u];
         if (r->ram_fallback || device.settings.no_accel)
             provisional.display_width = provisional.hd;
@@ -222,7 +222,7 @@ int trident_backend_prepare(void)
             return display_rc = remember(TRI_STEP_RESOURCES, TRI_E_CAP_TOO_SMALL);
         rc = r->configure(&provisional, bytes, false);
         if (rc) return display_rc = remember(TRI_STEP_RESOURCES, rc);
-        if (device.mode.valid) device.mode.selected = provisional;
+        if (!device.active && device.mode.valid) device.mode.selected = provisional;
     }
     if (!r->client || r->client_bytes < r->client_surface.pitch * r->client_surface.height)
         return display_rc = remember(TRI_STEP_RESOURCES, TRI_E_RESOURCE);
@@ -282,6 +282,14 @@ static void init(void)
     if (rc) { finish(TRI_STEP_CLIENT, rc, true); return; }
     build_modes();
     publish_mode();
+    if (device.mode.client.format == TRI_FMT_INDEX8) {
+        for (u32 i = 0; i < TRI_DAC_COLORS; ++i) {
+            u32 color = 0;
+            for (int c = 0; c < 3; ++c)
+                color = (color << 8) | ((device.dac[i][c] * 255u + 31) / 63);
+            gfx2_pal_set(i, 1, &color);
+        }
+    }
     /* Optional component errors remain visible without blocking display. */
     report(device.failed_step, device.last_rc);
     *trident_context->flip = *trident_context->page = 0;
@@ -361,6 +369,23 @@ static void set_palette(int first, int count, const u8 *rgb)
     for (int i = 0; i < count && first + i < (int)GFX_PAL_ENTRIES(GFX_FMT_PLANAR4_BPP); ++i)
         palette_shadow_set(first + i, rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]);
 }
+int tri_hal_palette(void *provider, u32 first, u32 count, const u32 *rgb)
+{
+    if (!drawable()) return OS32_ERR_IO;
+    u8 components[TRI_DAC_BYTES];
+    for (u32 i = 0; i < count; ++i) {
+        components[3*i] = rgb[i] >> 16;
+        components[3*i+1] = rgb[i] >> 8;
+        components[3*i+2] = rgb[i];
+    }
+    int rc = tri_palette_components(provider, first, count, components, 8);
+    if (rc) {
+        finish(TRI_STEP_CLIENT, rc, true);
+        publish_mode();
+    }
+    return hal_rc(rc);
+}
+
 /* Empty rectangles succeed. Paired clipping keeps source/destination aligned
  * without adding arbitrary signed coordinates before they are bounded. */
 static int clip_pair(int *dst, int *src, int *length, int limit)
@@ -609,6 +634,7 @@ static const struct TridentDiagnosticOps diagnostics = {
 };
 
 GfxBackend trident_backend_ops = {
+    .native_ops = &trident_draw_ops, .native_provider = &device, .native_release = trident_draw_release,
     .name = "trident", .probe = probe, .prepare = prepare, .init = init,
     .query = query, .shutdown = shutdown, .present_rect = present,
     .set_palette = set_palette, .enter = enter, .leave = leave,

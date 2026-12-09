@@ -210,22 +210,31 @@ static int palette_set_overscan(struct trident_device *d, int first, int count)
     return TRI_OK;
 }
 
-int trident_palette(struct trident_device *d, int first, int count, const u8 *rgb)
+int tri_palette_components(struct trident_device *d, int first, int count, const u8 *rgb, u32 bits)
 {
     int rc = palette_range(d, first, count, rgb);
     if (rc) return rc;
     /* X:373-375: StoreColors does not change TrueColor colormaps. */
     switch (d->mode.selected.depth) {
-    case 15: case 16: case 24: return TRI_OK;
+    case 15: case 16: case 24:
+        if (bits != 8) return TRI_OK;
+        break;
     case 8: break;
     default: return TRI_E_INVAL;
     }
     u8 dac6[TRI_DAC_BYTES];
     for (int i = 0; i < count * GFX_RGB_COMPONENTS; ++i)
-        dac6[i] = trident_palette_dac6(*rgb++, GFX_PALETTE_COMPONENT_BITS);
+        dac6[i] = trident_palette_dac6(*rgb++, bits);
+    if (d->mode.client.format != TRI_FMT_INDEX8 && bits == 8)
+        return tri_palette_record(d, first, count, dac6);
     rc = palette_write_dac6(d, first, count, dac6);
     if (rc) return rc;
     return palette_set_overscan(d, first, count);
+}
+
+int trident_palette(struct trident_device *d, int first, int count, const u8 *rgb)
+{
+    return tri_palette_components(d, first, count, rgb, GFX_PALETTE_COMPONENT_BITS);
 }
 
 int tri_palette_load_default(struct trident_device *d)
