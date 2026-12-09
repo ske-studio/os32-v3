@@ -25,6 +25,15 @@
             "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/protect_generated.sh"
           }
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard_d1.sh"
+          }
+        ]
       }
     ],
     "SessionStart": [
@@ -34,6 +43,17 @@
           {
             "type": "command",
             "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/after_compact.sh"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/lint_constraints.py"
           }
         ]
       }

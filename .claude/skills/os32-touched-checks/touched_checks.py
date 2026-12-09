@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""変更したパスから、登録済みの検査 (id/構成) を CI と同じ影響選択で列挙する。読むだけ。
+
+使い方: python3 -B .claude/skills/os32-touched-checks/touched_checks.py [--base REV] [パス ...]
+  パスを省くと merge-base(origin/main, HEAD) からの差分と未追跡のファイルを使う。
+"""
+import argparse
+import os
+import subprocess
+import sys
+from collections import defaultdict
+from pathlib import Path
+
+ROOT = Path(subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True).strip())
+sys.path.insert(0, str(ROOT))
+from tests.support.impact import direct_checks, impact  # noqa: E402
+from tests.support.registry import load  # noqa: E402
+from tools.ownership import Inventory  # noqa: E402
+
+
+def git(*args):
+    return subprocess.check_output(["git", "-C", str(ROOT), *args])
+
+
+def changed(base):
+    base = base or git("merge-base", "origin/main", "HEAD").decode().strip()
+    tracked = git("diff", "--no-renames", "--name-only", "-z", base, "--")
+    added = git("ls-files", "--others", "--exclude-standard", "-z")
+    return [p for p in os.fsdecode(tracked + added).split("\0") if p]
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--base")
+    ap.add_argument("--all", action="store_true", help="CI の影響選択の全件も出す")
+    ap.add_argument("paths", nargs="*")
+    args = ap.parse_args()
+    paths = args.paths or changed(args.base)
+    if not paths:
+        print("変更なし")
+        return 0
+    rows = load(ROOT)
+    sel = impact(rows, paths, Inventory(ROOT))
+    direct = defaultdict(set)
+    for path in paths:
+        for check_id, config in direct_checks(rows, path):
+            direct[check_id].add(config)
+    print(f"■ 直接 (sources・本体・変異がこのパスを名指し): {len(direct)} 件 — 実装者が回す「触った検査」")
+    for check_id in sorted(direct):
+        print(f"python3 -B -m tests.infra.ci run --check {check_id}   # {', '.join(sorted(direct[check_id]))}")
+    by_id = defaultdict(list)
+    for check_id, config in sel["entries"]:
+        by_id[check_id].append(config)
+    print(f"■ CI の影響選択: 変更 {len(paths)} 件 → 検査 {len(by_id)} 件 ({len(sel['entries'])} 構成)")
+    if sel.get("full"):
+        print("  ※ 全体に効く変更 (full)。個別に回すより節目の全体検査 (PM) に回す判断をする")
+    scopes = sorted(sel["paths"].items())
+    for path, why in scopes[:20]:
+        print(f"  {path}: {why}")
+    if len(scopes) > 20:
+        print(f"  … ほか {len(scopes) - 20} 件")
+    if not args.all:
+        print("  (全件は --all。push の CI がこれを回す)")
+        return 0
+    for check_id in sorted(by_id):
+        print(f"python3 -B -m tests.infra.ci run --check {check_id}   # {', '.join(sorted(by_id[check_id]))}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

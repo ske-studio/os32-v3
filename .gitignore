@@ -138,3 +138,6 @@ tools/emu_agent/logs/
 
 /.ci-cache/
 !/lib/mucom88/mucompcm.bin
+
+# graphify の出力 (ローカルの知識グラフ)
+/graphify-out/

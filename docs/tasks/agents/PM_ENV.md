@@ -25,6 +25,7 @@
 | host agent | ゲスト試験の host_test が「SKIP no host agent」なら、SKIP のまま報告せず PM が起こす (ユーザー指摘 2026-10-27): `D=~/os32-tmp/host_agent; mkdir -p $D/{state,print,spool}; nohup python3 tools/host_agent.py --listen 127.0.0.1:8026 --state-dir $D/state --print-dir $D/print --spool-dir $D/spool --clip file:$D/clip.txt > $D/agent.log 2>&1 &`。`/api/net` の connected と agent.log の ESTABLISHED を見てから試験。承認は要らない |
 | 古い host agent のサービス | WSL に `/opt/os32/tools/host_agent.py` の常駐 (11-14 の版) が 8026 を先に取る事がある。LAN の試験の前にどちらがつながったかを log で確かめ、リポジトリの agent を使う時は先に待ち受けさせてから NP21/W を起こす。サービスの入れ替えは sudo が要るのでユーザーに頼む |
 | ローカル LLM の操作役 | `tools/emu_agent/` (FLM の 127.0.0.1:52625、`gemma4-it:e4b`)。未ロードのモデル名を投げると自動ダウンロードが始まる、`qwen3.5:9b` は文字化け、無応答は flm が落ちている。合否はモデルの自己申告でなく `steps.jsonl` の obs と `obs_failures` で PM が見る |
+| Claude Code の機械の関門 (`.claude/`) | フック: `protect_generated.sh` (KAPI 生成物の手編集を拒否 [ABI])・`guard_d1.sh` (NP21/W が動いている間の `make deploy-kernel`/`deploy-boot`/`nhd-*` を拒否 [D1]、`tasklist.exe` で見る)・`lint_constraints.py` (書いた C に [C2] の libc 文字列関数・[HW1] の EGC/GRCG ポート直叩きがあれば指摘、止めない)・`after_compact.sh`。エージェント: `reviewer` (Opus)・`constraints-scan` (Haiku の制約の前段、判定の権限なし、レビュー依頼の添付用)。スキル `os32-touched-checks` が差分から「触った検査」を `tests/support/impact.py` で引く (2026-12-09) |
 | ハードの資料 | `/mnt/c/WATCOM/docs/` (PC9800Bible の章、UNDOCUMENTED の `undocumented/io_*.md`)。手元はミラー `docs/hw/` (`tools/sync_hwdocs.sh`、著作物なのでコミットしない)。Bible と食い違えば UNDOCUMENTED を先に見るが、ソフトの 86 の 0Eh のように BSD の実装と照らして決める所もある |
 
 ## 3. 実機 (Ra266) の道具
