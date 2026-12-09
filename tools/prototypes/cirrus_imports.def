@@ -6,7 +6,8 @@
     "sys/dev/video/cirrus/cirrus_module.h",
     "sys/include/gfx_hal.h",
     "sys/include/gfx_mode.h",
-    "sys/dev/video/cirrus/wab_glue.h"
+    "sys/dev/video/cirrus/wab_glue.h",
+    "sys/hal/gfx/v2/draw_bind.h"
   ],
   "imports": [
     {
@@ -60,6 +61,12 @@
     {
       "symbol": "palette_shadow_set",
       "source": "sys/hal/gfx/palette.h",
+      "context": "normal",
+      "irq": false
+    },
+    {
+      "symbol": "gfx2_pal_set",
+      "source": "sys/hal/gfx/v2/gfx2_int.h",
       "context": "normal",
       "irq": false
     }

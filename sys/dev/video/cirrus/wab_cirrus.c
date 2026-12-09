@@ -38,6 +38,7 @@
 #include "types.h"
 #include "wab_glue.h"
 #include "wab_cirrus.h"
+#include "os32_kapi_shared.h"
 
 #define CIRRUS_PATTERN_ALIGN 8UL
 #define CIRRUS_PITCH_UNIT_SHIFT 3
@@ -529,10 +530,11 @@ static void blt_go(WabGlue *g)
 int wab_cirrus_fill(WabGlue *g, u32 dst_off, u32 pitch,
                     int w, int h, u8 color)
 {
-    if (!g || w <= 0 || h <= 0) return -1;
-    if (w > WAB_CIRRUS_BLT_MAX || h > WAB_CIRRUS_BLT_MAX) return -1;
+    if (!g || w <= 0 || h <= 0) return OS32_ERR_NOSYS;
+    if (w > WAB_CIRRUS_BLT_MAX || h > WAB_CIRRUS_BLT_MAX) return OS32_ERR_NOSYS;
 
-    if (wab_cirrus_wait_idle(g) != 0) return -1;
+    if (pitch >= WAB_CIRRUS_BLT_MAX) return OS32_ERR_NOSYS;
+    if (wab_cirrus_wait_idle(g) != 0) return OS32_ERR_IO;
 
     gr_w(g, GR_SETRESET, color);      /* BLT 背景色 (8bpp は下位 1 バイト) */
     gr_w(g, GR_SETRESET_EN, color);   /* BLT 前景色 */
@@ -543,7 +545,7 @@ int wab_cirrus_fill(WabGlue *g, u32 dst_off, u32 pitch,
          (u8)(BLTMODE_PATTERNCOPY | BLTMODE_COLOREXPAND | BLTMODE_PIXW8));
     blt_go(g);
 
-    return wab_cirrus_wait_idle(g);
+    return wab_cirrus_wait_idle(g) ? OS32_ERR_IO : 0;
 }
 
 /* 矩形転送 (VRAM → VRAM)。
@@ -558,8 +560,10 @@ int wab_cirrus_copy(WabGlue *g, u32 dst_off, u32 src_off,
     u32 d = dst_off;
     u32 s = src_off;
 
-    if (!g || w <= 0 || h <= 0) return -1;
-    if (w > WAB_CIRRUS_BLT_MAX || h > WAB_CIRRUS_BLT_MAX) return -1;
+    if (!g || w <= 0 || h <= 0) return OS32_ERR_NOSYS;
+    if (w > WAB_CIRRUS_BLT_MAX || h > WAB_CIRRUS_BLT_MAX) return OS32_ERR_NOSYS;
+
+    if (dpitch >= WAB_CIRRUS_BLT_MAX || spitch >= WAB_CIRRUS_BLT_MAX) return OS32_ERR_NOSYS;
 
     backwards = (dst_off > src_off &&
                  dst_off < src_off + spitch * (u32)h) ? 1 : 0;
@@ -568,7 +572,7 @@ int wab_cirrus_copy(WabGlue *g, u32 dst_off, u32 src_off,
         s += spitch * (u32)(h - 1) + (u32)(w - 1);
     }
 
-    if (wab_cirrus_wait_idle(g) != 0) return -1;
+    if (wab_cirrus_wait_idle(g) != 0) return OS32_ERR_IO;
 
     gr_w(g, GR_BLT_WRMASK, 0x00);
     blt_setup(g, d, s, dpitch, spitch, w, h);
@@ -577,5 +581,5 @@ int wab_cirrus_copy(WabGlue *g, u32 dst_off, u32 src_off,
          (u8)(BLTMODE_PIXW8 | (backwards ? BLTMODE_BACKWARDS : 0)));
     blt_go(g);
 
-    return wab_cirrus_wait_idle(g);
+    return wab_cirrus_wait_idle(g) ? OS32_ERR_IO : 0;
 }

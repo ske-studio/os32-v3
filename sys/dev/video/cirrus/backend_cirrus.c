@@ -49,6 +49,8 @@
 #include "../../../platform/pc98/video/cirrus/wab_glue_xe10.h"
 #include "wab_cirrus.h"
 #include "cirrus_module.h"
+#include "cirrus_draw.h"
+#include "sys/hal/gfx/v2/gfx2_int.h"
 #ifdef OS32_CIRRUS_MODULE
 #define gfx_backend_cirrus (*cirrus_context->backend)
 #define gfx_counters (*cirrus_context->counters)
@@ -71,16 +73,6 @@
 /*    04B000h  クライアント面 (非表示) 同じ大きさ                            */
 /*    096000h  塗りつぶし用 8x8 モノクロパターン (8 バイト、8B 境界)         */
 /* ------------------------------------------------------------------------ */
-#define CIRRUS_WIDTH        640
-#define CIRRUS_HEIGHT       480
-#define CIRRUS_PITCH        CIRRUS_WIDTH          /* 1 バイト/画素 */
-#define CIRRUS_SURFACE_SIZE ((u32)CIRRUS_PITCH * CIRRUS_HEIGHT)
-
-#define CIRRUS_VIS_OFF      0UL
-#define CIRRUS_CLIENT_OFF   CIRRUS_SURFACE_SIZE
-#define CIRRUS_PATTERN_OFF  (CIRRUS_SURFACE_SIZE * 2UL)
-#define CIRRUS_PATTERN_LEN  8
-
 /* 面の割り付けの整合 (票 H3b)。クライアント面の先頭と大きさはページ境界で
  * なければならない — exec は gfx_bb_phys_range() の範囲を 4KB 単位で
  * USER マップするので、ずれると表示面の一部まで CPL=3 に見えてしまう。
@@ -253,6 +245,30 @@ static u8 cirrus_pal6(u8 v)
     return (u8)((x << CIRRUS_PAL6_REPLICATE_SHIFT) | (x >> CIRRUS_PAL6_REPLICATE_SHIFT));
 }
 
+static u32 expand6(u8 component)
+{
+    return (component * 255u + CIRRUS_DAC_MAX / 2) / CIRRUS_DAC_MAX;
+}
+
+static void cirrus_dac_set(int index, u8 r, u8 g, u8 b)
+{
+    u32 color = expand6(r) << 16 | expand6(g) << 8 | expand6(b);
+    wab_cirrus_dac_set(s_glue, index, r, g, b);
+    gfx2_pal_set(index, 1, &color);
+}
+
+int cirrus_apply_palette(void *provider, u32 first, u32 count, const u32 *rgb)
+{
+    struct cirrus_display *d = provider;
+    for (u32 i = 0; i < count; ++i) {
+        u32 c = rgb[i];
+        wab_cirrus_dac_set(d->glue, first + i, (u8)(c >> 16) >> 2,
+                           (u8)(c >> 8) >> 2, (u8)c >> 2);
+    }
+    cirrus_sync_io();
+    return 0;
+}
+
 static void cirrus_palette_init(void)
 {
     /* 6x6x6 立方の各段 (0〜63 の 6 段) と灰色 24 段。PEGC の 0〜255 表を
@@ -262,7 +278,7 @@ static void cirrus_palette_init(void)
     int i, r, g, b;
 
     for (i = 0; i < GFX_PAL_ENTRIES(GFX_FMT_PLANAR4_BPP); i++) {
-        wab_cirrus_dac_set(s_glue, i, cirrus_pal6(sys[i].r),
+        cirrus_dac_set(i, cirrus_pal6(sys[i].r),
                            cirrus_pal6(sys[i].g), cirrus_pal6(sys[i].b));
     }
 
@@ -270,7 +286,7 @@ static void cirrus_palette_init(void)
     for (r = 0; r < GFX_PALETTE_CUBE_LEVELS; r++) {
         for (g = 0; g < GFX_PALETTE_CUBE_LEVELS; g++) {
             for (b = 0; b < GFX_PALETTE_CUBE_LEVELS; b++) {
-                wab_cirrus_dac_set(s_glue, i++, cube[r], cube[g], cube[b]);
+                cirrus_dac_set(i++, cube[r], cube[g], cube[b]);
             }
         }
     }
@@ -278,7 +294,7 @@ static void cirrus_palette_init(void)
         /* 8bit 値を 0..63 に正規化し、最近傍に丸める。 */
         unsigned gray8 = GFX_PALETTE_GRAY_FIRST + b * GFX_PALETTE_GRAY_STEP;
         u8 v = (u8)((gray8 * CIRRUS_DAC_MAX + 127) / 255);
-        wab_cirrus_dac_set(s_glue, i, v, v, v);
+        cirrus_dac_set(i, v, v, v);
     }
 }
 
@@ -322,15 +338,7 @@ static void cirrus_init(void)
     if (wab_cirrus_setup_8bpp(s_glue, mode->width, mode->height,
                               mode->pitch, CIRRUS_VIS_OFF) != 0) {
         kprintf(ATTR_YELLOW, "[cirrus] mode setup failed\n");
-        /* ここで諦めると gfx_core は 9801 へ落ち、以後 leave() も
-         * shutdown() も呼ばれない。リレーは自分で 98 側へ戻しておく
-         * (glue->init の FF82h が NP21/W ではリレーを倒しているため)。
-         * ハードのリニア窓を閉じ、記述子を消す。PTE は保持する。 */
-        cirrus_linear_off();
-        s_glue->relay(0);
-        s_probe_ok = 0;
-        cirrus_sync_io();
-        return;
+        goto failed;
     }
 
     /* 塗りつぶし用パターン: 全ビット 1 の 8x8 モノクロ。
@@ -344,10 +352,9 @@ static void cirrus_init(void)
      * ([N] cirrus_reset の memset(vram_ptr, 0xff, …))、消さないと真っ白から
      * 始まる。リニア窓越しに CPU で消すこともできるが 600KB のバス転送に
      * なるので、エンジンの塗りで消す (アクセラレータの正しい使い方)。 */
-    wab_cirrus_fill(s_glue, CIRRUS_VIS_OFF, mode->pitch,
-                    mode->width, mode->height, 0);
-    wab_cirrus_fill(s_glue, CIRRUS_CLIENT_OFF, mode->pitch,
-                    mode->width, mode->height, 0);
+    if (wab_cirrus_fill(s_glue, CIRRUS_VIS_OFF, mode->pitch, mode->width, mode->height, 0) ||
+        wab_cirrus_fill(s_glue, CIRRUS_CLIENT_OFF, mode->pitch, mode->width, mode->height, 0))
+        goto failed;
     KDEBUG_ACCOUNT(gfx_counters.hw_ops += CIRRUS_INIT_FILL_OPS);
 
     cirrus_palette_init();
@@ -374,7 +381,19 @@ static void cirrus_init(void)
     gfx_display_page = 0;
 
     cirrus_sync_io();
+    cirrus_display = (struct cirrus_display){s_glue, s_lin};
     s_active = 1;
+    return;
+
+failed:
+    /* ここで諦めると gfx_core は 9801 へ落ち、以後 leave() も
+     * shutdown() も呼ばれない。リレーは自分で 98 側へ戻しておく
+     * (glue->init の FF82h が NP21/W ではリレーを倒しているため)。
+     * ハードのリニア窓を閉じ、記述子を消す。PTE は保持する。 */
+    cirrus_linear_off();
+    s_glue->relay(0);
+    s_probe_ok = 0;
+    cirrus_sync_io();
 }
 
 /* ------------------------------------------------------------------------ */

@@ -849,6 +849,7 @@ OWN_COMPILE += sys/dev/usb/usb_service.c|pc98
 OWN_COMPILE += sys/dev/usb/usb_xfer.c|pc98
 OWN_COMPILE += sys/dev/video/cirrus/backend_cirrus.c|pc98
 OWN_COMPILE += sys/dev/video/cirrus/cirrus_body.c|pc98
+OWN_COMPILE += sys/dev/video/cirrus/cirrus_draw.c|pc98
 OWN_COMPILE += sys/dev/video/cirrus/wab_cirrus.c|pc98
 OWN_COMPILE += sys/dev/video/geforce/accel_copy.c|pc98
 OWN_COMPILE += sys/dev/video/geforce/accel_fill.c|pc98

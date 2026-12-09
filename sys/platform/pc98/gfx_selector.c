@@ -39,6 +39,11 @@ static int pegc_session_palette(void *provider, u32 first, u32 count, const u32 
     return be->v2->palette(be->v2->ctx, first, count, rgb);
 }
 
+static int cirrus_session_palette(void *provider, u32 first, u32 count, const u32 *rgb)
+{
+    return gfx_backend_cirrus.native_ops->palette(provider, first, count, rgb);
+}
+
 /* probe 順のバックエンド一覧。速い/高機能な順に前から並べ、最初に probe() が
  * 1 を返したものを使う (Cirrus → PEGC → 9801)。
  * 9801 の probe は常に 1 なので、末尾が必ず受け皿になる。 */
@@ -50,7 +55,7 @@ static const struct gfx_provider g_backend_list[] = {
       .software_ops = &gfx2_v1_shim,  .driver = "geforce", .connector_type = GFX2_CONN_VGA,
       .shutdown_on_switch = true, .stop_before_detach = true }, /* Explicit selection only. */
     { .v1 = &gfx_backend_cirrus, .kind = GFX2_KIND_CIRRUS, .sync = cirrus_sync, .fixed_scan = true,
-      .software_ops = &gfx2_v1_shim,  .driver = "cirrus", .connector_type = GFX2_CONN_VGA }, /* Cirrus GD54xx アクセラレータ (H3)。ID 5Bh のみ */
+      .software_ops = &gfx2_v1_shim, .apply_palette = cirrus_session_palette, .driver = "cirrus", .connector_type = GFX2_CONN_VGA }, /* Cirrus GD54xx アクセラレータ (H3)。ID 5Bh のみ */
     { .v1 = &gfx_backend_pegc, .kind = GFX2_KIND_PEGC, .sync = pegc_sync, .fixed_scan = true,
       .apply_palette = pegc_session_palette, .driver = "pegc", .connector_type = GFX2_CONN_PC98_ANALOG },   /* 9821 PEGC 256 色 (H2)。9801 では probe が 0 */
     { .v1 = &gfx_backend_pc98, .kind = GFX2_KIND_PC98, .sync = pc98_sync, .fixed_scan = true,
