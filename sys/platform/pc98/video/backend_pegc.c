@@ -359,6 +359,13 @@ static u8 pegc_pal8(u8 v)
 
 #define COPY_WORD_SHIFT 2
 
+static void pegc_init_color(int index, u8 r, u8 g, u8 b)
+{
+    u32 color = ((u32)r << 16) | ((u32)g << 8) | b;
+    pegc_write_palette(index, r, g, b);
+    gfx2_pal_set(index, 1, &color);
+}
+
 static void pegc_palette_init(void)
 {
     static const u8 cube[GFX_PALETTE_CUBE_LEVELS] = { 0, 51, 102, 153, 204, 255 };
@@ -367,7 +374,7 @@ static void pegc_palette_init(void)
 
     /* 0-15: 9801 の 16 色をそのまま (4bit 輝度 → 8bit) */
     for (i = 0; i < GFX_PAL_ENTRIES(GFX_FMT_PLANAR4_BPP); i++) {
-        pegc_write_palette(i, pegc_pal8(sys[i].r), pegc_pal8(sys[i].g),
+        pegc_init_color(i, pegc_pal8(sys[i].r), pegc_pal8(sys[i].g),
                            pegc_pal8(sys[i].b));
     }
 
@@ -376,7 +383,7 @@ static void pegc_palette_init(void)
     for (r = 0; r < GFX_PALETTE_CUBE_LEVELS; r++) {
         for (g = 0; g < GFX_PALETTE_CUBE_LEVELS; g++) {
             for (b = 0; b < GFX_PALETTE_CUBE_LEVELS; b++) {
-                pegc_write_palette(i++, cube[r], cube[g], cube[b]);
+                pegc_init_color(i++, cube[r], cube[g], cube[b]);
             }
         }
     }
@@ -384,7 +391,7 @@ static void pegc_palette_init(void)
     /* 232-255: グレースケール 24 段 */
     for (b = 0; i < GFX_PAL_ENTRIES(GFX_FMT_PACKED8_BPP); i++, b++) {
         u8 v = (u8)(GFX_PALETTE_GRAY_FIRST + b * GFX_PALETTE_GRAY_STEP);
-        pegc_write_palette(i, v, v, v);
+        pegc_init_color(i, v, v, v);
     }
 }
 
@@ -606,5 +613,7 @@ GfxBackend gfx_backend_pegc = {
     0,                        /* default_mode */
     (const GfxMode *)0         /* selected_mode */,
     .set_mode = 0,            /* optional display hooks default to unavailable */
-    .v2 = &pegc_backend_v2
+    .v2 = &pegc_backend_v2,
+    .native_ops = &pegc_native_ops, .native_release = pegc_draw_release,
+    .native_provider = &gfx_backend_pegc
 };

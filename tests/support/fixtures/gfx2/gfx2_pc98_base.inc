@@ -24,6 +24,9 @@ static inline void io_wait(void) { pc98_host_exit(3); }
 /* The case includes the definitions once, in its own translation unit. */
 #ifdef GFX2_PC98_DEFINE_BASE
 #include "pc98.h"
+#ifdef PEGC_HOST_DRAW
+#include "pegc.h"
+#endif
 #include "pc98_route.h"
 #include "display_private.h"
 #include "planar_native.h"
@@ -62,7 +65,11 @@ static u8 dac[256][3];
 static const u32 plane_address[] = {VRAM_PLANE_B, VRAM_PLANE_R, VRAM_PLANE_G, VRAM_PLANE_I};
 static u8 banks[2][GVRAM_PLANES][GVRAM_PLANE_SIZE];
 static u16 text_chars[TVRAM_COLS * TVRAM_ROWS], text_attrs[TVRAM_COLS * TVRAM_ROWS];
+#ifdef PEGC_HOST_DRAW
+static u8 client[PEGC_PITCH * PEGC_HEIGHT_480] __attribute__((aligned(PAGE_SIZE)));
+#else
 static u8 client[MEM_GFX_BB_SIZE] __attribute__((aligned(PAGE_SIZE)));
+#endif
 /* D1 §5, per run: B uses 63+32+63 pages; R peaks at 63+95 (parent image)+63+32+63. */
 static u8 pages[316 * PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
 static unsigned next_page, page_allocs, fail_page_alloc, page_frees;
@@ -245,6 +252,11 @@ static int model_ram(u32 address)
 
 void *pc98_host_window(u32 address)
 {
+#ifdef PEGC_HOST_DRAW
+    extern void *pegc_host_window(u32 base);
+    if (address == PEGC_LINEAR_BASE || address == PEGC_LINEAR_ALT_BASE)
+        return pegc_host_window(address);
+#endif
     for (unsigned i = 0; i < GVRAM_PLANES; ++i)
         if (address == plane_address[i]) return banks[wp & 1][i];
     if (address == DISPLAY_RECOVER_CELL && route_call_active) {
@@ -398,17 +410,21 @@ int pc98_splash_raster_table(struct SplashRaster *s, const GFX_RasterPalTable *t
 void shell_print(const char *s, u8 attr) { pc98_host_exit(3); }
 void kapi_sys_exit(int status) { pc98_host_exit(3); }
 int gfx_return_emergency(u32 who, int reason) { pc98_host_exit(3); }
+#ifndef PEGC_HOST_DRAW
 int gfxsync_flush(GfxSyncCtx *ctx) { pc98_host_exit(3); }
 int gfxsync_mode(const GfxSyncCtx *ctx) { pc98_host_exit(3); }
+#endif
 i32 font_lease_shell_open(const char *p, u32 gen, u32 *id, u32 *size) { pc98_host_exit(3); }
 i32 font_lease_shell_read_at(u32 id, u32 gen, u32 off, void *dst, u32 size) { pc98_host_exit(3); }
 i32 font_lease_shell_validate(u32 id, u32 gen) { pc98_host_exit(3); }
 i32 font_lease_shell_close(u32 id, u32 gen) { pc98_host_exit(3); }
 int font_guard_run(int (*fn)(void *), void *ctx) { pc98_host_exit(3); }
+#ifndef PEGC_HOST_DRAW
 int gfxsync_read_rows(GfxSyncCtx *c, u32 x, u32 y, u32 w, u32 h, u8 *p, u32 pitch)
 { pc98_host_exit(3); }
 int gfxsync_write_rows(GfxSyncCtx *c, u32 x, u32 y, u32 w, u32 h, const u8 *p, u32 pitch)
 { pc98_host_exit(3); }
 void gfxsync_profile(const GfxSyncCtx *c, char out[16]) { pc98_host_exit(3); }
+#endif
 u32 paging_pte_flags(u32 va) { pc98_host_exit(3); }
 #endif

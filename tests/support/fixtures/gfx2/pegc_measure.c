@@ -8,7 +8,9 @@ static void write_port(u32 port, u32 value);
 static void *map_io(u32 address);
 #define inp read_port
 #define outp write_port
+#undef io_wait
 #define io_wait() ((void)0)
+#undef P2V_IO
 #define P2V_IO map_io
 #include "sys/platform/pc98/video/backend_pegc.c"
 
@@ -76,8 +78,38 @@ static void *map_io(u32 address)
     return &bad_io;
 }
 
+#ifdef PEGC_HOST_DRAW
+void pegc_host_drop_sync(void) { pegc_sync_drop(); }
+int pegc_host_bind_sync(void) { return pegc_sync_bind(); }
+void *pegc_host_window(u32 base) { return map_io(base); }
+u8 *pegc_host_front(void) { return display[connected]; }
+void pegc_host_setup(void)
+{
+    bios[PEGC_BIOS_ARCH_FLAG] = PEGC_BIOS_ARCH_EXTGFX;
+    bios[PEGC_BIOS_MODE_FLAG] = PEGC_BIOS_MODE_EXTGFX;
+    connected = 1;
+}
+int pegc_host_dac(u32 index, u32 color)
+{
+    if (port_count < 4) return 0;
+    unsigned offset = port_count - 4;
+    while (offset && port_events[offset] != ((PAL_IDX_PORT << 16) | index)) --offset;
+    const u32 *p = port_events + offset;
+    return p[0] == ((PAL_IDX_PORT << 16) | index) &&
+        p[1] == ((PAL_G_PORT << 16) | ((color >> 8) & 255)) &&
+        p[2] == ((PAL_R_PORT << 16) | (color >> 16)) &&
+        p[3] == ((PAL_B_PORT << 16) | (color & 255));
+}
+const u8 *v86_bios_real_lowmem(void) { return bios; }
+int np2_detect(void) { return 1; }
+int pgalloc_range_has_ram(u32 first, u32 end) { return 0; }
+void cpu_delay_us(u32 us) { ++tick_count; }
+#else
 GfxCounters gfx_counters;
 int gfx_current_height, gfx_flip_enabled, gfx_display_page;
+/* This raw-v1 probe never requests DRAW. Its native entries are link-only. */
+const struct native_ops pegc_native_ops;
+void pegc_draw_release(void *ctx) { __builtin_trap(); }
 const GfxBackendV2 pegc_backend_v2;
 volatile u32 tick_count;
 struct ledger_surface ledger_surfaces[LEDGER_MAX_SURFACES];
@@ -232,3 +264,4 @@ void _start(void)
     __asm__ volatile("int $0x80" :: "a"(1), "b"(rc));
     __builtin_unreachable();
 }
+#endif

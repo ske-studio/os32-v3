@@ -108,3 +108,11 @@ static void pegc_set_palette(int first, int count, const u8 *rgb)
     }
 }
 
+int pegc_apply_palette(void *provider, u32 first, u32 count, const u32 *colors)
+{
+    for (u32 i = 0; i < count; ++i) {
+        u32 c = colors[i];
+        pegc_write_palette(first + i, c >> 16, c >> 8, c);
+    }
+    return 0;
+}

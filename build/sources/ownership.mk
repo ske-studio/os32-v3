@@ -424,6 +424,7 @@ OWN_PLACEMENT += sys/platform/pc98/legacy|機種固有実装
 OWN_PLACEMENT += sys/platform/pc98/storage|機種固有実装
 OWN_DIRECTORY += sys/platform/pc98/time|共通実装|-
 OWN_PLACEMENT += sys/platform/pc98/time|共通実装
+OWN_FILE += sys/platform/pc98/video/pegc_draw.c|デバイス固有実装|video
 OWN_DIRECTORY += sys/platform/pc98/video|デバイス固有実装|video
 OWN_PLACEMENT += sys/platform/pc98/video|デバイス固有実装
 OWN_DIRECTORY += userland/lib/font/src|共通実装|-

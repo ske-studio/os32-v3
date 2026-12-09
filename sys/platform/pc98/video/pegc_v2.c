@@ -47,22 +47,6 @@ static int pegc2_flip(void *c, u32 head, const struct gfx2_surf *s, u32 flags, u
     return v1->page_flip(head, &scan, !!(flags & GFX2_FLIP_VBLANK), dl);
 }
 
-static int pegc2_palette(void *c, u32 first, u32 count, const u32 *xrgb)
-{
-    GfxBackend *v1 = c;
-    enum { PALETTE_ENTRIES = 256, RGB_COMPONENTS = 3 };
-    u8 rgb[PALETTE_ENTRIES * RGB_COMPONENTS];
-    if (!v1->set_palette) return OS32_ERR_NOSYS;
-    /* v1 components are 0..15; its backend expands them by 17. */
-    for (u32 i = 0; i < count; ++i) {
-        rgb[3 * i] = (xrgb[i] >> 20) & 15;
-        rgb[3 * i + 1] = (xrgb[i] >> 12) & 15;
-        rgb[3 * i + 2] = (xrgb[i] >> 4) & 15;
-    }
-    v1->set_palette(first, count, rgb);
-    return 0;
-}
-
 static int pegc2_alloc(void *c, struct gfx2_surf *s)
 {
     (void)c;
@@ -125,7 +109,7 @@ const GfxBackendV2 pegc_backend_v2 = {
     .flip = pegc2_flip,
     .flip_done = pegc2_flip_done,
     .vblank_wait = gfx2_display_vblank_wait,
-    .palette = pegc2_palette,
+    .palette = pegc_apply_palette,
     .gamma = gfx2_display_gamma,
     .cursor_image = gfx2_display_cursor_image,
     .cursor_move = gfx2_display_cursor_move,

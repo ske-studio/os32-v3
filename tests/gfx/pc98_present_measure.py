@@ -18,7 +18,7 @@ def verify(config):
             3: "planar production counted",
             4: "planar transfer rectangle, page or bytes",
         }, gc_sections=True, cflags=["-D__cdecl=", *planar_flags])
-        traces.append(run_host("pegc_measure", [], {
+        traces.append(run_host("pegc_measure", ["sys/hal/gfx/v2/palette_state.c"], {
             1: "PEGC mode, pixels or restoration",
             2: "PEGC diagnostic observations",
             3: "PEGC production counted or sampled",
