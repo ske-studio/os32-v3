@@ -1,6 +1,7 @@
 #include "kdebug_measure.h"
 #include "backend_of_fb.h"
 #include "kstring.h"
+#include "sys/hal/gfx/v2/gfx2_int.h"
 #include "pgalloc.h"
 #include "gfx_present_contract.h"
 #include "sys/hal/gfx/palette.h"
@@ -115,7 +116,7 @@ static void transfer(const u8 *src, u32 pitch, int x, int y, int w, int h)
     for (u32 row = y; row < (u32)bottom; row++) {
         u32 first = (u32)x & ~3u, end = ((u32)right + 3) & ~3u;
         u8 *indices = saved + row * fb.width + first;
-        if (src) kmemcpy(indices, src + row * pitch + first, end - first);
+        if (src) kmemcpy(saved + row * fb.width + x, src + row * pitch + x, right - x);
         int dest_row = (int)row - origin;
         if (dest_row < 0) dest_row += fb.height;
         if ((u32)dest_row < fb.protected_rows) continue;
@@ -208,6 +209,60 @@ static int nearest_clut(int red, int green, int blue)
     return best;
 }
 
+static void legacy_color(unsigned index, u32 rgb)
+{
+    palette_shadow_set(index, (((rgb >> 16) & 255) + 8) / 17,
+                       (((rgb >> 8) & 255) + 8) / 17, ((rgb & 255) + 8) / 17);
+}
+
+void of_fb_enter_frame(void)
+{
+    if (fb.clut) {
+        for (unsigned i = 0; i < 256; ++i) {
+            const u8 *c = fb.clut[i];
+            u32 rgb = (u32)c[0] << 16 | (u32)c[1] << 8 | c[2];
+            gfx2_pal_set(i, 1, &rgb);
+            if (i < 16) legacy_color(i, rgb);
+            scan_index[i] = i;
+        }
+        remapped = 0;
+    }
+    of_fb_reset_frame();
+}
+
+static int map_color(int index, int r, int g, int b)
+{
+    int best = nearest_clut(r, g, b);
+    if (scan_index[index] == best) return 0;
+    remapped += (best != index) - (scan_index[index] != index);
+    scan_index[index] = best;
+    return 1;
+}
+
+static void repaint_palette(int changed)
+{
+    if (changed) {
+        transfer(0, 0, 0, 0, fb.width, fb.height);
+        gfx_counters.commits++;
+    }
+}
+
+int of_fb_apply_palette(void *ctx, u32 first, u32 count, const u32 *colors)
+{
+    (void)ctx;
+    if (!live) return OS32_ERR_STALE;
+    if (!fb.clut) return OS32_ERR_NOSYS;
+    if (!colors || first >= 256 || !count || count > 256 - first) return OS32_ERR_INVAL;
+    int changed = 0;
+    for (u32 i = 0; i < count; ++i) {
+        u32 c = colors[i];
+        changed |= map_color(first + i, (c >> 16) & 255, (c >> 8) & 255, c & 255);
+    }
+    repaint_palette(changed);
+    for (u32 i = 0; i < count && first + i < 16; ++i) legacy_color(first + i, colors[i]);
+    return 0;
+}
+
 static int replace_palette(int first, int count, const u8 *rgb, int restoring)
 {
     if (!live) return OS32_ERR_STALE;
@@ -217,17 +272,10 @@ static int replace_palette(int first, int count, const u8 *rgb, int restoring)
     if (!restoring && (!fb.palette_allowed || !fb.palette_allowed())) return OS32_ERR_BUSY;
     int changed = 0;
     for (int i = first; i < first + count; i++, rgb += 3) {
-        int best = nearest_clut((rgb[0] & 15) * 17, (rgb[1] & 15) * 17, (rgb[2] & 15) * 17);
+        changed |= map_color(i, (rgb[0] & 15) * 17, (rgb[1] & 15) * 17, (rgb[2] & 15) * 17);
         palette_shadow_set(i, rgb[0], rgb[1], rgb[2]);
-        if (scan_index[i] == best) continue;
-        remapped += (best != i) - (scan_index[i] != i);
-        scan_index[i] = best;
-        changed = 1;
     }
-    if (changed) {
-        transfer(0, 0, 0, 0, fb.width, fb.height);
-        gfx_counters.commits++;
-    }
+    repaint_palette(changed);
     return 0;
 }
 
@@ -248,6 +296,8 @@ static void palette(int first, int count, const u8 *rgb)
 #include "of_fb_osri.inc"
 
 GfxBackend gfx_backend_of_fb = {
+    .native_provider = &gfx_backend_of_fb, .native_ops = &of_fb_draw_ops,
+    .native_release = of_fb_draw_release,
     .osri_show = of_osri_show,
     .name = "of_fb", .probe = of_fb_ready, .prepare = noop, .init = noop,
     .query = query, .shutdown = of_fb_unbind, .enter = noop, .leave = noop,

@@ -41,6 +41,8 @@ static int osri_transfer(unsigned long long bound, const u32 *pixels, const stru
             rc = OS32_ERR_AGAIN;
             goto end_display;
         }
+        struct gfx2_adapter *a = gfx2_active();
+        int use_saved = external_scanout || (a && a->v1 == &gfx_backend_of_fb && a->head[0].binding.alias);
         osri_visible = pixels != 0;
         for (unsigned y = 0; y < GFX_HEIGHT; ++y) {
             unsigned row = fb.protected_rows + y;
@@ -49,7 +51,7 @@ static int osri_transfer(unsigned long long bound, const u32 *pixels, const stru
                 for (unsigned x = 0; x < GFX_WIDTH / 4; ++x) dst[x] = *pixels++;
                 KDEBUG_ACCOUNT(gfx_counters.present_bytes += GFX_WIDTH);
             } else {
-                const u8 *src = external_scanout ? 0 : fb.shadow;
+                const u8 *src = use_saved ? 0 : fb.shadow;
                 transfer(src, fb.shadow_pitch, 0, (row + origin) % fb.height, GFX_WIDTH, 1);
             }
         }

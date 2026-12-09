@@ -1,0 +1,92 @@
+/* The aperture has two protected rows and padding on every row. A separate
+ * CLIENT permits distinguishing dirty DRAW pixels from committed neighbours. */
+#include "sys/dev/video/of_fb/backend_of_fb.h"
+#include "sys/hal/gfx/v2/gfx2_int.h"
+#include "tests/support/fixtures/fm_control/check.h"
+#include "kstring.h"
+
+enum { WIDTH = 8, HEIGHT = 5, PITCH = 16, SHADOW_PITCH = 12 };
+static u8 aperture[HEIGHT][PITCH] __attribute__((aligned(4)));
+static u8 shadow[HEIGHT][SHADOW_PITCH];
+static u8 clut[256][3];
+static u8 pages[2][PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
+static unsigned used;
+GfxCounters gfx_counters;
+int vram_scroll_y;
+volatile u32 tick_count;
+
+u32 pgalloc_arena_end(void) { return ~0u; }
+int pgalloc_alloc_n_owner(u32 owner, int n, u32 first, u32 end, u32 flags, u32 *pfn)
+{
+    if (used == 2 || n != 1) return 0;
+    *pfn = V2P(pages[used++]) / PAGE_SIZE;
+    return 1;
+}
+int pgalloc_free_n_owner(u32 owner, u32 pfn, int n)
+{
+    check(used && n == 1 && pfn == V2P(pages[used - 1]) / PAGE_SIZE, "page release");
+    --used;
+    return 1;
+}
+
+struct gfx2_adapter *gfx2_active(void) { __builtin_trap(); }
+struct gfx2_adapter *gfx2_adapter_get(u32 index) { __builtin_trap(); }
+void palette_shadow_set(int index, u8 r, u8 g, u8 b) { __builtin_trap(); }
+int v1_bridge_begin(u32 role, u32 access) { __builtin_trap(); }
+void v1_bridge_end(u32 role, u32 access, u32 fence) { __builtin_trap(); }
+const struct gfx_kernel_fb *pm_osri_decoded(unsigned long long *bound) { __builtin_trap(); }
+int pm_osri_key(void) { __builtin_trap(); }
+int gfx_osri_poll_abort(int caller) { __builtin_trap(); }
+void *kmalloc(u32 bytes) { __builtin_trap(); }
+void kfree(void *p) { __builtin_trap(); }
+void idle_wait_step(void) { __builtin_trap(); }
+
+static int closed(void) { return 0; }
+
+void _start(void)
+{
+    GfxBackend *be = &gfx_backend_of_fb;
+    const struct native_ops *ops = be->native_ops;
+    struct of_fb_desc d = {.display = aperture[0], .shadow = shadow[0],
+        .width = WIDTH, .height = HEIGHT, .pitch = PITCH, .bytes = sizeof(aperture),
+        .shadow_pitch = SHADOW_PITCH, .shadow_bytes = sizeof(shadow), .protected_rows = 2,
+        .clut = clut, .palette_allowed = closed};
+    for (unsigned i = 0; i < 256; ++i) clut[i][0] = i;
+    /* 126 and 128 are equally close to 127. */
+    clut[127][0] = 255;
+    kmemset(aperture, 0xab, sizeof(aperture));
+    check(!of_fb_bind(&d), "OF aperture");
+    shadow[2][0] = 7;
+    check(!of_fb_present(0, 2, 1, 1), "raw present");
+    GFX2_ModeInfo mode = {.id = 1, .w = WIDTH, .h = HEIGHT, .fmt = GFX2_FMT_INDEX8};
+    struct native_screen out;
+    check(!ops->bind_screen(be->native_provider, 0, &mode, &out), "bind");
+    u8 bytes[4] = {99, 99, 99, 99};
+    const struct gfx2_rect pair = {0, 2, 2, 1}, pixel = {1, 2, 1, 1};
+    check(!ops->rows(out.ctx, 0, &pair, bytes, sizeof(bytes)) &&
+          !bytes[0] && !bytes[1] && aperture[2][0] == 7, "zero DRAW and retained front");
+    bytes[0] = 8;
+    bytes[1] = 213;
+    check(!ops->rows(out.ctx, 1, &pair, bytes, sizeof(bytes)) &&
+          !ops->present(out.ctx, &pixel) && aperture[2][0] == 7 &&
+          aperture[2][1] == 213, "exact saved span");
+    const u32 colors[] = {0, 1, 127, 128, 254, 255};
+    const u8 expected[] = {0, 1, 126, 128, 254, 127};
+    for (unsigned i = 0; i < sizeof(expected); ++i) {
+        u32 rgb = colors[i] << 16;
+        check(!be->v2->palette(be->v2->ctx, 213, 1, &rgb), "palette while grant closed");
+        check(aperture[2][1] == expected[i], "RGB888 nearest index");
+    }
+    of_fb_scroll(1);
+    check(aperture[1][1] == 0xab, "origin protection");
+    u8 read[2];
+    check(!ops->rows(out.ctx, 0, &pair, read, sizeof(read)) && read[0] == 8 &&
+          read[1] == 213, "logical DRAW indices");
+    for (unsigned y = 0; y < HEIGHT; ++y)
+        for (unsigned x = WIDTH; x < PITCH; ++x)
+            check(aperture[y][x] == 0xab, "physical padding");
+    be->native_release(out.ctx);
+    of_fb_unbind();
+    check(!used, "released pages");
+    passed();
+}

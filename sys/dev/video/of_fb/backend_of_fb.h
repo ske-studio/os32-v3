@@ -13,6 +13,10 @@ struct of_fb_desc {
 };
 extern GfxBackend gfx_backend_of_fb;
 extern const struct GfxBackendV2 of_fb_v2;
+extern const struct native_ops of_fb_draw_ops;
+void of_fb_draw_release(void *ctx);
+int of_fb_apply_palette(void *ctx, u32 first, u32 count, const u32 *colors);
+void of_fb_enter_frame(void);
 void of_fb_reset_frame(void);
 void of_fb_scroll(int y);
 int of_fb_replace(const u8 *src, u32 pitch, u32 bytes);

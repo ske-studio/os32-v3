@@ -1,0 +1,52 @@
+"""Exercise the PowerMac provider through public display and submission calls."""
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from tests.support.media import main
+from tools.ops.kernel_includes import include_flags
+
+SOURCES = [
+    "tests/support/fixtures/gfx2/gfx2_of_session.c",
+    "tests/support/fixtures/gfx2/gfx2_of_platform.c",
+    "sys/kern/exec/appslot.c", "sys/kern/kstring_c.c",
+    *[f"sys/hal/gfx/{name}.c" for name in ("gfx_present", "gfx_dirty", "gfx_scroll")],
+    *[f"sys/hal/gfx/v2/{name}.c" for name in (
+        "session", "surface", "enum", "display", "session_palette", "draw_bind",
+        "draw_dirty", "modeset", "v1_bridge", "lock", "palette_state", "submit",
+        "packed_sw", "window_copy", "caps", "fence", "backend_reg", "vram_heap", "sysmem")],
+    *[f"sys/dev/video/of_fb/{name}.c" for name in ("of_fb_v2", "backend_of_fb", "of_fb_draw")],
+    *[f"sys/hal/gfx/sync/{name}.c" for name in ("sync_bind", "sync_gap", "sync_storage", "sync_write")],
+]
+FLAGS = ["-m32", "-march=i386", "-std=gnu11", "-O2", "-ffreestanding", "-fno-pie",
+         "-no-pie", "-fno-stack-protector", "-nostdlib", "-static", "-ffunction-sections",
+         "-fdata-sections", "-Wl,--gc-sections", "-D__cdecl=", "-include", "gfx_hal.h",
+         "-include", "sys/platform/powermac/platform_display_fallback.h",
+         "-Itests/support/fixtures/input_policy", "-Isys/platform/powermac", "-Isys/arch/x86",
+         "-Isys/arch/ppc", "-Isys/arch/ppc/boot", "-I.", "-Isys/hal/gfx/v2", *include_flags(ROOT)]
+
+
+def verify(config):
+    with tempfile.TemporaryDirectory() as tmp:
+        exe = Path(tmp) / "session"
+        backend = "sys/dev/video/of_fb/backend_of_fb.c"
+        measured = Path(tmp) / "of_fb.o"
+        subprocess.run(["gcc", *FLAGS, "-DKDEBUG_MEASURE", "-c", backend, "-o", measured],
+                       cwd=ROOT, check=True)
+        units = [measured if unit == backend else unit for unit in SOURCES]
+        subprocess.run(["gcc", *FLAGS, *units, "-o", exe], cwd=ROOT, check=True)
+        failed = []
+        for case in "abcdefghijklmnopq":
+            result = subprocess.run(["qemu-i386", exe, case], timeout=30)
+            print(f"case {case}: exit {result.returncode}", flush=True)
+            if result.returncode:
+                failed.append(case)
+        if failed:
+            raise SystemExit("failed cases " + ", ".join(failed))
+
+
+if __name__ == "__main__":
+    main(lambda config: None, verify)

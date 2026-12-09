@@ -252,6 +252,7 @@ OWN_DIRECTORY += sys/dev/sound|デバイス固有実装|sound
 OWN_PLACEMENT += sys/dev/sound|デバイス固有実装
 OWN_DIRECTORY += sys/dev/usb|デバイス固有実装|usb
 OWN_PLACEMENT += sys/dev/usb|デバイス固有実装
+OWN_FILE += sys/dev/video/of_fb/of_fb_draw.c|デバイス固有実装|of_fb
 OWN_PLACEMENT += sys/dev/video|デバイス固有実装
 OWN_PLACEMENT += sys/hal/block|共通実装
 OWN_PLACEMENT += sys/hal/gfx|共通実装

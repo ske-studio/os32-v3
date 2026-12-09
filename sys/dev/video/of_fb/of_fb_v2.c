@@ -51,9 +51,6 @@ static int shim_flip(void *c, u32 head, const struct gfx2_surf *s, u32 flags, u3
     return surface_copy(c, head, s);
 }
 
-static int shim_palette(void *c, u32 first, u32 count, const u32 *xrgb)
-{ (void)c; (void)first; (void)count; (void)xrgb; return OS32_ERR_NOSYS; }
-
 static int shim_alloc(void *c, struct gfx2_surf *s)
 {
     (void)c;
@@ -117,7 +114,7 @@ const GfxBackendV2 of_fb_v2 = {
     .flip = shim_flip,
     .flip_done = shim_flip_done,
     .vblank_wait = gfx2_display_vblank_wait,
-    .palette = shim_palette,
+    .palette = of_fb_apply_palette,
     .gamma = gfx2_display_gamma,
     .cursor_image = gfx2_display_cursor_image,
     .cursor_move = gfx2_display_cursor_move,

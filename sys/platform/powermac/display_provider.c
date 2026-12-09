@@ -50,7 +50,7 @@ static void prepare(void)
 static void enter(void)
 {
     display_text_hide();
-    if (of_fb_ready() && gfx_is_started()) of_fb_reset_frame();
+    if (of_fb_ready() && gfx_is_started()) of_fb_enter_frame();
 }
 static void shutdown(void)
 {

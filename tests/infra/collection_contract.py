@@ -216,7 +216,7 @@ def verify_fixed_plans(rows, inventory):
     D = {(name, "local") for name in ("docs_links", "docs_navigation", "docs_source_refs", "docs_status")}
     S = L | K | B | {("src_owner", "local")}
     gfx = {("gfx_provider_boundary", cfg) for cfg in ("pc98", "powermac")}
-    session = {("gfx2_session_switch", "pc98")}
+    session = {("gfx2_session_switch", "pc98"), ("gfx2_of_session", "powermac")}
     packed = {("gfx2_packed_core", "pc98")}
     bind = {("gfx2_pc98_bind", "pc98"), ("gfx2_pc98_pixels", "pc98"),
             ("gfx2_pc98_window", "pc98"), ("gfx2_pegc_draw", "pc98")}
@@ -391,7 +391,7 @@ def verify_fixed_plans(rows, inventory):
                 row, = tomllib.loads("[[check]]" + block)["check"]
                 if row["id"] in ("include_layers", "c_dialect", "link_layers", "gfx_provider_boundary",
                                  "gfx2_session_switch", "gfx2_packed_core", "gfx2_pc98_bind",
-                                 "gfx2_pc98_pixels", "gfx2_pc98_window", "gfx2_pegc_draw"):
+                                 "gfx2_pc98_pixels", "gfx2_pc98_window", "gfx2_pegc_draw", "gfx2_of_session"):
                     block = block.replace('  "' + gfx_path + '",\n', '')
                 changed.append(block)
             new_text = "[[check]]".join([blocks[0], *changed])
