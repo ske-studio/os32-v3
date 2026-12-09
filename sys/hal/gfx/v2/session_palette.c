@@ -18,6 +18,7 @@ int gfx2_palette_update(struct gfx2_adapter *a, u32 first, u32 count, const u32 
     gfx2_session_info(a->index, &info);
     bool planar = info.colors == 16;
     u32 rounded[256];
+    const GfxMode *mode = gfx_backend_mode(a->v1);
     if (planar) {
         for (u32 i = 0; i < count; ++i) {
             u32 v = colors[i];
@@ -26,10 +27,22 @@ int gfx2_palette_update(struct gfx2_adapter *a, u32 first, u32 count, const u32 
                 v & 0xffffff;
         }
         colors = rounded;
+    } else if (mode && mode->dac_bits > 0 && mode->dac_bits < 8) {
+        u32 max = (1u << mode->dac_bits) - 1;
+        for (u32 i = 0; i < count; ++i) {
+            u32 rgb = 0;
+            for (unsigned shift = 0; shift < 24; shift += 8) {
+                u32 component = (colors[i] >> shift) & 255;
+                u32 q = (component * max + 127) / 255;
+                rgb |= ((q * 255 + max / 2) / max) << shift;
+            }
+            rounded[i] = rgb;
+        }
+        colors = rounded;
     }
     int rc = a->provider->apply_palette(a->v1->native_provider, first, count, colors);
     if (rc) {
-        if (planar && rc != OS32_ERR_INVAL && rc != OS32_ERR_NOSYS &&
+        if (rc != OS32_ERR_INVAL && rc != OS32_ERR_NOSYS &&
             rc != OS32_ERR_BUSY && rc != OS32_ERR_NOSPC)
             gfx2_adapter_lost(a, 0);
         return rc;

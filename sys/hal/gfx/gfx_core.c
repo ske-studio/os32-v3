@@ -354,7 +354,7 @@ struct parent_display {
     GfxBackend *backend;
     u32 bytes, pages, legacy200;
     int origin, display_page, scroll_page;
-    bool has_scan, has_draw, packed;
+    bool has_scan, has_draw, packed, raw_palette;
     DirtyRectQueue dirty;
     PaletteEntry palette[16];
     u8 pixels[];
@@ -408,6 +408,10 @@ static int capture_parent(void **out)
         }
     }
     u32 header = sizeof(struct parent_display) + (packed ? sizeof(struct packed_parent) : 0);
+    GFX2_SessionInfo info;
+    bool raw_palette = !packed && !draw && a && provider->apply_palette &&
+                       !gfx2_session_info(a->index, &info) && info.colors == 256;
+    if (raw_palette) header += sizeof(gfx2_pal);
     if (extra > U32_MAX - header || bytes > U32_MAX - header - extra)
         return OS32_ERR_NOSPC;
     u32 pages = 1 + (header + bytes + extra - 1) / PAGE_SIZE;
@@ -416,6 +420,8 @@ static int capture_parent(void **out)
                                pgalloc_arena_end(), 0, &pfn)) return OS32_ERR_NOSPC;
     struct parent_display *image = P2V(pfn * PAGE_SIZE);
     image->packed = packed;
+    image->raw_palette = raw_palette;
+    if (raw_palette) kmemcpy(image->pixels + bytes + extra, gfx2_pal, sizeof(gfx2_pal));
     struct packed_parent *snapshot = (struct packed_parent *)image->pixels;
     u8 *pixels = image->pixels;
     if (packed) {
@@ -516,8 +522,15 @@ static int start_child(u32 mode)
 
 static int restore_raw_parent(struct parent_display *image, int count, const u8 *rgb)
 {
-    if (display_provider_restore_palette(g_backend, 0, count, rgb)) return OS32_ERR_IO;
-    gfx2_pal_set_v1(0, count, rgb);
+    if (image->raw_palette) {
+        u32 colors[256];
+        u32 offset = image->bytes * (image->has_scan ? 2 : 1);
+        kmemcpy(colors, image->pixels + offset, sizeof(colors));
+        if (gfx2_palette_update(gfx2_active(), 0, 256, colors)) return OS32_ERR_IO;
+    } else {
+        if (display_provider_restore_palette(g_backend, 0, count, rgb)) return OS32_ERR_IO;
+        gfx2_pal_set_v1(0, count, rgb);
+    }
     kmemcpy(bb[0], image->pixels + (image->has_scan ? image->bytes : 0), image->bytes);
     if (g_backend->bb_format == GFX_BB_PLANAR4) {
         vram_scroll_y = image->origin;
@@ -556,7 +569,11 @@ static int restore_packed_parent(struct parent_display *image, struct gfx2_adapt
     GFX2_SessionInfo info;
     if (gfx2_session_info(a->index, &info)) return OS32_ERR_IO;
     if (info.colors && gfx2_palette_update(a, 0, info.colors, snapshot->colors)) return OS32_ERR_IO;
-    gfx2_pal_set(info.colors, 256 - info.colors, snapshot->colors + info.colors);
+    if (!info.colors && a->provider && a->provider->apply_palette) {
+        if (gfx2_palette_update(a, 0, 256, snapshot->colors)) return OS32_ERR_IO;
+    } else {
+        gfx2_pal_set(info.colors, 256 - info.colors, snapshot->colors + info.colors);
+    }
     for (u32 h = 0; h < a->heads; h++) {
         struct parent_head *saved = &snapshot->head[h];
         if (!saved->draw_pitch) continue;

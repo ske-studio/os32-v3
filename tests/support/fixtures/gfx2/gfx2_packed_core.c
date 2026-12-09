@@ -36,7 +36,7 @@ static int hinfo(void *ctx,u32 h,GFX2_HeadInfo *out)
 }
 static int minfo(void *ctx,u32 h,u32 fmt,u32 i,GFX2_ModeInfo *out)
 {
-    if (TEST==24 && !h && fmt==GFX2_FMT_XRGB8888 && !i) {
+    if ((TEST==24 || TEST==49) && !h && fmt==GFX2_FMT_XRGB8888 && !i) {
         *out=(GFX2_ModeInfo){.id=3,.fmt=fmt,.w=160,.h=32}; return 0;
     }
     if (fmt!=GFX2_FMT_INDEX8 || i>=2) return OS32_ERR_INVAL;
@@ -48,6 +48,45 @@ static int mset(void *ctx,u32 h,u32 mask,const GFX2_ModeInfo *m,const struct gfx
 { set_count++; last_mode[h]=m->id; last_sid[h]=s->sid; record(h?MODE1:MODE0); if (!set_rc) head_mode[h]=m->id; return set_rc; }
 static int colors(void *ctx,u32 first,u32 n,const u32 *rgb)
 { check(first==0 && n==256 && rgb[239]==0x197bce,"restore color"); pal_count++; record(PALETTE); return palette_rc; }
+static u32 restored_palette[256];
+static unsigned restored_count;
+
+static int capture_colors(void *ctx, u32 first, u32 count, const u32 *rgb)
+{
+    if (count == 256 && first == 0) {
+        kmemcpy(restored_palette, rgb, sizeof(restored_palette));
+        restored_count++;
+    } else {
+        check(first == 20 && count == 1, "single palette update");
+    }
+    return 0;
+}
+
+static void parent_colors(struct gfx2_surf *scan)
+{
+    const u32 parent = 0x197bce, child = 0;
+    u32 saved[256], value, draw_sid;
+    provider.apply_palette = capture_colors;
+    check(!gfx2_palette(0, 20, 1, &parent), "set parent color");
+    check(!gfx2_palette_get(0, 0, 256, saved), "read parent palette");
+    if (TEST == 49) {
+        scan->fmt = GFX2_FMT_XRGB8888;
+        scan->w = 160;
+        check(!gfx2_mode_set(0, 0, 1, 3, scan->sid), "TrueColor parent mode");
+        check(!gfx2_screen_surface(0, 0, GFX2_ROLE_DRAW, &draw_sid), "TrueColor DRAW");
+        check(!gfx2_palette_get(0, 0, 0, NULL), "TrueColor palette size");
+    }
+    check(!enter_child(), "child enter");
+    if (TEST == 48) check(!gfx2_palette(0, 20, 1, &child), "change child color");
+    check(!gfx2_display_leave(0), "child leave");
+    check(!restored_count, "no early palette restore");
+    check(gfx_resume_parent(APP_ID_SHELL, APP_ID_MIN, 5) == 1, "resume parent");
+    check(restored_count == 1 && !memcmp(saved, restored_palette, sizeof(saved)),
+          "provider receives saved palette");
+    if (TEST == 48)
+        check(!gfx2_palette_get(0, 20, 1, &value) && value == parent, "raw parent GET");
+}
+
 static int bscreen(void *ctx,u32 h,const GFX2_ModeInfo *m,struct native_screen *out)
 {
     record(BIND);
@@ -293,6 +332,7 @@ void _start(void)
         .pool=GFX2_POOL_SYSMEM,.usage=GFX2_USE_SCANOUT};
     check(!bind_count,"enter bound");
     check(!gfx2_screen_surface(0,0,GFX2_ROLE_DISPLAY,&raw),"raw display");
+    if (TEST == 48 || TEST == 49) { parent_colors(s); passed(); }
     if (TEST==14) {
         unsigned stops = stop_calls;
         provider.stop_before_detach = 1;

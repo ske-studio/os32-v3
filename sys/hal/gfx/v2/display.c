@@ -98,6 +98,11 @@ int gfx2_palette_apply(u32 id, u32 first, u32 count, const u32 *rgb)
     int rc = context(id, 0, 1, &a, &c);
     if (rc) return rc;
     if (!rgb || first >= 256 || !count || count > 256 - first) return OS32_ERR_INVAL;
+    if (a->provider && a->provider->apply_palette) {
+        GFX2_SessionInfo info;
+        gfx2_session_info(id, &info);
+        if (!info.colors) return OS32_ERR_NOSYS;
+    }
     return gfx2_palette_update(a, first, count, rgb);
 }
 

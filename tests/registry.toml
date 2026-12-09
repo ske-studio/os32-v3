@@ -9514,18 +9514,71 @@ mutations = [
 [[check]]
 id = "gfx2_present_retry"
 x86_seconds = { pc98 = 2 }
-spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "5　順序と受入 fixture・変異" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/v2/session.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/enum.c", "sys/hal/gfx/v2/session_palette.c", "sys/hal/gfx/palette.c", "sys/hal/gfx/v2/palette_state.c", "sys/include/display_provider.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/include/gfx_sync.h", "tests/support/fixtures/gfx2/gfx2_present_retry.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = [
+  "sdk/include/os32/os32_generations.h",
+  "sdk/include/os32/os32_gfx2.h",
+  "sdk/include/os32/os32_gfx2_draw.h",
+  "sdk/include/os32/os32_host_notice.h",
+  "sdk/include/os32/os32_in2.h",
+  "sdk/include/os32/os32_kapi_generated.h",
+  "sdk/include/os32/os32_kapi_shared.h",
+  "sdk/include/os32/os32_kbd_policy.h",
+  "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h",
+  "sdk/include/os32/os32_snd2.h",
+  "sdk/include/os32/os32_surface.h",
+  "sdk/include/os32/os32_v86s.h",
+  "sdk/include/os32/os32_ver_info.h",
+  "sys/hal/gfx/gfx.h",
+  "sys/hal/gfx/gfx_hal2.h",
+  "sys/hal/gfx/gfx_policy.h",
+  "sys/hal/gfx/palette.c",
+  "sys/hal/gfx/palette.h",
+  "sys/hal/gfx/v2/display.c",
+  "sys/hal/gfx/v2/draw_bind.h",
+  "sys/hal/gfx/v2/enum.c",
+  "sys/hal/gfx/v2/gfx2_int.h",
+  "sys/hal/gfx/v2/palette_state.c",
+  "sys/hal/gfx/v2/session.c",
+  "sys/hal/gfx/v2/session.h",
+  "sys/hal/gfx/v2/session_palette.c",
+  "sys/include/appmem_types.h",
+  "sys/include/callconv.h",
+  "sys/include/display_provider.h",
+  "sys/include/gfx_format.h",
+  "sys/include/gfx_hal.h",
+  "sys/include/gfx_mode.h",
+  "sys/include/gfx_sync.h",
+  "sys/include/memmap.h",
+  "sys/include/sys.h",
+  "sys/include/types.h",
+  "sys/kern/console/display_restore.h",
+  "sys/kern/exec/surface_limits.h",
+  "sys/kern/kstring.h",
+  "sys/kern/mm/paging.h",
+  "sys/kern/mm/pgalloc.h",
+  "sys/kern/mm/physmem.h",
+  "sys/platform/pc98/platform_display_fallback.h",
+  "tests/support/fixtures/gfx2/gfx2_present_retry.c",
+  "tests/support/gfx2_host.py",
+  "tools/ops/kernel_includes.py",
+]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
 needs = []
-expect = "palette 境界・転送失敗後の再試行、部分転送後の外接矩形と全画素を照合"
+expect = "palette 境界・転送失敗後の再試行、部分転送後の外接矩形と全画素を照合。RGB888 の実効色・色数 0 の入口・拒否と装置故障を照合"
 limits = "メモリ上の画素と写像先を観測。実機の走査は対象外"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_colour_round_half", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/session_palette.c", old = "component * max + 127", new = "component * max", fail = "FAIL provider RGB888 palette" },
+  { id = "gfx2_colour_skip_round", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/session_palette.c", old = "mode && mode->dac_bits > 0", new = "0 && mode && mode->dac_bits > 0", fail = "FAIL provider RGB888 palette" },
+  { id = "gfx2_colour_planar_lost", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/session_palette.c", old = "if (rc != OS32_ERR_INVAL", new = "if (planar && rc != OS32_ERR_INVAL", fail = "FAIL provider RGB888 palette" },
+  { id = "gfx2_colour_zero_colors", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/display.c", old = "if (!info.colors) return OS32_ERR_NOSYS;", new = "(void)info;", fail = "FAIL provider RGB888 palette" },
+  { id = "gfx2_colour_zero_all", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/display.c", old = "if (a->provider && a->provider->apply_palette) {", new = "{", fail = "FAIL provider RGB888 palette" },
   { id = "gfx2_present_retry_bounds", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/display.c", old = "count > 256 - first", new = "0", fail = "FAIL palette bounds" },
   { id = "gfx2_present_retry_failed", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/display.c", old = "if (rc) return OS32_ERR_IO;", new = "if (rc) { s->dirty.w = 0; return OS32_ERR_IO; }", fail = "FAIL failed transfer retry" },
   { id = "gfx2_present_retry_partial", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/display.c", old = "struct gfx2_rect *dirty = &s->dirty;", new = "s->dirty = (struct gfx2_rect){0}; return 0; struct gfx2_rect *dirty = &s->dirty;", fail = "FAIL center and remaining 20 pixels" },
@@ -17400,10 +17453,12 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "packed display transitions, restoration, INDEX8 transfers, sparse presents and row width limits"
+expect = "packed display transitions, restoration, INDEX8 transfers, sparse presents and row width limits。raw INDEX8 親と TrueColor DRAW 親の復帰時に保存色 256 件を照合"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_colour_raw_save", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "bool raw_palette = !packed", new = "bool raw_palette = false && !packed", fail = "FAIL raw parent palette" },
+  { id = "gfx2_colour_zero_restore", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "if (!info.colors && a->provider", new = "if (false && !info.colors && a->provider", fail = "FAIL TrueColor parent palette" },
   { id = "gfx2_packed_put_planar_limit", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "o->op == GFX2_OP_HOSTDATA && !binding->screen.display_fmt", new = "o->op == GFX2_OP_HOSTDATA", fail = "FAIL packed drawing case 40" },
   { id = "gfx2_packed_window_planar_limit", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/window_copy.c", old = "!draw->screen.display_fmt && y < src.h", new = "y < src.h", fail = "FAIL packed drawing case 41" },
   { id = "gfx2_packed_no_sw_check", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "rc = gfx2_packed_check(a, e, &e->how);", new = "rc = 0;", fail = "FAIL packed drawing case 42" },

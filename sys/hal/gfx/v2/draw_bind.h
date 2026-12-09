@@ -31,6 +31,7 @@ struct native_ops {
     int (*run_native)(void *ctx, const struct gfx2_exec *ex, const struct native_changes *changed);
     int (*rows)(void *ctx, u32 write, const struct gfx2_rect *r, u8 *p, u32 pitch);
     int (*present)(void *ctx, const struct gfx2_rect *r);
+    int (*palette)(void *provider, u32 first, u32 count, const u32 *effective_rgb);
 };
 
 struct gfx2_binding {
