@@ -54,6 +54,8 @@ static unsigned restored_count;
 static int capture_colors(void *ctx, u32 first, u32 count, const u32 *rgb)
 {
     if (count == 256 && first == 0) {
+        if (TEST == 49)
+            check(!gfx2_palette_get(0, 0, 0, NULL), "TrueColor palette size during restore");
         kmemcpy(restored_palette, rgb, sizeof(restored_palette));
         restored_count++;
     } else {
@@ -62,22 +64,28 @@ static int capture_colors(void *ctx, u32 first, u32 count, const u32 *rgb)
     return 0;
 }
 
-static void parent_colors(struct gfx2_surf *scan)
+static void parent_colors(u32 display_sid)
 {
     const u32 parent = 0x197bce, child = 0;
     u32 saved[256], value, draw_sid;
+    provider.fixed_scan = true;
+    provider.scan_pool = 0;
+    if (TEST == 48) provider.session_read_scan = NULL;
     provider.apply_palette = capture_colors;
     check(!gfx2_palette(0, 20, 1, &parent), "set parent color");
     check(!gfx2_palette_get(0, 0, 256, saved), "read parent palette");
     if (TEST == 49) {
-        scan->fmt = GFX2_FMT_XRGB8888;
-        scan->w = 160;
-        check(!gfx2_mode_set(0, 0, 1, 3, scan->sid), "TrueColor parent mode");
+        check(!gfx2_mode_set(0, 0, 1, 3, display_sid), "TrueColor parent mode");
         check(!gfx2_screen_surface(0, 0, GFX2_ROLE_DRAW, &draw_sid), "TrueColor DRAW");
         check(!gfx2_palette_get(0, 0, 0, NULL), "TrueColor palette size");
     }
     check(!enter_child(), "child enter");
-    if (TEST == 48) check(!gfx2_palette(0, 20, 1, &child), "change child color");
+    if (TEST == 48) {
+        const struct parent_display *image = (const struct parent_display *)scratch;
+        check(!memcmp(saved, image->pixels + image->bytes, sizeof(saved)),
+              "saved palette immediately follows CLIENT");
+        check(!gfx2_palette(0, 20, 1, &child), "change child color");
+    }
     check(!gfx2_display_leave(0), "child leave");
     check(!restored_count, "no early palette restore");
     check(gfx_resume_parent(APP_ID_SHELL, APP_ID_MIN, 5) == 1, "resume parent");
@@ -327,12 +335,12 @@ void _start(void)
     DISPLAY_FALLBACK_BACKEND->native_release=release;
     setup(5*PAGE_SIZE);
     struct gfx2_adapter *a=&gfx2_adapters[0];
+    check(!bind_count,"enter bound");
+    check(!gfx2_screen_surface(0,0,GFX2_ROLE_DISPLAY,&raw),"raw display");
+    if (TEST == 48 || TEST == 49) { parent_colors(raw); passed(); }
     struct gfx2_surf *s=&gfx2_surfs[50];
     *s=(struct gfx2_surf){.sid=50,.owner=owner,.state=GFX2_ST_IDLE,.fmt=1,.w=640,.h=32,
         .pool=GFX2_POOL_SYSMEM,.usage=GFX2_USE_SCANOUT};
-    check(!bind_count,"enter bound");
-    check(!gfx2_screen_surface(0,0,GFX2_ROLE_DISPLAY,&raw),"raw display");
-    if (TEST == 48 || TEST == 49) { parent_colors(s); passed(); }
     if (TEST==14) {
         unsigned stops = stop_calls;
         provider.stop_before_detach = 1;

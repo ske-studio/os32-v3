@@ -66,14 +66,17 @@ static int palette_contract(void)
     static const struct gfx_provider provider = { .apply_palette = apply_palette };
     GfxMode mode = { .format = GFX2_FMT_INDEX8, .dac_bits = 6 };
     GfxBackend v1 = { .selected_mode = &mode, .native_provider = &mode };
+    const struct gfx_provider legacy_provider = { .v1 = &v1 };
     const u32 input[] = {0x000103, 0x7f80fe, 0xff0000};
     const u32 expected[] = {0x000004, 0x7d82ff, 0xff0000};
     const u32 black[3] = {0};
     adapter.v1 = &v1;
     adapter.provider = &provider;
     if (gfx2_palette(0, 20, 3, input) != OS32_ERR_NOSYS || apply_calls || palette_calls) return 6;
-    adapter.provider = NULL;
+    adapter.provider = &legacy_provider;
     if (gfx2_palette(0, 20, 3, input) || palette_calls != 1 || apply_calls) return 6;
+    adapter.provider = NULL;
+    if (gfx2_palette(0, 20, 3, input) || palette_calls != 2 || apply_calls) return 6;
 
     adapter.provider = &provider;
     head_attached = 1;
@@ -88,7 +91,7 @@ static int palette_contract(void)
     for (unsigned i = 0; i < 3; i++) if (gfx2_pal[20+i] != expected[i]) return 6;
     apply_rc = 0;
     mode.dac_bits = 8;
-    if (gfx2_palette(0, 20, 3, input) || apply_calls != 4 || palette_calls != 1) return 6;
+    if (gfx2_palette(0, 20, 3, input) || apply_calls != 4 || palette_calls != 2) return 6;
     for (unsigned i = 0; i < 3; i++)
         if (received[i] != input[i] || gfx2_pal[20+i] != input[i]) return 6;
     return 0;
