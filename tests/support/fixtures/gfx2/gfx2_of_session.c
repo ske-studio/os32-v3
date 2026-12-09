@@ -21,10 +21,35 @@ static u8 physical[P*H] __attribute__((aligned(4)));
 static u8 clut[256][3];
 static struct gfx2_adapter *a=gfx2_adapters;
 static u32 sid, fault, calls;
+static const u32 *parent_palette;
+static unsigned restore_palette_calls;
+
 static int io_set(void *ctx,u32 h,u32 cm,const GFX2_ModeInfo *m,const struct gfx2_surf *s) {
     ++calls;
     return fault ? OS32_ERR_IO : of_fb_v2.mode_set(ctx,h,cm,m,s);
 }
+
+static int observe_palette(void *ctx, u32 first, u32 count, const u32 *colors)
+{
+    if (parent_palette) {
+        ++restore_palette_calls;
+        check(!appslot_gui_present_ok() && !DISPLAY_V1_PRESENT_OK(), "palette before grant");
+        check(first == 0 && count == 256, "restore palette range");
+        check(!memcmp(colors, parent_palette, count * sizeof(*colors)), "restore RGB888 table");
+    }
+    return of_fb_v2.palette(ctx, first, count, colors);
+}
+
+static void read_raw_surfaces(GFX2_SurfaceDesc out[2])
+{
+    const u32 roles[] = {GFX2_ROLE_DISPLAY, GFX2_ROLE_CLIENT};
+    for (unsigned i = 0; i < 2; i++) {
+        u32 raw;
+        check(!gfx2_screen_surface(0, 0, roles[i], &raw) &&
+              !gfx2_surface_desc(raw, &out[i]) && out[i].sid == raw, "read raw surface");
+    }
+}
+
 static int submit(u32 draw_id,int x,int y,u8 *p,int put)
 {
     GFX2_Op op={.op=put?GFX2_OP_HOSTDATA:GFX2_OP_READBACK,.data=(uptr)p,.pitch=1};
@@ -192,6 +217,7 @@ void drive(int which)
     static GfxBackendV2 ops;
     ops=of_fb_v2;
     ops.mode_set=io_set;
+    ops.palette=observe_palette;
     gfx_backend_of_fb.v2=&ops;
     struct of_fb_desc d={.width=W,.height=H,.pitch=P,.bytes=sizeof(physical),.shadow_pitch=S,
         .shadow_bytes=sizeof(draw),.protected_rows=2,.display=physical,.shadow=draw,
@@ -222,10 +248,21 @@ void drive(int which)
     check(!a->head[0].binding.alias,"enter allocates no DRAW");
     draw[2*S]=7;
     check(!of_fb_present(0,2,1,1) && physical[2*P]==7,"raw C before bind");
+    GFX2_SurfaceDesc raw_before[2], raw_after[2];
+    read_raw_surfaces(raw_before);
+    const u32 sentinel = ~0u;
+    sid = sentinel;
     refuse_pages=1;
     check(gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&sid)==OS32_ERR_NOSPC && physical[2*P]==7,"bind refusal");
+    check(sid == sentinel, "refused bind output sid");
+    read_raw_surfaces(raw_after);
+    check(!memcmp(raw_before, raw_after, sizeof(raw_before)), "refused bind preserves raw surfaces");
     refuse_pages=0;
-    check(!gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&sid) && !get(0,2) && physical[2*P]==7,"bind leaves front");
+    u32 before = gfx_counters.present_bytes;
+    check(!gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&sid),"initial bind");
+    check(gfx_counters.present_bytes == before, "initial bind wrote physical memory");
+    clean_present();
+    check(!get(0,2) && physical[2*P]==7,"bind leaves front");
     if (which=='a') {
         u8 v=8, n=3;
         check(!submit(sid,0,2,&v,1) && !submit(sid,1,2,&n,1),"two PUTs");
@@ -278,18 +315,25 @@ void drive(int which)
             check(!gfx2_surface_free(s->sid) && s->state==GFX2_ST_CLOSING,"scan CLOSING");
         } else {
             check(!gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&sid),"new DRAW");
-            u32 color=0x7f0000, got;
+            u32 color=0x7f0000, high_color=0xa30000, got, saved_palette[256];
             commit(0,0,3); commit(0,2,3);
-            check(!gfx2_palette(0,3,1,&color),"parent color");
+            commit(1,2,16);
+            check(!gfx2_palette(0,3,1,&color) && !gfx2_palette(0,16,1,&high_color) &&
+                  !gfx2_palette_get(0,0,256,saved_palette),"parent colors");
             check(!enter_child(),"child enter");
             u32 child_color=0x0c0000;
-            check(!gfx2_palette(0,3,1,&child_color),"child palette");
+            check(!gfx2_palette(0,3,1,&child_color) && !gfx2_palette(0,16,1,&child_color),"child palette");
             check(s->scan_ref==1,"saved ref");
+            parent_palette=saved_palette;
             check(gfx_resume_parent(APP_ID_SHELL,APP_ID_MIN,5)==1,"restore return");
+            parent_palette=NULL;
+            check(restore_palette_calls==1,"restore palette call count");
             appslot_gfx_owner_exit(APP_ID_MIN); owner=APP_ID_SHELL; appslot_switch_to(owner);
             check(!gfx2_head_info(0,0,&hi) && hi.scanout_sid==s->sid && s->scan_ref==1,"restored scan");
             check(!gfx2_palette_get(0,3,1,&got) && got==color && physical[2*P]==127 &&
                   physical[0]==0xab && !gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&sid) && get(0,0)==3,"restored colors");
+            check(!gfx2_palette_get(0,16,1,&got) && got==high_color && physical[2*P+1]==163,
+                  "restored high palette index");
             of_fb_scroll(H-2);
             check(physical[2*P]==127,"protected saved index after origin change");
             check(!gfx2_surface_free(s->sid) && s->state==GFX2_ST_CLOSING,"restored scan free");
@@ -334,12 +378,14 @@ void drive(int which)
         for(unsigned i=0;i<sizeof(data);i++) check(data[i]==0xa7,"EDID buffer");
     } else if(which=='n'){
         GFX2_SurfaceDesc desc;
-        void *va; u32 pitch,raw,old=sid;
+        void *va; u32 pitch,old=sid;
         const u32 flags[]={GFX2_LOCK_READONLY,0,GFX2_LOCK_DISCARD};
         for(unsigned i=0;i<3;i++) check(gfx2_lock(sid,flags[i],&va,&pitch)==OS32_ERR_NOSYS,"DRAW lock");
-        check(!gfx2_screen_surface(0,0,GFX2_ROLE_DISPLAY,&raw),"raw before");
+        read_raw_surfaces(raw_before);
         check(!gfx2_mode_set(0,0,1,1,s->sid) && gfx2_surface_desc(old,&desc)==OS32_ERR_STALE &&
-            !gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&sid) && !get(1,2) && !gfx2_surface_desc(raw,&desc),"mode rebind");
+              !gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&sid) && !get(1,2),"mode rebind");
+        read_raw_surfaces(raw_after);
+        check(!memcmp(raw_before, raw_after, sizeof(raw_before)), "mode rebind preserves raw surfaces");
         gui=0;
         check(!gfx2_display_leave(0) && gfx2_surface_desc(sid,&desc)==OS32_ERR_STALE,"CUI leave");
         u32 index, gen;

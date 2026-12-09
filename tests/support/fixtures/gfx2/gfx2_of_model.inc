@@ -98,9 +98,7 @@ void pm_console_text_state(int present, int mapped, int font, u32 gen)
 }
 int gfx_console_open(u32 index, u32 head, struct gfx_console_target *out)
 {
-    *out = (struct gfx_console_target){.sid=1,.head=head,.generation=1};
-    gfx2_adapters[0].head[0].scan_sid = 1;
-    return 0;
+    __builtin_trap();
 }
 int gfx_console_close(struct gfx_console_target *out) { return 0; }
 int pm_console_retarget(struct gfx_console_target *target)

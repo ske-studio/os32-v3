@@ -128,9 +128,9 @@ static void transfer(const u8 *src, u32 pitch, int x, int y, int w, int h)
         const u8 *source = indices;
         volatile u32 *dest = (volatile u32 *)(fb.display + dest_row * fb.pitch + first);
         u32 words = (end - first) / sizeof(u32);
-        /* Include adjacent shadow pixels at the two edge words. Native loads
-         * and stores preserve the byte order on both endian CPUs. bind ensures
-         * display and its pitch are word aligned; source rows need not be. */
+        /* Include committed neighbors from saved in the two edge words.
+         * Native loads and stores preserve the byte order on both endian CPUs.
+         * bind ensures display and its pitch are word aligned; source rows need not be. */
         if (remapped) {
             for (u32 i = 0; i < words; i++) {
                 u32 word = 0;
