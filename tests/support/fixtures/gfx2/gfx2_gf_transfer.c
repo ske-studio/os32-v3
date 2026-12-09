@@ -5,6 +5,7 @@
 #include "sys/dev/video/geforce/vram_layout.h"
 
 static u8 vram[8192], gart[8192], staging[4096], bar0[GF_VRAM_SIZE_REG+4];
+enum { VRAM_GUARD=0xa5, GART_GUARD=0x5a, BAND_GUARD=0x3c };
 static struct gf_foundation f;
 static struct gf2_chan ch;
 static struct gf3_ctx accel;
@@ -81,6 +82,16 @@ int gf2_emit(struct gf2_chan *c, u8 sub, u16 method, bool ni, const u32 *v, u16 
     return 0;
 }
 
+/* Each edge transfers the same three bytes on each of two rows. */
+static void check_transfer(const u8 *dst, u32 bytes, u32 start, u32 pitch,
+                           const u8 *pixels, u8 guard)
+{
+    for (u32 i=0;i<bytes;++i) {
+        u32 at=i-start, row=at/pitch, col=at%pitch;
+        if (dst[i] != (row<2 && col<3 ? pixels[3*row+col] : guard)) finish(2);
+    }
+}
+
 static void transfers(void)
 {
     struct gfx2_surf v={.pool=GFX2_POOL_VRAM, .fmt=GFX2_FMT_INDEX8, .w=8, .h=4,
@@ -91,26 +102,32 @@ static void transfers(void)
     GFX2_Op op={.op=GFX2_OP_COPY, .rop=0xcc, .sx=2, .sy=1, .dx=3, .dy=2,
         .sw=3, .sh=2, .dw=3, .dh=2, .pitch=7};
     struct gfx2_exec ex={.op=&op, .src=&g, .dst=&v, .clip={3,2,3,2}};
-    u8 band[14]={0};
-    u8 expected[6]={1,2,3,4,5,6};
-    for (u32 i=0;i<6;++i) gart[g.gpu_off+18+(i/3)*16+i%3]=expected[i];
+    u8 band[14];
+    const u8 expected[6]={1,2,3,4,5,6}, updated[6]={11,12,13,14,15,16};
+    u32 v_start=v.gpu_off+op.dy*v.pitch+op.dx;
+    u32 g_start=g.gpu_off+op.sy*g.pitch+op.sx;
+    memset(vram,VRAM_GUARD,sizeof(vram));
+    memset(gart,GART_GUARD,sizeof(gart));
+    memset(band,BAND_GUARD,sizeof(band));
+    for (u32 i=0;i<6;++i) gart[g_start+(i/3)*g.pitch+i%3]=expected[i];
     if (gf_backend_v2.check(&gf_v2_inst,&ex) || packets ||
         gf_backend_v2.emit(&gf_v2_inst,&ex,1) || waits!=1) finish(2);
+    check_transfer(vram,sizeof(vram),v_start,v.pitch,expected,VRAM_GUARD);
+    check_transfer(gart,sizeof(gart),g_start,g.pitch,expected,GART_GUARD);
     op.op=GFX2_OP_READBACK; op.sx=3; op.sy=2; ex.src=&v;
     if (gf_backend_v2.readback(&gf_v2_inst,&ex,band) || waits!=2) finish(2);
-    for (u32 i=0;i<14;++i)
-        if (band[i] != (i%7<3 ? expected[3*(i/7)+i%7] : 0)) finish(2);
-    for (u32 i=0;i<6;++i) band[(i/3)*7+i%3]+=10;
-    op.op=GFX2_OP_HOSTDATA; ex.src=NULL; ex.cpu=band; ex.cpu_pitch=7;
+    check_transfer(band,sizeof(band),0,op.pitch,expected,BAND_GUARD);
+    check_transfer(vram,sizeof(vram),v_start,v.pitch,expected,VRAM_GUARD);
+    for (u32 i=0;i<6;++i) band[(i/3)*op.pitch+i%3]=updated[i];
+    op.op=GFX2_OP_HOSTDATA; ex.src=NULL; ex.cpu=band; ex.cpu_pitch=op.pitch;
     if (gf_backend_v2.emit(&gf_v2_inst,&ex,2) || waits!=3) finish(2);
+    check_transfer(vram,sizeof(vram),v_start,v.pitch,updated,VRAM_GUARD);
+    check_transfer(band,sizeof(band),0,op.pitch,updated,BAND_GUARD);
     op.op=GFX2_OP_COPY; op.dx=2; op.dy=1; ex.clip=(struct gfx2_rect){2,1,3,2};
     ex.src=&v; ex.dst=&g;
     if (gf_backend_v2.emit(&gf_v2_inst,&ex,3) || waits!=4) finish(2);
-    for (u32 i=0;i<sizeof(vram);++i) {
-        u32 vr=i-4096-131, gr=i-4113-18;
-        if (vram[i] != (vr/64<2 && vr%64<3 ? expected[(vr/64)*3+vr%64]+10 : 0) ||
-            gart[i] != (gr/16<2 && gr%16<3 ? expected[(gr/16)*3+gr%16]+10 : 0)) finish(2);
-    }
+    check_transfer(gart,sizeof(gart),g_start,g.pitch,updated,GART_GUARD);
+    check_transfer(vram,sizeof(vram),v_start,v.pitch,updated,VRAM_GUARD);
     u32 before=packets;
     for (int side=0;side<2;++side) {
         struct gfx2_surf *s=side ? &g : &v;
@@ -128,8 +145,11 @@ static void transfers(void)
 
 static void fronts(void)
 {
-    u8 pixels[20]={1,2,3,4,5,6,7,8,0,0,11,12,13,14,15,16,17,18};
-    struct gf3_ram ram={pixels,sizeof(pixels),10};
+    u8 pixels[2][20]={
+        {1,2,3,4,5,6,7,8,0,0,11,12,13,14,15,16,17,18},
+        {21,22,23,24},
+    };
+    struct gf3_rect rects[2]={{3,1,2,2}, {1,0,1,1}};
     for (int fmt=GF3_INDEX8;fmt<=GF3_XRGB8888;++fmt) {
         u32 cpp=1u<<fmt;
         for (u32 h=0;h<2;++h) {
@@ -139,40 +159,49 @@ static void fronts(void)
                 .generation=nodes[h].value.generation};
         }
         for (u32 h=0;h<2;++h) for (int in_vram=0;in_vram<2;++in_vram) {
-            memset(vram,0xa5,sizeof(vram));
-            u8 draw_pixels[120]={0}, output[20]={0};
+            memset(vram,VRAM_GUARD,sizeof(vram));
+            u8 draw_pixels[120]={0}, output[20];
             struct gfx2_surf draw={.kva=draw_pixels, .bytes=sizeof(draw_pixels), .pitch=40,
                 .w=8, .h=3, .fmt=GFX2_FMT_INDEX8+fmt, .pool=GFX2_POOL_SYSMEM};
             if (in_vram) draw=(struct gfx2_surf){.gpu_off=2048, .bytes=512, .pitch=192,
                 .w=8, .h=3, .fmt=GFX2_FMT_INDEX8+fmt, .pool=GFX2_POOL_VRAM,
                 .priv={nodes[2].value.reservation_id,nodes[2].value.generation}};
-            struct gf3_rect first={3,1,2,2}, second={1,0,1,1};
             struct gf3_ram read={output,sizeof(output),10};
-            u32 pitch=64*(h+1), before=waits;
-            if (gf_draw_rows(&draw,true,first,&ram) || gf_draw_rows(&draw,true,second,&ram) ||
-                gf_draw_rows(&draw,false,first,&read)) finish(4);
-            if (in_vram ? waits==before : waits!=before) finish(4);
-            for (u32 i=0;i<20;++i)
-                if (output[i] != (i%10<2*cpp ? pixels[i] : 0)) finish(4);
-            /* An outstanding v2 fence retires before the CPU writes home. */
-            if (gf_backend_v2.fence_emit(&gf_v2_inst,1,7)) finish(4);
-            before=held_waits=waits; held=1;
-            if (gf_draw_present(h,&draw,first)) finish(4);
-            held=0;
-            if (!in_vram && !h && waits!=before+1) finish(4);
-            if (waits==before) finish(4);
-            for (u32 i=0;i<sizeof(vram);++i) {
-                u32 at=i-h*4096-pitch-3*cpp, dv=i-2048-192-3*cpp, sv=i-2048-cpp;
-                u8 want=0xa5;
-                if (at/pitch<2 && at%pitch<2*cpp) want=pixels[10*(at/pitch)+at%pitch];
-                if (in_vram && dv/192<2 && dv%192<2*cpp) want=pixels[10*(dv/192)+dv%192];
-                if (in_vram && sv<cpp) want=pixels[sv];
-                if (vram[i] != want) finish(4);
+            u32 head_off=h*4096, pitch=64*(h+1), before=waits;
+            for (u32 n=0;n<2;++n) {
+                struct gf3_ram ram={pixels[n],sizeof(pixels[n]),read.pitch};
+                if (gf_draw_rows(&draw,true,rects[n],&ram)) finish(4);
             }
-            memset(output,0,sizeof(output));
-            if (gf_draw_rows(&draw,false,second,&read) || gf_draw_present(h,&draw,second)) finish(4);
-            for (u32 i=0;i<cpp;++i)
-                if (output[i]!=pixels[i] || vram[h*4096+cpp+i]!=pixels[i]) finish(4);
+            for (u32 n=0;n<2;++n) {
+                struct gf3_rect r=rects[n];
+                u8 guard=n ? BAND_GUARD : 0;
+                memset(output,guard,sizeof(output));
+                if (gf_draw_rows(&draw,false,r,&read)) finish(4);
+                if (!n && (in_vram ? waits==before : waits!=before)) finish(4);
+                for (u32 i=0;i<sizeof(output);++i)
+                    if (output[i] != (i/read.pitch<r.h && i%read.pitch<r.w*cpp ? pixels[n][i] : guard))
+                        finish(4);
+                /* An outstanding v2 fence retires before the CPU writes home. */
+                if (!n) {
+                    if (gf_backend_v2.fence_emit(&gf_v2_inst,1,7)) finish(4);
+                    before=held_waits=waits; held=1;
+                }
+                if (gf_draw_present(h,&draw,r)) finish(4);
+                held=0;
+                if (!n && ((!in_vram && !h && waits!=before+1) || waits==before)) finish(4);
+                for (u32 i=0;i<sizeof(vram);++i) {
+                    u32 first_front=i-head_off-pitch-3*cpp, second_front=i-head_off-cpp;
+                    u32 first_draw=i-2048-192-3*cpp, second_draw=i-2048-cpp;
+                    u8 want=VRAM_GUARD;
+                    if (first_front/pitch<2 && first_front%pitch<2*cpp)
+                        want=pixels[0][read.pitch*(first_front/pitch)+first_front%pitch];
+                    if (n && second_front<cpp) want=pixels[1][second_front];
+                    if (in_vram && first_draw/192<2 && first_draw%192<2*cpp)
+                        want=pixels[0][read.pitch*(first_draw/192)+first_draw%192];
+                    if (in_vram && second_draw<cpp) want=pixels[1][second_draw];
+                    if (vram[i] != want) finish(4);
+                }
+            }
             if (gf_draw_present(h,&draw,(struct gf3_rect){7,2,2,1})!=OS32_ERR_INVAL) finish(4);
         }
     }
