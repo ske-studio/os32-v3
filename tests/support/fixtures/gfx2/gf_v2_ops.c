@@ -1,4 +1,6 @@
 /* G1: real adapter, real ROP3/GX state setters and real G4 fence ring. */
+#define gf3_copy_emit g1_copy_emit
+#define gf3_scale_emit g1_scale_emit
 #include "sys/dev/video/geforce/gf_v2_ops.c"
 #include "sys/dev/video/geforce/geforce_module.h"
 #include "sys/dev/video/geforce/display/api.h"
@@ -31,8 +33,6 @@ static int valid_surface(const struct gf3_surface *s)
 static void die(int n) { if (n) { char msg[]="FAIL 0000\n"; int v=n; for (int i=8;i>=5;i--) { msg[i]='0'+v%10;v/=10; } __asm__ volatile("int $0x80" : : "a"(4),"b"(1),"c"(msg),"d"(sizeof(msg)-1)); } __asm__ volatile("int $0x80" : : "a"(1), "b"(n ? 1 : 0)); __builtin_unreachable(); }
 #define CHECK(x) do { if (!(x)) die(__LINE__); } while (0)
 static int clock_us(void *o, u32 *now) { (void)o; clock_calls++; *now = 100; return io_rc; }
-int gf3_format_get(enum gf3_fmt fmt, struct gf3_format *out)
-{ *out = (struct gf3_format){.cpp = fmt == GF3_INDEX8 ? 1 : 2, .pat = fmt == GF3_INDEX8 ? 3 : 1}; return 0; }
 int gf2_emit(struct gf2_chan *c,u8 subc,u16 m,bool ni,const u32 *v,u16 n,u32 dl)
 {
     (void)c;(void)subc;(void)ni; count++; last_dl = dl;
@@ -41,8 +41,9 @@ int gf2_emit(struct gf2_chan *c,u8 subc,u16 m,bool ni,const u32 *v,u16 n,u32 dl)
     if (restore_fail && draw_at) return GF2_EIO;
     return 0;
 }
-void gf3_range_query_set(struct gf3_ctx *c, gf3_range_fn q, void *o)
-{ c->range_q=q; c->range_opaque=o; }
+static u32 gart_bound = 4096;
+int gf_v2_gart_range(void *o, u32 handle, u32 off, u32 bytes)
+{ CHECK(o == &gf_v2_inst && handle == GF3_HANDLE_GART_DMA); return off <= gart_bound && bytes <= gart_bound - off ? 0 : GF3_ERANGE; }
 int gf_v2_gart_start(struct gf_v2 *g,u32 dl)
 { CHECK(g->g3->range_q == gf_v2_gart_range && g->g3->range_opaque == g && dl == 100 + GF3_TIMEOUT_US); gart_calls++; return 0; }
 void gf_v2_gart_reset(struct gf_v2 *g) { CHECK(g->ch->state == GF2_OFF); gart_calls++; }
@@ -133,7 +134,8 @@ void _start(void)
     draw_rc=0; draw_at=0; restore_fail=1;
     CHECK(gf_backend_v2.emit(g,&ex,2)==OS32_ERR_IO); restore_fail=0;
     op.flags=0; op.op=GFX2_OP_COPY; op.rop=0xcc; op.sx=5; op.sy=6;
-    CHECK(!gf_backend_v2.emit(g,&ex,3));
+    d.priv[0]=s.priv[0]=backing.value.reservation_id; d.priv[1]=s.priv[1]=backing.value.generation;
+    CHECK(!gf_backend_v2.check(g,&ex) && !gf_backend_v2.emit(g,&ex,3));
     op.flags=GFX2_F_SRCKEY; CHECK(gf_backend_v2.check(g,&ex)==OS32_ERR_NOSYS);
     op.flags=GFX2_F_DSTKEY; CHECK(gf_backend_v2.check(g,&ex)==OS32_ERR_NOSYS);
     op.flags=0; op.op=GFX2_OP_ALPHA; CHECK(gf_backend_v2.check(g,&ex)==OS32_ERR_NOSYS);
@@ -147,7 +149,7 @@ void _start(void)
     CHECK(!gf_backend_v2.check(g,&ex) && !gf_backend_v2.emit(g,&ex,7) && m2mf_calls==2);
     op.rop=0x66; CHECK(gf_backend_v2.check(g,&ex)==OS32_ERR_NOSYS); op.rop=0xcc;
     op.flags=GFX2_F_PAT; CHECK(gf_backend_v2.check(g,&ex)==OS32_ERR_NOSYS); op.flags=0;
-    op.op=GFX2_OP_STRETCH; CHECK(!gf_backend_v2.check(g,&ex));
+    op.op=GFX2_OP_STRETCH; op.sw=op.sh=8; CHECK(!gf_backend_v2.check(g,&ex));
     op.op=GFX2_OP_COPY; reverse_gart=0; d.pool=GFX2_POOL_GART; s.pool=GFX2_POOL_VRAM;
     s.fmt=GFX2_FMT_INDEX8; CHECK(gf_backend_v2.check(g,&ex)==OS32_ERR_NOSYS); s.fmt=d.fmt;
     op.rop=0x66; CHECK(gf_backend_v2.check(g,&ex)==OS32_ERR_NOSYS); op.rop=0xcc;
@@ -167,12 +169,20 @@ void _start(void)
     d.priv[0] = d.priv[1] = s.priv[0] = s.priv[1] = 0;
     s.pool = GFX2_POOL_VRAM;
     op.sx=5; op.sy=6; op.dx=1; op.dy=1;
+    /* Two aligned views inside one reservation: contained subranges borrow it. */
+    s.gpu_off = 2048;
     const u32 ops[] = {GFX2_OP_FILL, GFX2_OP_COPY, GFX2_OP_STRETCH,
                        GFX2_OP_MONO, GFX2_OP_HOSTDATA};
     for (u32 i=0; i<sizeof(ops)/sizeof(ops[0]); i++) {
         op.op=ops[i]; op.rop=op.op==GFX2_OP_FILL ? 0xf0 : 0xcc;
+        CHECK(!gf_backend_v2.check(g,&ex));
         CHECK(!gf_backend_v2.emit(g,&ex,8+i));
     }
+    /* The same bytes as source and destination of a STRETCH do not fit. */
+    s.gpu_off = 0; op.op=GFX2_OP_STRETCH; op.rop=0xcc; count=0;
+    CHECK(gf_backend_v2.check(g,&ex)==OS32_ERR_NOSYS);
+    CHECK(gf_backend_v2.emit(g,&ex,13)==OS32_ERR_NOSYS && !count);
+    s.gpu_off = 2048;
     op.op=GFX2_OP_FILL; op.rop=0x5a;
     CHECK(!gf_backend_v2.emit(g,&ex,14));
     op.op=GFX2_OP_COPY;
@@ -187,11 +197,13 @@ void _start(void)
     s.bytes=2048; d.bytes=4097;
     CHECK(gf_backend_v2.emit(g,&ex,19)==OS32_ERR_IO && !count);
     d.bytes=2048;
-    /* Contained subranges borrow the reservation, not just exact offsets. */
-    d.gpu_off=s.gpu_off=64;
-    CHECK(!gf_backend_v2.emit(g,&ex,20));
-    d.flags=0;
-    CHECK(gf_backend_v2.emit(g,&ex,21)==OS32_ERR_IO);
+    /* An unaligned base inside the reservation is a misfit, not a fault. */
+    d.gpu_off=64;
+    CHECK(gf_backend_v2.check(g,&ex)==OS32_ERR_NOSYS);
+    CHECK(gf_backend_v2.emit(g,&ex,20)==OS32_ERR_NOSYS && !count);
+    d.gpu_off=0; d.flags=0;
+    CHECK(gf_backend_v2.check(g,&ex)==OS32_ERR_IO);
+    CHECK(gf_backend_v2.emit(g,&ex,21)==OS32_ERR_IO && !count);
     d.priv[0]=backing.value.reservation_id; d.priv[1]=backing.value.generation;
     CHECK(!gf_backend_v2.emit(g,&ex,22));
     alias_test = 0;

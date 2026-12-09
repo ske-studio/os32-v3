@@ -237,6 +237,11 @@ struct gf3_test_ops {
 };
 /* Emit drawing commands without inserting or waiting for a fence. */
 int gf3_fill_emit(struct gf3_ctx *, const struct gf3_surface *, struct gf3_rect, u32 color, u8 alu, u32 mask, u32 dl);
+int gf3_copy_check(struct gf3_ctx *, const struct gf3_surface *, const struct gf3_surface *,
+                   struct gf3_rect, u32 dx, u32 dy);
+int gf3_scale_check(struct gf3_ctx *, const struct gf3_surface *, const struct gf3_surface *,
+                    struct gf3_rect, struct gf3_rect, struct gf3_rect,
+                    struct gf3_format *, u32 *du, u32 *dv);
 int gf3_copy_emit(struct gf3_ctx *, const struct gf3_surface *, const struct gf3_surface *, struct gf3_rect, u32 dx, u32 dy, u8 alu, u32 mask, u32 dl);
 int gf3_scale_emit(struct gf3_ctx *, const struct gf3_surface *, const struct gf3_surface *, struct gf3_rect, struct gf3_rect, struct gf3_rect, bool, u32 dl);
 /* Install the GART range validator; NULL rejects all GART surfaces. */

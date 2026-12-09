@@ -2,7 +2,7 @@
  * ROP state/draw separation follows MIT xf86-video-nouveau nv04_exa.c:31-85,
  * 141-160. Hardware methods remain in hwdev/gf; no MMIO here. */
 #include "sys/dev/video/geforce/geforce_kind.h"
-#include "gf_v2.h"
+#include "gf_draw_transfer.h"
 
 struct gf_v2 gf_v2_inst;
 #define GFX2_GART_KB 8192u
@@ -66,7 +66,7 @@ static int supported_surface(const struct gfx2_surf *s)
         s->fmt >= GFX2_FMT_INDEX8 && s->fmt <= GFX2_FMT_ARGB8888;
 }
 
-static int check(void *ctx, const struct gfx2_exec *ex)
+static int check_shape(void *ctx, const struct gfx2_exec *ex)
 {
     const struct gf_v2 *g = ctx;
     if (g->lost || !g->g3) return OS32_ERR_NOSYS;
@@ -180,6 +180,25 @@ static int surface(struct gf_v2 *g, const struct gfx2_surf *in, struct gf3_surfa
 static struct gf3_rect rect(struct gfx2_rect r)
 { return (struct gf3_rect){r.x, r.y, r.w, r.h}; }
 
+/* A capability query and an empty clipped operation have no byte span. */
+static int plan(struct gf_v2 *g, const struct gfx2_exec *ex, struct gf_draw_copy *copy)
+{
+    int rc = check_shape(g, ex);
+    if (rc || ex->clip.w <= 0 || ex->clip.h <= 0 ||
+        (ex->op->op != GFX2_OP_COPY && ex->op->op != GFX2_OP_STRETCH)) return rc;
+    struct gf3_surface src, dst;
+    rc = surface(g, ex->src, &src);
+    if (!rc) rc = surface(g, ex->dst, &dst);
+    if (rc) return gf_v2_rc(rc);
+    return gf_draw_plan(g, ex, &src, &dst, copy);
+}
+
+static int check(void *ctx, const struct gfx2_exec *ex)
+{
+    struct gf_draw_copy copy;
+    return plan(ctx, ex, &copy);
+}
+
 static struct gf3_pattern pattern(const struct gfx2_exec *ex)
 {
     struct gf3_pattern p = {.kind = GF3_PAT_MONO, .fg = ex->op->fg.v, .bg = ex->op->fg.v};
@@ -199,7 +218,9 @@ static int emit(void *ctx, const struct gfx2_exec *ex, u32 fence)
     struct gf3_surface dst, src;
     u32 dl;
     (void)fence;
-    if (check(ctx, ex)) return OS32_ERR_NOSYS;
+    struct gf_draw_copy copy;
+    int admitted = plan(g, ex, &copy);
+    if (admitted) return admitted;
     if (ex->clip.w <= 0 || ex->clip.h <= 0) return 0;
     int rc = gf_v2_deadline(g->ch, GF3_TIMEOUT_US, &dl);
     if (rc) return gf_v2_rc(rc);
@@ -213,12 +234,9 @@ static int emit(void *ctx, const struct gfx2_exec *ex, u32 fence)
     }
     if (op->op == GFX2_OP_COPY &&
         (ex->src->pool == GFX2_POOL_GART || ex->dst->pool == GFX2_POOL_GART)) {
-        u32 cpp = dst.fmt == GF3_INDEX8 ? 1 : dst.fmt == GF3_RGB565 ? 2 : 4;
-        return gf_v2_rc(gf3_m2mf(g->g3, src.dma ? src.dma : GF3_HANDLE_VRAM_DMA,
-            dst.dma ? dst.dma : GF3_HANDLE_VRAM_DMA,
-            src.off + sr.y * src.pitch + sr.x * cpp,
-            dst.off + r.y * dst.pitch + r.x * cpp, src.pitch, dst.pitch,
-            r.w * cpp, r.h, dl));
+        return gf_v2_rc(gf3_m2mf(g->g3, copy.in_dma, copy.out_dma,
+            copy.src.off, copy.dst.off, copy.src.pitch, copy.dst.pitch,
+            copy.src.rowbytes, copy.src.rows, dl));
     }
     if (op->op == GFX2_OP_FILL || op->op == GFX2_OP_COPY) {
         u8 alu = 3, subc = op->op == GFX2_OP_FILL ? GF3_SUBC_GDI : GF3_SUBC_BLIT;

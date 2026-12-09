@@ -5,7 +5,7 @@ GEFORCE_DEF_SOURCES := sys/dev/video/geforce/geforce_kind.h sys/hal/gfx/gfx_poli
 $(GEFORCE_GEN) &: tools/gen_sqlite_imports.py tools/gen_kdebug_imports.py tools/module_schema.py tools/prototypes/geforce_imports.def $(GEFORCE_DEF_SOURCES)
 	python3 tools/gen_sqlite_imports.py --module geforce --out-dir $(GEFORCE_OUT)
 
-GEFORCE_OBJS := $(addprefix $(GEFORCE_OUT)/,geforce_body.o backend_geforce.o gf_present.o gf_hook.o gf_direct.o gf_present_m2mf.o $(notdir $(patsubst %.c,%.o,sys/dev/video/geforce/gf_v2_alloc.c sys/dev/video/geforce/gf_v2_display.c sys/dev/video/geforce/gf_v2_enum.c sys/dev/video/geforce/gf_v2_fence.c sys/dev/video/geforce/gf_v2_gart.c sys/dev/video/geforce/gf_v2_life.c sys/dev/video/geforce/gf_v2_ops.c sys/dev/video/geforce/gf_v2_weak.c)) geforce_import_slots.o geforce_import_stubs.o)
+GEFORCE_OBJS := $(addprefix $(GEFORCE_OUT)/,geforce_body.o backend_geforce.o gf_present.o gf_hook.o gf_direct.o gf_present_m2mf.o gf_draw_transfer.o $(notdir $(patsubst %.c,%.o,sys/dev/video/geforce/gf_v2_alloc.c sys/dev/video/geforce/gf_v2_display.c sys/dev/video/geforce/gf_v2_enum.c sys/dev/video/geforce/gf_v2_fence.c sys/dev/video/geforce/gf_v2_gart.c sys/dev/video/geforce/gf_v2_life.c sys/dev/video/geforce/gf_v2_ops.c sys/dev/video/geforce/gf_v2_weak.c)) geforce_import_slots.o geforce_import_stubs.o)
 GEFORCE_INC := $(KDEBUG_MEASURE_FLAG) $(INC_KERNEL) -I. -I$(GEFORCE_OUT)
 $(GEFORCE_OUT)/geforce_body.o: sys/dev/video/geforce/geforce_body.c $(GEFORCE_GEN) build/config.mk build/geforce-module.mk
 	$(CC) $(CFLAGS_BASE) -Os -DOS32_GEFORCE_MODULE $(GEFORCE_INC) -c $< -o $@
@@ -13,7 +13,7 @@ $(GEFORCE_OUT)/backend_geforce.o: sys/dev/video/geforce/backend_geforce.c $(GEFO
 	$(CC) $(CFLAGS_BASE) -Os -DOS32_GEFORCE_MODULE $(GEFORCE_INC) -c $< -o $@
 $(GEFORCE_OUT)/gf_present.o: sys/dev/video/geforce/gf_present.c $(GEFORCE_GEN) build/config.mk build/geforce-module.mk
 	$(CC) $(CFLAGS_BASE) -Os -DOS32_GEFORCE_MODULE $(GEFORCE_INC) -c $< -o $@
-$(patsubst sys/dev/video/geforce/%.c,$(GEFORCE_OUT)/%.o,sys/dev/video/geforce/gf_v2_alloc.c sys/dev/video/geforce/gf_v2_display.c sys/dev/video/geforce/gf_v2_enum.c sys/dev/video/geforce/gf_v2_fence.c sys/dev/video/geforce/gf_v2_gart.c sys/dev/video/geforce/gf_v2_life.c sys/dev/video/geforce/gf_v2_ops.c sys/dev/video/geforce/gf_v2_weak.c) $(GEFORCE_OUT)/gf_hook.o $(GEFORCE_OUT)/gf_direct.o $(GEFORCE_OUT)/gf_present_m2mf.o: $(GEFORCE_OUT)/%.o: sys/dev/video/geforce/%.c $(GEFORCE_GEN) build/config.mk build/geforce-module.mk
+$(patsubst sys/dev/video/geforce/%.c,$(GEFORCE_OUT)/%.o,sys/dev/video/geforce/gf_v2_alloc.c sys/dev/video/geforce/gf_v2_display.c sys/dev/video/geforce/gf_v2_enum.c sys/dev/video/geforce/gf_v2_fence.c sys/dev/video/geforce/gf_v2_gart.c sys/dev/video/geforce/gf_v2_life.c sys/dev/video/geforce/gf_v2_ops.c sys/dev/video/geforce/gf_v2_weak.c) $(GEFORCE_OUT)/gf_hook.o $(GEFORCE_OUT)/gf_direct.o $(GEFORCE_OUT)/gf_present_m2mf.o $(GEFORCE_OUT)/gf_draw_transfer.o: $(GEFORCE_OUT)/%.o: sys/dev/video/geforce/%.c $(GEFORCE_GEN) build/config.mk build/geforce-module.mk
 	$(CC) $(CFLAGS_BASE) -Os -DOS32_GEFORCE_MODULE $(GEFORCE_INC) -c $< -o $@
 # P3 service and P2 runner are linked independently of diagnostic HWDEV/KDEBUG.
 GEFORCE_LAYER2_SOURCES := sys/dev/video/geforce/fifo.c sys/dev/video/geforce/push.c sys/dev/video/geforce/dmaobj.c sys/dev/video/geforce/ramht.c sys/dev/video/geforce/grctx.c sys/dev/video/geforce/gr.c sys/dev/video/geforce/fence.c sys/dev/video/geforce/fault.c sys/dev/video/geforce/command_platform.c sys/dev/video/geforce/command.c

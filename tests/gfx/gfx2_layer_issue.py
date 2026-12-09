@@ -11,6 +11,9 @@ if __name__ == "__main__":
         "gfx2_layer_issue",
         [
             *BACKING_SOURCES,
+            "sys/dev/video/geforce/gf_draw_transfer.c",
+            "sys/dev/video/geforce/accel_copy.c",
+            "sys/dev/video/geforce/accel_scale.c",
             "sys/dev/video/geforce/gf_v2_ops.c",
             "sys/dev/video/geforce/gf_v2_weak.c",
             "sys/dev/video/geforce/gf_v2_life.c",

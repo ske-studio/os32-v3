@@ -1,0 +1,105 @@
+/* D2 sections 2.2-2.3. The confirmed display state owns each head's front. */
+#include "gf_draw_transfer.h"
+#include "display/api.h"
+
+int gf_draw_plan(struct gf_v2 *g, const struct gfx2_exec *ex,
+                 const struct gf3_surface *src, const struct gf3_surface *dst,
+                 struct gf_draw_copy *copy)
+{
+    const GFX2_Op *op = ex->op;
+    struct gf3_rect r = {ex->clip.x, ex->clip.y, ex->clip.w, ex->clip.h};
+    struct gf3_rect sr = {op->sx + r.x - op->dx, op->sy + r.y - op->dy, r.w, r.h};
+    struct gf3_format fmt;
+    int rc;
+    if (op->op == GFX2_OP_STRETCH) {
+        u32 du, dv;
+        rc = gf3_scale_check(g->g3, src, dst,
+            (struct gf3_rect){op->sx, op->sy, op->sw, op->sh},
+            (struct gf3_rect){op->dx, op->dy, op->dw, op->dh}, r, &fmt, &du, &dv);
+    } else if (!src->dma && !dst->dma) {
+        rc = gf3_copy_check(g->g3, src, dst, sr, r.x, r.y);
+    } else {
+        rc = gf3_surface_check(g->g3, src, sr, GF3_USE_BYTES, &fmt, &copy->src);
+        if (!rc) rc = gf3_surface_check(g->g3, dst, r, GF3_USE_BYTES, &fmt, &copy->dst);
+        copy->in_dma = src->dma ? src->dma : GF3_HANDLE_VRAM_DMA;
+        copy->out_dma = dst->dma ? dst->dma : GF3_HANDLE_VRAM_DMA;
+    }
+    /* A real surface the engine cannot address is a misfit, not a bad argument. */
+    return rc == GF3_ERANGE || rc == GF3_EFORMAT ? OS32_ERR_NOSYS : gf_v2_rc(rc);
+}
+
+/* DRAW is private S or reserved V. Both entries take the same rectangle. */
+static __attribute__((noinline)) int draw_view(const struct gfx2_surf *draw, struct gf3_rect r, struct gf3_surface *v)
+{
+    if (draw->fmt < GFX2_FMT_INDEX8 || draw->fmt > GFX2_FMT_XRGB8888 ||
+        r.x > draw->w || r.w > draw->w-r.x || r.y > draw->h || r.h > draw->h-r.y)
+        return OS32_ERR_INVAL;
+    *v = (struct gf3_surface){draw->gpu_off, draw->bytes, draw->pitch, draw->w, draw->h,
+                              draw->fmt - GFX2_FMT_INDEX8, draw->priv[0], draw->priv[1]};
+    return 0;
+}
+
+/* The band starts at the requested pixel. */
+int gf_draw_rows(const struct gfx2_surf *draw, bool write, struct gf3_rect r,
+                 struct gf3_ram *band)
+{
+    struct gf3_surface v;
+    int rc = draw_view(draw, r, &v);
+    if (rc) return rc;
+    if (draw->pool == GFX2_POOL_VRAM) {
+        struct gf_v2 *g = &gf_v2_inst;
+        u32 dl;
+        rc = gf_v2_deadline(g->ch, GF3_TIMEOUT_US, &dl);
+        if (!rc) rc = write ? gf3_upload(g->g3, &v, r, band, false, dl)
+                            : gf3_download(g->g3, &v, r, band, dl);
+        return gf_v2_rc(rc);
+    }
+    if (draw->pool != GFX2_POOL_SYSMEM || !draw->kva) return OS32_ERR_NOSYS;
+    struct gf3_format f;
+    struct gf3_span span;
+    rc = gf3_format_get(v.fmt, &f);
+    if (!rc) rc = gf3_span_check(0, draw->bytes, draw->pitch, draw->w*f.cpp, draw->h, &span);
+    if (!rc) rc = gf3_ram_check(band, r.w*f.cpp, r.h, &span);
+    if (rc) return gf_v2_rc(rc);
+    for (u32 i = 0; i < r.h; ++i) {
+        u8 *row = draw->kva + (r.y+i)*draw->pitch + r.x*f.cpp;
+        u8 *p = (u8 *)band->ptr + i*band->pitch;
+        u8 *dst = write ? row : p;
+        const u8 *src = write ? p : row;
+        for (u32 x = 0; x < span.rowbytes; ++x) dst[x] = src[x];
+    }
+    return 0;
+}
+
+/* The confirmed front of the head is read on every call. */
+int gf_draw_present(u32 head, const struct gfx2_surf *draw, struct gf3_rect r)
+{
+    const struct gf4_test_ops *ops = gf_v2_disp();
+    if (!ops || !ops->ctx || !ops->ctx->state || head >= GF4_HEADS ||
+        !ops->ctx->state->head[head].enabled) return OS32_ERR_NOSYS;
+    struct gf4_ctx *c = ops->ctx;
+    const struct gf3_surface *front = &c->state->head[head].front;
+    if (front->fmt != GF3_INDEX8 && front->fmt != GF3_RGB565 &&
+        front->fmt != GF3_XRGB8888) return OS32_ERR_NOSYS;
+    struct gf3_surface v;
+    int rc = draw_view(draw, r, &v);
+    if (rc || !r.w || !r.h) return rc;
+    u32 dl;
+    rc = gf_v2_deadline(c->ch, GF3_TIMEOUT_US, &dl);
+    if (rc) return gf_v2_rc(rc);
+    if (draw->pool == GFX2_POOL_VRAM)
+        return gf_v2_rc(gf3_copy(c->accel, &v, front, r, r.x, r.y, 3, U32_MAX, dl));
+    if (draw->pool != GFX2_POOL_SYSMEM || !draw->kva) return OS32_ERR_NOSYS;
+
+    struct gf3_format fmt;
+    struct gf3_span span, band;
+    rc = gf3_format_get(v.fmt, &fmt);
+    if (rc) return gf_v2_rc(rc);
+    u32 first = r.y*draw->pitch + r.x*fmt.cpp;
+    struct gf3_ram ram = {draw->kva + first, draw->bytes - first, draw->pitch};
+    if (front->off) return gf_v2_rc(gf3_upload(c->accel, front, r, &ram, false, dl));
+    rc = gf3_surface_check(c->accel, front, r, GF3_USE_BYTES, &fmt, &span);
+    if (!rc) rc = gf3_ram_check(&ram, span.rowbytes, span.rows, &band);
+    if (rc) return gf_v2_rc(rc);
+    return gf_draw_home(front->bytes, &span, &ram, dl);
+}

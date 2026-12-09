@@ -19,12 +19,34 @@ static bool copy_overlap(const struct gf3_span *a, const struct gf3_span *b)
     return false;
 }
 
+int gf3_copy_check(struct gf3_ctx *c, const struct gf3_surface *src,
+                   const struct gf3_surface *dst, struct gf3_rect sr, u32 dx, u32 dy)
+{
+    struct gf3_format sf, df;
+    struct gf3_span ss, ds, full;
+    int rc;
+    rc = gf3_surface_check(c, src, (struct gf3_rect){0, 0, src->width, src->height}, GF3_USE_2D, &sf, &full);
+    if (rc) return rc;
+    rc = gf3_surface_check(c, src, sr, GF3_USE_2D, &sf, &ss);
+    if (rc) return rc;
+    rc = gf3_surface_check(c, dst, (struct gf3_rect){0, 0, dst->width, dst->height}, GF3_USE_2D, &df, &full);
+    if (rc) return rc;
+    rc = gf3_surface_check(c, dst, (struct gf3_rect){dx, dy, sr.w, sr.h}, GF3_USE_2D, &df, &ds);
+    if (rc) return rc;
+    if (src->fmt != dst->fmt) return GF3_EFORMAT;
+    if ((src->dma ? src->dma : GF3_HANDLE_VRAM_DMA) ==
+        (dst->dma ? dst->dma : GF3_HANDLE_VRAM_DMA) && copy_overlap(&ss, &ds) &&
+        (src->reservation_id != dst->reservation_id || src->generation != dst->generation ||
+         src->off != dst->off || src->pitch != dst->pitch || src->fmt != dst->fmt)) {
+        return GF3_EUNSUPPORTED;
+    }
+    return 0;
+}
+
 int gf3_copy_emit(struct gf3_ctx *c, const struct gf3_surface *src,
              const struct gf3_surface *dst, struct gf3_rect sr,
              u32 dx, u32 dy, u8 alu, u32 mask, u32 dl)
 {
-    struct gf3_format sf, df;
-    struct gf3_span ss, ds, full;
     int rc;
     if (!c) return GF3_EINVAL;
     if (!c->ch || !src || !dst) { rc = GF3_EINVAL; goto out; }
@@ -36,21 +58,8 @@ int gf3_copy_emit(struct gf3_ctx *c, const struct gf3_surface *src,
     if (c->ch->state != GF2_RUN) { rc = GF3_ESTATE; goto out; }
     if (!sr.w || !sr.h) { rc = 0; goto out; }
 
-    rc = gf3_surface_check(c, src, (struct gf3_rect){0, 0, src->width, src->height}, GF3_USE_2D, &sf, &full);
+    rc = gf3_copy_check(c, src, dst, sr, dx, dy);
     if (rc) goto out;
-    rc = gf3_surface_check(c, src, sr, GF3_USE_2D, &sf, &ss);
-    if (rc) goto out;
-    rc = gf3_surface_check(c, dst, (struct gf3_rect){0, 0, dst->width, dst->height}, GF3_USE_2D, &df, &full);
-    if (rc) goto out;
-    rc = gf3_surface_check(c, dst, (struct gf3_rect){dx, dy, sr.w, sr.h}, GF3_USE_2D, &df, &ds);
-    if (rc) goto out;
-    if (src->fmt != dst->fmt) { rc = GF3_EFORMAT; goto out; }
-    if ((src->dma ? src->dma : GF3_HANDLE_VRAM_DMA) ==
-        (dst->dma ? dst->dma : GF3_HANDLE_VRAM_DMA) && copy_overlap(&ss, &ds) &&
-        (src->reservation_id != dst->reservation_id || src->generation != dst->generation ||
-         src->off != dst->off || src->pitch != dst->pitch || src->fmt != dst->fmt)) {
-        rc = GF3_EUNSUPPORTED; goto out;
-    }
     if (alu != GF3_ALU_KEEP) {
         rc = gf3_rop_set(c, GF3_SUBC_BLIT, alu, mask, dst->fmt, dl);
         if (rc) goto out;

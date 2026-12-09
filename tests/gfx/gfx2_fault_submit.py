@@ -11,7 +11,7 @@ from tests.support.media import main
 GF = "sys/dev/video/geforce/"
 SOURCES = [*BACKING_SOURCES, "tests/support/fixtures/gfx2/gfx2_fault_device.c",
            *(GF + name + ".c" for name in (
-               "gf_v2_life", "gf_v2_fence", "command_platform", "push", "accel_surface", "accel_fill", "accel_copy",
+               "gf_draw_transfer", "gf_v2_life", "gf_v2_fence", "command_platform", "push", "accel_surface", "accel_fill", "accel_copy",
                "accel_ifc", "accel_mono", "accel_rop", "accel_rop3", "accel_scale",
                "accel_transfer", "accel_m2mf", "vram_view"))]
 ERRORS = {10: "device setup", 11: "target packet boundary", 12: "unexpected fence or surface",

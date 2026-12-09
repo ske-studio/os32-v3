@@ -39,7 +39,10 @@
 #include "sys/dev/video/geforce/display/api.h"
 #include "sys/dev/video/geforce/feature5.h"
 #include "sys/dev/video/geforce/production.h"
-#include "gf_v2.h"
+#include "gf_draw_transfer.h"
+#include "gf_direct_rows.h"
+#include "gfinit_mode.h"
+#include "vram_layout.h"
 extern const GfxBackendV2 gf_backend_v2;
 int gf_v2_idle(void);
 #include "leave_log.h"
@@ -127,6 +130,26 @@ static int (*interrupt_point)(void *);
 static void *interrupt_context;
 static int failed, active, routed;
 #ifdef OS32_GEFORCE_MODULE
+int gf_draw_home(u32 front_bytes, const struct gf3_span *span,
+                 const struct gf3_ram *ram, u32 dl)
+{
+    const struct geforce_platform *p = geforce_context->platform;
+    if (!p || !p->point || front_bytes > GF_MODE_VRAM_BYTES) return OS32_ERR_NOSYS;
+    int rc = gf_v2_fence_idle(&gf_v2_inst, dl);
+    if (rc) return gf_v2_rc(rc);
+    volatile u8 *base = P2V_IO(p->display_phys);
+    const u8 *pixels = ram->ptr;
+    for (u32 y = 0; y < span->rows; ++y) {
+        rc = p->point(p->opaque);
+        if (rc) return rc;
+        gf_direct_write_row(base + span->off + y * span->pitch,
+                            pixels + y * ram->pitch, span->rowbytes);
+    }
+    volatile u8 *bar0 = P2V_IO(p->bar0_phys);
+    (void)*(volatile u32 *)(bar0 + GF_VRAM_SIZE_REG);
+    return 0;
+}
+
 static int geforce_direct_ok(void)
 {
     return active && gfx_is_started() && gf_direct_ok() && !gf_v2_inst.lost;
