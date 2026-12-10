@@ -1,7 +1,7 @@
 # 詳細8 確定稿（全体レビュー反映）　WM・描画ライブラリの移行と旧 KAPI の引退
 
 > 出所: gfx-lib2 の d8/DESIGN.final.md（2026-12-05、fable reviewer 全体承認、P1 0件）。
-> 状態: **現行 (2026-12-06)** — 2026-12-05 の版が確定 (fixture 先行) (境目の表 SHARED v4 に合わせた r6、sol の確かめ CHECK.r6、PM が末尾の行を反映)。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。承認と確定は 2026-12-05 の版に対する物。この版は sol のレビュー r1〜r4（要修正）の直しと 2026-12-06 のユーザー決定 3 件を反映した所で、確定は再レビューの後。
+> 状態: **現行 (2026-12-11)** — 2026-12-05 の版が確定 (fixture 先行) (境目の表 SHARED v4 に合わせた r6、sol の確かめ CHECK.r6、PM が末尾の行を反映)。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。2026-12-11 に、K1c・K1a・K1b・L0・詳細3 の段 A と B-1 が入った後の main（713df4ef5）に合わせて、段 M2・R1 を埋め直した（§2.6 と末尾の「今の main への埋め直し」）。承認と確定は 2026-12-05 の版に対する物。2026-12-06 の版は sol のレビュー r1〜r4（要修正）の直しと同じ日のユーザー決定 3 件を反映した物。M2・R1 の埋め直しは確定 (2026-12-11、sol 照合 4 回、ユーザー決定で 4 回目と op 19)。
 基点 main 3e9748338。
 
 ## r5→r6 の変更
@@ -53,7 +53,7 @@ PC-98 は試験 NHD、PowerMac は mac99 の APM/IDE HDD の ext2 に /bin の�
 
 ### 2.2　表示の取得・切替・復帰
 
-親 GX の flush は [境目の表 v4](GFX_LIB2_SHARED.md) の S-Q-1〜S-Q-2 に従う。全画面起動は親で、WM の描画の全部の確定→flush→開いた CPU access を unlock→arm→起動の順。「全部の確定」は、溜まっている damage を全部合成して DRAW に描き、DRAW の全面を present_draw で確定する事で、終わった時 dirty は空（ユーザー決定 2026-12-06「譲る前に全部確定」）。持ち主は WM の全画面の予約（userland/gshell/src/fullscreen.rs の reserve）で、M2 が足す。present_draw が確定するのは dirty の画素だけなので、譲る時に DRAW が WM の全面を持っている事を次の順で作る。WM は空の DRAW を得た時（起動の時の最初の取得と、WM 自身の mode_set の成功の後）の最初の描画で、まず画面の全面を下地で塗り（窓の外形も抜かない）、続けて既存の全面の合成（userland/gshell/src/wm.rs の composite_full）を通して全面を present_draw で確定する。これで DRAW の全画素が 1 回は書かれ、front と一致する。以後 DRAW の画素は WM の描画と窓の COPY で上書きされるだけなので、「全部の確定」の後は front と DRAW が全画素で一致し、復帰で出す DRAW の像は譲る直前の画面と同じになる。親の復帰（内部80の実復元 bit）では全面を塗らない。kernel が戻した DRAW の像をそのまま引き継ぎ、a/ag が変わっていても同じ。再 BIND を待つ窓の client の画素は戻された像のまま残る（既存の composite_full は窓の client の画素を描かない）。一つでも失敗なら起動0件で、確定に失敗した時も子を起動しない。arm してから子の終了の通知を受けるまで、WM は自分から描画しない。kernel の側に親の受付を閉じる状態は持たない。親の色・表示の退避は、子が画面を取得する時に kernel が行う。子の未送信 queue は親から読まない。
+親 GX の flush は [境目の表 v4](GFX_LIB2_SHARED.md) の S-Q-1〜S-Q-2 に従う。全画面起動は親で、WM の描画の全部の確定→flush→開いた CPU access を unlock→arm→起動の順。「全部の確定」は、溜まっている damage を全部合成して DRAW に描き、DRAW の全面を present_draw で確定する事で、終わった時 dirty は空（ユーザー決定 2026-12-06「譲る前に全部確定」）。持ち主は WM の全画面の予約（userland/gshell/src/fullscreen.rs の reserve）で、M2 が足す（順と関数は §2.6「全画面の譲渡」）。present_draw が確定するのは dirty の画素だけなので、譲る時に DRAW が WM の全面を持っている事を次の順で作る。WM は空の DRAW を得た時（起動の時の最初の取得と、WM 自身の mode_set の成功の後）の最初の描画で、まず画面の全面を下地で塗り（窓の外形も抜かない）、続けて既存の全面の合成（userland/gshell/src/wm.rs の composite_full）を通して全面を present_draw で確定する。これで DRAW の全画素が 1 回は書かれ、front と一致する。以後 DRAW の画素は WM の描画と窓の COPY で上書きされるだけなので、「全部の確定」の後は front と DRAW が全画素で一致し、復帰で出す DRAW の像は譲る直前の画面と同じになる。親の復帰（内部80の実復元 bit）では全面を塗らない。kernel が戻した DRAW の像をそのまま引き継ぎ、a/ag が変わっていても同じ。再 BIND を待つ窓の client の画素は戻された像のまま残る（既存の composite_full は窓の client の画素を描かない）。一つでも失敗なら起動0件で、確定に失敗した時も子を起動しない。arm してから子の終了の通知を受けるまで、WM は自分から描画しない。kernel の側に親の受付を閉じる状態は持たない。親の色・表示の退避は、子が画面を取得する時に kernel が行う。子の未送信 queue は親から読まない。
 
 既存 claim と exec commit に同じ親/子宣言・CPL・世代を与え、親の flush/unlock/arm 成否だけを変える fixture を先に置く。sys/kern/exec/appslot.c（appslot_gfx_claim_check・appslot_gfx_claim） と sys/kern/exec/exec_entry_commit.inc（exec_enter_prepared） の入力は両起動で一致するため、[境目の表 v4](GFX_LIB2_SHARED.md) の S-P-3 にある handoff_arm を用いる。親 WM が grant 照合→enable=1 で一件予約（成功0、重複/別 owner は BUSY）。直後の正規全画面起動の commit 成功点だけで親世代と子 ID/exec_gen に結ぶ。準備失敗・commit 未達・起動取消は親の launch 後始末が enable=0（本人の空予約も0）して元の起動 rc を返す。commit 後の未取得終了は exec の解放前 hook がその子の予約だけを取消し0、親に終了種別を通知し、親 WM は resident の arm を解除する。別 launch へ持ち越さない。新 enter と旧 init は同じ一件を消費し、二重・別人は BUSY。旧 init の宣言違反は既存 abort 通知を保つ。
 
@@ -149,7 +149,7 @@ wire は native endian、16KiB slot 内の byte offset。共通配置は req@16�
 |op|要求・応答と行先|
 |---|---|
 |0 NONE|予約の無操作番号。dispatch しない。|
-|1 INIT|arg=3 のみ。割当前に異版を VERSION。version@0:u16、adapter/ag/fmt@528/532/536、戻り slot 0..3。client は次の call 前に複製。|
+|1 INIT|arg=3 のみ。割当前に異版を VERSION。version@0:u16、adapter/ag/fmt@528/532/536、戻り slot 0..3。client は次の call 前に複製。応答の型と fmt の出所は §2.6。|
 |2 POLL、3 WAIT|各々保持。復帰後は描画前に全存続窓の27を確認。WAIT は timeout に加え再結線待ちでも即時復帰。|
 |4 COMMIT|保持。arg は本人の単一 ID、0 は INVAL。アプリの一括入口は本人の生存窓を列挙し各 ID で op4、成功分だけ進め、最初の負 rc で停止し失敗窓の残部と後続窓を次回へ残す。新しい req 矩形は設けず、要求対象の issued と現在 visible を交差。|
 |5 INVALIDATE、6 STATS|5 は client 座標の damage。6 は廃止・永久予約、v3 からは NOSYS、応答不変。C 定数を予約名にし Rust client::stats と C/Rust import を外す。診断は gfxdiag/kdebug へ。shlib 表の旧統計位置16/47は型に合う予約 stub とし番号は再利用しない。|
@@ -157,7 +157,7 @@ wire は native endian、16KiB slot 内の byte offset。共通配置は req@16�
 |16 WIN_CREATE|arg=0、GuiWinSpec@16 (54B)、result@528、window@532。窓 ID を返し、未 bind。client rect を取得し INIT の fmt で本人 S を作る。4面の窓も INDEX8。|
 |17 WIN_DESTROY|arg と req@16 は同じ窓 ID。本人確認→unbind→破棄。成功応答後 client free。未 bind の作成失敗でも破棄可能。|
 |18 MOVE、20 SHOW、21 SET_TITLE、22 CLIENT_RECT、23 RAISE、24 SET_FOCUS、25 SET_TEXT_CURSOR|各々保持。18/20/23 は現在 visible を更新、21 は chrome、22 は client 寸法、24 は次の lease 候補、25 は窓内の text cursor。|
-|19 WIN_RESIZE|arg=0、req@16 は window,a,ag,sid,sg,w,h の7×u32、result@528:i32。現在有効な本人窓の新 client 寸法と新 S を一括交換。|
+|19 WIN_RESIZE|arg=0、req@16 は window,a,ag,sid,sg,w,h の7×u32、result@528:i32。現在有効な本人窓の新 client 寸法と新 S を一括交換。w・h は client の寸法で、WM は補正しない（§2.6）。w・h が今の client の寸法と同じ 19（同じ面・同じ寸法）は「出し直し」で、窓の外形・最大化・復元の矩形・提案を保ったまま、issued を空にして全面を dirty にする（ユーザー決定 2026-12-11。最大化を解かず、読了済みの提案への応答にもならない）。|
 |26 WIN_BIND|新設。arg=0、19 と同じ wire、result@528:i32=戻り値。空の登録へ一度、二重は BUSY。本人の窓（WM の owned_index）・a/ag・sid/sg・pool=S・正寸法・fmt 一致で kernel の台帳の行に控える（参照は数えない）。S の持ち主は照合しない（§2.4）。|
 |27 WIN_BIND_INFO|新設。arg=0、req window@16、resp a/ag/fmt/w/h/bound@528..548 の6×u32。本人世代付き ID、成功0。bound は WM が持つ窓ごとの値（§2.4 末尾）。|
 |32 SURF_CREATE、33 SURF_DESTROY|各々廃止・永久予約。現 handler はともに NOSYS。client は GX の create/free に移す。v3 の直接呼出は NOSYS。|
@@ -184,7 +184,7 @@ out が小さく旧 PAINT が未読リングに残る場合も、19 成功時の
 公開のイベント取得は C の os32gui_poll と Rust の client::poll が同じ提案処理を通る。公開 raw_call の op2 は INVAL を返し、内部の op2 は共通 POLL が発行する。PPC guiprob.c の wm_event は直接 gui_call と手動の ring_head 更新を共通 POLL に移す。待機後に一件ずつ取得すれば、探しているイベントで戻った後も後続が残る。
 fixture は移動時の free=0、WM 発3経路の確保失敗後に外形/maximized/restore が旧値であること、同じ操作の再要求と成功応答後の旧面返却1回を検査する。26は kernel の bind_window が S を保持した後に PAINT を解禁。初回失敗は新面と新窓を返す。19は chrome/min/画面制約を含め実現できる寸法と desc を検証し、WM の必要領域を先に予約→kernel 交換→寸法/issued 更新→全面 PAINT。成功後に client が旧 S を返す。kernel の BIND 台帳は参照を数えないので、kernel が返す物は無い。失敗時は旧登録・寸法・issued を保ち新面だけを返す。照合は 2 か所で、各 1 回。WM の op 26・19 の handler は、要求の窓の持ち主が、gui_call の渡す呼び手の owner である事を既存の owned_index（userland/gshell/src/handler.rs）で照合する。他人の窓は owned_index の今の戻り（INVAL。窓が無ければ STALE）で、bind_window を呼ばない。WM はほかに寸法の実現性だけを見る。kernel の bind_window（欄28）は 7 引数のままで、現在 a/ag、sid/desc.gen、pool=S、形式/寸法を確かめる。画面の grant は見ない（窓の行の登録では画面に書かないため。欄29 は DRAW への COPY と dirty の更新までで、front への物理の確定と owner/grant の検査は欄22（present_draw）が行う。S-C-2）。失効は STALE、寸法/形式と pool が S でない生きた面、所属の adapter が a と違う生きた面（既存の submit.c・modeset.c の装置と面の組合せの確かめと同じ）は INVAL（どれも旧行を変えない）。bind_window は S の持ち主を誰とも比べない。sid から面を直接引き、thunk の固定の WM の呼び手とも、窓の持ち主とも照合しない。窓の持ち主を kernel に渡す引数も、kernel が gui_call の依頼元を控える状態も足さない。アプリが 26・19 に渡す sid は自分で作った S で、他人の sid を渡す相手は想定しない（[POLICY_DEV](../../POLICY_DEV.md) §10）。渡した時は、その S が自分の窓に写るだけ。BIND 台帳の「保持」は、kernel が行に sid・面世代・a/ag・寸法・形式を控える事で、参照は数えない（詳細1 §2.4）。S の寿命は本人の物のままで、bind 中の S の free はそのまま通る。copy_window が呼ばれる度に行の sid から面を引き直し、行が無いか面が生きていなければ STALE。bind_window は検証が通れば行を上書きし、失敗時は行を変えない。26 と 19 の区別は WM が窓ごとの bound で見る。26 は bound=0 の窓だけで、bound=1 は BUSY。19 は bound=1 の窓だけで、bound=0 は STALE。17 と、持ち主の終了の reclaim_owner（userland/gshell/src/wm.rs）は、bound=1 の窓を破棄する時に unbind_window（欄30）を呼ぶ。kernel の終了の経路は台帳に触らない。
 
-COMMIT は client flush/unlock 後、issued ∩ client bounds ∩ 現 visible（chrome/遮蔽を除く）を client 原点から画面へ換算する。持ち主は WM の op_commit（userland/gshell/src/handler.rs）で、順は次のとおり。(0) 要求の窓の持ち主が呼び手の owner である事を、既存の owned_index（同ファイル）で 1 回照合する。違えば owned_index の今の戻り（持ち主が違えば INVAL、窓が無ければ STALE）をそのまま返し、copy_window を呼ばない（転送0）。82 の SCROLL も同じ照合を通る。kernel の欄29 は窓 ID で BIND 台帳を引くだけで、呼び手を照合しない。(1) 色の pending を処理する（§2.5）。(2) 交差を矩形の列にする。分割領域は確定前に用意し、不足なら NOSPC で何もしない。(3) WM の描画の queue を flush する（WM が先に積んだ描画が DRAW に入ってから窓を写すため）。その後、矩形ごとに copy_window（欄29）で窓の S から DRAW へ写す。(4) 同じ画面の矩形を present_draw（欄22）で確定する。(5) 両方成功した矩形だけ issued から除く。負 rc が出たらそこで止め、その rc を返す。WM は残りの矩形に何もしない。写さず、確定せず、失敗のための記録も足さない（ユーザー決定 2026-12-06「WMは関与しない」）。issued は成功した矩形を除いただけの今の値のままで、アプリは rc を受けて自分で COMMIT を呼び直す。WM からの再試行と PAINT の再発行は無い。COPY や確定の IO は装置の故障で、adapter は LOST になり以後の口が IO か STALE を返す。WM は故障のための状態を持たず、DRAW の隔離・新しい grant での再 COMMIT は行わない（[境目の表 v4](GFX_LIB2_SHARED.md) の S-C-2）。copy_window は矩形ごとに、全部写すか何も写さないかのどちらか（4面は先読みの検証、packed の CPU 転送は失敗しない）。途中で止まるのは装置の故障だけで、その時は LOST で DRAW ごと使えない。copy_window が STALE を返した窓は、WM が unbind_window（欄30）で登録を外して bound=0 にし、PAINT/COMMIT を止めて本人を起こし、COMMIT は STALE を返す（§2.4 末尾と同じ扱い）。同じ a/ag のまま S だけが失効した時（本人が S を free した時など）は、27 は bound=1 を返し続け、その後で最初に欄29 を呼ぶ COMMIT のこの STALE で初めて bound=0 になる。可視の issued との交差が 0 件の COMMIT は欄29 を呼ばないので、検出せず bound=1 のまま。本人は 27→新 S→26→全面 PAINT で続ける。窓ごとの状態を kernel に問い合わせる口は持たない。4面への INDEX8 転送は全行を先読みし0..15を検証する。最終行に16なら INVAL、rows/dirty/確定は0件。kernel は形式を変換しない。窓の S の形式は bind の時に DRAW の transfer_fmt と同じ事を確かめ（違えば INVAL）、bind の後に形式がずれた窓の copy_window は STALE（詳細1 §2.4）。
+COMMIT は client flush/unlock 後、issued ∩ client bounds ∩ 現 visible（chrome/遮蔽を除く）を client 原点から画面へ換算する。持ち主は WM の op_commit（userland/gshell/src/handler.rs）で、順は次のとおり。(0) 要求の窓の持ち主が呼び手の owner である事を、既存の owned_index（同ファイル）で 1 回照合する。違えば owned_index の今の戻り（持ち主が違えば INVAL、窓が無ければ STALE）をそのまま返し、copy_window を呼ばない（転送0）。82 の SCROLL も同じ照合を通る。kernel の欄29 は窓 ID で BIND 台帳を引くだけで、呼び手を照合しない。(1) 色の pending を処理する（§2.5）。(2) 交差を矩形の列にする。途中で止まった時の残りを issued の上限に収められない組合せは、転送の前に NOSPC で何もしない（欄29・欄22 は 0 回、issued は不変。(1) の色の処理は済んだままで取り消さない。条件の式と、その後の再開の道は §2.6）。(3) WM の描画の queue を flush する（WM が先に積んだ描画が DRAW に入ってから窓を写すため）。その後、矩形ごとに copy_window（欄29）で窓の S から DRAW へ写す。(4) 同じ画面の矩形を present_draw（欄22）で確定する。(5) 両方成功した矩形だけ issued から除く。負 rc が出たらそこで止め、その rc を返す。WM は残りの矩形に何もしない。写さず、確定せず、失敗のための記録も足さない（ユーザー決定 2026-12-06「WMは関与しない」）。issued は成功した矩形を除いただけの今の値のままで、アプリは rc を受けて自分で COMMIT を呼び直す。WM からの再試行と PAINT の再発行は無い。COPY や確定の IO は装置の故障で、adapter は LOST になり以後の口が IO か STALE を返す。WM は故障のための状態を持たず、DRAW の隔離・新しい grant での再 COMMIT は行わない（[境目の表 v4](GFX_LIB2_SHARED.md) の S-C-2）。copy_window は矩形ごとに、全部写すか何も写さないかのどちらか（4面は先読みの検証、packed の CPU 転送は失敗しない）。途中で止まるのは装置の故障だけで、その時は LOST で DRAW ごと使えない。copy_window が STALE を返した窓は、WM が unbind_window（欄30）で登録を外して bound=0 にし、PAINT/COMMIT を止めて本人を起こし、COMMIT は STALE を返す（§2.4 末尾と同じ扱い）。同じ a/ag のまま S だけが失効した時（本人が S を free した時など）は、27 は bound=1 を返し続け、その後で最初に欄29 を呼ぶ COMMIT のこの STALE で初めて bound=0 になる。可視の issued との交差が 0 件の COMMIT は欄29 を呼ばないので、検出せず bound=1 のまま。本人は 27→新 S→26→全面 PAINT で続ける。窓ごとの状態を kernel に問い合わせる口は持たない。4面への INDEX8 転送は全行を先読みし0..15を検証する。最終行に16なら INVAL、rows/dirty/確定は0件。kernel は形式を変換しない。窓の S の形式は bind の時に DRAW の transfer_fmt と同じ事を確かめ（違えば INVAL）、bind の後に形式がずれた窓の copy_window は STALE（詳細1 §2.4）。
 
 WM 自身の描画（chrome・背景・カーソルなど）は、resident 表の submit で借用 DRAW へ書く。書いた範囲は WM の既存の damage の列が持つ（userland/gshell/src/wm.rs（queue_present・flush_present））。HAL の側に、WM の書込みを窓のコピーと分けて覚える記録は置かない。
 
@@ -196,9 +196,293 @@ WM の描画の確定は、damage の矩形ごとに present_draw（欄22）を�
 
 session が N 色を所有する（色の表は adapter に 1 つ。詳細2 §2.6）。4面は16色・mask=0xFF7E、INDEX8 は256色・first=16/count=240、TrueColor は物理 N=0。範囲は first<=N かつ count<=N-first を先に検査。palette_get(a,0,0,NULL) は N、越境は出力不変 INVAL。非空の物理更新ができない mode は NOSYS。4面/可変 DAC は詳細1・2の実効 RGB、of_fb は要求 RGB、固定 CLUT への表示写像は提供者が管理する。旧 RGB444 は×17、読戻しは最寄り4bit。TrueColor の GX 番号色は既定論理256色（先頭16色は既定 RGB444×17、残り黒）。
 
-7 の wire 三つ組は旧 GUI の RGB444 (sdk/include/os32/os32_gui_shared.h（GuiRgb・GUI_SYSTEM_PALETTE）) を継承し、各成分0..15を検証して×17で XRGB にする。7 は一要求16色まで、絶対 index の窓別要求記録（256 bit と色値、必要時確保）へ追記/上書きし、count=0 は全返却。貸出対象外・他人の focus 窓は要求を変えない。COMMIT/WAIT は要求・focus・有効窓・色値の差分がある時だけ pending を処理する。同じ要求で replace/再表示/通知は0。変更時は flush→現 N 色を複製→有効 A の保存元色を全て復元→この中間表から次の B の元色を別記録に控える→B の要求色を上書き→表の palette_replace(a,N,rgb) を一度呼ぶ。成功後だけ有効記録を B に交換し通知と PAINT。通知は既存の GUI_EV_PALETTE（kind 13、sub=active）で、旧有効窓へ 0、新有効窓へ 1 を送る（userland/gshell/src/lease.rs（reconcile））。B の返却でも同じ順序。失焦/破棄/mode/leave の前に旧 lease を解く。全画面への一時譲渡は親の lease を解かず、kernel が親の実効表を保存・復元し、WM が元色・有効窓・pending を resident に保持する。復帰後に返却し実効表が貸出前の元色へ戻ることを検査する。更新失敗は旧有効記録と pending をそのまま残す（次の WAIT/COMMIT が同じ処理を通る。再試行のための別の状態は持たない）。COMMIT は色更新の負 rc を先に返し COPY/present/issued 消費・通知は0。
+7 の wire 三つ組は旧 GUI の RGB444 (sdk/include/os32/os32_gui_shared.h（GuiRgb・GUI_SYSTEM_PALETTE）) を継承し、各成分0..15を検証して×17で XRGB にする。7 は一要求16色まで、絶対 index の窓別要求記録（256 bit と色値、必要時確保。格納と確保できない時の戻りは §2.6「色の貸出」）へ追記/上書きし、count=0 は全返却。貸出対象外・他人の focus 窓は要求を変えない。COMMIT/WAIT は要求・focus・有効窓・色値の差分がある時だけ pending を処理する。同じ要求で replace/再表示/通知は0。変更時は flush→現 N 色を複製→有効 A の保存元色を全て復元→この中間表から次の B の元色を別記録に控える→B の要求色を上書き→表の palette_replace(a,N,rgb) を一度呼ぶ。成功後だけ有効記録を B に交換し通知と PAINT。通知は既存の GUI_EV_PALETTE（kind 13、sub=active）で、旧有効窓へ 0、新有効窓へ 1 を送る（userland/gshell/src/lease.rs（reconcile））。B の返却でも同じ順序。失焦/破棄/mode/leave の前に旧 lease を解く。全画面への一時譲渡は親の lease を解かず、kernel が親の実効表を保存・復元し、WM が元色・有効窓・pending を resident に保持する。復帰後に返却し実効表が貸出前の元色へ戻ることを検査する。更新失敗は旧有効記録と pending をそのまま残す（次の WAIT/COMMIT が同じ処理を通る。再試行のための別の状態は持たない）。COMMIT は色更新の負 rc を先に返し COPY/present/issued 消費・通知は0。
 
 可変 DAC の成分変換は q=(c*M+127)/255、実効=(q*255+M/2)/M の整数除算。M は4面15、PEGC/GF 255、Cirrus/Trident 63。fixture は実効丸めと of_fb の要求値を別々に検査する。全 enabled head の書込み、of_fb の確定画像の再表示、詳細5 の層の再表示まで完了した後に論理表を公開する。完了点はこの 1 つ。その前の失敗は、成功通知0・論理表と旧 lease を保持して IO を返し、adapter は LOST になる。先に書いた head の DAC は戻さない（詳細2 §2.6）。fixture は A/B が重なる場合、離れる場合、B 返却、後半 head の故障（IO・LOST・通知0）、of_fb の OSRI 表示中に部分確定→解除、末尾1色と末尾越え/W 周回をそれぞれ照合する。
+
+### 2.6　M2・R1 の境目（今の main に合わせた形）
+
+§2.2〜§2.5 の M2・R1 の部分を、今の main のコードに結ぶ。方針は変えず、持ち主・関数・順・戻りを足す。枝番は §4、受入は §5、既存の検査は §6。
+
+**同時に切り替える物。** GUI wire の版 3、WM の描画先（DRAW）、client の描画先（本人 S）は、製品では別々に入れられない。WM が DRAW を取ると標準4面の v1 の DISPLAY の取得口が閉じ（詳細1 §2.1）、旧 lib の client は画面に書けない。client だけ版 3 にすると INIT が VERSION になる。M2a-1〜M2b-6 は 1 本の統合の枝に積み、main へは M2-統合の 1 回で入れる（枝の名前と CI の回し方は PM）。枝の途中の像は GUI が全部は動かない。枝番ごとの合格は、その枝番の host fixture・変異と両機種の make all。ゲストで見る点は 3 つ（M2a-1 の後に窓なしのデスクトップ、M2b-5 の後に PC-98 の GUI 一式、M2b-6 の後に PowerMac）。M2-準（SDK だけ）と M2c・R1 は main に直に入れる。
+
+**基点。** M2-準は詳細3 の段 F-2（queue.c の同期の規則）の後。M2a-1 から先は、詳細3 の B-2・C-1〜C-4・D-a〜D-d・F-1a・F-1b・F-2・F-3a〜F-3d が main に入った SHA を基点にする（E は持越しで要らない）。WM は DRAW に全命令を cpp 1・2・4 で書く（F-1b）。GeForce の DRAW は V（D-c・D-d）。見えない面の落とし先は T（F-3b・F-3c）。client の XOR は MASKED_ROP（C-3・F-3a・F-3d）。その SHA は依頼文に PM が書く。
+
+#### SDK の口（M2-準）
+
+今の userland/lib/gfx/v2/context.c を §2.3 の表の「所有 mode」「attach / borrow / close」の行に合わせ、WM が使う内部の口を 3 つ足す（userland/lib/gfx/v2/gx_internal.h に宣言）。queue.c は触らない（詳細3 の F-2 が先に直している）。
+
+```c
+/* 新設。gx_quiesce と gx_screen_rebind は所有 GX だけ（ほかは INVAL）。 */
+int gx_quiesce(GX *g);        /* gx_sync → 自分と借用の作業帯の unlock。mode と WM の譲渡が使う */
+int gx_screen_rebind(GX *g);  /* 欄2/KAPI の adapter_gen(g->a) を読む。g->ag と違えば、借用を失効・
+                                 screen を外す・自分の通常面は free を 1 回ずつ呼んで記録を捨てる（戻りは見ない）・
+                                 queue と保存 f を空に・候補の記録を捨てて g->ag を新しい値にする。
+                                 その後 gx_screen_refresh。負ならその rc（以後に受けるのは close だけ） */
+int gx_head_now(GX *g, GFX2_HeadInfo *out); /* WM は head 0、USER は attached の最小番号。attach の GX も可 */
+```
+
+- gfx2_draw_mode は、今の「flush → 作業帯を閉じる」を gx_quiesce の呼出しに替える。mode_set が返った後は、adapter_gen → head_info → 候補の返却 → 成功の時だけ gx_screen_refresh の順（§2.3 の表）。負 rc で世代が同じ時は gx_screen_refresh を呼ばない。pending_candidate を次の mode の入口で返し直す枝を外す。
+- gfx2_draw_close は、flush が STALE か IO の時に未送信を捨て、unlock・free の負 rc で止まらずに leave まで進む。最初の負 rc を返す。leave が IO の時は候補の free を 1 回呼んで終わる（closed の印で 2 回目の leave を受ける枝を外す）。attach と借用の close も同じ順（leave は無い）。
+- gx_screen_refresh は、WM の GX（g->wm が非 NULL）では head 0 だけを見る。head 0 が attached でなければ今の「一致なし」と同じ INVAL。窓の COPY（欄29）・欄28 の形式の照合・session_info の transfer_fmt は head 0 で決まるので、WM の描画と確定も head 0 に揃える。gx_enter_wm は今のとおり取得を leave で戻してその rc を返す。
+- gx_enter_wm の版と大きさの再確認は触らない（後で削る候補のまま）。
+
+#### WM の GX（M2a-1）
+
+新設 userland/gshell/src/gx.rs が WM の所有 GX を 1 つ持つ。旧 lib の暗黙の面は使わない。WM は面を自分では作らない（SDK の作業帯だけ）。
+
+```rust
+pub struct Gx {
+    g: *mut GX, screen: *mut GXSurface, table: &'static WmGfx,
+    pub a: u32, pub ag: u32, pub w: i32, pub h: i32,
+    pub fmt: u32,                                   /* session の transfer_fmt。INIT の応答に載せる */
+    pub colors: u32, pub lease_mask: u32, pub lease_first: u32, pub lease_count: u32,
+    pending: RectSet,                               /* 確定待ち（画面座標） */
+    empty: bool,                                    /* 空の DRAW を得た直後 */
+}
+pub fn enter() -> i32;        /* gfx_table_get(1,144) → gx_enter_wm(table,0) → refresh_info。empty=true */
+pub fn close() -> i32;        /* gfx2_draw_close */
+pub fn refresh_info() -> i32; /* gfx2_draw_screen → gx_bound_identity → 欄4 session_info → 欄10 surface_desc */
+pub fn rebind() -> i32;       /* gx_screen_rebind → refresh_info（M2b-1 が使う） */
+pub fn quiesce() -> i32;      /* gx_quiesce（M2b-1 が使う） */
+pub fn fill(r: Rect, c: u8);  pub fn hline(x: i32, y: i32, w: i32, c: u8);  pub fn vline(x: i32, y: i32, h: i32, c: u8);
+pub fn rect(r: Rect, c: u8);  pub fn pixel(x: i32, y: i32, c: u8);  pub fn line(x0: i32, y0: i32, x1: i32, y1: i32, c: u8);
+pub fn mono(r: Rect, bits: *const u8, pitch: u32, fg: u8, bg: Option<u8>);
+pub fn put(r: Rect, px: *const u8, pitch: u32);  pub fn get(r: Rect, px: *mut u8, pitch: u32);
+pub fn copy(dst: Rect, src: Rect);                /* DRAW の中の重なる COPY（movecopy.rs） */
+pub fn palette16(rgb444: &[GuiRgb; 16]) -> i32;   /* gfx2_draw_palette(g,0,16,×17)。システム色 */
+```
+
+- 描画の口は gfx2_draw_fill・line・mono・put・get・copy を screen に出すだけで、色は番号（GX_COLOR_INDEX）。負 rc は捨てる（次に kernel を呼ぶ口が同じ故障を返す）。
+- 呼び手の置換えは機械的。chrome.rs・desktop.rs・taskbar.rs・startmenu.rs・modal.rs・fep.rs の os32api の gfx の 6 関数（gfx_fill_rect・gfx_hline・gfx_vline・gfx_rect・gfx_pixel・gfx_line）、text.rs と ffi.rs の gfx_draw_font（mono）、cursor.rs と gserial.rs の gfx_get_pixel・gfx_cmd_enqueue_put・gfx_cmd_enqueue_mono・gfx_cmd_get（get・put・mono）、movecopy.rs の gfx_copy_rect・gfx_flush（copy）。
+- カーソルは今と同じソフトの形（下地を get で控え、mono で描き、put で戻す）を DRAW に対して行う。欄25〜27 は 5d まで使わない。下地は DRAW の転送の形式のまま持つ。cursor.rs の Cursor の saved を画素数×4 B にし、控える矩形はカーソルの矩形を画面で切った物（空なら何もしない）。get と put は同じ切った矩形で、pitch は切った幅×cpp（cpp は gx の fmt から 1・2・4。標準4面は INDEX8 の 1）。カーソルの位置は画面の中なので切れるのは右と下だけで、形の mono は切った幅・高さの矩形に今の bits と pitch のまま出す（前景と縁の 2 回、背景なし）。
+- 起動は lib.rs の main が gx::enter を呼ぶ（今の gfx の init の位置）。負なら rc を serial に出して gui_register の前に -1 で戻る。wm.rs の read_screen_info は gx の w・h・lease の欄を写す。install_system_palette は palette16。REGEN の枝（libos32gfx_check・libos32gfx_take_regen）を外す。save_palette・restore_palette と lib.rs の run_program の色の退避は M2b-1 が外す（それまで今の形のまま残す）。
+- CUI への切替（lib.rs の switch_cui）と main の終了は、今の gfx_shutdown の位置で、色の貸出を解いてから（M2b-2）gx::close。設定の書込みに失敗して GUI に戻る枝は gx::enter をやり直す。
+- リンクは変えない。x86 は今も GFX2_OBJ を、PowerMac は PPC_GFX2 を gshell にリンクしている。旧 archive は unicode_to_ank（lib/utf8_prog.o）のために R1-3 まで残る。
+
+**確定の列。** 合成待ちは今の screen_dirty、確定待ちは gx の pending（上限 16。溢れたら先頭と外接を取る。present_draw は dirty の画素しか出さないので、広げても害は無い）。
+
+```rust
+pub fn queue_present(st: &GuiState, r: Rect);  /* fullscreen 中は何もしない。画面で切って pending に積む */
+pub fn flush_present() -> i32 {                /* fullscreen 中は 0 */
+    /* pending の末尾から 1 つずつ gfx2_draw_present(g,&r)（flush → 保存 f の待ち → 欄22）。
+       0 ならその矩形を列から除く。負ならそこで止めて rc を返す（残りは列に残る）。 */
+}
+```
+
+|呼び手|flush_present の負 rc|
+|---|---|
+|wm.rs の wm_cycle・present_rect・flush_screen_dirty・composite_full、handler.rs の op_commit の末尾の描き直し|捨てる。列に残り、次の周が同じ矩形を出す。|
+|fullscreen.rs の reserve（全部の確定、M2b-1）|その rc で起動 0 件。|
+
+composite_full は、empty の時にまず画面の全面を下地の色で fill し（窓の外形も抜かない）、今の合成の後に全面を pending に積んで flush_present を呼ぶ。empty を落とすのは、その flush が 0 を返した時。screen_dirty は今のとおり合成の後に消す（描画は済んでいて、残すのは確定待ちの側）。
+
+#### GUI wire の型（M2a-2）
+
+sdk/include/os32/os32_gui_shared.h と sdk/rust/os32api/src/gui/proto.rs に同じ並びで足す。GUI_PROTO_VERSION は 3。同じ変更で userland/rust/libos32gui/src/shlib.rs の表の版の語も 3 にする（件数は M2b-5 まで 124 のまま。tools/mkshlib.py の版の照合が通る形を保つ）。docs/tasks/gui/PROTO_LAYOUT.md の数表に行を足す。
+
+```c
+#define GUI_PROTO_VERSION      3
+#define GUI_OP_RESERVED_6      6    /* 旧 STATS。NOSYS */
+#define GUI_OP_WIN_BIND        26
+#define GUI_OP_WIN_BIND_INFO   27
+#define GUI_OP_RESERVED_32     32   /* 旧 SURF_CREATE。NOSYS */
+#define GUI_OP_RESERVED_33     33   /* 旧 SURF_DESTROY。NOSYS */
+#define GUI_EV_RESIZE_FAILED   17
+#define GUI_CONFIGURE_FINAL    0    /* Configure の sub */
+#define GUI_CONFIGURE_PROPOSED 1
+typedef struct { u32 adapter, adapter_gen, fmt; } GuiRespInit;          /* 12B。resp@528 */
+typedef struct { u32 window, a, ag, sid, sg, w, h; } GuiReqWinBind;     /* 28B。op 19 と 26 */
+typedef struct { i32 result; } GuiRespResult;                           /* 4B */
+typedef struct { u32 a, ag, fmt, w, h, bound; } GuiRespBindInfo;        /* 24B。op 27。要求は GuiReqWindow */
+```
+
+- 旧 GuiReqWinResize（8B）、GuiReqSurfCreate、GuiRespSurface、GUI_OP_STATS、GUI_OP_SURF_CREATE、GUI_OP_SURF_DESTROY の名前は外す。同じ枝番（M2a-2）で、木の中の全部の参照を切り替える（make all が通る形を保つ）: handler.rs の import・表の行・op_stats、userland/rust/libos32gui/src/client.rs の import と stats、shlib.rs の os32gui_client_stats の本体（NOSYS を直に返す。名前の予約化は M2b-5）、userland/rust/gui_bench の数えの読み（下の kdebug_call へ）、reqs.rs の旧の型。旧の 8 B の resize の要求は M2a-2 で送るのをやめる。client.rs の win_resize は、この枝番では要求を出さずに NOSYS を返す本体にし（GuiReqWinResize の import を外す。shlib.rs の os32gui_win_resize と libos32gui_stub の包みの署名は変えない）、M2b-3 が「新しい S を作る → 28 B の 19 → 0 なら古い S を free」に替える。公開の resize の w・h は版 3 から client の寸法。
+- 数えの採取元も同じ枝番で入れる（§3「診断の採取元」）。番号は sys/include/gfx_measure_wire.h に `#define GFX_STATS_QUERY 0x47585354U`、Rust は sdk/rust/os32api/src/gui/types.rs の Stats の隣に同じ値の定数を 1 つ置き、読み手はそれを使う。buf は今の GFX_Stats（present_bytes・hw_ops・io_accesses・commits の u32×4、16 B。Rust の Stats と同じ並び）。2 つの定数の一致は、kdebug_display の runner が両方のファイルの値を読み比べて見る。受けるのは共通の sys/kern/module/kdebug_call.c の 1 行。buf が NULL か size が 16 でなければ INVAL。計測の像で計測が動いていなければ今の gfx_stats と同じ NOSYS で出力不変、動いていれば 0 と 16 B。製品の像は今の kdebug_call の戻りのまま。
+- DRAW の確定の数え（計測の像だけ。KDEBUG_ACCOUNT）。回数の単位は「sys/hal/gfx/v2/draw_dirty.c の gfx2_commit_bound の 1 回の呼出しのうち、提供者の present が 1 回以上 0 を返した物」で、その時に commits を 1 足す。画面の外・dirty が 0 の空振りは数えない。穴で run に割れても 1 回、途中の run が負でも、それまでに 1 つ出ていれば 1 回。バイトは実の転送の点で数える。各提供者の native の present の実体（sys/platform/pc98/video/planar_mode.c の pc98_native_present、pegc_draw.c・sys/dev/video/cirrus/cirrus_draw.c・sys/dev/video/trident/trident_draw.c・sys/dev/video/geforce/gf_draw_bind.c・sys/dev/video/of_fb/of_fb_draw.c の present）が、CPU で表示面へ運んだバイトを present_bytes に足す。標準4面は実際に VRAM へ書くバイトで、全面は 1 行のバイト数×行×面の数、部分は矩形をバイトの境界に広げた（右端のバイト−左端のバイト＋1）×行×面の数（sys/platform/pc98/video/planar_present.c の pc98_native_present の書き方のまま）、packed の CPU の転送は幅×cpp×行、装置の COPY は 0。present の実体が、今すでに数えている転送の関数を呼んでいる所は足さない（二重に数えない）。
+- op 19・26 の w・h は client の寸法（S の寸法と同じ）。
+- INIT の応答の fmt は、WM の gx の fmt（session_info の transfer_fmt。標準4面は INDEX8）。物理の display_fmt は載せない。
+- client は INIT の戻りが 0 以上なら版 3 とみなす。スロットのヘッダの proto_version は WM が今のとおり書くが、client は照合しない（版の確かめは INIT の 1 回）。
+- 直接 gui_call を使う C の探針（下の表）は GUI_PROTO_VERSION の定数を渡しているので、ヘッダの値が変わるだけで INIT が通る。
+
+#### 窓の BIND（M2a-2）
+
+新設 userland/gshell/src/window_bind.rs。窓ごとの記録は wm.rs の Win に 1 欄足す。
+
+```rust
+#[derive(Clone, Copy)]
+pub struct Bind { pub bound: bool, pub wake: bool, pub a: u32, pub ag: u32 }   /* Win::bind。既定は全部 0 */
+pub fn op_init_resp(st: &GuiState, slot_no: usize);                 /* GuiRespInit を書く */
+pub fn op_bind(st: &mut GuiState, owner: i32, slot_no: usize, _arg: u32) -> i32;       /* 26 */
+pub fn op_bind_info(st: &mut GuiState, owner: i32, slot_no: usize, _arg: u32) -> i32;  /* 27 */
+pub fn op_resize(st: &mut GuiState, owner: i32, slot_no: usize, _arg: u32) -> i32;     /* 19 */
+pub fn drop_bind(st: &mut GuiState, index: usize, wake: bool);      /* bound なら欄30 → bound=0、wake を置く */
+pub fn after_restore(st: &mut GuiState);                             /* M2a-5 */
+pub fn wake_pending(st: &GuiState, owner: i32) -> bool;              /* M2a-5 */
+```
+
+|状態|bound|wake|なる時|
+|---|---|---|---|
+|初回の未 BIND|0|0|16 の成功。26 が失敗した後もこのまま。|
+|BIND 済み|1|0|26 の成功。|
+|復帰待ち|0|1|欄29 の STALE（COMMIT・SCROLL）と、復帰で a/ag が違った時（drop_bind の wake=true）。|
+|復帰待ち（本人が読んだ）|0|0|その窓の 27 に応答した時に wake を落とす。|
+
+- op_init は arg が 3 の時だけ slot を割り当て、GuiRespInit を書く。ほかは割当の前に VERSION。
+- op 26 の順: owned_index → bound なら BUSY → w・h が今の client の寸法と違えば INVAL → 欄28（window・a・ag・sid・sg・w・h）→ 0 なら bound=1・wake=0・a/ag を控えて全面を dirty にする。result は rc。WM は a/ag と面を自分では比べない（欄28 が STALE・INVAL を返す）。
+- op 27: owned_index → 応答に gx の a・ag・fmt、今の client の w・h、bound を書き、wake を落とす。
+- op 19 の出し直し: owned_index → bound=0 なら STALE → w・h が今の client の寸法と同じなら出し直し。欄28（行を渡された面で上書きする。同じ面なら同じ値）→ 0 の時だけ issued を空にして全面を dirty にする。外形・maximized・restore・next・sent には触らず、確定の Configure も立てず、リングも詰めない（配送済みの提案の位置を保つ）。負なら何も変えずに result に rc。判定は寸法だけで行う（WM は面の番号を控えていないので、状態を足さない。同じ寸法で別の面を渡した時も同じ扱いで、行がその面に替わる）。
+- op 19（自発。寸法が今と違う時）: w・h を外形に換算し（Win の client_size の逆。枠 2 つとタイトルバー）、wm.rs の min_size を下回れば INVAL（無変更。WM は寸法を補正しない。client は 22 と自分の下限から決める）→ 欄28 → 0 の時だけ、外形と寸法の更新・maximized を落とす・旧と新の外形を screen_dirty へ・issued を空に・全面 dirty・確定の Configure を立てる・可視域の計算。負なら旧の行・寸法・issued のまま result に rc。予約する WM の領域は無い（RectSet は固定長）。
+- PAINT の門: bound=0 の窓は、handler.rs の emit_paints_win と damage.rs の has_deliverable_paint が 0 件にする（dirty は保つ）。op 5 は bound に依らず今のとおり受けて dirty に積む（戻り 0）。op 4・82 は bound=0 なら欄29 を呼ばずに STALE。
+- 17 と wm.rs の reclaim_owner は、窓を消す前に drop_bind(wake=false)。S は常に本人の物で、WM は free しない（本人が 17 の成功の後に返す。終了の時は kernel の owner の回収）。
+- 6・32・33 は表から外し、lookup の「無い op」の NOSYS で返る（応答は書かない）。
+- shell の交代で残った WM の面を片付ける 1 関数（owner が LEDGER_OWNER_GSHELL の面を gfx2_surf_destroy で返す）を sys/hal/gfx/v2/surface.c に置き、sys/kern/exec/shell_service.c の shell_service_retire から呼ぶ（§2.3 の「WM の表の欄の担当」の段落）。代替の定義（sys/hal/gfx/v2/a0_weak.c）にも空の物を足す。
+
+#### COMMIT と SCROLL（M2a-3）
+
+- handler.rs の op_commit は arg=0 を INVAL にし、§2.4 の (0)〜(5) の順にする。(1) は lease の reconcile で、負ならその rc（M2b-2 までは今の戻りなしの形のまま）。
+- (2) 分割領域は足さない。途中で止まった時の残りは、その窓の今の issued（16 件）に戻す。交差（issued の要素×可視域の矩形）は並べて持たず、その場で回す。
+- (3) は gfx2_draw_flush（負ならその rc、COPY 0 回）。続けて issued の要素ごとに、その可視の断片を欄29（src は client 座標の断片、dx・dy は画面座標）→ gx の 1 矩形の確定（gfx2_draw_present）の順で出す。
+- 収容の確かめは、COMMIT の転送の前に 1 回。issued の要素を添字の順に i＝0…n−1、要素 i の可視の断片の数を m_i とする。m_i が 2 以上の要素のどれかで (n−1−i)＋(m_i−1) が 16 を超えれば、NOSPC を返して何もしない（欄29・確定は 0 回、issued は不変。§2.4 の (2)）。式の左辺は、要素 i の途中で止まった時に issued に残る数（後ろの要素と、要素 i のまだ確定していない断片）の最大。issued の要素は PAINT の時に可視域で切ってあるので、その後に可視域が変わっていなければ m_i は 1 で、この条件は立たない。NOSPC が保証するのは、欄29・欄22 の呼出し 0 回と、issued・dirty の不変。(1) の色の pending の処理は先に済んでいて、取り消さない（色の更新は WAIT の周でも同じに走る WM の状態の同期で、窓の転送の成否に結ばれていない）。
+- NOSPC の後に本人が描画を再開する道。issued が満杯で配置が同じ間は、呼び直しも NOSPC になり、新しい PAINT も積めない。client は op 4 の NOSPC を受けたら、その窓に「同じ面・同じ寸法の 19」（今の a・ag・sid・sg・w・h）を 1 回出す。WM は出し直しとして受け（§2.4 の 19 の行、上の「窓の BIND」）、issued を空にして全面を dirty にする。外形・最大化・復元の矩形・提案は変わらない。次の POLL で全面の PAINT が今の可視域で切って届くので、その COMMIT は m_i が 1 で通る。WM に足す状態は無い。
+- (5) 消費は断片の単位で、既存の issued から引く。要素の断片が全部成功したら要素を除く。断片が 0 の要素も除く。要素のうち今の可視域の外にある部分の扱いは、窓の可視域の計算が打ち切られているか（Win の vis_capped）で分ける。打ち切られていなければ、その部分は本当に隠れているので落とす（露出の時に visible.rs の recompute_and_expose が dirty に足す）。打ち切られている窓では、見えているのに可視の矩形の列から外れただけの事がある（visible.rs の page_vis は遮蔽が変わらなくても列を入れ替え、露出の dirty を足さない）ので、落とさずに窓の既存の dirty に戻す（damage.rs の add_dirty。要素から可視域を visible.rs の region_subtract_region で引いた残り。引き算が容量を超えた時は要素の全体を戻す）。戻した分は、次の POLL の page_vis の入替えで PAINT として届き、本人が描いて COMMIT で確定する。k 番目（k≥1）の断片が負を返したら、要素 i を、まだ確定していない断片（k 番目から後）に置き換えて、その rc で止める。成功した断片は issued に残らず、呼び直しで写し直さない（可視域の外の部分の扱いは上と同じ）。最初の断片が負なら要素はそのまま。後ろの要素には触らない。issued が上限で外接に広がっている分は、S が本人の持つ像なので写しても害は無い。
+- 欄29 が STALE を返したら drop_bind(wake=true) して STALE を返す。
+- 末尾の重ね物の描き直し（ドラッグ枠・最前面の物・カーソル）は今の順のまま gx に描き、flush_present の戻りは捨てる。
+- scroll_op.rs の request は、今の先頭の op_commit の呼出しを外す（client が先に op 4 を済ませている）。有効な元の計算は今の region_subtract_region の形のまま。画面の中の複写（gfx_copy_rect）を、宛先の断片ごとの欄29（S は client が動かした後なので、src は宛先の断片と同じ client 座標）→ 1 矩形の確定に替える。有効な元から dirty と issued を引く今の計算のまま、まだ確定していない issued は元に使わない。計算が容量を超えた時は、今のとおり複写 0 回で rect の可視の全域を dirty に戻し、戻りは 0（次の POLL で PAINT が届く）。欄29・確定が負の時も全域を dirty に戻す。欄29 の STALE は COMMIT と同じ（drop_bind(wake=true)、戻りは STALE）。それ以外の負はその rc を返す。
+- 複写の経路は rows の 1 つ。欄28 が窓の面を SYSMEM に限るので、装置の COPY に乗る窓の面は無い（境目の表 S-C-2 の「native 不適合なら rows」は常に rows になる）。GeForce の V の DRAW の前の待ちは詳細3 の D-c が sys/hal/gfx/v2/window_copy.c に入れる。M2 は window_copy.c を触らない。
+
+#### 提案と確定の Configure（M2a-4）
+
+```rust
+#[derive(Clone, Copy)]
+pub struct Proposal { pub outer: Rect, pub maximized: bool, pub restore: Rect }
+/* Win に 2 欄。next = 未配送の次案、sent = 配送済みの 1 案と、sub=1 を置いたリングの位置（置く前の tail） */
+pub next: Option<Proposal>,  pub sent: Option<(Proposal, u16)>,
+```
+
+- 提案を作る入力は wm.rs の set_outer の 1 か所。引数に maximized と restore を足し、maximize・restore_size・kbdnav.rs の確定がそれを渡す（maximized・restore を先に書かない）。寸法が今と同じ（移動だけ）か bound=0 の窓は、今のとおりその場で外形と 2 項目を変えて確定の Configure。寸法が変わる bound=1 の窓は next に置くだけで、外形・可視域・BIND・issued は変えない。
+- input.rs の emit_configure: 確定が立っていれば sub=0 を append（満杯なら戻る）。次に sent が空で next があれば、sub=1 と、next の外形から client_size の式で出した client の矩形を append し、成功した時だけ sent に移す。
+- 配送できる条件（handler.rs の emit_configures・wake_ready、multiapp.rs の derived_ready が同じ式を使う）: 確定が立っている、または next があって、sent が空か、sent の位置が未読区間の外（本人が読んだのに 19 が来ていない）。後ろの場合は、起こされた本人の POLL の先頭が sent を取り下げ、同じ POLL で next を配る。
+- op_poll の先頭で、本人の各窓の sent の位置 p が未読区間の外（p−head が tail−head 以上。u16 の差）なら sent を空にする（受領後に 19 が無かった提案の取り下げ）。
+- op 19 が応答になる条件: sent があり、その位置が未読区間の外（本人が読んだ）で、w・h が sent の client の寸法と同じ。欄28 が 0 の時に sent の 3 項目を適用して sent を空にする。負なら sent は残す（次の POLL が取り下げる）。条件に合わない 19 は上の自発の順で、sent に触らない。今の client の寸法と同じ 19 は、この判定より先に出し直しとして扱う（提案の寸法は今の寸法と必ず違うので、応答と重ならない）。
+- 19 が成功した時（自発も応答も）、新設 ring.rs の remove_window(st, slot, window) が、本人のスロットの未読区間から同じ窓の Configure と PAINT を除いて前へ詰め、除いた件数だけ tail を戻す。同じスロットのほかの窓の sent の位置は、それより前で除いた件数だけ引く。
+- 確定の Configure を append できるまで、その窓の PAINT は出さない（emit_paints_win は確定が立っている窓を飛ばす）。
+
+#### 復帰（M2a-5・M2b-1）
+
+- 内部80 の handler は印を付けるだけ（今の parent_restored・child_exited の位置。描かない）。
+- 実行点は top-level。lib.rs の run_program・after_exec が fullscreen.rs の observe を見て restore_screen を呼ぶ今の形のまま、restore_screen の中身を次の順にする。gx::rebind → 負なら CUI へ（下）→ window_bind の after_restore → 可視域の計算。全面の合成・下地の塗り・色の入れ直しはしない（§2.2。kernel が戻した DRAW と色をそのまま使う）。溜まった screen_dirty は次の周が出す。
+- after_restore は、bound=1 の各窓の控えた a/ag を gx の a/ag と比べる。同じなら issued を空にして全面 dirty。違えば drop_bind(wake=true)（全面 dirty は残る）。
+- wake_pending は「その owner に wake=1 の窓がある」。handler.rs の op_wait の即時復帰と multiapp.rs の derived_ready の両方に足す。
+- 取り直しが負の時は、kernel の表示の故障と同じ枝（handler.rs の入口の SWITCH_CUI の処理と同じ 3 行: quit を立てる、session を消す、session の set_wm）で CUI へ渡す。以後 WM は描かない。
+
+#### 全画面の譲渡（M2b-1）
+
+fullscreen.rs の Fs から palette を外し、restored・released の 2 つの印を足す。所有者の KAPI（旧 192）は読まない。
+
+```rust
+pub fn reserve(st: &mut GuiState) -> Result<(), i32> {
+    /* 予約が残っていれば BUSY。
+       (1) 全部の確定: flush_screen_dirty で溜まった損傷を合成 → 全面を pending に積む → flush_present。
+       (2) gx::quiesce（flush → 保存 f の待ち → 作業帯の unlock）。
+       (3) gx の table の handoff_arm(a,1)。
+       どれかが負ならその rc（arm は 0 回か、(3) の失敗）。成功で active・reservation を立てる。 */
+}
+pub fn observe(quit: bool) -> Change;  /* active でなければ None。restored なら印と active を落として Restored。
+                                 released なら、quit でない時だけ印と active を落として None（描画を再開するだけ）。
+                                 ほかは Fullscreen */
+pub fn restore_pending() -> bool;  /* active で予約が無く、restored か released（multiapp.rs が使う） */
+```
+
+- 表は gx が起動で取った 1 つ（required は 144）を使い、reserve は取得口を呼び直さない。
+- 起動の取消（launch_returned の負、準備の失敗）は handoff_arm(a,0) の後に active を落とす。付け直す面は無い。
+- input.rs の全画面の打鍵の宛先は fullscreen.rs の owner。multiapp.rs の fullscreen_restore_pending は restore_pending。
+
+|経路|印を付ける所|予約|描画|色の貸出|CUI|
+|---|---|---|---|---|---|
+|実復元（内部80 の bit31）|parent_restored が restored|落とす|restore_screen の後に再開|記録を保つ（kernel が実効の表を戻す）|—|
+|未取得の終了（内部80 の bit31 なしで fs の owner、起動の戻りが 0）|child_exited・launch_returned が released|落とす（kernel が取消済み）|次の observe で再開。画面は譲る前のまま|保つ|—|
+|復元の失敗（kernel の gui_display_failed）|handler.rs の入口が quit|落とす|再開しない（quit の間、observe は active を落とさない）|捨てる|既存の SWITCH_CUI → switch_cui → gx::close|
+
+#### 色の貸出（M2b-2）
+
+```rust
+const LEASE_RECS: usize = GUI_SLOT_MAX;                      /* 4 件。同時に走る GUI アプリの数 */
+struct LeaseRec { used: bool, win: u32, mask: [u32; 8], rgb: [u32; 256] }   /* 窓の要求。XRGB（×17 済み） */
+struct Eff { win: u32, mask: [u32; 8], saved: [u32; 256] }  /* 有効な 1 件と、貸す前の元色 */
+pub fn request(st: &mut GuiState, owner: i32, first: u16, count: u16, rgb: &[GuiRgb; 16]) -> i32;
+pub fn reconcile(st: &mut GuiState) -> i32;
+```
+
+- 要求の記録は static の表 4 件（1 件 1,060 B）。Win の lease_mask・lease_rgb を、表の番号の 1 欄に替える。窓は最初の count>0 の 7 で空きを取り、count=0・窓の破棄・owner の回収で返す。空きが無い時の 7 は NOSPC で、その窓の要求は前のまま。
+- request の確かめは今の順に足す: focus の窓が本人の物でなければ INVAL、count が 16 を超えれば INVAL、各成分が 0〜15 でなければ INVAL、範囲は gx の colors（N）・lease_mask・lease_first・lease_count で見る（N が 0 なら NOSYS）。
+- reconcile の順は §2.5 のとおり（gfx2_draw_flush → 欄19 で N 色 → Eff の元色を戻す → 次の窓の元色を控える → 要求色を重ねる → 欄31 を 1 回）。0 の時だけ Eff を入れ替え、通知と全面の dirty。負なら Eff と pending を変えずに rc を返す。fullscreen が active の間は入口で 0 を返す（pending は保つ）。
+- rc の行先: op_commit は COMMIT の rc として返す（COPY・確定・issued・通知は 0）。wm_cycle（WAIT）と、失焦・破棄の後の周は rc を捨てる。pending が残るので次の周が同じ処理を通る。
+- 有効だった窓が先に消えても、Eff（元色）は欄31 が 0 を返すまで残す。消えた窓への通知は今の notify のとおり送らない。
+- leave の前（switch_cui と main の終了）は、要求を全部返して reconcile を 1 回呼び、戻りに依らず gx::close に進む（次の enter が色を既定に戻す）。WM は M2 では mode_set を呼ばない。
+- 詳細5 の層の再表示は、層が入る 5b の受入に足す。M2 の完了点は、全 head の書込みと of_fb の確定画像の再表示まで（詳細2 §2.6 の今の実装）。
+
+#### client（M2b-3・M2b-4）
+
+- 管理元は 1 つ。userland/rust/libos32gui/src/gstate.rs の GState に本人の GX（gfx2_draw_attach で取る）・a・ag・fmt を足し、surfaces の種別を「窓の本人 S」「オフスクリーン」の 2 つ（どちらも GXSurface）にする。窓の一覧は今の uistate.rs の windows。C の入口（shlib.rs の os32gui_*）と Rust の入口は同じ表を使う。
+- client.rs の init: op 1（arg は 3）→ GuiRespInit を複製 → gfx2_draw_attach(adapter)。
+- window.rs の窓の作成: op 16 → op 22 で client の寸法 → gfx2_draw_create（INIT の fmt、GX_USAGE_CPU）→ op 26。26 か面の作成が負なら、作った面を free して op 17 を出し、その rc を返す。
+- draw.rs の Painter は本人 S を宛先にする（原点 0、クリップは今の基底クリップとスタック）。塗り・点・行は gfx2_draw_fill・put、読みは get、文字は mono、ビットマップは copy（鍵つき）、XOR は gfx2_draw_extended の MASKED_ROP の FILL（詳細3 §2.2）。旧 lib の直書き（gfx_fb・gfx_direct・gfx_cmd_enqueue_*）を外す。
+- client.rs の commit: gfx2_draw_flush の後、window が 0 なら uistate の windows を添字の昇順に並べ、生きている窓ごとに op 4。最初の負 rc で止めてそれを返す。0 でなければその窓だけ。op 4 が NOSPC を返した窓には、同じ面・同じ寸法の 19（出し直し）を 1 回出してから NOSPC を返す（面は作らず、返しもしない。19 も負ならその rc）。この再開の処理は 1 つの関数にし、scroll.rs の先頭の op 4 が NOSPC を返した時も同じ関数を通す（S の中の移動と op 82 は 0 回で、NOSPC を返す）。app.rs の run_vt は、commit の NOSPC を終了にせず、その周を終えて次の POLL へ進む。
+- scroll.rs: op 4 → S の中の重なる copy → flush → op 82。S の移動か 82 が負なら op 5 を 1 回出して元の rc を返す。その op 5 も負なら op 5 の rc を返す（§2.4 の 82 の行）。
+- 画面の情報（gstate.rs の refresh_screen_info）: 幅と高さは gx_head_now の w・h、format は KAPI の gfx2_session_info の display_fmt（値は旧 GFX_FMT_* の 0・1 と同じ）、bpp は 4・8・16・32、flags は 0、貸出の範囲は session_info の 3 欄。ScreenInfo の型は変えない。
+
+共通 POLL（client.rs の poll。C の os32gui_poll も同じ関数に入る）の順。
+
+1. 全部の生きている窓に、添字の昇順で op 27。応答の a/ag が GState の値と違えば、古い GX を close（戻りは見ない）して attach し直す（オフスクリーンの中身は失われ、その行は無効になる。装置の故障と登録のやり直しの時だけ）。bound=0 の窓は、新しい S を作る → op 26 → 0 なら古い S を free して差し替え、全面を invalidate。負なら新しい S を返し、最初の負 rc を覚えて次の窓へ進む。
+2. 1 で負があれば、op 2 を出さずにその rc を返す（読んだイベントは無い。次の POLL が同じ手順をやり直す）。
+3. gfx2_draw_flush → 内部の op 2（client.rs の非公開の関数。公開の call と shlib.rs の os32gui_raw_call は op 2 に INVAL を返す）→ 未読を out に複製し、複製した件数だけ head を進める。
+4. out の中の sub=1 の Configure を前から順に処理する。新しい S を作る → 内部の op 19 → 0 なら古い S を free して差し替え、out から同じ窓の Configure と PAINT を全部除く。面の作成が負（19 は 0 回）か 19 が負（新しい S を返す）なら、その 1 件を RESIZE_FAILED に置き換える。
+5. 残りを元の順で詰めて件数を返す。on_overflow・on_raw・個別の callback は、app.rs がこの戻りの後に呼ぶ。
+
+#### shlib の表（M2b-5）
+
+- 版 3・125 欄。欄124 を末尾に足す。
+
+```c
+/* 欄124。同じ AS の全画面のアプリが、自分の所有 GX の画面に shlib の描画を出す時に 1 回呼ぶ。 */
+int os32gui_shlib_borrow(GX *owner);   /* gfx2_draw_borrow_display(owner) を GState の GX にする */
+```
+
+- 欄0（os32gui_shlib_init）は KAPI を受け取るだけにし、面は掴まない。その後に欄1（os32gui_client_init。窓の client）か欄124（全画面）のどちらか一方を呼ぶ。もう一方を後から呼ぶと BUSY。借用の返却は既存の欄（os32gui_gfx_detach）が gfx2_draw_close を呼ぶ。sdk/rust/os32api/src/gui/stub.rs に E_SHLIB_BORROW＝124、SHLIB_NFUNC＝125。stub.rs の check_gfx は欄0 の呼び直しをやめ、画面の情報の照会だけにする。欄124 を使う今の木のプログラムは userland/rust/gdi_test の 1 本で、同じ枝番（M2b-5）で全部を移す: gfx2_draw_enter で所有 GX を取る → 欄124 → 自分の描画は GX、文字と部品は shlib → gfx2_draw_present → 借用の返却 → gfx2_draw_close。数えの読みは kdebug_call。旧の init・確定・shutdown は残さない。
+- 欄16・47 は名前を os32gui_reserved_16（戻り i32 の NOSYS、出力は書かない）・os32gui_reserved_47（戻りなし、出力は書かない）にする。stub.rs は定数 E_RESERVED_16・E_RESERVED_47 だけを残し（tools/mkshlib.py の番号と名前の照合が通る）、呼ぶ関数と draw.rs の stats・try_stats を外す（client.rs の stats は M2a-2 で外してある）。mkshlib.py の sym_to_const の special の 2 行を外す。同じ枝番で、userland/rust/libos32gui_stub の client.rs の stats（E_CLIENT_STATS を呼ぶ包み）と draw.rs の stats（E_GFX_STATS を呼ぶ包み）、lib.rs の stats の再公開を外す（定数の名前を替えるとコンパイルできないため）。包みの呼び手は、今の木では M2a-2 で替えた gui_bench だけ。
+- 表の版と wire の版を分ける変更（export 4・wire 3）は詳細6 の 6a の持ち物で、M2 は入れない（M2 は 3 と 3 で、今の packer の照合のまま通る）。R1 は 6a の後なので、分かれた形を前提にする。
+
+#### PowerMac の静的な client（M2b-6）
+
+PowerMac は shlib を持たない（2026-12-05 のユーザーの選択）。同じ libos32gui を静的にリンクし、C からは shlib.rs の os32gui_* を同じ名前・同じ署名で直に呼ぶ。
+
+- 新設 sdk/include/os32/os32_gui_client.h（GNU89）に、guiprob が使う分の宣言（os32gui_shlib_init・os32gui_client_init・os32gui_poll・os32gui_wait・os32gui_commit・os32gui_win_create・os32gui_win_destroy・os32gui_win_client_rect・os32gui_create_window_surface・os32gui_fill_rect）を置く。
+- KAPI の記号（os32_kapi_v89）は、USER の CRT と userland/rust/libos32gui/src/cfgro.rs の両方が定義している。libos32gui に cargo の feature を 1 つ（shlib）足し、cfgro.rs のその定義と、shlib.rs の表（.shlib_hdr の global_asm）は feature が有効な時だけ組む。無効の時、cfgro.rs は同じ記号を extern で引く（CRT の定義を使う）。build/programs.mk の libos32gui.shlib 用の cargo だけが --features shlib を付ける。静的な client は付けない。
+- build/ppc-user.mk に、libos32gui を powerpc-os32-none で組む規則（今の PPC_GUI_LIB と同じ cargo の形、-p libos32gui、feature なし、出力は別の target-dir）と、guiprob の .elf のリンクへの追加（その archive、PPC_GFX2、userland/lib/cfg と userland/lib/host と lib/utf8.c を PPC_USER_FLAGS で組んだオブジェクト）。
+- userland/ppc/guiprob.c は、INIT・窓の作成・イベントの取得を上の口に替える（wm_event は os32gui_wait → os32gui_poll を 1 件ずつ）。PAINT を受けたら os32gui_fill_rect で塗って os32gui_commit(0)。位置の照会は os32gui_win_client_rect。
+- リンクで未定義の記号が出た時は、実装者は埋めずに最後まで流し、全部を 1 枚の一覧で返す（詳細1 §5 の冒頭と同じ止まり方）。設計者が 1 回で埋める。
+
+直接 gui_call を使う物の割り振り。
+
+|プログラム|今の使い方|M2 での扱い|
+|---|---|---|
+|userland/diag の gui_busy.c・trim_front.c・trim_back.c・h2_stack.c・gui_call_test.c・stop_loop.c・av_test.c、h3 の fixture.inc|INIT・窓の作成・POLL・WAIT だけで、描かない|低水準のまま。窓は BIND しない（PAINT は来ない。ほかのイベントは来る）。変更は無い（定数が 3 になる）。gui_busy.c は PAINT を数えて報告するだけで待たない。未 BIND なので数えは 0 になり、ゲストの受入が PAINT の数を見ていれば、その期待を 0 に直す（M2-統合）。|
+|userland/rust/v12_api_test|libos32gui の上に、直接の op 2 が 2 か所|client の poll に替える（M2b-4）。|
+|userland/ppc の guiprob.c・guiprob_exclusive.h|INIT・作成・POLL を手で行う|共通の client へ（M2b-6）。guiprob_exclusive.h の全画面の試行は M2c-7。|
+
+#### R1 の境目
+
+- schema の 23 位置（0・1・2・3・82・83・88〜94・168・169・170・173・174・192・242・257・261・262）の項目を次の形にする。番号 N ごとに名前だけが違う。
+
+```json
+{ "name": "gfx_reserved_0", "retired": {"since": 99, "result": "OS32_ERR_NOSYS"}, "ret": "int", "args": [] }
+```
+
+- since は R1 の機能版（直前＋1。上の 99 は例）。生成は今の sdk/gen_kapi.py の retired の枝をそのまま使い、wrapper は `int __cdecl wrap_gfx_reserved_0(void) { return OS32_ERR_NOSYS; }` になる（共通の C の target は作らない）。C のヘッダは `int (*gfx_reserved_0)(void);`、Rust は引数なし・戻り i32 の欄。位置の照合は既存の kapi_abi（基点の表を R1 で差し替える）。
+- kernel の中の関数は R1-2 では消さない。変えるのは schema と生成物だけ。旧 257 と 358 が共に呼んでいた kapi_osri_show は 358 が使い続ける。旧の実体のうち、R1-2 の後の link map で kernel の中からの参照が無くなった物だけを R1-3 がソースから外す（判定は R1-1 の検査が出す一覧。残る物は残す）。
+- 世代は sdk/kapi.json の generations の kapi_abi を 3→4、shlib_protocol を 2→3。作り直す範囲は全部の OS32X と全部の shlib（GUI と音源の両方。protocol は共通）。make clean → make all で揃う。
+- raw の親の退避と復元（sys/hal/gfx/gfx_core.c の capture_parent・restore_parent の、binding を持たない親の枝と session_read_scan）と、その試験（gfx2_session_switch の原点・未確定 2 画素の場合）は R1-4 が外す（詳細1 の末尾の「後で削る候補」）。
 
 ## 3　旧入口の棚卸しと大きさ
 
@@ -254,6 +538,51 @@ raster は所有 GX の現 DRAW 用。src=NULL の初回は INVAL。add は ARGB
 
 affine の実装は旧角度 LUT と整数の増分（userland/lib/gfx/draw/gfx_rotate.c（gfx_blit_affine））を使い、出力を左上(cx−w/2,cy−h/2)の元寸法 w×h に固定して宛先で clip する。増分 (2cos,2sin,−2sin,2cos)/scale は符号付きゼロ方向除算、元中心基準の8.8座標から画素番号へは算術右シフト8。回転・2倍・端 clip の golden は crop 周囲一周の番兵と dirty 不変も照合する。図形・文字・sprite・保存復元は userland/lib/gfx/libos32gfx.h（gfx_copy_rect・gfx_circle_thick・gfx_bezier2・gfx_scanline_fill） の高位演算を本人面の fill/line/mono/copy/get/put に組み直す。geometry/LUT の整数部は共用。font と tilemap の利用者にも明示的な宛先を渡す。同一 AS の全画面アプリが shlib の描画を併用するときは所有 GX を初期化呼出しで渡して borrow_display。別 AS の窓 client は INIT 応答の a に attach して窓→本人 S を保持する。borrow や GX のポインタを GUI wire に載せない。C/Rust と shlib で別の frame buffer グローバルに再 attach しない。
 
+### 利用機能別の移行（M2c）
+
+§3 の最初の表は KAPI の番号ごとの直接参照。移す単位は利用機能で、旧 KAPI の直呼びと、同じ機能の旧 lib（userland/lib/gfx の libos32gfx.h・gfx_font.h・lconsole.h）の入口を分けて並べる。GX と面の持ち主は「画面を取るプログラムの main」の 1 つで、lib は面を自分で開かず、呼び手から宛先を受け取る。接続は両 CPU とも静的な libos32gfx2.a。PC-98 の窓のアプリだけ libos32gui.shlib（§2.6 の client）。
+
+|利用機能|旧 KAPI（番号）|旧 lib の入口|今の木の呼び手|新しい形と持ち主|枝番|
+|---|---|---|---|---|---|
+|全画面の取得と終了|0・1・2|libos32gfx_init・libos32gfx_attach・libos32gfx_attach_checked・libos32gfx_check・libos32gfx_shutdown|userland/diag の C の探針、userland/rust の hello_gfx・font_test・t5a_display・gdi_test、userland/ppc の dispprb・gfx2prob・surfprob・v89probe、sdk/example/hello、userland/shell の cmd_filer.c|main が gfx2_draw_enter（200 行は gfx2_draw_enter_200）で所有 GX を取り、gfx2_draw_close で返す。userland/shell/shell.h の sh_gfx_restore は外す（close が leave する）。|gdi_test は M2b-5。ほかは M2c-6・M2c-7|
+|確定|3・83・91・92・93|gfx_present・gfx_flush・gfx_copy_rect の通知|同上と userland/lib/tilemap・userland/lib/filer|gfx2_draw_present（全面は NULL、部分は矩形）。手で積む dirty は外す（書いた画素が dirty になる）。|gdi_test は M2b-5。ほかは M2c-5・M2c-6・M2c-7|
+|基本の図形|169・170・261・262|gfx_clear・gfx_pixel・gfx_get_pixel・gfx_hline・gfx_vline・gfx_line・gfx_rect・gfx_fill_rect・gfx_copy_rect と gfx_cmd の一群|同上と userland/lib/filer|呼び手が gfx2_draw_fill・line・put・get・copy を宛先の面に直に呼ぶ。|M2c-5・M2c-6・M2c-7|
+|高位の図形|—|gfx_fill_tri・gfx_circle・gfx_fill_circle・gfx_ellipse・gfx_fill_ellipse・gfx_arc・gfx_circle_thick・gfx_bezier2・gfx_bezier3・gfx_bezier3_thick・gfx_scanline_fill と辺の表の一群、lconsole の一群|今の木に呼び手は無い|移さない（PM 決定 2026-12-11。呼び手の無い機能を足さない、[POLICY_DEV](../../POLICY_DEV.md) §10）。R1-3 で旧 archive と一緒に無くなる。外部の apps・game が要る時は H-7 の再開の時に決める。|—|
+|面・sprite・保存と復元|90・242|gfx_create_surface ほか面の一群、gfx_blit・gfx_blit_colorkey・gfx_blit_transparent、gfx_save_rect・gfx_restore_rect、gfx_create_sprite ほか sprite の一群|userland/diag の blit_test・blit_test2・bench_scale2x、userland/lib/tilemap|面は gfx2_draw_create（本人の S）、blit は gfx2_draw_copy（鍵は raw_key）、保存と復元は get・put（バッファは呼び手）。sprite は下の形。画面の直の番地（90）と面の貸出（242）は使わない。|M2c-3・M2c-5・M2c-6|
+|文字|—|gfx_draw_font・kcg_set_scale・kcg_draw_ank・kcg_draw_kanji・kcg_draw_utf8・gfx_putchar|userland/diag、userland/lib/filer|下の形（宛先と倍率を引数で渡す）。|M2c-4|
+|色|88・89・174|—|userland/diag の gfx200_test・hwscroll_probe、userland/lib/tilemap、userland/lib/gfx の gfx_dump.c、userland/rust の gdi_test|gfx2_draw_palette（旧 RGB444 は ×17）、読みは KAPI の gfx2_palette_get。174 は WM だけが使っていた口で、§2.6 の色の貸出が置き換える。|gdi_test は M2b-5。ほかは M2c-5・M2c-6・M2c-7|
+|回転・200 行・行ごとの色|1・94|gfx_blit_rotated・gfx_blit_affine・gfx_raster_clear・gfx_raster_add・gfx_present_raster_only・gfx_present_with_raster|userland/diag の rotate_test・gfx200_test・gfx_demo200|上の「ライブラリ固有の後継」（L0 で実装済み）。|M2c-2・M2c-6|
+|画面の移動|82|—|userland/diag の hwscroll_probe、userland/lib/tilemap の tilemap_bg.c、userland/ppc の dispprb|本人の面の重なる copy と露出行の描き直し。原点の循環は呼び手が持つ。|M2c-5・M2c-6・M2c-7|
+|画面の情報と所有者|168・192|—|下の「診断の採取元」|同左|M2c-7|
+|OSRI の表示|257|—|userland/ppc の dispprb|358（同じ path と duration）|M2c-7|
+
+**高位の関数の形。** 移すのは、今の木の呼び手が使っている sprite と文字、その中で要る共通の部だけ。宣言は新設 userland/lib/gfx/libos32gfx2.h（GNU89。build/sdk.mk の今の規則で SDK に入る）、実体は userland/lib/gfx/v2 の新設 text.c・sprite.c（両 CPU の libos32gfx2.a に wildcard で入る）。規則は 1 つ: 旧名の gfx_ を gfx2_draw_ に替え、第 1 引数に宛先の GXSurface を足し、色は GXColor にする。中の画素の書込みを gfx2_draw_fill・line・put・get・mono・copy に替えるだけで、算法は今のソースのまま移す。暗黙の状態（現在の画面、倍率、dirty の抑止）は持たない。
+
+|旧|新|
+|---|---|
+|gfx_draw_font(x,y,pat,w_bytes,h_lines,fg)|呼び手が gfx2_draw_mono を直に呼ぶ。|
+|kcg_set_scale・kcg_draw_ank・kcg_draw_kanji・kcg_draw_utf8|gfx2_draw_kcg_utf8(GXSurface *d,int x,int y,const char *utf8,int scale,GXColor fg,const GXColor *bg) と、同じ引数の並びの gfx2_draw_kcg_ank・gfx2_draw_kcg_kanji。倍率は引数。|
+|gfx_putchar|gfx2_draw_putchar(GXSurface *d,int x,int y,int ch,GXColor c)。gfx_puts・gfx_printf は今の木に呼び手が無いので移さない。|
+|gfx_create_sprite・gfx_free_sprite・gfx_draw_sprite・gfx_sprite_save_bg・gfx_sprite_restore_bg|gfx2_draw_sprite_create(GX *g,…)・gfx2_draw_sprite_free・gfx2_draw_sprite_put(GXSurface *d,…)・gfx2_draw_sprite_save・gfx2_draw_sprite_restore。下地は本人の S に get で控える。|
+
+userland/lib/filer・tilemap は、初期化の口に宛先の面の引数を 1 つ足し（呼び手の main が取った画面か本人の S）、中の描画を上の形に替える（M2c-5）。背景や画面の状態を lib が自分で開く事はしない。userland/lib/ui と userland/lib/md は今の木に呼び手が無いので移さない（PM 決定 2026-12-11）。旧 lib に依っていて R1-3 の後は組めなくなるので、M2c-5 で build と配布から外す（§4）。
+
+**診断の採取元。** 旧の診断の口を読んでいる物は、次の採取元に替える。製品の像に測定の口は足さない。
+
+|旧の項目|今の読み手|新しい採取元|枝番|
+|---|---|---|---|
+|173 の 4 つの数え（present_bytes・hw_ops・io_accesses・commits）|userland/gshell の gserial.rs（px）・typical_ops.rs（GOP1）、userland/rust の gui_bench・gdi_test、userland/diag の hal_test.c、userland/ppc の display_probe_stats.h（dispprb・gfx2prob）|既存の KAPI の kdebug_call に op を 1 つ足す（sys/include/gfx_measure_wire.h に GFX_STATS_QUERY、buf は GFX_Stats の 16 B）。受けるのは共通の sys/kern/module/kdebug_call.c の 1 行で、計測の像（KDEBUG_MEASURE）の時だけ今の gfx_stats の中身を返す。製品の像は今の kdebug_call の戻りのまま。読み手は呼出しを 1 つ替える。DRAW の確定の数えは §2.6「GUI wire の型」。|口と数えは M2a-2。読み手は、gui_bench が M2a-2、gdi_test が M2b-5、残り（KAPI の 173 を直に読んでいる物）が M2c-7。|
+|op 6 と shlib の欄16・47|userland/rust の gui_bench（client の stats）|gui_bench が kdebug_call を直に呼ぶ。|op 6 の予約と同じ M2a-2（欄16・47 の予約は M2b-5）|
+|192（画面の所有者）|userland/gshell の fullscreen.rs・input.rs・multiapp.rs|WM の中の全画面の状態（§2.6）。|M2b-1|
+|192|userland/diag の shutdown_probe.c、userland/ppc の dispprb.c|KAPI の gfx2_session_info の owner_app。|M2c-6・M2c-7|
+|168（画面の情報）|userland/gshell の wm.rs・gserial.rs|gx の w・h・fmt と貸出の欄（§2.6）。|M2a-1|
+|168|userland/rust/libos32gui の gstate.rs|§2.6 の client の「画面の情報」。|M2b-3|
+|168|userland/diag の hal_test.c・kapi_cost.c・pegcchk.c、userland/ppc の dispprb.c・guiprob_exclusive.h|KAPI の gfx2_head_info（w・h・mode_id）と gfx2_session_info（形式・色数）。|M2c-6・M2c-7|
+
+gfxdiag のソースは userland/system/gfxdiag.c に置く（userland/diag の物は userland/deploy.yaml で試験の札に限る規則なので、通常の像に入らない）。
+
+像ごとの大きさの見積もり。
+
 |像・所有者|概算と上限|
 |---|---|
 |共通 kernel 両像|session/WM/色を合わせ +3〜6 KiB（提供者分は詳細1・2）。復帰画像は必要時の pitch×高さ/head、旧参照保持で済むものは共有。MINIMAL は選択された提供者だけ。vmkernel.lz4 ≤508 KiB、FD 空き≥64 KiB、kdebug.bin image/mem 各≤256 KiB を最終像で確認。|
@@ -270,12 +599,52 @@ affine の実装は旧角度 LUT と整数の増分（userland/lib/gfx/draw/gfx_
 |K0a（順序 fixture 後）|実装済み（main）。sdk/kapi.json 354〜363 の追加10欄と版98、slot 274 (gfx2_submit) の入力の Rust *const 生成と型付き SDK 宣言、sdk/include/os32/os32_gfx2_draw.h と Rust 対応宣言。sys/kern/exec/shell_service.h/c と userland/gshell/src/ffi.rs に表の取得口・版・32欄。§2.1 の静的探針を両機種、shlib 探針を PC-98 の試験像に置いた。|
 |K0b（K0a）|実装済み（main）。sys/hal/gfx/v2/session.c・session.h（譲渡・停止・親の復帰）、sys/hal/gfx/gfx_core.c（capture_parent・restore_parent・gfx_exit_stop・gfx_enter_for・gfx_leave_for）、sys/kern/exec/appslot.c（appslot_gfx_arm・appslot_gfx_commit）、exec_finish.inc と exec_schedule.inc（通常終了/park の kill）、lease.c（退出の取消）、shell_service.c（欄32 handoff_arm・欄33 head_info）。色表の全更新は詳細1が K1c-確定で実装する。設計より多い実装は末尾「シングルタスクの棚卸し」の候補に並べ、この段では直さない。|
 |L0（K0a 後、結合は1〜3後）|実装済み（main）。userland/lib/gfx/v2/{context,surface,transfer,affine,raster,canvas200,queue,color}.c。queue.c は詳細3と共有し、詳細8の context と借用 GX はその実体を使う。両 SDK の高位 wrapper、build/libs.mk、programs.mk、ppc-user.mk の機種別（共有は PC-98 のみ） の最終リンクは結合の段で行う。|
-|M2a（L0、詳細1〜3の受入後）|os32_gui_shared.h、gui/proto.rs 各約30行（版3、op 19/26/27、kind 17）。詳細1が K1c で供給する window_copy.c の BIND/COPY（欄28〜30）に WM handler を接続。userland/gshell/src/window_bind.rs 約100行新設（BIND の記録、27 の応答、復帰後の a/ag の比較、17 と reclaim_owner からの unbind_window）。wm.rs の描画と確定を resident 表の submit・present_draw へ移す。input.rs は提案/確定の配送、handler.rs、slot.rs、kbdnav.rs、multiapp.rs、scroll_op.rs を接続する。WM 表に欄は足さない。kernel の gui.c は 81 を今のまま保つ。|
-|M2b（M2a）|同 gshell/src/lease.rs 約90行、fullscreen.rs/lib.rs 各約30行。持越しの GFX2-K0B-WM-MUTATIONS（reserve の BUSY の守り、child_exited の予約落とし、launch_returned の owner、fullscreen_restore_pending の awaiting の 4 変異）は、fullscreen.rs に手を入れるこの段が試験の差分で足す（K1c は gshell を変えない）。取得済みの子の 2 回目の gfx_init の文言と戻りは今のまま。userland/rust/libos32gui/src/app.rs（確定 Configure の配送）・window.rs/client.rs（C/Rust 共通 POLL の提案処理） 各約65行、gstate.rs/draw.rs/surface.rs/scroll.rs/shlib.rs と sdk/rust/os32api/src/gui/stub.rs は本人面・同じ表への接続各10〜40行。|
-|M2c（利用操作の受入順）|§3の各 C/Rust 呼び手と lib/ui、tilemap、filer、md、gfx text/geom を利用機能単位で移す（各10〜80行）。diag/gfxdiag.c 新設約140行。既存の両機種の通常像組立と SDK 配布に共通 ELF を登録、各リンク map と像内実体を照合。|
-|R1（最後、並列不可）|schema の23位置を gfx_reserved_番号 に改称、同型の i32(void) NOSYS target へ。予約口は引数/ポインタを読まず出力不変。旧 void のバイナリは世代検査で入口前に拒否。旧 C/Rust wrappers・旧 archive/ASM・import/export を外し、共用する算術/機種内描画は各持ち主へ残す。|
+|M2a（L0、詳細1〜3の受入後）|os32_gui_shared.h、gui/proto.rs 各約30行（版3、op 19/26/27、kind 17）。詳細1が K1c で供給する window_copy.c の BIND/COPY（欄28〜30）に WM handler を接続。userland/gshell/src/window_bind.rs 約100行新設（BIND の記録、27 の応答、復帰後の a/ag の比較、17 と reclaim_owner からの unbind_window）。wm.rs の描画と確定を resident 表の submit・present_draw へ移す。input.rs は提案/確定の配送、handler.rs、slot.rs、kbdnav.rs、multiapp.rs、scroll_op.rs を接続する。WM 表に欄は足さない。kernel の gui.c は 81 を今のまま保つ。枝番は下の「M2・R1 の枝番」（M2a-1〜M2a-5）。|
+|M2b（M2a）|同 gshell/src/lease.rs 約90行、fullscreen.rs/lib.rs 各約30行。持越しの GFX2-K0B-WM-MUTATIONS（reserve の BUSY の守り、child_exited の予約落とし、launch_returned の owner、fullscreen_restore_pending の awaiting の 4 変異）は、fullscreen.rs に手を入れるこの段が試験の差分で足す（K1c は gshell を変えない）。取得済みの子の 2 回目の gfx_init の文言と戻りは今のまま。userland/rust/libos32gui/src/app.rs（確定 Configure の配送）・window.rs/client.rs（C/Rust 共通 POLL の提案処理） 各約65行、gstate.rs/draw.rs/surface.rs/scroll.rs/shlib.rs と sdk/rust/os32api/src/gui/stub.rs は本人面・同じ表への接続各10〜40行。枝番は下の表（M2b-1〜M2b-6 と M2-統合）。行数は下の表の見積もりが今の main に合わせた値。|
+|M2c（利用操作の受入順）|§3の各 C/Rust 呼び手と lib の tilemap・filer、gfx の文字と sprite のうち呼び手が使う分を利用機能単位で移す（各10〜80行）。呼び手の無い lib/ui・lib/md と gfx の図形（geom）は移さずに外す（PM 決定 2026-12-11。§3、下の M2c-3〜M2c-5）。userland/system/gfxdiag.c 新設約170行。既存の両機種の通常像組立に共通のソースの ELF を登録し、各リンク map と像内実体を照合する。SDK の配布は build/sdk.mk の今の規則のまま（libos32gfx2.a とヘッダが入る。sdk/example/hello は M2c-6 で GX に移す）。枝番は下の表（M2c-1〜M2c-7）。|
+|R1（最後、並列不可）|schema の23位置を gfx_reserved_番号 に改称、同型の i32(void) NOSYS target へ。予約口は引数/ポインタを読まず出力不変。旧 void のバイナリは世代検査で入口前に拒否。旧 C/Rust wrappers・旧 archive/ASM・import/export を外し、共用する算術/機種内描画は各持ち主へ残す。枝番は下の表（R1-1〜R1-4）。|
 
 K0a/M2/6a/R1 の製品表・包装と import の照合は [境目の表 v4](GFX_LIB2_SHARED.md) の S-P-1〜S-P-2。実行時の版の照合は既存の各 1 回を使い、足さない。exec の読み込み（sys/kern/exec/os32x_hdr.c（os32x_layout_check）の KAPI ABI 世代と shlib protocol）、shlib の登録（sys/kern/mm/shlib.c）、client の bind の export 版、GUI の INIT の arg。件数と順序は包装の時に mkshlib が確かめる。R1 は全移行後に schema→生成→両 CPU の OS32X 更新、PC-98 の shlib 再包装・loader 同期を行い、機能版も直前+1。R1 で KAPI ABI 世代を 3→4、shlib protocol を 2→3 に上げる。これで旧世代のバイナリは exec の読み込みで拒否される。移行中の gfx_osri_show と新358は同じ実 target。apps/game は H-7 の再開承認に従う。
+
+### M2・R1 の枝番（今の main に合わせた割り付け）
+
+上の表の M2a・M2b・M2c・R1 の行を、半日〜1 日の枝番に割る。境目の形は §2.6、受入は §5 の「M2・R1 の枝番ごとの受入」、既存の検査は §6。行数は目安。
+
+登録の規則（今の main）。
+- userland/gshell/src と userland/rust/libos32gui/src の新しい .rs は、親（lib.rs）に mod の 1 行を足す。build/sources/ownership.mk は置き場の規則に入るので行を足さない。
+- userland/lib/gfx/v2 の新しい .c は、build/libs.mk の GFX2_SRC と build/ppc-user.mk の PPC_GFX2_SRC の wildcard で両 CPU の libos32gfx2.a に入る。ownership.mk に `OWN_COMPILE += userland/lib/gfx/v2/<名前>.c|pc98|powermac` を足す。
+- sys/hal/gfx/v2 の変更は両機種で組まれるので ppc_common_compile も回す。新しい .c は足さない。
+- sdk/include/os32 と userland/lib/gfx の新しいヘッダは置き場の規則と build/sdk.mk の今の複製の規則に入る。行を足さない。
+- 両 CPU の新しいプログラム（gfxdiag・gfx2_r1）は、x86 が build/programs.mk の DEFINE_TEST（第 4 引数に置き場、リンクは GFX2_OBJ）と、C_SYSTEM か C_TESTS の除外の並び・programs の依存の並び・build/app.conf の行。PowerMac が build/ppc-user.mk に userland/diag/snd2_test.c と同じ形の compile の規則・PPC_USER_APPS への追加・.elf のリンクに PPC_GFX2。ownership.mk に OWN_COMPILE の 1 行（pc98・powermac）、tests/registry.toml の c_dialect と ring3_instructions のプログラムの一覧に 1 行ずつ。
+- host の fixture は tests/support/fixtures/gfx2 に .rs か .c、tests/gfx に runner、tests/registry.toml に検査（spec はこの文書の §5 の見出し、basis は §2.6）。gshell の実物を組む fixture は、今の gfx2_session_handoff と同じ形（実ソースの関数や module を取り込み、ほかの module は fixture の中の代わりの定義、host の rustc）。両 endian で見る物は、gfx2_draw_abi と同じ形（i686-os32-none と powerpc-os32-none で組み、qemu-i386・qemu-ppc で走らせる）。
+- 触る検査は、枝番の差分に .claude/skills/os32-touched-checks/touched_checks.py を回して引く。新設・変更した検査は --mutate も完走する。
+
+|枝番（依存）|触るファイルと見積もり|
+|---|---|
+|M2-準　GX の契約（詳細3 の F-2 の後。main に直に入れる）|userland/lib/gfx/v2/context.c 約 70 行の入替え（gx_quiesce・gx_screen_rebind・gx_head_now の新設、gfx2_draw_mode と gfx2_draw_close の順、WM の head 0）。userland/lib/gfx/v2/gx_internal.h に宣言 3 行。tests/support/fixtures/gfx2/gx_mpeg.inc の sdk_mode_set・sdk_screen の模型に、成功で sid と面世代を進める枝。|
+|M2a-1　WM の GX と描画（M2-準と §2.6 の基点。ここから M2b-6 までは統合の枝）|新設 userland/gshell/src/gx.rs 約 170 行。lib.rs 約 25 行（起動・CUI への切替・終了）。wm.rs 約 60 行（queue_present・flush_present・composite_full・read_screen_info・install_system_palette、REGEN の枝を外す）。chrome.rs・desktop.rs・taskbar.rs・startmenu.rs・modal.rs・fep.rs・text.rs・cursor.rs・movecopy.rs・gserial.rs・ffi.rs の描画の呼出しの置換え 約 70 行。新設 fixture gfx2_wm_gx。|
+|M2a-2　wire 3 と窓の BIND（M2a-1）|sdk/include/os32/os32_gui_shared.h・sdk/rust/os32api/src/gui/proto.rs 各約 30 行、docs/tasks/gui/PROTO_LAYOUT.md、userland/rust/libos32gui/src/shlib.rs の版の 1 語、userland/gshell/src/reqs.rs 約 25 行。新設 userland/gshell/src/window_bind.rs 約 130 行。handler.rs 約 40 行（op_init・表・emit_paints_win の門）、damage.rs 3 行、wm.rs 約 15 行（Win の bind、destroy_window・reclaim_owner の drop_bind）。sys/hal/gfx/v2/surface.c 約 12 行と a0_weak.c・sys/kern/exec/shell_service.c の 1 行（shell の交代の片付け）。外す名前の全部の参照（handler.rs の op_stats と表、userland/rust/libos32gui/src/client.rs の import と stats、shlib.rs の os32gui_client_stats の本体）。旧の resize の要求を止める（client.rs の win_resize を NOSYS の本体に）。数えの採取元（sys/include/gfx_measure_wire.h と sdk/rust/os32api/src/gui/types.rs の番号、sys/kern/module/kdebug_call.c の 1 行、sys/hal/gfx/v2/draw_dirty.c の gfx2_commit_bound の回数の数え 約 4 行、6 つの提供者の native の present のバイトの数え 各 1〜2 行）と userland/rust/gui_bench 約 10 行。新設 fixture gfx2_wm_bind。|
+|M2a-3　COMMIT と SCROLL（M2a-2）|handler.rs の op_commit 約 70 行の入替え、scroll_op.rs 約 30 行。新設 fixture gfx2_wm_commit。|
+|M2a-4　提案と確定（M2a-3）|wm.rs 約 50 行（Proposal、set_outer・maximize・restore_size）、input.rs の emit_configure 約 25 行、kbdnav.rs 約 6 行、handler.rs 約 25 行（op_poll・emit_configures・wake_ready）、multiapp.rs 約 6 行、ring.rs の remove_window 約 35 行、window_bind.rs の応答の枝 約 25 行。新設 fixture gfx2_wm_propose（tests/support/fixtures/gfx2/poll_order.py の代理と検査 gfx2_poll_order はこれに替えて外す）。|
+|M2a-5　復帰と再 BIND の待ち（M2a-4）|window_bind.rs の after_restore・wake_pending 約 30 行、handler.rs の op_wait 3 行、multiapp.rs 3 行。新設 fixture gfx2_wm_resume。|
+|M2b-1　全画面の譲渡（M2a-5）|fullscreen.rs 約 60 行の入替え、lib.rs 約 40 行（run_program・restore_screen・after_exec・switch_cui、色の退避と repaint_full を外す）、wm.rs の save_palette・restore_palette を外す、input.rs 1 行、multiapp.rs 3 行。tests/support/fixtures/gfx2/gfx2_wm_handoff.rs と gfx2_wm_suspend.c の付け替え、持越し GFX2-K0B-WM-MUTATIONS の 4 変異。|
+|M2b-2　色の貸出（M2b-1）|lease.rs 約 150 行（要求の表・Eff・request・reconcile）、wm.rs 約 15 行（Win の欄、GuiState の貸出の範囲を gx の欄へ）、handler.rs 約 6 行。新設 fixture gfx2_wm_lease。|
+|M2b-3　client の面と BIND（M2a-3。M2b-1・M2b-2 と並行可）|userland/rust/libos32gui/src の gstate.rs 約 50 行、client.rs 約 40 行（init・commit）、window.rs 約 60 行、surface.rs 約 40 行、draw.rs 約 150 行（Painter）、scroll.rs 約 25 行、ffi.rs（旧 lib の宣言を外す）。client.rs の win_resize を GX での交換に（新しい S → 28 B の 19）。新設 fixture gfx2_gui_client の前半。|
+|M2b-4　client の共通 POLL（M2b-3・M2a-4）|client.rs の poll 約 90 行、window.rs 約 60 行（提案の応答・再 BIND）、app.rs 約 15 行、shlib.rs 3 行（os32gui_raw_call の op 2）、userland/rust/v12_api_test 約 10 行。fixture gfx2_gui_client の後半。|
+|M2b-5　shlib の表と包装（M2b-4）|shlib.rs 約 25 行（版 3・125、欄124、欄16・47 の予約、欄0）、sdk/rust/os32api/src/gui/stub.rs 約 25 行、client.rs・draw.rs の stats を外す、tools/mkshlib.py 2 行。userland/rust/libos32gui_stub の client.rs・draw.rs の stats の包みと lib.rs の再公開を外す。userland/rust/gdi_test 約 60 行（取得・描画・確定・close を GX に、shlib は欄124、数えは kdebug_call。旧の init・確定は残さない）と build/programs.mk の gdi_test のリンク（GFX2_OBJ）。|
+|M2b-6　PowerMac の静的な client と guiprob（M2b-5）|新設 sdk/include/os32/os32_gui_client.h 約 40 行、build/ppc-user.mk 約 25 行、userland/ppc/guiprob.c 約 80 行。userland/rust/libos32gui の Cargo.toml に feature の shlib、cfgro.rs と shlib.rs の該当の定義に cfg の 2 か所、build/programs.mk の libos32gui.shlib 用の cargo に --features shlib。|
+|M2-統合　切替と両像の受入（M2b-6）|統合の枝を main に入れる。直す物は、直接 gui_call の探針の PAINT の数えの期待（§2.6 の表）だけ。§5 の「両像 GUI」をゲストで受け入れる。|
+|M2c-1　gfxdiag（M2-統合）|新設 userland/system/gfxdiag.c 約 170 行（display・owner・surface・mode・rotate と、同じ ELF を引数 child で起動する子）。build/programs.mk（DEFINE_TEST、C_SYSTEM の除外、programs の依存）、build/app.conf に `userland/system/gfxdiag 98 0 gfx`、userland/deploy.yaml に /bin/ と programs の札の行。build/ppc-user.mk に compile と PPC_USER_APPS、.bin の包装に --gfx を付ける専用の規則（今の gshell.bin の形）。build/targets/ppc-powermac.mk の ROOT_BINS に、KB_MUCOM_BIN と同じ置き方の gfxdiag.bin。新設検査 gfx2_gfxdiag_image。|
+|M2c-2　SDK 固有操作の golden（M2c-1）|新設 fixture gfx2_sdk_golden（affine・rotated・200 行・行ごとの色）。gfxdiag の rotate に同じ入力。|
+|M2c-3　sprite（M2-統合）|新設 userland/lib/gfx/libos32gfx2.h、userland/lib/gfx/v2/sprite.c（今の gfx_sprite.c の、呼び手が使う作成・解放・描画・下地の保存と復元）。書込みの置換えで 10〜80 行。呼び手の無い図形（円・楕円・弧・ベジェ・走査線の塗り・辺の表）は移さない。|
+|M2c-4　文字（M2c-3）|新設 userland/lib/gfx/v2/text.c（今の userland/lib/gfx/text の gfx_kcg.c と、gfx_font.c の gfx_putchar）。lconsole.c と gfx_puts・gfx_printf は呼び手が無いので移さない。|
+|M2c-5　lib と shell（M2c-4）|userland/lib/filer・tilemap の初期化の口に宛先の面を足し、描画を新しい形へ（各 10〜80 行）。userland/shell/cmd_filer.c と shell.h の sh_gfx_restore。build/libs.mk の filer・tilemap の include とリンク。呼び手の無い userland/lib/ui と userland/lib/md は移さずに外す: build/libs.mk の 2 つの archive の規則・INC の行・ALL_LIB_ARCHIVES の 2 行、build/sdk.mk の SDK_LIB_HEADER_DIRS の ui・md、build/sources/ownership.mk の OWN_COMPILE の 4 行と OWN_PLACEMENT の 2 行、tests/registry.toml の sources の該当の行、ソースの 2 つのディレクトリ（履歴に残る。外部の apps・game が要る時は H-7 の再開の時に GX の上で戻す）。|
+|M2c-6　PC-98 の C の診断（M2c-5）|userland/diag の bench・bench_scale2x・gfx200_test・gfx_demo200・blit_test・blit_test2・rotate_test・hwscroll_probe・pegcchk・hal_test・shutdown_probe・gfx2_i1・gfx2_i2・gfx2_i3・gfx2_rh・kapi_cost・demo_tile・tile_bench と sdk/example/hello（各 10〜80 行）。hal_test の数えの読みは kdebug_call へ。sdk/example/hello/Makefile の LIBS を -los32gfx から -los32gfx2 に替える。build/programs.mk のリンクを GFX2_OBJ に。1 日に収まらなければ、取得と確定だけの物と、面・回転・200 行を使う物の 2 回に分ける。|
+|M2c-7　Rust と PowerMac の診断、残りの数えの読み手（M2c-6）|userland/gshell の gserial.rs・typical_ops.rs の数えの読みを kdebug_call へ（口は M2a-2 で入っている）。userland/rust の hello_gfx・font_test・t5a_display・lease_test、userland/ppc の dispprb.c・gfx2prob.c・surfprob.c・v89probe.c・display_probe_stats.h・guiprob_exclusive.h（各 10〜80 行）。|
+|R1-1　引退の検査（M2c-7 と詳細4〜7 の受入の後。以下は順に 1 本ずつ）|着手の条件: docs/tasks/DEFERRED_TESTS.md の GFX2-TRI-SELECT-CLOSE（Trident の選択が configure の失敗や資源の不足で落ちた時に active の Trident を閉じるか。2026-12-11 のユーザー決定で「Trident の段 E の再開か R1 の前」に確かめる持越し）を、詳細2 の fixture で注入して確かめ終えている事。R1-1 の依頼の前に PM がその結果を確かめる。新設検査 gfx2_r1_retired（§5）。この枝番では旧 23 名の現役の呼出し 0 件だけを判定し、残りの判定は R1-2・R1-3 で有効にする。新設の両 CPU の探針 userland/diag/gfx2_r1.c 約 40 行。ゲストへの届け方もこの枝番で入れる: PC-98 は userland/deploy.yaml に /usr/bin/ と試験の札の行、PowerMac は受入の像を KB_ROOT_BINS に gfx2_r1.bin を渡して組む（tools/sound/snd2/README.md の snd2test と同じ make の形。依頼文にその 1 行を書く）。|
+|R1-2　schema・生成・世代（R1-1）|sdk/kapi.json の 23 位置と generations・version。生成物（sys/kapi/kapi_generated.c、sys/kern/exec/exec_kapi_init.inc、sdk/include/os32/os32_kapi_generated.h、sdk/rust/os32api の kapi_generated.rs ほか）は生成器で作り直し、手で直さない。kapi_abi の基点の表。新設検査 gfx2_r1_generations。make clean → 両機種の make all。|
+|R1-3　旧 lib の除去（R1-2）|build/libs.mk の GFX_SRC・ASM_GFX_SRC・libos32gfx.a の規則を外し、lib/utf8_prog.o を libos32gfx2.a に入れる。build/programs.mk の gshell と libos32gui のリンクから GFX_OBJ を外す。build/ppc-user.mk の PPC_GUI_SRC から userland/lib/gfx の旧ソースを外す。userland/lib/gfx の libos32gfx_core.c・libos32gfx.h・gfx_font.h・lconsole.h・内部ヘッダと draw・geom・text・asm を削除。sdk/rust/os32api/src/lib.rs の mod gfx の旧 extern を外す。ownership.mk と registry.toml の sources の該当行。kernel の旧の実体は、R1-1 の検査の一覧で参照が 0 の物だけ外す。|
+|R1-4　raw の親の枝の片付け（R1-3）|sys/hal/gfx/gfx_core.c の capture_parent・restore_parent の binding を持たない親の枝と session_read_scan の結線、gfx2_session_switch の該当の場合と変異（詳細1 の末尾の「後で削る候補」）。|
 
 ## 5　受入項目 → 試験と変異
 
@@ -291,13 +660,49 @@ K0a/M2/6a/R1 の製品表・包装と import の照合は [境目の表 v4](GFX_
 |M2 wire|INIT 0/2→VERSION、op ごとに slot の持ち主、未知 op、内部80拒否、6/32/33 NOSYS を両 endian で照合 → 割当後に版検査/32再利用。 81 は既存の epoch の検査のまま、正 epoch で一度成功し誤 epoch は拒否 → epoch の消費を外す。|
 |M2 BIND|本人の S で 26 が成功（正常系）。両世代、fmt/寸法を各一つ崩す。他人の窓への 26・19 は今の INVAL で、欄28 の呼出し0。resize 失敗は旧 issued/面、成功は client が旧 S を一度返す → 交換前に旧面を落とす。 最大化/復帰の NOSPC→同じ操作を再試行、期限なし WAIT とリング満杯後に sub=1 一度→19成功後 sub=0 一度 → maximized 先行更新／append 失敗で配送済みにする。 park 中に A をリングへ配送し、同寸法・別外形の B を次案へ置く。A の19は A の3項目だけを確定。別走行で A を未読のまま POLL→保持、消費して19なし→次 POLL で取り下げ→B の19が B を確定。C/Rust とも overflow＋raw＋提案 A の同一バッチで各 callback に同寸法の自発 resize を要求させ、最初の19が A の内部応答であることを照合。別走行で候補 NOSPC の後、旧外形/maximized/restore 不変と RESIZE_FAILED 1件、次の本人 POLL で A 取下げ → on_raw/on_overflow を先に配送／NOSPC で外形を先に変える。確定 pending が一度も立たない次案も満杯解除後一度届く → 配送済み案を上書き／POLL の候補を確定 pending だけに戻す。 直接取得も共通 POLL を通し、片窓 NOSPC の負 rc と ID、別窓の通常イベントを C/Rust とも各1件 → 単一の負 rc で POLL を終了／手動 head 更新に戻す。|
 |M2 復帰|子の間に adapter の世代を進めて a/ag が変わる復帰。窓が再 BIND する前の画面が、譲る直前の画面と窓の client の画素まで全画素で一致 → 復帰の後に全面を下地で塗る。 WM が起動で DRAW を取った直後に窓を 1 つ開き、その窓が client の一部だけを COMMIT した状態で全画面の子を起動→復帰。譲る直前の画面の採取と復帰の後の画面が全画素で一致 → 最初の描画で全面を塗らない（窓の外形を抜く）／全部の確定を dirty の合成だけにして最初の全面の合成を外す。 同世代では同じ S に全面 PAINT、失効では無入力・期限なしの park から27→26へ → derived_ready と WAIT 即時の各条件を個別除去。 保存 ag の不一致→27 の bound=0 → 保存 ag の比較を外す。 別 AS の2窓で片方だけ面が失効→その窓の COMMIT が STALE、次の27が bound=0、他方の窓は存続。 窓だけの子の内部80で他窓の bound/issued 不変 → 戻り0にも実復元 bit を立てる。|
-|M2 COMMIT/SCROLL|重なる2窓、native COPY と rows で front・backing・issued を別々に照合、SCROLL は露出分 PAINT → 遮蔽除外を削る/issued 全消去/別人を通常 submit で許す。 4面転送の最終行に16で書込み0 → 最終行の事前検査を省く。2番目の矩形の copy_window を装置の故障でない負 rc にし、COMMIT がその rc を返す。1番目だけが確定済みで issued から除かれ、残りは転送0・確定0、WM の damage と PAINT の発行は増えない。アプリが COMMIT を呼び直すと残りが確定 → 失敗分の issued を消す／WM が残りを自分で確定する。 WM の damage に透明穴付き MONO を置き、確定後も穴の画素と dirty が変わらない → 矩形の全面を dirty にする。 82 を負 rc にし、client の 5→PAINT→4 で移動域が描き直る → client の 5 を除く。owner 回収では窓破棄が slot 返却に先行 → 順を逆にする。|
+|M2 COMMIT/SCROLL|重なる2窓、rows の経路で front・backing・issued を別々に照合（標準4面と packed の 2 つの提供者。窓の面は SYSMEM に限るので装置の COPY の経路は無い、§2.6）、SCROLL は露出分 PAINT → 遮蔽除外を削る/issued 全消去/別人を通常 submit で許す。 4面転送の最終行に16で書込み0 → 最終行の事前検査を省く。2番目の矩形の copy_window を装置の故障でない負 rc にし、COMMIT がその rc を返す。1番目だけが確定済みで issued から除かれ、残りは転送0・確定0、WM の damage と PAINT の発行は増えない。アプリが COMMIT を呼び直すと残りが確定 → 失敗分の issued を消す／WM が残りを自分で確定する。 WM の damage に透明穴付き MONO を置き、確定後も穴の画素と dirty が変わらない → 矩形の全面を dirty にする。 82 を負 rc にし、client の 5→PAINT→4 で移動域が描き直る → client の 5 を除く。owner 回収では窓破棄が slot 返却に先行 → 順を逆にする。|
 |M2 色|重複/離れた lease、末尾1色/越境/周回、of_fb の OSRI 解除後の保存画素 → A復元前に B 元色を採取/失敗前に通知。 2 つ目の head の更新の故障は IO・adapter は LOST・通知0・論理表と lease は旧のまま（詳細2 §5） → 1 つ目の成功で通知する。|
 |M2 SDK 固有操作|§3 の回転/affine/論理200行/ラスタを共通入力で確定画素と照合 → LUT の符号反転/最終行除外/開始行の反映を一行遅らせる。|
 |両像 GUI|通常像で窓作成→PAINT→部分 COMMIT→resize→STOP と単独全画面→CUI。PC-9821/PPC で同じ操作・通知・終了結果 → 一方の包装から GFX 宣言を除去。|
 |両像 gfxdiag owner|親 enter→中央2×2 R と周囲を物理色 A で確定→R と隣接1画素に異色 B を描き flush のみ→exec_run（sdk/kapi.json（exec_run））で別 ID の owner-child に a/head/R を数値で渡す。子は enter せず raw present と present_draw に同じ R を渡す。present_draw は別 owner で BUSY。raw present は今の grant の判定のまま（owner は照合しない。PC-98 の CUI で grant が通れば 0・表示不変、通らなければ BUSY。詳細1 §5 P）。どちらでも実 scan の R は A のまま。親は exec_last_result（sdk/kapi.json（exec_last_result）、既存の子検査 userland/diag/gfx2_i1.c（child））の正常/0 と実 scan R=A を照合→同 R を親 present_draw→fence 完了→R=B/周囲=A→leave/CUI。host は plane/VRAM/firmware FB、guest は検査用 kdebug または二時点の外部画面採取。→ 子の present_draw の owner 検査除去、親の転送除去、部分を全面にする変異を別々に実行。|
 |両像 gfxdiag display/surface/mode/rotate|無引数=display、表示は部分確定、surface は作成→put/get→free、mode は列挙/有効 mode 往復、rotate は非対称入力の確定画素。OK は「gfxdiag 項目 OK」/0、FAIL と rc/1、未知引数 usage/2。PPC は保護行外を使用。→ 一像だけ収録除外/rotate のキーを上書き。|
 |R1 引退|23名のソース参照・生成表・Rust FFI・shlib import/export・両像 map を照合し現役呼出0。両 CPU clean→all、旧世代 OS32X と PC-98 の旧 shlib はロード時拒否、現世代から全予約番号で NOSYS。→ 旧 target 1件残置/旧世代を許可。|
+
+### M2・R1 の枝番ごとの受入
+
+上の表の M2・R1 の行を、枝番の host fixture に割る。画素（front・backing）と提供者の戻りは、詳細1・2 の既存の検査（gfx2_pc98_window・gfx2_pc98_pixels・gfx2_packed_core・gfx2_gf_display・gfx2_of_session）が持つ。M2 の fixture は、WM と client の実ソースを、WM の表（欄ごとに呼出しを記録し、指定の rc を返す模型）と GX の service 表の模型（今の gfx2_draw_l0 と同じ）に結んで、順・回数・戻り・状態を見る。注入点は模型の欄の戻り（欄22・28・29・30・31、gx_quiesce、gfx2_draw_present）と、fixture が持つスロットのリング（head・tail）。両 endian で走らせるのは gfx2_wm_bind と gfx2_gui_client。
+
+|枝番・検査|合格条件 → 落とす変異|
+|---|---|
+|M2-準（既存の gfx2_draw_l0 に足す）|mode の成功で sid と面世代が進む模型で、旧 screen と借用 GX の操作が STALE、新 screen に描ける（持越し GFX2-L0-MODE-STALE を閉じる）。負 rc で世代が同じ時は screen_surface(DRAW) の呼出し 0・旧 screen は有効。§5 の L0 文脈の行の、head_info の成功と失敗の 2 つの枝・flush が STALE の close・leave が IO の close。gx_screen_rebind は、世代が同じなら screen と借用を保ち、違えば借用が STALE・自分の面の記録 0・queue 空・新しい screen、adapter_gen が負ならその rc。head 1 だけが attached の模型で gx_enter_wm は INVAL・leave 1 回。 → 既存の変異のうち gfx2_keep_rejected_candidate・gfx2_read_lost_head・gfx2_draw_l0_fixed_candidate・gfx2_draw_l0_current_screen・gfx2_draw_l0_input_alias は置換先を新しい順の行に付け替えて残す。gfx2_draw_l0_drop_pending は「head_info が失敗した時に候補を leave の前に返す」に、gfx2_draw_l0_repeat_leave は「flush が STALE の close を unlock の負で止める」に替える。足す変異は、rebind で借用を失効させない／WM の head を attached の最小番号にする。|
+|M2a-1　gfx2_wm_gx|実 gx.rs と wm.rs の queue_present・flush_present・composite_full。描画の口が screen 宛の命令になり色は番号。2 矩形を積み、先に出る方の確定が 0・次が負なら、その rc が返り列に 1 つ残って、次の flush で 1 回だけ出る。全画面の間は積まず出さない。empty の最初の composite_full は全面の fill が合成より先に 1 回、2 回目は 0 回、最初の全面の確定が負なら次も fill する。 → flush_present が負の時に列を空にする／empty で全面を塗らない／確定の成否を見ずに empty を落とす。 ゲスト（PM）: 両機種で窓なしのデスクトップ・タスクバー・Start・カーソルの移動が出る。|
+|M2a-2　gfx2_wm_bind（両 endian）|実 handler.rs・window_bind.rs・slot.rs・ring.rs。§5 の M2 wire の行（INIT 0・2 は割当 0 回で VERSION、3 は slot と応答 12 B。slot の無い呼び手は INVAL で応答を書かない。未知の op と 6・32・33 は NOSYS で応答不変）。26 の正常（欄28 が 1 回、全面 dirty）、二重は BUSY、他人の窓は INVAL、無い窓は STALE、寸法違いは INVAL（どれも欄28 は 0 回）、欄28 の STALE・INVAL は result に同じ値で bound=0。27 の応答 6 語と、他人の窓で出力不変。未 BIND の窓は PAINT 0 件で Configure は届く。自発の 19 は、bound=0 で STALE、下限未満で INVAL（欄28 は 0 回・外形不変）、欄28 が負なら旧寸法・旧 issued、成功で寸法・issued 空・全面 PAINT。今の寸法と同じ 19（出し直し）は、欄28 が 1 回で issued 空・全面 dirty、外形・Configure の発行・リングは不変。17 は bound=1 の時だけ欄30 が 1 回。owner の回収は、窓ごとの欄30 → 窓の破棄 → slot の返却の順。 → 割当の後に版を見る／32 を表に戻す／26 の BUSY を外す／owned_index を外す／欄28 の前に寸法を書く／PAINT の門を外す／17 の欄30 を外す／回収の順を逆にする。 shell の交代の片付けは既存の gfx2_owner_release に 1 つの場合（GSHELL の面 2 枚 → retire の後 0 枚） → 片付けを呼ばない。 数えは既存の kdebug_display に足す。計測の像で、標準4面の模型に対し: dirty が 0 の矩形と画面の外の確定は commits・present_bytes とも増えない。全面が dirty の矩形の確定 1 回で commits が 1、present_bytes が実際に VRAM へ書いたバイト（1 行のバイト数×行×面の数）。透明の穴で 2 つの run に割れる確定 1 回は commits が 1 で、バイトは 2 つの run の実の転送の和。dirty の半分だけを覆う矩形の部分確定は、矩形をバイトの境界に広げた（右端−左端＋1）バイト×行×面の数（x=3・幅 10 なら 1 行 2 バイト）。2 つ目の run で提供者の present を負にすると commits は 1、バイトは 1 つ目の分だけ。kdebug_call の GFX_STATS_QUERY は 0 と 16 B を返し、size が 16 でなければ INVAL、計測が止まっていれば NOSYS で出力不変、製品の像は出力不変。C と Rust の番号が同じ。 → 空振りを数える／run ごとに commits を足す／バイトを画素数×cpp にする／計測が止まっていても値を返す／Rust の番号を変える。 client.rs の win_resize は NOSYS を返し、旧の 8 B の要求を出さない。 make all が通る（外した名前の参照が残らない）。|
+|M2a-3　gfx2_wm_commit|重なる 2 窓で、欄29 が可視の断片だけに、src は client 座標・dx と dy は画面座標で呼ばれ、断片ごとに確定が 1 回続く。arg=0 は INVAL、他人の窓は INVAL で欄29 は 0 回。(3) の flush が負なら欄29 は 0 回。issued の 2 つ目の要素の欄29 を装置の故障でない負にすると、その rc が返り、1 つ目は issued から除かれ、2 つ目から先は欄29 と確定が 0 回、screen_dirty と PAINT の発行は増えない。呼び直すと残りが確定する。同じ issued の要素の 2 つ目の断片を負にすると、issued はその要素の残りの断片と後ろの要素になり、呼び直しでは欄29 が残りにだけ呼ばれて 1 つ目の断片への再転送は 0 回。issued が 16 件で先頭の要素が 3 つの断片に割れる配置は、転送の前に NOSPC で、欄29・確定は 0 回・issued は不変（前の要素を確定した後に NOSPC にならない）。可視域の外に出た要素は、打ち切りの無い窓では転送なしで issued から消える。打ち切りのある窓（可視の矩形が 16 件を超える配置）では、列から外れていた部分が dirty に戻り、遮蔽を変えないまま、次の POLL の入替えで PAINT が届いて COMMIT で確定する（画面にその部分の新しい画素が出る）。NOSPC の COMMIT では、pending の色の更新（欄31）は 1 回済み、欄29・欄22 は 0 回、issued・dirty は不変。その後に同じ面・同じ寸法の 19（出し直し）を受けると issued が空・全面が dirty になり（外形・最大化・提案は不変）、次の POLL の PAINT → COMMIT が 0 で通る。欄29 の STALE は欄30 が 1 回・bound=0・wake=1 で戻りは STALE、その後の op 4・82 は欄29 が 0 回で STALE、op 5 は 0。SCROLL は横と縦の重なる移動で、宛先の断片ごとに欄29 → 確定、露出は dirty、先頭で COMMIT を呼ばない。82 の欄29 を負にすると全域が dirty でその rc。まだ確定していない issued と重なる元は複写に使われない。元の計算が容量を超える配置は、欄29 が 0 回・戻りは 0・rect の可視の全域が dirty で、次の POLL に PAINT が届く。 → 遮蔽の除外を削る／issued を全部消す／失敗の後も続けて写す／STALE で bound を落とさない／SCROLL の失敗の後に dirty へ戻さない／arg=0 を全窓にする／途中で止まった要素を丸ごと issued に残す／収容の確かめを要素ごとの転送の直前にする／SCROLL の元から issued を引かない／打ち切りのある窓で列の外の部分を落とす／同じ面の 19 を拒む。|
+|M2a-4　gfx2_wm_propose（gfx2_poll_order の後継）|§5 の「順序 + host の fixture の試験」の行と、M2 BIND の行の最大化・復帰・A と B・取り下げ・満杯の後の配送を、実 handler.rs・input.rs・ring.rs・wm.rs の set_outer で通す。寸法が同じ移動は sub=0 だけで外形が即時に変わる。短い out で窓 1 の交換の後、未読の旧 PAINT の直後に窓 2 の配送済み提案が残る場合に、次の POLL で窓 2 の提案が取り下げられず応答の 19 が 1 回通る。本人が提案 A を読んで 19 を出さず、次案 B が待つ時、期限なしの WAIT が即時に戻り derived_ready も真で、次の POLL が A を取り下げて B を 1 回配る。 最大化した窓への出し直しの 19 は最大化と復元の矩形を保つ。読了済みの提案 A がある窓への出し直しの 19 は応答にならず、sent は残り、A の寸法の 19 が後から応答として通る。未読の提案がリングにある時の出し直しは、その位置を動かさない。 → 今の gfx2_poll_order の 4 変異（旧 Configure を残す・旧 PAINT を残す・PAINT を確定通知より先に出す・交換の前の寸法を確定にする）を実ソースの置換えに付け替える。足す変異は、maximized を先に書く／append の失敗で sent にする／sent を上書きする／配送の候補を確定だけに戻す／リングを詰めてほかの窓の位置を直さない／受領後の提案を取り下げない／読まれた sent と next の組を配送できる条件から外す／出し直しで最大化を解く／出し直しを提案の応答にする／出し直しでリングを詰める。|
+|M2a-5　gfx2_wm_resume|§5 の M2 復帰の行の WM の側。a/ag が同じなら bound=1 のまま・issued 空・全面 PAINT・欄30 は 0 回。違えば欄30 が 1 回・bound=0・wake=1・PAINT 0 件で、入力も期限も無い park の owner が ready になり、WAIT は即時に戻る。27 の後は wake=0 で WAIT は眠る。窓だけの子の内部80（実復元 bit なし）ではほかの窓の bound・issued が変わらない。 → derived_ready の条件を外す／WAIT の即時の条件を外す／ag の比較を外す／27 で wake を落とさない／実復元 bit が無くても比べる。|
+|M2b-1　gfx2_session_handoff（付け替え）|全部の確定が負なら arm 0 回・起動 0 件。gx_quiesce が負でも同じ。arm が負なら描画は続く。起動が負なら handoff_arm(a,0) が 1 回で描画が戻る。取得前の park は予約と描画の停止を保つ。park の前に終わった子（起動の戻り 0）と未取得の終了は、描画だけが戻り、取り直しも合成も 0 回。実復元は取り直しが 1 回・全面の fill と合成が 0 回・after_restore が 1 回。取り直しが負なら quit と SWITCH_CUI の要求が 1 回で、以後描かない。復元の失敗（quit）の後の observe は描画を戻さない。USER の op66 の拒否は今のまま。 → gfx2_wm_park_cancels_arm・gfx2_wm_park_resumes_drawing は置換先を新しい observe に、gfx2_wm_flush_failure・gfx2_wm_unlock_failure は「全部の確定の負を無視する」「gx_quiesce の負を無視する」に付け替える（失敗の注入は fixture の gx の口の代わりの定義）。gfx2_wm_user_cui と kernel の 5 変異はそのまま。持越しの 4 変異: reserve の BUSY の守りを外す／child_exited で予約を落とさない／launch_returned で owner を入れない／restore_pending が予約の残る間も真を返す。足す変異は、確定の前に arm する／復帰の後に全面を塗る。|
+|M2b-2　gfx2_wm_lease|実 lease.rs。A と B が重なる・離れる、B の返却、末尾 1 色、越境、first＋count の周回、成分 16 は INVAL、5 件目の窓は NOSPC で要求不変。同じ要求の繰返しは欄31 が 0 回。欄31 が負なら Eff と pending が残り通知 0 件で、COMMIT はその rc を返して欄29 は 0 回、次の周がもう 1 回だけ通す。有効な窓の破棄の後の返却。全画面の間は欄31 が 0 回で、復帰の後に返却すると表が貸す前の元色に戻る。 → A を戻す前に B の元色を採る／失敗の前に通知する／失敗で Eff を入れ替える／全画面の門を外す／表が埋まっても受ける。 提供者の側は、既存の gfx2_of_session に、WM と同じ作りの入替えの表を欄31 と同じ入口（gfx2_palette_apply の first=0）に通す 1 つの場合を足し、OSRI の表示中の部分確定 → 解除の後の保存画素を今の採取点（of_fb の保存画像と模型の FB）で見る。2 つ目の head の故障は既存の gfx2_gf_display。|
+|M2b-3・M2b-4　gfx2_gui_client（両 endian）|実 libos32gui を静的に組み、gui_call の代わりに fixture がスロットとリングを持つ。前半: init は版 3・応答の複製・attach 1 回。窓の作成は 16 → 22 → 面の作成 → 26 の順で、26 が負なら面の free が 1 回と 17 が 1 回。resize は面の作成 → 28 B の 19 → 0 で古い面の free が 1 回、19 が負なら新しい面の free が 1 回。commit(0) は添字の順に op 4、最初の負で止まり後続は 0 回。op 4 の NOSPC では、同じ面・同じ寸法の 19 が 1 回（面の作成と free は 0 回）で戻りは NOSPC、app の周は終わらずに次の POLL へ進む。scroll の先頭の op 4 が NOSPC の時も同じ出し直しが 1 回で、S の中の移動と op 82 は 0 回、戻りは NOSPC。scroll は 4 → copy → 82、S の移動か 82 が負なら op 5 が 1 回で元の rc、その op 5 も負なら op 5 の rc。後半: §5 の M2 BIND の行の C と Rust の部（overflow と raw と提案 A の同じバッチで最初の 19 が内部の応答、候補の NOSPC で RESIZE_FAILED が 1 件・19 は 0 回、片方の窓の NOSPC と別の窓の通常イベントが各 1 件、短い out）。公開の op 2 は INVAL。再 BIND は 27 → 26 の順、同じ世代は 26 が 0 回、26 が負なら新しい面の free が 1 回・op 2 は 0 回・その rc、次の POLL でやり直す。a/ag が違えば close → attach が 1 回ずつ。C の呼び手は fixture の C のソースが os32gui_poll を呼ぶ。 → on_raw・on_overflow を先に配る／単一の負 rc で POLL を終える／複製より多く head を進める／旧 Configure を残す／旧 PAINT を残す／26 の失敗で旧い面を返す／commit(0) を arg 0 のまま送る／op 5 を除く。|
+|M2b-5（既存の gfx2_mpeg_export）|製品の表は版 3・125 欄、欄124 は os32gui_shlib_borrow、欄16・47 は予約の名前で、stub.rs の定数と番号が合う。gdi_test に旧の init・確定・shutdown の呼出しが残らない。libos32gui_stub に E_CLIENT_STATS・E_GFX_STATS の参照が残らず、両機種の make all が通る。 → 今の 3 変異はそのまま。足す変異は、欄16 に別の関数を置く（packer の名前の照合で落ちる）。|
+|M2b-6|PowerMac の make all で guiprob がリンクでき、map に os32gui_poll と gfx2_draw_fill の実体が 1 本ずつ、os32_kapi_v89 の定義は CRT の 1 つだけで、.shlib_hdr の節は無い。PC-98 の libos32gui.shlib は今のとおり表と KAPI の記号を持つ（gfx2_mpeg_export が通る）。走行は M2-統合。|
+|M2-統合（ゲスト）|§5 の「両像 GUI」。PC-98 は gui_demo と lease_test と全画面の gdi_test（M2b-5 で GX に移してある）、計測の像では gui_bench が数えを読めて走る。PowerMac は guiprob で、窓の作成 → PAINT → 部分 COMMIT → resize → STOP と、単独の全画面 → CUI。|
+|M2c-1　gfx2_gfxdiag_image と §5 の gfxdiag の 2 行|両像の配備の集合に gfxdiag.bin があり、OS32X のヘッダに GFX の印がある（PC-98 は build/out/deploy-set.json と .bin、PowerMac は ROOT_BINS と .bin）。 → 一像だけ収録から外す／包装から GFX の宣言を外す。 owner の host の部は、gfx2_pc98_pixels と gfx2_of_session に「別 owner の present_draw は BUSY で front 不変 → 親の present_draw で R だけ B」の場合を 1 つずつ（既にあれば足さない）。ゲストは NP21/W と qemu の画面の採取 2 時点（子の後、親の確定の後）。|
+|M2c-2　gfx2_sdk_golden|実 SDK と実 HAL を、標準4面の host の I/O 模型（gfx2_pc98_pixels の土台）と of_fb の模型（gfx2_of_session の土台）に結ぶ（fixture の KernelAPI の gfx2 の欄に実 HAL の同名の関数）。§3 の表の入力（非対称 3×2 の 0・128・256 方向と 2 倍と端の clip、200 行の先頭・199 行目・左右端、行ごとの色の境界）を front の画素と照合する。持越し GFX2-L0-PIXEL-GOLDEN を閉じる。 → §5 の M2 SDK 固有操作の 3 変異。 ゲストは gfxdiag の rotate の画面の採取。|
+|M2c-3・M2c-4（gfx2_sdk_golden に足す）|KCG の半角と全角の 1 字ずつ（倍率 1 と 2）・sprite の描画と下地の保存と復元を、移す前の実装で作った既知の配列と照合する。 → 書込みの座標を 1 ずらす。|
+|M2c-5〜M2c-7|両機種の make all。make sdk の出力だけで sdk/example/hello が組める（M2c-6。旧 archive をリンクしない）。lib/ui・lib/md を外した後も make all と make sdk が通り、配布に 2 つの archive とヘッダが入らない（M2c-5）。各プログラムのゲストの今の受入が同じ結果になる。kdebug_display は、数えの読み方を kdebug_call の経路に付け替えて今の期待のまま通る（製品の像は出力を保持、計測の像は全欄）。|
+|R1-1〜R1-3　gfx2_r1_retired、ゲスト gfx2_r1|旧 23 名のソースの参照 0 件、schema の 23 位置の形、生成した wrapper が NOSYS の直返しで Rust の欄が引数なし、shlib の import・export に旧名 0 件、両像の map に旧 lib の記号 0 件、kernel の旧の実体で未参照の物の一覧が空。ゲストの gfx2_r1 は両 CPU で 23 番号を呼び全部 NOSYS（届け方は §4 の R1-1）。 → schema の 1 位置を旧の項目に戻す／生成器の retired の枝で戻り値を捨てる。|
+|R1-2　gfx2_r1_generations|sys/kern/exec/os32x_hdr.c の os32x_layout_check を直に組み、ABI が旧・protocol が新の子は ABI の拒否、ABI が新・protocol が旧の子は protocol の拒否、現世代は通る。shlib の原本の protocol が旧なら sys/kern/mm/shlib.c の登録が拒む。 → ABI の比較を外す／protocol の比較を外す（別々に落ちる）。|
+|R1-4|gfx2_session_switch の残る場合と、binding を持つ親の復帰（gfx2_pc98_bind・gfx2_packed_core）が今のまま通る。|
+
+### 実装の依頼に添える送り項目
+
+sol の照合 r4（2026-12-11）が枝番の依頼に添える物とした 3 件。本文の方針は変えず、依頼文にこの行を書く。
+
+|枝番|添える事|
+|---|---|
+|M2a-3|可視域の計算（userland/gshell/src/visible.rs の compute_vis）は、モーダル・タスクバー・メニューを差し引く所でも、容量を超えた断片を捨てている（その時は vis_capped が立たない）。この打ち切りも vis_capped に記録して page_vis の入替えの対象にし、§2.6 の「可視域の外の部分を dirty に戻す」の判定に入れる。受入に、重なりを変えずに（モーダルやメニューが出たままで）列から外れた部分が再配送されて確定する場合を足す。|
+|M2a-3・M2b-2|NOSPC の COMMIT の受入の基準は、色の処理の直後に置く。色の更新が成功すると全面が dirty になるので、COMMIT の入口と比べない。見るのは、色の処理の後から戻るまでに、容量の拒否による issued・dirty の追加の変更が無い事と、欄29・欄22 が 0 回である事。|
+|M2b-3|scroll.rs の先頭の op 4 が NOSPC を返した時も、client.rs の commit と同じ再開の処理（出し直しの 19）を共用する。受入は、S の中の移動と op 82 がともに 0 回で、戻りが NOSPC。|
 
 ## 6　既存検査と固定
 
@@ -310,6 +715,24 @@ K0a/M2/6a/R1 の製品表・包装と import の照合は [境目の表 v4](GFX_
 |K0b 起動|input_exec_entry（tests/registry.toml（input_exec_entry））の entry_commit/schedule/finish を入力に残す。premature_retire・premature_av と park/親文脈の変異を結合後も同じ失敗点で検出。|
 |K0a/K0b/M2 文脈|wm_ime_guard（tests/registry.toml（wm_ime_guard））は ShellService 宣言と gui.c を入力とし、ime_ignore_owner・ime_ignore_syscall・ime_allow_any_reset を保持。内部通知の分岐変更後も USER 経由の拒否を確認。|
 |全段|最終変更の入力と tests/registry.toml の sources/変異 target を突合し該当全件、変更/新設検査は --mutate、src_owner/build_sources/include_layers/link_layers、共通変更は ppc_common_compile、両機種 make all。ABI 変更は clean から。検査の basis は確定設計へ結ぶ。|
+
+M2・R1 の枝番ごとに触る既存の検査と、その固定。差分から引いた一覧（os32-touched-checks）が正で、下は今の main で分かっている物。
+
+|枝番|触る検査と、合わせる固定|
+|---|---|
+|M2-準|gfx2_draw_l0（場合 8 の期待と変異 2 件の書き直し、§5）。userland/lib/gfx/v2 と tests/support/fixtures/gfx2/gx_mpeg.inc を入力に持つ検査（gfx2_mpeg_prefix・gfx2_mpeg_wait ほか）を回す。|
+|M2a-1|gshell_excl・input_focus・input_policy_abi・input_work_context（gshell の cursor.rs・input.rs・kbdnav.rs・multiapp.rs を取り込む fixture tests/support/fixtures/input_policy/gshell.rs の、旧 lib の代わりの定義を gx の物に替える。変異 skip_hidden_stationary_cursor の目印の行は動かさない）、gfx2_session_handoff（lib.rs の run_program はこの枝番では変えない）。wm.rs の計測の枝（gf_accept）は今の位置のまま残す。|
+|M2a-2|os32_gui_shared.h を入力に持つ gfx2_draw_abi・gfx2_pc98_window・pc98_present_measure、gfx2_mpeg_export（製品の表の版の期待を 3 に）、gfx2_owner_release（shell の交代の片付けの場合を足す）、kdebug_display（DRAW の確定の数えと GFX_STATS_QUERY の場合を足す。今の変異はそのまま）。|
+|M2a-4|gfx2_poll_order を外し、変異 4 件を gfx2_wm_propose に移す。input.rs・kbdnav.rs・multiapp.rs を入力に持つ input_focus・input_policy_abi・input_work_context を回す。|
+|M2b-1|gfx2_session_handoff（runner が取り込む lib.rs の run_program・after_exec、multiapp.rs の関数名、fixture の gfx2_wm_suspend.c を gx の口の代わりの定義に替える。§5）。docs/tasks/DEFERRED_TESTS.md の GFX2-K0B-WM-MUTATIONS を閉じる。|
+|M2b-5|gfx2_mpeg_export（版 3・125 欄）、kdebug_display（userland/rust/gdi_test を入力に持つ。変異 product_gdi_stats の置換先を kdebug_call の読みに）。|
+|M2-統合|DEFERRED_TESTS.md の GFX2-L0-MODE-STALE（M2-準で閉じた分の記録）。|
+|M2c-1|c_dialect・ring3_instructions のプログラムの一覧、配備の定義の検査（make check-manifests・make check-packages-host）。|
+|M2c-2|DEFERRED_TESTS.md の GFX2-L0-PIXEL-GOLDEN を閉じる。|
+|M2c-6・M2c-7|kdebug_display（変異 product_hal_test_stats・product_gfx2prob_stats・product_dispprb_stats・read_unpublished_gfx_stats の置換先を kdebug_call の経路に）、gfx_measure（typical_ops.rs）、c_dialect・ring3_instructions。|
+|R1-2|kapi_sync、kapi_abi（基点の表）、gfx2_kapi_guard、gfx2_mpeg_export（R1 の再包装の期待）、docs/KAPI_SPEC.md の公開の表。|
+|R1-3|gfx2_final_i1・gfx2_final_i2・gfx2_final_i3（tests/support/gfx2_final.py の名簿から、外した kernel の旧の実体を引く）、src_owner・build_sources・link_layers。|
+|R1-4|gfx2_session_switch（場合 34 と変異 gfx2_session_late_scroll ほか raw の親の物を外す）。DEFERRED_TESTS.md の GFX2-K0B-ORIGIN-FOLLOWUP は対象の枝が無くなるので、PM が閉じ方を決める。|
 
 ## 既存の直し (台帳の候補)
 
@@ -376,6 +799,125 @@ K0a/M2/6a/R1 の製品表・包装と import の照合は [境目の表 v4](GFX_
 - sys/kern/exec/shell_service.c の wm_context: 各 thunk (wm_display_enter・wm_display_leave・wm_handoff_arm・wm_head_info・wm_extended・wm_ext_caps・wm_reserved) の呼び手の確かめ。取得口 shell_gfx_table_get の 1 回で足りる。check gfx2_draw_abi の変異 gfx2_wm_handler_text_pc98・gfx2_wm_handler_text_powermac・gfx2_wm_no_generation・gfx2_wm_retired・gfx2_wm_normal_no_text・gfx2_wm_normal_no_context。
 - sys/kern/exec/exec_finish.inc の held_exits・exec_drain_held と struct addrspace の exit_next、sys/hal/gfx/v2/lock.c の gfx2_unlock の「非公開 alias を旧 sid で解除し直す」枝: 失敗した解除を master の入口でやり直す経路だけ。残すだけで足りる。check gfx2_session_exit の変異 gfx2_exit_never_drains。sys/hal/gfx/v2/owner_release.c の held_as・GFX2_SF_KEEP・retain_surface は候補にしない。unmap が失敗した面の再利用と AS の解放を止める物で、期待「unmap 故障では AS と staging 保持」と一緒に残す。
 - userland/lib/gfx/v2/queue.c の gx_wait_prior・gx_flush_prior: 待ち・照会の前後の registration の繰り返し (持ち主は S-Q-2、詳細3)。check gfx2_draw_l0 の変異 gfx2_draw_l0_query_gen。
-- userland/lib/gfx/v2/context.c の gx_enter_wm: 取得口の後の version・size の再確認。同 retire_candidates は §2.3 の規則（scan に載っていない候補を返す）と合うので残す。pending_candidate を次の mode の入口で返し直す枝だけが候補（変異 gfx2_draw_l0_drop_pending は、scan 中の候補を close の leave の後に返す期待に付け替えてから外す）。
-- userland/lib/gfx/v2/context.c の所有 close: leave が IO の後に記録を残して再 close を受ける枝と、変異 gfx2_draw_l0_repeat_leave。
+- userland/lib/gfx/v2/context.c の gx_enter_wm: 取得口の後の version・size の再確認。同 retire_candidates は §2.3 の規則（scan に載っていない候補を返す）と合うので残す。pending_candidate を次の mode の入口で返し直す枝だけが候補（変異 gfx2_draw_l0_drop_pending は、scan 中の候補を close の leave の後に返す期待に付け替えてから外す）。この枝は M2-準が外す（§2.6）。
+- userland/lib/gfx/v2/context.c の所有 close: leave が IO の後に記録を残して再 close を受ける枝と、変異 gfx2_draw_l0_repeat_leave。M2-準が外す（§2.6、§5 の M2-準の行）。
 - sys/kern/exec/shell_service.c の wm_head_info・shell_gfx_table_get の copy_to_caller: TRUSTED のコピーの番地の検査。
+
+## 今の main への埋め直し (2026-12-11)
+
+この文書は 2026-12-05 の main 3e9748338 に合わせて書いた。その後 K1c・K1a・K1b（全提供者）・L0・詳細3 の段 A と B-1 が main に入り、HAL・WM の表・SDK の GX の形が変わった。M2・R1 を実装に出す前に、sol が読み取りだけで照合した「実装に出したら止まる所」41 件（~/os32-tmp/run/gfx2-d8-gaps/GAPS.md。リポジトリの外）を、設計者が今の main（713df4ef5）のコードで確かめて 1 回で埋めた。ユーザー決定 2026-12-06（実装者に設計を埋めさせない）による。確定本文の方針・ユーザー決定（2026-12-06 の WM の 3 件、2026-12-08 の旧 API の扱いを含む）・境目の表の公開の形は変えていない。足したのは、枝番の割り付け、WM と client の中の型と関数、SDK の内部の口 3 つ、検査の割り付け。ユーザーへの問いは 0 件、境目の表と段0 への問いも 0 件のまま。
+
+本文に書いてあった形を、今の規則と実物に合わせて直した所は 4 つ。
+- gfxdiag のソースの置き場を userland/system にした（userland/diag の物は配備の定義で試験の札に限られ、通常の像に入らない）。
+- §5 の M2 COMMIT/SCROLL の「native COPY と rows」を rows の 1 経路にした（窓の面は SYSMEM に限られ、装置の COPY に乗る面が無い）。
+- COMMIT は分割領域を足さず、既存の issued から成功した断片だけを引く。途中で止まった時の残りが issued の 16 件に入らない組合せは、転送の前に NOSPC（§2.4 の (2)、§2.6）。
+- 表の版と wire の版を分ける変更は詳細6 の 6a の持ち物で、M2 は入れない。
+
+詳細1〜3 から M2 に送られた物の受け皿は次の所。
+- 詳細1 §4・§5 の W と C の行のうち gui_call と WM の handler を通す部分（op 26・27・4・82、他人の窓の拒否、交換の前に旧 S を落とさない事）→ M2a-2・M2a-3 の gfx2_wm_bind・gfx2_wm_commit。「rows の成功だけで issued を消す」の変異 → M2a-3。
+- 詳細1 §5・詳細2 §5 の WM の lease の交換と通知（成功の前の公開・通知の変異）→ M2b-2 の gfx2_wm_lease。通知は kernel が送らず、欄31 が 0 を返した後の WM。
+- 詳細2 §5 の「WM の COMMIT・SCROLL の全体を WM の入口から通す」→ M2a-3 と M2-統合のゲスト。
+- 詳細1 §5 の持越し GFX2-L0-MODE-STALE（SDK の旧 screen と借用 GX）→ M2-準。GFX2-L0-PIXEL-GOLDEN → M2c-2。GFX2-K0B-WM-MUTATIONS → M2b-1。
+- 詳細1 §2.3 のラスタ色の後継 → §3 の「ライブラリ固有の後継」と M2c-2。
+- 詳細1 の末尾の「後で削る候補」の raw の親の退避と復元 → R1-4。
+- 詳細3 §7 の「STALE と IO の後の取り直しは詳細8」→ §2.6 の gx_screen_rebind（WM）と共通 POLL の手順 1（client）。GX は自動で取り直さない。
+
+|GAPS|直した箇所|決めた事|
+|---|---|---|
+|01|§2.6「基点」、§4 の枝番の表|M2-準は詳細3 の F-2 の後。M2a-1 から先は詳細3 の B-2・C-1〜C-4・D-a〜D-d・F-1a・F-1b・F-2・F-3a〜F-3d が入った SHA が基点（E は要らない）。|
+|02|§2.6「同時に切り替える物」、§4|WM の DRAW・wire 3・client の本人 S は製品では 1 回で切り替える。M2a-1〜M2b-6 は統合の枝、main へは M2-統合の 1 回。枝番の合格は host fixture と make all、ゲストは 3 点。|
+|03|§2.6「WM の GX」「全画面の譲渡」、§4 M2a-1・M2b-1|GX と DRAW の持ち主は gshell の gx.rs の 1 つ。起動は gx_enter_wm（mode 0）、失敗は gui_register の前に戻る。CUI への切替と終了は gx の close。譲渡と復帰での更新は M2b-1。|
+|04|§2.6「WM の GX」|chrome・背景・文字・カーソル・移動の複写を M2a-1 が gx の口に替える。カーソルは 5d までソフトの形（get・mono・put）を DRAW に対して行い、欄25〜27 は使わない。|
+|05|§2.6「確定の列」|合成待ちは screen_dirty、確定待ちは gx の pending。flush_present は rc を返し、確定した矩形だけ列から除く。rc を使うのは全画面の予約だけで、ほかの呼び手は捨てて次の周に出す。|
+|06|§2.6「SDK の口」「復帰」|取り直しの入口は SDK の gx_screen_rebind（世代を読み直し、違えば借用・面・queue を捨てて refresh）。実行点は top-level の restore_screen。負なら kernel の表示の故障と同じ枝で CUI。|
+|07|§2.6「SDK の口」|WM の GX は head 0 だけを見る。head 0 が attached でなければ INVAL で、取得は leave で戻す。|
+|08|§2.6「GUI wire の型」|INIT の応答は GuiRespInit（adapter・adapter_gen・fmt の 12 B）。fmt は WM の session の transfer_fmt。client はヘッダの版を照合しない。|
+|09|§2.6「GUI wire の型」「窓の BIND」「提案と確定の Configure」|19・26 の w・h は client の寸法。自発の 19 で下限を下回る寸法は INVAL（WM は補正しない）。提案の寸法は、WM が決めた外形から client_size の式で出す。|
+|10|§2.6「窓の BIND」の状態の表|Win の Bind（bound・wake・a・ag）。復帰待ちだけ wake=1 で、27 に応答した時に落とす。26 が失敗した後は WM からは起こさず、client の次の POLL の 27 がやり直しの入口。面は常に本人が返し、WM は欄30 だけ。|
+|11|§2.6「提案と確定の Configure」|提案の入口は set_outer の 1 か所。寸法が変わる時だけ next に置く。19 の成功でリングから同じ窓の Configure と PAINT を詰め、ほかの窓の sent の位置を除いた件数だけ引く（ring.rs の remove_window）。|
+|12|§2.4 の (2)、§2.6「COMMIT と SCROLL」、境目の表 S-C-2|分割領域は足さない。消費は断片の単位で既存の issued から引き、途中で止まった要素は未確定の断片に置き換える。残りが 16 件に入らない組合せは転送の前に NOSPC（式は §2.6）。その後は client が同じ面の 19 を 1 回出して描画を再開する。可視域の列から外れた部分は、打ち切りのある窓では dirty に戻す。|
+|13|§2.6「COMMIT と SCROLL」、§5 の M2 COMMIT/SCROLL の行|複写は rows の 1 経路。GeForce の V の DRAW の前の待ちは詳細3 の D-c が window_copy.c に入れる。|
+|14|§2.6「窓の BIND」「COMMIT と SCROLL」|82 の欄29 の STALE は COMMIT と同じ扱い。bound=0 の op 5 は 0 で受けて dirty に積み、op 4・82 は欄29 を呼ばずに STALE。82 の handler は先頭で COMMIT を呼ばない。|
+|15|§2.6「client」|窓と本人 S の管理元は gstate.rs の表と uistate.rs の windows の 1 組。commit(0) は client.rs が添字の昇順に op 4。内部の op 2 は非公開の関数だけが出し、公開の call は INVAL。|
+|16|§2.6「client」の共通 POLL の手順 1・2|27 と 26 は共通 POLL の入口（op 2 の前）。失敗した窓は旧のまま、残りの窓は続け、最初の負 rc を返す。イベントは読んでいないので失われない。|
+|17|§2.6「PowerMac の静的な client」、§4 M2b-6|PowerMac は libos32gui を静的にリンクし、os32gui_* を同じ名前で呼ぶ。宣言は os32_gui_client.h。KAPI の記号は CRT の定義を使い、shlib 用の定義と表は feature の shlib の時だけ組む。guiprob の INIT・作成・BIND・POLL を M2b-6 で移す。|
+|18|§2.6 の直接 gui_call の表|描かない C の探針 8 本は低水準のままで BIND しない。v12_api_test の直接の op 2 は client の poll へ。guiprob は共通の client へ。|
+|19|§5 の「M2・R1 の枝番ごとの受入」|実 handler と実 client を表の模型に結ぶ fixture 6 本と注入点、両 endian の 2 本、gfx2_poll_order の 4 変異の引継ぎ、ほかの窓のリングの位置を直さない変異。|
+|20|§2.6「全画面の譲渡」|reserve は、全部の確定（flush_screen_dirty → 全面 → flush_present）→ gx_quiesce → handoff_arm。表は起動で取った 1 つ（144）。arm の失敗と起動の取消は handoff_arm(a,0) と active を落とすだけ。|
+|21|§2.6「全画面の譲渡」の経路の表|実復元・未取得の終了・復元の失敗の 3 経路ごとに、印・予約・描画・貸出・CUI を表にした。所有者の KAPI は読まない。|
+|22|§2.6「SDK の口」、§5 M2-準|SDK の契約は §2.3 の表のまま。M2-準が context.c の mode と close を合わせ、変異 2 件を付け替える。|
+|23|§2.6「基点」「SDK の口」|queue.c の差は詳細3 の F-2 が先に閉じる。M2 が失効を受けて取り直す入口は gx_screen_rebind（WM）と close → attach（client）。|
+|24|§5 M2-準|gx_mpeg.inc の模型に sid と面世代を進める枝を足し、旧 screen と借用 GX の STALE を gfx2_draw_l0 で見る。|
+|25|§5 M2b-1、§6 M2b-1|park の 2 変異は置換先を新しい observe に、flush・unlock の 2 変異は全部の確定と gx_quiesce の負の無視に付け替える。持越しの 4 変異の置換先を列挙。失敗の注入は fixture の gx の口。|
+|26|§2.6「色の貸出」|要求の記録は static の表 4 件（256 bit と 256 色）。空きが無い時の 7 は NOSPC で要求は前のまま。|
+|27|§2.6「色の貸出」|reconcile は rc を返す。COMMIT は rc を返し、WAIT と失焦・破棄の後の周は捨てて次の周がやり直す。元色の記録は欄31 が 0 を返すまで残す。詳細5 の層の再表示は 5b の受入。|
+|28|§5 M2b-2|WM の入口は gfx2_wm_lease。提供者の側は gfx2_of_session に WM と同じ表を通す 1 つの場合を足し、今の採取点で OSRI の解除の後の画素を見る。|
+|29|§2.6「shlib の表」|欄124 は os32gui_shlib_borrow(GX *owner)。欄0 は KAPI を受け取るだけ、その後に欄1 か欄124 の一方。PowerMac は同じ名前を静的に呼ぶ。使い手の gdi_test は M2b-5 で取得から close まで GX に移す。|
+|30|§2.6「shlib の表」|欄16・47 は os32gui_reserved_16・os32gui_reserved_47。stub.rs は定数 E_RESERVED_16・E_RESERVED_47 だけを残す。|
+|31|§2.6「shlib の表」|版の分離は 6a。M2 は 3 と 3 で今の packer のまま。R1 は 6a の後を前提にする。|
+|32|§3「利用機能別の移行」「高位の関数の形」|旧 KAPI と旧 lib の入口を分けた利用機能の表。GX と面の持ち主は画面を取るプログラムの main。移すのは呼び手が使う sprite と文字だけで、第 1 引数に宛先を足して libos32gfx2.a に置く。呼び手の無い図形・lconsole と lib/ui・lib/md は移さない（PM 決定 2026-12-11）。|
+|33|§3「診断の採取元」、§2.6「GUI wire の型」|数えは kdebug_call の GFX_STATS_QUERY（口と DRAW の確定の数えは op 6 の予約と同じ M2a-2）、所有者は session_info の owner_app、画面の情報は head_info と session_info。読み手ごとに枝番を割った。|
+|34|§5 M2c-2|golden は gfx2_sdk_golden（実 SDK と実 HAL を標準4面と of_fb の模型に結ぶ）。ゲストは gfxdiag の rotate の画面の採取。|
+|35|§4 M2c-1 と登録の規則|gfxdiag は userland/system。x86 は DEFINE_TEST・app.conf の gfx・deploy.yaml の /bin。PowerMac は compile の規則・--gfx の包装・ROOT_BINS。|
+|36|§4 M2c-1、§5 M2c-1|owner の子は同じ ELF を引数 child で起動する。両像の収録と GFX の印は新設の gfx2_gfxdiag_image が見る。|
+|37|§2.6「R1 の境目」、§4 R1-3・R1-4|R1-2 は schema と生成物だけを変える。kernel の旧の実体は、参照が 0 になった物だけ R1-3 が外す。raw の親の枝は R1-4。|
+|38|§2.6「R1 の境目」|schema の項目の形（retired の result に OS32_ERR_NOSYS、ret は int、args は空）と、今の生成器の retired の枝が出す wrapper。位置の照合は kapi_abi。|
+|39|§4 R1-3|外す物（x86 の旧 archive と ASM、PowerMac の resident の旧ソース、Rust の旧 extern、旧ヘッダ）と残す物（lib/utf8_prog.o は libos32gfx2.a へ）。|
+|40|§2.6「R1 の境目」、§5 R1-2|作り直す範囲は全部の OS32X と全部の shlib（GUI と音源）。ABI だけ旧・protocol だけ旧の 2 つの拒否を gfx2_r1_generations で別々に見る。|
+|41|§5 R1-1〜R1-3|検査 gfx2_r1_retired（参照・schema・生成物・shlib・map）とゲストの gfx2_r1（23 番号の実呼出し）。残置の変異は schema の 1 位置を旧に戻す。|
+
+確かめ（設計者。2026-12-11、作業木 wt/docs-gfx2-d8-fill、main 713df4ef5）: コードは grep と該当の関数の読みで照合した。ビルドと host の検査は回していない（設計稿。試験の結果は実装の段に帰属する）。
+
+### 照合 r1→r2 の変更 (2026-12-11)
+sol の照合 r1（~/os32-tmp/run/gfx2-d8-fill-rv1/REVIEW.r1.log。リポジトリの外。要修正、P1 4・P2 6）の直し。sol が可とした 3 点（統合の枝、基点、gfxdiag の置き場）は変えていない。
+
+- (a) P1: GUI_OP_STATS ほか外す名前の全部の参照（handler.rs・client.rs・shlib.rs・gui_bench）を、定数を外すのと同じ M2a-2 に置いた（§2.6「GUI wire の型」、§4）。
+- (b) P1: gdi_test は取得・描画・確定・close・数えの読みを M2b-5 でまとめて GX に移す。M2c-7 の一覧から外した（§2.6「shlib の表」、§4、§5）。
+- (c) P1: カーソルの下地は DRAW の転送の形式のまま持つ（画素数×4 B、pitch は切った幅×cpp）。控えと復元は画面で切った矩形、切れるのは右と下だけ（§2.6「WM の GX」）。
+- (d) P1: libos32gui に feature の shlib を足し、KAPI の記号の定義と .shlib_hdr の表は shlib の包装の時だけ組む。静的な client は CRT の定義を使う（§2.6「PowerMac の静的な client」、§4・§5 M2b-6）。
+- (e) P2: COMMIT の消費を断片の単位にした。途中で止まった要素は未確定の断片だけを static の残りの列に移し、呼び直しは残りだけを写す。空きが足りない時は §2.4 のとおり NOSPC。同じ要素の 2 つ目の断片が負の場合を M2a-3 に足した。
+- (f) P2: 配送できる条件に「読まれた sent に 19 が無く next が待つ」を足した（WAIT・derived_ready が起き、次の POLL が取り下げて next を配る）。場合と変異を M2a-4 に足した。
+- (g) P2: SCROLL の失敗の後の op 5 も負なら op 5 の rc を返す（§2.4 のまま）。場合を gfx2_gui_client に足した。
+- (h) P2: 数えの口（GFX_STATS_QUERY、16 B、計測が止まっていれば NOSYS）と DRAW の確定の数えを、op 6 の予約と同じ M2a-2 に移し、gui_bench の読みも同じ枝番にした。受入は kdebug_display に足す。
+- (i) P2: R1-1 の着手の条件に、持越し GFX2-TRI-SELECT-CLOSE の確かめが済んでいる事を入れた（§4）。
+- (j) P2: gfx2_r1 の届け方（PC-98 は deploy.yaml の試験の行、PowerMac は KB_ROOT_BINS で組む受入の像）を R1-1 に入れた（§4）。
+- 決め (4): rows の 1 経路はそのまま。NOSPC は残りの列の空きが足りない時だけ残した（(e)）。残りの列は r3 でやめ、今の形は下の (m)(n)。
+- 決め (7): PM 決定で、移すのは呼び手が使う sprite と文字だけにした。図形（円・楕円・弧・ベジェ・走査線の塗り・辺の表）と lconsole・gfx_puts・gfx_printf は移さず、R1-3 で旧 archive と一緒に無くなる（§3、§4 M2c-3・M2c-4、§5）。
+
+反論は 0 件。
+
+### 照合 r2→r3 の変更 (2026-12-11)
+sol の照合 r2（~/os32-tmp/run/gfx2-d8-fill-rv1/REVIEW.r2.log。リポジトリの外。要修正、P1 2・P2 7・P3 1）の直し。r1 の (c)(d)(f)(g)(i)(j) は反映済みの判定で、変えていない。
+
+- (k) P1: 旧の 8 B の resize の要求は M2a-2 で送るのをやめる（client.rs の win_resize は NOSYS を返す本体）。GX での交換（新しい S → 28 B の 19）は M2b-3。公開の resize の w・h は client の寸法（§2.6「GUI wire の型」、§5）。
+- (l) P1: libos32gui_stub の client.rs と draw.rs の stats の包みと lib.rs の再公開を、欄16・47 の定数を替えるのと同じ M2b-5 で外す（§2.6「shlib の表」、§5）。
+- (m) P2: 「残りの列」をやめた（PM 決定: 要らない構造を足さない）。消費は既存の issued から成功した断片だけを引く形で、途中で止まった要素は未確定の断片に置き換える。可視域の外に出た部分は要素と一緒に落とす（§2.6、§2.4 の (2)、境目の表 S-C-2 に同じ文）。
+- (n) P2: 収容の確かめは COMMIT の転送の前に 1 回。(n−1−i)＋(m_i−1) が 16 を超える要素があれば NOSPC で転送 0・issued 不変（§2.6、§5 M2a-3）。
+- (o) P2: SCROLL は既存の issued を元から引く今の計算のまま。容量を超えた時は複写 0 回・全域を dirty・戻り 0 で、次の POLL に PAINT が届く（§2.6、§5 M2a-3）。
+- (p) P2: 確定の回数の単位を「gfx2_commit_bound の 1 回のうち提供者の present が 1 回以上成功した物」と決め、バイトは各提供者の native の present の実の転送の点で数える。空振り・穴・部分確定・途中の失敗を受入に入れた（§2.6「GUI wire の型」、§5 M2a-2）。
+- (q) P2: GFX_STATS_QUERY の番号（0x47585354）、16 B の並び、Rust の定数の置き場、2 つの値の一致の見方を M2a-2 に書いた。
+- (r) P2: lib/ui と lib/md は移さず、M2c-5 で build・SDK の配布・所有の登録・ソースから外す（§3、§4、§5）。
+- (s) P2: sdk/example/hello/Makefile のリンクを M2c-6 で -los32gfx2 に替え、make sdk の出力だけで組める事を受入に入れた（§4、§5）。
+- (t) P3: §3 の取得・確定・色の行の枝番に、gdi_test は M2b-5 と書いた。
+
+反論は 0 件。
+
+### 照合 r3→r4 の変更 (ユーザー決定で 4 回目、2026-12-11)
+sol の照合 r3（~/os32-tmp/run/gfx2-d8-fill-rv1/REVIEW.r3.log。リポジトリの外。要修正、P1 1・P2 4・P3 1）の直し。往復の上限 3 回の後、ユーザー決定「4 回目で直して確定 (推奨)」で 1 回だけ足した。r2 の (k)(l)(o)(q)(s)(t) は反映済みの判定で、変えていない。
+
+- P1 (m): 可視域の計算が打ち切られている窓では、可視の矩形の列から外れた issued の部分を落とさず、窓の既存の dirty に戻す。打ち切りの無い窓は今までどおり落とす。遮蔽を変えずに再配送・確定できる場合を M2a-3 に足した（§2.6、§5）。
+- P2 S-C-2: 境目の表に足した文を op 4 に限ると明記した。op 82 の容量超過は、公開の戻りを変えない方（複写 0・戻り 0・次の PAINT）に揃えた（PM 決定。NOSPC は返さない）。
+- P2 (n): NOSPC の後の再開の道を書いた。client が同じ面・同じ寸法の 19 を 1 回出し、WM は 19 の成功の今の手順で issued を空にして全面を dirty にする。app の周は NOSPC で終わらない。WM に状態は足さない（§2.6、§5 M2a-3 と gfx2_gui_client）。
+- P2 色の順: NOSPC が保証する範囲を、欄29・欄22 の 0 回と issued・dirty の不変と書いた。先に済む色の pending の処理は取り消さない（§2.4 の (2)、§2.6、§5）。
+- P2 (p): 標準4面のバイトを、実際に VRAM へ書くバイト（部分はバイトの境界）に直し、受入の期待も合わせた（§2.6、§5 M2a-2）。
+- P3 (r): §4 の M2c の行の概要を、lib/ui・lib/md と図形を移さずに外す形に揃えた。
+
+反論は 0 件。
+
+### 照合 r4 の後の直し (ユーザー決定、2026-12-11)
+sol の照合 r4（~/os32-tmp/run/gfx2-d8-fill-rv1/impl.log。リポジトリの外）は、r3 の残りを反映済みと判定し、P1 を 1 件（NOSPC の後の再開に使う op 19 の公開の意味）残した。ユーザー決定「op 19 に『同じ面の出し直し』を足す (推奨)」で決め、これで確定とした。照合はこれ以上回していない。
+
+- op 19 の出し直し: §2.4 の 19 の行と境目の表 S-C-2 に、今の client の寸法と同じ 19 は出し直しで、窓の外形・最大化・復元の矩形・提案を保ったまま issued を空にして全面を dirty にする、と書いた。§2.6 の「窓の BIND」に手順（欄28 → issued 空・全面 dirty。Configure を立てず、リングを詰めない）、「提案と確定の Configure」に応答と重ならない事を書いた。判定は寸法だけで、WM に状態も op も足していない。
+- 受入: 出し直しが最大化を解かない・提案の応答にならない・リングの位置を動かさない場合と変異を M2a-2・M2a-4 に足した（§5）。
+- sol の P2 3 件（可視域のほかの打ち切り、色の処理の後を基準にする受入、SCROLL からの再開の共用）は、§5 の「実装の依頼に添える送り項目」の表に書いた。SCROLL の共用は §2.6 の client の commit の行と gfx2_gui_client の受入にも入れた。
+- 状態行を、M2・R1 の埋め直しの確定に直した。
