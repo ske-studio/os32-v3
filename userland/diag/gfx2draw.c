@@ -1,7 +1,9 @@
-/* PC-98 DRAW observation. At each stable picture, 'n' advances one point. */
+/* Hold each stable picture for the requested time, or press 'n' to advance. */
 #include "os32api.h"
 
 enum { MAX_MODES = 4, COLORS = 16, SAMPLES = 6 };
+enum { HOLD_SECONDS = 5, HOLD_DIGITS = 4 };
+static u32 hold_ticks;
 static KernelAPI *api;
 static u32 adapter, gen, fmt, home, draw;
 static int count, points, switches;
@@ -20,15 +22,19 @@ static struct {
 } stale[MAX_MODES];
 
 static int exercise(void);
+static int read_hold(int argc, char **argv);
 static void report(int rc);
 
 /* Keep the entry point before the helpers, as in the other guest diagnostics. */
 int main(int argc, char **argv, KernelAPI *kernel)
 {
-    (void)argc;
-    (void)argv;
     api = kernel;
     api->tvram_clear();
+    stage = "args";
+    if (read_hold(argc, argv)) {
+        report(1);
+        return 1;
+    }
     stage = "enter";
     int rc = api->gfx2_display_enter(0, &adapter, &gen);
     if (rc == 0) {
@@ -41,6 +47,21 @@ int main(int argc, char **argv, KernelAPI *kernel)
     }
     report(rc < 0 ? rc : !!rc);
     return !!rc;
+}
+
+static int read_hold(int argc, char **argv)
+{
+    u32 seconds = HOLD_SECONDS;
+    if (argc > 2) return 1;
+    if (argc == 2) {
+        const char *p = argv[1];
+        seconds = 0;
+        for (int n = 0; n < HOLD_DIGITS && *p >= '0' && *p <= '9'; ++n, ++p)
+            seconds = seconds * 10 + (u32)(*p - '0');
+        if (*p || !seconds) return 1;
+    }
+    hold_ticks = seconds * OS32_TICK_HZ;
+    return 0;
 }
 
 static void report(int rc)
@@ -71,7 +92,11 @@ static void capture(u32 mode, char show, int rc)
     point[points].rc = rc;
     point[points].show = show;
     ++points;
-    while (api->kbd_getchar() != 'n') {}
+    u32 start = api->get_tick();
+    while ((u32)(api->get_tick() - start) < hold_ticks) {
+        if (api->kbd_trygetchar() == 'n') break;
+        api->sys_halt();
+    }
 }
 
 static int submit(GFX2_Op *ops, u32 n, int *submitted)
