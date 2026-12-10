@@ -55,6 +55,8 @@ int gf_v2_mode_set(void *, u32 head, u32 conn_mask, const GFX2_ModeInfo *, const
 int gf_v2_flip(void *, u32 head, const struct gfx2_surf *, u32 flags, u32 dl_us);
 int gf_v2_flip_done(void *, u32 head, u32 *retired_sid);
 int gf_v2_vblank_wait(void *, u32 head, u32 after, u32 dl_us, u32 *seen);
+void gf_v2_cache_palette(u32 first, u32 count, const u8 *rgb);
+void gf_v2_enter_palette(void);
 int gf_v2_palette(void *, u32 first, u32 count, const u32 *xrgb);
 int gf_v2_gamma(void *, u32 head, const u16 *rgb768);
 int gf_v2_cursor_image(void *, u32 head, const struct gfx2_surf *);

@@ -12,6 +12,9 @@ int gfx2_palette_update(struct gfx2_adapter *a, u32 first, u32 count, const u32 
     if (!a->provider || !a->provider->apply_palette) {
         int rc = a->be->palette(a->ctx, first, count, colors);
         if (!rc) gfx2_pal_set(first, count, colors);
+        else if (rc < 0 && rc != OS32_ERR_INVAL && rc != OS32_ERR_NOSYS &&
+                 rc != OS32_ERR_BUSY && rc != OS32_ERR_NOSPC)
+            gfx2_adapter_lost(a, 0);
         return rc;
     }
     GFX2_SessionInfo info;

@@ -14,7 +14,8 @@
     "sys/platform/pc98/video/geforce/geforce_tick.h",
     "sys/dev/video/geforce/gf1_test.h",
     "sys/dev/video/geforce/diag/gfinit_bus.h",
-    "sys/include/debug_probe.h"
+    "sys/include/debug_probe.h",
+    "sys/hal/gfx/v2/draw_bind.h"
   ],
   "imports": [
     {
@@ -256,6 +257,36 @@
     {
       "symbol": "pci_bar_get",
       "source": "sys/dev/pci/pci.h",
+      "context": "normal",
+      "irq": false
+    },
+    {
+      "symbol": "gfx2_sysmem_alloc",
+      "source": "sys/hal/gfx/v2/gfx2_int.h",
+      "context": "normal",
+      "irq": false
+    },
+    {
+      "symbol": "gfx2_sysmem_free",
+      "source": "sys/hal/gfx/v2/gfx2_int.h",
+      "context": "normal",
+      "irq": false
+    },
+    {
+      "symbol": "kmalloc",
+      "source": "sys/kern/mm/kmalloc.h",
+      "context": "normal",
+      "irq": false
+    },
+    {
+      "symbol": "kfree",
+      "source": "sys/kern/mm/kmalloc.h",
+      "context": "normal",
+      "irq": false
+    },
+    {
+      "symbol": "gfx2_pal_set",
+      "source": "sys/hal/gfx/v2/gfx2_int.h",
       "context": "normal",
       "irq": false
     }

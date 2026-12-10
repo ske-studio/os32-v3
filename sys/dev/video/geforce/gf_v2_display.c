@@ -1,8 +1,7 @@
 /* HAL v2 GeForce display hooks; HAL_V2_DESIGN G2. */
 #include "gf_v2.h"
 #include "sys/dev/video/geforce/display/api.h"
-#include "kprintf.h"
-
+#include "kstring.h"
 
 static const struct gf4_test_ops *display(void)
 {
@@ -65,9 +64,9 @@ int gf_v2_mode_set(void *ctx, u32 head, u32 mask, const GFX2_ModeInfo *m,
         rc = ops->set_mode(c, &route, g->home.mode_id, &g->home.front, dl);
         if (rc) return c->recovery_rc ? OS32_ERR_IO : gf_v2_rc(rc);
         if (g->home.front.fmt == GF3_INDEX8 &&
-            gf4_palette_set(c, 0, 0, 256, g->home.pal))
-            kprintf(KLOG_ATTR, "[gf_v2] restore palette failed\n");
-        g->home.valid = 0; g->pal_set = 0;
+            gf4_palette_set(c, 0, 0, 256, g->pal_set ? g->pal : g->home.pal))
+            return OS32_ERR_IO;
+        g->home.valid = 0;
         g->head[head] = (struct gf_v2_head){0};
         return 0;
     }
@@ -87,8 +86,17 @@ int gf_v2_mode_set(void *ctx, u32 head, u32 mask, const GFX2_ModeInfo *m,
     if (home.valid) g->home = home;
     g->head[head] = (struct gf_v2_head){s->sid, 0, 0};
     if (front.fmt == GF3_INDEX8 && g->pal_set && gf4_palette_set(c, head, 0, 256, g->pal))
-        kprintf(KLOG_ATTR, "[gf_v2] palette failed\n");
+        return OS32_ERR_IO;
     return 0;
+}
+
+static int scan_ready(const struct gf4_ctx *c, u32 head)
+{
+    if (!c->state->head[head].enabled || c->state->head[head].dpms != GF4_ON)
+        return OS32_ERR_NOSYS;
+    if (!c->ch || !c->ch->f || !c->ready || c->epoch != c->ch->epoch ||
+        c->ch->state != GF2_RUN || !c->ch->f->running) return OS32_ERR_IO;
+    return (c->ch->heads & c->ch->f->wanted_heads & (1u << head)) ? 0 : OS32_ERR_NOSYS;
 }
 
 int gf_v2_flip(void *ctx, u32 head, const struct gfx2_surf *s, u32 flags, u32 us)
@@ -98,6 +106,8 @@ int gf_v2_flip(void *ctx, u32 head, const struct gfx2_surf *s, u32 flags, u32 us
     if (!ops) return OS32_ERR_IO;
     if (head >= GF4_HEADS || !s || (s->flags & GFX2_SF_ALIAS)) return OS32_ERR_INVAL;
     if (!g->head[head].scan_sid) return OS32_ERR_INVAL;
+    rc = scan_ready(ops->ctx, head);
+    if (rc) return rc;
     if (g->head[head].pend_sid) return OS32_ERR_BUSY;
     rc = surface(s, &front); if (rc) return rc;
     rc = gf_v2_deadline(ops->ctx->ch, us, &dl);
@@ -139,29 +149,63 @@ int gf_v2_vblank_wait(void *ctx, u32 head, u32 after, u32 us, u32 *seen)
     const struct gf4_test_ops *ops = display(); u32 dl = 0; int rc; (void)ctx;
     if (!ops) return OS32_ERR_IO;
     if (head >= GF4_HEADS || !seen) return OS32_ERR_INVAL;
+    rc = scan_ready(ops->ctx, head);
+    if (rc) return rc;
     rc = gf_v2_deadline(ops->ctx->ch, us, &dl);
     if (!rc) rc = ops->vblank_wait(ops->ctx, head, after, dl, seen);
     return gf_v2_rc(rc);
 }
 
+void gf_v2_cache_palette(u32 first, u32 count, const u8 *rgb)
+{
+    kmemcpy(gf_v2_inst.pal + 3 * first, rgb, 3 * count);
+}
+
+void gf_v2_enter_palette(void)
+{
+    const struct gf4_test_ops *ops = display();
+    if (!ops) return;
+    for (u32 h = 0; h < GF4_HEADS; ++h) {
+        const struct gf4_head_image *im = &ops->ctx->state->head[h];
+        if (!im->enabled || im->front.fmt != GF3_INDEX8) continue;
+        gf_v2_cache_palette(0, 256, im->palette);
+        gf_v2_inst.pal_set = 1;
+        for (u32 i = 0; i < 256; ++i) {
+            const u8 *p = im->palette + 3 * i;
+            u32 rgb = ((u32)p[0] << 16) | ((u32)p[1] << 8) | p[2];
+            gfx2_pal_set(i, 1, &rgb);
+        }
+        return;
+    }
+}
+
 int gf_v2_palette(void *ctx, u32 first, u32 count, const u32 *xrgb)
 {
-    struct gf_v2 *g = ctx; const struct gf4_test_ops *ops = display(); int result = 0;
+    struct gf_v2 *g = ctx;
+    const struct gf4_test_ops *ops = display();
+    u8 rgb[768];
+    int result = 0;
+    bool applied = false;
     if (!ops) return OS32_ERR_IO;
     if (first > 256 || count > 256 - first || (!xrgb && count)) return OS32_ERR_INVAL;
+    if (!count) return 0;
     for (u32 i = 0; i < count; i++) {
-        u32 v = xrgb[i], p = (first + i) * 3;
-        g->pal[p] = v >> 16; g->pal[p + 1] = v >> 8; g->pal[p + 2] = v;
+        u32 v = xrgb[i];
+        rgb[3*i] = v >> 16; rgb[3*i+1] = v >> 8; rgb[3*i+2] = v;
     }
-    g->pal_set = 1;
     for (u32 h = 0; h < GF4_HEADS; h++) {
         const struct gf4_head_image *im = &ops->ctx->state->head[h];
         if (im->enabled && im->front.fmt == GF3_INDEX8) {
-            int rc = gf4_palette_set(ops->ctx, h, first, count, g->pal + first * 3);
-            if (rc && !result) result = gf_v2_rc(rc);
+            int rc = gf4_palette_set(ops->ctx, h, first, count, rgb);
+            if (rc < 0) result = OS32_ERR_IO;
+            applied = true;
         }
     }
-    return result;
+    if (result) return result;
+    if (!applied) return OS32_ERR_NOSYS;
+    for (u32 i = 0; i < count*3; ++i) g->pal[first*3+i] = rgb[i];
+    g->pal_set = 1;
+    return 0;
 }
 
 int gf_v2_gamma(void *ctx, u32 head, const u16 *rgb)

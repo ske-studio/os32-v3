@@ -12,9 +12,10 @@ int gf4_ddc_probe(struct gf4_ctx *ctx, u8 bus, u32 dl) { (void)ctx; (void)bus; (
 static int read_edid(struct gf4_ctx *ctx, u8 bus, u8 block, u8 *b, u32 dl)
 {
     u32 i; (void)ctx; (void)bus; (void)block; (void)dl;
+    if (fail) return GF4_EDDC;
     for (i=0;i<128;i++) b[i]=0;
     for (i=1;i<7;i++) b[i]=255;
-    b[20]=128; b[126]=2; return 0;
+    b[20]=128; b[126]=2; b[127]=132; return 0;
 }
 #define CHECK(x,n) do { if (!(x)) return n; } while (0)
 static int test(void)
@@ -26,7 +27,14 @@ static int test(void)
     routes[2]=(struct gf4_route){.connector=5,.type=GF4_TV,.head_mask=2};
     CHECK(!gf_v2_enum_conn(0,0,&a) && !gf_v2_enum_conn(0,1,&b),1);
     CHECK(a.type==GFX2_CONN_DVI_I && b.type==GFX2_CONN_DVI_I && a.status==GFX2_CONN_OFF && b.status==GFX2_CONN_ON && b.edid_blocks==3 && !b.clone_mask,2);
-    fail=1; CHECK(!gf_v2_enum_conn(0,0,&a) && !gf_v2_enum_conn(0,1,&b) && a.status==GFX2_CONN_UNKNOWN && b.status==GFX2_CONN_OFF,3);
+    fail=1; CHECK(!gf_v2_enum_conn(0,0,&a) && !gf_v2_enum_conn(0,1,&b) && a.status==GFX2_CONN_UNKNOWN && b.status==GFX2_CONN_UNKNOWN && b.edid_blocks==3,3);
+    u8 block[128]={0x95};
+    for (int i=0;i<2;++i) {
+        CHECK(!gf_v2_enum_conn(0,1,&b) && b.edid_blocks==3,3);
+        CHECK(gf_v2_edid(0,1,1,block)==OS32_ERR_IO && block[0]==0x95,3);
+    }
+    routes[1].i2c_index++;
+    CHECK(!gf_v2_enum_conn(0,1,&b) && !b.edid_blocks,3);
     c.tv_sense_valid=1; c.tv_pin_mask=1; c.tv_subconnector=2;
     CHECK(!gf_v2_enum_conn(0,2,&a) && a.type==GFX2_CONN_TV_SVIDEO && a.status==GFX2_CONN_ON,4);
     state.nmodes=2; state.mode_connector[0]=4; state.mode_connector[1]=5;

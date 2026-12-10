@@ -4,7 +4,7 @@
 
 static struct gf4_state state;
 static struct gf_foundation foundation;
-static struct gf2_chan channel = {.f = &foundation, .heads = 1};
+static struct gf2_chan channel = {.f = &foundation, .heads = 1, .state = GF2_RUN};
 static struct gf_v2 backend;
 static struct gfx2_surf target = {.sid = 1025, .fmt = GFX2_FMT_INDEX8,
                                  .gpu_off = 4096, .priv = {2, 1}};
@@ -61,6 +61,12 @@ static int run(void)
     backend.node[0].value = (struct gf_vram_reservation){
         .owner = &target, .reservation_id = 2, .generation = 1
     };
+    state.head[0].dpms = GF4_OFF;
+    u32 seen=0x1234;
+    if (gf_v2_flip(&backend,0,&target,0,100)!=OS32_ERR_NOSYS ||
+        gf_v2_vblank_wait(&backend,0,0,100,&seen)!=OS32_ERR_NOSYS ||
+        writes || seen!=0x1234 || backend.head[0].pend_sid) return 7;
+    state.head[0].dpms = GF4_ON;
     fence_rc = GF2_ETIME;
     if (gf_v2_flip(&backend, 0, &target, 0, 100) != OS32_ERR_TIMEOUT ||
         writes || backend.head[0].pend_sid || ctx.hold[0].pending) return 1;

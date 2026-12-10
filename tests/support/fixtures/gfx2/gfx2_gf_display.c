@@ -1,0 +1,440 @@
+/* Exercise the public DRAW entry points using the GeForce device callbacks. */
+#include "sys/platform/pc98/video/pc98_kind.h"
+#define GF_DISPLAY_FENCE
+#define GFX2_PACKED_CORE
+#define _start session_probe
+#include "gfx2_session_switch.c"
+#undef _start
+#include "sys/dev/video/geforce/gf_draw_transfer.h"
+#include "sys/dev/video/geforce/display/api.h"
+#include "session.h"
+#include "sys/dev/video/geforce/geforce_module.h"
+#include "sys/dev/video/geforce/vram_layout.h"
+
+unsigned packed_frees;
+int stop_results[8], direct;
+static struct gf_foundation foundation;
+static struct gf2_chan channel = {.f=&foundation};
+static struct gf3_ctx accel = {.ch=&channel};
+static struct gf4_state state;
+static struct gf4_route route = {.type=GF4_TMDS,.head_mask=3};
+static struct gf4_ctx display = {.ch=&channel,.accel=&accel,.state=&state,.routes=&route,.nroutes=1};
+static int set_scan(struct gf4_ctx *c, const struct gf4_route *r, u32 id,
+                    const struct gf3_surface *s, u32 dl)
+{
+    c->state->head[r->head].enabled=true;
+    c->state->head[r->head].mode=c->state->modes[id-1];
+    c->state->head[r->head].front=*s;
+    return 0;
+}
+static int extensions=1, block_reads, fail_ddc;
+static int read_ddc(struct gf4_ctx *c,u8 bus,u8 block,u8 *bytes,u32 dl)
+{
+    if (block) ++block_reads;
+    if (fail_ddc) return GF4_EDDC;
+    kmemset(bytes,0,128);
+    kmemset(bytes+1,255,6);
+    bytes[20]=128;
+    bytes[126]=extensions;
+    bytes[127]=(u8)(6-128-extensions);
+    return 0;
+}
+static const struct gf4_test_ops display_ops = {.ctx=&display,.set_mode=set_scan,.ddc_read=read_ddc};
+static const struct gf4_test_ops *slot=&display_ops;
+static struct gf_vram_reservation_node home;
+extern const GfxBackendV2 gf_backend_v2;
+static int point_rc, fail_lut=-1;
+static unsigned points, emits;
+static unsigned fence_waits, fail_wait_from;
+static int point(void *unused) { ++points; return point_rc; }
+static u32 bar[GF_VRAM_SIZE_REG/4+1];
+static u8 staging[4096];
+static struct geforce_platform platform = {.point=point};
+static const GeforceModuleContext module = {.platform=&platform,.display_out=&slot};
+const GeforceModuleContext *geforce_context=&module;
+int gf2_fault_check(struct gf2_chan *c) { return 0; }
+int gf2_fence_poll(struct gf2_chan *c, struct gf2_fence f, int *done) { __builtin_trap(); }
+int gf2_fence_wait(struct gf2_chan *c, struct gf2_fence f, u32 dl)
+{
+    ++fence_waits;
+    return fail_wait_from && fence_waits>=fail_wait_from ? GF2_ETIME : 0;
+}
+i32 gf4_palette_set(struct gf4_ctx *c,u8 h,u32 first,u32 n,const u8 *v) { if (h==fail_lut) return GF4_EBUSY; kmemcpy(c->state->head[h].palette+3*first,v,3*n); return 0; }
+int gf2_emit(struct gf2_chan *c,u8 sub,u16 method,bool ni,const u32 *data,u16 n,u32 dl)
+{
+    ++emits;
+    check(sub==GF3_SUBC_M2MF,"GF DMA channel");
+    if (method==0x184) check(n==2 && data[0]==GF3_HANDLE_PCI_DMA &&
+                             data[1]==GF3_HANDLE_VRAM_DMA,"GF DMA direction");
+    if (method==0x30c) for (u32 y=0;y<data[5];++y) {
+        u32 src=data[0]+y*data[2], dst=data[1]+y*data[3], bytes=data[4];
+        check(src+bytes<=sizeof(staging) && dst+bytes<=sizeof(scan),"GF DMA span");
+        kmemcpy(scan+dst,staging+src,bytes);
+    }
+    return 0;
+}
+int gf2_fence_emit(struct gf2_chan *c,struct gf2_fence *f,u32 dl) { *f=(struct gf2_fence){1,++c->seq}; return 0; }
+int gf2_kick(struct gf2_chan *c) { __builtin_trap(); }
+
+static int clock_us(void *ctx,u32 *now) { *now=1; return 0; }
+int gf4_ddc_probe(struct gf4_ctx *c,u8 bus,u32 dl) { return fail_ddc ? GF4_EDDC : 0; }
+i32 gf4_flip_complete(struct gf4_ctx *c,u8 h,u32 dl) { __builtin_trap(); }
+void gf_irq_snapshot(struct gf_foundation *f,struct gf_irq_stats *s) { __builtin_trap(); }
+
+/* Page runs are owned until the matching free, including across a second bind. */
+static unsigned draw_pages;
+static u8 draw_memory[sizeof(scratch)] __attribute__((aligned(PAGE_SIZE)));
+static u32 next_page;
+static u32 live[sizeof(scratch)/PAGE_SIZE];
+int __wrap_pgalloc_alloc_n_owner(u32 who,int n,u32 first,u32 end,u32 flags,u32 *pfn)
+{
+    if (!capacity || (u32)n>capacity-next_page) return 0;
+    live[next_page]=who;
+    *pfn=V2P(draw_memory)/PAGE_SIZE+next_page;
+    next_page+=n; draw_pages+=n;
+    return 1;
+}
+int __wrap_pgalloc_free_n_owner(u32 who,u32 pfn,int n)
+{
+    u32 i=pfn-V2P(draw_memory)/PAGE_SIZE;
+    check(i<next_page && live[i]==who,"GF backing owner");
+    live[i]=0; draw_pages-=n;
+    return 1;
+}
+
+static void submit(GFX2_Op op)
+{
+    u32 done, fence;
+    check(!gfx2_submit(0,&op,1,gfx2_adapters[0].gen,&done,&fence) && done==1,"GF submit");
+}
+
+static void drawing(u32 d, u32 pitch)
+{
+    u8 src[3][6]={{1,2,7,4,5,6},{9,7,11,12,13,14},{15,16,17,18,19,20}};
+    u8 expected[3][6], got[3][6];
+    kmemcpy(expected,src,sizeof(src));
+    for (int y=0;y<2;++y) for (int x=0;x<5;++x)
+        if (src[y][x]!=7) expected[y+1][x+1]=src[y][x];
+    submit((GFX2_Op){.op=GFX2_OP_HOSTDATA,.dst=d,.dw=6,.dh=3,.pitch=6,.data=(uptr)src});
+    submit((GFX2_Op){.op=GFX2_OP_COPY,.flags=GFX2_F_SRCKEY,.rop=GFX2_ROP_SRCCOPY,
+        .src=d,.dst=d,.dx=1,.dy=1,.dw=5,.dh=2,.sw=5,.sh=2,.skey={7,7}});
+    submit((GFX2_Op){.op=GFX2_OP_READBACK,.src=d,.sw=6,.sh=3,.pitch=6,.data=(uptr)got});
+    check(!memcmp(got,expected,sizeof(got)) && !gfx2_present_draw(0,0,0,0,6,3),"GF overlap");
+    for (int y=0;y<3;++y) check(!memcmp(scan+y*pitch,expected[y],6),"GF overlap front");
+    u32 s;
+    GFX2_SurfaceDesc desc;
+    check(!gfx2_surface_create(0,7,3,GFX2_FMT_INDEX8,GFX2_POOL_SYSMEM,GFX2_USE_RENDER2D,&s) &&
+          !gfx2_surface_desc(s,&desc) && desc.pitch!=pitch,"GF window surface");
+    submit((GFX2_Op){.op=GFX2_OP_COPY,.rop=GFX2_ROP_SRCCOPY,.src=d,.dst=s,
+        .sx=1,.sw=3,.sh=2,.dw=3,.dh=2});
+    check(!gfx2_bind_window(1,0,gfx2_active()->gen,s,desc.gen,7,3) &&
+          !gfx2_copy_window(1,(GXRect){1,0,2,2},25,7) &&
+          !gfx2_present_draw(0,0,25,7,2,2) && !gfx2_unbind_window(1),"GF window");
+    for (int y=0;y<2;++y) check(!memcmp(scan+(y+7)*pitch+25,expected[y]+2,2),"GF window front");
+    u8 mask=0xa0;
+    submit((GFX2_Op){.op=GFX2_OP_MONO,.dst=d,.dx=40,.dy=4,.dw=4,.dh=1,
+        .fg={0xeb,0},.bg={0,GFX2_CX_TRANSPARENT},.pitch=1,.data=(uptr)&mask});
+    check(!gfx2_present_draw(0,0,40,4,4,1) && scan[4*pitch+40]==0xeb &&
+          scan[4*pitch+41]==0x93 && scan[4*pitch+42]==0xeb && scan[4*pitch+43]==0x93,
+          "GF transparent holes");
+    mask=0;
+    unsigned submitted=emits, syncs=points;
+    submit((GFX2_Op){.op=GFX2_OP_MONO,.dst=d,.dx=40,.dy=4,.dw=4,.dh=1,
+        .fg={0xeb,0},.bg={0,GFX2_CX_TRANSPARENT},.pitch=1,.data=(uptr)&mask});
+    check(!gfx2_present_draw(0,0,40,4,4,1) && submitted==emits && syncs==points,"GF empty dirty");
+    check(!gfx2_surface_free(s),"GF window free");
+}
+
+static void recovery(u32 d,u32 candidate)
+{
+    struct gfx2_adapter *a=gfx2_active();
+    u8 pixel=1;
+    submit((GFX2_Op){.op=GFX2_OP_HOSTDATA,.dst=d,.dw=1,.dh=1,.pitch=1,.data=(uptr)&pixel});
+    point_rc=OS32_ERR_IO;
+    check(gfx2_present_draw(0,0,0,0,1,1)==OS32_ERR_IO && a->state==GFX2_AD_LOST,"GF fault");
+    point_rc=0;
+    u32 gen=a->gen, old_pages=draw_pages, frees=packed_frees;
+    if (RECOVERY==8) {
+        check(!gfx2_mode_set(0,0,1,1,candidate) && a->state==GFX2_AD_OK,"GF recover mode");
+        u32 fresh;
+        check(!gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&fresh) && fresh!=d &&
+              gfx2_surface_desc(d,&(GFX2_SurfaceDesc){0})==OS32_ERR_STALE,"GF fresh sid");
+        submit((GFX2_Op){.op=GFX2_OP_READBACK,.src=fresh,.sw=1,.sh=1,.pitch=1,.data=(uptr)&pixel});
+        check(!pixel,"GF fresh pixel");
+        passed();
+    }
+    channel.epoch++;
+    accel.epoch=channel.epoch;
+    foundation.mapped=true;
+    display.ready=display.accepting=true;
+    fence_waits=0;
+    if (RECOVERY==2) fail_wait_from=2;
+    check(gfx2_mode_set(0,0,1,1,candidate)==OS32_ERR_IO && a->gen==gen &&
+          fence_waits==2 && draw_pages==old_pages && packed_frees==frees+2 &&
+          a->state==(RECOVERY==2 ? GFX2_AD_LOST_HELD : GFX2_AD_LOST),"GF recovery stop");
+    gui=0;
+    check(gfx2_display_leave(0)==(RECOVERY==2 ? OS32_ERR_IO : 0) &&
+          draw_pages==(RECOVERY==2 ? old_pages : 0),"GF recovery leave");
+    passed();
+}
+
+static void restore_parent_draw(const u8 *data)
+{
+    u32 color = 0x197bce, applied;
+    check(!gfx2_palette_apply(0,239,1,&color),"GF parent color");
+    check(!enter_child(),"GF child enter");
+    u32 child_color=0xaa4422;
+    check(!gfx2_palette_apply(0,239,1,&child_color),"GF child color");
+    check(!gfx2_display_leave(0),"GF child leave");
+    check(gfx_resume_parent(APP_ID_SHELL,APP_ID_MIN,5)==1,"GF parent resume");
+    appslot_gfx_owner_exit(APP_ID_MIN);
+    owner=APP_ID_SHELL;
+    appslot_switch_to(owner);
+    check(!gfx2_palette_get(0,239,1,&applied) && applied==color,"GF parent LUT");
+    check(!memcmp(scan+state.head[1].front.off+state.head[1].front.pitch+24,data,2),"GF parent pixels");
+    check(!memcmp(state.head[1].palette+3*239,(u8[]){0x19,0x7b,0xce},3),"GF parent hardware LUT");
+}
+
+void _start(void)
+{
+    enum { width=640, height=32, pitch=704 };
+    platform.display_phys=(uptr)scan;
+    platform.bar0_phys=(uptr)bar;
+    foundation.io.timing.clock_us=clock_us;
+    channel.state=GF2_RUN; channel.epoch=1; channel.staging_live=true;
+    channel.staging.va=staging; channel.staging.size=sizeof(staging);
+    gf_v2_inst.gart.epoch=1; display.ready=display.accepting=true;
+    accel.ready=true; accel.epoch=1;
+    gf_v2_inst.g3=&accel; gf_v2_inst.ch=&channel; gf_v2_inst.epoch=1;
+    channel.B=foundation.imem.vram_bytes=sizeof(scan);
+    if (gf_vram_registry_init(&channel) ||
+        gf_vram_reserve(&channel,&home,0,pitch*height,&home)) __builtin_trap();
+    state.head[0].enabled=1;
+    state.head[0].route=route;
+    state.head[0].mode.id=1;
+    state.head[0].front=(struct gf3_surface){.bytes=pitch*height,.pitch=pitch,.width=width,
+        .height=height,.fmt=GF3_INDEX8,.reservation_id=home.value.reservation_id,
+        .generation=home.value.generation};
+    state.nmodes=3;
+    state.modes[0]=(struct gf4_mode){.id=1,.fmt=GF3_INDEX8,
+        .t={.hd=width,.vd=height,.ht=800,.vt=525,.khz=25175}};
+    for (int i=1;i<3;++i) {
+        state.modes[i]=state.modes[0];
+        state.modes[i].id=i+1;
+        state.modes[i].fmt=i==1 ? GF3_RGB565 : GF3_XRGB8888;
+    }
+    state.modes[3]=state.modes[0];
+    state.modes[3].id=4;
+    state.modes[3].t.hd=512;
+    state.nmodes=4;
+    v2=gf_backend_v2;
+    DISPLAY_FALLBACK_BACKEND->native_ops=&gf_draw_ops;
+    DISPLAY_FALLBACK_BACKEND->native_provider=&gf_v2_inst;
+    DISPLAY_FALLBACK_BACKEND->native_release=gf_draw_release;
+    setup(width*height);
+    struct gfx2_adapter *adapter=gfx2_active();
+    adapter->ctx=&gf_v2_inst;
+    v2.caps(adapter->ctx,&adapter->caps);
+    provider.scan_pool=GFX2_POOL_VRAM;
+    provider.stop_before_detach=1;
+    u32 base,size,phys;
+    check(!v2.heap_range(adapter->ctx,&base,&size,&phys) &&
+          !gfx2_heap_init(&adapter->heap,base,size),"GF heap");
+    kmemset(scan,0x93,sizeof(scan));
+    GFX2_ConnectorInfo conn;
+    u8 edid[128], sentinel[128];
+    kmemset(edid,0x93,sizeof(edid)); kmemcpy(sentinel,edid,sizeof(edid));
+    check(!gfx2_connector_info(0,0,&conn) && conn.edid_blocks==2,"GF EDID base");
+    fail_ddc=1;
+    for (int i=0;i<2;++i)
+        check(gfx2_connector_edid(0,0,1,edid)==OS32_ERR_IO && !memcmp(edid,sentinel,128),"GF EDID fault");
+    fail_ddc=0; extensions=0;
+    check(gfx2_connector_edid(0,0,1,edid)==OS32_ERR_INVAL && !memcmp(edid,sentinel,128) &&
+          block_reads==2,"GF EDID replaced");
+    GFX2_ModeInfo listed;
+    for (unsigned h=0; h<2; ++h)
+        check(gfx2_mode_count(0,h,GFX2_FMT_INDEX8)==2 &&
+              !gfx2_mode_get(0,h,GFX2_FMT_INDEX8,0,&listed) &&
+              listed.id==1 && listed.reserved==GFX2_POOL_VRAM &&
+              gfx2_mode_get(0,h,GFX2_FMT_INDEX8,2,&listed)==OS32_ERR_INVAL,"GF modes");
+    GFX2_HeadInfo info;
+    check(!gfx2_head_info(0,1,&info) && !info.attached && !info.mode_id &&
+          !info.scanout_sid,"GF head disabled info");
+    u32 d=0, unused;
+    check(!draw_pages && gfx2_screen_surface(0,1,GFX2_ROLE_DRAW,&unused)==OS32_ERR_NOSYS,
+          "GF disabled head");
+    capacity=0;
+    check(gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&d)==OS32_ERR_NOSPC && !d,"GF bind NOSPC");
+    capacity=sizeof(scratch)/PAGE_SIZE;
+    check(!gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&d),"GF bind");
+    u8 data[6]={0x34,0x56,0,0,0x78,0x9a}, got[6];
+    GFX2_Op get={.op=GFX2_OP_READBACK,.src=d,.sx=3,.sy=1,.sw=2,.sh=2,.pitch=4,.data=(uptr)got};
+    kmemset(got,0x83,sizeof(got));
+    submit(get);
+    check(!got[0] && !got[1] && got[2]==0x83 && !got[4] && !got[5],"GF zero DRAW");
+    GFX2_Op put={.op=GFX2_OP_HOSTDATA,.dst=d,.dx=3,.dy=1,.dw=2,.dh=2,.pitch=4,.data=(uptr)data};
+    submit(put);
+    put.dx=12; submit(put);
+    submit(get);
+    check(got[0]==data[0] && got[1]==data[1] && got[2]==0x83 && got[4]==data[4] &&
+          got[5]==data[5],"GF readback");
+    for (int i=0;i<pitch*height;++i) check(scan[i]==0x93,"GF front before present");
+    for (int pass=0;pass<2;++pass) {
+        check(!gfx2_present_draw(0,0,pass ? 12 : 3,1,2,2),"GF present");
+        for (int y=0;y<height;++y) for (int x=0;x<pitch;++x) {
+            int dx=(pass && x>=12) ? x-12 : x-3;
+            u8 expected=(y==1 || y==2) && dx>=0 && dx<2 ? data[(y-1)*4+dx] : 0x93;
+            check(scan[y*pitch+x]==expected,"GF dirty intersections");
+        }
+    }
+    drawing(d,pitch);
+    u32 candidate, second, raw;
+    check(!gfx2_screen_surface(0,0,GFX2_ROLE_DISPLAY,&raw),"GF home sid");
+    check(!gfx2_surface_create(0,width,height,GFX2_FMT_INDEX8,GFX2_POOL_VRAM,
+                               GFX2_USE_SCANOUT,&candidate),"GF scan candidate");
+    if (RECOVERY==1 || RECOVERY==2 || RECOVERY==8) recovery(d,candidate);
+    u32 generation=adapter->gen, color=0x127ffe;
+    check(!gfx2_palette_apply(0,43,1,&color),"GF palette setup");
+    if (RECOVERY==3) {
+        fail_lut=1;
+        check(gfx2_mode_set(0,1,1,1,candidate)==OS32_ERR_IO && adapter->state==GFX2_AD_LOST &&
+              adapter->gen==generation+1,"GF mode LUT fault");
+        passed();
+    }
+    if (RECOVERY==5 || RECOVERY==6) {
+        unsigned cpp=RECOVERY==5 ? 2 : 4, fmt=RECOVERY==5 ? GFX2_FMT_RGB565 : GFX2_FMT_XRGB8888;
+        u32 target;
+        check(!gfx2_surface_create(0,width,height,fmt,GFX2_POOL_VRAM,GFX2_USE_SCANOUT,&target) &&
+              !gfx2_mode_set(0,0,1,fmt,target),"GF truecolor mode");
+        GFX2_SessionInfo session;
+        check(!gfx2_session_info(0,&session) && !session.colors &&
+              gfx2_palette_apply(0,43,1,&color)==OS32_ERR_NOSYS,"GF no indexed head");
+        check(!gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&second),"GF truecolor bind");
+        GFX2_SurfaceDesc desc;
+        check(!gfx2_surface_desc(second,&desc) && desc.pitch==cpp*width,"GF truecolor pitch");
+        /* These two disjoint uploads exercise the M2MF display model. */
+        enum { band_width=256, rows=32 };
+        static u8 pixels[band_width*rows*4], result[sizeof(pixels)];
+        unsigned rowbytes=band_width*cpp, bytes=rowbytes*rows;
+        for (unsigned i=0;i<bytes;++i) pixels[i]=(u8)(3+17*i);
+        for (int x=2;x<=302;x+=300)
+            submit((GFX2_Op){.op=GFX2_OP_HOSTDATA,.dst=second,.dx=x,.dw=band_width,.dh=rows,
+                             .pitch=rowbytes,.data=(uptr)pixels});
+        const struct gf3_surface *front=&state.head[0].front;
+        u8 *line=scan+front->off;
+        check(!gfx2_present_draw(0,0,2,0,band_width,rows) && !memcmp(line+2*cpp,pixels,rowbytes) &&
+              line[302*cpp]==0x93,"GF truecolor partial");
+        submit((GFX2_Op){.op=GFX2_OP_READBACK,.src=second,.sx=302,.sw=band_width,.sh=rows,
+                         .pitch=rowbytes,.data=(uptr)result});
+        check(!memcmp(result,pixels,bytes) && !gfx2_present_draw(0,0,302,0,band_width,rows),"GF truecolor pending");
+        for (int y=0;y<rows;++y) {
+            u8 *row=line+y*front->pitch;
+            check(!memcmp(row+2*cpp,pixels+y*rowbytes,rowbytes) &&
+                  !memcmp(row+302*cpp,pixels+y*rowbytes,rowbytes) &&
+                  row[cpp]==0x93 && row[301*cpp]==0x93,"GF truecolor pixels");
+        }
+        check(!gfx2_mode_set(0,1,1,1,candidate) &&
+              !memcmp(state.head[1].palette+129,(u8[]){0x12,0x7f,0xfe},3),"GF index head");
+        color=0x017fff;
+        check(!gfx2_palette_apply(0,43,1,&color) && !gfx2_mode_set(0,0,1,1,raw) &&
+              !memcmp(state.head[0].palette,state.head[1].palette,768) &&
+              !gfx2_session_info(0,&session) && session.colors==256,"GF palette home");
+        passed();
+    }
+    if (RECOVERY==7) {
+        u32 alternate, child, parent_draw;
+        check(!gfx2_surface_create(0,512,height,GFX2_FMT_INDEX8,GFX2_POOL_VRAM,GFX2_USE_SCANOUT,&alternate) &&
+              !gfx2_mode_set(0,0,1,4,alternate) && !gfx2_mode_set(0,1,1,1,candidate) &&
+              !adapter->head[1].binding.alias &&
+              !gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&parent_draw),"GF nondefault parent");
+        static u8 image[512*height];
+        for (unsigned i=0;i<sizeof(image);++i) image[i]=i*3+1;
+        submit((GFX2_Op){.op=GFX2_OP_HOSTDATA,.dst=parent_draw,.dw=512,.dh=height,
+                         .pitch=512,.data=(uptr)image});
+        check(!gfx2_present_draw(0,0,0,0,512,height),"GF parent front");
+        int error;
+        struct gfx2_surf *saved=gfx2_surf_get(candidate,owner,&error);
+        check(saved && saved->scan_ref,"GF parent scan reference");
+        unsigned refs=saved->scan_ref;
+        check(!enter_child() && !gfx2_surface_create(0,width,height,GFX2_FMT_INDEX8,GFX2_POOL_VRAM,
+              GFX2_USE_SCANOUT,&child) && !gfx2_mode_set(0,0,1,1,child),"GF child mode");
+        u32 changed=0x1947ef;
+        check(!gfx2_palette_apply(0,43,1,&changed) && !gfx2_display_leave(0) &&
+              gfx_resume_parent(APP_ID_SHELL,APP_ID_MIN,5)==1,"GF nondefault resume");
+        appslot_gfx_owner_exit(APP_ID_MIN);
+        owner=APP_ID_SHELL;
+        appslot_switch_to(owner);
+        check(!gfx2_head_info(0,1,&info) && info.scanout_sid==candidate && saved->scan_ref==refs &&
+              !adapter->head[1].binding.alias && state.head[0].mode.id==4 &&
+              !gfx2_palette_get(0,43,1,&changed) && changed==color,"GF parent restored state");
+        for (int y=0;y<height;++y)
+            check(!memcmp(scan+state.head[0].front.off+y*state.head[0].front.pitch,
+                          image+512*y,512),"GF parent restored image");
+        passed();
+    }
+    u32 raw_ids[2];
+    GFX2_SurfaceDesc raw_desc[2];
+    const u32 roles[]={GFX2_ROLE_CLIENT,GFX2_ROLE_DISPLAY};
+    for (unsigned i=0;i<2;++i)
+        check(!gfx2_screen_surface(0,0,roles[i],raw_ids+i) &&
+              !gfx2_surface_desc(raw_ids[i],raw_desc+i),"GF raw before");
+    check(!gfx2_mode_set(0,1,1,1,candidate) &&
+          !gfx2_screen_surface(0,1,GFX2_ROLE_DRAW,&second) && second!=d,"GF second head");
+    check(!memcmp(state.head[1].palette,state.head[0].palette,sizeof(state.head[0].palette)),
+          "GF index head");
+    check(gfx2_screen_surface(0,1,GFX2_ROLE_DISPLAY,&unused)==OS32_ERR_INVAL &&
+          gfx2_screen_surface(0,1,GFX2_ROLE_CLIENT,&unused)==OS32_ERR_INVAL,"GF raw roles");
+    check(!gfx2_head_info(0,1,&info) && info.attached && info.scanout_sid==candidate &&
+          gfx2_present(0,1,0,0,1,1)==OS32_ERR_INVAL &&
+          gfx2_flip(0,1,second,0,1)==OS32_ERR_INVAL &&
+          gfx2_flip(0,1,candidate,0,1)==OS32_ERR_BUSY,"GF head roles");
+    put.dst=second; put.dx=24; submit(put);
+    check(!gfx2_present_draw(0,1,24,1,2,2),"GF second present");
+    const struct gf3_surface *other=&state.head[1].front;
+    check(other->off && !memcmp(scan+other->off+other->pitch+24,data,2) &&
+          !memcmp(scan+other->off+2*other->pitch+24,data+4,2) &&
+          scan[pitch+24]==0x93 && !gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&unused) &&
+          unused==d,"GF independent fronts");
+
+    for (unsigned i=0;i<2;++i) {
+        GFX2_SurfaceDesc desc;
+        check(!gfx2_screen_surface(0,0,roles[i],&unused) && unused==raw_ids[i] &&
+              !gfx2_surface_desc(unused,&desc) && !memcmp(&desc,raw_desc+i,sizeof(desc)),"GF raw after");
+    }
+    const u32 levels[]={0,0x010101,0x7f7f7f,0x808080,0xfefefe,0xffffff};
+    u32 colors[6];
+    check(!gfx2_palette_apply(0,70,6,levels) && !gfx2_palette_get(0,70,6,colors) &&
+          !memcmp(levels,colors,sizeof(colors)),"GF DAC levels");
+    if (RECOVERY==4) {
+        u32 updated=0x312456;
+        fail_lut=1;
+        check(gfx2_palette_apply(0,43,1,&updated)==OS32_ERR_IO,"GF palette fault rc");
+        check(adapter->state==GFX2_AD_LOST && adapter->gen==generation+1,"GF palette fault lost");
+        check(gfx2_pal[43]==color && !memcmp(gf_v2_inst.pal+129,(u8[]){0x12,0x7f,0xfe},3) &&
+              !memcmp(state.head[0].palette+129,(u8[]){0x31,0x24,0x56},3) &&
+              gfx2_palette_apply(0,43,1,&updated)==OS32_ERR_IO,"GF palette fault shadow");
+        passed();
+    }
+    restore_parent_draw(data);
+    check(!gfx2_screen_surface(0,0,GFX2_ROLE_DISPLAY,&raw),"GF restored home sid");
+    check(!gfx2_mode_set(0,0,1,1,candidate),"GF head zero candidate");
+    check(!gfx2_mode_set(0,0,1,1,raw),"GF home mode");
+    check(!state.head[0].front.off && gfx2_surface_desc(d,&(GFX2_SurfaceDesc){0})==OS32_ERR_STALE,
+          "GF home restore");
+    gui=0;
+    check(!gfx2_display_leave(0) && !draw_pages &&
+          gfx2_surface_desc(d,&(GFX2_SurfaceDesc){0})==OS32_ERR_STALE,"GF release");
+    passed();
+}
+
+int ring3_user_range_ok(u32 address,u32 size) { __builtin_trap(); }
+int ring3_user_range_writable(u32 address,u32 size) { __builtin_trap(); }
+int gfxsync_flush(GfxSyncCtx *ctx) { __builtin_trap(); }
+int gfxsync_read_rows(GfxSyncCtx *ctx,u32 x,u32 y,u32 w,u32 h,u8 *dst,u32 pitch) { __builtin_trap(); }
+int gfxsync_write_rows(GfxSyncCtx *ctx,u32 x,u32 y,u32 w,u32 h,const u8 *src,u32 pitch) { __builtin_trap(); }
+u32 paging_pte_flags(u32 va) { return 0; }
+int paging_gfx2_map(struct addrspace *as,u32 va,u32 pa,u32 n,u32 flags) { __builtin_trap(); }
+int gfx2_gart_pfns(const struct gfx2_surf *s,const u32 **pages,u32 *n) { __builtin_trap(); }
+int gf2_fifo_pause(struct gf2_chan *c) { return 0; }
+void gf2_fifo_resume(struct gf2_chan *c) {}
+int gf2_ramht_add(struct gf2_chan *c,u32 h,u8 e,u32 o,u32 *cookie) { __builtin_trap(); }

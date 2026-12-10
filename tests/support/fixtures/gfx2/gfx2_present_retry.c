@@ -8,7 +8,7 @@ static unsigned lost;
 void gfx2_adapter_lost(struct gfx2_adapter *a, int held) { lost++; }
 static u8 screen[32 * 32], pixels[32 * 32];
 static unsigned calls, palette_calls;
-static int fail;
+static int fail, palette_rc;
 static struct gfx2_rect sent;
 
 int appslot_gui_present_ok(void) { return 1; }
@@ -38,7 +38,7 @@ int gfxsync_write_rows(GfxSyncCtx *ctx, u32 x, u32 y, u32 w, u32 h,
 static int palette(void *ctx, u32 first, u32 count, const u32 *rgb)
 {
     palette_calls++;
-    return 0;
+    return palette_rc;
 }
 
 static int head_attached, apply_rc;
@@ -78,6 +78,14 @@ static int palette_contract(void)
     adapter.provider = NULL;
     if (gfx2_palette(0, 20, 3, input) || palette_calls != 2 || apply_calls) return 6;
 
+    palette_rc = OS32_ERR_BUSY;
+    if (gfx2_palette(0, 20, 3, black) != OS32_ERR_BUSY || lost) return 6;
+    for (unsigned i = 0; i < 3; i++) if (gfx2_pal[20+i] != input[i]) return 6;
+    palette_rc = OS32_ERR_IO;
+    if (gfx2_palette(0, 20, 3, black) != OS32_ERR_IO || lost != 1) return 6;
+    for (unsigned i = 0; i < 3; i++) if (gfx2_pal[20+i] != input[i]) return 6;
+    lost = 0;
+    palette_rc = 0;
     adapter.provider = &provider;
     head_attached = 1;
     if (gfx2_palette(0, 20, 3, input) || apply_calls != 1 || received_provider != &mode) return 6;
@@ -91,7 +99,7 @@ static int palette_contract(void)
     for (unsigned i = 0; i < 3; i++) if (gfx2_pal[20+i] != expected[i]) return 6;
     apply_rc = 0;
     mode.dac_bits = 8;
-    if (gfx2_palette(0, 20, 3, input) || apply_calls != 4 || palette_calls != 2) return 6;
+    if (gfx2_palette(0, 20, 3, input) || apply_calls != 4 || palette_calls != 4) return 6;
     for (unsigned i = 0; i < 3; i++)
         if (received[i] != input[i] || gfx2_pal[20+i] != input[i]) return 6;
     return 0;

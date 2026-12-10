@@ -361,6 +361,7 @@ struct gfx2_adapter *gfx2_active(void) { return gfx2_adapters[0].flags & GFX2_AF
 struct gfx2_adapter *gfx2_active(void) { return gfx2_adapters; }
 #endif
 struct gfx2_adapter *gfx2_adapter_get(u32 i) { return i ? NULL : gfx2_adapters; }
+#ifndef GF_DISPLAY_FENCE
 #ifdef GFX2_PACKED_CORE
 void gfx2_adapter_lost(struct gfx2_adapter *a, int held)
 {
@@ -374,10 +375,11 @@ void gfx2_adapter_lost(struct gfx2_adapter *a, int held)
 #else
 void gfx2_adapter_lost(struct gfx2_adapter *a, int held) { a->state = GFX2_AD_LOST_HELD; }
 #endif
-void gfx_policy_scan_changed(void) {}
-int gfx_fullscreen_owner(void) { return appslot_gfx_owner() != APP_ID_SHELL; }
 int gfx2_surf_quiesce(struct gfx2_surf *surf, u32 dl) { return 0; }
 void gfx2_adapter_recovered(struct gfx2_adapter *a) { a->state = GFX2_AD_OK; }
+#endif
+int gfx_fullscreen_owner(void) { return appslot_gfx_owner() != APP_ID_SHELL; }
+void gfx_policy_scan_changed(void) {}
 #ifdef GFX2_PACKED_CORE
 void gfx2_detach_stopped_heads(struct gfx2_adapter *a)
 {
@@ -401,9 +403,11 @@ int gfx2_sync_get(const struct gfx2_adapter *a, u32 head, GfxSyncCtx **ctx, u32 
 #else
 { return OS32_ERR_NOTFOUND; }
 #endif
+#ifndef GF_DISPLAY_FENCE
 int gfx2_cpu_begin(struct gfx2_surf *s, u32 access, u32 deadline) { return 0; }
 void gfx2_cpu_end(struct gfx2_surf *s, u32 access, const struct gfx2_rect *r) {}
 int gfx2_fence_done(struct gfx2_adapter *a, u32 fence) { return 1; }
+#endif
 #if CASE >= 35
 /* An idle DRAW has no mapping or staging transfer. */
 u32 paging_pte_flags(u32 va) { __builtin_trap(); }

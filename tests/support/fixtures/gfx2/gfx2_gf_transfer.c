@@ -174,12 +174,11 @@ static void fronts(void)
             }
             for (u32 n=0;n<2;++n) {
                 struct gf3_rect r=rects[n];
-                u8 guard=n ? BAND_GUARD : 0;
-                memset(output,guard,sizeof(output));
+                memset(output,BAND_GUARD,sizeof(output));
                 if (gf_draw_rows(&draw,false,r,&read)) finish(4);
                 if (!n && (in_vram ? waits==before : waits!=before)) finish(4);
                 for (u32 i=0;i<sizeof(output);++i)
-                    if (output[i] != (i/read.pitch<r.h && i%read.pitch<r.w*cpp ? pixels[n][i] : guard))
+                    if (output[i] != (i/read.pitch<r.h && i%read.pitch<r.w*cpp ? pixels[n][i] : BAND_GUARD))
                         finish(4);
                 /* An outstanding v2 fence retires before the CPU writes home. */
                 if (!n) {

@@ -1,0 +1,247 @@
+#define GFX2_PC98_LEASE
+#define GFX2_PC98_DEFINE_BASE
+#include "gfx2_pc98_base.inc"
+#include "sys/dev/video/geforce/gf_draw_transfer.h"
+#include "sys/dev/video/geforce/geforce_module.h"
+#include "sys/dev/video/geforce/display/api.h"
+#include "sys/dev/video/geforce/feature5.h"
+#include "sys/dev/video/geforce/geforce_kind.h"
+
+enum { W=640, H=480 };
+GfxBackend gfx_backend_geforce;
+static struct gf_foundation foundation;
+static struct gf2_chan channel = {.f=&foundation};
+static struct gf3_ctx accel = {.ch=&channel};
+static struct gf4_state state;
+static struct gf4_route route = {.type=GF4_TV,.head_mask=3};
+static struct gf4_ctx disp = {.ch=&channel,.accel=&accel,.state=&state,.routes=&route,.nroutes=1};
+static struct gf_vram_reservation_node home;
+static unsigned points, emits, stops, releases;
+static u8 initial[VIDEO_PALETTE_BYTES], staging[GF3_STAGING_BYTES];
+static int set_mode(struct gf4_ctx *c, const struct gf4_route *r, u32 id,
+                    const struct gf3_surface *front, u32 dl)
+{
+    c->state->head[r->head].enabled = true;
+    c->state->head[r->head].mode = state.modes[0];
+    c->state->head[r->head].front = *front;
+    return 0;
+}
+static const struct gf4_test_ops display_ops = {.ctx=&disp,.set_mode=set_mode};
+static const struct gf4_test_ops *slot=&display_ops;
+static int point(void *ctx) { ++points; return 0; }
+static struct geforce_platform platform = {.point=point};
+static const GeforceModuleContext context = {.backend=&gfx_backend_geforce,.platform=&platform,
+    .display_out=&slot,.display_state=&state,.height=&gfx_current_height,.flip=&gfx_flip_enabled,
+    .page=&gfx_display_page,.counters=&gfx_counters};
+const GeforceModuleContext *geforce_context=&context;
+static struct video_device device;
+int geforce_pc98_safe(void) { return 1; }
+int con_dual_cfg(void) { return 0; }
+int gf_direct_ok(void) { return ROUTE_CASE==4; }
+static int fill(int x,int y,int w,int h,u8 v) { pc98_host_exit(3); }
+static int blit(int x,int y,int sx,int sy,int w,int h) { pc98_host_exit(3); }
+static int rop(int x,int y,int w,int h,u8 v,u8 r) { pc98_host_exit(3); }
+static int put(int x,int y,int w,int h,const u8 *p,u32 n,int k) { pc98_host_exit(3); }
+static int get(int x,int y,int w,int h,u8 *p,u32 n) { pc98_host_exit(3); }
+const GfxDirectOps gf_direct_ops = {.fill_rect=fill,.blit=blit,.fill_rop=rop,.put=put,.get=get};
+void gf_hook_scan_bind(bool active,const struct gf3_surface *s) {}
+int gf_foundation_stop(struct gf_foundation *f) { pc98_host_exit(3); }
+i32 gf5_service_poll(struct gf5 *f) { pc98_host_exit(3); }
+void gf_irq_snapshot(struct gf_foundation *f,struct gf_irq_stats *s) { pc98_host_exit(3); }
+int gf4_ddc_probe(struct gf4_ctx *c,u8 bus,u32 dl) { pc98_host_exit(3); }
+i32 gf4_flip_complete(struct gf4_ctx *c,u8 h,u32 dl) { pc98_host_exit(3); }
+int gf2_fault_check(struct gf2_chan *c) { return 0; }
+int gf2_fence_poll(struct gf2_chan *c,struct gf2_fence f,int *done) { pc98_host_exit(3); }
+int gf2_fence_wait(struct gf2_chan *c,struct gf2_fence f,u32 dl) { return 0; }
+int gf2_fence_emit(struct gf2_chan *c,struct gf2_fence *f,u32 dl) { *f=(struct gf2_fence){1,++c->seq}; return 0; }
+int gf2_emit(struct gf2_chan *c,u8 sub,u16 method,bool ni,const u32 *data,u16 n,u32 dl)
+{
+    ++emits;
+    if (sub!=GF3_SUBC_M2MF) pc98_host_exit(3);
+    if (method==0x184 && (n!=2 || data[0]!=GF3_HANDLE_PCI_DMA || data[1]!=GF3_HANDLE_VRAM_DMA))
+        pc98_host_exit(3);
+    if (method==0x30c) {
+        if (n<6) pc98_host_exit(3);
+        for (u32 y=0;y<data[5];++y) {
+            u32 src=data[0]+y*data[2], dst=data[1]+y*data[3], size=data[4];
+            if (src>sizeof(staging) || size>sizeof(staging)-src ||
+                dst>sizeof(gf_bar1) || size>sizeof(gf_bar1)-dst) pc98_host_exit(3);
+            kmemcpy(gf_bar1+dst,staging+src,size);
+        }
+    }
+    return 0;
+}
+int gf2_kick(struct gf2_chan *c) { pc98_host_exit(3); }
+int gf2_fifo_pause(struct gf2_chan *c) { pc98_host_exit(3); }
+void gf2_fifo_resume(struct gf2_chan *c) { pc98_host_exit(3); }
+int gf2_ramht_add(struct gf2_chan *c,u32 h,u8 e,u32 o,u32 *cookie) { pc98_host_exit(3); }
+i32 gf4_palette_set(struct gf4_ctx *c,u8 h,u32 first,u32 n,const u8 *v)
+{ kmemcpy(state.head[h].palette+3*first,v,3*n); return 0; }
+static int clock_us(void *ctx,u32 *now) { *now=1; return 0; }
+int video_mode_info(struct video_device *d,u32 index,struct video_mode *m)
+{ *m=(struct video_mode){1,W,H,W,GFX_FMT_PACKED8,8,25175}; return 0; }
+int video_framebuffer(struct video_device *d,struct video_fb *f)
+{ *f=(struct video_fb){(u32)gf_bar1,W*H,W,GFX_FMT_PACKED8}; return 0; }
+int video_start(struct video_device *d,u32 id,const u8 *rgb)
+{
+    state.head[0].front=(struct gf3_surface){.bytes=W*H,.width=W,.height=H,.pitch=W,.fmt=GF3_INDEX8,
+        .reservation_id=home.value.reservation_id,.generation=home.value.generation};
+    state.head[0].mode=state.modes[0]; state.head[0].route=route; state.head[0].enabled=true;
+    kmemcpy(initial,rgb,sizeof(initial));
+    return gf4_palette_set(&disp,0,0,256,rgb);
+}
+int video_stop(struct video_device *d) { pc98_host_exit(3); }
+int video_palette(struct video_device *d,u32 first,u32 count,const u8 *rgb)
+{ return gf4_palette_set(&disp,0,first,count,rgb); }
+static int stop(void) { ++stops; stop_step=++route_step; return ROUTE_CASE==1 || ROUTE_CASE==2 ? -1 : 0; }
+void __real_gf_draw_release(void *);
+void __wrap_gf_draw_release(void *ctx) { ++releases; __real_gf_draw_release(ctx); }
+static void setup(void)
+{
+    pc98_base_init();
+    platform.bar0_phys=(u32)gf_bar0;
+    platform.display_phys=(u32)gf_bar1;
+    foundation.io.timing.clock_us=clock_us;
+    channel.state=GF2_RUN; channel.epoch=1; accel.epoch=1; accel.ready=true;
+    channel.staging_live=true; channel.staging.va=staging; channel.staging.size=sizeof(staging);
+    disp.ready=disp.accepting=true; gf_v2_inst.gart.epoch=1;
+    channel.B=foundation.imem.vram_bytes=sizeof(gf_bar1);
+    if (gf_vram_registry_init(&channel) || gf_vram_reserve(&channel,&home,0,W*H,&home)) pc98_host_exit(1);
+    state.nmodes=1; state.modes[0]=(struct gf4_mode){.id=1,.fmt=GF3_INDEX8,
+        .t={.hd=W,.vd=H,.ht=800,.vt=525,.khz=25175}};
+    ledger_surfaces[5]=(struct ledger_surface){.first=(u32)gf_client/PAGE_SIZE,.npages=W*H/PAGE_SIZE,
+        .gen=1,.width=W,.height=H,.pitch=W,.format=GFX_BB_PACKED8,.planes=1,.owner=LEDGER_OWNER_BOOT,
+        .backend=LEDGER_SF_GEFORCE,.role=LEDGER_ROLE_CLIENT,.backing=LEDGER_SB_RAM,.perm_max=LEDGER_PERM_RW};
+    ledger_surfaces[6]=ledger_surfaces[5];
+    ledger_surfaces[6].first=(u32)gf_bar1/PAGE_SIZE;
+    ledger_surfaces[6].role=LEDGER_ROLE_DISPLAY;
+    ledger_surfaces[6].backing=LEDGER_SB_VRAM;
+    gfx_backend_geforce=geforce_backend_ops;
+    gfx_set_backend_pref(GFX_PREF_GEFORCE);
+    geforce_backend_bind(&device,geforce_pc98_safe,(u32)gf_bar0,point,0);
+    geforce_backend_stop_bind(stop);
+    gui=ROUTE_CASE==4;
+}
+static void submit(u32 a, u32 gen, GFX2_Op op)
+{
+    u32 done, fence;
+    if (gfx2_submit(a,&op,1,gen,&done,&fence) || done!=1) pc98_host_exit(2);
+}
+static unsigned reservations(void)
+{
+    unsigned count=0;
+    u32 cursor=0;
+    struct gf_vram_reservation record;
+    int rc;
+    while ((rc=gf_vram_next(&channel,&cursor,&record))==1) ++count;
+    if (rc) pc98_host_exit(9);
+    return count;
+}
+static void pixel(u32 a,u32 gen,u32 d)
+{
+    u8 value=0xea;
+    submit(a,gen,(GFX2_Op){.op=GFX2_OP_HOSTDATA,.dst=d,.dx=4,.dw=1,.dh=1,
+        .pitch=1,.data=(u32)&value});
+    if (gfx2_present_draw(a,0,4,0,1,1) || gf_bar1[4]!=value || gf_bar1[5]) pc98_host_exit(2);
+}
+static void legacy(u32 a,u32 gen,u32 d,GFX_Framebuffer *fb)
+{
+    u8 mask=0xa0;
+    submit(a,gen,(GFX2_Op){.op=GFX2_OP_MONO,.dst=d,.dx=8,.dw=4,.dh=1,.fg={0xb3,0},
+        .bg={0,GFX2_CX_TRANSPARENT},.pitch=1,.data=(u32)&mask});
+    fb->planes[0][9]=0x57;
+    gfx_present_rect(9,0,1,1);
+    if (gf_bar1[9]!=0x57 || gf_bar1[8]) pc98_host_exit(5);
+    if (gfx2_present_draw(a,0,8,0,3,1) || gf_bar1[8]!=0xb3 || gf_bar1[9]!=0x57 ||
+        gf_bar1[10]!=0xb3 || gf_bar1[11]) pc98_host_exit(5);
+    u8 got=0xff;
+    submit(a,gen,(GFX2_Op){.op=GFX2_OP_READBACK,.src=d,.sx=9,.sw=1,.sh=1,.pitch=1,.data=(u32)&got});
+    if (got) pc98_host_exit(5);
+    u32 raw,client_sid,pitch,scan,color;
+    void *address;
+    if (gfx2_screen_surface(a,0,GFX2_ROLE_DISPLAY,&raw) ||
+        gfx2_screen_surface(a,0,GFX2_ROLE_CLIENT,&client_sid) ||
+        gfx2_lock(d,0,&address,&pitch)!=OS32_ERR_NOSYS ||
+        gfx2_lock(raw,0,&address,&pitch)!=OS32_ERR_INVAL ||
+        gfx2_lock(client_sid,0,&address,&pitch)!=OS32_ERR_INVAL) pc98_host_exit(2);
+    gfx_set_palette_hal(7,1,5,9);
+    if (gfx2_palette_get(a,7,1,&color) || color!=0x115599 ||
+        gfx2_surface_create(a,W,H,GFX2_FMT_INDEX8,GFX2_POOL_VRAM,GFX2_USE_SCANOUT,&scan) ||
+        gfx2_mode_set(a,1,1,1,scan) || memcmp(state.head[1].palette,state.head[0].palette,768) ||
+        gfx2_mode_set(a,0,1,1,scan) || gfx2_mode_set(a,0,1,1,raw) ||
+        memcmp(state.head[0].palette+21,(u8[]){17,85,153},3) ||
+        gfx2_palette_get(a,7,1,&color) || color!=0x115599) pc98_host_exit(6);
+}
+void _start(void)
+{
+    setup();
+    u32 a,gen,d=0;
+    route_call_active=1;
+    int rc=gfx2_display_enter(1,&a,&gen);
+    route_call_active=0;
+    if (rc || gfx2_active()->v1!=&gfx_backend_geforce) pc98_host_exit(1);
+    struct gfx2_adapter *adapter=gfx2_active();
+    u32 colors[256];
+    if (!memcmp(initial,initial+3*128,3) || !memcmp(initial,initial+3*255,3) ||
+        !memcmp(initial+3*128,initial+3*255,3)) pc98_host_exit(4);
+    if (gfx2_palette_get(a,0,256,colors)) pc98_host_exit(4);
+    for (unsigned i=0;i<256;++i) {
+        u8 *p=initial+3*i;
+        if (colors[i]!=((u32)p[0]<<16 | (u32)p[1]<<8 | p[2])) pc98_host_exit(4);
+    }
+    GFX_Framebuffer fb;
+    if (!ROUTE_CASE) {
+        gfx_get_framebuffer(&fb);
+        if (!fb.planes[0]) pc98_host_exit(5);
+        fb.planes[0][3]=0x78;
+        unsigned before=points, issued=emits;
+        if (gfx2_present(a,0,3,0,1,1) || gf_bar1[3] || points!=before || emits!=issued)
+            pc98_host_exit(5);
+        gfx_present_rect(3,0,1,1);
+        if (gf_bar1[3]!=0x78) pc98_host_exit(5);
+        fail_page_alloc=page_allocs+1;
+        if (gfx2_screen_surface(a,0,GFX2_ROLE_DRAW,&d)!=OS32_ERR_NOSPC || d || gf_bar1[3]!=0x78)
+            pc98_host_exit(2);
+    }
+    unsigned allocated=next_page, reserved=reservations();
+    struct gfx2_heap heap_before=adapter->heap;
+    if (ROUTE_CASE!=2 && gfx2_screen_surface(a,0,GFX2_ROLE_DRAW,&d)) pc98_host_exit(2);
+    if (ROUTE_CASE==4 && gfx_backend_geforce.policy!=GFX_POLICY_DIRECT) pc98_host_exit(9);
+    if (ROUTE_CASE==4) {
+        GFX2_SurfaceDesc desc;
+        if (gfx2_surface_desc(d,&desc) || desc.pool!=GFX2_POOL_SYSMEM ||
+            next_page-allocated!=(desc.pitch*desc.h+PAGE_SIZE-1)/PAGE_SIZE ||
+            reservations()!=reserved || memcmp(&heap_before,&adapter->heap,sizeof(heap_before)))
+            pc98_host_exit(9);
+        pixel(a,gen,d);
+        pc98_host_exit(0);
+    }
+    if (!ROUTE_CASE) {
+        u8 initial_draw=1;
+        submit(a,gen,(GFX2_Op){.op=GFX2_OP_READBACK,.src=d,.sx=3,.sw=1,.sh=1,
+            .pitch=1,.data=(u32)&initial_draw});
+        unsigned syncs=points;
+        if (initial_draw || gfx2_present_draw(a,0,0,0,W,H) || gf_bar1[3]!=0x78 || points!=syncs)
+            pc98_host_exit(2);
+        pixel(a,gen,d);
+        legacy(a,gen,d,&fb);
+        pc98_host_exit(0);
+    }
+    unsigned returned_pages=page_frees;
+    unsigned freed=heap_frees, dead=releases, cells=cell_accesses, restored=restore_calls, cursor=cursor_calls;
+    cell_step=0;
+    route_call_active=1;
+    rc=gfx2_display_leave(a);
+    route_call_active=0;
+
+    if (rc!=(ROUTE_CASE==1 ? OS32_ERR_IO : 0) ||
+        (adapter->state==GFX2_AD_LOST_HELD)!=(ROUTE_CASE==1 || ROUTE_CASE==2) ||
+        gfx2_active()->v1!=&gfx_backend_pc98 ||
+        releases-dead!=(d && ROUTE_CASE!=1) || page_frees-returned_pages!=releases-dead ||
+        (d && gfx2_surface_desc(d,&(GFX2_SurfaceDesc){0})!=OS32_ERR_STALE) ||
+        (ROUTE_CASE==1 && heap_frees!=freed+1)) pc98_host_exit(7);
+    if (stops!=1 || restore_calls!=restored+1 || cursor_calls!=cursor+1 || cell_accesses<=cells ||
+        !(stop_step<port_step && port_step<restore_step && restore_step<cell_step && cell_end_step<cursor_step) ||
+        !pc98_console_safe() || route_value!=PC98_ROUTE_98) pc98_host_exit(8);
+    pc98_host_exit(0);
+}

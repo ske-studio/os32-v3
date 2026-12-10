@@ -3,6 +3,9 @@
 #define GF_DRAW_TRANSFER_H
 #include "gf_v2.h"
 
+extern const struct native_ops gf_draw_ops;
+void gf_draw_release(void *ctx);
+
 struct gf_draw_copy {
     u32 in_dma, out_dma;
     struct gf3_span src, dst;

@@ -780,6 +780,9 @@ static void geforce_set_palette(int first, int count, const u8 *rgb)
     for (int i = 0; i < count * GFX_RGB_COMPONENTS; ++i)
         converted[i] = (rgb[i] & GFX_PALETTE_COMPONENT_MASK) * GFX_PALETTE_COMPONENT_SCALE;
     if (video_palette(device, first, count, converted)) { geforce_fail(); return; }
+#ifdef OS32_GEFORCE_MODULE
+    gf_v2_cache_palette(first, count, converted);
+#endif
     for (int i = 0; i < count && first + i < GF_LEASE_FIRST; ++i)
         palette_shadow_set(first + i, rgb[i * GFX_RGB_COMPONENTS],
                            rgb[i * GFX_RGB_COMPONENTS + 1], rgb[i * GFX_RGB_COMPONENTS + 2]);
@@ -793,6 +796,7 @@ static void geforce_enter(void)
         else routed = 1;
     }
 #ifdef OS32_GEFORCE_MODULE
+    if (active) gf_v2_enter_palette();
     gfx_policy_reeval();
 #endif
 }
@@ -819,6 +823,7 @@ GfxBackend gfx_backend_geforce = {
     .present_rect = geforce_present, .set_palette = geforce_set_palette,
     .enter = geforce_enter, .leave = geforce_leave,
 #ifdef OS32_GEFORCE_MODULE
+    .native_ops = &gf_draw_ops, .native_provider = &gf_v2_inst, .native_release = gf_draw_release,
     .direct_ok = geforce_direct_ok, .direct_ops = &gf_direct_ops,
     .v2 = &gf_backend_v2,
     .set_mode = geforce_set_mode, .dpms = geforce_dpms,

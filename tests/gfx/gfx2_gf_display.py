@@ -1,0 +1,26 @@
+"""Public GeForce RAM DRAW with a modeled home framebuffer."""
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tests.support.gfx2_host import main, run_host
+
+HAL = ("session fence lock check_op surface enum display session_palette draw_bind draw_dirty owner_release "
+       "modeset v1_bridge palette_state submit packed_sw extended window_copy sysmem "
+       "a0_weak format vram_heap sw_table sw_alpha sw_ckey sw_copy sw_fill sw_hostdata "
+       "sw_line sw_mono sw_readback sw_rop sw_rop4 sw_stretch").split()
+GF = ("gf_draw_bind gf_draw_transfer gf_v2_display gf_v2_enum gf_v2_fence gf_v2_life gf_v2_ops gf_v2_alloc gf_v2_gart instmem gf_v2_weak backend_geforce "
+      "accel_surface accel_transfer accel_copy accel_fill accel_mono accel_m2mf accel_ifc "
+      "accel_scale accel_rop accel_rop3 vram_view").split()
+UNITS = [*(f"sys/hal/gfx/v2/{p}.c" for p in HAL), *(f"sys/dev/video/geforce/{p}.c" for p in GF),
+         "sys/hal/gfx/gfx_present.c", "sys/hal/gfx/gfx_dirty.c", "sys/hal/gfx/gfx_scroll.c",
+         "lib/divdi3.c", "sys/kern/exec/appslot.c", "sys/kern/kstring_c.c"]
+
+def verify(config):
+    for case in range(9):
+        run_host("gfx2_gf_display", UNITS, {1: "GF display"}, gc_sections=True,
+             cflags=[f"-DRECOVERY={case}", "-DCASE=2", "-DOF_FIXTURE=0", "-D__cdecl=", "-DOS32_GEFORCE_MODULE",
+                     "-Wl,--wrap=pgalloc_alloc_n_owner,--wrap=pgalloc_free_n_owner", "-fdata-sections", "-Itests/support/fixtures/input_policy"])
+
+if __name__ == "__main__":
+    main(lambda config: None, verify)

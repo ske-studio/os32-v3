@@ -68,6 +68,12 @@ static u8 dac[256][3];
 static const u32 plane_address[] = {VRAM_PLANE_B, VRAM_PLANE_R, VRAM_PLANE_G, VRAM_PLANE_I};
 static u8 banks[2][GVRAM_PLANES][GVRAM_PLANE_SIZE];
 static u16 text_chars[TVRAM_COLS * TVRAM_ROWS], text_attrs[TVRAM_COLS * TVRAM_ROWS];
+#ifdef GF_ROUTE_TEST
+static u8 gf_client[640 * 480] __attribute__((aligned(PAGE_SIZE)));
+static u8 gf_bar1[2 * 1024 * 1024] __attribute__((aligned(PAGE_SIZE)));
+static u32 gf_bar0[0x10020c / 4 + 1];
+static unsigned route_step, stop_step, port_step, restore_step, cell_step, cell_end_step, cursor_step;
+#endif
 #ifdef PEGC_HOST_DRAW
 static u8 client[PEGC_PITCH * PEGC_HEIGHT_480] __attribute__((aligned(PAGE_SIZE)));
 #else
@@ -112,6 +118,9 @@ void pc98_host_out(unsigned port, unsigned value)
     switch (port) {
     case PC98_ROUTE_PORT:
         if (!route_call_active) pc98_host_exit(3);
+#ifdef GF_ROUTE_TEST
+        if (value == PC98_ROUTE_98) port_step = ++route_step;
+#endif
         if (!route_stuck) route_value = value;
         break;
     case MODE_FF1_PORT:
@@ -254,6 +263,10 @@ static int model_ram(u32 address)
 #ifdef GFX2_PC98_LEASE
     if (address - (u32)pd < sizeof(pd) || address - (u32)pt < sizeof(pt)) return 1;
 #endif
+#ifdef GF_ROUTE_TEST
+    if (address - (u32)gf_client < sizeof(gf_client) ||
+        address - (u32)gf_bar1 < sizeof(gf_bar1) || address == (u32)gf_bar0) return 1;
+#endif
     return address - (u32)client < sizeof(client) || address - (u32)pages < sizeof(pages);
 }
 
@@ -271,6 +284,10 @@ void *pc98_host_window(u32 address)
     for (unsigned i = 0; i < GVRAM_PLANES; ++i)
         if (address == plane_address[i]) return banks[wp & 1][i];
     if (address == DISPLAY_RECOVER_CELL && route_call_active) {
+#ifdef GF_ROUTE_TEST
+        cell_end_step = ++route_step;
+        if (!cell_step) cell_step = cell_end_step;
+#endif
         ++cell_accesses;
         return cell_fault && cell_accesses == 3 ? &failed_cell : &route_cell;
     }
@@ -406,8 +423,18 @@ int input_display_restore_lock(unsigned *flags) { *flags = irq_save(); return 0;
 void gui_display_failed(void) { ++display_failures; }
 int kcg_module_ready(void) { return 1; }
 void kprintf(u8 attr, const char *format, ...) {}
-void __wrap_display_restore_98(void) { ++restore_calls; }
-void console_hw_cursor_enable(void) { ++cursor_calls; }
+void __wrap_display_restore_98(void) {
+#ifdef GF_ROUTE_TEST
+    restore_step = ++route_step;
+#endif
+    ++restore_calls;
+}
+void console_hw_cursor_enable(void) {
+#ifdef GF_ROUTE_TEST
+    cursor_step = ++route_step;
+#endif
+    ++cursor_calls;
+}
 void pc98_splash_raster_reset(void) {}
 struct SplashRaster *pc98_splash_raster_state(void)
 {
