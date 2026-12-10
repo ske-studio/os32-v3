@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: OS32 のレビュアー (読み取りだけ、Opus 5.5)。sol のデバッグ・修正のレビューを通常担当し、その他は sol が内容のフィルタ等で止まった時やユーザーか PM が特に指名した時の例外に使う (ROLES §0・§6)。書き手と別のモデルであること。
+description: OS32 のレビュアー (読み取りだけ、Opus)。sol のデバッグ・修正のレビューを通常担当し、その他は sol が内容のフィルタ等で止まった時やユーザーか PM が特に指名した時の例外に使う (ROLES §0・§6)。書き手と別のモデルであること。
 tools: Read, Grep, Glob, Bash
 model: opus
 ---
