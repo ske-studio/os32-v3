@@ -168,6 +168,7 @@ i32 gf4_palette_set(struct gf4_ctx *c,u8 h,u32 f,u32 n,const u8 *v)
     return GF4_EBUSY;
 }
 static int stops;
+static unsigned published;
 static int stop(void *ctx) { stops++; return 0; }
 static const GfxBackendV2 backend = {.mode_set=gf_v2_mode_set, .stop=stop};
 static int probe(int fault,int home,int fail_lut)
@@ -196,7 +197,9 @@ static int probe(int fault,int home,int fail_lut)
     lut_fault=fail_lut;
     struct gfx2_adapter a = {.be=&backend, .ctx=&gf_v2_inst, .gen=7};
     stops=0;
+    published=0;
     int rc=gfx2_mode_apply(&a,0,1,&m,&s);
+    if (published) return 1;
     const struct gf4_head_image *head=&state.head[0];
     if (!fault && (dpms_calls<2 || last_dpms!=GF4_ON || !head->enabled || head->dpms!=GF4_ON ||
                    head->mode.id!=old_mode.id || head->front.off!=old_front.off ||
@@ -222,4 +225,5 @@ void _start(void)
 }
 void *memset(void *p,int v,unsigned n){unsigned char *q=p;while(n--)*q++=v;return p;}
 
+#define GF_MODESET_PUBLISH() (++published)
 #include "gf_modeset_endpoint.h"

@@ -61,6 +61,7 @@ int gfx2_palette_update(struct gfx2_adapter *a, u32 first, u32 count, const u32 
 
 int gfx2_palette_update_v1(struct gfx2_adapter *a, int first, int count, const u8 *rgb)
 {
+    if (a->state != GFX2_AD_OK) return OS32_ERR_IO;
     if (first < 0 || first >= 256 || count <= 0 || count > 256 - first)
         return OS32_ERR_INVAL;
     u32 colors[256];

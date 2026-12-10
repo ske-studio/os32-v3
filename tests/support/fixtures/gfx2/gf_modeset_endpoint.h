@@ -1,8 +1,11 @@
 /* Failure paths stop before publishing a scan. */
+#ifndef GF_MODESET_PUBLISH
+#define GF_MODESET_PUBLISH() __builtin_trap()
+#endif
 int gfx2_surf_quiesce(struct gfx2_surf *s,u32 dl){return 0;}
-void gfx2_head_detach(struct gfx2_adapter *a,u32 h){__builtin_trap();}
-void gfx2_scan_ref_swap(struct gfx2_adapter *a,u32 h,struct gfx2_surf *s){__builtin_trap();}
-void gfx_policy_scan_changed(void){__builtin_trap();}
+void gfx2_head_detach(struct gfx2_adapter *a,u32 h){GF_MODESET_PUBLISH();}
+void gfx2_scan_ref_swap(struct gfx2_adapter *a,u32 h,struct gfx2_surf *s){GF_MODESET_PUBLISH();}
+void gfx_policy_scan_changed(void){GF_MODESET_PUBLISH();}
 int gfx_fullscreen_owner(void){return 0;}
 const GfxBackendV2 gfx2_v1_shim={0};
 int gfx_reinit_surface_roles(int finish,int display_only){__builtin_trap();}

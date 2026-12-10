@@ -521,6 +521,18 @@ void _start(void)
         check(gfx2_pal[43]==color && !memcmp(gf_v2_inst.pal+129,(u8[]){0x12,0x7f,0xfe},3) &&
               !memcmp(state.head[0].palette+129,(u8[]){0x31,0x24,0x56},3) &&
               gfx2_palette_apply(0,43,1,&updated)==OS32_ERR_IO,"GF palette fault shadow");
+        fail_lut=-1;
+        unsigned before=lut_calls;
+        u32 low=gfx2_pal[3], high=gfx2_pal[43];
+        PaletteEntry legacy=palette[3];
+        u8 cache[sizeof(gf_v2_inst.pal)], lut[sizeof(state.head[0].palette)];
+        kmemcpy(cache,gf_v2_inst.pal,sizeof(cache));
+        kmemcpy(lut,state.head[0].palette,sizeof(lut));
+        gfx_set_palette_hal(3,7,8,9);
+        check(gfx_lease_palette(43,1,(u8[]){1,2,3})==OS32_ERR_IO && lut_calls==before &&
+              gfx2_pal[3]==low && gfx2_pal[43]==high && !memcmp(&palette[3],&legacy,sizeof(legacy)) &&
+              !memcmp(gf_v2_inst.pal,cache,sizeof(cache)) &&
+              !memcmp(state.head[0].palette,lut,sizeof(lut)),"GF palette lost legacy");
         passed();
     }
     restore_parent_draw(data);
