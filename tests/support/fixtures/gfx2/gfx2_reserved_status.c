@@ -171,6 +171,7 @@ static int side_effects(void)
     backing.count = 2;
     backing.queue[0].op = GFX2_OP_FILL;
     backing.queue[1].op = GFX2_OP_COPY;
+    adapters[1].be = &device;
     adapters[1].ctx = &backing;
     adapters[1].fence = (struct gfx2_fence_st){.issued=15, .reserved=16,
         .completed=9, .failed_upto=4, .last_sweep=2};
@@ -178,10 +179,18 @@ static int side_effects(void)
     static __typeof__(backing) old_backing;
     __builtin_memcpy(&old_adapter, &adapters[1], sizeof(old_adapter));
     __builtin_memcpy(&old_backing, &backing, sizeof(old_backing));
+    for (u32 code = 1; code <= 2; code++) {
+        command = (GFX2_ExtHeader){code, 8};
+        if (gfx2_extended_for(&caller, 1, 8, &command) != OS32_ERR_INVAL) return 1;
+        command.bytes = code == 1 ? 92 : 68;
+        if (gfx2_extended_for(&caller, 1, 8, &command) != OS32_ERR_NOSYS) return 1;
+    }
+    command.bytes = 8;
     for (u32 code = 32; code <= 42; code++) {
         command.code = code;
         GFX2_ExtHeader saved = command;
         if (gfx2_extended_for(&caller, 1, 8, &command) != OS32_ERR_NOSYS ||
+            transfers || issues || waits ||
             !unchanged(&old_adapter, &adapters[1], sizeof(old_adapter)) ||
             !unchanged(&old_backing, &backing, sizeof(old_backing)) ||
             !unchanged(&saved, &command, sizeof(saved))) return 4;

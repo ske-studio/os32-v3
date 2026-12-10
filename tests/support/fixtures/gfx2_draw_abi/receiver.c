@@ -1,8 +1,52 @@
 #include "shell_service.h"
-#include "os32_gfx2_draw.h"
+#include "os32_gfx2_ext2d.h"
 
 
 #define FIELD(T, f, off) _Static_assert(__builtin_offsetof(T, f) == off, #T "." #f)
+_Static_assert(sizeof(GFX2_MaskedRop) == 92, "GFX2_MaskedRop");
+FIELD(GFX2_MaskedRop, h, 0);
+FIELD(GFX2_MaskedRop, op, 8);
+FIELD(GFX2_MaskedRop, planemask, 88);
+_Static_assert(sizeof(GFX2_Composite) == 68, "GFX2_Composite");
+FIELD(GFX2_Composite, h, 0);
+FIELD(GFX2_Composite, dst, 8);
+FIELD(GFX2_Composite, src, 12);
+FIELD(GFX2_Composite, mask, 16);
+FIELD(GFX2_Composite, rule, 20);
+FIELD(GFX2_Composite, src_kind, 24);
+FIELD(GFX2_Composite, mask_kind, 28);
+FIELD(GFX2_Composite, solid, 32);
+FIELD(GFX2_Composite, dx, 36);
+FIELD(GFX2_Composite, dy, 40);
+FIELD(GFX2_Composite, sx, 44);
+FIELD(GFX2_Composite, sy, 48);
+FIELD(GFX2_Composite, mx, 52);
+FIELD(GFX2_Composite, my, 56);
+FIELD(GFX2_Composite, w, 60);
+FIELD(GFX2_Composite, hgt, 64);
+_Static_assert(GFX2_EXT_MASKED_ROP == 1, "GFX2_EXT_MASKED_ROP");
+_Static_assert(GFX2_EXT_COMPOSITE == 2, "GFX2_EXT_COMPOSITE");
+_Static_assert(GFX2_RULE_CLEAR == 0, "GFX2_RULE_CLEAR");
+_Static_assert(GFX2_RULE_SRC == 1, "GFX2_RULE_SRC");
+_Static_assert(GFX2_RULE_DST == 2, "GFX2_RULE_DST");
+_Static_assert(GFX2_RULE_OVER == 3, "GFX2_RULE_OVER");
+_Static_assert(GFX2_RULE_OVER_REVERSE == 4, "GFX2_RULE_OVER_REVERSE");
+_Static_assert(GFX2_RULE_IN == 5, "GFX2_RULE_IN");
+_Static_assert(GFX2_RULE_IN_REVERSE == 6, "GFX2_RULE_IN_REVERSE");
+_Static_assert(GFX2_RULE_OUT == 7, "GFX2_RULE_OUT");
+_Static_assert(GFX2_RULE_OUT_REVERSE == 8, "GFX2_RULE_OUT_REVERSE");
+_Static_assert(GFX2_RULE_ATOP == 9, "GFX2_RULE_ATOP");
+_Static_assert(GFX2_RULE_ATOP_REVERSE == 10, "GFX2_RULE_ATOP_REVERSE");
+_Static_assert(GFX2_RULE_XOR == 11, "GFX2_RULE_XOR");
+_Static_assert(GFX2_RULE_ADD == 12, "GFX2_RULE_ADD");
+_Static_assert(GFX2_SRC_SURFACE == 0, "GFX2_SRC_SURFACE");
+_Static_assert(GFX2_SRC_SOLID == 1, "GFX2_SRC_SOLID");
+_Static_assert(GFX2_MASK_NONE == 0, "GFX2_MASK_NONE");
+_Static_assert(GFX2_MASK_A8 == 1, "GFX2_MASK_A8");
+_Static_assert(GFX2_MASK_COMPONENT == 2, "GFX2_MASK_COMPONENT");
+_Static_assert(__builtin_types_compatible_p(__typeof__(&gfx2_draw_extended),
+               int (*)(GX *, GXSurface *, GXSurface *, GXSurface *, const GFX2_ExtHeader *)),
+               "gfx2_draw_extended signature");
 _Static_assert(sizeof(GFX2_Op) == 80, "GFX2_Op");
 _Static_assert(sizeof(GXRect) == 16, "GXRect");
 FIELD(GXRect, x, 0);

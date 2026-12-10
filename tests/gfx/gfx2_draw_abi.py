@@ -229,7 +229,7 @@ def verify(config, media_dir=None):
                                 RUSTC_WRAPPER=str(ROOT / "sdk/rustc_stamp.py")), check=True)
         rust = work / "target" / rust_target / "release/libgfx2_draw_abi.rlib"
         flags = ["-mcpu=750", "-mhard-float", "-mcall-sysv", "-mno-eabi", "-msdata=none", "-D__PPC__"] if ppc else ["-march=i386"]
-        subprocess.run([cc, *flags, "-Os", "-std=gnu11", "-ffreestanding", "-nostdlib",
+        subprocess.run([cc, *flags, "-Os", "-std=gnu89", "-ffreestanding", "-nostdlib",
                         "-Wl,--gc-sections", "-Wl,-e,_start", "-Isys/include", "-Isdk/include/os32",
                         "-Isys/kern/exec", ROOT / "tests/support/fixtures/input_policy/entry.S",
                         FIXTURE / "receiver.c", rust, "-lgcc", "-o", work / "probe"], cwd=ROOT, check=True)

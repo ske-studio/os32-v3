@@ -350,12 +350,13 @@ int probe(void)
     if (table.gfx2_check_actual(3, 17, &shape, words) != OS32_ERR_INVAL ||
         words[0] != 0xcafebabe || words[1] != 0x1234abcd) return 22;
     if (table.gfx2_present_draw(3, 1, -7, 11, 13, 17) != OS32_ERR_INVAL) return 23;
-    const u32 lengths[] = {0, 7, 8, 9, U32_MAX};
+    const u32 lengths[] = {0, 7, 8, 9, 67, 68, 69, 91, 92, 93, U32_MAX};
     for (u32 code = 1; code <= 43; code++) {
         int reserved = code <= 7 || (code >= 32 && code <= 42);
-        for (u32 i = 0; i < 5; i++) {
+        u32 expected = code == 1 ? 92 : code == 2 ? 68 : 8;
+        for (u32 i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
             cmd = (GFX2_ExtHeader){code, lengths[i]};
-            int want = reserved && lengths[i] == 8 ? OS32_ERR_NOSYS : OS32_ERR_INVAL;
+            int want = reserved && lengths[i] == expected ? OS32_ERR_NOSYS : OS32_ERR_INVAL;
             if (extended(0, code) != want) return 4;
         }
         caps = (GFX2_ExtCaps){11, 22, 33, 44};

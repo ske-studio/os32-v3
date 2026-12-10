@@ -1,5 +1,6 @@
 #include "gfx2_sw.h"
 #include "extended.h"
+#include "os32_gfx2_ext2d.h"
 #include "exec_caller_contract.h"
 #include "reserved_caps.h"
 
@@ -17,6 +18,13 @@ static int reserved_command(u32 code)
            (code >= GFX2_EXT_3D_DRAW && code <= GFX2_EXT_3D_QUERY);
 }
 
+static u32 command_bytes(u32 code)
+{
+    if (code == GFX2_EXT_MASKED_ROP) return sizeof(GFX2_MaskedRop);
+    if (code == GFX2_EXT_COMPOSITE) return sizeof(GFX2_Composite);
+    return sizeof(GFX2_ExtHeader);
+}
+
 int gfx2_ext_copy(const struct gfx2_ext_caller *caller, const void *original,
                   u32 offset, void *dst, u32 len)
 {
@@ -32,7 +40,7 @@ int gfx2_extended_for(const struct gfx2_ext_caller *caller, u32 a, u32 gen,
     int rc = adapter_status(gfx2_adapter_get(a), gen);
     if (rc) return rc;
     if (!gfx2_ext_copy(caller, cmd, 0, &header, sizeof(header)) ||
-        header.bytes != sizeof(header) || !reserved_command(header.code))
+        header.bytes != command_bytes(header.code) || !reserved_command(header.code))
         return OS32_ERR_INVAL;
     return OS32_ERR_NOSYS;
 }

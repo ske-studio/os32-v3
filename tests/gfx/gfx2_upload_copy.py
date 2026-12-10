@@ -8,7 +8,7 @@ from tests.support.gfx2_host import run_host
 from tests.support.media import main
 
 EXTENDED = Path("sys/hal/gfx/v2/extended.c")
-LENGTH_GUARD = " ||\n        header.bytes != sizeof(header) || !reserved_command(header.code))"
+LENGTH_GUARD = " ||\n        header.bytes != command_bytes(header.code) || !reserved_command(header.code))"
 
 
 def verify(config):
@@ -32,7 +32,7 @@ def verify(config):
     source = source.replace(LENGTH_GUARD, ") return OS32_ERR_INVAL;\n"
                             "    if (header.code == GFX2_EXT_VIDEO_UPLOAD && header.bytes != sizeof(header))\n"
                             "        return fixture_upload(caller, &header, cmd);\n"
-                            "    if (header.bytes != sizeof(header) || !reserved_command(header.code))", 1)
+                            "    if (header.bytes != command_bytes(header.code) || !reserved_command(header.code))", 1)
     with tempfile.TemporaryDirectory() as tmp:
         instrumented = Path(tmp) / EXTENDED.name
         instrumented.write_text(source)

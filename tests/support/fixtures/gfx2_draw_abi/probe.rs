@@ -4,6 +4,9 @@ extern crate self as os32api;
 
 #[path = "../../../../sdk/rust/os32api/src/gfx2.rs"]
 pub mod gfx2;
+#[path = "../../../../sdk/rust/os32api/src/gfx2_ext2d.rs"]
+mod gfx2_ext2d;
+use gfx2_ext2d::*;
 #[path = "../../../../userland/gshell/src/ffi.rs"]
 mod ffi;
 use gfx2::{GXColor, GXRect, GXSurface};
@@ -58,7 +61,50 @@ pub unsafe extern "C" fn rust_call(table: *const ffi::WmGfx) -> i32 {
 
 use gfx2::{GFX2_ExtHeader, GFX2_ExtCaps, GFX2_SessionInfo, GFX2_Op};
 use ffi::WmGfx;
+const _: unsafe extern "C" fn(*mut gfx2::GX, *mut GXSurface, *mut GXSurface,
+                              *mut GXSurface, *const GFX2_ExtHeader) -> i32 = gfx2_draw_extended;
 const _: () = {
+    assert!(core::mem::size_of::<GFX2_MaskedRop>() == 92);
+    assert!(core::mem::offset_of!(GFX2_MaskedRop, h) == 0);
+    assert!(core::mem::offset_of!(GFX2_MaskedRop, op) == 8);
+    assert!(core::mem::offset_of!(GFX2_MaskedRop, planemask) == 88);
+    assert!(core::mem::size_of::<GFX2_Composite>() == 68);
+    assert!(core::mem::offset_of!(GFX2_Composite, h) == 0);
+    assert!(core::mem::offset_of!(GFX2_Composite, dst) == 8);
+    assert!(core::mem::offset_of!(GFX2_Composite, src) == 12);
+    assert!(core::mem::offset_of!(GFX2_Composite, mask) == 16);
+    assert!(core::mem::offset_of!(GFX2_Composite, rule) == 20);
+    assert!(core::mem::offset_of!(GFX2_Composite, src_kind) == 24);
+    assert!(core::mem::offset_of!(GFX2_Composite, mask_kind) == 28);
+    assert!(core::mem::offset_of!(GFX2_Composite, solid) == 32);
+    assert!(core::mem::offset_of!(GFX2_Composite, dx) == 36);
+    assert!(core::mem::offset_of!(GFX2_Composite, dy) == 40);
+    assert!(core::mem::offset_of!(GFX2_Composite, sx) == 44);
+    assert!(core::mem::offset_of!(GFX2_Composite, sy) == 48);
+    assert!(core::mem::offset_of!(GFX2_Composite, mx) == 52);
+    assert!(core::mem::offset_of!(GFX2_Composite, my) == 56);
+    assert!(core::mem::offset_of!(GFX2_Composite, w) == 60);
+    assert!(core::mem::offset_of!(GFX2_Composite, hgt) == 64);
+    assert!(gfx2::GFX2_EXT_MASKED_ROP == 1);
+    assert!(gfx2::GFX2_EXT_COMPOSITE == 2);
+    assert!(GFX2_RULE_CLEAR == 0);
+    assert!(GFX2_RULE_SRC == 1);
+    assert!(GFX2_RULE_DST == 2);
+    assert!(GFX2_RULE_OVER == 3);
+    assert!(GFX2_RULE_OVER_REVERSE == 4);
+    assert!(GFX2_RULE_IN == 5);
+    assert!(GFX2_RULE_IN_REVERSE == 6);
+    assert!(GFX2_RULE_OUT == 7);
+    assert!(GFX2_RULE_OUT_REVERSE == 8);
+    assert!(GFX2_RULE_ATOP == 9);
+    assert!(GFX2_RULE_ATOP_REVERSE == 10);
+    assert!(GFX2_RULE_XOR == 11);
+    assert!(GFX2_RULE_ADD == 12);
+    assert!(GFX2_SRC_SURFACE == 0);
+    assert!(GFX2_SRC_SOLID == 1);
+    assert!(GFX2_MASK_NONE == 0);
+    assert!(GFX2_MASK_A8 == 1);
+    assert!(GFX2_MASK_COMPONENT == 2);
     assert!(core::mem::size_of::<GFX2_Op>() == 80);
     assert!(core::mem::size_of::<GXRect>() == 16);
     assert!(core::mem::size_of::<GXColor>() == 8);
