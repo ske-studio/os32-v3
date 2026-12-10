@@ -50,7 +50,7 @@ Trident 9682 は MIT/X11 xf86-video-trident 1.3.8 src/trident_accel.c:118–181,
 |---|---|
 |1 FILL|各 bit の ROP3 は bit 番号 4P+2S+D の真理値。P=fg または pattern、S=0。S 依存の ROP は INVAL。0xf0 は単色／pattern をそのまま書く。|
 |2 COPY|等寸、S=元の生画素（異形式では鍵比較の後に宛先形式へ変換）、D=旧先、P=fg または pattern。鍵付きは0xccのみ。SRCKEY は閉区間内の S を飛ばし、DSTKEY は閉区間内の D だけ許す。両方なら論理積。同一 RGB の別番号も raw 比較する。 sys/hal/gfx/v2/submit.c（run_one） の素 COPY は同じ転送形式・番号幅、0xcc、鍵/柄なし、安全な重複順の場合だけ sw_copy の生コピーへ渡す。他は raw S,D の鍵比較→S を宛先 raw 幅へ変換→ROP→格納。|
-|3 STRETCH|ROP=0xcc。最近傍は軸ごとに floor((2i+1)src/(2dst))。双線形は画素中心の16.16位置から半画素を引き端をクランプ、分率の上位8bitで (a(256−t)+bt+128)>>8 を横→縦。積は64bit。鍵が指定されたら最近傍位置の変換前 S と旧 D で書込み可否を先に決め、補間自体は元の4標本を使う。PAT は設定済み mono・色柄を受理。mono の透明0だけ書かず、不透明 mono・色柄は全セルを通す。0xcc の出力色は元標本から取る。422 元の色変換・plane 制約は詳細4。|
+|3 STRETCH|ROP=0xcc。最近傍は軸ごとに floor((2i+1)src/(2dst))。双線形は画素中心の16.16位置から半画素を引き端をクランプ、分率の上位8bitで (a(256−t)+bt+128)>>8 を横→縦。積は64bit。鍵が指定されたら最近傍位置の変換前 S と旧 D で書込み可否を先に決め、補間自体は元の4標本を使う。PAT は設定済み mono・色柄を受理。mono の透明0だけ書かず、不透明 mono・色柄は全セルを通す。0xcc の出力色は元標本から取る。422 元（raw の形式 9・10）の面は初版では作らず、動画の 422 は詳細4 のセルの方式で受けるので、422 元の STRETCH は実面では届かない（詳細4 §2「raw の 422」）。|
 |4 MONO|1bpp、行幅 ceil(dw/8)、MSB が左。fg または bg、透明 bg の0 bit は書かない。負 dx でも bit0 の原点を動かさない。|
 |5 HOSTDATA／6 READBACK|宛先／元形式の生画素を同期転送。5 の元鍵は raw、4面は0..15。6 は元矩形の有効バイトだけ出力し padding と dirty を保つ。|
 |7 ROP4|等寸、S を宛先 raw に一度変換し、P と D も宛先幅に揃え、元/先/柄を ROP3 と同順に評価。MSB-first の1bpp マスクの1は rop 下位8、0は上位8。透明 pattern セルは両方で飛ばす。|
@@ -61,10 +61,10 @@ Trident 9682 は MIT/X11 xf86-video-trident 1.3.8 src/trident_accel.c:118–181,
 PLANAR4 は専有 DRAW だけ。演算の番号幅4、転送は1番号1B。INDEX8 は8bit。色の展開は sys/hal/gfx/v2/format.c（expand・gfx2_to_argb） の bit 複製、格納はsys/hal/gfx/v2/format.c（gfx2_from_argb） の上位 bit 採用（565、1555、A8、L8、X の強制値を含む）。異形式・合成で番号が要る時は K0 の現在の論理表で RGB 距離最小、同点は小さい番号。番号への量子化候補は session の有効 N 色（4面16、INDEX8 表示256）、TrueColor 時の通常 INDEX8 は K0 の既定論理256色。転送・同形式 COPY は論理 RGB 往復を挟まない。色依存 GX 呼出しはキュー化前に表を取り、色変更前に既存 queue を flush する。表と有効色数の取り方は HAL と GX で 1 つに揃える（§2.3「色表」）。
 |面／演算|作成・使用できる形式（番号は SDK の fmt）|
 |---|---|
-|S|共通 CPU 線形面は1..8。作成の時の形式の確かめを pool 別にする（sys/hal/gfx/v2/surface.c（gfx2_surf_new）。SYSMEM は 1..8、VRAM・GART は提供者の caps の fmt_surface）。公開の caps（sys/hal/gfx/v2/caps.c（gfx2_caps））の fmt_surface は作成可能形式の和（S の 1..8 と提供者の V/G）を示す。提供者が HAL に返す caps は V/G の形式のまま。422 の作成・転送は詳細4の対応分。通常 fmt0、未知 fmt、寸法不正は INVAL。|
+|S|共通 CPU 線形面は1..8。作成の時の形式の確かめを pool 別にする（sys/hal/gfx/v2/surface.c（gfx2_surf_new）。SYSMEM は 1..8、VRAM・GART は提供者の caps の fmt_surface）。公開の caps（sys/hal/gfx/v2/caps.c（gfx2_caps））の fmt_surface は作成可能形式の和（S の 1..8 と提供者の V/G）を示す。提供者が HAL に返す caps は V/G の形式のまま。422 の作成・転送は詳細4の対応分で、詳細4 は 422 を動画のセル（XRGB8888 の面）で受け、raw の形式 9・10 の通常面は初版では作らない（作成はどの pool でも NOSYS。raw の PUT・GET と 422 元の raw STRETCH は面が無いので届かない。[詳細4](GFX_LIB2_D4_DESIGN.md) §2「raw の 422」）。通常 fmt0、未知 fmt、寸法不正は INVAL。|
 |V/G|GF は1..4の通常 V/G、G は本人 AS。各提供者の通常面 allocation・転送に実装された組だけを許可する。専有 CLIENT のみの提供者には通常 V/G を追加しない。他の5提供者の通常面は S のみ。既知形式で指定した pool/経路が未提供なら NOSYS、予約不足 NOSPC。scan は別に fmt_scanout、head/mode、scan 用 V 予約で判定する。S/G の作成で scan 可にはならない。|
 |D|専有4面は fmt0 の番号 rows。packed は詳細2の binding の transfer_fmt（PEGC/Cirrus/of_fb は INDEX8、Trident/GF は mode の INDEX8/565/XRGB）だけ。D は bind で借用する。|
-|op 別|B=通常の1..8または D の転送形式。FILL/MONO/HOSTDATA/LINE は dst∈B、READBACK は src∈B。COPY/ROP4/STRETCH/ALPHA は src,dst∈B、異形式も変換。STRETCH の422元だけは詳細4へ委譲（raw 鍵を定義できない422元＋SRCKEY は INVAL）。SET_PATTERN は面なし。MASKED_ROP は §2.2 の同形式制限、COMPOSITE は src,dst∈B、mask は種別ごとに7/4。詳細4の422 raw PUT/GET は独立の形式規則で扱う。各 op の役に合わない形式は INVAL、有効な組で実転送経路なしは NOSYS。|
+|op 別|B=通常の1..8または D の転送形式。FILL/MONO/HOSTDATA/LINE は dst∈B、READBACK は src∈B。COPY/ROP4/STRETCH/ALPHA は src,dst∈B、異形式も変換。STRETCH の422元（raw の形式 9・10）は、詳細4 が 422 を動画のセルで受けて raw の形式 9・10 の面を初版で作らないので、実面では届かない（判定と SW の採色は今のまま残す。raw 鍵を定義できない422元＋SRCKEY は INVAL）。SET_PATTERN は面なし。MASKED_ROP は §2.2 の同形式制限、COMPOSITE は src,dst∈B、mask は種別ごとに7/4。422 の PUT/GET は詳細4 の動画のセル（UPLOAD と、セルの面への raw の READBACK）で扱い、raw の形式 9・10 の PUT/GET は初版では無い（詳細4 §2「raw の 422」）。各 op の役に合わない形式は INVAL、有効な組で実転送経路なしは NOSYS。|
 
 ### 2.2　拡張の入力（新設、slot 359/360）
 
