@@ -69,5 +69,5 @@ static int present(void *ctx, const struct gfx2_rect *r)
 
 const struct native_ops gf_draw_ops = {
     .native_mode=native_mode, .bind_screen=bind_screen, .check_native=check_native,
-    .run_native=run_native, .rows=rows, .present=present
+    .run_native=run_native, .rows=rows, .present=present, .palette=gf_v2_apply_palette
 };

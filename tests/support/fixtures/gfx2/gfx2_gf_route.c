@@ -21,12 +21,12 @@ static struct gf4_ctx disp = {
     .ch=&channel,.accel=&accel,.state=&state,.routes=routes,.nroutes=2,
 };
 static struct gf_vram_reservation_node home;
-static unsigned points, emits, stops, releases;
+static unsigned points, emits, stops, releases, legacy_palette_calls;
 static u8 initial[VIDEO_PALETTE_BYTES], staging[GF3_STAGING_BYTES];
 static int set_mode(struct gf4_ctx *c, const struct gf4_route *r, u32 id,
                     const struct gf3_surface *front, const u8 *palette, u32 dl)
 {
-    if (id != r->connector+1U ||
+    if (!id || id > state.nmodes || state.mode_connector[id-1] != r->connector ||
         (c->state->head[1-r->head].route.or_mask & r->or_mask)) pc98_host_exit(6);
     c->state->head[r->head].enabled = true;
     c->state->head[r->head].mode = state.modes[id-1];
@@ -100,7 +100,7 @@ int video_start(struct video_device *d,u32 id,const u8 *rgb)
 }
 int video_stop(struct video_device *d) { pc98_host_exit(3); }
 int video_palette(struct video_device *d,u32 first,u32 count,const u8 *rgb)
-{ return gf4_palette_set(&disp,0,first,count,rgb); }
+{ ++legacy_palette_calls; return gf4_palette_set(&disp,0,first,count,rgb); }
 static int stop(void) { ++stops; stop_step=++route_step; return ROUTE_CASE==1 || ROUTE_CASE==2 ? -1 : 0; }
 void __real_gf_draw_release(void *);
 void __wrap_gf_draw_release(void *ctx) { ++releases; __real_gf_draw_release(ctx); }
@@ -115,10 +115,15 @@ static void setup(void)
     disp.ready=disp.accepting=true; gf_v2_inst.gart.epoch=1;
     channel.B=foundation.imem.vram_bytes=sizeof(gf_bar1);
     if (gf_vram_registry_init(&channel) || gf_vram_reserve(&channel,&home,0,W*H,&home)) pc98_host_exit(1);
-    state.nmodes=2; state.modes[0]=(struct gf4_mode){.id=1,.fmt=GF3_INDEX8,
+    state.nmodes=3; state.modes[0]=(struct gf4_mode){.id=1,.fmt=GF3_INDEX8,
         .t={.hd=W,.vd=H,.ht=800,.vt=525,.khz=25175}};
     state.modes[1]=state.modes[0];
     state.modes[1].id=2;
+    state.modes[2]=state.modes[0];
+    state.modes[2].id=3;
+    state.modes[2].t.hd=320;
+    state.modes[2].t.vd=200;
+    state.modes[2].fmt=GF3_RGB565;
     state.mode_connector[1]=routes[1].connector;
     ledger_surfaces[5]=(struct ledger_surface){.first=(u32)gf_client/PAGE_SIZE,.npages=W*H/PAGE_SIZE,
         .gen=1,.width=W,.height=H,.pitch=W,.format=GFX_BB_PACKED8,.planes=1,.owner=LEDGER_OWNER_BOOT,
@@ -182,6 +187,23 @@ static void legacy(u32 a,u32 gen,u32 d,GFX_Framebuffer *fb)
         gfx2_mode_set(a,0,1,1,scan) || gfx2_mode_set(a,0,1,1,raw) ||
         memcmp(state.head[0].palette+21,(u8[]){17,85,153},3) ||
         gfx2_palette_get(a,7,1,&color) || color!=0x115599) pc98_host_exit(6);
+    u32 target;
+    for (unsigned mixed=0;mixed<2;++mixed) {
+        if (mixed && (gfx2_surface_create(a,320,200,GFX2_FMT_RGB565,GFX2_POOL_VRAM,GFX2_USE_SCANOUT,&target) ||
+                      gfx2_mode_set(a,0,1,3,target))) pc98_host_exit(10);
+        u8 red=mixed ? 9 : 3;
+        gfx_set_palette_hal(3,red,0,0);
+        if (gfx_lease_palette(20,1,(u8[]){0,red,0})) pc98_host_exit(10);
+        for (unsigned h=0;h<2;++h) {
+            u8 level=(mixed && !h ? 3 : red)*17;
+            if (memcmp(state.head[h].palette+9,(u8[]){level,0,0},3) ||
+                memcmp(state.head[h].palette+60,(u8[]){0,level,0},3)) pc98_host_exit(10);
+        }
+        if (gfx2_palette_get(a,3,1,&color) || color!=((u32)red*17<<16) ||
+            gfx2_palette_get(a,20,1,&color) || color!=((u32)red*17<<8) ||
+            legacy_palette_calls || stops || gfx2_active()->v1!=&gfx_backend_geforce ||
+            gfx2_active()->gen!=gen || gfx2_active()->state!=GFX2_AD_OK) pc98_host_exit(10);
+    }
 }
 void _start(void)
 {

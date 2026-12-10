@@ -13,6 +13,7 @@ int appslot_gui_present_ok(void);
 #define DISPLAY_V1_PRESENT_OK() appslot_gui_present_ok()
 #define DISPLAY_SCROLL_OK() 1
 #define DISPLAY_V2_SHADOW_PUSH(x, y, w, h) OS32_ERR_NOSYS
+#define DISPLAY_V1_PALETTE_OK() 1
 #define DISPLAY_V1_PUBLIC_INIT_OK(owner) ((void)(owner), 0)
 #define display_provider_restore_palette(be, first, count, rgb) \
     display_provider_set_palette(be, first, count, rgb)

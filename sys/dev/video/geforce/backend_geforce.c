@@ -780,9 +780,6 @@ static void geforce_set_palette(int first, int count, const u8 *rgb)
     for (int i = 0; i < count * GFX_RGB_COMPONENTS; ++i)
         converted[i] = (rgb[i] & GFX_PALETTE_COMPONENT_MASK) * GFX_PALETTE_COMPONENT_SCALE;
     if (video_palette(device, first, count, converted)) { geforce_fail(); return; }
-#ifdef OS32_GEFORCE_MODULE
-    gf_v2_cache_palette(first, count, converted);
-#endif
     for (int i = 0; i < count && first + i < GF_LEASE_FIRST; ++i)
         palette_shadow_set(first + i, rgb[i * GFX_RGB_COMPONENTS],
                            rgb[i * GFX_RGB_COMPONENTS + 1], rgb[i * GFX_RGB_COMPONENTS + 2]);

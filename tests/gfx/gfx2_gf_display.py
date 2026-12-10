@@ -17,7 +17,7 @@ UNITS = [*(f"sys/hal/gfx/v2/{p}.c" for p in HAL), *(f"sys/dev/video/geforce/{p}.
          "lib/divdi3.c", "sys/kern/exec/appslot.c", "sys/kern/kstring_c.c"]
 
 def verify(config):
-    for case in range(9):
+    for case in range(13):
         run_host("gfx2_gf_display", UNITS, {1: "GF display"}, gc_sections=True,
              cflags=[f"-DRECOVERY={case}", "-DCASE=2", "-DOF_FIXTURE=0", "-D__cdecl=", "-DOS32_GEFORCE_MODULE",
                      "-Wl,--wrap=pgalloc_alloc_n_owner,--wrap=pgalloc_free_n_owner", "-fdata-sections", "-Itests/support/fixtures/input_policy"])

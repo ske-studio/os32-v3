@@ -12,6 +12,7 @@ int display_provider_present_ok(void);
 int display_provider_public_init_ok(int owner);
 int display_provider_restore_palette(GfxBackend *be, int first, int count, const u8 *rgb);
 #define DISPLAY_V1_PRESENT_OK() display_provider_present_ok()
+#define DISPLAY_V1_PALETTE_OK() display_provider_present_ok()
 #define DISPLAY_V1_PUBLIC_INIT_OK(owner) display_provider_public_init_ok(owner)
 /* Called at the end of gfx_shutdown to put the text console back on the OF framebuffer.
  * Normal context only. Allocation, drawing and logging are permitted. */

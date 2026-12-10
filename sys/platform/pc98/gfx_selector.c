@@ -32,6 +32,11 @@ static GfxSyncCtx *geforce_sync[2];
 _Static_assert(GFX2_KIND_TRIDENT == LEDGER_SF_TRIDENT, "trident ledger kind");
 static GfxSyncCtx *trident_sync[2];
 
+static int geforce_session_palette(void *provider, u32 first, u32 count, const u32 *rgb)
+{
+    return gfx_backend_geforce.native_ops->palette(provider, first, count, rgb);
+}
+
 static int trident_session_palette(void *provider, u32 first, u32 count, const u32 *rgb)
 {
     return gfx_backend_trident.native_ops->palette(provider, first, count, rgb);
@@ -58,7 +63,7 @@ static const struct gfx_provider g_backend_list[] = {
       .driver = "trident", .connector_type = GFX2_CONN_VGA,
       .shim_scanout_formats = (1UL << GFX2_FMT_INDEX8) | (1UL << GFX2_FMT_RGB565) | (1UL << GFX2_FMT_XRGB8888) }, /* Explicit selection only. */
     { .v1 = &gfx_backend_geforce, .kind = GFX2_KIND_GEFORCE, .sync = geforce_sync, .scan_pool = GFX2_POOL_VRAM,
-      .software_ops = &gfx2_v1_shim,  .driver = "geforce", .connector_type = GFX2_CONN_VGA,
+      .software_ops = &gfx2_v1_shim, .apply_palette = geforce_session_palette, .driver = "geforce", .connector_type = GFX2_CONN_VGA,
       .shutdown_on_switch = true, .stop_before_detach = true }, /* Explicit selection only. */
     { .v1 = &gfx_backend_cirrus, .kind = GFX2_KIND_CIRRUS, .sync = cirrus_sync, .fixed_scan = true,
       .software_ops = &gfx2_v1_shim, .apply_palette = cirrus_session_palette, .driver = "cirrus", .connector_type = GFX2_CONN_VGA }, /* Cirrus GD54xx アクセラレータ (H3)。ID 5Bh のみ */

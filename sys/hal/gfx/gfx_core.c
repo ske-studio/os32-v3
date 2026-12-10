@@ -410,7 +410,7 @@ static int capture_parent(void **out)
     u32 header = sizeof(struct parent_display) + (packed ? sizeof(struct packed_parent) : 0);
     GFX2_SessionInfo info;
     bool raw_palette = !packed && !draw && a && provider->apply_palette &&
-                       !gfx2_session_info(a->index, &info) && info.colors == 256;
+                       !gfx2_session_info(a->index, &info) && info.colors != 16;
     if (raw_palette) header += sizeof(gfx2_pal);
     if (extra > U32_MAX - header || bytes > U32_MAX - header - extra)
         return OS32_ERR_NOSPC;

@@ -155,11 +155,6 @@ int gf_v2_vblank_wait(void *ctx, u32 head, u32 after, u32 us, u32 *seen)
     return gf_v2_rc(rc);
 }
 
-void gf_v2_cache_palette(u32 first, u32 count, const u8 *rgb)
-{
-    kmemcpy(gf_v2_inst.pal + 3 * first, rgb, 3 * count);
-}
-
 void gf_v2_enter_palette(void)
 {
     const struct gf4_test_ops *ops = display();
@@ -167,7 +162,7 @@ void gf_v2_enter_palette(void)
     for (u32 h = 0; h < GF4_HEADS; ++h) {
         const struct gf4_head_image *im = &ops->ctx->state->head[h];
         if (!im->enabled || im->front.fmt != GF3_INDEX8) continue;
-        gf_v2_cache_palette(0, 256, im->palette);
+        kmemcpy(gf_v2_inst.pal, im->palette, sizeof(gf_v2_inst.pal));
         gf_v2_inst.pal_set = 1;
         for (u32 i = 0; i < 256; ++i) {
             const u8 *p = im->palette + 3 * i;
@@ -178,9 +173,8 @@ void gf_v2_enter_palette(void)
     }
 }
 
-int gf_v2_palette(void *ctx, u32 first, u32 count, const u32 *xrgb)
+static int palette_write(struct gf_v2 *g, u32 first, u32 count, const u32 *xrgb, bool keep)
 {
-    struct gf_v2 *g = ctx;
     const struct gf4_test_ops *ops = display();
     u8 rgb[768];
     int result = 0;
@@ -201,10 +195,20 @@ int gf_v2_palette(void *ctx, u32 first, u32 count, const u32 *xrgb)
         }
     }
     if (result) return result;
-    if (!applied) return OS32_ERR_NOSYS;
+    if (!applied && !keep) return OS32_ERR_NOSYS;
     for (u32 i = 0; i < count*3; ++i) g->pal[first*3+i] = rgb[i];
     g->pal_set = 1;
     return 0;
+}
+
+int gf_v2_palette(void *ctx, u32 first, u32 count, const u32 *xrgb)
+{
+    return palette_write(ctx, first, count, xrgb, false);
+}
+
+int gf_v2_apply_palette(void *provider, u32 first, u32 count, const u32 *effective_rgb)
+{
+    return palette_write(provider, first, count, effective_rgb, true);
 }
 
 int gf_v2_gamma(void *ctx, u32 head, const u16 *rgb)

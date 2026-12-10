@@ -16,7 +16,7 @@ def verify(config):
     for case in range(5):
         run_host("gfx2_gf_route", UNITS, {1: "GF enter", 2: "GF DRAW", 3: "unexpected hardware",
                  4: "GF initial palette", 5: "GF raw present", 6: "GF LUT cache",
-                 7: "GF leave", 8: "GF route order", 9: "GF DIRECT"},
+                 7: "GF leave", 8: "GF route order", 9: "GF DIRECT", 10: "GF legacy palette heads"},
                  gc_sections=True, cflags=[*FLAGS, "-DGF_ROUTE_TEST", "-DOS32_GEFORCE_MODULE",
                     f"-DROUTE_CASE={case}", "-Wl,--wrap=gf_draw_release"])
 

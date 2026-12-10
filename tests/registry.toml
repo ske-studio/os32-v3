@@ -9591,6 +9591,8 @@ expect = "palette 境界・転送失敗後の再試行、部分転送後の外�
 limits = "メモリ上の画素と写像先を観測。実機の走査は対象外"
 gates = ["push", "main"]
 mutations = [
+  { id = "gf_display_shadow_on_fault", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/session_palette.c", old = "if (!rc) gfx2_pal_set(first, count, colors);", new = "gfx2_pal_set(first, count, colors);\n        if (!rc) return rc;", fail = "FAIL provider RGB888 palette" },
+  { id = "gf_display_palette_lost", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/session_palette.c", old = "else if (rc < 0 &&", new = "else if (0 &&", fail = "FAIL provider RGB888 palette" },
   { id = "gfx2_colour_round_half", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/session_palette.c", old = "component * max + 127", new = "component * max", fail = "FAIL provider RGB888 palette" },
   { id = "gfx2_colour_skip_round", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/session_palette.c", old = "mode && mode->dac_bits > 0", new = "0 && mode && mode->dac_bits > 0", fail = "FAIL provider RGB888 palette" },
   { id = "gfx2_colour_planar_lost", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/session_palette.c", old = "if (rc != OS32_ERR_INVAL", new = "if (planar && rc != OS32_ERR_INVAL", fail = "FAIL provider RGB888 palette" },
@@ -10813,6 +10815,7 @@ expect = "indexed mode reloads saved palette"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
 gates = ["push", "main"]
 mutations = [
+  { id = "gf_display_colours_zero", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_display.c", old = "if (!applied && !keep) return OS32_ERR_NOSYS;", new = "if (!applied && !keep) return 0;", fail = "FAIL v2 palette without indexed head" },
   { id = "gfx2_gf_palette_skip", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_display.c", old = "front.fmt == GF3_INDEX8 && g->pal_set", new = "front.fmt == GF3_INDEX8 && 0", fail = "FAIL indexed mode reloads saved palette" },
   { id = "gf_display_keep_cache_on_fault", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_display.c", old = "if (result) return result;", new = "if (result) g->pal[first*3] = rgb[0];\n    if (result) return result;", fail = "FAIL indexed mode reloads saved palette" },
 ]
@@ -18136,6 +18139,7 @@ expect = "GF PLL rollback and adapter state"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
 gates = ["push", "main"]
 mutations = [
+  { id = "gf_pll_lut_rc", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/display/modeset.c", old = "if (!rc && palette && gf4_palette_set(ctx,head,0,256,palette)) rc=GF4_ESTATE;", new = "if (!rc && palette) (void)gf4_palette_set(ctx,head,0,256,palette);", fail = "FAIL gf pll" },
   { id = "gfx2_ordinary_pll_result", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_display.c", old = "\n    if (rc) return c->recovery_rc ? OS32_ERR_IO : gf_v2_rc(rc);", new = "\n    if (rc) return gf_v2_rc(rc);", fail = "FAIL gf pll" },
   { id = "gfx2_home_pll_result", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_display.c", old = "\n        if (rc) return c->recovery_rc ? OS32_ERR_IO : gf_v2_rc(rc);", new = "\n        if (rc) return gf_v2_rc(rc);", fail = "FAIL gf pll" },
 
@@ -19094,6 +19098,9 @@ expect = "製品の enter・submit・present・切替・復帰を通し、論理
 limits = "host の RAM 上の引渡しと CPU。鍵 COPY の通常 S の pitch は製品が返す値。WM と SDK・実画面は別段"
 gates = ["push", "main"]
 mutations = [
+  { id = "of_colour_gate174", config = "powermac", when = "after_build", replace = "sys/hal/gfx/gfx_core_api.inc", old = "return DISPLAY_V1_PALETTE_OK() ? gfx2_palette_update_v1(a, first, count, rgb) : OS32_ERR_BUSY;", new = "return gfx2_palette_update_v1(a, first, count, rgb);", fail = "legacy 174 closed" },
+  { id = "of_colour_gate88", config = "powermac", when = "after_build", replace = "sys/hal/gfx/gfx_core_api.inc", old = "if (DISPLAY_V1_PALETTE_OK()) (void)gfx2_palette_update_v1(a, idx, 1, rgb);", new = "(void)gfx2_palette_update_v1(a, idx, 1, rgb);", fail = "legacy 88 closed" },
+  { id = "of_colour_provider", config = "powermac", when = "after_build", replace = "sys/platform/powermac/display_provider.c", old = ", .apply_palette = of_fb_session_palette };", new = " };", fail = "raw restore palette call count" },
   { id = "gfx2_of_session_palette_grant", config = "powermac", when = "after_build", replace = "sys/dev/video/of_fb/backend_of_fb.c", old = "if (!colors || first >= 256", new = "if (!fb.palette_allowed || !fb.palette_allowed()) return OS32_ERR_BUSY;\n    if (!colors || first >= 256", fail = "restore return" },
   { id = "gfx2_of_osri_shadow", config = "powermac", when = "after_build", replace = "sys/dev/video/of_fb/of_fb_osri.inc", old = "external_scanout || (a && a->v1 == &gfx_backend_of_fb && a->head[0].binding.alias)", new = "external_scanout", fail = "OSRI release from saved" },
   { id = "gfx2_of_repaint_shadow", config = "powermac", when = "after_build", replace = "sys/dev/video/of_fb/backend_of_fb.c", old = "if (changed) {\n        transfer(0, 0,", new = "if (changed) {\n        transfer(fb.shadow, fb.shadow_pitch,", fail = "RGB888 palette" },
@@ -19731,6 +19738,8 @@ sources = [
   "tests/support/fixtures/fm_control/check.h",
   "tests/support/fixtures/gfx2/gfx2_gf_display.c",
   "tests/support/fixtures/gfx2/gfx2_session_switch.c",
+  "tests/support/fixtures/input_policy/arch_io.h",
+  "tests/support/fixtures/input_policy/platform_io.h",
   "tests/support/gfx2_host.py",
   "tests/support/media.py",
   "tools/ops/kernel_includes.py",
@@ -19742,18 +19751,21 @@ expect = "公開 DRAW の部分確定・透過穴・窓・重複 COPY、両 head
 limits = "RAM DRAW。表示の物理設定と DMA・ページはホスト模型。"
 gates = ["push", "main"]
 mutations = [
+  { id = "gf_colour_shadow_on_fault", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/session_palette.c", old = "int rc = a->provider->apply_palette(a->v1->native_provider, first, count, colors);", new = "int rc = a->provider->apply_palette(a->v1->native_provider, first, count, colors);\n    gfx2_pal_set(first, count, colors);", fail = "GF palette fault shadow" },
+  { id = "gf_colour_raw_zero", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "info.colors != 16", new = "info.colors == 256", fail = "GF raw TrueColor parent palette" },
+  { id = "gf_colour_keep", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_display.c", old = "return palette_write(provider, first, count, effective_rgb, true);", new = "return palette_write(provider, first, count, effective_rgb, false);", fail = "GF TrueColor parent palette" },
+  { id = "gf_colour_planar_lost", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/session_palette.c", old = "if (rc != OS32_ERR_INVAL", new = "if (planar && rc != OS32_ERR_INVAL", fail = "GF palette fault lost" },
+  { id = "gf_colour_raw_save", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "bool raw_palette = !packed", new = "bool raw_palette = false && !packed", fail = "GF raw parent palette" },
+  { id = "gf_colour_zero_colors", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/display.c", old = "if (!info.colors) return OS32_ERR_NOSYS;", new = "(void)info;", fail = "GF no indexed head" },
   { id = "gf_display_clear_all_dirty", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_dirty.c", old = "if (!rc) mark(b, r, 0);", new = "if (!rc) mark(b, &(struct gfx2_rect){0,0,b->alias->w,b->alias->h}, 0);", fail = "GF dirty intersections" },
   { id = "gf_display_bind_head", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_draw_bind.c", old = "gf_draw_present(d->head,", new = "gf_draw_present(0,", fail = "GF independent fronts" },
   { id = "gf_display_band_size", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_draw_bind.c", old = "pitch*(r->h-1) + rowbytes", new = "rowbytes", fail = "GF submit" },
   { id = "gf_display_release_ram", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_draw_bind.c", old = "gfx2_sysmem_free(&d->surf);", new = "(void)d;", fail = "GF release" },
   { id = "gf_display_bind_cpp", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_draw_bind.c", old = "(u32)m->w << (m->fmt - GFX2_FMT_INDEX8)", new = "(u32)m->w", fail = "GF truecolor pitch" },
-  { id = "gf_display_palette_lost", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/session_palette.c", old = "else if (rc < 0 &&", new = "else if (0 &&", fail = "GF palette fault lost" },
   { id = "gf_display_palette_rc", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_display.c", old = "if (rc < 0) result = OS32_ERR_IO;", new = "if (rc < 0) result = gf_v2_rc(rc);", fail = "GF palette fault rc" },
-  { id = "gf_display_shadow_on_fault", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/session_palette.c", old = "if (!rc) gfx2_pal_set(first, count, colors);", new = "gfx2_pal_set(first, count, colors);\n        if (!rc) return rc;", fail = "GF palette fault shadow" },
   { id = "gf_display_mode_lut", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_display.c", old = "rc = ops->set_mode(c, &route, m->id, &front, palette, dl);", new = "rc = ops->set_mode(c, &route, m->id, &front, NULL, dl);\n    if (!rc && palette) (void)gf4_palette_set(c, head, 0, 256, palette);", fail = "GF mode LUT fault" },
   { id = "gf_display_mode_lut_after_commit", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_display.c", old = "rc = ops->set_mode(c, &route, m->id, &front, palette, dl);", new = "rc = ops->set_mode(c, &route, m->id, &front, NULL, dl);\n    if (!rc && palette && gf4_palette_set(c, head, 0, 256, palette)) return OS32_ERR_IO;", fail = "GF mode LUT scan restored" },
   { id = "gf_display_stale_index", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_display.c", old = "const u8 *palette = front.fmt == GF3_INDEX8 && g->pal_set", new = "const u8 *palette = !head && front.fmt == GF3_INDEX8 && g->pal_set", fail = "GF index head" },
-  { id = "gf_display_colours_zero", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_display.c", old = "if (!applied) return OS32_ERR_NOSYS;", new = "if (!applied) return 0;", fail = "GF no indexed head" },
   { id = "gf_display_home_palette", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_display.c", old = "g->pal_set ? g->pal : g->home.pal", new = "g->home.pal", fail = "GF palette home" },
   { id = "gf_display_edid_keep_old", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_enum.c", old = "known->blocks = v.status", new = "if (!known->blocks) known->blocks = v.status", fail = "GF EDID replaced" },
 ]
@@ -20026,6 +20038,8 @@ sources = [
   "tests/gfx/gfx2_pc98_bind.py",
   "tests/support/fixtures/gfx2/gfx2_gf_route.c",
   "tests/support/fixtures/gfx2/gfx2_pc98_base.inc",
+  "tests/support/fixtures/input_policy/arch_io.h",
+  "tests/support/fixtures/input_policy/platform_io.h",
   "tests/support/gfx2_host.py",
   "tests/support/media.py",
   "tools/ops/kernel_includes.py",
@@ -20037,8 +20051,9 @@ expect = "製品の v1 enter の初期色、raw と DRAW の画素、停止 hook
 limits = "video サービス、表示・FIFO・窓と PC-98 ポートは host の模型。"
 gates = ["push", "main"]
 mutations = [
+  { id = "gf_colour_all_heads", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_display.c", old = "for (u32 h = 0; h < GF4_HEADS; h++) {", new = "for (u32 h = 0; h < 1; h++) {", fail = "FAIL GF legacy palette heads" },
+  { id = "gf_colour_selector", config = "pc98", when = "after_build", replace = "sys/platform/pc98/gfx_selector.c", old = ".apply_palette = geforce_session_palette, .driver = \"geforce\"", new = ".driver = \"geforce\"", fail = "FAIL GF LUT cache" },
   { id = "gf_route_native", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/backend_geforce.c", old = ".native_ops = &gf_draw_ops", new = ".native_ops = 0", fail = "FAIL GF DRAW" },
   { id = "gf_route_enter_palette", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/backend_geforce.c", old = "if (active) gf_v2_enter_palette();", new = "(void)active;", fail = "FAIL GF initial palette" },
   { id = "gf_route_stop_unconfirmed", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_ops.c", old = "gf_v2_inst.lost = GF_V2_STOP_UNCONFIRMED;", new = "gf_v2_inst.lost = 1;", fail = "FAIL GF leave" },
-  { id = "gf_route_legacy_cache", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/backend_geforce.c", old = "gf_v2_cache_palette(first, count, converted);", new = "(void)converted;", fail = "FAIL GF LUT cache" },
 ]

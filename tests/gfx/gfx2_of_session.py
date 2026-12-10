@@ -39,7 +39,7 @@ def verify(config):
         units = [measured if unit == backend else unit for unit in SOURCES]
         subprocess.run(["gcc", *FLAGS, *units, "-o", exe], cwd=ROOT, check=True)
         failed = []
-        for case in "abcdefghijklmnopq":
+        for case in "abcdefghijklmnopqrs":
             result = subprocess.run(["qemu-i386", exe, case], timeout=30)
             print(f"case {case}: exit {result.returncode}", flush=True)
             if result.returncode:

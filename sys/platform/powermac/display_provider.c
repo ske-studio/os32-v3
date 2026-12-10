@@ -19,10 +19,16 @@ _Static_assert(GFX2_KIND_OF_FB == LEDGER_SF_OF_FB, "of_fb ledger kind");
 static GfxSyncCtx *of_fb_sync[2];
 
 GfxBackend gfx_backend_unsupported = { .name = "none" };
+static int of_fb_session_palette(void *provider, u32 first, u32 count, const u32 *rgb)
+{
+    GfxBackend *be = provider;
+    return be->v2->palette(be->v2->ctx, first, count, rgb);
+}
+
 const struct gfx_provider *display_provider_for(const GfxBackend *be)
 {
     static const struct gfx_provider of = { .v1 = &gfx_backend_of_fb, .kind = GFX2_KIND_OF_FB, .sync = of_fb_sync,
-       .scan_pool = GFX2_POOL_SYSMEM, .driver = "of_fb", .connector_type = GFX2_CONN_VGA };
+       .scan_pool = GFX2_POOL_SYSMEM, .driver = "of_fb", .connector_type = GFX2_CONN_VGA, .apply_palette = of_fb_session_palette };
     static const struct gfx_provider unsupported = { .v1 = &gfx_backend_unsupported };
     if (be == of.v1) return &of;
     return be == unsupported.v1 ? &unsupported : NULL;

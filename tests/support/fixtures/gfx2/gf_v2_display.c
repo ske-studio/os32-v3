@@ -15,13 +15,29 @@ static int start_rc;
 const struct gf4_test_ops *gf_v2_disp(void) { return &ops; }
 int gf_v2_deadline(struct gf2_chan *ch0, u32 us, u32 *dl) { (void)ch0; *dl=us; return 0; }
 int gf_v2_start(struct gf_v2 *g, u32 dl) { (void)dl; if (!start_rc) g->lost=0; return start_rc; }
-int gf_v2_rc(int rc) { return rc; }
+int gf_v2_rc(int rc) { return rc == GF4_ESTATE ? OS32_ERR_IO : rc; }
 u32 gf_v2_route_index(const struct gf4_ctx *c0, const struct gf4_route *r) { (void)c0; (void)r; return 0; }
 void __cdecl kprintf(u8 attr, const char *fmt, ...) { (void)attr; (void)fmt; }
 void gf_irq_snapshot(struct gf_foundation *f, struct gf_irq_stats *s) { (void)f; *s=(struct gf_irq_stats){0}; s->vblank[0]=ticks; }
 i32 gf4_palette_set(struct gf4_ctx *c0,u8 h,u32 first,u32 count,const u8 *rgb) { (void)c0; pal_calls++; if (fail_lut == h) return OS32_ERR_IO; for (u32 i=0;i<count*3;i++) palette[first*3+i]=rgb[i]; return 0; }
 i32 gf4_flip_complete(struct gf4_ctx *c0,u8 h,u32 dl) { (void)dl; c0->hold[h].pending=0; return 0; }
-static int set_mode(struct gf4_ctx *c0,const struct gf4_route *r,u32 id,const struct gf3_surface *s,const u8 *rgb,u32 dl) { (void)dl; mode_id=id; saved_off=s->off; saved_id=s->reservation_id; saved_gen=s->generation; if (fail_mode) return -9; c0->state->head[r->head].enabled=1; c0->state->head[r->head].front=*s; return rgb ? gf4_palette_set(c0,r->head,0,256,rgb) : 0; }
+static int set_mode(struct gf4_ctx *c0,const struct gf4_route *r,u32 id,const struct gf3_surface *s,const u8 *rgb,u32 dl)
+{
+    (void)dl;
+    mode_id=id; saved_off=s->off; saved_id=s->reservation_id; saved_gen=s->generation;
+    if (fail_mode) return -9;
+    struct gf4_head_image *head=&c0->state->head[r->head];
+    struct gf3_surface previous=head->front;
+    bool enabled=head->enabled;
+    head->enabled=1;
+    head->front=*s;
+    if (rgb && gf4_palette_set(c0,r->head,0,256,rgb)) {
+        head->enabled=enabled;
+        head->front=previous;
+        return GF4_ESTATE;
+    }
+    return 0;
+}
 static int flip(struct gf4_ctx *c0,u8 h,const struct gf3_surface *s,bool sync,u32 dl) { (void)s; (void)sync; (void)dl; c0->hold[h].pending=1; c0->hold[h].base_verified=1; c0->hold[h].after=ticks; return 0; }
 #define CHECK(x,n) do { if (!(x)) return n; } while (0)
 static int test(void)
@@ -35,7 +51,15 @@ static int test(void)
     fail_mode=1; CHECK(gf_v2_mode_set(g,0,1,&m,&s)==-9 && !g->home.valid,3); fail_mode=0;
     CHECK(!gf_v2_mode_set(g,0,1,&m,&s),4); pal_calls=0;
     g->node[0].value=(struct gf_vram_reservation){.owner=&s,.reservation_id=11,.generation=12};
-    CHECK(gf_v2_palette(g,10,2,colors)==OS32_ERR_NOSYS && !pal_calls && !g->pal_set,4);
+    CHECK(gf_v2_palette(g,10,2,colors)==OS32_ERR_NOSYS && !pal_calls && !g->pal_set,7);
+    CHECK(!gf_v2_apply_palette(g,10,2,colors) && !pal_calls && g->pal_set,8);
+    const u8 expected[]={0x12,0x34,0x56,0xab,0xcd,0xef};
+    for (unsigned i=0;i<sizeof(expected);++i) {
+        CHECK(g->pal[30+i]==expected[i],8);
+        g->pal[30+i]=0;
+    }
+    g->pal_set=0;
+    pal_calls=0;
     struct gfx2_surf other=s;
     other.fmt=GFX2_FMT_INDEX8;
     CHECK(!gf_v2_mode_set(g,1,1,&m,&other),4);

@@ -38,6 +38,12 @@ void fd_redirect_restore(const FdRedirectState *state) {}
 void fd_redirect_clear_state(FdRedirectState *state) {}
 void palette_shadow_reset(void) { kmemset(palette, 0, sizeof(palette)); }
 const PaletteEntry *palette_get_all(void) { return palette; }
+void palette_get(int idx, u8 *r, u8 *g, u8 *b)
+{
+    *r=palette[idx].r;
+    *g=palette[idx].g;
+    *b=palette[idx].b;
+}
 void palette_set(int idx, u8 r, u8 g, u8 b) { }
 void palette_shadow_set(int idx, u8 r, u8 g, u8 b) { palette[idx] = (PaletteEntry){r, g, b}; }
 void gfx_policy_reeval(void) {}

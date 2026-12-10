@@ -65,7 +65,7 @@ static const struct gf4_test_ops *slot=&display_ops;
 static struct gf_vram_reservation_node home;
 extern const GfxBackendV2 gf_backend_v2;
 static int point_rc, fail_lut=-1;
-static unsigned points, emits;
+static unsigned points, emits, lut_calls;
 static unsigned fence_waits, fail_wait_from;
 static int point(void *unused) { ++points; return point_rc; }
 static u32 bar[GF_VRAM_SIZE_REG/4+1];
@@ -82,6 +82,7 @@ int gf2_fence_wait(struct gf2_chan *c, struct gf2_fence f, u32 dl)
 }
 i32 gf4_palette_set(struct gf4_ctx *c,u8 h,u32 first,u32 n,const u8 *v)
 {
+    ++lut_calls;
     if (h==fail_lut) { failed_lut_start=scan_start[h]; return GF4_EBUSY; }
     kmemcpy(c->state->head[h].palette+3*first,v,3*n);
     return 0;
@@ -221,6 +222,69 @@ static void restore_parent_draw(const u8 *data)
     check(!memcmp(state.head[1].palette+3*239,(u8[]){0x19,0x7b,0xce},3),"GF parent hardware LUT");
 }
 
+static struct gf4_head_image home_image;
+
+static void enter_home(void)
+{
+    enter();
+    state.head[0]=home_image;
+    state.head[1]=(struct gf4_head_image){0};
+    gf_v2_enter_palette();
+}
+
+static int query_palette(GFX_ScreenInfo *out)
+{
+    *out=(GFX_ScreenInfo){.lease_first=16,.lease_count=240};
+    return 0;
+}
+
+static void palette_session(unsigned width, unsigned height)
+{
+    const char *name=RECOVERY==9 ? "GF TrueColor parent palette" :
+                     RECOVERY==10 ? "GF legacy palette kept" :
+                     RECOVERY==11 ? "GF raw parent palette" : "GF raw TrueColor parent palette";
+    u32 home_sid, target, sid, color=0x197bce, got;
+    struct gfx2_adapter *a=gfx2_active();
+    if (RECOVERY>=11) provider.session_read_scan=NULL;
+    gfx_set_palette_hal(3,2,4,6);
+    check(!gfx2_palette(0,20,1,&color) &&
+          !gfx2_screen_surface(0,0,GFX2_ROLE_DISPLAY,&home_sid),name);
+    if (RECOVERY!=11)
+        check(!gfx2_surface_create(0,width,height,GFX2_FMT_RGB565,GFX2_POOL_VRAM,GFX2_USE_SCANOUT,&target) &&
+              !gfx2_mode_set(0,0,1,2,target),name);
+    if (RECOVERY==9) check(!gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&sid),name);
+    if (RECOVERY==10) {
+        unsigned before=lut_calls, gen=a->gen;
+        gfx_set_palette_hal(3,7,8,9);
+        check(!gfx_lease_palette(20,1,(u8[]){1,2,3}) && lut_calls==before &&
+              a->gen==gen && a->state==GFX2_AD_OK,name);
+        color=0x112233;
+    } else {
+        u32 child=0x432101;
+        check(!enter_child() && !gfx2_palette(0,20,1,&child) && !gfx2_display_leave(0) &&
+              gfx_resume_parent(APP_ID_SHELL,APP_ID_MIN,5)==1,name);
+        appslot_gfx_owner_exit(APP_ID_MIN);
+        owner=APP_ID_SHELL;
+        appslot_switch_to(owner);
+    }
+    if (RECOVERY<=10) {
+        check(!gfx2_screen_surface(0,0,GFX2_ROLE_DISPLAY,&home_sid) &&
+              !gfx2_mode_set(0,0,1,1,home_sid),name);
+    }
+    GFX2_SessionInfo info;
+    u32 low=RECOVERY==10 ? 0x778899 : 0x224466;
+    check(!gfx2_session_info(0,&info) && info.colors==256 && state.head[0].front.fmt==GF3_INDEX8 &&
+          !state.head[0].front.off && !gfx2_palette_get(0,20,1,&got) && got==color &&
+          !gfx2_palette_get(0,3,1,&got) && got==low &&
+          !memcmp(state.head[0].palette+60,(u8[]){color>>16,color>>8,color},3) &&
+          !memcmp(state.head[0].palette+9,(u8[]){low>>16,low>>8,low},3),name);
+    if (RECOVERY==11)
+        check(!gfx2_surface_create(0,width,height,GFX2_FMT_INDEX8,GFX2_POOL_VRAM,GFX2_USE_SCANOUT,&target) &&
+              !gfx2_mode_set(0,1,2,HEAD1_MODE,target) &&
+              !memcmp(state.head[0].palette,state.head[1].palette,768),name);
+    passed();
+}
+
 void _start(void)
 {
     enum { width=640, height=32, pitch=704 };
@@ -261,7 +325,11 @@ void _start(void)
     DISPLAY_FALLBACK_BACKEND->native_ops=&gf_draw_ops;
     DISPLAY_FALLBACK_BACKEND->native_provider=&gf_v2_inst;
     DISPLAY_FALLBACK_BACKEND->native_release=gf_draw_release;
+    home_image=state.head[0];
+    DISPLAY_FALLBACK_BACKEND->enter=enter_home;
+    DISPLAY_FALLBACK_BACKEND->query=query_palette;
     setup(width*height);
+    provider.apply_palette=gf_draw_ops.palette;
     struct gfx2_adapter *adapter=gfx2_active();
     adapter->ctx=&gf_v2_inst;
     v2.caps(adapter->ctx,&adapter->caps);
@@ -293,6 +361,7 @@ void _start(void)
     u32 d=0, unused;
     check(!draw_pages && gfx2_screen_surface(0,1,GFX2_ROLE_DRAW,&unused)==OS32_ERR_NOSYS,
           "GF disabled head");
+    if (RECOVERY>=9) palette_session(width,height);
     capacity=0;
     check(gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&d)==OS32_ERR_NOSPC && !d,"GF bind NOSPC");
     capacity=sizeof(scratch)/PAGE_SIZE;

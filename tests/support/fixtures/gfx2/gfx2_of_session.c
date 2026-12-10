@@ -22,7 +22,7 @@ static u8 clut[256][3];
 static struct gfx2_adapter *a=gfx2_adapters;
 static u32 sid, fault, calls;
 static const u32 *parent_palette;
-static unsigned restore_palette_calls;
+static unsigned restore_palette_calls, palette_calls;
 
 static int io_set(void *ctx,u32 h,u32 cm,const GFX2_ModeInfo *m,const struct gfx2_surf *s) {
     ++calls;
@@ -31,6 +31,7 @@ static int io_set(void *ctx,u32 h,u32 cm,const GFX2_ModeInfo *m,const struct gfx
 
 static int observe_palette(void *ctx, u32 first, u32 count, const u32 *colors)
 {
+    ++palette_calls;
     if (parent_palette) {
         ++restore_palette_calls;
         check(!appslot_gui_present_ok() && !DISPLAY_V1_PRESENT_OK(), "palette before grant");
@@ -212,6 +213,49 @@ static void copy_commands(void)
           !memcmp(result,expected,sizeof(result)),"unsupported FILL");
 }
 
+static void raw_palette(int which)
+{
+    draw[2*S]=3;
+    draw[2*S+1]=16;
+    check(!of_fb_present(0,2,2,1),"raw palette pixels");
+    u32 got;
+    if (which=='r') {
+        u32 saved[256], low=0x7f0000, high=0xa30000, child=0x0c0000;
+        check(!gfx2_palette(0,3,1,&low) && !gfx2_palette(0,16,1,&high) &&
+              !gfx2_palette_get(0,0,256,saved) && physical[2*P]==127 &&
+              physical[2*P+1]==163,"raw parent colors");
+        check(!enter_child() && !gfx2_palette(0,3,1,&child) &&
+              !gfx2_palette(0,16,1,&child),"raw child colors");
+        parent_palette=saved;
+        check(gfx_resume_parent(APP_ID_SHELL,APP_ID_MIN,5)==1,"raw restore");
+        parent_palette=NULL;
+        check(restore_palette_calls==1,"raw restore palette call count");
+        appslot_gfx_owner_exit(APP_ID_MIN);
+        owner=APP_ID_SHELL;
+        appslot_switch_to(owner);
+        check(!gfx2_palette_get(0,3,1,&got) && got==low && physical[2*P]==127 &&
+              !gfx2_palette_get(0,16,1,&got) && got==high && physical[2*P+1]==163,
+              "raw restored colors");
+    } else {
+        check(!gfx_lease_palette(16,1,(u8[]){9,0,0}) &&
+              !gfx2_palette_get(0,16,1,&got) && got==0x990000 &&
+              physical[2*P+1]==153 && physical[2*P]==3,"legacy palette open");
+        gfx_set_palette_hal(3,7,0,0);
+        u8 r,g,b;
+        palette_get(3,&r,&g,&b);
+        check(!gfx2_palette_get(0,3,1,&got) && got==0x770000 && physical[2*P]==119 &&
+              r==7 && !g && !b,"legacy palette open");
+        display_provider_raster_reset();
+        check(gfx_lease_palette(16,1,(u8[]){2,0,0})==OS32_ERR_BUSY &&
+              !gfx2_palette_get(0,16,1,&got) && got==0x990000 &&
+              physical[2*P+1]==153,"legacy 174 closed");
+        gfx_set_palette_hal(3,4,0,0);
+        check(!gfx2_palette_get(0,3,1,&got) && got==0x770000 &&
+              physical[2*P]==119,"legacy 88 closed");
+    }
+    passed();
+}
+
 void drive(int which)
 {
     static GfxBackendV2 ops;
@@ -231,6 +275,7 @@ void drive(int which)
     check(!gfx2_surface_create(0,W,H,1,GFX2_POOL_SYSMEM,GFX2_USE_SCANOUT,&scanid),"create scan");
     struct gfx2_surf *s=&gfx2_surfs[scanid & (GFX2_MAX_SURFACES-1)];
     u8 *candidate=s->kva;
+    if (which=='r' || which=='s') raw_palette(which);
     if(which=='l'){
         u32 next, completed, failed;
         GFX2_HeadInfo hi;
@@ -344,6 +389,11 @@ void drive(int which)
         check(gfx2_mode_set(0,0,1,1,s->sid)==OS32_ERR_IO && a->state==GFX2_AD_LOST &&
               a->gen==gen+1 && calls==1 && !of_fb_ready() && !gfx_backend_of_fb.mode_count,"mode fault stop");
         check(gfx2_mode_set(0,0,1,1,s->sid)==OS32_ERR_BUSY && calls==1 && a->gen==gen+1,"LOST grant");
+        unsigned before=palette_calls;
+        u32 low=gfx2_pal[3], high=gfx2_pal[16];
+        check(gfx_lease_palette(16,1,(u8[]){2,0,0})==OS32_ERR_INVAL,"LOST legacy palette");
+        gfx_set_palette_hal(3,4,0,0);
+        check(palette_calls==before && gfx2_pal[3]==low && gfx2_pal[16]==high,"LOST legacy palette");
         gui=0;
         check(!gfx2_display_leave(0),"LOST leave");
         u32 index; fault=0;
