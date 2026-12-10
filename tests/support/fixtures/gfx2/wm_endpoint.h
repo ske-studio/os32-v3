@@ -30,7 +30,9 @@ u32 paging_kernel_pd_phys(void) { return 0x123000; }
 int appslot_gfx_arm(u32 enable) { __builtin_trap(); }
 #ifndef GFX2_FIXTURE_REAL_DISPLAY
 /* The extension-only fixtures acquire the complete table and call slots 23 and 24. */
-int gfx2_check_one(struct gfx2_adapter *a, const GFX2_Op *op, u32 owner, int user, u32 *how)
+int gfx2_plan_actual(struct gfx2_adapter *a, const GFX2_Op *o,
+                     const struct gfx2_caller *caller, int user,
+                     const struct gfx2_pattern *active_pat, struct gfx2_exec *e)
 { __builtin_trap(); }
 int gfx2_bind_window(u32 window, u32 a, u32 ag, u32 sid, u32 sg, u32 w, u32 h)
 { __builtin_trap(); }

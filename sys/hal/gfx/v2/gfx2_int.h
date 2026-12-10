@@ -103,7 +103,12 @@ int gfx2_bind_draw(struct gfx2_adapter *a, u32 head, const GFX2_ModeInfo *m);
 int gfx2_dirty_alloc(struct gfx2_binding *b, const GFX2_ModeInfo *m);
 void gfx2_dirty_free(struct gfx2_binding *b);
 void gfx2_dirty_mark(void *ctx, const struct gfx2_rect *r);
-int gfx2_check_one(struct gfx2_adapter *a, const GFX2_Op *op, u32 owner, int user, u32 *how);
+struct gfx2_pattern;
+int gfx2_range(u32 data, u32 pitch, u32 row, u32 h, int user, int write);
+int gfx2_plan_actual(struct gfx2_adapter *a, const GFX2_Op *o,
+                     const struct gfx2_caller *caller, int user,
+                     const struct gfx2_pattern *active_pat, struct gfx2_exec *e);
+int gfx2_plan_route(struct gfx2_adapter *a, struct gfx2_exec *e);
 void gfx2_planar_head_mode(struct gfx2_adapter *a, int started);
 int gfx2_mode_find(struct gfx2_adapter *a, u32 head, u32 id, GFX2_ModeInfo *out);
 int gfx2_v1_enum_head(const GfxBackend *v1, u32 head, GFX2_HeadInfo *o);

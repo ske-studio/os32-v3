@@ -634,7 +634,6 @@ void _start(void)
 
 /* A stale operation returns before validation, dispatch, or fence publication. */
 int gfx2_check_exec(struct gfx2_adapter *a,const struct gfx2_exec *e,u32 *how) { __builtin_trap(); }
-int gfx2_fmt_info(u32 fmt,struct gfx2_fmt_info *out) { __builtin_trap(); }
 u32 gfx2_fence_reserve(struct gfx2_adapter *a) { __builtin_trap(); }
 void gfx2_fence_abandon(struct gfx2_adapter *a,u32 f) { __builtin_trap(); }
 int gfx2_fence_commit(struct gfx2_adapter *a,u32 f,struct gfx2_surf *dst,struct gfx2_surf *src) { __builtin_trap(); }

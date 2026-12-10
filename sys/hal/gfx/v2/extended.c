@@ -80,7 +80,11 @@ int gfx2_check_actual(u32 a, u32 gen, const GFX2_Op *op, u32 *how)
     rc = gfx2_caller_get(&caller);
     if (rc) return rc;
     if (!op || !how) return OS32_ERR_INVAL;
-    return gfx2_check_one(adapter, op, caller.owner, ring3_call_from_user(), how);
+    const struct gfx2_pattern empty = {0};
+    struct gfx2_exec ex;
+    rc = gfx2_plan_actual(adapter, op, &caller, ring3_call_from_user(), &empty, &ex);
+    if (!rc) *how = ex.how;
+    return rc;
 }
 
 int gfx2_surface_free_ref(u32 a, u32 alloc_ag, u32 sid, u32 sg, u32 *gone)

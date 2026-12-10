@@ -148,7 +148,7 @@ def verify_slots(config, cc, flags, work):
     inputs = []
     sources = ["kapi_generated.c", "sys/hal/gfx/v2/extended.c", "reserved_caps.c",
                "shell_service.c", "ring3_str.c", "sys/hal/gfx/v2/backend_reg.c",
-               "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/submit.c",
+               "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/plan_actual.c",
                "sys/hal/gfx/v2/enum.c", "sys/hal/gfx/v2/window_copy.c", "sys/hal/gfx/v2/packed_sw.c", "sys/hal/gfx/v2/sw_table.c",
                "sys/hal/gfx/v2/draw_bind.c", "sys/hal/gfx/v2/draw_dirty.c",
                "sys/hal/gfx/v2/session_palette.c", "sys/hal/gfx/v2/check_op.c",

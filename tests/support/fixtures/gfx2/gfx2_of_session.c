@@ -2,7 +2,6 @@
 #include "sys/hal/gfx/v2/gfx2_sw.h"
 /* Ordinary surface SW dispatch is outside the DRAW submission path. */
 int gfx2_check_exec(struct gfx2_adapter *a,const struct gfx2_exec *e,u32 *how) { __builtin_trap(); }
-int gfx2_fmt_info(u32 fmt,struct gfx2_fmt_info *out) { __builtin_trap(); }
 int gfx2_sw_rop(const struct gfx2_exec *e,struct gfx2_rect *r) { __builtin_trap(); }
 int gfx2_sw_ckey(const struct gfx2_exec *e,struct gfx2_rect *r) { __builtin_trap(); }
 int gfx2_sw_readback(const struct gfx2_exec *e,u8 *buf) { __builtin_trap(); }

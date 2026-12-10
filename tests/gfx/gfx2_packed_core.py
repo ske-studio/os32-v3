@@ -14,7 +14,7 @@ def verify(config):
                 "sys/hal/gfx/gfx_present.c", "sys/hal/gfx/gfx_dirty.c", "sys/hal/gfx/gfx_scroll.c",
                 *[f"sys/hal/gfx/v2/{name}.c" for name in (
                     "session", "surface", "enum", "display", "session_palette", "draw_bind", "draw_dirty",
-                    "owner_release", "modeset", "v1_bridge", "lock", "palette_state", "submit", "packed_sw", "extended", "window_copy")],
+                    "owner_release", "modeset", "v1_bridge", "lock", "palette_state", "submit", "plan_actual", "format", "packed_sw", "extended", "window_copy")],
                 "sys/kern/exec/appslot.c", "sys/kern/kstring_c.c",
             ], {1: "packed display transition" if case < 40 else {48: "raw parent palette", 49: "TrueColor parent palette"}.get(case, f"packed drawing case {case}")}, gc_sections=True, cflags=[
                 "-DCASE=2", "-DOF_FIXTURE=0", "-D__cdecl=", "-fdata-sections",
