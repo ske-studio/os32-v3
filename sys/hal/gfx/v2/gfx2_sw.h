@@ -3,6 +3,7 @@
 #define GFX_V2_GFX2_SW_H
 #include "gfx2_int.h"
 #include "gfx2_fmt.h"
+#include "lib/gfx2_pixel.h"
 struct gfx2_pattern { u32 kind; /* 0=無し 1=mono 2=色 */ u8 mono[8]; u32 color[64]; GFX2_Color fg, bg; };
 enum gfx2_route { ROUTE_NONE, ROUTE_SW, ROUTE_HW, ROUTE_NATIVE, ROUTE_BAND, ROUTE_SYNC };
 enum gfx2_edge { EDGE_NONE, EDGE_CPU, EDGE_ROWS, EDGE_IFC, EDGE_PCI };
@@ -15,6 +16,7 @@ struct gfx2_plan {                        /* 走査 1 が決め、走査 2 は�
 struct gfx2_need { u32 tile_bytes[3], save_bytes[3]; };            /* 束の全命令の欄ごとの最大 */
 struct gfx2_work { u8 *tile[3], *saved[3]; };
 struct gfx2_runs { void *ctx; int (*put)(void *ctx, const struct gfx2_rect *run); };
+int gfx2_session_colors(struct gfx2_adapter *a, const u32 **pal, u32 *colors);
 void gfx2_need_add(struct gfx2_need *n, const struct gfx2_plan *p);
 int gfx2_work_reserve(const struct gfx2_need *n, struct gfx2_work *w);
 void gfx2_work_free(struct gfx2_work *w);
@@ -24,6 +26,11 @@ struct gfx2_view {                    /* sw が見る面。C9 が作る */
     GfxSyncCtx *sync;                 /* 非 NULL: 行の書き・読みは gfxsync_*、base は使わない */
     i32 ox, oy;
 };
+static inline u8 *gfx2_view_at(const struct gfx2_view *v, i32 x, i32 y, u32 cpp)
+{
+    return v->base + (u32)(y - v->oy) * v->pitch + (u32)(x - v->ox) * cpp;
+}
+
 struct gfx2_exec {                    /* 走査 1 が作り、走査 2・check・emit が同じ物を見る */
     const GFX2_Op *op; struct gfx2_surf *dst, *src; struct gfx2_view dv, sv;
     struct gfx2_rect clip;            /* クリップ後の書き先 (面と CLIP の交わり) */
@@ -37,6 +44,70 @@ struct gfx2_exec {                    /* 走査 1 が作り、走査 2・check�
     const struct gfx2_runs *runs;
     u32 how;                          /* GFX2_HOW_* */
 };
+static inline int gfx2_put_run(const struct gfx2_exec *ex, i32 x, i32 y, i32 width)
+{
+    if (!ex->runs || !width) return 0;
+    const struct gfx2_rect run = {x, y, width, 1};
+    return ex->runs->put(ex->runs->ctx, &run);
+}
+
+/* Publish a contiguous segment of a row after the pixels have been computed. */
+static inline int gfx2_finish_span(const struct gfx2_exec *ex, struct gfx2_rect *t,
+                                   i32 left, i32 y, i32 end, i32 count,
+                                   const u8 *row, u32 cpp)
+{
+    if (!count) return 0;
+    i32 start = end - count, x = left + start;
+    if (ex->dv.sync) {
+        int rc = gfxsync_write_rows(ex->dv.sync, x, y, count, 1, row + start * cpp, count * cpp);
+        if (rc) return rc;
+    }
+    if (ex->runs) return gfx2_put_run(ex, x, y, count);
+    if (!t->h) {
+        *t = (struct gfx2_rect){x, y, count, 1};
+    } else {
+        i32 right = t->x + t->w, bottom = t->y + t->h;
+        if (x < t->x) t->x = x;
+        if (y < t->y) t->y = y;
+        if (x + count > right) right = x + count;
+        if (y + 1 > bottom) bottom = y + 1;
+        t->w = right - t->x;
+        t->h = bottom - t->y;
+    }
+    return 0;
+}
+
+static inline int gfx2_pattern_pixel(const struct gfx2_exec *ex, i32 x, i32 y, u32 *value)
+{
+    if (!(ex->op->flags & GFX2_F_PAT)) {
+        *value = ex->op->fg.v;
+        return 1;
+    }
+    const struct gfx2_pattern *pat = ex->pat;
+    u32 px = (u32)x & 7, py = (u32)y & 7;
+    if (pat->kind == 2) *value = pat->color[py * 8 + px];
+    else if (pat->mono[py] & (0x80u >> px)) *value = pat->fg.v;
+    else if (pat->bg.x & GFX2_CX_TRANSPARENT) return 0;
+    else *value = pat->bg.v;
+    return 1;
+}
+
+static inline int gfx2_pack_dst(const struct gfx2_exec *ex, u32 argb, u32 *raw)
+{
+    if (ex->dv.fmt != GFX2_FMT_INDEX8) return gfx2_from_argb(ex->dv.fmt, argb, raw);
+    *raw = gfx2_px_quantize(argb, ex->pal, ex->colors);
+    return 0;
+}
+
+static inline int gfx2_convert_src(const struct gfx2_exec *ex, u32 src, u32 *raw)
+{
+    if (ex->sv.fmt == ex->dv.fmt) {
+        *raw = src;
+        return 0;
+    }
+    return gfx2_pack_dst(ex, gfx2_to_argb(ex->sv.fmt, src, ex->sv.pal), raw);
+}
+
 typedef int (*gfx2_sw_fn)(const struct gfx2_exec *, struct gfx2_rect *touched);  /* 0/INVAL。touched は書いた外接 */
 int gfx2_sw_fill(const struct gfx2_exec *, struct gfx2_rect *touched);      /* S1 */
 int gfx2_sw_copy(const struct gfx2_exec *, struct gfx2_rect *touched);      /* S2 */

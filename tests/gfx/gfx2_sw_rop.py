@@ -7,5 +7,5 @@ from tests.support.gfx2_host import host_check
 
 
 if __name__ == "__main__":
-    host_check('gfx2_sw_rop', ['sys/hal/gfx/v2/sw_rop.c'],
+    host_check('gfx2_sw_rop', ['sys/hal/gfx/v2/sw_rop.c', 'sys/hal/gfx/v2/format.c'],
                {2: 'rop pixels'})

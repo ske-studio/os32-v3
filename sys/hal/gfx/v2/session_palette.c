@@ -1,6 +1,28 @@
 #include "gfx2_int.h"
 #include "display_provider.h"
 #include "palette.h"
+#include "lib/gfx2_pixel.h"
+
+int gfx2_session_colors(struct gfx2_adapter *a, const u32 **pal, u32 *colors)
+{
+    static u32 defaults[256];
+    static bool initialized;
+    GFX2_SessionInfo info;
+    int rc = gfx2_session_info(a->index, &info);
+    if (rc) return rc;
+    if (info.colors) {
+        *pal = gfx2_pal;
+        *colors = info.colors;
+    } else {
+        if (!initialized) {
+            for (u32 i = 0; i < 256; ++i) defaults[i] = gfx2_px_default_color(i);
+            initialized = true;
+        }
+        *pal = defaults;
+        *colors = 256;
+    }
+    return 0;
+}
 
 static u32 effective(u32 component)
 {

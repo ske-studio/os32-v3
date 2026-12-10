@@ -6,6 +6,17 @@ int gfx2_binding_get(struct gfx2_adapter *a, u32 h, struct gfx2_binding **out)
 void gfx2_dirty_mark(void *ctx, const struct gfx2_rect *r) { __builtin_trap(); }
 
 
+int gfx2_session_info(u32 index, GFX2_SessionInfo *info)
+{
+    *info = (GFX2_SessionInfo){.colors = 256};
+    return 0;
+}
+static u8 scratch[256];
+void *kmalloc(u32 size) { return size <= sizeof(scratch) ? scratch : NULL; }
+void kfree(void *p) { if (p != scratch) __builtin_trap(); }
+int gfxsync_read_rows(GfxSyncCtx *ctx, u32 x, u32 y, u32 w, u32 h, u8 *dst, u32 pitch)
+{ __builtin_trap(); }
+
 static struct gf_v2 gf;
 static struct gfx2_adapter adapter;
 struct gfx2_surf gfx2_surfs[GFX2_MAX_SURFACES];

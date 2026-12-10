@@ -42,6 +42,7 @@ BACKING_SOURCES = (
     "sys/hal/gfx/v2/gart.c",
     "sys/hal/gfx/v2/lock.c",
     "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/plan_actual.c",
+    "sys/hal/gfx/v2/session_palette.c",
     "sys/hal/gfx/v2/check_op.c",
     "sys/hal/gfx/v2/format.c",
     "sys/hal/gfx/v2/fence.c",

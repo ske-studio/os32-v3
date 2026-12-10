@@ -1,23 +1,57 @@
 #include "sys/hal/gfx/v2/gfx2_sw.h"
 u8 gfx2_sw_rowbuf[2][GFX2_SW_ROW_BYTES];
-static u8 pixels[32];
+enum { WIDE = GFX2_SW_ROW_BYTES + 1 };
+static u8 pixels[WIDE];
 static struct gfx2_surf surf;
-static int read_error, write_error;
+static int read_error, write_error, writes, notices, fail_second;
 static GFX2_Op op;
 static struct gfx2_exec ex;
-int gfx2_fmt_info(u32 fmt, struct gfx2_fmt_info *out)
-{ (void)fmt; out->cpp = 1; return 0; }
 int gfxsync_read_rows(GfxSyncCtx *ctx, u32 x, u32 y, u32 w, u32 h, u8 *dst, u32 pitch)
 { u32 i; (void)ctx; (void)h; (void)pitch; if (read_error) return read_error; for (i = 0; i < w; i++) dst[i] = pixels[y * 8 + x + i]; return 0; }
 int gfxsync_write_rows(GfxSyncCtx *ctx, u32 x, u32 y, u32 w, u32 h, const u8 *src, u32 pitch)
-{ u32 i; (void)ctx; (void)h; (void)pitch; if (write_error) return write_error; for (i = 0; i < w; i++) pixels[y * 8 + x + i] = src[i]; return 0; }
+{
+    (void)ctx; (void)h; (void)pitch;
+    if (write_error || (fail_second && writes == 1)) return OS32_ERR_IO;
+    for (u32 i = 0; i < w; i++) pixels[y * 8 + x + i] = src[i];
+    ++writes;
+    return 0;
+}
+
+static int notice(void *ctx, const struct gfx2_rect *r)
+{
+    (void)ctx;
+    if (writes != notices + 1 || r->x != notices * GFX2_SW_ROW_BYTES ||
+        r->y || r->h != 1 || r->w != (notices ? 1 : GFX2_SW_ROW_BYTES))
+        return OS32_ERR_INVAL;
+    ++notices;
+    return 0;
+}
+
+static int wide_copy(void)
+{
+    static const struct gfx2_runs runs = {.put = notice};
+    struct gfx2_rect touched;
+    op.sx = op.sy = 0;
+    ex.clip = (struct gfx2_rect){0, 0, WIDE, 1};
+    ex.runs = &runs;
+    write_error = 0;
+    for (fail_second = 0; fail_second < 2; ++fail_second) {
+        writes = notices = 0;
+        int want = fail_second ? OS32_ERR_IO : 0;
+        if (gfx2_sw_copy(&ex, &touched) != want || writes != 2 - fail_second || notices != writes)
+            return 10;
+    }
+    return 0;
+}
 static int probe(void)
 {
     struct gfx2_rect touched;
     u32 i;
     for (i = 0; i < 32; i++) pixels[i] = (u8)i;
+    ex.sv.fmt = ex.dv.fmt = GFX2_FMT_INDEX8;
     ex.op = &op; ex.src = ex.dst = &surf;
     ex.sv.base = ex.dv.base = pixels; ex.sv.pitch = ex.dv.pitch = 8;
+    ex.plan.descending = 1;
     op.dx = 2; ex.clip.x = 2; ex.clip.w = 6; ex.clip.h = 1;
     if (gfx2_sw_copy(&ex, &touched) || touched.x != 2 || touched.w != 6) return 1;
     for (i = 2; i < 8; i++) if (pixels[i] != i - 2) return 2;
@@ -28,6 +62,7 @@ static int probe(void)
     for (i = 8; i < 32; i++) if (pixels[i] != i - 8) return 4;
     for (i = 0; i < 32; i++) pixels[i] = (u8)i;
     ex.sv.sync = ex.dv.sync = 0;
+    ex.plan.descending = 0;
     op.dx = 0; op.dy = 0; op.sx = 1; op.sy = 1;
     ex.clip.x = 2; ex.clip.y = 1; ex.clip.w = 3; ex.clip.h = 1;
     if (gfx2_sw_copy(&ex, &touched)) return 5;
@@ -37,6 +72,6 @@ static int probe(void)
     if (gfx2_sw_copy(&ex, &touched) != OS32_ERR_IO) return 8;
     read_error = 0; ex.dv.sync = (GfxSyncCtx *)&surf; write_error = OS32_ERR_IO;
     if (gfx2_sw_copy(&ex, &touched) != OS32_ERR_IO) return 9;
-    return 0;
+    return wide_copy();
 }
 void _start(void) { int rc = probe(); __asm__ volatile("int $0x80" : : "a"(1), "b"(rc)); for (;;) {} }

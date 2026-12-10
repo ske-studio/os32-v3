@@ -65,7 +65,39 @@ static int run_draw(struct gfx2_binding *binding, const struct gfx2_exec *ex)
     return 0;
 }
 
-static int run_one(struct gfx2_adapter *a, const struct gfx2_exec *original)
+static int save_source(struct gfx2_exec *ex, struct gfx2_work *work)
+{
+    const GFX2_Op *o = ex->op;
+    int rc;
+    u32 pitch = ex->plan.save_bytes[0] / o->sh;
+    u32 cpp = pitch / o->sw;
+    for (u32 row = 0; row < o->sh; ++row) {
+        u8 *saved = work->saved[0] + row * pitch;
+        if (ex->sv.sync) {
+            rc = gfxsync_read_rows(ex->sv.sync, o->sx, o->sy + row, o->sw, 1, saved, pitch);
+            if (rc) return rc;
+        } else kmemcpy(saved, gfx2_view_at(&ex->sv, o->sx, o->sy + row, cpp), pitch);
+    }
+    ex->sv.base = work->saved[0];
+    ex->sv.ox = o->sx;
+    ex->sv.oy = o->sy;
+    ex->sv.pitch = pitch;
+    ex->sv.sync = NULL;
+    return 0;
+}
+
+static void save_mask(struct gfx2_exec *ex, u8 *saved)
+{
+    u32 height = ex->op->dh;
+    u32 pitch = ex->plan.save_bytes[1] / height;
+    for (u32 row = 0; row < height; ++row)
+        kmemcpy(saved + row * pitch, ex->cpu + row * ex->cpu_pitch, pitch);
+    ex->cpu = saved;
+    ex->cpu_pitch = pitch;
+}
+
+static int run_one(struct gfx2_adapter *a, const struct gfx2_exec *original,
+                   struct gfx2_work *work)
 {
     struct gfx2_exec ex = *original;
     struct gfx2_pattern pat;
@@ -129,7 +161,9 @@ static int run_one(struct gfx2_adapter *a, const struct gfx2_exec *original)
     if (o->op == GFX2_OP_COPY && (o->flags & (GFX2_F_SRCKEY | GFX2_F_DSTKEY))) fn = gfx2_sw_ckey;
     else if ((o->op == GFX2_OP_FILL && (o->rop != GFX2_ROP_PATCOPY || ex.pat)) ||
              (o->op == GFX2_OP_COPY && (o->rop != GFX2_ROP_SRCCOPY || ex.pat))) fn = gfx2_sw_rop;
-    rc = fn(&ex, &touched);
+    if (ex.plan.save_bytes[0]) rc = save_source(&ex, work);
+    if (!rc && ex.plan.save_bytes[1]) save_mask(&ex, work->saved[1]);
+    if (!rc) rc = fn(&ex, &touched);
     if (ex.src && ex.src != ex.dst) gfx2_cpu_end(ex.src, GFX2_CPU_R, 0);
     gfx2_cpu_end(ex.dst, da, &touched);
     if (rc && rc != OS32_ERR_INVAL && rc != OS32_ERR_NOSYS) gfx2_adapter_lost(a, 0);
@@ -142,6 +176,8 @@ int gfx2_submit(u32 adapter, const GFX2_Op *ops, u32 n, u32 gen, u32 *done, u32 
     u32 k_done = 0, k_fence, k_hw = 0;
     struct gfx2_adapter *a;
     struct gfx2_caller caller;
+    struct gfx2_need need = {0};
+    struct gfx2_work work;
     if (!done || !fence || (user &&
         (!ring3_user_range_writable((u32)(uptr)done, sizeof(*done)) ||
          !ring3_user_range_writable((u32)(uptr)fence, sizeof(*fence))))) return OS32_ERR_INVAL;
@@ -165,10 +201,13 @@ int gfx2_submit(u32 adapter, const GFX2_Op *ops, u32 n, u32 gen, u32 *done, u32 
         }
         if (!rc && execs[i].how == GFX2_HOW_NOSUPPORT) rc = OS32_ERR_NOSYS;
         if (rc) goto out;
+        gfx2_need_add(&need, &execs[i].plan);
     }
+    rc = gfx2_work_reserve(&need, &work);
+    if (rc) goto out;
     kmemset(&pattern, 0, sizeof(pattern));
     for (u32 i = 0; i < n; i++) {
-        rc = run_one(a, &execs[i]);
+        rc = run_one(a, &execs[i], &work);
         if (rc) break;
         k_done = i + 1;
         k_hw += execs[i].how == GFX2_HOW_HW;
@@ -178,6 +217,7 @@ int gfx2_submit(u32 adapter, const GFX2_Op *ops, u32 n, u32 gen, u32 *done, u32 
         if (!rc && kick_rc) { rc = kick_rc; gfx2_adapter_lost(a, 0); }
     }
     k_fence = a->fence.issued;
+    gfx2_work_free(&work);
     gfx2_closing_sweep(a);
 out:
     *done = k_done; *fence = k_fence;

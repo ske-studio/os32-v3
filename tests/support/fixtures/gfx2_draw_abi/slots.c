@@ -103,6 +103,10 @@ int display_provider_shadow_push(int, int, int, int) { __builtin_trap(); }
 int appslot_gui_present_ok(void) { return 1; }
 int display_provider_present_ok(void) { return 1; }
 int gfxsync_mode(const GfxSyncCtx *) { __builtin_trap(); }
+void *kmalloc(u32) { __builtin_trap(); }
+void kfree(void *) { __builtin_trap(); }
+int gfxsync_read_rows(GfxSyncCtx *, u32, u32, u32, u32, u8 *, u32)
+{ __builtin_trap(); }
 int gfxsync_write_rows(GfxSyncCtx *, u32, u32, u32, u32, const u8 *, u32)
 { __builtin_trap(); }
 int ring3_user_range_writable(u32, u32) { return 0; }

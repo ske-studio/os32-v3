@@ -40,7 +40,21 @@ const struct gfx_provider *display_provider_by_kind(u32 kind)
 }
 
 #ifndef GFX2_FIXTURE_REAL_DISPLAY
+#ifndef GFX2_OVERLAP_FIXTURE
 u32 gfx2_pal[256];
+int gfx2_session_info(u32 index, GFX2_SessionInfo *info)
+{
+    *info = (GFX2_SessionInfo){.colors = 256};
+    return 0;
+}
+#endif
+#if !defined(GFX2_TEARDOWN_BODY) && !defined(GFX2_OVERLAP_FIXTURE)
+void kfree(void *p) { __builtin_trap(); }
+#endif
+#endif
+
+#ifndef GFX2_OVERLAP_FIXTURE
+void *kmalloc(u32 size) { __builtin_trap(); }
 #endif
 
 static int host_call(u32 nr, u32 a, u32 b)
@@ -104,8 +118,10 @@ void gfx2_quarantine_drain(struct gfx2_adapter *a) {}
 struct GfxSyncCtx { int mode; };
 static u32 pushed;
 int gfxsync_mode(const GfxSyncCtx *ctx) { return ctx->mode; }
+#ifndef GFX2_WIDE_SYNC
 int gfxsync_read_rows(GfxSyncCtx *c, u32 x, u32 y, u32 w, u32 h, u8 *p, u32 pitch) { return OS32_ERR_INVAL; }
 int gfxsync_write_rows(GfxSyncCtx *c, u32 x, u32 y, u32 w, u32 h, const u8 *p, u32 pitch) { pushed++; return 0; }
+#endif
 int gfxsync_flush(GfxSyncCtx *ctx) { return 0; }
 void kprintf(u8 attr, const char *fmt, ...) {}
 int ledger_owner_new(u32 kind, u32 id, const char *name, u32 *owner) { *owner=8; return 1; }
@@ -115,13 +131,15 @@ int appslot_gui_present_ok(void) { return 1; }
 #ifndef GFX2_FIXTURE_REAL_DISPLAY
 int gfx2_caps_from_v1(struct gfx2_adapter *a, GFX2_Caps *out)
 {
-    *out=(GFX2_Caps){.max_w=640,.max_h=480,.fmt_surface=1u<<GFX2_FMT_INDEX8,.max_pitch=1024,.pitch_align=1};
+    *out=(GFX2_Caps){.heads=1,.max_w=640,.max_h=480,.fmt_surface=1u<<GFX2_FMT_INDEX8,.max_pitch=1024,.pitch_align=1};
     return 0;
 }
 void gfx2_caps_refresh(struct gfx2_adapter *a) { a->be->caps(a->ctx,&a->caps); }
+#ifndef GFX2_OVERLAP_FIXTURE
 int gfx2_v1_enum_head(const GfxBackend *v,u32 h,GFX2_HeadInfo *o) { return OS32_ERR_NOSYS; }
 int gfx2_v1_enum_conn(const GfxBackend *v,u32 c,GFX2_ConnectorInfo *o) { return OS32_ERR_NOSYS; }
 int gfx2_v1_enum_mode(const GfxBackend *v,u32 h,u32 f,u32 i,GFX2_ModeInfo *o) { return OS32_ERR_NOSYS; }
+#endif
 #endif
 static int surf_ok(void *ctx, struct gfx2_surf *s) { return 0; }
 static int stop(void *ctx) { return 0; }

@@ -328,6 +328,7 @@ config_sources = { pc98 = [
   "lib/crc32_core.inc",
   "lib/divdi3.c",
   "lib/dma_contract.c",
+  "lib/gfx2_pixel.h",
   "lib/kmath.c",
   "lib/kutf16.c",
   "lib/kutf16.h",
@@ -2217,6 +2218,7 @@ config_sources = { pc98 = [
   "lib/crc32.h",
   "lib/crc32_core.inc",
   "lib/divdi3.c",
+  "lib/gfx2_pixel.h",
   "lib/kmath.c",
   "lib/le_internal.h",
   "lib/lz4.c",
@@ -5012,6 +5014,7 @@ config_sources = { pc98 = [
   "lib/crc32_core.inc",
   "lib/divdi3.c",
   "lib/dma_contract.c",
+  "lib/gfx2_pixel.h",
   "lib/kmath.c",
   "lib/kutf16.c",
   "lib/kutf16.h",
@@ -6913,6 +6916,7 @@ config_sources = { pc98 = [
   "lib/crc32.h",
   "lib/crc32_core.inc",
   "lib/divdi3.c",
+  "lib/gfx2_pixel.h",
   "lib/kmath.c",
   "lib/le_internal.h",
   "lib/lz4.c",
@@ -7990,6 +7994,7 @@ config_sources = { pc98 = [
   "build/v86-module.mk",
   "lib/crc32_core.inc",
   "lib/divdi3.c",
+  "lib/gfx2_pixel.h",
   "lib/lz4.c",
   "lib/lz4.h",
   "lib/lz4_decode_core.inc",
@@ -9132,7 +9137,7 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/vram_heap.c", "tests/support/fixtures/gfx2/gfx2_heap.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/vram_heap.c", "tests/support/fixtures/gfx2/gfx2_heap.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -9153,7 +9158,7 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/format.c", "tests/support/fixtures/gfx2/gfx2_format_id.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/format.c", "tests/support/fixtures/gfx2/gfx2_format_id.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -9172,6 +9177,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "5　順�
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_generations.h",
   "sdk/include/os32/os32_gfx2.h",
   "sdk/include/os32/os32_host_notice.h",
@@ -9237,7 +9243,7 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_fill.c", "tests/support/fixtures/gfx2/gfx2_sw_fill.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_fill.c", "tests/support/fixtures/gfx2/gfx2_sw_fill.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -9255,16 +9261,17 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_copy.c", "tests/support/fixtures/gfx2/gfx2_sw_copy.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["lib/gfx2_pixel.h", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gfx2_fmt.h", "sys/include/types.h", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_copy.c", "tests/support/fixtures/gfx2/gfx2_sw_copy.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
 needs = []
-expect = "1 行 [0..7]、(0)→(2) 幅 6 → [0,1,0,1,2,3,4,5]"
+expect = "1 行 [0..7]、(0)→(2) 幅 6 → [0,1,0,1,2,3,4,5]。横分割した同期 COPY は各 PUT の直後にその区間を通知し、2 区間目が失敗しても最初の通知が残る。"
 limits = "ILP32 のメモリ模型。実 DMA・走査は対象外"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_sw_copy_overlap_pixels", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/sw_copy.c", old = "ex->clip.x > sx && !sv->sync", new = "ex->clip.x < sx && !sv->sync", fail = "FAIL overlap pixels" },
+  { id = "gfx2_sw_copy_overlap_pixels", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/sw_copy.c", old = "ex->plan.descending && !sv->sync", new = "!ex->plan.descending && !sv->sync", fail = "FAIL overlap pixels" },
+  { id = "gfx2_sw_copy_notify_late", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/sw_copy.c", old = "rc = gfx2_finish_span(ex, touched, x, y, width, width, src, fmt.cpp);", new = "struct gfx2_exec pending = *ex;\n            pending.runs = 0;\n            rc = gfx2_finish_span(&pending, touched, x, y, width, width, src, fmt.cpp);\n            if (!rc && pos + width == (u32)ex->clip.w)\n                rc = gfx2_put_run(ex, ex->clip.x, y, ex->clip.w);", fail = "FAIL wide copy notifications" },
 ]
 
 [[check]]
@@ -9273,7 +9280,7 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_rop.c", "tests/support/fixtures/gfx2/gfx2_sw_rop.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gfx2_fmt.h", "sys/include/types.h", "lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_rop.c", "tests/support/fixtures/gfx2/gfx2_sw_rop.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -9282,7 +9289,7 @@ expect = "ROP3 0x66 (S^D)、D=0x0F・S=0xFF / 0x5A (P^D)、mono P=0xAA の行 �
 limits = "ILP32 のメモリ模型。実 DMA・走査は対象外"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_sw_rop_rop_pixels", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/sw_rop.c", old = "(i & 4 ? p : ~p) & (i & 2 ? s : ~s) & (i & 1 ? d : ~d)", new = "(i & 1 ? p : ~p) & (i & 2 ? s : ~s) & (i & 4 ? d : ~d)", fail = "FAIL rop pixels" },
+  { id = "gfx2_sw_rop_rop_pixels", config = "pc98", when = "after_build", replace = "lib/gfx2_pixel.h", old = "(i & 4 ? p : ~p) & (i & 2 ? s : ~s) & (i & 1 ? d : ~d)", new = "(i & 1 ? p : ~p) & (i & 2 ? s : ~s) & (i & 4 ? d : ~d)", fail = "FAIL rop pixels" },
 ]
 
 [[check]]
@@ -9291,7 +9298,7 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_rop4.c", "tests/support/fixtures/gfx2/gfx2_sw_rop4.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gfx2_fmt.h", "sys/include/types.h", "lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_rop4.c", "tests/support/fixtures/gfx2/gfx2_sw_rop4.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -9309,7 +9316,7 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_mono.c", "tests/support/fixtures/gfx2/gfx2_sw_mono.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_mono.c", "tests/support/fixtures/gfx2/gfx2_sw_mono.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -9327,7 +9334,7 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_hostdata.c", "tests/support/fixtures/gfx2/gfx2_sw_hostdata.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_hostdata.c", "tests/support/fixtures/gfx2/gfx2_sw_hostdata.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -9345,7 +9352,7 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_readback.c", "tests/support/fixtures/gfx2/gfx2_sw_readback.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_readback.c", "tests/support/fixtures/gfx2/gfx2_sw_readback.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -9363,7 +9370,7 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_stretch.c", "lib/divdi3.c", "tests/support/fixtures/gfx2/gfx2_sw_stretch.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_stretch.c", "lib/divdi3.c", "tests/support/fixtures/gfx2/gfx2_sw_stretch.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -9381,7 +9388,7 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_ckey.c", "tests/support/fixtures/gfx2/gfx2_sw_ckey.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_ckey.c", "tests/support/fixtures/gfx2/gfx2_sw_ckey.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -9399,7 +9406,7 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/format.c", "tests/support/fixtures/gfx2/gfx2_sw_alpha.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/format.c", "tests/support/fixtures/gfx2/gfx2_sw_alpha.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -9417,7 +9424,7 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_line.c", "tests/support/fixtures/gfx2/gfx2_sw_line.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_line.c", "tests/support/fixtures/gfx2/gfx2_sw_line.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -9552,6 +9559,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "5　順�
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_generations.h",
   "sdk/include/os32/os32_gfx2.h",
   "sdk/include/os32/os32_gfx2_draw.h",
@@ -9650,6 +9658,7 @@ spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (li
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "lib/gfx2_pixel.h",
   "sys/kern/kstring.h",
   "sdk/include/os32/os32_generations.h",
   "sdk/include/os32/os32_gfx2.h",
@@ -10251,7 +10260,7 @@ x86_seconds = { pc98 = 5 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/v2/session.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_hal2.h", "sys/include/display_provider.h", "lib/divdi3.c", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/v1_shim.c", "sys/hal/gfx/v2/vram_heap.c", "sys/kern/exec/appslot.h", "sys/kern/exec/exec_finish.inc", "sys/kern/exec/exec_schedule.inc", "tests/support/fixtures/gfx2/gfx2_backing.c", "tests/support/fixtures/gfx2/gfx2_exec_teardown.inc", "sys/hal/gfx/v2/owner_release.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_owner_release.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/hal/gfx/v2/session_palette.c", "lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/v2/session.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_hal2.h", "sys/include/display_provider.h", "lib/divdi3.c", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/v1_shim.c", "sys/hal/gfx/v2/vram_heap.c", "sys/kern/exec/appslot.h", "sys/kern/exec/exec_finish.inc", "sys/kern/exec/exec_schedule.inc", "tests/support/fixtures/gfx2/gfx2_backing.c", "tests/support/fixtures/gfx2/gfx2_exec_teardown.inc", "sys/hal/gfx/v2/owner_release.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_owner_release.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -10307,7 +10316,7 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_submit.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["lib/gfx2_pixel.h", "sys/hal/gfx/v2/session_palette.c", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_submit.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -10317,7 +10326,7 @@ limits = "32 ビットのホスト模型で状態と戻り値を観測。実機�
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_batch_kick_after_stop", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "    if (k_hw && a->state == GFX2_AD_OK) {", new = "    if (k_hw) {", fail = "FAIL stopped batch skips the final kick" },
-  { id = "gfx2_batch_snapshot_skip", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "rc = run_one(a, &execs[i]);", new = "struct gfx2_exec altered = execs[i]; altered.op = &ops[i]; rc = run_one(a, &altered);", fail = "FAIL execution uses the captured operation" },
+  { id = "gfx2_batch_snapshot_skip", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "rc = run_one(a, &execs[i], &work);", new = "struct gfx2_exec altered = execs[i]; altered.op = &ops[i]; rc = run_one(a, &altered, &work);", fail = "FAIL execution uses the captured operation" },
 ]
 
 [[check]]
@@ -10326,7 +10335,7 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_submit.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["lib/gfx2_pixel.h", "sys/hal/gfx/v2/session_palette.c", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_submit.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -10335,7 +10344,7 @@ expect = "invalid preflight prevents every operation"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_submit_scan_skip", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "if (rc) goto out;\n    }\n    kmemset(&pattern", new = "if (rc) break;\n    }\n    kmemset(&pattern", fail = "FAIL invalid preflight prevents every operation" },
+  { id = "gfx2_submit_scan_skip", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "if (rc) goto out;\n        gfx2_need_add", new = "if (rc) break;\n        gfx2_need_add", fail = "FAIL invalid preflight prevents every operation" },
 ]
 
 [[check]]
@@ -10344,7 +10353,7 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_submit.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["lib/gfx2_pixel.h", "sys/hal/gfx/v2/session_palette.c", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_submit.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -10363,7 +10372,7 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_submit.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["lib/gfx2_pixel.h", "sys/hal/gfx/v2/session_palette.c", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_submit.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -10381,7 +10390,7 @@ x86_seconds = { pc98 = 4 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/v2/session.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_hal2.h", "sys/include/display_provider.h", "sys/hal/gfx/v2/display.c", "lib/divdi3.c", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/vram_heap.c", "tests/support/fixtures/gfx2/gfx2_backing.c", "sys/hal/gfx/v2/v1_shim.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_v1_shim.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/hal/gfx/v2/session_palette.c", "lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/v2/session.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_hal2.h", "sys/include/display_provider.h", "sys/hal/gfx/v2/display.c", "lib/divdi3.c", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/vram_heap.c", "tests/support/fixtures/gfx2/gfx2_backing.c", "sys/hal/gfx/v2/v1_shim.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_v1_shim.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -10401,6 +10410,7 @@ spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (li
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_generations.h",
   "sdk/include/os32/os32_gfx2.h",
   "sdk/include/os32/os32_host_notice.h",
@@ -10481,6 +10491,7 @@ spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (li
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_generations.h",
   "sdk/include/os32/os32_gfx2.h",
   "sdk/include/os32/os32_host_notice.h",
@@ -10577,6 +10588,7 @@ spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (li
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "lib/gfx2_pixel.h",
   "sys/hal/gfx/v2/draw_bind.h",
   "sys/hal/gfx/gfx_hal2.h",
   "build/config.mk", "sdk/include/os32/os32_generations.h", "sdk/include/os32/os32_gfx2.h",
@@ -10596,9 +10608,9 @@ expect = "palette ties choose the lower index"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_user_color_count", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/color.c", old = "i < n; i++", new = "i < 256; i++", fail = "FAIL logical color count and index identity" },
-  { id = "gfx2_user_color_distance", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/color.c", old = "dr * dr + dg * dg + db * db", new = "__builtin_abs(dr) + __builtin_abs(dg) + __builtin_abs(db)", fail = "FAIL palette uses squared RGB distance" },
-  { id = "gfx2_user_color_skip", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/color.c", old = "distance < best_distance", new = "distance <= best_distance", fail = "FAIL palette ties choose the lower index" },
+  { id = "gfx2_user_color_count", config = "pc98", when = "after_build", replace = "lib/gfx2_pixel.h", old = "i < n; i++", new = "i < 256; i++", fail = "FAIL logical color count and index identity" },
+  { id = "gfx2_user_color_distance", config = "pc98", when = "after_build", replace = "lib/gfx2_pixel.h", old = "dr * dr + dg * dg + db * db", new = "__builtin_abs(dr) + __builtin_abs(dg) + __builtin_abs(db)", fail = "FAIL palette uses squared RGB distance" },
+  { id = "gfx2_user_color_skip", config = "pc98", when = "after_build", replace = "lib/gfx2_pixel.h", old = "distance < best_distance", new = "distance <= best_distance", fail = "FAIL palette ties choose the lower index" },
 ]
 
 [[check]]
@@ -10682,6 +10694,7 @@ spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (li
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "lib/gfx2_pixel.h",
   "sys/kern/kstring.h",
   "sdk/include/os32/os32_generations.h",
   "sdk/include/os32/os32_gfx2.h",
@@ -10762,6 +10775,7 @@ spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (li
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "lib/gfx2_pixel.h",
   "sys/kern/kstring.h",
   "sdk/include/os32/os32_generations.h",
   "sdk/include/os32/os32_gfx2.h",
@@ -10903,7 +10917,7 @@ x86_seconds = { pc98 = 4 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/v2/session.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_hal2.h", "sys/include/display_provider.h", "lib/divdi3.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/v1_shim.c", "sys/hal/gfx/v2/vram_heap.c", "tests/support/fixtures/gfx2/gfx2_backing.c", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_backend_reg.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/hal/gfx/v2/session_palette.c", "lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/v2/session.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_hal2.h", "sys/include/display_provider.h", "lib/divdi3.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/v1_shim.c", "sys/hal/gfx/v2/vram_heap.c", "tests/support/fixtures/gfx2/gfx2_backing.c", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_backend_reg.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -11075,6 +11089,7 @@ spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (li
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "lib/gfx2_pixel.h",
   "sys/kern/kstring.h",
   "sdk/include/os32/os32_generations.h",
   "sdk/include/os32/os32_gfx2.h",
@@ -11157,7 +11172,7 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/dev/video/geforce/gf_draw_transfer.c", "sys/dev/video/geforce/accel_copy.c", "sys/dev/video/geforce/accel_scale.c", "sys/dev/video/geforce/accel_surface.c", "sys/dev/video/geforce/gf_draw_transfer.h", "sys/dev/video/geforce/accel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_submit.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "tests/gfx/gfx2_gf_channel.py", "tests/support/fixtures/gfx2/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_preflight.c", "sys/dev/video/geforce/gf_v2_tables.c", "sys/dev/video/geforce/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_weak.c", "sys/dev/video/geforce/gf_v2_fence.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/accel_rop3.c", "sys/dev/video/geforce/accel_rop.c", "sys/dev/video/geforce/vram_view.c"]
+sources = ["sys/dev/video/geforce/gf_draw_transfer.c", "sys/dev/video/geforce/accel_copy.c", "sys/dev/video/geforce/accel_scale.c", "sys/dev/video/geforce/accel_surface.c", "sys/dev/video/geforce/gf_draw_transfer.h", "sys/dev/video/geforce/accel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_submit.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "tests/gfx/gfx2_gf_channel.py", "tests/support/fixtures/gfx2/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_preflight.c", "sys/dev/video/geforce/gf_v2_tables.c", "sys/dev/video/geforce/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_weak.c", "sys/dev/video/geforce/gf_v2_fence.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/accel_rop3.c", "sys/dev/video/geforce/accel_rop.c", "sys/dev/video/geforce/vram_view.c", "lib/gfx2_pixel.h", "sys/hal/gfx/v2/session_palette.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -11348,7 +11363,7 @@ x86_seconds = { pc98 = 5 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/v2/session.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_hal2.h", "sys/include/display_provider.h", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/v1_shim.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/vram_heap.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "lib/divdi3.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_backing.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/hal/gfx/v2/session_palette.c", "lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/v2/session.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_hal2.h", "sys/include/display_provider.h", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/v1_shim.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/vram_heap.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "lib/divdi3.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_backing.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -11367,7 +11382,7 @@ x86_seconds = { pc98 = 5 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/v2/session.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_hal2.h", "sys/include/display_provider.h", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/v1_shim.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/vram_heap.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "lib/divdi3.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_backing.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/hal/gfx/v2/session_palette.c", "lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/v2/session.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_hal2.h", "sys/include/display_provider.h", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/v1_shim.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/vram_heap.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "lib/divdi3.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_backing.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -13900,6 +13915,7 @@ config_sources = { pc98 = [
   "build/usb-module.mk",
   "build/v86-module.mk",
   "lib/crc32_core.inc",
+  "lib/gfx2_pixel.h",
   "lib/le_internal.h",
   "lib/path.h",
   "lib/pc98_cell.h",
@@ -14520,6 +14536,7 @@ config_sources = { pc98 = [
   "tools/prototypes/kcg_imports.def",
   "tools/prototypes/trident_imports.def",
 ], powermac = [
+  "lib/gfx2_pixel.h",
   "lib/serial_diag.h",
   "sdk/gen_kapi.py",
   "sdk/include/os32/os32_generations.h",
@@ -15251,6 +15268,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "2.1　K0 
 subsystem = "gfx"
 level = "L1"
 sources = [
+  "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "sdk/rust/os32api/src/gfx2_ext2d.rs",
   "sys/hal/gfx/v2/v1_shim.c",
@@ -15418,7 +15436,7 @@ x86_seconds = { pc98 = 9 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D3_DESIGN.md", section = "5　受入　順序・host fixture・変異" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/dev/video/geforce/gf_draw_transfer.c", "sys/dev/video/geforce/gf_draw_transfer.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/v2/session.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_hal2.h", "sdk/include/os32/os32_gfx2.h", "sys/dev/video/geforce/accel.h", "sys/dev/video/geforce/command.h", "sys/dev/video/geforce/gf_v2_fence.c", "sys/dev/video/geforce/command_platform.c", "sys/kern/exec/exec_finish.inc", "sys/kern/exec/exec_schedule.inc", "tests/gfx/gfx2_owner_release.py", "sys/hal/gfx/v2/owner_release.c", "tests/support/fixtures/gfx2/gfx2_exec_teardown.inc", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/vram_heap.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "lib/divdi3.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/v1_shim.c", "tests/support/fixtures/gfx2/gfx2_fault_device.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/push.c", "sys/dev/video/geforce/accel_surface.c", "sys/dev/video/geforce/accel_fill.c", "sys/dev/video/geforce/accel_copy.c", "sys/dev/video/geforce/accel_ifc.c", "sys/dev/video/geforce/accel_mono.c", "sys/dev/video/geforce/accel_rop.c", "sys/dev/video/geforce/accel_rop3.c", "sys/dev/video/geforce/accel_scale.c", "sys/dev/video/geforce/accel_transfer.c", "sys/dev/video/geforce/accel_m2mf.c", "sys/dev/video/geforce/vram_view.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/dev/video/geforce/gf_v2_preflight.c", "sys/dev/video/geforce/gf_v2_tables.c", "sys/dev/video/geforce/gf_v2_ops.c", "tests/support/fixtures/gfx2/gfx2_backing.c", "tests/support/fixtures/gfx2/gfx2_fault_submit.c", "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py", "sys/dev/video/geforce/vram_view.h"]
+sources = ["sys/dev/video/geforce/gf_draw_transfer.c", "sys/dev/video/geforce/gf_draw_transfer.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/v2/session.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_hal2.h", "sdk/include/os32/os32_gfx2.h", "sys/dev/video/geforce/accel.h", "sys/dev/video/geforce/command.h", "sys/dev/video/geforce/gf_v2_fence.c", "sys/dev/video/geforce/command_platform.c", "sys/kern/exec/exec_finish.inc", "sys/kern/exec/exec_schedule.inc", "tests/gfx/gfx2_owner_release.py", "sys/hal/gfx/v2/owner_release.c", "tests/support/fixtures/gfx2/gfx2_exec_teardown.inc", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/vram_heap.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "lib/divdi3.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/v1_shim.c", "tests/support/fixtures/gfx2/gfx2_fault_device.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/push.c", "sys/dev/video/geforce/accel_surface.c", "sys/dev/video/geforce/accel_fill.c", "sys/dev/video/geforce/accel_copy.c", "sys/dev/video/geforce/accel_ifc.c", "sys/dev/video/geforce/accel_mono.c", "sys/dev/video/geforce/accel_rop.c", "sys/dev/video/geforce/accel_rop3.c", "sys/dev/video/geforce/accel_scale.c", "sys/dev/video/geforce/accel_transfer.c", "sys/dev/video/geforce/accel_m2mf.c", "sys/dev/video/geforce/vram_view.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/dev/video/geforce/gf_v2_preflight.c", "sys/dev/video/geforce/gf_v2_tables.c", "sys/dev/video/geforce/gf_v2_ops.c", "tests/support/fixtures/gfx2/gfx2_backing.c", "tests/support/fixtures/gfx2/gfx2_fault_submit.c", "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py", "sys/dev/video/geforce/vram_view.h", "sys/hal/gfx/v2/session_palette.c", "lib/gfx2_pixel.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -15426,7 +15444,7 @@ expect = "実 submit と GF push の故障位置、M2MF 内部 wait と stop 失
 limits = "D3-D の開始伝達は全故障で f2 登録・f1 返却、D3-D の READBACK 停止未確認で VRAM と PCI staging は隔離し、この列での AS 解放を期待 RED とする"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_fault_early_start_report", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "    k_fence = a->fence.issued;\n    gfx2_closing_sweep(a);", new = "    k_fence = rc && k_hw ? a->fence.failed_upto : a->fence.issued;\n    gfx2_closing_sweep(a);", fail = "FAIL unexpected fence or surface" },
+  { id = "gfx2_fault_early_start_report", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "    k_fence = a->fence.issued;\n    gfx2_work_free(&work);", new = "    k_fence = rc && k_hw ? a->fence.failed_upto : a->fence.issued;\n    gfx2_work_free(&work);", fail = "FAIL unexpected fence or surface" },
   { id = "gfx2_fault_missing_method_word", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/push.c", old = "    ch->va[ch->cur++] = (noninc ? GF2_PUSH_NONINC : 0U) |\n                        ((u32)count << GF2_METHOD_COUNT_SHIFT) |\n                        ((u32)subc << GF2_METHOD_SUBCHANNEL_SHIFT) | method;", new = "    ch->va[ch->cur++] = 0 & ((noninc ? GF2_PUSH_NONINC : 0U) |\n                        ((u32)count << GF2_METHOD_COUNT_SHIFT) |\n                        ((u32)subc << GF2_METHOD_SUBCHANNEL_SHIFT) | method);", fail = "FAIL target packet boundary" },
   { id = "gfx2_fault_retained_reservation", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/fence.c", old = "    note(dst, src, f);\n    a->fence.reserved = 0;\n    record_failure(a, f);", new = "    note(dst, src, f);\n    a->fence.reserved = f;\n    record_failure(a, f);", fail = "FAIL fault retained reservation" },
   { id = "gfx2_fault_partial_start_report", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_fault_submit.c", old = "        u32 expected = f == AFTER_PACKET ? 2 : 1;", new = "        if (f == KICK_FAIL) { fence = 1; gfx2_surfs[2].last_write = 0; }\n        u32 expected = f == AFTER_PACKET ? 2 : 1;", fail = "FAIL unexpected fence or surface" },
@@ -15441,7 +15459,7 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D4_DESIGN.md", section = "5　順序 + host の fixture の試験" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sdk/include/os32/os32_gfx2_ext2d.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sdk/include/os32/os32_gfx2.h", "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/extended.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/include/redir_access.h", "tests/support/fixtures/gfx2/gfx2_upload_copy.c", "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py", "sys/hal/gfx/v2/gfx2_sw.h", "sys/hal/gfx/v2/reserved_caps.h", "sys/hal/gfx/v2/gfx2_fmt.h"]
+sources = ["lib/gfx2_pixel.h", "sdk/include/os32/os32_gfx2_ext2d.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sdk/include/os32/os32_gfx2.h", "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/extended.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/include/redir_access.h", "tests/support/fixtures/gfx2/gfx2_upload_copy.c", "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py", "sys/hal/gfx/v2/gfx2_sw.h", "sys/hal/gfx/v2/reserved_caps.h", "sys/hal/gfx/v2/gfx2_fmt.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -15462,7 +15480,7 @@ x86_seconds = { pc98 = 4 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D4_DESIGN.md", section = "5　順序 + host の fixture の試験" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/v2/session.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_hal2.h", "sdk/include/os32/os32_gfx2.h", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/vram_heap.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "lib/divdi3.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/v1_shim.c", "tests/support/fixtures/gfx2/gfx2_backing.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_video_order.c", "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/hal/gfx/v2/session_palette.c", "lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/v2/session.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_hal2.h", "sdk/include/os32/os32_gfx2.h", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/vram_heap.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "lib/divdi3.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/v1_shim.c", "tests/support/fixtures/gfx2/gfx2_backing.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_video_order.c", "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -15590,6 +15608,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D1_DESIGN.md", section = "5　順�
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "sys/platform/pc98/video/planar_native.h",
   "sdk/include/os32/os32_generations.h",  "sdk/include/os32/os32_gfx2.h",  "sdk/include/os32/os32_host_notice.h",
@@ -15650,6 +15669,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D1_DESIGN.md", section = "5　順�
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "sdk/include/os32/os32_generations.h",  "sdk/include/os32/os32_gfx2.h",  "sdk/include/os32/os32_host_notice.h",
   "sdk/include/os32/os32_in2.h",  "sdk/include/os32/os32_kapi_generated.h",
@@ -15953,6 +15973,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "順序 + 
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "lib/gfx2_pixel.h", "sys/hal/gfx/v2/session_palette.c",
   "sys/hal/gfx/v2/draw_bind.h",
   "sdk/include/os32/os32_generations.h",  "sdk/include/os32/os32_gfx2.h",  "sdk/include/os32/os32_host_notice.h",
   "sdk/include/os32/os32_in2.h",  "sdk/include/os32/os32_kapi_generated.h",
@@ -15998,6 +16019,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D5_DESIGN.md", section = "5　順�
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "lib/gfx2_pixel.h",
   "sys/hal/gfx/v2/draw_bind.h",
   "build/config.mk", "sdk/include/os32/os32_generations.h", "sdk/include/os32/os32_gfx2.h",
   "sdk/include/os32/os32_host_notice.h", "sdk/include/os32/os32_in2.h",
@@ -16045,6 +16067,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D6_DESIGN.md", section = "実装の
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "build/config.mk", "lib/divdi3.c", "sdk/include/os32/os32_generations.h", "sdk/include/os32/os32_gfx2.h",
   "sdk/include/os32/os32_gfx2_draw.h", "sdk/include/os32/os32_gui_shared.h",
@@ -16151,6 +16174,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D7_DESIGN.md", section = "2.1　順
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "sys/hal/gfx/v2/draw_bind.h",
   "sys/hal/gfx/v2/a0_weak.c",
@@ -16287,6 +16311,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D5_DESIGN.md", section = "5　順�
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "lib/gfx2_pixel.h",
   "sys/kern/kstring.h",
   "sys/hal/gfx/v2/draw_bind.h",
   "sys/hal/gfx/v2/session.h",
@@ -16343,6 +16368,8 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D5_DESIGN.md", section = "5　順�
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "sys/hal/gfx/v2/session_palette.c",
+  "lib/gfx2_pixel.h",
   "sys/dev/video/geforce/gf_draw_transfer.c",
   "sys/dev/video/geforce/accel_copy.c",
   "sys/dev/video/geforce/accel_scale.c",
@@ -16417,6 +16444,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D6_DESIGN.md", section = "実装の
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "sys/hal/gfx/v2/draw_bind.h",
   "sys/hal/gfx/v2/a0_weak.c",
@@ -16856,7 +16884,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "5　受�
 x86_seconds = { pc98 = 25 }
 subsystem = "gfx"
 level = "L2"
-sources = ["sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_core.c", "sys/hal/gfx/gfx_internal.h", "sys/hal/gfx/gfx_scroll.c", "sys/kern/console/display_restore.h", "sys/hal/gfx/gfx_present.c", "sys/hal/gfx/gfx_present_contract.h", "sys/hal/gfx/gfx_dirty.c", "sys/hal/gfx/gfx_core_init.inc", "sys/hal/gfx/gfx_core_shutdown.inc", "sys/hal/gfx/gfx_core_surface.inc", "sys/hal/gfx/gfx_core_framebuffer.inc", "sys/hal/gfx/gfx_core_api.inc", "sys/hal/gfx/v2/modeset.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/v1_bridge.c", "sys/kern/exec/appslot.c", "sys/kern/exec/appslot.h", "sys/include/display_provider.h", "sys/platform/pc98/platform_display_fallback.h", "sys/platform/pc98/gfx_init.c", "sys/platform/pc98/gfx_scroll.c", "sys/platform/pc98/video/gfx_vram.c", "sys/platform/pc98/video/pc98_video.h", "sys/platform/pc98/video/splash_raster.h", "sys/platform/pc98/pc98.h", "sys/platform/powermac/platform_display_fallback.h", "sys/platform/powermac/display_provider.c", "sys/platform/powermac/console_text.c", "sys/dev/video/of_fb/of_fb_kind.h", "sys/dev/video/of_fb/backend_of_fb.h", "tests/support/fixtures/input_policy", "sys/kern/kstring_c.c", "sys/fs/fd_redirect.h", "sys/kern/exec/appslot_transition.inc", "sys/kern/exec/appslot_park.inc", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/session_palette.c",
+sources = ["lib/gfx2_pixel.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_core.c", "sys/hal/gfx/gfx_internal.h", "sys/hal/gfx/gfx_scroll.c", "sys/kern/console/display_restore.h", "sys/hal/gfx/gfx_present.c", "sys/hal/gfx/gfx_present_contract.h", "sys/hal/gfx/gfx_dirty.c", "sys/hal/gfx/gfx_core_init.inc", "sys/hal/gfx/gfx_core_shutdown.inc", "sys/hal/gfx/gfx_core_surface.inc", "sys/hal/gfx/gfx_core_framebuffer.inc", "sys/hal/gfx/gfx_core_api.inc", "sys/hal/gfx/v2/modeset.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/v1_bridge.c", "sys/kern/exec/appslot.c", "sys/kern/exec/appslot.h", "sys/include/display_provider.h", "sys/platform/pc98/platform_display_fallback.h", "sys/platform/pc98/gfx_init.c", "sys/platform/pc98/gfx_scroll.c", "sys/platform/pc98/video/gfx_vram.c", "sys/platform/pc98/video/pc98_video.h", "sys/platform/pc98/video/splash_raster.h", "sys/platform/pc98/pc98.h", "sys/platform/powermac/platform_display_fallback.h", "sys/platform/powermac/display_provider.c", "sys/platform/powermac/console_text.c", "sys/dev/video/of_fb/of_fb_kind.h", "sys/dev/video/of_fb/backend_of_fb.h", "tests/support/fixtures/input_policy", "sys/kern/kstring_c.c", "sys/fs/fd_redirect.h", "sys/kern/exec/appslot_transition.inc", "sys/kern/exec/appslot_park.inc", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/session_palette.c",
   "sys/hal/gfx/v2/palette_state.c", "sys/hal/gfx/v2/session.h", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/gfx2/gfx2_session_switch.c", "tests/support/gfx2_host.py", "tests/gfx/gfx2_session_switch.py", "tools/ops/kernel_includes.py",
   "sys/kern/mm/kmalloc.h",
   "sys/hal/gfx/v2/enum.c",
@@ -17014,6 +17042,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "2.3　L0 
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "lib/gfx2_pixel.h",
   "build/config.mk", "sdk/include/os32/os32_generations.h", "sdk/include/os32/os32_gfx2.h",
   "sdk/include/os32/os32_gfx2_draw.h", "sdk/include/os32/os32_host_notice.h", "sdk/include/os32/os32_in2.h",
   "sdk/include/os32/os32_kapi_generated.h", "sdk/include/os32/os32_kapi_shared.h",
@@ -17052,6 +17081,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D1_DESIGN.md", section = "5　順�
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "lib/divdi3.c",
   "lib/pc98_cell.h",
@@ -17307,6 +17337,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D3_DESIGN.md", section = "5　受�
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "lib/gfx2_pixel.h",
   "lib/divdi3.c",
   "lib/serial_diag.h",
   "sdk/include/os32/os32_generations.h",
@@ -17523,7 +17554,7 @@ gates = ["push", "main"]
 mutations = [
   { id = "gfx2_plan_check_rc", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/check_op.c", old = "if (rc != OS32_ERR_NOSYS) return rc;", new = "/* fall back */", fail = "FAIL actual query result or side effects" },
   { id = "gfx2_plan_reject_fence", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "*fence = k_fence;", new = "*fence = rc && !k_done ? 0 : k_fence;", fail = "FAIL preflight batch result or state" },
-  { id = "gfx2_plan_check_lost", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "if (rc) goto out;", new = "if (rc) { if (rc == OS32_ERR_IO) gfx2_adapter_lost(a, 0); goto out; }", fail = "FAIL preflight batch result or state" },
+  { id = "gfx2_plan_check_lost", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "if (rc) goto out;\n        gfx2_need_add", new = "if (rc) { if (rc == OS32_ERR_IO) gfx2_adapter_lost(a, 0); goto out; }\n        gfx2_need_add", fail = "FAIL preflight batch result or state" },
 ]
 
 [[check]]
@@ -17533,6 +17564,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D1_DESIGN.md", section = "5　順�
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "lib/divdi3.c",
   "lib/serial_diag.h",
@@ -17778,6 +17810,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D1_DESIGN.md", section = "5　順�
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "lib/divdi3.c",
   "lib/serial_diag.h",
@@ -18000,6 +18033,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "5　順�
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "lib/serial_diag.h",
   "sdk/include/os32/os32_generations.h",
@@ -18192,6 +18226,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "製品接
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "lib/gfx2_pixel.h",
   "sys/kern/kstring.h",
   "sdk/include/os32/os32_generations.h",
   "sdk/include/os32/os32_gfx2.h",
@@ -18300,6 +18335,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "製品接
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "lib/gfx2_pixel.h",
   "sys/kern/kstring.h",
   "sdk/include/os32/os32_generations.h",
   "sdk/include/os32/os32_gfx2.h",
@@ -18575,6 +18611,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "5　順�
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_generations.h",
   "sdk/include/os32/os32_gfx2.h",
   "sdk/include/os32/os32_host_notice.h",
@@ -18631,6 +18668,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "製品接
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "lib/divdi3.c",
   "lib/serial_diag.h",
@@ -18875,6 +18913,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "製品接
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "lib/divdi3.c",
   "lib/serial_diag.h",
@@ -19195,6 +19234,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "製品接
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "lib/gfx2_pixel.h",
   "lib/serial_diag.h",
   "sdk/include/os32/os32_generations.h",
   "sdk/include/os32/os32_gfx2.h",
@@ -19383,6 +19423,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "製品接
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "lib/divdi3.c",
   "lib/serial_diag.h",
@@ -19670,6 +19711,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "製品接
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_generations.h",
   "sdk/include/os32/os32_gfx2.h",
   "sdk/include/os32/os32_host_notice.h",
@@ -19806,6 +19848,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "製品接
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "lib/divdi3.c",
   "lib/serial_diag.h",
@@ -20052,6 +20095,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "製品接
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "lib/divdi3.c",
   "lib/pc98_cell.h",
@@ -20342,6 +20386,7 @@ level = "L2"
 sources = [
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "lib/divdi3.c",
+  "lib/gfx2_pixel.h",
   "lib/serial_diag.h",
   "sdk/include/os32/os32_generations.h",
   "sdk/include/os32/os32_gfx2.h",
@@ -20579,4 +20624,236 @@ mutations = [
   { id = "gf_preflight_shape_nosys", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/check_op.c", old = "return check(a, &ex, how, 1);", new = "int rc = check(a, &ex, how, 1);\n    return !rc && !*how ? OS32_ERR_NOSYS : rc;", fail = "FAIL GF preflight" },
   { id = "gf_preflight_empty_hw", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/plan_actual.c", old = "if (e->clip.w <= 0 || e->clip.h <= 0) {\n        e->plan.route = ROUTE_SW;\n        e->how = GFX2_HOW_SW;", new = "if (e->clip.w <= 0 || e->clip.h <= 0) {\n        e->plan.route = ROUTE_HW;\n        e->how = GFX2_HOW_HW;", fail = "FAIL GF preflight" },
   { id = "gf_preflight_empty_wait", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "if (ex.clip.w <= 0 || ex.clip.h <= 0) return 0;", new = "if (0) return 0;", fail = "empty fill waited for prior HW write" },
+]
+
+[[check]]
+id = "gfx2_pixel_ops"
+x86_seconds = { pc98 = 3 }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D3_DESIGN.md", section = "5　受入　順序・host fixture・変異" }
+subsystem = "gfx"
+level = "L2"
+sources = [
+  "build/config.mk",
+  "lib/divdi3.c",
+  "lib/gfx2_pixel.h",
+  "sdk/include/os32/os32_generations.h",
+  "sdk/include/os32/os32_gfx2.h",
+  "sdk/include/os32/os32_gfx2_draw.h",
+  "sdk/include/os32/os32_host_notice.h",
+  "sdk/include/os32/os32_in2.h",
+  "sdk/include/os32/os32_kapi_generated.h",
+  "sdk/include/os32/os32_kapi_shared.h",
+  "sdk/include/os32/os32_kbd_policy.h",
+  "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h",
+  "sdk/include/os32/os32_snd2.h",
+  "sdk/include/os32/os32_surface.h",
+  "sdk/include/os32/os32_v86s.h",
+  "sdk/include/os32/os32_ver_info.h",
+  "sys/arch/x86/arch_cpu.h",
+  "sys/arch/x86/kernel/gdt.h",
+  "sys/arch/x86/kernel/tss.h",
+  "sys/arch/x86/x86_flags.h",
+  "sys/hal/gfx/gfx.h",
+  "sys/hal/gfx/gfx_hal2.h",
+  "sys/hal/gfx/gfx_policy.h",
+  "sys/hal/gfx/palette.c",
+  "sys/hal/gfx/palette.h",
+  "sys/hal/gfx/v2/backend_reg.c",
+  "sys/hal/gfx/v2/check_op.c",
+  "sys/hal/gfx/v2/display.c",
+  "sys/hal/gfx/v2/draw_bind.h",
+  "sys/hal/gfx/v2/enum.c",
+  "sys/hal/gfx/v2/fence.c",
+  "sys/hal/gfx/v2/format.c",
+  "sys/hal/gfx/v2/gart.c",
+  "sys/hal/gfx/v2/gfx2_fmt.h",
+  "sys/hal/gfx/v2/gfx2_int.h",
+  "sys/hal/gfx/v2/gfx2_sw.h",
+  "sys/hal/gfx/v2/lock.c",
+  "sys/hal/gfx/v2/palette_state.c",
+  "sys/hal/gfx/v2/plan_actual.c",
+  "sys/hal/gfx/v2/session.c",
+  "sys/hal/gfx/v2/session.h",
+  "sys/hal/gfx/v2/session_palette.c",
+  "sys/hal/gfx/v2/submit.c",
+  "sys/hal/gfx/v2/surface.c",
+  "sys/hal/gfx/v2/sw_alpha.c",
+  "sys/hal/gfx/v2/sw_ckey.c",
+  "sys/hal/gfx/v2/sw_copy.c",
+  "sys/hal/gfx/v2/sw_fill.c",
+  "sys/hal/gfx/v2/sw_hostdata.c",
+  "sys/hal/gfx/v2/sw_line.c",
+  "sys/hal/gfx/v2/sw_mono.c",
+  "sys/hal/gfx/v2/sw_readback.c",
+  "sys/hal/gfx/v2/sw_rop.c",
+  "sys/hal/gfx/v2/sw_rop4.c",
+  "sys/hal/gfx/v2/sw_stretch.c",
+  "sys/hal/gfx/v2/sw_table.c",
+  "sys/hal/gfx/v2/sysmem.c",
+  "sys/hal/gfx/v2/v1_shim.c",
+  "sys/hal/gfx/v2/vram_heap.c",
+  "sys/include/app_ids.h",
+  "sys/include/appmem_types.h",
+  "sys/include/callconv.h",
+  "sys/include/display_provider.h",
+  "sys/include/dma_contract.h",
+  "sys/include/exec_caller_contract.h",
+  "sys/include/gfx_format.h",
+  "sys/include/gfx_hal.h",
+  "sys/include/gfx_mode.h",
+  "sys/include/gfx_sync.h",
+  "sys/include/kprintf.h",
+  "sys/include/memmap.h",
+  "sys/include/redir_access.h",
+  "sys/include/sys.h",
+  "sys/include/types.h",
+  "sys/include/user_read_contract.h",
+  "sys/kern/console/display_restore.h",
+  "sys/kern/exec/exec.h",
+  "sys/kern/exec/surface_limits.h",
+  "sys/kern/kstring.h",
+  "sys/kern/mm/kmalloc.h",
+  "sys/kern/mm/paging.h",
+  "sys/kern/mm/pgalloc.h",
+  "sys/kern/mm/physmem.h",
+  "sys/kern/module/module_image.h",
+  "sys/kern/module/module_runtime.h",
+  "sys/kern/module/module_schema.h",
+  "sys/platform/pc98/platform_display_fallback.h",
+  "tests/support/fixtures/gfx2/gfx2_backing.c",
+  "tests/support/fixtures/gfx2/gfx2_pixel_ops.c",
+  "tests/support/fixtures/gfx2/pixel_surface.h",
+  "tests/support/gfx2_host.py",
+  "tests/support/media.py",
+  "tools/ops/kernel_includes.py",
+]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "公開 submit で全 ROP3、ROP4 の両端 bit、8×8 の柄、変換前の双鍵、pitch、異形式と量子化を照合。"
+limits = "ILP32 の模型提供者による通常面の submit。実機と DRAW は対象外。"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx2_pixel_ops_truth", config = "pc98", when = "after_build", replace = "lib/gfx2_pixel.h", old = "(i & 4 ? p : ~p) & (i & 2 ? s : ~s)", new = "(i & 2 ? p : ~p) & (i & 4 ? s : ~s)", fail = "FAIL ROP3 truth table" },
+  { id = "gfx2_pixel_ops_raw_key", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/sw_ckey.c", old = "sv <= op->skey.x", new = "sv < op->skey.x", fail = "FAIL raw keys and pitch" },
+  { id = "gfx2_pixel_ops_padding", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/sw_readback.c", old = "kbuf + y * op->pitch", new = "kbuf + y * op->sw * info.cpp", fail = "FAIL raw keys and pitch" },
+  { id = "gfx2_pixel_ops_convert", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/sw_rop4.c", old = "rc = gfx2_convert_src(ex, src, &src);", new = "rc = 0;", fail = "FAIL converted source and ROP4 mask" },
+  { id = "gfx2_pixel_ops_quantize", config = "pc98", when = "after_build", replace = "lib/gfx2_pixel.h", old = "distance < best_distance", new = "distance <= best_distance", fail = "FAIL indexed destination tie" },
+]
+
+[[check]]
+id = "gfx2_overlap_save"
+x86_seconds = { pc98 = 3 }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D3_DESIGN.md", section = "5　受入　順序・host fixture・変異" }
+subsystem = "gfx"
+level = "L2"
+sources = [
+  "build/config.mk",
+  "lib/divdi3.c",
+  "lib/gfx2_pixel.h",
+  "sdk/include/os32/os32_generations.h",
+  "sdk/include/os32/os32_gfx2.h",
+  "sdk/include/os32/os32_gfx2_draw.h",
+  "sdk/include/os32/os32_host_notice.h",
+  "sdk/include/os32/os32_in2.h",
+  "sdk/include/os32/os32_kapi_generated.h",
+  "sdk/include/os32/os32_kapi_shared.h",
+  "sdk/include/os32/os32_kbd_policy.h",
+  "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h",
+  "sdk/include/os32/os32_snd2.h",
+  "sdk/include/os32/os32_surface.h",
+  "sdk/include/os32/os32_v86s.h",
+  "sdk/include/os32/os32_ver_info.h",
+  "sys/arch/x86/arch_cpu.h",
+  "sys/arch/x86/kernel/gdt.h",
+  "sys/arch/x86/kernel/tss.h",
+  "sys/arch/x86/x86_flags.h",
+  "sys/hal/gfx/gfx.h",
+  "sys/hal/gfx/gfx_hal2.h",
+  "sys/hal/gfx/gfx_policy.h",
+  "sys/hal/gfx/palette.c",
+  "sys/hal/gfx/palette.h",
+  "sys/hal/gfx/v2/backend_reg.c",
+  "sys/hal/gfx/v2/check_op.c",
+  "sys/hal/gfx/v2/display.c",
+  "sys/hal/gfx/v2/draw_bind.h",
+  "sys/hal/gfx/v2/enum.c",
+  "sys/hal/gfx/v2/fence.c",
+  "sys/hal/gfx/v2/format.c",
+  "sys/hal/gfx/v2/gart.c",
+  "sys/hal/gfx/v2/gfx2_fmt.h",
+  "sys/hal/gfx/v2/gfx2_int.h",
+  "sys/hal/gfx/v2/gfx2_sw.h",
+  "sys/hal/gfx/v2/lock.c",
+  "sys/hal/gfx/v2/palette_state.c",
+  "sys/hal/gfx/v2/plan_actual.c",
+  "sys/hal/gfx/v2/session.c",
+  "sys/hal/gfx/v2/session.h",
+  "sys/hal/gfx/v2/session_palette.c",
+  "sys/hal/gfx/v2/submit.c",
+  "sys/hal/gfx/v2/surface.c",
+  "sys/hal/gfx/v2/sw_alpha.c",
+  "sys/hal/gfx/v2/sw_ckey.c",
+  "sys/hal/gfx/v2/sw_copy.c",
+  "sys/hal/gfx/v2/sw_fill.c",
+  "sys/hal/gfx/v2/sw_hostdata.c",
+  "sys/hal/gfx/v2/sw_line.c",
+  "sys/hal/gfx/v2/sw_mono.c",
+  "sys/hal/gfx/v2/sw_readback.c",
+  "sys/hal/gfx/v2/sw_rop.c",
+  "sys/hal/gfx/v2/sw_rop4.c",
+  "sys/hal/gfx/v2/sw_stretch.c",
+  "sys/hal/gfx/v2/sw_table.c",
+  "sys/hal/gfx/v2/sysmem.c",
+  "sys/hal/gfx/v2/v1_shim.c",
+  "sys/hal/gfx/v2/vram_heap.c",
+  "sys/include/app_ids.h",
+  "sys/include/appmem_types.h",
+  "sys/include/callconv.h",
+  "sys/include/display_provider.h",
+  "sys/include/dma_contract.h",
+  "sys/include/exec_caller_contract.h",
+  "sys/include/gfx_format.h",
+  "sys/include/gfx_hal.h",
+  "sys/include/gfx_mode.h",
+  "sys/include/gfx_sync.h",
+  "sys/include/kprintf.h",
+  "sys/include/memmap.h",
+  "sys/include/redir_access.h",
+  "sys/include/sys.h",
+  "sys/include/types.h",
+  "sys/include/user_read_contract.h",
+  "sys/kern/console/display_restore.h",
+  "sys/kern/exec/exec.h",
+  "sys/kern/exec/surface_limits.h",
+  "sys/kern/kstring.h",
+  "sys/kern/mm/kmalloc.h",
+  "sys/kern/mm/paging.h",
+  "sys/kern/mm/pgalloc.h",
+  "sys/kern/mm/physmem.h",
+  "sys/kern/module/module_image.h",
+  "sys/kern/module/module_runtime.h",
+  "sys/kern/module/module_schema.h",
+  "sys/platform/pc98/platform_display_fallback.h",
+  "tests/support/fixtures/gfx2/gfx2_backing.c",
+  "tests/support/fixtures/gfx2/gfx2_overlap_save.c",
+  "tests/support/fixtures/gfx2/pixel_surface.h",
+  "tests/support/gfx2_host.py",
+  "tests/support/media.py",
+  "tools/ops/kernel_includes.py",
+]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "別 sid 間の行の正逆、先行 FILL 後の STRETCH・ALPHA・宛先と重なる 1bpp mask の ROP4、事前 NOSPC と 4097 画素の COPY・鍵・ROP を照合。"
+limits = "ILP32 の模型提供者による通常面の submit。実機と DRAW は対象外。"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx2_overlap_save_direction", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/plan_actual.c", old = "e->plan.descending = dst > src", new = "e->plan.descending = o->dy > o->sy", fail = "FAIL backing row direction" },
+  { id = "gfx2_overlap_save_late", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "if (ex.plan.save_bytes[0]) rc = save_source(&ex, work);", new = "if (ex.plan.save_bytes[0]) { fn(&ex, &touched); rc = save_source(&ex, work); }", fail = "FAIL snapshot after preceding fill" },
+  { id = "gfx2_overlap_save_early", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "    rc = gfx2_work_reserve(&need, &work);\n    if (rc) goto out;", new = "    rc = gfx2_work_reserve(&need, &work);\n    if (rc) goto out;\n    for (u32 j = 0; j < n; ++j) if (execs[j].plan.save_bytes[0]) { save_source(&execs[j], &work); execs[j].plan.save_bytes[0] = 0; }", fail = "FAIL snapshot after preceding fill" },
+  { id = "gfx2_overlap_save_split", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/sw_copy.c", old = "if (width > cap) width = cap;", new = "(void)cap;", fail = "FAIL wide horizontal overlap" },
+  { id = "gfx2_overlap_save_mask", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "if (!rc && ex.plan.save_bytes[1]) save_mask(&ex, work->saved[1]);", new = "/* Skip the mask snapshot. */", fail = "FAIL overlapping mask after preceding fill" },
 ]

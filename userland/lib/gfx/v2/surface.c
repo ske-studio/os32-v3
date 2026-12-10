@@ -1,3 +1,4 @@
+#include "lib/gfx2_pixel.h"
 #include "gx_internal.h"
 #include <stdlib.h>
 
@@ -78,9 +79,7 @@ int gfx2_draw_free(GXSurface *s)
 
 static u32 default_color(u32 i)
 {
-    u32 level = i < 8 ? 119 : i < 16 ? 255 : 0;
-    return ((i & 2 ? level : 0) << 16) | ((i & 4 ? level : 0) << 8) |
-           (i & 1 ? level : 0);
+    return gfx2_px_default_color(i);
 }
 
 int gx_palette_read(GX *g, u32 *rgb, u32 *count)

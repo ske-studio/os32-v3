@@ -12,46 +12,51 @@ int gfx2_sw_copy(const struct gfx2_exec *ex, struct gfx2_rect *touched)
     u32 bytes, i;
     int rc;
 
-    *touched = ex->clip;
+    if (sv->fmt != dv->fmt) return gfx2_sw_ckey(ex, touched);
+    *touched = (struct gfx2_rect){0};
     if (ex->clip.w <= 0 || ex->clip.h <= 0) return 0;
     rc = gfx2_fmt_info(sv->fmt, &fmt);
     if (rc) return rc;
-    bytes = (u32)ex->clip.w * fmt.cpp;
-    if ((sv->sync || dv->sync) && bytes > GFX2_SW_ROW_BYTES)
-        return OS32_ERR_INVAL;
+    u32 cap = GFX2_SW_ROW_BYTES / fmt.cpp;
     row = 0; end = ex->clip.h; step = 1;
-    if (ex->src == ex->dst && ex->clip.y > sy) {
+    if (ex->plan.descending) {
         row = ex->clip.h - 1; end = -1; step = -1;
     }
     for (; row != end; row += step) {
-        const u8 *src;
-        u8 *dst;
-        if (sv->sync) {
-            rc = gfxsync_read_rows(sv->sync, (u32)sx, (u32)(sy + row),
-                                   (u32)ex->clip.w, 1, gfx2_sw_rowbuf[0], bytes);
-            if (rc) return rc;
-            src = gfx2_sw_rowbuf[0];
-        } else {
-            src = sv->base + (u32)(sy + row) * sv->pitch + (u32)sx * fmt.cpp;
-        }
-        if (dv->sync) {
-            /* Snapshot a direct source before invoking the destination writer. */
-            if (!sv->sync) {
-                for (i = 0; i < bytes; i++) gfx2_sw_rowbuf[0][i] = src[i];
+        for (u32 pos = 0; pos < (u32)ex->clip.w;) {
+            u32 width = (u32)ex->clip.w - pos;
+            if (width > cap) width = cap;
+            u32 off = ex->plan.descending ?
+                (u32)ex->clip.w - pos - width : pos;
+            i32 x = ex->clip.x + off, y = ex->clip.y + row;
+            bytes = width * fmt.cpp;
+            const u8 *src;
+            u8 *dst;
+            if (sv->sync) {
+                rc = gfxsync_read_rows(sv->sync, (u32)sx + off, (u32)(sy + row),
+                                       width, 1, gfx2_sw_rowbuf[0], bytes);
+                if (rc) return rc;
                 src = gfx2_sw_rowbuf[0];
-            }
-            rc = gfxsync_write_rows(dv->sync, (u32)ex->clip.x,
-                                    (u32)(ex->clip.y + row), (u32)ex->clip.w,
-                                    1, src, bytes);
-            if (rc) return rc;
-        } else {
-            dst = dv->base + (u32)(ex->clip.y + row) * dv->pitch +
-                  (u32)ex->clip.x * fmt.cpp;
-            if (ex->src == ex->dst && ex->clip.x > sx && !sv->sync) {
-                for (i = bytes; i > 0; i--) dst[i - 1] = src[i - 1];
             } else {
-                for (i = 0; i < bytes; i++) dst[i] = src[i];
+                src = gfx2_view_at(sv, sx + off, sy + row, fmt.cpp);
             }
+            if (dv->sync) {
+                /* Snapshot a direct source before invoking the destination writer. */
+                if (!sv->sync) {
+                    for (i = 0; i < bytes; i++) gfx2_sw_rowbuf[0][i] = src[i];
+                    src = gfx2_sw_rowbuf[0];
+                }
+            } else {
+                dst = gfx2_view_at(dv, x, y, fmt.cpp);
+                if (ex->plan.descending && !sv->sync) {
+                    for (i = bytes; i > 0; i--) dst[i - 1] = src[i - 1];
+                } else {
+                    for (i = 0; i < bytes; i++) dst[i] = src[i];
+                }
+            }
+            rc = gfx2_finish_span(ex, touched, x, y, width, width, src, fmt.cpp);
+            if (rc) return rc;
+            pos += width;
         }
     }
     return 0;

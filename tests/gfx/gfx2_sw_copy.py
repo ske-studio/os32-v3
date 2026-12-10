@@ -7,5 +7,5 @@ from tests.support.gfx2_host import host_check
 
 
 if __name__ == "__main__":
-    host_check('gfx2_sw_copy', ['sys/hal/gfx/v2/sw_copy.c'],
-               {2: 'overlap pixels'})
+    host_check('gfx2_sw_copy', ['sys/hal/gfx/v2/sw_copy.c', 'sys/hal/gfx/v2/format.c', 'sys/hal/gfx/v2/sw_ckey.c'],
+               {2: 'overlap pixels', 10: 'wide copy notifications'})

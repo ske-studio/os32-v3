@@ -30,7 +30,7 @@ static int probe(void)
     if (gfx2_check_exec(&a, &ex, &how) || how != GFX2_HOW_SW || calls) return 5;
     dst.flags = 0; hw = 0; vis = 0; if (gfx2_check_exec(&a, &ex, &how) || how != GFX2_HOW_NOSUPPORT) return 6;
     src.fmt = GFX2_FMT_RGB565; dst.fmt = GFX2_FMT_INDEX8; hw = 1; calls = 0;
-    if (gfx2_check_exec(&a, &ex, &how) || how != GFX2_HOW_NOSUPPORT || calls) return 7;
+    if (gfx2_check_exec(&a, &ex, &how) || how != GFX2_HOW_HW || calls != 1) return 7;
     op.op = 0; if (gfx2_check_exec(&a, &ex, &how) != OS32_ERR_INVAL) return 8;
     return 0;
 }

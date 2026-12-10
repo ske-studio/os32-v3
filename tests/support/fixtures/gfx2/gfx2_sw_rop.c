@@ -1,8 +1,5 @@
 #include "sys/hal/gfx/v2/gfx2_sw.h"
 u8 gfx2_sw_rowbuf[2][GFX2_SW_ROW_BYTES];
-int gfx2_fmt_info(u32 fmt, struct gfx2_fmt_info *o) { if (fmt != 1) return -1; o->cpp = 1; return 0; }
-u32 gfx2_px_read(const u8 *p, u32 fmt) { (void)fmt; return *p; }
-void gfx2_px_write(u8 *p, u32 fmt, u32 v) { (void)fmt; *p = v; }
 static u8 sync_pixels[8];
 static int fail_write;
 int gfxsync_read_rows(GfxSyncCtx *c, u32 x, u32 y, u32 w, u32 h, u8 *p, u32 pitch)

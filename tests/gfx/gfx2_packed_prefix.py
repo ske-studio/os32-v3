@@ -8,7 +8,7 @@ from tests.support.gfx2_host import host_check
 
 if __name__ == "__main__":
     host_check(
-        "gfx2_packed_prefix", ["sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/fence.c", "sys/dev/video/geforce/gf_v2_fence.c"],
+        "gfx2_packed_prefix", ["sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/session_palette.c", "sys/hal/gfx/v2/fence.c", "sys/dev/video/geforce/gf_v2_fence.c"],
         {
             4: "stopped batch skips final kick",
             36: "healthy prefix needs final kick",

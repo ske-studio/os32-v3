@@ -5,6 +5,17 @@ int gfx2_binding_get(struct gfx2_adapter *a, u32 head, struct gfx2_binding **out
 { __builtin_trap(); }
 void gfx2_dirty_mark(void *ctx, const struct gfx2_rect *rect) { __builtin_trap(); }
 
+int gfx2_session_info(u32 index, GFX2_SessionInfo *info)
+{
+    *info = (GFX2_SessionInfo){.colors = 256};
+    return 0;
+}
+static u8 scratch[256];
+void *kmalloc(u32 size) { return size <= sizeof(scratch) ? scratch : NULL; }
+void kfree(void *p) { if (p != scratch) __builtin_trap(); }
+int gfxsync_read_rows(GfxSyncCtx *ctx, u32 x, u32 y, u32 w, u32 h, u8 *dst, u32 pitch)
+{ __builtin_trap(); }
+
 static struct gfx2_adapter a;
 static struct gfx2_surf surfaces[3];
 u32 gfx2_pal[256];
@@ -151,7 +162,7 @@ static int test(void)
     reset(); surfaces[0].state=GFX2_ST_LOCKED_RO; REQUIRE(SUB(1)==OS32_ERR_BUSY&&!calls,18);
     reset(); ops[0]=shape(2);surfaces[1].state=GFX2_ST_LOCKED_RO; REQUIRE(!SUB(1),19);
     surfaces[1].state=GFX2_ST_LOCKED_RW; REQUIRE(SUB(1)==OS32_ERR_BUSY,20);
-    reset(); ops[0]=shape(3);ops[0].src=1; REQUIRE(SUB(1)==OS32_ERR_INVAL,21);
+    reset(); ops[0]=shape(3);ops[0].src=1; REQUIRE(!SUB(1) && done==1,21);
     reset(); ops[0]=shape(2);ops[0].rop=0x66; REQUIRE(!SUB(1)&&sw_id==11,22);
     ops[0].rop=GFX2_ROP_SRCCOPY;ops[0].flags=GFX2_F_SRCKEY; REQUIRE(!SUB(1)&&sw_id==12,23);
     reset(); surfaces[0].flags=GFX2_SF_ALIAS;mode=GFXSYNC_DIRECT;

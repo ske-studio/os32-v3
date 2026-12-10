@@ -12,7 +12,7 @@ if __name__ == "__main__":
         "gfx2_mpeg_prefix",
         [*BACKING_SOURCES, *[f"sys/hal/gfx/v2/{unit}.c" for unit in (
             "session", "enum", "modeset", "draw_bind", "draw_dirty", "window_copy",
-            "session_palette", "palette_state", "caps")], "sys/hal/gfx/palette.c", "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/reserved_caps.c",
+            "palette_state", "caps")], "sys/hal/gfx/palette.c", "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/reserved_caps.c",
          "sys/kern/exec/shell_service.c", "userland/lib/math/trig.c", "tests/support/fixtures/gfx2/gx_heap.c",
          *[f"userland/lib/gfx/v2/{name}.c" for name in ("context","surface","color","transfer","queue","affine","raster","canvas200")]],
         {

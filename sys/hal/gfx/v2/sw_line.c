@@ -11,6 +11,7 @@ int gfx2_sw_line(const struct gfx2_exec *ex, struct gfx2_rect *touched)
     i32 sx = dx < 0 ? -1 : 1, sy = dy < 0 ? -1 : 1;
     i32 major, minor, e, n;
     int xmajor, rc;
+    i32 run_left = 0, run_y = 0, count = 0;
 
     touched->x = touched->y = touched->w = touched->h = 0;
     if (ex->clip.w <= 0 || ex->clip.h <= 0)
@@ -27,23 +28,26 @@ int gfx2_sw_line(const struct gfx2_exec *ex, struct gfx2_rect *touched)
         if (x >= ex->clip.x && y >= ex->clip.y &&
             x - ex->clip.x < ex->clip.w && y - ex->clip.y < ex->clip.h) {
             u8 *p;
-            u32 d, result = 0, bit;
+            u32 d, result;
             if (v->sync) {
                 p = gfx2_sw_rowbuf[0];
                 rc = gfxsync_read_rows(v->sync, (u32)x, (u32)y, 1, 1, p, info.cpp);
                 if (rc) return rc;
             } else {
-                p = v->base + (u32)y * v->pitch + (u32)x * info.cpp;
+                p = gfx2_view_at(v, x, y, info.cpp);
             }
             d = gfx2_px_read(p, v->fmt);
-            for (bit = 0; bit < 32; ++bit) {
-                u32 index = (((u32)op->fg.v >> bit) & 1u) * 4u + ((d >> bit) & 1u);
-                result |= ((op->rop >> index) & 1u) << bit;
-            }
+            result = gfx2_px_rop3(op->fg.v, 0, d, op->rop);
             gfx2_px_write(p, v->fmt, result);
             if (v->sync) {
                 rc = gfxsync_write_rows(v->sync, (u32)x, (u32)y, 1, 1, p, info.cpp);
                 if (rc) return rc;
+                rc = gfx2_put_run(ex, x, y, 1);
+                if (rc) return rc;
+            } else if (ex->runs) {
+                if (!count) { run_left = x; run_y = y; }
+                if (x < run_left) run_left = x;
+                ++count;
             }
             if (!touched->w) {
                 touched->x = x; touched->y = y; touched->w = touched->h = 1;
@@ -61,7 +65,12 @@ int gfx2_sw_line(const struct gfx2_exec *ex, struct gfx2_rect *touched)
             e -= 2 * major;
         }
         if (xmajor) x += sx; else y += sy;
+        if (count && (y != run_y || x < ex->clip.x || x >= ex->clip.x + ex->clip.w)) {
+            rc = gfx2_put_run(ex, run_left, run_y, count);
+            if (rc) return rc;
+            count = 0;
+        }
         e += 2 * minor;
     }
-    return 0;
+    return gfx2_put_run(ex, run_left, run_y, count);
 }

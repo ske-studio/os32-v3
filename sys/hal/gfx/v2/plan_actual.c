@@ -114,13 +114,73 @@ static int surface(struct gfx2_adapter *a, u32 sid, u32 owner, int write,
     *out = s;
     v->base = s->kva ? s->kva : (u8 *)(uptr)s->map_va;
     v->pitch = s->pitch; v->w = s->w; v->h = s->h; v->fmt = s->fmt;
-    v->pal = gfx2_pal;
     if (s->role == GFX2_ROLE_DRAW) {
         struct gfx2_binding *binding;
         return gfx2_binding_get(a, s->head, &binding);
     }
     if ((s->flags & GFX2_SF_ALIAS) && !gfx2_sync_get(a, s->head, &ctx, &mode) &&
         mode == GFXSYNC_DIRECT) v->sync = ctx;
+    return 0;
+}
+
+/* Compare row intervals in a common address space. */
+static int rows_overlap(unsigned long long src, u32 sb, u32 sp, i32 sh,
+                        unsigned long long dst, u32 db, u32 dp, i32 dh)
+{
+    for (i32 sy = 0, dy = 0; sy < sh && dy < dh;) {
+        if (src + sb <= dst) { ++sy; src += sp; }
+        else if (dst + db <= src) { ++dy; dst += dp; }
+        else return 1;
+    }
+    return 0;
+}
+
+static void plan_mask_overlap(struct gfx2_exec *e, u32 cpp)
+{
+    const GFX2_Op *o = e->op;
+    const struct gfx2_rect *c = &e->clip;
+    u32 first = (c->x - o->dx) / 8, last = (c->x - o->dx + c->w - 1) / 8;
+    unsigned long long mask = o->data + (unsigned long long)(c->y - o->dy) * o->pitch + first;
+    unsigned long long offset = (unsigned long long)c->y * e->dv.pitch + c->x * cpp;
+    u32 width = c->w * cpp;
+
+    if (rows_overlap(mask, last - first + 1, o->pitch, c->h,
+                     (uptr)e->dv.base + offset, width, e->dv.pitch, c->h) ||
+        (e->dst->map_va && e->dst->map_va != (uptr)e->dv.base &&
+         rows_overlap(mask, last - first + 1, o->pitch, c->h,
+                      e->dst->map_va + offset, width, e->dv.pitch, c->h)))
+        e->plan.save_bytes[1] = ((o->dw + 7u) / 8u) * o->dh;
+}
+
+static int plan_overlap(struct gfx2_exec *e)
+{
+    const GFX2_Op *o = e->op;
+    const struct gfx2_surf *s = e->src, *d = e->dst;
+    struct gfx2_fmt_info sf, df;
+    if (!s || !d || !e->clip.w || !e->clip.h) return 0;
+    if (gfx2_fmt_info(s->fmt, &sf) || gfx2_fmt_info(d->fmt, &df)) return OS32_ERR_INVAL;
+    if (o->op == GFX2_OP_ROP4) plan_mask_overlap(e, df.cpp);
+    if ((s->pool == GFX2_POOL_VRAM) != (d->pool == GFX2_POOL_VRAM)) return 0;
+    if ((s->pool == GFX2_POOL_GART || d->pool == GFX2_POOL_GART) && s != d) return 0;
+
+    int scaled = o->op == GFX2_OP_STRETCH || o->op == GFX2_OP_ALPHA;
+    struct gfx2_rect source = scaled ? (struct gfx2_rect){o->sx, o->sy, o->sw, o->sh} :
+        (struct gfx2_rect){o->sx + e->clip.x - o->dx, o->sy + e->clip.y - o->dy,
+                           e->clip.w, e->clip.h};
+    unsigned long long src = s->pool == GFX2_POOL_VRAM ? s->gpu_off : (uptr)e->sv.base;
+    unsigned long long dst = d->pool == GFX2_POOL_VRAM ? d->gpu_off : (uptr)e->dv.base;
+    src += (unsigned long long)source.y * s->pitch + source.x * sf.cpp;
+    dst += (unsigned long long)e->clip.y * d->pitch + e->clip.x * df.cpp;
+    u32 sb = source.w * sf.cpp, db = e->clip.w * df.cpp;
+    if (rows_overlap(src, sb, s->pitch, source.h, dst, db, d->pitch, e->clip.h)) {
+        if (!scaled && s->fmt == d->fmt && s->pitch == d->pitch)
+            e->plan.descending = dst > src;
+        else {
+            unsigned long long size = (unsigned long long)o->sw * sf.cpp * o->sh;
+            if (size > 0xffffffffu) return OS32_ERR_NOSPC;
+            e->plan.save_bytes[0] = (u32)size;
+        }
+    }
     return 0;
 }
 
@@ -159,15 +219,14 @@ int gfx2_plan_actual(struct gfx2_adapter *a, const GFX2_Op *o,
         if (!o->sw || !o->sh || o->sx < 0 || o->sy < 0 ||
             (u32)o->sx + o->sw > e->src->w || (u32)o->sy + o->sh > e->src->h)
             return OS32_ERR_INVAL;
-        if (e->src == e->dst && (o->op == GFX2_OP_STRETCH || o->op == GFX2_OP_ALPHA ||
-            e->sv.fmt != e->dv.fmt) &&
-            o->sx < o->dx + (i32)o->dw && o->dx < o->sx + (i32)o->sw &&
-            o->sy < o->dy + (i32)o->dh && o->dy < o->sy + (i32)o->sh) return OS32_ERR_INVAL;
         if (o->op == GFX2_OP_READBACK) {
             e->clip = (struct gfx2_rect){o->sx, o->sy, o->sw, o->sh};
             h = o->sh;
         }
     }
+    rc = gfx2_session_colors(a, &e->pal, &e->colors);
+    if (rc) return rc;
+    e->sv.pal = e->dv.pal = e->pal;
     struct gfx2_surf *target = e->dst ? e->dst : e->src;
     const struct gfx2_binding *binding = target->role == GFX2_ROLE_DRAW ?
         &a->head[target->head].binding : NULL;
@@ -188,7 +247,9 @@ int gfx2_plan_actual(struct gfx2_adapter *a, const GFX2_Op *o,
     if (binding && !binding->screen.display_fmt) e->planemask = 15;
     else if (!gfx2_fmt_info(format, &fmt))
         e->planemask = ~0u >> (32 - 8 * fmt.cpp);
-    return gfx2_plan_route(a, e);
+    rc = gfx2_plan_route(a, e);
+    if (!rc && e->plan.route == ROUTE_SW) rc = plan_overlap(e);
+    return rc;
 }
 
 int gfx2_plan_route(struct gfx2_adapter *a, struct gfx2_exec *e)

@@ -16,7 +16,7 @@ static int sample(const struct gfx2_view *v, u32 x, u32 y, u32 cpp, u32 *raw, u3
         if (rc) return rc;
         p = bytes;
     } else {
-        p = v->base + y * v->pitch + start * cpp;
+        p = gfx2_view_at(v, start, y, cpp);
     }
     if (v->fmt == GFX2_FMT_YUY2) {
         *argb = gfx2_yuv_argb(p[(x & 1u) ? 2 : 0], p[1], p[3]);
@@ -52,12 +52,37 @@ int gfx2_sw_stretch(const struct gfx2_exec *ex, struct gfx2_rect *touched)
     i32 x, y;
     int rc;
     if (gfx2_fmt_info(ex->sv.fmt, &sf) || gfx2_fmt_info(ex->dv.fmt, &df)) return OS32_ERR_INVAL;
-    *touched = ex->clip;
+    *touched = (struct gfx2_rect){0};
     for (y = ex->clip.y; y < ex->clip.y + ex->clip.h; ++y) {
+        i32 count = 0;
         for (x = ex->clip.x; x < ex->clip.x + ex->clip.w; ++x) {
             u32 ix = (u32)(x - op->dx), iy = (u32)(y - op->dy);
             u32 sx, sy, raw = 0, color = 0, value;
             u8 bytes[4];
+            u32 pattern;
+            int skip = !gfx2_pattern_pixel(ex, x, y, &pattern);
+            if (!skip && (!(op->flags & GFX2_F_FILTER) || (op->flags & GFX2_F_SRCKEY))) {
+                sx = op->sx + (u32)(((unsigned long long)(2u * ix + 1u) * op->sw) / (2u * op->dw));
+                sy = op->sy + (u32)(((unsigned long long)(2u * iy + 1u) * op->sh) / (2u * op->dh));
+                rc = sample(&ex->sv, sx, sy, sf.cpp, &raw, &color); if (rc) return rc;
+                skip = (op->flags & GFX2_F_SRCKEY) && raw >= op->skey.v && raw <= op->skey.x;
+            }
+            if (!skip && (op->flags & GFX2_F_DSTKEY)) {
+                const u8 *dst;
+                if (ex->dv.sync) {
+                    rc = gfxsync_read_rows(ex->dv.sync, x, y, 1, 1, bytes, df.cpp);
+                    if (rc) return rc;
+                    dst = bytes;
+                } else dst = gfx2_view_at(&ex->dv, x, y, df.cpp);
+                u32 d = gfx2_px_read(dst, ex->dv.fmt);
+                skip = d < op->dkey.v || d > op->dkey.x;
+            }
+            if (skip) {
+                rc = gfx2_put_run(ex, x - count, y, count);
+                if (rc) return rc;
+                count = 0;
+                continue;
+            }
             if (op->flags & GFX2_F_FILTER) {
                 u32 fx = position(ix, op->sw, op->dw), fy = position(iy, op->sh, op->dh);
                 u32 x0 = fx >> 16, y0 = fy >> 16, x1, y1, a, b, c, d;
@@ -70,19 +95,28 @@ int gfx2_sw_stretch(const struct gfx2_exec *ex, struct gfx2_rect *touched)
                 rc = sample(&ex->sv, op->sx + x0, op->sy + y1, sf.cpp, &raw, &c); if (rc) return rc;
                 rc = sample(&ex->sv, op->sx + x1, op->sy + y1, sf.cpp, &raw, &d); if (rc) return rc;
                 color = blend(blend(a, b, (fx >> 8) & 255u), blend(c, d, (fx >> 8) & 255u), (fy >> 8) & 255u);
-            } else {
-                sx = op->sx + (u32)(((unsigned long long)(2u * ix + 1u) * op->sw) / (2u * op->dw));
-                sy = op->sy + (u32)(((unsigned long long)(2u * iy + 1u) * op->sh) / (2u * op->dh));
-                rc = sample(&ex->sv, sx, sy, sf.cpp, &raw, &color); if (rc) return rc;
             }
             if (!(op->flags & GFX2_F_FILTER) && ex->sv.fmt == ex->dv.fmt) value = raw;
-            else { rc = gfx2_from_argb(ex->dv.fmt, color, &value); if (rc) return rc; }
+            else { rc = gfx2_pack_dst(ex, color, &value); if (rc) return rc; }
             if (ex->dv.sync) {
                 gfx2_px_write(bytes, ex->dv.fmt, value);
-                rc = gfxsync_write_rows(ex->dv.sync, x, y, 1, 1, bytes, df.cpp);
+                rc = gfx2_finish_span(ex, touched, x, y, 1, 1, bytes, df.cpp);
                 if (rc) return rc;
-            } else gfx2_px_write(ex->dv.base + y * ex->dv.pitch + x * df.cpp, ex->dv.fmt, value);
+                continue;
+            }
+            gfx2_px_write(gfx2_view_at(&ex->dv, x, y, df.cpp), ex->dv.fmt, value);
+            ++count;
+            if (!touched->h) *touched = (struct gfx2_rect){x, y, 1, 1};
+            else {
+                i32 right = touched->x + touched->w;
+                if (x < touched->x) touched->x = x;
+                if (x >= right) right = x + 1;
+                touched->w = right - touched->x;
+                touched->h = y + 1 - touched->y;
+            }
         }
+        rc = gfx2_put_run(ex, x - count, y, count);
+        if (rc) return rc;
     }
     return 0;
 }

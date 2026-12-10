@@ -17,7 +17,7 @@ int gfx2_sw_readback(const struct gfx2_exec *ex, u8 *kbuf)
                                    op->sw, 1, dst, op->pitch);
             if (rc) return rc;
         } else {
-            const u8 *src = ex->sv.base + (op->sy + y) * ex->sv.pitch + op->sx * info.cpp;
+            const u8 *src = gfx2_view_at(&ex->sv, op->sx, op->sy + y, info.cpp);
             for (u32 x = 0; x < op->sw * info.cpp; ++x) dst[x] = src[x];
         }
     }
