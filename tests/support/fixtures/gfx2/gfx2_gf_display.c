@@ -17,14 +17,35 @@ static struct gf_foundation foundation;
 static struct gf2_chan channel = {.f=&foundation};
 static struct gf3_ctx accel = {.ch=&channel};
 static struct gf4_state state;
-static struct gf4_route route = {.type=GF4_TMDS,.head_mask=3};
-static struct gf4_ctx display = {.ch=&channel,.accel=&accel,.state=&state,.routes=&route,.nroutes=1};
+static struct gf4_route routes[] = {
+    {.type=GF4_TMDS,.head_mask=1,.or_mask=1},
+    {.connector=1,.type=GF4_TMDS,.head_mask=2,.or_mask=2,.i2c_index=1},
+};
+static struct gf4_ctx display = {
+    .ch=&channel,.accel=&accel,.state=&state,.routes=routes,.nroutes=2,
+};
+enum { HEAD1_MODE=5 };
+static u32 scan_start[GF4_HEADS], failed_lut_start;
 static int set_scan(struct gf4_ctx *c, const struct gf4_route *r, u32 id,
-                    const struct gf3_surface *s, u32 dl)
+                    const struct gf3_surface *s, const u8 *palette, u32 dl)
 {
-    c->state->head[r->head].enabled=true;
-    c->state->head[r->head].mode=c->state->modes[id-1];
-    c->state->head[r->head].front=*s;
+    u8 head=r->head;
+    check((r->head_mask & (1u << head)) &&
+          !(c->state->head[1-head].route.or_mask & r->or_mask),"GF distinct outputs");
+    check(c->state->mode_connector[id-1]==r->connector,"GF mode connector");
+    struct gf4_head_image *image=&c->state->head[head];
+    struct gf4_head_image previous=*image;
+    u32 old_start=scan_start[head];
+    scan_start[head]=s->off;
+    image->enabled=true;
+    image->mode=c->state->modes[id-1];
+    image->route=*r;
+    image->front=*s;
+    if (palette && gf4_palette_set(c,head,0,256,palette)) {
+        scan_start[head]=old_start;
+        *image=previous;
+        return GF4_ESTATE;
+    }
     return 0;
 }
 static int extensions=1, block_reads, fail_ddc;
@@ -59,7 +80,12 @@ int gf2_fence_wait(struct gf2_chan *c, struct gf2_fence f, u32 dl)
     ++fence_waits;
     return fail_wait_from && fence_waits>=fail_wait_from ? GF2_ETIME : 0;
 }
-i32 gf4_palette_set(struct gf4_ctx *c,u8 h,u32 first,u32 n,const u8 *v) { if (h==fail_lut) return GF4_EBUSY; kmemcpy(c->state->head[h].palette+3*first,v,3*n); return 0; }
+i32 gf4_palette_set(struct gf4_ctx *c,u8 h,u32 first,u32 n,const u8 *v)
+{
+    if (h==fail_lut) { failed_lut_start=scan_start[h]; return GF4_EBUSY; }
+    kmemcpy(c->state->head[h].palette+3*first,v,3*n);
+    return 0;
+}
 int gf2_emit(struct gf2_chan *c,u8 sub,u16 method,bool ni,const u32 *data,u16 n,u32 dl)
 {
     ++emits;
@@ -210,7 +236,8 @@ void _start(void)
     if (gf_vram_registry_init(&channel) ||
         gf_vram_reserve(&channel,&home,0,pitch*height,&home)) __builtin_trap();
     state.head[0].enabled=1;
-    state.head[0].route=route;
+    state.head[0].route=routes[0];
+    scan_start[0]=scan_start[1]=0;
     state.head[0].mode.id=1;
     state.head[0].front=(struct gf3_surface){.bytes=pitch*height,.pitch=pitch,.width=width,
         .height=height,.fmt=GF3_INDEX8,.reservation_id=home.value.reservation_id,
@@ -226,7 +253,10 @@ void _start(void)
     state.modes[3]=state.modes[0];
     state.modes[3].id=4;
     state.modes[3].t.hd=512;
-    state.nmodes=4;
+    state.modes[4]=state.modes[0];
+    state.modes[4].id=HEAD1_MODE;
+    state.mode_connector[4]=routes[1].connector;
+    state.nmodes=5;
     v2=gf_backend_v2;
     DISPLAY_FALLBACK_BACKEND->native_ops=&gf_draw_ops;
     DISPLAY_FALLBACK_BACKEND->native_provider=&gf_v2_inst;
@@ -253,10 +283,10 @@ void _start(void)
           block_reads==2,"GF EDID replaced");
     GFX2_ModeInfo listed;
     for (unsigned h=0; h<2; ++h)
-        check(gfx2_mode_count(0,h,GFX2_FMT_INDEX8)==2 &&
+        check(gfx2_mode_count(0,h,GFX2_FMT_INDEX8)==(h ? 1 : 2) &&
               !gfx2_mode_get(0,h,GFX2_FMT_INDEX8,0,&listed) &&
-              listed.id==1 && listed.reserved==GFX2_POOL_VRAM &&
-              gfx2_mode_get(0,h,GFX2_FMT_INDEX8,2,&listed)==OS32_ERR_INVAL,"GF modes");
+              listed.id==(h ? HEAD1_MODE : 1) && listed.reserved==GFX2_POOL_VRAM &&
+              gfx2_mode_get(0,h,GFX2_FMT_INDEX8,h ? 1 : 2,&listed)==OS32_ERR_INVAL,"GF modes");
     GFX2_HeadInfo info;
     check(!gfx2_head_info(0,1,&info) && !info.attached && !info.mode_id &&
           !info.scanout_sid,"GF head disabled info");
@@ -296,9 +326,18 @@ void _start(void)
     u32 generation=adapter->gen, color=0x127ffe;
     check(!gfx2_palette_apply(0,43,1,&color),"GF palette setup");
     if (RECOVERY==3) {
-        fail_lut=1;
-        check(gfx2_mode_set(0,1,1,1,candidate)==OS32_ERR_IO && adapter->state==GFX2_AD_LOST &&
+        u32 old_start=scan_start[0];
+        fail_lut=0;
+        check(gfx2_mode_set(0,0,1,1,candidate)==OS32_ERR_IO && adapter->state==GFX2_AD_LOST &&
               adapter->gen==generation+1,"GF mode LUT fault");
+        int error;
+        const struct gfx2_surf *target=gfx2_surf_get(candidate,owner,&error);
+        check(target && failed_lut_start==target->gpu_off && failed_lut_start!=old_start &&
+              scan_start[0]==old_start && state.head[0].front.off==old_start &&
+              !target->scan_ref && !gf_v2_inst.head[0].scan_sid && !gf_v2_inst.home.valid,
+              "GF mode LUT scan restored");
+        check(gfx2_pal[43]==color && !memcmp(gf_v2_inst.pal+129,(u8[]){0x12,0x7f,0xfe},3),
+              "GF mode LUT shadow");
         passed();
     }
     if (RECOVERY==5 || RECOVERY==6) {
@@ -333,7 +372,7 @@ void _start(void)
                   !memcmp(row+302*cpp,pixels+y*rowbytes,rowbytes) &&
                   row[cpp]==0x93 && row[301*cpp]==0x93,"GF truecolor pixels");
         }
-        check(!gfx2_mode_set(0,1,1,1,candidate) &&
+        check(!gfx2_mode_set(0,1,2,HEAD1_MODE,candidate) &&
               !memcmp(state.head[1].palette+129,(u8[]){0x12,0x7f,0xfe},3),"GF index head");
         color=0x017fff;
         check(!gfx2_palette_apply(0,43,1,&color) && !gfx2_mode_set(0,0,1,1,raw) &&
@@ -344,7 +383,7 @@ void _start(void)
     if (RECOVERY==7) {
         u32 alternate, child, parent_draw;
         check(!gfx2_surface_create(0,512,height,GFX2_FMT_INDEX8,GFX2_POOL_VRAM,GFX2_USE_SCANOUT,&alternate) &&
-              !gfx2_mode_set(0,0,1,4,alternate) && !gfx2_mode_set(0,1,1,1,candidate) &&
+              !gfx2_mode_set(0,0,1,4,alternate) && !gfx2_mode_set(0,1,2,HEAD1_MODE,candidate) &&
               !adapter->head[1].binding.alias &&
               !gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&parent_draw),"GF nondefault parent");
         static u8 image[512*height];
@@ -378,7 +417,7 @@ void _start(void)
     for (unsigned i=0;i<2;++i)
         check(!gfx2_screen_surface(0,0,roles[i],raw_ids+i) &&
               !gfx2_surface_desc(raw_ids[i],raw_desc+i),"GF raw before");
-    check(!gfx2_mode_set(0,1,1,1,candidate) &&
+    check(!gfx2_mode_set(0,1,2,HEAD1_MODE,candidate) &&
           !gfx2_screen_surface(0,1,GFX2_ROLE_DRAW,&second) && second!=d,"GF second head");
     check(!memcmp(state.head[1].palette,state.head[0].palette,sizeof(state.head[0].palette)),
           "GF index head");

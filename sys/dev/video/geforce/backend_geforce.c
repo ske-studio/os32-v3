@@ -349,7 +349,7 @@ static int geforce_set_mode(u32 id)
             return display_result(c, rc);
         }
     }
-    if (!rc) rc = ops->set_mode(c, &route, id, &scan[0], dl);
+    if (!rc) rc = ops->set_mode(c, &route, id, &scan[0], NULL, dl);
     if (rc) {
         int cleanup = ops->scan_discard(c, 0, dl);
         if (cleanup) c->recovery_rc = cleanup;

@@ -96,6 +96,8 @@ int gf_load_row(struct gf_display_context *c, const struct gfinit_mode *m, u32 r
 }
 int gf_init_wait(struct gf_init_context *c, u32 us) { return GF4_ESTATE; }
 i32 gf4_lut_load(struct gf4_ctx *c, u8 h) { return 0; }
+i32 gf4_palette_set(struct gf4_ctx *c, u8 h, u32 first, u32 count, const u8 *rgb)
+{ __builtin_trap(); }
 i32 gf4_cursor_apply(struct gf4_ctx *c, u8 h, bool visible) { return 0; }
 i32 gf4_heads_apply(struct gf4_ctx *c, u32 heads) { return 0; }
 i32 gf4_flip_complete(struct gf4_ctx *c, u8 h, u32 dl) { return GF4_ESTATE; }
@@ -159,7 +161,7 @@ static int trial(enum path path, u32 deadline, int fault)
     owner_data = encoder_done = 0;
     int rc;
     if (path == ISSUE) {
-        rc = gf4_set_mode(&ctx, &route, mode.id, &front, deadline);
+        rc = gf4_set_mode(&ctx, &route, mode.id, &front, NULL, deadline);
     } else if (path == RESTORE) {
         struct gf4_saved saved = {.version = GF4_SAVED_VERSION, .size = sizeof(saved)};
         saved.head[0] = (struct gf4_head_image){.enabled = 1, .route = route, .mode = mode,

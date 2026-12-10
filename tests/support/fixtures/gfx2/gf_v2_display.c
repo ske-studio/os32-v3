@@ -21,7 +21,7 @@ void __cdecl kprintf(u8 attr, const char *fmt, ...) { (void)attr; (void)fmt; }
 void gf_irq_snapshot(struct gf_foundation *f, struct gf_irq_stats *s) { (void)f; *s=(struct gf_irq_stats){0}; s->vblank[0]=ticks; }
 i32 gf4_palette_set(struct gf4_ctx *c0,u8 h,u32 first,u32 count,const u8 *rgb) { (void)c0; pal_calls++; if (fail_lut == h) return OS32_ERR_IO; for (u32 i=0;i<count*3;i++) palette[first*3+i]=rgb[i]; return 0; }
 i32 gf4_flip_complete(struct gf4_ctx *c0,u8 h,u32 dl) { (void)dl; c0->hold[h].pending=0; return 0; }
-static int set_mode(struct gf4_ctx *c0,const struct gf4_route *r,u32 id,const struct gf3_surface *s,u32 dl) { (void)r; (void)dl; mode_id=id; saved_off=s->off; saved_id=s->reservation_id; saved_gen=s->generation; if (fail_mode) return -9; c0->state->head[r->head].enabled=1; c0->state->head[r->head].front=*s; return 0; }
+static int set_mode(struct gf4_ctx *c0,const struct gf4_route *r,u32 id,const struct gf3_surface *s,const u8 *rgb,u32 dl) { (void)dl; mode_id=id; saved_off=s->off; saved_id=s->reservation_id; saved_gen=s->generation; if (fail_mode) return -9; c0->state->head[r->head].enabled=1; c0->state->head[r->head].front=*s; return rgb ? gf4_palette_set(c0,r->head,0,256,rgb) : 0; }
 static int flip(struct gf4_ctx *c0,u8 h,const struct gf3_surface *s,bool sync,u32 dl) { (void)s; (void)sync; (void)dl; c0->hold[h].pending=1; c0->hold[h].base_verified=1; c0->hold[h].after=ticks; return 0; }
 #define CHECK(x,n) do { if (!(x)) return n; } while (0)
 static int test(void)

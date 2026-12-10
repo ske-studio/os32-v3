@@ -520,7 +520,7 @@ static i32 display_image(const struct display_request *q, u32 index, u32 dl,
     if (rc) return rc;
     o = hwdev_gf_services->display();
     if (!o || !o->ctx || !o->set_mode) return GF4_ESTATE;
-    rc = o->set_mode(o->ctx, &route, m.id, &scan[0], dl);
+    rc = o->set_mode(o->ctx, &route, m.id, &scan[0], NULL, dl);
     if (rc || m.fmt != GF3_INDEX8) return rc;
     o = hwdev_gf_services->display();
     if (!o || !o->ctx || !o->palette_set) return GF4_ESTATE;

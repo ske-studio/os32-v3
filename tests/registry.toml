@@ -19738,7 +19738,7 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "公開 DRAW の部分確定・透過穴・窓・重複 COPY、両 head の画素、home 復帰、GART の再開失敗から leave までを観測"
+expect = "公開 DRAW の部分確定・透過穴・窓・重複 COPY、両 head の画素、home 復帰、LUT 故障時の走査面の復元、GART の再開失敗から leave までを観測"
 limits = "RAM DRAW。表示の物理設定と DMA・ページはホスト模型。"
 gates = ["push", "main"]
 mutations = [
@@ -19750,8 +19750,9 @@ mutations = [
   { id = "gf_display_palette_lost", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/session_palette.c", old = "else if (rc < 0 &&", new = "else if (0 &&", fail = "GF palette fault lost" },
   { id = "gf_display_palette_rc", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_display.c", old = "if (rc < 0) result = OS32_ERR_IO;", new = "if (rc < 0) result = gf_v2_rc(rc);", fail = "GF palette fault rc" },
   { id = "gf_display_shadow_on_fault", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/session_palette.c", old = "if (!rc) gfx2_pal_set(first, count, colors);", new = "gfx2_pal_set(first, count, colors);\n        if (!rc) return rc;", fail = "GF palette fault shadow" },
-  { id = "gf_display_mode_lut", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_display.c", old = "gf4_palette_set(c, head, 0, 256, g->pal))", new = "gf4_palette_set(c, head, 0, 256, g->pal) && 0)", fail = "GF mode LUT fault" },
-  { id = "gf_display_stale_index", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_display.c", old = "if (front.fmt == GF3_INDEX8 && g->pal_set", new = "if (0 && front.fmt == GF3_INDEX8 && g->pal_set", fail = "GF index head" },
+  { id = "gf_display_mode_lut", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_display.c", old = "rc = ops->set_mode(c, &route, m->id, &front, palette, dl);", new = "rc = ops->set_mode(c, &route, m->id, &front, NULL, dl);\n    if (!rc && palette) (void)gf4_palette_set(c, head, 0, 256, palette);", fail = "GF mode LUT fault" },
+  { id = "gf_display_mode_lut_after_commit", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_display.c", old = "rc = ops->set_mode(c, &route, m->id, &front, palette, dl);", new = "rc = ops->set_mode(c, &route, m->id, &front, NULL, dl);\n    if (!rc && palette && gf4_palette_set(c, head, 0, 256, palette)) return OS32_ERR_IO;", fail = "GF mode LUT scan restored" },
+  { id = "gf_display_stale_index", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_display.c", old = "const u8 *palette = front.fmt == GF3_INDEX8 && g->pal_set", new = "const u8 *palette = !head && front.fmt == GF3_INDEX8 && g->pal_set", fail = "GF index head" },
   { id = "gf_display_colours_zero", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_display.c", old = "if (!applied) return OS32_ERR_NOSYS;", new = "if (!applied) return 0;", fail = "GF no indexed head" },
   { id = "gf_display_home_palette", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_display.c", old = "g->pal_set ? g->pal : g->home.pal", new = "g->home.pal", fail = "GF palette home" },
   { id = "gf_display_edid_keep_old", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_enum.c", old = "known->blocks = v.status", new = "if (!known->blocks) known->blocks = v.status", fail = "GF EDID replaced" },

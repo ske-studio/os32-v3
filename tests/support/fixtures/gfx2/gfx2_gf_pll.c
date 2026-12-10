@@ -15,7 +15,8 @@ static u32 drain_emit_dl, drain_wait_dl;
 static unsigned pll_calls,dpms_calls;
 static enum gf4_dpms first_dpms,last_dpms;
 static u32 formatted_mode,formatted_front;
-static int recovery_fail;
+static int recovery_fail, lut_fault;
+static u32 lut_front;
 static int inject, owner_data, encoder_done;
 
 static int clock_us(void *p, u32 *out)
@@ -95,7 +96,7 @@ i32 gf4_pll_calc(const struct gf4_mode *m, const struct gf4_route *r,
 i32 gf4_pllsel_calc(const struct gf4_head_image h[GF4_HEADS], u32 *out)
 {
     *out=0;
-    return !pll_calls++ && dpms_calls ? GF4_EBUSY : 0;
+    return !pll_calls++ && dpms_calls && !lut_fault ? GF4_EBUSY : 0;
 }
 int gf_load_state(const struct gfinit_mode *m, void *image, const struct gf_load_io *io) { return 0; }
 const struct gf_mode_row gf_mode_rows[1];
@@ -161,11 +162,15 @@ void gf3_range_query_set(struct gf3_ctx *c, gf3_range_fn fn, void *arg) { __buil
 int gf_v2_gart_start(struct gf_v2 *g, u32 dl) { __builtin_trap(); }
 void gf_v2_fence_reset(struct gf_v2 *g) { __builtin_trap(); }
 u32 gf_v2_route_index(const struct gf4_ctx *c,const struct gf4_route *r){return 0;}
-i32 gf4_palette_set(struct gf4_ctx *c,u8 h,u32 f,u32 n,const u8 *v){__builtin_trap();}
+i32 gf4_palette_set(struct gf4_ctx *c,u8 h,u32 f,u32 n,const u8 *v)
+{
+    lut_front=formatted_front;
+    return GF4_EBUSY;
+}
 static int stops;
 static int stop(void *ctx) { stops++; return 0; }
 static const GfxBackendV2 backend = {.mode_set=gf_v2_mode_set, .stop=stop};
-static int probe(int fault,int home)
+static int probe(int fault,int home,int fail_lut)
 {
     static const struct gf4_links links={.admission=admission,.failed=failed_tx};
     static const struct gf4_route route={.type=GF4_ANALOG,.or_mask=1,.head_mask=1};
@@ -178,14 +183,17 @@ static int probe(int fault,int home)
     state=(struct gf4_state){.nmodes=2,.modes={old_mode,new_mode}};
     state.head[0]=(struct gf4_head_image){.enabled=1,.route=route,.mode=old_mode,.front=old_front,.dpms=GF4_ON};
     gf_v2_inst.home=(struct gf_v2_home){.valid=home,.mode_id=new_mode.id,.front=new_front};
+    gf_v2_inst.pal_set=fail_lut;
+    if (fail_lut) state.modes[1].fmt=GF3_INDEX8;
     ops.ctx=&ctx;ops.set_mode=gf4_set_mode;foundation.io.timing.clock_us=clock_us;
     foundation.io.read=read_reg; foundation.io.write=write_reg; foundation.io.timing.wait_us=wait_us;
     GFX2_ModeInfo m={.id=new_mode.id};
-    struct gfx2_surf s={.fmt=GFX2_FMT_RGB565,.flags=home?GFX2_SF_ALIAS:0,
+    struct gfx2_surf s={.fmt=fail_lut?GFX2_FMT_INDEX8:GFX2_FMT_RGB565,.flags=home?GFX2_SF_ALIAS:0,
                        .gpu_off=new_front.off,.bytes=new_front.bytes,
                        .priv={new_front.reservation_id,new_front.generation}};
     dpms_calls=pll_calls=0;recovery_fail=fault;
-    formatted_mode=formatted_front=0;
+    formatted_mode=formatted_front=lut_front=0;
+    lut_fault=fail_lut;
     struct gfx2_adapter a = {.be=&backend, .ctx=&gf_v2_inst, .gen=7};
     stops=0;
     int rc=gfx2_mode_apply(&a,0,1,&m,&s);
@@ -195,16 +203,20 @@ static int probe(int fault,int home)
                    head->front.reservation_id!=old_front.reservation_id ||
                    head->front.generation!=old_front.generation ||
                    formatted_mode!=old_mode.id || formatted_front!=old_front.off)) return 1;
+    if (fail_lut)
+        return lut_front!=new_front.off || a.gen!=8 || stops!=1 ||
+               a.state!=GFX2_AD_LOST || ctx.recovery_rc || rc!=OS32_ERR_IO;
     return a.gen!=7+fault || stops!=fault || a.state!=(fault?GFX2_AD_LOST:GFX2_AD_OK) ||
            !dpms_calls || first_dpms!=GF4_OFF || pll_calls!=2 || !!ctx.recovery_rc!=fault ||
            rc!=(fault?OS32_ERR_IO:OS32_ERR_BUSY);
 }
 void _start(void)
 {
-    int rc=probe(0,0);
-    rc|=probe(1,0);
-    rc|=probe(0,1);
-    rc|=probe(1,1);
+    int rc=probe(0,0,0);
+    rc|=probe(1,0,0);
+    rc|=probe(0,1,0);
+    rc|=probe(1,1,0);
+    rc|=probe(0,0,1);
     __asm__ volatile("int $0x80"::"a"(1),"b"(rc));
     __builtin_unreachable();
 }

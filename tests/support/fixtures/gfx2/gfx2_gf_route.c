@@ -13,18 +13,26 @@ static struct gf_foundation foundation;
 static struct gf2_chan channel = {.f=&foundation};
 static struct gf3_ctx accel = {.ch=&channel};
 static struct gf4_state state;
-static struct gf4_route route = {.type=GF4_TV,.head_mask=3};
-static struct gf4_ctx disp = {.ch=&channel,.accel=&accel,.state=&state,.routes=&route,.nroutes=1};
+static struct gf4_route routes[] = {
+    {.type=GF4_TV,.head_mask=1,.or_mask=1},
+    {.connector=1,.type=GF4_ANALOG,.head_mask=2,.or_mask=2,.i2c_index=1},
+};
+static struct gf4_ctx disp = {
+    .ch=&channel,.accel=&accel,.state=&state,.routes=routes,.nroutes=2,
+};
 static struct gf_vram_reservation_node home;
 static unsigned points, emits, stops, releases;
 static u8 initial[VIDEO_PALETTE_BYTES], staging[GF3_STAGING_BYTES];
 static int set_mode(struct gf4_ctx *c, const struct gf4_route *r, u32 id,
-                    const struct gf3_surface *front, u32 dl)
+                    const struct gf3_surface *front, const u8 *palette, u32 dl)
 {
+    if (id != r->connector+1U ||
+        (c->state->head[1-r->head].route.or_mask & r->or_mask)) pc98_host_exit(6);
     c->state->head[r->head].enabled = true;
-    c->state->head[r->head].mode = state.modes[0];
+    c->state->head[r->head].mode = state.modes[id-1];
+    c->state->head[r->head].route = *r;
     c->state->head[r->head].front = *front;
-    return 0;
+    return palette ? gf4_palette_set(c,r->head,0,256,palette) : 0;
 }
 static const struct gf4_test_ops display_ops = {.ctx=&disp,.set_mode=set_mode};
 static const struct gf4_test_ops *slot=&display_ops;
@@ -48,7 +56,7 @@ void gf_hook_scan_bind(bool active,const struct gf3_surface *s) {}
 int gf_foundation_stop(struct gf_foundation *f) { pc98_host_exit(3); }
 i32 gf5_service_poll(struct gf5 *f) { pc98_host_exit(3); }
 void gf_irq_snapshot(struct gf_foundation *f,struct gf_irq_stats *s) { pc98_host_exit(3); }
-int gf4_ddc_probe(struct gf4_ctx *c,u8 bus,u32 dl) { pc98_host_exit(3); }
+int gf4_ddc_probe(struct gf4_ctx *c,u8 bus,u32 dl) { return GF4_EDDC; }
 i32 gf4_flip_complete(struct gf4_ctx *c,u8 h,u32 dl) { pc98_host_exit(3); }
 int gf2_fault_check(struct gf2_chan *c) { return 0; }
 int gf2_fence_poll(struct gf2_chan *c,struct gf2_fence f,int *done) { pc98_host_exit(3); }
@@ -86,7 +94,7 @@ int video_start(struct video_device *d,u32 id,const u8 *rgb)
 {
     state.head[0].front=(struct gf3_surface){.bytes=W*H,.width=W,.height=H,.pitch=W,.fmt=GF3_INDEX8,
         .reservation_id=home.value.reservation_id,.generation=home.value.generation};
-    state.head[0].mode=state.modes[0]; state.head[0].route=route; state.head[0].enabled=true;
+    state.head[0].mode=state.modes[0]; state.head[0].route=routes[0]; state.head[0].enabled=true;
     kmemcpy(initial,rgb,sizeof(initial));
     return gf4_palette_set(&disp,0,0,256,rgb);
 }
@@ -107,8 +115,11 @@ static void setup(void)
     disp.ready=disp.accepting=true; gf_v2_inst.gart.epoch=1;
     channel.B=foundation.imem.vram_bytes=sizeof(gf_bar1);
     if (gf_vram_registry_init(&channel) || gf_vram_reserve(&channel,&home,0,W*H,&home)) pc98_host_exit(1);
-    state.nmodes=1; state.modes[0]=(struct gf4_mode){.id=1,.fmt=GF3_INDEX8,
+    state.nmodes=2; state.modes[0]=(struct gf4_mode){.id=1,.fmt=GF3_INDEX8,
         .t={.hd=W,.vd=H,.ht=800,.vt=525,.khz=25175}};
+    state.modes[1]=state.modes[0];
+    state.modes[1].id=2;
+    state.mode_connector[1]=routes[1].connector;
     ledger_surfaces[5]=(struct ledger_surface){.first=(u32)gf_client/PAGE_SIZE,.npages=W*H/PAGE_SIZE,
         .gen=1,.width=W,.height=H,.pitch=W,.format=GFX_BB_PACKED8,.planes=1,.owner=LEDGER_OWNER_BOOT,
         .backend=LEDGER_SF_GEFORCE,.role=LEDGER_ROLE_CLIENT,.backing=LEDGER_SB_RAM,.perm_max=LEDGER_PERM_RW};
@@ -167,7 +178,7 @@ static void legacy(u32 a,u32 gen,u32 d,GFX_Framebuffer *fb)
     gfx_set_palette_hal(7,1,5,9);
     if (gfx2_palette_get(a,7,1,&color) || color!=0x115599 ||
         gfx2_surface_create(a,W,H,GFX2_FMT_INDEX8,GFX2_POOL_VRAM,GFX2_USE_SCANOUT,&scan) ||
-        gfx2_mode_set(a,1,1,1,scan) || memcmp(state.head[1].palette,state.head[0].palette,768) ||
+        gfx2_mode_set(a,1,2,2,scan) || memcmp(state.head[1].palette,state.head[0].palette,768) ||
         gfx2_mode_set(a,0,1,1,scan) || gfx2_mode_set(a,0,1,1,raw) ||
         memcmp(state.head[0].palette+21,(u8[]){17,85,153},3) ||
         gfx2_palette_get(a,7,1,&color) || color!=0x115599) pc98_host_exit(6);

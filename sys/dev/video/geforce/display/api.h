@@ -85,7 +85,8 @@ struct gf4_ctx {
     bool memory_prepare_attempted; i32 memory_prepare_rc;
 };
 int gf4_modes(struct gf4_ctx *,u8,const struct gf4_mode **,u32 *);
-int gf4_set_mode(struct gf4_ctx *,const struct gf4_route *,u32,const struct gf3_surface *,u32);
+int gf4_set_mode(struct gf4_ctx *,const struct gf4_route *,u32,const struct gf3_surface *,
+                 const u8 *palette,u32 deadline);
 int gf4_ddc_probe(struct gf4_ctx *,u8,u32);
 int gf4_ddc_read(struct gf4_ctx *,u8,u8,u8 out[128],u32);
 int gf4_dpms_set(struct gf4_ctx *,u8,enum gf4_dpms,u32);

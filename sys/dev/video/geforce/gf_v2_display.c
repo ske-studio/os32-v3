@@ -61,11 +61,11 @@ int gf_v2_mode_set(void *ctx, u32 head, u32 mask, const GFX2_ModeInfo *m,
         conn = g->home.conn;
         if (conn >= c->nroutes) return OS32_ERR_INVAL;
         route = c->routes[conn]; route.head = head;
-        rc = ops->set_mode(c, &route, g->home.mode_id, &g->home.front, dl);
+        const u8 *palette = NULL;
+        if (g->home.front.fmt == GF3_INDEX8)
+            palette = g->pal_set ? g->pal : g->home.pal;
+        rc = ops->set_mode(c, &route, g->home.mode_id, &g->home.front, palette, dl);
         if (rc) return c->recovery_rc ? OS32_ERR_IO : gf_v2_rc(rc);
-        if (g->home.front.fmt == GF3_INDEX8 &&
-            gf4_palette_set(c, 0, 0, 256, g->pal_set ? g->pal : g->home.pal))
-            return OS32_ERR_IO;
         g->home.valid = 0;
         g->head[head] = (struct gf_v2_head){0};
         return 0;
@@ -81,12 +81,11 @@ int gf_v2_mode_set(void *ctx, u32 head, u32 mask, const GFX2_ModeInfo *m,
         home.mode_id = h->mode.id; home.front = h->front;
         for (u32 i = 0; i < 768; i++) home.pal[i] = h->palette[i];
     }
-    rc = ops->set_mode(c, &route, m->id, &front, dl);
+    const u8 *palette = front.fmt == GF3_INDEX8 && g->pal_set ? g->pal : NULL;
+    rc = ops->set_mode(c, &route, m->id, &front, palette, dl);
     if (rc) return c->recovery_rc ? OS32_ERR_IO : gf_v2_rc(rc);
     if (home.valid) g->home = home;
     g->head[head] = (struct gf_v2_head){s->sid, 0, 0};
-    if (front.fmt == GF3_INDEX8 && g->pal_set && gf4_palette_set(c, head, 0, 256, g->pal))
-        return OS32_ERR_IO;
     return 0;
 }
 
