@@ -1,7 +1,7 @@
 # 詳細1　第6稿　PC-98 の4面を gfx2 の専有 DRAW として提供する
 
 > 出所: gfx-lib2 の d1/DESIGN.final.md（2026-12-05、fable reviewer 全体承認、P1 0件）。
-> 状態: **現行 (2026-12-06)** — 2026-12-05 の版が確定 (fixture 先行) (境目の表 SHARED v4 に合わせた r6、sol の確かめ CHECK.r6、PM が末尾の行を反映)。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。承認と確定は 2026-12-05 の版に対する物。この版は sol のレビュー r1〜r4（要修正）の直しと 2026-12-06 のユーザー決定 3 件を反映した所で、確定は再レビューの後。 2026-12-08 に、K1a の実装前の洗い出し 48 件を設計者が決めた（§2.5 と末尾の「K1a の洗い出し 48 件の決定」の表）。同日、OSRI の 1 件（24）はユーザーが「BUSY で断る」と決め、sol の照合 r1（要修正）の直しを入れた（末尾の「埋めた欠け」）。 同日、K1a のゲストの観測プログラムの仕様を足した（§5 の「ゲストの観測プログラム」、段は §4 の K1a-ゲスト）。 2026-12-10 に、観測手順 4 の実機の採り方を足した（§5 の末尾の「観測手順 4 の実機の採り方」）。実機の着地の合格の基準は、ユーザー決定 2026-12-10「ありません。確認しなくて良いです。テストとしては画像が表示されればOKで良いです。」で、Ra266 の標準4面で gfx2draw の各点の図柄が表示される事にした（戻り時点とフレームの対応は確かめない）。
+> 状態: **現行 (2026-12-06)** — 2026-12-05 の版が確定 (fixture 先行) (境目の表 SHARED v4 に合わせた r6、sol の確かめ CHECK.r6、PM が末尾の行を反映)。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。承認と確定は 2026-12-05 の版に対する物。この版は sol のレビュー r1〜r4（要修正）の直しと 2026-12-06 のユーザー決定 3 件を反映した所で、確定は再レビューの後。 2026-12-08 に、K1a の実装前の洗い出し 48 件を設計者が決めた（§2.5 と末尾の「K1a の洗い出し 48 件の決定」の表）。同日、OSRI の 1 件（24）はユーザーが「BUSY で断る」と決め、sol の照合 r1（要修正）の直しを入れた（末尾の「埋めた欠け」）。 同日、K1a のゲストの観測プログラムの仕様を足した（§5 の「ゲストの観測プログラム」、段は §4 の K1a-ゲスト）。 2026-12-10 に、観測手順 4 の実機の採り方を足した（§5 の末尾の「観測手順 4 の実機の採り方」）。実機の着地の合格の基準は、ユーザー決定 2026-12-10「ありません。確認しなくて良いです。テストとしては画像が表示されればOKで良いです。」で、Ra266 の標準4面で gfx2draw の各点の図柄が表示される事にした（戻り時点とフレームの対応は確かめない）。 2026-12-11 に、ユーザー指示「秒数で遷移するようにするべき」で、gfx2draw の採取点の進め方をキー待ちから秒数（既定 5 秒）に替える段を足した（§5 の「gfx2draw の秒数の段」、段は §4 の K1a-ゲスト秒数）。
 
 基点 main 3e9748338。
 
@@ -246,7 +246,8 @@ K0 の共通 API は段0担当。K1c は詳細2と一度だけ実装する。各
 |K1a-rows → draw|新設 pc98/video/planar_rows.c (~65) に番号の双方向転送（pc98_native_rows）、planar_draw.c (~110) に適合/同じ入力条件での発行（pc98_native_check・pc98_native_run。画素の読み書きは rows を通す）。|
 |K1a-present（rows と並行可）|新設 pc98/video/planar_present.c (~70) に部分/全面（pc98_native_present）。旧 present の転送先は sys/platform/pc98/video/gfx_vram.c の _flush_dirty_queue に入れる（§2.5。planar_present.c に別の関数を作らない。計測の構成の全画面化を c が NULL の時に限る 1 か所も同じ関数）。gfx_present.c と gfx_scroll.c の旧入口で §2.3 の専有条件を適用（gfx_scroll.c は本体を static の 1 関数に移し、公開の gfx_hardware_scroll だけが専有の確かめを通る。gfx_scroll_init は static の関数を直に呼ぶ）。planar_native.h に gfx_vsync_wait の宣言。旧ラスタ入口の遮断を接続。結線の前は gfx2_planar_bound() が偽なので、この段の旧入口の直しは製品の今の動きを変えない。|
 |K1a-統合|6欄がリンクできたこの段で planar_mode.c に extern 表の定義と planar_apply_palette、sys/platform/pc98/video/backend_pc98.c の gfx_backend_pc98 の初期化子に表（native_ops・native_provider=NULL・native_release=planar_release の 3 欄だけ。PC98 行の software_ops は v1 shim のままで、独立の backend に置き換えない。raw の mode・色などの旧い呼出しが shim を使う）、pc98/gfx_selector.c の PC98 行に apply_palette を結線。backend_pc98.c の pc98_shutdown の DP/WP の戻しを旧 flip の条件の外へ（§2.1）。§2.4 の route の 1 点（pc98_route.c の cell の失敗の枝。gfx_core.c の gfx_leave_for と機種の platform_display_fallback.h は変えない）。§2.3 の OSRI の 1 行（sys/kern/gfx/osri/gfx_osri_view.c）。host fixture は K1a-台の土台の上で 3 つに揃える（K1a-台で作った gfx2_pc98_bind.c に受入の行を足し、同じ土台を include する gfx2_pc98_pixels.c・gfx2_pc98_window.c を tests/support/fixtures/gfx2/ に新設する。持つ行は §5 の「K1a の段と受入」）。runner は tests/gfx/ に同じ名前の .py、tests/registry.toml に sources・basis・変異を同段登録。|
-|K1a-ゲスト（K1a-統合の後。2026-12-08）|新設 userland/diag/gfx2draw.c（§5 の「ゲストの観測プログラム」。手順 1〜3 の列を SDK の口から呼び、採取点でキーを待ち、leave の後に行を出す）。登録は build/app.conf・build/sources/ownership.mk・build/targets/x86-pc98.mk・userland/deploy.yaml の各 1 か所と、tests/registry.toml の config_sources の作り直し（同じ節）。製品の kernel と SDK は変えず、起動の像は増えない。完了条件は PC-98 の make all と、触ったファイルが sources・config_sources に入る既存の検査（§6 の「全段」の行の引き方。src_owner・build_sources・c_dialect・ring3_instructions を含む）。host の検査は新設しない（最終行の 16 番号・x＝7・8 の部分 present・全面の地 5 と 10 の host の照合は gfx2_pc98_pixels が持つ。印 5 つと番号 8 の色はゲストだけの入力）。実装者は NP21/W を操作しない。NP21/W での手順 1〜3 の走行は、取り込みの後に PM が pc98emu に頼む。|
+|K1a-ゲスト（K1a-統合の後。2026-12-08）|新設 userland/diag/gfx2draw.c（§5 の「ゲストの観測プログラム」。手順 1〜3 の列を SDK の口から呼び、採取点で画面を保ち、leave の後に行を出す。採取点の進め方は当初のキー待ちで、2026-12-11 に秒数へ替えた。次の行）。登録は build/app.conf・build/sources/ownership.mk・build/targets/x86-pc98.mk・userland/deploy.yaml の各 1 か所と、tests/registry.toml の config_sources の作り直し（同じ節）。製品の kernel と SDK は変えず、起動の像は増えない。完了条件は PC-98 の make all と、触ったファイルが sources・config_sources に入る既存の検査（§6 の「全段」の行の引き方。src_owner・build_sources・c_dialect・ring3_instructions を含む）。host の検査は新設しない（最終行の 16 番号・x＝7・8 の部分 present・全面の地 5 と 10 の host の照合は gfx2_pc98_pixels が持つ。印 5 つと番号 8 の色はゲストだけの入力）。実装者は NP21/W を操作しない。NP21/W での手順 1〜3 の走行は、取り込みの後に PM が pc98emu に頼む。|
+|K1a-ゲスト秒数（K1a-ゲストの後。2026-12-11）|userland/diag/gfx2draw.c だけを直す（§5 の「gfx2draw の秒数の段」。+25 行ほど）。採取点の待ちを、kbd_getchar の 'n' 待ちから「秒数が過ぎるか 'n' が来るかの早い方」に替え、引数 `[秒数]`（無しは 5 秒）を足す。登録・kernel・SDK・KAPI は変えず、検査は新設しない（ファイルを足さないので config_sources の作り直しも無い）。完了条件は PC-98 の make all と、c_dialect・ring3_instructions、§6 の「全段」の src_owner・build_sources・include_layers・link_layers。実装者は NP21/W を操作しない。NP21/W の受入（同じ節の 4 走行）と、pc98emu の道具の直し（起動の行の `gfx2draw 600`、採取の走行の速度の条件、'n' を送る直前の期限の確かめ）は、取り込みの後に PM が pc98emu に頼む。|
 
 各段は半日〜1日。mode の表から未実装欄を呼ぶ中間像を作らない。K1a の最初の段は K1a-台で、製品の 4 段より前に、3 つの fixture の共通の土台を実際にリンクして 1 つの場合を通す（リンクと I/O の模型の欠けを、製品を書き終える前に 1 回で出すため。各詳細の最初の段は host の fixture、という形に順を戻しただけで、仕事は足していない）。K1a-mode・rows・draw・present は製品の .c を足す段で、完了条件は PC-98 の make all と、触ったファイルが sources に入る既存の検査（§6）と、新設の .c を K1a-台の土台のリンク（gfx2_pc98_bind の sources）に足して同じ 1 つの場合が通る事。この 4 段は検査を新設しない（表が無いので HAL から呼べない。関数ごとの単体の fixture も作らない）。6欄が揃った K1a-統合で selector を結線し、受入の場合と変異をまとめて登録する（§5 の「K1a の段と受入」）。K1c と K1a の組合せを通してから詳細3が実面/T、詳細5が saved、詳細8が窓を接続する。
 
@@ -485,18 +486,18 @@ I/O とページの模型の決定。K1a-台の表に足すのは route の行�
 2. 全画素にページ識別図柄 A を書き全面 present（0→1）、次は全画素を異なる図柄 B にし全面 present（1→0）。各呼出しの後の安定した画面で図柄の四隅と中央を採取、H の DP 発行時の全転送と対応させる。採取の分担は上の「行ごとの受入の段」の H の行のとおりで、NP21/W のゲストが採るのは安定した画面と DP/WP、DP（A4h）を出した時点で裏の転送が済んでいる事は host の fixture（gfx2_pc98_pixels の A4h の時点の採取）、呼出しの戻り時点とフレームの対応（呼出し直後の採取）は採らない（2026-12-08 の sol のレビューでは手順 4 の実機の分担としたが、2026-12-10 のユーザー決定で確かめない事にした。手順 4）。
 3. 現 sid で mode_set(ID=2)→旧 sid の実面照会/PUT は STALE→新 screen は640×200。最終行199と16番号を含め P と A/B 両方向の H を反復。mode_set(ID=1) で再び旧200行 sid を拒否。palette_get→leave→シェルで文字を入力して R を観測。
 4. Ra266 実機は標準4面で gfx2draw を走らせ、両高さ・両方向の各点で期待図柄が画面に表示される事を確かめる（ユーザーの目視かノートのカメラ）。実際の水平同期設定は記録する。合格の基準は実機での図柄の表示で（ユーザー決定 2026-12-10「ありません。確認しなくて良いです。テストとしては画像が表示されればOKで良いです。」）、戻り時点とフレームの対応と、次の帰線通過での着地は確かめない。DP/WP のソフト値や NP21/W の成功だけでは閉じず、実機で表示されれば実機着地の受入を閉じる。別周波数・機種へ広げる時は同じ手順で見直す。採り方は §5 の末尾の「観測手順 4 の実機の採り方」。
-5. PowerMac は（K1b の of_fb の段の後）同じ列挙・enter/screen・PUT/GET・部分/全面 present・leave の入口で of_fb が公開した寸法/形式を使い、指定外の保存、通常 fmt0 拒否、文字復帰を照合する。文字画面が無い構成（文字コンソールを開かない経路）では、初回の enter の直後、最初の mode_set の前に head_info を読み、scanout_sid が 0 である事を採る。3D は段0の NOSYS。
+5. PowerMac は（K1b の of_fb の段の後）同じ列挙・enter/screen・PUT/GET・部分/全面 present・leave の入口で of_fb が公開した寸法/形式を使い、指定外の保存、通常 fmt0 拒否、文字復帰を照合する。文字画面が無い構成（文字コンソールを開かない経路）では、初回の enter の直後、最初の mode_set の前に head_info を読み、scanout_sid が 0 である事を採る。3D は段0の NOSYS。採取の進め方は下の「走らせ方」と同じ（`gfx2draw 600` で起動し、1 の速度の条件、採取期限、'n' を送る直前の期限の確かめ、期限を超えた時の打ち切りを同じに使う。撮る口と 'n' を送る口は機種の道具の物。PowerMac の採取の依頼にも、この 4 つを書く）。
 
-**ゲストの観測プログラム（2026-12-08）。** 上の手順 1〜3 を NP21/W のゲストで回すプログラムを 1 本置く（段は §4 の K1a-ゲスト。製品の kernel は変えない）。手順 4 は同じプログラムを同じ入口（引数なし）で実機で走らせる。下の P3・P4・P7・P8・P9 が両高さ・両方向の全面 flip。NP21/W の走行が見るのは手順 2 の分担のとおり安定した画面と DP/WP までで、戻り直後のフレームは採らない。このプログラムはキー待ちの間に何も出さないので、外部の撮影だけでは口が戻った時点が分からない。戻り時点とフレームの対応は確かめない事にしたので（2026-12-10 のユーザー決定。手順 4 の合格は、実機で各点の図柄が表示される事）、プログラムには何も足さない。実機の順は §5 の末尾の「観測手順 4 の実機の採り方」。手順 5 は K1b の of_fb の段がこのソースを PowerMac の像にも登録して使う（コマンド・引数・キー・行の書式は同じ。足すのは、転送の形式が INDEX8・16 色でない時の番号の作り方と、手順 5 に固有の照合）。手順 1 の count/get は enter の直後に呼ぶ（adapter の番号は enter が返す。非 active の列挙は host の M 列挙が持つ）。
+**ゲストの観測プログラム（2026-12-08）。** 上の手順 1〜3 を NP21/W のゲストで回すプログラムを 1 本置く（段は §4 の K1a-ゲスト。製品の kernel は変えない）。手順 4 は同じプログラムを同じ入口（引数なし）で実機で走らせる。下の P3・P4・P7・P8・P9 が両高さ・両方向の全面 flip。NP21/W の走行が見るのは手順 2 の分担のとおり安定した画面と DP/WP までで、戻り直後のフレームは採らない。このプログラムは採取点の待ちの間に何も出さないので、外部の撮影だけでは口が戻った時点が分からない。戻り時点とフレームの対応は確かめない事にしたので（2026-12-10 のユーザー決定。手順 4 の合格は、実機で各点の図柄が表示される事）、戻り時点を示す印は足さない。採取点は秒数で進む（2026-12-11 のユーザー指示。下の「止まり方」と「gfx2draw の秒数の段」）。実機の順は §5 の末尾の「観測手順 4 の実機の採り方」。手順 5 は K1b の of_fb の段がこのソースを PowerMac の像にも登録して使う（コマンド・引数・既定の秒数・'n' の扱い・行の書式は同じ。足すのは、転送の形式が INDEX8・16 色でない時の番号の作り方と、手順 5 に固有の照合）。手順 1 の count/get は enter の直後に呼ぶ（adapter の番号は enter が返す。非 active の列挙は host の M 列挙が持つ）。
 
 置き場と登録。
 
-- 新設 userland/diag/gfx2draw.c。コマンドは gfx2draw で引数なし（8 文字。PowerMac の像の 8.3 の名前にそのまま入る）。形は既存の userland/diag/gfx2_i3.c（main）と同じで、os32api.h だけを include し、main を先頭に置き、sdk/include/os32/os32_gfx2.h の口を api-> から直に呼ぶ。userland/lib/gfx/v2（gfx2_draw_* と GX）はリンクしない（見るのは kernel の旧 sid の STALE。SDK の旧 screen は M2 の持越し GFX2-L0-MODE-STALE）。malloc は使わず、バッファと採取点の記録は static。port・GDC・文字の面の番地と、640・400・200 の値をソースに書かない（寸法と mode は列挙と desc から取る）。
+- 新設 userland/diag/gfx2draw.c。コマンドは gfx2draw（8 文字。PowerMac の像の 8.3 の名前にそのまま入る）で、引数は無しか秒数 1 つ（下の「止まり方」）。形は既存の userland/diag/gfx2_i3.c（main）と同じで、os32api.h だけを include し、main を先頭に置き、sdk/include/os32/os32_gfx2.h の口を api-> から直に呼ぶ。userland/lib/gfx/v2（gfx2_draw_* と GX）はリンクしない（見るのは kernel の旧 sid の STALE。SDK の旧 screen は M2 の持越し GFX2-L0-MODE-STALE）。malloc は使わず、バッファと採取点の記録は static。port・GDC・文字の面の番地と、640・400・200 の値をソースに書かない（寸法と mode は列挙と desc から取る）。
 - 登録は 5 か所。build/app.conf に `userland/diag/gfx2draw 98 0 gfx`（gfx2_rh の次）、build/sources/ownership.mk に OWN_COMPILE の 1 行（gfx2_rh.c の次、pc98）、build/targets/x86-pc98.mk の最初のビルドの順の並び（userland/diag の .c）に 1 つ、userland/deploy.yaml に 1 件（gfx2_rh.bin と同じ /usr/bin/、tags は test）、tests/registry.toml の config_sources は tools.ci.config_sources で作り直す。build/programs.mk は変えない（userland/diag の単体の .c は C_TESTS が拾う）。
 
 列。head は 0。口の負の rc か照合の外れが出たら、下の「失敗」。
 
-1. api->tvram_clear()（共通の KAPI。文字のカーソルを左上に置く。終わりの行が文字画面の上から並ぶ）→ gfx2_display_enter(0, &a, &gen)。
+1. api->tvram_clear()（共通の KAPI。文字のカーソルを左上に置く。終わりの行が文字画面の上から並ぶ）→ 引数を読む（下の「止まり方」。外れは stage＝args で、enter を呼ばない）→ gfx2_display_enter(0, &a, &gen)。
 2. gfx2_session_info は adapter_gen が gen、transfer_fmt が GFX2_FMT_INDEX8、colors が 16。gfx2_head_info は mode_id と scanout_sid が 0 でない。この mode_id を home と呼ぶ。
 3. n＝gfx2_mode_count(a, 0, display_fmt) が 1〜4。gfx2_mode_get を n 件取り、添字 n は INVAL で out に置いた番兵が残る。home の id が 1 件ある。
 4. gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw) → gfx2_surface_desc の w・h が home の mode の値。
@@ -516,7 +517,7 @@ I/O とページの模型の決定。K1a-台の表に足すのは route の行�
 
 図柄。番号は 0〜15（転送は 1 画素 1 byte）。host の gfx2_pc98_pixels と同じなのは 3 つで、最終行の x＝0〜15 の番号 x、部分 present の x＝7・8 の 2 画素、全面の地の番号（1 回目が 5、2 回目が 10）。印 5 つと、番号 8 の 0x555555 は、画面で向きと番号を見分けるためのゲストだけの入力で、host には無い。A は地が番号 5 で、16×8 の印を 5 つ置く。左上 (0, 0) に 1、右上 (w−16, 0) に 2、左下 (0, h−8) に 4、右下 (w−16, h−8) に 7、中央 (w/2−8, h/2−4) に 3。B は全部の画素が 15−A（地は 10。4 面のどの bit も A の逆）。GET と画面で見る 6 点は、地 (w/4, h/4) と、印の中の (8, 4)・(w−8, 4)・(8, h−4)・(w−8, h−4)・(w/2, h/2)。
 
-止まり方。採取点では api->kbd_getchar() で 'n' を待つ（負の戻りと 'n' 以外は捨てる。rshell の間の待ちが時間切れで返す空白では進まない）。enter の成功から leave の戻りまで、kprintf と文字の面への書込みはしない（文字は図柄に重なり、mode の切替で消える）。合図は出さない。隣り合う採取点の期待は必ず違うので、早すぎた採取は期待の外れで分かる。
+止まり方（2026-12-11 に書き換え。当初は kbd_getchar の 'n' 待ち）。採取点では画面を決まった秒数だけ保ち、次へ進む。秒数は引数で決まり、引数なしは 5 秒（PC-98 は 9 点で 45 秒。ユーザーの入口はこの形で、キーは要らない）。`gfx2draw 秒数` は 10 進の数字 1〜4 桁で、値は 1〜9999。それ以外（数字でない字、0、5 桁以上、引数が 2 つ以上）は、enter の前に stage＝args・rc＝1 の失敗にする（下の「失敗」。文字画面のまま FAIL の行が出て、points は 0。文言は機種で同じ）。待ちの間は api->kbd_trygetchar() を読み、'n' が来たらその点を秒数の前に終える（負の戻りと 'n' 以外は捨てる）。進むのは「秒数が過ぎる」か「'n' が来る」の早い方。時刻は api->get_tick() の u32 の差を 秒数×OS32_TICK_HZ と比べ、読みの合間は api->sys_halt() で 1 歩待つ。rshell の間は serial の字も読む（'n' は serial からでも進む）。kbd_trygetchar は時間切れの空白を返さないので、その扱いは要らない。境目は下の「gfx2draw の秒数の段」。enter の成功から leave の戻りまで、kprintf と文字の面への書込みはしない（文字は図柄に重なり、mode の切替で消える）。合図は出さない。隣り合う採取点の期待は必ず違うので、早すぎた採取は期待の外れで分かる。
 
 行。採取点と切替の記録を static に貯め（mode は 4 件までなので、採取点は 17、切替は 4 が上限）、leave の後に kprintf（属性 7）で出す。行の先頭は全部 gfx2draw。
 
@@ -528,9 +529,9 @@ gfx2draw stage=%s rc=%d
 gfx2draw %s rc=%d points=%d
 ```
 
-1 行目は列の 1〜3 の値（fmt は display_fmt）で、失敗の時も出す。まだ取れていない欄は 0。P の行は採取点ごとに 1 行で、番号は 1 から、mode は今の mode の id、寸法と sid は今の DRAW、rc はその画面を作った口の戻り（Z は PUT の submit、N・A・B は present_draw）、show は Z・N・A・B。stale の行は切替ごとに 1 行で、旧 sid と 3 つの戻り（3 つとも採ってから照合するので、外れた時も行が出る）。stage の行は失敗の時だけで、名前は enter・session・head・modes・screen・palette・put・get・part・fill・pixel・flip・mode-set・stale・new-screen・palette-get・leave、rc は口の負の戻り（照合の外れは 1）。最後の行は PASS か FAIL、rc は 0 か 1、points は通った採取点の数（PC-98 は 9）。PASS はプログラムが自分で決める分だけの合格。
+1 行目は列の 1〜3 の値（fmt は display_fmt）で、失敗の時も出す。まだ取れていない欄は 0。P の行は採取点ごとに 1 行で、番号は 1 から、mode は今の mode の id、寸法と sid は今の DRAW、rc はその画面を作った口の戻り（Z は PUT の submit、N・A・B は present_draw）、show は Z・N・A・B。stale の行は切替ごとに 1 行で、旧 sid と 3 つの戻り（3 つとも採ってから照合するので、外れた時も行が出る）。stage の行は失敗の時だけで、名前は args・enter・session・head・modes・screen・palette・put・get・part・fill・pixel・flip・mode-set・stale・new-screen・palette-get・leave、rc は口の負の戻り（引数と照合の外れは 1）。最後の行は PASS か FAIL、rc は 0 か 1、points は通った採取点の数（PC-98 は 9）。PASS はプログラムが自分で決める分だけの合格。
 
-失敗。最初の 1 つで止め、その stage と rc を控える（後から書き換えない）。gfx2_display_leave は、成功した enter に対して 1 回だけ呼ぶ。enter が失敗した時は呼ばず、列の 8 の leave 自身が失敗した時は呼び直さない（stage＝leave）。途中の失敗の後片付けで呼んだ leave の戻りは見ない（控えた stage と rc のまま）。その後、1 行目、そこまでの P・stale の行、stage の行、FAIL の行を出して 1 を返す。キーは待たない。
+失敗。最初の 1 つで止め、その stage と rc を控える（後から書き換えない）。gfx2_display_leave は、成功した enter に対して 1 回だけ呼ぶ。enter が失敗した時は呼ばず、列の 8 の leave 自身が失敗した時は呼び直さない（stage＝leave）。途中の失敗の後片付けで呼んだ leave の戻りは見ない（控えた stage と rc のまま）。その後、1 行目、そこまでの P・stale の行、stage の行、FAIL の行を出して 1 を返す。採取点の待ちには入らない。
 
 合否の分け。
 
@@ -553,9 +554,9 @@ PC-98 の期待（プログラムの出力から作らない値。番号の色�
 |A|地 077、左上 007、右上 700、左下 070、右下 777、中央 707。|
 |B|地 F00、左上 FF0、右上 0FF、左下 F0F、右下 555、中央 0F0。|
 
-走らせ方。標準4面が選ばれる構成の NP21/W で（pc98emu の std の ini は PEGC が選ばれるので、使い捨ての HDD でゲストの /etc/system.cfg を GFX=pc98 にして reset する。`gfxmode pc98`。GFX=auto のまま PEGC が選ばれると fmt=0 の mode が無く stage＝session で FAIL。2026-12-09 の req224）、CUI のシェルに gfx2draw と打つ（rshell の口から起動する時は後ろに行を積まない。待ちは rshell の間 serial の文字も読む）。その後は次の順（道具は既存の物だけで、プログラムと PM の間に別の合図は置かない）。
+走らせ方。標準4面が選ばれる構成の NP21/W で（pc98emu の std の ini は PEGC が選ばれるので、使い捨ての HDD でゲストの /etc/system.cfg を GFX=pc98 にして reset する。`gfxmode pc98`。GFX=auto のまま PEGC が選ばれると fmt=0 の mode が無く stage＝session で FAIL。2026-12-09 の req224）、CUI のシェルに `gfx2draw 600` と打つ（道具の形。1 点の保持は 600 秒で、点の区切りは今までどおり道具の 'n' が握る。道具は 1 の採取期限の内に撮って 'n' を送るので、枠が混んでも撮り遅れのまま先へは進まない。引数なしの走行は点ごとには撮らず、終わりの行と所要だけを見る。rshell の口から起動する時は後ろに行を積まない。待ちは rshell の間 serial の文字も読む）。その後は次の順（道具は既存の物だけで、プログラムと PM の間に別の合図は置かない）。
 
-1. 採取点ごとに、起動か前の 'n' から 2 秒以上置いて /api/screenshot と /api/gdc を 1 回ずつ採り、P の番号（1 から順）を付けて画像と GDC の応答を保存する。保存の後に POST /api/key の text=n を 1 回だけ送る。これを P の数（PC-98 は 9）だけ繰り返す。
+1. 採取点ごとに、起動か前の 'n' から 2 秒以上置いて /api/screenshot と /api/gdc を 1 回ずつ採り、P の番号（1 から順）を付けて画像と GDC の応答を保存する。保存の後に POST /api/key の text=n を 1 回だけ送る。これを P の数（PC-98 は 9）だけ繰り返す。採取期限は 1 点につき 300 秒（道具の時計で、起動の行か前の 'n' を送った時から、その点の 'n' を送るまで。保持の 600 秒の半分）。速度の条件: 採取の走行はエミュレータを等速で回す（早回しや速度の上限を外す設定は切る。道具の 300 秒がゲストの 600 秒より先に来るのは、ゲストの時計がホストの 2 倍より速く進まない時だけ）。速度を確かめられない枠では採取の走行をしない。期限の確かめは 'n' を送る直前に行う（撮る前に見るだけでは、撮影と保存が長引いた時に遅れた 'n' が出る）。期限を超えた点では 'n' を送らず、そこで走行を打ち切る（保持が切れるとプログラムが自分で次の点へ進み、遅れた 'n' がもう 1 点進めるので、番号と画面の対応が崩れる）。打ち切った走行は照合に使わず、枠を作り直して最初から採り直す。速度の条件と、送る直前の期限の確かめは、起動の行を替えるだけでは入らないので、PC-98（pc98emu）と PowerMac（手順 5）の両方の採取の依頼に書く。
 2. 最後の 'n' の後、文字画面に最後の行（PASS か FAIL）が出たのを確かめ、次のシェルの入力の前に、文字画面と /api/gdc を採って保存する（leave の後の disp_page・access_page の 0・0 はここで見る）。
 3. シェルに 1 行打ち、文字画面をもう 1 枚採る（R）。
 4. P の行の番号と、保存した画像・GDC の番号を対応させて照合する。
@@ -566,11 +567,106 @@ PC-98 の期待（プログラムの出力から作らない値。番号の色�
 - GFX2-K1C-P3 の 3 点は K1a-統合の host の fixture（gfx2_pc98_bind・gfx2_draw_abi）の物で、このプログラムの走行を閉じる条件にしない。番号 8 の 0x555555 は、その 1 点目の入力（色の番号も、丸めの掛かる値も）とは別の物で、GFX2-K1C-P3 の照合の代わりにならない。
 - このプログラムで閉じない行。GFX2-K0B-ORIGIN-FOLLOWUP（原点が 0 でない実機の SAD）、GFX2-L0-MODE-STALE（SDK の旧 screen。M2）、SURFACE-BUNDLE-GUEST（v1 の束の lease。専有の間は BUSY なので同じ走行に混ぜない）。
 
+### gfx2draw の秒数の段（2026-12-11）
+
+ユーザー指示（2026-12-11、fable reviewer のセッション経由）「画面確認にキー入力は？」「秒数で遷移するようにするべき」で、採取点の進め方をキー待ちから秒数に替える。既定の 5 秒は PM の決定。実装は 1 段（§4 の K1a-ゲスト秒数）。
+
+**形。** 上の「止まり方」のとおり。引数なしの `gfx2draw` は各点を 5 秒保って自分で進み（PC-98 は 9 点で 45 秒）、`gfx2draw 秒数` はその秒数、どちらも 'n' でその点を先へ進められる。機種の分けは無く、PC-98 と PowerMac で同じソース・同じコマンド・同じ引数・同じ秒数。もっと小さい形 2 つは採らない。引数を持たずに道具が時刻で撮る形は、P1→P2 と P5→P6 が画面の見た目で区切れず、枠が混むと撮り遅れる。「0 はキーだけ」の特別扱いは、長い秒数で足りるので要らない。
+
+**変えない物。** 待ちの間に何も出さない事、採取点の数と順、図柄、行の書式（stage の名前に args が 1 つ増えるだけ）、合否の分け、kernel・SDK・KAPI（使う口は既にある get_tick・kbd_trygetchar・sys_halt）、登録の 5 か所。
+
+**触るファイル。** userland/diag/gfx2draw.c だけ（+25 行ほど。引数の読み 14、待ち 5、main 5、冒頭の注釈の書き直し）。リポジトリの道具は変えない（tools/rshell_serial.py は cmd の後ろの行をそのまま送る）。pc98emu の採取の道具（req224・req234 の c_keys.py）はリポジトリに無いので、道具の直しは 3 つで（起動の行を `gfx2draw 600` に、採取の走行の速度の条件、'n' を送る直前の期限の確かめ。上の「走らせ方」の 1）、PM が pc98emu への受入の依頼に書く。PowerMac の手順 5 の道具もリポジトリに無い（どの道具で回すかは未確認。回す時の依頼に同じ 3 つを書く）。
+
+**境目。**
+
+```c
+enum { HOLD_SECONDS = 5, HOLD_DIGITS = 4 };
+static u32 hold_ticks;
+
+/* argv[1] は 1〜9999 秒。それ以外は 1（main が stage＝args で失敗にする）。 */
+static int read_hold(int argc, char **argv)
+{
+    u32 s = HOLD_SECONDS;
+    if (argc > 2) return 1;
+    if (argc == 2) {
+        const char *p = argv[1];
+        int n = 0;
+        for (s = 0; *p >= '0' && *p <= '9' && n < HOLD_DIGITS; ++p, ++n)
+            s = s * 10 + (u32)(*p - '0');
+        if (*p || !s) return 1;
+    }
+    hold_ticks = s * OS32_TICK_HZ;
+    return 0;
+}
+
+/* capture() の末尾。今の while (api->kbd_getchar() != 'n') {} と置き換える。 */
+    u32 start = api->get_tick();
+    while ((u32)(api->get_tick() - start) < hold_ticks) {
+        if (api->kbd_trygetchar() == 'n') break;
+        api->sys_halt();
+    }
+```
+
+- main は tvram_clear の後、enter の前に stage＝args で read_hold を呼ぶ。1 が返れば enter を呼ばず、今の失敗の道（report(1) と戻り値 1）へ入る。(void)argc・(void)argv は外す。
+- 範囲。数字 4 桁までなので、秒数×OS32_TICK_HZ は u32 に入る（桁あふれの確かめを別に書かない）。空の引数は値 0 で外れ、5 桁目は残りの字として外れる。
+- 時刻。get_tick は u32 の tick_count をそのまま返す（sdk/kapi.json）。start との差を u32 で比べるので、tick が一周をまたいでも待つ長さは同じ（手本は userland/diag/gfx200_test.c の経過の取り方と userland/diag/gui_busy.c の sys_halt の待ち。100 の値は書かず OS32_TICK_HZ）。
+- sys_halt を挟む理由。PowerMac の USB の鍵盤は idle の仕事が読み、kbd_trygetchar だけの輪では進まない。見るのはシェル付きの構成（KBOOT_SH）だけで、gfx2draw を走らせられるのもこの構成。その中で idle の仕事は 2 つに分かれる（sys/platform/powermac/ppc_kernel.c）。`#if KBOOT_SH && KBOOT_LINK` の像は idle_work_register(pm_link_service_once) で登録し、`#if KBOOT_SH` の中の pm_usb_boot の後、`#if KBOOT_LINK` の側の pm_link_enable_usb から、link_platform.c の pm_link_service_once が pm_usb_poll を呼ぶ。同じ所の `#else`（KBOOT_SH で KBOOT_LINK の無い像）は pm_terminal_work_register が idle_work_register(terminal_service_once) で登録する（terminal_input.c。この 2 つの関数も `#if KBOOT_SH` の中）。どちらも idle_work_register した仕事で、sys_halt の idle_wait_step から回るので、両方の経路で入力が進む。sys_halt は両機種で idle_wait_step を 1 回呼ぶ（PC-98 は sys/kern/sys.c、PowerMac は sys/arch/ppc/exec_kapi.c）。今の kbd_getchar の待ち（sys/kern/input_wait.c）と比べると、PC-98 の CUI で待ちが続く 1 回の反復は、旧が gfx_foreground_poll 1 回（wait_prepare）と idle_wait_step 1 回（wait_step）、新が gfx_foreground_poll 2 回（kbd_trygetchar と sys_halt が 1 回ずつ）と idle_wait_step 1 回。期限は常駐の側が持つので、回数の違いは効かない。もう 1 つの違いは読む順で（旧は手元の鍵盤が先、新は rshell の間 serial が先）、'n' を探すだけの待ちには効かない。
+- rshell。kbd_trygetchar の道（sys/kern/input_legacy.c の legacy_read）に時間切れは無く、無い時は −1 だけを返す。kbd_getchar の待ちが rshell の間に 30 秒で返していた空白（input_wait.c）は来ないので、その扱いは要らなくなる。rshell の間に serial の字も読むのは同じで、順だけが上のとおり変わる（serial が先、次に手元の鍵盤）。
+
+**受入。** 実装者は PC-98 の make all と、c_dialect・ring3_instructions、§6 の「全段」の src_owner・build_sources・include_layers・link_layers。NP21/W は操作しない。ゲストの受入は取り込みの後に PM が pc98emu に頼む（NP21/W、GFX=pc98。道具の時間切れは走行ごとに置く）。所要は道具の時計で測らず、シェルの `time`（userland/shell/cmd_base.c の cmd_time。コマンドの前後の get_tick の差を、戻った後に「real 秒」の行で出す）で、ゲストの tick で見る。エミュレータの速度と通信の遅れは入らず、gfx2draw の出力は増えない。採取点の保持は 1 点につき 秒数×OS32_TICK_HZ tick 以上なので、real の下限は 9 点の合計そのまま。上限は、描画・mode の切替・enter と leave の分の余裕を 9 秒未満と見た値（既定が 6 秒なら 54 秒以上、指定の 1 が 2 秒なら 18 秒以上になり、外れる）。下限か差が外れたら不合格。上限だけを超えた時は合格保留で、合格にも再見積もりだけにもしない（両方の待ちが 1 秒ずつ長い誤りも、差は通って上限だけを超える）。保留の時は、待ち以外の所要 d を別の走行で測る。`time gfx2draw 600` を起動し、直後に 'n' を 9 個続けて送る（保持に入るたびに溜まった 'n' で抜けるので、real が d。PASS・points=9 も見る）。上限を 45.0＋d＋1.0 秒と 9.0＋d＋1.0 秒に置き直し、保留にした 2 つの real を当て直す。それも超えれば不合格。置き直した値は PM がこの表に書く。
+
+|走行|送るキー|合格|
+|---|---|---|
+|1. `time gfx2draw`|無し|「gfx2draw PASS rc=0 points=9」が出て、続く real が 45.0 秒以上 54.0 秒未満。|
+|2. `gfx2draw 600`|道具が点ごとに撮ってから 'n' を 1 回（上の「走らせ方」）|req224 と同じ 9 点の画像・/api/gdc・行と、leave の後の文字画面。採取期限を超えた点があれば打ち切って採り直す（合否にしない）。|
+|3. `time gfx2draw 1`|無し|PASS・points=9 が出て、続く real が 9.0 秒以上 18.0 秒未満。走行 1 の real との差が 35.0〜37.0 秒（余裕の分は差で消える）。|
+|4. `gfx2draw 0`、`gfx2draw 5x`、`gfx2draw 00001`、`gfx2draw 1 2`|無し|4 つとも、文字画面のまま「gfx2draw stage=args rc=1」「gfx2draw FAIL rc=1 points=0」が出る。呼出しごとに、戻った直後の `echo $?` が 1。|
+
+実機 Ra266 の回は別で、下の「観測手順 4 の実機の採り方」（ユーザーの個別承認）。
+
+**変異。** gfx2draw.c を入力に持つ登録検査は c_dialect と ring3_instructions の config_sources だけで、動きを見る検査は無い。host の fixture は足さない（K1a-ゲストと同じ。待ちは KAPI 3 つを呼ぶ 5 行で、模型の方が大きい）。登録検査で落とせる変異は無く、下の壊し方はゲストの受入で見る。
+
+|壊し方|落ちる走行|
+|---|---|
+|秒数の比較が待たずに抜ける|1（real が 45.0 秒に届かない）、2（撮る前に次の点へ進み、期待が外れる）。|
+|秒数の比較が抜けない|1・3（終わらず、道具の時間切れ）。|
+|'n' で進まない|2（'n' の後も画面が変わらず、次の点の期待が外れる）。|
+|引数を読まず、いつも既定|3（real が 18.0 秒以上）、4（走ってしまう）。|
+|既定か、秒数から tick への掛け算が違う|1・3（real が範囲の外）。|
+|範囲の確かめのどれかが無い（0、数字でない字、桁数、引数の数）|4（その呼出しが走ってしまう。0 は待たずに 9 点を抜けて PASS になる）。|
+
+**触る既存の検査と固定。** 回すのは c_dialect と ring3_instructions（pc98）と、§6 の「全段」の src_owner・build_sources・include_layers・link_layers。登録簿・config_sources・変異の目印は変えない（ファイルを足さず、gfx2draw.c を名指しする sources・変異は無い）。gfx2draw.c のハッシュや行の並びへの固定は無い。
+
+**未確認。** 設計者はコードの読みだけで、ビルドと走行はしていない。PowerMac での走行（gfx2draw は PowerMac の像にまだ登録されていない。鍵盤の読みが sys_halt で進む事は読みだけ）。pc98emu の道具の中身（c_keys.py）と、PowerMac の手順 5 の道具。走行 1・3 の余裕の 9 秒は見積もりで、実測は無い（上限を超えた時の扱いは「受入」の合格保留）。溜めた 'n' 9 個で d を測る走行は読みだけ（鍵盤の待ち行列に 9 字が残る事は確かめていない）。エミュレータの速度の設定の名前と確かめ方（NP21/W・PowerMac の側とも）。
+
+**r1→r2 の変更（2026-12-11、sol の照合 r1。要修正、P2 5・P3 2）。**
+
+- P2（走らせ方）: 道具の形に 1 点 300 秒の採取期限を置き、超えた時は 'n' を送らずに打ち切って採り直す、と書いた。PowerMac の手順 5 も同じ規則を使う。
+- P2（受入の所要）: 道具の時計をやめ、シェルの `time` でゲストの tick を測る。走行 1 は 45.0〜54.0 秒、走行 3 は 9.0〜18.0 秒、差は 35.0〜37.0 秒。等速の設定の前提は外した。
+- P2（実機の復旧）: 起動から 2 分は連絡だけ。ノートは先行の rshell_serial.py が終わってポートを放したのを確かめてから `ver` を送る。
+- P2（PowerMac の入力）: idle の仕事の構成の分岐（KBOOT_LINK の像は pm_link_service_once、無い像は terminal_service_once）を書き、両方とも sys_halt の idle_wait_step で進むとした。
+- P2（完了条件）: §6 の「全段」の src_owner・build_sources・include_layers・link_layers を、§4 の行と受入と検査の一覧に足した。
+- P3（走行 4）: 不正な値に `00001` と `1 2` を足し、呼出しごとの直後に `echo $?` を見る。
+- P3（新旧の待ち）: 共通なのは idle_wait_step だけと書き、読む順と gfx_foreground_poll の回数の違いを並べた。
+- 反論 1（P2 の PowerMac の入力）: 指摘の「ppc_kernel.c の行番号を示す」は、行番号の参照を docs_source_refs が落とすので、関数名と `#if KBOOT_LINK` の場所で書いた。中身は指摘のとおり。
+
+**r2→r3 の変更（2026-12-11、sol の照合 r2。要修正、P2 2・P3 2。r1 の 7 件は直ったと判定、反論 1 と `time` の形は採用可）。**
+
+- P2（採取期限）: 採取の走行の速度の条件（等速。ゲストがホストの 2 倍より速く進まない事）と、'n' を送る直前の期限の確かめを足し、PC-98 と PowerMac の両方の採取の依頼に書くとした（走らせ方の 1、手順 5、触るファイル、§4 の行）。
+- P2（上限の超過）: 再見積もりに回さず合格保留にし、溜めた 'n' 9 個の走行で待ち以外の所要 d を測ってから上限を置き直す、と書いた。下限と差の外れは不合格のまま。
+- P3（PowerMac の構成）: 範囲をシェル付きの構成（KBOOT_SH）に絞り、条件式（KBOOT_SH && KBOOT_LINK、KBOOT_SH の中の KBOOT_LINK と else）と登録する関数名を書いた。
+- P3（新旧の待ち）: 「共通なのは idle_wait_step だけ」を外し、PC-98 の CUI の 1 回の反復の gfx_foreground_poll を旧 1 回・新 2 回と書いた。
+
+**確定（2026-12-11、sol の照合 r3、P1 0）。実装の依頼と受入の依頼に添える物:**
+
+- P2（補測の採否）: 'n' が 1 字欠けても 600 秒の自動の遷移で PASS points=9 になり、膨らんだ d が誤った待ち時間を通し得る。補測は、600 ゲスト秒より前に終わり、9 字の先行投入を確かめられた走行だけを採り、確かめられなければ合格保留を続ける。
+- P3（速度の境目）: ちょうど 2 倍ではホスト 300 秒とゲスト 600 秒が重なる。両機種の採取の依頼に等速の設定の確かめ方を書き、ホストで 300 秒に達した時点でキーを送らずに打ち切る。
+
 ### 観測手順 4 の実機の採り方（2026-12-10）
 
-上の観測手順 4（Ra266 の着地）を、実機で 1 回で回すための形。合格の基準はユーザー決定（2026-12-10）「ありません。確認しなくて良いです。テストとしては画像が表示されればOKで良いです。」に従う。帰線の信号を採る機材は無く、戻り時点とフレームの対応（次の帰線通過での着地）は確かめない。実機 Ra266 の標準4面で gfx2draw の各点の図柄が画面に出れば合格で、それで持越し GFX2-K1A-RA266 を閉じる。製品の kernel・SDK・host の fixture・gfx2draw は変えない。走らせるのは、下の「承認」をユーザーから得た後。
+上の観測手順 4（Ra266 の着地）を、実機で 1 回で回すための形。合格の基準はユーザー決定（2026-12-10）「ありません。確認しなくて良いです。テストとしては画像が表示されればOKで良いです。」に従う。帰線の信号を採る機材は無く、戻り時点とフレームの対応（次の帰線通過での着地）は確かめない。実機 Ra266 の標準4面で gfx2draw の各点の図柄が画面に出れば合格で、それで持越し GFX2-K1A-RA266 を閉じる。製品の kernel・SDK・host の fixture は変えない。gfx2draw は、上の「gfx2draw の秒数の段」が main に入った版を使う（2026-12-11）。走らせるのは、下の「承認」をユーザーから得た後。
 
-**gfx2draw は変えない。** 引数なしの今の走行（全部の採取点で 'n' を待つ）で足りる。ユーザーが実機のキーボードで n を押して進め、点ごとに画面を見る時間は押す間隔で取る。印・自動の進行・シリアルへの出力は足さない。
+**gfx2draw は引数なしで走らせる（2026-12-11 に書き換え）。** 秒数の段の後の版は、各採取点を 5 秒保って自分で次へ進む（9 点で 45 秒）。ユーザーはキーに触らず、画面を見るだけ。印・シリアルへの出力は足さない。当初の形（全部の採取点で 'n' を待ち、ユーザーが実機のキーボードで進める）は、ユーザー指示（2026-12-11）「秒数で遷移するようにするべき」で取りやめた。
 
 **合格の基準。** 見るのはユーザーの目視か、ノートのカメラ（約 5fps、[RA266](../realhw/RA266.md) §3-1）のコマ。PM がカメラのコマで判定し、カメラで見分けられない点はユーザーの返事で決める。
 
@@ -589,18 +685,18 @@ PC-98 の期待（プログラムの出力から作らない値。番号の色�
 - 不合格: どれかの点で図柄が出ない・崩れる、プログラムが FAIL の行を出す、戻らない。
 - 帰線・コマの数・着地の直後の画面は判定しない。水平同期の設定は記録するだけで、合否に使わない。
 
-**予行（2026-12-10、pc98emu req234）。** 実機の前に、同じ成果物（e5e8e66）で手順 2・5・6・7 を NP21/W で回した。コマンドは rshell_serial.py（--port は aidebug）でそのまま通り、各 `echo $?` は 0、gfx2draw は 9 回とも期待の画面で PASS points=9、system.cfg は原本と同じに戻った。読み方の注意: gfxmode は GFX の行を消して末尾に足す（7 の cp で順も戻る）。`[crt] 09a8=` の行は GFX=pc98 の回に限らず毎回出る。rshell の応答には前後に `OS32: owner-start`・`owner-exit … leftover=0` の行が付く（差の行や FAIL ではない）。reboot の応答には次の起動の shell の行が続く。
+**予行（2026-12-10、pc98emu req234）。** 実機の前に、同じ成果物（e5e8e66）で手順 2・5・6・7 を NP21/W で回した。コマンドは rshell_serial.py（--port は aidebug）でそのまま通り、各 `echo $?` は 0、gfx2draw は 9 回とも期待の画面で PASS points=9、system.cfg は原本と同じに戻った。読み方の注意: gfxmode は GFX の行を消して末尾に足す（7 の cp で順も戻る）。`[crt] 09a8=` の行は GFX=pc98 の回に限らず毎回出る。rshell の応答には前後に `OS32: owner-start`・`owner-exit … leftover=0` の行が付く（差の行や FAIL ではない）。reboot の応答には次の起動の shell の行が続く。この予行の gfx2draw はキー待ちの版。秒数の段の後の版の走行は、順の 2 でやり直す（設定の切替と戻しの予行はそのまま使える）。
 
 **記録する物。** ver の Commit と Image CRC、/etc/system.cfg（前・観測中・後）、gfx2draw の行、見たコマの名前（かユーザーの返事）、水平同期の設定（GFX=pc98 で起動した回の /var/log/boot.log の `[crt] 09a8=` の行をそのまま。RA266 §1-1 の 31kHz は 09a8=81。行が無ければ「採れず」と書く）。
 
 **実機に入れる物と順。** 実機の処理は .claude/skills/os32-realhw-update の形でノートのセッションに頼む（PM は ssh で流さない）。証拠はノートの ~/os32-tmp/evidence/<日付>/gfx2-k1a-ra266/。rshell_serial.py の終了コードは往復が成り立ったかを示すだけなので、下で「rc＝0」と書いたコマンドは、直後に別の cmd で `echo $?` を送ってゲストの rc を採り、0 でなければ先へ進まない。
 
 1. PM が下の「承認」と「止まった時の復旧」をユーザーに出し、返事を得る（復旧用の FD の所在もここで聞く）。
-2. 入れる版を決める。gfx2draw が入っている main（b4f1cec 以降）の VERIFIED の SHA。その成果物を pc98emu に頼み、NP21/W（GFX=pc98）で起動して、シリアルの `ver` の Commit と Image CRC を採る（実機に入れるのと同じ成果物。下の「承認」の更新の条件）。続けて `gfx2draw` に 'n' を 9 回送り、PASS・points=9 で終わる事を見る。
+2. 入れる版を決める。gfx2draw の秒数の段が入っている main の VERIFIED の SHA。その成果物を pc98emu に頼み、NP21/W（GFX=pc98）で起動して、シリアルの `ver` の Commit と Image CRC を採る（実機に入れるのと同じ成果物。下の「承認」の更新の条件）。続けて引数なしの `gfx2draw` をキーを送らずに走らせ、PASS・points=9 で終わる事を見る。
 3. 実機の今の状態を採る（読むだけ）: ver、/etc/system.cfg、/var/log/boot.log。PM が世代を照合する（os32-realhw-update §0 の 3）。続けて、復旧に使う物を照合する。ver の Commit（今の版）の成果物がノートにあり、その Commit と Image CRC が ver と同じ事（無ければ tools/ci_fetch.sh で取る）。復旧用の FD がユーザーの手元にあり、どの版の物かが分かっている事（1 の返事）。どちらかが欠けたら 4 へ進まない。
 4. 実機を 2 の SHA に更新する（同 §1 の順: boot → 再起動 → ver → 全体 → sys → 再起動 → ver・SERVICES_READY・mem）。ver の Commit と Image CRC が 2 と同じ事。
 5. 設定の控えと切替。`cat /etc/system.cfg` をノートに保存（原本の写し）→ `cp /etc/system.cfg /etc/system.cfg.k1a`（rc＝0）→ `gfxmode pc98`（rc＝0）→ reboot → ver → `cat /etc/system.cfg` が GFX=pc98 → boot.log の `[crt] 09a8=` の行を採る。
-6. 走行。ノートが `rshell_serial.py --port /dev/ttyUSB0 --timeout 1800 cmd gfx2draw` を流し（--port は必須。ノートのシリアルのポート）、流した時刻を返す。PM が起動を伝えたら、ユーザーが下の「ユーザーの操作」を行う。ノートは返った行（1 行目、P・stale の行、PASS か FAIL の行）を保存する。
+6. 走行。ノートが `rshell_serial.py --port /dev/ttyUSB0 --timeout 300 cmd gfx2draw` を流し（--port は必須。ノートのシリアルのポート。300 秒は 45 秒に余裕を足した全体の上限）、流した時刻を返す。PM が起動を伝え、ユーザーは下の「ユーザーの見方」で画面を見る（キーは使わない）。ノートは返った行（1 行目、P・stale の行、PASS か FAIL の行）を保存する。
 7. 戻し。`cp /etc/system.cfg.k1a /etc/system.cfg`（rc＝0）→ `diff /etc/system.cfg /etc/system.cfg.k1a`（rc＝0）→ reboot → ver → `cat /etc/system.cfg` が 5 で保存した原本の写しと同じ（ノートで照合。GFX の行が元から無い時も、これで元に戻る）→ `rm /etc/system.cfg.k1a`（rc＝0）。版は 4 の main のまま残す（通常の更新）。
 8. PM がカメラのコマ（とユーザーの返事）で判定し、下の形で記録する。
 
@@ -608,21 +704,20 @@ PC-98 の期待（プログラムの出力から作らない値。番号の色�
 
 採り直し（コマが取れていない時など）。7 の前なら 6 から。7 の後なら 5 から。6 が FAIL の行で終わった時は、行を保存して 7 へ進む（走らせ直さない）。
 
-**ユーザーの操作（6 の中）。** P1→P2 と P5→P6 はどちらも黒い画面で、見た目が変わらない。画面の変化を待たず、一定の間隔で押し、押した回数で点を数える。
+**ユーザーの見方（6 の中。2026-12-11 に書き換え）。** キーには触らない（'n' を押すとその点が早く終わり、下の時刻がずれる）。各点は 5 秒（カメラのコマが取れる長さ）。P1→P2 と P5→P6 はどちらも黒い画面で見た目が変わらないので、黒は 10 秒続く。
 
-1. PM が起動を伝え、画面が黒くなったら、5 秒置いて実機のキーボードで n を押す（1 回目）。
-2. その後も 5 秒ごとに n を押し、全部で 9 回押す（カメラのコマが取れる間隔）。押した後に出る画面は下の表。
-3. 図柄が出ない・崩れた回があれば、何回目の後かを PM に伝える。表で図柄か文字画面が出るはずの回（2・3・6・7・8・9 回目）で、押して 1 分たっても出ない時は、そこで止めて PM に伝える。
+1. PM が起動を伝えたら、画面を見る。出る順と時刻の目安は下の表（mode の切替と描画の分だけ後ろへずれる）。
+2. 図柄が出ない・崩れた点があれば、どの点かを PM に伝える。起動から 2 分たっても文字画面と gfx2draw の行に戻らない時は、そこで PM に伝える（連絡だけ。電源やキーには触らない）。
 
-|押した回数|1|2|3|4|5|6|7|8|9|
-|---|---|---|---|---|---|---|---|---|---|
-|その後の画面|黒（P2）|A（P3）|B（P4）|黒（P5）|黒（P6）|A（P7）|B（P8）|A（P9）|文字画面と gfx2draw の行|
+|起動からの秒（目安）|0〜10|10〜15|15〜20|20〜30|30〜35|35〜40|40〜45|45〜|
+|---|---|---|---|---|---|---|---|---|
+|画面|黒（P1・P2）|A（P3）|B（P4）|黒（P5・P6）|A（P7）|B（P8）|A（P9）|文字画面と gfx2draw の行|
 
 **止まった時の復旧（承認の時に示す）。** どの行も、それ以上触らずに状態を報告してから始める。
 
 |止まった所|残る状態|復旧|担当|
 |---|---|---|---|
-|6 でプログラムが戻らない（図柄か文字画面が出るはずの回で、'n' を押して 1 分たっても出ないとユーザーが伝えた時。ノートの 1800 秒は全体の上限）|GFX=pc98 のまま。HDD の中身は 5 の後と同じ。|ノートが `ver` を 1 回試す。応答が無ければ電源の入れ直し → HDD から起動（GFX=pc98 の CUI）→ 7 の戻し。結果は不合格（戻らない点を記録）。|電源はユーザー、ほかはノート。|
+|6 でプログラムが戻らない（起動から 2 分たっても文字画面に戻らないとユーザーが伝えた時。2 分は連絡の目安で、ノートの 300 秒が全体の上限）|GFX=pc98 のまま。HDD の中身は 5 の後と同じ。|2 分の時点では、6 の rshell_serial.py がまだ同じシリアルを読んでいる。ノートは、そのコマンドが終わり（300 秒の時間切れか EOT）、ポートを放したのを確かめてから `ver` を 1 回試す。応答が無ければ電源の入れ直し → HDD から起動（GFX=pc98 の CUI）→ 7 の戻し。結果は不合格（戻らない点を記録）。|電源はユーザー、ほかはノート。|
 |5・7 の再起動の後、shell に来ない|設定が切替の途中か、戻しの途中。|電源の入れ直しで HDD から起動を 1 回試す。来なければ FD から起動し、HDD の /etc/system.cfg を控え（system.cfg.k1a）か原本の写しから戻す。|電源と FD はユーザー、コマンドは PM が示してノートが流す。|
 |4 の再起動（1 回目・2 回目のどちらでも）の後、shell に来ない|/boot だけ、または全体が新しい版。/boot/vmkernel.old は置いてあるだけで、HDD のローダは選ばない。/boot だけを戻すと、2 回目の後は新旧が混ざる。|ノートの配備元を、3 で照合した前の版の成果物に切り替える。FD から起動し、`sfs lan on` → `sfs run hsync --root /hd0 --verify --no-backup` で一式を戻す（FD 起動では --no-backup が無いとカーネルを置き換えない。docs/REALHW_FORMAT_UPDATE.md §3 の経路）。終了が成功で errors=0 の後だけ HDD から起動し、ver の Commit と Image CRC が 3 の値と同じ事を照合する。|電源と FD はユーザー、コマンドは PM が示してノートが流す。|
 
@@ -634,7 +729,7 @@ PC-98 の期待（プログラムの出力から作らない値。番号の色�
 |/etc/system.cfg の一時の変更と戻し（控えの作成と削除、gfxmode、再起動 2 回）|上の個別承認に含めて頼む。|
 |実機の状態の採取と、VERIFIED の SHA への更新・再起動|要らない（「実機 Ra266 の情報収集とカーネルの更新」の行。条件は、同じ成果物で NP21/W が起動してシリアルで ver が返る事で、順の 2 の Commit と Image CRC で確かめる）。|
 |配置の世代・ABI が実機の今の版と変わる更新|手順を先に示す（同じ表の行）。3 の照合で当たると分かったら、4 の前に止めてユーザーへ。|
-|キーボードの n、画面の目視、電源、FD|ユーザーが行う（物理操作）。画面はノートのカメラで PM が見てもよい。|
+|画面の目視、電源、FD（キーボードは使わない）|ユーザーが行う（物理操作）。画面はノートのカメラで PM が見てもよい。|
 |HDD の作り直し、settings.db の削除、手順の外の上書き|しない。|
 
 **結果の書き方と持越しの閉じ方。**
@@ -717,6 +812,7 @@ PC-98 の期待（プログラムの出力から作らない値。番号の色�
 - §4・§5（2026-12-08、K1a のゲストの観測プログラム。K1a の全段が main に入った後、§5 の観測手順 1〜3 を NP21/W で回すプログラムが無かった）: userland/diag/gfx2draw.c の仕様を §5 の「ゲストの観測プログラム」に、段を §4 の K1a-ゲストに足した。呼ぶのは sdk/include/os32/os32_gfx2.h の口だけで、SDK の library はリンクしない。採取点は 'n' のキー待ち、行は leave の後、合否はプログラムが決める分（rc・STALE・寸法・GET・色表）と画面写真で見る分（front の色、文字画面）に分けた。手順 1 の count/get を enter の直後に置く事、番号 8 を 0x555555 にする事、home へ戻した後の A の 1 点は、この節で足した。手順 4 は同じプログラム、手順 5 は K1b の of_fb の段が同じソースを登録する。
 - §4・§5（2026-12-08、上のゲストの観測プログラムへの sol のレビュー。要修正、P2 3・P3 3）: P2。手順 2 の「呼出し直後」の採取の分担を明記した（NP21/W は安定した画面と DP/WP、A4h の時点の転送の完了は host、戻り時点とフレームの対応は手順 4。分担そのものは「行ごとの受入の段」の H の行に前からある）。手順 4 の対応づけの方法は決めず、GFX2-K1A-RA266 を閉じる前提と書いた。FILL の rop（PATCOPY）、PUT・GET の op の欄、GET の done の数を書いた。走らせ方に、leave の後の /api/gdc の採取、点ごとの画像と GDC の保存、'n' を採取の後に 1 回、を足した。P3。途中の失敗の 1 行目の欄は 0、leave は成功した enter に 1 回、最初の stage と rc を保つ。host と同じ部分（最終行の 16 番号・部分 present・地 5 と 10）とゲストだけの入力（印 5 つ・番号 8 の色）を分けて書いた。台帳の行を GFX2-K1A-GUEST・GFX2-K1A-RA266 の名前で引いた。
 - §5（2026-12-10、観測手順 4 の実機の採り方。持越し GFX2-K1A-RA266 を閉じる前提の「戻り時点とフレームの対応づけ」が未定だった）: 設計者の案（戻りの直後の印と外部の撮影。sol のレビュー r1・照合 r2 で、実信号の VSYNC・映像・戻りの信号を同じ記録に採る形まで進めた）は、ユーザー決定 2026-12-10「ありません。確認しなくて良いです。テストとしては画像が表示されればOKで良いです。」で取りやめた。機材は無く、戻り時点とフレームの対応は確かめない。合格の基準を「実機 Ra266 の標準4面で gfx2draw の各点の図柄が表示される」に替え、手順 4 の行、H 全面 flip の行、手順 2 の分担、観測プログラムの段落、記録の先、決定 46 を揃えた（持越しの台帳の GFX2-K1A-RA266 の行も同じ基準に）。簡略の版への sol の照合（要修正、P2 6）の直しも入れた: 手順 2 の前半を安定した画面の採取に、rshell_serial.py の --port、n は一定の間隔で 9 回押して回数で点を数える、設定の切替・戻しが失敗した時の戻し、更新の後に起動しない時は前の版の配備元から FD で一式を戻す。gfx2draw は変えない（引数なしでユーザーが n を押して進める）。§5 の末尾の節に残したのは、実機の順と戻し（設定の控えと復元、ゲストの rc、前の版と復旧用の FD の照合）、止まった時の復旧、予行の ver・Image CRC、承認、記録の先。
+- §4・§5（2026-12-11、gfx2draw の採取点の進め方。ユーザー指示（fable reviewer のセッション経由）「画面確認にキー入力は？」「秒数で遷移するようにするべき」）: 採取点をキー待ちから秒数に替えた。引数なしは 5 秒（PM の決定。9 点で 45 秒）で、キーは要らない。`gfx2draw 秒数`（1〜9999）で長さを替えられ、'n' はその点の早送りに残した（エミュレータの道具は `gfx2draw 600` と 'n' で、点の区切りを今までどおり握る）。外れた引数は stage＝args の失敗。待ちは get_tick の差・kbd_trygetchar・sys_halt で、rshell の時間切れの空白の扱いは要らなくなった。実装の段は §5 の「gfx2draw の秒数の段」と §4 の K1a-ゲスト秒数。止まり方、観測プログラムの段落、列の 1、走らせ方、§4 の K1a-ゲストの行、「観測手順 4 の実機の採り方」（引数なしで起動して 9 点を見るだけ。キーは使わず、ノートの上限は 300 秒）を揃えた。設計者はコードの読みだけで、走行はしていない（未確認は同じ節）。sol の照合 r1（要修正、P2 5・P3 2）と r2（要修正、P2 2・P3 2）の直しは、同じ節の「r1→r2 の変更」「r2→r3 の変更」。
 - §2.1〜§2.4・§4〜§6（2026-12-06、K1c の洗い出し 35 件。実装をさせずに K1c の範囲の残りを全部洗い、1 回で決めた。基準は今のコードの動きを変えない方、比べる今の動きが無い所は仕組みが少ない方）: 色の適用口の入口は display.c（詳細8 の欄31 の行を揃えた）。head の今の mode の欄の書き手は K1c-bind で、K1c-登録は 357 の 2 つの出所を照合する。361 は既存の check_one を共用し、負 rc では how を書かない。部分確定の端 byte は saved から作り、VRAM を読まない。LOST の間の mode_set は DRAW の sid でも既存の経路のまま（INVAL は OK の間）。親の復帰の画面は DRAW の像で、「譲る前と同じ」は全面を書いた親。R の失敗の回数は装置の故障でない注入の値。旧 shutdown の後の lease は raw 親と専有親で分けた。§5 に行ごとの受入の段の表（K1c は HAL と代わりの callback、製品の plane・DP/WP は K1a-統合）。read_scan の後の WP は今の旧 flip の規則。再生成の失敗は正の 1 で返し、包みが負だけを返す。切替の前から欠けていた raw の role は欠けたままで、bind は確かめない。色の更新は非空・rgb 必須。bind 中の S の free は既存のまま（CLOSING は scan の参照か未完の fence がある時）。DRAW の desc の usage は helper の値のまま。④の後の色の失敗は⑤の 1 つの出口に合流。dirty の列挙は上から下・左から右で、1 矩形は要求と画面の交差が全部 dirty の時だけ。色鍵は転送元の値で比べる。欄31 は count を N と比べない。copy_window は行の ag を比べず、寸法 0 以下は INVAL。capture の rows の失敗は IO で子を起動しない。物理の前の出口の再生成の失敗は元の rc のまま（v1 は unready の role が INVAL、v2 の alias は既存の rebind が作り直す、を書き分けた — sol のレビューの P2）。§4 の K1c の欄の直呼びから front を外し（front と DAC は K1a-統合）、WM の lease の交換と通知は M2b に揃えた（同 P2）。旧色入口は下位 4 bit を取って ×17。色の影はシステムに 1 配列のままで enter が既定に戻す。stub の NOSYS を固定する検査に gfx2_mpeg_prefix を足し、gfx2_draw_abi は、欄2 で装置の登録の状態と出力を、欄 25 で予約の文脈ごとの rc を照合する（どちらも K1c-登録。欄 25 は出力の引数が無いので番兵の照合は移さない — sol のレビューの P2）。持越しの WM の 4 変異は M2b。
 - §2.1: 切替の口の持ち主。設計は tx と 7 つの提供者の口を求めたが、実装済みの K0b は session の 6 欄で、合う宣言が無かった。bind_screen の 3 手と native_release の 1 欄に決めた。
 - §2.1: binding を持つ親の退避と復帰の手順と持ち主（K1c の停止 1・2 件目と同じ型）。bind する時点を 3 つに決め、K1c が capture_parent・restore_parent に足す順を書いた。確定画素の読戻しは持たない（4面の読戻しは WP を旧 flip の規則で戻し、専有の front の反対に揃わないため。§2.1）。
