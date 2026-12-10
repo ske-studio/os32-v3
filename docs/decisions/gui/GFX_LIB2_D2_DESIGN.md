@@ -940,7 +940,7 @@ return DISPLAY_V1_PALETTE_OK() ? gfx2_palette_update_v1(a, first, count, rgb) : 
 |sys/hal/gfx/gfx_core_api.inc|旧 88・旧 174 の apply_palette の枝に門。|2|
 |sys/hal/gfx/gfx_core.c|capture_parent の条件の 1 語。|1|
 |直さない|sys/dev/video/of_fb/ の 3 本、session_palette.c・display.c・draw_bind.h・display_provider.h、geforce_body.c・geforce_module.c、sys/dev/video/geforce/display/（送り項目の変異は置換だけ）。|0|
-|試験の fixture|tests/support/fixtures/gfx2/ の gfx2_gf_route.c・gfx2_gf_display.c・gfx2_of_session.c・gfx2_of_model.inc（旧 89 の模型）・gf_v2_display.c（gfx2_gf_palette・gfx2_gf_home・gfx2_lost の共用）。gfx2_gf_pll.c と gfx2_present_retry.c は直さない（変異の登録だけ）。|(7)|
+|試験の fixture|tests/support/fixtures/gfx2/ の gfx2_gf_route.c・gfx2_gf_display.c・gfx2_of_session.c・gfx2_of_model.inc（旧 89 の模型）・gf_v2_display.c（gfx2_gf_palette・gfx2_gf_home・gfx2_lost の共用）。gfx2_present_retry.c は直さない（変異の登録だけ）。gfx2_gf_pll.c と、gfx2_gf_recover と共用の gf_modeset_endpoint.h は、起草の時は対象外だったが、下の「K1b-色2 の実装の欠けの埋め」で直す。|(7)|
 |試験の runner|tests/gfx/gfx2_gf_route.py（終了番号 10 の失敗名）、tests/gfx/gfx2_gf_display.py（場合の数を 9 から 13 へ）、tests/gfx/gfx2_of_session.py（走行の字 r・s）、tests/gfx/gfx2_gf_palette.py（終了番号 7・8 の失敗名）。|各 1|
 |登録|tests/registry.toml の 6 検査（gfx2_gf_route・gfx2_gf_display・gfx2_of_session・gfx2_gf_palette・gfx2_gf_pll・gfx2_present_retry）の mutations。sources は fixture が新しく読むヘッダが出た時だけ。|(7)|
 
@@ -961,7 +961,7 @@ return DISPLAY_V1_PALETTE_OK() ? gfx2_palette_update_v1(a, first, count, rgb) : 
 |of_fb の旧口の門|gfx2_of_session（走行の字 s。同じく共通の部分の前で分ける）|番号 3 と 16 の画素を別々の位置に出しておき、2 つを別々に照合する。grant が開いている持ち主の旧 174（番号 16、1 色）は 0 で、GET(16) が ×17 の値、番号 16 の物理の画素がその最近の番号に変わり（再提示）、番号 3 の画素は前のまま。旧 88（番号 3）も届き、GET(3) が ×17 の値、番号 3 の画素が変わり、旧 89 が入力の 4 bit（「legacy palette open」）。旧 89 の入口の palette_get は fixture の模型に無いので、gfx2_of_model.inc に足す（模型の旧の影の配列を読むだけ。今の palette_get_all・palette_shadow_set の模型と同じ配列）。門を閉じる手は、提供者の grant の取消し（製品の display_provider_raster_reset。HAL が leave と init で呼ぶ口）を fixture から直に呼ぶ（appslot_gfx_access(0) では of_fb の門は閉じない。門の条件は display_provider_present_ok の「公開の init の持ち主」）。閉じている間は、旧 174（番号 16）が BUSY で GET(16) と番号 16 の画素が前のまま（「legacy 174 closed」）、旧 88（番号 3）の後も GET(3) と番号 3 の画素が前のまま（「legacy 88 closed」）。|
 |of_fb の LOST の間の旧口|gfx2_of_session（既存の走行 f の「LOST grant」の後に足す）|旧 174（番号 16）は INVAL、旧 88 の後も影（gfx2_pal）は前のまま、提供者の呼出しは増えない（「LOST legacy palette」）。今の製品でも同じ戻りで、戻りを固定するだけの照合（変異は付けない）。|
 |GF の native の口の単体|gfx2_gf_palette（gf_v2_display.c の旧 fixture。gfx2_gf_home・gfx2_lost と共用）|INDEX8 の head が無い所で gf_v2_apply_palette を直に呼ぶと 0・書込みの模型 0 回・cache がその値・pal_set が 1（終了番号 8「native palette keeps table」）。既存の「INDEX8 の head が無い時の gf_v2_palette は NOSYS・書込み 0 回・pal_set は 0」の行は期待を変えず、終了番号だけ 4 から専用の 7（「v2 palette without indexed head」）に替える（今の runner の失敗名は 5 だけで、4 には名前が無い）。順は、既存の NOSYS の行の後に native の口の行。native の口の行の後で、cache（g->pal の触った範囲）と pal_set を呼ぶ前の値（0）に戻し、書込みの数（pal_calls）も 0 に戻す（戻さないと、次の「head 1 を INDEX8 にする mode の設定」が cache を当てて LUT を 1 回書き、既存の「pal_calls が 1」が落ちる）。|
-|GF 表示の送り項目|gfx2_gf_pll（gfx2_gf_pll.c の probe(0,0,1)。本物の gf4_set_mode）|走行は足さない（既存の失敗名「gf pll」）。|
+|GF 表示の送り項目|gfx2_gf_pll（gfx2_gf_pll.c の probe(0,0,1)。本物の gf4_set_mode）|走行は足さない（既存の失敗名「gf pll」）。mode の設定が誤って成功した時も probe が戻りを照合できるように、成功の側の 3 つの口の模型を「届いたら trap」から数の記録に替える（下の「K1b-色2 の実装の欠けの埋め」）。|
 
 新しい製品の変異 9 件（登録の形。old は置換先のファイルに 1 回だけ当たる断片。「今のコード」は main add4a06 に 1 回だけ当たる事を grep で確かめた。「新設の行」は (5) の断片の行で、今のコードには無く、この段の後に 1 回だけ当たる。fail は検査の出力に出る文字列で、runner が終了番号から出す物は「FAIL 」が頭に付き、fixture が照合の名前を直に出す物は付かない）。
 
@@ -975,7 +975,7 @@ return DISPLAY_V1_PALETTE_OK() ? gfx2_palette_update_v1(a, first, count, rgb) : 
 |of_colour_provider|gfx2_of_session。sys/platform/powermac/display_provider.c|新設の行: `, .apply_palette = of_fb_session_palette };`|` };`（空白 1 つと `};`）|`raw restore palette call count`（fixture。観測 0 回）|
 |of_colour_gate88|gfx2_of_session。sys/hal/gfx/gfx_core_api.inc|新設の行: `if (DISPLAY_V1_PALETTE_OK()) (void)gfx2_palette_update_v1(a, idx, 1, rgb);`|`(void)gfx2_palette_update_v1(a, idx, 1, rgb);`|`legacy 88 closed`（fixture）|
 |of_colour_gate174|gfx2_of_session。sys/hal/gfx/gfx_core_api.inc|新設の行: `return DISPLAY_V1_PALETTE_OK() ? gfx2_palette_update_v1(a, first, count, rgb) : OS32_ERR_BUSY;`|`return gfx2_palette_update_v1(a, first, count, rgb);`|`legacy 174 closed`（fixture）|
-|gf_pll_lut_rc|gfx2_gf_pll。sys/dev/video/geforce/display/modeset.c|今のコード: `if (!rc && palette && gf4_palette_set(ctx,head,0,256,palette)) rc=GF4_ESTATE;`|`if (!rc && palette) (void)gf4_palette_set(ctx,head,0,256,palette);`|`FAIL gf pll`（runner。終了番号 1。probe(0,0,1) の戻りと LOST）|
+|gf_pll_lut_rc|gfx2_gf_pll。sys/dev/video/geforce/display/modeset.c|今のコード: `if (!rc && palette && gf4_palette_set(ctx,head,0,256,palette)) rc=GF4_ESTATE;`|`if (!rc && palette) (void)gf4_palette_set(ctx,head,0,256,palette);`|`FAIL gf pll`（runner。終了番号 1。probe(0,0,1) の戻りと LOST。変異を当てると mode の設定が成功の側へ進むので、fixture の成功の側の模型を下の「K1b-色2 の実装の欠けの埋め」のとおりに直してから、この照合に届く）|
 
 - config は GeForce と HAL の 6 件が pc98、of_fb の 3 件（of_colour_provider・of_colour_gate88・of_colour_gate174）が powermac。when は既存の登録と同じ after_build。
 - gf_colour_all_heads の old は今のコードで 1 回だけ当たり、括り出しの後も palette_write の中の 1 回のまま（括り出しで loop の行を変えない）。gf_colour_shadow_on_fault の old も、この段は session_palette.c を直さないので 1 回のまま。gf_pll_lut_rc も同じ（display の下は直さない）。
@@ -1027,6 +1027,32 @@ PM への記録（ユーザー判断は要らない）。①HAL を 2 ファイ�
 - of_fb の門を閉じた後の旧 88 の入力: 開いた時と同じ色を使うと、門の確かめを外しても影も画素も変わらず変異を検出できない。閉じた後の入力は、番号 3 と 16 の両方で開いた時と違う赤にし、再写像の先も変わる値を選ぶ。
 - of_fb の LOST の照合の数え方: 今の fixture の palette の観測の数は親の表を照合する時だけ増える（tests/support/fixtures/gfx2/gfx2_of_session.c の観測の数）。LOST の間の照合には、全部の呼び出しを数える数を別に持つ。
 
+**K1b-色2 の実装の欠けの埋め（2026-12-10。実装者の一覧 1 件を、設計者が 1 回で埋めた分。一覧の所在は ~/os32-tmp/run/gfx2-k1b-pal2/LINK_LIST.md）。** 件: 変異 gf_pll_lut_rc が未検出（ほかの 45 件は検出）。変異を当てると、cache からの表の適用の負が無視されて gf4_set_mode が成功し、gfx2_mode_apply（sys/hal/gfx/v2/modeset.c）が成功の側の後処理へ進む。gfx2_gf_pll の fixture は、その先の 3 つの口（gfx2_head_detach・gfx2_scan_ref_swap・gfx_policy_scan_changed）を「届いたら trap」の模型（tests/support/fixtures/gfx2/gf_modeset_endpoint.h。gfx2_gf_recover と共用）で置いているので、probe(0,0,1) の照合に届く前に止まり、出力は登録の `FAIL gf pll` でなく「probe exit -4」になる。(6)(7) がこの fixture を「直さない」としていたのが欠け。
+
+- 採る: 案 1（成功の側の後処理を模型化し、誤って成功した時も probe が結果を照合する）。検出が、実際の入口（gfx2_mode_apply）の戻り・adapter の state と世代・停止の数・head の mode と front という probe の既存の照合で起きる（製品の結果を実際の入口から観測する）。登録の fail（`FAIL gf pll`）も (7) の変異の表の old・new も変えない。
+- 採らない: 案 2（成功の側へ進んだ事を示す専用の失敗名）。観測が「fixture の模型に届いた事」そのものになり、probe の照合（製品の戻りと LOST）を通らない。失敗名も fixture の都合の名前が 1 つ増える。
+- 直し（fixture の 2 ファイルだけ。製品・runner・登録は変えない）。共用のヘッダは、3 つの口の中身をマクロ 1 つにし、既定を今の trap のままにする（gfx2_gf_recover は定義しないので、今と同じ動き）。gfx2_gf_pll はそのマクロを呼出しの数の記録に替え、gfx2_mode_apply の直後に「数が 0」を照合する。5 つの probe は全部、公開の前で止まる失敗の道なので、「届いたら失敗」の意味は probe の照合として残る。gfx_reinit_surface_roles の trap は変えない（shim の提供者だけが通る）。
+
+```c
+/* tests/support/fixtures/gfx2/gf_modeset_endpoint.h */
+#ifndef GF_MODESET_PUBLISH
+#define GF_MODESET_PUBLISH() __builtin_trap()
+#endif
+void gfx2_head_detach(struct gfx2_adapter *a,u32 h){GF_MODESET_PUBLISH();}
+void gfx2_scan_ref_swap(struct gfx2_adapter *a,u32 h,struct gfx2_surf *s){GF_MODESET_PUBLISH();}
+void gfx_policy_scan_changed(void){GF_MODESET_PUBLISH();}
+
+/* tests/support/fixtures/gfx2/gfx2_gf_pll.c */
+static unsigned published;                  /* stops の定義の隣 */
+    stops=0; published=0;                   /* probe の中 */
+    int rc=gfx2_mode_apply(&a,0,1,&m,&s);
+    if (published) return 1;
+#define GF_MODESET_PUBLISH() (++published)  /* 末尾の #include "gf_modeset_endpoint.h" の直前 */
+```
+
+- 数え方。新しい変異は足さない（K1b-色2 の製品の変異は 9 件のまま）。fixture だけを壊す変異は 0 件のまま。触った検査に、共用のヘッダを sources に持つ gfx2_gf_recover が入る（登録の sources は 2 検査とも既にこのヘッダを持つので、登録は直さない）。回す物は gfx2_gf_pll と gfx2_gf_recover の通常の走行と --mutate。
+- 確かめ（設計者が作業木の外の写しで 1 回。実装の作業木の K1b-色2 の差分を含む写し、host の qemu-i386）。上の直しを当てて、gfx2_gf_pll の通常の走行が通り、3 変異（gf_pll_lut_rc・gfx2_ordinary_pll_result・gfx2_home_pll_result）が全部 `FAIL gf pll` で RED。gfx2_gf_recover の通常の走行が通り、2 変異（gfx2_late_epoch・gfx2_start_returns_provider_rc）が前と同じ `FAIL gf recover` で RED。変異は検査のスクリプトの verify に登録の old・new を手で当てて回した。未確認: 登録簿からの --mutate、ほかの検査、両機種の make all。
+
 ## 6　既存検査と固定
 
 既存の gfx2_format_id、同期転送の行端・flush、GF の range/readback・hold、二重登録の検査を維持する。r4 で既存ソースへの直接一致を確認した検査は次表のとおり。実装時には装置の転送本体を新 fixture の sources に含める。
@@ -1066,7 +1092,7 @@ PM への記録（ユーザー判断は要らない）。①HAL を 2 ファイ�
 
 **K1b GF 表示の一覧の埋めで直す既存の検査と登録（2026-12-10。§5 の「K1b GF 表示の一覧の埋め」）。** ①新設は gfx2_gf_display（実装者の物を採る）と gfx2_gf_route（足す。v1 の停止と 98 への route を製品で通す結合の検査。土台は tests/support/fixtures/gfx2/gfx2_pc98_base.inc）の 2 つで、spec はこの文書の「製品接続後の受入」。走行と模型の境界はその節の (4)・(6)。②既存の gfx2_gf_flip・gfx2_gf_connector・gfx2_gf_palette は、実装者の走行と変異（各 1 件）を採り、gfx2_gf_connector に route の変化の変異 1 件を足す（再接続の変異は、公開口の通しを持つ gfx2_gf_display に登録する）。gfx2_gf_home・gfx2_gf_modes は期待を変えない。③HAL の sys/hal/gfx/v2/session_palette.c を直すので、これを sources に持つ登録済みの 13 検査（gfx2_present_retry・gfx2_draw_abi・gfx2_mpeg_prefix・gfx2_session_switch・gfx2_pc98_bind・gfx2_pc98_pixels・gfx2_pc98_window・gfx2_packed_core・gfx2_cirrus_draw・gfx2_pegc_draw・gfx2_of_session・gfx2_trident_draw・gfx2_gf_display）は触った検査に入る。fixture は直さずに通る見込み（設計者の写しで 11 本が通った。gfx2_draw_abi・gfx2_mpeg_prefix は写しで組めず未確認。落ちたら一覧で返す）。gfx2_present_retry には、apply_palette を持たない提供者の枝の 1 走行を足す。この検査の gfx2_adapter_lost の模型は呼出しの数を数えるだけなので、見るのは「提供者の palette の模型が BUSY を返すと gfx2_adapter_lost の呼出し 0 回・影は旧のまま、IO を返すと呼出し 1 回・影は旧のまま」まで。adapter の実際の state（LOST）と世代が 1 進む事は、製品の fence.c を通す gfx2_gf_display の走行で照合する。GeForce の製品は書込みの負を全部 IO にするので、拒否の側の対照はこの HAL だけの走行で見る。ここに変異は足さない（同じ行を、製品の走行の gf_display_palette_lost と gf_display_shadow_on_fault が落とす）。④sys/dev/video/geforce/gf_v2_display.c に関数を足し、backend_geforce.c の表と enter を直すので、どちらかを sources に持つ登録済みの検査（gfx2_gf_flip・gfx2_gf_home・gfx2_gf_palette・gfx2_lost・gfx2_gf_scan・gfx2_layer_deadline・gfx2_gf_recover・gfx2_gf_pll・gfx2_gf_transfer・kdebug_display）は触った検査に入る（kdebug_display を除く 9 本は、設計者の写しで fixture を直さずに通った）。⑤gfx2_gf_transfer の fixture の n=0 の帯の番兵を BAND_GUARD に揃える直し（転送の段の送り項目）は、実装者のまま採る。⑥tests/infra/collection_contract.py の固定の期待は、上の「提供者の段が直す collection_contract の固定の期待」のとおり。gfx2_gf_display は実装者の足し方（bind の集合と削除の模型の並び）を採り、gfx2_gf_route は gfx_core.c・gfx_scroll.c を sources に持つので同じ 2 か所に足す。⑦sources と config_sources は、実際に読むヘッダを足して tools.ci.config_sources で作り直す。import と contracts が変わるので、HWDEV の契約の生成物が変わる時は生成して同じ変更に含める（手で直さない）。⑧変更・追加した検査は --mutate で全変異（その節の (6) の 21 件と、既存の変異）の検出を確かめ、仮の定義での走行を合格に数えない。
 
-**K1b-色2 が直す既存の検査と登録（2026-12-10。§5 の「K1b-色2 の設計」(7)(8)）。** 新設の検査は無い。走行と変異を足すのは gfx2_gf_route・gfx2_gf_display・gfx2_of_session・gfx2_gf_palette・gfx2_gf_pll、変異の付け替え先は gfx2_present_retry と gfx2_gf_palette、外す変異は gf_route_legacy_cache の 1 件。直す製品のファイルごとの「sources に持つ検査」と、崩してはいけない目印（gfx_provider_boundary の登録の行、gfx2_session_switch の runner の切り出しの範囲）はその節の (8)。tests/infra/collection_contract.py の固定の期待は変えない。
+**K1b-色2 が直す既存の検査と登録（2026-12-10。§5 の「K1b-色2 の設計」(7)(8)）。** 新設の検査は無い。走行と変異を足すのは gfx2_gf_route・gfx2_gf_display・gfx2_of_session・gfx2_gf_palette・gfx2_gf_pll、変異の付け替え先は gfx2_present_retry と gfx2_gf_palette、外す変異は gf_route_legacy_cache の 1 件。直す製品のファイルごとの「sources に持つ検査」と、崩してはいけない目印（gfx_provider_boundary の登録の行、gfx2_session_switch の runner の切り出しの範囲）はその節の (8)。tests/infra/collection_contract.py の固定の期待は変えない。実装の欠けの埋め（同じ節の末尾の「K1b-色2 の実装の欠けの埋め」）で、gfx2_gf_pll の fixture と、gfx2_gf_recover と共用の gf_modeset_endpoint.h を直す（登録は変えない）。
 
 実装時は最終差分のヘッダ・build 入力・fixture 本体も登録簿と突き合わせる。変更・追加した検査は --mutate、層は src_owner/build_sources/include_layers/link_layers、共通は ppc_common_compile。対象機種 make all と kernel/FD/module の上限検査は最後の変更後の完走を採用する。本票では設計だけを作成し、ゲスト・実機およびこれらの検査は実行していない。
 
