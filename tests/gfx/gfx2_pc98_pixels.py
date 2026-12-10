@@ -14,5 +14,6 @@ if __name__ == "__main__":
                 12: "PC-98 bound legacy entry", 13: "PC-98 native query",
                 14: "PC-98 USER input", 15: "PC-98 edge READBACK value",
                 16: "PC-98 bound legacy entry: adjacent bits after partial present",
-                17: "PC-98 full flip: bank contents or DP/WP at A4h"},
+                17: "PC-98 full flip: bank contents or DP/WP at A4h",
+                18: "planar GET after aliased READBACK"},
                gc_sections=True, cflags=FLAGS)

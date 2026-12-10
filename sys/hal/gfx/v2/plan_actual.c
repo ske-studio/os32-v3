@@ -165,36 +165,27 @@ int gfx2_plan_actual(struct gfx2_adapter *a, const GFX2_Op *o,
             o->sy < o->dy + (i32)o->dh && o->dy < o->sy + (i32)o->sh) return OS32_ERR_INVAL;
         if (o->op == GFX2_OP_READBACK) {
             e->clip = (struct gfx2_rect){o->sx, o->sy, o->sw, o->sh};
-            if (e->src->role == GFX2_ROLE_DRAW) row = o->sw;
-            else {
-                if (gfx2_fmt_info(e->src->fmt, &fmt)) return OS32_ERR_INVAL;
-                row = o->sw * fmt.cpp;
-            }
             h = o->sh;
         }
     }
-    if (o->op == GFX2_OP_HOSTDATA) {
-        if (e->dst->role == GFX2_ROLE_DRAW) row = o->dw;
-        else {
-            if (gfx2_fmt_info(e->dst->fmt, &fmt)) return OS32_ERR_INVAL;
-            row = o->dw * fmt.cpp;
-        }
+    struct gfx2_surf *target = e->dst ? e->dst : e->src;
+    const struct gfx2_binding *binding = target->role == GFX2_ROLE_DRAW ?
+        &a->head[target->head].binding : NULL;
+    u32 format = binding ? binding->screen.transfer_fmt : target->fmt;
+    if (binding && !binding->screen.display_fmt) format = GFX2_FMT_INDEX8;
+    if (o->op == GFX2_OP_HOSTDATA || o->op == GFX2_OP_READBACK) {
+        if (gfx2_fmt_info(format, &fmt)) return OS32_ERR_INVAL;
+        row = (o->op == GFX2_OP_HOSTDATA ? o->dw : o->sw) * fmt.cpp;
     } else if (o->op == GFX2_OP_MONO || o->op == GFX2_OP_ROP4) row = (o->dw + 7u) / 8u;
     if (row && !gfx2_range(o->data, o->pitch, row, h, user, o->op == GFX2_OP_READBACK))
         return OS32_ERR_INVAL;
     e->cpu = (const u8 *)(uptr)o->data; e->cpu_pitch = o->pitch;
 
-    struct gfx2_surf *target = e->dst ? e->dst : e->src;
-    u32 format = target->fmt;
-    if (target->role == GFX2_ROLE_DRAW) {
-        struct gfx2_binding *binding = &a->head[target->head].binding;
-        if (o->op == GFX2_OP_HOSTDATA && !binding->screen.display_fmt)
-            for (u32 y = 0; y < h; ++y)
-                for (u32 x = 0; x < row; ++x)
-                    if (e->cpu[y * o->pitch + x] >= 16) return OS32_ERR_INVAL;
-        format = binding->screen.display_fmt ? binding->screen.transfer_fmt : 0;
-    }
-    if (!format) e->planemask = 15;
+    if (binding && o->op == GFX2_OP_HOSTDATA && !binding->screen.display_fmt)
+        for (u32 y = 0; y < h; ++y)
+            for (u32 x = 0; x < row; ++x)
+                if (e->cpu[y * o->pitch + x] >= 16) return OS32_ERR_INVAL;
+    if (binding && !binding->screen.display_fmt) e->planemask = 15;
     else if (!gfx2_fmt_info(format, &fmt))
         e->planemask = ~0u >> (32 - 8 * fmt.cpp);
     return gfx2_plan_route(a, e);

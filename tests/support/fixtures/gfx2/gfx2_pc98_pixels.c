@@ -146,6 +146,11 @@ static void check_batch(u32 a, u32 gen, u32 draw)
         if (memcmp(old_draw[p], c->draw[p], GFX_PLANE_SZ)) pc98_host_exit(10);
     if (gfx2_submit(a, ops, 2, gen, &done, &fence) || done != 2 || fence ||
         shared != value) pc98_host_exit(10);
+    u8 actual = 0xff;
+    GFX2_Op get = {.op=GFX2_OP_READBACK, .src=draw, .sw=1, .sh=1,
+                   .pitch=1, .data=(u32)&actual};
+    run_op(a, gen, &get);
+    if (actual != 0x0d) pc98_host_exit(18);
     struct pc98_planar_ctx *ctx = pc98_planar_ctx();
     for (unsigned p = 0; p < 4; ++p)
         if (ctx->draw[p][0] != ((13 >> p & 1) ? 0x80 : 0) ||

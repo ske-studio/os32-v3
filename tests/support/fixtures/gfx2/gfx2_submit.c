@@ -36,6 +36,7 @@ int gfx2_sync_get(const struct gfx2_adapter *p, u32 h, GfxSyncCtx **c, u32 *m)
 { (void)p; (void)h; *c=sync_ctx; *m=mode; return 0; }
 int gfx2_fmt_info(u32 f, struct gfx2_fmt_info *v)
 { kmemset(v,0,sizeof(*v)); if (!f || f>10) return OS32_ERR_INVAL; v->cpp=f==1||f==7||f==8?1:f==3||f==4?4:2; return 0; }
+u32 gfx2_px_read(const u8 *p, u32 fmt) { __builtin_trap(); } /* No DRAW in this fixture. */
 static void observe(const struct gfx2_exec *e)
 {
     const GFX2_Op *o=e->op;

@@ -28,24 +28,29 @@ static int check(struct gfx2_adapter *a, const struct gfx2_exec *ex, u32 *how, i
     df = ex->dst ? ex->dst->fmt : 0;
     if ((ex->src && sf > GFX2_FMT_UYVY) || (ex->dst && df > GFX2_FMT_UYVY))
         return OS32_ERR_INVAL;
-    *how = GFX2_HOW_NOSUPPORT;
     if ((ex->src && sf == GFX2_FMT_PLANAR4) || (ex->dst && df == GFX2_FMT_PLANAR4) ||
         (ex->src && ex->dst && sf != GFX2_FMT_INDEX8 && df == GFX2_FMT_INDEX8) ||
         (op->op == GFX2_OP_ALPHA && df == GFX2_FMT_INDEX8) ||
         (ex->dst && df >= GFX2_FMT_YUY2) ||
         (ex->src && sf >= GFX2_FMT_YUY2 && op->op != GFX2_OP_STRETCH) ||
-        (op->op == GFX2_OP_STRETCH && (op->flags & GFX2_F_FILTER) && df == GFX2_FMT_INDEX8))
+        (op->op == GFX2_OP_STRETCH && (op->flags & GFX2_F_FILTER) && df == GFX2_FMT_INDEX8)) {
+        *how = GFX2_HOW_NOSUPPORT;
         return 0;
+    }
     if (a->state == GFX2_AD_OK && shadow(a, ex->dst)) {
         *how = GFX2_HOW_SW;
         return 0;
     }
-    if (a->state == GFX2_AD_OK && !a->be->check(a->ctx, ex)) {
-        *how = GFX2_HOW_HW;
-        return 0;
+    if (a->state == GFX2_AD_OK) {
+        int rc = a->be->check(a->ctx, ex);
+        if (!rc) {
+            *how = GFX2_HOW_HW;
+            return 0;
+        }
+        if (rc != OS32_ERR_NOSYS) return rc;
     }
-    if (visible(a, ex->src, shape) && visible(a, ex->dst, shape))
-        *how = GFX2_HOW_SW;
+    *how = visible(a, ex->src, shape) && visible(a, ex->dst, shape) ?
+           GFX2_HOW_SW : GFX2_HOW_NOSUPPORT;
     return 0;
 }
 

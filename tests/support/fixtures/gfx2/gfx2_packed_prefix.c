@@ -49,6 +49,8 @@ void gfx_policy_reeval(void) {}
 int gfx2_sync_get(const struct gfx2_adapter *a,u32 h,GfxSyncCtx **s,u32 *m) { return -1; }
 int gfxsync_flush(GfxSyncCtx *s) { return 0; }
 int gfx2_fmt_info(u32 f,struct gfx2_fmt_info *info) { info->cpp=1; return 0; }
+/* This fixture only submits FILL to the hardware backend. */
+u32 gfx2_px_read(const u8 *p, u32 fmt) { __builtin_trap(); }
 int ring3_call_from_user(void) { return 0; }
 int ring3_user_range_ok(u32 p,u32 n) { return 1; }
 int ring3_user_range_writable(u32 p,u32 n) { return 1; }

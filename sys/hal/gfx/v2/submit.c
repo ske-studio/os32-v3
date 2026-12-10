@@ -37,7 +37,10 @@ static int run_draw(struct gfx2_binding *binding, const struct gfx2_exec *ex)
         return binding->ops->run_native(binding->screen.ctx, ex, &changes);
     }
     if (!r.w || !r.h) return 0;
-    data += (r.y - op->dy) * op->pitch + (r.x - op->dx);
+    u32 format = binding->screen.display_fmt ? binding->screen.transfer_fmt : GFX2_FMT_INDEX8;
+    struct gfx2_fmt_info fmt;
+    if (gfx2_fmt_info(format, &fmt)) return OS32_ERR_INVAL;
+    data += (r.y - op->dy) * op->pitch + (r.x - op->dx) * fmt.cpp;
     if (!(op->flags & GFX2_F_SRCKEY)) {
         int rc = binding->ops->rows(binding->screen.ctx, 1, &r, data, op->pitch);
         if (!rc) gfx2_dirty_mark(binding, &r);
@@ -46,10 +49,13 @@ static int run_draw(struct gfx2_binding *binding, const struct gfx2_exec *ex)
     for (int y = 0; y < r.h; ++y, data += op->pitch) {
         int start = 0;
         for (int x = 0; x <= r.w; ++x) {
-            if (x < r.w && (data[x] < op->skey.v || data[x] > op->skey.x)) continue;
+            if (x < r.w) {
+                u32 pixel = gfx2_px_read(data + x * fmt.cpp, format);
+                if (pixel < op->skey.v || pixel > op->skey.x) continue;
+            }
             if (x > start) {
                 struct gfx2_rect run = {r.x + start, r.y + y, x - start, 1};
-                int rc = binding->ops->rows(binding->screen.ctx, 1, &run, data + start, op->pitch);
+                int rc = binding->ops->rows(binding->screen.ctx, 1, &run, data + start * fmt.cpp, op->pitch);
                 if (rc) return rc;
                 gfx2_dirty_mark(binding, &run);
             }

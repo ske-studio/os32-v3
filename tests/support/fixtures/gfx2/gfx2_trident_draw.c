@@ -1,3 +1,4 @@
+#include "extended.h"
 #define GFX2_PC98_DEFINE_BASE
 #include "gfx2_pc98_base.inc"
 #include "trident_device_fake.h"
@@ -155,6 +156,102 @@ static void submit(u32 a, u32 gen, GFX2_Op op)
 {
     u32 done, fence;
     if (gfx2_submit(a, &op, 1, gen, &done, &fence) || done != 1 || fence) pc98_host_exit(17);
+}
+
+/* Deny one byte in the last row while keeping the underlying buffer intact. */
+static u32 denied_read, denied_write;
+int __real_ring3_user_range_ok(u32 p, u32 n);
+int __real_ring3_user_range_writable(u32 p, u32 n);
+int __wrap_ring3_user_range_ok(u32 p, u32 n)
+{
+    return !(denied_read && denied_read - p < n) && __real_ring3_user_range_ok(p, n);
+}
+int __wrap_ring3_user_range_writable(u32 p, u32 n)
+{
+    return !(denied_write && denied_write - p < n) && __real_ring3_user_range_writable(p, n);
+}
+
+static void packed_rows(u32 a, u32 gen, u32 draw)
+{
+    unsigned cpp = resources.display.cpp, w = 7, h = 3, pitch = w * cpp + 1;
+    u8 *pixels = user_ok + 256, *out = user_ok + 512;
+    GFX2_Op *cmd = (GFX2_Op *)user_ok;
+    u32 *done = (u32 *)(user_ok + 128), *fence = done + 1;
+    u8 expected[96], input[96];
+    u32 key = cpp == 4 ? 0xab001245 : 0x1245;
+    GFX2_Op put = {.op=GFX2_OP_HOSTDATA, .dst=draw, .dw=w, .dh=h,
+                   .pitch=pitch, .data=(u32)pixels};
+    GFX2_Op get = {.op=GFX2_OP_READBACK, .src=draw, .sw=w, .sh=h,
+                   .pitch=pitch, .data=(u32)out};
+    kmemset(pixels, 0xa5, h * pitch);
+    for (unsigned y = 0; y < h; ++y)
+        for (unsigned x = 0; x < w; ++x) {
+            u32 value = x == 2 || x == 4 ? key : key + (cpp == 4 ? 0x10000 : 0x100) * (1 + x + y);
+            kmemcpy(pixels + y*pitch + x*cpp, &value, cpp);
+        }
+    kmemcpy(input, pixels, h*pitch);
+    for (unsigned step = 0; step < 3; ++step) {
+        unsigned left = 0, top = 0;
+        if (step == 0) {
+            put.dx = get.sx = resources.display.width - 5;
+            put.dy = get.sy = resources.display.height - 2;
+            get.sw = 5; get.sh = 2;
+        } else {
+            put.dx = put.dy = 0;
+            put.flags = step == 1 ? GFX2_F_CLIP : GFX2_F_SRCKEY;
+            put.cx = put.cy = step == 1;
+            put.cw = step == 1 ? w-1 : 0;
+            put.ch = step == 1 ? h-1 : 0;
+            if (step == 2) put.skey.v = put.skey.x = key;
+            get.sx = get.sy = 0;
+            get.sw = w; get.sh = h;
+            left = put.cx; top = put.cy;
+        }
+        /* Save the untouched pixels in the clipped/keyed area. */
+        kmemset(out, 0xc3, h*pitch);
+        submit(a, gen, get);
+        kmemcpy(expected, out, h*pitch);
+        for (unsigned y = top; y < get.sh; ++y)
+            for (unsigned x = left; x < get.sw; ++x)
+                if (step != 2 || (x != 2 && x != 4))
+                    kmemcpy(expected + y*pitch + x*cpp, pixels + y*pitch + x*cpp, cpp);
+        submit(a, gen, put);
+        kmemset(out, 0xc3, h*pitch);
+        submit(a, gen, get);
+        for (unsigned y = 0; y < h; ++y)
+            for (unsigned i = y < get.sh ? get.sw*cpp : 0; i < pitch; ++i)
+                if (out[y*pitch+i] != 0xc3) pc98_host_exit(24);
+        if (memcmp(out, expected, h*pitch) || memcmp(pixels, input, h*pitch))
+            pc98_host_exit(24);
+        /* Give skipped key pixels a distinguishable background for the next case. */
+        if (step == 1) {
+            u8 blank[96] = {0};
+            GFX2_Op clear = put;
+            clear.flags = clear.cx = clear.cy = clear.cw = clear.ch = 0;
+            clear.data = (u32)blank;
+            submit(a, gen, clear);
+        }
+    }
+    for (unsigned readback = 0; readback < 2; ++readback) {
+        *cmd = readback ? get : put;
+        if (readback) denied_write = get.data + h*pitch - 2;
+        else {
+            pixels[0] ^= 1;
+            denied_read = put.data + h*pitch - 2;
+        }
+        kmemset(out, 0xc3, h*pitch);
+        ring3_in_syscall = 1;
+        u32 how = ~0u;
+        if (gfx2_check_actual(a, gen, cmd, &how) != OS32_ERR_INVAL || how != ~0u ||
+            gfx2_submit(a, cmd, 1, gen, done, fence) != OS32_ERR_INVAL || *done || *fence)
+            pc98_host_exit(25);
+        ring3_in_syscall = 0;
+        denied_read = denied_write = 0;
+        for (unsigned i = 0; i < h*pitch; ++i)
+            if (out[i] != 0xc3) pc98_host_exit(25);
+        submit(a, gen, get);
+        if (memcmp(out, expected, h*pitch)) pc98_host_exit(25);
+    }
 }
 
 static void window_copy(u32 a, u32 gen, u32 fmt)
@@ -531,6 +628,7 @@ void _start(void)
         if (!!gfx_backend_trident.fill_rect != (TRI_DIRECT && i == 0) ||
             !!gfx_backend_trident.blit != (TRI_DIRECT && i == 0)) pc98_host_exit(13);
         pixels(a, gen, draw);
+        if (i) packed_rows(a, gen, draw);
         window_copy(a, gen, formats[i]);
         if (i == 0) sparse_copy(a, gen, draw);
         else {

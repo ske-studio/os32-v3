@@ -13,6 +13,7 @@ UNITS = [*SOURCES, *(f"sys/dev/video/trident/{name}.c" for name in PARTS),
          "sys/platform/pc98/video/route_ra266.c", "tests/support/fixtures/gfx2/trident_device_fake.c",
          *(f"sys/hal/gfx/sync/sync_{name}.c" for name in ("bind", "gap", "storage", "write"))]
 OPTIONS = [*FLAGS, "-DTRIDENT_HOST_DRAW", "-Wl,--wrap=trident_regs_bind,--wrap=paging_lease_unmap",
+           "-Wl,--wrap=ring3_user_range_ok,--wrap=ring3_user_range_writable",
            "-Wl,--wrap=tri_video_stop,--wrap=tri_mode_set,--wrap=gfxsync_write_rows"]
 
 def verify(config):
@@ -24,7 +25,8 @@ def verify(config):
                   14: "Trident stop refusal", 15: "Trident reset failure", 16: "Trident recovery",
                   17: "Trident sparse pixels", 18: "Trident window", 19: "Trident parent",
                   20: "Trident copy", 21: "Trident initial DAC", 22: "Trident palette",
-                  23: "Trident RGB565 parent restore"},
+                  23: "Trident RGB565 parent restore", 24: "packed DRAW pixels and guards",
+                  25: "packed DRAW last row permissions"},
                  gc_sections=True, cflags=[*OPTIONS, f"-DTRI_DIRECT={direct}", f"-DTRI_PARENT_CASE={parent}"])
 
 if __name__ == "__main__":
