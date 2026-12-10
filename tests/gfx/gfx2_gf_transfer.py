@@ -5,7 +5,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.gfx2_host import main, run_host
 
-PARTS = ("gf_draw_transfer backend_geforce gf_v2_life gf_v2_fence gf_v2_gart "
+PARTS = ("gf_draw_transfer gf_v2_preflight gf_v2_tables backend_geforce gf_v2_life gf_v2_fence gf_v2_gart "
          "accel_surface accel_transfer accel_copy accel_scale accel_m2mf accel_ifc "
          "accel_fill accel_mono accel_rop accel_rop3 vram_view").split()
 UNITS = [f"sys/dev/video/geforce/{name}.c" for name in PARTS]

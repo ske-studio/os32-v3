@@ -178,6 +178,8 @@ int gf3_mono(struct gf3_ctx *, const struct gf3_surface *, struct gf3_rect,
              struct gf3_rect clip, u32 dl);
 int gf3_ifc(struct gf3_ctx *, const struct gf3_surface *, struct gf3_rect,
             const struct gf3_ram *, u32 dl);
+int gf3_transfer_check(struct gf3_ctx *c, const struct gf3_surface *s, struct gf3_rect r,
+                       bool upload, bool *staging);
 int gf3_upload(struct gf3_ctx *, const struct gf3_surface *, struct gf3_rect,
                const struct gf3_ram *, bool force_m2mf, u32 dl);
 int gf3_download(struct gf3_ctx *, const struct gf3_surface *, struct gf3_rect,

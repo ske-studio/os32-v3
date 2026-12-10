@@ -80,6 +80,7 @@ static int run_one(struct gfx2_adapter *a, const struct gfx2_exec *original)
                 (const void *)(uptr)o->data, pattern.kind == 2 ? sizeof(pattern.color) : sizeof(pattern.mono));
         return 0;
     }
+    if (ex.clip.w <= 0 || ex.clip.h <= 0) return 0;
     struct gfx2_surf *draw = ex.dst && ex.dst->role == GFX2_ROLE_DRAW ? ex.dst : ex.src;
     if (ex.plan.route == ROUTE_BAND || ex.plan.route == ROUTE_NATIVE || ex.plan.route == ROUTE_SYNC) {
         rc = ex.plan.route == ROUTE_BAND ? run_packed(a, &ex) :

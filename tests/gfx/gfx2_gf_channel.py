@@ -7,7 +7,7 @@ from tests.support.gfx2_host import host_check
 
 
 SOURCES = [
-    "sys/dev/video/geforce/gf_draw_transfer.c",
+    "sys/dev/video/geforce/gf_draw_transfer.c", "sys/dev/video/geforce/gf_v2_preflight.c", "sys/dev/video/geforce/gf_v2_tables.c",
     "sys/dev/video/geforce/accel_copy.c",
     "sys/dev/video/geforce/accel_scale.c",
     "sys/dev/video/geforce/accel_surface.c",

@@ -888,6 +888,8 @@ config_sources = { pc98 = [
   "sys/dev/video/geforce/gf_v2_gart.c",
   "sys/dev/video/geforce/gf_v2_life.c",
   "sys/dev/video/geforce/gf_v2_ops.c",
+  "sys/dev/video/geforce/gf_v2_preflight.c",
+  "sys/dev/video/geforce/gf_v2_tables.c",
   "sys/dev/video/geforce/gf_v2_weak.c",
   "sys/dev/video/geforce/gf_wc.c",
   "sys/dev/video/geforce/gfinit/rom.inc",
@@ -3635,6 +3637,8 @@ config_sources = { pc98 = [
   "sys/dev/video/geforce/gf_v2_gart.c",
   "sys/dev/video/geforce/gf_v2_life.c",
   "sys/dev/video/geforce/gf_v2_ops.c",
+  "sys/dev/video/geforce/gf_v2_preflight.c",
+  "sys/dev/video/geforce/gf_v2_tables.c",
   "sys/dev/video/geforce/gf_v2_weak.c",
   "sys/dev/video/geforce/gf_wc.c",
   "sys/dev/video/geforce/gr.c",
@@ -5570,6 +5574,8 @@ config_sources = { pc98 = [
   "sys/dev/video/geforce/gf_v2_gart.c",
   "sys/dev/video/geforce/gf_v2_life.c",
   "sys/dev/video/geforce/gf_v2_ops.c",
+  "sys/dev/video/geforce/gf_v2_preflight.c",
+  "sys/dev/video/geforce/gf_v2_tables.c",
   "sys/dev/video/geforce/gf_v2_weak.c",
   "sys/dev/video/geforce/gf_wc.c",
   "sys/dev/video/geforce/gfinit/rom.inc",
@@ -9734,7 +9740,7 @@ x86_seconds = { pc98 = 6 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/enum.c", "sys/hal/gfx/v2/draw_bind.h", "sys/kern/exec/appslot.h", "sys/hal/gfx/v2/session.h", "sys/dev/video/geforce/geforce_kind.h", "sys/include/display_provider.h", "sys/hal/gfx/gfx_core_shutdown.inc", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/v1_bridge.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/fence.c", "sys/dev/video/geforce/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/gf_v2.h", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_register_twice.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/enum.c", "sys/hal/gfx/v2/draw_bind.h", "sys/kern/exec/appslot.h", "sys/hal/gfx/v2/session.h", "sys/dev/video/geforce/geforce_kind.h", "sys/include/display_provider.h", "sys/hal/gfx/gfx_core_shutdown.inc", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/v1_bridge.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/fence.c", "sys/dev/video/geforce/gf_v2_preflight.c", "sys/dev/video/geforce/gf_v2_tables.c", "sys/dev/video/geforce/accel_surface.c", "sys/dev/video/geforce/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/gf_v2.h", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_register_twice.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -11151,7 +11157,7 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/dev/video/geforce/gf_draw_transfer.c", "sys/dev/video/geforce/accel_copy.c", "sys/dev/video/geforce/accel_scale.c", "sys/dev/video/geforce/accel_surface.c", "sys/dev/video/geforce/gf_draw_transfer.h", "sys/dev/video/geforce/accel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_submit.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "tests/gfx/gfx2_gf_channel.py", "tests/support/fixtures/gfx2/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_weak.c", "sys/dev/video/geforce/gf_v2_fence.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/accel_rop3.c", "sys/dev/video/geforce/accel_rop.c", "sys/dev/video/geforce/vram_view.c"]
+sources = ["sys/dev/video/geforce/gf_draw_transfer.c", "sys/dev/video/geforce/accel_copy.c", "sys/dev/video/geforce/accel_scale.c", "sys/dev/video/geforce/accel_surface.c", "sys/dev/video/geforce/gf_draw_transfer.h", "sys/dev/video/geforce/accel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_submit.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "tests/gfx/gfx2_gf_channel.py", "tests/support/fixtures/gfx2/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_preflight.c", "sys/dev/video/geforce/gf_v2_tables.c", "sys/dev/video/geforce/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_weak.c", "sys/dev/video/geforce/gf_v2_fence.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/accel_rop3.c", "sys/dev/video/geforce/accel_rop.c", "sys/dev/video/geforce/vram_view.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -11187,7 +11193,7 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/dev/video/geforce/gf_draw_transfer.c", "sys/dev/video/geforce/accel_copy.c", "sys/dev/video/geforce/accel_scale.c", "sys/dev/video/geforce/accel_surface.c", "sys/dev/video/geforce/gf_draw_transfer.h", "sys/dev/video/geforce/accel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/dev/video/geforce/geforce_kind.h", "sys/dev/video/geforce/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_weak.c", "sys/dev/video/geforce/gf_v2_fence.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/accel_rop3.c", "sys/dev/video/geforce/accel_rop.c", "sys/dev/video/geforce/vram_view.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gf_v2_ops.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "sys/hal/gfx/v2/check_op.c"]
+sources = ["sys/dev/video/geforce/gf_draw_transfer.c", "sys/dev/video/geforce/accel_copy.c", "sys/dev/video/geforce/accel_scale.c", "sys/dev/video/geforce/accel_surface.c", "sys/dev/video/geforce/gf_draw_transfer.h", "sys/dev/video/geforce/accel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/dev/video/geforce/geforce_kind.h", "sys/dev/video/geforce/gf_v2_preflight.c", "sys/dev/video/geforce/gf_v2_tables.c", "sys/dev/video/geforce/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_weak.c", "sys/dev/video/geforce/gf_v2_fence.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/accel_rop3.c", "sys/dev/video/geforce/accel_rop.c", "sys/dev/video/geforce/vram_view.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gf_v2_ops.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "sys/hal/gfx/v2/check_op.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -11196,7 +11202,7 @@ expect = "custom emit restores default ROP on failure"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_gf_mono_accepts_surface_edge", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_ops.c", old = "        if (ex->cpu && ex->clip.w > 0 && ex->clip.h > 0 &&\n            (op->dx < 0 || op->dy < 0 ||\n             (u32)op->dx + op->dw > d->w || (u32)op->dy + op->dh > d->h))\n            return OS32_ERR_NOSYS;", new = "        /* Accept MONO with its origin outside the destination. */", fail = "FAIL clipped opaque MONO selects SW" },
+  { id = "gfx2_gf_mono_accepts_surface_edge", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_preflight.c", old = "if ((op->op == GFX2_OP_MONO || op->op == GFX2_OP_STRETCH) &&", new = "if (op->op == GFX2_OP_STRETCH &&", fail = "FAIL clipped opaque MONO selects SW" },
   { id = "gfx2_gf_channel_skip", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_ops.c", old = "if (custom) {\n            int restore", new = "if (custom && !rc) {\n            int restore", fail = "FAIL custom emit restores default ROP on failure" },
 ]
 
@@ -11225,7 +11231,7 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/dev/video/geforce/gf_draw_transfer.c", "sys/dev/video/geforce/accel_copy.c", "sys/dev/video/geforce/accel_scale.c", "sys/dev/video/geforce/gf_draw_transfer.h", "sys/dev/video/geforce/accel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/dev/video/geforce/geforce_kind.h", "sys/dev/video/geforce/gf_v2_weak.c", "sys/dev/video/geforce/gf_v2_fence.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/accel_rop3.c", "sys/dev/video/geforce/accel_rop.c", "sys/dev/video/geforce/vram_view.c", "sys/dev/video/geforce/gf_v2_ops.c", "tests/support/fixtures/gfx2/gf_v2_ops.c", "sys/dev/video/geforce/accel_surface.c", "sys/dev/video/geforce/accel_fill.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_gf_geometry.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "tests/gfx/gfx2_gf_channel.py", "sys/hal/gfx/v2/check_op.c"]
+sources = ["sys/dev/video/geforce/gf_draw_transfer.c", "sys/dev/video/geforce/accel_copy.c", "sys/dev/video/geforce/accel_scale.c", "sys/dev/video/geforce/gf_draw_transfer.h", "sys/dev/video/geforce/accel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/dev/video/geforce/geforce_kind.h", "sys/dev/video/geforce/gf_v2_weak.c", "sys/dev/video/geforce/gf_v2_fence.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/accel_rop3.c", "sys/dev/video/geforce/accel_rop.c", "sys/dev/video/geforce/vram_view.c", "sys/dev/video/geforce/gf_v2_preflight.c", "sys/dev/video/geforce/gf_v2_tables.c", "sys/dev/video/geforce/gf_v2_ops.c", "tests/support/fixtures/gfx2/gf_v2_ops.c", "sys/dev/video/geforce/accel_surface.c", "sys/dev/video/geforce/accel_fill.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_gf_geometry.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "tests/gfx/gfx2_gf_channel.py", "sys/hal/gfx/v2/check_op.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -11234,7 +11240,7 @@ expect = "GART reads require a bound range"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_gf_range_fill", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_ops.c", old = "if (d->pool == GFX2_POOL_GART)", new = "if (d->pool == GFX2_POOL_GART && op->op == GFX2_OP_FILL) return 0;\n    if (d->pool == GFX2_POOL_GART)", fail = "FAIL GART destination FILL rejected" },
+  { id = "gfx2_gf_range_fill", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_preflight.c", old = "if (d->pool == GFX2_POOL_GART)", new = "if (d->pool == GFX2_POOL_GART && op->op == GFX2_OP_FILL) return 0;\n    if (d->pool == GFX2_POOL_GART)", fail = "FAIL GART destination FILL rejected" },
   { id = "gfx2_gf_range_reservation", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/accel_surface.c", old = "c->range_q(c->range_opaque, s->dma, s->off, s->bytes)", new = "gf_vram_match(c->ch, 0, s->reservation_id, s->generation, s->off, s->bytes, 0)", fail = "FAIL bound GART source allowed" },
   { id = "gfx2_gf_range_skip", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/accel_surface.c", old = " : GF3_EINVAL;", new = " : 0;", fail = "FAIL GART reads require a bound range" },
 ]
@@ -11281,7 +11287,7 @@ x86_seconds = { pc98 = 3 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/dev/video/geforce/gf_draw_transfer.c", "sys/dev/video/geforce/accel_copy.c", "sys/dev/video/geforce/accel_scale.c", "sys/dev/video/geforce/gf_draw_transfer.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/dev/video/geforce/geforce_kind.h", "sys/dev/video/geforce/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/accel_surface.c", "sys/dev/video/geforce/accel_transfer.c", "sys/dev/video/geforce/accel_m2mf.c", "sys/dev/video/geforce/vram_view.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gf_v2_readback.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/dev/video/geforce/gf_draw_transfer.c", "sys/dev/video/geforce/accel_copy.c", "sys/dev/video/geforce/accel_scale.c", "sys/dev/video/geforce/gf_draw_transfer.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/dev/video/geforce/geforce_kind.h", "sys/dev/video/geforce/gf_v2_preflight.c", "sys/dev/video/geforce/gf_v2_tables.c", "sys/dev/video/geforce/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/accel_surface.c", "sys/dev/video/geforce/accel_transfer.c", "sys/dev/video/geforce/accel_m2mf.c", "sys/dev/video/geforce/vram_view.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gf_v2_readback.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -14104,6 +14110,8 @@ config_sources = { pc98 = [
   "sys/dev/video/geforce/gf_v2_gart.c",
   "sys/dev/video/geforce/gf_v2_life.c",
   "sys/dev/video/geforce/gf_v2_ops.c",
+  "sys/dev/video/geforce/gf_v2_preflight.c",
+  "sys/dev/video/geforce/gf_v2_tables.c",
   "sys/dev/video/geforce/gf_v2_weak.c",
   "sys/dev/video/geforce/gf_wc.c",
   "sys/dev/video/geforce/gfinit/rom.inc",
@@ -15410,7 +15418,7 @@ x86_seconds = { pc98 = 9 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D3_DESIGN.md", section = "5　受入　順序・host fixture・変異" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/dev/video/geforce/gf_draw_transfer.c", "sys/dev/video/geforce/gf_draw_transfer.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/v2/session.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_hal2.h", "sdk/include/os32/os32_gfx2.h", "sys/dev/video/geforce/accel.h", "sys/dev/video/geforce/command.h", "sys/dev/video/geforce/gf_v2_fence.c", "sys/dev/video/geforce/command_platform.c", "sys/kern/exec/exec_finish.inc", "sys/kern/exec/exec_schedule.inc", "tests/gfx/gfx2_owner_release.py", "sys/hal/gfx/v2/owner_release.c", "tests/support/fixtures/gfx2/gfx2_exec_teardown.inc", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/vram_heap.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "lib/divdi3.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/v1_shim.c", "tests/support/fixtures/gfx2/gfx2_fault_device.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/push.c", "sys/dev/video/geforce/accel_surface.c", "sys/dev/video/geforce/accel_fill.c", "sys/dev/video/geforce/accel_copy.c", "sys/dev/video/geforce/accel_ifc.c", "sys/dev/video/geforce/accel_mono.c", "sys/dev/video/geforce/accel_rop.c", "sys/dev/video/geforce/accel_rop3.c", "sys/dev/video/geforce/accel_scale.c", "sys/dev/video/geforce/accel_transfer.c", "sys/dev/video/geforce/accel_m2mf.c", "sys/dev/video/geforce/vram_view.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/dev/video/geforce/gf_v2_ops.c", "tests/support/fixtures/gfx2/gfx2_backing.c", "tests/support/fixtures/gfx2/gfx2_fault_submit.c", "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py", "sys/dev/video/geforce/vram_view.h"]
+sources = ["sys/dev/video/geforce/gf_draw_transfer.c", "sys/dev/video/geforce/gf_draw_transfer.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/v2/session.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_hal2.h", "sdk/include/os32/os32_gfx2.h", "sys/dev/video/geforce/accel.h", "sys/dev/video/geforce/command.h", "sys/dev/video/geforce/gf_v2_fence.c", "sys/dev/video/geforce/command_platform.c", "sys/kern/exec/exec_finish.inc", "sys/kern/exec/exec_schedule.inc", "tests/gfx/gfx2_owner_release.py", "sys/hal/gfx/v2/owner_release.c", "tests/support/fixtures/gfx2/gfx2_exec_teardown.inc", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/vram_heap.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "lib/divdi3.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/v1_shim.c", "tests/support/fixtures/gfx2/gfx2_fault_device.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/push.c", "sys/dev/video/geforce/accel_surface.c", "sys/dev/video/geforce/accel_fill.c", "sys/dev/video/geforce/accel_copy.c", "sys/dev/video/geforce/accel_ifc.c", "sys/dev/video/geforce/accel_mono.c", "sys/dev/video/geforce/accel_rop.c", "sys/dev/video/geforce/accel_rop3.c", "sys/dev/video/geforce/accel_scale.c", "sys/dev/video/geforce/accel_transfer.c", "sys/dev/video/geforce/accel_m2mf.c", "sys/dev/video/geforce/vram_view.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/dev/video/geforce/gf_v2_preflight.c", "sys/dev/video/geforce/gf_v2_tables.c", "sys/dev/video/geforce/gf_v2_ops.c", "tests/support/fixtures/gfx2/gfx2_backing.c", "tests/support/fixtures/gfx2/gfx2_fault_submit.c", "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py", "sys/dev/video/geforce/vram_view.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -16359,7 +16367,7 @@ sources = [
   "sys/dev/video/geforce/foundation.h", "sys/dev/video/geforce/geforce_kind.h",
   "sys/dev/video/geforce/geforce_module.h", "sys/dev/video/geforce/gf_load_state.h",
   "sys/dev/video/geforce/gf_v2.h", "sys/dev/video/geforce/gf_v2_fence.c",
-  "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/gf_v2_ops.c",
+  "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/gf_v2_preflight.c", "sys/dev/video/geforce/gf_v2_tables.c", "sys/dev/video/geforce/gf_v2_ops.c",
   "sys/dev/video/geforce/gf_v2_weak.c", "sys/dev/video/geforce/gfinit_mode.h",
   "sys/dev/video/geforce/internal.h", "sys/dev/video/geforce/scripts.h",
   "sys/dev/video/geforce/stop_state.h", "sys/dev/video/geforce/vram_layout.h",
@@ -19711,7 +19719,7 @@ sources = [
   "sys/dev/video/geforce/gf_v2_fence.c",
   "sys/dev/video/geforce/gf_v2_gart.c",
   "sys/dev/video/geforce/gf_v2_life.c",
-  "sys/dev/video/geforce/gf_v2_ops.c",
+  "sys/dev/video/geforce/gf_v2_preflight.c", "sys/dev/video/geforce/gf_v2_tables.c", "sys/dev/video/geforce/gf_v2_ops.c",
   "sys/dev/video/geforce/gfinit_mode.h",
   "sys/dev/video/geforce/internal.h",
   "sys/dev/video/geforce/leave_log.h",
@@ -19783,7 +19791,7 @@ mutations = [
   { id = "gf_transfer_second_front_other_head", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_draw_transfer.c", old = "if (front->off) return gf_v2_rc(gf3_upload(c->accel, front, r, &ram, false, dl));", new = "if (front->off && r.h == 1)\n        (void)gf3_upload(c->accel, &c->state->head[0].front, r, &ram, false, dl);\n    if (front->off) return gf_v2_rc(gf3_upload(c->accel, front, r, &ram, false, dl));", fail = "FAIL GF front pixels" },
   { id = "gf_transfer_front_cpp", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_draw_transfer.c", old = "r.y*draw->pitch + r.x*fmt.cpp", new = "r.y*draw->pitch + r.x", fail = "FAIL GF front pixels" },
   { id = "gf_transfer_front_pitch", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/backend_geforce.c", old = "span->off + y * span->pitch", new = "span->off + y * ram->pitch", fail = "FAIL GF front pixels" },
-  { id = "gf_transfer_check_shape", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_ops.c", old = "return plan(ctx, ex, &copy);", new = "return check_shape(ctx, ex);", fail = "FAIL GF bounds before issue" },
+  { id = "gf_transfer_check_shape", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_ops.c", old = "return gf_v2_plan(ctx, ex, &copy);", new = "return 0;", fail = "FAIL GF bounds before issue" },
   { id = "gf_transfer_misfit_rc", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_draw_transfer.c", old = "return rc == GF3_ERANGE || rc == GF3_EFORMAT ? OS32_ERR_NOSYS : gf_v2_rc(rc);", new = "return gf_v2_rc(rc);", fail = "FAIL GF bounds before issue" },
   { id = "gf_transfer_emit_rc", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_ops.c", old = "if (admitted) return admitted;", new = "if (admitted) return OS32_ERR_NOSYS;", fail = "FAIL GF bounds before issue" },
   { id = "gf_transfer_draw_origin", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_draw_transfer.c", old = "&v, front, r, r.x, r.y", new = "&v, front, r, 0, 0", fail = "FAIL GF front pixels" },
@@ -19861,7 +19869,7 @@ sources = [
   "sys/dev/video/geforce/gf_v2_fence.c",
   "sys/dev/video/geforce/gf_v2_gart.c",
   "sys/dev/video/geforce/gf_v2_life.c",
-  "sys/dev/video/geforce/gf_v2_ops.c",
+  "sys/dev/video/geforce/gf_v2_preflight.c", "sys/dev/video/geforce/gf_v2_tables.c", "sys/dev/video/geforce/gf_v2_ops.c",
   "sys/dev/video/geforce/gf_v2_weak.c",
   "sys/dev/video/geforce/gfinit_mode.h",
   "sys/dev/video/geforce/instmem.c",
@@ -20112,7 +20120,7 @@ sources = [
   "sys/dev/video/geforce/gf_v2_fence.c",
   "sys/dev/video/geforce/gf_v2_gart.c",
   "sys/dev/video/geforce/gf_v2_life.c",
-  "sys/dev/video/geforce/gf_v2_ops.c",
+  "sys/dev/video/geforce/gf_v2_preflight.c", "sys/dev/video/geforce/gf_v2_tables.c", "sys/dev/video/geforce/gf_v2_ops.c",
   "sys/dev/video/geforce/gf_v2_weak.c",
   "sys/dev/video/geforce/gfinit_mode.h",
   "sys/dev/video/geforce/instmem.c",
@@ -20324,4 +20332,251 @@ mutations = [
   { id = "gf_route_native", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/backend_geforce.c", old = ".native_ops = &gf_draw_ops", new = ".native_ops = 0", fail = "FAIL GF DRAW" },
   { id = "gf_route_enter_palette", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/backend_geforce.c", old = "if (active) gf_v2_enter_palette();", new = "(void)active;", fail = "FAIL GF initial palette" },
   { id = "gf_route_stop_unconfirmed", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_ops.c", old = "gf_v2_inst.lost = GF_V2_STOP_UNCONFIRMED;", new = "gf_v2_inst.lost = 1;", fail = "FAIL GF leave" },
+]
+
+[[check]]
+id = "gfx2_gf_preflight"
+spec = { path = "docs/decisions/gui/GFX_LIB2_D3_DESIGN.md", section = "5　受入　順序・host fixture・変異" }
+subsystem = "gfx"
+level = "L2"
+sources = [
+  "sdk/include/os32/os32_gfx2_ext2d.h",
+  "lib/divdi3.c",
+  "lib/serial_diag.h",
+  "sdk/include/os32/os32_generations.h",
+  "sdk/include/os32/os32_gfx2.h",
+  "sdk/include/os32/os32_gfx2_draw.h",
+  "sdk/include/os32/os32_gui_shared.h",
+  "sdk/include/os32/os32_host_notice.h",
+  "sdk/include/os32/os32_in2.h",
+  "sdk/include/os32/os32_kapi_generated.h",
+  "sdk/include/os32/os32_kapi_shared.h",
+  "sdk/include/os32/os32_kbd_policy.h",
+  "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h",
+  "sdk/include/os32/os32_snd2.h",
+  "sdk/include/os32/os32_surface.h",
+  "sdk/include/os32/os32_v86s.h",
+  "sdk/include/os32/os32_ver_info.h",
+  "sys/arch/x86/arch_copy.h",
+  "sys/arch/x86/arch_cpu.h",
+  "sys/arch/x86/arch_exec_storage.h",
+  "sys/arch/x86/arch_io.h",
+  "sys/arch/x86/arch_jmp_storage.h",
+  "sys/arch/x86/kernel/gdt.h",
+  "sys/arch/x86/kernel/tss.h",
+  "sys/arch/x86/x86_flags.h",
+  "sys/dev/pci/pci_decode.h",
+  "sys/dev/video/geforce/accel.h",
+  "sys/dev/video/geforce/accel_copy.c",
+  "sys/dev/video/geforce/accel_fill.c",
+  "sys/dev/video/geforce/accel_ifc.c",
+  "sys/dev/video/geforce/accel_m2mf.c",
+  "sys/dev/video/geforce/accel_mono.c",
+  "sys/dev/video/geforce/accel_rop.c",
+  "sys/dev/video/geforce/accel_rop3.c",
+  "sys/dev/video/geforce/accel_scale.c",
+  "sys/dev/video/geforce/accel_surface.c",
+  "sys/dev/video/geforce/accel_transfer.c",
+  "sys/dev/video/geforce/backend_geforce.c",
+  "sys/dev/video/geforce/command.h",
+  "sys/dev/video/geforce/diag/gfinit_decode.h",
+  "sys/dev/video/geforce/diag/gfinit_pll.h",
+  "sys/dev/video/geforce/diag/gfinit_wire.h",
+  "sys/dev/video/geforce/diag/recover.h",
+  "sys/dev/video/geforce/diag/recover_gf.h",
+  "sys/dev/video/geforce/display/api.h",
+  "sys/dev/video/geforce/display/data.h",
+  "sys/dev/video/geforce/feature5.h",
+  "sys/dev/video/geforce/foundation.h",
+  "sys/dev/video/geforce/geforce_kind.h",
+  "sys/dev/video/geforce/geforce_module.h",
+  "sys/dev/video/geforce/gf_direct_rows.h",
+  "sys/dev/video/geforce/gf_draw_bind.c",
+  "sys/dev/video/geforce/gf_draw_transfer.c",
+  "sys/dev/video/geforce/gf_draw_transfer.h",
+  "sys/dev/video/geforce/gf_load_state.h",
+  "sys/dev/video/geforce/gf_v2.h",
+  "sys/dev/video/geforce/gf_v2_alloc.c",
+  "sys/dev/video/geforce/gf_v2_display.c",
+  "sys/dev/video/geforce/gf_v2_enum.c",
+  "sys/dev/video/geforce/gf_v2_fence.c",
+  "sys/dev/video/geforce/gf_v2_gart.c",
+  "sys/dev/video/geforce/gf_v2_life.c",
+  "sys/dev/video/geforce/gf_v2_preflight.c",
+  "sys/dev/video/geforce/gf_v2_tables.c",
+  "sys/dev/video/geforce/gf_v2_ops.c",
+  "sys/dev/video/geforce/gf_v2_weak.c",
+  "sys/dev/video/geforce/gfinit_mode.h",
+  "sys/dev/video/geforce/instmem.c",
+  "sys/dev/video/geforce/internal.h",
+  "sys/dev/video/geforce/leave_log.h",
+  "sys/dev/video/geforce/production.h",
+  "sys/dev/video/geforce/scripts.h",
+  "sys/dev/video/geforce/stop_state.h",
+  "sys/dev/video/geforce/vram_layout.h",
+  "sys/dev/video/geforce/vram_view.c",
+  "sys/dev/video/geforce/vram_view.h",
+  "sys/dev/video/of_fb/of_fb_kind.h",
+  "sys/fs/fd_redirect.h",
+  "sys/fs/vfs_stdin.h",
+  "sys/hal/gfx/gfx.h",
+  "sys/hal/gfx/gfx_core.c",
+  "sys/hal/gfx/gfx_core_api.inc",
+  "sys/hal/gfx/gfx_core_bridge.inc",
+  "sys/hal/gfx/gfx_core_framebuffer.inc",
+  "sys/hal/gfx/gfx_core_init.inc",
+  "sys/hal/gfx/gfx_core_shutdown.inc",
+  "sys/hal/gfx/gfx_core_surface.inc",
+  "sys/hal/gfx/gfx_dirty.c",
+  "sys/hal/gfx/gfx_dirty.h",
+  "sys/hal/gfx/gfx_emergency.h",
+  "sys/hal/gfx/gfx_hal2.h",
+  "sys/hal/gfx/gfx_internal.h",
+  "sys/hal/gfx/gfx_policy.h",
+  "sys/hal/gfx/gfx_present.c",
+  "sys/hal/gfx/gfx_present_contract.h",
+  "sys/hal/gfx/gfx_scroll.c",
+  "sys/hal/gfx/palette.h",
+  "sys/hal/gfx/v2/a0_weak.c",
+  "sys/hal/gfx/v2/check_op.c",
+  "sys/hal/gfx/v2/display.c",
+  "sys/hal/gfx/v2/draw_bind.c",
+  "sys/hal/gfx/v2/draw_bind.h",
+  "sys/hal/gfx/v2/draw_dirty.c",
+  "sys/hal/gfx/v2/enum.c",
+  "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/extended.h",
+  "sys/hal/gfx/v2/fence.c",
+  "sys/hal/gfx/v2/format.c",
+  "sys/hal/gfx/v2/gfx2_exec.h",
+  "sys/hal/gfx/v2/gfx2_fmt.h",
+  "sys/hal/gfx/v2/gfx2_int.h",
+  "sys/hal/gfx/v2/gfx2_sw.h",
+  "sys/hal/gfx/v2/lock.c",
+  "sys/hal/gfx/v2/modeset.c",
+  "sys/hal/gfx/v2/owner_release.c",
+  "sys/hal/gfx/v2/packed_sw.c",
+  "sys/hal/gfx/v2/palette_state.c",
+  "sys/hal/gfx/v2/reserved_caps.h",
+  "sys/hal/gfx/v2/session.c",
+  "sys/hal/gfx/v2/session.h",
+  "sys/hal/gfx/v2/session_palette.c",
+  "sys/hal/gfx/v2/submit.c",
+  "sys/hal/gfx/v2/plan_actual.c",
+  "sys/hal/gfx/v2/surface.c",
+  "sys/hal/gfx/v2/sw_alpha.c",
+  "sys/hal/gfx/v2/sw_ckey.c",
+  "sys/hal/gfx/v2/sw_copy.c",
+  "sys/hal/gfx/v2/sw_fill.c",
+  "sys/hal/gfx/v2/sw_hostdata.c",
+  "sys/hal/gfx/v2/sw_line.c",
+  "sys/hal/gfx/v2/sw_mono.c",
+  "sys/hal/gfx/v2/sw_readback.c",
+  "sys/hal/gfx/v2/sw_rop.c",
+  "sys/hal/gfx/v2/sw_rop4.c",
+  "sys/hal/gfx/v2/sw_stretch.c",
+  "sys/hal/gfx/v2/sw_table.c",
+  "sys/hal/gfx/v2/sysmem.c",
+  "sys/hal/gfx/v2/v1_bridge.c",
+  "sys/hal/gfx/v2/vram_heap.c",
+  "sys/hal/gfx/v2/window_copy.c",
+  "sys/include/app_ids.h",
+  "sys/include/appmem_types.h",
+  "sys/include/callconv.h",
+  "sys/include/con_sink.h",
+  "sys/include/console.h",
+  "sys/include/copy_units.h",
+  "sys/include/display_provider.h",
+  "sys/include/exec_arch.h",
+  "sys/include/exec_caller_contract.h",
+  "sys/include/geforce_contract.h",
+  "sys/include/gf5_result_contract.h",
+  "sys/include/gfinit_contract.h",
+  "sys/include/gfx_format.h",
+  "sys/include/gfx_hal.h",
+  "sys/include/gfx_lifecycle.h",
+  "sys/include/gfx_measure_wire.h",
+  "sys/include/gfx_mode.h",
+  "sys/include/gfx_sync.h",
+  "sys/include/io.h",
+  "sys/include/kdebug_measure.h",
+  "sys/include/kdebug_resident_contract.h",
+  "sys/include/kprintf.h",
+  "sys/include/ksetjmp.h",
+  "sys/include/memmap.h",
+  "sys/include/osri_view_contract.h",
+  "sys/include/pci_decode_contract.h",
+  "sys/include/pci_dev_contract.h",
+  "sys/include/recover_window_contract.h",
+  "sys/include/redir_access.h",
+  "sys/include/sys.h",
+  "sys/include/types.h",
+  "sys/include/user_read_contract.h",
+  "sys/include/video_service.h",
+  "sys/input/input_context.h",
+  "sys/kern/console/console_dual.h",
+  "sys/kern/console/display_restore.h",
+  "sys/kern/exec/appslot.c",
+  "sys/kern/exec/appslot.h",
+  "sys/kern/exec/appslot_park.inc",
+  "sys/kern/exec/appslot_selftest.inc",
+  "sys/kern/exec/appslot_transition.inc",
+  "sys/kern/exec/exec.h",
+  "sys/kern/exec/exec_hooks.h",
+  "sys/kern/exec/exec_surface.h",
+  "sys/kern/exec/lease.h",
+  "sys/kern/exec/surface_limits.h",
+  "sys/kern/exec/surface_query.h",
+  "sys/kern/gfx/osri/gfx_osri_view.h",
+  "sys/kern/gui.h",
+  "sys/kern/kstring.h",
+  "sys/kern/kstring_c.c",
+  "sys/kern/mm/kmalloc.h",
+  "sys/kern/mm/paging.h",
+  "sys/kern/mm/pgalloc.h",
+  "sys/kern/mm/physmem.h",
+  "sys/kern/module/module_image.h",
+  "sys/kern/module/module_runtime.h",
+  "sys/kern/module/module_schema.h",
+  "sys/platform/pc98/pc98.h",
+  "sys/platform/pc98/platform_display_fallback.h",
+  "sys/platform/pc98/platform_gfx_init.h",
+  "sys/platform/pc98/platform_io.h",
+  "sys/platform/pc98/platform_pic.h",
+  "sys/platform/pc98/video/pc98_kind.h",
+  "sys/platform/pc98/video/pc98_route.h",
+  "tests/support/fixtures/fm_control/check.h",
+  "tests/support/fixtures/gfx2/gfx2_gf_display.c",
+  "tests/support/fixtures/gfx2/gfx2_session_switch.c",
+  "tests/support/fixtures/input_policy/arch_io.h",
+  "tests/support/fixtures/input_policy/platform_io.h",
+  "tests/support/gfx2_host.py",
+  "tests/support/media.py",
+  "tools/ops/kernel_includes.py",
+  "tests/support/fixtures/gfx2/expected_red.h",
+  "tests/support/fixtures/gfx2/gf_v2_test_tables.c",
+  "tests/support/fixtures/gfx2/gfx2_gf_preflight.c",
+  "tests/gfx/gfx2_gf_display.py",
+]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "GF admission, 361 routes, transferred pixels and command state agree for the empty and test-qualified tables. A clipped-out FILL succeeds without waiting on a pending HW write."
+limits = "Host packet model. Physical pixel qualification is required before adding a production table entry."
+gates = ["push", "main"]
+weekly_only = ["pc98"]
+mutations = [
+  { id = "gf_preflight_scale_origin_limit", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/accel_surface.c", old = "r.x > (U16_MAX >> 4)", new = "r.x > U16_MAX", fail = "FAIL GF preflight" },
+  { id = "gf_preflight_scale_backing", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/accel_scale.c", old = "dst->off - src->off < src->bytes", new = "dst->off - src->off < sr.w * sf->cpp", fail = "FAIL GF preflight" },
+  { id = "gf_preflight_scale_origin", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/accel_scale.c", old = "((sr.y << 4) << 16) | (sr.x << 4)", new = "0", fail = "FAIL GF preflight" },
+  { id = "gf_preflight_mask_fixed", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_ops.c", old = "op->fg.v, copy.alu, mask, dl", new = "op->fg.v, copy.alu, ~0u, dl", fail = "FAIL GF preflight" },
+  { id = "gf_preflight_mono_select", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/accel_rop.c", old = "value = 1; /* monochrome pattern */", new = "value = 2; /* color pattern */", fail = "FAIL GF preflight" },
+  { id = "gf_preflight_ifc_total", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/accel_transfer.c", old = "(TRANSFER_IFC_BYTES - 1U) / span->rowbytes", new = "TRANSFER_IFC_BYTES / span->rowbytes", fail = "FAIL GF preflight" },
+  { id = "gf_preflight_ifc_issue", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/accel_transfer.c", old = "upload && !force_m2mf && transfer_ifc", new = "upload && !force_m2mf && r.h < 255 && transfer_ifc", fail = "FAIL GF preflight" },
+  { id = "gf_preflight_staging_write", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/accel_transfer.c", old = "*staging = !(upload", new = "((u8 *)c->ch->staging.va)[0] ^= 1;\n    *staging = !(upload", fail = "FAIL GF preflight" },
+  { id = "gf_preflight_empty_provider", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/plan_actual.c", old = "if (e->clip.w <= 0 || e->clip.h <= 0)", new = "if (0)", fail = "FAIL GF preflight" },
+  { id = "gf_preflight_shape_nosys", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/check_op.c", old = "return check(a, &ex, how, 1);", new = "int rc = check(a, &ex, how, 1);\n    return !rc && !*how ? OS32_ERR_NOSYS : rc;", fail = "FAIL GF preflight" },
+  { id = "gf_preflight_empty_hw", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/plan_actual.c", old = "if (e->clip.w <= 0 || e->clip.h <= 0) {\n        e->plan.route = ROUTE_SW;\n        e->how = GFX2_HOW_SW;", new = "if (e->clip.w <= 0 || e->clip.h <= 0) {\n        e->plan.route = ROUTE_HW;\n        e->how = GFX2_HOW_HW;", fail = "FAIL GF preflight" },
+  { id = "gf_preflight_empty_wait", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "if (ex.clip.w <= 0 || ex.clip.h <= 0) return 0;", new = "if (0) return 0;", fail = "empty fill waited for prior HW write" },
 ]

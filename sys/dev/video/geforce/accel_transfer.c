@@ -47,6 +47,21 @@ static bool transfer_ifc(const struct gf3_format *fmt,
         span->rows <= (TRANSFER_IFC_BYTES - 1U) / span->rowbytes;
 }
 
+int gf3_transfer_check(struct gf3_ctx *c, const struct gf3_surface *s, struct gf3_rect r,
+                       bool upload, bool *staging)
+{
+    struct gf3_format fmt;
+    struct gf3_span span;
+    int rc = gf3_surface_check(c, s, r, GF3_USE_BYTES, &fmt, &span);
+    if (rc) return rc;
+    *staging = !(upload && transfer_ifc(&fmt, &span));
+    if (*staging) return 0;
+    rc = gf3_surface_check(c, s, r, GF3_USE_IFC, &fmt, &span);
+    if (rc) return rc;
+    return gf3_surface_check(c, s, (struct gf3_rect){0, 0, s->width, s->height},
+                             GF3_USE_2D, &fmt, &span);
+}
+
 static int transfer(struct gf3_ctx *c, const struct gf3_surface *s,
                      struct gf3_rect r, const struct gf3_ram *ram,
                      bool upload, bool force_m2mf, u32 dl)
@@ -71,7 +86,7 @@ static int transfer(struct gf3_ctx *c, const struct gf3_surface *s,
     if (rc) return transfer_result(c, rc);
     if (upload && !force_m2mf && transfer_ifc(&fmt, &vr)) {
         rc = gf3_ifc(c, s, r, ram, dl);
-        if (rc != GF3_EUNSUPPORTED) return transfer_result(c, rc);
+        return transfer_result(c, rc);
     }
     if (!c->ch->staging_live) return transfer_result(c, GF2_ENOSPC);
 

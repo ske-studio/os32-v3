@@ -9,7 +9,7 @@ HAL = ("session fence lock check_op surface enum display session_palette draw_bi
        "modeset v1_bridge palette_state submit plan_actual packed_sw extended window_copy sysmem "
        "a0_weak format vram_heap sw_table sw_alpha sw_ckey sw_copy sw_fill sw_hostdata "
        "sw_line sw_mono sw_readback sw_rop sw_rop4 sw_stretch").split()
-GF = ("gf_draw_bind gf_draw_transfer gf_v2_display gf_v2_enum gf_v2_fence gf_v2_life gf_v2_ops gf_v2_alloc gf_v2_gart instmem gf_v2_weak backend_geforce "
+GF = ("gf_draw_bind gf_draw_transfer gf_v2_preflight gf_v2_tables gf_v2_display gf_v2_enum gf_v2_fence gf_v2_life gf_v2_ops gf_v2_alloc gf_v2_gart instmem gf_v2_weak backend_geforce "
       "accel_surface accel_transfer accel_copy accel_fill accel_mono accel_m2mf accel_ifc "
       "accel_scale accel_rop accel_rop3 vram_view").split()
 UNITS = [*(f"sys/hal/gfx/v2/{p}.c" for p in HAL), *(f"sys/dev/video/geforce/{p}.c" for p in GF),

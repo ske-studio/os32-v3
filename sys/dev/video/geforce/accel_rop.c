@@ -34,6 +34,7 @@ static const u8 rop_table[16][2] = {
 #define GF3_MTHD_OBJECT       0x0000U
 #define GF3_MTHD_OPERATION    0x02fcU
 #define GF3_MTHD_PATTERN_FMT  0x0300U
+#define GF3_MTHD_PATTERN_SELECT 0x030cU
 #define GF3_MTHD_PATTERN_DATA 0x0310U
 #define GF3_MTHD_ROP          0x0300U
 #define GF3_OPERATION_ROP     1U
@@ -74,6 +75,9 @@ int gf3_rop_set(struct gf3_ctx *c, u8 subc, u8 alu, u32 mask,
     rc = gf2_emit(c->ch, GF3_SUBC_MISC, GF3_MTHD_OBJECT, false, pattern, 1, dl);
     if (rc) goto failed;
     rc = gf2_emit(c->ch, GF3_SUBC_MISC, GF3_MTHD_PATTERN_FMT, false, &value, 1, dl);
+    if (rc) goto failed;
+    value = 1; /* monochrome pattern */
+    rc = gf2_emit(c->ch, GF3_SUBC_MISC, GF3_MTHD_PATTERN_SELECT, false, &value, 1, dl);
     if (rc) goto failed;
     pattern[0] = mask == GF3_FULL_MASK ? GF3_FULL_MASK : 0;
     pattern[1] = mask;

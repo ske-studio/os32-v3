@@ -222,3 +222,11 @@ void _start(void)
     __asm__ volatile("int $0x80" : : "a"(1), "b"(run()));
     __builtin_unreachable();
 }
+
+int gf3_transfer_check(struct gf3_ctx *c, const struct gf3_surface *s, struct gf3_rect r,
+                       bool upload, bool *staging)
+{
+    (void)c; (void)s; (void)r; (void)upload;
+    *staging = false;
+    return 0;
+}

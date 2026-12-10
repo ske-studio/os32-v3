@@ -60,57 +60,6 @@ static int caps(void *ctx, GFX2_Caps *o)
     return 0;
 }
 
-static int supported_surface(const struct gfx2_surf *s)
-{
-    return s && (s->pool == GFX2_POOL_VRAM || s->pool == GFX2_POOL_GART) &&
-        s->fmt >= GFX2_FMT_INDEX8 && s->fmt <= GFX2_FMT_ARGB8888;
-}
-
-static int check_shape(void *ctx, const struct gfx2_exec *ex)
-{
-    const struct gf_v2 *g = ctx;
-    if (g->lost || !g->g3) return OS32_ERR_NOSYS;
-    const GFX2_Op *op = ex->op;
-    const struct gfx2_surf *d = ex->dst, *s = ex->src;
-    if (op->flags & (GFX2_F_SRCKEY | GFX2_F_DSTKEY | GFX2_F_ALPHA_PIXEL)) return OS32_ERR_NOSYS;
-    if (op->op == GFX2_OP_READBACK)
-        return supported_surface(s) && s->pool == GFX2_POOL_VRAM ? 0 : OS32_ERR_NOSYS;
-    if (!supported_surface(d)) return OS32_ERR_NOSYS;
-    if (d->pool == GFX2_POOL_GART)
-        return op->op == GFX2_OP_COPY && op->rop == 0xcc &&
-            !(op->flags & (GFX2_F_PAT | GFX2_F_FILTER)) &&
-            supported_surface(s) && s->pool == GFX2_POOL_VRAM && s->fmt == d->fmt
-            ? 0 : OS32_ERR_NOSYS;
-    if (s && s->pool == GFX2_POOL_GART && op->op != GFX2_OP_STRETCH)
-        return op->op == GFX2_OP_COPY && op->rop == 0xcc &&
-            !(op->flags & (GFX2_F_PAT | GFX2_F_FILTER)) &&
-            d->pool == GFX2_POOL_VRAM && s->fmt == d->fmt ? 0 : OS32_ERR_NOSYS;
-    switch (op->op) {
-    case GFX2_OP_COPY: case GFX2_OP_STRETCH:
-        if (!supported_surface(s) || s->fmt != d->fmt) return OS32_ERR_NOSYS;
-        if (op->op == GFX2_OP_STRETCH)
-            return d->fmt != GFX2_FMT_INDEX8 && op->rop == 0xcc ? 0 : OS32_ERR_NOSYS;
-        /* fall through */
-    case GFX2_OP_FILL:
-        if (op->flags & GFX2_F_FILTER) return OS32_ERR_NOSYS;
-        if (ex->pat && (op->flags & GFX2_F_PAT) &&
-            (ex->pat->kind > GF3_PAT_COLOR || (ex->pat->bg.x & GFX2_CX_TRANSPARENT)))
-            return OS32_ERR_NOSYS;
-        if (!(op->flags & GFX2_F_PAT) && op->rop == (op->op == GFX2_OP_FILL ? 0xf0 : 0xcc)) return 0;
-        return d->fmt <= GFX2_FMT_RGB565 ? 0 : OS32_ERR_NOSYS;
-    case GFX2_OP_MONO:
-        /* Only an executable operation has host data and real surface bounds. */
-        if (ex->cpu && ex->clip.w > 0 && ex->clip.h > 0 &&
-            (op->dx < 0 || op->dy < 0 ||
-             (u32)op->dx + op->dw > d->w || (u32)op->dy + op->dh > d->h))
-            return OS32_ERR_NOSYS;
-        return d->fmt <= GFX2_FMT_RGB565 && !(op->bg.x & GFX2_CX_TRANSPARENT) ? 0 : OS32_ERR_NOSYS;
-    case GFX2_OP_HOSTDATA:
-        return d->pool == GFX2_POOL_VRAM ? 0 : OS32_ERR_NOSYS;
-    default: return OS32_ERR_NOSYS;
-    }
-}
-
 /* The core heap is one interval: take the largest unreserved hole below
  * the push buffer. Existing display/test reservations remain with v1. */
 static int heap_range(void *ctx, u32 *base, u32 *size, u32 *phys)
@@ -155,7 +104,7 @@ static int gart_unbind(void *c, u32 off, u32 n) { return gf_v2_gart_unbind(c, of
 /* C14 aliases borrow v1 storage, bypassing G9. Resolve the current reservation
  * for every HW operand; never cache an identity across a v1 rebind. Ordinary
  * allocations retain their own identity, and layer 3 still validates both. */
-static int surface(struct gf_v2 *g, const struct gfx2_surf *in, struct gf3_surface *out)
+int surface_for_gf3(struct gf_v2 *g, const struct gfx2_surf *in, struct gf3_surface *out)
 {
     struct gf3_surface s = {in->gpu_off, in->bytes, in->pitch, in->w, in->h,
         (enum gf3_fmt)(in->fmt - GFX2_FMT_INDEX8), in->priv[0], in->priv[1],
@@ -180,23 +129,10 @@ static int surface(struct gf_v2 *g, const struct gfx2_surf *in, struct gf3_surfa
 static struct gf3_rect rect(struct gfx2_rect r)
 { return (struct gf3_rect){r.x, r.y, r.w, r.h}; }
 
-/* A capability query and an empty clipped operation have no byte span. */
-static int plan(struct gf_v2 *g, const struct gfx2_exec *ex, struct gf_draw_copy *copy)
-{
-    int rc = check_shape(g, ex);
-    if (rc || ex->clip.w <= 0 || ex->clip.h <= 0 ||
-        (ex->op->op != GFX2_OP_COPY && ex->op->op != GFX2_OP_STRETCH)) return rc;
-    struct gf3_surface src, dst;
-    rc = surface(g, ex->src, &src);
-    if (!rc) rc = surface(g, ex->dst, &dst);
-    if (rc) return gf_v2_rc(rc);
-    return gf_draw_plan(g, ex, &src, &dst, copy);
-}
-
 static int check(void *ctx, const struct gfx2_exec *ex)
 {
     struct gf_draw_copy copy;
-    return plan(ctx, ex, &copy);
+    return gf_v2_plan(ctx, ex, &copy);
 }
 
 static struct gf3_pattern pattern(const struct gfx2_exec *ex)
@@ -219,17 +155,17 @@ static int emit(void *ctx, const struct gfx2_exec *ex, u32 fence)
     u32 dl;
     (void)fence;
     struct gf_draw_copy copy;
-    int admitted = plan(g, ex, &copy);
+    int admitted = gf_v2_plan(g, ex, &copy);
     if (admitted) return admitted;
     if (ex->clip.w <= 0 || ex->clip.h <= 0) return 0;
     int rc = gf_v2_deadline(g->ch, GF3_TIMEOUT_US, &dl);
     if (rc) return gf_v2_rc(rc);
-    rc = surface(g, ex->dst, &dst);
+    rc = surface_for_gf3(g, ex->dst, &dst);
     if (rc) return gf_v2_rc(rc);
     struct gf3_rect r = rect(ex->clip);
     struct gf3_rect sr = {op->sx + ex->clip.x - op->dx, op->sy + ex->clip.y - op->dy, r.w, r.h};
     if (ex->src) {
-        rc = surface(g, ex->src, &src);
+        rc = surface_for_gf3(g, ex->src, &src);
         if (rc) return gf_v2_rc(rc);
     }
     if (op->op == GFX2_OP_COPY &&
@@ -240,6 +176,13 @@ static int emit(void *ctx, const struct gfx2_exec *ex, u32 fence)
     }
     if (op->op == GFX2_OP_FILL || op->op == GFX2_OP_COPY) {
         u8 alu = 3, subc = op->op == GFX2_OP_FILL ? GF3_SUBC_GDI : GF3_SUBC_BLIT;
+        u32 mask = ex->planemask & gf_v2_fullmask(ex->dst->fmt);
+        if (mask != gf_v2_fullmask(ex->dst->fmt)) {
+            rc = op->op == GFX2_OP_FILL
+                ? gf3_fill_emit(g->g3, &dst, r, op->fg.v, copy.alu, mask, dl)
+                : gf3_copy_emit(g->g3, &src, &dst, sr, r.x, r.y, copy.alu, mask, dl);
+            return rc ? OS32_ERR_IO : 0;
+        }
         bool custom = (op->flags & GFX2_F_PAT) || op->rop != (op->op == GFX2_OP_FILL ? 0xf0 : 0xcc);
         if (custom) {
             struct gf3_pattern p = pattern(ex);
@@ -262,9 +205,6 @@ static int emit(void *ctx, const struct gfx2_exec *ex, u32 fence)
             (struct gf3_rect){op->dx, op->dy, op->dw, op->dh}, r, !!(op->flags & GFX2_F_FILTER), dl));
     struct gf3_ram ram = {(void *)ex->cpu, ex->cpu_pitch * op->dh, ex->cpu_pitch};
     if (op->op == GFX2_OP_MONO) {
-        /* Layer 3 clips mono while preserving its original bit origin. */
-        if (op->dx < 0 || op->dy < 0 || (u32)op->dx + op->dw > dst.width || (u32)op->dy + op->dh > dst.height)
-            return OS32_ERR_NOSYS;
         return gf_v2_rc(gf3_mono(g->g3, &dst, (struct gf3_rect){op->dx, op->dy, op->dw, op->dh},
             &ram, op->fg.v, op->bg.v, r, dl));
     }
@@ -281,7 +221,7 @@ static int readback(void *ctx, const struct gfx2_exec *ex, u8 *buf)
     int rc = gf_v2_deadline(g->ch, GF3_TIMEOUT_US, &dl);
     if (rc) return gf_v2_rc(rc);
     struct gf3_surface s;
-    rc = surface(g, ex->src, &s);
+    rc = surface_for_gf3(g, ex->src, &s);
     if (rc) return gf_v2_rc(rc);
     /* VRAM -> PCI staging M2MF, as in MIT
      * xf86-video-nouveau/src/nouveau_exa.c:256-280. */

@@ -196,6 +196,11 @@ int gfx2_plan_route(struct gfx2_adapter *a, struct gfx2_exec *e)
     const GFX2_Op *o = e->op;
     struct gfx2_surf *draw = e->dst && e->dst->role == GFX2_ROLE_DRAW ? e->dst : e->src;
     int rc;
+    if (e->clip.w <= 0 || e->clip.h <= 0) {
+        e->plan.route = ROUTE_SW;
+        e->how = GFX2_HOW_SW;
+        return 0;
+    }
     if (draw && draw->role == GFX2_ROLE_DRAW) {
         struct gfx2_binding *binding = &a->head[draw->head].binding;
         if (o->op == GFX2_OP_HOSTDATA || o->op == GFX2_OP_READBACK) {

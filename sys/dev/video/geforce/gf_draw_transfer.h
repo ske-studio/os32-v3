@@ -7,9 +7,17 @@ extern const struct native_ops gf_draw_ops;
 void gf_draw_release(void *ctx);
 
 struct gf_draw_copy {
+    u8 alu;
     u32 in_dma, out_dma;
     struct gf3_span src, dst;
 };
+int surface_for_gf3(struct gf_v2 *, const struct gfx2_surf *, struct gf3_surface *);
+int gf_v2_plan(struct gf_v2 *, const struct gfx2_exec *, struct gf_draw_copy *);
+int gf_v2_scale_geom(struct gf_v2 *, const struct gfx2_exec *,
+                     const struct gf3_surface *, const struct gf3_surface *);
+bool gf_v2_scale_registered(u32 fmt);
+bool gf_v2_mask_registered(u32 fmt, u32 op, u8 alu);
+u32 gf_v2_fullmask(u32 fmt);
 int gf_draw_plan(struct gf_v2 *g, const struct gfx2_exec *ex,
                  const struct gf3_surface *src, const struct gf3_surface *dst,
                  struct gf_draw_copy *copy);

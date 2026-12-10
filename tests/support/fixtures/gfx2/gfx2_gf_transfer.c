@@ -101,7 +101,7 @@ static void transfers(void)
         .pitch=16, .bytes=64, .gpu_off=4113};
     GFX2_Op op={.op=GFX2_OP_COPY, .rop=0xcc, .sx=2, .sy=1, .dx=3, .dy=2,
         .sw=3, .sh=2, .dw=3, .dh=2, .pitch=7};
-    struct gfx2_exec ex={.op=&op, .src=&g, .dst=&v, .clip={3,2,3,2}};
+    struct gfx2_exec ex={.planemask=0xff,.op=&op, .src=&g, .dst=&v, .clip={3,2,3,2}};
     u8 band[14];
     const u8 expected[6]={1,2,3,4,5,6}, updated[6]={11,12,13,14,15,16};
     u32 v_start=v.gpu_off+op.dy*v.pitch+op.dx;

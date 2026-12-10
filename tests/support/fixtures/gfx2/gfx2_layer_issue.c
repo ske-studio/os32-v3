@@ -30,6 +30,13 @@ int gf_vram_match(struct gf2_chan *ch, const void *owner, u32 id, u32 gen,
 /* Only FILL is in the submitted batch. */
 int gf_vram_next(struct gf2_chan *ch, u32 *cursor, struct gf_vram_reservation *out)
 { __builtin_trap(); }
+int gf3_transfer_check(struct gf3_ctx *c, const struct gf3_surface *s, struct gf3_rect r,
+                       bool upload, bool *staging)
+{
+    (void)c; (void)s; (void)r; (void)upload;
+    *staging = false;
+    return 0;
+}
 int gf3_upload(struct gf3_ctx *c, const struct gf3_surface *s, struct gf3_rect r,
                const struct gf3_ram *ram, bool force, u32 dl)
 { __builtin_trap(); }

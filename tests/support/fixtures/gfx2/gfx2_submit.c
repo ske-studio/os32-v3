@@ -168,8 +168,9 @@ static int test(void)
         else if(how==GFX2_HOW_NOSUPPORT) REQUIRE(rc==OS32_ERR_NOSYS&&!calls,29);
         else REQUIRE(!rc&&!bad&&((how==GFX2_HOW_HW)?(emits+readback_calls==1):(emits==0)),30);
     }
-    reset();ops[0].flags=GFX2_F_CLIP;ops[0].dx=-1;ops[0].dy=-1;ops[0].cx=0;ops[0].cy=0;ops[0].cw=ops[0].ch=1;
-    REQUIRE(!SUB(1),31);
+    reset();ops[0].flags=GFX2_F_CLIP;ops[0].cx=ops[0].dw;ops[0].cw=ops[0].ch=1;
+    surfaces[0].flags=GFX2_SF_ALIAS;mode=GFXSYNC_DIRECT;
+    REQUIRE(!SUB(1)&&done==1&&!begins&&!ends&&!calls,31);
     reset();deny_read=1;REQUIRE(SUB(1)==OS32_ERR_INVAL&&done==99,32);
     reset();a.flags=0;REQUIRE(SUB(1)==OS32_ERR_NOSYS&&!calls,33);
     reset();REQUIRE(gfx2_submit(0,ops,1,4,&done,&fence)==OS32_ERR_STALE&&!calls,34);

@@ -285,9 +285,10 @@ static void palette_session(unsigned width, unsigned height)
     passed();
 }
 
-void _start(void)
+enum { width=640, height=32, pitch=704 };
+
+static void setup_gf_display(void)
 {
-    enum { width=640, height=32, pitch=704 };
     platform.display_phys=(uptr)scan;
     platform.bar0_phys=(uptr)bar;
     foundation.io.timing.clock_us=clock_us;
@@ -339,6 +340,12 @@ void _start(void)
     check(!v2.heap_range(adapter->ctx,&base,&size,&phys) &&
           !gfx2_heap_init(&adapter->heap,base,size),"GF heap");
     kmemset(scan,0x93,sizeof(scan));
+}
+
+void _start(void)
+{
+    setup_gf_display();
+    struct gfx2_adapter *adapter=gfx2_active();
     GFX2_ConnectorInfo conn;
     u8 edid[128], sentinel[128];
     kmemset(edid,0x93,sizeof(edid)); kmemcpy(sentinel,edid,sizeof(edid));

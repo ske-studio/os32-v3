@@ -62,6 +62,13 @@ int gf3_scale_emit(struct gf3_ctx *c,const struct gf3_surface *s,const struct gf
 { (void)c;(void)sr;(void)dr;(void)cl;(void)b;(void)dl; return valid_surface(s) ? GF3_ESTATE : valid_surface(d); }
 int gf3_mono(struct gf3_ctx *c,const struct gf3_surface *s,struct gf3_rect r,const struct gf3_ram *b,u32 fg,u32 bg,struct gf3_rect clip,u32 dl)
 { (void)c; if (valid_surface(s)) return GF3_ESTATE; (void)r;(void)b;(void)fg;(void)bg;(void)clip; last_dl=dl; draw_at=++count; return draw_rc; }
+int gf3_transfer_check(struct gf3_ctx *c, const struct gf3_surface *s, struct gf3_rect r,
+                       bool upload, bool *staging)
+{
+    (void)c; (void)s; (void)r; (void)upload;
+    *staging = false;
+    return 0;
+}
 int gf3_upload(struct gf3_ctx *c,const struct gf3_surface *s,struct gf3_rect r,const struct gf3_ram *ram,bool force,u32 dl)
 { (void)c; if (valid_surface(s)) return GF3_ESTATE; (void)r;(void)ram; CHECK(!force); last_dl=dl; draw_at=++count; return draw_rc; }
 int gf3_download(struct gf3_ctx *c,const struct gf3_surface *s,struct gf3_rect r,struct gf3_ram *ram,u32 dl)
@@ -79,7 +86,7 @@ static void mono_edge(const struct gfx2_surf *surface)
     static u8 bits[1] = {0x80};
     struct gfx2_surf dst = *surface;
     GFX2_Op op = {.op=GFX2_OP_MONO, .dw=2, .dh=1, .pitch=1};
-    struct gfx2_exec ex = {.op=&op, .dst=&dst, .cpu=bits, .cpu_pitch=1, .clip={0, 0, 2, 1}};
+    struct gfx2_exec ex = {.planemask=0xffff,.op=&op, .dst=&dst, .cpu=bits, .cpu_pitch=1, .clip={0, 0, 2, 1}};
     u32 how;
     dst.kva = bits;
     CHECK(!gfx2_check_exec(&hal, &ex, &how) && how == GFX2_HOW_HW);
@@ -103,7 +110,7 @@ void _start(void)
     struct gfx2_surf s=d;
     GFX2_Op op={.op=GFX2_OP_FILL,.rop=0xf0,.dx=1,.dy=1,.dw=8,.dh=8,.fg={.v=0x1234}};
     struct gfx2_pattern p={.kind=2,.mono={0x80,0,0,0,0,0,0,1}};
-    struct gfx2_exec ex={.op=&op,.dst=&d,.src=&s,.pat=&p,.clip={2,3,4,5}};
+    struct gfx2_exec ex={.planemask=0xffff,.op=&op,.dst=&d,.src=&s,.pat=&p,.clip={2,3,4,5}};
     void *g=gf_backend_v2.ctx;
     f.io.timing.clock_us=clock_us;
     u32 start_dl;
@@ -113,12 +120,13 @@ void _start(void)
     u32 base,size,phys; ch.B=16384; f.imem.vram_bytes=16384; ch.bar1.base=0x10000000;
     CHECK(!gf_vram_registry_init(&ch));
     CHECK(!gf_vram_reserve(&ch, &backing, 0, 4096, &backing));
+    d.priv[0]=s.priv[0]=backing.value.reservation_id; d.priv[1]=s.priv[1]=backing.value.generation;
     CHECK(!gf_backend_v2.heap_range(g,&base,&size,&phys));
     CHECK(base==4096 && size==12288 && phys==0x10000000);
     CHECK(!gf_backend_v2.check(g,&ex));
     CHECK(!gf_backend_v2.emit(g,&ex,1));
     CHECK(draw_at && !mark_at && last_rect.x==2 && last_rect.w==4);
-    CHECK(last_surface.reservation_id==7 && last_surface.generation==9);
+    CHECK(last_surface.reservation_id==d.priv[0] && last_surface.generation==d.priv[1]);
     CHECK(!gf_backend_v2.fence_emit(g,1,7) && mark_at>draw_at && last_dl==107);
     CHECK(!gf_backend_v2.fence_wait(g,1,9) && last_dl==109);
     op.flags=GFX2_F_PAT; op.rop=0x5a;
@@ -134,7 +142,6 @@ void _start(void)
     draw_rc=0; draw_at=0; restore_fail=1;
     CHECK(gf_backend_v2.emit(g,&ex,2)==OS32_ERR_IO); restore_fail=0;
     op.flags=0; op.op=GFX2_OP_COPY; op.rop=0xcc; op.sx=5; op.sy=6;
-    d.priv[0]=s.priv[0]=backing.value.reservation_id; d.priv[1]=s.priv[1]=backing.value.generation;
     CHECK(!gf_backend_v2.check(g,&ex) && !gf_backend_v2.emit(g,&ex,3));
     op.flags=GFX2_F_SRCKEY; CHECK(gf_backend_v2.check(g,&ex)==OS32_ERR_NOSYS);
     op.flags=GFX2_F_DSTKEY; CHECK(gf_backend_v2.check(g,&ex)==OS32_ERR_NOSYS);
@@ -149,17 +156,19 @@ void _start(void)
     CHECK(!gf_backend_v2.check(g,&ex) && !gf_backend_v2.emit(g,&ex,7) && m2mf_calls==2);
     op.rop=0x66; CHECK(gf_backend_v2.check(g,&ex)==OS32_ERR_NOSYS); op.rop=0xcc;
     op.flags=GFX2_F_PAT; CHECK(gf_backend_v2.check(g,&ex)==OS32_ERR_NOSYS); op.flags=0;
-    op.op=GFX2_OP_STRETCH; op.sw=op.sh=8; CHECK(!gf_backend_v2.check(g,&ex));
+    op.op=GFX2_OP_STRETCH; op.sw=op.sh=8; CHECK(gf_backend_v2.check(g,&ex)==OS32_ERR_NOSYS);
     op.op=GFX2_OP_COPY; reverse_gart=0; d.pool=GFX2_POOL_GART; s.pool=GFX2_POOL_VRAM;
     s.fmt=GFX2_FMT_INDEX8; CHECK(gf_backend_v2.check(g,&ex)==OS32_ERR_NOSYS); s.fmt=d.fmt;
     op.rop=0x66; CHECK(gf_backend_v2.check(g,&ex)==OS32_ERR_NOSYS); op.rop=0xcc;
     op.flags=GFX2_F_PAT; CHECK(gf_backend_v2.check(g,&ex)==OS32_ERR_NOSYS); op.flags=0;
+    struct gfx2_exec shape=ex; shape.clip=(struct gfx2_rect){0};
+    op.op=GFX2_OP_FILL; CHECK(gf_backend_v2.check(g,&shape)==OS32_ERR_NOSYS);
     const u32 no_gart[] = {GFX2_OP_FILL,GFX2_OP_STRETCH,GFX2_OP_MONO,GFX2_OP_HOSTDATA};
     for (u32 i=0;i<sizeof(no_gart)/sizeof(no_gart[0]);i++) { op.op=no_gart[i]; CHECK(gf_backend_v2.check(g,&ex)==OS32_ERR_NOSYS); }
     op.op=GFX2_OP_HOSTDATA; d.pool=GFX2_POOL_GART; CHECK(gf_backend_v2.check(g,&ex)==OS32_ERR_NOSYS);
     d.pool=GFX2_POOL_VRAM; op.dx=2; op.dy=3; op.pitch=ex.cpu_pitch=16;
     CHECK(!gf_backend_v2.emit(g,&ex,4));
-    op.op=GFX2_OP_MONO; CHECK(!gf_backend_v2.emit(g,&ex,5));
+    op.op=GFX2_OP_MONO; op.dw=4; op.dh=5; CHECK(!gf_backend_v2.emit(g,&ex,5));
     draw_rc=GF2_ETIME; CHECK(gf_backend_v2.emit(g,&ex,6)==OS32_ERR_TIMEOUT); draw_rc=0;
     mono_edge(&d);
     /* Real I3 order: a borrowed DISPLAY's first HW FILL, then every HW path.
@@ -175,6 +184,12 @@ void _start(void)
                        GFX2_OP_MONO, GFX2_OP_HOSTDATA};
     for (u32 i=0; i<sizeof(ops)/sizeof(ops[0]); i++) {
         op.op=ops[i]; op.rop=op.op==GFX2_OP_FILL ? 0xf0 : 0xcc;
+        if (op.op==GFX2_OP_STRETCH) {
+            CHECK(gf_backend_v2.check(g,&ex)==OS32_ERR_NOSYS);
+            CHECK(gf_backend_v2.emit(g,&ex,8+i)==OS32_ERR_NOSYS);
+            continue;
+        }
+        if (op.op==GFX2_OP_MONO) { op.dx=2; op.dy=3; }
         CHECK(!gf_backend_v2.check(g,&ex));
         CHECK(!gf_backend_v2.emit(g,&ex,8+i));
     }
@@ -185,7 +200,7 @@ void _start(void)
     s.gpu_off = 2048;
     op.op=GFX2_OP_FILL; op.rop=0x5a;
     CHECK(!gf_backend_v2.emit(g,&ex,14));
-    op.op=GFX2_OP_COPY;
+    op.op=GFX2_OP_COPY; op.dx=1; op.dy=1;
     CHECK(!gf_backend_v2.emit(g,&ex,15));
     CHECK(!d.priv[0] && !s.priv[0]);
     CHECK(!gf_vram_release(&ch, &backing.value));
