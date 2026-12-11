@@ -348,6 +348,7 @@ jobs:
       needs.plan.outputs.ppc_bundles != '[]'
     strategy:
       fail-fast: false
+      max-parallel: 8
       matrix:
         bundle: ${{ fromJSON(needs.plan.outputs.ppc_bundles) }}
     uses: ./.github/workflows/restructure-check-bundle.yml
