@@ -20,3 +20,5 @@ GUI/グラフィックコンソール→RAM CLIENT→`gfx_present/dirty`→`back
 - [gf_wc](gf_wc.md)
 
 - [gf_accept](gf_accept.md)
+
+- [gf_display_data](gf_display_data.md) — EDID・TV の計算と表を核から geforce.mod へ移す設計票 (2026-12-11、設計中)

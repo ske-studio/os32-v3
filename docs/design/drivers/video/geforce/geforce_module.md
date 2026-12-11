@@ -17,3 +17,5 @@ CLIENT は PEGC/GF 一方だけ、pc98 fallback、decode不明時98無書込み�
 GF_ACCEL S7: 内部 OPS_VERSION=2、表示 WC 範囲 GEFORCE_WC_BYTES=512 KiB。platform に kernel 所有 wc_start/wc_stop/report を末尾追加し、核と geforce.mod を対で生成する。公開 KAPI/SDK と import 順は不変。
 
 GF4 表示試験と GF5 機能試験のセッションは `hwdev.mod` が保持する。HWDEV の起動時に常駐側が渡す `gf_diag_services` は GF4 の通常・復元 slot と GF5 の機能 slot を操作ごとに読み直す。CUI 所有者の終了時は公開済み HWDEV の callback が復元と表示停止を行う。
+
+EDID・TV の計算と表 (`edid.c`・`tv_data.c`) を核から geforce.mod へ移し、ロードの前の貸し出しを state だけにする設計は [gf_display_data](gf_display_data.md) (2026-12-11、設計中)。入るまでは、核が `gf4_data_bind` で関数表と state の両方を貸す今の形が現行。

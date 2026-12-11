@@ -50,6 +50,7 @@
 - 2026-12-11「op 19 に『同じ面の出し直し』を足す (推奨)」— 詳細8 の照合 r4 が、COMMIT が NOSPC を返した後に本人が描画を再開する道として同じ面・同じ寸法の op 19 を使う事を、op 19 の公開の意味の変更として P1 に上げた時の AskUserQuestion。今の client の寸法と同じ op 19 は出し直しとし、窓の外形・最大化・復元の矩形・提案を保ったまま、issued を空にして全面を dirty にする。WM に状態も op も足さない。これで詳細8 の M2・R1 の埋め直しを確定とし、照合はこれ以上回さない ([詳細8](../../decisions/gui/GFX_LIB2_D8_DESIGN.md) §2.4 の 19 の行・§2.6、境目の表 S-C-2)。
 - 2026-12-11「STALE に変える (推奨)」— 詳細6 の gfx2_mpeg_block の LOST の後の戻りを IO から STALE に変える。SDK が adapter の状態を読む口は無く、GX の adapter が故障で LOST になると世代が進むので、その後の呼出しは世代違いの STALE を返す（故障を検出した当回は IO のまま。別の adapter の面の故障の後は面ごとの lock の rc）。2026-12-06 の版の「LOST の adapter は IO」はこの形に替える（[詳細6](../../decisions/gui/GFX_LIB2_D6_DESIGN.md) §2「故障と LOST」）。
 - 2026-12-11「4 回目で直して確定 (推奨)」— 詳細5 の今の main への埋め直しの照合が、往復の上限 3 回の後も要修正 (P1 3・P2 1。親の復帰の grant の失敗の時の像の持ち主、GeForce のカーソルの HW→HW の更新、公開の枝番の依存、5f-1 の受入の採点の細部で、直し方は sol が示し設計者との争いは無い) を残した時。往復を 1 回だけ足し、その直しで確定する（[詳細5](../../decisions/gui/GFX_LIB2_D5_DESIGN.md) 末尾の「照合 r3→r4 の変更」）。
+- 2026-12-11「GeForce の EDID/TV を部品へ (推奨)」— AskUserQuestion「PC-98 の像の空き」への答え。詳細3 C-3 の後の圧縮像は 517,152 B で物理の上限 520,192 B まで 3,040 B、詳細3 の残り・M2・詳細4・5 で R1 の前に約 5,400〜10,500 B 要る見込みで約 2,400〜7,500 B 足りない。GeForce の EDID・TV の計算と表 (edid.c・tv_data.c) を核から geforce.mod へ移して約 9,760 B 空ける。永続の state は核に残し、利用者から見える振る舞いは変えない。設計票は [gf_display_data](../../design/drivers/video/geforce/gf_display_data.md)（[予算](../../decisions/gui/GFX_LIB2_BUDGET.md) の「実測と棚卸し」）。
 
 ## 1　確定設計の要約
 
