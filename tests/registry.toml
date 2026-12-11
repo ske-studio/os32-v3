@@ -20961,6 +20961,8 @@ mutations = [
 
 [[check]]
 id = "gfx2_ext2d_entry"
+x86_seconds = { pc98 = 46 }
+ppc_seconds = { powermac = 46 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D3_DESIGN.md", section = "5　受入　順序・host fixture・変異" }
 subsystem = "gfx"
 level = "L2"
@@ -21093,6 +21095,8 @@ mutations = [
 
 [[check]]
 id = "gfx2_composite"
+x86_seconds = { pc98 = 15 }
+ppc_seconds = { powermac = 3 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D3_DESIGN.md", section = "5　受入　順序・host fixture・変異" }
 subsystem = "gfx"
 level = "L2"
@@ -21220,6 +21224,8 @@ mutations = [
 
 [[check]]
 id = "gfx2_masked_rop"
+x86_seconds = { pc98 = 25 }
+ppc_seconds = { powermac = 3 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D3_DESIGN.md", section = "5　受入　順序・host fixture・変異" }
 subsystem = "gfx"
 level = "L2"

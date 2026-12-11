@@ -15,16 +15,17 @@
 | 2026-12-11 | 「案五は不採用」 | 案 5 (gfx2_packed_core の変異を週次へ) は採らない。この票に入れない |
 | 2026-12-11 | 「4 回目で直して確定 (推奨)」 | 設計の照合の往復を 1 回足す (3 回 → 4 回)。r3 の指摘を直した r4 で確定する (§15) |
 | 2026-12-11 | 「案六保留」 | 案 6 は (a) 候補で通った SHA の main の run の使い回し・(b) main だけ cancel-in-progress を外す、とも保留。この票に入れない |
+| 2026-12-11 | 「B をやめ、今のまま (推奨)」 | 段 B は不採用。K5 を取り下げ、F-2 の後の全件の run 20 本で環境と確かめた失敗を数え、3 本で再設計を諮り直す (§8) |
 
 案の番号は 2026-12-11 の所要の報告 (fable、リポジトリの外の PM の作業場所に保存) の物。要る数字は §2 に写した。
 案 4 (gfx2_packed_core を場合の組で別の ID に分ける) はこの票の段に入れない。C-1 の後に 500 秒を越えた時に、計測を添えて PM へ返す (§5.6、§11 P-2)。
 
-段は 5 つ: **A** (429)・**B** (落ちたジョブだけの回し直し)・**C** (案 1)・**D** (案 2)・**F** (案 3)。E は欠番 (案 6(b) を外した)。
+採用した段は 4 つ: **A** (429)・**C** (案 1)・**D** (案 2)・**F** (案 3)。B は不採用 (§8)。E は欠番 (案 6(b) を外した)。
 - 2026-12-11「CI の作業を別の流れに」— この票の段は本線とは別の流れで、本線の PM が起こした CI の機能 PM が進める。main への取り込みは本線の PM (分担は [ROLES](../../../tasks/agents/ROLES.md) §0 の「CI の流れ」)。
 
 ## 1. 完了の基準
 
-次の表の値が全部測れた時に終わり。今の値は run 48659350859 (wt/int-d3-a 9a414bfc8、全件 108 行・変異 869 本、成功) から。
+K1〜K4・K6 の値が全部測れた時に終わり。今の値は run 48659350859 (wt/int-d3-a 9a414bfc8、全件 108 行・変異 869 本、成功) から。
 
 | # | 測る物 | 今 | 終わりの値 | 測り方 | 満たす段 |
 |---|---|---:|---:|---|---|
@@ -33,7 +34,7 @@
 | K3a | 重みの警告のうち host の束を除く物 (§6.2 の 3 種) | 3 倍超 8 行・未計測 13 行 (x86 9、ppc 4)・900 秒超 3 束 | **0 件** | collect の出力と summary の `weight_warnings` | D |
 | K3b | 重みの警告の全部 (host の束の 900 秒超を含む) | 上に host の 1 束を足した数 | **0 件** | 同上 | F-2 |
 | K4 | 1 つの行列 (checks-x86・checks-ppc のそれぞれ) の中で同時に動く枝の最大 | 15 (checks-x86) | **8 以下** (8 は暫定値。§7.2) | `gh run view --json jobs` の startedAt と completedAt の重なり | A |
-| K5 | 1 ジョブだけ落ちた run の回し直し | run 全体 (73 分) と媒体の起動のやり直し | 落ちたジョブと collect だけが回り、land_gate が ACCEPTED を出し、作り直していない媒体の起動記録がそのまま通る実演 **1 回** | §8.7 の実演 | B |
+| K5 | 1 ジョブだけ落ちた run の回し直し | run 全体 | 取り下げ (§0) | — | — |
 | K6 | 検査の集合と検出力 | 108 行・869 本、全部 RED | 各段の前後で `plan --full --gate main --mutate` の (id, config) と必須変異の集合が同じ (この票が足す変異の分だけ増える。§10)、全部 RED | plan.json の比較と summary | 全段 |
 
 ci_v2 §6 の目標 (全件成功の統合 push の中央値 30 分以内) は、K1 の終わりの値 (5 本の中央値) で満たした事にする。
@@ -95,16 +96,13 @@ collection_contract は実行器 (`tests/infra/ci.py` の `execute`) が変異 4
 | 4 | A-1 | checks-x86 に `max-parallel: 8` | `.github/workflows/restructure-build.yml` (ジョブ 1 つ) | +1 | K4 (x86) |
 | 5 | A-2 | checks-ppc に `max-parallel: 8` (A-1 が main の CI を通った後の別のコミット) | 同上 (ジョブ 1 つ) | +1 | K4 (ppc) |
 | 6 | B-0 | GitHub の回し直しの動きを使い捨ての枝で観測 (main に入れない) | (無し) | 0 | §8.2 の 10 項の記録 |
-| 7 | B-1a | 実行器が作った試行を読めるようにする (workflow は触らない。新しい引数が無ければ今の動き) | `tests/infra/ci.py`・`tests/support/media.py`・`tests/infra/collection_contract.py`・登録 | +90、±8、+90、変異 +5 | 普通の run が今と同じ |
-| 8 | B-1b | 束の workflow の checks ジョブ: plan と PowerPC の像を全部の試行から取る | `.github/workflows/restructure-check-bundle.yml` (ジョブ 1 つ) | ±10 | 普通の run が今と同じ |
-| 9 | B-1c | collect ジョブ: plan と束の結果を全部の試行から取り、ジョブと成果物の一覧を実行器に渡す | `.github/workflows/restructure-build.yml` (ジョブ 1 つ) | ±12 | `--failed` で collect が緑 |
-| 10 | B-2 | land_gate・ci_fetch が作った試行の媒体を受ける。文書とスキル。実演 | `tools/ci/land_gate.py`・`tools/ci_fetch.sh`・`tests/infra/landing_evidence.py`・登録・ci_v2・スキル 3 本 | ±30、±15、±50、変異 +2、文書 ±20 | K5 |
-| 11 | F-1 | 実行器の変異の段を「木ごとの働き手」に組み替える (印のある行だけ並列)。登録の印 | `tests/infra/ci.py`・`tests/support/registry.py`・`tests/infra/collection_contract.py`・`tests/infra/registry_fields.py`・登録・registry_v2 | ±70、+6、+70、+10、変異 +5 | 印の行は 0 本のまま、前後で結果が同じ |
-| 12 | F-2 | collection_contract に印を付ける | `tests/registry.toml`・ci_v2 §6 | +1、記録 | checks-host 34 分 → 約 11 分、K2・K3b・K1 |
+| — | B-1a〜B-2 | 不採用 (§8) | — | — | — |
+| 7 | F-1 | 実行器の変異の段を「木ごとの働き手」に組み替える (印のある行だけ並列)。登録の印 | `tests/infra/ci.py`・`tests/support/registry.py`・`tests/infra/collection_contract.py`・`tests/infra/registry_fields.py`・登録・registry_v2 | ±70、+6、+70、+10、変異 +5 | 印の行は 0 本のまま、前後で結果が同じ |
+| 8 | F-2 | collection_contract に印を付ける | `tests/registry.toml`・ci_v2 §6 | +1、記録 | checks-host 34 分 → 約 11 分、K2・K3b・K1 |
 
-縛る順は 3 つだけ: D は C の後、B-0 → B-1a → B-1b → B-1c → B-2、F-2 は F-1 の後。A-1・A-2 は独立で、どこに入れてもよい (1 行ずつなので、429 がまた出たら先に入れる)。
+縛る順は 2 つだけ: D は C の後、F-2 は F-1 の後。A-1・A-2 は独立で、どこに入れてもよい (1 行ずつなので、429 がまた出たら先に入れる)。
 
-workflow に触る段は、POLICY_CI の R5 (1 コミットで替えるのは 1 つの workflow の 1 つのジョブまで。各コミットは main の CI を 1 回通してから次へ) に合わせて A-1・A-2・B-1b・B-1c の 4 コミットに分けた。どのコミットの後も、回し直しの無い普通の run は通る (B-1a の後は workflow が古い引数のまま、B-1b の後は束が `plan-1` を拾い collect は今のまま)。部分の回し直しが通るのは B-1c の後。
+workflow に触る段は、POLICY_CI の R5 (1 コミットで替えるのは 1 つの workflow の 1 つのジョブまで。各コミットは main の CI を 1 回通してから次へ) に合わせて A-1・A-2 の 2 コミットに分ける。
 
 ## 5. 段 C — 製品の単位を 1 回だけ組み、場合を並列に回す（案 1）
 
@@ -270,7 +268,7 @@ C-2 が main に入った後の、最初の全件の成功 run の summary を�
 | e. タグを SHA に固定 | runner の像が持つ版に合わせる | 像が持つ間だけ取得が 0 | 像の更新で外れる。合わせ続ける手間 | 採らない |
 
 b〜e のどれも 429 を無くす保証は無い (閾値は公開されていない)。a は上限を 1 か所で決められ、戻すのも 2 行。
-a でも残る 429 とランナー喪失は、段 B で「落ちたジョブだけ回し直す」で受ける。
+a でも残る 429 とランナー喪失は run 全体を回し直す。再検討の条件は §8.1。
 
 ### 7.2 数は 8
 
@@ -310,195 +308,48 @@ a でも残る 429 とランナー喪失は、段 B で「落ちたジョブだ�
 | 項目 | 中身 |
 |---|---|
 | 受入 (run) | A-1・A-2 のそれぞれの候補 run (全件): `gh run view --json jobs` の startedAt と completedAt で、checks-x86・checks-ppc のそれぞれで同時に動いている枝が 8 本以下 (K4)。全行 PASS・全変異 RED。run の所要が §7.2 の表の範囲 |
-| 429 が出ない事 | 1 回の run では示せない。A の後の全件の run 10 本で Set up job の失敗が 0 件、を B-2 の完了の時に数えて ci_v2 §6 に書く。出たら上限を 6 に下げ、K1 を測り直す |
+| 429 が出ない事 | 1 回の run では示せない。A の後の全件の run 10 本で Set up job の失敗が 0 件、を F-2 の完了の時に数えて ci_v2 §6 に書く。出たら上限を 6 に下げ、K1 を測り直す |
 | 変異 | 足さない。上限は検査の結果を変えない設定で、試験で固定すると数を変えるたびに落ちるだけになる |
 | 触る既存の検査と固定 | `restructure-build.yml` は collection_contract の入力 (選ばれて回る) で、workflow の変更は全候補。`strategy` を見る固定は無い |
 | 戻し方 | コミットごとに 1 行を消す (revert 1 回ずつ) |
 
-## 8. 段 B — 落ちたジョブだけの回し直し
+## 8. 段 B — 不採用
 
-### 8.1 決まり
+B-0 の項目 8・10 が想定と違い、5 は観測できなかった。B-1a〜B-2 は不採用とし、回し直しは run 全体で行う。
 
-成果物の名前は**変えない** (作ったジョブの試行の番号を含む)。変えるのは読む側で、「自分の試行の番号」で探すのをやめ、**作った試行**を探す。
+### 8.1 再検討の条件
 
-| 成果物 | 名前 (今のまま) | 今の読み方 | 後の読み方 |
-|---|---|---|---|
-| 計画 | `plan-<P>` | `plan-<自分の試行>` | 束は `plan-*` を全部取り、番号の最も大きい物を使う (実行器が選ぶ)。collect は `plan-*` のうち、plan のジョブの最後の実行の試行の物を読む (§8.3)。呼び出し側の 3 ジョブ (checks-host・checks-x86・checks-ppc) と plan のジョブは変えない |
-| PC-98 の媒体 | `os32-<枝>-<sha7>-a<M>` | artifacts の出力 `name` (今も作った試行の名前が渡る) | 変えない |
-| PowerPC の像 | `ppc-<像>-<sha>-a<M>` | `ppc-*-<sha>-a<自分の試行>` | `ppc-*-<sha>-a*` を全部取り、像ごとに番号の最も大きい物を使い、使った名前を束の JSON に残す (`tests/support/media.py` の `distributed`)。collect が、その像を作ったジョブの最後の成功した実行の名前と比べる (§8.3) |
-| 束の結果 | `checks-<B>-<束>` | `checks-<自分の試行>-*` を 1 つのディレクトリに混ぜる | `checks-*` を成果物ごとのディレクトリに取り、collect が束ごとに「その束のジョブの最後の実行の試行」の物だけを拾う (ジョブの一覧から。§8.3) |
-| 集計 | `summary-<A>` | — | 変えない (A は collect の試行 = 最新の試行) |
-| 合格の札 | `verified-<sha>-a<A>` | land_gate・ci_fetch が最新の試行の番号で探す | 変えない |
+- 再検討の数え: CI の機能 PM が、F-2 が main に入った後に作られた `wt/int-*` と main の push の run のうち全候補が選ばれた物を、作成の古い順に連続 20 本数える (飛ばさない・選び直さない)。ci_v2 §6 に表で残す: run・試行の数・落ちたジョブと手順・分類・根拠 (ログの行か画面の表示)・回し直しの所要。
+- 分類は 4 つ: **環境と確かめた** (Set up job の失敗・ランナー喪失の表示・取得の HTTP の失敗が、ログか画面で読める) / 検査の FAIL / 取消 / **原因不明** (ログが無く、どれとも読めない)。数えるのは「環境と確かめた」だけ。原因不明は数えずに記録し、諮る時に本数を添える。
+- 「環境と確かめた」run が **3 本に届いた時点** (20 本を待たない) で、PM が記録と本節を添えて再設計をユーザーに諮る。20 本で 2 本以下なら、原因不明の本数を添えて閉じる。
 
-collect は全ジョブを `needs` に持つので、どの回し直しでも必ず回る。だから `summary`・`verified` の番号はいつも最新の試行で、「最新の試行が完了・成功し、その番号の札がある」という取り込みの条件 (ci_v2 §8) は今のまま。
+### 8.2 B-0 の観測結果
 
-### 8.2 B-0: 先に観測する事
+α は run 48783721729（試行 2 は `--failed`、3 は全体）、β は 48783725704（試行 2 は `--failed`）、γ は 48783731519（試行 2 の `--failed` の途中で取消）。観測用に束の plan 取得を `plan-*` に変えた。
 
-設計は GitHub の文書にある動き (失敗したジョブとそれに依存するジョブだけが新しい試行で回る・成功したジョブの出力は引き継がれる・前の試行の成果物は取得できる) に依る。入れる前に使い捨ての枝 (`wt/ci-rerun-probe`、`wt/int-` で始めない) で実物を見る。
-枝には、run ごとに次の仕込みをした一時のコミットを積む。main には入れない。
+| # | 想定 | 観測 | 判定 |
+|---:|---|---|---|
+| 1 | `--failed` で回るのは落ちた枝 1 本と collect だけ | α: x86-checks-2・collect (と tick-s1 skipped) だけが回り直した (試行別の一覧の started_at で判定) | 想定どおり |
+| 2 | 試行 2 の needs.plan.outputs は試行 1 の値。artifacts の name は α で試行 1 のまま、β で試行 2 に変わる | β の probe-2 の needs: plan の kapi_base・ci_image は試行 1 の値、artifacts.name は `…-a2`。α は a1 のまま | 想定どおり |
+| 3 | 回し直していないジョブの needs.<job>.result が success | β・α の needs で success | 想定どおり |
+| 4 | 試行 2 から試行 1 の成果物を name でも pattern でも取れる | α の試行 2 の collect が plan-1 (name) と checks-1-* (pattern) を取れた | 想定どおり |
+| 5 | 試行 1 で結果を上げて落ちた束が、試行 2 で checks-2-<束> を上げ、両方が残る | 試行 2 の束は今の実行器が plan の identity.attempt (1) と自分 (2) の違いで rc=2 で止まり、結果を作らないので上げられなかった。GitHub の側の動きは観測できず | 観測できず (今の実行器のため) |
+| 6 | 回し直したジョブの run_attempt が 2、SHA と workflow が同じ | 束の echo で run_attempt=2、GITHUB_SHA は同じ | 想定どおり |
+| 7 | 媒体のジョブを上げた後に落とすと、そのジョブ・依存の束の全部・collect が回り直し、媒体の成果物が a1・a2 とも残る | β: artifacts・powerpc (core)・x86 の 15 枝・ppc の 5 枝・collect が回り直した (checks-host と powerpc のほかの 5 像は回らず)。os32-…-a1/-a2、ppc-core-…-a1/-a2 が両方残る | 想定どおり |
+| 8 | filter=latest が、回し直していないジョブは run_attempt=1 のまま、回し直したジョブは 2 を返す | **違う**。試行 2 の filter=latest では全部のジョブが run_attempt=2 で、ジョブの id も新しい (試行 1 の結果を写した行)。回し直していないジョブは started_at と completed_at が試行 1 と同じ。試行別の一覧 (attempts/<n>/jobs) も同じ形で、「実際に動いた最後の試行」は started_at の比較でしか分からない (公開の仕様に決まりは無い) | **想定と違う** |
+| 9 | 途中の一覧でその束の conclusion が空、取り消した後は run が cancelled で verified の札が無い | γ: 途中の filter=latest で x86-checks-2 は in_progress・conclusion null。取消の後は run が cancelled、成果物に verified-* は無い (summary-2 はある) | 想定どおり |
+| 10 | 全体の回し直しで、試行 1 で成功した束を上げる前に落とすと、一覧のその束は failure・新しい試行、成果物は試行 1 の物しか無い | α の試行 3: x86-checks-3 は failure・run_attempt 3。**run の成果物の一覧 (paginate、total_count 30) には試行 3 の物しか無く、試行 1・2 の成果物 (plan-1・checks-1-*・probe-1/2・summary-1/2 など) が一覧から消えた** | **想定と違う** (古い結果が残らない方向) |
 
-| run | 仕込み (試行と場所) | 操作 | 見る項 |
-|---|---|---|---|
-| α | 試行 1: 束 X を、結果の成果物を上げた後で落とす。試行 3: 束 Y (試行 1 で成功) を、結果を上げる前に落とす | 試行 1 の後に `--failed` (試行 2)。その後に全体の回し直し (試行 3) | 1〜6 (2 は媒体の名前が試行 1 のまま渡る側)・8 (試行 2)、10 (試行 3) |
-| β | 試行 1: artifacts と powerpc の枝 1 本を、成果物を上げた後で落とす | `--failed` | 2 (媒体の名前が試行 2 に変わる側)・7・8 |
-| γ | 試行 1: 束 X を結果を上げた後で落とす。試行 2: 束 X を数分眠らせる | `--failed` の後、X が動いている間に一覧を取り、`gh run cancel` | 9 |
+観測の範囲を以下に示す。
 
-**1 つでも想定と違えば、B-1a 以降は入れず、回し直しは今のまま run 全体にする** (観測を PM へ返す)。
-8 だけは別の道を残す。`filter=latest` が、回し直していないジョブの `run_attempt` を想定どおりに返さない時 (公開の仕様に決まりが見つからない) に備え、B-0 で同じ run の試行別の一覧 (`…/runs/<id>/attempts/<n>/jobs`、n は 1 から最新まで) も保存する。試行別の一覧から「そのジョブが実際に動いた最後の試行と結論」を決められる事が観測で確かめられた時に限り、`job_attempts` の入力を試行別の一覧に替えて進む (PM が決める)。どちらでも決められなければ、全体の回し直しのまま。
-
-| # | 見る事 (想定) |
-|---:|---|
-| 1 | `--failed` で回るのが、落ちた行列の枝 1 本と collect だけである |
-| 2 | 試行 2 のジョブから見た `needs.plan.outputs.*` (kapi_base・bundles・ci_image) が試行 1 の値である。`needs.artifacts.outputs.name` は、媒体を作り直していない run α では試行 1 の名前のまま (継承)、作り直した run β では試行 2 の名前に変わる |
-| 3 | 試行 2 のジョブから見た、回し直していないジョブの `needs.<job>.result` が success である |
-| 4 | 試行 2 から、試行 1 の成果物を `name:` でも `pattern:` でも取得できる |
-| 5 | 試行 1 で結果を上げてから落ちた束が、試行 2 で `checks-2-<束>` を上げられ、両方が残る |
-| 6 | 回し直したジョブの `github.run_attempt` が 2、`GITHUB_SHA` と workflow の中身が試行 1 と同じである |
-| 7 | 媒体のジョブを成果物を上げた後で落とした run の `--failed` で、そのジョブ・それに依存する束の全部の枝・collect が回り直し、試行 1 と 2 の媒体の成果物が両方残る (PC-98 と PowerPC の枝 1 本のそれぞれ) |
-| 8 | ジョブの一覧 (`gh api repos/<repo>/actions/runs/<id>/jobs?filter=latest`) が、ジョブごとに最後の実行の `conclusion` と `run_attempt` を返す。回し直していないジョブは試行 1 のまま、回し直したジョブは 2。collect のジョブから `actions: read` で読める。同じ時に試行別の一覧と成果物の一覧 (`…/runs/<id>/artifacts`) も保存し、前の試行の成果物が期限切れでなく載っている事を見る |
-| 9 | 回し直しの途中 (束が動いている間) の一覧では、その束の `conclusion` が空。取り消した後は、run の結論が `cancelled` で、その試行の `verified` の札が無い (collect が回ったかどうかでは判定しない) |
-| 10 | 試行 1 で成功して結果を上げた束を、全体の回し直し (run α の試行 3) で成果物を上げる前に落とすと、一覧のその束は `failure`・新しい試行で、成果物は試行 1 の物しか無い (collect がこれを拾わない事は §8.6 の fixture で見る) |
-
-### 8.3 B-1a〜B-1c: 実行器と workflow
-
-workflow は 2 コミット (R5)。先に実行器 (B-1a) を main に入れる。
-
-```yaml
-# B-1b: restructure-check-bundle.yml の checks ジョブ
-      - uses: actions/download-artifact@v4
-        with: { pattern: "plan-*", path: "${{ runner.temp }}/plans" }             # plans/plan-<試行>/plan.json
-      - run: python3 -B -m tests.infra.ci select-plan --mutate --gate "$GATE" --plan-dir "$RUNNER_TEMP/plans" --output "$RUNNER_TEMP/planned/plan.json"
-      # ここから下は今のまま: ISO の道具の導入・media の 2 手順と実行器は $RUNNER_TEMP/planned/plan.json を読む
-      - uses: actions/download-artifact@v4
-        if: inputs.ppc_media
-        with: { pattern: "ppc-*-${{ github.sha }}-a*", … }
-      - run: python3 -B -m tests.infra.ci run … --plan-file "$RUNNER_TEMP/planned/plan.json"
-    env:
-      OS32_PC98_ARTIFACT: ${{ inputs.pc98_artifact }}      # 束の JSON の products に書く名前
-
-# B-1c: restructure-build.yml の collect ジョブ
-  collect:
-    permissions: { contents: read, actions: read }                                # ジョブと成果物の一覧を読む
-    steps:
-      - uses: actions/download-artifact@v4
-        with: { pattern: "plan-*", path: "${{ runner.temp }}/planned" }
-      - uses: actions/download-artifact@v4
-        with: { pattern: "checks-*", path: "${{ runner.temp }}/artifacts" }      # merge-multiple をやめる
-      - if: always()                                                              # 先の成果物の取得が失敗した後も一覧は取る
-        env: { GH_TOKEN: "${{ github.token }}" }
-        run: |
-          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100" > "$RUNNER_TEMP/jobs.json"
-          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" > "$RUNNER_TEMP/run-artifacts.json"
-      - if: always()
-        run: python3 -B -m tests.infra.ci collect … --plan-dir "$RUNNER_TEMP/planned" --artifacts "$RUNNER_TEMP/artifacts" --jobs "$RUNNER_TEMP/jobs.json" --artifact-list "$RUNNER_TEMP/run-artifacts.json"
-```
-
-`gh api --paginate` の出力 (ページごとの JSON が続けて出る) は加工せずに保存し、読むのは実行器 (判定を YAML に書かない、G7)。
-
-束の workflow には、plan を `$RUNNER_TEMP/planned/plan.json` から読む手順が実行器のほかに 2 つある (ISO を調べる道具の導入と、媒体の要否を決める `media`)。`plan-*` で取ると置き場が `plan-<試行>/` の下に変わるので、取った直後の 1 手順 (`select-plan`) で、使う plan を検証して今と同じパスに 1 度だけ置き、3 つの読み手がそれを共有する。`select-plan` は番号の最大の plan を選び、`identity` が自分と `same_run`・試行が自分以下である事を確かめて写す (外れたら終了コード 2 で、後ろの手順は回らない)。`--mutate --gate "$GATE"` は後ろの `run` と同じ値を渡す。`identity` には mutate と gate が入るので、渡さないと既定 (mutate=false) になり、`--mutate` で作った plan を `same_run` が拒む。
-
-実行器 (`tests/infra/ci.py`、+90 行、B-1a)。`identity` の形 (sha・kapi_base・run・attempt・mutate・gate) は変えず、`attempt` を「その JSON を作ったジョブの試行」と読む。
-
-```python
-def same_run(a, b):
-    """試行の番号を除いて同じ run・同じ候補・同じ関門か。"""
-    return {k: v for k, v in a.items() if k != "attempt"} == {k: v for k, v in b.items() if k != "attempt"}
-
-def job_attempts(jobs):
-    """ジョブの一覧 (jobs?filter=latest の 1 行 1 ジョブ) から、plan・artifacts・powerpc の像ごと・
-    束ごとに、最後の実行の (conclusion, run_attempt) を返す。ジョブの名前は workflow の形
-    (plan、artifacts、powerpc (<像>)、checks-host / checks、checks-x86 (<束>) / checks、
-    checks-ppc (<束>) / checks) で読み、同じ名前が 2 つある時は ValueError。"""
-
-def select_results(root, attempts):
-    """root/checks-<試行>-<束>/ から、束ごとに「そのジョブの最後の実行の試行」のディレクトリを返す。
-    そのディレクトリがあれば、ジョブの結論が success でなくても返す (落ちた束の行・ログ・証拠を
-    集計に出すため)。合格は別に止める: 結論が success でない束 (failure・cancelled・空)・一覧に
-    無い束・その試行のディレクトリが無い束は、名前を付けて誤りに入れる。
-    番号の小さいディレクトリへは下がらない。"""
-
-def attempt_order(plan, bundles, own):
-    """plan ≤ 束 ≤ 自分 の順を確かめ、外れた物の名前を返す。"""
-```
-
-- `select-plan` (足す入口) が `--plan-dir` の `plan-<n>/plan.json` のうち n の最大を検証して `--output` に置く。`run` (束) は今のまま `--plan-file` で読む。plan の `identity` が自分と `same_run` で、plan の試行 ≤ 自分の試行。束の JSON に、読んだ plan の試行を `plan_attempt` として残す。今の「plan の JSON が期待とまるごと同じ」の比較は、`identity.attempt` を plan の値に置いた期待と比べる形にする。束の JSON に `products` (使った媒体の成果物の名前の並び。`OS32_PRODUCT_DIR` の中の `ppc-*` のうち像ごとの最大と、PC-98 は入力 `pc98_artifact` の名前) を足す。
-- `collect` の CI の入力は `--artifacts`・`--jobs`・`--artifact-list` の 3 つで 1 組。次のどれも、それぞれ独立した ERROR (rc=2) の条件にする。
-  - 3 つのうち 1 つか 2 つだけが指定された。
-  - `--jobs` か `--artifact-list` のファイルが無い・空・JSON として読めない。
-  - 一覧のページごとの `total_count` が食い違う、または件数の和が `total_count` と違う。
-  - 一覧の中に同じ `id` が 2 回ある (ジョブの一覧・成果物の一覧のそれぞれで)。
-  - ジョブの一覧に同じ名前のジョブが 2 つある。
-  - 計画が要るジョブ (plan・選んだ媒体を作るジョブ・選んだ束のジョブ) がジョブの一覧に無い。
-- 一覧を取る手順は `if: always()` で、先の成果物の取得が失敗した後も実行する (collect が、欠けたジョブや成果物を名前で挙げられるように)。取得の手順 (`gh api`) や成果物の取得が失敗すればジョブが失敗し、`verified` は `if: success()` なので出ない。collect の手順も `if: always()` で回り、ERROR の summary を残す。
-- `collect`: 3 つの入力がある時は次の順で確かめ、どれかが外れたら ERROR。(1) `job_attempts` で各ジョブの最後の実行の結論と試行を読む。(2) `--plan-dir` から plan のジョブの試行の `plan.json` を読む (無ければ ERROR)。その `identity.attempt` が plan のジョブの試行と同じ。(3) `select_results` で束ごとの結果を選ぶ。今の `read_bundle` は束の `identity` が collect の `identity` とまるごと同じ事を求める (試行 1 の正常な束を試行 2 の collect が拒む) ので、CI の経路では束ごとに、collect の `identity` の `attempt` をその束のジョブの試行に置き換えた物を期待の値として `read_bundle` に渡す。plan の JSON と期待の比較も、`attempt` を plan のジョブの試行に置いた期待で行う。束の `plan_attempt` が (2) で読んだ plan の試行と同じ事も求める (束が実際に読んだ plan が、collect の選んだ plan である事)。(4) 計画が選んだ媒体 (`selection.pc98` が none でなければ PC-98、`selection.powerpc` の像ごと) について、作ったジョブ (`artifacts`・`powerpc (<像>)`) の結論が success である事を見て、成果物の名前を `…-a<そのジョブの試行>` と確定し、成果物の一覧にその名前で期限切れでない物がちょうど 1 つある事を見て (その媒体を読む束が 0 本でも確かめる)、その媒体を使う束が `products` に残した名前が全部これと同じ (PC-98 は artifacts の出力 `name` とも同じ)。(5) `attempt_order`。その後、選んだディレクトリの束の JSON・ログ・証拠を今の `--output` に集めて、今の照合に入る。
-- `job_errors` (各ジョブの結果が success か skipped か) は変えない。
-- `summary.json` に `attempts` を足す: `{"plan": P, "bundles": {"host": 1, "x86-checks-4": 2, …}, "products": {"pc98": "os32-…-a1", "powerpc": {"core": "ppc-core-…-a1", …}}}`。`products` は (4) で確定した名前で、計画が選んだ媒体の分だけを持つ (束の自己申告の寄せ集めではない)。
-- 3 つの入力がどれも無い時 (手元の `run`・`collect`) は今の動きのまま。
-
-### 8.4 古い結果が混ざらない保証
-
-| 混ざり方 | 止める所 |
+| 項 | 観測と範囲 |
 |---|---|
-| 別の run・別の SHA の成果物 | 成果物は run ごとにしか見えない (GitHub)。回し直しは同じ SHA・同じ workflow で回る (B-0 の 6)。その上で collect が束の `identity` の sha・run・kapi_base・gate・mutate を自分と比べる (今と同じ比較から attempt だけを外す) |
-| 束の最後の実行が失敗・取消・実行中なのに、前の試行の成功の結果が残っている | `select_results`: ジョブの一覧でその束の結論が success でなければ ERROR (その試行の結果があれば、行・ログ・証拠は集計に出す)。`job_errors` (行列をまとめた結果) も今のまま赤にする |
-| 束の最後の実行の成果物が欠けていて、前の試行の PASS がある | `select_results` は「ジョブの最後の実行の試行」のディレクトリだけを拾う。無ければ ERROR で、番号の小さい物へは下がらない。拾った束の JSON の `identity.attempt` もその試行と比べる |
-| 古い plan の束 (plan が後の試行で作り直された) | 束の `plan_attempt` を collect が読んだ plan の試行と比べる。plan の JSON の試行を plan のジョブの最後の実行の試行と比べた上で、`attempt_order`: 束の試行 ≥ plan の試行。plan が回り直せば全ジョブが依存で回り直すので、普通は起きない。起きたら ERROR |
-| 古い登録・古い選択の束 | 登録と選択は SHA と基点で決まる。collect が候補の登録から計画を作り直して plan の JSON と比べる (今のまま)。束も自分で同じ比較をする |
-| 基点が違う束 (枝の候補で main が進んだ後に全体を回し直した) | `identity.kapi_base` の比較。全体の回し直しでは plan の試行が上がり、全部の束が回り直す。`--failed` では plan の出力がそのまま渡る (B-0 の 2) |
-| 作り直す前の媒体で回した束 (全部の束がそろって古い媒体を使った時を含む) | collect が、計画が選んだ像ごとに、作ったジョブの最後の成功した実行の成果物の名前を確定し、束が `products` に残した名前と比べる。束どうしの比較ではないので、全部が同じ古い名前でも ERROR。確定した名前の実体は成果物の一覧で 1 つである事を見るので、読む束が 0 本でも媒体の欠けは ERROR。媒体のジョブが回り直せば、依存の束は GitHub が全部回し直す (B-0 の 7) |
-| 起動記録が古い媒体の物・計画が選んでいない像の物 | land_gate (§8.5): 起動記録の像が計画の選んだ像で、成果物の名前が最新の試行の summary の `attempts.products` のその像の名前と同じ |
-
-### 8.5 B-2: land_gate・ci_fetch と文書
-
-`tools/ci/land_gate.py` (±30 行):
-
-- `verify`: 最新の試行 A が完了・成功し、`verified-<sha>-a<A>` が 1 つある事 — **変えない** (変異 `accept_stale_attempt`・`accept_built` の目印の行はそのまま)。
-- `planned_boots`: 先に `verified-<sha>-a<A>` の summary を読み、`summary.identity.attempt == A`。`attempts` の無い summary は拒む (候補の run は候補自身の workflow で回るので、B-2 の後は新形式しか来ない)。plan は `plan-<summary.attempts.plan>` を読み、`plan.identity` はその番号で比べる (今は両方 A)。選択・行・変異の照合は今のまま。
-- `medium_digest`・`verify_boot`: 媒体の名前の `-a<n>` は起動記録の `attempt` (媒体を作った試行) にする。その名前が `summary.attempts.products` の、その機種・その像の名前と同じ事を求める。PowerPC の起動記録の `image` は、照合した計画の `selection.powerpc` にある像でなければ拒む (今は決め打ちの 6 像のどれでも PowerPC の起動として通る)。この所属の確かめは名前の照合より先に行い、診断を分ける (「boot image outside selection plan」)。今の「起動記録の attempt == 最新の試行」は、この名前の一致に置き換わる。
-- 証拠 JSON の形は変えない。最上位の `attempt` は最新の試行、`boots[].attempt` は媒体を作った試行 (回し直しが無ければ同じ値)。
-
-`tools/ci_fetch.sh` (±20 行): 札は最新の試行で探す (今のまま)。媒体は札の summary で決める。
-
-| 札 (`verified-<sha>-a<A>`) の summary | 媒体の決め方 |
-|---|---|
-| `attempts.products.pc98` がある (新形式) | その名前の物を取る (札と媒体を同じ集計で結ぶ) |
-| `attempts` の鍵そのものが無い (B-2 より前の run の旧形式) | 今の決まりで読む: 札と同じ試行の名前 `os32-<枝>-<sha7>-a<A>`。旧形式として読むのはこの時だけ |
-| `attempts` はあるが `products` に `pc98` が無い (文書だけ・PC-98 の媒体を選ばない計画) | 状態は MISSING。`--media-ancestor` で親へたどる動きは今のまま |
-| `attempts` はあるが形が合わない (`products` が表でない、名前が `os32-<枝>-<sha7>-a<n>` の形でない、n が A より大きい、その名前の成果物が一覧に無い) | 拒む (終了コード 1)。旧形式の読み方へも番号の最大へも下がらない |
-| 札が無く `--allow-built` | `os32-<枝>-<sha7>-a*` の番号の最大 |
-
-文書 (同じコミット):
-
-| 場所 | 今の決まり | 後 |
-|---|---|---|
-| ci_v2 §4 | 「再実行時は全ジョブを回し直す。計画と各束の結果は attempt ごとの成果物に保存し、collect は今回の attempt の分だけを集計する」 | 落ちたジョブとその依存だけの回し直しを許す。collect は束ごとに、その束のジョブの最後の実行の試行の結果を集計し、ジョブの結論・媒体の名前・plan ≤ 束 ≤ collect の順を確かめる |
-| ci_v2 §5 | 「再実行は全ジョブを対象にする。以前の attempt の媒体や合格札は使えない」 | 以前の試行の合格札は使えない (変えない)。媒体は、最新の試行の集計が使った物 (`attempts.products`) なら、前の試行で作った物も使える |
-| ci_v2「P6-2〜P6-4 の取り込み手順」 | 「再試行は全ジョブを指定する」 | `--failed` でよい。媒体を作り直した時だけ起動記録を取り直す |
-| ci_v2 §0・§8・§10 | 「同じ run の最新 attempt の札」「最新 attempt が完了・成功」「最新 attempt の VERIFIED」 | 変えない。§10 の「計画と最新 attempt の…」は「計画 (summary が指す試行の物) と…」に 1 か所直す |
-| スキル os32-ci-read・os32-land・os32-emu-remote | 回し直しは run 全体。回し直したら各機種を起動し直す | `gh run rerun <id> --failed`。summary の `attempts` で、どの束がどの試行の結果かを読む。媒体の番号が変わっていなければ起動記録はそのまま |
-
-回し直しを使う場面は、環境の失敗 (Set up job・ランナー喪失・取得の失敗) に限る、とスキルに書く。検査の FAIL を回し直して通す事は今の run 全体の回し直しでもでき、この段で関門の強さは変わらないが、PM は summary の `attempts` で回し直した束を取り込みの記録に残す。
-
-### 8.6 触る既存の検査と固定
-
-| 検査 | 触る所 | 追従 |
-|---|---|---|
-| collection_contract | fixture の `identity` (attempt="1") と `run_bundle`・`collect` の呼び出し。`collect(plan, args, identity)` の形は保つ (新しい入力は `getattr` で読む) | 足す fixture (ジョブの一覧は JSON の fixture)。成功の fixture: 試行 1 のままの束 (host・x86) と試行 2 で回し直した束が混ざり、plan は試行 1、collect は試行 2 → rc 0 で `summary.attempts` に 1 と 2 が並ぶ。束に試行 1 と 2 のディレクトリがあり一覧が試行 2・success → 2 を拾う。束の `plan_attempt` が collect の選んだ plan の試行と違う → ERROR。ジョブと成果物の一覧がそれぞれ 2 ページに分かれた fixture → 全部のページを読んで通る。一覧に同じ `id` が 2 回 → ERROR。`select-plan` が試行 1 と 2 の plan から 2 を置く・`same_run` でない plan を拒む。一覧が試行 2 で試行 2 のディレクトリが無く、試行 1 の PASS はある → ERROR。一覧の結論が failure・cancelled・空 (実行中) → ERROR。一覧に束が無い → ERROR。plan より古い束 → ERROR。全部の束が同じ古い像の名前を残し、一覧のその像が新しい試行 → ERROR。`identity.attempt` と一覧の試行の違い → ERROR。一覧の結論が failure でその試行の結果がある → 行とログが集計に出て、結論で ERROR。3 つの入力の 1 つだけを渡す → ERROR。一覧のファイルが無い・空・ページの件数が合わない → ERROR。選んだ媒体を読む束が 0 本で、成果物の一覧に確定した名前が無い・2 つある・期限切れ → ERROR |
-| collection_contract の変異 (ci.py 11 本・workflow 1 本) | `drop_empty_bundle` の目印 (`if not plan:` と次の行の頭) の直後に `products` を足すので、目印の 2 行は字句を保つ。`omit_evidence_upload` の目印 `/results/evidence/` は束の workflow に 1 回だけのまま。`allow_reuse` の `allowed = ("PASS", "FAIL",` の行は触らない | 足す 5 本: `skip_product_listing` (成果物の一覧の実体の確かめを外す、「missing media accepted」)、`ignore_job_attempt` (一覧の試行のディレクトリが無い時に番号の最大へ下がる、「stale bundle accepted」)、`ignore_job_conclusion` (結論の確かめを外す、「unfinished bundle accepted」)、`skip_attempt_order` (順の確かめを外す、「bundle older than plan accepted」)、`ignore_product_mismatch` (媒体の名前の比較を外す、「stale media accepted」) |
-| collection_contract_regress (週次) | ci.py の目印 3 本 (`ignore_other_checks`・`skip_unknown_path`・`skip_without_base`) は選択の関数の中で、触らない | 手元で `--gate weekly --check collection_contract_regress --mutate` を 1 回 |
-| landing_evidence | land_gate の fixture (run_attempt=2 の run、成果物の一覧、ci_fetch の偽の `gh`) | 足す fixture: 媒体が試行 1・札が試行 2 → ACCEPTED、媒体に試行 2 があるのに起動記録が試行 1 → 拒否、`attempts.products` に無い媒体 → 拒否、試行 1 と 2 の媒体が両方ある時に ci_fetch が札の summary の名前の物を取る、旧形式の札 → 同じ試行の名前で取る、`pc98` の無い札 → MISSING で `--media-ancestor` が今と同じ、形の合わない新形式 → 拒否、`attempts` の無い summary を land_gate が拒否。所属の fixture は矛盾した札で作る: 計画が選んでいない PowerPC の像について、札の `attempts.products` にも有効な媒体の名前を載せ、その像の起動記録を出す → 所属の診断で拒否 (名前の照合では拒まれない形にして、所属の確かめだけが止めている事を見る) |
-| landing_evidence の変異 (land_gate 13 本・ci_fetch 2 本) | B-2 が直す行 (`planned_boots` の plan の名前と `identity` の比較、`verify_boot` の `attempt != run['run_attempt']`、`medium_digest` の名前) を目印にする変異は今は無い。近くにある目印 — `accept_stale_attempt` (`or number(run['run_attempt']) != attempt`)・`accept_built`・`accept_failed_summary` (`or summary["rc"] != 0`)・`ignore_current_base`・`allow_missing_red`、ci_fetch の `call_base_verifier`・`skip_docs_media_fallback` — の行は字句を保つ | 足す 2 本: `accept_unlisted_medium` (`attempts.products` の名前との一致を外す)、`accept_unselected_image` (計画が選んだ像の確かめを外す。fail は所属の診断「boot image outside selection plan」で、上の矛盾の fixture が検出する) |
-| x86_media_build・ppc_media_build・ppc_boot ほか | `tests/support/media.py` の `distributed` (約 40 本の検査の入力) | 像の番号の最大を選ぶ 8 行。変異 `x86_missing_iso` の目印は別の関数 |
-
-### 8.7 受入・戻し方
-
-| 項目 | 中身 |
-|---|---|
-| 受入 (手元) | collection_contract・landing_evidence を `--mutate` で、足した変異を含めて全部 RED |
-| `FIXED_MUTATIONS` | `tests/infra/collection_contract.py` の `FIXED_MUTATIONS` に、B-1a は collection_contract の並びへ `skip_product_listing`・`ignore_job_attempt`・`ignore_job_conclusion`・`skip_attempt_order`・`ignore_product_mismatch`、B-2 は landing_evidence の並びへ `accept_unlisted_medium`・`accept_unselected_image` を、それぞれ同じコミットで足す |
-| 受入 (B-1a・B-1b・B-1c の候補 run) | 3 コミットのそれぞれで、普通の全件の run が今と同じに通る (R5: main の CI を 1 回通してから次へ)。B-1c の後は `summary.attempts` が全部 1 |
-| 実演 (B-2、G12・K5) | `wt/int-*` の使い捨ての候補で (1) 試行 1 の束 1 本を Set up の後で落とす → collect が ERROR、`verified` が無い (2) `gh run rerun --failed` → 回ったのがその束と collect だけ、試行 2 の collect が緑、`summary.attempts.bundles` がその束だけ 2 (3) 試行 1 の媒体で取った起動記録で land_gate が ACCEPTED (4) 逆の実演: 媒体のジョブを**成果物を上げた後で**落として回し直す (PC-98 の artifacts で 1 回、PowerPC の枝 1 本で 1 回)。試行 1 の媒体で取った起動記録を land_gate が拒み、試行 2 の媒体の記録で通る。取り込まずに枝を消す |
-| 戻し方 | 成果物の名前を変えていないので、B-2 → B-1c → B-1b → B-1a の順に revert すれば「全体の回し直しだけ」に戻る。戻した後の古い道具 (land_gate・ci_fetch) で扱えるのは、全部のジョブが最新の試行で回った run (回し直し無し、または全体の回し直し) だけ。部分の回し直しで緑になった run (`summary.attempts` に最新でない番号がある。`plan-1` と札 2 の組) は古い道具では読めないので、取り込みの前なら run 全体を回し直してから使う。取り込み済みの run は記録として残すだけで、照合し直さない |
+| F1 | α・β の最新・試行別一覧は未再実行の行も新しい番号・id で、結論と時刻は前の写し。failure・cancelled の行はすべて再実行された。γ は途中の最新一覧 30 行と完了後の試行別 31 行だけ。公開仕様に保証は無い |
+| F2 | β の試行 1 は skipped の行列が `checks-x86` の 1 行、試行 2 は枝ごとの行 |
+| F3 | needs は未再実行なら success、失敗した枝のある行列は failure。媒体名は α の試行 2・3 が a1・a3、β の試行 2 が a2。部分再実行で plan の kapi_base・ci_image は試行 1 の値 |
+| F4 | 部分再実行後も旧成果物が一覧に残った（α・γ は 31 → 33 個、β は媒体 a1・a2）。name と pattern の両方で取得した記録は α・β にある |
+| F5 | α の全体再実行 1 回では一覧の 30 個すべてが試行 3。試行 3 の collect は `plan-1`・`checks-1-*` を取得できなかった。過去の 4 ID は HTTP 404、plan-3 は 200。GitHub の保証かは未確認 |
+| F6 | 束の upload は結果 JSON・失敗ログ・証拠の 3 パスを渡す。他のパスにファイルがあれば JSON が欠けても upload は成功し、後からの欠落も検出できない |
 
 ## 9. 段 F — 変異を木の写しで並列に回す（案 3）
 
@@ -625,7 +476,7 @@ fixture の側: collection_contract は `run_bundle(source, plan, args, {}, iden
 | `sum_mutation_seconds` | 正常秒の引き算を変異の秒の和に戻す | Barrier と偽の時計の fixture で、行の `seconds` が 0、`mutation_wall` が 200 で、束の JSON が読める。引き算を和に戻すと −100 以下になる (「negative normal seconds」) |
 | `parallel_on_cross` (registry_fields) | `validate` の environment の条件を外す | `linux-x86-cross` の行に印 → lint が拒む (「parallel_mutations outside python rows」) |
 
-collection_contract の変異は F の分で +4 本 (D の +2、B の +5 と合わせて 40 → 51 本)。F-2 の後はこれも並列で回る。
+collection_contract の変異は F の分で +4 本 (D の +2 と合わせて 40 → 46 本)。F-2 の後はこれも並列で回る。
 
 ### 9.6 見込み・受入・戻し方
 
@@ -637,7 +488,7 @@ collection_contract の変異は F の分で +4 本 (D の +2、B の +5 と合�
 | `FIXED_MUTATIONS` | F-1 のコミットで、`tests/infra/collection_contract.py` の `FIXED_MUTATIONS` の collection_contract の並びに `unordered_outcomes`・`share_mutation_tree`・`ignore_parallel_mark`・`sum_mutation_seconds`、registry_fields の並びに `parallel_on_cross` を足す |
 | 受入 (F-1、手元) | 印のある行が 0 本の状態で、collection_contract・registry_fields・landing_evidence を `--mutate` で回し、足した 5 本を含めて全部 RED。束の JSON の行の `seconds` と変異ごとの `result` が F-1 の前と同じ (秒は揺れの範囲) |
 | 受入 (F-1 の候補 run) | 全件。全行 PASS・全変異 RED。どの行も `mutation_wall` ≒ 変異の秒の和 (働き手 1 人)。束の `durations` が前の run の ±10% |
-| 受入 (F-2、手元) | §9.4 の 5 条件の記録。`--mutation-jobs 1` と既定を 2 回ずつ、その時点の全部の変異 (D・B の後なら 51 本) の結果が 4 回とも全部 RED |
+| 受入 (F-2、手元) | §9.4 の 5 条件の記録。`--mutation-jobs 1` と既定を 2 回ずつ、その時点の全部の変異 (46 本) の結果が 4 回とも全部 RED |
 | 受入 (F-2 の候補 run) | checks-host の `durations` が 2,033 → 900 秒以内 (K2)、`weight_warnings` が空 (K3b)、この run の所要が 20 分以内、host の束のジョブのメモリの山が 8 GB 以内 (§5.4 と同じ測り方)。K1 の終わりの値は、この後の全件の成功 run 5 本の中央値で閉じる |
 | 赤の実演 (G12) | 使い捨ての枝で、collection_contract の変異 1 本の `fail` の文言を壊す → その変異だけ UNDETECTED で、残りの変異が全部回り、collect が赤、失敗のログと証拠が成果物にある。並列でも「全部回して全部挙げる」(G2) が保たれる事を見る |
 | 戻し方 | F-2 は登録の 1 行を消す (直列に戻る。実行器はそのまま)。F-1 は revert。F-2 を先に戻せば F-1 は印の行が無く、動きは直列と同じ |
@@ -647,17 +498,17 @@ collection_contract の変異は F の分で +4 本 (D の +2、B の +5 と合�
 | 物 | C | D | A | B | F |
 |---|---|---|---|---|---|
 | `tests/support/gfx2_host.py` (約 140 本の入力) | 足す | — | — | — | — |
-| `tests/infra/ci.py` (collection_contract・collection_contract_regress の入力と変異の対象) | — | collect に知らせ | — | run・collect・summary | execute・run_bundle |
-| workflow 2 本 (collection_contract の入力。変更は全候補) | — | — | 1 行ずつ 2 コミット | 束の checks ジョブと collect ジョブを 1 コミットずつ (collect に `actions: read` と 2 つの一覧) | — |
-| `tests/registry.toml` (registry_fields・test_registration・collection_contract の入力) | — | 重み 約 60 行、変異 +2 | — | 変異 +7 | 変異 +5、印 1 行 |
-| `tests/infra/collection_contract.py` の `FIXED_MUTATIONS` (変異の ID の並びを実計画と完全一致で照合) | — | collection_contract に 2 | — | collection_contract に 5、landing_evidence に 2 | collection_contract に 4、registry_fields に 1 |
+| `tests/infra/ci.py` (collection_contract・collection_contract_regress の入力と変異の対象) | — | collect に知らせ | — | — | execute・run_bundle |
+| workflow 2 本 (collection_contract の入力。変更は全候補) | — | — | 1 行ずつ 2 コミット | — | — |
+| `tests/registry.toml` (registry_fields・test_registration・collection_contract の入力) | — | 重み 約 60 行、変異 +2 | — | — | 変異 +5、印 1 行 |
+| `tests/infra/collection_contract.py` の `FIXED_MUTATIONS` (変異の ID の並びを実計画と完全一致で照合) | — | collection_contract に 2 | — | — | collection_contract に 4、registry_fields に 1 |
 | `tests/support/registry.py` | — | — | — | — | 任意の欄 |
-| `tools/ci/land_gate.py`・`tools/ci_fetch.sh` (landing_evidence の入力と変異の対象) | — | — | — | B-2 | — |
-| `tests/support/media.py` (約 40 本の入力) | — | — | — | 8 行 | — |
-| 変異の本数 (全件 869 本から) | ±0 | +2 | ±0 | +7 | +5 |
+| `tools/ci/land_gate.py`・`tools/ci_fetch.sh` (landing_evidence の入力と変異の対象) | — | — | — | — | — |
+| `tests/support/media.py` (約 40 本の入力) | — | — | — | — | — |
+| 変異の本数 (全件 869 本から) | ±0 | +2 | ±0 | — | +5 |
 
 - 変異の目印 (`old`) がずれると `mutation target not unique` の ERROR で赤になる。各段の完了の条件に、触ったファイルを対象にする変異を `--mutate` で全部回す事を入れる (collection_contract・landing_evidence・週次の collection_contract_regress)。
-- 検査の期待の出所は ci_v2 と registry_v2 の節。B-2・D・F-1 は同じコミットで節の文を直す (検査の登録の `spec` が指す見出しの名前は変えない)。
+- 検査の期待の出所は ci_v2 と registry_v2 の節。D・F-1 は同じコミットで節の文を直す (検査の登録の `spec` が指す見出しの名前は変えない)。
 - 登録の任意の欄を足すのは F-1 だけ。registry_v2 の「仕様 §8 の 13 項」の後に任意の欄の 1 行を足す。
 
 ## 11. 確かめていない事と未決
@@ -668,22 +519,22 @@ collection_contract の変異は F の分で +4 本 (D の +2、B の +5 と合�
 |---|---|
 | hosted の 4 vCPU での `run_cases` の倍率 (手元は 16 コアで jobs=4) | C-1 の候補 run |
 | 載せた 9 本の変異 181 本が新しい形で全部 RED になる事 | C-1・C-2 の手元の受入 (gfx2_gf_preflight は `--gate weekly` で) |
-| 429 の原因 (runner の像が持つアクションの写しから外れた版を取りに行った、という見立て) と閾値 | 分からないまま。A の上限と B の回し直しで受ける |
-| ランナー喪失 (run 48556085177) の原因 | ログが取れず不明。B の回し直しで受ける |
-| GitHub の回し直しの細かい動きと、ジョブの一覧の中身 | B-0 の 10 項 |
+| 429 の原因 (runner の像が持つアクションの写しから外れた版を取りに行った、という見立て) と閾値 | 分からないまま。A の上限を設け、失敗時は run 全体を回し直す |
+| ランナー喪失 (run 48556085177) の原因 | ログが取れず不明。run 全体を回し直す |
+| GitHub の回し直しの細かい動きと、ジョブの一覧の中身 | B-0 の観測結果と範囲は §8.2 |
 | collection_contract の verify の中の重い所と、4 並列の倍率 | F-2 の最初 |
 
 決まった事 (2026-12-11、PM):
 
 - **P-1** `max-parallel` は 8 を暫定値で入れる。429 がまた出たら 6 に下げて K1 を測り直す (§7.2)。
-- **P-3** 回し直しを使う場面の決まり (環境の失敗に限る・summary の `attempts` を取り込みの記録に残す) は、スキル os32-ci-read に書く (§8.5)。
+- **P-3** 回し直しは run 全体で行う。F-2 の後に環境と確かめた失敗を数え、§8.1 の条件でユーザーに再設計を諮る。
 - **P-4** `run_host` を 1 回だけ呼ぶ約 130 本を `run_cases` に載せる件は別の票にする (この票の段に入れない)。
 - **U-1** x86 の束の目安は 300 秒を維持する (この票の後の束は 11〜12 本)。目安を変えるのはユーザーの判断で、変える時は変異 `x86_pack_target` と `verify_placement` の期待を作り直す 1 段になる。
 
 PM へ返す条件:
 
 - **P-2** C-1 の候補 run で gfx2_packed_core (正常 + 変異) が 500 秒を越えたら、行ごとの秒・jobs の値・runner の CPU の数を添えて PM へ返す。場合の組で別の ID に分けるか (案 4) は、その計測を見た別の判断で、この票の段には入れない。
-- B-0 の 10 項のどれかが想定と違った時 (§8.2)、D で実測が 900 秒を越える行が出た時 (§6.1 の 5)、`max-parallel` を 6 に下げて K1 を越えた時 (§7.2)。
+- F-2 の後に環境と確かめた失敗が 3 run に達した時 (§8.1)、D で実測が 900 秒を越える行が出た時 (§6.1 の 5)、`max-parallel` を 6 に下げて K1 を越えた時 (§7.2)。
 
 この票に入れていない物: 案 5 (不採用)、案 6 (a)(b) (保留)。
 
@@ -695,6 +546,8 @@ PM へ返す条件:
 - ソース・workflow・登録は読んだだけ。`docs/archive/` は読んでいない。
 
 ## 13. 照合 r1→r2 の変更
+
+> §13〜§16 の照合履歴で参照する §8.3〜§8.7 は、段 B の不採用 (§0 の 2026-12-11) より前の版 (main `29a829709`) にある。
 
 1. (P1) 全部の束が同じ古い媒体を使う穴: collect が、計画が選んだ像ごとに作ったジョブの最後の成功した実行の成果物の名前を確定し、束の `products` と比べる (§8.3 の (4)、§8.4)。
 2. (P1) 最新の束の成果物が欠けた時に古い PASS を拾う穴: 「番号の最大」をやめ、ジョブの一覧の結論と試行で束の結果を選ぶ (`job_attempts`・`select_results`)。実行中・取消・欠落を B-0 の 8〜10 と fixture に足した (§8.2、§8.3、§8.6)。
@@ -768,3 +621,4 @@ astra が D で止まった 1 件 (§6.1 の 2 の対象の 13 行の列挙に�
 - §6.1 の 2 の対象を、名前の列挙から「標本の登録で重みが無い行」(§6.2 の `unmeasured` と同じ条件) に改めた。gfx2_pixel_ops / powermac は `ppc_seconds = { powermac = 5 }` (正常 2.290 + 変異 1.831 = 4.122 秒の切り上げ)。標本の 110 行で設計の後に足されて重みが無い行は、この 1 行だけ (登録の 3 版を機械で照合)。
 - 標本の後に main へ足された行が D の候補 run に `unmeasured` で出たら、その run の summary を §6.1 の 1 の条件で標本にして、同じ規則で足す。
 - 送り (PM へ、D に入れない): 週次だけの構成 24 行 (x86 11、ppc 13) にも重みが無い。候補の run には出ないので K3a に効かない。登録するなら週次の成功 run を標本にする別の作業。
+- 本線の段が足した検査の重みは、本線の実装者には求めず、collect の `unmeasured` に出た run の summary を標本にして CI の流れで同じ規則で登録する (PM 決定 2026-12-11)。最初の分は D-2 (run 48760717647 の 6 行)。

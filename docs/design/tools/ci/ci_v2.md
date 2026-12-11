@@ -339,6 +339,19 @@ C-2 の候補 run 48726907302（cec550c1c）は 6 本で 257 秒（trident 72、
 
 collect は要約末尾と `summary.json` の `weight_warnings` に同じ知らせを出す。x86・ppc の PASS 行の実測が 60 秒以上かつ登録の 3 倍超なら `over`、DEFERRED 以外で未登録なら `unmeasured`、host を含む束の所要が 900 秒超なら `budget` とする。知らせは終了コードに影響しない。
 
+### 段 D-2 の構成別重み
+
+標本は A-2 の候補 run 48760717647 の summary-1（116 行 PASS、必須変異 897 本 RED）。§6.1 の 2 (a) は x86・ppc 各 3 行から各 0 行になった。秒は小数第 2 位まで表示し、登録は丸める前の和を切り上げた。束は登録後の全件 push 計画による。
+
+| 検査 / 構成 | 正常秒 | 変異秒 | 登録秒 | 束 |
+|---|---:|---:|---:|---|
+| gfx2_ext2d_entry / pc98 | 37.16 | 8.26 | 46 | x86-checks-2 |
+| gfx2_ext2d_entry / powermac | 45.09 | 0.00 | 46 | ppc-build-1 |
+| gfx2_composite / pc98 | 2.32 | 11.91 | 15 | x86-checks-6 |
+| gfx2_composite / powermac | 2.54 | 0.00 | 3 | ppc-build-2 |
+| gfx2_masked_rop / pc98 | 3.88 | 20.77 | 25 | x86-checks-5 |
+| gfx2_masked_rop / powermac | 2.78 | 0.00 | 3 | ppc-build-1 |
+
 ## §7 旧経路の停止と撤去
 
 P3 の移動で check・build・sep・selfhost-probe の起動を止める。新 CI は新登録だけを実行する。P7-4 では P0-4 の保存値と新 CI の所要・件数を [gate.md](gate.md) に記録する。
@@ -419,4 +432,4 @@ plan.json は基点、候補、run、attempt、変更パスの分類、媒体、
 PC-98 の起動種別は照合済みの計画で決める（U30）。`selection.pc98=fd` は候補の os32_boot.d88 を起動し、`ver` の Commit（候補 SHA の先頭 7 桁以上）、Image CRC（16 進 8 桁）、FD loader を記録する。FD は KDEBUG を含まず selftest は不要。`distribution` は HDD 起動で整数の `selftest_fail=0` が必須。計画と異なる起動種別は拒む。
 
 PowerPC の束の割り振りの直し (重い構成から配置・hosted の実測で重みを校正) は [CI_BUNDLE_PLACEMENT_DESIGN](CI_BUNDLE_PLACEMENT_DESIGN.md) (2026-11-29 確定)。
-所要の短縮 (製品の単位を 1 回だけ組む・重みの登録し直し・変異の並列) と、同時開始の上限・落ちたジョブだけの回し直しは [CI_SPEED_DESIGN](CI_SPEED_DESIGN.md) (2026-12-11 確定。§4・§5 の回し直しの決まりは、その段 B-2 が入るまで今のまま)。
+所要の短縮 (製品の単位を 1 回だけ組む・重みの登録し直し・変異の並列) と同時開始の上限は [CI_SPEED_DESIGN](CI_SPEED_DESIGN.md) (2026-12-11 確定)。段 B は不採用とし、§4・§5 に従って run 全体を回し直す。 [CI_SPEED_DESIGN §8](CI_SPEED_DESIGN.md#8-段-b--不採用)
