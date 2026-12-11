@@ -48,6 +48,7 @@ struct gfx2_surf *gfx2_surf_get(u32 sid,u32 owner,int *rc)
     *rc=OS32_ERR_INVAL;
     return sid==1 && owner==2 ? &gfx2_surfs[0] : 0;
 }
+int gfx2_cpu_visible(const struct gfx2_surf *s) { return !!s->kva; }
 int gfx2_check_exec(struct gfx2_adapter *a,const struct gfx2_exec *ex,u32 *how)
 {
     *how=GFX2_HOW_HW;
@@ -68,6 +69,7 @@ int ring3_user_range_writable(u32 p,u32 n) { return 1; }
 const gfx2_sw_fn gfx2_sw_table[GFX2_OP_MAX+1]={0};
 int gfx2_sw_ckey(const struct gfx2_exec *e,struct gfx2_rect *r) { return OS32_ERR_NOSYS; }
 int gfx2_sw_rop(const struct gfx2_exec *e,struct gfx2_rect *r) { return OS32_ERR_NOSYS; }
+int gfx2_sw_hostdata(const struct gfx2_exec *e, struct gfx2_rect *t) { __builtin_trap(); }
 int gfx2_sw_readback(const struct gfx2_exec *e,u8 *out) { return OS32_ERR_NOSYS; }
 void *kmemset(void *p,int c,u32 n)
 {
@@ -115,3 +117,7 @@ void _start(void)
 
 int gfx2_packed_check(const struct gfx2_adapter *a, const struct gfx2_exec *e, u32 *how) { __builtin_trap(); }
 int gfx2_packed_sw(struct gfx2_binding *s, struct gfx2_binding *d, const struct gfx2_exec *e, const struct native_changes *c) { __builtin_trap(); }
+
+/* These 80-byte submissions never run a 359 pixel operation. */
+int gfx2_run_masked(const struct gfx2_exec *e, struct gfx2_rect *t) { __builtin_trap(); }
+int gfx2_run_composite(const struct gfx2_ext_exec *r, struct gfx2_rect *t) { __builtin_trap(); }

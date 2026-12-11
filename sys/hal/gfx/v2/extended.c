@@ -3,6 +3,7 @@
 #include "os32_gfx2_ext2d.h"
 #include "exec_caller_contract.h"
 #include "reserved_caps.h"
+#include "display_provider.h"
 
 static int adapter_status(const struct gfx2_adapter *adapter, u32 gen)
 {
@@ -25,23 +26,18 @@ static u32 command_bytes(u32 code)
     return sizeof(GFX2_ExtHeader);
 }
 
-int gfx2_ext_copy(const struct gfx2_ext_caller *caller, const void *original,
-                  u32 offset, void *dst, u32 len)
-{
-    u32 base = (u32)original;
-    return offset <= U32_MAX - base &&
-           copy_caller_bytes(&caller->access, (const void *)(base + offset), dst, len);
-}
-
 int gfx2_extended_for(const struct gfx2_ext_caller *caller, u32 a, u32 gen,
                       const GFX2_ExtHeader *cmd)
 {
     GFX2_ExtHeader header;
-    int rc = adapter_status(gfx2_adapter_get(a), gen);
+    struct gfx2_adapter *adapter = gfx2_adapter_get(a);
+    int rc = adapter_status(adapter, gen);
     if (rc) return rc;
-    if (!gfx2_ext_copy(caller, cmd, 0, &header, sizeof(header)) ||
+    if (!copy_caller_bytes(&caller->access, cmd, &header, sizeof(header)) ||
         header.bytes != command_bytes(header.code) || !reserved_command(header.code))
         return OS32_ERR_INVAL;
+    if (header.code == GFX2_EXT_MASKED_ROP || header.code == GFX2_EXT_COMPOSITE)
+        return gfx2_ext_2d(caller, adapter, cmd);
     return OS32_ERR_NOSYS;
 }
 
@@ -53,6 +49,13 @@ int gfx2_ext_caps_for(const struct gfx2_ext_caller *caller, u32 a, u32 gen,
     int rc = adapter_status(adapter, gen);
     if (rc) return rc;
     if (code != GFX2_EXT_TILED_SURFACE && !reserved_command(code)) return OS32_ERR_INVAL;
+    if (code == GFX2_EXT_MASKED_ROP || code == GFX2_EXT_COMPOSITE) {
+        if (adapter->provider) {
+            caps.hw = (adapter->provider->ext2d_hw >> code) & 1u;
+            caps.now_hw = (adapter->provider->ext2d_now >> code) & 1u;
+        }
+        caps.now_sw = caps.exact = 1;
+    }
     if (code == GFX2_EXT_TILED_SURFACE || code >= GFX2_EXT_3D_DRAW)
         gfx2_reserved_caps(adapter->provider, code, &caps);
     return copy_to_caller(&caller->access, out, &caps, sizeof(caps)) ? 0 : OS32_ERR_INVAL;

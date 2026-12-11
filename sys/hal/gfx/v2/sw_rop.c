@@ -1,7 +1,7 @@
 /* Software ROP3 for FILL and COPY; inputs and clipping are checked by submit. */
 #include "gfx2_sw.h"
 
-int gfx2_sw_rop(const struct gfx2_exec *ex, struct gfx2_rect *touched)
+int gfx2_sw_rop_rows(const struct gfx2_exec *ex, struct gfx2_rect *touched, bool masked)
 {
     const GFX2_Op *op = ex->op;
     const struct gfx2_rect r = ex->clip;
@@ -17,14 +17,13 @@ int gfx2_sw_rop(const struct gfx2_exec *ex, struct gfx2_rect *touched)
         rc = gfx2_fmt_info(ex->sv.fmt, &sf);
         if (rc) return rc;
     }
+    u32 cap = GFX2_SW_ROW_BYTES / (copy && sf.cpp > df.cpp ? sf.cpp : df.cpp);
     for (i32 row = 0; row < r.h; ++row) {
         i32 y = r.y + (reverse ? r.h - 1 - row : row);
-        u32 cap = GFX2_SW_ROW_BYTES / (copy && sf.cpp > df.cpp ? sf.cpp : df.cpp);
-        int backwards = copy && ex->plan.descending;
         for (u32 pos = 0; pos < (u32)r.w;) {
             u32 n = (u32)r.w - pos;
             if (n > cap) n = cap;
-            u32 off = backwards ? (u32)r.w - pos - n : pos;
+            u32 off = reverse ? (u32)r.w - pos - n : pos;
             i32 left = r.x + (i32)off;
             u32 sx = (u32)(op->sx + left - op->dx);
             u32 sy = (u32)(op->sy + y - op->dy);
@@ -47,20 +46,26 @@ int gfx2_sw_rop(const struct gfx2_exec *ex, struct gfx2_rect *touched)
             i32 count = 0;
             for (i32 x = 0; x < (i32)n; ++x) {
                 u32 p;
-                if (!gfx2_pattern_pixel(ex, left + x, y, &p)) {
-                    rc = gfx2_finish_span(ex, touched, left, y, x, count, d, df.cpp);
-                    if (rc) return rc;
-                    count = 0;
-                    continue;
-                }
+                if (!gfx2_pattern_pixel(ex, left + x, y, &p)) goto skip;
                 u32 old = gfx2_px_read(d + x * df.cpp, ex->dv.fmt);
                 u32 src = copy ? gfx2_px_read(s + x * sf.cpp, ex->sv.fmt) : 0;
-                if (copy) {
+                if (masked) {
+                    if (((op->flags & GFX2_F_SRCKEY) && src >= op->skey.v && src <= op->skey.x) ||
+                        ((op->flags & GFX2_F_DSTKEY) && (old < op->dkey.v || old > op->dkey.x)))
+                        goto skip;
+                } else if (copy) {
                     rc = gfx2_convert_src(ex, src, &src);
                     if (rc) return rc;
                 }
-                gfx2_px_write(d + x * df.cpp, ex->dv.fmt, gfx2_px_rop3(p, src, old, op->rop));
+                u32 value = gfx2_px_rop3(p, src, old, op->rop);
+                if (masked) value = (value & ex->planemask) | (old & ~ex->planemask);
+                gfx2_px_write(d + x * df.cpp, ex->dv.fmt, value);
                 ++count;
+                continue;
+            skip:
+                rc = gfx2_finish_span(ex, touched, left, y, x, count, d, df.cpp);
+                if (rc) return rc;
+                count = 0;
             }
             rc = gfx2_finish_span(ex, touched, left, y, n, count, d, df.cpp);
             if (rc) return rc;
@@ -68,4 +73,9 @@ int gfx2_sw_rop(const struct gfx2_exec *ex, struct gfx2_rect *touched)
         }
     }
     return 0;
+}
+
+int gfx2_sw_rop(const struct gfx2_exec *ex, struct gfx2_rect *touched)
+{
+    return gfx2_sw_rop_rows(ex, touched, false);
 }

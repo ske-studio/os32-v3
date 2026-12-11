@@ -4,6 +4,7 @@
 int gfx2_check_exec(struct gfx2_adapter *a,const struct gfx2_exec *e,u32 *how) { __builtin_trap(); }
 int gfx2_sw_rop(const struct gfx2_exec *e,struct gfx2_rect *r) { __builtin_trap(); }
 int gfx2_sw_ckey(const struct gfx2_exec *e,struct gfx2_rect *r) { __builtin_trap(); }
+int gfx2_sw_hostdata(const struct gfx2_exec *e, struct gfx2_rect *t) { __builtin_trap(); }
 int gfx2_sw_readback(const struct gfx2_exec *e,u8 *buf) { __builtin_trap(); }
 const gfx2_sw_fn gfx2_sw_table[GFX2_OP_MAX+1] = {0};
 int gfx2_gart_free(struct gfx2_adapter *a,struct gfx2_surf *s) { __builtin_trap(); }
@@ -475,3 +476,7 @@ void drive(int which)
 __asm__(".globl _start\n_start: mov 8(%esp),%eax\n movzbl (%eax),%eax\n push %eax\n call drive");
 
 int gfx2_gart_alloc(struct gfx2_adapter *a,struct gfx2_surf *s,u32 owner) {__builtin_trap();}
+
+/* These 80-byte submissions never run a 359 pixel operation. */
+int gfx2_run_masked(const struct gfx2_exec *e, struct gfx2_rect *t) { __builtin_trap(); }
+int gfx2_run_composite(const struct gfx2_ext_exec *r, struct gfx2_rect *t) { __builtin_trap(); }

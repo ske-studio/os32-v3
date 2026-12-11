@@ -23,6 +23,7 @@ struct gfx_provider {
     u32 connector_type, shim_scanout_formats;
     u8 scan_pool;
     bool shutdown_on_switch, stop_before_detach, fixed_scan;
+    u8 ext2d_hw, ext2d_now; /* Bits indexed by GFX2_EXT_* code. */
     /* Optional committed pixels in the selected CLIENT layout. */
     int (*session_read_scan)(u8 *pixels, u32 bytes);
     int (*apply_palette)(void *provider, u32 first, u32 count, const u32 *effective_rgb);

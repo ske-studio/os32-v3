@@ -1,6 +1,7 @@
 /* HAL v2 A0 declarations; HAL_V2_DESIGN §11. */
 #ifndef GFX_V2_GFX2_SW_H
 #define GFX_V2_GFX2_SW_H
+#include <stdbool.h>
 #include "gfx2_int.h"
 #include "gfx2_fmt.h"
 #include "lib/gfx2_pixel.h"
@@ -44,6 +45,33 @@ struct gfx2_exec {                    /* 走査 1 が作り、走査 2・check�
     const struct gfx2_runs *runs;
     u32 how;                          /* GFX2_HOW_* */
 };
+struct gfx2_ext_exec {
+    struct gfx2_exec ex;
+    struct gfx2_surf *aux;
+    struct gfx2_view av;
+    const GFX2_ExtHeader *cmd;
+};
+int gfx2_emit_hw(struct gfx2_adapter *, const struct gfx2_exec *, bool batch);
+int gfx2_plan_ext(struct gfx2_adapter *, const GFX2_ExtHeader *, const struct gfx2_caller *,
+                  int user, struct gfx2_ext_exec *);
+int gfx2_run_sync(struct gfx2_adapter *, const struct gfx2_ext_exec *, struct gfx2_work *,
+                  const struct native_changes *);
+u32 gfx2_surface_format(const struct gfx2_adapter *, const struct gfx2_surf *);
+u32 gfx2_surface_mask(const struct gfx2_adapter *, const struct gfx2_surf *);
+int gfx2_plan_band(struct gfx2_adapter *, struct gfx2_ext_exec *);
+int gfx2_plan_save_input(const struct gfx2_exec *, const struct gfx2_surf *,
+                         const struct gfx2_view *, i32 x, i32 y, u32 *bytes);
+int gfx2_run_composite(const struct gfx2_ext_exec *, struct gfx2_rect *);
+int gfx2_plan_surface(struct gfx2_adapter *, u32 sid, u32 owner, int write,
+                      struct gfx2_surf **, struct gfx2_view *);
+int gfx2_prepare_actual(struct gfx2_adapter *, const GFX2_Op *, const struct gfx2_caller *,
+                        int user, const struct gfx2_pattern *, struct gfx2_exec *);
+int gfx2_plan_overlap(struct gfx2_exec *);
+int gfx2_transfer_check(struct gfx2_adapter *, const struct gfx2_ext_exec *, unsigned role,
+                        unsigned write, const struct gfx2_rect *, u32 pitch);
+int gfx2_transfer_rows(struct gfx2_adapter *, const struct gfx2_ext_exec *, unsigned role,
+                       unsigned write, const struct gfx2_rect *, u8 *buf, u32 pitch,
+                       struct gfx2_work *);
 static inline int gfx2_put_run(const struct gfx2_exec *ex, i32 x, i32 y, i32 width)
 {
     if (!ex->runs || !width) return 0;
@@ -112,6 +140,7 @@ typedef int (*gfx2_sw_fn)(const struct gfx2_exec *, struct gfx2_rect *touched); 
 int gfx2_sw_fill(const struct gfx2_exec *, struct gfx2_rect *touched);      /* S1 */
 int gfx2_sw_copy(const struct gfx2_exec *, struct gfx2_rect *touched);      /* S2 */
 int gfx2_sw_rop(const struct gfx2_exec *, struct gfx2_rect *touched);       /* S3 */
+int gfx2_sw_rop_rows(const struct gfx2_exec *, struct gfx2_rect *touched, bool masked);
 int gfx2_sw_rop4(const struct gfx2_exec *, struct gfx2_rect *touched);      /* S4 */
 int gfx2_sw_mono(const struct gfx2_exec *, struct gfx2_rect *touched);      /* S5 */
 int gfx2_sw_hostdata(const struct gfx2_exec *, struct gfx2_rect *touched);  /* S6 */
@@ -119,6 +148,9 @@ int gfx2_sw_readback(const struct gfx2_exec *, u8 *kbuf);                   /* S
 int gfx2_sw_stretch(const struct gfx2_exec *, struct gfx2_rect *touched);   /* S8 */
 int gfx2_sw_ckey(const struct gfx2_exec *, struct gfx2_rect *touched);      /* S9 */
 int gfx2_sw_alpha(const struct gfx2_exec *, struct gfx2_rect *touched);     /* S10 */
+int gfx2_sw_line_masked(const struct gfx2_exec *, struct gfx2_rect *, u32 mask);
+int gfx2_run_masked(const struct gfx2_exec *, struct gfx2_rect *);
+int gfx2_snapshot(struct gfx2_view *, const struct gfx2_rect *, u8 *saved);
 int gfx2_sw_line(const struct gfx2_exec *, struct gfx2_rect *touched);      /* S11 */
 int gfx2_packed_check(const struct gfx2_adapter *, const struct gfx2_exec *, u32 *how);
 int gfx2_packed_sw(struct gfx2_binding *src, struct gfx2_binding *dst,

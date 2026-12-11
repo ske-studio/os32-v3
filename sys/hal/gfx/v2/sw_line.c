@@ -1,7 +1,7 @@
 /* HAL v2 software line: rasterize before clipping, excluding the endpoint. */
 #include "gfx2_sw.h"
 
-int gfx2_sw_line(const struct gfx2_exec *ex, struct gfx2_rect *touched)
+int gfx2_sw_line_masked(const struct gfx2_exec *ex, struct gfx2_rect *touched, u32 mask)
 {
     const GFX2_Op *op = ex->op;
     const struct gfx2_view *v = &ex->dv;
@@ -38,7 +38,7 @@ int gfx2_sw_line(const struct gfx2_exec *ex, struct gfx2_rect *touched)
             }
             d = gfx2_px_read(p, v->fmt);
             result = gfx2_px_rop3(op->fg.v, 0, d, op->rop);
-            gfx2_px_write(p, v->fmt, result);
+            gfx2_px_write(p, v->fmt, (result & mask) | (d & ~mask));
             if (v->sync) {
                 rc = gfxsync_write_rows(v->sync, (u32)x, (u32)y, 1, 1, p, info.cpp);
                 if (rc) return rc;
@@ -73,4 +73,9 @@ int gfx2_sw_line(const struct gfx2_exec *ex, struct gfx2_rect *touched)
         e += 2 * minor;
     }
     return gfx2_put_run(ex, run_left, run_y, count);
+}
+
+int gfx2_sw_line(const struct gfx2_exec *ex, struct gfx2_rect *touched)
+{
+    return gfx2_sw_line_masked(ex, touched, ~0u);
 }

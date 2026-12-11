@@ -3,6 +3,8 @@
 #include "kstring.h"
 #include "sys/kern/exec/exec.h"
 #include "kmalloc.h"
+#include "display_provider.h"
+#include "os32_gfx2_ext2d.h"
 
 int gfx2_range(u32 data, u32 pitch, u32 row, u32 h, int user, int write)
 {
@@ -99,7 +101,7 @@ static struct gfx2_rect intersect(struct gfx2_rect r, struct gfx2_rect b)
     return r;
 }
 
-static int surface(struct gfx2_adapter *a, u32 sid, u32 owner, int write,
+int gfx2_plan_surface(struct gfx2_adapter *a, u32 sid, u32 owner, int write,
                    struct gfx2_surf **out, struct gfx2_view *v)
 {
     int rc;
@@ -152,7 +154,7 @@ static void plan_mask_overlap(struct gfx2_exec *e, u32 cpp)
         e->plan.save_bytes[1] = ((o->dw + 7u) / 8u) * o->dh;
 }
 
-static int plan_overlap(struct gfx2_exec *e)
+int gfx2_plan_overlap(struct gfx2_exec *e)
 {
     const GFX2_Op *o = e->op;
     const struct gfx2_surf *s = e->src, *d = e->dst;
@@ -184,7 +186,22 @@ static int plan_overlap(struct gfx2_exec *e)
     return 0;
 }
 
-int gfx2_plan_actual(struct gfx2_adapter *a, const GFX2_Op *o,
+u32 gfx2_surface_format(const struct gfx2_adapter *a, const struct gfx2_surf *s)
+{
+    if (s->role != GFX2_ROLE_DRAW) return s->fmt;
+    const struct gfx2_binding *b = &a->head[s->head].binding;
+    return b->screen.display_fmt ? b->screen.transfer_fmt : GFX2_FMT_PLANAR4;
+}
+
+u32 gfx2_surface_mask(const struct gfx2_adapter *a, const struct gfx2_surf *s)
+{
+    struct gfx2_fmt_info fmt;
+    u32 format = gfx2_surface_format(a, s);
+    if (!format) return 15;
+    return gfx2_fmt_info(format, &fmt) ? 0 : ~0u >> (32 - 8 * fmt.cpp);
+}
+
+int gfx2_prepare_actual(struct gfx2_adapter *a, const GFX2_Op *o,
                      const struct gfx2_caller *caller, int user,
                      const struct gfx2_pattern *active_pat, struct gfx2_exec *e)
 {
@@ -203,7 +220,7 @@ int gfx2_plan_actual(struct gfx2_adapter *a, const GFX2_Op *o,
         return 0;
     }
     if (o->op != GFX2_OP_READBACK) {
-        rc = surface(a, o->dst, caller->owner, 1, &e->dst, &e->dv);
+        rc = gfx2_plan_surface(a, o->dst, caller->owner, 1, &e->dst, &e->dv);
         if (rc) return rc;
         if (o->op != GFX2_OP_LINE && (!o->dw || !o->dh)) return OS32_ERR_INVAL;
         e->clip = (struct gfx2_rect){0, 0, e->dst->w, e->dst->h};
@@ -214,7 +231,7 @@ int gfx2_plan_actual(struct gfx2_adapter *a, const GFX2_Op *o,
     }
     if (o->op == GFX2_OP_COPY || o->op == GFX2_OP_STRETCH || o->op == GFX2_OP_ROP4 ||
         o->op == GFX2_OP_ALPHA || o->op == GFX2_OP_READBACK) {
-        rc = surface(a, o->src, caller->owner, 0, &e->src, &e->sv);
+        rc = gfx2_plan_surface(a, o->src, caller->owner, 0, &e->src, &e->sv);
         if (rc) return rc;
         if (!o->sw || !o->sh || o->sx < 0 || o->sy < 0 ||
             (u32)o->sx + o->sw > e->src->w || (u32)o->sy + o->sh > e->src->h)
@@ -247,8 +264,28 @@ int gfx2_plan_actual(struct gfx2_adapter *a, const GFX2_Op *o,
     if (binding && !binding->screen.display_fmt) e->planemask = 15;
     else if (!gfx2_fmt_info(format, &fmt))
         e->planemask = ~0u >> (32 - 8 * fmt.cpp);
+    return 0;
+}
+
+int gfx2_plan_actual(struct gfx2_adapter *a, const GFX2_Op *o,
+                     const struct gfx2_caller *caller, int user,
+                     const struct gfx2_pattern *active_pat, struct gfx2_exec *e)
+{
+    int rc = gfx2_prepare_actual(a, o, caller, user, active_pat, e);
+    if (rc || o->op == GFX2_OP_SET_PATTERN) return rc;
     rc = gfx2_plan_route(a, e);
-    if (!rc && e->plan.route == ROUTE_SW) rc = plan_overlap(e);
+    if (!rc && e->plan.route == ROUTE_SW && o->op == GFX2_OP_READBACK) {
+        struct gfx2_fmt_info fmt;
+        rc = gfx2_fmt_info(e->sv.fmt, &fmt);
+        if (rc) return rc;
+        u32 width = o->sw;
+        while (width * fmt.cpp > 16383u) width /= 2;
+        e->plan.tile_w = width;
+        e->plan.tile_h = 1;
+        e->plan.tile_bytes[0] = width * fmt.cpp;
+        e->plan.get[0] = EDGE_CPU;
+    }
+    if (!rc && e->plan.route == ROUTE_SW) rc = gfx2_plan_overlap(e);
     return rc;
 }
 
@@ -277,6 +314,16 @@ int gfx2_plan_route(struct gfx2_adapter *a, struct gfx2_exec *e)
             e->plan.route = ROUTE_NATIVE;
         }
         return rc;
+    }
+    struct gfx2_fmt_info fmt;
+    if (e->dst && !gfx2_fmt_info(e->dv.fmt, &fmt) &&
+        e->planemask != (~0u >> (32 - 8 * fmt.cpp)) &&
+        (!a->provider || !(a->provider->ext2d_hw & (1u << GFX2_EXT_MASKED_ROP)))) {
+        if (gfx2_cpu_visible(e->dst) && (!e->src || gfx2_cpu_visible(e->src))) {
+            e->how = GFX2_HOW_SW;
+            e->plan.route = ROUTE_SW;
+        }
+        return 0;
     }
     rc = gfx2_check_exec(a, e, &e->how);
     if (!rc && e->how == GFX2_HOW_HW) e->plan.route = ROUTE_HW;
@@ -312,4 +359,67 @@ int gfx2_work_reserve(const struct gfx2_need *n, struct gfx2_work *w)
 fail:
     gfx2_work_free(w);
     return OS32_ERR_NOSPC;
+}
+
+static unsigned surface_edge(const struct gfx2_surf *s, int write)
+{
+    if (!s) return EDGE_NONE;
+    if (s->role == GFX2_ROLE_DRAW) return EDGE_ROWS;
+    if (gfx2_cpu_visible(s)) return EDGE_CPU;
+    return write ? EDGE_IFC : EDGE_PCI;
+}
+
+int gfx2_plan_band(struct gfx2_adapter *a, struct gfx2_ext_exec *r)
+{
+    struct gfx2_exec *e = &r->ex;
+    const GFX2_Composite *c = r->cmd->code == GFX2_EXT_COMPOSITE ?
+                              (const GFX2_Composite *)r->cmd : NULL;
+    int read_dst = c ? c->rule != GFX2_RULE_CLEAR && c->rule != GFX2_RULE_SRC :
+        (e->op->flags & GFX2_F_DSTKEY) || e->planemask != gfx2_surface_mask(a, e->dst) ||
+        ((e->op->rop ^ (e->op->rop >> 1)) & 0x55);
+    struct gfx2_plan *plan = &e->plan;
+    plan->get[0] = surface_edge(e->src, 0);
+    plan->get[1] = surface_edge(r->aux, 0);
+    plan->get[2] = read_dst ? surface_edge(e->dst, 0) : EDGE_NONE;
+    plan->put = surface_edge(e->dst, 1);
+    for (unsigned i = 0; i < 4; ++i) {
+        unsigned role = i == 3 ? 2 : i;
+        if (!(i == 3 ? plan->put : plan->get[role])) continue;
+        struct gfx2_rect rect = e->clip;
+        const struct gfx2_surf *s = role == 2 ? e->dst : role == 1 ? r->aux : e->src;
+        if (role != 2) {
+            rect.x = c ? (rect.x - c->dx) + (role ? c->mx : c->sx) : rect.x - e->op->dx + e->op->sx;
+            rect.y = c ? (rect.y - c->dy) + (role ? c->my : c->sy) : rect.y - e->op->dy + e->op->sy;
+        }
+        struct gfx2_fmt_info fmt;
+        u32 format = gfx2_surface_format(a, s);
+        if (gfx2_fmt_info(format ? format : GFX2_FMT_INDEX8, &fmt)) return OS32_ERR_INVAL;
+        int rc = gfx2_transfer_check(a, r, role, i == 3, &rect, rect.w * fmt.cpp);
+        if (rc == OS32_ERR_NOSYS) {
+            plan->route = ROUTE_NONE;
+            e->how = GFX2_HOW_NOSUPPORT;
+        }
+        if (rc) return rc;
+    }
+    return 0;
+}
+
+int gfx2_plan_save_input(const struct gfx2_exec *e, const struct gfx2_surf *s,
+                         const struct gfx2_view *v, i32 x, i32 y, u32 *bytes)
+{
+    const struct gfx2_surf *d = e->dst;
+    struct gfx2_fmt_info sf, df;
+    if ((s->pool == GFX2_POOL_VRAM) != (d->pool == GFX2_POOL_VRAM) ||
+        ((s->pool == GFX2_POOL_GART || d->pool == GFX2_POOL_GART) && s != d)) return 0;
+    if (gfx2_fmt_info(s->fmt, &sf) || gfx2_fmt_info(d->fmt, &df)) return OS32_ERR_INVAL;
+    unsigned long long src = s->pool == GFX2_POOL_VRAM ? s->gpu_off : (uptr)v->base;
+    unsigned long long dst = d->pool == GFX2_POOL_VRAM ? d->gpu_off : (uptr)e->dv.base;
+    src += (unsigned long long)y * s->pitch + x * sf.cpp;
+    dst += (unsigned long long)e->clip.y * d->pitch + e->clip.x * df.cpp;
+    u32 row = e->clip.w * sf.cpp;
+    if (rows_overlap(src, row, s->pitch, e->clip.h, dst, e->clip.w * df.cpp, d->pitch, e->clip.h)) {
+        if ((u32)e->clip.h > ~0u / row) return OS32_ERR_NOSPC;
+        *bytes = row * e->clip.h;
+    }
+    return 0;
 }

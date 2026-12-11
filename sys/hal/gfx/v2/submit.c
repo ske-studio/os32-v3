@@ -74,25 +74,32 @@ static int run_draw(struct gfx2_binding *binding, const struct gfx2_exec *ex)
     return 0;
 }
 
+int gfx2_snapshot(struct gfx2_view *v, const struct gfx2_rect *rect, u8 *saved)
+{
+    struct gfx2_fmt_info fmt;
+    int rc = gfx2_fmt_info(v->fmt, &fmt);
+    if (rc) return rc;
+    u32 pitch = rect->w * fmt.cpp;
+    for (i32 i = 0; i < rect->h; ++i) {
+        u8 *row = saved + i * pitch;
+        if (v->sync) {
+            rc = gfxsync_read_rows(v->sync, rect->x, rect->y + i, rect->w, 1, row, pitch);
+            if (rc) return rc;
+        } else kmemcpy(row, gfx2_view_at(v, rect->x, rect->y + i, fmt.cpp), pitch);
+    }
+    v->base = saved;
+    v->ox = rect->x;
+    v->oy = rect->y;
+    v->pitch = pitch;
+    v->sync = NULL;
+    return 0;
+}
+
 static int save_source(struct gfx2_exec *ex, struct gfx2_work *work)
 {
     const GFX2_Op *o = ex->op;
-    int rc;
-    u32 pitch = ex->plan.save_bytes[0] / o->sh;
-    u32 cpp = pitch / o->sw;
-    for (u32 row = 0; row < o->sh; ++row) {
-        u8 *saved = work->saved[0] + row * pitch;
-        if (ex->sv.sync) {
-            rc = gfxsync_read_rows(ex->sv.sync, o->sx, o->sy + row, o->sw, 1, saved, pitch);
-            if (rc) return rc;
-        } else kmemcpy(saved, gfx2_view_at(&ex->sv, o->sx, o->sy + row, cpp), pitch);
-    }
-    ex->sv.base = work->saved[0];
-    ex->sv.ox = o->sx;
-    ex->sv.oy = o->sy;
-    ex->sv.pitch = pitch;
-    ex->sv.sync = NULL;
-    return 0;
+    const struct gfx2_rect rect = {o->sx, o->sy, o->sw, o->sh};
+    return gfx2_snapshot(&ex->sv, &rect, work->saved[0]);
 }
 
 static void save_mask(struct gfx2_exec *ex, u8 *saved)
@@ -103,6 +110,21 @@ static void save_mask(struct gfx2_exec *ex, u8 *saved)
         kmemcpy(saved + row * pitch, ex->cpu + row * ex->cpu_pitch, pitch);
     ex->cpu = saved;
     ex->cpu_pitch = pitch;
+}
+
+int gfx2_emit_hw(struct gfx2_adapter *a, const struct gfx2_exec *ex, bool batch)
+{
+    u32 f = gfx2_fence_reserve(a);
+    if (!f) return OS32_ERR_STALE;
+    int rc = a->be->emit(a->ctx, ex, f);
+    if (batch && (rc == OS32_ERR_INVAL || rc == OS32_ERR_NOSYS)) {
+        gfx2_fence_abandon(a, f); return rc;
+    }
+    if (rc) {
+        gfx2_fence_commit_fail(a, f, ex->dst, ex->src, rc);
+        return rc;
+    }
+    return gfx2_fence_commit(a, f, ex->dst, ex->src);
 }
 
 static int run_one(struct gfx2_adapter *a, const struct gfx2_exec *original,
@@ -143,22 +165,16 @@ static int run_one(struct gfx2_adapter *a, const struct gfx2_exec *original,
     if (o->op == GFX2_OP_READBACK) {
         rc = gfx2_cpu_begin(ex.src, GFX2_CPU_R, GFX2_SUBMIT_DL);
         if (rc) return rc;
-        rc = ex.plan.route == ROUTE_HW ? a->be->readback(a->ctx, &ex, (u8 *)(uptr)o->data) :
-                                    gfx2_sw_readback(&ex, (u8 *)(uptr)o->data);
+        if (ex.plan.route == ROUTE_HW) rc = a->be->readback(a->ctx, &ex, (u8 *)(uptr)o->data);
+        else {
+            struct gfx2_ext_exec r = {.ex=ex};
+            rc = gfx2_run_sync(a, &r, work, NULL);
+        }
         gfx2_cpu_end(ex.src, GFX2_CPU_R, 0);
         if (rc) return run_fault(a);
         return 0;
     }
-    if (ex.plan.route == ROUTE_HW) {
-        u32 f = gfx2_fence_reserve(a);
-        if (!f) return OS32_ERR_STALE;
-        rc = a->be->emit(a->ctx, &ex, f);
-        if (rc == OS32_ERR_INVAL || rc == OS32_ERR_NOSYS) {
-            gfx2_fence_abandon(a, f); return rc;
-        }
-        if (rc) { gfx2_fence_commit_fail(a, f, ex.dst, ex.src, rc); return rc; }
-        return gfx2_fence_commit(a, f, ex.dst, ex.src);
-    }
+    if (ex.plan.route == ROUTE_HW) return gfx2_emit_hw(a, &ex, true);
     if (ex.src == ex.dst) da |= GFX2_CPU_R;
     rc = gfx2_cpu_begin(ex.dst, da, GFX2_SUBMIT_DL);
     if (rc) return rc;

@@ -17,7 +17,7 @@ void *kzalloc(u32 bytes)
     if (bytes != sizeof(dirty_storage)) __builtin_trap();
     return kmemset(dirty_storage, 0, bytes);
 }
-void kfree(void *p) { __builtin_trap(); }
+void kfree(void *p) { if (p != read_tile) __builtin_trap(); }
 void gfxsync_profile(const GfxSyncCtx *ctx, char out[16]) { __builtin_trap(); }
 
 enum { FULL_BATCH = 64 };

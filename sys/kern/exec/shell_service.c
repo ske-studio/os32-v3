@@ -227,7 +227,10 @@ static __attribute__((noinline)) int wm_extended(u32 a, u32 gen, const GFX2_ExtH
 {
     struct gfx2_ext_caller caller;
     if (!wm_caller(&caller, (u32)__builtin_return_address(0))) return OS32_ERR_INVAL;
-    return gfx2_extended_for(&caller, a, gen, cmd);
+    gfx2_wm_enter(1);
+    int rc = gfx2_extended_for(&caller, a, gen, cmd);
+    gfx2_wm_enter(0);
+    return rc;
 }
 
 static __attribute__((noinline)) int wm_ext_caps(u32 a, u32 gen, u32 code, GFX2_ExtCaps *out)

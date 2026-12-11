@@ -10,7 +10,7 @@ UNITS = [
     "sys/hal/gfx/gfx_present.c", "sys/hal/gfx/gfx_dirty.c", "sys/hal/gfx/gfx_scroll.c",
     *[f"sys/hal/gfx/v2/{name}.c" for name in (
         "session", "surface", "enum", "display", "session_palette", "draw_bind", "draw_dirty",
-        "owner_release", "modeset", "v1_bridge", "lock", "palette_state", "submit", "plan_actual", "format", "packed_sw", "extended", "window_copy")],
+        "owner_release", "modeset", "v1_bridge", "lock", "palette_state", "submit", "transfer_rows", "extended_2d", "plan_actual", "format", "packed_sw", "extended", "window_copy")],
     "sys/kern/exec/appslot.c", "sys/kern/kstring_c.c",
 ]
 FLAGS = ["-DCASE=2", "-DOF_FIXTURE=0", "-D__cdecl=", "-fdata-sections",

@@ -3,11 +3,13 @@
 #include "gfx2_sw.h"
 
 #ifndef GFX2_FIXTURE_REAL_DISPLAY
+#ifndef GFX2_EXT_DRAW_FIXTURE
 /* These packed endpoints have no native DRAW. */
 int gfx2_binding_get(struct gfx2_adapter *a, u32 head, struct gfx2_binding **out)
 { __builtin_trap(); }
 void gfx2_dirty_mark(void *ctx, const struct gfx2_rect *r)
 { __builtin_trap(); }
+#endif
 void gfx2_binding_invalidate(struct gfx2_binding *b) { if (b->alias) __builtin_trap(); }
 void gfx2_binding_release(struct gfx2_adapter *a, struct gfx2_binding *b) { if (b->ops) __builtin_trap(); }
 #endif
@@ -24,6 +26,9 @@ static u8 pixel_page[PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
 #endif
 #ifndef PAGES
 #define PAGES 12u
+#endif
+#ifndef GFX2_OVERLAP_FIXTURE
+static u8 read_tile[640];
 #endif
 static int fd, inject_unmap;
 static u8 owners[PAGES], pins[PAGES], readback[3 * PAGE_SIZE];
@@ -55,12 +60,12 @@ int gfx2_session_info(u32 index, GFX2_SessionInfo *info)
 }
 #endif
 #if !defined(GFX2_TEARDOWN_BODY) && !defined(GFX2_OVERLAP_FIXTURE)
-void kfree(void *p) { __builtin_trap(); }
+void kfree(void *p) { if (p != read_tile) __builtin_trap(); }
 #endif
 #endif
 
 #ifndef GFX2_OVERLAP_FIXTURE
-void *kmalloc(u32 size) { __builtin_trap(); }
+void *kmalloc(u32 size) { return size <= sizeof(read_tile) ? read_tile : NULL; }
 #endif
 
 #ifdef GFX2_PIXEL_POOL_FIXTURE
@@ -271,5 +276,7 @@ void _start(void)
 
 #endif
 
+#ifndef GFX2_EXT_DRAW_FIXTURE
 int gfx2_packed_check(const struct gfx2_adapter *a, const struct gfx2_exec *e, u32 *how) { __builtin_trap(); }
 int gfx2_packed_sw(struct gfx2_binding *s, struct gfx2_binding *d, const struct gfx2_exec *e, const struct native_changes *c) { __builtin_trap(); }
+#endif

@@ -1,6 +1,10 @@
 #include "gfx2_int.h"
 #include "extended.h"
 
+/* This video-only fixture traps a misrouted 2D dispatch. */
+int gfx2_ext_2d(const struct gfx2_ext_caller *c, struct gfx2_adapter *a, const GFX2_ExtHeader *cmd)
+{ __builtin_trap(); }
+
 struct upload {
     GFX2_ExtHeader header;
     u32 check, fmt, w, h, refs[6], input[12];
@@ -51,7 +55,7 @@ int fixture_upload(const struct gfx2_ext_caller *caller, const GFX2_ExtHeader *h
 {
     struct upload local = {.header = *header};
     if (local.header.bytes != sizeof(local)) return OS32_ERR_INVAL;
-    if (!gfx2_ext_copy(caller, original, sizeof(*header), (u8 *)&local + sizeof(*header),
+    if (!copy_caller_bytes(&caller->access, (const u8 *)original + sizeof(*header), (u8 *)&local + sizeof(*header),
                        sizeof(local) - sizeof(*header)))
         return OS32_ERR_INVAL;
     int rc = wait_plane();

@@ -640,9 +640,15 @@ int gfx2_fence_commit(struct gfx2_adapter *a,u32 f,struct gfx2_surf *dst,struct 
 void gfx2_fence_commit_fail(struct gfx2_adapter *a,u32 f,struct gfx2_surf *dst,struct gfx2_surf *src,int rc) { __builtin_trap(); }
 int gfx2_sw_rop(const struct gfx2_exec *e,struct gfx2_rect *r) { __builtin_trap(); }
 int gfx2_sw_ckey(const struct gfx2_exec *e,struct gfx2_rect *r) { __builtin_trap(); }
+int gfx2_sw_hostdata(const struct gfx2_exec *e, struct gfx2_rect *t) { __builtin_trap(); }
 int gfx2_sw_readback(const struct gfx2_exec *e,u8 *buf) { __builtin_trap(); }
 const gfx2_sw_fn gfx2_sw_table[GFX2_OP_MAX+1] = {0};
 u8 gfx2_sw_rowbuf[2][GFX2_SW_ROW_BYTES];
 int gfx2_sysmem_free(struct gfx2_surf *s) { __builtin_trap(); }
 int gfx2_gart_free(struct gfx2_adapter *a,struct gfx2_surf *s) { __builtin_trap(); }
 int gfx2_heap_free(struct gfx2_heap *heap,u32 offset) { __builtin_trap(); }
+
+/* These 80-byte submissions never run a 359 pixel operation. */
+int gfx2_run_masked(const struct gfx2_exec *e, struct gfx2_rect *t) { __builtin_trap(); }
+int gfx2_run_composite(const struct gfx2_ext_exec *r, struct gfx2_rect *t) { __builtin_trap(); }
+int gfx2_fence_wait_k(struct gfx2_adapter *a, u32 fence, u32 deadline) { __builtin_trap(); }

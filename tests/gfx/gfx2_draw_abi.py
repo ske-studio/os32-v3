@@ -147,8 +147,11 @@ def verify_slots(config, cc, flags, work):
     (work / "other_slots.S").write_text("".join(f".globl {name}\n.set {name},0\n" for name in symbols))
     inputs = []
     sources = ["kapi_generated.c", "sys/hal/gfx/v2/extended.c", "reserved_caps.c",
+               *[f"sys/hal/gfx/v2/{name}.c" for name in
+                 ("extended_2d", "masked_rop", "composite", "sw_line", "sw_readback", "sw_rop",
+                  "format", "surface")],
                "shell_service.c", "ring3_str.c", "sys/hal/gfx/v2/backend_reg.c",
-               "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/plan_actual.c",
+               "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/transfer_rows.c", "sys/hal/gfx/v2/plan_actual.c",
                "sys/hal/gfx/v2/enum.c", "sys/hal/gfx/v2/window_copy.c", "sys/hal/gfx/v2/packed_sw.c", "sys/hal/gfx/v2/sw_table.c",
                "sys/hal/gfx/v2/draw_bind.c", "sys/hal/gfx/v2/draw_dirty.c",
                "sys/hal/gfx/v2/session_palette.c", "sys/hal/gfx/v2/check_op.c",
@@ -175,6 +178,11 @@ def verify_slots(config, cc, flags, work):
             roots.extend(["-u", "wrap_gfx_osri_show"])
             subprocess.run([cc.with_name(cc.name.replace("gcc", "ld")), "-r",
                             "--gc-sections", *roots, obj, "-o", retained], check=True)
+            obj = retained
+        if suffix == "sys/hal/gfx/v2/surface.c":
+            retained = work / "lookup.o"
+            subprocess.run([cc.with_name(cc.name.replace("gcc", "ld")), "-r", "--gc-sections",
+                            "-u", "gfx2_surf_get", obj, "-o", retained], check=True)
             obj = retained
         inputs.append(obj)
     exec_src, args = objects[by_name["exec.c"][0]]

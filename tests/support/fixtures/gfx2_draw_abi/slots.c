@@ -1,6 +1,7 @@
 #include "kprintf.h"
 #include "gfx2_int.h"
 #include "extended.h"
+#include "os32_gfx2_ext2d.h"
 #include "os32_kapi_shared.h"
 #include "appslot.h"
 #include "exec_font_guard.h"
@@ -38,7 +39,19 @@ int gfx2_display_leave(u32 a) { return gfx_leave_for(APP_ID_SHELL, a); }
 
 static u32 words[2] = {0xcafebabe, 0x1234abcd};
 static GFX2_ExtCaps caps;
-static GFX2_ExtHeader cmd;
+static union { GFX2_ExtHeader h; GFX2_MaskedRop m; GFX2_Composite c; } payload;
+static u32 available;
+static u8 pixel, source_rows[5][8], tile[6];
+static u8 caller_pages[8192] __attribute__((aligned(4096)));
+static u8 (*const output_rows)[13] = (void *)(caller_pages + 4096 - 26);
+static u32 output_limit, rb_begins, tile_allocs;
+static u32 rb_done, rb_fence, rb_how;
+static GFX2_Op rb_op;
+#define target gfx2_surfs[1]
+int gfx2_cpu_visible(const struct gfx2_surf *s) { return !!s->kva; }
+int gfx2_cpu_begin(struct gfx2_surf *, u32, u32) { ++rb_begins; return 0; }
+void gfx2_cpu_end(struct gfx2_surf *, u32, const struct gfx2_rect *) {}
+
 static GFX2_Op shape;
 static struct {
     u32 before;
@@ -103,13 +116,23 @@ int display_provider_shadow_push(int, int, int, int) { __builtin_trap(); }
 int appslot_gui_present_ok(void) { return 1; }
 int display_provider_present_ok(void) { return 1; }
 int gfxsync_mode(const GfxSyncCtx *) { __builtin_trap(); }
-void *kmalloc(u32) { __builtin_trap(); }
-void kfree(void *) { __builtin_trap(); }
+void *kmalloc(u32 n) {
+    if (n != 5 || tile_allocs) __builtin_trap();
+    ++tile_allocs;
+    return tile;
+}
+void kfree(void *p) {
+    if (p != tile || tile_allocs != 1) __builtin_trap();
+    --tile_allocs;
+}
 int gfxsync_read_rows(GfxSyncCtx *, u32, u32, u32, u32, u8 *, u32)
 { __builtin_trap(); }
 int gfxsync_write_rows(GfxSyncCtx *, u32, u32, u32, u32, const u8 *, u32)
 { __builtin_trap(); }
-int ring3_user_range_writable(u32, u32) { return 0; }
+int ring3_user_range_writable(u32 p, u32 n) {
+    if (p == (u32)output_rows) return n <= output_limit;
+    return n == 4 && (p == (u32)&rb_done || p == (u32)&rb_fence || p == (u32)&rb_how);
+}
 AppSlot *appslot_get(int id) { return id == APP_ID_SHELL ? &shell : 0; }
 int res_owner_get(void) { return owner; }
 int ring3_call_from_user(void) { return ring3_guard_active(ring3_in_syscall, ring3_wm_depth); }
@@ -141,7 +164,7 @@ static int trusted_shell(const struct caller_access *c)
 
 int ring3_user_range_ok(u32 p, u32 n)
 {
-    return (p == (u32)&cmd && n == sizeof(cmd)) ||
+    return (p == (u32)&rb_op && n == sizeof(rb_op)) || (p == (u32)&payload.h && n == sizeof(payload.h)) ||
            (p == (u32)&shape && n == sizeof(shape));
 }
 int ring3_user_ranges_writable(u32 va, u32 la, u32 vb, u32 lb)
@@ -163,10 +186,10 @@ int caller_access_get_user(struct caller_access *out) { *out = (struct caller_ac
 int copy_caller_bytes(const struct caller_access *c, const void *src, void *dst, u32 len)
 {
     reads++;
-    if (len != sizeof(cmd)) return 0;
-    if (c->origin == CALLER_USER ? src != &cmd : !trusted_shell(c) || src != wm_header)
+    if (len != sizeof(payload.h) && (src != &payload || len > available)) return 0;
+    if (c->origin == CALLER_USER ? src != &payload.h : !trusted_shell(c) || src != wm_header)
         return 0;
-    *(GFX2_ExtHeader *)dst = *(const GFX2_ExtHeader *)src;
+    __builtin_memcpy(dst, src, len);
     return 1;
 }
 int copy_to_caller(const struct caller_access *c, void *dst, const void *src, u32 len)
@@ -224,6 +247,33 @@ WM_CALLER(SHELL_TEXT, call_from_shell)
 WM_CALLER(__attribute__((noipa)), call_outside_shell)
 #undef WM_CALLER
 
+static SHELL_TEXT int readback_probe(int resident, int short_output)
+{
+    struct gfx2_surf saved = target;
+    target.kva = &source_rows[0][0]; target.w = target.pitch = 8; target.h = 5;
+    for (u32 y = 0; y < 5; ++y)
+        for (u32 x = 0; x < 8; ++x) source_rows[y][x] = 8*y+x;
+    __builtin_memset(output_rows, 0x67, 3 * sizeof(*output_rows));
+    tile[5] = 0xb4;
+    output_limit = short_output ? 26 : 31;
+    rb_op = (GFX2_Op){.op=GFX2_OP_READBACK,.src=1,.sx=3,.sy=2,.sw=5,.sh=3,
+                       .pitch=13,.data=(u32)output_rows};
+    rb_begins = 0; rb_how = 99;
+    int query = resident ? wm->check_actual(3,17,&rb_op,&rb_how) :
+                           gfx2_check_actual(3,17,&rb_op,&rb_how);
+    int rc = resident ? wm->submit(3,&rb_op,1,17,&rb_done,&rb_fence) :
+                        gfx2_submit(3,&rb_op,1,17,&rb_done,&rb_fence);
+    target = saved;
+    int refused = !resident && short_output;
+    if (query != (refused ? OS32_ERR_INVAL : 0) || rc != query ||
+        rb_how != (refused ? 99 : GFX2_HOW_SW) || rb_done != !refused ||
+        rb_begins != !refused || tile_allocs || tile[5] != 0xb4) return 82;
+    for (u32 y = 0; y < 3; ++y)
+        for (u32 x = 0; x < 13; ++x)
+            if (output_rows[y][x] != (!refused && x < 5 ? 8*(y+2)+3+x : 0x67)) return 82;
+    return 0;
+}
+
 static int wm_probe(void)
 {
     shell_service_publish((u32)__start_wm_shell_text,
@@ -266,6 +316,7 @@ static int wm_probe(void)
         palette_get_all()[0].r != 1 || palette_get_all()[0].g || palette_get_all()[0].b != 15)
         return 25;
     gfx2_adapters[3].provider = &legacy_provider;
+    if (readback_probe(1,1)) return 82;
     if (call_from_shell(1) || call_outside_shell(0)) return 11;
     shell.cpl3 = 1;
     if (call_from_shell(0)) return 12;
@@ -279,6 +330,22 @@ static int wm_probe(void)
     ring3_wm_depth = 1;
     if (call_outside_shell(0)) return 13; /* No generation mark. */
     shell_service_wm_mark();
+    if (readback_probe(1,1)) return 82;
+    wm_header = &payload;
+    available = sizeof(payload.m);
+    pixel = 0x40;
+    if (wm->extended(3,17,&payload.h) || pixel != 0x47) return 14;
+    --available;
+    if (wm->extended(3,17,&payload.h) != OS32_ERR_INVAL || pixel != 0x47) return 14;
+    payload.c = (GFX2_Composite){.h={2,sizeof(payload.c)}, .dst=1, .src_kind=GFX2_SRC_SOLID,
+        .solid=0xab000000,.rule=GFX2_RULE_SRC,.w=1,.hgt=1};
+    available = sizeof(payload.c);
+    if (wm->extended(3,17,&payload.h) || pixel != 0xab) return 14;
+    --payload.h.bytes;
+    if (wm->extended(3,17,&payload.h) != OS32_ERR_INVAL) return 14;
+    ++payload.h.bytes; --available;
+    if (wm->extended(3,17,&payload.h) != OS32_ERR_INVAL || pixel != 0xab) return 14;
+    wm_header = NULL;
     if (call_outside_shell(1)) return 14; /* Handler entered from a syscall. */
     ring3_in_syscall = 0;
     if (call_outside_shell(1)) return 15; /* Pump. */
@@ -316,7 +383,7 @@ static int extended(int query, u32 code)
     frame.gpr[0] = query ? 360 : 359;
     frame.gpr[3] = 3;
     frame.gpr[4] = 17;
-    frame.gpr[5] = query ? code : (u32)&cmd;
+    frame.gpr[5] = query ? code : (u32)&payload.h;
     frame.gpr[6] = (u32)&caps;
     arch_kapi_source(&src, &call);
     unsigned count = query ? 4 : 3;
@@ -324,7 +391,7 @@ static int extended(int query, u32 code)
     return arch_kapi_invoke(query ? (void *)table.gfx2_ext_caps : (void *)table.gfx2_extended,
                             &values, count);
 #else
-    return query ? table.gfx2_ext_caps(3, 17, code, &caps) : table.gfx2_extended(3, 17, &cmd);
+    return query ? table.gfx2_ext_caps(3, 17, code, &caps) : table.gfx2_extended(3, 17, &payload.h);
 #endif
 }
 
@@ -359,15 +426,34 @@ int probe(void)
         int reserved = code <= 7 || (code >= 32 && code <= 42);
         u32 expected = code == 1 ? 92 : code == 2 ? 68 : 8;
         for (u32 i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
-            cmd = (GFX2_ExtHeader){code, lengths[i]};
-            int want = reserved && lengths[i] == expected ? OS32_ERR_NOSYS : OS32_ERR_INVAL;
+            payload.h = (GFX2_ExtHeader){code, lengths[i]};
+            int want = code > 2 && reserved && lengths[i] == expected ? OS32_ERR_NOSYS : OS32_ERR_INVAL;
             if (extended(0, code) != want) return 4;
         }
         caps = (GFX2_ExtCaps){11, 22, 33, 44};
         if (reserved || code == 8) {
-            if (extended(1, code) || caps.hw || caps.now_hw || caps.now_sw || caps.exact) return 5;
+            if (extended(1, code) || caps.hw || caps.now_hw || caps.now_sw != (code <= 2) || caps.exact != (code <= 2)) return 5;
         } else if (extended(1, code) != OS32_ERR_INVAL || caps.hw != 11 ||
                    caps.now_hw != 22 || caps.now_sw != 33 || caps.exact != 44) return 6;
     }
+    target = (struct gfx2_surf){.sid=1,.adapter=3,.state=GFX2_ST_IDLE,.w=1,.h=1,.pitch=1,
+        .fmt=GFX2_FMT_A8,.pool=GFX2_POOL_SYSMEM,.kva=&pixel,.owner=GFX2_OWNER_SCREEN,
+        .flags=GFX2_SF_ALIAS,.role=GFX2_ROLE_CLIENT};
+    payload.c = (GFX2_Composite){.h={2,sizeof(payload.c)},.dst=1,.src_kind=GFX2_SRC_SOLID,
+        .solid=0xa1000000,.rule=GFX2_RULE_SRC,.w=1,.hgt=1};
+    available = sizeof(payload.c);
+    if (extended(0,2) || pixel != 0xa1) return 4;
+    --available;
+    if (extended(0,2) != OS32_ERR_INVAL || pixel != 0xa1) return 4;
+    payload.m = (GFX2_MaskedRop){.h={1,sizeof(payload.m)}, .op={.op=GFX2_OP_FILL,
+        .dst=1, .dw=1, .dh=1, .fg={.v=0x57}, .rop=GFX2_ROP_PATCOPY}, .planemask=0xf};
+    available = sizeof(payload.m);
+    pixel = 0xb3;
+    if (extended(0,1) || pixel != 0xb7) return 4;
+    available--;
+    if (extended(0,1) != OS32_ERR_INVAL || pixel != 0xb7) return 4;
+    ring3_in_syscall = 1;
+    if (readback_probe(0,0) || readback_probe(0,1)) return 82;
+    ring3_in_syscall = 0;
     return wm_probe();
 }

@@ -72,9 +72,17 @@ static int emit(void *c, const struct gfx2_exec *e, u32 f)
 static int readback(void *c, const struct gfx2_exec *e, u8 *out)
 {
     (void)c; readback_calls++; calls++; observe(e);
-    if (rb_write==1) { GFX2_Op replacement={0}; replacement.op=GFX2_OP_FILL; replacement.dst=1; replacement.dw=replacement.dh=2; replacement.rop=GFX2_ROP_PATCOPY; replacement.fg.v=42; kmemcpy(out,&replacement,sizeof(replacement)); }
-    else if (rb_write==2) *out=0x6d;
-    else kmemset(out,0x91,e->op->sw);
+    if (rb_write==1) {
+        u32 fg = 42;
+        kmemcpy(out, &fg, sizeof(fg));
+    } else if (rb_write==2) *out = 0x6d + e->op->sy;
+    else if (rb_write==3) {
+        if (out != scratch || e->cpu != out || e->op->data || e->op->sx != 3 ||
+            e->op->sy != 1 + readback_calls || e->op->sw != 5 || e->op->sh != 1 ||
+            e->op->pitch != 5 || e->cpu_pitch != 5 || e->clip.y != e->op->sy ||
+            e->clip.x != 3 || e->clip.w != 5 || e->clip.h != 1) bad=1;
+        kmemcpy(out, pixels[1] + e->op->sy * 32 + e->op->sx, 5);
+    } else kmemset(out,0x91,e->op->sw);
     return 0;
 }
 static int kick(void *c) { (void)c; kicks++; events[nevents++]=3; return 0; }
@@ -133,7 +141,7 @@ static int test(void)
     reset(); hw=1; fail_at=3;emit_rc=OS32_ERR_IO;
     REQUIRE(SUB(3)==OS32_ERR_IO&&done==2&&fence==22&&lost==1&&emits==3&&!kicks,4);
     REQUIRE(events[0]==1&&events[1]==2&&events[2]==1&&events[3]==2&&seen_fence==23,5);
-    reset(); ops[0]=shape(6);ops[0].data=(u32)(uptr)&ops[1];ops[0].pitch=sizeof(GFX2_Op);rb_write=1;
+    reset(); ops[0]=shape(6);ops[0].sh=1;ops[0].data=(u32)(uptr)&ops[1].fg;ops[0].pitch=sizeof(GFX2_Op);rb_write=1;
     REQUIRE(!SUB(2)&&done==2&&ops[1].fg.v==42&&calls==2&&sw_id==1&&!bad,6);
     reset(); ops[0].flags=GFX2_F_PAT; REQUIRE(SUB(1)==OS32_ERR_INVAL&&!calls,7);
     for(u32 fmt=1;fmt<=3;fmt++) {
@@ -142,10 +150,10 @@ static int test(void)
         ops[1].flags=GFX2_F_PAT;surfaces[0].fmt=fmt;
         REQUIRE(!SUB(2)&&done==2&&observed_color==(fmt==1?0x78u:fmt==2?0x5678u:0x12345678u)&&sw_id==11,8);
     }
-    reset(); ops[0]=shape(6);ops[0].data=(u32)(uptr)&done;ops[0].pitch=8;
+    reset(); ops[0]=shape(6);ops[0].sh=1;ops[0].sw=1;ops[0].data=(u32)(uptr)&done;ops[0].pitch=8;
     REQUIRE(!SUB(1)&&done==1&&fence==20,9);
     reset(); ops[0]=shape(6);ops[0].data=(u32)(uptr)cpu;rb_write=2;ops[1]=shape(5);
-    REQUIRE(!SUB(2)&&!bad&&readback_calls==1&&sw_id==5,10);
+    REQUIRE(!SUB(2)&&!bad&&readback_calls==2&&cpu[8]==0x6e&&sw_id==5,10);
     reset(); hw=2; ops[0].fg.v=1;ops[1].fg.v=2;ops[2].fg.v=3;
     REQUIRE(!SUB(3)&&done==3&&fence==22&&emits==2&&begins==1&&ends==1&&kicks==1,11);
     REQUIRE(events[0]==1&&events[1]==2&&events[2]==4&&events[3]==1&&events[4]==2&&events[5]==3,12);
@@ -207,6 +215,16 @@ static int test(void)
     reset();surfaces[0].state=GFX2_ST_LOST;REQUIRE(SUB(1)==OS32_ERR_STALE,49);
     reset();ops[0]=shape(4);deny_write=(u32)(uptr)cpu;REQUIRE(!SUB(1),50);
     reset();ops[0]=shape(6);deny_write=(u32)(uptr)cpu;REQUIRE(SUB(1)==OS32_ERR_INVAL&&!calls,51);
+    reset();
+    surfaces[1].fmt=GFX2_FMT_INDEX8;
+    for (unsigned i=0;i<sizeof(pixels[1]);++i) pixels[1][i]=i;
+    kmemset(cpu,0x57,sizeof(cpu));
+    kmemset(scratch,0xb4,sizeof(scratch));
+    ops[0]=shape(6);ops[0].sx=3;ops[0].sy=2;ops[0].sw=5;ops[0].sh=3;ops[0].pitch=13;
+    rb_write=3;
+    REQUIRE(!SUB(1)&&readback_calls==3&&!bad&&scratch[5]==0xb4,54);
+    for (unsigned i=0;i<39;++i)
+        REQUIRE(cpu[i]==(i%13<5 ? (2+i/13)*32+3+i%13 : 0x57),54);
     /* Cross-format and cross-pool queries use the same real participating surfaces. */
     for(u32 sf=1;sf<=10;sf++) for(u32 df=1;df<=10;df++) for(u32 sp=1;sp<=3;sp++) for(u32 dp=1;dp<=3;dp++) {
         u32 how;reset();ops[0]=shape(3);surfaces[0].fmt=df;surfaces[1].fmt=sf;
@@ -220,3 +238,8 @@ void _start(void) { int rc=test(); __asm__ volatile("int $0x80"::"a"(1),"b"(rc))
 
 int gfx2_packed_check(const struct gfx2_adapter *a, const struct gfx2_exec *e, u32 *how) { __builtin_trap(); }
 int gfx2_packed_sw(struct gfx2_binding *s, struct gfx2_binding *d, const struct gfx2_exec *e, const struct native_changes *c) { __builtin_trap(); }
+
+/* These 80-byte submissions never run a 359 pixel operation. */
+int gfx2_run_masked(const struct gfx2_exec *e, struct gfx2_rect *t) { __builtin_trap(); }
+int gfx2_run_composite(const struct gfx2_ext_exec *r, struct gfx2_rect *t) { __builtin_trap(); }
+int gfx2_fence_wait_k(struct gfx2_adapter *a, u32 f, u32 dl) { __builtin_trap(); }

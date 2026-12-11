@@ -14,7 +14,13 @@ static struct {
     GFX2_ExtCaps caps;
     u32 last;
 } output;
-static u32 reads, writes;
+static u32 reads, writes, dispatched;
+int gfx2_ext_2d(const struct gfx2_ext_caller *c, struct gfx2_adapter *a, const GFX2_ExtHeader *cmd)
+{
+    if (cmd != &command || a != &adapters[1]) __builtin_trap();
+    dispatched++;
+    return 0;
+}
 struct upload_input {
     GFX2_ExtHeader header;
     u32 check, fmt, w, h, refs[3][2], inputs[3][4];
@@ -183,7 +189,9 @@ static int side_effects(void)
         command = (GFX2_ExtHeader){code, 8};
         if (gfx2_extended_for(&caller, 1, 8, &command) != OS32_ERR_INVAL) return 1;
         command.bytes = code == 1 ? 92 : 68;
-        if (gfx2_extended_for(&caller, 1, 8, &command) != OS32_ERR_NOSYS) return 1;
+        if (gfx2_extended_for(&caller, 1, 8, &command) || dispatched != code) return 1;
+        if (gfx2_ext_caps_for(&caller, 1, 8, code, &output.caps) || output.caps.hw ||
+            output.caps.now_hw || output.caps.now_sw != 1 || output.caps.exact != 1) return 2;
     }
     command.bytes = 8;
     for (u32 code = 32; code <= 42; code++) {

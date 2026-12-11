@@ -1,5 +1,9 @@
 #include "gfx2_fence.c"
 #include "extended.h"
+
+/* This video-only fixture traps a misrouted 2D dispatch. */
+int gfx2_ext_2d(const struct gfx2_ext_caller *c, struct gfx2_adapter *a, const GFX2_ExtHeader *cmd)
+{ __builtin_trap(); }
 #include "expected_red.h"
 #include "mpeg_block_input.h"
 #include "wm_endpoint.h"
