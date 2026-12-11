@@ -20633,6 +20633,13 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D3_DESIGN.md", section = "5　受�
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "sys/arch/ppc/arch_cpu.h",
+  "sys/platform/powermac/platform_display_fallback.h",
+  "sys/hal/gfx/v2/caps.c",
+  "sys/dev/video/geforce/gf_v2_ops.c",
+  "tests/support/fixtures/input_policy/entry.S",
+  "tests/support/fixtures/gfx2/gfx2_pixel_gf_caps.c",
+  "tests/support/fixtures/gfx2/gfx2_pixel_pool.c",
   "build/config.mk",
   "lib/divdi3.c",
   "lib/gfx2_pixel.h",
@@ -20728,13 +20735,19 @@ sources = [
   "tests/support/media.py",
   "tools/ops/kernel_includes.py",
 ]
-environment = "linux-x86-cross"
-arch = { x86 = ["pc98"] }
+environment = "linux-cross"
+arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "公開 submit で全 ROP3、ROP4 の両端 bit、8×8 の柄、変換前の双鍵、pitch、異形式と量子化を照合。"
+expect = "公開 submit で全 ROP3、ROP4 の両端 bit、8×8 の柄、変換前の双鍵、pitch、異形式と量子化を照合。両 CPU で通常 S の作成・PUT・GET、pool 別の形式、公開 caps と確保失敗を照合。"
 limits = "ILP32 の模型提供者による通常面の submit。実機と DRAW は対象外。"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_pixel_ops_sysmem", config = "powermac", when = "after_build", replace = "sys/hal/gfx/v2/surface.c", old = "fmt > GFX2_FMT_L8 :", new = "!(a->caps.fmt_surface & (1UL << fmt)) :", fail = "FAIL SYSMEM format creation" },
+  { id = "gfx2_pixel_ops_unsupported_inval", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/surface.c", old = "(1UL << fmt))) return OS32_ERR_NOSYS", new = "(1UL << fmt))) return OS32_ERR_INVAL", fail = "FAIL unsupported pool format" },
+  { id = "gfx2_pixel_ops_unsupported_nospc", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/surface.c", old = "(1UL << fmt))) return OS32_ERR_NOSYS", new = "(1UL << fmt))) return OS32_ERR_NOSPC", fail = "FAIL unsupported pool format" },
+  { id = "gfx2_pixel_ops_fmt_surface", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/caps.c", old = "c.fmt_surface |= sysmem_formats;", new = "c.fmt_surface |= 0;", fail = "FAIL public format caps" },
+  { id = "gfx2_pixel_ops_fmt_render2d", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/caps.c", old = "c.fmt_render2d |= sysmem_formats;", new = "c.fmt_render2d |= 0;", fail = "FAIL public format caps" },
+  { id = "gfx2_pixel_ops_fmt_src_stretch", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/caps.c", old = "c.fmt_src_stretch |= sysmem_formats;", new = "c.fmt_src_stretch |= 0;", fail = "FAIL public format caps" },
   { id = "gfx2_pixel_ops_truth", config = "pc98", when = "after_build", replace = "lib/gfx2_pixel.h", old = "(i & 4 ? p : ~p) & (i & 2 ? s : ~s)", new = "(i & 2 ? p : ~p) & (i & 4 ? s : ~s)", fail = "FAIL ROP3 truth table" },
   { id = "gfx2_pixel_ops_raw_key", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/sw_ckey.c", old = "sv <= op->skey.x", new = "sv < op->skey.x", fail = "FAIL raw keys and pitch" },
   { id = "gfx2_pixel_ops_padding", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/sw_readback.c", old = "kbuf + y * op->pitch", new = "kbuf + y * op->sw * info.cpp", fail = "FAIL raw keys and pitch" },

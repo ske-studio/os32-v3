@@ -69,9 +69,10 @@ int gfx2_surf_new(struct gfx2_adapter *a, u16 w, u16 h, u8 fmt, u8 pool,
     int rc;
     if (!w || !h || w > a->caps.max_w || h > a->caps.max_h ||
         fmt < GFX2_FMT_INDEX8 || fmt > GFX2_FMT_UYVY ||
-        !(a->caps.fmt_surface & (1UL << fmt)) ||
         pool < GFX2_POOL_VRAM || pool > GFX2_POOL_SYSMEM || (usage & ~SURF_USAGE) ||
         !align || (align & (align - 1))) return OS32_ERR_INVAL;
+    if (pool == GFX2_POOL_SYSMEM ? fmt > GFX2_FMT_L8 :
+        !(a->caps.fmt_surface & (1UL << fmt))) return OS32_ERR_NOSYS;
     cpp = (fmt == GFX2_FMT_XRGB8888 || fmt == GFX2_FMT_ARGB8888) ? 4 :
           (fmt == GFX2_FMT_INDEX8 || fmt == GFX2_FMT_A8 || fmt == GFX2_FMT_L8) ? 1 : 2;
     row = (u32)w * cpp;

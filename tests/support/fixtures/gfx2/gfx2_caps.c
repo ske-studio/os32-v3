@@ -62,9 +62,13 @@ static int probe(void)
     adapter.caps.cpu_direct = 7; adapter.caps.sync_mode = 7;
     adapter.caps.sync_profile[0] = 'x';
     EXPECT(gfx2_caps(0, &c, sizeof(c)) == 0);
+    EXPECT(c.fmt_surface == 0x1fe && c.fmt_render2d == 0x1fe && c.fmt_src_stretch == 0x1fe);
     EXPECT(c.cpu_direct == 0 && c.sync_mode == 0 && c.sync_profile[0] == 0);
+    adapter.caps.fmt_surface = 1u << GFX2_FMT_YUY2;
+    adapter.caps.fmt_render2d = 1u << GFX2_FMT_UYVY;
     sync_bound = 1; sync_mode = GFXSYNC_SHADOW;
     EXPECT(gfx2_caps(0, &c, sizeof(c)) == 0);
+    EXPECT(c.fmt_surface == 0x3fe && c.fmt_render2d == 0x5fe && c.fmt_src_stretch == 0x1fe);
     EXPECT(c.cpu_direct == 1 && c.sync_mode == GFXSYNC_SHADOW && c.sync_profile[0] == 'p');
     sync_mode = GFXSYNC_DIRECT;
     EXPECT(gfx2_caps(0, &c, sizeof(c)) == 0 && c.sync_mode == GFXSYNC_DIRECT);

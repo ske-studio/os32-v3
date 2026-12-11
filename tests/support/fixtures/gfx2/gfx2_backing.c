@@ -15,7 +15,13 @@ void gfx2_binding_release(struct gfx2_adapter *a, struct gfx2_binding *b) { if (
 #include "paging.h"
 #include "redir_access.h"
 
+#ifdef GFX2_PIXEL_POOL_FIXTURE
+static u8 pixel_page[PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
+#define PHYS V2P(pixel_page)
+#define PAGES 1u
+#else
 #define PHYS 0xa00000u
+#endif
 #ifndef PAGES
 #define PAGES 12u
 #endif
@@ -57,6 +63,11 @@ void kfree(void *p) { __builtin_trap(); }
 void *kmalloc(u32 size) { __builtin_trap(); }
 #endif
 
+#ifdef GFX2_PIXEL_POOL_FIXTURE
+int paging_gfx2_map(struct addrspace *as, u32 va, u32 pa, u32 n, u32 flags)
+{ __builtin_trap(); }
+int paging_lease_unmap(struct addrspace *as, u32 va, u32 n) { __builtin_trap(); }
+#else
 static int host_call(u32 nr, u32 a, u32 b)
 {
     int result;
@@ -76,6 +87,7 @@ int paging_gfx2_map(struct addrspace *as, u32 va, u32 pa, u32 n, u32 flags)
 }
 int paging_lease_unmap(struct addrspace *as, u32 va, u32 n)
 { return inject_unmap ? -1 : host_call(91, va, n * PAGE_SIZE); }
+#endif
 u32 paging_current_cr3(void) { return cr3; }
 u32 paging_pte_flags(u32 va) { return 0; }
 u32 pgalloc_arena_end(void) { return PHYS / PAGE_SIZE + PAGES; }
@@ -129,18 +141,21 @@ int v1_bridge_rebind(void) { return 0; }
 void gfx_policy_scan_changed(void) {}
 int appslot_gui_present_ok(void) { return 1; }
 #ifndef GFX2_FIXTURE_REAL_DISPLAY
+#ifndef GFX2_PIXEL_POOL_FIXTURE
 int gfx2_caps_from_v1(struct gfx2_adapter *a, GFX2_Caps *out)
 {
     *out=(GFX2_Caps){.heads=1,.max_w=640,.max_h=480,.fmt_surface=1u<<GFX2_FMT_INDEX8,.max_pitch=1024,.pitch_align=1};
     return 0;
 }
 void gfx2_caps_refresh(struct gfx2_adapter *a) { a->be->caps(a->ctx,&a->caps); }
+#endif
 #ifndef GFX2_OVERLAP_FIXTURE
 int gfx2_v1_enum_head(const GfxBackend *v,u32 h,GFX2_HeadInfo *o) { return OS32_ERR_NOSYS; }
 int gfx2_v1_enum_conn(const GfxBackend *v,u32 c,GFX2_ConnectorInfo *o) { return OS32_ERR_NOSYS; }
 int gfx2_v1_enum_mode(const GfxBackend *v,u32 h,u32 f,u32 i,GFX2_ModeInfo *o) { return OS32_ERR_NOSYS; }
 #endif
 #endif
+#ifndef GFX2_PIXEL_POOL_FIXTURE
 static int surf_ok(void *ctx, struct gfx2_surf *s) { return 0; }
 static int stop(void *ctx) { return 0; }
 static int bind(void *ctx, const u32 *pfns, u32 n, u32 *off) { *off=0; return 0; }
@@ -253,6 +268,8 @@ void _start(void)
     __asm__ volatile("int $0x80" : : "a"(1), "b"(run()));
     __builtin_unreachable();
 }
+
+#endif
 
 int gfx2_packed_check(const struct gfx2_adapter *a, const struct gfx2_exec *e, u32 *how) { __builtin_trap(); }
 int gfx2_packed_sw(struct gfx2_binding *s, struct gfx2_binding *d, const struct gfx2_exec *e, const struct native_changes *c) { __builtin_trap(); }

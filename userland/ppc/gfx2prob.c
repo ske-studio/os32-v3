@@ -112,6 +112,8 @@ int main(int argc, char **argv, KernelAPI *api)
     u32 generation = 0;
     u8 edid[128];
     const u32 index8 = 1u << GFX2_FMT_INDEX8;
+    /* The public query adds the SYSMEM formats 1..8 to the provider's surface masks. */
+    const u32 sysmem = (2u << GFX2_FMT_L8) - (1u << GFX2_FMT_INDEX8);
 
     if (argc == 2 && !strcmp(argv[1], "lease")) {
         /* A9d: after gfx_shutdown the returned framebuffer lease is revoked,
@@ -177,7 +179,7 @@ int main(int argc, char **argv, KernelAPI *api)
     if (api->gfx2_caps(0, &caps, sizeof(caps)) || caps.size != sizeof(caps) ||
         caps.adapter != 0 || caps.backend_kind != adapter.backend_kind ||
         caps.heads != 1 || caps.connectors != 1 || caps.palette_entries != 0 ||
-        caps.fmt_surface != index8 || caps.fmt_render2d != index8 ||
+        caps.fmt_surface != (index8 | sysmem) || caps.fmt_render2d != (index8 | sysmem) ||
         caps.fmt_scanout != index8 || !caps.caps2d_sw || caps.caps2d_hw ||
         caps.max_w != FB_WIDTH || caps.max_h != FB_HEIGHT ||
         caps.cpu_direct != 1 || caps.sync_mode != SYNC_SHADOW || caps.sync_profile[0])

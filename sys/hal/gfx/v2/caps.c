@@ -39,6 +39,10 @@ int gfx2_caps(u32 index, GFX2_Caps *out, u32 size)
     GFX2_Caps c = a->caps;
     GfxSyncCtx *ctx;
     u32 mode;
+    const u32 sysmem_formats = (2u << GFX2_FMT_L8) - (1u << GFX2_FMT_INDEX8);
+    c.fmt_surface |= sysmem_formats;
+    c.fmt_render2d |= sysmem_formats;
+    c.fmt_src_stretch |= sysmem_formats;
     c.cpu_direct = c.sync_mode = 0;
     for (u32 i = 0; i < sizeof(c.sync_profile); i++) c.sync_profile[i] = 0;
     if (gfx2_sync_get(a, 0, &ctx, &mode) == 0) {
