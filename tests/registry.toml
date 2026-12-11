@@ -186,7 +186,9 @@ mutations = [{ id = "allow_linked_root", config = "local", replace = "tests/infr
              { id = "stop_on_old_declaration", config = "local", when = "after_build", replace = "tests/support/impact.py", old = "unknown_media = True", new = "raise", fail = "old declaration unexpectedly required" },
              { id = "allow_bad_candidate_declaration", config = "local", when = "after_build", replace = "tests/support/impact.py", old = "current = revision_media_inputs(root, sha)", new = "try:\n        current = revision_media_inputs(root, sha)\n    except ValueError:\n        current = []", fail = "accepted invalid candidate media declaration" },
              { id = "drop_new_include_layer", config = "local", when = "after_build", replace = "tests/infra/collection_contract.py", old = "(\"c_dialect\", \"include_layers\")):", new = "(\"c_dialect\",)):", fail = "main rows:" },
-             { id = "drop_new_include_dialect", config = "local", when = "after_build", replace = "tests/infra/collection_contract.py", old = "(\"c_dialect\", \"include_layers\")):", new = "(\"include_layers\",)):", fail = "main rows:" }]
+             { id = "drop_new_include_dialect", config = "local", when = "after_build", replace = "tests/infra/collection_contract.py", old = "(\"c_dialect\", \"include_layers\")):", new = "(\"include_layers\",)):", fail = "main rows:" },
+             { id = "mute_weight_over", config = "local", when = "after_build", replace = "tests/infra/ci.py", old = "seconds > 3 * weight", new = "False", fail = "weight warning missing" },
+             { id = "mute_bundle_budget", config = "local", when = "after_build", replace = "tests/infra/ci.py", old = "if seconds > BUNDLE_SECONDS:", new = "if False:", fail = "bundle budget warning missing" }]
 
 [[check]]
 id = "collection_contract_regress"
@@ -3230,7 +3232,7 @@ config_sources = { pc98 = [
   "userland/system/install.c",
   "userland/system/install_recover.inc",
 ] }
-x86_seconds = { pc98 = 90 }
+x86_seconds = { pc98 = 132 }
 ppc_seconds = { core = 14, powermac = 54 }
 spec = { path = "docs/design/tools/check_layers.md", section = "9. 構成ごとの include 直辺" }
 subsystem = "infra"
@@ -4832,7 +4834,7 @@ config_sources = { pc98 = [
   "tests/support/hal_powermac.c",
   "tests/support/product.py",
 ] }
-x86_seconds = { pc98 = 4 }
+x86_seconds = { pc98 = 6 }
 ppc_seconds = { sh = 3, link-sh = 3, powermac = 3 }
 spec = { path = "docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md", section = "製品の HAL 登録" }
 subsystem = "infra"
@@ -7909,7 +7911,7 @@ config_sources = { pc98 = [
   "userland/system/install.c",
   "userland/system/install_recover.inc",
 ] }
-x86_seconds = { pc98 = 114 }
+x86_seconds = { pc98 = 178 }
 ppc_seconds = { link-sh = 58 }
 spec = { path = "docs/CONSTRAINTS.md", section = "[C1] C11 (GNU11) を内部実装の基準とする" }
 subsystem = "infra"
@@ -8647,7 +8649,7 @@ config_sources = { pc98 = [
   "userland/system/install_recover.inc",
   "userland/system/lz4.c",
 ] }
-x86_seconds = { pc98 = 132 }
+x86_seconds = { pc98 = 179 }
 spec = { path = "docs/09_exec.md", section = "PC-98 の実行コードの命令制約" }
 subsystem = "infra"
 level = "L1"
@@ -10583,7 +10585,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_user_color"
-x86_seconds = { pc98 = 1 }
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
@@ -11418,7 +11420,7 @@ mutations = [
 
 [[check]]
 id = "ime_input_ops"
-x86_seconds = { pc98 = 1 }
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "5. 文字端末 bridge と互換" }
 subsystem = "input"
 level = "L1"
@@ -11437,7 +11439,7 @@ mutations = [
 
 [[check]]
 id = "input_policy_abi"
-x86_seconds = { pc98 = 87 }
+x86_seconds = { pc98 = 145 }
 spec = { path = "docs/decisions/INPUT_BIND_DESIGN.md", section = "3. 文脈・出口・中断" }
 subsystem = "input"
 level = "L1"
@@ -11500,7 +11502,7 @@ mutations = [
 
 [[check]]
 id = "input_exec_entry"
-x86_seconds = { pc98 = 35 }
+x86_seconds = { pc98 = 50 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "10.3 登録検査を先行させる" }
 subsystem = "input"
 level = "L1"
@@ -11774,7 +11776,7 @@ mutations = [
 
 [[check]]
 id = "input_work_context"
-x86_seconds = { pc98 = 17 }
+x86_seconds = { pc98 = 24 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "11.2 登録と通知の寿命" }
 subsystem = "input"
 level = "L1"
@@ -11832,7 +11834,7 @@ mutations = [
 
 [[check]]
 id = "shell_switch_gate"
-x86_seconds = { pc98 = 3 }
+x86_seconds = { pc98 = 5 }
 ppc_seconds = { link-sh = 5 }
 spec = { path = "docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md", section = "段 12 F/5d 常駐シェル切替" }
 subsystem = "system"
@@ -11927,7 +11929,7 @@ mutations = [
 
 [[check]]
 id = "pc98_loop_mount"
-x86_seconds = { pc98 = 52 }
+x86_seconds = { pc98 = 99 }
 spec = { path = "docs/design/fs/README.md", section = "vfs" }
 subsystem = "fs"
 level = "L2"
@@ -12113,8 +12115,8 @@ config_sources = { pc98 = [
   "userland/system/hsync_inventory.inc",
   "userland/system/hsync_protect.inc",
 ] }
-x86_seconds = { pc98 = 4 }
-ppc_seconds = { powermac = 4 }
+x86_seconds = { pc98 = 9 }
+ppc_seconds = { powermac = 8 }
 spec = { path = "docs/design/fs/README.md", section = "vfs" }
 subsystem = "fs"
 level = "L2"
@@ -12158,7 +12160,7 @@ mutations = [
 
 [[check]]
 id = "input_shell_prompt"
-x86_seconds = { pc98 = 4 }
+x86_seconds = { pc98 = 6 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "10.4 実装順と受渡し" }
 subsystem = "input"
 level = "L1"
@@ -12447,7 +12449,7 @@ mutations = [
 
 [[check]]
 id = "input_exec_capture"
-x86_seconds = { pc98 = 23 }
+x86_seconds = { pc98 = 33 }
 spec = { path = "docs/decisions/INPUT_E_DESIGN.md", section = "小段と受入（各段は登録・試験・所有宣言込みで差分は原則 ≤350 行、INPUT_HAL_DESIGN §10.4 の上限は各 ≤380 行）" }
 subsystem = "input"
 level = "L1"
@@ -12470,7 +12472,7 @@ mutations = [
 
 [[check]]
 id = "input_exec_command"
-x86_seconds = { pc98 = 112 }
+x86_seconds = { pc98 = 159 }
 spec = { path = "docs/decisions/INPUT_E_DESIGN.md", section = "小段と受入（各段は登録・試験・所有宣言込みで差分は原則 ≤350 行、INPUT_HAL_DESIGN §10.4 の上限は各 ≤380 行）" }
 subsystem = "input"
 level = "L1"
@@ -12595,7 +12597,8 @@ config_sources = { pc98 = [
   "tests/support/fixtures/input_policy/loader.py",
   "tests/support/product.py",
 ] }
-x86_seconds = { pc98 = 38 }
+x86_seconds = { pc98 = 52 }
+ppc_seconds = { link-sh = 9 }
 spec = { path = "docs/decisions/INPUT_E_DESIGN.md", section = "小段と受入（各段は登録・試験・所有宣言込みで差分は原則 ≤350 行、INPUT_HAL_DESIGN §10.4 の上限は各 ≤380 行）" }
 subsystem = "input"
 level = "L1"
@@ -13183,7 +13186,7 @@ mutations = [
 
 [[check]]
 id = "install_replace"
-x86_seconds = { pc98 = 19 }
+x86_seconds = { pc98 = 58 }
 spec = { path = "docs/KAPI_SPEC.md", section = "HDD の全体置換 (v94)" }
 subsystem = "fs"
 level = "L2"
@@ -13262,7 +13265,7 @@ mutations = [
 
 [[check]]
 id = "v86_clock_guest"
-x86_seconds = { pc98 = 44 }
+x86_seconds = { pc98 = 64 }
 spec = { path = "docs/decisions/sound/V86_SOFT86_STAGE2_DESIGN.md", section = "カーネル V86 へ移した標本クロックの受入" }
 subsystem = "sound"
 level = "L2"
@@ -13367,6 +13370,7 @@ mutations = [
 
 [[check]]
 id = "nfd_bios_read"
+x86_seconds = { pc98 = 9 }
 spec = { path = "docs/design/kernel/v86/v86.md", section = "NFD r0 の INT 1Bh 読み取り" }
 subsystem = "fs"
 level = "L2"
@@ -13550,7 +13554,7 @@ mutations = [
 
 [[check]]
 id = "input_kbd_diag"
-x86_seconds = { pc98 = 7 }
+x86_seconds = { pc98 = 10 }
 spec = { path = "docs/KAPI_SPEC.md", section = "キーボード 8251 の診断 (v62)" }
 subsystem = "input"
 level = "L1"
@@ -13690,7 +13694,7 @@ mutations = [
 
 [[check]]
 id = "opna_kernel_link"
-x86_seconds = { pc98 = 43 }
+x86_seconds = { pc98 = 63 }
 spec = { path = "docs/decisions/sound/SYNTH_OPNA_DESIGN.md", section = "PC-98 カーネル用 OPNA のリンク検証" }
 subsystem = "sound"
 level = "L1"
@@ -13745,6 +13749,7 @@ mutations = [{ id = "drop_write_edge", config = "pc98", when = "after_build", re
 
 [[check]]
 id = "v86_kcg_ports"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/design/drivers/video/kcg/README.md", section = "V86 ゲストの文字パターン読み出し" }
 subsystem = "gfx"
 level = "L2"
@@ -13761,6 +13766,7 @@ mutations = [
 
 [[check]]
 id = "v86_mouse_ports"
+x86_seconds = { pc98 = 3 }
 spec = { path = "docs/design/kernel/v86/README.md", section = "バスマウスのポートと部品 ABI" }
 subsystem = "input"
 level = "L2"
@@ -13798,6 +13804,7 @@ mutations = [
 
 [[check]]
 id = "v86_mouse_pack"
+x86_seconds = { pc98 = 34 }
 spec = { path = "docs/design/kernel/v86/README.md", section = "バスマウスのポートと部品 ABI" }
 subsystem = "input"
 level = "L2"
@@ -13814,6 +13821,7 @@ mutations = [
 
 [[check]]
 id = "v86_mouse_wiring"
+x86_seconds = { pc98 = 7 }
 spec = { path = "docs/design/kernel/v86/README.md", section = "バスマウスの所有と IRQ13" }
 subsystem = "input"
 level = "L2"
@@ -13835,7 +13843,7 @@ mutations = [
 
 [[check]]
 id = "fdc_device"
-x86_seconds = { pc98 = 2 }
+x86_seconds = { pc98 = 4 }
 spec = { path = "docs/design/drivers/block/fdc_track.md", section = "Device の登録と FatFs の転送" }
 subsystem = "fs"
 level = "L2"
@@ -13854,7 +13862,7 @@ mutations = [
 
 [[check]]
 id = "block_module_pairs"
-x86_seconds = { pc98 = 80 }
+x86_seconds = { pc98 = 41 }
 spec = { path = "docs/design/kernel/module/module_image.md", section = "3 つの関数" }
 subsystem = "fs"
 level = "L2"
@@ -14724,8 +14732,8 @@ config_sources = { pc98 = [
   "tools/gen_memmap.py",
   "tools/ops/kernel_includes.py",
 ] }
-x86_seconds = { pc98 = 2 }
-ppc_seconds = { powermac = 1 }
+x86_seconds = { pc98 = 74 }
+ppc_seconds = { powermac = 19 }
 spec = { path = "docs/decisions/ARCH_COMPAT_CONTRACT.md", section = "4.3 表示・字形・Host/SFS・ビルド" }
 subsystem = "gfx"
 level = "L3"
@@ -14777,7 +14785,7 @@ mutations = [
 
 [[check]]
 id = "kselftest_slack"
-x86_seconds = { pc98 = 1 }
+x86_seconds = { pc98 = 4 }
 spec = { path = "docs/design/kdebug/kdebug_module.md", section = "PC-98 HDD の SLACK 自己試験" }
 subsystem = "system"
 level = "L2"
@@ -15204,6 +15212,7 @@ mutations = [
 
 [[check]]
 id = "kapi_range"
+x86_seconds = { pc98 = 8 }
 spec = { path = "docs/KAPI_SPEC.md", section = "µs 時計 (v59)" }
 subsystem = "system"
 level = "L2"
@@ -15264,6 +15273,8 @@ mutations = [
 
 [[check]]
 id = "gfx2_draw_abi"
+x86_seconds = { pc98 = 461 }
+ppc_seconds = { powermac = 130 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "2.1　K0 の最初の ABI 試験" }
 subsystem = "gfx"
 level = "L1"
@@ -15432,7 +15443,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_submit_fault"
-x86_seconds = { pc98 = 5 }
+x86_seconds = { pc98 = 14 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D3_DESIGN.md", section = "5　受入　順序・host fixture・変異" }
 subsystem = "gfx"
 level = "L2"
@@ -15455,7 +15466,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_fault_submit"
-x86_seconds = { pc98 = 9 }
+x86_seconds = { pc98 = 18 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D3_DESIGN.md", section = "5　受入　順序・host fixture・変異" }
 subsystem = "gfx"
 level = "L2"
@@ -15476,7 +15487,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_upload_copy"
-x86_seconds = { pc98 = 1 }
+x86_seconds = { pc98 = 3 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D4_DESIGN.md", section = "5　順序 + host の fixture の試験" }
 subsystem = "gfx"
 level = "L2"
@@ -15497,7 +15508,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_video_order"
-x86_seconds = { pc98 = 4 }
+x86_seconds = { pc98 = 50 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D4_DESIGN.md", section = "5　順序 + host の fixture の試験" }
 subsystem = "gfx"
 level = "L2"
@@ -15536,7 +15547,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_planar_reserve"
-x86_seconds = { pc98 = 2 }
+x86_seconds = { pc98 = 4 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D1_DESIGN.md", section = "5　順序 + host の fixture の試験、変異と受入" }
 subsystem = "gfx"
 level = "L2"
@@ -15586,7 +15597,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_planar_parent"
-x86_seconds = { pc98 = 2 }
+x86_seconds = { pc98 = 3 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D1_DESIGN.md", section = "5　順序 + host の fixture の試験、変異と受入" }
 subsystem = "gfx"
 level = "L2"
@@ -15624,7 +15635,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_planar_budget"
-x86_seconds = { pc98 = 2 }
+x86_seconds = { pc98 = 4 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D1_DESIGN.md", section = "5　順序 + host の fixture の試験、変異と受入" }
 subsystem = "gfx"
 level = "L2"
@@ -15685,7 +15696,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_planar_landing"
-x86_seconds = { pc98 = 2 }
+x86_seconds = { pc98 = 7 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D1_DESIGN.md", section = "5　順序 + host の fixture の試験、変異と受入" }
 subsystem = "gfx"
 level = "L2"
@@ -15745,7 +15756,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_endpoint_restore"
-x86_seconds = { pc98 = 2 }
+x86_seconds = { pc98 = 4 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "順序 + host の fixture の試験（最初の実装段）" }
 subsystem = "gfx"
 level = "L2"
@@ -15790,7 +15801,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_candidate_window"
-x86_seconds = { pc98 = 2 }
+x86_seconds = { pc98 = 3 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "順序 + host の fixture の試験（最初の実装段）" }
 subsystem = "gfx"
 level = "L2"
@@ -15837,7 +15848,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_packed_lease"
-x86_seconds = { pc98 = 2 }
+x86_seconds = { pc98 = 3 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "順序 + host の fixture の試験（最初の実装段）" }
 subsystem = "gfx"
 level = "L2"
@@ -15882,7 +15893,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_tmds_budget"
-x86_seconds = { pc98 = 2 }
+x86_seconds = { pc98 = 3 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "順序 + host の fixture の試験（最初の実装段）" }
 subsystem = "gfx"
 level = "L2"
@@ -16083,7 +16094,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_mpeg_prefix"
-x86_seconds = { pc98 = 8 }
+x86_seconds = { pc98 = 83 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D6_DESIGN.md", section = "実装の最初の段　順序 + host の fixture の試験" }
 subsystem = "gfx"
 level = "L2"
@@ -16190,7 +16201,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_reserved_status"
-x86_seconds = { pc98 = 2 }
+x86_seconds = { pc98 = 5 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D7_DESIGN.md", section = "2.1　順序 + host の fixture の試験" }
 subsystem = "gfx"
 level = "L2"
@@ -16245,7 +16256,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_layer_revoke"
-x86_seconds = { pc98 = 2 }
+x86_seconds = { pc98 = 4 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D5_DESIGN.md", section = "5　順序 + host の fixture の試験" }
 subsystem = "gfx"
 level = "L2"
@@ -16283,7 +16294,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_layer_dac"
-x86_seconds = { pc98 = 2 }
+x86_seconds = { pc98 = 4 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D5_DESIGN.md", section = "5　順序 + host の fixture の試験" }
 subsystem = "gfx"
 level = "L2"
@@ -16384,7 +16395,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_layer_issue"
-x86_seconds = { pc98 = 2 }
+x86_seconds = { pc98 = 11 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D5_DESIGN.md", section = "5　順序 + host の fixture の試験" }
 subsystem = "gfx"
 level = "L2"
@@ -16511,7 +16522,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_layer_park"
-x86_seconds = { pc98 = 14 }
+x86_seconds = { pc98 = 20 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D5_DESIGN.md", section = "5　順序 + host の fixture の試験" }
 subsystem = "gfx"
 level = "L2"
@@ -16646,7 +16657,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_layer_module_inputs"
-x86_seconds = { pc98 = 8 }
+x86_seconds = { pc98 = 13 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D5_DESIGN.md", section = "5　順序 + host の fixture の試験" }
 subsystem = "gfx"
 level = "L2"
@@ -16665,7 +16676,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_mpeg_export"
-x86_seconds = { pc98 = 30 }
+x86_seconds = { pc98 = 50 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D6_DESIGN.md", section = "実装の最初の段　順序 + host の fixture の試験" }
 subsystem = "gfx"
 level = "L2"
@@ -16703,6 +16714,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_session_handoff"
+x86_seconds = { pc98 = 5 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "5　受入項目 → 試験と変異" }
 subsystem = "gfx"
 level = "L2"
@@ -16902,7 +16914,7 @@ config_sources = { pc98 = [
 ] }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "5　受入項目 → 試験と変異" }
 # The planar observations follow GFX_LIB2_D1_DESIGN.md §2.1, §2.3 and §5 (B bind・R 旧親/文字経路・R 次の旧 present・R Ra266 の route).
-x86_seconds = { pc98 = 25 }
+x86_seconds = { pc98 = 158 }
 subsystem = "gfx"
 level = "L2"
 sources = ["lib/gfx2_pixel.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_core.c", "sys/hal/gfx/gfx_internal.h", "sys/hal/gfx/gfx_scroll.c", "sys/kern/console/display_restore.h", "sys/hal/gfx/gfx_present.c", "sys/hal/gfx/gfx_present_contract.h", "sys/hal/gfx/gfx_dirty.c", "sys/hal/gfx/gfx_core_init.inc", "sys/hal/gfx/gfx_core_shutdown.inc", "sys/hal/gfx/gfx_core_surface.inc", "sys/hal/gfx/gfx_core_framebuffer.inc", "sys/hal/gfx/gfx_core_api.inc", "sys/hal/gfx/v2/modeset.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/v1_bridge.c", "sys/kern/exec/appslot.c", "sys/kern/exec/appslot.h", "sys/include/display_provider.h", "sys/platform/pc98/platform_display_fallback.h", "sys/platform/pc98/gfx_init.c", "sys/platform/pc98/gfx_scroll.c", "sys/platform/pc98/video/gfx_vram.c", "sys/platform/pc98/video/pc98_video.h", "sys/platform/pc98/video/splash_raster.h", "sys/platform/pc98/pc98.h", "sys/platform/powermac/platform_display_fallback.h", "sys/platform/powermac/display_provider.c", "sys/platform/powermac/console_text.c", "sys/dev/video/of_fb/of_fb_kind.h", "sys/dev/video/of_fb/backend_of_fb.h", "tests/support/fixtures/input_policy", "sys/kern/kstring_c.c", "sys/fs/fd_redirect.h", "sys/kern/exec/appslot_transition.inc", "sys/kern/exec/appslot_park.inc", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/session_palette.c",
@@ -17035,6 +17047,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_session_exit"
+x86_seconds = { pc98 = 6 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "5　受入項目 → 試験と変異" }
 subsystem = "gfx"
 level = "L2"
@@ -17058,7 +17071,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_draw_l0"
-x86_seconds = { pc98 = 2 }
+x86_seconds = { pc98 = 6 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "2.3　L0 の GX と呼出文脈" }
 subsystem = "gfx"
 level = "L2"
@@ -17097,7 +17110,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_pc98_bind"
-x86_seconds = { pc98 = 12 }
+x86_seconds = { pc98 = 64 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D1_DESIGN.md", section = "5　順序 + host の fixture の試験、変異と受入" }
 subsystem = "gfx"
 level = "L2"
@@ -17353,7 +17366,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_plan_actual"
-x86_seconds = { pc98 = 8 }
+x86_seconds = { pc98 = 16 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D3_DESIGN.md", section = "5　受入　順序・host fixture・変異" }
 subsystem = "gfx"
 level = "L2"
@@ -17580,7 +17593,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_pc98_pixels"
-x86_seconds = { pc98 = 12 }
+x86_seconds = { pc98 = 78 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D1_DESIGN.md", section = "5　順序 + host の fixture の試験、変異と受入" }
 subsystem = "gfx"
 level = "L2"
@@ -18049,7 +18062,7 @@ mutations = [
 ]
 [[check]]
 id = "gfx2_packed_core"
-x86_seconds = { pc98 = 45 }
+x86_seconds = { pc98 = 375 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "5　順序と受入 fixture・変異" }
 subsystem = "gfx"
 level = "L2"
@@ -18684,7 +18697,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_cirrus_draw"
-x86_seconds = { pc98 = 6 }
+x86_seconds = { pc98 = 33 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "製品接続後の受入" }
 subsystem = "gfx"
 level = "L2"
@@ -18929,7 +18942,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_pegc_draw"
-x86_seconds = { pc98 = 6 }
+x86_seconds = { pc98 = 39 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "製品接続後の受入" }
 subsystem = "gfx"
 level = "L2"
@@ -19175,6 +19188,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_of_pixels"
+ppc_seconds = { powermac = 5 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "製品接続後の受入" }
 subsystem = "gfx"
 level = "L2"
@@ -19251,6 +19265,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_of_session"
+ppc_seconds = { powermac = 30 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "製品接続後の受入" }
 subsystem = "gfx"
 level = "L2"
@@ -19439,7 +19454,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_trident_draw"
-x86_seconds = { pc98 = 30 }
+x86_seconds = { pc98 = 84 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "製品接続後の受入" }
 subsystem = "gfx"
 level = "L2"
@@ -19727,7 +19742,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_gf_transfer"
-x86_seconds = { pc98 = 3 }
+x86_seconds = { pc98 = 21 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "製品接続後の受入" }
 subsystem = "gfx"
 level = "L2"
@@ -19864,7 +19879,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_gf_display"
-x86_seconds = { pc98 = 55 }
+x86_seconds = { pc98 = 81 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "製品接続後の受入" }
 subsystem = "gfx"
 level = "L2"
@@ -20111,7 +20126,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_gf_route"
-x86_seconds = { pc98 = 34 }
+x86_seconds = { pc98 = 16 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "製品接続後の受入" }
 subsystem = "gfx"
 level = "L2"
@@ -20649,7 +20664,8 @@ mutations = [
 
 [[check]]
 id = "gfx2_pixel_ops"
-x86_seconds = { pc98 = 3 }
+x86_seconds = { pc98 = 36 }
+ppc_seconds = { powermac = 5 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D3_DESIGN.md", section = "5　受入　順序・host fixture・変異" }
 subsystem = "gfx"
 level = "L2"
@@ -20778,7 +20794,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_overlap_save"
-x86_seconds = { pc98 = 3 }
+x86_seconds = { pc98 = 12 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D3_DESIGN.md", section = "5　受入　順序・host fixture・変異" }
 subsystem = "gfx"
 level = "L2"

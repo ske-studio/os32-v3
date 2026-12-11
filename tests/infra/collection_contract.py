@@ -170,7 +170,8 @@ FIXED_MUTATIONS = {
         "ignore_forced_selection derive_media_from_rows drop_gdt_compile_input drop_nasm_link_input "
         "drop_descriptor_header skip_unwired_source drop_program_on_full_media hal_on_both_cpus "
         "assign_mixed_function use_candidate_for_deleted_source stop_on_old_declaration "
-        "allow_bad_candidate_declaration drop_new_include_layer drop_new_include_dialect"
+        "allow_bad_candidate_declaration drop_new_include_layer drop_new_include_dialect "
+        "mute_weight_over mute_bundle_budget"
     ).split(),
     ("landing_evidence", "local"): (
         "accept_failed_summary accept_built accept_stale_attempt accept_failed_selftest "
@@ -815,6 +816,32 @@ def verify_placement():
            "x86-checks-4", "x86-weekly-1"], "x86 weight order and isolation")
 
 
+def verify_weight_warnings(out):
+    out.mkdir()
+    args = SimpleNamespace(output=out, gate="main", mutate=True)
+    identity = dict(sha="fixture", run="local", attempt="1", mutate=True, gate="main")
+    plan = []
+    for name, bundle, weights in (("slow", "ppc-build-1", {"ppc_seconds": {"test": 10}}),
+                                  ("unknown", "x86-checks-1", {}), ("host_check", "host", {})):
+        mutations = [{"id": "probe", "config": "test"}] if name == "slow" else []
+        row = dict(id=name, gates=["main"], mutations=mutations, **weights)
+        plan.append((row, bundle, "test"))
+        outcomes = {"probe": dict(result="RED", seconds=90)} if mutations else {}
+        record = dict(id=name, config="test", status="PASS", reason="passed", log=name + ".log",
+                      seconds=10, mutations=outcomes)
+        duration = 901 if bundle == "host" else 10 + sum(m["seconds"] for m in outcomes.values())
+        (out / f"bundle-{bundle}.json").write_text(json.dumps(
+            dict(identity=identity, records=[record], seconds=duration)))
+    check(collect(plan, args, identity) == 0, "weight warnings changed collection status")
+    warnings = json.loads((out / "summary.json").read_text())["weight_warnings"]
+    check(dict(kind="over", target="slow/test", seconds=100, weight=10) in warnings,
+          "weight warning missing")
+    check(dict(kind="budget", target="bundle-host", seconds=901, weight=900) in warnings,
+          "bundle budget warning missing")
+    check(len(warnings) == 3 and dict(kind="unmeasured", target="unknown/test", seconds=10,
+                                      weight=None) in warnings, "unmeasured weight warning missing")
+
+
 def verify_plan_files(rows, root):
     def invoke(command, output, *options):
         argv = ["ci", command, "--full", "--output", str(output), *map(str, options)]
@@ -849,6 +876,7 @@ def verify(config):
     verify_selection()
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
+        verify_weight_warnings(root / "weights")
         source = root / "source"
         bodies = source / "tests/infra"
         bodies.mkdir(parents=True)

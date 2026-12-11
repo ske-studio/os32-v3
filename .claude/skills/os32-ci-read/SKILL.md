@@ -16,3 +16,5 @@ description: restructure-build の候補 run を確認し、失敗の原因を�
 候補 SHA を `wt/int-*` に push し、`restructure-build` の同じ run の最新 attempt が選択計画の集計まで成功したことを確かめる。文書だけの変更も、その候補の PC-98 と PowerMac の起動記録を揃えて `python3 -B tools/ci/land_gate.py <SHA> --evidence <JSON>` を回す。 JSON の例は [os32-land](../os32-land/SKILL.md)。
 
 取り込み前に最新 attempt の plan.json で main の基点、対象の媒体・検査、対象外の理由を確認する。plan が欠けた run は取り込めない。
+
+候補 run の要約末尾と summary.json の `weight_warnings` を読み、空でない時は次の取り込みまでに重みを直すか、G13 の表に理由を書く。

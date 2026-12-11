@@ -192,6 +192,153 @@ x86 は通常の構成と週次専用の構成を別の群にする（2026-12-02
 
 上の束の名前は 16 束の時点の記録。main 9539d93 (2026-11-30) で PowerPC の束は 18 束に割り直された。同じ日に ppc_fd_boot は前景のキー入力の確認と変異を足し、手元の実測 (正常 133.2 秒・変異 148.6 秒) から重みを 285 秒にした。
 
+### 段 D の構成別重み（2026-12-11）
+
+C-2 の候補 run 48726907302（cec550c1c）は 6 本で 257 秒（trident 72、gf_display 70、pc98_bind 58、cirrus 29、gf_route 19、window 9）。前の run 48711448810 は 298 秒。
+
+重みの標本は run 48729117756 の summary-1（gate main、全件、110 行 PASS、必須変異 880 本 RED）。行実測は正常秒と全変異秒の和で、登録時だけ切り上げる。束は全件 push 計画の配置。「未」は重みの登録がなく単独にした構成を示す。
+
+§6.1 の 2 (a) に該当する未登録行は次の通り。
+
+| 時点 | x86（pc98） | ppc | 合計 |
+|---|---|---|---:|
+| 設計時 | gfx2_draw_abi、gfx2_session_exit、gfx2_session_handoff、kapi_range、nfd_bios_read、v86_kcg_ports、v86_mouse_pack、v86_mouse_ports、v86_mouse_wiring（9 行） | powermac の gfx2_draw_abi、gfx2_of_pixels、gfx2_of_session と link-sh の input_exec_boundary（4 行） | 13 |
+| 標本 run 48729117756 | 設計時と同じ 9 行 | 設計時の 4 行と gfx2_pixel_ops / powermac（5 行） | 14 |
+| 同じ標本・新登録 | 0 行 | 0 行 | 0 |
+
+| 検査 / 構成 | 旧登録秒 | 行実測秒 | 新登録秒 | 旧束 | 新束 |
+|---|---:|---:|---:|---|---|
+| atapi_mount / pc98 | 3 | 2.93 | 3 | x86-checks-4 | x86-checks-9 |
+| block_module_pairs / pc98 | 80 | 40.60 | 41 | x86-checks-5 | x86-checks-6 |
+| build_identity / pc98 | 177 | 162.39 | 177 | x86-checks-1 | x86-checks-3 |
+| build_sources / pc98 | 5 | 6.15 | 5 | x86-checks-5 | x86-checks-8 |
+| c_dialect / pc98 | 114 | 177.01 | 178 | x86-checks-4 | x86-checks-2 |
+| d88_bios_read / pc98 | 2 | 2.15 | 2 | x86-checks-6 | x86-checks-10 |
+| fdc_device / pc98 | 2 | 3.74 | 4 | x86-checks-1 | x86-checks-5 |
+| gfx2_candidate_generation / pc98 | 2 | 1.86 | 2 | x86-checks-3 | x86-checks-1 |
+| gfx2_candidate_window / pc98 | 2 | 2.85 | 3 | x86-checks-6 | x86-checks-10 |
+| gfx2_cirrus_draw / pc98 | 6 | 32.37 | 33 | x86-checks-2 | x86-checks-2 |
+| gfx2_draw_abi / pc98 | 未 | 460.51 | 461 | x86-checks-7 | x86-checks-11 |
+| gfx2_draw_abi / powermac | 未 | 129.04 | 130 | ppc-build-4 | ppc-build-1 |
+| gfx2_draw_l0 / pc98 | 2 | 5.62 | 6 | x86-checks-1 | x86-checks-7 |
+| gfx2_endpoint_restore / pc98 | 2 | 3.80 | 4 | x86-checks-2 | x86-checks-6 |
+| gfx2_fault_refresh / pc98 | 2 | 2.07 | 2 | x86-checks-3 | x86-checks-2 |
+| gfx2_fault_submit / pc98 | 9 | 17.87 | 18 | x86-checks-2 | x86-checks-7 |
+| gfx2_gf_display / pc98 | 55 | 80.36 | 81 | x86-checks-3 | x86-checks-9 |
+| gfx2_gf_route / pc98 | 34 | 15.50 | 16 | x86-checks-6 | x86-checks-5 |
+| gfx2_gf_transfer / pc98 | 3 | 20.25 | 21 | x86-checks-5 | x86-checks-3 |
+| gfx2_layer_completion / pc98 | 2 | 2.00 | 2 | x86-checks-4 | x86-checks-4 |
+| gfx2_layer_dac / pc98 | 2 | 3.50 | 4 | x86-checks-5 | x86-checks-9 |
+| gfx2_layer_deadline / pc98 | 2 | 2.57 | 2 | x86-checks-6 | x86-checks-5 |
+| gfx2_layer_issue / pc98 | 2 | 10.77 | 11 | x86-checks-1 | x86-checks-9 |
+| gfx2_layer_module_inputs / pc98 | 8 | 12.37 | 13 | x86-checks-6 | x86-checks-10 |
+| gfx2_layer_park / pc98 | 14 | 19.72 | 20 | x86-checks-6 | x86-checks-4 |
+| gfx2_layer_revoke / pc98 | 2 | 3.31 | 4 | x86-checks-2 | x86-checks-4 |
+| gfx2_mpeg_export / pc98 | 30 | 49.96 | 50 | x86-checks-3 | x86-checks-1 |
+| gfx2_mpeg_prefix / pc98 | 8 | 82.87 | 83 | x86-checks-3 | x86-checks-10 |
+| gfx2_mpeg_wait / pc98 | 2 | 2.37 | 2 | x86-checks-3 | x86-checks-6 |
+| gfx2_of_pixels / powermac | 未 | 4.21 | 5 | ppc-build-5 | ppc-build-2 |
+| gfx2_of_session / powermac | 未 | 29.42 | 30 | ppc-build-6 | ppc-build-1 |
+| gfx2_overlap_save / pc98 | 3 | 11.39 | 12 | x86-checks-1 | x86-checks-1 |
+| gfx2_packed_core / pc98 | 45 | 374.51 | 375 | x86-checks-1 | x86-checks-12 |
+| gfx2_packed_lease / pc98 | 2 | 2.63 | 3 | x86-checks-4 | x86-checks-1 |
+| gfx2_packed_prefix / pc98 | 2 | 2.40 | 2 | x86-checks-5 | x86-checks-7 |
+| gfx2_packed_recovery / pc98 | 2 | 1.52 | 2 | x86-checks-6 | x86-checks-8 |
+| gfx2_packed_sw / pc98 | 1 | 1.28 | 1 | x86-checks-4 | x86-checks-5 |
+| gfx2_pc98_bind / pc98 | 12 | 63.35 | 64 | x86-checks-2 | x86-checks-5 |
+| gfx2_pc98_pixels / pc98 | 12 | 77.48 | 78 | x86-checks-3 | x86-checks-7 |
+| gfx2_pc98_window / pc98 | 12 | 11.03 | 12 | x86-checks-4 | x86-checks-2 |
+| gfx2_pegc_draw / pc98 | 6 | 38.29 | 39 | x86-checks-6 | x86-checks-5 |
+| gfx2_pixel_ops / pc98 | 3 | 35.87 | 36 | x86-checks-2 | x86-checks-4 |
+| gfx2_pixel_ops / powermac | 未 | 4.12 | 5 | ppc-build-7 | ppc-build-1 |
+| gfx2_plan_actual / pc98 | 8 | 15.73 | 16 | x86-checks-4 | x86-checks-6 |
+| gfx2_planar_budget / pc98 | 2 | 3.87 | 4 | x86-checks-1 | x86-checks-3 |
+| gfx2_planar_landing / pc98 | 2 | 6.29 | 7 | x86-checks-2 | x86-checks-8 |
+| gfx2_planar_parent / pc98 | 2 | 2.91 | 3 | x86-checks-3 | x86-checks-2 |
+| gfx2_planar_reserve / pc98 | 2 | 3.93 | 4 | x86-checks-4 | x86-checks-5 |
+| gfx2_poll_order / pc98 | 1 | 0.66 | 1 | x86-checks-5 | x86-checks-6 |
+| gfx2_reserved_status / pc98 | 2 | 4.82 | 5 | x86-checks-5 | x86-checks-10 |
+| gfx2_session_exit / pc98 | 未 | 5.67 | 6 | x86-checks-8 | x86-checks-4 |
+| gfx2_session_handoff / pc98 | 未 | 4.79 | 5 | x86-checks-9 | x86-checks-1 |
+| gfx2_session_switch / pc98 | 25 | 157.46 | 158 | x86-checks-5 | x86-checks-5 |
+| gfx2_submit_fault / pc98 | 5 | 13.35 | 14 | x86-checks-1 | x86-checks-8 |
+| gfx2_tmds_budget / pc98 | 2 | 2.99 | 3 | x86-checks-6 | x86-checks-4 |
+| gfx2_trident_draw / pc98 | 30 | 83.15 | 84 | x86-checks-4 | x86-checks-10 |
+| gfx2_upload_copy / pc98 | 1 | 2.32 | 3 | x86-checks-4 | x86-checks-7 |
+| gfx2_user_color / pc98 | 1 | 1.53 | 2 | x86-checks-5 | x86-checks-3 |
+| gfx2_video_order / pc98 | 4 | 49.95 | 50 | x86-checks-3 | x86-checks-9 |
+| gfx_provider_boundary / pc98 | 2 | 73.15 | 74 | x86-checks-1 | x86-checks-6 |
+| gfx_provider_boundary / powermac | 1 | 18.43 | 19 | ppc-build-1 | ppc-build-2 |
+| gshell_excl / pc98 | 4 | 5.04 | 4 | x86-checks-4 | x86-checks-6 |
+| hal_contracts / pc98 | 4 | 5.79 | 6 | x86-checks-2 | x86-checks-3 |
+| ime_input_ops / pc98 | 1 | 1.32 | 2 | x86-checks-6 | x86-checks-10 |
+| include_layers / pc98 | 90 | 131.51 | 132 | x86-checks-6 | x86-checks-8 |
+| input_exec_boundary / link-sh | 未 | 8.45 | 9 | ppc-build-8 | ppc-build-2 |
+| input_exec_boundary / pc98 | 38 | 51.04 | 52 | x86-checks-5 | x86-checks-2 |
+| input_exec_capture / pc98 | 23 | 32.65 | 33 | x86-checks-2 | x86-checks-9 |
+| input_exec_command / pc98 | 112 | 158.64 | 159 | x86-checks-5 | x86-checks-4 |
+| input_exec_entry / pc98 | 35 | 49.67 | 50 | x86-checks-2 | x86-checks-8 |
+| input_focus / pc98 | 32 | 33.47 | 32 | x86-checks-1 | x86-checks-10 |
+| input_kbd_diag / pc98 | 7 | 9.33 | 10 | x86-checks-5 | x86-checks-9 |
+| input_measure / pc98 | 1 | 0.47 | 1 | x86-checks-1 | x86-checks-7 |
+| input_policy_abi / pc98 | 87 | 144.88 | 145 | x86-checks-6 | x86-checks-7 |
+| input_policy_wrapper / pc98 | 1 | 0.87 | 1 | x86-checks-2 | x86-checks-8 |
+| input_shell_policy / pc98 | 2 | 1.99 | 2 | x86-checks-2 | x86-checks-1 |
+| input_shell_prompt / pc98 | 4 | 5.58 | 6 | x86-checks-6 | x86-checks-7 |
+| input_work_context / pc98 | 17 | 23.80 | 24 | x86-checks-5 | x86-checks-3 |
+| input_work_hid / pc98 | 36 | 44.36 | 36 | x86-checks-4 | x86-checks-7 |
+| input_work_viewer / pc98 | 7 | 7.68 | 7 | x86-checks-1 | x86-checks-5 |
+| install_replace / pc98 | 19 | 57.55 | 58 | x86-checks-1 | x86-checks-3 |
+| irq12_delivery / pc98 | 80 | 83.44 | 80 | x86-checks-4 | x86-checks-8 |
+| kapi_range / pc98 | 未 | 7.94 | 8 | x86-checks-10 | x86-checks-10 |
+| kselftest_slack / pc98 | 1 | 3.65 | 4 | x86-checks-3 | x86-checks-8 |
+| link_layers / pc98 | 146 | 145.45 | 146 | x86-checks-2 | x86-checks-6 |
+| nfd_bios_read / pc98 | 未 | 8.50 | 9 | x86-checks-11 | x86-checks-1 |
+| opna_kernel_link / pc98 | 43 | 62.93 | 63 | x86-checks-3 | x86-checks-10 |
+| pc98_loop_mount / pc98 | 52 | 98.71 | 99 | x86-checks-2 | x86-checks-9 |
+| ring3_instructions / pc98 | 132 | 178.21 | 179 | x86-checks-3 | x86-checks-1 |
+| shell_switch_gate / pc98 | 3 | 4.15 | 5 | x86-checks-4 | x86-checks-2 |
+| v86_clock_guest / pc98 | 44 | 63.13 | 64 | x86-checks-6 | x86-checks-4 |
+| v86_kcg_ports / pc98 | 未 | 1.10 | 2 | x86-checks-12 | x86-checks-2 |
+| v86_mouse_pack / pc98 | 未 | 33.12 | 34 | x86-checks-13 | x86-checks-1 |
+| v86_mouse_ports / pc98 | 未 | 2.79 | 3 | x86-checks-14 | x86-checks-3 |
+| v86_mouse_wiring / pc98 | 未 | 6.97 | 7 | x86-checks-15 | x86-checks-6 |
+| v86_sound_pic / pc98 | 3 | 3.77 | 3 | x86-checks-5 | x86-checks-9 |
+| v86_timeout_image / pc98 | 1 | 0.73 | 1 | x86-checks-4 | x86-checks-9 |
+| vfs_mount_route / pc98 | 4 | 9.00 | 9 | x86-checks-3 | x86-checks-2 |
+| vfs_mount_route / powermac | 4 | 7.85 | 8 | ppc-build-2 | ppc-build-2 |
+| x86_media_build / pc98 | 2 | 1.68 | 2 | x86-checks-3 | x86-checks-4 |
+
+束の登録和はその束に入る行の登録秒を足した値。旧実測は標本の `durations`、候補実測は PM が段 D の成功 run から追記する。
+
+| 束 | 旧登録和（秒） | 旧実測（秒） | 新登録和（秒） | 候補実測（秒） |
+|---|---:|---:|---:|---:|
+| host | — | 1304.87 | — | |
+| ppc-build-1 | 1 | 18.43 | 165 | |
+| ppc-build-2 | 4 | 7.85 | 41 | |
+| ppc-build-4 | 未 | 129.04 | — | |
+| ppc-build-5 | 未 | 4.21 | — | |
+| ppc-build-6 | 未 | 29.42 | — | |
+| ppc-build-7 | 未 | 4.12 | — | |
+| ppc-build-8 | 未 | 8.45 | — | |
+| x86-checks-1 | 299 | 757.97 | 296 | |
+| x86-checks-2 | 299 | 497.98 | 296 | |
+| x86-checks-3 | 299 | 605.31 | 295 | |
+| x86-checks-4 | 299 | 439.75 | 296 | |
+| x86-checks-5 | 298 | 483.97 | 295 | |
+| x86-checks-6 | 298 | 444.38 | 295 | |
+| x86-checks-7 | 未 | 460.51 | 295 | |
+| x86-checks-8 | 未 | 5.67 | 295 | |
+| x86-checks-9 | 未 | 4.79 | 295 | |
+| x86-checks-10 | 未 | 7.94 | 295 | |
+| x86-checks-11 | 未 | 8.50 | 461 | |
+| x86-checks-12 | 未 | 1.10 | 375 | |
+| x86-checks-13 | 未 | 33.12 | — | |
+| x86-checks-14 | 未 | 2.79 | — | |
+| x86-checks-15 | 未 | 6.97 | — | |
+
+collect は要約末尾と `summary.json` の `weight_warnings` に同じ知らせを出す。x86・ppc の PASS 行の実測が 60 秒以上かつ登録の 3 倍超なら `over`、DEFERRED 以外で未登録なら `unmeasured`、host を含む束の所要が 900 秒超なら `budget` とする。知らせは終了コードに影響しない。
+
 ## §7 旧経路の停止と撤去
 
 P3 の移動で check・build・sep・selfhost-probe の起動を止める。新 CI は新登録だけを実行する。P7-4 では P0-4 の保存値と新 CI の所要・件数を [gate.md](gate.md) に記録する。

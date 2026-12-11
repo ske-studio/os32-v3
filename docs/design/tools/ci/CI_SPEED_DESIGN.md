@@ -205,7 +205,7 @@ if failures:
 | 項目 | 中身 |
 |---|---|
 | 受入 (手元、段ごと) | 載せた検査ごとに `python3 -B -m tests.infra.ci run --check <id> --mutate` を、変更前・`OS32_CHECK_JOBS=1`・既定の 3 通りで回し、正常が PASS、**変異ごとの結果が 3 通りで全部 RED** で一致する事。組みを失敗させた時 (fixture に誤りを 1 つ、製品の単位に誤りを 1 つ、の 2 通り) に、gcc の診断の本文 (一時のパスを除く)・その順・検査の終了コードが変更前と同じ事。最後の 1 行 (`tests/support/media.py` の `main` が出す `CalledProcessError` の文字列) は一時のパスと gcc の引数の並びを含み、同じ形の再実行どうしでも一致しないので比べない。新しい形ではこの行のコマンドが「失敗した手順 1 つのコマンド」になる。載せる検査の変異の `fail` の文言にコマンドの表記を目印にする物が無い事を、検査ごとに登録で確かめる。場合ごとの実行ファイルの sha256 が変更前と同じ事 (使い捨てのスクリプトで比べ、報告に載せる。木には入れない) |
-| 受入 (run) | C-1 の候補 run: x86-checks-1 の `durations` が 4,070 → 900 秒以内、gfx2_packed_core の正常 + 変異が 3,749 → 500 秒以内 (越えたら §11 P-2)、全行 PASS・全変異 RED、束のジョブのメモリの山が 8 GB 以内 (§5.4)。C-2 の候補 run: 候補で回る 6 本 (gfx2_gf_preflight は週次だけ) の和が 1,263 → 200 秒以内 |
+| 受入 (run) | C-1 の候補 run: x86-checks-1 の `durations` が 4,070 → 900 秒以内、gfx2_packed_core の正常 + 変異が 3,749 → 500 秒以内 (越えたら §11 P-2)、全行 PASS・全変異 RED、束のジョブのメモリの山が 8 GB 以内 (§5.4)。C-2 の候補 run: 候補で回る 6 本 (gfx2_gf_preflight は週次だけ) の和が 1,263 → 200 秒以内。C-2 の候補 run の実測は 257 秒で 200 秒を越えた (200 秒は手元 16 コアの倍率からの見込み、runner は 4 コア)。検査の集合と検出力は変わらないので PM の判断で受け入れた (2026-12-11) |
 | 赤の実演 (G12) | 使い捨ての枝で (1) packed_core の場合 1 つの期待を壊す → その場合の名前で FAIL、残りの場合も報告される (2) 製品の単位 1 つに `#if TEST == 1` を足す → poisoned のエラーで FAIL。main には入れない |
 | 変異 | 足さない。`gfx2_host.py` を対象にする変異は今も無く、helper の誤りは載せた 9 本の変異 181 本 (46+29+25+18+27+15+5+4+12。gfx2_gf_preflight の 12 本は週次だけ) が RED にならない事で出る |
 | 触る既存の検査と固定 | `gfx2_host.py` は約 140 本の検査の入力 (共有のヘルパなので全候補が回る)。collection_contract の固定 (`verify_fixed_plans` の packed・session・bind の組) は検査の ID だけを見るので変わらない。x86_seconds は D で直す (C では触らない) |
@@ -226,7 +226,7 @@ C-2 が main に入った後の、最初の全件の成功 run の summary を�
 手順は [registry_v2「PowerPC の構成別重み」](../checks/registry_v2.md#powerpc-の構成別重みppc_seconds) のまま (x86 も同じ測り方)。
 
 1. 標本は `identity.mutate=true`・`rc=0`・全行 PASS・全必須変異 RED の `summary-N`。N はその run の成功した試行の番号で、中の `identity.attempt` が N と同じ事を確かめる (別の試行・失敗した試行の集計を使わない)。
-2. 行ごとに正常秒 + 全変異秒を切り上げ、`tests/registry.toml` の `x86_seconds`・`ppc_seconds` に書く。対象は (a) 未計測の 13 行 (x86 9: gfx2_draw_abi・gfx2_session_exit・gfx2_session_handoff・kapi_range・nfd_bios_read・v86_kcg_ports・v86_mouse_pack・v86_mouse_ports・v86_mouse_wiring、ppc 4: gfx2_draw_abi・gfx2_of_pixels・gfx2_of_session・input_exec_boundary) (b) 実測が登録の 1.3 倍を越えるか 0.7 倍を下回る行。
+2. 行ごとに正常秒 + 全変異秒を切り上げ、`tests/registry.toml` の `x86_seconds`・`ppc_seconds` に書く。対象は、標本の `rows` にある x86・ppc の行のうち (a) 標本の SHA の登録でその構成に重みが無い行 (DEFERRED の行を除く。§6.2 の `unmeasured` と同じ条件で、名前の一覧では決めない) (b) 実測が登録の 1.3 倍を越えるか 0.7 倍を下回る行。書いた後に、同じ標本と新しい登録で (a) を数え直し、5 で PM へ返した行のほかは 0 行である事を確かめる。(a) の行の名前と数は ci_v2 §6 の表に残す (設計の時点は 13 行: x86 9 (gfx2_draw_abi・gfx2_session_exit・gfx2_session_handoff・kapi_range・nfd_bios_read・v86_kcg_ports・v86_mouse_pack・v86_mouse_ports・v86_mouse_wiring)、ppc 4 (gfx2_draw_abi・gfx2_of_pixels・gfx2_of_session・input_exec_boundary)。標本の run 48729117756 では 14 行で、gfx2_pixel_ops / powermac が増えた。§18)。
 3. 前後で `python3 -B -m tests.infra.ci plan --full --gate push --mutate` (registry_v2 の手順 3 と同じ関門) の (id, config) と必須変異の集合が同じ事を確かめ、束への割り当てと束ごとの登録の和を、前後の登録と実測の秒と一緒に ci_v2 §6 に表で残す。更新を入れた枝の新しい成功 run で、x86・ppc の束の `durations` が 900 秒以内である事を同じ表に足す。
 4. 登録の上限は 900 秒のまま (`tests/support/registry.py` の `BUNDLE_SECONDS`)。束の目安 300 秒 (`x86_bundles`) も変えない。
 5. 実測が 900 秒を越える行は登録できない (lint が拒む)。値を書かずに、行の秒を添えて PM へ返す (G13 の分割の判断。この段では分けない)。その行は `unmeasured` に残り、K3a はその行が片付くまで閉じない。
@@ -759,3 +759,12 @@ PM へ返す条件:
 |---|---|---|---|
 | S-1 | C-1 の sol レビュー P3 | `settle` は手順ごとに stdout を出してから stderr を出す。CI のように親の出力が合流している時、同じ手順が stderr → stdout の順に書くと、ログの順が今の `run_host` (子が親の fd に直に書く) と逆になる。合否・例外・終了コードは変わらない。直すなら手順ごとに両方のストリームを 1 本に合わせて貯め、書いた順で再生する (§5.2 の 6・7 の文を直す) | 閉じた (直さない)。設計者の観測 (2026-12-11): 今の 9 本の正常と変異 181 本の 11,520 手順で stdout に書いた手順は 0、実行器は `stderr=STDOUT` の 1 本で最後の行と `fail` の部分一致だけを読む。開け直すのは、載せる fixture に「fd 2 に書いた後も fd 1 に書く」道を足す時か、cflags に gcc・ld が stdout に書く引数を足す時 (その時は親の fd 1 と 2 が同じ時だけ 1 本に貯める) |
 | S-2 | C-1 の sol レビュー P2 (C-1 で直した) | §5.3 の拒否に `-Wp,`・`-Xpreprocessor`・`@応答ファイル` を足した (`marks.h` より前に効く間接の前処理引数)。起動の `OSError` は手順の結果に持ち、`settle` が最初に失敗した手順の例外として上げる | 記録だけ (C-2 の 7 本の cflags に該当は無い) |
+| S-3 | D の設計者の追記 (§18) | 週次だけの構成 24 行 (x86 11、ppc 13) に重みが無い。候補の run には出ず K3a に効かない。週次の collect の `unmeasured` の知らせは赤にならないので許容 (PM 判断 2026-12-11) | 週次だけの構成の重みは、週次の成功 run を標本にして別の作業で |
+
+## 18. D の実装の時の追記 (設計者 fable、2026-12-11)
+
+astra が D で止まった 1 件 (§6.1 の 2 の対象の 13 行の列挙に、設計の後に本線の 400c4b7d5 で足された gfx2_pixel_ops / powermac が入っていない) への答え。
+
+- §6.1 の 2 の対象を、名前の列挙から「標本の登録で重みが無い行」(§6.2 の `unmeasured` と同じ条件) に改めた。gfx2_pixel_ops / powermac は `ppc_seconds = { powermac = 5 }` (正常 2.290 + 変異 1.831 = 4.122 秒の切り上げ)。標本の 110 行で設計の後に足されて重みが無い行は、この 1 行だけ (登録の 3 版を機械で照合)。
+- 標本の後に main へ足された行が D の候補 run に `unmeasured` で出たら、その run の summary を §6.1 の 1 の条件で標本にして、同じ規則で足す。
+- 送り (PM へ、D に入れない): 週次だけの構成 24 行 (x86 11、ppc 13) にも重みが無い。候補の run には出ないので K3a に効かない。登録するなら週次の成功 run を標本にする別の作業。

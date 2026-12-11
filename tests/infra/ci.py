@@ -15,7 +15,7 @@ import tempfile
 import time
 
 from tests.support.tracked import paths
-from tests.support.registry import config_component, exemption, load
+from tests.support.registry import BUNDLE_SECONDS, config_component, exemption, load
 from tests.support.impact import comparison, impact, weekly_configurations
 from tools.ownership import Inventory, OwnershipError, git
 
@@ -461,6 +461,7 @@ def collect(plan, args, identity, plan_errors=()):
     records = {}
     errors = list(plan_errors)
     durations = {}
+    warnings = []
     paths = ([args.output / f"bundle-{args.bundle or 'all'}.json"] if getattr(args, "command", "") == "run"
              else sorted(args.output.glob("bundle-*.json")))
     for path in paths:
@@ -483,7 +484,7 @@ def collect(plan, args, identity, plan_errors=()):
     failed = []
     print("| Check | Configuration | Status | Seconds | Reason | Log |")
     print("|---|---|---|---:|---|---|")
-    for row, cpu, config in plan:
+    for row, bundle, config in plan:
         name = row["id"]
         item = records.pop((name, config), None)
         if item is None:
@@ -512,6 +513,14 @@ def collect(plan, args, identity, plan_errors=()):
             stats["seconds"] += outcome["seconds"]
             if outcome["result"] == "ERROR":
                 rc = 2
+        cpu = bundle.partition("-")[0]
+        if cpu in ("x86", "ppc") and status != "DEFERRED":
+            weight = row.get(f"{cpu}_seconds", {}).get(config)
+            seconds = item["seconds"] + sum(m["seconds"] for m in observed.values())
+            if weight is None:
+                warnings.append(dict(kind="unmeasured", target=f"{name}/{config}", seconds=seconds, weight=None))
+            elif status == "PASS" and seconds >= 60 and seconds > 3 * weight:
+                warnings.append(dict(kind="over", target=f"{name}/{config}", seconds=seconds, weight=weight))
         missing = required - observed.keys() if args.mutate else set()
         item["missing_mutations"] = sorted(missing)
         broken = missing or any(m["result"] != "RED" for m in observed.values())
@@ -554,8 +563,16 @@ def collect(plan, args, identity, plan_errors=()):
         print("slow", item["id"], item["config"], f'{item["seconds"]:.1f}s')
     print("mode", "with mutations" if args.mutate else "normal", "bundle seconds", durations)
     print(f"{len(table)} rows rc={rc}")
+    for bundle, seconds in durations.items():
+        if seconds > BUNDLE_SECONDS:
+            warnings.append(dict(kind="budget", target=bundle, seconds=seconds, weight=BUNDLE_SECONDS))
+    print("\n| Weight warning | Check/config or bundle | Seconds | Weight or budget |")
+    print("|---|---|---:|---:|")
+    for warning in warnings:
+        weight = warning["weight"]
+        print(f'| {warning["kind"]} | {warning["target"]} | {warning["seconds"]:.1f} | {weight if weight is not None else "—"} |')
     (args.output / "summary.json").write_text(json.dumps(dict(identity=identity, rows=table,
-        selection=getattr(args, "impact", None), mutations=totals, durations=durations, errors=errors, rc=rc), indent=2))
+        selection=getattr(args, "impact", None), mutations=totals, durations=durations, weight_warnings=warnings, errors=errors, rc=rc), indent=2))
     return rc
 
 
