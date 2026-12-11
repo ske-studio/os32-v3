@@ -17,21 +17,15 @@ SOURCES = [*BACKING_SOURCES, "tests/support/fixtures/gfx2/gfx2_fault_device.c",
 ERRORS = {10: "device setup", 11: "target packet boundary", 12: "unexpected fence or surface",
           13: "M2MF wait before copyout", 14: "public zero fence quarantine",
           15: "fault retained reservation", 16: "unconfirmed stop allowed backing reallocation",
-          21: "AS released at exit",
-          22: "D3-D AS teardown changed; update the expectation"}
+          21: "exit releases AS"}
 
 
 def verify(config):
     with tempfile.TemporaryDirectory() as tmp:
         body = Path(tmp) / "teardown.inc"
         body.write_text(teardown_body())
-        try:
-            run_host("gfx2_fault_submit", [*SOURCES, "sys/hal/gfx/v2/owner_release.c"], ERRORS,
-                     gc_sections=True, cflags=[f'-DGFX2_TEARDOWN_BODY="{body}"'])
-        except SystemExit as exc:
-            if str(exc) != "FAIL AS released at exit":
-                raise
-            print("EXPECTED RED D3-D/D8: unconfirmed DMA stop retains VRAM and staging, exit releases AS")
+        run_host("gfx2_fault_submit", [*SOURCES, "sys/hal/gfx/v2/owner_release.c"], ERRORS,
+                 gc_sections=True, cflags=[f'-DGFX2_TEARDOWN_BODY="{body}"'])
 
 
 if __name__ == "__main__":

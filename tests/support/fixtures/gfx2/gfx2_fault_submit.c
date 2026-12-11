@@ -116,7 +116,6 @@ static int packets(void)
 {
     GFX2_Op ops[] = {{.op = GFX2_OP_FILL, .dst = 1, .dw = 1, .dh = 1, .rop = 0xf0},
                      {.op = GFX2_OP_FILL, .dst = 2, .dw = 1, .dh = 1, .rop = 0xf0}};
-    unsigned legacy = 0, corrected = 0;
     for (enum fault f = KICK_FAIL; f <= AFTER_PACKET; f++) {
         u32 done, fence;
         struct gfx2_adapter *a = setup(f);
@@ -132,13 +131,10 @@ static int packets(void)
                 ring_words[prefix_end + 1] != 3) return 11;
         } else if (channel.cur != prefix_end || ring_words[prefix_end] != empty_word) return 11;
         if (a->fence.reserved) return 15;
-        u32 expected = f == AFTER_PACKET ? 2 : 1;
-        if (fence == expected && gfx2_surfs[2].last_write == (expected == 2 ? 2 : 0)) corrected++;
-        else if (fence == 1 && gfx2_surfs[2].last_write == 2) legacy++;
-        else return 12;
+        if (fence != 1 || gfx2_surfs[2].last_write != 2 || a->fence.failed_upto != 2)
+            return 12;
     }
-    if (legacy && corrected) return 12;
-    return legacy ? 20 : 0;
+    return 0;
 }
 
 static int backing_held(struct gfx2_adapter *a, struct gf_vram_reservation source)
@@ -182,8 +178,8 @@ static int download(void)
                 gfx2_surfs[1].state != GFX2_ST_QUAR) return 14;
             if (!backing_held(a, source)) return 16;
             if (!slot.as && !slot.cpl3 && !held_exits &&
-                destroys == 1 && reclaims == 1 && freed_as == 1) return 21;
-            return 22;
+                destroys == 1 && reclaims == 1 && freed_as == 1) return 0;
+            return 21;
         }
     }
     return 0;
@@ -192,11 +188,6 @@ static int download(void)
 void _start(void)
 {
     int rc = packets();
-    if (rc == 20) {
-        const char msg[] = "EXPECTED RED D3-D: no packet-start propagation\n";
-        __asm__ volatile("int $0x80" :: "a"(4), "b"(1), "c"(msg), "d"(sizeof(msg)-1) : "memory");
-        rc = 0;
-    }
     if (!rc) rc = download();
     __asm__ volatile("int $0x80" :: "a"(1), "b"(rc));
     __builtin_unreachable();

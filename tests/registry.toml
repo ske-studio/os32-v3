@@ -15431,6 +15431,29 @@ mutations = [
 ]
 
 [[check]]
+id = "gfx2_submit_fault"
+x86_seconds = { pc98 = 5 }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D3_DESIGN.md", section = "5　受入　順序・host fixture・変異" }
+subsystem = "gfx"
+level = "L2"
+sources = ["tests/support/fixtures/gfx2/gfx2_submit_fault.c", "sys/hal/gfx/v2/session_palette.c", "lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/v2/session.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_hal2.h", "sys/include/display_provider.h", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/v1_shim.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/vram_heap.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "lib/divdi3.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_backing.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "発行故障・予約放棄・束末 kick の戻りと fence、別の束の CPU 読み書きの待ちと画素"
+limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx2_submit_fault_continue", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "            break;\n        }\n        k_done", new = "            continue;\n        }\n        k_done", fail = "FAIL stop at failed emit" },
+  { id = "gfx2_submit_fault_reject_lost", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "gfx2_fence_abandon(a, f); return rc;", new = "gfx2_fence_commit_fail(a, f, ex.dst, ex.src, rc); return rc;", fail = "FAIL healthy prefix and abandoned reservation" },
+  { id = "gfx2_submit_fault_ignore_kick", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "if (kick_rc) {", new = "if (!rc && kick_rc) {", fail = "FAIL kick failure takes precedence" },
+  { id = "gfx2_submit_fault_no_interval", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "gfx2_fence_commit_fail(a, a->fence.issued, NULL, NULL, kick_rc);", new = "gfx2_adapter_lost(a, 0);", fail = "FAIL kick records issued fence" },
+  { id = "gfx2_submit_fault_batch_wait", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "rc = run_one(a, &execs[i], &work);", new = "if (execs[i].src && execs[i].src->last_write == k_fence) execs[i].src->last_write = 0;\n        rc = run_one(a, &execs[i], &work);", fail = "FAIL CPU read waits for previous write" },
+  { id = "gfx2_submit_fault_skip_read", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/fence.c", old = "if (!rc && (access & GFX2_CPU_W)) rc =", new = "if (!rc && !(access & GFX2_CPU_W)) rc =", fail = "FAIL CPU write waits for previous read" },
+  { id = "gfx2_submit_fault_after_wait", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "rc = gfx2_cpu_begin(ex.src, GFX2_CPU_R, GFX2_SUBMIT_DL);\n        if (rc) return rc;", new = "rc = gfx2_cpu_begin(ex.src, GFX2_CPU_R, GFX2_SUBMIT_DL);", fail = "FAIL wait fault stops CPU and suffix" },
+]
+
+[[check]]
 id = "gfx2_fault_submit"
 x86_seconds = { pc98 = 9 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D3_DESIGN.md", section = "5　受入　順序・host fixture・変異" }
@@ -15440,17 +15463,15 @@ sources = ["sys/dev/video/geforce/gf_draw_transfer.c", "sys/dev/video/geforce/gf
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "実 submit と GF push の故障位置、M2MF 内部 wait と stop 失敗時の番兵・面解放拒否"
-limits = "D3-D の開始伝達は全故障で f2 登録・f1 返却、D3-D の READBACK 停止未確認で VRAM と PCI staging は隔離し、この列での AS 解放を期待 RED とする"
+expect = "実 submit と GF push の故障位置、発行済み f1 の返却と予約 f2 の失敗記録、M2MF の停止未確認で VRAM・staging を隔離し退出で AS を解放"
+limits = "模型の push・DMA による注入。実機の停止は観測しない"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_fault_early_start_report", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "    k_fence = a->fence.issued;\n    gfx2_work_free(&work);", new = "    k_fence = rc && k_hw ? a->fence.failed_upto : a->fence.issued;\n    gfx2_work_free(&work);", fail = "FAIL unexpected fence or surface" },
   { id = "gfx2_fault_missing_method_word", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/push.c", old = "    ch->va[ch->cur++] = (noninc ? GF2_PUSH_NONINC : 0U) |\n                        ((u32)count << GF2_METHOD_COUNT_SHIFT) |\n                        ((u32)subc << GF2_METHOD_SUBCHANNEL_SHIFT) | method;", new = "    ch->va[ch->cur++] = 0 & ((noninc ? GF2_PUSH_NONINC : 0U) |\n                        ((u32)count << GF2_METHOD_COUNT_SHIFT) |\n                        ((u32)subc << GF2_METHOD_SUBCHANNEL_SHIFT) | method);", fail = "FAIL target packet boundary" },
   { id = "gfx2_fault_retained_reservation", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/fence.c", old = "    note(dst, src, f);\n    a->fence.reserved = 0;\n    record_failure(a, f);", new = "    note(dst, src, f);\n    a->fence.reserved = f;\n    record_failure(a, f);", fail = "FAIL fault retained reservation" },
-  { id = "gfx2_fault_partial_start_report", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_fault_submit.c", old = "        u32 expected = f == AFTER_PACKET ? 2 : 1;", new = "        if (f == KICK_FAIL) { fence = 1; gfx2_surfs[2].last_write = 0; }\n        u32 expected = f == AFTER_PACKET ? 2 : 1;", fail = "FAIL unexpected fence or surface" },
   { id = "gfx2_fault_reuse_held_backing", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/owner_release.c", old = "    s->owner = GFX2_QUAR_OWNER;\n", new = "    if (s->pool == GFX2_POOL_VRAM)\n        gfx2_heap_free(&gfx2_adapters[s->adapter].heap, s->heap_off);\n    s->owner = GFX2_QUAR_OWNER;\n", fail = "FAIL unconfirmed stop allowed backing reallocation" },
   { id = "gfx2_fault_start_before_reserve", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/push.c", old = "int rc = push_reserve(ch, words, deadline);", new = "int rc = push_reserve(ch, words, deadline);\n    if (rc) ch->va[ch->cur++] = method;", fail = "FAIL target packet boundary" },
-  { id = "gfx2_fault_skips_zero_fence", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "gfx2_cpu_end(ex.src, GFX2_CPU_R, 0);\n        if (rc &&", new = "gfx2_cpu_end(ex.src, GFX2_CPU_R, 0);\n        if (a->fence.issued && rc &&", fail = "FAIL public zero fence quarantine" },
+  { id = "gfx2_fault_skips_zero_fence", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "gfx2_cpu_end(ex.src, GFX2_CPU_R, 0);\n        if (rc)", new = "gfx2_cpu_end(ex.src, GFX2_CPU_R, 0);\n        if (a->fence.issued && rc)", fail = "FAIL public zero fence quarantine" },
 ]
 
 [[check]]

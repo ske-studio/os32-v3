@@ -167,7 +167,7 @@ static int test(void)
     ops[0].rop=GFX2_ROP_SRCCOPY;ops[0].flags=GFX2_F_SRCKEY; REQUIRE(!SUB(1)&&sw_id==12,23);
     reset(); surfaces[0].flags=GFX2_SF_ALIAS;mode=GFXSYNC_DIRECT;
     REQUIRE(!SUB(1)&&!bad,24); mode=GFXSYNC_SHADOW; REQUIRE(!SUB(1)&&!bad,25);
-    reset(); wait_rc=OS32_ERR_TIMEOUT;REQUIRE(SUB(1)==OS32_ERR_TIMEOUT&&!calls&&done==0,26);
+    reset(); wait_rc=OS32_ERR_TIMEOUT;REQUIRE(SUB(1)==OS32_ERR_IO&&!calls&&done==0,26);
     /* Actual C8 and public shape query agree for every valid op/format/pool. */
     for(u32 op=1;op<=10;op++) for(u32 fmt=1;fmt<=10;fmt++) for(u32 pool=1;pool<=3;pool++) for(int engine=0;engine<2;engine++) {
         u32 how; reset();hw=engine;ops[0]=shape(op);

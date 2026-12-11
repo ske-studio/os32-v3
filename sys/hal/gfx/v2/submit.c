@@ -9,6 +9,15 @@ static GFX2_Op k_ops[GFX2_MAX_CMDS];
 static struct gfx2_exec execs[GFX2_MAX_CMDS];
 static struct gfx2_pattern pattern;
 
+/* Distinguish an execution fault from a refusal even when the adapter was already lost. */
+enum { RUN_FAULT = 1 };
+
+static int run_fault(struct gfx2_adapter *a)
+{
+    gfx2_adapter_lost(a, 0);
+    return RUN_FAULT;
+}
+
 static int run_packed(struct gfx2_adapter *a, const struct gfx2_exec *ex)
 {
     struct gfx2_binding *src = ex->src && ex->src->role == GFX2_ROLE_DRAW ?
@@ -22,7 +31,7 @@ static int run_packed(struct gfx2_adapter *a, const struct gfx2_exec *ex)
     if (rc) return rc;
     rc = gfx2_packed_sw(src, dst, ex, &changes);
     if (other) gfx2_cpu_end(other, access, dst ? NULL : &ex->clip);
-    return rc;
+    return rc ? run_fault(a) : 0;
 }
 
 static int run_draw(struct gfx2_binding *binding, const struct gfx2_exec *ex)
@@ -114,18 +123,18 @@ static int run_one(struct gfx2_adapter *a, const struct gfx2_exec *original,
     }
     if (ex.clip.w <= 0 || ex.clip.h <= 0) return 0;
     struct gfx2_surf *draw = ex.dst && ex.dst->role == GFX2_ROLE_DRAW ? ex.dst : ex.src;
-    if (ex.plan.route == ROUTE_BAND || ex.plan.route == ROUTE_NATIVE || ex.plan.route == ROUTE_SYNC) {
-        rc = ex.plan.route == ROUTE_BAND ? run_packed(a, &ex) :
-             run_draw(&a->head[draw->head].binding, &ex);
-        if (rc) gfx2_adapter_lost(a, 0);
-        return rc;
+    if (ex.plan.route == ROUTE_BAND) return run_packed(a, &ex);
+    if (ex.plan.route == ROUTE_NATIVE || ex.plan.route == ROUTE_SYNC) {
+        rc = run_draw(&a->head[draw->head].binding, &ex);
+        if (rc) return run_fault(a);
+        return 0;
     }
     if (ex.pat) {
         struct gfx2_fmt_info fmt;
         pat = pattern;
         if (pat.kind == 2) {
             rc = gfx2_fmt_info(ex.dst->fmt, &fmt);
-            if (rc) return rc;
+            if (rc) return run_fault(a);
             u32 mask = fmt.cpp == 4 ? ~0UL : (1UL << (fmt.cpp * 8)) - 1;
             for (u32 i = 0; i < PATTERN_SIDE * PATTERN_SIDE; i++) pat.color[i] &= mask;
         }
@@ -137,8 +146,8 @@ static int run_one(struct gfx2_adapter *a, const struct gfx2_exec *original,
         rc = ex.plan.route == ROUTE_HW ? a->be->readback(a->ctx, &ex, (u8 *)(uptr)o->data) :
                                     gfx2_sw_readback(&ex, (u8 *)(uptr)o->data);
         gfx2_cpu_end(ex.src, GFX2_CPU_R, 0);
-        if (rc && rc != OS32_ERR_INVAL && rc != OS32_ERR_NOSYS) gfx2_adapter_lost(a, 0);
-        return rc;
+        if (rc) return run_fault(a);
+        return 0;
     }
     if (ex.plan.route == ROUTE_HW) {
         u32 f = gfx2_fence_reserve(a);
@@ -166,8 +175,7 @@ static int run_one(struct gfx2_adapter *a, const struct gfx2_exec *original,
     if (!rc) rc = fn(&ex, &touched);
     if (ex.src && ex.src != ex.dst) gfx2_cpu_end(ex.src, GFX2_CPU_R, 0);
     gfx2_cpu_end(ex.dst, da, &touched);
-    if (rc && rc != OS32_ERR_INVAL && rc != OS32_ERR_NOSYS) gfx2_adapter_lost(a, 0);
-    return rc;
+    return rc ? run_fault(a) : 0;
 }
 
 int gfx2_submit(u32 adapter, const GFX2_Op *ops, u32 n, u32 gen, u32 *done, u32 *fence)
@@ -208,13 +216,21 @@ int gfx2_submit(u32 adapter, const GFX2_Op *ops, u32 n, u32 gen, u32 *done, u32 
     kmemset(&pattern, 0, sizeof(pattern));
     for (u32 i = 0; i < n; i++) {
         rc = run_one(a, &execs[i], &work);
-        if (rc) break;
+        if (rc) {
+            /* Only an abandoned emit or an existing stale dependency is recoverable. */
+            if (a->gen != gen || (rc != OS32_ERR_INVAL && rc != OS32_ERR_NOSYS &&
+                                  rc != OS32_ERR_STALE)) rc = OS32_ERR_IO;
+            break;
+        }
         k_done = i + 1;
         k_hw += execs[i].how == GFX2_HOW_HW;
     }
     if (k_hw && a->state == GFX2_AD_OK) {
         int kick_rc = a->be->kick(a->ctx);
-        if (!rc && kick_rc) { rc = kick_rc; gfx2_adapter_lost(a, 0); }
+        if (kick_rc) {
+            gfx2_fence_commit_fail(a, a->fence.issued, NULL, NULL, kick_rc);
+            rc = OS32_ERR_IO;
+        }
     }
     k_fence = a->fence.issued;
     gfx2_work_free(&work);
