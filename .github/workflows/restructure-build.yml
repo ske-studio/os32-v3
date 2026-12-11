@@ -331,6 +331,7 @@ jobs:
       needs.plan.outputs.x86_bundles != '[]'
     strategy:
       fail-fast: false
+      max-parallel: 8
       matrix:
         bundle: ${{ fromJSON(needs.plan.outputs.x86_bundles) }}
     uses: ./.github/workflows/restructure-check-bundle.yml
