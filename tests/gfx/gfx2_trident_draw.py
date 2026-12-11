@@ -4,7 +4,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.gfx.gfx2_pc98_bind import FLAGS, SOURCES
-from tests.support.gfx2_host import main, run_host
+from tests.support.gfx2_host import main, run_cases, settle
 
 PARTS = ("trident_body backend_trident trident_draw probe regs default_dac state_save "
          "state_restore pc98_init vram mode_640 present palette screen video accel cursor "
@@ -17,17 +17,20 @@ OPTIONS = [*FLAGS, "-DTRIDENT_HOST_DRAW", "-Wl,--wrap=trident_regs_bind,--wrap=p
            "-Wl,--wrap=tri_video_stop,--wrap=tri_mode_set,--wrap=gfxsync_write_rows"]
 
 def verify(config):
-    for direct, parent in ((0, 0), (1, 0), (0, 1), (0, 2), (0, 3)):
-        run_host("gfx2_trident_draw", UNITS,
-                 {1: "Trident module setup", 2: "Trident enter", 3: "unexpected hardware access",
-                  4: "Trident bind", 5: "Trident partial pixels", 6: "Trident fixed mode",
-                  11: "Trident raw lock", 12: "Trident unmap", 13: "Trident caps",
-                  14: "Trident stop refusal", 15: "Trident reset failure", 16: "Trident recovery",
-                  17: "Trident sparse pixels", 18: "Trident window", 19: "Trident parent",
-                  20: "Trident copy", 21: "Trident initial DAC", 22: "Trident palette",
-                  23: "Trident RGB565 parent restore", 24: "packed DRAW pixels and guards",
-                  25: "packed DRAW last row permissions"},
-                 gc_sections=True, cflags=[*OPTIONS, f"-DTRI_DIRECT={direct}", f"-DTRI_PARENT_CASE={parent}"])
+    cases = [(UNITS, OPTIONS, [f"-DTRI_DIRECT={direct}", f"-DTRI_PARENT_CASE={parent}"])
+             for direct, parent in ((0, 0), (1, 0), (0, 1), (0, 2), (0, 3))]
+    for result in run_cases("gfx2_trident_draw", cases, gc_sections=True):
+        settle(result, {
+            1: "Trident module setup", 2: "Trident enter", 3: "unexpected hardware access",
+            4: "Trident bind", 5: "Trident partial pixels", 6: "Trident fixed mode",
+            11: "Trident raw lock", 12: "Trident unmap", 13: "Trident caps",
+            14: "Trident stop refusal", 15: "Trident reset failure", 16: "Trident recovery",
+            17: "Trident sparse pixels", 18: "Trident window", 19: "Trident parent",
+            20: "Trident copy", 21: "Trident initial DAC", 22: "Trident palette",
+            23: "Trident RGB565 parent restore", 24: "packed DRAW pixels and guards",
+            25: "packed DRAW last row permissions",
+        })
+
 
 if __name__ == "__main__":
     main(lambda config: None, verify)

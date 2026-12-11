@@ -4,7 +4,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.gfx.gfx2_pc98_bind import FLAGS, SOURCES
-from tests.support.gfx2_host import main, run_host
+from tests.support.gfx2_host import main, run_cases, settle
 
 DEVICE = "sys/dev/video/cirrus/"
 PRODUCT = [*SOURCES, *(DEVICE + name for name in
@@ -22,11 +22,11 @@ OBSERVATIONS = {
 
 
 def verify(config):
+    cases = [(PRODUCT, OPTIONS, [f"-DCIRRUS_CASE={case}"]) for case in range(5)]
     failures = []
-    for case in range(5):
+    for case, result in enumerate(run_cases("gfx2_cirrus_draw", cases, gc_sections=True)):
         try:
-            run_host("gfx2_cirrus_draw", PRODUCT, OBSERVATIONS, gc_sections=True,
-                     cflags=[*OPTIONS, f"-DCIRRUS_CASE={case}"])
+            settle(result, OBSERVATIONS)
         except SystemExit as exc:
             failures.append(f"case {case}: {exc}")
             if str(exc) != "FAIL Cirrus init failure":
