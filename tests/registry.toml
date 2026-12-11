@@ -21359,3 +21359,32 @@ mutations = [
   { id = "gfx2_masked_rop_fill", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/sw_rop.c", old = "if (masked) value = (value & ex->planemask) | (old & ~ex->planemask);", new = "/* Ignore the planemask. */", fail = "FAIL overlapping keyed copy" },
   { id = "gfx2_masked_rop_endpoint", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/sw_line.c", old = "n < major; ++n", new = "n <= major; ++n", fail = "FAIL masked line pixels" },
 ]
+
+[[check]]
+id = "gf_display_data"
+spec = { path = "docs/design/drivers/video/geforce/gf_display_data.md", section = "6.1 検査 gf_display_data の観測" }
+subsystem = "gfx"
+level = "L2"
+sources = [
+  "build/config.mk",
+  "sys/dev/video/geforce/display/data.h",
+  "sys/dev/video/geforce/edid.c",
+  "sys/dev/video/geforce/tv_data.c",
+  "sys/include/callconv.h",
+  "sys/include/types.h",
+  "tests/support/fixtures/gfx2/gf_display_data.c",
+  "tests/support/gfx2_host.py",
+  "tests/support/media.py",
+  "tools/ops/kernel_includes.py",
+]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "EDID は §6.1 の VESA DMT・CTA-861 の timing と状態、TV は §6.1・§11 の移動前の i386 出力記録と一致し、拒否時の戻り値と状態も一致"
+limits = "32 bit ホストで計算の出力を照合。実機の表示と ELF の配置は対象外"
+gates = ["push", "main"]
+mutations = [
+  { id = "gf_data_cta_vic_skipped", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/edid.c", old = "if(tag==2) for(u32 j=0;j<n;j++) {", new = "if(tag==3) for(u32 j=0;j<n;j++) {", fail = "FAIL CTA timings" },
+  { id = "gf_data_tv_clamp_dropped", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/tv_data.c", old = "if (r<TV_FILTER_ONE) r=TV_FILTER_ONE;", new = "/* mutated */", fail = "FAIL TV filter coefficients" },
+  { id = "gf_data_ctv_copy_shifted", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/tv_data.c", old = "next.ctv[i]=n->ctv[i];", new = "next.ctv[i]=n->ctv[0];", fail = "FAIL CTV coefficients" },
+]
