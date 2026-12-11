@@ -272,3 +272,4 @@ plan.json は基点、候補、run、attempt、変更パスの分類、媒体、
 PC-98 の起動種別は照合済みの計画で決める（U30）。`selection.pc98=fd` は候補の os32_boot.d88 を起動し、`ver` の Commit（候補 SHA の先頭 7 桁以上）、Image CRC（16 進 8 桁）、FD loader を記録する。FD は KDEBUG を含まず selftest は不要。`distribution` は HDD 起動で整数の `selftest_fail=0` が必須。計画と異なる起動種別は拒む。
 
 PowerPC の束の割り振りの直し (重い構成から配置・hosted の実測で重みを校正) は [CI_BUNDLE_PLACEMENT_DESIGN](CI_BUNDLE_PLACEMENT_DESIGN.md) (2026-11-29 確定)。
+所要の短縮 (製品の単位を 1 回だけ組む・重みの登録し直し・変異の並列) と、同時開始の上限・落ちたジョブだけの回し直しは [CI_SPEED_DESIGN](CI_SPEED_DESIGN.md) (2026-12-11 確定。§4・§5 の回し直しの決まりは、その段 B-2 が入るまで今のまま)。
