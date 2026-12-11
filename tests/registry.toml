@@ -80,7 +80,8 @@ mutations = [{ id = "allow_unsafe_config", config = "local", replace = "tests/su
              { id = "allow_oversized_weight", config = "local", when = "after_build", replace = "tests/support/registry.py", old = "0 < n <= BUNDLE_SECONDS", new = "0 < n", fail = "invalid PPC weight accepted" },
              { id = "lint_accepts_missing", config = "local", replace = "tests/support/registry.py", old = "missing = FIELDS", new = "row.setdefault('needs', [])\n        missing = FIELDS", fail = "missing field not rejected: needs", when = "after_build" },
              { id = "partial_config_sources", config = "local", when = "after_build", replace = "tests/support/registry.py", old = "inputs.keys() == configs", new = "inputs.keys() <= configs", fail = "invalid config_sources keys accepted" },
-             { id = "logical_config_source", config = "local", when = "after_build", replace = "tests/support/registry.py", old = "for ch in \"\\\\*?[]:\\0\"", new = "for ch in \"\\\\*?[]\\0\"", fail = "invalid config_sources path accepted" }]
+             { id = "logical_config_source", config = "local", when = "after_build", replace = "tests/support/registry.py", old = "for ch in \"\\\\*?[]:\\0\"", new = "for ch in \"\\\\*?[]\\0\"", fail = "invalid config_sources path accepted" },
+             { id = "parallel_on_cross", config = "local", when = "after_build", replace = "tests/support/registry.py", old = "and row[\"environment\"] in (\"python\", \"python-yaml\")", new = "and True", fail = "parallel_mutations outside python rows" }]
 
 [[check]]
 id = "config_sources_current"
@@ -188,7 +189,11 @@ mutations = [{ id = "allow_linked_root", config = "local", replace = "tests/infr
              { id = "drop_new_include_layer", config = "local", when = "after_build", replace = "tests/infra/collection_contract.py", old = "(\"c_dialect\", \"include_layers\")):", new = "(\"c_dialect\",)):", fail = "main rows:" },
              { id = "drop_new_include_dialect", config = "local", when = "after_build", replace = "tests/infra/collection_contract.py", old = "(\"c_dialect\", \"include_layers\")):", new = "(\"include_layers\",)):", fail = "main rows:" },
              { id = "mute_weight_over", config = "local", when = "after_build", replace = "tests/infra/ci.py", old = "seconds > 3 * weight", new = "False", fail = "weight warning missing" },
-             { id = "mute_bundle_budget", config = "local", when = "after_build", replace = "tests/infra/ci.py", old = "if seconds > BUNDLE_SECONDS:", new = "if False:", fail = "bundle budget warning missing" }]
+             { id = "mute_bundle_budget", config = "local", when = "after_build", replace = "tests/infra/ci.py", old = "if seconds > BUNDLE_SECONDS:", new = "if False:", fail = "bundle budget warning missing" },
+             { id = "unordered_outcomes", config = "local", when = "after_build", replace = "tests/infra/ci.py", old = "pool.map(one, mutations)", new = "reversed(list(pool.map(one, mutations)))", fail = "mutation outcome order" },
+             { id = "share_mutation_tree", config = "local", when = "after_build", replace = "tests/infra/ci.py", old = "trees.append(extra)", new = "trees.append(tree)", fail = "mutation trees are shared" },
+             { id = "ignore_parallel_mark", config = "local", when = "after_build", replace = "tests/infra/ci.py", old = "if row.get(\"parallel_mutations\")", new = "if True", fail = "unmarked row ran in parallel" },
+             { id = "sum_mutation_seconds", config = "local", when = "after_build", replace = "tests/infra/ci.py", old = "- timing.get(\"mutation_wall\", 0.0)", new = "- sum(m[\"seconds\"] for m in outcomes.values())", fail = "negative normal seconds" }]
 
 [[check]]
 id = "collection_contract_regress"

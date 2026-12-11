@@ -26,7 +26,19 @@ def verify_configs(root, row):
 
 def verify(config):
     root = Path.cwd()
-    row = load(root)[0]
+    rows = load(root)
+    host = next(row for row in rows if row["id"] == "registry_fields")
+    marked = dict(host, parallel_mutations=True)
+    validate([marked], root)
+    for changes in (dict(environment="linux-x86-cross"), dict(arch={"x86": ["local"]}),
+                    dict(parallel_mutations=False), dict(parallel_mutations=1)):
+        try:
+            validate([marked | changes], root)
+        except ValueError as exc:
+            if str(exc) == "invalid parallel_mutations":
+                continue
+        raise Failure("parallel_mutations outside python rows")
+    row = rows[0]
     verify_configs(root, row)
     validate([dict(row, ppc_seconds={"core": 900})], root)
     for weights in ([], {"unknown": 1}, {"core": 0}, {"core": True}, {"core": 901}):

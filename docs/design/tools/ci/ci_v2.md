@@ -98,6 +98,8 @@ ci_fetch の既定は VERIFIED 以上。`--allow-built` は実機調査向け。
 
 ## §6 全件の所要
 
+行の `seconds` は行の壁時計から変異の段の壁時計 `mutation_wall` を引いた正常秒。集計では変異ごとの秒の和と壁時計を併記し、遅い行の所要には `seconds + mutation_wall` を使う。
+
 run 46292575385 の ppc-guest-2 は 904 秒。B04 段 2 の候補 59ac22311 は束の割り振りによる超過を例外として認め、恒久対策は CI_BUNDLE_PLACEMENT で扱う。
 run 46297670987 の ppc-net-1 は 914 秒。B04 段 2 の直しの候補 353081e1a の検査は入っていない束の揺れで、同じく例外とし、束の付け替え (CI_BUNDLE_PLACEMENT) で扱う。
 

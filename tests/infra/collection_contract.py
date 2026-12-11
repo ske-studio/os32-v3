@@ -8,6 +8,7 @@ import subprocess
 import re
 import sys
 import tempfile
+import threading
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -171,7 +172,7 @@ FIXED_MUTATIONS = {
         "drop_descriptor_header skip_unwired_source drop_program_on_full_media hal_on_both_cpus "
         "assign_mixed_function use_candidate_for_deleted_source stop_on_old_declaration "
         "allow_bad_candidate_declaration drop_new_include_layer drop_new_include_dialect "
-        "mute_weight_over mute_bundle_budget"
+        "mute_weight_over mute_bundle_budget unordered_outcomes share_mutation_tree ignore_parallel_mark sum_mutation_seconds"
     ).split(),
     ("landing_evidence", "local"): (
         "accept_failed_summary accept_built accept_stale_attempt accept_failed_selftest "
@@ -182,7 +183,7 @@ FIXED_MUTATIONS = {
     ).split(),
     ("registry_fields", "local"): (
         "allow_unsafe_config allow_oversized_weight lint_accepts_missing partial_config_sources "
-        "logical_config_source"
+        "logical_config_source parallel_on_cross"
     ).split(),
     ("test_registration", "local"): (
         "unregistered_test registered_body_missing registered_section_missing"
@@ -828,7 +829,7 @@ def verify_weight_warnings(out):
         plan.append((row, bundle, "test"))
         outcomes = {"probe": dict(result="RED", seconds=90)} if mutations else {}
         record = dict(id=name, config="test", status="PASS", reason="passed", log=name + ".log",
-                      seconds=10, mutations=outcomes)
+                      seconds=10, mutation_wall=90 if mutations else 0, mutations=outcomes)
         duration = 901 if bundle == "host" else 10 + sum(m["seconds"] for m in outcomes.values())
         (out / f"bundle-{bundle}.json").write_text(json.dumps(
             dict(identity=identity, records=[record], seconds=duration)))
@@ -869,6 +870,54 @@ def verify_plan_files(rows, root):
               "accepted incorrect placement in filtered plan")
 
 
+def verify_mutation_workers(root):
+    source = root / "worker-source"
+    source.mkdir()
+    mutations = []
+    for name in ("a", "b"):
+        (source / name).write_text("original")
+        mutations.append(dict(id=name, config="local", replace=name, old="original",
+                              new=name, fail="detected"))
+    row = dict(id="workers", subsystem="infra", gates=["main"], mutations=mutations)
+    out = root / "workers"
+    out.mkdir()
+    args = SimpleNamespace(output=out, gate="main", bundle=None, mutate=True, mutation_jobs=2)
+    body = source / "tests/infra/workers.py"
+    body.parent.mkdir(parents=True)
+    body.write_text("pass")
+    invoke = subprocess.run
+    for marked in (False, True):
+        if marked:
+            row["parallel_mutations"] = True
+        trees = []
+        clock = 0
+        lock = threading.Lock()
+        barrier = threading.Barrier(2, timeout=10)
+
+        def run(cmd, **kwargs):
+            nonlocal clock
+            if cmd[-1] == "verify" and kwargs["stdout"] == subprocess.PIPE:
+                trees.append(kwargs["cwd"])
+                if marked:
+                    barrier.wait()
+                    with lock:
+                        clock += 100
+                return subprocess.CompletedProcess(cmd, 1, "detected")
+            return invoke(cmd, **kwargs)
+
+        with patch.object(ci.subprocess, "run", run), patch.object(ci.time, "monotonic", lambda: clock):
+            run_bundle(source, [(row, "host", "local")], args, {}, {})
+        path = out / "bundle-all.json"
+        item, = json.loads(path.read_text())["records"]
+        check(len(trees) == 2 and len(set(trees)) == (2 if marked else 1),
+              "mutation trees are shared" if marked else "unmarked row ran in parallel")
+        if marked:
+            check(item["seconds"] == 0 and item["mutation_wall"] == 200
+                  and sum(m["seconds"] for m in item["mutations"].values()) >= 300,
+                  "negative normal seconds")
+            ci.read_bundle(path, {})
+
+
 def verify(config):
     for component in ("evidence", "evidence/first", "evidence/first/local"):
         verify_link(component)
@@ -876,6 +925,7 @@ def verify(config):
     verify_selection()
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
+        verify_mutation_workers(root)
         verify_weight_warnings(root / "weights")
         source = root / "source"
         bodies = source / "tests/infra"
@@ -959,6 +1009,10 @@ def verify(config):
                           "missing prerequisites incomplete")
                 else:
                     raise Failure("missing prerequisites accepted")
+                with redirect_stdout(io.StringIO()) as report:
+                    check(collect([plan[0]], args, identity) == 2, "missing prerequisites accepted")
+                check(all(name in report.getvalue() for name in ("qemu-system-ppc", "powerpc-elf-gcc")),
+                      "missing prerequisites incomplete")
                 udp.assert_called_once_with(socket.AF_INET, socket.SOCK_DGRAM)
             with patch("shutil.which", return_value="tool"), patch("socket.socket", side_effect=OSError):
                 try:
@@ -996,17 +1050,31 @@ def verify(config):
             "    print(flag + ' diagnostic')\n"
             "    sys.exit(int(flag != 'good'))\n")
         row["mutations"] = [dict(id=value, config=cfg, replace="flag", old="good", new=value,
-                                 fail="expected diagnostic") for value in ("expected", "unexpected_failure")]
+                                 fail=value + " diagnostic" if value != "unexpected_failure" else "absent")
+                            for value in ("expected", "second_red", "third_red", "unexpected_failure")]
+        args.mutation_jobs = 2
+        row["parallel_mutations"] = True
         run_bundle(source, [plan[0]], args, {}, identity)
         check(collect([plan[0]], args, identity) == 1, "undetected mutation accepted")
         item = json.loads((out / "summary.json").read_text())["rows"][0]
         log = (out / item["log"]).read_text()
+        expected = [(m["id"], "UNDETECTED" if m["id"] == "unexpected_failure" else "RED")
+                    for m in row["mutations"]]
+        check([(mid, outcome["result"]) for mid, outcome in item["mutations"].items()] == expected
+              and [line for line in log.splitlines() if line.endswith((" RED", " UNDETECTED"))]
+              == [f"{mid} {result}" for mid, result in expected], "mutation outcome order")
         check("expected diagnostic" not in log and "unexpected_failure diagnostic" in log,
               "expected RED forwarded")
+        expected_log = ["good diagnostic"]
+        for mid, result in expected:
+            if result == "UNDETECTED":
+                expected_log.append(f"{mid} diagnostic")
+            expected_log.append(f"{mid} {result}")
+        check(log.splitlines() == expected_log + ["build and verify passed"], "mutation outcome order")
         dest = out / "evidence/first/test"
         check({p.name for p in dest.iterdir()} == {"unexpected_failure"}, "failure evidence selection")
         case = dest / "unexpected_failure/7450/boot"
-        check((case / "serial.log").stat().st_size == 256 * 1024
+        check((case / "serial.log").read_bytes() == (b"unexpected_failure" * 300000)[:256 * 1024]
               and json.loads((case / "manifest.json").read_text())["truncated_bytes"]["serial.log"] > 0
               and item["mutations"]["unexpected_failure"]["reason"] == "unexpected_failure diagnostic",
               "failure evidence or reason missing")

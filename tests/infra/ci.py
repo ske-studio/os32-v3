@@ -1,17 +1,22 @@
 """Plan, run and collect registry checks in local or hosted builds."""
 import argparse
 from collections import Counter, defaultdict, deque
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 import importlib.util
+import io
 import json
 import math
 import os
 from pathlib import Path
+import queue
 import shutil
 import socket
 import subprocess
 import sys
 import sysconfig
 import tempfile
+from threading import Lock
 import time
 
 from tests.support.tracked import paths
@@ -129,7 +134,7 @@ def check_prerequisites(plan, args, identity):
             log = f"{name}-{config}.log"
             (args.output / log).write_text(reason + "\n")
             records.append(dict(id=name, config=config, status=status, reason=reason,
-                                seconds=0, log=log, mutations={}))
+                                seconds=0, mutation_wall=0, log=log, mutations={}))
         bundle = args.output / f"bundle-{args.bundle or 'all'}.json"
         bundle.write_text(json.dumps(dict(identity=identity, records=records, seconds=0)))
         missing = set.union(*failures.values())
@@ -325,29 +330,69 @@ def save_evidence(tree, destination):
         (directory / "manifest.json").write_text(json.dumps(dict(truncated_bytes=truncated)))
 
 
-def execute(candidate, row, cpu, config, mutations, env, log, outcomes, destination):
+def invoke(tree, cmd, phase, environment, output):
+    return subprocess.run(cmd + [phase], cwd=tree, env=environment, stdout=output,
+                          stderr=subprocess.STDOUT, text=True, errors="replace")
+
+
+def verify(tree, cmd, env, output):
+    with tempfile.TemporaryDirectory(dir=tree) as out:
+        return invoke(tree, cmd, "verify", {**env, "OS32_VERIFY_OUT": out}, output)
+
+
+def run_mutation(tree, m, row, cmd, env, destination, log):
+    def failure(proc):
+        print(proc.stdout, end="", file=log)
+        save_evidence(tree, destination / m["id"])
+        lines = proc.stdout.rstrip().splitlines()
+        return lines[-1] if lines else f"verify exited {proc.returncode}"
+
+    start = time.monotonic()
+    target = tree / next(m[k] for k in ("remove", "append", "replace") if k in m)
+    with tempfile.TemporaryDirectory() as backup:
+        saved = Path(backup) / "original"
+        try:
+            if (tree / "evidence").exists():
+                shutil.rmtree(tree / "evidence")
+            shutil.copy2(target, saved)
+            mutate(tree, m)
+            proc = verify(tree, cmd, env, subprocess.PIPE)
+            if row["id"] == "ppc_link_session" and m["id"] == "sfs_end":
+                for line in proc.stdout.splitlines():
+                    if line.startswith("SFS media sha256 "):
+                        print(m["id"], line, file=log)
+            detected = proc.returncode == 1 and m["fail"] in proc.stdout
+            result = "RED" if detected else state(proc.returncode)
+            if result in ("PASS", "FAIL"):
+                result = "UNDETECTED"
+            reason = failure(proc) if result != "RED" else None
+        except (OSError, ValueError) as exc:
+            reason = str(exc)
+            print(exc, file=log)
+            result = "ERROR"
+        finally:
+            if saved.exists():
+                shutil.copy2(saved, target)
+                if "replace" in m:
+                    # Rebuild dependents compiled from the previous mutation.
+                    target.touch()
+        outcome = dict(result=result, seconds=time.monotonic()-start)
+        if reason:
+            outcome["reason"] = reason
+        print(m["id"], result, file=log)
+    return outcome
+
+
+def execute(candidate, row, cpu, config, mutations, env, log, outcomes, destination,
+            jobs=1, timing=None):
     with tempfile.TemporaryDirectory() as tmp:
         tree = Path(tmp)
         shutil.copytree(candidate, tree, dirs_exist_ok=True)
         cmd = [sys.executable, "-B", f'tests/{row["subsystem"]}/{row["id"]}.py', config]
 
-        def invoke(phase, environment, output):
-            return subprocess.run(cmd + [phase], cwd=tree, env=environment, stdout=output,
-                                  stderr=subprocess.STDOUT, text=True, errors="replace")
-
-        def verify(output):
-            with tempfile.TemporaryDirectory(dir=tree) as out:
-                return invoke("verify", {**env, "OS32_VERIFY_OUT": out}, output)
-
-        def failure(proc, phase, label):
-            print(proc.stdout, end="", file=log)
-            save_evidence(tree, destination / label)
-            lines = proc.stdout.rstrip().splitlines()
-            return lines[-1] if lines else f"{phase} exited {proc.returncode}"
-
         for phase in ("build", "verify"):
             start = log.tell()
-            proc = invoke("build", env, log) if phase == "build" else verify(log)
+            proc = invoke(tree, cmd, "build", env, log) if phase == "build" else verify(tree, cmd, env, log)
             if proc.returncode:
                 save_evidence(tree, destination / "normal")
                 with open(log.name, "rb") as stream:
@@ -359,40 +404,53 @@ def execute(candidate, row, cpu, config, mutations, env, log, outcomes, destinat
                         tail = (stream.read(size) + tail).rstrip()
                 lines = tail.decode(errors="replace").splitlines()
                 return state(proc.returncode), lines[-1] if lines else f"{phase} exited {proc.returncode}"
-        for m in mutations:
-            start = time.monotonic()
-            target = tree / next(m[k] for k in ("remove", "append", "replace") if k in m)
-            with tempfile.TemporaryDirectory() as backup:
-                saved = Path(backup) / "original"
-                try:
-                    if (tree / "evidence").exists():
-                        shutil.rmtree(tree / "evidence")
-                    shutil.copy2(target, saved)
-                    mutate(tree, m)
-                    proc = verify(subprocess.PIPE)
-                    if row["id"] == "ppc_link_session" and m["id"] == "sfs_end":
-                        for line in proc.stdout.splitlines():
-                            if line.startswith("SFS media sha256 "):
-                                print(m["id"], line, file=log)
-                    detected = proc.returncode == 1 and m["fail"] in proc.stdout
-                    result = "RED" if detected else state(proc.returncode)
-                    if result in ("PASS", "FAIL"):
-                        result = "UNDETECTED"
-                    reason = failure(proc, "verify", m["id"]) if result != "RED" else None
-                except (OSError, ValueError) as exc:
-                    reason = str(exc)
-                    print(exc, file=log)
-                    result = "ERROR"
-                finally:
-                    if saved.exists():
-                        shutil.copy2(saved, target)
-                        if "replace" in m:
-                            # Rebuild dependents compiled from the previous mutation.
-                            target.touch()
-                outcomes[m["id"]] = dict(result=result, seconds=time.monotonic()-start)
-                if reason:
-                    outcomes[m["id"]]["reason"] = reason
-                print(m["id"], result, file=log)
+        if not mutations:
+            return "PASS", "build and verify passed"
+        began = time.monotonic()
+        workers = min(jobs, 8, len(mutations)) if row.get("parallel_mutations") else 1
+        try:
+            with ExitStack() as stack:
+                trees = [tree]
+                for _ in range(workers - 1):
+                    extra = Path(stack.enter_context(tempfile.TemporaryDirectory()))
+                    shutil.copytree(tree, extra, symlinks=True, dirs_exist_ok=True)
+                    trees.append(extra)
+                free = queue.SimpleQueue()
+                for item in trees:
+                    free.put(item)
+                admission = Lock()
+                stopped = False
+
+                def one(m):
+                    nonlocal stopped
+                    with admission:
+                        if stopped:
+                            return None
+                        # Each worker holds at most one tree.
+                        own = free.get_nowait()
+                    output = io.StringIO()
+                    try:
+                        outcome = run_mutation(own, m, row, cmd, env, destination, output)
+                    except BaseException as exc:
+                        # An escaped error can leave the tree unrestored.
+                        with admission:
+                            stopped = True
+                        return None, output.getvalue(), exc
+                    free.put(own)
+                    return outcome, output.getvalue(), None
+
+                with ThreadPoolExecutor(workers) as pool:
+                    for m, completed in zip(mutations, pool.map(one, mutations)):
+                        if completed is None:
+                            continue
+                        outcome, text, error = completed
+                        log.write(text)
+                        if error is not None:
+                            raise error
+                        outcomes[m["id"]] = outcome
+        finally:
+            if timing is not None:
+                timing["mutation_wall"] = time.monotonic() - began
     return "PASS", "build and verify passed"
 
 
@@ -411,6 +469,7 @@ def run_bundle(candidate, plan, args, env, identity):
         if not config_component(config):
             raise ValueError(f"invalid configuration directory {config!r}")
         logfile = f"{name}-{config}.log"
+        timing = {}
         outcomes = {}
         with (args.output / logfile).open("w") as log:
             exempt = exemption(row, config, args.gate)
@@ -420,13 +479,14 @@ def run_bundle(candidate, plan, args, env, identity):
                 mutations = [m for m in row["mutations"] if args.mutate and m["config"] == config]
                 try:
                     destination = clear_row_evidence(args.output, name, config)
-                    status, reason = execute(candidate, row, cpu, config, mutations, env, log, outcomes, destination)
+                    status, reason = execute(candidate, row, cpu, config, mutations, env, log, outcomes, destination,
+                                             jobs=getattr(args, "mutation_jobs", 1), timing=timing)
                 except (OSError, ValueError) as exc:
                     status, reason = "ERROR", str(exc)
                 print(reason, file=log)
-        seconds = time.monotonic()-began - sum(m["seconds"] for m in outcomes.values())
+        seconds = time.monotonic()-began - timing.get("mutation_wall", 0.0)
         records.append(dict(id=name, config=config, status=status, reason=reason, seconds=seconds,
-                            log=logfile, mutations=outcomes))
+                            mutation_wall=timing.get("mutation_wall", 0.0), log=logfile, mutations=outcomes))
         print(name, config, status, f"{seconds:.1f}s", flush=True)
         data = dict(identity=identity, records=records, seconds=time.monotonic()-start)
         pending.write_text(json.dumps(data, indent=2))
@@ -445,7 +505,8 @@ def read_bundle(path, identity):
         if not all(isinstance(item[k], str) and item[k]
                    for k in ("id", "config", "status", "reason", "log")):
             raise ValueError("invalid result row")
-        if Path(item["log"]).name != item["log"] or not duration(item["seconds"]):
+        if Path(item["log"]).name != item["log"] or not all(
+                duration(item.get(key)) for key in ("seconds", "mutation_wall")):
             raise ValueError("invalid result log or duration")
         if not isinstance(item["mutations"], dict):
             raise ValueError("invalid mutation results")
@@ -489,7 +550,7 @@ def collect(plan, args, identity, plan_errors=()):
         item = records.pop((name, config), None)
         if item is None:
             item = dict(id=name, config=config, status="NOT_RUN", reason="missing row",
-                        seconds=0, log="", mutations={})
+                        seconds=0, mutation_wall=0, log="", mutations={})
         status = item["status"]
         exempt = exemption(row, config, args.gate)
         applicable = exempt is None
@@ -507,6 +568,7 @@ def collect(plan, args, identity, plan_errors=()):
         observed = item["mutations"]
         if observed.keys() - (required if args.mutate else set()):
             errors.append(f"unexpected mutations {name} {config}")
+        stats["mutation_wall"] += item["mutation_wall"]
         stats["executed"] += len(observed)
         for outcome in observed.values():
             stats["red"] += outcome["result"] == "RED"
@@ -516,7 +578,7 @@ def collect(plan, args, identity, plan_errors=()):
         cpu = bundle.partition("-")[0]
         if cpu in ("x86", "ppc") and status != "DEFERRED":
             weight = row.get(f"{cpu}_seconds", {}).get(config)
-            seconds = item["seconds"] + sum(m["seconds"] for m in observed.values())
+            seconds = item["seconds"] + item["mutation_wall"]
             if weight is None:
                 warnings.append(dict(kind="unmeasured", target=f"{name}/{config}", seconds=seconds, weight=None))
             elif status == "PASS" and seconds >= 60 and seconds > 3 * weight:
@@ -543,10 +605,10 @@ def collect(plan, args, identity, plan_errors=()):
         print("\n" + "\n".join(errors))
     counts = Counter(item["status"] for item in table)
     print("\n" + ", ".join(f"{s} {counts[s]}" for s in STATES))
-    print("\n| Check | Declared | Executed | RED | Mutation seconds |")
-    print("|---|---:|---:|---:|---:|")
+    print("\n| Check | Declared | Executed | RED | Mutation seconds | Mutation wall |")
+    print("|---|---:|---:|---:|---:|---:|")
     for name, stats in totals.items():
-        print(f'| {name} | {stats["declared"]} | {stats["executed"]} | {stats["red"]} | {stats["seconds"]:.1f} |')
+        print(f'| {name} | {stats["declared"]} | {stats["executed"]} | {stats["red"]} | {stats["seconds"]:.1f} | {stats["mutation_wall"]:.1f} |')
     for item in failed:
         print(f'\n{item["id"]} {item["config"]} — {item["reason"]}')
         for mid, outcome in item["mutations"].items():
@@ -559,8 +621,8 @@ def collect(plan, args, identity, plan_errors=()):
             with logfile.open(errors="replace") as stream:
                 print("".join("    " + line for line in deque(stream, maxlen=12)).rstrip())
     print()
-    for item in sorted(table, key=lambda item: -item["seconds"])[:5]:
-        print("slow", item["id"], item["config"], f'{item["seconds"]:.1f}s')
+    for item in sorted(table, key=lambda item: -(item["seconds"] + item["mutation_wall"]))[:5]:
+        print("slow", item["id"], item["config"], f'{item["seconds"] + item["mutation_wall"]:.1f}s')
     print("mode", "with mutations" if args.mutate else "normal", "bundle seconds", durations)
     print(f"{len(table)} rows rc={rc}")
     for bundle, seconds in durations.items():
@@ -594,6 +656,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["lint", "plan", "run", "collect"])
     parser.add_argument("--mutate", action="store_true")
+    parser.add_argument("--mutation-jobs", type=int)
     parser.add_argument("--check")
     configs = parser.add_mutually_exclusive_group()
     configs.add_argument("--config")
@@ -606,6 +669,11 @@ def main():
     parser.add_argument("--full", action="store_true", default=os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch")
     parser.add_argument("--plan-file", type=Path)
     args = parser.parse_args()
+    if args.command == "run":
+        if args.mutation_jobs is None:
+            args.mutation_jobs = int(os.getenv("OS32_MUTATION_JOBS", os.cpu_count() or 1))
+        if args.mutation_jobs < 1:
+            raise ValueError("mutation jobs must be a positive integer")
     args.output = args.output.resolve()
     rows = load(ROOT)
     plan = list(selection(rows, args))

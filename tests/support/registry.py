@@ -41,7 +41,7 @@ def validate(checks, root=None):
         demand(isinstance(row, dict), "invalid check")
         missing = FIELDS - row.keys()
         demand(not missing, "missing field " + ", ".join(sorted(missing)))
-        demand(row.keys() <= FIELDS | {"deferred", "x86_seconds", "ppc_seconds", "weekly_only", "config_sources"}, "unexpected field")
+        demand(row.keys() <= FIELDS | {"deferred", "x86_seconds", "ppc_seconds", "weekly_only", "config_sources", "parallel_mutations"}, "unexpected field")
         name = row["id"]
         demand(identifier(name) and name not in ids, f"invalid or duplicate id {name}")
         ids.add(name)
@@ -62,6 +62,9 @@ def validate(checks, root=None):
         demand((root is None or (root / path).is_file()) and string(spec["section"]), "missing spec")
         arch = row["arch"]
         demand(isinstance(arch, dict) and arch and arch.keys() <= {"x86", "ppc", "host"}, "invalid arch")
+        if "parallel_mutations" in row:
+            demand(row["parallel_mutations"] is True and arch.keys() == {"host"}
+                   and row["environment"] in ("python", "python-yaml"), "invalid parallel_mutations")
         for cpu in ("x86", "ppc"):
             weights = row.get(f"{cpu}_seconds", {})
             demand(isinstance(weights, dict) and weights.keys() <= set(arch.get(cpu, ()))
