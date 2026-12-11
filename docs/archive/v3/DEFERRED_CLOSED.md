@@ -636,6 +636,8 @@ PowerMac 製品構成の include・link・弱シンボル違反は各 0 件。�
 | YIELD-HLT | CUI の短い待ちと空のプロンプト | 2026-12-05 | pc98emu `~/art/req200/` (main 7c2a38d)。空のプロンプトで CPU の張り付きなし。打鍵・IME・GUI 往復・time_test 合格。 |
 | FEPLEARN-1 | 学習 DB の同期・再起動後の保持 | 2026-12-05 | pc98emu `~/art/req199/item2/`。「かみ」で「紙」を確定し、FEP 終了・hsync sys・再起動後も 4 列が一致し「紙」が第 1 候補。S/L の切替はホスト試験で確認。 |
 | SLIM-S3C-GUEST | KDEBUG OFF の起動と常駐の監査 | 2026-12-05 | pc98emu `~/art/req199b/item5b/`。KDEBUG=0 で ver は `kdebug: off`、boot.log は自己試験を skipped と記録。mem の leftover・audit_fail はともに 0。 |
+| GFX2-K1A-GUEST | K1a のゲストの観測手順 1〜3 (詳細1 §5) | 2026-12-09 | pc98emu `~/art/req224g/obs/` (main b4f1cec)。NP21/W (GFX=pc98) で「gfx2draw PASS rc=0 points=9」、P1〜P9 の色と disp_page/access_page が詳細1 の表と一致、stale 3 つ -11、leave の後 0/0。閉鎖台帳への移動はユーザー指示 2026-12-11「受け入れ済みはアーカイブ」。 |
+| GFX2-K1A-RA266 | K1a の実機の着地 (詳細1 §5 の観測手順 4、Ra266 の標準4面で gfx2draw の 9 点の図柄が表示される事) | 2026-12-11 | `~/os32-tmp/evidence/2026-12-11/gfx2-k1a-ra266-pm/RESULT.md` (main 5868cf5)。9 点ともカメラで表示、PASS points=9、黒の点の枠はディスプレイの OSD (ユーザー確認)。作業の票は TASK_GFX_LIB2。移動はユーザー指示 2026-12-11。 |
 
 ## gfx2 波 0 の現行不具合
 
