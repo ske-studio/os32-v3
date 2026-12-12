@@ -184,6 +184,30 @@ int gfx2_draw_extended(GX *g, GXSurface *dst, GXSurface *src,
            cmd == &composite.h ? -29 : 3;
 }
 
+extern int rust_video(void);
+
+int gfx2_video_create(u32 a, u32 ag, u32 fmt, u32 w, u32 h, GFX2_VideoAllocation *out)
+{
+    return a == 7 && ag == 11 && fmt == 3 && w == 5 && h == 9 &&
+           out == (GFX2_VideoAllocation *)0x1100 ? -31 : 1;
+}
+
+int gfx2_video_free(u32 a, u32 ag, GFX2_VideoAllocation *out)
+{
+    return a == 7 && ag == 11 && out == (GFX2_VideoAllocation *)0x1100 ? -32 : 1;
+}
+
+int gfx2_video_upload(GX *g, const GFX2_VideoUpload *cmd)
+{
+    return g == (GX *)0x2200 && cmd == (const GFX2_VideoUpload *)0x3300 ? -33 : 1;
+}
+
+int gfx2_video_blit(GX *g, GXSurface *dst, const GFX2_VideoBlitArgs *args)
+{
+    return g == (GX *)0x2200 && dst == (GXSurface *)0x4400 &&
+           args == (const GFX2_VideoBlitArgs *)0x5500 ? -34 : 1;
+}
+
 int probe(void)
 {
     static const WmGfx from_c = { .version = 1, .size = sizeof(WmGfx), .copy_window = c_copy };
@@ -193,5 +217,6 @@ int probe(void)
     if (from_rust.copy_window(59, r, -67, 73) != -11) return 1;
     if (rust_fill(0, r, c) != -17) return 2;
     if (rust_extended(&composite.h) != -29) return 9;
+    if (rust_video()) return 10;
     return rust_call(&from_c);
 }

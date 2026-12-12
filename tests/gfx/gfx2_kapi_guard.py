@@ -16,6 +16,7 @@ EXPECTED = {
     'adapter_info': {'o': 'sizeof(GFX2_AdapterInfo)'},
     'adapter_gen': {'gen': '4'}, 'caps': {'o': '32'},
     'check_op': {'shape': 'sizeof(GFX2_Op)', 'how': '4'},
+    'surface_free_ref': {'gone': '4'},
     'surface_create': {'sid': '4'}, 'surface_desc': {'o': 'sizeof(GFX2_SurfaceDesc)'},
     'screen_surface': {'sid': '4'}, 'lock': {'va': '4', 'pitch': '4'},
     'submit': {'ops': '2*sizeof(GFX2_Op)', 'done': '4', 'fence': '4'},

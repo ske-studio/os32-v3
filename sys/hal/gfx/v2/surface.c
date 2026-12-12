@@ -86,7 +86,7 @@ int gfx2_surf_new(struct gfx2_adapter *a, u16 w, u16 h, u8 fmt, u8 pool,
     if (!s) return OS32_ERR_NOSPC;
     prior = *s;
     /* Preserve the free slot's generation until creation commits. */
-    s->adapter = a->index; s->owner = owner;
+    s->adapter = a->index; s->alloc_ag = a->gen; s->owner = owner;
     s->w = w; s->h = h; s->fmt = fmt; s->pool = pool; s->usage = usage;
     s->pitch = pitch; s->bytes = bytes;
     if (pool == GFX2_POOL_VRAM) {
@@ -280,6 +280,15 @@ int gfx2_surface_create(u32 adapter, u16 w, u16 h, u8 fmt, u8 pool, u8 usage, u3
     return rc;
 }
 
+static int surf_release(struct gfx2_surf *s)
+{
+    if (s->scan_ref || !surf_done(s)) {
+        (void)gfx2_surf_state_set(s, GFX2_ST_CLOSING);
+        return 0;
+    }
+    return gfx2_surf_destroy(s);
+}
+
 int gfx2_surface_free(u32 sid)
 {
     struct gfx2_caller c;
@@ -291,11 +300,28 @@ int gfx2_surface_free(u32 sid)
     if (s->flags & GFX2_SF_ALIAS) return OS32_ERR_INVAL;
     if (s->state == GFX2_ST_LOCKED_RO || s->state == GFX2_ST_LOCKED_RW) return OS32_ERR_BUSY;
     if (s->state == GFX2_ST_CLOSING || s->state == GFX2_ST_QUAR) return OS32_ERR_INVAL;
-    if (s->scan_ref || !surf_done(s)) {
-        (void)gfx2_surf_state_set(s, GFX2_ST_CLOSING);
-        return 0;
-    }
-    return gfx2_surf_destroy(s);
+    return surf_release(s);
+}
+
+int gfx2_surface_free_ref(u32 a, u32 alloc_ag, u32 sid, u32 sg, u32 *gone)
+{
+    struct gfx2_surf *s = &gfx2_surfs[sid & (GFX2_MAX_SURFACES - 1)];
+    struct gfx2_caller c;
+    int rc;
+    if (!gone) return OS32_ERR_INVAL;
+    rc = gfx2_caller_get(&c);
+    if (rc) return rc;
+    *gone = 1;
+    if (!sid || s->sid != sid || s->state == GFX2_ST_FREE ||
+        s->state == GFX2_ST_CLOSING || s->state == GFX2_ST_QUAR) return OS32_ERR_STALE;
+    *gone = 0;
+    if (s->flags & GFX2_SF_ALIAS) return OS32_ERR_INVAL;
+    if (s->gen != sg || s->adapter != a || s->alloc_ag != alloc_ag) return OS32_ERR_STALE;
+    if (s->owner != c.owner) return OS32_ERR_BUSY;
+    if (s->state == GFX2_ST_LOCKED_RO || s->state == GFX2_ST_LOCKED_RW) return OS32_ERR_BUSY;
+    rc = surf_release(s);
+    if (!rc) *gone = 1;
+    return rc;
 }
 
 int gfx2_surface_desc(u32 sid, GFX2_SurfaceDesc *out)

@@ -92,13 +92,3 @@ int gfx2_check_actual(u32 a, u32 gen, const GFX2_Op *op, u32 *how)
     if (!rc) *how = ex.how;
     return rc;
 }
-
-int gfx2_surface_free_ref(u32 a, u32 alloc_ag, u32 sid, u32 sg, u32 *gone)
-{
-    (void)a;
-    (void)alloc_ag;
-    (void)sid;
-    (void)sg;
-    (void)gone;
-    return OS32_ERR_NOSYS;
-}

@@ -46,7 +46,7 @@ struct gfx2_adapter {
     u32 restore_on_leave;                /* C12 */
 };   /* 同期層の ctx は持たない。gfx2_sync_get で毎回引く (P1-2) */
 struct gfx2_surf {
-    u32 sid, gen, adapter, owner, state; /* C4 だけが書く (state は C7 の lock/unlock も gfx2_surf_state_set 経由で) */
+    u32 sid, gen, adapter, alloc_ag, owner, state; /* C4 だけが書く (state は C7 の lock/unlock も gfx2_surf_state_set 経由で) */
     u16 w, h; u8 fmt, pool, usage, tiling; u32 pitch, bytes, gpu_off;  /* C4 (作成の時だけ) */
     u32 last_write, last_read;           /* C3 だけ (gfx2_fence_note) */
     u16 scan_ref, flags;                 /* C4 (scan_ref_get/put)。flags: GFX2_SF_ALIAS 1 (C4)・GFX2_SF_KEEP 2 (C4・C15) */

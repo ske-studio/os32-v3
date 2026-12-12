@@ -244,3 +244,16 @@ pub unsafe extern "C" fn probe_fill(table: *const u32, r: GXRect, c: GXColor) ->
     if import_rust_fill(table)(core::ptr::null_mut(), r, c) != -17 { return 7; }
     import_gfx2_draw_fill(table)(core::ptr::null_mut(), r, c)
 }
+
+#[no_mangle]
+pub unsafe extern "C" fn rust_video() -> i32 {
+    let out = 0x1100 as *mut GFX2_VideoAllocation;
+    let g = 0x2200 as *mut gfx2::GX;
+    if gfx2_video_create(7, 11, 3, 5, 9, out) != -31 ||
+       gfx2_video_free(7, 11, out) != -32 ||
+       gfx2_video_upload(g, 0x3300 as *const GFX2_VideoUpload) != -33 ||
+       gfx2_video_blit(g, 0x4400 as *mut GXSurface, 0x5500 as *const GFX2_VideoBlitArgs) != -34 {
+        return 10;
+    }
+    0
+}

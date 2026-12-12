@@ -227,6 +227,8 @@ def verify_fixed_plans(rows, inventory):
     S = L | K | B | {("src_owner", "local")}
     gfx = {("gfx_provider_boundary", cfg) for cfg in ("pc98", "powermac")}
     session = {("gfx2_session_switch", "pc98"), ("gfx2_of_session", "powermac")}
+    video = {("gfx2_video_alloc", cfg) for cfg in ("pc98", "powermac")}
+    display = session | {("gfx_provider_boundary", "powermac"), ("gfx2_video_alloc", "powermac")}
     packed = {("gfx2_packed_core", "pc98"), ("gfx2_draw_backing", "pc98"),
               ("gfx2_draw_backing", "powermac"), ("gfx2_transfer_edges", "pc98"),
               ("gfx2_transfer_edges", "powermac")}
@@ -252,8 +254,8 @@ def verify_fixed_plans(rows, inventory):
         ("sys/dev/net/ne2000/ne2000_io.asm", M | I | L | K, H, P, False, False),
         ("sys/platform/powermac/system.c", M | I, H, P, False, False),
         ("sys/platform/powermac/apm.c", M | I, H, P, False, False),
-        ("sys/platform/powermac/display_provider.c", M | I | session | {("gfx_provider_boundary", "powermac")}, H, P, False, False),
-        ("sys/hal/gfx/gfx_scroll.c", M | I | L | C | K | gfx | session | bind | packed, H, P, False, False),
+        ("sys/platform/powermac/display_provider.c", M | I | display, H, P, False, False),
+        ("sys/hal/gfx/gfx_scroll.c", M | I | L | C | K | gfx | session | bind | packed | video, H, P, False, False),
         ("userland/diag/faulttest.c", M | I | Q | C, H, [], True, False),
         ("lib/lz4.c", M | I | Q | L | C | K, H, P, True, False),
         ("userland/shell/cmd_dir.c", M | I | Q | L | C | {("input_exec_command", "pc98")}, H, T, True, False),
@@ -381,7 +383,7 @@ def verify_fixed_plans(rows, inventory):
                          patch("tools.ownership_images.image_dependencies", side_effect=AssertionError("unexpected media graph")):
                         _, related = select_checks(rows, rows, {paths: "M"}, inventory, {}, result,
                                                    "main", media_paths=set())
-                    check(related[paths] == session | {("gfx_provider_boundary", "powermac")}, "display functional check")
+                    check(related[paths] == display, "display functional check")
                 if paths == gdt + " " + iso:
                     _, related = select_checks(rows, rows, {p: "M" for p in (gdt, iso)}, inventory, {},
                                                result, "main")
@@ -412,18 +414,18 @@ def verify_fixed_plans(rows, inventory):
                 if row["id"] in ("include_layers", "c_dialect", "link_layers", "gfx_provider_boundary",
                                  "gfx2_session_switch", "gfx2_packed_core", "gfx2_draw_backing", "gfx2_transfer_edges", "gfx2_pc98_bind",
                                  "gfx2_plan_actual", "gfx2_pc98_pixels", "gfx2_pc98_window", "gfx2_pegc_draw", "gfx2_cirrus_draw",
-                                 "gfx2_trident_draw", "gfx2_gf_display", "gfx2_gf_route", "gfx2_of_session"):
+                                 "gfx2_trident_draw", "gfx2_gf_display", "gfx2_gf_route", "gfx2_of_session", "gfx2_video_alloc"):
                     block = block.replace('  "' + gfx_path + '",\n', '')
                 changed.append(block)
             new_text = "[[check]]".join([blocks[0], *changed])
             write(registry_path, new_text)
             head = commit()
             new_rows = validate(tomllib.loads(new_text)["check"])
-            result = plan(base, head, M | I | B | R | L | C | K | gfx | session | bind | packed,
+            result = plan(base, head, M | I | B | R | L | C | K | gfx | session | bind | packed | video,
                           full_products, candidate_rows=new_rows)
             deleted, _ = select_checks(new_rows, rows, {gfx_path:"D"}, read_inventory(root, head),
                                        {gfx_path:read_inventory(root, base)}, result, "main", media_paths=set())
-            check({tuple(k) for k in deleted["entries"]} - weekly == M | I | B | L | C | K | gfx | session | bind | packed,
+            check({tuple(k) for k in deleted["entries"]} - weekly == M | I | B | L | C | K | gfx | session | bind | packed | video,
                   "old source registration lost")
             reset()
             renamed = "sys/arch/x86/kernel/renamed.c"

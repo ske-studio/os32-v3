@@ -182,7 +182,8 @@ def verify_slots(config, cc, flags, work):
         if suffix == "sys/hal/gfx/v2/surface.c":
             retained = work / "lookup.o"
             subprocess.run([cc.with_name(cc.name.replace("gcc", "ld")), "-r", "--gc-sections",
-                            "-u", "gfx2_surf_get", obj, "-o", retained], check=True)
+                            "-u", "gfx2_surf_get", "-u", "gfx2_surface_free_ref",
+                            "-u", "gfx2_surface_free", "-u", "gfx2_find_alias", obj, "-o", retained], check=True)
             obj = retained
         inputs.append(obj)
     exec_src, args = objects[by_name["exec.c"][0]]
@@ -197,7 +198,7 @@ def verify_slots(config, cc, flags, work):
                     *inputs, "-lc", "-lgcc", "-Wl,--wrap=gfx2_adapter_get", "-o", work / "slots"], check=True)
     result = subprocess.run(["qemu-ppc" if ppc else "qemu-i386", work / "slots"], timeout=30)
     if result.returncode:
-        raise Failure({4: "extended command length or code", 5: "slot 360 code mismatch",
+        raise Failure({1: "slot 363 release", 4: "extended command length or code", 5: "slot 360 code mismatch",
                        7: "slot address mismatch", 10: "WM table acquisition",
                        11: "WM normal shell text context", 12: "WM invalid normal context",
                        13: "WM unmarked context accepted", 14: "WM same-generation handler rejected",

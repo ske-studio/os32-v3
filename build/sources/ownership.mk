@@ -1260,6 +1260,7 @@ OWN_COMPILE += userland/lib/gfx/v2/queue.c|pc98|powermac
 OWN_COMPILE += userland/lib/gfx/v2/raster.c|pc98|powermac
 OWN_COMPILE += userland/lib/gfx/v2/surface.c|pc98|powermac
 OWN_COMPILE += userland/lib/gfx/v2/transfer.c|pc98|powermac
+OWN_COMPILE += userland/lib/gfx/v2/video_frame.c|pc98|powermac
 OWN_COMPILE += userland/lib/host/host_call.c|pc98
 OWN_COMPILE += userland/lib/host/libos32host.c|pc98
 OWN_COMPILE += userland/lib/input/input_bind.c|pc98

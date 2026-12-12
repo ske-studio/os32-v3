@@ -469,7 +469,9 @@ void drive(int which)
     passed();
 }
 
+#ifndef GFX2_VIDEO_ALLOC_OF
 __asm__(".globl _start\n_start: mov 8(%esp),%eax\n movzbl (%eax),%eax\n push %eax\n call drive");
+#endif
 
 int gfx2_gart_alloc(struct gfx2_adapter *a,struct gfx2_surf *s,u32 owner) {__builtin_trap();}
 

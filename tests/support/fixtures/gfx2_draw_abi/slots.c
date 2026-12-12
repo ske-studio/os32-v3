@@ -37,6 +37,7 @@ int gfx2_display_enter(u32 mode, u32 *a, u32 *gen)
 { return gfx_enter_for(APP_ID_SHELL, mode, a, gen); }
 int gfx2_display_leave(u32 a) { return gfx_leave_for(APP_ID_SHELL, a); }
 
+static u32 gone_words[3] = {0x12345678, ~0u, 0x87654321};
 static u32 words[2] = {0xcafebabe, 0x1234abcd};
 static GFX2_ExtCaps slot_caps;
 static union { GFX2_ExtHeader h; GFX2_MaskedRop m; GFX2_Composite c; } payload;
@@ -136,7 +137,6 @@ int appslot_gfx_arm(u32 enable) { (void)enable; return OS32_ERR_BUSY; }
 i32 gfx_screen_owner(void) { return APP_ID_SHELL; }
 void *kmemset(void *dst, int value, u32 n) { return __builtin_memset(dst, value, n); }
 void *kmemcpy(void *dst, const void *src, u32 n) { return __builtin_memcpy(dst, src, n); }
-struct gfx2_surf *gfx2_find_alias(u32, u32, u32) { __builtin_trap(); }
 int display_provider_shadow_push(int, int, int, int) { __builtin_trap(); }
 int appslot_gui_present_ok(void) { return 1; }
 int display_provider_present_ok(void) { return 1; }
@@ -194,6 +194,7 @@ int ring3_user_range_ok(u32 p, u32 n)
 }
 int ring3_user_ranges_writable(u32 va, u32 la, u32 vb, u32 lb)
 {
+    if (va == (u32)&gone_words[1]) return la == 4 && !vb && !lb;
     if (va == (u32)&slot_caps) return la == sizeof(slot_caps) && !vb && !lb;
     if (va == (u32)&session.value) return la == sizeof(session.value) && !vb && !lb;
     if (va == (u32)words && la == sizeof(words)) return !vb && !lb;
@@ -510,8 +511,18 @@ int probe(void)
                                            .ctx = &gfx2_adapters[3], .gen = 17,
                                            .flags = GFX2_AF_ACTIVE, .heads = 1};
     if (initialize(&table)) return 7;
-    if (table.gfx2_surface_free_ref(1, 2, 3, 4, words) != OS32_ERR_NOSYS ||
-        words[0] != 0xcafebabe) return 1;
+    if (table.gfx2_surface_free_ref(1, 2, 3, 4, &gone_words[1]) != OS32_ERR_STALE ||
+        gone_words[0] != 0x12345678 || gone_words[1] != 1 || gone_words[2] != 0x87654321) return 1;
+    target = (struct gfx2_surf){.sid=1, .gen=4, .adapter=3, .alloc_ag=16,
+                               .state=GFX2_ST_IDLE, .scan_ref=1};
+    if (table.gfx2_surface_free_ref(3, 17, 1, 4, &gone_words[1]) != OS32_ERR_STALE ||
+        gone_words[0] != 0x12345678 || gone_words[1] || gone_words[2] != 0x87654321 ||
+        target.state != GFX2_ST_IDLE) return 1;
+    gone_words[1] = ~0u;
+    if (table.gfx2_surface_free_ref(3, 16, 1, 4, &gone_words[1]) ||
+        gone_words[0] != 0x12345678 || gone_words[1] != 1 || gone_words[2] != 0x87654321 ||
+        target.state != GFX2_ST_CLOSING) return 1;
+    target = (struct gfx2_surf){0};
     if (table.gfx2_display_enter(0, words, words + 1) != 0 ||
         words[0] != 3 || words[1] != 17) return 2;
     if (table.gfx2_display_enter(0, words, words) != OS32_ERR_INVAL) return 3;
