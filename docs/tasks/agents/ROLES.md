@@ -60,6 +60,7 @@
 timeout 7100 codex exec -m gpt-6.3-astra -c service_tier='"priority"' -s workspace-write -C <worktree> \
     --add-dir /home/hight/os32-v3/.git --add-dir /home/hight/os32-tmp \
     -c sandbox_workspace_write.network_access=true "<依頼文>" < /dev/null > <ログ> 2>&1
+#   推論の強さ (effort) は ~/.codex/config.toml の model_reasoning_effort = "high" (ユーザー指示 2026-12-12「次からcodexのeffortをhighに」。前は medium)。
 #   レビューは -m gpt-6.2-sol (-s read-only)、機械的な作業は -m gpt-6.1-terra。出力の `model:` 行でモデルを確かめる。`< /dev/null` と timeout は必ず付ける。
 #   sandbox は .git を読み取り専用にする — 実装者はコミットせず、PM が worktree の差分をコミットする
 #   (末尾は `Co-Authored-By: Codex <モデル名> <noreply@openai.com>`)。
