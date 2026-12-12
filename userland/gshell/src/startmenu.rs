@@ -274,11 +274,20 @@ pub fn confirm_halt(st: &mut GuiState) {
     );
 }
 
+/// メニューの矩形はタスクバーに届かない。押し込みが変わるときだけ Start も描き直す。
+fn set_kind(st: &mut GuiState, kind: u8) {
+    let pressed = start_pressed();
+    m().kind = kind;
+    if pressed != start_pressed() {
+        st.dirty_screen(crate::taskbar::start_rect(st));
+    }
+}
+
 fn set_open(st: &mut GuiState, kind: u8, r: Rect, nitems: usize) {
     let old = rect();
+    set_kind(st, kind);
     {
         let mm = m();
-        mm.kind = kind;
         mm.rect = r;
         mm.nitems = nitems;
         mm.cursor = 0;
@@ -297,9 +306,9 @@ pub fn close(st: &mut GuiState) {
     if r.is_empty() {
         return;
     }
+    set_kind(st, KIND_NONE);
     {
         let mm = m();
-        mm.kind = KIND_NONE;
         mm.rect = Rect::EMPTY;
         /* 走査待ちは取り消す。cache 自体は残し、`Refresh Programs` と
          * session の実行でだけ捨てる (契約 D2 は「捨ててよい」で必須ではない)。 */
@@ -828,4 +837,45 @@ pub fn refresh_if_hit(st: &GuiState, r: Rect) -> bool {
 #[inline]
 pub fn invalidate_cache() {
     m().progs_valid = false;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn start_damage_on_menu_and_confirmation_transitions() {
+        reset();
+        modal::reset();
+        let mut st = GuiState::NEW;
+        let start = crate::taskbar::start_rect(&st);
+
+        toggle_start(&mut st);
+        assert!(start_pressed());
+        assert!(st.screen_dirty.as_slice().contains(&start));
+
+        st.screen_dirty.clear();
+        assert!(!on_key(&mut st, SC_RETURN)); // Programs
+        assert!(start_pressed());
+        assert!(!st.screen_dirty.as_slice().contains(&start));
+
+        st.screen_dirty.clear();
+        assert!(on_button(&mut st, start.x, start.y)); // メニューの外
+        assert!(!start_pressed());
+        assert!(st.screen_dirty.as_slice().contains(&start));
+
+        for item in [IT_CUI, IT_HALT] {
+            toggle_start(&mut st);
+            let row = row_rect(m(), item);
+            st.screen_dirty.clear();
+            assert!(on_button(&mut st, row.x, row.y));
+            assert!(modal::is_open());
+            assert!(!start_pressed());
+            assert!(st.screen_dirty.as_slice().contains(&start));
+
+            st.screen_dirty.clear();
+            assert!(modal::on_key(&mut st, SC_ESC, 0, 0));
+            assert!(st.screen_dirty.as_slice().contains(&start));
+        }
+    }
 }
