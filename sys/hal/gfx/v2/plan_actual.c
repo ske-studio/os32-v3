@@ -442,28 +442,11 @@ __attribute__((noinline))
 bool gfx2_band_next(const struct gfx2_rect *clip, const struct gfx2_plan *p,
                     u32 *index, struct gfx2_rect *frag)
 {
-    u32 cols = (clip->w + p->tile_w - 1) / p->tile_w;
-    u32 rows = (clip->h + p->tile_h - 1) / p->tile_h;
-    if (*index >= cols * rows) return false;
-    u32 i = p->descending ? cols * rows - 1 - *index : *index;
-    ++*index;
-    i32 x = (i % cols) * p->tile_w, y = (i / cols) * p->tile_h;
-    *frag = (struct gfx2_rect){clip->x + x, clip->y + y, clip->w - x, clip->h - y};
-    if (frag->w > p->tile_w) frag->w = p->tile_w;
-    if (frag->h > p->tile_h) frag->h = p->tile_h;
+    struct gfx2_px_tile tile;
+    if (!gfx2_px_next(clip->w, clip->h, p->tile_w, p->tile_h, p->descending, index, &tile))
+        return false;
+    *frag = (struct gfx2_rect){clip->x + tile.x, clip->y + tile.y, tile.w, tile.h};
     return true;
-}
-
-/* Floor of the sample centre, shifted half a pixel for bilinear filtering. */
-static __attribute__((noinline)) i32 sample_at(u32 i, u32 src, u32 dst, bool filter)
-{
-    u32 product = i * src; /* Both operands fit in 16 bits. */
-    i32 base = product / dst, centre = 2u * (product % dst) + src;
-    if (filter) {
-        if ((u32)centre < dst) return base ? base - 1 : 0;
-        centre -= dst;
-    }
-    return base + centre / (2u * dst);
 }
 
 void gfx2_band_rect(const struct gfx2_ext_exec *r, const struct gfx2_plan *p, unsigned role,
@@ -480,13 +463,10 @@ void gfx2_band_rect(const struct gfx2_ext_exec *r, const struct gfx2_plan *p, un
     } else if (o->op == GFX2_OP_STRETCH || o->op == GFX2_OP_ALPHA) {
         bool filter = o->flags & GFX2_F_FILTER;
         u32 x = frag->x - o->dx, y = frag->y - o->dy;
-        i32 left = sample_at(x, o->sw, o->dw, filter);
-        i32 top = sample_at(y, o->sh, o->dh, filter);
-        i32 last = sample_at(x + frag->w - 1, o->sw, o->dw, filter);
-        i32 bottom = sample_at(y + frag->h - 1, o->sh, o->dh, filter);
-        if (filter && last + 1 < o->sw) ++last;
-        if (filter && bottom + 1 < o->sh) ++bottom;
-        *out = (struct gfx2_rect){o->sx + left, o->sy + top, last - left + 1, bottom - top + 1};
+        out->w = gfx2_px_span(x, frag->w, o->sw, o->dw, filter, &out->x);
+        out->h = gfx2_px_span(y, frag->h, o->sh, o->dh, filter, &out->y);
+        out->x += o->sx;
+        out->y += o->sy;
     } else {
         out->x += o->sx - o->dx;
         out->y += o->sy - o->dy;

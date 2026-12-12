@@ -8,11 +8,11 @@ static int registration(GX *g, u32 a, u32 ag)
     return g->a == a && g->ag == ag ? 0 : OS32_ERR_STALE;
 }
 
-static int wait_saved(GX *g, struct gx_queue *q)
+int gx_wait_saved(GX *g, struct gx_queue *q)
 {
     if (!q->fence) return 0;
     int rc = GX_CALL(g, fence_wait, g->a, q->fence, 1000);
-    if (!rc) q->fence = 0;
+    if (!rc) { q->completed = q->fence; q->fence = 0; }
     return rc;
 }
 
@@ -22,7 +22,7 @@ int gx_wait_prior(GX *g, u32 a, u32 ag, u32 f)
     if (rc) return rc;
     struct gx_queue *q = g->owner->queue;
     if (q->fence != f) return OS32_ERR_STALE;
-    return wait_saved(g, q);
+    return gx_wait_saved(g, q);
 }
 
 static int submit(GX *g, struct gx_queue *q, const GFX2_Op *ops, u32 n, u32 *done)
@@ -37,14 +37,14 @@ static int submit(GX *g, struct gx_queue *q, const GFX2_Op *ops, u32 n, u32 *don
 static int retry_one(GX *g, struct gx_queue *q, const GFX2_Op *op)
 {
     u32 how, done;
-    int rc = wait_saved(g, q);
+    int rc = gx_wait_saved(g, q);
     if (rc) return rc;
     rc = GX_CALL(g, check_actual, g->a, g->ag, op, &how);
     if (rc) return rc;
     if (how != GFX2_HOW_NOSUPPORT) {
         rc = submit(g, q, op, 1, &done);
         if (rc != OS32_ERR_NOSYS || done) return rc;
-        rc = wait_saved(g, q);
+        rc = gx_wait_saved(g, q);
         if (rc) return rc;
     }
     return gx_op_fallback(g, op);
@@ -90,7 +90,7 @@ int gfx2_draw_flush(GX *g)
 int gx_sync(GX *g)
 {
     int rc = gfx2_draw_flush(g);
-    return rc ? rc : wait_saved(g, g->owner->queue);
+    return rc ? rc : gx_wait_saved(g, g->owner->queue);
 }
 
 int gx_enqueue(GX *g, GFX2_Op op, const void *input, u32 bytes)

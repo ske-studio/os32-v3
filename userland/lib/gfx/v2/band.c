@@ -16,36 +16,25 @@ struct grid {
 static int smaller(int a, int b) { return a < b ? a : b; }
 static int larger(int a, int b) { return a > b ? a : b; }
 
-/* Split off the integral part before shifting to avoid a 64-bit division. */
-static u32 position(u32 i, u32 src, u32 dst, bool filter)
-{
-    u32 n = i * src, rem = 2 * (n % dst) + src;
-    u32 v = ((n / dst + rem / (2 * dst)) << 16) +
-            ((rem % (2 * dst)) << 15) / dst;
-    return filter ? (v < 32768 ? 0 : v - 32768) : v;
-}
-
 static GXRect samples(const struct gx_band *b, GXRect r)
 {
     bool filter = b->op->flags & GFX2_F_FILTER;
     GXRect s = b->sr, d = b->dr;
-    int x = r.x - d.x, y = r.y - d.y;
-    int l = position(x,s.w,d.w,filter) >> 16;
-    int t = position(y,s.h,d.h,filter) >> 16;
-    int u = position(x+r.w-1,s.w,d.w,filter) >> 16;
-    int v = position(y+r.h-1,s.h,d.h,filter) >> 16;
-    return (GXRect){s.x+l,s.y+t,smaller(u+1+filter,s.w)-l,smaller(v+1+filter,s.h)-t};
+    GXRect span;
+    i32 x, y;
+    span.w = gfx2_px_span(r.x-d.x,r.w,s.w,d.w,filter,&x);
+    span.h = gfx2_px_span(r.y-d.y,r.h,s.h,d.h,filter,&y);
+    span.x = s.x+x;
+    span.y = s.y+y;
+    return span;
 }
 
 static bool next(const struct grid *p, u32 *index, GXRect *r)
 {
     GXRect a = p->area;
-    u32 cols = (a.w+p->w-1)/p->w, total = cols*((a.h+p->h-1)/p->h);
-    if (*index == total) return false;
-    u32 i = p->reverse ? total-1-*index : *index;
-    ++*index;
-    int x = i%cols*p->w, y = i/cols*p->h;
-    *r = (GXRect){a.x+x,a.y+y,smaller(p->w,a.w-x),smaller(p->h,a.h-y)};
+    struct gfx2_px_tile tile;
+    if (!gfx2_px_next(a.w,a.h,p->w,p->h,p->reverse,index,&tile)) return false;
+    *r = (GXRect){a.x+tile.x,a.y+tile.y,tile.w,tile.h};
     return true;
 }
 
@@ -102,10 +91,10 @@ static int edge(GX *g, u32 sid, GXRect r, u32 cpp, u8 *data, bool put, struct sh
     }
     u32 done=0, f=0;
     int rc = GX_CALL(g,submit,g->a,&op,1,g->ag,&done,&f);
-    if (f) {
-        g->owner->queue->fence = f;
-        if (!rc) rc = GX_CALL(g,fence_wait,g->a,f,1000);
-        if (!rc) g->owner->queue->fence = 0;
+    struct gx_queue *q = g->owner->queue;
+    if (f && f != q->completed) {
+        q->fence = f;
+        if (!rc) rc = gx_wait_saved(g,q);
     }
     return rc;
 }
@@ -124,7 +113,7 @@ static int preflight(GX *g, const struct gx_band *b, struct grid *p)
         if (!p->dense) {
             /* Any surviving run can start at the last pixel. */
             if (r.x+r.w-1 > 32767) return OS32_ERR_NOSYS;
-            if (i != 1) continue;
+            if (r.w != p->w) continue;
             if (r.w > 1) {
                 GXRect one={r.x,r.y,1,1};
                 rc=edge(g,b->op->dst,one,p->dc,p->dst,true,&put);
@@ -140,26 +129,6 @@ static int preflight(GX *g, const struct gx_band *b, struct grid *p)
 static u8 *at(u8 *data, GXRect r, int x, int y, u32 cpp)
 {
     return data + (((u32)(y-r.y)*r.w + (x-r.x))*cpp);
-}
-
-static u32 blend(u32 a, u32 b, u32 weight)
-{
-    u32 result=0;
-    for (int k=0; k<32; k+=8) {
-        u32 x=(a>>k)&255, y=(b>>k)&255;
-        result |= ((x*(256-weight)+y*weight+128)>>8)<<k;
-    }
-    return result;
-}
-
-static u32 over(u32 s, u32 d, u32 opacity)
-{
-    u32 inv=255-gfx2_div255((s>>24)*opacity), result=0;
-    for (int k=0; k<32; k+=8) {
-        u32 c=gfx2_div255(((s>>k)&255)*opacity)+gfx2_div255(((d>>k)&255)*inv);
-        result |= (u32)smaller(c,255)<<k;
-    }
-    return result;
 }
 
 static u32 color(const struct gx_band *b, const struct grid *p, GXRect s, int x, int y)
@@ -183,7 +152,7 @@ static bool pixel(const struct gx_band *b, const struct grid *p, GXRect s, int i
         value=gfx2_px_read(b->input+j*b->pitch+i*p->dc,df);
     } else if (b->src) {
         bool filter=o->flags & GFX2_F_FILTER;
-        u32 fx=position(i,b->sr.w,b->dr.w,filter), fy=position(j,b->sr.h,b->dr.h,filter);
+        u32 fx=gfx2_px_position(i,b->sr.w,b->dr.w,filter), fy=gfx2_px_position(j,b->sr.h,b->dr.h,filter);
         int x=b->sr.x+(fx>>16), y=b->sr.y+(fy>>16);
         value=gfx2_px_read(at(p->src,s,x,y,p->sc),sf);
         if ((o->flags & GFX2_F_SRCKEY) && value>=o->skey.v && value<=o->skey.x) return false;
@@ -191,11 +160,9 @@ static bool pixel(const struct gx_band *b, const struct grid *p, GXRect s, int i
             u32 c=gfx2_to_argb(sf,value,b->palette);
             if (filter) {
                 int u=smaller(x+1,b->sr.x+b->sr.w-1), v=smaller(y+1,b->sr.y+b->sr.h-1);
-                u32 w=(fx>>8)&255;
-                c=blend(blend(c,color(b,p,s,u,y),w),
-                        blend(color(b,p,s,x,v),color(b,p,s,u,v),w),(fy>>8)&255);
+                c=gfx2_px_bilinear(c,color(b,p,s,u,y),color(b,p,s,x,v),color(b,p,s,u,v),fx,fy);
             } else if (o->op==GFX2_OP_ALPHA) {
-                c=over(c,gfx2_to_argb(df,gfx2_px_read(d,df),b->palette),o->fg.x);
+                c=gfx2_px_over(c,gfx2_to_argb(df,gfx2_px_read(d,df),b->palette),o->fg.x);
             }
             if (df==GFX2_FMT_INDEX8) value=gfx2_px_quantize(c,b->palette,b->colors);
             else gfx2_from_argb(df,c,&value);
@@ -205,31 +172,31 @@ static bool pixel(const struct gx_band *b, const struct grid *p, GXRect s, int i
     return true;
 }
 
-static int line(GX *g, const struct gx_band *b, struct grid *p, GXRect r)
+static int line(GX *g, const struct gx_band *b, struct grid *p)
 {
-    int x=b->dr.x, y=b->dr.y, sx=x<b->x2?1:-1, sy=y<b->y2?1:-1;
-    int dx=(b->x2-x)*sx, dy=(b->y2-y)*sy;
-    int major=larger(dx,dy), minor=smaller(dx,dy), e=2*minor-major;
-    int left=r.x+r.w, count=0;
-    for (int n=0; n<major; ++n) {
-        if (y==r.y && x>=r.x && x<r.x+r.w) {
-            left=smaller(left,x);
-            gfx2_px_write(p->dst+count*p->dc,b->desc[2].fmt,b->op->fg.v);
-            ++count;
+    GXRect a=p->area, run={0,0,0,1};
+    i32 x=b->dr.x, y=b->dr.y;
+    struct gfx2_px_line l=gfx2_px_line_init(b->x2-x,b->y2-y);
+    for (int n=0; n<l.major; ++n) {
+        if (x>=a.x && x<a.x+a.w && y>=a.y && y<a.y+a.h) {
+            if (!run.w) { run.x=x; run.y=y; }
+            run.x=smaller(run.x,x);
+            gfx2_px_write(p->dst+run.w*p->dc,b->desc[2].fmt,b->op->fg.v);
+            ++run.w;
         }
-        if (e>0) {
-            if (dx>=dy) y+=sy; else x+=sx;
-            e-=2*major;
+        gfx2_px_step(&l,&x,&y);
+        if (run.w && (n+1==l.major || y!=run.y || x<a.x || x>=a.x+a.w ||
+                      (x-a.x)/p->w!=(run.x-a.x)/p->w)) {
+            int rc=edge(g,b->op->dst,run,p->dc,p->dst,true,NULL);
+            if (rc) return rc;
+            run.w=0;
         }
-        if (dx>=dy) x+=sx; else y+=sy;
-        e+=2*minor;
     }
-    return count ? edge(g,b->op->dst,(GXRect){left,r.y,count,1},p->dc,p->dst,true,NULL) : 0;
+    return 0;
 }
 
 static int render(GX *g, const struct gx_band *b, struct grid *p, GXRect r, GXRect s)
 {
-    if (b->op->op==GFX2_OP_LINE) return line(g,b,p,r);
     if (p->old) {
         int rc=edge(g,b->op->dst,r,p->dc,p->dst,false,NULL);
         if (rc) return rc;
@@ -327,7 +294,7 @@ int gx_run_band(GX *g, const struct gx_band *b)
     if (!(p.dst=calloc(1,p.dst_bytes))) goto out;
     rc=preflight(g,b,&p);
     if (!rc && p.saved) rc=walk(g,b,&p,true);
-    if (!rc) rc=walk(g,b,&p,false);
+    if (!rc) rc=o->op==GFX2_OP_LINE ? line(g,b,&p) : walk(g,b,&p,false);
 out:
     free(p.dst);
     free(p.saved);

@@ -23,10 +23,10 @@ ERRORS = {1: "open and caller identity", 2: "capacity flush and borrowed synchro
           11: "stop at failed fallback", 12: "empty queue and stale caller"}
 
 
-def verify_sdk(config, name, errors):
+def verify_sdk(config, name, errors, sources=SOURCES):
     if config == "pc98":
         headers = Path(os.environ.get("CROSS_DIR", "/home/hight/opt/cross")) / "i386-elf/include"
-        run_host(name, SOURCES, errors, gc_sections=True,
+        run_host(name, sources, errors, gc_sections=True,
                  cflags=("-U_FORTIFY_SOURCE", "-isystem", str(headers)))
         return
     cc = Path(os.environ.get("PPC_CROSS_DIR", "/home/hight/opt/cross-ppc")) / "bin/powerpc-elf-gcc"
@@ -36,7 +36,7 @@ def verify_sdk(config, name, errors):
                         "-std=gnu11", "-ffreestanding", "-O2", "-nostdlib", "-ffunction-sections",
                         "-Wl,--gc-sections", "-I.", "-Isys/hal/gfx/v2", "-Isys/platform/powermac", "-Isys/arch/ppc",
                         *include_flags(ROOT), f"tests/support/fixtures/gfx2/{name}.c",
-                        *SOURCES, "-lgcc", "-o", exe], check=True)
+                        *sources, "-lgcc", "-o", exe], check=True)
         rc = subprocess.run(["qemu-ppc", exe], timeout=30).returncode
         if rc:
             raise Failure("FAIL " + errors.get(rc, f"probe exit {rc}"))

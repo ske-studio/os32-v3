@@ -29,22 +29,6 @@ static int sample(const struct gfx2_view *v, u32 x, u32 y, u32 cpp, u32 *raw, u3
     return 0;
 }
 
-static u32 blend(u32 a, u32 b, u32 w)
-{
-    u32 out = 0, shift;
-    for (shift = 0; shift < 32; shift += 8) {
-        u32 av = (a >> shift) & 255u, bv = (b >> shift) & 255u;
-        out |= ((av * (256u - w) + bv * w + 128u) >> 8) << shift;
-    }
-    return out;
-}
-
-static u32 position(u32 i, u32 src, u32 dst)
-{
-    unsigned long long f = ((unsigned long long)(2u * i + 1u) * src * 65536u) / (2u * dst);
-    return f < 32768u ? 0 : (u32)(f - 32768u);
-}
-
 int gfx2_sw_stretch(const struct gfx2_exec *ex, struct gfx2_rect *touched)
 {
     const GFX2_Op *op = ex->op;
@@ -62,8 +46,8 @@ int gfx2_sw_stretch(const struct gfx2_exec *ex, struct gfx2_rect *touched)
             u32 pattern;
             int skip = !gfx2_pattern_pixel(ex, x, y, &pattern);
             if (!skip && (!(op->flags & GFX2_F_FILTER) || (op->flags & GFX2_F_SRCKEY))) {
-                sx = op->sx + (u32)(((unsigned long long)(2u * ix + 1u) * op->sw) / (2u * op->dw));
-                sy = op->sy + (u32)(((unsigned long long)(2u * iy + 1u) * op->sh) / (2u * op->dh));
+                sx = op->sx + gfx2_px_nearest(ix, op->sw, op->dw);
+                sy = op->sy + gfx2_px_nearest(iy, op->sh, op->dh);
                 rc = sample(&ex->sv, sx, sy, sf.cpp, &raw, &color); if (rc) return rc;
                 skip = (op->flags & GFX2_F_SRCKEY) && raw >= op->skey.v && raw <= op->skey.x;
             }
@@ -84,7 +68,7 @@ int gfx2_sw_stretch(const struct gfx2_exec *ex, struct gfx2_rect *touched)
                 continue;
             }
             if (op->flags & GFX2_F_FILTER) {
-                u32 fx = position(ix, op->sw, op->dw), fy = position(iy, op->sh, op->dh);
+                u32 fx = gfx2_px_position(ix, op->sw, op->dw, 1), fy = gfx2_px_position(iy, op->sh, op->dh, 1);
                 u32 x0 = fx >> 16, y0 = fy >> 16, x1, y1, a, b, c, d;
                 if (x0 >= op->sw) x0 = op->sw - 1;
                 if (y0 >= op->sh) y0 = op->sh - 1;
@@ -94,7 +78,7 @@ int gfx2_sw_stretch(const struct gfx2_exec *ex, struct gfx2_rect *touched)
                 rc = sample(&ex->sv, op->sx + x1, op->sy + y0, sf.cpp, &raw, &b); if (rc) return rc;
                 rc = sample(&ex->sv, op->sx + x0, op->sy + y1, sf.cpp, &raw, &c); if (rc) return rc;
                 rc = sample(&ex->sv, op->sx + x1, op->sy + y1, sf.cpp, &raw, &d); if (rc) return rc;
-                color = blend(blend(a, b, (fx >> 8) & 255u), blend(c, d, (fx >> 8) & 255u), (fy >> 8) & 255u);
+                color = gfx2_px_bilinear(a, b, c, d, fx, fy);
             }
             if (!(op->flags & GFX2_F_FILTER) && gfx2_same_format(ex)) value = raw;
             else { rc = gfx2_pack_dst(ex, color, &value); if (rc) return rc; }

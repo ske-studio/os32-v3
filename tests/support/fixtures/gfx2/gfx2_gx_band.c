@@ -2,6 +2,11 @@
  * for endpoint transfers and for the visible reference run. */
 #include "gx_provider.h"
 
+static int steps, waits;
+#define gfx2_px_step(l,x,y) (++steps, gfx2_px_step(l,x,y))
+#include "userland/lib/gfx/v2/band.c"
+#undef gfx2_px_step
+
 static u32 arena[256*1024], used;
 static int deny;
 void *malloc(size_t n)
@@ -46,6 +51,10 @@ static int create(u32 a,u16 w,u16 h,u8 fmt,u8 pool,u8 usage,u32 *sid)
 static int release(u32 sid) { ++released; return 0; }
 static int desc(u32 sid,GFX2_SurfaceDesc *out)
 {
+    if (sid==98) {
+        *out=(GFX2_SurfaceDesc){.sid=sid,.w=2048,.h=2048,.fmt=GFX2_FMT_XRGB8888};
+        return 0;
+    }
     if (sid==99) {
         *out=(GFX2_SurfaceDesc){.sid=sid,.w=40000,.h=1,.fmt=GFX2_FMT_XRGB8888};
         return 0;
@@ -69,7 +78,8 @@ static int actual(u32 a,u32 ag,const GFX2_Op *o,u32 *how)
     if (put || get) {
         ++checks;
         if (writes || o->pitch*(put?o->dh:o->sh)>8192) bad=1;
-        if (fault && put) return OS32_ERR_BUSY;
+        if (fault==2 && put && o->dw==2047) *how=0;
+        if (fault==1 && put) return OS32_ERR_BUSY;
     }
     return 0;
 }
@@ -89,13 +99,26 @@ static int send(u32 a,const GFX2_Op *ops,u32 n,u32 ag,u32 *done,u32 *f)
             else if (o->op==GFX2_OP_HOSTDATA) ++writes;
             else return OS32_ERR_NOSYS;
             if (n!=1 || o->pitch*(o->src?o->sh:o->dh)>8192 || o->dst==99) return bad=1;
+            if (o->dst==98) {
+                if (o->dw!=1 || o->dh!=1 || o->dx!=writes-1 || o->dy!=writes-1) bad=1;
+                *f=writes<=1024 ? 7 : 8;
+                *done=1;
+                return 0;
+            }
             return gfx2_submit(a,ops,n,ag,done,f);
         }
         return 0;
     }
     return gfx2_submit(a,ops,n,ag,done,f);
 }
+static int wait_edge(u32 a,u32 f,u32 timeout)
+{
+    if (f!=7+waits || writes!=1+1024*waits) bad=1;
+    ++waits;
+    return 0;
+}
 static KernelAPI api={
+    .gfx2_fence_wait=wait_edge,
     .caller_identity=identity,.gfx2_display_enter=enter,.gfx2_session_info=session,
     .gfx2_caps=caps,.gfx2_head_info=head,.gfx2_screen_surface=draw,.gfx2_surface_desc=desc,
     .gfx2_surface_create=create,.gfx2_surface_free=release,.gfx2_palette_get=palette,
@@ -187,6 +210,10 @@ int probe(void)
     deny=0;
     fault=1;
     if (gfx2_draw_copy(other,r,screen,r,NULL) || gfx2_draw_flush(g)!=OS32_ERR_BUSY || writes || reads) return 12;
+    fault=2;
+    GXColor key={GX_COLOR_ARGB,0xff000003};
+    if (gfx2_draw_copy(longrow,(GXRect){1,0,4095,1},longrow,(GXRect){0,0,4095,1},&key) ||
+        gfx2_draw_flush(g)!=OS32_ERR_NOSYS || reads || writes || bad) return 14;
     fault=0;
     current=99;
     GXSurface *big;
@@ -195,5 +222,11 @@ int probe(void)
         gfx2_draw_flush(g)!=OS32_ERR_NOSYS || reads || writes || bad) return 10;
     if (gfx2_draw_stretch(screen,(GXRect){0,0,W,1},big,(GXRect){0,0,40000,1},0) ||
         gfx2_draw_flush(g)!=OS32_ERR_NOSYS || reads || writes || bad) return 10;
+    current=98;
+    steps=0;
+    if (gfx2_draw_create(g,2048,2048,GFX2_FMT_XRGB8888,GX_USAGE_CPU,&big) ||
+        gfx2_draw_line(big,0,0,2048,2048,key) || gfx2_draw_flush(g) ||
+        steps!=2048 || writes!=2048) return 15;
+    if (waits!=2 || bad) return 16;
     return 0;
 }

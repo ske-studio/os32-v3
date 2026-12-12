@@ -58,4 +58,90 @@ static inline void gfx2_px_factors(u32 rule, u32 a, u32 b, u32 *fs, u32 *fd)
     }
 }
 
+/* Offsets from the clipped origin. Reverse the same grid, short tail included. */
+struct gfx2_px_tile { i32 x, y, w, h; };
+
+static inline int gfx2_px_next(u32 w, u32 h, u32 tw, u32 th, int reverse,
+                               u32 *index, struct gfx2_px_tile *tile)
+{
+    u32 cols = (w + tw - 1) / tw, rows = (h + th - 1) / th;
+    if (*index >= cols * rows) return 0;
+    u32 i = reverse ? cols * rows - 1 - *index : *index;
+    ++*index;
+    u32 x = i % cols * tw, y = i / cols * th;
+    *tile = (struct gfx2_px_tile){x, y, w - x < tw ? w - x : tw, h - y < th ? h - y : th};
+    return 1;
+}
+
+/* Split off the integral part before shifting to avoid a 64-bit division. */
+static inline u32 gfx2_px_position(u32 i, u32 src, u32 dst, int filter)
+{
+    u32 n = i * src, rem = 2 * (n % dst) + src;
+    u32 v = ((n / dst + rem / (2 * dst)) << 16) +
+            ((rem % (2 * dst)) << 15) / dst;
+    return filter ? (v < 32768 ? 0 : v - 32768) : v;
+}
+
+static inline u32 gfx2_px_nearest(u32 i, u32 src, u32 dst)
+{
+    return gfx2_px_position(i, src, dst, 0) >> 16;
+}
+
+static inline i32 gfx2_px_span(u32 i, u32 n, u32 src, u32 dst, int filter, i32 *start)
+{
+    *start = gfx2_px_position(i, src, dst, filter) >> 16;
+    u32 last = gfx2_px_position(i + n - 1, src, dst, filter) >> 16;
+    if (filter && last + 1 < src) ++last;
+    return last + 1 - *start;
+}
+
+static inline u32 gfx2_px_blend(u32 a, u32 b, u32 w)
+{
+    u32 out = 0, shift;
+    for (shift = 0; shift < 32; shift += 8) {
+        u32 av = (a >> shift) & 255u, bv = (b >> shift) & 255u;
+        out |= ((av * (256u - w) + bv * w + 128u) >> 8) << shift;
+    }
+    return out;
+}
+
+static inline u32 gfx2_px_bilinear(u32 a, u32 b, u32 c, u32 d, u32 fx, u32 fy)
+{
+    u32 w = (fx >> 8) & 255;
+    return gfx2_px_blend(gfx2_px_blend(a, b, w), gfx2_px_blend(c, d, w), (fy >> 8) & 255);
+}
+
+u32 gfx2_div255(u32 t);
+
+static inline u32 gfx2_px_over(u32 s, u32 d, u32 opacity)
+{
+    u32 inv = 255 - gfx2_div255((s >> 24) * opacity), result = 0;
+    for (int k = 0; k < 32; k += 8) {
+        u32 c = gfx2_div255(((s >> k) & 255) * opacity) + gfx2_div255(((d >> k) & 255) * inv);
+        result |= (c > 255 ? 255 : c) << k;
+    }
+    return result;
+}
+
+struct gfx2_px_line { i32 sx, sy, major, minor, error, xmajor; };
+
+static inline struct gfx2_px_line gfx2_px_line_init(i32 dx, i32 dy)
+{
+    i32 sx = dx < 0 ? -1 : 1, sy = dy < 0 ? -1 : 1;
+    dx *= sx;
+    dy *= sy;
+    i32 major = dx >= dy ? dx : dy, minor = dx >= dy ? dy : dx;
+    return (struct gfx2_px_line){sx, sy, major, minor, 2 * minor - major, dx >= dy};
+}
+
+static inline void gfx2_px_step(struct gfx2_px_line *l, i32 *x, i32 *y)
+{
+    if (l->error > 0) {
+        if (l->xmajor) *y += l->sy; else *x += l->sx;
+        l->error -= 2 * l->major;
+    }
+    if (l->xmajor) *x += l->sx; else *y += l->sy;
+    l->error += 2 * l->minor;
+}
+
 #endif

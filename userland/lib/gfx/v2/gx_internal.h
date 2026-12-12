@@ -14,7 +14,7 @@ struct GXSurface {
 struct gx_queue {
     GFX2_Op ops[GFX2_MAX_CMDS];
     u8 input[8192];
-    u32 count, bytes, fence;
+    u32 count, bytes, fence, completed;
 };
 struct GX {
     enum gx_kind kind;
@@ -39,6 +39,7 @@ int gx_bound_identity(GXSurface *s,u32 *a,u32 *ag,u32 *sid,u32 *sg);
 int gx_live(GX *g);
 int gx_surface_live(GXSurface *s);
 int gx_flush_prior(GX *owner,u32 a,u32 ag,u32 *unreaped);
+int gx_wait_saved(GX *g, struct gx_queue *q);
 int gx_wait_prior(GX *owner,u32 a,u32 ag,u32 f);
 struct gx_band {
     GXSurface *src, *aux, *dst;

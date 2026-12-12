@@ -277,6 +277,7 @@ int gx_screen_rebind(GX *g)
         g->screen = NULL;
         release_surfaces(g, 1);
         g->queue->count = g->queue->bytes = g->queue->fence = 0;
+        g->queue->completed = 0;
         g->candidate = g->pending_candidate = 0;
         g->ag = ag;
     }

@@ -7,10 +7,8 @@ int gfx2_sw_line_masked(const struct gfx2_exec *ex, struct gfx2_rect *touched, u
     const struct gfx2_view *v = &ex->dv;
     struct gfx2_fmt_info info;
     i32 x = op->dx, y = op->dy;
-    i32 dx = (i32)op->sx - x, dy = (i32)op->sy - y;
-    i32 sx = dx < 0 ? -1 : 1, sy = dy < 0 ? -1 : 1;
-    i32 major, minor, e, n;
-    int xmajor, rc;
+    struct gfx2_px_line line = gfx2_px_line_init(op->sx - x, op->sy - y);
+    int rc;
     i32 run_left = 0, run_y = 0, count = 0;
 
     touched->x = touched->y = touched->w = touched->h = 0;
@@ -18,13 +16,7 @@ int gfx2_sw_line_masked(const struct gfx2_exec *ex, struct gfx2_rect *touched, u
         return 0;
     rc = gfx2_fmt_info(v->fmt, &info);
     if (rc) return rc;
-    if (dx < 0) dx = -dx;
-    if (dy < 0) dy = -dy;
-    xmajor = dx >= dy;
-    major = xmajor ? dx : dy;
-    minor = xmajor ? dy : dx;
-    e = 2 * minor - major;
-    for (n = 0; n < major; ++n) {
+    for (i32 n = 0; n < line.major; ++n) {
         if (x >= ex->clip.x && y >= ex->clip.y &&
             x - ex->clip.x < ex->clip.w && y - ex->clip.y < ex->clip.h) {
             u8 *p;
@@ -60,17 +52,12 @@ int gfx2_sw_line_masked(const struct gfx2_exec *ex, struct gfx2_rect *touched, u
                 touched->w = right - touched->x; touched->h = bottom - touched->y;
             }
         }
-        if (e > 0) {
-            if (xmajor) y += sy; else x += sx;
-            e -= 2 * major;
-        }
-        if (xmajor) x += sx; else y += sy;
+        gfx2_px_step(&line, &x, &y);
         if (count && (y != run_y || x < ex->clip.x || x >= ex->clip.x + ex->clip.w)) {
             rc = gfx2_put_run(ex, run_left, run_y, count);
             if (rc) return rc;
             count = 0;
         }
-        e += 2 * minor;
     }
     return gfx2_put_run(ex, run_left, run_y, count);
 }
