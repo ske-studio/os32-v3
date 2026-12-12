@@ -926,6 +926,6 @@ sol の照合 r4（~/os32-tmp/run/gfx2-d8-fill-rv1/impl.log。リポジトリの
 
 **M2a-1 の実装で見つかった食い違いの埋め (2026-12-13)。**
 
-- **gshell の常駐の帯 (ユーザー決定「A.の後旧いものを削除してからもどしてみて」)。** M2a-1 では新旧の描画のライブラリが両方リンクされ、gshell が両機種で常駐の帯 (sbrk の上限 0x4B5000 から要る 64 KB を引いた所まで) を越える (PC-98 で 32,920 B、PowerMac で 11,872 B の不足、~/os32-tmp/run/gfx2-m2a1/LINK_LIST.md)。gshell だけ userland/gshell/Cargo.toml の release の opt-level を "s" にして収める。送り項目: 旧の描画の参照を外す段 (M2a-3 の scroll_op.rs、M2b-1 の fullscreen.rs) が済んだ後に opt-level を 2 に戻し、両機種で収まるかを測る。収まれば戻し、収まらなければ "s" のまま。速さの変化は M2-統合のゲストの受入 (窓の移動・スクロール) で見る。
+- **gshell の常駐の帯 (ユーザー決定「A.の後旧いものを削除してからもどしてみて」)。** M2a-1 では新旧の描画のライブラリが両方リンクされ、gshell が両機種で常駐の帯 (sbrk の上限 0x4B5000 から要る 64 KB を引いた所まで) を越える (PC-98 で 32,920 B、PowerMac で 11,872 B の不足、~/os32-tmp/run/gfx2-m2a1/LINK_LIST.md)。gshell だけ userland/gshell/Cargo.toml の release の opt-level を "s" にして収める。送り項目: 旧の描画の参照を外す段 (M2a-3 の scroll_op.rs、M2b-1 の fullscreen.rs) が済んだ後に opt-level を 2 に戻し、両機種で収まるかを測る。収まれば戻し、収まらなければ "s" のまま。
 - **再 enter の失敗 (PM 決定)。** 設定の保存の失敗の後の再 enter も失敗した時は、今の bool の戻りのまま serial に rc を出して GUI のループを終える。CUI への切替の処理は足さない (シングルタスク)。
 - **gserial の px の装置の見分け (PM 決定)。** 旧 screen_info の装置の印が GX に無いので、初期化済み・全画面の外・640×480・INDEX8 で見分ける。PEGC 以外の構成で誤って当たらないかを M2-統合のゲストの受入で確かめる。

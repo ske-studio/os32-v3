@@ -42,7 +42,7 @@ os32-font = { path = "../lib/font" }
 [workspace]
 
 [profile.release]
-opt-level = 2
+opt-level = "s"
 lto = true
 panic = "abort"
 
