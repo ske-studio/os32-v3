@@ -97,6 +97,7 @@ int paging_lease_unmap(struct addrspace *as, u32 va, u32 n)
 #endif
 u32 paging_current_cr3(void) { return cr3; }
 u32 paging_pte_flags(u32 va) { return 0; }
+#ifndef GFX2_REAL_PGALLOC
 u32 pgalloc_arena_end(void) { return PHYS / PAGE_SIZE + PAGES; }
 int pgalloc_alloc_n_owner(u32 owner, int n, u32 first, u32 end, u32 flags, u32 *pfn)
 {
@@ -122,6 +123,7 @@ int pgalloc_pin(u32 pfn, u32 n, u32 owner)
 { u32 i = pfn-PHYS/PAGE_SIZE; if (i >= PAGES || owners[i] != owner || n != 1) return 0; pins[i]++; return 1; }
 int pgalloc_unpin(u32 pfn, u32 n, u32 owner)
 { u32 i = pfn-PHYS/PAGE_SIZE; if (i >= PAGES || !pins[i] || owners[i] != owner || n != 1) return 0; pins[i]--; return 1; }
+#endif
 int caller_access_get_user(struct caller_access *out)
 { out->owner = app.owner; out->as = &app; out->app_id = 1; return 1; }
 i32 gfx_screen_owner(void) { return 1; }
@@ -143,7 +145,9 @@ int gfxsync_write_rows(GfxSyncCtx *c, u32 x, u32 y, u32 w, u32 h, const u8 *p, u
 #endif
 int gfxsync_flush(GfxSyncCtx *ctx) { return 0; }
 void kprintf(u8 attr, const char *fmt, ...) {}
+#ifndef GFX2_REAL_PGALLOC
 int ledger_owner_new(u32 kind, u32 id, const char *name, u32 *owner) { *owner=8; return 1; }
+#endif
 int v1_bridge_rebind(void) { return 0; }
 void gfx_policy_scan_changed(void) {}
 int appslot_gui_present_ok(void) { return 1; }

@@ -1,4 +1,14 @@
 /* D4 §5. Exercise the product planner with real SYSMEM surfaces. */
+#include "types.h"
+static unsigned int irq_save(void) { return 0; }
+static void irq_restore(unsigned int f) {}
+static void _stop(void) { __builtin_trap(); }
+#define IO_H
+#include "sys/kern/mm/pgalloc.c"
+#include "pgalloc_host_fixture.h"
+int paging_boot_context(void) { return 1; }
+
+#define GFX2_REAL_PGALLOC
 #define _start backing_fixture_entry
 #include "gfx2_backing.c"
 #undef _start
@@ -21,10 +31,129 @@ int __wrap_pgalloc_alloc_n_owner(u32 owner, int n, u32 first, u32 end, u32 flags
     return __real_pgalloc_alloc_n_owner(owner, n, first, end, flags, pfn);
 }
 
+static u32 resolutions, begins, drops, freed_owner, freed_pfn, freed_pages;
+static struct gfx2_surf *planes[3];
+
+int __real_pgalloc_free_n_owner(u32, u32, int);
+int __wrap_pgalloc_free_n_owner(u32 owner, u32 pfn, int n)
+{
+    drops++;
+    freed_owner = owner;
+    freed_pfn = pfn;
+    freed_pages = n;
+    return __real_pgalloc_free_n_owner(owner, pfn, n);
+}
+
+int __real_video_plan_input(u32, u32, const struct caller_access *, const GFX2_VideoFrame *,
+                            struct video_plan *);
+int __wrap_video_plan_input(u32 a, u32 ag, const struct caller_access *caller,
+                            const GFX2_VideoFrame *f, struct video_plan *p)
+{
+    resolutions++;
+    return __real_video_plan_input(a, ag, caller, f, p);
+}
+
+int __real_video_begin(struct gfx2_surf *, u32);
+int __wrap_video_begin(struct gfx2_surf *s, u32 access)
+{
+    begins++;
+    return __real_video_begin(s, access);
+}
+
+static void paint(u8 value)
+{
+    for (u32 i = 0; i < 3; i++) {
+        struct gfx2_surf *s = planes[i];
+        for (u32 y = 0; y < s->h; y++)
+            kmemset(s->kva + y * s->pitch, value, s->w);
+    }
+}
+
 static int wait(void *ctx, u32 f, u32 dl)
 {
+    if (f != 1 || dl != GFX2_VIDEO_DL_US) return OS32_ERR_IO;
     waits++;
-    return OS32_ERR_IO;
+    paint(93);
+    return 0;
+}
+
+static int state(void *ctx, u32 *completed, u32 *failed)
+{
+    *completed = waits;
+    *failed = 0;
+    return 0;
+}
+
+static int packed(const struct video_read_view *v, u8 value)
+{
+    if (v->fmt != GFX2_VIDEO_FMT_I420 || v->w != 3 || v->h != 3 || v->n != 3 ||
+        v->alloc_owner != LEDGER_OWNER_KERNEL || v->npages != 1 ||
+        v->snapshot[0] != (u8 *)P2V(v->pfn * PAGE_SIZE)) return 0;
+    const u8 *p = v->snapshot[0];
+    for (u32 i = 0; i < 3; i++) {
+        u32 size = i ? 2 : 3;
+        if (v->pitch[i] != size || v->snapshot[i] != p || v->live[i].s != planes[i]) return 0;
+        for (u32 j = 0; j < size * size; j++)
+            if (*p++ != value) return 0;
+    }
+    return 1;
+}
+
+static int filled(const struct video_read_view *v, u8 value)
+{
+    for (u32 i = 0; i < sizeof(*v); i++)
+        if (((const u8 *)v)[i] != value) return 0;
+    return 1;
+}
+
+static int drop(struct video_read_view *v)
+{
+    u32 pfn = v->pfn, n = v->npages;
+    drops = 0;
+    return !video_drop_snapshot(v) && filled(v, 0) && !video_drop_snapshot(v) &&
+           drops == 1 && freed_owner == LEDGER_OWNER_KERNEL && freed_pfn == pfn && freed_pages == n;
+}
+
+static int snapshots(struct video_request *req)
+{
+    struct video_read_view first, second, sentinel;
+    struct video_plan p;
+    GFX2_VideoFrame *f = &req->cmd.upload.f;
+    u32 a = req->a, ag = req->ag, owner = LEDGER_OWNER_KERNEL;
+    kmemset(&sentinel, 0xa5, sizeof(sentinel));
+    f->fmt = 0;
+    if (video_snapshot(a, ag, &req->caller, f, owner, &sentinel) != OS32_ERR_INVAL ||
+        allocations || !filled(&sentinel, 0xa5)) return 23;
+    f->fmt = GFX2_VIDEO_FMT_NV12;
+    if (video_snapshot(a, ag, &req->caller, f, owner, &sentinel) != OS32_ERR_INVAL ||
+        allocations || !filled(&sentinel, 0xa5)) return 23;
+
+    f->fmt = GFX2_VIDEO_FMT_I420;
+    paint(17);
+    resolutions = begins = 0;
+    if (video_snapshot(a, ag, &req->caller, f, owner, &first) || !packed(&first, 93) ||
+        waits != 1 || begins != 3 || resolutions != 1) return 24;
+    paint(42);
+    if (video_plan_input(a, ag, &req->caller, f, &p)) return 25;
+    for (u32 i = 0; i < p.n; i++)
+        if (video_begin(p.plane[i].s, GFX2_CPU_R)) return 25;
+    resolutions = begins = 0;
+    if (video_snapshot_fill(&p, f, owner, &second) || begins || resolutions ||
+        !packed(&second, 42) || !packed(&first, 93)) return 25;
+    for (u32 i = 0; i < p.n; i++)
+        gfx2_cpu_end(p.plane[i].s, GFX2_CPU_R, NULL);
+    if (video_snapshot(a, ag, &req->caller, f, owner, &sentinel) != OS32_ERR_NOSPC ||
+        !filled(&sentinel, 0xa5)) return 26;
+    planes[2]->flags = GFX2_SF_KEEP;
+    allocations = 0;
+    if (video_snapshot(a, ag, &req->caller, f, owner, &sentinel) != OS32_ERR_NOSYS ||
+        allocations || !filled(&sentinel, 0xa5)) return 29;
+    planes[2]->flags = 0;
+    for (u32 i = 0; i < 3; i++)
+        if (gfx2_surface_free(f->p[i].sid)) return 27;
+    if (!packed(&first, 93) || !packed(&second, 42)) return 27;
+    if (!drop(&first) || !drop(&second)) return 28;
+    return 0;
 }
 
 static int plan(const struct video_request *req, struct video_plan *p)
@@ -35,14 +164,20 @@ static int plan(const struct video_request *req, struct video_plan *p)
 
 static int cases(void)
 {
+    /* Three surfaces and two packed copies exhaust the executable arena. */
+    u32 owner;
+    host_pool_boot((MEM_PHYS_EXEC_FLOOR + 5 * PAGE_SIZE) / 1024);
+    if (!ledger_owner_new(LEDGER_KIND_AS, 1, "video", &owner)) return 10;
+    app.owner = owner;
     if (gfx2_adapter_register(display_provider_for(&v1), GFX2_AF_ACTIVE)) return 10;
     struct gfx2_adapter *a = gfx2_active();
     static GfxBackendV2 be;
     be = *a->be;
     be.fence_wait = wait;
+    be.fence_state = state;
     a->be = &be;
     fd = host_call(356, (uptr)"video-order", 0);
-    if (fd < 0 || host_call(93, fd, PAGES * PAGE_SIZE) || map_pages(PHYS, PAGES * PAGE_SIZE, 0))
+    if (fd < 0 || host_call(93, fd, PAGES * PAGE_SIZE) || map_pages(MEM_PHYS_EXEC_FLOOR, 5 * PAGE_SIZE, 0))
         return 10;
     struct video_request req = {
         .a = a->index, .ag = a->gen, .code = GFX2_EXT_VIDEO_UPLOAD,
@@ -51,7 +186,7 @@ static int cases(void)
                        .in = {{0x10000, 1, 8, 20}, {0x20000, 2, 5, 9}, {0x30ff4, 3, 7, 12}}}
     };
     GFX2_VideoFrame *f = &req.cmd.upload.f;
-    struct gfx2_surf *s[3];
+    struct gfx2_surf **s = planes;
     struct video_plan p;
     for (u32 i = 0; i < 3; i++) {
         u32 sid, size = i ? 2 : 3;
@@ -146,7 +281,8 @@ static int cases(void)
         for (u32 j = 0; j < s[i]->bytes; j++)
             if (s[i]->kva[j] != 0x5a) return 22;
     }
-    return 0;
+    req.ag--;
+    return snapshots(&req);
 }
 
 void _start(void)

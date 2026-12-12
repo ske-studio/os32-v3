@@ -33,11 +33,25 @@ struct video_plan {
     u32 colors;
 };
 
+struct video_read_view {
+    u32 fmt, w, h, n;
+    struct video_view live[3];
+    const u8 *snapshot[3];
+    u32 pitch[3];
+    u32 alloc_owner, pfn, npages;
+};
+
 int video_plan(const struct video_request *req, struct video_plan *out);
 int video_plan_input(u32 a, u32 ag, const struct caller_access *caller,
                      const GFX2_VideoFrame *f, struct video_plan *out);
 int video_begin(struct gfx2_surf *s, u32 access);
 int video_bytes(const struct caller_access *caller, const struct video_view *v,
                 u32 write, u32 row, u32 off, u8 *buf, u32 len);
+
+int video_snapshot(u32 a, u32 ag, const struct caller_access *caller,
+                   const GFX2_VideoFrame *f, u32 layer_owner, struct video_read_view *out);
+int video_snapshot_fill(const struct video_plan *p, const GFX2_VideoFrame *f,
+                        u32 layer_owner, struct video_read_view *out);
+int video_drop_snapshot(struct video_read_view *v);
 
 #endif

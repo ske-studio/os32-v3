@@ -1214,6 +1214,7 @@ config_sources = { pc98 = [
   "sys/hal/gfx/v2/v1_shim.c",
   "sys/hal/gfx/v2/video.h",
   "sys/hal/gfx/v2/video_plan.c",
+  "sys/hal/gfx/v2/video_snapshot.c",
   "sys/hal/gfx/v2/vram_heap.c",
   "sys/hal/gfx/v2/window_copy.c",
   "sys/hal/input/in2_dev.c",
@@ -2637,6 +2638,7 @@ config_sources = { pc98 = [
   "sys/hal/gfx/v2/v1_shim.c",
   "sys/hal/gfx/v2/video.h",
   "sys/hal/gfx/v2/video_plan.c",
+  "sys/hal/gfx/v2/video_snapshot.c",
   "sys/hal/gfx/v2/vram_heap.c",
   "sys/hal/gfx/v2/window_copy.c",
   "sys/hal/input/in2_dev.c",
@@ -3876,6 +3878,7 @@ config_sources = { pc98 = [
   "sys/hal/gfx/v2/v1_bridge.c",
   "sys/hal/gfx/v2/v1_shim.c",
   "sys/hal/gfx/v2/video_plan.c",
+  "sys/hal/gfx/v2/video_snapshot.c",
   "sys/hal/gfx/v2/vram_heap.c",
   "sys/hal/gfx/v2/window_copy.c",
   "sys/hal/input/in2_dev.c",
@@ -4513,6 +4516,7 @@ config_sources = { pc98 = [
   "sys/hal/gfx/v2/v1_bridge.c",
   "sys/hal/gfx/v2/v1_shim.c",
   "sys/hal/gfx/v2/video_plan.c",
+  "sys/hal/gfx/v2/video_snapshot.c",
   "sys/hal/gfx/v2/vram_heap.c",
   "sys/hal/gfx/v2/window_copy.c",
   "sys/hal/input/in2_dev.c",
@@ -5924,6 +5928,7 @@ config_sources = { pc98 = [
   "sys/hal/gfx/v2/v1_shim.c",
   "sys/hal/gfx/v2/video.h",
   "sys/hal/gfx/v2/video_plan.c",
+  "sys/hal/gfx/v2/video_snapshot.c",
   "sys/hal/gfx/v2/vram_heap.c",
   "sys/hal/gfx/v2/window_copy.c",
   "sys/hal/input/in2_dev.c",
@@ -7345,6 +7350,7 @@ config_sources = { pc98 = [
   "sys/hal/gfx/v2/v1_shim.c",
   "sys/hal/gfx/v2/video.h",
   "sys/hal/gfx/v2/video_plan.c",
+  "sys/hal/gfx/v2/video_snapshot.c",
   "sys/hal/gfx/v2/vram_heap.c",
   "sys/hal/gfx/v2/window_copy.c",
   "sys/hal/input/in2_dev.c",
@@ -14447,6 +14453,7 @@ config_sources = { pc98 = [
   "sys/hal/gfx/v2/v1_shim.c",
   "sys/hal/gfx/v2/video.h",
   "sys/hal/gfx/v2/video_plan.c",
+  "sys/hal/gfx/v2/video_snapshot.c",
   "sys/hal/gfx/v2/vram_heap.c",
   "sys/hal/gfx/v2/window_copy.c",
   "sys/hal/input/input_service.h",
@@ -14772,6 +14779,7 @@ config_sources = { pc98 = [
   "sys/hal/gfx/v2/v1_shim.c",
   "sys/hal/gfx/v2/video.h",
   "sys/hal/gfx/v2/video_plan.c",
+  "sys/hal/gfx/v2/video_snapshot.c",
   "sys/hal/gfx/v2/vram_heap.c",
   "sys/hal/gfx/v2/window_copy.c",
   "sys/hal/time/cpu_calibrate.h",
@@ -15893,12 +15901,12 @@ x86_seconds = { pc98 = 50 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D4_DESIGN.md", section = "5　順序 + host の fixture の試験" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video.h", "lib/gfx2_video.h", "sdk/include/os32/os32_gfx2_video.h", "sys/include/redir_access.h", "sys/hal/gfx/v2/session_palette.c", "lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/v2/session.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_hal2.h", "sdk/include/os32/os32_gfx2.h", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/transfer_rows.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/vram_heap.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "lib/divdi3.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/v1_shim.c", "tests/support/fixtures/gfx2/gfx2_backing.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_video_order.c", "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/hal/gfx/v2/video_snapshot.c", "sys/kern/mm/pgalloc.c", "sys/kern/mm/pgalloc_owner.inc", "sys/kern/mm/pgalloc.h", "sys/kern/mm/physmem.c", "tests/support/fixtures/gfx2/pgalloc_host_fixture.h", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video.h", "lib/gfx2_video.h", "sdk/include/os32/os32_gfx2_video.h", "sys/include/redir_access.h", "sys/hal/gfx/v2/session_palette.c", "lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/v2/session.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_hal2.h", "sdk/include/os32/os32_gfx2.h", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/transfer_rows.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/vram_heap.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "lib/divdi3.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/v1_shim.c", "tests/support/fixtures/gfx2/gfx2_backing.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_video_order.c", "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "実 Frame の世代・本人・lock・重複・alias、pending と scan の拒否、UPLOAD の map 重複、入力範囲と行ごとの probe、経路と照会の副作用を照合。"
-limits = "実 video_plan_input と video_plan を直呼び。読める番地は模型。359 からの発行、snapshot と表示の寿命は対象外。"
+expect = "実 Frame の世代・本人・lock・重複・alias、pending と scan の拒否、UPLOAD の map 重複、入力範囲と行ごとの probe、経路と照会の副作用を照合。snapshot の待ち後の全行、再解決・再待ちなしの fill、失敗時の出力保持、元の面の解放後の画素とページの一回返却を照合。"
+limits = "実 planner と snapshot を直呼びし実 pgalloc を使用。読める番地と fence は模型。359 からの発行、実 UPLOAD と layer 表示は対象外。"
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_video_first_gen", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_plan.c", old = "s->gen != f->p[i].gen", new = "!i && s->gen != f->p[i].gen", fail = "FAIL plane generation" },
@@ -15908,6 +15916,8 @@ mutations = [
   { id = "gfx2_video_skip_last_plane", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_plan.c", old = "u32 va = start[i]", new = "if (i + 1 == out->n) break;\n            u32 va = start[i]", fail = "FAIL row probes" },
   { id = "gfx2_video_skip_last_row", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_plan.c", old = "row < v->rows;", new = "row + (i + 1 == out->n) < v->rows;", fail = "FAIL row probes" },
   { id = "gfx2_video_short_input", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_plan.c", old = "end > in->bytes", new = "end > in->bytes + 1ULL", fail = "FAIL input extent" },
+  { id = "gfx2_video_snapshot_no_wait", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_snapshot.c", old = "rc = video_begin(p.plane[begun].s, GFX2_CPU_R);", new = "rc = 0;", fail = "FAIL snapshot wait" },
+  { id = "gfx2_video_snapshot_no_drop", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_snapshot.c", old = "int ok = pgalloc_free_n_owner(v->alloc_owner, v->pfn, (int)v->npages);", new = "int ok = 1;", fail = "FAIL snapshot drop" },
 ]
 
 [[check]]

@@ -370,6 +370,7 @@ OWN_FILE += sys/hal/gfx/v2/window_copy.c|共通実装|-
 OWN_FILE += sys/hal/gfx/v2/plan_actual.c|共通実装|-
 OWN_FILE += sys/hal/gfx/v2/extended_2d.c|共通実装|-
 OWN_FILE += sys/hal/gfx/v2/video_plan.c|共通実装|-
+OWN_FILE += sys/hal/gfx/v2/video_snapshot.c|共通実装|-
 OWN_FILE += sys/hal/gfx/v2/masked_rop.c|共通実装|-
 OWN_FILE += sys/hal/gfx/v2/composite.c|共通実装|-
 OWN_FILE += sys/hal/gfx/v2/transfer_rows.c|共通実装|-
