@@ -40,7 +40,8 @@ static int image(KernelAPI *api, GX *g)
     if (raw_rop4(api, a, session.adapter_gen)) return 3;
 
     GXSurface *src, *draw;
-    GXRect r = {0, 0, 32, 16}, area = {16, 16, 32, 16};
+    /* Keep the test image below the 64 rows reserved by PowerMac of_fb. */
+    GXRect r = {0, 0, 32, 16}, area = {16, 80, 32, 16};
     u8 pixels[16][32], got[16][32];
     for (int y = 0; y < 16; y++)
         for (int x = 0; x < 32; x++)
