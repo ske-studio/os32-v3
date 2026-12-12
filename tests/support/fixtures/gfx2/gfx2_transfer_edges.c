@@ -357,10 +357,11 @@ static int planar_copy(void)
     return 0;
 }
 
-static int sparse(int over, int error, int planar)
+static int sparse(int over, int error, int planar, int (*issue)(const GFX2_ExtHeader *))
 {
     setup();
     inject=error;
+    if (over) for (unsigned i=0;i<256;++i) gfx2_pal[i]=0x010101*i;
     struct gfx2_surf *s=&gfx2_surfs[1], *d=&gfx2_surfs[3];
     d->role=GFX2_ROLE_DRAW;
     s->pool=d->pool=GFX2_POOL_SYSMEM;
@@ -380,20 +381,23 @@ static int sparse(int over, int error, int planar)
     gfx2_surfs[2].fmt=GFX2_FMT_A8;
     gfx2_surfs[2].pool=GFX2_POOL_SYSMEM;
     gfx2_surfs[2].kva=pixels[1];
-    for (int x=0;x<6;++x) pixels[1][x]=pixels[0][x] ? 255 : 0;
+    /* At coverage 128, gray 7 OVER gray 2 gives 5 once and 6 on replay. */
+    for (int x=0;x<6;++x) pixels[1][x]=pixels[0][x] ? 128 : 0;
     if (planar) {
         m.op.src=3;
         m.op.skey.v=m.op.skey.x=2;
         pixels[2][0]=pixels[2][5]=7;
     }
-    if (run(over ? &c.h : &m.h)!=(error ? OS32_ERR_IO : 0) ||
+    if (issue(over ? &c.h : &m.h)!=(error ? OS32_ERR_IO : 0) ||
         dev->state!=(error ? GFX2_AD_LOST : GFX2_AD_OK) || attempts!=2 ||
         reads!=(unsigned)(over || planar) || writes!=(error ? 1u : 2u) || dirty!=(error ? 1 : 33)) return 6;
+    int drawn=over ? 5 : 7;
     for (int x=0;x<8;++x)
-        if (pixels[2][x]!=(x>=6 ? 0x45 : x==0 || (x==5 && !error) ? 7 : 2)) return 6;
+        if (pixels[2][x]!=(x>=6 ? 0x45 : x==0 || (x==5 && !error) ? drawn : 2)) return 6;
     return 0;
 }
 
+#ifndef GFX2_GX_EXTENDED_FIXTURE
 int probe(void)
 {
     static const GfxMode mode={.width=640,.height=480,.format=GFX2_FMT_INDEX8};
@@ -405,8 +409,9 @@ int probe(void)
     if (!rc) rc=stretch();
     const int errors[]={0,OS32_ERR_NOSYS,OS32_ERR_NOSPC,OS32_ERR_IO};
     for (int i=0;!rc && i<4;++i) {
-        rc=sparse(0,errors[i],0);
-        if (!rc) rc=sparse(1,errors[i],0);
+        rc=sparse(0,errors[i],0,run);
+        if (!rc) rc=sparse(1,errors[i],0,run);
     }
-    return rc ? rc : sparse(0,0,1);
+    return rc ? rc : sparse(0,0,1,run);
 }
+#endif

@@ -46,6 +46,12 @@ pub extern "C" fn rust_fill(d: *mut GXSurface, r: GXRect, c: GXColor) -> i32 {
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn rust_extended(cmd: *const GFX2_ExtHeader) -> i32 {
+    gfx2_draw_extended(0x1100 as *mut gfx2::GX, 0x2200 as *mut GXSurface,
+                       0x3300 as *mut GXSurface, 0x4400 as *mut GXSurface, cmd)
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn rust_call(table: *const ffi::WmGfx) -> i32 {
     let r = GXRect { x: -17, y: 23, w: 31, h: 47 };
     let c = GXColor { kind: 1, value: 0xf1234567 };

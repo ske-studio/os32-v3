@@ -1,6 +1,7 @@
 /* GFX2 D3 §5. Compare DRAW before presenting the small image. */
 #include "os32api.h"
 #include "os32_gfx2_draw.h"
+#include "os32_gfx2_ext2d.h"
 #include <string.h>
 
 static int raw_rop4(KernelAPI *api, u32 a, u32 gen)
@@ -40,6 +41,10 @@ static int image(KernelAPI *api, GX *g)
     if (raw_rop4(api, a, session.adapter_gen)) return 3;
 
     GXSurface *src, *draw;
+    const GFX2_MaskedRop noop = {
+        .h={GFX2_EXT_MASKED_ROP, sizeof(noop)}, .planemask=0,
+        .op={.op=GFX2_OP_FILL, .rop=GFX2_ROP_PATCOPY, .dw=32, .dh=16}
+    };
     /* Keep the test image below the 64 rows reserved by PowerMac of_fb. */
     GXRect r = {0, 0, 32, 16}, area = {16, 80, 32, 16};
     u8 pixels[16][32], got[16][32];
@@ -51,6 +56,7 @@ static int image(KernelAPI *api, GX *g)
         gfx2_draw_create(g, 32, 16, GFX2_FMT_INDEX8, GX_USAGE_CPU, &src) ||
         gfx2_draw_put(src, r, pixels, 32) ||
         gfx2_draw_fill(src, (GXRect){0, 0, 32, 1}, (GXColor){GX_COLOR_INDEX, 7}) ||
+        gfx2_draw_extended(g, src, NULL, NULL, &noop.h) ||
         gfx2_draw_get(src, r, got, 32)) return 4;
     memset(pixels[0], 7, 32);
     /* PLANAR4 supports COPY only within DRAW. Transfer the checked image. */

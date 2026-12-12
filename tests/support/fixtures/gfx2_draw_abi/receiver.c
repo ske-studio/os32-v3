@@ -113,6 +113,7 @@ FIELD(WmGfx, palette_replace, 132);
 
 extern int rust_copy(u32, GXRect, int, int);
 extern int rust_fill(GXSurface *, GXRect, GXColor);
+extern int rust_extended(const GFX2_ExtHeader *);
 extern int rust_call(const WmGfx *);
 
 static int rect_ok(GXRect r)
@@ -130,6 +131,16 @@ int gfx2_draw_fill(GXSurface *d, GXRect r, GXColor c)
     return !d && rect_ok(r) && c.kind == 1 && c.value == 0xf1234567u ? -17 : 2;
 }
 
+static const GFX2_Composite composite = { .h = {GFX2_EXT_COMPOSITE, sizeof(GFX2_Composite)} };
+
+int gfx2_draw_extended(GX *g, GXSurface *dst, GXSurface *src,
+                       GXSurface *aux, const GFX2_ExtHeader *cmd)
+{
+    return g == (GX *)0x1100 && dst == (GXSurface *)0x2200 &&
+           src == (GXSurface *)0x3300 && aux == (GXSurface *)0x4400 &&
+           cmd == &composite.h ? -29 : 3;
+}
+
 int probe(void)
 {
     static const WmGfx from_c = { .version = 1, .size = sizeof(WmGfx), .copy_window = c_copy };
@@ -138,5 +149,6 @@ int probe(void)
     GXColor c = {1, 0xf1234567u};
     if (from_rust.copy_window(59, r, -67, 73) != -11) return 1;
     if (rust_fill(0, r, c) != -17) return 2;
+    if (rust_extended(&composite.h) != -29) return 9;
     return rust_call(&from_c);
 }

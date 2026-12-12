@@ -41,6 +41,7 @@ int gx_surface_live(GXSurface *s);
 int gx_flush_prior(GX *owner,u32 a,u32 ag,u32 *unreaped);
 int gx_wait_prior(GX *owner,u32 a,u32 ag,u32 f);
 int gx_op_fallback(GX *g,const GFX2_Op *op);
+int gx_ext_fallback(GX *g, const GFX2_ExtHeader *cmd);
 int gx_sync(GX *g);
 int gx_enqueue(GX *g,GFX2_Op op,const void *input,u32 bytes);
 int gx_rect_valid(GXRect r);

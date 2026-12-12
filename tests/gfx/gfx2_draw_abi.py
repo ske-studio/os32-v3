@@ -80,7 +80,7 @@ def package_probes(config, cc, flags, rust, work):
                         "--elf", elf, "--api", "98",
                         *(["--target", target] if ppc else []), *options], check=True)
     link_map = (work / "static.map").read_text()
-    for name in ("rust_copy", "rust_fill", "gfx2_draw_fill"):
+    for name in ("rust_copy", "rust_fill", "gfx2_draw_fill", "rust_extended", "gfx2_draw_extended"):
         if not re.search(r"^\s+0x[0-9a-f]+\s+" + name + "$", link_map, re.M):
             raise Failure(f"{config} static drawing map lacks {name}")
 
@@ -212,6 +212,12 @@ def verify_slots(config, cc, flags, work):
 
 
 def verify(config, media_dir=None):
+    # The three surface pointers have identical ABI types. Check their public
+    # role names separately from the live Rust -> C call.
+    ext = (ROOT / "sdk/rust/os32api/src/gfx2_ext2d.rs").read_text()
+    args = re.search(r"fn\s+gfx2_draw_extended\s*\(([^)]*)\)", ext)
+    if not args or re.findall(r"(\w+)\s*:\s*\*mut\s+GXSurface\b", args[1]) != ["dst", "src", "aux"]:
+        raise Failure("Rust extended surface role order")
     ppc = config == "powermac"
     arch = "powerpc" if ppc else "i386"
     rust_target = ("powerpc" if ppc else "i686") + "-os32-none"
