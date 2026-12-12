@@ -868,3 +868,5 @@ tests/registry.toml の gfx2_gx_band で pc98・powermac の双方を走らせ�
 **F-3c の LINE の端点の上限 (PM 決定 2026-12-13、sol のレビューの P2 を受けて)。** 広い入口の LINE は、max(|dx|, |dy|) が 1,073,741,823 までを描き、1,073,741,824 以上は INVAL で発行 0 とする (誤差の更新の 2 × major が signed 32 bit に収まる限界)。その先を誤差の位相を保って見える区間から描く処理は、10 億画素も離れた端点がシングルタスクの現実の使い方で起きないので足さない (POLICY_DEV §10)。上限のすぐ内側の画素の一致と外側の INVAL は gfx2_gx_band で固定する。
 
 **F-3d の直しの送り項目 (Opus reviewer の P3、2026-12-13)。** gfx2_gx_band の 3 つの小試験 (composite rules・overlap・borrowed_draw) が同じ rc 18 を返す。次に gfx2_gx_band に触る段で番号と文言を分け、F-3d の直しで手で RED を確かめた変異 2 件 (mask を後で読む、退避の確保の失敗の時に GET する。~/os32-tmp/run/gfx2-f3d-fix/manual-final.log) を登録の変異に足す。
+
+**F-3c の直しの送り項目 (Opus reviewer の P3、2026-12-13)。** 上限の外側の試験は正の dx の 1 本だけで、transfer.c の判定の負の dx・正負の dy の節を通らない。内側の試験は水平線で誤差の更新の枝 (error -= 2 × major) を通らない。次に gfx2_gx_band に触る段で、外側に逆向き (16,0)→(16−0x40000000,0) と縦向き (0,16−0x40000000)→(0,16) を、内側を (16−0x3fffffff,0)→(16,1) に足す (どれも走査の回数は増えない)。

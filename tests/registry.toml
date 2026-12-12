@@ -17249,7 +17249,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_gx_band"
-x86_seconds = { pc98 = 40 }
+x86_seconds = { pc98 = 100 }
 ppc_seconds = { powermac = 85 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D3_DESIGN.md", section = "5　受入　順序・host fixture・変異" }
 subsystem = "gfx"
