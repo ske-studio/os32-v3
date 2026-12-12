@@ -18273,7 +18273,7 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "packed display transitions, restoration, INDEX8 transfers, sparse presents (old dirty holes and outside marker) and row width limits。raw INDEX8 親と TrueColor DRAW 親の復帰時に保存色 256 件を照合"
+expect = "packed display transitions, restoration, INDEX8 transfers, sparse presents (old dirty holes and outside marker) and row width limits。GFX_LIB2_D3_DESIGN.md §5 C（INDEX8 の DRAW）に従い、穴の旧 dirty 保持と次の present での外の番兵を照合。raw INDEX8 親と TrueColor DRAW 親の復帰時に保存色 256 件を照合"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
 gates = ["push", "main"]
 mutations = [

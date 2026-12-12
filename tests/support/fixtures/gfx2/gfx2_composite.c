@@ -45,7 +45,11 @@ static int public_pixels(void)
         transfer(src, indices, 8, 8, 0)) return 8;
     GFX2_Op op = {.op=GFX2_OP_COPY, .src=src, .dst=dst, .sw=8, .sh=1,
                   .dw=8, .dh=1, .rop=GFX2_ROP_SRCCOPY};
-    if (submit(&op, 1) || !matches(dst, 0xff010203)) return 8;
+    const u8 copied[] = {3,2,1,255};
+    kmemset(got, 0xa5, sizeof(got));
+    if (submit(&op, 1) || transfer(dst, got, 8, 32, 1)) return 8;
+    for (unsigned i=0; i<sizeof(got); ++i)
+        if (got[i] != copied[i%4]) return 8;
     op.op=GFX2_OP_ROP4; op.rop=0xaa66; op.data=(uptr)&bits; op.pitch=1;
     if (transfer(dst, old, 8, 32, 0) || submit(&op, 1) ||
         transfer(dst, got, 8, 32, 1)) return 9;

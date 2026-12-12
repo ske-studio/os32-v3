@@ -292,7 +292,8 @@ static void packed_commands(u32 draw, struct gfx2_surf *s, u32 gen)
     if (TEST==44) {
         check(row_calls==calls && !gfx2_present_draw(0,0,0,0,640,32) && !present_calls,"transparent MONO");
 
-        /* A previously dirty hole and a pending pixel outside the first present. */
+        /* GFX_LIB2_D3_DESIGN.md §5 C (INDEX8 DRAW): preserve a dirty hole
+           and leave the outside marker pending until the next present. */
         raw_fill(0xa7);
         fill.dy=1; fill.dx=4;
         check(!issue(&fill,gen),"old dirty hole");
