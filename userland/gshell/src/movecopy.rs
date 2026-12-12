@@ -3,12 +3,6 @@
 use crate::{cursor, damage, kbdnav, visible, wm};
 use crate::wm::{GuiState, Rect, RectSet, MAX_VIS};
 
-extern "C" {
-    fn gfx_flush() -> i32;
-    // L6 が SHADOW の memmove と DIRECT の COPY を振り分ける。
-    fn gfx_copy_rect(dx: i32, dy: i32, sx: i32, sy: i32, w: i32, h: i32) -> i32;
-}
-
 fn intersect(a: &RectSet, b: &RectSet) -> (RectSet, bool) {
     let mut out = RectSet::EMPTY;
     let mut complete = true;
@@ -22,7 +16,7 @@ fn intersect(a: &RectSet, b: &RectSet) -> (RectSet, bool) {
 
 /// y の境界で帯に分け、移動方向の後端から複写する。
 /// 高さの異なる断片も、先の COPY が次の複写元を壊さない。
-fn copy_valid(ok: &RectSet, old: (i32, i32), new: (i32, i32)) -> bool {
+fn copy_valid(ok: &RectSet, old: (i32, i32), new: (i32, i32)) {
     let mut edges = [0; MAX_VIS * 2];
     for (i, r) in ok.rects[..ok.len].iter().enumerate() {
         edges[2 * i] = r.y;
@@ -41,12 +35,11 @@ fn copy_valid(ok: &RectSet, old: (i32, i32), new: (i32, i32)) -> bool {
             let i = if new.0 > old.0 { rects.len - 1 - j } else { j };
             let r = rects.rects[i];
             if y >= r.y && y + h <= r.bottom() {
-                if unsafe { gfx_copy_rect(new.0 + r.x, new.1 + y,
-                    old.0 + r.x, old.1 + y, r.w, h) } < 0 { return false; }
+                crate::gx::copy(Rect::new(new.0 + r.x, new.1 + y, r.w, h),
+                                Rect::new(old.0 + r.x, old.1 + y, r.w, h));
             }
         }
     }
-    true
 }
 
 pub fn move_window(st: &mut GuiState, index: usize, x: i32, y: i32) {
@@ -74,11 +67,10 @@ pub fn move_window(st: &mut GuiState, index: usize, x: i32, y: i32) {
             }
         }
     }
-    let flushed = unsafe { gfx_flush() } >= 0;
+    let flushed = wm::flush_present() >= 0;
     let mut ok = RectSet::EMPTY;
     let mut complete = flushed;
     if flushed {
-        wm::flush_present();
         let (valid, a) = visible::region_subtract_region(&old_vis, &st.windows[index].dirty);
         let (valid, b) = visible::region_subtract_region(&valid, &st.windows[index].issued);
         ok = valid;
@@ -103,7 +95,7 @@ pub fn move_window(st: &mut GuiState, index: usize, x: i32, y: i32) {
     ok = next;
     complete &= all && !st.windows[index].vis_capped;
     if !complete { ok.clear(); }
-    if !copy_valid(&ok, old_org, new_org) { ok.clear(); }
+    copy_valid(&ok, old_org, new_org);
     wm::composite_rect(st, old_outer);
     wm::composite_rect(st, st.windows[index].outer());
     let (paint, all) = visible::region_subtract_region(&st.windows[index].vis, &ok);

@@ -19,7 +19,7 @@
 //!   半角の Latin は ROM の 16×16 を横 1/2 に詰めて 8px の cell に入れる)。
 //! - 字は `cell.y + ascent - top` から。**cell 矩形 (8|16 × 16) の外の画素は描かない**、
 //!   その上で `clip` で画素単位に切る (行の範囲は pat の先頭と `h_lines`、列は
-//!   bit mask)。描画口は libos32gfx の `gfx_draw_font` だけ [HW1]。
+//!   bit mask)。描画口は `gx::mono` だけ [HW1]。
 
 use crate::chrome::utf8_next;
 use crate::ffi;
@@ -311,7 +311,7 @@ fn put_cell(clip: Rect, cx: i32, cy: i32, w: i32, scale: i32, rows: &CellRows, f
         return;
     }
     if let Some(bg) = bg {
-        unsafe { os32api::gfx::gfx_fill_rect(r.x, r.y, r.w, r.h, bg) };
+        crate::gx::fill(r, bg);
     }
     /* 列の mask (cell 座標 [c0, c1))。 */
     let c0 = r.x - cx;
@@ -345,5 +345,5 @@ fn put_cell(clip: Rect, cx: i32, cy: i32, w: i32, scale: i32, rows: &CellRows, f
     if !any {
         return;
     }
-    unsafe { ffi::gfx_draw_font(cx, cy + row0, pat.as_ptr(), wb as i32, row1 - row0, fg) };
+    unsafe { crate::gx::mono(Rect::new(cx, cy + row0, cw, row1 - row0), pat.as_ptr(), wb as u32, fg, None) };
 }

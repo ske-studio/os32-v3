@@ -82,9 +82,14 @@ mod wm {
         pub fn id(&self, _: usize) -> u32 { self.id }
         pub fn client_origin(&self) -> (i32,i32) { (0,0) }
     }
-    pub struct Rect;
+    #[derive(Clone, Copy)]
+    pub struct Rect { pub x: i32, pub y: i32, pub w: i32, pub h: i32 }
     impl Rect {
-        pub fn new(_: i32, _: i32, _: i32, _: i32) -> Rect { Rect }
+        pub fn new(x: i32, y: i32, w: i32, h: i32) -> Rect { Rect { x, y, w, h } }
+        pub fn is_empty(&self) -> bool { self.w <= 0 || self.h <= 0 }
+        pub fn intersect(&self, screen: &Rect) -> Rect {
+            Rect::new(self.x, self.y, self.w.min(screen.w - self.x), self.h.min(screen.h - self.y))
+        }
         pub fn intersects(&self, _: &Rect) -> bool { unreachable!() }
     }
     #[derive(Default)]
@@ -126,28 +131,35 @@ mod wm {
 }
 #[path = "../../../../userland/gshell/src/cursor.rs"]
 mod cursor;
-mod gfx {
-    thread_local! { pub static PIXELS: std::cell::RefCell<[u8; 256]> = const { std::cell::RefCell::new([0; 256]) }; }
-    pub unsafe fn gfx_pixel(x: i32, y: i32, color: u8) {
-        PIXELS.with(|p| p.borrow_mut()[(y * 16 + x) as usize] = color);
+mod ffi { pub const OS32_ERR_BUSY: i32 = -17; }
+mod gx {
+    use super::wm::Rect;
+    thread_local! { static PIXELS: std::cell::RefCell<[u8; 256]> = const { std::cell::RefCell::new([0; 256]) }; }
+    pub fn cpp() -> u32 { 1 }
+    pub fn first() -> u8 { PIXELS.with(|p| p.borrow()[0]) }
+    fn each(r: Rect, pitch: u32, mut op: impl FnMut(&mut u8, usize, usize)) {
+        PIXELS.with(|p| {
+            let mut p = p.borrow_mut();
+            for y in 0..r.h {
+                for x in 0..r.w {
+                    op(&mut p[((r.y+y)*16+r.x+x) as usize], y as usize * pitch as usize, x as usize);
+                }
+            }
+        });
+    }
+    pub unsafe fn get(r: Rect, dst: *mut u8, pitch: u32) {
+        each(r, pitch, |p, row, x| *dst.add(row+x) = *p);
+    }
+    pub unsafe fn put(r: Rect, src: *const u8, pitch: u32) {
+        each(r, pitch, |p, row, x| *p = *src.add(row+x));
+    }
+    pub unsafe fn mono(r: Rect, bits: *const u8, pitch: u32, fg: u8, bg: Option<u8>) {
+        assert!(bg.is_none());
+        each(r, pitch, |p, row, x| {
+            if *bits.add(row+x/8) & (0x80 >> (x%8)) != 0 { *p = fg; }
+        });
     }
 }
-mod ffi {
-    pub const OS32_ERR_BUSY: i32 = -17;
-    pub unsafe fn gfx_get_pixel(x: i32, y: i32) -> u8 {
-        super::gfx::PIXELS.with(|p| p.borrow()[(y * 16 + x) as usize])
-    }
-}
-#[no_mangle]
-static gfx_direct: i32 = 0;
-// The fixture selects the software framebuffer. A direct command is unexpected.
-#[no_mangle]
-extern "C" fn gfx_cmd_get(_:i32, _:i32, _:i32, _:i32, _: *mut u8, _:u32) -> i32 { unreachable!() }
-#[no_mangle]
-extern "C" fn gfx_cmd_enqueue_put(_:i32, _:i32, _:i32, _:i32, _: *const u8, _:u32, _:i32) -> i32 { unreachable!() }
-#[no_mangle]
-extern "C" fn gfx_cmd_enqueue_mono(_:i32, _:i32, _:i32, _:i32, _: *const u8, _:u32, _:u8,
-                                   _:i32, _:i32, _:i32, _:i32, _:i32) -> i32 { unreachable!() }
 mod multiapp {
     use std::sync::atomic::{AtomicI32, Ordering};
     pub static OWNER: AtomicI32 = AtomicI32::new(2);
@@ -438,20 +450,20 @@ fn main() {
     }
 
     cursor::show(&mut st);
-    assert_eq!(unsafe { ffi::gfx_get_pixel(0, 0) }, GUI_COLOR_TEXT);
+    assert_eq!(gx::first(), GUI_COLOR_TEXT);
     st.drag_index = 1;
     FLAGS.set(excl::MOUSE);
     excl::observe(&mut st);
     excl::settle(&mut st);
     assert_eq!(st.drag_index, -1);
     assert!(!st.cursor.shown);
-    assert_eq!(unsafe { ffi::gfx_get_pixel(0, 0) }, 0);
+    assert_eq!(gx::first(), 0);
     FLAGS.set(0);
     excl::observe(&mut st);
     excl::settle(&mut st);
     excl::restore_mouse_baseline(&mut st, 0, 0, 0);
     assert!(st.cursor.shown);
-    assert_eq!(unsafe { ffi::gfx_get_pixel(0, 0) }, GUI_COLOR_TEXT);
+    assert_eq!(gx::first(), GUI_COLOR_TEXT);
 
 }
 

@@ -1,0 +1,203 @@
+// Loaded under fullscreen so the test can arm the real fullscreen gate.
+use crate::{cursor, ffi::*, gx, wm::{self, Rect}};
+use os32api::{gfx2::*, KernelAPI};
+use std::{cell::RefCell, ffi::c_void, ptr};
+
+#[derive(Default)]
+struct Trace {
+    presents: Vec<[i32; 4]>,
+    fail: usize,
+    draws: Vec<(&'static str, [i32; 4], u32)>,
+    format: u32,
+    palette: Vec<u32>,
+}
+thread_local! { static TRACE: RefCell<Trace> = RefCell::default(); }
+fn trace<T>(f: impl FnOnce(&mut Trace) -> T) -> T { TRACE.with(|t| f(&mut t.borrow_mut())) }
+
+#[no_mangle]
+static mut __os32_aux: *const ShellService = ptr::null();
+const OWNER: *mut GX = 1 as _;
+const SCREEN: *mut GXSurface = 2 as _;
+const WHOLE: [i32; 4] = [0, 0, 640, 480];
+
+// Both C tables contain word-sized function slots. Fill unused ones with a trap.
+unsafe fn table<T>() -> Box<T> {
+    extern "C" fn unexpected() { panic!("unexpected service call"); }
+    let mut t = Box::<T>::new_uninit();
+    let words = t.as_mut_ptr().cast::<*const ()>();
+    for i in 0..size_of::<T>() / size_of::<usize>() {
+        words.add(i).write(unexpected as *const ());
+    }
+    t.assume_init()
+}
+unsafe extern "C" fn service(v: u32, size: u32, out: *mut *const WmGfx) -> i32 {
+    assert_eq!((v, size), (1, 144));
+    let mut t = table::<WmGfx>();
+    t.version = v;
+    t.size = size;
+    t.surface_desc = desc;
+    t.session_info = session;
+    *out = Box::leak(t);
+    0
+}
+unsafe extern "C" fn session(a: u32, out: *mut GFX2_SessionInfo) -> i32 {
+    assert_eq!(a, 7);
+    (*out).transfer_fmt = trace(|t| t.format);
+    (*out).lease_first = 8;
+    (*out).lease_count = 4;
+    0
+}
+unsafe extern "C" fn desc(sid: u32, out: *mut GFX2_SurfaceDesc) -> i32 {
+    assert_eq!(sid, 9);
+    (*out).w = 640;
+    (*out).h = 480;
+    0
+}
+#[no_mangle]
+unsafe extern "C" fn gx_enter_wm(t: *const WmGfx, mode: u32, out: *mut *mut GX) -> i32 {
+    assert_eq!(((*t).version, mode), (1, 0));
+    *out = OWNER;
+    0
+}
+#[no_mangle]
+unsafe extern "C" fn gfx2_draw_screen(g: *mut GX, out: *mut *mut GXSurface) -> i32 {
+    assert_eq!(g, OWNER);
+    *out = SCREEN;
+    0
+}
+#[no_mangle]
+unsafe extern "C" fn gx_bound_identity(s: *mut GXSurface, a: *mut u32, ag: *mut u32,
+                                      sid: *mut u32, sg: *mut u32) -> i32 {
+    assert_eq!(s, SCREEN);
+    (*a, *ag, *sid, *sg) = (7, 8, 9, 10);
+    0
+}
+#[no_mangle]
+unsafe extern "C" fn gfx2_draw_palette(g: *mut GX, first: u32, count: u32, rgb: *const u32) -> i32 {
+    assert_eq!((g, first, count), (OWNER, 0, 16));
+    trace(|t| t.palette = std::slice::from_raw_parts(rgb, 16).to_vec());
+    0
+}
+#[no_mangle]
+extern "C" fn gfx2_draw_close(g: *mut GX) -> i32 { assert_eq!(g, OWNER); 0 }
+
+fn record(s: *mut GXSurface, op: &'static str, r: GXRect, v: u32) -> i32 {
+    assert_eq!(s, SCREEN);
+    trace(|t| t.draws.push((op, [r.x, r.y, r.w, r.h], v)));
+    0
+}
+#[no_mangle]
+extern "C" fn gfx2_draw_fill(s: *mut GXSurface, r: GXRect, c: GXColor) -> i32 {
+    assert_eq!(c.kind, GX_COLOR_INDEX);
+    record(s, "fill", r, c.value)
+}
+#[no_mangle]
+extern "C" fn gfx2_draw_line(s: *mut GXSurface, x: i32, y: i32, w: i32, h: i32, c: GXColor) -> i32 {
+    assert_eq!(c.kind, GX_COLOR_INDEX);
+    record(s, "line", GXRect {x, y, w, h}, c.value)
+}
+#[no_mangle]
+extern "C" fn gfx2_draw_copy(d: *mut GXSurface, r: GXRect, s: *mut GXSurface, _: GXRect, key: *const GXColor) -> i32 {
+    assert!(s == SCREEN && key.is_null());
+    record(d, "copy", r, 0)
+}
+#[no_mangle]
+extern "C" fn gfx2_draw_get(s: *mut GXSurface, r: GXRect, _: *mut c_void, pitch: u32) -> i32 {
+    record(s, "get", r, pitch)
+}
+#[no_mangle]
+extern "C" fn gfx2_draw_put(s: *mut GXSurface, r: GXRect, _: *const c_void, pitch: u32) -> i32 {
+    record(s, "put", r, pitch)
+}
+#[no_mangle]
+extern "C" fn gfx2_draw_mono(s: *mut GXSurface, r: GXRect, _: *const c_void, pitch: u32,
+                             c: GXColor, bg: *const GXColor) -> i32 {
+    assert!(bg.is_null() && c.kind == GX_COLOR_INDEX);
+    record(s, "mono", r, pitch)
+}
+#[no_mangle]
+unsafe extern "C" fn gfx2_draw_present(g: *mut GX, r: *const GXRect) -> i32 {
+    assert_eq!(g, OWNER);
+    trace(|t| {
+        t.presents.push([(*r).x, (*r).y, (*r).w, (*r).h]);
+        if t.presents.len() == t.fail { -7 } else { 0 }
+    })
+}
+
+#[test]
+fn draw_and_present() {
+    unsafe extern "C" fn ank(_: u8, p: *mut u8) { p.write_bytes(0, 16); }
+    unsafe {
+        let mut api = table::<KernelAPI>();
+        api.kcg_read_ank = ank;
+        os32api::os32_init(Box::leak(api));
+        __os32_aux = Box::leak(Box::new(ShellService {
+            magic: SHELL_SERVICE_MAGIC, version: SHELL_SERVICE_VERSION, generation: 1,
+            font_source_open: None, font_source_read_at: None, font_source_validate: None,
+            font_source_close: None, font_guard_run: None, gfx_table_get: service,
+        }));
+    }
+    let mut st = wm::GuiState::NEW;
+    trace(|t| t.format = 1);
+    assert_eq!(gx::enter(), 0);
+    wm::read_screen_info(&mut st);
+    assert_eq!((st.screen_w, st.screen_h, st.cap_lease_first, st.cap_lease_count), (640, 480, 8, 4));
+    wm::install_system_palette();
+    trace(|t| {
+        assert_eq!(t.palette.len(), 16);
+        for (i, c) in os32api::gui::proto::GUI_SYSTEM_PALETTE.iter().enumerate() {
+            assert_eq!(t.palette[i].to_be_bytes(), [0, c.r * 17, c.g * 17, c.b * 17]);
+        }
+    });
+    let a = Rect::new(1, 2, 3, 4);
+    gx::fill(a, 5);
+    gx::line(1, 2, 3, 4, 6);
+    gx::copy(a, a);
+    trace(|t| assert_eq!(t.draws, [("fill", [1,2,3,4], 5), ("line", [1,2,3,4], 6), ("copy", [1,2,3,4], 0)]));
+    st.cursor.x = 637;
+    st.cursor.y = 478;
+    for (fmt, pitch) in [(1, 3), (2, 6), (3, 12)] {
+        trace(|t| { t.format = fmt; t.draws.clear(); });
+        assert_eq!(gx::refresh_info(), 0);
+        cursor::show(&mut st);
+        cursor::hide(&mut st);
+        let r = [637,478,3,2];
+        trace(|t| assert_eq!(t.draws, [("get",r,pitch), ("mono",r,2), ("mono",r,2), ("put",r,pitch)]));
+    }
+    wm::queue_present(&st, a);
+    super::arm(&[0; 48]);
+    wm::queue_present(&st, a);
+    assert_eq!(wm::flush_present(), 0);
+    trace(|t| assert!(t.presents.is_empty()));
+    super::reset();
+    wm::queue_present(&st, Rect::new(-1, 3, 6, 7));
+    trace(|t| t.fail = 2);
+    assert_eq!(wm::flush_present(), -7);
+    assert_eq!(wm::flush_present(), 0);
+    assert_eq!(wm::flush_present(), 0);
+    trace(|t| assert_eq!(t.presents, [[0,3,5,7], [1,2,3,4], [1,2,3,4]], "retry pending"));
+
+    trace(|t| { t.presents.clear(); t.fail = 0; });
+    for x in 0..17 { wm::queue_present(&st, Rect::new(x, 0, 1, 1)); }
+    assert_eq!(wm::flush_present(), 0);
+    trace(|t| {
+        assert_eq!(t.presents.len(), 16);
+        assert_eq!(t.presents[15], [0, 0, 17, 1]);
+    });
+
+    // A visible window makes normal desktop fills smaller than the whole DRAW.
+    st.z_count = 1;
+    let w = &mut st.windows[0];
+    (w.used, w.visible, w.x, w.y, w.w, w.h) = (true, true, 30, 40, 80, 60);
+    for (fail, empty) in [(1, true), (0, true), (0, false)] {
+        trace(|t| { t.presents.clear(); t.fail = fail; t.draws.clear(); });
+        wm::composite_full(&mut st);
+        trace(|t| {
+            assert_eq!(t.draws.iter().filter(|d| d.0 == "fill" && d.1 == WHOLE).count(),
+                       empty as usize, "empty fill");
+            if empty { assert_eq!(t.draws[0], ("fill", WHOLE, st.cfg.desktop_color as u32)); }
+            assert_eq!(t.presents[0], WHOLE);
+        });
+    }
+    assert_eq!(gx::close(), 0);
+}

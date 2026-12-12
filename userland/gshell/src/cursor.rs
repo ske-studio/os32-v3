@@ -14,20 +14,11 @@
 //!   - 何かをバックバッファへ描く前に [`hide`]、描いた後に [`show`]。
 //!   - アプリが自分のクライアント面を描いた後 (COMMIT) は下地が変わっているので
 //!     [`discard`] してから [`show`] (退避し直す)。
-//!   - present は呼ぶ側が `wm::queue_present` + `wm::flush_present` でまとめる
-//!     (commits を 1 周 1 回に保つ)。
+//!   - present は呼ぶ側が `wm::queue_present` + `wm::flush_present` でまとめる。
 
-use crate::ffi;
+use crate::gx;
 use crate::wm::{GuiState, Rect};
-use os32api::gfx;
 use os32api::gui::proto::{GUI_COLOR_TEXT, GUI_COLOR_WINDOW};
-
-extern "C" {
-    static gfx_direct: i32;
-    fn gfx_cmd_get(x: i32, y: i32, w: i32, h: i32, dst: *mut u8, pitch: u32) -> i32;
-    fn gfx_cmd_enqueue_put(x: i32, y: i32, w: i32, h: i32, src: *const u8, pitch: u32, key: i32) -> i32;
-    fn gfx_cmd_enqueue_mono(x: i32, y: i32, w: i32, h: i32, bits: *const u8, pitch: u32, fg: u8, bg: i32, cx: i32, cy: i32, cw: i32, ch: i32) -> i32;
-}
 
 pub const CUR_W: i32 = 10;
 pub const CUR_H: i32 = 16;
@@ -59,11 +50,11 @@ pub struct Cursor {
     pub shown: bool,
     pub x: i32,
     pub y: i32,
-    saved: [u8; NPIX],
+    saved: [u8; NPIX * 4],
 }
 
 impl Cursor {
-    pub const EMPTY: Cursor = Cursor { shown: false, x: 0, y: 0, saved: [0; NPIX] };
+    pub const EMPTY: Cursor = Cursor { shown: false, x: 0, y: 0, saved: [0; NPIX * 4] };
 }
 
 /// 現在のカーソル矩形 (画面座標)。
@@ -72,10 +63,8 @@ pub fn rect(st: &GuiState) -> Rect {
     Rect::new(st.cursor.x, st.cursor.y, CUR_W, CUR_H)
 }
 
-/// 画素 (px,py) が画面内か。
-#[inline]
-fn on_screen(st: &GuiState, px: i32, py: i32) -> bool {
-    px >= 0 && py >= 0 && px < st.screen_w && py < st.screen_h
+fn clipped(st: &GuiState) -> Rect {
+    rect(st).intersect(&Rect::new(0, 0, st.screen_w, st.screen_h))
 }
 
 /// 下地を退避してカーソルを描く。既に出ていれば何もしない。
@@ -88,53 +77,18 @@ pub fn show(st: &mut GuiState) {
     if st.cursor.shown {
         return;
     }
-    let (cx, cy) = (st.cursor.x, st.cursor.y);
-    /* 下地の退避 (dirty 登録なし: gfx_get_pixel は読むだけ)。 */
-    if unsafe { gfx_direct != 0 } {
-        st.cursor.saved = [0; NPIX];
-        if unsafe { gfx_cmd_get(cx, cy, CUR_W, CUR_H, st.cursor.saved.as_mut_ptr(), CUR_W as u32) } != 0 {
-            return;
-        }
-    } else {
-        let mut i = 0;
-        while i < NPIX {
-            let px = cx + (i as i32) % CUR_W;
-            let py = cy + (i as i32) / CUR_W;
-            st.cursor.saved[i] = if on_screen(st, px, py) {
-                unsafe { ffi::gfx_get_pixel(px, py) }
-            } else {
-                0
-            };
-            i += 1;
-        }
-    }
-    /* 形を描く。 */
-    if unsafe { gfx_direct != 0 } {
-        for (shape, color) in [(1, GUI_COLOR_TEXT), (2, GUI_COLOR_WINDOW)] {
-            let mut bits = [0u8; 2 * CUR_H as usize];
-            for k in 0..NPIX {
-                if SHAPE[k] == shape {
-                    bits[(k / CUR_W as usize) * 2 + (k % CUR_W as usize) / 8] |=
-                        0x80 >> (k % CUR_W as usize % 8);
-                }
+    let r = clipped(st);
+    if r.is_empty() { return; }
+    unsafe { gx::get(r, st.cursor.saved.as_mut_ptr(), r.w as u32 * gx::cpp()); }
+    for (shape, color) in [(1, GUI_COLOR_TEXT), (2, GUI_COLOR_WINDOW)] {
+        let mut bits = [0u8; 2 * CUR_H as usize];
+        for k in 0..NPIX {
+            if SHAPE[k] == shape {
+                bits[(k / CUR_W as usize) * 2 + (k % CUR_W as usize) / 8] |=
+                    0x80 >> (k % CUR_W as usize % 8);
             }
-            unsafe { gfx_cmd_enqueue_mono(cx, cy, CUR_W, CUR_H, bits.as_ptr(), 2,
-                                           color, -1, cx, cy, CUR_W, CUR_H) };
         }
-    } else {
-        let mut k = 0;
-        while k < NPIX {
-            let s = SHAPE[k];
-            if s != 0 {
-                let px = cx + (k as i32) % CUR_W;
-                let py = cy + (k as i32) / CUR_W;
-                if on_screen(st, px, py) {
-                    let c = if s == 1 { GUI_COLOR_TEXT } else { GUI_COLOR_WINDOW };
-                    unsafe { gfx::gfx_pixel(px, py, c) };
-                }
-            }
-            k += 1;
-        }
+        unsafe { gx::mono(r, bits.as_ptr(), 2, color, None); }
     }
     st.cursor.shown = true;
 }
@@ -144,21 +98,9 @@ pub fn hide(st: &mut GuiState) {
     if !st.cursor.shown {
         return;
     }
-    let (cx, cy) = (st.cursor.x, st.cursor.y);
-    if unsafe { gfx_direct != 0 } {
-        unsafe { gfx_cmd_enqueue_put(cx, cy, CUR_W, CUR_H, st.cursor.saved.as_ptr(), CUR_W as u32, -1) };
-    } else {
-        let mut k = 0;
-        while k < NPIX {
-            if SHAPE[k] != 0 {
-                let px = cx + (k as i32) % CUR_W;
-                let py = cy + (k as i32) / CUR_W;
-                if on_screen(st, px, py) {
-                    unsafe { gfx::gfx_pixel(px, py, st.cursor.saved[k]) };
-                }
-            }
-            k += 1;
-        }
+    let r = clipped(st);
+    if !r.is_empty() {
+        unsafe { gx::put(r, st.cursor.saved.as_ptr(), r.w as u32 * gx::cpp()); }
     }
     st.cursor.shown = false;
 }

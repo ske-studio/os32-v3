@@ -59,7 +59,7 @@
 
 use crate::wm::{GuiState, Rect};
 use crate::{cursor, damage, input, modal, ring, text, wm};
-use os32api::gfx;
+use crate::gx;
 use os32api::gui::proto::{GUI_COLOR_ACCENT, GUI_COLOR_CLOSE, GUI_COLOR_LINK, GUI_COLOR_OK,
                           GUI_COLOR_TEXT, GUI_COLOR_WARN, GUI_COLOR_WINDOW, GUI_MAX_WINDOWS};
 
@@ -936,10 +936,8 @@ fn draw(st: &GuiState) {
 
 /// 箱 (黒地 + 白枠)。TVRAM 版の「黒背景に白/水色/黄」に合わせる。
 fn draw_box(_st: &GuiState, r: Rect) {
-    unsafe {
-        gfx::gfx_fill_rect(r.x, r.y, r.w, r.h, GUI_COLOR_TEXT);
-        gfx::gfx_rect(r.x, r.y, r.w, r.h, GUI_COLOR_WINDOW);
-    }
+    gx::fill(r, GUI_COLOR_TEXT);
+    gx::rect(r, GUI_COLOR_WINDOW);
 }
 
 /// cell grid を箱 `boxr` の中へ描く。grid・`CELL_W`/`CELL_H`・箱は不変 (b4⑤)。

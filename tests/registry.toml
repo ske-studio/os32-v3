@@ -8470,6 +8470,7 @@ config_sources = { pc98 = [
   "userland/gshell/src/fullscreen.rs",
   "userland/gshell/src/gserial.rs",
   "userland/gshell/src/gserial_link.rs",
+  "userland/gshell/src/gx.rs",
   "userland/gshell/src/handler.rs",
   "userland/gshell/src/input.rs",
   "userland/gshell/src/kbdnav.rs",
@@ -23654,4 +23655,31 @@ mutations = [
  { id = "midi_late_kill", config = "local", when = "after_build", replace = "tools/host_agent_service.py", old = "self.kill_at = now + .250", new = "self.kill_at = now + .450", fail = "watchdog stage" },
  { id = "midi_get_retry", config = "local", when = "after_build", replace = "tools/host_agent.py", old = "        else:\n            self._answer(rid, ent, 200, body, None, out)\n\n    def _finish_body", new = "        else:\n            try:\n                self._answer(rid, ent, 200, body, None, out)\n            except OSError:\n                self._answer(rid, ent, 404, b\"\", None, out)\n\n    def _finish_body", fail = "partial retry" },
  { id = "midi_watchdog", config = "local", when = "after_build", replace = "tools/host_agent_service.py", old = "self.grace(self.deadline)", new = "self.grace(self.deadline + 2)", fail = "wait deadline" },
+]
+
+[[check]]
+id = "gfx2_wm_gx"
+x86_seconds = { pc98 = 4 }
+ppc_seconds = { powermac = 4 }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "WM の GX（M2a-1）" }
+subsystem = "gfx"
+level = "L2"
+sources = [
+  "userland/gshell/src", "userland/gshell/build.rs", "sdk/rust/os32api/src", "userland/lib/font/src",
+  "sdk/include/os32/os32_gui_shared.h", "sdk/include/os32/os32_kapi_shared.h", "sys/kern/exec/shell_service.h",
+  "sys/include/remote_control.h", "sys/net/link.h", "lib/utf8.c", "tests/support/fixtures/gfx2/wm_gx.rs",
+  "tests/support/media.py",
+]
+environment = "linux-cross"
+arch = { x86 = ["pc98"], ppc = ["powermac"] }
+needs = []
+expect = "実 gshell の所有 GX、画面宛の色番号、カーソルの端、確定失敗後の再送、全画面の門、初回合成の全面塗りと Start の損傷を含む Rust 単体試験を確認する。"
+limits = "両構成とも host の rustc --test。SDK 描画と常駐表は代替。ゲストの表示は統合時に確認する。"
+gates = ["push", "main"]
+mutations = [
+  { id = "wm_drop_pending", config = "pc98", when = "after_build", replace = "userland/gshell/src/gx.rs", old = "if rc < 0 { return rc; }\n        p.len -= 1;", new = "if rc < 0 { p.clear(); return rc; }\n        p.len -= 1;", fail = "retry pending" },
+  { id = "wm_skip_empty_fill", config = "pc98", when = "after_build", replace = "userland/gshell/src/wm.rs", old = "if gx::current().empty { gx::fill(whole, st.cfg.desktop_color); }", new = "// skip initial fill", fail = "empty fill" },
+  { id = "wm_clear_empty_early", config = "pc98", when = "after_build", replace = "userland/gshell/src/wm.rs", old = "if flush_present() == 0 { gx::current().empty = false; }", new = "flush_present(); gx::current().empty = false;", fail = "empty fill" },
+  { id = "gshell_start_open", config = "pc98", when = "after_build", replace = "userland/gshell/src/startmenu.rs", old = "set_kind(st, kind);", new = "m().kind = kind;", fail = "assertion failed: st.screen_dirty.as_slice().contains(&start)" },
+  { id = "gshell_start_close", config = "pc98", when = "after_build", replace = "userland/gshell/src/startmenu.rs", old = "set_kind(st, KIND_NONE);", new = "m().kind = KIND_NONE;", fail = "assertion failed: st.screen_dirty.as_slice().contains(&start)" },
 ]

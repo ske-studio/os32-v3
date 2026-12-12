@@ -19,7 +19,7 @@
 
 use crate::lease;
 use crate::wm::{GuiState, Rect};
-use os32api::gfx;
+use crate::gx;
 use os32api::gui::proto::{GUI_COLOR_TEXT, GUI_COLOR_TITLE_TEXT, GUI_COLOR_WINDOW};
 
 /// 手引きの位置 (左上) と占有矩形。ANK 8x16 なので 1 文字 8px。
@@ -43,16 +43,12 @@ pub fn fill(st: &GuiState, r: Rect) {
     if !lease::mono(st) {
         /* 背景色は設定レジストリの `gshell/desktop/color` (票 S4 §1)。
          * 既定は `GUI_COLOR_DESKTOP` (12) なので、DB が無くても見た目は変わらない。 */
-        unsafe {
-            gfx::gfx_fill_rect(r.x, r.y, r.w, r.h, st.cfg.desktop_color);
-        }
+        gx::fill(r, st.cfg.desktop_color);
         return;
     }
     /* 2 色モード: 白地に黒の 8x8 市松。画面格子に合わせるので、矩形を
      * またいで描き直しても継ぎ目が出ない。 */
-    unsafe {
-        gfx::gfx_fill_rect(r.x, r.y, r.w, r.h, GUI_COLOR_WINDOW);
-    }
+    gx::fill(r, GUI_COLOR_WINDOW);
     let x0 = (r.x / CHECK) * CHECK;
     let y0 = (r.y / CHECK) * CHECK;
     let mut y = y0;
@@ -62,9 +58,7 @@ pub fn fill(st: &GuiState, r: Rect) {
             if (((x / CHECK) + (y / CHECK)) & 1) == 0 {
                 let cell = Rect::new(x, y, CHECK, CHECK).intersect(&r);
                 if !cell.is_empty() {
-                    unsafe {
-                        gfx::gfx_fill_rect(cell.x, cell.y, cell.w, cell.h, GUI_COLOR_TEXT);
-                    }
+                    gx::fill(cell, GUI_COLOR_TEXT);
                 }
             }
             x += CHECK;

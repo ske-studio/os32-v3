@@ -32,7 +32,7 @@
 
 use crate::wm::{GuiState, Rect};
 use crate::{chrome, lease, startmenu, text};
-use os32api::gfx;
+use crate::gx;
 use os32api::gui::proto::{
     GUI_COLOR_FACE, GUI_COLOR_LIGHT, GUI_COLOR_SHADOW, GUI_COLOR_TEXT, GUI_COLOR_TITLE_ACTIVE,
     GUI_COLOR_TITLE_TEXT, GUI_COLOR_WINDOW, GUI_MAX_WINDOWS,
@@ -396,14 +396,12 @@ pub fn draw(st: &GuiState, clip: Rect) {
     }
     let mono = lease::mono(st);
     let face = if mono { GUI_COLOR_WINDOW } else { GUI_COLOR_FACE };
-    unsafe {
-        gfx::gfx_fill_rect(r.x, r.y, r.w, r.h, face);
-        /* 上端に 1px のハイライト (バーの立ち上がり)。 */
-        if mono {
-            gfx::gfx_hline(r.x, r.y, r.w, GUI_COLOR_TEXT);
-        } else {
-            gfx::gfx_hline(r.x, r.y, r.w, GUI_COLOR_LIGHT);
-        }
+    gx::fill(r, face);
+    /* 上端に 1px のハイライト (バーの立ち上がり)。 */
+    if mono {
+        gx::hline(r.x, r.y, r.w, GUI_COLOR_TEXT);
+    } else {
+        gx::hline(r.x, r.y, r.w, GUI_COLOR_LIGHT);
     }
     /* Start */
     let sr = start_rect(st);
@@ -438,23 +436,21 @@ pub fn draw(st: &GuiState, clip: Rect) {
 /// タスクバーのボタン 1 個 (立体枠 + 中央または左寄せのラベル)。
 fn draw_button(br: Rect, mono: bool, pressed: bool, label: &[u8], center: bool) {
     let face = if mono { GUI_COLOR_WINDOW } else { GUI_COLOR_FACE };
-    unsafe {
-        gfx::gfx_fill_rect(br.x, br.y, br.w, br.h, face);
-        gfx::gfx_rect(br.x, br.y, br.w, br.h, GUI_COLOR_TEXT);
-        if mono {
-            if pressed {
-                chrome::dither50(br.x + 1, br.y + 1, br.w - 2, 1, GUI_COLOR_TEXT);
-            }
-        } else if pressed {
-            /* 沈んだ枠 (上/左が影)。 */
-            gfx::gfx_hline(br.x + 1, br.y + 1, br.w - 2, GUI_COLOR_SHADOW);
-            gfx::gfx_vline(br.x + 1, br.y + 1, br.h - 2, GUI_COLOR_SHADOW);
-        } else {
-            gfx::gfx_hline(br.x + 1, br.y + 1, br.w - 2, GUI_COLOR_LIGHT);
-            gfx::gfx_vline(br.x + 1, br.y + 1, br.h - 2, GUI_COLOR_LIGHT);
-            gfx::gfx_hline(br.x + 1, br.y + br.h - 2, br.w - 2, GUI_COLOR_SHADOW);
-            gfx::gfx_vline(br.x + br.w - 2, br.y + 1, br.h - 2, GUI_COLOR_SHADOW);
+    gx::fill(br, face);
+    gx::rect(br, GUI_COLOR_TEXT);
+    if mono {
+        if pressed {
+            chrome::dither50(br.x + 1, br.y + 1, br.w - 2, 1, GUI_COLOR_TEXT);
         }
+    } else if pressed {
+        /* 沈んだ枠 (上/左が影)。 */
+        gx::hline(br.x + 1, br.y + 1, br.w - 2, GUI_COLOR_SHADOW);
+        gx::vline(br.x + 1, br.y + 1, br.h - 2, GUI_COLOR_SHADOW);
+    } else {
+        gx::hline(br.x + 1, br.y + 1, br.w - 2, GUI_COLOR_LIGHT);
+        gx::vline(br.x + 1, br.y + 1, br.h - 2, GUI_COLOR_LIGHT);
+        gx::hline(br.x + 1, br.y + br.h - 2, br.w - 2, GUI_COLOR_SHADOW);
+        gx::vline(br.x + br.w - 2, br.y + 1, br.h - 2, GUI_COLOR_SHADOW);
     }
     let off = if pressed { 1 } else { 0 };
     let lx = if center {
@@ -515,10 +511,8 @@ fn draw_clock(cr: Rect, mono: bool, face: u8) {
     } else {
         (GUI_COLOR_TITLE_ACTIVE, GUI_COLOR_TITLE_TEXT)
     };
-    unsafe {
-        gfx::gfx_fill_rect(cr.x, cr.y, cr.w, cr.h, bg);
-        gfx::gfx_rect(cr.x, cr.y, cr.w, cr.h, GUI_COLOR_TEXT);
-    }
+    gx::fill(cr, bg);
+    gx::rect(cr, GUI_COLOR_TEXT);
     text::draw(cr, cr.x + 4, cr.y + 2, &b.clock, fg, bg);
     let _ = face;
 }

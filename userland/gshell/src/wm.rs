@@ -14,14 +14,7 @@
 #![allow(dead_code)]
 
 use core::cell::UnsafeCell;
-use core::sync::atomic::{AtomicBool, Ordering};
-
-static REGEN_PENDING: AtomicBool = AtomicBool::new(false);
-
-extern "C" {
-    fn libos32gfx_check() -> i32;
-    fn libos32gfx_take_regen() -> i32;
-}
+use crate::gx;
 
 use os32api::gui::proto::{
     GuiRgb, GuiWinSpec, GUI_MAX_DAMAGE, GUI_MAX_TIMERS, GUI_MAX_WINDOWS, GUI_SLOT_MAX,
@@ -477,7 +470,7 @@ pub struct GuiState {
     pub in_pump: bool,
 
     /* ---- パレットのリース (契約 G8、W2) ---- */
-    /// `gfx_screen_info()` が申告する貸せる範囲 (契約 G5、決め打ち禁止)。
+    /// session が申告する貸せる範囲 (契約 G5、決め打ち禁止)。
     /// `Win::lease_mask` (窓が借りている index) とは別物なので `cap_` を付ける。
     pub cap_lease_mask: u16,
     pub cap_lease_first: u16,
@@ -902,11 +895,6 @@ pub fn clamp_to_work_area(st: &GuiState, x: i32, y: i32, w: i32, h: i32) -> (i32
 /* ================================================================ */
 
 /// 画面座標の矩形を **転送キューへ積む** (まだ VRAM へは出さない)。
-///
-/// `gfx_present_rect` は 1 回ごとに `gfx_present_dirty` を呼ぶので
-/// `gfx_stats().commits` が矩形の数だけ増える。契約 P の「commit はループ 1 周
-/// 1 回」を守るため、WM は矩形を `gfx_add_dirty_rect` で積み、最後に
-/// [`flush_present`] を 1 回だけ呼ぶ。
 pub fn queue_present(st: &GuiState, r: Rect) {
     /* 全画面 GFX 中は画面を持っていない (票 T8 D4a)。 */
     if crate::fullscreen::active() {
@@ -916,28 +904,18 @@ pub fn queue_present(st: &GuiState, r: Rect) {
     if clip.is_empty() {
         return;
     }
-    unsafe {
-        (os32api::api().gfx_add_dirty_rect)(clip.x, clip.y, clip.w, clip.h);
-    }
+    gx::queue(clip);
 }
 
-/// 積んだ矩形をまとめて VRAM へ転送する (`commits` += 1)。積んだものが
-/// 無ければカーネル側で早期 return する (commits は増えない)。
-pub fn flush_present() {
-    /* 全画面 GFX 中は画面を持っていない (票 T8 D4a)。 */
-    if crate::fullscreen::active() {
-        return;
-    }
-    if unsafe { libos32gfx_check() } >= 0 && unsafe { libos32gfx_take_regen() } != 0 {
-        REGEN_PENDING.store(true, Ordering::SeqCst);
-    }
+/// 失敗した矩形とそれより前の分は次の周に残す。
+pub fn flush_present() -> i32 {
+    if crate::fullscreen::active() || !gx::has_pending() { return 0; }
     #[cfg(feature = "gf_accel_accept")]
     let timing = gf_accept::present_begin();
-    unsafe {
-        (os32api::api().gfx_present_dirty)();
-    }
+    let rc = gx::flush();
     #[cfg(feature = "gf_accel_accept")]
     gf_accept::present_end(timing);
+    rc
 }
 
 /// 1 矩形だけを即転送する近道 (積む + 流す)。
@@ -1043,13 +1021,14 @@ pub fn composite_full(st: &mut GuiState) {
     }
     let whole = Rect::new(0, 0, st.screen_w, st.screen_h);
     cursor::discard(st); /* 下地は全部塗り替わる */
+    if gx::current().empty { gx::fill(whole, st.cfg.desktop_color); }
     composite_rect(st, whole);
     st.screen_dirty.clear();
     /* FEP の未確定行 / 候補窓は下地ごと消えたので次の周で描き直す。 */
     fep::mark_redraw();
     cursor::show(st);
     queue_present(st, whole);
-    flush_present();
+    if flush_present() == 0 { gx::current().empty = false; }
 }
 
 /// WM の最前面物 (モーダル / FEP の候補窓 / タスクバー / Start メニュー) のうち、
@@ -1136,7 +1115,7 @@ fn sync_active_chrome(st: &mut GuiState) {
 }
 
 /// WM が溜めた画面損傷 (デスクトップ + クローム) を合成して present し、クリアする。
-/// アプリのクライアント面 (COMMIT) とは独立。commit は 1 回にまとめる。
+/// アプリのクライアント面 (COMMIT) とは独立。
 pub fn flush_screen_dirty(st: &mut GuiState) {
     /* 全画面 GFX 中は画面を持っていない (票 T8 D4a)。**dirty は落とさずに溜める**
      * (復帰の `composite_full` がまとめて片付ける)。ここで先に戻るのは、下の
@@ -1147,6 +1126,7 @@ pub fn flush_screen_dirty(st: &mut GuiState) {
     sync_active_chrome(st);
     let dragging = st.drag_index >= 0;
     if st.screen_dirty.is_empty() && !dragging {
+        flush_present(); // 合成が無い周も前回の未確定分を再送する。
         return;
     }
     /* 下地を描き替えるので、まずカーソルを外して下地を戻す。 */
@@ -1218,17 +1198,6 @@ static mut C_GUI_POINTER: [i32; 11] = [0; 11];
 /// ちらつく)。
 pub fn wm_cycle(st: &mut GuiState, ctx: input::Ctx) {
     crate::excl::observe(st);
-    let gfx_ok = unsafe { libos32gfx_check() } >= 0;
-    if gfx_ok {
-        let regen = unsafe { libos32gfx_take_regen() } != 0;
-        if (regen || REGEN_PENDING.load(Ordering::SeqCst)) && !crate::fullscreen::active() {
-            REGEN_PENDING.store(false, Ordering::SeqCst);
-            composite_full(st);
-            damage::invalidate_all_clients(st);
-        } else if regen {
-            REGEN_PENDING.store(true, Ordering::SeqCst);
-        }
-    }
     if ctx != input::Ctx::Pump {
         crate::gserial::poll_x3(st);
     }
@@ -1253,17 +1222,15 @@ pub fn wm_cycle(st: &mut GuiState, ctx: input::Ctx) {
         taskbar::x3_cycle(st);
         lease::reconcile(st);
         fep::pre_cycle(st);
-        if gfx_ok {
-            flush_screen_dirty(st);
-            fep::post_cycle(st);
-        }
+        flush_screen_dirty(st);
+        fep::post_cycle(st);
         /* 前景の交代は X3 と単独ループから通知する (T8)。 */
         crate::multiapp::sync_av_focus(st);
     }
     #[cfg(feature = "gf_accel_accept")]
     if ctx != input::Ctx::Pump { gf_accept::finish(); }
     #[cfg(feature = "gf_accel_accept")]
-    if ctx != input::Ctx::Pump && st.ops.active { if gfx_ok { flush_present(); } crate::typical_ops::on_cycle_end(st); }
+    if ctx != input::Ctx::Pump && st.ops.active { flush_present(); crate::typical_ops::on_cycle_end(st); }
     #[cfg(feature = "c_gui_accept")]
     unsafe {
         let previous = core::ptr::read_volatile(&raw const C_GUI_POINTER);
@@ -1713,54 +1680,16 @@ pub fn set_text_cursor(
 
 /// G6 のシステムパレットを gfx_set_palette で入れる (契約 G6)。
 pub fn install_system_palette() {
-    let a = unsafe { os32api::api() };
-    let mut i = 0;
-    while i < 16 {
-        let c = os32api::gui::proto::GUI_SYSTEM_PALETTE[i];
-        unsafe {
-            (a.gfx_set_palette)(i as i32, c.r, c.g, c.b);
-        }
-        i += 1;
-    }
+    gx::palette16(&os32api::gui::proto::GUI_SYSTEM_PALETTE);
 }
 
-/// gfx_screen_info を 1 回読んで画面寸法を控える (契約 G5、決め打ち禁止)。
 pub fn read_screen_info(st: &mut GuiState) {
-    #[repr(C)]
-    #[derive(Clone, Copy)]
-    struct ScreenInfo {
-        width: u16,
-        height: u16,
-        bpp: u8,
-        format: u8,
-        flags: u32,
-        lease_mask: u16,
-        lease_first: u16,
-        lease_count: u16,
-        reserved: [u16; 5],
-    }
-    let mut si = ScreenInfo {
-        width: 640,
-        height: 400,
-        bpp: 4,
-        format: 0,
-        flags: 0,
-        lease_mask: 0,
-        lease_first: 0,
-        lease_count: 0,
-        reserved: [0; 5],
-    };
-    unsafe {
-        (os32api::api().gfx_screen_info)(&mut si as *mut ScreenInfo as *mut u8);
-    }
-    if si.width > 0 && si.height > 0 {
-        st.screen_w = si.width as i32;
-        st.screen_h = si.height as i32;
-    }
-    /* パレットのリースで貸せる範囲 (契約 G8 / G5)。決め打ちしない。 */
-    st.cap_lease_mask = si.lease_mask;
-    st.cap_lease_first = si.lease_first;
-    st.cap_lease_count = si.lease_count;
+    let x = gx::current();
+    st.screen_w = x.w;
+    st.screen_h = x.h;
+    st.cap_lease_mask = x.lease_mask as u16;
+    st.cap_lease_first = x.lease_first as u16;
+    st.cap_lease_count = x.lease_count as u16;
 }
 
 /* ================================================================ */

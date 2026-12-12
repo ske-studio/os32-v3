@@ -2,7 +2,8 @@
 use core::fmt::{self, Write};
 use crate::{input, modal, ring, session, startmenu, wm::GuiState};
 use os32api::gui::proto::GUI_SESSION_SWITCH_CUI;
-use os32api::gui::types::{ScreenInfo, Stats, GFX_FMT_PACKED8, GFX_CAP_TEXT_OVERLAY};
+use os32api::gui::types::Stats;
+use crate::gx;
 include!(concat!(env!("OUT_DIR"), "/diag_points.rs"));
 include!(concat!(env!("OUT_DIR"), "/remote_control.rs"));
 const LINE_MAX: usize = REMOTE_GSERIAL_LINE_MAX as usize;
@@ -288,11 +289,8 @@ fn execute(st: &mut GuiState, id: &[u8], body: &[u8]) {
             unsafe { (os32api::api().kbd_dropped_count)() }, st.gserial.remaining(st.now))),
         Cmd::Px => unsafe {
             let api = os32api::api();
-            let mut info = ScreenInfo::ZERO;
-            (api.gfx_screen_info)(&mut info as *mut ScreenInfo as *mut u8);
-            // Existing backend capabilities distinguish PEGC from Cirrus/planar.
-            if info.height != 480 || info.bpp != 8 || info.format != GFX_FMT_PACKED8 ||
-                info.flags != GFX_CAP_TEXT_OVERLAY || crate::ffi::gfx_ready == 0 {
+            if !st.inited || crate::fullscreen::active() || st.screen_w != 640 ||
+                st.screen_h != 480 || gx::current().fmt != gx::INDEX8 {
                 reply(id, format_args!("px na"));
             } else {
                 let mut stats = Stats::ZERO;
@@ -300,9 +298,14 @@ fn execute(st: &mut GuiState, id: &[u8], body: &[u8]) {
                     error(id, "stats unavailable (diagnostic image required)", 3);
                     return;
                 }
+                let pixel = |x, y| {
+                    let mut c = 0;
+                    gx::get(crate::wm::Rect::new(x, y, 1, 1), &mut c, 1);
+                    c
+                };
                 reply(id, format_args!("px {:02x},{:02x} pb={} cm={}",
-                    crate::ffi::gfx_get_pixel(OS32_GUI_DIAG_P1_X, OS32_GUI_DIAG_P1_Y),
-                    crate::ffi::gfx_get_pixel(OS32_GUI_DIAG_P2_X, OS32_GUI_DIAG_P2_Y),
+                    pixel(OS32_GUI_DIAG_P1_X, OS32_GUI_DIAG_P1_Y),
+                    pixel(OS32_GUI_DIAG_P2_X, OS32_GUI_DIAG_P2_Y),
                     stats.present_bytes, stats.commits));
             }
         },

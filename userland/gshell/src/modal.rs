@@ -55,7 +55,7 @@
 
 use crate::wm::{self, GuiState, Rect};
 use crate::{chrome, damage, fep, lease, ring, session, text, visible};
-use os32api::gfx;
+use crate::gx;
 use os32api::gui::proto::{
     GuiString, GUI_COLOR_FACE, GUI_COLOR_HIGHLIGHT, GUI_COLOR_LIGHT, GUI_COLOR_SEL_BG,
     GUI_COLOR_SEL_TEXT, GUI_COLOR_SHADOW, GUI_COLOR_TEXT, GUI_COLOR_TITLE_ACTIVE,
@@ -1910,26 +1910,24 @@ pub fn draw(st: &GuiState, clip: Rect) {
     let r = m.rect;
     let face = if mono { GUI_COLOR_WINDOW } else { GUI_COLOR_FACE };
 
-    unsafe {
-        /* 面 + 立体枠 */
-        gfx::gfx_fill_rect(r.x, r.y, r.w, r.h, face);
-        gfx::gfx_rect(r.x, r.y, r.w, r.h, GUI_COLOR_TEXT);
-        if mono {
-            chrome::dither50(r.x + 1, r.y + r.h - 2, r.w - 2, 1, GUI_COLOR_TEXT);
-        } else {
-            gfx::gfx_hline(r.x + 1, r.y + 1, r.w - 2, GUI_COLOR_LIGHT);
-            gfx::gfx_vline(r.x + 1, r.y + 1, r.h - 2, GUI_COLOR_LIGHT);
-            gfx::gfx_hline(r.x + 1, r.y + r.h - 2, r.w - 2, GUI_COLOR_SHADOW);
-            gfx::gfx_vline(r.x + r.w - 2, r.y + 1, r.h - 2, GUI_COLOR_SHADOW);
-        }
-
-        /* タイトル帯 (常にアクティブ扱い) */
-        let tb = Rect::new(r.x + 1, r.y + 1, r.w - 2, TITLE_H);
-        let tcol = if mono { GUI_COLOR_TEXT } else { GUI_COLOR_TITLE_ACTIVE };
-        let ttxt = if mono { GUI_COLOR_WINDOW } else { GUI_COLOR_TITLE_TEXT };
-        gfx::gfx_fill_rect(tb.x, tb.y, tb.w, tb.h, tcol);
-        text::draw(r, tb.x + 4, tb.y + 1, title_label(m), ttxt, tcol);
+    /* 面 + 立体枠 */
+    gx::fill(r, face);
+    gx::rect(r, GUI_COLOR_TEXT);
+    if mono {
+        chrome::dither50(r.x + 1, r.y + r.h - 2, r.w - 2, 1, GUI_COLOR_TEXT);
+    } else {
+        gx::hline(r.x + 1, r.y + 1, r.w - 2, GUI_COLOR_LIGHT);
+        gx::vline(r.x + 1, r.y + 1, r.h - 2, GUI_COLOR_LIGHT);
+        gx::hline(r.x + 1, r.y + r.h - 2, r.w - 2, GUI_COLOR_SHADOW);
+        gx::vline(r.x + r.w - 2, r.y + 1, r.h - 2, GUI_COLOR_SHADOW);
     }
+
+    /* タイトル帯 (常にアクティブ扱い) */
+    let tb = Rect::new(r.x + 1, r.y + 1, r.w - 2, TITLE_H);
+    let tcol = if mono { GUI_COLOR_TEXT } else { GUI_COLOR_TITLE_ACTIVE };
+    let ttxt = if mono { GUI_COLOR_WINDOW } else { GUI_COLOR_TITLE_TEXT };
+    gx::fill(tb, tcol);
+    text::draw(r, tb.x + 4, tb.y + 1, title_label(m), ttxt, tcol);
 
     if m.wm_owned && m.wm_purpose == WM_PURPOSE_SETTINGS {
         draw_settings(m, mono, face);
@@ -1980,9 +1978,7 @@ fn draw_list(m: &Modal, mono: bool, face: u8) {
         } else {
             GUI_COLOR_SEL_TEXT
         };
-        unsafe {
-            gfx::gfx_fill_rect(rr.x, rr.y, rr.w, rr.h, bg);
-        }
+        gx::fill(rr, bg);
         if idx < m.nentries {
             let mark: &[u8] = if m.is_dir[idx] { b"[D] \0" } else { b"    \0" };
             text::draw(rr, rr.x + 2, rr.y + 1, mark, fg, bg);
@@ -2017,9 +2013,7 @@ fn draw_settings(m: &Modal, mono: bool, face: u8) {
         } else {
             GUI_COLOR_SEL_TEXT
         };
-        unsafe {
-            gfx::gfx_fill_rect(rr.x, rr.y, rr.w, rr.h, bg);
-        }
+        gx::fill(rr, bg);
         let mut buf = [0u8; SET_ROW_CAP];
         let n = settings_row_text(m.set_color, m.set_clock, m.set_font, row, mono, &mut buf);
         draw_clipped(rr, &mut buf, n, fg, bg);
@@ -2027,10 +2021,8 @@ fn draw_settings(m: &Modal, mono: bool, face: u8) {
         if row == 0 && !mono && rr.x + SET_SWATCH_COL + SET_SWATCH <= rr.right() {
             let sx = rr.x + SET_SWATCH_COL;
             let sy = rr.y + (LINE_H - SET_SWATCH) / 2;
-            unsafe {
-                gfx::gfx_fill_rect(sx, sy, SET_SWATCH, SET_SWATCH, m.set_color);
-                gfx::gfx_rect(sx, sy, SET_SWATCH, SET_SWATCH, GUI_COLOR_TEXT);
-            }
+            gx::fill(Rect::new(sx, sy, SET_SWATCH, SET_SWATCH), m.set_color);
+            gx::rect(Rect::new(sx, sy, SET_SWATCH, SET_SWATCH), GUI_COLOR_TEXT);
         }
         row += 1;
     }
@@ -2038,9 +2030,7 @@ fn draw_settings(m: &Modal, mono: bool, face: u8) {
     let mut i = 0usize;
     while i < m.set_status_n {
         let sr = set_status_rect(m, i);
-        unsafe {
-            gfx::gfx_fill_rect(sr.x, sr.y, sr.w, sr.h, face);
-        }
+        gx::fill(sr, face);
         let mut buf = [0u8; SET_ROW_CAP];
         let n = m.set_status_len[i];
         let mut k = 0;
@@ -2132,14 +2122,12 @@ fn draw_input(m: &Modal, mono: bool, face: u8) {
     text::draw(r, r.x + PAD, r.y + TITLE_H + PAD, &m.msg, GUI_COLOR_TEXT, face);
     let fr = field_rect(m);
     let tr = field_text_rect(m);
-    unsafe {
-        gfx::gfx_fill_rect(fr.x, fr.y, fr.w, fr.h, GUI_COLOR_WINDOW);
-        gfx::gfx_rect(fr.x, fr.y, fr.w, fr.h, GUI_COLOR_TEXT);
-        if !mono {
-            /* 沈んだ枠 (上/左が影)。 */
-            gfx::gfx_hline(fr.x + 1, fr.y + 1, fr.w - 2, GUI_COLOR_SHADOW);
-            gfx::gfx_vline(fr.x + 1, fr.y + 1, fr.h - 2, GUI_COLOR_SHADOW);
-        }
+    gx::fill(fr, GUI_COLOR_WINDOW);
+    gx::rect(fr, GUI_COLOR_TEXT);
+    if !mono {
+        /* 沈んだ枠 (上/左が影)。 */
+        gx::hline(fr.x + 1, fr.y + 1, fr.w - 2, GUI_COLOR_SHADOW);
+        gx::vline(fr.x + 1, fr.y + 1, fr.h - 2, GUI_COLOR_SHADOW);
     }
     /* 見えている範囲だけを NUL 終端で切り出す (kcg にクリップが無い)。 */
     let mut buf = [0u8; VALUE_MAX + 1];
@@ -2167,21 +2155,17 @@ fn draw_input(m: &Modal, mono: bool, face: u8) {
     }
     /* caret (縦線)。 */
     let cx = tr.x + text_width(&m.text, m.text_len, m.view_off, m.caret);
-    unsafe {
-        gfx::gfx_vline(cx, tr.y, 16, GUI_COLOR_TEXT);
-    }
+    gx::vline(cx, tr.y, 16, GUI_COLOR_TEXT);
 }
 
 fn draw_button(m: &Modal, i: usize, mono: bool, focused: bool) {
     let br = button_rect(m, i);
     let face = if mono { GUI_COLOR_WINDOW } else { GUI_COLOR_FACE };
-    unsafe {
-        gfx::gfx_fill_rect(br.x, br.y, br.w, br.h, face);
-        gfx::gfx_rect(br.x, br.y, br.w, br.h, GUI_COLOR_TEXT);
-        if !mono {
-            gfx::gfx_hline(br.x + 1, br.y + 1, br.w - 2, GUI_COLOR_LIGHT);
-            gfx::gfx_hline(br.x + 1, br.y + br.h - 2, br.w - 2, GUI_COLOR_SHADOW);
-        }
+    gx::fill(br, face);
+    gx::rect(br, GUI_COLOR_TEXT);
+    if !mono {
+        gx::hline(br.x + 1, br.y + 1, br.w - 2, GUI_COLOR_LIGHT);
+        gx::hline(br.x + 1, br.y + br.h - 2, br.w - 2, GUI_COLOR_SHADOW);
     }
     let label = button_label(m.buttons, i);
     let lw = label_width(label);

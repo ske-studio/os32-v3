@@ -28,7 +28,7 @@
 
 use crate::wm::{GuiState, Rect};
 use crate::{chrome, lease, modal, session, visible};
-use os32api::gfx;
+use crate::gx;
 use os32api::gui::proto::{
     GUI_COLOR_FACE, GUI_COLOR_LIGHT, GUI_COLOR_SEL_BG, GUI_COLOR_SEL_TEXT, GUI_COLOR_SHADOW,
     GUI_COLOR_TEXT, GUI_COLOR_WINDOW, GUI_MODAL_YES_NO,
@@ -683,17 +683,15 @@ pub fn draw(st: &GuiState, clip: Rect) {
     let mono = lease::mono(st);
     let face = if mono { GUI_COLOR_WINDOW } else { GUI_COLOR_FACE };
     let r = mm.rect;
-    unsafe {
-        gfx::gfx_fill_rect(r.x, r.y, r.w, r.h, face);
-        gfx::gfx_rect(r.x, r.y, r.w, r.h, GUI_COLOR_TEXT);
-        if mono {
-            chrome::dither50(r.x + 1, r.y + r.h - 2, r.w - 2, 1, GUI_COLOR_TEXT);
-        } else {
-            gfx::gfx_hline(r.x + 1, r.y + 1, r.w - 2, GUI_COLOR_LIGHT);
-            gfx::gfx_vline(r.x + 1, r.y + 1, r.h - 2, GUI_COLOR_LIGHT);
-            gfx::gfx_hline(r.x + 1, r.y + r.h - 2, r.w - 2, GUI_COLOR_SHADOW);
-            gfx::gfx_vline(r.x + r.w - 2, r.y + 1, r.h - 2, GUI_COLOR_SHADOW);
-        }
+    gx::fill(r, face);
+    gx::rect(r, GUI_COLOR_TEXT);
+    if mono {
+        chrome::dither50(r.x + 1, r.y + r.h - 2, r.w - 2, 1, GUI_COLOR_TEXT);
+    } else {
+        gx::hline(r.x + 1, r.y + 1, r.w - 2, GUI_COLOR_LIGHT);
+        gx::vline(r.x + 1, r.y + 1, r.h - 2, GUI_COLOR_LIGHT);
+        gx::hline(r.x + 1, r.y + r.h - 2, r.w - 2, GUI_COLOR_SHADOW);
+        gx::vline(r.x + r.w - 2, r.y + 1, r.h - 2, GUI_COLOR_SHADOW);
     }
     let rows = visible_rows(mm.kind);
     let mut row = 0;
@@ -719,9 +717,7 @@ pub fn draw(st: &GuiState, clip: Rect) {
         } else {
             GUI_COLOR_SEL_TEXT
         };
-        unsafe {
-            gfx::gfx_fill_rect(rr.x, rr.y, rr.w, rr.h, bg);
-        }
+        gx::fill(rr, bg);
         if idx < mm.nitems {
             let mut buf = [0u8; NAME_LEN + 1];
             let label = item_label(mm, idx, &mut buf);

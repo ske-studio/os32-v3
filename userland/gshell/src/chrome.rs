@@ -22,7 +22,7 @@
 //! (ユーザ決定 2026-09-04)。
 
 use crate::wm::{Rect, Win};
-use os32api::gfx;
+use crate::gx;
 use os32api::gui::proto::{
     GUI_COLOR_CLOSE, GUI_COLOR_HIGHLIGHT, GUI_COLOR_LIGHT, GUI_COLOR_SHADOW, GUI_COLOR_TEXT,
     GUI_COLOR_TITLE_ACTIVE, GUI_COLOR_TITLE_INACTIVE, GUI_COLOR_TITLE_TEXT, GUI_COLOR_WINDOW,
@@ -66,7 +66,7 @@ fn fill_in(clip: Rect, x: i32, y: i32, w: i32, h: i32, c: u8) {
     if r.is_empty() {
         return;
     }
-    unsafe { gfx::gfx_fill_rect(r.x, r.y, r.w, r.h, c) };
+    gx::fill(r, c);
 }
 
 /// クリップ付きの水平線 / 垂直線 / 1px 枠。線は `gfx_hline` / `gfx_vline` の
@@ -76,14 +76,14 @@ fn hline_in(clip: Rect, x: i32, y: i32, w: i32, c: u8) {
     if r.is_empty() {
         return;
     }
-    unsafe { gfx::gfx_hline(r.x, r.y, r.w, c) };
+    gx::hline(r.x, r.y, r.w, c);
 }
 fn vline_in(clip: Rect, x: i32, y: i32, h: i32, c: u8) {
     let r = Rect::new(x, y, 1, h).intersect(&clip);
     if r.is_empty() {
         return;
     }
-    unsafe { gfx::gfx_vline(r.x, r.y, r.h, c) };
+    gx::vline(r.x, r.y, r.h, c);
 }
 fn rect_in(clip: Rect, x: i32, y: i32, w: i32, h: i32, c: u8) {
     if w <= 0 || h <= 0 {
@@ -104,7 +104,7 @@ fn line_in(clip: Rect, x0: i32, y0: i32, x1: i32, y1: i32, c: u8) {
     let bw = if x0 < x1 { x1 - x0 } else { x0 - x1 } + 1;
     let bh = if y0 < y1 { y1 - y0 } else { y0 - y1 } + 1;
     if covers(clip, Rect::new(bx, by, bw, bh)) {
-        unsafe { gfx::gfx_line(x0, y0, x1, y1, c) };
+        gx::line(x0, y0, x1, y1, c);
         return;
     }
     line_pixels(clip, x0, y0, x1, y1, c);
@@ -118,7 +118,7 @@ fn line_pixels(clip: Rect, mut x: i32, mut y: i32, x1: i32, y1: i32, c: u8) {
     let mut e = dx + dy;
     loop {
         if clip.contains(x, y) {
-            unsafe { gfx::gfx_pixel(x, y, c) };
+            gx::pixel(x, y, c);
         }
         if x == x1 && y == y1 {
             break;
@@ -154,7 +154,7 @@ fn dither50_in(clip: Rect, x: i32, y: i32, w: i32, h: i32, fg: u8) {
         let mut xx = (yy & 1) as i32;
         while xx < w {
             if clip.contains(x + xx, y + yy) {
-                unsafe { gfx::gfx_pixel(x + xx, y + yy, fg) };
+                gx::pixel(x + xx, y + yy, fg);
             }
             xx += 2;
         }
@@ -175,10 +175,10 @@ fn dotted_rect_in(clip: Rect, x: i32, y: i32, w: i32, h: i32, fg: u8) {
     while i < w {
         if (i & 1) == 0 {
             if clip.contains(x + i, y) {
-                unsafe { gfx::gfx_pixel(x + i, y, fg) };
+                gx::pixel(x + i, y, fg);
             }
             if clip.contains(x + i, y + h - 1) {
-                unsafe { gfx::gfx_pixel(x + i, y + h - 1, fg) };
+                gx::pixel(x + i, y + h - 1, fg);
             }
         }
         i += 1;
@@ -187,10 +187,10 @@ fn dotted_rect_in(clip: Rect, x: i32, y: i32, w: i32, h: i32, fg: u8) {
     while j < h {
         if (j & 1) == 0 {
             if clip.contains(x, y + j) {
-                unsafe { gfx::gfx_pixel(x, y + j, fg) };
+                gx::pixel(x, y + j, fg);
             }
             if clip.contains(x + w - 1, y + j) {
-                unsafe { gfx::gfx_pixel(x + w - 1, y + j, fg) };
+                gx::pixel(x + w - 1, y + j, fg);
             }
         }
         j += 1;
@@ -327,8 +327,6 @@ pub fn draw_drag_outline(x: i32, y: i32, w: i32, h: i32, mono: bool) {
     if mono {
         dotted_rect(x, y, w, h, GUI_COLOR_TEXT);
     } else {
-        unsafe {
-            gfx::gfx_rect(x, y, w, h, GUI_COLOR_HIGHLIGHT);
-        }
+        gx::rect(Rect::new(x, y, w, h), GUI_COLOR_HIGHLIGHT);
     }
 }
