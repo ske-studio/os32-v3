@@ -367,6 +367,13 @@ int gfx2_plan_route(struct gfx2_adapter *a, struct gfx2_exec *e)
         }
         rc = binding->ops->check_native(binding->screen.ctx, e, &e->how);
         if (!rc && e->how == GFX2_HOW_NOSUPPORT) {
+            if (gfx2_surface_format(a, draw) == GFX2_FMT_INDEX8 && !e->pat) {
+                if (o->op == GFX2_OP_FILL && o->rop == GFX2_ROP_PATCOPY && o->fg.v >= 256)
+                    return OS32_ERR_INVAL;
+                if (o->op == GFX2_OP_MONO &&
+                    (o->fg.v >= 256 || (!(o->bg.x & GFX2_CX_TRANSPARENT) && o->bg.v >= 256)))
+                    return OS32_ERR_INVAL;
+            }
             e->plan.route = ROUTE_BAND;
             e->how = GFX2_HOW_SW;
         } else if (!rc) {
@@ -524,30 +531,30 @@ static int check_grid(struct gfx2_adapter *a, const struct gfx2_ext_exec *r)
 {
     const struct gfx2_plan *p = &r->ex.plan;
     const GFX2_Op *o = r->ex.op;
-    bool scaled = o && (o->op == GFX2_OP_STRETCH || o->op == GFX2_OP_ALPHA);
     struct gfx2_rect frag, rect;
-    /* Only scaled source GETs can vary with phase. Provider checks within
-     * the validated surface depend on dimensions, not position. Cache
-     * the phase and edge variants on both axes, checking any overflow. */
-    u32 seen[16], count = 0;
+    /* Scaled GET: on the split axis a full tile has two possible spans
+     * (difference of floors), plus at most two clamped end variants and
+     * one short tail. Width splits only at tile_h == 1, so the other
+     * axis is fixed or samples one or two rows. Checks ignore position. */
+    u32 seen[5 * 2], count = 0;
     u32 index = 0;
     while (gfx2_band_next(&r->ex.clip, p, &index, &frag)) {
-        bool repeat = (frag.x != r->ex.clip.x && frag.w == p->tile_w) ||
-                      (frag.y != r->ex.clip.y && frag.h == p->tile_h);
-        if (repeat && !scaled) continue;
         for (unsigned i = 0; i < 4; ++i) {
             bool write = i == 3;
             unsigned role = write ? 2 : i;
-            if (!(write ? p->put : p->get[role])) continue;
-            if (repeat && role != 0) continue;
+            unsigned edge = write ? p->put : p->get[role];
+            if (edge != EDGE_PCI && edge != EDGE_IFC) continue;
+            bool scaled = role == 0 && o && (o->op == GFX2_OP_STRETCH || o->op == GFX2_OP_ALPHA);
+            if (!scaled && ((frag.x != r->ex.clip.x && frag.w == p->tile_w) ||
+                            (frag.y != r->ex.clip.y && frag.h == p->tile_h))) continue;
             if (write && !p->dense && (frag.x != r->ex.clip.x || frag.y != r->ex.clip.y)) continue;
             gfx2_band_rect(r, p, role, &frag, &rect);
-            if (scaled && role == 0) {
+            if (scaled) {
                 u32 shape = (u32)rect.w << 16 | (u32)rect.h;
                 unsigned j = 0;
                 while (j < count && seen[j] != shape) ++j;
                 if (j < count) continue;
-                if (count < sizeof(seen) / sizeof(seen[0])) seen[count++] = shape;
+                seen[count++] = shape;
             }
             u32 cpp = gfx2_band_cpp(r, role);
             int rc = gfx2_transfer_check(a, r, role, write, &rect, rect.w * cpp);

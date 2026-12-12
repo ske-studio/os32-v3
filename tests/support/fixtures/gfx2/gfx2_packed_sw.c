@@ -58,6 +58,15 @@ static int issue(GFX2_Op op)
     return gfx2_submit(0,&op,1,1,&done,&fence) || done!=1 || fence || live;
 }
 
+static int rejects_color(GFX2_Op op)
+{
+    u32 done=99, fence=99, how=99;
+    int query=gfx2_check_actual(0,1,&op,&how);
+    int submit=gfx2_submit(0,&op,1,1,&done,&fence);
+    return query==OS32_ERR_INVAL && how==99 && submit==OS32_ERR_INVAL &&
+           !done && !fence && !live && !d0.reads && !d0.writes && !notes;
+}
+
 /* Compare each complete pitched image, including holes and untouched rows. */
 static int compare(u32 fmt, unsigned bytes)
 {
@@ -122,10 +131,15 @@ int probe(void)
             .bytes=W*H,.pool=GFX2_POOL_SYSMEM};
     }
     struct gfx2_surf *ss=&gfx2_surfs[3];
-    /* A: sparse MONO */
+    /* INDEX8 MONO: only a transparent background may exceed 255. */
     reset();
     static const u8 bits[2] = {0xa0, 0x50};
-    GFX2_Op op = {.op = GFX2_OP_MONO, .dst=1, .data=(uptr)bits, .pitch=1, .dx = 2, .dy = 1, .dw = 8, .dh = 2, .fg = {200, 0}, .bg = {0, GFX2_CX_TRANSPARENT}};
+    GFX2_Op op = {.op = GFX2_OP_MONO, .dst=1, .data=(uptr)bits, .pitch=1, .dx = 2, .dy = 1, .dw = 8, .dh = 2, .fg = {256, 0}, .bg = {0, GFX2_CX_TRANSPARENT}};
+    if (!rejects_color(op)) return 17;
+    op.fg.v=200; op.bg.v=256; op.bg.x=0;
+    if (!rejects_color(op)) return 18;
+    /* A: sparse MONO */
+    op.bg.x=GFX2_CX_TRANSPARENT;
     if (issue(op)) return 2;
     if (d0.px[1][2] != 200 || d0.px[1][4] != 200 || d0.px[1][3] != 100 + W + 3 || d0.px[2][2] != 100 + 2 * W + 2 ||
         count_dirty() != 4 || !dirty[1][2] || !dirty[1][4] || !dirty[2][3] || !dirty[2][5] ||
@@ -149,7 +163,9 @@ int probe(void)
         if (dirty[y][x] != inside || d0.px[y][x] != value) return 5;
     }
     /* FILL */
-    reset(); op = (GFX2_Op){.op = GFX2_OP_FILL, .dst=1, .rop = GFX2_ROP_PATCOPY, .dx = 0, .dy = 0, .dw = 3, .dh = 2, .fg = {255, 0}};
+    reset(); op = (GFX2_Op){.op = GFX2_OP_FILL, .dst=1, .rop = GFX2_ROP_PATCOPY, .dx = 0, .dy = 0, .dw = 3, .dh = 2, .fg = {256, 0}};
+    if (!rejects_color(op)) return 19;
+    op.fg.v=255;
     if (issue(op) || d0.px[1][2] != 255 || count_dirty() != 6 || notes != 1) return 6;
     for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
         int filled = x < 3 && y < 2;

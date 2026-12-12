@@ -19135,11 +19135,14 @@ sources = [
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "361 と submit から INDEX8 の疎な区間・重複 COPY・異 pitch と、RGB565・XRGB の全命令を通常面の SW と照合"
+expect = "361 と submit で INDEX8 の FILL・MONO の範囲外の色番号を INVAL とし、透明な背景色は無視する。INDEX8 の疎な区間・重複 COPY・異 pitch と、RGB565・XRGB の全命令を通常面の SW と照合"
 limits = "両 CPU の host の配列と rows を使用。実表示の確定は提供者の段で確認"
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_packed_wrong_source", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/transfer_rows.c", old = "struct gfx2_binding *b = &a->head[s->head].binding;", new = "struct gfx2_binding *b = &a->head[role == 0 && r->ex.dst ? r->ex.dst->head : s->head].binding;", fail = "FAIL DRAW source head" },
+  { id = "gfx2_packed_fill_index", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/plan_actual.c", old = "o->rop == GFX2_ROP_PATCOPY && o->fg.v >= 256", new = "o->rop == GFX2_ROP_PATCOPY && o->fg.v > 256", fail = "FAIL INDEX8 FILL foreground" },
+  { id = "gfx2_packed_mono_index", config = "powermac", when = "after_build", replace = "sys/hal/gfx/v2/plan_actual.c", old = "o->fg.v >= 256 ||", new = "o->fg.v > 256 ||", fail = "FAIL INDEX8 MONO foreground" },
+  { id = "gfx2_packed_bg_index", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/plan_actual.c", old = "o->bg.v >= 256", new = "o->bg.v > 256", fail = "FAIL INDEX8 MONO background" },
 ]
 
 [[check]]
@@ -22044,7 +22047,7 @@ mutations = [
   { id = "gfx2_edge_round", config = "powermac", when = "after_build", replace = "sys/hal/gfx/v2/plan_actual.c", old = "else p->tile_w /= 2;", new = "else p->tile_w = (p->tile_w + 1) / 2;", fail = "FAIL band shape and samples" },
   { id = "gfx2_edge_axis", config = "powermac", when = "after_build", replace = "sys/hal/gfx/v2/plan_actual.c", old = "if (p->tile_h > 1) p->tile_h /= 2;\n        else p->tile_w /= 2;", new = "if (p->tile_w > 1) p->tile_w /= 2; else p->tile_h /= 2;", fail = "FAIL band shape and samples" },
   { id = "gfx2_edge_cpp", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/plan_actual.c", old = "rect.w * rect.h * cpp;", new = "rect.w * rect.h * (r->cmd ? gfx2_band_cpp(r, 2) : cpp);", fail = "FAIL GF band transfers" },
-  { id = "gfx2_edge_direction", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/plan_actual.c", old = "if (!(write ? p->put : p->get[role])) continue;", new = "if ((write && p->get[2]) || !(write ? p->put : p->get[role])) continue;", fail = "FAIL transfer direction" },
+  { id = "gfx2_edge_direction", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/plan_actual.c", old = "unsigned edge = write ? p->put : p->get[role];", new = "unsigned edge = write ? (p->get[2] ? EDGE_NONE : p->put) : p->get[role];", fail = "FAIL transfer direction" },
   { id = "gfx2_edge_wait", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/transfer_rows.c", old = "rc = gfx2_cpu_begin(s, access, EDGE_WAIT_US);", new = "rc = write ? 0 : gfx2_cpu_begin(s, access, EDGE_WAIT_US);", fail = "FAIL edge waits" },
   { id = "gfx2_edge_read_wait", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/transfer_rows.c", old = "rc = gfx2_cpu_begin(s, access, EDGE_WAIT_US);", new = "rc = write ? gfx2_cpu_begin(s, access, EDGE_WAIT_US) : 0;", fail = "FAIL edge waits" },
   { id = "gfx2_edge_whole", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended_2d.c", old = "u8 *data = gfx2_view_at(out->view, rect->x, rect->y, cpp);", new = "struct gfx2_rect all = {out->view->ox, rect->y, out->view->pitch / cpp, rect->h}; rect = &all; u8 *data = out->view->base;", fail = "FAIL sparse rows and failure" },
