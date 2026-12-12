@@ -251,3 +251,13 @@ python3 -B -m tests.infra.ci run --gate main --full --bundle host --mutate \
 ## PM の決定 (2026-12-12、sol の照合 r3 の後)
 
 計測用の CI は、専用の workflow を足さず、使い捨ての統合の枝 `wt/int-cc-speed-measure-c` と `wt/int-cc-speed-measure-c5` に、同じ `build/image.mk` のコメントの差分を加えて push し、今の restructure-build の全件選択 (main のゲート) で回す。両 run の比較の基点が同じ SHA であることを成果物で照合する。PC-98 と PowerPC のジョブも走るが、workflow を読む検査 (POLICY_CI の R6) を増やさない方を採る。計測の後、2 本の枝は消す。
+
+## 性能の受入の結果 (2026-12-12)
+
+| 版 | run | bundle-host | collection_contract (正常 / 変異の壁時計) | host の行・変異 |
+|---|---|---:|---|---|
+| 前 (int-1212c、main 6d5b32291 の前の候補) | 48971846942 | 1,084 秒 | 91 / 949 秒 | — |
+| 案 C (`wt/int-cc-speed-measure-c`、996731e53) | 48985725304 | **430 秒** (≤ 800 ✓) | 51 / 252 秒 | 10 行・96 |
+| 案 C に 5 本 (`wt/int-cc-speed-measure-c5`、4609d99be) | 48985722894 | **518 秒** (< 900 ✓) | 60 / 306 秒 | 10 行・96 |
+
+2 本とも kapi_base は 6d5b32291、gate は main、mutate は真、weight_warnings と errors は空。計測の枝 2 本は計測の後に消した。
