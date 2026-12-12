@@ -17250,7 +17250,7 @@ mutations = [
 [[check]]
 id = "gfx2_gx_band"
 x86_seconds = { pc98 = 40 }
-ppc_seconds = { powermac = 22 }
+ppc_seconds = { powermac = 85 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D3_DESIGN.md", section = "5　受入　順序・host fixture・変異" }
 subsystem = "gfx"
 level = "L2"
@@ -17334,6 +17334,7 @@ mutations = [
   { id = "gfx2_gx_band_alias", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/band.c", old = "o->src!=o->dst || (l<", new = "o->src==o->dst && (l<", fail = "FAIL filtered STRETCH samples" },
   { id = "gfx2_gx_band_reverse", config = "powermac", when = "after_build", replace = "userland/lib/gfx/v2/band.c", old = "t>s.y || (t==s.y && l>s.x)", new = "t>s.y", fail = "FAIL horizontal split" },
   { id = "gfx2_gx_band_raw", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/band.c", old = "if (!gx_rect_valid(r)) return OS32_ERR_NOSYS;\n    if (check)", new = "if (check)", fail = "FAIL raw range preflight" },
+  { id = "gfx2_gx_band_mono_phase", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/band.c", old = "if (!(b->input[j*b->pitch+i/8]", new = "if (b->dr.x < -32768) i -= (-b->dr.x)%8;\n        if (!(b->input[j*b->pitch+i/8]", fail = "FAIL wide MONO phase" },
   { id = "gfx2_gx_band_mono", config = "powermac", when = "after_build", replace = "userland/lib/gfx/v2/band.c", old = "128>>(i%8)", new = "1<<(i%8)", fail = "FAIL transparent MONO" },
   { id = "gfx2_gx_band_put", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/band.c", old = "if (!rc && p->old) rc=edge(g,b->op->dst,r,p->dc,p->dst,false,&old);", new = "if (!rc && p->old) rc=edge(g,b->op->dst,r,p->dc,p->dst,false,&put);", fail = "FAIL scaled transfer geometry" },
   { id = "gfx2_gx_band_over", config = "powermac", when = "after_build", replace = "userland/lib/gfx/v2/band.c", old = "if (c->rule==GFX2_RULE_OVER && !contribution) return false;", new = "if (0) return false;", fail = "FAIL composite rules" },

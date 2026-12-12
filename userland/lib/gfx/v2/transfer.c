@@ -56,8 +56,8 @@ int gfx2_draw_line(GXSurface *d,int x,int y,int u,int v,GXColor c)
     rc = gx_pack(d,c,&op.fg.v);
     if (rc) return rc;
     if (!coord(x) || !coord(y) || !coord(u) || !coord(v)) {
-        /* The line walker adds twice each delta to its signed error. */
         long long dx=(long long)u-x, dy=(long long)v-y;
+        /* gfx2_px_step needs 2 * major in i32, so max(|dx|, |dy|) <= INT_MAX/2. */
         if (dx>0x3fffffff || dx< -0x3fffffff || dy>0x3fffffff || dy< -0x3fffffff ||
             x==0x7fffffff || y==0x7fffffff || u==0x7fffffff || v==0x7fffffff)
             return OS32_ERR_INVAL;

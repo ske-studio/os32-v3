@@ -18,7 +18,8 @@ ERRORS = {1: "open SDK surfaces", 2: "four REUSE probes", 3: "keyed COPY runs",
           21: "wide STRETCH", 22: "wide ALPHA", 23: "wide LINE", 24: "wide MONO",
           25: "empty and invalid geometry", 26: "clipped queue",
           27: "wide product coordinate", 28: "wide fraction coordinate",
-          29: "wide boundary", 30: "wide GET probe", 31: "wide samples"}
+          29: "wide boundary", 30: "wide GET probe", 31: "wide samples",
+          32: "wide MONO phase", 33: "LINE delta limit"}
 
 # The fixture includes band.c to count the SDK raster steps.
 BAND_SOURCES = [src for src in SOURCES if src != "userland/lib/gfx/v2/band.c"]

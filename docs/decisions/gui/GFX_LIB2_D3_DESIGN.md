@@ -864,3 +864,7 @@ tests/registry.toml の gfx2_gx_band で pc98・powermac の双方を走らせ�
 - /home/hight/os32-tmp/run/px-wide/phase32.log と /home/hight/os32-tmp/run/px-wide/link32.log が B の画素・リンク・HAL 比較。unresolved の次に未解決名なし。
 - /home/hight/os32-tmp/run/px-wide/phase.log と /home/hight/os32-tmp/run/px-wide/link.log が A。同所の link-first.log は stdin の引用符付き include が元ヘッダを先に拾い失敗した初回。山括弧に直して再実行した。
 - /home/hight/os32-tmp/run/px-wide/trial.log に試行条件と比較処理を保存。リポジトリは読み取りのみ。preflight --fix-fonts、製品の再リンク、make all、登録検査、実機・エミュレータでの OS 起動は行っていない。像の増分は設計上の見込みで、圧縮像の実測値ではない。
+
+**F-3c の LINE の端点の上限 (PM 決定 2026-12-13、sol のレビューの P2 を受けて)。** 広い入口の LINE は、max(|dx|, |dy|) が 1,073,741,823 までを描き、1,073,741,824 以上は INVAL で発行 0 とする (誤差の更新の 2 × major が signed 32 bit に収まる限界)。その先を誤差の位相を保って見える区間から描く処理は、10 億画素も離れた端点がシングルタスクの現実の使い方で起きないので足さない (POLICY_DEV §10)。上限のすぐ内側の画素の一致と外側の INVAL は gfx2_gx_band で固定する。
+
+**F-3d の直しの送り項目 (Opus reviewer の P3、2026-12-13)。** gfx2_gx_band の 3 つの小試験 (composite rules・overlap・borrowed_draw) が同じ rc 18 を返す。次に gfx2_gx_band に触る段で番号と文言を分け、F-3d の直しで手で RED を確かめた変異 2 件 (mask を後で読む、退避の確保の失敗の時に GET する。~/os32-tmp/run/gfx2-f3d-fix/manual-final.log) を登録の変異に足す。

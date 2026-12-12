@@ -444,7 +444,8 @@ static int geometry(int test)
     if (test==21) rc=gfx2_draw_stretch(screen,dst,longrow,src,0);
     else if (test==22) rc=gfx2_draw_alpha(screen,dst,longrow,src,128);
     else if (test==23) rc=gfx2_draw_line(screen,-40000,-10000,40000,10001,ink);
-    else rc=gfx2_draw_mono(screen,(GXRect){-40000,0,40100,1},bits,sizeof(bits),ink,NULL);
+    else if (test==33) rc=gfx2_draw_line(screen,16-0x3fffffff,0,16,0,ink);
+    else rc=gfx2_draw_mono(screen,(GXRect){test==24 ? -40000 : -40001,0,40100,1},bits,sizeof(bits),ink,NULL);
     if (rc || prior || !checks || !writes || bad) return test;
     if (gfx2_draw_get(screen,area,result,P)) return test;
     for (int y=0; y<H; ++y) for (int x=0; x<W; ++x) {
@@ -454,6 +455,8 @@ static int geometry(int test)
             value|=test==21 ? sample : (sample*128+127)/255;
         }
         if (test==23 && y==((x+40000)*20001+39999)/80000-10000) value=ink.value;
+        if (test==33 && !y && x<16) value=ink.value;
+        if (test==32 && !y && (x==1 || x==6)) value=ink.value;
         if (test==24 && !y && (x==0 || x==2 || x==7)) value=ink.value;
         if (gfx2_px_read(result+y*P+x*4,GFX2_FMT_XRGB8888)!=value) return test;
     }
@@ -473,6 +476,7 @@ static int clipped(GXSurface *big)
         gfx2_draw_copy(screen,(GXRect){-40000,0,W,1},other,(GXRect){1,0,W,1},NULL)!=OS32_ERR_INVAL ||
         gfx2_draw_put(screen,r,data,199999)!=OS32_ERR_INVAL ||
         gfx2_draw_get(screen,(GXRect){-1,0,1,1},result,4)!=OS32_ERR_INVAL ||
+        gfx2_draw_line(screen,16-0x40000000,0,16,0,ink)!=OS32_ERR_INVAL ||
         gfx2_draw_flush(g) || sends || checks) return 25;
 
     data[1][160000]=0x57;
@@ -581,6 +585,7 @@ int probe(void)
     if (gfx2_draw_stretch(screen,(GXRect){0,0,W,1},big,(GXRect){0,0,40000,1},0) ||
         gfx2_draw_flush(g)!=OS32_ERR_NOSYS || reads || writes || bad) return 10;
     for (int i=21; i<=24; ++i) if (geometry(i)) return i;
+    for (int i=32; i<=33; ++i) if (geometry(i)) return i;
     int samples_rc=wide_samples();
     if (samples_rc) return samples_rc;
     int edge_rc=wide_edges();
