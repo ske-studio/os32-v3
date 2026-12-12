@@ -4,6 +4,7 @@
 
 static u32 sdk_identities, sdk_wait_calls;
 static u32 sdk_draw_sid, sdk_waited, sdk_wait_adapter;
+static u32 sdk_mode_draw;
 static u32 sdk_submits, sdk_count, sdk_done, sdk_fence, sdk_presents;
 static u32 observe_src, observe_dst, reads, writes;
 static struct observed_row {
@@ -75,7 +76,7 @@ static int sdk_head(u32 a,u32 h,GFX2_HeadInfo *head)
 static int sdk_screen(u32 a,u32 h,u32 role,u32 *sid)
 {
     if (h || role != GFX2_ROLE_DRAW) return OS32_ERR_INVAL;
-    *sid = sdk_draw_sid;
+    *sid = sdk_mode_draw ? sdk_mode_draw : sdk_draw_sid;
     return 0;
 }
 static int sdk_palette(u32 a,u32 first,u32 n,u32 *p)
@@ -106,7 +107,12 @@ static int sdk_mode_get(u32 a,u32 h,u32 fmt,u32 i,GFX2_ModeInfo *m)
 static int sdk_mode_set(u32 a,u32 h,u32 mask,u32 id,u32 sid)
 {
     sdk_mode_calls++;
-    return sid==sdk_draw_sid && id==7 ? 0 : OS32_ERR_INVAL;
+    if (sid!=sdk_draw_sid || id!=7) return OS32_ERR_INVAL;
+    if (!sdk_mode_draw) return 0;
+    /* Reuse the DRAW slot so the real HAL supplies the next sid and generation. */
+    int rc=gfx2_surface_free(sdk_mode_draw);
+    return rc ? rc : gfx2_surface_create(a,2,2,GFX2_FMT_INDEX8,GFX2_POOL_SYSMEM,
+                                        GFX2_USE_RENDER2D,&sdk_mode_draw);
 }
 
 static int sdk_unlock(u32 sid)
@@ -358,23 +364,34 @@ static int sdk_unlock_mode(u32 draw)
     sdk_draw_sid=draw;
     GX *g,*b;
     GXSurface *screen,*local,*current;
-    if (gfx2_draw_enter(0,&g) || gfx2_draw_screen(g,&screen) ||
-        gfx2_draw_borrow_display(g,&b) ||
-        gfx2_draw_create(b,2,2,GFX2_FMT_INDEX8,GX_USAGE_CPU,&local) ||
-        gfx2_draw_fill(screen,(GXRect){0,0,2,2},(GXColor){GX_COLOR_INDEX,0})) return 40;
-    GXSurface *targets[]={screen,local};
+    GXRect one={0,0,1,1};
+    if (gfx2_surface_create(gfx2_active()->index,2,2,GFX2_FMT_INDEX8,GFX2_POOL_SYSMEM,
+                            GFX2_USE_RENDER2D,&sdk_mode_draw) || gfx2_draw_enter(0,&g)) return 40;
     for (int i=0; i<2; i++) {
         int failed=i ? 42 : 40;
+        if (gfx2_draw_screen(g,&screen) || gfx2_draw_borrow_display(g,&b) ||
+            gfx2_draw_create(b,2,2,GFX2_FMT_INDEX8,GX_USAGE_CPU,&local) ||
+            gfx2_draw_fill(screen,(GXRect){0,0,2,2},(GXColor){GX_COLOR_INDEX,0})) return failed;
         sdk_unlock_fail=1;
         int before=sdk_unlock_calls;
-        if (gfx2_draw_rotated(targets[i],1,1,screen,0)!=OS32_ERR_IO ||
+        if (gfx2_draw_rotated(i ? local : screen,1,1,screen,0)!=OS32_ERR_IO ||
             sdk_unlock_calls!=before+1 ||
             gfx2_draw_mode(g,7)!=OS32_ERR_IO || sdk_unlock_calls!=before+2 || sdk_mode_calls!=i ||
             gfx2_draw_screen(g,&current) || current!=screen) return failed;
         sdk_unlock_fail=0;
-        if (gfx2_draw_mode(g,7) || sdk_unlock_calls!=before+3 || sdk_mode_calls!=i+1) return failed;
+        u32 a,ag,sid,gen,next,sg;
+        u8 pixel;
+        if (gx_bound_identity(screen,&a,&ag,&sid,&gen) ||
+            gfx2_draw_mode(g,7) || sdk_unlock_calls!=before+3 || sdk_mode_calls!=i+1 ||
+            gfx2_draw_fill(screen,one,index_3)!=OS32_ERR_STALE ||
+            gfx2_draw_flush(b)!=OS32_ERR_STALE || gfx2_draw_close(b) ||
+            gfx2_draw_screen(g,&current) || gx_bound_identity(current,&a,&ag,&next,&sg) ||
+            next==sid || sg<=gen || gfx2_draw_fill(current,one,index_5) ||
+            gfx2_draw_get(current,one,&pixel,1) || pixel!=5) return failed;
     }
-    return gfx2_draw_close(b) || gfx2_draw_close(g) ? 40 : 0;
+    if (gfx2_draw_close(g) || gfx2_surface_free(sdk_mode_draw)) return 40;
+    sdk_mode_draw=0;
+    return 0;
 }
 
 static u8 sdk_vram[4096];

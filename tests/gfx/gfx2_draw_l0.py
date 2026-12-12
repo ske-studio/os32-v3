@@ -13,10 +13,13 @@ if __name__ == "__main__":
                ["tests/support/fixtures/gfx2/gx_heap.c", "sys/hal/gfx/v2/format.c", "userland/lib/math/trig.c",
                 *[f"userland/lib/gfx/v2/{name}.c" for name in
                   ("context", "queue", "fallback", "surface", "transfer", "color", "affine")]],
-               {1: "mode and borrowed lifetimes", 2: "closed display retry",
+               {1: "mode and borrowed lifetimes", 2: "leave IO closes once with scan held",
                 3: "owned band and synchronous readback", 4: "NOSYS discards the unsent queue",
                 5: "borrowed fence wait without revalidation", 6: "resident CPU band via service table",
                 7: "fixed packed mode through USER and WM",
-                8: "mode refresh failure retains both owned scan surfaces",
-                9: "lost mode set reads no head and frees no candidate"},
+                8: "mode failure retires candidates only with a known scan",
+                9: "lost mode set reads no head and frees no candidate",
+                10: "WM requires head zero and USER selects attached head",
+                11: "stale flush still unlocks frees and leaves",
+                12: "rebind preserves or invalidates GX resources by generation"},
                cflags=("-isystem", str(headers)), gc_sections=True)

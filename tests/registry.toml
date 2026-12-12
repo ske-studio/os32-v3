@@ -17273,16 +17273,18 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "SDK 公開入口から所有・借用の寿命、退役と再 close、8192 B の入力、元登録の fence を service 表で照合する。"
+expect = "SDK の入口から所有・借用の寿命、WM の head 0、mode と rebind の世代・候補返却、失効と IO の close、8192 B の入力、元登録の fence を service 表で照合する。"
 limits = "下位の表示・面・fence の応答は host の service 表。提供者の物理 mode/rollback は詳細1・2の結合時に照合する。"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_keep_rejected_candidate", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "int retire = retire_candidates(g, g->head.scanout_sid);", new = "if (rc) return rc;\n    int retire = retire_candidates(g, g->head.scanout_sid);", fail = "FAIL mode and borrowed lifetimes" },
-  { id = "gfx2_read_lost_head", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "if (session.adapter_gen != g->ag) return OS32_ERR_STALE;", new = "(void)session.adapter_gen;", fail = "FAIL lost mode set reads no head and frees no candidate" },
-  { id = "gfx2_draw_l0_drop_pending", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "        return rc ? rc : refresh;", new = "        g->pending_candidate = 0; return rc ? rc : refresh;", fail = "FAIL mode refresh failure retains both owned scan surfaces" },
+  { id = "gfx2_keep_rejected_candidate", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "if (!refresh) refresh = retire_candidates(g, head.scanout_sid);", new = "if (!refresh && !rc) refresh = retire_candidates(g, head.scanout_sid);", fail = "FAIL mode and borrowed lifetimes" },
+  { id = "gfx2_read_lost_head", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "if (!refresh && ag != g->ag) refresh = OS32_ERR_STALE;", new = "(void)ag;", fail = "FAIL lost mode set reads no head and frees no candidate" },
+  { id = "gfx2_draw_l0_drop_pending", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "if (!refresh) refresh = retire_candidates(g, head.scanout_sid);", new = "if (!refresh) refresh = retire_candidates(g, head.scanout_sid);\n    else retire_candidates(g, 0);", fail = "FAIL mode failure retires candidates only with a known scan" },
   { id = "gfx2_draw_l0_fixed_candidate", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "if (scan_pool) {", new = "if (mode.fmt) {", fail = "FAIL fixed packed mode through USER and WM" },
   { id = "gfx2_draw_l0_current_screen", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/surface.c", old = "s != s->gx->screen", new = "!s->gx->screen", fail = "FAIL mode and borrowed lifetimes" },
-  { id = "gfx2_draw_l0_repeat_leave", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "if (g->kind == GX_OWNER && !g->closed)", new = "if (g->kind == GX_OWNER)", fail = "FAIL closed display retry" },
+  { id = "gfx2_draw_l0_repeat_leave", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "if (rc && !discard) return rc;\n            s->locked = 0;", new = "if (rc) return rc;\n            s->locked = 0;", fail = "FAIL stale flush still unlocks frees and leaves" },
+  { id = "gfx2_draw_l0_rebind_borrow", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "        invalidate_borrowers(g);\n        g->screen = NULL;", new = "        g->screen = NULL;", fail = "FAIL rebind preserves or invalidates GX resources by generation" },
+  { id = "gfx2_draw_l0_wm_head", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "        if (g->wm) break;", new = "        /* Select any attached head. */", fail = "FAIL WM requires head zero and USER selects attached head" },
   { id = "gfx2_draw_l0_false_success", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/fallback.c", old = "return OS32_ERR_NOSYS;", new = "return 0;", fail = "FAIL NOSYS discards the unsent queue" },
   { id = "gfx2_draw_l0_input_alias", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/queue.c", old = "op.data = (u32)memcpy(q->input + q->bytes, input, bytes);", new = "op.data = (u32)input;", fail = "FAIL owned band and synchronous readback" },
 ]

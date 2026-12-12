@@ -32,6 +32,9 @@ struct GX {
 #define GX_CALL(g, name, ...) ((g)->wm ? (g)->wm->name(__VA_ARGS__) : (g)->api->gfx2_##name(__VA_ARGS__))
 int gx_enter_wm(const WmGfx *ops,u32 mode,GX **out);
 int gx_screen_refresh(GX *owner);
+int gx_quiesce(GX *g);
+int gx_screen_rebind(GX *g);
+int gx_head_now(GX *g,GFX2_HeadInfo *out);
 int gx_bound_identity(GXSurface *s,u32 *a,u32 *ag,u32 *sid,u32 *sg);
 int gx_live(GX *g);
 int gx_surface_live(GXSurface *s);

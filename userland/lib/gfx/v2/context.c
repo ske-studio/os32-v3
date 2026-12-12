@@ -26,37 +26,60 @@ static void invalidate_borrowers(GX *g)
     }
 }
 
-int gx_screen_refresh(GX *g)
+static int read_head(GX *g, GFX2_HeadInfo *out)
+{
+    GFX2_Caps caps;
+    int rc = GX_CALL(g, caps, g->a, &caps, sizeof(caps));
+    if (rc) return rc;
+    for (u32 i = 0; i < caps.heads; i++) {
+        rc = GX_CALL(g, head_info, g->a, i, out);
+        if (rc || out->attached) return rc;
+        if (g->wm) break;
+    }
+    return OS32_ERR_INVAL;
+}
+
+int gx_head_now(GX *g, GFX2_HeadInfo *out)
+{
+    if (!out) return OS32_ERR_INVAL;
+    int rc = gx_live(g);
+    return rc ? rc : read_head(g, out);
+}
+
+/* After mode_set the head has already been read to retire scan candidates. */
+static int refresh_draw(GX *g, GFX2_HeadInfo *head)
 {
     GFX2_SessionInfo session;
-    GFX2_Caps caps;
-    GFX2_HeadInfo head;
     GFX2_SurfaceDesc desc;
     u32 sid;
     int rc = GX_CALL(g, session_info, g->a, &session);
     if (rc) return rc;
     if (session.adapter_gen != g->ag) return OS32_ERR_STALE;
-    rc = GX_CALL(g, caps, g->a, &caps, sizeof(caps));
-    if (rc) return rc;
-    for (u32 i = 0; ; i++) {
-        if (i == caps.heads) return OS32_ERR_INVAL;
-        rc = GX_CALL(g, head_info, g->a, i, &head);
+    GFX2_HeadInfo current;
+    if (!head) {
+        rc = read_head(g, &current);
         if (rc) return rc;
-        if (head.attached) break;
+        head = &current;
     }
-    rc = GX_CALL(g, screen_surface, g->a, head.head, GFX2_ROLE_DRAW, &sid);
+    if (!head->attached) return OS32_ERR_INVAL;
+    rc = GX_CALL(g, screen_surface, g->a, head->head, GFX2_ROLE_DRAW, &sid);
     if (!rc) rc = GX_CALL(g, surface_desc, sid, &desc);
     if (rc) return rc;
     if (!g->screen || g->screen->desc.sid != sid || g->screen->desc.gen != desc.gen) {
         GXSurface *screen = malloc(sizeof(*screen));
         if (!screen) return OS32_ERR_NOSPC;
         *screen = (GXSurface){.gx=g, .screen=1, .desc=desc, .next=g->surfaces};
-        invalidate_borrowers(g);
+        if (g->screen) invalidate_borrowers(g);
         g->surfaces = g->screen = screen;
     }
-    g->head = head;
+    g->head = *head;
     g->session = session;
     return 0;
+}
+
+int gx_screen_refresh(GX *g)
+{
+    return refresh_draw(g, NULL);
 }
 
 static int open_gx(const WmGfx *wm, enum gx_kind kind, u32 id, GX **out)
@@ -133,7 +156,7 @@ static int find_mode(GX *g, u32 id, GFX2_ModeInfo *mode)
     return OS32_ERR_INVAL;
 }
 
-/* A failed refresh leaves both ownership records intact until the head is known. */
+/* Keep both ownership records until the active scan is known or detached. */
 static int retire_candidates(GX *g, u32 active)
 {
     if (g->candidate && g->candidate != active) {
@@ -164,20 +187,36 @@ static int close_locked_bands(GX *g)
     return 0;
 }
 
+int gx_quiesce(GX *g)
+{
+    if (!g || g->kind != GX_OWNER) return OS32_ERR_INVAL;
+    int rc = gx_sync(g);
+    if (!rc) rc = close_locked_bands(g);
+    for (GX *b = g->borrowers; !rc && b; b = b->next)
+        rc = close_locked_bands(b);
+    return rc;
+}
+
+static int close_only(GX *g, int rc)
+{
+    invalidate_borrowers(g);
+    g->screen = NULL;
+    g->owner = NULL;
+    return rc;
+}
+
 int gfx2_draw_mode(GX *g, u32 id)
 {
     int rc = gx_live(g);
     if (rc) return rc;
     if (g->kind != GX_OWNER) return OS32_ERR_BUSY;
     GFX2_ModeInfo mode;
-    rc = gx_screen_refresh(g);
-    if (!rc) rc = retire_candidates(g, g->head.scanout_sid);
-    if (!rc) rc = find_mode(g, id, &mode);
-    if (!rc) rc = gx_sync(g);
+    GFX2_HeadInfo head;
+    rc = read_head(g, &head);
     if (rc) return rc;
-    rc = close_locked_bands(g);
-    for (GX *b = g->borrowers; !rc && b; b = b->next)
-        rc = close_locked_bands(b);
+    g->head = head;
+    rc = find_mode(g, id, &mode);
+    if (!rc) rc = gx_quiesce(g);
     if (rc) return rc;
     u32 candidate = g->head.scanout_sid;
     u32 scan_pool = mode.reserved;
@@ -188,52 +227,83 @@ int gfx2_draw_mode(GX *g, u32 id)
         g->pending_candidate = candidate;
     }
     rc = GX_CALL(g, mode_set, g->a, g->head.head, g->head.connector_mask, id, candidate);
-    int refresh = gx_screen_refresh(g);
-    if (refresh) {
-        invalidate_borrowers(g);
-        g->screen = NULL;
-        return rc ? rc : refresh;
-    }
-    int retire = retire_candidates(g, g->head.scanout_sid);
-    return rc ? rc : retire;
+    u32 ag;
+    int refresh = GX_CALL(g, adapter_gen, g->a, &ag);
+    if (!refresh && ag != g->ag) refresh = OS32_ERR_STALE;
+    if (refresh) return close_only(g, rc ? rc : refresh);
+    refresh = GX_CALL(g, head_info, g->a, g->head.head, &head);
+    if (!refresh) refresh = retire_candidates(g, head.scanout_sid);
+    if (!refresh && !rc) refresh = refresh_draw(g, &head);
+    if (refresh) return close_only(g, rc ? rc : refresh);
+    return rc;
 }
 
-int gfx2_draw_close(GX *g)
+/* Keep the screen records for STALE checks until close. */
+static int release_surfaces(GX *g, int discard)
 {
-    if (!g) return OS32_ERR_INVAL;
-    if (g->owner && !g->closed) {
-        int rc = gx_sync(g);
-        if (rc) return rc;
-    }
     GXSurface **p = &g->surfaces;
     while (*p) {
         GXSurface *s = *p;
         if (s->screen) { p = &s->next; continue; }
         if (s->locked) {
             int rc = GX_CALL(g, unlock, s->desc.sid);
-            if (rc) return rc;
+            if (rc && !discard) return rc;
             s->locked = 0;
         }
         int rc = GX_CALL(g, surface_free, s->desc.sid);
-        if (rc) return rc;
+        if (rc && !discard) return rc;
         *p = s->next;
         free(s);
     }
+    return 0;
+}
+
+int gx_screen_rebind(GX *g)
+{
+    if (!g || g->kind != GX_OWNER) return OS32_ERR_INVAL;
+    int rc = gx_live(g);
+    if (rc) return rc;
+    u32 ag;
+    rc = GX_CALL(g, adapter_gen, g->a, &ag);
+    if (rc) return close_only(g, rc);
+    if (ag != g->ag) {
+        invalidate_borrowers(g);
+        g->screen = NULL;
+        release_surfaces(g, 1);
+        g->queue->count = g->queue->bytes = g->queue->fence = 0;
+        g->candidate = g->pending_candidate = 0;
+        g->ag = ag;
+    }
+    rc = gx_screen_refresh(g);
+    return rc ? close_only(g, rc) : 0;
+}
+
+int gfx2_draw_close(GX *g)
+{
+    if (!g) return OS32_ERR_INVAL;
+    int first = 0;
+    if (g->owner && !g->closed) {
+        first = gx_sync(g);
+        if (first && first != OS32_ERR_STALE && first != OS32_ERR_IO) return first;
+        if (first) g->owner->queue->count = g->owner->queue->bytes = 0;
+    }
+    int rc = release_surfaces(g, first != 0);
+    if (rc) return rc;
     if (g->kind == GX_OWNER && !g->closed) {
-        int rc = GX_CALL(g, display_leave, g->a);
-        if (rc && rc != OS32_ERR_IO) return rc;
+        rc = GX_CALL(g, display_leave, g->a);
+        if (rc && rc != OS32_ERR_IO) return first ? first : rc;
         invalidate_borrowers(g);
         g->closed = 1;
-        if (rc) {
-            /* A failed stop leaves any unconfirmed scan backing with the HAL. */
-            if (g->candidate) GX_CALL(g, surface_free, g->candidate);
-            if (g->pending_candidate) GX_CALL(g, surface_free, g->pending_candidate);
-            g->candidate = g->pending_candidate = 0;
-            return rc;
-        }
+        if (!first) first = rc;
     }
-    int retire = retire_candidates(g, 0);
-    if (retire) return retire;
+    if (first) {
+        /* A scan reference defers backing release in the HAL. */
+        if (g->candidate) GX_CALL(g, surface_free, g->candidate);
+        if (g->pending_candidate) GX_CALL(g, surface_free, g->pending_candidate);
+    } else {
+        rc = retire_candidates(g, 0);
+        if (rc) return rc;
+    }
     if (g->kind == GX_BORROW && g->owner) {
         GX **b = &g->owner->borrowers;
         while (*b != g) b = &(*b)->next;
@@ -246,5 +316,5 @@ int gfx2_draw_close(GX *g)
     }
     free(g->queue);
     free(g);
-    return 0;
+    return first;
 }
