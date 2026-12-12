@@ -363,7 +363,6 @@ static int geforce_detach(struct module_record *r)
     }
     foundation_slot=0;accel_slot=0;
     feature5_slot=0;
-    context.display_data=0;
     context.display_state=0;
     return 1;
 }
@@ -374,7 +373,7 @@ int geforce_module_load(void)
     display_slot=0;
     display_restore_slot=0;
     feature5_slot=0;
-    int rc=gf4_data_bind(&context.display_data, &context.display_state);
+    int rc=gf4_state_bind(&context.display_state);
     if (rc) return rc;
     context.platform=geforce_platform_get();
     u32 pair = 0;

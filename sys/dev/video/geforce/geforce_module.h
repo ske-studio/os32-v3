@@ -7,12 +7,11 @@
 #include "video_service.h"
 #include "stop_state.h"
 #include "../../../kern/module/module_runtime.h"
-#define GEFORCE_MODULE_OPS_VERSION 7u
+#define GEFORCE_MODULE_OPS_VERSION 8u
 #define GEFORCE_WC_BYTES 0x80000U
 struct gf_production_resources;
 struct gf3_test_ops;
 struct gf1_test_ops;
-struct gf4_data_ops;
 struct gf4_state;
 struct gf4_test_ops;
 struct gf4_restore_ops;
@@ -76,8 +75,7 @@ typedef struct {
     struct geforce_platform *platform;
     const struct gf3_test_ops **accel_out;
     const struct gf1_test_ops **foundation_out;
-    /* Kernel-owned helper/state loans, valid until module stop completes. */
-    const struct gf4_data_ops *display_data;
+    /* Kernel-owned state loan, valid until module stop completes. */
     struct gf4_state *display_state;
     /* Version 5 appends to the version 4 prefix (including accel/foundation).
      * Kernel static slot addresses; C2 owns publication. Reread per dispatch.

@@ -54,7 +54,15 @@ i32 gf4_get_probe_decls(const struct probe_decl **table, u32 *count)
     return 0;
 }
 
-/* C2-service owns the address; C4/kernel owns the borrowed state/helpers. */
+/* The module owns the data ops and context. Only the state is borrowed from the kernel. */
+static const struct gf4_data_ops svc_display_data = {
+    .version = GF4_DATA_VERSION,
+    .size = sizeof(struct gf4_data_ops),
+    .edid_modes = gf4_edid_modes,
+    .tv_state = gf4_tv_state_calc,
+    .tv_modes = gf4_tv_modes
+};
+
 static struct gf4_ctx svc_production_ctx;
 
 static i32 svc_owner_start(void *,u32);
@@ -167,7 +175,7 @@ i32 gf4_service_bind(struct gf4_ctx *c,struct gf_display_context *legacy,
 i32 gf4_service_init(struct gf_production *p,struct gf_display_context *legacy)
 {
     if (!p || !legacy || legacy!=&p->display || !geforce_context ||
-        !geforce_context->display_data || !geforce_context->display_state)
+        !geforce_context->display_state)
         return GF4_EINVAL;
     struct gf4_links *links=gf4_links_table();
     const struct gf4_exec_ops *exec=gf4_exec_table();
@@ -180,13 +188,13 @@ i32 gf4_service_init(struct gf_production *p,struct gf_display_context *legacy)
     if (svc_production_ctx.legacy) {
         if (svc_production_ctx.legacy!=legacy || svc_production_ctx.ch!=&p->chan ||
             svc_production_ctx.accel!=&p->accel || svc_production_ctx.links!=links || svc_production_ctx.exec!=exec ||
-            svc_production_ctx.data!=geforce_context->display_data ||
+            svc_production_ctx.data!=&svc_display_data ||
             svc_production_ctx.state!=geforce_context->display_state) return GF4_ESTATE;
         return gf4_service_bind(&svc_production_ctx,legacy,links);
     }
     svc_production_ctx=(struct gf4_ctx){
         .ch=&p->chan,.accel=&p->accel,
-        .state=geforce_context->display_state,.data=geforce_context->display_data,
+        .state=geforce_context->display_state,.data=&svc_display_data,
         .links=links,.exec=exec
     };
     links->owner=&svc_production_ctx;

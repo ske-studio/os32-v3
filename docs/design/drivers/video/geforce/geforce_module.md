@@ -18,4 +18,5 @@ GF_ACCEL S7: 内部 OPS_VERSION=2、表示 WC 範囲 GEFORCE_WC_BYTES=512 KiB。
 
 GF4 表示試験と GF5 機能試験のセッションは `hwdev.mod` が保持する。HWDEV の起動時に常駐側が渡す `gf_diag_services` は GF4 の通常・復元 slot と GF5 の機能 slot を操作ごとに読み直す。CUI 所有者の終了時は公開済み HWDEV の callback が復元と表示停止を行う。
 
-EDID・TV の計算と表 (`edid.c`・`tv_data.c`) を核から geforce.mod へ移し、ロードの前の貸し出しを state だけにする設計は [gf_display_data](gf_display_data.md) (2026-12-11、設計中)。入るまでは、核が `gf4_data_bind` で関数表と state の両方を貸す今の形が現行。
+[EDID・TV の計算と表](gf_display_data.md) は `geforce.mod` に置き、`gf4_service_init` で `svc_display_data` を接続する。核はロード前に `gf4_state_bind` で永続の state だけを貸す。表示の停止と再開では mode 表を保持し、`geforce_detach` が成功した時だけ context の `display_state` を消す。
+`GeforceModuleContext` から `display_data` を外し、`GEFORCE_MODULE_OPS_VERSION` を 7 から 8 に更新した。核・`geforce.mod`・`hwdev.mod`・`kdebug.bin` は同じビルドの組で配る。

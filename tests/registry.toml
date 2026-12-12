@@ -18683,7 +18683,7 @@ environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
 needs = []
-expect = "GF detach stops before returning the head binding"
+expect = "GF detach stops before returning the head binding, clears display_state on success and retains it on refusal"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
 gates = ["push", "main"]
 mutations = [
@@ -18691,6 +18691,8 @@ mutations = [
   { id = "gfx2_release_held_context", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/backend_reg.c", old = "        gfx2_binding_release(a, &a->head[h].binding);", new = "        u32 stopped = a->state;\n        a->state = GFX2_AD_LOST;\n        gfx2_binding_release(a, &a->head[h].binding);\n        a->state = stopped;", fail = "FAIL gf detach" },
   { id = "gfx2_release_before_stop", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/backend_reg.c", old = "    gfx2_adapter_lost(a, 0);\n    for (u32 h = 0; h < a->heads; h++) {\n        gfx2_binding_invalidate(&a->head[h].binding);\n        gfx2_binding_release(a, &a->head[h].binding);\n    }\n", new = "    for (u32 h = 0; h < a->heads; h++) {\n        gfx2_binding_invalidate(&a->head[h].binding);\n        gfx2_binding_release(a, &a->head[h].binding);\n    }\n    gfx2_adapter_lost(a, 0);\n", fail = "FAIL gf detach" },
 
+  { id = "gf_detach_state_kept", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/geforce_module.c", old = "context.display_state=0;", new = "/* mutated */", fail = "FAIL gf detach" },
+  { id = "gf_detach_state_dropped", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/geforce_module.c", old = "owner->chan.staging_live))) {", new = "owner->chan.staging_live))) { context.display_state=0;", fail = "FAIL gf detach" },
 ]
 [[check]]
 id = "gfx2_packed_sw"
@@ -21368,9 +21370,17 @@ spec = { path = "docs/design/drivers/video/geforce/gf_display_data.md", section 
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "make:kernel",
   "build/config.mk",
+  "build/geforce-module.mk",
+  "build/sources/order.mk",
+  "sys/conf/features/geforce.mk",
+  "sys/dev/video/geforce/display/api.h",
   "sys/dev/video/geforce/display/data.h",
+  "sys/dev/video/geforce/display/service.c",
   "sys/dev/video/geforce/edid.c",
+  "sys/dev/video/geforce/geforce_module.h",
+  "sys/dev/video/geforce/gf_display_data.c",
   "sys/dev/video/geforce/tv_data.c",
   "sys/include/callconv.h",
   "sys/include/types.h",
@@ -21382,11 +21392,15 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "EDID は §6.1 の VESA DMT・CTA-861 の timing と状態、TV は §6.1・§11 の移動前の i386 出力記録と一致し、拒否時の戻り値と状態も一致"
-limits = "32 bit ホストで計算の出力を照合。実機の表示と ELF の配置は対象外"
+expect = "核に state、部品に関数表と計算を置き、state の二重貸し出しを拒む。サービスの初期化と再初期化で同じ表を使い、表を通した EDID は §6.1 の VESA DMT・CTA-861 の timing と状態、TV は §6.1・§11 の移動前の i386 出力記録と一致し、拒否時の戻り値と状態も一致"
+limits = "32 bit ホストで計算の出力を照合。部品の命令列の実行と実機の表示は対象外"
 gates = ["push", "main"]
 mutations = [
   { id = "gf_data_cta_vic_skipped", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/edid.c", old = "if(tag==2) for(u32 j=0;j<n;j++) {", new = "if(tag==3) for(u32 j=0;j<n;j++) {", fail = "FAIL CTA timings" },
   { id = "gf_data_tv_clamp_dropped", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/tv_data.c", old = "if (r<TV_FILTER_ONE) r=TV_FILTER_ONE;", new = "/* mutated */", fail = "FAIL TV filter coefficients" },
   { id = "gf_data_ctv_copy_shifted", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/tv_data.c", old = "next.ctv[i]=n->ctv[i];", new = "next.ctv[i]=n->ctv[0];", fail = "FAIL CTV coefficients" },
+  { id = "gf_data_table_unbound", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/display/service.c", old = ".data=&svc_display_data", new = ".data=0", fail = "FAIL service wiring" },
+  { id = "gf_data_tv_state_unwired", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/display/service.c", old = ".tv_state = gf4_tv_state_calc,", new = "/* mutated */", fail = "FAIL service wiring" },
+  { id = "gf_data_tv_modes_unwired", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/display/service.c", old = ".tv_modes = gf4_tv_modes", new = "/* mutated */", fail = "FAIL service wiring" },
+  { id = "gf_data_state_overwrite", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_display_data.c", old = "if (*state) return GF4_EBUSY;", new = "/* mutated */", fail = "FAIL state loan" },
 ]

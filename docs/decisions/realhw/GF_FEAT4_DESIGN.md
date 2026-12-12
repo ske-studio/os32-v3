@@ -11,6 +11,7 @@
 - ID 4: 当時は層3 accel_outを維持するContext拡張を計画。現行版4のaccel_out/foundation_outを保持して版5へ一度だけ拡張し、全backendを再ビルド。
 - ID 5: hwdevの新規表示部品をfilter-out、既存診断経路を分離し容量を計上。
 - ID 6: EDID/TV表・生成と大型stateは初めからkernel配置、B4/B11/C4を確定。
+  - 2026-12-12 [gf_display_data](../../design/drivers/video/geforce/gf_display_data.md) 段 2 で EDID・TV の計算と表を geforce.mod へ移し、大型 state は核に残した。
 - ID 7: CHECK名・変異の正常対照・実機未実施台帳IDを受入表に追加。
 - ID 8: 層4→F2→F1→局所復元→PC-98の停止順、F1停止後の待ち禁止を明記。
 - ID 9: DDC低層の根拠を手元のMIT原典と行番号へ置換。

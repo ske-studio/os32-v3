@@ -1,5 +1,33 @@
 /* gf_display_data §6.1 (EDID) and §11 (recorded i386 TV output). */
-#include "sys/dev/video/geforce/display/data.h"
+#include "sys/dev/video/geforce/display/service.c"
+
+static struct gf_production production;
+static struct gf4_state state;
+static GeforceModuleContext module_ctx;
+const GeforceModuleContext *geforce_context = &module_ctx;
+
+static i32 port(void *p, u8 bus, struct gf4_i2c_port *out) { return GF4_ENODEV; }
+static i32 admit(void *p, bool open) { return 0; }
+static i32 failed(void *p, i32 cause, u32 dl) { return 0; }
+static i32 changed(void *p, u8 head, const struct gf3_surface *s) { return 0; }
+static struct gf4_links links = {
+    .i2c_port = port, .admission = admit, .failed = failed, .scan_changed = changed
+};
+struct gf4_links *gf4_links_table(void) { return &links; }
+const struct gf4_exec_ops *gf4_exec_table(void)
+{
+    static const struct gf4_exec_ops ops;
+    return &ops;
+}
+
+struct gf3_service *gf3_service_get(struct gf2_chan *ch) { __builtin_trap(); }
+i32 gf4_service_suspend(struct gf4_ctx *c, u32 dl) { __builtin_trap(); }
+i32 gf4_service_restart(struct gf4_ctx *c, u32 dl) { __builtin_trap(); }
+i32 gf4_service_recover(struct gf4_ctx *c, u32 dl) { __builtin_trap(); }
+i32 gf4_display_restore(struct gf4_ctx *c, const struct gf4_saved *s, u32 dl)
+{
+    __builtin_trap();
+}
 
 static const u32 hfilter[5][4][7] = {
     { /* H1 */
@@ -146,7 +174,7 @@ static void checksum(u8 block[128])
     for (unsigned i = 0; i < 127; ++i) block[127] -= block[i];
 }
 
-static int check_edid(void)
+static int check_edid(const struct gf4_data_ops *data)
 {
     u8 base[128] = {
         0, 255, 255, 255, 255, 255, 255, 0,
@@ -160,16 +188,16 @@ static int check_edid(void)
     for (unsigned i = 38; i < 54; ++i) base[i] = 1;
     checksum(base);
     checksum(cta);
-    if (gf4_edid_modes(base, 0, &e) || e.version != 1 || e.size != sizeof(e) ||
+    if (data->edid_modes(base, 0, &e) || e.version != 1 || e.size != sizeof(e) ||
         !e.base_valid || e.digital || e.extensions != 1 || e.next_block != 1 ||
         e.dtd_seen != 1 || e.truncated || e.last_rc || e.ntiming != 3 ||
         e.preferred || !equal(e.timing, edid_timings, 3 * sizeof(e.timing[0]))) return 1;
-    if (gf4_edid_modes(cta, 1, &e) || e.ntiming != 5 || e.preferred ||
+    if (data->edid_modes(cta, 1, &e) || e.ntiming != 5 || e.preferred ||
         e.next_block != 2 || e.dtd_seen != 1 || e.last_rc ||
         !equal(e.timing, edid_timings, sizeof(edid_timings))) return 2;
-    if (gf4_edid_modes(cta, 1, &e) != -408 || e.ntiming != 5) return 3;
+    if (data->edid_modes(cta, 1, &e) != -408 || e.ntiming != 5) return 3;
     ++base[127];
-    if (gf4_edid_modes(base, 0, &e) != -406 || e.ntiming || e.base_valid) return 3;
+    if (data->edid_modes(base, 0, &e) != -406 || e.ntiming || e.base_valid) return 3;
     return 0;
 }
 
@@ -188,13 +216,13 @@ static const u32 ptv[2][14] = {
      0xf00000, 0, 0, 0, 0, 0x1e00000, 0x13},
 };
 
-static int check_tv(void)
+static int check_tv(const struct gf4_data_ops *data)
 {
     static const unsigned counts[] = {8, 8, 8, 8, 8, 8, 8, 3, 8, 4, 6, 9};
     struct gf4_edid_state e = {0};
     struct gf4_tv_state s;
     for (unsigned norm = 0; norm < 12; ++norm) {
-        if (gf4_tv_modes(norm, &e) || !e.base_valid || e.ntiming != counts[norm])
+        if (data->tv_modes(norm, &e) || !e.base_valid || e.ntiming != counts[norm])
             return 4;
         if (norm != 0 && norm != 4 && norm != 10) continue;
         if (e.version != 1 || e.preferred) return 4;
@@ -203,7 +231,7 @@ static int check_tv(void)
             const struct gf4_timing *want = norm == 10 ? &hd720p[i] : &sd[i].timing;
             if (!equal(&e.timing[i], want, sizeof(*want))) return 5;
             seed_tv_state(&s);
-            if (gf4_tv_state_calc(norm, &e.timing[i], &s) || s.version != 1 ||
+            if (data->tv_state(norm, &e.timing[i], &s) || s.version != 1 ||
                 s.size != sizeof(s) || s.norm != norm) return 6;
             if (!equal(s.hfilter2, zero_tv.hfilter2, sizeof(s.hfilter2))) return 6;
             if (norm == 10) {
@@ -228,16 +256,43 @@ static int check_tv(void)
     struct gf4_tv_state saved_s = rejected_s;
     struct gf4_timing interlaced = pal[0].timing;
     interlaced.flags |= GF4_INTERLACE;
-    if (gf4_tv_modes(12, &e) != -401 || !equal(&e, &saved_e, sizeof(e))) return 9;
-    if (gf4_tv_state_calc(0, &interlaced, &rejected_s) != -402 ||
+    if (data->tv_modes(12, &e) != -401 || !equal(&e, &saved_e, sizeof(e))) return 9;
+    if (data->tv_state(0, &interlaced, &rejected_s) != -402 ||
         !equal(&rejected_s, &saved_s, sizeof(rejected_s))) return 9;
     return 0;
 }
 
+static int check_state(void)
+{
+    struct gf4_state *p = 0;
+    if (gf4_state_bind(&p) || !p || p->version != 2 || p->size != sizeof(*p)) return 10;
+    struct gf4_state *saved = p;
+    if (gf4_state_bind(&p) != GF4_EBUSY || p != saved || gf4_state_bind(0) != GF4_EINVAL)
+        return 10;
+    return 0;
+}
+
+static int check_service(void)
+{
+    struct gf_display_context *legacy = &production.display;
+    if (gf4_service_init(&production, legacy) != GF4_EINVAL) return 11;
+    module_ctx.display_state = &state;
+    if (gf4_service_init(&production, legacy)) return 11;
+    struct gf4_ctx *ctx = legacy->display4;
+    if (!ctx || ctx->state != &state || links.owner != ctx) return 11;
+    const struct gf4_data_ops *data = ctx->data;
+    if (!data || data->version != 2 || data->size != sizeof(*data) ||
+        !data->edid_modes || !data->tv_state || !data->tv_modes) return 11;
+    if (gf4_service_init(&production, legacy) || legacy->display4 != ctx || ctx->data != data)
+        return 11;
+    int rc = check_edid(data);
+    return rc ? rc : check_tv(data);
+}
+
 void _start(void)
 {
-    int rc = check_edid();
-    if (!rc) rc = check_tv();
+    int rc = check_state();
+    if (!rc) rc = check_service();
     __asm__ volatile("int $0x80" :: "a"(1), "b"(rc));
     __builtin_unreachable();
 }
