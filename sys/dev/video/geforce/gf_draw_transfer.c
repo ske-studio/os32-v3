@@ -1,6 +1,7 @@
 /* D2 sections 2.2-2.3. The confirmed display state owns each head's front. */
 #include "gf_draw_transfer.h"
 #include "display/api.h"
+#include "kmalloc.h"
 
 int gf_draw_plan(struct gf_v2 *g, const struct gfx2_exec *ex,
                  const struct gf3_surface *src, const struct gf3_surface *dst,
@@ -71,6 +72,42 @@ int gf_draw_rows(const struct gfx2_surf *draw, bool write, struct gf3_rect r,
     return 0;
 }
 
+/* A byte-addressable front can still be unsuitable for both BLIT and IFC. */
+static int present_bands(struct gf4_ctx *c, const struct gf3_surface *v,
+                         const struct gf3_surface *front, struct gf3_rect r)
+{
+    struct gf3_format fmt;
+    struct gf3_span span;
+    if (v->fmt != front->fmt) return OS32_ERR_NOSYS;
+    int rc = gf3_surface_check(c->accel, front, r, GF3_USE_BYTES, &fmt, &span);
+    if (rc == GF3_ERANGE || rc == GF3_EFORMAT) return OS32_ERR_NOSYS;
+    if (rc) return gf_v2_rc(rc);
+    if (!c->ch->staging_live) return OS32_ERR_NOSPC;
+    u32 rows = GFX2_SW_ROW_BYTES / span.rowbytes;
+    if (!rows) return OS32_ERR_NOSYS;
+    if (rows > r.h) rows = r.h;
+    u32 bytes = rows * span.rowbytes;
+    struct gf3_ram band = {kmalloc(bytes), bytes, span.rowbytes};
+    if (!band.ptr) return OS32_ERR_NOSPC;
+    for (u32 left = r.h; left && !rc; left -= r.h) {
+        u32 dl;
+        r.h = left < rows ? left : rows;
+        rc = gf_v2_deadline(c->ch, GF3_TIMEOUT_US, &dl);
+        if (!rc) rc = gf3_download(c->accel, v, r, &band, dl);
+        if (!rc) rc = gf_v2_deadline(c->ch, GF3_TIMEOUT_US, &dl);
+        if (!rc && front->off) rc = gf3_upload(c->accel, front, r, &band, true, dl);
+        if (rc) rc = gf_v2_rc(rc);
+        else if (!front->off) {
+            span.rows = r.h;
+            rc = gf_draw_home(front->bytes, &span, &band, dl);
+            span.off += r.h * span.pitch;
+        }
+        r.y += r.h;
+    }
+    kfree(band.ptr);
+    return rc;
+}
+
 /* The confirmed front of the head is read on every call. */
 int gf_draw_present(u32 head, const struct gfx2_surf *draw, struct gf3_rect r)
 {
@@ -84,6 +121,12 @@ int gf_draw_present(u32 head, const struct gfx2_surf *draw, struct gf3_rect r)
     struct gf3_surface v;
     int rc = draw_view(draw, r, &v);
     if (rc || !r.w || !r.h) return rc;
+    if (draw->pool == GFX2_POOL_VRAM) {
+        rc = gf3_copy_check(c->accel, &v, front, r, r.x, r.y);
+        if (rc == GF3_ERANGE || rc == GF3_EFORMAT || rc == GF3_EUNSUPPORTED)
+            return present_bands(c, &v, front, r);
+        if (rc) return gf_v2_rc(rc);
+    }
     u32 dl;
     rc = gf_v2_deadline(c->ch, GF3_TIMEOUT_US, &dl);
     if (rc) return gf_v2_rc(rc);

@@ -14,12 +14,13 @@ UNITS = [*SOURCES, "sys/platform/pc98/video/pc98_route.c",
 
 def verify(config):
     flags = [*FLAGS, "-DGF_ROUTE_TEST", "-DOS32_GEFORCE_MODULE", "-Wl,--wrap=gf_draw_release"]
-    cases = [(UNITS, flags, [f"-DROUTE_CASE={case}"]) for case in range(5)]
+    cases = [(UNITS, flags, [f"-DROUTE_CASE={case}"]) for case in range(6)]
     for result in run_cases("gfx2_gf_route", cases, gc_sections=True):
         settle(result, {
             1: "GF enter", 2: "GF DRAW", 3: "unexpected hardware",
             4: "GF initial palette", 5: "GF raw present", 6: "GF LUT cache",
             7: "GF leave", 8: "GF route order", 9: "GF DIRECT", 10: "GF legacy palette heads",
+            11: "GF DIRECT fronts", 12: "GF DIRECT hardware", 13: "GF DIRECT retry",
         })
 
 

@@ -4,7 +4,7 @@
 #include "sys/dev/video/geforce/geforce_module.h"
 #include "sys/dev/video/geforce/vram_layout.h"
 
-static u8 vram[8192], gart[8192], staging[4096], bar0[GF_VRAM_SIZE_REG+4];
+static u8 vram[3*32768], gart[8192], staging[4096], bar0[GF_VRAM_SIZE_REG+4];
 enum { VRAM_GUARD=0xa5, GART_GUARD=0x5a, BAND_GUARD=0x3c };
 static struct gf_foundation f;
 static struct gf2_chan ch;
@@ -28,25 +28,40 @@ void *memset(void *p, int value, unsigned bytes)
     for (unsigned i=0; i<bytes; ++i) ((u8 *)p)[i]=value;
     return p;
 }
+static u8 work[16384];
+static u32 allocated, blits, ifcs, downloads, uploads, points;
+void *kmalloc(u32 size)
+{
+    if (!size || allocated || size>sizeof(work)) finish(5);
+    allocated=size;
+    return work;
+}
+void kfree(void *ptr)
+{
+    if (ptr!=work || !allocated) finish(5);
+    allocated=0;
+}
 static int clock_us(void *opaque, u32 *now) { *now=100; return 0; }
 /* The CPU may touch home only after the fence left by the fixture retired. */
-static int point(void *opaque) { if (held && waits == held_waits) finish(4); return 0; }
+static int point(void *opaque) { ++points; if (held && waits == held_waits) finish(4); return 0; }
 int gf2_fault_check(struct gf2_chan *c) { return 0; }
 int gf2_kick(struct gf2_chan *c) { return 0; }
 int gf2_fence_emit(struct gf2_chan *c, struct gf2_fence *out, u32 dl)
 { *out=(struct gf2_fence){1, ++c->seq}; return 0; }
 int gf2_fence_wait(struct gf2_chan *c, struct gf2_fence fence, u32 dl)
 { if (fence.seq != c->seq) finish(1); ++waits; return 0; }
-static u8 *memory(u32 handle)
+static u8 *memory(u32 handle, u32 at)
 {
-    if (handle == GF3_HANDLE_PCI_DMA) return staging;
-    if (handle == GF3_HANDLE_GART_DMA) return gart;
-    if (handle == GF3_HANDLE_VRAM_DMA) return vram;
+    if (handle == GF3_HANDLE_PCI_DMA && at < sizeof(staging)) return staging+at;
+    if (handle == GF3_HANDLE_GART_DMA && at < sizeof(gart)) return gart+at;
+    if (handle == GF3_HANDLE_VRAM_DMA && at < sizeof(vram)) return vram+at;
     finish(1); return NULL;
 }
 int gf2_emit(struct gf2_chan *c, u8 sub, u16 method, bool ni, const u32 *v, u16 n, u32 dl)
 {
     ++packets;
+    if (sub == GF3_SUBC_BLIT && method == 0x300) ++blits;
+    if (sub == GF3_SUBC_IFC) ++ifcs;
     static u32 base, pitch, cpp, offset, bytes, src_base, src_pitch;
     if (sub == GF3_SUBC_SURFACE2D && method == 0x300 && n == 4) {
         base=v[3]; pitch=v[1]>>16; src_base=v[2]; src_pitch=v[1]&0xffffu;
@@ -71,12 +86,12 @@ int gf2_emit(struct gf2_chan *c, u8 sub, u16 method, bool ni, const u32 *v, u16 
     if (sub != GF3_SUBC_M2MF) return 0;
     if (method == 0x184 && n == 2) { in_dma=v[0]; out_dma=v[1]; }
     if (method == 0x30c && n == 8) {
+        if (in_dma==GF3_HANDLE_PCI_DMA) ++uploads;
+        if (out_dma==GF3_HANDLE_PCI_DMA) ++downloads;
         for (u32 y=0; y<v[5]; ++y)
             for (u32 x=0; x<v[4]; ++x) {
                 u32 src=v[0]+y*v[2]+x, dst=v[1]+y*v[3]+x;
-                if (src >= (in_dma == GF3_HANDLE_PCI_DMA ? sizeof(staging) : sizeof(vram)) ||
-                    dst >= (out_dma == GF3_HANDLE_PCI_DMA ? sizeof(staging) : sizeof(vram))) finish(1);
-                memory(out_dma)[dst]=memory(in_dma)[src];
+                *memory(out_dma,dst)=*memory(in_dma,src);
             }
     }
     return 0;
@@ -205,6 +220,39 @@ static void fronts(void)
         }
     }
 }
+/* D3 §5 D-d. Home spans two bands. The V case fits IFC's size limit
+ * but fails its pitch check unless the upload explicitly selects M2MF. */
+static void misfit_fronts(void)
+{
+    enum { SIZE=32768, ROW=1280, PITCH=ROW+4 };
+    for (u32 i=0;i<3;++i)
+        if (gf_vram_reserve(&ch,&nodes[i],SIZE*i,SIZE,&nodes[i])) finish(1);
+    struct gfx2_surf draw={.gpu_off=2*SIZE,.bytes=SIZE,.pitch=ROW,.w=640,.h=20,
+        .fmt=GFX2_FMT_RGB565,.pool=GFX2_POOL_VRAM,
+        .priv={nodes[2].value.reservation_id,nodes[2].value.generation}};
+    u8 *source=vram+draw.gpu_off;
+    for (u32 i=0;i<20*ROW;++i) source[i]=(u8)(i+17*(i/ROW));
+    for (u32 h=0;h<2;++h) {
+        memset(vram,VRAM_GUARD,2*SIZE);
+        struct gf3_surface *front=&state.head[h].front;
+        *front=(struct gf3_surface){SIZE*h,SIZE,PITCH,640,20,GF3_RGB565,
+            nodes[h].value.reservation_id,nodes[h].value.generation};
+        struct gf3_rect r={0,1,640,h ? 8 : 17};
+        blits=ifcs=downloads=uploads=points=0;
+        u32 before=packets;
+        front->bytes=ROW*20;
+        if (gf_draw_present(h,&draw,r)!=OS32_ERR_NOSYS || packets!=before) finish(5);
+        front->bytes=SIZE;
+        if (gf_draw_present(h,&draw,r) || allocated || blits || ifcs || !downloads ||
+            (h ? !uploads || points : uploads || points!=r.h)) finish(5);
+        for (u32 i=0;i<2*SIZE;++i) {
+            u32 at=i-front->off, y=at/PITCH, x=at%PITCH;
+            u8 want=y>=r.y && y<r.y+r.h && x<ROW ? source[y*ROW+x] : VRAM_GUARD;
+            if (vram[i]!=want) finish(5);
+        }
+    }
+}
+
 void _start(void)
 {
     f.imem.vram_bytes=sizeof(vram); f.io.timing.clock_us=clock_us;
@@ -216,10 +264,15 @@ void _start(void)
     gf_v2_inst.gart.bind[0]=(struct gf_v2_gart_bind){.first=1,.n=1};
     gf3_range_query_set(&accel,gf_v2_gart_range,&gf_v2_inst);
     if (gf_vram_registry_init(&ch)) finish(1);
+    platform.display_phys=(uptr)vram; platform.bar0_phys=(uptr)bar0; platform.point=point;
+    if (MISFIT) {
+        state.head[0].enabled=state.head[1].enabled=true;
+        misfit_fronts();
+        finish(0);
+    }
     for (u32 h=0;h<2;++h)
         if (gf_vram_reserve(&ch,&nodes[h],4096*h,512,&nodes[h])) finish(1);
     if (gf_vram_reserve(&ch,&nodes[2],2048,512,&nodes[2])) finish(1);
-    platform.display_phys=(uptr)vram; platform.bar0_phys=(uptr)bar0; platform.point=point;
     transfers();
     fronts();
     finish(0);

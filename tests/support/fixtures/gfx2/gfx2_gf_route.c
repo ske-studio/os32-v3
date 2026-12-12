@@ -45,7 +45,7 @@ const GeforceModuleContext *geforce_context=&context;
 static struct video_device device;
 int geforce_pc98_safe(void) { return 1; }
 int con_dual_cfg(void) { return 0; }
-int gf_direct_ok(void) { return ROUTE_CASE==4; }
+int gf_direct_ok(void) { return ROUTE_CASE>=4; }
 static int fill(int x,int y,int w,int h,u8 v) { pc98_host_exit(3); }
 static int blit(int x,int y,int sx,int sy,int w,int h) { pc98_host_exit(3); }
 static int rop(int x,int y,int w,int h,u8 v,u8 r) { pc98_host_exit(3); }
@@ -59,30 +59,58 @@ void gf_irq_snapshot(struct gf_foundation *f,struct gf_irq_stats *s) { pc98_host
 int gf4_ddc_probe(struct gf4_ctx *c,u8 bus,u32 dl) { return GF4_EDDC; }
 i32 gf4_flip_complete(struct gf4_ctx *c,u8 h,u32 dl) { pc98_host_exit(3); }
 int gf2_fault_check(struct gf2_chan *c) { return 0; }
-int gf2_fence_poll(struct gf2_chan *c,struct gf2_fence f,int *done) { if (ROUTE_CASE!=4) pc98_host_exit(3); *done=0; return 0; }
-int gf2_fence_wait(struct gf2_chan *c,struct gf2_fence f,u32 dl) { return 0; }
+int gf2_fence_poll(struct gf2_chan *c,struct gf2_fence f,int *done) { if (ROUTE_CASE<4) pc98_host_exit(3); *done=0; return 0; }
+static u32 waited, fills, blits, need_wait, fill_dst;
+int gf2_fence_wait(struct gf2_chan *c,struct gf2_fence f,u32 dl) { waited=f.seq; return 0; }
 int gf2_fence_emit(struct gf2_chan *c,struct gf2_fence *f,u32 dl) { *f=(struct gf2_fence){1,++c->seq}; return 0; }
 int gf2_emit(struct gf2_chan *c,u8 sub,u16 method,bool ni,const u32 *data,u16 n,u32 dl)
 {
+    static u32 src, dst, sp, dp, color;
+    static bool download;
     ++emits;
-    /* The HAL clears the temporary candidate before GF declines it. */
+    if (need_wait && waited!=need_wait) pc98_host_exit(12);
+    if (ROUTE_CASE==4 && sub==GF3_SUBC_SURFACE2D && method==0x300 && n==4) {
+        if (data[0]!=1) pc98_host_exit(3);
+        sp=data[1]&0xffff; dp=data[1]>>16; src=data[2]; dst=data[3];
+    }
+    if (ROUTE_CASE==4 && sub==GF3_SUBC_GDI && method==0x3fc) color=data[0];
+    bool fill=sub==GF3_SUBC_GDI && method==0x400 && n==2;
+    bool copy=sub==GF3_SUBC_BLIT && method==0x300 && n==3;
+    if (ROUTE_CASE==4 && (fill || copy)) {
+        u32 w=fill ? data[1]>>16 : data[2]&0xffff, h=fill ? data[1]&0xffff : data[2]>>16;
+        u32 x=fill ? data[0]>>16 : data[1]&0xffff, y=fill ? data[0]&0xffff : data[1]>>16;
+        for (u32 i=0;i<h;++i) {
+            u32 to=dst+(y+i)*dp+x, from=src+((data[0]>>16)+i)*sp+(data[0]&0xffff);
+            if (to>sizeof(gf_bar1)-w || (copy && from>sizeof(gf_bar1)-w)) pc98_host_exit(3);
+            if (fill) kmemset(gf_bar1+to,color,w);
+            else kmemcpy(gf_bar1+to,gf_bar1+from,w);
+        }
+        if (fill) { ++fills; fill_dst=dst; }
+        else ++blits;
+    }
     if (ROUTE_CASE==4 && (sub==GF3_SUBC_SURFACE2D || sub==GF3_SUBC_MISC ||
-                          sub==GF3_SUBC_GDI)) return 0;
+                          sub==GF3_SUBC_GDI || sub==GF3_SUBC_BLIT)) return 0;
     if (sub!=GF3_SUBC_M2MF) pc98_host_exit(3);
-    if (method==0x184 && (n!=2 || data[0]!=GF3_HANDLE_PCI_DMA || data[1]!=GF3_HANDLE_VRAM_DMA))
-        pc98_host_exit(3);
+    if (method==0x184) {
+        if (n!=2) pc98_host_exit(3);
+        download=ROUTE_CASE==4 && data[0]==GF3_HANDLE_VRAM_DMA && data[1]==GF3_HANDLE_PCI_DMA;
+        if (!download && (data[0]!=GF3_HANDLE_PCI_DMA || data[1]!=GF3_HANDLE_VRAM_DMA))
+            pc98_host_exit(3);
+    }
     if (method==0x30c) {
         if (n<6) pc98_host_exit(3);
         for (u32 y=0;y<data[5];++y) {
-            u32 src=data[0]+y*data[2], dst=data[1]+y*data[3], size=data[4];
-            if (src>sizeof(staging) || size>sizeof(staging)-src ||
-                dst>sizeof(gf_bar1) || size>sizeof(gf_bar1)-dst) pc98_host_exit(3);
-            kmemcpy(gf_bar1+dst,staging+src,size);
+            u32 a=data[0]+y*data[2], b=data[1]+y*data[3], size=data[4];
+            u32 pci=download ? b : a, off=download ? a : b;
+            if (pci>sizeof(staging) || size>sizeof(staging)-pci ||
+                off>sizeof(gf_bar1) || size>sizeof(gf_bar1)-off) pc98_host_exit(3);
+            if (download) kmemcpy(staging+pci,gf_bar1+off,size);
+            else kmemcpy(gf_bar1+off,staging+pci,size);
         }
     }
     return 0;
 }
-int gf2_kick(struct gf2_chan *c) { if (ROUTE_CASE!=4) pc98_host_exit(3); return 0; }
+int gf2_kick(struct gf2_chan *c) { if (ROUTE_CASE<4) pc98_host_exit(3); return 0; }
 int gf2_fifo_pause(struct gf2_chan *c) { pc98_host_exit(3); }
 void gf2_fifo_resume(struct gf2_chan *c) { pc98_host_exit(3); }
 int gf2_ramht_add(struct gf2_chan *c,u32 h,u8 e,u32 o,u32 *cookie) { pc98_host_exit(3); }
@@ -139,7 +167,7 @@ static void setup(void)
     gfx_set_backend_pref(GFX_PREF_GEFORCE);
     geforce_backend_bind(&device,geforce_pc98_safe,(u32)gf_bar0,point,0);
     geforce_backend_stop_bind(stop);
-    gui=ROUTE_CASE==4;
+    gui=ROUTE_CASE>=4;
 }
 static void submit(u32 a, u32 gen, GFX2_Op op)
 {
@@ -208,6 +236,106 @@ static void legacy(u32 a,u32 gen,u32 d,GFX_Framebuffer *fb)
             gfx2_active()->gen!=gen || gfx2_active()->state!=GFX2_AD_OK) pc98_host_exit(10);
     }
 }
+static u32 heap_used_blocks(void)
+{
+    struct gfx2_heap *h=&gfx2_active()->heap;
+    u32 n=0;
+    for (u32 i=0;i<h->n;++i) n+=h->blk[i].used;
+    return n;
+}
+
+static u32 bind_direct(u32 a,u32 gen,u32 head)
+{
+    static u8 pixels[W*H];
+    unsigned pages_before=next_page, reserved=reservations(), used=heap_used_blocks(), before=fills;
+    GFX2_SurfaceDesc desc;
+    u32 d;
+    if (gfx2_screen_surface(a,head,GFX2_ROLE_DRAW,&d) || gfx2_surface_desc(d,&desc) ||
+        desc.pool!=GFX2_POOL_VRAM || desc.gpu_off!=fill_dst || desc.pitch!=W || desc.bytes!=W*H ||
+        next_page!=pages_before || reservations()!=reserved+1 || heap_used_blocks()!=used+1 ||
+        fills!=before+1 || waited!=channel.seq) pc98_host_exit(9);
+    kmemset(pixels,0xfe,sizeof(pixels));
+    submit(a,gen,(GFX2_Op){.op=GFX2_OP_READBACK,.src=d,.sw=W,.sh=H,.pitch=W,.data=(u32)pixels});
+    for (u32 i=0;i<sizeof(pixels);++i) if (pixels[i]) pc98_host_exit(9);
+    return d;
+}
+
+static void draw_put(u32 a,u32 gen,u32 d,u32 x,u8 value)
+{
+    submit(a,gen,(GFX2_Op){.op=GFX2_OP_HOSTDATA,.dst=d,.dx=x,.dy=1,.dw=1,.dh=1,
+        .pitch=1,.data=(u32)&value});
+}
+
+static void retry_home(u32 a,u32 gen,u32 d)
+{
+    struct gf3_surface *front=&state.head[0].front;
+    draw_put(a,gen,d,3,0xc5);
+    u32 before=blits;
+    front->pitch=W+4;
+    if (gfx2_present_draw(a,0,3,1,1,1)!=OS32_ERR_NOSYS) pc98_host_exit(13);
+    front->height=H-4;
+    fail_heap_alloc=heap_allocs+1;
+    if (gfx2_present_draw(a,0,3,1,1,1)!=OS32_ERR_NOSPC) pc98_host_exit(13);
+    channel.staging_live=false;
+    if (gfx2_present_draw(a,0,3,1,1,1)!=OS32_ERR_NOSPC || gf_bar1[W+7]) pc98_host_exit(13);
+    channel.staging_live=true;
+    if (gfx2_present_draw(a,0,3,1,1,1) || gf_bar1[W+7]!=0xc5 ||
+        blits!=before || gfx2_active()->state!=GFX2_AD_OK) pc98_host_exit(13);
+    front->pitch=W;
+    front->height=H;
+}
+
+static void direct(u32 a,u32 gen)
+{
+    kmemset(gf_bar1+W*H,0xa5,sizeof(gf_bar1)-W*H);
+    u32 d[2], scan;
+    d[0]=bind_direct(a,gen,0);
+    retry_home(a,gen,d[0]);
+    if (gfx2_surface_create(a,W,H,GFX2_FMT_INDEX8,GFX2_POOL_VRAM,GFX2_USE_SCANOUT,&scan) ||
+        gfx2_mode_set(a,1,2,2,scan)) pc98_host_exit(11);
+    d[1]=bind_direct(a,gen,1);
+    u8 *p[2]={gf_bar1,gf_bar1+state.head[1].front.off};
+    kmemset(p[1],0,W*H);
+    for (u32 h=0;h<2;++h) {
+        draw_put(a,gen,d[h],8,0x21+h);
+        draw_put(a,gen,d[h],12,0x31+h);
+    }
+    for (u32 h=0;h<2;++h) {
+        u8 got[5]={0};
+        u32 before=blits;
+        if (gfx2_present_draw(a,h,8,1,1,1) || blits!=before+1 ||
+            p[h][W+8]!=0x21+h || p[1-h][W+8]!=(h ? 0x21 : 0) ||
+            p[h][W+12] || p[1-h][W+12]) pc98_host_exit(11);
+        submit(a,gen,(GFX2_Op){.op=GFX2_OP_READBACK,.src=d[h],.sx=8,.sy=1,.sw=5,.sh=1,
+            .pitch=5,.data=(u32)got});
+        if (got[0]!=0x21+h || got[4]!=0x31+h) pc98_host_exit(11);
+    }
+    /* Apply only the physical switch. A public mode_set also rebinds DRAW. */
+    struct gfx2_adapter *adapter=gfx2_active();
+    struct gfx2_caller caller;
+    GFX2_ModeInfo mode;
+    int rc;
+    if (gfx2_surface_create(a,W,H,GFX2_FMT_INDEX8,GFX2_POOL_VRAM,GFX2_USE_SCANOUT,&scan) ||
+        gfx2_caller_get(&caller) || gfx2_mode_find(adapter,0,1,&mode)) pc98_host_exit(11);
+    struct gfx2_surf *s=gfx2_surf_get(scan,caller.owner,&rc);
+    if (!s || gfx2_mode_apply(adapter,0,1,&mode,s)) pc98_host_exit(11);
+    u32 before=blits;
+    if (gfx2_present_draw(a,0,12,1,1,1) || blits!=before+1 ||
+        gf_bar1[s->gpu_off+W+12]!=0x31 || p[0][W+12] || p[1][W+12]) pc98_host_exit(11);
+    if (gfx2_head_restore_v1(adapter,0) || state.head[0].front.off) pc98_host_exit(11);
+    u32 filled=fills;
+    submit(a,gen,(GFX2_Op){.op=GFX2_OP_FILL,.dst=d[0],.rop=GFX2_ROP_PATCOPY,
+        .dx=16,.dy=1,.dw=2,.dh=1,.fg={0x6b,0}});
+    submit(a,gen,(GFX2_Op){.op=GFX2_OP_COPY,.src=d[0],.dst=d[0],.rop=GFX2_ROP_SRCCOPY,
+        .sx=16,.sy=1,.sw=2,.sh=1,.dx=18,.dy=1,.dw=2,.dh=1});
+    if (fills!=filled+1 || blits!=before+2 || waited==channel.seq) pc98_host_exit(12);
+    need_wait=channel.seq;
+    if (gfx2_present_draw(a,0,16,1,4,1) || blits!=before+3) pc98_host_exit(12);
+    need_wait=0;
+    for (u32 i=16;i<20;++i)
+        if (p[0][W+i]!=0x6b || p[1][W+i]) pc98_host_exit(12);
+}
+
 void _start(void)
 {
     setup();
@@ -239,19 +367,26 @@ void _start(void)
         if (gfx2_screen_surface(a,0,GFX2_ROLE_DRAW,&d)!=OS32_ERR_NOSPC || d || gf_bar1[3]!=0x78)
             pc98_host_exit(2);
     }
+    if (ROUTE_CASE>=4 && gfx_backend_geforce.policy!=GFX_POLICY_DIRECT) pc98_host_exit(9);
+    if (ROUTE_CASE==4) {
+        direct(a,gen);
+        unsigned freed=page_frees;
+        route_call_active=1;
+        if (gfx2_display_leave(a) || releases!=2 || page_frees!=freed) pc98_host_exit(7);
+        pc98_host_exit(0);
+    }
+    if (ROUTE_CASE==5) channel.staging_live=false;
     unsigned allocated=next_page, reserved=reservations();
     struct gfx2_heap heap_before=adapter->heap;
     if (ROUTE_CASE!=2 && gfx2_screen_surface(a,0,GFX2_ROLE_DRAW,&d)) pc98_host_exit(2);
-    if (ROUTE_CASE==4 && gfx_backend_geforce.policy!=GFX_POLICY_DIRECT) pc98_host_exit(9);
-    if (ROUTE_CASE==4) {
+    if (ROUTE_CASE==5 || !ROUTE_CASE) {
         GFX2_SurfaceDesc desc;
         if (gfx2_surface_desc(d,&desc) || desc.pool!=GFX2_POOL_SYSMEM ||
             next_page-allocated!=(desc.pitch*desc.h+PAGE_SIZE-1)/PAGE_SIZE ||
             reservations()!=reserved || adapter->heap.n!=heap_before.n ||
             memcmp(heap_before.blk,adapter->heap.blk,heap_before.n*sizeof(heap_before.blk[0])))
             pc98_host_exit(9);
-        pixel(a,gen,d);
-        pc98_host_exit(0);
+        if (ROUTE_CASE==5) pc98_host_exit(0);
     }
     if (!ROUTE_CASE) {
         u8 initial_draw=1;
