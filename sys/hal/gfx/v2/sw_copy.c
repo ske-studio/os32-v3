@@ -12,7 +12,7 @@ int gfx2_sw_copy(const struct gfx2_exec *ex, struct gfx2_rect *touched)
     u32 bytes, i;
     int rc;
 
-    if (sv->fmt != dv->fmt) return gfx2_sw_ckey(ex, touched);
+    if (!gfx2_same_format(ex)) return gfx2_sw_ckey(ex, touched);
     *touched = (struct gfx2_rect){0};
     if (ex->clip.w <= 0 || ex->clip.h <= 0) return 0;
     rc = gfx2_fmt_info(sv->fmt, &fmt);

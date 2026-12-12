@@ -13,7 +13,7 @@ def verify(config):
                 5: "invisible surface routing", 6: "empty mask validation", 7: "packed DRAW rows",
                 8: "masked line pixels", 9: "overlapping keyed copy", 10: "masked fill and copy",
                 11: "planar masked ROP aliases"},
-               ["sys/dev/video/geforce/gf_v2_preflight.c", "sys/hal/gfx/v2/packed_sw.c"])
+               ["sys/dev/video/geforce/gf_v2_preflight.c"])
 
 
 if __name__ == "__main__":

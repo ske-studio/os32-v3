@@ -6,7 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.gfx2_host import main, run_cases, settle
 
 HAL = ("session fence lock check_op surface enum display session_palette draw_bind draw_dirty owner_release "
-       "modeset v1_bridge palette_state submit transfer_rows extended_2d masked_rop composite plan_actual packed_sw extended window_copy sysmem "
+       "modeset v1_bridge palette_state submit transfer_rows extended_2d masked_rop composite plan_actual extended window_copy sysmem "
        "a0_weak format vram_heap sw_table sw_alpha sw_ckey sw_copy sw_fill sw_hostdata "
        "sw_line sw_mono sw_readback sw_rop sw_rop4 sw_stretch").split()
 GF = ("gf_draw_bind gf_draw_transfer gf_v2_preflight gf_v2_tables gf_v2_display gf_v2_enum gf_v2_fence gf_v2_life gf_v2_ops gf_v2_alloc gf_v2_gart instmem gf_v2_weak backend_geforce "

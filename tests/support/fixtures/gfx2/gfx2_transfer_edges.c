@@ -1,4 +1,4 @@
-/* D3 §5 F-1a. Only the scaling helpers have no public route at this stage. */
+/* D3 §5 F-1a and F-1b. Band geometry, preflight and execution. */
 #define GFX2_EXT_DRAW_FIXTURE
 #define GFX2_PIXEL_POOL_FIXTURE
 #define GFX2_OVERLAP_FIXTURE
@@ -90,6 +90,12 @@ static int shapes(void)
     return i==3 ? 0 : 2;
 }
 
+enum { WIDTH = 641, SOURCE = 4 * WIDTH };
+static u32 source[8][SOURCE];
+static u8 reference[2][WIDTH], output[2][WIDTH];
+static struct gfx2_rect gets[6], puts[6];
+static u32 shapes_seen[2];
+
 static struct gfx2_adapter *dev;
 static u8 pixels[3][32], dirty;
 static u8 planar_pixels[101][640];
@@ -100,6 +106,12 @@ int gfx2_binding_get(struct gfx2_adapter *a, u32 h, struct gfx2_binding **out)
 void gfx2_dirty_mark(void *ctx, const struct gfx2_rect *r)
 {
     if (ctx!=&dev->head[0].binding) damaged=1;
+    if (dev->head[0].binding.screen.ctx==output) {
+        if (dirty>=writes || r->x!=puts[dirty].x || r->y!=puts[dirty].y ||
+            r->w!=puts[dirty].w || r->h!=puts[dirty].h) damaged=1;
+        ++dirty;
+        return;
+    }
     if (dev->head[0].binding.screen.ctx==planar_pixels) {
         if (r->x || r->w!=400 || r->y+r->h!=101-dirty) damaged=1;
         dirty+=r->h;
@@ -217,6 +229,98 @@ static int dependencies(void)
     return 0;
 }
 
+static int stretch_check(void *ctx, const struct gfx2_exec *e)
+{
+    if (e->op->op != GFX2_OP_READBACK) return OS32_ERR_NOSYS;
+    const struct gfx2_rect *r = &e->clip;
+    if (e->cpu || e->src != &gfx2_surfs[1] || e->op->src != 1 || e->op->flags ||
+        e->op->sx != r->x || e->op->sy != r->y || e->op->sw != r->w || e->op->sh != r->h ||
+        e->cpu_pitch != 4u*r->w || e->op->pitch != e->cpu_pitch ||
+        (r->w != 1278 && r->w != 2) || r->h != 2) return OS32_ERR_INVAL;
+    ++shapes_seen[r->w == 2];
+    return r->w == 2 ? inject : 0;
+}
+
+static int stretch_get(void *ctx, const struct gfx2_exec *e, u8 *buf)
+{
+    const struct gfx2_rect *r = &e->clip;
+    if (reads >= 6 || e->op->op != GFX2_OP_READBACK || e->op->flags ||
+        e->src != &gfx2_surfs[1] || e->op->src != 1 || e->cpu != buf ||
+        e->op->sx != r->x || e->op->sy != r->y || e->op->sw != r->w || e->op->sh != r->h ||
+        e->op->pitch != 4u*r->w || e->cpu_pitch != e->op->pitch ||
+        r->x < 0 || r->y < 0 || r->x+r->w > SOURCE || r->y+r->h > 8 ||
+        r->h*e->cpu_pitch > sizes[0]) return OS32_ERR_INVAL;
+    gets[reads++] = *r;
+    for (int y=0; y<r->h; ++y)
+        kmemcpy(buf+y*e->cpu_pitch, &source[r->y+y][r->x], e->cpu_pitch);
+    return 0;
+}
+
+static int stretch_rows(void *ctx, u32 write, const struct gfx2_rect *r, u8 *p, u32 pitch)
+{
+    if (!write || writes >= 6 || r->x < 0 || r->x+r->w > WIDTH ||
+        r->y < 0 || r->y >= 2 || r->h != 1 || pitch != (u32)r->w) return OS32_ERR_INVAL;
+    puts[writes++] = *r;
+    kmemcpy(&output[r->y][r->x], p, pitch);
+    return 0;
+}
+
+static int unsupported(void *ctx, const struct gfx2_exec *e, u32 *how)
+{
+    *how = GFX2_HOW_NOSUPPORT;
+    return 0;
+}
+
+static int stretch(void)
+{
+    static const struct native_ops draw = {.check_native=unsupported,.rows=stretch_rows};
+    static const GfxBackendV2 model = {.enum_head=head,.check=stretch_check,.readback=stretch_get,
+        .kick=ok,.stop=ok,.fence_state=state};
+    setup();
+    dev->be = &model;
+    dev->head[0].binding.ops = &draw;
+    dev->head[0].binding.screen.ctx = output;
+    for (unsigned i=0; i<256; ++i) gfx2_pal[i]=i*0x010101;
+    for (unsigned y=0; y<8; ++y) for (unsigned x=0; x<SOURCE; ++x)
+        source[y][x]=((x*7+y*13)&255)*0x010101;
+    struct gfx2_surf *s=&gfx2_surfs[1], *d=&gfx2_surfs[2], *b=&gfx2_surfs[3];
+    s->fmt=GFX2_FMT_XRGB8888;
+    s->w=SOURCE; s->h=8; s->pitch=4*SOURCE; s->bytes=sizeof(source);
+    s->pool=d->pool=b->pool=GFX2_POOL_SYSMEM;
+    s->kva=(u8 *)source; d->kva=(u8 *)reference;
+    d->w=b->w=d->pitch=b->pitch=WIDTH;
+    d->h=b->h=2; d->bytes=b->bytes=sizeof(output);
+    b->role=GFX2_ROLE_DRAW;
+    GFX2_Op op={.op=GFX2_OP_STRETCH,.flags=GFX2_F_FILTER,.rop=GFX2_ROP_SRCCOPY,
+        .src=1,.dst=2,.sw=SOURCE,.sh=8,.dw=WIDTH,.dh=2};
+    u32 done, fence;
+    if (gfx2_submit(0,&op,1,dev->gen,&done,&fence) || done!=1 || fence) return 9;
+    s->pool=GFX2_POOL_VRAM; s->kva=NULL; op.dst=3;
+    const int errors[]={OS32_ERR_NOSYS,OS32_ERR_NOSPC,OS32_ERR_IO,0};
+    for (unsigned i=0; i<4; ++i) {
+        inject=errors[i];
+        u32 how=99;
+        shapes_seen[0]=shapes_seen[1]=0;
+        if (gfx2_check_actual(0,dev->gen,&op,&how)!=(inject==OS32_ERR_NOSYS ? 0 : inject) ||
+            how!=(inject==OS32_ERR_NOSYS ? GFX2_HOW_NOSUPPORT : inject ? 99 : GFX2_HOW_SW) ||
+            shapes_seen[0]!=1 || shapes_seen[1]!=1 || reads || writes || live) return 9;
+        shapes_seen[0]=shapes_seen[1]=0;
+        if (gfx2_submit(0,&op,1,dev->gen,&done,&fence)!=inject || done!=!inject || fence ||
+            shapes_seen[0]!=1 || shapes_seen[1]!=1 || live || damaged || dev->state!=GFX2_AD_OK ||
+            (inject && (reads || writes || dirty))) return 9;
+    }
+    if (reads!=6 || writes!=6 || dirty!=6 || sizes[0]!=10224) return 9;
+    for (int i=0; i<6; ++i) {
+        int x=i%3, y=i/3;
+        if (gets[i].x!=1+x*1280 || gets[i].y!=1+y*4 || gets[i].w!=(x==2 ? 2 : 1278) ||
+            gets[i].h!=2 || puts[i].x!=x*320 || puts[i].y!=y ||
+            puts[i].w!=(x==2 ? 1 : 320) || puts[i].h!=1) return 9;
+    }
+    for (int y=0; y<2; ++y) for (int x=0; x<WIDTH; ++x)
+        if (output[y][x]!=reference[y][x]) return 9;
+    return 0;
+}
+
 static int wide_query(void)
 {
     setup();
@@ -298,6 +402,7 @@ int probe(void)
     if (!rc) rc=dependencies();
     if (!rc) rc=planar_copy();
     if (!rc) rc=wide_query();
+    if (!rc) rc=stretch();
     const int errors[]={0,OS32_ERR_NOSYS,OS32_ERR_NOSPC,OS32_ERR_IO};
     for (int i=0;!rc && i<4;++i) {
         rc=sparse(0,errors[i],0);

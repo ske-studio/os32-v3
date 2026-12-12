@@ -239,9 +239,6 @@ static int test(void)
 }
 void _start(void) { int rc=test(); __asm__ volatile("int $0x80"::"a"(1),"b"(rc)); for(;;){} }
 
-int gfx2_packed_check(const struct gfx2_adapter *a, const struct gfx2_exec *e, u32 *how) { __builtin_trap(); }
-int gfx2_packed_sw(struct gfx2_binding *s, struct gfx2_binding *d, const struct gfx2_exec *e, const struct native_changes *c) { __builtin_trap(); }
-
 /* These 80-byte submissions never run a 359 pixel operation. */
 int gfx2_run_masked(const struct gfx2_exec *e, struct gfx2_rect *t) { __builtin_trap(); }
 int gfx2_run_composite(const struct gfx2_ext_exec *r, struct gfx2_rect *t) { __builtin_trap(); }

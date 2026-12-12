@@ -134,9 +134,16 @@ static inline int gfx2_pack_dst(const struct gfx2_exec *ex, u32 argb, u32 *raw)
     return 0;
 }
 
+/* PLANAR4 and INDEX8 share byte rows but have different index widths. */
+static inline bool gfx2_same_format(const struct gfx2_exec *ex)
+{
+    return ex->sv.fmt == ex->dv.fmt &&
+           (ex->plan.route != ROUTE_BAND || ex->src->fmt == ex->dst->fmt);
+}
+
 static inline int gfx2_convert_src(const struct gfx2_exec *ex, u32 src, u32 *raw)
 {
-    if (ex->sv.fmt == ex->dv.fmt) {
+    if (gfx2_same_format(ex)) {
         *raw = src;
         return 0;
     }
@@ -159,9 +166,7 @@ int gfx2_sw_line_masked(const struct gfx2_exec *, struct gfx2_rect *, u32 mask);
 int gfx2_run_masked(const struct gfx2_exec *, struct gfx2_rect *);
 int gfx2_snapshot(struct gfx2_view *, const struct gfx2_rect *, u8 *saved);
 int gfx2_sw_line(const struct gfx2_exec *, struct gfx2_rect *touched);      /* S11 */
-int gfx2_packed_check(const struct gfx2_adapter *, const struct gfx2_exec *, u32 *how);
-int gfx2_packed_sw(struct gfx2_binding *src, struct gfx2_binding *dst,
-                   const struct gfx2_exec *, const struct native_changes *changed);
+gfx2_sw_fn gfx2_sw_select(const struct gfx2_exec *);
 extern const gfx2_sw_fn gfx2_sw_table[GFX2_OP_MAX + 1];   /* 実体は C9 (submit.c)。CKEY 付きの COPY は sw_ckey */
 #define GFX2_SW_ROW_BYTES 16384u                          /* sync の面の行の作業 (I2 の追記) */
 extern u8 gfx2_sw_rowbuf[2][GFX2_SW_ROW_BYTES];       /* S* が共有。実体は sw_table.c */

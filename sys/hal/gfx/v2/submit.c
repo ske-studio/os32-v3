@@ -18,23 +18,6 @@ static int run_fault(struct gfx2_adapter *a)
     return RUN_FAULT;
 }
 
-static int run_packed(struct gfx2_adapter *a, const struct gfx2_exec *ex)
-{
-    struct gfx2_binding *src = ex->src && ex->src->role == GFX2_ROLE_DRAW ?
-        &a->head[ex->src->head].binding : NULL;
-    struct gfx2_binding *dst = ex->dst->role == GFX2_ROLE_DRAW ?
-        &a->head[ex->dst->head].binding : NULL;
-    struct gfx2_surf *other = !dst ? ex->dst : !src ? ex->src : NULL;
-    u32 access = dst ? GFX2_CPU_R : GFX2_CPU_R | GFX2_CPU_W;
-    const struct native_changes changes = {dst, gfx2_dirty_mark};
-    int rc = other ? gfx2_cpu_begin(other, access, GFX2_SUBMIT_DL) : 0;
-    if (rc) return rc;
-    rc = gfx2_packed_sw(src, dst, ex, &changes);
-    if (other) gfx2_cpu_end(other, access, dst ? NULL : &ex->clip);
-    if (rc == OS32_ERR_STALE) return rc;
-    return rc ? run_fault(a) : 0;
-}
-
 static int run_draw(struct gfx2_binding *binding, const struct gfx2_exec *ex)
 {
     const GFX2_Op *op = ex->op;
@@ -133,6 +116,16 @@ int gfx2_emit_hw(struct gfx2_adapter *a, const struct gfx2_exec *ex, bool batch)
     return rc;
 }
 
+gfx2_sw_fn gfx2_sw_select(const struct gfx2_exec *ex)
+{
+    const GFX2_Op *o = ex->op;
+    gfx2_sw_fn fn = gfx2_sw_table[o->op];
+    if (o->op == GFX2_OP_COPY && (o->flags & (GFX2_F_SRCKEY | GFX2_F_DSTKEY))) fn = gfx2_sw_ckey;
+    else if ((o->op == GFX2_OP_FILL && (o->rop != GFX2_ROP_PATCOPY || ex->pat)) ||
+             (o->op == GFX2_OP_COPY && (o->rop != GFX2_ROP_SRCCOPY || ex->pat))) fn = gfx2_sw_rop;
+    return fn;
+}
+
 static int run_one(struct gfx2_adapter *a, const struct gfx2_exec *original,
                    struct gfx2_work *work)
 {
@@ -163,7 +156,6 @@ static int run_one(struct gfx2_adapter *a, const struct gfx2_exec *original,
         if (rc) return run_fault(a);
         return 0;
     }
-    if (ex.plan.route == ROUTE_BAND) return run_packed(a, &ex);
     if (ex.plan.route == ROUTE_NATIVE || ex.plan.route == ROUTE_SYNC) {
         if (ex.plan.route == ROUTE_SYNC) {
             rc = gfx2_draw_wait(&a->head[draw->head].binding);
@@ -177,12 +169,20 @@ static int run_one(struct gfx2_adapter *a, const struct gfx2_exec *original,
         struct gfx2_fmt_info fmt;
         pat = pattern;
         if (pat.kind == 2) {
-            rc = gfx2_fmt_info(ex.dst->fmt, &fmt);
+            rc = gfx2_fmt_info(ex.dv.fmt, &fmt);
             if (rc) return run_fault(a);
             u32 mask = fmt.cpp == 4 ? ~0UL : (1UL << (fmt.cpp * 8)) - 1;
             for (u32 i = 0; i < PATTERN_SIDE * PATTERN_SIDE; i++) pat.color[i] &= mask;
         }
         ex.pat = &pat;
+    }
+    if (ex.plan.route == ROUTE_BAND) {
+        struct gfx2_binding *dst = ex.dst->role == GFX2_ROLE_DRAW ?
+            &a->head[ex.dst->head].binding : NULL;
+        const struct native_changes changes = {dst, gfx2_dirty_mark};
+        struct gfx2_ext_exec r = {.ex = ex};
+        if (ex.plan.save_bytes[1]) save_mask(&r.ex, work->saved[1]);
+        return gfx2_run_sync(a, &r, work, dst ? &changes : NULL);
     }
     if (ex.plan.route == ROUTE_HW) return gfx2_emit_hw(a, &ex, true);
     if (ex.src == ex.dst) da |= GFX2_CPU_R;
@@ -192,10 +192,7 @@ static int run_one(struct gfx2_adapter *a, const struct gfx2_exec *original,
         rc = gfx2_cpu_begin(ex.src, GFX2_CPU_R, GFX2_SUBMIT_DL);
         if (rc) { gfx2_cpu_end(ex.dst, da, &touched); return rc; }
     }
-    gfx2_sw_fn fn = gfx2_sw_table[o->op];
-    if (o->op == GFX2_OP_COPY && (o->flags & (GFX2_F_SRCKEY | GFX2_F_DSTKEY))) fn = gfx2_sw_ckey;
-    else if ((o->op == GFX2_OP_FILL && (o->rop != GFX2_ROP_PATCOPY || ex.pat)) ||
-             (o->op == GFX2_OP_COPY && (o->rop != GFX2_ROP_SRCCOPY || ex.pat))) fn = gfx2_sw_rop;
+    gfx2_sw_fn fn = gfx2_sw_select(&ex);
     if (ex.plan.save_bytes[0]) rc = save_source(&ex, work);
     if (!rc && ex.plan.save_bytes[1]) save_mask(&ex, work->saved[1]);
     if (!rc) rc = fn(&ex, &touched);

@@ -277,8 +277,3 @@ void _start(void)
 }
 
 #endif
-
-#ifndef GFX2_EXT_DRAW_FIXTURE
-int gfx2_packed_check(const struct gfx2_adapter *a, const struct gfx2_exec *e, u32 *how) { __builtin_trap(); }
-int gfx2_packed_sw(struct gfx2_binding *s, struct gfx2_binding *d, const struct gfx2_exec *e, const struct native_changes *c) { __builtin_trap(); }
-#endif

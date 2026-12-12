@@ -152,8 +152,8 @@ static void copy_area(u32 a, u32 gen, u32 draw)
     for (int y = 0; y < COPY_H; ++y)
         if (memcmp(result[y], expected+y*RW+1, COPY_W) || result[y][COPY_W] != GUARD)
             pc98_host_exit(18);
-    GFX2_Op bad = {.op=GFX2_OP_FILL, .rop=0x55, .dst=draw, .dx=RX, .dy=RY, .dw=1, .dh=1};
-    if (gfx2_submit(a, &bad, 1, gen, &done, &fence) != OS32_ERR_NOSYS ||
+    GFX2_Op invert = {.op=GFX2_OP_FILL, .rop=0x55, .dst=draw, .dx=RX, .dy=RY, .dw=1, .dh=1};
+    if (gfx2_submit(a, &invert, 1, gen, &done, &fence) || done != 1 || fence ||
         gfx2_surface_free(sid)) pc98_host_exit(18);
 }
 

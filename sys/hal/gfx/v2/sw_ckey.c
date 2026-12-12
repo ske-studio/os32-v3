@@ -52,7 +52,7 @@ int gfx2_sw_ckey(const struct gfx2_exec *ex, struct gfx2_rect *touched)
                 u32 sv = gfx2_px_read(s + (u32)x * sf.cpp, ex->sv.fmt);
                 u32 dv = (op->flags & GFX2_F_DSTKEY) ? gfx2_px_read(d + (u32)x * df.cpp, ex->dv.fmt) : 0;
                 u32 pattern;
-                u32 out = sv;
+                u32 out;
                 if (!gfx2_pattern_pixel(ex, left + x, y, &pattern) ||
                     ((op->flags & GFX2_F_SRCKEY) && sv >= op->skey.v && sv <= op->skey.x) ||
                     ((op->flags & GFX2_F_DSTKEY) && !(dv >= op->dkey.v && dv <= op->dkey.x))) {
@@ -61,10 +61,8 @@ int gfx2_sw_ckey(const struct gfx2_exec *ex, struct gfx2_rect *touched)
                     count = 0;
                     continue;
                 }
-                if (ex->sv.fmt != ex->dv.fmt) {
-                    rc = gfx2_convert_src(ex, sv, &out);
-                    if (rc) return rc;
-                }
+                rc = gfx2_convert_src(ex, sv, &out);
+                if (rc) return rc;
                 gfx2_px_write(d + (u32)x * df.cpp, ex->dv.fmt, out);
                 ++count;
             }

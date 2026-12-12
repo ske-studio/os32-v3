@@ -245,10 +245,10 @@ static void packed_commands(u32 draw, struct gfx2_surf *s, u32 gen)
             check(wide[i]==(i<16384 ? 15 : 0),"width boundary pixels");
         fill.dw++; fill.fg.v=11;
         unsigned writes=row_writes;
-        check(!gfx2_check_actual(0,gen,&fill,&how) && how==GFX2_HOW_NOSUPPORT &&
-              issue(&fill,gen)==OS32_ERR_NOSYS && writes==row_writes && !issue(&get,gen),"width 16385");
+        check(!gfx2_check_actual(0,gen,&fill,&how) && how==GFX2_HOW_SW &&
+              !issue(&fill,gen) && row_writes==writes+3 && !issue(&get,gen),"width 16385");
         for (unsigned i=0;i<sizeof(wide);i++)
-            check(wide[i]==(i<16384 ? 15 : 0),"rejected width pixels");
+            check(wide[i]==(i<16385 ? 11 : 0),"split width pixels");
         return;
     }
     if (TEST==43) image[2*16+6]=9;
@@ -260,8 +260,9 @@ static void packed_commands(u32 draw, struct gfx2_surf *s, u32 gen)
     check(!issue(&put,gen) && !gfx2_present_draw(0,0,0,0,640,32),"initial image");
     if (TEST==46) {
         fill.rop=0x55;
-        check(issue(&fill,gen)==OS32_ERR_NOSYS && !issue(&get,gen) &&
-              !memcmp(image,result,sizeof(image)),"unsupported FILL");
+        image[0]^=255;
+        check(!issue(&fill,gen) && !issue(&get,gen) &&
+              !memcmp(image,result,sizeof(image)),"invert FILL");
         return;
     }
     if (TEST==45) {
@@ -666,12 +667,6 @@ u32 gfx2_fence_reserve(struct gfx2_adapter *a) { __builtin_trap(); }
 void gfx2_fence_abandon(struct gfx2_adapter *a,u32 f) { __builtin_trap(); }
 int gfx2_fence_commit(struct gfx2_adapter *a,u32 f,struct gfx2_surf *dst,struct gfx2_surf *src) { __builtin_trap(); }
 void gfx2_fence_commit_fail(struct gfx2_adapter *a,u32 f,struct gfx2_surf *dst,struct gfx2_surf *src,int rc) { __builtin_trap(); }
-int gfx2_sw_rop(const struct gfx2_exec *e,struct gfx2_rect *r) { __builtin_trap(); }
-int gfx2_sw_ckey(const struct gfx2_exec *e,struct gfx2_rect *r) { __builtin_trap(); }
-int gfx2_sw_hostdata(const struct gfx2_exec *e, struct gfx2_rect *t) { __builtin_trap(); }
-int gfx2_sw_readback(const struct gfx2_exec *e,u8 *buf) { __builtin_trap(); }
-const gfx2_sw_fn gfx2_sw_table[GFX2_OP_MAX+1] = {0};
-u8 gfx2_sw_rowbuf[2][GFX2_SW_ROW_BYTES];
 int gfx2_sysmem_free(struct gfx2_surf *s) { __builtin_trap(); }
 int gfx2_gart_free(struct gfx2_adapter *a,struct gfx2_surf *s) { __builtin_trap(); }
 int gfx2_heap_free(struct gfx2_heap *heap,u32 offset) { __builtin_trap(); }

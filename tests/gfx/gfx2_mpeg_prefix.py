@@ -47,7 +47,7 @@ if __name__ == "__main__":
             48: "window copy, present and free",
             49: "two pattern updates in one batch",
             50: "READBACK feeds keyed HOSTDATA",
-            51: "unsupported window surface to DRAW copy",
+            51: "window surface to planar DRAW copy",
             52: "dense dirty region commits once",
             53: "standalone keyed queries never submit",
             54: "raw pattern batch stays indivisible",

@@ -38,10 +38,22 @@ static void queries(u32 a, u32 gen, u32 draw, u32 src)
     u32 how = ~0u, done = 9, fence = 9;
     struct gfx2_binding *b = &gfx2_active()->head[0].binding;
     static u8 initial[GFX_PLANE_SZ];
+    /* INDEX8 18 maps to planar colour 1. Native self-COPY would read zero. */
+    u8 index=18, result=0;
+    u32 saved=gfx2_pal[index];
+    gfx2_pal[index]=gfx2_pal[1];
+    GFX2_Op put={.op=GFX2_OP_HOSTDATA,.dst=src,.dw=1,.dh=1,.pitch=1,.data=(uptr)&index};
+    GFX2_Op get={.op=GFX2_OP_READBACK,.src=draw,.sw=1,.sh=1,.pitch=1,.data=(uptr)&result};
+    run_op(a,gen,&put);
     kmemcpy(initial, b->dirty, sizeof(initial));
-    if (gfx2_check_actual(a, gen, &op, &how) || how != GFX2_HOW_NOSUPPORT ||
-        gfx2_submit(a, &op, 1, gen, &done, &fence) != OS32_ERR_NOSYS || done || fence)
+    if (gfx2_check_actual(a, gen, &op, &how) || how != GFX2_HOW_SW ||
+        memcmp(initial, b->dirty, sizeof(initial)) ||
+        gfx2_submit(a, &op, 1, gen, &done, &fence) || done != 1 || fence || !(b->dirty[0] & 0x80))
         pc98_host_exit(13);
+    run_op(a,gen,&get);
+    gfx2_pal[index]=saved;
+    if (result!=1) pc98_host_exit(13);
+    kmemcpy(initial, b->dirty, sizeof(initial));
     op = (GFX2_Op){.op=GFX2_OP_FILL, .dst=draw, .dw=1, .dh=1, .fg.v=16,
                    .rop=GFX2_ROP_PATCOPY};
     how = ~0u;

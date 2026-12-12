@@ -1,4 +1,4 @@
-"""D3 §5 F-1a, public band transfers on both CPUs and the PC-98 GF provider."""
+"""D3 §5 F-1a and F-1b, public band transfers on both CPUs and the PC-98 GF provider."""
 from pathlib import Path
 import sys
 
@@ -12,8 +12,8 @@ def verify(config):
     verify_ext(config, "gfx2_transfer_edges",
                {2: "band shape and samples", 3: "transfer direction", 4: "edge waits",
                 5: "band reservation and snapshot", 6: "sparse rows and failure",
-                7: "planar DRAW overlap", 8: "unique READBACK shape"},
-               ["sys/hal/gfx/v2/packed_sw.c"])
+                7: "planar DRAW overlap", 8: "unique READBACK shape",
+                9: "DRAW stretch preflight and GET"})
     if config == "pc98":
         flags = ["-DRECOVERY=0", "-DCASE=2", "-DREGISTERED=0", "-DOF_FIXTURE=0",
                  "-D__cdecl=", "-DOS32_GEFORCE_MODULE", "-fdata-sections",

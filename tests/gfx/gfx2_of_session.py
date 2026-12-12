@@ -12,12 +12,13 @@ from tools.ops.kernel_includes import include_flags
 SOURCES = [
     "tests/support/fixtures/gfx2/gfx2_of_session.c",
     "tests/support/fixtures/gfx2/gfx2_of_platform.c",
-    "sys/kern/exec/appslot.c", "sys/kern/kstring_c.c",
+    "lib/divdi3.c", "sys/kern/exec/appslot.c", "sys/kern/kstring_c.c",
     *[f"sys/hal/gfx/{name}.c" for name in ("gfx_present", "gfx_dirty", "gfx_scroll")],
     *[f"sys/hal/gfx/v2/{name}.c" for name in (
         "session", "surface", "enum", "display", "session_palette", "draw_bind",
         "draw_dirty", "modeset", "v1_bridge", "lock", "palette_state", "submit", "transfer_rows", "extended_2d", "plan_actual", "format",
-        "packed_sw", "window_copy", "caps", "fence", "backend_reg", "vram_heap", "sysmem")],
+        "sw_fill", "sw_copy", "sw_mono", "sw_ckey", "sw_rop", "sw_readback", "sw_hostdata",
+        "sw_table", "sw_line", "sw_stretch", "sw_alpha", "sw_rop4", "window_copy", "caps", "fence", "backend_reg", "vram_heap", "sysmem")],
     *[f"sys/dev/video/of_fb/{name}.c" for name in ("of_fb_v2", "backend_of_fb", "of_fb_draw")],
     *[f"sys/hal/gfx/sync/{name}.c" for name in ("sync_bind", "sync_gap", "sync_storage", "sync_write")],
 ]

@@ -294,7 +294,7 @@ int gfx2_plan_actual(struct gfx2_adapter *a, const GFX2_Op *o,
     int rc = gfx2_prepare_actual(a, o, caller, user, active_pat, e);
     if (rc || o->op == GFX2_OP_SET_PATTERN) return rc;
     rc = gfx2_plan_route(a, e);
-    if (!rc && o->op == GFX2_OP_READBACK) {
+    if (!rc && (o->op == GFX2_OP_READBACK || e->plan.route == ROUTE_BAND)) {
         struct gfx2_ext_exec r = {.ex = *e};
         rc = gfx2_plan_band(a, &r);
         *e = r.ex;
@@ -312,15 +312,20 @@ static int unregistered_mask(const struct gfx2_adapter *a, const struct gfx2_exe
            (!a->provider || !(a->provider->ext2d_hw & (1u << GFX2_EXT_MASKED_ROP)));
 }
 
-/* Keep the aliases for rows unless the backend accepts the entire operation. */
-int gfx2_plan_draw_hw(struct gfx2_adapter *a, struct gfx2_exec *e)
+static bool dense_output(const struct gfx2_exec *e)
 {
     const GFX2_Op *o = e->op;
     if ((o->flags & (GFX2_F_SRCKEY | GFX2_F_DSTKEY)) ||
-        (e->pat && (e->pat->bg.x & GFX2_CX_TRANSPARENT)) ||
-        (o->op != GFX2_OP_FILL && o->op != GFX2_OP_COPY && o->op != GFX2_OP_STRETCH &&
-         o->op != GFX2_OP_HOSTDATA &&
-         !(o->op == GFX2_OP_MONO && !(o->bg.x & GFX2_CX_TRANSPARENT)))) return 0;
+        (e->pat && e->pat->kind == 1 && (e->pat->bg.x & GFX2_CX_TRANSPARENT))) return false;
+    return o->op == GFX2_OP_FILL || o->op == GFX2_OP_COPY || o->op == GFX2_OP_STRETCH ||
+           o->op == GFX2_OP_HOSTDATA ||
+           (o->op == GFX2_OP_MONO && !(o->bg.x & GFX2_CX_TRANSPARENT));
+}
+
+/* Keep the aliases for rows unless the backend accepts the entire operation. */
+int gfx2_plan_draw_hw(struct gfx2_adapter *a, struct gfx2_exec *e)
+{
+    if (!dense_output(e)) return 0;
     struct gfx2_exec hw = *e;
     if (hw.dst->role == GFX2_ROLE_DRAW) {
         hw.dst = a->head[hw.dst->head].binding.backing;
@@ -361,10 +366,10 @@ int gfx2_plan_route(struct gfx2_adapter *a, struct gfx2_exec *e)
             return 0;
         }
         rc = binding->ops->check_native(binding->screen.ctx, e, &e->how);
-        if (!rc && e->how == GFX2_HOW_NOSUPPORT && binding->screen.display_fmt) {
-            rc = gfx2_packed_check(a, e, &e->how);
-            if (!rc && e->how != GFX2_HOW_NOSUPPORT) e->plan.route = ROUTE_BAND;
-        } else if (!rc && e->how != GFX2_HOW_NOSUPPORT) {
+        if (!rc && e->how == GFX2_HOW_NOSUPPORT) {
+            e->plan.route = ROUTE_BAND;
+            e->how = GFX2_HOW_SW;
+        } else if (!rc) {
             e->plan.route = ROUTE_NATIVE;
         }
         return rc;
@@ -521,18 +526,29 @@ static int check_grid(struct gfx2_adapter *a, const struct gfx2_ext_exec *r)
     const GFX2_Op *o = r->ex.op;
     bool scaled = o && (o->op == GFX2_OP_STRETCH || o->op == GFX2_OP_ALPHA);
     struct gfx2_rect frag, rect;
+    /* Only scaled source GETs can vary with phase. Provider checks within
+     * the validated surface depend on dimensions, not position. Cache
+     * the phase and edge variants on both axes, checking any overflow. */
+    u32 seen[16], count = 0;
     u32 index = 0;
     while (gfx2_band_next(&r->ex.clip, p, &index, &frag)) {
-        /* F-1a uses equal-sized samples. Keep the first full span and
-         * the short tail on each axis, independently of traversal order. */
-        if (!scaled && ((frag.x != r->ex.clip.x && frag.w == p->tile_w) ||
-                        (frag.y != r->ex.clip.y && frag.h == p->tile_h))) continue;
+        bool repeat = (frag.x != r->ex.clip.x && frag.w == p->tile_w) ||
+                      (frag.y != r->ex.clip.y && frag.h == p->tile_h);
+        if (repeat && !scaled) continue;
         for (unsigned i = 0; i < 4; ++i) {
             bool write = i == 3;
             unsigned role = write ? 2 : i;
             if (!(write ? p->put : p->get[role])) continue;
+            if (repeat && role != 0) continue;
             if (write && !p->dense && (frag.x != r->ex.clip.x || frag.y != r->ex.clip.y)) continue;
             gfx2_band_rect(r, p, role, &frag, &rect);
+            if (scaled && role == 0) {
+                u32 shape = (u32)rect.w << 16 | (u32)rect.h;
+                unsigned j = 0;
+                while (j < count && seen[j] != shape) ++j;
+                if (j < count) continue;
+                if (count < sizeof(seen) / sizeof(seen[0])) seen[count++] = shape;
+            }
             u32 cpp = gfx2_band_cpp(r, role);
             int rc = gfx2_transfer_check(a, r, role, write, &rect, rect.w * cpp);
             if (rc) return rc;
@@ -562,9 +578,11 @@ int gfx2_plan_band(struct gfx2_adapter *a, struct gfx2_ext_exec *r)
     if (readback) {
         if (p->get[0] != EDGE_ROWS) p->get[0] = EDGE_PCI;
     } else if (o) {
-        if ((o->flags & GFX2_F_DSTKEY) || e->planemask != gfx2_surface_mask(a, e->dst) ||
-            ((o->rop ^ (o->rop >> 1)) & 0x55)) p->get[2] = surface_edge(e->dst, 0);
-        p->dense = o->op != GFX2_OP_LINE && !(o->flags & (GFX2_F_SRCKEY | GFX2_F_DSTKEY));
+        u32 depends = o->rop ^ (o->rop >> 1);
+        if (o->op == GFX2_OP_ALPHA || (o->flags & GFX2_F_DSTKEY) ||
+            e->planemask != gfx2_surface_mask(a, e->dst) ||
+            (depends & 0x5555)) p->get[2] = surface_edge(e->dst, 0);
+        p->dense = dense_output(e);
         int rc = gfx2_plan_overlap(e);
         if (rc) return rc;
     } else {

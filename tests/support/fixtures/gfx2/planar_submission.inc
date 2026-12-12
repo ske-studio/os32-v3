@@ -110,14 +110,20 @@ static int planar_submission(void)
                             GFX2_USE_RENDER2D, &src)) return 43;
     GFX2_SurfaceDesc desc;
     if (gfx2_surface_desc(src, &desc)) return 43;
-    GFX2_Op cross = {.op=GFX2_OP_COPY, .src=src, .dst=sid, .sw=1, .sh=1,
-                     .dw=1, .dh=1, .rop=GFX2_ROP_SRCCOPY};
-    u32 how = 99;
-    if (gfx2_check_actual(id, gen, &cross, &how) || how != GFX2_HOW_NOSUPPORT ||
-        gfx2_submit(id, &cross, 1, gen, &done, &fence) != OS32_ERR_NOSYS ||
-        done || fence || row_calls) return 51;
     int rc = pattern_and_overlap(a, sid, src);
     if (rc) return rc;
+    /* The pattern left index 18 at (1,1). Its color matches planar index 1. */
+    gfx2_pal[0] = 0;
+    gfx2_pal[1] = gfx2_pal[18] = 0xffffff;
+    GFX2_Op cross = {.op=GFX2_OP_COPY, .src=src, .dst=sid, .sx=1, .sy=1, .sw=1, .sh=1,
+                     .dw=1, .dh=1, .rop=GFX2_ROP_SRCCOPY};
+    u32 how = 99;
+    if (gfx2_check_actual(id, gen, &cross, &how) || how != GFX2_HOW_SW || row_calls ||
+        gfx2_submit(id, &cross, 1, gen, &done, &fence) || done != 1 || fence ||
+        live_tiles || row_calls != 1 || indices[0][0] != 1 ||
+        fixture_wm->present_draw(id,0,0,0,WIDTH,HEIGHT) || present_calls != 1 ||
+        !rectangle(0,0,0,1,1)) return 51;
+    row_calls = present_calls = 0;
     u8 data[] = {3, 0, 4, 15, 16, 5};
     GFX2_Op batch[] = {
         {.op=GFX2_OP_FILL, .dst=sid, .dx=8, .dw=1, .dh=1, .fg.v=7, .rop=GFX2_ROP_PATCOPY},

@@ -96,7 +96,7 @@ int gfx2_sw_stretch(const struct gfx2_exec *ex, struct gfx2_rect *touched)
                 rc = sample(&ex->sv, op->sx + x1, op->sy + y1, sf.cpp, &raw, &d); if (rc) return rc;
                 color = blend(blend(a, b, (fx >> 8) & 255u), blend(c, d, (fx >> 8) & 255u), (fy >> 8) & 255u);
             }
-            if (!(op->flags & GFX2_F_FILTER) && ex->sv.fmt == ex->dv.fmt) value = raw;
+            if (!(op->flags & GFX2_F_FILTER) && gfx2_same_format(ex)) value = raw;
             else { rc = gfx2_pack_dst(ex, color, &value); if (rc) return rc; }
             if (ex->dv.sync) {
                 gfx2_px_write(bytes, ex->dv.fmt, value);

@@ -2,15 +2,9 @@
 #include "sys/hal/gfx/v2/gfx2_sw.h"
 /* Ordinary surface SW dispatch is outside the DRAW submission path. */
 int gfx2_check_exec(struct gfx2_adapter *a,const struct gfx2_exec *e,u32 *how) { __builtin_trap(); }
-int gfx2_sw_rop(const struct gfx2_exec *e,struct gfx2_rect *r) { __builtin_trap(); }
-int gfx2_sw_ckey(const struct gfx2_exec *e,struct gfx2_rect *r) { __builtin_trap(); }
-int gfx2_sw_hostdata(const struct gfx2_exec *e, struct gfx2_rect *t) { __builtin_trap(); }
-int gfx2_sw_readback(const struct gfx2_exec *e,u8 *buf) { __builtin_trap(); }
-const gfx2_sw_fn gfx2_sw_table[GFX2_OP_MAX+1] = {0};
 int gfx2_gart_free(struct gfx2_adapter *a,struct gfx2_surf *s) { __builtin_trap(); }
 int gfx2_surf_quarantine(struct gfx2_surf *s) { __builtin_trap(); }
 void gfx2_quarantine_drain(struct gfx2_adapter *a) {}
-u8 gfx2_sw_rowbuf[2][GFX2_SW_ROW_BYTES];
 #include "kernel_tick.h"
 #include "sys/kern/gfx/osri/gfx_osri.h"
 #include "sys/kern/gfx/osri/gfx_osri_view.h"
@@ -210,8 +204,9 @@ static void copy_commands(void)
           !memcmp(s->kva+s->pitch,expected+RW,3),"D to S pitch");
     clean_present();
     GFX2_Op fill={.op=GFX2_OP_FILL,.dst=sid,.dx=X,.dy=Y,.dw=1,.dh=1,.rop=0x55};
-    check(issue(&fill)==OS32_ERR_NOSYS && !issue(&read) &&
-          !memcmp(result,expected,sizeof(result)),"unsupported FILL");
+    expected[0]^=255;
+    check(!issue(&fill) && !issue(&read) &&
+          !memcmp(result,expected,sizeof(result)),"invert FILL");
 }
 
 static void raw_palette(int which)

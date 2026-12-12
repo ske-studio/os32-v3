@@ -198,10 +198,11 @@ static int collect_rows(struct gfx2_adapter *a, const struct gfx2_ext_exec *r,
     struct gfx2_rect frag, rect, full;
     u32 index = 0, cpp = gfx2_band_cpp(r, role);
     gfx2_band_rect(r, &e->plan, role, &e->clip, &full);
-    v->base = r->cmd ? work->saved[role] : (u8 *)(uptr)e->op->data;
+    bool readback = e->op && e->op->op == GFX2_OP_READBACK;
+    v->base = readback ? (u8 *)(uptr)e->op->data : work->saved[role];
     v->ox = full.x;
     v->oy = full.y;
-    v->pitch = r->cmd ? full.w * cpp : e->op->pitch;
+    v->pitch = readback ? e->op->pitch : full.w * cpp;
     v->sync = NULL;
     while (gfx2_band_next(&e->clip, &e->plan, &index, &frag)) {
         gfx2_band_rect(r, &e->plan, role, &frag, &rect);
@@ -223,9 +224,10 @@ static int run_bands(struct gfx2_adapter *a, const struct gfx2_ext_exec *r,
     struct band_output out = {a, r, work, &e->dv, changed};
     const struct gfx2_runs runs = {&out, put_band};
     const struct gfx2_plan *p = &e->plan;
+    gfx2_sw_fn pixels = !r->cmd ? gfx2_sw_select(e) : gfx2_run_masked;
     if (!p->dense) e->runs = &runs;
     for (unsigned role = 0; role < 2; ++role) {
-        if (!p->save_bytes[role]) continue;
+        if (!p->get[role] || !p->save_bytes[role]) continue;
         int rc = collect_rows(a, r, work, role, views[role]);
         if (rc) return rc;
     }
@@ -247,7 +249,7 @@ static int run_bands(struct gfx2_adapter *a, const struct gfx2_ext_exec *r,
             }
         }
         e->clip = frag;
-        int rc = e->op ? gfx2_run_masked(e, &touched) : gfx2_run_composite(&local, &touched);
+        int rc = e->op ? pixels(e, &touched) : gfx2_run_composite(&local, &touched);
         if (!rc && p->dense) rc = put_band(&out, &frag);
         if (rc) return rc;
     }
@@ -258,7 +260,7 @@ int gfx2_run_sync(struct gfx2_adapter *a, const struct gfx2_ext_exec *r,
                   struct gfx2_work *work, const struct native_changes *changed)
 {
     const struct gfx2_exec *e = &r->ex;
-    if (!r->cmd) {
+    if (e->op && e->op->op == GFX2_OP_READBACK) {
         struct gfx2_view output;
         return collect_rows(a, r, work, 0, &output);
     }

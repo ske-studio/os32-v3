@@ -1,4 +1,5 @@
 #define GFX2_FIXTURE_REAL_DISPLAY
+#define GFX2_OVERLAP_FIXTURE
 #define PAGES 56u
 #include "gfx2_backing.c"
 #include "extended.h"
@@ -18,7 +19,17 @@ void *kzalloc(u32 bytes)
     if (bytes != sizeof(dirty_storage)) __builtin_trap();
     return kmemset(dirty_storage, 0, bytes);
 }
-void kfree(void *p) { if (p != read_tile) __builtin_trap(); }
+/* A window COPY holds source and DRAW tiles at the same time. */
+static u8 tiles[2][640];
+static unsigned live_tiles;
+void *kmalloc(u32 size)
+{
+    return live_tiles < 2 && size <= sizeof(tiles[0]) ? tiles[live_tiles++] : NULL;
+}
+void kfree(void *p)
+{
+    if (!live_tiles || p != tiles[--live_tiles]) __builtin_trap();
+}
 void gfxsync_profile(const GfxSyncCtx *ctx, char out[16]) { __builtin_trap(); }
 
 enum { FULL_BATCH = 64 };

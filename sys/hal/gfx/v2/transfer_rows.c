@@ -62,7 +62,7 @@ int gfx2_transfer_rows(struct gfx2_adapter *a, const struct gfx2_ext_exec *r,
     if (rc) return rc;
     /* CPU writes are bracketed once around the whole set of changed spans. */
     if (edge == EDGE_CPU && write) return gfx2_sw_hostdata(&part, &touched);
-    if (edge == EDGE_CPU && !r->cmd) return gfx2_sw_readback(&part, buf);
+    if (edge == EDGE_CPU && r->ex.plan.route == ROUTE_SW) return gfx2_sw_readback(&part, buf);
     struct gfx2_surf *s = write ? part.dst : part.src;
     u32 access = write ? GFX2_CPU_W : GFX2_CPU_R;
     rc = gfx2_cpu_begin(s, access, EDGE_WAIT_US);
