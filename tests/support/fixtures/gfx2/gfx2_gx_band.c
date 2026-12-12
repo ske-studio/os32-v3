@@ -8,19 +8,26 @@ static int steps, waits;
 #undef gfx2_px_step
 
 static u32 arena[256*1024], used;
-static int deny;
+static int deny, trace, guards;
+static u32 *guard[8];
 void *malloc(size_t n)
 {
     u32 words=(n+3)/4;
     if (deny || words>sizeof(arena)/sizeof(*arena)-used) return NULL;
+    u32 *ptr=arena+used;
     used+=words;
-    return arena+used-words;
+    if (trace) {
+        if (used==sizeof(arena)/sizeof(*arena) || guards==8) return NULL;
+        guard[guards++]=arena+used;
+        arena[used++]=0xdeadbeef;
+    }
+    return ptr;
 }
 void *calloc(size_t n,size_t size) { return malloc(n*size); }
 void free(void *p) {}
 
 enum { W=1031, H=8, P=W*4, WIDTH=4098 };
-static u8 rows[H+1][P], wide[WIDTH*4], indices[W];
+static u8 rows[H+1][P], wide[WIDTH*4], indices[4096];
 static u8 result[H*P], expected[H*P];
 static u32 low, high, large, indexed, current, colors[256];
 static GX *g, *borrower;
@@ -64,6 +71,22 @@ static int desc(u32 sid,GFX2_SurfaceDesc *out)
     return rc;
 }
 
+int copy_caller_bytes(const struct caller_access *c,const void *p,void *d,u32 bytes)
+{
+    memcpy(d,p,bytes);
+    return 1;
+}
+
+static int extensions;
+static int extension(u32 a,u32 gen,const GFX2_ExtHeader *h)
+{
+    ++extensions;
+    return hidden ? OS32_ERR_NOSYS : gfx2_extended(a,gen,h);
+}
+
+static GFX2_Op asked[16], issued[32];
+static int queries, edges;
+static u32 pending, serial=100;
 static int actual(u32 a,u32 ag,const GFX2_Op *o,u32 *how)
 {
     int put=o->op==GFX2_OP_HOSTDATA, get=o->op==GFX2_OP_READBACK;
@@ -76,6 +99,10 @@ static int actual(u32 a,u32 ag,const GFX2_Op *o,u32 *how)
     }
     *how=put || get ? GFX2_HOW_SW : 0;
     if (put || get) {
+        if (trace) {
+            if (edges || queries==16) bad=1;
+            else asked[queries++]=*o;
+        }
         ++checks;
         if (writes || o->pitch*(put?o->dh:o->sh)>8192) bad=1;
         if (fault==2 && put && o->dw==2047) *how=0;
@@ -105,7 +132,13 @@ static int send(u32 a,const GFX2_Op *ops,u32 n,u32 ag,u32 *done,u32 *f)
                 *done=1;
                 return 0;
             }
-            return gfx2_submit(a,ops,n,ag,done,f);
+            int rc=gfx2_submit(a,ops,n,ag,done,f);
+            if (trace) {
+                if (pending || edges==32) bad=1;
+                else issued[edges++]=*o;
+                *f=pending=++serial;
+            }
+            return rc;
         }
         return 0;
     }
@@ -113,12 +146,17 @@ static int send(u32 a,const GFX2_Op *ops,u32 n,u32 ag,u32 *done,u32 *f)
 }
 static int wait_edge(u32 a,u32 f,u32 timeout)
 {
+    if (trace) {
+        if (!pending || f!=pending) bad=1;
+        pending=0;
+        return 0;
+    }
     if (f!=7+waits || writes!=1+1024*waits) bad=1;
     ++waits;
     return 0;
 }
 static KernelAPI api={
-    .gfx2_fence_wait=wait_edge,
+    .gfx2_fence_wait=wait_edge,.gfx2_extended=extension,
     .caller_identity=identity,.gfx2_display_enter=enter,.gfx2_session_info=session,
     .gfx2_caps=caps,.gfx2_head_info=head,.gfx2_screen_surface=draw,.gfx2_surface_desc=desc,
     .gfx2_surface_create=create,.gfx2_surface_free=release,.gfx2_palette_get=palette,
@@ -182,6 +220,125 @@ static int compare(int test, int reverse)
     return 0;
 }
 
+static int same_shape(const GFX2_Op *a,const GFX2_Op *b)
+{
+    return a->op==b->op && a->src==b->src && a->dst==b->dst &&
+           a->sw==b->sw && a->sh==b->sh && a->dw==b->dw && a->dh==b->dh && a->pitch==b->pitch;
+}
+
+/* Reconstruct the sample interval independently from the destination PUTs. */
+static int scaled(int sw,int dw,int filter,int alpha,GXSurface *dst)
+{
+    GXRect sr={0,0,sw,1}, dr={0,0,dw,1};
+    int cpp=dst==source?1:4;
+    for (hidden=0; hidden<=1; ++hidden) {
+        for (int i=0; i<WIDTH*4; ++i) wide[i]=(i*73+i/17)&255;
+        memset(rows,0x51,sizeof(rows));
+        memset(indices,0x68,sizeof(indices));
+        writes=reads=queries=edges=guards=0;
+        trace=hidden;
+        int rc=alpha ? gfx2_draw_alpha(dst,dr,longrow,sr,97) :
+                       gfx2_draw_stretch(dst,dr,longrow,sr,filter);
+        if (rc || gfx2_draw_flush(g) || bad || pending) return 17;
+        trace=0;
+        if (gfx2_draw_get(dst,dr,hidden?result:expected,dw*cpp)) return 17;
+    }
+    for (int i=0; i<dw*cpp; ++i) if (result[i]!=expected[i]) return 17;
+    for (int i=0; i<guards; ++i) if (*guard[i]!=0xdeadbeef) return 17;
+    for (int i=0; i<queries; ++i) {
+        if (alpha && asked[i].dst && asked[i].dw==1) continue; /* sparse PUT probe */
+        int j=0;
+        while (j<edges && !same_shape(asked+i,issued+j)) ++j;
+        if (j==edges) return 17;
+    }
+    int x=0, sample=0;
+    for (int i=0; i<edges; ++i) {
+        GFX2_Op *o=issued+i;
+        int j=0;
+        while (j<queries && !same_shape(asked+j,o)) ++j;
+        if (j==queries) return 17;
+        if (!o->dst) continue;
+        if (o->dx!=x || o->dh!=1 || o->pitch!=o->dw*cpp || sample>=edges) return 17;
+        GFX2_Op *get=issued+sample++;
+        int first=((2*x+1)*sw-filter*dw)/(2*dw);
+        x+=o->dw;
+        int end=((2*x-1)*sw-filter*dw)/(2*dw)+1+filter;
+        if (end>sw) end=sw;
+        if (alpha && (i==0 || issued[i-1].src!=dst->desc.sid ||
+            issued[i-1].sx!=o->dx || issued[i-1].sw!=o->dw || issued[i-1].sh!=1)) return 17;
+        if (get->src!=large || get->sx!=first || get->sw!=end-first ||
+            get->sy || get->sh!=1 || get->pitch!=4*get->sw) return 17;
+    }
+    return x!=dw || sample*(2+alpha)!=edges ? 17 : 0;
+}
+
+static int extensions_test(void)
+{
+    GXSurface *argb, *mask;
+    static u8 rgba[3][W*4+4], covers[3][W*4+4];
+    current=alias(&rgba[0][0],W,3,GFX2_FMT_ARGB8888,sizeof(rgba[0]),GFX2_ROLE_CLIENT);
+    if (gfx2_draw_create(g,W,3,GFX2_FMT_ARGB8888,GX_USAGE_REUSE,&argb)) return 18;
+    current=alias(&covers[0][0],W,3,GFX2_FMT_ARGB8888,sizeof(covers[0]),GFX2_ROLE_CLIENT);
+    if (gfx2_draw_create(g,W,3,GFX2_FMT_ARGB8888,GX_USAGE_REUSE,&mask)) return 18;
+    GFX2_Composite c={.h={GFX2_EXT_COMPOSITE,sizeof(c)},.mask_kind=GFX2_MASK_COMPONENT,
+                      .dx=-2,.sy=1,.mx=1,.w=W-1,.hgt=2};
+    GFX2_MaskedRop m={.h={GFX2_EXT_MASKED_ROP,sizeof(m)},.planemask=0x37935ac3,
+        .op={.op=GFX2_OP_FILL,.rop=0x5a,.fg.v=0xaa557733,.dw=W,.dh=2}};
+    for (int test=0; test<=15; ++test) {
+        int err=test<13?18:19;
+        for (hidden=0; hidden<=1; ++hidden) {
+            writes=reads=extensions=0;
+            for (u32 i=0; i<sizeof(rgba); ++i) {
+                ((u8 *)rgba)[i]=(i*71+i/23)&255;
+                ((u8 *)covers)[i]=i%32<4?0:(i*39)&255;
+            }
+            int rc;
+            if (test<13) {
+                c.rule=test;
+                rc=gfx2_draw_extended(borrower,argb,argb,mask,&c.h);
+            } else {
+                if (test==14) m.op=(GFX2_Op){.op=GFX2_OP_COPY,.rop=GFX2_ROP_SRCCOPY,
+                    .sw=W,.dw=W,.sh=2,.dh=2,.sy=1,.flags=GFX2_F_DSTKEY,.dkey.x=0x7fffffff};
+                if (test==15) m.op=(GFX2_Op){.op=GFX2_OP_LINE,.rop=0x5a,.fg.v=0x12345678,
+                    .dx=W-1,.sy=2,.flags=GFX2_F_CLIP,.cx=3,.cw=W-6,.ch=2};
+                rc=gfx2_draw_extended(g,argb,test==14?mask:NULL,NULL,&m.h);
+            }
+            if (rc || bad || extensions!=1 || (hidden && !!writes!=(test!=GFX2_RULE_DST))) return err;
+            if (gfx2_draw_get(argb,(GXRect){0,0,W,3},hidden?result:expected,W*4)) return err;
+            for (int y=0; y<3; ++y) for (int i=W*4; i<W*4+4; ++i) {
+                int n=y*sizeof(rgba[0])+i;
+                if (rgba[y][i]!=((n*71+n/23)&255)) return err;
+            }
+        }
+        for (int i=0; i<W*3*4; ++i) if (result[i]!=expected[i]) return err;
+    }
+    /* Borrowed DRAW, solid Over with two disjoint A8 runs. */
+    static u8 a8[]={0,20,255,0,0,144,0,0};
+    GXSurface *alpha;
+    reads=writes=0;
+    current=alias(a8,8,1,GFX2_FMT_A8,8,GFX2_ROLE_CLIENT);
+    if (gfx2_draw_create(g,8,1,GFX2_FMT_A8,GX_USAGE_CPU,&alpha)) return 18;
+    GFX2_Composite over={.h={GFX2_EXT_COMPOSITE,sizeof(over)},.rule=GFX2_RULE_OVER,
+        .src_kind=GFX2_SRC_SOLID,.solid=0x80402010,.mask_kind=GFX2_MASK_A8,.w=8,.hgt=1};
+    for (hidden=0; hidden<=1; ++hidden) {
+        memset(rows,0x53,sizeof(rows));
+        reads=writes=extensions=0;
+        if (gfx2_draw_extended(borrower,screen,NULL,alpha,&over.h) || extensions!=1 ||
+            (hidden && (writes!=2 || reads!=2)) || bad ||
+            gfx2_draw_get(screen,(GXRect){0,0,8,1},hidden?result:expected,32)) return 18;
+    }
+    for (int i=0; i<32; ++i) if (result[i]!=expected[i]) return 18;
+    hidden=1;
+    reads=writes=extensions=0;
+    deny=1;
+    if (gfx2_draw_extended(g,argb,argb,mask,&c.h)!=OS32_ERR_NOSPC || reads || writes || extensions!=1) return 20;
+    deny=0;
+    fault=2;
+    m.op=(GFX2_Op){.op=GFX2_OP_FILL,.dw=2047,.dh=1,.rop=GFX2_ROP_PATCOPY};
+    if (gfx2_draw_extended(g,longrow,NULL,NULL,&m.h)!=OS32_ERR_NOSYS || reads || writes || extensions!=2) return 20;
+    return 0;
+}
+
 int probe(void)
 {
     if (start_provider()) return 1;
@@ -228,5 +385,13 @@ int probe(void)
         gfx2_draw_line(big,0,0,2048,2048,key) || gfx2_draw_flush(g) ||
         steps!=2048 || writes!=2048) return 15;
     if (waits!=2 || bad) return 16;
-    return 0;
+    reads=writes=0;
+    current=alias(indices,4096,1,GFX2_FMT_INDEX8,4096,GFX2_ROLE_CLIENT);
+    if (gfx2_draw_create(g,4096,1,GFX2_FMT_INDEX8,GX_USAGE_REUSE,&source)) return 17;
+    for (int filter=0; filter<=1; ++filter)
+        if (scaled(512,1024,filter,0,other) || scaled(4096,1024,filter,0,other)) return 17;
+    if (scaled(4096,1024,0,1,other) || scaled(4096,4096,0,0,source) ||
+        scaled(4096,4096,0,1,source) || scaled(4096,2459,1,0,longrow)) return 17;
+    reads=writes=0;
+    return extensions_test();
 }

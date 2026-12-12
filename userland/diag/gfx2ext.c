@@ -59,6 +59,24 @@ static int image(KernelAPI *api, GX *g)
         gfx2_draw_extended(g, src, NULL, NULL, &noop.h) ||
         gfx2_draw_get(src, r, got, 32)) return 4;
     memset(pixels[0], 7, 32);
+    if (memcmp(got, pixels, sizeof(got))) return 4;
+    const GFX2_MaskedRop stripe = {
+        .h={GFX2_EXT_MASKED_ROP, sizeof(stripe)}, .planemask=3,
+        .op={.op=GFX2_OP_FILL, .rop=GFX2_ROP_PATCOPY, .dy=4, .dw=32, .dh=4, .fg.v=2}
+    };
+    const GFX2_Composite clear = {
+        .h={GFX2_EXT_COMPOSITE, sizeof(clear)}, .rule=GFX2_RULE_CLEAR,
+        .src_kind=GFX2_SRC_SOLID, .dx=12, .dy=2, .w=8, .hgt=12
+    };
+    if (gfx2_draw_extended(g, src, NULL, NULL, &stripe.h) ||
+        gfx2_draw_get(src, r, got, 32)) return 7;
+    for (int y = 4; y < 8; ++y)
+        for (int x = 0; x < 32; ++x) pixels[y][x] = (pixels[y][x] & ~3) | 2;
+    if (memcmp(got, pixels, sizeof(got)) ||
+        gfx2_draw_extended(g, src, NULL, NULL, &clear.h) ||
+        gfx2_draw_get(src, r, got, 32)) return 7;
+    if (gfx2_draw_fill(src, (GXRect){12,2,8,12}, (GXColor){GX_COLOR_ARGB, 0xff000000u}) ||
+        gfx2_draw_get(src, r, pixels, 32)) return 7;
     /* PLANAR4 supports COPY only within DRAW. Transfer the checked image. */
     if (memcmp(got, pixels, sizeof(got)) || gfx2_draw_put(draw, area, got, 32)) return 4;
     memset(got, 0, sizeof(got));

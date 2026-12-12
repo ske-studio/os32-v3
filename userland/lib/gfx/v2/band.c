@@ -1,5 +1,6 @@
 /* Synchronous SDK fallback for independent queue operations (detail 3 §2.3). */
 #include "gx_internal.h"
+#include "os32_gfx2_ext2d.h"
 #include "lib/gfx2_pixel.h"
 #include <stdlib.h>
 #include <string.h>
@@ -11,6 +12,10 @@ struct grid {
     bool dense, old, reverse, convert;
     u32 sc, dc, src_bytes, dst_bytes;
     u8 *src, *dst, *saved;
+    const GFX2_Composite *comp;
+    u32 planes, mc, mask_bytes;
+    u8 *mask, *coverage;
+    bool alpha;
 };
 
 static int smaller(int a, int b) { return a < b ? a : b; }
@@ -27,6 +32,13 @@ static GXRect samples(const struct gx_band *b, GXRect r)
     span.x = s.x+x;
     span.y = s.y+y;
     return span;
+}
+
+static GXRect mask_rect(const struct gx_band *b, GXRect r)
+{
+    r.x+=b->mr.x-b->dr.x;
+    r.y+=b->mr.y-b->dr.y;
+    return r;
 }
 
 static bool next(const struct grid *p, u32 *index, GXRect *r)
@@ -47,10 +59,14 @@ static void shape(const struct gx_band *b, struct grid *p)
         GXRect r;
         u32 i = 0;
         bool fits = true;
-        p->src_bytes = p->dst_bytes = 0;
+        p->src_bytes = p->dst_bytes = p->mask_bytes = 0;
         while (next(p,&i,&r)) {
             if (r.h > (int)(limit / (r.w*p->dc))) { fits = false; break; }
             p->dst_bytes = larger(p->dst_bytes,r.w*r.h*p->dc);
+            if (b->aux) {
+                if (r.h > (int)(limit / (r.w*p->mc))) { fits = false; break; }
+                p->mask_bytes = larger(p->mask_bytes,r.w*r.h*p->mc);
+            }
             if (b->src) {
                 GXRect s = samples(b,r);
                 if (s.h > (int)(limit / (s.w*p->sc))) { fits = false; break; }
@@ -73,7 +89,7 @@ static int edge(GX *g, u32 sid, GXRect r, u32 cpp, u8 *data, bool put, struct sh
     if (check) {
         u32 k = ((u32)r.w << 16) | r.h;
         for (u32 i=0; i<check->count; ++i) if (check->key[i] == k) return 0;
-        check->key[check->count++] = k;
+        if (check->count < 10) check->key[check->count++] = k;
     }
     GFX2_Op op = {.data=(u32)data,.pitch=r.w*cpp};
     if (put) {
@@ -101,12 +117,13 @@ static int edge(GX *g, u32 sid, GXRect r, u32 cpp, u8 *data, bool put, struct sh
 
 static int preflight(GX *g, const struct gx_band *b, struct grid *p)
 {
-    struct shapes src={0}, old={0}, put={0};
+    struct shapes src={0}, mask={0}, old={0}, put={0};
     GXRect r;
     u32 i=0;
     while (next(p,&i,&r)) {
         int rc=0;
         if (b->src) rc=edge(g,b->op->src,samples(b,r),p->sc,p->src,false,&src);
+        if (!rc && b->aux) rc=edge(g,p->comp->mask,mask_rect(b,r),p->mc,p->mask,false,&mask);
         if (!rc && p->old) rc=edge(g,b->op->dst,r,p->dc,p->dst,false,&old);
         if (rc) return rc;
         if (!gx_rect_valid(r)) return OS32_ERR_NOSYS;
@@ -137,13 +154,54 @@ static u32 color(const struct gx_band *b, const struct grid *p, GXRect s, int x,
     return gfx2_to_argb(fmt,gfx2_px_read(at(p->src,s,x,y,p->sc),fmt),b->palette);
 }
 
+static u32 premul(u32 v)
+{
+    u32 a=v>>24, out=a<<24;
+    for (int k=0; k<24; k+=8) out|=(u32)smaller((v>>k)&255,a)<<k;
+    return out;
+}
+
+static bool composite(const struct gx_band *b, const struct grid *p, GXRect s, int i, int j, u8 *d)
+{
+    const GFX2_Composite *c=p->comp;
+    u32 df=b->desc[2].fmt, cover=~0u, out=0, contribution=0;
+    u32 src=b->src ? premul(color(b,p,s,b->sr.x+i,b->sr.y+j)) : c->solid;
+    u32 dst=p->old ? premul(gfx2_to_argb(df, gfx2_px_read(d,df), b->palette)) : 0;
+    if (b->aux) {
+        cover=gfx2_px_read(at(p->coverage,b->mr,b->mr.x+i,b->mr.y+j,p->mc),b->desc[1].fmt);
+        if (c->mask_kind==GFX2_MASK_A8) cover*=0x01010101u;
+    }
+    for (int k=0; k<32; k+=8) {
+        u32 w=(cover>>k)&255, fs, fd;
+        u32 v=gfx2_div255(((src>>k)&255)*w), a=gfx2_div255((src>>24)*w);
+        gfx2_px_factors(c->rule,a,dst>>24,&fs,&fd);
+        u32 sum=gfx2_div255(v*fs)+gfx2_div255(((dst>>k)&255)*fd);
+        out|=(sum<255?sum:255)<<k;
+        contribution|=v|a;
+    }
+    if (c->rule==GFX2_RULE_OVER && !contribution) return false;
+    if (p->alpha) out=premul(out);
+    if (df==GFX2_FMT_ARGB1555 && !(out>>31)) out=0;
+    if (df==GFX2_FMT_INDEX8) out=gfx2_px_quantize(out,b->palette,b->colors);
+    else gfx2_from_argb(df,out,&out);
+    gfx2_px_write(d,df,out);
+    return true;
+}
+
 /* Return false for a hole. The SDK queues PATCOPY fills and lines,
  * SRCCOPY blits, and per-pixel source-over. */
 static bool pixel(const struct gx_band *b, const struct grid *p, GXRect s, int i, int j, u8 *d)
 {
     const GFX2_Op *o=b->op;
     u32 sf=b->desc[0].fmt, df=b->desc[2].fmt, value=o->fg.v;
-    if (o->op==GFX2_OP_MONO) {
+    if (p->comp) return composite(b,p,s,i,j,d);
+    if (b->ext) {
+        u32 old=p->old ? gfx2_px_read(d,df) : 0;
+        u32 src=b->src ? gfx2_px_read(at(p->src,s,b->sr.x+i,b->sr.y+j,p->sc),sf) : 0;
+        if ((o->flags&GFX2_F_SRCKEY) && src>=o->skey.v && src<=o->skey.x) return false;
+        if ((o->flags&GFX2_F_DSTKEY) && (old<o->dkey.v || old>o->dkey.x)) return false;
+        value=(gfx2_px_rop3(value,src,old,o->rop)&p->planes) | (old&~p->planes);
+    } else if (o->op==GFX2_OP_MONO) {
         if (!(b->input[j*b->pitch+i/8] & (128>>(i%8)))) {
             if (o->bg.x & GFX2_CX_TRANSPARENT) return false;
             value=o->bg.v;
@@ -181,13 +239,20 @@ static int line(GX *g, const struct gx_band *b, struct grid *p)
         if (x>=a.x && x<a.x+a.w && y>=a.y && y<a.y+a.h) {
             if (!run.w) { run.x=x; run.y=y; }
             run.x=smaller(run.x,x);
-            gfx2_px_write(p->dst+run.w*p->dc,b->desc[2].fmt,b->op->fg.v);
             ++run.w;
         }
         gfx2_px_step(&l,&x,&y);
         if (run.w && (n+1==l.major || y!=run.y || x<a.x || x>=a.x+a.w ||
                       (x-a.x)/p->w!=(run.x-a.x)/p->w)) {
-            int rc=edge(g,b->op->dst,run,p->dc,p->dst,true,NULL);
+            GXRect tile={a.x+(run.x-a.x)/p->w*p->w,run.y,p->w,1};
+            tile.w=smaller(tile.w,a.x+a.w-tile.x);
+            if (p->old) {
+                int rc=edge(g,b->op->dst,tile,p->dc,p->dst,false,NULL);
+                if (rc) return rc;
+            }
+            u8 *data=at(p->dst,tile,run.x,run.y,p->dc);
+            for (int i=0; i<run.w; ++i) pixel(b,p,(GXRect){0},0,0,data+i*p->dc);
+            int rc=edge(g,b->op->dst,run,p->dc,data,true,NULL);
             if (rc) return rc;
             run.w=0;
         }
@@ -225,7 +290,7 @@ static int walk(GX *g, const struct gx_band *b, struct grid *p, bool save)
     GXRect r, s={0};
     u32 i=0;
     while (next(p,&i,&r)) {
-        if (b->src) {
+        if (b->src && (!save || p->saved)) {
             s=samples(b,r);
             if (save || !p->saved) {
                 int rc=edge(g,b->op->src,s,p->sc,p->src,false,NULL);
@@ -238,6 +303,13 @@ static int walk(GX *g, const struct gx_band *b, struct grid *p, bool save)
                     else memcpy(t,a,s.w*p->sc);
                 }
             }
+        }
+        if (save && b->aux) {
+            GXRect m=mask_rect(b,r);
+            int rc=edge(g,p->comp->mask,m,p->mc,p->mask,false,NULL);
+            if (rc) return rc;
+            for (int y=m.y; y<m.y+m.h; ++y)
+                memcpy(at(p->coverage,b->mr,m.x,y,p->mc),at(p->mask,m,m.x,y,p->mc),m.w*p->mc);
         }
         if (!save) {
             int rc=render(g,b,p,r,s);
@@ -278,6 +350,22 @@ int gx_run_band(GX *g, const struct gx_band *b)
     p.old=o->op==GFX2_OP_ALPHA;
     p.dense=!p.old && o->op!=GFX2_OP_LINE && !(o->flags&GFX2_F_SRCKEY) &&
             !(o->op==GFX2_OP_MONO && (o->bg.x&GFX2_CX_TRANSPARENT));
+    if (b->ext && b->ext->code==GFX2_EXT_COMPOSITE) {
+        p.comp=(const GFX2_Composite *)b->ext;
+        p.alpha=fmt.has_alpha;
+        p.old=p.comp->rule!=GFX2_RULE_CLEAR && p.comp->rule!=GFX2_RULE_SRC;
+        p.dense=!b->aux && !p.old;
+        if (b->aux) {
+            if (gfx2_fmt_info(b->desc[1].fmt,&fmt)) return OS32_ERR_INVAL;
+            p.mc=fmt.cpp;
+        }
+    } else if (b->ext) {
+        u32 full=b->dst->desc.fmt==GFX2_FMT_PLANAR4 ? 15 : ~0u>>(32-8*p.dc);
+        p.planes=((const GFX2_MaskedRop *)b->ext)->planemask & full;
+        if (!p.planes) return 0;
+        p.old=p.planes!=full || (o->flags&GFX2_F_DSTKEY) || ((o->rop^(o->rop>>1))&0x55);
+        if (o->flags&GFX2_F_DSTKEY) p.dense=false;
+    }
     shape(b,&p);
     unsigned long long bytes=0;
     if (b->src) {
@@ -291,12 +379,18 @@ int gx_run_band(GX *g, const struct gx_band *b)
     if (bytes>0xffffffffu) return rc;
     if (p.src_bytes && !(p.src=malloc(p.src_bytes))) return rc;
     if (bytes && !(p.saved=malloc(bytes))) goto out;
+    if (b->aux) {
+        unsigned long long size=(unsigned long long)b->mr.w*b->mr.h*p.mc;
+        if (size>0xffffffffu || !(p.mask=malloc(p.mask_bytes)) || !(p.coverage=malloc(size))) goto out;
+    }
     if (!(p.dst=calloc(1,p.dst_bytes))) goto out;
     rc=preflight(g,b,&p);
-    if (!rc && p.saved) rc=walk(g,b,&p,true);
+    if (!rc && (p.saved || p.coverage)) rc=walk(g,b,&p,true);
     if (!rc) rc=o->op==GFX2_OP_LINE ? line(g,b,&p) : walk(g,b,&p,false);
 out:
     free(p.dst);
+    free(p.coverage);
+    free(p.mask);
     free(p.saved);
     free(p.src);
     return rc;

@@ -1,4 +1,4 @@
-/* F-3a. Reuse the F-1a provider and its sparse write/dirty/LOST oracle. */
+/* F-3a/F-3d. Reuse the F-1a provider and its sparse write/dirty/LOST oracle. */
 #define GFX2_GX_EXTENDED_FIXTURE
 #include "gfx2_transfer_edges.c"
 #include "userland/lib/gfx/v2/gx_internal.h"
@@ -8,10 +8,10 @@ void *memcpy(void *, const void *, u32) __attribute__((alias("kmemcpy")));
 void *memset(void *, int, u32) __attribute__((alias("kmemset")));
 #endif
 
-/* The extension probe must never enter the queue pixel fallback. */
+static u32 tile[12];
 void *malloc(__SIZE_TYPE__ n) { __builtin_trap(); }
-void *calloc(__SIZE_TYPE__ n, __SIZE_TYPE__ size) { __builtin_trap(); }
-void free(void *p) { __builtin_trap(); }
+void *calloc(__SIZE_TYPE__ n, __SIZE_TYPE__ size) { return n*size<=sizeof(tile) ? tile : NULL; }
+void free(void *p) {}
 
 static int calls, users, left, right, fallbacks, result, through_hal, bad;
 static int stage, wait_rc;
@@ -34,8 +34,35 @@ int __wrap_gx_ext_fallback(GX *g, const GFX2_ExtHeader *cmd)
     return __real_gx_ext_fallback(g, cmd);
 }
 
+static int check_edge(u32 a, u32 gen, const GFX2_Op *o, u32 *how)
+{
+    *how=GFX2_HOW_SW;
+    return 0;
+}
+static u32 transfers;
 static int send(u32 a, const GFX2_Op *ops, u32 n, u32 gen, u32 *done, u32 *f)
 {
+    if (ops->op==GFX2_OP_READBACK || ops->op==GFX2_OP_HOSTDATA) {
+        int get=ops->op==GFX2_OP_READBACK;
+        if (stage || n!=1 || get!=(transfers%2==0) || (get?ops->src:ops->dst)!=3) bad=1;
+        if ((get?ops->sw:ops->dw)!=(through_hal?6:2) ||
+            (get?ops->sh:ops->dh)!=(through_hal?2:1)) return OS32_ERR_IO;
+        ++transfers;
+        for (u32 i=0; i<(get?ops->sw*ops->sh:ops->dw*ops->dh); ++i) {
+            if (through_hal) {
+                u8 *row=(u8 *)ops->data;
+                if (get) row[i]=0x45;
+                else if (row[i]!=0x4a) bad=1;
+                continue;
+            }
+            u32 *v=(u32 *)ops->data;
+            if (get) gfx2_px_write((u8 *)(v+i),GFX2_FMT_XRGB8888,0x12345678);
+            else if (gfx2_px_read((u8 *)(v+i),GFX2_FMT_XRGB8888)!=0x12345679) bad=1;
+        }
+        *f=0;
+        *done=1;
+        return 0;
+    }
     if (stage != 1 || a != 5 || gen != 17 || n != 1 || ops->op != GFX2_OP_FILL) bad=1;
     stage=2;
     *done=n;
@@ -68,7 +95,7 @@ static int user_ext(u32 a, u32 gen, const GFX2_ExtHeader *cmd)
     return result;
 }
 
-static const WmGfx wm={.submit=send, .fence_wait=finish, .present_draw=present,
+static const WmGfx wm={.submit=send, .check_actual=check_edge, .fence_wait=finish, .present_draw=present,
                        .extended=wm_ext, .ext_caps=caps};
 static KernelAPI api={.caller_identity=identity, .gfx2_extended=user_ext};
 static struct gx_queue queue;
@@ -76,7 +103,7 @@ static GX owner={.wm=&wm, .owner=&owner, .a=5, .ag=17, .queue=&queue};
 static GX borrow={.wm=&wm, .owner=&owner, .kind=GX_BORROW, .a=5, .ag=17};
 static GX user={.api=&api, .owner=&user, .a=6, .ag=19, .queue=&queue,
                 .app=1, .ledger=2, .generation=3};
-static GXSurface dst={.gx=&owner, .desc={.sid=3,.fmt=GFX2_FMT_XRGB8888}};
+static GXSurface dst={.gx=&owner, .desc={.sid=3,.w=6,.h=2,.fmt=GFX2_FMT_XRGB8888}};
 static GXSurface src={.gx=&borrow, .desc={.sid=1}};
 static GXSurface mask={.gx=&owner, .desc={.sid=2}};
 
@@ -150,11 +177,12 @@ static int dispatch(void)
     short_cmd.code=2;
     if (!rejected(&dst,NULL,NULL,&short_cmd)) return 3;
 
+    owner.surfaces=&dst;
     const int errors[]={OS32_ERR_STALE,OS32_ERR_NOSPC,OS32_ERR_INVAL,OS32_ERR_NOSYS};
     for (unsigned i=0; i<4; ++i) {
         result=errors[i];
-        if (issue(&owner,&dst,NULL,NULL,&r.h,&bound.h)!=result ||
-            !dispatched(0,result==OS32_ERR_NOSYS)) return 4;
+        if (issue(&owner,&dst,NULL,NULL,&r.h,&bound.h)!=(i==3?0:result) ||
+            transfers!=(i==3?2:0) || !dispatched(0,result==OS32_ERR_NOSYS)) return 4;
     }
     stage=1;
     wait_rc=OS32_ERR_NOSYS;
@@ -187,6 +215,7 @@ int probe(void)
     static const GfxMode mode={.width=640,.height=480,.format=GFX2_FMT_INDEX8};
     trident.modes=&mode; trident.mode_count=1;
     through_hal=1;
+    dst.desc.fmt=GFX2_FMT_INDEX8;
     owner.a=borrow.a=0;
     owner.ag=borrow.ag=1;
     const int errors[]={0,OS32_ERR_NOSYS,OS32_ERR_NOSPC,OS32_ERR_IO};
@@ -201,7 +230,7 @@ int probe(void)
         .dw=6,.dh=2,.fg.v=10,.rop=GFX2_ROP_PATCOPY}};
     GFX2_MaskedRop bound=m;
     bound.op.dst=3;
-    if (issue(&owner,&dst,NULL,NULL,&m.h,&bound.h)!=OS32_ERR_NOSYS ||
+    if (issue(&owner,&dst,NULL,NULL,&m.h,&bound.h) || transfers!=4 ||
         !dispatched(0,1) || reads || writes || queries!=3 || dev->state!=GFX2_AD_OK) return 7;
     return 0;
 }
