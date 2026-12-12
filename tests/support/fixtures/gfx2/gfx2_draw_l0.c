@@ -8,13 +8,13 @@ static u32 mode_screens;
 static u32 head_calls, screen_calls, lost_heads, lost_screens, lost_frees;
 static u32 create_calls, free_calls;
 static u32 submits, commands, leaves, releases, check_calls, wait_calls, queries, last_wait;
-static u32 issued, failed, released, prior_released, last_pool;
-static int submit_rc, wait_rc, leave_rc, mode_rc, create_rc, replace_in_query;
+static u32 issued, generations, released, prior_released, last_pool;
+static int submit_rc, wait_rc, leave_rc, mode_rc, create_rc;
 static u32 post_wait_gen, band_sid, locks, unlocks;
 static u8 band[9000];
 static u8 image[9000], pixels[9000];
 
-static int gen(u32 a,u32 *out) { if (a!=5) return OS32_ERR_INVAL; *out=ag; return 0; }
+static int gen(u32 a,u32 *out) { generations++; if (a!=5) return OS32_ERR_INVAL; *out=ag; return 0; }
 static int enter(u32 mode,u32 *a,u32 *out)
 {
     if (fixed_scan) active_mode=3;
@@ -156,8 +156,7 @@ static int wait(u32 a,u32 f,u32 dl)
 }
 static int query(u32 a,u32 *complete,u32 *fail)
 {
-    queries++; *complete=0; *fail=failed;
-    if (replace_in_query) ag++;
+    queries++; *complete=0; *fail=issued;
     return 0;
 }
 static WmGfx wm={.version=1,.size=sizeof(WmGfx),.display_enter=enter,.display_leave=leave,
@@ -296,22 +295,16 @@ static int registration(void)
 {
     GX *g,*b;
     GXSurface *s;
-    u32 f=0;
-    if (gx_enter_wm(&wm,0,&g) || gfx2_draw_borrow_display(g,&b) || gfx2_draw_screen(g,&s) ||
-        gfx2_draw_put(s,(GXRect){0,0,1,1},pixels,1) || gx_flush_prior(b,5,ag,&f) || !f) return 5;
-    u32 saved=ag, before=queries;
+    if (gx_enter_wm(&wm,0,&g) || gfx2_draw_borrow_display(g,&b) || gfx2_draw_screen(g,&s)) return 5;
+    u32 before=generations, calls=wait_calls;
+    if (gfx2_draw_put(s,(GXRect){0,0,1,1},pixels,1) || gfx2_draw_flush(b)) return 5;
     wait_rc=OS32_ERR_STALE;
-    failed=f;
-    if (gx_wait_prior(b,5,saved,f)!=OS32_ERR_IO || queries!=before+1) return 5;
-    failed=0;
-    if (gx_wait_prior(b,5,saved,f)!=OS32_ERR_STALE || queries!=before+2) return 5;
-    failed=f;
-    replace_in_query=1;
-    if (gx_wait_prior(b,5,saved,f)!=OS32_ERR_STALE || queries!=before+3) return 5;
-    ag=saved;
-    replace_in_query=0;
+    if (gfx2_draw_close(b)!=OS32_ERR_STALE || wait_calls!=calls+1 || last_wait!=issued) return 5;
+    wait_rc=0;
     post_wait_gen=ag+1;
-    if (gx_wait_prior(b,5,saved,f)!=OS32_ERR_STALE || queries!=before+3) return 5;
+    if (gfx2_draw_close(b) || wait_calls!=calls+2 || last_wait!=issued ||
+        gfx2_draw_flush(g) || gfx2_draw_put(s,(GXRect){0,0,1,1},pixels,1) ||
+        gfx2_draw_flush(g)!=OS32_ERR_STALE || generations!=before || queries) return 5;
     return 0;
 }
 

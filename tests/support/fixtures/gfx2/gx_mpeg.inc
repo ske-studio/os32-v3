@@ -2,6 +2,7 @@
  * registration and fence waiting use the same HAL as the raw control. */
 #include "userland/lib/gfx/v2/gx_internal.h"
 
+static u32 sdk_identities, sdk_wait_calls;
 static u32 sdk_draw_sid, sdk_waited, sdk_wait_adapter;
 static u32 sdk_submits, sdk_count, sdk_done, sdk_fence, sdk_presents;
 static u32 observe_src, observe_dst, reads, writes;
@@ -49,6 +50,7 @@ static int sdk_leave(u32 adapter)
 }
 static int sdk_identity(u32 *id,u32 *owner,u32 *gen)
 {
+    sdk_identities++;
     *id = gfx_screen_owner(); *owner = app.owner; *gen = app.generation;
     return 0;
 }
@@ -86,6 +88,7 @@ static int sdk_palette(u32 a,u32 first,u32 n,u32 *p)
 }
 static int sdk_wait(u32 a,u32 f,u32 dl)
 {
+    sdk_wait_calls++;
     sdk_wait_adapter = a;
     sdk_waited = f;
     return gfx2_fence_wait(a,f,dl);
@@ -151,12 +154,17 @@ static int sdk_prefix(struct gfx2_adapter *a,u32 sid)
         if (gfx2_draw_fill(screen,(GXRect){0,0,1,1},(GXColor){GX_COLOR_INDEX,13})) return 22;
     if (emitted != FULL_BATCH || kicks != 1 || waits) return 23;
     if (gfx2_draw_flush(owner) || emitted != FULL_BATCH+1 || kicks != 2) return 24;
-    u32 saved;
+    u32 saved, calls=sdk_identities, nw=sdk_wait_calls;
     if (gx_flush_prior(borrow,a->index,a->gen,&saved) || saved != marked || !saved ||
         gx_wait_prior(borrow,a->index,a->gen,saved) ||
+        sdk_identities!=calls+2 || sdk_wait_calls!=nw+1 ||
         sdk_waited != marked || sdk_wait_adapter != a->index || waits ||
         emitted != FULL_BATCH+1 || kicks != 2) return 25;
-    if (gx_flush_prior(owner,a->index,a->gen,&saved) || saved) return 25;
+    if (gx_flush_prior(owner,a->index,a->gen,&saved) || saved ||
+        gx_flush_prior(owner,a->index,a->gen+1,&saved)!=OS32_ERR_STALE ||
+        gx_wait_prior(borrow,a->index+1,a->gen,0)!=OS32_ERR_STALE ||
+        gx_wait_prior(borrow,a->index,a->gen,marked)!=OS32_ERR_STALE ||
+        sdk_identities!=calls+6 || sdk_wait_calls!=nw+1) return 25;
     return gfx2_draw_close(borrow) || gfx2_draw_close(owner) ? 25 : 0;
 }
 
@@ -322,19 +330,21 @@ static int sdk_errors(struct gfx2_adapter *a,u32 draw)
         if (gfx2_draw_put(d,(GXRect){0,0,1,1},&out,1)) return 38+get;
         second_rc=rc;
         emitted=kicks=waits=0;
-        u32 before=sdk_submits, prefix=a->fence.issued+1;
+        u32 before=sdk_submits, prefix=a->fence.issued+1, saved;
         int actual=get ? gfx2_draw_get(d,(GXRect){0,0,1,1},&out,1) : gfx2_draw_flush(g);
         if (actual!=rc || sdk_submits!=before+1 || sdk_count!=3 || sdk_done!=1 ||
-            emitted!=2 || sdk_fence!=prefix || g->queue->fence!=prefix ||
+            emitted!=2 || sdk_fence!=prefix ||
             kicks!=(get ? 0u : 1u) || out!=0x7f ||
-            gfx2_draw_flush(g)!=(get ? OS32_ERR_STALE : 0) ||
-            sdk_submits!=before+1 || g->queue->count || g->queue->bytes) return 38+get;
+            gx_flush_prior(g,a->index,g->ag,&saved) || saved!=prefix ||
+            sdk_submits!=before+1) return 38+get;
         second_rc=0;
         if (get) {
-            if (gfx2_draw_fill(d,(GXRect){0,0,1,1},index_3)!=OS32_ERR_STALE ||
-                sdk_submits!=before+1 || emitted!=2) return 39;
+            if (gfx2_draw_fill(d,(GXRect){0,0,1,1},index_3) ||
+                gfx2_draw_flush(g)!=OS32_ERR_STALE || sdk_submits!=before+2 || emitted!=2) return 39;
         } else {
-            if (gfx2_draw_fill(d,(GXRect){0,0,1,1},index_5) || gfx2_draw_flush(g) ||
+            u32 nw=sdk_wait_calls;
+            if (gfx2_draw_present(g,NULL) || sdk_wait_calls!=nw+1 || sdk_waited!=prefix ||
+                gfx2_draw_fill(d,(GXRect){0,0,1,1},index_5) || gfx2_draw_flush(g) ||
                 sdk_submits!=before+2 || sdk_count!=1 || emitted!=3 ||
                 gfx2_draw_close(g)) return 38;
         }
@@ -374,14 +384,48 @@ static int sdk_kva(void *ctx,const struct gfx2_surf *s,u8 **va)
     return 0;
 }
 
-/* The check_actual slot is reserved at K0b. Use the real submit validator
- * and software transfer on the fixture's disposable candidate. */
-static int sdk_check_candidate(u32 a,u32 gen,const GFX2_Op *op,u32 *how)
+static int sdk_invisible(void *ctx,const struct gfx2_surf *s,u8 **va)
 {
-    u32 done,f;
-    int rc=gfx2_submit(a,op,1,gen,&done,&f);
-    *how=done ? GFX2_HOW_SW : GFX2_HOW_NOSUPPORT;
-    return rc;
+    return OS32_ERR_NOSYS;
+}
+
+/* A provider refusing keyed COPY still leaves the visible pair to HAL SW.
+ * Count checks too: even a rejected extra submit would revisit the provider. */
+static u32 keyed_checks;
+static int reject_key(void *ctx,const struct gfx2_exec *ex)
+{
+    if (ex->op->flags & GFX2_F_SRCKEY) keyed_checks++;
+    return OS32_ERR_NOSYS;
+}
+
+static int keyed_queries(struct gfx2_adapter *a,GfxBackendV2 *sw,u32 src)
+{
+    u32 hidden, visible, how, done, f;
+    sw->check=reject_key;
+    sw->kva=sdk_invisible;
+    if (gfx2_surface_create(a->index,1,1,GFX2_FMT_INDEX8,GFX2_POOL_VRAM,GFX2_USE_RENDER2D,&hidden) ||
+        gfx2_surface_create(a->index,1,1,GFX2_FMT_INDEX8,GFX2_POOL_SYSMEM,GFX2_USE_RENDER2D,&visible)) return 53;
+    GFX2_Op copy={.op=GFX2_OP_COPY,.flags=GFX2_F_SRCKEY,.rop=GFX2_ROP_SRCCOPY,
+                  .skey={3,3},.src=src,.dst=hidden,.sw=1,.sh=1,.dw=1,.dh=1};
+    if (gfx2_check_actual(a->index,a->gen,&copy,&how) || how!=GFX2_HOW_NOSUPPORT ||
+        keyed_checks!=1) return 53;
+    copy.dst=visible;
+    if (gfx2_check_actual(a->index,a->gen,&copy,&how) || how!=GFX2_HOW_SW ||
+        keyed_checks!=2) return 53;
+
+    /* A raw batch with pattern state cannot retry the independent prefix. */
+    u8 bits[8]={0xff}, pixel=0x7f;
+    GFX2_Op raw[]={
+        {.op=GFX2_OP_SET_PATTERN,.data=(u32)bits,.fg.v=5},
+        {.op=GFX2_OP_FILL,.flags=GFX2_F_PAT,.rop=GFX2_ROP_PATCOPY,.dst=visible,.dw=1,.dh=1},
+        copy
+    };
+    raw[2].dst=hidden;
+    GFX2_Op get={.op=GFX2_OP_READBACK,.src=visible,.sw=1,.sh=1,.data=(u32)&pixel,.pitch=1};
+    if (gfx2_submit(a->index,raw,3,a->gen,&done,&f)!=OS32_ERR_NOSYS || done ||
+        keyed_checks!=3 || gfx2_submit(a->index,&get,1,a->gen,&done,&f) || done!=1 || pixel ||
+        gfx2_surface_free(hidden) || gfx2_surface_free(visible)) return 54;
+    return 0;
 }
 
 static int sdk_reuse(struct gfx2_adapter *a,u32 draw)
@@ -390,7 +434,7 @@ static int sdk_reuse(struct gfx2_adapter *a,u32 draw)
     GfxBackendV2 sw=*saved;
     sw.check=sdk_software; sw.alloc=surf_ok; sw.kva=sdk_kva;
     a->be=&sw;
-    sdk_api.gfx2_check_actual=sdk_check_candidate;
+    sdk_api.gfx2_check_actual=gfx2_check_actual;
     a->caps.offset_align=1;
     sdk_draw_sid=draw;
     GX *g;
@@ -398,9 +442,10 @@ static int sdk_reuse(struct gfx2_adapter *a,u32 draw)
     if (gfx2_heap_init(&a->heap,0,sizeof(sdk_vram)) || gfx2_draw_enter(0,&g) ||
         gfx2_draw_create(g,2,2,GFX2_FMT_INDEX8,GX_USAGE_REUSE,&s) ||
         s->desc.pool!=GFX2_POOL_VRAM || gfx2_draw_close(g)) return 41;
+    int rc=keyed_queries(a,&sw,draw);
     sdk_api.gfx2_check_actual=NULL;
     a->be=saved;
-    return 0;
+    return rc;
 }
 
 static int sdk_drawing(struct gfx2_adapter *a,u32 draw)

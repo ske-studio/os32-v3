@@ -6848,6 +6848,7 @@ config_sources = { pc98 = [
   "userland/lib/gfx/v2/canvas200.c",
   "userland/lib/gfx/v2/color.c",
   "userland/lib/gfx/v2/context.c",
+  "userland/lib/gfx/v2/fallback.c",
   "userland/lib/gfx/v2/gx_internal.h",
   "userland/lib/gfx/v2/os32gfx2u.h",
   "userland/lib/gfx/v2/queue.c",
@@ -8474,6 +8475,7 @@ config_sources = { pc98 = [
   "userland/lib/gfx/v2/canvas200.c",
   "userland/lib/gfx/v2/color.c",
   "userland/lib/gfx/v2/context.c",
+  "userland/lib/gfx/v2/fallback.c",
   "userland/lib/gfx/v2/gx_internal.h",
   "userland/lib/gfx/v2/os32gfx2u.h",
   "userland/lib/gfx/v2/queue.c",
@@ -16224,7 +16226,7 @@ sources = [
   "tests/support/fixtures/gfx2/gx_heap.c", "tests/support/fixtures/gfx2/gx_mpeg.inc",
   "tests/support/fixtures/gfx2/mpeg_block_input.h", "tests/support/fixtures/gfx2/wm_endpoint.h",
   "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py",
-  "userland/lib/gfx/v2/affine.c", "userland/lib/gfx/v2/canvas200.c", "userland/lib/gfx/v2/color.c", "userland/lib/gfx/v2/context.c", "userland/lib/gfx/v2/gx_internal.h",
+  "userland/lib/gfx/v2/affine.c", "userland/lib/gfx/v2/canvas200.c", "userland/lib/gfx/v2/color.c", "userland/lib/gfx/v2/context.c", "userland/lib/gfx/v2/fallback.c", "userland/lib/gfx/v2/gx_internal.h",
   "userland/lib/gfx/v2/os32gfx2u.h", "userland/lib/gfx/v2/queue.c", "userland/lib/gfx/v2/surface.c",
   "userland/lib/gfx/v2/raster.c", "userland/lib/gfx/v2/transfer.c",
   "userland/lib/math/libos32math.h", "userland/lib/math/trig.c",
@@ -16256,13 +16258,15 @@ environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
 expect = "実 submit の64件と先頭1件後の INVAL で prefix fence・kick を照合し、USER/WM の実入口に同じ 412 B の入力を渡す。D8 の公開 SDK から命令形式・色・帯・行境界と部分失敗時の発行／保存 f を実 submit で照合する。"
-limits = "WM の submit は所有不一致で BUSY、wait・query は同じ fence の完了を返す。両実入口の 412 B は未対応。所有・借用 GX の元登録と保存 f は SDK と実 submit/wait で検査する。412 B の同期拡張との一体化は 6a。実357と caps 失敗時の leave を検査する。SDK の残りの表示と実面照会は fixture で供給し、実面照会の命令形式は実 submit で検査する。"
+limits = "WM の submit は所有不一致で BUSY、wait・query は同じ fence の完了を返す。両実入口の 412 B は未対応。所有・借用 GX の元登録と保存 f は SDK と実 submit/wait で検査する。412 B の同期拡張との一体化は 6a。実357と caps 失敗時の leave を検査する。SDK の残りの表示は fixture で供給し、鍵付き COPY の実面照会と柄束の拒否は実 HAL で検査する。"
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_draw_key_low_bits", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "pixel < op->skey.v || pixel > op->skey.x", new = "(pixel & 15) < op->skey.v || (pixel & 15) > op->skey.x", fail = "FAIL READBACK feeds keyed HOSTDATA" },
   { id = "gfx2_dirty_clear_busy", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_dirty.c", old = "if (!rc) mark(b, r, 0);", new = "if (!rc || rc == OS32_ERR_BUSY) mark(b, r, 0);", fail = "FAIL partial present order and retry" },
   { id = "gfx2_window_last_row", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/window_copy.c", old = "y < src.h;", new = "y + 1 < src.h;", fail = "FAIL window replacement and atomic validation" },
   { id = "gfx2_window_empty_rect", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/window_copy.c", old = "    if (!rect_fits(src,", new = "    if (src.w == 0) return 0;\n    if (!rect_fits(src,", fail = "FAIL window replacement and atomic validation" },
+  { id = "gfx2_gx_query_submits", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "if (!rc) *how = ex.how;", new = "if (!rc) *how = ex.how;\n    if (!rc && (op->flags & GFX2_F_SRCKEY)) { u32 done, f; gfx2_submit(a, op, 1, gen, &done, &f); }", fail = "FAIL standalone keyed queries never submit" },
+  { id = "gfx2_gx_key_reject_sw", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "if (!rc) *how = ex.how;", new = "if (!rc) *how = (op->flags & GFX2_F_SRCKEY) ? GFX2_HOW_NOSUPPORT : ex.how;", fail = "FAIL standalone keyed queries never submit" },
   { id = "gfx2_mpeg_prefix_forget_empty", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/queue.c", old = "*unreaped = q->fence;", new = "*unreaped = 0;", fail = "FAIL borrowed GX waits for its issuing registration" },
   { id = "gfx2_mpeg_prefix_drop_prefix", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "*done = k_done; *fence = k_fence;", new = "*done = k_done; *fence = rc == OS32_ERR_INVAL ? 0 : k_fence;", fail = "FAIL INVAL prefix fence or kick" },
   { id = "gfx2_mpeg_prefix_omit_kick", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "if (k_hw && a->state == GFX2_AD_OK)", new = "if (!rc && k_hw && a->state == GFX2_AD_OK)", fail = "FAIL INVAL prefix fence or kick" },
@@ -16270,14 +16274,13 @@ mutations = [
   { id = "gfx2_mpeg_prefix_mono_rop", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/transfer.c", old = "GFX2_Op op = {.op=GFX2_OP_MONO};", new = "GFX2_Op op = {.op=GFX2_OP_MONO,.rop=GFX2_ROP_SRCCOPY};", fail = "FAIL SDK MONO pixels through submit" },
   { id = "gfx2_mpeg_prefix_alpha_rop", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/transfer.c", old = "if (op.op != GFX2_OP_ALPHA) op.rop = GFX2_ROP_SRCCOPY;", new = "op.rop = GFX2_ROP_SRCCOPY;", fail = "FAIL SDK ALPHA pixels through submit" },
   { id = "gfx2_mpeg_prefix_key_range", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/transfer.c", old = "op.skey.x = op.skey.v;", new = "op.skey.x = 0;", fail = "FAIL SDK single color key through submit" },
-  { id = "gfx2_mpeg_prefix_vram_put_rop", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/surface.c", old = "GFX2_Op put = {.op=GFX2_OP_HOSTDATA,", new = "GFX2_Op put = {.op=GFX2_OP_HOSTDATA,.rop=GFX2_ROP_SRCCOPY,", fail = "FAIL SDK VRAM candidate PUT through submit" },
+  { id = "gfx2_mpeg_prefix_vram_put_rop", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/surface.c", old = "GFX2_Op put = {.op=GFX2_OP_HOSTDATA,", new = "GFX2_Op put = {.op=GFX2_OP_HOSTDATA,.rop=GFX2_ROP_SRCCOPY,", fail = "FAIL SDK VRAM candidate PUT through check_actual" },
   { id = "gfx2_mpeg_prefix_active_truecolor", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/surface.c", old = "if (fmt != GFX2_FMT_INDEX8) {", new = "if (fmt != GFX2_FMT_INDEX8 && c.kind != GX_COLOR_INDEX) {", fail = "FAIL SDK default logical color on TrueColor" },
   { id = "gfx2_mpeg_prefix_default_index8", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/surface.c", old = "return GX_CALL(g, palette_get, g->a, 0, n, rgb);", new = "for (u32 i = 0; i < *count; i++) rgb[i] = default_color(i);\n    return 0;", fail = "FAIL SDK effective quantization on INDEX8" },
   { id = "gfx2_mpeg_prefix_mode_locked_band", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "        if (!s->locked) continue;", new = "        continue;", fail = "FAIL SDK mode retries work-band unlock" },
   { id = "gfx2_mpeg_prefix_borrowed_band", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "for (GX *b = g->borrowers; !rc && b; b = b->next)\n        rc = close_locked_bands(b);", new = "/* Skip the borrowed work bands. */", fail = "FAIL SDK mode retries borrowed work-band unlock" },
   { id = "gfx2_mpeg_prefix_mode_unlock_rc", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "int rc = gx_row_close(s);\n        if (rc) return rc;", new = "(void)gx_row_close(s);", fail = "FAIL SDK mode retries work-band unlock" },
   { id = "gfx2_mpeg_prefix_retain_suffix", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/queue.c", old = "        q->count = q->bytes = 0;", new = "        if (rc != OS32_ERR_INVAL) q->count = q->bytes = 0;", fail = "FAIL SDK flush partial INVAL" },
-  { id = "gfx2_mpeg_prefix_lose_io_fence", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/queue.c", old = "if (fence) q->fence = fence;\n            if (rc != ", new = "if (fence && rc != OS32_ERR_IO) q->fence = fence;\n            if (rc != ", fail = "FAIL SDK GET partial IO" },
   { id = "gfx2_mpeg_prefix_early_band_flush", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/queue.c", old = "bytes > sizeof(q->input) - q->bytes", new = "bytes >= sizeof(q->input) - q->bytes", fail = "FAIL SDK exact 8192 byte batch" },
   { id = "gfx2_mpeg_prefix_padded_rows", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/transfer.c", old = "if (pitch == row && row <= limit)", new = "if (row <= limit)", fail = "FAIL SDK padded row split" },
   { id = "gfx2_mpeg_prefix_raster_boundary", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/raster.c", old = "(u32)t->entries[entry].line == y", new = "(u32)t->entries[entry].line + 1 == y", fail = "FAIL SDK raster color boundary" },
@@ -17158,6 +17161,47 @@ mutations = [
 ]
 
 [[check]]
+id = "gfx2_gx_queue"
+x86_seconds = { pc98 = 8 }
+ppc_seconds = { powermac = 8 }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D3_DESIGN.md", section = "5　受入　順序・host fixture・変異" }
+subsystem = "gfx"
+level = "L2"
+sources = [
+  "lib/gfx2_pixel.h",
+  "build/config.mk", "sdk/include/os32/os32_generations.h", "sdk/include/os32/os32_gfx2.h",
+  "sdk/include/os32/os32_gfx2_draw.h", "sdk/include/os32/os32_host_notice.h", "sdk/include/os32/os32_in2.h",
+  "sdk/include/os32/os32_kapi_generated.h", "sdk/include/os32/os32_kapi_shared.h",
+  "sdk/include/os32/os32_kbd_policy.h", "sdk/include/os32/os32_ls.h", "sdk/include/os32/os32_opna_snapshot.h",
+  "sdk/include/os32/os32_snd2.h", "sdk/include/os32/os32_surface.h", "sdk/include/os32/os32_v86s.h",
+  "sdk/include/os32/os32_ver_info.h", "sdk/include/os32/os32api.h", "sys/hal/gfx/v2/format.c",
+  "sys/hal/gfx/v2/gfx2_fmt.h", "sys/include/callconv.h", "sys/include/types.h", "sys/kern/exec/shell_service.h",
+  "tests/support/fixtures/gfx2/gfx2_gx_queue.c", "tests/support/fixtures/input_policy/entry.S",
+  "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py",
+  "userland/lib/gfx/v2/color.c", "userland/lib/gfx/v2/context.c",
+  "userland/lib/gfx/v2/gx_internal.h", "userland/lib/gfx/v2/os32gfx2u.h", "userland/lib/gfx/v2/queue.c",
+  "userland/lib/gfx/v2/surface.c", "userland/lib/gfx/v2/transfer.c",
+]
+environment = "linux-cross"
+arch = { x86 = ["pc98"], ppc = ["powermac"] }
+needs = []
+expect = "SDK の公開入口から満杯・空・借用、入力の所有、先行発行と保存 fence、NOSYS 後の待ち・照会・単発・残りの束の順と回数、失敗時の打ち切りを両 CPU で照合する。"
+limits = "サービス表は遅延完了の模型。T は gx_op_fallback に渡る命令と戻りまで。製品の NOSYS は gfx2_draw_l0、単独の実面照会と raw 柄束は gfx2_mpeg_prefix で確認する。"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx2_gx_queue_forget_fence", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/queue.c", old = "if (fence) q->fence = fence;", new = "q->fence = fence;", fail = "FAIL previous fence and single HW" },
+  { id = "gfx2_gx_queue_repeat_live", config = "powermac", when = "after_build", replace = "userland/lib/gfx/v2/queue.c", old = "if (!rc) q->fence = 0;", new = "if (!rc) rc = gx_live(g);\n    if (!rc) q->fence = 0;", fail = "FAIL prefix error and next synchronization" },
+  { id = "gfx2_gx_queue_repeat_prefix", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/queue.c", old = "at += done;", new = "at += 0;", fail = "FAIL keyed fallback after prefix" },
+  { id = "gfx2_gx_queue_failed_wait", config = "powermac", when = "after_build", replace = "userland/lib/gfx/v2/queue.c", old = "if (rc) return rc;\n    rc = GX_CALL(g, check_actual,", new = "if (rc) return gx_op_fallback(g, op);\n    rc = GX_CALL(g, check_actual,", fail = "FAIL stop at failed prefix wait" },
+  { id = "gfx2_gx_queue_input_alias", config = "powermac", when = "after_build", replace = "userland/lib/gfx/v2/queue.c", old = "op.data = (u32)memcpy(q->input + q->bytes, input, bytes);", new = "op.data = (u32)input;", fail = "FAIL owned PUT and MONO bytes" },
+  { id = "gfx2_gx_queue_skip_sw", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/queue.c", old = "if (how != GFX2_HOW_NOSUPPORT) {", new = "if (how == GFX2_HOW_HW) {", fail = "FAIL visible keyed copy uses HAL SW" },
+  { id = "gfx2_gx_queue_skip_wait", config = "powermac", when = "after_build", replace = "userland/lib/gfx/v2/queue.c", old = "rc = wait_saved(g, q);\n        if (rc) return rc;", new = "rc = 0;", fail = "FAIL unissued single and latest fence" },
+  { id = "gfx2_gx_queue_prior_stop", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/queue.c", old = "done >= n) break;", new = "done >= n || (!done && q->fence)) break;", fail = "FAIL previous fence and single HW" },
+  { id = "gfx2_gx_queue_retry_io", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/queue.c", old = "if (rc != OS32_ERR_NOSYS || done) return rc;", new = "if ((rc != OS32_ERR_NOSYS && rc != OS32_ERR_IO) || done) return rc;", fail = "FAIL stop at failed check or single" },
+  { id = "gfx2_gx_queue_lose_rc", config = "powermac", when = "after_build", replace = "userland/lib/gfx/v2/queue.c", old = "return gx_op_fallback(g, op);", new = "gx_op_fallback(g, op);\n    return 0;", fail = "FAIL stop at failed fallback" },
+]
+
+[[check]]
 id = "gfx2_draw_l0"
 x86_seconds = { pc98 = 6 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "2.3　L0 の GX と呼出文脈" }
@@ -17175,7 +17219,7 @@ sources = [
   "tests/support/fixtures/gfx2/gfx2_draw_l0.c", "tests/support/fixtures/gfx2/gx_heap.c",
   "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py",
   "userland/lib/gfx/v2/affine.c", "userland/lib/gfx/v2/color.c", "userland/lib/gfx/v2/context.c",
-  "userland/lib/gfx/v2/gx_internal.h", "userland/lib/gfx/v2/os32gfx2u.h", "userland/lib/gfx/v2/queue.c",
+  "userland/lib/gfx/v2/fallback.c", "userland/lib/gfx/v2/gx_internal.h", "userland/lib/gfx/v2/os32gfx2u.h", "userland/lib/gfx/v2/queue.c",
   "userland/lib/gfx/v2/surface.c", "userland/lib/gfx/v2/transfer.c", "userland/lib/math/libos32math.h",
   "userland/lib/math/trig.c",
 ]
@@ -17192,8 +17236,8 @@ mutations = [
   { id = "gfx2_draw_l0_fixed_candidate", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "if (scan_pool) {", new = "if (mode.fmt) {", fail = "FAIL fixed packed mode through USER and WM" },
   { id = "gfx2_draw_l0_current_screen", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/surface.c", old = "s != s->gx->screen", new = "!s->gx->screen", fail = "FAIL mode and borrowed lifetimes" },
   { id = "gfx2_draw_l0_repeat_leave", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "if (g->kind == GX_OWNER && !g->closed)", new = "if (g->kind == GX_OWNER)", fail = "FAIL closed display retry" },
+  { id = "gfx2_draw_l0_false_success", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/fallback.c", old = "return OS32_ERR_NOSYS;", new = "return 0;", fail = "FAIL NOSYS discards the unsent queue" },
   { id = "gfx2_draw_l0_input_alias", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/queue.c", old = "op.data = (u32)memcpy(q->input + q->bytes, input, bytes);", new = "op.data = (u32)input;", fail = "FAIL owned band and synchronous readback" },
-  { id = "gfx2_draw_l0_query_gen", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/queue.c", old = "if (registration(g, a, ag)) return OS32_ERR_STALE;\n            return failed", new = "return failed", fail = "FAIL original registration around wait and query" },
 ]
 
 [[check]]

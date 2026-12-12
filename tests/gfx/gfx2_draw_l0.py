@@ -12,10 +12,10 @@ if __name__ == "__main__":
     host_check("gfx2_draw_l0",
                ["tests/support/fixtures/gfx2/gx_heap.c", "sys/hal/gfx/v2/format.c", "userland/lib/math/trig.c",
                 *[f"userland/lib/gfx/v2/{name}.c" for name in
-                  ("context", "queue", "surface", "transfer", "color", "affine")]],
+                  ("context", "queue", "fallback", "surface", "transfer", "color", "affine")]],
                {1: "mode and borrowed lifetimes", 2: "closed display retry",
                 3: "owned band and synchronous readback", 4: "NOSYS discards the unsent queue",
-                5: "original registration around wait and query", 6: "resident CPU band via service table",
+                5: "borrowed fence wait without revalidation", 6: "resident CPU band via service table",
                 7: "fixed packed mode through USER and WM",
                 8: "mode refresh failure retains both owned scan surfaces",
                 9: "lost mode set reads no head and frees no candidate"},
