@@ -21,6 +21,7 @@ def verify(config):
             4: "GF initial palette", 5: "GF raw present", 6: "GF LUT cache",
             7: "GF leave", 8: "GF route order", 9: "GF DIRECT", 10: "GF legacy palette heads",
             11: "GF DIRECT fronts", 12: "GF DIRECT hardware", 13: "GF DIRECT retry",
+            14: "GF leave VRAM",
         })
 
 

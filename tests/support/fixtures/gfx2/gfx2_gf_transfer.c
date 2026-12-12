@@ -30,6 +30,12 @@ void *memset(void *p, int value, unsigned bytes)
 }
 static u8 work[16384];
 static u32 allocated, blits, ifcs, downloads, uploads, points;
+/* Each transfer here fits one M2MF packet per fence. */
+static struct {
+    u32 in, out, src, dst, sp, dp, bytes, rows;
+    struct gf2_fence fence;
+} dma;
+static u32 band_end, total_rows;
 void *kmalloc(u32 size)
 {
     if (!size || allocated || size>sizeof(work)) finish(5);
@@ -43,19 +49,41 @@ void kfree(void *ptr)
 }
 static int clock_us(void *opaque, u32 *now) { *now=100; return 0; }
 /* The CPU may touch home only after the fence left by the fixture retired. */
-static int point(void *opaque) { ++points; if (held && waits == held_waits) finish(4); return 0; }
+static int point(void *opaque)
+{
+    if (held && waits == held_waits) finish(4);
+    if (MISFIT && (dma.rows || downloads!=band_end || points>=band_end)) finish(5);
+    ++points;
+    return 0;
+}
 int gf2_fault_check(struct gf2_chan *c) { return 0; }
 int gf2_kick(struct gf2_chan *c) { return 0; }
 int gf2_fence_emit(struct gf2_chan *c, struct gf2_fence *out, u32 dl)
-{ *out=(struct gf2_fence){1, ++c->seq}; return 0; }
-int gf2_fence_wait(struct gf2_chan *c, struct gf2_fence fence, u32 dl)
-{ if (fence.seq != c->seq) finish(1); ++waits; return 0; }
+{
+    *out=(struct gf2_fence){c->epoch, ++c->seq};
+    if (dma.rows && !dma.fence.seq) dma.fence=*out;
+    return 0;
+}
 static u8 *memory(u32 handle, u32 at)
 {
     if (handle == GF3_HANDLE_PCI_DMA && at < sizeof(staging)) return staging+at;
     if (handle == GF3_HANDLE_GART_DMA && at < sizeof(gart)) return gart+at;
     if (handle == GF3_HANDLE_VRAM_DMA && at < sizeof(vram)) return vram+at;
     finish(1); return NULL;
+}
+int gf2_fence_wait(struct gf2_chan *c, struct gf2_fence fence, u32 dl)
+{
+    if (fence.epoch!=c->epoch || fence.seq!=c->seq) finish(1);
+    ++waits;
+    if (!dma.rows) return 0;
+    if (fence.epoch!=dma.fence.epoch || fence.seq!=dma.fence.seq) finish(1);
+    for (u32 y=0; y<dma.rows; ++y)
+        for (u32 x=0; x<dma.bytes; ++x)
+            *memory(dma.out,dma.dst+y*dma.dp+x)=*memory(dma.in,dma.src+y*dma.sp+x);
+    if (dma.in==GF3_HANDLE_PCI_DMA) uploads+=dma.rows;
+    if (dma.out==GF3_HANDLE_PCI_DMA) downloads+=dma.rows;
+    dma.rows=0;
+    return 0;
 }
 int gf2_emit(struct gf2_chan *c, u8 sub, u16 method, bool ni, const u32 *v, u16 n, u32 dl)
 {
@@ -86,13 +114,21 @@ int gf2_emit(struct gf2_chan *c, u8 sub, u16 method, bool ni, const u32 *v, u16 
     if (sub != GF3_SUBC_M2MF) return 0;
     if (method == 0x184 && n == 2) { in_dma=v[0]; out_dma=v[1]; }
     if (method == 0x30c && n == 8) {
-        if (in_dma==GF3_HANDLE_PCI_DMA) ++uploads;
-        if (out_dma==GF3_HANDLE_PCI_DMA) ++downloads;
-        for (u32 y=0; y<v[5]; ++y)
-            for (u32 x=0; x<v[4]; ++x) {
-                u32 src=v[0]+y*v[2]+x, dst=v[1]+y*v[3]+x;
-                *memory(out_dma,dst)=*memory(in_dma,src);
+        if (dma.rows) finish(MISFIT ? 5 : 1);
+        if (MISFIT && out_dma==GF3_HANDLE_PCI_DMA) {
+            /* Finish the previous band before reusing the CPU buffer. */
+            if (downloads==band_end) {
+                if (points+uploads!=band_end || !v[4]) finish(5);
+                band_end+=allocated/v[4];
+                if (band_end>total_rows) band_end=total_rows;
             }
+            if (downloads+v[5]>band_end) finish(5);
+        }
+        if (MISFIT && in_dma==GF3_HANDLE_PCI_DMA &&
+            (downloads!=band_end || uploads+v[5]>band_end)) finish(5);
+        dma.in=in_dma; dma.out=out_dma;
+        dma.src=v[0]; dma.dst=v[1]; dma.sp=v[2]; dma.dp=v[3];
+        dma.bytes=v[4]; dma.rows=v[5]; dma.fence.seq=0;
     }
     return 0;
 }
@@ -220,7 +256,7 @@ static void fronts(void)
         }
     }
 }
-/* D3 §5 D-d. Home spans two bands. The V case fits IFC's size limit
+/* D3 §5 D-d. Both fronts span two bands. The short V case fits IFC's size limit
  * but fails its pitch check unless the upload explicitly selects M2MF. */
 static void misfit_fronts(void)
 {
@@ -232,19 +268,21 @@ static void misfit_fronts(void)
         .priv={nodes[2].value.reservation_id,nodes[2].value.generation}};
     u8 *source=vram+draw.gpu_off;
     for (u32 i=0;i<20*ROW;++i) source[i]=(u8)(i+17*(i/ROW));
-    for (u32 h=0;h<2;++h) {
+    for (u32 test=0;test<3;++test) {
+        u32 h=test!=0;
         memset(vram,VRAM_GUARD,2*SIZE);
         struct gf3_surface *front=&state.head[h].front;
         *front=(struct gf3_surface){SIZE*h,SIZE,PITCH,640,20,GF3_RGB565,
             nodes[h].value.reservation_id,nodes[h].value.generation};
-        struct gf3_rect r={0,1,640,h ? 8 : 17};
-        blits=ifcs=downloads=uploads=points=0;
+        struct gf3_rect r={0,1,640,test==1 ? 8 : 17};
+        total_rows=r.h;
+        band_end=blits=ifcs=downloads=uploads=points=0;
         u32 before=packets;
         front->bytes=ROW*20;
         if (gf_draw_present(h,&draw,r)!=OS32_ERR_NOSYS || packets!=before) finish(5);
         front->bytes=SIZE;
-        if (gf_draw_present(h,&draw,r) || allocated || blits || ifcs || !downloads ||
-            (h ? !uploads || points : uploads || points!=r.h)) finish(5);
+        if (gf_draw_present(h,&draw,r) || allocated || blits || ifcs || dma.rows ||
+            downloads!=r.h || (h ? uploads!=r.h || points : uploads || points!=r.h)) finish(5);
         for (u32 i=0;i<2*SIZE;++i) {
             u32 at=i-front->off, y=at/PITCH, x=at%PITCH;
             u8 want=y>=r.y && y<r.y+r.h && x<ROW ? source[y*ROW+x] : VRAM_GUARD;

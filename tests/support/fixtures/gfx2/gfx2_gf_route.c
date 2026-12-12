@@ -236,9 +236,9 @@ static void legacy(u32 a,u32 gen,u32 d,GFX_Framebuffer *fb)
             gfx2_active()->gen!=gen || gfx2_active()->state!=GFX2_AD_OK) pc98_host_exit(10);
     }
 }
-static u32 heap_used_blocks(void)
+static u32 heap_used_blocks(struct gfx2_adapter *a)
 {
-    struct gfx2_heap *h=&gfx2_active()->heap;
+    struct gfx2_heap *h=&a->heap;
     u32 n=0;
     for (u32 i=0;i<h->n;++i) n+=h->blk[i].used;
     return n;
@@ -247,12 +247,13 @@ static u32 heap_used_blocks(void)
 static u32 bind_direct(u32 a,u32 gen,u32 head)
 {
     static u8 pixels[W*H];
-    unsigned pages_before=next_page, reserved=reservations(), used=heap_used_blocks(), before=fills;
+    struct gfx2_adapter *adapter=gfx2_active();
+    unsigned pages_before=next_page, reserved=reservations(), used=heap_used_blocks(adapter), before=fills;
     GFX2_SurfaceDesc desc;
     u32 d;
     if (gfx2_screen_surface(a,head,GFX2_ROLE_DRAW,&d) || gfx2_surface_desc(d,&desc) ||
         desc.pool!=GFX2_POOL_VRAM || desc.gpu_off!=fill_dst || desc.pitch!=W || desc.bytes!=W*H ||
-        next_page!=pages_before || reservations()!=reserved+1 || heap_used_blocks()!=used+1 ||
+        next_page!=pages_before || reservations()!=reserved+1 || heap_used_blocks(adapter)!=used+1 ||
         fills!=before+1 || waited!=channel.seq) pc98_host_exit(9);
     kmemset(pixels,0xfe,sizeof(pixels));
     submit(a,gen,(GFX2_Op){.op=GFX2_OP_READBACK,.src=d,.sw=W,.sh=H,.pitch=W,.data=(u32)pixels});
@@ -334,6 +335,12 @@ static void direct(u32 a,u32 gen)
     need_wait=0;
     for (u32 i=16;i<20;++i)
         if (p[0][W+i]!=0x6b || p[1][W+i]) pc98_host_exit(12);
+
+    /* Leave with an outstanding write, without a present or query in between. */
+    submit(a,gen,(GFX2_Op){.op=GFX2_OP_FILL,.dst=d[0],.rop=GFX2_ROP_PATCOPY,
+        .dw=1,.dh=1,.fg={0x73,0}});
+    if (fills!=filled+2 || waited==channel.seq ||
+        gfx2_fence_done(adapter,adapter->fence.issued)) pc98_host_exit(12);
 }
 
 void _start(void)
@@ -370,9 +377,11 @@ void _start(void)
     if (ROUTE_CASE>=4 && gfx_backend_geforce.policy!=GFX_POLICY_DIRECT) pc98_host_exit(9);
     if (ROUTE_CASE==4) {
         direct(a,gen);
-        unsigned freed=page_frees;
+        unsigned freed=page_frees, reserved=reservations(), used=heap_used_blocks(adapter);
         route_call_active=1;
         if (gfx2_display_leave(a) || releases!=2 || page_frees!=freed) pc98_host_exit(7);
+        if (heap_used_blocks(adapter)+2!=used || reservations()+2!=reserved ||
+            adapter->fence.completed!=adapter->fence.issued) pc98_host_exit(14);
         pc98_host_exit(0);
     }
     if (ROUTE_CASE==5) channel.staging_live=false;

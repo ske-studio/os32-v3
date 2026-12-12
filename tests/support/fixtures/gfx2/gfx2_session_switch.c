@@ -407,6 +407,7 @@ int gfx2_sync_get(const struct gfx2_adapter *a, u32 head, GfxSyncCtx **ctx, u32 
 int gfx2_cpu_begin(struct gfx2_surf *s, u32 access, u32 deadline) { return 0; }
 void gfx2_cpu_end(struct gfx2_surf *s, u32 access, const struct gfx2_rect *r) {}
 int gfx2_fence_done(struct gfx2_adapter *a, u32 fence) { return 1; }
+void gfx2_fence_drain_stopped(struct gfx2_adapter *a) { __builtin_trap(); }
 #endif
 /* No VRAM heap in these providers. A backing allocation would be a regression. */
 #ifndef GF_DISPLAY_FENCE

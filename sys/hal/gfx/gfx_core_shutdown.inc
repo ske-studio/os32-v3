@@ -17,7 +17,7 @@ static int shutdown_display(void)
         }
     }
     struct gfx2_adapter *a0 = gfx2_active();
-    bool bound = false;
+    bool bound = false, stopped = false;
     for (u32 h = 0; a0 && h < a0->heads; h++) {
         if (!a0->head[h].binding.alias) continue;
         bound = true;
@@ -50,10 +50,14 @@ static int shutdown_display(void)
     } else {
         if (a0) gfx2_detach_stopped_heads(a0);
     }
+    stopped = a0 && a0->provider && a0->provider->stop_before_detach &&
+              a0->state != GFX2_AD_LOST_HELD;
 rebind:
     gfx2_planar_head_mode(a0, 0);
     if (bound)
         for (u32 h = 0; h < a0->heads; h++) gfx2_binding_release(a0, &a0->head[h].binding);
+    /* Stop may have retired the last DRAW after HAL last sampled its fence. */
+    if (stopped) gfx2_fence_drain_stopped(a0);
     gfx_reinit_surfaces(1);
     display_provider_console_return();
     return bound && a0->state == GFX2_AD_LOST_HELD ? OS32_ERR_IO : 0;
