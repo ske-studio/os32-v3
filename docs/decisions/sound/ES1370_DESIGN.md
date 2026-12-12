@@ -163,7 +163,6 @@ written・played、無音の扱い、pause、drain、v1 の 4096 frame 自動開
 最終 frame だけ (L,R)=(−2A,+A) に置換。ホスト側はこの式から独立生成。固定 unity 利得、各標本の許容差 ±1 LSB、先頭印より前と末尾印より後も同じ許容差内の無音に限る。
 close(DRAIN) を呼ぶ前にゲスト試験が stream と epoch を指定して HAL の試験用保存枠を arm。HAL は L ≥ E の判定時、世代更新・teardown より前の同じ排他内で epoch、written、played、under、rep、resync を一括保存する。close 復帰後は保存枠を試験トークンで読み、停止失敗・epoch 不一致・記録欠落は不合格。
 ゲストは played=written、under=rep=resync=0 と前景切替前後の所有者を照合して終了通知。ホストは QMP quit 後の正常終了、RIFF/data 長・PCM/44100/2/16・frame 境界、両印間の132300 frame 全標本を検査。左右交換、word の byte 交換、最終 frame 削除の各変異で不一致を確認。
-CI 追加予算は起動 15–30 秒、準備・再生・終了 5–10 秒、比較 1 秒以内、計 21–41 秒。実測前の割付は 45 秒。
 weights.json に登録し、同じ runner で初回3回の経過と WAV サイズ（音声部分約517 KiB）を記録して更新する。
 
 ## 5. ファイル別の変更案と実装順

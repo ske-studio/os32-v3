@@ -7,7 +7,6 @@
 |---|---|
 | 段0の約束（公開 ABI・内部の表・不変条件） | [GFX_LIB2_DESIGN.md](GFX_LIB2_DESIGN.md) |
 | 境目の表 | [GFX_LIB2_SHARED.md](GFX_LIB2_SHARED.md) |
-| PC-98 カーネル像の予算 | [GFX_LIB2_BUDGET.md](GFX_LIB2_BUDGET.md) |
 | PC-98 の4面 | [GFX_LIB2_D1_DESIGN.md](GFX_LIB2_D1_DESIGN.md) |
 | packed 描画面と表示切替 | [GFX_LIB2_D2_DESIGN.md](GFX_LIB2_D2_DESIGN.md) |
 | 2D 画素演算 | [GFX_LIB2_D3_DESIGN.md](GFX_LIB2_D3_DESIGN.md) |
@@ -16,7 +15,6 @@
 | MPEG-2 のブロック復元 | [GFX_LIB2_D6_DESIGN.md](GFX_LIB2_D6_DESIGN.md) |
 | Curie 3D スタブ | [GFX_LIB2_D7_DESIGN.md](GFX_LIB2_D7_DESIGN.md) |
 | WM・描画ライブラリの移行と旧 KAPI の引退 | [GFX_LIB2_D8_DESIGN.md](GFX_LIB2_D8_DESIGN.md) |
-
 
 **r6→r7 の変更**（基点 7c2a38d0e）
 - A・C で装置故障を IO、失効世代を STALE とし、SW 再送を許す NOSYS の条件を揃えた。

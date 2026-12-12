@@ -129,7 +129,7 @@ typedef int (*gfx2_ext_command)(const struct gfx2_ext_caller *caller,
 
 ## 3　部品の大きさの見積もり
 
-provider 末尾は ILP32 で8B増、PC-98 の5件で40B、of_fb の1件で8B。caps 選択と359の予約分岐は各 kernel の text 合計0.2〜0.5 KiB の見込み。動的メモリ・GPU context・shader・新しい module は0。K0 の入口とディスパッチを含む像にだけ計上し、起動 FD はその像の圧縮後の既存容量検査で確認する。MINIMAL の実際の組込みは既存の HAL 選択に従う。kdebug.bin の追加コードは0。host fixture は配布像に入らない。
+provider 末尾は ILP32 で8B増、PC-98 の5件で40B、of_fb の1件で8B。動的メモリ・GPU context・shader・新しい module は0。K0 の入口とディスパッチを含む像にだけ計上し、起動 FD はその像の圧縮後の既存容量検査で確認する。MINIMAL の実際の組込みは既存の HAL 選択に従う。kdebug.bin の追加コードは0。host fixture は配布像に入らない。
 
 ## 4　ファイルごとの変更と登録
 

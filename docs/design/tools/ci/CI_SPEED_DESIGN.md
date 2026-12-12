@@ -4,12 +4,13 @@
 > 上位: [ci_v2](ci_v2.md) (結果と取り込み判定の正典)・[POLICY_CI](../../../POLICY_CI.md) (G13・G14)
 
 全件の run が 73 分かかり、1 ジョブの一過性の失敗 (HTTP 429・ランナー喪失) で全体を回し直している。
-この票は、検査の集合と検出力を変えずに、所要を 20 分以内にし、落ちたジョブだけを回し直せるようにする段を決める。
+この票は、検査の集合と検出力を変えずに、所要を短縮し、落ちたジョブだけを回し直せるようにする段を決める。
 
 ## 0. ユーザー決定と範囲
 
 | 日付 | ユーザーの言葉 | この票での扱い |
 |---|---|---|
+| 2026-12-13 | 「予算についての記述を削除。勝手にできている」 | run・束・個別検査の所要は実測を記録し、秒数や分数で合否を決めない |
 | 2026-12-11 | 「OK」(PM の提案 ② 429 の恒久の直し・③ 落ちたジョブだけの回し直しを安くする、を設計の往復に出す) | 段 A・段 B |
 | 2026-12-11 | 「とりあえず、案1.2.3を承認」 | 案 1 = 段 C、案 2 = 段 D、案 3 = 段 F (別の票にせず、この票の後ろの段) |
 | 2026-12-11 | 「案五は不採用」 | 案 5 (gfx2_packed_core の変異を週次へ) は採らない。この票に入れない |
@@ -21,7 +22,7 @@
 | 2026-12-12 | 「ok」(collection_contract の 1 回あたりの照合を軽くする段を足す) | 新しい段として [COLLECTION_CONTRACT_SPEED](COLLECTION_CONTRACT_SPEED.md) (案 C) |
 
 案の番号は 2026-12-11 の所要の報告 (fable、リポジトリの外の PM の作業場所に保存) の物。要る数字は §2 に写した。
-案 4 (gfx2_packed_core を場合の組で別の ID に分ける) はこの票の段に入れない。C-1 の後に 500 秒を越えた時に、計測を添えて PM へ返す (§5.6、§11 P-2)。
+案 4 (gfx2_packed_core を場合の組で別の ID に分ける) はこの票の段に入れない。
 
 採用した段は 4 つ: **A** (429)・**C** (案 1)・**D** (案 2)・**F** (案 3)。B は不採用 (§8)。E は欠番 (案 6(b) を外した)。
 - 2026-12-11「CI の作業を別の流れに」— この票の段は本線とは別の流れで、本線の PM が起こした CI の機能 PM が進める。main への取り込みは本線の PM (分担は [ROLES](../../../tasks/agents/ROLES.md) §0 の「CI の流れ」)。
@@ -30,17 +31,15 @@
 
 K1〜K4・K6 の値が全部測れた時に終わり。今の値は run 48659350859 (wt/int-d3-a 9a414bfc8、全件 108 行・変異 869 本、成功) から。
 
-| # | 測る物 | 今 | 終わりの値 | 測り方 | 満たす段 |
+| # | 測る物 | 今 | 確認内容 | 測り方 | 確認する段 |
 |---|---|---:|---:|---|---|
-| K1 | 全件の成功 run の所要 (run の作成 → collect の完了、待ちを含む) | 73.0 分 (1 本) | 途中の値: C・D の後の全件の成功 run 1 本が 40 分以内。終わりの値: F-2 が main に入った後の `wt/int-*` の push の run のうち、適格な物 (全候補が選ばれ、試行 1 で成功) を古い順に連続で 5 本取った**中央値が 20 分以内** (ci_v2 §6 の「統合 push」と同じ標本。main の run と適格でない run は数えず、選び直しもしない) | `gh run view` の createdAt と collect の completedAt。5 本の run の番号と値を ci_v2 §6 に残す | C・D・F |
-| K2 | 束の実測の最大 (summary の `durations`) | 4,070 秒 (x86-checks-1)、host 2,033 秒 | どの束も **900 秒以内** | summary-N の `durations` | C・D (x86)、F (host) |
-| K3a | 重みの警告のうち host の束を除く物 (§6.2 の 3 種) | 3 倍超 8 行・未計測 13 行 (x86 9、ppc 4)・900 秒超 3 束 | **0 件** | collect の出力と summary の `weight_warnings` | D |
-| K3b | 重みの警告の全部 (host の束の 900 秒超を含む) | 上に host の 1 束を足した数 | **0 件** | 同上 | F-2 |
+| K1 | 全件の成功 run の所要 (run の作成 → collect の完了、待ちを含む) | 73.0 分 (1 本) | F-2 が main に入った後の `wt/int-*` の push の run のうち、適格な物 (全候補が選ばれ、試行 1 で成功) を古い順に連続で 5 本取り、中央値を記録 (ci_v2 §6 の「統合 push」と同じ標本。main の run と適格でない run は数えず、選び直しもしない) | `gh run view` の createdAt と collect の completedAt。5 本の run の番号と値を ci_v2 §6 に残す | C・D・F |
+| K2 | 束の実測の最大 (summary の `durations`) | 4,070 秒 (x86-checks-1)、host 2,033 秒 | 束ごとに記録 | summary-N の `durations` | C・D (x86)、F (host) |
+| K3a | 重みの警告のうち host の束を除く物 (§6.2 の 3 種) | 3 倍超 8 行・未計測 13 行 (x86 9、ppc 4)・束の警告 3 束 | 種類別に記録 | collect の出力と summary の `weight_warnings` | D |
+| K3b | 重みの警告の全部 (host の束の警告を含む) | 上に host の 1 束を足した数 | 種類別に記録 | 同上 | F-2 |
 | K4 | 1 つの行列 (checks-x86・checks-ppc のそれぞれ) の中で同時に動く枝の最大 | 15 (checks-x86) | **8 以下** (8 は暫定値。§7.2) | `gh run view --json jobs` の startedAt と completedAt の重なり | A |
 | K5 | 1 ジョブだけ落ちた run の回し直し | run 全体 | 取り下げ (§0) | — | — |
 | K6 | 検査の集合と検出力 | 108 行・869 本、全部 RED | 各段の前後で `plan --full --gate main --mutate` の (id, config) と必須変異の集合が同じ (この票が足す変異の分だけ増える。§10)、全部 RED | plan.json の比較と summary | 全段 |
-
-ci_v2 §6 の目標 (全件成功の統合 push の中央値 30 分以内) は、K1 の終わりの値 (5 本の中央値) で満たした事にする。
 
 ## 2. 今の実測
 
@@ -91,17 +90,17 @@ collection_contract は実行器 (`tests/infra/ci.py` の `execute`) が変異 4
 1 段は半日〜1 日。どの段も共有のヘルパか workflow か登録に触るので、候補の run は全件になる (ci_v2 §10)。
 先に C を入れると、後の段の候補の run が短くなる。
 
-| 順 | 段 | 中身 | 触るファイル | 行数の見積もり | 見込み |
+| 順 | 段 | 中身 | 触るファイル | 行数の見積もり | 確認する物 |
 |---:|---|---|---|---:|---|
-| 1 | C-1 | `run_cases` を足す。gfx2_packed_core・gfx2_session_switch を載せる | `tests/support/gfx2_host.py`・検査 2 本 | +70、±45 | x86-checks-1 69 分 → 約 8 分 |
-| 2 | C-2 | 残りの 7 本を載せる | 検査 7 本 | ±70 | x86 の和 8,821 → 約 3,400〜3,700 秒 |
-| 3 | D | x86_seconds・ppc_seconds を実測で登録し直す。collect に重みの知らせ | `tests/registry.toml`・`tests/infra/ci.py`・`tests/infra/collection_contract.py`・ci_v2 §6・スキル 1 行 | 登録 約 60 行、+25、+25 | K1 の途中の値、K3a |
+| 1 | C-1 | `run_cases` を足す。gfx2_packed_core・gfx2_session_switch を載せる | `tests/support/gfx2_host.py`・検査 2 本 | +70、±45 | x86-checks-1 の所要を測定 |
+| 2 | C-2 | 残りの 7 本を載せる | 検査 7 本 | ±70 | x86 の所要の和を測定 |
+| 3 | D | x86_seconds・ppc_seconds を実測で登録し直す。collect に重みの知らせ | `tests/registry.toml`・`tests/infra/ci.py`・`tests/infra/collection_contract.py`・ci_v2 §6・スキル 1 行 | 登録 約 60 行、+25、+25 | K1、K3a |
 | 4 | A-1 | checks-x86 に `max-parallel: 8` | `.github/workflows/restructure-build.yml` (ジョブ 1 つ) | +1 | K4 (x86) |
 | 5 | A-2 | checks-ppc に `max-parallel: 8` (A-1 が main の CI を通った後の別のコミット) | 同上 (ジョブ 1 つ) | +1 | K4 (ppc) |
 | 6 | B-0 | GitHub の回し直しの動きを使い捨ての枝で観測 (main に入れない) | (無し) | 0 | §8.2 の 10 項の記録 |
 | — | B-1a〜B-2 | 不採用 (§8) | — | — | — |
 | 7 | F-1 | 実行器の変異の段を「木ごとの働き手」に組み替える (印のある行だけ並列)。登録の印 | `tests/infra/ci.py`・`tests/support/registry.py`・`tests/infra/collection_contract.py`・`tests/infra/registry_fields.py`・登録・registry_v2 | ±70、+6、+70、+10、変異 +5 | 印の行は 0 本のまま、前後で結果が同じ |
-| 8 | F-2 | collection_contract に印を付ける | `tests/registry.toml`・ci_v2 §6 | +1、記録 | checks-host 34 分 → 約 11 分、K2・K3b・K1 |
+| 8 | F-2 | collection_contract に印を付ける | `tests/registry.toml`・ci_v2 §6 | +1、記録 | checks-host の所要、K2・K3b・K1 |
 
 縛る順は 2 つだけ: D は C の後、F-2 は F-1 の後。A-1・A-2 は独立で、どこに入れてもよい (1 行ずつなので、429 がまた出たら先に入れる)。
 
@@ -206,17 +205,17 @@ if failures:
 | 項目 | 中身 |
 |---|---|
 | 受入 (手元、段ごと) | 載せた検査ごとに `python3 -B -m tests.infra.ci run --check <id> --mutate` を、変更前・`OS32_CHECK_JOBS=1`・既定の 3 通りで回し、正常が PASS、**変異ごとの結果が 3 通りで全部 RED** で一致する事。組みを失敗させた時 (fixture に誤りを 1 つ、製品の単位に誤りを 1 つ、の 2 通り) に、gcc の診断の本文 (一時のパスを除く)・その順・検査の終了コードが変更前と同じ事。最後の 1 行 (`tests/support/media.py` の `main` が出す `CalledProcessError` の文字列) は一時のパスと gcc の引数の並びを含み、同じ形の再実行どうしでも一致しないので比べない。新しい形ではこの行のコマンドが「失敗した手順 1 つのコマンド」になる。載せる検査の変異の `fail` の文言にコマンドの表記を目印にする物が無い事を、検査ごとに登録で確かめる。場合ごとの実行ファイルの sha256 が変更前と同じ事 (使い捨てのスクリプトで比べ、報告に載せる。木には入れない) |
-| 受入 (run) | C-1 の候補 run: x86-checks-1 の `durations` が 4,070 → 900 秒以内、gfx2_packed_core の正常 + 変異が 3,749 → 500 秒以内 (越えたら §11 P-2)、全行 PASS・全変異 RED、束のジョブのメモリの山が 8 GB 以内 (§5.4)。C-2 の候補 run: 候補で回る 6 本 (gfx2_gf_preflight は週次だけ) の和が 1,263 → 200 秒以内。C-2 の候補 run の実測は 257 秒で 200 秒を越えた (200 秒は手元 16 コアの倍率からの見込み、runner は 4 コア)。検査の集合と検出力は変わらないので PM の判断で受け入れた (2026-12-11) |
+| 受入 (run) | C-1 は全行 PASS・全変異 RED、束のジョブのメモリの山が 8 GB 以内 (§5.4)。変更前の x86-checks-1 は 4,070 秒、gfx2_packed_core の正常 + 変異は 3,749 秒。C-2 の候補で回る 6 本 (gfx2_gf_preflight は週次だけ) の和は 1,263 → 257 秒。検査の集合と検出力は変わらず、PM が受け入れた (2026-12-11) |
 | 赤の実演 (G12) | 使い捨ての枝で (1) packed_core の場合 1 つの期待を壊す → その場合の名前で FAIL、残りの場合も報告される (2) 製品の単位 1 つに `#if TEST == 1` を足す → poisoned のエラーで FAIL。main には入れない |
 | 変異 | 足さない。`gfx2_host.py` を対象にする変異は今も無く、helper の誤りは載せた 9 本の変異 181 本 (46+29+25+18+27+15+5+4+12。gfx2_gf_preflight の 12 本は週次だけ) が RED にならない事で出る |
 | 触る既存の検査と固定 | `gfx2_host.py` は約 140 本の検査の入力 (共有のヘルパなので全候補が回る)。collection_contract の固定 (`verify_fixed_plans` の packed・session・bind の組) は検査の ID だけを見るので変わらない。x86_seconds は D で直す (C では触らない) |
 | 戻し方 | 段のコミットを revert。`run_host` を残しているので、検査 1 本だけ戻す事もできる |
 
-### 5.6 見込みと予備
+### 5.6 実測と未確認の点
 
-- 手元の比 (今 → jobs=4) を CI の実測に当てると、gfx2_packed_core は 3,749 → 約 350〜450 秒、gfx2_session_switch は 946 → 約 120〜190 秒、候補で回る 8 本の和は 5,958 → 約 560〜810 秒。x86 の和は 8,821 → 約 3,400〜3,700 秒。
-- hosted の 4 vCPU での並列の倍率は確かめていない (§11)。C-1 の候補 run で gfx2_packed_core が 500 秒を越えたら、行ごとの秒・jobs の値・runner の CPU の数を添えて PM へ返す。場合の組で別の ID に分けるか (案 4) は、その計測を見た別の判断で、この票の段には入れない。
-- gfx2_draw_abi (463 秒、`run_host` を使わない) は 300 秒を越えたまま残る。G13 の表 (スキル os32-ci-inventory) に「並列にしていない・理由」を残すのは D の記録で行う。
+- 変更前の CI で gfx2_packed_core は 3,749 秒、gfx2_session_switch は 946 秒、候補で回る 8 本の和は 5,958 秒。x86 の和は 8,821 秒。
+- hosted の 4 vCPU での並列の倍率は確かめていない (§11)。場合の組で別の ID に分けるか (案 4) は、その計測を見た別の判断で、この票の段には入れない。
+- gfx2_draw_abi (463 秒、`run_host` を使わない) について、検査の棚卸しの表 (スキル os32-ci-inventory) に「並列にしていない・理由」を残すのは D の記録で行う。
 
 ## 6. 段 D — 重みの登録し直しと知らせ（案 2）
 
@@ -228,11 +227,7 @@ C-2 が main に入った後の、最初の全件の成功 run の summary を�
 
 1. 標本は `identity.mutate=true`・`rc=0`・全行 PASS・全必須変異 RED の `summary-N`。N はその run の成功した試行の番号で、中の `identity.attempt` が N と同じ事を確かめる (別の試行・失敗した試行の集計を使わない)。
 2. 行ごとに正常秒 + 全変異秒を切り上げ、`tests/registry.toml` の `x86_seconds`・`ppc_seconds` に書く。対象は、標本の `rows` にある x86・ppc の行のうち (a) 標本の SHA の登録でその構成に重みが無い行 (DEFERRED の行を除く。§6.2 の `unmeasured` と同じ条件で、名前の一覧では決めない) (b) 実測が登録の 1.3 倍を越えるか 0.7 倍を下回る行。書いた後に、同じ標本と新しい登録で (a) を数え直し、5 で PM へ返した行のほかは 0 行である事を確かめる。(a) の行の名前と数は ci_v2 §6 の表に残す (設計の時点は 13 行: x86 9 (gfx2_draw_abi・gfx2_session_exit・gfx2_session_handoff・kapi_range・nfd_bios_read・v86_kcg_ports・v86_mouse_pack・v86_mouse_ports・v86_mouse_wiring)、ppc 4 (gfx2_draw_abi・gfx2_of_pixels・gfx2_of_session・input_exec_boundary)。標本の run 48729117756 では 14 行で、gfx2_pixel_ops / powermac が増えた。§18)。
-3. 前後で `python3 -B -m tests.infra.ci plan --full --gate push --mutate` (registry_v2 の手順 3 と同じ関門) の (id, config) と必須変異の集合が同じ事を確かめ、束への割り当てと束ごとの登録の和を、前後の登録と実測の秒と一緒に ci_v2 §6 に表で残す。更新を入れた枝の新しい成功 run で、x86・ppc の束の `durations` が 900 秒以内である事を同じ表に足す。
-4. 登録の上限は 900 秒のまま (`tests/support/registry.py` の `BUNDLE_SECONDS`)。束の目安 300 秒 (`x86_bundles`) も変えない。
-5. 実測が 900 秒を越える行は登録できない (lint が拒む)。値を書かずに、行の秒を添えて PM へ返す (G13 の分割の判断。この段では分けない)。その行は `unmeasured` に残り、K3a はその行が片付くまで閉じない。
-
-見込み (C の後の実測の見積もりで `pack_groups` を回した): x86 の束は 15 → 11〜12 本、登録の和の最大は 463 秒 (gfx2_draw_abi の単独)、ほかは 300 秒以内。x86 のジョブの最長は約 9 分。
+3. 前後で `python3 -B -m tests.infra.ci plan --full --gate push --mutate` (registry_v2 の手順 3 と同じ関門) の (id, config) と必須変異の集合が同じ事を確かめ、束への割り当てと束ごとの登録の和を、前後の登録と実測の秒と一緒に ci_v2 §6 に表で残す。更新を入れた枝の新しい成功 run で、x86・ppc の束の `durations` の実測を同じ表に足す。
 
 ### 6.2 知らせ (collect が出す)
 
@@ -242,7 +237,7 @@ C-2 が main に入った後の、最初の全件の成功 run の summary を�
 |---|---|---|
 | `over` | x86・ppc の PASS の行で、実測 (正常 + 全変異) が 60 秒以上、かつ登録の 3 倍を越える | 8 行 (gfx2_packed_core 3,749/45、gfx2_session_switch 946/25、gfx2_pc98_bind 479/12、gfx2_gf_display 348/55、gfx2_trident_draw 185/30、gfx2_cirrus_draw 159/6、gfx_provider_boundary 72/2、gfx2_mpeg_prefix 65/8) |
 | `unmeasured` | x86・ppc の行に登録の重みが無い (DEFERRED の行を除く) | 13 行 |
-| `budget` | 束の `durations` が 900 秒を越える (host を含む) | 4 束 (x86-checks-1・-2・-5、host) |
+| `budget` | 束の `durations` に対する知らせ (host を含む) | 4 束 (x86-checks-1・-2・-5、host) |
 
 - 60 秒の下限は、数秒の行の揺れ (登録 2 秒・実測 7 秒) を拾わないため。
 - 読む場所: 候補の run の要約 (`GITHUB_STEP_SUMMARY`) と、PM が取り込みの前に読む summary。スキル [os32-ci-read](../../../../.claude/skills/os32-ci-read/SKILL.md) に「`weight_warnings` が空でない時は次の取り込みまでに重みを直すか、G13 の表に理由を書く」の 1 行を足す。
@@ -252,8 +247,8 @@ C-2 が main に入った後の、最初の全件の成功 run の summary を�
 
 | 項目 | 中身 |
 |---|---|
-| 受入 (run) | D の候補 run (全件): `weight_warnings` が host の束の `budget` 1 件だけ (K3a)、x86・ppc の束の `durations` の最大が 900 秒以内 (K2)、run の所要が 40 分以内 (K1 の途中の値)。host の 1 件は F-2 で消す (K3b) |
-| 変異 (足す 2 本、collection_contract) | `mute_weight_over` (3 倍の比較を外す → 「weight warning missing」)、`mute_bundle_budget` (900 秒の比較を外す → 「bundle budget warning missing」)。fixture は束の JSON を 3 つ渡す: 登録 10 秒・実測 100 秒の行 (`over`)、重みの無い x86 の行 (`unmeasured`)、`seconds` が 901 の束 (`budget`)。3 種が 1 件ずつ `weight_warnings` に出る事と、`collect` の終了コードが知らせの無い時と同じ (0) 事を見る |
+| 記録 (run) | D の候補 run (全件) で所要、束の `durations`、`weight_warnings` を記録する (K1・K2・K3a) |
+| 変異 (足す 2 本、collection_contract) | `mute_weight_over` (3 倍の比較を外す → 「weight warning missing」)、`mute_bundle_budget` (束の比較を外す → 「bundle budget warning missing」)。fixture は束の JSON を 3 つ渡す: 登録 10 秒・実測 100 秒の行 (`over`)、重みの無い x86 の行 (`unmeasured`)、`seconds` が 901 の束 (`budget`)。3 種が 1 件ずつ `weight_warnings` に出る事と、`collect` の終了コードが知らせの無い時と同じ (0) 事を見る |
 | `FIXED_MUTATIONS` | `tests/infra/collection_contract.py` の `FIXED_MUTATIONS` (検査ごとの変異の ID の並びを実計画と完全一致で照合する固定) の collection_contract の並びに `mute_weight_over`・`mute_bundle_budget` を同じコミットで足す。足さないと collection_contract が落ちる |
 | 触る既存の検査と固定 | collection_contract (ci.py が入力、変異 40 → 42)。変異 `x86_pack_target` の目印 `return pack_groups(groups, "x86", 300)` と `verify_placement` の期待は変えない。登録の更新で registry_fields・test_registration と、重みを変えた行の検査が選ばれる |
 | 戻し方 | 重みは登録の行を戻すだけ (束の割り当てが前に戻る)。知らせは ci.py のコミットを revert |
@@ -266,7 +261,7 @@ C-2 が main に入った後の、最初の全件の成功 run の summary を�
 |---|---|---|---|---|
 | **a. `max-parallel`** | checks-x86・checks-ppc の `strategy` に上限 | 同時に始まる本数を、束の数に関係なく上限で抑える | 2 行。束が上限を越える時に 2 巡目が要る | **採る** |
 | b. アクションの取得を減らす | 束のジョブの `actions/checkout`・`download-artifact` を `git`・`gh` の `run:` に置き換える | 1 ジョブ 3 個 → 1 個 (`upload-artifact` は置き換えられない) | コンテナのジョブに `gh` と認証が要る。取得した成果物の照合を自前で書く。3 か所の意味が変わる | 採らない |
-| c. 束の本数を減らす | x86 の束の目安 300 秒を上げる (600 秒で 6〜7 本) | 本数が半分 | `x86_pack_target` の変異と `verify_placement` の期待を作り直す。登録が増えるとまた本数が増える (上限にならない) | この票では採らない (§11 U-1) |
+| c. 束の本数を減らす | x86 の行をまとめる | ジョブ数を削減 | `x86_pack_target` の変異と `verify_placement` の期待を作り直す。登録が増えるとまた本数が増える (上限にならない) | この票では採らない |
 | d. アクションをリポジトリに写す | `actions/*` の配布物を `.github/actions/` に置く | 取得が 0 | 数 MB の他人のコードを持ち、更新を追う | 採らない |
 | e. タグを SHA に固定 | runner の像が持つ版に合わせる | 像が持つ間だけ取得が 0 | 像の更新で外れる。合わせ続ける手間 | 採らない |
 
@@ -292,18 +287,12 @@ a でも残る 429 とランナー喪失は run 全体を回し直す。再検�
 
 - `max-parallel` は行列ごとの上限で、縛るのは 1 つの行列の中で同時に動く枝の数。run 全体で同じ秒に始まるジョブの数は縛らない (plan の直後の powerpc 6 本 + artifacts + checks-host は今のまま)。K4 も行列の単位で測る。
 - 落ちた時の本数は 15 (checks-x86、所要の報告が調べた 10 本の run のうち 1 本)。同じ run で plan の直後の 8 本と checks-ppc の 6 本の同時開始は通っているが、構成が違う組なので、x86 の行列の閾値は分からない。
-- 8 は「落ちた本数の約半分で、F の後も K1 に入る上限」として置く。429 がまた出たら 6 に下げ、その時は K1 を測り直す (下の表の見積もりでは約 21 分で K1 を越えるので、測った値を添えて PM へ返す)。
+- 8 は落ちた本数の約半分。429 がまた出たら 6 に下げ、K1 を測り直す。
 
-所要への影響 (x86 の側の壁時計 = artifacts 3.5 分 + 行列):
+C の前は x86 が 15 束（1 本 69 分、6 本 9〜22 分、8 本 約 1 分）、run 全体は 73 分。
 
-| 時点 | x86 の束 | 上限なし | `max-parallel: 8` | run の所要を決める物 |
-|---|---|---:|---:|---|
-| 今 (C の前) | 15 本 (1 本 69 分、6 本 9〜22 分、8 本 約 1 分) | 73 分 | 73 分 (x86-checks-1 が 1 巡目に入る時。約 1 分の束が空けた枠に残りが入る) | x86-checks-1 |
-| C・D の後 | 11〜12 本 (各 5〜9 分) | 約 12.5 分 | 約 15〜18 分 (2 巡目が 3〜4 本) | checks-host (34 分) — 影響なし |
-| F の後 | 同上 | 約 12.5 分 | 約 15〜18 分 | x86 の側。run は約 16〜19 分で K1 (20 分以内) に入る |
-
-- 上限を 6 にすると F の後が約 21 分で K1 を越える。10 以上は落ちた本数に近づく。
-- 行列の枝が並びの順に始まるかは GitHub が約束していない。C の前に A を入れて x86-checks-1 が 2 巡目に回ると、その run は最大で約 20 分伸びる。順を C の後にしたのはこのため。
+- 10 以上は落ちた本数に近づく。
+- 行列の枝が並びの順に始まるかは GitHub が約束していない。C の前に A を入れて x86-checks-1 が 2 巡目に回ると、後続の待ちが長くなる。順を C の後にしたのはこのため。
 - checks-ppc は今 6 本で上限に当たらない。手動の全件 (`workflow_dispatch`) で 18 本になる時に 3 巡になる (取り込みの関門ではない)。
 
 ### 7.3 受入・変異・戻し方
@@ -485,10 +474,9 @@ fixture の側: collection_contract は `run_bundle(source, plan, args, {}, iden
 
 collection_contract の変異は F の分で +4 本 (D の +2 と合わせて 40 → 46 本)。F-2 の後はこれも並列で回る。
 
-### 9.6 見込み・受入・戻し方
+### 9.6 受入・戻し方
 
-- 見込み: 変異 1,824 秒 ÷ 4 = 約 460 秒 + 正常 108 秒 + 写し → collection_contract は 1,932 → 約 600 秒。checks-host は 34 分 → 約 11 分。run は x86 の側 (約 16〜19 分) が決める (K1)。
-- collection_contract の verify が中でどれだけ CPU を使うか、正常 108 秒の重い所はどこか、は確かめていない (§11)。F-2 の最初に `verify_*` ごとの秒を測り、倍率が 2 倍に届かない時は PM に返す。
+- collection_contract の verify が中でどれだけ CPU を使うか、正常 108 秒の重い所はどこか、は確かめていない (§11)。F-2 の最初に `verify_*` ごとの秒を測る。
 
 | 項目 | 中身 |
 |---|---|
@@ -496,7 +484,7 @@ collection_contract の変異は F の分で +4 本 (D の +2 と合わせて 40
 | 受入 (F-1、手元) | 印のある行が 0 本の状態で、collection_contract・registry_fields・landing_evidence を `--mutate` で回し、足した 5 本を含めて全部 RED。束の JSON の行の `seconds` と変異ごとの `result` が F-1 の前と同じ (秒は揺れの範囲) |
 | 受入 (F-1 の候補 run) | 全件。全行 PASS・全変異 RED。どの行も `mutation_wall` ≒ 変異の秒の和 (働き手 1 人)。束の `durations` が前の run の ±10% |
 | 受入 (F-2、手元) | §9.4 の 5 条件の記録。`--mutation-jobs 1` を 1 回と既定を 2 回、その時点の全部の変異 (46 本) の結果が 3 回とも全部 RED (F-2 では 4 回を回した、2026-12-12 から 3 回) |
-| 受入 (F-2 の候補 run) | checks-host の `durations` が 2,033 → 900 秒以内 (K2)、`weight_warnings` が空 (K3b)、この run の所要が 20 分以内、host の束のジョブのメモリの山が 8 GB 以内 (§5.4 と同じ測り方)。K1 の終わりの値は、この後の全件の成功 run 5 本の中央値で閉じる |
+| 受入 (F-2 の候補 run) | host の束のジョブのメモリの山が 8 GB 以内 (§5.4 と同じ測り方)。所要と警告を記録する (K1・K2・K3b) |
 | 赤の実演 (G12) | 使い捨ての枝で、collection_contract の変異 1 本の `fail` の文言を壊す → その変異だけ UNDETECTED で、残りの変異が全部回り、collect が赤、失敗のログと証拠が成果物にある。並列でも「全部回して全部挙げる」(G2) が保たれる事を見る |
 | 戻し方 | F-2 は登録の 1 行を消す (直列に戻る。実行器はそのまま)。F-1 は revert。F-2 を先に戻せば F-1 は印の行が無く、動きは直列と同じ |
 
@@ -536,12 +524,10 @@ collection_contract の変異は F の分で +4 本 (D の +2 と合わせて 40
 - **P-1** `max-parallel` は 8 を暫定値で入れる。429 がまた出たら 6 に下げて K1 を測り直す (§7.2)。
 - **P-3** 回し直しは run 全体で行う。F-2 の後に環境と確かめた失敗を数え、§8.1 の条件でユーザーに再設計を諮る。
 - **P-4** `run_host` を 1 回だけ呼ぶ約 130 本を `run_cases` に載せる件は別の票にする (この票の段に入れない)。
-- **U-1** x86 の束の目安は 300 秒を維持する (この票の後の束は 11〜12 本)。目安を変えるのはユーザーの判断で、変える時は変異 `x86_pack_target` と `verify_placement` の期待を作り直す 1 段になる。
 
 PM へ返す条件:
 
-- **P-2** C-1 の候補 run で gfx2_packed_core (正常 + 変異) が 500 秒を越えたら、行ごとの秒・jobs の値・runner の CPU の数を添えて PM へ返す。場合の組で別の ID に分けるか (案 4) は、その計測を見た別の判断で、この票の段には入れない。
-- F-2 の後に環境と確かめた失敗が 3 run に達した時 (§8.1)、D で実測が 900 秒を越える行が出た時 (§6.1 の 5)、`max-parallel` を 6 に下げて K1 を越えた時 (§7.2)。
+- F-2 の後に環境と確かめた失敗が 3 run に達した時 (§8.1)。
 
 この票に入れていない物: 案 5 (不採用)、案 6 (a)(b) (保留)。
 
@@ -549,7 +535,6 @@ PM へ返す条件:
 
 - 所要: `gh run view --json jobs` (run 48659350859・48647752638)、run 48659350859 の `summary-1`、main 0695fa0ac の `plan --full --gate main --mutate` (出力はリポジトリの外)。
 - 段 C の計測: `git archive` で取った main 0695fa0ac の写しをリポジトリの外に展開し、今の `run_host` が出す gcc の引数を記録して、今の組み方と §5.2 の形の試作を同じ場合で回した。実行ファイルは場合ごとに sha256 を比べた。試作はリポジトリに入れていない。
-- 束の見積もり: summary の実測に手元の倍率を掛け、今の `pack_groups` をそのまま呼んだ。
 - ソース・workflow・登録は読んだだけ。`docs/archive/` は読んでいない。
 
 ## 13. 照合 r1→r2 の変更
@@ -563,14 +548,14 @@ PM へ返す条件:
 5. (P2) `marks.h` を最初の強制 include にし、`cflags` の `-D` の値に印の名前がある時と `-imacros` を helper が拒む。実行ファイルの比較を受入に必ず残す (§5.2 の 3、§5.3)。
 6. (P2) 分割した組みの、組む引数・リンクの引数・目的ファイルの順・一時の名前・出力と例外を出す順を書いた (§5.2 の 3〜7)。
 7. (P2) jobs は正の整数で、実際の数は `min(指定, 8, 件数)`。メモリは束のジョブのプロセス群の山 (cgroup の `memory.peak`) で測り、8 GB 以内 (§5.4、§9.2、§9.6)。
-8. (P2) D の標本は成功した試行と `identity.attempt` の一致を確かめ、前後の比較は `--gate push`、900 秒を越える行は登録せず PM へ返す (§6.1 の 1・3・5)。
-9. (P2) D の fixture に 900 秒超の束と未計測の行を足し、3 種の知らせと終了コードが変わらない事を見る (§6.3)。
+8. (P2) D の標本は成功した試行と `identity.attempt` の一致を確かめ、前後の比較は `--gate push` で行う (§6.1 の 1・3)。
+9. (P2) D の fixture に警告の出る束と未計測の行を足し、3 種の知らせと終了コードが変わらない事を見る (§6.3)。
 10. (P2) `max-parallel` の 8 は暫定値で、縛るのも K4 も行列の単位。6 に下げる時は K1 を測り直す (§1、§7.2、§7.3)。
 11. (P2) B の逆の実演と B-0 は、成果物を上げた後で落とす (PC-98 と PowerPC)。B-0 が 1 つでも外れたら B-1・B-2 を入れず、全体の回し直しのままにする (§8.2、§8.7)。
 12. (P2) F の変異ごとの秒 (和) と壁時計 (`mutation_wall`) を分けて表に出し、`read_bundle` で検証し、例外で抜けた時も `finally` で残す (§9.2)。
 13. (P2) F の fixture は親の側の Barrier と偽の時計で重なりと秒を固定し、ID ごとの結果・ログ・証拠の対応を見る (§9.5)。
-14. (P2) K1 の終わりの値を全件の成功 run 5 本の中央値にし、K3 を K3a (D、host の束を除く) と K3b (F-2、全部) に分けた (§1、§6.3、§9.6)。
-15. (P2) P-2 は「500 秒を越えたら計測を添えて PM へ返す、ID の分割は別の判断」。P-1 は 8 を暫定、P-3 はスキル os32-ci-read、P-4 は別の票、U-1 は 300 秒を維持 (§11)。
+14. (P2) K1 の集計値を全件の成功 run 5 本の中央値にし、K3 を K3a (D、host の束を除く) と K3b (F-2、全部) に分けた (§1、§6.3、§9.6)。
+15. (P2) P-1 は 8 を暫定、P-3 はスキル os32-ci-read、P-4 は別の票 (§11)。
 
 反論: なし (15 件とも採った)。
 

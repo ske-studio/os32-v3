@@ -1,7 +1,7 @@
 # GeForce の EDID・TV の計算と表を核から geforce.mod へ移す（設計票）
 
 > 状態: **段 2 main (d2108869e、2026-12-12)。ゲストの §6.2 N1〜N3 は req255 で合格 (像 507,181 B)、実機の §6.3 は持越し GF-DATA-RA266** — 起草 fable、sol 照合 3 回 (§12〜§14)。§2 は移設前の記録。現行の配置は §3 と [geforce_module](geforce_module.md) を参照。
-> 上位: [TASK_GFX_LIB2](../../../../tasks/gui/TASK_GFX_LIB2.md) §0 (2026-12-11 のユーザー決定)・[予算](../../../../decisions/gui/GFX_LIB2_BUDGET.md)
+> 上位: [TASK_GFX_LIB2](../../../../tasks/gui/TASK_GFX_LIB2.md) §0 (2026-12-11 のユーザー決定)
 ソース: `sys/dev/video/geforce/gf_display_data.c`・`sys/dev/video/geforce/edid.c`・`sys/dev/video/geforce/tv_data.c`
 
 PC-98 の圧縮像 `vmkernel.lz4` を空けるために、GeForce の EDID の解析・TV の mode と係数の計算・その表を、核から `geforce.mod` へ移す。
@@ -13,10 +13,9 @@ PC-98 の圧縮像 `vmkernel.lz4` を空けるために、GeForce の EDID の�
 |---|---|---|
 | 2026-12-11 | 「GeForce の EDID/TV を部品へ (推奨)」(AskUserQuestion「PC-98 の像の空き」への答え) | この票の全部 |
 
-背景。PC-98 の像の規定は物理の上限 520,192 B だけ (`boot/boot_defs.h` の MAX_IMAGE_SIZE)。gfx-lib2 の詳細3 C-3 の候補 e288e7c の像は 517,152 B で、残りは 3,040 B。
-詳細3 の残り・M2・詳細4・5 で R1 の前に約 5,400〜10,500 B 要る見込みで、約 2,400〜7,500 B 足りない (sol の調べ `~/os32-tmp/run/gfx2-budget-scan/REPORT.md` の案③の 1 行目)。
+背景。PC-98 の像の規定は物理の上限 520,192 B だけ (`boot/boot_defs.h` の MAX_IMAGE_SIZE)。gfx-lib2 の詳細3 C-3 の候補 e288e7c の像は 517,152 B。
 
-範囲の外。state を部品へ移す事、state を BSS に寄せる事 (調べでは約 190 B)、EDID・TV の計算の中身の変更、ほかの空きの候補 (HAL の SW・常時監査・OPNA)。
+範囲の外。state を部品へ移す事、state を BSS に寄せる事、EDID・TV の計算の中身の変更、ほかの空きの候補 (HAL の SW・常時監査・OPNA)。
 
 ## 1. 完了の基準
 
@@ -24,16 +23,13 @@ PC-98 の圧縮像 `vmkernel.lz4` を空けるために、GeForce の EDID の�
 
 | # | 測る物 | 今 | 終わりの値 | 測り方 | 満たす段 |
 |---|---|---:|---:|---|---|
-| K1 | PC-98 の `vmkernel.lz4` の大きさ | 517,152 B (残り 3,040 B) | 同じ基点・同じ構成の前後で **9,000 B 以上減る** (完了の条件)。総量は 520,192 B 以下 | 段 2 の基点と段 2 の後を同じ構成で組み `stat`。値を [予算](../../../../decisions/gui/GFX_LIB2_BUDGET.md) の「実測と棚卸し」に 1 行 | 2 |
+| K1 | PC-98 の `vmkernel.lz4` の大きさ | 517,152 B | 520,192 B 以下 | 段 2 の前後を同じ構成で組み `stat` で測る | 2 |
 | K2 | 核に EDID・TV の計算が無い | `kernel.elf` に gf4_edid_modes・gf4_tv_modes・gf4_tv_state_calc が居る | 3 つとも `kernel.elf` に無く、`geforce.elf` に居る。`display_state` は核に居る | 検査 gf_display_data の置き場の観測 (§6.1 の P) | 2 |
 | K3 | モードの列挙・TV の計算の出力 | — | 段 1 で足す検査 gf_display_data の計算の観測 (§6.1 の E・T) が、移す前の main と移した後の両方で同じ期待のまま通る | `python3 -B -m tests.infra.ci run --check gf_display_data --mutate` | 1・2 |
 | K4 | 停止と再開 (state の寿命) | state は核の static、貸し出しは 1 回の起動に 1 回 | §3 の寿命の表のとおり。貸したままの 2 回目は GF4_EBUSY (§6.1 の S)。detach が成功した時だけ context の state の番地が 0 になり、拒んだ時は残る (§6.1 の D)。実機は §6.3 の R4 | gf_display_data と gfx2_gf_detach の `--mutate`、実機 | 2 |
 | K5 | 部品の容量 | geforce.mod 218,208 B (上限 262,144)、メモリ 344,064 B (上限 393,216)、再配置 約 1,420 件 (上限 8,192) | `tools/module_schema.py` の GEFORCE の image_max・mem_max・load_span_max・reloc_max を**変えずに** `tools/mkmod.py` が通る。前後の値を報告に残す | `make all` の mkmod の出力行 | 2 |
 | K6 | 起動 FD の空き | 64 KiB 以上 (ビルドが照合) | 64 KiB 以上のまま。前後の free_bytes を報告に残す (核が減る分だけ増える) | `tools/mkfat12.py` の `boot FD reserve` の行 | 2 |
 | K7 | 利用者の入口 | — | NP21/W で起動・シェル・GUI が今までどおり (§6.2)。実機の GeForce は §6.3 (挿さっていない間は持越し) | §6.2・§6.3 | 2 |
-
-K1 の見込みは約 9,760 B (幅 9,700〜9,900 B)。これは 2 本の非圧縮の大きさ 17,117 B に**全像の圧縮の比 0.570 を掛けた概算**で、この 2 本だけを圧縮した時の比は測っていない (表が多いので全像の比より良くも悪くもなり得る)。
-9,000 B は完了の条件 (PM 決定 2026-12-11)。届かない時、この票は完了にならない。実装者は段 2 の差分を作業木に残したまま、前後の map の差を添えて PM に返す。
 
 ## 2. 今の形
 
@@ -79,7 +75,7 @@ state を読む所は、部品の `display/*.c` (`c->state`)、`gf_hook_scan_cha
 | tv_data.o (核、-O2) | 3,841 | 3,792 | 0 |
 | gf_display_data.o (核) | 90 | 20 | 25,276 |
 
-2 本の合計は 17,117 B。像の比 0.570 で約 9,760 B (sol の調べ。旧い像で 2 本を抜いた比較は約 9,900 B)。
+2 本の合計は 17,117 B。旧い像で 2 本を抜いた比較は約 9,900 B。
 
 ## 3. 移した後の形
 
@@ -205,15 +201,14 @@ state の寿命。state そのものは核の static で、起動の間ずっと
 
 ### 4.3 部品と FD の容量
 
-| 物 | 今 (e288e7c) | 後の見込み | 上限 (`tools/module_schema.py`・ビルド) |
-|---|---:|---:|---:|
-| geforce.mod のファイル | 218,208 B | 約 233,500〜235,500 B | image_max 262,144 B |
-| 部品のメモリ (text+data+bss を頁に丸め) | 344,064 B | 360,448 B 以下 | mem_max 393,216 B |
-| 再配置 | 約 1,420 件 | 約 1,450 件 (核の .o で edid 9・tv_data 22) | reloc_max 8,192 件 |
-| 起動 FD の空き | 64 KiB 以上 | 核が減る分 (クラスタ単位で約 9 KiB) 増える | 64 KiB 以上 (`tools/mkfat12.py`) |
+| 物 | 今 (e288e7c) | 上限 (`tools/module_schema.py`・ビルド) |
+|---|---:|---:|
+| geforce.mod のファイル | 218,208 B |
+| 部品のメモリ (text+data+bss を頁に丸め) | 344,064 B | mem_max 393,216 B |
+| 再配置 | 約 1,420 件 | reloc_max 8,192 件 |
+| 起動 FD の空き | 64 KiB 以上 | 64 KiB 以上 (`tools/mkfat12.py`) |
 
-- 部品は圧縮しないので、核で空く約 9,760 B に対し部品は約 15,300〜17,300 B 増える (部品は -Os なので text は核の 8,301 B より小さくなる見込み。rodata 8,816 B と表 20 B はそのまま)。上限は変えない。部品のファイルの余りは 43,936 B から約 26,600〜28,600 B になるので、この後 GeForce の部品に入る段 (詳細3 D-d、詳細4・5 の GF の接続) は mkmod の行で余りを見る。
-- geforce.mod・hwdev.mod・kdebug.bin は起動 FD から除外済み (`build/packages.yaml` の fd.exclude。geforce.mod は 2026-11-03 のユーザー決定)。FD に載るのは核だけなので、FD の空きは増える方向にしか動かない。HDD・CD の `/boot/geforce.mod` に上限は無い。
+- geforce.mod・hwdev.mod・kdebug.bin は起動 FD から除外済み (`build/packages.yaml` の fd.exclude。geforce.mod は 2026-11-03 のユーザー決定)。HDD・CD の `/boot/geforce.mod` に上限は無い。
 - 部品を -Os で組んだ edid.o・tv_data.o に未定義シンボル (世代の印を除く) が出ない事を `nm -u` で確かめる。出た時は mkmod が未解決のシンボルで止まるので、黙って通る事は無い。その時は実装者は止まり、設計者に戻す。
 
 ### 4.4 PowerMac
@@ -234,9 +229,9 @@ GeForce も HWDEV も x86-pc98 だけの機能 (`build/select.mk` が FEATURE_GE
 | 段 | 中身 | 触るファイル | 手で書く行 (見積もり) | 所要 |
 |---|---|---|---:|---|
 | 1 検査を先に | 検査 gf_display_data を足す。観測は §6.1 の E・T (計算の出力、TV は §11 の全部の値) と、§7 の段 1 の変異 3 本 (登録は変異が空だと通らない)。製品は触らない。像は変わらない | `tests/support/fixtures/gfx2/gf_display_data.c` (新)、`tests/gfx/gf_display_data.py` (新)、`tests/registry.toml` | 約 300 (うち期待の表 約 150) | 3 時間 |
-| 2 移す | §3 の全部。検査に §6.1 の S・W・P と §7 の変異を足し、gfx2_gf_detach に D と変異 2 本を足す。前後の像・部品・FD を測る。文書の追従 | 製品: `sys/conf/features/geforce.mk`、`build/sources/order.mk`、`build/geforce-module.mk`、`build/sources/ownership.mk`、`sys/dev/video/geforce/gf_display_data.c`、`geforce_module.c`、`geforce_module.h`、`display/api.h`、`display/service.c`、`tools/module_schema.py`、`tools/hwdev_layout.json`。生成物 (§4.2 の 4 本): `sys/dev/hwdev/generated/` の hwdev_contract.h・hwdev_layout.txt・hwdev_imports.json、`sys/kern/module/module_schema.h`。検査: 段 1 の 3 つ、`tests/support/fixtures/gfx2/gfx2_gf_detach.c`。文書: この票の状態、[geforce_module](geforce_module.md)、GF_FEAT4_DESIGN の配置の行に注記 1 行、予算の実測 1 行 | 製品 約 40、検査 約 100、文書 約 10 (生成物の約 6,000 行は別) | 半日 |
+| 2 移す | §3 の全部。検査に §6.1 の S・W・P と §7 の変異を足し、gfx2_gf_detach に D と変異 2 本を足す。前後の像・部品・FD を測る。文書の追従 | 製品: `sys/conf/features/geforce.mk`、`build/sources/order.mk`、`build/geforce-module.mk`、`build/sources/ownership.mk`、`sys/dev/video/geforce/gf_display_data.c`、`geforce_module.c`、`geforce_module.h`、`display/api.h`、`display/service.c`、`tools/module_schema.py`、`tools/hwdev_layout.json`。生成物 (§4.2 の 4 本): `sys/dev/hwdev/generated/` の hwdev_contract.h・hwdev_layout.txt・hwdev_imports.json、`sys/kern/module/module_schema.h`。検査: 段 1 の 3 つ、`tests/support/fixtures/gfx2/gfx2_gf_detach.c`。文書: この票の状態、[geforce_module](geforce_module.md)、GF_FEAT4_DESIGN の配置の行に注記 1 行、像の実測 1 行 | 製品 約 40、検査 約 100、文書 約 10 (生成物の約 6,000 行は別) | 半日 |
 
-段 2 の実装者が先に読む所: §3 (境目)、§4.2 (生成物の扱い)、§8 (触る検査)。段 2 は核のソースと契約に触るので、完了条件は `make all` (pc98)、§8 のとおり実際の差分で引き直した検査の全部、K1 の 9,000 B (ROLES §0「検査」)。KAPI は変えないので `make clean` は規約の上では要らないが、前後の像を比べる 2 回は同じ手順 (どちらも clean から) で組む。
+段 2 の実装者が先に読む所: §3 (境目)、§4.2 (生成物の扱い)、§8 (触る検査)。段 2 は核のソースと契約に触るので、完了条件は `make all` (pc98)、§8 のとおり実際の差分で引き直した検査の全部 (ROLES §0「検査」)。KAPI は変えないので `make clean` は規約の上では要らないが、前後の像を比べる 2 回は同じ手順 (どちらも clean から) で組む。
 
 ## 6. 受入
 
@@ -433,7 +428,7 @@ P (置き場) には変異を置かない。核へ戻すには 2 つの .mk を�
 - geforce_module.h を取り込む fixture の context は欄の名前で初期化していて、`display_data` を書く物は無い (gfx2_gf_route は `.display_state` だけ)。直さずに通る見込みで、落ちた時は fixture を欄に合わせる。
 - gfx2_layer_module_inputs_geforce の変異の目印は GEFORCE_DEF_SOURCES の並び (`sys/dev/video/geforce/production.h sys/include/gfx_hal.h sys/hal/gfx/gfx_hal2.h`)。その行に触らない。
 - build_sources・src_owner は ownership.mk の OWN_COMPILE の 2 行で合う。
-- hdd_staging (`boot/boot_defs.h`・`tools/mkfat12.py`、どちらも触らない) は名指しに入らない。核の予算は核以外のファイルで決まるので値は動かない。全件の CI で確かめる。
+- hdd_staging (`boot/boot_defs.h`・`tools/mkfat12.py`、どちらも触らない) は名指しに入らない。全件の CI で確かめる。
 
 固定。2 本のソースを sources に持って中身のハッシュ・行の並びに固定している検査は無い。`tools/ci/replay/move_map.json` は 2 本のパスを持つが、パスは変えない。
 
@@ -452,7 +447,6 @@ PM 決定 (2026-12-11、照合 r1 の後)。
 
 - 段 2 を入れる時期は詳細4 の前 (sol の調べの推奨どおり)。
 - N3 (`gfxmode geforce` の一時の書き換え) は採る。pc98emu の受入に入れる。
-- K1 の 9,000 B は完了の条件。届かない時は PM へ返す。
 
 未決。
 
@@ -566,7 +560,6 @@ sol の照合 r1 は要修正 (P1 2・P2 5)。7 件とも採った。反論は�
 - P2 寿命の 3 つの道: 表示の停止と再開は常駐の部品の中で閉じる、起動中のもう一度のロードは `geforce_handle.generation` で拒まれる、ヘッダの拒否は detach を通らない、を §3 に表で書いた。r1 の「返した後の借り直し」は 1 回の起動では起きないので S の行と変異 gf_data_state_reset を外し、既存の gfx2_gf_detach に成功の時の消去と拒否の時の保持の観測 (D) と変異 2 本を足した (§1 K4・§6.1・§7)。
 - P2 T と E の薄さ: T を PAL・NTSC-M の 8 件全部の timing と hfilter・vfilter・ptv の全部の値にし (§11 の付録)、ほかの norm は件数を見る。E に有効な CTA の拡張を 1 件 (VIC 4・16) 足した。段 1 と段 2 で同じ期待 (§6.1)。
 - P2 N3 の期待: 先にゲストの `/boot/geforce.mod` が配布物と同じ大きさで居る事を確かめ、期待を rc=10 (MODULE_INIT_FAILED)・registered=0 に固定した。ファイルなしの rc=2 では通らない。N3 を採るのは PM 決定 (§6.2)。
-- P2 K1 の揺れ: 約 9,760 B は全像の圧縮の比を掛けた概算で、この 2 本だけの圧縮率は測っていないと明記した。9,000 B は完了の条件に統一した (PM 決定。§1)。
 - P2 §8 の漏れ: 生成物と検査のファイルを含む段 2 の差分から os32-touched-checks で引き直し、54 件を構成つきで並べた。`module_schema.h` は PowerMac の核にも入るので、§4.4 の「PowerMac は 0 件」を直した (§4.4・§8)。
 
 ## 13. 照合 r2→r3 の変更

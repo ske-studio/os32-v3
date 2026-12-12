@@ -581,13 +581,13 @@ userland/lib/filer・tilemap は、初期化の口に宛先の面の引数を 1 
 
 gfxdiag のソースは userland/system/gfxdiag.c に置く（userland/diag の物は userland/deploy.yaml で試験の札に限る規則なので、通常の像に入らない）。
 
-像ごとの大きさの見積もり。
+像ごとの配置と実行時のメモリ。
 
 |像・所有者|概算と上限|
 |---|---|
-|共通 kernel 両像|session/WM/色を合わせ +3〜6 KiB（提供者分は詳細1・2）。復帰画像は必要時の pitch×高さ/head、旧参照保持で済むものは共有。MINIMAL は選択された提供者だけ。vmkernel.lz4 ≤508 KiB、FD 空き≥64 KiB、kdebug.bin image/mem 各≤256 KiB を最終像で確認。|
-|両 SDK・resident・shlib|共通 archive +8〜16 KiB 目安、queue=64×80+8192=13,312 B/実体、色表最大1,024 B、借用は queue 増分0。窓 S は pitch×高さ、lease bitmap 32 B＋色最大1,024 B/要求窓。rollback 用色は一時表、同時有効 lease は1件。|
-|gfxdiag|共通アプリ text 約3〜6 KiB、両通常像の /bin に GFX 宣言付きで収録。fixture と物理観測は host/kdebug/外部採取に置く。製品に測定器を加えない。|
+|共通 kernel 両像|復帰画像は必要時の pitch×高さ/head、旧参照保持で済むものは共有。MINIMAL は選択された提供者だけ。vmkernel.lz4 ≤508 KiB、FD 空き≥64 KiB、kdebug.bin image/mem 各≤256 KiB を最終像で確認。|
+|両 SDK・resident・shlib|queue=64×80+8192=13,312 B/実体、色表最大1,024 B、借用は queue 増分0。窓 S は pitch×高さ、lease bitmap 32 B＋色最大1,024 B/要求窓。rollback 用色は一時表、同時有効 lease は1件。|
+|gfxdiag|両通常像の /bin に GFX 宣言付きで収録。fixture と物理観測は host/kdebug/外部採取に置く。製品に測定器を加えない。|
 
 ## 4　ファイルごとの変更と段分け
 

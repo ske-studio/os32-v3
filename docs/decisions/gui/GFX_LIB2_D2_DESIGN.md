@@ -3,8 +3,6 @@
 > 出所: gfx-lib2 の d2/DESIGN.final.md（2026-12-05、fable reviewer 全体承認、P1 0件）。
 > 状態: **現行 (2026-12-06)** — 2026-12-05 の版が確定 (fixture 先行) (境目の表 SHARED v4 に合わせた r5、sol の確かめ CHECK.r5、PM が末尾の行を反映)。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。承認と確定は 2026-12-05 の版に対する物。この版は sol のレビュー r1〜r4（要修正）の直しと 2026-12-06 のユーザー決定 3 件を反映した所で、確定は再レビューの後。
 
-
-
 ## r4→r5 の変更
 
 - 共用契約の記述を [境目の表 v4](GFX_LIB2_SHARED.md) の行参照に替えた。
@@ -175,7 +173,7 @@ SDK は mode_set が返った後、まず世代を確かめる。既存の gfx2_
 
 ## 3　部品の大きさの見積もり
 
-共通の bind・確定・切替は K1c 全体枠の text/rodata +3〜6 KiB、各提供者 +1〜2 KiB を設計予算とする（未実測）。GF/Cirrus/Trident は各装置の module、PEGC は x86、of_fb は PPC に入る。全画面の静的配列を kernel・MINIMAL・kdebug.bin に置かない。
+GF/Cirrus/Trident は各装置の module、PEGC は x86、of_fb は PPC に入る。全画面の静的配列を kernel・MINIMAL・kdebug.bin に置かない。
 動的 RAM は head ごとに D=draw_pitch×height（旧 CLIENT と別領域）、dirty は ceil(width×height/8) B。640×480 INDEX8、pitch=640 の独立 D は 300 KiB、bitset は 37.5 KiB。色表は1表1 KiB 以下。親の退避の像は K0b の実装（CLIENT と確定画素）に、binding を持つ親では head ごとの D の像と色 256 件が加わる。of_fb の saved は既存 width×height B を使う。kernel 圧縮像508 KiB、FD 空き64 KiB以上、kdebug.bin image/mem 各256 KiBの既存条件を実装段で確認する。Cirrus 1 MiB は VIS・CLIENT・D で 921600 B＋pattern。再設定で4枚目の V（合計1228800 B）を要求せず、再結線時の新 S に RAM 307200 B を見込む。
 
 ## 4　ファイルと段の分け方
@@ -481,7 +479,7 @@ K1b-共通が同じ段で直す既存の fixture（期待は変えない）: sub
 
 **(8) SDK・WM・統合ゲストの送り先（両方の段で同じ）。** 提供者の段の host が通すのは kernel の公開の口まで（submit・present_draw・gfx2_bind_window・gfx2_copy_window・palette・mode_set・leave）。WM の COMMIT・SCROLL の全体、lease の入替と WM への通知は、詳細8 の結合の段（M2）が WM の入口から通す（kernel の側の口は gfx2_copy_window の 1 つで、提供者の段がその画素を見る）。SDK の借用 GX・候補の free の順・HAL と実画面を繋いだ順は、既にある送り先「各提供者の段のゲストと統合ゲスト」のままで、host の段の完了の後に PM が各段のゲストの受入として頼む（of_fb は詳細1 §5 の観測手順 5。gfx2draw を PowerMac の像に登録する）。host の段の完了条件には入れない。
 
-**(9) ユーザーへ。** 方針・ABI・範囲の拡大に当たる物は無い（KAPI・SDK の公開の形は変えない。直すのは §2.2・§2.4・§2.6 に既に書いた戻りへ製品を合わせる分と、作る段が抜けていた packed_sw の割当）。PM への記録: ①段 K1b-共通を K1b-核の後・PEGC と of_fb の前に 1 本足す（実装 astra、照合 sol）。②PC-98 の像は K1b-共通で約 +1.1 KB（下の試作で 505,007 B）、PEGC の候補の +531 B と合わせて約 505.5 KB、上限 520,192 B まで約 14.6 KB。共通の分は K1b-核と同じく提供者あたりの目安の外の実測として記録する。
+**(9) ユーザーへ。** 方針・ABI・範囲の拡大に当たる物は無い（KAPI・SDK の公開の形は変えない。直すのは §2.2・§2.4・§2.6 に既に書いた戻りへ製品を合わせる分と、作る段が抜けていた packed_sw の割当）。PM への記録: ①段 K1b-共通を K1b-核の後・PEGC と of_fb の前に 1 本足す（実装 astra、照合 sol）。②K1b-共通の試作は 505,007 B、PEGC の候補は +531 B。
 
 確かめ（設計者が作業木の外の写しで 1 回。~/os32-tmp/run/gfx2-k1b-fill-po/ の hal-common.patch・packed_sw.c・psw_probe.c・pegc_fixture_with_probe.c、host の qemu-i386）。main d2d00fe の写しに (1) の 4 件を当て、①新設の単体の走行（上の gfx2_packed_sw の入力）が通った。②submit.c・window_copy.c・enum.c・gfx2_sw.h を sources に持つ登録済みの 55 検査を、fixture の 3 つの trap の定義・gfx2_packed_core と gfx2_draw_abi のリンクの追加だけで、各検査のスクリプトの verify で回して全部通った（gfx2_packed_core の 39 走行を含む）。③PEGC の作業木の写しに同じ 4 件を当てると、一覧の赤 3 件（番号 91 の PUT、窓の 255、EDID）が実装者の fixture のまま通り、(4) の疎な MONO・鍵の S→D・重複 D→D・D→S・NOSYS を公開の submit で足した走行も通った。④変異の試し 5 件（①の条件、②の条件、EDID の一律 INVAL、上から走査、疎な通知を clip に）は、それぞれ対応する観測で落ちた。⑤PC-98 の kernel のビルドが通り、像は 505,007 B。sol の照合 r2 の直し（帯の幅の条件、block>255 の入口、部分の present の手順）と r3 の直し（鍵 COPY の同色の書込み点）は、同じ写しで単体の走行（幅 16,384 と 16,385）、gfx2_enum_bounds の既存の走行、PEGC の fixture に手順の③④を MONO と鍵 COPY で足した走行が通り、通知を clip にする変異は③で落ちた。(6,2) を⓪で 9 にした鍵 COPY も PEGC で通り、その区間だけ通知を落とした試しは③で落ちた。確かめていないのは、of_fb の通しの走行（実装者の fixture が作業木に残っていない。①②③の HAL は PEGC と同じコード）、gfx2_packed_core と gfx2_enum_bounds に足す走行そのもの、登録を通した --mutate の全体、registry の sources の直し、PowerMac の make all、層の検査。
 
@@ -500,7 +498,7 @@ K1b-共通が同じ段で直す既存の fixture（期待は変えない）: sub
 
 確かめ（設計者が作業木の外の写しで 1 回。of_fb の作業木の未コミットの差分の写し、host の qemu-i386）: 走行 k の S を幅 7・高さ 3（pitch 8 を照合）にして右 3 画素と余りを 0xee にすると、k・p・j が通った。共通 SW の通常の面の行の歩みを「写す幅」に替える試しは、この形の k で落ち、元の幅 4・pitch 4 の k では通った（②を採る理由）。collection_contract の 2 か所は実装者の試走（r2 の collection-trial.log の末尾が exit 0）を読んだだけで、設計者は走らせていない。確かめていないのは、PEGC の 7×3 の S の走行、登録を通した検査と --mutate の全体、両機種の make all。
 
-**K1b Cirrus・Trident の一覧の埋め（2026-12-09。実装者が K1b Cirrus の段と K1b Trident の段で 1 枚ずつ返した一覧を、設計者が 1 回で埋めた分）。** 一覧の所在は ~/os32-tmp/run/gfx2-k1b-cirrus/LINK_LIST.md と ~/os32-tmp/run/gfx2-k1b-trident/LINK_LIST.md（リポジトリの外。実装者の作業木は wt/gfx2-k1b-cirrus の b39526a と wt/gfx2-k1b-trident の 89d1ce8、基点はどちらも main の 1825cae）。両段に共通の物は (1) の 1 か所で決め、(2)〜(4) が Cirrus、(5)〜(7) が Trident、(8) が段の順と予算、(9) がユーザーへ。PEGC・of_fb の埋め（上の節）の答えはそのまま使う（疎な命令の確定の手順 ⓪〜⑥、EDID の順、共通 SW の形、(8) の SDK・WM・統合ゲストの送り先、同じ置換を 2 つの検査に登録した時の数え方）。
+**K1b Cirrus・Trident の一覧の埋め（2026-12-09。実装者が K1b Cirrus の段と K1b Trident の段で 1 枚ずつ返した一覧を、設計者が 1 回で埋めた分）。** 一覧の所在は ~/os32-tmp/run/gfx2-k1b-cirrus/LINK_LIST.md と ~/os32-tmp/run/gfx2-k1b-trident/LINK_LIST.md（リポジトリの外。実装者の作業木は wt/gfx2-k1b-cirrus の b39526a と wt/gfx2-k1b-trident の 89d1ce8、基点はどちらも main の 1825cae）。両段に共通の物は (1) の 1 か所で決め、(2)〜(4) が Cirrus、(5)〜(7) が Trident、(8) が段の順と取り込み、(9) がユーザーへ。PEGC・of_fb の埋め（上の節）の答えはそのまま使う（疎な命令の確定の手順 ⓪〜⑥、EDID の順、共通 SW の形、(8) の SDK・WM・統合ゲストの送り先、同じ置換を 2 つの検査に登録した時の数え方）。
 
 **(1) 公開の RGB888 の色の更新（両段に共通）。** 判定: D2 §2.6 の期待（M=63、q=(c×63+127)/255、論理表は (q×255+31)/63）が正しく、欠けていたのは「shim で登録した提供者に RGB888 を渡す口」と「実効値を影に確定する担当」の割当。製品の今の行は次のとおり。sys/platform/pc98/gfx_selector.c の Cirrus・Trident の行は apply_palette が NULL なので、gfx2_palette_update（sys/hal/gfx/v2/session_palette.c）は先頭の枝で a->be->palette＝shim_palette（sys/hal/gfx/v2/v1_shim.c）を呼ぶ。shim_palette は各成分の上位 4 bit だけを旧口の set_palette に渡し（部品は 4 bit を複製して 6 bit にする）、戻った後に gfx2_pal_set が要求値のまま影に入れる。入力 0x7f80fe が DAC 1d/22/3f・GET 0x7f80fe になるのはこのため。PEGC は機種の表の apply_palette（pegc_session_palette）で、of_fb は v2 の palette で、どちらも RGB888 が提供者に届く。Cirrus・Trident も同じ枝（apply_palette の枝）に載せる。
 
@@ -573,7 +571,7 @@ Cirrus の段の製品の変異は 11 件と HAL の行 1 件（実装者の 8 �
 
 実装者の変異 17 件（tri_same_mode・tri_read_front・tri_row_cpp・tri_src_pitch・tri_dirty_holes・tri_draw_pool・tri_draw_hw・tri_skip_stop_busy・tri_reset_refusal・tri_window_pitch・tri_fixed_size・tri_raw_busy・tri_early_size・tri_fixed_edid・tri_fake_flip・tri_initial_colors・tri_copy_overlap）は置換先と期待をそのまま採り、(1) の 3 件（変換の複製、apply_palette の結線、INDEX8 でない時の記録）と (5) の 1 件（CLIENT の結び直し）を足して 21 件。下の「K1b Trident r2 の一覧の埋め」の 1 件（active の時の仮の configure）を足して 22 件。HAL の行の置換がほかの検査の登録と同じ時は 1 件に数える。fixture だけを壊す変異は 0 件のまま。行ごとの期待は実装者の「§5 の行別照合」の表のとおりで、直すのは (1) の色、(5) の「binding を持つ親」と「公開 mode_set」、上の DIRECT の句の 3 か所。
 
-**(8) 段の順・取り込み・予算。** 順は K1b-色 → K1b Cirrus → K1b Trident（その後は今のとおり GF 転送 → GF 表示）。Cirrus と Trident は別のファイルを直すので並行で作れるが、tests/registry.toml と tests/infra/collection_contract.py の 2 か所（§6 の規則。gfx2_cirrus_draw と gfx2_trident_draw を bind の集合と削除の模型の並びに足す）と gfx_selector.c は同じファイルなので、後に取り込む段が先の段の上に載せ直す。予算: K1b-色の kernel の増分は丸めの loop・色数 0 の確かめ・raw の親の保存と復帰で 300 B 前後の見込み（未実測。提供者あたりの目安の外の共通の分として実測を記録する）。Cirrus・Trident の kernel の増分は gfx_selector.c の関数 1 つと 1 欄の結線、ほかは部品の中。raw の親の退避の像は、色数 256 の時だけ 1,024 B 増える（動的。静的な配列は足さない）。部品の増分は各段が測り直す（Cirrus は RAM の予約と CPU の確定を外した分だけ実装者の +1,024 B より減る見込み）。
+**(8) 段の順・取り込み。** 順は K1b-色 → K1b Cirrus → K1b Trident（その後は今のとおり GF 転送 → GF 表示）。Cirrus と Trident は別のファイルを直すので並行で作れるが、tests/registry.toml と tests/infra/collection_contract.py の 2 か所（§6 の規則。gfx2_cirrus_draw と gfx2_trident_draw を bind の集合と削除の模型の並びに足す）と gfx_selector.c は同じファイルなので、後に取り込む段が先の段の上に載せ直す。Cirrus・Trident の kernel の増分は gfx_selector.c の関数 1 つと 1 欄の結線、ほかは部品の中。raw の親の退避の像は、色数 256 の時だけ 1,024 B 増える（動的。静的な配列は足さない）。部品の増分は各段が測り直す（Cirrus の実装者の測定は +1,024 B）。
 
 **(9) ユーザーへ。** 方針・ABI・範囲の拡大に当たる物は無い（KAPI・SDK の公開の形と GfxBackend の形は変えない。native_ops は kernel と部品の間の内部の表で、部品の ABI の世代はこの 2 段でどのみち変わる）。PM への記録: ①段 K1b-色を PEGC・of_fb の後、Cirrus・Trident の前に 1 本足す。②旧 API の見え方が 1 点だけ変わる: Cirrus・Trident で旧 88/174 が書く DAC は、成分 3 と 12 の時だけ今の複製の値（12・51）から丸めの値（13・50）になる（1/63 段。既定の 16 色は 0・7・15 だけなので変わらない）。③Cirrus が DRAW を持ったまま LOST になった後の公開 mode_set は NOSPC（PEGC は NOSYS。どちらも旧表示のままの拒否で、回復は leave→enter）。④設計から外した物: Cirrus の再結線の一時の S、BLT の不適合の時の CPU の確定、Trident の「別の番地の旧 CLIENT」の受入（末尾の棚卸しの表）。⑤raw の親の色は、PEGC・Cirrus・Trident では 256 件・8 bit で戻るようになる（PEGC は K1b-色の時点から）。of_fb と GeForce の raw の親は今の旧口（16 色・RGB444）のままで、機種の間の差が 1 つ残る。apply_palette を結ばない of_fb（§2.6）と、色の 3 点を K1b GF 表示が直す GeForce は、その段で「色数 256 の raw の親は実効の表を保存する」に揃えるかを PM の台帳に持越す（2026-12-10 にユーザーが「揃える」と決めた。K1b-色2）。⑥Cirrus の BLT が BUSY のまま戻らない時、CUI からの再 enter は、今の init の失敗と同じく受け皿の 9801 で上がり、その起動の間は Cirrus を選ばない（今は塗りの失敗を無視して Cirrus のまま公開している）。同じ時に全画面の子が終わると、親の復帰は保存した Cirrus と合わず、今の枝のとおり IO で CUI に降りる（9801 の上に親の GUI は戻らない）。⑦raw の親の色の保証は、復帰が同じ提供者・同じ mode で通った時だけ（raw の親の mode は今も保存していない。Trident で raw の親が既定でない mode の時と、⑥で提供者が替わった時の復帰は今のとおり IO）。⑧GeForce の「INDEX8 の head が無い間の公開の色の更新」は今の 0 のままで、§2.6 の NOSYS に合わせるのは K1b GF 表示の段（§4 の表に足した）。
 
@@ -671,9 +669,9 @@ Cirrus の段の製品の変異は 11 件と HAL の行 1 件（実装者の 8 �
 
 **実装の段の sol のレビューの直しで足した変異 3 件（2026-12-10、Opus reviewer の Approve）。** gf_transfer_gart_to_vram_overrun・gf_transfer_vram_to_gart_overrun（G→V・V→G の各行を 1 バイト余分に転送する。G・V・帯の番兵を互いに違う値にし、各辺の直後に転送先の全体を照合して落とす）、gf_transfer_second_front_other_head（2 回目の確定で他方の head に書く。確定のたびに VRAM 全体を照合して落とす）。2 矩形は違う画素を使う。送り項目（P3、任意）: fronts() の n=0 の S の面で帯の番兵が 0 のままなので、1 回目の読出しだけの 1 バイト余分は n=0 では見えない（n=1 の番兵 0x3c で落ちる）。次に gfx2_gf_transfer の fixture を触る段で番兵を BAND_GUARD に揃える。
 
-**(6) 大きさ。** 実装者の実測は、GF の部品が 213,280 → 215,200 B（+1,920 B）、PC-98 の kernel の像が 0 B、PowerMac の kernel は基点と同じ。予算の表の提供者あたりの目安（583〜1,167 B）の上端を 753 B 超える。受け入れる。理由は、PM が伝えたユーザー決定（2026-12-10）「目安は目安であって規定ではない。最終的には旧いコードを削除するのでその時まで気にしない」。この段で削る所は探さない。削る判断は旧いコードの削除の時。(2)・(3) の直しで gf_draw_transfer の object は増える見込みで（設計者の写しで 1,556 → 1,805 B。present が DRAW の面を受ける分で、GF 表示の present が持つはずだった式がこちらに来る）、実装者は直しの後の部品の大きさを測り直して記録するだけでよい。止まるのは今までどおり物理の上限（kernel の像の 520,192 B）に触れる時で、この段の kernel の増分は 0 B。
+**(6) 大きさ。** 実装者の実測は、GF の部品が 213,280 → 215,200 B（+1,920 B）、PC-98 の kernel の像が 0 B、PowerMac の kernel は基点と同じ。(2)・(3) の直しで設計者の写しの gf_draw_transfer の object は 1,556 → 1,805 B。
 
-**(7) ユーザーへ。** 方針・ABI・範囲の拡大に当たる物は無く、確定本文とユーザー決定を覆す物も無い。PM への記録: ①(6) の決定を票の「ユーザー決定」と予算の表に写すのは PM。②詳細3 への申し送りが 3 つある。段 B は check_op.c の負 rc の保持を入れる時に (3) の戻りの表を前提にし、走査 1 の IO の扱いを決める。段 D は FILL・MONO・HOSTDATA・READBACK の実面の事前の判定と staging の NOSPC を同じ plan に足し、native の判定から plan を読む。段 C・F は (4) の経路の選択を持つ。③GF 表示の段は、(2) の 2 口を呼ぶ native 表と、S の DRAW の確保・返却（import 4 本と native_release の結線）、V を D に採る条件の確かめを持ち、「GF で head 0 と head 1 を有効にする」の行を最初から受ける（この段の期待 RED は残さない）。
+**(7) ユーザーへ。** 方針・ABI・範囲の拡大に当たる物は無く、確定本文とユーザー決定を覆す物も無い。PM への記録: 詳細3 への申し送りが 3 つある。段 B は check_op.c の負 rc の保持を入れる時に (3) の戻りの表を前提にし、走査 1 の IO の扱いを決める。段 D は FILL・MONO・HOSTDATA・READBACK の実面の事前の判定と staging の NOSPC を同じ plan に足し、native の判定から plan を読む。段 C・F は (4) の経路の選択を持つ。③GF 表示の段は、(2) の 2 口を呼ぶ native 表と、S の DRAW の確保・返却（import 4 本と native_release の結線）、V を D に採る条件の確かめを持ち、「GF で head 0 と head 1 を有効にする」の行を最初から受ける（この段の期待 RED は残さない）。
 
 確かめ（設計者が作業木の外の写しで。~/os32-tmp/run/docs-gfxfer-fill/ の product.patch・g1-fixture.patch・transfer-fixture.patch、実装者の WIP の写し、host の qemu-i386。kernel と部品の build は通していない）。①(1) の入力にした G1 は、gfx2_gf_channel・gfx2_gf_range・gfx2_how の 3 本のスクリプトの pc98 の verify で通った。同じ写しで、3 本と gfx2_gf_readback・gfx2_layer_issue の登録済みの変異 13 件を登録の置換のまま当て、全部が登録の失敗の文言で落ちた。②探針で、不適合の戻りを gf_v2_rc に戻すと G1 は不整列の対照の check で、check を形だけにすると同じ領域の STRETCH の check で、emit の戻りを NOSYS に畳むと予約の解放の後の emit で落ちた。③(2)・(3)・(5) の形にした gfx2_gf_transfer が通り、(5) の最初の 9 件の置換でそれぞれ表の観測の文言で落ちた。sol の照合 r1 の後、point の模型に順の照合を足した形で通し直し、gf_transfer_home_order の置換は、足す前の fixture では通り、足した後は観測 4 で落ちた（gf_transfer_home_idle も足した後の形で落ちた）。④同じ写しで gfx2_gf_readback・gfx2_fault_submit・gfx2_layer_issue・gfx2_gf_scan・gfx2_register_twice が通った。⑤i386-elf-gcc の -Os で gf_draw_transfer の object を比べ、(6) の値を得た。未確認: 実装者の作業木への適用、両機種の make all と部品の大きさ、登録簿からの --mutate の走行、config_sources の作り直し、層の検査と src_owner・build_sources、accel.h を sources に持つほかの登録済みの検査、写しでは組めなかった gfx2_gf_detach（生成ヘッダが要る）と gfx2_final_i1〜i3（検査の環境変数が要る）・gfx_provider_boundary・kdebug_display、gfx2_fault_submit の登録済みの変異、ゲストと実機。
 
@@ -787,7 +785,7 @@ Cirrus の段の製品の変異は 11 件と HAL の行 1 件（実装者の 8 �
 |gf_route_stop_unconfirmed（足す）|gfx2_gf_route|sys/dev/video/geforce/gf_v2_ops.c の gf_v2_stopped が、負でも停止の未確認の印を立てない。|走行 2 の IO と LOST_HELD|
 |gf_route_legacy_cache（足す）|gfx2_gf_route|geforce_set_palette の cache への写しを外す。|走行 1 の、旧口で変えた色の後の head 1 の LUT と、home に戻った後の head 0 の LUT|
 
-**(7) 大きさ。** 実装者の実測は、GF の部品が 215,488 → 216,544 B（+1,056 B）、PC-98 の kernel の像が 506,133 → 506,382 B（+249 B）。ユーザー決定（2026-12-10、目安は規定でない。[予算](GFX_LIB2_BUDGET.md) の冒頭）のとおり受け入れ、削る所は探さない。(5) で kernel の側の 2 つ（enter_display と native 表の確かめ）を使わなくなるので kernel の増分は減り、(2) の 3 行と import の 1 本の分が足される見込み（未実測）。実装者は直しの後の部品と像の大きさを測り直して記録するだけでよい。止まるのは物理の上限（kernel の像の 520,192 B）に触れる時だけ。
+**(7) 大きさ。** 実装者の実測は、GF の部品が 215,488 → 216,544 B（+1,056 B）、PC-98 の kernel の像が 506,133 → 506,382 B（+249 B）。
 
 **(8) ユーザーへ。** 方針・ABI・範囲の拡大に当たる物は無く、ユーザー決定を覆す物も無い。PM への記録: ①§2.1 の GF DIRECT の D を、K1b の間は S にした（本文の表を直した。V の D は詳細3 の段 D への申し送りで、向きは (1)）。②HAL を 1 か所直す（session_palette.c の 3 行）。依頼の「この段に入れない物」の HAL の負 rc の保持（check_op.c。詳細3 の段 B）とは別の物で、§2.6 の既にある規則の実装の欠け。③PM 未決の「of_fb・GeForce の raw の親の色を旧口 16 色から揃えるか」は決めていない（apply_palette を結ばない形で (2) を閉じた）。その未決に 1 件足す（コードの読みだけで、未確認）。色数 0 の GeForce の binding の親（全部の head が TrueColor）は、復帰で影だけが親の表に戻り（apply_palette を持たない提供者の今の枝）、GF の cache は enter の初期色になる。その親が後で INDEX8 に切り替えると、DAC は初期色、GET は親の表で食い違う（Trident は K1b-色で塞いだ。GeForce は基点でも同じで、この段で悪くなる物ではない）。GeForce に apply_palette を結べば、HAL の「色数 0 でも表を提供者へ」に載って消えるので、同じ未決と一緒に決める。④受入の表の EDID の行の入力を「再接続」に読み替えた（(3)）。⑤結合の検査 gfx2_gf_route を 1 本新設する（(4)）。⑥GeForce の画素・発色と、実際の部品のロードを通す enter は実機（Ra266）の観測で、この段の host の外（統合ゲストの行の「未搭載の実機は持越し」）。実機の操作は個別承認。⑦geforce_body.c・geforce_module.c は基点のままになる（§4 の表の行を直した）。⑧同じ未決にもう 1 件（コードの読みだけ）。旧口の色（video_palette）は head 0 にだけ書くので、head 1 も INDEX8 の間に旧口で色を変えると、head 1 の DAC は次の mode の設定まで前の色のまま（基点でも同じ）。GeForce に apply_palette を結べば旧口も全 head に書く 1 本に載る。（③⑧の未決は 2026-12-10 の「⑨ は揃える」で決まり、K1b-色2 が閉じる。「K1b-色2 の設計」(2) の (a)(b)）
 
@@ -924,7 +922,7 @@ return DISPLAY_V1_PALETTE_OK() ? gfx2_palette_update_v1(a, first, count, rgb) : 
 
 上の断片のうち、変異の old に使う行（(7) の表）は、空白も含めてこのとおりに書く。
 
-大きさの見積もり（未実測。目安で規定ではない。ユーザー決定 2026-12-10）。geforce.mod は +40〜80 B（keep の引数と薄い関数 2 つ、cache の写しの関数と呼出しの分は減る。直近の記録は「K1b GF 表示の一覧の埋め」(7) の 216,544 B）。PC-98 の核の像は +20〜40 B（渡すだけの関数 1 つ。門は定数 1 で 0 B、条件の 1 語は 0 B）で、506,170 B から約 506,210 B、物理の上限 520,192 B まで約 13,980 B。PowerMac の像は +60〜100 B（渡すだけの関数と、旧口の 2 か所の門の呼出し）。実装者は直しの後の 3 つを測って記録するだけでよい。止まるのは PC-98 の像が上限に触れる時だけ。
+直しの前後で geforce.mod と両機種の像を測って記録する。
 
 **(6) ファイルごとの変更と契約。** 新しいソース・新しい検査は無いので、build/sources/ownership.mk と tests/registry.toml の新しい項は無い（既存の項の sources・mutations の直しは (8)）。
 

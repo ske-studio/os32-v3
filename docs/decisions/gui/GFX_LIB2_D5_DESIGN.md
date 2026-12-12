@@ -431,7 +431,7 @@ V の外から呼ぶ新しい記号（gfx2_layer_park・gfx2_layer_unpark・gfx2
 
 ## 3　大きさの見積もり
 
-共通核の合成・保持・検査 +3〜5 KiB、装置ごとの接続 +0.3〜1.2 KiB、SDK +0.4〜0.8 KiB が目安。動画標本化本体は詳細4に計上。head ごとに画像を設定した時だけ cursor 最大16 KiB、動画は詳細4の各 rowBytes×rows の和（640×480 YUY2 は600 KiB）。交換中は新旧二組、行作業は表示幅×（転送画素幅+4）程度。RV16 使用時は可視箱×2B と VRAM の行境界分を追加。B は詳細1・2の既存確定画像を共用し、最終出力と独立しない binding は bind 前に pitch×高さを予約。of_fb はさらに saved を全画面分持つ。present は交差の候補帯を持ち、旧 B が読めるので巻戻しコピーは0。MINIMAL の弱 stub は保持状態を割り当てない。両通常像、FD 空き≥64 KiB、vmkernel.lz4≤508 KiB、kdebug image/mem 各≤256 KiB は実装時の像で検査する。
+head ごとに画像を設定した時だけ cursor 最大16 KiB、動画は詳細4の各 rowBytes×rows の和（640×480 YUY2 は600 KiB）。交換中は新旧二組、行作業は表示幅×（転送画素幅+4）程度。RV16 使用時は可視箱×2B と VRAM の行境界分を追加。B は詳細1・2の既存確定画像を共用し、最終出力と独立しない binding は bind 前に pitch×高さを予約。of_fb はさらに saved を全画面分持つ。present は交差の候補帯を持ち、旧 B が読めるので巻戻しコピーは0。MINIMAL の弱 stub は保持状態を割り当てない。両通常像、FD 空き≥64 KiB、vmkernel.lz4≤508 KiB、kdebug image/mem 各≤256 KiB は実装時の像で検査する。
 画像・候補帯は sys/hal/gfx/v2/sysmem.c（gfx2_sysmem_alloc・gfx2_sysmem_free） と同じ owner 指定の連続ページ割当/解放を使い、192 KiB の kmalloc 枠に載せない。binding が B・saved・帯、overlay_state が snapshot、遷移中は候補が自身のページを所有。行末・pitch×rows・plane 合計・ページ切上げを u64 で求め、u32 bytes、int ページ数、アリーナに収まることを確認。形の桁外れは INVAL、確保不能は NOSPC。取得した(owner,pfn,n)を逆順に返し、旧組は成功交換後または停止確認後に回収する。物ごとの owner と、確保と返却の口は §2.2「生のページ」。packed の B は bind の時に pitch×高さを取る（640×480 の XRGB8888 で 1,228,800 B。RAM で、像の大きさには入らない）。
 
 ## 4　ファイル別の変更と段分け
@@ -491,7 +491,6 @@ V の外から呼ぶ新しい記号（gfx2_layer_park・gfx2_layer_unpark・gfx2
 |5b　ABI ヘッダだけを変更して3部品を増分ビルドする。|各 ABI 生成規則が再実行され、宣言の変更が module ABI の世代に入る。|いずれかの *_DEF_SOURCES からヘッダを外す。|
 
 ### 結線段の回帰試験
-
 
 fixture は B/DRAW/front を別配列とし、HW plane 模型は鍵・座標・enable から物理出力を組み立てる。期待値の作成に製品の sampler/compositor を呼ばない。正常経路は raw/SDK/WM の実入口を通す。
 4面、PEGC、Cirrus、Trident、GF、of_fb の各実 bind→native present→装置の出力関数をリンクし、fixture が置く fake は物理メモリ・レジスタ・時刻・失敗注入点。各提供者について対応する表行を実行し、その出力関数で変更区間を1画素ずらす変異を個別に落とす。兄弟 head は実際の複数 head 提供者で実行。

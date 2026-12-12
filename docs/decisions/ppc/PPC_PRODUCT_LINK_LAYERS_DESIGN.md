@@ -245,7 +245,7 @@ weak は役割ごとに登録を分ける。OWN_OPTIONAL は未定義参照も�
 各段で IMAGE=powermac の実コンパイル・実リンク入力から include_layers、link_layers を前景で実行し基点との差集合を保存する。 中間段は件数だけで合格にしない。担当群が消え、新しい辺が0であることを両方確認する。 共通・生成器に触れる段は make all、PowerMac 製品像、src_owner、build_sources、ppc_common_compile。変更した登録検査は --mutate を付ける。 統合では両機種で起動、シェル、子 exec と親復帰、FEP 辞書、媒体読出、PCI 表示、インストール計画表示を確認。両機種でネット tick、KAPI の待ち復帰と画面消去、同じ OSRI 入力・終了操作の表示と戻り値も比較する。kdebug 有無で媒体と起動を照合する。
 `tests/registry.toml` の `include_layers`・`link_layers` の製品 DEFERRED は、本線合流後に include・link 双方の通常検査と変異が通り、対象像の最終入力を網羅してから同時に外す。 既存 core・PC-98 の負例も必要。検査登録の lint と push/main の計画で製品構成の選択を確認する。
 
-製品構成の正常対照と変異の実測から、ppc_seconds を include_layers 72 秒、link_layers 733 秒とした。束の上限は 900 秒。
+製品構成の正常対照と変異の実測から、ppc_seconds を include_layers 72 秒、link_layers 733 秒とした。
 
 ## 6. 合流順
 ownership.mk を共有するため本線 wt/layers を先に取り込み、PPC の段はその main の上に載せる。PCI 宣言とシェル include R3 の10辺は本線、それ以外（userland R2・HAL 登録を含む）はこの段。PM が製品ログを再集計する。未決0件。

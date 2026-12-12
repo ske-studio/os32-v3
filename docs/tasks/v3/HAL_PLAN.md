@@ -19,7 +19,7 @@
 | シリアル C | SerialFS と IME 辞書は PortOps 経由 | 対象経路は分離済み。 |
 | 網 C | SerialFS は net_rx_state を使い、GEM は独立枠 | nic.h の公開 ID は装置名の固定列挙。LAN 表示の受入が残る。 |
 | 表示 D/E1〜E3 | 登録と選択は機種側、kern の前景処理は HAL 経由 | 旧文字 ROM の KAPI kcg_read_ank/kanji は sys/dev/video/kcg/kcg.c の包みから、登録された KCG 部品 (kcg_read_provider.inc の public_api) を通る。残るのは包みの置き場が sys/dev にあることだけ。Cirrus の CUI↔GUI は受入済み (req181、GFX-HAL-CIRRUS を閉鎖)。S1 は閉鎖 ([PLANAR4 設計の結論](../../decisions/gui/GFX_S1_PLANAR_DESIGN.md#結論-2026-12-04))。残りは GFX-VER-TARGET (ver の文言)。 |
-| 第2世代描画 | [TASK_GFX_LIB2](../gui/TASK_GFX_LIB2.md) に段0・境目・詳細1〜8を確定 | 波 0・fixture・K0a/K0b まで着手可。K1c 以降は像予算の実測後。 |
+| 第2世代描画 | [TASK_GFX_LIB2](../gui/TASK_GFX_LIB2.md) に段0・境目・詳細1〜8を確定 | 実装順と起動像の実測は同票 §1・§2。 |
 | 記憶装置 1〜3 | FDC/IDE 登録、FAT・ISO の媒体世代、loop、旧 IDE と PowerMac 導入は Device 経由 | CD 交換直後の初回 mount (edeee60、req172・173) と HDPREP 4b の明示番号 (9450feb、req186・187) は main。 |
 
 ## 2. 第一波の結果

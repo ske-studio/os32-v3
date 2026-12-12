@@ -224,7 +224,7 @@ VRAM の窓のポインタ（display_planar_plane）は、その bank を選ぶ 
 
 |対象|増分の見積もりと寿命|
 |---|---|
-|PC-98 カーネルのテキスト|列挙/bind・rows・draw・present・復帰で約4–7KiB、共通境界約3–5KiB。この値は非圧縮の text で、予算の K1a の目安 3,072 B は圧縮像（vmkernel.lz4）なので、比べる相手を混ぜない。共通境界の分は K1c で取り込み済みで K1a の基点に入っている（K1a に足して数えない）。測り方は [予算](GFX_LIB2_BUDGET.md) の「K1a の測り方」。PPC は共通分のみ。新しい実行ファイルは不要。FD/MINIMAL への増分はカーネル圧縮後の実寸。実装段で make all の FD 残量64KiB 下限を確認する（[docs/08_build.md](../../08_build.md)（起動 FD と MINIMAL））。kdebug.bin に製品処理を置かない。|
+|PC-98 カーネルのテキスト|同じ構成で kernel.elf の text と vmkernel.lz4 を別々に測る。K1a は K1c を含む基点（4aefa47 以降）と統合後の差を取る。統合前は未参照の関数が像に残るかで差が変わる。PPC は共通分のみ。新しい実行ファイルは不要。FD/MINIMAL への増分はカーネル圧縮後の実寸。実装段で make all の FD 残量64KiB 下限を確認する（[docs/08_build.md](../../08_build.md)（起動 FD と MINIMAL））。kdebug.bin に製品処理を置かない。|
 |機種 RAM|1 binding の DRAW と saved は各 4×80×h、合計250KiB/125KiB（400/200行）。ctx と合わせて連続ページ 1 つで取り、63 ページ/32 ページ（§2.5。kheap ではなく、親の像と同じ一般のページ）。binding は DRAW を取った owner だけが持つ。既存 client は raw role の寿命が別なのでこの見積もりから差し引かない。mode 切替の間だけ旧新の ctx が並ぶ。同じ mode への mode_set は早い 0 で bind しないので、並ぶのは 400 行と 200 行の組で合計 375KiB（ページでは 63+32=95 ページ）。binding を持つ親からの enter では親の DRAW の番号の帯 640×h を leave まで像に持つ。COPY・FILL・MONO の作業の帯は planar_draw.c の static の 640 B×2 本。|
 |HAL RAM|dirty は1 binding あたり80×h（400行31.25KiB）。実装済みの kzalloc（kheap）のままで、mode 切替の間は旧新で 46.9 KiB。通知の仮保存は持たない。物理2ページは既存 VRAM。実 kheap と実ページで確保が成り立つ事は、§5 のゲストの観測手順 1・3 の成功で確かめる（host の malloc の成功は証拠にしない）。|
 
@@ -891,7 +891,7 @@ static int read_hold(int argc, char **argv)
 |45|K1a は閉じない。K1a が見るのは kernel の旧 sid の STALE で、SDK の旧 screen と借用 GX は M2。|持越し台帳|
 |46|A。実機の SAD と着地は PM・ユーザーの観測。host と NP21/W の成功では閉じない。着地の合格の基準は、実機 Ra266 の標準4面で gfx2draw の各点の図柄が表示される事（ユーザー決定 2026-12-10「ありません。確認しなくて良いです。テストとしては画像が表示されればOKで良いです。」。戻り時点とフレームの対応は確かめない）。|§5 の観測手順 4、持越し台帳|
 |47|A。製品に weak の表・試験の分岐を足さない。足りない名前は製品でなく fixture の側で補い、その中身は §5 の冒頭に書いた物か、K1a-台の一覧で設計者が埋めた物にする（実装者は埋めない）。route の行は実際の pc98_route_to_98 を直に呼ぶ。OSRI の行は実際の gfx_osri_view.c をリンクし、画像の読込みと backend の表示だけを fixture が持つ。旧ラスタの再生器はリンクせず、P 旧 geometry/ラスタの行は fixture の DAC の模型の色 2 の赤を 15 に置いて bind の前の状態を作り、初めての bind だけを判定する（切替と親の復帰の当て直しは B・C・R の非既定色）。再生口（state・table）と空の pc98_splash_raster_reset は 3 つの fixture の共通の代わりの定義。port の I/O は fixture の I/O 模型（GDC の status は VSYNC を交互に返し、DAC の OUT を記録する）で、DAC の書込み口は製品の display.c の本体。route の行の display_restore_98 は linker の wrap で回数を数える。R の色の順は、復帰の A4h の DP=1 の時点の DAC の色 2 で判定する。K1a の最初の段を K1a-台（3 つの fixture の共通の土台と、起動の列 → raw の 1 つの場合）にし、設計に無い fixture の細部は、未定義の記号と I/O の番地の一覧 1 枚で報告する。K1a-台の一覧（未定義の記号 39・I/O 10 番地）は §5 の冒頭の「K1a-台の一覧の埋め」で埋めた（製品の .c を 4 つリンクに足し、残りは fixture の代わりの定義と土台の初期状態）。|§5 の冒頭、§5 R Ra266、§6 K1a の行|
-|48|A。同じ構成の各段で非圧縮の text と圧縮像を別々に測る。K1c の共通分は基点に入っている。|§3、予算の「K1a の測り方」|
+|48|A。同じ構成の各段で非圧縮の text と圧縮像を別々に測る。K1c の共通分は基点に入っている。|§3|
 
 ### 後で削る候補（実装済みの試験）
 - sys/hal/gfx/gfx_core.c の capture_parent・restore_parent の、binding を持たない親の枝（確定画素の退避の session_read_scan、旧原点・SAD の復帰）と、その試験（tests/registry.toml の gfx2_session_switch の原点・未確定 2 画素の場合）。M2 の後は親が常に binding を持つ WM で、譲る前に全部確定するので要らなくなる。外すのは M2 の受入の後。

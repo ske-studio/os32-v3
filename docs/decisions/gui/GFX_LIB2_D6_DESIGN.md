@@ -216,9 +216,9 @@ desc の 3 行（rc・世代・形）は plane ごとにこの順で見て、pla
 
 ## 3　部品の大きさ（見積もり）
 
-後段の復元核の text/rodata 約5–8 KiB（IDCT 定数128 Bを含む）は両 CPU のユーザーランドライブラリに計上する。SDK wrapper と型検査は約0.3 KiB。各像の map で核の配置を確認し、kernel の入口・面転送分は BUDGET に従い段ごとに実測する。
+後段の復元核は両 CPU のユーザーランドライブラリに置く。各像の map で核の配置を確認し、kernel の入口・面転送分は段ごとに実測する。
 
-今の main に合わせた内訳（目安）。形の検査（U/mpeg_shape.c）は約 1.5 KiB で、6a-2 から両 CPU の libos32gfx2.a と PC-98 の libos32gui.shlib に入る（上の「SDK wrapper と型検査 約0.3 KiB」は入口だけの値）。欄125 が実体を引くので、6a-3 から入口と形の検査が、6e-1 から核（6b〜6d）が libos32gui.shlib の共有 text にも入る。kernel の増分は 6a-1 の command_bytes の 1 行だけ。C の import（libos32guil.a）は約 0.2 KiB で、shlib を使う C のプログラムにだけ入る。規定は PC-98 の圧縮像の物理の上限 520,192 B だけで、ここの値で止めない（ユーザー決定 2026-12-10）。核はユーザーランドなので圧縮像（kernel）は 6a-1 の 1 行ぶんしか増えない。
+形の検査（U/mpeg_shape.c）は 6a-2 から両 CPU の libos32gfx2.a と PC-98 の libos32gui.shlib に入る。欄125 が実体を引くので、6a-3 から入口と形の検査が、6e-1 から核（6b〜6d）が libos32gui.shlib の共有 text にも入る。kernel の増分は 6a-1 の command_bytes の 1 行だけ。C の import（libos32guil.a）はshlib を使う C のプログラムにだけ入る。
 
 ## 4　変更ファイルと段
 

@@ -368,7 +368,7 @@ video_drop_snapshot は、npages が 0 なら何もせず 0。そうでなけれ
 |6e|MPEG のソフト復元は SDK の中で動き、kernel に登録・保持・停止口を持たない（[境目の表 v4](GFX_LIB2_SHARED.md) の S-R-4）。装置経路を出す段で、照会の装置側実体に MPEG code を加える。|
 ## 3　部品の大きさ
 
-共通 HAL はコード約4–6 KiB、SDK 約1 KiB、GF の照会定数は0.2 KiB以内を見込む。面の常設量は Σ(desc.pitch×rows)。UPLOAD は一時領域を取らない。layer の snapshot は Σ(rowBytes×rows)（640×400 NV12 は384,000 B、4 KiB ページ94枚。192 KiB kernel heap の外）。BLIT は例として64画素帯のARGB 256 B と出力最大256 B、行列・plane view は呼出しローカル。全画面 RGB 複製・永続診断表は不要。PC-98 の vmkernel.lz4 508 KiB、起動 FD 空き64 KiB、kdebug.bin の image/mem 各256 KiBはビルドの既存上限で確認。共通コードを含む MINIMAL と PowerMac のリンクも確認する。数値は設計見積もり。段と部品ごとの大きさは目安で、規定は物理の上限 520,192 B だけ（ユーザー決定 2026-12-10）。
+面の常設量は Σ(desc.pitch×rows)。UPLOAD は一時領域を取らない。layer の snapshot は Σ(rowBytes×rows)（640×400 NV12 は384,000 B、4 KiB ページ94枚。192 KiB kernel heap の外）。BLIT は例として64画素帯のARGB 256 B と出力最大256 B、行列・plane view は呼出しローカル。全画面 RGB 複製・永続診断表は不要。PC-98 の vmkernel.lz4 508 KiB、起動 FD 空き64 KiB、kdebug.bin の image/mem 各256 KiBはビルドの既存上限で確認。共通コードを含む MINIMAL と PowerMac のリンクも確認する。
 
 ## 4　ファイルごとの変更と段
 

@@ -347,7 +347,7 @@ tests/support/ppc_fixture.py の link_media が verify ごとに常駐 shell・r
 - userland/ppc/hello.c の hello scope を開始マーカーにし、CWD は /bin とする。
 - 二度目の umount がマウント表を照会して返す未マウント診断で消失を確認する。
 - 正常と sfs_end の shell.elf・root-input.iso・boot.iso の SHA-256 を ppc_link_session の CI 受入ログに記録する。
-- registry の重みは手元の実測 (正常 183.4 秒 + 変異 4 本 522.8 秒) の切り上げ 707 秒を暫定とし、hosted の成功 attempt の集計で置き換える。正常と全変異の合計が 900 秒を超えれば SFS の場面を別 ID に分ける。
+- registry の重みは手元の実測 (正常 183.4 秒 + 変異 4 本 522.8 秒) の切り上げ 707 秒を暫定とし、hosted の成功 attempt の集計で置き換える。
 
 ## 段 12 F/5d 常駐シェル切替
 
