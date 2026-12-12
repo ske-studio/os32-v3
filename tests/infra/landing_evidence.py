@@ -363,12 +363,15 @@ esac
             if accepted:
                 if result.returncode or state not in result.stdout or gate.digest(dest / art / "os32_install.iso") != digest:
                     raise Failure(f"{label} rejected: {result.stdout}{result.stderr}")
-            elif not result.returncode or dest.exists():
+            elif not result.returncode or dest.exists() or "ACCEPTED" in result.stdout:
                 raise Failure(f"{label} accepted")
         record = ("--evidence", "../records/evidence.json")
         explicit = (*record, "--candidate-tree", "../candidate")
         fetch(main_tree, "ordinary", state="VERIFIED")
         fetch(main_tree, "caller-relative", *explicit)
+        write(folder, "records/evidence.json", json.dumps(dict(evidence, trial={})))
+        fetch(main_tree, "trial-fetch", *explicit, accepted=False)
+        write(folder, "records/evidence.json", json.dumps(evidence))
         # Supply the old CPU-bundle plan with a valid artifact digest.
         original = (folder / "13.zip").read_bytes()
         old_selection = impact(rows, ["docs/product.md"], Inventory(candidate))
@@ -422,7 +425,213 @@ esac
                                  env=dict(env, GITHUB_REPOSITORY=repo), capture_output=True, text=True)
         if verdict.returncode or "ACCEPTED" not in verdict.stdout:
             raise Failure(f"comparator-only empty boots rejected: {verdict.stderr}")
+        verify_trial(candidate, folder, write, commit, run, boots, archive, artifacts)
 
+
+def verify_trial(tree, folder, write, commit, run, boots, archive, artifacts):
+    from contextlib import chdir, redirect_stdout, redirect_stderr
+    from tools.ownership import git
+    import shutil
+
+    registry = tree / "tests/registry.toml"
+    template = registry.read_text().replace('weekly_only = ["local"]', '').replace('"python"', '"python-yaml"')
+    before = ""
+    for name in ("landing_evidence", "registry_fields", "test_registration"):
+        write(tree, f"tests/tools/{name}.py", "pass")
+        before += template.replace("example", name)
+    (tree / "tests/tools/example.py").unlink()
+    owner = tree / "build/sources/ownership.mk"
+    owner.write_text(owner.read_text() + "OWN_DIRECTORY += tests|開発・検査用実装|-\nOWN_PLACEMENT += tests|開発・検査用実装\n")
+    registry.write_text(before)
+    (tree / "module").mkdir()
+    git(tree, "update-index", "--add", "--cacheinfo", "160000", git(tree, "rev-parse", "HEAD").strip(), "module")
+    b0 = commit(tree)
+    registry.write_text(before + "\n")
+    b = commit(tree)
+    line = 'id = "landing_evidence"\n'
+    marked = registry.read_text().replace(line, line + "parallel_mutations = true\n")
+    image = "ghcr.io/ske-studio/os32-ci@sha256:" + "a"*64
+    store = folder / "landed" / b
+    source = folder / "source"
+    runs, lists, plans, summaries, records = {}, {}, {}, {}, {}
+
+    def publish(rid, sha, base):
+        runs[rid] = dict(run, id=rid, head_sha=sha)
+        selection = gate.comparison(tree, gate.load(tree), base, sha, False)
+        identity = dict(sha=sha, kapi_base=base, run=str(rid), attempt="2", gate="main", mutate=True)
+        entries = [dict(id=k, config=c, mutations=[k+"_bad"]) for k,c in selection["entries"]]
+        plans[rid] = dict(identity=identity, base=base, selection=selection, entries=entries)
+        summaries[rid] = dict(identity=identity, selection=selection, ci_image=image, rc=0, errors=[],
+            rows=[dict(e, status="PASS", mutations={e["id"]+"_bad":dict(result="RED")}) for e in entries])
+        artifacts.clear()
+        for i, boot in enumerate(boots):
+            name = f"ppc-powermac-{sha}" if i else f"os32-wt-int-test-{sha[:7]}"
+            archive(rid+i, name+"-a2", boot["filename"], str(rid))
+        lists[rid] = artifacts[:] + [dict(id=rid+i, name=f"ppc-{p}-{sha}-a2", expired=False)
+                                     for i,p in enumerate(("core","link","sh","link-sh","neg1"), 2)]
+        records[rid] = dict(sha=sha, run_id=rid, attempt=2, boots=[
+            dict(boot, sha=sha, run_id=rid, artifact_id=rid+i, media=str(source/"media"), log="log",
+                 sha256=hashlib.sha256(str(rid).encode()).hexdigest()) for i,boot in enumerate(boots)])
+
+    def save(rid, bind=True, count=2, **extra):
+        write(store, "evidence.json", json.dumps(dict(records[rid], boots=records[rid]["boots"][:count], **extra)))
+        for i in range(count):
+            write(store, f"boots/{i}/media", str(rid))
+            write(store, f"boots/{i}/log", "ok")
+        if bind:
+            ff = dict(base=b0, sha=b, run_id=rid, attempt=2, ci_image=image, evidence_sha256=gate.digest(store/"evidence.json"),
+                      log_sha256=[gate.digest(store/f"boots/{i}/log") for i in range(count)])
+            write(store, "ff.json", json.dumps(ff))
+            return ff
+
+    def api(url):
+        if "/workflows/" in url:
+            return {"id":3}
+        rid, _, query = url.split("/runs/")[1].partition("/")
+        rid = int(rid)
+        if not query:
+            return runs[rid]
+        artifacts.clear()
+        archive(rid+7, "plan-2", "plan.json", json.dumps(plans[rid]))
+        archive(rid+8, f"verified-{runs[rid]['head_sha']}-a2", "summary.json", json.dumps(summaries[rid]))
+        rows = lists[rid] + artifacts
+        return dict(total_count=len(rows), artifacts=rows)
+
+    command = gate.command
+    def download(*args, **options):
+        if args[0] == "git":
+            return command(*args, **options)
+        return (folder / (args[2].split("/")[-2]+".zip")).read_bytes()
+
+    def verdict(label, data=None, flag=True, success=None):
+        data = candidate if data is None else data
+        path = folder / "input.json"
+        path.write_text(json.dumps(data))
+        out, err = io.StringIO(), io.StringIO()
+        argv = ["gate", data["sha"], "--evidence", str(path), "--evidence-root", str(source)]
+        with patch.object(sys, "argv", argv + (["--trial-only"] if flag else [])), redirect_stdout(out), redirect_stderr(err):
+            rc = gate.main()
+        if not success and rc == 0 and out.getvalue().startswith("TRIAL_OK " if flag else "ACCEPTED "):
+            raise Failure(label + " accepted")
+        if rc != int(not success) or out.getvalue() != (success or ""):
+            raise Failure(f"{label}: rc={rc} {out.getvalue()} {err.getvalue()}")
+        print(label, rc, out.getvalue().strip() or err.getvalue().strip())
+
+    with chdir(tree), patch.multiple(gate, ROOT=tree, LANDED=store.parent, api=api, command=download), \
+            patch.dict(os.environ, GITHUB_REPOSITORY="owner/project"):
+        git(tree, "update-ref", "refs/remotes/origin/main", b0)
+        for rid in (111,333):
+            publish(rid, b, b0)
+            write(source, "media", str(rid))
+            write(source, "log", "ok")
+            verdict(str(rid), records[rid], False, f"ACCEPTED {b} run={rid} attempt=2\n")
+        git(tree, "update-ref", "refs/remotes/origin/main", b)
+        registry.write_text(marked)
+        c = commit(tree)
+        publish(222, c, b)
+        trial = dict(sha=b, run_id=111, attempt=2, ci_image=image)
+        normal = records[222]
+        candidate = dict(normal, trial=trial, boots=[])
+        write(source, "media", "222")
+        verdict("ordinary trial", dict(normal, trial=trial), False)
+        verdict("null trial", dict(normal, trial=None), False)
+        verdict("empty trial ordinary", candidate, False)
+        verdict("ordinary", normal, False, f"ACCEPTED {c} run=222 attempt=2\n")
+        verdict("missing trial", normal)
+        verdict("null", dict(candidate, trial=None))
+        for value in (None, normal["boots"]):
+            verdict("trial boots", dict(candidate, boots=value))
+        ff = save(111)
+        shutil.rmtree(source)
+        verdict("deleted source", success=f"TRIAL_OK {c} run=222 attempt=2 boots_skipped=pc98,powermac baseline={b} "
+                f"base={b0} baseline_run=111 baseline_attempt=2 ci_image={image}\n")
+        write(source, "media", "111")
+        write(source, "log", "ok")
+        save(333, False)
+        verdict("substitute run", dict(candidate, trial=dict(trial, run_id=333)))
+        save(111)
+        original = store/"evidence.json"
+        original.write_bytes(original.read_bytes()+b" ")
+        verdict("original bytes")
+        save(111, count=1)
+        verdict("partial baseline")
+        save(111, trial=trial)
+        verdict("trial chain")
+        save(111)
+        for key in ("accepted","root"):
+            verdict(key, dict(candidate, trial=dict(trial, **{key:str(store)})))
+        for key in ("log","media"):
+            path = store/"boots/0"/key
+            path.unlink()
+            verdict("missing "+key)
+            path.symlink_to(source/key)
+            verdict("linked "+key)
+            path.unlink()
+            path.write_text("ox" if key=="log" else "112")
+            verdict("altered "+key)
+            save(111)
+        for fields in (dict(log_sha256=[]), dict(log_sha256=ff["log_sha256"]*2), dict(base=b), dict(attempt=1)):
+            write(store, "ff.json", json.dumps(dict(ff, **fields)))
+            verdict("invalid ff")
+        save(111)
+        for rid in (111,222):
+            items = lists[rid]
+            core = items.pop(2)
+            verdict(f"missing {rid} core")
+            items.insert(2, core)
+            for fields in (dict(expired=True), dict(name=core["name"][:-1]+"1")):
+                with patch.dict(core, fields):
+                    verdict("wrong core")
+            items.append(dict(core,id=rid+9))
+            verdict("duplicate core")
+            items.pop()
+            with patch.dict(runs[rid], run_attempt=3):
+                verdict("stale attempt")
+        for ref in (image[:-1]+"b", "", None):
+            with patch.dict(summaries[222], ci_image=ref):
+                verdict("trial image")
+        with patch.dict(summaries[222]):
+            del summaries[222]["ci_image"]
+            verdict("missing image")
+        with patch.dict(plans[222], selection={}):
+            verdict("trial plan")
+        mutations = summaries[222]["rows"][0]["mutations"]
+        with patch.dict(next(iter(mutations.values())), result="UNDETECTED"):
+            verdict("trial red")
+        with patch.dict(mutations, clear=True):
+            verdict("missing mutation")
+
+        def reject_edit(label):
+            tip = commit(tree)
+            try:
+                gate.trial_rows(b, tip)
+            except ValueError:
+                git(tree, "checkout", "-q", "--detach", c)
+                return
+            raise Failure(label+" accepted")
+
+        write(tree, "tools/other.py", "extra")
+        reject_edit("extra path")
+        (tree/"docs/product.md").rename(tree/"docs/other.md")
+        reject_edit("rename")
+        (tree/"docs/product.md").unlink()
+        reject_edit("delete")
+        git(tree, "update-index", "--cacheinfo", "160000", b.encode(), "module")
+        reject_edit("submodule")
+        registry.chmod(0o755)
+        reject_edit("registry mode")
+        for text in (marked+" ", marked.replace("sources = [", 'sources = ["added", ', 1),
+                     marked.replace('fail="fixture"', 'fail="different"'),
+                     marked.replace('id = "registry_fields"', 'id = "registry_fields"\nparallel_mutations = true'),
+                     marked.replace(line, line+"x86_seconds = {}\n"), before.replace('id = "registry_fields"',
+                     'id = "registry_fields"\nparallel_mutations = true')):
+            registry.write_text(text)
+            reject_edit("extra edit")
+        try:
+            gate.trial_rows(b,b)
+        except ValueError:
+            return
+        raise Failure("no diff accepted")
 
 
 def verify(config):

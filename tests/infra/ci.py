@@ -516,7 +516,7 @@ def read_bundle(path, identity):
     return data
 
 
-def collect(plan, args, identity, plan_errors=()):
+def collect(plan, args, identity, plan_errors=(), ci_image=None):
     plan = list(plan)
     owners = {(row["id"], config): bundle for row, bundle, config in plan}
     records = {}
@@ -633,7 +633,7 @@ def collect(plan, args, identity, plan_errors=()):
     for warning in warnings:
         weight = warning["weight"]
         print(f'| {warning["kind"]} | {warning["target"]} | {warning["seconds"]:.1f} | {weight if weight is not None else "—"} |')
-    (args.output / "summary.json").write_text(json.dumps(dict(identity=identity, rows=table,
+    (args.output / "summary.json").write_text(json.dumps(dict(identity=identity, rows=table, ci_image=ci_image,
         selection=getattr(args, "impact", None), mutations=totals, durations=durations, weight_warnings=warnings, errors=errors, rc=rc), indent=2))
     return rc
 
@@ -701,11 +701,13 @@ def main():
         plan = [entry for entry in plan if (entry[0]["id"], entry[2]) not in weekly]
         expected["entries"] = [entry for entry in expected["entries"]
                                if (entry["id"], entry["config"]) not in weekly]
+    ci_image = None
     if args.base and args.command == "collect":
         for key, reason in (selected["skipped"] | selected["omitted_products"]).items():
             print(f"Skipped {key}: {reason}")
         jobs = json.loads(os.environ["OS32_JOB_RESULTS"]) if "OS32_JOB_RESULTS" in os.environ else None
         if jobs is not None:
+            ci_image = jobs.get("plan", {}).get("outputs", {}).get("ci_image")
             plan_errors.extend(job_errors(jobs, selected, expected["entries"]))
     registered_count = len(plan)
     plan = local_plan(rows, plan, args)
@@ -728,7 +730,7 @@ def main():
         output_plan = filtered if len(plan) < registered_count else expected
         (args.output / "plan.json").write_text(json.dumps(output_plan, ensure_ascii=False, indent=2))
     if args.command == "collect":
-        return collect(plan, args, identity, plan_errors)
+        return collect(plan, args, identity, plan_errors, ci_image)
     clear_selected_evidence(plan, args)
     try:
         check_prerequisites(plan, args, identity)

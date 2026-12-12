@@ -10,6 +10,7 @@ import os
 import re
 import subprocess
 import sys
+import tomllib
 from urllib.parse import urlencode
 from pathlib import Path
 
@@ -17,8 +18,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from tests.support.impact import comparison, weekly_configurations
-from tests.support.registry import exemption, load
+from tests.support.impact import PPC, comparison, weekly_configurations
+from tests.support.registry import exemption, load, validate
 
 
 def command(*args, timeout=30):
@@ -134,21 +135,107 @@ def artifact_json(base, artifacts, name, filename):
         return json.loads(archive.read(filename))
 
 
-def planned_boots(base, run, artifacts):
+LANDED = Path.home() / "os32-tmp/landed"
+HEX = r"[0-9a-f]{64}"
+
+
+def trial_rows(previous, sha):
+    path = "tests/registry.toml"
+    raw = command("git", "diff", "--raw", "--no-renames", "--ignore-submodules=none", "-z", previous, sha, "--")
+    meta, name, rest = raw.split(b"\0", 2)
+    if rest or name != path.encode() or meta.split()[-1] != b"M":
+        raise ValueError("expected only the registry modification")
+    if meta.split()[:2] != [b":100644", b"100644"]:
+        raise ValueError("unexpected registry mode")
+    before, after = (command("git", "show", f"{rev}:{path}") for rev in (previous, sha))
+    header = b'[[check]]\nid = "landing_evidence"\n'
+    if len(re.findall(b"(?m)^" + re.escape(header), before)) != 1:
+        raise ValueError("missing unique trial check")
+    if before.replace(header, header + b"parallel_mutations = true\n") != after:
+        raise ValueError("unexpected trial edit")
+    versions = []
+    for blob, marked in ((before, False), (after, True)):
+        data = tomllib.loads(blob.decode())
+        if data.keys() != {"check"}:
+            raise ValueError("expected check table")
+        rows = validate(data["check"])
+        row, = (r for r in rows if r["id"] == "landing_evidence")
+        if (row["arch"] != {"host": ["local"]} or row["environment"] != "python-yaml"
+                or ("parallel_mutations" in row) != marked):
+            raise ValueError("invalid trial registration")
+        versions.append(rows)
+    if versions[1] != load(ROOT):
+        raise ValueError("candidate registration differs from HEAD")
+    return versions
+
+
+def publications(run, artifacts):
+    sha = run["head_sha"]
+    names = [f"os32-{run['head_branch'].replace('/', '-')}-{sha[:7]}", *(f"ppc-{p}-{sha}" for p in PPC)]
+    for name in names:
+        item, = (a for a in artifacts if a["name"] == f"{name}-a{run['run_attempt']}")
+        if item["expired"] is not False:
+            raise ValueError(f"expired publication {name}")
+
+
+def bound(ff, trial, data):
+    number(ff["run_id"])
+    number(ff["attempt"])
+    return (all(ff[k] == v for k, v in trial.items())
+            and hashlib.sha256(data).hexdigest() == ff["evidence_sha256"])
+
+
+def baseline(repo, previous, trial, rows):
+    def stored(name):
+        path = LANDED / previous / name
+        if path.resolve() != path or not path.is_file() or path.stat().st_nlink != 1:
+            raise ValueError(f"invalid stored file {path}")
+        return path
+
+    ff = json.loads(stored("ff.json").read_bytes())
+    data = stored("evidence.json").read_bytes()
+    original = json.loads(data)
+    base, logs = ff["base"], ff["log_sha256"]
+    if (trial.keys() != {"sha", "run_id", "attempt", "ci_image"} or trial["sha"] != previous
+            or not re.fullmatch(r"ghcr\.io/ske-studio/os32-ci@sha256:" + HEX, trial["ci_image"])
+            or not re.fullmatch("[0-9a-f]{40}", base) or base == previous or "trial" in original
+            or not bound(ff, trial, data) or not isinstance(logs, list) or len(logs) != len(original["boots"])
+            or number(trial["run_id"]) != original["run_id"] or number(trial["attempt"]) != original["attempt"]):
+        raise ValueError("invalid baseline record")
+    for i, boot in enumerate(original["boots"]):
+        for key in ("media", "log"):
+            boot[key] = stored(f"boots/{i}/{key}")
+        if digest(boot["log"]) != logs[i]:
+            raise ValueError("stored log mismatch")
+    failures = verify(repo, previous, original, previous=base, rows=rows, image=trial["ci_image"])
+    if failures:
+        raise ValueError(failures[0])
+    return base
+
+
+def planned_boots(base, run, artifacts, previous=None, rows=None, image=None, trial=False):
     sha, attempt = run["head_sha"], run["run_attempt"]
     plan = artifact_json(base, artifacts, f"plan-{attempt}", "plan.json")
-    previous = command("git", "rev-parse", "origin/main").decode().strip()
+    previous = previous or command("git", "rev-parse", "origin/main").decode().strip()
     command("git", "merge-base", "--is-ancestor", previous, sha)
     identity = dict(sha=sha, kapi_base=previous, run=str(run["id"]), attempt=str(attempt),
                     mutate=True, gate="main")
-    rows = load(ROOT)
+    rows = rows or load(ROOT)
     expected = comparison(ROOT, rows, previous, sha, False, gate="main")
+    if image is not None and (expected["pc98"] != "distribution" or expected["powerpc"] != list(PPC)
+                              or not expected["sdk"] or not expected["userland"]):
+        raise ValueError("incomplete product selection")
     weekly = weekly_configurations(rows)
     candidate_entries = [key for key in expected["entries"] if tuple(key) not in weekly]
+    if trial and (expected["full"] or sorted(candidate_entries) != [
+            ["landing_evidence", "local"], ["registry_fields", "local"], ["test_registration", "local"]]):
+        raise ValueError("unexpected trial selection")
     if (plan["identity"] != identity or plan["base"] != previous or plan["selection"] != expected
             or [[e["id"], e["config"]] for e in plan["entries"]] != candidate_entries):
         raise ValueError("candidate selection plan differs from current main comparison")
     summary = artifact_json(base, artifacts, f"verified-{sha}-a{attempt}", "summary.json")
+    if image is not None and summary["ci_image"] != image:
+        raise ValueError("different CI image")
     if (type(summary["rc"]) is not int or summary["rc"] != 0 or summary["errors"] != []
             or summary["identity"] != identity or summary["selection"] != expected
             or [[r["id"], r["config"]] for r in summary["rows"]] != candidate_entries):
@@ -176,7 +263,7 @@ def planned_boots(base, run, artifacts):
     return machines, expected["pc98"]
 
 
-def verify(repo, sha, evidence):
+def verify(repo, sha, evidence, *, trial=False, previous=None, rows=None, image=None):
     workflow = 'restructure-build.yml'
     base = f'repos/{repo}/actions'
     ident = number(api(f'{base}/workflows/{workflow}')['id'])
@@ -191,7 +278,20 @@ def verify(repo, sha, evidence):
     marker = f"verified-{sha}-a{attempt}"
     if sum(row["name"] == marker and not row["expired"] for row in artifacts) != 1:
         raise ValueError("candidate artifact is BUILT, VERIFIED required")
-    required, pc98_plan = planned_boots(base, run, artifacts)
+    if trial:
+        if evidence["boots"] != []:
+            raise ValueError("trial requires empty boots")
+        previous = command("git", "rev-parse", "origin/main").decode().strip()
+        command("git", "merge-base", "--is-ancestor", previous, sha)
+        old_rows, rows = trial_rows(previous, sha)
+        record = evidence["trial"]
+        image = record["ci_image"]
+        publications(run, artifacts)  # C
+    elif image is not None:
+        publications(run, artifacts)  # B
+    required, pc98_plan = planned_boots(base, run, artifacts, previous, rows, image, trial)
+    if trial:
+        return baseline(repo, previous, record, old_rows)
     machines = set()
     for boot in evidence['boots']:
         machine = boot['machine']
@@ -207,6 +307,7 @@ def verify(repo, sha, evidence):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('sha')
+    parser.add_argument('--trial-only', action='store_true')
     parser.add_argument('--evidence-root', type=Path, default=Path.cwd())
     parser.add_argument('--evidence', required=True, type=Path)
     args = parser.parse_args()
@@ -218,13 +319,22 @@ def main():
         if command("git", "status", "--porcelain"):
             raise ValueError("candidate worktree has uncommitted changes")
         evidence = json.loads(args.evidence.read_text())
+        if args.trial_only != ("trial" in evidence):
+            raise ValueError("trial evidence requires --trial-only and vice versa")
         for boot in evidence["boots"]:
             for key in ("media", "log"):
                 boot[key] = str(args.evidence_root / boot[key])
         repo = os.environ.get('GITHUB_REPOSITORY') or command(
             'gh', 'repo', 'view', '--json', 'nameWithOwner', '--jq', '.nameWithOwner').decode().strip()
-        failures = verify(repo, args.sha, evidence)
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError, yaml.YAMLError) as exc:
+        result = verify(repo, args.sha, evidence, trial=args.trial_only)
+        if args.trial_only:
+            trial = evidence["trial"]
+            print(f"TRIAL_OK {args.sha} run={evidence['run_id']} attempt={evidence['attempt']} "
+                  f"boots_skipped=pc98,powermac baseline={trial['sha']} base={result} "
+                  f"baseline_run={trial['run_id']} baseline_attempt={trial['attempt']} ci_image={trial['ci_image']}")
+            return 0
+        failures = result
+    except (zipfile.BadZipFile, RuntimeError, OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError, yaml.YAMLError) as exc:
         failures = [str(exc)]
     for error in failures:
         print(error, file=sys.stderr)

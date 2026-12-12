@@ -194,7 +194,9 @@ mutations = [{ id = "allow_linked_root", config = "local", replace = "tests/infr
              { id = "unordered_outcomes", config = "local", when = "after_build", replace = "tests/infra/ci.py", old = "pool.map(one, mutations)", new = "reversed(list(pool.map(one, mutations)))", fail = "mutation outcome order" },
              { id = "share_mutation_tree", config = "local", when = "after_build", replace = "tests/infra/ci.py", old = "trees.append(extra)", new = "trees.append(tree)", fail = "mutation trees are shared" },
              { id = "ignore_parallel_mark", config = "local", when = "after_build", replace = "tests/infra/ci.py", old = "if row.get(\"parallel_mutations\")", new = "if True", fail = "unmarked row ran in parallel" },
-             { id = "sum_mutation_seconds", config = "local", when = "after_build", replace = "tests/infra/ci.py", old = "- timing.get(\"mutation_wall\", 0.0)", new = "- sum(m[\"seconds\"] for m in outcomes.values())", fail = "negative normal seconds" }]
+             { id = "sum_mutation_seconds", config = "local", when = "after_build", replace = "tests/infra/ci.py", old = "- timing.get(\"mutation_wall\", 0.0)", new = "- sum(m[\"seconds\"] for m in outcomes.values())", fail = "negative normal seconds" },
+    { id = "skip_unified", config = "local", when = "after_build", replace = ".github/workflows/restructure-build.yml", old = "          SOURCE_DATE_EPOCH=\"$SOURCE_DATE_EPOCH\" python3 -B tools/ppc/boot_media.py unified \"$RUNNER_TEMP/rebuilt.iso\" packages build/out/install-inputs", new = "          # omitted", fail = "missing independent rebuild" },
+    { id = "skip_iso_compare", config = "local", when = "after_build", replace = ".github/workflows/restructure-build.yml", old = "          python3 -B tools/ci/compare_install_iso.py images/os32_install.iso \"$RUNNER_TEMP/rebuilt.iso\"", new = "          # omitted", fail = "missing rebuilt ISO comparison" }]
 
 [[check]]
 id = "collection_contract_regress"
@@ -229,7 +231,7 @@ sources = ["tools/ci/land_gate.py", "tools/ci_fetch.sh", "tools/ci/media_ancesto
 environment = "python-yaml"
 arch = { host = ["local"] }
 needs = []
-expect = "候補 SHA の指定 run の最新 attempt の成功と計画が選んだ機種の今回の起動記録が揃い、文書だけの履歴から祖先の媒体を取得できる"
+expect = "通常受入は指定 run の最新成功 attempt と選択機種の起動を照合し、文書履歴では祖先媒体を取得する。登録の印だけの模擬は前回の保管記録を再検証し、通常受入と区別する"
 limits = "API 応答を与えた関門の判定。媒体自体の起動は別の検査"
 gates = ["push", "main"]
 mutations = [
@@ -250,7 +252,20 @@ mutations = [
              { id = "ignore_candidate_head", config = "local", when = "after_build", replace = "tools/ci/land_gate.py", old = "or command(\"git\", \"rev-parse\", \"HEAD\").decode().strip() != args.sha", new = "or False", fail = "candidate HEAD mismatch accepted" },
              { id = "ignore_current_base", config = "local", when = "after_build", replace = "tools/ci/land_gate.py", old = "previous, sha, False, gate=\"main\"", new = "sha, sha, False, gate=\"main\"", fail = "wrong candidate comparison" },
              { id = "allow_missing_red", config = "local", when = "after_build", replace = "tools/ci/land_gate.py", old = "result[\"mutations\"].keys() != mutations", new = "not result[\"mutations\"].keys() <= mutations", fail = "missing required RED accepted" },
-             { id = "call_base_verifier", config = "local", when = "after_build", replace = "tools/ci_fetch.sh", old = "python3 -B tools/ci/land_gate.py", new = "python3 -B \"$CALLER/tools/ci/land_gate.py\"", fail = "caller-relative rejected" }]
+             { id = "call_base_verifier", config = "local", when = "after_build", replace = "tools/ci_fetch.sh", old = "python3 -B tools/ci/land_gate.py", new = "python3 -B \"$CALLER/tools/ci/land_gate.py\"", fail = "caller-relative rejected" },
+    { id = "trial_paths", config = "local", when = "after_build", replace = "tools/ci/land_gate.py", old = "if rest or name", new = "if name", fail = "extra path accepted" },
+    { id = "trial_blob", config = "local", when = "after_build", replace = "tools/ci/land_gate.py", old = "if before.replace", new = "if False and before.replace", fail = "extra edit accepted" },
+    { id = "trial_mode", config = "local", when = "after_build", replace = "tools/ci/land_gate.py", old = "if meta.split()[:2]", new = "if False and meta.split()[:2]", fail = "registry mode accepted" },
+    { id = "trial_record", config = "local", when = "after_build", replace = "tools/ci/land_gate.py", old = "not bound(ff, trial, data)", new = "False", fail = "substitute run accepted" },
+    { id = "trial_digest", config = "local", when = "after_build", replace = "tools/ci/land_gate.py", old = "hashlib.sha256(data).hexdigest() == ff[\"evidence_sha256\"]", new = "True", fail = "original bytes accepted" },
+    { id = "trial_log", config = "local", when = "after_build", replace = "tools/ci/land_gate.py", old = "if digest(boot[\"log\"]) != logs[i]:", new = "if False:", fail = "altered log accepted" },
+    { id = "trial_ordinary", config = "local", when = "after_build", replace = "tools/ci/land_gate.py", old = "if args.trial_only != (\"trial\" in evidence):", new = "if args.trial_only and \"trial\" not in evidence:", fail = "ordinary trial accepted" },
+    { id = "trial_image", config = "local", when = "after_build", replace = "tools/ci/land_gate.py", old = "if image is not None and summary", new = "if not trial and image is not None and summary", fail = "trial image accepted" },
+    { id = "trial_b_core", config = "local", when = "after_build", replace = "tools/ci/land_gate.py", old = "publications(run, artifacts)  # B", new = "pass", fail = "missing 111 core accepted" },
+    { id = "trial_c_core", config = "local", when = "after_build", replace = "tools/ci/land_gate.py", old = "publications(run, artifacts)  # C", new = "pass", fail = "missing 222 core accepted" },
+    { id = "trial_b_failure", config = "local", when = "after_build", replace = "tools/ci/land_gate.py", old = "if failures:", new = "if False:", fail = "partial baseline accepted" },
+    { id = "trial_plan", config = "local", when = "after_build", replace = "tools/ci/land_gate.py", old = "or plan[\"selection\"] != expected", new = "or (not trial and plan[\"selection\"] != expected)", fail = "trial plan accepted" },
+    { id = "trial_red", config = "local", when = "after_build", replace = "tools/ci/land_gate.py", old = "or any(m[\"result\"] != \"RED\"", new = "or not trial and any(m[\"result\"] != \"RED\"", fail = "trial red accepted" }]
 
 [[check]]
 id = "src_owner"

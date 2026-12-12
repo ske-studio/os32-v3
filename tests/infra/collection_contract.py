@@ -172,14 +172,16 @@ FIXED_MUTATIONS = {
         "drop_descriptor_header skip_unwired_source drop_program_on_full_media hal_on_both_cpus "
         "assign_mixed_function use_candidate_for_deleted_source stop_on_old_declaration "
         "allow_bad_candidate_declaration drop_new_include_layer drop_new_include_dialect "
-        "mute_weight_over mute_bundle_budget unordered_outcomes share_mutation_tree ignore_parallel_mark sum_mutation_seconds"
+        "mute_weight_over mute_bundle_budget unordered_outcomes share_mutation_tree ignore_parallel_mark sum_mutation_seconds "
+        "skip_unified skip_iso_compare"
     ).split(),
     ("landing_evidence", "local"): (
         "accept_failed_summary accept_built accept_stale_attempt accept_failed_selftest "
         "require_fd_selftest accept_fd_for_distribution ignore_fd_commit accept_empty_boots "
         "require_docs_boot accept_partial_boot skip_docs_media_fallback cross_non_docs_media "
         "docs_deleted_at_head cross_claude_script ignore_candidate_head ignore_current_base "
-        "allow_missing_red call_base_verifier"
+        "allow_missing_red call_base_verifier "
+        "trial_paths trial_blob trial_mode trial_record trial_digest trial_log trial_ordinary trial_image trial_b_core trial_c_core trial_b_failure trial_plan trial_red"
     ).split(),
     ("registry_fields", "local"): (
         "allow_unsafe_config allow_oversized_weight lint_accepts_missing partial_config_sources "
@@ -919,6 +921,15 @@ def verify_mutation_workers(root):
 
 
 def verify(config):
+    import yaml
+    workflow = yaml.safe_load(Path(".github/workflows/restructure-build.yml").read_text())
+    scripts = [step["run"].splitlines() for step in workflow["jobs"]["artifacts"]["steps"]
+               if step.get("if") == "needs.plan.outputs.pc98 == 'distribution'" and "run" in step]
+    rebuild = 'SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" python3 -B tools/ppc/boot_media.py unified "$RUNNER_TEMP/rebuilt.iso" packages build/out/install-inputs'
+    compare = 'python3 -B tools/ci/compare_install_iso.py images/os32_install.iso "$RUNNER_TEMP/rebuilt.iso"'
+    check(any(rebuild in lines for lines in scripts), "missing independent rebuild")
+    check(any(rebuild in lines and compare in lines[lines.index(rebuild)+1:] for lines in scripts),
+          "missing rebuilt ISO comparison")
     for component in ("evidence", "evidence/first", "evidence/first/local"):
         verify_link(component)
     verify_placement()
@@ -1078,7 +1089,6 @@ def verify(config):
               and json.loads((case / "manifest.json").read_text())["truncated_bytes"]["serial.log"] > 0
               and item["mutations"]["unexpected_failure"]["reason"] == "unexpected_failure diagnostic",
               "failure evidence or reason missing")
-        import yaml
         workflow = yaml.safe_load(Path(".github/workflows/restructure-check-bundle.yml").read_text())
         uploads = [step["with"]["path"].splitlines() for job in workflow["jobs"].values()
                    for step in job["steps"] if step.get("uses", "").startswith("actions/upload-artifact@")]

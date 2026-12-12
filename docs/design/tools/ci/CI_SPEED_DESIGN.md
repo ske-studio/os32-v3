@@ -436,6 +436,10 @@ def execute(candidate, row, cpu, config, mutations, env, log, outcomes, destinat
 2 と 3 が「まず Python だけの行」。今の登録で当てはまるのは 13 本で、変異が多いのは collection_contract (40 本、1,824 秒) だけ。次は landing_evidence (18 本、計 51 秒) で、付ける利が無い。**F-2 で印を付けるのは collection_contract の 1 本**。
 cross・QEMU の行 (`linux-*-cross`・`qemu-ppc*`) に広げるのは別の判断 (§11)。
 
+[起動を省く模擬](LANDING_TRIAL.md) は landing_evidence に印を 1 行足す別候補だけで行う。
+配布・公開と検査は両案で維持し、起動と保管・再照合を含む PM の作業時間と待ち時間を同じ run で比べる。
+§9.4 の確認と模擬の実測が済むまで通常運用を続ける。
+
 ### 9.4 揺れる検査を除く条件
 
 印を付ける行は、lint の 3 条件に加えて、次を満たす事を付ける段で確かめて報告に書く。1 つでも外れたら付けない。

@@ -153,7 +153,7 @@ fi
 if [[ -n "$EVIDENCE" ]]; then
     python3 -c 'import json,sys
 e=json.load(open(sys.argv[1]))
-sys.exit((e["run_id"],e["attempt"]) != (int(sys.argv[2]),int(sys.argv[3])))' "$EVIDENCE" "$RUN_ID" "$ATTEMPT"
+sys.exit("trial" in e or (e["run_id"],e["attempt"]) != (int(sys.argv[2]),int(sys.argv[3])))' "$EVIDENCE" "$RUN_ID" "$ATTEMPT"
     EVIDENCE=$(realpath "$EVIDENCE")
     CALLER=$(pwd -P)
     CANDIDATE_TREE=$(git -C "${CANDIDATE_TREE:-$CALLER}" rev-parse --show-toplevel)

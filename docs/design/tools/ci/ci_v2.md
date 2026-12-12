@@ -74,7 +74,7 @@ collect は §2 の照合を行い、通常検査の状態別件数と変異の�
 
 | 入力例 | 期待する判定 |
 |---|---|
-| 使用できる新規・継承の起動記録がない | 起動検査を NOT_RUN として取り込みを止める。 |
+| 使用できる新規・継承の起動記録がない | 起動検査を NOT_RUN として取り込みを止める。§8 の模擬だけは候補の起動を省ける。検査行の NOT_RUN は許さない。 |
 | 起動検査で期待する画面に届かない | FAIL とログを残し、他の束を最後まで集めて赤にする。 |
 | 同じ SHA・環境の成功実行がある | 現段階では実行する。A6 で再利用を導入した場合だけ REUSED の候補。 |
 | 実機検査に承認済み台帳 ID があり、今回の取り込みを許す条件に該当する | DEFERRED として別計上し、取り込みを許す。 |
@@ -403,6 +403,18 @@ build-setup の時間切れや apt キャッシュのミスが続き始めたら
 
 本線作業木が main 枝で、HEAD が候補で照合した origin/main と一致することを確認してから S を merge --ff-only し、main を push する。origin/main が進んだ場合は新基点で候補の push と起動証拠を取り直す。受入記録には候補 SHA、run、attempt と起動した媒体の sha256 を残す。
 
+### 登録の印だけの模擬
+
+[模擬手順](LANDING_TRIAL.md) §1〜4 に従う。PM は通常受入と早送り・push の成功後、基点 B0 から進んだ B の完全 SHA で
+`~/os32-tmp/landed/<B>/` に ACCEPTED、VERIFIED 集計、原本 evidence.json、添字順の媒体・ログの実体を一度だけ保管する。
+受入時のハッシュを照合して最後に ff.json を書く。集計の ci_image は plan ジョブの出力と同じ固定 ref を使う。
+
+候補 C では `python3 -B tools/ci/land_gate.py "$C" --trial-only --evidence "$json"` を直接実行する。
+trial の組を現在の origin/main の記録と照合し、原本とログのハッシュ、保管媒体、B0→B の通常受入を再検証する。
+B と C の固定 ref、各 7 件の公開物、計画、集計、必須変異を確認して C の両機起動だけを省く。
+成功ログ TRIAL_OK に C と B の SHA・run・attempt、B0、固定 ref、省いた機種を残す。
+模擬で早送りや次回の保管をしてはならない。通常入口と ci_fetch.sh は trial キーがあれば拒否する。
+
 ## §9 A1 で示す簡略化
 
 | 削った手順・検査 | 理由 |
@@ -455,7 +467,7 @@ PM は変更した動作ごとに関係行の expect と検査内容を照合す
 
 plan.json は基点、候補、run、attempt、変更パスの分類、媒体、選択した登録構成・変異と省略理由を記録する。集計は計画を再計算し、各ジョブの success / skipped と個別の結果を照合して VERIFIED を出す。取り込み時に現在の origin/main と候補から同じ選択を再計算し、計画と最新 attempt の VERIFIED 集計（終了値・実行識別・選択と省略理由・各行と変異の結果）、選択された機種の起動記録を照合する。文書だけの push と候補は文書検査の成功で VERIFIED とし、取り込み時は `"boots": []` で ACCEPTED とする。U30 の文書だけの候補の扱いを変更した（ユーザー 2026-12-03「ドキュメントだけのメインへのマージなのにビルドや検査が走るのを止められないのか？」「検査の時に検査が回るのは理解できる」）。
 
-空の `boots` は媒体を選んだ候補で拒否する。検査本体だけの変更（例 arch が host だけの `tests/infra/collection_contract.py`）も、計画が媒体を選ばなければ `"boots": []` で受け入れる。どちらも同じ候補の最新 attempt の VERIFIED が必要。
+媒体を選んだ候補で空の `boots` を許すのは §8 の模擬だけとする。検査本体だけの変更（例 arch が host だけの `tests/infra/collection_contract.py`）も、計画が媒体を選ばなければ `"boots": []` で受け入れる。どちらも同じ候補の最新 attempt の VERIFIED が必要。
 
 PC-98 の起動種別は照合済みの計画で決める（U30）。`selection.pc98=fd` は候補の os32_boot.d88 を起動し、`ver` の Commit（候補 SHA の先頭 7 桁以上）、Image CRC（16 進 8 桁）、FD loader を記録する。FD は KDEBUG を含まず selftest は不要。`distribution` は HDD 起動で整数の `selftest_fail=0` が必須。計画と異なる起動種別は拒む。
 
