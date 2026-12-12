@@ -795,9 +795,6 @@ fn finish(st: &mut GuiState, result: i16) {
 /// - `CONFIRM_*`   … **Yes のときだけ** SessionAction を立てる (契約 S6)。
 /// - `NOTIFY`      … 何もしない。
 fn finish_wm(st: &mut GuiState, purpose: u8, result: i16, value: &[u8], vlen: usize) {
-    if matches!(purpose, WM_PURPOSE_CONFIRM_CUI | WM_PURPOSE_CONFIRM_HALT) {
-        st.dirty_screen(crate::taskbar::start_rect(st));
-    }
     match purpose {
         WM_PURPOSE_FILE_LAUNCH => {
             if result == MODAL_RESULT_OK && vlen > 0 {

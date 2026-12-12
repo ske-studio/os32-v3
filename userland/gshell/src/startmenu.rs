@@ -875,7 +875,7 @@ mod tests {
 
             st.screen_dirty.clear();
             assert!(modal::on_key(&mut st, SC_ESC, 0, 0));
-            assert!(st.screen_dirty.as_slice().contains(&start));
+            assert!(!st.screen_dirty.as_slice().contains(&start));
         }
     }
 }
