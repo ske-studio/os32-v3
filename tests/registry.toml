@@ -15916,6 +15916,8 @@ mutations = [
   { id = "gfx2_video_skip_last_plane", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_plan.c", old = "u32 va = start[i]", new = "if (i + 1 == out->n) break;\n            u32 va = start[i]", fail = "FAIL row probes" },
   { id = "gfx2_video_skip_last_row", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_plan.c", old = "row < v->rows;", new = "row + (i + 1 == out->n) < v->rows;", fail = "FAIL row probes" },
   { id = "gfx2_video_short_input", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_plan.c", old = "end > in->bytes", new = "end > in->bytes + 1ULL", fail = "FAIL input extent" },
+  { id = "gfx2_video_unused_ref", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_plan.c", old = "unused_plane(f->fmt, i) &&", new = "0 &&", fail = "FAIL snapshot grammar" },
+  { id = "gfx2_video_defer_source_free", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/surface.c", old = "if (s->scan_ref || !surf_done(s))", new = "if (s->fmt == GFX2_FMT_INDEX8 || s->scan_ref || !surf_done(s))", fail = "FAIL snapshot lifetime" },
   { id = "gfx2_video_snapshot_no_wait", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_snapshot.c", old = "rc = video_begin(p.plane[begun].s, GFX2_CPU_R);", new = "rc = 0;", fail = "FAIL snapshot wait" },
   { id = "gfx2_video_snapshot_no_drop", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_snapshot.c", old = "int ok = pgalloc_free_n_owner(v->alloc_owner, v->pfn, (int)v->npages);", new = "int ok = 1;", fail = "FAIL snapshot drop" },
 ]

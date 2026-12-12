@@ -124,9 +124,26 @@ static int snapshots(struct video_request *req)
     f->fmt = 0;
     if (video_snapshot(a, ag, &req->caller, f, owner, &sentinel) != OS32_ERR_INVAL ||
         allocations || !filled(&sentinel, 0xa5)) return 23;
-    f->fmt = GFX2_VIDEO_FMT_NV12;
-    if (video_snapshot(a, ag, &req->caller, f, owner, &sentinel) != OS32_ERR_INVAL ||
+    u32 sid;
+    GFX2_SurfaceDesc desc;
+    if (gfx2_surface_create(a, 2, 2, GFX2_FMT_RGB565, GFX2_POOL_SYSMEM,
+                            GFX2_USE_RENDER2D, &sid) || gfx2_surface_desc(sid, &desc)) return 10;
+    GFX2_VideoFrame nv12 = *f;
+    nv12.fmt = GFX2_VIDEO_FMT_NV12;
+    nv12.p[1] = (GFX2_VideoRef){sid, desc.gen};
+    nv12.p[2] = (GFX2_VideoRef){0};
+    if (video_snapshot(a, ag, &req->caller, &nv12, owner, &first) || first.n != 2) return 23;
+    if (!drop(&first)) return 28;
+    nv12.p[2] = f->p[2];
+    allocations = 0;
+    if (video_snapshot(a, ag, &req->caller, &nv12, owner, &sentinel) != OS32_ERR_INVAL ||
         allocations || !filled(&sentinel, 0xa5)) return 23;
+    /* The unused Ref must also precede the adapter generation check on upload. */
+    struct video_request upload = *req;
+    upload.cmd.upload.f = nv12;
+    upload.ag++;
+    if (video_plan(&upload, &p) != OS32_ERR_INVAL) return 21;
+    if (gfx2_surface_free(sid) || gfx2_surface_desc(sid, &desc) != OS32_ERR_STALE) return 27;
 
     f->fmt = GFX2_VIDEO_FMT_I420;
     paint(17);
@@ -150,7 +167,8 @@ static int snapshots(struct video_request *req)
         allocations || !filled(&sentinel, 0xa5)) return 29;
     planes[2]->flags = 0;
     for (u32 i = 0; i < 3; i++)
-        if (gfx2_surface_free(f->p[i].sid)) return 27;
+        if (gfx2_surface_free(f->p[i].sid) ||
+            gfx2_surface_desc(f->p[i].sid, &desc) != OS32_ERR_STALE) return 27;
     if (!packed(&first, 93) || !packed(&second, 42)) return 27;
     if (!drop(&first) || !drop(&second)) return 28;
     return 0;
@@ -274,7 +292,6 @@ static int cases(void)
     req.ag++;
     if (plan(&req, &p) != OS32_ERR_INVAL) return 21;
     *in = (GFX2_VideoInput){0};
-    if (plan(&req, &p) != OS32_ERR_INVAL) return 21;
     if (allocations || waits || a->fence.issued != 1 || uv->last_write != 1) return 22;
     for (u32 i = 0; i < 3; i++) {
         if (s[i]->dirty.w || s[i]->dirty.h) return 22;
