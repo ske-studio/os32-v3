@@ -56,7 +56,7 @@ B の起動は C の起動成功を証明しない。省略の可否と工数を
 - 保管した通常ファイルだけを使い、リンクや保管先外への解決を拒否する。
   `digest(log) == ff["log_sha256"][i]` を全件に要求し、媒体は通常の verify_boot に渡す。
   これによりコピー、原本の sha256、同じ artifact 内の媒体のハッシュを照合する。
-  現行のログ確認は存在のみ（tools/ci/land_gate.py:68–123）。ログ内容の意味判定は追加しない。
+  現行のログ確認は存在のみ（tools/ci/land_gate.py の起動の記録の照合）。ログ内容の意味判定は追加しない。
 
 ### C で PM が指定するもの
 
@@ -72,7 +72,7 @@ B の起動は C の起動成功を証明しない。省略の可否と工数を
 
 ### 入口と終了値
 
-- tests/infra/ci.py:519,707 の collect に、既存 OS32_JOB_RESULTS の plan.outputs.ci_image を渡し、summary.json のトップレベルに残す。
+- tests/infra/ci.py の collect に、既存 OS32_JOB_RESULTS の plan.outputs.ci_image を渡し、summary.json のトップレベルに残す。
   両製品ジョブの container に渡す固定 ref と同じ値。手元は null 可。plan・identity・impact.py・workflow は変えない。
 - PM は通常の wt/int-* に C を push。清潔な候補木で origin/main を fetch し、模擬専用の新設フラグを直接指定する。
 
@@ -87,13 +87,13 @@ python3 -B tools/ci/land_gate.py "$C" --trial-only --evidence "$absolute_json"
 | あり | なし | 拒否、rc=1 |
 | あり | あり | 以下の模擬検証。成功時だけ TRIAL_OK、rc=0 |
 
-tools/ci/land_gate.py:207–233 の main でキーの存在を判定し、通常と模擬の一致を検証前に要求する。
+tools/ci/land_gate.py の main でキーの存在を判定し、通常と模擬の一致を検証前に要求する。
 模擬の成功は専用出力で直ちに終了し、通常の ACCEPTED 出力へ進まない。失敗時はどちらの成功表示も出さない。
-tools/ci_fetch.sh:165–167 は関門の終了値で ACCEPTED に進む。フラグを渡す機能は加えず、試行証拠は必ず通常入口で落とす。
+tools/ci_fetch.sh の取り込みの判定は関門の終了値で ACCEPTED に進む。フラグを渡す機能は加えず、試行証拠は必ず通常入口で落とす。
 
 ### 共通検証と模擬の追加条件
 
-- 入口を通った C は現行 verify と planned_boots（tools/ci/land_gate.py:137–204）の共通検証を通す。対象 repo・workflow・統合 push・SHA・run・最新成功 attempt、plan と VERIFIED の一意性・期限・ZIP digest、現 main からの再計算、base・identity・selection・行、rc/errors、PASS・適用除外、必須変異集合と全 RED を照合する。
+- 入口を通った C は現行 verify と planned_boots（tools/ci/land_gate.py）の共通検証を通す。対象 repo・workflow・統合 push・SHA・run・最新成功 attempt、plan と VERIFIED の一意性・期限・ZIP digest、現 main からの再計算、base・identity・selection・行、rc/errors、PASS・適用除外、必須変異集合と全 RED を照合する。
 - 入口の確認後はフラグだけで分岐する。通常は既存の機種集合比較へ進む。模擬は厳密に boots=[] と §1 が必須。null や余分な起動記録も拒否。以下の全条件が成立した場合だけ、今回の機種集合比較で空を許す。計画の機種は消さない。
 - §2 の ff.json の sha=B と trial の組の完全一致（ID・attempt は number で正整数）、原本 SHA-256、原本の sha/run_id/attempt と記録の一致、原本に trial がないことを要求する。B と C の summary の ci_image はその記録と完全一致する固定 ref に限る。タグ、VM、欠落は拒否。
 - 照合済み原本の run_id・attempt で B の通常検証を共用する。前回だけ内部で previous=B0、rows=B の検証済み登録を渡す。B0≠B、祖先関係、B0→B の再計算と計画・集計の一致を確認する。§1 により関門と選択コードは B と C で同一。両製品・SDK・userland の全選択と通常の両機 verify_boot（媒体 digest、ログ、HDD selftest 等）を要求し、例外も戻り値の失敗も拒否する。
