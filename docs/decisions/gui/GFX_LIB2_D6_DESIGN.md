@@ -238,7 +238,7 @@ U=userland/lib/gfx/v2。復元核は両 CPU の SDK archive に登録する。PC
 |6a の PC-98 の製品包装 → R1 の再包装 → ELF の該当 text と export 欄を比較|[境目の表 v4](GFX_LIB2_SHARED.md) の S-P-1・S-P-2 に照らして各像を検算する。|wire 版との一致を要求する、欄125を落とす、欄125を別 symbol に向ける。|
 |6f の shlib 子の所有 GX に先行描画 → 製品欄125 → 復元|host の待ち完了時だけ参照画素を17から93に変える。ZERO の出力93、子の queue の submit・wait 各1。両ゲストの実製品で §5 の読戻しを行う。根拠は [境目の表 v4](GFX_LIB2_SHARED.md) の S-P-2。|原本の wrapper が別の空 queue を使う。|
 
-**先行 fixture の引き取り（今の main）。** 上の表の行は main の 3 つの検査（gfx2_mpeg_prefix・gfx2_mpeg_wait・gfx2_mpeg_export）に入っている。期待を進める枝番は次のとおり。
+**先行 fixture の引き取り（今の main）。** 2026-12-13 の注: gfx2_mpeg_wait の期待 RED「4b: USER and WM reject shared backing…」は詳細4 の 4b-1 も外すので、4b-1 と 6a-1 のうち先に入った方が外し、後の方は「無ければ何もしない」。 上の表の行は main の 3 つの検査（gfx2_mpeg_prefix・gfx2_mpeg_wait・gfx2_mpeg_export）に入っている。期待を進める枝番は次のとおり。
 
 |上の表の行|今の fixture|引き取る枝番と直す事|
 |---|---|---|
@@ -250,7 +250,7 @@ U=userland/lib/gfx/v2。復元核は両 CPU の SDK archive に登録する。PC
 
 ### 6a〜6f の枝番（今の main に合わせた割り付け）
 
-**着手の基点。** 6a-1 から先は、詳細3 の段 B-2・C-1〜C-4・D-a〜D-d・F-1a・F-1b・F-2・F-3a〜F-3d（E は持越し）、詳細8 の M2-準〜M2-統合（製品の表が版 3・125 欄で、欄124 が os32gui_shlib_borrow）、詳細4 の 4a〜4e が main に入った SHA を基点にする。その SHA は依頼文に PM が書く。6f はさらに詳細8 の M2c-1（userland/system/gfxdiag.c）の後。今の main の U/queue.c は L0 の形（flush と待ちの度に adapter_gen を呼ぶ）で、§2 の「空の flush と wait(0) は世代を見ない」は F-2 の後の形。main にある先行 fixture は、F-2・M2-準・M2a-2・M2b-5 が直した後の形を受け取り、上の「先行 fixture の引き取り」のとおりに期待を進める。
+**着手の基点。** **2026-12-13 の改め (ユーザー決定「OK」):** 6a-1・6a-2・6b・6c・6d の基点は「詳細3 の全段 (E を除く)・詳細8 の M2-準・詳細4 の 4a-1 が main に入った SHA」に緩め、M2 の統合の枝と並行する。6a-1 は 4a-1 の上で作り直す (保管の patch は参考)。6a-3 以降は元の基点 (M2-統合と詳細4 の 4a〜4e の後) のまま。以下の元の文は、6a-3 以降の条件として生きている。 6a-1 から先は、詳細3 の段 B-2・C-1〜C-4・D-a〜D-d・F-1a・F-1b・F-2・F-3a〜F-3d（E は持越し）、詳細8 の M2-準〜M2-統合（製品の表が版 3・125 欄で、欄124 が os32gui_shlib_borrow）、詳細4 の 4a〜4e が main に入った SHA を基点にする。その SHA は依頼文に PM が書く。6f はさらに詳細8 の M2c-1（userland/system/gfxdiag.c）の後。今の main の U/queue.c は L0 の形（flush と待ちの度に adapter_gen を呼ぶ）で、§2 の「空の flush と wait(0) は世代を見ない」は F-2 の後の形。main にある先行 fixture は、F-2・M2-準・M2a-2・M2b-5 が直した後の形を受け取り、上の「先行 fixture の引き取り」のとおりに期待を進める。
 
 **登録の規則（今の main）。**
 - U の新しい .c は、build/libs.mk の GFX2_SRC と build/ppc-user.mk の PPC_GFX2_SRC の wildcard で両 CPU の libos32gfx2.a に入る。build/sources/ownership.mk に `OWN_COMPILE += userland/lib/gfx/v2/<名前>.c|pc98|powermac` を足す（今の queue.c の行と同じ形）。libos32gui.shlib は同じ archive を結ぶ（build/programs.mk の userland/libos32gui.elf）。

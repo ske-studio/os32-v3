@@ -57,6 +57,7 @@
 [段0](../../decisions/gui/GFX_LIB2_DESIGN.md) の A は公開 ABI、B は内部の表、C は不変条件を定める。詳細間の署名・発行順・所有者は [境目の表 v4](../../decisions/gui/GFX_LIB2_SHARED.md) の行 ID に従う。
 
 波 0 → K0a → K0b → K1c → K1a∥K1b → L0 → 詳細 3 → M2 → 詳細 4〜6 → R1。
+2026-12-13 のユーザー決定 (「OK」) で、詳細 3 の後は M2 の統合の枝と、詳細 4〜6 のうち M2 に依存しない段を並行する。並行してよい段は 4a-1・4b-1・4b-2・4c-2・4d-1・4e-1・6a-2・6b・6c・6d、条件付きでよい段は 4a-2 (M2a-2 の surface.c の片付けを 4a-2 の surf_release の上で書く)・4b-3 (5b-1 より先)・4c-1・4d-2・5a-1 (V/extended.c・gfx2_draw_abi・gfx2_reserved_status を触る段は 1 本ずつ取り込む)・5a-2 (F-3d の後)・6a-1 (4a-1 の上で作り直す)。5b 以降・4e-2・4e-3・6a-3 以降は M2 の後のまま (astra の調べと Opus の精査、~/os32-tmp/run/d456-dep/)。
 
 | 段 | 到達点 | 全文 |
 |---|---|---|

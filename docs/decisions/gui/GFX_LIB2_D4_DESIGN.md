@@ -374,7 +374,7 @@ video_drop_snapshot は、npages が 0 なら何もせず 0。そうでなけれ
 
 各行は半日〜1日の実装単位（段の中の枝番が 1 単位）。V は sys/hal/gfx/v2、GF は sys/dev/video/geforce（§1 と同じ略記）、U は userland/lib/gfx/v2。実装の最初の段（§5 冒頭の host の fixture と変異だけ）は main に入っている（tests/registry.toml の gfx2_video_order・gfx2_upload_copy）。製品の変更は 4a-1 から始める。
 
-**基点（始める SHA の条件）。** 順は 波 0 → … → 詳細3 → M2 → 詳細4〜6 → R1。4a-1 の基点は、詳細3 の段 B-2・C-1〜C-4・D-a〜D-d・F-1a・F-1b・F-2・F-3a〜F-3d（E は持越しで要らない）と、詳細8 の M2-準・M2a-1〜M2b-6・M2-統合・M2c-1〜M2c-7 が main に入った SHA。その SHA は依頼文に PM が書く。枝番が直に使う先行の物は次のとおり（どれも上の基点に含まれる）。
+**基点（始める SHA の条件）。** **2026-12-13 の改め (ユーザー決定「OK」):** 4a-1 から 4e-1 までの基点は「詳細3 の全段 (E を除く) と詳細8 の M2-準 が main に入った SHA」に緩め、M2 の統合の枝と並行する。4a-2 は M2a-2 より先に入れ、M2a-2 の shell 交代の片付けは 4a-2 の surf_release の上で書く。V/extended.c・gfx2_draw_abi・gfx2_reserved_status を触る段は 1 本ずつ取り込む。M2a-2 も gfx2_draw_abi・kdebug_display を触るので、統合の枝は main を取り込むたびに、その時点の枝番の host fixture と両機種の make all を回し直す。4e-2・4e-3 は M2c の後のまま。以下の元の文は、M2 の段の条件を除いて生きている。 順は 波 0 → … → 詳細3 → M2 → 詳細4〜6 → R1。4a-1 の基点は、詳細3 の段 B-2・C-1〜C-4・D-a〜D-d・F-1a・F-1b・F-2・F-3a〜F-3d（E は持越しで要らない）と、詳細8 の M2-準・M2a-1〜M2b-6・M2-統合・M2c-1〜M2c-7 が main に入った SHA。その SHA は依頼文に PM が書く。枝番が直に使う先行の物は次のとおり（どれも上の基点に含まれる）。
 
 |枝番|使う先行の物|
 |---|---|
