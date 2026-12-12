@@ -9,7 +9,7 @@ static u32 head_calls, screen_calls, lost_heads, lost_screens, lost_frees;
 static u32 create_calls, free_calls;
 static u32 submits, commands, leaves, releases, check_calls, wait_calls, queries, last_wait;
 static u32 issued, generations, released, prior_released, last_pool;
-static int submit_rc, wait_rc, leave_rc, mode_rc, create_rc;
+static int reject_fill, wait_rc, leave_rc, mode_rc, create_rc;
 static u32 post_wait_gen, band_sid, locks, unlocks;
 static u8 band[9000];
 static u8 image[9000], pixels[9000];
@@ -127,7 +127,7 @@ static int submit(u32 a,const GFX2_Op *ops,u32 n,u32 generation,u32 *done,u32 *f
     if (a!=5 || generation!=ag) return OS32_ERR_STALE;
     submits++;
     *done=*f=0;
-    if (submit_rc) return submit_rc;
+    if (reject_fill && n && ops[0].op==GFX2_OP_FILL) return OS32_ERR_NOSYS;
     for (u32 i=0; i<n; i++) {
         const GFX2_Op *op=&ops[i];
         if (op->op==GFX2_OP_HOSTDATA || op->op==GFX2_OP_READBACK) {
@@ -267,14 +267,16 @@ static int transfer(void)
     if (gfx2_draw_flush(g) || image[8192]!=3 || submits!=start+2) return 3;
     if (gfx2_draw_get(s,(GXRect){8191,0,2,1},pixels,2) || pixels[0]!=2 || pixels[1]!=3 ||
         last_wait!=issued) return 3;
-    submit_rc=OS32_ERR_NOSYS;
-    if (gfx2_draw_fill(s,(GXRect){0,0,1,1},(GXColor){GX_COLOR_INDEX,3}) ||
-        gfx2_draw_put(s,(GXRect){0,0,1,1},pixels,1) || gfx2_draw_flush(g)!=submit_rc ||
-        !check_calls) return 4;
     start=submits;
-    submit_rc=0;
-    if (gfx2_draw_flush(g) || start!=submits || gfx2_draw_put(s,(GXRect){0,0,1,1},pixels,1) ||
-        gfx2_draw_close(g) || submits!=start+1) return 4;
+    u32 checks=check_calls;
+    u8 before=image[0];
+    reject_fill=1;
+    if (gfx2_draw_fill(s,(GXRect){0,0,1,1},(GXColor){GX_COLOR_INDEX,3}) ||
+        gfx2_draw_put(s,(GXRect){0,0,1,1},pixels,1) || gfx2_draw_flush(g)!=OS32_ERR_NOSYS ||
+        gfx2_draw_flush(g) || submits!=start+1 || check_calls!=checks+1 || image[0]!=before) return 4;
+    reject_fill=0;
+    if (gfx2_draw_put(s,(GXRect){0,0,1,1},pixels,1) || gfx2_draw_close(g) ||
+        submits!=start+2 || image[0]!=pixels[0] || image[0]==before) return 4;
     return 0;
 }
 

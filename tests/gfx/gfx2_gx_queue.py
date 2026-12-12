@@ -7,11 +7,12 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from tests.support.gfx2_host import run_host
+from tests.support.gfx2_host import BACKING_SOURCES, run_host
 from tests.support.media import Failure, main
 from tools.ops.kernel_includes import include_flags
 
-SOURCES = ["tests/support/fixtures/input_policy/entry.S", "sys/hal/gfx/v2/format.c",
+SOURCES = ["tests/support/fixtures/input_policy/entry.S", *BACKING_SOURCES, "sys/hal/gfx/palette.c",
+           *[f"sys/hal/gfx/v2/{name}.c" for name in ("session", "enum", "palette_state", "caps", "extended")],
            *[f"userland/lib/gfx/v2/{name}.c" for name in
              ("context", "queue", "surface", "transfer", "color")]]
 ERRORS = {1: "open and caller identity", 2: "capacity flush and borrowed synchronization",
@@ -33,7 +34,7 @@ def verify(config):
         exe = Path(tmp) / "probe"
         subprocess.run([cc, "-mcpu=750", "-msdata=none", "-D__PPC__", "-D__cdecl=",
                         "-std=gnu11", "-ffreestanding", "-O2", "-nostdlib", "-ffunction-sections",
-                        "-Wl,--gc-sections", "-I.", "-Isys/platform/powermac", "-Isys/arch/ppc",
+                        "-Wl,--gc-sections", "-I.", "-Isys/hal/gfx/v2", "-Isys/platform/powermac", "-Isys/arch/ppc",
                         *include_flags(ROOT), "tests/support/fixtures/gfx2/gfx2_gx_queue.c",
                         *SOURCES, "-lgcc", "-o", exe], check=True)
         rc = subprocess.run(["qemu-ppc", exe], timeout=30).returncode

@@ -17168,6 +17168,41 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D3_DESIGN.md", section = "5　受�
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "lib/divdi3.c",
+  "sdk/include/os32/os32_gfx2_ext2d.h",
+  "sys/arch/ppc/arch_cpu.h", "sys/arch/ppc/ppc_boot.h", "sys/arch/ppc/ppc_oea.h",
+  "sys/arch/x86/arch_cpu.h",
+  "sys/arch/x86/kernel/gdt.h", "sys/arch/x86/kernel/tss.h",
+  "sys/arch/x86/x86_flags.h",
+  "sys/hal/gfx/gfx.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/gfx_policy.h", "sys/hal/gfx/palette.c",
+  "sys/hal/gfx/palette.h",
+  "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/caps.c", "sys/hal/gfx/v2/check_op.c",
+  "sys/hal/gfx/v2/composite.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/draw_bind.h",
+  "sys/hal/gfx/v2/enum.c", "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/extended.h",
+  "sys/hal/gfx/v2/extended_2d.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/gart.c",
+  "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "sys/hal/gfx/v2/lock.c",
+  "sys/hal/gfx/v2/masked_rop.c", "sys/hal/gfx/v2/palette_state.c", "sys/hal/gfx/v2/plan_actual.c",
+  "sys/hal/gfx/v2/reserved_caps.h", "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/session.h",
+  "sys/hal/gfx/v2/session_palette.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/surface.c",
+  "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c",
+  "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c",
+  "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c",
+  "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c",
+  "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/transfer_rows.c", "sys/hal/gfx/v2/v1_shim.c",
+  "sys/hal/gfx/v2/vram_heap.c",
+  "sys/include/app_ids.h", "sys/include/appmem_types.h", "sys/include/display_provider.h",
+  "sys/include/dma_contract.h", "sys/include/exec_caller_contract.h", "sys/include/gfx_format.h",
+  "sys/include/gfx_hal.h", "sys/include/gfx_mode.h", "sys/include/gfx_sync.h", "sys/include/kprintf.h",
+  "sys/include/memmap.h", "sys/include/redir_access.h", "sys/include/sys.h",
+  "sys/include/user_read_contract.h",
+  "sys/kern/console/display_restore.h",
+  "sys/kern/exec/exec.h", "sys/kern/exec/surface_limits.h",
+  "sys/kern/kstring.h",
+  "sys/kern/mm/kmalloc.h", "sys/kern/mm/paging.h", "sys/kern/mm/pgalloc.h", "sys/kern/mm/physmem.h",
+  "sys/kern/module/module_image.h", "sys/kern/module/module_runtime.h", "sys/kern/module/module_schema.h",
+  "sys/platform/pc98/platform_display_fallback.h",
+  "sys/platform/powermac/platform_display_fallback.h", "sys/platform/powermac/platform_kernel_entry.h",
+  "tests/support/fixtures/gfx2/gfx2_backing.c", "tests/support/fixtures/gfx2/pixel_surface.h",
   "lib/gfx2_pixel.h",
   "build/config.mk", "sdk/include/os32/os32_generations.h", "sdk/include/os32/os32_gfx2.h",
   "sdk/include/os32/os32_gfx2_draw.h", "sdk/include/os32/os32_host_notice.h", "sdk/include/os32/os32_in2.h",
@@ -17185,8 +17220,8 @@ sources = [
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "SDK の公開入口から満杯・空・借用、入力の所有、先行発行と保存 fence、NOSYS 後の待ち・照会・単発・残りの束の順と回数、失敗時の打ち切りを両 CPU で照合する。"
-limits = "サービス表は遅延完了の模型。T は gx_op_fallback に渡る命令と戻りまで。製品の NOSYS は gfx2_draw_l0、単独の実面照会と raw 柄束は gfx2_mpeg_prefix で確認する。"
+expect = "SDK の公開入口から満杯・空・借用、入力の所有、先行発行と保存 fence、NOSYS 後の待ち・照会・単発・残りの束の順と回数、実 HAL の鍵付き単発 SW の宛先画素、失敗時の打ち切りを両 CPU で照合する。"
+limits = "prefix の受理と拒否は遅延完了の模型。可視面の単発 SW は実 361 と実 submit。T は gx_op_fallback に渡る命令と戻りまで。製品の NOSYS は gfx2_draw_l0、単独の実面照会と raw 柄束は gfx2_mpeg_prefix で確認する。"
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_gx_queue_forget_fence", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/queue.c", old = "if (fence) q->fence = fence;", new = "q->fence = fence;", fail = "FAIL previous fence and single HW" },
