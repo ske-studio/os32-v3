@@ -784,3 +784,5 @@ sol の照合 r3（~/os32-tmp/run/gfx2-d3-fill-rv3/REVIEW.md。リポジトリ�
 D-d の直しの追記 (Opus reviewer の P3、2026-12-12)。回収のきっかけの 4 つ目は CUI の leave (gfx_core_shutdown.inc の shutdown_display) で、停止を確かめた後 (LOST_HELD でない時) に binding を解き、gfx2_fence_drain_stopped で完了を取り込んで回収する。停止に失敗した時は残す。送り項目: 停止に失敗した時に残す事は、今は手の確かめ (~/os32-tmp/run/gfx2-d3-dd-fix/held.py、ROUTE_CASE=4) だけなので、次に gfx2_gf_route に触る段で登録の場合と変異にする。
 
 **F-1a の直しの送り項目 (Opus reviewer の P3、2026-12-12、19222e270)。** check_grid は、1 回の照会の中で役・方向・幅・高さが同じ帯の照会を省く (各軸の先頭と短い末尾の 4 通りだけを照会する)。これは「提供者の照会は、範囲の判定を除けば帯の位置に依らない」ことを前提にしている (今の GF・v1 の提供者は成り立つ)。位置で判定が変わる提供者 (64 KB の境界 [HW2]・窓の位置など) を足す段では、この前提を確かめ、成り立たないなら省く条件に位置を足す。
+
+**F-1b の追従の送り項目 (Opus reviewer の P3、2026-12-13)。** F-1b の直しで check_grid が照会するのは V の辺 (PCI・IFC) だけになり、gfx2_transfer_check の先頭の「EDGE_NONE・EDGE_CPU・EDGE_ROWS は 0」は唯一の呼び手から届かない。動きは同じ。§2.3「辺の照会の所」の手順 3 の「EDGE_NONE でない辺ごとに照会」の字面と合わないので、次に transfer_rows.c か plan_actual.c に触る段で、手順 3 を「V の辺 (PCI・IFC) だけ、CPU と D の辺は照会を持たない」に直すか、gfx2_transfer_check の先頭を「V の辺でなければ 0」の 1 本にまとめる。

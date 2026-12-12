@@ -639,6 +639,7 @@ PowerMac 製品構成の include・link・弱シンボル違反は各 0 件。�
 | GFX2-K1A-GUEST | K1a のゲストの観測手順 1〜3 (詳細1 §5) | 2026-12-09 | pc98emu `~/art/req224g/obs/` (main b4f1cec)。NP21/W (GFX=pc98) で「gfx2draw PASS rc=0 points=9」、P1〜P9 の色と disp_page/access_page が詳細1 の表と一致、stale 3 つ -11、leave の後 0/0。閉鎖台帳への移動はユーザー指示 2026-12-11「受け入れ済みはアーカイブ」。 |
 | GFX2-K1A-RA266 | K1a の実機の着地 (詳細1 §5 の観測手順 4、Ra266 の標準4面で gfx2draw の 9 点の図柄が表示される事) | 2026-12-11 | `~/os32-tmp/evidence/2026-12-11/gfx2-k1a-ra266-pm/RESULT.md` (main 5868cf5)。9 点ともカメラで表示、PASS points=9、黒の点の枠はディスプレイの OSD (ユーザー確認)。作業の票は TASK_GFX_LIB2。移動はユーザー指示 2026-12-11。 |
 | GFX2-D3-C4-PPC | gfx-lib2 詳細3 段 C-4 の受入のゲスト gfx2ext を両機種で走らせる | 2026-12-12 | PC-98: pc98emu req258 (main 6d5b32291) で (16,80) の市松模様・gfx2ext OK・rc=0。PowerMac: 手元の受入の像 (KB_ROOT_BINS) の QEMU 7450 で gfx2ext OK・rc=0・512 画素一致 (~/os32-tmp/run/gfx2ext-ppc/guest-final.log)。CI の製品の像には入れない (受入専用の診断) |
+| GFX2-START-PRESSED | GUI の CUI へ戻る確認の画面で Start ボタンが押し込まれた絵のまま残る (req258 で 1 回) | 2026-12-13 | 原因は gshell の startmenu.rs が Start の押下の変化を損傷に入れていなかったこと (帯の転送ではない)。直しは main a2dbab649。pc98emu req259 で確認の画面 7 回とも浮いた絵、req258 の同じ画面と画素で同一 (~/art/req259/) |
 
 ## gfx2 波 0 の現行不具合
 
