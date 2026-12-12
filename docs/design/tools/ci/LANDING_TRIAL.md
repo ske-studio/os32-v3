@@ -188,3 +188,10 @@ trial と原本を丸ごと 333 に替え、配下の媒体・ログも 333 に�
 - 起動だけの省略、landing_evidence は模擬まで、保管先は `~/os32-tmp/landed/<SHA>/` の 3 件を確定した。
 
 今回は設計と読み取り照合のみ。実装、変異の RED 確認、媒体生成、CI、起動、所要測定は未実施。
+
+## 実装の後の送り項目 (Opus reviewer、2026-12-12、66d7e4f3c)
+
+| # | 重さ | 何を | 扱い |
+|---|---|---|---|
+| R1 | P3 | 配布の比較のステップに `continue-on-error: true` を足すと、比較器が 1 で終わっても artifacts のジョブが success になる。collection_contract の検査は `run` と `if` しか見ない | 試しを広げる時に、元のステップの `continue-on-error` を拒む check と変異を足す |
+| R2 | P3 | workflow の配線 (plan の outputs の `ci_image`、collect の `OS32_JOB_RESULTS`) を静的に見る検査が無い。消すと summary の ci_image が None になり、試しは全件拒否 (閉じる側) | 任意。collection_contract の workflow の検査に存在の check を 2 行 |
