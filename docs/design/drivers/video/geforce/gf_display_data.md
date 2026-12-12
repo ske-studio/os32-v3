@@ -1,6 +1,6 @@
 # GeForce の EDID・TV の計算と表を核から geforce.mod へ移す（設計票）
 
-> 状態: **段 2 実装済み (2026-12-12、ゲスト・実機の受入は未実施)** — 起草 fable、sol 照合 3 回 (§12〜§14)。§2 は移設前の記録。現行の配置は §3 と [geforce_module](geforce_module.md) を参照。
+> 状態: **段 2 main (d2108869e、2026-12-12)。ゲストの §6.2 N1〜N3 は req255 で合格 (像 507,181 B)、実機の §6.3 は持越し GF-DATA-RA266** — 起草 fable、sol 照合 3 回 (§12〜§14)。§2 は移設前の記録。現行の配置は §3 と [geforce_module](geforce_module.md) を参照。
 > 上位: [TASK_GFX_LIB2](../../../../tasks/gui/TASK_GFX_LIB2.md) §0 (2026-12-11 のユーザー決定)・[予算](../../../../decisions/gui/GFX_LIB2_BUDGET.md)
 ソース: `sys/dev/video/geforce/gf_display_data.c`・`sys/dev/video/geforce/edid.c`・`sys/dev/video/geforce/tv_data.c`
 
