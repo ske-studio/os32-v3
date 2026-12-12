@@ -155,7 +155,7 @@ landing_evidence/local で一時 Git、偽 API、テスト内で差し替えた�
 **差し替えの実演**　同じ B・B0・固定像で run 111 と 333 の双方が通常検証に通るよう、各々に全 7 件、計画、VERIFIED、両機の媒体・ログを用意する。両組のログは機種ごとに同一 bytes とし、ログ照合で先に落ちないようにする。PM の ff.json は 111 のまま固定する。
 trial と原本を丸ごと 333 に替え、配下の媒体・ログも 333 に揃える。trial と原本の相互照合は通る。ff.json と組・原本 digest を束ねて照合する関数の判定だけを真にする変異で、この反例が通って検査が RED になることを確かめる。この反例を空白だけの変更より先に検査し、ハッシュ比較だけを落とす変異では組の不一致で 333 を拒否してから空白変更で RED にする。別途 accepted/root の注入も拒否する。
 
-- 最後の 2 行は collection_contract/local で distribution の実行ステップ中に同じ別出力を使う再生成→比較が順にあり、片方だけ省けないことを検査する。FIXED_MUTATIONS と登録を同期。実媒体でも隔離した rebuilt.iso の Apple_HFS 起動ブロックだけ 1 byte 変え、ISO 内容不変で比較が rc=1、changed boot/HFS blocks と出ることを有効化前に確認する。
+- 最後の 2 行と比較失敗の伝播・collect の ci_image の照合は collection_contract/local から landing_trial_workflow/pc98 に移す。distribution の実行ステップ中に同じ別出力を使う再生成→比較が順にあり、片方だけ省けないことを検査する。FIXED_MUTATIONS と登録を同期。実媒体でも隔離した rebuilt.iso の Apple_HFS 起動ブロックだけ 1 byte 変え、ISO 内容不変で比較が rc=1、changed boot/HFS blocks と出ることを有効化前に確認する。
 - 通常の空 boots 拒否、文書成功、FD/HDD、対象外 ID、無差分、古い基点・attempt、試行連鎖も検査。変更入力の検査と landing_evidence・collection_contract・collection_contract_regress・registry_fields・test_registration の登録変異を最後まで回し、既存の RED も維持する。
 
 ## 5　実測と採否

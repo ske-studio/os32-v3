@@ -32,13 +32,14 @@ def selection_artifact(run, docs_verdict=None):
                    rows=[dict(id="example", config="core", status="PASS", reason="", mutations={})])
 
     def compare(root, registry, base, sha, force, gate="main"):
-        if gate != "main" or base != previous:
+        if root != ROOT or gate != "main" or base != previous:
             raise Failure("wrong candidate comparison")
         if docs_verdict is not None:
-            return impact(registry, ["docs/INDEX.md"], Inventory(root), force)
+            return impact(registry, ["docs/INDEX.md"], inventory, force)
         return expected
 
     if docs_verdict is not None:
+        inventory = Inventory(ROOT)
         rows = """[[check]]
 id = "docs_fixture"
 subsystem = "tools"
@@ -429,6 +430,7 @@ esac
 
 def verify_trial(tree, folder, write, commit, run, boots, media_archives, publish, env):
     from contextlib import chdir, redirect_stdout, redirect_stderr
+    from functools import cache
     from tools.ownership import git
     import shutil
 
@@ -480,9 +482,22 @@ def verify_trial(tree, folder, write, commit, run, boots, media_archives, publis
             write(store, "ff.json", json.dumps(ff))
             return ff
 
+    # Reuse the fake API only while its entire published input is unchanged.
+    published = {}
+    command = gate.command
+    api_reply = cache(command)
+
+    def request(*args, **kwargs):
+        return (api_reply if args[:2] == ("gh", "api") else command)(*args, **kwargs)
+
     def verdict(label, data=None, flag=True, success=None):
         for rid in runs:
-            publish(runs[rid], lists[rid], plans[rid], summaries[rid], rid+7)
+            inputs = runs[rid], lists[rid], plans[rid], summaries[rid]
+            payload = json.dumps(inputs)
+            if published.get(rid) != payload:
+                publish(*inputs, rid+7)
+                published[rid] = payload
+                api_reply.cache_clear()
         data = candidate if data is None else data
         path = folder / "input.json"
         path.write_text(json.dumps(data))
@@ -496,7 +511,9 @@ def verify_trial(tree, folder, write, commit, run, boots, media_archives, publis
             raise Failure(f"{label}: rc={rc} {out.getvalue()} {err.getvalue()}")
         print(label, rc, out.getvalue().strip() or err.getvalue().strip())
 
-    with chdir(tree), patch.multiple(gate, ROOT=tree, LANDED=store.parent), \
+    # comparison reads only immutable revisions. Keep HEAD, status and origin/main live.
+    with chdir(tree), patch.multiple(gate, ROOT=tree, LANDED=store.parent, command=request), \
+            patch("tests.support.impact.git", cache(git)), \
             patch.dict(os.environ, env, GITHUB_REPOSITORY="owner/project"):
         git(tree, "update-ref", "refs/remotes/origin/main", b0)
         for rid in (111,333):

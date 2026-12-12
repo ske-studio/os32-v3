@@ -172,7 +172,9 @@ FIXED_MUTATIONS = {
         "drop_descriptor_header skip_unwired_source drop_program_on_full_media hal_on_both_cpus "
         "assign_mixed_function use_candidate_for_deleted_source stop_on_old_declaration "
         "allow_bad_candidate_declaration drop_new_include_layer drop_new_include_dialect "
-        "mute_weight_over mute_bundle_budget unordered_outcomes share_mutation_tree ignore_parallel_mark sum_mutation_seconds "
+        "mute_weight_over mute_bundle_budget unordered_outcomes share_mutation_tree ignore_parallel_mark sum_mutation_seconds"
+    ).split(),
+    ("landing_trial_workflow", "pc98"): (
         "skip_unified skip_iso_compare mask_iso_failure drop_ci_image"
     ).split(),
     ("landing_evidence", "local"): (
@@ -207,6 +209,9 @@ FIXED_MUTATIONS = {
 
 
 def verify_fixed_plans(rows, inventory):
+    from copy import deepcopy
+    from functools import lru_cache
+    import yaml
     from tests.support.impact import PPC, impact, select_checks, weekly_configurations
     M = {("x86_media_build", "pc98")}
     I = {("build_identity", "pc98")}
@@ -217,6 +222,7 @@ def verify_fixed_plans(rows, inventory):
     Q = {("ring3_instructions", "pc98")}
     R = {("registry_fields", "local"), ("test_registration", "local")}
     G = R | {("collection_contract", "local"), ("landing_evidence", "local")}
+    trial = {("landing_trial_workflow", "pc98")}
     D = {(name, "local") for name in ("docs_links", "docs_navigation", "docs_source_refs", "docs_status")}
     S = L | K | B | {("src_owner", "local")}
     gfx = {("gfx_provider_boundary", cfg) for cfg in ("pc98", "powermac")}
@@ -257,11 +263,11 @@ def verify_fixed_plans(rows, inventory):
         ("docs/manpages/format.1", M | I, H, P, True, True),
         ("docs/INDEX.md", D, "none", [], False, False),
         ("docs/design/tools/ci/ci_v2.md", D | {("test_registration", "local")}, "none", [], False, False),
-        ("tools/ci/land_gate.py", G, "none", [], False, False),
+        ("tools/ci/land_gate.py", G | trial, "none", [], False, False),
         (iso, set(), "none", [], False, False),
         (gdt + " " + iso, M | I | L | C | K, H, [], False, False),
         ("tools/ci/image/Dockerfile", G, H, P, True, True),
-        ("docs/INDEX.md tools/ci/land_gate.py", D | G, "fd", ["core"], False, False),
+        ("docs/INDEX.md tools/ci/land_gate.py", D | G | trial, "fd", ["core"], False, False),
         ("tests/fs/vfs_mount_route.py", {("vfs_mount_route", c) for c in ("pc98", "powermac")}, "none", [], False, False),
         ("tests/input/input_exec_boundary.py", {("input_exec_boundary", c) for c in ("pc98", "link-sh")}, "none", [], False, False),
     ]
@@ -316,13 +322,20 @@ def verify_fixed_plans(rows, inventory):
         def reset(revision=base):
             git(root, "checkout", "-q", "--detach", revision)
 
+        # The same base registry and deployment manifests recur across plans.
+        # Key by the complete input and give each comparison its own parsed data.
+        parse_registry = lru_cache(maxsize=2)(tomllib.loads)
+        parse_manifest = lru_cache(maxsize=4)(yaml.safe_load)
+
         def plan(previous, head, wanted, products, gate="main", force=False, candidate_rows=None):
             candidate_rows = rows if candidate_rows is None else candidate_rows
             out = root / ".git/fixture-plan"
             argv = ["ci", "plan", "--base", previous, "--gate", gate, "--output", str(out), "--mutate"]
             if force:
                 argv.append("--full")
-            with patch.object(ci, "ROOT", root), patch.object(ci, "load", return_value=candidate_rows), \
+            with patch.object(tomllib, "loads", lambda text: deepcopy(parse_registry(text))), \
+                    patch.object(yaml, "safe_load", lambda data: deepcopy(parse_manifest(data))), \
+                    patch.object(ci, "ROOT", root), patch.object(ci, "load", return_value=candidate_rows), \
                     patch.object(sys, "argv", argv), patch.dict(ci.os.environ, GITHUB_EVENT_NAME="push"), \
                     redirect_stdout(io.StringIO()):
                 check(ci.main() == 0, "candidate CLI plan failed")
@@ -871,15 +884,6 @@ def verify_plan_files(rows, root):
         path.write_text(json.dumps(damaged))
         check(invoke("collect", filtered, *selector, "--plan-file", path) == 2,
               "accepted incorrect placement in filtered plan")
-        image = "ghcr.io/ske-studio/os32-ci@sha256:" + "a" * 64
-        jobs = {job: dict(result="skipped") for job in ("artifacts", "powerpc", "checks-host", "checks-x86")}
-        jobs.update({"plan": dict(result="success", outputs=dict(ci_image=image)), "checks-ppc": dict(result="success")})
-        selected = dict(entries=[["last", "test"]], skipped={}, omitted_products={}, pc98="none", powerpc=[])
-        with (patch.object(ci, "comparison", return_value=selected),
-              patch.dict(ci.os.environ, OS32_JOB_RESULTS=json.dumps(jobs))):
-            check(invoke("collect", filtered, *selector, "--base", "base") == 0, "job results rejected")
-            check(json.loads((filtered / "summary.json").read_text()).get("ci_image") == image,
-                  "lost plan image")
 
 
 def verify_mutation_workers(root):
@@ -932,27 +936,6 @@ def verify_mutation_workers(root):
 
 def verify(config):
     import yaml
-    workflow = yaml.safe_load(Path(".github/workflows/restructure-build.yml").read_text())
-    scripts = [step["run"].splitlines() for step in workflow["jobs"]["artifacts"]["steps"]
-               if step.get("if") == "needs.plan.outputs.pc98 == 'distribution'" and "run" in step]
-    rebuild = 'SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" python3 -B tools/ppc/boot_media.py unified "$RUNNER_TEMP/rebuilt.iso" packages build/out/install-inputs'
-    compare = 'python3 -B tools/ci/compare_install_iso.py images/os32_install.iso "$RUNNER_TEMP/rebuilt.iso"'
-    check(any(rebuild in lines for lines in scripts), "missing independent rebuild")
-    deploy = next((lines for lines in scripts if rebuild in lines and compare in lines[lines.index(rebuild)+1:]), None)
-    check(deploy, "missing rebuilt ISO comparison")
-    # Run the same distribution step twice, changing only the comparator's exit status.
-    stubs = """
-    mkdir() { :; }
-    nproc() { echo 1; }
-    make() { :; }
-    python3() { [[ $2 != tools/ci/compare_install_iso.py ]] || return "$COMPARE_RC"; }
-    test() { :; }
-    """
-    with tempfile.TemporaryDirectory() as tmp:
-        for rc in (0, 1):
-            result = subprocess.run(["/bin/bash", "-eo", "pipefail", "-c", stubs + "\n".join(deploy)],
-                                    cwd=tmp, env=dict(PATH=tmp, CROSS_DIR=tmp, RUNNER_TEMP=tmp, COMPARE_RC=str(rc)))
-            check(result.returncode == rc, "masked ISO comparison failure" if rc else "distribution step failed")
     for component in ("evidence", "evidence/first", "evidence/first/local"):
         verify_link(component)
     verify_placement()

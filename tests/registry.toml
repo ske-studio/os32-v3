@@ -194,11 +194,26 @@ mutations = [{ id = "allow_linked_root", config = "local", replace = "tests/infr
              { id = "unordered_outcomes", config = "local", when = "after_build", replace = "tests/infra/ci.py", old = "pool.map(one, mutations)", new = "reversed(list(pool.map(one, mutations)))", fail = "mutation outcome order" },
              { id = "share_mutation_tree", config = "local", when = "after_build", replace = "tests/infra/ci.py", old = "trees.append(extra)", new = "trees.append(tree)", fail = "mutation trees are shared" },
              { id = "ignore_parallel_mark", config = "local", when = "after_build", replace = "tests/infra/ci.py", old = "if row.get(\"parallel_mutations\")", new = "if True", fail = "unmarked row ran in parallel" },
-             { id = "sum_mutation_seconds", config = "local", when = "after_build", replace = "tests/infra/ci.py", old = "- timing.get(\"mutation_wall\", 0.0)", new = "- sum(m[\"seconds\"] for m in outcomes.values())", fail = "negative normal seconds" },
-    { id = "skip_unified", config = "local", when = "after_build", replace = ".github/workflows/restructure-build.yml", old = "          SOURCE_DATE_EPOCH=\"$SOURCE_DATE_EPOCH\" python3 -B tools/ppc/boot_media.py unified \"$RUNNER_TEMP/rebuilt.iso\" packages build/out/install-inputs", new = "          # omitted", fail = "missing independent rebuild" },
-    { id = "skip_iso_compare", config = "local", when = "after_build", replace = ".github/workflows/restructure-build.yml", old = "          python3 -B tools/ci/compare_install_iso.py images/os32_install.iso \"$RUNNER_TEMP/rebuilt.iso\"", new = "          # omitted", fail = "missing rebuilt ISO comparison" },
-    { id = "mask_iso_failure", config = "local", when = "after_build", replace = ".github/workflows/restructure-build.yml", old = "          python3 -B tools/ci/compare_install_iso.py images/os32_install.iso \"$RUNNER_TEMP/rebuilt.iso\"", new = "          set +e\n          python3 -B tools/ci/compare_install_iso.py images/os32_install.iso \"$RUNNER_TEMP/rebuilt.iso\"\n          set -e", fail = "masked ISO comparison failure" },
-    { id = "drop_ci_image", config = "local", when = "after_build", replace = "tests/infra/ci.py", old = "rows=table, ci_image=ci_image,", new = "rows=table,", fail = "lost plan image" }]
+             { id = "sum_mutation_seconds", config = "local", when = "after_build", replace = "tests/infra/ci.py", old = "- timing.get(\"mutation_wall\", 0.0)", new = "- sum(m[\"seconds\"] for m in outcomes.values())", fail = "negative normal seconds" }]
+
+[[check]]
+id = "landing_trial_workflow"
+x86_seconds = { pc98 = 2 }
+spec = { path = "docs/design/tools/ci/LANDING_TRIAL.md", section = "4　維持する配布検査と変異" }
+subsystem = "infra"
+level = "M"
+sources = [".github/workflows/restructure-build.yml", "tests/infra/ci.py", "tools/ci/land_gate.py", "tools/ci_fetch.sh"]
+environment = "python-yaml"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "PC-98 配布ステップで ISO を独立再生成して比較し、失敗が終了値に反映され、計画の ci_image が集計に残る"
+limits = "配布コマンドは代役で実行。実媒体の内容は比較器の検査で確認"
+gates = ["push", "main"]
+mutations = [
+    { id = "skip_unified", config = "pc98", when = "after_build", replace = ".github/workflows/restructure-build.yml", old = "          SOURCE_DATE_EPOCH=\"$SOURCE_DATE_EPOCH\" python3 -B tools/ppc/boot_media.py unified \"$RUNNER_TEMP/rebuilt.iso\" packages build/out/install-inputs", new = "          # omitted", fail = "missing independent rebuild" },
+    { id = "skip_iso_compare", config = "pc98", when = "after_build", replace = ".github/workflows/restructure-build.yml", old = "          python3 -B tools/ci/compare_install_iso.py images/os32_install.iso \"$RUNNER_TEMP/rebuilt.iso\"", new = "          # omitted", fail = "missing rebuilt ISO comparison" },
+    { id = "mask_iso_failure", config = "pc98", when = "after_build", replace = ".github/workflows/restructure-build.yml", old = "          python3 -B tools/ci/compare_install_iso.py images/os32_install.iso \"$RUNNER_TEMP/rebuilt.iso\"", new = "          set +e\n          python3 -B tools/ci/compare_install_iso.py images/os32_install.iso \"$RUNNER_TEMP/rebuilt.iso\"\n          set -e", fail = "masked ISO comparison failure" },
+    { id = "drop_ci_image", config = "pc98", when = "after_build", replace = "tests/infra/ci.py", old = "rows=table, ci_image=ci_image,", new = "rows=table,", fail = "lost plan image" }]
 
 [[check]]
 id = "collection_contract_regress"
