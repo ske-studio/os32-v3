@@ -921,3 +921,5 @@ sol の照合 r4（~/os32-tmp/run/gfx2-d8-fill-rv1/impl.log。リポジトリの
 - 受入: 出し直しが最大化を解かない・提案の応答にならない・リングの位置を動かさない場合と変異を M2a-2・M2a-4 に足した（§5）。
 - sol の P2 3 件（可視域のほかの打ち切り、色の処理の後を基準にする受入、SCROLL からの再開の共用）は、§5 の「実装の依頼に添える送り項目」の表に書いた。SCROLL の共用は §2.6 の client の commit の行と gfx2_gui_client の受入にも入れた。
 - 状態行を、M2・R1 の埋め直しの確定に直した。
+
+**M2-準 の直しの送り項目 (Opus reviewer の P3、2026-12-12、2ae153afe)。** 拒否の後の put・get が旧 DRAW の sid を使う事の照合 (gfx2_draw_l0 の lifetime) を守る登録の変異が無い。手で RED を確かめた置換 (`g->screen->desc.sid++`、~/os32-tmp/run/gfx2-m2pre-fix/manual.log の 4) を、次に gfx2_draw_l0 に触る段 (M2a-1 か詳細3 の F-3b) で mutations に足す。失効した借用 GX の close は、自分の面の free の負 rc を返して記録を捨て、HAL の面は持ち主の leave まで残る。これは §2.3 の close の行 (やり直す状態を持たない、借用 GX は STALE) のとおり (PM 確認)。
