@@ -554,7 +554,7 @@ static int check_grid(struct gfx2_adapter *a, const struct gfx2_ext_exec *r)
                 unsigned j = 0;
                 while (j < count && seen[j] != shape) ++j;
                 if (j < count) continue;
-                seen[count++] = shape;
+                if (count < sizeof(seen) / sizeof(seen[0])) seen[count++] = shape;
             }
             u32 cpp = gfx2_band_cpp(r, role);
             int rc = gfx2_transfer_check(a, r, role, write, &rect, rect.w * cpp);
