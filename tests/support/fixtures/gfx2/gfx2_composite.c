@@ -1,11 +1,77 @@
 #include "ext2d_surface.h"
 
+static const u32 expected[] = {
+    0,0x7b441103,0xc1381d2f,0xdf59262c,0xdf492130,0x5d330d02,0x5d230806,
+    0x1e110401,0x64151529,0xc148222b,0x7b340c07,0x8226192a,0xff7c2e32
+};
+
+static int create(u8 fmt, u32 *sid)
+{
+    return gfx2_surface_create(device->index, 8, 1, fmt, GFX2_POOL_SYSMEM,
+                               GFX2_USE_RENDER2D, sid);
+}
+
+static int transfer(u32 sid, u8 *bytes, u32 width, u32 pitch, int get)
+{
+    GFX2_Op op = {.data=(uptr)bytes, .pitch=pitch};
+    if (get) {
+        op.op=GFX2_OP_READBACK; op.src=sid; op.sw=width; op.sh=1;
+    } else {
+        op.op=GFX2_OP_HOSTDATA; op.dst=sid; op.dw=width; op.dh=1;
+    }
+    return submit(&op, 1);
+}
+
+static int matches(u32 dst, u32 want)
+{
+    u8 got[4];
+    if (transfer(dst, got, 1, 4, 1)) return 0;
+    for (unsigned i=0; i<4; i++)
+        if (got[i] != (u8)(want >> (8*i))) return 0;
+    return 1;
+}
+
+/* Byte vectors are independent of the host word order and pixel helpers. */
+static int public_pixels(void)
+{
+    u32 src, dst, aux, palette[] = {0, 0x010203};
+    u8 indices[8], old[32], got[32], bits = 0x81;
+    for (int i=0; i<8; ++i) {
+        indices[i] = 1;
+        old[4*i] = 1; old[4*i+1] = old[4*i+2] = 2; old[4*i+3] = 255;
+    }
+    if (gfx2_palette(device->index, 0, 2, palette) ||
+        create(GFX2_FMT_INDEX8, &src) || create(GFX2_FMT_ARGB8888, &dst) ||
+        transfer(src, indices, 8, 8, 0)) return 8;
+    GFX2_Op op = {.op=GFX2_OP_COPY, .src=src, .dst=dst, .sw=8, .sh=1,
+                  .dw=8, .dh=1, .rop=GFX2_ROP_SRCCOPY};
+    if (submit(&op, 1) || !matches(dst, 0xff010203)) return 8;
+    op.op=GFX2_OP_ROP4; op.rop=0xaa66; op.data=(uptr)&bits; op.pitch=1;
+    if (transfer(dst, old, 8, 32, 0) || submit(&op, 1) ||
+        transfer(dst, got, 8, 32, 1)) return 9;
+    for (unsigned i=0; i<32; i++) {
+        const u8 changed[] = {2,0,3,0};
+        if (got[i] != (i<4 || i>=28 ? changed[i%4] : old[i])) return 9;
+    }
+    if (gfx2_surface_free(src) || create(GFX2_FMT_ARGB8888, &src) ||
+        create(GFX2_FMT_A8, &aux)) return 10;
+    u8 red[] = {0,0,64,128}, blue[] = {64,0,0,255}, alpha = 128;
+    GFX2_Composite c = {.h={GFX2_EXT_COMPOSITE,sizeof(c)}, .src=src, .dst=dst,
+        .mask=aux, .mask_kind=GFX2_MASK_A8, .rule=GFX2_RULE_OVER, .w=1, .hgt=1};
+    if (transfer(src, red, 1, 4, 0) || transfer(dst, blue, 1, 4, 0) ||
+        transfer(aux, &alpha, 1, 1, 0) || execute(&c.h) || !matches(dst, 0xff200030) ||
+        gfx2_surface_free(aux) || create(GFX2_FMT_ARGB8888, &aux)) return 10;
+    u8 source[] = {13,41,72,168}, dest[] = {47,29,56,193}, mask[] = {53,103,241,187};
+    c.mask=aux; c.mask_kind=GFX2_MASK_COMPONENT;
+    if (transfer(src, source, 1, 4, 0) || transfer(aux, mask, 1, 4, 0)) return 10;
+    for (c.rule=0; c.rule<=GFX2_RULE_ADD; ++c.rule)
+        if (transfer(dst, dest, 1, 4, 0) || execute(&c.h) ||
+            !matches(dst, expected[c.rule])) return 10;
+    return gfx2_surface_free(aux) || gfx2_surface_free(src) || gfx2_surface_free(dst) ? 10 : 0;
+}
+
 static int rules(void)
 {
-    static const u32 expected[] = {
-        0,0x7b441103,0xc1381d2f,0xdf59262c,0xdf492130,0x5d330d02,0x5d230806,
-        0x1e110401,0x64151529,0xc148222b,0x7b340c07,0x8226192a,0xff7c2e32
-    };
     u32 d, src = 0xa848290d, mask;
     u8 src_bytes[4], dst_bytes[4];
     gfx2_px_write(src_bytes,GFX2_FMT_ARGB8888,src);
@@ -118,5 +184,6 @@ int probe(void)
     int rc = rules();
     if (!rc) rc = planar_aliases();
     if (!rc) rc = argb1555();
+    if (!rc) rc = public_pixels();
     return rc;
 }

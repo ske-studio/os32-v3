@@ -8,7 +8,8 @@ PPC_GFX2_SRC := $(wildcard userland/lib/gfx/v2/*.c) sys/hal/gfx/v2/format.c user
 PPC_GFX2_OBJ := $(addprefix $(PPC_USER_OUT)/gfx2/,$(PPC_GFX2_SRC:.c=.o))
 PPC_GFX2 := $(PPC_USER_OUT)/libos32gfx2.a
 ifeq ($(IMAGE),powermac)
-all: $(PPC_GFX2)
+# Compile the shared diagnostic in the product set. KB_ROOT_BINS selects it for acceptance.
+all: $(PPC_GFX2) $(PPC_USER_OUT)/gfx2ext.o
 endif
 $(PPC_GFX2_OBJ): $(PPC_USER_OUT)/gfx2/%.o: %.c
 	@mkdir -p $(@D)
@@ -86,9 +87,14 @@ $(PPC_USER_OUT)/atadeny.o: userland/diag/ata_deny.c $(SDK_KAPI_HDR) | $(PPC_USER
 $(PPC_USER_OUT)/learnprb.o: userland/diag/learn_probe.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
 	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
 
-PPC_USER_APPS += $(PPC_USER_OUT)/snd2test $(PPC_GUIPROB) $(PPC_USER_OUT)/memstat $(PPC_USER_OUT)/atadeny $(PPC_USER_OUT)/learnprb
+$(PPC_USER_OUT)/gfx2ext.o: userland/diag/gfx2ext.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
+	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
+
+$(PPC_USER_OUT)/gfx2ext.elf: $(PPC_GFX2)
+
+PPC_USER_APPS += $(PPC_USER_OUT)/gfx2ext $(PPC_USER_OUT)/snd2test $(PPC_GUIPROB) $(PPC_USER_OUT)/memstat $(PPC_USER_OUT)/atadeny $(PPC_USER_OUT)/learnprb
 $(addsuffix .elf,$(PPC_USER_APPS)): $(PPC_USER_OUT)/%.elf: $(PPC_USER_CRT) $(PPC_USER_OUT)/%.o $(SDK_TARGET_APP_LINK) sdk/link_guard.py sdk/allocator/check_link_target.py $(PPC_USER_NANO) $(PPC_USER_NANO:.a=.json)
-	$(PPC_USER_LINK) -o $@ $(filter %.o,$^) $(PPC_USER_LIBS)
+	$(PPC_USER_LINK) -o $@ $(filter %.o,$^) $(filter $(PPC_GFX2),$^) $(PPC_USER_LIBS)
 
 $(addsuffix .raw,$(PPC_USER_APPS)): $(PPC_USER_OUT)/%.raw: $(PPC_USER_OUT)/%.elf
 	$(OBJCOPY) -O binary $< $@

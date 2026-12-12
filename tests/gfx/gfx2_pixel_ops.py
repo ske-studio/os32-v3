@@ -25,7 +25,8 @@ def verify(config):
     if pc:
         run_host("gfx2_pixel_ops", SOURCES, {2: "ROP3 truth table", 3: "pattern phase",
                  4: "raw keys and pitch", 5: "converted source and ROP4 mask",
-                 6: "indexed destination tie"}, gc_sections=True)
+                 6: "indexed destination tie", 7: "bilinear center and clip",
+                 8: "final alpha quantization"}, gc_sections=True)
         run_host("gfx2_pixel_pool", [*units, fixture / "gfx2_pixel_gf_caps.c"], POOL_ERRORS,
                  gc_sections=True, cflags=flags)
         return

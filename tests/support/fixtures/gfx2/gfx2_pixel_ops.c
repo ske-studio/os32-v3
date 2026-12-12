@@ -95,6 +95,9 @@ static int scaled(void)
         read_op(g,2,1,result,3)
     };
     if (submit(ops,2) || result[0]!=100 || result[1]!=200 || result[2]!=77) return 7;
+    ops[0].dx=0;
+    ops[1].sw=3;
+    if (submit(ops,2) || result[0]!=0 || result[1]!=100 || result[2]!=200) return 7;
     u8 premul[4]={0,0,15,128}, black[2]={0}, rgb[2]={0};
     u32 s=alias(premul,1,1,GFX2_FMT_ARGB8888,4,GFX2_ROLE_CLIENT);
     u32 d=alias(black,1,1,GFX2_FMT_RGB565,2,GFX2_ROLE_DISPLAY);

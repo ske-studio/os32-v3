@@ -6708,6 +6708,7 @@ config_sources = { pc98 = [
   "userland/diag/gfx2_i3.c",
   "userland/diag/gfx2_rh.c",
   "userland/diag/gfx2draw.c",
+  "userland/diag/gfx2ext.c",
   "userland/diag/gfx_demo200.c",
   "userland/diag/gui_busy.c",
   "userland/diag/gui_call_test.c",
@@ -8273,6 +8274,7 @@ config_sources = { pc98 = [
   "userland/diag/gfx2_i3.c",
   "userland/diag/gfx2_rh.c",
   "userland/diag/gfx2draw.c",
+  "userland/diag/gfx2ext.c",
   "userland/diag/gfx_demo200.c",
   "userland/diag/gui_busy.c",
   "userland/diag/gui_call_test.c",
@@ -18271,7 +18273,7 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "packed display transitions, restoration, INDEX8 transfers, sparse presents and row width limits。raw INDEX8 親と TrueColor DRAW 親の復帰時に保存色 256 件を照合"
+expect = "packed display transitions, restoration, INDEX8 transfers, sparse presents (old dirty holes and outside marker) and row width limits。raw INDEX8 親と TrueColor DRAW 親の復帰時に保存色 256 件を照合"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
 gates = ["push", "main"]
 mutations = [
@@ -18281,6 +18283,7 @@ mutations = [
   { id = "gfx2_packed_window_planar_limit", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/window_copy.c", old = "!draw->screen.display_fmt && y < src.h", new = "y < src.h", fail = "FAIL packed drawing case 41" },
   { id = "gfx2_packed_no_sw_check", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/plan_actual.c", old = "rc = gfx2_packed_check(a, e, &e->how);", new = "rc = 0;", fail = "FAIL packed drawing case 42" },
   { id = "gfx2_packed_sparse_clip", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/packed_sw.c", old = "if (dst && sparse) changed->rect(changed->ctx, &run);", new = "if (dst && sparse) changed->rect(changed->ctx, &clip);", fail = "FAIL packed drawing case 42" },
+  { id = "gfx2_packed_transparent_clear", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/packed_sw.c", old = "if (set || !transparent) continue;", new = "if (set || !transparent) continue; if (dst) dst->dirty[y * ((dst->screen.draw.w + 7u) / 8u) + (clip.x+i)/8] &= ~(0x80u >> ((clip.x+i)&7));", fail = "FAIL packed drawing case 44" },
   { id = "gfx2_packed_copy_forward", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/packed_sw.c", old = "op->dy > op->sy", new = "0", fail = "FAIL packed drawing case 45" },
   { id = "gfx2_packed_no_width_limit", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/packed_sw.c", old = "(u32)ex->clip.w > GFX2_SW_ROW_BYTES", new = "0", fail = "FAIL packed drawing case 47" },
   { id = "gfx2_cui_post_shutdown_state", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core_shutdown.inc", old = "    if (g_backend && g_backend->shutdown) g_backend->shutdown();\n    if (display_provider_restore_fallback(g_backend)) {\n        gfx_current_height = GFX_HEIGHT;\n        gfx_flip_enabled = gfx_display_page = 0;\n        /* The selected output is now 98 even while GeForce remains usable. */\n        gfx_select_mode(DISPLAY_FALLBACK_BACKEND, 0);\n        g_backend = DISPLAY_FALLBACK_BACKEND;\n        int rc = gfx2_register_selected();\n        gfx_bind_client();\n        if (rc) {\n            /* Restore the console with graphics leases still unpublished. */\n            display_provider_console_return();\n            return bound ? OS32_ERR_IO : 0;\n        }\n    } else {\n        if (a0) gfx2_detach_stopped_heads(a0);\n    }\nrebind:\n    gfx2_planar_head_mode(a0, 0);\n    if (bound)\n        for (u32 h = 0; h < a0->heads; h++) gfx2_binding_release(a0, &a0->head[h].binding);\n    gfx_reinit_surfaces(1);\n    display_provider_console_return();\n    return bound && a0->state == GFX2_AD_LOST_HELD ? OS32_ERR_IO : 0;", new = "    if (g_backend && g_backend->shutdown) g_backend->shutdown();\n    bool held = a0 && a0->state == GFX2_AD_LOST_HELD;\n    if (display_provider_restore_fallback(g_backend)) {\n        gfx_current_height = GFX_HEIGHT;\n        gfx_flip_enabled = gfx_display_page = 0;\n        /* The selected output is now 98 even while GeForce remains usable. */\n        gfx_select_mode(DISPLAY_FALLBACK_BACKEND, 0);\n        g_backend = DISPLAY_FALLBACK_BACKEND;\n        int rc = gfx2_register_selected();\n        gfx_bind_client();\n        if (rc) {\n            /* Restore the console with graphics leases still unpublished. */\n            display_provider_console_return();\n            return bound ? OS32_ERR_IO : 0;\n        }\n    } else {\n        if (a0) gfx2_detach_stopped_heads(a0);\n    }\nrebind:\n    gfx2_planar_head_mode(a0, 0);\n    if (bound)\n        for (u32 h = 0; h < a0->heads; h++) gfx2_binding_release(a0, &a0->head[h].binding);\n    gfx_reinit_surfaces(1);\n    display_provider_console_return();\n    return bound && held ? OS32_ERR_IO : 0;", fail = "FAIL packed display transition" },
@@ -20850,7 +20853,7 @@ sources = [
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "公開 submit で全 ROP3、ROP4 の両端 bit、8×8 の柄、変換前の双鍵、pitch、異形式と量子化を照合。両 CPU で通常 S の作成・PUT・GET、pool 別の形式、公開 caps と確保失敗を照合。"
+expect = "公開 submit で全 ROP3、ROP4 の両端 bit、8×8 の柄、変換前の双鍵、pitch、異形式と量子化、双線形の中心と clip、ALPHA の最終 565 を照合。両 CPU で通常 S の作成・PUT・GET、pool 別の形式、公開 caps と確保失敗を照合。"
 limits = "ILP32 の模型提供者による通常面の submit。実機と DRAW は対象外。"
 gates = ["push", "main"]
 mutations = [
@@ -20860,6 +20863,8 @@ mutations = [
   { id = "gfx2_pixel_ops_fmt_surface", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/caps.c", old = "c.fmt_surface |= sysmem_formats;", new = "c.fmt_surface |= 0;", fail = "FAIL public format caps" },
   { id = "gfx2_pixel_ops_fmt_render2d", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/caps.c", old = "c.fmt_render2d |= sysmem_formats;", new = "c.fmt_render2d |= 0;", fail = "FAIL public format caps" },
   { id = "gfx2_pixel_ops_fmt_src_stretch", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/caps.c", old = "c.fmt_src_stretch |= sysmem_formats;", new = "c.fmt_src_stretch |= 0;", fail = "FAIL public format caps" },
+  { id = "gfx2_pixel_ops_center", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/sw_stretch.c", old = "return f < 32768u ? 0 : (u32)(f - 32768u);", new = "return (u32)f;", fail = "FAIL bilinear center and clip" },
+  { id = "gfx2_pixel_ops_early565", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/sw_alpha.c", old = "u32 sc = shift == 24 ? a : (s >> shift) & 255u;", new = "u32 sc = shift == 24 ? a : (s >> shift) & 255u; if (ex->dv.fmt == GFX2_FMT_RGB565 && shift != 24) sc &= shift == 8 ? 0xfc : 0xf8;", fail = "FAIL final alpha quantization" },
   { id = "gfx2_pixel_ops_truth", config = "pc98", when = "after_build", replace = "lib/gfx2_pixel.h", old = "(i & 4 ? p : ~p) & (i & 2 ? s : ~s)", new = "(i & 2 ? p : ~p) & (i & 4 ? s : ~s)", fail = "FAIL ROP3 truth table" },
   { id = "gfx2_pixel_ops_raw_key", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/sw_ckey.c", old = "sv <= op->skey.x", new = "sv < op->skey.x", fail = "FAIL raw keys and pitch" },
   { id = "gfx2_pixel_ops_padding", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended_2d.c", old = "(u8 *)(uptr)op->data + y * op->pitch", new = "(u8 *)(uptr)op->data + y * op->sw * cpp", fail = "FAIL raw keys and pitch" },
@@ -21235,15 +21240,18 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "公開 359 で 13 規則と成分 coverage の既知色、A8 の六つの値で定色と面の一致、ARGB1555 の透明色、4 面 alias の拒否を照合。"
+expect = "両 CPU で公開 create・PUT・COPY/ROP4/合成・GET の byte 列、公開 359 で 13 規則と成分 coverage の既知色、A8 の六つの値で定色と面の一致、ARGB1555 の透明色、4 面 alias の拒否を照合。"
 limits = "host の ILP32 面と同期 CPU 経路。"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_public_copy_cpp", config = "powermac", when = "after_build", replace = "sys/hal/gfx/v2/sw_copy.c", old = "if (sv->fmt != dv->fmt) return gfx2_sw_ckey(ex, touched);", new = "/* copy using the source cpp */", fail = "FAIL public converted COPY" },
+  { id = "gfx2_public_rop4_index", config = "powermac", when = "after_build", replace = "sys/hal/gfx/v2/sw_rop4.c", old = "rc = gfx2_convert_src(ex, src, &src);", new = "rc = 0;", fail = "FAIL public converted ROP4" },
   { id = "gfx2_composite_planar_dst", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended_2d.c", old = "if (!valid_2d_format(e->dst, gfx2_surface_format(a, e->dst))) return OS32_ERR_INVAL;", new = "if (gfx2_surface_format(a, e->dst) > GFX2_FMT_L8) return OS32_ERR_INVAL;", fail = "FAIL planar composite aliases" },
   { id = "gfx2_composite_planar_src", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended_2d.c", old = "!valid_2d_format(e->src, gfx2_surface_format(a, e->src))) return OS32_ERR_INVAL;", new = "gfx2_surface_format(a, e->src) > GFX2_FMT_L8) return OS32_ERR_INVAL;", fail = "FAIL planar composite aliases" },
   { id = "gfx2_composite_argb1555", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/composite.c", old = "if (e->dv.fmt == GFX2_FMT_ARGB1555 && !(out >> 31)) out = 0;", new = "/* Keep RGB when the packed alpha is zero. */", fail = "FAIL ARGB1555 transparent color" },
   { id = "gfx2_composite_mask_alpha", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/composite.c", old = "(coverage >> shift) & 255", new = "coverage >> 24", fail = "FAIL component mask rules" },
   { id = "gfx2_composite_swap", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/composite.c", old = "blend_factors(rule, a, dst >> 24, &fs, &fd)", new = "blend_factors(rule, a, dst >> 24, &fd, &fs)", fail = "FAIL component mask rules" },
+  { id = "gfx2_composite_early565", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/composite.c", old = "if (!blend(c->rule, src, coverage, dst, &out))", new = "if (e->dv.fmt == GFX2_FMT_RGB565) src &= 0xfff8fcf8u; if (!blend(c->rule, src, coverage, dst, &out))", fail = "FAIL final quantization" },
   { id = "gfx2_composite_double_alpha", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/composite.c", old = "((src >> shift) & 255) * k", new = "gfx2_div255(((src >> shift) & 255) * (src >> 24)) * k", fail = "FAIL component mask rules" },
 ]
 

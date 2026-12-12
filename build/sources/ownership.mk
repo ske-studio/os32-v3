@@ -1142,6 +1142,7 @@ OWN_COMPILE += userland/diag/fp_stop.c|pc98
 OWN_COMPILE += userland/diag/gfx200_test.c|pc98
 OWN_COMPILE += userland/diag/gfx2_i1.c|pc98
 OWN_COMPILE += userland/diag/gfx2_i2.c|pc98
+OWN_COMPILE += userland/diag/gfx2ext.c|pc98|powermac
 OWN_COMPILE += userland/diag/gfx2_i3.c|pc98
 OWN_COMPILE += userland/diag/gfx2_rh.c|pc98
 OWN_COMPILE += userland/diag/gfx2draw.c|pc98

@@ -22,7 +22,7 @@ static void record(enum event e)
     events[nevents++]=e;
 }
 static unsigned row_calls, row_writes, single_writes, present_calls;
-static struct gfx2_rect shown[2];
+static struct gfx2_rect shown[5];
 static unsigned bind_count,release_count,set_count,pal_count,last_present;
 static int bind_rc,set_rc;
 static void *last_release;
@@ -122,7 +122,7 @@ static int rows(void *ctx,u32 write,const struct gfx2_rect *r,u8 *p,u32 pitch)
     return 0;
 }
 static int show(void *ctx,const struct gfx2_rect *r) {
-    if (present_calls < 2) shown[present_calls] = *r;
+    if (present_calls < sizeof(shown)/sizeof(shown[0])) shown[present_calls] = *r;
     present_calls++;
     record(PRESENT);
     last_rect=*r;
@@ -252,6 +252,10 @@ static void packed_commands(u32 draw, struct gfx2_surf *s, u32 gen)
         return;
     }
     if (TEST==43) image[2*16+6]=9;
+    if (TEST==44) {
+        const u8 keys[] = {5,6,7,8,9};
+        kmemcpy(image, keys, sizeof(keys));
+    }
     if (TEST==45) image[1*16+2]=image[2*16+3]=7;
     check(!issue(&put,gen) && !gfx2_present_draw(0,0,0,0,640,32),"initial image");
     if (TEST==46) {
@@ -287,6 +291,29 @@ static void packed_commands(u32 draw, struct gfx2_surf *s, u32 gen)
     present_calls=0;
     if (TEST==44) {
         check(row_calls==calls && !gfx2_present_draw(0,0,0,0,640,32) && !present_calls,"transparent MONO");
+
+        /* A previously dirty hole and a pending pixel outside the first present. */
+        raw_fill(0xa7);
+        fill.dy=1; fill.dx=4;
+        check(!issue(&fill,gen),"old dirty hole");
+        fill.dx=14;
+        check(!issue(&fill,gen),"outside marker");
+        check(!issue(&op,gen),"transparent over old dirty");
+        op.dh=1; op.dx=1; bits[0]=0x82;
+        GFX2_Op copy={.op=GFX2_OP_COPY,.dst=draw,.src=draw,.rop=GFX2_ROP_SRCCOPY,
+            .flags=GFX2_F_SRCKEY,.skey={6,8},.dx=9,.dy=1,.sw=5,.dw=5,.sh=1,.dh=1};
+        check(!issue(&op,gen) && !issue(&copy,gen),"same row MONO and keyed COPY");
+        const u8 expected[]={0xa7,200,0xa7,0xa7,15,0xa7,0xa7,200,0xa7,5,0xa7,0xa7,0xa7,9,0xa7,0xa7};
+        check(!gfx2_present_draw(0,0,0,1,14,1) && present_calls==5 &&
+              !memcmp(front[0]+DRAW_PITCH,expected,16),"old dirty and clean holes");
+        const int positions[]={1,4,7,9,13};
+        for (unsigned i=0; i<5; ++i)
+            check(shown[i].x==positions[i] && shown[i].y==1 &&
+                  shown[i].w==1 && shown[i].h==1,"same row present intervals");
+        present_calls=0;
+        check(!gfx2_present_draw(0,0,0,0,640,32) && present_calls==1 &&
+              shown[0].x==14 && shown[0].y==1 && shown[0].w==1 && shown[0].h==1 &&
+              front[0][DRAW_PITCH+14]==15,"remaining outside marker");
         return;
     }
     check(row_writes==writes+4 && single_writes==4,"four sparse writes");

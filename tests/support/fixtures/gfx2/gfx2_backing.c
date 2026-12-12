@@ -18,9 +18,10 @@ void gfx2_binding_release(struct gfx2_adapter *a, struct gfx2_binding *b) { if (
 #include "redir_access.h"
 
 #ifdef GFX2_PIXEL_POOL_FIXTURE
-static u8 pixel_page[PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
+/* Three simultaneous SYSMEM surfaces, allocator advances by two pages. */
+#define PAGES 5u
+static u8 pixel_page[PAGES * PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
 #define PHYS V2P(pixel_page)
-#define PAGES 1u
 #else
 #define PHYS 0xa00000u
 #endif

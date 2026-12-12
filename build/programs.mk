@@ -4,7 +4,7 @@
 
 # === ベースプログラム (単体ソースファイル → 自動ビルド) ===
 C_CMDS = $(wildcard userland/cmds/*.c)
-C_TESTS = $(filter-out userland/diag/tickprobe.c userland/diag/ata_deny.c userland/diag/learn_probe.c userland/diag/gfx2_i2.c userland/diag/hwscroll_probe.c userland/diag/gfx200_test.c userland/diag/gfx_demo200.c userland/diag/blit_test.c userland/diag/blit_test2.c userland/diag/demo_tile.c userland/diag/tile_bench.c userland/diag/rotate_test.c userland/diag/db_test.c userland/diag/dbq.c userland/diag/e2test.c userland/diag/math_test.c userland/diag/input_test.c userland/diag/asset_test.c userland/diag/asset_demo.c userland/diag/ecs_test.c userland/diag/save_test.c userland/diag/mgx_test.c userland/diag/kbd_echo.c userland/diag/ring3_hello.c userland/diag/ring3_fault.c userland/diag/ring3_guard.c userland/diag/kstr_bench.c, $(wildcard userland/diag/*.c))
+C_TESTS = $(filter-out userland/diag/tickprobe.c userland/diag/ata_deny.c userland/diag/learn_probe.c userland/diag/gfx2_i2.c userland/diag/gfx2ext.c userland/diag/hwscroll_probe.c userland/diag/gfx200_test.c userland/diag/gfx_demo200.c userland/diag/blit_test.c userland/diag/blit_test2.c userland/diag/demo_tile.c userland/diag/tile_bench.c userland/diag/rotate_test.c userland/diag/db_test.c userland/diag/dbq.c userland/diag/e2test.c userland/diag/math_test.c userland/diag/input_test.c userland/diag/asset_test.c userland/diag/asset_demo.c userland/diag/ecs_test.c userland/diag/save_test.c userland/diag/mgx_test.c userland/diag/kbd_echo.c userland/diag/ring3_hello.c userland/diag/ring3_fault.c userland/diag/ring3_guard.c userland/diag/kstr_bench.c, $(wildcard userland/diag/*.c))
 C_SYSTEM = $(filter-out userland/system/lz4.c userland/system/cdinst.c $(INST_SHARED_SRC), $(wildcard userland/system/*.c))
 # cdinst / install が共有する hd0 の検査と書き込み (票 TASK_HDD_INSTALL 段 2)。
 # main を持たないので単体のプログラムにはしない (下の INST_OBJ でリンクする)
@@ -410,6 +410,7 @@ endef
 $(eval $(call DEFINE_TEST,sndl_test,$$(LIBDIR)/libos32sndl.a,,userland/diag))
 $(eval $(call DEFINE_TEST,mmtimetest,$$(LIBMMTIME_OBJ),$$(INC_libmmtime),userland/diag))
 
+$(eval $(call DEFINE_TEST,gfx2ext,$$(GFX2_OBJ),,userland/diag))
 $(eval $(call DEFINE_TEST,gfx2_i2,$$(GFX_OBJ),$$(INC_libos32gfx),userland/diag))
 
 $(eval $(call DEFINE_TEST,hwscroll_probe,$$(GFX_OBJ),$$(INC_libos32gfx),userland/diag))
@@ -760,7 +761,7 @@ $(BUILD_OUT)/fmscore.img: userland/diag/soft86_score.asm
 $(BUILD_OUT)/int80.img: tools/gen_v86_int80.py
 	python3 $< --out $@
 
-programs: mmtimetest gfx2_i2 hwscroll_probe libs $(DBG_OBJ) programs_base sh bench cdinst lz4_cmd bench_scale2x faultprobe ring3_hello ring3_fault ring3_guard hello_r3 gfx200_test gfx_demo200 blit_test blit_test2 demo_tile tile_bench rotate_test db_test dbq e2test sqlite_standalone math_test input_test kbd_echo asset_test asset_demo ecs_test save_test mgx_test kstr_bench hello_gfx_rust alloc_demo_rust math_test_rs_rust font_test_rust gui_demo_rust gdi_test_rust lease_test_rust gui_bench_rust v12_api_test_rust filer_rust edit_gui_rust about_rust gshell shlib
+programs: mmtimetest gfx2_i2 gfx2ext hwscroll_probe libs $(DBG_OBJ) programs_base sh bench cdinst lz4_cmd bench_scale2x faultprobe ring3_hello ring3_fault ring3_guard hello_r3 gfx200_test gfx_demo200 blit_test blit_test2 demo_tile tile_bench rotate_test db_test dbq e2test sqlite_standalone math_test input_test kbd_echo asset_test asset_demo ecs_test save_test mgx_test kstr_bench hello_gfx_rust alloc_demo_rust math_test_rs_rust font_test_rust gui_demo_rust gdi_test_rust lease_test_rust gui_bench_rust v12_api_test_rust filer_rust edit_gui_rust about_rust gshell shlib
 
 # === KAPI ヘッダ依存 ===
 userland/%.o: $(SDK_KAPI_HDR)
