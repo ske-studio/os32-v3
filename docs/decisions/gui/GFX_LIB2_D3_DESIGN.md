@@ -493,7 +493,7 @@ if (ex->planemask != fullmask) {
 |F-1a（helper の直の照合）|fixture が gfx2_band_shape・gfx2_band_rect を直に呼ぶ（80B の STRETCH・ALPHA の ex を gfx2_ext_exec に包んだ形。面は記述だけで、製品の経路・転送・提供者は通さない）。異形式（src が XRGB・dst が INDEX8、幅 4096）と 4:1 の縮小で、格子の全断片について、役ごとの標本の byte 数が 16383 B 以下で tile_bytes に収まり、標本の矩形は元の矩形の中。XRGB の双線形の STRETCH で幅 4096 → 2459（高さ 1）は、bw が 2459 → 1229（切捨ての半分）になり、断片の幅は 1229・1229・1（横の端数）、src の標本の幅は 2047・2048・2、tile_bytes の src は全断片の最大（2048 画素の 8192 B）。密な出力（等寸の定色の Src）の INDEX8 の幅 127・高さ 259 は、bh が 259 → 129（127 × 129 = 16383 B ちょうど）になり、断片の高さは 129・129・1（縦の端数）、bw は 127 のまま。gfx2_band_rect の戻りは、§2.1 の式で断片の両端の画素が引く標本（フィルタ付きは隣の標本まで、端は clamp）と一致する。|先頭の断片の標本の量で予約する、半分を切上げにする、高さより先に幅を縮める。|
 |F-1b（模型の DRAW。照会と GET の一致）|模型の提供者（CPU から見えない通常の V を持ち、check と readback が受けた私有 exec の矩形と pitch を記録する）と、模型の packed の DRAW（INDEX8、幅 641 以上。rows が受けた矩形を記録する）。80B の双線形の STRETCH で、XRGB の V の (0,0,2564,8) を DRAW の幅 641・高さ 2 へ（4:1 の縮小。鍵と柄は無しで密）。bh は 2 → 1、bw は 641 → 320 になり、断片は幅 320・320・1（横の端数）× 2 行の 6 つ。src の GET は断片ごとに多行の矩形 1 つで、V の座標で (1,1,1278,2)・(1281,1,1278,2)・(2561,1,2,2)・(1,5,1278,2)・(1281,5,1278,2)・(2561,5,2,2)、帯の pitch は幅 × 4。発行前の照会（走査 1 と 361）が check に出した READBACK の（幅・高さ）の集合は 1278 × 2 と 2 × 2 の 2 つで、実行の readback の集合と一致し、実行の矩形は上の 6 つ。tile_bytes の src は 10224 B（1278 × 2 × 4）で、帯の末尾の番兵は不変。DRAW への PUT は断片の矩形 6 つの rows で、画素は、同じ命令を CPU から見える面で HAL の SW に掛けた参照と一致する。V の check が 2 × 2 の形だけ NOSYS を返す模型では、361 は 0/how=0、submit は発行前 NOSYS で、readback と rows の呼出しは 0。照会の回数は、361 の 1 回の呼出しと、1 命令の submit の走査 1 のそれぞれで、V の check に READBACK の 1278 × 2 と 2 × 2 が 1 回ずつ（照会を呼ぶ所は gfx2_plan_band の 1 つ）。|GET を 1 行ずつに割る、照会を帯の 1 行の形で出す、照会を先頭の断片の形だけで出す、gfx2_plan_band を走査 1 の後にもう一度呼ぶ。|
 |F-1a・F-3a|途中の故障と再送。疎な出力の拡張（鍵つきの MASKED_ROP の COPY と、mask 付きの OVER）で、1 本目の PUT が成功した後の 2 本目の PUT に NOSYS・NOSPC・IO をそれぞれ注入 → raw359 はどれも IO、adapter は LOST、1 本目の区間だけが書かれて通知済み。GX の gfx2_draw_extended は IO を返して T を呼ばず（T の呼出し 0 回）、済んだ区間は 1 回だけ描かれている（OVER が二重に掛かっていない）。発行前の辺の不適合は NOSYS で書込み 0、GX は T を 1 回。|途中の NOSYS をそのまま返す、IO の後に T へ進む、途中の故障で LOST にしない。|
-|F-3c|入口ごとの広い幾何。幅 70000 の STRETCH（面に入るのは 100 画素）、端点が −40000 と 40000 の LINE、dx=−40000 から始まる MONO、広い ALPHA → 先行の queue を flush・待ちの後、元の値のまま T で実行し、画素は同じ幾何の参照と一致（帯幅を倍率の分母にしない、線の誤差列と mono の bit の原点が元の値のまま）。dx=−40000・幅 50000 の FILL と COPY、同じ位置の PUT → 面に切ってから queue に積まれ（T の呼出し 0 回）、COPY の src と PUT の入力が切った量だけ進んでいる。切って空になる FILL・COPY・PUT は成功で発行 0。寸法 0・元の矩形が元面の外・入力長の不足・面の外の GET は INVAL で発行 0。面の記述の幅を 40000 にした service 表の模型で、x が 32768 以上の断片が要る T は、最初の PUT の前に NOSYS（cast した座標の発行 0）。|広い幾何を cast して queue に積む、広い幾何を INVAL にする、切った時に src か入力を進めない、線・拡縮を切ってから積む。|
+|F-3c|入口ごとの広い幾何。幅 70000 の STRETCH（面に入るのは 100 画素）、端点が −40000 と 40000 の LINE、dx=−40000 から始まる MONO、広い ALPHA → 先行の queue を flush・待ちの後、元の値のまま T で実行し、画素は同じ幾何の参照と一致（帯幅を倍率の分母にしない、線の誤差列と mono の bit の原点が元の値のまま）。dx=−40000・幅 50000 の FILL と PUT、幅 40000 の模型で dx=−32767・幅 40000・元 sx=0 の COPY → 面に切ってから queue に積まれ（T の呼出し 0 回）、COPY は sx=32767・幅 1031 で鍵を保持し、PUT の入力が切った量だけ進んでいる。切って空になる FILL・COPY・PUT は成功で発行 0。寸法 0・元の矩形が元面の外・入力長の不足・面の外の GET は INVAL で発行 0。面の記述の幅を 40000 にした service 表の模型で、x が 32768 以上の断片が要る T は、最初の PUT の前に NOSYS（cast した座標の発行 0）。|広い幾何を cast して queue に積む、広い幾何を INVAL にする、切った時に src か入力を進めない、線・拡縮を切ってから積む。|
 |F-3b|queue の命令が NOSYS で T に回る時（CPU から見えない V 宛の鍵つき COPY・STRETCH・ALPHA・LINE）、面は op の sid から、色表はその時点の表から引かれ、CPU から見える面に同じ命令を HAL の SW で実行した GET と一致する。借用 GX の面と screen も sid から引ける。GX の REUSE の作成は、1 画素と帯の 1 行の PUT・GET の 4 通りの照会のどれかが how=0 なら S に落ちる。|T の面を sid でなく最後に使った面から取る、片方向だけの V を再利用面に選ぶ。|
 |F-3d|最後の受入。同じ幾何・同じ入力で、HAL の SW（CPU から見える S）と GX の T（見えない V）の GET が一致: 等倍でない STRETCH（最近傍とフィルタ付き、拡大と 4:1 の縮小）、ALPHA、COMPOSITE の 13 規則、部分 mask の MASKED_ROP。段 D-b から F-3b の前まで NOSYS だった「見えない通常の V 宛の STRETCH」が、この段では SDK の入口から通る。両 CPU のゲスト gfx2ext の拡張の部が同じ表示で終わる。|T の丸めを HAL と変える、縮小の標本を帯ごとに取り直す。|
 |D-b（直接の 361）・P2-2|非 CPU 可視の実 V に対する 361 の密な RGB565 の HOSTDATA は幅 32（行 64 B）・pitch=64、255/256行を直接照会し、PCI staging 無しで 255 行（16320 B）は HW、256 行（16384 B。IFC の総量の条件を外れる）は NOSPC。staging 有りでは 256 行も HW で、転送は PCI の側。1 画素の HOSTDATA（2 B。IFC の最小の行幅 4 B に足りない）も staging 無しで NOSPC。INDEX8 の V は IFC の形式を持たない（G/accel_surface.c の formats の ifc が 0）ので、255 行でも staging 無しは NOSPC、staging 有りは HW で転送は PCI の側。transfer_ifc が真で面が IFC・2D の条件を外す形（fixture が面の記述の pitch を外す）は、361 が 0/how=0（可視でない V）で、直に呼んだ emit は発行 0 の同じ戻り。READBACK は staging 無しで NOSPC。照会の中の発行・待ち・staging への書込みは 0。|IFC 総量条件を落とす、適合と転送で別の述語を使う、判定の中で staging に書く。|
@@ -786,3 +786,81 @@ D-d の直しの追記 (Opus reviewer の P3、2026-12-12)。回収のきっか�
 **F-1a の直しの送り項目 (Opus reviewer の P3、2026-12-12、19222e270)。** check_grid は、1 回の照会の中で役・方向・幅・高さが同じ帯の照会を省く (各軸の先頭と短い末尾の 4 通りだけを照会する)。これは「提供者の照会は、範囲の判定を除けば帯の位置に依らない」ことを前提にしている (今の GF・v1 の提供者は成り立つ)。位置で判定が変わる提供者 (64 KB の境界 [HW2]・窓の位置など) を足す段では、この前提を確かめ、成り立たないなら省く条件に位置を足す。
 
 **F-1b の追従の送り項目 (Opus reviewer の P3、2026-12-13)。** F-1b の直しで check_grid が照会するのは V の辺 (PCI・IFC) だけになり、gfx2_transfer_check の先頭の「EDGE_NONE・EDGE_CPU・EDGE_ROWS は 0」は唯一の呼び手から届かない。動きは同じ。§2.3「辺の照会の所」の手順 3 の「EDGE_NONE でない辺ごとに照会」の字面と合わないので、次に transfer_rows.c か plan_actual.c に触る段で、手順 3 を「V の辺 (PCI・IFC) だけ、CPU と D の辺は照会を持たない」に直すか、gfx2_transfer_check の先頭を「V の辺でなければ 0」の 1 本にまとめる。
+
+**F-3c の実装で見つかった食い違いの埋め (PM 決定 2026-12-13、astra 起草・sol 照合)。**
+
+① §5 の F-3c の COPY の値「dx=−40000、幅 50000」は、左を切った後の sx が 40000 以上になり、GFX2_Op.sx (signed short、上限 32767) で表せないので出せない。値を「幅 40000 の模型、dx=−32767、幅 40000、元 sx=0」に直す (切った後の sx=32767、幅 1031、鍵の保持を観測する)。FILL・PUT の値は今のまま。
+
+② 共通の画素の式 lib/gfx2_pixel.h の gfx2_px_position と gfx2_px_span は、広い寸法 (SDK の広い入口の dst が 65535 を超える時) で u32 の積と余りのずらしが一周する (幅 70000・filter で 7/100、幅 1,100,000 で 100/100 の不一致)。直し方は案 B (32 ビットの商と余りで計算し、画素と標本の矩形で共用。除算の helper を足さない) とする。dst ≤ 65535 は今の関数のままで、HAL の sw_stretch・sw_alpha・plan_actual は変えない。受入に、幅 70000 と 1,100,000 の照合、境界 dst=INT_MAX・src=3・i=dst−2、左右の端のクランプの直接の照合を足す。変異は、画素の側は座標の直接の照合で、矩形の側は発行前の GET の照会で落とす (sol の照合)。起草の全文は次のとおり。
+
+基点 51daba324622f16d01ae0d05fba35a00c37dec59。採否は PM・設計者に委ねる。**案 B を推奨**。変更候補は lib/gfx2_pixel.h の整数関数、userland/lib/gfx/v2/band.c の T の呼出し、gfx2_gx_band の受入。HAL、raw ABI、§2.4 の発行条件、他の入口を維持する。
+
+**軸ごとの契約と原因
+
+§2.1 の中心位置を 16.16 で表すと V = floor((2i+1) × src × 32768 / dst)。最近傍と ALPHA は V、双線形は max(0,V−32768) を使う。整数部が元位置、双線形の次点は元の最終画素まで、重みは小数部の上位 8 bit。横→縦の丸めは従来どおり。§2.3 の T は先行命令の同期後、切る前の原点から i を取り、元の倍率を保つ。縦も同じ。
+
+- sdk/include/os32/os32_gfx2.h の GFX2_Op の sw/sh/dw/dh は u16。拡縮は 1..65535、0 ≤ i < dst。lib/gfx2_pixel.h の n=i×src は最大 65534×65535、rem=2(n mod dst)+src は最大 196603、(rem mod (2dst)) << 15 は最大 131069×32768。全て u32 に収まる。n=q×dst+r を代入すると現行の整数部と分率の和は V に等しい。
+- F-3c の GXRect は i32。正寸法かつ終端の和が表現可能で、元は inside が面内を要求する。GFX2_SurfaceDesc.w/h は u16、gfx2_draw_create も上限 65535。従って src ≤ 65535、dst ≤ 2147483647。V < src×65536 なので戻り値は u32 でよい。元面まで i32 全域に広げる場合は位置の表現から再設計が要る。
+- src=4096、dx=100−dst。dst=70000 の x=13 は i=69913、余り 131392 を左に 15 桁ずらすと 4305453056。上位が落ち、青 112 が 128 になる。dst=1100000 の x=0 は i=1099900、n=4505190400 が既に一周し、元 x=4095 が 191 になる。さらに大きな dst では rem の加算も危険。2×dst 自体は u32 に収まる。
+- gfx2_px_span が同じ式で両端を取るため、取得元の矩形も誤る。画素だけ直すと取得外を参照し得る。元面内の非空断片について 0 ≤ i、1 ≤ n ≤ dst−i とし、先頭と末尾 i+n−1 の位置の整数部を a,b とする。区間は [a, min(src,b+1+filter))（filter は 0/1）。その後で元原点を足す。照会、確保、退避、GET と描画で同じ式を使う。
+
+**選択肢
+
+A・B は共通ヘッダに static inline の広い入口を設け、T の位置と span の両軸から使う。dst ≤ 65535 は現行関数へ渡す。HAL の sw_stretch、sw_alpha、plan_actual は現行関数を直接使い続ける。
+
+|案|計算と費用|両機種の HAL SW・カーネル像の増分見込み|
+|---|---|---|
+|A　64 bit|広い軸で `(((2ULL*i+1)*src)<<15)/dst`。分子は 2^63 未満。短く、各位置で 64 bit 除算 1 回。SDK の最終リンク先に注意。|raw 一致、i386・PPC32 とも 0 B。広い呼出しは SDK のみ。|
+|B　32 bit の商と余り|下記の 31 段。両機種で同じ整数結果。除算 helper 不要。広い軸の繰返しの時間は未測定。|raw 一致、両機種 0 B 見込み。A・B とも HAL 3 ファイルの試験コンパイルで変更前後の .o が同一。|
+|C　寸法制限|SDK で STRETCH/ALPHA の先寸法が 65535 を超えれば発行前 INVAL。簡単だが §2.3 と §5 を変更し、両再現例を拒む。|raw 一致、両機種 0 B 見込み。SDK 入口だけの変更。未試作。|
+
+**除算の根拠
+
+docs/CONSTRAINTS.md [L1] はカーネル等への libgcc リンクを禁じる。両機種とも build/sources/common.mk の lib/divdi3.c に OS32 自前の __udivdi3 があり、既存の build/out/kernel.map と ppc-powermac/PPCKERN.map、対応 ELF の nm で確認した。PC-98 は 0x18f534、PowerMac は 0x10d494。自前の整数除算は利用可。別の helper まで全て残るとは限らない。
+
+SDK の独立アプリは build/programs.mk、build/ppc-user.mk の最終リンクで -lgcc を使える。両クロス GCC 13.2.0 で A の単体 .o は __udivdi3 を要求し、各 ABI で -nostdlib と -lgcc で解決した。SDK の静的ライブラリ自体が提供する前提は置かない。PC-98 の /sys/lib/libos32gui.shlib も GFX2_OBJ を取り込み、リンク行に -lgcc がある。[L1] は OS 配布の共有ライブラリも対象とするため、A なら自前の helper を優先し、最終 map で由来を確認する案がある。現行共有像で新たに何が取り込まれるかは未確認。B はこの判断を要さず、単体で -lgcc なしでリンクできた。
+
+**推奨 B の手順
+
+広い軸だけで次を行う。全ての数量は u32、ループ変数 k は符号付き。最後に現行と同じ半画素補正を行う。
+
+```c
+u32 p = 2u*i + 1u;
+u32 whole = p >= dst, part = p - whole*dst;
+u32 v = 0, r = 0;
+for (int k = 15; k >= -15; --k) {
+    v += v;
+    r += r;
+    if (r >= dst) { r -= dst; ++v; }
+    if (k >= 0 && ((src >> k) & 1u)) {
+        v += whole;
+        r += part;
+        if (r >= dst) { r -= dst; ++v; }
+    }
+}
+return filter ? (v < 32768 ? 0 : v - 32768) : v;
+```
+
+p < 2dst なので whole と part は p の商と余り。src の上位から 16 bit、続けてゼロ 15 bit を読む。読んだ部分を m とすると各段の終わりで p×m = v×dst+r、0 ≤ r < dst。倍化と加算の直後に別々に繰り上げるので各余りは最大 2dst−2。商は単調で最終値 V 以下。最後の m は src×32768 となる。§2.1 の「積は64bit」に、同じ値を商と余りで厳密に求めてもよい旨を追記する案。将来の保守では span の端点から長さを作る部分を共用し、位置の選択だけを分けることを推奨する。
+
+**§5 F-3c 追加受入案
+
+tests/registry.toml の gfx2_gx_band で pc98・powermac の双方を走らせる。tests/gfx/gfx2_gx_band.py で Python 整数の V から期待値を作り、tests/support/fixtures/gfx2/gfx2_gx_band.c の service 表で照合する。製品関数から期待値を作らない。高さ 1、元幅 4096、dx=100−幅、表示 100。gfx2_draw_stretch と gfx2_draw_get の成功、全画素一致、標本 GET の起点と幅を独立に要求する。背景の先行 flush/wait の確認も残す。
+
+|青の列|先幅|filter|変更前の不一致 /100|A・B 各案の不一致 /100|
+|---|---:|---:|---:|---:|
+|0/255 交互|1100000|0|0|0|
+|0/255 交互|70000|1|7|0|
+|元 x の下位 8 bit|1100000|0|100|0|
+|元 x の下位 8 bit|70000|1|0|0|
+
+- 変異は個別に、位置で i×src の u32 積に戻す、分率だけ旧左シフトに戻す、span だけ旧式に戻す。順に 1100000 の最近傍、70000 の交互、1100000 の GET 元区間 [4095,4096) の検査で落とす。取得外を読ませず照会時点で区間を検査する。双線形の右隣を省く変異には内部の短い断片を使う。
+- 追加候補は縦軸への転置、ALPHA の最近傍、dst=65535/65536/INT_MAX、src=1/65535 の両端と中央での位置・span 直接照合。表以外の追加候補と変異は未実行。
+
+**試行の範囲とログ
+
+/home/hight/os32-tmp/run/gfx2-f3c/LINK_LIST.md の 2 と final/phase.log に基づき、同ディレクトリの gfx2-f3c.patch の描画ソースと C fixture を一時コピーへ適用。コピーに含めなかった登録表・Python ドライバ等のパッチはスキップし、元の BAND_SOURCES と専用の比較処理を使った。元の追加試験スクリプトは見当たらず、記載条件を再構成した。Python で参照配列を生成し、各行の不一致数を個別に検査した。QEMU i386・PPC32 とも表の結果。旧式の終了値 107 は不一致数の合計。試作は span の広い版をヘッダに並置した。
+
+- /home/hight/os32-tmp/run/px-wide/phase32.log と /home/hight/os32-tmp/run/px-wide/link32.log が B の画素・リンク・HAL 比較。unresolved の次に未解決名なし。
+- /home/hight/os32-tmp/run/px-wide/phase.log と /home/hight/os32-tmp/run/px-wide/link.log が A。同所の link-first.log は stdin の引用符付き include が元ヘッダを先に拾い失敗した初回。山括弧に直して再実行した。
+- /home/hight/os32-tmp/run/px-wide/trial.log に試行条件と比較処理を保存。リポジトリは読み取りのみ。preflight --fix-fonts、製品の再リンク、make all、登録検査、実機・エミュレータでの OS 起動は行っていない。像の増分は設計上の見込みで、圧縮像の実測値ではない。

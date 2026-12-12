@@ -8,10 +8,39 @@ int gx_rect_valid(GXRect r)
            r.h > 0 && r.h <= 65535;
 }
 
+static int valid(GXRect r)
+{
+    return r.w>0 && r.h>0 && r.x<=0x7fffffff-r.w && r.y<=0x7fffffff-r.h;
+}
+
+static int inside(GXSurface *s,GXRect r)
+{
+    return valid(r) && r.x>=0 && r.y>=0 && r.x+r.w<=s->desc.w && r.y+r.h<=s->desc.h;
+}
+
+static int clip(GXSurface *s,GXRect *r)
+{
+    int right=r->x+r->w, bottom=r->y+r->h;
+    if (r->x<0) r->x=0;
+    if (r->y<0) r->y=0;
+    r->w=(right<s->desc.w ? right : s->desc.w)-r->x;
+    r->h=(bottom<s->desc.h ? bottom : s->desc.h)-r->y;
+    return r->w>0 && r->h>0;
+}
+
+static int wide(GXSurface *d,struct gx_band b)
+{
+    int rc=gx_sync(d->gx);
+    b.dst=d;
+    return rc ? rc : gx_draw_band(d->gx,b);
+}
+
 int gfx2_draw_fill(GXSurface *d,GXRect r,GXColor c)
 {
     int rc = gx_surface_live(d);
     if (rc) return rc;
+    if (!valid(r)) return OS32_ERR_INVAL;
+    if (!clip(d,&r)) return 0;
     if (!gx_rect_valid(r)) return OS32_ERR_INVAL;
     GFX2_Op op = {.op=GFX2_OP_FILL,.rop=GFX2_ROP_PATCOPY,.dst=d->desc.sid,
                   .dx=r.x,.dy=r.y,.dw=r.w,.dh=r.h};
@@ -23,11 +52,19 @@ int gfx2_draw_line(GXSurface *d,int x,int y,int u,int v,GXColor c)
 {
     int rc = gx_surface_live(d);
     if (rc) return rc;
-    if (!coord(x) || !coord(y) || !coord(u) || !coord(v)) return OS32_ERR_INVAL;
-    GFX2_Op op = {.op=GFX2_OP_LINE,.rop=GFX2_ROP_PATCOPY,.dst=d->desc.sid,
-                  .dx=x,.dy=y,.sx=u,.sy=v};
+    GFX2_Op op = {.op=GFX2_OP_LINE,.rop=GFX2_ROP_PATCOPY,.dst=d->desc.sid};
     rc = gx_pack(d,c,&op.fg.v);
-    return rc ? rc : gx_enqueue(d->gx,op,NULL,0);
+    if (rc) return rc;
+    if (!coord(x) || !coord(y) || !coord(u) || !coord(v)) {
+        /* The line walker adds twice each delta to its signed error. */
+        long long dx=(long long)u-x, dy=(long long)v-y;
+        if (dx>0x3fffffff || dx< -0x3fffffff || dy>0x3fffffff || dy< -0x3fffffff ||
+            x==0x7fffffff || y==0x7fffffff || u==0x7fffffff || v==0x7fffffff)
+            return OS32_ERR_INVAL;
+        return wide(d,(struct gx_band){.op=&op,.dr={x,y,0,0},.x2=u,.y2=v});
+    }
+    op.dx=x; op.dy=y; op.sx=u; op.sy=v;
+    return gx_enqueue(d->gx,op,NULL,0);
 }
 
 static int blit(GXSurface *d,GXRect dr,GXSurface *s,GXRect sr,GFX2_Op op,const GXColor *key)
@@ -35,11 +72,21 @@ static int blit(GXSurface *d,GXRect dr,GXSurface *s,GXRect sr,GFX2_Op op,const G
     int rc = gx_surface_live(d);
     if (!rc) rc = gx_surface_live(s);
     if (rc) return rc;
-    if (d->gx->owner != s->gx->owner || !gx_rect_valid(dr) || !gx_rect_valid(sr))
+    if (d->gx->owner != s->gx->owner || !valid(dr) || !inside(s,sr))
         return OS32_ERR_INVAL;
     if (op.op != GFX2_OP_ALPHA) op.rop = GFX2_ROP_SRCCOPY;
     op.dst = d->desc.sid;
     op.src = s->desc.sid;
+    if (op.op == GFX2_OP_COPY) {
+        GXRect orig=dr;
+        if (!clip(d,&dr)) return 0;
+        sr.x += dr.x-orig.x;
+        sr.y += dr.y-orig.y;
+        sr.w=dr.w; sr.h=dr.h;
+        if (!gx_rect_valid(dr) || !gx_rect_valid(sr)) return OS32_ERR_INVAL;
+    } else if (!gx_rect_valid(dr) || !gx_rect_valid(sr)) {
+        return wide(d,(struct gx_band){.op=&op,.src=s,.dr=dr,.sr=sr});
+    }
     op.dx = dr.x; op.dy = dr.y; op.dw = dr.w; op.dh = dr.h;
     op.sx = sr.x; op.sy = sr.y; op.sw = sr.w; op.sh = sr.h;
     if (key) {
@@ -72,18 +119,31 @@ static int transfer(GXSurface *s,GXRect r,const void *pixels,u32 pitch,GFX2_Op o
 {
     int rc = gx_surface_live(s);
     if (rc) return rc;
-    if (!pixels || !gx_rect_valid(r)) return OS32_ERR_INVAL;
+    if (!pixels || !valid(r)) return OS32_ERR_INVAL;
     struct gfx2_fmt_info fmt;
     rc = gfx2_fmt_info(s->screen ? s->gx->session.transfer_fmt : s->desc.fmt,&fmt);
     if (rc) return rc;
     int mono = op.op == GFX2_OP_MONO, get = op.op == GFX2_OP_READBACK;
+    if (!mono && (u32)r.w > ~0ul / fmt.cpp) return OS32_ERR_INVAL;
     u32 row = mono ? ((u32)r.w + 7) / 8 : (u32)r.w * fmt.cpp;
     if (pitch < row || (u32)(r.h - 1) > (~0ul - row) / pitch ||
         (u32)pixels > ~0ul - (pitch * (r.h - 1) + row - 1)) return OS32_ERR_INVAL;
+    if (get) {
+        if (!inside(s,r)) return OS32_ERR_INVAL;
+    } else if (!mono) {
+        GXRect orig=r;
+        if (!clip(s,&r)) return 0;
+        pixels=(const u8 *)pixels + (r.y-orig.y)*pitch + (r.x-orig.x)*fmt.cpp;
+        row=r.w*fmt.cpp;
+    }
     const u32 limit = sizeof(s->gx->owner->queue->input);
     u32 width = mono ? limit * 8 : limit / fmt.cpp;
-    if ((r.w > (int)width && !coord(r.x + ((r.w-1)/(int)width)*(int)width)) ||
-        (pitch > limit / (u32)r.h && !coord(r.y + r.h-1))) return OS32_ERR_INVAL;
+    if (!gx_rect_valid(r) || (r.w > (int)width && !coord(r.x + ((r.w-1)/(int)width)*(int)width)) ||
+        (pitch > limit / (u32)r.h && !coord(r.y + r.h-1))) {
+        if (!mono) return OS32_ERR_INVAL;
+        op.dst=s->desc.sid;
+        return wide(s,(struct gx_band){.op=&op,.dr=r,.input=pixels,.pitch=pitch});
+    }
     if (get && (rc = gx_sync(s->gx))) return rc;
     for (int y = 0; y < r.h;) {
         u32 rows = 1;

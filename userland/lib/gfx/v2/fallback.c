@@ -20,15 +20,23 @@ static GFX2_SurfaceDesc transfer_desc(GXSurface *s)
 
 static int fallback(GX *g, const GFX2_Op *op, const GFX2_ExtHeader *ext)
 {
-    u32 palette[256] = {0};
     struct gx_band b = {
         .ext=ext, .op=op, .src=gx_surface_by_sid(g->owner, op->src),
         .dst=gx_surface_by_sid(g->owner, op->dst),
         .sr={op->sx,op->sy,op->sw,op->sh}, .dr={op->dx,op->dy,op->dw,op->dh},
-        .x2=op->sx, .y2=op->sy, .pitch=op->pitch, .palette=palette,
+        .x2=op->sx, .y2=op->sy, .pitch=op->pitch,
         .input=(const u8 *)op->data, .output=(u8 *)op->data
     };
     if ((op->src && !b.src) || (op->dst && !b.dst)) return OS32_ERR_STALE;
+    return gx_draw_band(g,b);
+}
+
+int gx_draw_band(GX *g, struct gx_band b)
+{
+    u32 palette[256] = {0};
+    const GFX2_Op *op = b.op;
+    const GFX2_ExtHeader *ext = b.ext;
+    b.palette = palette;
     if (b.src) b.desc[0] = transfer_desc(b.src);
     if (b.dst) b.desc[2] = transfer_desc(b.dst);
     GFX2_SurfaceDesc d = b.dst ? b.desc[2] : b.desc[0];

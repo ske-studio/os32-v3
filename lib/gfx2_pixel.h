@@ -73,13 +73,18 @@ static inline int gfx2_px_next(u32 w, u32 h, u32 tw, u32 th, int reverse,
     return 1;
 }
 
+static inline u32 gfx2_px_center(u32 v, int filter)
+{
+    return filter ? (v < 32768 ? 0 : v - 32768) : v;
+}
+
 /* Split off the integral part before shifting to avoid a 64-bit division. */
 static inline u32 gfx2_px_position(u32 i, u32 src, u32 dst, int filter)
 {
     u32 n = i * src, rem = 2 * (n % dst) + src;
     u32 v = ((n / dst + rem / (2 * dst)) << 16) +
             ((rem % (2 * dst)) << 15) / dst;
-    return filter ? (v < 32768 ? 0 : v - 32768) : v;
+    return gfx2_px_center(v, filter);
 }
 
 static inline u32 gfx2_px_nearest(u32 i, u32 src, u32 dst)
@@ -91,6 +96,36 @@ static inline i32 gfx2_px_span(u32 i, u32 n, u32 src, u32 dst, int filter, i32 *
 {
     *start = gfx2_px_position(i, src, dst, filter) >> 16;
     u32 last = gfx2_px_position(i + n - 1, src, dst, filter) >> 16;
+    if (filter && last + 1 < src) ++last;
+    return last + 1 - *start;
+}
+
+/* GX: i < dst <= INT_MAX, src <= 65535. Divide (2i+1)*(src<<15)
+ * one bit at a time. Carry after each step so r never exceeds 2*dst-2. */
+static inline u32 gfx2_px_position_wide(u32 i, u32 src, u32 dst, int filter)
+{
+    if (dst <= 65535) return gfx2_px_position(i, src, dst, filter);
+    u32 p = 2u * i + 1u;
+    u32 whole = p >= dst, part = p - whole * dst;
+    u32 v = 0, r = 0;
+    for (int k = 15; k >= -15; --k) {
+        v += v;
+        r += r;
+        if (r >= dst) { r -= dst; ++v; }
+        if (k >= 0 && ((src >> k) & 1u)) {
+            v += whole;
+            r += part;
+            if (r >= dst) { r -= dst; ++v; }
+        }
+    }
+    return gfx2_px_center(v, filter);
+}
+
+static inline i32 gfx2_px_span_wide(u32 i, u32 n, u32 src, u32 dst, int filter, i32 *start)
+{
+    if (dst <= 65535) return gfx2_px_span(i, n, src, dst, filter, start);
+    *start = gfx2_px_position_wide(i, src, dst, filter) >> 16;
+    u32 last = gfx2_px_position_wide(i + n - 1, src, dst, filter) >> 16;
     if (filter && last + 1 < src) ++last;
     return last + 1 - *start;
 }

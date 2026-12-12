@@ -27,8 +27,8 @@ static GXRect samples(const struct gx_band *b, GXRect r)
     GXRect s = b->sr, d = b->dr;
     GXRect span;
     i32 x, y;
-    span.w = gfx2_px_span(r.x-d.x,r.w,s.w,d.w,filter,&x);
-    span.h = gfx2_px_span(r.y-d.y,r.h,s.h,d.h,filter,&y);
+    span.w = gfx2_px_span_wide(r.x-d.x,r.w,s.w,d.w,filter,&x);
+    span.h = gfx2_px_span_wide(r.y-d.y,r.h,s.h,d.h,filter,&y);
     span.x = s.x+x;
     span.y = s.y+y;
     return span;
@@ -210,7 +210,8 @@ static bool pixel(const struct gx_band *b, const struct grid *p, GXRect s, int i
         value=gfx2_px_read(b->input+j*b->pitch+i*p->dc,df);
     } else if (b->src) {
         bool filter=o->flags & GFX2_F_FILTER;
-        u32 fx=gfx2_px_position(i,b->sr.w,b->dr.w,filter), fy=gfx2_px_position(j,b->sr.h,b->dr.h,filter);
+        u32 fx=gfx2_px_position_wide(i,b->sr.w,b->dr.w,filter);
+        u32 fy=gfx2_px_position_wide(j,b->sr.h,b->dr.h,filter);
         int x=b->sr.x+(fx>>16), y=b->sr.y+(fy>>16);
         value=gfx2_px_read(at(p->src,s,x,y,p->sc),sf);
         if ((o->flags & GFX2_F_SRCKEY) && value>=o->skey.v && value<=o->skey.x) return false;

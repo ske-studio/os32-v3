@@ -54,6 +54,7 @@ struct gx_band {
     const u32 *palette;
     u32 colors;
 };
+int gx_draw_band(GX *g, struct gx_band b);
 int gx_run_band(GX *g, const struct gx_band *b);
 int gx_op_fallback(GX *g,const GFX2_Op *op);
 int gx_ext_fallback(GX *g, const GFX2_ExtHeader *cmd);

@@ -2,7 +2,7 @@
  * for endpoint transfers and for the visible reference run. */
 #include "gx_provider.h"
 
-static int steps, waits;
+static int steps, waits, prior, batch, sends;
 #define gfx2_px_step(l,x,y) (++steps, gfx2_px_step(l,x,y))
 #include "userland/lib/gfx/v2/band.c"
 #undef gfx2_px_step
@@ -96,9 +96,17 @@ static int extension(u32 a,u32 gen,const GFX2_ExtHeader *h)
 static GFX2_Op asked[16], issued[32];
 static int queries, edges;
 static u32 pending, serial=100;
+static int sample_x, sample_w, sampled;
+
 static int actual(u32 a,u32 ag,const GFX2_Op *o,u32 *how)
 {
     int put=o->op==GFX2_OP_HOSTDATA, get=o->op==GFX2_OP_READBACK;
+    if (prior || (put && (o->dx<0 || o->dy<0)) || (get && (o->sx<0 || o->sy<0))) bad=1;
+    if (get && sample_w) {
+        if (reads || writes || o->src!=large || o->sx!=sample_x || o->sw!=sample_w ||
+            o->sy || o->sh!=1) return OS32_ERR_INVAL;
+        ++sampled;
+    }
     if (reject) {
         int width=probes<2 ? 1 : 2048;
         if (put!=(probes%2==0) || (!put && !get) || (put?o->dw:o->sw)!=width ||
@@ -123,6 +131,22 @@ static int actual(u32 a,u32 ag,const GFX2_Op *o,u32 *how)
 static int send(u32 a,const GFX2_Op *ops,u32 n,u32 ag,u32 *done,u32 *f)
 {
     *done=*f=0;
+    ++sends;
+    if (batch) {
+        if (n!=3 || ops[0].op!=GFX2_OP_FILL || ops[1].op!=GFX2_OP_COPY ||
+            ops[1].sx!=32767 || ops[1].sw!=W || !(ops[1].flags&GFX2_F_SRCKEY) ||
+            ops[1].skey.v!=0xff727272 || ops[1].skey.x!=ops[1].skey.v ||
+            ops[2].op!=GFX2_OP_HOSTDATA || ops[2].pitch!=P || *(u8 *)ops[2].data!=0x57) bad=1;
+        for (u32 i=0; i<n; ++i)
+            if (ops[i].dx || ops[i].dy || ops[i].dw!=W || ops[i].dh!=1) bad=1;
+        *done=n;
+        return 0;
+    }
+    if (prior) {
+        if (prior!=1 || n!=1 || ops->op!=GFX2_OP_FILL) return bad=1;
+        prior=2;
+        *f=42;
+    }
     if (hidden) {
         for (u32 i=0; i<n; ++i) {
             const GFX2_Op *o=ops+i;
@@ -160,6 +184,7 @@ static int wait_edge(u32 a,u32 f,u32 timeout)
         pending=0;
         return 0;
     }
+    if (prior==2 && f==42) { prior=0; return 0; }
     if (f!=7+waits || writes!=1+1024*waits) bad=1;
     ++waits;
     return 0;
@@ -402,6 +427,118 @@ static int borrowed_draw(u32 fmt,int cpp)
     return 0;
 }
 
+/* The preceding fill supplies a real background and a delayed fence.
+ * Check the full visible rectangle, including untouched pixels. */
+static int geometry(int test)
+{
+    GXColor ink={GX_COLOR_ARGB,0xff727272}, black={GX_COLOR_ARGB,0xff000000};
+    GXRect area={0,0,W,H}, dst={-69900,0,70000,1}, src={0,0,WIDTH,1};
+    static u8 bits[5013];
+    bits[5000]=0xa1;
+    for (int x=0; x<WIDTH; ++x)
+        gfx2_px_write(wide+4*x,GFX2_FMT_XRGB8888,0xff000000u|(x&255));
+    reads=writes=checks=0;
+    prior=1;
+    if (gfx2_draw_fill(screen,area,black)) return test;
+    int rc;
+    if (test==21) rc=gfx2_draw_stretch(screen,dst,longrow,src,0);
+    else if (test==22) rc=gfx2_draw_alpha(screen,dst,longrow,src,128);
+    else if (test==23) rc=gfx2_draw_line(screen,-40000,-10000,40000,10001,ink);
+    else rc=gfx2_draw_mono(screen,(GXRect){-40000,0,40100,1},bits,sizeof(bits),ink,NULL);
+    if (rc || prior || !checks || !writes || bad) return test;
+    if (gfx2_draw_get(screen,area,result,P)) return test;
+    for (int y=0; y<H; ++y) for (int x=0; x<W; ++x) {
+        u32 value=black.value;
+        if (test<=22 && !y && x<100) {
+            u32 sample=((2*(69900+x)+1)*WIDTH/140000)&255;
+            value|=test==21 ? sample : (sample*128+127)/255;
+        }
+        if (test==23 && y==((x+40000)*20001+39999)/80000-10000) value=ink.value;
+        if (test==24 && !y && (x==0 || x==2 || x==7)) value=ink.value;
+        if (gfx2_px_read(result+y*P+x*4,GFX2_FMT_XRGB8888)!=value) return test;
+    }
+    return 0;
+}
+
+static int clipped(GXSurface *big)
+{
+    static u8 data[2][200004];
+    GXRect r={-40000,-1,50000,2}, empty={-60000,0,50000,1};
+    GXColor ink={GX_COLOR_ARGB,0xff727272};
+    reads=writes=checks=sends=0;
+    if (gfx2_draw_fill(screen,empty,ink) ||
+        gfx2_draw_copy(screen,(GXRect){-40000,0,W,1},other,(GXRect){0,0,W,1},NULL) ||
+        gfx2_draw_put(screen,empty,data,sizeof(data[0])) ||
+        gfx2_draw_fill(screen,(GXRect){0,0,1,0},ink)!=OS32_ERR_INVAL ||
+        gfx2_draw_copy(screen,(GXRect){-40000,0,W,1},other,(GXRect){1,0,W,1},NULL)!=OS32_ERR_INVAL ||
+        gfx2_draw_put(screen,r,data,199999)!=OS32_ERR_INVAL ||
+        gfx2_draw_get(screen,(GXRect){-1,0,1,1},result,4)!=OS32_ERR_INVAL ||
+        gfx2_draw_flush(g) || sends || checks) return 25;
+
+    data[1][160000]=0x57;
+    batch=1;
+    if (gfx2_draw_fill(screen,r,ink) ||
+        gfx2_draw_copy(screen,(GXRect){-32767,0,40000,1},big,(GXRect){0,0,40000,1},&ink) ||
+        gfx2_draw_put(screen,r,data,sizeof(data[0])) || sends || checks ||
+        gfx2_draw_flush(g) || sends!=1 || bad || checks) return 26;
+    batch=0;
+    return 0;
+}
+
+/* Python supplies dst, filter, GET bounds, 100 positions and 100 blue values. */
+extern const unsigned wide_ref[4][204];
+
+static int wide_samples(void)
+{
+    for (int k=0; k<4; ++k) {
+        const unsigned *ref=wide_ref[k];
+        int dst=ref[0], filter=ref[1];
+        for (int x=0; x<100; ++x)
+            if (gfx2_px_position_wide(dst-100+x,4096,dst,filter)!=ref[4+x])
+                return filter ? 28 : 27;
+        for (int x=0; x<4096; ++x) {
+            u32 blue=k%2 ? (x%2)*255 : x&255;
+            gfx2_px_write(wide+4*x,GFX2_FMT_XRGB8888,0xff000000u|blue);
+        }
+        GXRect visible={0,0,100,1}, dr={100-dst,0,dst,1}, sr={0,0,4096,1};
+        GXColor black={GX_COLOR_ARGB,0xff000000};
+        reads=writes=sampled=0;
+        sample_x=ref[2];
+        sample_w=ref[3];
+        prior=1;
+        if (gfx2_draw_fill(screen,visible,black)) return 31;
+        int rc=gfx2_draw_stretch(screen,dr,longrow,sr,filter);
+        if (sampled!=1) return 30;
+        sample_w=0;
+        if (rc || prior || bad || reads!=1 || writes!=1 ||
+            gfx2_draw_get(screen,visible,result,400)) return 31;
+        for (int x=0; x<100; ++x)
+            if (gfx2_px_read(result+4*x,GFX2_FMT_XRGB8888)!=(0xff000000u|ref[104+x])) return 31;
+    }
+    return 0;
+}
+
+static int wide_edges(void)
+{
+    /* An interior slice needs the right neighbour even on its last pixel. */
+    reads=writes=sampled=0;
+    sample_x=1;
+    sample_w=2;
+    int rc=gfx2_draw_stretch(screen,(GXRect){-35000,0,70000,1},longrow,(GXRect){0,0,3,1},1);
+    sample_w=0;
+    if (rc || sampled!=1 || bad) return 30;
+
+    const u32 dst=2147483647;
+    i32 start;
+    if (gfx2_px_position_wide(dst-2,3,dst,0)!=196607 ||
+        gfx2_px_position_wide(dst-2,3,dst,1)!=163839 ||
+        gfx2_px_position_wide(0,3,dst,1)!=0 ||
+        gfx2_px_span_wide(0,1,3,dst,1,&start)!=2 || start!=0 ||
+        gfx2_px_position_wide(dst-1,3,dst,1)!=163839 ||
+        gfx2_px_span_wide(dst-1,1,3,dst,1,&start)!=1 || start!=2) return 29;
+    return 0;
+}
+
 int probe(void)
 {
     if (start_provider()) return 1;
@@ -443,6 +580,16 @@ int probe(void)
         gfx2_draw_flush(g)!=OS32_ERR_NOSYS || reads || writes || bad) return 10;
     if (gfx2_draw_stretch(screen,(GXRect){0,0,W,1},big,(GXRect){0,0,40000,1},0) ||
         gfx2_draw_flush(g)!=OS32_ERR_NOSYS || reads || writes || bad) return 10;
+    for (int i=21; i<=24; ++i) if (geometry(i)) return i;
+    int samples_rc=wide_samples();
+    if (samples_rc) return samples_rc;
+    int edge_rc=wide_edges();
+    if (edge_rc) return edge_rc;
+    reads=writes=0;
+    if (gfx2_draw_stretch(big,(GXRect){-30000,0,70000,1},screen,(GXRect){0,0,W,1},0)
+        !=OS32_ERR_NOSYS || reads || writes || bad) return 10;
+    int rc=clipped(big);
+    if (rc) return rc;
     current=98;
     steps=0;
     if (gfx2_draw_create(g,2048,2048,GFX2_FMT_XRGB8888,GX_USAGE_CPU,&big) ||
@@ -457,7 +604,7 @@ int probe(void)
     if (scaled(4096,1024,0,1,other) || scaled(4096,4096,0,0,source) ||
         scaled(4096,4096,0,1,source) || scaled(4096,2459,1,0,longrow)) return 17;
     reads=writes=0;
-    int rc=extensions_test();
+    rc=extensions_test();
     if (rc) return rc;
     if (borrowed_draw(GFX2_FMT_XRGB8888,4) || borrowed_draw(GFX2_FMT_RGB565,2) ||
         borrowed_draw(GFX2_FMT_PLANAR4,1)) return 18;

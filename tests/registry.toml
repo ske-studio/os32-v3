@@ -17310,10 +17310,21 @@ sources = [
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "SDK 入口で NOSYS を返す面と可視面の実 HAL SW の GET を両 CPU で比較し、鍵、色表、拡縮、合成、線、透明 mono、別 sid の退避、断片の回数、逆順の最大幅拒否時の発行 0、対角線のステップ数と fence の待ち回数、REUSE の 4 照会に加え、4:1 縮小と異形式の標本・照会・待ち・番兵、COMPOSITE 全13規則、部分 mask の FILL・COPY・LINE を確認する。"
-limits = "不可視面の拒否と確保不足は service 表とホストの allocator で再現。対角線は PUT 座標と fence の模型、他の転送は可視 alias への実 submit。拡張の参照は実 HAL の SW。物理画面と実機の転送は含まない。"
+expect = "SDK 入口で NOSYS を返す面と可視面の実 HAL SW の GET を両 CPU で比較し、鍵、色表、拡縮、合成、線、透明 mono、別 sid の退避、断片の回数、逆順の最大幅拒否時の発行 0、対角線のステップ数と fence の待ち回数、REUSE の 4 照会に加え、4:1 縮小と異形式の標本・照会・待ち・番兵、COMPOSITE 全13規則、部分 mask の FILL・COPY・LINE を確認する。広い幾何は先行 fence の待ちと参照画素、切った命令と入力、空と無効の発行 0 を見る。幅 1100000・70000 の位置と画素を Python 整数の中心標本式で照合し、発行前の GET 区間と INT_MAX の端のクランプも確かめる。"
+limits = "不可視面の拒否と確保不足は service 表とホストの allocator で再現。対角線と切った queue は service 表で観測。COPY は切った sx が signed short に収まる 32767 まで。広い幾何の画素は可視 alias への実 submit。拡張の参照は実 HAL の SW。物理画面と実機の転送は含まない。"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_gx_band_product", config = "pc98", when = "after_build", replace = "lib/gfx2_pixel.h", old = "if (dst <= 65535) return gfx2_px_position(", new = "if (dst <= 65535 || !filter) return gfx2_px_position(", fail = "FAIL wide product coordinate" },
+  { id = "gfx2_gx_band_fraction", config = "powermac", when = "after_build", replace = "lib/gfx2_pixel.h", old = "v += v;\n        r += r;", new = "if (filter && k == -1 && (v & 1) && r + dst >= 131072) { --v; r = (r + dst) & 131071u; }\n        v += v;\n        r += r;", fail = "FAIL wide fraction coordinate" },
+  { id = "gfx2_gx_band_span", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/band.c", old = "gfx2_px_span_wide(r.x", new = "gfx2_px_span(r.x", fail = "FAIL wide GET probe" },
+  { id = "gfx2_gx_band_neighbour", config = "powermac", when = "after_build", replace = "lib/gfx2_pixel.h", old = "gfx2_px_position_wide(i + n - 1, src, dst, filter) >> 16;\n    if (filter", new = "gfx2_px_position_wide(i + n - 1, src, dst, filter) >> 16;\n    if (0", fail = "FAIL wide GET probe" },
+  { id = "gfx2_gx_band_cast", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/transfer.c", old = "if (!gx_rect_valid(r) || (r.w >", new = "if ((!mono && !gx_rect_valid(r)) || (r.w >", fail = "FAIL wide MONO" },
+  { id = "gfx2_gx_band_invalid", config = "powermac", when = "after_build", replace = "userland/lib/gfx/v2/transfer.c", old = "return wide(s,(struct gx_band){.op=&op,.dr=r,.input=pixels,.pitch=pitch});", new = "return OS32_ERR_INVAL;", fail = "FAIL wide MONO" },
+  { id = "gfx2_gx_band_copy_offset", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/transfer.c", old = "sr.x += dr.x-orig.x;", new = "sr.x += 0;", fail = "FAIL clipped queue" },
+  { id = "gfx2_gx_band_put_offset", config = "powermac", when = "after_build", replace = "userland/lib/gfx/v2/transfer.c", old = "(r.x-orig.x)*fmt.cpp", new = "0", fail = "FAIL clipped queue" },
+  { id = "gfx2_gx_band_clip_line", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/transfer.c", old = "return wide(d,(struct gx_band){.op=&op,.dr={x,y,0,0},.x2=u,.y2=v});", new = "x=0; y=0; u=d->desc.w-1; v=d->desc.h-1;", fail = "FAIL wide LINE" },
+  { id = "gfx2_gx_band_clip_scale", config = "powermac", when = "after_build", replace = "userland/lib/gfx/v2/transfer.c", old = "return wide(d,(struct gx_band){.op=&op,.src=s,.dr=dr,.sr=sr});", new = "clip(d,&dr);", fail = "FAIL wide STRETCH" },
+  { id = "gfx2_gx_band_sync", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/transfer.c", old = "int rc=gx_sync(d->gx);", new = "int rc=gfx2_draw_flush(d->gx);", fail = "FAIL wide STRETCH" },
   { id = "gfx2_gx_band_reuse", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/surface.c", old = "!rc && i < 2", new = "!rc && i < 1", fail = "FAIL four REUSE probes" },
   { id = "gfx2_gx_band_sid", config = "powermac", when = "after_build", replace = "userland/lib/gfx/v2/fallback.c", old = "gx_surface_by_sid(g->owner, op->src)", new = "op->src ? g->owner->screen : NULL", fail = "FAIL keyed COPY runs" },
   { id = "gfx2_gx_band_key", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/band.c", old = "value<=o->skey.x", new = "value<o->skey.x", fail = "FAIL keyed COPY runs" },
