@@ -356,26 +356,26 @@ collect は要約末尾と `summary.json` の `weight_warnings` に同じ知ら�
 
 ### 段 F-2 の collection_contract 手元実測（2026-12-12）
 
-基点 `025593745` のコピーで collection_contract だけに印を付け、既定（8 並列）と直列を交互に 2 回ずつ実行した。
+基点 `1c8c6f429` に依存グラフ照会と働き手の待合せの修正を加え、既定（8 並列）と直列を交互に 2 回ずつ実行した。main ゲートの全件計画は修正前後でバイト一致した。
 
 | §9.4 の条件 | 確認結果 |
 |---|---|
-| 1 書込み先 | fixture と一時 Git リポジトリは各回の一時ディレクトリ内。verify の出力先も各作業木内（`verify_fixed_plans`、`ci.verify`）。 |
+| 1 書込み先 | fixture と一時 Git リポジトリは各回の一時ディレクトリ内。verify の出力先も各作業木内（`verify_fixed_plans`、`ci.verify`）。Make の照会は SQLite の準備を含め `BUILD_OUT` を一時コピー内の構成別出力先に固定し、`CCACHE=` で ccache を無効にする。 |
 | 2 固定資源 | socket と QEMU の前提は模擬。像の依存関係を読む Make は一時コピーで `-j1 -kBnp`（`ownership_images.observe`）。 |
-| 3 時間による判定 | 変異の秒は偽時計で判定。Barrier の 10 秒は働き手の待合せ期限（`verify_mutation_workers`）。 |
-| 4 変異ごとの結果 | 4 回とも登録順の同じ 46 本が全部 RED。変異の壁時計（直列 → 既定）は 1 回目 1,076.78 → 308.84 秒（3.49 倍）、2 回目 1,105.17 → 298.02 秒（3.71 倍）。 |
+| 3 時間による判定 | 変異の秒は偽時計で判定し、Barrier は実時間の期限を設けず、働き手 2 人の到着を待つ（`verify_mutation_workers`）。 |
+| 4 変異ごとの結果 | 4 回とも登録順の同じ 46 本が全部 RED。変異の壁時計（直列 → 既定）は 1 回目 1,092.97 → 311.13 秒（3.51 倍）、2 回目 1,090.66 → 303.05 秒（3.60 倍）。 |
 | 5 正常対照 | 同じ木で verify が 2 回続けて成功。 |
 
-正常 verify 1 回の壁時計は 44.702 秒。各行は子の呼出しを含み、`verify_link` は 3 回の合計。
+正常 verify 1 回目の壁時計は 62.884 秒。各行は子の呼出しを含み、`verify_link` は 3 回の合計。
 
 | 関数 | 秒 |
 |---|---:|
-| `verify_selection` | 44.443 |
-| `verify_fixed_plans`（selection の内数） | 30.403 |
-| `verify_deleted_paths`（selection の内数） | 1.067 |
-| `verify_candidate_registry`（selection の内数） | 0.046 |
-| `verify_mutation_workers` | 0.058 |
-| `verify_link` | 0.008 |
+| `verify_selection` | 62.597 |
+| `verify_fixed_plans`（selection の内数） | 43.677 |
+| `verify_deleted_paths`（selection の内数） | 1.809 |
+| `verify_candidate_registry`（selection の内数） | 0.106 |
+| `verify_mutation_workers` | 0.062 |
+| `verify_link` | 0.007 |
 | `verify_plan_files` | 0.008 |
 | `verify_weight_warnings` | 0.001 |
 | `verify_placement` | 0.001 未満 |

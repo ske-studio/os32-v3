@@ -892,7 +892,7 @@ def verify_mutation_workers(root):
         trees = []
         clock = 0
         lock = threading.Lock()
-        barrier = threading.Barrier(2, timeout=10)
+        barrier = threading.Barrier(2)
 
         def run(cmd, **kwargs):
             nonlocal clock

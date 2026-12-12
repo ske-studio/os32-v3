@@ -15,10 +15,10 @@ def build(config):
     make(*flags(config), "kernel")
 
 
-def sqlite_directory(config, root):
+def sqlite_directory(config, root, *, make_args=()):
     if config == "pc98":
         return None
-    values = make_values(config, ["KB_OUT", "KB_BODY_OUT"], root)
+    values = make_values(config, ["KB_OUT", "KB_BODY_OUT"], root, make_args=make_args)
     if not values["KB_BODY_OUT"] or values["KB_BODY_OUT"] == values["KB_OUT"]:
         return None
     cache, output = (Path(next(iter(values[key]))) for key in ("KB_BODY_OUT", "KB_OUT"))
@@ -83,13 +83,13 @@ def parse_recipes(config, build_commands, nasm=None):
     return objects, links
 
 
-def make_values(config, names, root=None):
+def make_values(config, names, root=None, *, make_args=()):
     """Query the product's selected owner sets before ordering and linking."""
     if not all(name.isidentifier() and name.isupper() for name in names):
         raise ValueError(f"invalid Make variable {names}")
     recipe = "ownership-query:\n\t@" + "".join("$(info OWN " + name + " $(" + name + "))"
                                                for name in names) + "true\n"
-    proc = subprocess.run(["make", "--no-print-directory", "-s", *flags(config),
+    proc = subprocess.run(["make", "--no-print-directory", "-s", *flags(config), *make_args,
                            "-f", "Makefile", "-f", "-", "ownership-query"],
                           input=recipe, cwd=root, capture_output=True, text=True)
     if proc.returncode:

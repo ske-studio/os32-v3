@@ -143,6 +143,10 @@ def observe(root, tracked, declared_only=False):
     result = defaultdict(set)
     cache, cargo = {}, {}
     for config in ("pc98", *PPC):
+        # Make evaluates shell commands even during a dry run. Keep the
+        # output paths relative to the copy and bypass ccache for compiler probes.
+        out = "build/out" if config == "pc98" else "build/out/ppc-powermac"
+        make_args = ["CCACHE=", f"BUILD_OUT={out}"]
         flags = [] if config == "pc98" else [*PPC_MAKE, *PPC[config][0]]
         if declared_only and config == "pc98":
             # The planner only traverses tracked prerequisites. An installed
@@ -150,8 +154,8 @@ def observe(root, tracked, declared_only=False):
             cross = root / ".external-toolchain"
             flags += [f"CROSS_DIR={cross}", "-o", str(cross / "i386-elf/lib/libc.a")]
         goals = ["all", "pc98-dev-iso" if config == "pc98" else "private-iso"] + (["kernel-r1"] if config == "pc98" else [])
-        sqlite_directory(config, root)
-        proc = subprocess.run(["make", "-j1", "--trace", "-kBnp", *flags, *goals],
+        sqlite_directory(config, root, make_args=make_args)
+        proc = subprocess.run(["make", "-j1", "--trace", "-kBnp", *make_args, *flags, *goals],
                               cwd=root, capture_output=True, text=True, errors="replace")
         if declared_only and proc.returncode:
             raise OSError(f"{config}: incomplete Make dependency graph: {proc.stderr}")
