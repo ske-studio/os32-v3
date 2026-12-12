@@ -48,6 +48,7 @@ int copy_caller_cstr(const struct caller_access *c, const char *src,
                      char *dst, u32 cap);
 int copy_caller_bytes(const struct caller_access *c, const void *src,
                       void *dst, u32 len);
+int check_caller_read_range(const struct caller_access *c, const void *src, u32 len);
 int check_caller_write_range(const struct caller_access *c, void *dst, u32 len);
 int copy_to_caller(const struct caller_access *c, void *dst,
                     const void *src, u32 len);

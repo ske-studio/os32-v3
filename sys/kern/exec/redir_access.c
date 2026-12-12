@@ -225,6 +225,11 @@ static int caller_range(const struct caller_access *c, u32 va, u32 len, int writ
     return 1;
 }
 
+int check_caller_read_range(const struct caller_access *c, const void *src, u32 len)
+{
+    return caller_range(c, (u32)(uptr)src, len, 0, 1);
+}
+
 int check_caller_write_range(const struct caller_access *c, void *dst, u32 len)
 {
     /* Inspection is not a reservation: bound each IRQ interval to one page. */

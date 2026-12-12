@@ -84,15 +84,11 @@ static int mpeg_wait(void)
         copy_origin = origins[i];
         header_reads = other_reads = 0;
         wait_rc = OS32_ERR_IO;
-        /* 4b: register the consumer and observe resolver R/W for this single
-         * shared backing, then stop_lost with the original a/ag/backing and
-         * puts of the acquired src then dst on IO. No consumer exists today. */
         if (extension_call(copy_origin, adapter.index, adapter.gen, &request.header) != OS32_ERR_INVAL ||
             header_reads != 1 || other_reads || wait_count || state_calls || stops ||
             s->last_write != 3 || s->last_read != 5 || adapter.gen != 7 ||
             fields[0] != 17 || fields[1] != 93 || chroma[0] != 61 || chroma[1] != 71) return 3;
     }
-    EXPECTED_RED("4b: USER and WM reject shared backing request before resolver or stop notification");
 
     struct gfx2_surf *plane = shared_plane();
     if (gfx2_cpu_begin(plane, GFX2_CPU_R | GFX2_CPU_W, 70) ||
