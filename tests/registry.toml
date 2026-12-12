@@ -138,6 +138,7 @@ mutations = [{ id = "missing_7400", config = "core", when = "after_build", remov
 
 [[check]]
 id = "collection_contract"
+parallel_mutations = true
 spec = { path = "docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md", section = "製品の収集計画" }
 subsystem = "infra"
 level = "M"
@@ -21362,6 +21363,7 @@ mutations = [
 
 [[check]]
 id = "gf_display_data"
+x86_seconds = { pc98 = 2 }
 spec = { path = "docs/design/drivers/video/geforce/gf_display_data.md", section = "6.1 検査 gf_display_data の観測" }
 subsystem = "gfx"
 level = "L2"

@@ -354,6 +354,32 @@ collect は要約末尾と `summary.json` の `weight_warnings` に同じ知ら�
 | gfx2_masked_rop / pc98 | 3.88 | 20.77 | 25 | x86-checks-5 |
 | gfx2_masked_rop / powermac | 2.78 | 0.00 | 3 | ppc-build-1 |
 
+### 段 F-2 の collection_contract 手元実測（2026-12-12）
+
+基点 `025593745` のコピーで collection_contract だけに印を付け、既定（8 並列）と直列を交互に 2 回ずつ実行した。
+
+| §9.4 の条件 | 確認結果 |
+|---|---|
+| 1 書込み先 | fixture と一時 Git リポジトリは各回の一時ディレクトリ内。verify の出力先も各作業木内（`verify_fixed_plans`、`ci.verify`）。 |
+| 2 固定資源 | socket と QEMU の前提は模擬。像の依存関係を読む Make は一時コピーで `-j1 -kBnp`（`ownership_images.observe`）。 |
+| 3 時間による判定 | 変異の秒は偽時計で判定。Barrier の 10 秒は働き手の待合せ期限（`verify_mutation_workers`）。 |
+| 4 変異ごとの結果 | 4 回とも登録順の同じ 46 本が全部 RED。変異の壁時計（直列 → 既定）は 1 回目 1,076.78 → 308.84 秒（3.49 倍）、2 回目 1,105.17 → 298.02 秒（3.71 倍）。 |
+| 5 正常対照 | 同じ木で verify が 2 回続けて成功。 |
+
+正常 verify 1 回の壁時計は 44.702 秒。各行は子の呼出しを含み、`verify_link` は 3 回の合計。
+
+| 関数 | 秒 |
+|---|---:|
+| `verify_selection` | 44.443 |
+| `verify_fixed_plans`（selection の内数） | 30.403 |
+| `verify_deleted_paths`（selection の内数） | 1.067 |
+| `verify_candidate_registry`（selection の内数） | 0.046 |
+| `verify_mutation_workers` | 0.058 |
+| `verify_link` | 0.008 |
+| `verify_plan_files` | 0.008 |
+| `verify_weight_warnings` | 0.001 |
+| `verify_placement` | 0.001 未満 |
+
 ## §7 旧経路の停止と撤去
 
 P3 の移動で check・build・sep・selfhost-probe の起動を止める。新 CI は新登録だけを実行する。P7-4 では P0-4 の保存値と新 CI の所要・件数を [gate.md](gate.md) に記録する。
