@@ -16,7 +16,7 @@ static u8 ram[SIZE], vram[4*SIZE], result[SIZE];
 static unsigned allocations, releases, ram_binds, rows, shows, modes, waits, emitted;
 static unsigned probes;
 static int reject, refuse, bind_error, mode_error, emit_error, wait_error, check_error;
-static u32 completed, pending;
+static u32 completed, pending, marked, kicked;
 static u8 *target, *source;
 static struct gfx2_rect region;
 static u8 color;
@@ -54,14 +54,26 @@ static int enqueue(void *ctx, const struct gfx2_exec *e, u32 f)
     color = e->op->fg.v;
     return 0;
 }
-static int marker(void *ctx, u32 f, u32 dl) { return 0; }
-static int kick(void *ctx) { return 0; }
+static int marker(void *ctx, u32 f, u32 dl)
+{
+    check(pending && pending == f, "fence after emit");
+    marked = f;
+    return 0;
+}
+static int kick(void *ctx)
+{
+    check(marked && marked == pending, "FAIL DRAW fence emission");
+    kicked = marked;
+    return 0;
+}
 static int state(void *ctx, u32 *done, u32 *failed) { *done = completed; *failed = 0; return 0; }
 static int finish(void *ctx, u32 f, u32 dl)
 {
     ++waits;
     check(pending == f, "wait dependency");
-    pending = 0;
+    check(marked == f, "FAIL DRAW fence emission");
+    check(kicked == f, "FAIL DRAW kick");
+    pending = marked = kicked = 0;
     if (wait_error) return OS32_ERR_IO;
     for (int y=0; y<region.h; ++y) {
         u8 *p = target + (region.y+y)*W + region.x;
@@ -174,6 +186,7 @@ void _start(void)
     check(!gfx2_check_actual(0,dev->gen,&fill,&how) && how==GFX2_HOW_HW &&
           !issue(fill) && pending && b->backing->last_write==pending && rows==before,"HW fill");
     check(!gfx2_present_draw(0,0,0,0,W,H) && shows==1,"present waits");
+    check(!b->backing->last_write,"FAIL DRAW present retires write");
     check(!issue(fill) && !issue(get) && result[W+2]==7 && !result[W+5],"GET waits");
     check(!gfx2_present_draw(0,0,0,0,W,H) && shows==2,"GET keeps dirty");
     before=rows;
@@ -209,6 +222,7 @@ void _start(void)
     copy.flags=0; copy.skey.v=copy.skey.x=0; copy.dst=scan_id;
     before=rows;
     check(!issue(copy) && pending && !issue(mono) && rows>before && !pending,"read before write");
+    check(!b->backing->last_read,"rows retire read");
     check(!issue(get) && result[0]==4 && !result[1] && !result[W+2],"sparse pixels");
 
     bind_error=1;

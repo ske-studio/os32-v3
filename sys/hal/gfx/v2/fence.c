@@ -59,11 +59,10 @@ static void record_failure(struct gfx2_adapter *a, u32 failed)
     gfx2_adapter_lost(a, 0);
 }
 
-static int refresh(struct gfx2_adapter *a)
+static int read_fences(struct gfx2_adapter *a)
 {
     u32 completed = a->fence.completed, failed = 0;
     int rc;
-    if (a->state != GFX2_AD_OK) return OS32_ERR_STALE;
     rc = a->be->fence_state(a->ctx, &completed, &failed);
     a->fence.completed = completed;
     if (rc) {
@@ -75,6 +74,18 @@ static int refresh(struct gfx2_adapter *a)
         return OS32_ERR_IO;
     }
     return 0;
+}
+
+static int refresh(struct gfx2_adapter *a)
+{
+    return a->state == GFX2_AD_OK ? read_fences(a) : OS32_ERR_STALE;
+}
+
+void gfx2_fence_drain_stopped(struct gfx2_adapter *a)
+{
+    /* stop can finish queued work after the adapter has already gone LOST. */
+    if (!gfx2_fence_done(a, a->fence.issued)) (void)read_fences(a);
+    gfx2_quarantine_drain(a);
 }
 
 u32 gfx2_fence_reserve(struct gfx2_adapter *a)

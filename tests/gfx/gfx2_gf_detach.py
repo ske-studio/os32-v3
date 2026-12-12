@@ -14,8 +14,10 @@ def verify(config):
         "sys/hal/gfx/v2/draw_dirty.c",
         "sys/hal/gfx/v2/surface.c",
         "sys/hal/gfx/v2/fence.c",
+        "sys/hal/gfx/v2/owner_release.c",
+        "sys/hal/gfx/v2/vram_heap.c",
         "sys/kern/kstring_c.c",
-    ], {1: "gf detach"}, gc_sections=True,
+    ], {1: "gf detach", 2: "gf detach VRAM"}, gc_sections=True,
                cflags=['-fdata-sections', '-Ibuild/out/geforce', '-Isys/platform/pc98/video/geforce'])
 
 

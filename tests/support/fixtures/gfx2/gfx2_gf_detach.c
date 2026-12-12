@@ -1,17 +1,35 @@
 #include "sys/dev/video/geforce/geforce_module.c"
 #include "display_provider.h"
-/* This model owns only an alias. */
-int gfx2_heap_free(struct gfx2_heap *h, u32 off) { __builtin_trap(); }
 int gfx2_gart_free(struct gfx2_adapter *a, struct gfx2_surf *s) { __builtin_trap(); }
 int gfx2_sysmem_free(struct gfx2_surf *s) { __builtin_trap(); }
-int gfx2_surf_quarantine(struct gfx2_surf *s) { __builtin_trap(); }
-int gfx2_unmap(struct gfx2_surf *s) { __builtin_trap(); }
+int gfx2_gart_quarantine(struct gfx2_surf *s) { __builtin_trap(); }
+void gfx2_map_detach(struct gfx2_surf *s) { __builtin_trap(); }
+int gfx2_unmap(struct gfx2_surf *s) { return 0; }
 static struct gfx_provider device;
 static unsigned releases,freed,stops,returned,release_order;
+static unsigned completed, queries, reservations;
 static int stop_rc;
-static int model_stop(void *ctx) {stops++; return stop_rc;}
+static int model_stop(void *ctx)
+{
+    stops++;
+    if (!stop_rc) completed = 2;
+    return stop_rc;
+}
+static int model_state(void *ctx, u32 *done, u32 *failed)
+{
+    queries++;
+    *done = completed;
+    *failed = 0;
+    return 0;
+}
+static int release_v(void *ctx, struct gfx2_surf *s)
+{
+    if (!completed || returned) return OS32_ERR_IO;
+    --reservations;
+    return 0;
+}
 static void model_release(void *ctx) {releases++; release_order = stops == 1 && !returned;}
-static const GfxBackendV2 model={.stop=model_stop};
+static const GfxBackendV2 model={.stop=model_stop,.fence_state=model_state,.release=release_v};
 static const struct native_ops binding_ops={0};
 static u8 dirty;
 const GfxBackendV2 gfx2_lost_be={0};
@@ -25,18 +43,32 @@ static int probe(int fail)
     struct gfx2_surf *s=&gfx2_surfs[5];
     *s=(struct gfx2_surf){.sid=5,.state=GFX2_ST_IDLE,.role=GFX2_ROLE_DRAW};
     *a=(struct gfx2_adapter){.gen=1,.provider=&device,.v1=&gfx_backend_geforce,.be=&model,.heads=2};
-    a->head[1].binding=(struct gfx2_binding){.alias=s,.ops=&binding_ops,.dirty=&dirty};
+    struct gfx2_surf *v=&gfx2_surfs[6], *old=&gfx2_surfs[7];
+    *v=(struct gfx2_surf){.sid=6,.pool=GFX2_POOL_VRAM,.state=GFX2_ST_IDLE,.last_write=2};
+    *old=(struct gfx2_surf){.sid=7,.pool=GFX2_POOL_VRAM,.state=GFX2_ST_QUAR,.last_read=1};
+    if (gfx2_heap_init(&a->heap,0,8192) || gfx2_heap_alloc(&a->heap,4096,1,&old->heap_off) ||
+        gfx2_heap_alloc(&a->heap,4096,1,&v->heap_off)) return 2;
+    reservations=2;
+    completed=queries=0;
+    a->fence.issued=2;
+    a->head[1].binding=(struct gfx2_binding){.alias=s,.ops=&binding_ops,.dirty=&dirty,.backing=v};
     stop_rc=fail ? OS32_ERR_IO : 0;
     freed=releases=stops=returned=release_order=0;
     static struct gf4_state marker;
     context.display_state=&marker;
     int rc=geforce_detach(0);
     returned=1;
-    return stops!=1 || release_order!=!fail || rc!=!fail || freed!=1 || releases!=!fail || s->sid==5 ||
+    if (stops!=1 || release_order!=!fail || rc!=!fail || freed!=1 || releases!=!fail || s->sid==5 ||
         context.display_state!=(fail ? &marker : 0) ||
-        gfx2_adapter_unregister(&gfx_backend_geforce)!=stop_rc;
+        gfx2_adapter_unregister(&gfx_backend_geforce)!=stop_rc) return 1;
+    if (fail) {
+        if (queries || reservations!=2 || a->head[1].binding.backing!=v ||
+            v->state!=GFX2_ST_IDLE || old->state!=GFX2_ST_QUAR) return 2;
+    } else if (a->fence.completed!=2 || reservations || v->state!=GFX2_ST_FREE ||
+               old->state!=GFX2_ST_FREE || a->heap.n!=1 || a->heap.blk[0].used) return 2;
+    return 0;
 }
-void _start(void){int rc=probe(1)||probe(0);__asm__ volatile("int $0x80"::"a"(1),"b"(rc));__builtin_unreachable();}
+void _start(void){int rc=probe(1);if(!rc) rc=probe(0);__asm__ volatile("int $0x80"::"a"(1),"b"(rc));__builtin_unreachable();}
 __typeof__(gfx_counters) gfx_counters;
 __typeof__(gfx_current_height) gfx_current_height;
 __typeof__(gfx_flip_enabled) gfx_flip_enabled;

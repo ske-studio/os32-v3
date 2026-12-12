@@ -132,6 +132,7 @@ int gfx2_fence_commit(struct gfx2_adapter *, u32 f, struct gfx2_surf *dst, struc
 void gfx2_fence_commit_fail(struct gfx2_adapter *, u32 f, struct gfx2_surf *dst, struct gfx2_surf *src, int rc);
 void gfx2_fence_abandon(struct gfx2_adapter *, u32 f);
 int gfx2_fence_done(struct gfx2_adapter *, u32 f);
+void gfx2_fence_drain_stopped(struct gfx2_adapter *);
 int gfx2_fence_wait_k(struct gfx2_adapter *, u32 f, u32 dl_us);
 int gfx2_cpu_begin(struct gfx2_surf *, u32 access, u32 dl_us);
 void gfx2_cpu_end(struct gfx2_surf *, u32 access, const struct gfx2_rect *);

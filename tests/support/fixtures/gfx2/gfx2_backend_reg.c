@@ -38,6 +38,7 @@ void gfx2_adapter_lost(struct gfx2_adapter *a, int held)
 { EXPECT(!held); lost_calls++; a->state = GFX2_AD_LOST; a->gen++; }
 void gfx2_adapter_recovered(struct gfx2_adapter *a) { recovered++; a->state = GFX2_AD_OK; }
 /* No head of these adapters owns a DRAW binding. */
+void gfx2_fence_drain_stopped(struct gfx2_adapter *a) { EXPECT(a->state == GFX2_AD_LOST); }
 void gfx2_binding_invalidate(struct gfx2_binding *b) { if (b->alias) __builtin_trap(); }
 void gfx2_binding_release(struct gfx2_adapter *a, struct gfx2_binding *b) { (void)a; if (b->ops) __builtin_trap(); }
 static int caller_ok, caller_calls;

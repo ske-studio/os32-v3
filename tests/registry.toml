@@ -18299,10 +18299,13 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "DIRECT の DRAW を公開前にゼロ化し、不適合なら RAM に戻す。再設定・失効・隔離と回復、80B と 359 の書込み範囲、rows・present の待ちを検証する。"
+expect = "DIRECT の DRAW を fence 発行・kick・待ちの順で公開前にゼロ化し、不適合なら RAM に戻す。再設定・失効・隔離と回復、80B と 359 の書込み範囲、rows・present の待ちと完了した依存の消去を検証する。"
 limits = "ILP32 の模型提供者。GF の bind と実機の DMA は対象外。"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_backing_marker", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/fence.c", old = "int rc = a->be->fence_emit(a->ctx, f, GFX2_EMIT_DL);", new = "int rc = 0;", fail = "FAIL DRAW fence emission" },
+  { id = "gfx2_backing_kick", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_bind.c", old = "rc = a->be->kick(a->ctx);", new = "rc = 0;", fail = "FAIL DRAW kick" },
+  { id = "gfx2_backing_retire", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_bind.c", old = "return gfx2_cpu_begin(v, GFX2_CPU_W, DRAW_WAIT_US);", new = "return gfx2_surf_quiesce(v, DRAW_WAIT_US);", fail = "FAIL DRAW present retires write" },
   { id = "gfx2_backing_zero", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_bind.c", old = "else rc = gfx2_fence_wait_k(a, f, DRAW_WAIT_US);", new = "else rc = 0;", fail = "FAIL DRAW backing" },
   { id = "gfx2_backing_old", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_bind.c", old = "rc = gfx2_draw_wait(old);", new = "rc = 0;", fail = "FAIL DRAW backing" },
   { id = "gfx2_backing_stale", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_bind.c", old = "if (a->state == GFX2_AD_OK && old->generation == a->gen)", new = "if (old->backing)", fail = "FAIL DRAW backing" },
@@ -18314,7 +18317,7 @@ mutations = [
   { id = "gfx2_backing_present", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_dirty.c", old = "int wait = gfx2_draw_wait(b);", new = "int wait = 0;", fail = "FAIL DRAW backing" },
   { id = "gfx2_backing_packed", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/packed_sw.c", old = "int rc = gfx2_draw_wait(b);", new = "int rc = 0;", fail = "FAIL DRAW backing" },
   { id = "gfx2_backing_masked", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended_2d.c", old = "rc = gfx2_plan_draw_hw(a, e);", new = "rc = 0;", fail = "FAIL DRAW backing" },
-  { id = "gfx2_backing_read", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/fence.c", old = "if (!rc) rc = gfx2_fence_wait_k(a, s->last_read, dl_us);", new = "(void)rc;", fail = "FAIL DRAW backing" },
+  { id = "gfx2_backing_read", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_bind.c", old = "gfx2_cpu_begin(v, GFX2_CPU_W, DRAW_WAIT_US)", new = "gfx2_cpu_begin(v, GFX2_CPU_R, DRAW_WAIT_US)", fail = "FAIL DRAW backing" },
 ]
 
 [[check]]
@@ -18811,9 +18814,12 @@ sources = [
   "sys/hal/gfx/v2/draw_bind.h",
   "sys/hal/gfx/v2/draw_dirty.c",
   "sys/hal/gfx/v2/fence.c",
+  "sys/hal/gfx/v2/gfx2_exec.h",
   "sys/hal/gfx/v2/gfx2_int.h",
+  "sys/hal/gfx/v2/owner_release.c",
   "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/surface.c",
+  "sys/hal/gfx/v2/vram_heap.c",
   "sys/include/app_ids.h",
   "sys/include/appmem_types.h",
   "sys/include/callconv.h",
@@ -18887,10 +18893,12 @@ environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
 needs = []
-expect = "GF detach stops before returning the head binding, clears display_state on success and retains it on refusal"
+expect = "GF detach stops before returning the head binding, drains completed DRAW backings before replacing the provider, clears display_state on success and retains resources on refusal"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_detach_completion", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/fence.c", old = "if (!gfx2_fence_done(a, a->fence.issued)) (void)read_fences(a);", new = "(void)a;", fail = "FAIL gf detach VRAM" },
+  { id = "gfx2_detach_drain", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/backend_reg.c", old = "if (a->state == GFX2_AD_LOST) gfx2_fence_drain_stopped(a);", new = "(void)a;", fail = "FAIL gf detach VRAM" },
   { id = "gfx2_release_after_unregister", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/backend_reg.c", old = "    if (a->be == &gfx2_lost_be) return a->state == GFX2_AD_LOST_HELD ? OS32_ERR_IO : 0;\n    gfx2_adapter_lost(a, 0);\n    for (u32 h = 0; h < a->heads; h++) {\n        gfx2_binding_invalidate(&a->head[h].binding);\n        gfx2_binding_release(a, &a->head[h].binding);\n    }\n", new = "    if (a->be == &gfx2_lost_be) {\n        for (u32 h = 0; h < a->heads; h++) gfx2_binding_release(a, &a->head[h].binding);\n        return a->state == GFX2_AD_LOST_HELD ? OS32_ERR_IO : 0;\n    }\n    gfx2_adapter_lost(a, 0);\n    for (u32 h = 0; h < a->heads; h++) {\n        gfx2_binding_invalidate(&a->head[h].binding);\n    }\n", fail = "FAIL gf detach" },
   { id = "gfx2_release_held_context", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/backend_reg.c", old = "        gfx2_binding_release(a, &a->head[h].binding);", new = "        u32 stopped = a->state;\n        a->state = GFX2_AD_LOST;\n        gfx2_binding_release(a, &a->head[h].binding);\n        a->state = stopped;", fail = "FAIL gf detach" },
   { id = "gfx2_release_before_stop", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/backend_reg.c", old = "    gfx2_adapter_lost(a, 0);\n    for (u32 h = 0; h < a->heads; h++) {\n        gfx2_binding_invalidate(&a->head[h].binding);\n        gfx2_binding_release(a, &a->head[h].binding);\n    }\n", new = "    for (u32 h = 0; h < a->heads; h++) {\n        gfx2_binding_invalidate(&a->head[h].binding);\n        gfx2_binding_release(a, &a->head[h].binding);\n    }\n    gfx2_adapter_lost(a, 0);\n", fail = "FAIL gf detach" },

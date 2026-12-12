@@ -207,6 +207,7 @@ int gfx2_adapter_unregister(GfxBackend *v1)
         gfx2_binding_invalidate(&a->head[h].binding);
         gfx2_binding_release(a, &a->head[h].binding);
     }
+    if (a->state == GFX2_AD_LOST) gfx2_fence_drain_stopped(a);
     a->be = &gfx2_lost_be;
     a->ctx = a;
     return a->state == GFX2_AD_LOST_HELD ? OS32_ERR_IO : 0;

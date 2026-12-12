@@ -7,7 +7,10 @@
 
 int gfx2_draw_wait(struct gfx2_binding *b)
 {
-    return b->backing ? gfx2_surf_quiesce(b->backing, DRAW_WAIT_US) : 0;
+    struct gfx2_surf *v = b->backing;
+    if (!v || (!v->last_write && !v->last_read)) return 0;
+    /* Wait for both dependencies and retire them before the next run. */
+    return gfx2_cpu_begin(v, GFX2_CPU_W, DRAW_WAIT_US);
 }
 
 static void release_backing(struct gfx2_surf *v)
