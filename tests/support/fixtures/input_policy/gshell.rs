@@ -147,8 +147,9 @@ mod gx {
             }
         });
     }
-    pub unsafe fn get(r: Rect, dst: *mut u8, pitch: u32) {
+    pub unsafe fn get(r: Rect, dst: *mut u8, pitch: u32) -> i32 {
         each(r, pitch, |p, row, x| *dst.add(row+x) = *p);
+        0
     }
     pub unsafe fn put(r: Rect, src: *const u8, pitch: u32) {
         each(r, pitch, |p, row, x| *p = *src.add(row+x));

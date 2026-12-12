@@ -94,6 +94,14 @@ pub fn rebind() -> i32 {
 pub fn quiesce() -> i32 { unsafe { gx_quiesce(current().g) } }
 
 pub const INDEX8: u32 = 1; // os32_gfx2.h
+pub fn is_pegc() -> bool {
+    const GFX2_KIND_PEGC: u32 = 2; // sys/platform/pc98/video/pegc_kind.h
+    let x = current();
+    let mut caps: GFX2_Caps = unsafe { core::mem::zeroed() };
+    let rc = unsafe { (x.table.caps)(x.a, &mut caps, core::mem::size_of::<GFX2_Caps>() as u32) };
+    rc == 0 && caps.backend_kind == GFX2_KIND_PEGC
+}
+
 pub fn cpp() -> u32 {
     match current().fmt {
         INDEX8 => 1,
@@ -128,12 +136,12 @@ pub unsafe fn mono(r: Rect, bits: *const u8, pitch: u32, fg: u8, bg: Option<u8>)
 pub unsafe fn put(r: Rect, px: *const u8, pitch: u32) {
     gfx2_draw_put(current().screen, area(r), px.cast(), pitch);
 }
-pub unsafe fn get(r: Rect, px: *mut u8, pitch: u32) {
-    gfx2_draw_get(current().screen, area(r), px.cast(), pitch);
+pub unsafe fn get(r: Rect, px: *mut u8, pitch: u32) -> i32 {
+    gfx2_draw_get(current().screen, area(r), px.cast(), pitch)
 }
-pub fn copy(dst: Rect, src: Rect) {
+pub fn copy(dst: Rect, src: Rect) -> i32 {
     let s = current().screen;
-    unsafe { gfx2_draw_copy(s, area(dst), s, area(src), ptr::null()); }
+    unsafe { gfx2_draw_copy(s, area(dst), s, area(src), ptr::null()) }
 }
 
 pub fn palette16(rgb444: &[GuiRgb; 16]) -> i32 {

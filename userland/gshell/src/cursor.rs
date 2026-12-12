@@ -79,7 +79,8 @@ pub fn show(st: &mut GuiState) {
     }
     let r = clipped(st);
     if r.is_empty() { return; }
-    unsafe { gx::get(r, st.cursor.saved.as_mut_ptr(), r.w as u32 * gx::cpp()); }
+    let rc = unsafe { gx::get(r, st.cursor.saved.as_mut_ptr(), r.w as u32 * gx::cpp()) };
+    if rc < 0 { return; }
     for (shape, color) in [(1, GUI_COLOR_TEXT), (2, GUI_COLOR_WINDOW)] {
         let mut bits = [0u8; 2 * CUR_H as usize];
         for k in 0..NPIX {

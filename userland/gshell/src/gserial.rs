@@ -277,6 +277,11 @@ pub fn deliver(st: &mut GuiState) {
         q.keys -= 1; q.sent = q.sent.wrapping_add(1);
     }
 }
+pub(crate) fn px_available(st: &GuiState) -> bool {
+    st.inited && !crate::fullscreen::active() && st.screen_w == 640 && st.screen_h == 480 &&
+        gx::current().fmt == gx::INDEX8 && gx::is_pegc()
+}
+
 fn execute(st: &mut GuiState, id: &[u8], body: &[u8]) {
     match parse(body) {
         Cmd::Ping => reply(id, format_args!("pong tick={}", st.now)),
@@ -289,8 +294,7 @@ fn execute(st: &mut GuiState, id: &[u8], body: &[u8]) {
             unsafe { (os32api::api().kbd_dropped_count)() }, st.gserial.remaining(st.now))),
         Cmd::Px => unsafe {
             let api = os32api::api();
-            if !st.inited || crate::fullscreen::active() || st.screen_w != 640 ||
-                st.screen_h != 480 || gx::current().fmt != gx::INDEX8 {
+            if !px_available(st) {
                 reply(id, format_args!("px na"));
             } else {
                 let mut stats = Stats::ZERO;

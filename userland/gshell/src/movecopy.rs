@@ -16,7 +16,7 @@ fn intersect(a: &RectSet, b: &RectSet) -> (RectSet, bool) {
 
 /// y の境界で帯に分け、移動方向の後端から複写する。
 /// 高さの異なる断片も、先の COPY が次の複写元を壊さない。
-fn copy_valid(ok: &RectSet, old: (i32, i32), new: (i32, i32)) {
+fn copy_valid(ok: &RectSet, old: (i32, i32), new: (i32, i32)) -> bool {
     let mut edges = [0; MAX_VIS * 2];
     for (i, r) in ok.rects[..ok.len].iter().enumerate() {
         edges[2 * i] = r.y;
@@ -35,11 +35,13 @@ fn copy_valid(ok: &RectSet, old: (i32, i32), new: (i32, i32)) {
             let i = if new.0 > old.0 { rects.len - 1 - j } else { j };
             let r = rects.rects[i];
             if y >= r.y && y + h <= r.bottom() {
-                crate::gx::copy(Rect::new(new.0 + r.x, new.1 + y, r.w, h),
-                                Rect::new(old.0 + r.x, old.1 + y, r.w, h));
+                let dst = Rect::new(new.0 + r.x, new.1 + y, r.w, h);
+                let src = Rect::new(old.0 + r.x, old.1 + y, r.w, h);
+                if crate::gx::copy(dst, src) < 0 { return false; }
             }
         }
     }
+    true
 }
 
 pub fn move_window(st: &mut GuiState, index: usize, x: i32, y: i32) {
@@ -95,11 +97,11 @@ pub fn move_window(st: &mut GuiState, index: usize, x: i32, y: i32) {
     ok = next;
     complete &= all && !st.windows[index].vis_capped;
     if !complete { ok.clear(); }
-    copy_valid(&ok, old_org, new_org);
+    let copied = copy_valid(&ok, old_org, new_org);
     wm::composite_rect(st, old_outer);
     wm::composite_rect(st, st.windows[index].outer());
     let (paint, all) = visible::region_subtract_region(&st.windows[index].vis, &ok);
-    if !flushed || !all {
+    if !flushed || !copied || !all {
         damage::set_dirty_full(&mut st.windows[index]);
     } else {
         for r in &paint.rects[..paint.len] { damage::add_dirty(&mut st.windows[index], *r); }

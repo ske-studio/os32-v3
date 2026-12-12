@@ -23659,8 +23659,6 @@ mutations = [
 
 [[check]]
 id = "gfx2_wm_gx"
-x86_seconds = { pc98 = 4 }
-ppc_seconds = { powermac = 4 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "WM の GX（M2a-1）" }
 subsystem = "gfx"
 level = "L2"
@@ -23668,18 +23666,22 @@ sources = [
   "userland/gshell/src", "userland/gshell/build.rs", "sdk/rust/os32api/src", "userland/lib/font/src",
   "sdk/include/os32/os32_gui_shared.h", "sdk/include/os32/os32_kapi_shared.h", "sys/kern/exec/shell_service.h",
   "sys/include/remote_control.h", "sys/net/link.h", "lib/utf8.c", "tests/support/fixtures/gfx2/wm_gx.rs",
-  "tests/support/media.py",
+  "tests/support/media.py", "tests/registry.toml",
 ]
 environment = "linux-cross"
-arch = { x86 = ["pc98"], ppc = ["powermac"] }
+arch = { host = ["local"] }
 needs = []
-expect = "実 gshell の所有 GX、画面宛の色番号、カーソルの端、確定失敗後の再送、全画面の門、初回合成の全面塗りと Start の損傷を含む Rust 単体試験を確認する。"
-limits = "両構成とも host の rustc --test。SDK 描画と常駐表は代替。ゲストの表示は統合時に確認する。"
+expect = "host 1 構成で実 gshell の所有 GX、PEGC 限定の px、下地取得と窓複写の失敗、画面宛の色番号、カーソルの端、確定失敗後の再送、全画面の門、初回合成の全面塗りと Start の損傷を含む Rust 単体試験を確認する。"
+limits = "host の rustc --test。SDK 描画と常駐表は代替。ゲストの表示は統合時に確認する。"
 gates = ["push", "main"]
 mutations = [
-  { id = "wm_drop_pending", config = "pc98", when = "after_build", replace = "userland/gshell/src/gx.rs", old = "if rc < 0 { return rc; }\n        p.len -= 1;", new = "if rc < 0 { p.clear(); return rc; }\n        p.len -= 1;", fail = "retry pending" },
-  { id = "wm_skip_empty_fill", config = "pc98", when = "after_build", replace = "userland/gshell/src/wm.rs", old = "if gx::current().empty { gx::fill(whole, st.cfg.desktop_color); }", new = "// skip initial fill", fail = "empty fill" },
-  { id = "wm_clear_empty_early", config = "pc98", when = "after_build", replace = "userland/gshell/src/wm.rs", old = "if flush_present() == 0 { gx::current().empty = false; }", new = "flush_present(); gx::current().empty = false;", fail = "empty fill" },
-  { id = "gshell_start_open", config = "pc98", when = "after_build", replace = "userland/gshell/src/startmenu.rs", old = "set_kind(st, kind);", new = "m().kind = kind;", fail = "assertion failed: st.screen_dirty.as_slice().contains(&start)" },
-  { id = "gshell_start_close", config = "pc98", when = "after_build", replace = "userland/gshell/src/startmenu.rs", old = "set_kind(st, KIND_NONE);", new = "m().kind = KIND_NONE;", fail = "assertion failed: st.screen_dirty.as_slice().contains(&start)" },
+  { id = "wm_drop_pending", config = "local", when = "after_build", replace = "userland/gshell/src/gx.rs", old = "if rc < 0 { return rc; }\n        p.len -= 1;", new = "if rc < 0 { p.clear(); return rc; }\n        p.len -= 1;", fail = "retry pending" },
+  { id = "wm_skip_empty_fill", config = "local", when = "after_build", replace = "userland/gshell/src/wm.rs", old = "if gx::current().empty { gx::fill(whole, st.cfg.desktop_color); }", new = "// skip initial fill", fail = "empty fill" },
+  { id = "wm_clear_empty_early", config = "local", when = "after_build", replace = "userland/gshell/src/wm.rs", old = "if flush_present() == 0 { gx::current().empty = false; }", new = "flush_present(); gx::current().empty = false;", fail = "empty fill" },
+  { id = "gshell_start_open", config = "local", when = "after_build", replace = "userland/gshell/src/startmenu.rs", old = "set_kind(st, kind);", new = "m().kind = kind;", fail = "assertion failed: st.screen_dirty.as_slice().contains(&start)" },
+  { id = "gshell_start_close", config = "local", when = "after_build", replace = "userland/gshell/src/startmenu.rs", old = "set_kind(st, KIND_NONE);", new = "m().kind = KIND_NONE;", fail = "assertion failed: st.screen_dirty.as_slice().contains(&start)" },
+  { id = "wm_px_cirrus", config = "local", when = "after_build", replace = "userland/gshell/src/gserial.rs", old = " && gx::is_pegc()", new = " && true", fail = "Cirrus px na" },
+  { id = "wm_cursor_ignore_get", config = "local", when = "after_build", replace = "userland/gshell/src/cursor.rs", old = "if rc < 0 { return; }", new = "let _ = rc;", fail = "failed cursor get" },
+  { id = "wm_move_ignore_copy", config = "local", when = "after_build", replace = "userland/gshell/src/movecopy.rs", old = "!flushed || !copied || !all", new = "!flushed || !all", fail = "failed copy full paint" },
+  { id = "wm_duplicate_host", config = "local", when = "after_build", replace = "tests/registry.toml", old = "arch = { host = [\"local\"] }\nneeds = []\nexpect = \"host 1 構成で実 gshell", new = "arch = { host = [\"local\", \"duplicate\"] }\nneeds = []\nexpect = \"host 1 構成で実 gshell", fail = "expected one host configuration" },
 ]

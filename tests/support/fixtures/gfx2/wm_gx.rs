@@ -7,6 +7,8 @@ use std::{cell::RefCell, ffi::c_void, ptr};
 struct Trace {
     presents: Vec<[i32; 4]>,
     fail: usize,
+    fail_op: Option<&'static str>,
+    backend: u32,
     draws: Vec<(&'static str, [i32; 4], u32)>,
     format: u32,
     palette: Vec<u32>,
@@ -35,9 +37,15 @@ unsafe extern "C" fn service(v: u32, size: u32, out: *mut *const WmGfx) -> i32 {
     let mut t = table::<WmGfx>();
     t.version = v;
     t.size = size;
+    t.caps = caps;
     t.surface_desc = desc;
     t.session_info = session;
     *out = Box::leak(t);
+    0
+}
+unsafe extern "C" fn caps(a: u32, out: *mut GFX2_Caps, size: u32) -> i32 {
+    assert_eq!((a, size as usize), (7, size_of::<GFX2_Caps>()));
+    (*out).backend_kind = trace(|t| t.backend);
     0
 }
 unsafe extern "C" fn session(a: u32, out: *mut GFX2_SessionInfo) -> i32 {
@@ -83,8 +91,10 @@ extern "C" fn gfx2_draw_close(g: *mut GX) -> i32 { assert_eq!(g, OWNER); 0 }
 
 fn record(s: *mut GXSurface, op: &'static str, r: GXRect, v: u32) -> i32 {
     assert_eq!(s, SCREEN);
-    trace(|t| t.draws.push((op, [r.x, r.y, r.w, r.h], v)));
-    0
+    trace(|t| {
+        t.draws.push((op, [r.x, r.y, r.w, r.h], v));
+        if t.fail_op == Some(op) { -7 } else { 0 }
+    })
 }
 #[no_mangle]
 extern "C" fn gfx2_draw_fill(s: *mut GXSurface, r: GXRect, c: GXColor) -> i32 {
@@ -142,6 +152,11 @@ fn draw_and_present() {
     assert_eq!(gx::enter(), 0);
     wm::read_screen_info(&mut st);
     assert_eq!((st.screen_w, st.screen_h, st.cap_lease_first, st.cap_lease_count), (640, 480, 8, 4));
+    st.inited = true;
+    trace(|t| t.backend = 3); // Cirrus, same size and INDEX8 as PEGC
+    assert!(!crate::gserial::px_available(&st), "Cirrus px na");
+    trace(|t| t.backend = 2);
+    assert!(crate::gserial::px_available(&st));
     wm::install_system_palette();
     trace(|t| {
         assert_eq!(t.palette.len(), 16);
@@ -156,6 +171,13 @@ fn draw_and_present() {
     trace(|t| assert_eq!(t.draws, [("fill", [1,2,3,4], 5), ("line", [1,2,3,4], 6), ("copy", [1,2,3,4], 0)]));
     st.cursor.x = 637;
     st.cursor.y = 478;
+    trace(|t| { t.draws.clear(); t.fail_op = Some("get"); });
+    cursor::show(&mut st);
+    cursor::hide(&mut st);
+    trace(|t| {
+        assert_eq!(t.draws, [("get", [637,478,3,2], 3)], "failed cursor get");
+        t.fail_op = None;
+    });
     for (fmt, pitch) in [(1, 3), (2, 6), (3, 12)] {
         trace(|t| { t.format = fmt; t.draws.clear(); });
         assert_eq!(gx::refresh_info(), 0);
@@ -198,6 +220,20 @@ fn draw_and_present() {
             if empty { assert_eq!(t.draws[0], ("fill", WHOLE, st.cfg.desktop_color as u32)); }
             assert_eq!(t.presents[0], WHOLE);
         });
+    }
+    crate::visible::recompute_and_expose(&mut st);
+    for (x, failure) in [(50, None), (70, Some("copy"))] {
+        st.windows[0].dirty.clear();
+        trace(|t| { t.draws.clear(); t.fail_op = failure; });
+        crate::movecopy::move_window(&mut st, 0, x, 40);
+        trace(|t| assert!(t.draws.iter().any(|d| d.0 == "copy")));
+        let win = &st.windows[0];
+        if failure.is_some() {
+            let (w, h) = win.client_size();
+            assert!(win.dirty.as_slice() == [Rect::new(0, 0, w, h)], "failed copy full paint");
+        } else {
+            assert!(win.dirty.as_slice().is_empty());
+        }
     }
     assert_eq!(gx::close(), 0);
 }
