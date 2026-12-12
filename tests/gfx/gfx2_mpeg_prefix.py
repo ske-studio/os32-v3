@@ -1,4 +1,4 @@
-"""HW prefix の次の emit が副作用前 INVAL。実 submit が done=1、prefix f=21、kick 1回を返す。実359で既存の8B予約と将来の412Bを区別する。"""
+"""HW prefix の次の emit が副作用前 INVAL。実 submit が done=1、prefix f=21、kick 1回を返す。実359でMPEG の正長412Bと不正長を区別する。"""
 from pathlib import Path
 import os
 import sys

@@ -193,6 +193,18 @@ static int side_effects(void)
         if (gfx2_ext_caps_for(&caller, 1, 8, code, &output.caps) || output.caps.hw ||
             output.caps.now_hw || output.caps.now_sw != 1 || output.caps.exact != 1) return 2;
     }
+    const u32 lengths[] = {8, 412};
+    for (u32 i = 0; i < 2; i++) {
+        command = (GFX2_ExtHeader){GFX2_EXT_MPEG_BLOCK, lengths[i]};
+        GFX2_ExtHeader saved = command;
+        reads = 0;
+        int want = i ? OS32_ERR_NOSYS : OS32_ERR_INVAL;
+        if (gfx2_extended_for(&caller, 1, 8, &command) != want || reads != 1 ||
+            dispatched != 2 || transfers || issues || waits ||
+            !unchanged(&old_adapter, &adapters[1], sizeof(old_adapter)) ||
+            !unchanged(&old_backing, &backing, sizeof(old_backing)) ||
+            !unchanged(&saved, &command, sizeof(saved))) return 4;
+    }
     for (u32 code = 3; code <= 42; code = code == 3 ? 7 : code == 7 ? 32 : code + 1) {
         command = (GFX2_ExtHeader){code, 8};
         if (code == 3 || code == 7) {

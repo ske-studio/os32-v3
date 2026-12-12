@@ -1,9 +1,62 @@
 #include "shell_service.h"
 #include "os32_gfx2_ext2d.h"
 #include "os32_gfx2_video.h"
+#include "os32_gfx2_mpeg.h"
 
 
 #define FIELD(T, f, off) _Static_assert(__builtin_offsetof(T, f) == off, #T "." #f)
+_Static_assert(__builtin_types_compatible_p(__typeof__(&gfx2_mpeg_block),
+               int (*)(GX *, const GFX2_MpegBlock *)), "gfx2_mpeg_block");
+_Static_assert(sizeof(GFX2_MpegTap) == 16, "GFX2_MpegTap");
+FIELD(GFX2_MpegTap, ref, 0);
+FIELD(GFX2_MpegTap, parity, 4);
+FIELD(GFX2_MpegTap, dx, 8);
+FIELD(GFX2_MpegTap, dy, 12);
+_Static_assert(sizeof(GFX2_MpegBlock) == 412, "GFX2_MpegBlock");
+FIELD(GFX2_MpegBlock, h, 0);
+FIELD(GFX2_MpegBlock, check, 8);
+FIELD(GFX2_MpegBlock, dst, 12);
+FIELD(GFX2_MpegBlock, src, 48);
+FIELD(GFX2_MpegBlock, mbx, 120);
+FIELD(GFX2_MpegBlock, mby, 124);
+FIELD(GFX2_MpegBlock, component, 128);
+FIELD(GFX2_MpegBlock, block, 132);
+FIELD(GFX2_MpegBlock, picture, 136);
+FIELD(GFX2_MpegBlock, dct, 140);
+FIELD(GFX2_MpegBlock, pred, 144);
+FIELD(GFX2_MpegBlock, stage, 148);
+FIELD(GFX2_MpegBlock, scale, 152);
+FIELD(GFX2_MpegBlock, tap, 156);
+FIELD(GFX2_MpegBlock, coeff, 220);
+FIELD(GFX2_MpegBlock, matrix, 348);
+_Static_assert(GFX2_MPEG_COMPONENT_Y == 0, "GFX2_MPEG_COMPONENT_Y");
+_Static_assert(GFX2_MPEG_COMPONENT_CB == 1, "GFX2_MPEG_COMPONENT_CB");
+_Static_assert(GFX2_MPEG_COMPONENT_CR == 2, "GFX2_MPEG_COMPONENT_CR");
+_Static_assert(GFX2_MPEG_PICTURE_FRAME == 0, "GFX2_MPEG_PICTURE_FRAME");
+_Static_assert(GFX2_MPEG_PICTURE_TOP == 1, "GFX2_MPEG_PICTURE_TOP");
+_Static_assert(GFX2_MPEG_PICTURE_BOTTOM == 2, "GFX2_MPEG_PICTURE_BOTTOM");
+_Static_assert(GFX2_MPEG_DCT_FRAME == 0, "GFX2_MPEG_DCT_FRAME");
+_Static_assert(GFX2_MPEG_DCT_FIELD == 1, "GFX2_MPEG_DCT_FIELD");
+_Static_assert(GFX2_MPEG_PRED_INTRA == 0, "GFX2_MPEG_PRED_INTRA");
+_Static_assert(GFX2_MPEG_PRED_FRAME == 1, "GFX2_MPEG_PRED_FRAME");
+_Static_assert(GFX2_MPEG_PRED_FIELD == 2, "GFX2_MPEG_PRED_FIELD");
+_Static_assert(GFX2_MPEG_PRED_SPLIT16X8 == 3, "GFX2_MPEG_PRED_SPLIT16X8");
+_Static_assert(GFX2_MPEG_PRED_DUAL_PRIME == 4, "GFX2_MPEG_PRED_DUAL_PRIME");
+_Static_assert(GFX2_MPEG_STAGE_LEVEL == 0, "GFX2_MPEG_STAGE_LEVEL");
+_Static_assert(GFX2_MPEG_STAGE_DEQUANT == 1, "GFX2_MPEG_STAGE_DEQUANT");
+_Static_assert(GFX2_MPEG_STAGE_ZERO == 2, "GFX2_MPEG_STAGE_ZERO");
+#define MPEG_CAPS(F, B) \
+    _Static_assert(GFX2_MPEG_CAPS_FORMAT(F) == (B), "MPEG format number"); \
+    _Static_assert(GFX2_MPEG_CAPS_STAGE(F, 0) == (B) + 0x10000, "MPEG level"); \
+    _Static_assert(GFX2_MPEG_CAPS_STAGE(F, 1) == (B) + 0x20000, "MPEG dequant"); \
+    _Static_assert(GFX2_MPEG_CAPS_STAGE(F, 2) == (B) + 0x30000, "MPEG zero")
+MPEG_CAPS(1, 0x10510);
+MPEG_CAPS(2, 0x10520);
+MPEG_CAPS(3, 0x10530);
+MPEG_CAPS(4, 0x10540);
+MPEG_CAPS(5, 0x10550);
+#undef MPEG_CAPS
+
 _Static_assert(sizeof(GFX2_VideoRef) == 8, "GFX2_VideoRef");
 FIELD(GFX2_VideoRef, sid, 0);
 FIELD(GFX2_VideoRef, gen, 4);

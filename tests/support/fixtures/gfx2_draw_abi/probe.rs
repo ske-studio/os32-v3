@@ -10,6 +10,9 @@ use gfx2_ext2d::*;
 #[path = "../../../../sdk/rust/os32api/src/gfx2_video.rs"]
 mod gfx2_video;
 use gfx2_video::*;
+#[path = "../../../../sdk/rust/os32api/src/gfx2_mpeg.rs"]
+mod gfx2_mpeg;
+use gfx2_mpeg::*;
 #[path = "../../../../userland/gshell/src/ffi.rs"]
 mod ffi;
 use gfx2::{GXColor, GXRect, GXSurface};
@@ -72,6 +75,57 @@ use gfx2::{GFX2_ExtHeader, GFX2_ExtCaps, GFX2_SessionInfo, GFX2_Op};
 use ffi::WmGfx;
 const _: unsafe extern "C" fn(*mut gfx2::GX, *mut GXSurface, *mut GXSurface,
                               *mut GXSurface, *const GFX2_ExtHeader) -> i32 = gfx2_draw_extended;
+const _: unsafe extern "C" fn(*mut gfx2::GX, *const GFX2_MpegBlock) -> i32 = gfx2_mpeg_block;
+const _: () = {
+    assert!(core::mem::size_of::<GFX2_MpegTap>() == 16);
+    assert!(core::mem::offset_of!(GFX2_MpegTap, r#ref) == 0);
+    assert!(core::mem::offset_of!(GFX2_MpegTap, parity) == 4);
+    assert!(core::mem::offset_of!(GFX2_MpegTap, dx) == 8);
+    assert!(core::mem::offset_of!(GFX2_MpegTap, dy) == 12);
+    assert!(core::mem::size_of::<GFX2_MpegBlock>() == 412);
+    assert!(core::mem::offset_of!(GFX2_MpegBlock, h) == 0);
+    assert!(core::mem::offset_of!(GFX2_MpegBlock, check) == 8);
+    assert!(core::mem::offset_of!(GFX2_MpegBlock, dst) == 12);
+    assert!(core::mem::offset_of!(GFX2_MpegBlock, src) == 48);
+    assert!(core::mem::offset_of!(GFX2_MpegBlock, mbx) == 120);
+    assert!(core::mem::offset_of!(GFX2_MpegBlock, mby) == 124);
+    assert!(core::mem::offset_of!(GFX2_MpegBlock, component) == 128);
+    assert!(core::mem::offset_of!(GFX2_MpegBlock, block) == 132);
+    assert!(core::mem::offset_of!(GFX2_MpegBlock, picture) == 136);
+    assert!(core::mem::offset_of!(GFX2_MpegBlock, dct) == 140);
+    assert!(core::mem::offset_of!(GFX2_MpegBlock, pred) == 144);
+    assert!(core::mem::offset_of!(GFX2_MpegBlock, stage) == 148);
+    assert!(core::mem::offset_of!(GFX2_MpegBlock, scale) == 152);
+    assert!(core::mem::offset_of!(GFX2_MpegBlock, tap) == 156);
+    assert!(core::mem::offset_of!(GFX2_MpegBlock, coeff) == 220, "GFX2_MpegBlock.coeff offset");
+    assert!(core::mem::offset_of!(GFX2_MpegBlock, matrix) == 348);
+    assert!(GFX2_MPEG_COMPONENT_Y == 0);
+    assert!(GFX2_MPEG_COMPONENT_CB == 1);
+    assert!(GFX2_MPEG_COMPONENT_CR == 2);
+    assert!(GFX2_MPEG_PICTURE_FRAME == 0);
+    assert!(GFX2_MPEG_PICTURE_TOP == 1);
+    assert!(GFX2_MPEG_PICTURE_BOTTOM == 2);
+    assert!(GFX2_MPEG_DCT_FRAME == 0);
+    assert!(GFX2_MPEG_DCT_FIELD == 1);
+    assert!(GFX2_MPEG_PRED_INTRA == 0);
+    assert!(GFX2_MPEG_PRED_FRAME == 1);
+    assert!(GFX2_MPEG_PRED_FIELD == 2);
+    assert!(GFX2_MPEG_PRED_SPLIT16X8 == 3);
+    assert!(GFX2_MPEG_PRED_DUAL_PRIME == 4);
+    assert!(GFX2_MPEG_STAGE_LEVEL == 0);
+    assert!(GFX2_MPEG_STAGE_DEQUANT == 1);
+    assert!(GFX2_MPEG_STAGE_ZERO == 2);
+    let mut f = 1;
+    while f <= 5 {
+        let base = 0x10500 + 16 * f;
+        assert!(GFX2_MPEG_CAPS_FORMAT(f) == base);
+        assert!(GFX2_MPEG_CAPS_STAGE(f, 0) == base + 0x10000);
+        assert!(GFX2_MPEG_CAPS_STAGE(f, 1) == base + 0x20000);
+        assert!(GFX2_MPEG_CAPS_STAGE(f, 2) == base + 0x30000);
+        f += 1;
+    }
+};
+
 const _: () = {
     assert!(core::mem::size_of::<GFX2_VideoRef>() == 8);
     assert!(core::mem::offset_of!(GFX2_VideoRef, sid) == 0);

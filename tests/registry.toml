@@ -496,6 +496,7 @@ config_sources = { pc98 = [
   "sdk/include/os32/os32_gfx2.h",
   "sdk/include/os32/os32_gfx2_draw.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
   "sdk/include/os32/os32_gfx2_video.h",
   "sdk/include/os32/os32_gui_shared.h",
   "sdk/include/os32/os32_host_notice.h",
@@ -2329,6 +2330,7 @@ config_sources = { pc98 = [
   "sdk/include/os32/os32_gfx2.h",
   "sdk/include/os32/os32_gfx2_draw.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
   "sdk/include/os32/os32_gfx2_video.h",
   "sdk/include/os32/os32_gui_shared.h",
   "sdk/include/os32/os32_host_notice.h",
@@ -5220,6 +5222,7 @@ config_sources = { pc98 = [
   "sdk/include/os32/os32_gfx2.h",
   "sdk/include/os32/os32_gfx2_draw.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
   "sdk/include/os32/os32_gfx2_video.h",
   "sdk/include/os32/os32_gui_shared.h",
   "sdk/include/os32/os32_host_notice.h",
@@ -7056,6 +7059,7 @@ config_sources = { pc98 = [
   "sdk/include/os32/os32_gfx2.h",
   "sdk/include/os32/os32_gfx2_draw.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
   "sdk/include/os32/os32_gfx2_video.h",
   "sdk/include/os32/os32_gui_shared.h",
   "sdk/include/os32/os32_host_notice.h",
@@ -8175,6 +8179,7 @@ config_sources = { pc98 = [
   "sdk/rust/os32api/src/generations.rs",
   "sdk/rust/os32api/src/gfx2.rs",
   "sdk/rust/os32api/src/gfx2_ext2d.rs",
+  "sdk/rust/os32api/src/gfx2_mpeg.rs",
   "sdk/rust/os32api/src/gfx2_video.rs",
   "sdk/rust/os32api/src/gui/export_table.rs",
   "sdk/rust/os32api/src/gui/mod.rs",
@@ -12112,6 +12117,7 @@ config_sources = { pc98 = [
   "sdk/include/os32/os32_gfx2.h",
   "sdk/include/os32/os32_gfx2_draw.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
   "sdk/include/os32/os32_gfx2_video.h",
   "sdk/include/os32/os32_gui_shared.h",
   "sdk/include/os32/os32_host_notice.h",
@@ -12166,6 +12172,7 @@ config_sources = { pc98 = [
   "sdk/include/os32/os32_gfx2.h",
   "sdk/include/os32/os32_gfx2_draw.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
   "sdk/include/os32/os32_gfx2_video.h",
   "sdk/include/os32/os32_gui_shared.h",
   "sdk/include/os32/os32_host_notice.h",
@@ -14032,6 +14039,7 @@ config_sources = { pc98 = [
   "sdk/include/os32/os32_gfx2.h",
   "sdk/include/os32/os32_gfx2_draw.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
   "sdk/include/os32/os32_gfx2_video.h",
   "sdk/include/os32/os32_gui_shared.h",
   "sdk/include/os32/os32_host_notice.h",
@@ -14658,6 +14666,7 @@ config_sources = { pc98 = [
   "sdk/include/os32/os32_gfx2.h",
   "sdk/include/os32/os32_gfx2_draw.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
   "sdk/include/os32/os32_gfx2_video.h",
   "sdk/include/os32/os32_gui_shared.h",
   "sdk/include/os32/os32_host_notice.h",
@@ -15665,8 +15674,10 @@ sources = [
   "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "sdk/include/os32/os32_gfx2_video.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
   "sdk/rust/os32api/src/gfx2_ext2d.rs",
   "sdk/rust/os32api/src/gfx2_video.rs",
+  "sdk/rust/os32api/src/gfx2_mpeg.rs",
   "lib/gfx2_video.h",
   "sys/hal/gfx/v2/v1_shim.c",
   "sys/hal/gfx/v2/session.h",
@@ -15771,11 +15782,17 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "詳細4 §5 4a-2 の動画4口の Rust→C、slot 363 の gone と回収、4a-1 の動画7型の配置と USER・WM の正長、詳細3 §5 F-3a の Rust 宣言の面の順序・C への 5 引数と負 rc、A の 2D 型・定数・宣言と正長、常駐表の隣接欄を照合。両 CPU の静的探針と PC-98 の GUI shlib で値渡し・負 rc が一致。354〜363 を実呼出しし番兵と OSRI 転送を照合。WM 欄23・24と予約欄の通常／同世代／不正文脈、欄31の旧 shim と専用適用口の色、ext2 原本の有無による子入口を照合"
+expect = "詳細6 §5 6a-1 の MPEG 2型・定数・能力番号20値と USER・WM の359正長412 B・360基本6と細分、詳細4 §5 4a-2 の動画4口の Rust→C、slot 363 の gone と回収、4a-1 の動画7型の配置と USER・WM の正長、詳細3 §5 F-3a の Rust 宣言の面の順序・C への 5 引数と負 rc、A の 2D 型・定数・宣言と正長、常駐表の隣接欄を照合。両 CPU の静的探針と PC-98 の GUI shlib で値渡し・負 rc が一致。354〜363 を実呼出しし番兵と OSRI 転送を照合。WM 欄23・24と予約欄の通常／同世代／不正文脈、欄31の旧 shim と専用適用口の色、ext2 原本の有無による子入口を照合"
 limits = "qemu-user。PC-98 の依存判定関数・製品 shlib loader・ext2 を使い、MMU はホストページで代用。試験媒体のゲスト exec と画面は受入で確認"
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_video_free_target", config = "pc98", when = "after_build", replace = "sys/kapi/kapi_generated.c", old = "return gfx2_surface_free_ref(a, alloc_ag, sid, sg, gone);", new = "return gfx2_surface_free(sid);", fail = "slot 363 release" },
+  { id = "gfx2_mpeg_c_order_pc98", config = "pc98", when = "after_build", replace = "sdk/include/os32/os32_gfx2_mpeg.h", old = "signed short coeff[64];\n    unsigned char matrix[64];", new = "unsigned char matrix[64];\n    signed short coeff[64];", fail = "GFX2_MpegBlock.coeff" },
+  { id = "gfx2_mpeg_rust_order_pc98", config = "pc98", when = "after_build", replace = "sdk/rust/os32api/src/gfx2_mpeg.rs", old = "pub coeff: [i16; 64],\n    pub matrix: [u8; 64],", new = "pub matrix: [u8; 64],\n    pub coeff: [i16; 64],", fail = "GFX2_MpegBlock.coeff offset" },
+  { id = "gfx2_mpeg_c_order_powermac", config = "powermac", when = "after_build", replace = "sdk/include/os32/os32_gfx2_mpeg.h", old = "signed short coeff[64];\n    unsigned char matrix[64];", new = "unsigned char matrix[64];\n    signed short coeff[64];", fail = "GFX2_MpegBlock.coeff" },
+  { id = "gfx2_mpeg_rust_order_powermac", config = "powermac", when = "after_build", replace = "sdk/rust/os32api/src/gfx2_mpeg.rs", old = "pub coeff: [i16; 64],\n    pub matrix: [u8; 64],", new = "pub matrix: [u8; 64],\n    pub coeff: [i16; 64],", fail = "GFX2_MpegBlock.coeff offset" },
+  { id = "gfx2_mpeg_header_length", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "return sizeof(GFX2_MpegBlock);", new = "return sizeof(GFX2_ExtHeader);", fail = "extended command length or code" },
+  { id = "gfx2_mpeg_format_shift", config = "pc98", when = "after_build", replace = "sdk/include/os32/os32_gfx2_mpeg.h", old = "((unsigned long)(F) << 4)", new = "((unsigned long)(F) << 5)", fail = "MPEG format number" },
   { id = "gfx2_video_plane_offset", config = "pc98", when = "after_build", replace = "sdk/include/os32/os32_gfx2_video.h", old = "unsigned long base, offset, pitch, bytes;", new = "unsigned long base, pitch, offset, bytes;", fail = "GFX2_VideoInput.offset" },
   { id = "gfx2_video_blit_short", config = "powermac", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "return sizeof(GFX2_VideoBlit);", new = "return sizeof(GFX2_ExtHeader);", fail = "extended command length or code" },
   { id = "gfx2_ext2d_arg_order", config = "powermac", when = "after_build", replace = "sdk/rust/os32api/src/gfx2_ext2d.rs", old = "src: *mut GXSurface,\n        aux: *mut GXSurface", new = "aux: *mut GXSurface,\n        src: *mut GXSurface", fail = "Rust extended surface role order" },
@@ -15880,7 +15897,7 @@ x86_seconds = { pc98 = 3 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D4_DESIGN.md", section = "5　順序 + host の fixture の試験" }
 subsystem = "gfx"
 level = "L2"
-sources = ["lib/gfx2_pixel.h", "sdk/include/os32/os32_gfx2_ext2d.h", "sdk/include/os32/os32_gfx2_video.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sdk/include/os32/os32_gfx2.h", "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/extended.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/include/redir_access.h", "tests/support/fixtures/gfx2/gfx2_upload_copy.c", "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py", "sys/hal/gfx/v2/gfx2_sw.h", "sys/hal/gfx/v2/reserved_caps.h", "sys/hal/gfx/v2/gfx2_fmt.h"]
+sources = ["lib/gfx2_pixel.h", "sdk/include/os32/os32_gfx2_ext2d.h", "sdk/include/os32/os32_gfx2_video.h", "sdk/include/os32/os32_gfx2_mpeg.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sdk/include/os32/os32_gfx2.h", "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/extended.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/include/redir_access.h", "tests/support/fixtures/gfx2/gfx2_upload_copy.c", "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py", "sys/hal/gfx/v2/gfx2_sw.h", "sys/hal/gfx/v2/reserved_caps.h", "sys/hal/gfx/v2/gfx2_fmt.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -16020,6 +16037,7 @@ sources = [
   "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "sdk/include/os32/os32_gfx2_video.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
   "sys/platform/pc98/video/planar_native.h",
   "sdk/include/os32/os32_generations.h",  "sdk/include/os32/os32_gfx2.h",  "sdk/include/os32/os32_host_notice.h",
   "sdk/include/os32/os32_in2.h",  "sdk/include/os32/os32_kapi_generated.h",
@@ -16082,6 +16100,7 @@ sources = [
   "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "sdk/include/os32/os32_gfx2_video.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
   "sdk/include/os32/os32_generations.h",  "sdk/include/os32/os32_gfx2.h",  "sdk/include/os32/os32_host_notice.h",
   "sdk/include/os32/os32_in2.h",  "sdk/include/os32/os32_kapi_generated.h",
   "sdk/include/os32/os32_kapi_shared.h",  "sdk/include/os32/os32_kbd_policy.h",  "sdk/include/os32/os32_ls.h",
@@ -16487,6 +16506,7 @@ sources = [
   "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "sdk/include/os32/os32_gfx2_video.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
   "build/config.mk", "lib/divdi3.c", "sdk/include/os32/os32_generations.h", "sdk/include/os32/os32_gfx2.h",
   "sdk/include/os32/os32_gfx2_draw.h", "sdk/include/os32/os32_gui_shared.h",
   "sdk/include/os32/os32_host_notice.h", "sdk/include/os32/os32_in2.h",
@@ -16555,8 +16575,8 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "実 submit の64件と先頭1件後の INVAL で prefix fence・kick を照合し、USER/WM の実入口に同じ 412 B の入力を渡す。D8 の公開 SDK から命令形式・色・帯・行境界と部分失敗時の発行／保存 f を実 submit で照合する。"
-limits = "WM の submit は所有不一致で BUSY、wait・query は同じ fence の完了を返す。両実入口の 412 B は未対応。所有・借用 GX の元登録と保存 f は SDK と実 submit/wait で検査する。412 B の同期拡張との一体化は 6a。実357と caps 失敗時の leave を検査する。SDK の残りの表示は fixture で供給し、鍵付き COPY の実面照会と柄束の拒否は実 HAL で検査する。"
+expect = "実 submit の64件と先頭1件後の INVAL で prefix fence・kick を照合し、USER/WM の実入口で MPEG 412 B は NOSYS、8・411・413 B は INVAL、各ヘッダ1回で待ち・発行なしを照合する。D8 の公開 SDK から命令形式・色・帯・行境界と部分失敗時の発行／保存 f を実 submit で照合する。"
+limits = "WM の submit は所有不一致で BUSY、wait・query は同じ fence の完了を返す。所有・借用 GX の元登録と保存 f は SDK と実 submit/wait で検査する。SDK の復元は対象外。実357と caps 失敗時の leave を検査する。SDK の残りの表示は fixture で供給し、鍵付き COPY の実面照会と柄束の拒否は実 HAL で検査する。"
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_draw_key_low_bits", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "pixel < op->skey.v || pixel > op->skey.x", new = "(pixel & 15) < op->skey.v || (pixel & 15) > op->skey.x", fail = "FAIL READBACK feeds keyed HOSTDATA" },
@@ -16596,6 +16616,7 @@ sources = [
   "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "sdk/include/os32/os32_gfx2_video.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
   "sys/hal/gfx/v2/draw_bind.h",
   "sys/hal/gfx/v2/a0_weak.c",
   "build/config.mk", "sdk/include/os32/os32_generations.h", "sdk/include/os32/os32_gfx2.h",
@@ -16628,7 +16649,7 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "実359/360の状態・capability 転送、USER/WM で SET/OFF の長さと check、UPLOAD の取得区間と副作用を照合。"
+expect = "実359/360の状態・capability 転送、USER/WM で SET/OFF の長さと check、MPEG の8 B拒否・412 B予約と副作用なし、UPLOAD の取得区間と副作用を照合。"
 limits = "現 SET/OFF の8B予約、UPLOAD のヘッダ後拒否、提供者の能力全0は期待 RED。5a・4c・D7a の結線後は残部・画素・実 bit 選択を採点する。"
 gates = ["push", "main"]
 mutations = [
@@ -16869,6 +16890,7 @@ sources = [
   "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "sdk/include/os32/os32_gfx2_video.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
   "sys/hal/gfx/v2/draw_bind.h",
   "sys/hal/gfx/v2/a0_weak.c",
   "build/config.mk", "sdk/include/os32/os32_generations.h", "sdk/include/os32/os32_gfx2.h",
@@ -16903,8 +16925,8 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "共有 backing の入力を USER/WM 実入口に渡し、別列の実 HAL で writer→reader の待ちと writer IO 後の停止を照合。"
-limits = "412 B はヘッダの後で INVAL。待ちの順と故障は gfx2_cpu_begin の直呼びで確認。"
+expect = "共有 backing の MPEG 412 B は USER/WM でヘッダ1回・NOSYS、待ち・state・stop なし、画素不変。別列の実 HAL で writer→reader の待ちと writer IO 後の停止を照合。"
+limits = "MPEG の消費者は未実装。raw 359 は先頭 8 B だけを読む。待ちの順と故障は gfx2_cpu_begin の直呼びで確認。"
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_mpeg_wait_read_only", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/fence.c", old = "if (!rc && (access & GFX2_CPU_W)) rc = gfx2_fence_wait_k(a, s->last_read, dl_us);", new = "if (!rc && !(access & GFX2_CPU_W)) rc = gfx2_fence_wait_k(a, s->last_read, dl_us);", fail = "FAIL shared plane reader dependency" },
@@ -17472,6 +17494,7 @@ sources = [
   "lib/divdi3.c",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "sdk/include/os32/os32_gfx2_video.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
   "sys/arch/ppc/arch_cpu.h", "sys/arch/ppc/ppc_boot.h", "sys/arch/ppc/ppc_oea.h",
   "sys/arch/x86/arch_cpu.h",
   "sys/arch/x86/kernel/gdt.h", "sys/arch/x86/kernel/tss.h",
@@ -17551,6 +17574,7 @@ sources = [
   "lib/divdi3.c",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "sdk/include/os32/os32_gfx2_video.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
   "sys/arch/ppc/arch_cpu.h", "sys/arch/ppc/ppc_boot.h", "sys/arch/ppc/ppc_oea.h",
   "sys/arch/x86/arch_cpu.h",
   "sys/arch/x86/kernel/gdt.h", "sys/arch/x86/kernel/tss.h",
@@ -17648,6 +17672,7 @@ sources = [
   "lib/divdi3.c",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "sdk/include/os32/os32_gfx2_video.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
   "sys/arch/ppc/arch_cpu.h", "sys/arch/ppc/ppc_boot.h", "sys/arch/ppc/ppc_oea.h",
   "sys/arch/x86/arch_cpu.h",
   "sys/arch/x86/kernel/gdt.h", "sys/arch/x86/kernel/tss.h",
@@ -17773,6 +17798,7 @@ sources = [
   "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "sdk/include/os32/os32_gfx2_video.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
   "lib/divdi3.c",
   "lib/pc98_cell.h",
   "lib/serial_diag.h",
@@ -18034,6 +18060,7 @@ sources = [
   "sdk/include/os32/os32_gfx2_draw.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "sdk/include/os32/os32_gfx2_video.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
   "sdk/include/os32/os32_gui_shared.h",
   "sdk/include/os32/os32_host_notice.h",
   "sdk/include/os32/os32_in2.h",
@@ -18256,6 +18283,7 @@ sources = [
   "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "sdk/include/os32/os32_gfx2_video.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
   "lib/divdi3.c",
   "lib/serial_diag.h",
   "sdk/include/os32/os32_generations.h",
@@ -18502,6 +18530,7 @@ sources = [
   "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "sdk/include/os32/os32_gfx2_video.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
   "lib/divdi3.c",
   "lib/serial_diag.h",
   "sdk/include/os32/os32_generations.h",
@@ -18732,6 +18761,7 @@ sources = [
   "sdk/include/os32/os32_gfx2_draw.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "sdk/include/os32/os32_gfx2_video.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
   "sdk/include/os32/os32_gui_shared.h",
   "sdk/include/os32/os32_host_notice.h",
   "sdk/include/os32/os32_in2.h",
@@ -18917,6 +18947,7 @@ sources = [
   "sdk/include/os32/os32_gfx2_draw.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "sdk/include/os32/os32_gfx2_video.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
   "sdk/include/os32/os32_gui_shared.h",
   "sdk/include/os32/os32_host_notice.h",
   "sdk/include/os32/os32_in2.h",
@@ -19520,6 +19551,7 @@ sources = [
   "sdk/include/os32/os32_gfx2_draw.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "sdk/include/os32/os32_gfx2_video.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
   "sdk/include/os32/os32_host_notice.h",
   "sdk/include/os32/os32_in2.h",
   "sdk/include/os32/os32_kapi_generated.h",
@@ -19642,6 +19674,7 @@ sources = [
   "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "sdk/include/os32/os32_gfx2_video.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
   "lib/divdi3.c",
   "lib/serial_diag.h",
   "sdk/include/os32/os32_generations.h",
@@ -19887,6 +19920,7 @@ sources = [
   "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "sdk/include/os32/os32_gfx2_video.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
   "lib/divdi3.c",
   "lib/serial_diag.h",
   "sdk/include/os32/os32_generations.h",
@@ -20415,6 +20449,7 @@ sources = [
   "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "sdk/include/os32/os32_gfx2_video.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
   "lib/divdi3.c",
   "lib/serial_diag.h",
   "sdk/include/os32/os32_generations.h",
@@ -20845,6 +20880,7 @@ sources = [
   "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "sdk/include/os32/os32_gfx2_video.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
   "lib/divdi3.c",
   "lib/serial_diag.h",
   "sdk/include/os32/os32_generations.h",
@@ -21092,6 +21128,7 @@ sources = [
   "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "sdk/include/os32/os32_gfx2_video.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
   "lib/divdi3.c",
   "lib/pc98_cell.h",
   "lib/serial_diag.h",
@@ -21385,6 +21422,7 @@ level = "L2"
 sources = [
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "sdk/include/os32/os32_gfx2_video.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
   "lib/divdi3.c",
   "lib/gfx2_pixel.h",
   "lib/serial_diag.h",
@@ -21892,6 +21930,7 @@ sources = [
   "sdk/include/os32/os32_gfx2_draw.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "sdk/include/os32/os32_gfx2_video.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
   "sdk/include/os32/os32_host_notice.h",
   "sdk/include/os32/os32_in2.h",
   "sdk/include/os32/os32_kapi_generated.h",
@@ -22040,6 +22079,7 @@ sources = [
   "sdk/include/os32/os32_gfx2_draw.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "sdk/include/os32/os32_gfx2_video.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
   "sdk/include/os32/os32_host_notice.h",
   "sdk/include/os32/os32_in2.h",
   "sdk/include/os32/os32_kapi_generated.h",
@@ -22173,6 +22213,7 @@ sources = [
   "sdk/include/os32/os32_gfx2_draw.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "sdk/include/os32/os32_gfx2_video.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
   "sdk/include/os32/os32_host_notice.h",
   "sdk/include/os32/os32_in2.h",
   "sdk/include/os32/os32_kapi_generated.h",
@@ -22306,6 +22347,7 @@ sources = [
   "sdk/include/os32/os32_gfx2_draw.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
   "sdk/include/os32/os32_gfx2_video.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
   "sdk/include/os32/os32_gui_shared.h",
   "sdk/include/os32/os32_host_notice.h",
   "sdk/include/os32/os32_in2.h",

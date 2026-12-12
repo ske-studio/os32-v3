@@ -84,7 +84,7 @@ static int mpeg_wait(void)
         copy_origin = origins[i];
         header_reads = other_reads = 0;
         wait_rc = OS32_ERR_IO;
-        if (extension_call(copy_origin, adapter.index, adapter.gen, &request.header) != OS32_ERR_INVAL ||
+        if (extension_call(copy_origin, adapter.index, adapter.gen, &request.header) != OS32_ERR_NOSYS ||
             header_reads != 1 || other_reads || wait_count || state_calls || stops ||
             s->last_write != 3 || s->last_read != 5 || adapter.gen != 7 ||
             fields[0] != 17 || fields[1] != 93 || chroma[0] != 61 || chroma[1] != 71) return 3;

@@ -361,6 +361,18 @@ static SHELL_TEXT int readback_probe(int resident, int short_output)
     return readback_one(resident, short_output, 0) || readback_one(resident, short_output, 1);
 }
 
+static const u32 mpeg_caps[] = {
+    0x10510, 0x10520, 0x10530, 0x10540, 0x10550,
+    0x20510, 0x20520, 0x20530, 0x20540, 0x20550,
+    0x30510, 0x30520, 0x30530, 0x30540, 0x30550,
+    0x40510, 0x40520, 0x40530, 0x40540, 0x40550,
+};
+
+static int caps_unchanged(const GFX2_ExtCaps *out)
+{
+    return out->hw == 11 && out->now_hw == 22 && out->now_sw == 33 && out->exact == 44;
+}
+
 static SHELL_TEXT int wm_video_lengths(void)
 {
     GFX2_ExtHeader header;
@@ -371,7 +383,23 @@ static SHELL_TEXT int wm_video_lengths(void)
         header.bytes = code == 3 ? 96 : 148;
         if (wm->extended(3, 17, &header) != OS32_ERR_NOSYS) return 4;
     }
+    const u32 lengths[] = {0, 7, 8, 9, 411, 412, 413, U32_MAX};
+    for (u32 i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
+        header = (GFX2_ExtHeader){6, lengths[i]};
+        int want = lengths[i] == 412 ? OS32_ERR_NOSYS : OS32_ERR_INVAL;
+        reads = 0;
+        if (wm->extended(3, 17, &header) != want || reads != 1) return 4;
+    }
     wm_header = NULL;
+    GFX2_ExtCaps out = {11, 22, 33, 44};
+    wm_out = &out;
+    if (wm->ext_caps(3, 17, 6, &out) || out.hw || out.now_hw || out.now_sw || out.exact) return 5;
+    for (u32 i = 0; i < sizeof(mpeg_caps) / sizeof(mpeg_caps[0]); i++) {
+        out = (GFX2_ExtCaps){11, 22, 33, 44};
+        if (wm->ext_caps(3, 17, mpeg_caps[i], &out) != OS32_ERR_INVAL || !caps_unchanged(&out))
+            return 6;
+    }
+    wm_out = NULL;
     return 0;
 }
 
@@ -418,7 +446,8 @@ static int wm_probe(void)
         return 25;
     gfx2_adapters[3].provider = &legacy_provider;
     if (readback_probe(1,1)) return 82;
-    if (wm_video_lengths()) return 4;
+    int rc = wm_video_lengths();
+    if (rc) return rc;
     if (call_from_shell(1) || call_outside_shell(0)) return 11;
     shell.cpl3 = 1;
     if (call_from_shell(0)) return 12;
@@ -540,20 +569,24 @@ int probe(void)
     if (table.gfx2_check_actual(3, 17, &shape, words) != OS32_ERR_INVAL ||
         words[0] != 0xcafebabe || words[1] != 0x1234abcd) return 22;
     if (table.gfx2_present_draw(3, 1, -7, 11, 13, 17) != OS32_ERR_INVAL) return 23;
-    const u32 lengths[] = {0, 7, 8, 9, 67, 68, 69, 91, 92, 93, 95, 96, 97, 147, 148, 149, U32_MAX};
+    const u32 lengths[] = {0, 7, 8, 9, 67, 68, 69, 91, 92, 93, 95, 96, 97, 147, 148, 149, 411, 412, 413, U32_MAX};
     for (u32 code = 1; code <= 43; code++) {
         int reserved = code <= 7 || (code >= 32 && code <= 42);
-        u32 expected = code == 1 ? 92 : code == 2 ? 68 : code == 3 ? 96 : code == 7 ? 148 : 8;
+        u32 expected = code == 1 ? 92 : code == 2 ? 68 : code == 3 ? 96 : code == 6 ? 412 : code == 7 ? 148 : 8;
         for (u32 i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
             payload.h = (GFX2_ExtHeader){code, lengths[i]};
             int want = code > 2 && reserved && lengths[i] == expected ? OS32_ERR_NOSYS : OS32_ERR_INVAL;
-            if (extended(0, code) != want) return 4;
+            reads = 0;
+            if (extended(0, code) != want || (code == 6 && reads != 1)) return 4;
         }
         slot_caps = (GFX2_ExtCaps){11, 22, 33, 44};
         if (reserved || code == 8) {
             if (extended(1, code) || slot_caps.hw || slot_caps.now_hw || slot_caps.now_sw != (code <= 2) || slot_caps.exact != (code <= 2)) return 5;
-        } else if (extended(1, code) != OS32_ERR_INVAL || slot_caps.hw != 11 ||
-                   slot_caps.now_hw != 22 || slot_caps.now_sw != 33 || slot_caps.exact != 44) return 6;
+        } else if (extended(1, code) != OS32_ERR_INVAL || !caps_unchanged(&slot_caps)) return 6;
+    }
+    for (u32 i = 0; i < sizeof(mpeg_caps) / sizeof(mpeg_caps[0]); i++) {
+        slot_caps = (GFX2_ExtCaps){11, 22, 33, 44};
+        if (extended(1, mpeg_caps[i]) != OS32_ERR_INVAL || !caps_unchanged(&slot_caps)) return 6;
     }
     target = (struct gfx2_surf){.sid=1,.adapter=3,.state=GFX2_ST_IDLE,.w=1,.h=1,.pitch=1,
         .fmt=GFX2_FMT_A8,.pool=GFX2_POOL_SYSMEM,.kva=&pixel,.owner=GFX2_OWNER_SCREEN,

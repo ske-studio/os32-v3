@@ -102,13 +102,15 @@ static int sequence(struct gfx2_adapter *a, const u32 dst[3], const u32 src[3], 
     for (unsigned i = 0; i < 2; i++) {
         expected_origin = origins[i];
         command = mpeg_zero(dst, src, 2, 2);
-        copies = 0;
-        if (extension_call(expected_origin, a->index, a->gen, &command.header) != OS32_ERR_INVAL ||
-            copies != 1 || bad_copy || waits || plane->kva[0] != 17) return 2;
-        command.header.bytes = sizeof(command.header);
-        if (extension_call(expected_origin, a->index, a->gen, &command.header) != OS32_ERR_NOSYS ||
-            copies != 2 || bad_copy || emitted != count || waits || kicks != 1 || a->fence.issued != f ||
-            plane->last_write != f || plane->kva[0] != 17) return 2;
+        const u32 lengths[] = {8, 411, 412, 413};
+        for (u32 j = 0; j < 4; j++) {
+            command.header.bytes = lengths[j];
+            int want = lengths[j] == 412 ? OS32_ERR_NOSYS : OS32_ERR_INVAL;
+            copies = 0;
+            if (extension_call(expected_origin, a->index, a->gen, &command.header) != want ||
+                copies != 1 || bad_copy || emitted != count || waits || kicks != 1 ||
+                a->fence.issued != f || plane->last_write != f || plane->kva[0] != 17) return 2;
+        }
     }
     u32 wm_done = 99, wm_f = 99, completed = 99, failed = 99;
     ring3_wm_depth = 1;
@@ -118,7 +120,7 @@ static int sequence(struct gfx2_adapter *a, const u32 dst[3], const u32 src[3], 
     ring3_wm_depth = 0;
     if (submit_rc != OS32_ERR_BUSY || wm_done || wm_f != f || wait_rc || query_rc ||
         completed != f || failed || plane->last_write || a->fence.issued != f ||
-        emitted != count || kicks != 1 || waits || copies != 2 || bad_copy) return 3;
+        emitted != count || kicks != 1 || waits || copies != 1 || bad_copy) return 3;
     return 0;
 }
 
@@ -166,9 +168,7 @@ static int mpeg_prefix(void)
     if (!rc) rc = sdk_drawing(a,dst[0]);
     if (!rc) rc = sdk_errors(a,dst[0]);
     if (!rc) rc = planar_submission();
-    if (rc) return rc;
-    EXPECTED_RED("6a: USER and WM reject 412-byte MPEG");
-    return 0;
+    return rc;
 }
 
 void mpeg_start(void)

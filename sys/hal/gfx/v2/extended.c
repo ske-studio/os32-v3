@@ -2,6 +2,7 @@
 #include "extended.h"
 #include "os32_gfx2_ext2d.h"
 #include "os32_gfx2_video.h"
+#include "os32_gfx2_mpeg.h"
 #include "exec_caller_contract.h"
 #include "reserved_caps.h"
 #include "display_provider.h"
@@ -25,6 +26,7 @@ static u32 command_bytes(u32 code)
     if (code == GFX2_EXT_MASKED_ROP) return sizeof(GFX2_MaskedRop);
     if (code == GFX2_EXT_COMPOSITE) return sizeof(GFX2_Composite);
     if (code == GFX2_EXT_VIDEO_UPLOAD) return sizeof(GFX2_VideoUpload);
+    if (code == GFX2_EXT_MPEG_BLOCK) return sizeof(GFX2_MpegBlock);
     if (code == GFX2_EXT_VIDEO_BLIT) return sizeof(GFX2_VideoBlit);
     return sizeof(GFX2_ExtHeader);
 }

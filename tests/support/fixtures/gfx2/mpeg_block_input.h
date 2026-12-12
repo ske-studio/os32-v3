@@ -1,7 +1,9 @@
 #ifndef GFX2_FIXTURE_MPEG_BLOCK_INPUT_H
 #define GFX2_FIXTURE_MPEG_BLOCK_INPUT_H
 
-/* D6 wire layout, independently encoded until the public header is introduced. */
+#include "os32_gfx2_mpeg.h"
+
+/* Independent wire input for raw 359 only. */
 struct mpeg_frame_input {
     u32 fmt, w, h, refs[3][2];
 };
@@ -15,6 +17,40 @@ struct mpeg_block_input {
     u8 matrix[64];
 };
 _Static_assert(sizeof(struct mpeg_block_input) == 412, "MPEG block wire size");
+
+_Static_assert(sizeof(struct mpeg_block_input) == sizeof(GFX2_MpegBlock), "MPEG block size");
+_Static_assert(sizeof(struct mpeg_frame_input) == sizeof(GFX2_VideoFrame), "MPEG frame size");
+_Static_assert(sizeof(((struct mpeg_block_input *)0)->tap[0][0]) == sizeof(GFX2_MpegTap),
+               "MPEG tap size");
+#define MPEG_OFFSET(raw, sdk) \
+    _Static_assert(__builtin_offsetof(struct mpeg_block_input, raw) == \
+                   __builtin_offsetof(GFX2_MpegBlock, sdk), #raw)
+MPEG_OFFSET(header, h);
+MPEG_OFFSET(check, check);
+MPEG_OFFSET(dst, dst);
+MPEG_OFFSET(src, src);
+MPEG_OFFSET(mbx, mbx);
+MPEG_OFFSET(mby, mby);
+MPEG_OFFSET(component, component);
+MPEG_OFFSET(block, block);
+MPEG_OFFSET(picture, picture);
+MPEG_OFFSET(dct, dct);
+MPEG_OFFSET(pred, pred);
+MPEG_OFFSET(stage, stage);
+MPEG_OFFSET(scale, scale);
+MPEG_OFFSET(tap, tap);
+MPEG_OFFSET(coeff, coeff);
+MPEG_OFFSET(matrix, matrix);
+MPEG_OFFSET(dst.fmt, dst.fmt);
+MPEG_OFFSET(dst.w, dst.w);
+MPEG_OFFSET(dst.h, dst.h);
+MPEG_OFFSET(tap[0][0].ref, tap[0][0].ref);
+MPEG_OFFSET(tap[0][0].parity, tap[0][0].parity);
+MPEG_OFFSET(tap[0][0].dx, tap[0][0].dx);
+MPEG_OFFSET(tap[0][0].dy, tap[0][0].dy);
+MPEG_OFFSET(dst.refs[0][0], dst.p[0].sid);
+MPEG_OFFSET(dst.refs[0][1], dst.p[0].gen);
+#undef MPEG_OFFSET
 
 static struct mpeg_block_input mpeg_zero(const u32 dst[3], const u32 src[3], u32 w, u32 h)
 {
