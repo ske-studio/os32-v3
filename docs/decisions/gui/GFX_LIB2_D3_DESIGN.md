@@ -782,3 +782,5 @@ sol の照合 r3（~/os32-tmp/run/gfx2-d3-fill-rv3/REVIEW.md。リポジトリ�
 
 **F-2 の直しの送り項目 (Opus reviewer の P3、2026-12-12、b316818c5)。** F-2 の直しで手で RED を確かめた変異 2 件を、次に gfx2_gx_queue・gfx2_draw_l0 に触る段 (F-3b) で登録の変異に足す。`wrong_keyed_output` (H/sw_ckey.c の出力を 1 ビット反転。gfx2_gx_queue の 1 構成) と `send_put_after_failed_fallback` (U/queue.c で NOSYS の後に次の op を単発で送る。gfx2_draw_l0 の pc98)。記録は ~/os32-tmp/run/gfx2-f2-fix/manual.log。
 D-d の直しの追記 (Opus reviewer の P3、2026-12-12)。回収のきっかけの 4 つ目は CUI の leave (gfx_core_shutdown.inc の shutdown_display) で、停止を確かめた後 (LOST_HELD でない時) に binding を解き、gfx2_fence_drain_stopped で完了を取り込んで回収する。停止に失敗した時は残す。送り項目: 停止に失敗した時に残す事は、今は手の確かめ (~/os32-tmp/run/gfx2-d3-dd-fix/held.py、ROUTE_CASE=4) だけなので、次に gfx2_gf_route に触る段で登録の場合と変異にする。
+
+**F-1a の直しの送り項目 (Opus reviewer の P3、2026-12-12、19222e270)。** check_grid は、1 回の照会の中で役・方向・幅・高さが同じ帯の照会を省く (各軸の先頭と短い末尾の 4 通りだけを照会する)。これは「提供者の照会は、範囲の判定を除けば帯の位置に依らない」ことを前提にしている (今の GF・v1 の提供者は成り立つ)。位置で判定が変わる提供者 (64 KB の境界 [HW2]・窓の位置など) を足す段では、この前提を確かめ、成り立たないなら省く条件に位置を足す。
