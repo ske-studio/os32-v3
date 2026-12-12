@@ -126,8 +126,9 @@ int gfx2_plan_surface(struct gfx2_adapter *a, u32 sid, u32 owner, int write,
 }
 
 /* Compare row intervals in a common address space. */
-static int rows_overlap(unsigned long long src, u32 sb, u32 sp, i32 sh,
-                        unsigned long long dst, u32 db, u32 dp, i32 dh)
+static __attribute__((noinline))
+int rows_overlap(unsigned long long src, u32 sb, u32 sp, i32 sh,
+                 unsigned long long dst, u32 db, u32 dp, i32 dh)
 {
     for (i32 sy = 0, dy = 0; sy < sh && dy < dh;) {
         if (src + sb <= dst) { ++sy; src += sp; }
@@ -154,6 +155,32 @@ static void plan_mask_overlap(struct gfx2_exec *e, u32 cpp)
         e->plan.save_bytes[1] = ((o->dw + 7u) / 8u) * o->dh;
 }
 
+/* Zero for disjoint inputs, positive for a move towards higher addresses. */
+static int input_overlap(const struct gfx2_exec *e, const struct gfx2_surf *s,
+                         const struct gfx2_view *v, const struct gfx2_rect *source,
+                         u32 scpp, u32 dcpp)
+{
+    const struct gfx2_surf *d = e->dst;
+    const struct gfx2_rect *c = &e->clip;
+    if (s == d && s->fmt == GFX2_FMT_PLANAR4) {
+        /* The physical pitch describes one bit plane, not the index rows. */
+        if (source->x >= c->x + c->w || source->x + source->w <= c->x ||
+            source->y >= c->y + c->h || source->y + source->h <= c->y) return 0;
+        return (c->y != source->y ? c->y > source->y : c->x > source->x) ? 1 : -1;
+    }
+    if (s != d && ((s->role == GFX2_ROLE_DRAW && s->pool != GFX2_POOL_VRAM) ||
+                   (d->role == GFX2_ROLE_DRAW && d->pool != GFX2_POOL_VRAM))) return 0;
+    if ((s->pool == GFX2_POOL_VRAM) != (d->pool == GFX2_POOL_VRAM)) return 0;
+    if ((s->pool == GFX2_POOL_GART || d->pool == GFX2_POOL_GART) && s != d) return 0;
+    unsigned long long src = s->pool == GFX2_POOL_VRAM ? s->gpu_off : (uptr)v->base;
+    unsigned long long dst = d->pool == GFX2_POOL_VRAM ? d->gpu_off : (uptr)e->dv.base;
+    src += (unsigned long long)source->y * s->pitch + source->x * scpp;
+    dst += (unsigned long long)c->y * d->pitch + c->x * dcpp;
+    if (!rows_overlap(src, source->w * scpp, s->pitch, source->h,
+                      dst, c->w * dcpp, d->pitch, c->h)) return 0;
+    return dst > src ? 1 : -1;
+}
+
 int gfx2_plan_overlap(struct gfx2_exec *e)
 {
     const GFX2_Op *o = e->op;
@@ -162,23 +189,14 @@ int gfx2_plan_overlap(struct gfx2_exec *e)
     if (!s || !d || !e->clip.w || !e->clip.h) return 0;
     if (gfx2_fmt_info(e->sv.fmt, &sf) || gfx2_fmt_info(e->dv.fmt, &df)) return OS32_ERR_INVAL;
     if (o->op == GFX2_OP_ROP4) plan_mask_overlap(e, df.cpp);
-    if (s != d && ((s->role == GFX2_ROLE_DRAW && s->pool != GFX2_POOL_VRAM) ||
-                   (d->role == GFX2_ROLE_DRAW && d->pool != GFX2_POOL_VRAM))) return 0;
-    if ((s->pool == GFX2_POOL_VRAM) != (d->pool == GFX2_POOL_VRAM)) return 0;
-    if ((s->pool == GFX2_POOL_GART || d->pool == GFX2_POOL_GART) && s != d) return 0;
-
     int scaled = o->op == GFX2_OP_STRETCH || o->op == GFX2_OP_ALPHA;
     struct gfx2_rect source = scaled ? (struct gfx2_rect){o->sx, o->sy, o->sw, o->sh} :
         (struct gfx2_rect){o->sx + e->clip.x - o->dx, o->sy + e->clip.y - o->dy,
                            e->clip.w, e->clip.h};
-    unsigned long long src = s->pool == GFX2_POOL_VRAM ? s->gpu_off : (uptr)e->sv.base;
-    unsigned long long dst = d->pool == GFX2_POOL_VRAM ? d->gpu_off : (uptr)e->dv.base;
-    src += (unsigned long long)source.y * s->pitch + source.x * sf.cpp;
-    dst += (unsigned long long)e->clip.y * d->pitch + e->clip.x * df.cpp;
-    u32 sb = source.w * sf.cpp, db = e->clip.w * df.cpp;
-    if (rows_overlap(src, sb, s->pitch, source.h, dst, db, d->pitch, e->clip.h)) {
+    int order = input_overlap(e, s, &e->sv, &source, sf.cpp, df.cpp);
+    if (order) {
         if (!scaled && s->fmt == d->fmt && s->pitch == d->pitch)
-            e->plan.descending = dst > src;
+            e->plan.descending = order > 0;
         else {
             unsigned long long size = (unsigned long long)o->sw * sf.cpp * o->sh;
             if (size > 0xffffffffu) return OS32_ERR_NOSPC;
@@ -408,6 +426,7 @@ static unsigned surface_edge(const struct gfx2_surf *s, int write)
 }
 
 /* Reverse the same grid, including its short last row or column. */
+__attribute__((noinline))
 bool gfx2_band_next(const struct gfx2_rect *clip, const struct gfx2_plan *p,
                     u32 *index, struct gfx2_rect *frag)
 {
@@ -424,7 +443,7 @@ bool gfx2_band_next(const struct gfx2_rect *clip, const struct gfx2_plan *p,
 }
 
 /* Floor of the sample centre, shifted half a pixel for bilinear filtering. */
-static i32 sample_at(u32 i, u32 src, u32 dst, bool filter)
+static __attribute__((noinline)) i32 sample_at(u32 i, u32 src, u32 dst, bool filter)
 {
     u32 product = i * src; /* Both operands fit in 16 bits. */
     i32 base = product / dst, centre = 2u * (product % dst) + src;
@@ -462,6 +481,7 @@ void gfx2_band_rect(const struct gfx2_ext_exec *r, const struct gfx2_plan *p, un
     }
 }
 
+__attribute__((noinline))
 u32 gfx2_band_cpp(const struct gfx2_ext_exec *r, unsigned role)
 {
     const struct gfx2_view *v = role == 0 ? &r->ex.sv : role == 1 ? &r->av : &r->ex.dv;
@@ -498,9 +518,15 @@ void gfx2_band_shape(const struct gfx2_ext_exec *r, struct gfx2_plan *p)
 static int check_grid(struct gfx2_adapter *a, const struct gfx2_ext_exec *r)
 {
     const struct gfx2_plan *p = &r->ex.plan;
+    const GFX2_Op *o = r->ex.op;
+    bool scaled = o && (o->op == GFX2_OP_STRETCH || o->op == GFX2_OP_ALPHA);
     struct gfx2_rect frag, rect;
     u32 index = 0;
     while (gfx2_band_next(&r->ex.clip, p, &index, &frag)) {
+        /* F-1a uses equal-sized samples. Keep the first full span and
+         * the short tail on each axis, independently of traversal order. */
+        if (!scaled && ((frag.x != r->ex.clip.x && frag.w == p->tile_w) ||
+                        (frag.y != r->ex.clip.y && frag.h == p->tile_h))) continue;
         for (unsigned i = 0; i < 4; ++i) {
             bool write = i == 3;
             unsigned role = write ? 2 : i;
@@ -574,19 +600,11 @@ int gfx2_plan_band(struct gfx2_adapter *a, struct gfx2_ext_exec *r)
 int gfx2_plan_save_input(const struct gfx2_exec *e, const struct gfx2_surf *s,
                          const struct gfx2_view *v, i32 x, i32 y, u32 *bytes)
 {
-    const struct gfx2_surf *d = e->dst;
     struct gfx2_fmt_info sf, df;
-    if (s != d && ((s->role == GFX2_ROLE_DRAW && s->pool != GFX2_POOL_VRAM) ||
-                   (d->role == GFX2_ROLE_DRAW && d->pool != GFX2_POOL_VRAM))) return 0;
-    if ((s->pool == GFX2_POOL_VRAM) != (d->pool == GFX2_POOL_VRAM) ||
-        ((s->pool == GFX2_POOL_GART || d->pool == GFX2_POOL_GART) && s != d)) return 0;
     if (gfx2_fmt_info(v->fmt, &sf) || gfx2_fmt_info(e->dv.fmt, &df)) return OS32_ERR_INVAL;
-    unsigned long long src = s->pool == GFX2_POOL_VRAM ? s->gpu_off : (uptr)v->base;
-    unsigned long long dst = d->pool == GFX2_POOL_VRAM ? d->gpu_off : (uptr)e->dv.base;
-    src += (unsigned long long)y * s->pitch + x * sf.cpp;
-    dst += (unsigned long long)e->clip.y * d->pitch + e->clip.x * df.cpp;
-    u32 row = e->clip.w * sf.cpp;
-    if (rows_overlap(src, row, s->pitch, e->clip.h, dst, e->clip.w * df.cpp, d->pitch, e->clip.h)) {
+    struct gfx2_rect source = {x, y, e->clip.w, e->clip.h};
+    if (input_overlap(e, s, v, &source, sf.cpp, df.cpp)) {
+        u32 row = source.w * sf.cpp;
         if ((u32)e->clip.h > ~0u / row) return OS32_ERR_NOSPC;
         *bytes = row * e->clip.h;
     }

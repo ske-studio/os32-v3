@@ -84,7 +84,21 @@ static void execute(const GFX2_ExtHeader *cmd,int expected,unsigned count)
 }
 static void matching(void)
 {
-    check(offers==issues && !memcmp(offered,issued,offers*sizeof(*offered)),"matching rectangles");
+    /* Each role here has a distinct sid. Repeated shapes need only one offer. */
+    unsigned matched[24]={0};
+    for (unsigned i=0;i<issues;++i) {
+        const struct transfer *t=&issued[i];
+        unsigned hits=0;
+        for (unsigned j=0;j<offers;++j) {
+            const struct transfer *q=&offered[j];
+            if (q->sid!=t->sid || q->op!=t->op || q->rect.w!=t->rect.w ||
+                q->rect.h!=t->rect.h || q->pitch!=t->pitch) continue;
+            ++hits;
+            if (q->rect.x==t->rect.x && q->rect.y==t->rect.y) matched[j]=1;
+        }
+        check(hits==1,"one offer per transfer shape");
+    }
+    for (unsigned j=0;j<offers;++j) check(matched[j],"offered rectangle issued");
 }
 
 static void solid_case(struct gfx2_surf *s)
@@ -155,6 +169,16 @@ static void conversion(void)
     }
     for (unsigned i=0;i<3*4096;++i)
         check(scan[d->gpu_off+i]==((i&1) ? 10 : 0),"converted pixels");
+
+    c.sx=7; c.dx=12; c.w=1000;
+    execute(&c.h,0,2);
+    matching();
+    const struct transfer *get=&issued[0];
+    check(get->sid==s->sid && get->op==GFX2_OP_READBACK && get->pitch==4000 &&
+          get->rect.x==7 && !get->rect.y && get->rect.w==1000 && get->rect.h==3,
+          "multi-row GET");
+    for (unsigned y=0;y<3;++y) for (unsigned x=0;x<1000;++x)
+        check(scan[d->gpu_off+y*d->pitch+12+x]==((x&1) ? 0 : 10),"multi-row conversion");
 }
 
 static void read_rows(struct gfx2_surf *s)
@@ -177,7 +201,8 @@ static void read_rows(struct gfx2_surf *s)
         begin();
         query(&op,0,GFX2_HOW_HW);
         end(0);
-        check(offers==3,"query fragments only");
+        check(offers==1 && offered[0].op==GFX2_OP_READBACK && offered[0].sid==s->sid &&
+              offered[0].rect.w==5 && offered[0].rect.h==1,"query unique shape");
         begin();
         submit(op);
         end(3);

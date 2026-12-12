@@ -21175,7 +21175,7 @@ mutations = [
   { id = "gfx2_pixel_ops_early565", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/sw_alpha.c", old = "u32 sc = shift == 24 ? a : (s >> shift) & 255u;", new = "u32 sc = shift == 24 ? a : (s >> shift) & 255u; if (ex->dv.fmt == GFX2_FMT_RGB565 && shift != 24) sc &= shift == 8 ? 0xfc : 0xf8;", fail = "FAIL final alpha quantization" },
   { id = "gfx2_pixel_ops_truth", config = "pc98", when = "after_build", replace = "lib/gfx2_pixel.h", old = "(i & 4 ? p : ~p) & (i & 2 ? s : ~s)", new = "(i & 2 ? p : ~p) & (i & 4 ? s : ~s)", fail = "FAIL ROP3 truth table" },
   { id = "gfx2_pixel_ops_raw_key", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/sw_ckey.c", old = "sv <= op->skey.x", new = "sv < op->skey.x", fail = "FAIL raw keys and pitch" },
-  { id = "gfx2_pixel_ops_padding", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended_2d.c", old = "(u8 *)(uptr)op->data + y * op->pitch", new = "(u8 *)(uptr)op->data + y * op->sw * cpp", fail = "FAIL raw keys and pitch" },
+  { id = "gfx2_pixel_ops_padding", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended_2d.c", old = "v->pitch = r->cmd ? full.w * cpp : e->op->pitch;", new = "v->pitch = full.w * cpp;", fail = "FAIL raw keys and pitch" },
   { id = "gfx2_pixel_ops_convert", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/sw_rop4.c", old = "rc = gfx2_convert_src(ex, src, &src);", new = "rc = 0;", fail = "FAIL converted source and ROP4 mask" },
   { id = "gfx2_pixel_ops_quantize", config = "pc98", when = "after_build", replace = "lib/gfx2_pixel.h", old = "distance < best_distance", new = "distance <= best_distance", fail = "FAIL indexed destination tie" },
 ]
@@ -21290,7 +21290,7 @@ expect = "別 sid 間の行の正逆、先行 FILL 後の STRETCH・ALPHA・宛�
 limits = "ILP32 の模型提供者による通常面の submit。実機と DRAW は対象外。"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_overlap_save_direction", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/plan_actual.c", old = "e->plan.descending = dst > src", new = "e->plan.descending = o->dy > o->sy", fail = "FAIL backing row direction" },
+  { id = "gfx2_overlap_save_direction", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/plan_actual.c", old = "e->plan.descending = order > 0", new = "e->plan.descending = o->dy > o->sy", fail = "FAIL backing row direction" },
   { id = "gfx2_overlap_save_late", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "if (ex.plan.save_bytes[0]) rc = save_source(&ex, work);", new = "if (ex.plan.save_bytes[0]) { fn(&ex, &touched); rc = save_source(&ex, work); }", fail = "FAIL snapshot after preceding fill" },
   { id = "gfx2_overlap_save_early", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "    rc = gfx2_work_reserve(&need, &work);\n    if (rc) goto out;", new = "    rc = gfx2_work_reserve(&need, &work);\n    if (rc) goto out;\n    for (u32 j = 0; j < n; ++j) if (execs[j].plan.save_bytes[0]) { save_source(&execs[j], &work); execs[j].plan.save_bytes[0] = 0; }", fail = "FAIL snapshot after preceding fill" },
   { id = "gfx2_overlap_save_split", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/sw_copy.c", old = "if (width > cap) width = cap;", new = "(void)cap;", fail = "FAIL wide horizontal overlap" },
@@ -21957,7 +21957,7 @@ sources = [
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "359 の事前拒否・待ち・退避・疎な区間と途中故障、拡縮の標本と予約量。PC-98 は GF の実判定と PCI・IFC の転送列、80B READBACK の行と余白も照合。"
+expect = "359 の事前拒否・待ち・退避・4 面の重複 COPY・疎な区間と途中故障、拡縮の標本と予約量。PC-98 は GF の実判定と PCI・IFC の転送列、多行 GET を含む照会と実行の形の集合、80B READBACK の行と余白も照合。"
 limits = "両 CPU の ILP32 host。GF は PC-98 のパケット模型。拡縮は帯の helper だけを直接照合。"
 gates = ["push", "main"]
 mutations = [
@@ -21972,7 +21972,9 @@ mutations = [
   { id = "gfx2_edge_retry", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended_2d.c", old = "if (rc && a->state == GFX2_AD_OK) gfx2_adapter_lost(a, 0);", new = "if (rc == OS32_ERR_NOSYS) return rc; if (rc && a->state == GFX2_AD_OK) gfx2_adapter_lost(a, 0);", fail = "FAIL sparse rows and failure" },
   { id = "gfx2_edge_lost", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended_2d.c", old = "if (rc && a->state == GFX2_AD_OK) gfx2_adapter_lost(a, 0);", new = "(void)a;", fail = "FAIL sparse rows and failure" },
   { id = "gfx2_edge_short", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/plan_actual.c", old = "if (write && !p->dense && rect.w > 1)", new = "if (false)", fail = "FAIL GF band transfers" },
-  { id = "gfx2_edge_row", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/plan_actual.c", old = "int rc = gfx2_transfer_check(a, r, role, write, &rect, rect.w * cpp);", new = "rect.h = 1; int rc = gfx2_transfer_check(a, r, role, write, &rect, rect.w * cpp);", fail = "FAIL GF band transfers" },
+  { id = "gfx2_edge_planar_order", config = "powermac", when = "after_build", replace = "sys/hal/gfx/v2/plan_actual.c", old = "if (s == d && s->fmt == GFX2_FMT_PLANAR4)", new = "if (false)", fail = "FAIL planar DRAW overlap" },
+  { id = "gfx2_edge_row", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/plan_actual.c", old = "int rc = gfx2_transfer_check(a, r, role, write, &rect, rect.w * cpp);", new = "if (!write) rect.h = 1; int rc = gfx2_transfer_check(a, r, role, write, &rect, rect.w * cpp);", fail = "FAIL GF band transfers" },
+  { id = "gfx2_edge_put_row", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/plan_actual.c", old = "int rc = gfx2_transfer_check(a, r, role, write, &rect, rect.w * cpp);", new = "if (write) rect.h = 1; int rc = gfx2_transfer_check(a, r, role, write, &rect, rect.w * cpp);", fail = "FAIL GF band transfers" },
   { id = "gfx2_edge_private", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/transfer_rows.c", old = "op->src = s->sid;", new = "if (!r->cmd) *op = *r->ex.op; op->src = s->sid;", fail = "FAIL GF band transfers" },
 ]
 

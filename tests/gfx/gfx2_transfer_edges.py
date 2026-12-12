@@ -11,7 +11,8 @@ from tests.support.gfx2_host import main, run_cases, settle
 def verify(config):
     verify_ext(config, "gfx2_transfer_edges",
                {2: "band shape and samples", 3: "transfer direction", 4: "edge waits",
-                5: "band reservation and snapshot", 6: "sparse rows and failure"},
+                5: "band reservation and snapshot", 6: "sparse rows and failure",
+                7: "planar DRAW overlap", 8: "unique READBACK shape"},
                ["sys/hal/gfx/v2/packed_sw.c"])
     if config == "pc98":
         flags = ["-DRECOVERY=0", "-DCASE=2", "-DREGISTERED=0", "-DOF_FIXTURE=0",

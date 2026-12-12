@@ -92,17 +92,35 @@ static int shapes(void)
 
 static struct gfx2_adapter *dev;
 static u8 pixels[3][32], dirty;
+static u8 planar_pixels[101][640];
 static u32 reads, writes, completed, waits, refused, attempts, queries, pending;
 static int inject;
 int gfx2_binding_get(struct gfx2_adapter *a, u32 h, struct gfx2_binding **out)
 { *out=&a->head[h].binding; return 0; }
 void gfx2_dirty_mark(void *ctx, const struct gfx2_rect *r)
 {
-    if (ctx!=&dev->head[0].binding || r->y || r->h!=1) damaged=1;
+    if (ctx!=&dev->head[0].binding) damaged=1;
+    if (dev->head[0].binding.screen.ctx==planar_pixels) {
+        if (r->x || r->w!=400 || r->y+r->h!=101-dirty) damaged=1;
+        dirty+=r->h;
+        return;
+    }
+    if (r->y || r->h!=1) damaged=1;
     dirty |= ((1u<<r->w)-1)<<r->x;
 }
 static int rows(void *ctx, u32 write, const struct gfx2_rect *r, u8 *p, u32 pitch)
 {
+    if (ctx==planar_pixels) {
+        if (r->x!=(write ? 0 : 120) || r->w!=400 || pitch!=400 ||
+            r->y<0 || r->y+r->h>101) return OS32_ERR_INVAL;
+        for (int y=0;y<r->h;++y) {
+            u8 *row=planar_pixels[r->y+y]+r->x;
+            if (write) {
+                for (u32 x=0;x<pitch;++x) row[x]=p[y*pitch+x]&15;
+            } else kmemcpy(p+y*pitch,row,pitch);
+        }
+        return 0;
+    }
     if (r->x<0 || r->x+r->w>6 || r->y || r->h!=1 || pitch!=(u32)r->w) return OS32_ERR_INVAL;
     if (write) {
         if (++attempts==2 && inject) return inject;
@@ -116,7 +134,13 @@ static int rows(void *ctx, u32 write, const struct gfx2_rect *r, u8 *p, u32 pitc
 }
 static int accept(void *ctx, const struct gfx2_exec *e)
 {
-    if (e->op->op==GFX2_OP_READBACK) { queries|=1; return 0; }
+    if (e->op->op==GFX2_OP_READBACK) {
+        if (e->src->fmt==GFX2_FMT_XRGB8888 &&
+            (queries || e->clip.w!=2048 || e->clip.h!=1 || e->cpu_pitch!=8192))
+            return OS32_ERR_INVAL;
+        queries|=1;
+        return 0;
+    }
     if (e->op->op!=GFX2_OP_HOSTDATA) return OS32_ERR_NOSYS;
     queries|=2;
     return refused ? OS32_ERR_NOSYS : 0;
@@ -193,6 +217,42 @@ static int dependencies(void)
     return 0;
 }
 
+static int wide_query(void)
+{
+    setup();
+    struct gfx2_surf *s=&gfx2_surfs[1];
+    s->fmt=GFX2_FMT_XRGB8888;
+    s->w=4096; s->h=1024; s->pitch=16384; s->bytes=s->pitch*s->h;
+    GFX2_Op op={.op=GFX2_OP_READBACK,.src=1,.sw=s->w,.sh=s->h,.pitch=s->pitch,
+        .data=(uptr)arena};
+    u32 how=0;
+    if (gfx2_check_actual(0,dev->gen,&op,&how) || how!=GFX2_HOW_HW ||
+        queries!=1 || reads || writes) return 8;
+    return 0;
+}
+
+static int planar_copy(void)
+{
+    setup();
+    struct gfx2_surf *d=&gfx2_surfs[3];
+    d->role=GFX2_ROLE_DRAW;
+    d->pool=GFX2_POOL_SYSMEM;
+    d->fmt=GFX2_FMT_PLANAR4;
+    d->w=640; d->h=200; d->pitch=80; d->bytes=4*80*200;
+    dev->head[0].binding.screen.display_fmt=0;
+    dev->head[0].binding.screen.ctx=planar_pixels;
+    for (int y=0;y<=100;++y) for (int x=0;x<640;++x)
+        planar_pixels[y][x]=(x+y)&15;
+    GFX2_MaskedRop m={.h={1,sizeof(m)},.planemask=15,.op={.op=GFX2_OP_COPY,.src=3,.dst=3,
+        .sx=120,.dy=1,.dw=400,.sw=400,.dh=100,.sh=100,.rop=GFX2_ROP_SRCCOPY}};
+    if (run(&m.h) || dirty!=100) return 7;
+    for (int y=0;y<=100;++y) for (int x=0;x<640;++x) {
+        int original=y && x<400 ? x+120+y-1 : x+y;
+        if (planar_pixels[y][x]!=(original&15)) return 7;
+    }
+    return 0;
+}
+
 static int sparse(int over, int error, int planar)
 {
     setup();
@@ -236,6 +296,8 @@ int probe(void)
     trident.modes=&mode; trident.mode_count=1;
     int rc=shapes();
     if (!rc) rc=dependencies();
+    if (!rc) rc=planar_copy();
+    if (!rc) rc=wide_query();
     const int errors[]={0,OS32_ERR_NOSYS,OS32_ERR_NOSPC,OS32_ERR_IO};
     for (int i=0;!rc && i<4;++i) {
         rc=sparse(0,errors[i],0);
