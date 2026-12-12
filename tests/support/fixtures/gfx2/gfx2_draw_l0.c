@@ -9,7 +9,8 @@ static u32 selected_head, closing, frees_at_leave, frees_at_session;
 static u32 mode_heads, mode_gens;
 static u32 mode_screens;
 static u32 head_calls, screen_calls, lost_heads, lost_screens, lost_frees;
-static u32 create_calls, free_calls;
+static u32 create_calls, free_calls, mode_calls;
+static u32 put_dst, get_src, presented_head;
 static u32 submits, commands, leaves, releases, check_calls, wait_calls, queries, last_wait;
 static u32 issued, generations, released, prior_released, last_pool;
 static int reject_fill, wait_rc, leave_rc, mode_rc, create_rc;
@@ -107,6 +108,7 @@ static int release(u32 sid)
 }
 static int set_mode(u32 a,u32 h,u32 mask,u32 id,u32 sid)
 {
+    mode_calls++;
     if (h!=selected_head || mask!=4) return OS32_ERR_INVAL;
     if (fixed_scan) {
         if (sid!=scan) return OS32_ERR_NOSYS;
@@ -123,6 +125,11 @@ static int set_mode(u32 a,u32 h,u32 mask,u32 id,u32 sid)
         scan=sid; active_mode=id;
     }
     return mode_rc;
+}
+static int present(u32 a,u32 h,i16 x,i16 y,u16 w,u16 height)
+{
+    presented_head=h;
+    return 0;
 }
 static int palette(u32 a,u32 first,u32 n,u32 *rgb)
 {
@@ -141,6 +148,7 @@ static int submit(u32 a,const GFX2_Op *ops,u32 n,u32 generation,u32 *done,u32 *f
         const GFX2_Op *op=&ops[i];
         if (op->op==GFX2_OP_HOSTDATA || op->op==GFX2_OP_READBACK) {
             int read=op->op==GFX2_OP_READBACK;
+            if (read) get_src=op->src; else put_dst=op->dst;
             u32 x=read?op->sx:op->dx, w=read?op->sw:op->dw;
             if (x>sizeof(image) || w>sizeof(image)-x) return OS32_ERR_INVAL;
             u8 *p=(u8 *)op->data;
@@ -155,7 +163,9 @@ static int submit(u32 a,const GFX2_Op *ops,u32 n,u32 generation,u32 *done,u32 *f
 }
 static int actual(u32 a,u32 g,const GFX2_Op *op,u32 *how)
 {
-    check_calls++; *how=GFX2_HOW_NOSUPPORT; return 0;
+    check_calls++;
+    *how=(op->op==GFX2_OP_HOSTDATA || op->op==GFX2_OP_READBACK) ? GFX2_HOW_SW : GFX2_HOW_NOSUPPORT;
+    return 0;
 }
 static int wait(u32 a,u32 f,u32 dl)
 {
@@ -192,11 +202,14 @@ static int lifetime(void)
     if (gfx2_draw_screen(g,&s) || gfx2_draw_put(s,one,&pixel,1) || gfx2_draw_flush(g) ||
         image[0]!=pixel || head_calls!=mode_heads+1 || generations!=mode_gens+1) return 1;
     mode_rc=OS32_ERR_BUSY;
-    u32 calls=screen_calls;
+    u32 calls=screen_calls, old_draw=draw;
+    put_dst=get_src=0;
     if (gfx2_draw_mode(g,3)!=mode_rc || released!=next_sid || releases!=1 ||
         active_mode!=7 || screen_calls!=calls || screen_calls!=mode_screens ||
         head_calls!=mode_heads+1 || generations!=mode_gens+1 ||
-        gfx2_draw_screen(g,&next) || next!=s || gfx2_draw_get(s,one,&pixel,1) || pixel!=37) return 1;
+        gfx2_draw_screen(g,&next) || next!=s || gfx2_draw_get(s,one,&pixel,1) || pixel!=37 ||
+        get_src!=old_draw || gfx2_draw_put(s,one,&pixel,1) || gfx2_draw_flush(g) ||
+        put_dst!=old_draw) return 1;
     mode_rc=0;
     if (gfx2_draw_borrow_display(g,&borrow)) return 1;
     u32 before=free_calls;
@@ -249,6 +262,37 @@ static int lost_mode(void)
     return 0;
 }
 
+static int stale_mode(void)
+{
+    GX *g,*b;
+    GXSurface *old;
+    if (gx_enter_wm(&wm,0,&g) || gfx2_draw_screen(g,&old) || gfx2_draw_borrow_display(g,&b)) return 13;
+    u32 creates=create_calls, modes=mode_calls;
+    ag++;
+    if (gfx2_draw_mode(g,7)!=OS32_ERR_STALE || create_calls!=creates || mode_calls!=modes ||
+        gfx2_draw_free(old)!=OS32_ERR_STALE || gfx2_draw_flush(b)!=OS32_ERR_STALE ||
+        gfx2_draw_flush(g)!=OS32_ERR_STALE || gfx2_draw_close(b) || gfx2_draw_close(g)) return 13;
+    return 0;
+}
+
+static int lost_close(void)
+{
+    GX *g;
+    GXSurface *s;
+    if (gx_enter_wm(&wm,0,&g) || gfx2_draw_create(g,1,1,GFX2_FMT_INDEX8,GX_USAGE_REUSE,&s) ||
+        last_pool!=GFX2_POOL_VRAM) return 15;
+    lose_on_mode=1;
+    if (gfx2_draw_mode(g,7)!=OS32_ERR_IO) return 15;
+    lose_on_mode=0;
+    u32 left=leaves, before=free_calls;
+    cleanup_rc=OS32_ERR_BUSY;
+    leave_rc=OS32_ERR_IO;
+    if (gfx2_draw_close(g)!=OS32_ERR_BUSY || leaves!=left+1 ||
+        frees_at_leave!=before+1 || free_calls!=before+2) return 15;
+    cleanup_rc=leave_rc=0;
+    return 0;
+}
+
 static int identity(u32 *app,u32 *ledger,u32 *generation)
 {
     *app=1; *ledger=2; *generation=3;
@@ -261,7 +305,7 @@ static int fixed_modes(void)
         .gfx2_display_enter=enter,.gfx2_display_leave=leave,.gfx2_session_info=session,
         .gfx2_caps=caps,.gfx2_head_info=head,.gfx2_screen_surface=screen,.gfx2_surface_desc=describe,
         .gfx2_mode_count=count,.gfx2_mode_get=mode,.gfx2_mode_set=set_mode,
-        .gfx2_surface_create=create,.gfx2_surface_free=release};
+        .gfx2_surface_create=create,.gfx2_surface_free=release,.gfx2_present_draw=present};
     u32 creates=create_calls, frees=free_calls;
     kapi=&user;
     selected_head=1;
@@ -285,6 +329,17 @@ static int fixed_modes(void)
             gfx2_draw_free(old)!=OS32_ERR_STALE || gfx2_draw_mode(g,3) || active_mode!=3 ||
             gfx2_draw_close(g) || creates!=create_calls || frees!=free_calls) return 7;
     }
+    GX *g;
+    selected_head=0;
+    if (gfx2_draw_enter(0,&g)) return 14;
+    selected_head=1;
+    presented_head=~0u;
+    mode_rc=OS32_ERR_BUSY;
+    if (gfx2_draw_mode(g,7)!=mode_rc || gfx2_draw_present(g,NULL) || presented_head!=0) return 14;
+    mode_rc=0;
+    if (gfx2_draw_mode(g,7) || gfx2_draw_present(g,NULL) || presented_head!=1 ||
+        gfx2_draw_close(g)) return 14;
+    selected_head=0;
     fixed_scan=0;
     kapi=NULL;
     return 0;
@@ -397,6 +452,8 @@ void _start(void)
     if (!rc) rc=lost_refresh(0);
     if (!rc) rc=lost_refresh(1);
     if (!rc) rc=lost_mode();
+    if (!rc) rc=stale_mode();
+    if (!rc) rc=lost_close();
     if (!rc) rc=fixed_modes();
     if (!rc) rc=transfer();
     if (!rc) rc=scratch_band();
