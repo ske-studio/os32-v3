@@ -16,6 +16,7 @@
 | 2026-12-11 | 「4 回目で直して確定 (推奨)」 | 設計の照合の往復を 1 回足す (3 回 → 4 回)。r3 の指摘を直した r4 で確定する (§15) |
 | 2026-12-11 | 「案六保留」 | 案 6 は (a) 候補で通った SHA の main の run の使い回し・(b) main だけ cancel-in-progress を外す、とも保留。この票に入れない |
 | 2026-12-11 | 「B をやめ、今のまま (推奨)」 | 段 B は不採用。K5 を取り下げ、F-2 の後の全件の run 20 本で環境と確かめた失敗を数え、3 本で再設計を諮り直す (§8) |
+| 2026-12-12 | 「そんなに直列の検査が要りますか？」→ PM の提案「直列 1 回と並列 2 回」に「OK」 | §9.4 の条件 4 の回数を 4 回 (各 2 回) から 3 回 (直列 1 回・既定 2 回) へ。§9.6 の受入の行も同じ |
 
 案の番号は 2026-12-11 の所要の報告 (fable、リポジトリの外の PM の作業場所に保存) の物。要る数字は §2 に写した。
 案 4 (gfx2_packed_core を場合の組で別の ID に分ける) はこの票の段に入れない。C-1 の後に 500 秒を越えた時に、計測を添えて PM へ返す (§5.6、§11 P-2)。
@@ -443,7 +444,7 @@ cross・QEMU の行 (`linux-*-cross`・`qemu-ppc*`) に広げるのは別の判�
 | 1 | verify が書くのは、自分の木 (カレントディレクトリ)・`OS32_VERIFY_OUT`・自分で作った一時ディレクトリだけ。元の checkout (`OS32_CHECK_REPOSITORY`)・`HOME`・`OS32_MEDIA_ROOT_CACHE`・`OS32_KAPI_CACHE`・名前を決め打ちした `/tmp` の下に書かない | 本体と、本体が呼ぶ道具の grep。collection_contract は一時の git リポジトリと `patch` だけで、該当なし (2026-12-11 に grep で見た) |
 | 2 | 決め打ちの資源を使わない: TCP・UDP の番号、QEMU・エミュレータ、ループバックのマウント、`make` (自分で `-j8` を使う) | 同上。collection_contract の `socket` は `patch` で差し替えた偽物 |
 | 3 | 時間で判定しない: 経過の上限・sleep の後の観測が、CPU を分け合うと外れる形になっていない | 本体の `timeout`・`sleep`・`monotonic` の grep |
-| 4 | 決定的: `--mutation-jobs 1` と既定で、変異ごとの結果 (RED・UNDETECTED・ERROR) が同じ。RED でない物は reason も同じ | それぞれ 2 回、計 4 回の結果を並べる |
+| 4 | 決定的: `--mutation-jobs 1` と既定で、変異ごとの結果 (RED・UNDETECTED・ERROR) が同じ。RED でない物は reason も同じ | `--mutation-jobs 1` を 1 回 (基準)、既定を 2 回、計 3 回の結果を並べる (2026-12-12 のユーザー決定。直列は変異ごとに木を作り直すので揺れず、揺れ得るのは並列の側) |
 | 5 | 正常の verify が、同じ木で 2 回続けて通る (前の実行の残りに依らない) | 手元で `verify` を 2 回 |
 
 ### 9.5 collection_contract の変異の目印の追従
@@ -488,7 +489,7 @@ collection_contract の変異は F の分で +4 本 (D の +2 と合わせて 40
 | `FIXED_MUTATIONS` | F-1 のコミットで、`tests/infra/collection_contract.py` の `FIXED_MUTATIONS` の collection_contract の並びに `unordered_outcomes`・`share_mutation_tree`・`ignore_parallel_mark`・`sum_mutation_seconds`、registry_fields の並びに `parallel_on_cross` を足す |
 | 受入 (F-1、手元) | 印のある行が 0 本の状態で、collection_contract・registry_fields・landing_evidence を `--mutate` で回し、足した 5 本を含めて全部 RED。束の JSON の行の `seconds` と変異ごとの `result` が F-1 の前と同じ (秒は揺れの範囲) |
 | 受入 (F-1 の候補 run) | 全件。全行 PASS・全変異 RED。どの行も `mutation_wall` ≒ 変異の秒の和 (働き手 1 人)。束の `durations` が前の run の ±10% |
-| 受入 (F-2、手元) | §9.4 の 5 条件の記録。`--mutation-jobs 1` と既定を 2 回ずつ、その時点の全部の変異 (46 本) の結果が 4 回とも全部 RED |
+| 受入 (F-2、手元) | §9.4 の 5 条件の記録。`--mutation-jobs 1` を 1 回と既定を 2 回、その時点の全部の変異 (46 本) の結果が 3 回とも全部 RED (F-2 では 4 回を回した、2026-12-12 から 3 回) |
 | 受入 (F-2 の候補 run) | checks-host の `durations` が 2,033 → 900 秒以内 (K2)、`weight_warnings` が空 (K3b)、この run の所要が 20 分以内、host の束のジョブのメモリの山が 8 GB 以内 (§5.4 と同じ測り方)。K1 の終わりの値は、この後の全件の成功 run 5 本の中央値で閉じる |
 | 赤の実演 (G12) | 使い捨ての枝で、collection_contract の変異 1 本の `fail` の文言を壊す → その変異だけ UNDETECTED で、残りの変異が全部回り、collect が赤、失敗のログと証拠が成果物にある。並列でも「全部回して全部挙げる」(G2) が保たれる事を見る |
 | 戻し方 | F-2 は登録の 1 行を消す (直列に戻る。実行器はそのまま)。F-1 は revert。F-2 を先に戻せば F-1 は印の行が無く、動きは直列と同じ |
@@ -615,6 +616,7 @@ PM へ返す条件:
 | S-3 | D の設計者の追記 (§18) | 週次だけの構成 24 行 (x86 11、ppc 13) に重みが無い。候補の run には出ず K3a に効かない。週次の collect の `unmeasured` の知らせは赤にならないので許容 (PM 判断 2026-12-11) | 週次だけの構成の重みは、週次の成功 run を標本にして別の作業で |
 | S-4 | F-1 の sol レビュー P2 (F-1 で直した) と Opus reviewer の P3 | 変異の後の戻しに失敗した木は再利用せず、まだ始まっていない変異は走らせず、貯めた出力を行のログに書いてから最初の例外を上げる。働き手 2 人の時は、例外より後ろの変異の結果・ログは捨てる (行は ERROR。走っていた物の証拠は `destination/<ID>` に残り得る)。戻しの失敗を起こす fixture は登録の検査に入っていない | 記録。fixture を足すかは後の判断 |
 | S-5 | F-1 の候補 run 48826513232 | §9.6 の F-1 の受入「束の durations が前の run の ±10%」は、host 2,291→1,743 秒・x86 の最大 539→454 秒と短い側に外れた。印の行は 0 本で検査の中身は同じ。PM 判断で受け入れた (2026-12-12) | 記録 |
+| S-6 | F-2 の直し 168814f77 の Opus reviewer (P3) | collection_contract の印の行の確かめの `threading.Barrier(2)` は期限を持たない (§9.4 の条件 3、時間で判定しない)。印のある行が直列に戻る退行や、偽の変異の片方が verify の前に ERROR で戻る時は、相手が待ち続け、ジョブの期限 (150 分) で赤になる。検出力は変わらず、分かるまでの時間だけが延びる。保険の大きな期限を付けるかは F-3 で印の行を増やす時に決める | 記録 |
 
 ## 18. D の実装の時の追記 (設計者 fable、2026-12-11)
 
