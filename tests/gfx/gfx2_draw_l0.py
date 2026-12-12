@@ -12,7 +12,7 @@ if __name__ == "__main__":
     host_check("gfx2_draw_l0",
                ["tests/support/fixtures/gfx2/gx_heap.c", "sys/hal/gfx/v2/format.c", "userland/lib/math/trig.c",
                 *[f"userland/lib/gfx/v2/{name}.c" for name in
-                  ("context", "queue", "fallback", "surface", "transfer", "color", "affine")]],
+                  ("context", "queue", "band", "fallback", "surface", "transfer", "color", "affine")]],
                {1: "mode and borrowed lifetimes", 2: "leave IO closes once with scan held",
                 3: "owned band and synchronous readback", 4: "NOSYS discards the unsent queue",
                 5: "borrowed fence wait without revalidation", 6: "resident CPU band via service table",

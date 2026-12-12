@@ -164,7 +164,7 @@ static int submit(u32 a,const GFX2_Op *ops,u32 n,u32 generation,u32 *done,u32 *f
 static int actual(u32 a,u32 g,const GFX2_Op *op,u32 *how)
 {
     check_calls++;
-    *how=(op->op==GFX2_OP_HOSTDATA || op->op==GFX2_OP_READBACK) ? GFX2_HOW_SW : GFX2_HOW_NOSUPPORT;
+    *how=reject_fill!=1 && (op->op==GFX2_OP_HOSTDATA || op->op==GFX2_OP_READBACK) ? GFX2_HOW_SW : GFX2_HOW_NOSUPPORT;
     return 0;
 }
 static int wait(u32 a,u32 f,u32 dl)
@@ -363,10 +363,13 @@ static int transfer(void)
     reject_fill=1;
     if (gfx2_draw_fill(s,(GXRect){0,0,1,1},(GXColor){GX_COLOR_INDEX,3}) ||
         gfx2_draw_put(s,(GXRect){0,0,1,1},pixels,1) || gfx2_draw_flush(g)!=OS32_ERR_NOSYS ||
-        gfx2_draw_flush(g) || submits!=start+1 || check_calls!=checks+1 || image[0]!=before) return 4;
+        gfx2_draw_flush(g) || submits!=start+1 || check_calls!=checks+2 || image[0]!=before) return 4;
+    reject_fill=2;
+    if (gfx2_draw_fill(s,(GXRect){0,0,1,1},(GXColor){GX_COLOR_INDEX,7}) ||
+        gfx2_draw_flush(g) || image[0]!=7 || submits!=start+3 || check_calls!=checks+4) return 4;
     reject_fill=0;
     if (gfx2_draw_put(s,(GXRect){0,0,1,1},pixels,1) || gfx2_draw_close(g) ||
-        submits!=start+2 || image[0]!=pixels[0] || image[0]==before) return 4;
+        submits!=start+4 || image[0]!=pixels[0] || image[0]==before) return 4;
     return 0;
 }
 

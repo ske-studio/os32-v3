@@ -11,7 +11,7 @@ from tests.support.media import main
 def verify(config):
     units = ["-Wl,--wrap=gx_ext_fallback",
              *[f"userland/lib/gfx/v2/{unit}.c" for unit in
-               ("context", "queue", "surface", "transfer", "color", "extended", "fallback")]]
+               ("context", "queue", "surface", "transfer", "color", "extended", "band", "fallback")]]
     if config == "pc98":
         headers = Path(os.environ.get("CROSS_DIR", "/home/hight/opt/cross")) / "i386-elf/include"
         units.extend(["-U_FORTIFY_SOURCE", "-isystem", str(headers)])

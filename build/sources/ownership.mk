@@ -1254,6 +1254,7 @@ OWN_COMPILE += userland/lib/gfx/v2/canvas200.c|pc98|powermac
 OWN_COMPILE += userland/lib/gfx/v2/color.c|pc98|powermac
 OWN_COMPILE += userland/lib/gfx/v2/context.c|pc98|powermac
 OWN_COMPILE += userland/lib/gfx/v2/extended.c|pc98|powermac
+OWN_COMPILE += userland/lib/gfx/v2/band.c|pc98|powermac
 OWN_COMPILE += userland/lib/gfx/v2/fallback.c|pc98|powermac
 OWN_COMPILE += userland/lib/gfx/v2/queue.c|pc98|powermac
 OWN_COMPILE += userland/lib/gfx/v2/raster.c|pc98|powermac

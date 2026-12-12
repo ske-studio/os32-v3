@@ -34,15 +34,24 @@ int gfx2_draw_create(GX *g,int w,int h,u32 fmt,u32 usage,GXSurface **out)
     if (usage == GX_USAGE_REUSE) {
         rc = GX_CALL(g, surface_create, g->a,w,h,fmt,GFX2_POOL_VRAM,GFX2_USE_RENDER2D,&sid);
         if (!rc) {
-            u32 how, pixel = 0;
+            u32 how;
             struct gfx2_fmt_info info;
             gfx2_fmt_info(fmt, &info);
-            GFX2_Op put = {.op=GFX2_OP_HOSTDATA,.dst=sid,.dw=1,.dh=1,.data=(u32)&pixel,.pitch=info.cpp};
-            GFX2_Op get = {.op=GFX2_OP_READBACK,.src=sid,.sw=1,.sh=1,.data=(u32)&pixel,.pitch=info.cpp};
-            rc = GX_CALL(g, check_actual, g->a,g->ag,&put,&how);
-            if (!rc && !how) rc = OS32_ERR_NOSYS;
-            if (!rc) rc = GX_CALL(g, check_actual, g->a,g->ag,&get,&how);
-            if (!rc && !how) rc = OS32_ERR_NOSYS;
+            u32 width = sizeof(g->owner->queue->input) / info.cpp;
+            if (width > (u32)w) width = w;
+            u8 *pixel = calloc(width, info.cpp);
+            if (!pixel) rc = OS32_ERR_NOSPC;
+            GFX2_Op put = {.op=GFX2_OP_HOSTDATA,.dst=sid,.dw=1,.dh=1,.data=(u32)pixel,.pitch=info.cpp};
+            GFX2_Op get = {.op=GFX2_OP_READBACK,.src=sid,.sw=1,.sh=1,.data=(u32)pixel,.pitch=info.cpp};
+            for (int i = 0; !rc && i < 2; ++i) {
+                rc = GX_CALL(g, check_actual, g->a,g->ag,&put,&how);
+                if (!rc && !how) rc = OS32_ERR_NOSYS;
+                if (!rc) rc = GX_CALL(g, check_actual, g->a,g->ag,&get,&how);
+                if (!rc && !how) rc = OS32_ERR_NOSYS;
+                put.dw = get.sw = width;
+                put.pitch = get.pitch = width * info.cpp;
+            }
+            free(pixel);
             if (rc) GX_CALL(g, surface_free, sid);
         }
     }

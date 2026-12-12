@@ -8,6 +8,11 @@ void *memcpy(void *, const void *, u32) __attribute__((alias("kmemcpy")));
 void *memset(void *, int, u32) __attribute__((alias("kmemset")));
 #endif
 
+/* The extension probe must never enter the queue pixel fallback. */
+void *malloc(__SIZE_TYPE__ n) { __builtin_trap(); }
+void *calloc(__SIZE_TYPE__ n, __SIZE_TYPE__ size) { __builtin_trap(); }
+void free(void *p) { __builtin_trap(); }
+
 static int calls, users, left, right, fallbacks, result, through_hal, bad;
 static int stage, wait_rc;
 static const GFX2_ExtHeader *original, *expected;

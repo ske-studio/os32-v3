@@ -14,7 +14,7 @@ if __name__ == "__main__":
             "session", "enum", "modeset", "draw_bind", "draw_dirty", "window_copy",
             "palette_state", "caps")], "sys/hal/gfx/palette.c", "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/reserved_caps.c",
          "sys/kern/exec/shell_service.c", "userland/lib/math/trig.c", "tests/support/fixtures/gfx2/gx_heap.c",
-         *[f"userland/lib/gfx/v2/{name}.c" for name in ("context","surface","color","transfer","queue","fallback","affine","raster","canvas200")]],
+         *[f"userland/lib/gfx/v2/{name}.c" for name in ("context","surface","color","transfer","queue","band", "fallback","affine","raster","canvas200")]],
         {
             1: "INVAL prefix fence or kick",
             2: "MPEG reserved length",

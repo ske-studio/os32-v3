@@ -1,17 +1,8 @@
-/* F-2. Real SDK entries, a delayed service table and the boundary to T. */
-#define GFX2_PIXEL_POOL_FIXTURE
-#include "pixel_surface.h"
-#include "userland/lib/gfx/v2/gx_internal.h"
-#include <stdlib.h>
-#include <string.h>
-
-void gfxsync_profile(const GfxSyncCtx *ctx, char out[16]) { __builtin_trap(); }
-#ifdef __PPC__
-int display_provider_present_ok(void) { return 1; }
-#endif
+/* Queue service order with real SDK fallback and visible HAL SW. */
+#include "gx_provider.h"
 
 /* One display, one borrower and one private surface for the whole probe. */
-static u32 arena[4096], used;
+static u32 arena[8192], used;
 void *malloc(size_t n)
 {
     u32 words = (n + 3) / 4;
@@ -21,17 +12,6 @@ void *malloc(size_t n)
 }
 void *calloc(size_t n, size_t size) { return malloc(n * size); }
 void free(void *p) {}
-void *memcpy(void *d, const void *s, size_t n)
-{
-    for (size_t i=0; i<n; i++) ((u8 *)d)[i]=((const u8 *)s)[i];
-    return d;
-}
-void *memset(void *d, int c, size_t n)
-{
-    for (size_t i=0; i<n; i++) ((u8 *)d)[i]=c;
-    return d;
-}
-
 static GX *owner, *borrow;
 static GXSurface *screen, *other;
 static const GXColor ink={GX_COLOR_INDEX,5}, key={GX_COLOR_INDEX,3};
@@ -67,6 +47,7 @@ struct step { char kind; int rc; u32 x, n, done, fence, how; };
 #define WAIT(f,r) {'W',r,0,0,0,f,0}
 #define CHECK(h,r) {'C',r,1,0,0,0,h}
 #define BAND(r) {'T',r,1,0,0,0,0}
+#define TRANSFERS BAND(0),{.kind='U'},{.kind='U'},{.kind='G'},{.kind='D'}
 #define PRESENT {'P',0,0,0,0,0,0}
 static const struct step *next;
 static u8 pending;
@@ -91,6 +72,20 @@ static int is_copy(const GFX2_Op *op)
 
 static int sdk_submit(u32 a,const GFX2_Op *ops,u32 n,u32 ag,u32 *done,u32 *f)
 {
+    if (!input && n==1 && (ops->op==GFX2_OP_READBACK || ops->op==GFX2_OP_HOSTDATA)) {
+        u8 *data=(u8 *)ops->data;
+        if (ops->op==GFX2_OP_READBACK) {
+            take('G');
+            if (pending || ops->src!=src_sid || ops->sw!=2 || ops->sh!=1) return bad=1;
+            data[0]=src[0]; data[1]=3;
+        } else {
+            take('D');
+            if (ops->dst!=other->desc.sid || ops->dx!=1 || ops->dw!=1 ||
+                ops->dh!=1 || *data!=src[0]) return bad=1;
+        }
+        *done=1;
+        return 0;
+    }
     const struct step *s=take('S');
     if (a!=device->index || ag!=device->gen || n!=s->n || *done || *f) return bad=1;
     for (u32 i=0; i<n; ++i) {
@@ -128,6 +123,10 @@ static int wait(u32 a,u32 f,u32 deadline)
 }
 static int actual(u32 a,u32 ag,const GFX2_Op *op,u32 *how)
 {
+    if (op->op==GFX2_OP_READBACK || op->op==GFX2_OP_HOSTDATA) {
+        *how=GFX2_HOW_SW;
+        return take(op->op==GFX2_OP_READBACK?'T':'U')->rc;
+    }
     const struct step *s=take('C');
     if (a!=device->index || ag!=device->gen || !is_copy(op) || pending) bad=1;
     if (real_sw) {
@@ -136,12 +135,6 @@ static int actual(u32 a,u32 ag,const GFX2_Op *op,u32 *how)
         return rc;
     }
     *how=s->how;
-    return s->rc;
-}
-int gx_op_fallback(GX *g,const GFX2_Op *op)
-{
-    const struct step *s=take('T');
-    if (g!=borrow || !is_copy(op) || pending) bad=1;
     return s->rc;
 }
 static int present(u32 a,u32 h,i16 x,i16 y,u16 w,u16 height)
@@ -164,7 +157,7 @@ static int unissued(void)
     keyed=1;
     /* Nothing issued yet: neither rejection may invent a fence. */
     const struct step first[]={SEND(1,1,0,0,OS32_ERR_NOSYS),CHECK(GFX2_HOW_HW,0),
-        SEND(1,1,0,0,OS32_ERR_NOSYS),BAND(0),{0}};
+        SEND(1,1,0,0,OS32_ERR_NOSYS),TRANSFERS,{0}};
     next=first;
     return gfx2_draw_copy(other,(GXRect){1,0,2,1},screen,pair,&key) ||
            gfx2_draw_flush(borrow) || !complete() ? 8 : 0;
@@ -221,7 +214,7 @@ static int retries(void)
         if (run(stop,0,errors[i]) || pending) return 4;
     }
     const struct step band[]={SEND(0,4,1,11,OS32_ERR_NOSYS),WAIT(11,0),
-        CHECK(GFX2_HOW_NOSUPPORT,0),BAND(0),SEND(2,2,2,12,0),WAIT(12,0),PRESENT,{0}};
+        CHECK(GFX2_HOW_NOSUPPORT,0),TRANSFERS,SEND(2,2,2,12,0),WAIT(12,0),PRESENT,{0}};
     if (run(band,0,0)) return 5;
     const struct step sw[]={SEND(0,4,1,13,OS32_ERR_NOSYS),WAIT(13,0),CHECK(GFX2_HOW_SW,0),
         SEND(1,1,1,13,0),SEND(2,2,2,14,0),WAIT(14,0),PRESENT,{0}};
@@ -240,7 +233,7 @@ static int retries(void)
         WAIT(16,0),PRESENT,{0}};
     if (run(hw,1,OS32_ERR_STALE)) return 7;
     const struct step refused[]={SEND(0,4,1,17,OS32_ERR_NOSYS),WAIT(17,0),CHECK(GFX2_HOW_SW,0),
-        SEND(1,1,0,17,OS32_ERR_NOSYS),WAIT(17,0),BAND(0),SEND(2,2,2,18,0),WAIT(18,0),PRESENT,{0}};
+        SEND(1,1,0,17,OS32_ERR_NOSYS),WAIT(17,0),TRANSFERS,SEND(2,2,2,18,0),WAIT(18,0),PRESENT,{0}};
     if (run(refused,0,0)) return 8;
     const struct step failed[]={SEND(0,4,1,19,OS32_ERR_NOSYS),WAIT(19,OS32_ERR_STALE),
         WAIT(19,0),PRESENT,{0}};
