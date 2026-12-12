@@ -7,6 +7,7 @@
 #include "wm_endpoint.h"
 
 /* The host fixture has no physical console. */
+int gfx2_surf_quarantine(struct gfx2_surf *s) { __builtin_trap(); }
 int gfx_fullscreen_owner(void) { return 0; }
 struct ledger_surface ledger_surfaces[LEDGER_MAX_SURFACES];
 int vram_scroll_y, gfx_flip_enabled, gfx_scroll_page;

@@ -408,7 +408,29 @@ int gfx2_cpu_begin(struct gfx2_surf *s, u32 access, u32 deadline) { return 0; }
 void gfx2_cpu_end(struct gfx2_surf *s, u32 access, const struct gfx2_rect *r) {}
 int gfx2_fence_done(struct gfx2_adapter *a, u32 fence) { return 1; }
 #endif
-#if CASE >= 35
+/* No VRAM heap in these providers. A backing allocation would be a regression. */
+#ifndef GF_DISPLAY_FENCE
+int gfx2_heap_alloc(struct gfx2_heap *h, u32 bytes, u32 align, u32 *off) { __builtin_trap(); }
+int gfx2_gart_alloc(struct gfx2_adapter *a, struct gfx2_surf *s, u32 who) { __builtin_trap(); }
+int gfx2_sysmem_alloc(struct gfx2_surf *s, u32 who) { __builtin_trap(); }
+#ifdef GFX2_PACKED_CORE
+u32 gfx2_quar_owner;
+int gfx2_gart_quarantine(struct gfx2_surf *s) { __builtin_trap(); }
+#else
+#include "gfx2_sw.h"
+int gfx2_heap_free(struct gfx2_heap *h, u32 off) { __builtin_trap(); }
+int gfx2_gart_free(struct gfx2_adapter *a, struct gfx2_surf *s) { __builtin_trap(); }
+int gfx2_sysmem_free(struct gfx2_surf *s) { __builtin_trap(); }
+int gfx2_surf_quarantine(struct gfx2_surf *s) { __builtin_trap(); }
+int gfx2_check_exec(struct gfx2_adapter *a, const struct gfx2_exec *e, u32 *how) { __builtin_trap(); }
+int gfx2_emit_hw(struct gfx2_adapter *a, const struct gfx2_exec *e, bool batch) { __builtin_trap(); }
+int gfx2_fmt_info(u32 f, struct gfx2_fmt_info *o) { __builtin_trap(); }
+int gfx2_fence_wait_k(struct gfx2_adapter *a, u32 f, u32 dl) { __builtin_trap(); }
+void gfx2_fence_commit_fail(struct gfx2_adapter *a, u32 f, struct gfx2_surf *d,
+                            struct gfx2_surf *s, int rc) { __builtin_trap(); }
+#endif
+#endif
+#ifndef GFX2_PACKED_CORE
 /* An idle DRAW has no mapping or staging transfer. */
 u32 paging_pte_flags(u32 va) { __builtin_trap(); }
 int paging_gfx2_map(struct addrspace *as, u32 va, u32 pa, u32 n, u32 flags)

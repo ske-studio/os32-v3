@@ -31,6 +31,7 @@ static int run_packed(struct gfx2_adapter *a, const struct gfx2_exec *ex)
     if (rc) return rc;
     rc = gfx2_packed_sw(src, dst, ex, &changes);
     if (other) gfx2_cpu_end(other, access, dst ? NULL : &ex->clip);
+    if (rc == OS32_ERR_STALE) return rc;
     return rc ? run_fault(a) : 0;
 }
 
@@ -124,7 +125,14 @@ int gfx2_emit_hw(struct gfx2_adapter *a, const struct gfx2_exec *ex, bool batch)
         gfx2_fence_commit_fail(a, f, ex->dst, ex->src, rc);
         return rc;
     }
-    return gfx2_fence_commit(a, f, ex->dst, ex->src);
+    rc = gfx2_fence_commit(a, f, ex->dst, ex->src);
+    if (!rc && ex->plan.dense && ex->op->dst != ex->dst->sid) {
+        for (u32 h = 0; h < a->heads; ++h) {
+            struct gfx2_binding *b = &a->head[h].binding;
+            if (b->backing == ex->dst) gfx2_dirty_mark(b, &ex->clip);
+        }
+    }
+    return rc;
 }
 
 static int run_one(struct gfx2_adapter *a, const struct gfx2_exec *original,
@@ -147,6 +155,10 @@ static int run_one(struct gfx2_adapter *a, const struct gfx2_exec *original,
     struct gfx2_surf *draw = ex.dst && ex.dst->role == GFX2_ROLE_DRAW ? ex.dst : ex.src;
     if (ex.plan.route == ROUTE_BAND) return run_packed(a, &ex);
     if (ex.plan.route == ROUTE_NATIVE || ex.plan.route == ROUTE_SYNC) {
+        if (ex.plan.route == ROUTE_SYNC) {
+            rc = gfx2_draw_wait(&a->head[draw->head].binding);
+            if (rc) return rc;
+        }
         rc = run_draw(&a->head[draw->head].binding, &ex);
         if (rc) return run_fault(a);
         return 0;

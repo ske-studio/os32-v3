@@ -89,4 +89,25 @@ int gfx2_bind_prepare(struct gfx2_adapter *a, u32 head, const GFX2_ModeInfo *m,
 void gfx2_bind_abort(struct gfx2_adapter *a, struct gfx2_binding *next) { __builtin_trap(); }
 void gfx2_bind_commit(struct gfx2_adapter *a, u32 head, struct gfx2_binding *next) { __builtin_trap(); }
 int gfx2_raw_ready(struct gfx2_adapter *a, u32 head) { __builtin_trap(); }
+#else
+/* The planar endpoint must never allocate or submit a VRAM backing. */
+#include "gfx2_sw.h"
+int gfx2_heap_alloc(struct gfx2_heap *h, u32 bytes, u32 align, u32 *off) { __builtin_trap(); }
+int gfx2_gart_alloc(struct gfx2_adapter *a, struct gfx2_surf *s, u32 who) { __builtin_trap(); }
+int gfx2_sysmem_alloc(struct gfx2_surf *s, u32 who) { __builtin_trap(); }
+int gfx2_heap_free(struct gfx2_heap *h, u32 off) { __builtin_trap(); }
+int gfx2_gart_free(struct gfx2_adapter *a, struct gfx2_surf *s) { __builtin_trap(); }
+int gfx2_sysmem_free(struct gfx2_surf *s) { __builtin_trap(); }
+int gfx2_surf_quarantine(struct gfx2_surf *s) { __builtin_trap(); }
+int gfx2_map(struct gfx2_surf *s, struct addrspace *as, u32 *va) { __builtin_trap(); }
+int gfx2_unmap(struct gfx2_surf *s) { __builtin_trap(); }
+int gfx2_check_exec(struct gfx2_adapter *a, const struct gfx2_exec *e, u32 *how) { __builtin_trap(); }
+int gfx2_emit_hw(struct gfx2_adapter *a, const struct gfx2_exec *e, bool batch) { __builtin_trap(); }
+int gfx2_fmt_info(u32 f, struct gfx2_fmt_info *o) { __builtin_trap(); }
+#ifndef GFX2_REAL_FENCE
+int gfx2_fence_done(struct gfx2_adapter *a, u32 f) { __builtin_trap(); }
+int gfx2_fence_wait_k(struct gfx2_adapter *a, u32 f, u32 dl) { __builtin_trap(); }
+void gfx2_fence_commit_fail(struct gfx2_adapter *a, u32 f, struct gfx2_surf *d,
+                            struct gfx2_surf *s, int rc) { __builtin_trap(); }
+#endif
 #endif

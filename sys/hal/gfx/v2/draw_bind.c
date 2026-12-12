@@ -1,6 +1,83 @@
-#include "gfx2_int.h"
+#include "gfx2_sw.h"
+#include "display_provider.h"
 #include "gfx_internal.h"
 #include "kstring.h"
+
+#define DRAW_WAIT_US 1000000u
+
+int gfx2_draw_wait(struct gfx2_binding *b)
+{
+    return b->backing ? gfx2_surf_quiesce(b->backing, DRAW_WAIT_US) : 0;
+}
+
+static void release_backing(struct gfx2_surf *v)
+{
+    if (v && gfx2_surf_destroy(v)) gfx2_surf_quarantine(v);
+}
+
+static int check_backing(struct gfx2_adapter *a, struct gfx2_surf *v,
+                         struct gfx2_exec *ex, GFX2_Op *op, u32 code, u32 w, u32 h)
+{
+    struct gfx2_fmt_info fmt;
+    if (gfx2_fmt_info(v->fmt, &fmt)) return OS32_ERR_NOSYS;
+    struct gfx2_view view = {.w=v->w, .h=v->h, .pitch=v->pitch, .fmt=v->fmt, .base=v->kva};
+    *op = (GFX2_Op){.op=code};
+    *ex = (struct gfx2_exec){.op=op, .clip={0, 0, w, h},
+                             .planemask=~0u >> (32 - 8 * fmt.cpp)};
+    if (code == GFX2_OP_FILL) op->rop = GFX2_ROP_PATCOPY;
+    else ex->cpu_pitch = op->pitch = w * fmt.cpp;
+    if (code == GFX2_OP_READBACK) {
+        op->src = v->sid; op->sw = w; op->sh = h;
+        ex->src = v; ex->sv = view;
+    } else {
+        op->dst = v->sid; op->dw = w; op->dh = h;
+        ex->dst = v; ex->dv = view;
+    }
+    int rc = gfx2_check_exec(a, ex, &ex->how);
+    if (rc) return rc;
+    return ex->how == GFX2_HOW_HW ? 0 : OS32_ERR_NOSYS;
+}
+
+static int prepare_backing(struct gfx2_adapter *a, const GFX2_ModeInfo *m,
+                           struct gfx2_surf **out)
+{
+    if (a->state != GFX2_AD_OK || !a->provider || a->provider->scan_pool != GFX2_POOL_VRAM ||
+        !a->heap.size || a->v1->policy != GFX_POLICY_DIRECT) return 0;
+    struct gfx2_surf *v;
+    if (gfx2_surf_new(a, m->w, m->h, m->fmt, GFX2_POOL_VRAM, GFX2_USE_RENDER2D,
+                      LEDGER_OWNER_KERNEL, &v)) return 0;
+
+    GFX2_Op op;
+    struct gfx2_exec ex;
+    int rc = 0;
+    for (unsigned i = 0; i < 2 && !rc; ++i) {
+        u32 w = i ? 1 : v->w;
+        rc = check_backing(a, v, &ex, &op, GFX2_OP_HOSTDATA, w, 1);
+        if (!rc) rc = check_backing(a, v, &ex, &op, GFX2_OP_READBACK, w, 1);
+    }
+    if (!rc) rc = check_backing(a, v, &ex, &op, GFX2_OP_FILL, v->w, v->h);
+    if (rc) {
+        release_backing(v);
+        return rc == OS32_ERR_IO ? rc : 0;
+    }
+    rc = gfx2_emit_hw(a, &ex, true);
+    if (a->state == GFX2_AD_OK && (rc == OS32_ERR_NOSYS || rc == OS32_ERR_INVAL)) {
+        release_backing(v);
+        return 0;
+    }
+    if (!rc) {
+        u32 f = a->fence.issued;
+        rc = a->be->kick(a->ctx);
+        if (rc) gfx2_fence_commit_fail(a, f, NULL, NULL, rc);
+        else rc = gfx2_fence_wait_k(a, f, DRAW_WAIT_US);
+    }
+    if (rc) {
+        release_backing(v);
+        return OS32_ERR_IO;
+    }
+    *out = v;
+    return 0;
+}
 
 int gfx2_binding_get(struct gfx2_adapter *a, u32 head, struct gfx2_binding **out)
 {
@@ -28,6 +105,7 @@ void gfx2_binding_release(struct gfx2_adapter *a, struct gfx2_binding *b)
 {
     if (!b->ops || a->state == GFX2_AD_LOST_HELD) return;
     a->v1->native_release(b->screen.ctx);
+    release_backing(b->backing);
     *b = (struct gfx2_binding){0};
 }
 
@@ -79,6 +157,11 @@ int gfx2_bind_prepare(struct gfx2_adapter *a, u32 head, const GFX2_ModeInfo *m,
     if (rc) return rc;
     gfx2_flip_poll(a);
     if (a->head[head].pend_sid) return OS32_ERR_BUSY;
+    struct gfx2_binding *old = &a->head[head].binding;
+    if (a->state == GFX2_AD_OK && old->generation == a->gen) {
+        rc = gfx2_draw_wait(old);
+        if (rc) return rc;
+    }
     *next = (struct gfx2_binding){.ops = a->v1->native_ops, .generation = a->gen, .mode_id = m->id};
     rc = gfx2_dirty_alloc(next, m);
     if (rc) return rc;
@@ -88,7 +171,17 @@ int gfx2_bind_prepare(struct gfx2_adapter *a, u32 head, const GFX2_ModeInfo *m,
         return rc == OS32_ERR_FULL ? OS32_ERR_NOSPC : rc;
     }
     next->alias->usage &= ~(GFX2_USE_SCANOUT | GFX2_USE_V1);
-    rc = next->ops->bind_screen(a->v1->native_provider, head, m, &next->screen);
+    struct gfx2_surf *v = NULL;
+    rc = prepare_backing(a, m, &v);
+    if (!rc) {
+        next->screen.backing = v;
+        rc = next->ops->bind_screen(a->v1->native_provider, head, m, &next->screen);
+        if (!rc && next->screen.draw.pool == GFX2_POOL_VRAM) next->backing = v;
+        else {
+            release_backing(v);
+            next->screen.backing = NULL;
+        }
+    }
     if (rc) gfx2_binding_invalidate(next);
     return rc;
 }
@@ -97,6 +190,7 @@ void gfx2_bind_abort(struct gfx2_adapter *a, struct gfx2_binding *next)
 {
     gfx2_binding_invalidate(next);
     a->v1->native_release(next->screen.ctx);
+    release_backing(next->backing);
 }
 
 void gfx2_bind_commit(struct gfx2_adapter *a, u32 head, struct gfx2_binding *next)

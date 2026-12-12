@@ -1,5 +1,6 @@
 #include "gfx2_sw.h"
 #include "kstring.h"
+int gfx2_draw_wait(struct gfx2_binding *b) { if (b->backing) __builtin_trap(); return 0; }
 u8 gfx2_sw_rowbuf[2][GFX2_SW_ROW_BYTES];
 enum { W = 16, H = 8 };
 struct draw { u8 px[H][W]; int reads, writes; };

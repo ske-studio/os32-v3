@@ -3,6 +3,7 @@
 #include "gfx2_sw.h"
 
 #ifndef GFX2_FIXTURE_REAL_DISPLAY
+int gfx2_draw_wait(struct gfx2_binding *b) { if (b->backing) __builtin_trap(); return 0; }
 #ifndef GFX2_EXT_DRAW_FIXTURE
 /* These packed endpoints have no native DRAW. */
 int gfx2_binding_get(struct gfx2_adapter *a, u32 head, struct gfx2_binding **out)

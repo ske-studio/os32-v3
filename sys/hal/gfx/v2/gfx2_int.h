@@ -108,6 +108,7 @@ int gfx2_range(u32 data, u32 pitch, u32 row, u32 h, int user, int write);
 int gfx2_plan_actual(struct gfx2_adapter *a, const GFX2_Op *o,
                      const struct gfx2_caller *caller, int user,
                      const struct gfx2_pattern *active_pat, struct gfx2_exec *e);
+int gfx2_plan_draw_hw(struct gfx2_adapter *a, struct gfx2_exec *e);
 int gfx2_plan_route(struct gfx2_adapter *a, struct gfx2_exec *e);
 void gfx2_planar_head_mode(struct gfx2_adapter *a, int started);
 int gfx2_mode_find(struct gfx2_adapter *a, u32 head, u32 id, GFX2_ModeInfo *out);

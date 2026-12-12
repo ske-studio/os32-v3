@@ -1,5 +1,11 @@
 #include "sys/dev/video/geforce/geforce_module.c"
 #include "display_provider.h"
+/* This model owns only an alias. */
+int gfx2_heap_free(struct gfx2_heap *h, u32 off) { __builtin_trap(); }
+int gfx2_gart_free(struct gfx2_adapter *a, struct gfx2_surf *s) { __builtin_trap(); }
+int gfx2_sysmem_free(struct gfx2_surf *s) { __builtin_trap(); }
+int gfx2_surf_quarantine(struct gfx2_surf *s) { __builtin_trap(); }
+int gfx2_unmap(struct gfx2_surf *s) { __builtin_trap(); }
 static struct gfx_provider device;
 static unsigned releases,freed,stops,returned,release_order;
 static int stop_rc;

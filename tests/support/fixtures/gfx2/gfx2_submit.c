@@ -1,6 +1,7 @@
 #include "sys/hal/gfx/v2/gfx2_sw.h"
 #include "kstring.h"
 /* This fixture models ordinary packed surfaces only. */
+int gfx2_draw_wait(struct gfx2_binding *b) { if (b->backing) __builtin_trap(); return 0; }
 int gfx2_binding_get(struct gfx2_adapter *a, u32 head, struct gfx2_binding **out)
 { __builtin_trap(); }
 void gfx2_dirty_mark(void *ctx, const struct gfx2_rect *rect) { __builtin_trap(); }

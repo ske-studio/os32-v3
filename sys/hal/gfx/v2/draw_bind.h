@@ -21,6 +21,7 @@ struct native_screen {
     struct gfx2_alias_desc draw;
     u32 display_fmt, transfer_fmt;
     void *ctx;
+    struct gfx2_surf *backing;   /* HAL input, borrowed by the provider */
 };
 
 struct native_ops {
@@ -40,6 +41,9 @@ struct gfx2_binding {
     struct gfx2_surf *alias;
     u32 generation, mode_id;
     u8 *dirty;
+    struct gfx2_surf *backing;   /* owned by HAL */
 };
+
+int gfx2_draw_wait(struct gfx2_binding *b);
 
 #endif

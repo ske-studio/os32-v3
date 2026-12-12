@@ -59,12 +59,15 @@ void gf_irq_snapshot(struct gf_foundation *f,struct gf_irq_stats *s) { pc98_host
 int gf4_ddc_probe(struct gf4_ctx *c,u8 bus,u32 dl) { return GF4_EDDC; }
 i32 gf4_flip_complete(struct gf4_ctx *c,u8 h,u32 dl) { pc98_host_exit(3); }
 int gf2_fault_check(struct gf2_chan *c) { return 0; }
-int gf2_fence_poll(struct gf2_chan *c,struct gf2_fence f,int *done) { pc98_host_exit(3); }
+int gf2_fence_poll(struct gf2_chan *c,struct gf2_fence f,int *done) { if (ROUTE_CASE!=4) pc98_host_exit(3); *done=0; return 0; }
 int gf2_fence_wait(struct gf2_chan *c,struct gf2_fence f,u32 dl) { return 0; }
 int gf2_fence_emit(struct gf2_chan *c,struct gf2_fence *f,u32 dl) { *f=(struct gf2_fence){1,++c->seq}; return 0; }
 int gf2_emit(struct gf2_chan *c,u8 sub,u16 method,bool ni,const u32 *data,u16 n,u32 dl)
 {
     ++emits;
+    /* The HAL clears the temporary candidate before GF declines it. */
+    if (ROUTE_CASE==4 && (sub==GF3_SUBC_SURFACE2D || sub==GF3_SUBC_MISC ||
+                          sub==GF3_SUBC_GDI)) return 0;
     if (sub!=GF3_SUBC_M2MF) pc98_host_exit(3);
     if (method==0x184 && (n!=2 || data[0]!=GF3_HANDLE_PCI_DMA || data[1]!=GF3_HANDLE_VRAM_DMA))
         pc98_host_exit(3);
@@ -79,7 +82,7 @@ int gf2_emit(struct gf2_chan *c,u8 sub,u16 method,bool ni,const u32 *data,u16 n,
     }
     return 0;
 }
-int gf2_kick(struct gf2_chan *c) { pc98_host_exit(3); }
+int gf2_kick(struct gf2_chan *c) { if (ROUTE_CASE!=4) pc98_host_exit(3); return 0; }
 int gf2_fifo_pause(struct gf2_chan *c) { pc98_host_exit(3); }
 void gf2_fifo_resume(struct gf2_chan *c) { pc98_host_exit(3); }
 int gf2_ramht_add(struct gf2_chan *c,u32 h,u8 e,u32 o,u32 *cookie) { pc98_host_exit(3); }
@@ -244,7 +247,8 @@ void _start(void)
         GFX2_SurfaceDesc desc;
         if (gfx2_surface_desc(d,&desc) || desc.pool!=GFX2_POOL_SYSMEM ||
             next_page-allocated!=(desc.pitch*desc.h+PAGE_SIZE-1)/PAGE_SIZE ||
-            reservations()!=reserved || memcmp(&heap_before,&adapter->heap,sizeof(heap_before)))
+            reservations()!=reserved || adapter->heap.n!=heap_before.n ||
+            memcmp(heap_before.blk,adapter->heap.blk,heap_before.n*sizeof(heap_before.blk[0])))
             pc98_host_exit(9);
         pixel(a,gen,d);
         pc98_host_exit(0);

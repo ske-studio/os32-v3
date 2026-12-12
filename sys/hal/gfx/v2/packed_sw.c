@@ -40,6 +40,10 @@ static int row(struct gfx2_binding *b, const struct gfx2_view *v, u32 write,
                int x, int y, int w, u8 *p)
 {
     struct gfx2_rect r = {x, y, w, 1};
+    if (b) {
+        int rc = gfx2_draw_wait(b);
+        if (rc) return rc;
+    }
     if (b) return b->ops->rows(b->screen.ctx, write, &r, p, (u32)w);
     u8 *line = v->base + (u32)y * v->pitch + (u32)x;
     if (write) kmemcpy(line, p, (u32)w);

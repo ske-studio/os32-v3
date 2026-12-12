@@ -44,6 +44,8 @@ static int is_dirty(const struct gfx2_binding *b, int x, int y)
 
 static int present(struct gfx2_binding *b, const struct gfx2_rect *r)
 {
+    int wait = gfx2_draw_wait(b);
+    if (wait) return wait;
     int rc = b->ops->present(b->screen.ctx, r);
     if (!rc) mark(b, r, 0);
     else if (rc != OS32_ERR_INVAL && rc != OS32_ERR_NOSYS && rc != OS32_ERR_BUSY &&

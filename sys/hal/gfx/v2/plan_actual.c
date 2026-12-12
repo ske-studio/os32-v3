@@ -289,6 +289,43 @@ int gfx2_plan_actual(struct gfx2_adapter *a, const GFX2_Op *o,
     return rc;
 }
 
+static int unregistered_mask(const struct gfx2_adapter *a, const struct gfx2_exec *e)
+{
+    struct gfx2_fmt_info fmt;
+    return e->dst && !gfx2_fmt_info(e->dv.fmt, &fmt) &&
+           e->planemask != (~0u >> (32 - 8 * fmt.cpp)) &&
+           (!a->provider || !(a->provider->ext2d_hw & (1u << GFX2_EXT_MASKED_ROP)));
+}
+
+/* Keep the aliases for rows unless the backend accepts the entire operation. */
+int gfx2_plan_draw_hw(struct gfx2_adapter *a, struct gfx2_exec *e)
+{
+    const GFX2_Op *o = e->op;
+    if ((o->flags & (GFX2_F_SRCKEY | GFX2_F_DSTKEY)) ||
+        (e->pat && (e->pat->bg.x & GFX2_CX_TRANSPARENT)) ||
+        (o->op != GFX2_OP_FILL && o->op != GFX2_OP_COPY && o->op != GFX2_OP_STRETCH &&
+         o->op != GFX2_OP_HOSTDATA &&
+         !(o->op == GFX2_OP_MONO && !(o->bg.x & GFX2_CX_TRANSPARENT)))) return 0;
+    struct gfx2_exec hw = *e;
+    if (hw.dst->role == GFX2_ROLE_DRAW) {
+        hw.dst = a->head[hw.dst->head].binding.backing;
+        if (!hw.dst) return 0;
+    }
+    if (hw.src && hw.src->role == GFX2_ROLE_DRAW) {
+        hw.src = a->head[hw.src->head].binding.backing;
+        if (!hw.src) return 0;
+    }
+    if (unregistered_mask(a, &hw)) return 0;
+    int rc = gfx2_check_exec(a, &hw, &hw.how);
+    if (rc) return rc == OS32_ERR_NOSYS ? 0 : rc;
+    if (hw.how == GFX2_HOW_HW) {
+        hw.plan.route = ROUTE_HW;
+        hw.plan.dense = 1;
+        *e = hw;
+    }
+    return 0;
+}
+
 int gfx2_plan_route(struct gfx2_adapter *a, struct gfx2_exec *e)
 {
     const GFX2_Op *o = e->op;
@@ -301,6 +338,8 @@ int gfx2_plan_route(struct gfx2_adapter *a, struct gfx2_exec *e)
     }
     if (draw && draw->role == GFX2_ROLE_DRAW) {
         struct gfx2_binding *binding = &a->head[draw->head].binding;
+        rc = gfx2_plan_draw_hw(a, e);
+        if (rc || e->plan.route == ROUTE_HW) return rc;
         if (o->op == GFX2_OP_HOSTDATA || o->op == GFX2_OP_READBACK) {
             e->plan.route = ROUTE_SYNC;
             e->how = GFX2_HOW_SW;
@@ -315,10 +354,7 @@ int gfx2_plan_route(struct gfx2_adapter *a, struct gfx2_exec *e)
         }
         return rc;
     }
-    struct gfx2_fmt_info fmt;
-    if (e->dst && !gfx2_fmt_info(e->dv.fmt, &fmt) &&
-        e->planemask != (~0u >> (32 - 8 * fmt.cpp)) &&
-        (!a->provider || !(a->provider->ext2d_hw & (1u << GFX2_EXT_MASKED_ROP)))) {
+    if (unregistered_mask(a, e)) {
         if (gfx2_cpu_visible(e->dst) && (!e->src || gfx2_cpu_visible(e->src))) {
             e->how = GFX2_HOW_SW;
             e->plan.route = ROUTE_SW;

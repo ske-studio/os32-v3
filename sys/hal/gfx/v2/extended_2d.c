@@ -84,7 +84,10 @@ int gfx2_plan_ext(struct gfx2_adapter *a, const GFX2_ExtHeader *cmd,
         }
         e->planemask &= m->planemask;
         if (!e->planemask || !e->clip.w || !e->clip.h) return 0;
-        if (!is_draw(e->src) && !is_draw(e->dst)) {
+        if (is_draw(e->src) || is_draw(e->dst)) {
+            rc = gfx2_plan_draw_hw(a, e);
+            if (rc || e->plan.route == ROUTE_HW) return rc;
+        } else {
             rc = gfx2_plan_route(a, e);
             if (rc || e->plan.route == ROUTE_HW) return rc;
             if (e->plan.route == ROUTE_SW) return gfx2_plan_overlap(e);

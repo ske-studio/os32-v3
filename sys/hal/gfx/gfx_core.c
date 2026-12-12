@@ -450,12 +450,16 @@ static int capture_parent(void **out)
             struct gfx2_binding *b = &a->head[h].binding;
             if (!heads[h].draw_pitch) continue;
             struct gfx2_rect all = {0, 0, b->alias->w, b->alias->h};
+            rc = gfx2_draw_wait(b);
+            if (rc) { drop_parent(image); return rc; }
             rc = b->ops->rows(b->screen.ctx, 0, &all,
                               pixels + bytes + heads[h].draw_offset, b->alias->pitch);
             snapshot->head[h].draw_offset += bytes;
         }
     } else if (draw) {
         struct gfx2_rect all = {0, 0, draw->alias->w, draw->alias->h};
+        rc = gfx2_draw_wait(draw);
+        if (rc) { drop_parent(image); return rc; }
         rc = draw->ops->rows(draw->screen.ctx, 0, &all, pixels + bytes, all.w);
     } else if (has_scan) {
         rc = provider->session_read_scan(pixels + bytes, bytes);
@@ -547,6 +551,7 @@ static int restore_raw_parent(struct parent_display *image, int count, const u8 
 
 static int restore_packed_parent(struct parent_display *image, struct gfx2_adapter *a)
 {
+    int wait_rc = 0;
     struct packed_parent *snapshot = (struct packed_parent *)image->pixels;
     for (u32 h = 0; h < a->heads; h++) {
         struct parent_head *saved = &snapshot->head[h];
@@ -582,6 +587,8 @@ static int restore_packed_parent(struct parent_display *image, struct gfx2_adapt
             gfx2_bind_draw(a, h, &mode)) goto failed;
         struct gfx2_binding *b = &a->head[h].binding;
         struct gfx2_rect all = {0, 0, mode.w, mode.h};
+        wait_rc = gfx2_draw_wait(b);
+        if (wait_rc) goto failed;
         if (b->ops->rows(b->screen.ctx, 1, &all, snapshot->pixels + saved->draw_offset,
                          saved->draw_pitch)) goto failed;
         gfx2_dirty_mark(b, &all);
@@ -594,11 +601,12 @@ failed:
         gfx2_binding_invalidate(&a->head[h].binding);
         gfx2_binding_release(a, &a->head[h].binding);
     }
-    return OS32_ERR_IO;
+    return wait_rc ? wait_rc : OS32_ERR_IO;
 }
 
 static int restore_parent(void *saved)
 {
+    int wait_rc = 0;
     struct parent_display *image = saved;
     if (start_display(image->legacy200) || g_backend != image->backend ||
         (!image->packed && g_backend->bb_size != image->bytes)) return OS32_ERR_IO;
@@ -614,6 +622,8 @@ static int restore_parent(void *saved)
             gfx2_bind_draw(a, 0, &mode)) return OS32_ERR_IO;
         struct gfx2_binding *b = &a->head[0].binding;
         struct gfx2_rect all = {0, 0, mode.w, mode.h};
+        wait_rc = gfx2_draw_wait(b);
+        if (wait_rc) goto failed_binding;
         if (b->ops->rows(b->screen.ctx, 1, &all, image->pixels + image->bytes, all.w))
             goto failed_binding;
         gfx2_dirty_mark(b, &all);
@@ -628,7 +638,7 @@ static int restore_parent(void *saved)
 failed_binding:
     gfx2_binding_invalidate(&a->head[0].binding);
     gfx2_binding_release(a, &a->head[0].binding);
-    return OS32_ERR_IO;
+    return wait_rc ? wait_rc : OS32_ERR_IO;
 }
 
 static const struct gfx2_session_ops session_ops = {

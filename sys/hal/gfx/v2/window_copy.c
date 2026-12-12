@@ -69,6 +69,8 @@ int gfx2_copy_bound_rect(struct gfx2_surf *s, GXRect src, struct gfx2_binding *d
         for (int x = 0; x < src.w; x++)
             if (pixels[y * s->pitch + x] >= 16) return OS32_ERR_INVAL;
     struct gfx2_rect r = {dst.x, dst.y, dst.w, dst.h};
+    int wait = gfx2_draw_wait(draw);
+    if (wait) return wait;
     int rc = draw->ops->rows(draw->screen.ctx, 1, &r, pixels, s->pitch);
     if (!rc) gfx2_dirty_mark(draw, &r);
     else if (rc == OS32_ERR_IO) gfx2_adapter_lost(gfx2_adapter_get(s->adapter), 0);

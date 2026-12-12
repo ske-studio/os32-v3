@@ -378,6 +378,7 @@ int pgalloc_alloc_n_owner(u32 who, int n, u32 first, u32 end, u32 flags, u32 *pf
 }
 
 int pgalloc_free_n_owner(u32 who, u32 pfn, int n) { ++page_frees; return 1; }
+int pgalloc_page_owned(u32 pfn, u32 owner) { __builtin_trap(); }
 u32 pgalloc_arena_end(void) { return ~0u; }
 u32 paging_current_cr3(void) { return paging_kernel_pd_phys(); }
 void paging_load_cr3(u32 cr3) {}

@@ -8,6 +8,7 @@ int gfx2_sw_hostdata(const struct gfx2_exec *e, struct gfx2_rect *t) { __builtin
 int gfx2_sw_readback(const struct gfx2_exec *e,u8 *buf) { __builtin_trap(); }
 const gfx2_sw_fn gfx2_sw_table[GFX2_OP_MAX+1] = {0};
 int gfx2_gart_free(struct gfx2_adapter *a,struct gfx2_surf *s) { __builtin_trap(); }
+int gfx2_surf_quarantine(struct gfx2_surf *s) { __builtin_trap(); }
 void gfx2_quarantine_drain(struct gfx2_adapter *a) {}
 u8 gfx2_sw_rowbuf[2][GFX2_SW_ROW_BYTES];
 #include "kernel_tick.h"
