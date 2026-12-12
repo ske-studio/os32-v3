@@ -193,9 +193,12 @@ static int side_effects(void)
         if (gfx2_ext_caps_for(&caller, 1, 8, code, &output.caps) || output.caps.hw ||
             output.caps.now_hw || output.caps.now_sw != 1 || output.caps.exact != 1) return 2;
     }
-    command.bytes = 8;
-    for (u32 code = 32; code <= 42; code++) {
-        command.code = code;
+    for (u32 code = 3; code <= 42; code = code == 3 ? 7 : code == 7 ? 32 : code + 1) {
+        command = (GFX2_ExtHeader){code, 8};
+        if (code == 3 || code == 7) {
+            if (gfx2_extended_for(&caller, 1, 8, &command) != OS32_ERR_INVAL) return 1;
+            command.bytes = code == 3 ? 96 : 148;
+        }
         GFX2_ExtHeader saved = command;
         if (gfx2_extended_for(&caller, 1, 8, &command) != OS32_ERR_NOSYS ||
             transfers || issues || waits ||
@@ -255,7 +258,7 @@ static int upload_boundary(void)
             reset_access(origins[i], &upload, size, sizeof(upload) - sizeof(upload.header));
             struct gfx2_fence_st before = adapters[1].fence;
             int rc = extension_call(origins[i], 1, 8, &upload.header);
-            if (rc != OS32_ERR_INVAL || reads != 1 || tail_reads || input_reads || bad_copy ||
+            if (rc != OS32_ERR_NOSYS || reads != 1 || tail_reads || input_reads || bad_copy ||
                 waits || transfers || issues ||
                 !unchanged(&before, &adapters[1].fence, sizeof(before)) ||
                 !unchanged(planes, initial_planes, sizeof(planes))) return 6;

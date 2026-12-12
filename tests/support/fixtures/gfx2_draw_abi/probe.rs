@@ -7,6 +7,9 @@ pub mod gfx2;
 #[path = "../../../../sdk/rust/os32api/src/gfx2_ext2d.rs"]
 mod gfx2_ext2d;
 use gfx2_ext2d::*;
+#[path = "../../../../sdk/rust/os32api/src/gfx2_video.rs"]
+mod gfx2_video;
+use gfx2_video::*;
 #[path = "../../../../userland/gshell/src/ffi.rs"]
 mod ffi;
 use gfx2::{GXColor, GXRect, GXSurface};
@@ -70,6 +73,48 @@ use ffi::WmGfx;
 const _: unsafe extern "C" fn(*mut gfx2::GX, *mut GXSurface, *mut GXSurface,
                               *mut GXSurface, *const GFX2_ExtHeader) -> i32 = gfx2_draw_extended;
 const _: () = {
+    assert!(core::mem::size_of::<GFX2_VideoRef>() == 8);
+    assert!(core::mem::offset_of!(GFX2_VideoRef, sid) == 0);
+    assert!(core::mem::offset_of!(GFX2_VideoRef, gen) == 4);
+    assert!(core::mem::size_of::<GFX2_VideoFrame>() == 36);
+    assert!(core::mem::offset_of!(GFX2_VideoFrame, fmt) == 0);
+    assert!(core::mem::offset_of!(GFX2_VideoFrame, w) == 4);
+    assert!(core::mem::offset_of!(GFX2_VideoFrame, h) == 8);
+    assert!(core::mem::offset_of!(GFX2_VideoFrame, p) == 12);
+    assert!(core::mem::size_of::<GFX2_VideoInput>() == 16);
+    assert!(core::mem::offset_of!(GFX2_VideoInput, base) == 0);
+    assert!(core::mem::offset_of!(GFX2_VideoInput, offset) == 4);
+    assert!(core::mem::offset_of!(GFX2_VideoInput, pitch) == 8);
+    assert!(core::mem::offset_of!(GFX2_VideoInput, bytes) == 12);
+    assert!(core::mem::size_of::<GFX2_VideoUpload>() == 96);
+    assert!(core::mem::offset_of!(GFX2_VideoUpload, h) == 0);
+    assert!(core::mem::offset_of!(GFX2_VideoUpload, check) == 8);
+    assert!(core::mem::offset_of!(GFX2_VideoUpload, f) == 12);
+    assert!(core::mem::offset_of!(GFX2_VideoUpload, r#in) == 48);
+    assert!(core::mem::size_of::<GFX2_VideoBlit>() == 148);
+    assert!(core::mem::offset_of!(GFX2_VideoBlit, h) == 0);
+    assert!(core::mem::offset_of!(GFX2_VideoBlit, check) == 8);
+    assert!(core::mem::offset_of!(GFX2_VideoBlit, f) == 12);
+    assert!(core::mem::offset_of!(GFX2_VideoBlit, dst) == 48);
+    assert!(core::mem::offset_of!(GFX2_VideoBlit, src) == 56);
+    assert!(core::mem::offset_of!(GFX2_VideoBlit, target) == 72);
+    assert!(core::mem::offset_of!(GFX2_VideoBlit, op) == 88);
+    assert!(core::mem::offset_of!(GFX2_VideoBlit, filter) == 92);
+    assert!(core::mem::offset_of!(GFX2_VideoBlit, correct) == 96);
+    assert!(core::mem::offset_of!(GFX2_VideoBlit, matrix) == 100);
+    assert!(core::mem::size_of::<GFX2_VideoAllocation>() == 44);
+    assert!(core::mem::offset_of!(GFX2_VideoAllocation, a) == 0);
+    assert!(core::mem::offset_of!(GFX2_VideoAllocation, ag) == 4);
+    assert!(core::mem::offset_of!(GFX2_VideoAllocation, frame) == 8);
+    assert!(core::mem::size_of::<GFX2_VideoBlitArgs>() == 132);
+    assert!(core::mem::offset_of!(GFX2_VideoBlitArgs, check) == 0);
+    assert!(core::mem::offset_of!(GFX2_VideoBlitArgs, f) == 4);
+    assert!(core::mem::offset_of!(GFX2_VideoBlitArgs, src) == 40);
+    assert!(core::mem::offset_of!(GFX2_VideoBlitArgs, target) == 56);
+    assert!(core::mem::offset_of!(GFX2_VideoBlitArgs, op) == 72);
+    assert!(core::mem::offset_of!(GFX2_VideoBlitArgs, filter) == 76);
+    assert!(core::mem::offset_of!(GFX2_VideoBlitArgs, correct) == 80);
+    assert!(core::mem::offset_of!(GFX2_VideoBlitArgs, matrix) == 84);
     assert!(core::mem::size_of::<GFX2_MaskedRop>() == 92);
     assert!(core::mem::offset_of!(GFX2_MaskedRop, h) == 0);
     assert!(core::mem::offset_of!(GFX2_MaskedRop, op) == 8);

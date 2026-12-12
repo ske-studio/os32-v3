@@ -1,8 +1,51 @@
 #include "shell_service.h"
 #include "os32_gfx2_ext2d.h"
+#include "os32_gfx2_video.h"
 
 
 #define FIELD(T, f, off) _Static_assert(__builtin_offsetof(T, f) == off, #T "." #f)
+_Static_assert(sizeof(GFX2_VideoRef) == 8, "GFX2_VideoRef");
+FIELD(GFX2_VideoRef, sid, 0);
+FIELD(GFX2_VideoRef, gen, 4);
+_Static_assert(sizeof(GFX2_VideoFrame) == 36, "GFX2_VideoFrame");
+FIELD(GFX2_VideoFrame, fmt, 0);
+FIELD(GFX2_VideoFrame, w, 4);
+FIELD(GFX2_VideoFrame, h, 8);
+FIELD(GFX2_VideoFrame, p, 12);
+_Static_assert(sizeof(GFX2_VideoInput) == 16, "GFX2_VideoInput");
+FIELD(GFX2_VideoInput, base, 0);
+FIELD(GFX2_VideoInput, offset, 4);
+FIELD(GFX2_VideoInput, pitch, 8);
+FIELD(GFX2_VideoInput, bytes, 12);
+_Static_assert(sizeof(GFX2_VideoUpload) == 96, "GFX2_VideoUpload");
+FIELD(GFX2_VideoUpload, h, 0);
+FIELD(GFX2_VideoUpload, check, 8);
+FIELD(GFX2_VideoUpload, f, 12);
+FIELD(GFX2_VideoUpload, in, 48);
+_Static_assert(sizeof(GFX2_VideoBlit) == 148, "GFX2_VideoBlit");
+FIELD(GFX2_VideoBlit, h, 0);
+FIELD(GFX2_VideoBlit, check, 8);
+FIELD(GFX2_VideoBlit, f, 12);
+FIELD(GFX2_VideoBlit, dst, 48);
+FIELD(GFX2_VideoBlit, src, 56);
+FIELD(GFX2_VideoBlit, target, 72);
+FIELD(GFX2_VideoBlit, op, 88);
+FIELD(GFX2_VideoBlit, filter, 92);
+FIELD(GFX2_VideoBlit, correct, 96);
+FIELD(GFX2_VideoBlit, matrix, 100);
+_Static_assert(sizeof(GFX2_VideoAllocation) == 44, "GFX2_VideoAllocation");
+FIELD(GFX2_VideoAllocation, a, 0);
+FIELD(GFX2_VideoAllocation, ag, 4);
+FIELD(GFX2_VideoAllocation, frame, 8);
+_Static_assert(sizeof(GFX2_VideoBlitArgs) == 132, "GFX2_VideoBlitArgs");
+FIELD(GFX2_VideoBlitArgs, check, 0);
+FIELD(GFX2_VideoBlitArgs, f, 4);
+FIELD(GFX2_VideoBlitArgs, src, 40);
+FIELD(GFX2_VideoBlitArgs, target, 56);
+FIELD(GFX2_VideoBlitArgs, op, 72);
+FIELD(GFX2_VideoBlitArgs, filter, 76);
+FIELD(GFX2_VideoBlitArgs, correct, 80);
+FIELD(GFX2_VideoBlitArgs, matrix, 84);
 _Static_assert(sizeof(GFX2_MaskedRop) == 92, "GFX2_MaskedRop");
 FIELD(GFX2_MaskedRop, h, 0);
 FIELD(GFX2_MaskedRop, op, 8);

@@ -360,6 +360,20 @@ static SHELL_TEXT int readback_probe(int resident, int short_output)
     return readback_one(resident, short_output, 0) || readback_one(resident, short_output, 1);
 }
 
+static SHELL_TEXT int wm_video_lengths(void)
+{
+    GFX2_ExtHeader header;
+    wm_header = &header;
+    for (u32 code = 3; code <= 7; code += 4) {
+        header = (GFX2_ExtHeader){code, 8};
+        if (wm->extended(3, 17, &header) != OS32_ERR_INVAL) return 4;
+        header.bytes = code == 3 ? 96 : 148;
+        if (wm->extended(3, 17, &header) != OS32_ERR_NOSYS) return 4;
+    }
+    wm_header = NULL;
+    return 0;
+}
+
 static int wm_probe(void)
 {
     shell_service_publish((u32)__start_wm_shell_text,
@@ -403,6 +417,7 @@ static int wm_probe(void)
         return 25;
     gfx2_adapters[3].provider = &legacy_provider;
     if (readback_probe(1,1)) return 82;
+    if (wm_video_lengths()) return 4;
     if (call_from_shell(1) || call_outside_shell(0)) return 11;
     shell.cpl3 = 1;
     if (call_from_shell(0)) return 12;
@@ -514,10 +529,10 @@ int probe(void)
     if (table.gfx2_check_actual(3, 17, &shape, words) != OS32_ERR_INVAL ||
         words[0] != 0xcafebabe || words[1] != 0x1234abcd) return 22;
     if (table.gfx2_present_draw(3, 1, -7, 11, 13, 17) != OS32_ERR_INVAL) return 23;
-    const u32 lengths[] = {0, 7, 8, 9, 67, 68, 69, 91, 92, 93, U32_MAX};
+    const u32 lengths[] = {0, 7, 8, 9, 67, 68, 69, 91, 92, 93, 95, 96, 97, 147, 148, 149, U32_MAX};
     for (u32 code = 1; code <= 43; code++) {
         int reserved = code <= 7 || (code >= 32 && code <= 42);
-        u32 expected = code == 1 ? 92 : code == 2 ? 68 : 8;
+        u32 expected = code == 1 ? 92 : code == 2 ? 68 : code == 3 ? 96 : code == 7 ? 148 : 8;
         for (u32 i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
             payload.h = (GFX2_ExtHeader){code, lengths[i]};
             int want = code > 2 && reserved && lengths[i] == expected ? OS32_ERR_NOSYS : OS32_ERR_INVAL;

@@ -22,7 +22,7 @@ def verify(config):
         print("EXPECTED RED: 4c upload handler missing, 96-byte command rejected before tail copy")
 
     # Compile a fixture-only copy with a handoff immediately after the real
-    # entry acquired the header. Keep the K0a reservation on its original path.
+    # entry acquired the header. Keep the 8-byte rejection on its original path.
     source = EXTENDED.read_text()
     if source.count(LENGTH_GUARD) != 1:
         raise SystemExit("FAIL upload fixture handoff needs updating")

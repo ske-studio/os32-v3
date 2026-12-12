@@ -80,19 +80,19 @@ static int probe(void)
 #ifdef GFX2_UPLOAD_PEER
             if (header_reads != 1 || other_reads || tail_reads != (input >= 2)) return 5;
             if (waits != (input == 3) || issues != (input == 3)) return 6;
-            if (rc != (input == 1 ? OS32_ERR_NOSYS : input == 3 ? 0 : OS32_ERR_INVAL)) return 5;
+            if (rc != (input == 3 ? 0 : OS32_ERR_INVAL)) return 5;
 #else
             if (header_reads != 1 || other_reads) return 1;
             if (input < 2) {
-                if (tail_reads || rc != (input == 1 ? OS32_ERR_NOSYS : OS32_ERR_INVAL)) return 2;
-            } else if (tail_reads || rc != OS32_ERR_INVAL) return 3;
+                if (tail_reads || rc != OS32_ERR_INVAL) return 2;
+            } else if (tail_reads || rc != OS32_ERR_NOSYS) return 3;
 #endif
         }
     }
 #ifdef GFX2_UPLOAD_PEER
     return 0;
 #else
-    return 4; /* K0a dispatch accepts only the 8-byte reservation. */
+    return 4; /* The 96-byte reservation still has no handler. */
 #endif
 }
 
