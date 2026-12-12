@@ -38,7 +38,7 @@ push から最後のジョブが終わるまで: check と build の両方が最
 
 ## 2. 段
 
-1 コミットで替えるのは 1 つの workflow の 1 つのジョブまで (R5)。各段は枝 → CI → main。workflow を読む試験 (`test_ci_split.py (旧版 43c7c79e0243)`・`ppc_ci.py`・`test_ci_gate.py`) と文書を同じ変更で直す (R6)。置き換えた古い行・道具・試験は同じ変更で消す (R7)。
+1 コミットで替えるのは 1 つの workflow の 1 つのジョブまで (R5、2026-12-12 に削除)。各段は枝 → CI → main。workflow を読む試験 (`test_ci_split.py (旧版 43c7c79e0243)`・`ppc_ci.py`・`test_ci_gate.py`) と文書を同じ変更で直す (R6)。置き換えた古い行・道具・試験は同じ変更で消す (R7)。
 
 | 段 | 中身 | 決まり | 受入 |
 |---|---|---|---|
