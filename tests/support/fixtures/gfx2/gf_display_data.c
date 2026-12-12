@@ -174,6 +174,13 @@ static int check_edid(void)
 }
 
 static const struct gf4_tv_state zero_tv;
+
+static void seed_tv_state(struct gf4_tv_state *state)
+{
+    u8 *bytes = (u8 *)state;
+    for (unsigned i = 0; i < sizeof(*state); ++i) bytes[i] = 0xa5;
+}
+
 static const u32 ptv[2][14] = {
     {0x13111100, 0, 0xe140, 0x808010, 0x2d00000, 0xe8e0, 0x1710,
      0x1200000, 0, 0, 0, 0, 0x1e00000, 0x33},
@@ -185,7 +192,7 @@ static int check_tv(void)
 {
     static const unsigned counts[] = {8, 8, 8, 8, 8, 8, 8, 3, 8, 4, 6, 9};
     struct gf4_edid_state e = {0};
-    struct gf4_tv_state s = {0};
+    struct gf4_tv_state s;
     for (unsigned norm = 0; norm < 12; ++norm) {
         if (gf4_tv_modes(norm, &e) || !e.base_valid || e.ntiming != counts[norm])
             return 4;
@@ -195,6 +202,7 @@ static int check_tv(void)
         for (unsigned i = 0; i < e.ntiming; ++i) {
             const struct gf4_timing *want = norm == 10 ? &hd720p[i] : &sd[i].timing;
             if (!equal(&e.timing[i], want, sizeof(*want))) return 5;
+            seed_tv_state(&s);
             if (gf4_tv_state_calc(norm, &e.timing[i], &s) || s.version != 1 ||
                 s.size != sizeof(s) || s.norm != norm) return 6;
             if (!equal(s.hfilter2, zero_tv.hfilter2, sizeof(s.hfilter2))) return 6;
@@ -215,12 +223,14 @@ static int check_tv(void)
     }
 
     struct gf4_edid_state saved_e = e;
-    struct gf4_tv_state saved_s = s;
+    struct gf4_tv_state rejected_s;
+    seed_tv_state(&rejected_s);
+    struct gf4_tv_state saved_s = rejected_s;
     struct gf4_timing interlaced = pal[0].timing;
     interlaced.flags |= GF4_INTERLACE;
     if (gf4_tv_modes(12, &e) != -401 || !equal(&e, &saved_e, sizeof(e))) return 9;
-    if (gf4_tv_state_calc(0, &interlaced, &s) != -402 ||
-        !equal(&s, &saved_s, sizeof(s))) return 9;
+    if (gf4_tv_state_calc(0, &interlaced, &rejected_s) != -402 ||
+        !equal(&rejected_s, &saved_s, sizeof(rejected_s))) return 9;
     return 0;
 }
 
