@@ -761,6 +761,18 @@ def verify_selection():
         check(result["full"] and result["sdk"] and result["userland"] and not result["skipped"]
               and len(entries) == sum(len(c) for r in rows for c in r["arch"].values()), "full scope")
 
+    # Check fixed plans before walking every path. Only string syntax is reusable.
+    from functools import cache
+    from tests.support import registry
+    original = registry.relative
+    cached = cache(original)
+
+    def relative(name):
+        return cached(name) if isinstance(name, str) else original(name)
+
+    with patch.object(registry, "relative", relative):
+        verify_fixed_plans(registered, inventory)
+
     spec_paths = {row["spec"]["path"] for row in rows}
     for path in sorted(inventory.paths):
         result, entries = plan(path)
@@ -781,7 +793,6 @@ def verify_selection():
     _, entries = plan("docs/KAPI_SPEC.md")
     check(entries == docs_entries | {("test_registration", "local")}, "KAPI document input")
     verify_candidate_registry()
-    verify_fixed_plans(registered, inventory)
 
 
 
@@ -940,7 +951,6 @@ def verify(config):
     for component in ("evidence", "evidence/first", "evidence/first/local"):
         verify_link(component)
     verify_placement()
-    verify_selection()
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         verify_mutation_workers(root)
@@ -1102,6 +1112,9 @@ def verify(config):
         check(["${{ steps.temp.outputs.dir }}/results/bundle-*.json", "${{ steps.run_checks.outputs.failure_logs }}",
                "${{ steps.temp.outputs.dir }}/results/evidence/"] in uploads,
               "failure evidence upload missing")
+
+    # Finish the independent runner checks before the expensive selection checks.
+    verify_selection()
 
 
 if __name__ == "__main__":
