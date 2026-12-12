@@ -305,29 +305,36 @@ mutations = [{id="example_bad", config="local", when="after_build", remove="test
         run = dict(id=19, run_attempt=2, head_sha=sha, head_branch=branch,
                    head_repository=dict(full_name=repo), workflow_id=3, event="push",
                    status="completed", conclusion="success")
-        art = f"os32-wt-int-test-{sha[:7]}-a2"
-        marker = f"verified-{sha}-a2"
         medium = b"media"
         digest = hashlib.sha256(medium).hexdigest()
-        artifacts = []
+
         def archive(ident, name, filename, data):
             path = folder / f"{ident}.zip"
             with zipfile.ZipFile(path, "w") as out:
                 out.writestr(filename, data)
-            artifacts.append(dict(id=ident, name=name, expired=False, size_in_bytes=path.stat().st_size,
-                                  digest="sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()))
-        archive(11, art, "os32_install.iso", medium)
-        archive(12, f"ppc-powermac-{sha}-a2", "boot.iso", medium)
-        archive(13, "plan-2", "plan.json", json.dumps(plan))
-        archive(14, marker, "summary.json", json.dumps(summary))
+            return dict(id=ident, name=name, expired=False, size_in_bytes=path.stat().st_size,
+                        digest="sha256:" + gate.digest(path))
+
+        def media_archives(ident, sha, data):
+            return [archive(ident, f"os32-wt-int-test-{sha[:7]}-a2", "os32_install.iso", data),
+                    archive(ident+1, f"ppc-powermac-{sha}-a2", "boot.iso", data)]
+
+        def publish(run, items, plan, summary, ident):
+            items = items + [archive(ident, "plan-2", "plan.json", json.dumps(plan)),
+                             archive(ident+1, f"verified-{run['head_sha']}-a2", "summary.json", json.dumps(summary))]
+            write(folder, f"{run['id']}/run.json", json.dumps(run))
+            write(folder, f"{run['id']}/artifacts.json", json.dumps(dict(total_count=len(items), artifacts=items)))
+            return items
+
+        media = media_archives(11, sha, medium)
+        art = media[0]["name"]
+        artifacts = publish(run, media, plan, summary, 13)
         boots = [dict(machine=machine, sha=sha, run_id=19, attempt=2, artifact_id=ident,
                       sha256=digest, result="success", reached="shell", log="boot.log",
                       media="boot.medium", filename=filename, selftest_fail=0, image="powermac")
                  for machine, ident, filename in (("pc98", 11, "os32_install.iso"), ("powermac", 12, "boot.iso"))]
         evidence = dict(sha=sha, run_id=19, attempt=2, boots=boots)
         write(folder, "records/evidence.json", json.dumps(evidence))
-        write(folder, "run.json", json.dumps(run))
-        write(folder, "artifacts.json", json.dumps(dict(total_count=len(artifacts), artifacts=artifacts)))
         write(folder, "list.json", json.dumps([dict(databaseId=19, headSha=sha, headBranch=branch, createdAt="now")]))
         write(folder, "names", "\n".join(item["name"] for item in artifacts))
         write(folder, "bin/gh", r"""#!/bin/bash
@@ -344,8 +351,8 @@ case "$1 $2" in
   'api repos/'*)
     case "$2" in
       */workflows/*) echo '{"id":3}' ;;
-      */runs/19) cat "$FIXTURE/run.json" ;;
-      */runs/19/artifacts\?*) cat "$FIXTURE/artifacts.json" ;;
+      */runs/*/artifacts\?*) id=${2%/*}; cat "$FIXTURE/${id##*/}/artifacts.json" ;;
+      */runs/*) cat "$FIXTURE/${2##*/}/run.json" ;;
       */artifacts/*/zip) id=${2%/zip}; cat "$FIXTURE/${id##*/}.zip" ;;
       *) exit 2 ;;
     esac ;;
@@ -373,17 +380,12 @@ esac
         fetch(main_tree, "trial-fetch", *explicit, accepted=False)
         write(folder, "records/evidence.json", json.dumps(evidence))
         # Supply the old CPU-bundle plan with a valid artifact digest.
-        original = (folder / "13.zip").read_bytes()
         old_selection = impact(rows, ["docs/product.md"], Inventory(candidate))
         if old_selection["entries"] == expected["entries"]:
             raise Failure("fixture did not distinguish the base and candidate selectors")
-        with zipfile.ZipFile(folder / "13.zip", "w") as out:
-            out.writestr("plan.json", json.dumps(dict(plan, selection=old_selection)))
-        old_artifacts = [dict(a, digest="sha256:" + gate.digest(folder / "13.zip")) if a["id"] == 13 else a for a in artifacts]
-        write(folder, "artifacts.json", json.dumps(dict(total_count=len(old_artifacts), artifacts=old_artifacts)))
+        publish(run, media, dict(plan, selection=old_selection), summary, 13)
         fetch(main_tree, "old-plan", *explicit, accepted=False)
-        (folder / "13.zip").write_bytes(original)
-        write(folder, "artifacts.json", json.dumps(dict(total_count=len(artifacts), artifacts=artifacts)))
+        publish(run, media, plan, summary, 13)
         fetch(main_tree, "main-head", *record, accepted=False)
         (main_tree / "boot.log").unlink()
         fetch(main_tree, "missing-log", *explicit, accepted=False)
@@ -415,20 +417,17 @@ esac
         if selection["entries"] != [["example", "local"]] or selection["pc98"] != "none" or selection["powerpc"]:
             raise Failure("comparator-only selection differs")
         ident = dict(identity, sha=tip, kapi_base=sha)
-        artifacts.clear()
-        archive(13, "plan-2", "plan.json", json.dumps(dict(plan, identity=ident, base=sha, selection=selection)))
-        archive(14, f"verified-{tip}-a2", "summary.json", json.dumps(dict(summary, identity=ident, selection=selection)))
-        write(folder, "artifacts.json", json.dumps(dict(total_count=len(artifacts), artifacts=artifacts)))
-        write(folder, "run.json", json.dumps(dict(run, head_sha=tip)))
+        publish(dict(run, head_sha=tip), [], dict(plan, identity=ident, base=sha, selection=selection),
+                dict(summary, identity=ident, selection=selection), 13)
         write(folder, "records/evidence.json", json.dumps(dict(evidence, sha=tip, boots=[])))
         verdict = subprocess.run([sys.executable, "-B", verifier, tip, *record], cwd=candidate,
                                  env=dict(env, GITHUB_REPOSITORY=repo), capture_output=True, text=True)
         if verdict.returncode or "ACCEPTED" not in verdict.stdout:
             raise Failure(f"comparator-only empty boots rejected: {verdict.stderr}")
-        verify_trial(candidate, folder, write, commit, run, boots, archive, artifacts)
+        verify_trial(candidate, folder, write, commit, run, boots, media_archives, publish, env)
 
 
-def verify_trial(tree, folder, write, commit, run, boots, archive, artifacts):
+def verify_trial(tree, folder, write, commit, run, boots, media_archives, publish, env):
     from contextlib import chdir, redirect_stdout, redirect_stderr
     from tools.ownership import git
     import shutil
@@ -455,7 +454,7 @@ def verify_trial(tree, folder, write, commit, run, boots, archive, artifacts):
     source = folder / "source"
     runs, lists, plans, summaries, records = {}, {}, {}, {}, {}
 
-    def publish(rid, sha, base):
+    def prepare(rid, sha, base):
         runs[rid] = dict(run, id=rid, head_sha=sha)
         selection = gate.comparison(tree, gate.load(tree), base, sha, False)
         identity = dict(sha=sha, kapi_base=base, run=str(rid), attempt="2", gate="main", mutate=True)
@@ -463,12 +462,9 @@ def verify_trial(tree, folder, write, commit, run, boots, archive, artifacts):
         plans[rid] = dict(identity=identity, base=base, selection=selection, entries=entries)
         summaries[rid] = dict(identity=identity, selection=selection, ci_image=image, rc=0, errors=[],
             rows=[dict(e, status="PASS", mutations={e["id"]+"_bad":dict(result="RED")}) for e in entries])
-        artifacts.clear()
-        for i, boot in enumerate(boots):
-            name = f"ppc-powermac-{sha}" if i else f"os32-wt-int-test-{sha[:7]}"
-            archive(rid+i, name+"-a2", boot["filename"], str(rid))
-        lists[rid] = artifacts[:] + [dict(id=rid+i, name=f"ppc-{p}-{sha}-a2", expired=False)
-                                     for i,p in enumerate(("core","link","sh","link-sh","neg1"), 2)]
+        lists[rid] = media_archives(rid, sha, str(rid))
+        lists[rid].extend(dict(id=rid+i, name=f"ppc-{p}-{sha}-a2", expired=False)
+                          for i, p in enumerate(("core", "link", "sh", "link-sh", "neg1"), 2))
         records[rid] = dict(sha=sha, run_id=rid, attempt=2, boots=[
             dict(boot, sha=sha, run_id=rid, artifact_id=rid+i, media=str(source/"media"), log="log",
                  sha256=hashlib.sha256(str(rid).encode()).hexdigest()) for i,boot in enumerate(boots)])
@@ -484,26 +480,9 @@ def verify_trial(tree, folder, write, commit, run, boots, archive, artifacts):
             write(store, "ff.json", json.dumps(ff))
             return ff
 
-    def api(url):
-        if "/workflows/" in url:
-            return {"id":3}
-        rid, _, query = url.split("/runs/")[1].partition("/")
-        rid = int(rid)
-        if not query:
-            return runs[rid]
-        artifacts.clear()
-        archive(rid+7, "plan-2", "plan.json", json.dumps(plans[rid]))
-        archive(rid+8, f"verified-{runs[rid]['head_sha']}-a2", "summary.json", json.dumps(summaries[rid]))
-        rows = lists[rid] + artifacts
-        return dict(total_count=len(rows), artifacts=rows)
-
-    command = gate.command
-    def download(*args, **options):
-        if args[0] == "git":
-            return command(*args, **options)
-        return (folder / (args[2].split("/")[-2]+".zip")).read_bytes()
-
     def verdict(label, data=None, flag=True, success=None):
+        for rid in runs:
+            publish(runs[rid], lists[rid], plans[rid], summaries[rid], rid+7)
         data = candidate if data is None else data
         path = folder / "input.json"
         path.write_text(json.dumps(data))
@@ -517,30 +496,32 @@ def verify_trial(tree, folder, write, commit, run, boots, archive, artifacts):
             raise Failure(f"{label}: rc={rc} {out.getvalue()} {err.getvalue()}")
         print(label, rc, out.getvalue().strip() or err.getvalue().strip())
 
-    with chdir(tree), patch.multiple(gate, ROOT=tree, LANDED=store.parent, api=api, command=download), \
-            patch.dict(os.environ, GITHUB_REPOSITORY="owner/project"):
+    with chdir(tree), patch.multiple(gate, ROOT=tree, LANDED=store.parent), \
+            patch.dict(os.environ, env, GITHUB_REPOSITORY="owner/project"):
         git(tree, "update-ref", "refs/remotes/origin/main", b0)
         for rid in (111,333):
-            publish(rid, b, b0)
+            prepare(rid, b, b0)
             write(source, "media", str(rid))
             write(source, "log", "ok")
             verdict(str(rid), records[rid], False, f"ACCEPTED {b} run={rid} attempt=2\n")
         git(tree, "update-ref", "refs/remotes/origin/main", b)
         registry.write_text(marked)
         c = commit(tree)
-        publish(222, c, b)
+        prepare(222, c, b)
         trial = dict(sha=b, run_id=111, attempt=2, ci_image=image)
         normal = records[222]
         candidate = dict(normal, trial=trial, boots=[])
         write(source, "media", "222")
-        verdict("ordinary trial", dict(normal, trial=trial), False)
-        verdict("null trial", dict(normal, trial=None), False)
-        verdict("empty trial ordinary", candidate, False)
+        for label, data, flag in (
+                ("ordinary trial", dict(normal, trial=trial), False),
+                ("null trial", dict(normal, trial=None), False),
+                ("empty trial ordinary", candidate, False),
+                ("missing trial", normal, True),
+                ("null", dict(candidate, trial=None), True),
+                ("trial boots", dict(candidate, boots=None), True),
+                ("trial boots", dict(normal, trial=trial), True)):
+            verdict(label, data, flag)
         verdict("ordinary", normal, False, f"ACCEPTED {c} run=222 attempt=2\n")
-        verdict("missing trial", normal)
-        verdict("null", dict(candidate, trial=None))
-        for value in (None, normal["boots"]):
-            verdict("trial boots", dict(candidate, boots=value))
         ff = save(111)
         shutil.rmtree(source)
         verdict("deleted source", success=f"TRIAL_OK {c} run=222 attempt=2 boots_skipped=pc98,powermac baseline={b} "
@@ -553,10 +534,9 @@ def verify_trial(tree, folder, write, commit, run, boots, archive, artifacts):
         original = store/"evidence.json"
         original.write_bytes(original.read_bytes()+b" ")
         verdict("original bytes")
-        save(111, count=1)
-        verdict("partial baseline")
-        save(111, trial=trial)
-        verdict("trial chain")
+        for label, fields in (("partial baseline", dict(count=1)), ("trial chain", dict(trial=trial))):
+            save(111, **fields)
+            verdict(label)
         save(111)
         for key in ("accepted","root"):
             verdict(key, dict(candidate, trial=dict(trial, **{key:str(store)})))
@@ -587,17 +567,16 @@ def verify_trial(tree, folder, write, commit, run, boots, archive, artifacts):
             items.pop()
             with patch.dict(runs[rid], run_attempt=3):
                 verdict("stale attempt")
-        for ref in (image[:-1]+"b", "", None):
-            with patch.dict(summaries[222], ci_image=ref):
-                verdict("trial image")
+        mutations = summaries[222]["rows"][0]["mutations"]
+        for label, target, fields in (
+                *(("trial image", summaries[222], dict(ci_image=ref)) for ref in (image[:-1]+"b", "", None)),
+                ("trial plan", plans[222], dict(selection={})),
+                ("trial red", next(iter(mutations.values())), dict(result="UNDETECTED"))):
+            with patch.dict(target, fields):
+                verdict(label)
         with patch.dict(summaries[222]):
             del summaries[222]["ci_image"]
             verdict("missing image")
-        with patch.dict(plans[222], selection={}):
-            verdict("trial plan")
-        mutations = summaries[222]["rows"][0]["mutations"]
-        with patch.dict(next(iter(mutations.values())), result="UNDETECTED"):
-            verdict("trial red")
         with patch.dict(mutations, clear=True):
             verdict("missing mutation")
 

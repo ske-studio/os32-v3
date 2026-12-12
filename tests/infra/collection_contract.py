@@ -173,7 +173,7 @@ FIXED_MUTATIONS = {
         "assign_mixed_function use_candidate_for_deleted_source stop_on_old_declaration "
         "allow_bad_candidate_declaration drop_new_include_layer drop_new_include_dialect "
         "mute_weight_over mute_bundle_budget unordered_outcomes share_mutation_tree ignore_parallel_mark sum_mutation_seconds "
-        "skip_unified skip_iso_compare"
+        "skip_unified skip_iso_compare mask_iso_failure drop_ci_image"
     ).split(),
     ("landing_evidence", "local"): (
         "accept_failed_summary accept_built accept_stale_attempt accept_failed_selftest "
@@ -870,6 +870,15 @@ def verify_plan_files(rows, root):
         path.write_text(json.dumps(damaged))
         check(invoke("collect", filtered, *selector, "--plan-file", path) == 2,
               "accepted incorrect placement in filtered plan")
+        image = "ghcr.io/ske-studio/os32-ci@sha256:" + "a" * 64
+        jobs = {job: dict(result="skipped") for job in ("artifacts", "powerpc", "checks-host", "checks-x86")}
+        jobs.update({"plan": dict(result="success", outputs=dict(ci_image=image)), "checks-ppc": dict(result="success")})
+        selected = dict(entries=[["last", "test"]], skipped={}, omitted_products={}, pc98="none", powerpc=[])
+        with (patch.object(ci, "comparison", return_value=selected),
+              patch.dict(ci.os.environ, OS32_JOB_RESULTS=json.dumps(jobs))):
+            check(invoke("collect", filtered, *selector, "--base", "base") == 0, "job results rejected")
+            check(json.loads((filtered / "summary.json").read_text()).get("ci_image") == image,
+                  "lost plan image")
 
 
 def verify_mutation_workers(root):
@@ -928,8 +937,21 @@ def verify(config):
     rebuild = 'SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" python3 -B tools/ppc/boot_media.py unified "$RUNNER_TEMP/rebuilt.iso" packages build/out/install-inputs'
     compare = 'python3 -B tools/ci/compare_install_iso.py images/os32_install.iso "$RUNNER_TEMP/rebuilt.iso"'
     check(any(rebuild in lines for lines in scripts), "missing independent rebuild")
-    check(any(rebuild in lines and compare in lines[lines.index(rebuild)+1:] for lines in scripts),
-          "missing rebuilt ISO comparison")
+    deploy = next((lines for lines in scripts if rebuild in lines and compare in lines[lines.index(rebuild)+1:]), None)
+    check(deploy, "missing rebuilt ISO comparison")
+    # Run the same distribution step twice, changing only the comparator's exit status.
+    stubs = """
+    mkdir() { :; }
+    nproc() { echo 1; }
+    make() { :; }
+    python3() { [[ $2 != tools/ci/compare_install_iso.py ]] || return "$COMPARE_RC"; }
+    test() { :; }
+    """
+    with tempfile.TemporaryDirectory() as tmp:
+        for rc in (0, 1):
+            result = subprocess.run(["/bin/bash", "-eo", "pipefail", "-c", stubs + "\n".join(deploy)],
+                                    cwd=tmp, env=dict(PATH=tmp, CROSS_DIR=tmp, RUNNER_TEMP=tmp, COMPARE_RC=str(rc)))
+            check(result.returncode == rc, "masked ISO comparison failure" if rc else "distribution step failed")
     for component in ("evidence", "evidence/first", "evidence/first/local"):
         verify_link(component)
     verify_placement()
