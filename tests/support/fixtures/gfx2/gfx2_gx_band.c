@@ -7,13 +7,20 @@ static int steps, waits;
 #include "userland/lib/gfx/v2/band.c"
 #undef gfx2_px_step
 
-static u32 arena[256*1024], used;
-static int deny, trace, guards;
+static u32 arena[512*1024], used;
+static int deny, attempts, trace, guards, fallbacks;
+int __real_gx_ext_fallback(GX *, const GFX2_ExtHeader *);
+int __wrap_gx_ext_fallback(GX *gx,const GFX2_ExtHeader *cmd)
+{
+    ++fallbacks;
+    return __real_gx_ext_fallback(gx,cmd);
+}
+
 static u32 *guard[8];
 void *malloc(size_t n)
 {
     u32 words=(n+3)/4;
-    if (deny || words>sizeof(arena)/sizeof(*arena)-used) return NULL;
+    if (++attempts==deny || words>sizeof(arena)/sizeof(*arena)-used) return NULL;
     u32 *ptr=arena+used;
     used+=words;
     if (trace) {
@@ -33,11 +40,12 @@ static u32 low, high, large, indexed, current, colors[256];
 static GX *g, *borrower;
 static GXSurface *screen, *other, *longrow, *source;
 static int hidden, probes, reject, sysmem, released, bad, reads, writes, checks, fault;
+static u32 draw_fmt=GFX2_FMT_XRGB8888;
 static int identity(u32 *app,u32 *ledger,u32 *gen) { *app=1; *ledger=2; *gen=3; return 0; }
 static int enter(u32 mode,u32 *a,u32 *ag) { *a=device->index; *ag=device->gen; return 0; }
 static int session(u32 a,GFX2_SessionInfo *s)
 {
-    *s=(GFX2_SessionInfo){.adapter_gen=device->gen,.transfer_fmt=GFX2_FMT_XRGB8888};
+    *s=(GFX2_SessionInfo){.adapter_gen=device->gen,.transfer_fmt=draw_fmt==GFX2_FMT_PLANAR4?GFX2_FMT_INDEX8:draw_fmt};
     return 0;
 }
 static int caps(u32 a,GFX2_Caps *c,u32 n) { *c=(GFX2_Caps){.heads=1}; return 0; }
@@ -45,8 +53,8 @@ static int head(u32 a,u32 h,GFX2_HeadInfo *i) { *i=(GFX2_HeadInfo){.attached=1};
 static int draw(u32 a,u32 h,u32 role,u32 *sid) { *sid=low; return 0; }
 static int palette(u32 a,u32 first,u32 n,u32 *rgb)
 {
-    if (!n) return 256;
-    memcpy(rgb,colors,sizeof(colors));
+    if (!n) return draw_fmt==GFX2_FMT_PLANAR4?16:256;
+    memcpy(rgb,colors,n*sizeof(*rgb));
     return 0;
 }
 static int create(u32 a,u16 w,u16 h,u8 fmt,u8 pool,u8 usage,u32 *sid)
@@ -67,6 +75,7 @@ static int desc(u32 sid,GFX2_SurfaceDesc *out)
         return 0;
     }
     int rc=gfx2_surface_desc(sid,out);
+    if (!rc && sid==low) out->fmt=draw_fmt;
     if (!rc) out->pool=sysmem ? GFX2_POOL_SYSMEM : GFX2_POOL_VRAM;
     return rc;
 }
@@ -312,30 +321,84 @@ static int extensions_test(void)
         }
         for (int i=0; i<W*3*4; ++i) if (result[i]!=expected[i]) return err;
     }
-    /* Borrowed DRAW, solid Over with two disjoint A8 runs. */
-    static u8 a8[]={0,20,255,0,0,144,0,0};
-    GXSurface *alpha;
+    /* Separate sids, same rows. PUT at y=1 overwrites the next mask row. */
+    GXSurface *shared;
     reads=writes=0;
-    current=alias(a8,8,1,GFX2_FMT_A8,8,GFX2_ROLE_CLIENT);
-    if (gfx2_draw_create(g,8,1,GFX2_FMT_A8,GX_USAGE_CPU,&alpha)) return 18;
-    GFX2_Composite over={.h={GFX2_EXT_COMPOSITE,sizeof(over)},.rule=GFX2_RULE_OVER,
-        .src_kind=GFX2_SRC_SOLID,.solid=0x80402010,.mask_kind=GFX2_MASK_A8,.w=8,.hgt=1};
+    current=alias(rgba[0],W,3,GFX2_FMT_ARGB8888,sizeof(rgba[0]),GFX2_ROLE_CLIENT);
+    if (gfx2_draw_create(g,W,3,GFX2_FMT_ARGB8888,GX_USAGE_REUSE,&shared) ||
+        shared->desc.sid==argb->desc.sid) return 18;
+    GFX2_Composite overlap={.h={GFX2_EXT_COMPOSITE,sizeof(c)},.rule=GFX2_RULE_SRC,
+        .src_kind=GFX2_SRC_SOLID,.solid=0x80808080,.mask_kind=GFX2_MASK_COMPONENT,.dy=1,.w=W,.hgt=2};
     for (hidden=0; hidden<=1; ++hidden) {
-        memset(rows,0x53,sizeof(rows));
-        reads=writes=extensions=0;
-        if (gfx2_draw_extended(borrower,screen,NULL,alpha,&over.h) || extensions!=1 ||
-            (hidden && (writes!=2 || reads!=2)) || bad ||
-            gfx2_draw_get(screen,(GXRect){0,0,8,1},hidden?result:expected,32)) return 18;
+        memset(rgba[0],0,sizeof(rgba[0]));
+        memset(rgba[1],0xff,sizeof(rgba[1]));
+        memset(rgba[2],0x42,sizeof(rgba[2]));
+        reads=writes=attempts=0;
+        if (gfx2_draw_extended(g,argb,NULL,shared,&overlap.h) || bad ||
+            (hidden && writes!=2) || rgba[1][0]!=0 || rgba[2][0]!=0x80) return 18;
+        memcpy(hidden?result:expected,rgba,sizeof(rgba));
     }
-    for (int i=0; i<32; ++i) if (result[i]!=expected[i]) return 18;
+    for (u32 i=0; i<sizeof(rgba); ++i) if (result[i]!=expected[i]) return 18;
+
+    /* Fail each allocation of the successful T, including the mask snapshot. */
     hidden=1;
-    reads=writes=extensions=0;
-    deny=1;
-    if (gfx2_draw_extended(g,argb,argb,mask,&c.h)!=OS32_ERR_NOSPC || reads || writes || extensions!=1) return 20;
+    attempts=reads=writes=0;
+    if (gfx2_draw_extended(g,argb,argb,mask,&c.h) || !attempts || bad) return 20;
+    int count=attempts;
+    for (int nth=1; nth<=count; ++nth) {
+        reads=writes=extensions=fallbacks=attempts=0;
+        deny=nth;
+        if (gfx2_draw_extended(g,argb,argb,mask,&c.h)!=OS32_ERR_NOSPC ||
+            attempts!=nth || reads || writes || extensions!=1 || fallbacks!=1) return 20;
+    }
     deny=0;
+    extensions=reads=writes=0;
     fault=2;
     m.op=(GFX2_Op){.op=GFX2_OP_FILL,.dw=2047,.dh=1,.rop=GFX2_ROP_PATCOPY};
-    if (gfx2_draw_extended(g,longrow,NULL,NULL,&m.h)!=OS32_ERR_NOSYS || reads || writes || extensions!=2) return 20;
+    if (gfx2_draw_extended(g,longrow,NULL,NULL,&m.h)!=OS32_ERR_NOSYS || reads || writes || extensions!=1) return 20;
+    fault=0;
+    return 0;
+}
+
+/* The four-plane DRAW exposes one byte per index on the transfer edge. */
+static int borrowed_draw(u32 fmt,int cpp)
+{
+    static u8 a8[]={0,20,255,0,0,144,0,0};
+    static u8 row[36];
+    GXSurface *alpha;
+    draw_fmt=fmt;
+    u32 transfer=fmt==GFX2_FMT_PLANAR4?GFX2_FMT_INDEX8:fmt;
+    low=alias(row,8,1,transfer,sizeof(row),GFX2_ROLE_DISPLAY);
+    current=alias(a8,8,1,GFX2_FMT_A8,8,GFX2_ROLE_CLIENT);
+    if (gfx2_draw_enter(0,&g) || gfx2_draw_borrow_display(g,&borrower) ||
+        gfx2_draw_screen(borrower,&screen) ||
+        gfx2_draw_create(g,8,1,GFX2_FMT_A8,GX_USAGE_CPU,&alpha)) return 18;
+    GFX2_Composite over={.h={GFX2_EXT_COMPOSITE,sizeof(over)},.rule=GFX2_RULE_OVER,
+        .src_kind=GFX2_SRC_SOLID,.solid=0x80402010,.mask_kind=GFX2_MASK_A8,.w=8,.hgt=1};
+    if (fmt==GFX2_FMT_PLANAR4) {
+        over.solid=0xff000000;
+        for (int i=0; i<16; ++i) colors[i]=0x111111u*(15-i);
+        /* Black over white on a 16-step descending grey ramp. */
+        const u8 grey[]={0,1,15,0,0,8,0,0};
+        memcpy(expected,grey,sizeof(grey));
+    }
+    for (hidden=fmt==GFX2_FMT_PLANAR4; hidden<=1; ++hidden) {
+        memset(row,0x53,sizeof(row));
+        if (fmt==GFX2_FMT_PLANAR4) memset(row,0,8);
+        reads=writes=extensions=edges=queries=guards=0;
+        trace=hidden;
+        if (gfx2_draw_extended(borrower,screen,NULL,alpha,&over.h) || extensions!=1 ||
+            bad || pending) return 18;
+        trace=0;
+        if (hidden && (edges!=4 || reads!=2 || writes!=2 ||
+            issued[0].src!=alpha->desc.sid || issued[0].sw!=8 || issued[0].pitch!=8 ||
+            issued[1].src!=low || issued[1].sw!=8 || issued[1].pitch!=8*cpp ||
+            issued[2].dst!=low || issued[2].dx!=1 || issued[2].dw!=2 || issued[2].pitch!=2*cpp ||
+            issued[3].dst!=low || issued[3].dx!=5 || issued[3].dw!=1 || issued[3].pitch!=cpp)) return 18;
+        for (int i=8*cpp; i<(int)sizeof(row); ++i) if (row[i]!=0x53) return 18;
+        if (gfx2_draw_get(screen,(GXRect){0,0,8,1},hidden?result:expected,8*cpp)) return 18;
+    }
+    for (int i=0; i<8*cpp; ++i) if (result[i]!=expected[i]) return 18;
     return 0;
 }
 
@@ -362,6 +425,7 @@ int probe(void)
     hidden=1;
     GXRect r={0,0,W,H};
     writes=reads=0;
+    attempts=0;
     deny=1;
     if (gfx2_draw_copy(other,r,screen,r,NULL) || gfx2_draw_flush(g)!=OS32_ERR_NOSPC || writes) return 9;
     deny=0;
@@ -393,5 +457,9 @@ int probe(void)
     if (scaled(4096,1024,0,1,other) || scaled(4096,4096,0,0,source) ||
         scaled(4096,4096,0,1,source) || scaled(4096,2459,1,0,longrow)) return 17;
     reads=writes=0;
-    return extensions_test();
+    int rc=extensions_test();
+    if (rc) return rc;
+    if (borrowed_draw(GFX2_FMT_XRGB8888,4) || borrowed_draw(GFX2_FMT_RGB565,2) ||
+        borrowed_draw(GFX2_FMT_PLANAR4,1)) return 18;
+    return 0;
 }
