@@ -24,13 +24,20 @@ int gf3_transfer_check(struct gf3_ctx *g, const struct gf3_surface *s, struct gf
 static int check_hw(void *ctx, const struct gfx2_exec *e)
 {
     struct gf_draw_copy copy = {0};
+    if (e->op->op == GFX2_OP_READBACK || e->op->op == GFX2_OP_HOSTDATA) return 0;
     ++checks;
     return gf_v2_plan(&gf, e, &copy);
+}
+static int read_hw(void *ctx, const struct gfx2_exec *e, u8 *buf)
+{
+    gfx2_px_write(buf, e->sv.fmt, hw_pixel);
+    return 0;
 }
 static int emit_hw(void *ctx, const struct gfx2_exec *e, u32 f)
 {
     ++emits;
-    hw_pixel = (hw_pixel & ~e->planemask) | (e->op->fg.v & e->planemask);
+    if (e->op->op == GFX2_OP_HOSTDATA) hw_pixel = gfx2_px_read(e->cpu, e->dv.fmt);
+    else hw_pixel = (hw_pixel & ~e->planemask) | (e->op->fg.v & e->planemask);
     return 0;
 }
 static int mark_hw(void *ctx, u32 f, u32 dl) { return 0; }
@@ -45,7 +52,10 @@ int gfx2_binding_get(struct gfx2_adapter *a, u32 head, struct gfx2_binding **out
     *out = &a->head[head].binding;
     return 0;
 }
-void gfx2_dirty_mark(void *ctx, const struct gfx2_rect *r) { ++dirty; }
+void gfx2_dirty_mark(void *ctx, const struct gfx2_rect *r) {
+    if (ctx != &device->head[0].binding || r->x || r->y || r->w != 1 || r->h != 1) __builtin_trap();
+    ++dirty;
+}
 static int check_native(void *ctx, const struct gfx2_exec *ex, u32 *how)
 {
     ++native_checks;
@@ -55,7 +65,7 @@ static int check_native(void *ctx, const struct gfx2_exec *ex, u32 *how)
 static int draw_rows(void *ctx, u32 write, const struct gfx2_rect *r, u8 *p, u32 pitch)
 {
     if (r->x || r->y || r->w != 1 || r->h != 1) return OS32_ERR_INVAL;
-    if (write) draw_pixel = *p;
+    if (write) draw_pixel = device->head[0].binding.screen.display_fmt ? *p : *p & 15;
     else *p = draw_pixel;
     return 0;
 }
@@ -73,20 +83,22 @@ static int packed_draw(void)
         submit(&m.op,1) || draw_pixel != 15 || dirty != 1) return 7;
     unsigned seen = native_checks;
     draw_pixel = 0xac;
-    if (execute(&m.h) != OS32_ERR_NOSYS) return 7;
+    if (execute(&m.h) || draw_pixel != 15 || dirty != 2) return 7;
+    draw_pixel = 0xac;
     m.planemask = 7;
-    if (execute(&m.h) != OS32_ERR_NOSYS) return 7;
+    if (execute(&m.h) || draw_pixel != 0xaf || dirty != 3) return 7;
     m.planemask = 0;
     if (execute(&m.h)) return 7;
     m.planemask = 255; m.op.dx = 1;
-    if (execute(&m.h) || draw_pixel != 0xac || dirty != 1 || native_checks != seen ||
+    if (execute(&m.h) || draw_pixel != 0xaf || dirty != 3 || native_checks != seen ||
         device->fence.issued != f) return 7;
     b->screen.display_fmt = GFX2_FMT_PLANAR4;
     m.op.dx = 0;
-    if (execute(&m.h) != OS32_ERR_NOSYS) return 7;
+    draw_pixel = 0;
+    if (execute(&m.h) || draw_pixel != 15 || dirty != 4) return 7;
     GFX2_Composite c = {.h={GFX2_EXT_COMPOSITE,sizeof(c)}, .dst=dst,
         .src_kind=GFX2_SRC_SOLID, .rule=GFX2_RULE_SRC, .solid=0xff000000, .w=1, .hgt=1};
-    if (execute(&c.h) != OS32_ERR_NOSYS || draw_pixel != 0xac || dirty != 1 ||
+    if (execute(&c.h) || draw_pixel != 0 || dirty != 5 ||
         native_checks != seen || device->fence.issued != f) return 7;
     return 0;
 }
@@ -176,7 +188,7 @@ static int test(void)
         .dw=1,.dh=1,.fg.v=0x3489,.rop=GFX2_ROP_PATCOPY}, .planemask=0x55aa};
     static GfxBackendV2 be;
     be = *device->be;
-    be.check=check_hw; be.emit=emit_hw; be.fence_emit=mark_hw; be.kick=kick_hw;
+    be.check=check_hw; be.readback=read_hw; be.emit=emit_hw; be.fence_emit=mark_hw; be.kick=kick_hw;
     be.fence_wait=wait_hw; be.fence_state=state_hw;
     device->be=&be;
     s->pool=GFX2_POOL_VRAM;
@@ -198,14 +210,16 @@ static int test(void)
     if (execute(&m.h) || emits != 1) return 4;
     s->kva = NULL;
     u32 fence = device->fence.issued;
-    if (execute(&m.h) != OS32_ERR_NOSYS || emits != 1 || device->fence.issued != fence) return 5;
+    u32 expected_v = hw_pixel ^ (m.op.fg.v & m.planemask);
+    if (execute(&m.h) || emits != 2 || waited != 2 || hw_pixel != expected_v ||
+        device->fence.issued != fence + 1) return 5;
     m.op.rop=GFX2_ROP_PATCOPY; m.planemask=~0u;
-    if (execute(&m.h) || emits != 2 || waited != 2 || hw_pixel != m.op.fg.v) return 5;
+    if (execute(&m.h) || emits != 3 || waited != 3 || hw_pixel != m.op.fg.v) return 5;
     s->kva=(u8 *)pixels;
     m.planemask=0; m.op.dw=0;
     if (execute(&m.h) != OS32_ERR_INVAL) return 6;
     m.op.dw=1;
-    if (execute(&m.h) || emits != 2) return 6;
+    if (execute(&m.h) || emits != 3) return 6;
     return 0;
 }
 int probe(void) { return start_provider() ? 1 : test(); }

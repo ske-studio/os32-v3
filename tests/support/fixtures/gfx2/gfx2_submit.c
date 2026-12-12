@@ -83,7 +83,7 @@ static int readback(void *c, const struct gfx2_exec *e, u8 *out)
             e->op->pitch != 5 || e->cpu_pitch != 5 || e->clip.y != e->op->sy ||
             e->clip.x != 3 || e->clip.w != 5 || e->clip.h != 1) bad=1;
         kmemcpy(out, pixels[1] + e->op->sy * 32 + e->op->sx, 5);
-    } else kmemset(out,0x91,e->op->sw);
+    } else kmemset(out,0x91,e->op->pitch);
     return 0;
 }
 static int kick(void *c) { (void)c; kicks++; events[nevents++]=3; return 0; }
@@ -186,7 +186,9 @@ static int test(void)
         int rc=SUB(1);
         if(op==10) REQUIRE(!rc&&done==1,28);
         else if(how==GFX2_HOW_NOSUPPORT) REQUIRE(rc==OS32_ERR_NOSYS&&!calls,29);
-        else REQUIRE(!rc&&!bad&&((how==GFX2_HOW_HW)?(emits+readback_calls==1):(emits==0)),30);
+        else if(op==GFX2_OP_READBACK)
+            REQUIRE(!rc&&!bad&&!emits&&readback_calls==ops[0].sh&&cpu[0]==0x91&&cpu[8]==0x91,30);
+        else REQUIRE(!rc&&!bad&&emits==(how==GFX2_HOW_HW),30);
     }
     reset();ops[0].flags=GFX2_F_CLIP;ops[0].cx=ops[0].dw;ops[0].cw=ops[0].ch=1;
     surfaces[0].flags=GFX2_SF_ALIAS;mode=GFXSYNC_DIRECT;
@@ -195,7 +197,7 @@ static int test(void)
     reset();a.flags=0;REQUIRE(SUB(1)==OS32_ERR_NOSYS&&!calls,33);
     reset();REQUIRE(gfx2_submit(0,ops,1,4,&done,&fence)==OS32_ERR_STALE&&!calls,34);
     reset();REQUIRE(SUB(65)==OS32_ERR_INVAL&&!calls,35);
-    reset();hw=1;ops[0]=shape(6);REQUIRE(!SUB(1)&&readback_calls==1&&!emits&&!bad,36);
+    reset();hw=1;ops[0]=shape(6);REQUIRE(!SUB(1)&&readback_calls==2&&!emits&&!bad&&cpu[0]==0x91&&cpu[8]==0x91,36);
     reset(); ops[0]=shape(10);ops[0].flags=GFX2_F_PAT_COLOR;ops[0].data=(u32)(uptr)colors;
     ops[1].flags=GFX2_F_PAT;ops[2]=shape(10);ops[2].flags=GFX2_F_PAT_COLOR;
     ops[2].data=(u32)(uptr)cpu;kmemset(cpu,0x21,256);ops[3].flags=GFX2_F_PAT;

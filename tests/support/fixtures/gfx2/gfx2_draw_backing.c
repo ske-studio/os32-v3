@@ -200,20 +200,27 @@ void _start(void)
           !gfx2_present_draw(0,0,0,0,W,H) && shows==3,"359 source only");
     before=emitted;
     unsigned row_count=rows;
-    check(masked(fill,15)==OS32_ERR_NOSYS && emitted==before,"partial mask");
+    fill.fg.v=11;
+    check(!masked(fill,15) && emitted==before && rows==row_count+2 &&
+          vram[b->backing->gpu_off+W+2]==11,"partial mask rows");
+    fill.fg.v=8;
     check_error=OS32_ERR_NOSYS;
-    check(masked(fill,255)==OS32_ERR_NOSYS && emitted==before,"unsupported HW");
+    check(!masked(fill,255) && emitted==before && rows==row_count+3 &&
+          vram[b->backing->gpu_off+W+2]==8,"unsupported HW rows");
+    check(!gfx2_present_draw(0,0,0,0,W,H) && shows==4,"rows clipped dirty");
+    row_count=rows;
     check_error=OS32_ERR_NOSPC;
     check(masked(fill,255)==check_error && emitted==before && rows==row_count &&
-          !gfx2_present_draw(0,0,0,0,W,H) && shows==3,"check error");
+          !gfx2_present_draw(0,0,0,0,W,H) && shows==4,"check error");
     check_error=0;
     copy.dst=sid;
     copy.dx=2; copy.dy=1;
     check(!issue(copy) && pending && b->backing->last_write==pending &&
-          !gfx2_present_draw(0,0,0,0,W,H) && shows==4,"HW copy");
+          !gfx2_present_draw(0,0,0,0,W,H) && shows==5,"HW copy");
     copy.flags=GFX2_F_SRCKEY; copy.skey.v=copy.skey.x=9;
     before=emitted;
-    check(masked(copy,255)==OS32_ERR_NOSYS && emitted==before,"keyed 359");
+    row_count=rows;
+    check(!masked(copy,255) && emitted==before && rows==row_count+2,"keyed 359");
     before=rows;
     check(!issue(fill) && !issue(copy) && rows>before && !pending,"keyed rows");
     u8 bit=0x80;

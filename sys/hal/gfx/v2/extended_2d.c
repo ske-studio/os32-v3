@@ -147,22 +147,127 @@ end_dst:
     return rc;
 }
 
+int gfx2_emit_sync(struct gfx2_adapter *a, const struct gfx2_exec *e)
+{
+    int rc = gfx2_emit_hw(a, e, false);
+    if (rc) return rc;
+    u32 f = a->fence.issued;
+    rc = a->be->kick(a->ctx);
+    if (rc) gfx2_fence_commit_fail(a, f, NULL, NULL, rc);
+    else rc = gfx2_fence_wait_k(a, f, EXT_WAIT_US);
+    return rc;
+}
+
 static int readback_rows(struct gfx2_adapter *a, const struct gfx2_ext_exec *r,
                          struct gfx2_work *work)
 {
-    const struct gfx2_exec *ex = &r->ex;
-    const GFX2_Op *op = ex->op;
-    u32 width = ex->plan.tile_w, cpp = ex->plan.tile_bytes[0] / width;
-    for (u32 y = 0; y < op->sh; ++y) {
+    const struct gfx2_exec *e = &r->ex;
+    const GFX2_Op *op = e->op;
+    u32 index = 0, cpp = gfx2_band_cpp(r, 0);
+    struct gfx2_rect frag, rect;
+    while (gfx2_band_next(&e->clip, &e->plan, &index, &frag)) {
+        gfx2_band_rect(r, &e->plan, 0, &frag, &rect);
+        int rc = gfx2_transfer_rows(a, r, 0, 0, &rect, work->tile[0], rect.w * cpp, work);
+        if (rc) return rc;
+        u32 y = rect.y - op->sy;
         u8 *row = (u8 *)(uptr)op->data + y * op->pitch;
-        for (u32 x = 0; x < op->sw; x += width) {
-            u32 n = op->sw - x;
-            if (n > width) n = width;
-            struct gfx2_rect rect = {op->sx + (i32)x, op->sy + (i32)y, n, 1};
-            int rc = gfx2_transfer_rows(a, r, 0, 0, &rect, work->tile[0], n * cpp, work);
-            if (rc) return rc;
-            kmemcpy(row + x * cpp, work->tile[0], n * cpp);
+        kmemcpy(row + (rect.x - op->sx) * cpp, work->tile[0], rect.w * cpp);
+    }
+    return 0;
+}
+
+struct band_output {
+    struct gfx2_adapter *adapter;
+    const struct gfx2_ext_exec *request;
+    struct gfx2_work *work;
+    const struct gfx2_view *view;
+    const struct native_changes *changed;
+};
+
+static int put_band(void *ctx, const struct gfx2_rect *rect)
+{
+    struct band_output *out = ctx;
+    u32 cpp = gfx2_band_cpp(out->request, 2);
+    u8 *data = gfx2_view_at(out->view, rect->x, rect->y, cpp);
+    int rc = gfx2_transfer_rows(out->adapter, out->request, 2, 1, rect, data,
+                                rect->w * cpp, out->work);
+    if (!rc) out->changed->rect(out->changed->ctx, rect);
+    return rc;
+}
+
+static void extend_bounds(void *ctx, const struct gfx2_rect *r)
+{
+    struct gfx2_rect *t = ctx;
+    if (!t->h) { *t = *r; return; }
+    i32 right = t->x + t->w, bottom = t->y + t->h;
+    if (r->x < t->x) t->x = r->x;
+    if (r->y < t->y) t->y = r->y;
+    if (r->x + r->w > right) right = r->x + r->w;
+    if (r->y + r->h > bottom) bottom = r->y + r->h;
+    t->w = right - t->x;
+    t->h = bottom - t->y;
+}
+
+/* Save overlapping inputs with the same GET rectangles as the ordinary pass. */
+static int save_band(struct gfx2_adapter *a, const struct gfx2_ext_exec *r,
+                     struct gfx2_work *work, unsigned role, struct gfx2_view *v)
+{
+    const struct gfx2_exec *e = &r->ex;
+    struct gfx2_rect frag, rect, full;
+    u32 index = 0, cpp = gfx2_band_cpp(r, role);
+    gfx2_band_rect(r, &e->plan, role, &e->clip, &full);
+    v->base = work->saved[role];
+    v->ox = full.x;
+    v->oy = full.y;
+    v->pitch = full.w * cpp;
+    v->sync = NULL;
+    while (gfx2_band_next(&e->clip, &e->plan, &index, &frag)) {
+        gfx2_band_rect(r, &e->plan, role, &frag, &rect);
+        u32 pitch = rect.w * cpp;
+        int rc = gfx2_transfer_rows(a, r, role, 0, &rect, work->tile[role], pitch, work);
+        if (rc) return rc;
+        for (i32 y = 0; y < rect.h; ++y)
+            kmemcpy(gfx2_view_at(v, rect.x, rect.y + y, cpp), work->tile[role] + y * pitch, pitch);
+    }
+    return 0;
+}
+
+static int run_bands(struct gfx2_adapter *a, const struct gfx2_ext_exec *r,
+                     struct gfx2_work *work, const struct native_changes *changed)
+{
+    struct gfx2_ext_exec local = *r;
+    struct gfx2_exec *e = &local.ex;
+    struct gfx2_view *views[] = {&e->sv, &local.av, &e->dv};
+    struct band_output out = {a, r, work, &e->dv, changed};
+    const struct gfx2_runs runs = {&out, put_band};
+    const struct gfx2_plan *p = &e->plan;
+    if (!p->dense) e->runs = &runs;
+    for (unsigned role = 0; role < 2; ++role) {
+        if (!p->save_bytes[role]) continue;
+        int rc = save_band(a, r, work, role, views[role]);
+        if (rc) return rc;
+    }
+    u32 index = 0;
+    struct gfx2_rect frag, rect, touched;
+    while (gfx2_band_next(&r->ex.clip, p, &index, &frag)) {
+        for (unsigned role = 0; role < 3; ++role) {
+            if (p->save_bytes[role] || (!p->get[role] && role != 2)) continue;
+            gfx2_band_rect(r, p, role, &frag, &rect);
+            struct gfx2_view *v = views[role];
+            v->base = work->tile[role];
+            v->ox = rect.x;
+            v->oy = rect.y;
+            v->pitch = rect.w * gfx2_band_cpp(r, role);
+            v->sync = NULL;
+            if (p->get[role]) {
+                int rc = gfx2_transfer_rows(a, r, role, 0, &rect, v->base, v->pitch, work);
+                if (rc) return rc;
+            }
         }
+        e->clip = frag;
+        int rc = e->op ? gfx2_run_masked(e, &touched) : gfx2_run_composite(&local, &touched);
+        if (!rc && p->dense) rc = put_band(&out, &frag);
+        if (rc) return rc;
     }
     return 0;
 }
@@ -170,19 +275,22 @@ static int readback_rows(struct gfx2_adapter *a, const struct gfx2_ext_exec *r,
 int gfx2_run_sync(struct gfx2_adapter *a, const struct gfx2_ext_exec *r,
                   struct gfx2_work *work, const struct native_changes *changed)
 {
-    (void)changed; /* DRAW rows are connected in F-1a. */
     const struct gfx2_exec *e = &r->ex;
     if (!r->cmd) return readback_rows(a, r, work);
     if (e->plan.route == ROUTE_NONE) return 0;
     int rc;
     if (e->plan.route == ROUTE_HW) {
-        rc = gfx2_emit_hw(a, e, false);
+        rc = gfx2_emit_sync(a, e);
+    } else if (e->plan.route == ROUTE_BAND) {
+        struct gfx2_rect bounds = {0};
+        const struct native_changes ordinary = {&bounds, extend_bounds};
+        bool cpu = e->plan.put == EDGE_CPU;
+        rc = cpu ? gfx2_cpu_begin(e->dst, GFX2_CPU_W, EXT_WAIT_US) : 0;
         if (!rc) {
-            u32 f = a->fence.issued;
-            rc = a->be->kick(a->ctx);
-            if (rc) gfx2_fence_commit_fail(a, f, NULL, NULL, rc);
-            else rc = gfx2_fence_wait_k(a, f, EXT_WAIT_US);
+            rc = run_bands(a, r, work, changed ? changed : &ordinary);
+            if (cpu) gfx2_cpu_end(e->dst, GFX2_CPU_W, &bounds);
         }
+        if (rc == OS32_ERR_STALE && a->state == GFX2_AD_OK) return rc;
     } else {
         struct gfx2_ext_exec local = *r;
         rc = run_sw(&local, work);
@@ -211,7 +319,10 @@ int gfx2_ext_2d(const struct gfx2_ext_caller *caller, struct gfx2_adapter *a,
     gfx2_need_add(&need, &r.ex.plan);
     rc = gfx2_work_reserve(&need, &work);
     if (rc) return rc;
-    rc = gfx2_run_sync(a, &r, &work, NULL);
+    struct native_changes changed = {0};
+    if (r.ex.plan.put == EDGE_ROWS)
+        changed = (struct native_changes){&a->head[r.ex.dst->head].binding, gfx2_dirty_mark};
+    rc = gfx2_run_sync(a, &r, &work, changed.rect ? &changed : NULL);
     gfx2_work_free(&work);
     return rc;
 }

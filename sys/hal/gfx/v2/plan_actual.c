@@ -160,8 +160,10 @@ int gfx2_plan_overlap(struct gfx2_exec *e)
     const struct gfx2_surf *s = e->src, *d = e->dst;
     struct gfx2_fmt_info sf, df;
     if (!s || !d || !e->clip.w || !e->clip.h) return 0;
-    if (gfx2_fmt_info(s->fmt, &sf) || gfx2_fmt_info(d->fmt, &df)) return OS32_ERR_INVAL;
+    if (gfx2_fmt_info(e->sv.fmt, &sf) || gfx2_fmt_info(e->dv.fmt, &df)) return OS32_ERR_INVAL;
     if (o->op == GFX2_OP_ROP4) plan_mask_overlap(e, df.cpp);
+    if (s != d && ((s->role == GFX2_ROLE_DRAW && s->pool != GFX2_POOL_VRAM) ||
+                   (d->role == GFX2_ROLE_DRAW && d->pool != GFX2_POOL_VRAM))) return 0;
     if ((s->pool == GFX2_POOL_VRAM) != (d->pool == GFX2_POOL_VRAM)) return 0;
     if ((s->pool == GFX2_POOL_GART || d->pool == GFX2_POOL_GART) && s != d) return 0;
 
@@ -274,16 +276,11 @@ int gfx2_plan_actual(struct gfx2_adapter *a, const GFX2_Op *o,
     int rc = gfx2_prepare_actual(a, o, caller, user, active_pat, e);
     if (rc || o->op == GFX2_OP_SET_PATTERN) return rc;
     rc = gfx2_plan_route(a, e);
-    if (!rc && e->plan.route == ROUTE_SW && o->op == GFX2_OP_READBACK) {
-        struct gfx2_fmt_info fmt;
-        rc = gfx2_fmt_info(e->sv.fmt, &fmt);
-        if (rc) return rc;
-        u32 width = o->sw;
-        while (width * fmt.cpp > 16383u) width /= 2;
-        e->plan.tile_w = width;
-        e->plan.tile_h = 1;
-        e->plan.tile_bytes[0] = width * fmt.cpp;
-        e->plan.get[0] = EDGE_CPU;
+    if (!rc && o->op == GFX2_OP_READBACK) {
+        struct gfx2_ext_exec r = {.ex = *e};
+        rc = gfx2_plan_band(a, &r);
+        *e = r.ex;
+        return rc == OS32_ERR_NOSYS ? 0 : rc;
     }
     if (!rc && e->plan.route == ROUTE_SW) rc = gfx2_plan_overlap(e);
     return rc;
@@ -354,6 +351,11 @@ int gfx2_plan_route(struct gfx2_adapter *a, struct gfx2_exec *e)
         }
         return rc;
     }
+    if (o->op == GFX2_OP_READBACK) {
+        e->plan.route = ROUTE_HW;
+        e->how = GFX2_HOW_HW;
+        return 0;
+    }
     if (unregistered_mask(a, e)) {
         if (gfx2_cpu_visible(e->dst) && (!e->src || gfx2_cpu_visible(e->src))) {
             e->how = GFX2_HOW_SW;
@@ -405,39 +407,168 @@ static unsigned surface_edge(const struct gfx2_surf *s, int write)
     return write ? EDGE_IFC : EDGE_PCI;
 }
 
+/* Reverse the same grid, including its short last row or column. */
+bool gfx2_band_next(const struct gfx2_rect *clip, const struct gfx2_plan *p,
+                    u32 *index, struct gfx2_rect *frag)
+{
+    u32 cols = (clip->w + p->tile_w - 1) / p->tile_w;
+    u32 rows = (clip->h + p->tile_h - 1) / p->tile_h;
+    if (*index >= cols * rows) return false;
+    u32 i = p->descending ? cols * rows - 1 - *index : *index;
+    ++*index;
+    i32 x = (i % cols) * p->tile_w, y = (i / cols) * p->tile_h;
+    *frag = (struct gfx2_rect){clip->x + x, clip->y + y, clip->w - x, clip->h - y};
+    if (frag->w > p->tile_w) frag->w = p->tile_w;
+    if (frag->h > p->tile_h) frag->h = p->tile_h;
+    return true;
+}
+
+/* Floor of the sample centre, shifted half a pixel for bilinear filtering. */
+static i32 sample_at(u32 i, u32 src, u32 dst, bool filter)
+{
+    u32 product = i * src; /* Both operands fit in 16 bits. */
+    i32 base = product / dst, centre = 2u * (product % dst) + src;
+    if (filter) {
+        if ((u32)centre < dst) return base ? base - 1 : 0;
+        centre -= dst;
+    }
+    return base + centre / (2u * dst);
+}
+
+void gfx2_band_rect(const struct gfx2_ext_exec *r, const struct gfx2_plan *p, unsigned role,
+                    const struct gfx2_rect *frag, struct gfx2_rect *out)
+{
+    const GFX2_Op *o = r->ex.op;
+    (void)p;
+    *out = *frag;
+    if (role == 2 || (o && o->op == GFX2_OP_READBACK)) return;
+    if (!o) {
+        const GFX2_Composite *c = (const GFX2_Composite *)r->cmd;
+        out->x = (frag->x - c->dx) + (role ? c->mx : c->sx);
+        out->y = (frag->y - c->dy) + (role ? c->my : c->sy);
+    } else if (o->op == GFX2_OP_STRETCH || o->op == GFX2_OP_ALPHA) {
+        bool filter = o->flags & GFX2_F_FILTER;
+        u32 x = frag->x - o->dx, y = frag->y - o->dy;
+        i32 left = sample_at(x, o->sw, o->dw, filter);
+        i32 top = sample_at(y, o->sh, o->dh, filter);
+        i32 last = sample_at(x + frag->w - 1, o->sw, o->dw, filter);
+        i32 bottom = sample_at(y + frag->h - 1, o->sh, o->dh, filter);
+        if (filter && last + 1 < o->sw) ++last;
+        if (filter && bottom + 1 < o->sh) ++bottom;
+        *out = (struct gfx2_rect){o->sx + left, o->sy + top, last - left + 1, bottom - top + 1};
+    } else {
+        out->x += o->sx - o->dx;
+        out->y += o->sy - o->dy;
+    }
+}
+
+u32 gfx2_band_cpp(const struct gfx2_ext_exec *r, unsigned role)
+{
+    const struct gfx2_view *v = role == 0 ? &r->ex.sv : role == 1 ? &r->av : &r->ex.dv;
+    struct gfx2_fmt_info fmt;
+    return gfx2_fmt_info(v->fmt, &fmt) ? 0 : fmt.cpp;
+}
+
+void gfx2_band_shape(const struct gfx2_ext_exec *r, struct gfx2_plan *p)
+{
+    const struct gfx2_rect *clip = &r->ex.clip;
+    p->tile_w = clip->w;
+    p->tile_h = p->dense ? clip->h : 1;
+    for (;;) {
+        bool fits = true;
+        for (unsigned role = 0; role < 3; ++role) {
+            if (!p->get[role] && !(role == 2 && p->put)) continue;
+            u32 cpp = gfx2_band_cpp(r, role), index = 0, peak = 0;
+            struct gfx2_rect frag, rect;
+            while (gfx2_band_next(clip, p, &index, &frag)) {
+                gfx2_band_rect(r, p, role, &frag, &rect);
+                unsigned long long bytes = (unsigned long long)rect.w * rect.h * cpp;
+                if (bytes >= GFX2_SW_ROW_BYTES) { fits = false; break; }
+                if (bytes > peak) peak = bytes;
+            }
+            if (!fits) break;
+            p->tile_bytes[role] = peak;
+        }
+        if (fits) return;
+        if (p->tile_h > 1) p->tile_h /= 2;
+        else p->tile_w /= 2;
+    }
+}
+
+static int check_grid(struct gfx2_adapter *a, const struct gfx2_ext_exec *r)
+{
+    const struct gfx2_plan *p = &r->ex.plan;
+    struct gfx2_rect frag, rect;
+    u32 index = 0;
+    while (gfx2_band_next(&r->ex.clip, p, &index, &frag)) {
+        for (unsigned i = 0; i < 4; ++i) {
+            bool write = i == 3;
+            unsigned role = write ? 2 : i;
+            if (!(write ? p->put : p->get[role])) continue;
+            if (write && !p->dense && (frag.x != r->ex.clip.x || frag.y != r->ex.clip.y)) continue;
+            gfx2_band_rect(r, p, role, &frag, &rect);
+            u32 cpp = gfx2_band_cpp(r, role);
+            int rc = gfx2_transfer_check(a, r, role, write, &rect, rect.w * cpp);
+            if (rc) return rc;
+            if (write && !p->dense && rect.w > 1) {
+                rect.w = 1;
+                rc = gfx2_transfer_check(a, r, role, write, &rect, cpp);
+                if (rc) return rc;
+            }
+        }
+    }
+    return 0;
+}
+
 int gfx2_plan_band(struct gfx2_adapter *a, struct gfx2_ext_exec *r)
 {
     struct gfx2_exec *e = &r->ex;
-    const GFX2_Composite *c = r->cmd->code == GFX2_EXT_COMPOSITE ?
-                              (const GFX2_Composite *)r->cmd : NULL;
-    int read_dst = c ? c->rule != GFX2_RULE_CLEAR && c->rule != GFX2_RULE_SRC :
-        (e->op->flags & GFX2_F_DSTKEY) || e->planemask != gfx2_surface_mask(a, e->dst) ||
-        ((e->op->rop ^ (e->op->rop >> 1)) & 0x55);
-    struct gfx2_plan *plan = &e->plan;
-    plan->get[0] = surface_edge(e->src, 0);
-    plan->get[1] = surface_edge(r->aux, 0);
-    plan->get[2] = read_dst ? surface_edge(e->dst, 0) : EDGE_NONE;
-    plan->put = surface_edge(e->dst, 1);
-    for (unsigned i = 0; i < 4; ++i) {
-        unsigned role = i == 3 ? 2 : i;
-        if (!(i == 3 ? plan->put : plan->get[role])) continue;
-        struct gfx2_rect rect = e->clip;
-        const struct gfx2_surf *s = role == 2 ? e->dst : role == 1 ? r->aux : e->src;
-        if (role != 2) {
-            rect.x = c ? (rect.x - c->dx) + (role ? c->mx : c->sx) : rect.x - e->op->dx + e->op->sx;
-            rect.y = c ? (rect.y - c->dy) + (role ? c->my : c->sy) : rect.y - e->op->dy + e->op->sy;
-        }
-        struct gfx2_fmt_info fmt;
-        u32 format = gfx2_surface_format(a, s);
-        if (gfx2_fmt_info(format ? format : GFX2_FMT_INDEX8, &fmt)) return OS32_ERR_INVAL;
-        int rc = gfx2_transfer_check(a, r, role, i == 3, &rect, rect.w * fmt.cpp);
-        if (rc == OS32_ERR_NOSYS) {
-            plan->route = ROUTE_NONE;
-            e->how = GFX2_HOW_NOSUPPORT;
-        }
+    struct gfx2_plan *p = &e->plan;
+    const GFX2_Op *o = e->op;
+    bool readback = o && o->op == GFX2_OP_READBACK;
+    if (e->src && e->src->role == GFX2_ROLE_DRAW)
+        e->sv.fmt = gfx2_surface_format(a, e->src) ?: GFX2_FMT_INDEX8;
+    if (e->dst && e->dst->role == GFX2_ROLE_DRAW)
+        e->dv.fmt = gfx2_surface_format(a, e->dst) ?: GFX2_FMT_INDEX8;
+    p->get[0] = surface_edge(e->src, 0);
+    p->get[1] = surface_edge(r->aux, 0);
+    p->put = surface_edge(e->dst, 1);
+    if (readback) {
+        if (p->get[0] != EDGE_ROWS) p->get[0] = EDGE_PCI;
+    } else if (o) {
+        if ((o->flags & GFX2_F_DSTKEY) || e->planemask != gfx2_surface_mask(a, e->dst) ||
+            ((o->rop ^ (o->rop >> 1)) & 0x55)) p->get[2] = surface_edge(e->dst, 0);
+        p->dense = o->op != GFX2_OP_LINE && !(o->flags & (GFX2_F_SRCKEY | GFX2_F_DSTKEY));
+        int rc = gfx2_plan_overlap(e);
         if (rc) return rc;
+    } else {
+        const GFX2_Composite *c = (const GFX2_Composite *)r->cmd;
+        if (c->rule == GFX2_RULE_DST) { p->route = ROUTE_NONE; return 0; }
+        if (c->rule != GFX2_RULE_CLEAR && c->rule != GFX2_RULE_SRC)
+            p->get[2] = surface_edge(e->dst, 0);
+        p->dense = !r->aux && !p->get[2];
+        for (unsigned role = 0; role < 2; ++role) {
+            if (!p->get[role]) continue;
+            struct gfx2_rect rect;
+            gfx2_band_rect(r, p, role, &e->clip, &rect);
+            int rc = gfx2_plan_save_input(e, role ? r->aux : e->src, role ? &r->av : &e->sv,
+                                          rect.x, rect.y, &p->save_bytes[role]);
+            if (rc) return rc;
+        }
     }
-    return 0;
+    gfx2_band_shape(r, p);
+    int rc = check_grid(a, r);
+    if (rc == OS32_ERR_NOSYS) {
+        if (readback && e->sv.fmt < GFX2_FMT_YUY2 && gfx2_cpu_visible(e->src)) {
+            p->get[0] = EDGE_CPU;
+            p->route = ROUTE_SW;
+            e->how = GFX2_HOW_SW;
+            return 0;
+        }
+        p->route = ROUTE_NONE;
+        e->how = GFX2_HOW_NOSUPPORT;
+    }
+    return rc;
 }
 
 int gfx2_plan_save_input(const struct gfx2_exec *e, const struct gfx2_surf *s,
@@ -445,9 +576,11 @@ int gfx2_plan_save_input(const struct gfx2_exec *e, const struct gfx2_surf *s,
 {
     const struct gfx2_surf *d = e->dst;
     struct gfx2_fmt_info sf, df;
+    if (s != d && ((s->role == GFX2_ROLE_DRAW && s->pool != GFX2_POOL_VRAM) ||
+                   (d->role == GFX2_ROLE_DRAW && d->pool != GFX2_POOL_VRAM))) return 0;
     if ((s->pool == GFX2_POOL_VRAM) != (d->pool == GFX2_POOL_VRAM) ||
         ((s->pool == GFX2_POOL_GART || d->pool == GFX2_POOL_GART) && s != d)) return 0;
-    if (gfx2_fmt_info(s->fmt, &sf) || gfx2_fmt_info(d->fmt, &df)) return OS32_ERR_INVAL;
+    if (gfx2_fmt_info(v->fmt, &sf) || gfx2_fmt_info(e->dv.fmt, &df)) return OS32_ERR_INVAL;
     unsigned long long src = s->pool == GFX2_POOL_VRAM ? s->gpu_off : (uptr)v->base;
     unsigned long long dst = d->pool == GFX2_POOL_VRAM ? d->gpu_off : (uptr)e->dv.base;
     src += (unsigned long long)y * s->pitch + x * sf.cpp;

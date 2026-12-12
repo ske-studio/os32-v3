@@ -38,13 +38,38 @@ int gfx2_display_enter(u32 mode, u32 *a, u32 *gen)
 int gfx2_display_leave(u32 a) { return gfx_leave_for(APP_ID_SHELL, a); }
 
 static u32 words[2] = {0xcafebabe, 0x1234abcd};
-static GFX2_ExtCaps caps;
+static GFX2_ExtCaps slot_caps;
 static union { GFX2_ExtHeader h; GFX2_MaskedRop m; GFX2_Composite c; } payload;
 static u32 available;
-static u8 pixel, source_rows[5][8], tile[6];
-static u8 caller_pages[8192] __attribute__((aligned(4096)));
-static u8 (*const output_rows)[13] = (void *)(caller_pages + 4096 - 26);
-static u32 output_limit, rb_begins, tile_allocs;
+static u8 pixel, source_rows[5][8], tile[40];
+static u8 caller_pages[2][8192] __attribute__((aligned(4096)));
+static u8 (*output_rows)[13];
+static u32 output_limit, rb_begins, tile_allocs, native_calls;
+static u8 draw_dirty;
+static int native_rows(void *ctx, u32 write, const struct gfx2_rect *r, u8 *data, u32 pitch)
+{
+    (void)ctx;
+    if (data != tile || r->h != 1 || pitch != (u32)r->w) return OS32_ERR_INVAL;
+    if (r->w == 1 && !r->x && !r->y) {
+        if (write) pixel = *data;
+        else *data = pixel;
+    } else {
+        if (write || r->x != 3 || r->y != (i32)native_calls + 2 || r->w != 5)
+            return OS32_ERR_INVAL;
+        __builtin_memcpy(data, &source_rows[r->y][3], 5);
+    }
+    ++native_calls;
+    return 0;
+}
+static const struct native_ops rows_ops = {.rows=native_rows};
+static void bind_draw(void)
+{
+    gfx2_surfs[1].role = GFX2_ROLE_DRAW;
+    gfx2_surfs[1].fmt = GFX2_FMT_INDEX8;
+    gfx2_adapters[3].head[0].binding = (struct gfx2_binding){
+        .ops=&rows_ops, .alias=&gfx2_surfs[1], .generation=17, .dirty=&draw_dirty,
+        .screen={.display_fmt=GFX2_FMT_INDEX8,.transfer_fmt=GFX2_FMT_INDEX8,.draw.w=8}};
+}
 static u32 rb_done, rb_fence, rb_how;
 static GFX2_Op rb_op;
 #define target gfx2_surfs[1]
@@ -117,7 +142,7 @@ int appslot_gui_present_ok(void) { return 1; }
 int display_provider_present_ok(void) { return 1; }
 int gfxsync_mode(const GfxSyncCtx *) { __builtin_trap(); }
 void *kmalloc(u32 n) {
-    if (n != 5 || tile_allocs) __builtin_trap();
+    if ((n != 5 && n != 1) || tile_allocs) __builtin_trap();
     ++tile_allocs;
     return tile;
 }
@@ -169,7 +194,7 @@ int ring3_user_range_ok(u32 p, u32 n)
 }
 int ring3_user_ranges_writable(u32 va, u32 la, u32 vb, u32 lb)
 {
-    if (va == (u32)&caps) return la == sizeof(caps) && !vb && !lb;
+    if (va == (u32)&slot_caps) return la == sizeof(slot_caps) && !vb && !lb;
     if (va == (u32)&session.value) return la == sizeof(session.value) && !vb && !lb;
     if (va == (u32)words && la == sizeof(words)) return !vb && !lb;
     return va == (u32)words && la == 4 &&
@@ -199,8 +224,8 @@ int copy_to_caller(const struct caller_access *c, void *dst, const void *src, u3
         return 1;
     }
     writes++;
-    if (len != sizeof(caps)) return 0;
-    if (c->origin == CALLER_USER ? dst != &caps : !trusted_shell(c) || dst != wm_out)
+    if (len != sizeof(slot_caps)) return 0;
+    if (c->origin == CALLER_USER ? dst != &slot_caps : !trusted_shell(c) || dst != wm_out)
         return 0;
     *(GFX2_ExtCaps *)dst = *(const GFX2_ExtCaps *)src;
     return 1;
@@ -247,12 +272,56 @@ WM_CALLER(SHELL_TEXT, call_from_shell)
 WM_CALLER(__attribute__((noipa)), call_outside_shell)
 #undef WM_CALLER
 
-static SHELL_TEXT int readback_probe(int resident, int short_output)
+#ifndef __PPC__
+/* Keep the GF readback hook in the caller probe. The separate packet probe
+ * exercises the DMA engine below this boundary. */
+#include "sys/dev/video/geforce/gf_v2_ops.c"
+int gf_v2_deadline(struct gf2_chan *c, u32 us, u32 *dl) { *dl = us; return 0; }
+int gf_v2_rc(int rc) { return rc; }
+int gf_vram_next(struct gf2_chan *c, u32 *cursor, struct gf_vram_reservation *out)
+{ __builtin_trap(); }
+static u32 downloads;
+int gf3_download(struct gf3_ctx *c, const struct gf3_surface *s, struct gf3_rect r,
+                 struct gf3_ram *ram, u32 dl)
+{
+    if (r.x != 3 || r.y != 2 + (int)downloads || r.w != 5 || r.h != 1 ||
+        ram->ptr != tile || ram->bytes != 5 || ram->pitch != 5) return OS32_ERR_INVAL;
+    ++downloads;
+    __builtin_memcpy(ram->ptr, &source_rows[r.y][r.x], 5);
+    return 0;
+}
+static int offer_read(void *ctx, const struct gfx2_exec *e)
+{ return e->op->op == GFX2_OP_READBACK && e->op->sh == 1 ? 0 : OS32_ERR_NOSYS; }
+static int finish_read(void *ctx) { return 0; }
+#endif
+
+static SHELL_TEXT int readback_one(int resident, int short_output, int edge)
 {
     struct gfx2_surf saved = target;
+    int draw = edge == 1, gf = edge == 2;
+    if (draw) bind_draw();
+    target.fmt = GFX2_FMT_INDEX8;
+#ifndef __PPC__
+    struct gfx2_adapter *a = &gfx2_adapters[3];
+    GfxBackendV2 hooks = *a->be;
+    if (gf) {
+        downloads = 0;
+        target.flags = 0;
+        target.pool = GFX2_POOL_VRAM;
+        hooks.check = offer_read;
+        hooks.readback = readback;
+        hooks.kick = finish_read;
+        a->be = &hooks;
+        a->ctx = &gf_v2_inst;
+    }
+#endif
+    native_calls = 0;
     target.kva = &source_rows[0][0]; target.w = target.pitch = 8; target.h = 5;
     for (u32 y = 0; y < 5; ++y)
         for (u32 x = 0; x < 8; ++x) source_rows[y][x] = 8*y+x;
+    output_rows = (void *)(caller_pages[resident] + 4096 - 26);
+    u8 *other = caller_pages[!resident] + 4096 - 26;
+    __builtin_memset(other, 0x34, 39);
     __builtin_memset(output_rows, 0x67, 3 * sizeof(*output_rows));
     tile[5] = 0xb4;
     output_limit = short_output ? 26 : 31;
@@ -263,15 +332,32 @@ static SHELL_TEXT int readback_probe(int resident, int short_output)
                            gfx2_check_actual(3,17,&rb_op,&rb_how);
     int rc = resident ? wm->submit(3,&rb_op,1,17,&rb_done,&rb_fence) :
                         gfx2_submit(3,&rb_op,1,17,&rb_done,&rb_fence);
+#ifndef __PPC__
+    if (gf) {
+        a->be = &gfx2_v1_shim;
+        a->ctx = a;
+        if (downloads != (rc ? 0u : 3u)) return 82;
+    }
+#endif
+    if (draw) gfx2_adapters[3].head[0].binding = (struct gfx2_binding){0};
     target = saved;
     int refused = !resident && short_output;
     if (query != (refused ? OS32_ERR_INVAL : 0) || rc != query ||
-        rb_how != (refused ? 99 : GFX2_HOW_SW) || rb_done != !refused ||
-        rb_begins != !refused || tile_allocs || tile[5] != 0xb4) return 82;
+        rb_how != (refused ? 99 : gf ? GFX2_HOW_HW : GFX2_HOW_SW) || rb_done != !refused ||
+        rb_begins != (refused || draw ? 0u : gf ? 3u : 1u) || native_calls != ((!refused && draw) ? 3u : 0u) ||
+        tile_allocs || tile[5] != 0xb4) return 82;
     for (u32 y = 0; y < 3; ++y)
         for (u32 x = 0; x < 13; ++x)
-            if (output_rows[y][x] != (!refused && x < 5 ? 8*(y+2)+3+x : 0x67)) return 82;
+            if (other[13*y+x] != 0x34 || output_rows[y][x] != (!refused && x < 5 ? 8*(y+2)+3+x : 0x67)) return 82;
     return 0;
+}
+
+static SHELL_TEXT int readback_probe(int resident, int short_output)
+{
+#ifndef __PPC__
+    if (readback_one(resident, short_output, 2)) return 82;
+#endif
+    return readback_one(resident, short_output, 0) || readback_one(resident, short_output, 1);
 }
 
 static int wm_probe(void)
@@ -335,6 +421,13 @@ static int wm_probe(void)
     available = sizeof(payload.m);
     pixel = 0x40;
     if (wm->extended(3,17,&payload.h) || pixel != 0x47) return 14;
+    struct gfx2_surf saved = target;
+    bind_draw();
+    pixel = 0x40;
+    if (wm->extended(3,17,&payload.h) || pixel != 0x47 || draw_dirty != 0x80 ||
+        native_calls != 5 || tile_allocs) return 14;
+    target = saved;
+    gfx2_adapters[3].head[0].binding = (struct gfx2_binding){0};
     --available;
     if (wm->extended(3,17,&payload.h) != OS32_ERR_INVAL || pixel != 0x47) return 14;
     payload.c = (GFX2_Composite){.h={2,sizeof(payload.c)}, .dst=1, .src_kind=GFX2_SRC_SOLID,
@@ -384,14 +477,14 @@ static int extended(int query, u32 code)
     frame.gpr[3] = 3;
     frame.gpr[4] = 17;
     frame.gpr[5] = query ? code : (u32)&payload.h;
-    frame.gpr[6] = (u32)&caps;
+    frame.gpr[6] = (u32)&slot_caps;
     arch_kapi_source(&src, &call);
     unsigned count = query ? 4 : 3;
     if (!arch_kapi_read_block(&src, 0, count, &values)) return 99;
     return arch_kapi_invoke(query ? (void *)table.gfx2_ext_caps : (void *)table.gfx2_extended,
                             &values, count);
 #else
-    return query ? table.gfx2_ext_caps(3, 17, code, &caps) : table.gfx2_extended(3, 17, &payload.h);
+    return query ? table.gfx2_ext_caps(3, 17, code, &slot_caps) : table.gfx2_extended(3, 17, &payload.h);
 #endif
 }
 
@@ -430,11 +523,11 @@ int probe(void)
             int want = code > 2 && reserved && lengths[i] == expected ? OS32_ERR_NOSYS : OS32_ERR_INVAL;
             if (extended(0, code) != want) return 4;
         }
-        caps = (GFX2_ExtCaps){11, 22, 33, 44};
+        slot_caps = (GFX2_ExtCaps){11, 22, 33, 44};
         if (reserved || code == 8) {
-            if (extended(1, code) || caps.hw || caps.now_hw || caps.now_sw != (code <= 2) || caps.exact != (code <= 2)) return 5;
-        } else if (extended(1, code) != OS32_ERR_INVAL || caps.hw != 11 ||
-                   caps.now_hw != 22 || caps.now_sw != 33 || caps.exact != 44) return 6;
+            if (extended(1, code) || slot_caps.hw || slot_caps.now_hw || slot_caps.now_sw != (code <= 2) || slot_caps.exact != (code <= 2)) return 5;
+        } else if (extended(1, code) != OS32_ERR_INVAL || slot_caps.hw != 11 ||
+                   slot_caps.now_hw != 22 || slot_caps.now_sw != 33 || slot_caps.exact != 44) return 6;
     }
     target = (struct gfx2_surf){.sid=1,.adapter=3,.state=GFX2_ST_IDLE,.w=1,.h=1,.pitch=1,
         .fmt=GFX2_FMT_A8,.pool=GFX2_POOL_SYSMEM,.kva=&pixel,.owner=GFX2_OWNER_SCREEN,

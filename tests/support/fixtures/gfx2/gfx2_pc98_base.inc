@@ -384,8 +384,13 @@ u32 paging_current_cr3(void) { return paging_kernel_pd_phys(); }
 void paging_load_cr3(u32 cr3) {}
 int paging_lease_unmap(struct addrspace *as, u32 base, u32 npages) { return 0; }
 
-static u8 heap[4][MEM_GFX_BB_SIZE] __attribute__((aligned(16)));
-static unsigned heap_used[4], heap_allocs, fail_heap_alloc, heap_frees;
+#ifdef GF_ROUTE_TEST
+enum { HEAP_SLOTS = 5 }; /* Two bound heads and a temporary READBACK tile. */
+#else
+enum { HEAP_SLOTS = 4 };
+#endif
+static u8 heap[HEAP_SLOTS][MEM_GFX_BB_SIZE] __attribute__((aligned(16)));
+static unsigned heap_used[HEAP_SLOTS], heap_allocs, fail_heap_alloc, heap_frees;
 
 void *kmalloc(u32 bytes)
 {

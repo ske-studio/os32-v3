@@ -40,8 +40,6 @@ static int run_draw(struct gfx2_binding *binding, const struct gfx2_exec *ex)
     const GFX2_Op *op = ex->op;
     struct gfx2_rect r = ex->clip;
     u8 *data = (u8 *)(uptr)op->data;
-    if (op->op == GFX2_OP_READBACK)
-        return binding->ops->rows(binding->screen.ctx, 0, &r, data, op->pitch);
     if (op->op != GFX2_OP_HOSTDATA) {
         const struct native_changes changes = {binding, gfx2_dirty_mark};
         return binding->ops->run_native(binding->screen.ctx, ex, &changes);
@@ -153,6 +151,18 @@ static int run_one(struct gfx2_adapter *a, const struct gfx2_exec *original,
     }
     if (ex.clip.w <= 0 || ex.clip.h <= 0) return 0;
     struct gfx2_surf *draw = ex.dst && ex.dst->role == GFX2_ROLE_DRAW ? ex.dst : ex.src;
+    if (o->op == GFX2_OP_READBACK) {
+        struct gfx2_ext_exec r = {.ex = ex};
+        if (ex.plan.get[0] == EDGE_CPU) {
+            rc = gfx2_cpu_begin(ex.src, GFX2_CPU_R, GFX2_SUBMIT_DL);
+            if (rc) return rc;
+        }
+        rc = gfx2_run_sync(a, &r, work, NULL);
+        if (ex.plan.get[0] == EDGE_CPU) gfx2_cpu_end(ex.src, GFX2_CPU_R, NULL);
+        if (rc == OS32_ERR_STALE && a->state == GFX2_AD_OK) return rc;
+        if (rc) return run_fault(a);
+        return 0;
+    }
     if (ex.plan.route == ROUTE_BAND) return run_packed(a, &ex);
     if (ex.plan.route == ROUTE_NATIVE || ex.plan.route == ROUTE_SYNC) {
         if (ex.plan.route == ROUTE_SYNC) {
@@ -173,18 +183,6 @@ static int run_one(struct gfx2_adapter *a, const struct gfx2_exec *original,
             for (u32 i = 0; i < PATTERN_SIDE * PATTERN_SIDE; i++) pat.color[i] &= mask;
         }
         ex.pat = &pat;
-    }
-    if (o->op == GFX2_OP_READBACK) {
-        rc = gfx2_cpu_begin(ex.src, GFX2_CPU_R, GFX2_SUBMIT_DL);
-        if (rc) return rc;
-        if (ex.plan.route == ROUTE_HW) rc = a->be->readback(a->ctx, &ex, (u8 *)(uptr)o->data);
-        else {
-            struct gfx2_ext_exec r = {.ex=ex};
-            rc = gfx2_run_sync(a, &r, work, NULL);
-        }
-        gfx2_cpu_end(ex.src, GFX2_CPU_R, 0);
-        if (rc) return run_fault(a);
-        return 0;
     }
     if (ex.plan.route == ROUTE_HW) return gfx2_emit_hw(a, &ex, true);
     if (ex.src == ex.dst) da |= GFX2_CPU_R;

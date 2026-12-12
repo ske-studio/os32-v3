@@ -58,6 +58,13 @@ int gfx2_run_sync(struct gfx2_adapter *, const struct gfx2_ext_exec *, struct gf
                   const struct native_changes *);
 u32 gfx2_surface_format(const struct gfx2_adapter *, const struct gfx2_surf *);
 u32 gfx2_surface_mask(const struct gfx2_adapter *, const struct gfx2_surf *);
+void gfx2_band_shape(const struct gfx2_ext_exec *, struct gfx2_plan *);
+void gfx2_band_rect(const struct gfx2_ext_exec *, const struct gfx2_plan *, unsigned role,
+                    const struct gfx2_rect *frag, struct gfx2_rect *out);
+bool gfx2_band_next(const struct gfx2_rect *clip, const struct gfx2_plan *, u32 *index,
+                    struct gfx2_rect *frag);
+u32 gfx2_band_cpp(const struct gfx2_ext_exec *, unsigned role);
+int gfx2_emit_sync(struct gfx2_adapter *, const struct gfx2_exec *);
 int gfx2_plan_band(struct gfx2_adapter *, struct gfx2_ext_exec *);
 int gfx2_plan_save_input(const struct gfx2_exec *, const struct gfx2_surf *,
                          const struct gfx2_view *, i32 x, i32 y, u32 *bytes);
