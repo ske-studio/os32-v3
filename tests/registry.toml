@@ -16160,6 +16160,30 @@ mutations = [
 ]
 
 [[check]]
+id = "gfx2_video_upload"
+x86_seconds = { pc98 = 32 }
+ppc_seconds = {}
+spec = { path = "docs/decisions/gui/GFX_LIB2_D4_DESIGN.md", section = "5　順序 + host の fixture の試験" }
+subsystem = "gfx"
+level = "L2"
+sources = [
+  "sys/hal/gfx/v2/video_ext.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_upload.c", "lib/gfx2_video.h", "sys/hal/gfx/v2/video_snapshot.c", "sys/hal/gfx/v2/session_palette.c", "sys/hal/gfx/v2/session.h", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/transfer_rows.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/vram_heap.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "lib/divdi3.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/v1_shim.c", "tests/support/fixtures/gfx2/gfx2_backing.c", "sys/hal/gfx/v2/extended_2d.c", "sys/hal/gfx/v2/masked_rop.c", "sys/hal/gfx/v2/composite.c",
+  "sys/hal/gfx/v2/video.h",
+  "lib/gfx2_pixel.h", "sdk/include/os32/os32_gfx2_ext2d.h", "sdk/include/os32/os32_gfx2_video.h", "sdk/include/os32/os32_gfx2_mpeg.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sdk/include/os32/os32_gfx2.h", "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/extended.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/include/redir_access.h", "tests/support/fixtures/gfx2/gfx2_video_upload.c", "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py", "sys/hal/gfx/v2/gfx2_sw.h", "sys/hal/gfx/v2/reserved_caps.h", "sys/hal/gfx/v2/gfx2_fmt.h"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "USER の実359で S・V・G の SW 照会と422・NV12の実 map 読戻し、不可視・入力不正・先行 fence 失敗時の転送0と全 plane の保存を確認"
+limits = "PC-98 host。提供者・ページ・caller は模型。実機の待ち時間は対象外。"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx2_upload_continue_io", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_upload.c", old = "if (rc) return rc;", new = "if (rc && rc != OS32_ERR_IO) return rc;", fail = "FAIL upload status" },
+  { id = "gfx2_upload_cell_width", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_upload.c", old = "(u8 *)(uptr)va, v->row_bytes);", new = "(u8 *)(uptr)va, v->row_bytes - (v->s->fmt == GFX2_FMT_XRGB8888));", fail = "FAIL upload pixels" },
+  { id = "gfx2_upload_unmapped_gart", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_plan.c", old = "return gfx2_cpu_visible(s) ? VIDEO_AS_MAP : VIDEO_NONE;", new = "return s->pool == GFX2_POOL_GART || gfx2_cpu_visible(s) ? VIDEO_AS_MAP : VIDEO_NONE;", fail = "FAIL upload status" },
+  { id = "gfx2_upload_cross_map", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_plan.c", old = "if (start[j] < end && last[j] >= s->map_va)", new = "if (i == j && start[j] < end && last[j] >= s->map_va)", fail = "FAIL upload probes" },
+]
+
+[[check]]
 id = "gfx2_video_order"
 x86_seconds = { pc98 = 50 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D4_DESIGN.md", section = "5　順序 + host の fixture の試験" }
