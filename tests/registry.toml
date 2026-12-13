@@ -23812,7 +23812,8 @@ expect = "詳細8 §2.6 の色の貸出、要求の範囲と容量、欄31の交
 limits = "実 handler と lease を使い、GX と常駐表は代替。提供者側は gfx2_of_session で確認する。"
 gates = ["push", "main"]
 mutations = [
-  { id = "wm_lease_save", config = "pc98", when = "after_build", replace = "userland/gshell/src/lease.rs", old = "next.saved[i] = rgb[i];", new = "next.saved[i] = current;", fail = "WM wire failed rc=12" },
+  { id = "wm_lease_dac", config = "pc98", when = "after_build", replace = "userland/gshell/src/lease.rs", old = "old.applied[i] != rgb[i]", new = "current != rgb[i]", fail = "WM wire failed rc=25" },
+  { id = "wm_lease_save", config = "pc98", when = "after_build", replace = "userland/gshell/src/lease.rs", old = "next.saved[i] = original;", new = "next.saved[i] = current;", fail = "WM wire failed rc=12" },
   { id = "wm_lease_notify", config = "pc98", when = "after_build", replace = "userland/gshell/src/lease.rs", old = "if rc != 0 { return rc; }", new = "if rc != 0 { notify(st, win, true); return rc; }", fail = "WM wire failed rc=10" },
   { id = "wm_lease_publish", config = "pc98", when = "after_build", replace = "userland/gshell/src/lease.rs", old = "if rc != 0 { return rc; }", new = "if rc != 0 { st.effective = next; return rc; }", fail = "WM wire failed rc=11" },
   { id = "wm_lease_fullscreen", config = "pc98", when = "after_build", replace = "userland/gshell/src/lease.rs", old = "if fullscreen::active() { return 0; }", new = "let _ = fullscreen::active();", fail = "WM wire failed rc=15" },

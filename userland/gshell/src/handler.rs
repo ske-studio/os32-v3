@@ -623,7 +623,8 @@ fn finish_commit(st: &mut GuiState, touched: Rect, cursor_hidden: bool) {
 /* ================================================================ */
 /*  OP_LEASE_PALETTE (契約 G8) — 記録だけ。適用は X2 / X3            */
 /* ================================================================ */
-fn op_lease_palette(st: &mut GuiState, owner: i32, slot_no: usize, _arg: u32) -> i32 {
+fn op_lease_palette(st: &mut GuiState, owner: i32, slot_no: usize, arg: u32) -> i32 {
+    if arg != 0 { return OS32_ERR_INVAL; }
     let req: os32api::gui::proto::GuiReqLease = unsafe { slot::read_req(st, slot_no) };
     lease::request(st, owner, req.first, req.count, &req.rgb)
 }

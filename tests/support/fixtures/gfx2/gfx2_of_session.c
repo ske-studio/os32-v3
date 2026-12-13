@@ -82,11 +82,14 @@ int pm_osri_key(void)
         u32 saved=table[4];
         table[4]=0x070000;
         check(!gfx2_palette_apply(0,0,256,table),"lease A");
+        commit(639,3,3); commit(640,3,4);
+        check(physical[2*P+639]==0 && physical[2*P+640]==7,"OSRI lease A edge");
         table[4]=saved;
         table[3]=0x050000;
         check(!gfx2_palette_apply(0,0,256,table),"exchange A to B");
+    } else {
+        commit(639,3,3); commit(640,3,4);
     }
-    commit(639,3,3); commit(640,3,4);
     check(physical[2*P+639]==0 && physical[2*P+640]==4,"OSRI edge");
     if (osri_probe=='t') return 0;
     u32 rgb=0x050000;

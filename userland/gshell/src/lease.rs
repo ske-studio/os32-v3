@@ -17,10 +17,11 @@ pub struct Eff {
     win: u32,
     mask: [u32; 8],
     saved: [u32; 256],
+    applied: [u32; 256], // 欄19 の実効色は DAC で丸められるため、成功した要求色を保持する。
 }
 
 impl Eff {
-    pub const EMPTY: Self = Self { win: 0, mask: [0; 8], saved: [0; 256] };
+    pub const EMPTY: Self = Self { win: 0, mask: [0; 8], saved: [0; 256], applied: [0; 256] };
 }
 
 pub fn request(st: &mut GuiState, owner: i32, first: u16, count: u16, rgb: &[GuiRgb; 16]) -> i32 {
@@ -100,12 +101,14 @@ pub fn reconcile(st: &mut GuiState) -> i32 {
     for i in 0..x.colors as usize {
         let bit = 1 << (i % 32);
         let current = rgb[i];
-        if old.mask[i / 32] & bit != 0 { rgb[i] = old.saved[i]; }
+        let original = if old.mask[i / 32] & bit != 0 { old.saved[i] } else { current };
+        rgb[i] = original;
         if let Some(j) = slot {
             if next.mask[i / 32] & bit != 0 {
-                next.saved[i] = rgb[i];
+                next.saved[i] = original;
                 rgb[i] = st.leases[j].rgb[i];
-                changed |= current != rgb[i];
+                next.applied[i] = rgb[i];
+                changed |= old.applied[i] != rgb[i];
             }
         }
     }
