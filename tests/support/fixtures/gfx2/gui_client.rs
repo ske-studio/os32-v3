@@ -76,6 +76,10 @@ unsafe extern "C" fn gui(op: u32, arg: u32) -> i32 {
         3 if COMMON => return -20,
         4 => {
             record(arg);
+            if COMMON && arg == 8 && COMMIT == OS32_ERR_STALE {
+                UNBOUND = arg;
+                return COMMIT;
+            }
             if arg == 10 {
                 return COMMIT;
             }
@@ -120,6 +124,9 @@ unsafe extern "C" fn gui(op: u32, arg: u32) -> i32 {
                 .read_unaligned();
             if (b.a, b.ag, b.sg) != (7, GEN, b.sid + 100) {
                 return -1;
+            }
+            if COMMON && op == 19 && FAIL != op {
+                resize_reply(b);
             }
             for v in [b.window, b.sid, b.w, b.h] {
                 record(v);
@@ -477,6 +484,38 @@ unsafe fn batch(events: &[GuiEvent], overflow: bool) {
     }
 }
 
+// 短い取得で残った他窓のイベントを保ち、確定と全面 PAINT を続ける。
+unsafe fn resize_reply(b: GuiReqWinBind) {
+    let h = client::read_header();
+    // batch の先頭をまだ読んでいない自発 resize は提案への応答ではない。
+    if h.ring_head == u16::MAX || h.ring_head == h.ring_tail { return; }
+    let ring = slot().add(GUI_SLOT_RING_OFF).cast::<GuiEvent>();
+    let mut events = [core::mem::zeroed::<GuiEvent>(); GUI_RING_CAPACITY];
+    let mut n = 0;
+    for i in 0..h.ring_tail.wrapping_sub(h.ring_head) {
+        let ev = ring.add(h.ring_head.wrapping_add(i) as usize % GUI_RING_CAPACITY).read_unaligned();
+        if ev.window != b.window || !matches!(ev.kind, GUI_EV_PAINT | GUI_EV_CONFIGURE) {
+            events[n] = ev;
+            n += 1;
+        }
+    }
+    for kind in [GUI_EV_CONFIGURE, GUI_EV_PAINT] {
+        let ev = &mut events[n];
+        ev.kind = kind;
+        ev.window = b.window;
+        ev.payload[4..6].copy_from_slice(&(b.w as i16).to_ne_bytes());
+        ev.payload[6..].copy_from_slice(&(b.h as i16).to_ne_bytes());
+        n += 1;
+    }
+    let mut h = h;
+    h.ring_tail = h.ring_head;
+    for ev in &events[..n] {
+        ring.add(h.ring_tail as usize % GUI_RING_CAPACITY).write_unaligned(*ev);
+        h.ring_tail = h.ring_tail.wrapping_add(1);
+    }
+    slot().cast::<GuiSlotHeader>().write_unaligned(h);
+}
+
 struct Callbacks(bool);
 impl Callbacks {
     fn resize(&self, marker: u32) {
@@ -571,6 +610,23 @@ unsafe fn common_poll() -> i32 {
         if poll(&mut out) != 1 || out[0].kind != GUI_EV_PAINT {
             return 25;
         }
+        N = 0;
+        let Ok(root) = crate::widget::label(b"") else { return 34; };
+        if window::set_root_of(8, root).is_err() { return 34; }
+        crate::app::flush_damage();
+        batch(&[proposal(90), paint, key], false);
+        let sid = NEXT + 1;
+        if poll(&mut out[..1]) != 0 || poll(&mut out) != 3
+            || (out[0].kind, out[0].window, out[0].serial) != (GUI_EV_KEY, 11, 17)
+            || (out[1].kind, out[1].sub, out[2].kind) != (GUI_EV_CONFIGURE, 0, GUI_EV_PAINT)
+            || out[1..3].iter().any(|ev| ev.window != 8 || (ev.rect().w, ev.rect().h) != (90, 72))
+            || crate::surface::surface_size(window::surface_of(8)) != (90, 72)
+            || window::bound_surface(8).map(|(_, e)| e.surf as u32) != Ok(sid)
+        {
+            return 35;
+        }
+        let rect = crate::widget::rect(root);
+        if (rect.w, rect.h) != (90, 72) { return 36; }
         N = 0;
         batch(&[old, key, proposal(91), paint], false);
         if poll(&mut out) != 1 || out[0].kind != GUI_EV_KEY || window::client_size_of(8) != (91, 72)
@@ -716,6 +772,19 @@ unsafe fn common_poll() -> i32 {
         ])
     {
         return 31;
+    }
+    UNBOUND = 0;
+    COMMIT = OS32_ERR_STALE;
+    let old = window::surface_of(8);
+    if crate::surface::destroy_surface(old) != 0
+        || client::commit(8) != Err(client::GuiErr::STALE)
+        || client::poll(&mut out).is_err()
+        || window::surface_of(8) == old
+        || crate::surface::surface_size(window::surface_of(8)) != (80, 60)
+        || !trace(&[102, sid + 2, 103, 4, 8, 27, 8, 101, 80, 60,
+                    26, 8, sid + 4, 80, 60, 5, 8, 27, 11, 103, 2])
+    {
+        return 37;
     }
     0
 }

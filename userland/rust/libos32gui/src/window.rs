@@ -354,7 +354,6 @@ fn bind_new(slot: usize, id: u32, w: i16, h: i16) -> GuiResult<()> {
     let (_, ent) = bound_surface(id)?;
     if let Err(err) = bind(GUI_OP_WIN_BIND, id, ent.surf, w, h) {
         crate::surface::destroy_surface(surface);
-        s().windows[slot].surface = SurfaceId::NULL;
         return Err(err);
     }
     Ok(())

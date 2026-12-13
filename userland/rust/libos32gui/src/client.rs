@@ -299,10 +299,8 @@ pub struct Poll {
     pub overflow: bool,
 }
 
-/// リングに溜まったイベントを一括で取り出す (契約 T3 の 3 手順)。
-///
-/// (1) `OP_POLL` (WM が導出型を追記し、未読件数を返す) → (2) `[head, tail)` を
-/// `out` へ写す → (3) **`head = tail` に進める** (`tail` は WM のもの。触らない)。
+/// OP_POLL の後、未読の先頭から out に収まる分だけ写し、その件数だけ head を進める。
+/// 空の out でも OP_POLL は行い、head は進めない。提案への応答後の件数を返す。
 pub fn poll(out: &mut [GuiEvent]) -> GuiResult<Poll> {
     let mut first = Ok(());
     for i in 0..crate::uistate::s().windows.len() {
@@ -354,8 +352,11 @@ fn respond(batch: &mut [GuiEvent]) -> usize {
             i += 1;
             continue;
         }
+        let proposal = i;
         let mut kept = 0;
         for j in 0..n {
+            // 提案より前に残った分は応答済み。
+            if j == proposal { i = kept; }
             let item = batch[j];
             if item.window == ev.window && matches!(item.kind, GUI_EV_CONFIGURE | GUI_EV_PAINT) {
                 continue;
@@ -364,7 +365,6 @@ fn respond(batch: &mut [GuiEvent]) -> usize {
             kept += 1;
         }
         n = kept;
-        i = 0;
     }
     n
 }

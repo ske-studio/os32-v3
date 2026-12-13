@@ -77,7 +77,10 @@ fn bind(st: &mut GuiState, i: usize, slot_no: usize, r: GuiReqWinBind, resize: b
     if rc != 0 { return rc; }
 
     st.windows[i].bind = Bind { bound: true, wake: false, a: r.a, ag: r.ag };
-    if resize { st.windows[i].issued.clear(); }
+    st.windows[i].issued.clear();
+    if !resize {
+        crate::ring::remove_paint(st, slot_no, r.window);
+    }
     if changed {
         crate::ring::remove_window(st, slot_no, r.window);
         if let Some((proposal, _)) = reply {

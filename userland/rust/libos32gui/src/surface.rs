@@ -56,6 +56,12 @@ pub fn destroy_surface(id: SurfaceId) -> i32 {
     };
     let rc = unsafe { gfx2_draw_free(s.surfaces[i].surf) };
     s.free(i);
+    for win in &mut crate::uistate::s().windows {
+        if win.used && win.surface == id {
+            win.surface = SurfaceId::NULL;
+            break;
+        }
+    }
     rc
 }
 

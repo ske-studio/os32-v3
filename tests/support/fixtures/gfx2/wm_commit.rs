@@ -153,6 +153,17 @@ unsafe fn cases() -> i32 {
     if call(26, 0, 2) != 0 || !poll() { return 31; }
     let commit = || call(4, id, 2);
     if call(4, 0, 2) != BAD || call(4, id, 3) != BAD || COPIES != 0 { return 32; }
+    // 初回の全面 PAINT を未読のまま、欄 29 で同世代の面を失効させる。
+    RC = OS32_ERR_STALE;
+    FAIL_COPY = 1;
+    if commit() != RC || DROPS != 1 || events(GUI_EV_PAINT) != 1 { return 70; }
+    reset();
+    RC = 0;
+    req.cast::<[u32; 7]>().write_unaligned([id, 7, 9, 12, 14, 576, 384]);
+    if call(26, 0, 2) != 0 || !full(576,384) { return 71; }
+    if !wm::g().windows[0].issued.is_empty() || commit() != 0 || COPIES != 0 { return 72; }
+    if events(GUI_EV_PAINT) != 0 || !poll_band(WHOLE) { return 73; }
+    reset();
     FAIL_FLUSH = true;
     if commit() != BAD || COPIES != 0 || PRESENTS != 0 { return 33; }
 
@@ -285,7 +296,7 @@ unsafe fn cases() -> i32 {
     reset();
     RC = OS32_ERR_STALE;
     FAIL_COPY = 1;
-    if scroll(1,0) != OS32_ERR_STALE || DROPS != 1 || !full(576,384)
+    if scroll(1,0) != OS32_ERR_STALE || DROPS != 2 || !full(576,384)
         || wm::g().windows[0].bind.bound || !wm::g().windows[0].bind.wake { return 57; }
     RC = 0;
     req.cast::<[u32; 7]>().write_unaligned(binding);
@@ -311,7 +322,7 @@ unsafe fn cases() -> i32 {
     reset();
     RC = OS32_ERR_STALE;
     FAIL_COPY = 1;
-    if commit() != RC || DROPS != 2 || wm::g().windows[0].bind.bound
+    if commit() != RC || DROPS != 3 || wm::g().windows[0].bind.bound
         || !wm::g().windows[0].bind.wake { return 55; }
     reset();
     if commit() != OS32_ERR_STALE || scroll(1,0) != OS32_ERR_STALE || COPIES != 0
