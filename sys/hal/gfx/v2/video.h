@@ -53,5 +53,7 @@ int video_snapshot(u32 a, u32 ag, const struct caller_access *caller,
 int video_snapshot_fill(const struct video_plan *p, const GFX2_VideoFrame *f,
                         u32 layer_owner, struct video_read_view *out);
 int video_drop_snapshot(struct video_read_view *v);
+int video_sample_row(const struct caller_access *caller, const struct video_read_view *src,
+                     const GFX2_VideoBlit *b, i32 x, i32 y, u32 count, u32 *argb);
 
 #endif
