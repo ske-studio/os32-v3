@@ -445,7 +445,6 @@ pub(crate) enum LaunchVia {
 fn run_program(st: &mut wm::GuiState, path: &[u8; 256], via: LaunchVia) -> i32 {
     let active = after_exec(st);
     if st.quit { return OS32_ERR_INVAL; }
-    if !active { cursor::hide(st); }
     /* 前のアプリ宛の CTRL+STOP を持ち越さない (カーネル側 g_ring3_abort_req と同じ扱い)。 */
     st.abort_seen = false;
     let kind = os32x::classify_path(path);
@@ -462,10 +461,12 @@ fn run_program(st: &mut wm::GuiState, path: &[u8; 256], via: LaunchVia) -> i32 {
             notify_cui_only(st, path);
             return RUN_REFUSED;
         }
-        os32x::Kind::FullScreen => match fullscreen::reserve(st) {
-            Ok(()) => {}
-            Err(rc) => return rc,
-        },
+        os32x::Kind::FullScreen => {
+            /* reserve は全面を確定する。通常起動では次の移動が旧位置も
+             * 確定できるよう、カーソルの表示と退避した下地を保つ。 */
+            if !active { cursor::hide(st); }
+            if let Err(rc) = fullscreen::reserve(st) { return rc; }
+        }
         os32x::Kind::Plain => {}
     }
     /* `exec_start` は「アプリが最初に park する」まで戻らない。その間、走って

@@ -23683,7 +23683,7 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "host 1 構成で実 gshell の所有 GX、PEGC 限定の px、下地取得と窓複写の失敗、画面宛の色番号、カーソルの端、確定失敗後の再送、全画面の門、初回合成の全面塗りと Start の損傷を含む Rust 単体試験を確認する。"
+expect = "host 1 構成で実 gshell の所有 GX、PEGC 限定の px、下地取得と窓複写の失敗、画面宛の色番号、カーソルの端、Run から通常起動して移動した後の旧位置の下地と表示、確定失敗後の再送、全画面の門、初回合成の全面塗りと Start の損傷を含む Rust 単体試験を確認する。"
 limits = "host の rustc --test。SDK 描画と常駐表は代替。ゲストの表示は統合時に確認する。"
 gates = ["push", "main"]
 mutations = [
@@ -23693,6 +23693,7 @@ mutations = [
   { id = "gshell_start_open", config = "pc98", when = "after_build", replace = "userland/gshell/src/startmenu.rs", old = "set_kind(st, kind);", new = "m().kind = kind;", fail = "assertion failed: st.screen_dirty.as_slice().contains(&start)" },
   { id = "gshell_start_close", config = "pc98", when = "after_build", replace = "userland/gshell/src/startmenu.rs", old = "set_kind(st, KIND_NONE);", new = "m().kind = KIND_NONE;", fail = "assertion failed: st.screen_dirty.as_slice().contains(&start)" },
   { id = "wm_px_cirrus", config = "pc98", when = "after_build", replace = "userland/gshell/src/gserial.rs", old = " && gx::is_pegc()", new = " && true", fail = "Cirrus px na" },
+  { id = "wm_hide_plain_cursor", config = "pc98", when = "after_build", replace = "userland/gshell/src/lib.rs", old = "os32x::Kind::Plain => {}", new = "os32x::Kind::Plain => { cursor::hide(st); }", fail = "Run cursor residue" },
   { id = "wm_cursor_ignore_get", config = "pc98", when = "after_build", replace = "userland/gshell/src/cursor.rs", old = "if rc < 0 { return; }", new = "let _ = rc;", fail = "failed cursor get" },
   { id = "wm_move_ignore_copy", config = "pc98", when = "after_build", replace = "userland/gshell/src/movecopy.rs", old = "!flushed || !copied || !all", new = "!flushed || !all", fail = "failed copy full paint" },
 ]

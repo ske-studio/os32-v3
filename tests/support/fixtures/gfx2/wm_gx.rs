@@ -12,6 +12,9 @@ struct Trace {
     draws: Vec<(&'static str, [i32; 4], u32)>,
     format: u32,
     palette: Vec<u32>,
+    // Track the cursor tip at Run separately on DRAW and the visible screen.
+    draw_tip: u8,
+    front_tip: u8,
 }
 thread_local! { static TRACE: RefCell<Trace> = RefCell::default(); }
 fn trace<T>(f: impl FnOnce(&mut Trace) -> T) -> T { TRACE.with(|t| f(&mut t.borrow_mut())) }
@@ -20,6 +23,7 @@ fn trace<T>(f: impl FnOnce(&mut Trace) -> T) -> T { TRACE.with(|t| f(&mut t.borr
 static mut __os32_aux: *const ShellService = ptr::null();
 const OWNER: *mut GX = 1 as _;
 const SCREEN: *mut GXSurface = 2 as _;
+const RUN: (i32, i32) = (82, 397);
 const WHOLE: [i32; 4] = [0, 0, 640, 480];
 
 // Both C tables contain word-sized function slots. Fill unused ones with a trap.
@@ -48,6 +52,8 @@ unsafe extern "C" fn handoff_arm(a: u32, enable: u32) -> i32 {
     assert_eq!((a, enable), (7, 1));
     0
 }
+#[no_mangle]
+extern "C" fn gx_screen_rebind(_: *mut GX) -> i32 { unreachable!() }
 #[no_mangle]
 extern "C" fn gx_quiesce(_: *mut c_void) -> i32 { 0 }
 unsafe extern "C" fn caps(a: u32, out: *mut GFX2_Caps, size: u32) -> i32 {
@@ -106,6 +112,9 @@ fn record(s: *mut GXSurface, op: &'static str, r: GXRect, v: u32) -> i32 {
 #[no_mangle]
 extern "C" fn gfx2_draw_fill(s: *mut GXSurface, r: GXRect, c: GXColor) -> i32 {
     assert_eq!(c.kind, GX_COLOR_INDEX);
+    if Rect::new(r.x, r.y, r.w, r.h).contains(RUN.0, RUN.1) {
+        trace(|t| t.draw_tip = c.value as u8);
+    }
     record(s, "fill", r, c.value)
 }
 #[no_mangle]
@@ -119,17 +128,26 @@ extern "C" fn gfx2_draw_copy(d: *mut GXSurface, r: GXRect, s: *mut GXSurface, _:
     record(d, "copy", r, 0)
 }
 #[no_mangle]
-extern "C" fn gfx2_draw_get(s: *mut GXSurface, r: GXRect, _: *mut c_void, pitch: u32) -> i32 {
+unsafe extern "C" fn gfx2_draw_get(s: *mut GXSurface, r: GXRect, px: *mut c_void, pitch: u32) -> i32 {
+    if (r.x, r.y) == RUN {
+        trace(|t| *px.cast::<u8>() = t.draw_tip);
+    }
     record(s, "get", r, pitch)
 }
 #[no_mangle]
-extern "C" fn gfx2_draw_put(s: *mut GXSurface, r: GXRect, _: *const c_void, pitch: u32) -> i32 {
+unsafe extern "C" fn gfx2_draw_put(s: *mut GXSurface, r: GXRect, px: *const c_void, pitch: u32) -> i32 {
+    if (r.x, r.y) == RUN {
+        trace(|t| t.draw_tip = *px.cast::<u8>());
+    }
     record(s, "put", r, pitch)
 }
 #[no_mangle]
-extern "C" fn gfx2_draw_mono(s: *mut GXSurface, r: GXRect, _: *const c_void, pitch: u32,
+unsafe extern "C" fn gfx2_draw_mono(s: *mut GXSurface, r: GXRect, px: *const c_void, pitch: u32,
                              c: GXColor, bg: *const GXColor) -> i32 {
     assert!(bg.is_null() && c.kind == GX_COLOR_INDEX);
+    if (r.x, r.y) == RUN && *px.cast::<u8>() & 0x80 != 0 {
+        trace(|t| t.draw_tip = c.value as u8);
+    }
     record(s, "mono", r, pitch)
 }
 #[no_mangle]
@@ -137,16 +155,62 @@ unsafe extern "C" fn gfx2_draw_present(g: *mut GX, r: *const GXRect) -> i32 {
     assert_eq!(g, OWNER);
     trace(|t| {
         t.presents.push([(*r).x, (*r).y, (*r).w, (*r).h]);
-        if t.presents.len() == t.fail { -7 } else { 0 }
+        if t.presents.len() == t.fail { return -7; }
+        if Rect::new((*r).x, (*r).y, (*r).w, (*r).h).contains(RUN.0, RUN.1) {
+            t.front_tip = t.draw_tip;
+        }
+        0
     })
+}
+
+fn run_cursor(st: &mut wm::GuiState) {
+    use crate::{modal, session, startmenu};
+    startmenu::toggle_start(st);
+    assert_eq!(wm::flush_screen_dirty(st), 0);
+    cursor::move_to(st, RUN.0, RUN.1);
+    assert!(startmenu::on_button(st, RUN.0, RUN.1));
+    startmenu::take_swallow_up();
+    assert!(modal::is_input());
+    assert_eq!(wm::flush_screen_dirty(st), 0);
+    modal::insert_commit(st, b"/usr/bin/gui_busy.bin");
+    assert!(modal::on_key(st, 0x1c, 0, 0)); // Return
+    assert_eq!(wm::flush_screen_dirty(st), 0);
+    let mut path = [0; 256];
+    assert!(session::copy_path(&mut path) > 0);
+    session::clear();
+    let bg = st.cfg.desktop_color;
+    trace(|t| assert_ne!(t.front_tip, bg));
+    assert_eq!(crate::run_program(st, &path, crate::LaunchVia::Wm), 0);
+    // A pump can move the cursor before the next desktop composition.
+    for (x, y) in [(0, 0), (320, 240), (400, 150)] {
+        cursor::move_to(st, x, y);
+        trace(|t| assert_eq!((t.draw_tip, t.front_tip), (bg, bg), "Run cursor residue"));
+    }
 }
 
 #[test]
 fn draw_and_present() {
     unsafe extern "C" fn ank(_: u8, p: *mut u8) { p.write_bytes(0, 16); }
+    unsafe extern "C" fn ime(_: i32) -> i32 { 0 }
+    unsafe extern "C" fn open(_: *const u8, _: i32) -> i32 { 3 }
+    unsafe extern "C" fn read(_: i32, buf: *mut u8, _: u32) -> i32 {
+        use crate::os32x::{HDR_SIZE, MAGIC};
+        let mut header = [0; HDR_SIZE]; // Plain program, no fullscreen flag
+        header[..4].copy_from_slice(&MAGIC.to_le_bytes());
+        header[4..8].copy_from_slice(&(HDR_SIZE as u32).to_le_bytes());
+        buf.copy_from_nonoverlapping(header.as_ptr(), HDR_SIZE);
+        HDR_SIZE as i32
+    }
+    unsafe extern "C" fn close(_: i32) {}
+    unsafe extern "C" fn exec(_: *const u8) -> i32 { 0 }
     unsafe {
         let mut api = table::<KernelAPI>();
         api.kcg_read_ank = ank;
+        api.ime_feed_key = ime;
+        api.sys_open = open;
+        api.sys_read = read;
+        api.sys_close = close;
+        api.exec_start = exec;
         os32api::os32_init(Box::leak(api));
         __os32_aux = Box::leak(Box::new(ShellService {
             magic: SHELL_SERVICE_MAGIC, version: SHELL_SERVICE_VERSION, generation: 1,
@@ -221,6 +285,10 @@ fn draw_and_present() {
         assert_eq!(t.presents.len(), 16);
         assert_eq!(t.presents[15], [0, 0, 17, 1]);
     });
+
+    trace(|t| t.format = gx::INDEX8);
+    assert_eq!(gx::refresh_info(), 0);
+    run_cursor(&mut st);
 
     // A visible window makes normal desktop fills smaller than the whole DRAW.
     st.z_count = 1;
