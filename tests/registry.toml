@@ -23917,3 +23917,21 @@ mutations = [
   { id = "client_free_candidate", config = "powermac", when = "after_build", replace = "userland/rust/libos32gui/src/window.rs", old = "gfx2_draw_free(old.surf)", new = "gfx2_draw_free(surf)", fail = "GUI client failed rc=5" },
   { id = "client_skip_resubmit", config = "powermac", when = "after_build", replace = "userland/rust/libos32gui/src/client.rs", old = "crate::window::resubmit(window)?;", new = "let _ = window;", fail = "GUI client failed rc=9" },
 ]
+
+[[check]]
+id = "gfx2_guiprob"
+ppc_seconds = { powermac = 1 }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "PowerMac の静的な client（M2b-6）" }
+subsystem = "gfx"
+level = "L2"
+sources = ["userland/ppc/guiprob.c", "sdk/include/os32/os32_gui_client.h", "sdk/include/os32/os32_gui_shared.h", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/gfx2/guiprob.c", "tests/support/media.py"]
+environment = "linux-ppc-cross"
+arch = { ppc = ["powermac"] }
+needs = []
+expect = "前景の打鍵待ちに両窓の PAINT を描いてから一度だけ全窓を確定し、同じ POLL の MAKE と BREAK を順に照合できる。"
+limits = "WM と前景入力は模型。ゲストの表示と実機入力は対象外。"
+gates = ["push", "main"]
+mutations = [
+  { id = "guiprob_short_poll", config = "powermac", when = "after_build", replace = "userland/ppc/guiprob.c", old = "os32gui_poll(batch, GUI_RING_CAPACITY,", new = "os32gui_poll(batch, 1,", fail = "guiprob failed rc=2" },
+  { id = "guiprob_idle_wait", config = "powermac", when = "after_build", replace = "userland/ppc/guiprob.c", old = "!poll_wm() || os32gui_wait(1)", new = "os32gui_wait(1)", fail = "guiprob failed rc=1" },
+]

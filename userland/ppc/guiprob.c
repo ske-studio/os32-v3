@@ -55,6 +55,32 @@ static int seamless_sample(const IN2_Event *e)
 
 #endif
 
+/* Keep WM input in delivery order until the foreground read is checked. */
+static GuiEvent pending[GUI_RING_CAPACITY];
+static int pending_count;
+
+static int poll_wm(void)
+{
+    GuiEvent batch[GUI_RING_CAPACITY];
+    int n = os32gui_poll(batch, GUI_RING_CAPACITY, NULL, NULL);
+    if (n < 0) return 0;
+    int painted = 0;
+    for (int i = 0; i < n; i++) {
+        GuiEvent *e = &batch[i];
+        if (e->kind == GUI_EV_PAINT) {
+            u32 surface = os32gui_window_surface(e->window);
+            if (!surface) return 0;
+            os32gui_fill_rect(surface, e->payload.rect, GUI_COLOR_WINDOW << 8);
+            painted = 1;
+        } else if (e->kind == GUI_EV_KEY || e->kind == GUI_EV_FOCUS) {
+            if (pending_count == GUI_RING_CAPACITY) return 0;
+            pending[pending_count++] = *e;
+        }
+    }
+    /* COMMIT(0) covers every window issued by this POLL. */
+    return !painted || os32gui_commit(0) >= 0;
+}
+
 static int next_input(int step, int kind, int dev, int a, int b)
 {
 #ifdef C_GUI_ACCEPT
@@ -72,7 +98,7 @@ static int next_input(int step, int kind, int dev, int a, int b)
                 api->serial_puts(step == 2 ? "C-GUI empty op=2\n" : "C-GUI empty op=6\n");
             }
 #endif
-            os32gui_wait(1);
+            if (!poll_wm() || os32gui_wait(1) < 0) return 0;
             continue;
         }
 #ifdef C_GUI_ACCEPT
@@ -94,19 +120,16 @@ static int next_input(int step, int kind, int dev, int a, int b)
 static int wm_event(int kind, int down, u32 id)
 {
     for (;;) {
-        GuiEvent e;
-        if (os32gui_wait(1) < 0) return 0;
-        int n = os32gui_poll(&e, 1, NULL, NULL);
-        if (n < 0) return 0;
-        if (!n) continue;
-        if (e.kind == GUI_EV_PAINT) {
-            u32 surface = os32gui_window_surface(e.window);
-            if (!surface) return 0;
-            os32gui_fill_rect(surface, e.payload.rect, GUI_COLOR_WINDOW << 8);
-            if (os32gui_commit(0) < 0) return 0;
-        }
-        if (e.kind == kind && e.sub == down)
+        for (int i = 0; i < pending_count; i++) {
+            GuiEvent e = pending[i];
+            if (e.kind != kind || e.sub != down) continue;
+            pending_count -= i + 1;
+            for (int j = 0; j < pending_count; j++)
+                pending[j] = pending[i + 1 + j];
             return e.window == id && (kind != GUI_EV_KEY || e.payload.key.scan == 0x1d);
+        }
+        pending_count = 0;
+        if (os32gui_wait(1) < 0 || !poll_wm()) return 0;
     }
 }
 
