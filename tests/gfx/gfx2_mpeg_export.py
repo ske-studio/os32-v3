@@ -81,8 +81,6 @@ def r1_tools(work):
 def independent_probe(work, tree, names):
     source, obj, elf, raw = [work / ("probe." + ext) for ext in ("c", "o", "elf", "raw")]
     symbols = [*names]
-    if len(symbols) == 124:
-        symbols.append("os32gui_borrow_init")
     if len(symbols) == MPEG_SLOT:
         symbols.append(MPEG_SYMBOL)
     asm = ['.section .shlib_hdr,"a"', '.globl __os32_shlib_header', '__os32_shlib_header:',
@@ -141,8 +139,11 @@ def verify(config):
     if (version, count) == (4, 126):
         if names[MPEG_SLOT] != MPEG_SYMBOL:
             raise Failure("product slot 125 has the wrong export symbol")
-    elif (version, count) not in ((3, 124), (3, 125)):
+    elif (version, count) != (3, 125):
         raise Failure("unexpected product export version or slot count")
+    for slot, symbol in [(16, "reserved_16"), (47, "reserved_47"), (124, "shlib_borrow")]:
+        if names[slot] != "os32gui_" + symbol:
+            raise Failure(f"wrong product export at slot {slot}")
     product = ROOT / "userland/libos32gui.shlib"
     raw_path = ROOT / "userland/libos32gui.raw"
     elf_path = ROOT / "userland/libos32gui.elf"

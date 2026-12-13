@@ -90,7 +90,7 @@ pub const E_ENTER_HANDLER: usize = 12;
 pub const E_LEAVE_HANDLER: usize = 13;
 pub const E_COMMIT: usize = 14;
 pub const E_INVALIDATE: usize = 15;
-pub const E_CLIENT_STATS: usize = 16;
+pub const E_RESERVED_16: usize = 16;
 pub const E_TRACE_TICK: usize = 17;
 pub const E_LEASE_PALETTE: usize = 18;
 pub const E_UTF8_SEQ_LEN: usize = 19;
@@ -127,7 +127,7 @@ pub const E_BLIT: usize = 43;
 pub const E_TEXT: usize = 44;
 pub const E_MEASURE_TEXT: usize = 45;
 pub const E_SCREEN_INFO: usize = 46;
-pub const E_GFX_STATS: usize = 47;
+pub const E_RESERVED_47: usize = 47;
 pub const E_BASE_VIOLATION_COUNT: usize = 48;
 
 /* --- 49..=53: サーフェス (契約 G3) --- */
@@ -249,9 +249,10 @@ pub const E_FONT_STATS: usize = 121;
 
 pub const E_SCROLL: usize = 122;
 pub const E_W_TEXTAREA_SCROLL: usize = 123;
+pub const E_SHLIB_BORROW: usize = 124;
 
 /// ジャンプ表の本数 (末尾追記のたびに増やす)。
-pub const SHLIB_NFUNC: usize = 124;
+pub const SHLIB_NFUNC: usize = 125;
 
 const _: () = assert!(SHLIB_NFUNC <= OS32_SHLIB_MAX_FUNC);
 
@@ -649,21 +650,20 @@ pub fn is_bound() -> bool {
     unsafe { !(*TABLE.0.get()).is_null() }
 }
 
-/// Fullscreen consumers have no OP_INIT slot / OP_WAIT loop. Reuse the
-/// existing shlib initializer after their input wait or explicit mode change.
-/// This does not reset pools or add an entry / protocol generation (e7).
+/// 所有 GX が生きている間だけ画面を借りる。
+pub unsafe fn borrow_gfx(owner: *mut crate::gfx2::GX) -> i32 {
+    fp::<extern "C" fn(*mut crate::gfx2::GX) -> i32>(E_SHLIB_BORROW)(owner)
+}
+
 pub fn check_gfx() -> i32 {
     unsafe {
-        let init = fp::<extern "C" fn(*mut KernelAPI) -> i32>(E_SHLIB_INIT);
-        let rc = init(crate::api_ptr());
-        if rc < 0 { return rc; }
         let mut info = super::types::ScreenInfo::ZERO;
         fp::<extern "C" fn(*mut super::types::ScreenInfo)>(E_SCREEN_INFO)(&mut info);
         if info.width == 0 || info.height == 0 { super::proto::OS32_ERR_INVAL } else { 0 }
     }
 }
 
-/// Release the shlib CLIENT independently of the static renderer.
+/// 所有 GX を閉じる前に借用を返す。
 pub fn detach_gfx() {
     if is_bound() { unsafe { fp::<extern "C" fn()>(E_GFX_DETACH)(); } }
 }

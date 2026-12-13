@@ -54,7 +54,7 @@ def verify_gdi_build(measure):
         subprocess.run([*cmd, "--", "-Zunpretty=expanded", "-o", expanded],
                        cwd="userland/rust", check=True,
                        env={**os.environ, "OS32_SDK_TARGET": "x86-pc98"})
-        if (".gfx_stats" in expanded.read_text()) != measure:
+        if bool(re.search(r"\.kdebug_call\s*\)\s*\(\s*GFX_STATS_QUERY", expanded.read_text())) != measure:
             raise Failure("gdi_test stats observation")
 
 

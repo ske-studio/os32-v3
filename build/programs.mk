@@ -685,9 +685,8 @@ programs: trim_back_rs_rust
 $(eval $(call DEFINE_RUST_PROGRAM,math_test_rs,userland/diag,))
 $(eval $(call DEFINE_RUST_PROGRAM,font_test,userland/diag,$$(GFX_OBJ)))
 # gshell 配下の GUI アプリは libos32gui_stub をリンクし、描画とウィジェットの本体は
-# 共有ライブラリ /sys/lib/libos32gui.shlib (下) にある。libos32gfx もライブラリ側に
-# 入っているので $(GFX_OBJ) は要らない (C3)。gdi_test だけは libos32gfx_init を
-# 直接呼ぶ単独 GFX プログラムなので従来どおり。
+# 共有ライブラリ /sys/lib/libos32gui.shlib (下) にある。
+# 全画面の gdi_test は所有 GX を直接扱う。
 $(eval $(call DEFINE_RUST_PROGRAM,gui_demo,userland/diag,))
 # v1.2 の client API 試験 (C4): MessageBox/File/Input の modal_result、session_launch、icon16。stub のみ
 $(eval $(call DEFINE_RUST_PROGRAM,v12_api_test,userland/diag,))
@@ -701,7 +700,7 @@ $(eval $(call DEFINE_RUST_PROGRAM,filer,userland/system,))
 $(eval $(call DEFINE_RUST_PROGRAM,edit_gui,userland/system,))
 # ROADMAP v1.4 About dialog (/usr/bin/about.bin)。Start → Programs の about.bin から起動する。
 $(eval $(call DEFINE_RUST_PROGRAM,about,userland/system,))
-$(eval $(call DEFINE_RUST_PROGRAM,gdi_test,userland/diag,$$(GFX_OBJ),$(if $(KDEBUG_MEASURE_FLAG),--features kdebug-measure)))
+$(eval $(call DEFINE_RUST_PROGRAM,gdi_test,userland/diag,$$(GFX2_OBJ),$(if $(KDEBUG_MEASURE_FLAG),--features kdebug-measure)))
 $(eval $(call DEFINE_RUST_PROGRAM,lease_test,userland/diag,))
 $(eval $(call DEFINE_RUST_PROGRAM,gui_bench,userland/diag,))
 

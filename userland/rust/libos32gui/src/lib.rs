@@ -100,7 +100,7 @@ pub mod gapi {
     pub use crate::clip::{clear_base_clip, current_clip, pop_clip, push_clip, set_base_clip};
     pub use crate::draw::{
         base_violation_count, blit, draw_rect, fill_rect, hline, line, measure_text, screen_info,
-        stats, text, vline,
+        text, vline,
     };
     pub use crate::surface::{
         create_surface, create_window_surface, destroy_surface, screen_surface, surface_size,

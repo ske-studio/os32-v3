@@ -7,7 +7,7 @@ use os32api::gfx2::*;
 use os32api::gui::proto::{
     GUI_STYLE_DITHER50, GUI_STYLE_DOTTED, GUI_STYLE_TRANSPARENT_BG, GUI_STYLE_XOR,
 };
-use os32api::gui::types::{Rect, ScreenInfo, Stats, Style, SurfaceId};
+use os32api::gui::types::{Rect, ScreenInfo, Style, SurfaceId};
 use crate::font::AppEngine;
 use os32_font::engine::{Cell as FontCell, Glyph, Resolved};
 use os32_font::raster::PixelSize;
@@ -674,17 +674,6 @@ pub fn measure_text(utf8: &[u8]) -> (i32, i32) {
 
 pub fn screen_info() -> ScreenInfo {
     crate::gstate::screen_info_cached()
-}
-
-/// GUI カウンタ (KAPI v41 `gfx_stats`)。累積。NP21/W では転送量で性能を見積もる。
-pub fn stats() -> Stats {
-    try_stats().unwrap_or(Stats::ZERO)
-}
-
-pub(crate) fn try_stats() -> Option<Stats> {
-    let mut out = Stats::ZERO;
-    let rc = unsafe { (os32api::api().gfx_stats)((&raw mut out).cast()) };
-    (rc == 0).then_some(out)
 }
 
 /// このライブラリが基底未設定の窓面描画を拒んだ累計 (テスト観測用)。

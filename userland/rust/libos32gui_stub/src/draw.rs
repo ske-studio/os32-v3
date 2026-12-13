@@ -5,7 +5,7 @@
 
 use crate::shcall;
 use os32api::gui::stub::{self as sh, style_bits};
-use os32api::gui::types::{Rect, ScreenInfo, Stats, Style, SurfaceId};
+use os32api::gui::types::{Rect, ScreenInfo, Style, SurfaceId};
 
 /// 矩形塗り (契約 G2)。`style.bg` を使う。
 pub fn fill_rect(surface: SurfaceId, rect: Rect, style: Style) {
@@ -120,13 +120,6 @@ pub fn screen_info() -> ScreenInfo {
         &mut info as *mut ScreenInfo
     );
     info
-}
-
-/// GUI カウンタ (契約 G7)。累積。
-pub fn stats() -> Stats {
-    let mut s = Stats::ZERO;
-    shcall!(sh::E_GFX_STATS, extern "C" fn(*mut Stats), &mut s as *mut Stats);
-    s
 }
 
 /// ライブラリが基底未設定の窓面描画を拒んだ累計 (テスト観測用)。

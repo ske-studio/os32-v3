@@ -60,7 +60,7 @@
 //! 13  os32gui_leave_handler
 //! 14  os32gui_commit
 //! 15  os32gui_invalidate
-//! 16  os32gui_client_stats
+//! 16  os32gui_reserved_16
 //! 17  os32gui_trace_tick
 //! 18  os32gui_lease_palette
 //! 19  os32gui_utf8_seq_len
@@ -94,7 +94,7 @@
 //! 44  os32gui_text
 //! 45  os32gui_measure_text
 //! 46  os32gui_screen_info
-//! 47  os32gui_gfx_stats
+//! 47  os32gui_reserved_47
 //! 48  os32gui_base_violation_count
 //!  ---- サーフェス (契約 G3) ----
 //! 49  os32gui_create_surface
@@ -181,6 +181,7 @@
 //! 121 os32gui_font_stats            `font::AppFontStats` を caller buffer へ
 //! 122 os32gui_scroll                窓内の行領域を複写
 //! 123 os32gui_w_textarea_scroll     表示行とキャレットを更新して複写
+//! 124 os32gui_shlib_borrow
 //! ```
 #![allow(clippy::missing_safety_doc)]
 
@@ -216,7 +217,7 @@ core::arch::global_asm!(
 __os32_shlib_header:
     .long   0x42494C53                  /* 0x00 magic  'SLIB'            */
     .long   3                           /* 0x04 version = GUI_PROTO_VERSION */
-    .long   124                         /* 0x08 nfunc                    */
+    .long   125                         /* 0x08 nfunc                    */
     .long   __shlib_data_start          /* 0x0C data_vaddr               */
     .long   __shlib_data_pages          /* 0x10 data_pages               */
     .long   __shlib_text_pages          /* 0x14 text_pages               */
@@ -239,7 +240,7 @@ __os32_shlib_header:
     .long   os32gui_leave_handler               /* 13 */
     .long   os32gui_commit                      /* 14 */
     .long   os32gui_invalidate                  /* 15 */
-    .long   os32gui_client_stats                /* 16 */
+    .long   os32gui_reserved_16                 /* 16 */
     .long   os32gui_trace_tick                  /* 17 */
     .long   os32gui_lease_palette               /* 18 */
     .long   os32gui_utf8_seq_len                /* 19 */
@@ -270,7 +271,7 @@ __os32_shlib_header:
     .long   os32gui_text                        /* 44 */
     .long   os32gui_measure_text                /* 45 */
     .long   os32gui_screen_info                 /* 46 */
-    .long   os32gui_gfx_stats                   /* 47 */
+    .long   os32gui_reserved_47                   /* 47 */
     .long   os32gui_base_violation_count        /* 48 */
     .long   os32gui_create_surface              /* 49 */
     .long   os32gui_destroy_surface             /* 50 */
@@ -347,6 +348,7 @@ __os32_shlib_header:
     .long   os32gui_font_stats                  /* 121 */
     .long   os32gui_scroll                      /* 122 */
     .long   os32gui_w_textarea_scroll           /* 123 */
+    .long   os32gui_shlib_borrow                /* 124 */
     .text
 "#
 );
@@ -483,6 +485,9 @@ macro_rules! gate {
 #[no_mangle]
 pub extern "C" fn os32gui_client_init() -> i32 {
     gate!(os32api::gui::proto::OS32_ERR_VERSION);
+    if !crate::gstate::st().gx.is_null() {
+        return OS32_ERR_BUSY;
+    }
     match client::init() {
         Ok(slot) => slot as i32,
         Err(e) => e.code(),
@@ -605,7 +610,7 @@ pub extern "C" fn os32gui_invalidate(window: u32, rect: Rect) -> i32 {
 }
 
 #[no_mangle]
-pub extern "C" fn os32gui_client_stats(_out: *mut Stats) -> i32 {
+pub extern "C" fn os32gui_reserved_16(_out: *mut Stats) -> i32 {
     os32api::gui::proto::OS32_ERR_NOSYS
 }
 
@@ -874,15 +879,7 @@ pub extern "C" fn os32gui_screen_info(out: *mut ScreenInfo) {
 }
 
 #[no_mangle]
-pub extern "C" fn os32gui_gfx_stats(out: *mut Stats) {
-    gate!();
-    if out.is_null() {
-        return;
-    }
-    if let Some(stats) = crate::draw::try_stats() {
-        unsafe { ptr::write_unaligned(out, stats) }
-    }
-}
+pub extern "C" fn os32gui_reserved_47(_out: *mut Stats) {}
 
 #[no_mangle]
 pub extern "C" fn os32gui_base_violation_count() -> u32 {
@@ -1423,7 +1420,47 @@ pub extern "C" fn os32gui_draw_icon16(surface: u32, x: i32, y: i32, icon: *const
     crate::icon::draw_icon16(SurfaceId(surface), x, y, &ic)
 }
 
-/// Roll back this library instance's CLIENT after either renderer fails.
+const OS32_ERR_BUSY: i32 = -17; // os32_kapi_shared.h
+
+#[no_mangle]
+pub extern "C" fn os32gui_shlib_borrow(owner: *mut os32api::gfx2::GX) -> i32 {
+    use os32api::gfx2::*;
+    use crate::gstate::{st, SurfaceEnt};
+
+    gate!(os32api::gui::proto::OS32_ERR_VERSION);
+    if !st().gx.is_null() || client::is_inited() {
+        return OS32_ERR_BUSY;
+    }
+    let rc = unsafe { gfx2_draw_borrow_display(owner, &mut st().gx) };
+    if rc < 0 { return rc; }
+
+    let mut surf = ptr::null_mut();
+    let mut rc = unsafe { gfx2_draw_screen(st().gx, &mut surf) };
+    if rc == 0 {
+        let (mut sid, mut sg) = (0, 0);
+        let g = st();
+        rc = unsafe { crate::ffi::gx_bound_identity(surf, &mut g.a, &mut g.ag, &mut sid, &mut sg) };
+    }
+    if rc == 0 {
+        let info = crate::gstate::refresh_screen_info();
+        if info.width != 0 && info.height != 0 {
+            let g = st();
+            g.fmt = info.format.into();
+            g.screen_surf = g.alloc(SurfaceEnt {
+                used: true, generation: 0, surf, is_window: true,
+                w: info.width as i16, h: info.height as i16,
+            });
+            if !g.screen_surf.is_null() { return 0; }
+            rc = client::GuiErr::FULL.code();
+        } else {
+            rc = os32api::gui::proto::OS32_ERR_INVAL;
+        }
+    }
+    os32gui_gfx_detach();
+    rc
+}
+
+/// 所有 GX は呼び手が閉じる。
 #[no_mangle]
 pub extern "C" fn os32gui_gfx_detach() {
     gate!();
@@ -1431,6 +1468,8 @@ pub extern "C" fn os32gui_gfx_detach() {
     if !g.gx.is_null() {
         unsafe { os32api::gfx2::gfx2_draw_close(g.gx) };
         g.gx = core::ptr::null_mut();
+        g.screen_surf = SurfaceId::NULL;
+        g.screen_valid = false;
         for i in 0..g.surfaces.len() {
             if g.surfaces[i].used { g.free(i); }
         }

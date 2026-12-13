@@ -140,9 +140,9 @@ fn report(label: &[u8], r: &PassResult) {
         label.as_ptr(), d[I_BUNDLE_HIT] as i32, d[I_BUNDLE_MISS] as i32, d[I_BUNDLE_ERR] as i32);
 }
 
-pub fn run(screen: SurfaceId, sw: i32, sh: i32, mode: &[u8]) -> i32 {
+pub fn run(owner: *mut os32api::gfx2::GX, screen: SurfaceId, sw: i32, sh: i32, mode: &[u8]) -> i32 {
     if mode == b"x87" {
-        return x87(screen);
+        return x87(owner, screen);
     }
     let s: &[u8] = if mode == b"scatter" { SCATTER } else { SEQ };
     let top = esp();
@@ -162,14 +162,10 @@ pub fn run(screen: SurfaceId, sw: i32, sh: i32, mode: &[u8]) -> i32 {
     let warm = pass(screen, s, &starts, n);
     let sub1 = pass(screen, s, &starts, SUBSET);
     let sub2 = pass(screen, s, &starts, SUBSET);
-    unsafe {
-        let a = os32api::api();
-        (a.gfx_add_dirty_rect)(0, 0, sw, sh);
-        (a.gfx_present_dirty)();
-    }
+    let rc = unsafe { os32api::gfx2::gfx2_draw_present(owner, core::ptr::null()) };
     let used = stack_used(top);
     let fin = fstats();
-    os32api::gfx::shutdown();
+    let result = crate::finish(owner, rc == 0);
 
     os32api::kprint!(b"FBENCH n=%d open_t=%d opens=%d open_rc=%d state=%d reason=%d arena=%d\r\n\0",
         n as i32, topen as i32, s1[I_OPENS].wrapping_sub(s0[I_OPENS]) as i32, s1[I_OPEN_RC] as i32,
@@ -183,7 +179,7 @@ pub fn run(screen: SurfaceId, sw: i32, sh: i32, mode: &[u8]) -> i32 {
     report(b"sub600_2\0", &sub2);
     os32api::kprint!(b"FBENCH stack_used=%d (painted %d) arena_allocs=%d alloc_fails=%d\r\n\0",
         used as i32, STACK_PAINT as i32, fin[I_ARENA_ALLOCS] as i32, fin[I_ALLOC_FAILS] as i32);
-    0
+    result
 }
 
 /* ---------------- ⑤ x87 ---------------- */
@@ -201,7 +197,7 @@ fn stenv(e: &mut Env) {
     }
 }
 
-fn x87(screen: SurfaceId) -> i32 {
+fn x87(owner: *mut os32api::gfx2::GX, screen: SurfaceId) -> i32 {
     let cw: u16 = 0x0E7F; /* RC=切捨て、PC=53bit、全例外マスク */
     unsafe {
         core::arch::asm!("fninit", "fldcw word ptr [{0}]", "fld1", "fldz", "fdivp st(1), st", "fstp st(0)",
@@ -215,7 +211,7 @@ fn x87(screen: SurfaceId) -> i32 {
     g::text(screen, 0, 0, "鬱薔薇議機械設定".as_bytes(), Style::new(GUI_COLOR_TEXT, GUI_COLOR_WINDOW));
     stenv(&mut after);
     let s1 = fstats();
-    os32api::gfx::shutdown();
+    if crate::finish(owner, true) != 0 { return 1; }
     let cw_b = before.w[0] & 0xFFFF;
     let cw_a = after.w[0] & 0xFFFF;
     let sw_b = before.w[1] & 0xFFFF;

@@ -8,7 +8,7 @@ use os32api::gui::proto::{
     OS32_ERR_NOSYS, OS32_ERR_STALE, OS32_ERR_VERSION,
 };
 use os32api::gui::stub as sh;
-use os32api::gui::types::{Rect, Stats};
+use os32api::gui::types::{Rect};
 
 /* SHM の GUI 予約領域と取り込み tick 表 (契約 P2)。値だけなので写す。 */
 pub use os32api::gui::proto::GUI_SHM_OFFSET;
@@ -208,20 +208,6 @@ pub fn invalidate(window: u32, rect: Rect) -> GuiResult<()> {
     ))
 }
 
-/// カウンタ (契約 G7)。
-pub fn stats() -> GuiResult<Stats> {
-    let mut out = Stats::ZERO;
-    let r = shcall!(
-        sh::E_CLIENT_STATS,
-        extern "C" fn(*mut Stats) -> i32,
-        &mut out as *mut Stats
-    );
-    if r < 0 {
-        Err(GuiErr(r))
-    } else {
-        Ok(out)
-    }
-}
 
 /// 取り込み tick (契約 P2)。
 pub fn trace_tick(serial: u16) -> Option<u16> {

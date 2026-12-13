@@ -95,8 +95,6 @@ def sym_to_const(sym):
     special = {
         'os32gui_shlib_init': 'E_SHLIB_INIT',
         'os32gui_client_init': 'E_CLIENT_INIT',
-        'os32gui_client_stats': 'E_CLIENT_STATS',
-        'os32gui_gfx_stats': 'E_GFX_STATS',
     }
     if sym in special:
         return special[sym]

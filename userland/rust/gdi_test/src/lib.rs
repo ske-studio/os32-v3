@@ -1,12 +1,12 @@
 /*
  * gdi_test — G 描画 API (票 C1) の目視確認 + ゲート G1 用テストプログラム
  *
- * 契約 G の G API **だけ** で描く (libos32gfx を直接叩かない):
+ * 所有 GX の画面で契約 G の描画を確認する:
  *   - G6 の 16 色見本 (役割名つき)
  *   - Style.flags 4 種 (TRANSPARENT_BG / XOR / DOTTED / DITHER50) の見本
  *   - 文字 (ANK / 漢字 / 混在)
  *   - クリップの入れ子 (push_clip / pop_clip)
- *   - stats() の表示 (全画面 1 present で present_bytes を確認)
+ *   - 計測時のカウンタ表示 (全画面 1 present で present_bytes を確認)
  *
  * crt0 から main(argc, argv, api) として呼ばれる。
  */
@@ -28,6 +28,8 @@ use libos32gui::gapi as g;
 use os32api::gui::proto::*;
 use os32api::gui::types::{Rect, Style, SurfaceId};
 use os32api::KernelAPI;
+use os32api::gfx2::*;
+use os32api::gui::stub;
 
 fn r(x: i32, y: i32, w: i32, h: i32) -> Rect {
     Rect::new(x as i16, y as i16, w as i16, h as i16)
@@ -92,17 +94,10 @@ fn is_dark(idx: usize) -> bool {
     matches!(idx, 0 | 1 | 2 | 3 | 8 | 9 | 12 | 13)
 }
 
-// Both C instances roll back when either attachment fails.
-fn check_both_gfx() -> bool {
-    let shlib_rc = os32api::gui::stub::check_gfx();
-    let static_rc = os32api::gfx::check();
-    if shlib_rc < 0 || static_rc < 0 {
-        os32api::gfx::detach();
-        os32api::gui::stub::detach_gfx();
-        false
-    } else {
-        true
-    }
+fn finish(owner: *mut GX, ok: bool) -> i32 {
+    stub::detach_gfx();
+    let rc = unsafe { gfx2_draw_close(owner) };
+    if ok && rc == 0 { 0 } else { 1 }
 }
 
 #[no_mangle]
@@ -132,24 +127,14 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, api: *mut KernelAPI) -
         return 0;
     }
 
-    unsafe {
-        let a = os32api::api();
-
-        /* GFX モード初期化 (400 ライン)。libos32gfx を通す。 */
-        os32api::gfx::libos32gfx_init(api);
-
-        /* G6 の 16 色を実機パレットへ (gshell が本来やる。単体テストなので自前で入れる)。 */
-        let mut i = 0;
-        while i < 16 {
-            let c = GUI_SYSTEM_PALETTE[i];
-            (a.gfx_set_palette)(i as i32, c.r, c.g, c.b);
-            i += 1;
-        }
-    }
-
-    if !check_both_gfx() {
-        os32api::gfx::shutdown();
-        return 1;
+    let mut owner = core::ptr::null_mut();
+    if unsafe { gfx2_draw_enter(0, &mut owner) } < 0 { return 1; }
+    let rgb = GUI_SYSTEM_PALETTE.map(|c| ((c.r as u32) << 16 | (c.g as u32) << 8 | c.b as u32) * 17);
+    let mut dst = core::ptr::null_mut();
+    if unsafe { gfx2_draw_palette(owner, 0, 16, rgb.as_ptr()) } < 0
+        || unsafe { gfx2_draw_screen(owner, &mut dst) } < 0
+        || unsafe { stub::borrow_gfx(owner) } < 0 || stub::check_gfx() < 0 {
+        return finish(owner, false);
     }
 
     /* 画面能力を信じる (640×400 を決め打ちしない、G5)。 */
@@ -166,12 +151,14 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, api: *mut KernelAPI) -
         let a1 = unsafe { cstr(*argv.add(1)) };
         if a1 == b"font" {
             let a2 = unsafe { cstr(*argv.add(2)) };
-            return fontbench::run(screen, sw, sh, a2);
+            return fontbench::run(owner, screen, sw, sh, a2);
         }
     }
 
     /* 背景 = DESKTOP。 */
-    g::fill_rect(screen, r(0, 0, sw, sh), Style::new(0, GUI_COLOR_DESKTOP));
+    let area = GXRect { x: 0, y: 0, w: sw, h: sh };
+    let bg = GXColor { kind: GX_COLOR_INDEX, value: GUI_COLOR_DESKTOP.into() };
+    if unsafe { gfx2_draw_fill(dst, area, bg) } < 0 { return finish(owner, false); }
 
     /* タイトル。 */
     g::fill_rect(screen, r(0, 0, sw, 20), Style::new(0, GUI_COLOR_TITLE_ACTIVE));
@@ -190,31 +177,25 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, api: *mut KernelAPI) -
     draw_edge_clip_checks(screen, sw, sh);
 
     /* --- 全画面を 1 回だけ present。present_bytes を測る基準 (H1)。 --- */
-    unsafe {
-        let a = os32api::api();
-        (a.gfx_add_dirty_rect)(0, 0, sw, sh);
-        (a.gfx_present_dirty)();
+    if unsafe { gfx2_draw_present(owner, core::ptr::null()) } < 0 {
+        return finish(owner, false);
     }
 
     #[cfg(feature = "kdebug-measure")]
-    draw_stats(screen, sw, sh);
+    draw_stats(owner, screen, sw, sh);
 
-    /* キー待ち → テキスト画面復帰。 */
-    unsafe {
-        let a = os32api::api();
-        (a.kbd_getchar)();
-    }
-    let ready = check_both_gfx();
-    os32api::gfx::shutdown();
-    if ready { 0 } else { 1 }
+    unsafe { (os32api::api().kbd_getchar)(); }
+    finish(owner, true)
 }
 
 #[cfg(feature = "kdebug-measure")]
-fn draw_stats(screen: SurfaceId, sw: i32, sh: i32) {
-    use os32api::gui::types::Stats;
-    /* この時点の stats を読む = 全画面 1 present ぶん (期待 present_bytes=128000)。 */
+fn draw_stats(owner: *mut GX, screen: SurfaceId, sw: i32, sh: i32) {
+    use os32api::gui::types::{Stats, GFX_STATS_QUERY};
     let mut s1 = Stats::ZERO;
-    if unsafe { (os32api::api().gfx_stats)((&raw mut s1).cast()) } == 0 {
+    if unsafe {
+        (os32api::api().kdebug_call)(GFX_STATS_QUERY, (&raw mut s1).cast(),
+                                     core::mem::size_of::<Stats>() as u32)
+    } == 0 {
         /* tvram にも出す (機械可読。ゲートはここを読む)。 */
         unsafe {
             let a = os32api::api();
@@ -238,11 +219,8 @@ fn draw_stats(screen: SurfaceId, sw: i32, sh: i32) {
         let line_y = sh - 16;
         g::fill_rect(screen, r(0, line_y, sw, 16), Style::new(0, GUI_COLOR_WINDOW));
         g::text(screen, 6, line_y, b.as_slice(), Style::new(GUI_COLOR_TEXT, GUI_COLOR_WINDOW));
-        unsafe {
-            let a = os32api::api();
-            (a.gfx_add_dirty_rect)(0, line_y, sw, 16);
-            (a.gfx_present_dirty)();
-        }
+        let line = GXRect { x: 0, y: line_y, w: sw, h: 16 };
+        unsafe { gfx2_draw_present(owner, &line) };
     }
 }
 
