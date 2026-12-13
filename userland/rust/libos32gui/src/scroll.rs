@@ -28,6 +28,18 @@ pub fn scroll(window: u32, rect: Rect, dx: i16, dy: i16) -> GuiResult<()> {
             if rc < 0 {
                 return Err(GuiErr(rc));
             }
+            // WM がまだ知らない損傷は、対で切った移動先も再描画する。
+            let damage = &mut crate::uistate::s().damage;
+            let from = Rect::new(src.x as i16, src.y as i16, w as i16, h as i16);
+            for i in 0..damage.len {
+                let d = damage.items[i];
+                if d.window == window {
+                    let r = d.rect.intersect(&from);
+                    if !r.is_empty() {
+                        damage.push(window, Rect::new(r.x + dx, r.y + dy, r.w, r.h));
+                    }
+                }
+            }
         }
         client::flush()?;
         client::write_req(&GuiReqScroll {

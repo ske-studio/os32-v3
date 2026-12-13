@@ -27,11 +27,12 @@ fn index(value: u8) -> GXColor {
 pub(crate) struct Painter {
     dst: *mut GXSurface,
     clip: Rect,
+    offscreen: bool,
 }
 
 impl Painter {
     pub(crate) fn from_target(t: &Target) -> Painter {
-        Painter { dst: st().surfaces[t.idx].surf, clip: t.clip }
+        Painter { dst: st().surfaces[t.idx].surf, clip: t.clip, offscreen: t.offscreen }
     }
 
     fn in_clip(&self, x: i32, y: i32) -> bool {
@@ -41,8 +42,8 @@ impl Painter {
     pub(crate) fn put(&self, x: i32, y: i32, color: u8) {
         if self.in_clip(x, y) {
             let r = GXRect { x, y, w: 1, h: 1 };
-            // PUT は転送形式の生画素。TrueColor は GX に番号色を変換させる。
-            if st().fmt == 1 {
+            // bitmap の透過鍵だけはパレット外でも生の番号を書き込む。
+            if self.offscreen && color == 255 {
                 unsafe { gfx2_draw_put(self.dst, r, (&color as *const u8).cast(), 1) };
             } else {
                 unsafe { gfx2_draw_fill(self.dst, r, index(color)) };
@@ -51,7 +52,15 @@ impl Painter {
     }
 
     fn fill_solid(&self, rc: Rect, color: u8) {
-        unsafe { gfx2_draw_fill(self.dst, gx_rect(rc), index(color)) };
+        if self.offscreen && color == 255 {
+            for y in i32::from(rc.y)..rc.bottom() {
+                for x in i32::from(rc.x)..rc.right() {
+                    self.put(x, y, color);
+                }
+            }
+        } else {
+            unsafe { gfx2_draw_fill(self.dst, gx_rect(rc), index(color)) };
+        }
     }
 
     fn xor_rect(&self, rc: Rect, color: u8) {

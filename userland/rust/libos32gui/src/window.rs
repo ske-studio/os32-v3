@@ -332,7 +332,7 @@ pub(crate) fn resubmit(id: u32) -> GuiResult<()> {
 
 pub(crate) fn resize(id: u32, w: i16, h: i16) -> GuiResult<()> {
     let (i, old) = bound_surface(id)?;
-    let surf = crate::surface::create(w, h)?;
+    let surf = crate::surface::create(w, h, true)?;
     if let Err(err) = bind(GUI_OP_WIN_RESIZE, id, surf, w, h) {
         unsafe { gfx2_draw_free(surf) };
         return Err(err);

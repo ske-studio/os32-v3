@@ -164,6 +164,13 @@ pub fn run_vt(vt: *const AppVTable, this: *mut c_void, ui: &mut Ui) -> GuiResult
     loop {
         let p = client::poll(&mut buf)?;
 
+        // POLL が返した時点で全 PAINT が issued。入力が先でも scroll の前に把握する。
+        for ev in &buf[..p.count] {
+            if ev.kind == GUI_EV_PAINT && s().win_slot(ev.window).is_some() {
+                s().paint.push(ev.window, to_rect(ev.rect()));
+            }
+        }
+
         /* 取りこぼしは受け取った周だけ「入力状態を未知」にする (契約 T3)。 */
         s().input_unknown = p.overflow;
         if p.overflow {
@@ -285,9 +292,7 @@ fn dispatch(app: &VApp, ui: &mut Ui, ev: &GuiEvent) {
     app.on_raw(ui, ev);
 
     match ev.kind {
-        GUI_EV_PAINT => {
-            s().paint.push(win, to_rect(ev.rect()));
-        }
+        GUI_EV_PAINT => {}
         GUI_EV_CONFIGURE => {
             window::on_configure(win, to_rect(ev.rect()));
             app.on_configure(ui, win);

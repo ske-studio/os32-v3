@@ -57,10 +57,17 @@ static int child(void)
 
     header = load(product_image, product_end);
     entries = NULL;
-    if (!header || header[1] != PRODUCT_EXPORT_VERSION || header[2] != PRODUCT_EXPORT_COUNT ||
+    if (!header || header[1] != PRODUCT_EXPORT_VERSION || header[2] != PRODUCT_EXPORT_COUNT) return 1;
+    /* Slot 37 (current_clip) is gated and reads no device state. */
+    void (*current_clip)(void *) = (void *)header[8 + 37];
+    u32 clip[] = {1, ~0u, ~0u, 2};
+    current_clip(clip + 1);
+    if (clip[0] != 1 || clip[1] != ~0u || clip[2] != ~0u || clip[3] != 2 ||
         mpeg_bind(MEM_SHLIB_BASE, PRODUCT_EXPORT_VERSION, PRODUCT_EXPORT_COUNT,
                   OS32_SHLIB_PROTOCOL, &api, &entries) || entries != header + 8 || attached != 0 || heap_used != 0)
         return 1;
+    current_clip(clip + 1);
+    if (clip[0] != 1 || clip[1] || clip[2] || clip[3] != 2 || attached || heap_used) return 4;
     /* 6f: the product child must bind v4/126, initialize through slot 0,
      * execute the real slot 125 after retiring the prefix and read back the
      * destination plane (93, with the untouched bytes preserving sentinels). */

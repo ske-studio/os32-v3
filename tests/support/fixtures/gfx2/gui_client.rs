@@ -55,7 +55,20 @@ unsafe extern "C" fn gui(op: u32, arg: u32) -> i32 {
                 return COMMIT;
             }
         }
-        5 => return INVALID,
+        5 | 82 => {
+            let req = slot().add(GUI_SLOT_REQ_OFF);
+            let r = req.cast::<GuiReqInvalidate>().read_unaligned();
+            if arg != 0 || (r.window, r.rect.x, r.rect.y, r.rect.w, r.rect.h) != (10, 2, 3, 20, 10) {
+                return -90;
+            }
+            if op == 5 {
+                return INVALID;
+            }
+            let scroll = req.cast::<GuiReqScroll>().read_unaligned();
+            if (scroll.dx, scroll.dy) != (2, -2) {
+                return -91;
+            }
+        }
         16 => return WIN as i32,
         22 => resp.cast::<GuiRespRect>().write_unaligned(GuiRespRect {
             result: 0,

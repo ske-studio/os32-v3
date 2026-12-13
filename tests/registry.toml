@@ -23871,16 +23871,20 @@ sources = [
   "userland/rust/libos32gui/src", "userland/rust/libos32gui/Cargo.toml",
   "sdk/rust/os32api/src", "userland/lib/font/src",
   "sdk/rust/i686-os32-none.json", "sdk/rust/powerpc-os32-none.json", "sdk/rustc_stamp.py",
+  "tests/support/fixtures/gfx2/gui_pixels.c", "tests/support/fixtures/gfx2/gui_pixels.rs",
+  "userland/lib/gfx/v2", "lib/gfx2_pixel.h", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gfx2_fmt.h",
+  "tools/ops/kernel_includes.py",
   "tests/support/fixtures/gfx2/gui_client.rs", "tests/support/fixtures/input_policy/entry.S",
   "tests/support/media.py",
 ]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "詳細8 §2.6 の client の INIT、窓の BIND・交換・回収、COMMIT の順と再送、SCROLL の失敗時の再描画を両 endian で観測する。"
-limits = "GUI スロットと GX は模型。実画素、ゲスト表示、M2b-4 の共通 POLL は対象外。"
+expect = "詳細8 §2.6 の client の INIT、窓の BIND・交換・回収、COMMIT の順と再送、SCROLL の失敗時の再描画・PAINT と損傷の保持、GX の PUT・MONO・鍵付き COPY の画素を両 endian で観測する。"
+limits = "GUI スロットと KAPI は模型。順序試験の GX は模型、画素試験は実 GX。ゲスト表示、M2b-4 の共通 POLL は対象外。"
 gates = ["push", "main"]
 mutations = [
+  { id = "client_pending_paint", config = "pc98", when = "after_build", replace = "userland/rust/libos32gui/src/widget_scroll.rs", old = "p.window == w.window", new = "p.window == 0", fail = "GUI client failed rc=25" },
   { id = "client_commit_zero", config = "pc98", when = "after_build", replace = "userland/rust/libos32gui/src/client.rs", old = "commit_one(win.id)?;", new = "commit_one(0)?;", fail = "GUI client failed rc=8" },
   { id = "client_skip_invalidate", config = "pc98", when = "after_build", replace = "userland/rust/libos32gui/src/scroll.rs", old = "client::invalidate(window, rect)?;", new = "let _ = rect;", fail = "GUI client failed rc=14" },
   { id = "client_free_candidate", config = "powermac", when = "after_build", replace = "userland/rust/libos32gui/src/window.rs", old = "gfx2_draw_free(old.surf)", new = "gfx2_draw_free(surf)", fail = "GUI client failed rc=5" },

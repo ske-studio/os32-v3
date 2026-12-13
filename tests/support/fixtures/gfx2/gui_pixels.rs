@@ -1,0 +1,249 @@
+//! Real Painter and GX, with a one-window WM model for issued and pending damage.
+use crate::{app, client, shlib::*, uistate::s, widget, window};
+use core::mem::{size_of, MaybeUninit};
+use os32api::{
+    gui::{
+        proto::*,
+        stub::*,
+        types::{Rect, SurfaceId},
+    },
+    KernelAPI,
+};
+
+extern "C" {
+    fn install_gx(api: *mut KernelAPI);
+    fn pixel(sid: u32, x: u32, y: u32) -> u32;
+}
+static mut SLOT: [u8; GUI_SLOT_SIZE] = [0; GUI_SLOT_SIZE];
+static mut ISSUED: bool = false;
+static mut DISPLAY: u32 = 0;
+static mut SCROLLS: u32 = 0;
+static mut INVALIDATED: bool = false;
+static mut MOVED: bool = false;
+static mut ROUND: u32 = 0;
+
+unsafe extern "C" fn gui(op: u32, arg: u32) -> i32 {
+    let slot = (&raw mut SLOT).cast::<u8>();
+    let resp = slot.add(GUI_SLOT_RESP_OFF);
+    match op {
+        1 => resp.cast::<GuiRespInit>().write_unaligned(GuiRespInit {
+            adapter: 7,
+            adapter_gen: 9,
+            fmt: 3,
+        }),
+        16 => return 10,
+        22 => resp.cast::<GuiRespRect>().write_unaligned(GuiRespRect {
+            result: 0,
+            rect: GuiRect16 {
+                x: 0,
+                y: 0,
+                w: 80,
+                h: 60,
+            },
+        }),
+        2 => {
+            ROUND += 1;
+            if ROUND > 2 {
+                return -20;
+            }
+            let ring = slot.add(GUI_SLOT_RING_OFF).cast::<GuiEvent>();
+            let mut ev = GuiEvent {
+                kind: GUI_EV_PAINT,
+                sub: 0,
+                serial: 1,
+                window: 10,
+                payload: [0; 8],
+            };
+            if ROUND == 1 {
+                ring.write_unaligned(GuiEvent {
+                    kind: GUI_EV_KEY,
+                    ..ev
+                });
+                ev.payload
+                    .as_mut_ptr()
+                    .cast::<GuiRect16>()
+                    .write_unaligned(GuiRect16 {
+                        x: 70,
+                        y: 50,
+                        w: 1,
+                        h: 1,
+                    });
+                ring.add(1).write_unaligned(ev);
+                ISSUED = true;
+                return 2;
+            }
+            if MOVED {
+                ev.payload
+                    .as_mut_ptr()
+                    .cast::<GuiRect16>()
+                    .write_unaligned(GuiRect16 {
+                        x: 5,
+                        y: 6,
+                        w: 1,
+                        h: 1,
+                    });
+                ring.add(2).write_unaligned(ev);
+                return 1;
+            }
+        }
+        4 if arg == 10 && ISSUED => {
+            DISPLAY = pixel(1, 70, 50);
+            ISSUED = false;
+        }
+        5 => {
+            let d = slot
+                .add(GUI_SLOT_REQ_OFF)
+                .cast::<GuiReqInvalidate>()
+                .read_unaligned();
+            let r = Rect::new(d.rect.x, d.rect.y, d.rect.w, d.rect.h);
+            if d.window == 10 {
+                if SCROLLS == 0 {
+                    INVALIDATED |= r.contains(2, 2);
+                } else {
+                    MOVED |= r.contains(5, 6);
+                }
+            }
+        }
+        82 => SCROLLS += 1,
+        _ => {}
+    }
+    0
+}
+
+struct Input(WidgetId);
+impl App for Input {
+    fn on_raw(&mut self, _: &mut Ui, ev: &GuiEvent) {
+        if ev.kind == GUI_EV_KEY {
+            let _ = widget::textarea_scroll(self.0, 1, &[], -1, 0);
+        }
+    }
+    fn on_paint(&mut self, _: &mut Ui, _: u32, surface: SurfaceId, rect: Rect) {
+        os32gui_fill_rect(surface.raw(), rect, 2 << 8);
+    }
+    fn after_commit(&mut self, _: &mut Ui) {
+        s().quit = true;
+    }
+}
+
+unsafe extern "C" fn no_font(_: u32) -> *mut u8 {
+    core::ptr::null_mut()
+}
+unsafe extern "C" fn ank(_: u8, out: *mut u8) {
+    out.write_bytes(0x80, 16);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn probe() -> i32 {
+    extern "C" fn unexpected() {
+        loop {}
+    }
+    let mut k = MaybeUninit::<KernelAPI>::uninit();
+    for i in 0..size_of::<KernelAPI>() / 4 {
+        k.as_mut_ptr()
+            .cast::<usize>()
+            .add(i)
+            .write(unexpected as *const () as usize);
+    }
+    let api = k.assume_init_mut();
+    api.version = os32api::KAPI_VERSION;
+    api.gui_call = gui;
+    api.shm_base = ((&raw mut SLOT) as u32).wrapping_sub(GUI_SHM_OFFSET);
+    api.mem_alloc = no_font;
+    api.kcg_read_ank = ank;
+    install_gx(api);
+    if os32gui_shlib_init(api) != 0
+        || os32gui_client_init() != 0
+        || window::create_raw(&core::mem::zeroed()) != Ok(10)
+    {
+        return 20;
+    }
+    crate::gstate::st().screen_valid = true;
+    let dst = window::surface_of(10).raw();
+    let bitmap = os32gui_create_surface(3, 1);
+    let bounds = Rect::new(0, 0, 80, 60);
+    os32gui_set_base_clip(dst, bounds);
+    os32gui_fill_rect(dst, bounds, 4 << 8);
+    for (x, c) in [0, 255, 2].into_iter().enumerate() {
+        os32gui_line(bitmap, x as i32, 0, x as i32, 0, c);
+    }
+    os32gui_blit(dst, 0, 0, bitmap, Rect::new(0, 0, 3, 1));
+    os32gui_text(dst, 0, 20, b"\\".as_ptr(), 1, 1 | (2 << 8));
+    os32gui_clear_base_clip();
+    if client::flush().is_err() || pixel(2, 1, 0) != 255 {
+        return 21;
+    }
+    if (pixel(1, 0, 0), pixel(1, 1, 0), pixel(1, 2, 0)) != (0, 0x7700, 0x770000) {
+        return 22;
+    }
+    if (pixel(1, 0, 20), pixel(1, 1, 20)) != (0x77, 0x770000) {
+        return 23;
+    }
+
+    let Ok(id) = widget::textarea() else {
+        return 24;
+    };
+    let w = &mut s().widgets[widget::resolve(id).unwrap()];
+    w.window = 10;
+    w.rect = Rect::new(0, 0, 40, 40);
+    let mut input = Input(id);
+    let mut run = || {
+        app::run_vt(
+            &vtable_of::<Input>(),
+            (&raw mut input).cast(),
+            &mut Ui::new(),
+        )
+    };
+    if run().is_err() || DISPLAY != 0x770000 || SCROLLS != 0 || !INVALIDATED {
+        return 25;
+    }
+
+    // A stale green source is moved before the original damage reaches WM.
+    os32gui_set_base_clip(dst, bounds);
+    os32gui_fill_rect(dst, Rect::new(5, 6, 1, 1), 1 << 8);
+    os32gui_clear_base_clip();
+    s().damage.push(10, Rect::new(3, 8, 1, 1));
+    if os32gui_scroll(10, Rect::new(2, 3, 20, 10), 2, -2) != 0
+        || SCROLLS != 1
+        || pixel(1, 5, 6) != 0x7700
+    {
+        return 26;
+    }
+    app::flush_damage();
+    s().quit = false;
+    if run().is_err() || pixel(1, 5, 6) != 0x770000 {
+        return 27;
+    }
+
+    crate::gstate::st().fmt = 1;
+    let planar = os32gui_create_window_surface(bounds);
+    os32gui_set_base_clip(planar, bounds);
+    os32gui_fill_rect(planar, bounds, 7 << 8);
+    os32gui_line(planar, 0, 0, 3, 3, 16);
+    os32gui_hline(planar, 0, 4, 4, 255 | ((GUI_STYLE_DOTTED as u32) << 16));
+    os32gui_fill_rect(
+        planar,
+        Rect::new(0, 5, 2, 1),
+        0xff10 | ((GUI_STYLE_DITHER50 as u32) << 16),
+    );
+    if client::flush().is_err() || (0..6).any(|y| (0..4).any(|x| pixel(3, x, y) != 7)) {
+        return 28;
+    }
+    0
+}
+use os32api::cfg::CfgDb;
+#[no_mangle]
+extern "C" fn unicode_to_ank(_: u32) -> u8 {
+    0
+}
+#[no_mangle]
+extern "C" fn cfg_open(_: *mut *mut CfgDb, _: i32) -> i32 {
+    -1
+}
+#[no_mangle]
+extern "C" fn cfg_close(_: *mut CfgDb) -> i32 {
+    -1
+}
+#[no_mangle]
+extern "C" fn cfg_get_int(_: *mut CfgDb, _: *const u8, _: *const u8, d: i32) -> i32 {
+    d
+}
