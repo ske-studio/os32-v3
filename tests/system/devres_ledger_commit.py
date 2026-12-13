@@ -6,6 +6,6 @@ from tests.support.kselftest_host import host_check
 
 if __name__ == "__main__":
     host_check("devres_ledger_commit", ["sys/kern/mm/physmem.c"],
-               cflags=["-Wl,--defsym=__kernel_resident_end=0x375000",
+               cflags=["-fsanitize=shift-exponent", "-Wl,--defsym=__kernel_resident_end=0x375000",
                        "-Wl,--defsym=__ledger_fixed_start=0x17d000",
                        "-Wl,--defsym=__ledger_fixed_end=0x180000"])

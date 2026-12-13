@@ -11171,7 +11171,7 @@ x86_seconds = { pc98 = 3 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/kern/mm/pgalloc_owner.inc", "sys/kern/mm/physmem.c", "sys/kern/mm/pgalloc.c", "sys/kern/mm/pgalloc_resource.inc", "sys/include/device_reservation.h", "tests/support/fixtures/gfx2/pgalloc_host_fixture.h", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/pgalloc_pin.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/kern/mm/pgalloc_owner.inc", "sys/kern/mm/physmem.c", "sys/kern/mm/pgalloc.c", "sys/platform/pc98/platform_ledger.h", "sys/kern/mm/pgalloc_resource.inc", "sys/include/device_reservation.h", "tests/support/fixtures/gfx2/pgalloc_host_fixture.h", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/pgalloc_pin.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -11191,7 +11191,7 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/kern/mm/pgalloc_owner.inc", "sys/kern/mm/physmem.c", "sys/kern/mm/pgalloc.c", "sys/kern/mm/pgalloc_resource.inc", "sys/include/device_reservation.h", "tests/support/fixtures/gfx2/pgalloc_host_fixture.h", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/pgalloc_pin.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/kern/mm/pgalloc_owner.inc", "sys/kern/mm/physmem.c", "sys/kern/mm/pgalloc.c", "sys/platform/pc98/platform_ledger.h", "sys/kern/mm/pgalloc_resource.inc", "sys/include/device_reservation.h", "tests/support/fixtures/gfx2/pgalloc_host_fixture.h", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/pgalloc_pin.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -15088,6 +15088,7 @@ sources = [
   "sys/kern/mm/pgalloc_surface.inc",
   "sys/kern/mm/physmem.c",
   "sys/kern/mm/physmem.h",
+  "sys/platform/pc98/platform_ledger.h",
   "tests/support/fixtures/fm_control/check.h",
   "tests/support/fixtures/gfx2/pgalloc_host_fixture.h",
   "tests/support/fixtures/install_replace/start.S",
@@ -15109,6 +15110,7 @@ mutations = [
   { id = "devres_accept_probe", config = "pc98", when = "after_build", replace = "sys/kern/mm/pgalloc_resource.inc", old = "if (!verified_width(r, 1))", new = "if (r->width_basis != LEDGER_WB_PROBE_UNVERIFIED && !verified_width(r, 1))", fail = "PROBE width" },
   { id = "devres_truncate", config = "pc98", when = "after_build", replace = "sys/kern/mm/pgalloc_resource.inc", old = "r->res_mask = s[i].res;", new = "r->res_mask = (u16)s[i].res;", fail = "mask31" },
   { id = "devres_rid_limit", config = "pc98", when = "after_build", replace = "sys/kern/mm/pgalloc_resource.inc", old = "t.res >= LEDGER_MAX_RESOURCES", new = "t.res >= LEDGER_MAX_RESOURCES - 1", fail = "endpoints" },
+  { id = "devres_rid32", config = "pc98", when = "after_build", replace = "sys/kern/mm/pgalloc_resource.inc", old = "t.res >= LEDGER_MAX_RESOURCES", new = "t.res > LEDGER_MAX_RESOURCES", fail = "rid32 shift" },
   { id = "devres_early_publish", config = "pc98", when = "after_build", replace = "sys/kern/mm/pgalloc_resource.inc", old = "rc = reserve_spans(owner, spans, n, pending);", new = "ledger_resources[spans[0].res] = pending[0]; rc = reserve_spans(owner, spans, n, pending);", fail = "atomic ledger" },
 ]
 
@@ -16079,7 +16081,7 @@ x86_seconds = { pc98 = 50 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D4_DESIGN.md", section = "5　順序 + host の fixture の試験" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/video_snapshot.c", "sys/kern/mm/pgalloc.c", "sys/kern/mm/pgalloc_resource.inc", "sys/include/device_reservation.h", "sys/kern/mm/pgalloc_owner.inc", "sys/kern/mm/pgalloc.h", "sys/kern/mm/physmem.c", "tests/support/fixtures/gfx2/pgalloc_host_fixture.h", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video.h", "lib/gfx2_video.h", "sdk/include/os32/os32_gfx2_video.h", "sys/include/redir_access.h", "sys/hal/gfx/v2/session_palette.c", "lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/v2/session.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_hal2.h", "sdk/include/os32/os32_gfx2.h", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/transfer_rows.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/vram_heap.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "lib/divdi3.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/v1_shim.c", "tests/support/fixtures/gfx2/gfx2_backing.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_video_order.c", "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/hal/gfx/v2/video_snapshot.c", "sys/kern/mm/pgalloc.c", "sys/platform/pc98/platform_ledger.h", "sys/kern/mm/pgalloc_resource.inc", "sys/include/device_reservation.h", "sys/kern/mm/pgalloc_owner.inc", "sys/kern/mm/pgalloc.h", "sys/kern/mm/physmem.c", "tests/support/fixtures/gfx2/pgalloc_host_fixture.h", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video.h", "lib/gfx2_video.h", "sdk/include/os32/os32_gfx2_video.h", "sys/include/redir_access.h", "sys/hal/gfx/v2/session_palette.c", "lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/v2/session.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_hal2.h", "sdk/include/os32/os32_gfx2.h", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/transfer_rows.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/vram_heap.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "lib/divdi3.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/v1_shim.c", "tests/support/fixtures/gfx2/gfx2_backing.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_video_order.c", "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []

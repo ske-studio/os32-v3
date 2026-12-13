@@ -8,6 +8,14 @@ static void _stop(void) { check(0, "unexpected stop"); }
 #include "sys/kern/mm/pgalloc.c"
 #include "../gfx2/pgalloc_host_fixture.h"
 
+/* 境界変異でも 32 bit のシフトを実行する前に止める。 */
+void __ubsan_handle_shift_out_of_bounds(void *data, void *value, void *count)
+{
+    (void)data;
+    (void)value;
+    check(0, (u32)count == 32 ? "rid32 shift" : "invalid shift");
+}
+
 static int boot = 1;
 int paging_boot_context(void) { return boot; }
 void kprintf(unsigned char a, const char *f, ...) { (void)a; (void)f; }
@@ -83,6 +91,9 @@ static void legacy(void)
     struct ledger_span s = {6000, 6002, LEDGER_SPAN_MMIO, rid};
     check(!ledger_reserve_set(owner, &s, 1), "legacy upper");
     s.res = 32;
+    /* 有効な候補を渡し、境界変異が表外の幅検査で隠れないようにする。 */
+    r.width_basis = LEDGER_WB_SIZING;
+    check(reserve_spans(owner, &s, 1, &r) == DEVRES_E_CONFLICT, "rid32 pending");
     check(!ledger_reserve_set(owner, &s, 1), "rid32");
 }
 
