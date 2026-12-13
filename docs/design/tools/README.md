@@ -134,6 +134,7 @@ map の LOAD 一覧・各 .o の size・最終 ELF・KMOD header を照合する
 - [tools/raster_splash_asset](raster_splash_asset.md)
 - [deploy_protect](deploy_protect.md)
 - [gui_gate](gui_gate.md)
+- [ppc_gui_accept](ppc_gui_accept.md)
 - [mk_blank_nhd](mk_blank_nhd.md)
 - [mk_settings_db](mk_settings_db.md)
 - [mkpkg](mkpkg.md)

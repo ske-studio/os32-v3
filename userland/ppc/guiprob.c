@@ -144,6 +144,127 @@ static int window(const char *name, int x, int y)
 
 #ifdef C_GUI_ACCEPT
 #include "guiprob_exclusive.h"
+
+#ifdef __PPC__
+#include "os32/os32_gfx2_draw.h"
+
+/* Existing static client entries outside the small C header. */
+extern int os32gui_set_base_clip(u32 surface, GuiRect16 rect);
+extern void os32gui_clear_base_clip(void);
+extern int os32gui_invalidate(u32 window, GuiRect16 rect);
+extern int os32gui_win_resize(u32 window, int w, int h);
+
+static int paint(u32 id, GuiRect16 area, GuiRect16 fill, int color, int resized)
+{
+    GuiEvent events[GUI_RING_CAPACITY];
+    int configured = 0;
+    for (;;) {
+        if (os32gui_wait(1) < 0) return 0;
+        int n = os32gui_poll(events, GUI_RING_CAPACITY, NULL, NULL);
+        if (n < 0) return 0;
+        for (int i = 0; i < n; i++) {
+            GuiEvent *e = &events[i];
+            if (e->window != id) continue;
+            GuiRect16 r = e->payload.rect;
+            if (e->kind == GUI_EV_CONFIGURE && !e->sub &&
+                r.w == area.w && r.h == area.h) configured = 1;
+            if (e->kind != GUI_EV_PAINT) continue;
+            if ((resized && !configured) || memcmp(&r, &area, sizeof(r))) return 0;
+            u32 surface = os32gui_window_surface(id);
+            if (!surface) return 0;
+            if (os32gui_set_base_clip(surface, r)) return 0;
+            os32gui_fill_rect(surface, fill, color << 8);
+            os32gui_clear_base_clip();
+            return os32gui_commit(id) == 0;
+        }
+    }
+}
+
+static int window_trial(void)
+{
+    int kb, mouse;
+    if (wait_devices(&kb, &mouse)) return 40;
+    int id = window("M2", 230, 150);
+    GuiRect16 r;
+    if (id <= 0 || os32gui_win_client_rect(id, &r)) return failed("create", id, 41);
+    char line[96];
+    snprintf(line, sizeof(line), "M2 CREATE %d %d %d %d\n", r.x, r.y, r.w, r.h);
+    api->serial_puts(line);
+    GuiRect16 all = {0, 0, r.w, r.h};
+    GuiRect16 part = {32, 32, 32, 32};
+    if (!paint(id, all, all, GUI_COLOR_WINDOW, 0)) return 42;
+    api->serial_puts("M2 PAINT\n");
+    while (!api->kbd_is_pressed(0x1d))
+        if (os32gui_wait(1) < 0) return 43;
+
+    /* Request a full fill. The PAINT clip and COMMIT must limit it to part. */
+    if (os32gui_invalidate(id, part) || !paint(id, part, all, GUI_COLOR_TEXT, 0)) return 44;
+    api->serial_puts("M2 PARTIAL COMMIT\n");
+    while (api->kbd_is_pressed(0x1d))
+        if (os32gui_wait(1) < 0) return 45;
+
+    all = (GuiRect16){0, 0, 240, 120};
+    int rc = os32gui_win_resize(id, all.w, all.h);
+    if (rc || os32gui_win_client_rect(id, &r) || r.w != all.w || r.h != all.h ||
+        !paint(id, all, all, GUI_COLOR_WINDOW, 1)) return failed("resize", rc, 46);
+    snprintf(line, sizeof(line), "M2 RESIZE %d %d %d %d\n", r.x, r.y, r.w, r.h);
+    api->serial_puts(line);
+    IN2_MouseState state;
+    do {
+        if (os32gui_wait(1) < 0 || api->in2_mouse_state(&state)) return 47;
+    } while (state.buttons != 1);
+    api->serial_puts("M2 HELD\n");
+    int redrawn = 0;
+    while (api->mouse_available()) {
+        if (!redrawn) {
+            if (os32gui_invalidate(id, part) || !paint(id, part, part, GUI_COLOR_TEXT, 0))
+                return 48;
+            api->serial_puts("M2 REDRAW\n");
+            redrawn = 1;
+        }
+        if (!poll_wm() || os32gui_wait(1) < 0) return 49;
+    }
+    IN2_DevInfo dev;
+    if (!redrawn || api->in2_dev_count() != 1 || api->in2_dev_info(0, &dev) ||
+        dev.dev != kb || api->in2_mouse_state(&state) || state.buttons) return 50;
+    api->serial_puts("M2 GONE\n");
+    for (;;) {
+        if (!poll_wm() || os32gui_wait(10) < 0) return 51;
+    }
+}
+
+static int stop_trial(void)
+{
+    int kind, code;
+    int rc = api->exec_run("/bin/guiprob.bin window");
+    if (api->exec_last_result(&kind, &code) || kind != EXEC_KIND_ABORTED)
+        return failed("window exit", rc, 52);
+    api->serial_puts("M2 STOP ABORTED\n");
+    return 0;
+}
+
+static int fullscreen_trial(void)
+{
+    GX *g;
+    GXSurface *screen;
+    int rc = gfx2_draw_enter(0, &g);
+    if (rc) return failed("enter", rc, 53);
+    rc = gfx2_draw_screen(g, &screen);
+    if (!rc) rc = gfx2_draw_fill(screen, (GXRect){0, 0, 800, 600},
+                                (GXColor){GX_COLOR_ARGB, 0xffffffff});
+    if (!rc) rc = gfx2_draw_fill(screen, (GXRect){200, 150, 400, 300},
+                                (GXColor){GX_COLOR_ARGB, 0xff000000});
+    if (!rc) rc = gfx2_draw_present(g, NULL);
+    if (!rc) {
+        api->serial_puts("M2 FULLSCREEN\n");
+        while (api->kbd_getchar() != 'x') {}
+    }
+    int close_rc = gfx2_draw_close(g);
+    if (rc || close_rc) return failed("fullscreen", rc ? rc : close_rc, 54);
+    api->serial_puts("M2 CLOSED\n");
+    return 0;
+}
+#endif
 #endif
 
 int main(int argc, char **argv, KernelAPI *kernel)
@@ -155,6 +276,14 @@ int main(int argc, char **argv, KernelAPI *kernel)
     (void)argc; (void)argv;
 #endif
     api = kernel;
+#if defined(C_GUI_ACCEPT) && defined(__PPC__)
+    if (!strcmp(argv[1], "m2")) return stop_trial();
+    if (!strcmp(argv[1], "full")) return fullscreen_trial();
+    if (!strcmp(argv[1], "cui")) {
+        api->serial_puts("M2 CUI\n");
+        return 0;
+    }
+#endif
     int init = os32gui_shlib_init(api);
     if (init < 0) return failed("shlib_init", init, 1);
     int slot = os32gui_client_init();
@@ -163,6 +292,9 @@ int main(int argc, char **argv, KernelAPI *kernel)
 #ifdef C_GUI_ACCEPT
     response = (void *)((u8 *)api->shm_base + GUI_SHM_OFFSET +
                         slot * GUI_SLOT_SIZE + GUI_SLOT_RESP_OFF);
+#ifdef __PPC__
+    if (!strcmp(argv[1], "window")) return window_trial();
+#endif
     if (strcmp(argv[1], "d-input")) return exclusive_trial(argv[1]);
 #endif
     int kb, mouse;
