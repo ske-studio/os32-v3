@@ -3,6 +3,7 @@
 
 #include "types.h"
 
+#define GFX_STATS_QUERY   0x47585354U
 #define GFX_G5M_RUN       0x47354d31U
 #define GFX_TRACE_CONTROL 0x47585443U
 #define GFX_TRACE_BOUNDARY 0x47585442U

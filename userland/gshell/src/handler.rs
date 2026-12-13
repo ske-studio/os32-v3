@@ -28,7 +28,7 @@ use os32api::gui::proto::{
     GuiRect16, GuiReqModalResult, GuiReqSession, GuiRespModalResult, GuiString, GuiWinSpec,
     GUI_EV_PAINT, GUI_MAX_WINDOWS, GUI_OP_COMMIT, GUI_OP_INIT, GUI_OP_INVALIDATE,
     GUI_OP_LEASE_PALETTE, GUI_OP_MODAL_OPEN, GUI_OP_MODAL_RESULT, GUI_OP_OWNER_EXIT, GUI_OP_POLL,
-    GUI_OP_SESSION_REQUEST, GUI_OP_STATS, GUI_OP_SURF_CREATE, GUI_OP_SURF_DESTROY,
+    GUI_OP_SESSION_REQUEST, GUI_OP_WIN_BIND, GUI_OP_WIN_BIND_INFO,
     GUI_OP_TIMER_KILL, GUI_OP_TIMER_SET, GUI_OP_WAIT, GUI_OP_WIN_CLIENT_RECT, GUI_OP_WIN_CREATE,
     GUI_OP_WIN_DESTROY, GUI_OP_WIN_MOVE, GUI_OP_WIN_RAISE, GUI_OP_WIN_RESIZE,
     GUI_OP_WIN_SET_FOCUS, GUI_OP_WIN_SET_TEXT_CURSOR, GUI_OP_WIN_SET_TITLE, GUI_OP_WIN_SHOW,
@@ -113,26 +113,25 @@ struct Entry {
     f: OpFn,
 }
 
-static TABLE: [Entry; 24] = [
+static TABLE: [Entry; 23] = [
     Entry { op: GUI_OP_POLL, f: op_poll },
     Entry { op: GUI_OP_WAIT, f: op_wait },
     Entry { op: GUI_OP_COMMIT, f: op_commit },
     Entry { op: GUI_OP_INVALIDATE, f: op_invalidate },
     Entry { op: os32api::gui::proto::GUI_OP_SCROLL, f: scroll_op::request },
-    Entry { op: GUI_OP_STATS, f: op_stats },
     Entry { op: GUI_OP_LEASE_PALETTE, f: op_lease_palette },
     Entry { op: GUI_OP_WIN_CREATE, f: op_win_create },
     Entry { op: GUI_OP_WIN_DESTROY, f: op_win_destroy },
     Entry { op: GUI_OP_WIN_MOVE, f: op_win_move },
-    Entry { op: GUI_OP_WIN_RESIZE, f: op_win_resize },
+    Entry { op: GUI_OP_WIN_RESIZE, f: crate::window_bind::op_resize },
     Entry { op: GUI_OP_WIN_SHOW, f: op_win_show },
     Entry { op: GUI_OP_WIN_SET_TITLE, f: op_win_set_title },
     Entry { op: GUI_OP_WIN_CLIENT_RECT, f: op_win_client_rect },
     Entry { op: GUI_OP_WIN_RAISE, f: op_win_raise },
     Entry { op: GUI_OP_WIN_SET_FOCUS, f: op_win_set_focus },
     Entry { op: GUI_OP_WIN_SET_TEXT_CURSOR, f: op_win_set_text_cursor },
-    Entry { op: GUI_OP_SURF_CREATE, f: op_nosys },
-    Entry { op: GUI_OP_SURF_DESTROY, f: op_nosys },
+    Entry { op: GUI_OP_WIN_BIND, f: crate::window_bind::op_bind },
+    Entry { op: GUI_OP_WIN_BIND_INFO, f: crate::window_bind::op_bind_info },
     Entry { op: GUI_OP_TIMER_SET, f: op_timer_set },
     Entry { op: GUI_OP_TIMER_KILL, f: op_timer_kill },
     Entry { op: GUI_OP_MODAL_OPEN, f: op_modal_open },
@@ -151,12 +150,6 @@ fn lookup(op: u32) -> Option<OpFn> {
         i += 1;
     }
     None
-}
-
-/// 契約にある op のうち WM が実装しないもの (G3 のサーフェスはクライアント側の
-/// 領分)。`OS32_ERR_NOSYS`。
-fn op_nosys(_st: &mut GuiState, _owner: i32, _slot: usize, _arg: u32) -> i32 {
-    OS32_ERR_NOSYS
 }
 
 /* ================================================================ */
@@ -180,7 +173,7 @@ fn target_window(st: &GuiState, slot_no: usize, arg: u32) -> u32 {
 }
 
 /// 所有者の窓 index を引く (generation + owner 検証つき)。
-fn owned_index(st: &GuiState, owner: i32, id: u32) -> Result<usize, i32> {
+pub(crate) fn owned_index(st: &GuiState, owner: i32, id: u32) -> Result<usize, i32> {
     match st.win_by_id(id) {
         None => Err(OS32_ERR_STALE),
         Some(i) => {
@@ -208,11 +201,11 @@ fn push_or_merge(set: &mut RectSet, r: Rect) {
 /* ================================================================ */
 /*  OP_INIT (契約 T2a / T5)                                          */
 /*                                                                  */
-/*  arg = アプリが期待する proto_version (0 = 指定なし)。戻り値は     */
+/*  arg = アプリが期待する proto_version。戻り値は     */
 /*  スロット番号 (0〜3)。v1 は常に 0。                                */
 /* ================================================================ */
 fn op_init(st: &mut GuiState, owner: i32, arg: u32) -> i32 {
-    if arg != 0 && arg != GUI_PROTO_VERSION as u32 {
+    if arg != GUI_PROTO_VERSION as u32 {
         return OS32_ERR_VERSION;
     }
     let slot_no = match st.alloc_slot(owner) {
@@ -220,6 +213,7 @@ fn op_init(st: &mut GuiState, owner: i32, arg: u32) -> i32 {
         None => return OS32_ERR_FULL, /* 5 本目は起動できない (T2a) */
     };
     slot::init_header(st, slot_no);
+    crate::window_bind::op_init_resp(st, slot_no);
     st.slots[slot_no].serial = 0;
     st.slots[slot_no].last_reported_dropped = 0;
     slot_no as i32
@@ -307,6 +301,7 @@ fn cand_has(cand: &[(usize, Rect); MAX_VIS], ncand: usize, d: usize) -> bool {
 }
 
 fn emit_paints_win(st: &mut GuiState, idx: usize, slot_no: usize) {
+    if !st.windows[idx].bind.bound { return; }
     /* 可視領域が 16 超で打ち切られていた窓は、周ごとに捨てる断片を入れ替える
      * (契約 G4「超過分は次の周」、レビュー #4 ⑤)。 */
     visible::page_vis(st, idx);
@@ -495,8 +490,10 @@ fn op_commit(st: &mut GuiState, owner: i32, _slot_no: usize, arg: u32) -> i32 {
     lease::reconcile(st);
     let target = arg; /* 0 = この owner の全ウィンドウ */
     if target != 0 {
-        if let Err(e) = owned_index(st, owner, target) {
-            return e;
+        match owned_index(st, owner, target) {
+            Err(e) => return e,
+            Ok(i) if !st.windows[i].bind.bound => return OS32_ERR_STALE,
+            Ok(_) => (),
         }
     }
     let mut touched = Rect::EMPTY;
@@ -691,14 +688,6 @@ fn op_invalidate(st: &mut GuiState, owner: i32, slot_no: usize, _arg: u32) -> i3
 }
 
 /* ================================================================ */
-/*  OP_STATS (契約 G7) — GFX_Stats を応答ブロックへ                   */
-/* ================================================================ */
-fn op_stats(st: &mut GuiState, _owner: i32, slot_no: usize, _arg: u32) -> i32 {
-    let out = slot::resp_ptr(st, slot_no);
-    unsafe { (os32api::api().gfx_stats)(out) }
-}
-
-/* ================================================================ */
 /*  ウィンドウ (契約 U1)                                              */
 /* ================================================================ */
 
@@ -721,11 +710,6 @@ fn op_win_destroy(st: &mut GuiState, owner: i32, slot_no: usize, arg: u32) -> i3
 fn op_win_move(st: &mut GuiState, owner: i32, slot_no: usize, _arg: u32) -> i32 {
     let req: reqs::GuiReqWinMove = unsafe { slot::read_req(st, slot_no) };
     wm::move_window(st, owner, req.window, req.x as i32, req.y as i32)
-}
-
-fn op_win_resize(st: &mut GuiState, owner: i32, slot_no: usize, _arg: u32) -> i32 {
-    let req: reqs::GuiReqWinResize = unsafe { slot::read_req(st, slot_no) };
-    wm::resize_window(st, owner, req.window, req.w as i32, req.h as i32)
 }
 
 fn op_win_show(st: &mut GuiState, owner: i32, slot_no: usize, _arg: u32) -> i32 {

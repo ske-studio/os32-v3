@@ -1,4 +1,6 @@
 #include "planar_native.h"
+#include "kdebug_measure.h"
+#include "gfx_hal.h"
 #include "pc98.h"
 #include "../../../hal/gfx/gfx_internal.h"
 #include "display_restore.h"
@@ -11,6 +13,7 @@ int pc98_native_present(void *ptr, const struct gfx2_rect *r)
         u32 bytes = GFX_BPL * ctx->height;
         for (int p = 0; p < GVRAM_PLANES; p++)
             kmemcpy(display_planar_plane(p), ctx->draw[p], bytes);
+        KDEBUG_ACCOUNT(gfx_counters.present_bytes += bytes * GVRAM_PLANES);
         gfx_vsync_wait();
         gfx_display_page ^= 1;
         display_flip_pages(gfx_display_page, gfx_display_page ^ 1);
@@ -39,6 +42,7 @@ int pc98_native_present(void *ptr, const struct gfx2_rect *r)
             }
         }
     }
+    KDEBUG_ACCOUNT(gfx_counters.present_bytes += (last - first + 1) * r->h * GVRAM_PLANES);
     _out(GDC_ACCESS_PAGE, gfx_display_page ^ 1);
     return 0;
 }

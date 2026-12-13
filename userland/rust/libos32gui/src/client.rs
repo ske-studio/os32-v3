@@ -3,7 +3,7 @@
 //! アプリは `gui_call` を直接触らない。この層が
 //!   - `OP_INIT` でスロット番号を受け、`MEM_SHM_GUI_BASE + n × 16KB` を
 //!     ヘッダ / 要求 / 応答 / リング / 引数バッファに切る (K1 のオフセット)、
-//!   - `proto_version` を照合し (不一致は `ERR_VERSION`)、
+//!   - INIT で版を照合し (不一致は `ERR_VERSION`)、
 //!   - 戻り値 `< 0` を [`GuiErr`] に写す (**GetLastError は作らない** — 契約 T7)
 //! ところまでを持つ。所有型 (`Window` / `Timer`) とウィジェット木はこの上。
 //!
@@ -16,18 +16,18 @@ use core::ptr;
 
 use os32api::gui::proto::{
     GuiEvent, GuiRect16, GuiReqInvalidate, GuiReqLease, GuiReqTextCursor, GuiReqTimerKill, GuiReqTimerSet,
-    GuiReqWinMove, GuiReqWinResize, GuiReqWinShow, GuiReqWinTitle, GuiReqWindow, GuiRespRect,
+    GuiReqWinMove, GuiReqWinShow, GuiReqWinTitle, GuiReqWindow, GuiRespRect,
     GuiRgb, GuiSlotHeader, GuiString, GuiWinSpec, GUI_HDR_FLAG_OVERFLOW, GUI_OP_COMMIT,
-    GUI_OP_INIT, GUI_OP_INVALIDATE, GUI_OP_LEASE_PALETTE, GUI_OP_POLL, GUI_OP_STATS,
+    GUI_OP_INIT, GUI_OP_INVALIDATE, GUI_OP_LEASE_PALETTE, GUI_OP_POLL,
     GUI_OP_TIMER_KILL, GUI_OP_TIMER_SET, GUI_OP_WAIT,
     GUI_OP_WIN_CLIENT_RECT, GUI_OP_WIN_CREATE, GUI_OP_WIN_DESTROY, GUI_OP_WIN_MOVE,
-    GUI_OP_WIN_RAISE, GUI_OP_WIN_RESIZE, GUI_OP_WIN_SET_FOCUS, GUI_OP_WIN_SET_TEXT_CURSOR,
+    GUI_OP_WIN_RAISE, GUI_OP_WIN_SET_FOCUS, GUI_OP_WIN_SET_TEXT_CURSOR,
     GUI_OP_WIN_SET_TITLE, GUI_OP_WIN_SHOW, GUI_PROTO_VERSION, GUI_RING_CAPACITY,
     GUI_SLOT_ARGS_OFF, GUI_SLOT_ARGS_SIZE, GUI_SLOT_HDR_OFF, GUI_SLOT_REQ_OFF, GUI_SLOT_RESP_OFF,
     GUI_SLOT_RING_OFF, GUI_SLOT_SIZE, OS32_ERR_FULL, OS32_ERR_INVAL, OS32_ERR_NOSYS,
     OS32_ERR_STALE, OS32_ERR_VERSION,
 };
-use os32api::gui::types::{Rect, Stats};
+use os32api::gui::types::Rect;
 
 /* ================================================================ */
 /*  SHM の GUI 予約領域: proto::GUI_SHM_OFFSET (正典は memmap.h /       */
@@ -230,13 +230,6 @@ pub fn init() -> GuiResult<u32> {
     st.base = base;
     st.inited = true;
 
-    /* WM が入れたヘッダの proto_version を照合する (契約 T5)。 */
-    let h = read_header();
-    if h.proto_version != GUI_PROTO_VERSION {
-        st.inited = false;
-        return Err(GuiErr::VERSION);
-    }
-
     attach_gfx();
     Ok(slot_no)
 }
@@ -398,12 +391,6 @@ pub fn invalidate(window: u32, rect: Rect) -> GuiResult<()> {
     call(GUI_OP_INVALIDATE, 0).map(|_| ())
 }
 
-/// カウンタ (契約 G7)。応答ブロック先頭に `GFX_Stats` 生で返る。
-pub fn stats() -> GuiResult<Stats> {
-    call(GUI_OP_STATS, 0)?;
-    Ok(read_resp::<Stats>())
-}
-
 /// 取り込み tick (契約 P2)。`serial` に対応する記録が残っていれば tick の下位 16bit。
 pub fn trace_tick(serial: u16) -> Option<u16> {
     if !is_inited() {
@@ -478,10 +465,8 @@ pub fn win_move(window: u32, x: i16, y: i16) -> GuiResult<()> {
     call(GUI_OP_WIN_MOVE, 0).map(|_| ())
 }
 
-pub fn win_resize(window: u32, w: i16, h: i16) -> GuiResult<()> {
-    let req = GuiReqWinResize { window, w, h };
-    write_req(&req);
-    call(GUI_OP_WIN_RESIZE, 0).map(|_| ())
+pub fn win_resize(_window: u32, _w: i16, _h: i16) -> GuiResult<()> {
+    Err(GuiErr::NOSYS)
 }
 
 pub fn win_show(window: u32, show: bool) -> GuiResult<()> {

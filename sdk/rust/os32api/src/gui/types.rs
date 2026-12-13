@@ -218,6 +218,8 @@ pub struct Stats {
     pub commits: u32,       /* commit 回数 */
 }
 
+pub const GFX_STATS_QUERY: u32 = 0x47585354;
+
 impl Stats {
     pub const ZERO: Stats = Stats {
         present_bytes: 0,

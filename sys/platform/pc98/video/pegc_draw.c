@@ -1,5 +1,7 @@
 /* Fixed INDEX8 DRAW is kernel-owned RAM. Only present accesses the selected window. */
 #include "pc98_video.h"
+#include "kdebug_measure.h"
+#include "gfx_hal.h"
 #include "pegc.h"
 #include "sys/hal/gfx/v2/gfx2_int.h"
 #include "paging.h"
@@ -63,6 +65,7 @@ static int present(void *ctx, const struct gfx2_rect *r)
         return OS32_ERR_NOSYS;
     const u8 *src = (u8 *)ctx + r->y * PEGC_PITCH + r->x;
     int rc = gfxsync_write_rows(sync, r->x, r->y, r->w, r->h, src, PEGC_PITCH);
+    KDEBUG_ACCOUNT(if (!rc) gfx_counters.present_bytes += r->w * r->h);
     return rc ? rc : gfxsync_flush(sync);
 }
 

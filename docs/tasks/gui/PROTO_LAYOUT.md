@@ -19,6 +19,19 @@ WindowId は index と generation を含み、Widget の value は packed の非
 各構造体の型・サイズ・オフセットは
 [`os32_gui_shared.h`](../../../sdk/include/os32/os32_gui_shared.h) の構造体と `STATIC_ASSERT` を参照する。
 
+### 版 3 の要求と応答
+
+各語は機種のバイト順の u32。result は i32。w・h はクライアント寸法。
+
+|op|要求|応答 (スロット +528)|
+|---|---|---|
+|INIT|arg = 3|GuiRespInit (12 B) adapter, adapter_gen, fmt|
+|19 RESIZE / 26 WIN_BIND|GuiReqWinBind (28 B) window, a, ag, sid, sg, w, h|GuiRespResult (4 B) result|
+|27 WIN_BIND_INFO|GuiReqWindow (4 B) window|GuiRespBindInfo (24 B) a, ag, fmt, w, h, bound|
+|6 / 32 / 33|予約|NOSYS、応答不変|
+
+イベント 17 は RESIZE_FAILED。Configure の sub は FINAL = 0、PROPOSED = 1。
+
 ## SHM 予約 (memmap.h)
 
 GUI は SHM 末尾の予約範囲をスロットに分割する。

@@ -364,7 +364,7 @@ extern int __cdecl wrap_gfx2_present_draw(u32 a, u32 head, i16 x, i16 y, u16 w, 
 extern int __cdecl wrap_gfx2_surface_free_ref(u32 a, u32 alloc_ag, u32 sid, u32 sg, u32 *gone);
 
 kapi->magic = 0x4B415049UL;
-kapi->version = 98;
+kapi->version = 99;
 
     kapi->gfx_init = wrap_gfx_init;
     kapi->gfx_init_200 = wrap_gfx_init_200;

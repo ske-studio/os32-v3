@@ -71,7 +71,7 @@ def r1_tools(work):
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, dest)
     spec = json.loads((ROOT / "sdk/kapi.json").read_text())
-    spec["generations"].update(kapi_abi=4, shlib_protocol=3)
+    spec["generations"].update(kapi_abi=5, shlib_protocol=3)
     source = work / "r1-kapi.json"
     source.write_text(json.dumps(spec))
     subprocess.run([sys.executable, "sdk/gen_kapi.py", source, "--out-dir", tree], check=True)
@@ -141,7 +141,7 @@ def verify(config):
     if (version, count) == (4, 126):
         if names[MPEG_SLOT] != MPEG_SYMBOL:
             raise Failure("product slot 125 has the wrong export symbol")
-    elif (version, count) not in ((2, 124), (3, 125)):
+    elif (version, count) not in ((3, 124), (3, 125)):
         raise Failure("unexpected product export version or slot count")
     product = ROOT / "userland/libos32gui.shlib"
     raw_path = ROOT / "userland/libos32gui.raw"
@@ -166,7 +166,7 @@ def verify(config):
 
         probe_names = names
         for tree, package_abi, package_protocol, label in [
-            (ROOT, abi, protocol, "probe"), (r1, 4, 3, "probe-r1")
+            (ROOT, abi, protocol, "probe"), (r1, 5, 3, "probe-r1")
         ]:
             output = work / label
             output.mkdir()

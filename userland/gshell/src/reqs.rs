@@ -1,12 +1,11 @@
 //! reqs.rs — op ごとの要求 / 応答構造体 (C `os32_gui_shared.h` の GuiReq* / GuiResp*
 //! を Rust へ写したもの)。**正典は C ヘッダ。末尾追記のみ (契約 T5)。**
 //!
-//! os32api::gui::proto には GuiWinSpec / GuiString / GuiRect16 だけが写されている
-//! (C1 の領分)。gshell が要求ブロックから読む残りの小構造体をここに置く。
 //! レイアウトは C の #[repr(C)] と一致させる (要求ブロック 512B 以内)。
 
 #![allow(dead_code)]
 
+pub use os32api::gui::proto::{GuiReqWinBind, GuiRespBindInfo, GuiRespInit, GuiRespResult};
 use os32api::gui::proto::{GuiRect16, GuiString};
 
 /* 単一ハンドル対象 (DESTROY / RAISE / SET_FOCUS / CLIENT_RECT)。arg で渡す場合も
@@ -39,14 +38,6 @@ pub struct GuiReqWinMove {
 
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct GuiReqWinResize {
-    pub window: u32,
-    pub w: i16,
-    pub h: i16,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy)]
 pub struct GuiReqWinShow {
     pub window: u32,
     pub show: u8,
@@ -68,13 +59,6 @@ pub struct GuiReqTextCursor {
 pub struct GuiReqWinTitle {
     pub window: u32,
     pub title: GuiString,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct GuiReqSurfCreate {
-    pub w: i16,
-    pub h: i16,
 }
 
 #[repr(C)]
@@ -108,13 +92,6 @@ pub struct GuiReqModal {
 pub struct GuiRespWindow {
     pub result: i32,
     pub window: u32,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct GuiRespSurface {
-    pub result: i32,
-    pub surface: u32,
 }
 
 #[repr(C)]

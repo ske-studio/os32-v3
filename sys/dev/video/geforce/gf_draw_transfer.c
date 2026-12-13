@@ -1,5 +1,7 @@
 /* D2 sections 2.2-2.3. The confirmed display state owns each head's front. */
 #include "gf_draw_transfer.h"
+#include "kdebug_measure.h"
+#include "geforce_module.h"
 #include "display/api.h"
 #include "kmalloc.h"
 
@@ -102,6 +104,7 @@ static int present_bands(struct gf4_ctx *c, const struct gf3_surface *v,
             rc = gf_draw_home(front->bytes, &span, &band, dl);
             span.off += r.h * span.pitch;
         }
+        KDEBUG_ACCOUNT(if (!rc) geforce_context->counters->present_bytes += r.w * r.h * fmt.cpp);
         r.y += r.h;
     }
     kfree(band.ptr);
@@ -140,9 +143,15 @@ int gf_draw_present(u32 head, const struct gfx2_surf *draw, struct gf3_rect r)
     if (rc) return gf_v2_rc(rc);
     u32 first = r.y*draw->pitch + r.x*fmt.cpp;
     struct gf3_ram ram = {draw->kva + first, draw->bytes - first, draw->pitch};
-    if (front->off) return gf_v2_rc(gf3_upload(c->accel, front, r, &ram, false, dl));
+    if (front->off) {
+        rc = gf_v2_rc(gf3_upload(c->accel, front, r, &ram, false, dl));
+        KDEBUG_ACCOUNT(if (!rc) geforce_context->counters->present_bytes += r.w * r.h * fmt.cpp);
+        return rc;
+    }
     rc = gf3_surface_check(c->accel, front, r, GF3_USE_BYTES, &fmt, &span);
     if (!rc) rc = gf3_ram_check(&ram, span.rowbytes, span.rows, &band);
     if (rc) return gf_v2_rc(rc);
-    return gf_draw_home(front->bytes, &span, &ram, dl);
+    rc = gf_draw_home(front->bytes, &span, &ram, dl);
+    KDEBUG_ACCOUNT(if (!rc) geforce_context->counters->present_bytes += span.rowbytes * span.rows);
+    return rc;
 }

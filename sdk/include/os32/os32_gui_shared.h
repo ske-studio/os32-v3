@@ -44,7 +44,7 @@
 /* ======================================================================== */
 /*  プロトコルバージョン                                                     */
 /* ======================================================================== */
-#define GUI_PROTO_VERSION   2
+#define GUI_PROTO_VERSION   3
 
 /* ======================================================================== */
 /*  op 番号 (gui_call の第1引数) — TASKS §4                                  */
@@ -59,7 +59,7 @@
 #define GUI_OP_WAIT            3   /* arg=timeout_ticks。sys_halt で待つ */
 #define GUI_OP_COMMIT          4   /* issued 矩形を present */
 #define GUI_OP_INVALIDATE      5   /* 損傷申告 */
-#define GUI_OP_STATS           6   /* カウンタ取得 */
+#define GUI_OP_RESERVED_6      6   /* NOSYS */
 #define GUI_OP_LEASE_PALETTE   7   /* パレットリース (G8) */
 
 /* ウィンドウ (16〜) — U1 の順: CREATE DESTROY MOVE RESIZE SHOW SET_TITLE
@@ -74,10 +74,11 @@
 #define GUI_OP_WIN_RAISE           23
 #define GUI_OP_WIN_SET_FOCUS       24
 #define GUI_OP_WIN_SET_TEXT_CURSOR 25
+#define GUI_OP_WIN_BIND        26
+#define GUI_OP_WIN_BIND_INFO   27
 
-/* サーフェス (32〜) — G3 */
-#define GUI_OP_SURF_CREATE     32
-#define GUI_OP_SURF_DESTROY    33
+#define GUI_OP_RESERVED_32     32
+#define GUI_OP_RESERVED_33     33
 
 /* タイマ (48〜) — U5 */
 #define GUI_OP_TIMER_SET       48
@@ -115,6 +116,9 @@
 #define GUI_EV_TRIM       14  /* payload.raw[0..4]: pressure epoch (LE) */
 #define GUI_EV_FONT       15  /* payload なし。font 設定が変わった (T7b-b3): face を閉じ全窓を再描画、TRIM_DONE は送らない */
 #define GUI_EV_HOST_NOTICE 16 /* payload なし。host_notice_serial が進んだ: アプリは host_notice_read で読む (NET_HOSTSVC #4、KAPI v82)。未対応のアプリは無視する */
+#define GUI_EV_RESIZE_FAILED    17
+#define GUI_CONFIGURE_FINAL     0
+#define GUI_CONFIGURE_PROPOSED  1
 
 /* ======================================================================== */
 /*  Style.flags (u8) — G6                                                    */
@@ -357,12 +361,11 @@ STATIC_ASSERT(sizeof(GuiWinSpec) <= GUI_SLOT_REQ_SIZE, gui_winspec_fits_req);
 typedef struct { u32 window; } GuiReqWindow;                        /* 4B */
 
 typedef struct { u32 window; i16 x; i16 y; } GuiReqWinMove;         /* MOVE   8B */
-typedef struct { u32 window; i16 w; i16 h; } GuiReqWinResize;       /* RESIZE 8B */
+typedef struct { u32 window, a, ag, sid, sg, w, h; } GuiReqWinBind;
 typedef struct { u32 window; u8 show; u8 _pad[3]; } GuiReqWinShow;  /* SHOW   8B */
 typedef struct { u32 window; i16 x; i16 y; u8 visible; u8 _pad; } GuiReqTextCursor; /* SET_TEXT_CURSOR */
 typedef struct { u32 window; GuiString title; } GuiReqWinTitle;     /* SET_TITLE 260B */
 
-typedef struct { i16 w; i16 h; } GuiReqSurfCreate;                  /* SURF_CREATE */
 /* タイマ (契約 U5: set_timer(id: u8, interval_ticks: u16, repeat: bool))。
  * 2026-09-06 レビュー #3 ⑤で契約に合わせた: id は u8 (Timer イベントの sub と同幅)、
  * 間隔は tick (10ms)、repeat=0 は単発 (1 回発火して WM が消す)。 */
@@ -371,7 +374,9 @@ typedef struct { u32 window; u8 timer_id; u8 _pad[3]; } GuiReqTimerKill;        
 typedef struct { u16 buttons; u16 _pad; GuiString message; } GuiReqModal;     /* MODAL_OPEN 260B */
 
 typedef struct { i32 result; u32 window;   } GuiRespWindow;         /* CREATE -> window */
-typedef struct { i32 result; u32 surface;  } GuiRespSurface;       /* SURF_CREATE -> surface */
+typedef struct { u32 adapter, adapter_gen, fmt; } GuiRespInit;
+typedef struct { i32 result; } GuiRespResult;
+typedef struct { u32 a, ag, fmt, w, h, bound; } GuiRespBindInfo;
 typedef struct { i32 result; GuiRect16 rect; } GuiRespRect;         /* CLIENT_RECT -> rect */
 typedef struct { i32 result; i16 button; i16 _pad; } GuiRespModal;  /* MODAL_OPEN -> button */
 

@@ -15,7 +15,7 @@ use core::mem::{offset_of, size_of};
 /* ======================================================================== */
 /*  プロトコルバージョン                                                     */
 /* ======================================================================== */
-pub const GUI_PROTO_VERSION: u16 = 2;
+pub const GUI_PROTO_VERSION: u16 = 3;
 /// この proto.rs が対応する KAPI 版 (PROTO_LAYOUT.md「バージョン」)。
 pub const GUI_KAPI_VERSION: u32 = 41;
 
@@ -28,7 +28,7 @@ pub const GUI_OP_POLL: u32 = 2;
 pub const GUI_OP_WAIT: u32 = 3;
 pub const GUI_OP_COMMIT: u32 = 4;
 pub const GUI_OP_INVALIDATE: u32 = 5;
-pub const GUI_OP_STATS: u32 = 6;
+pub const GUI_OP_RESERVED_6: u32 = 6;
 pub const GUI_OP_LEASE_PALETTE: u32 = 7;
 
 pub const GUI_OP_WIN_CREATE: u32 = 16;
@@ -42,8 +42,10 @@ pub const GUI_OP_WIN_RAISE: u32 = 23;
 pub const GUI_OP_WIN_SET_FOCUS: u32 = 24;
 pub const GUI_OP_WIN_SET_TEXT_CURSOR: u32 = 25;
 
-pub const GUI_OP_SURF_CREATE: u32 = 32;
-pub const GUI_OP_SURF_DESTROY: u32 = 33;
+pub const GUI_OP_WIN_BIND: u32 = 26;
+pub const GUI_OP_WIN_BIND_INFO: u32 = 27;
+pub const GUI_OP_RESERVED_32: u32 = 32;
+pub const GUI_OP_RESERVED_33: u32 = 33;
 
 pub const GUI_OP_TIMER_SET: u32 = 48;
 pub const GUI_OP_TIMER_KILL: u32 = 49;
@@ -80,6 +82,9 @@ pub const GUI_EV_TRIM: u8 = 14;
 pub const GUI_EV_FONT: u8 = 15;
 /// host_notice_serial が進んだ (payload なし)。アプリは host_notice_read で読む (NET_HOSTSVC #4、KAPI v82)。未対応のアプリは無視する。
 pub const GUI_EV_HOST_NOTICE: u8 = 16;
+pub const GUI_EV_RESIZE_FAILED: u8 = 17;
+pub const GUI_CONFIGURE_FINAL: u8 = 0;
+pub const GUI_CONFIGURE_PROPOSED: u8 = 1;
 
 /* ======================================================================== */
 /*  Style.flags (u8) — G6                                                    */
@@ -416,7 +421,7 @@ pub struct GuiReqWindow { pub window: u32 }                                   /*
 pub struct GuiReqWinMove { pub window: u32, pub x: i16, pub y: i16 }          /* MOVE 8B */
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct GuiReqWinResize { pub window: u32, pub w: i16, pub h: i16 }        /* RESIZE 8B */
+pub struct GuiReqWinBind { pub window: u32, pub a: u32, pub ag: u32, pub sid: u32, pub sg: u32, pub w: u32, pub h: u32 }
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct GuiReqWinShow { pub window: u32, pub show: u8, pub _pad: [u8; 3] } /* SHOW 8B */
@@ -427,9 +432,6 @@ pub struct GuiReqTextCursor { pub window: u32, pub x: i16, pub y: i16, pub visib
 #[derive(Clone, Copy)]
 pub struct GuiReqWinTitle { pub window: u32, pub title: GuiString }           /* SET_TITLE 260B */
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct GuiReqSurfCreate { pub w: i16, pub h: i16 }                        /* SURF_CREATE */
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct GuiReqTimerSet { pub window: u32, pub timer_id: u8, pub repeat: u8, pub interval_ticks: u16 } /* 契約 U5、8B */
@@ -450,7 +452,13 @@ pub struct GuiReqInvalidate { pub window: u32, pub rect: GuiRect16 }          /*
 pub struct GuiRespWindow { pub result: i32, pub window: u32 }                 /* CREATE -> window */
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct GuiRespSurface { pub result: i32, pub surface: u32 }               /* SURF_CREATE -> surface */
+pub struct GuiRespInit { pub adapter: u32, pub adapter_gen: u32, pub fmt: u32 }
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct GuiRespResult { pub result: i32 }
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct GuiRespBindInfo { pub a: u32, pub ag: u32, pub fmt: u32, pub w: u32, pub h: u32, pub bound: u32 }
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct GuiRespRect { pub result: i32, pub rect: GuiRect16 }               /* CLIENT_RECT -> rect */

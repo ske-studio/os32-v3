@@ -3,6 +3,15 @@
 #include "trident_device_fake.h"
 #include "sys/platform/powermac/platform_mem_stat.h"
 
+#include "gfx_measure_wire.h"
+#include "session.h"
+#include "pc98.h"
+#include "gfx_internal.h"
+#undef _out
+#define _out(reg, value) ((void)0)
+#include "sys/platform/pc98/video/planar_present.c"
+
+extern i32 kdebug_call(u32 op, void *buf, u32 size);
 struct kdebug kdebug;
 extern int gfx_stats(void *out);
 static struct trident_fake device;
@@ -123,9 +132,73 @@ static int engine_timeout(void)
     return expired == TRI_E_TIMEOUT ? 0 : 7;
 }
 
+static u8 planes[4][160], draw[4][160], saved[4][160], dirty[160];
+static int calls, fail;
+void gfx_vsync_wait(void) {}
+void display_flip_pages(int d, int a) {}
+u8 *display_planar_plane(unsigned i) { return planes[i]; }
+void *kmemcpy(void *dst, const void *src, u32 n)
+{
+    for (u32 i = 0; i < n; ++i) ((u8 *)dst)[i] = ((const u8 *)src)[i];
+    return dst;
+}
+int gfx2_draw_wait(struct gfx2_binding *b) { return 0; }
+struct gfx2_adapter *gfx2_adapter_get(u32 a) { return NULL; }
+void gfx2_adapter_lost(struct gfx2_adapter *a, int held) {}
+
+static int transfer(void *ctx, const struct gfx2_rect *r)
+{
+    if (++calls == fail) return OS32_ERR_BUSY;
+    return pc98_native_present(ctx, r);
+}
+
+static int query_draw(void)
+{
+    GFX_Stats out = {1,2,3,4};
+    kdebug.state = KDEBUG_OFF;
+    if (kdebug_call(GFX_STATS_QUERY, &out, 16) != OS32_ERR_NOSYS ||
+        out.present_bytes != 1 || out.hw_ops != 2 || out.io_accesses != 3 || out.commits != 4) return 9;
+    if (!EXPECT_MEASURE) return 0;
+    kdebug.state = KDEBUG_RUNNING;
+    if (kdebug_call(GFX_STATS_QUERY, NULL, 16) != OS32_ERR_INVAL ||
+        kdebug_call(GFX_STATS_QUERY, &out, 15) != OS32_ERR_INVAL ||
+        kdebug_call(GFX_STATS_QUERY, &out, 17) != OS32_ERR_INVAL) return 9;
+    struct pc98_planar_ctx ctx = {.height = 2};
+    for (int p = 0; p < 4; ++p) {
+        ctx.draw[p] = draw[p];
+        ctx.saved[p] = saved[p];
+    }
+    const struct native_ops ops = {.present = transfer};
+    struct gfx2_binding b = {.ops = &ops, .dirty = dirty, .screen = {
+        .ctx = &ctx, .draw = {.w = 640, .h = 2}}};
+    GXRect all = {0,0,640,2};
+    struct gfx2_rect full = {0,0,640,2}, first = {0,0,8,1}, second = {16,0,16,1};
+    gfx_counters = (GfxCounters){0,17,19,0};
+    if (gfx2_commit_bound(&b, all)) return 10;
+    gfx2_dirty_mark(&b, &full);
+    if (gfx2_commit_bound(&b, (GXRect){640,0,8,1}) || calls ||
+        gfx_counters.commits || gfx_counters.present_bytes) return 10;
+    if (gfx2_commit_bound(&b, all) || kdebug_call(GFX_STATS_QUERY, &out, 16) ||
+        out.commits != 1 || out.present_bytes != 640 || out.hw_ops != 17 || out.io_accesses != 19) return 11;
+    gfx2_dirty_mark(&b, &first);
+    gfx2_dirty_mark(&b, &second);
+    if (gfx2_commit_bound(&b, all) || calls != 3 ||
+        gfx_counters.commits != 2 || gfx_counters.present_bytes != 652) return 12;
+    gfx2_dirty_mark(&b, &first);
+    gfx2_dirty_mark(&b, &second);
+    fail = 5;
+    if (gfx2_commit_bound(&b, all) != OS32_ERR_BUSY ||
+        gfx_counters.commits != 3 || gfx_counters.present_bytes != 656) return 14;
+    gfx2_dirty_mark(&b, &(struct gfx2_rect){0,0,20,2});
+    if (gfx2_commit_bound(&b, (GXRect){3,0,10,2}) ||
+        gfx_counters.commits != 4 || gfx_counters.present_bytes != 672) return 13;
+    return 0;
+}
+
 void _start(void)
 {
     int rc = snapshot();
+    if (!rc) rc = query_draw();
     if (!rc) rc = fill();
     if (!rc) rc = loader_state();
     if (!rc) rc = engine_timeout();

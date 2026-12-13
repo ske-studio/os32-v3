@@ -1,5 +1,7 @@
 /* The prepared DRAW belongs to the requested mode, even before mode_set. */
 #include "trident.h"
+#include "kdebug_measure.h"
+#include "trident_module.h"
 #include "sys/hal/gfx/v2/gfx2_int.h"
 #include "kmalloc.h"
 
@@ -75,7 +77,9 @@ static int rows(void *ctx, u32 write, const struct gfx2_rect *r, u8 *p, u32 pitc
 static int present(void *ctx, const struct gfx2_rect *r)
 {
     struct tri_draw *d = ctx;
-    return tri_transfer(d->device, &d->surface, d->ram.kva, &d->device->mode.display, NULL, r);
+    int rc = tri_transfer(d->device, &d->surface, d->ram.kva, &d->device->mode.display, NULL, r);
+    KDEBUG_ACCOUNT(if (!rc) trident_context->counters->present_bytes += r->w * r->h * d->surface.cpp);
+    return rc;
 }
 
 const struct native_ops trident_draw_ops = {

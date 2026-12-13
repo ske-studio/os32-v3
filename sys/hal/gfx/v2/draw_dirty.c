@@ -1,4 +1,6 @@
 #include "gfx2_int.h"
+#include "kdebug_measure.h"
+#include "gfx_hal.h"
 #include "session.h"
 #include "gfx_internal.h"
 #include "kmalloc.h"
@@ -63,9 +65,12 @@ int gfx2_commit_bound(struct gfx2_binding *b, GXRect dst)
     for (int y = r.y; y < bottom; y++)
         for (int x = r.x; x < right; x++)
             if (!is_dirty(b, x, y)) goto runs;
-    return present(b, &r);
+    int full = present(b, &r);
+    KDEBUG_ACCOUNT(if (!full) gfx_counters.commits++);
+    return full;
 
 runs:
+    KDEBUG_ACCOUNT(int counted = 0);
     for (int y = r.y; y < bottom; y++) {
         int x = r.x;
         while (x < right) {
@@ -76,6 +81,7 @@ runs:
                 struct gfx2_rect run = {start, y, x - start, 1};
                 int rc = present(b, &run);
                 if (rc) return rc;
+                KDEBUG_ACCOUNT(if (!counted) { gfx_counters.commits++; counted = 1; });
             }
         }
     }

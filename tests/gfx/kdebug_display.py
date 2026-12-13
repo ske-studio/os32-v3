@@ -59,17 +59,27 @@ def verify_gdi_build(measure):
 
 
 def verify(config):
+    def query(path):
+        match = re.search(r"GFX_STATS_QUERY[^\n]*?(0x[\da-fA-F]+)", Path(path).read_text())
+        return int(match[1], 16) if match else None
+    if not (query("sys/include/gfx_measure_wire.h") ==
+            query("sdk/rust/os32api/src/gui/types.rs") == 0x47585354):
+        raise Failure("stats query wire number")
+
     for measure in (False, True):
         verify_probe_build(measure)
     for measure in (False, True):
         verify_gdi_build(measure)
     verify_keyboard(config)
-    sources = ["sys/hal/gfx/gfx_core.c", "sys/dev/video/trident/accel.c",
+    sources = ["sys/kern/module/kdebug_call.c", "sys/hal/gfx/v2/draw_dirty.c",
+               "sys/hal/gfx/gfx_core.c", "sys/dev/video/trident/accel.c",
                "sys/dev/video/trident/regs.c", "tests/support/fixtures/gfx2/trident_device_fake.c"]
     errors = {1: "NULL display query", 2: "diagnostic display snapshot",
               3: "unavailable display snapshot", 4: "Trident MMIO sequence",
               5: "Trident accounting", 6: "PowerMac loader state",
-              7: "Trident GE timeout after reset", 8: "Trident GE poll and reset outcomes"}
+              7: "Trident GE timeout after reset", 8: "Trident GE poll and reset outcomes",
+              9: "stats query contract", 10: "empty commit", 11: "full commit",
+              12: "split commit", 13: "partial commit", 14: "failed second run"}
     for measure, loader in ((0, 0), (0, 1), (1, 1)):
         flags = ["-D__cdecl=", f"-DEXPECT_MEASURE={measure}", f"-DPM_LOAD_KDEBUG={loader}"]
         if measure:

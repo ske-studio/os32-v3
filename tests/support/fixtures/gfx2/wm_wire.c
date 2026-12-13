@@ -1,0 +1,22 @@
+/* Public kernel gate for internal exit and the one-shot trim epoch. */
+#include "gui.h"
+#include "appslot.h"
+
+int res_owner_get(void) { return 2; }
+void ring3_wm_enter(void) {}
+void ring3_wm_leave(void) {}
+i32 exec_trim_done(u32 epoch)
+{
+    return appslot_trim_done(2, epoch) ? 0 : OS32_ERR_INVAL;
+}
+
+int wire_gate(void)
+{
+    AppSlot *slot = appslot_at(2);
+    slot->state = APP_STATE_RUNNING;
+    slot->trim_pending = 1;
+    slot->trim_epoch = 37;
+    return gui_call(80, 0) == OS32_ERR_INVAL &&
+           gui_call(81, 38) == OS32_ERR_INVAL && !gui_call(81, 37) &&
+           gui_call(81, 37) == OS32_ERR_INVAL;
+}

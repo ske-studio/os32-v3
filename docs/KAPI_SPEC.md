@@ -1,4 +1,4 @@
-# KernelAPI v98 仕様書
+# KernelAPI v99 仕様書
 
 外部プログラム (OS32X) がカーネル機能を利用するためのAPIテーブル仕様。
 
@@ -16,7 +16,7 @@
 | 最大プログラムサイズ | 仮想配置で決まる: image・BSS・libc の初期域は 0x80100000 から、exec_heap の予約起点 0x88000000 の手前まで (配置と検査は [09_exec.md](09_exec.md)「Ring3 の USER 写像」) |
 | プログラム専用ヒープ | exec_heap 0x88000000〜 (既定 64KB だけ map、`mem_map` で伸長) と libc の sbrk |
 | プログラム専用スタック | 0x90000000 の直下に可変量 (既定 256KiB、OS32X ヘッダの `stack_size`)、その下に guard 1 ページ |
-| 現在のバージョン | **98** |
+| 現在のバージョン | **99** |
 | 合計エントリ数 | **388** (ヘッダ 2 + 関数表の容量 384 (うち定義済み 364・空き 20) + データフィールド 2)。データ欄は **0x608 に固定** (§4-0) |
 
 ---
@@ -143,6 +143,7 @@ KAPI は append-only で版番号は単調増加。複数の計画が独立に�
 | v91 | **宣言追加** | 導入管理の install_begin / install_rescan / install_end (slot 337〜339)。 | B05 §5 |
 | v92 | **実装** | 鍵盤ポリシー・端末文脈・評価済み配送の `kbd_policy_*` 9 口 (slot 340〜348)。 | [入力 HAL 設計 §10](decisions/INPUT_HAL_DESIGN.md#10-a0z-追補案2026-11-28操作端末文脈の公開) |
 | v98 | 実装 | gfx-lib2 K0a の 10 欄を末尾に追加。 | 描画 ABI A |
+| v99 | 実装 | GUI wire 3 への切替で公開型を変更。ABI 世代 4、shlib protocol 3。関数表の変更なし。 | gfx-lib2 詳細8 M2a-2 |
 | v97 | 実装 | snd2_chip_run はソフト音源をタイマの縁または出力の空き切れまで進める。正は縁のビット、0 は yield、負はエラー。 | U53 |
 | v96 | 実装 | 診断が未提供のとき、kbd_diag・kbd_diag_log・gfx_stats は有効な照会に OS32_ERR_NOSYS を返す。スロットと配置は共通。 | [描画契約 G7](design/include/gfx_hal.md) |
 | v95 | 実装 | V86 のソフト FM を標本クロックに接続。v86s_run は一要素の同期 I/O と IRQ 立上りを受け渡す。旧 FM drain の slot 329 は予約。ABI 世代 3。PC-98 の末尾 slot 352 に v86s_run_batch を追加。V86_BatchIn が合成後のバス状態を渡し、V86_Batch が同じ標本位置の書込み・副作用を持つ読込みを発生順に返す。 | ソフトウェア音源 U50 |

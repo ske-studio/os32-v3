@@ -15,7 +15,7 @@ extern "C" {
 pub struct Gx {
     g: *mut GX,
     screen: *mut GXSurface,
-    table: &'static WmGfx,
+    pub(crate) table: &'static WmGfx,
     pub a: u32, pub ag: u32, pub w: i32, pub h: i32,
     pub fmt: u32, pub colors: u32,
     pub lease_mask: u32, pub lease_first: u32, pub lease_count: u32,

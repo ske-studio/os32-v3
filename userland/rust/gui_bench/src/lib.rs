@@ -32,7 +32,7 @@ use libos32gui::widget::{
     self, WidgetId, SCAN_DOWN, SCAN_ESC, SCAN_ROLLDOWN, SCAN_ROLLUP, SCAN_UP,
 };
 use libos32gui::{App, SizeSpec, Ui, Window, WindowSpec};
-use os32api::gui::types::{Rect, Stats};
+use os32api::gui::types::{Rect, Stats, GFX_STATS_QUERY};
 use os32api::KernelAPI;
 
 const B_TYPE: usize = 0;
@@ -115,7 +115,12 @@ struct Bench {
 }
 
 fn sample_stats() -> libos32gui::GuiResult<Stats> {
-    client::stats().inspect_err(|e| client::dbg_print_num(
+    let mut stats = Stats::ZERO;
+    let rc = unsafe {
+        (os32api::api().kdebug_call)(GFX_STATS_QUERY, (&mut stats as *mut Stats).cast(),
+                                    core::mem::size_of::<Stats>() as u32)
+    };
+    if rc == 0 { Ok(stats) } else { Err(libos32gui::GuiErr(rc)) }.inspect_err(|e| client::dbg_print_num(
         b"gui_bench: display statistics unavailable (diagnostic image required), rc=", e.code()))
 }
 

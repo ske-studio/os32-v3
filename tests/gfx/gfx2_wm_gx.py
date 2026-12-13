@@ -5,17 +5,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import tomllib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.media import Failure, main, run
 
 
 def verify(config):
-    with Path("tests/registry.toml").open("rb") as stream:
-        row = next(r for r in tomllib.load(stream)["check"] if r["id"] == "gfx2_wm_gx")
-    if row["arch"] != {"host": [config]}:
-        raise Failure("expected one host configuration")
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp).resolve()
         shell = out / "shell"

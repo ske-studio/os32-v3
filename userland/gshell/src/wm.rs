@@ -222,6 +222,7 @@ pub fn id_gen(id: u32) -> u16 {
 /* ================================================================ */
 #[derive(Clone, Copy)]
 pub struct Win {
+    pub bind: crate::window_bind::Bind,
     pub used: bool,
     pub gen: u16,     /* 現在の generation (再利用で ++) */
     pub owner: i32,   /* exec ネスト段 (res_owner_get) */
@@ -266,6 +267,7 @@ pub struct Win {
 
 impl Win {
     pub const EMPTY: Win = Win {
+        bind: crate::window_bind::Bind::EMPTY,
         used: false,
         gen: 1,
         owner: 0,
@@ -798,6 +800,7 @@ impl GuiState {
                 if self.lease_applied == self.windows[i].id(i) {
                     self.lease_dirty = true;
                 }
+                crate::window_bind::drop_bind(self, i, false);
                 self.windows[i].lease_mask = 0;
                 let vac = self.windows[i].outer();
                 self.z_remove(i);
@@ -1513,6 +1516,7 @@ pub fn destroy_window(st: &mut GuiState, owner: i32, id: u32) -> i32 {
         Ok(i) => i,
         Err(e) => return e,
     };
+    crate::window_bind::drop_bind(st, index, false);
     fep::forget_window(st, id);
     lease::release_window(st, index);
     let vac = st.windows[index].outer();

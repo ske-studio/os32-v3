@@ -1,6 +1,8 @@
 /* HAL v2 surface table and lifetime (HAL_V2_DESIGN §§7, 11-2, 12-1). */
 #include "gfx2_int.h"
 #include "kstring.h"
+#include "sys/hal/gfx/v2/gfx2_exec.h"
+#include "pgalloc.h"
 
 #define SURF_SLOT_BITS 10
 #define SURF_GEN_MASK ((1UL << (32 - SURF_SLOT_BITS)) - 1)
@@ -287,6 +289,16 @@ static int surf_release(struct gfx2_surf *s)
         return 0;
     }
     return gfx2_surf_destroy(s);
+}
+
+void gfx2_shell_release(void)
+{
+    for (unsigned i = 0; i < GFX2_MAX_SURFACES; i++) {
+        struct gfx2_surf *s = &gfx2_surfs[i];
+        if (s->owner == LEDGER_OWNER_GSHELL && s->state != GFX2_ST_FREE &&
+            s->state != GFX2_ST_CLOSING && s->state != GFX2_ST_QUAR)
+            (void)surf_release(s);
+    }
 }
 
 int gfx2_surface_free(u32 sid)

@@ -18,6 +18,7 @@
 #include "sys/hal/gfx/v2/session.h"
 #include "sys/hal/gfx/v2/gfx2_int.h"
 #include "sys/hal/gfx/v2/extended.h"
+#include "sys/hal/gfx/v2/gfx2_exec.h"
 #include "pgalloc.h"
 #include "paging.h"
 #include "appslot.h"        /* appslot_cur / appslot_get / APP_ID_SHELL / APP_STATE_RUNNING */
@@ -349,6 +350,7 @@ void shell_service_publish(u32 load_addr, u32 text_size)
 
 void shell_service_retire(void)
 {
+    gfx2_shell_release();
     exec_font_lease_close_shell();
     g_shell_active = 0;
     g_shell_text_lo = g_shell_text_hi = 0;

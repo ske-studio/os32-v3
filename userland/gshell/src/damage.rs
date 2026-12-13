@@ -214,7 +214,7 @@ pub fn deliverable_cand(win: &Win) -> ([(usize, Rect); MAX_VIS], usize, bool) {
 /// 完全に隠れた窓 (可視領域が空) では常に false — 露出で初めて配送対象になる
 /// (契約 G4)。
 pub fn has_deliverable_paint(win: &Win) -> bool {
-    if win.dirty.is_empty() {
+    if !win.bind.bound || win.dirty.is_empty() {
         return false;
     }
     /* 可視領域が打ち切られている窓 (契約 G4「超過分は次の周」) の `vis` は

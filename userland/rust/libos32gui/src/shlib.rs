@@ -215,7 +215,7 @@ core::arch::global_asm!(
     .align  4
 __os32_shlib_header:
     .long   0x42494C53                  /* 0x00 magic  'SLIB'            */
-    .long   2                           /* 0x04 version = GUI_PROTO_VERSION */
+    .long   3                           /* 0x04 version = GUI_PROTO_VERSION */
     .long   124                         /* 0x08 nfunc                    */
     .long   __shlib_data_start          /* 0x0C data_vaddr               */
     .long   __shlib_data_pages          /* 0x10 data_pages               */
@@ -610,17 +610,8 @@ pub extern "C" fn os32gui_invalidate(window: u32, rect: Rect) -> i32 {
 }
 
 #[no_mangle]
-pub extern "C" fn os32gui_client_stats(out: *mut Stats) -> i32 {
-    gate!(os32api::gui::proto::OS32_ERR_VERSION);
-    match client::stats() {
-        Ok(v) => {
-            if !out.is_null() {
-                unsafe { ptr::write_unaligned(out, v) }
-            }
-            0
-        }
-        Err(e) => e.code(),
-    }
+pub extern "C" fn os32gui_client_stats(_out: *mut Stats) -> i32 {
+    os32api::gui::proto::OS32_ERR_NOSYS
 }
 
 /// 記録があれば `*out` に tick 下位 16bit を入れて 1、無ければ 0。

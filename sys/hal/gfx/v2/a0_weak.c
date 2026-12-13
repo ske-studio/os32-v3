@@ -676,6 +676,8 @@ __attribute__((weak)) int gfx2_sw_line(const struct gfx2_exec * a0, struct gfx2_
     (void)touched;
     return OS32_ERR_NOSYS;
 }
+__attribute__((weak)) void gfx2_shell_release(void) {}
+
 __attribute__((weak)) int gfx2_owner_release(struct addrspace *as)
 {
     (void)as;

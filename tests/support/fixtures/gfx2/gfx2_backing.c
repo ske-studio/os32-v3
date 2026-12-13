@@ -244,6 +244,17 @@ static int published(struct gfx2_adapter *a)
 
 #ifdef GFX2_TEARDOWN_BODY
 #include "gfx2_exec_teardown.inc"
+#include "sys/kern/exec/shell_service.h"
+#include "session.h"
+void font_lease_close_shell(void) {}
+
+static int shell_surfaces(void)
+{
+    int n = 0;
+    for (unsigned i = 0; i < GFX2_MAX_SURFACES; ++i)
+        if (gfx2_surfs[i].owner == LEDGER_OWNER_GSHELL && gfx2_surfs[i].state != GFX2_ST_FREE) n++;
+    return n;
+}
 #endif
 
 static int run(void)
@@ -254,6 +265,15 @@ static int run(void)
     fd=host_call(356,(uptr)"gfx2-pages",0);
     if (fd<0 || host_call(93,fd,PAGES*PAGE_SIZE) || map_pages(PHYS,PAGES*PAGE_SIZE,0)) return 7;
 #ifdef GFX2_TEARDOWN_BODY
+    u32 sid;
+    gfx2_wm_enter(1);
+    for (int i = 0; i < 2; ++i)
+        if (gfx2_surface_create(a->index,64,64,GFX2_FMT_INDEX8,GFX2_POOL_SYSMEM,
+                                GFX2_USE_RENDER2D,&sid)) return 15;
+    gfx2_wm_enter(0);
+    if (shell_surfaces() != 2) return 15;
+    shell_service_retire();
+    if (shell_surfaces()) return 15;
     return teardown(a);
 #endif
     int rc=published(a);

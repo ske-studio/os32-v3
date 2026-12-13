@@ -96,6 +96,7 @@ mod gx;
 mod gserial;
 mod gserial_link;
 mod visible;
+mod window_bind;
 mod wm;
 
 use os32api::gui::proto::{

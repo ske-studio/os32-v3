@@ -49,7 +49,8 @@ pub(super) fn request(st: &mut GuiState, owner: i32, slot_no: usize, _arg: u32) 
         Ok(i) => i,
         Err(e) => return e,
     };
-    super::op_commit(st, owner, slot_no, req.window);
+    let rc = super::op_commit(st, owner, slot_no, req.window);
+    if rc < 0 { return rc; }
     let rect = Rect::new(req.rect.x as i32, req.rect.y as i32,
                          req.rect.w as i32, req.rect.h as i32);
     scroll(st, idx, rect, req.dx as i32, req.dy as i32);
