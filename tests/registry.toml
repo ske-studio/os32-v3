@@ -15036,7 +15036,8 @@ x86_seconds = { pc98 = 3 }
 spec = { path = "docs/decisions/settings/DEVICE_RESERVATION_DESIGN.md", section = "今の main への埋め直し (2026-12-13)" }
 subsystem = "system"
 level = "L2"
-sources = ["sys/include/device_reservation.h", "sys/include/types.h", "sys/include/callconv.h", "tests/support/fixtures/install_replace/start.S", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/kselftest/devres_contract.c", "tests/support/kselftest_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/include/device_reservation.h", "sys/include/types.h", "sys/include/callconv.h", "tests/support/fixtures/install_replace/start.S", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/kselftest/devres_contract.c", "tests/support/kselftest_host.py", "tools/ops/kernel_includes.py", "tests/support/media.py", "build/config.mk",
+]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
