@@ -459,3 +459,6 @@ N3・ID4 の共有計算を予約・再照合・kdebug で揃える。既存 VA 
 - P2-4 ② GF/kdebug の ABI・pair 判定と HWDEV の組・CRC 照合を明記した。
 - P2-5 ③ B1 の PFN 不一致・上限超・幅 6 の prefetch 拒否と読出し 0 を追加した。
 - P2-6 ②③ config_sources と検査構成を補い、B2 宣言を B1 の採用条件に揃えた。
+
+- 確定 (ユーザー決定 2026-12-13、案 B) PowerMac は ledger_resources を ppc_kapi_table を含む COMMON の後、__ledger_fixed_start までの BSS の空きに置く。
+  両機種の上限は region 64・resource 32 のままとし、像の物理上限と guard は変更しない。

@@ -5,6 +5,7 @@
 #include "physmem.h"
 #include "memmap.h"
 #include "io.h"
+#include "platform_ledger.h"
 
 /* The workspace bitmap is indexed by arena PFNs: both backing kinds keep the
  * workspace below PHYSMEM_LEGACY_MAX_PFN (ARENA_TOP: the low RAM tail;
@@ -31,11 +32,11 @@ static u8 *pin_map;
 /* 台帳の固定表 (BSS、§3-1)。資源と SURFACE は T1d / T1e が登録する。 */
 struct ledger_owner ledger_owners[LEDGER_MAX_OWNERS];
 struct ledger_region ledger_regions[LEDGER_MAX_REGIONS];
-struct ledger_resource ledger_resources[LEDGER_MAX_RESOURCES];
+struct ledger_resource ledger_resources[LEDGER_MAX_RESOURCES] PLATFORM_LEDGER_RESOURCES;
 struct ledger_surface ledger_surfaces[LEDGER_MAX_SURFACES];
 u32 ledger_region_count;
 STATIC_ASSERT(sizeof(struct ledger_owner) == 24, ledger_owner_24);
-STATIC_ASSERT(sizeof(struct ledger_region) == 16, ledger_region_16);
+STATIC_ASSERT(sizeof(struct ledger_region) == 20, ledger_region_20);
 STATIC_ASSERT(sizeof(struct ledger_resource) == 32, ledger_resource_32);
 STATIC_ASSERT(sizeof(struct ledger_surface) == 48, ledger_surface_48);
 STATIC_ASSERT(LEDGER_MAX_OWNERS <= 256, ledger_owner_fits_u8);

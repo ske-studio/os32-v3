@@ -110,9 +110,9 @@ u32 pgalloc_arena_end(void);
 #define LEDGER_OWNER_FIXED_LAST LEDGER_OWNER_GFX
 /* 表の大きさ (§3-1)。owner 番号は u8 で、64 本 = 番号 1〜63 (0 は空き)。 */
 #define LEDGER_MAX_OWNERS    64
-#define LEDGER_MAX_REGIONS   48
+#define LEDGER_MAX_REGIONS   64
 #define LEDGER_MAX_DEVICE_MAPS 64U /* 64 x 16B = 1024B, fixed kernel table. */
-#define LEDGER_MAX_RESOURCES 16
+#define LEDGER_MAX_RESOURCES 32
 #define LEDGER_MAX_SURFACES  16
 #define LEDGER_NAME_LEN      8
 /* 区間の種別 (§3-1 の type)。 */
@@ -128,7 +128,7 @@ u32 pgalloc_arena_end(void);
 #define LEDGER_RF_PERMANENT  1   /* 解除 API なし */
 #define LEDGER_RF_OUTSIDE    2   /* [0, limit_pfn) の外にかかる (登録時に自動) */
 /* 資源レコード (§3-1、X4) の bus と width_basis (decode 幅の根拠)。
- * 予約権限になるのは SIZING / DATASHEET / GLUE_CONST だけ。RAW (列挙の採取値。
+ * 旧入口で予約権限になるのは SIZING / DATASHEET / GLUE_CONST だけ。RAW (列挙の採取値。
  * 幅未確定) と PROBE_UNVERIFIED は表に載るが予約には使えない。 */
 #define LEDGER_BUS_PCI       1
 #define LEDGER_BUS_CBUS      2   /* C バスの窓 */
@@ -138,6 +138,7 @@ u32 pgalloc_arena_end(void);
 #define LEDGER_WB_GLUE_CONST 3   /* glue の定数 (Xe10 は NP21/W の値、実機の実測ではない) */
 #define LEDGER_WB_RAW        4
 #define LEDGER_WB_PROBE_UNVERIFIED 5
+#define LEDGER_WB_BARLEN_UPPER 6  /* 検証済み Trident、commit 専用 */
 /* ledger_reserve_set の span の種別と 1 回の要求の上限 */
 #define LEDGER_SPAN_MMIO     1
 #define LEDGER_SPAN_RAM      2   /* 新たに取る永久 RAM (全ページ eligible・空き) */
@@ -168,10 +169,10 @@ struct ledger_owner {          /* 24B */
     u32 pages;                 /* 会計: L2 でこの番号のページ数 (永久予約を含む) */
     u32 alloc_irq, free_irq;   /* 診断: 割り込み / 例外フレームの上の操作 (R1) */
 };
-struct ledger_region {         /* 16B */
+struct ledger_region {         /* 20B */
     u32 first, end;            /* PFN 半開 (end = 1048576 で 4GiB 端) */
     u8  type, owner, cache, flags;
-    u16 res_mask;              /* 根拠の資源レコード (DEVICE だけ、T1d) */
+    u32 res_mask;              /* 根拠の資源レコード (DEVICE だけ、T1d) */
     u8  span_set, pad;
 };
 struct ledger_resource {       /* 32B。u32 → u16 → u8 の順で詰め物なし (§3-1) */
@@ -248,7 +249,7 @@ int ledger_reclaim_owner(u32 owner, u32 *pages);
  * (ledger_claim_refused)。DEVICE owner は拒否。 */
 int ledger_claim_fixed(u32 owner, u32 first, u32 end);
 /* 区間の表への登録。起動時 (paging_boot_context = master CR3・live AS 0) だけ。
- * 既存の区間と重なれば拒否 (DEVICE の区間は ledger_reserve_set だけが作る)。
+ * 既存の区間と重なれば拒否 (DEVICE の区間は予約時だけ作る)。
  * flags は PERMANENT だけを受け、OUTSIDE は範囲から自動で付く。 */
 int ledger_register_region(u32 type, u32 owner, u32 first, u32 end, u32 cache,
                            u32 flags);
@@ -276,6 +277,9 @@ int ledger_resource_add(const struct ledger_resource *rec, u32 *rid);
  * 取り込む (採取値。予約権限にならない、B4)。載せた本数を返す。
  * 実体は sys/platform/pc98/pci_resources.c (PCI の解釈は platform 側)。 */
 u32 ledger_resource_import_pci(void);
+/* Kernel-resolved group, verified decodes only. Returns enum devres_result. */
+int ledger_device_commit(u32 group_key, const struct ledger_resource *records,
+                         u32 n, u32 *owner_out, u32 *rids_out);
 /* MMIO / 永久 RAM の一括予約 (旧 DEVICE_RESERVATION の broker の核を載せ直した
  * もの、D33)。起動時 (ONLINE・paging_boot_context) だけ、owner は
  * DEVICE 種別。手順: (e) span ごとに資源レコード res の decode の内側で、

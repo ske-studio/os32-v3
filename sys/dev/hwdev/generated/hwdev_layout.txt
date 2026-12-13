@@ -5140,7 +5140,7 @@ offset	struct ledger_owner.pad	10
 member_size	struct ledger_owner.pad	2
 offset	struct ledger_owner.pages	12
 member_size	struct ledger_owner.pages	4
-size	struct ledger_region	16
+size	struct ledger_region	20
 align	struct ledger_region	4
 offset	struct ledger_region.cache	10
 member_size	struct ledger_region.cache	1
@@ -5152,11 +5152,11 @@ offset	struct ledger_region.flags	11
 member_size	struct ledger_region.flags	1
 offset	struct ledger_region.owner	9
 member_size	struct ledger_region.owner	1
-offset	struct ledger_region.pad	15
+offset	struct ledger_region.pad	17
 member_size	struct ledger_region.pad	1
 offset	struct ledger_region.res_mask	12
-member_size	struct ledger_region.res_mask	2
-offset	struct ledger_region.span_set	14
+member_size	struct ledger_region.res_mask	4
+offset	struct ledger_region.span_set	16
 member_size	struct ledger_region.span_set	1
 offset	struct ledger_region.type	8
 member_size	struct ledger_region.type	1

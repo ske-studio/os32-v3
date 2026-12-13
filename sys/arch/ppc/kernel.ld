@@ -58,6 +58,8 @@ SECTIONS
     .bss ALIGN(PM_KERNEL_PAGE_SIZE) (NOLOAD) : {
         __bss_start = .;
         *(.bss .bss.* .sbss .sbss.*) *(COMMON)
+        /* Use the BSS tail before the page-aligned fixed ledger. */
+        *(.ledger_resources)
         . = ALIGN(PM_KERNEL_PAGE_SIZE);
         __ledger_fixed_start = .;
         . += PM_KERNEL_LEDGER_SIZE;

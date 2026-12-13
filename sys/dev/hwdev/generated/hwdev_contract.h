@@ -63,8 +63,8 @@ struct hwdev_core_api {
     i32 (*kpeek_call)(u32 op, void *buf, u32 size);
     int (*recover_gf_runner_access)(struct recover *r, u32 pc, u32 bar, u32 off, u32 width, bool write, u32 *value);
 };
-#define HWDEV_CONTRACT_CRC 0x008737e1U
-#define HWDEV_LAYOUT_CRC 0x3f5d0950U
+#define HWDEV_CONTRACT_CRC 0x2ad40cccU
+#define HWDEV_LAYOUT_CRC 0xf7f9a4c7U
 #define HWDEV_IMPORT_COUNT 51U
 #define HWDEV_CORE_SLOTS 26U
 STATIC_ASSERT((u32)(sizeof(BootImageInfo)) == 40U, hwdev_layout_0);
@@ -5209,7 +5209,7 @@ STATIC_ASSERT((u32)(__builtin_offsetof(struct ledger_owner, pad)) == 10U, hwdev_
 STATIC_ASSERT((u32)(sizeof(((struct ledger_owner *)0)->pad)) == 2U, hwdev_layout_5139);
 STATIC_ASSERT((u32)(__builtin_offsetof(struct ledger_owner, pages)) == 12U, hwdev_layout_5140);
 STATIC_ASSERT((u32)(sizeof(((struct ledger_owner *)0)->pages)) == 4U, hwdev_layout_5141);
-STATIC_ASSERT((u32)(sizeof(struct ledger_region)) == 16U, hwdev_layout_5142);
+STATIC_ASSERT((u32)(sizeof(struct ledger_region)) == 20U, hwdev_layout_5142);
 STATIC_ASSERT((u32)(__alignof__(struct ledger_region)) == 4U, hwdev_layout_5143);
 STATIC_ASSERT((u32)(__builtin_offsetof(struct ledger_region, cache)) == 10U, hwdev_layout_5144);
 STATIC_ASSERT((u32)(sizeof(((struct ledger_region *)0)->cache)) == 1U, hwdev_layout_5145);
@@ -5221,11 +5221,11 @@ STATIC_ASSERT((u32)(__builtin_offsetof(struct ledger_region, flags)) == 11U, hwd
 STATIC_ASSERT((u32)(sizeof(((struct ledger_region *)0)->flags)) == 1U, hwdev_layout_5151);
 STATIC_ASSERT((u32)(__builtin_offsetof(struct ledger_region, owner)) == 9U, hwdev_layout_5152);
 STATIC_ASSERT((u32)(sizeof(((struct ledger_region *)0)->owner)) == 1U, hwdev_layout_5153);
-STATIC_ASSERT((u32)(__builtin_offsetof(struct ledger_region, pad)) == 15U, hwdev_layout_5154);
+STATIC_ASSERT((u32)(__builtin_offsetof(struct ledger_region, pad)) == 17U, hwdev_layout_5154);
 STATIC_ASSERT((u32)(sizeof(((struct ledger_region *)0)->pad)) == 1U, hwdev_layout_5155);
 STATIC_ASSERT((u32)(__builtin_offsetof(struct ledger_region, res_mask)) == 12U, hwdev_layout_5156);
-STATIC_ASSERT((u32)(sizeof(((struct ledger_region *)0)->res_mask)) == 2U, hwdev_layout_5157);
-STATIC_ASSERT((u32)(__builtin_offsetof(struct ledger_region, span_set)) == 14U, hwdev_layout_5158);
+STATIC_ASSERT((u32)(sizeof(((struct ledger_region *)0)->res_mask)) == 4U, hwdev_layout_5157);
+STATIC_ASSERT((u32)(__builtin_offsetof(struct ledger_region, span_set)) == 16U, hwdev_layout_5158);
 STATIC_ASSERT((u32)(sizeof(((struct ledger_region *)0)->span_set)) == 1U, hwdev_layout_5159);
 STATIC_ASSERT((u32)(__builtin_offsetof(struct ledger_region, type)) == 8U, hwdev_layout_5160);
 STATIC_ASSERT((u32)(sizeof(((struct ledger_region *)0)->type)) == 1U, hwdev_layout_5161);
