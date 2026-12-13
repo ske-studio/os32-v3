@@ -4,9 +4,10 @@ int gfx2_draw_cursor_image(GX *g, u32 head, const GXSurface *image)
 {
     int rc = gx_live(g);
     if (rc) return rc;
+    if (!image || image->screen) return OS32_ERR_INVAL;
     rc = gx_surface_live((GXSurface *)image);
     if (rc) return rc;
-    if (image->screen || image->gx->owner != g->owner) return OS32_ERR_INVAL;
+    if (image->gx->owner != g->owner) return OS32_ERR_INVAL;
     rc = gx_sync(g);
     if (rc) return rc;
     return GX_CALL(g, cursor_image, g->a, head, image->desc.sid);

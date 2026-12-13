@@ -357,7 +357,11 @@ static int fixed_modes(void)
         if ((resident ? gx_enter_wm(&wm,0,&g) : gfx2_draw_enter(0,&g)) ||
             gfx2_draw_screen(g,&old) || gfx2_draw_borrow_display(g,&b) ||
             gfx2_draw_mode(g,3) || gfx2_draw_screen(b,&same) || same!=old || gfx2_draw_close(b) ||
-            gfx2_draw_mode(g,7) || active_mode!=7 ||
+            gfx2_draw_mode(g,7) || active_mode!=7) return 7;
+        if (resident && (gfx2_draw_screen(g,&same) ||
+            gfx2_draw_put(same,(GXRect){0,0,1,1},pixels,2))) return 7;
+        events=0;
+        if (gfx2_draw_cursor_image(g,2,old)!=OS32_ERR_INVAL || events ||
             gfx2_draw_free(old)!=OS32_ERR_STALE || gfx2_draw_mode(g,3) || active_mode!=3 ||
             gfx2_draw_close(g) || creates!=create_calls || frees!=free_calls) return 7;
     }
@@ -496,10 +500,15 @@ static int layers(void)
     for (int i=0; i<2; i++) {
         GX *g=i ? borrow : owner;
         expected=&set.h;
-        set.check=1;
+        if (gfx2_draw_put(s,one,pixels,1) || gfx2_draw_flush(g) ||
+            gfx2_draw_put(s,one,pixels,1)) return 16;
         events=0;
-        if (gfx2_draw_put(s,one,pixels,1) ||
-            gfx2_draw_extended(g,s,NULL,NULL,expected)!=OS32_ERR_INVAL ||
+        set.check=off.check=2;
+        if (gfx2_draw_extended(g,NULL,NULL,NULL,&set.h)!=OS32_ERR_INVAL ||
+            gfx2_draw_extended(g,NULL,NULL,NULL,&off.h)!=OS32_ERR_INVAL || events) return 16;
+        set.check=1;
+        off.check=0;
+        if (gfx2_draw_extended(g,s,NULL,NULL,expected)!=OS32_ERR_INVAL ||
             gfx2_draw_extended(g,NULL,s,NULL,expected)!=OS32_ERR_INVAL ||
             gfx2_draw_extended(g,NULL,NULL,s,expected)!=OS32_ERR_INVAL || events ||
             gfx2_draw_extended(g,NULL,NULL,NULL,expected)!=OS32_ERR_NOSYS || events!=3) return 16;
@@ -508,8 +517,11 @@ static int layers(void)
         if (gfx2_draw_extended(g,NULL,NULL,NULL,expected)!=OS32_ERR_NOSYS ||
             events!=123 || last_wait!=issued) return 16;
         events=0;
-        if (gfx2_draw_put(s,one,pixels,1) ||
-            gfx2_draw_cursor_image(g,2,screen)!=OS32_ERR_INVAL || events ||
+        if (gfx2_draw_extended(g,NULL,NULL,NULL,expected)!=OS32_ERR_NOSYS || events!=3) return 16;
+        if (gfx2_draw_put(s,one,pixels,1) || gfx2_draw_flush(g) ||
+            gfx2_draw_put(s,one,pixels,1)) return 17;
+        events=0;
+        if (gfx2_draw_cursor_image(g,2,screen)!=OS32_ERR_INVAL || events ||
             gfx2_draw_cursor_move(g,2,-8,9)!=OS32_ERR_NOSYS || events!=5 ||
             gfx2_draw_cursor_show(g,2,1)!=OS32_ERR_NOSYS || events!=56 ||
             gfx2_draw_cursor_image(g,2,s)!=OS32_ERR_NOSYS ||

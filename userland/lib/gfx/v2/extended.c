@@ -24,6 +24,7 @@ int gfx2_draw_extended(GX *g, GXSurface *dst, GXSurface *src,
                     sizeof(GFX2_VideoOverlaySet) : sizeof(GFX2_VideoOverlayOff);
         if (dst || src || aux || cmd->bytes != bytes) return OS32_ERR_INVAL;
         memcpy(&check, cmd + 1, sizeof(check));
+        if (check > 1) return OS32_ERR_INVAL;
     } else if (!belongs(g, dst) || (src && !belongs(g, src)) || (aux && !belongs(g, aux))) {
         return OS32_ERR_INVAL;
     } else if (cmd->code == GFX2_EXT_MASKED_ROP) {

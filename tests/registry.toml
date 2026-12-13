@@ -18301,6 +18301,8 @@ expect = "SDK の入口から所有・借用の寿命、WM の head 0、候補�
 limits = "下位の表示・面・fence の応答は host の service 表。提供者の物理 mode/rollback は詳細1・2の結合時に照合する。"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_draw_l0_old_screen", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/layers.c", old = "!image || image->screen", new = "!image", fail = "FAIL fixed packed mode through USER and WM" },
+  { id = "gfx2_draw_l0_check_range", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/extended.c", old = "check > 1", new = "check > 2", fail = "FAIL overlay check and execute order" },
   { id = "gfx2_draw_l0_flush_check", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/extended.c", old = "check == 0 ? gx_sync(g) : gx_live(g)", new = "gx_sync(g)", fail = "FAIL overlay check and execute order" },
   { id = "gfx2_draw_l0_dispatch_failed", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/extended.c", old = "if (rc) return rc;", new = "if (rc && !overlay) return rc;", fail = "FAIL overlay failed wait stops dispatch" },
   { id = "gfx2_keep_rejected_candidate", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "if (!refresh) refresh = retire_candidates(g, head.scanout_sid);", new = "if (!refresh && !rc) refresh = retire_candidates(g, head.scanout_sid);", fail = "FAIL mode and borrowed lifetimes" },

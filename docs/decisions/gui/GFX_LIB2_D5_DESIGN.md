@@ -767,3 +767,4 @@ sol の照合 r4（r3 の 4 件は解消。残りは枝番の依存の表への�
 - §2.2 の遷移の項と「Trident」のカーソルの適合、§4 5b-4・5e-2 の送り項目: 止めるのは HW でなくなる層と別の予約に入れ替わる層だけ、固定の予約の prepare は検証だけ、画像・色の装置への反映は display、に揃えた。
 - §2「SET・OFF の門」の後の段落: 写しの呼出しを video_snapshot_fill(&plan, &f, LEDGER_OWNER_KERNEL, &out) と書いた（詳細4 の 4b の口）。
 - §2「GX の包み」: code 3・7 は gfx2_draw_extended に枝を持たず、詳細4 の専用の入口（gfx2_video_upload・gfx2_video_blit）が受ける、に揃えた。
+- **5a-2 の実装レビュー (sol、2026-12-14) で決めた 1 点** (PM が設計者として決定、sol の推奨のとおり): extended の code 4・5 の `check` は公開 payload の値域 (0・1) だけを受ける。GX は範囲外の check を、同期も dispatch もせずに INVAL で返す (5c-1 の kernel の門とは別に、GX でも公開の値域を守る)。5a の raw 359 の扱いは変えない。
