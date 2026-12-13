@@ -146,6 +146,7 @@
 - [tools/check_doc_line_refs.md](tools/check_doc_line_refs.md)
 - [tools/check_layers.md](tools/check_layers.md)
 - [tools/ci/gate.md](tools/ci/gate.md)
+- [tools/ci/RUST_REUSE_DESIGN.md](tools/ci/RUST_REUSE_DESIGN.md)
 - [tools/ci/sep_identity.md](tools/ci/sep_identity.md)
 - [tools/ci/time_inventory.md](tools/ci/time_inventory.md)
 - [tools/gen_font16.md](tools/gen_font16.md)

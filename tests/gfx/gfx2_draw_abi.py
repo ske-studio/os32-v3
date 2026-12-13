@@ -1,12 +1,15 @@
 """Run the drawing ABI across independently compiled C and Rust boundaries."""
+import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -212,7 +215,242 @@ def verify_slots(config, cc, flags, work):
     print(f"{config} slots 354–363 and WM slots 2/19/23/24/25/31 verified")
 
 
-def verify(config, media_dir=None):
+def guard(fn):
+    try:
+        return fn()
+    except Exception as error:
+        print(f"gfx2 target maintenance: {error}", file=sys.stderr)
+        raise SystemExit(2) from error
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def entries(root):
+    # rglob skips unreadable directories. A partial inventory is never usable.
+    for path in root.iterdir():
+        mode = path.lstat().st_mode
+        if stat.S_ISDIR(mode):
+            yield path, "dir"
+            yield from entries(path)
+        elif stat.S_ISREG(mode):
+            yield path, "file"
+        else:
+            yield path, "other"
+
+
+def tool_key(env, prefix, cache):
+    def output(*args):
+        return subprocess.check_output(args, cwd=ROOT, env=env, text=True).strip()
+
+    tools = {}
+    binaries = set()
+    for name in ("cargo", "rustc", prefix + "ar", prefix + "objcopy"):
+        executable = shutil.which(name, path=env["PATH"])
+        if not executable:
+            return None
+        path = Path(executable).resolve()
+        if name in ("cargo", "rustc"):
+            if path.name == "rustup":
+                binaries.add(path)
+                path = Path(output("rustup", "which", name)).resolve()
+            elif path.name != name:
+                return None
+        binaries.add(path)
+        tools[name] = [str(path), output(name, "--version")]
+    sysroot = Path(output("rustc", "--print", "sysroot")).resolve()
+    if any(Path(tools[name][0]).parent != sysroot / "bin" for name in ("cargo", "rustc")):
+        return None
+    # Only the installed toolchain is fixed for this tree. Re-read tree inputs
+    # (including the wrapper and target specification) on every invocation.
+    identity = hashlib.sha256(json.dumps([tools, str(sysroot), [
+        (str(p), p.stat().st_ctime_ns) for p in sorted(binaries)]], sort_keys=True).encode()).hexdigest()
+    if cache.exists():
+        try:
+            previous = json.loads(cache.read_text())
+            if previous["identity"] == identity:
+                return previous["digest"]
+        except (ValueError, KeyError, TypeError):
+            pass
+    files = {str(p): digest(p) for p in binaries}
+    for path, kind in entries(sysroot / "lib"):
+        if kind == "file":
+            files[str(path)] = digest(path)
+        elif kind == "other":
+            return None
+    value = hashlib.sha256(json.dumps([identity, files], sort_keys=True).encode()).hexdigest()
+    cache.write_text(json.dumps(dict(identity=identity, digest=value)))
+    return value
+
+
+def reuse_key(config, target_spec, env, args, cache):
+    manifest = FIXTURE / "Cargo.toml"
+    home = Path(env.get("CARGO_HOME", Path.home() / ".cargo"))
+    configs = {home, *(p / ".cargo" for p in (ROOT, *ROOT.parents))}
+    config_file = ROOT / ".cargo/config.toml"
+    for directory in configs:
+        for name in ("config", "config.toml"):
+            path = directory / name
+            if path != config_file and path.exists():
+                return None
+    if not config_file.is_file() or config_file.is_symlink():
+        return None
+    try:
+        settings = tomllib.loads(config_file.read_text())
+    except ValueError:
+        return None
+    if settings != {
+            "unstable": {"trim-paths": True}, "profile": {"release": {"trim-paths": "all"}},
+            "env": {"OS32_SOURCE_ROOT": {"value": ".", "relative": True}}}:
+        return None
+    if any(k.startswith(("CARGO_TARGET_", "CARGO_BUILD_", "CARGO_PROFILE_", "CARGO_UNSTABLE_",
+                         "CARGO_SOURCE_", "CARGO_ENV_", "RUSTC_WORKSPACE_", "RUSTC_BOOTSTRAP"))
+           or k in ("RUSTC", "RUSTFLAGS", "RUSTC_LOG", "CARGO_INCREMENTAL", "RUST_TARGET_PATH") for k in env):
+        return None
+    files = [manifest, FIXTURE / "Cargo.lock", config_file, target_spec, ROOT / "rust-toolchain.toml",
+             ROOT / "sdk/rustc_stamp.py", ROOT / "sdk/target_profile.py", ROOT / "sdk/os32_generations.py"]
+    if (any((p / "Cargo.toml").exists() for p in FIXTURE.parents)
+            or not all(p.is_file() and not p.is_symlink() for p in files)):
+        return None
+    flags = env.get("CARGO_ENCODED_RUSTFLAGS", "").split("\x1f")
+    for flag in flags:
+        if flag.startswith("@"):
+            path = Path(flag[1:]).resolve()
+            if not path.is_file():
+                return None
+            files.append(path)
+            try:
+                lines = path.read_text().splitlines()
+            except UnicodeError:
+                return None
+            if not all(safe_flag(line) for line in lines):
+                return None
+        elif flag and not safe_flag(flag):
+            return None
+    fixed = tool_key(env, "powerpc-elf-" if config == "powermac" else "i386-elf-", cache)
+    if fixed is None:
+        return None
+    settings = {k: v for k, v in env.items() if k.startswith(("OS32_", "RUST", "CARGO_", "CC_", "AR_"))
+                and k != "OS32_VERIFY_OUT"}
+    data = [fixed, config, str(ROOT), env["PATH"], settings, list(map(str, args)),
+            {str(p): digest(p) for p in files}]
+    return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+
+
+def safe_flag(flag):
+    return re.fullmatch(r"-C(?:opt-level|debuginfo|codegen-units|overflow-checks|debug-assertions)=[a-z0-9]+", flag)
+
+
+def inventory(target):
+    result = {}
+    for path, kind in entries(target):
+        if path.name in (".cargo-lock", ".cargo-build-lock", ".cargo-artifact-lock"):
+            continue
+        name = str(path.relative_to(target))
+        result[name] = digest(path) if kind == "file" else kind
+    return result
+
+
+def validate(target, files, rust):
+    sys.path.insert(0, str(ROOT / "sdk"))
+    try:
+        from rustc_stamp import GEN
+    finally:
+        sys.path.pop(0)
+    for name, value in files.items():
+        path = target / name
+        if path.suffix not in (".rlib", ".rmeta", ".a"):
+            continue
+        if path == rust:
+            copies = list((rust.parent / "deps").glob("libgfx2_draw_abi-*.rlib"))
+            if len(copies) != 1 or files[str(copies[0].relative_to(target))] != value:
+                raise ValueError("fixture archive mismatch")
+        else:
+            stamp = json.loads(Path(str(path) + ".generations.json").read_text())
+            if stamp["generations"] != GEN or stamp["sha256"] != value:
+                raise ValueError(f"invalid generation stamp {name}")
+    if not rust.is_file():
+        raise ValueError("missing fixture archive")
+
+
+def fixture_file(name):
+    return any(part.startswith(("gfx2_draw_abi-", "gfx2-draw-abi-", "libgfx2_draw_abi-"))
+               or part in ("libgfx2_draw_abi.rlib", "libgfx2_draw_abi.d") for part in Path(name).parts)
+
+
+def standard_file(name, value):
+    if value == "other":
+        return False
+    if value == "dir" and Path(name).name in ("release", "deps", ".fingerprint", "examples", "incremental",
+                                               "build", "i686-os32-none", "powerpc-os32-none"):
+        return True
+    if Path(name).name in ("CACHEDIR.TAG", ".rustc_info.json"):
+        return True
+    return any(re.fullmatch(r"(?:lib)?(?:core|compiler_builtins)-[0-9a-f]+(?:\..*)?", part)
+               for part in Path(name).parts)
+
+
+def prepare_target(config, work, target_spec, mut_target):
+    if mut_target is None:
+        return work / "target"
+    spec = "powerpc-os32-none.json" if config == "powermac" else "i686-os32-none.json"
+    if target_spec != ROOT / "sdk/rust" / spec:
+        return work / "target"
+    manifest = FIXTURE / "Cargo.toml"
+    try:
+        package = tomllib.loads(manifest.read_text())
+    except (FileNotFoundError, ValueError):
+        return work / "target"
+    if (set(package) != {"package", "lib"} or set(package["package"]) != {"name", "version", "edition", "publish"}
+            or package["package"]["name"] != "gfx2-draw-abi"
+            or (FIXTURE / "build.rs").exists() or (FIXTURE / "src").exists()
+            or package["lib"] != {"path": "probe.rs", "crate-type": ["rlib"]}):
+        return work / "target"
+    mut_target.parent.mkdir(parents=True, exist_ok=True)
+    return mut_target
+
+
+def prepare_build(target, key, marker, args, env):
+    record = None
+    if marker.exists():
+        try:
+            record = json.loads(marker.read_text())
+        except ValueError:
+            pass
+    marker.unlink(missing_ok=True)
+    if (isinstance(record, dict) and record.get("key") == key and target.is_dir()
+            and record.get("files") == inventory(target)):
+        clean = subprocess.run(["cargo", "clean", "-p", "gfx2-draw-abi", *args],
+                               cwd=ROOT, env=env, capture_output=True, text=True)
+        if clean.returncode:
+            raise ValueError(f"cargo clean ({clean.returncode}): {clean.stdout}{clean.stderr}")
+        expected = {}
+        for name, value in record["files"].items():
+            if fixture_file(name):
+                if name.endswith(".generations.json"):
+                    (target / name).unlink(missing_ok=True)
+            elif standard_file(name, value):
+                expected[name] = value
+            else:
+                break
+        else:
+            if inventory(target) == expected:
+                return
+    if target.is_dir():
+        shutil.rmtree(target)
+    else:
+        target.unlink(missing_ok=True)
+
+
+def completed(target, key, marker, rust):
+    files = inventory(target)
+    validate(target, files, rust)
+    marker.write_text(json.dumps(dict(key=key, files=files), sort_keys=True))
+
+
+def verify(config, media_dir=None, *, mut_target=None):
     # The three surface pointers have identical ABI types. Check their public
     # role names separately from the live Rust -> C call.
     ext = (ROOT / "sdk/rust/os32api/src/gfx2_ext2d.rs").read_text()
@@ -234,15 +472,29 @@ def verify(config, media_dir=None):
         (work / "shell_service.rs").write_text("".join(
             f"pub const {name}: u32 = {value};\n" for name, value in constants))
         (work / "kapi_err.rs").write_text("")
-        subprocess.run(["cargo", "build", "--offline", "--release", "-Zjson-target-spec",
-                        "-Zbuild-std=core", "-Zbuild-std-features=compiler-builtins-mem", "--manifest-path", FIXTURE / "Cargo.toml",
-                        "--target", target, "--target-dir", work / "target"],
-                       env=dict(os.environ, OUT_DIR=directory,
-                                PATH=str(cc.parent) + os.pathsep + os.environ["PATH"],
-                                OS32_SDK_TARGET="ppc-powermac" if ppc else "x86-pc98",
-                                OS32_PPC_RESIDENT="1" if ppc else "0",
-                                RUSTC_WRAPPER=str(ROOT / "sdk/rustc_stamp.py")), check=True)
-        rust = work / "target" / rust_target / "release/libgfx2_draw_abi.rlib"
+        env = dict(os.environ, OUT_DIR=directory,
+                   PATH=str(cc.parent) + os.pathsep + os.environ["PATH"],
+                   OS32_SDK_TARGET="ppc-powermac" if ppc else "x86-pc98",
+                   OS32_PPC_RESIDENT="1" if ppc else "0",
+                   RUSTC_WRAPPER=str(ROOT / "sdk/rustc_stamp.py"))
+        args = ["--offline", "--release", "-Zjson-target-spec", "--manifest-path", FIXTURE / "Cargo.toml",
+                "--target", target]
+        std = ["-Zbuild-std=core", "-Zbuild-std-features=compiler-builtins-mem"]
+        dest = guard(lambda: prepare_target(config, work, target, mut_target))
+        key = None
+        if dest == mut_target:
+            marker = dest.with_suffix(".complete")
+            key = guard(lambda: reuse_key(config, target, env, args + std, dest.with_suffix(".tools")))
+            if key is None:
+                guard(lambda: marker.unlink(missing_ok=True))
+                dest = work / "target"
+            else:
+                guard(lambda: prepare_build(dest, key, marker, args + ["--target-dir", dest], env))
+        subprocess.run(["cargo", "build", *args[:3], *std, *args[3:], "--target-dir", dest],
+                       cwd=ROOT, env=env, check=True)
+        rust = dest / rust_target / "release/libgfx2_draw_abi.rlib"
+        if key is not None:
+            guard(lambda: completed(dest, key, marker, rust))
         flags = ["-mcpu=750", "-mhard-float", "-mcall-sysv", "-mno-eabi", "-msdata=none", "-D__PPC__"] if ppc else ["-march=i386"]
         subprocess.run([cc, *flags, "-Os", "-std=gnu89", "-ffreestanding", "-nostdlib",
                         "-Wl,--gc-sections", "-Wl,-e,_start", "-Isys/include", "-Isdk/include/os32",
@@ -263,5 +515,13 @@ def verify(config, media_dir=None):
 if __name__ == "__main__":
     if len(sys.argv) == 4 and sys.argv[2] == "--guest-media":
         verify(sys.argv[1], Path(sys.argv[3]).resolve())
+    elif "--gfx2-mut" in sys.argv:
+        if len(sys.argv) != 4 or sys.argv[2:] != ["--gfx2-mut", "verify"] or sys.argv[1] not in ("pc98", "powermac"):
+            sys.exit(2)
+        path = ROOT / ".gfx2-mut/gfx2_draw_abi" / sys.argv[1]
+        if Path.cwd() != ROOT or os.getenv("OS32_GFX2_MUT_TARGET") != str(path) or guard(path.resolve) != path:
+            sys.exit(2)
+        del sys.argv[2]
+        main(build, lambda c: verify(c, mut_target=path))
     else:
         main(build, verify)

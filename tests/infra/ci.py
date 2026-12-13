@@ -363,7 +363,11 @@ def run_mutation(tree, m, row, cmd, env, destination, log):
                 shutil.rmtree(tree / "evidence")
             shutil.copy2(target, saved)
             mutate(tree, m)
-            proc = verify(tree, cmd, env, subprocess.PIPE)
+            local, call = dict(env), list(cmd)
+            if row["id"] == "gfx2_draw_abi":
+                local["OS32_GFX2_MUT_TARGET"] = str(tree / ".gfx2-mut" / row["id"] / cmd[-1])
+                call.append("--gfx2-mut")
+            proc = verify(tree, call, local, subprocess.PIPE)
             if row["id"] == "ppc_link_session" and m["id"] == "sfs_end":
                 for line in proc.stdout.splitlines():
                     if line.startswith("SFS media sha256 "):
@@ -783,6 +787,7 @@ def main():
     except MissingPrerequisites as exc:
         return collect(plan, args, identity, [str(exc)])
     env = os.environ.copy()
+    env.pop("OS32_GFX2_MUT_TARGET", None)
     cross_bin = Path(env.get("CROSS_DIR", Path.home() / "opt/cross")) / "bin"
     env["PATH"] = str(cross_bin) + os.pathsep + env.get("PATH", os.defpath)
     for key in ("MAKEFLAGS", "MFLAGS", "GNUMAKEFLAGS", "MAKEOVERRIDES"):
