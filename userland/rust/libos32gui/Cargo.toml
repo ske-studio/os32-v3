@@ -17,6 +17,9 @@ description = "OS32 Win32-style GUI library (windows / z-order / focus / message
 # rlib:      Rust のデモ/アプリ (gui_demo) が path 依存として取り込む
 crate-type = ["staticlib", "rlib"]
 
+[features]
+shlib = []
+
 [dependencies]
 # in-repo クレートのみ。crates.io からの外部依存はゼロ。
 os32api = { path = "../../../sdk/rust/os32api" }

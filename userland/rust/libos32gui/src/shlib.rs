@@ -209,6 +209,7 @@ use os32api::KernelAPI;
 /*  絶対シンボルを参照する (shlib.ld)。                                */
 /* ================================================================ */
 
+#[cfg(feature = "shlib")]
 core::arch::global_asm!(
     r#"
     .section .shlib_hdr,"a",@progbits

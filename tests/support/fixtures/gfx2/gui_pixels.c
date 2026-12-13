@@ -2,6 +2,10 @@
 #include "userland/lib/gfx/v2/gx_internal.h"
 #include <stdlib.h>
 #include <string.h>
+#include "os32api.h"
+
+/* 静的 client のために CRT の KAPI ポインタを用意する。 */
+KernelAPI *kapi;
 
 static u32 arena[65536], used;
 void *calloc(size_t n, size_t size)

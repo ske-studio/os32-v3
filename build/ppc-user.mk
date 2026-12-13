@@ -70,6 +70,28 @@ $(addsuffix .o,$(PPC_USER_APPS)): $(PPC_USER_OUT)/%.o: userland/ppc/%.c | $(PPC_
 	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
 
 PPC_GUIPROB := $(PPC_USER_OUT)/$(if $(filter 1,$(PPC_C_GUI)),c-gui/)guiprob
+ifeq ($(IMAGE),powermac)
+all: $(PPC_GUIPROB).bin
+ifneq ($(PPC_USER_OUT),$(KB_SH_OUT))
+KB_GENERATED_OWNERS += $(PPC_USER_OUT)/crt0-stamped.S|CPU固有実装|ppc
+endif
+endif
+PPC_CLIENT_DIR := $(PPC_USER_OUT)/gui-client
+PPC_CLIENT_LIB := $(PPC_CLIENT_DIR)/cargo/powerpc-os32-none/release/liblibos32gui.a
+PPC_CLIENT_SRC := $(wildcard userland/lib/cfg/*.c userland/lib/host/*.c) lib/utf8.c
+PPC_CLIENT_OBJ := $(addprefix $(PPC_CLIENT_DIR)/,$(PPC_CLIENT_SRC:.c=.o))
+
+.PHONY: ppc-client-cargo
+$(PPC_CLIENT_LIB): ppc-client-cargo
+	cd userland/rust && PATH="$(PPC_CROSS_DIR)/bin:$$PATH" OS32_PPC_RESIDENT=1 OS32_SDK_TARGET=$(SDK_TARGET) RUSTC_WRAPPER=$(CURDIR)/sdk/rustc_stamp.py cargo build --release -p libos32gui --target ../../sdk/rust/powerpc-os32-none.json --target-dir $(abspath $(PPC_CLIENT_DIR)/cargo)
+
+$(PPC_CLIENT_OBJ): $(PPC_CLIENT_DIR)/%.o: %.c build/ppc-user.mk
+	@mkdir -p $(@D)
+	$(CC) $(PPC_USER_FLAGS) -ffunction-sections -fdata-sections -I. -Iinclude -Isys/include -Iuserland/lib -Iuserland/lib/cfg -Iuserland/lib/host -c $< -o $@
+-include $(PPC_CLIENT_OBJ:.o=.d)
+
+$(PPC_GUIPROB).elf: $(PPC_CLIENT_OBJ) $(PPC_CLIENT_LIB) $(PPC_GFX2)
+$(PPC_GUIPROB).elf: private PPC_USER_LINK += -Map=$(@:.elf=.map)
 $(PPC_GUIPROB).o: userland/ppc/guiprob.c userland/ppc/guiprob_exclusive.h build/ppc-user.mk | $(PPC_USER_OUT)
 	@mkdir -p $(@D)
 	$(CC) $(PPC_USER_FLAGS) $(if $(filter 1,$(PPC_C_GUI)),-DC_GUI_ACCEPT) -c $< -o $@
@@ -94,7 +116,7 @@ $(PPC_USER_OUT)/gfx2ext.elf: $(PPC_GFX2)
 
 PPC_USER_APPS += $(PPC_USER_OUT)/gfx2ext $(PPC_USER_OUT)/snd2test $(PPC_GUIPROB) $(PPC_USER_OUT)/memstat $(PPC_USER_OUT)/atadeny $(PPC_USER_OUT)/learnprb
 $(addsuffix .elf,$(PPC_USER_APPS)): $(PPC_USER_OUT)/%.elf: $(PPC_USER_CRT) $(PPC_USER_OUT)/%.o $(SDK_TARGET_APP_LINK) sdk/link_guard.py sdk/allocator/check_link_target.py $(PPC_USER_NANO) $(PPC_USER_NANO:.a=.json)
-	$(PPC_USER_LINK) -o $@ $(filter %.o,$^) $(filter $(PPC_GFX2),$^) $(PPC_USER_LIBS)
+	$(PPC_USER_LINK) -o $@ $(filter %.o,$^) $(filter $(PPC_CLIENT_LIB) $(PPC_GFX2),$^) $(PPC_USER_LIBS)
 
 $(addsuffix .raw,$(PPC_USER_APPS)): $(PPC_USER_OUT)/%.raw: $(PPC_USER_OUT)/%.elf
 	$(OBJCOPY) -O binary $< $@

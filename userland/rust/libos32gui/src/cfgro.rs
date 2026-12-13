@@ -101,8 +101,15 @@ pub use crate::cfgabi::CfgDb;
 /// OS32_KAPI_CRT_SYMBOL`、票 TASK_KAPI_DATA_FIELDS)。`sdk/kapi.json` の
 /// `crt_kapi_symbol` と一致していることを `check_kapi_version.py (旧版 92a5385ec871)` が見る。
 #[allow(non_upper_case_globals)]
+#[cfg(feature = "shlib")]
 #[export_name = "os32_kapi_v89"]
 pub static mut kapi: *mut core::ffi::c_void = core::ptr::null_mut();
+
+#[cfg(not(feature = "shlib"))]
+extern "C" {
+    #[link_name = "os32_kapi_v89"]
+    pub static mut kapi: *mut core::ffi::c_void;
+}
 
 /// `os32gui_shlib_init` から KAPI を渡す。
 #[inline]

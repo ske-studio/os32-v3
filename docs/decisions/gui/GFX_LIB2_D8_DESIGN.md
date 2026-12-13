@@ -458,6 +458,7 @@ int os32gui_shlib_borrow(GX *owner);   /* gfx2_draw_borrow_display(owner) を GS
 PowerMac は shlib を持たない（2026-12-05 のユーザーの選択）。同じ libos32gui を静的にリンクし、C からは shlib.rs の os32gui_* を同じ名前・同じ署名で直に呼ぶ。
 
 - 新設 sdk/include/os32/os32_gui_client.h（GNU89）に、guiprob が使う分の宣言（os32gui_shlib_init・os32gui_client_init・os32gui_poll・os32gui_wait・os32gui_commit・os32gui_win_create・os32gui_win_destroy・os32gui_win_client_rect・os32gui_create_window_surface・os32gui_fill_rect）を置く。
+- os32gui_window_surface（欄 81）も宣言し、PAINT 時に win_create で BIND 済みの面を取得する。
 - KAPI の記号（os32_kapi_v89）は、USER の CRT と userland/rust/libos32gui/src/cfgro.rs の両方が定義している。libos32gui に cargo の feature を 1 つ（shlib）足し、cfgro.rs のその定義と、shlib.rs の表（.shlib_hdr の global_asm）は feature が有効な時だけ組む。無効の時、cfgro.rs は同じ記号を extern で引く（CRT の定義を使う）。build/programs.mk の libos32gui.shlib 用の cargo だけが --features shlib を付ける。静的な client は付けない。
 - build/ppc-user.mk に、libos32gui を powerpc-os32-none で組む規則（今の PPC_GUI_LIB と同じ cargo の形、-p libos32gui、feature なし、出力は別の target-dir）と、guiprob の .elf のリンクへの追加（その archive、PPC_GFX2、userland/lib/cfg と userland/lib/host と lib/utf8.c を PPC_USER_FLAGS で組んだオブジェクト）。
 - userland/ppc/guiprob.c は、INIT・窓の作成・イベントの取得を上の口に替える（wm_event は os32gui_wait → os32gui_poll を 1 件ずつ）。PAINT を受けたら os32gui_fill_rect で塗って os32gui_commit(0)。位置の照会は os32gui_win_client_rect。

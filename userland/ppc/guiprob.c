@@ -3,14 +3,12 @@
 #ifdef C_GUI_ACCEPT
 #include <string.h>
 #endif
-#include "os32api.h"
-#include "os32/os32_gui_shared.h"
+#include "os32/os32_gui_client.h"
 
 static KernelAPI *api;
-static volatile GuiSlotHeader *header;
-static volatile GuiEvent *ring;
-static volatile GuiWinSpec *request;
+#ifdef C_GUI_ACCEPT
 static volatile GuiRespRect *response;
+#endif
 
 static int failed(const char *call, int value, int stage)
 {
@@ -74,7 +72,7 @@ static int next_input(int step, int kind, int dev, int a, int b)
                 api->serial_puts(step == 2 ? "C-GUI empty op=2\n" : "C-GUI empty op=6\n");
             }
 #endif
-            api->gui_call(GUI_OP_WAIT, 1);
+            os32gui_wait(1);
             continue;
         }
 #ifdef C_GUI_ACCEPT
@@ -96,14 +94,19 @@ static int next_input(int step, int kind, int dev, int a, int b)
 static int wm_event(int kind, int down, u32 id)
 {
     for (;;) {
-        api->gui_call(GUI_OP_WAIT, 1);
-        if (api->gui_call(GUI_OP_POLL, 0) < 0) return 0;
-        while (header->ring_head != header->ring_tail) {
-            GuiEvent e = ring[header->ring_head % GUI_RING_CAPACITY];
-            header->ring_head++;
-            if (e.kind == kind && e.sub == down)
-                return e.window == id && (kind != GUI_EV_KEY || e.payload.key.scan == 0x1d);
+        GuiEvent e;
+        if (os32gui_wait(1) < 0) return 0;
+        int n = os32gui_poll(&e, 1, NULL, NULL);
+        if (n < 0) return 0;
+        if (!n) continue;
+        if (e.kind == GUI_EV_PAINT) {
+            u32 surface = os32gui_window_surface(e.window);
+            if (!surface) return 0;
+            os32gui_fill_rect(surface, e.payload.rect, GUI_COLOR_WINDOW << 8);
+            if (os32gui_commit(0) < 0) return 0;
         }
+        if (e.kind == kind && e.sub == down)
+            return e.window == id && (kind != GUI_EV_KEY || e.payload.key.scan == 0x1d);
     }
 }
 
@@ -111,8 +114,9 @@ static int window(const char *name, int x, int y)
 {
     GuiWinSpec spec = {.rect = {x, y, 180, 96}, .flags = GUI_WF_DEFAULT};
     for (int i = 0; name[i]; i++) spec.title[i] = name[i];
-    *request = spec;
-    return api->gui_call(GUI_OP_WIN_CREATE, 0);
+    u32 id;
+    int rc = os32gui_win_create(&spec, &id);
+    return rc < 0 ? rc : (int)id;
 }
 
 #ifdef C_GUI_ACCEPT
@@ -128,16 +132,14 @@ int main(int argc, char **argv, KernelAPI *kernel)
     (void)argc; (void)argv;
 #endif
     api = kernel;
-    int slot = api->gui_call(GUI_OP_INIT, GUI_PROTO_VERSION);
+    int init = os32gui_shlib_init(api);
+    if (init < 0) return failed("shlib_init", init, 1);
+    int slot = os32gui_client_init();
     if (slot == OS32_ERR_NOSYS) api->serial_puts("C-GUI INIT NOSYS\n");
     if (slot < 0 || slot >= GUI_SLOT_MAX) return failed("INIT", slot, 1);
-    u8 *base = (u8 *)api->shm_base + GUI_SHM_OFFSET + slot * GUI_SLOT_SIZE;
-    header = (void *)base;
-    ring = (void *)(base + GUI_SLOT_RING_OFF);
-    request = (void *)(base + GUI_SLOT_REQ_OFF);
-    response = (void *)(base + GUI_SLOT_RESP_OFF);
-
 #ifdef C_GUI_ACCEPT
+    response = (void *)((u8 *)api->shm_base + GUI_SHM_OFFSET +
+                        slot * GUI_SLOT_SIZE + GUI_SLOT_RESP_OFF);
     if (strcmp(argv[1], "d-input")) return exclusive_trial(argv[1]);
 #endif
     int kb, mouse;
@@ -151,19 +153,19 @@ int main(int argc, char **argv, KernelAPI *kernel)
     if (right < 0 || right == left) return failed("WIN_CREATE Second", right, 2);
     /* WAIT runs the registered WM cycle, including focus selection and input settling. */
     for (int i = 0; i < 2; i++) {
-        rc = api->gui_call(GUI_OP_WAIT, 1);
+        rc = os32gui_wait(1);
         if (rc < 0) return failed("WAIT", rc, 3);
     }
-    rc = api->gui_call(GUI_OP_WIN_CLIENT_RECT, left);
+    GuiRect16 original, released, current;
+    rc = os32gui_win_client_rect(left, &original);
     if (rc) return failed("WIN_CLIENT_RECT", rc, 3);
-    GuiRect16 original = response->rect;
     IN2_Status before, after;
     rc = api->in2_status(&before);
     if (rc) return failed("in2_status before", rc, 4);
     if (before.acquired) return failed("before.acquired", before.acquired, 4);
 #ifdef C_GUI_ACCEPT
     api->serial_puts("C-GUI acquire before\n");
-    rc = api->gui_call(GUI_OP_WAIT, 2);
+    rc = os32gui_wait(2);
     if (rc < 0) return failed("WAIT before acquire", rc, 4);
 #endif
     IN2_Event queued[8];
@@ -176,7 +178,7 @@ int main(int argc, char **argv, KernelAPI *kernel)
         queued[0].u.lost.reason != IN2_LOST_EXCL) return failed("acquire LOST", 0, 4);
 #ifdef C_GUI_ACCEPT
     api->serial_puts("C-GUI acquire after\n");
-    rc = api->gui_call(GUI_OP_WAIT, 2);
+    rc = os32gui_wait(2);
     if (rc < 0) return failed("WAIT after acquire", rc, 4);
 #endif
     rc = api->in2_unacquire();
@@ -185,7 +187,7 @@ int main(int argc, char **argv, KernelAPI *kernel)
         queued[0].u.lost.reason != IN2_LOST_EXCL) return failed("release LOST", 0, 4);
 #ifdef C_GUI_ACCEPT
     api->serial_puts("C-GUI acquire released\n");
-    rc = api->gui_call(GUI_OP_WAIT, 2);
+    rc = os32gui_wait(2);
     if (rc < 0) return failed("WAIT after release", rc, 4);
 #endif
     rc = api->in2_status(&after);
@@ -210,7 +212,7 @@ int main(int argc, char **argv, KernelAPI *kernel)
         !wm_event(GUI_EV_KEY, 0, right)) return 6;
     api->serial_puts("C-GUI BREAK\n");
     if (!next_input(5, IN2_EV_MOVE, mouse, 12, -7)) return 7;
-    api->gui_call(GUI_OP_WAIT, 1);
+    os32gui_wait(1);
     api->serial_puts("C-GUI MOVE\n");
 #ifdef C_GUI_ACCEPT
     /* Give the foreground reader its turn before a WAIT can process the focus click. */
@@ -230,22 +232,21 @@ int main(int argc, char **argv, KernelAPI *kernel)
 #endif
     api->serial_puts("C-GUI FOCUS\n");
     if (!next_input(8, IN2_EV_BUTTON, mouse, 0, 1)) return 9;
-    api->gui_call(GUI_OP_WAIT, 1);
+    os32gui_wait(1);
     api->serial_puts("C-GUI CLICK UP\n");
     if (!next_input(9, IN2_EV_BUTTON, mouse, 1, 1)) return 9;
-    api->gui_call(GUI_OP_WAIT, 1);
+    os32gui_wait(1);
     api->serial_puts("C-GUI DRAG START\n");
     if (!next_input(10, IN2_EV_MOVE, mouse, 10, 3)) return 9;
-    api->gui_call(GUI_OP_WAIT, 1);
+    os32gui_wait(1);
 #ifdef C_GUI_ACCEPT
-    if (api->gui_call(GUI_OP_WIN_CLIENT_RECT, left) ||
-        response->rect.x != original.x || response->rect.y != original.y) return 9;
+    if (os32gui_win_client_rect(left, &current) ||
+        current.x != original.x || current.y != original.y) return 9;
 #endif
     api->serial_puts("C-GUI DRAG\n");
     if (!next_input(11, IN2_EV_BUTTON, mouse, 0, 1)) return 10;
-    api->gui_call(GUI_OP_WAIT, 1);
-    if (api->gui_call(GUI_OP_WIN_CLIENT_RECT, left)) return 11;
-    GuiRect16 released = response->rect;
+    os32gui_wait(1);
+    if (os32gui_win_client_rect(left, &released)) return 11;
     if (released.x != original.x + 10 || released.y != original.y + 3) {
 #ifdef C_GUI_ACCEPT
         snprintf(ids, sizeof(ids), "C-GUI unexpected released rect dx=%d dy=%d\n",
@@ -256,9 +257,9 @@ int main(int argc, char **argv, KernelAPI *kernel)
     }
     api->serial_puts("C-GUI UP\n");
     if (!next_input(12, IN2_EV_MOVE, mouse, 12, -7)) return 12;
-    api->gui_call(GUI_OP_WAIT, 1);
-    if (api->gui_call(GUI_OP_WIN_CLIENT_RECT, left) ||
-        released.x != response->rect.x || released.y != response->rect.y) return 13;
+    os32gui_wait(1);
+    if (os32gui_win_client_rect(left, &current) ||
+        released.x != current.x || released.y != current.y) return 13;
     api->serial_puts("C-GUI STABLE\n");
     if (!next_input(13, IN2_EV_KEY, kb, 0x1d, 1) || !wm_event(GUI_EV_KEY, 1, left)) return 14;
     api->serial_puts("C-GUI FRONT KEY\n");
@@ -266,31 +267,31 @@ int main(int argc, char **argv, KernelAPI *kernel)
 #ifdef C_GUI_ACCEPT
     api->serial_puts("C-GUI FRONT BREAK\n");
     if (!next_input(13, IN2_EV_BUTTON, mouse, 1, 1)) return 16;
-    api->gui_call(GUI_OP_WAIT, 1);
+    os32gui_wait(1);
     api->serial_puts("C-GUI HELD\n");
-    while (api->mouse_available()) api->gui_call(GUI_OP_WAIT, 1);
+    while (api->mouse_available()) os32gui_wait(1);
     IN2_DevInfo remaining;
     if (api->in2_dev_count() != 1 || api->in2_dev_info(0, &remaining) ||
         remaining.kind != IN2_DEV_KBD || remaining.dev != kb) return 17;
     if (api->in2_mouse_state(&state)) return 17;
     if (state.buttons) {
-        api->gui_call(GUI_OP_WAIT, 1);
+        os32gui_wait(1);
         failed("detach buttons", state.buttons, 17);
         do {
-            api->gui_call(GUI_OP_WAIT, 1);
+            os32gui_wait(1);
             if (api->in2_mouse_state(&state)) return 17;
         } while (state.buttons);
         return 17;
     }
     if (!next_input(13, IN2_EV_BUTTON, mouse, 0, 1)) return 17;
-    api->gui_call(GUI_OP_WAIT, 1);
+    os32gui_wait(1);
     api->serial_puts("C-GUI GONE\n");
     if (wait_devices(&kb, &mouse) || api->in2_dev_count() != 2) return 18;
     snprintf(ids, sizeof(ids), "C-GUI re-enumerated kb=%d mouse=%d\n", kb, mouse);
     api->serial_puts(ids);
     api->serial_puts("C-GUI REATTACHED\n");
     if (!next_input(13, IN2_EV_MOVE, mouse, 12, -7)) return 19;
-    api->gui_call(GUI_OP_WAIT, 1);
+    os32gui_wait(1);
     api->serial_puts("C-GUI FINAL MOVE\n");
 #endif
     api->serial_puts("C-GUI DONE\n");

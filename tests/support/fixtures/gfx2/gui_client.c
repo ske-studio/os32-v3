@@ -1,4 +1,8 @@
 #include "os32_gui_shared.h"
+#include "os32api.h"
+
+/* 静的 client のために CRT の KAPI ポインタを用意する。 */
+KernelAPI *kapi;
 
 extern int os32gui_poll(GuiEvent *, unsigned, unsigned short *, unsigned char *);
 extern int os32gui_win_resize(unsigned, int, int);

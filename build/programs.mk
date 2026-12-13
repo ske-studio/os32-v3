@@ -712,7 +712,7 @@ $(eval $(call DEFINE_RUST_PROGRAM,gui_bench,userland/diag,))
 SHLIB_GUI_LIB = $(RUST_TARGET_DIR)/liblibos32gui.a
 
 $(SHLIB_GUI_LIB): FORCE $(RUST_KAPI_RS)
-	cd $(RUST_PROGRAMS_DIR) && OS32_SDK_TARGET=$(SDK_TARGET) RUSTC_WRAPPER=$(CURDIR)/sdk/rustc_stamp.py cargo build --release -p libos32gui
+	cd $(RUST_PROGRAMS_DIR) && OS32_SDK_TARGET=$(SDK_TARGET) RUSTC_WRAPPER=$(CURDIR)/sdk/rustc_stamp.py cargo build --release -p libos32gui --features shlib
 
 # libos32host.a (票 N4) も静的リンク: 表 105..=110 の host_* が呼ぶ。`kapi` は
 # libos32cfg (cfg_backend.c) と共用で SHLIB_GUI_LIB (cfgro.rs) が供給する
