@@ -28,6 +28,11 @@ void __wrap_kfree(void *p)
     --used;
     check(tiles[used][sizes[used]]==0x5a,"tile guard");
 }
+int check_caller_read_range(const struct caller_access *c, const void *src, u32 len)
+{
+    __builtin_trap();
+}
+
 int copy_caller_bytes(const struct caller_access *c, const void *p, void *out, u32 n)
 { kmemcpy(out,p,n); return 1; }
 

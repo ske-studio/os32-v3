@@ -133,6 +133,11 @@ static int change(void *ctx,u32 h,u32 mask,const GFX2_ModeInfo *m,const struct g
 static struct native_ops ops = {.native_mode=modes_for, .bind_screen=bind_model,
     .check_native=unsupported, .rows=transfer, .present=show};
 
+int check_caller_read_range(const struct caller_access *c, const void *src, u32 len)
+{
+    __builtin_trap();
+}
+
 int copy_caller_bytes(const struct caller_access *c, const void *p, void *out, u32 n)
 { kmemcpy(out,p,n); return 1; }
 static int issue(GFX2_Op op)

@@ -12,6 +12,11 @@ void gfxsync_profile(const GfxSyncCtx *ctx, char out[16]) { __builtin_trap(); }
 
 static const void *input;
 static u32 input_bytes;
+int check_caller_read_range(const struct caller_access *c, const void *src, u32 len)
+{
+    __builtin_trap();
+}
+
 int copy_caller_bytes(const struct caller_access *c, const void *p, void *dst, u32 len)
 {
     if (c->owner != app.owner || p != input || len > input_bytes) return 0;

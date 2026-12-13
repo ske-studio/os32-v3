@@ -43,6 +43,8 @@ int gfx2_extended_for(const struct gfx2_ext_caller *caller, u32 a, u32 gen,
         return OS32_ERR_INVAL;
     if (header.code == GFX2_EXT_MASKED_ROP || header.code == GFX2_EXT_COMPOSITE)
         return gfx2_ext_2d(caller, adapter, cmd);
+    if (header.code == GFX2_EXT_VIDEO_UPLOAD)
+        return gfx2_ext_video_upload(caller, adapter, cmd);
     return OS32_ERR_NOSYS;
 }
 

@@ -21,7 +21,6 @@ if __name__ == "__main__":
             3: "reserved output sentinel",
             4: "reserved fence side effect",
             5: "provider capability routing",
-            6: "UPLOAD header or residual extent",
             7: "overlay length read residual",
         },
         gc_sections=True,

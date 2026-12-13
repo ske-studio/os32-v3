@@ -80,6 +80,11 @@ static int desc(u32 sid,GFX2_SurfaceDesc *out)
     return rc;
 }
 
+int check_caller_read_range(const struct caller_access *c, const void *src, u32 len)
+{
+    __builtin_trap();
+}
+
 int copy_caller_bytes(const struct caller_access *c,const void *p,void *d,u32 bytes)
 {
     memcpy(d,p,bytes);

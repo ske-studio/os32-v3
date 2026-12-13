@@ -2,7 +2,7 @@
 #include "video.h"
 
 /* Execution stages add one bit per connected operation. */
-#define VIDEO_EXEC_OPS 0u
+#define VIDEO_EXEC_OPS (1u << GFX2_VIDEO_OP_UPLOAD)
 
 static void add_caps(struct gfx2_adapter *a, u32 op, u32 code, GFX2_ExtCaps *out)
 {

@@ -218,6 +218,11 @@ int copy_to_caller(const struct caller_access *c, void *dst, const void *src, u3
     ++copies;
     return 1;
 }
+int check_caller_read_range(const struct caller_access *c, const void *src, u32 len)
+{
+    __builtin_trap();
+}
+
 int copy_caller_bytes(const struct caller_access *c, const void *src, void *dst, u32 len)
 {
     if (!caller_range(c, src, len)) return 0;

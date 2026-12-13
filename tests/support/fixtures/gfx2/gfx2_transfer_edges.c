@@ -12,6 +12,11 @@ void *memcpy(void *, const void *, u32) __attribute__((alias("kmemcpy")));
 void *memset(void *, int, u32) __attribute__((alias("kmemset")));
 #endif
 void gfxsync_profile(const GfxSyncCtx *ctx, char out[16]) { __builtin_trap(); }
+int check_caller_read_range(const struct caller_access *c, const void *src, u32 len)
+{
+    __builtin_trap();
+}
+
 int copy_caller_bytes(const struct caller_access *c, const void *p, void *dst, u32 bytes)
 {
     if (c->owner != app.owner) return 0;

@@ -22,12 +22,6 @@ int gfx2_ext_2d(const struct gfx2_ext_caller *c, struct gfx2_adapter *a, const G
     dispatched++;
     return 0;
 }
-struct upload_input {
-    GFX2_ExtHeader header;
-    u32 check, fmt, w, h, refs[3][2], inputs[3][4];
-};
-_Static_assert(sizeof(struct upload_input) == 96, "UPLOAD size");
-static struct upload_input upload;
 static struct {
     GFX2_ExtHeader header;
     u32 check, body[19];
@@ -35,11 +29,8 @@ static struct {
 _Static_assert(sizeof(overlay) == 88, "SET size");
 
 static const u8 *wire;
-static u32 available, residual, tail_reads, input_reads, bad_copy, expected_origin;
+static u32 available, residual, tail_reads, bad_copy, expected_origin;
 static u32 waits, transfers, issues;
-static const u8 pixels[] = {17, 37, 59, 83};
-static u8 planes[3][4] = {{1,2,3,4}, {5,6,7,8}, {9,10,11,12}};
-static const u8 initial_planes[3][4] = {{1,2,3,4}, {5,6,7,8}, {9,10,11,12}};
 
 int ring3_call_from_user(void) { return 0; }
 
@@ -67,11 +58,7 @@ int copy_caller_bytes(const struct caller_access *c, const void *src, void *dst,
             (expected_origin == CALLER_USER ? c->owner != 11 : !wm_identity(c))) bad_copy++;
         if (offset == 0 && len == sizeof(GFX2_ExtHeader)) reads++;
         else if (offset == sizeof(GFX2_ExtHeader) && len == residual) tail_reads++;
-        else if (src == pixels && len == sizeof(pixels)) {
-            input_reads++;
-            for (u32 i = 0; i < len; i++) ((u8 *)dst)[i] = pixels[i];
-            return 1;
-        } else {
+        else {
             bad_copy++;
             return 0;
         }
@@ -210,7 +197,12 @@ static int side_effects(void)
         command = (GFX2_ExtHeader){code, 8};
         if (code == 3 || code == 7) {
             if (gfx2_extended_for(&caller, 1, 8, &command) != OS32_ERR_INVAL) return 1;
-            command.bytes = code == 3 ? 96 : 148;
+            if (code == 3) {
+                if (gfx2_ext_caps_for(&caller, 1, 8, code, &output.caps) || output.caps.hw ||
+                    output.caps.now_hw || output.caps.now_sw != 1 || output.caps.exact != 1) return 2;
+                continue;
+            }
+            command.bytes = 148;
         }
         GFX2_ExtHeader saved = command;
         if (gfx2_extended_for(&caller, 1, 8, &command) != OS32_ERR_NOSYS ||
@@ -228,7 +220,7 @@ static void reset_access(u32 origin, const void *cmd, u32 size, u32 body)
     wire = cmd;
     available = size;
     residual = body;
-    reads = tail_reads = input_reads = bad_copy = waits = transfers = issues = 0;
+    reads = tail_reads = bad_copy = waits = transfers = issues = 0;
 }
 
 static int overlay_length(void)
@@ -246,7 +238,7 @@ static int overlay_length(void)
                     struct gfx2_fence_st before = adapters[1].fence;
                     int rc = extension_call(origins[i], 1, 8, &overlay.header);
                     if (rc != (n == 0 ? OS32_ERR_NOSYS : OS32_ERR_INVAL) ||
-                        reads != 1 || tail_reads || input_reads || bad_copy ||
+                        reads != 1 || tail_reads || bad_copy ||
                         waits || transfers || issues ||
                         !unchanged(&before, &adapters[1].fence, sizeof(before))) return 7;
                 }
@@ -258,33 +250,9 @@ static int overlay_length(void)
     return 0;
 }
 
-static int upload_boundary(void)
-{
-    upload = (struct upload_input){.header = {GFX2_EXT_VIDEO_UPLOAD, sizeof(upload)},
-        .fmt = 1, .w = 2, .h = 1, .refs = {{1024, 1}},
-        .inputs = {{(u32)pixels, 0, 4, 4}}};
-    adapters[1].ctx = planes;
-    adapters[1].be = &device;
-    const u32 origins[] = {CALLER_USER, CALLER_TRUSTED};
-    for (u32 i = 0; i < 2; i++) {
-        for (u32 size = sizeof(upload) - 1; size <= sizeof(upload); size++) {
-            reset_access(origins[i], &upload, size, sizeof(upload) - sizeof(upload.header));
-            struct gfx2_fence_st before = adapters[1].fence;
-            int rc = extension_call(origins[i], 1, 8, &upload.header);
-            if (rc != OS32_ERR_NOSYS || reads != 1 || tail_reads || input_reads || bad_copy ||
-                waits || transfers || issues ||
-                !unchanged(&before, &adapters[1].fence, sizeof(before)) ||
-                !unchanged(planes, initial_planes, sizeof(planes))) return 6;
-        }
-    }
-    wire = NULL;
-    EXPECTED_RED("4c: full and truncated UPLOAD both reject after the header; no transfer or issue");
-    return 0;
-}
-
 static int test(void)
 {
-    if (open_wm()) return 6;
+    if (open_wm()) return 7;
     adapters[0].provider = adapters[1].provider = &provider;
     adapters[0].v1 = adapters[1].v1 = &backend;
     adapters[0].gen = 3;
@@ -310,7 +278,7 @@ static int test(void)
     if (!rc) rc = side_effects();
     if (!rc) rc = provider_routing();
     if (!rc) rc = overlay_length();
-    return rc ? rc : upload_boundary();
+    return rc;
 }
 
 void _start(void)

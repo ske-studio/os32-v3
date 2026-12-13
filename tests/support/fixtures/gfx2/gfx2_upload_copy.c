@@ -1,103 +1,105 @@
-#include "gfx2_int.h"
+/* D4 §5. USER and WM upload into a live SYSMEM plane after snapshot. */
+#include "types.h"
+static unsigned int irq_save(void) { return 0; }
+static void irq_restore(unsigned int f) {}
+static void _stop(void) { __builtin_trap(); }
+#define IO_H
+#include "sys/kern/mm/pgalloc.c"
+#include "pgalloc_host_fixture.h"
+int paging_boot_context(void) { return 1; }
+
+#define GFX2_REAL_PGALLOC
+#define _start backing_fixture_entry
+#include "gfx2_backing.c"
+#undef _start
+#include "video.h"
 #include "extended.h"
 
-/* This video-only fixture traps a misrouted 2D dispatch. */
-int gfx2_ext_2d(const struct gfx2_ext_caller *c, struct gfx2_adapter *a, const GFX2_ExtHeader *cmd)
-{ __builtin_trap(); }
+static u8 command[97] __attribute__((aligned(4)));
+static u8 pixels[10] __attribute__((aligned(4))) = {0,1,2,3,0xfe,0,5,6,7,0xfd};
+static u32 origin, available, readable, begins;
 
-struct upload {
-    GFX2_ExtHeader header;
-    u32 check, fmt, w, h, refs[6], input[12];
-};
-_Static_assert(sizeof(struct upload) == 96, "VIDEO_UPLOAD wire size");
-static u8 storage[98];
-static u8 *const original = storage + 1;
-/* Four raw bytes form one packed YUY2 cell, including the unused second Y. */
-static u8 cell[] = {41, 128, 42, 129};
-static struct gfx2_adapter adapter = {.flags = GFX2_AF_ACTIVE, .gen = 7};
-static u32 limit, header_reads, tail_reads, other_reads;
-static u32 waits, issues;
-static enum caller_origin origin;
-
-struct gfx2_adapter *gfx2_adapter_get(u32 a) { return a == 1 ? &adapter : NULL; }
-int caller_access_get_user(struct caller_access *out)
+int __wrap_caller_access_get_user(struct caller_access *out)
 {
-    *out = (struct caller_access){.origin = CALLER_USER, .owner = 11};
-    return 1;
-}
-int copy_caller_bytes(const struct caller_access *c, const void *src, void *dst, u32 n)
-{
-    u32 off = (uptr)src - (uptr)original;
-    if (off == 0 && n == 8) header_reads++;
-    else if (off == 8 && n == 88) tail_reads++;
-    else other_reads++;
-    if (c->origin != origin || c->owner != 11 || off > limit || n > limit - off) return 0;
-    for (u32 i = 0; i < n; i++) ((u8 *)dst)[i] = original[off + i];
+    *out = (struct caller_access){.origin=CALLER_USER, .owner=app.owner, .as=&app, .app_id=1};
     return 1;
 }
 
-#ifdef GFX2_UPLOAD_PEER
-static int wait_plane(void)
+int copy_caller_bytes(const struct caller_access *c, const void *src, void *dst, u32 len)
 {
-    waits++;
-    return 0;
+    if (c->origin != origin || c->owner != app.owner || src != command + 1 || len > available)
+        return 0;
+    kmemcpy(dst, src, len);
+    return 1;
 }
 
-static int issue_upload(const struct upload *local)
+int check_caller_read_range(const struct caller_access *c, const void *src, u32 len)
 {
-    issues++;
-    return local->input[0] == (uptr)cell && local->refs[0] == 1 ? 0 : OS32_ERR_IO;
+    u32 off = (uptr)src - (uptr)pixels;
+    return c->origin == origin && c->owner == app.owner &&
+           (off == 1 || off == 6) && len == 4 && off + len <= readable;
 }
 
-/* 4c's peer starts at the handoff from the real entry. */
-int fixture_upload(const struct gfx2_ext_caller *caller, const GFX2_ExtHeader *header,
-                   const void *original)
+int __real_video_begin(struct gfx2_surf *, u32);
+int __wrap_video_begin(struct gfx2_surf *s, u32 access)
 {
-    struct upload local = {.header = *header};
-    if (local.header.bytes != sizeof(local)) return OS32_ERR_INVAL;
-    if (!copy_caller_bytes(&caller->access, (const u8 *)original + sizeof(*header), (u8 *)&local + sizeof(*header),
-                       sizeof(local) - sizeof(*header)))
-        return OS32_ERR_INVAL;
-    int rc = wait_plane();
-    return rc ? rc : issue_upload(&local);
+    begins++;
+    return __real_video_begin(s, access);
 }
-#endif
 
-static int probe(void)
+static int cases(void)
 {
-    const struct gfx2_ext_caller shell = {.access = {.origin = CALLER_TRUSTED, .owner = 11}};
-    struct upload cmd = {.header = {GFX2_EXT_VIDEO_UPLOAD, 96}, .fmt = 1, .w = 1, .h = 1,
-        .refs = {1, 1}, .input = {0, 0, 4, 4}};
-    cmd.input[0] = (uptr)cell;
-    for (origin = CALLER_TRUSTED; origin <= CALLER_USER; origin++) {
-        for (int input = 0; input < 4; input++) {
-            cmd.header.bytes = input == 0 ? 95 : input == 1 ? 8 : 96;
-            limit = input == 2 ? 95 : 96;
-            for (u32 i = 0; i < sizeof(cmd); i++) original[i] = ((const u8 *)&cmd)[i];
-            header_reads = tail_reads = other_reads = waits = issues = 0;
-            const GFX2_ExtHeader *h = (const void *)original;
-            int rc = origin == CALLER_USER ? gfx2_extended(1, 7, h) : gfx2_extended_for(&shell, 1, 7, h);
-#ifdef GFX2_UPLOAD_PEER
-            if (header_reads != 1 || other_reads || tail_reads != (input >= 2)) return 5;
-            if (waits != (input == 3) || issues != (input == 3)) return 6;
-            if (rc != (input == 3 ? 0 : OS32_ERR_INVAL)) return 5;
-#else
-            if (header_reads != 1 || other_reads) return 1;
-            if (input < 2) {
-                if (tail_reads || rc != OS32_ERR_INVAL) return 2;
-            } else if (tail_reads || rc != OS32_ERR_NOSYS) return 3;
-#endif
+    u32 owner, sid;
+    host_pool_boot((MEM_PHYS_EXEC_FLOOR + 5 * PAGE_SIZE) / 1024);
+    if (!ledger_owner_new(LEDGER_KIND_AS, 1, "upload", &owner)) return 1;
+    app.owner = owner;
+    if (gfx2_adapter_register(display_provider_for(&v1), GFX2_AF_ACTIVE)) return 1;
+    struct gfx2_adapter *a = gfx2_active();
+    fd = host_call(356, (uptr)"upload", 0);
+    if (fd < 0 || host_call(93, fd, PAGES * PAGE_SIZE) ||
+        map_pages(MEM_PHYS_EXEC_FLOOR, 5 * PAGE_SIZE, 0)) return 1;
+    if (gfx2_surface_create(a->index, 1, 2, GFX2_FMT_XRGB8888, GFX2_POOL_SYSMEM,
+                            GFX2_USE_RENDER2D, &sid)) return 1;
+    int rc;
+    struct gfx2_surf *s = gfx2_surf_get(sid, owner, &rc);
+    if (!s) return 1;
+    const struct gfx2_ext_caller wm = {.access={.origin=CALLER_TRUSTED, .owner=owner}};
+    const GFX2_ExtHeader *h = (const void *)(command + 1);
+    GFX2_VideoUpload u = {.h={3,96}, .f={.fmt=GFX2_VIDEO_FMT_YUY2, .w=2, .h=2,
+                                         .p={{sid,s->gen}}}};
+    for (origin = 0; origin <= 1; origin++) {
+        kmemset(s->kva, 17, s->bytes);
+        struct video_read_view snap;
+        if (video_snapshot(a->index, a->gen, &wm.access, &u.f, LEDGER_OWNER_KERNEL, &snap)) return 1;
+        for (int check = 0; check <= 1; check++) {
+            kmemset(s->kva, 17, s->bytes);
+            u.check = check;
+            for (int i = 0; i <= 6; i++) {
+                u.h.bytes = i == 0 ? 8 : i == 1 ? 95 : 96;
+                available = i == 2 ? 95 : 96;
+                readable = i == 5 ? 9 : 10;
+                u.in[0] = (GFX2_VideoInput){(uptr)pixels, 1, i == 3 ? 3 : 5, i == 4 ? 9 : 10};
+                kmemcpy(command + 1, &u, sizeof(u));
+                begins = 0;
+                rc = origin == CALLER_USER ? gfx2_extended(a->index, a->gen, h)
+                    : gfx2_extended_for(&wm, a->index, a->gen, h);
+                int write = i == 6 && !check;
+                for (u32 j = 0; j < 8; j++) {
+                    if (s->kva[j / 4 * s->pitch + j % 4] != (write ? pixels[1+j+j/4] : 17)) return 3;
+                    if (snap.snapshot[0][j] != 17) return 4;
+                }
+                if (begins != (u32)write) return 2;
+                int want = i < 6 ? OS32_ERR_INVAL : check ? (int)GFX2_HOW_SW : 0;
+                if (rc != want) return 5;
+            }
         }
+        if (video_drop_snapshot(&snap)) return 1;
     }
-#ifdef GFX2_UPLOAD_PEER
     return 0;
-#else
-    return 4; /* The 96-byte reservation still has no handler. */
-#endif
 }
 
 void _start(void)
 {
-    __asm__ volatile("int $0x80" :: "a"(1), "b"(probe()));
+    __asm__ volatile("int $0x80" :: "a"(1), "b"(cases()));
     __builtin_unreachable();
 }
