@@ -196,10 +196,16 @@ fn draw_and_present() {
     super::reserve(&mut st).unwrap();
     trace(|t| t.presents.clear());
     wm::queue_present(&st, a);
+    assert!(!gx::has_pending());
+    gx::queue(a);
+    assert!(gx::has_pending());
     assert_eq!(wm::flush_present(), 0);
+    assert!(gx::has_pending());
     trace(|t| assert!(t.presents.is_empty()));
     super::launch_returned(0);
     assert_eq!(super::observe(false), super::Change::None);
+    assert_eq!(wm::flush_present(), 0);
+    trace(|t| { assert_eq!(t.presents, [[1,2,3,4]]); t.presents.clear(); });
     wm::queue_present(&st, a);
     wm::queue_present(&st, Rect::new(-1, 3, 6, 7));
     trace(|t| t.fail = 2);

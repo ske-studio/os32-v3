@@ -9,7 +9,7 @@ static struct {
     void *image;
     int parent, child;
     u32 generation;
-    int stopped;
+    int stopped, restored;
 } suspended;
 
 int gfx2_session_start(const struct gfx2_session_ops *ops, int parent, int child,
@@ -29,18 +29,21 @@ int gfx2_session_start(const struct gfx2_session_ops *ops, int parent, int child
     if (rc) {
         if (ops->restore(image)) {
             ops->console();
-            rc = OS32_ERR_IO;
+            ops->drop(image);
+            return OS32_ERR_IO;
         }
+        /* Keep only the restore notification until this child's owner exit. */
         ops->drop(image);
-        return rc;
+        image = 0;
     }
     suspended.ops = ops;
     suspended.image = image;
     suspended.parent = parent;
     suspended.child = child;
     suspended.generation = generation;
-    suspended.stopped = 0;
-    return 0;
+    suspended.restored = rc != 0;
+    suspended.stopped = suspended.restored;
+    return rc;
 }
 
 static int session_matches(int child, u32 generation)
@@ -65,6 +68,10 @@ int gfx_resume_parent(int parent, int child, u32 generation)
 {
     const struct gfx2_session_ops *ops = suspended.ops;
     if (suspended.parent != parent || !session_matches(child, generation)) return 0;
+    if (suspended.restored) {
+        suspended.ops = 0;
+        return 1;
+    }
     int rc = stop_child();
     if (!rc) rc = ops->restore(suspended.image);
     if (rc) ops->console();

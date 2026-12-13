@@ -63,7 +63,7 @@ static int stop_display(void)
     }
     return rc;
 }
-static int start(u32 mode) { gfx_started = 1; return 0; }
+static int start(u32 mode) { if (mode) return OS32_ERR_IO; gfx_started = 1; return 0; }
 static int restore(void *image) { restores++; return restore_error; }
 static void drop(void *image) { snapshots--; }
 void gfx_shutdown(void) { cui++; gfx_started = 0; }
@@ -167,7 +167,12 @@ static void child(int kind, int full, int explicit_close, int parked, int broken
     pd = 2 * PAGE_SIZE;
     owner = full ? id : APP_ID_SHELL;
     stop_io = 0;
-    if (full) check(!gfx2_session_start(&ops, APP_ID_SHELL, id, generation, 0), "session start");
+    if (full == 2) {
+        stops = restores = restore_error = 0;
+        check(gfx2_session_start(&ops, APP_ID_SHELL, id, generation, 1) == OS32_ERR_IO &&
+              stops == 1 && restores == 1 && !snapshots, "child start rollback");
+        appslot_gfx_owner_exit(id);
+    } else if (full) check(!gfx2_session_start(&ops, APP_ID_SHELL, id, generation, 0), "session start");
     stops = restores = failures = frees = closes = notifications = 0;
     child_as.pd_phys = pd;
     child_as.owner = LEDGER_OWNER_KERNEL + 5;
@@ -199,7 +204,7 @@ static void child(int kind, int full, int explicit_close, int parked, int broken
     check(unmaps == 1 && !display.lease_count && !child_as.leases[0].token &&
           !transfers && !lease_restores, "display lease cancelled once without writeback");
     check(frees == !fail_stop && closes == 1 && notifications == 1, "exit reclaim count");
-    check(stops == (unsigned)full && restores == (unsigned)(full && !fail_stop) &&
+    check(stops == (unsigned)(full == 1) && restores == (unsigned)(full == 1 && !fail_stop) &&
           failures == (unsigned)(broken || fail_stop) && !snapshots, "exit display count");
     check(kind_seen == ((u32)kind | (full && !broken && !fail_stop ? 1u<<31 : 0)), "WM exit kind");
     if (fail_stop) {
@@ -221,6 +226,7 @@ static void child(int kind, int full, int explicit_close, int parked, int broken
 
 void _start(void)
 {
+    child(EXEC_KIND_EXITED, 2, 0, 0, 0, 0);
     child(EXEC_KIND_EXITED, 1, 1, 0, 0, 0);
     child(EXEC_KIND_ABORTED, 1, 0, 0, 0, 0);
     child(EXEC_KIND_FAULT, 1, 0, 0, 1, 0);

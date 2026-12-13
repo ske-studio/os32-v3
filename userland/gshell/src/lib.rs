@@ -443,7 +443,9 @@ pub(crate) enum LaunchVia {
 /// `path` は**この関数の呼び出し元が用意した NUL 終端の私有バッファ**
 /// (契約 §7.1 の 3)。
 fn run_program(st: &mut wm::GuiState, path: &[u8; 256], via: LaunchVia) -> i32 {
-    cursor::hide(st);
+    let active = after_exec(st);
+    if st.quit { return OS32_ERR_INVAL; }
+    if !active { cursor::hide(st); }
     /* 前のアプリ宛の CTRL+STOP を持ち越さない (カーネル側 g_ring3_abort_req と同じ扱い)。 */
     st.abort_seen = false;
     let kind = os32x::classify_path(path);

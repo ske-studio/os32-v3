@@ -63,7 +63,11 @@ mod wm {
     }
 
 }
-mod cursor { pub fn hide(_: &mut super::wm::GuiState) {} }
+mod cursor {
+    pub fn hide(st: &mut super::wm::GuiState) {
+        assert!(!st.quit && !super::fullscreen::active());
+    }
+}
 mod os32x {
     pub enum Kind { CuiOnly, FullScreen, Plain }
     pub fn classify_path(_: &[u8; 256]) -> Kind { Kind::FullScreen }
@@ -232,9 +236,10 @@ fn main() {
 
     park();
     exit(1 << 31);
+    assert_eq!(launch(-8), -8);
     assert!(!after_exec(wm::g()));
-    assert!(!after_exec(wm::g()));
-    assert_eq!(trace(), ["rebind", "bind", "visible"]);
+    assert_eq!(trace(), ["rebind", "bind", "visible", "dirty", "queue", "flush",
+                         "quiesce", "arm", "exec", "cancel"]);
     assert!(!gx::current().empty);
     drawing(true);
 
@@ -243,6 +248,7 @@ fn main() {
     FAIL_STEP.set(3);
     assert!(after_exec(wm::g()));
     assert!(wm::g().quit);
+    assert!(launch(3) < 0);
     assert!(after_exec(wm::g()));
     assert_eq!(trace(), ["rebind", "clear", "CUI notification"]);
     drawing(false);
