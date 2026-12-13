@@ -11,6 +11,7 @@ if __name__ == "__main__":
         "gfx2_video_sample", ("sys/hal/gfx/v2/video_sample.c", "sys/hal/gfx/v2/video_plan.c",
                               "sys/hal/gfx/v2/format.c"),
         {1: "packed chroma", 2: "planar chroma", 3: "channel swap",
-         4: "filter weights", 5: "clip origin", 6: "matrix order", 7: "signed intermediate"},
+         4: "filter weights", 5: "clip origin", 6: "matrix order", 7: "signed intermediate",
+         8: "RGB interpolation"},
         gc_sections=True,
     )

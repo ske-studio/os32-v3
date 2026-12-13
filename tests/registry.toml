@@ -22671,7 +22671,7 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "5 形式の奇数端・crop、負の原点と部分行、3 フィルタの丸めと補間後の行列補正を live と snapshot の ARGB で照合。"
+expect = "5 形式の奇数端・crop、負の原点と部分行、RGB 変換後の補間、3 フィルタの丸めと補間後の行列補正を live と snapshot の ARGB で照合。"
 limits = "両構成とも i386 host で共通の video_sample_row を直呼び。面と snapshot は模型。量子化と BLIT 発行は対象外。"
 gates = ["push", "main"]
 mutations = [
@@ -22679,5 +22679,5 @@ mutations = [
   { id = "gfx2_sample_linear", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_sample.c", old = "filter == GFX2_VIDEO_FILTER_BICUBIC", new = "0", fail = "FAIL filter weights" },
   { id = "gfx2_sample_clip", config = "powermac", when = "after_build", replace = "sys/hal/gfx/v2/video_sample.c", old = "x - b->target.x", new = "x >= 0 ? x : x - b->target.x", fail = "FAIL clip origin" },
   { id = "gfx2_sample_early_clamp", config = "powermac", when = "after_build", replace = "sys/hal/gfx/v2/video_sample.c", old = "rounded(horizontal[c], x->shift)", new = "clamp8(rounded(horizontal[c], x->shift))", fail = "FAIL signed intermediate" },
-  { id = "gfx2_sample_uncorrected_blit", config = "powermac", when = "after_build", replace = "sys/hal/gfx/v2/video_sample.c", old = "b->correct ? correct", new = "b->correct && !b->filter ? correct", fail = "FAIL matrix order" },
+  { id = "gfx2_sample_correct_before_filter", config = "powermac", when = "after_build", replace = "sys/hal/gfx/v2/video_sample.c", old = "b->correct ? correct(pixel, b->matrix) : pixel;", new = "pixel;\n        if (b->correct) {\n            if (b->filter == GFX2_VIDEO_FILTER_BILINEAR && b->src.h == 1) {\n                u32 left = correct(tap(caller, src, ax.pos[0], ay.pos[0]), b->matrix);\n                u32 right = correct(tap(caller, src, ax.pos[1], ay.pos[0]), b->matrix);\n                argb[i] = 0xff000000u;\n                for (int s = 0; s < 24; s += 8)\n                    argb[i] |= rounded(((left >> s) & 255) * ax.weight[0] + ((right >> s) & 255) * ax.weight[1], ax.shift) << s;\n            } else argb[i] = correct(pixel, b->matrix);\n        }", fail = "FAIL matrix order" },
 ]

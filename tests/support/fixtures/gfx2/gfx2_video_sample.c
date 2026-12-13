@@ -62,6 +62,15 @@ static int probe(void)
     b.matrix[2] = b.matrix[5] = b.matrix[8] = 256;
     if (!matches(&v, &b, 0, 0, 1, (u32[]){0xff0000ff})) return 3;
 
+    /* D4 §2: (16,90,240) -> (179,0,0), (235,128,128) -> (255,255,255).
+       At t=128 the rounded RGB midpoint is (217,128,128). */
+    const u8 color[] = {16,90,16,240,235,128,0,128};
+    v = (struct video_read_view){.fmt = GFX2_VIDEO_FMT_YUY2, .w = 3, .h = 1, .n = 1,
+                                 .pitch = {8}, .snapshot = {color}};
+    b = (GFX2_VideoBlit){.op = GFX2_VIDEO_OP_BLIT, .filter = GFX2_VIDEO_FILTER_BILINEAR,
+                         .src = {1,0,2,1}, .target = {0,0,1,1}};
+    if (!matches(&v, &b, 0, 0, 1, (u32[]){0xffd98080})) return 8;
+
     const u8 ramp[] = {16,128,235,128};
     v = (struct video_read_view){.fmt = GFX2_VIDEO_FMT_YUY2, .w = 2, .h = 1, .n = 1,
                                  .pitch = {4}, .snapshot = {ramp}};
