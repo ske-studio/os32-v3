@@ -13,6 +13,10 @@ DOC_SUFFIXES = (".md", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg")
 GATE_CHECKS = {"collection_contract", "landing_evidence", "registry_fields", "test_registration"}
 
 
+def pc98_consumers(rows):
+    return {(row["id"], config) for row in rows for config in row.get("pc98_distribution", ())}
+
+
 def weekly_configurations(rows):
     return {(row["id"], config) for row in rows for config in row.get("weekly_only", ())}
 
@@ -353,6 +357,12 @@ def select_checks(rows, old_rows, changes, inventory, removed, products, gate, f
                          and kind != "registry" and not exemption(registry[n], c, gate)}
     if full:
         keys = available
+    # Check scope can expand beyond product scope, including to all checks.
+    if keys & pc98_consumers(rows) and products["pc98"] != "distribution":
+        omitted = products.get("omitted_products", {}).copy()
+        omitted.pop("pc98", None)
+        omitted.pop("pc98-distribution", None)
+        products = dict(products, pc98="distribution", omitted_products=omitted)
     return dict(products, full=full, paths=scopes, entries=[list(k) for k in ordered if k in keys],
                 skipped={f"{n}/{c}": "outside changed ownership and registered inputs"
                          for n, c in ordered if (n, c) not in keys}), related

@@ -245,6 +245,7 @@ def verify_fixed_plans(rows, inventory):
     iso = "tools/ci/compare_install_iso.py"
     cases = [
         ("tests/infra/x86_media_build.py", M, H, [], False, False),
+        ("tests/infra/ci.py docs/INDEX.md", all_main, H, ["core"], False, False),
         ("userland/rust/libos32gui/src/lib.rs", M | I | Q, H, P, True, True),
         ("sdk/kapi_rust_gen.py", all_main, H, P, True, True),
         ("sdk/rust/os32api/src/kapi_generated.rs", all_main, H, P, True, True),

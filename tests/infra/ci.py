@@ -21,7 +21,7 @@ import time
 
 from tests.support.tracked import paths
 from tests.support.registry import BUNDLE_SECONDS, config_component, exemption, load
-from tests.support.impact import comparison, impact, weekly_configurations
+from tests.support.impact import comparison, impact, pc98_consumers, weekly_configurations
 from tools.ownership import Inventory, OwnershipError, git
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -223,10 +223,6 @@ def pack_groups(groups, cpu, target):
         for number, key in enumerate(sorted(singles), len(loads) + 1):
             bundles[key] = f"{cpu}-{group}-{number}"
     return bundles
-
-
-def pc98_consumers(rows):
-    return {(row["id"], config) for row in rows for config in row.get("pc98_distribution", ())}
 
 
 def split_x86(entries, consumers):
