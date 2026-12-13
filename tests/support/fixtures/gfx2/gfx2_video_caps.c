@@ -74,8 +74,6 @@ void _start(void)
     if (gf && a->v1->video_hw != &gf_video_hw_ops) pc98_host_exit(4);
     if (a->v1->video_pci_id != PCI_ID) pc98_host_exit(5);
 
-    check(a, 3, 0, gf ? 7 : 9);
-    check(a, 7, supported, 7);
     /* S-R-2, independent wire numbers. All holes including overlay/MPEG stay invalid. */
     static const u32 hw_codes[] = {0x10210,0x10220,0x10250,0x10311,0x10312,
                                    0x10321,0x10322,0x10352,0x10353};
@@ -89,5 +87,7 @@ void _start(void)
             if (supported && code == hw_codes[i]) hw = 1;
         check(a, code, hw, gf ? 6 : 9);
     }
+    check(a, 3, 0, gf ? 7 : 9);
+    check(a, 7, supported, 7);
     pc98_host_exit(0);
 }

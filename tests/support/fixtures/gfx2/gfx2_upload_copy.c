@@ -17,7 +17,7 @@ int paging_boot_context(void) { return 1; }
 
 static u8 command[97] __attribute__((aligned(4)));
 static u8 pixels[10] __attribute__((aligned(4))) = {0,1,2,3,0xfe,0,5,6,7,0xfd};
-static u32 origin, available, readable, begins;
+static u32 origin, available, readable, begins, probes;
 
 int __wrap_caller_access_get_user(struct caller_access *out)
 {
@@ -35,6 +35,7 @@ int copy_caller_bytes(const struct caller_access *c, const void *src, void *dst,
 
 int check_caller_read_range(const struct caller_access *c, const void *src, u32 len)
 {
+    probes++;
     u32 off = (uptr)src - (uptr)pixels;
     return c->origin == origin && c->owner == app.owner &&
            (off == 1 || off == 6) && len == 4 && off + len <= readable;
@@ -80,9 +81,10 @@ static int cases(void)
                 readable = i == 5 ? 9 : 10;
                 u.in[0] = (GFX2_VideoInput){(uptr)pixels, 1, i == 3 ? 3 : 5, i == 4 ? 9 : 10};
                 kmemcpy(command + 1, &u, sizeof(u));
-                begins = 0;
+                begins = probes = 0;
                 rc = origin == CALLER_USER ? gfx2_extended(a->index, a->gen, h)
                     : gfx2_extended_for(&wm, a->index, a->gen, h);
+                if ((i == 3 || i == 4) && probes) return 6;
                 int write = i == 6 && !check;
                 for (u32 j = 0; j < 8; j++) {
                     if (s->kva[j / 4 * s->pitch + j % 4] != (write ? pixels[1+j+j/4] : 17)) return 3;

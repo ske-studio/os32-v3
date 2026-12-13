@@ -12,7 +12,7 @@ if __name__ == "__main__":
                              "sys/hal/gfx/v2/video_ext.c", "sys/hal/gfx/v2/video_upload.c",
                              "sys/hal/gfx/v2/video_snapshot.c", "sys/kern/mm/physmem.c"),
         {1: "upload setup or snapshot", 2: "upload wait", 3: "upload pixels",
-         4: "upload snapshot", 5: "upload status"},
+         4: "upload snapshot", 5: "upload status", 6: "upload premature probe"},
         gc_sections=True, cflags=(
             "-Wl,--wrap=caller_access_get_user", "-Wl,--wrap=video_begin",
             "-Wl,--defsym=__kernel_resident_end=0x375000",
