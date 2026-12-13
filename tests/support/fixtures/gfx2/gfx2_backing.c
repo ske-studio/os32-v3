@@ -272,8 +272,16 @@ static int run(void)
                                 GFX2_USE_RENDER2D,&sid)) return 15;
     gfx2_wm_enter(0);
     if (shell_surfaces() != 2) return 15;
+    struct gfx2_surf *busy = &gfx2_surfs[sid % GFX2_MAX_SURFACES];
+    u32 fence = gfx2_fence_reserve(a), completed, failed;
+    if (!fence || gfx2_fence_commit(a, fence, busy, NULL) || gfx2_fence_done(a, fence)) return 15;
     shell_service_retire();
-    if (shell_surfaces()) return 15;
+    if (shell_surfaces() != 1 || busy->state != GFX2_ST_CLOSING ||
+        ledger_owner_pages(LEDGER_OWNER_GSHELL) != 1) return 15;
+    /* The v1 shim reports the issued fence on the next query. */
+    if (gfx2_fence_query(a->index, &completed, &failed) || failed || completed != fence ||
+        busy->state != GFX2_ST_FREE || shell_surfaces() || ledger_owner_pages(LEDGER_OWNER_GSHELL))
+        return 15;
     return teardown(a);
 #endif
     int rc=published(a);

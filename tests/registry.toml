@@ -10434,10 +10434,11 @@ environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
 needs = []
-expect = "shell retire releases both GSHELL surfaces. teardown quarantines a busy backing"
+expect = "shell retire frees the idle GSHELL surface and keeps the busy one CLOSING until fence completion. teardown quarantines a busy backing"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
 gates = ["push", "main"]
 mutations = [
+  { id = "wm_shell_destroy", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/surface.c", old = "(void)surf_release(s);", new = "(void)gfx2_surf_destroy(s);", fail = "FAIL shell retire releases WM surfaces" },
   { id = "wm_shell_leak", config = "pc98", when = "after_build", replace = "sys/kern/exec/shell_service.c", old = "    gfx2_shell_release();", new = "    /* omit release */", fail = "FAIL shell retire releases WM surfaces" },
   { id = "gfx2_owner_release_exit", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_finish.inc", old = "return exec_gfx_owner_release(as) || leases;", new = "return leases;", fail = "FAIL exit releases locked pages" },
   { id = "gfx2_owner_release_held", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_finish.inc", old = "if (exec_exit_dependencies(as))", new = "if (0)", fail = "FAIL failed unmap retains AS until master retry" },
@@ -23716,7 +23717,7 @@ limits = "GX と WM サービス表は模型。80 と 81 は実 gui_call と app
 gates = ["push", "main"]
 mutations = [
   { id = "wire_late_version", config = "pc98", when = "after_build", replace = "userland/gshell/src/handler.rs", old = "if arg != GUI_PROTO_VERSION as u32 {", new = "let _ = st.alloc_slot(owner);\n    if arg != GUI_PROTO_VERSION as u32 {", fail = "WM wire failed rc=1" },
-  { id = "wire_reuse32", config = "pc98", when = "after_build", replace = "userland/gshell/src/handler.rs", old = "op: GUI_OP_WIN_BIND_INFO,", new = "op: 32,", fail = "WM wire failed rc=4" },
+  { id = "wire_reuse32", config = "pc98", when = "after_build", replace = "userland/gshell/src/handler.rs", old = "fn lookup(op: u32) -> Option<OpFn> {", new = "fn lookup(op: u32) -> Option<OpFn> {\n    if op == 32 { return Some(crate::window_bind::op_bind_info); }", fail = "WM wire failed rc=4" },
   { id = "wire_busy", config = "pc98", when = "after_build", replace = "userland/gshell/src/window_bind.rs", old = "if !resize && win.bind.bound", new = "if false && win.bind.bound", fail = "WM wire failed rc=15" },
   { id = "wire_owner", config = "pc98", when = "after_build", replace = "userland/gshell/src/window_bind.rs", old = "match owned_index(st, owner, r.window) {\n        Ok(i) => bind", new = "match st.win_by_id(r.window).ok_or(OS32_ERR_STALE) {\n        Ok(i) => bind", fail = "WM wire failed rc=13" },
   { id = "wire_early_resize", config = "pc98", when = "after_build", replace = "userland/gshell/src/window_bind.rs", old = "    let rc = unsafe {", new = "    st.windows[i].w = w;\n    let rc = unsafe {", fail = "WM wire failed rc=19" },
