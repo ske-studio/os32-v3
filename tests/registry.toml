@@ -17010,6 +17010,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D6_DESIGN.md", section = "実装の
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "userland/lib/gfx/v2/layers.c",
   "sys/hal/gfx/v2/video.h", "sys/hal/gfx/v2/video_caps.c",
   "userland/lib/gfx/v2/mpeg_block.c", "userland/lib/gfx/v2/mpeg_shape.c", "userland/lib/gfx/v2/mpeg_int.h",
   "userland/lib/gfx/v2/band.c",
@@ -18275,6 +18276,8 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "2.3　L0 
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "userland/lib/gfx/v2/layers.c",
+  "userland/lib/gfx/v2/extended.c", "sdk/include/os32/os32_gfx2_video.h", "sdk/include/os32/os32_gfx2_ext2d.h",
   "userland/lib/gfx/v2/band.c",
   "lib/gfx2_pixel.h",
   "build/config.mk", "sdk/include/os32/os32_generations.h", "sdk/include/os32/os32_gfx2.h",
@@ -18294,10 +18297,12 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "SDK の入口から所有・借用の寿命、WM の head 0、候補確保前の世代、mode 拒否後の DRAW sid と present の head、mode と rebind の世代・候補返却、失効と IO の close、8192 B の入力、元登録の fence を service 表で照合する。"
+expect = "SDK の入口から所有・借用の寿命、WM の head 0、候補確保前の世代、mode 拒否後の DRAW sid と present の head、mode と rebind の世代・候補返却、失効と IO の close、8192 B の入力、元登録の fence、詳細5 5a-2 の SET/OFF とカーソルの同期順を service 表で照合する。"
 limits = "下位の表示・面・fence の応答は host の service 表。提供者の物理 mode/rollback は詳細1・2の結合時に照合する。"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_draw_l0_flush_check", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/extended.c", old = "check == 0 ? gx_sync(g) : gx_live(g)", new = "gx_sync(g)", fail = "FAIL overlay check and execute order" },
+  { id = "gfx2_draw_l0_dispatch_failed", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/extended.c", old = "if (rc) return rc;", new = "if (rc && !overlay) return rc;", fail = "FAIL overlay failed wait stops dispatch" },
   { id = "gfx2_keep_rejected_candidate", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "if (!refresh) refresh = retire_candidates(g, head.scanout_sid);", new = "if (!refresh && !rc) refresh = retire_candidates(g, head.scanout_sid);", fail = "FAIL mode and borrowed lifetimes" },
   { id = "gfx2_read_lost_head", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "if (!refresh && ag != g->ag) refresh = OS32_ERR_STALE;", new = "(void)ag;", fail = "FAIL lost mode set reads no head and frees no candidate" },
   { id = "gfx2_draw_l0_stale_mode", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "if (ag != g->ag) return close_only(g, OS32_ERR_STALE);", new = "/* Ignore generation before candidate allocation. */", fail = "FAIL stale GX cannot allocate a candidate or set mode" },

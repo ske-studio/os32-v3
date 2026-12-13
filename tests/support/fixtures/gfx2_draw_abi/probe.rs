@@ -315,6 +315,20 @@ pub unsafe extern "C" fn probe_fill(table: *const u32, r: GXRect, c: GXColor) ->
 pub unsafe extern "C" fn rust_video() -> i32 {
     let out = 0x1100 as *mut GFX2_VideoAllocation;
     let g = 0x2200 as *mut gfx2::GX;
+    static SET: GFX2_VideoOverlaySet = unsafe {
+        let mut set: GFX2_VideoOverlaySet = core::mem::zeroed();
+        set.h.code = gfx2::GFX2_EXT_OVERLAY_SET;
+        set.h.bytes = core::mem::size_of_val(&set) as u32;
+        set.check = 1;
+        set
+    };
+    let none = core::ptr::null_mut();
+    if gfx2::gfx2_draw_cursor_image(g, 3, 0x6600 as *const GXSurface) != -35 ||
+       gfx2::gfx2_draw_cursor_move(g, 3, -7, 9) != -36 ||
+       gfx2::gfx2_draw_cursor_show(g, 3, 1) != -37 ||
+       gfx2_draw_extended(g, none, none, none, &SET.h) != -38 {
+        return 10;
+    }
     if gfx2_video_create(7, 11, 3, 5, 9, out) != -31 ||
        gfx2_video_free(7, 11, out) != -32 ||
        gfx2_video_upload(g, 0x3300 as *const GFX2_VideoUpload) != -33 ||

@@ -244,9 +244,27 @@ static const GFX2_Composite composite = { .h = {GFX2_EXT_COMPOSITE, sizeof(GFX2_
 int gfx2_draw_extended(GX *g, GXSurface *dst, GXSurface *src,
                        GXSurface *aux, const GFX2_ExtHeader *cmd)
 {
+    if (g == (GX *)0x2200 && !dst && !src && !aux && cmd &&
+        cmd->code == GFX2_EXT_OVERLAY_SET && cmd->bytes == sizeof(GFX2_VideoOverlaySet) &&
+        ((const GFX2_VideoOverlaySet *)cmd)->check == 1) return -38;
     return g == (GX *)0x1100 && dst == (GXSurface *)0x2200 &&
            src == (GXSurface *)0x3300 && aux == (GXSurface *)0x4400 &&
            cmd == &composite.h ? -29 : 3;
+}
+
+int gfx2_draw_cursor_image(GX *g, u32 head, const GXSurface *image)
+{
+    return g == (GX *)0x2200 && head == 3 && image == (GXSurface *)0x6600 ? -35 : 3;
+}
+
+int gfx2_draw_cursor_move(GX *g, u32 head, int x, int y)
+{
+    return g == (GX *)0x2200 && head == 3 && x == -7 && y == 9 ? -36 : 3;
+}
+
+int gfx2_draw_cursor_show(GX *g, u32 head, u32 show)
+{
+    return g == (GX *)0x2200 && head == 3 && show == 1 ? -37 : 3;
 }
 
 extern int rust_video(void);

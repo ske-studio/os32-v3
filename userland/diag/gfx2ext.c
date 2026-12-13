@@ -92,6 +92,7 @@ int main(int argc, char **argv, KernelAPI *api)
     GX *g;
     int rc = gfx2_draw_enter(0, &g);
     if (!rc) {
+        api->kprintf(ATTR_WHITE, "gfx2ext cursor_show rc=%d\n", gfx2_draw_cursor_show(g, 0, 0));
         rc = image(api, g);
         if (gfx2_draw_close(g) && !rc) rc = 6;
     }

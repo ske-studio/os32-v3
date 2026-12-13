@@ -1,7 +1,12 @@
 /* Observe SDK calls at its resident service boundary. */
 #include "userland/lib/gfx/v2/gx_internal.h"
 
+#include "os32_gfx2_ext2d.h"
+#include "os32_gfx2_video.h"
+
 KernelAPI *kapi;
+static u32 events, cursor_sid;
+static const GFX2_ExtHeader *expected;
 static u32 ag=7, draw=51, scan=11, next_sid=80, active_mode=3;
 static int fixed_scan, lose_on_mode, gen_rc, cleanup_rc;
 static int fail_session, fail_head_after_mode, fail_next_head;
@@ -141,6 +146,7 @@ static int palette(u32 a,u32 first,u32 n,u32 *rgb)
 static int submit(u32 a,const GFX2_Op *ops,u32 n,u32 generation,u32 *done,u32 *f)
 {
     if (a!=5 || generation!=ag) return OS32_ERR_STALE;
+    events=events*10+1;
     submits++;
     *done=*f=0;
     if (reject_fill && n && ops[0].op==GFX2_OP_FILL) return OS32_ERR_NOSYS;
@@ -169,6 +175,7 @@ static int actual(u32 a,u32 g,const GFX2_Op *op,u32 *how)
 }
 static int wait(u32 a,u32 f,u32 dl)
 {
+    events=events*10+2;
     wait_calls++; last_wait=f;
     if (post_wait_gen) ag=post_wait_gen;
     return wait_rc;
@@ -178,11 +185,36 @@ static int query(u32 a,u32 *complete,u32 *fail)
     queries++; *complete=0; *fail=issued;
     return 0;
 }
+static int extended(u32 a,u32 generation,const GFX2_ExtHeader *cmd)
+{
+    events=events*10+3;
+    return a==5 && generation==ag && cmd==expected ? OS32_ERR_NOSYS : OS32_ERR_INVAL;
+}
+
+static int cursor_image(u32 a,u32 head,u32 sid)
+{
+    events=events*10+4;
+    return a==5 && head==2 && sid==cursor_sid ? OS32_ERR_NOSYS : OS32_ERR_INVAL;
+}
+
+static int cursor_move(u32 a,u32 head,i32 x,i32 y)
+{
+    events=events*10+5;
+    return a==5 && head==2 && x==-8 && y==9 ? OS32_ERR_NOSYS : OS32_ERR_INVAL;
+}
+
+static int cursor_show(u32 a,u32 head,u32 show)
+{
+    events=events*10+6;
+    return a==5 && head==2 && show==1 ? OS32_ERR_NOSYS : OS32_ERR_INVAL;
+}
+
 static WmGfx wm={.version=1,.size=sizeof(WmGfx),.display_enter=enter,.display_leave=leave,
     .adapter_gen=gen,.caps=caps,.session_info=session,.head_info=head,.screen_surface=screen,
     .lock=lock,.unlock=unlock,.surface_desc=describe,.surface_create=create,.surface_free=release,.mode_count=count,
     .mode_get=mode,.mode_set=set_mode,.palette_get=palette,.submit=submit,.check_actual=actual,
-    .fence_wait=wait,.fence_query=query};
+    .fence_wait=wait,.fence_query=query,.extended=extended,
+    .cursor_image=cursor_image,.cursor_move=cursor_move,.cursor_show=cursor_show};
 
 static int lifetime(void)
 {
@@ -449,6 +481,54 @@ static int registration(void)
     return 0;
 }
 
+/* D5 §5 5a-2. 1 submit, 2 wait, 3 extended, 4 image, 5 move, 6 show. */
+static int layers(void)
+{
+    GX *owner,*borrow;
+    GXSurface *s,*screen;
+    GXRect one={0,0,1,1};
+    GFX2_VideoOverlaySet set={.h={GFX2_EXT_OVERLAY_SET,sizeof(set)}};
+    GFX2_VideoOverlayOff off={.h={GFX2_EXT_OVERLAY_OFF,sizeof(off)}};
+    if (gx_enter_wm(&wm,0,&owner) || gfx2_draw_borrow_display(owner,&borrow) ||
+        gfx2_draw_screen(owner,&screen) ||
+        gfx2_draw_create(owner,1,1,GFX2_FMT_INDEX8,GX_USAGE_REUSE,&s)) return 16;
+    cursor_sid=s->desc.sid;
+    for (int i=0; i<2; i++) {
+        GX *g=i ? borrow : owner;
+        expected=&set.h;
+        set.check=1;
+        events=0;
+        if (gfx2_draw_put(s,one,pixels,1) ||
+            gfx2_draw_extended(g,s,NULL,NULL,expected)!=OS32_ERR_INVAL ||
+            gfx2_draw_extended(g,NULL,s,NULL,expected)!=OS32_ERR_INVAL ||
+            gfx2_draw_extended(g,NULL,NULL,s,expected)!=OS32_ERR_INVAL || events ||
+            gfx2_draw_extended(g,NULL,NULL,NULL,expected)!=OS32_ERR_NOSYS || events!=3) return 16;
+        set.check=0;
+        events=0;
+        if (gfx2_draw_extended(g,NULL,NULL,NULL,expected)!=OS32_ERR_NOSYS ||
+            events!=123 || last_wait!=issued) return 16;
+        events=0;
+        if (gfx2_draw_put(s,one,pixels,1) ||
+            gfx2_draw_cursor_image(g,2,screen)!=OS32_ERR_INVAL || events ||
+            gfx2_draw_cursor_move(g,2,-8,9)!=OS32_ERR_NOSYS || events!=5 ||
+            gfx2_draw_cursor_show(g,2,1)!=OS32_ERR_NOSYS || events!=56 ||
+            gfx2_draw_cursor_image(g,2,s)!=OS32_ERR_NOSYS ||
+            events!=56124 || last_wait!=issued) return 17;
+        events=0;
+        u32 before=queries;
+        wait_rc=OS32_ERR_STALE;
+        if (gfx2_draw_put(s,one,pixels,1) ||
+            gfx2_draw_extended(g,NULL,NULL,NULL,expected)!=wait_rc ||
+            events!=12 || last_wait!=issued || queries!=before) return 18;
+        wait_rc=0;
+        expected=&off.h;
+        events=0;
+        if (gfx2_draw_extended(g,NULL,NULL,NULL,expected)!=OS32_ERR_NOSYS ||
+            events!=23 || last_wait!=issued) return 18;
+    }
+    return gfx2_draw_close(borrow) || gfx2_draw_close(owner) ? 16 : 0;
+}
+
 void _start(void)
 {
     int rc=lifetime();
@@ -462,6 +542,7 @@ void _start(void)
     if (!rc) rc=scratch_band();
     if (!rc) rc=stale_close();
     if (!rc) rc=rebind();
+    if (!rc) rc=layers();
     if (!rc) rc=registration();
     __asm__ volatile("int $0x80" :: "a"(1),"b"(rc));
     __builtin_unreachable();
