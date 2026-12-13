@@ -6883,8 +6883,8 @@ config_sources = { pc98 = [
   "userland/lib/gfx/v2/gx_internal.h",
   "userland/lib/gfx/v2/mpeg_block.c",
   "userland/lib/gfx/v2/mpeg_idct.c",
-  "userland/lib/gfx/v2/mpeg_iq.c",
   "userland/lib/gfx/v2/mpeg_int.h",
+  "userland/lib/gfx/v2/mpeg_iq.c",
   "userland/lib/gfx/v2/mpeg_predict.c",
   "userland/lib/gfx/v2/mpeg_shape.c",
   "userland/lib/gfx/v2/os32gfx2u.h",
@@ -8532,8 +8532,8 @@ config_sources = { pc98 = [
   "userland/lib/gfx/v2/gx_internal.h",
   "userland/lib/gfx/v2/mpeg_block.c",
   "userland/lib/gfx/v2/mpeg_idct.c",
-  "userland/lib/gfx/v2/mpeg_iq.c",
   "userland/lib/gfx/v2/mpeg_int.h",
+  "userland/lib/gfx/v2/mpeg_iq.c",
   "userland/lib/gfx/v2/mpeg_predict.c",
   "userland/lib/gfx/v2/mpeg_shape.c",
   "userland/lib/gfx/v2/os32gfx2u.h",
@@ -16616,7 +16616,6 @@ mutations = [
 [[check]]
 id = "gfx2_mpeg_iq"
 x86_seconds = { pc98 = 2 }
-ppc_seconds = { powermac = 2 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D6_DESIGN.md", section = "5　受入項目 → 順序・host fixture・変異" }
 subsystem = "gfx"
 level = "L2"
@@ -16652,20 +16651,19 @@ sources = [
   "userland/lib/gfx/v2/os32gfx2u.h",
 ]
 environment = "linux-x86-cross"
-arch = { x86 = ["pc98"], ppc = ["powermac"] }
+arch = { x86 = ["pc98"] }
 needs = []
 expect = "LEVEL の全64項を照合。intra DC 1024 の末尾 1、inter ±14、8188 の飽和後の反転 2046、両極値、負の末尾の反転とゼロ方向の除算。"
-limits = "両構成とも i386 qemu-user で製品の mpeg_iq を呼ぶ。形の検査・IDCT・画素復元は対象外。"
+limits = "i386 qemu-user で製品の mpeg_iq を呼ぶ。形の検査・IDCT・画素復元は対象外。"
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_mpeg_iq_order", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_iq.c", old = "out[i] = value < -2048 ? -2048 : value > 2047 ? 2047 : value;\n        sum += out[i];\n    }\n    if (sum % 2 == 0) out[63] ^= 1;", new = "sum += value;\n        if (i == 63 && sum % 2 == 0) value ^= 1;\n        out[i] = value < -2048 ? -2048 : value > 2047 ? 2047 : value;\n    }", fail = "FAIL saturation order" },
-  { id = "gfx2_mpeg_iq_sign", config = "powermac", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_iq.c", old = "if (!intra) level += (q > 0) - (q < 0);", new = "if (!intra) level += 0;", fail = "FAIL inter sign" },
+  { id = "gfx2_mpeg_iq_sign", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_iq.c", old = "if (!intra) level += (q > 0) - (q < 0);", new = "if (!intra) level += 0;", fail = "FAIL inter sign" },
 ]
 
 [[check]]
 id = "gfx2_mpeg_idct"
 x86_seconds = { pc98 = 3 }
-ppc_seconds = { powermac = 3 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D6_DESIGN.md", section = "5　受入項目 → 順序・host fixture・変異" }
 subsystem = "gfx"
 level = "L2"
@@ -16701,15 +16699,15 @@ sources = [
   "userland/lib/gfx/v2/os32gfx2u.h",
 ]
 environment = "linux-x86-cross"
-arch = { x86 = ["pc98"], ppc = ["powermac"] }
+arch = { x86 = ["pc98"] }
 needs = []
 expect = "全ゼロと DC ±8 は全点 0 と ±1。AC 64 の行と転置した列、AC −65 の行、全係数 2047 の丸めと飽和を各 64 点で照合する。"
-limits = "両構成とも i386 qemu-user で整数核を直接呼ぶ。公開入口と予測加算は対象外。"
+limits = "i386 qemu-user で整数核を直接呼ぶ。公開入口と予測加算は対象外。"
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_mpeg_idct_transpose", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_idct.c", old = "in[v * 8 + u]", new = "in[u * 8 + v]", fail = "FAIL AC" },
-  { id = "gfx2_mpeg_idct_round", config = "powermac", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_idct.c", old = "sum + scale / 2", new = "sum", fail = "FAIL DC" },
-  { id = "gfx2_mpeg_idct_clip", config = "powermac", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_idct.c", old = "value < -256 ? -256", new = "value < -255 ? -255", fail = "FAIL dense" },
+  { id = "gfx2_mpeg_idct_round", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_idct.c", old = "sum + scale / 2", new = "sum", fail = "FAIL DC" },
+  { id = "gfx2_mpeg_idct_clip", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_idct.c", old = "value < -256 ? -256", new = "value < -255 ? -255", fail = "FAIL dense" },
 ]
 
 [[check]]
