@@ -112,7 +112,8 @@ fn compute_vis(st: &GuiState, index: usize) -> (RectSet, bool) {
         return (out, false);
     }
     let mut region = RectSet::EMPTY;
-    region.push(Rect::new(cox, coy, cw, ch)); /* 画面座標で計算 */
+    let screen = Rect::new(0, 0, st.screen_w, st.screen_h);
+    region.push(Rect::new(cox, coy, cw, ch).intersect(&screen)); /* 画面座標で計算 */
     let mut capped = false;
     let rot = w.vis_rot as usize;
 
