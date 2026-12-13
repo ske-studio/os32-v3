@@ -28,7 +28,7 @@
   使用する cross ar/objcopy の実体・版、target JSON 名と内容、全 manifest/lock、依存ソース、build-std 指定、features、profile を含む。
   cwd から祖先と CARGO_HOME の両形式の config、CLI と環境の上書き（encoded flags、target 別 flags、出力先、wrapper 連鎖を含む）、
   OS32_SOURCE_ROOT の実値と manifest との位置関係、SDK target・resident、世代定義・target profile・wrapper と読込先も含める。
-  実効フラグが参照するファイルは解決先と内容も K に含める。encoded flags の @path も展開先まで追い、確定不能なら共有しない。
+  実効フラグが参照するファイルは解決先と内容も K に含める。encoded flags の @path は絶対パスのみ展開先まで追い、確定不能なら共有しない。
   名前と値を順序固定で SHA-256 化し環境の原文は保存しない。固定工具の内容測定は一巡の不変な実体ごとに1回、写し内の可変入力は毎回照合。
   未対応の外部設定、出力先分離、未知の wrapper 等で確定不能なら共有しない。B1 は従来の一時先、B2 は複製なし、B3 試験は不採用。
 - 共通の保全条件 S は成功時の相対名・種別・SHA-256 一覧と実体の全件一致。sdk/rustc_stamp.py の main の出力先にある
@@ -174,7 +174,7 @@ GSHELL_FEATURE_STAMP = $(PC98_CARGO_DIR)/.os32-gshell-features
   make -j clean で親の BUILD_OUT 削除前に共通削除1回、各 clean 後の再構築成功を要求。全削除後の記録欠落は初回扱い。
 
 ### B3a・B3b の測定経路と採否
-- B1・B2 を混ぜず PC-98 make all -j6 と restructure-build.yml の distribution の distribution を各々空からと直後で比較。
+- B1・B2 を混ぜず PC-98 make all -j6 と restructure-build.yml の distribution を各々空からと直後で比較。
   後者は -j$(nproc) で kernel-r1 build/out/kdebug.bin build/out/hwdev.mod packages に userland 選択時 programs、
   SDK 選択時 all を加えた実計画の両例で準備し、同じ写しで続けて make -j"$(nproc)" deploy-u3 dist-iso NO_PRUNE=1 を実行する。
   両呼出しで CROSS_DIR を揃え、NP21W_DIR と HOSTDRV_DIR は写し内の試験専用先に固定。現行・候補ともこの一組を冷時と直後の温時に実行。

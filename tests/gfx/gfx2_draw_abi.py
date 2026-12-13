@@ -317,7 +317,10 @@ def reuse_key(config, target_spec, env, args, cache):
     flags = env.get("CARGO_ENCODED_RUSTFLAGS", "").split("\x1f")
     for flag in flags:
         if flag.startswith("@"):
-            path = Path(flag[1:]).resolve()
+            path = Path(flag[1:])
+            if not path.is_absolute():
+                return None
+            path = path.resolve()
             if not path.is_file():
                 return None
             files.append(path)

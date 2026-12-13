@@ -397,7 +397,7 @@ def run_mutation(tree, m, row, cmd, env, destination, log):
 def execute(candidate, row, cpu, config, mutations, env, log, outcomes, destination,
             jobs=1, timing=None):
     with tempfile.TemporaryDirectory() as tmp:
-        tree = Path(tmp)
+        tree = Path(tmp).resolve()
         shutil.copytree(candidate, tree, dirs_exist_ok=True)
         cmd = [sys.executable, "-B", f'tests/{row["subsystem"]}/{row["id"]}.py', config]
 
@@ -423,7 +423,7 @@ def execute(candidate, row, cpu, config, mutations, env, log, outcomes, destinat
             with ExitStack() as stack:
                 trees = [tree]
                 for _ in range(workers - 1):
-                    extra = Path(stack.enter_context(tempfile.TemporaryDirectory()))
+                    extra = Path(stack.enter_context(tempfile.TemporaryDirectory())).resolve()
                     shutil.copytree(tree, extra, symlinks=True, dirs_exist_ok=True)
                     trees.append(extra)
                 free = queue.SimpleQueue()
