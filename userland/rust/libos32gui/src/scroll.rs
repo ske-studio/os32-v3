@@ -6,6 +6,12 @@ use os32api::gui::types::Rect;
 
 pub fn scroll(window: u32, rect: Rect, dx: i16, dy: i16) -> GuiResult<()> {
     let (_, ent) = crate::window::bound_surface(window)?;
+    // 先行 COMMIT でスクロール範囲外の未描画 PAINT まで消費しない。
+    let paint = &crate::uistate::s().paint;
+    if paint.items[..paint.len].iter().any(|p| p.window == window) {
+        client::invalidate(window, rect)?;
+        return Err(GuiErr(os32api::gui::proto::OS32_ERR_AGAIN));
+    }
     client::commit(window)?;
     let result = (|| {
         let area = rect.intersect(&ent.bounds());

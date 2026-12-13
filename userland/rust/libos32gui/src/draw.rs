@@ -53,10 +53,11 @@ impl Painter {
 
     fn fill_solid(&self, rc: Rect, color: u8) {
         if self.offscreen && color == 255 {
+            // bitmap の最大幅まで 1 行を共有する。
+            static KEY_ROW: [u8; i16::MAX as usize] = [255; i16::MAX as usize];
             for y in i32::from(rc.y)..rc.bottom() {
-                for x in i32::from(rc.x)..rc.right() {
-                    self.put(x, y, color);
-                }
+                let row = GXRect { x: rc.x.into(), y, w: rc.w.into(), h: 1 };
+                unsafe { gfx2_draw_put(self.dst, row, KEY_ROW.as_ptr().cast(), row.w as u32) };
             }
         } else {
             unsafe { gfx2_draw_fill(self.dst, gx_rect(rc), index(color)) };

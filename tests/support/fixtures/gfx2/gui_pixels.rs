@@ -20,6 +20,8 @@ static mut DISPLAY: u32 = 0;
 static mut SCROLLS: u32 = 0;
 static mut INVALIDATED: bool = false;
 static mut MOVED: bool = false;
+const BAND: Rect = Rect::new(2, 3, 20, 10);
+static mut DIRECT: i32 = 0;
 static mut ROUND: u32 = 0;
 
 unsafe extern "C" fn gui(op: u32, arg: u32) -> i32 {
@@ -43,7 +45,7 @@ unsafe extern "C" fn gui(op: u32, arg: u32) -> i32 {
         }),
         2 => {
             ROUND += 1;
-            if ROUND > 2 {
+            if ROUND > 3 {
                 return -20;
             }
             let ring = slot.add(GUI_SLOT_RING_OFF).cast::<GuiEvent>();
@@ -54,9 +56,12 @@ unsafe extern "C" fn gui(op: u32, arg: u32) -> i32 {
                 window: 10,
                 payload: [0; 8],
             };
-            if ROUND == 1 {
+            if ROUND == 1 || ROUND == 3 {
+                let ring = ring.add(if ROUND == 1 { 0 } else { 3 });
                 ring.write_unaligned(GuiEvent {
                     kind: GUI_EV_KEY,
+                    sub: (ROUND == 3) as u8,
+                    payload: [widget::SCAN_ROLLDOWN, 0, 0, 0, 0, 0, 0, 0],
                     ..ev
                 });
                 ev.payload
@@ -97,7 +102,9 @@ unsafe extern "C" fn gui(op: u32, arg: u32) -> i32 {
                 .read_unaligned();
             let r = Rect::new(d.rect.x, d.rect.y, d.rect.w, d.rect.h);
             if d.window == 10 {
-                if SCROLLS == 0 {
+                if ROUND == 3 {
+                    INVALIDATED |= (r.x, r.y, r.w, r.h) == (BAND.x, BAND.y, BAND.w, BAND.h);
+                } else if SCROLLS == 0 {
                     INVALIDATED |= r.contains(2, 2);
                 } else {
                     MOVED |= r.contains(5, 6);
@@ -113,8 +120,13 @@ unsafe extern "C" fn gui(op: u32, arg: u32) -> i32 {
 struct Input(WidgetId);
 impl App for Input {
     fn on_raw(&mut self, _: &mut Ui, ev: &GuiEvent) {
-        if ev.kind == GUI_EV_KEY {
+        if ev.kind == GUI_EV_KEY && ev.sub == 0 {
             let _ = widget::textarea_scroll(self.0, 1, &[], -1, 0);
+        }
+    }
+    fn on_key(&mut self, _: &mut Ui, win: u32, scan: u8, _: u8, _: u8, down: bool) {
+        if down && scan == widget::SCAN_ROLLDOWN {
+            unsafe { DIRECT = os32gui_scroll(win, BAND, 0, -2) };
         }
     }
     fn on_paint(&mut self, _: &mut Ui, _: u32, surface: SurfaceId, rect: Rect) {
@@ -163,7 +175,8 @@ pub unsafe extern "C" fn probe() -> i32 {
     let bounds = Rect::new(0, 0, 80, 60);
     os32gui_set_base_clip(dst, bounds);
     os32gui_fill_rect(dst, bounds, 4 << 8);
-    for (x, c) in [0, 255, 2].into_iter().enumerate() {
+    os32gui_fill_rect(bitmap, Rect::new(0, 0, 3, 1), 255 << 8);
+    for (x, c) in [(0, 0), (2, 2)] {
         os32gui_line(bitmap, x as i32, 0, x as i32, 0, c);
     }
     os32gui_blit(dst, 0, 0, bitmap, Rect::new(0, 0, 3, 1));
@@ -212,6 +225,17 @@ pub unsafe extern "C" fn probe() -> i32 {
     s().quit = false;
     if run().is_err() || pixel(1, 5, 6) != 0x770000 {
         return 27;
+    }
+
+    // PageDown and an uncovered pixel outside the band arrive in one POLL.
+    os32gui_set_base_clip(dst, bounds);
+    os32gui_fill_rect(dst, Rect::new(70, 50, 1, 1), 4 << 8);
+    os32gui_clear_base_clip();
+    DISPLAY = 0;
+    INVALIDATED = false;
+    s().quit = false;
+    if run().is_err() || DIRECT >= 0 || SCROLLS != 1 || !INVALIDATED || DISPLAY != 0x770000 {
+        return 29;
     }
 
     crate::gstate::st().fmt = 1;

@@ -23884,9 +23884,11 @@ expect = "詳細8 §2.6 の client の INIT、窓の BIND・交換・回収、CO
 limits = "GUI スロットと KAPI は模型。順序試験の GX は模型、画素試験は実 GX。ゲスト表示、M2b-4 の共通 POLL は対象外。"
 gates = ["push", "main"]
 mutations = [
-  { id = "client_pending_paint", config = "pc98", when = "after_build", replace = "userland/rust/libos32gui/src/widget_scroll.rs", old = "p.window == w.window", new = "p.window == 0", fail = "GUI client failed rc=25" },
+  { id = "client_pending_paint", config = "pc98", when = "after_build", replace = "userland/rust/libos32gui/src/scroll.rs", old = "p.window == window", new = "p.window == 0", fail = "GUI client failed rc=25" },
+  { id = "client_direct_paint", config = "pc98", when = "after_build", replace = "userland/rust/libos32gui/src/shlib.rs", old = "r0(crate::scroll::scroll(window, rect, dx, dy))", new = "let _ = client::commit(window); r0(crate::scroll::scroll(window, rect, dx, dy))", fail = "GUI client failed rc=29" },
+  { id = "client_moved_damage", config = "pc98", when = "after_build", replace = "userland/rust/libos32gui/src/scroll.rs", old = "r.x + dx, r.y + dy", new = "r.x, r.y", fail = "GUI client failed rc=27" },
   { id = "client_commit_zero", config = "pc98", when = "after_build", replace = "userland/rust/libos32gui/src/client.rs", old = "commit_one(win.id)?;", new = "commit_one(0)?;", fail = "GUI client failed rc=8" },
-  { id = "client_skip_invalidate", config = "pc98", when = "after_build", replace = "userland/rust/libos32gui/src/scroll.rs", old = "client::invalidate(window, rect)?;", new = "let _ = rect;", fail = "GUI client failed rc=14" },
+  { id = "client_skip_invalidate", config = "pc98", when = "after_build", replace = "userland/rust/libos32gui/src/scroll.rs", old = "if result.is_err() {", new = "if false {", fail = "GUI client failed rc=14" },
   { id = "client_free_candidate", config = "powermac", when = "after_build", replace = "userland/rust/libos32gui/src/window.rs", old = "gfx2_draw_free(old.surf)", new = "gfx2_draw_free(surf)", fail = "GUI client failed rc=5" },
   { id = "client_skip_resubmit", config = "powermac", when = "after_build", replace = "userland/rust/libos32gui/src/client.rs", old = "crate::window::resubmit(window)?;", new = "let _ = window;", fail = "GUI client failed rc=9" },
 ]

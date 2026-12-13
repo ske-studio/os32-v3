@@ -19,11 +19,6 @@ fn copy_rows(idx: usize, rows: i32, height: i16, cap: i16) -> bool {
     if rows == 0 || rows <= -(cap as i32) || rows >= cap as i32 || area.is_empty() {
         return false;
     }
-    // 先行 COMMIT で未描画の PAINT まで消費しない。
-    let paint = &s().paint;
-    if paint.items[..paint.len].iter().any(|p| p.window == w.window) {
-        return false;
-    }
     let dy = -(rows * height as i32) as i16;
     if crate::scroll::scroll(w.window, area, 0, dy).is_err() {
         return false;
