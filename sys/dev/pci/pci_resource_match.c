@@ -1,6 +1,7 @@
 #include "pci.h"
 #include "device_reservation.h"
 #include "../../kern/mm/pgalloc.h"
+#include "../../kern/mm/physmem.h"
 
 static int verified_width(const struct ledger_resource *r)
 {
@@ -17,12 +18,12 @@ int pci_resource_match(const struct ledger_resource *saved)
     if (!saved || saved->bus != LEDGER_BUS_PCI || saved->bar >= PCI_CFG_BAR_COUNT ||
         saved->vendor == PCI_VENDOR_NONE)
         return DEVRES_E_INVAL;
-    if (saved->decode_first >= saved->decode_end || saved->decode_end > 0x100000U)
+    if (saved->decode_first >= saved->decode_end || saved->decode_end > PHYSMEM_MAX_PFN)
         return DEVRES_E_INVAL;
 
     u32 base = saved->raw_bar & PCI_BAR_MEM_ADDR_MASK;
     int kind = pci_bar_kind(saved->raw_bar);
-    if (!base || (base >> 12) != saved->decode_first ||
+    if (!base || (base >> PHYSMEM_PAGE_SHIFT) != saved->decode_first ||
         (kind != PCI_BAR_MEM32 &&
          !(kind == PCI_BAR_MEM64 && saved->bar + 1U < PCI_CFG_BAR_COUNT)))
         return DEVRES_E_INVAL;

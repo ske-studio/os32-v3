@@ -59,6 +59,9 @@ int main(void)
     r.width_basis = LEDGER_WB_RAW;
     r.decode_end = r.decode_first;
     expect(r, DEVRES_E_INVAL, 0, "empty RAW");
+    r.decode_end = record.decode_end;
+    r.raw_bar |= 1;
+    expect(r, DEVRES_E_INVAL, 0, "I/O BAR with RAW width");
     r = record;
     r.raw_bar = 8;
     r.decode_first = 0;
