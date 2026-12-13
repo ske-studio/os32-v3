@@ -87,6 +87,7 @@ PM の実測（12/13）は -a pulseaudio -s -i -g 1.0 -o shell.port=9800 と Flu
 - tools/host_agent_config.py に midi（bool、既定 false）。host_agent_service.py は iface lock 下で有効時だけ commands の agent と専用 Unix socketpair を結ぶ。音源の起動・停止は supervisor が所有し、agent の再起動と独立に旧音源を引き継がない。
 - supervisor は子孫を引き取る subreaper になり、専用プロセス群の先頭に unshare --user --map-root-user --net 経由の補助を起動。補助は lo を up にし、同群に FluidSynth を直接起動、自身が接続係として残り子を wait する。制御 fd は音源に継承しない。
 - 初回・再起動とも補助が生成時から stdout/stderr を別々に非同期で読み、保持量を制限して排出を続ける。TCP で `fonts` と終端を読み指定 SF2 だけ1件、Pulse の出力一覧で子 PID・指定出力先に一致する稼働ストリーム1件を確認する。対応不明なら準備不可。
+- 診断の保持上限は送信列ごとに戻し、超過した列を失敗とする。列間に監視が捨てた診断はバイト数を記録し、失敗に数えない。
 - 補助は Pulse の変更を購読し子とストリームを監視。supervisor は世代・PID・音色・ストリーム ID と fd を一緒に転送。agent が診断読取りを引き継ぎ受領 ACK を返すまで補助が排出を担当し、読み手交替時は同時読みを避ける。起動から ACK までの5秒を supervisor が監視。
 - 現世代の準備完了通知と fd が揃い§6 の Link 条件も成立して初めて PROBE 200。Pulse 断・対象消滅・監視断は補助から即通知、準備解除、503へ戻し§6 の子故障と同じ回収・再起動。旧世代の通知と fd は破棄。
 - 補助は50msごとに新規 socket で 127.0.0.1:9800 を試し、準備判定後に接続済み fd と診断用パイプ読端を SCM_RIGHTS で supervisor 経由で agent に渡す。起動から5秒で打切り。受領前後とも停止時は未使用 fd を閉じ群を終了。補助異常死時は supervisor が引き取った音源も群単位で wait し他のサービスの子と区別する。

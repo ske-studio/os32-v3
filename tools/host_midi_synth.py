@@ -22,11 +22,14 @@ LIMIT = 65536
 
 # A stalled log consumer must never hold up group teardown.
 _logs = queue.Queue(maxsize=128)
+_dropped = 0
 
 
 def write_logs():
     while True:
         data = _logs.get()
+        if data is None:
+            return
         try:
             while data:
                 data = data[os.write(2, data):]
@@ -34,20 +37,35 @@ def write_logs():
             pass
 
 
-threading.Thread(target=write_logs, daemon=True).start()
+_writer = threading.Thread(target=write_logs, daemon=True)
+_writer.start()
+
+
+def flush_logs():
+    deadline = time.monotonic() + .2
+    try:
+        _logs.put(('log records dropped %d\n' % _dropped).encode(), timeout=.2)
+        _logs.put(None, timeout=max(0, deadline - time.monotonic()))
+    except queue.Full:
+        return
+    _writer.join(max(0, deadline - time.monotonic()))
 
 
 def log(*args):
+    global _dropped
     try:
         _logs.put_nowait((' '.join(map(str, (time.monotonic_ns(), *args))) + '\n').encode())
     except queue.Full:
-        pass
+        _dropped += 1
+        return False
+    return True
 
 
 class Diagnostics:
     def __init__(self, pipes):
         self.pipes = pipes
         self.budget = LIMIT
+        self.discarded = 0
         for fd in pipes:
             os.set_blocking(fd, False)
 
@@ -57,11 +75,10 @@ class Diagnostics:
                 data = os.read(fd, 8192)
                 if not data:
                     raise EOFError(name)
-                if self.budget:
-                    log(name, data[:self.budget])
-                    self.budget = max(0, self.budget - len(data))
-                    if not self.budget:
-                        log('diagnostics truncated')
+                kept = min(self.budget, len(data))
+                if kept and log(name, data[:kept]):
+                    self.budget -= kept
+                self.discarded += len(data) - kept
 
 
 def remaining(deadline):
@@ -84,14 +101,32 @@ class Shell(Diagnostics):
         self.serial = serial
         self.valid = True
 
-    def drain_pending(self):
+    def check_diagnostics(self):
+        if self.discarded:
+            log('diagnostics truncated bytes', self.discarded)
+            raise ValueError('incomplete diagnostics')
+
+    def drain_pending(self, *, begin=False, finish_by=None):
         with self.lock:
+            if begin and not self.valid:
+                raise EOFError('discard failed shell')
+            # Before handoff, startup diagnostics are part of readiness.
+            idle = self.reader is not None and self.valid
             while ready := select.select(self.pipes, [], [], 0)[0]:
                 super().drain(ready)
-                if not self.budget:
-                    raise ValueError('incomplete diagnostics')
-            if not self.budget:
-                raise ValueError('incomplete diagnostics')
+                if not idle:
+                    self.check_diagnostics()
+            if not idle:
+                self.check_diagnostics()
+            elif self.discarded:
+                log('idle diagnostics discarded bytes', self.discarded)
+                self.discarded = 0
+            if begin:
+                self.valid = False
+                self.budget = LIMIT
+            if finish_by is not None:
+                remaining(finish_by)
+                self.valid = True
 
     def monitor(self):
         try:
@@ -99,17 +134,12 @@ class Shell(Diagnostics):
                 if select.select(self.pipes, [], [], .02)[0]:
                     with self.lock:
                         super().drain(select.select(self.pipes, [], [], 0)[0])
-                        if not self.budget:
-                            self.valid = False
         except (OSError, EOFError):
-            self.budget = 0
-            self.valid = False
+            with self.lock:
+                self.valid = False
 
     def batch(self, lines, timeout=0.250):
-        if not self.valid:
-            raise EOFError('discard failed shell')
-        self.valid = False
-        self.drain_pending()
+        self.drain_pending(begin=True)
         self.serial += 1
         marker = ('OS32END%d' % self.serial).encode()
         pending = memoryview(('\n'.join(lines) + '\necho ').encode() + marker + b'\n')
@@ -132,15 +162,15 @@ class Shell(Diagnostics):
                 if len(reply) > LIMIT:
                     raise ValueError('shell response overflow')
                 if not pending and reply.endswith(marker + b'\n'):
-                    self.drain_pending()
-                    remaining(deadline)
-                    self.valid = True
+                    self.drain_pending(finish_by=deadline)
                     return bytes(reply[:-len(marker)-1])
 
     def close(self):
         if self.reader:
             self.stopping.set()
             self.reader.join()
+            if self.valid and self.discarded:
+                log('idle diagnostics discarded bytes', self.discarded)
         self.stream.close()
         for fd in self.pipes:
             os.close(fd)
@@ -163,6 +193,22 @@ def pulse_stream(pid):
 
 
 def helper(control, outer, generation):
+    # The supervisor sends TERM to the group before its 250 ms grace period.
+    def terminate(signum, frame):
+        raise SystemExit(128 + signum)
+
+    signal.signal(signal.SIGTERM, terminate)
+    try:
+        run_helper(control, outer, generation)
+    except Exception as error:
+        log('MIDI helper failed', error)
+        raise
+    finally:
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        flush_logs()
+
+
+def run_helper(control, outer, generation):
     interfaces = [row.split(':')[0].strip() for row in Path('/proc/net/dev').read_text().splitlines()[2:]]
     log('netns', outer, os.readlink('/proc/self/ns/net'), interfaces)
     if os.readlink('/proc/self/ns/net') == outer or interfaces != ['lo']:
@@ -201,15 +247,16 @@ def serve(control, generation, watch):
             raise RuntimeError('FluidSynth exited')
         shell = Shell(stream, pipes)
         shell.budget = diagnostics.budget
+        shell.discarded = diagnostics.discarded
         fonts = shell.batch(['fonts'], 5)
         check_fonts(fonts)
         target = None
         while target is None:
-            if not shell.budget or not diagnostics.budget:
+            if shell.discarded:
                 raise RuntimeError('incomplete diagnostics')
             shell.drain(select.select(pipes, [], [], .05)[0])
             target = pulse_stream(child.pid)
-        if not shell.budget or watch.poll() is not None or child.poll() is not None:
+        if shell.discarded or watch.poll() is not None or child.poll() is not None:
             raise RuntimeError('monitor unavailable')
         meta = json.dumps([generation, child.pid, FONT, *target]).encode()
         socket.send_fds(control, [meta], [stream.fileno(), *pipes])
@@ -323,7 +370,7 @@ class Supervisor:
             ready = select.select([self.control, *self.shell.pipes], [], [], 0)[0]
             try:
                 self.shell.drain_pending()
-                if self.control not in ready and self.shell.budget:
+                if self.control not in ready and self.shell.valid:
                     return 200
             except (OSError, EOFError, ValueError) as error:
                 log('MIDI diagnostic failure', error)
@@ -367,6 +414,5 @@ if __name__ == '__main__':
                        fileno=int(sys.argv[1])) as channel:
         try:
             helper(channel, sys.argv[2], int(sys.argv[3]))
-        except Exception as error:
-            log('MIDI helper failed', error)
+        except Exception:
             sys.exit(1)
