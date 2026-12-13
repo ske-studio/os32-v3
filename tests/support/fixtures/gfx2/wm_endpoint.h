@@ -11,6 +11,10 @@ int gfx2_ext_video_upload(const struct gfx2_ext_caller *c, struct gfx2_adapter *
                           const GFX2_ExtHeader *cmd)
 { __builtin_trap(); }
 
+int gfx2_ext_video_blit(const struct gfx2_ext_caller *c, struct gfx2_adapter *a,
+                          const GFX2_ExtHeader *cmd)
+{ __builtin_trap(); }
+
 static const WmGfx *fixture_wm;
 volatile int ring3_in_syscall, ring3_wm_depth;
 

@@ -11,7 +11,7 @@ UNITS = [
     *[f"sys/hal/gfx/v2/{name}.c" for name in (
         "session", "surface", "enum", "display", "session_palette", "draw_bind", "draw_dirty",
         "owner_release", "modeset", "v1_bridge", "lock", "palette_state", "submit", "transfer_rows", "extended_2d", "plan_actual", "format", "sw_fill", "sw_copy", "sw_mono", "sw_ckey", "sw_rop", "sw_readback", "sw_hostdata",
-        "sw_table", "sw_line", "sw_stretch", "sw_alpha", "sw_rop4", "extended", "video_caps", "video_ext", "video_plan", "video_upload", "window_copy")],
+        "sw_table", "sw_line", "sw_stretch", "sw_alpha", "sw_rop4", "extended", "video_caps", "video_ext", "video_plan", "video_upload", "video_blit", "video_sample", "window_copy")],
     "lib/divdi3.c", "sys/kern/exec/appslot.c", "sys/kern/kstring_c.c",
 ]
 FLAGS = ["-DCASE=2", "-DOF_FIXTURE=0", "-D__cdecl=", "-fdata-sections",

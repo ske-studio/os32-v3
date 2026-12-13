@@ -379,6 +379,7 @@ OWN_FILE += sys/hal/gfx/v2/video_upload.c|共通実装|-
 OWN_FILE += sys/hal/gfx/v2/video_plan.c|共通実装|-
 OWN_FILE += sys/hal/gfx/v2/video_snapshot.c|共通実装|-
 OWN_FILE += sys/hal/gfx/v2/video_sample.c|共通実装|-
+OWN_FILE += sys/hal/gfx/v2/video_blit.c|共通実装|-
 OWN_FILE += sys/hal/gfx/v2/masked_rop.c|共通実装|-
 OWN_FILE += sys/hal/gfx/v2/composite.c|共通実装|-
 OWN_FILE += sys/hal/gfx/v2/transfer_rows.c|共通実装|-

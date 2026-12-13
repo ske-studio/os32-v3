@@ -7,6 +7,7 @@
 
 static GFX2_VideoUpload cmd;
 static u8 input[4 * PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
+static u32 readable_map;
 static u32 hidden, begins, copies, waits, probes;
 
 int __wrap_caller_access_get_user(struct caller_access *out)
@@ -25,6 +26,8 @@ int copy_caller_bytes(const struct caller_access *c, const void *src, void *dst,
 int check_caller_read_range(const struct caller_access *c, const void *src, u32 n)
 {
     probes++;
+    if (readable_map && c->as == &app && (uptr)src >= readable_map &&
+        (uptr)src - readable_map < PAGE_SIZE && n <= PAGE_SIZE - ((uptr)src - readable_map)) return 1;
     u32 off = (uptr)src - (uptr)input;
     return c->as == &app && off < sizeof(input) && n <= sizeof(input) - off;
 }
@@ -78,8 +81,9 @@ static int issue(struct gfx2_adapter *a, int check, int want, u32 expected_begin
     cmd.check = check;
     begins = copies = probes = 0;
     int rc = gfx2_extended(a->index, a->gen, &cmd.h);
-    if (rc != want) return 2;
+    if ((want || check) && copies) return 5;
     if (want == OS32_ERR_INVAL && probes) return 8;
+    if (rc != want) return 2;
     if (begins != expected_begins) return 3;
     int write = !check && !want;
     u32 rows = 0;
@@ -160,8 +164,9 @@ static int exercise_upload(struct gfx2_adapter *a, u32 pool, int nv, int unavail
         if ((rc = reject(a))) return rc;
         *last = saved;
         if (pool == GFX2_POOL_GART) {
-            last->base = dst[0].s->map_va;
+            last->base = readable_map = dst[0].s->map_va;
             if ((rc = reject(a))) return rc;
+            readable_map = 0;
             *last = saved;
         }
         if ((rc = issue(a, 1, GFX2_HOW_SW, 0))) return rc;

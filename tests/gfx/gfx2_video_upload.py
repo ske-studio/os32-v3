@@ -10,6 +10,7 @@ if __name__ == "__main__":
     host_check(
         "gfx2_video_upload", (*BACKING_SOURCES, "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/extended.c",
                              "sys/hal/gfx/v2/video_ext.c", "sys/hal/gfx/v2/video_upload.c",
+                             "sys/hal/gfx/v2/video_blit.c", "sys/hal/gfx/v2/video_sample.c",
                              "sys/hal/gfx/v2/video_snapshot.c"),
         {1: "upload setup", 2: "upload status", 3: "upload begins", 4: "upload pixels",
          5: "upload transfers", 6: "upload fence", 7: "upload free", 8: "upload probes"},

@@ -42,8 +42,7 @@ static void check(const struct gfx2_adapter *a, u32 code, int hw, int failure)
             out->now_sw != 33 || out->exact != 44) pc98_host_exit(8);
     } else {
         if (rc || out->hw != (u32)hw) pc98_host_exit(failure);
-        u32 upload = code == 3 || (code >> 8) == 0x101;
-        if (out->now_hw || out->now_sw != upload || out->exact != upload) pc98_host_exit(10);
+        if (out->now_hw || out->now_sw != 1 || out->exact != 1) pc98_host_exit(10);
     }
 }
 

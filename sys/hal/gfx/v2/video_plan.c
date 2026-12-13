@@ -1,5 +1,7 @@
 /* GFX_LIB2_D4 §2. Resolve the whole frame before checking upload ranges. */
 #include "video.h"
+#include "gfx2_sw.h"
+#include "display_provider.h"
 #include "lib/gfx2_video.h"
 #include "kstring.h"
 
@@ -52,8 +54,60 @@ int video_plan_input(u32 a, u32 ag, const struct caller_access *caller,
     return 0;
 }
 
+static int plan_blit(const struct video_request *req, struct video_plan *out)
+{
+    const GFX2_VideoBlit *b = &req->cmd.blit;
+    GXRect r = b->src, t = b->target;
+    if (b->check > 1 || b->correct > 1 || r.x < 0 || r.y < 0 || r.w <= 0 || r.h <= 0 ||
+        (long long)r.x + r.w > b->f.w || (long long)r.y + r.h > b->f.h ||
+        t.w <= 0 || t.h <= 0 || (u32)t.w > U16_MAX || (u32)t.h > U16_MAX) return OS32_ERR_INVAL;
+    if (b->op == GFX2_VIDEO_OP_CONVERT) {
+        if (b->filter || r.w != t.w || r.h != t.h) return OS32_ERR_INVAL;
+    } else if (b->op != GFX2_VIDEO_OP_BLIT || b->filter < GFX2_VIDEO_FILTER_NEAREST ||
+               b->filter > GFX2_VIDEO_FILTER_BICUBIC) return OS32_ERR_INVAL;
+    for (int i = 0; i < 12; i++) {
+        int limit = !b->correct ? 0 : i % 4 == 3 ? 65280 : 1024;
+        if (b->matrix[i] < -limit || b->matrix[i] > limit) return OS32_ERR_INVAL;
+    }
+    int rc = video_plan_input(req->a, req->ag, &req->caller, &b->f, out);
+    if (rc) return rc;
+    struct gfx2_surf *s = gfx2_surf_get(b->dst.sid, req->caller.owner, &rc);
+    if (!s) return rc == OS32_ERR_STALE ? OS32_ERR_STALE : OS32_ERR_BUSY;
+    if (s->gen != b->dst.gen) return OS32_ERR_STALE;
+    bool draw = s->flags & GFX2_SF_ALIAS;
+    if (s->adapter != req->a || (draw && s->role != GFX2_ROLE_DRAW)) return OS32_ERR_INVAL;
+    if (s->state == GFX2_ST_LOCKED_RO || s->state == GFX2_ST_LOCKED_RW) return OS32_ERR_BUSY;
+    if (s->state != GFX2_ST_IDLE) return OS32_ERR_STALE;
+    struct gfx2_adapter *a = gfx2_adapter_get(req->a);
+    out->binding = NULL;
+    out->dst_fmt = s->fmt;
+    out->dst = (struct video_view){.s=s, .pitch=s->pitch, .rows=s->h};
+    if (draw) {
+        if (!DISPLAY_V1_PRESENT_OK()) return OS32_ERR_BUSY;
+        rc = gfx2_binding_get(a, s->head, &out->binding);
+        if (rc) return rc;
+        out->dst_fmt = out->binding->screen.transfer_fmt;
+        if (out->binding->ops && out->binding->ops->rows) out->dst.path = VIDEO_DRAW_ROWS;
+    } else {
+        for (u32 i = 0; i < out->n; i++)
+            if (out->plane[i].s == s) return OS32_ERR_INVAL;
+        if (s->scan_ref) return OS32_ERR_BUSY;
+        out->dst.path = plane_path(s);
+    }
+    long long right = (long long)t.x + t.w, bottom = (long long)t.y + t.h;
+    int x = t.x < 0 ? 0 : t.x, y = t.y < 0 ? 0 : t.y;
+    if (right > s->w) right = s->w;
+    if (bottom > s->h) bottom = s->h;
+    out->clip = (GXRect){x, y, right > x ? right - x : 0, bottom > y ? bottom - y : 0};
+    u32 fmt = out->dst_fmt;
+    if (!out->dst.path || (fmt != GFX2_FMT_INDEX8 && fmt != GFX2_FMT_RGB565 &&
+        fmt != GFX2_FMT_XRGB8888 && fmt != GFX2_FMT_ARGB8888)) out->how = GFX2_HOW_NOSUPPORT;
+    return gfx2_session_colors(a, &out->pal, &out->colors);
+}
+
 int video_plan(const struct video_request *req, struct video_plan *out)
 {
+    if (req->code == GFX2_EXT_VIDEO_BLIT) return plan_blit(req, out);
     const GFX2_VideoUpload *u = &req->cmd.upload;
     u32 start[3], last[3];
     if (req->code != GFX2_EXT_VIDEO_UPLOAD || u->check > 1) return OS32_ERR_INVAL;

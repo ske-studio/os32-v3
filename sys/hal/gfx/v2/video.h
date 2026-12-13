@@ -46,7 +46,9 @@ struct video_read_view {
 };
 
 int gfx2_ext_video_upload(const struct gfx2_ext_caller *, struct gfx2_adapter *, const GFX2_ExtHeader *);
+int gfx2_ext_video_blit(const struct gfx2_ext_caller *, struct gfx2_adapter *, const GFX2_ExtHeader *);
 int video_upload(const struct video_request *, const struct video_plan *);
+int video_blit(const struct video_request *, struct video_plan *);
 int video_plan(const struct video_request *req, struct video_plan *out);
 int video_plan_input(u32 a, u32 ag, const struct caller_access *caller,
                      const GFX2_VideoFrame *f, struct video_plan *out);

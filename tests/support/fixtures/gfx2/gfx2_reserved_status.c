@@ -197,12 +197,9 @@ static int side_effects(void)
         command = (GFX2_ExtHeader){code, 8};
         if (code == 3 || code == 7) {
             if (gfx2_extended_for(&caller, 1, 8, &command) != OS32_ERR_INVAL) return 1;
-            if (code == 3) {
-                if (gfx2_ext_caps_for(&caller, 1, 8, code, &output.caps) || output.caps.hw ||
-                    output.caps.now_hw || output.caps.now_sw != 1 || output.caps.exact != 1) return 2;
-                continue;
-            }
-            command.bytes = 148;
+            if (gfx2_ext_caps_for(&caller, 1, 8, code, &output.caps) || output.caps.hw ||
+                output.caps.now_hw || output.caps.now_sw != 1 || output.caps.exact != 1) return 2;
+            continue;
         }
         GFX2_ExtHeader saved = command;
         if (gfx2_extended_for(&caller, 1, 8, &command) != OS32_ERR_NOSYS ||

@@ -45,6 +45,8 @@ int gfx2_extended_for(const struct gfx2_ext_caller *caller, u32 a, u32 gen,
         return gfx2_ext_2d(caller, adapter, cmd);
     if (header.code == GFX2_EXT_VIDEO_UPLOAD)
         return gfx2_ext_video_upload(caller, adapter, cmd);
+    if (header.code == GFX2_EXT_VIDEO_BLIT)
+        return gfx2_ext_video_blit(caller, adapter, cmd);
     return OS32_ERR_NOSYS;
 }
 

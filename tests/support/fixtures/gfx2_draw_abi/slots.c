@@ -41,7 +41,7 @@ int gfx2_display_leave(u32 a) { return gfx_leave_for(APP_ID_SHELL, a); }
 static u32 gone_words[3] = {0x12345678, ~0u, 0x87654321};
 static u32 words[2] = {0xcafebabe, 0x1234abcd};
 static GFX2_ExtCaps slot_caps;
-static union { GFX2_ExtHeader h; GFX2_MaskedRop m; GFX2_Composite c; GFX2_VideoUpload upload; } payload;
+static union { GFX2_ExtHeader h; GFX2_MaskedRop m; GFX2_Composite c; GFX2_VideoUpload upload; GFX2_VideoBlit blit; } payload;
 static u32 available;
 static u8 pixel, source_rows[5][8], tile[40];
 static u8 caller_pages[2][8192] __attribute__((aligned(4096)));
@@ -74,6 +74,18 @@ static void bind_draw(void)
 }
 static u32 rb_done, rb_fence, rb_how;
 static GFX2_Op rb_op;
+static void video_payload(u32 code)
+{
+    GFX2_VideoFrame f = {.fmt=1,.w=2,.h=1};
+    if (code == 3) {
+        payload.upload = (GFX2_VideoUpload){.f=f};
+        available = sizeof(payload.upload);
+    } else {
+        payload.blit = (GFX2_VideoBlit){.f=f, .src={0,0,2,1}, .target={0,0,2,1}, .op=2};
+        available = sizeof(payload.blit);
+    }
+}
+
 #define target gfx2_surfs[1]
 int gfx2_cpu_visible(const struct gfx2_surf *s) { return !!s->kva; }
 int gfx2_cpu_begin(struct gfx2_surf *, u32, u32) { ++rb_begins; return 0; }
@@ -383,18 +395,13 @@ static SHELL_TEXT int wm_video_lengths(void)
     for (u32 code = 3; code <= 7; code += 4) {
         header = (GFX2_ExtHeader){code, 8};
         if (wm->extended(3, 17, &header) != OS32_ERR_INVAL) return 4;
-        if (code == 3) {
-            GFX2_MaskedRop saved = payload.m;
-            payload.upload = (GFX2_VideoUpload){.h={3,96}, .f={.fmt=1,.w=2,.h=1}};
-            available = sizeof(payload.upload);
-            wm_header = &payload;
-            if (wm->extended(3, 17, &payload.h) != OS32_ERR_STALE) return 4;
-            payload.m = saved;
-            wm_header = &header;
-            continue;
-        }
-        header.bytes = 148;
-        if (wm->extended(3, 17, &header) != OS32_ERR_NOSYS) return 4;
+        GFX2_MaskedRop saved = payload.m;
+        video_payload(code);
+        payload.h = (GFX2_ExtHeader){code, available};
+        wm_header = &payload;
+        if (wm->extended(3, 17, &payload.h) != OS32_ERR_STALE) return 4;
+        payload.m = saved;
+        wm_header = &header;
     }
     const u32 lengths[] = {0, 7, 8, 9, 411, 412, 413, U32_MAX};
     for (u32 i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
@@ -587,19 +594,16 @@ int probe(void)
         int reserved = code <= 7 || (code >= 32 && code <= 42);
         u32 expected = code == 1 ? 92 : code == 2 ? 68 : code == 3 ? 96 : code == 6 ? 412 : code == 7 ? 148 : 8;
         for (u32 i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
-            if (code == 3) {
-                payload.upload = (GFX2_VideoUpload){.f={.fmt=1,.w=2,.h=1}};
-                available = sizeof(payload.upload);
-            }
+            if (code == 3 || code == 7) video_payload(code);
             payload.h = (GFX2_ExtHeader){code, lengths[i]};
             int want = code > 2 && reserved && lengths[i] == expected ? OS32_ERR_NOSYS : OS32_ERR_INVAL;
-            if (code == 3 && lengths[i] == expected) want = OS32_ERR_STALE;
+            if ((code == 3 || code == 7) && lengths[i] == expected) want = OS32_ERR_STALE;
             reads = 0;
             if (extended(0, code) != want || (code == 6 && reads != 1)) return 4;
         }
         slot_caps = (GFX2_ExtCaps){11, 22, 33, 44};
         if (reserved || code == 8) {
-            if (extended(1, code) || slot_caps.hw || slot_caps.now_hw || slot_caps.now_sw != (code <= 3) || slot_caps.exact != (code <= 3)) return 5;
+            if (extended(1, code) || slot_caps.hw || slot_caps.now_hw || slot_caps.now_sw != (code <= 3 || code == 7) || slot_caps.exact != (code <= 3 || code == 7)) return 5;
         } else if (extended(1, code) != OS32_ERR_INVAL || !caps_unchanged(&slot_caps)) return 6;
     }
     for (u32 i = 0; i < sizeof(mpeg_caps) / sizeof(mpeg_caps[0]); i++) {
