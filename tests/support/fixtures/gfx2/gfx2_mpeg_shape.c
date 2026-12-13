@@ -30,7 +30,7 @@ static int fields(void)
     BAD(dst.w,65536); BAD(dst.h,65536);
     BAD(dst.p[2].sid,0); BAD(dst.p[1].sid,1);
     BAD(component,3); BAD(block,4); BAD(picture,3); BAD(picture,1);
-    BAD(dct,2); BAD(pred,5); BAD(pred,3); BAD(stage,3);
+    BAD(dct,2); BAD(pred,5); BAD(stage,3);
     BAD(mbx,1); BAD(mby,1); BAD(mbx,~0u);
     c.component = 2;
     BAD(block,1);
@@ -46,6 +46,11 @@ static int fields(void)
     reference(&c,1);
     if (mpeg_shape(&c,&s)) return 1;
     BAD(pred,1);
+    c = intra(3,16,8);
+    c.pred = GFX2_MPEG_PRED_FRAME;
+    reference(&c,1);
+    if (mpeg_shape(&c,&s) || s.need != 1) return 1;
+    BAD(pred,GFX2_MPEG_PRED_SPLIT16X8);
     return 0;
 }
 

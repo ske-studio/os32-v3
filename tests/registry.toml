@@ -16513,7 +16513,7 @@ x86_seconds = { pc98 = 29 }
 ppc_seconds = { powermac = 19 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D6_DESIGN.md", section = "形の検査と使う plane" }
 subsystem = "gfx"
-level = "L1"
+level = "L2"
 sources = [
   "build/config.mk",
   "sdk/include/os32/os32_generations.h",
@@ -16558,7 +16558,7 @@ mutations = [
   { id = "gfx2_mpeg_shape_even", config = "powermac", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_shape.c", old = "sum % 2 != 0", new = "sum % 2 == 0 || sum % 2 != 0", fail = "FAIL coefficients" },
   { id = "gfx2_mpeg_shape_short_422", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_shape.c", old = "s->nh = half_height", new = "s->nh = c->component", fail = "FAIL partitions" },
   { id = "gfx2_mpeg_shape_extra_partition", config = "powermac", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_shape.c", old = "!needed || t->ref > 2", new = "t->ref > 2", fail = "FAIL partitions" },
-  { id = "gfx2_mpeg_shape_same_field", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_shape.c", old = "same && opposite", new = "same", fail = "FAIL overlap" },
+  { id = "gfx2_mpeg_shape_same_field", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_shape.c", old = "c->picture && !(same_parity & (1u << i))", new = "c->picture", fail = "FAIL overlap" },
 ]
 
 [[check]]
