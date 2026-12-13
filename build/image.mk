@@ -80,6 +80,12 @@ clean-images:
 pc98-in2-gui-image:
 	python3 -B tools/pc98_in2_image.py --out $(abspath $(BUILD_OUT)/pc98-in2-gui) $(if $(MUTANT),--mutant "$(MUTANT)")
 
-userland/ppc/guiprob.elf: userland/ppc/guiprob.c userland/ppc/guiprob_exclusive.h sdk/link/app.ld $(CRT0_OBJ)
+libs: $(BUILD_OUT)/gui_stub.o
+
+$(BUILD_OUT)/gui_stub.o: sdk/gui/stub.c sdk/include/os32/os32_gui_client.h sdk/include/os32/os32_gui_shared.h sdk/include/os32/os32_kapi_shared.h sdk/include/os32/os32_generations.h | $(ABI_CONTRACT_ORDER)
+	@mkdir -p $(@D)
+	$(CC) $(PROGRAM_FLAGS) -c $< -o $@
+
+userland/ppc/guiprob.elf: userland/ppc/guiprob.c userland/ppc/guiprob_exclusive.h sdk/link/app.ld $(CRT0_OBJ) $(BUILD_OUT)/gui_stub.o
 	$(CC) $(PROGRAM_FLAGS) -DC_GUI_ACCEPT -c $< -o userland/ppc/guiprob.o
-	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/ppc/guiprob.o -lc -lgcc
+	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/ppc/guiprob.o $(BUILD_OUT)/gui_stub.o -lc -lgcc
