@@ -18290,6 +18290,40 @@ mutations = [
 ]
 
 [[check]]
+id = "gfx2_video_gx"
+x86_seconds = { pc98 = 6 }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D4_DESIGN.md", section = "2　割当、実面照会、公開 payload" }
+subsystem = "gfx"
+level = "L2"
+sources = [
+  "userland/lib/gfx/v2/video_draw.c", "sdk/include/os32/os32_gfx2_video.h",
+  "build/config.mk", "sdk/include/os32/os32_generations.h", "sdk/include/os32/os32_gfx2.h",
+  "sdk/include/os32/os32_gfx2_draw.h", "sdk/include/os32/os32_host_notice.h", "sdk/include/os32/os32_in2.h",
+  "sdk/include/os32/os32_kapi_generated.h", "sdk/include/os32/os32_kapi_shared.h",
+  "sdk/include/os32/os32_kbd_policy.h", "sdk/include/os32/os32_ls.h", "sdk/include/os32/os32_opna_snapshot.h",
+  "sdk/include/os32/os32_snd2.h", "sdk/include/os32/os32_surface.h", "sdk/include/os32/os32_v86s.h",
+  "sdk/include/os32/os32_ver_info.h", "sdk/include/os32/os32api.h",
+  "sys/hal/gfx/v2/gfx2_fmt.h", "sys/include/callconv.h", "sys/include/types.h", "sys/kern/exec/shell_service.h",
+  "tests/support/fixtures/gfx2/gfx2_video_gx.c", "tests/support/fixtures/gfx2/gx_heap.c",
+  "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py",
+  "userland/lib/gfx/v2/context.c",
+  "userland/lib/gfx/v2/gx_internal.h", "userland/lib/gfx/v2/os32gfx2u.h", "userland/lib/gfx/v2/queue.c",
+  "userland/lib/gfx/v2/surface.c",
+]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "USER と WM の動画照会は同期せず、実行は所有 GX の保存 fence を待つ。別所有の面と同期失敗は extended に届かず、借用からも同じ順序で欄23を呼ぶ。"
+limits = "描画完了と動画の上書きは stub の模型。実 HAL の画素は 4e-2 で照合する。"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx2_video_gx_check", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/video_draw.c", old = "if (!check)", new = "if (1)", fail = "FAIL video check without sync" },
+  { id = "gfx2_video_gx_sync", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/video_draw.c", old = "if (rc) return rc;\n    }", new = "(void)rc;\n    }", fail = "FAIL failed wait stops video" },
+  { id = "gfx2_video_gx_owner", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/video_draw.c", old = "dst->gx->owner != g->owner", new = "0", fail = "FAIL video handle validation" },
+  { id = "gfx2_video_gx_borrow", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = ".api=g->api,.owner=g,", new = ".api=g->api,.owner=b,.queue=calloc(1, sizeof(*b->queue)),", fail = "FAIL borrowed video order" },
+]
+
+[[check]]
 id = "gfx2_draw_l0"
 x86_seconds = { pc98 = 6 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "2.3　L0 の GX と呼出文脈" }
