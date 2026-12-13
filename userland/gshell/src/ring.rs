@@ -10,7 +10,7 @@ use core::ptr;
 use crate::slot;
 use crate::wm::GuiState;
 use os32api::gui::proto::{
-    GuiEvent, GuiRect16, GUI_EV_POINTER, GUI_HDR_FLAG_OVERFLOW, GUI_RING_CAPACITY,
+    GuiEvent, GuiRect16, GUI_EV_CONFIGURE, GUI_EV_PAINT, GUI_EV_POINTER, GUI_HDR_FLAG_OVERFLOW, GUI_RING_CAPACITY,
 };
 
 #[inline]
@@ -70,6 +70,37 @@ pub fn append(st: &GuiState, slot: usize, ev: &GuiEvent) -> bool {
     h.ring_tail = h.ring_tail.wrapping_add(1);
     slot::write_header(st, slot, &h);
     true
+}
+
+pub fn consumed(h: &os32api::gui::proto::GuiSlotHeader, pos: u16) -> bool {
+    count(h.ring_head, pos) >= count(h.ring_head, h.ring_tail)
+}
+
+// 未読の他窓の提案はイベントと一緒に位置を移す。
+pub fn remove_window(st: &mut GuiState, slot: usize, window: u32) {
+    let mut h = slot::read_header(st, slot);
+    let mut dst = h.ring_head;
+    let cap = GUI_RING_CAPACITY as u16;
+    for offset in 0..count(h.ring_head, h.ring_tail) {
+        let src = h.ring_head.wrapping_add(offset);
+        let ev = read_entry(st, slot, src % cap);
+        if ev.window == window && matches!(ev.kind, GUI_EV_CONFIGURE | GUI_EV_PAINT) {
+            continue;
+        }
+        if dst != src {
+            write_entry(st, slot, dst % cap, &ev);
+            if ev.kind == GUI_EV_CONFIGURE && ev.sub == 1 {
+                if let Some(i) = st.win_by_id(ev.window) {
+                    if let Some((_, pos)) = &mut st.windows[i].sent {
+                        *pos = dst;
+                    }
+                }
+            }
+        }
+        dst = dst.wrapping_add(1);
+    }
+    h.ring_tail = dst;
+    slot::write_header(st, slot, &h);
 }
 
 /// OVERFLOW フラグを立て、dropped に n を足す (契約 T3)。

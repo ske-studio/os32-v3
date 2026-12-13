@@ -117,7 +117,7 @@ unsafe fn cases() -> i32 {
         return 20;
     }
     call(2, 0, 2);
-    if events(GUI_EV_CONFIGURE) != 2 || events(GUI_EV_PAINT) != 2 {
+    if events(GUI_EV_CONFIGURE) != 1 || events(GUI_EV_PAINT) != 1 {
         return 21;
     }
     wm::g().windows[0].maximized = true;

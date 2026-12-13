@@ -15634,26 +15634,6 @@ mutations = [
 ]
 
 [[check]]
-id = "gfx2_poll_order"
-x86_seconds = { pc98 = 1 }
-spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "5　受入項目 → 試験と変異" }
-subsystem = "gfx"
-level = "L2"
-sources = ["tests/support/fixtures/gfx2/poll_order.py", "tests/support/media.py"]
-environment = "python"
-arch = { x86 = ["pc98"] }
-needs = []
-expect = "応答19で面と確定寸法をBに交換し、同窓の旧Configure/PAINT配送0・別窓1、BのConfigure→全面PAINT各1。短い取得でも旧PAINTは0"
-limits = "先行host fixtureの代理応答と配送記録。製品のPOLLへの接続はM2"
-gates = ["push", "main"]
-mutations = [
-  { id = "gfx2_poll_old_configure", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/poll_order.py", old = 'event.kind in ("configure", "paint")', new = 'event.kind == "paint"', fail = "old configure delivered" },
-  { id = "gfx2_poll_old_paint", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/poll_order.py", old = 'event.kind in ("configure", "paint")', new = 'event.kind == "configure"', fail = "old paint delivered" },
-  { id = "gfx2_poll_paint_first", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/poll_order.py", old = "self.ring.extend((configure, paint))", new = "self.ring.extend((paint, configure))", fail = "new configure before full paint" },
-  { id = "gfx2_poll_commit_size", config = "pc98", when = "after_build", replace = "tests/support/fixtures/gfx2/poll_order.py", old = "self.committed_size = (event.surface.width, event.surface.height)", new = "self.committed_size = self.layout", fail = "resize response committed size" },
-]
-
-[[check]]
 id = "gfx2_video_alloc"
 x86_seconds = { pc98 = 17 }
 ppc_seconds = { powermac = 15 }
@@ -23726,6 +23706,46 @@ mutations = [
   { id = "wire_reclaim", config = "pc98", when = "after_build", replace = "userland/gshell/src/wm.rs", old = "                crate::window_bind::drop_bind(self, i, false);", new = "                if let Some(n) = self.slot_of_owner(owner) { self.slots[n] = Slot::EMPTY; }\n                crate::window_bind::drop_bind(self, i, false);", fail = "WM wire failed rc=27" },
   { id = "wire_same_size", config = "powermac", when = "after_build", replace = "userland/gshell/src/window_bind.rs", old = "    if changed {\n        return wm::resize_window", new = "    if resize {\n        return wm::resize_window", fail = "WM wire failed rc=23" },
   { id = "wire_epoch", config = "powermac", when = "after_build", replace = "sys/kern/exec/appslot.c", old = "a->trim_pending = 0;\n        appslot_trim_done_count++;", new = "appslot_trim_done_count++;", fail = "WM wire failed rc=28" },
+]
+
+[[check]]
+id = "gfx2_wm_propose"
+x86_seconds = { pc98 = 125 }
+ppc_seconds = { powermac = 80 }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "M2・R1 の枝番ごとの受入" }
+subsystem = "gfx"
+level = "L2"
+sources = [
+  "userland/gshell/src", "userland/gshell/build.rs", "userland/gshell/Cargo.toml",
+  "sdk/rust/os32api/src", "userland/lib/font/src", "sdk/include/os32/os32_gui_shared.h",
+  "sdk/include/os32/os32_kapi_shared.h", "sys/kern/exec/shell_service.h", "sys/kern/gui.c",
+  "sys/kern/exec/appslot.c", "sys/include/remote_control.h", "sys/net/link.h",
+  "sdk/rust/i686-os32-none.json", "sdk/rust/powerpc-os32-none.json", "sdk/rustc_stamp.py",
+  "tests/gfx/gfx2_wm_bind.py", "tests/support/fixtures/gfx2/wm_wire.rs",
+  "tests/support/fixtures/gfx2/wm_propose.rs", "tests/support/fixtures/gfx2/wm_wire.c",
+  "tests/support/fixtures/input_policy/entry.S", "tests/support/media.py", "tools/ops/kernel_includes.py",
+]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"], ppc = ["powermac"] }
+needs = []
+expect = "詳細8 §2.6 の提案と確定を実 WM で観測。満杯・短い取得・取り下げ・出し直し・応答失敗後も窓と配送順を保つ。"
+limits = "GX と機器を使う WM 周回は代替。実 WAIT・POLL・19 と共有リングまで。client の callback は別段。"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx2_poll_old_configure", config = "pc98", when = "after_build", replace = "userland/gshell/src/ring.rs", old = "matches!(ev.kind, GUI_EV_CONFIGURE | GUI_EV_PAINT)", new = "ev.kind == GUI_EV_PAINT", fail = "WM wire failed rc=25" },
+  { id = "gfx2_poll_old_paint", config = "pc98", when = "after_build", replace = "userland/gshell/src/ring.rs", old = "matches!(ev.kind, GUI_EV_CONFIGURE | GUI_EV_PAINT)", new = "ev.kind == GUI_EV_CONFIGURE", fail = "WM wire failed rc=22" },
+  { id = "gfx2_poll_paint_first", config = "pc98", when = "after_build", replace = "userland/gshell/src/ring.rs", old = "write_entry(st, slot, idx, ev);", new = "write_entry(st, slot, idx, ev); if ev.kind == GUI_EV_PAINT && cnt > 0 { let prev = h.ring_tail.wrapping_sub(1) % GUI_RING_CAPACITY as u16; let prior = read_entry(st, slot, prev); if prior.kind == GUI_EV_CONFIGURE && prior.window == ev.window { write_entry(st, slot, idx, &prior); write_entry(st, slot, prev, ev); } }", fail = "WM wire failed rc=8" },
+  { id = "gfx2_poll_commit_size", config = "pc98", when = "after_build", replace = "userland/gshell/src/wm.rs", old = "let r = proposal.outer;", new = "let r = old;", fail = "WM wire failed rc=7" },
+  { id = "propose_early_max", config = "pc98", when = "after_build", replace = "userland/gshell/src/wm.rs", old = "win.next = Some(proposal);", new = "win.maximized = maximized; win.next = Some(proposal);", fail = "WM wire failed rc=3" },
+  { id = "propose_full", config = "pc98", when = "after_build", replace = "userland/gshell/src/input.rs", old = "if ring::append(st, slot, &ev) {\n            st.windows[index].sent", new = "if ring::append(st, slot, &ev) || true {\n            st.windows[index].sent", fail = "WM wire failed rc=5" },
+  { id = "propose_overwrite", config = "pc98", when = "after_build", replace = "userland/gshell/src/input.rs", old = "if st.windows[index].sent.is_some() { return; }", new = "// overwrite sent", fail = "WM wire failed rc=11" },
+  { id = "propose_pending", config = "pc98", when = "after_build", replace = "userland/gshell/src/handler.rs", old = "&& configure_ready(st, &st.windows[idx])", new = "&& st.windows[idx].configure_pending", fail = "WM wire failed rc=3" },
+  { id = "propose_position", config = "powermac", when = "after_build", replace = "userland/gshell/src/ring.rs", old = "*pos = dst;", new = "let _ = pos;", fail = "WM wire failed rc=23" },
+  { id = "propose_withdraw", config = "powermac", when = "after_build", replace = "userland/gshell/src/handler.rs", old = "win.sent = None;", new = "// retain sent", fail = "WM wire failed rc=5" },
+  { id = "propose_wake", config = "powermac", when = "after_build", replace = "userland/gshell/src/handler.rs", old = "st.slot_of_owner(w.owner).is_some_and(|slot| ring::consumed(&slot::read_header(st, slot), pos))", new = "false", fail = "WM wire failed rc=18" },
+  { id = "propose_reissue_max", config = "powermac", when = "after_build", replace = "userland/gshell/src/window_bind.rs", old = "if resize { st.windows[i].issued.clear(); }", new = "if resize { st.windows[i].issued.clear(); st.windows[i].maximized = false; }", fail = "WM wire failed rc=9" },
+  { id = "propose_reissue_reply", config = "powermac", when = "after_build", replace = "userland/gshell/src/window_bind.rs", old = "if resize { st.windows[i].issued.clear(); }", new = "if resize { st.windows[i].issued.clear(); if !changed && st.windows[i].sent.is_some_and(|(_, pos)| crate::ring::consumed(&slot::read_header(st, slot_no), pos)) { st.windows[i].sent = None; } }", fail = "WM wire failed rc=13" },
+  { id = "propose_reissue_ring", config = "powermac", when = "after_build", replace = "userland/gshell/src/window_bind.rs", old = "if changed {\n        crate::ring::remove_window", new = "if resize {\n        crate::ring::remove_window", fail = "WM wire failed rc=12" },
 ]
 
 [[check]]

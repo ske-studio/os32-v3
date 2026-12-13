@@ -50,21 +50,24 @@ pub fn op_resize(st: &mut GuiState, owner: i32, slot_no: usize, _arg: u32) -> i3
 fn request(st: &mut GuiState, owner: i32, slot_no: usize, resize: bool) -> i32 {
     let r: GuiReqWinBind = unsafe { slot::read_req(st, slot_no) };
     let result = match owned_index(st, owner, r.window) {
-        Ok(i) => bind(st, i, r, resize),
+        Ok(i) => bind(st, i, slot_no, r, resize),
         Err(e) => e,
     };
     slot::write_resp(st, slot_no, GuiRespResult { result });
     result
 }
 
-fn bind(st: &mut GuiState, i: usize, r: GuiReqWinBind, resize: bool) -> i32 {
+fn bind(st: &mut GuiState, i: usize, slot_no: usize, r: GuiReqWinBind, resize: bool) -> i32 {
     let win = &st.windows[i];
     if resize && !win.bind.bound { return OS32_ERR_STALE; }
     if !resize && win.bind.bound { return OS32_ERR_BUSY; }
     let changed = win.client_size() != (r.w as i32, r.h as i32);
     let w = (r.w as i32).saturating_add(2 * wm::BORDER_W);
     let h = (r.h as i32).saturating_add(2 * wm::BORDER_W + wm::TITLEBAR_H);
-    if changed {
+    let reply = win.sent.filter(|(p, pos)| changed && resize
+        && crate::ring::consumed(&slot::read_header(st, slot_no), *pos)
+        && p.client_size() == (r.w as i32, r.h as i32));
+    if changed && reply.is_none() {
         let (mw, mh) = wm::min_size(win);
         if !resize || w < mw || h < mh { return OS32_ERR_INVAL; }
     }
@@ -75,6 +78,14 @@ fn bind(st: &mut GuiState, i: usize, r: GuiReqWinBind, resize: bool) -> i32 {
 
     st.windows[i].bind = Bind { bound: true, wake: false, a: r.a, ag: r.ag };
     if resize { st.windows[i].issued.clear(); }
+    if changed {
+        crate::ring::remove_window(st, slot_no, r.window);
+        if let Some((proposal, _)) = reply {
+            st.windows[i].sent = None;
+            wm::apply_outer(st, i, proposal);
+            return 0;
+        }
+    }
     if changed {
         return wm::resize_window(st, st.windows[i].owner, r.window, w, h);
     }

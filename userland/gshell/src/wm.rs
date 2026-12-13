@@ -221,7 +221,26 @@ pub fn id_gen(id: u32) -> u16 {
 /*  Win — ウィンドウ 1 枚                                            */
 /* ================================================================ */
 #[derive(Clone, Copy)]
+pub struct Proposal {
+    pub outer: Rect,
+    pub maximized: bool,
+    pub restore: Rect,
+}
+
+impl Proposal {
+    pub fn client_size(&self) -> (i32, i32) {
+        client_size(self.outer)
+    }
+}
+
+fn client_size(r: Rect) -> (i32, i32) {
+    ((r.w - BORDER_W * 2).max(0), (r.h - BORDER_W * 2 - TITLEBAR_H).max(0))
+}
+
+#[derive(Clone, Copy)]
 pub struct Win {
+    pub next: Option<Proposal>,
+    pub sent: Option<(Proposal, u16)>,
     pub bind: crate::window_bind::Bind,
     pub used: bool,
     pub gen: u16,     /* 現在の generation (再利用で ++) */
@@ -285,6 +304,8 @@ impl Win {
         vis: RectSet::EMPTY,
         vis_capped: false,
         vis_rot: 0,
+        next: None,
+        sent: None,
         configure_pending: false,
         tc_x: 0,
         tc_y: 0,
@@ -321,9 +342,7 @@ impl Win {
     /// クライアントの大きさ。
     #[inline]
     pub fn client_size(&self) -> (i32, i32) {
-        let cw = self.w - BORDER_W * 2;
-        let ch = self.h - BORDER_W * 2 - TITLEBAR_H;
-        (if cw < 0 { 0 } else { cw }, if ch < 0 { 0 } else { ch })
+        client_size(self.outer())
     }
     /// クライアント矩形 (画面座標)。
     #[inline]
@@ -1362,14 +1381,23 @@ pub fn restore_minimized(st: &mut GuiState, index: usize) {
     }
 }
 
-/// 外形を WM が決めた矩形へ置き換える (最大化 / 元のサイズ / キーボードの
-/// 移動・サイズ)。旧 ∪ 新を損傷にし、クライアントを全面再描画させて
-/// `Configure` を流す (マウスのドラッグ確定と同じ手順)。
-pub fn set_outer(st: &mut GuiState, index: usize, r: Rect) {
-    let old = st.windows[index].outer();
-    if old == r {
+/// 最大化・復元・キーボード操作。面の交換が要る場合は応答まで外形を保つ。
+pub fn set_outer(st: &mut GuiState, index: usize, r: Rect, maximized: bool, restore: Rect) {
+    let win = &mut st.windows[index];
+    let proposal = Proposal { outer: r, maximized, restore };
+    if win.bind.bound && (win.w, win.h) != (r.w, r.h) {
+        win.next = Some(proposal);
         return;
     }
+    apply_outer(st, index, proposal);
+    input::emit_configure(st, index);
+}
+
+pub fn apply_outer(st: &mut GuiState, index: usize, proposal: Proposal) {
+    let old = st.windows[index].outer();
+    let r = proposal.outer;
+    st.windows[index].maximized = proposal.maximized;
+    st.windows[index].restore = proposal.restore;
     st.windows[index].x = r.x;
     st.windows[index].y = r.y;
     st.windows[index].w = r.w;
@@ -1379,7 +1407,6 @@ pub fn set_outer(st: &mut GuiState, index: usize, r: Rect) {
     visible::recompute_and_expose(st);
     damage::set_dirty_full(&mut st.windows[index]);
     st.windows[index].configure_pending = true;
-    input::emit_configure(st, index);
 }
 
 /// 最大化: 作業領域いっぱいにする。元の外形は `restore` に控える。
@@ -1388,10 +1415,7 @@ pub fn maximize(st: &mut GuiState, index: usize) {
         return;
     }
     let old = st.windows[index].outer();
-    st.windows[index].restore = old;
-    st.windows[index].maximized = true;
-    let wa = work_area(st);
-    set_outer(st, index, wa);
+    set_outer(st, index, work_area(st), true, old);
 }
 
 /// 元のサイズ: 最大化を解く (最小化なら元に戻す)。
@@ -1403,9 +1427,8 @@ pub fn restore_size(st: &mut GuiState, index: usize) {
     if !st.windows[index].maximized {
         return;
     }
-    st.windows[index].maximized = false;
     let r = st.windows[index].restore;
-    set_outer(st, index, r);
+    set_outer(st, index, r, false, r);
 }
 
 /// 窓の大きさの下限 (`resize_window` と同じ規則)。

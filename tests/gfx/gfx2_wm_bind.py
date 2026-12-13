@@ -12,7 +12,7 @@ from tests.support.media import Failure, main
 from tools.ops.kernel_includes import include_flags
 
 
-def verify(config, fixture="wm_bind"):
+def verify(config, fixture="wm_bind", prepare=None):
     ppc = config == "powermac"
     arch = "powerpc" if ppc else "i386"
     target = ("powerpc" if ppc else "i686") + "-os32-none"
@@ -24,6 +24,8 @@ def verify(config, fixture="wm_bind"):
         work = Path(directory)
         shell = work / "userland/gshell"
         shutil.copytree(ROOT / "userland/gshell/src", shell / "src")
+        if prepare:
+            prepare(shell / "src")
         for path in ("sdk", "sys", "userland/lib"):
             (work / path).symlink_to(ROOT / path)
         for name in ("Cargo.toml", "build.rs"):

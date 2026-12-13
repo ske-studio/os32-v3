@@ -676,7 +676,7 @@ pub fn derived_ready(st: &GuiState, id: i32) -> bool {
     while w < GUI_MAX_WINDOWS {
         let win = &st.windows[w];
         if win.used && win.owner == id {
-            if win.configure_pending {
+            if crate::handler::configure_ready(st, win) {
                 return true;
             }
             if damage::has_deliverable_paint(win) {

@@ -223,6 +223,12 @@ fn op_init(st: &mut GuiState, owner: i32, arg: u32) -> i32 {
 /*  OP_POLL (契約 T3) — 導出型を同じリングへ追記して未読件数を返す     */
 /* ================================================================ */
 fn op_poll(st: &mut GuiState, owner: i32, slot_no: usize, _arg: u32) -> i32 {
+    let header = slot::read_header(st, slot_no);
+    for win in &mut st.windows {
+        if win.used && win.owner == owner && win.sent.is_some_and(|(_, pos)| ring::consumed(&header, pos)) {
+            win.sent = None;
+        }
+    }
     /* 前回の OP_POLL で渡した dropped / OVERFLOW を消し込む (受領済み)。 */
     consume_reported_dropped(st, slot_no);
 
@@ -262,13 +268,19 @@ fn consume_reported_dropped(st: &mut GuiState, slot_no: usize) {
     st.slots[slot_no].last_reported_dropped = 0;
 }
 
-/// 座標が確定した窓の `Configure` を流す (導出型、最新 1 件)。
+/// 本人の次の POLL で確定または提案を配送できるか。
+pub fn configure_ready(st: &GuiState, w: &crate::wm::Win) -> bool {
+    w.configure_pending || (w.next.is_some() && w.sent.is_none_or(|(_, pos)| {
+        st.slot_of_owner(w.owner).is_some_and(|slot| ring::consumed(&slot::read_header(st, slot), pos))
+    }))
+}
+
 fn emit_configures(st: &mut GuiState, owner: i32, _slot_no: usize) {
     let mut idx = 0;
     while idx < GUI_MAX_WINDOWS {
         if st.windows[idx].used
             && st.windows[idx].owner == owner
-            && st.windows[idx].configure_pending
+            && configure_ready(st, &st.windows[idx])
         {
             input::emit_configure(st, idx);
         }
@@ -301,6 +313,7 @@ fn cand_has(cand: &[(usize, Rect); MAX_VIS], ncand: usize, d: usize) -> bool {
 }
 
 fn emit_paints_win(st: &mut GuiState, idx: usize, slot_no: usize) {
+    if st.windows[idx].configure_pending { return; }
     if !st.windows[idx].bind.bound { return; }
     /* 可視領域が 16 超で打ち切られていた窓は、周ごとに捨てる断片を入れ替える
      * (契約 G4「超過分は次の周」、レビュー #4 ⑤)。 */
@@ -470,7 +483,7 @@ fn wake_ready(st: &GuiState, owner: i32, slot_no: usize) -> bool {
     while idx < GUI_MAX_WINDOWS {
         let w = &st.windows[idx];
         if w.used && w.owner == owner {
-            if w.configure_pending {
+            if configure_ready(st, w) {
                 return true;
             }
             if damage::has_deliverable_paint(w) {

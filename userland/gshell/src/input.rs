@@ -1063,28 +1063,30 @@ pub fn focus_after_exit(st: &mut GuiState, owner: i32) {
     }
 }
 
-/// 座標が確定したウィンドウの `Configure` (導出型) を 1 件流す。
+/// 確定した Configure を先に、次に未配送の提案を流す。
 /// 矩形は**クライアント矩形の画面絶対座標** (C2 が `create_window_surface` の
 /// 原点に使う)。リングに入らなければ `configure_pending` を残して次周へ。
 pub fn emit_configure(st: &mut GuiState, index: usize) {
     let w = &st.windows[index];
-    if !w.configure_pending {
-        return;
-    }
-    let owner = w.owner;
+    let Some(slot) = st.slot_of_owner(w.owner) else { return };
     let id = w.id(index);
-    let (cw, ch) = w.client_size();
-    let (cox, coy) = w.client_origin();
-    let rect = GuiRect16 {
-        x: cox as i16,
-        y: coy as i16,
-        w: cw as i16,
-        h: ch as i16,
-    };
-    if let Some(slot) = st.slot_of_owner(owner) {
-        let ev = ring::ev_rect(GUI_EV_CONFIGURE, id, rect);
+    let event = |r: Rect, (cw, ch): (i32, i32)| ring::ev_rect(GUI_EV_CONFIGURE, id, GuiRect16 {
+        x: (r.x + wm::BORDER_W) as i16,
+        y: (r.y + wm::BORDER_W + wm::TITLEBAR_H) as i16,
+        w: cw as i16, h: ch as i16,
+    });
+    if w.configure_pending {
+        if !ring::append(st, slot, &event(w.outer(), w.client_size())) { return; }
+        st.windows[index].configure_pending = false;
+    }
+    if st.windows[index].sent.is_some() { return; }
+    if let Some(next) = st.windows[index].next {
+        let mut ev = event(next.outer, next.client_size());
+        ev.sub = 1;
+        let pos = slot::read_header(st, slot).ring_tail;
         if ring::append(st, slot, &ev) {
-            st.windows[index].configure_pending = false;
+            st.windows[index].sent = Some((next, pos));
+            st.windows[index].next = None;
         }
     }
 }

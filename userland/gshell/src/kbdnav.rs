@@ -809,7 +809,7 @@ fn finish_kmove(st: &mut GuiState, apply: bool) {
     st.drag_frame = Rect::EMPTY;
     input::erase_frame(st, frame);
     if apply {
-        wm::set_outer(st, idx, frame);
+        wm::set_outer(st, idx, frame, false, st.windows[idx].restore);
     }
 }
 
