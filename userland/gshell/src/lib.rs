@@ -240,7 +240,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, api: *mut KernelAPI)
         if _registered != 0 {
             gserial::reply_to(false, b"!", format_args!("C-GUI REGISTER FAILED rc={}", _registered));
             (a.exec_run)(concat!("/bin/guiprob.bin ", env!("PPC_GUI_TRIAL"), "\0").as_ptr());
-            gx::close();
+            lease::close(st);
             return -1;
         }
     }
@@ -251,7 +251,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, api: *mut KernelAPI)
         let rc = (a.in2_wm_state)(&mut state);
         if rc != 0 || state.excl != 0 {
             gserial::reply_to(false, b"!", format_args!("C-GUI WM STATE FAILED rc={} excl={}", rc, state.excl));
-            gx::close();
+            lease::close(st);
             return -1;
         }
     }
@@ -297,7 +297,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, api: *mut KernelAPI)
         let rc = (a.exec_run)(concat!("/bin/guiprob.bin ", env!("PPC_GUI_TRIAL"), "\0").as_ptr());
         if rc != 0 {
             gserial::reply_to(false, b"!", format_args!("C-GUI PROBE FAILED exec_run={}", rc));
-            gx::close();
+            lease::close(st);
             return -1;
         }
         gserial::reply_to(false, b"!", format_args!("C-GUI completed {}", env!("PPC_GUI_TRIAL")));
@@ -672,7 +672,7 @@ fn switch_cui(st: &mut wm::GuiState) -> bool {
         let a = os32api::api();
         /* FEP の描画先を TVRAM 版へ戻す (gx::close より前)。 */
         (a.ime_set_render)(core::ptr::null_mut());
-        gx::close();
+        lease::close(st);
     }
     unsafe { LANTRACE_GS.mark("cfg_save_start"); }
     if !st.quit && !cfg_set_gui(b"0") {
@@ -686,7 +686,6 @@ fn switch_cui(st: &mut wm::GuiState) -> bool {
         fep::install();
         st.inited = true;
         wm::install_system_palette();
-        lease::reapply(st);
         visible::recompute_and_expose(st);
         wm::composite_full(st);
         session::clear();
@@ -735,7 +734,7 @@ fn shutdown(st: &mut wm::GuiState) -> ! {
     unsafe {
         let a = os32api::api();
         (a.ime_set_render)(core::ptr::null_mut());
-        gx::close();
+        lease::close(st);
         (a.tvram_clear)();
     }
     tvram_print(0, 0, b"System halted. Reset to restart.");

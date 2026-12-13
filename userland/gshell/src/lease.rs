@@ -1,177 +1,125 @@
-//! lease.rs — パレットのリース (契約 G8、票 W2 の B)。
-//!
-//! フォーカスを持つウィンドウの所有者だけが、バックエンドが許す範囲
-//! (`gfx_screen_info()` の `lease_mask` / `lease_first` / `lease_count`) の
-//! パレット項目を自分の色に置き換えられる。リースは**ウィンドウに紐づき、
-//! フォーカスに従って**入れ替わる:
-//!
-//! ```text
-//!   LEASE_PALETTE(first, count, rgb)  … 窓にリースを記録 (X1: 状態更新だけ)
-//!   フォーカスが移る / リースが変わる … reconcile() が
-//!        旧: gfx_set_palette でシステム色へ戻す + Palette{active:0}
-//!        新: gfx_lease_palette でアプリ色を入れる + Palette{active:1}
-//!   リース中は WM のクロームが 2 色 + パターンになる (chrome.rs / desktop.rs)
-//! ```
-//!
-//! アプリは範囲を分けて何度でも呼ぶ (`lease_test` は 1〜6 と 8〜15 の 2 回) ので、
-//! 窓は「借りている index のビット集合 (`Win::lease_mask`) + 16 色分の色」で
-//! 保持し、適用時に**連続する区間ごとに** `gfx_lease_palette` を呼ぶ。
-//!
-//! 実際に `gfx_lease_palette` を呼ぶのは **X2 (COMMIT) / X3 (WAIT)** で、
-//! `gui_call` のハンドラ (X1) は記録だけを行う (契約 T8 の「X1 で KAPI を
-//! 呼ばない」)。遅れは高々 1 周で、アプリから見た色は最初の commit から正しい。
+//! 詳細8 §2.6。要求は窓別、貸す前の元色は窓の破棄後も交換成功まで保持する。
+use crate::{fullscreen, gx, ring, wm::{GuiState, Rect}};
+use os32api::gui::proto::{GuiRgb, GUI_EV_PALETTE, OS32_ERR_INVAL, OS32_ERR_NOSPC, OS32_ERR_NOSYS};
 
-use crate::wm::{self, GuiState, Rect};
-use crate::ring;
-use os32api::gui::proto::{GuiRgb, GUI_EV_PALETTE, OS32_ERR_INVAL};
+#[derive(Clone, Copy)]
+pub struct LeaseRec {
+    win: u32, // 0 は空き
+    mask: [u32; 8],
+    rgb: [u32; 256],
+}
 
-/// 16 色機で貸せる最大項目数。
-pub const MAX_LEASE: usize = 16;
+impl LeaseRec {
+    pub const EMPTY: Self = Self { win: 0, mask: [0; 8], rgb: [0; 256] };
+}
 
-/* ================================================================ */
-/*  要求の受理 (X1)                                                  */
-/* ================================================================ */
+pub struct Eff {
+    win: u32,
+    mask: [u32; 8],
+    saved: [u32; 256],
+}
 
-/// `LEASE_PALETTE` の中身を検証してフォーカス窓へ記録する。
-///
-/// - フォーカス (最前面の可視窓) が `owner` のものでなければ `OS32_ERR_INVAL`。
-/// - `count == 0` は**全部返却** (次の [`reconcile`] でシステム色へ戻る)。
-/// - 範囲は `gfx_screen_info()` の値で弾く (H1 側でも二重に弾かれる)。
+impl Eff {
+    pub const EMPTY: Self = Self { win: 0, mask: [0; 8], saved: [0; 256] };
+}
+
 pub fn request(st: &mut GuiState, owner: i32, first: u16, count: u16, rgb: &[GuiRgb; 16]) -> i32 {
     let index = match st.front_index() {
         Some(i) if st.windows[i].owner == owner => i,
         _ => return OS32_ERR_INVAL,
     };
     if count == 0 {
-        st.windows[index].lease_mask = 0;
-        st.lease_dirty = true;
+        release_window(st, index);
         return 0;
     }
-    if count as usize > MAX_LEASE {
+    let Some(colors) = rgb.get(..count as usize) else { return OS32_ERR_INVAL };
+    if colors.iter().any(|c| c.r > 15 || c.g > 15 || c.b > 15) {
         return OS32_ERR_INVAL;
     }
-    if !range_ok(st, first, count) {
+    let x = gx::current();
+    if x.colors == 0 { return OS32_ERR_NOSYS; }
+    let start = first as u32;
+    let end = start + count as u32;
+    if end > x.colors || end > 256 { return OS32_ERR_INVAL; }
+    if x.lease_count != 0 {
+        if start < x.lease_first || end - x.lease_first > x.lease_count {
+            return OS32_ERR_INVAL;
+        }
+    } else if end > 16 || (start..end).any(|i| x.lease_mask & (1 << i) == 0) {
         return OS32_ERR_INVAL;
     }
-    let mut i = 0;
-    while i < count {
-        let idx = (first + i) as usize;
-        st.windows[index].lease_rgb[idx] = rgb[i as usize];
-        st.windows[index].lease_mask |= 1u16 << idx;
-        i += 1;
+
+    let w = &mut st.windows[index];
+    let slot = match w.lease {
+        Some(i) => i,
+        None => {
+            let Some(i) = st.leases.iter().position(|r| r.win == 0) else {
+                return OS32_ERR_NOSPC;
+            };
+            w.lease = Some(i);
+            st.leases[i].win = w.id(index);
+            i
+        }
+    };
+    let rec = &mut st.leases[slot];
+    for (i, c) in (start as usize..).zip(colors) {
+        let value = ((c.r as u32) << 16 | (c.g as u32) << 8 | c.b as u32) * 17;
+        let bit = 1 << (i % 32);
+        if rec.mask[i / 32] & bit == 0 || rec.rgb[i] != value {
+            rec.mask[i / 32] |= bit;
+            rec.rgb[i] = value;
+            st.lease_dirty = true;
+        }
     }
-    st.lease_dirty = true;
     0
 }
 
-/// 貸せる範囲か (契約 G8。16 色機は `lease_mask`、256 色機は連続範囲)。
-fn range_ok(st: &GuiState, first: u16, count: u16) -> bool {
-    if st.cap_lease_count > 0 {
-        /* 256 色機: [lease_first, lease_first + lease_count)。v1 の WM は
-         * 16 色分しか保持しないので、そのまま通す範囲だけを受ける。 */
-        first >= st.cap_lease_first
-            && (first as u32) + (count as u32)
-                <= (st.cap_lease_first as u32) + (st.cap_lease_count as u32)
-            && (first as usize) + (count as usize) <= MAX_LEASE
-    } else {
-        /* 16 色機: lease_mask のビットが立つ index だけ */
-        if (first as u32) + (count as u32) > 16 {
-            return false;
-        }
-        let mut i = first;
-        while i < first + count {
-            if (st.cap_lease_mask & (1u16 << i)) == 0 {
-                return false;
-            }
-            i += 1;
-        }
-        true
-    }
-}
-
-/* ================================================================ */
-/*  適用 / 返却 (X2 / X3)                                            */
-/* ================================================================ */
-
-/// いま適用されているべきリース元ウィンドウの完全な id (0 = リース無し)。
-pub fn desired(st: &GuiState) -> u32 {
-    match st.front_index() {
-        Some(i) if st.windows[i].used && st.windows[i].lease_mask != 0 => st.windows[i].id(i),
-        _ => 0,
-    }
-}
-
-/// リース中か (= WM のクロームを 2 色で描くか)。
-#[inline]
 pub fn mono(st: &GuiState) -> bool {
-    st.lease_applied != 0
+    st.effective.win != 0
 }
 
-/// 望まれる状態と実際の状態を合わせる。差が無ければ即戻る (毎周呼んでよい)。
-pub fn reconcile(st: &mut GuiState) {
-    let want = desired(st);
-    let cur = st.lease_applied;
-    if want == cur && !st.lease_dirty {
-        return;
+pub fn reconcile(st: &mut GuiState) -> i32 {
+    if fullscreen::active() { return 0; }
+    let slot = st.front_index().and_then(|i| st.windows[i].lease);
+    let old = &st.effective;
+    let win = slot.map_or(0, |i| st.leases[i].win);
+    if old.win == win && (win == 0 || !st.lease_dirty) {
+        st.lease_dirty = false;
+        return 0;
+    }
+
+    let rc = gx::flush_draw();
+    if rc < 0 { return rc; }
+    let x = gx::current();
+    let mut rgb = [0; 256];
+    let rc = unsafe { (x.table.palette_get)(x.a, 0, x.colors, rgb.as_mut_ptr()) };
+    if rc < 0 { return rc; }
+    let mut next = Eff { win, ..Eff::EMPTY };
+    if let Some(i) = slot { next.mask = st.leases[i].mask; }
+    let mut changed = old.win != win || old.mask != next.mask;
+    for i in 0..x.colors as usize {
+        let bit = 1 << (i % 32);
+        let current = rgb[i];
+        if old.mask[i / 32] & bit != 0 { rgb[i] = old.saved[i]; }
+        if let Some(j) = slot {
+            if next.mask[i / 32] & bit != 0 {
+                next.saved[i] = rgb[i];
+                rgb[i] = st.leases[j].rgb[i];
+                changed |= current != rgb[i];
+            }
+        }
+    }
+    if changed {
+        let rc = unsafe { (x.table.palette_replace)(x.a, x.colors, rgb.as_ptr()) };
+        if rc != 0 { return rc; }
+        let prev = old.win;
+        st.effective = next;
+        if prev != 0 { notify(st, prev, false); }
+        if win != 0 { notify(st, win, true); }
+        st.dirty_screen(Rect::new(0, 0, st.screen_w, st.screen_h));
     }
     st.lease_dirty = false;
-
-    if cur != 0 && cur != want {
-        /* 旧リース元からシステム色へ戻す。 */
-        wm::install_system_palette();
-        notify(st, cur, false);
-    }
-    if want != 0 {
-        apply(st, want);
-        if cur != want {
-            notify(st, want, true);
-        }
-    }
-
-    let mono_before = cur != 0;
-    let mono_after = want != 0;
-    st.lease_applied = want;
-    if mono_before != mono_after {
-        /* クロームとデスクトップの描き方が変わるので全面を積み直す。 */
-        let whole = Rect::new(0, 0, st.screen_w, st.screen_h);
-        st.dirty_screen(whole);
-    }
-}
-
-/// フルスクリーン GFX からの復帰などで、いまのリースを入れ直す。
-pub fn reapply(st: &mut GuiState) {
-    if st.lease_applied != 0 {
-        apply(st, st.lease_applied);
-    }
-}
-
-/// 借りている index の**連続区間ごと**に `gfx_lease_palette` を呼ぶ。
-fn apply(st: &GuiState, win_id: u32) {
-    let index = match st.win_by_id(win_id) {
-        Some(i) => i,
-        None => return,
-    };
-    let w = &st.windows[index];
-    if w.lease_mask == 0 {
-        return;
-    }
-    let a = unsafe { os32api::api() };
-    let mut i = 0usize;
-    while i < MAX_LEASE {
-        if (w.lease_mask & (1u16 << i)) == 0 {
-            i += 1;
-            continue;
-        }
-        let start = i;
-        while i < MAX_LEASE && (w.lease_mask & (1u16 << i)) != 0 {
-            i += 1;
-        }
-        /* GuiRgb は u8 × 3 (align 1) なので配列は 3B/項目でそのまま渡せる。 */
-        let p = unsafe { (w.lease_rgb.as_ptr() as *const u8).add(start * 3) };
-        unsafe {
-            (a.gfx_lease_palette)(start as i32, (i - start) as i32, p);
-        }
-    }
+    0
 }
 
 /// `Palette{active}` をリース元のアプリへ届ける (契約 G8 / U2)。
@@ -187,11 +135,17 @@ fn notify(st: &mut GuiState, win_id: u32, active: bool) {
     }
 }
 
-/// ウィンドウが消える / 破棄されるときにリースを落とす。
 pub fn release_window(st: &mut GuiState, index: usize) {
-    if st.windows[index].lease_mask == 0 {
-        return;
+    if let Some(i) = st.windows[index].lease.take() {
+        st.leases[i] = LeaseRec::EMPTY;
+        st.lease_dirty = true;
     }
-    st.windows[index].lease_mask = 0;
-    st.lease_dirty = true;
+}
+
+pub fn close(st: &mut GuiState) {
+    for i in 0..st.windows.len() { release_window(st, i); }
+    reconcile(st);
+    gx::close();
+    st.effective = Eff::EMPTY;
+    st.lease_dirty = false;
 }

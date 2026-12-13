@@ -76,15 +76,17 @@ unsafe extern "C" fn gfx2_draw_flush(_: *mut GX) -> i32 {
     if FAIL_FLUSH { BAD } else { 0 }
 }
 
-fn configure(api: &mut KernelAPI, t: &mut WmGfx) {
-    unsafe extern "C" fn color(_: i32, _: i32, _: *const u8) -> i32 {
+fn configure(_api: &mut KernelAPI, t: &mut WmGfx) {
+    unsafe extern "C" fn get(_: u32, _: u32, _: u32, _: *mut u32) -> i32 { 0 }
+    unsafe extern "C" fn color(a: u32, n: u32, rgb: *const u32) -> i32 {
         COLORS += 1;
-        // M2b-2 まで色の適用は旧 lease。以降 reconcile が足すのは画面の損傷だけ。
+        WRONG |= a != 7 || n != 16 || (COLORS == 1 && (*rgb == 0 || FLUSHES != 1));
         let win = &wm::g().windows[0];
         AFTER_COLOR = (win.issued, win.dirty);
         0
     }
-    api.gfx_lease_palette = color;
+    t.palette_get = get;
+    t.palette_replace = color;
     t.copy_window = copy;
 }
 
@@ -215,11 +217,13 @@ unsafe fn cases() -> i32 {
         let mut list = [a; 16];
         list[second as usize] = if second { WHOLE } else { Rect::new(0,0,576,160) };
         issued(&list);
-        wm::g().windows[1].lease_mask = 1;
-        wm::g().lease_dirty = true;
+        current().lease_mask = 1;
+        let rgb = [GuiRgb { r: 1 + second as u8, g: 0, b: 0 }; 16];
+        req.cast::<GuiReqLease>().write_unaligned(GuiReqLease { first: 0, count: 1, rgb });
+        if call(7, 0, 2) != 0 { return 41; }
         COLORS = 0;
         reset();
-        if commit() != OS32_ERR_NOSPC || COPIES != 0 || PRESENTS != 0 || COLORS != 1 { return 42; }
+        if commit() != OS32_ERR_NOSPC || COPIES != 0 || PRESENTS != 0 || WRONG || COLORS != 1 { return 42; }
         let w = &wm::g().windows[0];
         let (before, dirty) = AFTER_COLOR;
         let unchanged = |x: &RectSet, y: &RectSet| x.len == y.len &&
@@ -228,13 +232,15 @@ unsafe fn cases() -> i32 {
             return 43;
         }
     }
+    reset();
     RC = 0;
     wm::g().windows[0].maximized = true;
     req.cast::<[u32; 7]>().write_unaligned(binding);
     if call(19, 0, 2) != 0 || !full(576,384) || !wm::g().windows[0].issued.is_empty()
         || !wm::g().windows[0].maximized || !same(wm::g().windows[0].outer(), Rect::new(10,10,580,406))
         || !poll() || commit() != 0 || PRESENTS != 4 { return 44; }
-    wm::g().lease_applied = 0;
+    req.cast::<GuiReqLease>().write_unaligned(core::mem::zeroed());
+    if call(7, 0, 2) != 0 || crate::lease::reconcile(wm::g()) != 0 { return 45; }
     if call(17, top, 2) != 0 { return 45; }
 
     for (dx,dy,dst,band) in [

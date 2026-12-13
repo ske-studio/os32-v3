@@ -515,7 +515,8 @@ fn op_commit(st: &mut GuiState, owner: i32, _slot_no: usize, arg: u32) -> i32 {
         Ok(i) if !st.windows[i].bind.bound => return OS32_ERR_STALE,
         Ok(i) => i,
     };
-    lease::reconcile(st);
+    let rc = lease::reconcile(st);
+    if rc < 0 { return rc; }
     let win = &st.windows[idx];
     let (cox, coy) = win.client_origin();
     let vis = win.vis; // compute_vis は client の内側だけを返す。

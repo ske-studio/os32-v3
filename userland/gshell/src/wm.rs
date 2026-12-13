@@ -17,7 +17,7 @@ use core::cell::UnsafeCell;
 use crate::gx;
 
 use os32api::gui::proto::{
-    GuiRgb, GuiWinSpec, GUI_MAX_DAMAGE, GUI_MAX_TIMERS, GUI_MAX_WINDOWS, GUI_SLOT_MAX,
+    GuiWinSpec, GUI_MAX_DAMAGE, GUI_MAX_TIMERS, GUI_MAX_WINDOWS, GUI_SLOT_MAX,
     GUI_WF_BORDER, GUI_WF_HAS_CLOSE, GUI_WF_MOVABLE, GUI_WF_VISIBLE, OS32_ERR_FULL, OS32_ERR_INVAL,
     OS32_ERR_STALE,
 };
@@ -270,11 +270,7 @@ pub struct Win {
     pub tc_x: i32,
     pub tc_y: i32,
     pub tc_visible: bool,
-    /* パレットのリース (契約 G8、W2)。フォーカスを得たときに WM が入れる。
-     * アプリは範囲を分けて複数回呼ぶ (lease_test は 1〜6 と 8〜15 の 2 回) ので、
-     * **借りている index のビット集合 + 16 色分の色**で持つ。 */
-    pub lease_mask: u16,
-    pub lease_rgb: [GuiRgb; 16],
+    pub lease: Option<usize>, // 要求表の番号
     /* ---- WM が持つ窓の状態 (票 KBD_NAV §1-2 の窓メニュー) ----
      * 最小化 = `visible` を落としてタスクバーにだけ残す (アプリの表示意図
      * `GUI_WF_VISIBLE` は触らない)。アプリが show / hide したら解ける。 */
@@ -310,8 +306,7 @@ impl Win {
         tc_x: 0,
         tc_y: 0,
         tc_visible: false,
-        lease_mask: 0,
-        lease_rgb: [GuiRgb { r: 0, g: 0, b: 0 }; 16],
+        lease: None,
         minimized: false,
         maximized: false,
         restore: Rect::EMPTY,
@@ -491,13 +486,8 @@ pub struct GuiState {
     pub in_pump: bool,
 
     /* ---- パレットのリース (契約 G8、W2) ---- */
-    /// session が申告する貸せる範囲 (契約 G5、決め打ち禁止)。
-    /// `Win::lease_mask` (窓が借りている index) とは別物なので `cap_` を付ける。
-    pub cap_lease_mask: u16,
-    pub cap_lease_first: u16,
-    pub cap_lease_count: u16,
-    /// いま**実際に適用されている**リース元ウィンドウの完全な id (0 = 無し)。
-    pub lease_applied: u32,
+    pub leases: [lease::LeaseRec; GUI_SLOT_MAX],
+    pub effective: lease::Eff,
     /// リースの内容が変わったので入れ直しが要る。
     pub lease_dirty: bool,
 
@@ -566,10 +556,8 @@ impl GuiState {
         cursor: Cursor::EMPTY,
         now: 0,
         in_pump: false,
-        cap_lease_mask: 0,
-        cap_lease_first: 0,
-        cap_lease_count: 0,
-        lease_applied: 0,
+        leases: [lease::LeaseRec::EMPTY; GUI_SLOT_MAX],
+        effective: lease::Eff::EMPTY,
         lease_dirty: false,
         quit: false,
         launch_pending: false,
@@ -816,11 +804,8 @@ impl GuiState {
         let mut i = 0;
         while i < GUI_MAX_WINDOWS {
             if self.windows[i].used && self.windows[i].owner == owner {
-                if self.lease_applied == self.windows[i].id(i) {
-                    self.lease_dirty = true;
-                }
                 crate::window_bind::drop_bind(self, i, false);
-                self.windows[i].lease_mask = 0;
+                lease::release_window(self, i);
                 let vac = self.windows[i].outer();
                 self.z_remove(i);
                 let gen = next_gen(self.windows[i].gen);
@@ -1713,9 +1698,6 @@ pub fn read_screen_info(st: &mut GuiState) {
     let x = gx::current();
     st.screen_w = x.w;
     st.screen_h = x.h;
-    st.cap_lease_mask = x.lease_mask as u16;
-    st.cap_lease_first = x.lease_first as u16;
-    st.cap_lease_count = x.lease_count as u16;
 }
 
 /* ================================================================ */

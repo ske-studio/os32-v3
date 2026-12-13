@@ -76,8 +76,19 @@ const struct gfx_kernel_fb *pm_osri_decoded(unsigned long long *gen)
 int pm_osri_key(void)
 {
     if (!osri_probe) __builtin_trap();
+    if (osri_probe=='t') {
+        u32 table[256];
+        check(!gfx2_palette_get(0,0,256,table),"read system colors");
+        u32 saved=table[4];
+        table[4]=0x070000;
+        check(!gfx2_palette_apply(0,0,256,table),"lease A");
+        table[4]=saved;
+        table[3]=0x050000;
+        check(!gfx2_palette_apply(0,0,256,table),"exchange A to B");
+    }
     commit(639,3,3); commit(640,3,4);
     check(physical[2*P+639]==0 && physical[2*P+640]==4,"OSRI edge");
+    if (osri_probe=='t') return 0;
     u32 rgb=0x050000;
     check(!gfx2_palette(0,3,1,&rgb),"hidden palette");
     return 0;
@@ -312,13 +323,13 @@ void drive(int which)
         draw[2*S+1]=6;
         check(!of_fb_present(1,2,1,1) && get(1,2)==3 && physical[2*P]==8 && physical[2*P+1]==6,"raw independent");
         for(unsigned y=0;y<H;y++) for(unsigned x=W;x<P;x++) check(physical[y*P+x]==0xab,"padding");
-    } else if (which=='b') {
+    } else if (which=='b' || which=='t') {
         of_fb_scroll(1);
         commit(1,1,9);
         check(physical[1]==0xab,"protected row after origin");
         struct OsriImage img={0};
         struct OsriViewRun ctl={0};
-        osri_probe=1;
+        osri_probe=which;
         check(gfx_backend_of_fb.osri_show(&img,&ctl)==GFX_OSRI_SHOW_CANCELLED,"OSRI show");
         check(get(639,3)==3 && physical[2*P+639]==5 && physical[2*P+640]==4,"OSRI release from saved");
     } else if (which=='c') {

@@ -158,7 +158,7 @@ fn draw_and_present() {
     trace(|t| t.format = 1);
     assert_eq!(gx::enter(), 0);
     wm::read_screen_info(&mut st);
-    assert_eq!((st.screen_w, st.screen_h, st.cap_lease_first, st.cap_lease_count), (640, 480, 8, 4));
+    assert_eq!((st.screen_w, st.screen_h, gx::current().lease_first, gx::current().lease_count), (640, 480, 8, 4));
     st.inited = true;
     trace(|t| t.backend = 3); // Cirrus, same size and INDEX8 as PEGC
     assert!(!crate::gserial::px_available(&st), "Cirrus px na");
