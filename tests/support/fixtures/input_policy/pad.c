@@ -23,7 +23,8 @@ static int event(u16 buttons, u16 changed)
            e.time_ms == now && e.u.pad.buttons == buttons && e.u.pad.changed == changed;
 }
 
-#define CHECK(expr) do { if (!(expr)) return __LINE__; } while (0)
+#define CHECK_ID(id, expr) do { if (!(expr)) return (id); } while (0)
+#define CHECK(expr) CHECK_ID(__LINE__, expr)
 
 int probe(void)
 {
@@ -43,7 +44,7 @@ int probe(void)
     CHECK(event(0x9000, 0x9000));
     ++now;
     in2_pad_report_native(0, &g);
-    CHECK(!in2_pad_state(0, &s) && s.packet == 1 && s.time_ms == 100);
+    CHECK_ID(202, !in2_pad_state(0, &s) && s.packet == 1 && s.time_ms == 100);
     g.rt = 255;
     in2_pad_report_native(0, &g);
     CHECK(!in2_pad_state(0, &s) && s.packet == 2 && s.time_ms == now &&
@@ -52,15 +53,16 @@ int probe(void)
     CHECK(!in2_pad_vibrate(1, &v) && !calls);
     CHECK(!in2_pad_vibrate(0, &v) && calls == 1 && output.left == 17 && output.right == 29);
     owner = 2;
-    CHECK(in2_pad_vibrate(0, &v) == OS32_ERR_BUSY && calls == 1);
+    CHECK(in2_pad_vibrate(1, &v) == OS32_ERR_BUSY && calls == 1);
+    CHECK_ID(201, in2_pad_vibrate(0, &v) == OS32_ERR_BUSY && calls == 1);
     CHECK(!in2_pad_state(0, &s) && !memcmp(&s, &zero, sizeof(s)));
     owner = 1;
     g.buttons = 0x8000;
     in2_pad_report_native(0, &g);
-    CHECK(event(0x8000, 0x1000));
+    CHECK_ID(203, event(0x8000, 0x1000));
     ++now;
     in2_pad_detach(0);
-    CHECK(event(0, 0x8000) && !in2_read(&e, 1) && calls == 1);
+    CHECK_ID(204, event(0, 0x8000) && !in2_read(&e, 1) && calls == 1);
     CHECK(in2_pad_state(0, &s) == OS32_ERR_NOTFOUND);
     CHECK(in2_pad_caps(0, &caps) == OS32_ERR_NOTFOUND);
     CHECK(in2_pad_vibrate(0, &v) == OS32_ERR_NOTFOUND && calls == 1);

@@ -26,7 +26,7 @@ def verify(config):
                         fixture / "entry.S", fixture / "pad.c", "-o", exe], check=True)
         run = subprocess.run(["qemu-ppc" if ppc else "qemu-i386", exe])
         if run.returncode:
-            raise Failure(f"pad contract failed at line {run.returncode}")
+            raise Failure(f"pad assertion {run.returncode} failed")
 
 
 if __name__ == "__main__":

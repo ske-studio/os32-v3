@@ -2682,7 +2682,7 @@ config_sources = { pc98 = [
   "sys/hal/input/mouse_ext.c",
   "sys/hal/input/mouse_pointer.c",
   "sys/hal/input/mouse_pointer_contract.h",
-  "sys/hal/input/pad2_core.c",
+  "sys/hal/input/pad2_absent.c",
   "sys/hal/input/pointer_service.h",
   "sys/hal/input/pointer_state.c",
   "sys/hal/input/usb_input.c",
@@ -4569,7 +4569,7 @@ config_sources = { pc98 = [
   "sys/hal/input/legacy_ring.c",
   "sys/hal/input/mouse_ext.c",
   "sys/hal/input/mouse_pointer.c",
-  "sys/hal/input/pad2_core.c",
+  "sys/hal/input/pad2_absent.c",
   "sys/hal/input/pointer_state.c",
   "sys/hal/input/usb_input.c",
   "sys/hal/sound/snd2_caps.c",
@@ -7429,7 +7429,7 @@ config_sources = { pc98 = [
   "sys/hal/input/mouse_ext.c",
   "sys/hal/input/mouse_pointer.c",
   "sys/hal/input/mouse_pointer_contract.h",
-  "sys/hal/input/pad2_core.c",
+  "sys/hal/input/pad2_absent.c",
   "sys/hal/input/pointer_service.h",
   "sys/hal/input/pointer_state.c",
   "sys/hal/input/usb_input.c",
@@ -23525,8 +23525,8 @@ expect = "4枠の能力の写し、状態変化時だけの packet 更新、in2_
 limits = "時刻・前景・振動予約先と IRQ は代役。USB 転送と reclaim は対象外"
 gates = ["push", "main"]
 mutations = [
-    { id = "background_rumble_zero", config = "pc98", when = "after_build", replace = "sys/hal/input/pad2_core.c", old = "if (!foreground()) return OS32_ERR_BUSY;", new = "if (!foreground()) { pad2_slots[slot].rumble(pad2_slots[slot].ctx, 0, 0); return OS32_ERR_BUSY; }", fail = "pad contract failed" },
-    { id = "repeat_packet", config = "pc98", when = "after_build", replace = "sys/hal/input/pad2_core.c", old = "p->dev && memcmp(&s->pad, g, sizeof(*g))", new = "p->dev", fail = "pad contract failed" },
-    { id = "lose_delta", config = "powermac", when = "after_build", replace = "sys/hal/input/pad2_core.c", old = "s->pad.buttons ^ g->buttons", new = "g->buttons", fail = "pad contract failed" },
-    { id = "detach_stop", config = "pc98", when = "after_build", replace = "sys/hal/input/pad2_core.c", old = "*p = (struct PadSlot){0};", new = "if (p->rumble) p->rumble(p->ctx, 0, 0); *p = (struct PadSlot){0};", fail = "pad contract failed" },
+    { id = "background_rumble_zero", config = "pc98", when = "after_build", replace = "sys/hal/input/pad2_core.c", old = "if (!foreground()) return OS32_ERR_BUSY;", new = "if (!foreground()) { if (pad2_slots[slot].rumble) pad2_slots[slot].rumble(pad2_slots[slot].ctx, 0, 0); return OS32_ERR_BUSY; }", fail = "pad assertion 201 failed" },
+    { id = "repeat_packet", config = "pc98", when = "after_build", replace = "sys/hal/input/pad2_core.c", old = "p->dev && memcmp(&s->pad, g, sizeof(*g))", new = "p->dev", fail = "pad assertion 202 failed" },
+    { id = "lose_delta", config = "powermac", when = "after_build", replace = "sys/hal/input/pad2_core.c", old = "s->pad.buttons ^ g->buttons", new = "g->buttons & ~s->pad.buttons", fail = "pad assertion 203 failed" },
+    { id = "detach_stop", config = "pc98", when = "after_build", replace = "sys/hal/input/pad2_core.c", old = "*p = (struct PadSlot){0};", new = "if (p->rumble) p->rumble(p->ctx, 0, 0); *p = (struct PadSlot){0};", fail = "pad assertion 204 failed" },
 ]
