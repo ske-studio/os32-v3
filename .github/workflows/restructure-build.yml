@@ -272,7 +272,8 @@ jobs:
       sdk: ${{ steps.plan.outputs.sdk }}
       userland: ${{ steps.plan.outputs.userland }}
       bundles: ${{ steps.plan.outputs.bundles }}
-      x86_bundles: ${{ steps.plan.outputs.x86_bundles }}
+      x86_early: ${{ steps.plan.outputs.x86_early }}
+      x86_late: ${{ steps.plan.outputs.x86_late }}
       ppc_bundles: ${{ steps.plan.outputs.ppc_bundles }}
       kapi_base: ${{ steps.comparison.outputs.sha }}
       ci_image: ${{ steps.image.outputs.ref }}
@@ -305,9 +306,8 @@ jobs:
           echo "ci_image=${ref:-none (VM setup)}"
       - id: plan
         run: |
-          bundles=$(python3 -B -m tests.infra.ci plan --gate "$GATE" --mutate --output "$RUNNER_TEMP/planned")
+          bundles=$(python3 -B -m tests.infra.ci plan --gate "$GATE" --mutate --output "$RUNNER_TEMP/planned" --github-output "$GITHUB_OUTPUT")
           jq -r '.selection | "pc98=\(.pc98)", "userland=\(.userland)", "sdk=\(.sdk)", "powerpc=\(.powerpc|tojson)"' "$RUNNER_TEMP/planned/plan.json" >> "$GITHUB_OUTPUT"
-          echo "x86_bundles=$(jq -c '[.[] | select(startswith("x86-"))]' <<< "$bundles")" >> "$GITHUB_OUTPUT"
           echo "ppc_bundles=$(jq -c '[.[] | select(startswith("ppc-"))]' <<< "$bundles")" >> "$GITHUB_OUTPUT"
           echo "bundles=$bundles" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
@@ -323,23 +323,39 @@ jobs:
     with:
       bundle: host
       kapi_base: ${{ needs.plan.outputs.kapi_base }}
-  checks-x86:
-    needs: [plan, artifacts]
+  checks-x86-early:
+    needs: [plan]
     if: >-
       !cancelled() && needs.plan.result == 'success' &&
-      (needs.artifacts.result == 'success' || needs.artifacts.result == 'skipped') &&
-      needs.plan.outputs.x86_bundles != '[]'
+      needs.plan.outputs.x86_early != '[]'
     strategy:
       fail-fast: false
-      max-parallel: 8
+      max-parallel: 7
       matrix:
-        bundle: ${{ fromJSON(needs.plan.outputs.x86_bundles) }}
+        bundle: ${{ fromJSON(needs.plan.outputs.x86_early) }}
     uses: ./.github/workflows/restructure-check-bundle.yml
     with:
       bundle: ${{ matrix.bundle }}
       kapi_base: ${{ needs.plan.outputs.kapi_base }}
-      pc98_artifact: ${{ needs.artifacts.outputs.name }}
       ci_image: ${{ needs.plan.outputs.ci_image }}
+  checks-x86-late:
+    needs: [plan, artifacts]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' &&
+      needs.plan.outputs.x86_late != '[]' &&
+      needs.plan.outputs.pc98 == 'distribution' &&
+      needs.artifacts.result == 'success' && needs.artifacts.outputs.name != ''
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        bundle: ${{ fromJSON(needs.plan.outputs.x86_late) }}
+    uses: ./.github/workflows/restructure-check-bundle.yml
+    with:
+      bundle: ${{ matrix.bundle }}
+      kapi_base: ${{ needs.plan.outputs.kapi_base }}
+      ci_image: ${{ needs.plan.outputs.ci_image }}
+      pc98_artifact: ${{ needs.artifacts.outputs.name }}
   checks-ppc:
     needs: [plan, powerpc]
     if: >-
@@ -358,10 +374,11 @@ jobs:
       ci_image: ${{ needs.plan.outputs.ci_image }}
       kapi_base: ${{ needs.plan.outputs.kapi_base }}
   collect:
-    needs: [plan, artifacts, powerpc, checks-host, checks-x86, checks-ppc]
+    needs: [plan, artifacts, powerpc, checks-host, checks-x86-early, checks-x86-late, checks-ppc]
     if: always()
     runs-on: ubuntu-latest
     env:
+      OS32_CI_COLLECT: "1"
       OS32_JOB_RESULTS: ${{ toJSON(needs) }}
       OS32_CI_BASE: ${{ needs.plan.outputs.kapi_base }}
       OS32_KAPI_BASE: ${{ needs.plan.outputs.kapi_base }}

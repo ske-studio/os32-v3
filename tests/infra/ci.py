@@ -225,6 +225,17 @@ def pack_groups(groups, cpu, target):
     return bundles
 
 
+def pc98_consumers(rows):
+    return {(row["id"], config) for row in rows for config in row.get("pc98_distribution", ())}
+
+
+def split_x86(entries, consumers):
+    x86 = [e for e in entries if e["bundle"].startswith("x86-")]
+    names = sorted({e["bundle"] for e in x86})
+    late = {e["bundle"] for e in x86 if (e["id"], e["config"]) in consumers}
+    return [b for b in names if b not in late], [b for b in names if b in late]
+
+
 def selection(rows, args):
     bundles = ppc_bundles(rows)
     bundles.update(x86_bundles(rows))
@@ -479,7 +490,12 @@ def run_bundle(candidate, plan, args, env, identity):
                 mutations = [m for m in row["mutations"] if args.mutate and m["config"] == config]
                 try:
                     destination = clear_row_evidence(args.output, name, config)
-                    status, reason = execute(candidate, row, cpu, config, mutations, env, log, outcomes, destination,
+                    row_env = env
+                    if env.get("OS32_CI_BUNDLE") == "1" and cpu.startswith("x86-"):
+                        row_env = env.copy()
+                        if config not in row.get("pc98_distribution", ()):
+                            row_env.pop("OS32_PRODUCT_DIR", None)
+                    status, reason = execute(candidate, row, cpu, config, mutations, row_env, log, outcomes, destination,
                                              jobs=getattr(args, "mutation_jobs", 1), timing=timing)
                 except (OSError, ValueError) as exc:
                     status, reason = "ERROR", str(exc)
@@ -638,11 +654,24 @@ def collect(plan, args, identity, plan_errors=(), ci_image=None):
     return rc
 
 
-def job_errors(jobs, selected, entries):
+def job_errors(jobs, selected, entries, consumers):
     families = {entry["bundle"].split("-")[0] for entry in entries}
     required = dict(plan=True, artifacts=selected["pc98"] != "none", powerpc=bool(selected["powerpc"]))
-    required.update({f"checks-{cpu}": cpu in families for cpu in ("host", "x86", "ppc")})
+    required.update({f"checks-{cpu}": cpu in families for cpu in ("host", "ppc")})
+    early, late = split_x86(entries, consumers)
+    outputs = jobs.get("plan", {}).get("outputs", {})
     errors = []
+    for phase, names in (("early", early), ("late", late)):
+        required[f"checks-x86-{phase}"] = bool(names)
+        key = f"x86_{phase}"
+        try:
+            actual = json.loads(outputs.get(key))
+        except (ValueError, TypeError):
+            actual = None
+        if actual != names:
+            errors.append(f"{key}: expected {names}, got {actual}")
+    if late and (selected["pc98"] != "distribution" or not jobs.get("artifacts", {}).get("outputs", {}).get("name")):
+        errors.append("missing PC-98 distribution or artifact name")
     for job, active in required.items():
         wanted = "success" if active else "skipped"
         observed = jobs.get(job, {}).get("result", "missing")
@@ -676,6 +705,7 @@ def main():
             raise ValueError("mutation jobs must be a positive integer")
     args.output = args.output.resolve()
     rows = load(ROOT)
+    consumers = pc98_consumers(rows)
     plan = list(selection(rows, args))
     if not plan:
         raise ValueError("no matching check configuration")
@@ -702,13 +732,20 @@ def main():
         expected["entries"] = [entry for entry in expected["entries"]
                                if (entry["id"], entry["config"]) not in weekly]
     ci_image = None
+    if args.command == "collect" and os.getenv("OS32_CI_COLLECT") == "1":
+        if not args.base or not args.plan_file or not os.getenv("OS32_JOB_RESULTS"):
+            raise ValueError("CI collect requires base, --plan-file and OS32_JOB_RESULTS")
+        wanted = {f"bundle-{e['bundle']}.json" for e in expected["entries"]}
+        found = {path.name for path in args.output.glob("bundle-*.json")}
+        if wanted != found:
+            plan_errors.append(f"bundle files: missing {sorted(wanted-found)}, extra {sorted(found-wanted)}")
     if args.base and args.command == "collect":
         for key, reason in (selected["skipped"] | selected["omitted_products"]).items():
             print(f"Skipped {key}: {reason}")
         jobs = json.loads(os.environ["OS32_JOB_RESULTS"]) if "OS32_JOB_RESULTS" in os.environ else None
         if jobs is not None:
             ci_image = jobs.get("plan", {}).get("outputs", {}).get("ci_image")
-            plan_errors.extend(job_errors(jobs, selected, expected["entries"]))
+            plan_errors.extend(job_errors(jobs, selected, expected["entries"], consumers))
     registered_count = len(plan)
     plan = local_plan(rows, plan, args)
     keys = {(row["id"], config) for row, _, config in plan}
@@ -723,6 +760,13 @@ def main():
                 raise
             plan_errors.append(str(exc))
     if args.command == "plan":
+        if args.github_output:
+            early, late = split_x86(filtered["entries"], consumers)
+            if late and filtered.get("selection", {}).get("pc98") != "distribution":
+                raise ValueError(f"PC-98 distribution required for {late}")
+            with args.github_output.open("a") as output:
+                for key, names in (("x86_early", early), ("x86_late", late)):
+                    print(key + "=" + json.dumps(names, separators=(",", ":")), file=output)
         (args.output / "plan.json").write_text(json.dumps(filtered, ensure_ascii=False, indent=2))
         print(json.dumps(sorted({entry["bundle"] for entry in filtered["entries"]})))
         return 0
@@ -731,6 +775,12 @@ def main():
         (args.output / "plan.json").write_text(json.dumps(output_plan, ensure_ascii=False, indent=2))
     if args.command == "collect":
         return collect(plan, args, identity, plan_errors, ci_image)
+    if os.getenv("OS32_CI_BUNDLE") == "1" and args.bundle and args.bundle.startswith("x86-"):
+        directory = os.getenv("OS32_PRODUCT_DIR")
+        if bool(keys & consumers) != bool(directory):
+            raise ValueError(f"{args.bundle}: PC-98 distribution does not match selected rows")
+        if directory and not (Path(directory) / "pc98/SHA256SUMS").is_file():
+            raise ValueError(f"{args.bundle}: missing PC-98 SHA256SUMS")
     clear_selected_evidence(plan, args)
     try:
         check_prerequisites(plan, args, identity)

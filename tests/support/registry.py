@@ -41,7 +41,7 @@ def validate(checks, root=None):
         demand(isinstance(row, dict), "invalid check")
         missing = FIELDS - row.keys()
         demand(not missing, "missing field " + ", ".join(sorted(missing)))
-        demand(row.keys() <= FIELDS | {"deferred", "x86_seconds", "ppc_seconds", "weekly_only", "config_sources", "parallel_mutations"}, "unexpected field")
+        demand(row.keys() <= FIELDS | {"pc98_distribution", "deferred", "x86_seconds", "ppc_seconds", "weekly_only", "config_sources", "parallel_mutations"}, "unexpected field")
         name = row["id"]
         demand(identifier(name) and name not in ids, f"invalid or duplicate id {name}")
         ids.add(name)
@@ -73,6 +73,10 @@ def validate(checks, root=None):
         for values in arch.values():
             demand(strings(values) and all(map(config_component, values)) and configs.isdisjoint(values), "invalid configs")
             configs.update(values)
+        if "pc98_distribution" in row:
+            consumers = row["pc98_distribution"]
+            demand(strings(consumers) and set(consumers) <= set(arch.get("x86", ())),
+                   "invalid pc98_distribution")
         if "config_sources" in row:
             inputs = row["config_sources"]
             demand(isinstance(inputs, dict) and inputs.keys() == configs, "invalid config_sources configs")

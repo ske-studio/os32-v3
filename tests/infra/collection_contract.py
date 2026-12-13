@@ -214,6 +214,7 @@ def verify_fixed_plans(rows, inventory):
     import yaml
     from tests.support.impact import PPC, impact, select_checks, weekly_configurations
     M = {("x86_media_build", "pc98")}
+    check(ci.pc98_consumers(rows) == M, "unexpected PC-98 consumers")
     I = {("build_identity", "pc98")}
     L = {("include_layers", "pc98")}
     C = {("c_dialect", "pc98")}
@@ -335,6 +336,8 @@ def verify_fixed_plans(rows, inventory):
             candidate_rows = rows if candidate_rows is None else candidate_rows
             out = root / ".git/fixture-plan"
             argv = ["ci", "plan", "--base", previous, "--gate", gate, "--output", str(out), "--mutate"]
+            outputs = out / "outputs"
+            argv.extend(["--github-output", str(outputs)])
             if force:
                 argv.append("--full")
             with patch.object(tomllib, "loads", lambda text: deepcopy(parse_registry(text))), \
@@ -347,6 +350,12 @@ def verify_fixed_plans(rows, inventory):
             check(manifest["identity"]["sha"] == head, "candidate CLI used the wrong HEAD")
             keys = {(e["id"], e["config"]) for e in manifest["entries"]}
             result = manifest["selection"]
+            x86 = {e["bundle"] for e in manifest["entries"] if e["bundle"].startswith("x86-")}
+            late = {e["bundle"] for e in manifest["entries"] if (e["id"], e["config"]) in M}
+            check(not late or result["pc98"] == "distribution", "media without distribution")
+            check(outputs.read_text().splitlines() == [
+                "x86_early=" + json.dumps(sorted(x86 - late), separators=(",", ":")),
+                "x86_late=" + json.dumps(sorted(late), separators=(",", ":"))], "wrong x86 split")
             check(len(keys) == len(manifest["entries"]), "duplicate planned configuration")
             check(keys == wanted, f"plan {result['paths']} {gate} rows: missing {wanted-keys}, extra {keys-wanted}")
             actual = (result["pc98"], result["powerpc"], result["userland"], result["sdk"])
@@ -364,6 +373,7 @@ def verify_fixed_plans(rows, inventory):
             print(gate, result["paths"], sorted(keys), actual,
                   {e["id"] + "/" + e["config"]:e["mutations"] for e in manifest["entries"]})
             (out / "plan.json").unlink()
+            outputs.unlink()
             out.rmdir()
             return result
 
@@ -745,11 +755,13 @@ def verify_selection():
         doc, selected = plan(path)
         check(doc["pc98"] == "none" and not doc["powerpc"] and selected == entries, f"docs scope: {path}")
     jobs = {job: {"result": "success"} for job in ("plan", "checks-host")}
-    jobs.update({job: {"result": "skipped"} for job in ("artifacts", "powerpc", "checks-x86", "checks-ppc")})
-    check(not job_errors(jobs, result, [{"bundle": "host"}]), "planned skip rejected")
+    jobs.update({job: {"result": "skipped"} for job in ("artifacts", "powerpc", "checks-x86-early", "checks-x86-late", "checks-ppc")})
+    jobs["plan"]["outputs"] = dict(x86_early="[]", x86_late="[]")
+    consumers = ci.pc98_consumers(rows)
+    check(not job_errors(jobs, result, [{"bundle": "host"}], consumers), "planned skip rejected")
     jobs["checks-ppc"]["result"] = "success"
     check(not job_errors(jobs, result, [{"bundle": name} for name in
-                        ("host", "ppc-net-1", "ppc-guest-1")]), "PPC matrix success rejected")
+                        ("host", "ppc-net-1", "ppc-guest-1")], consumers), "PPC matrix success rejected")
     jobs["checks-ppc"]["result"] = "skipped"
     result = impact(rows, ["docs/INDEX.md", "tests/infra/p2v.py"], inventory)
     check(not result["full"] and result["pc98"] == "fd" and result["powerpc"] == ["core"]
@@ -757,7 +769,7 @@ def verify_selection():
           "mixed docs and checks scope")
     verify_deleted_paths(registered)
     jobs["artifacts"]["result"] = "success"
-    check(job_errors(jobs, result, [{"bundle": "host"}]), "missing required boot medium accepted")
+    check(job_errors(jobs, result, [{"bundle": "host"}], consumers), "missing required boot medium accepted")
     for path in ("sdk/kapi.json", "sys/include/ide_contract.h", "sys/kern/exec/os32x_hdr.h",
                  "build/image.mk", ".github/workflows/restructure-build.yml", "tests/registry.toml",
                  "unknown/path", "sys/kern/kstring.h"):
@@ -873,6 +885,190 @@ def verify_weight_warnings(out):
           "bundle budget warning missing")
     check(len(warnings) == 3 and dict(kind="unmeasured", target="unknown/test", seconds=10,
                                       weight=None) in warnings, "unmeasured weight warning missing")
+
+
+def verify_x86_workflow(workflow):
+    import yaml
+    jobs = yaml.safe_load(Path(".github/workflows/restructure-build.yml").read_text())["jobs"]
+    plan = jobs["plan"]
+    script = next(step["run"] for step in plan["steps"] if step.get("id") == "plan")
+    check('--github-output "$GITHUB_OUTPUT"' in script, "missing plan outputs")
+    for phase, limit in (("early", 7), ("late", 1)):
+        key = "x86_" + phase
+        job = jobs["checks-x86-" + phase]
+        inputs = dict(bundle="${{ matrix.bundle }}", kapi_base="${{ needs.plan.outputs.kapi_base }}",
+                      ci_image="${{ needs.plan.outputs.ci_image }}")
+        condition = f"!cancelled() && needs.plan.result == 'success' && needs.plan.outputs.{key} != '[]'"
+        if phase == "late":
+            inputs["pc98_artifact"] = "${{ needs.artifacts.outputs.name }}"
+            condition += (" && needs.plan.outputs.pc98 == 'distribution' && needs.artifacts.result == 'success'"
+                          " && needs.artifacts.outputs.name != ''")
+        check(plan["outputs"][key] == "${{ steps.plan.outputs." + key + " }}"
+              and job["needs"] == (["plan"] if phase == "early" else ["plan", "artifacts"])
+              and job["if"] == condition and job["with"] == inputs
+              and job["uses"] == "./.github/workflows/restructure-check-bundle.yml"
+              and job["strategy"] == {"fail-fast": False, "max-parallel": limit,
+                                      "matrix": {"bundle": "${{ fromJSON(needs.plan.outputs." + key + ") }}"}},
+              f"invalid {phase} dependencies or inputs")
+    collector = jobs["collect"]
+    check(set(collector["needs"]) == {"plan", "artifacts", "powerpc", "checks-host", "checks-ppc",
+                                      "checks-x86-early", "checks-x86-late"}
+          and collector["if"] == "always()" and collector["env"]["OS32_CI_COLLECT"] == "1"
+          and collector["env"]["OS32_JOB_RESULTS"] == "${{ toJSON(needs) }}"
+          and any(step.get("with", {}).get("pattern") == "checks-${{ github.run_attempt }}-*"
+                  and step["with"]["merge-multiple"] for step in collector["steps"]), "invalid CI collect")
+    steps = [step for job in workflow["jobs"].values() for step in job["steps"]]
+    check(any(step.get("id") == "run_checks" and step["env"]["OS32_CI_BUNDLE"] == "1" for step in steps)
+          and any(step.get("with", {}).get("name") == "checks-${{ github.run_attempt }}-${{ inputs.bundle }}"
+                  and step["if"] == "always()" for step in steps), "invalid bundle environment or upload")
+
+
+def verify_x86_ci(root):
+    from tests.support import media
+    for path in Path("tests").rglob("*.py"):
+        if "OS32_PRODUCT_DIR" in path.read_text():
+            check(str(path) in {"tests/infra/ci.py", "tests/support/media.py", "tests/infra/build_identity.py",
+                                "tests/infra/collection_contract.py"}, f"direct product lookup: {path}")
+
+    out = root / "x86"
+    plan = out / "plan.json"
+    outputs = root / "outputs"
+    product = root / "products"
+    sums = product / "pc98/SHA256SUMS"
+    rows = [dict(id=name, arch={"x86": ["alias"]}, level="L1", subsystem="infra", environment="python",
+                 sources=[], gates=["main"], mutations=[], x86_seconds={"alias": weight})
+            for name, weight in (("peer", 5), ("media", 5), ("early", 400), ("weekly", 1))]
+    rows[1]["pc98_distribution"] = ["alias"]
+    rows[3].update(pc98_distribution=["alias"], weekly_only=["alias"])
+    rows[0]["mutations"] = [dict(id="probe", config="alias", replace="probe", old="good",
+                                 new="bad", fail="detected")]
+    keys = [[row["id"], "alias"] for row in rows]
+    selected = dict(entries=keys, pc98="distribution", powerpc=[], skipped={}, omitted_products={})
+
+    def snapshot(tree):
+        bodies = tree / "tests/infra"
+        bodies.mkdir(parents=True)
+        (tree / "probe").write_text("good")
+        for row in rows:
+            (bodies / (row["id"] + ".py")).write_text(
+                "import os\nfrom pathlib import Path\n"
+                "assert os.getenv('OS32_CI_BUNDLE') == '1'\n"
+                f"assert ('OS32_PRODUCT_DIR' in os.environ) == {row['id'] == 'media'}\n"
+                "if Path('probe').read_text() == 'bad': print('detected'); exit(1)\n")
+
+    def invoke(command, *options):
+        argv = ["ci", command, "--mutate", "--output", str(out), *map(str, options)]
+        with patch.object(sys, "argv", argv), redirect_stdout(io.StringIO()):
+            return ci.main()
+
+    def reject(command, reason, *options):
+        try:
+            invoke(command, *options)
+        except ValueError as exc:
+            check(reason in str(exc), str(exc))
+            return
+        raise Failure(f"accepted {reason}")
+
+    def generate(*options):
+        outputs.unlink(missing_ok=True)
+        check(invoke("plan", "--github-output", outputs, *options) == 0, "x86 plan")
+        return dict(line.split("=", 1) for line in outputs.read_text().splitlines())
+
+    with (patch.object(ci, "load", return_value=rows), patch.object(ci, "snapshot", snapshot),
+          patch.object(ci, "Inventory"), patch.object(ci, "comparison", return_value=selected),
+          patch.dict(ci.os.environ, OS32_CI_BASE="base", OS32_CI_BUNDLE="1", OS32_PRODUCT_DIR=""),
+          patch.object(ci.subprocess, "check_output", return_value="fixture 0")):
+        with patch.object(media, "make", side_effect=Failure("unexpected make")) as make:
+            for call in (media.x86_build, media.x86_verify):
+                for config in ("alias", "pc98"):
+                    try:
+                        call(config)
+                    except Failure as exc:
+                        check("missing PC-98 distribution" in str(exc), str(exc))
+                    else:
+                        raise Failure("undeclared PC-98 access")
+            make.assert_not_called()
+        for mode in ("none", "fd"):
+            selected["pc98"] = mode
+            reject("plan", "distribution required", "--github-output", outputs)
+            selected["entries"] = keys[:1]
+            check(generate() == dict(x86_early='["x86-checks-1"]', x86_late="[]"), "excluded consumer")
+            selected["entries"] = keys
+        selected["pc98"] = "distribution"
+        selected["entries"] = []
+        check(generate() == dict(x86_early="[]", x86_late="[]"), "empty selection")
+        selected["entries"] = keys[1:2]
+        check(generate() == dict(x86_early="[]", x86_late='["x86-checks-1"]'), "late only")
+        selected["entries"] = keys
+        check(json.loads(generate("--gate", "weekly")["x86_late"]) == ["x86-checks-1", "x86-weekly-1"],
+              "multiple late bundles")
+        rows[1]["x86_seconds"]["alias"] = 400
+        check(generate()["x86_late"] == '["x86-checks-3"]', "renumbered consumer")
+        rows[1]["x86_seconds"]["alias"] = 5
+        split = generate()
+        early, late = "x86-checks-2", "x86-checks-1"
+        check(split == dict(x86_early=json.dumps([early]), x86_late=json.dumps([late])), "mixed selection")
+        options = ["--plan-file", plan, "--bundle"]
+        reject("run", "does not match", *options, late)
+        check(invoke("run", *options, early) == 0, "early execution")
+        with patch.dict(ci.os.environ, OS32_PRODUCT_DIR=str(product)):
+            reject("run", "does not match", *options, early)
+            reject("run", "SHA256SUMS", *options, late)
+            sums.parent.mkdir(parents=True)
+            sums.touch()
+            check(invoke("run", *options, late) == 0, "co-located row environment")
+
+        jobs = {name: dict(result="skipped") for name in ("powerpc", "checks-host", "checks-ppc")}
+        jobs.update({name: dict(result="success") for name in ("plan", "artifacts", "checks-x86-early",
+                                                               "checks-x86-late")})
+        jobs["plan"]["outputs"] = split
+        jobs["artifacts"]["outputs"] = dict(name="distribution")
+        ci.os.environ["OS32_CI_COLLECT"] = "1"
+
+        def gather():
+            ci.os.environ["OS32_JOB_RESULTS"] = json.dumps(jobs)
+            return invoke("collect", "--plan-file", plan)
+
+        check(gather() == 0, "valid CI collect")
+        reject("collect", "--plan-file")
+        for key in ("OS32_CI_BASE", "OS32_JOB_RESULTS"):
+            with patch.dict(ci.os.environ, {key: ""}):
+                reject("collect", "requires", "--plan-file", plan)
+        for value in (None, "!", "[]", json.dumps([early, early]), json.dumps([late])):
+            with patch.dict(split, x86_early=value):
+                check(gather() == 2, "invalid early output")
+        with patch.dict(jobs["artifacts"]["outputs"], name=""):
+            check(gather() == 2, "empty product name")
+        for job in ("plan", "checks-x86-early", "checks-x86-late"):
+            with patch.dict(jobs[job], result="cancelled"):
+                check(gather() == 2, f"cancelled {job}")
+        with (patch.dict(jobs["artifacts"], result="failure"),
+              patch.dict(jobs["checks-x86-late"], result="skipped")):
+            check(gather() == 2, "failed product build")
+            errors = json.loads((out / "summary.json").read_text())["errors"]
+            for job in ("artifacts", "checks-x86-late"):
+                check(any(job in error for error in errors), f"missing {job} error")
+        original = plan.read_bytes()
+        plan.unlink()
+        check(gather() == 2, "missing plan")
+        plan.write_bytes(original)
+        bundle = out / f"bundle-{late}.json"
+        data = json.loads(bundle.read_text())
+        bundle.unlink()
+        check(gather() == 2, "missing late bundle")
+        (out / "bundle-all.json").write_text(json.dumps(data))
+        check(gather() == 2, "bundle-all substitution")
+        (out / "bundle-all.json").unlink()
+        data["identity"]["attempt"] += "0"
+        bundle.write_text(json.dumps(data))
+        check(gather() == 2, "wrong attempt")
+        data["identity"]["attempt"] = data["identity"]["attempt"][:-1]
+        data["records"][0]["mutations"].clear()
+        bundle.write_text(json.dumps(data))
+        check(gather() == 1, "missing mutation")
+        data["records"].pop()
+        bundle.write_text(json.dumps(data))
+        check(gather() == 1, "missing row")
 
 
 def verify_plan_files(rows, root):
@@ -1111,6 +1307,8 @@ def verify(config):
               and item["mutations"]["unexpected_failure"]["reason"] == "unexpected_failure diagnostic",
               "failure evidence or reason missing")
         workflow = yaml.safe_load(Path(".github/workflows/restructure-check-bundle.yml").read_text())
+        verify_x86_workflow(workflow)
+        verify_x86_ci(root)
         uploads = [step["with"]["path"].splitlines() for job in workflow["jobs"].values()
                    for step in job["steps"] if step.get("uses", "").startswith("actions/upload-artifact@")]
         check(["${{ steps.temp.outputs.dir }}/results/bundle-*.json", "${{ steps.run_checks.outputs.failure_logs }}",

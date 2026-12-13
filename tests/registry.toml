@@ -17,6 +17,7 @@ mutations = [{ id = "ppc_core_missing_iso", config = "core", when = "after_build
 
 [[check]]
 id = "x86_media_build"
+pc98_distribution = ["pc98"]
 x86_seconds = { pc98 = 2 }
 spec = { path = "docs/design/tools/checks/tests_v2.md", section = "配布物と再生成の合否" }
 subsystem = "infra"

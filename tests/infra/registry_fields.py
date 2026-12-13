@@ -28,6 +28,14 @@ def verify(config):
     root = Path.cwd()
     rows = load(root)
     host = next(row for row in rows if row["id"] == "registry_fields")
+    media = next(row for row in rows if row["id"] == "x86_media_build")
+    for invalid in ("pc98", [], [1], ["pc98", "pc98"], ["core"]):
+        try:
+            validate([dict(media, pc98_distribution=invalid)], root)
+        except ValueError as exc:
+            if str(exc) == "invalid pc98_distribution":
+                continue
+        raise Failure("invalid pc98_distribution accepted")
     marked = dict(host, parallel_mutations=True)
     validate([marked], root)
     for changes in (dict(environment="linux-x86-cross"), dict(arch={"x86": ["local"]}),

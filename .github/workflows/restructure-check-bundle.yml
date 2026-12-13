@@ -91,6 +91,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends qemu-system-ppc seabios || { sudo apt-get update && sudo apt-get install -y --no-install-recommends --fix-missing qemu-system-ppc seabios; }
       - id: run_checks
         env:
+          OS32_CI_BUNDLE: "1"
           OS32_KAPI_CACHE: ${{ steps.temp.outputs.dir }}/kapi-targets
         run: python3 -B -m tests.infra.ci run --bundle "$BUNDLE" --mutate --gate "$GATE" --output "$RUNNER_TEMP/results" --github-output "$GITHUB_OUTPUT" --plan-file "$RUNNER_TEMP/planned/plan.json"
       - uses: actions/upload-artifact@v4

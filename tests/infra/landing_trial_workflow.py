@@ -26,8 +26,8 @@ def verify_image(output):
     row = dict(id="last", subsystem="infra", gates=["push"], mutations=[], sources=[],
                arch={"ppc": ["test"]}, level="L4", environment="qemu-ppc")
     image = "ghcr.io/ske-studio/os32-ci@sha256:" + "a" * 64
-    jobs = {job: dict(result="skipped") for job in ("artifacts", "powerpc", "checks-host", "checks-x86")}
-    jobs.update({"plan": dict(result="success", outputs=dict(ci_image=image)), "checks-ppc": dict(result="success")})
+    jobs = {job: dict(result="skipped") for job in ("artifacts", "powerpc", "checks-host", "checks-x86-early", "checks-x86-late")}
+    jobs.update({"plan": dict(result="success", outputs=dict(ci_image=image, x86_early="[]", x86_late="[]")), "checks-ppc": dict(result="success")})
     selected = dict(entries=[["last", "test"]], skipped={}, omitted_products={}, pc98="none", powerpc=[])
     with (patch.object(ci, "load", return_value=[row]), patch.object(ci, "snapshot"),
           patch.object(ci, "Inventory"), patch.object(ci, "comparison", return_value=selected),

@@ -43,8 +43,15 @@ def make(*args):
     run("make", "-j" + os.environ.get("OS32_BUILD_JOBS", "8"), *args)
 
 
-def distributed(config):
+def product_directory(config):
     directory = os.environ.get("OS32_PRODUCT_DIR")
+    if config == "pc98" and not directory and os.getenv("OS32_CI_BUNDLE") == "1":
+        raise Failure("missing PC-98 distribution in CI bundle")
+    return directory
+
+
+def distributed(config):
+    directory = product_directory(config)
     if not directory:
         return None
     name = "pc98" if config == "pc98" else (
@@ -78,7 +85,7 @@ def ppc_verify(config):
 
 
 def x86_build(config):
-    product = distributed(config)
+    product = distributed("pc98")
     if product:
         OUT.mkdir(parents=True, exist_ok=True)
         FD.mkdir(exist_ok=True)
@@ -124,13 +131,13 @@ def verify_archive(archive_path, manifest):
 
 
 def x86_verify(config):
+    public = bool(product_directory("pc98"))
     sys.path.insert(0, str(Path("tools").resolve()))
     from fd_reader import d88_to_raw, fat12_files
     from mkpkg import expand_plan, load_plan, read_pkg
     host = Path(".check-stage/hostdrv")
     for path in [OUT / n for n in ("vmkernel.lz4", "kernel.map", "kernel.elf", "deploy-set.json")]:
         require(path)
-    public = bool(os.environ.get("OS32_PRODUCT_DIR"))
     iso = "os32_install.iso" if public else "os32_install_pc98dev.iso"
     require(FD / iso)
     for name in ("os32_boot.d88", "os32_boot.img", "os32_boot144.img"):
