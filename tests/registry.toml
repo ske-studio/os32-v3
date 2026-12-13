@@ -15031,6 +15031,24 @@ mutations = [
 ]
 
 [[check]]
+id = "devres_contract"
+x86_seconds = { pc98 = 3 }
+spec = { path = "docs/decisions/settings/DEVICE_RESERVATION_DESIGN.md", section = "今の main への埋め直し (2026-12-13)" }
+subsystem = "system"
+level = "L2"
+sources = ["sys/include/device_reservation.h", "sys/include/types.h", "sys/include/callconv.h", "tests/support/fixtures/install_replace/start.S", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/kselftest/devres_contract.c", "tests/support/kselftest_host.py", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "予約ヘッダを単独で二重に読み、上限 6、成功と負の 7 値、BDF 0 と 0xffff の装置キー・通常群、固定群の値と区別を確認する"
+limits = "内部定数だけを照合する。台帳への予約、PCI の読出し、固定群への合流判定は扱わない"
+gates = ["push", "main"]
+mutations = [
+ { id = "devres_short_set", config = "pc98", when = "after_build", replace = "sys/include/device_reservation.h", old = "DEVRES_MAX_DEVICE_RES 6U", new = "DEVRES_MAX_DEVICE_RES 5U", fail = "devres:set capacity" },
+ { id = "devres_group_alias", config = "pc98", when = "after_build", replace = "sys/include/device_reservation.h", old = "0x20000U", new = "0x10000U", fail = "devres:PCI group" },
+ { id = "devres_conflict_code", config = "pc98", when = "after_build", replace = "sys/include/device_reservation.h", old = "DEVRES_E_CONFLICT = -6", new = "DEVRES_E_CONFLICT = -5", fail = "devres:conflict code" }]
+
+[[check]]
 id = "dma_pool_bounds"
 x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/kdebug/KSELFTEST_SPLIT_DESIGN.md", section = "2. ホストで動かす実装と変異" }
