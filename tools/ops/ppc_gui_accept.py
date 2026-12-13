@@ -9,7 +9,7 @@ import subprocess
 import sys
 import time
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'ppc'))
 from run import QMP, ROM, require
@@ -66,24 +66,47 @@ class Trial:
             require(image.size == (800, 600), 'unexpected framebuffer size')
             return image.convert('RGB')
 
-    def check(self, name, samples):
+    def check(self, name, samples, region=None, pointer=False):
         def matches():
             image = self.capture(name)
             pixels = {f'{x},{y}': image.getpixel((x, y)) for x, y in samples}
             self.result['pixels'][name] = pixels
+            if region:
+                x, y, expected = region
+                box = (x, y, x + expected.width, y + expected.height)
+                diff = ImageChops.difference(image.crop(box), expected)
+                if pointer:
+                    # The stationary WM cursor is 10x16 at (319,199).
+                    diff.paste(0, (319 - x, 199 - y, 329 - x, 215 - y))
+                pixels.update(box=box, diff=diff.getbbox())
+                if pixels['diff']:
+                    return False
             return all(image.getpixel(point) == color for point, color in samples.items())
         self.wait(matches, name + ' pixels', 3)
 
     def prompt(self, name, top, reference=None):
         # Seven 8x16 cells ("OS32:/$"), excluding the blinking cursor.
+        previous = None
+
         def visible():
+            nonlocal previous
             image = self.capture(name)
             glyphs = image.crop((0, top, 56, top + 16))
             if {c for _, c in glyphs.getcolors(3) or []} != {(0, 0, 0), (255, 255, 255)}:
                 return None
-            if reference is None or glyphs == reference:
-                self.result['pixels'][name] = {'prompt_y': top}
-                return glyphs
+            if reference is None:
+                # Output arrives a cell at a time. Require ink above the
+                # underline cursor in all seven cells and a stable capture.
+                if any(not glyphs.crop((x, 0, x + 8, 14)).getbbox()
+                       for x in range(0, 56, 8)):
+                    return None
+                if glyphs != previous:
+                    previous = glyphs
+                    return None
+            elif glyphs != reference:
+                return None
+            self.result['pixels'][name] = {'prompt_y': top}
+            return glyphs
         return self.wait(visible, name + ' prompt')
 
     def run(self):
@@ -91,28 +114,35 @@ class Trial:
         self.seen(r'Loading /bin/gshell\.bin', 60)
         x, y, w, h = self.seen(r'M2 CREATE (\d+) (\d+) (\d+) (\d+)')
         self.seen('M2 PAINT')
-        points = [(x + dx, y + dy) for dx, dy in
-                  ((31, 32), (32, 31), (32, 32), (63, 63), (64, 63), (63, 64))]
-        require((w, h) == (176, 74), 'initial client geometry')
-        self.check('paint', {**dict.fromkeys(points, white), (x - 2, y - 20): black,
-                             (x + 100, y - 10): (0, 0, 168)})
+        require((x, y, w, h) == (232, 170, 176, 74), 'initial client geometry')
+        blue = (0, 0, 168)
+        client = Image.new('RGB', (w, h), white)
+        square = (32, 32, 64, 64)
+        self.check('paint', {(x - 2, y - 20): black, (x + 100, y - 10): blue},
+                   (x, y, client), pointer=True)
         self.key('a', True)
-        self.seen('M2 PARTIAL COMMIT')
-        part = dict.fromkeys(points, white)
-        part[points[2]] = part[points[3]] = black
-        self.check('partial', part)
+        self.seen('M2 CLIP')
+        client.paste(blue, square)
+        self.check('clip', {}, (x, y, client), pointer=True)
         self.key('a', False)
+        self.seen('M2 PARTIAL COMMIT')
+        client.paste(black, square)
+        self.check('partial', {}, (x, y, client), pointer=True)
+        self.key('a', True)
         rect = self.seen(r'M2 RESIZE (\d+) (\d+) (\d+) (\d+)')
+        self.key('a', False)
         require(rect == (x, y, 240, 120), 'resize geometry')
-        extended = {(x + 239, y + 119): white, (x + 241, y + 119): black}
-        self.check('resize', {**dict.fromkeys(points, white), **extended})
+        client = Image.new('RGB', (240, 120), white)
+        frame = {(x + 241, y + 119): black}
+        self.check('resize', frame, (x, y, client), pointer=True)
         self.wait(lambda: any(m['current'] and m['name'] == 'QEMU HID Mouse'
                               for m in self.q.call('query-mice')), 'USB mouse')
         button = {'type': 'btn', 'data': {'button': 'left', 'down': True}}
         self.q.call('input-send-event', {'events': [button]})
         self.seen('M2 HELD')
         self.seen('M2 REDRAW')
-        self.check('redraw', {**part, **extended})
+        client.paste(black, square)
+        self.check('redraw', frame, (x, y, client), pointer=True)
         self.q.call('device_del', {'id': 'mouse'})
         self.seen(r'USB DETACH addr=\d+')
         self.seen(r'USB RELEASE kind=1 src=\d+')
@@ -123,6 +153,11 @@ class Trial:
         self.seen('M2 STOP ABORTED')
         self.key('pause', False)
         self.key('ctrl', False)
+        desktop = Image.new('RGB', (244, 142), (0, 144, 168))
+        self.check('stop', {}, (x - 2, y - 20, desktop), pointer=True)
+        self.key('a', True)
+        self.seen('M2 DESKTOP ACK')
+        self.key('a', False)
         self.seen('C-GUI completed m2')
         self.seen(r'/bin/gshell\.bin returned 0')
         self.seen(r'Loading /sys/shell\.bin')
@@ -134,11 +169,17 @@ class Trial:
         prompt = self.prompt('shell', 176)
         self.type_line('/bin/guiprob.bin full')
         self.seen('M2 FULLSCREEN')
-        self.check('fullscreen', {(10, 100): white, (780, 580): white,
-                                  (200, 150): black, (599, 449): black})
+        # The first 64 rows are reserved for the boot indicator.
+        screen = Image.new('RGB', (800, 600), white)
+        screen.paste(black, (200, 150, 600, 450))
+        self.check('fullscreen', {}, (0, 64, screen.crop((0, 64, 800, 600))))
         self.key('x', True)
         self.seen('M2 CLOSED')
         self.key('x', False)
+        self.prompt('closed', 176, prompt)
+        self.key('z', True)
+        self.seen('M2 LEAVING')
+        self.key('z', False)
         self.type_line('/bin/guiprob.bin cui')
         self.seen('M2 CUI')
         self.prompt('cui', 240, prompt)

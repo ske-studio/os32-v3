@@ -1,26 +1,65 @@
 # PowerMac の GUI ゲスト受入
 
-[詳細8 の M2-統合](../../decisions/gui/GFX_LIB2_D8_DESIGN.md) を手元で確かめる。
-製品の出力と分けて、受入用の gshell と guiprob を入れた像を組む。
-リポジトリの直下で実行する。Python 3、Pillow と QEMU の PowerPC 版が要る。
+[詳細8 の M2-統合](../../decisions/gui/GFX_LIB2_D8_DESIGN.md) を確かめる。
+製品の ISO には試行用の guiprob が入らないため、受入用の gshell と guiprob を別の出力先に組む。
+
+## 候補の ISO と pc98emu への受け渡し
+
+依頼元は候補の完全な SHA を `candidate` に設定する。候補のクリーンな作業木の直下で、
+[ビルド環境と週次の実行条件](../../08_build.md) §8-4 に従い、両クロスツール
+(`CROSS_DIR`、`PPC_CROSS_DIR`)、Rust、フォント、媒体用ツールを揃える。
+pc98emu で組む場合も同じ手順を使う。
 
 ```sh
+set -e
+test "$(git rev-parse HEAD)" = "$candidate"
+test -z "$(git status --porcelain)"
 d=build/out/ppc-gui
 make -j6 ARCH=ppc PLATFORM=powermac IMAGE=powermac KB_OUT=$d PPC_USER_OUT=$d/user PPC_C_GUI=1 PPC_GUI_TRIAL=m2 KB_ROOT_BINS=$d/user/c-gui/guiprob.bin $d/boot.iso
-python3 -B tools/ops/ppc_gui_accept.py --iso "$d/boot.iso" --out "$TMPDIR/guest"
+sha256sum "$d/boot.iso"
 ```
 
-mac99 の 7450、7455 を順に 1 台ずつ起動する。片方だけなら `--cpu 7450` または
-`--cpu 7455` を付ける。CPU ごとに新しい出力先を使う。
+PM は依頼番号、候補 SHA、専用の `boot.iso` の受け渡し先と上で得た SHA-256 を
+pc98emu に伝える。通常の起動確認用の媒体と区別する。受け手は同じ候補の作業木で、
+`iso` に受領した ISO のパス、`expected` に依頼の SHA-256 を設定する。
+手元で続けて試す場合も、組んだ ISO とその値を使う。
 
-- 親の guiprob が窓を持つ子を起動する。初回の PAINT で白く塗る。USB の A を押したら
-  32×32 だけ無効にし、面全体の黒塗りを PAINT 矩形でクリップして COMMIT する。矩形の内側だけが黒に変わることを見る。
-  A を放すと client を 240×120 に広げる。確定の Configure と PAINT、拡張した部分の表示を確かめる。
-- 左ボタンを押したままマウスを外す待ちに入る。再描画を撮ってから QMP で外し、
-  キーボードだけが残りボタンが解放されたことを確かめる。Ctrl と Pause で STOP を送り、
-  親で子の終了種別が EXEC_KIND_ABORTED になったことを確かめる。
-- CUI に移ったら Esc でリモートシェルを抜け、`/bin/guiprob.bin full` を打って単独で全画面を開く。白地に黒い矩形を撮り、
-  x で閉じて `/bin/guiprob.bin cui` が実行できることと、次のプロンプトの画素が全画面の前と一致することを確かめる。
+WSL の実行には Python 3、Pillow、QMP の PNG 採取に対応する `qemu-system-ppc`、
+seabios、`/usr/share/qemu/openbios-ppc` とディスク上の書き込み可能な `TMPDIR` が要る。
+pc98emu では依頼間と週次を合わせた QEMU の上限 2 本のうち 1 枠を実行者が確保する。
+`acc.sh` の PowerMac 段など 2 本を使う間は待つ。週次と共通の
+`~/art/tools/.qemu.lock` を使い、次の台本の起動に `flock ~/art/tools/.qemu.lock` を前置する。
+台本は mac99 の 7450、7455 を順に 1 本ずつ走らせる。終了後に枠を返す。
 
-`--out` の下の CPU 名のディレクトリに判定と観測値 (result.json)、各段の PNG、
-serial.log と qemu.log を残す。判定に失敗すると終了値は 1 で、可能なら failure.png も残す。
+```sh
+set -e
+test "$(git rev-parse HEAD)" = "$candidate"
+printf '%s  %s\n' "$expected" "$iso" | sha256sum -c -
+out=$(mktemp -d "${TMPDIR:?}/m2.XXXXXX")
+echo "$out"
+python3 -B tools/ops/ppc_gui_accept.py --iso "$iso" --out "$out"
+```
+
+片方だけなら `--cpu 7450` または `--cpu 7455` を付ける。CPU ごとの出力先は毎回新しくする。
+両 CPU の合否、`result.json` の SHA-256 と証跡の所在を依頼番号、候補 SHA とともに返す。
+
+## 判定
+
+- 子の guiprob は初回の PAINT で 176×74 のクライアントを白く塗る。A を押すと全面を無効にし、
+  全面への青塗りを (32,32) から 32×32 にクリップして全面を COMMIT する。
+  A を放すと同じ 32×32 だけを無効にし、試験用に矩形外も含めて私有面全体を黒く塗る。
+  部分 COMMIT で青だけが黒に変わり、矩形外の白が残ることを確かめる。
+- 再び A を押すと 240×120 に広げる。確定 Configure の画面座標と寸法を WIN_CLIENT_RECT と照合し、
+  PAINT の矩形と右・下の拡張域を含む白地を確かめる。左ボタンを押したまま 32×32 を黒く再描画し、
+  撮影後に QMP でマウスを外す。キーボードだけが残りボタンが解放されたことを確かめる。
+- Ctrl と Pause で STOP を送る。親が EXEC_KIND_ABORTED を確認し、WM を動かす。
+  枠を含む旧窓全体がデスクトップ色に戻った画像を採ってから A で CUI へ進む。
+  ここまでの各領域は静止ポインタ (319,199) の 10×16 だけを除き、全画素を比較する。
+- Esc でリモートシェルを抜け、`/bin/guiprob.bin full` を実行する。800×600 の上端の保護行 64 行を除き、
+  白地と (200,150) から 400×300 の黒矩形を全画素で照合する。x で明示的に閉じる。
+  `M2 CLOSED` の後、子が z を待つ間に、起動前のプロンプト 56×16 と同じ画素が戻ることを確かめる。
+  z で子を終了させ、`/bin/guiprob.bin cui` が実行でき、次のプロンプトも一致することを確かめる。
+
+CPU 名のディレクトリに判定と観測値 (result.json)、各段の PNG、serial.log と qemu.log を残す。
+領域の `box` は画面座標、`diff` は領域内の不一致を囲む矩形 (一致なら null)。判定に失敗すると
+終了値は 1 で、可能なら failure.png も残す。

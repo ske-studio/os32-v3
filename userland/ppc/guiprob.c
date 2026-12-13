@@ -154,10 +154,11 @@ extern void os32gui_clear_base_clip(void);
 extern int os32gui_invalidate(u32 window, GuiRect16 rect);
 extern int os32gui_win_resize(u32 window, int w, int h);
 
-static int paint(u32 id, GuiRect16 area, GuiRect16 fill, int color, int resized)
+static int paint(u32 id, GuiRect16 area, GuiRect16 clip, GuiRect16 fill,
+                 int color, const GuiRect16 *resize)
 {
     GuiEvent events[GUI_RING_CAPACITY];
-    int configured = 0;
+    int configured = !resize;
     for (;;) {
         if (os32gui_wait(1) < 0) return 0;
         int n = os32gui_poll(events, GUI_RING_CAPACITY, NULL, NULL);
@@ -166,13 +167,15 @@ static int paint(u32 id, GuiRect16 area, GuiRect16 fill, int color, int resized)
             GuiEvent *e = &events[i];
             if (e->window != id) continue;
             GuiRect16 r = e->payload.rect;
-            if (e->kind == GUI_EV_CONFIGURE && !e->sub &&
-                r.w == area.w && r.h == area.h) configured = 1;
+            if (resize && e->kind == GUI_EV_CONFIGURE && !e->sub) {
+                if (memcmp(&r, resize, sizeof(r))) return 0;
+                configured = 1;
+            }
             if (e->kind != GUI_EV_PAINT) continue;
-            if ((resized && !configured) || memcmp(&r, &area, sizeof(r))) return 0;
+            if (!configured || memcmp(&r, &area, sizeof(r))) return 0;
             u32 surface = os32gui_window_surface(id);
             if (!surface) return 0;
-            if (os32gui_set_base_clip(surface, r)) return 0;
+            if (os32gui_set_base_clip(surface, clip)) return 0;
             os32gui_fill_rect(surface, fill, color << 8);
             os32gui_clear_base_clip();
             return os32gui_commit(id) == 0;
@@ -192,21 +195,30 @@ static int window_trial(void)
     api->serial_puts(line);
     GuiRect16 all = {0, 0, r.w, r.h};
     GuiRect16 part = {32, 32, 32, 32};
-    if (!paint(id, all, all, GUI_COLOR_WINDOW, 0)) return 42;
+    if (!paint(id, all, all, all, GUI_COLOR_WINDOW, NULL)) return 42;
     api->serial_puts("M2 PAINT\n");
     while (!api->kbd_is_pressed(0x1d))
         if (os32gui_wait(1) < 0) return 43;
 
-    /* Request a full fill. The PAINT clip and COMMIT must limit it to part. */
-    if (os32gui_invalidate(id, part) || !paint(id, part, all, GUI_COLOR_TEXT, 0)) return 44;
-    api->serial_puts("M2 PARTIAL COMMIT\n");
+    /* Issue the whole client so COMMIT cannot hide a leaking clip. */
+    if (os32gui_invalidate(id, all) ||
+        !paint(id, all, part, all, GUI_COLOR_TITLE_ACTIVE, NULL)) return 44;
+    api->serial_puts("M2 CLIP\n");
     while (api->kbd_is_pressed(0x1d))
+        if (os32gui_wait(1) < 0) return 45;
+
+    /* Deliberately blacken even the unissued area on the private surface.
+     * Only the blue square may turn black on screen. */
+    if (os32gui_invalidate(id, part) ||
+        !paint(id, part, all, all, GUI_COLOR_TEXT, NULL)) return 44;
+    api->serial_puts("M2 PARTIAL COMMIT\n");
+    while (!api->kbd_is_pressed(0x1d))
         if (os32gui_wait(1) < 0) return 45;
 
     all = (GuiRect16){0, 0, 240, 120};
     int rc = os32gui_win_resize(id, all.w, all.h);
     if (rc || os32gui_win_client_rect(id, &r) || r.w != all.w || r.h != all.h ||
-        !paint(id, all, all, GUI_COLOR_WINDOW, 1)) return failed("resize", rc, 46);
+        !paint(id, all, all, all, GUI_COLOR_WINDOW, &r)) return failed("resize", rc, 46);
     snprintf(line, sizeof(line), "M2 RESIZE %d %d %d %d\n", r.x, r.y, r.w, r.h);
     api->serial_puts(line);
     IN2_MouseState state;
@@ -217,7 +229,7 @@ static int window_trial(void)
     int redrawn = 0;
     while (api->mouse_available()) {
         if (!redrawn) {
-            if (os32gui_invalidate(id, part) || !paint(id, part, part, GUI_COLOR_TEXT, 0))
+            if (os32gui_invalidate(id, part) || !paint(id, part, part, part, GUI_COLOR_TEXT, NULL))
                 return 48;
             api->serial_puts("M2 REDRAW\n");
             redrawn = 1;
@@ -240,6 +252,14 @@ static int stop_trial(void)
     if (api->exec_last_result(&kind, &code) || kind != EXEC_KIND_ABORTED)
         return failed("window exit", rc, 52);
     api->serial_puts("M2 STOP ABORTED\n");
+    /* Let the WM present the vacated desktop before gshell switches to CUI. */
+    if (os32gui_shlib_init(api) < 0 || os32gui_client_init() < 0) return 55;
+    do {
+        if (os32gui_wait(1) < 0) return 55;
+    } while (!api->kbd_is_pressed(0x1d));
+    api->serial_puts("M2 DESKTOP ACK\n");
+    while (api->kbd_is_pressed(0x1d))
+        if (os32gui_wait(1) < 0) return 55;
     return 0;
 }
 
@@ -262,6 +282,9 @@ static int fullscreen_trial(void)
     int close_rc = gfx2_draw_close(g);
     if (rc || close_rc) return failed("fullscreen", rc ? rc : close_rc, 54);
     api->serial_puts("M2 CLOSED\n");
+    /* Keep exec teardown out of the close observation. */
+    while (api->kbd_getchar() != 'z') {}
+    api->serial_puts("M2 LEAVING\n");
     return 0;
 }
 #endif
