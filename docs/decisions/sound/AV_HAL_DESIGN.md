@@ -789,7 +789,7 @@ u32 snd2_fmq_drain(SND2_FmQ *q, SND2_FmEv *out, u32 max);
 | IA | F1・N1〜N7・D1・D2・K2・G1・E1・R0a〜R0c | in2_test (新) のシリアルの出力・gshell の配送の記録 | 13-2 の入力の行が全部・av_no_weak.sh IA が 0・WM の既存の試験 (KBD_NAV・STOP) が退行しない |
 | IS | S1〜S9・K1・E1 | snd2_test・pcm_play (v1)・/api/sound の取得 | 13-2 の音の行が全部・既存の PCM の試験 (TASK_PCM_CS4231 の E 系) が v1 のまま通る |
 | IP | P0〜P5 | PC-98 の in2_test と実機 USB | [P1 の受入条件](#p1-の受入条件)を満たし、[IP の受入条件](#ip-の受入条件)の全操作に合格 |
-| IL | L1〜L7・Q1・V1〜V6・IS・[LD1〜LD4](SNDL_LOAD_DESIGN.md) | sndl_test・DOS の FM のゲーム 1 本 | 13-2 の IL の行 |
+| IL | L1〜L6・Q1・V1〜V6・IS・[LD1〜LD4](SNDL_LOAD_DESIGN.md) | sndl_test・DOS の FM のゲーム 1 本 | 13-2 の IL の行 |
 
 #### P1 の受入条件
 

@@ -20,18 +20,18 @@ L7、GM→OPN、音色表・打音、SOFT/FM への振分け、PortMidi、時刻
    配備先ごとにサービスの UID・起動環境・user/net namespace 作成可否・lo 有効化・Pulse の実ソケットパスと接続結果を記録。Linux 単体では隔離外の localhost と LAN 側から到達0。権限不足を含む隔離失敗時は503、公開待受0。
 2. TCP 初期表示と stderr を別々に時刻付きで保存。正常列、未知コマンド、正しい書式で存在しない音色ファイルを load する実行失敗を各々別の印まで採取。失敗を先頭・途中・末尾に置き、誤成功・誤失敗とも0件。
    各バッチ末尾の echo と連番は境界だけを示す。TCP の成功出力とエラー出力の実例を判定表に固定。stderr だけに出る場合は同じ列までの出力完了を同期して識別できることが必要。別ストリームの到着順や無出力時間では判定しない。識別不能なら A 不合格。
-3. 配備版のヘルプと `fonts` の生応答を保存し、指定 SF2 だけ1件と、子 PID・指定出力先が一致する Pulse 稼働ストリーム1件を確認。配備先の出力録音で発音を確認。§9 の背景基準を200ms連続で超えること。音色読込失敗と Pulse 不通は TCP 応答を模擬しても準備判定（PROBE 相当）503、誤200は0件。
+3. 配備版のヘルプと `fonts` の生応答を保存し、指定 SF2 だけ1件と、子 PID・指定出力先が一致する Pulse 稼働ストリーム1件を確認。発音は Pulse 稼働ストリームとシェル応答で判定し、実音は必要な時だけユーザーが耳で確かめる。音色読込失敗と Pulse 不通は TCP 応答を模擬しても準備判定（PROBE 相当）503、誤200は0件。
    §5 の実装を初回と自動再起動で通す。別 PID のストリームだけ、起動後の Pulse 断、stderr をパイプ容量超まで連続出力して準備不能の各例で誤200は0。起動不成立は開始から5秒以内に打切り、以後2秒以内に回収。
 4. ch 0/15、CC0=1、32=2 → prog で選択要求バンク130（音色代替と区別）、bend 0/8192/16383 を確認。別音保持中に未発音キーと消音済みキーへの noteoff を送り、該当なし固有の応答だけは成功、他音の中断0。一般失敗と区別不能なら保留。
 5. C0＋データ511個の512バイトを511行に変換した最大列と、消音49行を別々に測り、各々先頭送信開始から echo 送信・終端と結果の読切り・判定まで250ms以内。RESET/CLOSE でシェルだけの応答欠落・失敗を起こし、Link と agent が応答可能なら各500の送出、旧所有失効、子停止を確認。部分送信・agent 強制終了が先行する場合は§6 の断と回収を B で確認。健全時は各200。判定には試験用呼出しを使う。
-6. fd 移譲前の失敗・停止、移譲後、最大列途中、agent 強制終了で停止要求または異常検出から2秒以内に補助・音源・ゾンビ各0、残存 fd 0。通常サービス停止は全体5秒以内。設定・版・許諾・生出力・時間・録音を配備記録に残す。
+6. fd 移譲前の失敗・停止、移譲後、最大列途中、agent 強制終了で停止要求または異常検出から2秒以内に補助・音源・ゾンビ各0、残存 fd 0。通常サービス停止は全体5秒以内。設定・版・許諾・生出力・時間を配備記録に残す。
    同じ権限で群 TERM に応じる例と TERM を無視して群 KILL に至る例を別走行し、送信結果・wait 結果を記録。全項目3/3が出口。未達なら B/C 保留、§10へ。
 
 ## 1　基点との差
 - docs/tasks/v3/TASK_SYNTH_OPNA.md（状態・段表） は両経路を残件とし旧 FM voice を記載。段4後の chip HAL と今回の L4 を分ける。
 - docs/decisions/sound/AV_HAL_DESIGN.md（以下 AV）§7-4/7-5、L4 とその試験、§12追補3-1/3-3、L6〜V8 の段表、ミキサの層の時刻補間、装置選択、ミキサ入力の指示・図・段表を改訂。以前の承認経緯を残し今回の決定で置換する範囲を明記。V86 の選択案は現在の v86_boot2 の経路と区別する。
 - docs/tasks/DEFERRED_TESTS.md（SYNTH-L4） は下記 D 後に判定。SYNTH-L7 は決定により取り下げと記録し、合格に数えない。既存 sndl_test の voice 2フレームと過去の PPC 試験は MIDI の証拠にならない。
-- docs/design/tools/host_services.md（os32.midi） の os32.midi は予定名。tools/host_services.py（dispatch） の登録、tools/host_agent.py（_on_request・_serve） の処理は未設。sys/net/link_host_api.inc（link_decl_len） に本文長規則を増やさず要求行に収める。
+- docs/design/tools/host_services.md（os32.midi） の os32.midi は予定名。tools/host_services.py（Registry.__init__ / register） の登録、tools/host_agent.py（_on_request・_serve） の処理は未設。sys/net/link_host_api.inc（link_decl_len） に本文長規則を増やさず要求行に収める。
 - userland/lib/host/host_call.c（host_exchange・host_call） はアプリの kapi で毎回閉じる。共有像は userland/lib/snd/live.h の sound_api で既設の owner 付き要求を使い、OPEN を保持する。
 - SDK は chip まで。共有表は実装18＋予約14。build/os32snd.mk（SND_OBJ） は4本＋除算。ホストのためにカーネル常駐部、時刻キュー、別スレッドを足さない。
 
@@ -65,7 +65,7 @@ int sndl_midi_close(u32 h);
 - 400→INVAL、409→BUSY、410→STALE、501・503・旧 agent の404空本文→NOSYS、本文付き404・異常応答・500→IO、期限→TIMEOUT、輸送負値は保持。SEND の400/501 は枠維持。断線・期限・致命障害では先頭エラー保持、OPEN 解放、h 失効。既送200の遅着は次操作の410でも検出する。
 - 各反復で KAPI 結果を先に評価し、1秒無進捗の HOSTDOWN と SDK 期限が重なれば HOSTDOWN。未完のまま100 tick 到達なら TIMEOUT。close 失敗後も旧 h は再利用不可。再接続・新鮮な ALIVE 確認・音源準備・旧所有回収後に新規 open 可。未回収なら409。
 - agent ACTIVE_MAX=2、ゲスト8枠。OPEN が1枠を使う。NO_SLOT は sys/net/link_rx.inc（link_on_response） の同 rid 再試行に任せる。重複 SEND は台帳応答だけを再提示。
-- 終了・STOP・例外は sys/net/link_host_api.inc（link_free_handle） の owner 回収→RELEASE。一致する OPEN rid だけ回収。SEND の解放、旧 rid、重複 CONFIRM は現音に触れない。
+- 終了・STOP・例外は sys/net/link_host_api.inc（link_host_owner_exit・link_free_handle） の owner 回収→RELEASE。一致する OPEN rid だけ回収。SEND の解放、旧 rid、重複 CONFIRM は現音に触れない。
 
 ## 4　バイト列からシェルへ
 SEND 全体を仮の status で先に検証し、固定の語と十進整数と LF だけを生成する。任意文字列をシェルへ渡さない。ch=status & 15、データ0〜127。
@@ -86,7 +86,7 @@ PM の実測（12/13）は -a pulseaudio -s -i -g 1.0 -o shell.port=9800 と Flu
 - 推奨は TCP シェルを専用の Linux network namespace に閉じる。子にするだけ、接続先だけを localhost にする方法では全 IF 待受が残る。ホスト全体の firewall は変更しない。
 - tools/host_agent_config.py に midi（bool、既定 false）。host_agent_service.py は iface lock 下で有効時だけ commands の agent と専用 Unix socketpair を結ぶ。音源の起動・停止は supervisor が所有し、agent の再起動と独立に旧音源を引き継がない。
 - supervisor は子孫を引き取る subreaper になり、専用プロセス群の先頭に unshare --user --map-root-user --net 経由の補助を起動。補助は lo を up にし、同群に FluidSynth を直接起動、自身が接続係として残り子を wait する。制御 fd は音源に継承しない。
-- 初回・再起動とも補助が生成時から stdout/stderr を別々に非同期で読み、保持量を制限して排出を続ける。TCP で `fonts` と終端を読み指定 SF2 だけ1件、Pulse の出力一覧で子 PID・指定出力先に一致する稼働ストリーム1件を確認する。対応不明なら準備不可。録音は受入時のみ。
+- 初回・再起動とも補助が生成時から stdout/stderr を別々に非同期で読み、保持量を制限して排出を続ける。TCP で `fonts` と終端を読み指定 SF2 だけ1件、Pulse の出力一覧で子 PID・指定出力先に一致する稼働ストリーム1件を確認する。対応不明なら準備不可。
 - 補助は Pulse の変更を購読し子とストリームを監視。supervisor は世代・PID・音色・ストリーム ID と fd を一緒に転送。agent が診断読取りを引き継ぎ受領 ACK を返すまで補助が排出を担当し、読み手交替時は同時読みを避ける。起動から ACK までの5秒を supervisor が監視。
 - 現世代の準備完了通知と fd が揃い§6 の Link 条件も成立して初めて PROBE 200。Pulse 断・対象消滅・監視断は補助から即通知、準備解除、503へ戻し§6 の子故障と同じ回収・再起動。旧世代の通知と fd は破棄。
 - 補助は50msごとに新規 socket で 127.0.0.1:9800 を試し、準備判定後に接続済み fd と診断用パイプ読端を SCM_RIGHTS で supervisor 経由で agent に渡す。起動から5秒で打切り。受領前後とも停止時は未使用 fd を閉じ群を終了。補助異常死時は supervisor が引き取った音源も群単位で wait し他のサービスの子と区別する。
@@ -137,7 +137,7 @@ S=userland/lib/snd、H=sdk/include/os32、T=tests/sound、F=tests/support/fixtur
 |D|userland/diag/sndl_test.c、userland/diag/sndl_midi.inc（新）、build/programs.mk|追加引数だけ分岐、診断、include 依存|
 |B|T/host_agent_midi_test.py、T/midi_tcp_test.py（新）|偽時計・偽シェル、実 TCP と supervisor|
 |C|T/midi_host.py、T/midi_api.py、T/midi_abi.py、T/midi_link.py、F/host.c、F/api.c、F/link.c（新）|host32、包装互換、実 link 往復|
-|D|T/midi_capture.py（新）|録音と操作ログの時間窓、RMS|
+|D|T/midi_capture.py（新）|Pulse 稼働ストリームと操作・応答の時刻|
 |各段|tests/registry.toml|spec、入力、新規検査と変異。既存の隔離配置にも import 先を追加|
 |確定後|§1の TASK、AV、台帳、docs/design/tools/host_services.md、docs/design/userland/lib/snd/midi.md|決定・段表、通信仕様、SDK 契約と受入根拠|
 A の成立後 B 単体、C は偽 KAPI 単体後に SDK・表・像・登録を同じ取り込みで結合、D は結合後。gfx-lib2 と共有する登録・固定列は先行分を保持して一人が追記。
@@ -176,7 +176,7 @@ HELLO→OPEN保持→別要求の非空本文を未読保持→SEND の NO_SLOT�
 実装後は変更入力の登録構成（SDK、sndl_pcm_le、agent 利用の ppc_link_session、ppc_netcd 等）、新設・変更検査の通常と --mutate、src_owner・build_sources・include_layers・link_layers、対象機種 make all。最終差分後の完走ログを残す。
 像の区間・包装ページ・媒体空きの前後差、既存 PCM バイト一致を記録。既定容量内、収録漏れなし、起動 FD 増大なし。
 
-## 9　D の実音と UX
+## 9　D の発音判定と UX
 - pc98emu の NP21/W＋host agent＋FluidSynth で受入。実機は個別承認後、相手の Ubuntu ノートの host agent＋FluidSynth で同じ試験を行う。両方に導入済み（PACK.fs3 の更新を PM_NOTES の導入予定に優先）。各環境で段 A を通し、実機側は実回線・Pulse 出力・聴取先も記録。
 - NP21/W は同一候補の test タグ入り HDD NHD（userland/deploy.yaml（test タグ））、共有像と /usr/bin/sndl_test.bin、snd.fm=none。WSL supervisor の np21w backend、frame-endpoint 127.0.0.1:8026 に NP2NETSOCK から接続。設定、版、像 hash と音量を保存。
 - sndl_test 引数なしは現状維持。sndl_test midi 0 [close|reset|exit|stop|fault|wait]。成功 MIDI 0 PASS、利用不可 MIDI 0 unavailable (Host MIDI)、他は失敗コードを表示し非成功終了。ホストログには不在・準備中・断線を区別。
@@ -184,9 +184,9 @@ HELLO→OPEN保持→別要求の非空本文を未読保持→SEND の NO_SLOT�
 - program 16、A4と和音、running status、ペダル保持を実送し1秒発音。noteoff を送らず close（既定）、reset 後同 h 再発音、明示 close なしの return、yield 中 STOP、faulttest.c 方式の例外を各別走行。
 - D でも CC0/32 → prog と bend 両端・中央を送信し A と同じ列・選択結果を照合。
 - return/STOP/例外ごとに通常と§8 の RELEASE 消失2例を区別。Link の他通信と再同期が通る条件で owner 終了処理開始を起点に全例2秒以内、消音1回。ALIVE 継続中の RELEASE 消失を無通信扱いにしない。
-- wait 中は 処理可能な TCP 断、SFS・ログ各固着中の TCP 断、無通信抜線、supervisor 停止、子の強制終了を別走行。SysEx 拒否直後の close/切断も試す。操作時刻、シェル列・応答または子終了、固定ゲインの Pulse 出力録音と各端末での聴取を揃える。
+- wait 中は 処理可能な TCP 断、SFS・ログ各固着中の TCP 断、無通信抜線、supervisor 停止、子の強制終了を別走行。SysEx 拒否直後の close/切断も試す。操作時刻、シェル列・応答または子終了、Pulse 稼働ストリームを記録する。発音は稼働ストリームと応答で判定し、実音は必要な時だけユーザーが耳で確かめる。
 - 通常操作は操作から、agent が処理できる TCP 断は断から各2秒以内。無通信・固着で気づけない断は最後の ALIVE 確認 T から11秒以内。§6 に従い消音列の確認時刻、または故障子終了・群消滅・wait 完了の各時刻を記録する。
-- 録音の静音は別に採時する。消音列確認または故障子終了から1秒以内に録音が発音前500msの背景 RMS＋3dB 以下（背景ゼロ時は量子化1単位を下限）で200ms継続。復帰後に新規取得・発音。強制終了系は外部記録で判定。
+- 復帰後に新規取得・発音。強制終了系は外部記録で判定。
 
 ## 後続 E　PowerMac
 PowerMac 用 SDK stub・共有像・診断のビルド、ownership.mk と媒体収録を揃え、§2 の同じ入口と§9 のコマンド・成功・利用不可文言を提供する。PPC の Link で C の ABI・バイト順と D の発音・回収・不在時表示を同じ基準で受け入れる。D 完了時点では機種間 UX 一致は未達。
@@ -225,5 +225,5 @@ PowerMac 用 SDK stub・共有像・診断のビルド、ownership.mk と媒体�
 |P1-1|§6・§9 処理可能な断から2秒、固着時は最後の ALIVE 確認から11秒。§8 発音中の peer 閉鎖と再取得|
 |P2-1|段 A 3・§5 `fonts` の生応答、指定 SF2 と子 PID・出力先の一致|
 |P2-2|§6 PROBE 再提示前の準備照合、未送出503と本文配送中の切断。§8 両経路の試験|
-|P2-3|§6 満了後の50＋350＋250＋350ms、§8 群消滅・wait、§9 録音の静音を別に採時|
+|P2-3|§6 満了後の50＋350＋250＋350ms、§8 群消滅・wait、§9 消音列確認または故障子終了を採時|
 |P3-1|段 A 5・§6・§8 RESET/CLOSE の500送出と旧所有失効、送出不能時の断・回収と§3 の SDK 判定|

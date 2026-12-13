@@ -3,12 +3,14 @@ import ctypes
 import json
 import os
 from pathlib import Path
+import queue
 import re
 import select
 import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 
 FONT = '/usr/share/sounds/sf2/FluidR3_GM.sf2'
@@ -18,8 +20,28 @@ COMMAND = ['/usr/bin/fluidsynth', '-n', '-a', 'pulseaudio', '-s', '-i',
 LIMIT = 65536
 
 
+# A stalled log consumer must never hold up group teardown.
+_logs = queue.Queue(maxsize=128)
+
+
+def write_logs():
+    while True:
+        data = _logs.get()
+        try:
+            while data:
+                data = data[os.write(2, data):]
+        except OSError:
+            pass
+
+
+threading.Thread(target=write_logs, daemon=True).start()
+
+
 def log(*args):
-    print(time.monotonic_ns(), *args, file=sys.stderr, flush=True)
+    try:
+        _logs.put_nowait((' '.join(map(str, (time.monotonic_ns(), *args))) + '\n').encode())
+    except queue.Full:
+        pass
 
 
 class Diagnostics:
@@ -56,13 +78,38 @@ class Shell(Diagnostics):
         self.stream = stream
         stream.setblocking(False)
         super().__init__(pipes)
+        self.lock = threading.Lock()
+        self.stopping = threading.Event()
+        self.reader = None
         self.serial = serial
         self.valid = True
+
+    def drain_pending(self):
+        with self.lock:
+            while ready := select.select(self.pipes, [], [], 0)[0]:
+                super().drain(ready)
+                if not self.budget:
+                    raise ValueError('incomplete diagnostics')
+            if not self.budget:
+                raise ValueError('incomplete diagnostics')
+
+    def monitor(self):
+        try:
+            while not self.stopping.is_set():
+                if select.select(self.pipes, [], [], .02)[0]:
+                    with self.lock:
+                        super().drain(select.select(self.pipes, [], [], 0)[0])
+                        if not self.budget:
+                            self.valid = False
+        except (OSError, EOFError):
+            self.budget = 0
+            self.valid = False
 
     def batch(self, lines, timeout=0.250):
         if not self.valid:
             raise EOFError('discard failed shell')
         self.valid = False
+        self.drain_pending()
         self.serial += 1
         marker = ('OS32END%d' % self.serial).encode()
         pending = memoryview(('\n'.join(lines) + '\necho ').encode() + marker + b'\n')
@@ -72,7 +119,8 @@ class Shell(Diagnostics):
             ready, writable, _ = select.select(
                 [self.stream, *self.pipes], [self.stream] if pending else [], [],
                 min(.05, remaining(deadline)))
-            self.drain(ready)
+            if any(fd in ready for fd in self.pipes):
+                self.drain_pending()
             if writable:
                 pending = pending[os.write(self.stream.fileno(), pending):]
             if self.stream in ready:
@@ -84,11 +132,15 @@ class Shell(Diagnostics):
                 if len(reply) > LIMIT:
                     raise ValueError('shell response overflow')
                 if not pending and reply.endswith(marker + b'\n'):
+                    self.drain_pending()
                     remaining(deadline)
                     self.valid = True
                     return bytes(reply[:-len(marker)-1])
 
     def close(self):
+        if self.reader:
+            self.stopping.set()
+            self.reader.join()
         self.stream.close()
         for fd in self.pipes:
             os.close(fd)
@@ -148,6 +200,7 @@ def serve(control, generation, watch):
         else:
             raise RuntimeError('FluidSynth exited')
         shell = Shell(stream, pipes)
+        shell.budget = diagnostics.budget
         fonts = shell.batch(['fonts'], 5)
         check_fonts(fonts)
         target = None
@@ -160,21 +213,9 @@ def serve(control, generation, watch):
             raise RuntimeError('monitor unavailable')
         meta = json.dumps([generation, child.pid, FONT, *target]).encode()
         socket.send_fds(control, [meta], [stream.fileno(), *pipes])
-        while True:
-            ready = select.select([control, *pipes], [], [], .05)[0]
-            shell.drain(ready)
-            if control in ready:
-                if control.recvmsg(16)[0] != b'ACK':
-                    return
-                break
-        stream.close()
-        child.stdout.close()
-        child.stderr.close()
-        control.sendmsg([b'READY'])
+        transferred = False
         while child.poll() is None and watch.poll() is None:
-            ready = select.select([control, watch.stdout], [], [], .05)[0]
-            if control in ready:
-                return
+            ready = select.select([control, watch.stdout, *pipes], [], [], .05)[0]
             if watch.stdout in ready:
                 event = os.read(watch.stdout.fileno(), 8192)
                 if not event:
@@ -183,6 +224,22 @@ def serve(control, generation, watch):
                 if any(b' on client ' not in line for line in event.splitlines()):
                     if pulse_stream(child.pid) != target:
                         return
+            if not transferred:
+                shell.drain_pending()
+            if control in ready:
+                if transferred or control.recvmsg(16)[0] != b'ACK':
+                    return
+                if pulse_stream(child.pid) != target:
+                    return
+                shell.drain_pending()
+                if child.poll() is not None or watch.poll() is not None:
+                    return
+                stream.close()
+                child.stdout.close()
+                child.stderr.close()
+                pipes = []
+                transferred = True
+                control.sendmsg([b'READY'])
     finally:
         control.close()
         if child.poll() is None:
@@ -229,8 +286,8 @@ class Supervisor:
             self.handoff(deadline)
             return self.probe()
         except (OSError, EOFError, ValueError) as error:
-            log('MIDI unavailable', error)
             self.stop()
+            log('MIDI unavailable', error)
             return 503
 
     def handoff(self, deadline, family=socket.AF_INET):
@@ -258,15 +315,17 @@ class Supervisor:
             if self.control.recvmsg(16)[0] != b'READY':
                 raise EOFError('monitor lost')
             remaining(deadline)
+            self.shell.reader = threading.Thread(target=self.shell.monitor, daemon=True)
+            self.shell.reader.start()
 
     def probe(self):
         if self.shell and self.shell.valid and self.process.poll() is None:
             ready = select.select([self.control, *self.shell.pipes], [], [], 0)[0]
             try:
-                self.shell.drain(ready)
+                self.shell.drain_pending()
                 if self.control not in ready and self.shell.budget:
                     return 200
-            except (OSError, EOFError) as error:
+            except (OSError, EOFError, ValueError) as error:
                 log('MIDI diagnostic failure', error)
         self.stop()
         return 503
@@ -282,7 +341,7 @@ class Supervisor:
             return
         group = self.process.pid
         start = time.monotonic()
-        for sig, delay in ((signal.SIGTERM, .5), (signal.SIGKILL, 1.99)):
+        for sig, delay in ((signal.SIGTERM, .250), (signal.SIGKILL, 1.99)):
             try:
                 os.killpg(group, sig)
                 log(group, sig.name, 'sent')
