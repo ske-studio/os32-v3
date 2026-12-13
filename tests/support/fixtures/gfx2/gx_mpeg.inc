@@ -1,6 +1,7 @@
 /* Enter through the SDK with a DRAW supplied by the device fixture. Submission,
  * registration and fence waiting use the same HAL as the raw control. */
 #include "userland/lib/gfx/v2/gx_internal.h"
+#include "os32_gfx2_mpeg.h"
 
 static u32 sdk_identities, sdk_wait_calls;
 static u32 sdk_draw_sid, sdk_waited, sdk_wait_adapter;
@@ -160,6 +161,17 @@ static int sdk_prefix(struct gfx2_adapter *a,u32 sid)
         if (gfx2_draw_fill(screen,(GXRect){0,0,1,1},(GXColor){GX_COLOR_INDEX,13})) return 22;
     if (emitted != FULL_BATCH || kicks != 1 || waits) return 23;
     if (gfx2_draw_flush(owner) || emitted != FULL_BATCH+1 || kicks != 2) return 24;
+    GFX2_MpegBlock cmd = {
+        .h={GFX2_EXT_MPEG_BLOCK, sizeof(cmd)},
+        .dst={.fmt=3,.w=16,.h=16,.p={{1,1},{2,1},{3,1}}},
+        .src={{.fmt=3,.w=16,.h=16,.p={{4,1},{5,1},{6,1}}}},
+        .pred=GFX2_MPEG_PRED_FRAME, .stage=GFX2_MPEG_STAGE_ZERO,
+        .tap={{{.ref=1}}}
+    };
+    u32 submits=sdk_submits, waited=sdk_wait_calls, ids=sdk_identities;
+    if (gfx2_mpeg_block(borrow,&cmd)!=OS32_ERR_NOSYS ||
+        sdk_submits!=submits || sdk_wait_calls!=waited || sdk_identities!=ids+1)
+        return 55;
     u32 saved, calls=sdk_identities, nw=sdk_wait_calls;
     if (gx_flush_prior(borrow,a->index,a->gen,&saved) || saved != marked || !saved ||
         gx_wait_prior(borrow,a->index,a->gen,saved) ||

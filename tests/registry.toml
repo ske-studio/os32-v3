@@ -6874,6 +6874,9 @@ config_sources = { pc98 = [
   "userland/lib/gfx/v2/extended.c",
   "userland/lib/gfx/v2/fallback.c",
   "userland/lib/gfx/v2/gx_internal.h",
+  "userland/lib/gfx/v2/mpeg_block.c",
+  "userland/lib/gfx/v2/mpeg_int.h",
+  "userland/lib/gfx/v2/mpeg_shape.c",
   "userland/lib/gfx/v2/os32gfx2u.h",
   "userland/lib/gfx/v2/queue.c",
   "userland/lib/gfx/v2/raster.c",
@@ -8150,6 +8153,7 @@ config_sources = { pc98 = [
   "sdk/include/os32/os32_gfx2.h",
   "sdk/include/os32/os32_gfx2_draw.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
   "sdk/include/os32/os32_gfx2_video.h",
   "sdk/include/os32/os32_gui_shared.h",
   "sdk/include/os32/os32_host_notice.h",
@@ -8515,6 +8519,9 @@ config_sources = { pc98 = [
   "userland/lib/gfx/v2/extended.c",
   "userland/lib/gfx/v2/fallback.c",
   "userland/lib/gfx/v2/gx_internal.h",
+  "userland/lib/gfx/v2/mpeg_block.c",
+  "userland/lib/gfx/v2/mpeg_int.h",
+  "userland/lib/gfx/v2/mpeg_shape.c",
   "userland/lib/gfx/v2/os32gfx2u.h",
   "userland/lib/gfx/v2/queue.c",
   "userland/lib/gfx/v2/raster.c",
@@ -16501,12 +16508,67 @@ mutations = [
 ]
 
 [[check]]
+id = "gfx2_mpeg_shape"
+x86_seconds = { pc98 = 29 }
+ppc_seconds = { powermac = 19 }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D6_DESIGN.md", section = "形の検査と使う plane" }
+subsystem = "gfx"
+level = "L1"
+sources = [
+  "build/config.mk",
+  "sdk/include/os32/os32_generations.h",
+  "sdk/include/os32/os32_gfx2.h",
+  "sdk/include/os32/os32_gfx2_draw.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
+  "sdk/include/os32/os32_gfx2_video.h",
+  "sdk/include/os32/os32_host_notice.h",
+  "sdk/include/os32/os32_in2.h",
+  "sdk/include/os32/os32_kapi_generated.h",
+  "sdk/include/os32/os32_kapi_shared.h",
+  "sdk/include/os32/os32_kbd_policy.h",
+  "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h",
+  "sdk/include/os32/os32_snd2.h",
+  "sdk/include/os32/os32_surface.h",
+  "sdk/include/os32/os32_v86s.h",
+  "sdk/include/os32/os32_ver_info.h",
+  "sdk/include/os32/os32api.h",
+  "sys/hal/gfx/v2/gfx2_fmt.h",
+  "sys/include/types.h",
+  "sys/kern/exec/shell_service.h",
+  "tests/support/fixtures/gfx2/gfx2_mpeg_shape.c",
+  "tests/support/gfx2_host.py",
+  "tests/support/media.py",
+  "tools/ops/kernel_includes.py",
+  "userland/lib/gfx/v2/context.c",
+  "userland/lib/gfx/v2/gx_internal.h",
+  "userland/lib/gfx/v2/mpeg_block.c",
+  "userland/lib/gfx/v2/mpeg_int.h",
+  "userland/lib/gfx/v2/mpeg_shape.c",
+  "userland/lib/gfx/v2/os32gfx2u.h",
+]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"], ppc = ["powermac"] }
+needs = []
+expect = "5 形式の形の違反は INVAL。標本数・必須区画・参照元と重なりを照合し、USER・常駐の SDK 入口で正常時は照会 0・実行 NOSYS、gfx2 呼出し 0 を確認する。"
+limits = "両構成とも i386 qemu-user で実 gx_live と模型のサービス表を使う。実面・復元・包装は対象外。"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx2_mpeg_shape_transpose", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_shape.c", old = "&c->tap[k][i]", new = "&c->tap[i][k]", fail = "FAIL partitions" },
+  { id = "gfx2_mpeg_shape_even", config = "powermac", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_shape.c", old = "sum % 2 != 0", new = "sum % 2 == 0 || sum % 2 != 0", fail = "FAIL coefficients" },
+  { id = "gfx2_mpeg_shape_short_422", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_shape.c", old = "s->nh = half_height", new = "s->nh = c->component", fail = "FAIL partitions" },
+  { id = "gfx2_mpeg_shape_extra_partition", config = "powermac", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_shape.c", old = "!needed || t->ref > 2", new = "t->ref > 2", fail = "FAIL partitions" },
+  { id = "gfx2_mpeg_shape_same_field", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_shape.c", old = "same && opposite", new = "same", fail = "FAIL overlap" },
+]
+
+[[check]]
 id = "gfx2_mpeg_prefix"
 x86_seconds = { pc98 = 83 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D6_DESIGN.md", section = "実装の最初の段　順序 + host の fixture の試験" }
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "userland/lib/gfx/v2/mpeg_block.c", "userland/lib/gfx/v2/mpeg_shape.c", "userland/lib/gfx/v2/mpeg_int.h",
   "userland/lib/gfx/v2/band.c",
   "sys/hal/gfx/v2/composite.c",
   "sys/hal/gfx/v2/extended_2d.c",
@@ -16583,10 +16645,11 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "実 submit の64件と先頭1件後の INVAL で prefix fence・kick を照合し、USER/WM の実入口で MPEG 412 B は NOSYS、8・411・413 B は INVAL、各ヘッダ1回で待ち・発行なしを照合する。D8 の公開 SDK から命令形式・色・帯・行境界と部分失敗時の発行／保存 f を実 submit で照合する。"
+expect = "空 queue の借用 GX で MPEG ZERO が NOSYS を返し、submit・待ちが増えず保存 f が残る。実 submit の64件と先頭1件後の INVAL で prefix fence・kick を照合し、USER/WM の実入口で MPEG 412 B は NOSYS、8・411・413 B は INVAL、各ヘッダ1回で待ち・発行なしを照合する。D8 の公開 SDK から命令形式・色・帯・行境界と部分失敗時の発行／保存 f を実 submit で照合する。"
 limits = "WM の submit は所有不一致で BUSY、wait・query は同じ fence の完了を返す。所有・借用 GX の元登録と保存 f は SDK と実 submit/wait で検査する。SDK の復元は対象外。実357と caps 失敗時の leave を検査する。SDK の残りの表示は fixture で供給し、鍵付き COPY の実面照会と柄束の拒否は実 HAL で検査する。"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_mpeg_stub_sync", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "return cmd->check ?", new = "(void)gx_sync(g); return cmd->check ?", fail = "FAIL borrowed MPEG stub synchronized" },
   { id = "gfx2_draw_key_low_bits", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "pixel < op->skey.v || pixel > op->skey.x", new = "(pixel & 15) < op->skey.v || (pixel & 15) > op->skey.x", fail = "FAIL READBACK feeds keyed HOSTDATA" },
   { id = "gfx2_dirty_clear_busy", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_dirty.c", old = "if (!rc) mark(b, r, 0);", new = "if (!rc || rc == OS32_ERR_BUSY) mark(b, r, 0);", fail = "FAIL partial present order and retry" },
   { id = "gfx2_window_last_row", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/window_copy.c", old = "y < src.h;", new = "y + 1 < src.h;", fail = "FAIL window replacement and atomic validation" },
