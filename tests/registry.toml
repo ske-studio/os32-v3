@@ -6876,6 +6876,7 @@ config_sources = { pc98 = [
   "userland/lib/gfx/v2/gx_internal.h",
   "userland/lib/gfx/v2/mpeg_block.c",
   "userland/lib/gfx/v2/mpeg_int.h",
+  "userland/lib/gfx/v2/mpeg_predict.c",
   "userland/lib/gfx/v2/mpeg_shape.c",
   "userland/lib/gfx/v2/os32gfx2u.h",
   "userland/lib/gfx/v2/queue.c",
@@ -8521,6 +8522,7 @@ config_sources = { pc98 = [
   "userland/lib/gfx/v2/gx_internal.h",
   "userland/lib/gfx/v2/mpeg_block.c",
   "userland/lib/gfx/v2/mpeg_int.h",
+  "userland/lib/gfx/v2/mpeg_predict.c",
   "userland/lib/gfx/v2/mpeg_shape.c",
   "userland/lib/gfx/v2/os32gfx2u.h",
   "userland/lib/gfx/v2/queue.c",
@@ -16505,6 +16507,59 @@ gates = ["push", "main"]
 mutations = [
   { id = "gfx2_layer_completion_skip_completed", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/fence.c", old = "a->fence.completed = completed;", new = "(void)completed;", fail = "FAIL confirmed DRAW precedes scan failure" },
   { id = "gfx2_layer_completion_close_draw", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/fence.c", old = "!reached(a->fence.completed, s->last_write) &&", new = "1 &&", fail = "FAIL confirmed DRAW precedes scan failure" },
+]
+
+[[check]]
+id = "gfx2_mpeg_predict"
+x86_seconds = { pc98 = 14 }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D6_DESIGN.md", section = "5　受入項目 → 順序・host fixture・変異" }
+subsystem = "gfx"
+level = "L2"
+sources = [
+  "build/config.mk",
+  "sdk/include/os32/os32_generations.h",
+  "sdk/include/os32/os32_gfx2.h",
+  "sdk/include/os32/os32_gfx2_draw.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
+  "sdk/include/os32/os32_gfx2_video.h",
+  "sdk/include/os32/os32_host_notice.h",
+  "sdk/include/os32/os32_in2.h",
+  "sdk/include/os32/os32_kapi_generated.h",
+  "sdk/include/os32/os32_kapi_shared.h",
+  "sdk/include/os32/os32_kbd_policy.h",
+  "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h",
+  "sdk/include/os32/os32_snd2.h",
+  "sdk/include/os32/os32_surface.h",
+  "sdk/include/os32/os32_v86s.h",
+  "sdk/include/os32/os32_ver_info.h",
+  "sdk/include/os32/os32api.h",
+  "sys/hal/gfx/v2/gfx2_fmt.h",
+  "sys/include/types.h",
+  "sys/kern/exec/shell_service.h",
+  "tests/support/fixtures/gfx2/gfx2_mpeg_predict.c",
+  "tests/support/gfx2_host.py",
+  "tests/support/media.py",
+  "tools/ops/kernel_includes.py",
+  "userland/lib/gfx/v2/gx_internal.h",
+  "userland/lib/gfx/v2/mpeg_int.h",
+  "userland/lib/gfx/v2/mpeg_predict.c",
+  "userland/lib/gfx/v2/os32gfx2u.h",
+]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "解決済みの view で半標本・平均の丸め、端複製、FIELD・SPLIT16x8・DUAL_PRIME の区画と寄与、NV12 の両 byte、符号化幅 32 の列 17 を照合する。"
+limits = "i386 host で mpeg_predict の戻りだけを観測する。形の検査・lock・残差加算・格納は対象外。"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx2_mpeg_predict_round", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_predict.c", old = "(a + row[right] + c + next[right] + 2) / 4", new = "((a + row[right] + 1) / 2 + (c + next[right] + 1) / 2 + 1) / 2", fail = "FAIL half sample" },
+  { id = "gfx2_mpeg_predict_truncate", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_predict.c", old = "(pos - (pos < 0)) / 2", new = "pos / 2", fail = "FAIL edge" },
+  { id = "gfx2_mpeg_predict_average", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_predict.c", old = "(p + q + 1) / 2", new = "(p + q) / 2", fail = "FAIL average" },
+  { id = "gfx2_mpeg_predict_vector", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_predict.c", old = "u32 p = interpolate(&part->tap[0],", new = "struct mpeg_tap t = part->tap[0]; t.dx = plan->part[0].tap[0].dx; t.dy = plan->part[0].tap[0].dy; u32 p = interpolate(&t,", fail = "FAIL field" },
+  { id = "gfx2_mpeg_predict_parity", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_predict.c", old = "u32 q = interpolate(&part->tap[1],", new = "struct mpeg_tap t = part->tap[1]; if (cmd->pred == GFX2_MPEG_PRED_DUAL_PRIME) t.parity = part->tap[0].parity; u32 q = interpolate(&t,", fail = "FAIL dual prime" },
+  { id = "gfx2_mpeg_predict_dct", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_predict.c", old = "k = y % 2;", new = "k = cmd->dct;", fail = "FAIL field" },
+  { id = "gfx2_mpeg_predict_width", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_predict.c", old = "edge(i, v->w)", new = "edge(i, v->w > 16 ? 16 : v->w)", fail = "FAIL coded width" },
 ]
 
 [[check]]

@@ -14,4 +14,31 @@ struct mpeg_shape {
 };
 
 int mpeg_shape(const Block *cmd, struct mpeg_shape *out);
+
+struct mpeg_view {
+    u8 *base;
+    u32 pitch;   /* bytes per physical row */
+    u32 w, h;    /* component samples in frame coordinates */
+    u32 step, byte;  /* bytes per cell and component offset */
+};
+
+struct mpeg_tap {
+    struct mpeg_view src;
+    u32 parity;
+    int dx, dy;  /* half samples in the reference grid */
+};
+
+struct mpeg_part {
+    u32 count;
+    struct mpeg_tap tap[2];
+};
+
+struct mpeg_plan {
+    const Block *cmd;
+    struct mpeg_view dst;
+    struct mpeg_part part[2];
+    u32 rows;    /* component macroblock height */
+};
+
+u8 mpeg_predict(const struct mpeg_plan *plan, u32 x, u32 y);
 #endif

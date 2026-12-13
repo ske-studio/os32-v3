@@ -1,0 +1,113 @@
+#include "userland/lib/gfx/v2/mpeg_int.h"
+
+static int halves(void)
+{
+    u8 a[] = {0,0,99, 0,1,99}, q[] = {2,2,2,2};
+    Block cmd = {.pred=GFX2_MPEG_PRED_FRAME};
+    struct mpeg_plan p = {.cmd=&cmd, .part={{1, {
+        {{a,3,2,2,1,0},0,1,1}, {{q,2,2,2,1,0},0,0,0}
+    }}}};
+    if (mpeg_predict(&p,0,0) != 0) return 1;
+    p.part[0].count = 2;
+    if (mpeg_predict(&p,0,0) != 1) return 1;
+    a[4] = 2;
+    if (mpeg_predict(&p,0,0) != 2) return 2;
+
+    p.part[0].count = 1;
+    struct mpeg_tap *t = &p.part[0].tap[0];
+    a[0] = 5;
+    a[1] = 12;
+    a[3] = 20;
+    t->dy = 0;
+    if (mpeg_predict(&p,0,0) != 9) return 1;
+    t->dx = 0;
+    t->dy = 1;
+    if (mpeg_predict(&p,0,0) != 13) return 1;
+    t->dx = t->dy = -1;
+    if (mpeg_predict(&p,0,0) != 5) return 3;
+    t->dx = t->dy = 1;
+    return mpeg_predict(&p,1,1) != 2 ? 3 : 0;
+}
+
+static int fields(void)
+{
+    u8 a[] = {10,20,31,42,53};
+    struct mpeg_view v = {a,1,1,5,1,0};
+    Block cmd = {.pred=GFX2_MPEG_PRED_FIELD};
+    struct mpeg_plan p = {.cmd=&cmd, .rows=16, .part={
+        {1,{{v,1,0,1}}}, {1,{{v,0,0,2}}}
+    }};
+    for (cmd.dct = 0; cmd.dct <= 1; ++cmd.dct)
+        if (mpeg_predict(&p,0,0) != 31 || mpeg_predict(&p,0,1) != 31 ||
+            mpeg_predict(&p,0,2) != 42 || mpeg_predict(&p,0,3) != 53 ||
+            mpeg_predict(&p,0,4) != 42) return 4;
+    cmd.picture = GFX2_MPEG_PICTURE_BOTTOM;
+    cmd.dct = GFX2_MPEG_DCT_FIELD;
+    return mpeg_predict(&p,0,3) != 42 ? 4 : 0;
+}
+
+static int split(void)
+{
+    static u8 a[64][18], q[64][18];
+    for (int r = 0; r < 64; ++r)
+        for (int x = 0; x < 16; ++x) {
+            a[r][x] = 3*r + x;
+            q[r][x] = 40 + 3*r + x;
+        }
+    struct mpeg_view v = {&a[0][0],18,16,64,1,0}, w = {&q[0][0],18,16,64,1,0};
+    Block cmd = {.pred=GFX2_MPEG_PRED_SPLIT16X8, .dct=GFX2_MPEG_DCT_FIELD, .mby=1};
+    struct mpeg_plan p = {.cmd=&cmd, .part={
+        {2,{{v,1,0,0},{w,0,2,2}}}, {2,{{v,0,4,-2},{w,1,6,0}}}
+    }};
+    for (cmd.picture = 1; cmd.picture <= 2; ++cmd.picture) {
+        for (p.rows = 8; p.rows <= 16; p.rows *= 2) {
+            u32 b = p.rows + p.rows/2;
+            u32 y = 2*b + cmd.picture-1;
+            /* At x=2 the two pairs contribute (5,49) and (-2,48) plus 6b. */
+            if (mpeg_predict(&p,2,y-2) != 6*(b-1)+27 ||
+                mpeg_predict(&p,2,y) != 6*b+23) return 5;
+        }
+    }
+    return 0;
+}
+
+static int dual(void)
+{
+    u8 a[] = {10,12,20,22}, q[] = {30,34,50,54};
+    struct mpeg_view v = {a,2,2,2,1,0}, w = {q,2,2,2,1,0};
+    Block cmd = {.pred=GFX2_MPEG_PRED_DUAL_PRIME};
+    struct mpeg_plan p = {.cmd=&cmd, .rows=16, .part={
+        {2,{{v,0,0,0},{w,1,2,0}}}, {2,{{v,1,2,0},{w,0,0,0}}}
+    }};
+    if (mpeg_predict(&p,0,0) != 32 || mpeg_predict(&p,0,1) != 26) return 6;
+    cmd.dct = GFX2_MPEG_DCT_FIELD;
+    cmd.picture = GFX2_MPEG_PICTURE_TOP;
+    a[0] = 14;
+    if (mpeg_predict(&p,0,0) != 34) return 6;
+    cmd.picture = GFX2_MPEG_PICTURE_BOTTOM;
+    p.part[0] = p.part[1];
+    q[0] = 40;
+    return mpeg_predict(&p,0,1) != 31 ? 6 : 0;
+}
+
+static int views(void)
+{
+    u8 uv[] = {1,2,3,4,99, 5,6,7,8,99};
+    u8 wide[32] = {[16]=19, [17]=83};
+    Block cmd = {.pred=GFX2_MPEG_PRED_FRAME};
+    struct mpeg_plan p = {.cmd=&cmd, .part={{1, {{{uv,5,2,2,2,0},0,0,0}}}}};
+    struct mpeg_tap *t = &p.part[0].tap[0];
+    if (mpeg_predict(&p,1,1) != 7) return 7;
+    t->src.byte = 1;
+    if (mpeg_predict(&p,1,1) != 8) return 7;
+    t->src = (struct mpeg_view){wide,32,32,1,1,0};
+    if (mpeg_predict(&p,16,0) != 19) return 8;
+    t->dx = 2;
+    return mpeg_predict(&p,16,0) != 83 ? 8 : 0;
+}
+
+void _start(void)
+{
+    int rc = halves() ?: fields() ?: split() ?: dual() ?: views();
+    __asm__ volatile("int $0x80" : : "a"(1), "b"(rc));
+}
