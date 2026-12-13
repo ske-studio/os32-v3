@@ -150,7 +150,7 @@
 | `docs/tasks/v3/T2H_EXTERNAL_GATE.md` | — | 対象外 | 進行管理・規定・調査または上位計画。具体的な機種別実装は参照先の票で判定。 | — |
 | `docs/tasks/v3/TASK_CI_REWORK.md` | 途中 | 対象外 | 進行管理・規定・調査または上位計画。具体的な機種別実装は参照先の票で判定。 | — |
 | `docs/tasks/v3/TASK_POLICY_LIGHT.md` | 途中 | 対象外 | 進行管理・規定・調査または上位計画。具体的な機種別実装は参照先の票で判定。 | — |
-| `docs/tasks/v3/TASK_REDUNDANCY.md` | 途中 | 対象外 | 進行管理・規定・調査または上位計画。具体的な機種別実装は参照先の票で判定。 | — |
+| `docs/archive/v3/TASK_REDUNDANCY.md` | 途中 | 対象外 | 進行管理・規定・調査または上位計画。具体的な機種別実装は参照先の票で判定。 | — |
 | `docs/tasks/v3/TASK_T7_AND_FOLLOWUPS.md` | 実装済み | 対象外 | 現在の実装範囲は済み。受入の持越し、または別票で扱う拡張は各票を参照。 | — |
 | `docs/tasks/v3/V3_PLAN.md` | 途中 | 対象外 | §3 は P 段の入口。具体設計の判定は各票。 | — |
 | `origin/wip/kfill-designs:docs/decisions/ppc/PPC_KAPI_SFS_SESSION_DESIGN.md` | 実装済み | 対象外 | 6b main 2964a2003・2f4ed7d73。SHELL_REMOTE_SFS は既存差。物理理由は LAN/NIC の後端までで、コマンド行の処理には及ばない。 | shell 統合で x86 の sfs run の共通化に含める。 |

@@ -100,7 +100,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 fork 前からある行のマジックナンバー (OS 側、2026-10-25 ユーザー指示) は TASK_MAGIC_NUM2 (アーカイブ: `docs/archive/v3/TASK_MAGIC_NUM2.md`)。
 ver と About の表示を実際の版と装置の状態から出す見直し (CUI・GUI、2026-10-26 ユーザー指示) は TASK_VER_INFO (アーカイブ: `docs/archive/v3/TASK_VER_INFO.md`)。
 OS の肥大化したコードを削る段 (表を詰める・カーネル常駐の自己試験を外へ・死んだローダ・長い関数、2026-10-25 ユーザー指示、実装は astra) は TASK_SLIM (アーカイブ: `docs/archive/v3/TASK_SLIM.md`)。
-ユーザーランドを除く冗長なコードの整理 (未使用の除去・kstring への統一・重複の抽出・大きいソースの分割、2026-10-29 ユーザー指示、GeForce の後) は [TASK_REDUNDANCY](tasks/v3/TASK_REDUNDANCY.md)。
+ユーザーランドを除く冗長なコードの整理 (未使用の除去・kstring への統一・重複の抽出・大きいソースの分割、2026-10-29 ユーザー指示、GeForce の後) は TASK_REDUNDANCY (アーカイブ: `docs/archive/v3/TASK_REDUNDANCY.md`)。
 開発方針を軽くする段 (決まりの棚卸し・試験の 4 段・1 検査 1 ファイルのランナー、2026-10-30 ユーザー指示) は [TASK_POLICY_LIGHT](tasks/v3/TASK_POLICY_LIGHT.md)。
 設計書を 1 機能 1 ファイル・ソースと同じディレクトリ構造 (`docs/design/`) へ移す段 (2026-10-30 ユーザー指示「まとめて」) は TASK_DESIGN_LAYOUT (アーカイブ: `docs/archive/v3/TASK_DESIGN_LAYOUT.md`)。
 ブロックデバイス (IDE・FD・CD・ext2/FAT) の遅い所を資料と突き合わせて直した記録 (受入完了 2026-11-04) は TASK_BLOCKDEV_PERF (アーカイブ: `docs/archive/v3/TASK_BLOCKDEV_PERF.md`)。

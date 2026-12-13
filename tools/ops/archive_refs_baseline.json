@@ -83,7 +83,7 @@
  "userland/shell/rshell.c": 2,
  "userland/shell/serial_watchdog.h": 1,
  "userland/shell/sh_exec.inc": 1,
- "userland/system/hsync.c": 2,
+ "userland/system/hsync.c": 1,
  "userland/system/hsync_bootold.inc": 1,
  "userland/system/hsync_protect.inc": 1,
  "userland/system/inst_disk.h": 1,
