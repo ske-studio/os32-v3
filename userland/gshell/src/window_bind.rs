@@ -8,8 +8,8 @@ pub struct Bind {
     pub bound: bool,
     pub wake: bool,
     // M2a-5 の復帰時に照合する。
-    #[allow(dead_code)] pub a: u32,
-    #[allow(dead_code)] pub ag: u32,
+    pub a: u32,
+    pub ag: u32,
 }
 
 impl Bind {
@@ -101,4 +101,26 @@ pub fn drop_bind(st: &mut GuiState, i: usize, wake: bool) {
         win.bind.bound = false;
     }
     win.bind.wake = wake;
+}
+
+// restore_screen からの呼び出しは M2b-1。
+#[allow(dead_code)]
+pub fn after_restore(st: &mut GuiState) {
+    let (a, ag) = {
+        let x = gx::current();
+        (x.a, x.ag)
+    };
+    for i in 0..st.windows.len() {
+        let b = st.windows[i].bind;
+        if !b.bound { continue; }
+        st.windows[i].issued.clear();
+        damage::set_dirty_full(&mut st.windows[i]);
+        if b.a != a || b.ag != ag {
+            drop_bind(st, i, true);
+        }
+    }
+}
+
+pub fn wake_pending(st: &GuiState, owner: i32) -> bool {
+    st.windows.iter().any(|w| w.owner == owner && w.bind.wake)
 }

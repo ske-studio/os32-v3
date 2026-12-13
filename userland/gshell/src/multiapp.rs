@@ -653,7 +653,7 @@ pub fn input_ready(st: &GuiState, id: i32) -> bool {
 }
 
 /// 導出群: `ready` かつ入力群でない (期限切れ Timer / `Configure` 未通知 /
-/// 配送できる `Paint` / park した `OP_WAIT` の期限)。
+/// 配送できる `Paint` / 再 BIND の待ち / park した `OP_WAIT` の期限)。
 pub fn derived_ready(st: &GuiState, id: i32) -> bool {
     if idx(id).is_none() {
         return false;
@@ -661,7 +661,7 @@ pub fn derived_ready(st: &GuiState, id: i32) -> bool {
     if input_ready(st, id) {
         return false;
     }
-    if timer::has_expired(st, id, st.now) {
+    if crate::window_bind::wake_pending(st, id) || timer::has_expired(st, id, st.now) {
         return true;
     }
     /* park した時点の `OP_WAIT` の期限。カーネルは持っていない (park は

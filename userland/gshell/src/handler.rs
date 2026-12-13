@@ -443,7 +443,7 @@ fn op_wait(st: &mut GuiState, owner: i32, slot_no: usize, arg: u32) -> i32 {
                 multiapp::redirect_abort(st, owner);
             }
         }
-        if wake_ready(st, owner, slot_no) {
+        if wake_ready(st, owner, slot_no) || crate::window_bind::wake_pending(st, owner) {
             break;
         }
         let now = st.now;
