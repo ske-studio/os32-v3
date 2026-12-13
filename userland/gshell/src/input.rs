@@ -409,7 +409,7 @@ pub(crate) fn capture_keyboard_observed(st: &mut GuiState, ctx: Ctx) -> bool {
         if crate::fullscreen::active() && focus_target(st).is_none() {
             let ch = evaluated.unwrap_or_else(|| translate(scan, mods));
             if down && ch != 0 {
-                let owner = unsafe { (os32api::api().gfx_screen_owner)() };
+                let owner = crate::fullscreen::owner();
                 if unsafe { (os32api::api().kbd_inject)(&ch, 1) } > 0 {
                     crate::multiapp::note_injected_key(owner);
                 } else {

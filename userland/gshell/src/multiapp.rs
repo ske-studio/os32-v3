@@ -727,25 +727,9 @@ fn poll_live(cur: i32) -> bool {
     false
 }
 
-/// 全画面の後始末が top-level 待ちか (票 T8-3、PM 実測 2026-09-12)。
-///
-/// 所有者が WM (`APP_ID_SHELL`) に戻っているのに WM がまだ全画面モードの
-/// まま = 復帰 (`gfx_init` → 全面再合成) が要る。`exec_kill` / fault で
-/// 畳まれた経路は `exec_start` / `exec_resume` の直後を通らないので、
-/// `crate::after_exec` の問い合わせが 1 度も走らない。
-///
-/// **復帰は top-level でしかできない**: `op_wait` の中は `res_owner_get()` が
-/// アプリ ID なので、そこで `gfx_init` を呼ぶと `appslot_gfx_claim_check` が
-/// 「宣言の無いアプリの要求」と見て**その端末を畳む**。だから park して戻す。
-/// 全画面中は入力もタイマも実質止まり誰も ready にならないので、これが
-/// 無いと `sys_halt` で永久に待つ (画面は凍ったまま)。
-///
-/// KAPI は全画面中だけ 1 本 (`fullscreen::active()` で短絡する)。
+/// kill / fault の通知も top-level で処理できるように park する。
 fn fullscreen_restore_pending() -> bool {
-    if !crate::fullscreen::active() || crate::fullscreen::awaiting_acquisition() {
-        return false;
-    }
-    unsafe { (os32api::api().gfx_screen_owner)() == APP_ID_SHELL }
+    crate::fullscreen::restore_pending()
 }
 
 /* ================================================================ */
@@ -1097,12 +1081,6 @@ pub fn resume_one(st: &mut GuiState) -> bool {
         return true;
     }
     if drain_top_level() {
-        /* 票 T8-3 (PM 実測 2026-09-12): 畳んだ相手が全画面の所有者だったかも
-         * しれない。`exec_kill` は `exec_start` / `exec_resume` の復帰点を
-         * 通らないので、ここで問い合わせないと WM が全画面モードのまま残り、
-         * 画面が凍ったまま `sys_halt` で待ち続ける。ここは top-level =
-         * owner 1 なので `gfx_init` を呼んでよい ([`fullscreen_restore_pending`]
-         * の註)。全画面中だけ (KAPI 1 本)。 */
         if crate::fullscreen::active() {
             crate::after_exec(st);
         }
@@ -1151,10 +1129,6 @@ pub fn resume_one(st: &mut GuiState) -> bool {
     let rc = unsafe { (os32api::api().exec_resume)(k, wait_ret) };
     m().running = 0;
     if let Some(i) = idx(rc) { m().key_wait_checks[i] = true; }
-    /* 所有者の問い合わせ (票 T8 D3/D4)。全画面 GFX プログラムが `gfx_init` を
-     * 呼んだ / 抜けたのは `exec_resume` から戻った直後にしか分からない。
-     * 戻っていれば `after_exec` が復帰 (`gfx_init` → パレット → 全面再合成) まで
-     * 済ませる。全画面中は WM が描かないだけで、譲り合いの判断は変わらない。 */
     crate::after_exec(st);
     if rc == OS32_ERR_AGAIN {
         injected_key_empty(k);

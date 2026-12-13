@@ -37,12 +37,19 @@ unsafe extern "C" fn service(v: u32, size: u32, out: *mut *const WmGfx) -> i32 {
     let mut t = table::<WmGfx>();
     t.version = v;
     t.size = size;
+    t.handoff_arm = handoff_arm;
     t.caps = caps;
     t.surface_desc = desc;
     t.session_info = session;
     *out = Box::leak(t);
     0
 }
+unsafe extern "C" fn handoff_arm(a: u32, enable: u32) -> i32 {
+    assert_eq!((a, enable), (7, 1));
+    0
+}
+#[no_mangle]
+extern "C" fn gx_quiesce(_: *mut c_void) -> i32 { 0 }
 unsafe extern "C" fn caps(a: u32, out: *mut GFX2_Caps, size: u32) -> i32 {
     assert_eq!((a, size as usize), (7, size_of::<GFX2_Caps>()));
     (*out).backend_kind = trace(|t| t.backend);
@@ -186,12 +193,14 @@ fn draw_and_present() {
         let r = [637,478,3,2];
         trace(|t| assert_eq!(t.draws, [("get",r,pitch), ("mono",r,2), ("mono",r,2), ("put",r,pitch)]));
     }
-    wm::queue_present(&st, a);
-    super::arm(&[0; 48]);
+    super::reserve(&mut st).unwrap();
+    trace(|t| t.presents.clear());
     wm::queue_present(&st, a);
     assert_eq!(wm::flush_present(), 0);
     trace(|t| assert!(t.presents.is_empty()));
-    super::reset();
+    super::launch_returned(0);
+    assert_eq!(super::observe(false), super::Change::None);
+    wm::queue_present(&st, a);
     wm::queue_present(&st, Rect::new(-1, 3, 6, 7));
     trace(|t| t.fail = 2);
     assert_eq!(wm::flush_present(), -7);

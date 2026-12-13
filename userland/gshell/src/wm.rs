@@ -1138,18 +1138,17 @@ fn sync_active_chrome(st: &mut GuiState) {
 
 /// WM が溜めた画面損傷 (デスクトップ + クローム) を合成して present し、クリアする。
 /// アプリのクライアント面 (COMMIT) とは独立。
-pub fn flush_screen_dirty(st: &mut GuiState) {
+pub fn flush_screen_dirty(st: &mut GuiState) -> i32 {
     /* 全画面 GFX 中は画面を持っていない (票 T8 D4a)。**dirty は落とさずに溜める**
-     * (復帰の `composite_full` がまとめて片付ける)。ここで先に戻るのは、下の
+     * (復帰後の周 がまとめて片付ける)。ここで先に戻るのは、下の
      * `fep::redraw_now` / ドラッグ枠が合成の門を通らずに画素を置くため。 */
     if crate::fullscreen::active() {
-        return;
+        return 0;
     }
     sync_active_chrome(st);
     let dragging = st.drag_index >= 0;
     if st.screen_dirty.is_empty() && !dragging {
-        flush_present(); // 合成が無い周も前回の未確定分を再送する。
-        return;
+        return flush_present();
     }
     /* 下地を描き替えるので、まずカーソルを外して下地を戻す。 */
     cursor::hide(st);
@@ -1185,7 +1184,7 @@ pub fn flush_screen_dirty(st: &mut GuiState) {
     cursor::show(st);
     let cr = cursor::rect(st);
     queue_present(st, cr);
-    flush_present();
+    flush_present()
 }
 
 /* ================================================================ */
@@ -1723,38 +1722,6 @@ pub fn read_screen_info(st: &mut GuiState) {
 /*  パレット全体の退避・復元 (フルスクリーン GFX プログラムの前後)   */
 /*  契約 G6 / G8: WM が前後で退避・復元する。                        */
 /* ================================================================ */
-
-/// いまの 16 色を読み出す (`gfx_get_palette`)。
-pub fn save_palette() -> [u8; 48] {
-    let a = unsafe { os32api::api() };
-    let mut out = [0u8; 48];
-    let mut i = 0;
-    while i < 16 {
-        let mut r: u8 = 0;
-        let mut g: u8 = 0;
-        let mut b: u8 = 0;
-        unsafe {
-            (a.gfx_get_palette)(i as i32, &mut r, &mut g, &mut b);
-        }
-        out[i * 3] = r;
-        out[i * 3 + 1] = g;
-        out[i * 3 + 2] = b;
-        i += 1;
-    }
-    out
-}
-
-/// [`save_palette`] で控えた 16 色を戻す。
-pub fn restore_palette(p: &[u8; 48]) {
-    let a = unsafe { os32api::api() };
-    let mut i = 0;
-    while i < 16 {
-        unsafe {
-            (a.gfx_set_palette)(i as i32, p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
-        }
-        i += 1;
-    }
-}
 
 /* 合成器のホスト試験 (`host/integration.py` でだけ組む)。 */
 

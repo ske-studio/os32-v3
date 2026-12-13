@@ -360,13 +360,7 @@ fn standalone_loop(st: &mut wm::GuiState) -> bool {
              * いる唯一の場所。`launch_take` / `launch_report` / `exec_kill` は
              * どれもここでしか通らない。 */
             drain_launch_requests(st);
-            /* 全画面の後始末の保険 (票 T8-3、PM 実測 2026-09-12)。所有者が
-             * `exec_kill` / fault で畳まれた経路は `exec_start` / `exec_resume` の
-             * 復帰点を通らないので、所有者の問い合わせが 1 度も走らないことが
-             * ある。全画面中は入力もタイマも実質止まる = 誰も ready にならない
-             * ので、そのまま下の `sys_halt` へ落ちると画面が凍ったまま永久に
-             * 待つ。**全画面中だけ** KAPI 1 本 (`gfx_screen_owner`) で見る。
-             * ここは top-level (owner 1) なので復帰の `gfx_init` を呼んでよい。 */
+            /* kill / fault で exec の復帰点を通らない場合も内部80を処理する。 */
             if fullscreen::active() {
                 after_exec(st);
             }
@@ -452,12 +446,6 @@ fn run_program(st: &mut wm::GuiState, path: &[u8; 256], via: LaunchVia) -> i32 {
     cursor::hide(st);
     /* 前のアプリ宛の CTRL+STOP を持ち越さない (カーネル側 g_ring3_abort_req と同じ扱い)。 */
     st.abort_seen = false;
-    /* フルスクリーン GFX プログラムに備えてパレット全体を退避する (契約 G6/G8)。 */
-    let saved = wm::save_palette();
-    /* 入口 (票 T8 D4): OS32X ヘッダの宣言を見る。`--cpl0` は GUI から起動せず
-     * 理由を出す (カーネルの `OS32_ERR_INVAL` が最後の砦)。`--gfx` は
-     * `exec_start` の前に全画面モードの印を立てる — 所有者が付くまでの隙間に
-     * WM が上書きしないため (所有者の問い合わせと二重)。 */
     let kind = os32x::classify_path(path);
     match kind {
         os32x::Kind::CuiOnly => {
@@ -472,7 +460,7 @@ fn run_program(st: &mut wm::GuiState, path: &[u8; 256], via: LaunchVia) -> i32 {
             notify_cui_only(st, path);
             return RUN_REFUSED;
         }
-        os32x::Kind::FullScreen => match fullscreen::reserve(&saved) {
+        os32x::Kind::FullScreen => match fullscreen::reserve(st) {
             Ok(()) => {}
             Err(rc) => return rc,
         },
@@ -492,84 +480,29 @@ fn run_program(st: &mut wm::GuiState, path: &[u8; 256], via: LaunchVia) -> i32 {
     if rc < 0 {
         return rc;
     }
-    /* 所有者の問い合わせ (票 T8 D3/D4)。全画面に入った / 戻ったはここで決まる。
-     * `rc > 0` (park した) でも全画面はありうる — K7 以降、GFX プログラムは
-     * `kbd_getchar` で park するので `exec_start` は走り切る前に戻る。 */
-    match fullscreen::observe() {
-        /* 画面はプログラムのもの。WM は 1 画素も出さない (門は `wm` 側)。 */
-        fullscreen::Change::Fullscreen => return rc,
-        /* 所有者が WM に戻った = プログラムが抜けた。`rc <= 0` と同じ復帰。 */
-        fullscreen::Change::Restored => {
-            restore_screen(st, &fullscreen::palette());
-            return rc;
-        }
-        fullscreen::Change::None => {}
-    }
-    /* 描画モードの復帰は **アプリが抜けたときだけ** (不具合 W-1、2026-09-11)。
-     *
-     * `gfx_init` は VRAM の両ページをゼロクリアする (`sys/hal/gfx/gfx_core.c`)。
-     * 塞ぐ `exec_run` の時代はアプリが**終わってから**しか戻らなかったので、
-     * 消えるのは死んだアプリの画だけだった。`exec_start` は park した時点で
-     * 戻る (決裁 D9-5) ので、同じことをすると**生きているアプリのクライアント
-     * 面まで消える**。WM はクライアント面を持たない (契約 G4) ので、消したら
-     * 本人に描き直させるしか無いが、遮蔽は露出を生まないので
-     * `recompute_and_expose` は dirty を 1 つも足さない = `derived_ready` が
-     * 偽のまま = 誰も `exec_resume` しない = 露出部が黒のまま残る。
-     *
-     * ここへ来る `rc > 0` は「アプリが最初の `OP_WAIT` まで進んで park した」
-     * = WM に attach 済みの GUI アプリ (画面は取っていない、上の問い合わせで
-     * 確認済み。契約 T1 / gotcha §4-20)。復帰処理は要らない。 */
-    if rc <= 0 {
-        return rc;
-    }
-    /* 退避しておいた 16 色をそのまま戻し、念のためシステム色を入れ直してから、
-     * まだ生きているリースがあれば再適用する。 */
-    repaint_full(st, &saved);
+    after_exec(st);
     rc
 }
 
-/// 画面を WM の手に戻す (票 T8 D4 の復帰、および不具合 W-1 の `rc <= 0` の枝)。
-///
-/// `gfx_init` は VRAM の両ページをゼロクリアする (`sys/hal/gfx/gfx_core.c`) ので、
-/// **消した以上は生き残っているアプリ全部に全面を描き直させる**
-/// (`invalidate_all_clients`)。遮蔽は露出を生まないので
-/// `recompute_and_expose` だけでは dirty が 1 つも増えず、露出部が黒のまま残る。
-///
-/// 呼ぶのは 2 か所だけ:
-///
-/// - `exec_start` が `rc <= 0` (起動しなかった / park より前に終わった) で戻った
-/// - 全画面 GFX プログラムが抜けて所有者が WM (1) に戻った (`exec_start` /
-///   `exec_resume` のどちらから戻った直後でも)
-fn restore_screen(st: &mut wm::GuiState, saved: &[u8; 48]) {
-    fullscreen::attach();
-    wm::read_screen_info(st);
-    damage::invalidate_all_clients(st);
-    repaint_full(st, saved);
-}
-
-/// パレットとリースを戻し、露出を配り直して全面を合成する (`gfx_init` は伴わない)。
-fn repaint_full(st: &mut wm::GuiState, saved: &[u8; 48]) {
-    wm::restore_palette(saved);
-    wm::install_system_palette();
-    lease::reapply(st);
-    visible::recompute_and_expose(st);
-    wm::composite_full(st);
-}
-
-/// `exec_start` / `exec_resume` から戻った直後の所有者の問い合わせ (票 T8 D3/D4)。
-///
-/// 戻り値 `true` = 全画面中 (WM は描かない)。所有者が WM に戻っていれば
-/// [`restore_screen`] まで済ませて `false` を返す。`exec_resume` の側
-/// (`multiapp::resume_one`) からはこれを呼ぶ。
-pub(crate) fn after_exec(st: &mut wm::GuiState) -> bool {
-    match fullscreen::observe() {
-        fullscreen::Change::Fullscreen => true,
-        fullscreen::Change::Restored => {
-            restore_screen(st, &fullscreen::palette());
-            false
-        }
-        fullscreen::Change::None => false,
+fn restore_screen(st: &mut wm::GuiState) {
+    if gx::rebind() < 0 {
+        fullscreen::restore_failed();
+        st.quit = true;
+        session::clear();
+        session::set_wm(st, GUI_SESSION_SWITCH_CUI, b"");
+        return;
     }
+    // kernel が戻した DRAW には既に親の画面がある。
+    gx::current().empty = false;
+    window_bind::after_restore(st);
+    visible::recompute_and_expose(st);
+}
+
+pub(crate) fn after_exec(st: &mut wm::GuiState) -> bool {
+    if fullscreen::observe(st.quit) == fullscreen::Change::Restored {
+        restore_screen(st);
+    }
+    fullscreen::active()
 }
 
 /// `cui only: <名>` (票 T8 D4 の入口)。VRAM を直接触る CPL=0 プログラムは
@@ -731,7 +664,7 @@ fn drain_launch_requests(st: &mut wm::GuiState) -> bool {
 /// cfg 更新に失敗したら**切替を実行せず**
 /// デスクトップへ戻し、エラーを表示する (永続設定と実 shell の不一致を作らない)。
 fn switch_cui(st: &mut wm::GuiState) -> bool {
-    cursor::hide(st);
+    if !fullscreen::active() { cursor::hide(st); }
     st.inited = false;
     unsafe {
         let a = os32api::api();
