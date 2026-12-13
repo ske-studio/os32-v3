@@ -20,6 +20,7 @@ def new_generation():
 class Notification(bytes):
     """Wire payload and local delivery evidence for its submitter."""
     delivery = 'queued'
+    alive = eligible = False
 
     def may_have_arrived(self):
         return self.delivery in ('sent', 'acked')
@@ -35,6 +36,7 @@ class Notify:
         self.reset()
 
     def reset(self):
+        self.confirmed = None
         self.sess = None
         self.epoch = None
         for payload in getattr(self, 'pending', ()):
@@ -81,14 +83,25 @@ class Notify:
         return payload
 
     def _alive(self):
-        self.notify('os32.alive', 1, struct.pack('<I', self.generation))
+        payload = self.notify_number(self.registry.resolve('os32.alive'), 1,
+                                     struct.pack('<I', self.generation))
+        payload.alive = True
 
-    def ack(self, sess, epoch, ack, window):
+    def expire(self, now):
+        if (not self.window or self.silent or
+                self.confirmed is not None and now >= self.confirmed + 10):
+            self.confirmed = None
+            for _, payload in self.inflight:
+                payload.eligible = False
+
+    def ack(self, sess, epoch, ack, window, now=None):
         if (sess, epoch) != (self.sess, self.epoch) or self.sess is None:
             return
         # Acknowledgements beyond the last sent sequence cannot acknowledge data.
         if ack >= self.next_seq:
             return
+        if now is not None:
+            self.expire(now)
         self.acked = True
         if self.silent:
             self.silent = False
@@ -96,7 +109,11 @@ class Notify:
         while self.inflight and self.inflight[0][0] <= ack:
             _, payload = self.inflight.popleft()
             payload.delivery = 'acked'
+            if payload.eligible and window > 0 and now is not None:
+                self.confirmed = now
         self.window = min(max(window, 0), WINDOW_MAX)
+        if now is not None:
+            self.expire(now)
         if not self.inflight:
             self.deadline = None
 
@@ -112,6 +129,7 @@ class Notify:
                 payload.delivery = 'dropped'
             self.pending.clear()
             self.deadline = now + SILENCE_SECONDS
+        self.expire(now)
         if now >= self.next_alive:
             self._alive()
             self.next_alive = now + ALIVE_SECONDS
@@ -129,6 +147,7 @@ class Notify:
         while self.pending and len(self.inflight) < self.window:
             payload = self.pending.popleft()
             payload.delivery = 'sent'
+            payload.eligible = payload.alive
             seq = self.next_seq
             self.next_seq += 1
             if not self.inflight:

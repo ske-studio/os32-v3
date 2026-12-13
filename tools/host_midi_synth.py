@@ -1,4 +1,4 @@
-"""Stage A Linux deployment probe for the FluidSynth stdio shell."""
+"""Linux process group and stdio transport for the FluidSynth shell."""
 import ctypes
 import json
 import os
@@ -119,7 +119,7 @@ class Shell:
         except (OSError, EOFError):
             self.failed = True
 
-    def batch(self, lines, timeout=0.250):
+    def batch(self, lines, timeout=0.250, cancel=None):
         deadline = time.monotonic() + timeout
         self.drain_pending(begin=True)
         self.serial += 1
@@ -130,9 +130,13 @@ class Shell:
         pending = memoryview(b'\n'.join(commands) + b'\n')
         reply = bytearray()
         while True:
+            if cancel and cancel():
+                raise InterruptedError('MIDI batch interrupted')
             ready, writable, _ = select.select(
                 [self.stdout, self.stderr], [self.stdin] if pending else [], [],
                 min(.05, remaining(deadline)))
+            if cancel and cancel():
+                raise InterruptedError('MIDI batch interrupted')
             if self.stderr in ready:
                 self.drain_pending()
             if writable:
@@ -181,7 +185,7 @@ class Shell:
 
 
 def audio_env():
-    env = dict(os.environ, LANG='C', LC_ALL='C')
+    env = dict(os.environ, LANG='C', LC_ALL='C', TERM='dumb', INPUTRC='/dev/null')
     runtime = env.get('XDG_RUNTIME_DIR') or '/run/user/%d' % os.getuid()
     env['XDG_RUNTIME_DIR'] = runtime
     socket = ('/mnt/wslg/PulseServer' if 'microsoft' in os.uname().release.lower()
@@ -277,7 +281,7 @@ class Supervisor:
                     break
                 # Listing streams creates pactl client events of its own.
                 if any(b' on client ' not in line for line in event.splitlines()):
-                    if pulse_stream(child.pid, time.monotonic() + 1.5, self.env) != self.target:
+                    if pulse_stream(child.pid, time.monotonic() + .5, self.env) != self.target:
                         break
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             log('Pulse monitor failure', error)
@@ -297,23 +301,26 @@ class Supervisor:
         return 503
 
     def stop(self):
+        start = time.monotonic()
         self.lost.set()
         if self.watch:
             self.watch.terminate()
         try:
             self.stop_synth()
         finally:
-            if self.monitor:
-                self.monitor.join()
-                self.monitor = None
             if self.watch:
-                self.watch.stdout.close()
                 try:
-                    self.watch.wait(timeout=.250)
+                    self.watch.wait(timeout=max(0, start + .250 - time.monotonic()))
                 except subprocess.TimeoutExpired:
                     self.watch.kill()
                     self.watch.wait()
-                self.watch = None
+                self.watch.stdout.close()
+            if self.monitor:
+                self.monitor.join(max(0, start + 2 - time.monotonic()))
+                if self.monitor.is_alive():
+                    raise TimeoutError('Pulse monitor still active')
+                self.monitor = None
+            self.watch = None
             self.target = None
 
     def stop_synth(self):

@@ -30,6 +30,7 @@ import re
 import queue
 import select
 import shutil
+import signal
 import socket
 import struct
 import subprocess
@@ -39,6 +40,7 @@ import threading
 import time
 
 import host_linux
+import host_midi
 from host_sfs_link import SfsLink, MAX_FRAME as SFS_MAX_FRAME
 from lanfs_host import MARK as SFS_MARK
 from host_notify import Notify, new_generation
@@ -208,10 +210,17 @@ class FrameStream:
         self.buf = b""
 
     def send(self, frame):
-        self.sock.sendall(struct.pack(">I", len(frame)) + frame)
+        try:
+            self.sock.settimeout(.250)
+            self.sock.sendall(struct.pack(">I", len(frame)) + frame)
+        except OSError as exc:
+            raise ConnectionError(str(exc)) from exc
 
     def recv_frames(self):
-        data = self.sock.recv(65536)
+        try:
+            data = self.sock.recv(65536)
+        except OSError as exc:
+            raise ConnectionError(str(exc)) from exc
         if not data:
             raise ConnectionError("peer closed")
         self.buf += data
@@ -387,6 +396,8 @@ class HostAgent:
         self.agent_gen = agent_gen if agent_gen is not None else self.rng.randint(1, 0xFFFF)
         self.host_generation = new_generation()
         self.registry = Registry(self.host_generation)
+        self.stopping = False
+        self.midi = host_midi.Midi(self)
         self.notifier = Notify(self.registry, self.host_generation)
         self.operator = Operator(self.notifier)
         self.operator_socket = None
@@ -452,6 +463,7 @@ class HostAgent:
 
     # ------------------------------------------------------------- 入口
     def handle(self, frame, out, pcap=None):
+        self.check()
         if pcap:
             pcap.write(frame)
         # Raw SFS belongs to lanfs_host; the agent serves only SFS CALL.
@@ -488,7 +500,8 @@ class HostAgent:
 
         if rid == 0 and op in (OP_ACK, OP_WINDOW):
             window = struct.unpack("<H", payload)[0] if op == OP_WINDOW else self.notifier.window
-            self.notifier.ack(sess, epoch, ack, window)
+            self.notifier.ack(sess, epoch, ack, window, self.now())
+            self.check()
             return
 
         if op == OP_REQUEST:
@@ -556,7 +569,7 @@ class HostAgent:
         self.cand = c
         pl = (struct.pack("<HHH", self.agent_gen, c["req_sess"], c["req_epoch"])
               + self.notifier.hello_extension())
-        out.send(self.build(src, OP_HELLO, HS_SYNACK, seq=c["os32_nonce"],
+        self._send(out, self.build(src, OP_HELLO, HS_SYNACK, seq=c["os32_nonce"],
                             ack=c["agent_nonce"], payload=pl,
                             sess=c["sess"], epoch=c["epoch"]))
         self.log("SYN from %s (sess %d epoch %d) -> SYN-ACK sess %d"
@@ -569,7 +582,7 @@ class HostAgent:
             return                                    # 遅延した旧 CONFIRM
         if not (self.established and self.sess == c["sess"] and self.epoch == c["epoch"]):
             self._switch_to(c)
-        out.send(self.build(src, OP_HELLO, HS_ESTAB, seq=c["agent_nonce"],
+        self._send(out, self.build(src, OP_HELLO, HS_ESTAB, seq=c["agent_nonce"],
                             ack=c["os32_nonce"],
                             payload=struct.pack("<H", self.agent_gen)
                             + self.notifier.hello_extension()))
@@ -579,6 +592,7 @@ class HostAgent:
         self.log("CONFIRM ok -> ESTABLISHED sess %d epoch %d" % (self.sess, self.epoch))
 
     def _switch_to(self, c):
+        self.midi.close()
         # セッション / epoch が動く = 旧 rid は失効する。実行中の子プロセスも
         # 捨てる (結果を旧セッションへ返さない。往復 3 B-1)。
         for job in self.pending.values():
@@ -626,15 +640,40 @@ class HostAgent:
             del self.ledger[rid]
 
     def _ctl(self, rid, status, out):
-        out.send(self.build(self.peer, OP_RESPONSE, F_CTRL, rid=rid,
+        self._send(out, self.build(self.peer, OP_RESPONSE, F_CTRL, rid=rid,
                             payload=struct.pack("<HI", status, 0)))
 
+    def check(self):
+        if self.stopping:
+            raise InterruptedError('agent stopping')
+        self.midi.check()
+
+    def _send(self, out, frame):
+        self.check()
+        out.send(frame)
+        self.check()
+
     def _biz(self, rid, status, length, out):
-        out.send(self.build(self.peer, OP_RESPONSE, 0, rid=rid,
-                            payload=struct.pack("<HI", status, length)))
+        ent = self.ledger[rid]
+        self.check()
+        if 'owner' in ent and ent['owner'] != self.midi.owner:
+            status, length = ent['resp'] = (410, 0)
+        frame = self.build(self.peer, OP_RESPONSE, 0, rid=rid,
+                           payload=struct.pack("<HI", status, length))
+        self.check()
+        if status == 200 and 'owner' in ent and ent['owner'] != self.midi.owner:
+            raise ConnectionError('stale MIDI success')
+        if status == 200 and 'probe' in ent and not self.midi.valid_probe(ent):
+            ent['resp'] = (503, 0)
+            ent['deliver'] = ent['body'] = None
+            return self._biz(rid, 503, 0, out)
+        out.send(frame)
+        if status == 200 and 'probe' in ent and not ent['deliver']['eof']:
+            ent['delivering'] = True
+        self.check()
 
     def _ack(self, rid, seq, out, flags=0):
-        out.send(self.build(self.peer, OP_ACK, flags, rid=rid, ack=seq))
+        self._send(out, self.build(self.peer, OP_ACK, flags, rid=rid, ack=seq))
 
     # -------------------------------------------------------- REQUEST
     def _on_request(self, rid, seq, payload, out):
@@ -645,7 +684,10 @@ class HostAgent:
         new = rid > self.high_water
         self.note_rid(rid)
         if known is not None and known["st"] == "ACTIVE":
+            owner = self.midi.owner
             self._ack(rid, known["last_seq"], out)     # (2) 重複: 再実行しない
+            if owner and known.get("owner") == owner and not self.midi.owner:
+                raise ConnectionError("MIDI expired during ACK")
             if known.get("resp") is not None:
                 self._biz(rid, known["resp"][0], known["resp"][1], out)
             return
@@ -668,7 +710,10 @@ class HostAgent:
                "deliver": None, "job": None, "is_data": False,
                "body_done": False}
         self.ledger[rid] = ent
+        owner = self.midi.owner
         self._ack(rid, 0, out)
+        if owner and not self.midi.owner and payload.split()[:1] == [b"os32.midi"]:
+            raise ConnectionError("MIDI expired during request ACK")
         self._reap_tombstones()
         self._serve(rid, ent, out)
 
@@ -715,6 +760,8 @@ class HostAgent:
 
     # -------------------------------------------------------- RELEASE
     def _on_release(self, rid, out):
+        if self.midi.owner and self.midi.owner[2] == rid:
+            self.midi.close()
         self.note_rid(rid)
         job = self.pending.pop(rid, None)              # 実行中の子は結果ごと捨てる
         if job is not None:
@@ -775,14 +822,15 @@ class HostAgent:
             off = (seq - 1) * d["plen"]
             ln = min(d["plen"], d["total"] - off)
             body = ent["gen"](off, ln) if ent["gen"] else ent["body"][off:off + ln]
-            out.send(self.build(self.peer, OP_DATA, seq=seq, rid=rid, payload=body))
+            self._send(out, self.build(self.peer, OP_DATA, seq=seq, rid=rid, payload=body))
             d["sent"] = seq
             d["max_sent"] = max(d["max_sent"], seq)
             d["max_inflight"] = max(d["max_inflight"],
                                     inflight + pages)
         if d["sent"] >= d["nframes"] and not d["eof"]:
-            out.send(self.build(self.peer, OP_EOF, seq=d["nframes"] + 1, rid=rid))
+            self._send(out, self.build(self.peer, OP_EOF, seq=d["nframes"] + 1, rid=rid))
             d["eof"] = True
+            ent.pop("delivering", None)
 
     # -------------------------------------------------------- サービス
     def _decl(self, s, hi):
@@ -799,6 +847,16 @@ class HostAgent:
         named = line.split(None, 1)
         name = named[0] if named else ""
         args = named[1] if len(named) > 1 else ""
+        if name == "os32.midi":
+            if not ent["req"].isascii() or re.search(rb"[\x1c-\x1f]", ent["req"]):
+                status, body = 400, b""
+            else:
+                status, body = self.midi.dispatch(rid, args, ent)
+            self.check()
+            if ent.get("owner") and ent["owner"] != self.midi.owner:
+                raise ConnectionError("MIDI expired before commit")
+            self._answer(rid, ent, status, body, None, out)
+            return
         if name in aliases:
             # HTTP の新しい口は os32.http GET <url>。
             line = args if name == "os32.http" else aliases[name] + " " + args
@@ -1097,9 +1155,11 @@ class HostAgent:
     def tick(self, out):
         """常駐ループが毎周呼ぶ。子プロセスの完了 / 期限を拾って応答する。"""
         now = self.now()
+        self.check()
         for op, flags, seq, ack, rid, window, payload in self.notifier.tick(now):
-            out.send(self.build(self.peer, op, flags, seq=seq, ack=ack,
+            self._send(out, self.build(self.peer, op, flags, seq=seq, ack=ack,
                                 rid=rid, payload=payload))
+        self.check()
         for rid, ent in list(self.ledger.items()):
             if (ent.get("resp") is None and "sfs_deadline" in ent
                     and now >= ent["sfs_deadline"]):
@@ -1543,7 +1603,7 @@ def open_stream(args):
     return FrameStream(conn)
 
 
-def wait_for_stream(args, operator_socket):
+def wait_for_stream(args, operator_socket, check=None):
     """Keep the operator responsive while the frame transport opens."""
     result = queue.Queue(maxsize=1)
 
@@ -1558,29 +1618,32 @@ def wait_for_stream(args, operator_socket):
         try:
             stream, error = result.get_nowait()
         except queue.Empty:
-            service_operator(operator_socket, TICK_INTERVAL)
+            service_operator(operator_socket, TICK_INTERVAL, check)
             continue
         if error is not None:
             raise error
         return stream
 
 
-def service_operator(operator_socket, timeout):
+def service_operator(operator_socket, timeout, check=None):
+    if check:
+        check()
     ready, _, _ = select.select(operator_socket.fileno_list(), [], [], timeout)
     for fd in ready:
         operator_socket.on_readable(fd)
     operator_socket.poll(time.monotonic())
 
 
-def retry_wait(operator_socket):
+def retry_wait(operator_socket, check=None):
     deadline = time.monotonic() + 1.0
     while time.monotonic() < deadline:
-        service_operator(operator_socket, max(0, min(TICK_INTERVAL, deadline - time.monotonic())))
+        service_operator(operator_socket, max(0, min(TICK_INTERVAL, deadline - time.monotonic())), check)
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--midi-fd", type=int, help=argparse.SUPPRESS)
     ap.add_argument("--config", metavar="FILE")
     ap.add_argument("--operator-port", type=int, metavar="PORT",
                     help="操作口の localhost ポート (0 は空きポート)")
@@ -1653,17 +1716,37 @@ def main():
                     dict(iface=None, root=args.file_root, allow_write=False, peer=None),
                     peer=mac_str(agent.peer) if agent.established else None)
     agent.operator_socket = OperatorSocket(operator_addr, agent.operator, info)
+    if args.midi_fd is not None:
+        agent.midi.control = host_midi.Control(socket.socket(fileno=args.midi_fd))
+        def stop(signum, frame):
+            agent.stopping = True
+        signal.signal(signal.SIGTERM, stop)
+        signal.signal(signal.SIGINT, stop)
+    try:
+        return serve(args, agent)
+    except InterruptedError:
+        return 0
+    finally:
+        try:
+            agent.midi.close()
+        finally:
+            agent.operator_socket.close()
+
+
+def serve(args, agent):
     pcap = Pcap(args.pcap) if args.pcap else None
     print("host_agent v2 mac %s agent-gen %d (wire v2, 3-way HELLO, rid ledger)"
           % (args.mac, agent.agent_gen), flush=True)
 
     while True:
         try:
-            stream = wait_for_stream(args, agent.operator_socket)
+            stream = wait_for_stream(args, agent.operator_socket, agent.check)
+        except InterruptedError:
+            raise
         except OSError as e:
             print("connect failed: %s" % e, flush=True)
             if args.connect:
-                retry_wait(agent.operator_socket)
+                retry_wait(agent.operator_socket, agent.check)
                 continue
             return 1
         try:
@@ -1683,6 +1766,11 @@ def main():
                 agent.tick(stream)
                 agent.operator_socket.poll(time.monotonic())
         except ConnectionError as e:
+            agent.midi.close()
+            if agent.midi.control:
+                agent.cand = None
+                for entry in agent.ledger.values():
+                    entry.pop("delivering", None)
             agent.operator.session_reset()
             agent.established = False
             agent.notifier.reset()
@@ -1693,7 +1781,7 @@ def main():
             if args.connect or args.unix:
                 if args.unix:
                     continue
-                retry_wait(agent.operator_socket)
+                retry_wait(agent.operator_socket, agent.check)
 
 
 if __name__ == "__main__":

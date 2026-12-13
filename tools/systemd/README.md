@@ -98,3 +98,12 @@ python3 tools/host_agent_service.py --config <設定> --lock-dir <書ける場�
 probe の `commit` を受入対象の作業木の `git rev-parse HEAD` と照合する。一致しない、
 空、または agent 不在なら前提不足として止める (A2)。再起動後の READY 回復は
 管理者が別途サービスを再起動して確認し、台本は観測だけを行う。
+
+## MIDI を有効にする instance
+
+設定で `"midi": true` にする instance に限り、起動前に
+`tools/systemd/midi.conf` を
+`/etc/systemd/system/os32-host-agent@<instance>.service.d/midi.conf` に置く。
+`sudo systemctl daemon-reload` 後、`systemctl show os32-host-agent@<instance> -p KillMode`
+で mixed を確認してから起動する。停止時の TERM は supervisor が受け、agent に消音を依頼する。
+無効に戻す時は停止後にこの drop-in を外し、daemon-reload する。
