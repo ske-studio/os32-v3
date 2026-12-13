@@ -23286,3 +23286,22 @@ mutations = [
   { id = "gfx2_video_caps_table", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/backend_geforce.c", old = ".video_hw = &gf_video_hw_ops,", new = "/* omitted */", fail = "FAIL module video table" },
   { id = "gfx2_video_caps_resources", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/geforce_body.c", old = "out->video_pci_id = p->resources->identity.device;", new = "/* omitted */", fail = "FAIL module PCI ID" },
 ]
+
+[[check]]
+id = "pad2_map_host"
+# host/local は重み欄なし。暫定重み 10 秒（正常 6.6 秒 + 変異 2.8 秒を切り上げ）。
+spec = { path = "docs/decisions/sound/PADMAP_P0_DESIGN.md", section = "段 P0 の詳細 (2026-12-13)" }
+subsystem = "input"
+level = "L1"
+sources = ["tools/gen_padmap.py", "assets/padmap/gamecontrollerdb.txt", "tests/support/fixtures/padmap/expected.txt"]
+environment = "python"
+arch = { host = ["local"] }
+needs = []
+expect = "実データ10行と自作例の全バイト、競合解決、範囲外拒否が仕様に一致"
+limits = "P1の状態換算、USBの物理番号、振動と操作感は未観測"
+gates = ["push", "main"]
+mutations = [
+  { id = "pad2_ignore_invert", config = "local", when = "after_build", replace = "tools/gen_padmap.py", old = "0x80 if invert else 0", new = "0", fail = "pad2 invert mismatch" },
+  { id = "pad2_swap_half", config = "local", when = "after_build", replace = "tools/gen_padmap.py", old = "0x68", new = "0x70", fail = "pad2 half mismatch" },
+  { id = "pad2_drop_hat_index", config = "local", when = "after_build", replace = "tools/gen_padmap.py", old = "16 * hat", new = "0", fail = "pad2 hat mismatch" }
+]

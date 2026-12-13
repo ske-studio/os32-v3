@@ -1,0 +1,31 @@
+SDL_GameControllerDB — OS32 P0 試験用抜粋（2026-12-13 PM 取得）
+全行の固定 SHA は 7593c5fe37f730b9a0dba7f60e1cb2d22ee6e4de。
+https://raw.githubusercontent.com/mdqinc/SDL_GameControllerDB/7593c5fe37f730b9a0dba7f60e1cb2d22ee6e4de/
+SHA-256（原本）
+97f35b302b361680ec1e891e95d2d52097bb95abff361434916d99dc1305f127  LICENSE
+5156e1b381397ae7d06644d28967668fa9efa17fa3764a0d78d9761a6006c61d  gamecontrollerdb.txt
+f9afb3a920cec920b1f6e1183dab21808ea5b8933af600878391f7c7cc7612c2  README.md
+
+PM 取得の zlib 条件を P0 実装担当が照合。ユーザーが同日、抜粋収録と変換物配布を承認。
+1. 原作者 Sam Lantinga と上流の出所を LICENSE・DB 冒頭・本書・THIRD_PARTY.md に保持。
+2. OS32 抜粋を先頭に明記し、表示と該当 platform 注記を残した。データは LF、枠順。
+   tools/gen_padmap.py は割当てを PMAP v1 へ変換。P0 はホスト試験のみで像への同梱なし。
+3. LICENSE は通知全文を無改変で保持。配布開始時は一覧から /sys/licenses/padmap/ の
+   LICENSE と README.OS32 を参照し、照合済みの変換物だけを /boot/usb.mod に収録する。
+
+PADMAP_P0_DESIGN §§1–3,5。USB 形式かつ変換可能な行から、機種名で Virtual、
+Xbox、X-box、XInput、XUSB、単語 GIP、X360 を大小無視で除いた HID 候補。
+1504 行、1460 キー、同一 platform 競合 0。Linux、Windows、Mac OS X の順に優先。
+各枠で未使用の数値最小キー、同内容は原本先頭。補充なし。全行の物理番号は
+当該 platform の原文に基づく検証用のみ。実機 HID、版、番号は未照合。
+枠 原本行 候補数/未使用数 GUID platform | 機種 | 採用理由
+1 1313 457/457 03000000100000008200000011010000 Linux | Akishop Customs PS360 Fightstick | Linux
+2 112 768/768 03000000100000008200000000000000 Windows | Akishop Customs PS360 Fightstick | Windows
+3 1124 235/235 03000000790000001100000005010000 Mac OS X | Retro Controller | Mac OS X
+4 388 1165/1163 03000000790000000200000000000000 Windows | King PS3 Controller | dpup=h0.1
+5 1051 91/91 03000000790000004418000000010000 Mac OS X | Mayflash GameCube Controller | dpup=b12
+6 1876 1122/1120 03000000790000000600000007010000 Linux | USB Gamepad | 左右4軸
+7 1891 370/369 03000000790000001b18000011010000 Linux | Venom PS4 Arcade Joystick | 両trigger=a3,a4
+8 1601 28/28 03000000790000004618000010010000 Linux | Nintendo GameCube Adapter | rightx=a5~,righty=a2~
+9 644 145/144 03000000790000001100000000000000 Windows | Retro Controller | dpdown=+a4
+10 1127 144/142 03000000790000001100000006010000 Mac OS X | Retrolink SNES Controller | dpup=-a4
