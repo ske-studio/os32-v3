@@ -80,8 +80,6 @@ clean-images:
 pc98-in2-gui-image:
 	python3 -B tools/pc98_in2_image.py --out $(abspath $(BUILD_OUT)/pc98-in2-gui) $(if $(MUTANT),--mutant "$(MUTANT)")
 
-libs: $(BUILD_OUT)/gui_stub.o
-
 $(BUILD_OUT)/gui_stub.o: sdk/gui/stub.c sdk/include/os32/os32_gui_client.h sdk/include/os32/os32_gui_shared.h sdk/include/os32/os32_kapi_shared.h sdk/include/os32/os32_generations.h | $(ABI_CONTRACT_ORDER)
 	@mkdir -p $(@D)
 	$(CC) $(PROGRAM_FLAGS) -c $< -o $@

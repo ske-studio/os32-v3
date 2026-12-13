@@ -248,6 +248,7 @@ static void report(KernelAPI *api, u32 slot_base, int polled, u32 kdrop_delta)
         }
     }
 
+    /* GUI wire 3 ではこの窓は未 BIND なので、受入の期待は paint=0。 */
     api->kprintf(0x0F, "gui_busy: POLL=%d ring=%d (key=%d text=%d btn=%d "
                        "ptr=%d paint=%d other=%d)\n",
                  polled, n, n_key, n_text, n_btn, n_ptr, n_paint, n_other);

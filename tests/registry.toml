@@ -17679,6 +17679,8 @@ mutations = [
   { id = "gfx2_wm_launch_owner", config = "pc98", when = "after_build", replace = "userland/gshell/src/fullscreen.rs", old = "fs.owner = rc;", new = "fs.owner = 0;", fail = "FAIL WM fullscreen reservation" },
   { id = "gfx2_wm_pending_reserved", config = "pc98", when = "after_build", replace = "userland/gshell/src/fullscreen.rs", old = "fs.active && !fs.reservation && (fs.restored || fs.released)", new = "fs.active && (fs.reservation || fs.restored || fs.released)", fail = "FAIL WM fullscreen reservation" },
   { id = "gfx2_wm_early_arm", config = "pc98", when = "after_build", replace = "userland/gshell/src/fullscreen.rs", old = "let rc = wm::flush_screen_dirty(st);\n    if rc < 0 { return Err(rc); }\n    wm::queue_present(st, wm::Rect::new(0, 0, st.screen_w, st.screen_h));\n    let rc = wm::flush_present();\n    if rc < 0 { return Err(rc); }\n    let rc = gx::quiesce();\n    if rc < 0 { return Err(rc); }\n    let rc = handoff_arm(1);\n    if rc < 0 { return Err(rc); }\n", new = "let rc = handoff_arm(1);\n    if rc < 0 { return Err(rc); }\n    let rc = wm::flush_screen_dirty(st);\n    if rc < 0 { return Err(rc); }\n    wm::queue_present(st, wm::Rect::new(0, 0, st.screen_w, st.screen_h));\n    let rc = wm::flush_present();\n    if rc < 0 { return Err(rc); }\n    let rc = gx::quiesce();\n    if rc < 0 { return Err(rc); }\n", fail = "FAIL WM fullscreen reservation" },
+  { id = "gfx2_wm_launch_quit", config = "pc98", when = "after_build", replace = "userland/gshell/src/lib.rs", old = "if st.quit { return OS32_ERR_INVAL; }", new = "if false { return OS32_ERR_INVAL; }", fail = "FAIL WM fullscreen reservation" },
+  { id = "gfx2_wm_launch_active", config = "pc98", when = "after_build", replace = "userland/gshell/src/lib.rs", old = "if !active { cursor::hide(st); }", new = "cursor::hide(st);", fail = "FAIL WM fullscreen reservation" },
   { id = "gfx2_wm_restore_fill", config = "pc98", when = "after_build", replace = "userland/gshell/src/lib.rs", old = "window_bind::after_restore(st);", new = "window_bind::after_restore(st);\n    gx::fill(wm::Rect::new(0, 0, st.screen_w, st.screen_h), 0);", fail = "FAIL WM fullscreen reservation" },
   { id = "gfx2_wm_user_cui", config = "pc98", when = "after_build", replace = "userland/gshell/src/handler.rs", old = "&& owner == multiapp::APP_ID_SHELL && arg == os32api::gui::proto::GUI_SESSION_SWITCH_CUI as u32", new = "&& arg == os32api::gui::proto::GUI_SESSION_SWITCH_CUI as u32", fail = "FAIL WM fullscreen reservation" },
   { id = "gfx2_handoff_old_child", config = "pc98", when = "after_build", replace = "sys/kern/exec/appslot.c", old = "handoff.child_gen != child->exec_gen ||", new = "0 ||", fail = "FAIL unarmed child refused" },
@@ -18010,6 +18012,7 @@ expect = "正常・STOP・fault の通知と親または CUI の復元各1回、
 limits = "ホストの試験用 provider と qemu-user で検査する。実表示はゲストで照合する。"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_exit_already_restored", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/session.c", old = "if (suspended.restored) {", new = "if (0) {", fail = "FAIL exec display exit" },
   { id = "gfx2_exit_never_drains", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_finish.inc", old = "    exec_drain_held();", new = "    (void)exec_drain_held;", fail = "FAIL exec display exit" },
   { id = "gfx2_session_exit_surface_lease", config = "pc98", when = "after_build", replace = "sys/kern/exec/lease.c", old = "return revoke_surface(sid, 1);", new = "return revoke_surface(sid, 0);", fail = "FAIL exec display exit" },
   { id = "gfx2_session_exit_remaining_lease", config = "pc98", when = "after_build", replace = "sys/kern/exec/lease.c", old = "revoke_sid(as, LEDGER_MAX_SURFACES, 1)", new = "revoke_sid(as, LEDGER_MAX_SURFACES, 0)", fail = "FAIL exec display exit" },
@@ -23933,5 +23936,5 @@ limits = "WM と前景入力は模型。ゲストの表示と実機入力は対�
 gates = ["push", "main"]
 mutations = [
   { id = "guiprob_short_poll", config = "powermac", when = "after_build", replace = "userland/ppc/guiprob.c", old = "os32gui_poll(batch, GUI_RING_CAPACITY,", new = "os32gui_poll(batch, 1,", fail = "guiprob failed rc=2" },
-  { id = "guiprob_idle_wait", config = "powermac", when = "after_build", replace = "userland/ppc/guiprob.c", old = "!poll_wm() || os32gui_wait(1)", new = "os32gui_wait(1)", fail = "guiprob failed rc=1" },
+  { id = "guiprob_idle_wait", config = "powermac", when = "after_build", replace = "userland/ppc/guiprob.c", old = "if (!poll_wm() || os32gui_wait(1) < 0) return 0;", new = "if (os32gui_wait(1) < 0) return 0;", fail = "guiprob failed rc=1" },
 ]

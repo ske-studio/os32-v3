@@ -292,7 +292,9 @@ int main(int argc, char **argv, KernelAPI *kernel)
     if (!next_input(13, IN2_EV_BUTTON, mouse, 1, 1)) return 16;
     os32gui_wait(1);
     api->serial_puts("C-GUI HELD\n");
-    while (api->mouse_available()) os32gui_wait(1);
+    while (api->mouse_available()) {
+        if (!poll_wm() || os32gui_wait(1) < 0) return 17;
+    }
     IN2_DevInfo remaining;
     if (api->in2_dev_count() != 1 || api->in2_dev_info(0, &remaining) ||
         remaining.kind != IN2_DEV_KBD || remaining.dev != kb) return 17;
@@ -301,7 +303,7 @@ int main(int argc, char **argv, KernelAPI *kernel)
         os32gui_wait(1);
         failed("detach buttons", state.buttons, 17);
         do {
-            os32gui_wait(1);
+            if (!poll_wm() || os32gui_wait(1) < 0) return 17;
             if (api->in2_mouse_state(&state)) return 17;
         } while (state.buttons);
         return 17;

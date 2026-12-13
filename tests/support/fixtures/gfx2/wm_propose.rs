@@ -288,6 +288,7 @@ unsafe fn cases() -> i32 {
     wm::set_outer(wm::g(), 0, same, false, moved);
     wm::set_outer(wm::g(), 0, moved, false, b);
     crate::input::emit_configure(wm::g(), 0);
+    // The gfx2_poll_old_* mutations cover removing an unread old Configure.
     // Queue the old full paint and another window's key before the first POLL.
     let paint = GuiRect16 { x: 0, y: 0, w: 120, h: 100 };
     ring::append(wm::g(), 0, &ring::ev_rect(GUI_EV_PAINT, id, paint));

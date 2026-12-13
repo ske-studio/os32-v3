@@ -67,7 +67,7 @@ static int wait_live(struct h2_probe *p, volatile unsigned char *frame, unsigned
     win = api->gui_call(GUI_OP_WIN_CREATE, 0);
     if (win < 0) return 0;
     api->kprintf(H2_ATTR, "H2 park live slot=%d win=%x low=%x\n", slot, win, (unsigned int)p->low);
-    /* Consume creation/focus/paint events so the first wait can really park.
+    /* Consume creation/focus events (no PAINT before BIND) so the first wait can really park.
      * h3 supplies its own SHM-controlled callback at this same live frame. */
     api->gui_call(GUI_OP_POLL, 0);
     header = (volatile GuiSlotHeader *)(base + GUI_SLOT_HDR_OFF);
