@@ -23626,6 +23626,9 @@ mutations = [
  { id = "midi_expiry", config = "local", when = "after_build", replace = "tools/host_notify.py", old = "self.confirmed + 10", new = "self.confirmed + 20", fail = "expired owner" },
  { id = "midi_late", config = "local", when = "after_build", replace = "tools/host_notify.py", old = "payload.eligible = False", new = "pass", fail = "late alive" },
  { id = "midi_probe_gen", config = "local", when = "after_build", replace = "tools/host_midi.py", old = "ent['probe'] == self.control.generation", new = "True", fail = "old probe" },
+ { id = "midi_ready", config = "local", when = "after_build", replace = "tools/host_midi.py", old = "self.control and self.control.ready and", new = "self.control and", fail = "probe readiness" },
+ { id = "midi_unacked", config = "local", when = "after_build", replace = "tools/host_agent.py", old = "            d[\"eof\"] = True", new = "            d[\"eof\"] = True\n            ent.pop(\"delivering\", None)", fail = "stale retransmission" },
+ { id = "midi_batch_expiry", config = "local", when = "after_build", replace = "tools/host_midi.py", old = "self.agent.stopping or self.agent.now() >= self.deadline", new = "self.agent.stopping", fail = "expired batch" },
  { id = "midi_owner", config = "local", when = "after_build", replace = "tools/host_agent.py", old = "if 'owner' in ent and ent['owner'] != self.midi.owner:", new = "if False:", fail = "expired owner" },
  { id = "midi_token", config = "local", when = "after_build", replace = "tools/host_midi.py", old = "not self.owner or token != self.owner[3]", new = "not self.owner or False", fail = "token mismatch" },
  { id = "midi_ack", config = "local", when = "after_build", replace = "tools/host_agent.py", old = "if owner and known.get(\"owner\") == owner and not self.midi.owner:", new = "if False:", fail = "expired success" },
@@ -23636,7 +23639,7 @@ id = "midi_tcp"
 spec = { path = "docs/design/tools/host_services.md", section = "MIDI 所有・期限" }
 subsystem = "sound"
 level = "L2"
-sources = ["tools/host_agent.py", "tools/host_midi.py", "tools/host_notify.py", "tools/host_services.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/host_linux.py", "tools/host_sfs_link.py", "tools/lanfs_host.py", "tools/host_agent_service.py", "tools/host_agent_config.py", "tools/host_midi_synth.py", "tests/sound/host_agent_midi.py"]
+sources = ["tools/host_agent.py", "tools/host_midi.py", "tools/host_notify.py", "tools/host_services.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/host_linux.py", "tools/host_sfs_link.py", "tools/lanfs_host.py", "tools/host_agent_service.py", "tools/host_agent_config.py", "tools/host_midi_synth.py", "tools/serialfs_host.py", "tests/sound/host_agent_midi.py"]
 environment = "python"
 arch = { host = ["local"] }
 needs = []
@@ -23648,5 +23651,7 @@ mutations = [
  { id = "midi_delivery", config = "local", when = "after_build", replace = "tools/host_midi.py", old = "if ent.get('delivering') and not self.valid_probe(ent):", new = "if False:", fail = "delivery continued" },
  { id = "midi_timeout", config = "local", when = "after_build", replace = "tools/host_agent.py", old = "self.sock.settimeout(.250)", new = "self.sock.settimeout(1)", fail = "frame deadline" },
  { id = "midi_finally", config = "local", when = "after_build", replace = "tools/host_agent.py", old = "            agent.midi.close()\n        finally:", new = "            pass\n        finally:", fail = "missing mute" },
+ { id = "midi_late_kill", config = "local", when = "after_build", replace = "tools/host_agent_service.py", old = "self.kill_at = now + .250", new = "self.kill_at = now + .450", fail = "watchdog stage" },
+ { id = "midi_get_retry", config = "local", when = "after_build", replace = "tools/host_agent.py", old = "        else:\n            self._answer(rid, ent, 200, body, None, out)\n\n    def _finish_body", new = "        else:\n            try:\n                self._answer(rid, ent, 200, body, None, out)\n            except OSError:\n                self._answer(rid, ent, 404, b\"\", None, out)\n\n    def _finish_body", fail = "partial retry" },
  { id = "midi_watchdog", config = "local", when = "after_build", replace = "tools/host_agent_service.py", old = "self.grace(self.deadline)", new = "self.grace(self.deadline + 2)", fail = "wait deadline" },
 ]

@@ -104,6 +104,6 @@ probe の `commit` を受入対象の作業木の `git rev-parse HEAD` と照合
 設定で `"midi": true` にする instance に限り、起動前に
 `tools/systemd/midi.conf` を
 `/etc/systemd/system/os32-host-agent@<instance>.service.d/midi.conf` に置く。
-`sudo systemctl daemon-reload` 後、`systemctl show os32-host-agent@<instance> -p KillMode`
-で mixed を確認してから起動する。停止時の TERM は supervisor が受け、agent に消音を依頼する。
+`sudo systemctl daemon-reload` 後、`systemctl show os32-host-agent@<instance> -p KillMode -p TimeoutStopUSec`
+で mixed と 5s を確認してから起動する。停止時の TERM は supervisor が受け、agent に消音を依頼する。
 無効に戻す時は停止後にこの drop-in を外し、daemon-reload する。

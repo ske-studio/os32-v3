@@ -121,6 +121,9 @@ class Midi:
                 raise ConnectionError('MIDI probe interrupted')
 
     def valid_probe(self, ent):
+        if not self.available() or not self.control.call('probe'):
+            return False
+        self.agent.notifier.expire(self.agent.now())
         return self.available() and ent['probe'] == self.control.generation
 
     def close(self):
@@ -167,7 +170,10 @@ class Midi:
                     lines, status = translate(bytes.fromhex(data[0]), self.status)
                 except ValueError as exc:
                     return exc.args[0], b''
-            if not self.control.call('batch', lines):
+            success = self.control.call('batch', lines)
+            if self.agent.stopping or self.agent.now() >= self.deadline:
+                raise ConnectionError('MIDI batch expired')
+            if not success:
                 self.owner = self.status = None
                 return 500, b''
             self.status = status

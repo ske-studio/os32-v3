@@ -36,6 +36,10 @@ def wait_for(fn, seconds=2):
 
 
 def child():
+    def close_output(*args):
+        os.close(1)
+        time.sleep(60)
+    signal.signal(signal.SIGUSR1, close_output)
     for line in sys.stdin:
         print(line, end='')
         if line.startswith('echo '):
@@ -48,7 +52,7 @@ def fake_start(self, env):
     assert ctypes.CDLL(None).prctl(36, 1, 0, 0, 0) == 0
     self.lost.clear()
     self.generation += 1
-    self.watch = subprocess.Popen(['sleep', '90'], stdout=subprocess.PIPE)
+    self.watch = subprocess.Popen(['sleep', '90'], stdout=subprocess.PIPE, start_new_session=True)
     self.process = subprocess.Popen([sys.executable, '-B', HERE, 'child'],
                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                     stderr=subprocess.PIPE, start_new_session=True)
@@ -74,10 +78,23 @@ def launch(directory, real, pair):
         ready = self.ready
         original_complete(self, now)
         if not ready and self.ready:
+            (d / 'watch').write_text(str(self.synth.watch.pid))
             (d / 'synth').write_text(str(self.synth.process.pid))
     service.MidiService.complete = complete
     service.commands = lambda c, p: [[sys.executable, '-B', HERE, 'agent', directory,
                                       str(pair), '--config', p]]
+    if (d / 'restart').exists():
+        commands = service.commands(config, path) + [['true']]
+        service.commands = lambda c, p: commands
+        popen = subprocess.Popen
+        def launch_child(cmd, *args, **kwargs):
+            if cmd == ['true']:
+                if (d / 'started').exists():
+                    (d / 'blocked').touch()
+                    wait_for(lambda: (d / 'resume').exists(), 20)
+                (d / 'started').touch()
+            return popen(cmd, *args, **kwargs)
+        subprocess.Popen = launch_child
     service.run(config, path, directory)
 
 
@@ -101,6 +118,9 @@ def agent(directory, pair):
         if (d / 'kill').exists() and frame[14] == h.OP_RESPONSE:
             os.kill(os.getpid(), signal.SIGKILL)
         if (d / 'partial').exists() and frame[14] == h.OP_RESPONSE:
+            if (d / 'attempted').exists():
+                (d / 'resent').touch()
+            (d / 'attempted').touch()
             self.sock.sendall(b'\x00\x00')
             raise ConnectionError('partial frame')
         if (d / 'small').exists():
@@ -115,7 +135,7 @@ def agent(directory, pair):
         child = h.spawn(['sleep', '60'])
         (d / 'async').write_text(str(child.p.pid))
         stall()
-    h.HostAgent._service_get = async_child
+    h.HostAgent._service_get_http = async_child
     log = h.HostAgent.log
     def logging(self, *args):
         if (d / 'log').exists() and not (d / 'stalled').exists():
@@ -233,19 +253,78 @@ def run_case(case, real=False, pair=False):
         config.update({'state-dir': tmp, 'frame-endpoint': f'127.0.0.1:{frame}',
                        'operator-endpoint': f'127.0.0.1:{op}'})
         (d / 'config').write_text(json.dumps(config))
+        if case == 'restart':
+            (d / 'restart').touch()
         with (d / 'logfile').open('wb') as output:
             proc = subprocess.Popen([sys.executable, '-B', HERE, 'launch', tmp,
                                      str(int(real)), str(int(pair))], stdin=child_sock,
-                                    stdout=output, stderr=output)
+                                    stdout=output, stderr=output, start_new_session=True)
+
+        # A second TERM can hit after run() restores the default handler.
+        stop_sent = False
+        def stop_service(group=False):
+            nonlocal stop_sent
+            if stop_sent or proc.poll() is not None:
+                return
+            if group:
+                os.killpg(proc.pid, signal.SIGINT)
+            else:
+                proc.terminate()
+            stop_sent = True
+
         try:
             synth = wait_for(lambda: pid(d, 'synth'), 7)
             agent_pid = pid(d, 'agent')
+            watch = pid(d, 'watch')
             if not pair:
                 operator(op)
                 parent = wait_for(lambda: connect(frame))
             peer = Peer(parent)
             if not pair:
                 operator(op)
+            if case in ('close-pulse', 'close-death'):
+                peer.play()
+                line = 'CLOSE '+peer.token
+                peer.call(line, keep=True)
+                peer.send(h.OP_RELEASE, peer.open)
+                peer.recv(h.OP_ACK)
+                close_rid = peer.rid
+                peer.send(h.OP_REQUEST, close_rid+1, data=b'PING')
+                assert peer.recv(h.OP_RESPONSE)[34:40] == struct.pack('<HI', 200, 0)
+                os.kill(watch if case == 'close-pulse' else synth, signal.SIGKILL)
+                wait_for(lambda: gone(synth))
+                for restarted in (False, True):
+                    if restarted:
+                        wait_for(lambda: pid(d, 'synth') not in (0, synth), 8)
+                    for rid, data in ((close_rid, ('os32.midi '+line).encode()), (close_rid+1, b'PING')):
+                        peer.send(h.OP_REQUEST, rid, data=data)
+                        assert peer.recv(h.OP_RESPONSE)[34:40] == struct.pack('<HI', 200, 0)
+                        peer.send(h.OP_STATUS, rid)
+                        assert peer.recv(h.OP_RESPONSE)[34:40] == struct.pack('<HI', 200, 0)
+                return
+            if case in ('pulse', 'death', 'stdout'):
+                peer.call('PROBE', keep=True)
+                peer.send(h.OP_WINDOW, 1, data=struct.pack('<H', 16))
+                peer.recv(h.OP_DATA)
+                peer.recv(h.OP_EOF)
+                peer.send(h.OP_ACK, 1, ack=1)
+                peer.send(h.OP_STATUS, 1)
+                assert struct.unpack_from('<HI', peer.recv(h.OP_RESPONSE), 34) == (200, 4)
+                peer.send(h.OP_REQUEST, 2, data=b'LIST')
+                listing = peer.recv(h.OP_RESPONSE)[34:40]
+                assert struct.unpack_from('<H', listing)[0] == 200
+                os.kill(watch if case == 'pulse' else synth,
+                        signal.SIGUSR1 if case == 'stdout' else signal.SIGKILL)
+                wait_for(lambda: gone(synth))
+                for restarted in (False, True):
+                    if restarted:
+                        wait_for(lambda: pid(d, 'synth') not in (0, synth), 8)
+                    for rid, data, expected in ((1, b'os32.midi PROBE', struct.pack('<HI', 503, 0)),
+                                                (2, b'LIST', listing)):
+                        for op_code in (h.OP_REQUEST, h.OP_STATUS):
+                            peer.send(op_code, rid, data=data if op_code == h.OP_REQUEST else b'')
+                            assert peer.recv(h.OP_RESPONSE)[34:40] == expected, 'fault replay'
+                return
             if case == 'delivery':
                 peer.call('PROBE', keep=True)
                 os.kill(synth, signal.SIGKILL)
@@ -285,11 +364,22 @@ def run_case(case, real=False, pair=False):
             elif case.startswith('partial'):
                 (d / 'partial').touch()
                 try:
-                    peer.call(case.split('-')[1]+' '+token)
+                    if case == 'partial-GET':
+                        peer.send(h.OP_REQUEST, peer.rid+1, data=b'GET /file/config')
+                        peer.recv(h.OP_RESPONSE)
+                    else:
+                        peer.call(case.split('-')[1]+' '+token)
                 except ConnectionError:
                     pass
                 else:
                     raise AssertionError('partial frame accepted')
+                wait_for(lambda: b'mute confirmed' in (d / 'logfile').read_bytes())
+                assert not (d / 'resent').exists(), 'partial retry'
+                if not pair:
+                    (d / 'partial').unlink()
+                    parent.close()
+                    parent = wait_for(lambda: connect(frame))
+                    Peer(parent).play()
             elif case.startswith('hang'):
                 os.kill(synth, signal.SIGSTOP)
                 peer.call(case.split('-')[1]+' '+token, 500)
@@ -305,7 +395,7 @@ def run_case(case, real=False, pair=False):
                 peer.send(h.OP_REQUEST, peer.rid+1, data=('os32.midi SEND '+token+' c0'+'00'*511).encode())
                 peer.recv(h.OP_ACK)
                 time.sleep(.035)
-                proc.terminate()
+                stop_service()
                 wait_for(lambda: gone(synth))
             elif case == 'async':
                 peer.send(h.OP_REQUEST, peer.rid+1, data=b'GET http://localhost/')
@@ -317,7 +407,7 @@ def run_case(case, real=False, pair=False):
                 (d / 'kill').touch()
                 peer.send(h.OP_REQUEST, peer.rid+1, data=('os32.midi '+case.split('-')[1]+' '+token).encode())
                 wait_for(lambda: gone(agent_pid) and gone(synth))
-            elif case.startswith(('sfs', 'log')):
+            elif case.startswith(('sfs', 'log', 'restart')):
                 if case.startswith('log'):
                     (d / 'log').touch()
                     peer.call('SEND '+token+' 904064', keep=True)
@@ -325,13 +415,25 @@ def run_case(case, real=False, pair=False):
                     peer.send(h.OP_REQUEST, peer.rid+1, data=b'SFS CALL 1')
                     peer.send(h.OP_WDATA, peer.rid+1, seq=1, data=b'x')
                 wait_for(lambda: (d / 'stalled').exists())
+                if case == 'restart':
+                    wait_for(lambda: (d / 'blocked').exists(), 4)
                 if 'eof' in case:
                     parent.close()
                 if 'stop' in case:
-                    proc.terminate()
+                    stop_service()
                     wait_for(lambda: gone(agent_pid) and gone(synth))
                 else:
-                    wait_for(lambda: gone(agent_pid) and gone(synth), peer.t+11-clock())
+                    wait_for(lambda: gone(agent_pid) and gone(synth) and
+                             not Path('/proc', str(watch)).exists(), peer.t+11-clock())
+                    log_path = d / 'logfile'
+                    wait_for(lambda: b'forced KILL' in log_path.read_bytes())
+                    for label, limit in ((b'MIDI expired', 10.050), (b'forced TERM', 10.400),
+                                         (b'forced KILL', 10.650)):
+                        line = next(x for x in log_path.read_bytes().splitlines() if label in x)
+                        elapsed = int(line.split()[0]) / 1e9 - peer.t
+                        print(label, elapsed)
+                        assert 10 <= elapsed <= limit, 'watchdog stage'
+                    (d / 'resume').touch()
                     print('reaped after ACK', clock()-peer.t)
                     if not pair:
                         wait_for(lambda: pid(d, 'synth') not in (0, synth), 8)
@@ -352,13 +454,14 @@ def run_case(case, real=False, pair=False):
                 if case == 'backpressure':
                     wait_for(lambda: b'mute confirmed' in (d / 'logfile').read_bytes())
                 else:
-                    os.kill(proc.pid, signal.SIGINT if case == 'interrupt' else signal.SIGTERM)
+                    stop_service(group=case == 'interrupt')
                     wait_for(lambda: gone(synth))
         finally:
-            if proc.poll() is None:
-                proc.terminate()
+            (d / 'resume').touch()
+            stop_service()
             try:
-                assert proc.wait(5) == 0, 'service exit'
+                rc = proc.wait(5)
+                assert rc == 0, f'service exit {rc}'
             finally:
                 if parent:
                     parent.close()
@@ -370,9 +473,88 @@ def run_case(case, real=False, pair=False):
                 assert gone(synth) and gone(agent_pid), 'unreaped group'
                 if case in ('normal', 'interrupt'):
                     assert b'mute confirmed' in log, 'missing mute'
+                if case == 'interrupt':
+                    assert log.index(b'mute confirmed') < log.index(b'SIGTERM sent')
+
+
+def pipe_faults():
+    import host_midi_synth as m
+    with subprocess.Popen([sys.executable, '-B', HERE, 'child'], stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
+        try:
+            shell = m.Shell(proc)
+            shell.batch(['reset'], 2)
+            a = fixture()
+            a.notifier.window, a.notifier.confirmed = 4, 0
+            a.midi.control.call = lambda op, *args: shell.valid
+            assert request(a, 1, 'PROBE') == (200, 4)
+            a._on_window(1, 0, 50, h.ListSink())
+            a._on_window(1, 1, 50, h.ListSink())
+            os.kill(proc.pid, signal.SIGUSR1)
+            wait_for(lambda: not shell.valid)
+            assert proc.poll() is None, 'stdout closed with live shell'
+            assert request(a, 1) == request(a, 1, 'PROBE') == (503, 0), 'probe preflight'
+            assert request(a, 2, 'PROBE') == (503, 0)
+            with patch.object(m, 'log', return_value=False), \
+                    patch.object(m.select, 'select', return_value=([shell.stderr], [], [])), \
+                    patch.object(m.os, 'read', return_value=b'x'*8192):
+                for error, deadline, cancel in ((TimeoutError, clock()-1, None),
+                                                (InterruptedError, clock()+1, lambda: True),
+                                                (ValueError, clock()+1, None)):
+                    try:
+                        shell.drain_pending(deadline, cancel)
+                    except error:
+                        pass
+                    else:
+                        raise AssertionError('diagnostic drain')
+                assert shell.discarded == 8192 and shell.budget == m.LIMIT-8192
+        finally:
+            proc.kill()
+
+
+def legacy():
+    import serialfs_host as sfs
+    with tempfile.TemporaryDirectory() as tmp:
+        a = fixture()
+        a.midi.control = None
+        a.file_root = tmp
+        path = Path(tmp) / 'clip'
+        path.write_bytes(b'abc')
+        a.clip = 'file:' + str(path)
+        out = h.ListSink()
+        hello = sfs.encode(sfs.T_HELLO, 0, 0, struct.pack('<HHI', 1, sfs.MAX_PAYLOAD, 7))
+        for rid, (line, body, expected) in enumerate((
+                (b'GET /file/clip', None, b'abc'), (b'CLIP GET', None, b'abc'),
+                (b'LOG '+b'0'*32+b' 1 0 0 0 1', b'x', b''),
+                (b'SFS CALL %d' % len(hello), hello, None)), 1):
+            a._on_request(rid, 0, line, out)
+            if body:
+                a._on_wdata(rid, 1, body, out)
+            entry = a.ledger[rid]
+            assert entry['resp'][0] == 200
+            if expected is None:
+                assert sfs.try_frame(entry['body'], 0)[2].type == sfs.T_HELLO | sfs.T_RESP
+            else:
+                assert entry['body'] == expected
+            a._on_release(rid, out)
+
+        class Broken(h.ListSink):
+            def send(self, frame):
+                super().send(frame)
+                if frame[14] == h.OP_RESPONSE:
+                    raise ConnectionError('short header')
+        broken = Broken()
+        try:
+            a._on_request(5, 0, b'GET /file/clip', broken)
+        except ConnectionError:
+            assert len(broken.frames) == 2, 'partial retry'
+        else:
+            raise AssertionError('partial retry')
 
 
 def boundaries():
+    legacy()
+    pipe_faults()
     a = fixture()
     a.notifier.window, a.notifier.confirmed = 4, 0
     original = a.build
@@ -385,6 +567,11 @@ def boundaries():
             assert request(a, 1, 'PROBE') == (503, 0), 'probe preflight'
         except ConnectionError:
             raise AssertionError('probe preflight requires 503') from None
+    class LegacySocket:
+        def sendall(self, data):
+            assert data == struct.pack('>I', 5) + b'frame'
+    h.FrameStream(LegacySocket()).send(b'frame')
+
     class Partial:
         def settimeout(self, t):
             self.limit = t
@@ -392,14 +579,17 @@ def boundaries():
             assert self.limit == .250, 'frame deadline'
             raise TimeoutError()
     try:
-        h.FrameStream(Partial()).send(b'frame')
+        stream = h.FrameStream(Partial())
+        stream.midi_enabled = True
+        stream.send(b'frame')
     except ConnectionError:
         pass
     else:
         raise AssertionError('partial frame accepted')
 
 
-CASES = ('normal', 'disconnect', 'delivery', 'loss', 'partial-RESET', 'partial-CLOSE',
+CASES = ('normal', 'pulse', 'death', 'close-pulse', 'close-death', 'restart',
+         'disconnect', 'delivery', 'loss', 'partial-GET', 'partial-RESET', 'partial-CLOSE',
          'hang-RESET', 'hang-CLOSE', 'mid-batch', 'kill-RESET', 'kill-CLOSE', 'async',
          'term', 'interrupt', 'backpressure', 'sfs-stop', 'log-stop',
          'sfs-eof', 'log-eof', 'sfs-silent', 'log-silent')
@@ -417,7 +607,7 @@ def verify(config):
     finally:
         retry.join()
         listener.close()
-    for case in CASES:
+    for case in (*CASES, 'stdout'):
         run_case(case)
 
 

@@ -70,6 +70,7 @@ def verify(config):
     assert request(a, 3, 'PROBE') == (200, 4)
     assert a.ledger[3]['body'] == b'\x03\0\0\0'
     a._on_window(3, 0, 50, out)
+    a._on_window(3, 1, 50, out)
     shell.generation += 1
     assert request(a, 3) == request(a, 3, 'PROBE') == (503, 0), 'old probe'
     a._on_release(3, out)
@@ -149,6 +150,50 @@ def verify(config):
             assert request(a, 2, line) == (expected, 0) and len(shell.calls) == 1
             a._on_release(2, out)
             assert request(a, 3, send+'904040') == (410, 0), 'old token'
+    for verb in ('RESET', 'SEND'):
+        a = fixture()
+        a.notifier.confirmed, a.notifier.window = 0, 4
+        request(a, 1, op)
+        def expire(operation, *args):
+            assert operation == 'batch'
+            a.clock = 10
+            return False
+        a.midi.control.call = expire
+        try:
+            request(a, 2, verb + ' 00000003' + (' 904040' if verb == 'SEND' else ''))
+        except ConnectionError:
+            pass
+        else:
+            raise AssertionError('expired batch')
+    a = fixture()
+    a.notifier.confirmed, a.notifier.window = 0, 4
+    request(a, 1, 'PROBE')
+    a._on_window(1, 0, 50, out)
+    a._on_window(1, 1, 50, out)
+    a.midi.control.ready = False
+    assert request(a, 1) == (503, 0), 'probe readiness'
+    for failure in ('generation', 'ready', 'window'):
+        a = fixture()
+        a.notifier.confirmed, a.notifier.window = 0, 4
+        request(a, 1, 'PROBE')
+        sink = h.ListSink()
+        a._on_window(1, 0, 50, sink)
+        assert [f[14] for f in sink.frames] == [h.OP_DATA, h.OP_EOF]
+        # Drop DATA at the peer. No cumulative ACK, even after EOF.
+        for _ in range(6):
+            a._on_window(1, 0, 50, sink)
+        if failure == 'generation':
+            a.midi.control.generation += 1
+        elif failure == 'ready':
+            a.midi.control.ready = False
+        else:
+            a.notifier.window = 0
+        try:
+            a._on_window(1, 0, 50, sink)
+        except ConnectionError:
+            assert len(sink.frames) == 2, 'stale retransmission'
+        else:
+            raise AssertionError('stale retransmission')
     for duplicate in (True, False):
         a = fixture()
         a.notifier.confirmed, a.notifier.window = 0, 4

@@ -209,9 +209,12 @@ class FrameStream:
         self.sock = sock
         self.buf = b""
 
+    midi_enabled = False
+
     def send(self, frame):
         try:
-            self.sock.settimeout(.250)
+            if self.midi_enabled:
+                self.sock.settimeout(.250)
             self.sock.sendall(struct.pack(">I", len(frame)) + frame)
         except OSError as exc:
             raise ConnectionError(str(exc)) from exc
@@ -668,7 +671,7 @@ class HostAgent:
             ent['deliver'] = ent['body'] = None
             return self._biz(rid, 503, 0, out)
         out.send(frame)
-        if status == 200 and 'probe' in ent and not ent['deliver']['eof']:
+        if status == 200 and 'probe' in ent and ent['deliver']['acked'] < ent['deliver']['nframes']:
             ent['delivering'] = True
         self.check()
 
@@ -779,6 +782,8 @@ class HostAgent:
         d = ent["deliver"]
         if not d["acked"] < ack <= d["max_sent"]:
             return False
+        if ack == d["nframes"]:
+            ent.pop("delivering", None)
         d["acked"] = ack
         d["sent"] = max(d["sent"], ack)
         d["stall"] = 0
@@ -830,7 +835,6 @@ class HostAgent:
         if d["sent"] >= d["nframes"] and not d["eof"]:
             self._send(out, self.build(self.peer, OP_EOF, seq=d["nframes"] + 1, rid=rid))
             d["eof"] = True
-            ent.pop("delivering", None)
 
     # -------------------------------------------------------- サービス
     def _decl(self, s, hi):
@@ -1082,9 +1086,11 @@ class HostAgent:
             return
         try:
             with open(target, "rb") as fh:
-                self._answer(rid, ent, 200, fh.read(), None, out)
+                body = fh.read()
         except OSError:
             self._answer(rid, ent, 404, b"", None, out)
+        else:
+            self._answer(rid, ent, 200, body, None, out)
 
     def _finish_body(self, rid, ent, out):
         """宣言長ぶんの WDATA を受け切った要求に答える (verb で分岐)。"""
@@ -1741,6 +1747,7 @@ def serve(args, agent):
     while True:
         try:
             stream = wait_for_stream(args, agent.operator_socket, agent.check)
+            stream.midi_enabled = agent.midi.control is not None
         except InterruptedError:
             raise
         except OSError as e:

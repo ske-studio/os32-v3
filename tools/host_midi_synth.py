@@ -74,18 +74,23 @@ class Shell:
 
     @property
     def valid(self):
-        return self.idle and not self.failed
+        if not self.idle or self.failed:
+            return False
+        poll = select.poll()
+        poll.register(self.stdout, 0)
+        return not poll.poll(0)
 
     def drain(self):
         data = os.read(self.stderr, 8192)
         if not data:
             raise EOFError('stderr')
         kept = min(self.budget, len(data))
-        if kept and log('stderr', data[:kept]):
-            self.budget -= kept
+        self.budget -= kept
+        if kept and not log('stderr', data[:kept]):
+            kept = 0
         self.discarded += len(data) - kept
 
-    def drain_pending(self, *, begin=False, finish_by=None):
+    def drain_pending(self, deadline=None, cancel=None, *, begin=False, finish=False):
         with self.lock:
             if begin and not self.idle:
                 raise EOFError('discard failed shell')
@@ -93,6 +98,10 @@ class Shell:
                 raise EOFError('monitor failed')
             idle = self.reader is not None and self.valid
             while select.select([self.stderr], [], [], 0)[0]:
+                if deadline is not None:
+                    remaining(deadline)
+                if cancel and cancel():
+                    raise InterruptedError('MIDI drain interrupted')
                 self.drain()
                 if self.discarded:
                     break
@@ -105,8 +114,8 @@ class Shell:
             if begin:
                 self.idle = False
                 self.budget = LIMIT
-            if finish_by is not None:
-                remaining(finish_by)
+            if finish:
+                remaining(deadline)
                 self.idle = True
 
     def monitor(self):
@@ -121,7 +130,7 @@ class Shell:
 
     def batch(self, lines, timeout=0.250, cancel=None):
         deadline = time.monotonic() + timeout
-        self.drain_pending(begin=True)
+        self.drain_pending(deadline, cancel, begin=True)
         self.serial += 1
         marker = ('OS32END%d' % self.serial).encode()
         commands = [line.encode() for line in lines] + [b'echo ' + marker]
@@ -138,7 +147,7 @@ class Shell:
             if cancel and cancel():
                 raise InterruptedError('MIDI batch interrupted')
             if self.stderr in ready:
-                self.drain_pending()
+                self.drain_pending(deadline, cancel)
             if writable:
                 pending = pending[os.write(self.stdin, pending):]
             if self.stdout in ready:
@@ -151,7 +160,7 @@ class Shell:
                 if not pending and reply.endswith(b'\n' + marker + b'\n> '):
                     log('stdout', bytes(reply))
                     result = self.response(bytes(reply), commands, marker)
-                    self.drain_pending(finish_by=deadline)
+                    self.drain_pending(deadline, cancel, finish=True)
                     return result
 
     def response(self, raw, commands, marker):
@@ -240,7 +249,7 @@ class Supervisor:
             if not server.startswith('unix:/') or not Path(server[5:]).is_socket():
                 raise RuntimeError('Pulse pathname required')
             self.watch = subprocess.Popen(['pactl', 'subscribe'], stdout=subprocess.PIPE,
-                                          env=self.env)
+                                          env=self.env, start_new_session=True)
             self.process = subprocess.Popen(COMMAND, env=self.env, stdin=subprocess.PIPE,
                                             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                             start_new_session=True)

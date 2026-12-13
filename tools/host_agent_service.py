@@ -293,28 +293,43 @@ class MidiService:
 
 def run_midi(cmds, stopping):
     service = MidiService(cmds[0])
-    others = []
+    done = threading.Event()
+    errors = []
+
+    def companion(cmd):
+        try:
+            while not done.is_set():
+                started = time.monotonic()
+                with subprocess.Popen(cmd) as child:
+                    while child.poll() is None:
+                        if done.wait(.05):
+                            child.terminate()
+                            try:
+                                child.wait(timeout=4)
+                            except subprocess.TimeoutExpired:
+                                child.kill()
+                            return
+                done.wait(max(0, started + RESTART_MIN - time.monotonic()))
+        except OSError as exc:
+            errors.append(exc)
+
+    others = [threading.Thread(target=companion, args=(cmd,), daemon=True)
+              for cmd in cmds[1:]]
     try:
-        for cmd in cmds[1:]:
-            others.append((cmd, subprocess.Popen(cmd), time.monotonic()))
+        for worker in others:
+            worker.start()
         while not stopping():
-            now = time.monotonic()
-            service.tick(now)
-            for i, (cmd, child, started) in enumerate(others):
-                if child.poll() is not None and now >= started + RESTART_MIN:
-                    others[i] = cmd, subprocess.Popen(cmd), now
+            if errors:
+                raise errors[0]
+            service.tick(time.monotonic())
             time.sleep(.005)
     finally:
         start = time.monotonic()
+        done.set()
         service.stop(start)
-        for _, child, _ in others:
-            child.terminate()
-        while service.agent or any(child.poll() is None for _, child, _ in others):
+        while service.agent or any(worker.is_alive() for worker in others):
             now = time.monotonic()
             service.tick(now)
-            if now >= start + 4:
-                for _, child, _ in others:
-                    child.kill()
             if now >= start + 5:
                 raise TimeoutError('host service shutdown')
             time.sleep(.005)
