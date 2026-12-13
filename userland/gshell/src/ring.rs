@@ -85,6 +85,11 @@ pub fn remove_window(st: &mut GuiState, slot: usize, window: u32) {
         let src = h.ring_head.wrapping_add(offset);
         let ev = read_entry(st, slot, src % cap);
         if ev.window == window && matches!(ev.kind, GUI_EV_CONFIGURE | GUI_EV_PAINT) {
+            if ev.kind == GUI_EV_CONFIGURE && ev.sub == 1 {
+                if let Some(i) = st.win_by_id(window) {
+                    st.windows[i].sent = None;
+                }
+            }
             continue;
         }
         if dst != src {

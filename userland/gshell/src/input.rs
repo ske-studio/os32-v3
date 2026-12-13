@@ -1081,6 +1081,14 @@ pub fn emit_configure(st: &mut GuiState, index: usize) {
     }
     if st.windows[index].sent.is_some() { return; }
     if let Some(next) = st.windows[index].next {
+        // 先の提案の確定で同寸法になった次案は、その場で確定する。
+        if next.client_size() == st.windows[index].client_size() {
+            st.windows[index].next = None;
+            wm::apply_outer(st, index, next);
+            st.windows[index].configure_pending =
+                !ring::append(st, slot, &event(next.outer, next.client_size()));
+            return;
+        }
         let mut ev = event(next.outer, next.client_size());
         ev.sub = 1;
         let pos = slot::read_header(st, slot).ring_tail;

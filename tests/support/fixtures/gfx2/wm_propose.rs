@@ -189,8 +189,11 @@ unsafe fn cases() -> i32 {
     }
     if poll() != 3
         || !check(0, id, GUI_EV_CONFIGURE, 0, a)
-        || !check(1, id, GUI_EV_CONFIGURE, 1, b)
-        || !check(2, id, GUI_EV_PAINT, 0, a)
+        || !check(1, id, GUI_EV_CONFIGURE, 0, b)
+        || !check(2, id, GUI_EV_PAINT, 0, b)
+        || wm::g().windows[0].outer() != b
+        || wm::g().windows[0].maximized
+        || wm::g().windows[0].restore != old
     {
         return 14;
     }
@@ -284,14 +287,21 @@ unsafe fn cases() -> i32 {
     let same = Rect::new(42, 42, 124, 122);
     wm::set_outer(wm::g(), 0, same, false, moved);
     wm::set_outer(wm::g(), 0, moved, false, b);
-    if poll() != 3
+    crate::input::emit_configure(wm::g(), 0);
+    // Queue the old full paint and another window's key before the first POLL.
+    let paint = GuiRect16 { x: 0, y: 0, w: 120, h: 100 };
+    ring::append(wm::g(), 0, &ring::ev_rect(GUI_EV_PAINT, id, paint));
+    wm::g().windows[0].dirty.clear();
+    ring::append(wm::g(), 0, &ring::ev_simple(GUI_EV_KEY, 0, other));
+    if poll() != 4
         || !check(0, id, GUI_EV_CONFIGURE, 0, same)
         || !check(1, id, GUI_EV_CONFIGURE, 1, moved)
         || !check(2, id, GUI_EV_PAINT, 0, same)
+        || event(3).window != other
+        || event(3).kind != GUI_EV_KEY
     {
         return 26;
     }
-    ring::append(wm::g(), 0, &ring::ev_simple(GUI_EV_KEY, 0, other));
     advance(2);
     if send(19, id, moved) != 0
         || poll() != 3
@@ -301,6 +311,23 @@ unsafe fn cases() -> i32 {
         || !check(2, id, GUI_EV_PAINT, 0, moved)
     {
         return 27;
+    }
+    advance(3);
+    // An unsolicited resize discards unread A. A later resize to A's size
+    // must not accept its maximization, and the queued next proposal survives.
+    wm::set_outer(wm::g(), 0, a, true, moved);
+    if poll() != 1 || !check(0, id, GUI_EV_CONFIGURE, 1, a) {
+        return 28;
+    }
+    wm::set_outer(wm::g(), 0, c, false, moved);
+    if send(19, id, c) != 0
+        || send(19, id, a) != 0
+        || wm::g().windows[0].maximized
+        || wm::g().windows[0].outer() != Rect::new(moved.x, moved.y, a.w, a.h)
+        || poll() != 3
+        || !check(1, id, GUI_EV_CONFIGURE, 1, c)
+    {
+        return 29;
     }
     0
 }
