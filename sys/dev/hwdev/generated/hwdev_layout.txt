@@ -2354,7 +2354,7 @@ offset	V86_RunIn.size	0
 member_size	V86_RunIn.size	4
 offset	V86_RunIn.value	8
 member_size	V86_RunIn.value	4
-size	struct GfxBackend	168
+size	struct GfxBackend	176
 align	struct GfxBackend	4
 offset	struct GfxBackend.bb_base	44
 member_size	struct GfxBackend.bb_base	4
@@ -2440,6 +2440,10 @@ offset	struct GfxBackend.v2	148
 member_size	struct GfxBackend.v2	4
 offset	struct GfxBackend.v2_mod	152
 member_size	struct GfxBackend.v2_mod	4
+offset	struct GfxBackend.video_hw	168
+member_size	struct GfxBackend.video_hw	4
+offset	struct GfxBackend.video_pci_id	172
+member_size	struct GfxBackend.video_pci_id	4
 offset	struct GfxBackend.vsync	96
 member_size	struct GfxBackend.vsync	4
 size	struct GfxCounters	16

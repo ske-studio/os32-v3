@@ -369,6 +369,7 @@ OWN_FILE += sys/hal/gfx/v2/session_palette.c|共通実装|-
 OWN_FILE += sys/hal/gfx/v2/window_copy.c|共通実装|-
 OWN_FILE += sys/hal/gfx/v2/plan_actual.c|共通実装|-
 OWN_FILE += sys/hal/gfx/v2/extended_2d.c|共通実装|-
+OWN_FILE += sys/hal/gfx/v2/video_caps.c|共通実装|-
 OWN_FILE += sys/hal/gfx/v2/video_plan.c|共通実装|-
 OWN_FILE += sys/hal/gfx/v2/video_snapshot.c|共通実装|-
 OWN_FILE += sys/hal/gfx/v2/video_sample.c|共通実装|-

@@ -146,7 +146,7 @@ def verify_slots(config, cc, flags, work):
     symbols.remove("wrap_gfx_osri_show")
     (work / "other_slots.S").write_text("".join(f".globl {name}\n.set {name},0\n" for name in symbols))
     inputs = []
-    sources = ["kapi_generated.c", "sys/hal/gfx/v2/extended.c", "reserved_caps.c",
+    sources = ["kapi_generated.c", "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/video_caps.c", "reserved_caps.c",
                *[f"sys/hal/gfx/v2/{name}.c" for name in
                  ("extended_2d", "masked_rop", "composite", "sw_line", "sw_readback", "sw_rop",
                   "format", "surface")],

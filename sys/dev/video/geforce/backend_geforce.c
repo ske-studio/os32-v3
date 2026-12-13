@@ -821,6 +821,7 @@ GfxBackend gfx_backend_geforce = {
     .enter = geforce_enter, .leave = geforce_leave,
 #ifdef OS32_GEFORCE_MODULE
     .native_ops = &gf_draw_ops, .native_provider = &gf_v2_inst, .native_release = gf_draw_release,
+    .video_hw = &gf_video_hw_ops,
     .direct_ok = geforce_direct_ok, .direct_ops = &gf_direct_ops,
     .v2 = &gf_backend_v2,
     .set_mode = geforce_set_mode, .dpms = geforce_dpms,

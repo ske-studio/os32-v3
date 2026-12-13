@@ -3,6 +3,25 @@
  * 141-160. Hardware methods remain in hwdev/gf; no MMIO here. */
 #include "sys/dev/video/geforce/geforce_kind.h"
 #include "gf_draw_transfer.h"
+#include "sys/hal/gfx/v2/video.h"
+
+/* GFX_LIB2_D4 §2: physical combinations only, independent of execution. */
+static u32 gf_video_query(void *ctx, u32 pci_id, u32 code)
+{
+    (void)ctx;
+    if (pci_id != 0x022110deu) return 0;
+    for (u32 f = GFX2_VIDEO_FMT_YUY2; f <= GFX2_VIDEO_FMT_UYVY; ++f) {
+        if (code == GFX2_VIDEO_CAP(GFX2_VIDEO_OP_CONVERT, f, 0) ||
+            code == GFX2_VIDEO_CAP(GFX2_VIDEO_OP_BLIT, f, GFX2_VIDEO_FILTER_NEAREST) ||
+            code == GFX2_VIDEO_CAP(GFX2_VIDEO_OP_BLIT, f, GFX2_VIDEO_FILTER_BILINEAR))
+            return 1;
+    }
+    return code == GFX2_VIDEO_CAP(GFX2_VIDEO_OP_CONVERT, GFX2_VIDEO_FMT_NV12, 0) ||
+           code == GFX2_VIDEO_CAP(GFX2_VIDEO_OP_BLIT, GFX2_VIDEO_FMT_NV12, GFX2_VIDEO_FILTER_BILINEAR) ||
+           code == GFX2_VIDEO_CAP(GFX2_VIDEO_OP_BLIT, GFX2_VIDEO_FMT_NV12, GFX2_VIDEO_FILTER_BICUBIC);
+}
+
+const struct gfx2_video_hw_ops gf_video_hw_ops = {.query = gf_video_query};
 
 struct gf_v2 gf_v2_inst;
 #define GFX2_GART_KB 8192u

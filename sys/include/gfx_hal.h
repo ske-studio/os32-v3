@@ -46,6 +46,7 @@ struct GfxScanout {
 /*  フォールバックする。末尾の INDEX8 hooks は                            */
 /*  GFX_ACCEL_HAL_DESIGN §3-1 に従う。                                     */
 /* ------------------------------------------------------------------------ */
+struct gfx2_video_hw_ops;
 struct OsriImage;
 struct OsriViewRun;
 
@@ -146,6 +147,8 @@ typedef struct GfxBackend {
     const struct native_ops *native_ops;
     void *native_provider;
     void (*native_release)(void *ctx);
+    const struct gfx2_video_hw_ops *video_hw;
+    u32 video_pci_id;  /* device:vendor */
 } GfxBackend;
 
 static inline const GfxMode *gfx_mode_pick(const GfxBackend *be, int legacy200)

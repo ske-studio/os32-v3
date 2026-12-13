@@ -41,7 +41,9 @@ static struct geforce_platform platform = {.point=point};
 static const GeforceModuleContext context = {.backend=&gfx_backend_geforce,.platform=&platform,
     .display_out=&slot,.display_state=&state,.height=&gfx_current_height,.flip=&gfx_flip_enabled,
     .page=&gfx_display_page,.counters=&gfx_counters};
+#ifndef VIDEO_CAPS_TEST
 const GeforceModuleContext *geforce_context=&context;
+#endif
 static struct video_device device;
 int geforce_pc98_safe(void) { return 1; }
 int con_dual_cfg(void) { return 0; }
@@ -135,6 +137,7 @@ int video_palette(struct video_device *d,u32 first,u32 count,const u8 *rgb)
 static int stop(void) { ++stops; stop_step=++route_step; return ROUTE_CASE==1 || ROUTE_CASE==2 ? -1 : 0; }
 void __real_gf_draw_release(void *);
 void __wrap_gf_draw_release(void *ctx) { ++releases; __real_gf_draw_release(ctx); }
+#ifndef VIDEO_CAPS_TEST
 static void setup(void)
 {
     pc98_base_init();
@@ -426,3 +429,4 @@ void _start(void)
         !pc98_console_safe() || route_value!=PC98_ROUTE_98) pc98_host_exit(8);
     pc98_host_exit(0);
 }
+#endif

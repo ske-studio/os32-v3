@@ -1,7 +1,7 @@
 #include "gfx2_sw.h"
 #include "extended.h"
 #include "os32_gfx2_ext2d.h"
-#include "os32_gfx2_video.h"
+#include "video.h"
 #include "os32_gfx2_mpeg.h"
 #include "exec_caller_contract.h"
 #include "reserved_caps.h"
@@ -53,15 +53,18 @@ int gfx2_ext_caps_for(const struct gfx2_ext_caller *caller, u32 a, u32 gen,
     struct gfx2_adapter *adapter = gfx2_adapter_get(a);
     int rc = adapter_status(adapter, gen);
     if (rc) return rc;
-    if (code != GFX2_EXT_TILED_SURFACE && !reserved_command(code)) return OS32_ERR_INVAL;
-    if (code == GFX2_EXT_MASKED_ROP || code == GFX2_EXT_COMPOSITE) {
+    if (code == GFX2_EXT_VIDEO_UPLOAD || code == GFX2_EXT_VIDEO_BLIT ||
+        (code >= 0x10000u && code < 0x12000u)) {
+        rc = gfx2_video_caps(caller, adapter, code, &caps);
+        if (rc) return rc;
+    } else if (code != GFX2_EXT_TILED_SURFACE && !reserved_command(code)) return OS32_ERR_INVAL;
+    else if (code == GFX2_EXT_MASKED_ROP || code == GFX2_EXT_COMPOSITE) {
         if (adapter->provider) {
             caps.hw = (adapter->provider->ext2d_hw >> code) & 1u;
             caps.now_hw = (adapter->provider->ext2d_now >> code) & 1u;
         }
         caps.now_sw = caps.exact = 1;
-    }
-    if (code == GFX2_EXT_TILED_SURFACE || code >= GFX2_EXT_3D_DRAW)
+    } else if (code == GFX2_EXT_TILED_SURFACE || code >= GFX2_EXT_3D_DRAW)
         gfx2_reserved_caps(adapter->provider, code, &caps);
     return copy_to_caller(&caller->access, out, &caps, sizeof(caps)) ? 0 : OS32_ERR_INVAL;
 }

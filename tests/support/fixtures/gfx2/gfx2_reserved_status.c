@@ -7,6 +7,7 @@
 
 struct gfx2_adapter *gfx2_active(void) { __builtin_trap(); }
 
+static GfxBackend backend;
 static struct gfx2_adapter adapters[2];
 static GFX2_ExtHeader command = {.code = 32, .bytes = 8};
 static struct {
@@ -285,6 +286,7 @@ static int test(void)
 {
     if (open_wm()) return 6;
     adapters[0].provider = adapters[1].provider = &provider;
+    adapters[0].v1 = adapters[1].v1 = &backend;
     adapters[0].gen = 3;
     adapters[0].flags = GFX2_AF_ACTIVE;
     adapters[0].fence.issued = 15;

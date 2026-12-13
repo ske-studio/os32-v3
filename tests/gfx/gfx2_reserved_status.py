@@ -10,7 +10,7 @@ if __name__ == "__main__":
     host_check(
         "gfx2_reserved_status",
         [
-            "sys/hal/gfx/v2/extended.c",
+            "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/video_caps.c",
             "sys/hal/gfx/v2/a0_weak.c",
             "sys/hal/gfx/v2/reserved_caps.c",
             "sys/kern/exec/shell_service.c",

@@ -65,6 +65,7 @@ int gf_v2_cursor_show(void *, u32 head, u32 show);
 int gf_v2_dpms(void *, u32 head, u32 state);
 
 extern struct gf_v2 gf_v2_inst;
+extern const struct gfx2_video_hw_ops gf_video_hw_ops;
 struct gf4_test_ops; struct gf4_ctx; struct gf4_route;
 int gf_v2_start(struct gf_v2 *, u32 dl);
 int gf_v2_stop(void *ctx);

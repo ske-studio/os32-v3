@@ -5,6 +5,10 @@
 #include "redir_access.h"
 #include "os32_gfx2_video.h"
 
+struct gfx2_ext_caller;
+struct gfx2_video_hw_ops { u32 (*query)(void *ctx, u32 pci_id, u32 code); };
+int gfx2_video_caps(const struct gfx2_ext_caller *, struct gfx2_adapter *, u32, GFX2_ExtCaps *);
+
 #define GFX2_VIDEO_DL_US 1000000u
 #define GFX2_VIDEO_BAND 64
 

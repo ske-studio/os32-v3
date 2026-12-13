@@ -42,6 +42,7 @@ int geforce_module_init(GfxBackend *out, const GeforceModuleContext *context)
     geforce_backend_stop_bind(p->stop);
     geforce_backend_wc_bind(p->wc_start);
     *out = geforce_backend_ops;
+    out->video_pci_id = p->resources->identity.device;
     gf1_module_ops.production=&production.foundation;
     gf2_test_bind_production(&production.foundation,&production.chan);
     /* X3/N1: diagnostics retain one F4 owner through STOP/START. The table

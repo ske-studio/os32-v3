@@ -1315,6 +1315,8 @@
       "shutdown",
       "v2",
       "v2_mod",
+      "video_hw",
+      "video_pci_id",
       "vsync"
     ],
     "struct GfxCounters": [

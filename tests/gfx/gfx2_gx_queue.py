@@ -12,7 +12,7 @@ from tests.support.media import Failure, main
 from tools.ops.kernel_includes import include_flags
 
 SOURCES = ["tests/support/fixtures/input_policy/entry.S", *BACKING_SOURCES, "sys/hal/gfx/palette.c",
-           *[f"sys/hal/gfx/v2/{name}.c" for name in ("session", "enum", "palette_state", "caps", "extended")],
+           *[f"sys/hal/gfx/v2/{name}.c" for name in ("session", "enum", "palette_state", "caps", "extended", "video_caps")],
            *[f"userland/lib/gfx/v2/{name}.c" for name in
              ("context", "band", "fallback", "queue", "surface", "transfer", "color")]]
 ERRORS = {1: "open and caller identity", 2: "capacity flush and borrowed synchronization",
