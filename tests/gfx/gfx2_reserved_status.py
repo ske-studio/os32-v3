@@ -22,6 +22,7 @@ if __name__ == "__main__":
             4: "reserved fence side effect",
             5: "provider capability routing",
             7: "overlay length read residual",
+            8: "overlay state changed",
         },
         gc_sections=True,
         cflags=("-Wl,--wrap=gfx2_reserved_caps", "-fno-optimize-sibling-calls"),

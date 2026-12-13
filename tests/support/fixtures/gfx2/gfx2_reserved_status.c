@@ -153,6 +153,21 @@ static int unchanged(const void *a, const void *b, unsigned bytes)
     return 1;
 }
 
+static struct gfx2_adapter old_adapter;
+static __typeof__(backing) old_backing;
+
+static void save_state(void)
+{
+    __builtin_memcpy(&old_adapter, &adapters[1], sizeof(old_adapter));
+    __builtin_memcpy(&old_backing, &backing, sizeof(old_backing));
+}
+
+static int state_unchanged(void)
+{
+    return unchanged(&old_adapter, &adapters[1], sizeof(old_adapter)) &&
+           unchanged(&old_backing, &backing, sizeof(old_backing));
+}
+
 static int side_effects(void)
 {
     struct gfx2_ext_caller caller = {0};
@@ -169,10 +184,7 @@ static int side_effects(void)
     adapters[1].ctx = &backing;
     adapters[1].fence = (struct gfx2_fence_st){.issued=15, .reserved=16,
         .completed=9, .failed_upto=4, .last_sweep=2};
-    static struct gfx2_adapter old_adapter;
-    static __typeof__(backing) old_backing;
-    __builtin_memcpy(&old_adapter, &adapters[1], sizeof(old_adapter));
-    __builtin_memcpy(&old_backing, &backing, sizeof(old_backing));
+    save_state();
     for (u32 code = 1; code <= 2; code++) {
         command = (GFX2_ExtHeader){code, 8};
         if (gfx2_extended_for(&caller, 1, 8, &command) != OS32_ERR_INVAL) return 1;
@@ -189,8 +201,7 @@ static int side_effects(void)
         int want = i ? OS32_ERR_NOSYS : OS32_ERR_INVAL;
         if (gfx2_extended_for(&caller, 1, 8, &command) != want || reads != 1 ||
             dispatched != 2 || transfers || issues || waits ||
-            !unchanged(&old_adapter, &adapters[1], sizeof(old_adapter)) ||
-            !unchanged(&old_backing, &backing, sizeof(old_backing)) ||
+            !state_unchanged() ||
             !unchanged(&saved, &command, sizeof(saved))) return 4;
     }
     for (u32 code = 3; code <= 42; code = code == 3 ? 7 : code == 7 ? 32 : code + 1) {
@@ -204,8 +215,7 @@ static int side_effects(void)
         GFX2_ExtHeader saved = command;
         if (gfx2_extended_for(&caller, 1, 8, &command) != OS32_ERR_NOSYS ||
             transfers || issues || waits ||
-            !unchanged(&old_adapter, &adapters[1], sizeof(old_adapter)) ||
-            !unchanged(&old_backing, &backing, sizeof(old_backing)) ||
+            !state_unchanged() ||
             !unchanged(&saved, &command, sizeof(saved))) return 4;
     }
     return 0;
@@ -227,17 +237,17 @@ static int overlay_length(void)
         for (u32 code = GFX2_EXT_OVERLAY_SET; code <= GFX2_EXT_OVERLAY_OFF; code++) {
             const u32 size = code == GFX2_EXT_OVERLAY_SET ? 88 : 16;
             const u32 lengths[] = {8, size - 1, size, size};
-            for (u32 check = 0; check < 2; check++) {
+            for (u32 check = 0; check <= 2; check++) {
                 for (u32 n = 0; n < 4; n++) {
                     overlay.header = (GFX2_ExtHeader){code, lengths[n]};
                     overlay.check = check;
                     reset_access(origins[i], &overlay, n == 3 ? size - 1 : size, size - 8);
-                    struct gfx2_fence_st before = adapters[1].fence;
+                    save_state();
                     int rc = extension_call(origins[i], 1, 8, &overlay.header);
                     if (rc != (lengths[n] == size ? OS32_ERR_NOSYS : OS32_ERR_INVAL) ||
                         reads != 1 || tail_reads || bad_copy ||
-                        waits || transfers || issues ||
-                        !unchanged(&before, &adapters[1].fence, sizeof(before))) return 7;
+                        waits || transfers || issues) return 7;
+                    if (!state_unchanged()) return 8;
                 }
             }
         }
