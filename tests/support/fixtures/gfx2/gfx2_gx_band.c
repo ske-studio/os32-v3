@@ -406,6 +406,20 @@ static int borrowed_draw(u32 fmt,int cpp)
     GFX2_Composite over={.h={GFX2_EXT_COMPOSITE,sizeof(over)},.rule=GFX2_RULE_OVER,
         .src_kind=GFX2_SRC_SOLID,.solid=0x80402010,.mask_kind=GFX2_MASK_A8,.w=8,.hgt=1};
     if (fmt==GFX2_FMT_PLANAR4) {
+        // A client INDEX8 surface can store a transparent byte outside the 16 colors.
+        GXSurface *sprite;
+        GXRect pair={0,0,2,1};
+        GXColor key={GX_COLOR_INDEX,255}, invalid={GX_COLOR_INDEX,256};
+        current=indexed;
+        indices[0]=255;
+        indices[1]=7;
+        row[0]=row[1]=9;
+        hidden=0;
+        if (gfx2_draw_create(g,W,1,GFX2_FMT_INDEX8,GX_USAGE_CPU,&sprite) ||
+            gfx2_draw_fill(sprite,pair,key)!=OS32_ERR_INVAL ||
+            gfx2_draw_copy(screen,pair,sprite,pair,&invalid)!=OS32_ERR_INVAL ||
+            gfx2_draw_copy(screen,pair,sprite,pair,&key) || gfx2_draw_flush(g) ||
+            row[0]!=9 || row[1]!=7 || gfx2_draw_free(sprite)) return 34;
         over.solid=0xff000000;
         for (int i=0; i<16; ++i) colors[i]=0x111111u*(15-i);
         /* Black over white on a 16-step descending grey ramp. */
@@ -616,7 +630,8 @@ int probe(void)
     reads=writes=0;
     rc=extensions_test();
     if (rc) return rc;
-    if (borrowed_draw(GFX2_FMT_XRGB8888,4) || borrowed_draw(GFX2_FMT_RGB565,2) ||
-        borrowed_draw(GFX2_FMT_PLANAR4,1)) return 18;
+    if (borrowed_draw(GFX2_FMT_XRGB8888,4) || borrowed_draw(GFX2_FMT_RGB565,2)) return 18;
+    int planar=borrowed_draw(GFX2_FMT_PLANAR4,1);
+    if (planar) return planar;
     return 0;
 }

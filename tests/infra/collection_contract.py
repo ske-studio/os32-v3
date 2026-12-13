@@ -221,6 +221,7 @@ def verify_fixed_plans(rows, inventory):
     K = {("link_layers", "pc98")}
     B = {("build_sources", "pc98")}
     Q = {("ring3_instructions", "pc98")}
+    gui_client = {("gfx2_gui_client", cfg) for cfg in ("pc98", "powermac")}
     R = {("registry_fields", "local"), ("test_registration", "local")}
     G = R | {("collection_contract", "local"), ("landing_evidence", "local")}
     trial = {("landing_trial_workflow", "pc98")}
@@ -246,7 +247,7 @@ def verify_fixed_plans(rows, inventory):
     cases = [
         ("tests/infra/x86_media_build.py", M, H, [], False, False),
         ("tests/infra/ci.py docs/INDEX.md", all_main, H, ["core"], False, False),
-        ("userland/rust/libos32gui/src/lib.rs", M | I | Q, H, P, True, True),
+        ("userland/rust/libos32gui/src/lib.rs", M | I | Q | gui_client, H, P, True, True),
         ("sdk/kapi_rust_gen.py", all_main, H, P, True, True),
         ("sdk/rust/os32api/src/kapi_generated.rs", all_main, H, P, True, True),
         ("tools/gen_memmap.py", all_main, H, P, True, True),

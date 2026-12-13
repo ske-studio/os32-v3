@@ -91,7 +91,14 @@ static int blit(GXSurface *d,GXRect dr,GXSurface *s,GXRect sr,GFX2_Op op,const G
     op.sx = sr.x; op.sy = sr.y; op.sw = sr.w; op.sh = sr.h;
     if (key) {
         op.flags |= GFX2_F_SRCKEY;
-        rc = gx_pack(s,*key,&op.skey.v);
+        u32 fmt = s->screen ? s->gx->session.transfer_fmt : s->desc.fmt;
+        if (fmt == GFX2_FMT_INDEX8 && key->kind == GX_COLOR_INDEX) {
+            // A raw COPY key compares stored bytes, including non-palette indices.
+            if (key->value > 255) return OS32_ERR_INVAL;
+            op.skey.v = key->value;
+        } else {
+            rc = gx_pack(s,*key,&op.skey.v);
+        }
         op.skey.x = op.skey.v;
     }
     return rc ? rc : gx_enqueue(d->gx,op,NULL,0);

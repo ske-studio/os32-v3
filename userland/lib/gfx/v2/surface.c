@@ -28,7 +28,7 @@ int gfx2_draw_create(GX *g,int w,int h,u32 fmt,u32 usage,GXSurface **out)
     if (rc) return rc;
     if (!out || w <= 0 || h <= 0 || w > 65535 || h > 65535 ||
         !fmt || fmt > GFX2_FMT_UYVY || usage > GX_USAGE_REUSE) return OS32_ERR_INVAL;
-    GXSurface *s = malloc(sizeof(*s));
+    GXSurface *s = gx_alloc_zero(sizeof(*s));
     if (!s) return OS32_ERR_NOSPC;
     u32 sid;
     if (usage == GX_USAGE_REUSE) {
@@ -39,7 +39,7 @@ int gfx2_draw_create(GX *g,int w,int h,u32 fmt,u32 usage,GXSurface **out)
             gfx2_fmt_info(fmt, &info);
             u32 width = sizeof(g->owner->queue->input) / info.cpp;
             if (width > (u32)w) width = w;
-            u8 *pixel = calloc(width, info.cpp);
+            u8 *pixel = gx_alloc_zero(width * info.cpp);
             if (!pixel) rc = OS32_ERR_NOSPC;
             GFX2_Op put = {.op=GFX2_OP_HOSTDATA,.dst=sid,.dw=1,.dh=1,.data=(u32)pixel,.pitch=info.cpp};
             GFX2_Op get = {.op=GFX2_OP_READBACK,.src=sid,.sw=1,.sh=1,.data=(u32)pixel,.pitch=info.cpp};
@@ -51,7 +51,7 @@ int gfx2_draw_create(GX *g,int w,int h,u32 fmt,u32 usage,GXSurface **out)
                 put.dw = get.sw = width;
                 put.pitch = get.pitch = width * info.cpp;
             }
-            free(pixel);
+            gx_release(pixel);
             if (rc) GX_CALL(g, surface_free, sid);
         }
     }
@@ -61,7 +61,7 @@ int gfx2_draw_create(GX *g,int w,int h,u32 fmt,u32 usage,GXSurface **out)
         rc = GX_CALL(g, surface_desc, sid, &s->desc);
         if (rc) GX_CALL(g, surface_free, sid);
     }
-    if (rc) { free(s); return rc; }
+    if (rc) { gx_release(s); return rc; }
     s->screen = s->locked = 0;
     s->gx = g;
     s->next = g->surfaces;
@@ -82,7 +82,7 @@ int gfx2_draw_free(GXSurface *s)
     GXSurface **p = &g->surfaces;
     while (*p != s) p = &(*p)->next;
     *p = s->next;
-    free(s);
+    gx_release(s);
     return 0;
 }
 

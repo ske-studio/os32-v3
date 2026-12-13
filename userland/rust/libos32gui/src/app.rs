@@ -205,7 +205,10 @@ pub fn run_vt(vt: *const AppVTable, this: *mut c_void, ui: &mut Ui) -> GuiResult
         paint_damaged(app, ui);
 
         /* (3) commit は 1 周 1 回 (契約 P / G4)。 */
-        client::commit(0)?;
+        match client::commit(0) {
+            Err(client::GuiErr::NOSPC) => continue,
+            result => result?,
+        }
         client::enter_handler();
         app.after_commit(ui);
         client::leave_handler();

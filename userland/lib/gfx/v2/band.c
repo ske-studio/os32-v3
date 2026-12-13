@@ -378,21 +378,21 @@ int gx_run_band(GX *g, const struct gx_band *b)
     }
     int rc=OS32_ERR_NOSPC;
     if (bytes>0xffffffffu) return rc;
-    if (p.src_bytes && !(p.src=malloc(p.src_bytes))) return rc;
-    if (bytes && !(p.saved=malloc(bytes))) goto out;
+    if (p.src_bytes && !(p.src=gx_alloc_zero(p.src_bytes))) return rc;
+    if (bytes && !(p.saved=gx_alloc_zero(bytes))) goto out;
     if (b->aux) {
         unsigned long long size=(unsigned long long)b->mr.w*b->mr.h*p.mc;
-        if (size>0xffffffffu || !(p.mask=malloc(p.mask_bytes)) || !(p.coverage=malloc(size))) goto out;
+        if (size>0xffffffffu || !(p.mask=gx_alloc_zero(p.mask_bytes)) || !(p.coverage=gx_alloc_zero(size))) goto out;
     }
-    if (!(p.dst=calloc(1,p.dst_bytes))) goto out;
+    if (!(p.dst=gx_alloc_zero(p.dst_bytes))) goto out;
     rc=preflight(g,b,&p);
     if (!rc && (p.saved || p.coverage)) rc=walk(g,b,&p,true);
     if (!rc) rc=o->op==GFX2_OP_LINE ? line(g,b,&p) : walk(g,b,&p,false);
 out:
-    free(p.dst);
-    free(p.coverage);
-    free(p.mask);
-    free(p.saved);
-    free(p.src);
+    gx_release(p.dst);
+    gx_release(p.coverage);
+    gx_release(p.mask);
+    gx_release(p.saved);
+    gx_release(p.src);
     return rc;
 }

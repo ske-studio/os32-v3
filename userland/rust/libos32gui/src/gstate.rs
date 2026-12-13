@@ -2,21 +2,12 @@
 //!
 //! 単一スレッド前提 (CPL=3 の 1 アプリ)。`clip` / `surface` / `draw` が共有する。
 //! 公開 API はサブモジュールが `#[no_mangle]`/Rust 関数として出す。
-use crate::ffi::{self, GfxSurface};
+use os32api::gfx2::*;
 use core::cell::UnsafeCell;
 use os32api::gui::proto::GUI_MAX_CLIP_DEPTH;
 use os32api::gui::types::{Rect, ScreenInfo, SurfaceId};
 
 pub const MAX_SURFACES: usize = os32api::gui::proto::GUI_MAX_SURFACES;
-
-/// サーフェスの実体。
-#[derive(Clone, Copy)]
-pub enum SurfaceKind {
-    /// 全画面バックバッファの部分矩形 (絶対原点 ox,oy)。窓のクライアント面 or フルスクリーン。
-    Screen { ox: i32, oy: i32 },
-    /// オフスクリーン (主記憶、既存 GFX_Surface)。
-    Offscreen { surf: *mut GfxSurface },
-}
 
 #[derive(Clone, Copy)]
 pub struct SurfaceEnt {
@@ -24,7 +15,7 @@ pub struct SurfaceEnt {
     pub generation: u16,
     pub w: i16,
     pub h: i16,
-    pub kind: SurfaceKind,
+    pub surf: *mut GXSurface,
     /// 窓のクライアント面か。true のとき、Paint の基底クリップ未設定での描画を拒む (G2)。
     pub is_window: bool,
 }
@@ -35,7 +26,7 @@ impl SurfaceEnt {
         generation: 0,
         w: 0,
         h: 0,
-        kind: SurfaceKind::Screen { ox: 0, oy: 0 },
+        surf: core::ptr::null_mut(),
         is_window: false,
     };
     /// サーフェスのローカル境界矩形 (0,0,w,h)。
@@ -46,6 +37,10 @@ impl SurfaceEnt {
 }
 
 pub struct GState {
+    pub gx: *mut GX,
+    pub a: u32,
+    pub ag: u32,
+    pub fmt: u32,
     pub surfaces: [SurfaceEnt; MAX_SURFACES],
 
     /* --- クリップ (処理中の 1 サーフェスに対して有効) --- */
@@ -67,6 +62,8 @@ pub struct GState {
 
 impl GState {
     const NEW: GState = GState {
+        gx: core::ptr::null_mut(),
+        a: 0, ag: 0, fmt: 0,
         surfaces: [SurfaceEnt::EMPTY; MAX_SURFACES],
         active: SurfaceId::NULL,
         have_base: false,
@@ -139,24 +136,22 @@ pub fn st() -> &'static mut GState {
 pub fn refresh_screen_info() -> ScreenInfo {
     let s = st();
     let mut info = ScreenInfo::ZERO;
-    unsafe {
-        let a = os32api::api();
-        (a.gfx_screen_info)(&mut info as *mut ScreenInfo as *mut u8);
+    let mut head: GFX2_HeadInfo = unsafe { core::mem::zeroed() };
+    let mut session: GFX2_SessionInfo = unsafe { core::mem::zeroed() };
+    if s.gx.is_null() || unsafe { crate::ffi::gx_head_now(s.gx, &mut head) } < 0
+        || unsafe { (os32api::api().gfx2_session_info)(s.a, &mut session) } < 0 {
+        s.screen_valid = false;
+        return info;
     }
-    /* バックエンドが何も埋めない (旧カーネル) 場合の保険: 全画面バックバッファから補う。 */
-    if info.width == 0 || info.height == 0 {
-        let fb = unsafe { core::ptr::read_volatile(core::ptr::addr_of!(ffi::gfx_fb)) };
-        info.width = fb.width as u16;
-        info.height = fb.height as u16;
-        if info.bpp == 0 {
-            info.bpp = 4;
-            info.format = os32api::gui::types::GFX_FMT_PLANAR4;
-        }
-    }
-    if let Some(i) = s.resolve(s.screen_surf) {
-        s.surfaces[i].w = info.width as i16;
-        s.surfaces[i].h = info.height as i16;
-    }
+    info.width = head.w;
+    info.height = head.h;
+    info.format = session.display_fmt as u8;
+    info.bpp = match session.display_fmt {
+        0 => 4, 1 => 8, 2 | 5 | 6 => 16, _ => 32,
+    };
+    info.lease_mask = session.lease_mask as u16;
+    info.lease_first = session.lease_first as u16;
+    info.lease_count = session.lease_count as u16;
     s.screen = info;
     s.screen_valid = true;
     info

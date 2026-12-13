@@ -54,6 +54,7 @@ const _: () = assert!(SLOT_TRACE_OFF + TRACE_ENTRIES * 4 <= GUI_SLOT_SIZE);
 pub struct GuiErr(pub i32);
 
 impl GuiErr {
+    pub const NOSPC: GuiErr = GuiErr(os32api::gui::proto::OS32_ERR_NOSPC);
     pub const INVAL: GuiErr = GuiErr(OS32_ERR_INVAL);
     pub const NOSYS: GuiErr = GuiErr(OS32_ERR_NOSYS);
     pub const STALE: GuiErr = GuiErr(OS32_ERR_STALE);
@@ -166,49 +167,11 @@ pub fn slot_base() -> *mut u8 {
 }
 
 /* ================================================================ */
-/*  libos32gfx のアタッチ                                            */
-/*                                                                  */
-/*  gshell が既に GFX モードにしているので、アプリは `libos32gfx_init` */
-/*  を呼んではいけない (中の `gfx_init()` が VRAM 両ページを消し、     */
-/*  パレットを初期化してデスクトップを壊す)。`libos32gfx_attach` が    */
-/*  framebuffer 記述子の取り直し・画素形式 (gfx_packed) の判定・        */
-/*  サーフェス / スプライトのプール初期化をまとめて行う。判定を C 側に */
-/*  置くのは、ここで個別にやると PACKED8 判定を忘れて漢字が描けなく    */
-/*  なるため (2026-09-06 に実測)。                                     */
-/* ================================================================ */
-/// Attach this shlib's C instance without changing the display mode.
-/// Failure leaves drawing disabled; binding / OP_INIT still succeed.
-pub(crate) fn attach_gfx() -> i32 {
-    let rc = unsafe {
-        crate::ffi::gfx_api = os32api::api_ptr();
-        crate::ffi::libos32gfx_attach_checked()
-    };
-    crate::gstate::st().screen_valid = false;
-    rc
+pub(crate) fn flush() -> GuiResult<()> {
+    let rc = unsafe { os32api::gfx2::gfx2_draw_flush(crate::gstate::st().gx) };
+    if rc < 0 { Err(GuiErr(rc)) } else { Ok(()) }
 }
 
-/// No callbacks or mode changes between this return gate and painting.
-fn check_gfx() -> GuiResult<()> {
-    let rc = unsafe { crate::ffi::libos32gfx_check() };
-    // Also invalidate on failure: recovery must not reuse old geometry.
-    crate::gstate::st().screen_valid = false;
-    if rc < 0 {
-        unsafe { crate::ffi::libos32gfx_detach() };
-        Err(GuiErr(rc))
-    } else {
-        if unsafe { crate::ffi::libos32gfx_take_regen() } != 0 {
-            for i in 0..crate::uistate::s().windows.len() {
-                let w = crate::uistate::s().windows[i];
-                if w.used {
-                    let _ = invalidate(w.id, Rect::new(0, 0, w.client.w, w.client.h));
-                }
-            }
-        }
-        Ok(())
-    }
-}
-
-/* ================================================================ */
 /*  初期化 (契約 T2a / T5)                                            */
 /* ================================================================ */
 
@@ -228,9 +191,15 @@ pub fn init() -> GuiResult<u32> {
     let st = c();
     st.slot = slot_no;
     st.base = base;
-    st.inited = true;
-
-    attach_gfx();
+    let init = read_resp::<os32api::gui::proto::GuiRespInit>();
+    let g = crate::gstate::st();
+    let rc = unsafe { os32api::gfx2::gfx2_draw_attach(init.adapter, &mut g.gx) };
+    if rc < 0 { return Err(GuiErr(rc)); }
+    g.a = init.adapter;
+    g.ag = init.adapter_gen;
+    g.fmt = init.fmt;
+    g.screen_valid = false;
+    c().inited = true;
     Ok(slot_no)
 }
 
@@ -330,9 +299,8 @@ pub struct Poll {
 /// (1) `OP_POLL` (WM が導出型を追記し、未読件数を返す) → (2) `[head, tail)` を
 /// `out` へ写す → (3) **`head = tail` に進める** (`tail` は WM のもの。触らない)。
 pub fn poll(out: &mut [GuiEvent]) -> GuiResult<Poll> {
-    unsafe { crate::ffi::gfx_flush() };
+    let _ = flush();
     let result = call(GUI_OP_POLL, 0);
-    let _ = check_gfx(); // Recover even when OP_POLL itself failed.
     let n = result? as usize;
     let h = read_header();
     let cap = if out.len() < GUI_RING_CAPACITY { out.len() } else { GUI_RING_CAPACITY };
@@ -360,9 +328,8 @@ pub fn poll(out: &mut [GuiEvent]) -> GuiResult<Poll> {
 /// **ハンドラの中から呼んではいけない** (契約 U3。`debug_assert` で守る)。
 pub fn wait(timeout_ticks: u32) -> GuiResult<i32> {
     debug_assert!(!c().in_handler, "gui wait() called from inside an event handler (U3)");
-    unsafe { crate::ffi::gfx_flush() };
+    let _ = flush();
     let result = call(GUI_OP_WAIT, timeout_ticks);
-    let _ = check_gfx(); // Drawing failure must not replace the OP_WAIT result.
     result
 }
 
@@ -380,8 +347,21 @@ pub fn leave_handler() {
 /// `OP_COMMIT`: issued の矩形だけを画面へ (契約 G4)。**ループ 1 周に 1 回**。
 /// `window = 0` はこのアプリの全ウィンドウ。
 pub fn commit(window: u32) -> GuiResult<()> {
-    unsafe { crate::ffi::gfx_flush() }; // Publish queued drawing before COMMIT.
-    call(GUI_OP_COMMIT, window).map(|_| ())
+    flush()?;
+    if window != 0 { return commit_one(window); }
+    for i in 0..crate::uistate::s().windows.len() {
+        let win = crate::uistate::s().windows[i];
+        if win.used { commit_one(win.id)?; }
+    }
+    Ok(())
+}
+
+fn commit_one(window: u32) -> GuiResult<()> {
+    let result = call(GUI_OP_COMMIT, window).map(|_| ());
+    if result == Err(GuiErr::NOSPC) {
+        crate::window::resubmit(window)?;
+    }
+    result
 }
 
 /// 損傷を申告する (契約 G4)。`rect` はクライアントローカル。
@@ -423,6 +403,10 @@ fn r16_to_rect(r: GuiRect16) -> Rect {
 
 /// `create_window(spec)`。戻り値は WindowId (index:16 | generation:16)。
 pub fn win_create(spec: &GuiWinSpec) -> GuiResult<u32> {
+    crate::window::create_raw(spec)
+}
+
+pub(crate) fn request_create(spec: &GuiWinSpec) -> GuiResult<u32> {
     write_req(spec);
     let r = call(GUI_OP_WIN_CREATE, 0)?;
     Ok(r as u32)
@@ -436,7 +420,9 @@ fn win_simple(op: u32, window: u32) -> GuiResult<()> {
 }
 
 pub fn win_destroy(window: u32) -> GuiResult<()> {
-    win_simple(GUI_OP_WIN_DESTROY, window)
+    win_simple(GUI_OP_WIN_DESTROY, window)?;
+    crate::window::unregister(window);
+    Ok(())
 }
 
 pub fn win_raise(window: u32) -> GuiResult<()> {
@@ -465,8 +451,8 @@ pub fn win_move(window: u32, x: i16, y: i16) -> GuiResult<()> {
     call(GUI_OP_WIN_MOVE, 0).map(|_| ())
 }
 
-pub fn win_resize(_window: u32, _w: i16, _h: i16) -> GuiResult<()> {
-    Err(GuiErr::NOSYS)
+pub fn win_resize(window: u32, w: i16, h: i16) -> GuiResult<()> {
+    crate::window::resize(window, w, h)
 }
 
 pub fn win_show(window: u32, show: bool) -> GuiResult<()> {

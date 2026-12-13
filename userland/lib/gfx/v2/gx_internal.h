@@ -4,6 +4,9 @@
 #include "sys/kern/exec/shell_service.h"
 #include "sys/hal/gfx/v2/gfx2_fmt.h"
 
+void *gx_alloc_zero(u32 bytes);
+void gx_release(void *ptr);
+
 enum gx_kind { GX_OWNER, GX_ATTACH, GX_BORROW };
 struct GXSurface {
     GX *gx;

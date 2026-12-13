@@ -6,7 +6,7 @@
 //! - 窓のクライアント面は、基底未設定のままでは描画を拒む (`debug_assert` + no-op)。
 //!   `Paint` の外で窓面に描く手段は無い (契約 G2)。フルスクリーン/オフスクリーンの
 //!   非窓サーフェスは、基底未設定なら暗黙にサーフェス全域を基底とする。
-use crate::gstate::{st, SurfaceKind};
+use crate::gstate::st;
 use os32api::gui::proto::GUI_MAX_CLIP_DEPTH;
 use os32api::gui::types::{Rect, SurfaceId};
 
@@ -72,15 +72,12 @@ pub fn current_clip() -> Rect {
 }
 
 /* ------------------------------------------------------------------ */
-/*  内部: 描画先サーフェスの実効クリップと絶対原点を解決する            */
+/*  内部: 描画先サーフェスの実効クリップを解決する            */
 /* ------------------------------------------------------------------ */
 
 /// 描画時のクリップ解決結果。
 pub(crate) struct Target {
     pub idx: usize,
-    /// 絶対原点 (Screen サーフェスのみ意味を持つ。Offscreen は 0,0)。
-    pub ox: i32,
-    pub oy: i32,
     pub offscreen: bool,
     /// 実効クリップ (サーフェスローカル、サーフェス境界内)。
     pub clip: Rect,
@@ -108,16 +105,9 @@ pub(crate) fn resolve_target(surface: SurfaceId) -> Option<Target> {
         bounds
     };
 
-    let (ox, oy, offscreen) = match ent.kind {
-        SurfaceKind::Screen { ox, oy } => (ox, oy, false),
-        SurfaceKind::Offscreen { .. } => (0, 0, true),
-    };
-
     Some(Target {
         idx,
-        ox,
-        oy,
-        offscreen,
+        offscreen: !ent.is_window,
         clip: clip.intersect(&bounds),
     })
 }

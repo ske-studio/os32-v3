@@ -721,11 +721,15 @@ $(SHLIB_GUI_LIB): FORCE $(RUST_KAPI_RS)
 # メモリ: libos32host の bss 16KB (print_stream の g_stream_buf) で shlib の
 # per-app .data/.bss が 4 → 8 ページ (data_pages=8、K3 がアプリごとに複製)。
 # GUI アプリ 1 本あたり +16KB。共有 .text は host_* ぶんだけ増える。
-userland/libos32gui.elf: sdk/link/shlib.ld $(SHLIB_GUI_LIB) $(GFX_OBJ) $(GFX2_OBJ) $(LIBCFG_OBJ) $(LIBHOST_OBJ)
+# Select the KAPI allocator before extracting GX members from libos32gfx2.a.
+$(BUILD_OUT)/gx_shlib_context.o: userland/lib/gfx/v2/context.c userland/lib/gfx/v2/gx_internal.h | $(ABI_CONTRACT_ORDER)
+	$(CC) $(PROGRAM_FLAGS) $(INC_libos32gfx) -Ilib -Isys/kern -DGX_SHLIB -c $< -o $@
+
+userland/libos32gui.elf: sdk/link/shlib.ld $(BUILD_OUT)/gx_shlib_context.o $(SHLIB_GUI_LIB) $(GFX_OBJ) $(GFX2_OBJ) $(LIBCFG_OBJ) $(LIBHOST_OBJ)
 	$(LD) -m elf_i386 -T sdk/link/shlib.ld -nostdlib --nmagic --gc-sections \
 		--allow-multiple-definition -L$(LIBDIR) -L$(CROSS_DIR)/i386-elf/lib \
 		-L$(CROSS_DIR)/lib/gcc/i386-elf/13.2.0 -o $@ \
-		$(LGRP_BEG) $(GFX_OBJ) $(GFX2_OBJ) $(LIBCFG_OBJ) $(LIBHOST_OBJ) $(SHLIB_GUI_LIB) $(LGRP_END) -lc -lgcc
+		$(BUILD_OUT)/gx_shlib_context.o $(LGRP_BEG) $(GFX_OBJ) $(GFX2_OBJ) $(LIBCFG_OBJ) $(LIBHOST_OBJ) $(SHLIB_GUI_LIB) $(LGRP_END) -lc -lgcc
 
 userland/libos32gui.raw: userland/libos32gui.elf
 	$(OBJCOPY) -O binary $< $@

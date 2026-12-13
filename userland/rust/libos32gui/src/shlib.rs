@@ -416,11 +416,7 @@ fn r0(r: client::GuiResult<()>) -> i32 {
 /*  0: 初期化                                                        */
 /* ================================================================ */
 
-/// アプリの KAPI をライブラリへ渡し、libos32gfx を掴む。
-///
-/// `bind()` (アプリ側) が版照合の直後に 1 回呼ぶ。gshell 配下でないアプリ
-/// (`gdi_test`) は自前で GFX モードに入ってからここに来るので、`gfx_init` は
-/// しない — framebuffer 記述子とサーフェス/スプライトのプールだけ取り直す。
+/// ライブラリに KAPI を渡す。窓の GX は client::init で取得する。
 ///
 /// **旧カーネルでは断る** (票 TASK_KAPI_DATA_FIELDS、Codex B-R2-1)。v62 以前の
 /// カーネルの shlib ローダはヘッダ v3 の `min_api_ver` / `kapi_data_off` を
@@ -445,7 +441,6 @@ pub extern "C" fn os32gui_shlib_init(api: *mut KernelAPI) -> i32 {
      * (libos32gfx の `attach` と同じ理屈)。これより前に表 101..=104 を呼ばれても
      * NULL を辿らないよう、wrapper 側にも門がある。 */
     crate::cfgro::set_kapi(api as *mut core::ffi::c_void);
-    client::attach_gfx();
     unsafe { core::ptr::write_volatile(core::ptr::addr_of_mut!(SHLIB_INIT_OK), true) };
     0
 }
@@ -1432,8 +1427,15 @@ pub extern "C" fn os32gui_draw_icon16(surface: u32, x: i32, y: i32, icon: *const
 #[no_mangle]
 pub extern "C" fn os32gui_gfx_detach() {
     gate!();
-    unsafe { crate::ffi::libos32gfx_detach() };
-    crate::gstate::st().screen_valid = false;
+    let g = crate::gstate::st();
+    if !g.gx.is_null() {
+        unsafe { os32api::gfx2::gfx2_draw_close(g.gx) };
+        g.gx = core::ptr::null_mut();
+        for i in 0..g.surfaces.len() {
+            if g.surfaces[i].used { g.free(i); }
+        }
+    }
+    g.screen_valid = false;
 }
 
 /// Append-only entry 120; the app trampoline guards its own allocator.
@@ -1462,12 +1464,7 @@ pub extern "C" fn os32gui_font_stats(out: *mut u8, len: u32) -> i32 {
 #[no_mangle]
 pub extern "C" fn os32gui_scroll(window: u32, rect: Rect, dx: i16, dy: i16) -> i32 {
     gate!(os32api::gui::proto::OS32_ERR_VERSION);
-    if unsafe { crate::ffi::gfx_direct } != 0 {
-        r0(crate::scroll::scroll(window, rect, dx, dy))
-    } else {
-        let _ = client::invalidate(window, rect);
-        os32api::gui::proto::OS32_ERR_NOSYS
-    }
+    r0(crate::scroll::scroll(window, rect, dx, dy))
 }
 
 /// Snapshot arrays are caller-owned only for the duration of this call.

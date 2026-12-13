@@ -1,7 +1,33 @@
 #include "gx_internal.h"
 #include <stdlib.h>
 
+#include <string.h>
+
 extern KernelAPI *kapi;
+
+#ifdef GX_SHLIB
+void *gx_alloc_zero(u32 bytes)
+{
+    void *ptr = kapi->mem_alloc(bytes);
+    if (ptr) memset(ptr, 0, bytes);
+    return ptr;
+}
+
+void gx_release(void *ptr)
+{
+    if (ptr) kapi->mem_free(ptr);
+}
+#else
+void *gx_alloc_zero(u32 bytes)
+{
+    return calloc(1, bytes);
+}
+
+void gx_release(void *ptr)
+{
+    free(ptr);
+}
+#endif
 
 int gx_live(GX *g)
 {
@@ -66,7 +92,7 @@ static int refresh_draw(GX *g, GFX2_HeadInfo *head)
     if (!rc) rc = GX_CALL(g, surface_desc, sid, &desc);
     if (rc) return rc;
     if (!g->screen || g->screen->desc.sid != sid || g->screen->desc.gen != desc.gen) {
-        GXSurface *screen = malloc(sizeof(*screen));
+        GXSurface *screen = gx_alloc_zero(sizeof(*screen));
         if (!screen) return OS32_ERR_NOSPC;
         *screen = (GXSurface){.gx=g, .screen=1, .desc=desc, .next=g->surfaces};
         if (g->screen) invalidate_borrowers(g);
@@ -85,9 +111,9 @@ int gx_screen_refresh(GX *g)
 static int open_gx(const WmGfx *wm, enum gx_kind kind, u32 id, GX **out)
 {
     if (!out) return OS32_ERR_INVAL;
-    GX *g = calloc(1, sizeof(*g));
+    GX *g = gx_alloc_zero(sizeof(*g));
     if (!g) return OS32_ERR_NOSPC;
-    g->queue = calloc(1, sizeof(*g->queue));
+    g->queue = gx_alloc_zero(sizeof(*g->queue));
     int rc = g->queue ? 0 : OS32_ERR_NOSPC;
     g->wm = wm;
     g->api = wm ? NULL : kapi;
@@ -104,7 +130,7 @@ static int open_gx(const WmGfx *wm, enum gx_kind kind, u32 id, GX **out)
             if (rc) GX_CALL(g, display_leave, g->a);
         }
     }
-    if (rc) { free(g->queue); free(g); }
+    if (rc) { gx_release(g->queue); gx_release(g); }
     else *out = g;
     return rc;
 }
@@ -123,7 +149,7 @@ int gfx2_draw_borrow_display(GX *g, GX **out)
     int rc = gx_live(g);
     if (rc) return rc;
     if (!out || g->kind != GX_OWNER || !g->screen) return OS32_ERR_INVAL;
-    GX *b = calloc(1, sizeof(*b));
+    GX *b = gx_alloc_zero(sizeof(*b));
     if (!b) return OS32_ERR_NOSPC;
     *b = (GX){.kind=GX_BORROW,.wm=g->wm,.api=g->api,.owner=g,.app=g->app,
               .ledger=g->ledger,.generation=g->generation,.a=g->a,.ag=g->ag,.next=g->borrowers};
@@ -259,7 +285,7 @@ static int release_surfaces(GX *g, int discard)
         if (rc && !discard) return rc;
         if (!first) first = rc;
         *p = s->next;
-        free(s);
+        gx_release(s);
     }
     return first;
 }
@@ -321,9 +347,9 @@ int gfx2_draw_close(GX *g)
     while (g->surfaces) {
         GXSurface *s = g->surfaces;
         g->surfaces = s->next;
-        free(s);
+        gx_release(s);
     }
-    free(g->queue);
-    free(g);
+    gx_release(g->queue);
+    gx_release(g);
     return first;
 }

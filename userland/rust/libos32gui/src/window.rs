@@ -2,7 +2,7 @@
 //!
 //! アプリは座標を持たない。位置と大きさは WM が決め、`Configure` で返ってくる
 //! (`rect` は**クライアント矩形の画面絶対座標**)。この型はそれを受けて
-//! クライアント面のサーフェス (C1 の `create_window_surface`) を作り直すだけ。
+//! 位置は窓の表に、描画先は原点 (0,0) の本人面に保つ。
 //!
 //! `Drop` で `OP_WIN_DESTROY` を送り、登録表とウィジェット木を落とす。破棄後の
 //! ID は WM 側で `ERR_STALE` になり、こちらの登録表からも消えるので、古い
@@ -78,20 +78,25 @@ pub struct Window {
 
 /// ウィンドウを作り、クライアント面のサーフェスを用意する。戻り値は WindowId。
 pub fn create_raw(spec: &GuiWinSpec) -> GuiResult<u32> {
-    let id = client::win_create(spec)?;
-    let rect = client::win_client_rect(id)?;
+    let id = client::request_create(spec)?;
+    let result = register(id);
+    if result.is_err() {
+        unregister(id);
+        let _ = client::win_destroy(id);
+    }
+    result
+}
 
+fn register(id: u32) -> GuiResult<u32> {
+    let rect = client::win_client_rect(id)?;
+    let slot = s().alloc_win().ok_or(client::GuiErr::FULL)?;
+    s().windows[slot].id = id;
+    let surface = crate::surface::alloc(rect.w, rect.h, true)?;
+    s().windows[slot].surface = surface;
+    let (_, ent) = bound_surface(id)?;
+    bind(os32api::gui::proto::GUI_OP_WIN_BIND, id, ent.surf, rect.w, rect.h)?;
     let st = s();
-    let slot = match st.alloc_win() {
-        Some(i) => i,
-        None => {
-            let _ = client::win_destroy(id);
-            return Err(client::GuiErr::FULL);
-        }
-    };
-    st.windows[slot].id = id;
     st.windows[slot].client = rect;
-    st.windows[slot].surface = crate::surface::create_window_surface(rect);
     /* 新しい窓は WM が最前面に置く (`z_add_top`)。W1 の `set_focus` は
      * 既に最前面なら `Focus` を出さないので、こちら側で初期値を入れておく
      * (**PM への申し送り**: 1 枚しか窓を持たないアプリは `Focus{in}` を
@@ -183,9 +188,8 @@ pub fn invalidate_all_windows() {
     }
 }
 
-/// 所有型の `Drop` 相当: 登録表から落として WM へ `DESTROY` を送る。
+/// WM の DESTROY が成功してから本人面と登録を落とす。
 pub fn drop_window(id: u32) {
-    unregister(id);
     let _ = client::win_destroy(id);
 }
 
@@ -302,7 +306,46 @@ pub fn unregister(id: u32) {
     s().windows[slot] = crate::uistate::WinEnt::EMPTY;
 }
 
-/// `Configure` を受けたときの張り替え: サーフェスを作り直し、木を並べ直す。
+use os32api::gfx2::{GXSurface, gfx2_draw_free};
+use os32api::gui::proto::{GuiReqWinBind, GUI_OP_WIN_RESIZE};
+
+pub(crate) fn bound_surface(id: u32) -> GuiResult<(usize, crate::gstate::SurfaceEnt)> {
+    let surface = surface_of(id);
+    let g = crate::gstate::st();
+    let i = g.resolve(surface).ok_or(client::GuiErr::STALE)?;
+    Ok((i, g.surfaces[i]))
+}
+
+fn bind(op: u32, window: u32, surf: *mut GXSurface, w: i16, h: i16) -> GuiResult<()> {
+    let mut req = GuiReqWinBind { window, a: 0, ag: 0, sid: 0, sg: 0, w: w as u32, h: h as u32 };
+    let rc = unsafe { crate::ffi::gx_bound_identity(surf, &mut req.a, &mut req.ag,
+                                                     &mut req.sid, &mut req.sg) };
+    if rc < 0 { return Err(client::GuiErr(rc)); }
+    client::write_req(&req);
+    client::call(op, 0).map(|_| ())
+}
+
+pub(crate) fn resubmit(id: u32) -> GuiResult<()> {
+    let (_, ent) = bound_surface(id)?;
+    bind(GUI_OP_WIN_RESIZE, id, ent.surf, ent.w, ent.h)
+}
+
+pub(crate) fn resize(id: u32, w: i16, h: i16) -> GuiResult<()> {
+    let (i, old) = bound_surface(id)?;
+    let surf = crate::surface::create(w, h)?;
+    if let Err(err) = bind(GUI_OP_WIN_RESIZE, id, surf, w, h) {
+        unsafe { gfx2_draw_free(surf) };
+        return Err(err);
+    }
+    crate::gstate::st().surfaces[i] = crate::gstate::SurfaceEnt { surf, w, h, ..old };
+    unsafe { gfx2_draw_free(old.surf) };
+    let slot = s().win_slot(id).ok_or(client::GuiErr::STALE)?;
+    let rect = s().windows[slot].client;
+    on_configure(id, Rect::new(rect.x, rect.y, w, h));
+    Ok(())
+}
+
+/// Configure の位置更新で BIND 済みの面を捨てない。
 pub(crate) fn on_configure(id: u32, screen_rect: Rect) {
     let slot = match s().win_slot(id) {
         Some(i) => i,
@@ -310,12 +353,7 @@ pub(crate) fn on_configure(id: u32, screen_rect: Rect) {
     };
     let old = s().windows[slot].client;
     let same_size = old.w == screen_rect.w && old.h == screen_rect.h;
-    let old_surf = s().windows[slot].surface;
-    if !old_surf.is_null() {
-        crate::surface::destroy_surface(old_surf);
-    }
     s().windows[slot].client = screen_rect;
-    s().windows[slot].surface = crate::surface::create_window_surface(screen_rect);
     if !same_size {
         let root = s().windows[slot].root;
         crate::layout::layout_window(root, screen_rect);

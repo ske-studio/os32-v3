@@ -59,14 +59,14 @@ static int child(void)
     entries = NULL;
     if (!header || header[1] != PRODUCT_EXPORT_VERSION || header[2] != PRODUCT_EXPORT_COUNT ||
         mpeg_bind(MEM_SHLIB_BASE, PRODUCT_EXPORT_VERSION, PRODUCT_EXPORT_COUNT,
-                  OS32_SHLIB_PROTOCOL, &api, &entries) || entries != header + 8 || attached != 1 || !heap_used)
+                  OS32_SHLIB_PROTOCOL, &api, &entries) || entries != header + 8 || attached != 0 || heap_used != 0)
         return 1;
     /* 6f: the product child must bind v4/126, initialize through slot 0,
      * execute the real slot 125 after retiring the prefix and read back the
      * destination plane (93, with the untouched bytes preserving sentinels). */
     entries = NULL;
     if (mpeg_bind(MEM_SHLIB_BASE, 4, 126, OS32_SHLIB_PROTOCOL, &api, &entries) != -1 ||
-        entries || attached != 1 || header[2] > 125) return 3;
+        entries || attached != 0 || heap_used != 0 || header[2] > 125) return 3;
     EXPECTED_RED("6f: product slot 0 initialized but MPEG bind rejected the old product export table");
     return 0;
 }

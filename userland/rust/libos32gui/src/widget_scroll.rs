@@ -51,7 +51,7 @@ fn copy_rows(idx: usize, rows: i32, height: i16, cap: i16) -> bool {
 
 pub(super) fn list_damage(idx: usize, old_top: i16, old_sel: i16) {
     let w = s().widgets[idx];
-    if unsafe { crate::ffi::gfx_direct } == 0 || old_top == w.top
+    if old_top == w.top
         || !copy_rows(idx, w.top as i32 - old_top as i32, LIST_ROW_H, visible_rows(idx)) {
         invalidate(idx);
         return;
@@ -94,7 +94,7 @@ pub fn textarea_scroll(id: WidgetId, rows: i32, lines: &[&[u8]], crow: i32, ccol
             };
         }
     }
-    let copied = unsafe { crate::ffi::gfx_direct } != 0 && same
+    let copied = same
         && copy_rows(idx, rows, TEXTAREA_ROW_H, cap);
     for r in &mut s().rows {
         if r.used && r.owner == owner { *r = TextRow::EMPTY; }
