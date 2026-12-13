@@ -1,6 +1,6 @@
 # TASK_INPUT_HAL — 入力の HAL と USB HID の共通化
 
-> 状態: **実装中 (2026-12-03)** — W[1]〜W[4]・S3x、M5〜M7・S4・S4i、7b・A0y・7c・7d、A0z (KAPI v92)、G の初段、U2-x0/p0 と U2 第1/2段、6b、E-x1〜3 は main。PowerMac の USB は共通 in2 に接続済みで独占も公開済み。A (IME・keymap 登録) は main。E-p/L の着地と G/R の受入を照合する。PC-98 の S4 取消と G4 実機の確認結果は受入記録に追記する。詳細は [INPUT_HAL_DESIGN](../../decisions/INPUT_HAL_DESIGN.md)。
+> 状態: **受入待ち (2026-12-13)** — 実装の段は全部 main (W[1]〜W[4]・S3x、M5〜M7・S4・S4i、7b・A0y・7c・7d、A0z (KAPI v92)、G の初段、U2-x0/p0 と U2 第1/2段、6b、E-x1〜3、A、E-p 26bcd3cab、L 2461355de・2c0659a34、UART 404783b99)。PowerMac の USB は共通 in2 に接続済みで独占も公開済み。残りは G/R の受入の照合、PC-98 の S4 取消と G4 の実機の確認 (受入記録へ追記)、dead key の仕様と試験の確定 (持越し台帳)。詳細は [INPUT_HAL_DESIGN](../../decisions/INPUT_HAL_DESIGN.md)。
 > 関係: 票 TASK_AV_HAL (入力の in2・XInput)、票 TASK_ARCH_CTX (実行文脈)、PowerPC の P3 (LAN の SH) はこの票の 1p・1a・1b・4c を前提にする。
 
 ## 0. ユーザー決定 (2026-11-14〜15)

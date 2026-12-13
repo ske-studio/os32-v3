@@ -1,6 +1,6 @@
 # TASK_SYNTH_OPNA — PCM の合成器 (ソフト OPNA、fmgen の移植)
 
-> 状態: **受入待ち (2026-11-25)** — 統合の枝で CI と NP21/W の受入を行う。
+> 状態: **実装中 (2026-12-13)** — コア A〜D、L1・L2・L3・L5・L6、LD1〜LD3 は main。ソフト OPNA の装置化の段4 (b94645d20・adda25314) で PC-98 の再生を chip HAL に集約した。残りは L4 (Host Services の MIDI)・L7 (GM → OPN)・IL (DOS の FM ゲームの受入) — [持越し台帳](../DEFERRED_TESTS.md)。
 
 ## 0. ユーザー決定 (原文)
 

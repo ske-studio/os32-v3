@@ -1,6 +1,6 @@
 # TASK_ARCH_CTX — 実行文脈ごとの約束 (ARCH_COMPAT W4、AC-CTX) を全 arch にそろえる
 
-> 状態: **実装中 (2026-12-02)** — W4b・c・e・f・g は main の履歴で確認。残る段の着地は未確認。詳細設計は [ARCH_CTX_DESIGN](../../decisions/ARCH_CTX_DESIGN.md)。
+> 状態: **実装中 (2026-12-13)** — W4a〜W4g は main (W4a 17e00fbc9・23b9924b8、W4b 16f6cb585、W4c・W4f・W4g と W4d の共通の注記 67f6367f0、W4e 2a7a0684c・c8b3982b4)。W4h は独立の段でなく、P3・IO_TIER・LAN の各段の接続の条件 (ARCH_CTX_DESIGN)。旧試験の期待の移し替えが全部済んだかは未確認。詳細設計は [ARCH_CTX_DESIGN](../../decisions/ARCH_CTX_DESIGN.md)。
 > 関係: 互換契約 ARCH_COMPAT_CONTRACT の W4。PowerPC の P3 (LAN の SH) はこの票の受入まで止める。
 
 ## 0. ユーザー決定 (2026-11-14)

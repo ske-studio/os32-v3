@@ -1,6 +1,6 @@
 # TASK_MACHCFG — 機種の固有の設定を独立した設定ファイル (/etc/machine.cfg) で切り替える
 
-> 状態: **実装中 (2026-11-21)** — [MACHCFG_DESIGN](../../decisions/settings/MACHCFG_DESIGN.md) の本線の段は main。残りは PowerPC の F・G-b・I・L・N1。
+> 状態: **実装中 (2026-12-13)** — [MACHCFG_DESIGN](../../decisions/settings/MACHCFG_DESIGN.md) の全段は main (PowerPC の F・L・G-b・I・N1 は 88cefc2da、直し e405f6d0f)。残りは PowerPC の実機の全条件の受入 (os32powerpc の担当)。
 > 完了の基準: 両機種で同一入力の設定試験が全件一致し、7450 の既定・明示 0・明示 1 の HID0 読戻しが順に 0・0・1。7455 の既定は 1。NP21/W で設定あり・なしともシェル到達。common-compile 成功、check_layers.py の新旧違反 0、起動像の既存サイズ検査合格。
 
 ## 0. ユーザー決定
