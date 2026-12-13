@@ -6912,6 +6912,7 @@ config_sources = { pc98 = [
   "userland/lib/gfx/v2/extended.c",
   "userland/lib/gfx/v2/fallback.c",
   "userland/lib/gfx/v2/gx_internal.h",
+  "userland/lib/gfx/v2/layers.c",
   "userland/lib/gfx/v2/mpeg_block.c",
   "userland/lib/gfx/v2/mpeg_idct.c",
   "userland/lib/gfx/v2/mpeg_int.h",
@@ -6923,6 +6924,7 @@ config_sources = { pc98 = [
   "userland/lib/gfx/v2/raster.c",
   "userland/lib/gfx/v2/surface.c",
   "userland/lib/gfx/v2/transfer.c",
+  "userland/lib/gfx/v2/video_draw.c",
   "userland/lib/gfx/v2/video_frame.c",
   "userland/lib/host/host_call.c",
   "userland/lib/host/host_call_internal.h",
@@ -8569,6 +8571,7 @@ config_sources = { pc98 = [
   "userland/lib/gfx/v2/extended.c",
   "userland/lib/gfx/v2/fallback.c",
   "userland/lib/gfx/v2/gx_internal.h",
+  "userland/lib/gfx/v2/layers.c",
   "userland/lib/gfx/v2/mpeg_block.c",
   "userland/lib/gfx/v2/mpeg_idct.c",
   "userland/lib/gfx/v2/mpeg_int.h",
@@ -8580,6 +8583,7 @@ config_sources = { pc98 = [
   "userland/lib/gfx/v2/raster.c",
   "userland/lib/gfx/v2/surface.c",
   "userland/lib/gfx/v2/transfer.c",
+  "userland/lib/gfx/v2/video_draw.c",
   "userland/lib/gfx/v2/video_frame.c",
   "userland/lib/host/host_call.c",
   "userland/lib/host/host_call_internal.h",
@@ -18292,7 +18296,7 @@ mutations = [
 [[check]]
 id = "gfx2_video_gx"
 x86_seconds = { pc98 = 6 }
-spec = { path = "docs/decisions/gui/GFX_LIB2_D4_DESIGN.md", section = "2　割当、実面照会、公開 payload" }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D4_DESIGN.md", section = "各実装段の画素・資源・結合試験" }
 subsystem = "gfx"
 level = "L2"
 sources = [
@@ -18309,6 +18313,7 @@ sources = [
   "userland/lib/gfx/v2/context.c",
   "userland/lib/gfx/v2/gx_internal.h", "userland/lib/gfx/v2/os32gfx2u.h", "userland/lib/gfx/v2/queue.c",
   "userland/lib/gfx/v2/surface.c",
+  "lib/gfx2_pixel.h",
 ]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
