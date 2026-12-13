@@ -495,6 +495,7 @@ sol の照合 r3（確定可）が、枝番の依頼に添えるよう挙げた�
 |4c-1・4d-2|gfx2_draw_abi の slots.c の copy_caller_bytes の模型は今 8 B しか受けない。4c-1 が 96 B、4d-2 が 148 B の全体の写しを受ける模型を足す（足さないと、正長の探針が Ref の判定の前に INVAL になる）。|
 |4d-1|gfx2_video_sample の runner は、実 V/video_sample.c に加えて実 V/video_plan.c も組む（live の面の読取りに使う video_bytes が未定義になるため）。|
 |4a-2 の後 (2026-12-13、sol の 4a-2 のレビューの P3)|変異 gfx2_video_late_sid は返却の呼び出しを消すので、返却の回数だけで RED になる。sid の記録を desc の成功の後へ移す変異に直し、失敗した面が生き残ることを実 HAL の surface_desc で見る。次に gfx2_video の検査を触る段で直す。|
+|4b-3 の後 (2026-12-13、sol の 4b-3 のレビューの P3)|集計の `|=` を `&=` に変える変異は、0221 の細分 9 組の hw も 0 にしてしまう。基本の 3・7 の集計の時だけ AND に変える変異に直し、細分の期待値が保たれる事も見る。次に gfx2_video_caps の検査を触る段で直す。|
 
 ### ゲストと実機
 

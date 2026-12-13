@@ -493,6 +493,7 @@ sol の照合 r3（2026-12-11）が枝番の依頼に添える物とした 3 件
 |6a-3|今の runner（tests/gfx/gfx2_mpeg_export.py の run_child）は、fixture の crate の .rlib だけを GCC に渡している。fixture の crate に os32api を path の依存で足したら、依存を含む staticlib を作って C の子に渡す形に替え、tests/support/fixtures/gfx2/Cargo.lock と、検査 gfx2_mpeg_export の入力（tests/registry.toml の sources に os32api の該当のソース）も更新する。|
 |6a-3|bind の中の順（欄0 の成功の後に TABLE）は、欄0 の呼出しの中から観測できる。子が欄0 に差し替えた数える関数の中で sdk/rust/os32api/src/gui/stub.rs の is_bound を呼び、偽である事を見る。この確かめを子に足し、変異「init の前に TABLE を入れる形に戻す」を足すかどうかは任意。|
 |6f-1|mpegdiag_run を模型の上で通す場合に、present_draw の模型にも負を注入する。wide32 の行が FAIL で at=−2、面は全部返り、出力は 14 行で最後が `mpegdiag: FAIL 12/13`、戻りは 1。|
+|6e-1|(2026-12-13、sol の 6d のレビューの P3 2 件) gfx2_mpeg_predict の FRAME の予測は dct=0 だけを通すので、dct=1 で参照の格子が変わる退行を拾えない。奇数の物理行で dct だけを切り替え、同じ期待値と照合する。幅の変異は左の tap だけを制限していて、列 16 の比較で先に落ちる。両方の tap に同じ幅の制限をかけ、x=16・dx=1 の期待値 51 を先に照合する。6e-1 で gfx2_mpeg_predict を触る時に直す。|
 
 ## 6　既存検査と固定
 
