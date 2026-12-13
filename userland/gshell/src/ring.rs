@@ -78,13 +78,21 @@ pub fn consumed(h: &os32api::gui::proto::GuiSlotHeader, pos: u16) -> bool {
 
 // 未読の他窓の提案はイベントと一緒に位置を移す。
 pub fn remove_window(st: &mut GuiState, slot: usize, window: u32) {
+    remove_events(st, slot, window, |ev| matches!(ev.kind, GUI_EV_CONFIGURE | GUI_EV_PAINT));
+}
+
+pub fn remove_paint(st: &mut GuiState, slot: usize, window: u32) {
+    remove_events(st, slot, window, |ev| ev.kind == GUI_EV_PAINT);
+}
+
+fn remove_events(st: &mut GuiState, slot: usize, window: u32, remove: impl Fn(&GuiEvent) -> bool) {
     let mut h = slot::read_header(st, slot);
     let mut dst = h.ring_head;
     let cap = GUI_RING_CAPACITY as u16;
     for offset in 0..count(h.ring_head, h.ring_tail) {
         let src = h.ring_head.wrapping_add(offset);
         let ev = read_entry(st, slot, src % cap);
-        if ev.window == window && matches!(ev.kind, GUI_EV_CONFIGURE | GUI_EV_PAINT) {
+        if ev.window == window && remove(&ev) {
             if ev.kind == GUI_EV_CONFIGURE && ev.sub == 1 {
                 if let Some(i) = st.win_by_id(window) {
                     st.windows[i].sent = None;

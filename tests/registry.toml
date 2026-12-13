@@ -23732,6 +23732,7 @@ expect = "同じ a/ag で全面 PAINT、失効で解除し park と WAIT を起�
 limits = "復帰入口 after_restore と実 handler。GX・機器周回は代替。実復元からの接続と画素の保存は後段。"
 gates = ["push", "main"]
 mutations = [
+  { id = "resume_paint", config = "pc98", when = "after_build", replace = "userland/gshell/src/window_bind.rs", old = "crate::ring::remove_paint(st, slot, st.windows[i].id(i));", new = "// retain stale PAINT", fail = "WM wire failed rc=18" },
   { id = "resume_derived", config = "pc98", when = "after_build", replace = "userland/gshell/src/multiapp.rs", old = "crate::window_bind::wake_pending(st, id)", new = "false", fail = "WM wire failed rc=7" },
   { id = "resume_wait", config = "powermac", when = "after_build", replace = "userland/gshell/src/handler.rs", old = "crate::window_bind::wake_pending(st, owner)", new = "false", fail = "WM wire failed rc=8" },
   { id = "resume_generation", config = "pc98", when = "after_build", replace = "userland/gshell/src/window_bind.rs", old = "b.a != a || b.ag != ag", new = "b.a != a", fail = "WM wire failed rc=6" },
