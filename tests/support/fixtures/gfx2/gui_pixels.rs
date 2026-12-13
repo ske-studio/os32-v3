@@ -33,6 +33,9 @@ unsafe extern "C" fn gui(op: u32, arg: u32) -> i32 {
             adapter_gen: 9,
             fmt: 3,
         }),
+        27 => resp.cast::<GuiRespBindInfo>().write_unaligned(GuiRespBindInfo {
+            a: 7, ag: 9, fmt: 3, w: 80, h: 60, bound: 1,
+        }),
         16 => return 10,
         22 => resp.cast::<GuiRespRect>().write_unaligned(GuiRespRect {
             result: 0,

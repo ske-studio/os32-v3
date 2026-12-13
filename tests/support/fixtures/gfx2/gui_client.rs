@@ -8,13 +8,16 @@ use os32api::{
 };
 
 static mut SLOT: [u8; GUI_SLOT_SIZE] = [0; GUI_SLOT_SIZE];
-static mut LOG: [u32; 64] = [0; 64];
+static mut LOG: [u32; 128] = [0; 128];
 static mut N: usize = 0;
 static mut NEXT: u32 = 0;
 static mut WIN: u32 = 10;
 static mut FAIL: u32 = 0;
 static mut INVALID: i32 = 0;
 static mut POLLS: u32 = 0;
+static mut COMMON: bool = false;
+static mut UNBOUND: u32 = 0;
+static mut GEN: u32 = 9;
 static mut COMMIT: i32 = 0;
 
 unsafe fn record(value: u32) {
@@ -44,11 +47,33 @@ unsafe extern "C" fn gui(op: u32, arg: u32) -> i32 {
             });
         }
         2 => {
+            if COMMON {
+                let h = client::read_header();
+                return h.ring_tail.wrapping_sub(h.ring_head) as i32;
+            }
             POLLS += 1;
             if POLLS == 2 {
                 return -20;
             }
         }
+        27 => {
+            let w = slot()
+                .add(GUI_SLOT_REQ_OFF)
+                .cast::<GuiReqWindow>()
+                .read_unaligned()
+                .window;
+            record(w);
+            resp.cast::<GuiRespBindInfo>()
+                .write_unaligned(GuiRespBindInfo {
+                    a: 7,
+                    ag: GEN,
+                    fmt: 1,
+                    w: 80,
+                    h: 60,
+                    bound: (UNBOUND != w && UNBOUND != u32::MAX) as u32,
+                });
+        }
+        3 if COMMON => return -20,
         4 => {
             record(arg);
             if arg == 10 {
@@ -58,7 +83,16 @@ unsafe extern "C" fn gui(op: u32, arg: u32) -> i32 {
         5 | 82 => {
             let req = slot().add(GUI_SLOT_REQ_OFF);
             let r = req.cast::<GuiReqInvalidate>().read_unaligned();
-            if arg != 0 || (r.window, r.rect.x, r.rect.y, r.rect.w, r.rect.h) != (10, 2, 3, 20, 10) {
+            if COMMON && op == 5 {
+                record(r.window);
+                return if (r.rect.x, r.rect.y, r.rect.w, r.rect.h) == (0, 0, 80, 60) {
+                    0
+                } else {
+                    -90
+                };
+            }
+            if arg != 0 || (r.window, r.rect.x, r.rect.y, r.rect.w, r.rect.h) != (10, 2, 3, 20, 10)
+            {
                 return -90;
             }
             if op == 5 {
@@ -84,7 +118,7 @@ unsafe extern "C" fn gui(op: u32, arg: u32) -> i32 {
                 .add(GUI_SLOT_REQ_OFF)
                 .cast::<GuiReqWinBind>()
                 .read_unaligned();
-            if (b.a, b.ag, b.sg) != (7, 9, b.sid + 100) {
+            if (b.a, b.ag, b.sg) != (7, GEN, b.sid + 100) {
                 return -1;
             }
             for v in [b.window, b.sid, b.w, b.h] {
@@ -122,6 +156,9 @@ unsafe extern "C" fn gfx2_draw_create(
     }
     record(w as u32);
     record(h as u32);
+    if COMMON && w == 99 {
+        return -4;
+    }
     if FAIL == 101 {
         return -12;
     }
@@ -138,7 +175,7 @@ unsafe extern "C" fn gx_bound_identity(
     sg: *mut u32,
 ) -> i32 {
     *a = 7;
-    *ag = 9;
+    *ag = GEN;
     *sid = s as u32;
     *sg = *sid + 100;
     0
@@ -193,6 +230,7 @@ pub unsafe extern "C" fn probe() -> i32 {
             .write(unexpected as *const () as usize);
     }
     let api = k.assume_init_mut();
+    api.kprintf = quiet_print;
     api.gui_call = gui;
     api.gfx2_session_info = session;
     api.shm_base = (slot() as u32).wrapping_sub(GUI_SHM_OFFSET);
@@ -306,7 +344,11 @@ pub unsafe extern "C" fn probe() -> i32 {
     COMMIT = -4;
     FAIL = 0;
     let ret = crate::app::run_vt(&vtable_of::<Empty>(), (&raw mut APP).cast(), &mut Ui::new());
-    if ret != Err(client::GuiErr(-20)) || !trace(&[103, 2, 103, 4, 10, 19, 10, 3, 90, 70, 103, 2]) {
+    if ret != Err(client::GuiErr(-20))
+        || !trace(&[
+            27, 10, 27, 8, 103, 2, 103, 4, 10, 19, 10, 3, 90, 70, 27, 10, 27, 8, 103, 2,
+        ])
+    {
         return 15;
     }
     FAIL = 17;
@@ -319,7 +361,7 @@ pub unsafe extern "C" fn probe() -> i32 {
     if !trace(&[17, 102, 3]) || !window::surface_of(10).is_null() {
         return 19;
     }
-    0
+    common_poll()
 }
 static mut APP: Empty = Empty;
 
@@ -405,4 +447,275 @@ extern "C" fn cfg_close(_: *mut CfgDb) -> i32 {
 #[no_mangle]
 extern "C" fn cfg_get_int(_: *mut CfgDb, _: *const u8, _: *const u8, d: i32) -> i32 {
     d
+}
+
+extern "C" {
+    fn poll_from_c(out: *mut GuiEvent, cap: u32) -> i32;
+    fn resize_from_c(window: u32) -> i32;
+    fn quiet_print(attr: u8, fmt: *const u8, ...);
+}
+
+#[no_mangle]
+unsafe extern "C" fn gfx2_draw_close(_: *mut GX) -> i32 {
+    record(105);
+    0
+}
+
+unsafe fn batch(events: &[GuiEvent], overflow: bool) {
+    let mut h = client::read_header();
+    h.flags = if overflow { GUI_HDR_FLAG_OVERFLOW } else { 0 };
+    h.ring_head = u16::MAX;
+    h.ring_tail = h.ring_head.wrapping_add(events.len() as u16);
+    slot().cast::<GuiSlotHeader>().write_unaligned(h);
+    for (i, ev) in events.iter().enumerate() {
+        let at = h.ring_head.wrapping_add(i as u16) as usize % GUI_RING_CAPACITY;
+        slot()
+            .add(GUI_SLOT_RING_OFF)
+            .cast::<GuiEvent>()
+            .add(at)
+            .write_unaligned(*ev);
+    }
+}
+
+struct Callbacks(bool);
+impl Callbacks {
+    fn resize(&self, marker: u32) {
+        unsafe {
+            record(marker);
+            if self.0 {
+                let _ = resize_from_c(8);
+            } else {
+                let _ = client::win_resize(8, 92, 72);
+            }
+        }
+    }
+}
+impl App for Callbacks {
+    fn on_overflow(&mut self, _: &mut Ui, _: u16) {
+        self.resize(110);
+    }
+    fn on_raw(&mut self, _: &mut Ui, _: &GuiEvent) {
+        self.resize(111);
+    }
+    fn on_key(&mut self, _: &mut Ui, _: u32, _: u8, _: u8, _: u8, _: bool) {
+        self.resize(112);
+    }
+}
+
+unsafe fn common_poll() -> i32 {
+    COMMON = true;
+    COMMIT = 0;
+    window::drop_window(8);
+    if window::create_raw(&core::mem::zeroed()) != Ok(8) {
+        return 20;
+    }
+    WIN = 11;
+    if window::create_raw(&core::mem::zeroed()) != Ok(11) {
+        return 20;
+    }
+    N = 0;
+    if client::call(2, 0) != Err(client::GuiErr::INVAL)
+        || crate::shlib::os32gui_raw_call(2, 0) != OS32_ERR_INVAL
+        || N != 0
+    {
+        return 21;
+    }
+    let key = GuiEvent {
+        kind: GUI_EV_KEY,
+        serial: 17,
+        sub: 0,
+        window: 11,
+        payload: [0; 8],
+    };
+    let old = GuiEvent {
+        kind: GUI_EV_CONFIGURE,
+        window: 8,
+        ..key
+    };
+    let paint = GuiEvent {
+        kind: GUI_EV_PAINT,
+        ..old
+    };
+    let proposal = |w: i16| {
+        let mut ev = GuiEvent { sub: 1, ..old };
+        ev.payload[4..6].copy_from_slice(&w.to_ne_bytes());
+        ev.payload[6..].copy_from_slice(&72i16.to_ne_bytes());
+        ev
+    };
+    let mut out = [key; 5];
+    for c in [false, true] {
+        let poll = |buf: &mut [GuiEvent]| {
+            if c {
+                poll_from_c(buf.as_mut_ptr(), buf.len() as u32)
+            } else {
+                client::poll(buf).map_or_else(|e| e.code(), |p| p.count as i32)
+            }
+        };
+        batch(&[proposal(99), key, paint], false);
+        if poll(&mut []) != 0 || client::read_header().ring_head != u16::MAX {
+            return 22;
+        }
+        N = 0;
+        if poll(&mut out[..2]) != 2 || client::read_header().ring_head != 1 {
+            return 23;
+        }
+        let ev = out[0];
+        if (ev.kind, ev.sub, ev.window, ev.serial) != (GUI_EV_RESIZE_FAILED, 0, 8, 17)
+            || ev.payload[..4] != (-4i32).to_ne_bytes()
+            || ev.payload[4..] != [0; 4]
+            || (out[1].kind, out[1].window) != (GUI_EV_KEY, 11)
+            || !trace(&[27, 8, 27, 11, 103, 2, 101, 99, 72])
+        {
+            return 24;
+        }
+        if poll(&mut out) != 1 || out[0].kind != GUI_EV_PAINT {
+            return 25;
+        }
+        N = 0;
+        batch(&[old, key, proposal(91), paint], false);
+        if poll(&mut out) != 1 || out[0].kind != GUI_EV_KEY || window::client_size_of(8) != (91, 72)
+        {
+            return 26;
+        }
+        N = 0;
+        FAIL = 19;
+        batch(&[proposal(92), paint, key], false);
+        let sid = NEXT + 1;
+        if poll(&mut out) != 3
+            || out[0].kind != GUI_EV_RESIZE_FAILED
+            || out[0].payload[..4] != (-12i32).to_ne_bytes()
+            || out[1].kind != GUI_EV_PAINT
+            || !trace(&[
+                27, 8, 27, 11, 103, 2, 101, 92, 72, 19, 8, sid, 92, 72, 102, sid,
+            ])
+        {
+            return 27;
+        }
+        FAIL = 0;
+        batch(&[key, proposal(92)], true);
+        let first = NEXT + 1;
+        let mut cb = Callbacks(c);
+        let ret = crate::shlib::os32gui_run(
+            &vtable_of::<Callbacks>(),
+            (&raw mut cb).cast(),
+            &mut Ui::new(),
+        );
+        if ret != -20
+            || !trace(&[
+                27,
+                8,
+                27,
+                11,
+                103,
+                2,
+                101,
+                92,
+                72,
+                19,
+                8,
+                first,
+                92,
+                72,
+                102,
+                first - 2,
+                110,
+                101,
+                92,
+                72,
+                19,
+                8,
+                first + 1,
+                92,
+                72,
+                102,
+                first,
+                111,
+                101,
+                92,
+                72,
+                19,
+                8,
+                first + 2,
+                92,
+                72,
+                102,
+                first + 1,
+                112,
+                101,
+                92,
+                72,
+                19,
+                8,
+                first + 3,
+                92,
+                72,
+                102,
+                first + 2,
+                103,
+                4,
+                8,
+                4,
+                11,
+                103,
+                3,
+            ])
+        {
+            return 28;
+        }
+        // 一方の失敗の後も、他窓の提案を処理する。
+        let other = GuiEvent {
+            window: 11,
+            ..proposal(94)
+        };
+        batch(&[proposal(99), key, other], false);
+        if poll(&mut out) != 2
+            || out[0].kind != GUI_EV_RESIZE_FAILED
+            || out[1].kind != GUI_EV_KEY
+            || window::client_size_of(11) != (94, 72)
+            || window::client_size_of(8) != (92, 72)
+        {
+            return 32;
+        }
+        if client::win_resize(11, 80, 60).is_err() || client::win_resize(8, 80, 60).is_err() {
+            return 33;
+        }
+        N = 0;
+    }
+    batch(&[key], false);
+    UNBOUND = 8;
+    FAIL = 26;
+    let sid = NEXT + 1;
+    if client::poll(&mut out).err() != Some(client::GuiErr(-12))
+        || !trace(&[27, 8, 101, 80, 60, 26, 8, sid, 80, 60, 102, sid, 27, 11])
+    {
+        return 29;
+    }
+    FAIL = 0;
+    if client::poll(&mut out).map(|p| p.count) != Ok(1)
+        || !trace(&[
+            27, 8,
+            101, 80, 60,
+            26, 8, sid + 1, 80, 60,
+            102, sid - 1, 5, 8,
+            27, 11, 103, 2,
+        ])
+    {
+        return 30;
+    }
+    GEN += 1;
+    UNBOUND = u32::MAX;
+    if client::poll(&mut out).is_err()
+        || !trace(&[
+            27, 8, 105, 100,
+            101, 80, 60, 26, 8, sid + 2, 80, 60,
+            5, 8,
+            27, 11,
+            101, 80, 60, 26, 11, sid + 3, 80, 60,
+            5, 11,
+            103, 2,
+        ])
+    {
+        return 31;
+    }
+    0
 }

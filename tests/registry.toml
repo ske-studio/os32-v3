@@ -23874,16 +23874,24 @@ sources = [
   "tests/support/fixtures/gfx2/gui_pixels.c", "tests/support/fixtures/gfx2/gui_pixels.rs",
   "userland/lib/gfx/v2", "lib/gfx2_pixel.h", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gfx2_fmt.h",
   "tools/ops/kernel_includes.py",
-  "tests/support/fixtures/gfx2/gui_client.rs", "tests/support/fixtures/input_policy/entry.S",
+  "tests/support/fixtures/gfx2/gui_client.rs", "tests/support/fixtures/gfx2/gui_client.c",
+  "sdk/include/os32/os32_gui_shared.h", "tests/support/fixtures/input_policy/entry.S",
   "tests/support/media.py",
 ]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "詳細8 §2.6 の client の INIT、窓の BIND・交換・回収、COMMIT の順と再送、SCROLL の失敗時の再描画・PAINT と損傷の保持、GX の PUT・MONO・鍵付き COPY の画素を両 endian で観測する。"
-limits = "GUI スロットと KAPI は模型。順序試験の GX は模型、画素試験は実 GX。ゲスト表示、M2b-4 の共通 POLL は対象外。"
+expect = "詳細8 §2.6 の client の INIT、C/Rust 共通 POLL の提案応答・窓別失敗・短い出力・再 BIND、窓の BIND・交換・回収、COMMIT の順と再送、SCROLL の失敗時の再描画・PAINT と損傷の保持、GX の PUT・MONO・鍵付き COPY の画素を両 endian で観測する。"
+limits = "GUI スロットと KAPI は模型。順序試験の GX は模型、画素試験は実 GX。ゲスト表示と WM 内の提案の保持は対象外。"
 gates = ["push", "main"]
 mutations = [
+  { id = "client_early_overflow", config = "pc98", when = "after_build", replace = "userland/rust/libos32gui/src/app.rs", old = "let p = client::poll(&mut buf)?;", new = "let h = client::read_header(); if h.flags & os32api::gui::proto::GUI_HDR_FLAG_OVERFLOW != 0 { app.on_overflow(ui, h.dropped); } let p = client::poll(&mut buf)?;", fail = "GUI client failed rc=28" },
+  { id = "client_early_raw", config = "powermac", when = "after_build", replace = "userland/rust/libos32gui/src/app.rs", old = "let p = client::poll(&mut buf)?;", new = "let h = client::read_header(); if h.ring_head != h.ring_tail { let ring = unsafe { client::slot_base().add(os32api::gui::proto::GUI_SLOT_RING_OFF).cast::<GuiEvent>() }; app.on_raw(ui, &unsafe { ring.add(h.ring_head as usize % GUI_RING_CAPACITY).read_unaligned() }); } let p = client::poll(&mut buf)?;", fail = "GUI client failed rc=28" },
+  { id = "client_poll_abort", config = "pc98", when = "after_build", replace = "userland/rust/libos32gui/src/client.rs", old = "count: respond(&mut out[..n]),", new = "count: { let k = respond(&mut out[..n]); if out[..k].iter().any(|ev| ev.kind == os32api::gui::proto::GUI_EV_RESIZE_FAILED) { return Err(GuiErr::NOSPC); } k },", fail = "GUI client failed rc=23" },
+  { id = "client_poll_head", config = "powermac", when = "after_build", replace = "userland/rust/libos32gui/src/client.rs", old = "write_ring_head(h.ring_head.wrapping_add(n as u16));", new = "write_ring_head(h.ring_tail);", fail = "GUI client failed rc=22" },
+  { id = "client_old_configure", config = "pc98", when = "after_build", replace = "userland/rust/libos32gui/src/client.rs", old = "matches!(item.kind, GUI_EV_CONFIGURE | GUI_EV_PAINT)", new = "(item.kind == GUI_EV_PAINT || (item.kind == GUI_EV_CONFIGURE && item.sub == 1))", fail = "GUI client failed rc=26" },
+  { id = "client_old_paint", config = "powermac", when = "after_build", replace = "userland/rust/libos32gui/src/client.rs", old = "matches!(item.kind, GUI_EV_CONFIGURE | GUI_EV_PAINT)", new = "item.kind == GUI_EV_CONFIGURE", fail = "GUI client failed rc=26" },
+  { id = "client_rebind_free_old", config = "powermac", when = "after_build", replace = "userland/rust/libos32gui/src/window.rs", old = "unsafe { gfx2_draw_free(surf) };", new = "unsafe { gfx2_draw_free(if op == os32api::gui::proto::GUI_OP_WIN_BIND { old.surf } else { surf }) };", fail = "GUI client failed rc=29" },
   { id = "client_pending_paint", config = "pc98", when = "after_build", replace = "userland/rust/libos32gui/src/scroll.rs", old = "p.window == window", new = "p.window == 0", fail = "GUI client failed rc=25" },
   { id = "client_direct_paint", config = "pc98", when = "after_build", replace = "userland/rust/libos32gui/src/shlib.rs", old = "r0(crate::scroll::scroll(window, rect, dx, dy))", new = "let _ = client::commit(window); r0(crate::scroll::scroll(window, rect, dx, dy))", fail = "GUI client failed rc=29" },
   { id = "client_moved_damage", config = "pc98", when = "after_build", replace = "userland/rust/libos32gui/src/scroll.rs", old = "r.x + dx, r.y + dy", new = "r.x, r.y", fail = "GUI client failed rc=27" },

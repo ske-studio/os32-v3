@@ -29,7 +29,7 @@ extern crate libos32gui;
 extern crate os32api;
 
 use libos32gui::gapi::proto::{
-    GUI_COLOR_DESKTOP, GUI_COLOR_TEXT, GUI_MAX_TIMERS, GUI_MODAL_OK, GUI_OP_POLL,
+    GUI_COLOR_DESKTOP, GUI_COLOR_TEXT, GUI_MAX_TIMERS, GUI_MODAL_OK,
 };
 use libos32gui::gapi::types::{Rect, Style};
 use libos32gui::icon::{draw_icon16, GuiIcon16};
@@ -43,7 +43,7 @@ const LAUNCH_PATH: &[u8] = b"/usr/bin/gui_demo.bin";
 
 /// キー 6 でループへ戻らない長さ (tick = 10ms なので 600 tick = 6 秒)。
 const RING_PAUSE_TICKS: u32 = 600;
-/// そのうち「生の `OP_POLL` でリングを埋める」時間 (2 秒)。残りは無通信で待つ。
+/// そのうち「空の出力先を渡す `poll` でリングを埋める」時間 (2 秒)。残りは無通信で待つ。
 const RING_FILL_TICKS: u32 = 200;
 
 /// `modal_result` に渡す「絶対に存在しない」ダイアログ ID (ERR_STALE 期待)。
@@ -310,7 +310,7 @@ impl Test {
     /// 手順:
     /// 1. 1 tick 反復のタイマを 8 本 (`GUI_MAX_TIMERS`) 張る。
     /// 2. MessageBox を開く。
-    /// 3. `after_commit` で約 6 秒、**`ring_head` を進めずに生の `OP_POLL` だけ**
+    /// 3. `after_commit` で約 2 秒、**`ring_head` を進めずに空の出力先で `poll` だけ**
     ///    を回す。WM は `OP_POLL` の中で期限切れタイマを追記する
     ///    (`timer::fire_expired`) ので、リングは 128 件で満杯のまま張り付く。
     /// 4. その間に PM が OK をクリックする。WM は満杯で `GUI_EV_MODAL` を積めず、
@@ -386,10 +386,8 @@ impl Test {
 
     /// 約 6 秒、リングを満杯にしたまま張り付かせる。2 段構え。
     ///
-    /// **第 1 段 (最初の [`RING_FILL_TICKS`])**: `ring_head` を進めずに生の
-    /// `OP_POLL` を回す。`client::poll()` は使わない — あれは `ring_head` を
-    /// tail まで進める (= 消費してしまう)。ここで欲しいのは「WM は積むが
-    /// アプリは消費しない」状態で、WM は `OP_POLL` の中でしか導出イベントを
+    /// **第 1 段 (最初の [`RING_FILL_TICKS`])**: 空の出力先で `client::poll` を回し、
+    /// `ring_head` を進めない。WM は `OP_POLL` の中でしか導出イベントを
     /// 積まない (`timer::fire_expired`) ので、こちらから叩く必要がある。
     ///
     /// **第 2 段 (残り)**: `gui_call` を一切やめて `sys_halt` だけで待つ。リングは
@@ -415,7 +413,7 @@ impl Test {
                 }
                 if elapsed < RING_FILL_TICKS {
                     /* 第 1 段: WM に導出イベント (Timer) を積ませる。head は動かさない。 */
-                    let _ = libos32gui::client::call(GUI_OP_POLL, 0);
+                    let _ = libos32gui::client::poll(&mut []);
                     let h = libos32gui::client::read_header();
                     let depth = h.ring_tail.wrapping_sub(h.ring_head);
                     if depth > max {

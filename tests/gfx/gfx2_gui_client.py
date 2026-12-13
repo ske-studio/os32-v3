@@ -37,7 +37,9 @@ def verify(config):
         pixels = ["-std=gnu11", "-ffreestanding", "-O2", "-ffunction-sections", "-D__cdecl=",
                   "-I.", "-Isys/hal/gfx/v2", *platform, *include_flags(ROOT),
                   "tests/support/fixtures/gfx2/gui_pixels.c", "sys/hal/gfx/v2/format.c", *gx]
-        for fixture, sources in (("gui_client", []), ("gui_pixels", pixels)):
+        caller = ["-std=gnu11", "-ffreestanding", "-D__cdecl=", "-I.", *platform,
+                  *include_flags(ROOT), "tests/support/fixtures/gfx2/gui_client.c"]
+        for fixture, sources in (("gui_client", caller), ("gui_pixels", pixels)):
             shutil.copy(ROOT / f"tests/support/fixtures/gfx2/{fixture}.rs", gui / "src/gui_client.rs")
             subprocess.run(["cargo", "build", "--offline", "--release", "-Zjson-target-spec",
                             "-Zbuild-std=core,alloc", "-Zbuild-std-features=compiler-builtins-mem",

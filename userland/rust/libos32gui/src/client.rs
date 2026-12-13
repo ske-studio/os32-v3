@@ -215,6 +215,11 @@ fn raw(op: u32, arg: u32) -> i32 {
 /// `gui_call` を 1 回。負の戻り値は [`GuiErr`] に写す (契約 T7)。
 #[inline]
 pub fn call(op: u32, arg: u32) -> GuiResult<i32> {
+    if op == GUI_OP_POLL { return Err(GuiErr::INVAL); }
+    request(op, arg)
+}
+
+fn request(op: u32, arg: u32) -> GuiResult<i32> {
     let r = raw(op, arg);
     if r < 0 {
         Err(GuiErr(r))
@@ -299,9 +304,16 @@ pub struct Poll {
 /// (1) `OP_POLL` (WM が導出型を追記し、未読件数を返す) → (2) `[head, tail)` を
 /// `out` へ写す → (3) **`head = tail` に進める** (`tail` は WM のもの。触らない)。
 pub fn poll(out: &mut [GuiEvent]) -> GuiResult<Poll> {
-    let _ = flush();
-    let result = call(GUI_OP_POLL, 0);
-    let n = result? as usize;
+    let mut first = Ok(());
+    for i in 0..crate::uistate::s().windows.len() {
+        let win = crate::uistate::s().windows[i];
+        if win.used {
+            first = first.and(crate::window::rebind(win.id));
+        }
+    }
+    first?;
+    flush()?;
+    let n = request(GUI_OP_POLL, 0)? as usize;
     let h = read_header();
     let cap = if out.len() < GUI_RING_CAPACITY { out.len() } else { GUI_RING_CAPACITY };
     let n = if n > cap { cap } else { n };
@@ -317,10 +329,44 @@ pub fn poll(out: &mut [GuiEvent]) -> GuiResult<Poll> {
     write_ring_head(h.ring_head.wrapping_add(n as u16));
 
     Ok(Poll {
-        count: n,
+        count: respond(&mut out[..n]),
         dropped: h.dropped,
         overflow: (h.flags & GUI_HDR_FLAG_OVERFLOW) != 0,
     })
+}
+
+// WM は窓ごとに一案だけ配送する。19 成功時に未読分は WM が除く。
+fn respond(batch: &mut [GuiEvent]) -> usize {
+    use os32api::gui::proto::{GUI_EV_CONFIGURE, GUI_EV_PAINT, GUI_EV_RESIZE_FAILED};
+    let mut n = batch.len();
+    let mut i = 0;
+    while i < n {
+        let ev = batch[i];
+        if ev.kind != GUI_EV_CONFIGURE || ev.sub != 1 {
+            i += 1;
+            continue;
+        }
+        let r = ev.rect();
+        if let Err(err) = crate::window::resize(ev.window, r.w, r.h) {
+            let mut payload = [0; 8];
+            payload[..4].copy_from_slice(&err.code().to_ne_bytes());
+            batch[i] = GuiEvent { kind: GUI_EV_RESIZE_FAILED, sub: 0, payload, ..ev };
+            i += 1;
+            continue;
+        }
+        let mut kept = 0;
+        for j in 0..n {
+            let item = batch[j];
+            if item.window == ev.window && matches!(item.kind, GUI_EV_CONFIGURE | GUI_EV_PAINT) {
+                continue;
+            }
+            batch[kept] = item;
+            kept += 1;
+        }
+        n = kept;
+        i = 0;
+    }
+    n
 }
 
 /// `OP_WAIT` (GetMessage の代替)。`timeout_ticks` = 0 は「起こされるまで」。

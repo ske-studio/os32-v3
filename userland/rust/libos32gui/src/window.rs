@@ -91,10 +91,7 @@ fn register(id: u32) -> GuiResult<u32> {
     let rect = client::win_client_rect(id)?;
     let slot = s().alloc_win().ok_or(client::GuiErr::FULL)?;
     s().windows[slot].id = id;
-    let surface = crate::surface::alloc(rect.w, rect.h, true)?;
-    s().windows[slot].surface = surface;
-    let (_, ent) = bound_surface(id)?;
-    bind(os32api::gui::proto::GUI_OP_WIN_BIND, id, ent.surf, rect.w, rect.h)?;
+    bind_new(slot, id, rect.w, rect.h)?;
     let st = s();
     st.windows[slot].client = rect;
     /* 新しい窓は WM が最前面に置く (`z_add_top`)。W1 の `set_focus` は
@@ -331,18 +328,73 @@ pub(crate) fn resubmit(id: u32) -> GuiResult<()> {
 }
 
 pub(crate) fn resize(id: u32, w: i16, h: i16) -> GuiResult<()> {
+    exchange(id, w, h, GUI_OP_WIN_RESIZE)?;
+    let slot = s().win_slot(id).ok_or(client::GuiErr::STALE)?;
+    let rect = s().windows[slot].client;
+    on_configure(id, Rect::new(rect.x, rect.y, w, h));
+    Ok(())
+}
+
+fn exchange(id: u32, w: i16, h: i16, op: u32) -> GuiResult<()> {
     let (i, old) = bound_surface(id)?;
     let surf = crate::surface::create(w, h, true)?;
-    if let Err(err) = bind(GUI_OP_WIN_RESIZE, id, surf, w, h) {
+    if let Err(err) = bind(op, id, surf, w, h) {
         unsafe { gfx2_draw_free(surf) };
         return Err(err);
     }
     crate::gstate::st().surfaces[i] = crate::gstate::SurfaceEnt { surf, w, h, ..old };
     unsafe { gfx2_draw_free(old.surf) };
-    let slot = s().win_slot(id).ok_or(client::GuiErr::STALE)?;
-    let rect = s().windows[slot].client;
-    on_configure(id, Rect::new(rect.x, rect.y, w, h));
     Ok(())
+}
+
+fn bind_new(slot: usize, id: u32, w: i16, h: i16) -> GuiResult<()> {
+    use os32api::gui::proto::GUI_OP_WIN_BIND;
+    let surface = crate::surface::alloc(w, h, true)?;
+    s().windows[slot].surface = surface;
+    let (_, ent) = bound_surface(id)?;
+    if let Err(err) = bind(GUI_OP_WIN_BIND, id, ent.surf, w, h) {
+        crate::surface::destroy_surface(surface);
+        s().windows[slot].surface = SurfaceId::NULL;
+        return Err(err);
+    }
+    Ok(())
+}
+
+pub(crate) fn rebind(id: u32) -> GuiResult<()> {
+    use os32api::gfx2::{gfx2_draw_attach, gfx2_draw_close};
+    use os32api::gui::proto::{GuiReqWindow, GuiRespBindInfo, GUI_OP_WIN_BIND, GUI_OP_WIN_BIND_INFO};
+    client::write_req(&GuiReqWindow { window: id });
+    client::call(GUI_OP_WIN_BIND_INFO, 0)?;
+    let info = client::read_resp::<GuiRespBindInfo>();
+    let g = crate::gstate::st();
+    if (g.a, g.ag) != (info.a, info.ag) {
+        if !g.gx.is_null() {
+            // close が旧 GX の面を全部返す。古いポインタは再利用しない。
+            unsafe { gfx2_draw_close(g.gx) };
+            g.gx = core::ptr::null_mut();
+            for i in 0..g.surfaces.len() {
+                if g.surfaces[i].used { g.free(i); }
+            }
+            for win in &mut s().windows {
+                if win.used { win.surface = SurfaceId::NULL; }
+            }
+            g.screen_valid = false;
+        }
+        let rc = unsafe { gfx2_draw_attach(info.a, &mut g.gx) };
+        if rc < 0 { return Err(client::GuiErr(rc)); }
+        g.a = info.a;
+        g.ag = info.ag;
+        g.fmt = info.fmt;
+    }
+    if info.bound != 0 { return Ok(()); }
+    let (w, h) = (info.w as i16, info.h as i16);
+    if surface_of(id).is_null() {
+        let slot = s().win_slot(id).ok_or(client::GuiErr::STALE)?;
+        bind_new(slot, id, w, h)?;
+    } else {
+        exchange(id, w, h, GUI_OP_WIN_BIND)?;
+    }
+    client::invalidate(id, Rect::new(0, 0, w, h))
 }
 
 /// Configure の位置更新で BIND 済みの面を捨てない。

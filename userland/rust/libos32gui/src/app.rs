@@ -292,7 +292,8 @@ fn dispatch(app: &VApp, ui: &mut Ui, ev: &GuiEvent) {
     app.on_raw(ui, ev);
 
     match ev.kind {
-        GUI_EV_PAINT => {}
+        // 失敗は on_raw だけに届け、旧寸法とレイアウトを保つ。
+        GUI_EV_PAINT | os32api::gui::proto::GUI_EV_RESIZE_FAILED => {}
         GUI_EV_CONFIGURE => {
             window::on_configure(win, to_rect(ev.rect()));
             app.on_configure(ui, win);

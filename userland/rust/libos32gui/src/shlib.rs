@@ -553,7 +553,7 @@ pub extern "C" fn os32gui_poll(
     overflow: *mut u8,
 ) -> i32 {
     gate!(os32api::gui::proto::OS32_ERR_VERSION);
-    if out.is_null() || cap == 0 {
+    if out.is_null() {
         return os32api::gui::proto::OS32_ERR_INVAL;
     }
     let buf = unsafe { core::slice::from_raw_parts_mut(out, cap as usize) };
