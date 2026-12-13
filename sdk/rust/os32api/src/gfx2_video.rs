@@ -91,3 +91,21 @@ extern "C" {
     pub fn gfx2_video_upload(g: *mut GX, cmd: *const GFX2_VideoUpload) -> i32;
     pub fn gfx2_video_blit(g: *mut GX, dst: *mut GXSurface, args: *const GFX2_VideoBlitArgs) -> i32;
 }
+
+#[repr(C)]
+pub struct GFX2_VideoOverlaySet {
+    pub h: GFX2_ExtHeader,
+    pub check: u32,
+    pub f: GFX2_VideoFrame,
+    pub head: u32,
+    pub src: GXRect,
+    pub target: GXRect,
+    pub filter: u32,
+}
+
+#[repr(C)]
+pub struct GFX2_VideoOverlayOff {
+    pub h: GFX2_ExtHeader,
+    pub check: u32,
+    pub head: u32,
+}

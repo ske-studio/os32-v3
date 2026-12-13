@@ -589,17 +589,18 @@ int probe(void)
     if (table.gfx2_check_actual(3, 17, &shape, words) != OS32_ERR_INVAL ||
         words[0] != 0xcafebabe || words[1] != 0x1234abcd) return 22;
     if (table.gfx2_present_draw(3, 1, -7, 11, 13, 17) != OS32_ERR_INVAL) return 23;
-    const u32 lengths[] = {0, 7, 8, 9, 67, 68, 69, 91, 92, 93, 95, 96, 97, 147, 148, 149, 411, 412, 413, U32_MAX};
+    const u32 lengths[] = {0, 7, 8, 9, 15, 16, 17, 67, 68, 69, 87, 88, 89, 91, 92, 93, 95, 96, 97, 147, 148, 149, 411, 412, 413, U32_MAX};
     for (u32 code = 1; code <= 43; code++) {
         int reserved = code <= 7 || (code >= 32 && code <= 42);
-        u32 expected = code == 1 ? 92 : code == 2 ? 68 : code == 3 ? 96 : code == 6 ? 412 : code == 7 ? 148 : 8;
+        u32 expected = code == 1 ? 92 : code == 2 ? 68 : code == 3 ? 96 :
+                       code == 4 ? 88 : code == 5 ? 16 : code == 6 ? 412 : code == 7 ? 148 : 8;
         for (u32 i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
             if (code == 3 || code == 7) video_payload(code);
             payload.h = (GFX2_ExtHeader){code, lengths[i]};
             int want = code > 2 && reserved && lengths[i] == expected ? OS32_ERR_NOSYS : OS32_ERR_INVAL;
             if ((code == 3 || code == 7) && lengths[i] == expected) want = OS32_ERR_STALE;
             reads = 0;
-            if (extended(0, code) != want || (code == 6 && reads != 1)) return 4;
+            if (extended(0, code) != want || (code >= 4 && code <= 6 && reads != 1)) return 4;
         }
         slot_caps = (GFX2_ExtCaps){11, 22, 33, 44};
         if (reserved || code == 8) {

@@ -246,6 +246,9 @@ extern "C" {
     pub fn gfx2_draw_raster_present(t: *mut GXRaster, src: *mut GXSurface) -> i32;
     pub fn gfx2_draw_raster_close(t: *mut GXRaster) -> i32;
     pub fn gfx2_draw_flush(g: *mut GX) -> i32;
+    pub fn gfx2_draw_cursor_image(g: *mut GX, head: u32, image: *const GXSurface) -> i32;
+    pub fn gfx2_draw_cursor_move(g: *mut GX, head: u32, x: i32, y: i32) -> i32;
+    pub fn gfx2_draw_cursor_show(g: *mut GX, head: u32, show: u32) -> i32;
     pub fn gfx2_draw_present(g: *mut GX, r: *const GXRect) -> i32;
 }
 

@@ -234,7 +234,7 @@ static int overlay_length(void)
                     reset_access(origins[i], &overlay, n == 3 ? size - 1 : size, size - 8);
                     struct gfx2_fence_st before = adapters[1].fence;
                     int rc = extension_call(origins[i], 1, 8, &overlay.header);
-                    if (rc != (n == 0 ? OS32_ERR_NOSYS : OS32_ERR_INVAL) ||
+                    if (rc != (lengths[n] == size ? OS32_ERR_NOSYS : OS32_ERR_INVAL) ||
                         reads != 1 || tail_reads || bad_copy ||
                         waits || transfers || issues ||
                         !unchanged(&before, &adapters[1].fence, sizeof(before))) return 7;
@@ -243,7 +243,6 @@ static int overlay_length(void)
         }
     }
     wire = NULL;
-    EXPECTED_RED("5a: SET 88 B and OFF 16 B reject check=0/1 while the 8-byte reservations return NOSYS");
     return 0;
 }
 

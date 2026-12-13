@@ -156,6 +156,18 @@ const _: () = {
     assert!(core::mem::offset_of!(GFX2_VideoBlit, filter) == 92);
     assert!(core::mem::offset_of!(GFX2_VideoBlit, correct) == 96);
     assert!(core::mem::offset_of!(GFX2_VideoBlit, matrix) == 100);
+    assert!(core::mem::size_of::<GFX2_VideoOverlaySet>() == 88);
+    assert!(core::mem::offset_of!(GFX2_VideoOverlaySet, h) == 0);
+    assert!(core::mem::offset_of!(GFX2_VideoOverlaySet, check) == 8);
+    assert!(core::mem::offset_of!(GFX2_VideoOverlaySet, f) == 12);
+    assert!(core::mem::offset_of!(GFX2_VideoOverlaySet, head) == 48);
+    assert!(core::mem::offset_of!(GFX2_VideoOverlaySet, src) == 52);
+    assert!(core::mem::offset_of!(GFX2_VideoOverlaySet, target) == 68);
+    assert!(core::mem::offset_of!(GFX2_VideoOverlaySet, filter) == 84);
+    assert!(core::mem::size_of::<GFX2_VideoOverlayOff>() == 16);
+    assert!(core::mem::offset_of!(GFX2_VideoOverlayOff, h) == 0);
+    assert!(core::mem::offset_of!(GFX2_VideoOverlayOff, check) == 8);
+    assert!(core::mem::offset_of!(GFX2_VideoOverlayOff, head) == 12);
     assert!(core::mem::size_of::<GFX2_VideoAllocation>() == 44);
     assert!(core::mem::offset_of!(GFX2_VideoAllocation, a) == 0);
     assert!(core::mem::offset_of!(GFX2_VideoAllocation, ag) == 4);

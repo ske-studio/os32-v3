@@ -78,4 +78,21 @@ int gfx2_video_free(unsigned long a, unsigned long ag, GFX2_VideoAllocation *ino
 int gfx2_video_upload(GX *g, const GFX2_VideoUpload *cmd);
 int gfx2_video_blit(GX *g, GXSurface *dst, const GFX2_VideoBlitArgs *args);
 
+typedef struct {
+    GFX2_ExtHeader h;
+    unsigned long check;
+    GFX2_VideoFrame f;
+    unsigned long head;
+    GXRect src, target;
+    unsigned long filter;
+} GFX2_VideoOverlaySet;
+
+typedef struct {
+    GFX2_ExtHeader h;
+    unsigned long check, head;
+} GFX2_VideoOverlayOff;
+
+typedef char gfx2_chk_VideoOverlaySet[sizeof(unsigned long) != 4 || sizeof(GFX2_VideoOverlaySet) == 88 ? 1 : -1];
+typedef char gfx2_chk_VideoOverlayOff[sizeof(unsigned long) != 4 || sizeof(GFX2_VideoOverlayOff) == 16 ? 1 : -1];
+
 #endif

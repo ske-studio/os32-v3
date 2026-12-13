@@ -42,4 +42,8 @@ int gfx2_draw_raster_add(GXRaster *t, int line, int index, GXColor rgb);
 int gfx2_draw_raster_present(GXRaster *t, GXSurface *src);
 int gfx2_draw_raster_close(GXRaster *t);
 
+int gfx2_draw_cursor_image(GX *g, unsigned long head, const GXSurface *image);
+int gfx2_draw_cursor_move(GX *g, unsigned long head, int x, int y);
+int gfx2_draw_cursor_show(GX *g, unsigned long head, unsigned long show);
+
 #endif

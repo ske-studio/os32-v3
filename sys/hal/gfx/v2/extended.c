@@ -26,6 +26,8 @@ static u32 command_bytes(u32 code)
     if (code == GFX2_EXT_MASKED_ROP) return sizeof(GFX2_MaskedRop);
     if (code == GFX2_EXT_COMPOSITE) return sizeof(GFX2_Composite);
     if (code == GFX2_EXT_VIDEO_UPLOAD) return sizeof(GFX2_VideoUpload);
+    if (code == GFX2_EXT_OVERLAY_SET) return sizeof(GFX2_VideoOverlaySet);
+    if (code == GFX2_EXT_OVERLAY_OFF) return sizeof(GFX2_VideoOverlayOff);
     if (code == GFX2_EXT_MPEG_BLOCK) return sizeof(GFX2_MpegBlock);
     if (code == GFX2_EXT_VIDEO_BLIT) return sizeof(GFX2_VideoBlit);
     return sizeof(GFX2_ExtHeader);
