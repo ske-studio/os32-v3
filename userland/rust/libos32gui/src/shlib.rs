@@ -1466,8 +1466,8 @@ pub extern "C" fn os32gui_gfx_detach() {
     gate!();
     let g = crate::gstate::st();
     if !g.gx.is_null() {
-        unsafe { os32api::gfx2::gfx2_draw_close(g.gx) };
-        g.gx = core::ptr::null_mut();
+        unsafe { crate::ffi::gx_close(&mut g.gx) };
+        if !g.gx.is_null() { return; }
         g.screen_surf = SurfaceId::NULL;
         g.screen_valid = false;
         for i in 0..g.surfaces.len() {

@@ -673,6 +673,10 @@ pub fn measure_text(utf8: &[u8]) -> (i32, i32) {
 /* ================================================================ */
 
 pub fn screen_info() -> ScreenInfo {
+    // 所有 GX のモード変更で借用が失効していないか欄46で確かめる。
+    if !st().screen_surf.is_null() {
+        return crate::gstate::refresh_screen_info();
+    }
     crate::gstate::screen_info_cached()
 }
 

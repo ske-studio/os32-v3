@@ -313,6 +313,13 @@ int gx_screen_rebind(GX *g)
 
 int gfx2_draw_close(GX *g)
 {
+    return gx_close(&g);
+}
+
+/* Errors can also be reported after release. Keep the handle only for retry. */
+int gx_close(GX **handle)
+{
+    GX *g = *handle;
     if (!g) return OS32_ERR_INVAL;
     int first = 0;
     if (g->owner && !g->closed) {
@@ -351,5 +358,6 @@ int gfx2_draw_close(GX *g)
     }
     gx_release(g->queue);
     gx_release(g);
+    *handle = NULL;
     return first;
 }

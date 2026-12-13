@@ -40,6 +40,7 @@ int gx_screen_rebind(GX *g);
 int gx_head_now(GX *g,GFX2_HeadInfo *out);
 int gx_bound_identity(GXSurface *s,u32 *a,u32 *ag,u32 *sid,u32 *sg);
 int gx_live(GX *g);
+int gx_close(GX **handle);
 int gx_surface_live(GXSurface *s);
 int gx_flush_prior(GX *owner,u32 a,u32 ag,u32 *unreaped);
 int gx_wait_saved(GX *g, struct gx_queue *q);

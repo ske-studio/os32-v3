@@ -35,7 +35,7 @@ def verify(config, fixture="wm_bind", prepare=None):
             shutil.copy(ROOT / f"tests/support/fixtures/gfx2/{name}.rs", shell / "src")
         with (shell / "src/gx.rs").open("a") as out:
             out.write(f'\n#[path = "{fixture}.rs"] mod {fixture};\n')
-        subprocess.run(["cargo", "build", "--offline", "--release", "-Zjson-target-spec",
+        subprocess.run(["cargo", "build", "--release", "-Zjson-target-spec",
                         "-Zbuild-std=core,alloc", "-Zbuild-std-features=compiler-builtins-mem",
                         "--manifest-path", shell / "Cargo.toml", "--target", ROOT / "sdk/rust" / (target + ".json")],
                        env=dict(os.environ, CARGO_TARGET_DIR=str(shell / "target"),

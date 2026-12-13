@@ -97,7 +97,7 @@ pub(crate) fn resolve_target(surface: SurfaceId) -> Option<Target> {
         s.clip[s.depth]
     } else {
         /* 基底未設定 */
-        if ent.is_window {
+        if ent.is_window && surface != s.screen_surf {
             s.base_violations = s.base_violations.wrapping_add(1);
             debug_assert!(false, "draw to window client surface without an active Paint base clip");
             return None;

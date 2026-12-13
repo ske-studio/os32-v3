@@ -110,7 +110,7 @@ def independent_probe(work, tree, names):
     return raw, elf, symbols, definition
 
 
-def run_child(work, packed, product, version, count):
+def run_child(work, packed, product, version, count, symbols):
     # Match gfx2_draw_abi: the default sysroot features resolve backtrace crates.
     subprocess.run(["cargo", "build", "--offline", "--release", "-Zjson-target-spec",
                     "-Zbuild-std=core", "-Zbuild-std-features=compiler-builtins-mem",
@@ -123,10 +123,15 @@ def run_child(work, packed, product, version, count):
         f".balign 4\n.globl {start}, {end}\n{start}:\n.incbin {json.dumps(str(path))}\n{end}:\n"
         for path, start, end in [(packed, "packaged", "packaged_end"),
                                  (product, "product_image", "product_end")])
+        + "".join(f".balign 4\n.globl owner_{name}\nowner_{name}: .long {symbols['gfx2_draw_' + name]}\n"
+                  for name in ("enter", "screen", "close"))
         + '.section .note.GNU-stack,"",@progbits\n')
     run_host("gfx2_mpeg_child", [str(embed), str(binder)],
              {1: "MPEG child bind or slot 0 init", 2: "MPEG probe slot 125 call",
-              3: "unexpected product MPEG bind outcome"}, gc_sections=True,
+              3: "unexpected product MPEG bind outcome", 4: "slot 0 side effects",
+              5: "borrow display", 6: "client during borrow", 7: "destroy borrowed screen",
+              8: "default screen clip", 9: "retain borrow after NOSPC", 10: "retry detach",
+              11: "owner survives detach", 12: "expired screen info", 13: "borrow during client"}, gc_sections=True,
              cflags=("-Wl,-e,child_start", f"-DPRODUCT_EXPORT_VERSION={version}",
                      f"-DPRODUCT_EXPORT_COUNT={count}"))
 
@@ -144,6 +149,8 @@ def verify(config):
     for slot, symbol in [(16, "reserved_16"), (47, "reserved_47"), (124, "shlib_borrow")]:
         if names[slot] != "os32gui_" + symbol:
             raise Failure(f"wrong product export at slot {slot}")
+    # Rebuild the product after source mutations, once the table is valid.
+    make("shlib")
     product = ROOT / "userland/libos32gui.shlib"
     raw_path = ROOT / "userland/libos32gui.raw"
     elf_path = ROOT / "userland/libos32gui.elf"
@@ -185,7 +192,7 @@ def verify(config):
                 raw = probe_raw.read_bytes()
             elif probe_raw.read_bytes() != raw:
                 raise Failure("MPEG slot or shared text changed after R1 rebuild")
-        run_child(work, work / "probe/probe.shlib", product, version, count)
+        run_child(work, work / "probe/probe.shlib", product, version, count, actual_elf.symbols)
         print("XFAIL 6a/6f: R1 product repack requires R1-stamped product ELF and real MPEG slot")
 
         damaged = bytearray(raw)
@@ -200,4 +207,4 @@ def verify(config):
 
 
 if __name__ == "__main__":
-    main(lambda config: make("shlib"), verify)
+    main(lambda config: None, verify)

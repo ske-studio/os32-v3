@@ -17612,6 +17612,10 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D6_DESIGN.md", section = "実装の
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "sdk/include/os32/os32_gui_shared.h", "sdk/include/os32/os32_gfx2_draw.h",
+  "userland/lib/gfx/v2/context.c", "userland/lib/gfx/v2/gx_internal.h",
+  "userland/rust/libos32gui/src/clip.rs", "userland/rust/libos32gui/src/surface.rs",
+  "userland/rust/libos32gui/src/draw.rs", "userland/rust/libos32gui/src/ffi.rs",
   "build/config.mk", "build/programs.mk", "make:shlib", "sdk/gen_kapi.py",
   "sdk/include/os32/os32_generations.h", "sdk/include/os32/os32_gfx2.h",
   "sdk/include/os32/os32_host_notice.h", "sdk/include/os32/os32_in2.h",
@@ -17634,10 +17638,18 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "製品の定義・ELF・包装を照合。実 packer の件数・版・誤シンボルの固有拒否と、独立探針の4/126・R1再包装を照合。"
-limits = "製品は現世代の欄0を呼ぶ。欄125、R1 stamp 付き製品原本と6fの実 ZERO 行先画素は未実装。独立探針は包装と呼出しの対照。"
+expect = "製品の定義・ELF・包装を照合。欄1と124の相互排他、全画面描画、破棄拒否、失効、欄119の再試行と所有GXの生存を確認。実 packer の件数・版・誤シンボルの固有拒否と、独立探針の4/126・R1再包装を照合。"
+limits = "製品表を模擬KAPIで実行。欄125、R1 stamp 付き製品原本と6fの実 ZERO 行先画素は未実装。独立探針は包装と呼出しの対照。"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_shlib_client_busy", config = "pc98", when = "after_build", replace = "userland/rust/libos32gui/src/shlib.rs", old = "if !crate::gstate::st().gx.is_null() {", new = "if false {", fail = "FAIL client during borrow" },
+  { id = "gfx2_shlib_borrow_busy", config = "pc98", when = "after_build", replace = "userland/rust/libos32gui/src/shlib.rs", old = "if !st().gx.is_null() || client::is_inited() {", new = "if false {", fail = "FAIL borrow during client" },
+  { id = "gfx2_shlib_base", config = "pc98", when = "after_build", replace = "userland/rust/libos32gui/src/clip.rs", old = "if ent.is_window && surface != s.screen_surf {", new = "if ent.is_window {", fail = "FAIL default screen clip" },
+  { id = "gfx2_shlib_destroy", config = "pc98", when = "after_build", replace = "userland/rust/libos32gui/src/surface.rs", old = "if id == s.screen_surf { return GuiErr::INVAL.code(); }", new = "// allow free", fail = "FAIL destroy borrowed screen" },
+  { id = "gfx2_shlib_expired", config = "pc98", when = "after_build", replace = "userland/rust/libos32gui/src/draw.rs", old = "if !st().screen_surf.is_null() {", new = "if false {", fail = "FAIL expired screen info" },
+  { id = "gfx2_shlib_forget", config = "pc98", when = "after_build", replace = "userland/rust/libos32gui/src/shlib.rs", old = "if !g.gx.is_null() { return; }", new = "g.gx = core::ptr::null_mut();", fail = "FAIL retain borrow after NOSPC" },
+  { id = "gfx2_shlib_retry", config = "pc98", when = "after_build", replace = "userland/rust/libos32gui/src/shlib.rs", old = "unsafe { crate::ffi::gx_close(&mut g.gx) };", new = "unsafe { crate::ffi::gx_close(&mut g.gx) }; if g.gx.is_null() { return; }", fail = "FAIL retry detach" },
+  { id = "gfx2_shlib_owner", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "GX **b = &g->owner->borrowers;", new = "g->owner->closed = 1; GX **b = &g->owner->borrowers;", fail = "FAIL owner survives detach" },
   { id = "gfx2_mpeg_export_reserved", config = "pc98", when = "after_build", replace = "userland/rust/libos32gui/src/shlib.rs", old = ".long   os32gui_reserved_16", new = ".long   os32gui_client_init", fail = "product export table invalid" },
   { id = "gfx2_mpeg_export_wire_version", config = "pc98", when = "after_build", replace = "tools/mkshlib.py", old = "if version != want_version:", new = "if False and version != want_version:", fail = "product packer version rejection" },
   { id = "gfx2_mpeg_export_omit_last", config = "pc98", when = "after_build", replace = "tools/mkshlib.py", old = "if nfunc != want_nfunc:", new = "if False and nfunc != want_nfunc:", fail = "product packer slot count rejection" },
@@ -17977,7 +17989,7 @@ mutations = [
   { id = "gfx2_session_restore_grant_io", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "if (!publish_display(APP_ID_SHELL)) return 0;\n    if (!image->has_draw)", new = "(void)publish_display(APP_ID_SHELL); return 0;\n    if (!image->has_draw)", fail = "FAIL OF restore grant failure" },
   { id = "gfx2_session_restore_present_io", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "\n    if (gfx_present_restore()) return OS32_ERR_IO;", new = "\n    (void)gfx_present_restore();", fail = "FAIL physical restore failure" },
   { id = "gfx2_session_rollback_skip", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/session.c", old = "if (ops->restore(image)) {", new = "if (0) {", fail = "FAIL child start rollback" },
-  { id = "gfx2_session_reuses_reservation", config = "pc98", when = "after_build", replace = "sys/kern/exec/appslot.c", old = "handoff.child = 0;\n    return 1;", new = "return 1;", fail = "FAIL child start rollback" },
+  { id = "gfx2_session_reuses_reservation", config = "pc98", when = "after_build", replace = "sys/kern/exec/appslot.c", old = "handoff.child = 0;\n    return 1;", new = "return 1;", fail = "FAIL 300 KiB parent snapshot" },
   { id = "gfx2_draw_readonly_lock", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/lock.c", old = "return rc ? rc : OS32_ERR_NOSYS;", new = "return rc ? rc : OS32_ERR_INVAL;", fail = "FAIL failed DRAW capture preserves parent binding" },
   { id = "gfx2_capture_draw_error", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "rc = draw->ops->rows(draw->screen.ctx, 0,", new = "(void)draw->ops->rows(draw->screen.ctx, 0,", fail = "FAIL failed DRAW capture preserves parent binding" },
   { id = "gfx2_session_switch_stop", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/session.c", old = "suspended.ops->stop() ? OS32_ERR_IO : 1", new = "(suspended.ops->stop(), 1)", fail = "FAIL failed session releases detached snapshot" },
@@ -23655,6 +23667,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_wm_gx"
+x86_seconds = { pc98 = 10 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "WM の GX（M2a-1）" }
 subsystem = "gfx"
 level = "L2"
@@ -23664,21 +23677,21 @@ sources = [
   "sys/include/remote_control.h", "sys/net/link.h", "lib/utf8.c", "tests/support/fixtures/gfx2/wm_gx.rs",
   "tests/support/media.py",
 ]
-environment = "linux-cross"
-arch = { host = ["local"] }
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
 needs = []
 expect = "host 1 構成で実 gshell の所有 GX、PEGC 限定の px、下地取得と窓複写の失敗、画面宛の色番号、カーソルの端、確定失敗後の再送、全画面の門、初回合成の全面塗りと Start の損傷を含む Rust 単体試験を確認する。"
 limits = "host の rustc --test。SDK 描画と常駐表は代替。ゲストの表示は統合時に確認する。"
 gates = ["push", "main"]
 mutations = [
-  { id = "wm_drop_pending", config = "local", when = "after_build", replace = "userland/gshell/src/gx.rs", old = "if rc < 0 { return rc; }\n        p.len -= 1;", new = "if rc < 0 { p.clear(); return rc; }\n        p.len -= 1;", fail = "retry pending" },
-  { id = "wm_skip_empty_fill", config = "local", when = "after_build", replace = "userland/gshell/src/wm.rs", old = "if gx::current().empty { gx::fill(whole, st.cfg.desktop_color); }", new = "// skip initial fill", fail = "empty fill" },
-  { id = "wm_clear_empty_early", config = "local", when = "after_build", replace = "userland/gshell/src/wm.rs", old = "if flush_present() == 0 { gx::current().empty = false; }", new = "flush_present(); gx::current().empty = false;", fail = "empty fill" },
-  { id = "gshell_start_open", config = "local", when = "after_build", replace = "userland/gshell/src/startmenu.rs", old = "set_kind(st, kind);", new = "m().kind = kind;", fail = "assertion failed: st.screen_dirty.as_slice().contains(&start)" },
-  { id = "gshell_start_close", config = "local", when = "after_build", replace = "userland/gshell/src/startmenu.rs", old = "set_kind(st, KIND_NONE);", new = "m().kind = KIND_NONE;", fail = "assertion failed: st.screen_dirty.as_slice().contains(&start)" },
-  { id = "wm_px_cirrus", config = "local", when = "after_build", replace = "userland/gshell/src/gserial.rs", old = " && gx::is_pegc()", new = " && true", fail = "Cirrus px na" },
-  { id = "wm_cursor_ignore_get", config = "local", when = "after_build", replace = "userland/gshell/src/cursor.rs", old = "if rc < 0 { return; }", new = "let _ = rc;", fail = "failed cursor get" },
-  { id = "wm_move_ignore_copy", config = "local", when = "after_build", replace = "userland/gshell/src/movecopy.rs", old = "!flushed || !copied || !all", new = "!flushed || !all", fail = "failed copy full paint" },
+  { id = "wm_drop_pending", config = "pc98", when = "after_build", replace = "userland/gshell/src/gx.rs", old = "if rc < 0 { return rc; }\n        p.len -= 1;", new = "if rc < 0 { p.clear(); return rc; }\n        p.len -= 1;", fail = "retry pending" },
+  { id = "wm_skip_empty_fill", config = "pc98", when = "after_build", replace = "userland/gshell/src/wm.rs", old = "if gx::current().empty { gx::fill(whole, st.cfg.desktop_color); }", new = "// skip initial fill", fail = "empty fill" },
+  { id = "wm_clear_empty_early", config = "pc98", when = "after_build", replace = "userland/gshell/src/wm.rs", old = "if flush_present() == 0 { gx::current().empty = false; }", new = "flush_present(); gx::current().empty = false;", fail = "empty fill" },
+  { id = "gshell_start_open", config = "pc98", when = "after_build", replace = "userland/gshell/src/startmenu.rs", old = "set_kind(st, kind);", new = "m().kind = kind;", fail = "assertion failed: st.screen_dirty.as_slice().contains(&start)" },
+  { id = "gshell_start_close", config = "pc98", when = "after_build", replace = "userland/gshell/src/startmenu.rs", old = "set_kind(st, KIND_NONE);", new = "m().kind = KIND_NONE;", fail = "assertion failed: st.screen_dirty.as_slice().contains(&start)" },
+  { id = "wm_px_cirrus", config = "pc98", when = "after_build", replace = "userland/gshell/src/gserial.rs", old = " && gx::is_pegc()", new = " && true", fail = "Cirrus px na" },
+  { id = "wm_cursor_ignore_get", config = "pc98", when = "after_build", replace = "userland/gshell/src/cursor.rs", old = "if rc < 0 { return; }", new = "let _ = rc;", fail = "failed cursor get" },
+  { id = "wm_move_ignore_copy", config = "pc98", when = "after_build", replace = "userland/gshell/src/movecopy.rs", old = "!flushed || !copied || !all", new = "!flushed || !all", fail = "failed copy full paint" },
 ]
 
 [[check]]

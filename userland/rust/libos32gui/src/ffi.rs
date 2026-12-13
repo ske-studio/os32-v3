@@ -11,6 +11,7 @@ pub struct MaskedRop {
 extern "C" {
     pub fn unicode_to_ank(cp: u32) -> u8;
     pub fn gx_pack(s: *mut GXSurface, color: GXColor, out: *mut u32) -> i32;
+    pub fn gx_close(handle: *mut *mut GX) -> i32;
     pub fn gx_head_now(g: *mut GX, head: *mut GFX2_HeadInfo) -> i32;
     pub fn gx_bound_identity(
         s: *mut GXSurface,

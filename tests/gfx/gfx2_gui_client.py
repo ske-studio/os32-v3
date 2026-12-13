@@ -41,7 +41,7 @@ def verify(config):
                   *include_flags(ROOT), "tests/support/fixtures/gfx2/gui_client.c"]
         for fixture, sources in (("gui_client", caller), ("gui_pixels", pixels)):
             shutil.copy(ROOT / f"tests/support/fixtures/gfx2/{fixture}.rs", gui / "src/gui_client.rs")
-            subprocess.run(["cargo", "build", "--offline", "--release", "-Zjson-target-spec",
+            subprocess.run(["cargo", "build", "--release", "-Zjson-target-spec",
                             "-Zbuild-std=core,alloc", "-Zbuild-std-features=compiler-builtins-mem",
                             "--manifest-path", gui / "Cargo.toml", "--target", ROOT / "sdk/rust" / (target + ".json")],
                            env=dict(env, CARGO_TARGET_DIR=str(gui / "target"),
