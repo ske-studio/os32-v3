@@ -41,4 +41,5 @@ struct mpeg_plan {
 };
 
 u8 mpeg_predict(const struct mpeg_plan *plan, u32 x, u32 y);
+void mpeg_idct(const short in[64], short out[64]);
 #endif

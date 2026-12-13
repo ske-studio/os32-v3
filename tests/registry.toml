@@ -6882,6 +6882,7 @@ config_sources = { pc98 = [
   "userland/lib/gfx/v2/fallback.c",
   "userland/lib/gfx/v2/gx_internal.h",
   "userland/lib/gfx/v2/mpeg_block.c",
+  "userland/lib/gfx/v2/mpeg_idct.c",
   "userland/lib/gfx/v2/mpeg_int.h",
   "userland/lib/gfx/v2/mpeg_predict.c",
   "userland/lib/gfx/v2/mpeg_shape.c",
@@ -8529,6 +8530,7 @@ config_sources = { pc98 = [
   "userland/lib/gfx/v2/fallback.c",
   "userland/lib/gfx/v2/gx_internal.h",
   "userland/lib/gfx/v2/mpeg_block.c",
+  "userland/lib/gfx/v2/mpeg_idct.c",
   "userland/lib/gfx/v2/mpeg_int.h",
   "userland/lib/gfx/v2/mpeg_predict.c",
   "userland/lib/gfx/v2/mpeg_shape.c",
@@ -16607,6 +16609,56 @@ mutations = [
   { id = "gfx2_mpeg_predict_parity", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_predict.c", old = "u32 q = interpolate(&part->tap[1],", new = "struct mpeg_tap t = part->tap[1]; if (cmd->pred == GFX2_MPEG_PRED_DUAL_PRIME) t.parity = part->tap[0].parity; u32 q = interpolate(&t,", fail = "FAIL dual prime" },
   { id = "gfx2_mpeg_predict_dct", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_predict.c", old = "k = y % 2;", new = "k = cmd->dct;", fail = "FAIL field" },
   { id = "gfx2_mpeg_predict_width", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_predict.c", old = "edge(i, v->w)", new = "edge(i, v->w > 16 ? 16 : v->w)", fail = "FAIL coded width" },
+]
+
+[[check]]
+id = "gfx2_mpeg_idct"
+x86_seconds = { pc98 = 3 }
+ppc_seconds = { powermac = 3 }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D6_DESIGN.md", section = "5　受入項目 → 順序・host fixture・変異" }
+subsystem = "gfx"
+level = "L2"
+sources = [
+  "build/config.mk",
+  "sdk/include/os32/os32_generations.h",
+  "sdk/include/os32/os32_gfx2.h",
+  "sdk/include/os32/os32_gfx2_draw.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
+  "sdk/include/os32/os32_gfx2_video.h",
+  "sdk/include/os32/os32_host_notice.h",
+  "sdk/include/os32/os32_in2.h",
+  "sdk/include/os32/os32_kapi_generated.h",
+  "sdk/include/os32/os32_kapi_shared.h",
+  "sdk/include/os32/os32_kbd_policy.h",
+  "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h",
+  "sdk/include/os32/os32_snd2.h",
+  "sdk/include/os32/os32_surface.h",
+  "sdk/include/os32/os32_v86s.h",
+  "sdk/include/os32/os32_ver_info.h",
+  "sdk/include/os32/os32api.h",
+  "sys/hal/gfx/v2/gfx2_fmt.h",
+  "sys/include/types.h",
+  "sys/kern/exec/shell_service.h",
+  "tests/support/fixtures/gfx2/gfx2_mpeg_idct.c",
+  "tests/support/gfx2_host.py",
+  "tests/support/media.py",
+  "tools/ops/kernel_includes.py",
+  "userland/lib/gfx/v2/gx_internal.h",
+  "userland/lib/gfx/v2/mpeg_int.h",
+  "userland/lib/gfx/v2/mpeg_idct.c",
+  "userland/lib/gfx/v2/os32gfx2u.h",
+]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"], ppc = ["powermac"] }
+needs = []
+expect = "全ゼロと DC ±8 は全点 0 と ±1。AC 64 の行と転置した列、AC −65 の行、全係数 2047 の丸めと飽和を各 64 点で照合する。"
+limits = "両構成とも i386 qemu-user で整数核を直接呼ぶ。公開入口と予測加算は対象外。"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx2_mpeg_idct_transpose", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_idct.c", old = "in[v * 8 + u]", new = "in[u * 8 + v]", fail = "FAIL AC" },
+  { id = "gfx2_mpeg_idct_round", config = "powermac", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_idct.c", old = "sum + scale / 2", new = "sum", fail = "FAIL DC" },
+  { id = "gfx2_mpeg_idct_clip", config = "powermac", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_idct.c", old = "value < -256 ? -256", new = "value < -255 ? -255", fail = "FAIL dense" },
 ]
 
 [[check]]
