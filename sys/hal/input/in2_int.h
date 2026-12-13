@@ -2,6 +2,12 @@
 #define INPUT_HAL_IN2_INT_H
 
 #include "types.h"
+#include "../../../sdk/include/os32/os32_in2.h"
+
+int in2_pad_attach(u8 dev, const IN2_PadCaps *caps,
+                   void (*rumble)(void *ctx, u16 l, u16 r), void *ctx);
+void in2_pad_report_native(int slot, const IN2_Gamepad *g);
+void in2_pad_detach(int slot);
 
 /* Foreground boundary helpers run with interrupts masked. */
 int in2_excl_acquire(int owner, u32 flags);

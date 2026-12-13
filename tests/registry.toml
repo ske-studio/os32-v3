@@ -1248,6 +1248,7 @@ config_sources = { pc98 = [
   "sys/hal/input/mouse_ext.c",
   "sys/hal/input/mouse_pointer.c",
   "sys/hal/input/mouse_pointer_contract.h",
+  "sys/hal/input/pad2_core.c",
   "sys/hal/input/pointer_service.h",
   "sys/hal/input/pointer_state.c",
   "sys/hal/input/usb_input.c",
@@ -2681,6 +2682,7 @@ config_sources = { pc98 = [
   "sys/hal/input/mouse_ext.c",
   "sys/hal/input/mouse_pointer.c",
   "sys/hal/input/mouse_pointer_contract.h",
+  "sys/hal/input/pad2_core.c",
   "sys/hal/input/pointer_service.h",
   "sys/hal/input/pointer_state.c",
   "sys/hal/input/usb_input.c",
@@ -3925,6 +3927,7 @@ config_sources = { pc98 = [
   "sys/hal/input/legacy_ring.c",
   "sys/hal/input/mouse_ext.c",
   "sys/hal/input/mouse_pointer.c",
+  "sys/hal/input/pad2_core.c",
   "sys/hal/input/pointer_state.c",
   "sys/hal/input/usb_input.c",
   "sys/hal/input/usb_input.h",
@@ -4566,6 +4569,7 @@ config_sources = { pc98 = [
   "sys/hal/input/legacy_ring.c",
   "sys/hal/input/mouse_ext.c",
   "sys/hal/input/mouse_pointer.c",
+  "sys/hal/input/pad2_core.c",
   "sys/hal/input/pointer_state.c",
   "sys/hal/input/usb_input.c",
   "sys/hal/sound/snd2_caps.c",
@@ -5989,6 +5993,7 @@ config_sources = { pc98 = [
   "sys/hal/input/mouse_ext.c",
   "sys/hal/input/mouse_pointer.c",
   "sys/hal/input/mouse_pointer_contract.h",
+  "sys/hal/input/pad2_core.c",
   "sys/hal/input/pointer_service.h",
   "sys/hal/input/pointer_state.c",
   "sys/hal/input/usb_input.c",
@@ -7424,6 +7429,7 @@ config_sources = { pc98 = [
   "sys/hal/input/mouse_ext.c",
   "sys/hal/input/mouse_pointer.c",
   "sys/hal/input/mouse_pointer_contract.h",
+  "sys/hal/input/pad2_core.c",
   "sys/hal/input/pointer_service.h",
   "sys/hal/input/pointer_state.c",
   "sys/hal/input/usb_input.c",
@@ -17760,6 +17766,7 @@ config_sources = { pc98 = [
   "tests/support/fixtures/input_policy/loader.py",
   "tests/support/fixtures/input_policy/measure.c",
   "tests/support/fixtures/input_policy/osri_work.c",
+  "tests/support/fixtures/input_policy/pad.c",
   "tests/support/fixtures/input_policy/pc98_stop.c",
   "tests/support/fixtures/input_policy/platform_io.h",
   "tests/support/fixtures/input_policy/prompt.c",
@@ -23501,4 +23508,25 @@ mutations = [
   { id = "pad2_ignore_invert", config = "local", when = "after_build", replace = "tools/gen_padmap.py", old = "0x80 if invert else 0", new = "0", fail = "pad2 invert mismatch" },
   { id = "pad2_swap_half", config = "local", when = "after_build", replace = "tools/gen_padmap.py", old = "0x68", new = "0x70", fail = "pad2 half mismatch" },
   { id = "pad2_drop_hat_index", config = "local", when = "after_build", replace = "tools/gen_padmap.py", old = "16 * hat", new = "0", fail = "pad2 hat mismatch" }
+]
+
+[[check]]
+id = "pad2_core_host"
+x86_seconds = { pc98 = 1 }
+ppc_seconds = { powermac = 1 }
+spec = { path = "docs/decisions/sound/AV_HAL_DESIGN.md", section = "5-4. 入口 (sys/hal/input/in2_int.h、P1-9)" }
+subsystem = "input"
+level = "L1"
+sources = ["sys/hal/input/pad2_core.c", "sys/hal/input/in2_int.h", "sys/hal/input/in2_ring.c", "sys/hal/input/in2_export.c", "sys/kapi/kapi_in2.c", "sys/kern/kstring_c.c", "sdk/include/os32/os32_in2.h", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/input_policy/pad.c", "tests/support/fixtures/input_policy/arch_io.h", "tests/support/fixtures/input_policy/platform_io.h", "tests/support/fixtures/input_policy/uart_io.h"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"], ppc = ["powermac"] }
+needs = []
+expect = "4枠の能力の写し、状態変化時だけの packet 更新、in2_read のボタン差分、非前景の全零と振動 BUSY 無作用、抜去時の離しと停止転送なし、枠再利用を確認"
+limits = "時刻・前景・振動予約先と IRQ は代役。USB 転送と reclaim は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "background_rumble_zero", config = "pc98", when = "after_build", replace = "sys/hal/input/pad2_core.c", old = "if (!foreground()) return OS32_ERR_BUSY;", new = "if (!foreground()) { pad2_slots[slot].rumble(pad2_slots[slot].ctx, 0, 0); return OS32_ERR_BUSY; }", fail = "pad contract failed" },
+    { id = "repeat_packet", config = "pc98", when = "after_build", replace = "sys/hal/input/pad2_core.c", old = "p->dev && memcmp(&s->pad, g, sizeof(*g))", new = "p->dev", fail = "pad contract failed" },
+    { id = "lose_delta", config = "powermac", when = "after_build", replace = "sys/hal/input/pad2_core.c", old = "s->pad.buttons ^ g->buttons", new = "g->buttons", fail = "pad contract failed" },
+    { id = "detach_stop", config = "pc98", when = "after_build", replace = "sys/hal/input/pad2_core.c", old = "*p = (struct PadSlot){0};", new = "if (p->rumble) p->rumble(p->ctx, 0, 0); *p = (struct PadSlot){0};", fail = "pad contract failed" },
 ]

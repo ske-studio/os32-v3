@@ -259,6 +259,7 @@ OWN_PLACEMENT += sys/hal/block|共通実装
 OWN_PLACEMENT += sys/hal/gfx|共通実装
 OWN_PLACEMENT += sys/hal/input|共通実装
 OWN_FILE += sys/hal/input/input_work.c|共通実装|-
+OWN_FILE += sys/hal/input/pad2_core.c|共通実装|-
 OWN_FILE += sys/hal/input/input_work.h|共通実装|-
 OWN_PLACEMENT += sys/hal/net|共通実装
 OWN_FILE += sys/hal/sound/snd_wake_tick.c|デバイス固有実装|sound
