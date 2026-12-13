@@ -244,6 +244,7 @@ def verify_fixed_plans(rows, inventory):
     gdt = "sys/arch/x86/kernel/gdt.c"
     iso = "tools/ci/compare_install_iso.py"
     cases = [
+        ("tests/infra/x86_media_build.py", M, H, [], False, False),
         ("userland/rust/libos32gui/src/lib.rs", M | I | Q, H, P, True, True),
         ("sdk/kapi_rust_gen.py", all_main, H, P, True, True),
         ("sdk/rust/os32api/src/kapi_generated.rs", all_main, H, P, True, True),
@@ -1063,12 +1064,17 @@ def verify_x86_ci(root):
         bundle.write_text(json.dumps(data))
         check(gather() == 2, "wrong attempt")
         data["identity"]["attempt"] = data["identity"]["attempt"][:-1]
-        data["records"][0]["mutations"].clear()
+        mutations = data["records"][0]["mutations"]
+        data["records"][0]["mutations"] = {}
         bundle.write_text(json.dumps(data))
         check(gather() == 1, "missing mutation")
-        data["records"].pop()
+        data["records"][0]["mutations"] = mutations
+        missing = data["records"].pop()
         bundle.write_text(json.dumps(data))
         check(gather() == 1, "missing row")
+        summary = json.loads((out / "summary.json").read_text())
+        check([(r["id"], r["config"]) for r in summary["rows"] if r["status"] == "NOT_RUN"]
+              == [(missing["id"], missing["config"])], "missing row must be NOT_RUN")
 
 
 def verify_plan_files(rows, root):
