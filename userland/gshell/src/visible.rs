@@ -116,49 +116,25 @@ fn compute_vis(st: &GuiState, index: usize) -> (RectSet, bool) {
     let mut capped = false;
     let rot = w.vis_rot as usize;
 
-    /* 自分より前面 (Z が上) の可視ウィンドウの外形を引く。 */
+    // 最前面 UI で打ち切られた断片も page_vis で順番を回す。
+    let mut subtract = |hole: Rect| {
+        if hole.is_empty() { return; }
+        let rotated = if region.len > 1 { rotate(&region, rot % region.len) } else { region };
+        let (next, ok) = region_subtract_rect(&rotated, hole);
+        region = next;
+        capped |= !ok;
+    };
     let myz = match st.z_of(index) {
         Some(z) => z,
         None => return (out, false),
     };
-    let mut z = myz + 1;
-    while z < st.z_count {
-        let above = st.zorder[z];
+    for &above in &st.zorder[myz + 1..st.z_count] {
         let wa = &st.windows[above];
-        if wa.used && wa.visible {
-            /* 打ち切り (ok=false) でも next は可視領域の部分集合。そのまま使う。
-             * 捨てられるのは末尾の断片なので、vis_rot で順番を回して周ごとに
-             * 別の断片が残るようにする (レビュー #4 ⑤)。 */
-            let rotated = if region.len > 1 { rotate(&region, rot % region.len) } else { region };
-            let (next, ok) = region_subtract_rect(&rotated, wa.outer());
-            region = next;
-            if !ok {
-                capped = true;
-            }
-        }
-        z += 1;
+        if wa.used && wa.visible { subtract(wa.outer()); }
     }
-
-    /* モーダルダイアログは WM 自身の窓で Z 順の最前面 (契約 U4)。ここで穴を
-     * 開けておくと、下のアプリはダイアログの下を描かず、閉じたときに露出分の
-     * `Paint` を受け取る (入れ子ループを作らずに再描画が回る)。
-     * 打ち切りでも next は可視領域の部分集合なのでそのまま使う (レビュー #3 ①)。 */
-    let dlg = crate::modal::rect();
-    if !dlg.is_empty() {
-        let (next, _ok) = region_subtract_rect(&region, dlg);
-        region = next;
-    }
-
-    /* タスクバー (契約 D1) と Start / context メニュー (D2 / D4) も WM の
-     * 最前面 UI。ここで穴を開けておくと、アプリの `Paint` / COMMIT が
-     * タスクバーの上に出ない (共有バックバッファなので上書きは即事故になる)。 */
-    let (next, _ok) = region_subtract_rect(&region, crate::taskbar::rect(st));
-    region = next;
-    let menu = crate::startmenu::rect();
-    if !menu.is_empty() {
-        let (next, _ok) = region_subtract_rect(&region, menu);
-        region = next;
-    }
+    subtract(crate::modal::rect());
+    subtract(crate::taskbar::rect(st));
+    subtract(crate::startmenu::rect());
 
     /* 画面座標 → クライアントローカルへ移して格納。 */
     let mut i = 0;

@@ -1,0 +1,242 @@
+include!("wm_wire.rs");
+
+traps!(gfx2_draw_copy, gfx2_draw_fill, gfx2_draw_get, gfx2_draw_line,
+       gfx2_draw_mono, gfx2_draw_palette, gfx2_draw_put, os32_resident_sbrk_stats, unicode_to_ank);
+
+const WHOLE: Rect = Rect { x: 0, y: 0, w: 576, h: 384 };
+const BAD: i32 = OS32_ERR_INVAL;
+static mut WINDOW: u32 = 0;
+static mut COPIES: usize = 0;
+static mut PRESENTS: usize = 0;
+static mut FLUSHES: usize = 0;
+static mut AFTER_COLOR: (RectSet, RectSet) = (RectSet::EMPTY, RectSet::EMPTY);
+static mut COLORS: usize = 0;
+static mut FAIL_COPY: usize = 0;
+static mut FAIL_PRESENT: usize = 0;
+static mut FAIL_FLUSH: bool = false;
+static mut SOURCE: [Rect; 16] = [Rect::EMPTY; 16];
+static mut WRONG: bool = false;
+static mut PIXEL: Rect = Rect::EMPTY;
+static mut FRONT: u8 = 0;
+static mut SURFACE: u8 = 0;
+
+fn same(a: Rect, b: Rect) -> bool {
+    (a.x, a.y, a.w, a.h) == (b.x, b.y, b.w, b.h)
+}
+
+unsafe extern "C" fn copy(id: u32, src: GXRect, x: i32, y: i32) -> i32 {
+    WRONG |= id != WINDOW || (x, y) != (src.x + 12, src.y + 30)
+        || COPIES != PRESENTS || FLUSHES != 1;
+    SOURCE[COPIES] = Rect::new(src.x, src.y, src.w, src.h);
+    COPIES += 1;
+    if COPIES == FAIL_COPY { RC } else { 0 }
+}
+
+#[no_mangle]
+unsafe extern "C" fn gfx2_draw_present(_: *mut GX, r: *const GXRect) -> i32 {
+    PRESENTS += 1;
+    let dst = Rect::new((*r).x, (*r).y, (*r).w, (*r).h);
+    WRONG |= PRESENTS != COPIES || !same(dst, SOURCE[PRESENTS-1].translate(12, 30));
+    if PRESENTS == FAIL_PRESENT { return BAD; }
+    let pixel = PIXEL;
+    if dst.intersects(&pixel) { FRONT = SURFACE; }
+    0
+}
+
+#[no_mangle]
+unsafe extern "C" fn gfx2_draw_flush(_: *mut GX) -> i32 {
+    FLUSHES += 1;
+    if FAIL_FLUSH { BAD } else { 0 }
+}
+
+fn configure(api: &mut KernelAPI, t: &mut WmGfx) {
+    unsafe extern "C" fn color(_: i32, _: i32, _: *const u8) -> i32 {
+        COLORS += 1;
+        // M2b-2 まで色の適用は旧 lease。以降 reconcile が足すのは画面の損傷だけ。
+        let win = &wm::g().windows[0];
+        AFTER_COLOR = (win.issued, win.dirty);
+        0
+    }
+    api.gfx_lease_palette = color;
+    t.copy_window = copy;
+}
+
+unsafe fn reset() {
+    COPIES = 0;
+    PRESENTS = 0;
+    FLUSHES = 0;
+    FAIL_COPY = 0;
+    FAIL_PRESENT = 0;
+    FAIL_FLUSH = false;
+    RC = BAD;
+}
+
+unsafe fn create(x: i16, y: i16, w: i16, h: i16) -> u32 {
+    let mut spec: GuiWinSpec = core::mem::zeroed();
+    spec.rect = GuiRect16 { x, y, w, h };
+    slot::req_ptr(wm::g(), 0).cast_mut().cast::<GuiWinSpec>().write_unaligned(spec);
+    call(16, 0, 2) as u32
+}
+
+unsafe fn scroll(dx: i16, dy: i16) -> i32 {
+    let r = crate::reqs::GuiReqScroll {
+        window: WINDOW, rect: GuiRect16 { x: 0, y: 0, w: 576, h: 384 }, dx, dy,
+    };
+    slot::req_ptr(wm::g(), 0).cast_mut().cast::<crate::reqs::GuiReqScroll>().write_unaligned(r);
+    call(82, 0, 2)
+}
+
+unsafe fn poll() -> bool {
+    let mut h = slot::read_header(wm::g(), 0);
+    h.ring_head = h.ring_tail;
+    slot::write_header(wm::g(), 0, &h);
+    call(2, 0, 2) > 0 && events(GUI_EV_PAINT) > 0
+}
+
+fn issued(rects: &[Rect]) {
+    let w = &mut wm::g().windows[0];
+    w.dirty.clear();
+    w.issued.clear();
+    for &r in rects { w.issued.push(r); }
+    wm::g().screen_dirty.clear();
+}
+
+unsafe fn cases() -> i32 {
+    if call(1, 3, 2) != 0 || call(1, 3, 3) != 1 { return 30; }
+    wm::g().cursor.x = 640;
+    let id = create(10, 10, 580, 406);
+    WINDOW = id;
+    let req = slot::req_ptr(wm::g(), 0).cast_mut();
+    let binding = [id, 7, 9, 11, 13, 576, 384];
+    req.cast::<[u32; 7]>().write_unaligned(binding);
+    if call(26, 0, 2) != 0 || !poll() { return 31; }
+    let commit = || call(4, id, 2);
+    if call(4, 0, 2) != BAD || call(4, id, 3) != BAD || COPIES != 0 { return 32; }
+    FAIL_FLUSH = true;
+    if commit() != BAD || COPIES != 0 || PRESENTS != 0 { return 33; }
+
+    // PAINT の後に前面窓を置く。上・下・左・右の順で確定。
+    let top = create(140, 126, 96, 64);
+    reset();
+    let pieces = [Rect::new(0,0,576,96), Rect::new(0,160,576,224),
+                  Rect::new(0,96,128,64), Rect::new(224,96,352,64)];
+    if commit() != 0 || PRESENTS != 4 || WRONG ||
+        (0..4).any(|i| !same(SOURCE[i], pieces[i])) { return 34; }
+    let a = Rect::new(0,0,32,32);
+    let b = Rect::new(64,0,32,32);
+    let c = Rect::new(256,0,32,32);
+    issued(&[Rect::new(128,96,96,64)]);
+    reset();
+    if commit() != 0 || COPIES != 0 || !wm::g().windows[0].issued.is_empty()
+        || !wm::g().windows[0].dirty.is_empty() { return 35; }
+
+    issued(&[a,b,c]);
+    reset();
+    FAIL_COPY = 2;
+    let paints = events(GUI_EV_PAINT);
+    if commit() != BAD || COPIES != 2 || PRESENTS != 1 || WRONG { return 36; }
+    let w = &wm::g().windows[0];
+    if w.issued.len != 2 || !same(w.issued.rects[0], b) || !same(w.issued.rects[1], c)
+        || !w.dirty.is_empty() || !wm::g().screen_dirty.is_empty()
+        || events(GUI_EV_PAINT) != paints { return 37; }
+    reset();
+    if commit() != 0 || PRESENTS != 2 || !same(SOURCE[0], b) || !same(SOURCE[1], c) { return 38; }
+
+    for present in [false, true] {
+        issued(&[WHOLE, c]);
+        reset();
+        if present { FAIL_PRESENT = 2; } else { FAIL_COPY = 2; }
+        if commit() != BAD || COPIES != 2 || PRESENTS != 1 + present as usize { return 39; }
+        let left = &wm::g().windows[0].issued;
+        if left.len != 4 || !(0..3).all(|i| same(left.rects[i], pieces[i+1]))
+            || !same(left.rects[3], c) { return 40; }
+        reset();
+        if commit() != 0 || PRESENTS != 4 || WRONG ||
+            !(0..3).all(|i| same(SOURCE[i], pieces[i+1])) || !same(SOURCE[3], c) { return 41; }
+    }
+
+    // 先頭が 3 断片、または 2 要素目が 4 断片。後者も転送前に拒否する。
+    for second in [false, true] {
+        let mut list = [a; 16];
+        list[second as usize] = if second { WHOLE } else { Rect::new(0,0,576,160) };
+        issued(&list);
+        wm::g().windows[1].lease_mask = 1;
+        wm::g().lease_dirty = true;
+        COLORS = 0;
+        reset();
+        if commit() != OS32_ERR_NOSPC || COPIES != 0 || PRESENTS != 0 || COLORS != 1 { return 42; }
+        let w = &wm::g().windows[0];
+        let (before, dirty) = AFTER_COLOR;
+        let unchanged = |x: &RectSet, y: &RectSet| x.len == y.len &&
+            (0..x.len).all(|i| same(x.rects[i], y.rects[i]));
+        if before.len != 16 || !unchanged(&before, &w.issued) || !unchanged(&dirty, &w.dirty) {
+            return 43;
+        }
+    }
+    RC = 0;
+    wm::g().windows[0].maximized = true;
+    req.cast::<[u32; 7]>().write_unaligned(binding);
+    if call(19, 0, 2) != 0 || !full(576,384) || !wm::g().windows[0].issued.is_empty()
+        || !wm::g().windows[0].maximized || !same(wm::g().windows[0].outer(), Rect::new(10,10,580,406))
+        || !poll() || commit() != 0 || PRESENTS != 4 { return 44; }
+    wm::g().lease_applied = 0;
+    if call(17, top, 2) != 0 { return 45; }
+
+    for (dx,dy,dst) in [(32,0,Rect::new(32,0,544,384)), (0,-32,Rect::new(0,0,576,352))] {
+        issued(&[]);
+        reset();
+        if scroll(dx,dy) != 0 || WRONG || PRESENTS != 1 || !same(SOURCE[0], dst)
+            || !poll() { return 46; }
+    }
+    issued(&[Rect::new(0,0,32,384)]);
+    reset();
+    if scroll(32,0) != 0 || PRESENTS != 1 || !same(SOURCE[0],Rect::new(64,0,512,384))
+        || wm::g().windows[0].issued.len != 1 { return 47; }
+    for present in [false,true] {
+        issued(&[]);
+        reset();
+        if present { FAIL_PRESENT = 1; } else { FAIL_COPY = 1; }
+        if scroll(32,0) != BAD || !full(576,384) { return 48; }
+    }
+    issued(&[]);
+    for k in 0..6 { wm::g().windows[0].issued.push(Rect::new(100, 20+k*48, 32, 32)); }
+    reset();
+    if scroll(1,0) != 0 || COPIES != 0 || !full(576,384) || !poll() { return 49; }
+
+    issued(&[]);
+    reset();
+    RC = OS32_ERR_STALE;
+    FAIL_COPY = 1;
+    if scroll(1,0) != OS32_ERR_STALE || DROPS != 1 || !full(576,384)
+        || wm::g().windows[0].bind.bound || !wm::g().windows[0].bind.wake { return 57; }
+    RC = 0;
+    req.cast::<[u32; 7]>().write_unaligned(binding);
+    if call(26, 0, 2) != 0 { return 58; }
+
+    // 5 個の穴で 16 断片。メニューを出した時だけ容量を超える。
+    for k in 0..5 { create(112, 60+k*50, 60, 30); }
+    if wm::g().windows[0].vis_capped { return 50; }
+    crate::startmenu::open_context(wm::g(), 212, 320);
+    let w = &wm::g().windows[0];
+    if !w.vis_capped { return 51; }
+    let Some(lost) = (0..5).map(|k| Rect::new(400, 32+k*50, 1, 1))
+        .find(|r| !w.vis.as_slice().iter().any(|v| v.intersects(r))) else { return 52; };
+    PIXEL = lost.translate(12,30);
+    issued(&[lost]);
+    reset();
+    if commit() != 0 || COPIES != 0 || wm::g().windows[0].dirty.is_empty() { return 53; }
+    reset();
+    SURFACE = 9;
+    if !poll() || commit() != 0 || FRONT != 9 || WRONG { return 54; }
+
+    issued(&[a]);
+    reset();
+    RC = OS32_ERR_STALE;
+    FAIL_COPY = 1;
+    if commit() != RC || DROPS != 2 || wm::g().windows[0].bind.bound
+        || !wm::g().windows[0].bind.wake { return 55; }
+    reset();
+    if commit() != OS32_ERR_STALE || scroll(1,0) != OS32_ERR_STALE || COPIES != 0
+        || call(5,0,2) != 0 { return 56; }
+    0
+}

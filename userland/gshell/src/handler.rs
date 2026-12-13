@@ -22,7 +22,7 @@ mod scroll_op;
 
 use crate::wm::{self, GuiState, Rect, RectSet, MAX_DMG, MAX_VIS};
 use crate::{
-    cursor, damage, input, lease, modal, multiapp, reqs, ring, session, slot, timer, visible,
+    cursor, damage, gx, input, lease, modal, multiapp, reqs, ring, session, slot, timer, visible,
 };
 use os32api::gui::proto::{
     GuiRect16, GuiReqModalResult, GuiReqSession, GuiRespModalResult, GuiString, GuiWinSpec,
@@ -32,7 +32,7 @@ use os32api::gui::proto::{
     GUI_OP_TIMER_KILL, GUI_OP_TIMER_SET, GUI_OP_WAIT, GUI_OP_WIN_CLIENT_RECT, GUI_OP_WIN_CREATE,
     GUI_OP_WIN_DESTROY, GUI_OP_WIN_MOVE, GUI_OP_WIN_RAISE, GUI_OP_WIN_RESIZE,
     GUI_OP_WIN_SET_FOCUS, GUI_OP_WIN_SET_TEXT_CURSOR, GUI_OP_WIN_SET_TITLE, GUI_OP_WIN_SHOW,
-    GUI_PROTO_VERSION, OS32_ERR_FULL, OS32_ERR_INVAL, OS32_ERR_NOSYS, OS32_ERR_STALE,
+    GUI_PROTO_VERSION, OS32_ERR_FULL, OS32_ERR_INVAL, OS32_ERR_NOSPC, OS32_ERR_NOSYS, OS32_ERR_STALE,
     OS32_ERR_VERSION,
 };
 
@@ -485,45 +485,79 @@ fn wake_ready(st: &GuiState, owner: i32, slot_no: usize) -> bool {
 /* ================================================================ */
 /*  OP_COMMIT (契約 G4 / T8 の X2) — issued だけを present            */
 /* ================================================================ */
+// S の client 座標から DRAW へ写し、同じ画面矩形だけを確定する。
+fn transfer(st: &mut GuiState, idx: usize, src: Rect, dst: Rect) -> i32 {
+    let rc = gx::copy_window(st.windows[idx].id(idx), src, dst);
+    if rc == OS32_ERR_STALE {
+        crate::window_bind::drop_bind(st, idx, true);
+    }
+    if rc < 0 { return rc; }
+    gx::present(dst)
+}
+
 fn op_commit(st: &mut GuiState, owner: i32, _slot_no: usize, arg: u32) -> i32 {
-    /* X1 で控えたパレットのリースをここで実際に入れる (契約 T8 / G8)。 */
+    if arg == 0 { return OS32_ERR_INVAL; }
+    let idx = match owned_index(st, owner, arg) {
+        Err(e) => return e,
+        Ok(i) if !st.windows[i].bind.bound => return OS32_ERR_STALE,
+        Ok(i) => i,
+    };
     lease::reconcile(st);
-    let target = arg; /* 0 = この owner の全ウィンドウ */
-    if target != 0 {
-        match owned_index(st, owner, target) {
-            Err(e) => return e,
-            Ok(i) if !st.windows[i].bind.bound => return OS32_ERR_STALE,
-            Ok(_) => (),
-        }
+    let win = &st.windows[idx];
+    let (cox, coy) = win.client_origin();
+    let vis = win.vis; // compute_vis は client の内側だけを返す。
+    let fragments = |r: Rect| vis.as_slice().iter()
+        .map(move |v| r.intersect(v)).filter(|part| !part.is_empty());
+
+    // 先頭の断片で失敗すれば元の要素を残せる。2 番目以降は残部 + 後続。
+    let n = win.issued.len;
+    for (i, &r) in win.issued.as_slice().iter().enumerate() {
+        let m = fragments(r).count();
+        if m >= 2 && n - 1 - i + (m - 1) > MAX_VIS { return OS32_ERR_NOSPC; }
     }
+    let rc = gx::flush_draw();
+    if rc < 0 { return rc; }
+
     let mut touched = Rect::EMPTY;
-    let mut any = false;
-
-    let mut idx = 0;
-    while idx < GUI_MAX_WINDOWS {
-        let hit = st.windows[idx].used
-            && st.windows[idx].owner == owner
-            && (target == 0 || st.windows[idx].id(idx) == target);
-        if hit && st.windows[idx].issued.len > 0 {
-            let (cox, coy) = st.windows[idx].client_origin();
-            let n = st.windows[idx].issued.len;
-            let mut i = 0;
-            while i < n {
-                /* issued はクライアントローカル。画面座標へ移して積む。 */
-                let scr = st.windows[idx].issued.rects[i].translate(cox, coy);
-                wm::queue_present(st, scr);
-                touched = touched.union(&scr);
-                i += 1;
-            }
-            st.windows[idx].issued.clear();
-            any = true;
+    for i in 0..n {
+        let r = st.windows[idx].issued.rects[i];
+        let mut parts = fragments(r).peekable();
+        let mut done = 0;
+        let mut result = 0;
+        while let Some(&src) = parts.peek() {
+            let dst = src.translate(cox, coy);
+            result = transfer(st, idx, src, dst);
+            if result < 0 { break; }
+            touched = touched.union(&dst);
+            parts.next();
+            done += 1;
         }
-        idx += 1;
+        let win = &mut st.windows[idx];
+        if win.vis_capped && (result >= 0 || done != 0) {
+            let mut one = RectSet::EMPTY;
+            one.push(r);
+            let (outside, all) = visible::region_subtract_region(&one, &vis);
+            for &piece in (if all { &outside } else { &one }).as_slice() {
+                damage::add_dirty(win, piece);
+            }
+        }
+        if result < 0 {
+            // 成功済みの接頭部を落とし、後続を退避してから失敗した断片以降を戻す。
+            let issued = &mut win.issued;
+            if done == 0 {
+                issued.rects.copy_within(i..n, 0);
+                issued.len = n - i;
+            } else {
+                let left = parts.clone().count();
+                issued.rects.copy_within(i + 1..n, left);
+                for (j, part) in parts.enumerate() { issued.rects[j] = part; }
+                issued.len = left + n - i - 1;
+            }
+            return result;
+        }
     }
-
-    if !any {
-        return 0;
-    }
+    st.windows[idx].issued.clear();
+    if touched.is_empty() { return 0; }
     /* アプリの描画の上に WM が描き直す物: ドラッグ枠 → 最前面物 (モーダル /
      * タスクバー / メニュー / FEP の候補窓) → カーソル の順 (X3 と同じ重なり順。
      * `wm::overlays_to_refresh` の注記)。

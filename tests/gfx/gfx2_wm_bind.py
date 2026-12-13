@@ -12,7 +12,7 @@ from tests.support.media import Failure, main
 from tools.ops.kernel_includes import include_flags
 
 
-def verify(config):
+def verify(config, fixture="wm_bind"):
     ppc = config == "powermac"
     arch = "powerpc" if ppc else "i386"
     target = ("powerpc" if ppc else "i686") + "-os32-none"
@@ -29,9 +29,10 @@ def verify(config):
         for name in ("Cargo.toml", "build.rs"):
             shutil.copy(ROOT / "userland/gshell" / name, shell)
         # The fixture supplies only the GX and external service tables.
-        shutil.copy(ROOT / "tests/support/fixtures/gfx2/wm_bind.rs", shell / "src")
+        for name in ("wm_wire", fixture):
+            shutil.copy(ROOT / f"tests/support/fixtures/gfx2/{name}.rs", shell / "src")
         with (shell / "src/gx.rs").open("a") as out:
-            out.write('\n#[path = "wm_bind.rs"] mod wm_bind;\n')
+            out.write(f'\n#[path = "{fixture}.rs"] mod {fixture};\n')
         subprocess.run(["cargo", "build", "--offline", "--release", "-Zjson-target-spec",
                         "-Zbuild-std=core,alloc", "-Zbuild-std-features=compiler-builtins-mem",
                         "--manifest-path", shell / "Cargo.toml", "--target", ROOT / "sdk/rust" / (target + ".json")],

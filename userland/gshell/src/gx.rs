@@ -149,6 +149,18 @@ pub fn palette16(rgb444: &[GuiRgb; 16]) -> i32 {
     unsafe { gfx2_draw_palette(current().g, 0, 16, rgb.as_ptr()) }
 }
 
+pub fn flush_draw() -> i32 {
+    unsafe { gfx2_draw_flush(current().g) }
+}
+
+pub fn copy_window(id: u32, src: Rect, dst: Rect) -> i32 {
+    unsafe { (current().table.copy_window)(id, area(src), dst.x, dst.y) }
+}
+
+pub fn present(r: Rect) -> i32 {
+    unsafe { gfx2_draw_present(current().g, &area(r)) }
+}
+
 pub fn queue(r: Rect) {
     let p = &mut current().pending;
     if !p.push(r) { p.rects[0] = p.rects[0].union(&r); }
