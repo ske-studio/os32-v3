@@ -1,6 +1,6 @@
 # TASK_SYNTH_OPNA — PCM の合成器 (ソフト OPNA、fmgen の移植)
 
-> 状態: **実装中 (2026-12-13)** — コア A〜D、L1・L2・L3・L5・L6、LD1〜LD3 は main。ソフト OPNA の装置化の段4 (b94645d20・adda25314) で PC-98 の再生を chip HAL に集約した。残りは L4 (Host Services の MIDI)・L7 (GM → OPN)・IL (DOS の FM ゲームの受入) — [持越し台帳](../DEFERRED_TESTS.md)。
+> 状態: **実装中 (2026-12-13)** — コア A〜D、L1・L2・L3・L5・L6、LD1〜LD3 は main。ソフト OPNA の装置化の段4 (b94645d20・adda25314) で PC-98 の再生を chip HAL に集約した。L4 は [MIDI_HOST_DESIGN](../../decisions/sound/MIDI_HOST_DESIGN.md) の段 A から実装中。L7 は作らない。IL は別件。
 
 ## 0. ユーザー決定 (原文)
 
@@ -18,8 +18,10 @@
 | 段 | 統合の枝での状態 |
 |---|---|
 | A〜D | Rust の OPNA コア、表生成、内部 C ABI を実装済み。[合成器の設計](../../decisions/sound/SYNTH_OPNA_DESIGN.md) §2〜4 |
-| L1・L2・L3・L5・L6 | ミキサー、FM voice、PCM pump、共有像、chip 選択を実装済み。 |
+| L1・L2・L3・L5・L6 | ミキサー、chip HAL 経由の FM、PCM pump、共有像、chip 選択を実装済み。 |
 | LD1〜LD3 | 音枠と依存印、共有像の初回読み込み、exec からの取得を実装済み。[読み込みの設計](../../decisions/sound/SNDL_LOAD_DESIGN.md) §3〜4 |
-| L4・L7・IL | MIDI の両経路と V 段を含む DOS の FM ゲームの受入が残る。[持越し台帳](../DEFERRED_TESTS.md) |
+| L4 | Host Services の MIDI を確定設計に沿って段 A から実装中。 |
+| L7 | 作らない。ユーザー決定 2026-12-13「ソフトウェアMIDIは実装しない」。 |
+| IL | V 段を含む DOS の FM ゲームの受入が残る。[持越し台帳](../DEFERRED_TESTS.md) |
 
 受入条件は [AV_HAL_DESIGN](../../decisions/sound/AV_HAL_DESIGN.md) §13。Ra266 の OPNA 判定は実機受入で確認する。

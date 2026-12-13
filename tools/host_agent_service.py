@@ -37,6 +37,14 @@ def commands(config, config_path):
     return result
 
 
+def midi_supervisor(config):
+    """Stage A deployment probe. Agent dispatch is added in stage B."""
+    if config.get('midi'):
+        from host_midi_synth import Supervisor
+        return Supervisor()
+    return None
+
+
 def run(config, config_path, lock_dir):
     iface = config['iface']
     if '/' in iface or iface in ('.', '..'):

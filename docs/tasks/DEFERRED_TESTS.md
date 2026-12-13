@@ -41,7 +41,7 @@
 | HEADER-CHECK-NAMES | ヘッダの注記 11 か所に古い検査名が残る | A7 の合否外。注記も部品の識別値に入るため残した | P8 の候補で hash を見直す時に注記を更新する |
 | CI-APT-404 | runner の apt 索引と配布物のずれで QEMU の導入が 404 (run 45736476388 attempt 1) | 2026-11-26 | 対処済み。workflow は --no-install-recommends と seabios の明示で不要な依存を除く |
 | SYNTH-L4 | midi_host の MIDI 出力と close・切断時の reset | L4 が残る | [AV_HAL_DESIGN](../decisions/sound/AV_HAL_DESIGN.md) の L4・IL |
-| SYNTH-L7 | midi_fm の GM → OPN 変換と L6 経由の発音 | L7 が残る | [AV_HAL_DESIGN](../decisions/sound/AV_HAL_DESIGN.md) の L7・IL |
+| SYNTH-L7 | midi_fm の GM → OPN 変換と L6 経由の発音 | 取り下げ (ユーザー決定 2026-12-13) | 合格に数えない |
 | SYNTH-IL | V 段を通して DOS の FM ゲーム 1 本を NP21/W で鳴らす | 手元では通常アプリの SOFT OPNA の発音まで確認済み | TASK_SYNTH_OPNA の統合の枝で CI・NP21/W 受入 |
 | SND-SOFT-OPNA-PPC | ソフト OPNA の段 5: PowerMac の PCM の出口 | ユーザー決定 2026-12-02「段 4 を今やり段 5 は別票」 | 別票で PowerMac の PCM 出力を扱う |
 | SND-WSS-TICK-PROBE-SIZE | WSS 診断の TICK_PROBE 像がリンク後の容量検査で上限 520,192 B を超える (比較基点 edeee6077c で +3,128 B)。出所: `~/os32-tmp/run/snd-v1/review.md` | 別票。停止失敗後の IRQ・DMA 回収はホストで検査 | 診断像の容量を解消後、起動して WSS の成功・失敗の窓を確かめる |

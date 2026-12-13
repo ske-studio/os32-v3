@@ -532,6 +532,7 @@ typedef struct {            /* 1 記録 = 1 voice × 1 バッファ × 一定の
 - 容量: 未完了の記録 = `out_first + out_n > played_now` の物 (それ以前の物は消せる)。pump は生成の前に空きを見て、**次の記録を置けなければその voice の生成をそこで止める** (この pump では空きの分まで無音を足す)。played が進んで記録が消えた次の pump から続ける。1 frame のバッファを大量に送るような使い方では間に合わず無音が入る (互換層の作り方の制限として記録し、受入で 1 voice あたりの最小のバッファの長さを測る)。
 
 ### 7-4. 合成器の入力の時刻 (R2-P2-3、SYNTH §5 の入力時刻の契約を置き換え)
+以下の補間は合成器専用。Host MIDI は即時のみ。
 ```
 F_r   : 合成器が次に生成する流れの frame (生成済みの前線)。render のたびに進む
 u_p   : 前回の pump の時刻 (sys_time_now の µs、u32 の差で扱う)、u_n : 今回の pump の時刻
@@ -544,13 +545,7 @@ N     : 今回の pump で合成器から引き出す frame 数
 - 最初の pump: `u_p = u_n` として全部を F_r へ。
 
 ### 7-5. MIDI の出力装置 (S9、R2-P2-6)
-```c
-int sndl_midi_count(void);  int sndl_midi_info(u32 i, SNDL_MidiInfo *o);  /* 0: ソフトの FM 合成器、1: Host Services (使える時) */
-int sndl_midi_open(u32 i, u32 *h);  int sndl_midi_short(u32 h, u32 msg, u32 at_us);
-int sndl_midi_long(u32 h, const void *p, u32 n);  int sndl_midi_reset(u32 h);  int sndl_midi_close(u32 h);
-```
-- ソフトの FM 合成器: GM の音色を OPN の音色表で鳴らす合成器の voice。入力の時刻は §7-4。
-- Host Services 越し: 既存の host_call の `midi` サービスにセッションを開く。**セッションはアプリ (owner) に結ぶ**。正常の close: all notes off・reset controllers を送ってから閉じる。アプリの終了・STOP・異常終了: カーネルの Host Services の owner の回収がセッションを閉じ、host_agent.py は**セッションの close と回線の切断の両方で**ホストの MIDI 出力に all notes off と reset を送る。担当は L4 (ライブラリ側) と host_agent.py (ホスト側)。ホストのライブラリの使用許諾は L4 で確かめる。
+2026-12-13 のユーザー決定により、旧案の FM 装置 0 とホスト装置 1、時刻指定を [MIDI_HOST_DESIGN](MIDI_HOST_DESIGN.md) §2〜6 で置き換える。装置は 0 Host MIDI のみ。os32.midi の OPEN を owner に結び、CLOSE・終了・STOP・切断でホストが消音する。L7 は作らない。[音の設計索引](README.md)
 
 ### 7-6. MML (snd) の廃止 (U-MML廃止)
 ユーザー決定「MMLを一旦廃止にしても良い」。カーネルの MML の機関と、それを呼ぶ口を外す。KAPI は [ABI] どおり**番号を消さず**、既存の型と引数を保ったまま生成した body で廃止の応答を返し、版を 1 つ上げる (本書の追加と同じ版上げに含める、R4-P2-3)。kapi.json の各口に `"retired": {"since": 85, "ret": "noop"|"zero"|"nosys"}` を足し、sdk/gen_kapi.py が wrap_* の body を `(void)引数; return ...;` で作る (target は呼ばない。gen_kapi.py の出力の検査はそのまま通す)。
@@ -768,7 +763,7 @@ u32 snd2_fmq_drain(SND2_FmQ *q, SND2_FmEv *out, u32 max);
 | L1 | userland/lib/snd/mix.c (voice の表・16.16・dB 表・飽和の足し算・stop/reset/delete) | — | voice の表 | 380 | IL | 照らし直し |
 | L2 | userland/lib/snd/fmvoice.c (コアの FFI の adapter・§7-4 の時刻・samples の読み・read/status) | lib/os32_opna | — | 300 | IL | 照らし直し・コア段 D |
 | L3 | userland/lib/snd/pump.c (scratch の再送・初回の start・完了の対応 §7-3・close) | L1・L2・snd2_stream_* | 完了の表 | 280 | IL | IS |
-| L4 | userland/lib/snd/midi_host.c (+tools/host_agent.py の midi、close・切断で reset) | host_call | セッション | 280 | IL | 照らし直し |
+| L4 | Host MIDI (MIDI_HOST_DESIGN §7) | Host Services | owner と消音 | 再見積 | IL | 段 A から |
 | L5 | build/os32snd.mk・sdk の Rust の静的ライブラリの target (SYNTH の段 D の置き換え)。C の規則は profile の char/enum の旗と `\| $(ABI_CONTRACT_ORDER)` を持ち、`check-type-contract` を受入に (末尾の追記) | — | — | 120 | IL | 照らし直し |
 | Q1 | sound/hal/snd2_fmq.c (V86 の FM の溜め場、seq) | — | 溜め場 | 90 | IL | AV0 |
 | R0a | §7-6 の表の KAPI の行: kapi.json の retired・sdk/gen_kapi.py の retired の body・生成物 | — | — | 80 | IA | AV0 と同じ版上げ |
@@ -859,7 +854,7 @@ PC-98 実機で in2_test を使い、表示・エラー・状態・イベント�
 | IOREAD: IN を完了せずに戻り、reply で完了、reply 無しの run は INVAL (R2-P1-5・P1-6) | v86_session_host | EIP を先に進める |
 | FIFO 満杯の OUT は実行せずに戻り次で再実行 (R2-P1-5) | v86_session_host | 満杯で捨てる |
 | CSM の発音が書きと同じ FIFO で順に (R2-P1-6) | v86_fm_timer_host | 別の列に積む |
-| ホストの MIDI: close と切断で all notes off・reset (R2-P2-6) | tests/sound/host_agent_midi_test.py | 切断の処理を外す |
+| Host MIDI の CLOSE・切断時の消音と所有回収 | tests/sound/host_agent_midi_test.py | 切断の処理を外す |
 | X4 では UI の状態機械に触らない、X3 で取消と release の合成 (R2-P2-5) | gshell の host 試験 (excl.rs) | X4 でドラッグを終える |
 | 声の足し算の飽和・16.16 の位相 | sndl_mix_host | 飽和を外す |
 | GameControllerDB の 10 行の写し | pad2_map_host | 反転の bit を無視 |
@@ -973,7 +968,7 @@ int sndl_chip_read(u32 h, u32 bank, u32 what, u32 reg);  int sndl_chip_close(u32
 | 5 | 本物が満たし空き | HW (pol を見ない) |
 | 6 | pol[] を前から: SOFT は資源あり、FALLDOWN は §3-2 の表にあり空き、FAIL は常に | 最初に通った物。尽きたら NOTSUP |
 - SOFT の資源: (a) PCM の装置が列挙にあり、このライブラリが流れを持つか取れる (他のアプリが持てば BUSY で不可) (b) CPU が Pentium 以上 (HAL の CPU の段、§8 の決定 3)。
-- v86 (§4) と MIDI 出力装置 (§3-4) も同じ表を通す。
+- この表は chip 用。V86 (§4) への適用は選択案で、現行の v86_boot2 は変更しない。Host MIDI は対象外。
 
 #### 3-2. FALLDOWN の組合せ (他は FALLDOWN 不可)
 | 要求 → 本物 | 捨てる書き (件数に入れる) | 読みの代わり | lost |
@@ -984,14 +979,14 @@ int sndl_chip_read(u32 h, u32 bank, u32 what, u32 reg);  int sndl_chip_close(u32
 - F-number と SSG の周期は 26K・86 で同じ値で同じ音程 (分周 72 と 144 で揃う、C0 で資料を確かめる)。濾しは libos32snd で、カーネルには届けない。
 
 #### 3-3. SOFT の PCM の共有と読み
-- ライブラリは 1 アプリに PCM の流れを 1 本だけ持つ (§7-1 の sndl_open の流れ)。利用者 (voice・chip・MIDI) の参照数を持ち、chip の SOFT の open で流れが無ければ caps の最初の形式 (CS4231 は 44100/16/2)・period 256・lead 3 で sndl_open、合成器を 1 つの voice として混ぜに足す。最後の利用者の close で sndl_close(DRAIN)。pump はアプリの sndl_pump のまま。
+- ライブラリは 1 アプリに PCM の流れを 1 本だけ持つ (§7-1 の sndl_open の流れ)。利用者 (voice・chip) の参照数を持ち、chip の SOFT の open で流れが無ければ caps の最初の形式 (CS4231 は 44100/16/2)・period 256・lead 3 で sndl_open、合成器を 1 つの voice として混ぜに足す。最後の利用者の close で sndl_close(DRAIN)。pump はアプリの sndl_pump のまま。
 - **タイマ時計 (render と独立)**: chip の SOFT の open で原点 `t0_us` = 今の時刻 (sndl_chip_write の at_us と同じ µs の時計、§7-4)・`tm_us` = t0_us (タイマの模型を進めた最後の時刻)。模型を時刻 t まで進める = `opna_timer_count(t − tm_us)` (µs をそのまま渡す。長い経過の期限での分け方は SYNTH_OPNA_DESIGN §3・§5 の既存の規則のまま)・`tm_us = t`。render の frame 数 N・PCM の満杯・pump の有無に依らない (音の生成の F_r とは別の時計)。
 - **書きの適用**: 保留の列は at_us の順 (同じ at_us は積んだ順の FIFO)。1 件を適用する時は、先に模型を その at_us まで旧の状態で進めてから書く (タイマの load・reset が正しい時点で効く)。過去の at_us (< tm_us) は tm_us の時点の書きとして適用。音の生成への反映は §7-4 (F_r) のまま。
 - **read (時刻 r = 今)**: (1) at_us ≤ r の保留だけを上の規則で順に適用 (2) 模型を r まで進める (3) `fmv_read`・`fmv_status` で答える。at_us > r の書きは列に残し次の pump (§7-4 の「未来の入力は次へ」) で扱う。render をしないので PCM が満杯でも pump の前でも答え、status の待ちは時刻とともに進む。
 
 #### 3-4. 設定・MIDI
 - `snd.fm=auto|hw|soft|none` は SYNTH §6 の fm.backend を libos32snd と v86 に移した物 (§3-1 の 1〜3)。
-- MIDI 出力装置 0 番「FM 合成器」: GM → OPN のレジスタの変換を `midi_fm.c` に分け、出口を `sndl_chip_write` に (要求 OPNA・既定の pol、発音数 got.fm_ch)。装置の数・番号は変えない。
+- Host MIDI は §7-5 に従い、chip の選択と PCM の共有には参加しない。
 
 ### 4. V86 の FM: 本物があれば素通し
 - HW のセッション (FM_SOFT 無し): begin で `snd2_chip_open` を V86 のアプリの owner で取れたら、今の I/O bitmap のまま 0188h–018Fh を許す。理由: status の BUSY・タイマの flag・IRQ12 を本物が答え模型の誤差が無い、BUSY のポーリングが I/O の 7〜8 割で罠は P100 で遅い (§9-1)、中継は順序の手間だけ増える。罠にして本物へ中継する案は採らない。
@@ -1035,9 +1030,9 @@ int snd2_chip_register(const SndChipBackend *be, void *c, const SND2_DevInfo *i)
 | C3 | sys/kapi/kapi_snd2_chip.c | C2 | — | 120 | IS | C2・AV0 |
 | C4 | fm_body.c・fm_module.c (start の登録・detach の解除・旧 6 口の包みに implicit と即戻り)・fm.c (失敗で即戻る)・fm の imports.def (snd2_chip_register/unregister/implicit)・fm-module.mk・av_wiring.txt (旧版 775dc3ee892c) と a0_weak・av_no_weak.sh IS に snd2_chip_* | C1・C2 | — | 80 | IS | C1〜C3 |
 | L6 | userland/lib/snd/chip.c (sndl_chip_*・合成順・資源・FALLDOWN の濾し・PCM の参照数・read の反映) | snd2_chip_*・L1〜L3 | h の表・参照数 | 260 | IL | C3・L3 |
-| L7 | userland/lib/snd/midi_fm.c (GM → OPN、L2 から分ける、出口は L6) | L6 | voice の割当 | 250 | IL | L6 |
+| L7 | GM → OPN は取り下げ (2026-12-13) | — | — | — | — | — |
 | V8 | userland/cmds/v86.c の既定の選び + v86_session.c・v86_io.c の HW の begin/end と往復の結線 | C2・V3 | — | 50 | IL | V3・V6 |
-- 入口: IS に C0〜C4 (`snd2_test` で caps・open/write/read/close)、IL に L6・L7・V8 (`sndl_test`)。
+- 入口: IS に C0〜C4 (`snd2_test` で caps・open/write/read/close)、IL に L6・V8 (`sndl_test`)。
 | 確かめる事 | 試験 (host、libc 無し) | 変異 (1 つずつ) |
 |---|---|---|
 | FF 固定 → 登録しない・BUSY 固定 → unknown・ID 01h → OPNA・非 01h + timer B → OPN・ID だけで OPN にしない | opn_probe_host (偽のポート) | timer の照合を外す |
@@ -1078,10 +1073,10 @@ int snd2_chip_register(const SndChipBackend *be, void *c, const SND2_DevInfo *i)
 - REVIEWA2.r3 の条件 (タイマの引数の単位): opna_timer_count に µs (t − tm_us) をそのまま渡し、既存の期限の分け方を維持、fm_rate/10⁶ の換算と tm_rem を削除。§7 のタイマの試験の期待時刻は既存の µs の契約から独立に求める。
 
 ## 確定の後の追記 3 (2026-11-09、ユーザーの承認時の指示、PM が反映)
-- **ミキサの層**: ミキサ (`userland/lib/snd/mix.c`、段 L1) をカーネルと HAL ライブラリの上位の部分の間の層として明記する。カーネルの PCM の流れ (`snd2_stream_*`) に書くのは**ミキサだけ**。voice (§7-2)・ソフトの FM 合成器 (L2・追記 2 の SOFT)・MIDI の合成 (L7) はどれもミキサの入力として登録し、ミキサが周波数の変換・音量・パン・飽和の足し算をして 1 本にする。追記 2 §3-3 の「PCM の共有」はこの形 (同じアプリの PCM と合成器がミキサの入力に並ぶ) を指す。カーネルにはミキサを置かない (ユーザー決定) ことは変えない。
+- **ミキサの層**: ミキサ (`userland/lib/snd/mix.c`、段 L1) をカーネルと HAL ライブラリの上位の部分の間の層として明記する。カーネルの PCM の流れ (`snd2_stream_*`) に書くのは**ミキサだけ**。voice (§7-2)・ソフトの FM 合成器 (L2・追記 2 の SOFT) はどれもミキサの入力として登録し、ミキサが周波数の変換・音量・パン・飽和の足し算をして 1 本にする。追記 2 §3-3 の「PCM の共有」はこの形 (同じアプリの PCM と合成器がミキサの入力に並ぶ) を指す。カーネルにはミキサを置かない (ユーザー決定) ことは変えない。
   ```
   互換層 (DS・waveOut・midiOut) / アプリ
-     │ voice・合成器・MIDI (HAL ライブラリの上位)
+     │ voice・合成器 (HAL ライブラリの上位)    MIDI → Host Services
   ┌──┴──────────── ミキサ (mix.c、カーネルの流れの唯一の書き手) ───┐
   └──┬───────────────────────────────────────────────────────────┘
   ═══╪══ KAPI snd2_stream_* (PCM 1 本) ═══ カーネル (ミキサ無し)

@@ -11,7 +11,7 @@ import re
 
 BACKENDS = ('np21w', 'bridge')
 _FIELDS = {'iface', 'root', 'allow-write', 'peer', 'backend', 'frame-endpoint',
-           'operator-endpoint', 'state-dir', 'iso'}
+           'operator-endpoint', 'state-dir', 'iso', 'midi'}
 _MAC = re.compile(r'^[0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5}$')
 
 
@@ -35,10 +35,13 @@ def validate_config(data):
     """Return a validated copy, including the default write policy."""
     if not isinstance(data, dict) or set(data) - _FIELDS:
         raise ValueError('configuration must contain only known fields')
-    missing = _FIELDS - {'allow-write', 'iso'} - set(data)
+    missing = _FIELDS - {'allow-write', 'iso', 'midi'} - set(data)
     if missing:
         raise ValueError('missing fields: ' + ', '.join(sorted(missing)))
     config = dict(data)
+    config.setdefault('midi', False)
+    if not isinstance(config['midi'], bool):
+        raise ValueError('midi must be boolean')
     for field in ('iface', 'root', 'peer', 'backend', 'state-dir'):
         _text(config[field], field)
     # PM 2026-11-14: np21w = NP21/W の NP2NETSOCK が frame-endpoint に接続しに来る、
