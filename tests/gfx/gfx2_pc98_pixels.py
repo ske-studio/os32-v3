@@ -16,5 +16,7 @@ if __name__ == "__main__":
                 16: "PC-98 bound legacy entry: adjacent bits after partial present",
                 17: "PC-98 full flip: bank contents or DP/WP at A4h",
                 18: "planar GET after aliased READBACK",
-                19: "PC-98 foreign present"},
+                19: "PC-98 foreign present", 20: "PC-98 layer setup or raw",
+                21: "PC-98 CLIENT layer", 22: "PC-98 repaint rows",
+                23: "PC-98 masked layer", 24: "PC-98 DP layer"},
                gc_sections=True, cflags=FLAGS)

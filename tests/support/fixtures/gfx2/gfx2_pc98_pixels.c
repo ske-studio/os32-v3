@@ -1,6 +1,7 @@
 #define GFX2_PC98_DEFINE_BASE
 #include "gfx2_pc98_base.inc"
 #include "extended.h"
+#include "layer_private.h"
 #include "display_provider.h"
 #include "gfx_osri.h"
 #include "gfx_osri_view.h"
@@ -407,6 +408,52 @@ static void check_pixels(u32 a, u32 gen, u32 draw, unsigned height)
         pc98_host_exit(8);
 }
 
+static void layered(u32 a, u32 gen, u32 draw)
+{
+    struct pc98_planar_ctx *ctx = pc98_planar_ctx();
+    struct layer_head *h = gfx2_active()->head[0].binding.layers;
+    struct layer_candidate cursor = {.visible=1, .box={0,1,2,1}, .x=0, .y=1, .w=2, .h=1,
+                                     .cursor={.owner=LEDGER_OWNER_KERNEL,.n=1,.bytes=8}};
+    if (!pgalloc_alloc_n_owner(LEDGER_OWNER_KERNEL,1,0,0,0,&cursor.cursor.pfn)) pc98_host_exit(20);
+    h->colors.count = 16;
+    h->colors.logical[1] = 0xff0000;
+    u32 *pixels = P2V(cursor.cursor.pfn << 12);
+    pixels[0] = pixels[1] = 0xffff0000;
+    if (layer_set(h, 1, &cursor, 1000000)) pc98_host_exit(20);
+
+    GFX2_Op fill = {.op=GFX2_OP_FILL, .dst=draw, .dw=640, .dh=ctx->height,
+                    .fg.v=2, .rop=GFX2_ROP_PATCOPY};
+    run_op(a, gen, &fill);
+    snapshot(ctx);
+    unsigned writes = wp_writes;
+    if (gfx2_present(a,0,0,0,16,3) || !same_screen(ctx) || wp_writes != writes)
+        pc98_host_exit(20);
+
+    for (int p = 0; p < 4; ++p) kmemset(bb[p], 0x55, 3 * GFX_BPL);
+    gfx_add_dirty_rect(0, 0, 16, 3);
+    gfx_present_dirty();
+    for (int p = 0; p < 4; ++p)
+        if (ctx->saved[p][GFX_BPL] != 0x55 ||
+            banks[dp][p][GFX_BPL] != (p ? 0x15 : 0xd5)) pc98_host_exit(21);
+    // One CLIENT page pair and one front_row pair for the middle row only.
+    if (wp_writes != writes + 4 || wp != (dp ^ 1)) pc98_host_exit(22);
+
+    if (gfx2_present_draw(a,0,1,1,2,1)) pc98_host_exit(23);
+    for (int p = 0; p < 4; ++p) {
+        u8 base = p == 1 ? 0x75 : 0x15;
+        if (ctx->saved[p][GFX_BPL] != base ||
+            banks[dp][p][GFX_BPL] != ((base & 0x3f) | (p ? 0 : 0xc0))) pc98_host_exit(23);
+    }
+
+    run_op(a, gen, &fill);
+    unsigned back = dp ^ 1;
+    if (gfx2_present_draw(a,0,0,0,640,ctx->height) || dp != back) pc98_host_exit(24);
+    for (int p = 0; p < 4; ++p)
+        if (ctx->saved[p][GFX_BPL] != (p == 1 ? 255 : 0) ||
+            banks[dp][p][GFX_BPL] != (u8[]){0xc0,0x3f,0,0}[p]) pc98_host_exit(24);
+    if (layer_set(h, 1, &(struct layer_candidate){0}, 1000000)) pc98_host_exit(20);
+}
+
 void _start(void)
 {
     u32 a, gen, draw, display;
@@ -450,5 +497,6 @@ void _start(void)
             banks[dp][p][off-1] != neighbor[p] || ctx->saved[p][off] != original[p])
             pc98_host_exit(6);
     if (memcmp(base, (u8[]){0, 0, 0, 0, 8, 4, 2, 1}, 8)) pc98_host_exit(6);
+    layered(a, gen, draw);
     pc98_host_exit(0);
 }

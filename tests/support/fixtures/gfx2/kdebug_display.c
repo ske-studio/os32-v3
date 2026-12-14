@@ -147,6 +147,11 @@ int gfx2_draw_wait(struct gfx2_binding *b) { return 0; }
 struct gfx2_adapter *gfx2_adapter_get(u32 a) { return NULL; }
 void gfx2_adapter_lost(struct gfx2_adapter *a, int held) {}
 
+static struct gfx2_adapter active_adapter;
+struct gfx2_adapter *gfx2_active(void) { return &active_adapter; }
+int layer_rows_hit(const struct layer_head *h, int y0, int y1) { return 0; }
+void layer_compose_row(struct layer_head *h, int x, int y, u32 n, u8 *px) { __builtin_trap(); }
+
 static int transfer(void *ctx, const struct gfx2_rect *r)
 {
     if (++calls == fail) return OS32_ERR_BUSY;

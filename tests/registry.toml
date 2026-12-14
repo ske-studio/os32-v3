@@ -13841,7 +13841,8 @@ x86_seconds = { pc98 = 22 }
 spec = { path = "docs/design/include/gfx_hal.md", section = "G7. カウンタ (DESIGN §8)" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/draw_dirty.c", "sys/platform/pc98/video/planar_present.c", "sdk/rust/os32api/src/gui/types.rs", "sys/kern/module/kdebug_call.c", "sys/include/gfx_measure_wire.h", "userland/ppc/gfx2prob.c", "userland/diag/hal_test.c", "userland/rust/gdi_test/src/lib.rs", "userland/rust/gdi_test/Cargo.toml", "sys/dev/video/geforce/feature5_service.c", "sys/dev/video/geforce/therm.c", "sys/dev/video/geforce/tile.c", "build/programs.mk", "userland/ppc/dispprb.c", "userland/ppc/display_probe_stats.h", "sys/dev/video/geforce/backend_geforce.c", "sys/platform/powermac/platform_mem_stat.h", "tests/input/input_kbd_diag.py", "tests/support/fixtures/input_policy/kbd_diag.c", "sys/platform/pc98/input/kbd.c", "sys/include/kdebug_measure.h", "sys/hal/gfx/gfx_core.c", "sys/hal/gfx/gfx_core_api.inc", "sys/dev/video/trident/accel.c", "sys/dev/video/trident/regs.c", "tests/support/fixtures/gfx2/trident_device_fake.c", "tests/support/fixtures/gfx2/trident_device_fake.h", "tests/support/fixtures/gfx2/kdebug_display.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "sys/dev/video/trident/trident.h"]
+sources = [
+  "sys/hal/gfx/v2/layer_private.h", "sys/hal/gfx/v2/draw_dirty.c", "sys/platform/pc98/video/planar_present.c", "sdk/rust/os32api/src/gui/types.rs", "sys/kern/module/kdebug_call.c", "sys/include/gfx_measure_wire.h", "userland/ppc/gfx2prob.c", "userland/diag/hal_test.c", "userland/rust/gdi_test/src/lib.rs", "userland/rust/gdi_test/Cargo.toml", "sys/dev/video/geforce/feature5_service.c", "sys/dev/video/geforce/therm.c", "sys/dev/video/geforce/tile.c", "build/programs.mk", "userland/ppc/dispprb.c", "userland/ppc/display_probe_stats.h", "sys/dev/video/geforce/backend_geforce.c", "sys/platform/powermac/platform_mem_stat.h", "tests/input/input_kbd_diag.py", "tests/support/fixtures/input_policy/kbd_diag.c", "sys/platform/pc98/input/kbd.c", "sys/include/kdebug_measure.h", "sys/hal/gfx/gfx_core.c", "sys/hal/gfx/gfx_core_api.inc", "sys/dev/video/trident/accel.c", "sys/dev/video/trident/regs.c", "tests/support/fixtures/gfx2/trident_device_fake.c", "tests/support/fixtures/gfx2/trident_device_fake.h", "tests/support/fixtures/gfx2/kdebug_display.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "sys/dev/video/trident/trident.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -13900,6 +13901,7 @@ spec = { path = "docs/design/include/gfx_hal.md", section = "G7. カウンタ (D
 subsystem = "gfx"
 level = "L1"
 sources = [
+  "sys/hal/gfx/v2/layer_private.h",
   "lib/serial_diag.h",
   "sdk/include/os32/os32_generations.h",
   "sdk/include/os32/os32_gfx2.h",
@@ -19516,11 +19518,15 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "詳細5 §2.1 の front_row の出力区間と隣接画素、saved の番号と登録時の必須欄を確認。submit の結果を画素番号から作った plane と比較し、部分確定・全面 flip・OSRI を照合する。"
+expect = "詳細5 §2.1 の標準4面で raw の出力なし、旧 CLIENT の該当行だけの再合成、部分・全面の front と層を含まない saved、front_row の出力区間と隣接画素、saved の番号と登録時の必須欄を確認。submit の結果を画素番号から作った plane と比較し、部分確定・全面 flip・OSRI を照合する。"
 limits = "PC-98 の host I/O 模型で観測する。実機の表示時刻は対象外。"
 gates = ["push", "main"]
 mutations = [
   { id = "native_require_front_row", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/backend_reg.c", old = "!ops->front_row || !v1->native_release", new = "!v1->native_release", fail = "FAIL PC-98 DRAW" },
+  { id = "gfx2_pc98_all_rows", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/layer_present.c", old = "if (!h->base.n && layers == h->current && !layer_rows_hit(h, y, y + 1)) continue;", new = "/* repaint every row */", fail = "FAIL PC-98 repaint rows" },
+  { id = "gfx2_pc98_skip_repaint", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/gfx_vram.c", old = "layer_repaint(h, &(GXRect)", new = "if (0) layer_repaint(h, &(GXRect)", fail = "FAIL PC-98 CLIENT layer" },
+  { id = "gfx2_pc98_saved_layer", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/planar_present.c", old = "if (hit) compose_row(h, ctx->saved, first * 8, y, (last - first + 1) * 8);", new = "if (hit) { compose_row(h, ctx->saved, first * 8, y, (last - first + 1) * 8); ctx->saved[0][y * GFX_BPL + first] = display_planar_plane(0)[y * GFX_BPL + first]; }", fail = "FAIL PC-98 masked layer" },
+  { id = "gfx2_pc98_plain_dp", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/planar_present.c", old = "compose_row(h, ctx->draw, 0, y, GFX_WIDTH);", new = "(void)y;", fail = "FAIL PC-98 DP layer" },
   { id = "pc98_pixels_front_shift", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/planar_present.c", old = "y * GFX_BPL + (x >> 3);", new = "y * GFX_BPL + ((x - 1) >> 3);", fail = "FAIL PC-98 plane bits" },
   { id = "gfxdiag_pc98_owner", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/display.c", old = "context(id, head, 1, &a, &caller)", new = "context(id, head, 0, &a, &caller)", fail = "FAIL PC-98 foreign present" },
   { id = "gfx2_pc98_rows_bit", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/planar_rows.c", old = "0x80u >> (x & 7)", new = "1u << (x & 7)", fail = "FAIL PC-98 plane bits" },
@@ -19539,7 +19545,7 @@ mutations = [
   { id = "gfx2_pc98_legacy_saved", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/gfx_vram.c", old = "if (c) {\n                _memcpy_w", new = "if (0) {\n                _memcpy_w", fail = "FAIL PC-98 bound legacy entry: adjacent bits after partial present" },
   { id = "gfx2_pc98_legacy_scroll", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_scroll.c", old = "if (gfx2_planar_bound()) return;", new = "/* continue into legacy entry */", fail = "FAIL PC-98 bound legacy entry" },
   { id = "gfx2_pc98_legacy_raster", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_present.c", old = "if (gfx2_planar_bound()) return;", new = "/* continue into legacy entry */", fail = "FAIL PC-98 bound legacy entry" },
-  { id = "gfx2_pc98_early_flip", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/planar_present.c", old = "for (int p = 0; p < GVRAM_PLANES; p++)\n            kmemcpy(display_planar_plane(p), ctx->draw[p], bytes);\n        KDEBUG_ACCOUNT(gfx_counters.present_bytes += bytes * GVRAM_PLANES);\n        gfx_vsync_wait();\n        gfx_display_page ^= 1;\n        display_flip_pages(gfx_display_page, gfx_display_page ^ 1);", new = "gfx_vsync_wait();\n        gfx_display_page ^= 1;\n        display_flip_pages(gfx_display_page, gfx_display_page ^ 1);\n        for (int p = 0; p < GVRAM_PLANES; p++)\n            kmemcpy(display_planar_plane(p), ctx->draw[p], bytes);\n        KDEBUG_ACCOUNT(gfx_counters.present_bytes += bytes * GVRAM_PLANES);", fail = "FAIL PC-98 full flip: bank contents or DP/WP at A4h" },
+  { id = "gfx2_pc98_early_flip", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/planar_present.c", old = "for (int p = 0; p < GVRAM_PLANES; p++)\n            kmemcpy(display_planar_plane(p), ctx->draw[p], bytes);\n        KDEBUG_ACCOUNT(gfx_counters.present_bytes += bytes * GVRAM_PLANES);\n        for (int y = 0; y < ctx->height; ++y)\n            if (layer_rows_hit(h, y, y + 1))\n                compose_row(h, ctx->draw, 0, y, GFX_WIDTH);\n        gfx_vsync_wait();\n        gfx_display_page ^= 1;\n        display_flip_pages(gfx_display_page, gfx_display_page ^ 1);", new = "gfx_vsync_wait();\n        gfx_display_page ^= 1;\n        display_flip_pages(gfx_display_page, gfx_display_page ^ 1);\n        for (int p = 0; p < GVRAM_PLANES; p++)\n            kmemcpy(display_planar_plane(p), ctx->draw[p], bytes);\n        KDEBUG_ACCOUNT(gfx_counters.present_bytes += bytes * GVRAM_PLANES);", fail = "FAIL PC-98 full flip: bank contents or DP/WP at A4h" },
   { id = "gfx2_pc98_short_flip", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/planar_present.c", old = " && r->h == ctx->height", new = "/* ignore height */", fail = "FAIL PC-98 full flip" },
 ]
 

@@ -49,6 +49,8 @@ static int repaint(struct layer_head *h, const struct layer_candidate *layers, c
         end = (end + 7) & ~7;
     }
     for (int y = r->y; y < r->y + r->h; ++y) {
+        // Only legacy planar stores already put the base on screen.
+        if (!h->base.n && layers == h->current && !layer_rows_hit(h, y, y + 1)) continue;
         if (h->base.n) kmemcpy(h->row, base(h, x, y), (end - x) * h->cpp);
         else {
             int rc = ops->base_row(h->bind_ctx, x, y, end - x, h->row);

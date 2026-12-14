@@ -9,6 +9,7 @@
 #include "platform_display_fallback.h"
 #include "pc98_video.h"
 #include "planar_native.h"
+#include "../../../hal/gfx/v2/layer_private.h"
 #include "display_restore.h"
 #include "os32_kapi_shared.h"
 #include "splash_raster.h"
@@ -129,6 +130,12 @@ static void _flush_dirty_queue(void)
     if (c) {
         _out(GDC_ACCESS_PAGE, gfx_display_page ^ 1);
         KDEBUG_ACCOUNT(gfx_counters.io_accesses += 2);
+        // front_row restores the back page, so finish all CLIENT stores first.
+        struct layer_head *h = gfx2_active()->head[0].binding.layers;
+        for (i = 0; i < dirty_queue.count; ++i) {
+            const GFX_Rect *r = gfx_dirty_at(&dirty_queue, i);
+            layer_repaint(h, &(GXRect){r->x, r->y, r->w, r->h});
+        }
     }
     GFX_TRACE(GFX_TRACE_FLIP, gfx_counters.commits, 0, vram_scroll_y,
               GFX_WIDTH, gfx_current_height, 0, c ? gfx_display_page : (gfx_flip_enabled ? gfx_display_page ^ 1 : 0));

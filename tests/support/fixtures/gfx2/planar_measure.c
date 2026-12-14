@@ -1,3 +1,4 @@
+#include "v2/layer_private.h"
 #include "gfx_dirty.h"
 #include "gfx_hal.h"
 #include "gfx_present_contract.h"
@@ -6,6 +7,8 @@
 
 int gfx2_planar_bound(void) { return 0; }
 struct gfx2_adapter *gfx2_active(void) { return NULL; }
+
+int layer_repaint(struct layer_head *h, const GXRect *r) { __builtin_trap(); }
 
 enum { ROWS = 2 };
 static u8 client[GVRAM_PLANES][ROWS * GFX_BPL];
