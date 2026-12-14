@@ -161,35 +161,81 @@ def exercise(folder, exe):
 
     remote = folder / "host/new.bin"
 
-    def write(fault, expected=image, rc=1, confirm=crc(image)):
+    def write(fault, expected=image, rc=1, confirm=crc(image), next_crc=crc(updated),
+              serial="ATA-1", sectors="4096"):
         args = ["/host/new.bin"]
         if confirm is not None:
-            args.extend(["--confirm", confirm])
+            args.extend(["--confirm", confirm, next_crc, serial, sectors])
         return run("write", "hdd-"+fault, expected, rc, args=args)
 
-    def restore(fault, expected, rc=1, confirm=crc(updated)):
-        return run("restore", "hdd-"+fault, expected, rc, args=["--confirm", confirm])
+    def restore(fault, expected, rc=1, confirm=crc(updated), serial="ATA-1", sectors="4096"):
+        return run("restore", "hdd-"+fault, expected, rc, args=["--confirm", confirm, serial, sectors])
+
+    def no_backup():
+        if backup.exists() or record.exists():
+            raise Failure("stage2 premature backup")
 
     reset()
-    out = write("preview", rc=0, confirm=None)
-    if f"Current CRC32={crc(image)}".encode() not in out or b"verified" in out:
-        raise Failure("stage2 preview CRC or success")
     remote.write_bytes(new)
+    out = write("preview", rc=0, confirm=None)
+    for field in ("hd0", "serial=ATA-1", "sectors=4096", f"Current CRC32={crc(image)}",
+                  f"New CRC32={crc(updated)}", "Preview only"):
+        if field.encode() not in out or b"verified" in out:
+            raise Failure(f"stage2 preview {field}: {out!r}")
+    no_backup()
+    run("write", "old-cli", image, args=["/host/new.bin", "--confirm", crc(image)])
     for confirm in (crc(updated), "", crc(image)[:7], crc(image)+"0", "0x"+crc(image)):
         write("mismatch", confirm=confirm)
-    for fault in ("denied", "absent", "local", "fd", "hd1", "unmounted", "overlap",
-                  "blank", "sasi", "read", "readonly"):
+    write("new-crc", next_crc=crc(image))
+    write("wrong-serial", serial="ATA-2")
+    write("wrong-sectors", sectors="4097")
+    for sectors in ("4096x", "4294971392", "-4096", " 4096"):
+        write("invalid-sectors", sectors=sectors)
+    for fault in ("denied", "absent", "local", "fd", "hd1", "unmounted", "stale",
+                  "unmeasured", "no-ata", "table-read", "blank", "sasi", "read", "readonly"):
         write(fault)
+    # The mounted OS32 partition itself begins at LBA 17.
+    disk.write_bytes(overlap)
+    write("overlap", overlap)
+    disk.write_bytes(image)
     for size in (8193, 0):
         remote.write_bytes(b"X"*size)
-        write(f"size-{size}")
-    if backup.exists() or record.exists():
-        raise Failure("stage2 premature backup")
+        if b"Invalid stage 2 image" not in write(f"size-{size}"):
+            raise Failure(f"stage2 write hdd-size-{size} missed image size")
+    remote.write_bytes(new+b"!")
+    write("grew")  # stat still returns the approved prefix length
+    remote.write_bytes(new)
+    write("short-image")
+    no_backup()
+
+    # Last slot, C/H/S 0/1/0 = LBA 17 under BIOS 8/17, LBA 34 under ATA 4/34.
+    # Both geometries put the mounted OS32 entry at LBA 1632.
+    def other(source, sector=0, head=1, last=0):
+        table = source.copy()
+        entry = 512 + 15*32
+        table[entry+1] = 0x21
+        struct.pack_into("<BBH", table, entry+8, sector, head, 0)
+        struct.pack_into("<H", table, entry+14, last)
+        return table
+
+    for fault, source in (("other", other(image)), ("bad-head", other(image, head=8)),
+                          ("past-end", other(image, sector=1, last=30))):
+        disk.write_bytes(source)
+        write(fault, source)
+        no_backup()
+    for fault, sector in (("safe", 1), ("invalid", 0), ("unqueried", 0)):
+        reset()
+        disk.write_bytes(other(image, sector))
+        write(fault, other(updated, sector), 0)
+        restore(fault, other(image, sector), 0)
     for size in (1, 8192):
         reset()
         source = b"X"*size
         remote.write_bytes(source)
-        write(f"size-{size}", image[:first]+source.ljust(8192, b"\0")+image[end:], 0)
+        write(f"changed-{size}")
+        no_backup()
+        expected = image[:first]+source.ljust(8192, b"\0")+image[end:]
+        write(f"size-{size}", expected, 0, next_crc=crc(expected))
     remote.write_bytes(new)
     for fault in ("short", "corrupt", "bad-id"):
         reset()
@@ -202,7 +248,15 @@ def exercise(folder, exe):
             f"old CRC32={crc(image)} new CRC32={crc(updated)}".encode() not in out):
         raise Failure("stage2 HDD backup or CRC")
     write("existing", updated, confirm=crc(updated))
+    run("restore", "old-cli", updated, args=["--confirm", crc(updated)])
     restore("mismatch", updated, confirm=crc(image))
+    restore("wrong-serial", updated, serial="ATA-2")
+    restore("wrong-sectors", updated, sectors="4097")
+    disk.write_bytes(other(updated))
+    restore("other", other(updated))
+    disk.write_bytes(updated)
+    if backup.read_bytes() != old or record.read_bytes() != identity:
+        raise Failure("stage2 rejected restore changed backup")
     for fault in ("serial", "capacity", "overlap", "absent", "denied", "corrupt", "bad-id"):
         restore(fault, updated)
     run("restore", "hdd", updated)

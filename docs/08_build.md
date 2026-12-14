@@ -511,26 +511,29 @@ HDD から起動して `ver` で照合しておく。起動できた旧小像と
    行った対照と比較する。下記の救済 FD からも同じ退避物で戻せることを確かめる。
 2. ノートで同一配布物の `hostdrv.tar.gz` を展開し、`hostdrv` の実パスを `H` とする。
    第二段は通常のファイル配備に含まれない。同じビルドの `boot/loader_hdd.bin` を
-   `$H/loader_hdd.bin` に置く（配布 FD 像の `/SYS/LOADER_H.BIN` でも同じ）。
-   長さと末尾をゼロで 8,192 B にした CRC32 をノート側で確認する。既存の
-   `stage2.bin` と `stage2.id` は組で別に保管し、両名を空ける。
+   `$H/s2.bin` に置く（配布 FD 像の `/SYS/LOADER_H.BIN` でも同じ）。
+   rshell の行長に収めるため短い名前を使う。長さ（1〜8,192 B）と末尾をゼロで 8,192 B にした
+   CRC32 をノート側で確認する。既存の `stage2.bin` と `stage2.id` は組で別に保管し、両名を空ける。
    `python3 tools/lanfs_host.py --iface "$IFACE" --root "$H" --allow-write stage2.bin --allow-write stage2.id`
    で配信する。Ra266 で `sfs lan peer` にノートの MAC を設定し、`sfs lan on` で常駐 LAN SerialFS の `/host` を接続する。
-3. ノートの rshell で次の行を実行する。シリアルで指示する場合は
-   `python3 tools/rshell_serial.py --port /dev/ttyUSB0 --sfs-lan --timeout 60 cmd` に続ける。
-   `sfs run` は常駐 LAN の /host を使う。前景で許可される HDD 上の実体を絶対パスで指定する。
+3. ノートの rshell で次の行を実行する。シリアルでは照会・更新・復元とも
+   `python3 tools/rshell_serial.py --port /dev/ttyUSB0 --sfs-lan --timeout 60 cmd 'sfs run …'`
+   のように行全体を 1 引数で渡す。`sfs run` は常駐 LAN の /host を使う。
+   前景で許可される HDD 上の実体を絶対パスで指定する。
 
    ```text
-   sfs run /sbin/install.bin --stage2 hd0 write /host/loader_hdd.bin
+   sfs run /sbin/install.bin --stage2 hd0 write /host/s2.bin
    ```
 
-   表示されたドライブの型名・ATA シリアル・総セクタ数と `Current CRC32` を控える。この段階では
-   退避も書込みもない。対象・範囲・旧新 CRC32・予行結果・復元方法を示し、実機の書込みごとに
-   [D2 の個別承認](CONSTRAINTS.md)を得る。以下の `<旧CRC32>` を表示どおりの 16 進 8 桁で置き換える。
-   キーの入力はない。
+   表示された hd0 の型名・ATA シリアル・総セクタ数と `Current CRC32`（旧値）を控え、
+   `New CRC32`（新値）がノート側で求めた値と一致することを確認する。この段階では退避も書込みもない。
+   対象・範囲・旧新 CRC32・予行結果・復元方法を示し、実機の書込みごとに
+   [D2 の個別承認](CONSTRAINTS.md)を得る。以下の各欄を承認された値で置き換える。
+   CRC32 は 16 進 8 桁、総セクタ数は 10 進。シリアルに空白があれば空白も含めて二重引用符で囲む。
+   一つでも異なると退避前に止まる。キーの入力はない。
 
    ```text
-   sfs run /sbin/install.bin --stage2 hd0 write /host/loader_hdd.bin --confirm <旧CRC32>
+   sfs run /sbin/install.bin --stage2 hd0 write /host/s2.bin --confirm <旧CRC32> <新CRC32> <ATAシリアル> <総セクタ数>
    ```
 
 4. ノートに退避物 2 点があり、退避と識別の照合、`flush ok` または未対応で読み戻し済みの表示、
@@ -538,11 +541,12 @@ HDD から起動して `ver` で照合しておく。起動できた旧小像と
    `ver` の commit・Image CRC・サイズと部品の pair を照合する。起動確認前に大像を配らない。
 5. `INCOMPLETE` や応答途絶なら再起動や更新の再実行をせず、退避物を保持する。
    `No HDD write` ならその回の HDD 書込みはない。書込み後の失敗でまだ操作できる時は、
-   手順 3 の確認値なしの行で**今の** CRC32 を再取得する。大像を配った後なら先に小像と
+   手順 3 の像を配信したまま確認値なしの行で**今の** CRC32 を再取得し、シリアルと総セクタ数を
+   退避時の控えと照合する。大像を配った後なら先に小像と
    その対部品に戻す。復元についても個別承認を得て次を実行する。
 
    ```text
-   sfs run /sbin/install.bin --stage2 hd0 restore --confirm <今のCRC32>
+   sfs run /sbin/install.bin --stage2 hd0 restore --confirm <今のCRC32> <ATAシリアル> <総セクタ数>
    ```
 
    退避物・識別記録の照合と手順 4 の表示、復元後の値が旧 CRC32 に一致することを確認して

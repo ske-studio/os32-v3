@@ -30,7 +30,7 @@ static void init(void) { if (hdd) abort(); }
 static int root_lba(u32 *out)
 {
     if (!hdd) abort();
-    *out = is("overlap") ? 17 : 18;
+    *out = is("overlap") ? 17 : is("stale") ? 18 : 1632;
     return is("unmounted") ? OS32_ERR_NOMOUNT : 0;
 }
 static int present(int drive) { return drive == 0; }
@@ -44,10 +44,18 @@ static int identify(int drive, void *buf)
     return 0;
 }
 
+static int cached_info(int drive, void *buf)
+{
+    if (drive || !hdd) abort();
+    /* Same cylinder size, different LBA for C/H/S 0/1/0. */
+    *(IdeInfo *)buf = (IdeInfo){.heads = 4, .sectors = 34};
+    return is("no-ata") ? -1 : 0;
+}
+
 static int geometry(int drive, HddGeom *hg)
 {
-    if (drive || hdd) abort();
-    *hg = (HddGeom){.bios_queried = !is("unqueried"), .bios_valid = !is("invalid"),
+    if (drive) abort();
+    *hg = (HddGeom){.bios_queried = !is("unqueried"), .bios_valid = !is("invalid") && !is("no-ata"),
                     .bios_cyl = 30, .bios_heads = 8, .bios_spt = 17,
                     .bios_seclen = 512, .bios_da = 0x80};
     return is("unmeasured") ? -1 : 0;
@@ -62,7 +70,8 @@ static int probe(int drive, u32 lba, u32 count, const void *p)
 
 static int read_sector(int drive, u32 lba, void *p)
 {
-    if (hdd && (lba < 2 || lba > 17)) abort();
+    if (hdd && (lba < 1 || lba > 17)) abort();
+    if (lba == 1 && is("table-read")) return -1;
     if (drive || lba >= 4096 || lseek(disk, lba*512, 0) < 0 || read(disk, p, 512) != 512)
         abort();
     if (!writes && lba == 5 && is("read")) return -1;
@@ -112,6 +121,7 @@ static int stat_file(const char *path, OS32_Stat *st)
 {
     int size = file_size(path+1);
     if (size < 0) return OS32_ERR_NOTFOUND;
+    if (is("grew") && !strcmp(path, "/host/new.bin")) size--;
     *st = (OS32_Stat){.st_mode=OS_S_IFREG, .st_size=size};
     return 0;
 }
@@ -130,7 +140,7 @@ static int save(int fd, const void *p, u32 n)
 
 static int load(int fd, void *p, u32 n)
 {
-    int got = read(fd, p, n);
+    int got = read(fd, p, is("short-image") ? n-1 : n);
     if ((is("corrupt") && got == 8192) || (is("bad-id") && got == 32)) ((u8 *)p)[0] ^= 1;
     return got;
 }
@@ -142,7 +152,7 @@ int main(int argc, char **argv)
     KernelAPI api = {.kprintf=capture, .kbd_trygetchar=key, .vfs_devname=devname,
         .hdd_geom_info=geometry, .ide_init=init, .ide_drive_present=present, .ide_identify=identify,
         .ide_read_sector=read_sector, .ide_write_sector=write_sector, .ide_write_sectors=probe,
-        .ide_flush=flush, .hd0_root_lba=root_lba,
+        .ide_flush=flush, .hd0_root_lba=root_lba, .ide_get_info=cached_info, .sys_lseek=lseek,
         .sys_stat=stat_file, .sys_open=open_file, .sys_read=load, .sys_write=save,
         .sys_close=close_file};
     fault = argv[1];

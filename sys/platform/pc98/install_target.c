@@ -160,6 +160,48 @@ static int stage2_fd_layout(KernelAPI *api, const IdeInfo *info)
     return 0;
 }
 
+static int stage2_hdd_layout(KernelAPI *api, u32 total)
+{
+    const u32 end = INST_LOADER_LBA + INST_LOADER_MAX / IH_SECT;
+    u32 base;
+    HddGeom hg;
+    unsigned long heads, spt, start, len;
+    int root;
+
+    if (api->hd0_root_lba(&base) != 0 ||
+        base < end || base >= total ||
+        api->hdd_geom_info(INST_DRIVE, &hg) ||
+        api->ide_read_sector(INST_DRIVE, PC98PT_LBA, ih_lba1))
+        return -1;
+
+    /* bootinfo_part_geom と同じく BIOS 優先。無ければマウント時と同じ
+     * DEV_BLOCK_INFO の既定幾何を使い、先頭の OS32 項目も実際の / と照合する。 */
+    if (hg.bios_queried && hg.bios_valid) {
+        heads = hg.bios_heads;
+        spt = hg.bios_spt;
+    } else {
+        IdeInfo cached;
+        if (api->ide_get_info(INST_DRIVE, &cached)) return -1;
+        heads = cached.heads;
+        spt = cached.sectors;
+    }
+    if (pc98pt_find_os32(ih_lba1, heads, spt, total, &root, &start, &len) != PC98PT_OK ||
+        start != base)
+        return -1;
+
+    for (int i = 0; i < PC98PT_MAX_ENTRIES; i++) {
+        PC98PartEntry entry;
+        if (i == root) continue;
+        if (pc98pt_get(ih_lba1, i, &entry) != PC98PT_OK) return -1;
+        if (pc98pt_entry_empty(&entry)) continue;
+        if (pc98pt_entry_range(&entry, heads, spt, total, &start, &len) != PC98PT_OK)
+            return -1;
+        if (start < end && start + len > INST_LOADER_LBA)
+            return -1;
+    }
+    return 0;
+}
+
 static int stage2_target(KernelAPI *api, IdeInfo *info, int hdd)
 {
     const char *dev = api->vfs_devname("/");
@@ -174,11 +216,7 @@ static int stage2_target(KernelAPI *api, IdeInfo *info, int hdd)
         info->phys_sector_size != IH_SECT || !info->total_sectors)
         return -1;
     if (hdd) {
-        u32 base;
-        if (api->hd0_root_lba(&base) != 0 ||
-            base < INST_LOADER_LBA + INST_LOADER_MAX / IH_SECT ||
-            base >= info->total_sectors)
-            return -1;
+        if (stage2_hdd_layout(api, info->total_sectors)) return -1;
     } else if (stage2_fd_layout(api, info)) return -1;
     api->kprintf(ATTR_WHITE, "hd0 LBA 2..17: %s serial=%s sectors=%u\n",
                  info->model, info->serial, info->total_sectors);
@@ -193,15 +231,20 @@ static int stage2_read_disk(KernelAPI *api, u8 *data)
     return 0;
 }
 
-static int stage2_read_file(KernelAPI *api, const char *path, void *buf, u32 size, int pad)
+enum stage2_file { STAGE2_EXACT, STAGE2_FD_IMAGE, STAGE2_HDD_IMAGE };
+
+static int stage2_read_file(KernelAPI *api, const char *path, void *buf, u32 size,
+                            enum stage2_file kind)
 {
     OS32_Stat st;
     if (api->sys_stat(path, &st) != 0 || (st.st_mode & OS_S_IFMT) != OS_S_IFREG ||
-        !st.st_size || st.st_size > size || (!pad && st.st_size != size))
+        !st.st_size || st.st_size > size || (kind == STAGE2_EXACT && st.st_size != size))
         return -1;
     int fd = api->sys_open(path, KAPI_O_RDONLY);
     if (fd < 0) return -1;
     int n = api->sys_read(fd, buf, st.st_size);
+    /* 配信元が stat と open の間に伸びた場合、先頭だけを採用しない。 */
+    if (kind == STAGE2_HDD_IMAGE && api->sys_lseek(fd, 0, SEEK_END) != (int)st.st_size) n = -1;
     api->sys_close(fd);
     if (n < 0 || (u32)n != st.st_size) return -1;
     for (u32 i = st.st_size; i < size; i++) ((u8 *)buf)[i] = 0;
@@ -236,8 +279,8 @@ static int stage2_backup(KernelAPI *api, const IdeInfo *info, u8 *data, u8 *chec
             stage2_save(api, STAGE2_RECORD, &id, sizeof(id)))
             return -1;
     }
-    if (stage2_read_file(api, STAGE2_BACKUP, data, INST_LOADER_MAX, 0) ||
-        stage2_read_file(api, STAGE2_RECORD, &saved, sizeof(saved), 0) ||
+    if (stage2_read_file(api, STAGE2_BACKUP, data, INST_LOADER_MAX, STAGE2_EXACT) ||
+        stage2_read_file(api, STAGE2_RECORD, &saved, sizeof(saved), STAGE2_EXACT) ||
         (!restore && !ih_memeq(data, check, INST_LOADER_MAX)))
         return -1;
     /* 復元時は書きかけの第二段を識別に使わない。 */
@@ -258,7 +301,22 @@ static int stage2_confirm(const char *text, u32 crc)
     return !text[8];
 }
 
-int platform_install_stage2(KernelAPI *api, int restore, const char *image, const char *confirm)
+/* %u の表示と同じ桁だけを比較し、入力の数値変換での桁あふれを避ける。 */
+static int stage2_sectors(const char *text, u32 sectors)
+{
+    char digits[10];
+    int n = 0;
+    do {
+        digits[n++] = '0' + sectors % 10;
+        sectors /= 10;
+    } while (sectors);
+    while (n)
+        if (*text++ != digits[--n]) return 0;
+    return !*text;
+}
+
+int platform_install_stage2(KernelAPI *api, int restore, const char *image,
+                            const Stage2Confirm *confirm)
 {
     static u8 data[INST_LOADER_MAX], check[INST_LOADER_MAX], backup[INST_LOADER_MAX];
     int hdd = image || confirm;
@@ -277,16 +335,24 @@ int platform_install_stage2(KernelAPI *api, int restore, const char *image, cons
     if (hdd) {
         current = stage2_crc(check);
         api->kprintf(ATTR_WHITE, "Current CRC32=%08x\n", current);
+        u32 next = 0;
+        if (image) {
+            if (stage2_read_file(api, image, data, INST_LOADER_MAX, STAGE2_HDD_IMAGE)) {
+                api->kprintf(ATTR_RED, "%s", "Invalid stage 2 image.\n");
+                goto refused;
+            }
+            next = stage2_crc(data);
+            api->kprintf(ATTR_WHITE, "New CRC32=%08x\n", next);
+        }
         if (!confirm) {
             api->kprintf(ATTR_WHITE, "%s", "Preview only. Nothing written.\n");
             return 0;
         }
-        if (!stage2_confirm(confirm, current)) {
-            api->kprintf(ATTR_RED, "%s", "Expected --confirm with the current CRC32.\n");
-            goto refused;
-        }
-        if (image && stage2_read_file(api, image, data, INST_LOADER_MAX, 1)) {
-            api->kprintf(ATTR_RED, "%s", "Invalid stage 2 image.\n");
+        if (!stage2_confirm(confirm->current, current) ||
+            (image && !stage2_confirm(confirm->next, next)) ||
+            !target_streq(confirm->serial, info.serial) ||
+            !stage2_sectors(confirm->sectors, info.total_sectors)) {
+            api->kprintf(ATTR_RED, "%s", "CRC32 or drive identity mismatch.\n");
             goto refused;
         }
     }
@@ -297,7 +363,7 @@ int platform_install_stage2(KernelAPI *api, int restore, const char *image, cons
     }
     if (!hdd) {
         if (!restore) {
-            if (stage2_read_file(api, SRC_LOADER_H, data, INST_LOADER_MAX, 1)) {
+            if (stage2_read_file(api, SRC_LOADER_H, data, INST_LOADER_MAX, STAGE2_FD_IMAGE)) {
                 api->kprintf(ATTR_RED, "%s", "Invalid " SRC_LOADER_H ". No HDD write.\n");
                 return 1;
             }
@@ -341,7 +407,7 @@ refused:
 failed:
     if (hdd)
         api->kprintf(ATTR_RED, "%s", "INCOMPLETE. Keep backup. Recheck CRC32 with write FILE without --confirm, then use "
-                     "install --stage2 hd0 restore --confirm <current CRC32> or rescue FD.\n");
+                     "install --stage2 hd0 restore --confirm <current CRC32> <serial> <sectors> or rescue FD.\n");
     else
         api->kprintf(ATTR_RED, "%s", "INCOMPLETE. Keep rescue FD and backup. Use --stage2 hd0 restore.\n");
     return 1;

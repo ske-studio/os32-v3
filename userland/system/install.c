@@ -564,18 +564,24 @@ int __cdecl main(int argc, char **argv, KernelAPI *api)
                 return platform_install_stage2(api, 0, NULL, NULL);
             if (str_eq(argv[3], "restore")) {
                 if (argc == 4) return platform_install_stage2(api, 1, NULL, NULL);
-                if (argc == 6 && argv[4] && str_eq(argv[4], "--confirm") && argv[5])
-                    return platform_install_stage2(api, 1, NULL, argv[5]);
+                if (argc == 8 && argv[4] && str_eq(argv[4], "--confirm") &&
+                    argv[5] && argv[6] && argv[7]) {
+                    Stage2Confirm confirm = {argv[5], NULL, argv[6], argv[7]};
+                    return platform_install_stage2(api, 1, NULL, &confirm);
+                }
             }
             if (str_eq(argv[3], "write") && argc >= 5 && argv[4] && argv[4][0]) {
                 if (argc == 5) return platform_install_stage2(api, 0, argv[4], NULL);
-                if (argc == 7 && argv[5] && str_eq(argv[5], "--confirm") && argv[6])
-                    return platform_install_stage2(api, 0, argv[4], argv[6]);
+                if (argc == 10 && argv[5] && str_eq(argv[5], "--confirm") &&
+                    argv[6] && argv[7] && argv[8] && argv[9]) {
+                    Stage2Confirm confirm = {argv[6], argv[7], argv[8], argv[9]};
+                    return platform_install_stage2(api, 0, argv[4], &confirm);
+                }
             }
         }
         api->kprintf(ATTR_RED, "%s", "Usage: install --stage2 hd0 update|restore (rescue FD)\n"
-                     "       install --stage2 hd0 write FILE [--confirm CRC32]\n"
-                     "       install --stage2 hd0 restore --confirm CRC32\n");
+                     "       install --stage2 hd0 write FILE [--confirm OLDCRC NEWCRC SERIAL SECTORS]\n"
+                     "       install --stage2 hd0 restore --confirm CRC32 SERIAL SECTORS\n");
 #else
         api->kprintf(ATTR_RED, "%s", "Stage 2 maintenance is unavailable.\n");
 #endif
