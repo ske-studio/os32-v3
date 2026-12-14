@@ -46,5 +46,9 @@ opt-level = "s"
 lto = true
 panic = "abort"
 
+# Keep the LTO output independent of which codegen unit is selected.
+[profile.release.package.gshell]
+codegen-units = 1
+
 [profile.dev]
 panic = "abort"

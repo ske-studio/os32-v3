@@ -55,6 +55,23 @@ def check_target(args):
                              % (value, target, spec))
 
 
+def compile_crate(compiler, args, out, suffix):
+    # extra-filename also prefixes archive members and enters Rust metadata.
+    # Give rustc a private output directory, then restore Cargo's cache names
+    # for all outputs, including simultaneous staticlib and rlib builds.
+    with tempfile.TemporaryDirectory(dir=out) as td:
+        args[args.index('--out-dir') + 1] = td
+        args[args.index('extra-filename=' + suffix)] = 'extra-filename='
+        result = subprocess.run([compiler, *args], text=True, capture_output=True)
+        if not result.returncode:
+            for path in pathlib.Path(td).iterdir():
+                dest = out / (path.stem + suffix + path.suffix)
+                path.replace(dest)
+                # Cargo consumes rustc's JSON artifact notifications.
+                result.stderr = result.stderr.replace(str(path), str(dest))
+        return result
+
+
 def main():
     compiler, *args = sys.argv[1:]
     check_target(args)
@@ -70,25 +87,30 @@ def main():
                 data = json.loads(record.read_text())
                 if data['generations'] != GEN or data['sha256'] != digest(dep):
                     raise SystemExit(f'rustc_stamp: stale crate before LTO: {dep}')
+    out = pathlib.Path(args[args.index('--out-dir') + 1])
+    crate = args[args.index('--crate-name') + 1]
+    suffix = next((a.split('=',1)[1] for a in args if a.startswith('extra-filename=')), '')
     # Cargo hashes absolute paths for dependencies outside a workspace. Keep its
     # cache filenames, but give in-tree target crates a relocatable symbol identity.
     root = os.environ.get('OS32_SOURCE_ROOT')
     manifest = pathlib.Path(os.environ.get('CARGO_MANIFEST_DIR', '.'))
-    if root and manifest.is_relative_to(root) and '--target' in args:
+    local = root and manifest.is_relative_to(root) and '--target' in args
+    if local:
         identity = [os.environ['CARGO_PKG_NAME'], os.environ['CARGO_PKG_VERSION'],
                     pathlib.Path(args[args.index('--target') + 1]).name]
         identity.extend(args[i + 1] for i, arg in enumerate(args) if arg == '--cfg')
         for i, arg in enumerate(args):
             if arg.startswith('metadata=') and args[i - 1] == '-C':
                 args[i] = 'metadata=' + json.dumps(identity)
-    result = subprocess.run([compiler, *args], text=True, capture_output=True)
+    kinds = {args[i + 1] for i, arg in enumerate(args[:-1]) if arg == '--crate-type'}
+    if local and suffix and kinds and kinds <= {'lib', 'rlib', 'staticlib'}:
+        result = compile_crate(compiler, args, out, suffix)
+    else:
+        result = subprocess.run([compiler, *args], text=True, capture_output=True)
     if result.returncode:
         sys.stdout.write(result.stdout)
         sys.stderr.write(result.stderr)
         return result.returncode
-    out = pathlib.Path(args[args.index('--out-dir') + 1])
-    crate = args[args.index('--crate-name') + 1]
-    suffix = next((a.split('=',1)[1] for a in args if a.startswith('extra-filename=')), '')
     for archive in list(out.glob('lib' + crate + suffix + '.rlib')) + list(out.glob('lib' + crate + suffix + '.a')):
         records = []
         with tempfile.TemporaryDirectory(prefix='os32-rust-') as td:
