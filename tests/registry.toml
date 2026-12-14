@@ -16280,10 +16280,11 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "詳細5 §2.1 の DIRECT で発行前の拒否、故障、prefix の採用、2 head の COPY を照合。発行故障・予約放棄・束末 kick の戻りと fence、別の束の CPU 読み書きの待ちと画素"
+expect = "詳細5 §2.1 の DIRECT で発行前の拒否、故障、prefix の採用、2 head の COPY を照合。発行故障・予約放棄・束末 kick の戻りと fence、別の束の CPU 読み書きの待ちと画素begin の書戻し失敗でも発行 0・finish 1 回。"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_direct_begin_failure", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "if (rc) goto finish;", new = "if (rc) { direct.nheads = 0; goto finish; }", fail = "FAIL direct finish count" },
   { id = "gfx2_direct_skip_source", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "if (!e->src) continue;", new = "if (e->dst || !e->src) continue;", fail = "FAIL direct copy" },
   { id = "gfx2_direct_discard_prefix", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/layer_direct.c", old = "if (!d->nheads || (rc && rc != OS32_ERR_INVAL && rc != OS32_ERR_NOSYS))", new = "if (!d->nheads || rc)", fail = "FAIL direct prefix" },
   { id = "gfx2_direct_capture_lost", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/layer_direct.c", old = "    if (!d->nheads ||", new = "    if (rc == OS32_ERR_IO) capture(&d->heads[0]);\n    if (!d->nheads ||", fail = "FAIL direct fault" },
@@ -21497,10 +21498,11 @@ sources = ["sys/hal/gfx/v2/layer_direct.c",
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "詳細5 §2.1 の front_row の出力区間と隣接画素を確認。公開の DRAW 取得・submit・部分 present・色照会・leave で、選択した窓の画素、独立した DRAW、同期窓が外れた区間の再提示、DAC の成分を照合する。"
+expect = "詳細5 §2.1 の front_row の出力区間と隣接画素を確認。公開の DRAW 取得・submit・部分 present・色照会・leave で、選択した窓の画素、独立した DRAW、同期窓が外れた区間の再提示、DAC の成分を照合する。SHADOW の DISPLAY は raw present で front と B を更新。"
 limits = "ポート・MMIO・ページ・CPU の時間は host の模型。実機・統合ゲストの表示は対象外。"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_direct_shadow", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/layer_direct.c", old = "mode == GFXSYNC_SHADOW", new = "0", fail = "FAIL SHADOW raw present" },
   { id = "pegc_draw_front_shift", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/pegc_draw.c", old = "sync, x, y, n, 1, in, n", new = "sync, x - 1, y, n, 1, in, n", fail = "FAIL PEGC first bind" },
   { id = "pegc_uncleared_draw", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/pegc_draw.c", old = "kmemset(pixels, 0, DRAW_BYTES);", new = "/* keep old page contents */", fail = "FAIL PEGC first bind" },
   { id = "pegc_wrong_pitch", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/pegc_draw.c", old = "src, PEGC_PITCH);", new = "src, r->w);", fail = "FAIL PEGC partial pixels" },
@@ -22058,10 +22060,11 @@ sources = ["sys/hal/gfx/v2/layer_direct.c",
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "DIRECT の DISPLAY への FILL と R・RW lock の画素も確認。詳細5 §2.1 の front_row の出力区間と隣接画素を確認。Trident の公開 DRAW・異寸法切替・部分確定・親復帰・解除失敗と回復を、実際のモジュール表と台帳の configure を通して検査する。"
+expect = "DIRECT の DISPLAY への FILL と R・RW lock の画素も確認。詳細5 §2.1 の front_row の出力区間と隣接画素を確認。Trident の公開 DRAW・異寸法切替・部分確定・親復帰・解除失敗と回復を、実際のモジュール表と台帳の configure を通して検査する。slot 359 の MASKED_ROP 後も R・RW lock で画素を保持。"
 limits = "ポート、VRAM、ページ台帳の下位操作、解除と故障の注入は host 模型。SDK・WM の操作列と実機の発色は対象外。"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_direct_masked", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended_2d.c", old = "if (direct.nheads)\n        rc = layer_direct_finish", new = "if (0)\n        rc = layer_direct_finish", fail = "FAIL DIRECT masked fill and lock" },
   { id = "trident_draw_front_shift", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "r = {x, y, n, 1}", new = "r = {x - 1, y, n, 1}", fail = "FAIL Trident bind" },
   { id = "gfx2_draw_short_row", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/plan_actual.c", old = "o->sw) * fmt.cpp", new = "o->sw) * (binding ? 1 : fmt.cpp)", fail = "FAIL packed DRAW last row permissions" },
   { id = "gfx2_draw_clip_bytes", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "(r.x - op->dx) * fmt.cpp", new = "(r.x - op->dx)", fail = "FAIL packed DRAW pixels and guards" },

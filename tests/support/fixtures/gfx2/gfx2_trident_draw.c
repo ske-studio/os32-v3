@@ -1,5 +1,6 @@
 #include "layer_private.h"
 #include "extended.h"
+#include "os32_gfx2_ext2d.h"
 #define GFX2_PC98_DEFINE_BASE
 #include "gfx2_pc98_base.inc"
 #include "trident_device_fake.h"
@@ -551,6 +552,15 @@ void _start(void)
             *(u8 *)s->staging != 0x57 || gfx2_unlock(display) ||
             gfx2_lock(display, 0, &va, &pitch) || gfx2_unlock(display) ||
             *front != 0x57) pc98_host_exit(26);
+        GFX2_MaskedRop *masked = (GFX2_MaskedRop *)user_ok;
+        *masked = (GFX2_MaskedRop){.h={GFX2_EXT_MASKED_ROP, sizeof(*masked)},
+                                   .op=fill, .planemask=0xff};
+        masked->op.fg.v = 0x63;
+        if (gfx2_extended(a, gen, &masked->h) || *front != 0x63 ||
+            gfx2_lock(display, GFX2_LOCK_READONLY, &va, &pitch) ||
+            *(u8 *)s->staging != 0x63 || gfx2_unlock(display) ||
+            gfx2_lock(display, 0, &va, &pitch) || gfx2_unlock(display) ||
+            *front != 0x63) pc98_host_exit(27);
         check_lock(a, display, raw, m.id);
         /* A failed unlock retires this alias. Recreate the raw pair on re-entry. */
         if (gfx_leave_for(owner, a) || gfx_enter_for(owner, 1, &a, &gen) ||

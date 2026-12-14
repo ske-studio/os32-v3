@@ -123,6 +123,7 @@ static int dependency(int write, int fault)
 static struct layer_head layers[2];
 static u8 base[2][PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
 static u8 rows[2][2];
+static int fail_front;
 static unsigned begins, finishes, paints;
 
 int __real_layer_direct_begin(struct layer_direct *, u32);
@@ -141,6 +142,7 @@ int __wrap_layer_direct_finish(struct layer_direct *d, int rc, u32 f, u32 dl)
 static int front(void *ctx, int x, int y, u32 n, const void *data)
 {
     ++paints;
+    if (fail_front) return OS32_ERR_IO;
     kmemcpy((u8 *)ctx + x, data, n);
     return 0;
 }
@@ -181,6 +183,11 @@ static int direct_batch(void)
     if (gfx2_submit(0, ops, 1, 1, &done, &f) != OS32_ERR_BUSY || done ||
         begins || finishes || emits) return 10;
 
+    scans(1);
+    fail_front = 1;
+    if (gfx2_submit(0, ops, 1, 1, &done, &f) != OS32_ERR_IO || done ||
+        begins != 1 || finishes != 1 || emits) return 11;
+    fail_front = 0;
     ops[1] = fill;
     for (int fault = 0; fault < 4; ++fault) {
         a = scans(1);

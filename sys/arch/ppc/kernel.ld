@@ -57,6 +57,9 @@ SECTIONS
     __kernel_file_end = .;
     .bss ALIGN(PM_KERNEL_PAGE_SIZE) (NOLOAD) : {
         __bss_start = .;
+        /* Only vectors fit after info in link-sh. Group DMA pools
+           to avoid separate 64 KiB alignment gaps. */
+        *(.bss.info) *kernel_vectors.o(.bss) *(.bss.pool)
         *(.bss .bss.* .sbss .sbss.*) *(COMMON)
         /* Use the BSS tail before the page-aligned fixed ledger. */
         *(.ledger_resources)

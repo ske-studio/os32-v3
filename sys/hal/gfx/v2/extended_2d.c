@@ -1,4 +1,5 @@
 #include "extended.h"
+#include "layer_private.h"
 #include "gfx2_sw.h"
 #include "os32_gfx2_ext2d.h"
 #include "kstring.h"
@@ -301,6 +302,18 @@ int gfx2_ext_2d(const struct gfx2_ext_caller *caller, struct gfx2_adapter *a,
     struct gfx2_ext_exec r;
     int rc = gfx2_plan_ext(a, &local.h, &planner, caller->access.origin == CALLER_USER, &r);
     if (rc || r.ex.plan.route == ROUTE_NONE) return rc;
+    struct layer_direct direct;
+    direct.nheads = 0;
+    rc = layer_direct_add(&direct, r.ex.dst, &r.ex.clip, GFX2_CPU_W);
+    if (rc) return rc;
+    for (unsigned role = 0; role < 2; ++role) {
+        struct gfx2_surf *input = role ? r.aux : r.ex.src;
+        if (!input) continue;
+        struct gfx2_rect rect;
+        gfx2_band_rect(&r, &r.ex.plan, role, &r.ex.clip, &rect);
+        rc = layer_direct_add(&direct, input, &rect, GFX2_CPU_R);
+        if (rc) return rc;
+    }
     struct gfx2_need need = {0};
     struct gfx2_work work;
     gfx2_need_add(&need, &r.ex.plan);
@@ -309,7 +322,10 @@ int gfx2_ext_2d(const struct gfx2_ext_caller *caller, struct gfx2_adapter *a,
     struct native_changes changed = {0};
     if (r.ex.plan.put == EDGE_ROWS)
         changed = (struct native_changes){&a->head[r.ex.dst->head].binding, gfx2_dirty_mark};
-    rc = gfx2_run_sync(a, &r, &work, changed.rect ? &changed : NULL);
+    if (direct.nheads) rc = layer_direct_begin(&direct, EXT_WAIT_US);
+    if (!rc) rc = gfx2_run_sync(a, &r, &work, changed.rect ? &changed : NULL);
+    if (direct.nheads)
+        rc = layer_direct_finish(&direct, rc, a->fence.issued, EXT_WAIT_US);
     gfx2_work_free(&work);
     return rc;
 }

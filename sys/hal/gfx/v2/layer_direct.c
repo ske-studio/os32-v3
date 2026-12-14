@@ -24,6 +24,10 @@ int layer_direct_add(struct layer_direct *d, struct gfx2_surf *s,
     if (s->role == GFX2_ROLE_DRAW || !layer_scan_head(a, s, ~0u, &i)) return 0;
     struct layer_head *h = a->head[i].binding.layers;
     if (!h) return 0;
+    /* SHADOW commits the RAM alias to front and B at raw present. */
+    GfxSyncCtx *ctx;
+    u32 mode;
+    if (!gfx2_sync_get(a, i, &ctx, &mode) && mode == GFXSYNC_SHADOW) return 0;
     if (h->locked_surf) return OS32_ERR_BUSY;
     u32 n = 0;
     while (n < d->nheads && d->heads[n].head != h) ++n;

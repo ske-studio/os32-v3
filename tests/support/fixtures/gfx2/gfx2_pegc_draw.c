@@ -300,6 +300,13 @@ void _start(void)
         for (int x = 0; x < 2; ++x)
             if (front[(3+y)*PEGC_PITCH+19+x] != data[y*5+x]) pc98_host_exit(7);
     present_clean(a, 7);
+    GFX2_Op fill = {.op=GFX2_OP_FILL, .dst=display, .dw=1, .dh=1,
+                    .fg.v=0x57, .rop=GFX2_ROP_PATCOPY};
+    u8 old_base = confirmed[0];
+    if (gfx2_submit(a, &fill, 1, gen, &done, &fence) || done != 1 ||
+        client[0] != 0x57 || front[0] != 0xa7 || confirmed[0] != old_base ||
+        gfx2_present(a, 0, 0, 0, 1, 1) || front[0] != 0x57 || confirmed[0] != 0x57)
+        pc98_host_exit(19);
     u32 colors[256];
     if (gfx2_palette_get(a, 0, 256, colors)) pc98_host_exit(13);
     for (u32 i = 0; i < 256; ++i)

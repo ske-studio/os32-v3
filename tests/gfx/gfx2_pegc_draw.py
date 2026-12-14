@@ -21,5 +21,6 @@ if __name__ == "__main__":
                 11: "PEGC fixed mode or DRAW role", 12: "PEGC fixed EDID",
                 13: "PEGC initial DAC", 14: "PEGC window copy",
                 15: "PEGC sparse MONO", 16: "PEGC keyed COPY",
-                17: "PEGC overlapping COPY", 18: "PEGC DRAW to surface"},
+                17: "PEGC overlapping COPY", 18: "PEGC DRAW to surface",
+                19: "SHADOW raw present"},
                gc_sections=True, cflags=[*FLAGS, "-DPEGC_HOST_DRAW", "-Wl,--wrap=gfxsync_write_rows"])
