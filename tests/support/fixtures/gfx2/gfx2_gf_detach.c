@@ -75,3 +75,5 @@ __typeof__(gfx_flip_enabled) gfx_flip_enabled;
 __typeof__(gfx_display_page) gfx_display_page;
 i32 debug_probe_unregister(struct module_handle handle){__builtin_trap();}
 int geforce_tick_bind(void (*poll)(void *),void *arg){return 0;}
+
+int pgalloc_free_n_owner(u32 owner, u32 pfn, int n) { __builtin_trap(); }

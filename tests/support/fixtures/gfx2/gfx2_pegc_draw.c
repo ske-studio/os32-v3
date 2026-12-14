@@ -307,6 +307,6 @@ void _start(void)
     sparse(a, gen, draw, 1);
     copy_area(a, gen, draw);
     unsigned frees = page_frees;
-    if (gfx_leave_for(owner, a) || page_frees != frees + 1) pc98_host_exit(9);
+    if (gfx_leave_for(owner, a) || page_frees != frees + 2) pc98_host_exit(9);
     pc98_host_exit(0);
 }

@@ -33,6 +33,8 @@ struct native_ops {
     int (*rows)(void *ctx, u32 write, const struct gfx2_rect *r, u8 *p, u32 pitch);
     int (*present)(void *ctx, const struct gfx2_rect *r);
     int (*palette)(void *provider, u32 first, u32 count, const u32 *effective_rgb);
+    int (*base_row)(void *ctx, int x, int y, u32 n, void *out);
+    int (*front_row)(void *ctx, int x, int y, u32 n, const void *in);
 };
 
 struct gfx2_binding {
@@ -42,6 +44,7 @@ struct gfx2_binding {
     u32 generation, mode_id;
     u8 *dirty;
     struct gfx2_surf *backing;   /* owned by HAL */
+    struct layer_head *layers;
 };
 
 int gfx2_draw_wait(struct gfx2_binding *b);

@@ -149,6 +149,7 @@ typedef struct GfxBackend {
     void (*native_release)(void *ctx);
     const struct gfx2_video_hw_ops *video_hw;
     u32 video_pci_id;  /* device:vendor */
+    const struct layer_io *layers;
 } GfxBackend;
 
 static inline const GfxMode *gfx_mode_pick(const GfxBackend *be, int legacy200)

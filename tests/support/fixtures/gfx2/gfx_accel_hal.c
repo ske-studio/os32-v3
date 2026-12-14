@@ -232,7 +232,8 @@ void _start(void)
     /* GFX_LIB2_D4_DESIGN 4b-3 appends a pointer and a u32 to the v1 layout. */
     CHECK(__builtin_offsetof(GfxBackend, video_hw) == 168);
     CHECK(__builtin_offsetof(GfxBackend, video_pci_id) == 172);
-    CHECK(sizeof(GfxBackend) == 176 && sizeof(GfxDirectOps) == 24);
+    CHECK(__builtin_offsetof(GfxBackend, layers) == 176);
+    CHECK(sizeof(GfxBackend) == 180 && sizeof(GfxDirectOps) == 24);
     CHECK(backend.policy == GFX_POLICY_SHADOW && !backend.direct_ops && !backend.direct_ok);
     CHECK(gfx_hw_submit(&cmd, 1, 0, &done) == OS32_ERR_NOSYS);
     CHECK(done == 0);

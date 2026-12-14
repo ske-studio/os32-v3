@@ -43,6 +43,7 @@ def settle_case(case, result):
         17: "PC-98 DRAW binding: NOSYS with zero allocations and unchanged display",
         18: "PC-98 DRAW binding: same-mode bind OUT sequence",
         19: "PC-98 DRAW binding: plane mismatch after first partial present",
+        21: "PC-98 layer allocation failure changed mode or palette",
         20: "PC-98 DRAW binding: first bind NOSPC changed the display",
     })
 

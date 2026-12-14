@@ -15,6 +15,7 @@
     "sys/dev/video/geforce/gf1_test.h",
     "sys/dev/video/geforce/diag/gfinit_bus.h",
     "sys/include/debug_probe.h",
+    "sys/hal/gfx/v2/layer_private.h",
     "sys/hal/gfx/v2/draw_bind.h",
     "sys/hal/gfx/v2/video.h"
   ],

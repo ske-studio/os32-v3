@@ -34,11 +34,11 @@ UNITS = [
     "sys/hal/gfx/gfx_present.c", "sys/hal/gfx/gfx_dirty.c", "sys/hal/gfx/gfx_scroll.c",
     "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/surface.c",
     "sys/hal/gfx/v2/enum.c", "sys/hal/gfx/v2/display.c",
-    "sys/hal/gfx/v2/session_palette.c", "sys/hal/gfx/v2/draw_bind.c", "sys/hal/gfx/v2/draw_dirty.c",
+    "sys/hal/gfx/v2/session_palette.c", "sys/hal/gfx/v2/draw_bind.c", "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/draw_dirty.c",
     "sys/hal/gfx/v2/modeset.c", "sys/hal/gfx/v2/v1_bridge.c",
     "sys/hal/gfx/v2/lock.c", "sys/kern/exec/appslot.c", "sys/kern/kstring_c.c",
 ]
-FLAGS = ["-D__cdecl=", "-fdata-sections", "-Itests/support/fixtures/input_policy"]
+FLAGS = ["-Wl,--wrap=layer_head_new", "-D__cdecl=", "-fdata-sections", "-Itests/support/fixtures/input_policy"]
 
 
 def verify(config):

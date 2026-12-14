@@ -113,8 +113,11 @@ static unsigned draw_pages;
 static u8 draw_memory[sizeof(scratch)] __attribute__((aligned(PAGE_SIZE)));
 static u32 next_page;
 static u32 live[sizeof(scratch)/PAGE_SIZE];
+int __real_pgalloc_alloc_n_owner(u32,int,u32,u32,u32,u32 *);
+int __real_pgalloc_free_n_owner(u32,u32,int);
 int __wrap_pgalloc_alloc_n_owner(u32 who,int n,u32 first,u32 end,u32 flags,u32 *pfn)
 {
+    if (taking_layer) return __real_pgalloc_alloc_n_owner(who,n,first,end,flags,pfn);
     if (!capacity || (u32)n>capacity-next_page) return 0;
     live[next_page]=who;
     *pfn=V2P(draw_memory)/PAGE_SIZE+next_page;
@@ -123,6 +126,8 @@ int __wrap_pgalloc_alloc_n_owner(u32 who,int n,u32 first,u32 end,u32 flags,u32 *
 }
 int __wrap_pgalloc_free_n_owner(u32 who,u32 pfn,int n)
 {
+    for (unsigned j=0; j<4; ++j) if (P2V(pfn*PAGE_SIZE)==bases[j])
+        return __real_pgalloc_free_n_owner(who,pfn,n);
     u32 i=pfn-V2P(draw_memory)/PAGE_SIZE;
     check(i<next_page && live[i]==who,"GF backing owner");
     live[i]=0; draw_pages-=n;

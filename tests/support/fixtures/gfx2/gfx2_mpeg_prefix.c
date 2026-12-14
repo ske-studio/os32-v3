@@ -13,9 +13,14 @@ int gfx_fullscreen_owner(void) { return 0; }
 struct ledger_surface ledger_surfaces[LEDGER_MAX_SURFACES];
 int vram_scroll_y, gfx_flip_enabled, gfx_scroll_page;
 int gfx_reinit_surface_roles(int finish, int display_only) { __builtin_trap(); }
+#include "layer_private.h"
+static struct layer_head layer;
+static u8 layer_row[16 * 6];
 static u8 dirty_storage[20];
 void *kzalloc(u32 bytes)
 {
+    if (bytes == sizeof(layer)) return kmemset(&layer, 0, bytes);
+    if (bytes == sizeof(layer_row)) return kmemset(layer_row, 0, bytes);
     if (bytes != sizeof(dirty_storage)) __builtin_trap();
     return kmemset(dirty_storage, 0, bytes);
 }

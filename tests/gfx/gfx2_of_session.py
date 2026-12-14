@@ -15,7 +15,7 @@ SOURCES = [
     "lib/divdi3.c", "sys/kern/exec/appslot.c", "sys/kern/kstring_c.c",
     *[f"sys/hal/gfx/{name}.c" for name in ("gfx_present", "gfx_dirty", "gfx_scroll")],
     *[f"sys/hal/gfx/v2/{name}.c" for name in (
-        "session", "surface", "enum", "display", "session_palette", "draw_bind",
+        "session", "surface", "enum", "display", "session_palette", "draw_bind", "layer_head",
         "draw_dirty", "modeset", "v1_bridge", "lock", "palette_state", "submit", "transfer_rows", "extended_2d", "plan_actual", "format",
         "sw_fill", "sw_copy", "sw_mono", "sw_ckey", "sw_rop", "sw_readback", "sw_hostdata",
         "sw_table", "sw_line", "sw_stretch", "sw_alpha", "sw_rop4", "window_copy", "caps", "fence", "backend_reg", "vram_heap", "sysmem")],

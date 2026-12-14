@@ -1,4 +1,5 @@
 /* HAL v2 fence and CPU synchronization. */
+#include "layer_private.h"
 #include "gfx2_int.h"
 #include "arch_cpu.h"
 #include "gfx_policy.h"
@@ -31,6 +32,7 @@ void gfx2_adapter_lost(struct gfx2_adapter *a, int held)
     }
     a->state = GFX2_AD_LOST;
     a->gen++;
+    gfx2_layer_lost(a);
     for (i = 0; i < GFX2_MAX_SURFACES; i++) {
         struct gfx2_surf *s = &gfx2_surfs[i];
         if (s->state != GFX2_ST_FREE && s->adapter == a->index && s->last_write &&

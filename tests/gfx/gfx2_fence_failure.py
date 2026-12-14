@@ -7,7 +7,7 @@ from tests.support.gfx2_host import host_check
 
 
 if __name__ == "__main__":
-    host_check("gfx2_fence", ["sys/hal/gfx/v2/fence.c"],
+    host_check("gfx2_fence", ["sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/a0_weak.c"],
                {22: "pending failed writes become lost",
                 65: "F1 known failure precedes refresh", 66: "F2 newly observed failure returns IO",
                 68: "F4 confirmed completion precedes the failure interval",

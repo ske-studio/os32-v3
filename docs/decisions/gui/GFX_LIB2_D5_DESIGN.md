@@ -171,7 +171,7 @@ struct layer_direct_head { struct layer_head *head; struct gfx2_surf *scan;
 /* 1 回の lock または submit の間だけの作業域。heads は adapter の head 数まで。発行の台帳は持たない。 */
 struct layer_direct { struct layer_direct_head heads[2]; W nheads; };
 struct layer_io { /* 内部表、部品所有（HW の層）。bind_screen の ctx を各欄に渡す。dl_us は装置の待ちの上限 */
-    int (*bind)(void *provider,W head,void *bind_ctx,struct layer_head *h);
+    void (*bind)(void *provider,W head,void *bind_ctx,struct layer_head *h);
     void (*unbind)(void *bind_ctx);
     int (*check)(void *bind_ctx,const struct layer_candidate *,W *how);
     int (*prepare)(void *bind_ctx,const struct layer_candidate *,struct layer_res *,W dl_us);
@@ -768,3 +768,4 @@ sol の照合 r4（r3 の 4 件は解消。残りは枝番の依存の表への�
 - §2「SET・OFF の門」の後の段落: 写しの呼出しを video_snapshot_fill(&plan, &f, LEDGER_OWNER_KERNEL, &out) と書いた（詳細4 の 4b の口）。
 - §2「GX の包み」: code 3・7 は gfx2_draw_extended に枝を持たず、詳細4 の専用の入口（gfx2_video_upload・gfx2_video_blit）が受ける、に揃えた。
 - **5a-2 の実装レビュー (sol、2026-12-14) で決めた 1 点** (PM が設計者として決定、sol の推奨のとおり): extended の code 4・5 の `check` は公開 payload の値域 (0・1) だけを受ける。GX は範囲外の check を、長さの誤りと同じ位置で (GX の生存の確かめより前に)、同期も dispatch もせずに INVAL で返す (5c-1 の kernel の門とは別に、GX でも公開の値域を守る)。5a の raw 359 の扱いは変えない。
+- **5b-1 で決めた 1 点 (2026-12-14、PM が設計者として決定、astra の推奨案 A)**: §2.1 の `layer_io.bind` は失敗しない登録の処理とし、戻り型を `void` にする (`void (*bind)(void *provider,W head,void *bind_ctx,struct layer_head *h);`)。§2.1 の表「gfx2_adapter_unregister」の「提供者の bind は、前の head の記録を無条件に置き換える」と同じ考え方で、呼び出す layer_head_adopt (void) に失敗の経路を作らない。装置の確保など失敗し得る処理は prepare・display に置く。

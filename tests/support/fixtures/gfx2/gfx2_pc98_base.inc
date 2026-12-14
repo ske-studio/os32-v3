@@ -83,7 +83,8 @@ static u8 client[MEM_GFX_BB_SIZE] __attribute__((aligned(PAGE_SIZE)));
 #ifdef TRIDENT_HOST_DRAW
 static u8 pages[32 * 1024 * 1024] __attribute__((aligned(PAGE_SIZE)));
 #else
-static u8 pages[316 * PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
+/* Packed parent, child and restored parent each allocate a base. */
+static u8 pages[(316 + 3 * 75) * PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
 #endif
 static unsigned next_page, page_allocs, fail_page_alloc, page_frees;
 struct ledger_surface ledger_surfaces[LEDGER_MAX_SURFACES];
@@ -390,9 +391,9 @@ void paging_load_cr3(u32 cr3) {}
 int paging_lease_unmap(struct addrspace *as, u32 base, u32 npages) { return 0; }
 
 #ifdef GF_ROUTE_TEST
-enum { HEAP_SLOTS = 5 }; /* Two bound heads and a temporary READBACK tile. */
+enum { HEAP_SLOTS = 9 }; /* Two bound heads and a temporary READBACK tile. */
 #else
-enum { HEAP_SLOTS = 4 };
+enum { HEAP_SLOTS = 8 };
 #endif
 static u8 heap[HEAP_SLOTS][MEM_GFX_BB_SIZE] __attribute__((aligned(16)));
 static unsigned heap_used[HEAP_SLOTS], heap_allocs, fail_heap_alloc, heap_frees;

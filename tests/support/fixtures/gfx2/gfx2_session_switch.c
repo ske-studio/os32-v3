@@ -286,8 +286,30 @@ int caller_access_get_user(struct caller_access *c) { c->app_id = owner; return 
 void shell_print(const char *s, u8 attr) { claim_error = s; }
 void kapi_sys_exit(int status) { check(0, "unexpected exit"); }
 void gui_display_failed(void) { faults++; }
+/* Layer storage is independent of the snapshot and DRAW budgets under test. */
+static int taking_layer, refuse_base;
+static u8 layer_heap[8][HEAP_BYTES] __attribute__((aligned(16)));
+static u8 bases[4][FRAME_BYTES * 4] __attribute__((aligned(PAGE_SIZE)));
+static unsigned layer_used[8], base_used[4], layer_live, base_live;
+int __real_layer_head_new(struct gfx2_adapter *, u32, struct gfx2_binding *);
+int __wrap_layer_head_new(struct gfx2_adapter *a, u32 head, struct gfx2_binding *b)
+{
+    taking_layer = 1;
+    int rc = __real_layer_head_new(a, head, b);
+    taking_layer = 0;
+    return rc;
+}
+
 void *kmalloc(u32 bytes)
 {
+    if (taking_layer) {
+        for (unsigned i = 0; i < 8; ++i) if (!layer_used[i] && bytes <= sizeof(layer_heap[i])) {
+            layer_used[i] = bytes;
+            ++layer_live;
+            return layer_heap[i];
+        }
+        return NULL;
+    }
 #if CASE >= 35
     for (unsigned i = 0; i < 2; ++i) {
         if (bytes > sizeof(dirty_storage[i]) || (dirty_live & (1u << i))) continue;
@@ -314,6 +336,12 @@ void *kzalloc(u32 bytes)
 }
 void kfree(void *p)
 {
+    for (unsigned i = 0; i < 8; ++i) if (p == layer_heap[i]) {
+        check(layer_used[i] != 0, "layer heap returned once");
+        layer_used[i] = 0;
+        --layer_live;
+        return;
+    }
 #if CASE >= 35
     for (unsigned i = 0; i < 2; ++i) {
         if (p != dirty_storage[i]) continue;
@@ -335,6 +363,18 @@ void kfree(void *p)
 u32 pgalloc_arena_end(void) { return ~0u; }
 int pgalloc_alloc_n_owner(u32 who, int n, u32 first, u32 end, u32 flags, u32 *pfn)
 {
+    if (taking_layer) {
+        check(who == LEDGER_OWNER_KERNEL, "base owner");
+        for (unsigned i = 0; i < 4; ++i) if (!base_used[i] && !refuse_base &&
+            n > 0 && (unsigned)n <= sizeof(bases[i])/PAGE_SIZE) {
+            base_used[i] = n;
+            ++base_live;
+            kmemset(bases[i], 0xa5, n * PAGE_SIZE);
+            *pfn = V2P(bases[i]) / PAGE_SIZE;
+            return 1;
+        }
+        return 0;
+    }
 #ifdef GFX2_PACKED_CORE
     if ((who != LEDGER_OWNER_KERNEL && who != owner) || page_used || (unsigned)n > capacity) return 0;
 #else
@@ -346,6 +386,12 @@ int pgalloc_alloc_n_owner(u32 who, int n, u32 first, u32 end, u32 flags, u32 *pf
 }
 int pgalloc_free_n_owner(u32 who, u32 pfn, int n)
 {
+    for (unsigned i = 0; i < 4; ++i) if (P2V(pfn * PAGE_SIZE) == bases[i]) {
+        check(who == LEDGER_OWNER_KERNEL && base_used[i] == (unsigned)n, "base returned once");
+        base_used[i] = 0;
+        --base_live;
+        return 1;
+    }
 #ifdef GFX2_PACKED_CORE
     check((who == LEDGER_OWNER_KERNEL || who == owner) && P2V(pfn * PAGE_SIZE) == scratch &&
 #else

@@ -688,7 +688,7 @@ void _start(void)
     frees = page_frees;
     fail_stop = 1;
     if (gfx2_mode_set(a, 0, 1, m.id, display) != OS32_ERR_BUSY ||
-        mode_calls != modes || page_allocs != allocs+1 || page_frees != frees+1 ||
+        mode_calls != modes || page_allocs != allocs+2 || page_frees != frees+2 ||
         transfers != before || front[3] != 0xc4 ||
         gfx2_active()->gen != gen || gfx2_active()->state != GFX2_AD_OK ||
         gfx2_screen_surface(a, 0, GFX2_ROLE_DISPLAY, &same) || same != display ||
@@ -706,9 +706,9 @@ void _start(void)
         gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(16);
     old_draw = draw;
     frees = page_frees;
-    if (gfx_leave_for(owner, a) || page_frees != frees+1 ||
+    if (gfx_leave_for(owner, a) || page_frees != frees+2 ||
         gfx2_surface_desc(old_draw, &desc) != OS32_ERR_STALE ||
-        gfx_enter_for(owner, 1, &a, &gen) || page_frees != frees+1 ||
+        gfx_enter_for(owner, 1, &a, &gen) || page_frees != frees+2 ||
         gfx2_surface_desc(old_draw, &desc) != OS32_ERR_STALE ||
         gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(16);
     pc98_host_exit(0);

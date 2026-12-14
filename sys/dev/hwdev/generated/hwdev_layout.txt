@@ -2354,7 +2354,7 @@ offset	V86_RunIn.size	0
 member_size	V86_RunIn.size	4
 offset	V86_RunIn.value	8
 member_size	V86_RunIn.value	4
-size	struct GfxBackend	176
+size	struct GfxBackend	180
 align	struct GfxBackend	4
 offset	struct GfxBackend.bb_base	44
 member_size	struct GfxBackend.bb_base	4
@@ -2392,6 +2392,8 @@ offset	struct GfxBackend.get	132
 member_size	struct GfxBackend.get	4
 offset	struct GfxBackend.init	8
 member_size	struct GfxBackend.init	4
+offset	struct GfxBackend.layers	176
+member_size	struct GfxBackend.layers	4
 offset	struct GfxBackend.leave	32
 member_size	struct GfxBackend.leave	4
 offset	struct GfxBackend.mode_count	68

@@ -162,6 +162,7 @@ static void current(int video)
           desc.pool == (video ? GFX2_POOL_VRAM : GFX2_POOL_SYSMEM) &&
           allocations == 1+video, "pool and reservations");
 }
+#ifndef LAYER_BASE_TEST
 void _start(void)
 {
     v2.enum_mode=modes_for; v2.enum_head=head_info; v2.enum_conn=connector; v2.mode_set=change;
@@ -316,6 +317,7 @@ void _start(void)
           allocations+1==held,"drain after completion");
     passed();
 }
+#endif
 int ring3_user_range_ok(u32 address,u32 size) { __builtin_trap(); }
 int ring3_user_range_writable(u32 address,u32 size) { __builtin_trap(); }
 int gfxsync_flush(GfxSyncCtx *ctx) { __builtin_trap(); }

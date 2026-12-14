@@ -11,7 +11,7 @@ if __name__ == "__main__":
     host_check(
         "gfx2_mpeg_prefix",
         [*BACKING_SOURCES, *[f"sys/hal/gfx/v2/{unit}.c" for unit in (
-            "session", "enum", "modeset", "draw_bind", "draw_dirty", "window_copy",
+            "session", "enum", "modeset", "draw_bind", "layer_head", "draw_dirty", "window_copy",
             "palette_state", "caps")], "sys/hal/gfx/palette.c", "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/video_caps.c", "sys/hal/gfx/v2/reserved_caps.c",
          "sys/kern/exec/shell_service.c", "userland/lib/math/trig.c", "tests/support/fixtures/gfx2/gx_heap.c",
          *[f"userland/lib/gfx/v2/{name}.c" for name in ("context","layers","surface","color","transfer","queue","band", "fallback","affine","raster","canvas200","mpeg_block","mpeg_shape")]],

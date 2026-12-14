@@ -1,3 +1,4 @@
+#include "layer_private.h"
 #include "gfx2_sw.h"
 #include "display_provider.h"
 #include "gfx_internal.h"
@@ -99,6 +100,7 @@ int gfx2_planar_bound(void)
 void gfx2_binding_invalidate(struct gfx2_binding *b)
 {
     if (!b->alias) return;
+    layer_head_free(b);
     gfx2_surf_alias_discard(b->alias);
     b->alias = NULL;
     gfx2_dirty_free(b);
@@ -155,7 +157,7 @@ int gfx2_bind_prepare(struct gfx2_adapter *a, u32 head, const GFX2_ModeInfo *m,
                       struct gfx2_binding *next)
 {
     struct gfx2_alias_desc desc = {.adapter = a->index, .head = head, .role = GFX2_ROLE_DRAW,
-                                   .pool = GFX2_POOL_SYSMEM, .w = m->w, .h = m->h};
+                                   .pool = GFX2_POOL_SYSMEM, .w = m->w, .h = m->h, .fmt = m->fmt};
     int rc = gfx2_raw_ready(a, head);
     if (rc) return rc;
     gfx2_flip_poll(a);
@@ -175,7 +177,8 @@ int gfx2_bind_prepare(struct gfx2_adapter *a, u32 head, const GFX2_ModeInfo *m,
     }
     next->alias->usage &= ~(GFX2_USE_SCANOUT | GFX2_USE_V1);
     struct gfx2_surf *v = NULL;
-    rc = prepare_backing(a, m, &v);
+    rc = layer_head_new(a, head, next);
+    if (!rc) rc = prepare_backing(a, m, &v);
     if (!rc) {
         next->screen.backing = v;
         rc = next->ops->bind_screen(a->v1->native_provider, head, m, &next->screen);
@@ -199,6 +202,7 @@ void gfx2_bind_abort(struct gfx2_adapter *a, struct gfx2_binding *next)
 void gfx2_bind_commit(struct gfx2_adapter *a, u32 head, struct gfx2_binding *next)
 {
     struct gfx2_binding *old = &a->head[head].binding;
+    layer_head_adopt(old, next);
     gfx2_binding_invalidate(old);
     gfx2_binding_release(a, old);
     next->screen.draw.adapter = a->index;
@@ -219,7 +223,7 @@ int gfx2_bind_draw(struct gfx2_adapter *a, u32 head, const GFX2_ModeInfo *m)
     struct gfx2_binding *old = &a->head[head].binding;
     struct gfx2_binding next = {.ops = a->v1->native_ops, .generation = a->gen, .mode_id = m->id};
     struct gfx2_alias_desc desc = {.adapter = a->index, .head = head, .role = GFX2_ROLE_DRAW,
-                                  .pool = GFX2_POOL_SYSMEM, .w = m->w, .h = m->h};
+                                  .pool = GFX2_POOL_SYSMEM, .w = m->w, .h = m->h, .fmt = m->fmt};
     PaletteEntry colors[16];
     int changing = a->head[head].mode_id != m->id;
     int rc = bind_ready(a, head);
@@ -231,6 +235,11 @@ int gfx2_bind_draw(struct gfx2_adapter *a, u32 head, const GFX2_ModeInfo *m)
         gfx2_dirty_free(&next);
         return rc == OS32_ERR_FULL ? OS32_ERR_NOSPC : rc;
     }
+    rc = layer_head_new(a, head, &next);
+    if (rc) {
+        gfx2_binding_invalidate(&next);
+        return rc;
+    }
     if (changing) {
         if (gfx_reinit_surface_roles(0, 0)) {
             rc = OS32_ERR_IO;
@@ -241,6 +250,7 @@ int gfx2_bind_draw(struct gfx2_adapter *a, u32 head, const GFX2_ModeInfo *m)
     rc = next.ops->bind_screen(a->v1->native_provider, head, m, &next.screen);
     if (rc) goto unchanged;
     if (changing) rc = gfx2_restore_palette16(a, (const u8 *)colors);
+    layer_head_adopt(old, &next);
     gfx2_binding_invalidate(old);
     gfx2_binding_release(a, old);
     if (changing && (gfx_reinit_surface_roles(1, 0) || rc)) {

@@ -1,4 +1,5 @@
 /* A0 placeholders; replaced by strong definitions in the owning stages. */
+#include "layer_private.h"
 #include "gfx2_sw.h"
 #include "gfx2_exec.h"
 __attribute__((weak)) int gfx2_adapter_count(void)
@@ -740,3 +741,8 @@ __attribute__((weak)) u32 gfx2_div255(u32 t)
 }
 
 __attribute__((weak)) void gfx2_wm_enter(int active) { (void)active; }
+
+__attribute__((weak)) void gfx2_layer_lost(struct gfx2_adapter *a)
+{
+    (void)a;
+}

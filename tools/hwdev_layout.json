@@ -1291,6 +1291,7 @@
       "gamma",
       "get",
       "init",
+      "layers",
       "leave",
       "mode_count",
       "modes",

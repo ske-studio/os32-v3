@@ -8,7 +8,7 @@ from tests.support.gfx2_host import BACKING_SOURCES, host_check
 
 if __name__ == "__main__":
     host_check(
-        "gfx2_video_blit", (*BACKING_SOURCES, "sys/hal/gfx/v2/draw_bind.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/extended.c",
+        "gfx2_video_blit", (*BACKING_SOURCES, "sys/hal/gfx/v2/draw_bind.c", "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/extended.c",
                              "sys/hal/gfx/v2/video_ext.c", "sys/hal/gfx/v2/video_upload.c",
                              "sys/hal/gfx/v2/video_blit.c", "sys/hal/gfx/v2/video_sample.c",
                              "sys/hal/gfx/v2/video_caps.c", "sys/hal/gfx/v2/video_snapshot.c"),

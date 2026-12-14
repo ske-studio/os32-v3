@@ -10,7 +10,7 @@ if __name__ == "__main__":
     host_check(
         "gfx2_layer_completion",
         [
-            "sys/hal/gfx/v2/fence.c",
+            "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/a0_weak.c",
             "sys/hal/gfx/v2/surface.c",
             "sys/dev/video/geforce/gf_v2_fence.c",
         ],

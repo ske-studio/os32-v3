@@ -166,7 +166,7 @@ BACKING_SOURCES = (
     "sys/hal/gfx/v2/session_palette.c",
     "sys/hal/gfx/v2/check_op.c",
     "sys/hal/gfx/v2/format.c",
-    "sys/hal/gfx/v2/fence.c",
+    "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/a0_weak.c",
     "sys/hal/gfx/v2/vram_heap.c",
     "sys/hal/gfx/v2/sw_alpha.c",
     "sys/hal/gfx/v2/sw_ckey.c",

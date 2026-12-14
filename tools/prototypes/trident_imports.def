@@ -11,6 +11,7 @@
     "sys/include/debug_probe.h",
     "sys/include/gfx_sync.h",
     "sys/hal/gfx/v2/gfx2_int.h",
+    "sys/hal/gfx/v2/layer_private.h",
     "sys/hal/gfx/v2/draw_bind.h"
   ],
   "imports": [
