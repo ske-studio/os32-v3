@@ -350,6 +350,7 @@ void shell_service_publish(u32 load_addr, u32 text_size)
 
 void shell_service_retire(void)
 {
+    gfx2_layer_owner_exit(LEDGER_OWNER_GSHELL);
     gfx2_shell_release();
     exec_font_lease_close_shell();
     g_shell_active = 0;

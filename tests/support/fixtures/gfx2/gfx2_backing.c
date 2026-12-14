@@ -4,8 +4,12 @@
 
 #ifndef GFX2_FIXTURE_REAL_DISPLAY
 #include "layer_private.h"
+#ifndef GFX2_TEARDOWN_BODY
+int gfx2_layer_recolor(struct gfx2_adapter *a, u32 first, u32 count, const u32 *effective)
+{ return 0; } /* No native binding. */
 int layer_present(struct layer_head *h, const GXRect *r, const void *src, u32 pitch)
 { __builtin_trap(); }
+#endif
 int gfx2_draw_wait(struct gfx2_binding *b) { if (b->backing) __builtin_trap(); return 0; }
 #ifndef GFX2_EXT_DRAW_FIXTURE
 /* These packed endpoints have no native DRAW. */
@@ -114,8 +118,14 @@ int pgalloc_alloc_n_owner(u32 owner, int n, u32 first, u32 end, u32 flags, u32 *
     }
     return 0;
 }
+#ifdef GFX2_TEARDOWN_BODY
+static unsigned cursor_returns;
+#endif
 int pgalloc_free_n_owner(u32 owner, u32 pfn, int n)
 {
+#ifdef GFX2_TEARDOWN_BODY
+    if (owner == LEDGER_OWNER_KERNEL) ++cursor_returns;
+#endif
     u32 i = pfn - PHYS/PAGE_SIZE;
     if (i >= PAGES || n <= 0 || (u32)n > PAGES-i) return 0;
     for (int j = 0; j < n; j++) if (owners[i+j] != owner || pins[i+j]) return 0;
@@ -268,6 +278,25 @@ static int run(void)
     fd=host_call(356,(uptr)"gfx2-pages",0);
     if (fd<0 || host_call(93,fd,PAGES*PAGE_SIZE) || map_pages(PHYS,PAGES*PAGE_SIZE,0)) return 7;
 #ifdef GFX2_TEARDOWN_BODY
+    struct gfx2_binding *b = &a->head[0].binding;
+    struct gfx2_surf draw = {.w=64, .h=64};
+    struct layer_head h = {.bind=b};
+    b->alias = &draw;
+    b->layers = &h;
+    a->heads = 1;
+    for (int i = 0; i < 2; ++i) {
+        h.cursor_owner = i ? LEDGER_OWNER_GSHELL : app.owner;
+        struct layer_pages *p = &h.current[1].cursor;
+        p->owner = LEDGER_OWNER_KERNEL;
+        p->n = 1;
+        if (!pgalloc_alloc_n_owner(p->owner, 1, 0, 0, 0, &p->pfn)) return 15;
+        cursor_returns = 0;
+        if (i) shell_service_retire();
+        else if (gfx2_owner_release(&app)) return 15;
+        if (h.cursor_owner || p->n || cursor_returns != 1) return 15;
+    }
+    b->alias = NULL;
+    b->layers = NULL;
     u32 sid;
     gfx2_wm_enter(1);
     for (int i = 0; i < 2; ++i)

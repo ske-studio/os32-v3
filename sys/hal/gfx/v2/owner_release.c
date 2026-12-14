@@ -34,6 +34,7 @@ static int retain_surface(struct gfx2_surf *s, struct addrspace *as)
 
 int gfx2_owner_release(struct addrspace *as)
 {
+    gfx2_layer_owner_exit(as->owner);
     int held = 0;
     for (u32 i = 0; i < GFX2_MAX_SURFACES; i++) {
         struct gfx2_surf *s = &gfx2_surfs[i];

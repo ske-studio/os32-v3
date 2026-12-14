@@ -10355,7 +10355,7 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/owner_release.c", "tests/support/fixtures/gfx2/gfx2_owner_release.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_surface.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/hal/gfx/v2/layer_private.h", "sys/hal/gfx/v2/gfx2_sw.h", "sys/hal/gfx/v2/gfx2_exec.h", "sys/hal/gfx/v2/a0_weak.c", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/owner_release.c", "tests/support/fixtures/gfx2/gfx2_owner_release.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_surface.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -10492,15 +10492,17 @@ spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (li
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "sys/hal/gfx/v2/cursor_blend.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/layer_head.c",
   "sys/hal/gfx/v2/a0_weak.c", "sys/hal/gfx/v2/layer_private.h", "sys/hal/gfx/v2/gfx2_sw.h", "sys/hal/gfx/v2/gfx2_fmt.h","sys/kern/exec/shell_service.c", "sys/hal/gfx/v2/gfx2_exec.h", "sys/hal/gfx/v2/session_palette.c", "lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/v2/session.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_hal2.h", "sys/include/display_provider.h", "lib/divdi3.c", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/transfer_rows.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/v1_shim.c", "sys/hal/gfx/v2/vram_heap.c", "sys/kern/exec/appslot.h", "sys/kern/exec/exec_finish.inc", "sys/kern/exec/exec_schedule.inc", "tests/support/fixtures/gfx2/gfx2_backing.c", "tests/support/fixtures/gfx2/gfx2_exec_teardown.inc", "sys/hal/gfx/v2/owner_release.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_owner_release.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
 needs = []
-expect = "shell retire frees the idle GSHELL surface and keeps the busy one CLOSING until fence completion. teardown quarantines a busy backing"
+expect = "NULL layers registration succeeds. Owner exit and shell retire each return the cursor page once. shell retire frees the idle GSHELL surface and keeps the busy one CLOSING until fence completion. teardown quarantines a busy backing"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_layer_null", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/backend_reg.c", old = "if (!device || !device->v1 || !device->kind ||", new = "if (!device || !device->v1 || !device->v1->layers || !device->kind ||", fail = "FAIL NULL layers registration" },
   { id = "wm_shell_destroy", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/surface.c", old = "(void)surf_release(s);", new = "(void)gfx2_surf_destroy(s);", fail = "FAIL shell retire releases WM surfaces" },
   { id = "wm_shell_leak", config = "pc98", when = "after_build", replace = "sys/kern/exec/shell_service.c", old = "    gfx2_shell_release();", new = "    /* omit release */", fail = "FAIL shell retire releases WM surfaces" },
   { id = "gfx2_owner_release_exit", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_finish.inc", old = "return exec_gfx_owner_release(as) || leases;", new = "return leases;", fail = "FAIL exit releases locked pages" },
@@ -10514,7 +10516,7 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/owner_release.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_owner_release.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/hal/gfx/v2/layer_private.h", "sys/hal/gfx/v2/gfx2_sw.h", "sys/hal/gfx/v2/gfx2_exec.h", "sys/hal/gfx/v2/a0_weak.c", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/owner_release.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_owner_release.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -18302,7 +18304,7 @@ x86_seconds = { pc98 = 6 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "5　受入項目 → 試験と変異" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/draw_bind.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_exec.h", "sdk/include/os32/os32_kapi_generated.h", "sdk/include/os32/os32_kapi_slots.h", "sys/kern/exec/lease.c", "sys/kern/exec/lease.h", "sys/kern/exec/exec_finish.inc", "sys/kern/exec/exec_schedule.inc", "sys/kern/exec/appslot.h", "sys/kern/gui.c", "sys/hal/gfx/gfx_core.c", "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/session.h", "tests/support/fixtures/gfx2/gfx2_exec_exit.c", "sys/hal/gfx/v2/owner_release.c", "tests/support/fixtures/gfx2/gfx2_session_exit.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "tests/support/fixtures/gfx2/gfx2_owner_release.c", "tests/support/fixtures/fm_control/check.h"]
+sources = ["sys/hal/gfx/v2/layer_private.h", "sys/hal/gfx/v2/gfx2_sw.h", "sys/hal/gfx/v2/a0_weak.c", "sys/hal/gfx/v2/draw_bind.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_exec.h", "sdk/include/os32/os32_kapi_generated.h", "sdk/include/os32/os32_kapi_slots.h", "sys/kern/exec/lease.c", "sys/kern/exec/lease.h", "sys/kern/exec/exec_finish.inc", "sys/kern/exec/exec_schedule.inc", "sys/kern/exec/appslot.h", "sys/kern/gui.c", "sys/hal/gfx/gfx_core.c", "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/session.h", "tests/support/fixtures/gfx2/gfx2_exec_exit.c", "sys/hal/gfx/v2/owner_release.c", "tests/support/fixtures/gfx2/gfx2_session_exit.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "tests/support/fixtures/gfx2/gfx2_owner_release.c", "tests/support/fixtures/fm_control/check.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -20130,10 +20132,14 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "bind 前の確保失敗、packed の下絵と行のゼロ初期化、4面の行のみの確保、abort・失効での一度の返却、切替時の組の移動と LOST 後の提供者呼出し、帯と合成行の出力回数・確定画素・再表示を観測する。"
+expect = "bind 前の確保失敗、packed の下絵と行のゼロ初期化、4面の行のみの確保、abort・失効での一度の返却、切替時の組の移動と LOST 後の提供者呼出し、帯と合成行の出力回数・確定画素・再表示を観測する。予約の再利用と停止順、SW への切替、箱の和と鍵色、装置・再表示・色の影の順、拒否と LOST 時の像の返却を照合する。"
 limits = "ILP32 の模型提供者で HAL の寿命を検査する。実機の停止は対象外。"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_layer_recolor_reject", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/layer_head.c", old = "int rc = layer_reeval(h, GFX2_RELEASE_DL);", new = "int rc = layer_reeval(h, GFX2_RELEASE_DL);\n        if (rc == OS32_ERR_NOSPC) return rc;", fail = "FAIL layer lifetime" },
+  { id = "gfx2_layer_repaint_reject", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/layer_head.c", old = "rc = layer_repaint_change(h, c, kind);\n    if (rc) goto lost;", new = "rc = layer_repaint_change(h, c, kind);\n    if (rc) return rc;", fail = "FAIL layer lifetime" },
+  { id = "gfx2_layer_release_failed_stop", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/layer_head.c", old = "if (h->io->stop(h->bind_ctx, &old, dl_us)) goto lost;", new = "if (h->io->stop(h->bind_ctx, &old, dl_us)) { h->io->release(h->bind_ctx, &old); goto lost; }", fail = "FAIL layer lifetime" },
+  { id = "gfx2_layer_early_shadow", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/session_palette.c", old = "    rc = gfx2_layer_recolor(a, first, count, colors);", new = "    gfx2_pal_set(first, count, colors);\n    rc = gfx2_layer_recolor(a, first, count, colors);", fail = "FAIL layer lifetime" },
   { id = "gfx2_layer_base_band", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/layer_present.c", old = "if (rc || !h->base.n) return rc;", new = "return rc;", fail = "FAIL layer lifetime" },
   { id = "gfx2_layer_base_leak", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/layer_head.c", old = "pages_free(&h->base);", new = "(void)h->base;", fail = "FAIL layer lifetime" },
 ]

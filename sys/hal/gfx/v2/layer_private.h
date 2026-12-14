@@ -39,6 +39,11 @@ void layer_head_adopt(struct gfx2_binding *old, struct gfx2_binding *next);
 void layer_head_free(struct gfx2_binding *b);
 void gfx2_layer_lost(struct gfx2_adapter *a);
 int layer_present(struct layer_head *h, const GXRect *r, const void *candidate, u32 pitch); /* candidate が NULL なら DRAW を rows で採る */
+int layer_set(struct layer_head *h, u32 kind, const struct layer_candidate *next, u32 dl_us);
+int layer_reeval(struct layer_head *h, u32 dl_us);
+int gfx2_layer_recolor(struct gfx2_adapter *a, u32 first, u32 count, const u32 *effective);
+GXRect layer_clip(const struct layer_head *h, GXRect b);
+int layer_repaint_change(struct layer_head *h, const struct layer_candidate *layers, u32 kind);
 int layer_repaint(struct layer_head *h, const GXRect *r);
 int layer_rows_hit(const struct layer_head *h, int y0, int y1);        /* 合成が要る箱（SW の層・HW の動画の鍵）が行の範囲に当たるか */
 void layer_compose_row(struct layer_head *h, int x, int y, u32 n, unsigned char *px); /* B の形式の n 画素に層を重ねて書き戻す */

@@ -10,7 +10,7 @@ from tests.support.media import main
 def verify(config):
     run_host("gfx2_surface", ["sys/hal/gfx/v2/surface.c"],
                {2: "failed unmap retains the mapping"}, gc_sections=True)
-    run_host("gfx2_owner_release", ["sys/hal/gfx/v2/owner_release.c"],
+    run_host("gfx2_owner_release", ["sys/hal/gfx/v2/owner_release.c", "sys/hal/gfx/v2/a0_weak.c"],
              {1: "teardown detaches a failed mapping"}, gc_sections=True)
 
 

@@ -12,8 +12,11 @@ def verify(config, completion=False):
              "-fdata-sections", "-Itests/support/fixtures/input_policy"]
     if completion:
         flags.append("-DCOMPLETION")
-    result, = run_cases("gfx2_layer_base", [(UNITS, flags, [])], gc_sections=True)
-    settle(result, {1: "layer lifetime"})
+    cases = [(UNITS, flags, [])]
+    if not completion:
+        cases.extend((UNITS, flags, [f"-DSCENARIO={case}"]) for case in range(6))
+    for result in run_cases("gfx2_layer_base", cases, gc_sections=True):
+        settle(result, {1: "layer lifetime"})
 
 
 if __name__ == "__main__":

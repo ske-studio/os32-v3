@@ -172,3 +172,8 @@ int layer_present(struct layer_head *h, const GXRect *r, const void *src, u32 pi
 {
     __builtin_trap();
 }
+
+int gfx2_layer_recolor(struct gfx2_adapter *a, u32 first, u32 count, const u32 *effective)
+{
+    return 0; /* No native binding in this fixture. */
+}

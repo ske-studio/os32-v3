@@ -15,7 +15,7 @@ def function(source, signature):
 
 
 def verify(config):
-    run_host("gfx2_session_exit", ["sys/hal/gfx/v2/owner_release.c"],
+    run_host("gfx2_session_exit", ["sys/hal/gfx/v2/owner_release.c", "sys/hal/gfx/v2/a0_weak.c"],
              {1: "failed unmap retains staging and AS"}, gc_sections=True)
     finish = (ROOT / "sys/kern/exec/exec_finish.inc").read_text()
     schedule = (ROOT / "sys/kern/exec/exec_schedule.inc").read_text()
@@ -44,7 +44,7 @@ def verify(config):
             function(schedule, "static void exec_kill_one(int id)"),
             function(finish, "static void exec_finish(int id, int status, int kind)"),
         ]))
-        run_host("gfx2_exec_exit", ["sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/owner_release.c"], {1: "exec display exit"},
+        run_host("gfx2_exec_exit", ["sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/owner_release.c", "sys/hal/gfx/v2/a0_weak.c"], {1: "exec display exit"},
                  gc_sections=True, cflags=["-D__cdecl=", f'-DGFX2_EXIT_BODY="{body}"'])
 
 

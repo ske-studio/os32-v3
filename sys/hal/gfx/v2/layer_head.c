@@ -1,4 +1,5 @@
 #include "gfx2_int.h"
+#include "gfx2_exec.h"
 #include "gfx2_fmt.h"
 #include "layer_private.h"
 #include "kmalloc.h"
@@ -56,6 +57,7 @@ void layer_head_adopt(struct gfx2_binding *old, struct gfx2_binding *next)
         h->overlay = prev->overlay;
         h->cursor_owner = prev->cursor_owner;
         kmemcpy(h->current, prev->current, sizeof(h->current));
+        for (int i = 0; i < 2; ++i) h->current[i].colors = &h->colors;
         prev->overlay = NULL;
         kmemset(prev->current, 0, sizeof(prev->current));
     }
@@ -100,4 +102,137 @@ void layer_head_free(struct gfx2_binding *b)
     kfree(h->row);
     kfree(h);
     b->layers = NULL;
+}
+
+GXRect layer_clip(const struct layer_head *h, GXRect b)
+{
+    if (b.x < 0) { b.w += b.x; b.x = 0; }
+    if (b.y < 0) { b.h += b.y; b.y = 0; }
+    int w = (int)h->bind->alias->w - b.x, height = (int)h->bind->alias->h - b.y;
+    if (b.w > w) b.w = w;
+    if (b.h > height) b.h = height;
+    return b.w > 0 && b.h > 0 ? b : (GXRect){0};
+}
+
+static int overlap(GXRect a, GXRect b)
+{
+    return a.x < b.x + b.w && b.x < a.x + a.w &&
+           a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
+static void layer_colors_set(struct layer_head *h, u32 first, u32 count, const u32 *effective)
+{
+    struct layer_colors *p = &h->colors;
+    p->count = h->bind->alias->fmt ? 256 : 16;
+    kmemcpy(p->logical, gfx2_pal, sizeof(p->logical));
+    if (count) kmemcpy(p->logical + first, effective, count * sizeof(u32));
+    kmemcpy(p->dac, p->logical, sizeof(p->dac));
+}
+
+static int transition(struct layer_head *h, u32 kind, const struct layer_candidate *next,
+                      u32 dl_us)
+{
+    struct gfx2_adapter *a = &gfx2_adapters[h->a];
+    struct layer_candidate c[2] = {h->current[0], h->current[1]};
+    struct layer_res res[2] = {0};
+    int rc;
+    if (!h->colors.count) layer_colors_set(h, 0, 0, NULL);
+    if (next) c[kind] = *next;
+    for (u32 i = 0; i < 2; ++i) {
+        c[i].kind = i;
+        c[i].mode = h->bind->mode_id;
+        c[i].colors = &h->colors;
+        c[i].how = 0;
+        c[i].clip = layer_clip(h, c[i].box);
+        c[i].box = c[i].clip;
+        if (!c[i].visible || !c[i].box.w) continue;
+        c[i].how = GFX2_HOW_SW;
+        if (h->io) {
+            rc = h->io->check(h->bind_ctx, &c[i], &c[i].how);
+            if (rc) return rc;
+        }
+    }
+    if (c[0].how == GFX2_HOW_HW && c[1].how && overlap(c[0].box, c[1].box))
+        c[0].how = GFX2_HOW_SW;
+
+    for (int i = 0; i < 2; ++i) {
+        if (c[i].how != GFX2_HOW_HW) continue;
+        if (i == 1) res[i] = h->res[i]; /* Fixed cursor reservation. */
+        rc = h->io->prepare(h->bind_ctx, &c[i], &res[i], dl_us);
+        if (rc == OS32_ERR_NOSPC || rc == OS32_ERR_NOSYS) {
+            c[i].how = GFX2_HOW_SW;
+            res[i] = (struct layer_res){0};
+        } else if (rc) goto reject;
+    }
+    if (a->fence.issued != a->fence.completed) {
+        rc = gfx2_fence_wait_k(a, a->fence.issued, dl_us);
+        if (rc) goto reject;
+    }
+    for (int i = 1; i >= 0; --i) {
+        struct layer_res old = h->res[i];
+        if (!old.issued || (c[i].how == GFX2_HOW_HW && old.device_res == res[i].device_res))
+            continue;
+        if (h->io->stop(h->bind_ctx, &old, dl_us)) goto lost;
+        h->io->release(h->bind_ctx, &old);
+    }
+    rc = layer_repaint_change(h, c, kind);
+    if (rc) goto lost;
+    for (int i = 0; i < 2; ++i)
+        if (c[i].how == GFX2_HOW_HW &&
+            h->io->display(h->bind_ctx, &c[i], &res[i], dl_us)) goto lost;
+    kmemcpy(h->current, c, sizeof(c));
+    kmemcpy(h->res, res, sizeof(res));
+    return 0;
+
+reject:
+    for (int i = 0; i < 2; ++i)
+        if (res[i].device_res && res[i].device_res != h->res[i].device_res)
+            h->io->release(h->bind_ctx, &res[i]);
+    return rc;
+lost:
+    gfx2_adapter_lost(a, 0);
+    return OS32_ERR_IO;
+}
+
+int layer_set(struct layer_head *h, u32 kind, const struct layer_candidate *next, u32 dl_us)
+{
+    return transition(h, kind, next, dl_us);
+}
+
+int layer_reeval(struct layer_head *h, u32 dl_us)
+{
+    return transition(h, 2, NULL, dl_us);
+}
+
+int gfx2_layer_recolor(struct gfx2_adapter *a, u32 first, u32 count, const u32 *effective)
+{
+    for (u32 i = 0; i < a->heads; ++i) {
+        struct layer_head *h = a->head[i].binding.layers;
+        if (!h) continue;
+        layer_colors_set(h, first, count, effective);
+        if (!h->current[0].visible && !h->current[1].visible) continue;
+        int rc = layer_reeval(h, GFX2_RELEASE_DL);
+        if (rc) {
+            if (a->state == GFX2_AD_OK) gfx2_adapter_lost(a, 0);
+            return OS32_ERR_IO;
+        }
+    }
+    return 0;
+}
+
+void gfx2_layer_owner_exit(u32 owner)
+{
+    for (u32 i = 0; i < GFX2_MAX_ADAPTERS; ++i) {
+        struct gfx2_adapter *a = &gfx2_adapters[i];
+        for (u32 j = 0; j < a->heads; ++j) {
+            struct layer_head *h = a->head[j].binding.layers;
+            if (!h || h->cursor_owner != owner) continue;
+            struct layer_pages old = h->current[1].cursor;
+            if (a->state == GFX2_AD_OK &&
+                layer_set(h, 1, &(struct layer_candidate){0}, GFX2_RELEASE_DL)) continue;
+            h->current[1] = (struct layer_candidate){0};
+            h->cursor_owner = 0;
+            pages_free(&old);
+        }
+    }
 }

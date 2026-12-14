@@ -1,4 +1,5 @@
 #include "gfx2_int.h"
+#include "layer_private.h"
 #include "display_provider.h"
 #include "palette.h"
 #include "lib/gfx2_pixel.h"
@@ -33,6 +34,7 @@ int gfx2_palette_update(struct gfx2_adapter *a, u32 first, u32 count, const u32 
 {
     if (!a->provider || !a->provider->apply_palette) {
         int rc = a->be->palette(a->ctx, first, count, colors);
+        if (!rc && gfx2_layer_recolor(a, first, count, colors)) return OS32_ERR_IO;
         if (!rc) gfx2_pal_set(first, count, colors);
         else if (rc < 0 && rc != OS32_ERR_INVAL && rc != OS32_ERR_NOSYS &&
                  rc != OS32_ERR_BUSY && rc != OS32_ERR_NOSPC)
@@ -72,6 +74,8 @@ int gfx2_palette_update(struct gfx2_adapter *a, u32 first, u32 count, const u32 
             gfx2_adapter_lost(a, 0);
         return rc;
     }
+    rc = gfx2_layer_recolor(a, first, count, colors);
+    if (rc) return rc;
     gfx2_pal_set(first, count, colors);
     for (u32 i = 0; i < count && first + i < 16; ++i) {
         u32 c = colors[i];

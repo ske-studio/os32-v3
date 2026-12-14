@@ -746,3 +746,8 @@ __attribute__((weak)) void gfx2_layer_lost(struct gfx2_adapter *a)
 {
     (void)a;
 }
+
+__attribute__((weak)) void gfx2_layer_owner_exit(u32 owner)
+{
+    (void)owner;
+}

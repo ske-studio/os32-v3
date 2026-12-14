@@ -175,6 +175,7 @@ AppSlot *appslot_get(int id) { return id == APP_ID_SHELL ? &shell : 0; }
 int res_owner_get(void) { return owner; }
 int ring3_call_from_user(void) { return ring3_guard_active(ring3_in_syscall, ring3_wm_depth); }
 u32 paging_kernel_pd_phys(void) { return 0x123000; }
+int pgalloc_free_n_owner(u32, u32, int) { __builtin_trap(); }
 
 /* Publishing the real table also retains unrelated font entries. */
 #if OS32_HOOK_FONT_LEASE
