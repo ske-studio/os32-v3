@@ -61,7 +61,7 @@ R1_OBJ := $(R1_OUT)/obj
 $(R1_OBJ)/sys/kern/exec/shell_service.o: private KERNEL_CFLAGS += -fno-optimize-sibling-calls
 R1_C := $(C_KERNEL) sys/kern/r1_fixture.c sys/kern/font_guard_fixture.c
 R1_OBJECTS := $(addprefix $(R1_OBJ)/,$(ASM_KERNEL:.asm=.o) arch/x86/kernel/ring3_ls_shim.o $(R1_C:.c=.o)) $(R1_OBJ)/build_id.o
-R1_SMALL := sys/kern/exec/exec_heap.c sys/kern/exec/appmem.c sys/kern/exec/appmem_map.c sys/kern/exec/appmem_unmap.c sys/kern/mm/paging_app.c
+R1_SMALL := sys/kapi/kapi_generated.c sys/kern/exec/exec_heap.c sys/kern/exec/appmem.c sys/kern/exec/appmem_map.c sys/kern/exec/appmem_unmap.c sys/kern/mm/paging_app.c
 
 $(R1_OBJ)/%.o: %.c | $(ABI_CONTRACT_ORDER)
 	@mkdir -p $(@D)
