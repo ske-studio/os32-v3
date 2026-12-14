@@ -114,7 +114,7 @@ $(PPC_USER_OUT)/gfx2ext.o: userland/diag/gfx2ext.c $(SDK_KAPI_HDR) | $(PPC_USER_
 
 $(PPC_USER_OUT)/gfx2ext.elf: $(PPC_GFX2)
 
-$(PPC_USER_OUT)/gfxdiag.o: userland/system/gfxdiag.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
+$(PPC_USER_OUT)/gfxdiag.o: userland/system/gfxdiag.c $(SDK_KAPI_HDR) sdk/include/os32/os32_gfx2_video.h | $(PPC_USER_OUT)
 	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
 
 $(PPC_USER_OUT)/gfxdiag.elf: $(PPC_GFX2)

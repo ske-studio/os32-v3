@@ -411,6 +411,7 @@ $(eval $(call DEFINE_TEST,sndl_test,$$(LIBDIR)/libos32sndl.a,,userland/diag))
 $(eval $(call DEFINE_TEST,mmtimetest,$$(LIBMMTIME_OBJ),$$(INC_libmmtime),userland/diag))
 
 $(eval $(call DEFINE_TEST,gfxdiag,$$(GFX2_OBJ),,userland/system))
+userland/system/gfxdiag.o: sdk/include/os32/os32_gfx2_video.h
 $(eval $(call DEFINE_TEST,gfx2ext,$$(GFX2_OBJ),,userland/diag))
 $(eval $(call DEFINE_TEST,gfx2_i2,$$(GFX_OBJ),$$(INC_libos32gfx),userland/diag))
 

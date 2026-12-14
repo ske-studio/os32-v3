@@ -101,6 +101,7 @@ static int mode(GX *g, u32 a, u32 fmt, u32 home)
 }
 
 static const char *stage = "enter";
+static int video_hw = -1;
 
 static int video_caps(u32 a, u32 ag)
 {
@@ -121,9 +122,7 @@ static int video_caps(u32 a, u32 ag)
         if (i >= 2 && c.hw == 1) hw++;
         if (c.now_sw != 1 || c.exact != 1) bad = 1;
     }
-    char line[48];
-    snprintf(line, sizeof(line), "gfxdiag video caps hw=%d\n", hw);
-    print(line);
+    video_hw = hw;
     return bad;
 }
 
@@ -218,6 +217,7 @@ static int video(GX *g, u32 a, u32 colors)
         stage = "present";
         rc = gfx2_draw_present(g, &(GXRect){16, 48, 144, 96});
         if (!rc) rc = gfx2_draw_present(g, &(GXRect){160, 64, 80, 80});
+        if (!rc) api->kbd_getkey();
     }
     while (n) {
         int release = gfx2_video_free(a, ag, &frames[--n]);
@@ -269,6 +269,10 @@ int main(int argc, char **argv, KernelAPI *kernel)
         if (!rc) { stage = "close"; rc = close_rc; }
     }
     char line[64];
+    if (is_video && video_hw >= 0) {
+        snprintf(line, sizeof(line), "gfxdiag video caps hw=%d\n", video_hw);
+        print(line);
+    }
     if (rc && is_video) snprintf(line, sizeof(line), "gfxdiag video FAIL %s rc=%d\n", stage, rc);
     else if (rc) snprintf(line, sizeof(line), "gfxdiag %s FAIL rc=%d\n", item, rc);
     else snprintf(line, sizeof(line), "gfxdiag %s OK\n", item);
