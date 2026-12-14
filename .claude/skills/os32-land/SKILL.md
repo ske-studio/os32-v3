@@ -12,6 +12,8 @@ description: レビューを通った段 (作業木のブランチ) を push し
 
 U65: 毎回は FD・HDD の ver、hsync、selftest、boot.log と PowerMac の起動を確認する。PC-98 の最小一式 B1・B2・C1〜C11・S1・G1・M1 は pc98emu の週次で回す。
 
+候補で `--gate weekly` の検査 (PowerMac のインストール・UDP を使う物など) を確かめる時は、CI に出すのと並べて pc98emu に頼む (U62、ROLES §0「週次専用の登録検査は pc98emu の仕事」)。PM の手元では回さない。
+
 次は P4 の実測例。毎回、候補の実測値と読めるログ・媒体のパスに置き換える。PC-98 配布の HDD 起動の reached には selftest の成功数と失敗数 0 を記録する。land_gate.py は HDD 起動の boots に整数の `selftest_fail` があり、値が 0 であることを確かめる (U27・U30)。
 
 ```json
