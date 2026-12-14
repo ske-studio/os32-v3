@@ -26,6 +26,7 @@ static u8 lost[4];
 static unsigned lost_count;
 /* This loader runs outside WM thunks. Context teardown clears the caller. */
 void gfx2_wm_enter(int active) { if (active) __builtin_trap(); }
+void gfx2_layer_owner_exit(u32 owner) { (void)owner; }
 int input_key_pressed(u8 sc) { (void)sc; return 0; }
 u32 input_key_release_gen(u8 sc) { (void)sc; return 0; }
 void in2_ring_clear(void) { lost_count = 0; }
