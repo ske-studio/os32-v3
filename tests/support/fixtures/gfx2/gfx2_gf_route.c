@@ -88,7 +88,7 @@ int gf2_emit(struct gf2_chan *c,u8 sub,u16 method,bool ni,const u32 *data,u16 n,
             else kmemcpy(gf_bar1+to,gf_bar1+from,w);
         }
         if (fill) { ++fills; fill_dst=dst; }
-        else ++blits;
+        else { ++blits; need_wait=0; }
     }
     if (ROUTE_CASE==4 && (sub==GF3_SUBC_SURFACE2D || sub==GF3_SUBC_MISC ||
                           sub==GF3_SUBC_GDI || sub==GF3_SUBC_BLIT)) return 0;
@@ -289,6 +289,14 @@ static void retry_home(u32 a,u32 gen,u32 d)
     front->height=H;
 }
 
+static int read_error;
+int __real_gf_draw_rows(const struct gfx2_surf *, bool, struct gf3_rect, struct gf3_ram *);
+int __wrap_gf_draw_rows(const struct gfx2_surf *draw, bool write, struct gf3_rect r, struct gf3_ram *band)
+{
+    if (!write && read_error) return read_error;
+    return __real_gf_draw_rows(draw, write, r, band);
+}
+
 static void direct(u32 a,u32 gen)
 {
     kmemset(gf_bar1+W*H,0xa5,sizeof(gf_bar1)-W*H);
@@ -334,6 +342,14 @@ static void direct(u32 a,u32 gen)
         .sx=16,.sy=1,.sw=2,.sh=1,.dx=18,.dy=1,.dw=2,.dh=1});
     if (fills!=filled+1 || blits!=before+2 || waited==channel.seq) pc98_host_exit(12);
     need_wait=channel.seq;
+#ifdef READ_FAULT
+    read_error = READ_FAULT;
+    struct gfx2_binding *binding = &adapter->head[0].binding;
+    if (gfx2_present_draw(a,0,16,1,4,1) != OS32_ERR_IO || blits != before+3 ||
+        p[0][W+16] != 0x6b || adapter->state != GFX2_AD_LOST ||
+        binding->dirty[W/8+2] != 0xf0) pc98_host_exit(12);
+    pc98_host_exit(0);
+#endif
     if (gfx2_present_draw(a,0,16,1,4,1) || blits!=before+3) pc98_host_exit(12);
     need_wait=0;
     for (u32 i=16;i<20;++i)

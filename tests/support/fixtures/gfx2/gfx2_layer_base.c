@@ -25,6 +25,58 @@ static void zeroed(struct layer_head *h, int packed)
     for (unsigned i = 0; i < SIZE; ++i) check(!p[i], "base zero");
 }
 
+static unsigned bands, lines;
+static int band(void *ctx, const struct gfx2_rect *r)
+{
+    ++bands;
+    return transfer(ctx, 0, r, scan + r->y*W+r->x, W);
+}
+
+static int line(void *ctx, int x, int y, u32 n, const void *in)
+{
+    ++lines;
+    if (y == 5) return OS32_ERR_IO;
+    kmemcpy(scan + y*W+x, in, n);
+    return 0;
+}
+
+static void present_pixels(struct gfx2_binding *b)
+{
+    struct layer_head *h = b->layers;
+    u8 *base = P2V(h->base.pfn << 12);
+    ops.present = band;
+    ops.front_row = line;
+    kmemset(ram, 11, SIZE);
+    h->colors.count = 16;
+    h->colors.logical[11] = 0x0000ff;
+    h->colors.logical[2] = 0x80007f;
+    h->colors.logical[3] = 0x80007f;
+    h->current[1] = (struct layer_candidate){.visible=1, .how=GFX2_HOW_SW,
+        .box={2,3,2,3}, .x=2, .y=3, .w=2, .h=3, .colors=&h->colors,
+        .cursor={.pfn=V2P(bases[3])/PAGE_SIZE}};
+    bases[3][2] = bases[3][3] = 128;
+    gfx2_dirty_mark(b, &(struct gfx2_rect){1,1,4,3});
+    check(!gfx2_commit_bound(b, (GXRect){1,1,4,3}) && bands==1 && lines==1 &&
+          base[W+1]==11 && scan[W+1]==11 && base[3*W+2]==11 &&
+          scan[3*W+2]==2 && scan[3*W+3]==11 && !base[3*W], "mixed bands");
+    h->current[1].visible = 0;
+    check(!layer_repaint(h, &(GXRect){2,3,1,1}) && scan[3*W+2]==11, "repaint base");
+#ifdef COMPLETION
+    h->current[1].visible = 1;
+    base[4*W+2] = scan[4*W+2] = 66;
+    gfx2_dirty_mark(b, &(struct gfx2_rect){0,4,2,1});
+    gfx2_dirty_mark(b, &(struct gfx2_rect){3,4,2,1});
+    check(!gfx2_commit_bound(b, (GXRect){0,4,5,1}) && base[4*W]==11 &&
+          base[4*W+2]==66 && scan[4*W+2]==66 && base[4*W+4]==11, "sparse base");
+    gfx2_dirty_mark(b, &(struct gfx2_rect){1,4,3,3});
+    check(gfx2_commit_bound(b, (GXRect){1,4,3,3})==OS32_ERR_IO &&
+          dev->state==GFX2_AD_LOST && !b->dirty[4*W/8] && b->dirty[5*W/8]==0x70 &&
+          b->dirty[6*W/8]==0x70 && base[4*W+2]==11 && !base[5*W+2] &&
+          scan[4*W+2]==11 && !scan[5*W+2], "completed rows");
+    passed();
+#endif
+}
+
 void _start(void)
 {
     DISPLAY_FALLBACK_BACKEND->native_ops = &ops;
@@ -44,6 +96,7 @@ void _start(void)
     check(!base_live && !layer_live && !unbinds, "abort returns base");
     check(!gfx2_bind_draw(dev, 0, &m), "packed bind");
     zeroed(b->layers, 1);
+    present_pixels(b);
     b->layers->current[0].visible = 1;
     b->layers->current[1].x = 19;
     b->layers->cursor_owner = 9;

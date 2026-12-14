@@ -3,15 +3,17 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tests.support.gfx2_host import host_check
+from tests.support.gfx2_host import main, run_host
+from tests.gfx.gfx2_layer_base import verify as verify_pixels
 
 
-if __name__ == "__main__":
-    host_check(
+def verify(config):
+    verify_pixels(config, completion=True)
+    run_host(
         "gfx2_layer_completion",
         [
             "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/a0_weak.c",
-            "sys/hal/gfx/v2/surface.c",
+            "sys/hal/gfx/v2/surface.c", "sys/kern/kstring_c.c",
             "sys/dev/video/geforce/gf_v2_fence.c",
         ],
         {
@@ -19,6 +21,9 @@ if __name__ == "__main__":
             2: "confirmed DRAW precedes scan failure",
         },
         gc_sections=True,
-        cflags=("-Wl,--wrap=gfx2_surf_state_set", "-Wl,--wrap=gfx2_closing_sweep",
-                "-Wl,--wrap=gfx2_dirty_add"),
+        cflags=("-Wl,--wrap=gfx2_surf_state_set",),
     )
+
+
+if __name__ == "__main__":
+    main(lambda config: None, verify)

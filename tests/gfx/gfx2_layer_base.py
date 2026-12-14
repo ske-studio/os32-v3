@@ -7,9 +7,11 @@ from tests.gfx.gfx2_draw_backing import UNITS
 from tests.support.gfx2_host import main, run_cases, settle
 
 
-def verify(config):
+def verify(config, completion=False):
     flags = ["-DCASE=2", "-DOF_FIXTURE=0", "-Wl,--wrap=layer_head_new", "-D__cdecl=",
              "-fdata-sections", "-Itests/support/fixtures/input_policy"]
+    if completion:
+        flags.append("-DCOMPLETION")
     result, = run_cases("gfx2_layer_base", [(UNITS, flags, [])], gc_sections=True)
     settle(result, {1: "layer lifetime"})
 

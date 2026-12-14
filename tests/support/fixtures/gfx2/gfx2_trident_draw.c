@@ -1,3 +1,4 @@
+#include "layer_private.h"
 #include "extended.h"
 #define GFX2_PC98_DEFINE_BASE
 #include "gfx2_pc98_base.inc"
@@ -135,7 +136,15 @@ static void pixels(u32 a, u32 gen, u32 draw)
     for (int j = 0; j < 2; ++j)
         for (u32 i = 0; i < v->pitch; ++i)
             if (front[j*v->pitch+i] != 0x97) pc98_host_exit(5);
+    struct layer_head *layers = gfx2_active()->head[0].binding.layers;
+    layers->current[1] = (struct layer_candidate){.visible=1, .how=GFX2_HOW_SW,
+        .x=3, .y=y, .w=1, .h=1, .box={3,y,1,1}, .cursor={.pfn=V2P(pages)/PAGE_SIZE+next_page}};
+    if (next_page >= sizeof(pages)/PAGE_SIZE) pc98_host_exit(3);
+    kmemset(pages + next_page*PAGE_SIZE, 0, 4);
     if (gfx2_present_draw(a, 0, 3, y, 2, 2)) pc98_host_exit(5);
+    layers->current[1] = (struct layer_candidate){0};
+    u8 *confirmed = P2V(layers->base.pfn << 12);
+    if (confirmed[y*layers->base_pitch+3*layers->cpp] != pixel_pattern[0][0]) pc98_host_exit(3);
     for (int j = 0; j < 2; ++j)
         for (u32 i = 0; i < v->pitch; ++i) {
             u8 expected = i >= 3u*v->cpp && i < 5u*v->cpp ? pixel_pattern[j][i-3u*v->cpp] : 0x97;

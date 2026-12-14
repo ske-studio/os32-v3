@@ -3,6 +3,9 @@
 #include "gfx2_sw.h"
 
 #ifndef GFX2_FIXTURE_REAL_DISPLAY
+#include "layer_private.h"
+int layer_present(struct layer_head *h, const GXRect *r, const void *src, u32 pitch)
+{ __builtin_trap(); }
 int gfx2_draw_wait(struct gfx2_binding *b) { if (b->backing) __builtin_trap(); return 0; }
 #ifndef GFX2_EXT_DRAW_FIXTURE
 /* These packed endpoints have no native DRAW. */

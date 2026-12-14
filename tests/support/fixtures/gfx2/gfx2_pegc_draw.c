@@ -1,3 +1,4 @@
+#include "layer_private.h"
 #define GFX2_PC98_DEFINE_BASE
 #include "gfx2_pc98_base.inc"
 #include "sys/hal/gfx/sync/sync_int.h"
@@ -248,6 +249,11 @@ void _start(void)
                 pc98_host_exit(2);
         kmemcpy(last, prior, x + 1);
     }
+    struct layer_head *layers = gfx2_active()->head[0].binding.layers;
+    layers->current[1] = (struct layer_candidate){.visible=1, .how=GFX2_HOW_SW,
+        .x=5, .y=2, .w=1, .h=1, .box={5,2,1,1}, .cursor={.pfn=V2P(pages)/PAGE_SIZE+next_page}};
+    if (next_page >= sizeof(pages)/PAGE_SIZE) pc98_host_exit(3);
+    kmemset(pages + next_page*PAGE_SIZE, 0, 4);
     u8 pixel = 91;
     GFX2_Op put = {.op=GFX2_OP_HOSTDATA, .dst=draw, .dx=5, .dy=2,
                    .dw=1, .dh=1, .data=(u32)&pixel, .pitch=1};
@@ -255,6 +261,9 @@ void _start(void)
     if (gfx2_submit(a, &put, 1, gen, &done, &fence) || done != 1 || fence ||
         gfx2_present_draw(a, 0, 5, 2, 1, 1) || front[2*PEGC_PITCH+5] != pixel)
         pc98_host_exit(2);
+    layers->current[1] = (struct layer_candidate){0};
+    u8 *confirmed = P2V(layers->base.pfn << 12);
+    if (confirmed[2*layers->base_pitch+5] != pixel) pc98_host_exit(3);
     transfer(a, gen, draw, 0, 7, data);
     transfer(a, gen, draw, 0, 19, data);
     u32 current, pitch;

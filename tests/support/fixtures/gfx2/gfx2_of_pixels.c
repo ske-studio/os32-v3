@@ -78,6 +78,10 @@ void _start(void)
         check(!be->v2->palette(be->v2->ctx, 213, 1, &rgb), "palette while grant closed");
         check(aperture[2][1] == expected[i], "RGB888 nearest index");
     }
+    /* Readback retains logical indices even after the DAC mapping changed. */
+    u8 base[2] = {7, 0};
+    check(!ops->rows(out.ctx, 0, &pixel, base+1, WIDTH) && base[0]==7 && base[1]==213 &&
+          aperture[2][1]==127, "logical base after partial present");
     u8 span[] = {17, 23, 42};
     check(!ops->front_row(out.ctx, 3, 4, 3, span) &&
           !ops->front_row(out.ctx, 7, 4, 1, span + 2), "OF row");

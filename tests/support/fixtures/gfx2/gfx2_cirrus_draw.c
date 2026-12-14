@@ -1,3 +1,4 @@
+#include "layer_private.h"
 #define GFX2_PC98_DEFINE_BASE
 #include "gfx2_pc98_base.inc"
 #include "sys/dev/video/cirrus/cirrus_module.h"
@@ -462,7 +463,15 @@ void _start(void)
     put.dx = 13;
     submit(a, gen, put, 4);
     check_fixed_mode(a, display, raw, draw);
+    struct layer_head *layers = gfx2_active()->head[0].binding.layers;
+    layers->current[1] = (struct layer_candidate){.visible=1, .how=GFX2_HOW_SW,
+        .x=3, .y=1, .w=1, .h=1, .box={3,1,1,1}, .cursor={.pfn=V2P(pages)/PAGE_SIZE+next_page}};
+    if (next_page >= sizeof(pages)/PAGE_SIZE) pc98_host_exit(3);
+    kmemset(pages + next_page*PAGE_SIZE, 0, 4);
     if (gfx2_present_draw(a, 0, 3, 1, 2, 2)) pc98_host_exit(4);
+    layers->current[1] = (struct layer_candidate){0};
+    u8 *confirmed = P2V(layers->base.pfn << 12);
+    if (confirmed[1*layers->base_pitch+3*layers->cpp] != pixels[0][0]) pc98_host_exit(3);
     for (unsigned i = 0; i < CIRRUS_SURFACE_SIZE; ++i) {
         unsigned x = i % CIRRUS_PITCH, y = i / CIRRUS_PITCH;
         u8 expected = x >= 3 && x < 5 && y >= 1 && y < 3 ? pixels[y-1][x-3] : 0xa7;

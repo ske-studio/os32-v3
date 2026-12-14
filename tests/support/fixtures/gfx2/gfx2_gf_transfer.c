@@ -258,6 +258,18 @@ static void fronts(void)
                 if (gf_draw_present(h,&draw,r)) finish(4);
                 held=0;
                 if (!n && ((!in_vram && !h && waits!=before+1) || waits==before)) finish(4);
+                /* The HAL reads back the same band into a tightly pitched base. */
+                u8 base[3*8*4];
+                memset(base,BAND_GUARD,sizeof(base));
+                struct gf3_ram confirmed={base+(r.y*8+r.x)*cpp,
+                    sizeof(base)-(r.y*8+r.x)*cpp,8*cpp};
+                if (gf_draw_rows(&draw,false,r,&confirmed)) finish(4);
+                for (u32 i=0; i<sizeof(base); ++i) {
+                    u32 j=i-(r.y*8+r.x)*cpp;
+                    u8 want=j/(8*cpp)<r.h && j%(8*cpp)<r.w*cpp ?
+                        pixels[n][j/(8*cpp)*read.pitch+j%(8*cpp)] : BAND_GUARD;
+                    if (base[i]!=want) finish(4);
+                }
                 for (u32 i=0;i<sizeof(vram);++i) {
                     u32 first_front=i-head_off-pitch-3*cpp, second_front=i-head_off-cpp;
                     u32 first_draw=i-2048-192-3*cpp, second_draw=i-2048-cpp;

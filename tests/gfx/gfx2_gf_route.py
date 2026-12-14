@@ -13,8 +13,10 @@ UNITS = [*SOURCES, "sys/platform/pc98/video/pc98_route.c",
          *(f"sys/dev/video/geforce/{name}.c" for name in GF)]
 
 def verify(config):
-    flags = [*FLAGS, "-DGF_ROUTE_TEST", "-DOS32_GEFORCE_MODULE", "-Wl,--wrap=gf_draw_release"]
+    flags = [*FLAGS, "-DGF_ROUTE_TEST", "-DOS32_GEFORCE_MODULE", "-Wl,--wrap=gf_draw_release,--wrap=gf_draw_rows"]
     cases = [(UNITS, flags, [f"-DROUTE_CASE={case}"]) for case in range(6)]
+    cases.extend((UNITS, flags, ["-DROUTE_CASE=4", f"-DREAD_FAULT={rc}"])
+                 for rc in ("OS32_ERR_IO", "OS32_ERR_NOSYS"))
     for result in run_cases("gfx2_gf_route", cases, gc_sections=True):
         settle(result, {
             1: "GF enter", 2: "GF DRAW", 3: "unexpected hardware",

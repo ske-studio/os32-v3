@@ -1,3 +1,4 @@
+#include "layer_private.h"
 #include "gfx2_of_model.inc"
 #include "sys/hal/gfx/v2/gfx2_sw.h"
 /* Ordinary surface SW dispatch is outside the DRAW submission path. */
@@ -328,7 +329,11 @@ void drive(int which)
         owner=APP_ID_SHELL;
         appslot_switch_to(owner);
         check(!gfx2_present_draw(0,0,1,2,1,1) && physical[2*P]==7 && physical[2*P+1]==3,"partial word");
-        check(get(0,2)==8 && !gfx2_present_draw(0,0,0,2,1,1) && physical[2*P]==8,"remaining dirty");
+        struct layer_head *layers = a->head[0].binding.layers;
+        u8 *confirmed = P2V(layers->base.pfn << 12);
+        check(!confirmed[2*W] && confirmed[2*W+1]==3, "partial base");
+        check(get(0,2)==8 && !gfx2_present_draw(0,0,0,2,1,1) && physical[2*P]==8 &&
+              confirmed[2*W]==8,"remaining dirty");
         draw[2*S+1]=6;
         check(!of_fb_present(1,2,1,1) && get(1,2)==3 && physical[2*P]==8 && physical[2*P+1]==6,"raw independent");
         for(unsigned y=0;y<H;y++) for(unsigned x=W;x<P;x++) check(physical[y*P+x]==0xab,"padding");

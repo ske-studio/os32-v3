@@ -1,3 +1,4 @@
+#include "layer_private.h"
 #include "gfx_hal.h"
 #include "kdebug_resident_contract.h"
 #include "trident_device_fake.h"
@@ -152,6 +153,14 @@ static int transfer(void *ctx, const struct gfx2_rect *r)
     return pc98_native_present(ctx, r);
 }
 
+int layer_present(struct layer_head *h, const GXRect *r, const void *src, u32 pitch)
+{
+    struct gfx2_rect dst = {r->x, r->y, r->w, r->h};
+    int rc = transfer(h->bind_ctx, &dst);
+    h->done = rc ? 0 : r->h;
+    return rc;
+}
+
 static int query_draw(void)
 {
     GFX_Stats out = {1,2,3,4};
@@ -171,6 +180,8 @@ static int query_draw(void)
     const struct native_ops ops = {.present = transfer};
     struct gfx2_binding b = {.ops = &ops, .dirty = dirty, .screen = {
         .ctx = &ctx, .draw = {.w = 640, .h = 2}}};
+    struct layer_head layers = {.bind_ctx = &ctx};
+    b.layers = &layers;
     GXRect all = {0,0,640,2};
     struct gfx2_rect full = {0,0,640,2}, first = {0,0,8,1}, second = {16,0,16,1};
     gfx_counters = (GfxCounters){0,17,19,0};

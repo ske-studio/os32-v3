@@ -1,3 +1,4 @@
+#include "layer_private.h"
 #include "gfx2_int.h"
 #include "display_provider.h"
 
@@ -163,4 +164,11 @@ void _start(void)
 {
     __asm__ volatile("int $0x80" : : "a"(1), "b"(run()));
     __builtin_unreachable();
+}
+
+/* No bound head in this model. */
+struct layer_head;
+int layer_present(struct layer_head *h, const GXRect *r, const void *src, u32 pitch)
+{
+    __builtin_trap();
 }

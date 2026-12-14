@@ -445,7 +445,7 @@ void gfx_planar_present_raster(GFX_RasterPalTable *table) {}
 #endif
 int gfx2_sync_get(const struct gfx2_adapter *a, u32 head, GfxSyncCtx **ctx, u32 *m)
 #ifdef GFX2_PACKED_CORE
-{ extern int direct; if (!direct) return OS32_ERR_NOTFOUND; *ctx=(GfxSyncCtx *)&as; *m=GFXSYNC_DIRECT; return 0; }
+{ extern int direct; if (!direct) return OS32_ERR_NOTFOUND; *ctx=(GfxSyncCtx *)&as; *m=direct == 2 ? GFXSYNC_SHADOW : GFXSYNC_DIRECT; return 0; }
 #else
 { return OS32_ERR_NOTFOUND; }
 #endif
@@ -471,7 +471,6 @@ int gfx2_sysmem_free(struct gfx2_surf *s) { __builtin_trap(); }
 int gfx2_surf_quarantine(struct gfx2_surf *s) { __builtin_trap(); }
 int gfx2_check_exec(struct gfx2_adapter *a, const struct gfx2_exec *e, u32 *how) { __builtin_trap(); }
 int gfx2_emit_hw(struct gfx2_adapter *a, const struct gfx2_exec *e, bool batch) { __builtin_trap(); }
-int gfx2_fmt_info(u32 f, struct gfx2_fmt_info *o) { __builtin_trap(); }
 int gfx2_fence_wait_k(struct gfx2_adapter *a, u32 f, u32 dl) { __builtin_trap(); }
 void gfx2_fence_commit_fail(struct gfx2_adapter *a, u32 f, struct gfx2_surf *d,
                             struct gfx2_surf *s, int rc) { __builtin_trap(); }

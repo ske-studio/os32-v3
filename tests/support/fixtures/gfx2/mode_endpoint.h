@@ -103,7 +103,11 @@ int gfx2_map(struct gfx2_surf *s, struct addrspace *as, u32 *va) { __builtin_tra
 int gfx2_unmap(struct gfx2_surf *s) { __builtin_trap(); }
 int gfx2_check_exec(struct gfx2_adapter *a, const struct gfx2_exec *e, u32 *how) { __builtin_trap(); }
 int gfx2_emit_hw(struct gfx2_adapter *a, const struct gfx2_exec *e, bool batch) { __builtin_trap(); }
+#ifndef GFX2_REAL_BIND
 int gfx2_fmt_info(u32 f, struct gfx2_fmt_info *o) { __builtin_trap(); }
+#else
+int gfx2_session_colors(struct gfx2_adapter *a, const u32 **pal, u32 *count) { __builtin_trap(); }
+#endif
 #ifndef GFX2_REAL_FENCE
 int gfx2_cpu_begin(struct gfx2_surf *s, u32 access, u32 dl) { __builtin_trap(); }
 int gfx2_fence_done(struct gfx2_adapter *a, u32 f) { __builtin_trap(); }

@@ -1,3 +1,4 @@
+#include "layer_private.h"
 #include "sys/platform/pc98/video/pc98_kind.h"
 #define GFX2_PACKED_CORE
 #define _start session_probe
@@ -116,6 +117,7 @@ static int rows(void *ctx,u32 write,const struct gfx2_rect *r,u8 *p,u32 pitch)
     row_calls++;
     data += r->y*DRAW_PITCH+r->x;
     for (int y=0;y<r->h;y++) {
+        if (TEST == 52 && write && r->x == 4 && y == 1) return OS32_ERR_IO;
         if (write) kmemcpy(data+y*DRAW_PITCH,p+y*pitch,r->w);
         else kmemcpy(p+y*pitch,data+y*DRAW_PITCH,r->w);
     }
@@ -154,9 +156,13 @@ static int check_native(void *ctx, const struct gfx2_exec *ex, u32 *how)
 }
 static int run_native(void *ctx, const struct gfx2_exec *ex, const struct native_changes *changed)
 { __builtin_trap(); }
+static unsigned row_outputs;
 static int front_row(void *ctx, int x, int y, u32 n, const void *in)
 {
-    __builtin_trap();
+    ++row_outputs;
+    if ((TEST == 50 || TEST == 51 || TEST == 53) && y == 2) return OS32_ERR_IO;
+    kmemcpy(front[*(u32 *)ctx] + y * DRAW_PITCH + x, in, n);
+    return 0;
 }
 
 static struct native_ops ops={.check_native=check_native,.run_native=run_native,.native_mode=native_enum,.bind_screen=bscreen,.present=show, .front_row=front_row,.rows=rows};
@@ -367,6 +373,7 @@ void _start(void)
     v2.enum_mode=minfo;v2.enum_head=hinfo;v2.enum_conn=cinfo;v2.mode_set=mset;v2.palette=colors;
     DISPLAY_FALLBACK_BACKEND->native_ops=&ops;
     DISPLAY_FALLBACK_BACKEND->native_release=release;
+    if (TEST == 50 || TEST == 51) direct = 2;
     setup(5*PAGE_SIZE);
     struct gfx2_adapter *a=&gfx2_adapters[0];
     check(!bind_count,"enter bound");
@@ -437,6 +444,40 @@ void _start(void)
     check(!gfx2_screen_surface(0,head,GFX2_ROLE_DRAW,&d),"packed bind");
     if (TEST==2) {
         check(bind_count==1 && !gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&head0_draw),"head zero DRAW");
+    }
+    if (TEST >= 50) {
+        struct gfx2_binding *b = &a->head[0].binding;
+        struct layer_head *h = b->layers;
+        u8 *base = P2V(h->base.pfn << 12);
+        if (TEST <= 51) {
+            struct gfx2_surf *display = gfx2_find_alias(0, 0, GFX2_ROLE_DISPLAY);
+            display->dirty = (struct gfx2_rect){1,1,4,3};
+            kmemset(display->kva + display->pitch + 1, 73, 4);
+            kmemset(pixels[0] + DRAW_PITCH + 1, 91, 4);
+            gfx2_dirty_mark(b, &display->dirty);
+            int w = TEST == 50 ? 4 : 3;
+            check(gfx2_present(0,0,1,1,w,3) == OS32_ERR_IO && a->state == GFX2_AD_LOST &&
+                  row_outputs == 2 && display->dirty.y == (w == 4 ? 2 : 1) &&
+                  display->dirty.h == (w == 4 ? 2 : 3) && b->dirty[80] == 0x78 &&
+                  uniform(base+641,w,73) && uniform(front[0]+641,w,73) &&
+                  !base[1281] && front[0][1281] == 0x95, "raw prefix");
+        } else {
+            s->kva = pixels[7];
+            s->pitch = 640;
+            kmemset(s->kva, 37, 3*640);
+            check(!gfx2_bind_window(1,0,a->gen,s->sid,s->gen,s->w,s->h) &&
+                  !gfx2_copy_window(1,(GXRect){0,0,2,1},1,1) &&
+                  !gfx2_present_draw(0,0,1,1,2,1), "first fragment");
+            h->current[1] = (struct layer_candidate){.visible=1,.how=GFX2_HOW_SW,
+                .box={4,1,1,3},.x=4,.y=1,.w=1,.h=3,.cursor={.pfn=V2P(bases[3])/PAGE_SIZE,.n=1}};
+            int rc = gfx2_copy_window(1,(GXRect){0,0,2,3},4,1);
+            if (!rc) rc = gfx2_present_draw(0,0,4,1,2,3);
+            check(rc == OS32_ERR_IO && a->state == GFX2_AD_LOST && present_calls == 1 &&
+                  row_outputs == (TEST == 52 ? 0 : 2) && base[641] == 37 && front[0][641] == 37 &&
+                  base[644] == (TEST == 52 ? 0 : 37) && front[0][644] == (TEST == 52 ? 0x95 : 37) &&
+                  !base[1284] && front[0][1284] == 0x95, "fragment completion");
+        }
+        passed();
     }
     if (TEST>=40) { packed_commands(d,s,a->gen); passed(); }
     if (TEST>=32 && TEST<=35) {

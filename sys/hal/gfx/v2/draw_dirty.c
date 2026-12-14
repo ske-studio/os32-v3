@@ -1,3 +1,4 @@
+#include "layer_private.h"
 #include "gfx2_int.h"
 #include "kdebug_measure.h"
 #include "gfx_hal.h"
@@ -48,11 +49,11 @@ static int present(struct gfx2_binding *b, const struct gfx2_rect *r)
 {
     int wait = gfx2_draw_wait(b);
     if (wait) return wait;
-    int rc = b->ops->present(b->screen.ctx, r);
-    if (!rc) mark(b, r, 0);
-    else if (rc != OS32_ERR_INVAL && rc != OS32_ERR_NOSYS && rc != OS32_ERR_BUSY &&
-             rc != OS32_ERR_NOSPC)
-        gfx2_adapter_lost(gfx2_adapter_get(b->alias->adapter), 0);
+    GXRect dst = {r->x, r->y, r->w, r->h};
+    int rc = layer_present(b->layers, &dst, NULL, 0);
+    struct gfx2_rect clean = *r;
+    clean.h = b->layers->done;
+    mark(b, &clean, 0);
     return rc;
 }
 

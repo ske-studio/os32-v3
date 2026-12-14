@@ -1,3 +1,4 @@
+#include "layer_private.h"
 /* HAL v2 display operations (HAL_V2_DESIGN §§7-3, 9-2). */
 #include "gfx2_int.h"
 #include "session.h"
@@ -196,6 +197,18 @@ int gfx2_present(u32 id, u32 head, i16 x, i16 y, u16 w, u16 h)
     if (r <= l || b <= t) return 0;
     cpp = s->fmt == GFX2_FMT_XRGB8888 || s->fmt == GFX2_FMT_ARGB8888 ? 4 :
           s->fmt == GFX2_FMT_INDEX8 || s->fmt == GFX2_FMT_A8 || s->fmt == GFX2_FMT_L8 ? 1 : 2;
+    struct layer_head *layers = a->head[head].binding.layers;
+    if (layers) {
+        if (!layers->base.n) return 0;
+        GXRect dst = {l, t, r - l, b - t};
+        rc = layer_present(layers, &dst, s->kva + t * s->pitch + l * cpp, s->pitch);
+        if (l == s->dirty.x && r - l == s->dirty.w && t == s->dirty.y) {
+            s->dirty.y += layers->done;
+            s->dirty.h -= layers->done;
+            if (!s->dirty.h) s->dirty = (struct gfx2_rect){0};
+        }
+        return rc;
+    }
     rc = DISPLAY_V2_SHADOW_PUSH(l, t, r - l, b - t);
     if (rc == OS32_ERR_NOSYS) {
         rc = gfxsync_write_rows(ctx, l, t, r - l, b - t, s->kva + t * s->pitch + l * cpp, s->pitch);
