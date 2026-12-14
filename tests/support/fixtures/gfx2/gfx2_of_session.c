@@ -301,8 +301,8 @@ void drive(int which)
         passed();
     }
     check(!a->head[0].binding.alias,"enter allocates no DRAW");
-    draw[2*S]=7;
-    check(!of_fb_present(0,2,1,1) && physical[2*P]==7,"raw C before bind");
+    draw[2*S]=draw[2*S+1]=7;
+    check(!of_fb_present(0,2,2,1) && physical[2*P]==7 && physical[2*P+1]==7,"raw C before bind");
     GFX2_SurfaceDesc raw_before[2], raw_after[2];
     read_raw_surfaces(raw_before);
     const u32 sentinel = ~0u;
@@ -321,6 +321,12 @@ void drive(int which)
     if (which=='a') {
         u8 v=8, n=3;
         check(!submit(sid,0,2,&v,1) && !submit(sid,1,2,&n,1),"two PUTs");
+        owner=APP_ID_MIN;
+        appslot_switch_to(owner);
+        check(gfx2_present_draw(0,0,1,2,1,1)==OS32_ERR_BUSY &&
+              physical[2*P]==7 && physical[2*P+1]==7,"OF foreign present");
+        owner=APP_ID_SHELL;
+        appslot_switch_to(owner);
         check(!gfx2_present_draw(0,0,1,2,1,1) && physical[2*P]==7 && physical[2*P+1]==3,"partial word");
         check(get(0,2)==8 && !gfx2_present_draw(0,0,0,2,1,1) && physical[2*P]==8,"remaining dirty");
         draw[2*S+1]=6;

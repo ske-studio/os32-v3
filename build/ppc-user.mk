@@ -114,14 +114,22 @@ $(PPC_USER_OUT)/gfx2ext.o: userland/diag/gfx2ext.c $(SDK_KAPI_HDR) | $(PPC_USER_
 
 $(PPC_USER_OUT)/gfx2ext.elf: $(PPC_GFX2)
 
-PPC_USER_APPS += $(PPC_USER_OUT)/gfx2ext $(PPC_USER_OUT)/snd2test $(PPC_GUIPROB) $(PPC_USER_OUT)/memstat $(PPC_USER_OUT)/atadeny $(PPC_USER_OUT)/learnprb
+$(PPC_USER_OUT)/gfxdiag.o: userland/system/gfxdiag.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
+	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
+
+$(PPC_USER_OUT)/gfxdiag.elf: $(PPC_GFX2)
+
+PPC_USER_APPS += $(PPC_USER_OUT)/gfxdiag $(PPC_USER_OUT)/gfx2ext $(PPC_USER_OUT)/snd2test $(PPC_GUIPROB) $(PPC_USER_OUT)/memstat $(PPC_USER_OUT)/atadeny $(PPC_USER_OUT)/learnprb
 $(addsuffix .elf,$(PPC_USER_APPS)): $(PPC_USER_OUT)/%.elf: $(PPC_USER_CRT) $(PPC_USER_OUT)/%.o $(SDK_TARGET_APP_LINK) sdk/link_guard.py sdk/allocator/check_link_target.py $(PPC_USER_NANO) $(PPC_USER_NANO:.a=.json)
 	$(PPC_USER_LINK) -o $@ $(filter %.o,$^) $(filter $(PPC_CLIENT_LIB) $(PPC_GFX2),$^) $(PPC_USER_LIBS)
 
 $(addsuffix .raw,$(PPC_USER_APPS)): $(PPC_USER_OUT)/%.raw: $(PPC_USER_OUT)/%.elf
 	$(OBJCOPY) -O binary $< $@
 
-$(addsuffix .bin,$(PPC_USER_APPS)): $(PPC_USER_OUT)/%.bin: $(PPC_USER_OUT)/%.raw $(PPC_USER_OUT)/%.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
+$(PPC_USER_OUT)/gfxdiag.bin: $(PPC_USER_OUT)/gfxdiag.raw $(PPC_USER_OUT)/gfxdiag.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
+	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/gfxdiag.elf --gfx
+
+$(addsuffix .bin,$(filter-out $(PPC_USER_OUT)/gfxdiag,$(PPC_USER_APPS))): $(PPC_USER_OUT)/%.bin: $(PPC_USER_OUT)/%.raw $(PPC_USER_OUT)/%.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
 	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/$*.elf
 
 PPC_INST_DIR := $(PPC_USER_OUT)/installer

@@ -155,6 +155,9 @@ filesystem:
     - host: userland/system/cdinst.bin
       guest: /sbin/
       tags: [base]
+    - host: userland/system/gfxdiag.bin
+      guest: /bin/
+      tags: [programs]
     # hsync は base (MINIMAL = 起動 FD)。MINIMAL で入れた機械が後から残りを
     # 取ってこられるように (2026-09-25、MINIMAL = レスキュー兼インストーラ)。
     # 同期元は /host (HostDrv) なので、今は NP21/W の上でだけ役に立つ

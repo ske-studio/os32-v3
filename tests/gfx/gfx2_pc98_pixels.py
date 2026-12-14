@@ -15,5 +15,6 @@ if __name__ == "__main__":
                 14: "PC-98 USER input", 15: "PC-98 edge READBACK value",
                 16: "PC-98 bound legacy entry: adjacent bits after partial present",
                 17: "PC-98 full flip: bank contents or DP/WP at A4h",
-                18: "planar GET after aliased READBACK"},
+                18: "planar GET after aliased READBACK",
+                19: "PC-98 foreign present"},
                gc_sections=True, cflags=FLAGS)

@@ -34,13 +34,14 @@ $(KB_OUT)/sys/platform/powermac/shell_loop_ops.o: private KB_TU_FLAGS += -DOS32_
 KB_GUI_BINS ?= $(KB_SH_OUT)/gshell.bin
 endif
 ifeq ($(IMAGE),powermac)
+KB_GFXDIAG_BIN := $(KB_SH_OUT)/gfxdiag.bin
 KB_MUCOM_BIN := $(KB_SH_OUT)/mucom-build/mucom.bin
 KB_MUCOM_FILES := $(addprefix lib/mucom88/,sampl1.muc sampl2.muc sampl3.muc voice.dat mucompcm.bin)
 KB_MUCOM_NOTICES := LICENSES/mucom88/license.txt LICENSES/mucom88/readme.txt
 # The product root uses ISO 9660 level 1 (8.3 names).
 KB_MUCOM_PORT_NOTICE := lib/mucom88/README.OS32
 endif
-ROOT_BINS = $(strip $(KB_ROOT_BINS) $(KB_GUI_BINS) $(KB_MUCOM_BIN))
+ROOT_BINS = $(strip $(KB_ROOT_BINS) $(KB_GUI_BINS) $(KB_MUCOM_BIN) $(KB_GFXDIAG_BIN))
 KB_INSTALLERS := $(if $(filter 1,$(FEATURE_IDE)),$(addprefix $(KB_SH_OUT)/,install.bin cdinst.bin))
 KB_ROOT_SHELL = $(KB_SH_OUT)/shell.bin
 ROOT_OBJCOPY := $(KB_OBJCOPY)

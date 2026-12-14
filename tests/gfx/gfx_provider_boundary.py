@@ -5,7 +5,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.gfx2_host import main, run_host
 from tests.support.link_symbols import symbols
-from tests.support.media import Failure, make
+from tests.support.media import Failure, make, ppc_output
 from tests.support.product import flags, recipes
 
 
@@ -17,7 +17,9 @@ def verify_object_boundary(config):
     if not hal or not devices:
         raise OSError(f"{config} missing display object evidence")
     # Rebuild here so an after_build mutation also reaches the object audit.
-    make(*flags(config), *hal, *devices)
+    # The PowerMac root builds GX (including HAL format.c) in its own user tree.
+    user_out = [f"PPC_USER_OUT={ppc_output(config)}/user"] if config == "powermac" else []
+    make(*flags(config), *user_out, *hal, *devices)
     # These are the static planar fallback entry points also supplied by PowerMac.
     planar_contract = {"gfx_planar_present_dirty", "gfx_planar_present_raster"}
     fallback = {

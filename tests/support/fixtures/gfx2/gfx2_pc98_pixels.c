@@ -180,6 +180,10 @@ static void check_sparse(u32 a, u32 gen, u32 draw)
     struct gfx2_binding *binding = &gfx2_active()->head[0].binding;
     struct pc98_planar_ctx *ctx = binding->screen.ctx;
     unsigned off = 2 * GFX_BPL;
+    appslot_switch_to(APP_ID_MIN);
+    if (gfx2_present_draw(a, 0, 1, 2, 2, 1) != OS32_ERR_BUSY || banks[dp][0][off])
+        pc98_host_exit(19);
+    appslot_switch_to(APP_ID_SHELL);
     if (binding->dirty[off] != mask || ctx->draw[0][off] != mask ||
         gfx2_present_draw(a, 0, 1, 2, 2, 1) || banks[dp][0][off] != 0x60 ||
         binding->dirty[off] != 0x06 ||
