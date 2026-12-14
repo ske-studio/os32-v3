@@ -35,6 +35,6 @@ if __name__ == '__main__':
         limit = min(budget, read_max_image_size(DEFAULT_LIMIT_HEADER))
         if size > limit:
             raise SystemExit(f"2hd: kernel={size} budget={budget} limit={limit} shortage={size-limit} bytes")
-        print(budget)
+        print(limit)
     else:
         raise SystemExit(f'unknown mode: {mode}')

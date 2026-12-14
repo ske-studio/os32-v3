@@ -55,7 +55,7 @@ typedef unsigned long  u32;
  * 生成は tools/mkvmkernel.py、検査は boot/vk32_boot.c (HDD) と
  * boot/loader_fat_new.asm の pm_vk32_boot (FD)。両者は同じ VK32_ERR_* を返す。
  * **NASM 側の写し** (loader_fat_new.asm の VK32_* / MAX_IMAGE_SIZE の EQU) との
- * 一致は test_vk32_crc.py (旧版 787690e6f03c) が名前ごとに照合する。 */
+ * 上限と検査結果を hdd_staging で突き合わせる。 */
 #define VK32_MAGIC         0x32334B56UL
 #define VK32_VERSION       2UL
 #define VK32_MAX_ENTRIES   4
@@ -110,8 +110,8 @@ typedef unsigned long  u32;
 
 /* メモリアドレス */
 #define LOAD_BUF           LAYOUT_MEM_BOOT_COMPRESSED_BASE   /* vmkernel.lz4 一時読み込み先 */
-/* 低位窓の幅と移行中の公開上限。ブート時スタック (0x9FFFC) の手前。 */
-#define MAX_IMAGE_SIZE     (508*KIB)  /* 0x10000-0x8EFFF */
+#define LOW_IMAGE_SIZE     (508*KIB)  /* 低位直読み 0x10000-0x8EFFF */
+#define MAX_IMAGE_SIZE     (638*KIB)  /* 標準 2HD の必須部品 + 64 KiB の余白を確保 */
 
 /* ASMから呼ばれるセクタ読み込み関数 (loader_hdd_new.asm で定義) */
 extern void boot_read_sector_asm(u32 lba, u8 *buf);

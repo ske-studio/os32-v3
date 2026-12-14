@@ -65,7 +65,7 @@ VK32_VERSION = 2
 LZ4_HC_LEVEL = 12
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# 通常像は既設のローダが使う低位窓に収める。
+# 通常像・R1 とも標準 2HD に基づく公開上限を使う。
 DEFAULT_LIMIT_HEADER = os.path.join(ROOT, 'boot', 'boot_defs.h')
 
 
@@ -271,7 +271,7 @@ def main():
     hdr += struct.pack('<II', offset, 0)
     assert len(hdr) == header_size
 
-    # 旧 HDD 第二段と FD の低位窓に収まる像だけを通常・R1 の出力にする。
+    # 通常・R1 とも標準 2HD に基づく上限で止める。
     # 古い出力が残っていると make が最新と見なして配備されうるので消す。
     if offset > max_image_size:
         print('Error: {} は {} バイトで MAX_IMAGE_SIZE ({} バイト, {}) を '

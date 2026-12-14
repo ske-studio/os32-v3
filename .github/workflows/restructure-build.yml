@@ -91,10 +91,16 @@ jobs:
         run: |
           export PATH="$CROSS_DIR/bin:$PATH"
           inputs=$(python3 tools/mkpkg.py --plan build/packages.yaml --fd-inputs --fd-loader boot/loader_fat_new.bin)
-          make -j"$(nproc)" images/os32_boot.d88 "FDD_IMAGE_DEPS=boot/boot_fat.bin $inputs"
+          set -o pipefail
+          make -j"$(nproc)" --output-sync=target images/os32_boot.d88 images/os32_boot144.img \
+            "FDD_IMAGE_DEPS=boot/boot_fat.bin boot/boot_fat144.bin boot/loader_fat144.bin $inputs" \
+            | tee "$RUNNER_TEMP/boot-fd.log"
           mkdir -p out
           cp images/os32_boot.d88 out/
           echo "commit: $GITHUB_SHA (boot FD)" > out/BUILD_INFO.txt
+          for geometry in 2hd 144; do
+            grep "^$geometry: cluster_bytes=" "$RUNNER_TEMP/boot-fd.log" >> out/BUILD_INFO.txt
+          done
           (cd out && sha256sum os32_boot.d88 > SHA256SUMS)
       - name: Build distribution prerequisites
         if: needs.plan.outputs.pc98 == 'distribution'

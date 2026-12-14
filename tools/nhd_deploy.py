@@ -837,8 +837,8 @@ def update_partition_table(nhd_path):
 EXT2_MAGIC = 0xEF53
 LOADER_LBA = 2
 LOADER_MAX_SECTORS = 16   # 8KB (IPL が LBA 2 から 16 セクタを読む)
-# ローダが読める圧縮カーネルの上限 (boot/boot_defs.h の MAX_IMAGE_SIZE = 508KiB)
-KERNEL_MAX_BYTES = 508 * 1024
+# ローダが読める圧縮カーネルの上限 (boot/boot_defs.h の MAX_IMAGE_SIZE = 638KiB)
+KERNEL_MAX_BYTES = 638 * 1024
 # 移行を必要とするカーネルの KAPI 版 (v64 から標準配置しか読まない)
 PT_STANDARD_KAPI = 64
 

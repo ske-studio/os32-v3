@@ -103,7 +103,7 @@ int boot_main(void)
         file_size == EXT2M_ERR_A20) {
         const char *reason = file_size == EXT2M_ERR_RAM ? "RAM" :
                              file_size == EXT2M_ERR_A20 ? "A20" : "size";
-        u32 window = file_size == EXT2M_ERR_TOO_BIG ? LAYOUT_MEM_BOOT_STAGING_SIZE : MAX_IMAGE_SIZE;
+        u32 window = file_size == EXT2M_ERR_TOO_BIG ? LAYOUT_MEM_BOOT_STAGING_SIZE : LOW_IMAGE_SIZE;
         boot_print_asm(TVRAM_CHAR_BASE + 5 * TVRAM_BPR, reason);
         boot_size_error(length, hdd_image_capacity(window));
         return BOOT_ERR_TOO_BIG;

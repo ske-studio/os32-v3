@@ -20,16 +20,13 @@
 ;;   0x7E00-0x7E3F  ブート情報域 (sys/include/bootinfo.h v2、kernel_main が写す)
 ;;   0x7F00-0x7F11  パラメータ受け渡し (16bit→32bit、+16/+17 は読みの CF/AH)
 ;;   0x8000-0x9FFF  ローダー自身 (8KB)
-;;   0x10000-       vmkernel.lz4 一時読み込み先
+;;   0x10000-       小像の読み込み先 (大像は MEM_BOOT_STAGING_BASE)
 ;;   0x100000       カーネル展開先
 ;;   0x9FFFC        PM スタック頂上
 ;; ============================================================
 
 cpu 386
 
-; HDD-only GDT entries (not the kernel user/TSS selectors).
-BOOT_PM16_CS EQU 0x18
-BOOT_RM_DS EQU 0x20
 ; cdecl arguments: saved EBP + return address precede the first word.
 READ_ARG_LBA EQU 8
 READ_ARG_BUF EQU 12
@@ -487,26 +484,7 @@ section .text.a20
 ;; ECX = low byte, EDX = read-only high peer. The host fixture also exercises
 ;; the aliased case using the same address for both arguments.
 global boot_a20_compare
-boot_a20_compare:
-        mov     al, [ecx]
-        mov     ah, [edx]
-        not     ah
-        mov     [ecx], ah
-        cmp     [ecx], ah
-        jne     .restore
-        not     ah
-        cmp     [edx], ah
-        sete    dl
-        jmp     .finish
-.restore:
-        xor     dl, dl
-.finish:
-        mov     [ecx], al
-        cmp     [ecx], al
-        sete    al
-        and     al, dl
-        movzx   eax, al
-        ret
+BOOT_A20_COMPARE
 
 section .text
 global boot_read_sector_asm

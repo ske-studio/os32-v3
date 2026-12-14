@@ -45,9 +45,9 @@
 > `ASSERT` がリンク時に守る**。超えるとリンクが失敗し、何をすればよいかを
 > メッセージが言う。
 
-PC-98 の HDD ローダは `MAX_IMAGE_SIZE` 以下の像を低位窓に読む。製品ビルドでは標準 2HD に必須ファイル・ディレクトリと所定の空きを確保し、残るクラスタのバイト数を HDD ローダにリンクする。読める長さはこの予算と集積域容量の小さい方で決まる。[予算を組み込む規則](../build/boot.mk)・[配布時の上限と媒体の大きさ](08_build.md)
+PC-98 の HDD・FD ローダは `LOW_IMAGE_SIZE`（508 KiB）以下の像を低位窓 `[0x10000, 0x8F000)` に直接読む。全媒体の公開上限は `MAX_IMAGE_SIZE`。HDD ローダには公開上限と標準 2HD の実測予算の小さい方をリンクする。[予算を組み込む規則](../build/boot.mk)・[配布時の上限と媒体の大きさ](08_build.md)
 
-大像だけを連続 RAM の集積域 `[MEM_BOOT_STAGING_BASE, MEM_BOOT_STAGING_BASE + MEM_BOOT_STAGING_SIZE)` (1 MiB) に読み、各ブロックを写す直前に A20 を検査する。`python3 -B -m tests.infra.ci run --check hdd_staging` は予算とリンク値、読み先、展開と失敗時の停止を照合する。最後の BIOS 読み以降は展開と CRC 照合で
+大像の読込みには 1〜6 MiB の連続 RAM が必要で、BIOS の 0x0401 が 0x28〜0x70 のときだけ許可する。HDD は 1 KiB ブロック、FD は [64 KiB 窓](design/boot/loader_fat_new.md) ごとに集積域 `[MEM_BOOT_STAGING_BASE, MEM_BOOT_STAGING_BASE + MEM_BOOT_STAGING_SIZE)` (1 MiB) へ転送し、毎回その直前に A20 を検査する。`python3 -B -m tests.infra.ci run --check hdd_staging` は予算とリンク値、読み先、展開と失敗時の停止を照合する。最後の BIOS 読み以降は展開と CRC 照合で
 入力の寿命が終わる。プール初期化時にこの領域を予約しないため、通常の空きページになる。
 
 実ビルドの地図は `build/out/MEMMAP.md` に生成する
@@ -241,7 +241,7 @@ DMA転送が64KB物理アドレス境界 (0x10000, 0x20000, ...) を**またぐ*
 ### §2-3 セグメント方式によるDMA境界回避
 
 0x10000以降のアドレスへの読み込みにはES:BPセグメント方式を使用する。  
-ESを0x200ずつ増加させる (= 物理アドレス +8192) ことで、各読み込みが64KBページ内に安全に収まる。
+FD は 1 セクタずつ BP を進め、64 KiB ごとに小像では ES を 0x1000 進める。大像では同じ窓を再利用する。以下は 8 KiB 単位の境界計算例。
 
 ```
 ES=0x1000 → 物理 0x10000 (ページ1先頭, OK)

@@ -115,7 +115,7 @@ const char *inst_reason(int code)
     case INST_E_BROKEN:      return "the OS32 partition entry is broken";
     case INST_E_IPL_SIZE:    return "IPL (boot_hdd.bin) is empty or larger than 512 bytes";
     case INST_E_LOADER_SIZE: return "loader (loader_hdd.bin) is empty or larger than 8192 bytes";
-    case INST_E_KERNEL_SIZE: return "vmkernel.lz4 is empty or larger than 508 KiB";
+    case INST_E_KERNEL_SIZE: return "vmkernel.lz4 is empty or exceeds the loader limit";
     case INST_E_SPACE:       return "the files do not fit in the OS32 area (blocks)";
     case INST_E_INODES:      return "the files do not fit in the OS32 area (inodes)";
     case INST_E_LAYOUT:      return "no ext2 layout fits in the OS32 area";

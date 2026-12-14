@@ -9,7 +9,7 @@ u32 handoff_free_pages(void);
 #undef KIB
 #include "platform_memory.h"
 
-static u8 low[MAX_IMAGE_SIZE + 1] __attribute__((section(".low")));
+static u8 low[LOW_IMAGE_SIZE + 1] __attribute__((section(".low")));
 static u8 high[LAYOUT_MEM_BOOT_STAGING_SIZE + 1] __attribute__((section(".high")));
 static u8 output[VK32_LOAD_END - VK32_LOAD_MIN] __attribute__((section(".output")));
 static u8 disk[2 * 1024 * 1024];
@@ -71,6 +71,61 @@ void boot_size_error(u32 length, u32 limit)
     error_length = length;
     error_limit = limit;
 }
+
+/* Same image and RAM declaration as the HDD run. Exercise the actual
+ * FD chain check, PM window copy and VK32 decoder for each sector size. */
+extern int pm_vk32_boot(const u8 *, u32, u8 *, u32 *);
+static u8 fat[4608];
+static void check_fd(unsigned shift)
+{
+    u32 size = scenario.size;
+    u32 sectors = (size + (1u << shift) - 1) >> shift;
+    for (u32 i = 2; i < sectors + 2; i++) {
+        u32 next = i == sectors + 1 ? 0xfff : i + 1;
+        u32 offset = i + i / 2;
+        next <<= (i & 1) * 4;
+        fat[offset] |= next;
+        fat[offset + 1] |= next >> 8;
+    }
+    u32 result, count;
+    for (int broken = 0; broken <= 1; ++broken) {
+        if (broken) fat[3] = fat[4] = 0xff;
+        __asm__ volatile ("call fd_limit; call fat_chain_check"
+                          : "=a"(result), "=c"(count)
+                          : "a"(2), "b"(scenario.ram), "d"(size), "S"(fat)
+                          : "memory", "cc");
+        if (size > MAX_IMAGE_SIZE || scenario.message == 2) {
+            if (result != 1) stop(20);
+            return;
+        }
+        if (result != (broken ? 2u : 0u) || count != sectors) stop(21);
+    }
+    if (scenario.close_at || scenario.expected_rc == (u32)-3) return;
+    u8 *image = disk + 2 * 512 + 16 * 1024;
+    u8 *input = size > LOW_IMAGE_SIZE ? high : low;
+    if (input == low) {
+        for (u32 i = 0; i < size; ++i) low[i] = image[i];
+    } else {
+        u32 pos = 0;
+        while (pos < size) {
+            u32 n = size - pos;
+            if (n > 65536) n = 65536;
+            for (u32 i = 0; i < 65536; ++i) low[i] = i < n ? image[pos+i] : 0;
+            u32 end = pos + n;
+            __asm__ volatile ("call fd_copy_window" : "+a"(pos) : "d"(size)
+                              : "esi", "edi", "ecx", "memory", "cc");
+            if (pos != end || high[end] != UNWRITTEN) stop(22);
+        }
+    }
+    for (u32 i = 0; i < size; ++i) if (input[i] != image[i]) stop(23);
+    u32 crc = 0;
+    int rc = pm_vk32_boot(input, size, output, &crc);
+    int expected = scenario.message == 5 ? VK32_ERR_FILE_CRC :
+                   scenario.message == 6 ? VK32_ERR_DST :
+                   scenario.message == 7 ? VK32_ERR_ENTRY_CRC : 0;
+    if (rc != expected || (!rc && crc != scenario.crc)) stop(24);
+}
+
 void _start(void)
 {
     read_exact(&scenario, sizeof(scenario));
@@ -82,7 +137,7 @@ void _start(void)
     if (rc != (int)scenario.expected_rc || diagnostic != scenario.message) stop(1);
     if (scenario.limit && (error_length != scenario.size || error_limit != scenario.limit)) stop(2);
     if (platform_boot_staging_in_use()) stop(3);
-    u8 *dest = scenario.size > MAX_IMAGE_SIZE ? high : low;
+    u8 *dest = scenario.size > LOW_IMAGE_SIZE ? high : low;
     u8 *other = dest == high ? low : high;
     u32 used_capacity = dest == high ? sizeof(high) : sizeof(low);
     u32 unused_capacity = dest == high ? sizeof(low) : sizeof(high);
@@ -107,5 +162,8 @@ void _start(void)
         if (!pages) stop(14);
         __asm__ volatile ("int $0x80" :: "a"(4), "b"(1), "c"(&pages), "d"(sizeof(pages)) : "memory");
     }
+    for (u32 i = 0; i < sizeof(high); i++) high[i] = UNWRITTEN;
+    for (u32 i = 0; i < sizeof(output); i++) output[i] = 0;
+    check_fd(FD_SECTOR_SHIFT);
     stop(0);
 }

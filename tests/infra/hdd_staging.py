@@ -1,4 +1,4 @@
-"""Exercise boot_main with sector-backed ext2 and real VK32 payloads under qemu-i386."""
+"""Exercise HDD and FD loaders on the same VK32 payloads under qemu-i386."""
 from pathlib import Path
 import struct
 import subprocess
@@ -79,7 +79,7 @@ def disk_image(data, short):
     return prefix + partition
 
 
-def verify_media_boundary(folder, budget, cluster, old, fixture):
+def verify_media_boundary(folder, budget, cluster, public, fixture):
     required, problems = fd_plan(load_plan('build/packages.yaml'), '.', 'boot/loader_fat_new.bin')
     if problems:
         raise Failure(str(problems))
@@ -88,27 +88,88 @@ def verify_media_boundary(folder, budget, cluster, old, fixture):
     if measure_boot_files(required + [('/EXTRA.BIN', extra)]) != budget - cluster:
         raise Failure('one more required cluster must reduce the kernel budget by one cluster')
 
-    # Grow this private FD's required payload until the 2HD budget is below
-    # the public limit. Exercise exact fit and both size limits via the writer.
-    smaller = old - cluster
+    # Exercise the measured capacity independently of the public limit.
+    limit = min(budget, public)
+    smaller = limit - cluster
     extra.write_bytes(bytes(budget - smaller))
     dst = folder / 'private.img'
     kernel = folder / 'VMKRNL.LZ4'
     specs = [f'{guest}={kernel if guest.upper() == "/VMKRNL.LZ4" else host}'
              for guest, host in required]
     command = [sys.executable, 'tools/mkfat12.py', '-o', dst, '--boot-budget', '--tree', *specs]
-    for size, filler, accepted in [(smaller, True, True), (smaller+1, True, False), (old+1, False, False)]:
+    for size, filler, accepted in [(smaller, True, True), (smaller+1, True, False),
+                                   (limit, False, True), (limit+1, False, False)]:
         trial, _ = padded(fixture, size, '')
         kernel.write_bytes(trial)
         before = dst.read_bytes() if dst.exists() else None
         result = subprocess.run(command + ([f'/EXTRA.BIN={extra}'] if filler else []),
                                 capture_output=True, text=True)
         if accepted:
-            if result.returncode or fat12_files(dst)[1] != BOOT_FD_RESERVE:
+            expected = BOOT_FD_RESERVE + (0 if filler else budget - limit)
+            if result.returncode or fat12_files(dst)[1] != expected:
                 raise Failure('FD exact fit must preserve 64 KiB')
         elif (result.returncode == 0 or 'shortage=1 bytes' not in result.stderr
               or dst.read_bytes() != before):
             raise Failure('FD oversized image modified output or failed to report shortage')
+
+
+def verify_public_limit(folder, public, address):
+    import ctypes
+    import random
+    import lz4.block
+    from mkvmkernel import LZ4_HC_LEVEL
+    from nhd_deploy import KERNEL_MAX_BYTES
+
+    if KERNEL_MAX_BYTES != public:
+        raise Failure('NHD kernel limit')
+    library = folder / 'install.so'
+    subprocess.run(['gcc', '-shared', '-fPIC', '-I.', '-Isys/platform/pc98',
+                    'sys/platform/pc98/install_disk.c', 'sys/fs/pc98pt.c', '-o', library], check=True)
+    check = ctypes.CDLL(str(library)).inst_check_boot_files
+    raw = folder / 'core.bin'
+    output = folder / 'vmkernel.lz4'
+    source = random.Random(72).randbytes(public)
+    for size in (public-1, public, public+1):
+        if (check(512, 8192, size) == 0) != (size <= public):
+            raise Failure(f'installer limit {size=}')
+        # Adjust the input to hit the exact VK32 length including the 44-byte header.
+        length = size
+        for _ in range(8):
+            actual = 44 + len(lz4.block.compress(source[:length], store_size=False,
+                                                 mode='high_compression', compression=LZ4_HC_LEVEL))
+            if actual == size:
+                break
+            length += size - actual
+        else:
+            raise Failure(f'cannot synthesize VK32 size {size}')
+        raw.write_bytes(source[:length])
+        result = subprocess.run([sys.executable, 'tools/mkvmkernel.py', '--kernel', raw,
+                                 '--kernel-addr', str(address), '-o', output],
+                                capture_output=True, text=True)
+        if size <= public:
+            if result.returncode or output.stat().st_size != size:
+                raise Failure(f'generator rejected {size}: {result.stderr}')
+        elif not result.returncode or output.exists() or '1 バイト超える' not in result.stderr:
+            raise Failure('generator did not reject limit+1 and remove stale output')
+
+
+def fd_objects(folder):
+    # Run the production FAT routines with 32-bit addressing, just as in RM
+    # with the address-size prefix. Reassemble after mutations.
+    source = Path('boot/loader_fat_new.asm').read_text()
+    text = source.split('section .text')[0] + '\nbits 32\n'
+    for section in ('VK32', 'FAT'):
+        text += source.split(f';; >>> {section}_HOST_BEGIN')[1].split(f';; <<< {section}_HOST_END')[0]
+    text += '\nglobal fd_limit, fat_chain_check, fd_copy_window, pm_vk32_boot\n'
+    asm = folder / 'fd.asm'
+    asm.write_text(text)
+    subprocess.run(['cpp', '-P', '-traditional-cpp', '-imacros', 'build/out/memmap_layout.h',
+                    asm, folder / 'fd.i'], check=True)
+    for shift in (9, 10):
+        obj = folder / f'fd{shift}.o'
+        subprocess.run(['nasm', '-f', 'elf32', *(['-DFD144'] if shift == 9 else []),
+                        folder / 'fd.i', '-o', obj], check=True)
+        yield shift, obj
 
 
 def build(config):
@@ -138,12 +199,17 @@ def verify(config):
     bps, spc = struct.unpack_from('<HB', fd.read_bytes(), 11)
     cluster = bps * spc
     budget = kernel_budget(len(image), free, cluster)
-    old = read_max_image_size('boot/boot_defs.h')
+    old = 508 * 1024
+    public = read_max_image_size('boot/boot_defs.h')
     symbols = subprocess.check_output(['nm', 'boot/loader_hdd.elf'], text=True)
     limit = next(int(line.split()[0], 16) for line in symbols.splitlines()
                  if line.endswith(' hdd_image_limit'))
-    if limit != budget or budget != free + ((len(image)+cluster-1)//cluster)*cluster - BOOT_FD_RESERVE:
+    if limit != min(public, budget) or budget != free + ((len(image)+cluster-1)//cluster)*cluster - BOOT_FD_RESERVE:
         raise Failure('linked 2HD budget')
+    for contents, sector in ((files, 1024), (files144, 512)):
+        length = len(contents['/LOADER.BIN'])
+        if not 0 < (length + sector - 1) // sector * sector <= 0x10000 - 0x8000:
+            raise Failure('FD loader overlaps low image window')
     with tempfile.TemporaryDirectory() as temp:
         folder = Path(temp)
         from gen_memmap import Macros, read_defines
@@ -155,10 +221,10 @@ def verify(config):
                         '--kernel-addr', str(layout_macros.get('LAYOUT_KERNEL_LOAD_ADDR')),
                         '-o', vk32], check=True)
         fixture = vk32.read_bytes()
-        verify_media_boundary(folder, budget, cluster, old, fixture)
+        verify_media_boundary(folder, budget, cluster, public, fixture)
+        verify_public_limit(folder, public, layout_macros.get('LAYOUT_KERNEL_LOAD_ADDR'))
         asm = folder/'loader.o'
         helper = folder/'a20.o'
-        exe = folder/'hdd'
         subprocess.run(['nasm', '-f', 'elf32', 'boot/loader_hdd.asm', '-o', asm], check=True)
         subprocess.run(['objcopy', '-j', '.text.a20', asm, helper], check=True)
         kernel_symbols = subprocess.check_output(['nm', 'build/out/kernel.elf'], text=True)
@@ -174,17 +240,23 @@ def verify(config):
             obj = folder / (Path(source).stem + '.o')
             subprocess.run(['gcc', *flags, '-c', source, '-o', obj], check=True)
             kernel_objects.append(obj)
-        subprocess.run(['gcc', '-m32', '-nostdlib', '-no-pie', '-fno-pie', '-fno-stack-protector',
-                        '-ffreestanding', '-Os', '-ffunction-sections', '-Wl,--gc-sections', *layout, '-I.', '-Iboot', '-Isys/fs', '-Isys/include',
-                        '-Isys/platform/pc98', '-include', 'build/out/memmap_layout.h',
-                        'tests/support/fixtures/hdd_staging/loader.c', 'boot/ext2_mini.c',
-                        *kernel_objects, 'boot/lz4_mini.c', 'boot/vk32_boot.c', 'sys/fs/pc98pt.c', helper,
-                        '-Wl,--wrap=boot_ram_units,--section-start=.low=0x10000',
-                        '-Wl,--section-start=.output=0x100000,--section-start=.high=0x500000',
-                        f'-Wl,--defsym=hdd_image_limit={limit}', '-o', exe], check=True)
-        cases = [(size, 0x28, '') for size in (old-1, old, old+1, budget-1, budget, budget+1)]
+        executables = []
+        for shift, fd_obj in fd_objects(folder):
+            exe = folder / f'loader{shift}'
+            executables.append(exe)
+            subprocess.run(['gcc', '-m32', '-nostdlib', '-no-pie', '-fno-pie', '-fno-stack-protector',
+                            '-ffreestanding', '-Os', '-ffunction-sections', '-Wl,--gc-sections', *layout, '-I.', '-Iboot', '-Isys/fs', '-Isys/include',
+                            '-Isys/platform/pc98', '-include', 'build/out/memmap_layout.h',
+                            'tests/support/fixtures/hdd_staging/loader.c', 'boot/ext2_mini.c',
+                            *kernel_objects, 'boot/lz4_mini.c', 'boot/vk32_boot.c', 'sys/fs/pc98pt.c', helper,
+                            '-Wl,--wrap=boot_ram_units,--section-start=.low=0x10000',
+                            '-Wl,--section-start=.output=0x100000,--section-start=.high=0x500000',
+                            f'-Wl,--defsym=hdd_image_limit={limit}', fd_obj,
+                            f'-DFD_SECTOR_SHIFT={shift}', '-o', exe], check=True)
+        cases = [(end + delta, 0x28, '') for end in dict.fromkeys((old, 9 * 65536, limit, public))
+                 for delta in (-1, 0, 1)]
         cases += [(old+1, ram, '') for ram in (0x27, 0x29, 0xff)]
-        cases += [(budget+1, 0x27, ''), (old, 0x27, ''), *((old+1, 0x28, fault) for fault in
+        cases += [(public+1, 0x27, ''), (old, 0x27, ''), *((old+1, 0x28, fault) for fault in
                                     ('short', 'crc', 'range', 'entry-crc', 'alias', 'reclose'))]
         cases.insert(0, (len(image), 0x28, 'product'))
         reference_pages = None
@@ -194,13 +266,13 @@ def verify(config):
                 header, = struct.unpack_from('<I', image, 4)
                 crc, = struct.unpack_from('<I', image, header-4)
             else:
-                data, crc = padded(fixture, size, fault)
+                data, crc = padded(image if len(image) <= size else fixture, size, fault)
             disk = disk_image(data, fault == 'short')
             rc, copied, selected, close = 0, size, 0, 0
             if size > old and not 0x28 <= ram <= 0x70:
                 rc, copied, selected = -6, 0, old
-            elif size > budget:
-                rc, copied, selected = -6, 0, budget
+            elif size > limit:
+                rc, copied, selected = -6, 0, limit
             elif fault in ('alias', 'reclose'):
                 close = 1 if fault == 'alias' else (size+1023)//1024
                 rc, copied, selected = -6, (close-1)*1024, old
@@ -210,21 +282,22 @@ def verify(config):
                 rc = -5
             message = {0: 0, -3: 4}.get(rc)
             if rc == -6:
-                message = 1 if selected == budget else 3 if close else 2
+                message = 1 if selected == limit else 3 if close else 2
             if rc == -5:
                 message = {'crc': 5, 'range': 6, 'entry-crc': 7}[fault]
             params = struct.pack('<9I', len(disk), size, crc, ram, close, copied,
                                  rc & 0xffffffff, selected, message)
-            result = subprocess.run(['qemu-i386', exe], input=params+disk, capture_output=True, timeout=30)
-            if result.returncode:
-                raise Failure(f'HDD boundary or copy: {size=} {ram=} {fault=} rc={result.returncode}')
-            if not rc:
-                pages, = struct.unpack('<I', result.stdout)
-                if reference_pages is None:
-                    reference_pages = pages
-                if pages != reference_pages:
-                    raise Failure(f'free page count differs: {size=} {pages=} {reference_pages=}')
-        print(f'{reference_pages=} at 12 MiB; {len(cases)} HDD cases passed, {old=} {budget=} {free=}')
+            for exe in executables:
+                result = subprocess.run(['qemu-i386', exe], input=params+disk, capture_output=True, timeout=30)
+                if result.returncode:
+                    raise Failure(f'HDD boundary or copy: {exe.name} {size=} {ram=} {fault=} rc={result.returncode}')
+                if not rc:
+                    pages, = struct.unpack('<I', result.stdout)
+                    if reference_pages is None:
+                        reference_pages = pages
+                    if pages != reference_pages:
+                        raise Failure(f'free page count differs: {size=} {pages=} {reference_pages=}')
+        print(f'{reference_pages=} at 12 MiB; {len(cases)} HDD and FD (2HD, 144) cases passed, {old=} {budget=} {free=}')
 
 
 if __name__ == '__main__':

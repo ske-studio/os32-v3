@@ -16,7 +16,7 @@
 /*                 それ以外 (未知の区画・2 つ以上・開始が違う・壊れた項目)  */
 /*                 は断る。                                                 */
 /*    媒体         IPL 1〜512 B、ローダ 1〜8192 B (IPL が LBA 2 から 16      */
-/*                 セクタ読む)、vmkernel.lz4 1〜508KiB (boot/boot_defs.h    */
+/*                 セクタ読む)、vmkernel.lz4 1 B〜上限 (boot/boot_defs.h    */
 /*                 MAX_IMAGE_SIZE)、展開先の容量 (ブロックと inode)。        */
 /*                                                                          */
 /*  I/O は持たない。書く手順は inst_hdd.c。                                  */
@@ -59,7 +59,7 @@
 #define INST_E_BROKEN       (-43)   /* OS32 の項目だがどちらの配置でも読めない */
 #define INST_E_IPL_SIZE     (-44)   /* IPL が 0 か 512 B 超 */
 #define INST_E_LOADER_SIZE  (-45)   /* ローダが 0 か 8192 B 超 */
-#define INST_E_KERNEL_SIZE  (-46)   /* vmkernel.lz4 が 0 か 508KiB 超 */
+#define INST_E_KERNEL_SIZE  (-46)   /* vmkernel.lz4 が 0 か 上限超 */
 #define INST_E_SPACE        (-47)   /* 展開先のブロックが足りない */
 #define INST_E_INODES       (-48)   /* 展開先の inode が足りない */
 #define INST_E_LAYOUT       (-49)   /* 区画に ext2 の配置が成り立たない */
