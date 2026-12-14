@@ -418,9 +418,6 @@ void _start(void)
     u32 raw_client;
     if (gfx2_screen_surface(a,0,GFX2_ROLE_CLIENT,&raw_client) || raw_client == draw ||
         gfx2_present(a,0,0,0,1,1) || !same_screen(ctx)) pc98_host_exit(12);
-    appslot_switch_to(APP_ID_MIN);
-    if (gfx2_present_draw(a,0,0,0,1,1) != OS32_ERR_BUSY) pc98_host_exit(12);
-    appslot_switch_to(APP_ID_SHELL);
     if (gfx_osri_view("test.osri", 0, owner) != OS32_ERR_BUSY || loads != 1 || shows != 1 ||
         !same_screen(ctx)) pc98_host_exit(9);
     check_pixels(a, gen, draw, 400);

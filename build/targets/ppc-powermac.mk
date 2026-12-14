@@ -34,7 +34,9 @@ $(KB_OUT)/sys/platform/powermac/shell_loop_ops.o: private KB_TU_FLAGS += -DOS32_
 KB_GUI_BINS ?= $(KB_SH_OUT)/gshell.bin
 endif
 ifeq ($(IMAGE),powermac)
+ifneq ($(PPC_FD_PROFILE),1)
 KB_GFXDIAG_BIN := $(KB_SH_OUT)/gfxdiag.bin
+endif
 KB_MUCOM_BIN := $(KB_SH_OUT)/mucom-build/mucom.bin
 KB_MUCOM_FILES := $(addprefix lib/mucom88/,sampl1.muc sampl2.muc sampl3.muc voice.dat mucompcm.bin)
 KB_MUCOM_NOTICES := LICENSES/mucom88/license.txt LICENSES/mucom88/readme.txt

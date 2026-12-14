@@ -60,7 +60,10 @@ def verify(config):
             line.split()[-3:-2] == ["bl"] and line.endswith(" <rsh_lan_poll>")
             for line in disassembly.splitlines()):
         raise Failure("missing resident rshell link")
-    if "/BOOT/KDEBUG.BIN;1" in subprocess.check_output(["isoinfo", "-i", root, "-f"], text=True).splitlines():
+    entries = subprocess.check_output(["isoinfo", "-i", root, "-f"], text=True).splitlines()
+    if "/BIN/GFXDIAG.BIN;1" in entries:
+        raise Failure("unexpected rescue gfxdiag")
+    if "/BOOT/KDEBUG.BIN;1" in entries:
         raise Failure("unexpected rescue kdebug")
     names = {line.split()[-1] for line in subprocess.check_output([nm, kernel], text=True).splitlines()}
     required = {"pm_hostfs_boot", "sfs_persistent_start", "platform_reset", "pm_hfs_link_poll"}

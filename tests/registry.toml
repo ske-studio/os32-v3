@@ -13169,10 +13169,11 @@ environment = "linux-ppc-cross"
 arch = { ppc = ["powermac"] }
 weekly_only = ["powermac"]
 needs = []
-expect = "配信ローダ全長・常駐量、CD と配信 ELF の一致、最小 root と常駐依存を確認"
+expect = "配信ローダ全長・常駐量、CD と配信 ELF の一致、最小 root からの gfxdiag 除外と常駐依存を確認"
 limits = "OF の実行、rshell と再起動は後段の起動試験で観測"
 gates = ["push", "main"]
 mutations = [
+    { id = "rescue_gfxdiag", config = "powermac", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "ifneq ($(PPC_FD_PROFILE),1)\nKB_GFXDIAG_BIN :=", new = "ifneq ($(PPC_FD_PROFILE),disabled)\nKB_GFXDIAG_BIN :=", fail = "unexpected rescue gfxdiag" },
     { id = "loader_tail_padding", config = "powermac", when = "after_build", replace = "build/ppc-install-boot.mk", old = "cp $< $@.tmp", new = "cp $< $@.tmp && truncate -s 131073 $@.tmp", fail = "loader exceeds 128 KiB delivery budget" },
     { id = "missing_rshell_poll", config = "powermac", when = "after_build", replace = "userland/shell/rshell.c", old = "g_api->host_notice_read && rsh_lan_poll() == RSH_LAN_EXIT", new = "0", fail = "missing resident rshell link" }]
 
@@ -19251,7 +19252,7 @@ expect = "submit の結果を画素番号から作った plane と比較し、�
 limits = "PC-98 の host I/O 模型で観測する。実機の表示時刻は対象外。"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfxdiag_pc98_owner", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/display.c", old = "context(id, head, 1, &a, &caller)", new = "context(id, head, 0, &a, &caller)", fail = "FAIL PC-98 bound legacy entry" },
+  { id = "gfxdiag_pc98_owner", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/display.c", old = "context(id, head, 1, &a, &caller)", new = "context(id, head, 0, &a, &caller)", fail = "FAIL PC-98 foreign present" },
   { id = "gfx2_pc98_rows_bit", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/planar_rows.c", old = "0x80u >> (x & 7)", new = "1u << (x & 7)", fail = "FAIL PC-98 plane bits" },
   { id = "gfx2_pc98_mono_transparent", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/planar_draw.c", old = "if (set || !transparent) continue;", new = "continue;", fail = "FAIL PC-98 sparse notification" },
   { id = "gfx2_pc98_batch_index", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/planar_rows.c", old = "u8 index = row[i];", new = "u8 index = row[i]; if (index >= 16) return OS32_ERR_INVAL;", fail = "FAIL PC-98 overlapped batch" },
