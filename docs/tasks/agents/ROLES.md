@@ -60,7 +60,7 @@
 timeout 7100 codex exec -m gpt-6.3-astra -c service_tier='"priority"' -s workspace-write -C <worktree> \
     --add-dir /home/hight/os32-v3/.git --add-dir /home/hight/os32-tmp \
     -c sandbox_workspace_write.network_access=true "<依頼文>" < /dev/null > <ログ> 2>&1
-#   推論の強さ (effort) は ~/.codex/config.toml の model_reasoning_effort = "medium" (ユーザー指示 2026-12-12「次からeffortをmediumに」。同じ日に一時 high「次からcodexのeffortをhighに」、high では 1 回のトークン数がおおむね 1.5〜2 倍で、レビューの指摘の数は減らなかった)。astra だけは low (ユーザー決定 2026-12-13「はい」): codex_run.sh がモデル名に astra を含む時に -c model_reasoning_effort=low を足す。sol は medium のまま。最初の数本で sol の指摘の数と止まる回数を medium の時と比べ、悪くなれば medium に戻す。
+#   推論の強さ (effort) はモデルごとに固定し、codex_run.sh がモデル名で付ける: astra は low、sol は medium (ユーザー指示 2026-12-15「astraのeffortをlow固定で運用します。solはmediumで良いです」)。依頼ごとの上書きはしない。~/.codex/config.toml の既定 (model_reasoning_effort) には頼らない。経緯: 12-12 に medium、12-13 に astra だけ low、12-14 に M2-統合などで依頼ごとに high を使った。
 #   レビューは -m gpt-6.2-sol (-s read-only)、機械的な作業は -m gpt-6.1-terra。出力の `model:` 行でモデルを確かめる。`< /dev/null` と timeout は必ず付ける。
 #   sandbox は .git を読み取り専用にする — 実装者はコミットせず、PM が worktree の差分をコミットする
 #   (末尾は `Co-Authored-By: Codex <モデル名> <noreply@openai.com>`)。
@@ -87,7 +87,7 @@ timeout 7100 codex exec --skip-git-repo-check -m gpt-6.3-astra -s workspace-writ
 実装者は最初に `git log --oneline -1` を実行して報告の先頭に書く。期待と違えば合わせる (`--hard` は使わない)。
 PM は着地の前に worktree の `git log -1` を確かめる。参照先が「無い」と報告されたら、まず基点を疑う。
 
-**依頼の書き方** (OpenAI の Codex 指針との照合、2026-10-07): 到達点・完了条件・制約 (罠・PM の決定・[C1]〜[D3]) を書き、工程の語りと毎回同文の禁止列挙は書かない (環境と規則は `AGENTS.md`)。検査は前面で回させ、途中のログを繰り返し読ませない。reasoning effort は実装 `high`・小さな直し `low` を試行中 (`-c model_reasoning_effort=`)。`service_tier` の `fast` は `priority` と同じ要求。**astra の設計級の段は、受入条件を先にレビュアーに読ませ「観測で判定できるか」と「既存の利用者 (アプリ・道具・試験) が退行しないか、今の挙動を固定する試験があるか」を 1 往復で確かめてから実装に出す**。**範囲の外は「何を断るか」ではなく「今の挙動のうち何を保つか」で書く** (例: 「64KiB 以上は f10」ではなく「既存 arena に収まる 64KiB 以上は今までどおり通し、伸長だけ f10」 — f9 の P1、ユーザー承認 2026-10-08)。
+**依頼の書き方** (OpenAI の Codex 指針との照合、2026-10-07): 到達点・完了条件・制約 (罠・PM の決定・[C1]〜[D3]) を書き、工程の語りと毎回同文の禁止列挙は書かない (環境と規則は `AGENTS.md`)。検査は前面で回させ、途中のログを繰り返し読ませない。reasoning effort はモデルごとに固定 (上の §0 の行、astra は low・sol は medium)。`service_tier` の `fast` は `priority` と同じ要求。**astra の設計級の段は、受入条件を先にレビュアーに読ませ「観測で判定できるか」と「既存の利用者 (アプリ・道具・試験) が退行しないか、今の挙動を固定する試験があるか」を 1 往復で確かめてから実装に出す**。**範囲の外は「何を断るか」ではなく「今の挙動のうち何を保つか」で書く** (例: 「64KiB 以上は f10」ではなく「既存 arena に収まる 64KiB 以上は今までどおり通し、伸長だけ f10」 — f9 の P1、ユーザー承認 2026-10-08)。
 
 **待ちに入る前に**、出した実装者・レビュアー・検査の全部について、出力ファイルの末尾の `rc=` と
 `gh run list` で CI が終わったかどうかを確かめ、`tools/jobs.sh status` で、終わっていて確認していないものが無いか確かめる。終わっていて次の手を出していないものは、すぐ出す。
