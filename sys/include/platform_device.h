@@ -19,6 +19,7 @@ int platform_ide_identify(int drv, void *info);
 int platform_ide_read_sector(int drv, u32 lba, void *buf);
 int platform_ide_write_sector(int drv, u32 lba, const void *buf);
 int platform_ide_write_sectors(int drv, u32 lba, u32 cnt, const void *buf);
+int platform_ide_flush(int drv);
 int platform_ide_get_info(int drv, void *info);
 
 /* Value-only FS geometry; partition arithmetic remains in the caller. */

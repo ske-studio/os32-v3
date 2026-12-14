@@ -12877,7 +12877,7 @@ environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
 needs = []
-expect = "hd0〜3 の表と探りの I/O 先、mount の開始・長さ、hd2/3 の暗黙 format の NOPART および不正媒体の拒否を照合。別装置の /hd0/ 占有・起動 HDD・書込み権限なしを媒体検査、確認、解除、予約、書込みの前に拒否"
+expect = "hd0〜3 の表と探りの I/O 先、ATA フラッシュの発行先と失敗、mount の開始・長さ、hd2/3 の暗黙 format の NOPART および不正媒体の拒否を照合。別装置の /hd0/ 占有・起動 HDD・書込み権限なしを媒体検査、確認、解除、予約、書込みの前に拒否"
 limits = "模擬 KAPI とブロック装置。ゲストのシェルと実機 I/O は後段"
 gates = ["push", "main"]
 mutations = [
@@ -12885,6 +12885,7 @@ mutations = [
     { id = "hdprep_pc98_occupied_unmounted", config = "pc98", when = "after_build", replace = "userland/shell/cmd_hdprep.c", old = "if (mdev && *mdev && !hp_streq(mdev, device))", new = "if (mounts && mdev && *mdev && !hp_streq(mdev, device))", fail = "PC-98 table round trip mismatch" },
     { id = "hdprep_pc98_late_root", config = "pc98", when = "after_build", replace = "userland/shell/cmd_hdprep.c", old = "if (rootdev && hp_streq(rootdev, device))", new = "if (rootdev && hp_streq(rootdev, device) && (platform_hdprep_check(g_api, drive, &g), 1))", fail = "PC-98 table round trip mismatch" },
     { id = "hdprep_pc98_skip_permission", config = "pc98", when = "after_build", replace = "userland/shell/cmd_hdprep.c", old = "if (g_api->ide_write_sectors(drive, 0, 0, NULL))", new = "if (0)", fail = "PC-98 table round trip mismatch" },
+    { id = "raw_skip_flush", config = "pc98", when = "after_build", replace = "sys/dev/ide/device_ide.c", old = "dev_block_ioctl(d, DEV_BLOCK_FLUSH, 0)", new = "0", fail = "physical ATA contract" },
     { id = "raw_public_lookup", config = "pc98", when = "after_build", replace = "sys/hal/block/dev.c", old = "return unit < DEV_RAW_UNITS ? raw_disks[unit] : 0;", new = "return unit < DEV_RAW_UNITS ? dev_get(unit) : 0;", fail = "physical ATA contract" },
     { id = "raw_frozen_geom", config = "pc98", when = "after_build", replace = "sys/dev/ata/ide.c", old = "IdeGeom *g = &drive_geom[drive & (IDE_MAX_DRIVES - 1)];", new = "IdeGeom unused; IdeGeom *g = &drive_geom[drive & (IDE_MAX_DRIVES - 1)]; if (g->valid) g = &unused;", fail = "physical ATA contract" },
     { id = "raw_clear_failed_geom", config = "pc98", when = "after_build", replace = "sys/dev/ata/ide.c", old = "ret = ide_wait_drq();\n    if (ret != IDE_OK) return IDE_ERR_NO_DRIVE;", new = "ret = ide_wait_drq();\n    if (ret != IDE_OK) { drive_geom[drive & 3].valid = 0; return IDE_ERR_NO_DRIVE; }", fail = "physical ATA contract" },
@@ -13436,10 +13437,15 @@ sources = ["lib/crc32_core.inc", "sdk/include/os32", "sys/fs/ext2/ext2.h", "sys/
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "install の更新・復元で LBA 2〜17 だけを書き、外部の退避物と識別記録を再読する。誤認・退避失敗なら書かず、各セクタと全域の読戻し不一致は失敗。途中失敗からも元の全バイトに戻る"
+expect = "install の更新・復元で LBA 2〜17 だけを書き、外部の退避物と識別記録を再読する。未知の引数・IPL 識別失敗・BIOS 幾何不明や不一致・区画重複・退避失敗なら書かず、各セクタの照合後に一度だけ確定し、成功後に全域を照合する。途中失敗からも元の全バイトに戻る"
 limits = "qemu-i386 で IDE・VFS・キー入力は模擬。実媒体での起動と転送は NP21/W と Ra266 で受入"
 gates = ["push", "main"]
 mutations = [
+    { id = "stage2_ipl", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "!ih_memeq(ih_lba0 + INST_IPL_OFF_ID, (const u8 *)\"IPL1\", 4)", new = "0", fail = "stage2 update ipl-4" },
+    { id = "stage2_bios", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "!hg.bios_queried || !hg.bios_valid", new = "!hg.bios_queried", fail = "stage2 update invalid" },
+    { id = "stage2_mismatch", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "ih_lba0[INST_IPL_OFF_SPT] != hg.bios_spt", new = "0", fail = "stage2 refusal mismatch" },
+    { id = "stage2_typo", config = "pc98", when = "after_build", replace = "userland/system/install.c", old = "if (argc > 1) {", new = "if (0) {", fail = "stage2 restore typo" },
+    { id = "stage2_flush", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "if (api->ide_flush(INST_DRIVE) != 0)", new = "if (api->ide_flush(INST_DRIVE) > 0)", fail = "stage2 update flush" },
     { id = "stage2_range", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "ih_write_verify(api, INST_LOADER_LBA + off / IH_SECT, data + off)", new = "ih_write_verify(api, 1 + off / IH_SECT, data + off)", fail = "stage2 update lan" },
     { id = "stage2_identity", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "if (!ih_memeq((const u8 *)&saved, (const u8 *)&id, sizeof(id)))", new = "if (0)", fail = "stage2 restore serial" },
     { id = "stage2_crc", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "if (restore) id.crc = stage2_crc(data);", new = "if (restore) id.crc = saved.crc;", fail = "stage2 restore id-8" },
@@ -13461,10 +13467,11 @@ environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 weekly_only = ["powermac"]
 needs = []
-expect = "PowerMac の root 長 min(256 MiB, 残容量)、両入口の置換確認と取消時の媒体全体、cdinst の予約失敗時のマウント有無別の全文・終了値、PC-98 の基点版の表示・終了値と非対応 wrapper、両 installer の区画失敗、COMMIT 失敗時の即時復旧・再予約、両機種の CD 配置・旧盤拒否・分割・欠品の順と承認取消を照合"
+expect = "PowerMac の root 長 min(256 MiB, 残容量)、両入口の置換確認と取消時の媒体全体、cdinst の予約失敗時のマウント有無別の全文・終了値、PC-98 の基点版の表示・終了値と非対応 wrapper、フラッシュの授権と戻り値、両 installer の区画失敗、COMMIT 失敗時の即時復旧・再予約、両機種の CD 配置・旧盤拒否・分割・欠品の順と承認取消を照合"
 limits = "qemu-i386 で両入口、qemu-ppc で FD 収録の cdinst を実行。IDE と VFS は模擬。"
 gates = ["push", "main"]
 mutations = [
+    { id = "flush_denied", config = "pc98", when = "after_build", replace = "sys/kapi/kapi_generated.c", old = "if (!exec_disk_write_allowed()) return -1;\n    return platform_ide_flush(drv);", new = "return platform_ide_flush(drv);", fail = "PC-98 flush authorization or result" },
     { id = "installer_repeat_commit_failure", config = "pc98", when = "after_build", replace = "sys/platform/powermac/install_target.c", old = "if (commit_failure_reported) return;", new = "(void)commit_failure_reported;", fail = "incorrect output on COMMIT failure" },
     { id = "installer_ignore_partition", config = "pc98", when = "after_build", replace = "sys/platform/powermac/install_target.c", old = "int rc = platform_hdprep_partition(api, &t->plan);", new = "platform_hdprep_partition(api, &t->plan); int rc = 0;", fail = "install foreign partition" },
     { id = "view_offset_twice", config = "pc98", when = "after_build", replace = "sys/platform/powermac/partition_view.c", old = "v->first+lba : lba", new = "v->first+v->first+lba : lba", fail = "COMMIT recovery mismatch" },
@@ -13950,15 +13957,17 @@ x86_seconds = { pc98 = 65 }
 spec = { path = "docs/02_memory.md", section = "§2-1 物理メモリ配置" }
 subsystem = "infra"
 level = "L1"
-sources = ["make:images/os32_boot.d88", "boot/boot_main.c", "boot/ext2_mini.c", "boot/loader_hdd.asm", "boot/vk32_boot.c", "boot/boot_defs.h", "tools/hdd_image_budget.py", "tools/mkfat12.py", "tests/support/fixtures/hdd_staging/loader.c", "tests/support/fixtures/hdd_staging/pool.c", "sys/kern/mm/memory_boot.c", "sys/platform/pc98/platform_memory_desc.h"]
+sources = ["make:images/os32_boot.d88", "make:images/os32_boot144.img", "boot/boot_main.c", "boot/ext2_mini.c", "boot/loader_hdd.asm", "boot/vk32_boot.c", "boot/boot_defs.h", "tools/hdd_image_budget.py", "tools/mkfat12.py", "tests/support/fixtures/hdd_staging/loader.c", "tests/support/fixtures/hdd_staging/pool.c", "sys/kern/mm/memory_boot.c", "sys/platform/pc98/platform_memory_desc.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "救済 FD の第二段が 1〜8192 B で実体と一致し、2HD 実測予算と HDD リンク値が一致。旧上限を含む低位・高位への全量読込み、展開、失敗時の停止を確認"
+expect = "2HD と 1.44 MB の救済 FD の第二段が 1〜8192 B で実体と一致し、2HD 実測予算と HDD リンク値が一致。旧上限を含む低位・高位への全量読込み、展開、失敗時の停止を確認"
 limits = "BIOS と I/O ポートは模擬。シェルの空きページ数と冷間起動は実機受入"
 gates = ["push", "main"]
 weekly_only = ["pc98"]
 mutations = [
+    { id = "hdd_stage2_length", config = "pc98", when = "after_build", replace = "tests/infra/hdd_staging.py", old = "0 < len(loader) <= 16*512", new = "0 < len(loader)", fail = "rescue FD stage 2 length boundary 8193" },
+    { id = "hdd_stage2_fd144", config = "pc98", when = "after_build", replace = "tests/infra/hdd_staging.py", old = "('1.44 MB', files144)", new = "('1.44 MB', {**files144, '/SYS/LOADER_H.BIN': bytes(len(loader))})", fail = "rescue FD stage 2 length or contents: 1.44 MB" },
     { id = "hdd_stage2_mismatch", config = "pc98", when = "after_build", append = "boot/loader_hdd.bin", fail = "rescue FD stage 2 length or contents" },
     { id = "hdd_fd_reserve", config = "pc98", when = "after_build", replace = "tools/mkfat12.py", old = "free + (occupied - reserve) * cluster_bytes", new = "free + occupied * cluster_bytes", fail = "linked 2HD budget" },
     { id = "hdd_budget_equal", config = "pc98", when = "after_build", replace = "boot/ext2_mini.c", old = "file_size > hdd_image_capacity(LAYOUT_MEM_BOOT_STAGING_SIZE)", new = "file_size >= hdd_image_capacity(LAYOUT_MEM_BOOT_STAGING_SIZE)", fail = "HDD boundary or copy" },

@@ -1,6 +1,6 @@
 {
   "generations": {"os32x_format": 5, "kapi_abi": 4, "memory_layout": 4, "shlib_protocol": 3},
-  "version": 99,
+  "version": 100,
   "func_capacity": 384,
   "crt_kapi_symbol": "os32_kapi_v89",
   "data_fields": [
@@ -2120,6 +2120,7 @@
     {"name": "gfx2_ext_caps", "target": "gfx2_ext_caps", "ret": "int", "args": ["u32 a", "u32 gen", "u32 code", "GFX2_ExtCaps *out"], "out": [{"arg": "out", "size": 16}]},
     {"name": "gfx2_check_actual", "target": "gfx2_check_actual", "ret": "int", "args": ["u32 a", "u32 gen", "const GFX2_Op *op", "u32 *how"], "in": [{"arg": "op", "size": 80}], "out": [{"arg": "how", "size": 4}]},
     {"name": "gfx2_present_draw", "target": "gfx2_present_draw", "ret": "int", "args": ["u32 a", "u32 head", "i16 x", "i16 y", "u16 w", "u16 h"]},
-    {"name": "gfx2_surface_free_ref", "target": "gfx2_surface_free_ref", "ret": "int", "args": ["u32 a", "u32 alloc_ag", "u32 sid", "u32 sg", "u32 *gone"], "out": [{"arg": "gone", "size": 4}]}
+    {"name": "gfx2_surface_free_ref", "target": "gfx2_surface_free_ref", "ret": "int", "args": ["u32 a", "u32 alloc_ag", "u32 sid", "u32 sg", "u32 *gone"], "out": [{"arg": "gone", "size": 4}]},
+    {"name": "ide_flush", "ret": "int", "args": ["int drv"], "body": "if (!exec_disk_write_allowed()) return -1;\nreturn platform_ide_flush(drv);"}
   ]
 }

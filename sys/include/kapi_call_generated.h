@@ -369,6 +369,7 @@ static const u8 kapi_fixed_count[] = {
     4, /* gfx2_check_actual */
     6, /* gfx2_present_draw */
     5, /* gfx2_surface_free_ref */
+    1, /* ide_flush */
 };
 static const u8 kapi_fixed_kind[][KAPI_FIXED_MAX] = {
     { 0 }, /* gfx_init */
@@ -735,5 +736,6 @@ static const u8 kapi_fixed_kind[][KAPI_FIXED_MAX] = {
     { KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* gfx2_check_actual */
     { KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER }, /* gfx2_present_draw */
     { KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER }, /* gfx2_surface_free_ref */
+    { KAPI_VALUE_INTEGER }, /* ide_flush */
 };
 #endif

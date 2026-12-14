@@ -570,6 +570,14 @@ int __cdecl main(int argc, char **argv, KernelAPI *api)
         return 1;
     }
 
+    if (argc > 1) {
+        api->kprintf(ATTR_RED, "%s", "Usage: install [--recover-settings|--revert-settings [drive]]\n");
+#ifdef PLATFORM_HAS_STAGE2_MAINTENANCE
+        api->kprintf(ATTR_RED, "%s", "       install --stage2 hd0 update|restore\n");
+#endif
+        return 1;
+    }
+
     api->kprintf(ATTR_CYAN, "%s", "\n========================================\n");
     api->kprintf(ATTR_CYAN, "%s", "      OS32 HDD Installer v5.0        \n");
     api->kprintf(ATTR_CYAN, "%s", "========================================\n\n");

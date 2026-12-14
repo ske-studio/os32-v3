@@ -129,6 +129,7 @@ static u32 stage2_crc(const u8 *data)
 static int stage2_target(KernelAPI *api, IdeInfo *info)
 {
     const char *dev = api->vfs_devname("/");
+    HddGeom hg;
     unsigned long start, len;
 
     if (!dev || !target_streq(dev, "fd0") ||
@@ -144,11 +145,29 @@ static int stage2_target(KernelAPI *api, IdeInfo *info)
         info->phys_sector_size != IH_SECT || !info->total_sectors)
         return -1;
 
-    /* 起動時と同じ IPL の H/S で OS32 区画を読む。重なりを許さない。 */
-    if (api->ide_read_sector(INST_DRIVE, 0, ih_lba0) != 0 ||
-        api->ide_read_sector(INST_DRIVE, PC98PT_LBA, ih_lba1) != 0 ||
+    /* 救済 FD が測った BIOS 幾何だけで区画の範囲を判定する。 */
+    if (api->hdd_geom_info(INST_DRIVE, &hg) || !hg.bios_queried || !hg.bios_valid ||
+        hg.bios_seclen != IH_SECT || !hg.bios_cyl || !hg.bios_heads || !hg.bios_spt) {
+        api->kprintf(ATTR_RED, "%s", "BIOS geometry unavailable. No HDD write.\n");
+        return -1;
+    }
+    if (api->ide_read_sector(INST_DRIVE, 0, ih_lba0) ||
+        !ih_memeq(ih_lba0 + INST_IPL_OFF_ID, (const u8 *)"IPL1", 4) ||
+        ih_lba0[INST_IPL_OFF_DA] != hg.bios_da ||
+        ih_lba0[510] != 0x55 || ih_lba0[511] != 0xAA) {
+        api->kprintf(ATTR_RED, "%s", "Invalid hd0 IPL. No HDD write.\n");
+        return -1;
+    }
+    if (ih_lba0[INST_IPL_OFF_HEADS] != hg.bios_heads ||
+        ih_lba0[INST_IPL_OFF_SPT] != hg.bios_spt) {
+        api->kprintf(ATTR_RED, "IPL/BIOS geometry mismatch: %u/%u vs %u/%u. No HDD write.\n",
+                     ih_lba0[INST_IPL_OFF_HEADS], ih_lba0[INST_IPL_OFF_SPT],
+                     hg.bios_heads, hg.bios_spt);
+        return -1;
+    }
+    if (api->ide_read_sector(INST_DRIVE, PC98PT_LBA, ih_lba1) != 0 ||
         pc98pt_count_used(ih_lba1) != 1 ||
-        pc98pt_find_os32(ih_lba1, ih_lba0[INST_IPL_OFF_HEADS], ih_lba0[INST_IPL_OFF_SPT],
+        pc98pt_find_os32(ih_lba1, hg.bios_heads, hg.bios_spt,
                          info->total_sectors, NULL, &start, &len) != PC98PT_OK ||
         start < INST_LOADER_LBA + INST_LOADER_MAX / IH_SECT)
         return -1;
@@ -247,6 +266,11 @@ int platform_install_stage2(KernelAPI *api, int restore)
     for (u32 off = 0; off < INST_LOADER_MAX; off += IH_SECT)
         if (ih_write_verify(api, INST_LOADER_LBA + off / IH_SECT, data + off))
             goto failed;
+    if (api->ide_flush(INST_DRIVE) != 0) {
+        api->kprintf(ATTR_RED, "%s", "ATA flush failed.\n");
+        goto failed;
+    }
+    api->kprintf(ATTR_WHITE, "%s", "flush ok\n");
     if (stage2_read_disk(api, check) || !ih_memeq(check, data, INST_LOADER_MAX))
         goto failed;
     api->kprintf(ATTR_GREEN, "Stage 2 verified, CRC32=%08x\n", stage2_crc(check));

@@ -145,7 +145,7 @@ def verify_slots(config, cc, flags, work):
     (work / "slot_addresses.inc").write_text("".join(
         f"if (((void **)kapi)[{slot + 2}] != (void *)wrap_{row['name']}) return 7;\n"
         for slot, row in enumerate(observed, 354)))
-    symbols = ["console_printf", *["wrap_" + row["name"] for row in spec[:354]]]
+    symbols = ["console_printf", *["wrap_" + row["name"] for row in spec if row["name"] not in names]]
     symbols.remove("wrap_gfx_osri_show")
     (work / "other_slots.S").write_text("".join(f".globl {name}\n.set {name},0\n" for name in symbols))
     inputs = []

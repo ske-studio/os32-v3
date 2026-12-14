@@ -39,9 +39,11 @@ typedef struct {
 #define INST_LOADER_MAX     8192UL
 /* boot/boot_defs.h MAX_IMAGE_SIZE (0x10000〜0x8EFFF)。試験が突き合わせる */
 #define INST_KERNEL_MAX     (508UL * 1024UL)
-/* IPL の中の幾何 (boot/boot_hdd.asm の geo_heads / geo_spt) */
+/* boot/boot_hdd.asm の IPL1 と geo_heads / geo_spt / geo_da */
+#define INST_IPL_OFF_ID     4
 #define INST_IPL_OFF_HEADS  8
 #define INST_IPL_OFF_SPT    9
+#define INST_IPL_OFF_DA     10
 
 /* BOOT.PKG の中の名前 (build/packages.yaml の boot:) */
 #define BOOT_IPL_NAME    "boot_hdd.bin"

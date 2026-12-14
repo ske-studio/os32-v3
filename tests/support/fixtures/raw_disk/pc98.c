@@ -31,7 +31,7 @@ void disk_register(int reg, u8 value)
     } else {
         ++commands;
         last_unit = selected;
-        status = fault ? IDE_ST_ERR : IDE_ST_DRQ;
+        status = fault ? IDE_ST_ERR : value == IDE_CMD_FLUSH_CACHE ? 0 : IDE_ST_DRQ;
     }
 }
 u16 disk_word(void)
@@ -107,7 +107,12 @@ int probe(void)
             !platform_ide_drive_present(unit) || geometry(unit)) return 6;
         mask |= 1u << unit;
     }
+    before = commands;
+    if (platform_ide_flush(0) != IDE_ERR_NO_DRIVE || platform_ide_flush(3) ||
+        commands != before + 1 || command != IDE_CMD_FLUSH_CACHE || last_unit != 3) return 12;
     fault = 1;
+    if (platform_ide_flush(2) != IDE_ERR_IO || commands != before + 2 ||
+        command != IDE_CMD_FLUSH_CACHE || last_unit != 2) return 13;
     before = commands;
     if (platform_ide_write_sector(2, 0, sector) != IDE_ERR_IO ||
         platform_ide_write_sectors(2, 0, 1, sector) != IDE_ERR_IO ||

@@ -8,7 +8,7 @@ int install(int argc, char **argv, KernelAPI *api);
 int os32_ls(const char *path, DirCallback cb, void *ctx) { abort(); }
 
 static const char *fault;
-static int disk, writes, confirmed, authorized, rereads;
+static int disk, writes, confirmed, authorized, rereads, flushed;
 static int is(const char *s) { return !strcmp(fault, s); }
 
 static void capture(u8 attr, const char *fmt, ...)
@@ -37,6 +37,15 @@ static int identify(int drive, void *buf)
     return 0;
 }
 
+static int geometry(int drive, HddGeom *hg)
+{
+    if (drive) abort();
+    *hg = (HddGeom){.bios_queried = !is("unqueried"), .bios_valid = !is("invalid"),
+                    .bios_cyl = 30, .bios_heads = 8, .bios_spt = 17,
+                    .bios_seclen = 512, .bios_da = 0x80};
+    return is("unmeasured") ? -1 : 0;
+}
+
 static int probe(int drive, u32 lba, u32 count, const void *p)
 {
     if (drive || lba || count || p) abort();
@@ -50,6 +59,7 @@ static int read_sector(int drive, u32 lba, void *p)
         abort();
     if (!writes && lba == 5 && is("read")) return -1;
     if (writes) {
+        if (rereads >= 16 && (!flushed || is("flush"))) abort();
         rereads++;
         if ((is("sector") && rereads == 4) || (is("final") && rereads == 32))
             ((u8 *)p)[511] ^= 1;
@@ -65,6 +75,14 @@ static int write_sector(int drive, u32 lba, const void *p)
     if (lseek(disk, lba*512, 0) < 0 || write(disk, p, 512) != 512) abort();
     writes++;
     return 0;
+}
+
+static int flush(int drive)
+{
+    if (drive || !authorized || !confirmed || writes != 16 || rereads != 16 || flushed)
+        abort();
+    flushed = 1;
+    return is("flush") ? -1 : 0;
 }
 
 static const char *devname(const char *path)
@@ -106,15 +124,17 @@ static void close_file(int fd) { if (close(fd)) abort(); }
 int main(int argc, char **argv)
 {
     KernelAPI api = {.kprintf=capture, .kbd_trygetchar=key, .vfs_devname=devname,
-        .ide_init=init, .ide_drive_present=present, .ide_identify=identify,
+        .hdd_geom_info=geometry, .ide_init=init, .ide_drive_present=present, .ide_identify=identify,
         .ide_read_sector=read_sector, .ide_write_sector=write_sector, .ide_write_sectors=probe,
+        .ide_flush=flush,
         .sys_stat=stat_file, .sys_open=open_file, .sys_read=load, .sys_write=save,
         .sys_close=close_file};
     fault = argv[1];
     disk = open_file_host("disk", 2);
     if (disk < 0) abort();
     int rc = install(argc-2, argv+2, &api);
-    if (!rc && (writes != 16 || rereads != 32)) abort();
+    if (!rc && (writes != 16 || rereads != 32 || !flushed)) abort();
+    if (is("flush") && (!flushed || rereads != 16)) abort();
     if (close(disk)) abort();
     return rc;
 }

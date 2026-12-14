@@ -32,7 +32,7 @@ def exercise(folder, exe):
     record = folder / "host/stage2.id"
     first, end = 2*512, 18*512
     image = bytearray(bytes(range(256)) * 8192)
-    image[8:10] = bytes([8, 17])
+    image[4:11] = b"IPL1" + bytes([8, 17, 0x80])
     image[510:first] = b"\x55\xaa" + bytes(512)
     image[512:514] = b"\x80\xe2"
     struct.pack_into("<H", image, 512+10, 12)
@@ -43,11 +43,15 @@ def exercise(folder, exe):
     new = b"loader!" * 813
     updated = image[:first] + new.ljust(8192, b"\0") + image[end:]
 
-    def run(action, fault, expected, rc=1, drive="hd0"):
-        result = subprocess.run(["qemu-i386", exe, fault, "/sbin/install.bin", "--stage2",
+    def run(action, fault, expected, rc=1, drive="hd0", option="--stage2"):
+        result = subprocess.run(["qemu-i386", exe, fault, "/sbin/install.bin", option,
                                  drive, action], cwd=folder, capture_output=True, timeout=10)
         if result.returncode != rc or disk.read_bytes() != expected:
             raise Failure(f"stage2 {action} {fault} {drive}: rc={result.returncode} {result.stdout!r}")
+        if not rc and not 0 <= result.stdout.find(b"flush ok") < result.stdout.find(b"Stage 2 verified"):
+            raise Failure("stage2 missing flush or verification")
+        if rc and b"Stage 2 verified" in result.stdout:
+            raise Failure("stage2 reported success on failure")
         return result.stdout
 
     def reset(source=new):
@@ -86,8 +90,33 @@ def exercise(folder, exe):
     reset()
     run("update", "wrong-drive", image, drive="hd1")
     run("invalid", "usage", image)
+    out = run("restore", "typo", image, option="--stage-2")
+    if b"Usage: install" not in out or b"HDD Installer" in out:
+        raise Failure("stage2 typo entered normal installation")
+
+    def refuse(source, fault, reason):
+        disk.write_bytes(source)
+        out = run("update", fault, source)
+        if reason not in out or b"[y/N]" in out or backup.exists() or record.exists():
+            raise Failure(f"stage2 refusal {fault}: {out!r}")
+
+    for fault in ("unmeasured", "unqueried", "invalid"):
+        refuse(image, fault, b"BIOS geometry unavailable")
+    for offset in (4, 10, 510):
+        bad = image.copy()
+        bad[offset] ^= 1
+        refuse(bad, f"ipl-{offset}", b"Invalid hd0 IPL")
+    # C/H/S 0/1/0 starts at LBA 17 under BIOS 8/17, but 32 under IPL 8/32.
     overlap = image.copy()
+    overlap[521] = 1
     overlap[522] = 0
+    overlap[526] = 10
+    mismatch = overlap.copy()
+    mismatch[9] = 32
+    refuse(mismatch, "mismatch", b"geometry mismatch")
+    bad = image.copy()
+    bad[8] = 7
+    refuse(bad, "heads", b"geometry mismatch")
     disk.write_bytes(overlap)
     run("update", "overlap", overlap)
     for size in (0, 8193, 8192):
@@ -97,10 +126,15 @@ def exercise(folder, exe):
             run("update", "full", image[:first]+source+image[end:], 0)
         else:
             run("update", f"size-{size}", image)
-    for fault in ("sector", "partial", "final"):
+    for fault in ("sector", "partial", "flush", "final"):
         reset()
-        stop = end if fault == "final" else first+4*512
-        run("update", fault, updated[:stop]+image[stop:])
+        stop = end if fault in ("flush", "final") else first+4*512
+        out = run("update", fault, updated[:stop]+image[stop:])
+        if fault == "flush":
+            if (b"flush failed" not in out or b"flush ok" in out or
+                    backup.read_bytes() != old or record.read_bytes() != identity):
+                raise Failure("stage2 flush failure or backup")
+            run("restore", "flush", image)
         run("restore", "recover", image, 0)
 
 

@@ -112,15 +112,28 @@ def verify_media_boundary(folder, budget, cluster, old, fixture):
 
 
 def build(config):
-    make('images/os32_boot.d88')
+    make('images/os32_boot.d88', 'images/os32_boot144.img')
+
+
+def valid_stage2(loader, stored):
+    return 0 < len(loader) <= 16*512 and stored == loader
 
 
 def verify(config):
     fd = Path('images/os32_boot.img')
     files, free, _ = fat12_files(fd)
     loader = Path('boot/loader_hdd.bin').read_bytes()
-    if not 0 < len(loader) <= 16*512 or files.get('/SYS/LOADER_H.BIN') != loader:
-        raise Failure('rescue FD stage 2 length or contents')
+    # Equal contents isolate the length check from the byte comparison.
+    for size in (0, 8192, 8193):
+        sample = bytes(size)
+        if valid_stage2(sample, sample) != (size == 8192):
+            raise Failure(f'rescue FD stage 2 length boundary {size}')
+    files144, _, _ = fat12_files(Path('images/os32_boot144.img'))
+    for media, content in (('2HD', files), ('1.44 MB', files144)):
+        stored = content.get('/SYS/LOADER_H.BIN')
+        if not valid_stage2(loader, stored):
+            raise Failure(f'rescue FD stage 2 length or contents: {media}')
+        print(f'{media} stage 2: {len(stored)} bytes CRC32={zlib.crc32(stored):08x}')
     image = files['/VMKRNL.LZ4']
     bps, spc = struct.unpack_from('<HB', fd.read_bytes(), 11)
     cluster = bps * spc

@@ -99,7 +99,10 @@ def pc98_wrapper(folder):
     compile_exe(["-fno-builtin", "-Itests/support/fixtures/input_policy", *include_flags(ROOT),
                  "-I.", FIX / "nosys.c", "sys/kapi/kapi_generated.c",
                  "sys/kern/kstring.c", "sys/kern/kstring_c.c", "-o", exe])
-    if subprocess.run(["qemu-i386", exe], timeout=30).returncode:
+    rc = subprocess.run(["qemu-i386", exe], timeout=30).returncode
+    if rc == 2:
+        raise Failure("PC-98 flush authorization or result")
+    if rc:
         raise Failure("PC-98 replacement slot changed state or did not return NOSYS")
 
 

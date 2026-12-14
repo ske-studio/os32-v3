@@ -145,7 +145,7 @@ FIXED_MUTATIONS = {
         "reserve_resident_bitmaps extra_hd_read reuse_loop_device"
     ).split(),
     ("install_replace", "pc98"): (
-        "installer_repeat_commit_failure installer_ignore_partition view_offset_twice "
+        "flush_denied installer_repeat_commit_failure installer_ignore_partition view_offset_twice "
         "view_write_before_admission restore_public_write cd_skip_old_layout skip_replace_confirmation "
         "powermac_root_cap"
     ).split(),

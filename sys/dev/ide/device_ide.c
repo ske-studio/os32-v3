@@ -73,6 +73,14 @@ int platform_ide_write_sectors(int drv, u32 lba, u32 cnt, const void *buf)
     return raw_request(unit_of(drv), lba, cnt, 0, buf, 0, 1);
 }
 
+int platform_ide_flush(int drv)
+{
+    /* Managed installation media flush through their own backend. */
+    if (platform_install_medium()) return OS32_ERR_NOSYS;
+    Device *d = dev_raw_disk(drv);
+    return d ? dev_block_ioctl(d, DEV_BLOCK_FLUSH, 0) : IDE_ERR_NO_DRIVE;
+}
+
 int platform_ide_get_info(int drv, void *info)
 {
     Device *d = dev_raw_disk(unit_of(drv));

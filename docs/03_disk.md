@@ -124,23 +124,28 @@ PC-98形式の32バイト/エントリを使用 (`nhd_deploy.py update_partition
 
 DECISIONS U52 段 2 の対象は PC-98 の起動用 hd0。救済 FD の前景の
 `/sbin/install.bin --stage2` は通常の区画作成・初期化に入る前に分岐する。
-`ide_write_sectors` の 0 セクタ呼出しで権限を確認し、実際の各 `ide_write_sector` も
-`exec_disk_write_allowed()` と既存の `SYS_DISK_WRITE_PATHS` を通す。
-512 B セクタ、ATA シリアルと総数、IPL の H/S で読める OS32 区画 1 つとその開始 LBA が
-18 以上であることを確認する。書くのは LBA 2〜17 だけ。LBA 0 の IPL と LBA 1 の区画表は
+通常導入は引数なしに限り、未知の引数は使い方を表示して終了する。
+`ide_write_sectors` の 0 セクタ呼出しで権限を確認し、各 `ide_write_sector` と
+`ide_flush`（KAPI v100）も `exec_disk_write_allowed()` と既存の `SYS_DISK_WRITE_PATHS` を通す。
+512 B セクタ、ATA シリアルと総数、IPL の `IPL1`・ドライブ番号・末尾の 55 AA を確認する。
+救済 FD の `hdd_geom_info` から有効な BIOS 幾何を取得できない場合や、IPL の H/S と
+一致しない場合は理由を表示し、退避前に止める。BIOS の H/S で区画表を読み、
+区画が OS32 の 1 つだけで開始 LBA が 18 以上であることを確認する。書くのは LBA 2〜17 だけ。LBA 0 の IPL と LBA 1 の区画表は
 読むだけで、区画のマウント操作・ファイル更新・同期もしない。
 
 PM 決定 2026-12-14（案 A）により、旧 8,192 B はそのまま `/host/stage2.bin` に保存する。
 `/host/stage2.id` はドライブ番号・容量（セクタ数）・退避物の CRC32 を各 32 ビットの
 リトルエンディアンで並べ、その後に ATA シリアル（IdeInfo.serial の先頭 20 B）を置く。
-退避先は外部の /host（Ra266 は LAN 版 SerialFS、NP21/W は HostDrv）に限る。
+退避先は外部の /host（Ra266 は常駐の LAN 版 SerialFS、NP21/W は HostDrv）に限る。
 両ファイルを新規作成して再読一致を確認できなければ HDD に書かない。
 復元時は現在のドライブ番号・容量・シリアルと退避物から計算した CRC32 を記録と照合する。
 一つでも違えば拒否する。第二段が書きかけでも同じ HDD を識別できる。
 
 更新元は FD の `/sys/loader_h.bin`（1〜8,192 B）を末尾ゼロで 8,192 B にしたもの。
-復元元は退避物の全バイト。どちらも確認入力後に 1 セクタごとに書いて読み戻し、
-最後に全域を読み直してバイト比較する。新第二段は旧上限 508 KiB 以下の VK32 v2 でも起動できる。
+復元元は退避物の全バイト。どちらも実機または NP21/W の画面で対象と `[y/N]` を確認し、
+承認後にそのキーボードで答える。各セクタを書いて読み戻し、16 セクタの照合後に
+ATA FLUSH CACHE を 1 回発行する。失敗時は退避物を残して止める。成功時に `flush ok` を表示し、
+全域を読み直してバイト比較する。新第二段は旧上限 508 KiB 以下の VK32 v2 でも起動できる。
 [救済 FD での操作と受入](08_build.md#救済-fd-での第二段の更新と復元)を参照。
 
 ### §3-5 INT 1Bh ディスクI/O (HDD仕様)
