@@ -673,6 +673,7 @@
       "gfx_surface_lease",
       "gui_call",
       "gui_register",
+      "hd0_root_lba",
       "hdd_geom_info",
       "host_close",
       "host_notice_read",

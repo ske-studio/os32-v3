@@ -559,11 +559,23 @@ int __cdecl main(int argc, char **argv, KernelAPI *api)
     /* 保守の引数が不正でも通常のインストールへ進めない。 */
     if (argc >= 2 && argv && argv[1] && str_eq(argv[1], "--stage2")) {
 #ifdef PLATFORM_HAS_STAGE2_MAINTENANCE
-        if (argc == 4 && argv[2] && str_eq(argv[2], INST_DEV) && argv[3]) {
-            if (str_eq(argv[3], "update")) return platform_install_stage2(api, 0);
-            if (str_eq(argv[3], "restore")) return platform_install_stage2(api, 1);
+        if (argc >= 4 && argv[2] && str_eq(argv[2], INST_DEV) && argv[3]) {
+            if (argc == 4 && str_eq(argv[3], "update"))
+                return platform_install_stage2(api, 0, NULL, NULL);
+            if (str_eq(argv[3], "restore")) {
+                if (argc == 4) return platform_install_stage2(api, 1, NULL, NULL);
+                if (argc == 6 && argv[4] && str_eq(argv[4], "--confirm") && argv[5])
+                    return platform_install_stage2(api, 1, NULL, argv[5]);
+            }
+            if (str_eq(argv[3], "write") && argc >= 5 && argv[4] && argv[4][0]) {
+                if (argc == 5) return platform_install_stage2(api, 0, argv[4], NULL);
+                if (argc == 7 && argv[5] && str_eq(argv[5], "--confirm") && argv[6])
+                    return platform_install_stage2(api, 0, argv[4], argv[6]);
+            }
         }
-        api->kprintf(ATTR_RED, "%s", "Usage: install --stage2 hd0 update|restore\n");
+        api->kprintf(ATTR_RED, "%s", "Usage: install --stage2 hd0 update|restore (rescue FD)\n"
+                     "       install --stage2 hd0 write FILE [--confirm CRC32]\n"
+                     "       install --stage2 hd0 restore --confirm CRC32\n");
 #else
         api->kprintf(ATTR_RED, "%s", "Stage 2 maintenance is unavailable.\n");
 #endif

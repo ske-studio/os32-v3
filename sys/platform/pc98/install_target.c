@@ -126,24 +126,10 @@ static u32 stage2_crc(const u8 *data)
     return crc32_core_final(crc32_core_update(CRC32_INIT, data, INST_LOADER_MAX));
 }
 
-static int stage2_target(KernelAPI *api, IdeInfo *info)
+static int stage2_fd_layout(KernelAPI *api, const IdeInfo *info)
 {
-    const char *dev = api->vfs_devname("/");
     HddGeom hg;
     unsigned long start, len;
-
-    if (!dev || !target_streq(dev, "fd0") ||
-        api->ide_write_sectors(INST_DRIVE, 0, 0, NULL) != 0)
-        return -1;
-    dev = api->vfs_devname(STAGE2_HOST);
-    /* LAN SerialFS も VFS の登録名は COM1。 */
-    if (!dev || (!target_streq(dev, "hostdrv") && !target_streq(dev, "COM1")))
-        return -1;
-    api->ide_init();
-    if (!api->ide_drive_present(INST_DRIVE) ||
-        api->ide_identify(INST_DRIVE, info) != 0 || !info->serial[0] ||
-        info->phys_sector_size != IH_SECT || !info->total_sectors)
-        return -1;
 
     /* 救済 FD が測った BIOS 幾何だけで区画の範囲を判定する。 */
     if (api->hdd_geom_info(INST_DRIVE, &hg) || !hg.bios_queried || !hg.bios_valid ||
@@ -171,6 +157,29 @@ static int stage2_target(KernelAPI *api, IdeInfo *info)
                          info->total_sectors, NULL, &start, &len) != PC98PT_OK ||
         start < INST_LOADER_LBA + INST_LOADER_MAX / IH_SECT)
         return -1;
+    return 0;
+}
+
+static int stage2_target(KernelAPI *api, IdeInfo *info, int hdd)
+{
+    const char *dev = api->vfs_devname("/");
+    if (!dev || !target_streq(dev, hdd ? INST_DEV : "fd0") ||
+        api->ide_write_sectors(INST_DRIVE, 0, 0, NULL) != 0)
+        return -1;
+
+    /* 稼働中のルートの IDE を初期化し直さない。 */
+    if (!hdd) api->ide_init();
+    if (!api->ide_drive_present(INST_DRIVE) ||
+        api->ide_identify(INST_DRIVE, info) != 0 || !info->serial[0] ||
+        info->phys_sector_size != IH_SECT || !info->total_sectors)
+        return -1;
+    if (hdd) {
+        u32 base;
+        if (api->hd0_root_lba(&base) != 0 ||
+            base < INST_LOADER_LBA + INST_LOADER_MAX / IH_SECT ||
+            base >= info->total_sectors)
+            return -1;
+    } else if (stage2_fd_layout(api, info)) return -1;
     api->kprintf(ATTR_WHITE, "hd0 LBA 2..17: %s serial=%s sectors=%u\n",
                  info->model, info->serial, info->total_sectors);
     return 0;
@@ -212,12 +221,15 @@ static int stage2_backup(KernelAPI *api, const IdeInfo *info, u8 *data, u8 *chec
 {
     Stage2Record id = {.drive = INST_DRIVE, .sectors = info->total_sectors}, saved;
     for (int i = 0; i < IDE_SERIAL_LEN; i++) id.serial[i] = info->serial[i];
+    const char *dev = api->vfs_devname(STAGE2_HOST);
+    /* LAN SerialFS も VFS の登録名は COM1。 */
+    if (!dev || (!target_streq(dev, "hostdrv") && !target_streq(dev, "COM1")))
+        return -1;
     if (!restore) {
         OS32_Stat st;
         /* 途中で止まった回の控えも上書きしない。 */
         if (api->sys_stat(STAGE2_BACKUP, &st) != OS32_ERR_NOTFOUND ||
-            api->sys_stat(STAGE2_RECORD, &st) != OS32_ERR_NOTFOUND ||
-            stage2_read_disk(api, check) != 0)
+            api->sys_stat(STAGE2_RECORD, &st) != OS32_ERR_NOTFOUND)
             return -1;
         id.crc = stage2_crc(check);
         if (stage2_save(api, STAGE2_BACKUP, check, INST_LOADER_MAX) ||
@@ -235,33 +247,70 @@ static int stage2_backup(KernelAPI *api, const IdeInfo *info, u8 *data, u8 *chec
     return 0;
 }
 
-int platform_install_stage2(KernelAPI *api, int restore)
+/* 表示と同じ 8 桁の 16 進数だけを承認として受ける。 */
+static int stage2_confirm(const char *text, u32 crc)
 {
-    static u8 data[INST_LOADER_MAX], check[INST_LOADER_MAX];
-    IdeInfo info;
+    for (int i = 0; i < 8; i++) {
+        char c = text[i];
+        if (c >= 'A' && c <= 'F') c += 'a' - 'A';
+        if (c != "0123456789abcdef"[(crc >> (28 - i * 4)) & 15]) return 0;
+    }
+    return !text[8];
+}
 
-    if (stage2_target(api, &info)) {
-        api->kprintf(ATTR_RED, "%s", "Need foreground rescue FD, external /host and OS32 hd0.\n");
-        return 1;
+int platform_install_stage2(KernelAPI *api, int restore, const char *image, const char *confirm)
+{
+    static u8 data[INST_LOADER_MAX], check[INST_LOADER_MAX], backup[INST_LOADER_MAX];
+    int hdd = image || confirm;
+    IdeInfo info;
+    u32 current = 0;
+
+    if (stage2_target(api, &info, hdd)) {
+        api->kprintf(ATTR_RED, "%s", hdd ? "Need foreground, mounted hd0 root and safe LBA range.\n"
+                                         : "Need foreground rescue FD and OS32 hd0.\n");
+        goto refused;
     }
-    if (stage2_backup(api, &info, data, check, restore)) {
-        api->kprintf(ATTR_RED, "%s", "Backup or identity check failed. No HDD write.\n");
-        return 1;
+    if ((hdd || !restore) && stage2_read_disk(api, check)) {
+        api->kprintf(ATTR_RED, "%s", "Cannot read current stage 2.\n");
+        goto refused;
     }
-    if (!restore) {
-        if (stage2_read_file(api, SRC_LOADER_H, data, INST_LOADER_MAX, 1)) {
-            api->kprintf(ATTR_RED, "%s", "Invalid " SRC_LOADER_H ". No HDD write.\n");
+    if (hdd) {
+        current = stage2_crc(check);
+        api->kprintf(ATTR_WHITE, "Current CRC32=%08x\n", current);
+        if (!confirm) {
+            api->kprintf(ATTR_WHITE, "%s", "Preview only. Nothing written.\n");
+            return 0;
+        }
+        if (!stage2_confirm(confirm, current)) {
+            api->kprintf(ATTR_RED, "%s", "Expected --confirm with the current CRC32.\n");
+            goto refused;
+        }
+        if (image && stage2_read_file(api, image, data, INST_LOADER_MAX, 1)) {
+            api->kprintf(ATTR_RED, "%s", "Invalid stage 2 image.\n");
+            goto refused;
+        }
+    }
+    /* check は承認した現物そのもの。像を保持したまま退避物を別領域に再読する。 */
+    if (stage2_backup(api, &info, restore ? data : backup, check, restore)) {
+        api->kprintf(ATTR_RED, "%s", "External /host backup or identity check failed.\n");
+        goto refused;
+    }
+    if (!hdd) {
+        if (!restore) {
+            if (stage2_read_file(api, SRC_LOADER_H, data, INST_LOADER_MAX, 1)) {
+                api->kprintf(ATTR_RED, "%s", "Invalid " SRC_LOADER_H ". No HDD write.\n");
+                return 1;
+            }
+            api->kprintf(ATTR_WHITE, "New CRC32=%08x. To undo: install --stage2 hd0 restore\n",
+                         stage2_crc(data));
+        }
+        api->kprintf(ATTR_YELLOW, "%s hd0 LBA 2..17 after approval? [y/N] ",
+                     restore ? "Restore" : "Update");
+        int key = inst_hdd_getkey(api);
+        if (key != 'y' && key != 'Y') {
+            api->kprintf(ATTR_WHITE, "%s", "Cancelled. No HDD write.\n");
             return 1;
         }
-        api->kprintf(ATTR_WHITE, "New CRC32=%08x. To undo: install --stage2 hd0 restore\n",
-                     stage2_crc(data));
-    }
-    api->kprintf(ATTR_YELLOW, "%s hd0 LBA 2..17 after approval? [y/N] ",
-                 restore ? "Restore" : "Update");
-    int key = inst_hdd_getkey(api);
-    if (key != 'y' && key != 'Y') {
-        api->kprintf(ATTR_WHITE, "%s", "Cancelled. No HDD write.\n");
-        return 1;
     }
     for (u32 off = 0; off < INST_LOADER_MAX; off += IH_SECT)
         if (ih_write_verify(api, INST_LOADER_LBA + off / IH_SECT, data + off))
@@ -279,10 +328,22 @@ int platform_install_stage2(KernelAPI *api, int restore)
     if (flush == IDE_ERR_NO_FLUSH)
         api->kprintf(ATTR_YELLOW, "%s",
                      "このドライブは FLUSH CACHE に対応しない。読み戻しで照合済み\n");
-    api->kprintf(ATTR_GREEN, "Stage 2 verified, CRC32=%08x\n", stage2_crc(check));
+    if (hdd)
+        api->kprintf(ATTR_GREEN, "Stage 2 verified, old CRC32=%08x new CRC32=%08x\n",
+                     current, stage2_crc(check));
+    else
+        api->kprintf(ATTR_GREEN, "Stage 2 verified, CRC32=%08x\n", stage2_crc(check));
     return 0;
+refused:
+    api->kprintf(ATTR_RED, "%s", hdd ? "INCOMPLETE. No HDD write. Keep backup for restore.\n"
+                                     : "No HDD write.\n");
+    return 1;
 failed:
-    api->kprintf(ATTR_RED, "%s", "INCOMPLETE. Keep rescue FD and backup. Use --stage2 hd0 restore.\n");
+    if (hdd)
+        api->kprintf(ATTR_RED, "%s", "INCOMPLETE. Keep backup. Recheck CRC32 with write FILE without --confirm, then use "
+                     "install --stage2 hd0 restore --confirm <current CRC32> or rescue FD.\n");
+    else
+        api->kprintf(ATTR_RED, "%s", "INCOMPLETE. Keep rescue FD and backup. Use --stage2 hd0 restore.\n");
     return 1;
 }
 

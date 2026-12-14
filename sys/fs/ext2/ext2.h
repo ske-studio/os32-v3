@@ -269,5 +269,6 @@ int ext2_format_at(int ide_drive, u32 start_lba, u32 length);
 
 /* ---- VFS登録 ---- */
 int ext2_init(void);
+int ext2_hd0_root_lba(u32 *out);
 
 #endif /* EXT2_H */

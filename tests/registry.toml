@@ -12173,10 +12173,12 @@ sources = ["sys/hal/block/dev.c", "sys/hal/block/dev.h", "sys/platform/pc98/boot
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "ext2 上の像を lo0〜lo3 に装着して format・mount・書込み・umount・再 mount・読戻しが通り、HD と各 loop の mount 数・使用中の拒否・ISO との共存・低ヒープ時の元データ保持・HD 正常系の全要求を照合する。前景 SFS の終了で /host が外れ、再開後も旧 loop の I/O は失敗する。失効後の sync 失敗は通知して umount・detach・別の像の再装着が通り、有効な FD の sync 失敗は umount を断る。FAT の大小文字別名の二重装着は BUSY"
+expect = "hd0 が ext2 ルートの時だけマウント時の開始 LBA を取得できる。ext2 上の像を lo0〜lo3 に装着して format・mount・書込み・umount・再 mount・読戻しが通り、HD と各 loop の mount 数・使用中の拒否・ISO との共存・低ヒープ時の元データ保持・HD 正常系の全要求を照合する。前景 SFS の終了で /host が外れ、再開後も旧 loop の I/O は失敗する。失効後の sync 失敗は通知して umount・detach・別の像の再装着が通り、有効な FD の sync 失敗は umount を断る。FAT の大小文字別名の二重装着は BUSY"
 limits = "媒体・時計・SFS の通信相手は模型。製品シェルの入口をホストで呼び、ゲスト起動と打鍵は NP21/W の受入で確認する"
 gates = ["push", "main"]
 mutations = [
+    { id = "wrong_root_base", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_vfs.c", old = "*out = ec->base_lba;", new = "*out = ec->base_lba + 1;", fail = "mounted hd0 root LBA" },
+    { id = "wrong_root_drive", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_vfs.c", old = "ec->drive_num != VFS_MOUNT_DEV_ENCODE(VFS_DEV_HD, 0)", new = "0", fail = "mounted hd0 root LBA" },
     { id = "keep_stale_loop", config = "pc98", when = "after_build", replace = "sys/fs/vfs.c", old = "dev->ioctl(dev, DEV_BLOCK_BACKING_STALE, 0) != 1", new = "1", fail = "stale backing recovery" },
     { id = "discard_live_loop", config = "pc98", when = "after_build", replace = "sys/fs/vfs.c", old = "dev->ioctl(dev, DEV_BLOCK_BACKING_STALE, 0) != 1", new = "0", fail = "live backing sync error" },
     { id = "raw_cd_conversion", config = "pc98", when = "after_build", replace = "sys/dev/ata/cd_body.c", old = "return atapi_read_sectors((u32)lba, (u32)count, buf);", new = "int rc = atapi_read_sectors((u32)lba, (u32)count, buf); return rc ? VFS_ERR_IO : 0;", fail = "CD error mapping" },
@@ -13442,10 +13444,17 @@ sources = ["lib/crc32_core.inc", "sdk/include/os32", "sys/fs/ext2/ext2.h", "sys/
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "install の更新・復元で LBA 2〜17 だけを書き、外部の退避物と識別記録を再読する。未知の引数・IPL 識別失敗・BIOS 幾何不明や不一致・区画重複・退避失敗なら書かない。各セクタの照合後に ide_flush を一度呼び、IDENTIFY またはフラッシュの失敗で停止し、成功と未対応は全域一致で完了する。途中失敗からも元の全バイトに戻る"
+expect = "HDD 起動は CRC32 表示だけの実行と、確認値一致・マウント開始 LBA 18 以上・像 1〜8192 B でのキーなし書込みを検証する。救済 FD と HDD で install の更新・復元は LBA 2〜17 だけを書き、外部の退避物と識別記録を再読する。未知の引数・IPL 識別失敗・BIOS 幾何不明や不一致・区画重複・退避失敗なら書かない。各セクタの照合後に ide_flush を一度呼び、IDENTIFY またはフラッシュの失敗で停止し、成功と未対応は全域一致で完了する。途中失敗からも元の全バイトに戻る"
 limits = "qemu-i386 で IDE・VFS・キー入力は模擬。実媒体での起動と転送は NP21/W と Ra266 で受入"
 gates = ["push", "main"]
 mutations = [
+    { id = "stage2_confirm", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "if (!stage2_confirm(confirm, current))", new = "if (0)", fail = "stage2 write hdd-mismatch" },
+    { id = "stage2_restore_confirm", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "if (!stage2_confirm(confirm, current))", new = "if (!restore && !stage2_confirm(confirm, current))", fail = "stage2 restore hdd-mismatch" },
+    { id = "stage2_mount", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "api->hd0_root_lba(&base) != 0", new = "api->hd0_root_lba(&base) > 0", fail = "stage2 write hdd-unmounted" },
+    { id = "stage2_root_overlap", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "base < INST_LOADER_LBA + INST_LOADER_MAX / IH_SECT", new = "base < 17", fail = "stage2 write hdd-overlap" },
+    { id = "stage2_image", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "if (image && stage2_read_file(api, image, data, INST_LOADER_MAX, 1))", new = "if (image && stage2_read_file(api, image, data, INST_LOADER_MAX, 1) && 0)", fail = "stage2 write hdd-size-8193" },
+    { id = "stage2_host", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "!dev || (!target_streq(dev, \"hostdrv\") && !target_streq(dev, \"COM1\"))", new = "dev && *dev && (!target_streq(dev, \"hostdrv\") && !target_streq(dev, \"COM1\"))", fail = "stage2 write hdd-absent" },
+    { id = "stage2_short", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "return n == (int)size ? 0 : -1;", new = "return n >= 0 ? 0 : -1;", fail = "stage2 write hdd-short" },
     { id = "stage2_ipl", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "!ih_memeq(ih_lba0 + INST_IPL_OFF_ID, (const u8 *)\"IPL1\", 4)", new = "0", fail = "stage2 update ipl-4" },
     { id = "stage2_bios", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "!hg.bios_queried || !hg.bios_valid", new = "!hg.bios_queried", fail = "stage2 update invalid" },
     { id = "stage2_mismatch", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "ih_lba0[INST_IPL_OFF_SPT] != hg.bios_spt", new = "0", fail = "stage2 refusal mismatch" },

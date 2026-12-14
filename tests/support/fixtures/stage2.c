@@ -8,7 +8,7 @@ int install(int argc, char **argv, KernelAPI *api);
 int os32_ls(const char *path, DirCallback cb, void *ctx) { abort(); }
 
 static const char *fault;
-static int disk, writes, confirmed, authorized, rereads, flushed;
+static int hdd, disk, writes, confirmed, authorized, rereads, flushed;
 static int is(const char *s) { return !strcmp(fault, s); }
 
 static void capture(u8 attr, const char *fmt, ...)
@@ -21,11 +21,18 @@ static void capture(u8 attr, const char *fmt, ...)
 
 static int key(void)
 {
+    if (hdd) abort();
     confirmed = !is("cancel");
     return confirmed ? 'y' : 'n';
 }
 
-static void init(void) {}
+static void init(void) { if (hdd) abort(); }
+static int root_lba(u32 *out)
+{
+    if (!hdd) abort();
+    *out = is("overlap") ? 17 : 18;
+    return is("unmounted") ? OS32_ERR_NOMOUNT : 0;
+}
 static int present(int drive) { return drive == 0; }
 static int identify(int drive, void *buf)
 {
@@ -39,7 +46,7 @@ static int identify(int drive, void *buf)
 
 static int geometry(int drive, HddGeom *hg)
 {
-    if (drive) abort();
+    if (drive || hdd) abort();
     *hg = (HddGeom){.bios_queried = !is("unqueried"), .bios_valid = !is("invalid"),
                     .bios_cyl = 30, .bios_heads = 8, .bios_spt = 17,
                     .bios_seclen = 512, .bios_da = 0x80};
@@ -55,6 +62,7 @@ static int probe(int drive, u32 lba, u32 count, const void *p)
 
 static int read_sector(int drive, u32 lba, void *p)
 {
+    if (hdd && (lba < 2 || lba > 17)) abort();
     if (drive || lba >= 4096 || lseek(disk, lba*512, 0) < 0 || read(disk, p, 512) != 512)
         abort();
     if (!writes && lba == 5 && is("read")) return -1;
@@ -91,7 +99,11 @@ static int flush(int drive)
 
 static const char *devname(const char *path)
 {
-    if (!strcmp(path, "/")) return is("hdd") ? "hd0" : "fd0";
+    if (!strcmp(path, "/")) {
+        if (is("hd1")) return "hd1";
+        return (hdd && !is("fd")) || is("hdd") ? "hd0" : "fd0";
+    }
+    if (is("absent")) return "";
     if (strcmp(path, "/host")) abort();
     return is("local") ? "hd0" : is("lan") ? "COM1" : "hostdrv";
 }
@@ -119,7 +131,7 @@ static int save(int fd, const void *p, u32 n)
 static int load(int fd, void *p, u32 n)
 {
     int got = read(fd, p, n);
-    if (is("corrupt") && got == 8192) ((u8 *)p)[0] ^= 1;
+    if ((is("corrupt") && got == 8192) || (is("bad-id") && got == 32)) ((u8 *)p)[0] ^= 1;
     return got;
 }
 
@@ -130,14 +142,21 @@ int main(int argc, char **argv)
     KernelAPI api = {.kprintf=capture, .kbd_trygetchar=key, .vfs_devname=devname,
         .hdd_geom_info=geometry, .ide_init=init, .ide_drive_present=present, .ide_identify=identify,
         .ide_read_sector=read_sector, .ide_write_sector=write_sector, .ide_write_sectors=probe,
-        .ide_flush=flush,
+        .ide_flush=flush, .hd0_root_lba=root_lba,
         .sys_stat=stat_file, .sys_open=open_file, .sys_read=load, .sys_write=save,
         .sys_close=close_file};
     fault = argv[1];
+    hdd = !strncmp(fault, "hdd-", 4);
+    if (hdd) {
+        fault += 4;
+        confirmed = !is("preview");
+    }
     disk = open_file_host("disk", 2);
     if (disk < 0) abort();
     int rc = install(argc-2, argv+2, &api);
-    if (!rc && (writes != 16 || rereads != 32 || !flushed)) abort();
+    if (is("preview")) {
+        if (rc || writes || flushed) abort();
+    } else if (!rc && (writes != 16 || rereads != 32 || !flushed)) abort();
     if ((is("flush") || is("identify")) && (!flushed || rereads != 16)) abort();
     if (is("unsupported-final") && rereads != 32) abort();
     if (close(disk)) abort();

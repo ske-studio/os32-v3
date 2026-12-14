@@ -57,7 +57,7 @@ PROVIDER_GROUPS = {
         'np2_get_clock',
         'np2_check_hostdrv',
     }), frozenset()),
-    'geometry': (frozenset({'hdd_geom_info'}), frozenset()),
+    'geometry': (frozenset({'hdd_geom_info', 'hd0_root_lba'}), frozenset()),
     'ide': (frozenset({
         'ext2_format',
         'ext2_format_at',

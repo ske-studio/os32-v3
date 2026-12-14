@@ -495,6 +495,60 @@ HostDrv 経由 (NP21/W を止めない) で v63 以降の稼働機を v64 以降
 HostDrv の中身 (ユーザーランド・`/sys` を含む一式) を NHD の ext2 へ書き、
 NP21/W の停止が要る ([D1])。停止できるならこちらで一式を入れても順序の問題は出ない。
 
+#### HDD 起動のまま第二段を更新・復元する（Ra266）
+
+[第二段の保守](03_disk.md#既設-hdd-の第二段の保守)は PC-98 の hd0 専用。
+新しい小像（508 KiB 以下、KAPI v101 以上）と同版の対部品・`/sbin/install.bin` を先に配備し、
+HDD から起動して `ver` で照合しておく。起動できた旧小像と対部品は外部にも残す。
+`hsync boot` だけでは第二段や `/sbin/install.bin` は更新されない。
+引数なしの `install` は新規導入用なので使わない。
+
+1. **先に NP21/W で予行する。** 同じ版の小像を入れた隔離 NHD と書込み可能な HostDrv で、
+   以下の `/sbin/install.bin` を CUI 前景で直接実行する（`sfs run` は付けない）。
+   確認値違いで退避も書込みもないこと、更新・温かい再起動・復元・再起動と両方の `ver` を確認する。
+   NHD は停止中に比較する。ヘッダ長 512 B を確認し、LBA 0・1 は元と一致、2〜17 は更新時に
+   ゼロ埋めした像、復元時に旧 8,192 B と一致すること。区画は同じ初期状態から HDD 起動だけを
+   行った対照と比較する。下記の救済 FD からも同じ退避物で戻せることを確かめる。
+2. ノートで同一配布物の `hostdrv.tar.gz` を展開し、`hostdrv` の実パスを `H` とする。
+   第二段は通常のファイル配備に含まれない。同じビルドの `boot/loader_hdd.bin` を
+   `$H/loader_hdd.bin` に置く（配布 FD 像の `/SYS/LOADER_H.BIN` でも同じ）。
+   長さと末尾をゼロで 8,192 B にした CRC32 をノート側で確認する。既存の
+   `stage2.bin` と `stage2.id` は組で別に保管し、両名を空ける。
+   `python3 tools/lanfs_host.py --iface "$IFACE" --root "$H" --allow-write stage2.bin --allow-write stage2.id`
+   で配信する。Ra266 で `sfs lan peer` にノートの MAC を設定し、`sfs lan on` で常駐 LAN SerialFS の `/host` を接続する。
+3. ノートの rshell で次の行を実行する。シリアルで指示する場合は
+   `python3 tools/rshell_serial.py --port /dev/ttyUSB0 --sfs-lan --timeout 60 cmd` に続ける。
+   `sfs run` は常駐 LAN の /host を使う。前景で許可される HDD 上の実体を絶対パスで指定する。
+
+   ```text
+   sfs run /sbin/install.bin --stage2 hd0 write /host/loader_hdd.bin
+   ```
+
+   表示されたドライブの型名・ATA シリアル・総セクタ数と `Current CRC32` を控える。この段階では
+   退避も書込みもない。対象・範囲・旧新 CRC32・予行結果・復元方法を示し、実機の書込みごとに
+   [D2 の個別承認](CONSTRAINTS.md)を得る。以下の `<旧CRC32>` を表示どおりの 16 進 8 桁で置き換える。
+   キーの入力はない。
+
+   ```text
+   sfs run /sbin/install.bin --stage2 hd0 write /host/loader_hdd.bin --confirm <旧CRC32>
+   ```
+
+4. ノートに退避物 2 点があり、退避と識別の照合、`flush ok` または未対応で読み戻し済みの表示、
+   `Stage 2 verified`、旧新 CRC32 の一致を確認する。**電源を切らずに温かい再起動**を行い、
+   `ver` の commit・Image CRC・サイズと部品の pair を照合する。起動確認前に大像を配らない。
+5. `INCOMPLETE` や応答途絶なら再起動や更新の再実行をせず、退避物を保持する。
+   `No HDD write` ならその回の HDD 書込みはない。書込み後の失敗でまだ操作できる時は、
+   手順 3 の確認値なしの行で**今の** CRC32 を再取得する。大像を配った後なら先に小像と
+   その対部品に戻す。復元についても個別承認を得て次を実行する。
+
+   ```text
+   sfs run /sbin/install.bin --stage2 hd0 restore --confirm <今のCRC32>
+   ```
+
+   退避物・識別記録の照合と手順 4 の表示、復元後の値が旧 CRC32 に一致することを確認して
+   温かい再起動と `ver` へ進む。HDD から起動できない場合は同じ退避物を配信し、
+   次節の救済 FD で `/sbin/install.bin --stage2 hd0 restore` とキーボードの `y` で戻す。
+
 #### 救済 FD での第二段の更新と復元
 
 [第二段の保守](03_disk.md#既設-hdd-の第二段の保守)は PC-98 の既設 hd0 用。
@@ -509,7 +563,7 @@ NP21/W の停止が要る ([D1])。停止できるならこちらで一式を入
    FD の `/etc/netcd.cfg` に `SFS_LAN=1` と `SFS_LAN_PEER`（ノートの MAC）を設定して
    起動し、常駐の `/host` が使えることを確認する。使えない場合は作業を止める。
    既存の控えは組で別に保管し、両名とも未使用にする。救済 FD 自身には保存しない。
-3. KAPI v100 以上の救済 FD を使う。更新・復元とも実機の画面とキーボードで操作する。
+3. 同版の KAPI v101 以上の救済 FD を使う。更新・復元とも実機の画面とキーボードで操作する。
    NP21/W ではゲスト画面を見てゲストにキーを入力する。CUI 前景で
    `/sbin/install.bin --stage2 hd0 update` を実行する。BIOS 幾何が不明、IPL の識別失敗、
    IPL と BIOS の幾何の不一致、区画との重複があれば退避前に中止する。

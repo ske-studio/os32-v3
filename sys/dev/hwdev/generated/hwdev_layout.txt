@@ -1228,6 +1228,8 @@ offset	KernelAPI.gui_call	692
 member_size	KernelAPI.gui_call	4
 offset	KernelAPI.gui_register	696
 member_size	KernelAPI.gui_register	4
+offset	KernelAPI.hd0_root_lba	1468
+member_size	KernelAPI.hd0_root_lba	4
 offset	KernelAPI.hdd_geom_info	940
 member_size	KernelAPI.hdd_geom_info	4
 offset	KernelAPI.host_close	856
@@ -1334,8 +1336,8 @@ offset	KernelAPI.io_policy_set	1184
 member_size	KernelAPI.io_policy_set	4
 offset	KernelAPI.io_pump	1196
 member_size	KernelAPI.io_pump	4
-offset	KernelAPI.kapi_reserved	1468
-member_size	KernelAPI.kapi_reserved	76
+offset	KernelAPI.kapi_reserved	1472
+member_size	KernelAPI.kapi_reserved	72
 offset	KernelAPI.kbd_diag	924
 member_size	KernelAPI.kbd_diag	4
 offset	KernelAPI.kbd_diag_log	960

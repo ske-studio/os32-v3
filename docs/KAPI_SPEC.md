@@ -1,4 +1,4 @@
-# KernelAPI v100 仕様書
+# KernelAPI v101 仕様書
 
 外部プログラム (OS32X) がカーネル機能を利用するためのAPIテーブル仕様。
 
@@ -16,8 +16,8 @@
 | 最大プログラムサイズ | 仮想配置で決まる: image・BSS・libc の初期域は 0x80100000 から、exec_heap の予約起点 0x88000000 の手前まで (配置と検査は [09_exec.md](09_exec.md)「Ring3 の USER 写像」) |
 | プログラム専用ヒープ | exec_heap 0x88000000〜 (既定 64KB だけ map、`mem_map` で伸長) と libc の sbrk |
 | プログラム専用スタック | 0x90000000 の直下に可変量 (既定 256KiB、OS32X ヘッダの `stack_size`)、その下に guard 1 ページ |
-| 現在のバージョン | **100** |
-| 合計エントリ数 | **388** (ヘッダ 2 + 関数表の容量 384 (うち定義済み 365・空き 19) + データフィールド 2)。データ欄は **0x608 に固定** (§4-0) |
+| 現在のバージョン | **101** |
+| 合計エントリ数 | **388** (ヘッダ 2 + 関数表の容量 384 (うち定義済み 366・空き 18) + データフィールド 2)。データ欄は **0x608 に固定** (§4-0) |
 
 ---
 
@@ -145,6 +145,7 @@ KAPI は append-only で版番号は単調増加。複数の計画が独立に�
 | v98 | 実装 | gfx-lib2 K0a の 10 欄を末尾に追加。 | 描画 ABI A |
 | v99 | 実装 | GUI wire 3 への切替で公開型を変更。ABI 世代 4、shlib protocol 3。関数表の変更なし。 | gfx-lib2 詳細8 M2a-2 |
 | v100 | 実装 | PC-98 の第二段保守用に `ide_flush` を slot 364 に追加。ABI 世代 4。 | [第二段の保守](03_disk.md#既設-hdd-の第二段の保守) |
+| v101 | 実装 | マウント中の hd0 ルートの開始 LBA を読む `hd0_root_lba` を slot 365 に追加。ABI 世代 4。 | [第二段の保守](03_disk.md#既設-hdd-の第二段の保守) |
 | v97 | 実装 | snd2_chip_run はソフト音源をタイマの縁または出力の空き切れまで進める。正は縁のビット、0 は yield、負はエラー。 | U53 |
 | v96 | 実装 | 診断が未提供のとき、kbd_diag・kbd_diag_log・gfx_stats は有効な照会に OS32_ERR_NOSYS を返す。スロットと配置は共通。 | [描画契約 G7](design/include/gfx_hal.md) |
 | v95 | 実装 | V86 のソフト FM を標本クロックに接続。v86s_run は一要素の同期 I/O と IRQ 立上りを受け渡す。旧 FM drain の slot 329 は予約。ABI 世代 3。PC-98 の末尾 slot 352 に v86s_run_batch を追加。V86_BatchIn が合成後のバス状態を渡し、V86_Batch が同じ標本位置の書込み・副作用を持つ読込みを発生順に返す。 | ソフトウェア音源 U50 |
@@ -204,6 +205,11 @@ COMMIT 失敗時は同じ owner と handle の予約が残っている場合に�
 復旧に成功すると COMMIT 元来のエラー、復旧にも失敗すると復旧のエラーを返す。
 処理中の I/O が残る場合は古い handle を失効させ、RECOVERING で新規予約を拒み、
 I/O 解放後の再試行で原本を復元する。管理 sector 以外の旧データは復元の対象外。
+
+`hd0_root_lba(out)`（v101、slot 365）は PC-98 のルートが hd0 の ext2 の時だけ、
+マウント時に確定した区画の開始 LBA（512 B 単位）を返す。成功は 0。
+区画表の再読や書込みは行わない。未マウント・別のルートは `OS32_ERR_NOMOUNT`、
+PowerMac は区画内の相対位置を使うため `OS32_ERR_NOSYS`。失敗時は出力を変更しない。
 
 ### 生ディスク書込みの授権 (KAPI-DISK-AUTH)
 
@@ -373,7 +379,7 @@ v62 まではデータ欄 (`sbrk_heap_limit` / `shm_base`) を関数表の**直�
 |---|---|---|
 | 関数表の容量 R | **384** スロット (`KAPI_FUNC_CAPACITY`) | `sdk/kapi.json` の `func_capacity` |
 | データ欄の先頭 | **0x608** = 8 + 4 × R (`KAPI_DATA_FIELDS_OFF`) | `sdk/gen_kapi.py` が生成 |
-| 予約スロット | 329 は旧口を予約したもので、実表の wrapper が `OS32_ERR_NOSYS` を返す。末尾の 365〜383 は実表が 0。ユーザー表のスタブから入ると dispatch が `slot >= KAPI_FUNC_COUNT` で拒否する。 | [実表の初期化](../sys/kern/exec/exec_kapi_init.inc)・[wrapper](../sys/kapi/kapi_generated.c)・[dispatch](../sys/kern/exec/exec_syscall.inc) |
+| 予約スロット | 329 は旧口を予約したもので、実表の wrapper が `OS32_ERR_NOSYS` を返す。末尾の 366〜383 は実表が 0。ユーザー表のスタブから入ると dispatch が `slot >= KAPI_FUNC_COUNT` で拒否する。 | [実表の初期化](../sys/kern/exec/exec_kapi_init.inc)・[wrapper](../sys/kapi/kapi_generated.c)・[dispatch](../sys/kern/exec/exec_syscall.inc) |
 | ユーザー表の配置 | 第 1 頁に表 (0x000〜0x60f) と文字列 (0x610〜0x70f)。第 2 頁にスタブ (0x1000〜0x1bff) と sys_ls shim (0x1c00〜0x1cbf)。両頁とも USER/RO。 | `sys/kern/exec/ring3_str.h` |
 
 関数を足すときは `kapi_reserved[]` が 1 本減るだけで、データ欄は動かない。**関数数が R を
@@ -2326,6 +2332,7 @@ private import 表は `sys/kern/module/kdebug_imports.def` が正で、317 件
 | 0x5B0 | gfx2_present_draw | `int(u32 a, u32 head, i16 x, i16 y, u16 w, u16 h)` |
 | 0x5B4 | gfx2_surface_free_ref | `int(u32 a, u32 alloc_ag, u32 sid, u32 sg, u32 *gone)` |
 | 0x5B8 | ide_flush | `int(int drv)` |
+| 0x5BC | hd0_root_lba | `int(u32 *out)` |
 
 - `gfx2_check_op` と `gfx2_submit` は同じ規則に従う (照会が可と答えた操作は実行も通る)。**INDEX8 宛ての ALPHA は照会で 0/NOSUPPORT、実行で `OS32_ERR_NOSYS` (何も描かない)** — 以前は照会が SW で可・実行で NOSYS の不一致が x86 (PEGC) にもあった (GFX2-ALPHA-INDEX8-1、PowerPC の調べで見つけた、直しは 39d87fb53、NP21/W 依頼 47 で x86 の回帰なし、2026-11-24)。
 

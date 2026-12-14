@@ -363,9 +363,10 @@ extern int __cdecl wrap_gfx2_check_actual(u32 a, u32 gen, const GFX2_Op *op, u32
 extern int __cdecl wrap_gfx2_present_draw(u32 a, u32 head, i16 x, i16 y, u16 w, u16 h);
 extern int __cdecl wrap_gfx2_surface_free_ref(u32 a, u32 alloc_ag, u32 sid, u32 sg, u32 *gone);
 extern int __cdecl wrap_ide_flush(int drv);
+extern int __cdecl wrap_hd0_root_lba(u32 *out);
 
 kapi->magic = 0x4B415049UL;
-kapi->version = 100;
+kapi->version = 101;
 
     kapi->gfx_init = wrap_gfx_init;
     kapi->gfx_init_200 = wrap_gfx_init_200;
@@ -732,6 +733,7 @@ kapi->version = 100;
     kapi->gfx2_present_draw = wrap_gfx2_present_draw;
     kapi->gfx2_surface_free_ref = wrap_gfx2_surface_free_ref;
     kapi->ide_flush = wrap_ide_flush;
+    kapi->hd0_root_lba = wrap_hd0_root_lba;
     {
         u32 _kr;
         for (_kr = 0; _kr < (u32)KAPI_FUNC_RESERVED; _kr++)

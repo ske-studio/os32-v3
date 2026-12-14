@@ -235,7 +235,15 @@ int probe(void)
     if (vfs_umount_checked("/hd0") || vfs_mount("/hd0", "hd0", "ext2")) return 20;
     if (vfs_read("/hd0/data", readback, sizeof(payload)) != sizeof(payload) ||
         memcmp(readback, payload, sizeof(payload))) return 21;
-    return vfs_umount_checked("/hd0") != 0;
+    if (vfs_umount_checked("/hd0")) return 20;
+    trace_hd = 0;
+    Device other = hd;
+    other.name = "hd1";
+    dev_bind_raw_disk(1, &other);
+    u32 untouched = 123;
+    if (dev_register(&other) || vfs_mount("/", "hd1", "ext2") ||
+        ext2_hd0_root_lba(&untouched) != VFS_ERR_NOMOUNT || untouched != 123) return 42;
+    return 0;
 #endif
 #ifdef BACKING_PROBE
     extern int probe_session(void), probe_fat(void);
@@ -290,7 +298,13 @@ int probe(void)
         loop_dev_detach(i);
         if (vfs_mount(prefix, name, "ext2") != VFS_ERR_IO) return 10;
     }
-    return vfs_umount_checked("/hd0") != VFS_OK;
+    u32 base = 123;
+    if (ext2_hd0_root_lba(&base) != VFS_ERR_NOMOUNT || base != 123 ||
+        vfs_umount_checked("/hd0") || vfs_mount("/", "hd0", "ext2")) return 42;
+    /* Changing the table after mount must not change the reported base. */
+    disk[1][PC98PT_OFF_SCYL] = 2;
+    if (ext2_hd0_root_lba(&base) || base != 32) return 42;
+    return 0;
 }
 
 /* A regular file descriptor must never dispatch to terminal I/O. */

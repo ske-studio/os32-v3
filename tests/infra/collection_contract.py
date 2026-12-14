@@ -139,6 +139,7 @@ FIXED_MUTATIONS = {
         "ex_short_circuit ex_exit_shell"
     ).split(),
     ("pc98_loop_mount", "pc98"): (
+        "wrong_root_base wrong_root_drive "
         "keep_stale_loop discard_live_loop raw_cd_conversion pvd_raw_error fd_generation_role "
         "missing_loop_name count_loop_as_hd allow_mounted_format allow_mounted_detach ignore_backing_pin "
         "block_forced_unmount allow_duplicate_path allow_duplicate_image truncate_before_workspace "

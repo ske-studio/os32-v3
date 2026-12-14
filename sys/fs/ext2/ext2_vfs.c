@@ -518,6 +518,21 @@ static VfsOps ext2_ops = {
 };
 
 
+/* 第二段の範囲判定には、区画表を読み直さずルートが実際に使う位置を渡す。 */
+int ext2_hd0_root_lba(u32 *out)
+{
+    char rel[2];
+    void *ctx;
+    if (!out) return VFS_ERR_INVAL;
+    if (vfs_route("/", rel, sizeof(rel), &ctx) != &ext2_ops || !ctx)
+        return VFS_ERR_NOMOUNT;
+    const Ext2Ctx *ec = ctx;
+    if (!ec->mounted || ec->drive_num != VFS_MOUNT_DEV_ENCODE(VFS_DEV_HD, 0))
+        return VFS_ERR_NOMOUNT;
+    *out = ec->base_lba;
+    return VFS_OK;
+}
+
 /* ======== 初期化・登録 ======== */
 int ext2_init(void)
 {
