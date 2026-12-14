@@ -229,9 +229,10 @@ def verify_fixed_plans(rows, inventory):
     S = L | K | B | {("src_owner", "local")}
     gfx = {("gfx_provider_boundary", cfg) for cfg in ("pc98", "powermac")}
     session = {("gfx2_session_switch", "pc98"), ("gfx2_of_session", "powermac")}
-    video = {(name, cfg) for name in ("gfx2_video_alloc", "gfx2_video_caps")
+    video = {(name, cfg) for name in ("gfx2_video_alloc", "gfx2_video_caps", "gfx2_video_sdk")
              for cfg in ("pc98", "powermac")}
-    display = session | {("gfx_provider_boundary", "powermac"), ("gfx2_video_alloc", "powermac")}
+    display = session | {("gfx_provider_boundary", "powermac"), ("gfx2_video_alloc", "powermac"),
+                         ("gfx2_video_sdk", "powermac")}
     packed = {("gfx2_packed_core", "pc98"), ("gfx2_draw_backing", "pc98"),
               ("gfx2_draw_backing", "powermac"), ("gfx2_transfer_edges", "pc98"),
               ("gfx2_transfer_edges", "powermac")}
@@ -429,7 +430,7 @@ def verify_fixed_plans(rows, inventory):
                                  "gfx2_session_switch", "gfx2_packed_core", "gfx2_draw_backing", "gfx2_transfer_edges", "gfx2_pc98_bind",
                                  "gfx2_plan_actual", "gfx2_pc98_pixels", "gfx2_pc98_window", "gfx2_pegc_draw", "gfx2_cirrus_draw",
                                  "gfx2_trident_draw", "gfx2_gf_display", "gfx2_gf_route", "gfx2_of_session", "gfx2_video_alloc",
-                                 "gfx2_video_caps"):
+                                 "gfx2_video_caps", "gfx2_video_sdk"):
                     block = block.replace('  "' + gfx_path + '",\n', '')
                 changed.append(block)
             new_text = "[[check]]".join([blocks[0], *changed])

@@ -18294,6 +18294,123 @@ mutations = [
 ]
 
 [[check]]
+id = "gfx2_video_sdk"
+x86_seconds = { pc98 = 37 }
+ppc_seconds = { powermac = 24 }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D4_DESIGN.md", section = "各実装段の画素・資源・結合試験" }
+subsystem = "gfx"
+level = "L2"
+sources = [
+  "build/config.mk", "lib/divdi3.c", "lib/gfx2_pixel.h", "lib/gfx2_video.h", "lib/serial_diag.h",
+  "sdk/include/os32/os32_generations.h", "sdk/include/os32/os32_gfx2.h", "sdk/include/os32/os32_gfx2_draw.h",
+  "sdk/include/os32/os32_gfx2_ext2d.h", "sdk/include/os32/os32_gfx2_mpeg.h",
+  "sdk/include/os32/os32_gfx2_video.h", "sdk/include/os32/os32_gui_shared.h",
+  "sdk/include/os32/os32_host_notice.h", "sdk/include/os32/os32_in2.h",
+  "sdk/include/os32/os32_kapi_generated.h", "sdk/include/os32/os32_kapi_shared.h",
+  "sdk/include/os32/os32_kbd_policy.h", "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h", "sdk/include/os32/os32_snd2.h", "sdk/include/os32/os32_surface.h",
+  "sdk/include/os32/os32_v86s.h", "sdk/include/os32/os32_ver_info.h", "sdk/include/os32/os32api.h",
+  "sys/arch/ppc/kernel_boot.h", "sys/arch/ppc/ppc_boot.h", "sys/arch/x86/arch_abi.h",
+  "sys/arch/x86/arch_copy.h", "sys/arch/x86/arch_cpu.h", "sys/arch/x86/arch_exec_storage.h",
+  "sys/arch/x86/arch_jmp_storage.h", "sys/arch/x86/kernel/gdt.h", "sys/arch/x86/kernel/tss.h",
+  "sys/arch/x86/x86_flags.h", "sys/dev/video/cirrus/cirrus_display.h", "sys/dev/video/cirrus/cirrus_kind.h",
+  "sys/dev/video/geforce/geforce_kind.h", "sys/dev/video/of_fb/backend_of_fb.c",
+  "sys/dev/video/of_fb/backend_of_fb.h", "sys/dev/video/of_fb/of_fb_draw.c",
+  "sys/dev/video/of_fb/of_fb_kind.h", "sys/dev/video/of_fb/of_fb_osri.inc", "sys/dev/video/of_fb/of_fb_v2.c",
+  "sys/dev/video/trident/trident_display.h", "sys/dev/video/trident/trident_kind.h", "sys/fs/fd_redirect.h",
+  "sys/fs/vfs.h", "sys/fs/vfs_stdin.h", "sys/hal/gfx/gfx.h", "sys/hal/gfx/gfx_core.c",
+  "sys/hal/gfx/gfx_core_api.inc", "sys/hal/gfx/gfx_core_bridge.inc", "sys/hal/gfx/gfx_core_framebuffer.inc",
+  "sys/hal/gfx/gfx_core_init.inc", "sys/hal/gfx/gfx_core_shutdown.inc", "sys/hal/gfx/gfx_core_surface.inc",
+  "sys/hal/gfx/gfx_dirty.c", "sys/hal/gfx/gfx_dirty.h", "sys/hal/gfx/gfx_emergency.h",
+  "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/gfx_internal.h", "sys/hal/gfx/gfx_policy.c",
+  "sys/hal/gfx/gfx_policy.h", "sys/hal/gfx/gfx_present.c", "sys/hal/gfx/gfx_present_contract.h",
+  "sys/hal/gfx/gfx_scroll.c",
+  "sys/hal/gfx/palette.c", "sys/hal/gfx/palette.h",
+  "sys/hal/gfx/sync/sync_bind.c", "sys/hal/gfx/sync/sync_gap.c", "sys/hal/gfx/sync/sync_int.h",
+  "sys/hal/gfx/sync/sync_storage.c", "sys/hal/gfx/sync/sync_write.c", "sys/hal/gfx/v2/a0_weak.c",
+  "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/caps.c", "sys/hal/gfx/v2/check_op.c",
+  "sys/hal/gfx/v2/composite.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/draw_bind.c",
+  "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/v2/draw_dirty.c", "sys/hal/gfx/v2/enum.c",
+  "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/extended.h", "sys/hal/gfx/v2/extended_2d.c",
+  "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/gfx2_exec.h",
+  "sys/hal/gfx/v2/gfx2_fmt.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h",
+  "sys/hal/gfx/v2/gfx2_v1_display.h", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/map_audit.c",
+  "sys/hal/gfx/v2/masked_rop.c", "sys/hal/gfx/v2/modeset.c", "sys/hal/gfx/v2/owner_release.c",
+  "sys/hal/gfx/v2/palette_state.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/reserved_caps.c",
+  "sys/hal/gfx/v2/reserved_caps.h", "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/session.h",
+  "sys/hal/gfx/v2/session_palette.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/surface.c",
+  "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c",
+  "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c",
+  "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c",
+  "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c",
+  "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/transfer_rows.c", "sys/hal/gfx/v2/v1_bridge.c",
+  "sys/hal/gfx/v2/v1_shim.c", "sys/hal/gfx/v2/video.h", "sys/hal/gfx/v2/video_blit.c",
+  "sys/hal/gfx/v2/video_caps.c", "sys/hal/gfx/v2/video_ext.c", "sys/hal/gfx/v2/video_plan.c",
+  "sys/hal/gfx/v2/video_sample.c", "sys/hal/gfx/v2/video_snapshot.c", "sys/hal/gfx/v2/video_upload.c",
+  "sys/hal/gfx/v2/vram_heap.c", "sys/hal/gfx/v2/window_copy.c", "sys/hal/time/cpu_calibrate.h",
+  "sys/include/abi.h", "sys/include/app_ids.h", "sys/include/appmem_types.h", "sys/include/callconv.h",
+  "sys/include/con_sink.h", "sys/include/config.h", "sys/include/console.h", "sys/include/console_attr.h",
+  "sys/include/copy_units.h", "sys/include/cpu.h", "sys/include/display_provider.h",
+  "sys/include/dma_contract.h", "sys/include/exec_arch.h", "sys/include/exec_caller_contract.h",
+  "sys/include/font_fault_contract.h", "sys/include/geforce_contract.h", "sys/include/gfx_format.h",
+  "sys/include/gfx_hal.h", "sys/include/gfx_lifecycle.h", "sys/include/gfx_measure_wire.h",
+  "sys/include/gfx_mode.h", "sys/include/gfx_sync.h", "sys/include/io.h", "sys/include/kcg_contract.h",
+  "sys/include/kdebug_measure.h", "sys/include/kdebug_resident_contract.h", "sys/include/kernel_tick.h",
+  "sys/include/kprintf.h", "sys/include/ksetjmp.h", "sys/include/memmap.h",
+  "sys/include/osri_view_contract.h", "sys/include/pcm_contract.h", "sys/include/platform_display.h",
+  "sys/include/redir_access.h", "sys/include/sys.h", "sys/include/text_screen.h", "sys/include/types.h",
+  "sys/include/user_read_contract.h", "sys/input/input_context.h", "sys/kern/console/console_backend.h",
+  "sys/kern/console/console_dual.h", "sys/kern/console/display_restore.h", "sys/kern/console/fbcon.h",
+  "sys/kern/console/font_guard.h", "sys/kern/console/font_source.h", "sys/kern/console/font_source_kcg.h",
+  "sys/kern/console/gfx_console.h", "sys/kern/console/unicode_file.h", "sys/kern/exec/appslot.c",
+  "sys/kern/exec/appslot.h", "sys/kern/exec/appslot_park.inc", "sys/kern/exec/appslot_selftest.inc",
+  "sys/kern/exec/appslot_transition.inc", "sys/kern/exec/exec.h", "sys/kern/exec/exec_font_guard.h",
+  "sys/kern/exec/exec_font_lease.h", "sys/kern/exec/exec_hooks.h", "sys/kern/exec/exec_surface.h",
+  "sys/kern/exec/lease.h", "sys/kern/exec/ring3_str.c", "sys/kern/exec/ring3_str.h",
+  "sys/kern/exec/shell_service.c", "sys/kern/exec/shell_service.h", "sys/kern/exec/surface_limits.h",
+  "sys/kern/exec/surface_query.h", "sys/kern/exec/system_surface.h", "sys/kern/gfx/osri/gfx_osri.h",
+  "sys/kern/gfx/osri/gfx_osri_view.h", "sys/kern/gfx/osri/osri_profile.h", "sys/kern/gui.h",
+  "sys/kern/idle_work.h", "sys/kern/kselftest.h", "sys/kern/kstring.h", "sys/kern/kstring_c.c",
+  "sys/kern/mm/kmalloc.h", "sys/kern/mm/paging.h", "sys/kern/mm/pgalloc.h", "sys/kern/mm/physmem.h",
+  "sys/kern/module/module_image.h", "sys/kern/module/module_runtime.h", "sys/kern/module/module_schema.h",
+  "sys/kern/r1_fixture.h", "sys/platform/pc98/bios_snapshot.h", "sys/platform/pc98/display.c",
+  "sys/platform/pc98/display_private.h", "sys/platform/pc98/gfx_config.h", "sys/platform/pc98/gfx_init.c",
+  "sys/platform/pc98/gfx_scroll.c", "sys/platform/pc98/gfx_selector.c",
+  "sys/platform/pc98/gfx_selector_lifecycle.inc", "sys/platform/pc98/pc98.h", "sys/platform/pc98/pegc.h",
+  "sys/platform/pc98/platform_display_fallback.h", "sys/platform/pc98/platform_gfx_init.h",
+  "sys/platform/pc98/platform_pic.h", "sys/platform/pc98/video/backend_pc98.c",
+  "sys/platform/pc98/video/gfx_vram.c", "sys/platform/pc98/video/pc98_kind.h",
+  "sys/platform/pc98/video/pc98_route.h", "sys/platform/pc98/video/pc98_video.h",
+  "sys/platform/pc98/video/pegc_kind.h", "sys/platform/pc98/video/planar_draw.c",
+  "sys/platform/pc98/video/planar_mode.c", "sys/platform/pc98/video/planar_native.h",
+  "sys/platform/pc98/video/planar_present.c", "sys/platform/pc98/video/planar_rows.c",
+  "sys/platform/pc98/video/splash_raster.h", "sys/platform/powermac/console_text.c",
+  "sys/platform/powermac/display_provider.c", "sys/platform/powermac/display_text.h",
+  "sys/platform/powermac/platform_display_fallback.h", "sys/platform/powermac/platform_gfx_init.h",
+  "sys/platform/powermac/platform_kernel_entry.h", "sys/platform/powermac/pm_console.h",
+  "sys/platform/powermac/rh_observe.h", "tests/gfx/gfx2_of_session.py", "tests/gfx/gfx2_pc98_bind.py",
+  "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/gfx2/gfx2_backing.c",
+  "tests/support/fixtures/gfx2/gfx2_of_model.inc", "tests/support/fixtures/gfx2/gfx2_of_platform.c",
+  "tests/support/fixtures/gfx2/gfx2_pc98_base.inc", "tests/support/fixtures/gfx2/gfx2_sdk_display.inc",
+  "tests/support/fixtures/gfx2/gfx2_video_sdk.c", "tests/support/fixtures/gfx2/gfx2_video_sdk_wm.c",
+  "tests/support/fixtures/input_policy/arch_io.h", "tests/support/fixtures/input_policy/platform_io.h",
+  "tests/support/gfx2_host.py", "tests/support/gfx2_sdk.py", "tests/support/media.py",
+  "tools/ops/kernel_includes.py", "userland/lib/gfx/v2/context.c", "userland/lib/gfx/v2/gx_internal.h",
+  "userland/lib/gfx/v2/os32gfx2u.h", "userland/lib/gfx/v2/queue.c", "userland/lib/gfx/v2/surface.c",
+  "userland/lib/gfx/v2/video_draw.c", "userland/lib/gfx/v2/video_frame.c",
+]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"], ppc = ["powermac"] }
+needs = []
+expect = "各機種で動画45組の能力4欄・実面SW・全planeの生バイト・補間と補正後の物理front・部分確定・旧世代を照合。WM表のS/Vの作成から回収、他ownerのGのBUSY、不可視Vの待ちと転送なしを確認する。"
+limits = "qemu-i386 で標準4面のI/Oとof_fbを模型化。WMはpc98構成で別の模型を使用。実機とゲストの表示は対象外。"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx2_video_sdk_hw", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_caps.c", old = "a->v1->video_pci_id, code) : 0;", new = "a->v1->video_pci_id, code) : 1;", fail = "FAIL video detail" },
+  { id = "gfx2_video_sdk_present", config = "powermac", when = "after_build", replace = "sys/hal/gfx/v2/video_blit.c", old = "if (!draw) gfx2_cpu_end(p->dst.s, GFX2_CPU_W, &clip);", new = "if (!draw) gfx2_cpu_end(p->dst.s, GFX2_CPU_W, &clip); else { extern int gfx2_commit_bound(struct gfx2_binding *, GXRect); gfx2_commit_bound(draw, (GXRect){0,0,draw->screen.draw.w,draw->screen.draw.h}); }", fail = "FAIL premature present" },
+]
+
+[[check]]
 id = "gfx2_video_gx"
 x86_seconds = { pc98 = 6 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D4_DESIGN.md", section = "各実装段の画素・資源・結合試験" }
