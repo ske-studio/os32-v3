@@ -101,28 +101,3 @@ void layer_head_free(struct gfx2_binding *b)
     kfree(h);
     b->layers = NULL;
 }
-
-static int overlaps(const struct gfx2_surf *s, const struct gfx2_surf *scan)
-{
-    if (!scan || s->pool != scan->pool || s->adapter != scan->adapter) return 0;
-    if (s->pool == GFX2_POOL_GART) return s == scan;
-    unsigned long long x = s->pool == GFX2_POOL_VRAM ? s->gpu_off : (uptr)s->kva;
-    unsigned long long y = scan->pool == GFX2_POOL_VRAM ? scan->gpu_off : (uptr)scan->kva;
-    return x < y + scan->bytes && y < x + s->bytes;
-}
-
-int layer_scan_head(struct gfx2_adapter *a, const struct gfx2_surf *s, u32 except, u32 *head)
-{
-    for (u32 i = 0; i < a->heads; ++i) {
-        if (i == except) continue;
-        const struct gfx2_head *h = &a->head[i];
-        const struct gfx2_surf *scan = h->scan_sid ? &gfx2_surfs[h->scan_sid % GFX2_MAX_SURFACES]
-            : gfx2_find_alias(a->index, i, GFX2_ROLE_DISPLAY);
-        if (overlaps(s, scan) ||
-            (h->pend_sid && overlaps(s, &gfx2_surfs[h->pend_sid % GFX2_MAX_SURFACES]))) {
-            *head = i;
-            return 1;
-        }
-    }
-    return 0;
-}

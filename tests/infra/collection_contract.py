@@ -229,6 +229,7 @@ def verify_fixed_plans(rows, inventory):
     S = L | K | B | {("src_owner", "local")}
     gfx = {("gfx_provider_boundary", cfg) for cfg in ("pc98", "powermac")}
     session = {("gfx2_session_switch", "pc98"), ("gfx2_of_session", "powermac")}
+    layer = {("gfx2_layer_base", cfg) for cfg in ("pc98", "powermac")}
     video = {(name, cfg) for name in ("gfx2_video_alloc", "gfx2_video_caps", "gfx2_video_sdk")
              for cfg in ("pc98", "powermac")}
     display = session | {("gfx_provider_boundary", "powermac"), ("gfx2_video_alloc", "powermac"),
@@ -261,7 +262,7 @@ def verify_fixed_plans(rows, inventory):
         ("sys/platform/powermac/system.c", M | I, H, P, False, False),
         ("sys/platform/powermac/apm.c", M | I, H, P, False, False),
         ("sys/platform/powermac/display_provider.c", M | I | display, H, P, False, False),
-        ("sys/hal/gfx/gfx_scroll.c", M | I | L | C | K | gfx | session | bind | packed | video, H, P, False, False),
+        ("sys/hal/gfx/gfx_scroll.c", M | I | L | C | K | gfx | session | bind | packed | video | layer, H, P, False, False),
         ("userland/diag/faulttest.c", M | I | Q | C, H, [], True, False),
         ("lib/lz4.c", M | I | Q | L | C | K, H, P, True, False),
         ("userland/shell/cmd_dir.c", M | I | Q | L | C | {("input_exec_command", "pc98")}, H, T, True, False),
@@ -430,18 +431,18 @@ def verify_fixed_plans(rows, inventory):
                                  "gfx2_session_switch", "gfx2_packed_core", "gfx2_draw_backing", "gfx2_transfer_edges", "gfx2_pc98_bind",
                                  "gfx2_plan_actual", "gfx2_pc98_pixels", "gfx2_pc98_window", "gfx2_pegc_draw", "gfx2_cirrus_draw",
                                  "gfx2_trident_draw", "gfx2_gf_display", "gfx2_gf_route", "gfx2_of_session", "gfx2_video_alloc",
-                                 "gfx2_video_caps", "gfx2_video_sdk"):
+                                 "gfx2_video_caps", "gfx2_video_sdk", "gfx2_layer_base"):
                     block = block.replace('  "' + gfx_path + '",\n', '')
                 changed.append(block)
             new_text = "[[check]]".join([blocks[0], *changed])
             write(registry_path, new_text)
             head = commit()
             new_rows = validate(tomllib.loads(new_text)["check"])
-            result = plan(base, head, M | I | B | R | L | C | K | gfx | session | bind | packed | video,
+            result = plan(base, head, M | I | B | R | L | C | K | gfx | session | bind | packed | video | layer,
                           full_products, candidate_rows=new_rows)
             deleted, _ = select_checks(new_rows, rows, {gfx_path:"D"}, read_inventory(root, head),
                                        {gfx_path:read_inventory(root, base)}, result, "main", media_paths=set())
-            check({tuple(k) for k in deleted["entries"]} - weekly == M | I | B | L | C | K | gfx | session | bind | packed | video,
+            check({tuple(k) for k in deleted["entries"]} - weekly == M | I | B | L | C | K | gfx | session | bind | packed | video | layer,
                   "old source registration lost")
             reset()
             renamed = "sys/arch/x86/kernel/renamed.c"
