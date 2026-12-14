@@ -207,14 +207,10 @@ int ide_init(void)
     return found;
 }
 
-int ide_identify(int drive, IdeInfo *info)
+static int ide_identify_data(int drive, u16 *buf)
 {
-    u16 buf[IDE_IDENTIFY_WORDS];
     int i, ret;
 
-    /* drive_geom は I/O の方式 (ide_addr.c) の元なので、**成功したときだけ**
-     * 書き換える。KAPI の ide_identify (シェルの `ide N`) が一時的に失敗しても、
-     * 起動時に得た値で読み書きが続けられる。起動時の初期値は 0 (valid = 0)。 */
     ide_select_drive(drive & (IDE_MAX_DRIVES - 1));
     ret = ide_wait_bsy(IDE_SPINUP_MS);
     if (ret != IDE_OK) return ret;
@@ -237,6 +233,15 @@ int ide_identify(int drive, IdeInfo *info)
         }
     }
 
+    return IDE_OK;
+}
+
+int ide_identify(int drive, IdeInfo *info)
+{
+    u16 buf[IDE_IDENTIFY_WORDS];
+    int i, ret = ide_identify_data(drive, buf);
+    if (ret != IDE_OK) return ret;
+
     /* IRQクリア: Statusレジスタ読み出し */
     { u8 st = ide_bus_in(IDE_REG_STATUS); (void)st; }
     ide_wait_bsy(IDE_PROBE_BSY_MS);
@@ -246,6 +251,9 @@ int ide_identify(int drive, IdeInfo *info)
      * FreeBSD sys/cam/ata/ata_all.c, ata_logical_sector_size(). */
     if ((buf[106] & 0xd000) == 0x5000) return IDE_ERR_RANGE;
 #endif
+    /* drive_geom は I/O の方式 (ide_addr.c) の元なので、**成功したときだけ**
+     * 書き換える。KAPI の ide_identify (シェルの `ide N`) が一時的に失敗しても、
+     * 起動時に得た値で読み書きが続けられる。起動時の初期値は 0 (valid = 0)。 */
     /* 幾何の生の語。I/O の指定の方式 (LBA28 / 現在の CHS / 既定の CHS) は
      * sys/dev/ata/ide_addr.c がこの値から決める (票 TASK_HDD_INSTALL 段 1)。 */
     {
@@ -413,6 +421,22 @@ int ide_install_write(u32 unit, u32 lba, u32 count, const void *sectors)
 {
     if (unit >= IDE_MAX_DRIVES) return IDE_ERR_RANGE;
     return ide_request(unit, lba, count, 0, sectors);
+}
+
+/* Read fresh command support without changing the geometry used for readback.
+ * Seagate Pulsar.2 SATA Product Manual 100666808B, p. 36, words 82-83.
+ * Word 82 bit 5 describes the write cache, not the E7h command. */
+int ide_check_flush(u32 unit)
+{
+    u16 buf[IDE_IDENTIFY_WORDS];
+    if (unit >= IDE_MAX_DRIVES || !drive_present[unit]) return IDE_ERR_NO_DRIVE;
+    if (ide_identify_data(unit, buf) || ide_pio_finish(IDE_PROBE_BSY_MS))
+        return IDE_ERR_IDENTIFY;
+    u16 commands = buf[IDE_ID_COMMANDS_WORD];
+    if ((commands & IDE_ID_COMMANDS_VALID_MASK) != IDE_ID_COMMANDS_VALID ||
+        !(commands & IDE_ID_FLUSH_CACHE))
+        return IDE_ERR_NO_FLUSH;
+    return IDE_OK;
 }
 
 int ide_install_flush(u32 unit)

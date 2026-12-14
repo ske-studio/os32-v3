@@ -266,13 +266,19 @@ int platform_install_stage2(KernelAPI *api, int restore)
     for (u32 off = 0; off < INST_LOADER_MAX; off += IH_SECT)
         if (ih_write_verify(api, INST_LOADER_LBA + off / IH_SECT, data + off))
             goto failed;
-    if (api->ide_flush(INST_DRIVE) != 0) {
-        api->kprintf(ATTR_RED, "%s", "ATA flush failed.\n");
+    int flush = api->ide_flush(INST_DRIVE);
+    if (flush == IDE_OK)
+        api->kprintf(ATTR_WHITE, "%s", "flush ok\n");
+    else if (flush != IDE_ERR_NO_FLUSH) {
+        api->kprintf(ATTR_RED, "%s", flush == IDE_ERR_IDENTIFY ?
+                     "ATA IDENTIFY failed.\n" : "ATA flush failed.\n");
         goto failed;
     }
-    api->kprintf(ATTR_WHITE, "%s", "flush ok\n");
     if (stage2_read_disk(api, check) || !ih_memeq(check, data, INST_LOADER_MAX))
         goto failed;
+    if (flush == IDE_ERR_NO_FLUSH)
+        api->kprintf(ATTR_YELLOW, "%s",
+                     "このドライブは FLUSH CACHE に対応しない。読み戻しで照合済み\n");
     api->kprintf(ATTR_GREEN, "Stage 2 verified, CRC32=%08x\n", stage2_crc(check));
     return 0;
 failed:

@@ -28,6 +28,8 @@ void dev_register_hdd(int drive);
 #define IDE_ERR_IO         -3
 #define IDE_ERR_RANGE      -4    /* 指定の方式で指せないセクタ (LBA28 上限・総数・
                                   * シリンダ 16 ビット・lba + count の桁あふれ) */
+#define IDE_ERR_NO_FLUSH   -5    /* IDENTIFY 成功、FLUSH CACHE の対応表示なし */
+#define IDE_ERR_IDENTIFY   -6    /* ide_flush で対応を確認できなかった */
 
 /* IDENTIFY DEVICE情報 */
 typedef struct {
@@ -45,8 +47,8 @@ typedef struct {
 
 struct dev_identify { IdeInfo info; char serial[IDE_SERIAL_LEN]; };
 
-/* ATA-specific geometry query through Device.ioctl. */
-enum { DEV_BLOCK_ATA_GEOM = 11 };
+/* ATA-specific queries through Device.ioctl. */
+enum { DEV_BLOCK_ATA_GEOM = 11, DEV_BLOCK_ATA_CHECK_FLUSH };
 struct dev_ata_geom {
     u16 def_cyl, def_heads, def_spt, cur_cyl, cur_heads, cur_spt, w49, w53;
     u32 total;

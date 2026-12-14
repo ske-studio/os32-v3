@@ -12877,7 +12877,7 @@ environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
 needs = []
-expect = "hd0〜3 の表と探りの I/O 先、ATA フラッシュの発行先と失敗、mount の開始・長さ、hd2/3 の暗黙 format の NOPART および不正媒体の拒否を照合。別装置の /hd0/ 占有・起動 HDD・書込み権限なしを媒体検査、確認、解除、予約、書込みの前に拒否"
+expect = "hd0〜3 の表と探りの I/O 先、IDENTIFY の word 83 が有効で bit 12 が立つ時だけ出す E7h の発行先・成功・失敗、未対応と識別失敗の区別、mount の開始・長さ、hd2/3 の暗黙 format の NOPART および不正媒体の拒否を照合。別装置の /hd0/ 占有・起動 HDD・書込み権限なしを媒体検査、確認、解除、予約、書込みの前に拒否"
 limits = "模擬 KAPI とブロック装置。ゲストのシェルと実機 I/O は後段"
 gates = ["push", "main"]
 mutations = [
@@ -12886,6 +12886,11 @@ mutations = [
     { id = "hdprep_pc98_late_root", config = "pc98", when = "after_build", replace = "userland/shell/cmd_hdprep.c", old = "if (rootdev && hp_streq(rootdev, device))", new = "if (rootdev && hp_streq(rootdev, device) && (platform_hdprep_check(g_api, drive, &g), 1))", fail = "PC-98 table round trip mismatch" },
     { id = "hdprep_pc98_skip_permission", config = "pc98", when = "after_build", replace = "userland/shell/cmd_hdprep.c", old = "if (g_api->ide_write_sectors(drive, 0, 0, NULL))", new = "if (0)", fail = "PC-98 table round trip mismatch" },
     { id = "raw_skip_flush", config = "pc98", when = "after_build", replace = "sys/dev/ide/device_ide.c", old = "dev_block_ioctl(d, DEV_BLOCK_FLUSH, 0)", new = "0", fail = "physical ATA contract" },
+    { id = "raw_ignore_flush_failure", config = "pc98", when = "after_build", replace = "sys/dev/ide/device_ide.c", old = "return dev_block_ioctl(d, DEV_BLOCK_FLUSH, 0);", new = "dev_block_ioctl(d, DEV_BLOCK_FLUSH, 0); return IDE_OK;", fail = "physical ATA contract (case 13)" },
+    { id = "raw_flush_unsupported", config = "pc98", when = "after_build", replace = "sys/dev/ata/ide.c", old = "!(commands & IDE_ID_FLUSH_CACHE)", new = "0", fail = "physical ATA contract (case 14)" },
+    { id = "raw_flush_invalid_word", config = "pc98", when = "after_build", replace = "sys/dev/ata/ide.c", old = "(commands & IDE_ID_COMMANDS_VALID_MASK) != IDE_ID_COMMANDS_VALID", new = "0", fail = "physical ATA contract (case 14)" },
+    { id = "raw_flush_unreadable", config = "pc98", when = "after_build", replace = "sys/dev/ata/ide.c", old = "return IDE_ERR_IDENTIFY;", new = "return IDE_ERR_NO_FLUSH;", fail = "physical ATA contract (case 15)" },
+    { id = "raw_flush_identify_status", config = "pc98", when = "after_build", replace = "sys/dev/ata/ide.c", old = " || ide_pio_finish(IDE_PROBE_BSY_MS)", new = " || 0", fail = "physical ATA contract (case 16)" },
     { id = "raw_public_lookup", config = "pc98", when = "after_build", replace = "sys/hal/block/dev.c", old = "return unit < DEV_RAW_UNITS ? raw_disks[unit] : 0;", new = "return unit < DEV_RAW_UNITS ? dev_get(unit) : 0;", fail = "physical ATA contract" },
     { id = "raw_frozen_geom", config = "pc98", when = "after_build", replace = "sys/dev/ata/ide.c", old = "IdeGeom *g = &drive_geom[drive & (IDE_MAX_DRIVES - 1)];", new = "IdeGeom unused; IdeGeom *g = &drive_geom[drive & (IDE_MAX_DRIVES - 1)]; if (g->valid) g = &unused;", fail = "physical ATA contract" },
     { id = "raw_clear_failed_geom", config = "pc98", when = "after_build", replace = "sys/dev/ata/ide.c", old = "ret = ide_wait_drq();\n    if (ret != IDE_OK) return IDE_ERR_NO_DRIVE;", new = "ret = ide_wait_drq();\n    if (ret != IDE_OK) { drive_geom[drive & 3].valid = 0; return IDE_ERR_NO_DRIVE; }", fail = "physical ATA contract" },
@@ -13437,7 +13442,7 @@ sources = ["lib/crc32_core.inc", "sdk/include/os32", "sys/fs/ext2/ext2.h", "sys/
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "install の更新・復元で LBA 2〜17 だけを書き、外部の退避物と識別記録を再読する。未知の引数・IPL 識別失敗・BIOS 幾何不明や不一致・区画重複・退避失敗なら書かず、各セクタの照合後に一度だけ確定し、成功後に全域を照合する。途中失敗からも元の全バイトに戻る"
+expect = "install の更新・復元で LBA 2〜17 だけを書き、外部の退避物と識別記録を再読する。未知の引数・IPL 識別失敗・BIOS 幾何不明や不一致・区画重複・退避失敗なら書かない。各セクタの照合後に ide_flush を一度呼び、IDENTIFY またはフラッシュの失敗で停止し、成功と未対応は全域一致で完了する。途中失敗からも元の全バイトに戻る"
 limits = "qemu-i386 で IDE・VFS・キー入力は模擬。実媒体での起動と転送は NP21/W と Ra266 で受入"
 gates = ["push", "main"]
 mutations = [
@@ -13445,7 +13450,10 @@ mutations = [
     { id = "stage2_bios", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "!hg.bios_queried || !hg.bios_valid", new = "!hg.bios_queried", fail = "stage2 update invalid" },
     { id = "stage2_mismatch", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "ih_lba0[INST_IPL_OFF_SPT] != hg.bios_spt", new = "0", fail = "stage2 refusal mismatch" },
     { id = "stage2_typo", config = "pc98", when = "after_build", replace = "userland/system/install.c", old = "if (argc > 1) {", new = "if (0) {", fail = "stage2 restore typo" },
-    { id = "stage2_flush", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "if (api->ide_flush(INST_DRIVE) != 0)", new = "if (api->ide_flush(INST_DRIVE) > 0)", fail = "stage2 update flush" },
+    { id = "stage2_flush", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "else if (flush != IDE_ERR_NO_FLUSH)", new = "else if (flush > 0)", fail = "stage2 update flush" },
+    { id = "stage2_identify", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "else if (flush != IDE_ERR_NO_FLUSH)", new = "else if (flush != IDE_ERR_NO_FLUSH && flush != IDE_ERR_IDENTIFY)", fail = "stage2 update identify" },
+    { id = "stage2_unsupported", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "else if (flush != IDE_ERR_NO_FLUSH)", new = "else", fail = "stage2 update unsupported" },
+    { id = "stage2_unsupported_final", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "!ih_memeq(check, data, INST_LOADER_MAX)", new = "(flush == IDE_OK && !ih_memeq(check, data, INST_LOADER_MAX))", fail = "stage2 update unsupported-final" },
     { id = "stage2_range", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "ih_write_verify(api, INST_LOADER_LBA + off / IH_SECT, data + off)", new = "ih_write_verify(api, 1 + off / IH_SECT, data + off)", fail = "stage2 update lan" },
     { id = "stage2_identity", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "if (!ih_memeq((const u8 *)&saved, (const u8 *)&id, sizeof(id)))", new = "if (0)", fail = "stage2 restore serial" },
     { id = "stage2_crc", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "if (restore) id.crc = stage2_crc(data);", new = "if (restore) id.crc = saved.crc;", fail = "stage2 restore id-8" },

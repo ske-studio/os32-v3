@@ -50,6 +50,8 @@ static int disk_ioctl(Device *dev, int cmd, void *arg)
         struct dev_one *r = arg;
         return ide_write_one(unit, r->lba, r->src);
     }
+    case DEV_BLOCK_ATA_CHECK_FLUSH:
+        return ide_check_flush(unit);
     case DEV_BLOCK_FLUSH:
         return ide_install_flush(unit);
     default:

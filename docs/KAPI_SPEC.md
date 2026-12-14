@@ -216,7 +216,10 @@ wrap 内では授権をバッファ範囲検査より先に判定するため、
 `ide_write_sectors(drv, lba, 0, NULL)` は授権なしで `-1`、ありで `0` を返す
 問い合わせでもある。0 セクタ時は drv/lba によらずデバイスを呼ばない。
 `ide_flush(drv)`（v100、slot 364）も同じ授権を要し、無許可なら装置を呼ばず `-1` を返す。
-PC-98 は指定した IDE ドライブに ATA FLUSH CACHE を発行し、成功は 0、失敗は負値を返す。
+PC-98 は指定した IDE ドライブを IDENTIFY し、対応表示があれば ATA FLUSH CACHE を発行する。
+成功は 0。対応表示がなく発行を省いた場合だけ `IDE_ERR_NO_FLUSH`（-5）を返す。
+IDENTIFY の読出し失敗（`IDE_ERR_IDENTIFY`、-6）を含む他の負値は失敗として扱う。
+[第二段の保守](03_disk.md#既設-hdd-の第二段の保守)では未対応時も全域を照合する。
 PowerMac はこの口を `OS32_ERR_NOSYS` で断り、従来のインストール管理経路で確定する。
 両インストーラは共通の `inst_hdd_check` でこれを問い合わせ、拒否なら umount/sync・
 消去・mkfs・ファイル書込みの前に CUI 前景で `/sbin/install` として起動する案内を出して終了する。

@@ -59,9 +59,11 @@ static int read_sector(int drive, u32 lba, void *p)
         abort();
     if (!writes && lba == 5 && is("read")) return -1;
     if (writes) {
-        if (rereads >= 16 && (!flushed || is("flush"))) abort();
+        if (rereads >= 16 && (!flushed || is("flush") || is("identify") ||
+                              lba != 2 + rereads - 16)) abort();
         rereads++;
-        if ((is("sector") && rereads == 4) || (is("final") && rereads == 32))
+        if ((is("sector") && rereads == 4) ||
+            ((is("final") || is("unsupported-final")) && rereads == 32))
             ((u8 *)p)[511] ^= 1;
     }
     return 0;
@@ -82,6 +84,8 @@ static int flush(int drive)
     if (drive || !authorized || !confirmed || writes != 16 || rereads != 16 || flushed)
         abort();
     flushed = 1;
+    if (is("identify")) return IDE_ERR_IDENTIFY;
+    if (is("unsupported") || is("unsupported-final")) return IDE_ERR_NO_FLUSH;
     return is("flush") ? -1 : 0;
 }
 
@@ -134,7 +138,8 @@ int main(int argc, char **argv)
     if (disk < 0) abort();
     int rc = install(argc-2, argv+2, &api);
     if (!rc && (writes != 16 || rereads != 32 || !flushed)) abort();
-    if (is("flush") && (!flushed || rereads != 16)) abort();
+    if ((is("flush") || is("identify")) && (!flushed || rereads != 16)) abort();
+    if (is("unsupported-final") && rereads != 32) abort();
     if (close(disk)) abort();
     return rc;
 }

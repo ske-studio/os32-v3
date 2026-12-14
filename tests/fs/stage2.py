@@ -48,7 +48,13 @@ def exercise(folder, exe):
                                  drive, action], cwd=folder, capture_output=True, timeout=10)
         if result.returncode != rc or disk.read_bytes() != expected:
             raise Failure(f"stage2 {action} {fault} {drive}: rc={result.returncode} {result.stdout!r}")
-        if not rc and not 0 <= result.stdout.find(b"flush ok") < result.stdout.find(b"Stage 2 verified"):
+        skipped = "このドライブは FLUSH CACHE に対応しない。読み戻しで照合済み".encode()
+        if (skipped in result.stdout) != (fault == "unsupported" and not rc):
+            raise Failure("stage2 incorrect readback notice")
+        if fault.startswith("unsupported") and b"flush ok" in result.stdout:
+            raise Failure("stage2 claimed unsupported flush")
+        notice = skipped if fault == "unsupported" else b"flush ok"
+        if not rc and not 0 <= result.stdout.find(notice) < result.stdout.find(b"Stage 2 verified"):
             raise Failure("stage2 missing flush or verification")
         if rc and b"Stage 2 verified" in result.stdout:
             raise Failure("stage2 reported success on failure")
@@ -126,15 +132,20 @@ def exercise(folder, exe):
             run("update", "full", image[:first]+source+image[end:], 0)
         else:
             run("update", f"size-{size}", image)
-    for fault in ("sector", "partial", "flush", "final"):
+    reset()
+    run("update", "unsupported", updated, 0)
+    run("restore", "unsupported", image, 0)
+    for fault in ("sector", "partial", "flush", "identify", "final", "unsupported-final"):
         reset()
-        stop = end if fault in ("flush", "final") else first+4*512
+        stop = first+4*512 if fault in ("sector", "partial") else end
         out = run("update", fault, updated[:stop]+image[stop:])
-        if fault == "flush":
-            if (b"flush failed" not in out or b"flush ok" in out or
+        if fault in ("flush", "identify", "unsupported-final"):
+            reason = {"flush": b"flush failed", "identify": b"IDENTIFY failed",
+                      "unsupported-final": b"INCOMPLETE"}[fault]
+            if (reason not in out or b"INCOMPLETE" not in out or b"flush ok" in out or
                     backup.read_bytes() != old or record.read_bytes() != identity):
-                raise Failure("stage2 flush failure or backup")
-            run("restore", "flush", image)
+                raise Failure(f"stage2 {fault} failure or backup")
+            run("restore", fault, image)
         run("restore", "recover", image, 0)
 
 

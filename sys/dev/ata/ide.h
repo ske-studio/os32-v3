@@ -36,6 +36,10 @@
 #define IDE_ID_MULTI_CURRENT_WORD  59
 #define IDE_ID_MULTI_COUNT_MASK    0x00FF
 #define IDE_ID_MULTI_VALID         0x0100
+#define IDE_ID_COMMANDS_WORD       83
+#define IDE_ID_COMMANDS_VALID_MASK 0xC000
+#define IDE_ID_COMMANDS_VALID      0x4000
+#define IDE_ID_FLUSH_CACHE         0x1000
 /* ステータスビット */
 #define IDE_ST_BSY     0x80   /* ビジー */
 #define IDE_ST_DRDY    0x40   /* ドライブレディ */
@@ -108,5 +112,6 @@ int ide_install_read_many(u32 unit, u32 lba, u32 count, void *sectors);
 int ide_install_write(u32 unit, u32 lba, u32 count, const void *sectors);
 int ide_write_one(int drive, u32 lba, const void *buf);
 int ide_install_flush(u32 unit);
+int ide_check_flush(u32 unit);
 
 #endif /* IDE_H */

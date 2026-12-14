@@ -78,7 +78,10 @@ int platform_ide_flush(int drv)
     /* Managed installation media flush through their own backend. */
     if (platform_install_medium()) return OS32_ERR_NOSYS;
     Device *d = dev_raw_disk(drv);
-    return d ? dev_block_ioctl(d, DEV_BLOCK_FLUSH, 0) : IDE_ERR_NO_DRIVE;
+    if (!d) return IDE_ERR_NO_DRIVE;
+    int rc = dev_block_ioctl(d, DEV_BLOCK_ATA_CHECK_FLUSH, 0);
+    if (rc) return rc;
+    return dev_block_ioctl(d, DEV_BLOCK_FLUSH, 0);
 }
 
 int platform_ide_get_info(int drv, void *info)

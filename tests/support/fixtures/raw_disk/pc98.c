@@ -8,7 +8,7 @@
 #include "bootinfo_native.h"
 
 static unsigned selected, mask, word, commands, last_unit;
-static int fault;
+static int fault, identify_fault;
 static u8 reg_value[8], status, command;
 static u16 words[IDE_IDENTIFY_WORDS];
 static const struct boot_disk_ops *boot_ops;
@@ -37,7 +37,7 @@ void disk_register(int reg, u8 value)
 u16 disk_word(void)
 {
     u16 value = words[word++];
-    if (word == IDE_IDENTIFY_WORDS) status = 0;
+    if (word == IDE_IDENTIFY_WORDS) status = identify_fault ? IDE_ST_ERR : 0;
     return value;
 }
 void disk_data(void) { status = 0; }
@@ -108,12 +108,27 @@ int probe(void)
         mask |= 1u << unit;
     }
     before = commands;
+    words[83] = 0x5000;  /* valid, E7h only */
     if (platform_ide_flush(0) != IDE_ERR_NO_DRIVE || platform_ide_flush(3) ||
         commands != before + 1 || command != IDE_CMD_FLUSH_CACHE || last_unit != 3) return 12;
     fault = 1;
     if (platform_ide_flush(2) != IDE_ERR_IO || commands != before + 2 ||
         command != IDE_CMD_FLUSH_CACHE || last_unit != 2) return 13;
     before = commands;
+    /* Neither write cache (82.5) nor FLUSH CACHE EXT (83.13) promises E7h. */
+    words[82] = 0x0020;
+    const u16 unsupported[] = {0x6000, 0, 0x1000, 0xffff};
+    for (unsigned i = 0; i < sizeof(unsupported)/sizeof(unsupported[0]); ++i) {
+        words[83] = unsupported[i];
+        if (platform_ide_flush(2) != IDE_ERR_NO_FLUSH || commands != before ||
+            command != IDE_CMD_IDENTIFY || selected != 2) return 14;
+    }
+    mask &= ~(1u << 2);
+    if (platform_ide_flush(2) != IDE_ERR_IDENTIFY || commands != before) return 15;
+    mask |= 1u << 2;
+    identify_fault = 1;
+    if (platform_ide_flush(2) != IDE_ERR_IDENTIFY || commands != before) return 16;
+    identify_fault = 0;
     if (platform_ide_write_sector(2, 0, sector) != IDE_ERR_IO ||
         platform_ide_write_sectors(2, 0, 1, sector) != IDE_ERR_IO ||
         dev_raw_read_one(2, 0, sector) != IDE_ERR_IO || commands != before + 3) return 7;
