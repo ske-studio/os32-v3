@@ -96,7 +96,7 @@
 
 ## 2　像の実測
 
-PC-98 はビルドで圧縮像の大きさ（`boot/boot_defs.h` の MAX_IMAGE_SIZE は 520,192 B）と起動 FD の空き（`tools/mkfat12.py`）を確認する。
+PC-98 はビルドで圧縮像の大きさ（`boot/boot_defs.h` の MAX_IMAGE_SIZE は 653,312 B = 638 KiB、2026-12-15 の U52 の段 3 で 520,192 B から上げた）と起動 FD の空き（`tools/mkfat12.py`）を確認する。
 
 - main 3e9748338 の vmkernel.lz4 は 507,124 B（SHA-256 958be21f280786483724037b84438460b2af6211f86b20d1dd02d76de602d995、レビュー時は 507,366 B）。kernel.elf の text は 717,283 B、data は 173,205 B。旧23口の wrap_gfx_* は nm -S で合計 607 B。
 - 波 0 の後の main 9c1fe4e は 507,612 B。GF4/GF5 移設後の main 12f4a54 は 488,532 B（pc98emu req206・req207）。

@@ -24,7 +24,7 @@ CHS 計画と区画表の生成は hdprep と共用の `sys/platform/pc98/instal
 
 ## 媒体の大きさ (`inst_check_boot_files`)
 
-IPL 1〜512B (`INST_E_IPL_SIZE`)、ローダ 1〜8192B (`INST_LOADER_MAX`、`INST_E_LOADER_SIZE`)、vmkernel.lz4 1〜508KiB
+IPL 1〜512B (`INST_E_IPL_SIZE`)、ローダ 1〜8192B (`INST_LOADER_MAX`、`INST_E_LOADER_SIZE`)、vmkernel.lz4 1〜638 KiB (MAX_IMAGE_SIZE)
 (`INST_KERNEL_MAX`、`INST_E_KERNEL_SIZE`)。定数は `boot/boot_defs.h` の `MAX_IMAGE_SIZE`・`tools/nhd_deploy.py` の
 `LOADER_MAX_SECTORS` × 512・`boot/boot_hdd.asm` が読むローダのセクタ数と一致させる (試験 `consts`)。
 

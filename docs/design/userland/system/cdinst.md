@@ -12,7 +12,7 @@ CD の `.PKG` から hd0 へ入れる。hd0 の扱い (順序・ERASE・鍵) は
 - **データ部**を表と突き合わせる: 項目の大きさの和 = orig_size、無圧縮なら comp_size = orig_size、PKG の長さ = データ部の先頭 +
   comp_size。BOOT.PKG の `boot_hdd.bin`・`loader_hdd.bin` は無圧縮であること。
 - 必須 (`/boot/vmkernel.lz4`・`/sys/shell.bin`) は**展開順にたどった最終の大きさ**で判定する。展開は MINIMAL → GUI → NORMAL → DEBUG、
-  PKG の中は項目の順で、後の同じパスの項目が置き換える。最終が 0 か、vmkernel が 508KiB を超えれば断る。Minimal を選んだら
+  PKG の中は項目の順で、後の同じパスの項目が置き換える。最終が 0 か、vmkernel が MAX_IMAGE_SIZE (638 KiB、`boot/boot_defs.h`) を超えれば断る。Minimal を選んだら
   NORMAL は数えない。
 - 大きさ (`inst_check_boot_files`) と容量 (`inst_check_space`) を hd0 の検査と合わせて見る。
 
