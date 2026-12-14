@@ -112,6 +112,21 @@ static int run(void)
         adapter.head[0].scan_sid || adapter.head[0].pend_sid ||
         old->scan_ref || next->scan_ref) return 7;
     if (gfx2_mode_set(0, 0, 1, 1, old->sid) || scan_sid != old->sid) return 8;
+    adapter.heads = 2;
+    next->fmt = old->fmt;
+    next->w = next->h = 8;
+    next->bytes = 64;
+    struct gfx2_surf *sibling = &gfx2_surfs[4];
+    *sibling = *next;
+    sibling->sid = 1028;
+    for (int pending = 0; pending <= 1; ++pending) {
+        adapter.head[1].scan_sid = pending ? 0 : sibling->sid;
+        adapter.head[1].pend_sid = pending ? sibling->sid : 0;
+        if (gfx2_mode_set(0, 0, 1, 1, next->sid) != OS32_ERR_BUSY || scan_sid != old->sid ||
+            gfx2_flip(0, 0, next->sid, 0, 10) != OS32_ERR_BUSY || flips) return 10;
+    }
+    adapter.head[1].pend_sid = 0;
+    adapter.heads = 1;
     flip_result = OS32_ERR_TIMEOUT;
     if (gfx2_flip(0, 0, next->sid, 0, 10) != flip_result ||
         adapter.head[0].pend_sid || next->scan_ref || old->scan_ref != 1) return 5;

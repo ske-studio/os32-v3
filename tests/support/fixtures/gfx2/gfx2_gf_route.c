@@ -218,6 +218,7 @@ static void legacy(u32 a,u32 gen,u32 d,GFX_Framebuffer *fb)
     if (gfx2_palette_get(a,7,1,&color) || color!=0x115599 ||
         gfx2_surface_create(a,W,H,GFX2_FMT_INDEX8,GFX2_POOL_VRAM,GFX2_USE_SCANOUT,&scan) ||
         gfx2_mode_set(a,1,2,2,scan) || memcmp(state.head[1].palette,state.head[0].palette,768) ||
+        gfx2_surface_create(a,W,H,GFX2_FMT_INDEX8,GFX2_POOL_VRAM,GFX2_USE_SCANOUT,&scan) ||
         gfx2_mode_set(a,0,1,1,scan) || gfx2_mode_set(a,0,1,1,raw) ||
         memcmp(state.head[0].palette+21,(u8[]){17,85,153},3) ||
         gfx2_palette_get(a,7,1,&color) || color!=0x115599) pc98_host_exit(6);

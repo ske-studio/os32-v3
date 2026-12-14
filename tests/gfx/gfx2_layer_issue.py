@@ -26,6 +26,7 @@ if __name__ == "__main__":
             1: "emit IO or progress",
             2: "failed issue fence",
             3: "unissued packet replaced prefix fence",
+            4: "completed prefix lost",
         },
         gc_sections=True,
         cflags=("-Wl,-e,issue_start",),

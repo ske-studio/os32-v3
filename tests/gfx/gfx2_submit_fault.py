@@ -13,4 +13,6 @@ if __name__ == "__main__":
         5: "kick records issued fence", 6: "CPU read waits for previous write",
         7: "CPU write waits for previous read", 8: "wait fault stops CPU and suffix",
         9: "old failure stays stale",
-    }, gc_sections=True)
+        10: "direct preflight", 11: "direct finish count", 12: "direct prefix",
+        13: "direct fault", 14: "direct copy",
+    }, gc_sections=True, cflags=("-Wl,--wrap=layer_direct_begin,--wrap=layer_direct_finish",))

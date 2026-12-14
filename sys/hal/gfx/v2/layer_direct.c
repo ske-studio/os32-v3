@@ -95,7 +95,7 @@ static int capture(struct layer_direct_head *p)
 
 int layer_direct_finish(struct layer_direct *d, int rc, u32 f, u32 dl_us)
 {
-    if (!d->nheads) return rc;
+    if (!d->nheads || (rc && rc != OS32_ERR_INVAL && rc != OS32_ERR_NOSYS)) return rc;
     struct gfx2_adapter *a = &gfx2_adapters[d->heads[0].head->a];
     if (a->state != GFX2_AD_OK) return rc;
     if (f && gfx2_fence_wait_k(a, f, dl_us)) return rc ? rc : OS32_ERR_IO;

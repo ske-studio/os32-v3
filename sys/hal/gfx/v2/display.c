@@ -69,6 +69,8 @@ int gfx2_flip(u32 id, u32 head, u32 sid, u32 flags, u32 deadline_ms)
     if (!s) return rc;
     if (s->adapter != id || !(s->usage & GFX2_USE_SCANOUT)) return OS32_ERR_INVAL;
     if (a->head[head].binding.alias) return OS32_ERR_BUSY;
+    u32 sibling;
+    if (layer_scan_head(a, s, head, &sibling)) return OS32_ERR_BUSY;
     rc = gfx2_surf_quiesce(s, dl);
     if (rc) return rc;
     rc = a->be->flip(a->ctx, head, s, flags, dl);

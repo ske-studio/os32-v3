@@ -6,6 +6,7 @@ int appslot_gui_present_ok(void) { return 1; }
 int gfx2_bind_draw(struct gfx2_adapter *a, u32 head, const GFX2_ModeInfo *mode)
 { __builtin_trap(); }
 static struct gfx2_surf display;
+struct gfx2_surf gfx2_surfs[GFX2_MAX_SURFACES];
 struct gfx2_surf *gfx2_find_alias(u32 adapter, u32 head, u32 role)
 { return !adapter && !head && role == GFX2_ROLE_DISPLAY ? &display : NULL; }
 const GfxBackendV2 gfx2_lost_be = {0};

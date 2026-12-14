@@ -119,3 +119,11 @@ void _start(void)
 /* These 80-byte submissions never run a 359 pixel operation. */
 int gfx2_run_masked(const struct gfx2_exec *e, struct gfx2_rect *t) { __builtin_trap(); }
 int gfx2_run_composite(const struct gfx2_ext_exec *r, struct gfx2_rect *t) { __builtin_trap(); }
+
+struct gfx2_surf *gfx2_find_alias(u32 a, u32 h, u32 role) { return NULL; }
+struct gfx2_adapter gfx2_adapters[GFX2_MAX_ADAPTERS];
+int pgalloc_free_n_owner(u32 owner, u32 pfn, int n) { __builtin_trap(); }
+
+struct layer_candidate;
+void cursor_blend(struct layer_head *h, const struct layer_candidate *c, int x, int y, u32 n, u8 *p)
+{ __builtin_trap(); }

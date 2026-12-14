@@ -56,6 +56,9 @@ static int check(void)
     scan->sid = 2;
     scan->flags = 0;
     scan->role = 0;
+    struct layer_direct d = {0};
+    if (layer_direct_add(&d, scan, NULL, GFX2_CPU_R) || d.nheads != 1 ||
+        d.heads[0].take.w != surf.w || d.heads[0].take.h != surf.h) return 1;
     if (gfx2_lock(1, GFX2_LOCK_READONLY, &va, &pitch) || staging_pages[0] != 37 ||
         staging_pages[60] || staging_pages[64] != 51 || reads) return 1;
     if (gfx2_lock(2, 0, &va, &pitch) != OS32_ERR_BUSY || allocated != 2) return 2;

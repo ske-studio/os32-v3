@@ -8,7 +8,7 @@ from tests.support.gfx2_host import host_check
 
 if __name__ == "__main__":
     host_check(
-        "gfx2_planar_reserve", ["sys/hal/gfx/v2/enum.c", "sys/hal/gfx/v2/modeset.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/display.c",
+        "gfx2_planar_reserve", ["sys/hal/gfx/v2/enum.c", "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/modeset.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/display.c",
                                 "sys/hal/gfx/gfx_policy.c", "sys/kern/exec/lease.c",
                                 "sys/kern/exec/surface_query.c", "sys/platform/pc98/display_bundle.c"],
         {2: "reservation preserves live lease", 3: "unchanged roles reacquire",

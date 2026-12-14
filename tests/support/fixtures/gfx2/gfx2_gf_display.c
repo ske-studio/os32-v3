@@ -513,6 +513,12 @@ void _start(void)
           gfx2_present(0,1,0,0,1,1)==OS32_ERR_INVAL &&
           gfx2_flip(0,1,second,0,1)==OS32_ERR_INVAL &&
           gfx2_flip(0,1,candidate,0,1)==OS32_ERR_BUSY,"GF head roles");
+    struct gfx2_binding *first = &adapter->head[0].binding;
+    u8 *base0 = P2V(first->layers->base.pfn << 12);
+    unsigned offset = (width+7)/8 + 3;
+    put.dx=25; submit(put);
+    u8 dirty = first->dirty[offset];
+    u8 before = base0[first->layers->base_pitch+24];
     put.dst=second; put.dx=24; submit(put);
     check(!gfx2_present_draw(0,1,24,1,2,2),"GF second present");
     const struct gf3_surface *other=&state.head[1].front;
@@ -520,6 +526,9 @@ void _start(void)
           !memcmp(scan+other->off+2*other->pitch+24,data+4,2) &&
           scan[pitch+24]==0x93 && !gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&unused) &&
           unused==d,"GF independent fronts");
+    check((dirty & 0x40) && first->dirty[offset]==dirty &&
+          base0[first->layers->base_pitch+24]==before && scan[pitch+25]==0x93,
+          "GF sibling dirty");
 
     for (unsigned i=0;i<2;++i) {
         GFX2_SurfaceDesc desc;
@@ -554,7 +563,10 @@ void _start(void)
     }
     restore_parent_draw(data);
     check(!gfx2_screen_surface(0,0,GFX2_ROLE_DISPLAY,&raw),"GF restored home sid");
-    check(!gfx2_mode_set(0,0,1,1,candidate),"GF head zero candidate");
+    check(gfx2_mode_set(0,0,1,1,candidate)==OS32_ERR_BUSY,"GF sibling scan");
+    check(!gfx2_surface_create(0,width,height,GFX2_FMT_INDEX8,GFX2_POOL_VRAM,
+                               GFX2_USE_SCANOUT,&candidate) &&
+          !gfx2_mode_set(0,0,1,1,candidate),"GF head zero candidate");
     check(!gfx2_mode_set(0,0,1,1,raw),"GF home mode");
     check(!state.head[0].front.off && gfx2_surface_desc(d,&(GFX2_SurfaceDesc){0})==OS32_ERR_STALE,
           "GF home restore");

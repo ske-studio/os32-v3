@@ -1,5 +1,6 @@
 /* HAL v2 C9: validate a stable batch before executing it (§5-3). */
 #include "gfx2_sw.h"
+#include "layer_private.h"
 #include "kstring.h"
 #include "sys/kern/exec/exec.h"
 
@@ -234,8 +235,30 @@ int gfx2_submit(u32 adapter, const GFX2_Op *ops, u32 n, u32 gen, u32 *done, u32 
         if (rc) goto out;
         gfx2_need_add(&need, &execs[i].plan);
     }
+    struct layer_direct direct;
+    direct.nheads = 0;
+    for (u32 i = 0; i < n; ++i) {
+        const struct gfx2_exec *e = &execs[i];
+        const GFX2_Op *o = e->op;
+        if (e->dst) rc = layer_direct_add(&direct, e->dst, &e->clip, GFX2_CPU_W);
+        if (rc) goto out;
+        if (!e->src) continue;
+        struct gfx2_rect src = e->clip;
+        if (o->op == GFX2_OP_STRETCH || o->op == GFX2_OP_ALPHA)
+            src = (struct gfx2_rect){o->sx, o->sy, o->sw, o->sh};
+        else if (o->op != GFX2_OP_READBACK) {
+            src.x += o->sx - o->dx;
+            src.y += o->sy - o->dy;
+        }
+        rc = layer_direct_add(&direct, e->src, &src, GFX2_CPU_R);
+        if (rc) goto out;
+    }
     rc = gfx2_work_reserve(&need, &work);
     if (rc) goto out;
+    if (direct.nheads) {
+        rc = layer_direct_begin(&direct, GFX2_SUBMIT_DL);
+        if (rc) goto finish;
+    }
     kmemset(&pattern, 0, sizeof(pattern));
     for (u32 i = 0; i < n; i++) {
         rc = run_one(a, &execs[i], &work);
@@ -256,6 +279,9 @@ int gfx2_submit(u32 adapter, const GFX2_Op *ops, u32 n, u32 gen, u32 *done, u32 
         }
     }
     k_fence = a->fence.issued;
+finish:
+    if (direct.nheads)
+        rc = layer_direct_finish(&direct, rc, k_fence, GFX2_SUBMIT_DL);
     gfx2_work_free(&work);
     gfx2_closing_sweep(a);
 out:

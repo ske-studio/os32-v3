@@ -119,3 +119,5 @@ void deadline_start(void)
     __asm__ volatile("int $0x80" :: "a"(1), "b"(long_flip()));
     __builtin_unreachable();
 }
+
+struct gfx2_surf *gfx2_find_alias(u32 a, u32 h, u32 role) { return NULL; }

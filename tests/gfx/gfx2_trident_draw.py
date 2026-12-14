@@ -28,7 +28,7 @@ def verify(config):
             17: "Trident sparse pixels", 18: "Trident window", 19: "Trident parent",
             20: "Trident copy", 21: "Trident initial DAC", 22: "Trident palette",
             23: "Trident RGB565 parent restore", 24: "packed DRAW pixels and guards",
-            25: "packed DRAW last row permissions",
+            25: "packed DRAW last row permissions", 26: "DIRECT fill and lock",
         })
 
 

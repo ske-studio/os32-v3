@@ -243,3 +243,12 @@ void _start(void) { int rc=test(); __asm__ volatile("int $0x80"::"a"(1),"b"(rc))
 int gfx2_run_masked(const struct gfx2_exec *e, struct gfx2_rect *t) { __builtin_trap(); }
 int gfx2_run_composite(const struct gfx2_ext_exec *r, struct gfx2_rect *t) { __builtin_trap(); }
 int gfx2_fence_wait_k(struct gfx2_adapter *a, u32 f, u32 dl) { __builtin_trap(); }
+
+struct gfx2_surf *gfx2_find_alias(u32 a, u32 h, u32 role) { return NULL; }
+struct gfx2_surf gfx2_surfs[GFX2_MAX_SURFACES];
+struct gfx2_adapter gfx2_adapters[GFX2_MAX_ADAPTERS];
+int gfx2_surf_quiesce(struct gfx2_surf *s, u32 dl) { __builtin_trap(); }
+
+struct layer_candidate;
+void cursor_blend(struct layer_head *h, const struct layer_candidate *c, int x, int y, u32 n, u8 *p)
+{ __builtin_trap(); }

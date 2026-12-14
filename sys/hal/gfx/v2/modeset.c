@@ -1,5 +1,6 @@
 /* HAL v2 mode transition, HAL_V2_DESIGN §9-3. */
 #include "gfx2_int.h"
+#include "layer_private.h"
 #include "display_provider.h"
 #include "../gfx_policy.h"
 #include "../gfx_internal.h"
@@ -60,6 +61,8 @@ int gfx2_mode_set(u32 index, u32 head, u32 conn_mask, u32 mode_id, u32 sid)
         s->fmt != mode.fmt || s->w != mode.w || s->h != mode.h ||
         (a->caps.scanout_align && s->gpu_off % a->caps.scanout_align) ||
         (a->caps.pitch_align && s->pitch % a->caps.pitch_align)) return OS32_ERR_INVAL;
+    u32 sibling;
+    if (!fixed && layer_scan_head(a, s, head, &sibling)) return OS32_ERR_BUSY;
     struct gfx2_binding next;
     bool bound = mode.fmt && a->head[head].binding.alias;
     if (bound) rc = gfx2_bind_prepare(a, head, &mode, &next);

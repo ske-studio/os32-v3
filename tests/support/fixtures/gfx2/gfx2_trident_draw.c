@@ -538,6 +538,19 @@ void _start(void)
         gfx2_screen_surface(a, 0, GFX2_ROLE_CLIENT, &raw) ||
         gfx2_mode_get(a, 0, GFX2_FMT_INDEX8, 1, &m) || m.reserved) pc98_host_exit(6);
     if (TRI_DIRECT) {
+        if (gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(4);
+        void *va;
+        u32 pitch, done, f;
+        GFX2_Op fill = {.op=GFX2_OP_FILL, .dst=display, .dw=1, .dh=1,
+                        .fg.v=0x57, .rop=GFX2_ROP_PATCOPY};
+        u8 *front = trident_aperture + resources.display.off;
+        struct gfx2_surf *s = &gfx2_surfs[display % GFX2_MAX_SURFACES];
+        if (gfx2_submit(a, &fill, 1, gen, &done, &f) || done != 1 ||
+            (f && gfx2_fence_wait(a, f, 1000)) || *front != 0x57 ||
+            gfx2_lock(display, GFX2_LOCK_READONLY, &va, &pitch) ||
+            *(u8 *)s->staging != 0x57 || gfx2_unlock(display) ||
+            gfx2_lock(display, 0, &va, &pitch) || gfx2_unlock(display) ||
+            *front != 0x57) pc98_host_exit(26);
         check_lock(a, display, raw, m.id);
         /* A failed unlock retires this alias. Recreate the raw pair on re-entry. */
         if (gfx_leave_for(owner, a) || gfx_enter_for(owner, 1, &a, &gen) ||

@@ -4,12 +4,6 @@
 
 #ifndef GFX2_FIXTURE_REAL_DISPLAY
 #include "layer_private.h"
-#ifndef GFX2_TEARDOWN_BODY
-int gfx2_layer_recolor(struct gfx2_adapter *a, u32 first, u32 count, const u32 *effective)
-{ return 0; } /* No native binding. */
-int layer_present(struct layer_head *h, const GXRect *r, const void *src, u32 pitch)
-{ __builtin_trap(); }
-#endif
 int gfx2_draw_wait(struct gfx2_binding *b) { if (b->backing) __builtin_trap(); return 0; }
 #ifndef GFX2_EXT_DRAW_FIXTURE
 /* These packed endpoints have no native DRAW. */

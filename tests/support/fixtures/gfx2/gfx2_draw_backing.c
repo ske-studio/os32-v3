@@ -11,8 +11,8 @@
 
 unsigned packed_frees;
 int stop_results[8], direct;
-enum { W = 640, H = 32, SIZE = W*H };
-static u8 ram[SIZE], vram[4*SIZE], result[SIZE];
+enum { W = 640, H = 32, SIZE = W*H, HEAP_START = PAGE_SIZE + SIZE };
+static u8 ram[SIZE], vram[HEAP_START + 4*SIZE], result[SIZE];
 static unsigned allocations, releases, ram_binds, rows, shows, modes, waits, emitted;
 static unsigned probes;
 static int reject, refuse, bind_error, mode_error, emit_error, wait_error, check_error;
@@ -181,7 +181,8 @@ void _start(void)
         .pitch_align=1,.offset_align=1,.scanout_align=1,.fmt_surface=1u<<GFX2_FMT_INDEX8};
     provider.scan_pool=GFX2_POOL_VRAM;
     provider.v1->policy=GFX_POLICY_DIRECT;
-    check(!gfx2_heap_init(&dev->heap,0,sizeof(vram)) &&
+    /* setup reserves the DISPLAY alias at page 1. The candidate is not a scan until rebind. */
+    check(!gfx2_heap_init(&dev->heap,HEAP_START,sizeof(vram)-HEAP_START) &&
           !gfx2_surface_create(0,W,H,GFX2_FMT_INDEX8,GFX2_POOL_VRAM,GFX2_USE_SCANOUT|GFX2_USE_RENDER2D,&scan_id),"scan");
     current(1);
     check(probes==15 && !ram_binds && !page_used && !dev->head[0].binding.alias->kva,

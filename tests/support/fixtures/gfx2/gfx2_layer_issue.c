@@ -1,7 +1,6 @@
 #include "gfx2_backing.c"
 #include "sys/dev/video/geforce/gf_v2.h"
 #include "sys/dev/video/geforce/geforce_module.h"
-#include "expected_red.h"
 extern const GfxBackendV2 gf_backend_v2;
 const GeforceModuleContext *geforce_context;
 
@@ -69,7 +68,7 @@ int gf2_fence_emit(struct gf2_chan *ch, struct gf2_fence *f, u32 dl)
     return 0;
 }
 int gf2_fence_poll(struct gf2_chan *ch, struct gf2_fence f, int *done)
-{ *done = 0; return 0; }
+{ *done = f.seq == 1; return f.seq == 2 ? GF2_EIO : 0; }
 int gf2_fence_wait(struct gf2_chan *ch, struct gf2_fence f, u32 dl) { return GF2_EIO; }
 int gf2_kick(struct gf2_chan *ch) { kicks++; return 0; }
 static int record_stop(void *ctx)
@@ -113,12 +112,9 @@ static int issue_failure(bool written)
     if (gfx2_submit(0, &op, 1, a->gen, &done, &f) != OS32_ERR_IO || clocks != 1 ||
         packets != (unsigned)written || bad_packet || first_method_word != (written ? 3u : 0u) ||
         done || marks || kicks || gf_v2_inst.ring.count) return 1;
-    /* 5b must read the product's started slot here (fence, dst and clip). */
     if (f || a->fence.reserved || a->fence.issued || a->fence.failed_after ||
         a->fence.failed_upto != 1 || a->state != GFX2_AD_LOST || stops != 1 ||
         gfx2_surfs[0].last_write != 1 || gfx2_surfs[0].state != GFX2_ST_LOST) return 2;
-    if (written) EXPECTED_RED("5b: IO after first setting packet still publishes fence zero");
-    else EXPECTED_RED("5b: clock IO before first packet marks an unissued fence failed");
     return 0;
 }
 
@@ -132,7 +128,21 @@ static int prefix_before_packet(void)
         clocks != 3 || packets != 6 || bad_packet || marks != 1 || kicks || stops != 1 ||
         done != 1 || f != 1 || a->fence.issued != 1 || a->fence.reserved ||
         gfx2_surfs[0].last_write != 1 || gfx2_surfs[1].last_write != 2) return 3;
-    EXPECTED_RED("5b: pre-packet IO after prefix records the second reservation as failed");
+    return 0;
+}
+
+static int completed_prefix(void)
+{
+    struct gfx2_adapter *a = setup();
+    a->heads = 1;
+    a->head[0].scan_sid = gfx2_surfs[1].sid;
+    GFX2_Op ops[] = {fill(gfx2_surfs[0].sid), fill(gfx2_surfs[1].sid)};
+    u32 done, f;
+    if (gfx2_submit(0, ops, 2, a->gen, &done, &f) || done != 2 || f != 2 ||
+        gfx2_fence_wait(0, f, 10) != OS32_ERR_IO || a->state != GFX2_AD_LOST ||
+        a->fence.completed != 1 || gfx2_fence_wait(0, 1, 10) ||
+        gfx2_fence_wait(0, 2, 10) != OS32_ERR_STALE ||
+        gfx2_surfs[0].state == GFX2_ST_LOST || gfx2_surfs[1].state != GFX2_ST_LOST) return 4;
     return 0;
 }
 
@@ -141,6 +151,7 @@ void issue_start(void)
     int rc = issue_failure(false);
     if (!rc) rc = issue_failure(true);
     if (!rc) rc = prefix_before_packet();
+    if (!rc) rc = completed_prefix();
     __asm__ volatile("int $0x80" :: "a"(1), "b"(rc));
     __builtin_unreachable();
 }

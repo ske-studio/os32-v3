@@ -7,7 +7,7 @@ from tests.support.gfx2_host import main, run_host
 
 
 def verify(config):
-    sources = ["sys/hal/gfx/v2/enum.c", "sys/hal/gfx/v2/modeset.c"]
+    sources = ["sys/hal/gfx/v2/enum.c", "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/modeset.c"]
     failures = {2: "mode failure leaves head unchanged", 4: "PowerMac presentation gate"}
     run_host("gfx2_modeset", sources, failures, gc_sections=True)
     run_host("gfx2_modeset", sources, failures, gc_sections=True,
