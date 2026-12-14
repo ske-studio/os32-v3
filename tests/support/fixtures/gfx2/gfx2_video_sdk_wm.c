@@ -95,12 +95,18 @@ static void commands(u32 gen,GFX2_VideoRef src,GFX2_VideoRef dst,int error)
         u.check=b.check=query;
         int want=query ? (error==OS32_ERR_NOSYS ? GFX2_HOW_NOSUPPORT :
                           error ? error : GFX2_HOW_SW) : error;
-        check(wm->extended(0,gen,&u.h)==want,"WM upload");
+        check(wm->extended(0,gen,&u.h)==want,error==OS32_ERR_BUSY ? "WM owner before path" : "WM upload");
         check(wm->extended(0,gen,&b.h)==want,"WM blit");
         if (query || error) check(!begins && !transfers,"unexpected WM wait/transfer");
     }
-    if (!error) check(begins && transfers && vram[2]==255 && vram[6]==255 &&
-                      !vram[0] && !vram[1] && !vram[4] && !vram[5],"WM pixels");
+    if (!error) {
+        int rc;
+        struct gfx2_surf *out=gfx2_surf_get(dst.sid,LEDGER_OWNER_GSHELL,&rc);
+        check(out && out->kva && begins && transfers,"WM output");
+        const u8 *pixels=out->kva;
+        check(pixels[2]==255 && pixels[6]==255 && !pixels[0] && !pixels[1] &&
+              !pixels[4] && !pixels[5],"WM pixels");
+    }
 }
 
 void _start(void)
@@ -124,6 +130,11 @@ void _start(void)
     GFX2_SurfaceDesc d;
     check(!gfx2_surface_create(0,1,1,GFX2_FMT_XRGB8888,GFX2_POOL_GART,GFX2_USE_RENDER2D,&user)
           && !gfx2_surface_desc(user,&d),"USER G");
+    int rc;
+    struct gfx2_surf *g=gfx2_surf_get(user,app.owner,&rc);
+    check(g && g->map_as==&app && gfx2_cpu_visible(g),"USER mapped G");
+    cr3=paging_kernel_pd_phys();
+    check(!gfx2_cpu_visible(g),"WM invisible USER G");
     shell_service_publish(1,1);
     shell_service_wm_mark();
     ring3_wm_depth=1;
@@ -133,12 +144,17 @@ void _start(void)
     commands(a->gen,s,v,0);
     commands(a->gen,(GFX2_VideoRef){user,d.gen},v,OS32_ERR_BUSY);
     check(!wm->surface_free(v.sid) && !wm->surface_free(s.sid),"WM reverse free");
+    v=make_surface(GFX2_POOL_VRAM,1);
+    s=make_surface(GFX2_POOL_SYSMEM,2);
+    commands(a->gen,v,s,0);
+    check(!wm->surface_free(s.sid) && !wm->surface_free(v.sid),"WM V plane free");
     hidden=1;
     v=make_surface(GFX2_POOL_VRAM,1);
     s=make_surface(GFX2_POOL_SYSMEM,2);
     commands(a->gen,v,s,OS32_ERR_NOSYS);
     check(!wm->surface_free(s.sid) && !wm->surface_free(v.sid),"WM hidden free");
     ring3_wm_depth=0;
+    cr3=app.pd_phys;
     check(!gfx2_surface_free(user),"USER free");
     passed();
 }
