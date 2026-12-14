@@ -82,7 +82,15 @@ static int present(void *ctx, const struct gfx2_rect *r)
     return rc;
 }
 
+static int front_row(void *ctx, int x, int y, u32 n, const void *in)
+{
+    struct tri_draw *d = ctx;
+    const struct gfx2_rect r = {x, y, n, 1};
+    return tri_front_rows(d->device, &r, in, n * d->surface.cpp);
+}
+
 const struct native_ops trident_draw_ops = {
     .native_mode=native_mode, .bind_screen=bind_screen, .check_native=check_native,
-    .run_native=run_native, .rows=rows, .present=present, .palette=tri_hal_palette
+    .run_native=run_native, .rows=rows, .present = present,
+    .front_row = front_row, .palette=tri_hal_palette
 };

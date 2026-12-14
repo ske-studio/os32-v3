@@ -84,7 +84,16 @@ static int present(void *ctx, const struct gfx2_rect *r)
                            CIRRUS_PITCH, CIRRUS_PITCH, r->w, r->h);
 }
 
+static int front_row(void *ctx, int x, int y, u32 n, const void *in)
+{
+    int rc = wab_cirrus_wait_idle(cirrus_display.glue);
+    if (rc) return rc;
+    kmemcpy(cirrus_display.front + y * CIRRUS_PITCH + x, in, n);
+    return 0;
+}
+
 const struct native_ops cirrus_native_ops = {
     .native_mode = native_mode, .bind_screen = bind_screen, .check_native = check_native,
-    .run_native = run_native, .rows = rows, .present = present, .palette = cirrus_apply_palette
+    .run_native = run_native, .rows = rows, .present = present,
+    .front_row = front_row, .palette = cirrus_apply_palette
 };

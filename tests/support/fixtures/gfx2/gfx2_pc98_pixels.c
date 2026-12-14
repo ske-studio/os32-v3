@@ -1,6 +1,7 @@
 #define GFX2_PC98_DEFINE_BASE
 #include "gfx2_pc98_base.inc"
 #include "extended.h"
+#include "display_provider.h"
 #include "gfx_osri.h"
 #include "gfx_osri_view.h"
 #include "pcm_contract.h"
@@ -425,5 +426,29 @@ void _start(void)
         gfx2_mode_set(a, 0, 1, 2, display) ||
         gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(2);
     check_pixels(a, gen, draw, 200);
+    const struct native_ops *ops = gfx_backend_pc98.native_ops;
+    struct native_ops incomplete = *ops;
+    incomplete.front_row = NULL;
+    gfx_backend_pc98.native_ops = &incomplete;
+    if (gfx2_adapter_register(display_provider_for(&gfx_backend_pc98), 0) != OS32_ERR_INVAL)
+        pc98_host_exit(2);
+    gfx_backend_pc98.native_ops = ops;
+
+    ctx = pc98_planar_ctx();
+    int off = 200 * GFX_BPL - 1;
+    u8 indices[] = {1, 2, 4, 8, 15, 0, 3, 5}, base[8];
+    u8 neighbor[4], original[4];
+    for (int p = 0; p < 4; ++p) {
+        neighbor[p] = banks[dp][p][off-1];
+        original[p] = ctx->saved[p][off] = 1 << p;
+    }
+    if (ops->front_row(ctx, 632, 199, 8, indices) ||
+        ops->base_row(ctx, 632, 199, 8, base) || wp != (dp ^ 1))
+        pc98_host_exit(6);
+    for (int p = 0; p < 4; ++p)
+        if (banks[dp][p][off] != (u8[]){0x8b, 0x4a, 0x29, 0x18}[p] ||
+            banks[dp][p][off-1] != neighbor[p] || ctx->saved[p][off] != original[p])
+            pc98_host_exit(6);
+    if (memcmp(base, (u8[]){0, 0, 0, 0, 8, 4, 2, 1}, 8)) pc98_host_exit(6);
     pc98_host_exit(0);
 }

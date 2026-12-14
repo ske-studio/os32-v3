@@ -107,7 +107,7 @@ int gfx2_adapter_register(const struct gfx_provider *device, u32 flags)
     GfxBackend *v1 = device->v1;
     const struct native_ops *ops = v1->native_ops;
     if (ops && (!ops->native_mode || !ops->bind_screen || !ops->check_native ||
-                !ops->run_native || !ops->rows || !ops->present || !v1->native_release))
+                !ops->run_native || !ops->rows || !ops->present || !ops->front_row || !v1->native_release))
         return OS32_ERR_INVAL;
     be = v1->v2 ? v1->v2 : device->software_ops;
     if (!be) return OS32_ERR_INVAL;

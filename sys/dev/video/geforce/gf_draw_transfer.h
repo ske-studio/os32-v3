@@ -23,5 +23,6 @@ int gf_draw_plan(struct gf_v2 *g, const struct gfx2_exec *ex,
                  struct gf_draw_copy *copy);
 int gf_draw_home(u32 front_bytes, const struct gf3_span *span, const struct gf3_ram *ram, u32 dl);
 int gf_draw_rows(const struct gfx2_surf *draw, bool write, struct gf3_rect r, struct gf3_ram *band);
+int gf_draw_front(u32 head, struct gf3_rect r, const void *in);
 int gf_draw_present(u32 head, const struct gfx2_surf *draw, struct gf3_rect r);
 #endif

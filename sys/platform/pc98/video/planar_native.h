@@ -14,6 +14,8 @@ void planar_release(void *ctx);
 int pc98_native_rows(void *ctx, u32 write, const struct gfx2_rect *r, u8 *p, u32 pitch);
 int pc98_native_check(void *ctx, const struct gfx2_exec *ex, u32 *how);
 int pc98_native_run(void *ctx, const struct gfx2_exec *ex, const struct native_changes *changed);
+int pc98_base_row(void *ctx, int x, int y, u32 n, void *out);
+int pc98_front_row(void *ctx, int x, int y, u32 n, const void *in);
 int pc98_native_present(void *ctx, const struct gfx2_rect *r);
 int planar_apply_palette(void *provider, u32 first, u32 count, const u32 *effective_rgb);
 extern const struct native_ops pc98_native_ops;

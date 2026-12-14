@@ -585,6 +585,7 @@ extern const struct native_ops trident_draw_ops;
 int tri_hal_palette(void *provider, u32 first, u32 count, const u32 *rgb);
 int tri_palette_components(struct trident_device *, int first, int count, const u8 *rgb, u32 bits);
 void trident_draw_release(void *);
+int tri_front_rows(struct trident_device *d, const struct gfx2_rect *r, const u8 *p, u32 pitch);
 int tri_transfer(struct trident_device *, const struct tri_surface *, u8 *,
                  const struct tri_surface *, u8 *, const struct gfx2_rect *);
 int trident_present(struct trident_device *, int x, int y, int w, int h);

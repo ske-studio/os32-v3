@@ -6,7 +6,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.gfx2_host import host_check
 
 SOURCES = [
-    "sys/dev/video/of_fb/backend_of_fb.c",
     "sys/dev/video/of_fb/of_fb_draw.c",
     "sys/dev/video/of_fb/of_fb_v2.c",
     "sys/hal/gfx/v2/enum.c",

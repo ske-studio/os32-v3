@@ -424,6 +424,23 @@ void _start(void)
     if (gfx2_screen_surface(a, 0, GFX2_ROLE_DISPLAY, &display) ||
         gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw) || starts != before ||
         memcmp(saved_vis, vram, sizeof(saved_vis))) pc98_host_exit(2);
+    {
+        struct gfx2_adapter *adapter = gfx2_active();
+        void *ctx = adapter->head[0].binding.screen.ctx;
+        int y = CIRRUS_HEIGHT - 1, x = CIRRUS_WIDTH - 1;
+        u8 *last = vram + y * CIRRUS_PITCH;
+        u8 span[] = {17, 23, 42};
+        u8 prior[2048];
+        kmemcpy(prior, last, x + 1);
+        kmemset(last, 0x55, x + 1);
+        if (adapter->v1->native_ops->front_row(ctx, 3, y, 3, span) ||
+            adapter->v1->native_ops->front_row(ctx, x, y, 1, span + 2))
+            pc98_host_exit(2);
+        for (int i = 0; i <= x; ++i)
+            if (last[i] != (i == x ? 42 : i >= 3 && i < 6 ? span[i-3] : 0x55))
+                pc98_host_exit(2);
+        kmemcpy(last, prior, x + 1);
+    }
     check_zero(vram + CIRRUS_DRAW_OFF, 2);
     present_clean(a, 2);
     if (gfx2_lock(raw, 0, &va, &pitch) != OS32_ERR_INVAL ||

@@ -112,7 +112,8 @@ static int present_bands(struct gf4_ctx *c, const struct gf3_surface *v,
 }
 
 /* The confirmed front of the head is read on every call. */
-int gf_draw_present(u32 head, const struct gfx2_surf *draw, struct gf3_rect r)
+static int front_rows(u32 head, const struct gfx2_surf *draw, struct gf3_rect r,
+                      const void *in)
 {
     const struct gf4_test_ops *ops = gf_v2_disp();
     if (!ops || !ops->ctx || !ops->ctx->state || head >= GF4_HEADS ||
@@ -122,9 +123,9 @@ int gf_draw_present(u32 head, const struct gfx2_surf *draw, struct gf3_rect r)
     if (front->fmt != GF3_INDEX8 && front->fmt != GF3_RGB565 &&
         front->fmt != GF3_XRGB8888) return OS32_ERR_NOSYS;
     struct gf3_surface v;
-    int rc = draw_view(draw, r, &v);
+    int rc = draw ? draw_view(draw, r, &v) : 0;
     if (rc || !r.w || !r.h) return rc;
-    if (draw->pool == GFX2_POOL_VRAM) {
+    if (draw && draw->pool == GFX2_POOL_VRAM) {
         rc = gf3_copy_check(c->accel, &v, front, r, r.x, r.y);
         if (rc == GF3_ERANGE || rc == GF3_EFORMAT || rc == GF3_EUNSUPPORTED)
             return present_bands(c, &v, front, r);
@@ -133,16 +134,19 @@ int gf_draw_present(u32 head, const struct gfx2_surf *draw, struct gf3_rect r)
     u32 dl;
     rc = gf_v2_deadline(c->ch, GF3_TIMEOUT_US, &dl);
     if (rc) return gf_v2_rc(rc);
-    if (draw->pool == GFX2_POOL_VRAM)
+    if (draw && draw->pool == GFX2_POOL_VRAM)
         return gf_v2_rc(gf3_copy(c->accel, &v, front, r, r.x, r.y, 3, U32_MAX, dl));
-    if (draw->pool != GFX2_POOL_SYSMEM || !draw->kva) return OS32_ERR_NOSYS;
+    if (draw && (draw->pool != GFX2_POOL_SYSMEM || !draw->kva)) return OS32_ERR_NOSYS;
 
     struct gf3_format fmt;
     struct gf3_span span, band;
-    rc = gf3_format_get(v.fmt, &fmt);
+    rc = gf3_format_get(draw ? v.fmt : front->fmt, &fmt);
     if (rc) return gf_v2_rc(rc);
-    u32 first = r.y*draw->pitch + r.x*fmt.cpp;
-    struct gf3_ram ram = {draw->kva + first, draw->bytes - first, draw->pitch};
+    struct gf3_ram ram = {(u8 *)in, r.w * fmt.cpp, r.w * fmt.cpp};
+    if (draw) {
+        u32 first = r.y*draw->pitch + r.x*fmt.cpp;
+        ram = (struct gf3_ram){draw->kva + first, draw->bytes - first, draw->pitch};
+    }
     if (front->off) {
         rc = gf_v2_rc(gf3_upload(c->accel, front, r, &ram, false, dl));
         KDEBUG_ACCOUNT(if (!rc) geforce_context->counters->present_bytes += r.w * r.h * fmt.cpp);
@@ -154,4 +158,14 @@ int gf_draw_present(u32 head, const struct gfx2_surf *draw, struct gf3_rect r)
     rc = gf_draw_home(front->bytes, &span, &ram, dl);
     KDEBUG_ACCOUNT(if (!rc) geforce_context->counters->present_bytes += span.rowbytes * span.rows);
     return rc;
+}
+
+int gf_draw_present(u32 head, const struct gfx2_surf *draw, struct gf3_rect r)
+{
+    return front_rows(head, draw, r, NULL);
+}
+
+int gf_draw_front(u32 head, struct gf3_rect r, const void *in)
+{
+    return front_rows(head, NULL, r, in);
 }

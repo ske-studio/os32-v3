@@ -4,6 +4,10 @@
 #include "sys/dev/video/geforce/geforce_module.h"
 #include "sys/dev/video/geforce/vram_layout.h"
 
+int gfx2_sysmem_alloc(struct gfx2_surf *s, u32 owner) { __builtin_trap(); }
+int gfx2_sysmem_free(struct gfx2_surf *s) { __builtin_trap(); }
+int gf_v2_apply_palette(void *provider, u32 first, u32 count, const u32 *rgb) { __builtin_trap(); }
+
 static u8 vram[3*32768], gart[8192], staging[4096], bar0[GF_VRAM_SIZE_REG+4];
 enum { VRAM_GUARD=0xa5, GART_GUARD=0x5a, BAND_GUARD=0x3c };
 static struct gf_foundation f;
@@ -218,7 +222,22 @@ static void fronts(void)
                 .w=8, .h=3, .fmt=GFX2_FMT_INDEX8+fmt, .pool=GFX2_POOL_VRAM,
                 .priv={nodes[2].value.reservation_id,nodes[2].value.generation}};
             struct gf3_ram read={output,sizeof(output),10};
-            u32 head_off=h*4096, pitch=64*(h+1), before=waits;
+            u32 head_off=h*4096, pitch=64*(h+1);
+            struct native_screen screen = {.backing=&draw};
+            GFX2_ModeInfo mode = {.fmt=draw.fmt, .w=8, .h=3};
+            if (gf_backend_v2.fence_emit(&gf_v2_inst,1,7)) finish(4);
+            if (gf_draw_ops.bind_screen(NULL, h, &mode, &screen) ||
+                gf_draw_ops.front_row(screen.ctx, 3, 2, 2, pixels[0]) ||
+                gf_draw_ops.front_row(screen.ctx, 7, 2, 1, pixels[1])) finish(4);
+            for (u32 i=0; i<sizeof(vram); ++i) {
+                u32 j=i-head_off-2*pitch;
+                u8 want=j-3*cpp<2*cpp ? pixels[0][j-3*cpp] :
+                        j-7*cpp<cpp ? pixels[1][j-7*cpp] : VRAM_GUARD;
+                if (vram[i]!=want) finish(4);
+            }
+            gf_draw_release(screen.ctx);
+            memset(vram,VRAM_GUARD,sizeof(vram));
+            u32 before=waits;
             for (u32 n=0;n<2;++n) {
                 struct gf3_ram ram={pixels[n],sizeof(pixels[n]),read.pitch};
                 if (gf_draw_rows(&draw,true,rects[n],&ram)) finish(4);

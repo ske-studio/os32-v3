@@ -184,6 +184,14 @@ static int query(GFX_ScreenInfo *out)
                             .bpp = 8, .format = GFX_FMT_PACKED8};
     return 0;
 }
+int of_fb_row(void *ctx, int x, int y, u32 n, const void *in)
+{
+    (void)ctx;
+    kmemcpy(saved + y * fb.width + x, in, n);
+    transfer(0, 0, x, y, n, 1);
+    return 0;
+}
+
 int of_fb_present(int x, int y, int w, int h)
 {
     if (!live) return OS32_ERR_STALE;

@@ -231,6 +231,23 @@ void _start(void)
     if (read[0] || read[1] || read[5] || read[6]) pc98_host_exit(2);
     for (u32 i = 0; i < sizeof(client); ++i)
         if (front[i] != 0xa7) pc98_host_exit(2);
+    {
+        struct gfx2_adapter *adapter = gfx2_active();
+        void *ctx = adapter->head[0].binding.screen.ctx;
+        int y = PEGC_HEIGHT_480 - 1, x = PEGC_WIDTH - 1;
+        u8 *last = front + y * PEGC_PITCH;
+        u8 span[] = {17, 23, 42};
+        u8 prior[2048];
+        kmemcpy(prior, last, x + 1);
+        kmemset(last, 0x55, x + 1);
+        if (adapter->v1->native_ops->front_row(ctx, 3, y, 3, span) ||
+            adapter->v1->native_ops->front_row(ctx, x, y, 1, span + 2))
+            pc98_host_exit(2);
+        for (int i = 0; i <= x; ++i)
+            if (last[i] != (i == x ? 42 : i >= 3 && i < 6 ? span[i-3] : 0x55))
+                pc98_host_exit(2);
+        kmemcpy(last, prior, x + 1);
+    }
     u8 pixel = 91;
     GFX2_Op put = {.op=GFX2_OP_HOSTDATA, .dst=draw, .dx=5, .dy=2,
                    .dw=1, .dh=1, .data=(u32)&pixel, .pitch=1};

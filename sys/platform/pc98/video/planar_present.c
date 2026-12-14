@@ -6,6 +6,40 @@
 #include "display_restore.h"
 #include "kstring.h"
 
+int pc98_base_row(void *ptr, int x, int y, u32 n, void *out)
+{
+    struct pc98_planar_ctx *ctx = ptr;
+    u8 *dst = out;
+    for (u32 i = 0; i < n; ++i) {
+        int off = y * GFX_BPL + ((x + i) >> 3);
+        u8 mask = 0x80 >> ((x + i) & 7);
+        u8 index = 0;
+        for (int p = 0; p < GVRAM_PLANES; ++p)
+            if (ctx->saved[p][off] & mask) index |= 1 << p;
+        dst[i] = index;
+    }
+    return 0;
+}
+
+// HAL expands both ends to complete bytes.
+int pc98_front_row(void *ctx, int x, int y, u32 n, const void *in)
+{
+    const u8 *src = in;
+    int off = y * GFX_BPL + (x >> 3);
+    _out(GDC_ACCESS_PAGE, gfx_display_page);
+    for (int p = 0; p < GVRAM_PLANES; ++p) {
+        volatile u8 *front = display_planar_plane(p);
+        for (u32 i = 0; i < n; i += 8) {
+            u8 bits = 0;
+            for (int j = 0; j < 8; ++j)
+                bits = (bits << 1) | ((src[i + j] >> p) & 1);
+            front[off + i / 8] = bits;
+        }
+    }
+    _out(GDC_ACCESS_PAGE, gfx_display_page ^ 1);
+    return 0;
+}
+
 int pc98_native_present(void *ptr, const struct gfx2_rect *r)
 {
     struct pc98_planar_ctx *ctx = ptr;

@@ -128,6 +128,13 @@ int tri_transfer(struct trident_device *d, const struct tri_surface *src, u8 *sr
     if (!src_ram || dst_ram || dst != &d->mode.display || src->cpp != dst->cpp ||
         src->format != dst->format || !contains_rect(src, r) || !contains_rect(dst, r))
         return OS32_ERR_INVAL;
+    const u8 *p = src_ram + r->y * src->pitch + r->x * src->cpp;
+    return tri_front_rows(d, r, p, src->pitch);
+}
+
+int tri_front_rows(struct trident_device *d, const struct gfx2_rect *r, const u8 *p, u32 pitch)
+{
+    const struct tri_surface *dst = &d->mode.display;
     u32 limit = d->res->mapped_bytes;
     if (limit > d->res->decode_bytes) limit = d->res->decode_bytes;
     if (limit > d->declared_bytes) limit = d->declared_bytes;
@@ -136,7 +143,6 @@ int tri_transfer(struct trident_device *d, const struct tri_surface *src, u8 *sr
     if (rc) return rc;
     rc = trident_sync_bind(d);
     if (rc) return rc;
-    u8 *p = src_ram + r->y * src->pitch + r->x * src->cpp;
-    rc = gfxsync_write_rows(d->sync_ctx, r->x, r->y, r->w, r->h, p, src->pitch);
+    rc = gfxsync_write_rows(d->sync_ctx, r->x, r->y, r->w, r->h, p, pitch);
     return rc ? rc : gfxsync_flush(d->sync_ctx);
 }

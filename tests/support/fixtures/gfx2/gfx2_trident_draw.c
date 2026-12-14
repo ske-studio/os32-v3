@@ -598,6 +598,24 @@ void _start(void)
     if (gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw) || gfx2_surface_desc(draw, &desc) ||
         desc.pool != GFX2_POOL_SYSMEM || front[3] != 0xc4 ||
         mode_calls != modes || transfers != before) pc98_host_exit(4);
+    {
+        struct gfx2_adapter *adapter = gfx2_active();
+        void *ctx = adapter->head[0].binding.screen.ctx;
+        int y = resources.display.height - 1, x = resources.display.width - 1;
+        u8 *last = front + y * resources.display.pitch;
+        u8 span[] = {17, 23, 42};
+        u8 prior[2048];
+        kmemcpy(prior, last, x + 1);
+        kmemset(last, 0x55, x + 1);
+        if (adapter->v1->native_ops->front_row(ctx, 3, y, 3, span) ||
+            adapter->v1->native_ops->front_row(ctx, x, y, 1, span + 2))
+            pc98_host_exit(4);
+        for (int i = 0; i <= x; ++i)
+            if (last[i] != (i == x ? 42 : i >= 3 && i < 6 ? span[i-3] : 0x55))
+                pc98_host_exit(4);
+        kmemcpy(last, prior, x + 1);
+        before = transfers;
+    }
     u8 byte = 0xff;
     submit(a, gen, (GFX2_Op){.op=GFX2_OP_READBACK, .src=draw, .sx=3, .sw=1, .sh=1,
                              .pitch=1, .data=(u32)&byte});

@@ -154,7 +154,12 @@ static int check_native(void *ctx, const struct gfx2_exec *ex, u32 *how)
 }
 static int run_native(void *ctx, const struct gfx2_exec *ex, const struct native_changes *changed)
 { __builtin_trap(); }
-static struct native_ops ops={.check_native=check_native,.run_native=run_native,.native_mode=native_enum,.bind_screen=bscreen,.present=show,.rows=rows};
+static int front_row(void *ctx, int x, int y, u32 n, const void *in)
+{
+    __builtin_trap();
+}
+
+static struct native_ops ops={.check_native=check_native,.run_native=run_native,.native_mode=native_enum,.bind_screen=bscreen,.present=show, .front_row=front_row,.rows=rows};
 int direct;
 static u32 retirement;
 static int flip_req(void *ctx,u32 h,const struct gfx2_surf *s,u32 fl,u32 dl){return OS32_ERR_AGAIN;}

@@ -69,7 +69,18 @@ static int present(void *ctx, const struct gfx2_rect *r)
     return rc ? rc : gfxsync_flush(sync);
 }
 
+static int front_row(void *ctx, int x, int y, u32 n, const void *in)
+{
+    GfxSyncCtx *sync;
+    u32 mode;
+    if (gfx2_sync_get(gfx2_active(), 0, &sync, &mode))
+        return OS32_ERR_NOSYS;
+    int rc = gfxsync_write_rows(sync, x, y, n, 1, in, n);
+    return rc ? rc : gfxsync_flush(sync);
+}
+
 const struct native_ops pegc_native_ops = {
     .native_mode = native_mode, .bind_screen = bind_screen, .check_native = check_native,
-    .run_native = run_native, .rows = rows, .present = present
+    .run_native = run_native, .rows = rows, .present = present,
+    .front_row = front_row
 };

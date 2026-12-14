@@ -92,11 +92,16 @@ static int pattern_and_overlap(struct gfx2_adapter *a, u32 dst, u32 src)
     return 0;
 }
 
+static int planar_front_row(void *ctx, int x, int y, u32 n, const void *in)
+{
+    __builtin_trap();
+}
+
 static int planar_submission(void)
 {
     static const GfxMode mode = {.width=WIDTH, .height=HEIGHT, .format=GFX_FMT_PLANAR4};
     static const struct native_ops ops = {planar_mode, planar_bind, planar_check,
-                                          planar_fill, planar_rows, planar_present};
+                                          planar_fill, planar_rows, planar_present, .front_row=planar_front_row};
     v1.modes = &mode;
     v1.mode_count = 1;
     v1.native_ops = &ops;

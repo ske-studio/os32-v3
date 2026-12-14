@@ -130,8 +130,13 @@ static int connector(void *ctx,u32 i,GFX2_ConnectorInfo *out)
 { *out = (GFX2_ConnectorInfo){.possible_heads=1}; return 0; }
 static int change(void *ctx,u32 h,u32 mask,const GFX2_ModeInfo *m,const struct gfx2_surf *s)
 { check(!pending, "wait before physical change"); ++modes; return mode_error; }
+static int front_row(void *ctx, int x, int y, u32 n, const void *in)
+{
+    __builtin_trap();
+}
+
 static struct native_ops ops = {.native_mode=modes_for, .bind_screen=bind_model,
-    .check_native=unsupported, .rows=transfer, .present=show};
+    .check_native=unsupported, .rows=transfer, .present=show, .front_row=front_row};
 
 int check_caller_read_range(const struct caller_access *c, const void *src, u32 len)
 {
