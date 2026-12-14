@@ -13428,6 +13428,29 @@ mutations = [
  { id = "early_ready", config = "core", when = "after_build", replace = "tools/of_console/session.py", old = 'self.prompt_end = re.compile(prompt + rb"\Z")', new = 'self.prompt_end = re.compile(rb"(?s).\Z")', fail = "early ready" }]
 
 [[check]]
+id = "stage2"
+spec = { path = "docs/03_disk.md", section = "既設 HDD の第二段の保守" }
+subsystem = "fs"
+level = "L2"
+sources = ["lib/crc32_core.inc", "sdk/include/os32", "sys/fs/ext2/ext2.h", "sys/fs/ext2/ext2_layout.c", "sys/fs/ext2/ext2_layout.h", "sys/fs/pc98pt.c", "sys/fs/pc98pt.h", "sys/include/callconv.h", "sys/include/hdprep_plan_contract.h", "sys/include/ide_contract.h", "sys/include/inst_hdd_contract.h", "sys/include/inst_target.h", "sys/include/platform_hd_drive.h", "sys/include/platform_install_boot.h", "sys/include/types.h", "sys/kern/kstring.h", "sys/kern/kstring_c.c", "sys/platform/pc98/install_disk.c", "sys/platform/pc98/install_geometry.h", "sys/platform/pc98/install_plan.c", "sys/platform/pc98/install_target.c", "sys/platform/pc98/platform_install_layout.h", "tests/fs/install_replace.py", "tests/support/fixtures/input_policy/include/string.h", "tests/support/fixtures/install_replace/host.c", "tests/support/fixtures/install_replace/host.h", "tests/support/fixtures/install_replace/start.S", "tests/support/fixtures/stage2.c", "tools/mkpkg.py", "tools/ops/kernel_includes.py", "userland/shell/hdprep_plan.c", "userland/shell/hdprep_plan.h", "userland/system/inst_disk.c", "userland/system/inst_disk.h", "userland/system/inst_hdd.c", "userland/system/inst_hdd.h", "userland/system/install.c", "userland/system/install_recover.inc"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "install の更新・復元で LBA 2〜17 だけを書き、外部の退避物と識別記録を再読する。誤認・退避失敗なら書かず、各セクタと全域の読戻し不一致は失敗。途中失敗からも元の全バイトに戻る"
+limits = "qemu-i386 で IDE・VFS・キー入力は模擬。実媒体での起動と転送は NP21/W と Ra266 で受入"
+gates = ["push", "main"]
+mutations = [
+    { id = "stage2_range", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "ih_write_verify(api, INST_LOADER_LBA + off / IH_SECT, data + off)", new = "ih_write_verify(api, 1 + off / IH_SECT, data + off)", fail = "stage2 update lan" },
+    { id = "stage2_identity", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "if (!ih_memeq((const u8 *)&saved, (const u8 *)&id, sizeof(id)))", new = "if (0)", fail = "stage2 restore serial" },
+    { id = "stage2_crc", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "if (restore) id.crc = stage2_crc(data);", new = "if (restore) id.crc = saved.crc;", fail = "stage2 restore id-8" },
+    { id = "stage2_backup", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "(!restore && !ih_memeq(data, check, INST_LOADER_MAX))", new = "0", fail = "stage2 update corrupt" },
+    { id = "stage2_restore", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "if (restore) id.crc = stage2_crc(data);", new = "if (restore) { id.crc = stage2_crc(data); data[0] ^= 1; }", fail = "stage2 restore ok" },
+    { id = "stage2_sector", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "return ih_memeq(buf, ih_back, IH_SECT) ? 0 : -1;", new = "return 0;", fail = "stage2 update sector" },
+    { id = "stage2_final", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "!ih_memeq(check, data, INST_LOADER_MAX)", new = "0", fail = "stage2 update final" },
+    { id = "stage2_overlap", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "start < INST_LOADER_LBA + INST_LOADER_MAX / IH_SECT", new = "0", fail = "stage2 update overlap" },
+]
+
+[[check]]
 id = "install_replace"
 x86_seconds = { pc98 = 58 }
 spec = { path = "docs/KAPI_SPEC.md", section = "HDD の全体置換 (v94)" }
@@ -13931,11 +13954,12 @@ sources = ["make:images/os32_boot.d88", "boot/boot_main.c", "boot/ext2_mini.c", 
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "2HD 実測予算と HDD リンク値が一致し、低位・高位への全量読込み、展開、失敗時の停止を確認"
+expect = "救済 FD の第二段が 1〜8192 B で実体と一致し、2HD 実測予算と HDD リンク値が一致。旧上限を含む低位・高位への全量読込み、展開、失敗時の停止を確認"
 limits = "BIOS と I/O ポートは模擬。シェルの空きページ数と冷間起動は実機受入"
 gates = ["push", "main"]
 weekly_only = ["pc98"]
 mutations = [
+    { id = "hdd_stage2_mismatch", config = "pc98", when = "after_build", append = "boot/loader_hdd.bin", fail = "rescue FD stage 2 length or contents" },
     { id = "hdd_fd_reserve", config = "pc98", when = "after_build", replace = "tools/mkfat12.py", old = "free + (occupied - reserve) * cluster_bytes", new = "free + occupied * cluster_bytes", fail = "linked 2HD budget" },
     { id = "hdd_budget_equal", config = "pc98", when = "after_build", replace = "boot/ext2_mini.c", old = "file_size > hdd_image_capacity(LAYOUT_MEM_BOOT_STAGING_SIZE)", new = "file_size >= hdd_image_capacity(LAYOUT_MEM_BOOT_STAGING_SIZE)", fail = "HDD boundary or copy" },
     { id = "hdd_copy_sector_slack", config = "pc98", when = "after_build", replace = "boot/ext2_mini.c", old = "i < (int)copy_len", new = "i < EXT2_BLOCK_SIZE", fail = "HDD boundary or copy" }]

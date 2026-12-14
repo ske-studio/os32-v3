@@ -556,8 +556,19 @@ int __cdecl main(int argc, char **argv, KernelAPI *api)
         return recover_settings_main(&rops, drive,
                                      str_eq(argv[1], "--revert-settings"));
     }
-    (void)argc;
-    (void)argv;
+    /* 保守の引数が不正でも通常のインストールへ進めない。 */
+    if (argc >= 2 && argv && argv[1] && str_eq(argv[1], "--stage2")) {
+#ifdef PLATFORM_HAS_STAGE2_MAINTENANCE
+        if (argc == 4 && argv[2] && str_eq(argv[2], INST_DEV) && argv[3]) {
+            if (str_eq(argv[3], "update")) return platform_install_stage2(api, 0);
+            if (str_eq(argv[3], "restore")) return platform_install_stage2(api, 1);
+        }
+        api->kprintf(ATTR_RED, "%s", "Usage: install --stage2 hd0 update|restore\n");
+#else
+        api->kprintf(ATTR_RED, "%s", "Stage 2 maintenance is unavailable.\n");
+#endif
+        return 1;
+    }
 
     api->kprintf(ATTR_CYAN, "%s", "\n========================================\n");
     api->kprintf(ATTR_CYAN, "%s", "      OS32 HDD Installer v5.0        \n");

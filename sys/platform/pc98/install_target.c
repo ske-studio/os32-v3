@@ -3,6 +3,7 @@
 #include "install_geometry.h"
 
 #include "sys/include/ide_contract.h"
+#include "lib/crc32_core.inc"
 
 int platform_install_identify(KernelAPI *api)
 {
@@ -108,6 +109,151 @@ static int ih_write_verify(KernelAPI *api, u32 lba, const u8 *buf)
     if (rc == 0) rc = api->ide_read_sector(INST_DRIVE, lba, ih_back);
     if (rc != 0) return rc;
     return ih_memeq(buf, ih_back, IH_SECT) ? 0 : -1;
+}
+
+/* 既設の hd0 専用。通常の install の umount・ERASE・format は通さない。 */
+#define STAGE2_HOST   "/host"
+#define STAGE2_BACKUP STAGE2_HOST "/stage2.bin"
+#define STAGE2_RECORD STAGE2_HOST "/stage2.id"
+
+typedef struct {
+    u32 drive, sectors, crc;
+    char serial[IDE_SERIAL_LEN];
+} Stage2Record;
+
+static u32 stage2_crc(const u8 *data)
+{
+    return crc32_core_final(crc32_core_update(CRC32_INIT, data, INST_LOADER_MAX));
+}
+
+static int stage2_target(KernelAPI *api, IdeInfo *info)
+{
+    const char *dev = api->vfs_devname("/");
+    unsigned long start, len;
+
+    if (!dev || !target_streq(dev, "fd0") ||
+        api->ide_write_sectors(INST_DRIVE, 0, 0, NULL) != 0)
+        return -1;
+    dev = api->vfs_devname(STAGE2_HOST);
+    /* LAN SerialFS も VFS の登録名は COM1。 */
+    if (!dev || (!target_streq(dev, "hostdrv") && !target_streq(dev, "COM1")))
+        return -1;
+    api->ide_init();
+    if (!api->ide_drive_present(INST_DRIVE) ||
+        api->ide_identify(INST_DRIVE, info) != 0 || !info->serial[0] ||
+        info->phys_sector_size != IH_SECT || !info->total_sectors)
+        return -1;
+
+    /* 起動時と同じ IPL の H/S で OS32 区画を読む。重なりを許さない。 */
+    if (api->ide_read_sector(INST_DRIVE, 0, ih_lba0) != 0 ||
+        api->ide_read_sector(INST_DRIVE, PC98PT_LBA, ih_lba1) != 0 ||
+        pc98pt_count_used(ih_lba1) != 1 ||
+        pc98pt_find_os32(ih_lba1, ih_lba0[INST_IPL_OFF_HEADS], ih_lba0[INST_IPL_OFF_SPT],
+                         info->total_sectors, NULL, &start, &len) != PC98PT_OK ||
+        start < INST_LOADER_LBA + INST_LOADER_MAX / IH_SECT)
+        return -1;
+    api->kprintf(ATTR_WHITE, "hd0 LBA 2..17: %s serial=%s sectors=%u\n",
+                 info->model, info->serial, info->total_sectors);
+    return 0;
+}
+
+static int stage2_read_disk(KernelAPI *api, u8 *data)
+{
+    for (u32 off = 0; off < INST_LOADER_MAX; off += IH_SECT)
+        if (api->ide_read_sector(INST_DRIVE, INST_LOADER_LBA + off / IH_SECT, data + off))
+            return -1;
+    return 0;
+}
+
+static int stage2_read_file(KernelAPI *api, const char *path, void *buf, u32 size, int pad)
+{
+    OS32_Stat st;
+    if (api->sys_stat(path, &st) != 0 || (st.st_mode & OS_S_IFMT) != OS_S_IFREG ||
+        !st.st_size || st.st_size > size || (!pad && st.st_size != size))
+        return -1;
+    int fd = api->sys_open(path, KAPI_O_RDONLY);
+    if (fd < 0) return -1;
+    int n = api->sys_read(fd, buf, st.st_size);
+    api->sys_close(fd);
+    if (n < 0 || (u32)n != st.st_size) return -1;
+    for (u32 i = st.st_size; i < size; i++) ((u8 *)buf)[i] = 0;
+    return 0;
+}
+
+static int stage2_save(KernelAPI *api, const char *path, const void *data, u32 size)
+{
+    int fd = api->sys_open(path, KAPI_O_WRONLY | KAPI_O_CREAT);
+    if (fd < 0) return -1;
+    int n = api->sys_write(fd, data, size);
+    api->sys_close(fd);
+    return n == (int)size ? 0 : -1;
+}
+
+static int stage2_backup(KernelAPI *api, const IdeInfo *info, u8 *data, u8 *check, int restore)
+{
+    Stage2Record id = {.drive = INST_DRIVE, .sectors = info->total_sectors}, saved;
+    for (int i = 0; i < IDE_SERIAL_LEN; i++) id.serial[i] = info->serial[i];
+    if (!restore) {
+        OS32_Stat st;
+        /* 途中で止まった回の控えも上書きしない。 */
+        if (api->sys_stat(STAGE2_BACKUP, &st) != OS32_ERR_NOTFOUND ||
+            api->sys_stat(STAGE2_RECORD, &st) != OS32_ERR_NOTFOUND ||
+            stage2_read_disk(api, check) != 0)
+            return -1;
+        id.crc = stage2_crc(check);
+        if (stage2_save(api, STAGE2_BACKUP, check, INST_LOADER_MAX) ||
+            stage2_save(api, STAGE2_RECORD, &id, sizeof(id)))
+            return -1;
+    }
+    if (stage2_read_file(api, STAGE2_BACKUP, data, INST_LOADER_MAX, 0) ||
+        stage2_read_file(api, STAGE2_RECORD, &saved, sizeof(saved), 0) ||
+        (!restore && !ih_memeq(data, check, INST_LOADER_MAX)))
+        return -1;
+    /* 復元時は書きかけの第二段を識別に使わない。 */
+    if (restore) id.crc = stage2_crc(data);
+    if (!ih_memeq((const u8 *)&saved, (const u8 *)&id, sizeof(id))) return -1;
+    api->kprintf(ATTR_WHITE, STAGE2_BACKUP " + " STAGE2_RECORD " verified, old CRC32=%08x\n", id.crc);
+    return 0;
+}
+
+int platform_install_stage2(KernelAPI *api, int restore)
+{
+    static u8 data[INST_LOADER_MAX], check[INST_LOADER_MAX];
+    IdeInfo info;
+
+    if (stage2_target(api, &info)) {
+        api->kprintf(ATTR_RED, "%s", "Need foreground rescue FD, external /host and OS32 hd0.\n");
+        return 1;
+    }
+    if (stage2_backup(api, &info, data, check, restore)) {
+        api->kprintf(ATTR_RED, "%s", "Backup or identity check failed. No HDD write.\n");
+        return 1;
+    }
+    if (!restore) {
+        if (stage2_read_file(api, SRC_LOADER_H, data, INST_LOADER_MAX, 1)) {
+            api->kprintf(ATTR_RED, "%s", "Invalid " SRC_LOADER_H ". No HDD write.\n");
+            return 1;
+        }
+        api->kprintf(ATTR_WHITE, "New CRC32=%08x. To undo: install --stage2 hd0 restore\n",
+                     stage2_crc(data));
+    }
+    api->kprintf(ATTR_YELLOW, "%s hd0 LBA 2..17 after approval? [y/N] ",
+                 restore ? "Restore" : "Update");
+    int key = inst_hdd_getkey(api);
+    if (key != 'y' && key != 'Y') {
+        api->kprintf(ATTR_WHITE, "%s", "Cancelled. No HDD write.\n");
+        return 1;
+    }
+    for (u32 off = 0; off < INST_LOADER_MAX; off += IH_SECT)
+        if (ih_write_verify(api, INST_LOADER_LBA + off / IH_SECT, data + off))
+            goto failed;
+    if (stage2_read_disk(api, check) || !ih_memeq(check, data, INST_LOADER_MAX))
+        goto failed;
+    api->kprintf(ATTR_GREEN, "Stage 2 verified, CRC32=%08x\n", stage2_crc(check));
+    return 0;
+failed:
+    api->kprintf(ATTR_RED, "%s", "INCOMPLETE. Keep rescue FD and backup. Use --stage2 hd0 restore.\n");
+    return 1;
 }
 
 static void ih_refused_after_umount(KernelAPI *api)

@@ -1,0 +1,120 @@
+/* Run the actual installer entry against a disposable sector image and files. */
+#include "ls.h"
+#include "install_replace/host.h"
+#include "ide_contract.h"
+#include "userland/system/inst_hdd.h"
+
+int install(int argc, char **argv, KernelAPI *api);
+int os32_ls(const char *path, DirCallback cb, void *ctx) { abort(); }
+
+static const char *fault;
+static int disk, writes, confirmed, authorized, rereads;
+static int is(const char *s) { return !strcmp(fault, s); }
+
+static void capture(u8 attr, const char *fmt, ...)
+{
+    va_list args;
+    va_start(args, fmt);
+    print_args(fmt, args);
+    va_end(args);
+}
+
+static int key(void)
+{
+    confirmed = !is("cancel");
+    return confirmed ? 'y' : 'n';
+}
+
+static void init(void) {}
+static int present(int drive) { return drive == 0; }
+static int identify(int drive, void *buf)
+{
+    IdeInfo *info = buf;
+    if (drive) abort();
+    *info = (IdeInfo){.phys_sector_size = is("sasi") ? 256 : 512,
+                      .total_sectors = is("capacity") ? 4097 : 4096};
+    kstrcpy(info->serial, is("blank") ? "" : is("serial") ? "ATA-2" : "ATA-1");
+    return 0;
+}
+
+static int probe(int drive, u32 lba, u32 count, const void *p)
+{
+    if (drive || lba || count || p) abort();
+    authorized = !is("denied");
+    return authorized ? 0 : -1;
+}
+
+static int read_sector(int drive, u32 lba, void *p)
+{
+    if (drive || lba >= 4096 || lseek(disk, lba*512, 0) < 0 || read(disk, p, 512) != 512)
+        abort();
+    if (!writes && lba == 5 && is("read")) return -1;
+    if (writes) {
+        rereads++;
+        if ((is("sector") && rereads == 4) || (is("final") && rereads == 32))
+            ((u8 *)p)[511] ^= 1;
+    }
+    return 0;
+}
+
+static int write_sector(int drive, u32 lba, const void *p)
+{
+    if (!authorized || !confirmed || drive || lba < 2 || lba > 17 || lba != 2 + writes ||
+        rereads != writes) abort();
+    if (is("partial") && lba == 6) return -1;
+    if (lseek(disk, lba*512, 0) < 0 || write(disk, p, 512) != 512) abort();
+    writes++;
+    return 0;
+}
+
+static const char *devname(const char *path)
+{
+    if (!strcmp(path, "/")) return is("hdd") ? "hd0" : "fd0";
+    if (strcmp(path, "/host")) abort();
+    return is("local") ? "hd0" : is("lan") ? "COM1" : "hostdrv";
+}
+
+static int stat_file(const char *path, OS32_Stat *st)
+{
+    int size = file_size(path+1);
+    if (size < 0) return OS32_ERR_NOTFOUND;
+    *st = (OS32_Stat){.st_mode=OS_S_IFREG, .st_size=size};
+    return 0;
+}
+
+static int open_file(const char *path, int mode)
+{
+    if (!mode) return open_file_host(path+1, HOST_RDONLY);
+    if (strcmp(path, "/host/stage2.bin") && strcmp(path, "/host/stage2.id")) abort();
+    return is("readonly") ? -1 : open_file_host(path+1, HOST_OUTPUT);
+}
+
+static int save(int fd, const void *p, u32 n)
+{
+    return write(fd, p, is("short") ? n-1 : n);
+}
+
+static int load(int fd, void *p, u32 n)
+{
+    int got = read(fd, p, n);
+    if (is("corrupt") && got == 8192) ((u8 *)p)[0] ^= 1;
+    return got;
+}
+
+static void close_file(int fd) { if (close(fd)) abort(); }
+
+int main(int argc, char **argv)
+{
+    KernelAPI api = {.kprintf=capture, .kbd_trygetchar=key, .vfs_devname=devname,
+        .ide_init=init, .ide_drive_present=present, .ide_identify=identify,
+        .ide_read_sector=read_sector, .ide_write_sector=write_sector, .ide_write_sectors=probe,
+        .sys_stat=stat_file, .sys_open=open_file, .sys_read=load, .sys_write=save,
+        .sys_close=close_file};
+    fault = argv[1];
+    disk = open_file_host("disk", 2);
+    if (disk < 0) abort();
+    int rc = install(argc-2, argv+2, &api);
+    if (!rc && (writes != 16 || rereads != 32)) abort();
+    if (close(disk)) abort();
+    return rc;
+}

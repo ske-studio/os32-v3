@@ -118,6 +118,9 @@ def build(config):
 def verify(config):
     fd = Path('images/os32_boot.img')
     files, free, _ = fat12_files(fd)
+    loader = Path('boot/loader_hdd.bin').read_bytes()
+    if not 0 < len(loader) <= 16*512 or files.get('/SYS/LOADER_H.BIN') != loader:
+        raise Failure('rescue FD stage 2 length or contents')
     image = files['/VMKRNL.LZ4']
     bps, spc = struct.unpack_from('<HB', fd.read_bytes(), 11)
     cluster = bps * spc

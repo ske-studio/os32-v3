@@ -32,6 +32,7 @@ typedef struct {
 } HdprepPlan;
 
 #define INST_IPL_MAX        512UL
+#define PLATFORM_HAS_STAGE2_MAINTENANCE 1
 #define INST_LOADER_LBA     2UL
 /* boot/boot_hdd.asm は LBA 2 から 16 セクタ読む (tools/nhd_deploy.py の
  * LOADER_MAX_SECTORS と同じ) */

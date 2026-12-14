@@ -28,6 +28,9 @@ int platform_install_partition(KernelAPI *api, const InstTarget *target);
 
 int platform_install_check_media(KernelAPI *api, const u32 *sizes, u32 kernel_len);
 int platform_install_identify(KernelAPI *api);
+#ifdef PLATFORM_HAS_STAGE2_MAINTENANCE
+int platform_install_stage2(KernelAPI *api, int restore);
+#endif
 /* The machine lists required assets in matching directory/package order and
  * chooses deployment before copying or after destination verification. */
 extern const char *const platform_boot_paths[PLATFORM_BOOT_COUNT];
