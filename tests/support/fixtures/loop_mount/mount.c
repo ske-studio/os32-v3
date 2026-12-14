@@ -242,7 +242,7 @@ int probe(void)
     dev_bind_raw_disk(1, &other);
     u32 untouched = 123;
     if (dev_register(&other) || vfs_mount("/", "hd1", "ext2") ||
-        ext2_hd0_root_lba(&untouched) != VFS_ERR_NOMOUNT || untouched != 123) return 42;
+        ext2_hd0_root_lba(&untouched) != VFS_ERR_NOMOUNT || untouched != 123) return 43;
     return 0;
 #endif
 #ifdef BACKING_PROBE
@@ -300,10 +300,10 @@ int probe(void)
     }
     u32 base = 123;
     if (ext2_hd0_root_lba(&base) != VFS_ERR_NOMOUNT || base != 123 ||
-        vfs_umount_checked("/hd0") || vfs_mount("/", "hd0", "ext2")) return 42;
+        vfs_umount_checked("/hd0") || vfs_mount("/", "hd0", "ext2")) return 43;
     /* Changing the table after mount must not change the reported base. */
     disk[1][PC98PT_OFF_SCYL] = 2;
-    if (ext2_hd0_root_lba(&base) || base != 32) return 42;
+    if (ext2_hd0_root_lba(&base) || base != 32) return 43;
     return 0;
 }
 
