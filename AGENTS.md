@@ -24,7 +24,7 @@ Use the WSL toolchain described in [INSTALL.md](INSTALL.md): i386-elf GCC, NASM,
 - Run one registered check with `python3 -B -m tests.infra.ci run --check <id>`. Add `--mutate` to exercise its registered mutations.
 - `make math_test`: build an individual guest test.
 
-Run images in NP21/W. Stop the emulator before `make deploy-kernel`, then restart it. See [docs/08_build.md](docs/08_build.md) for deployment details.
+Running images in NP21/W and deploying to the NHD are the PM's (see 判断の基準); propose them in the report. See [docs/08_build.md](docs/08_build.md) for deployment details.
 
 ## Worktree Environment (Codex implementers)
 
@@ -64,7 +64,7 @@ Follow the verification stage table in [ROLES §0](docs/tasks/agents/ROLES.md) a
 
 ## Commit & Pull Request Guidelines
 
-Use focused Conventional Commits, matching history: `fix(exec): ...`, `feat(deploy): ...`, or `docs: ...`. For review, describe the problem, resulting behavior, relevant issues, and validation; include screenshots for visible changes.
+Implementers do not commit; the PM writes commits (see 判断の基準). Commit subjects follow the history: a Japanese summary naming the area and stage, the change, who wrote it, and the checks run. For review, describe the problem, resulting behavior, relevant issues, and validation; include screenshots for visible changes.
 
 ## Task Playbooks
 
