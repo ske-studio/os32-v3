@@ -26,6 +26,7 @@ int gfx2_caller_get(struct gfx2_caller *c)
 { c->as = current; c->owner = current->owner; c->app_id = 1; return 0; }
 struct gfx2_surf *gfx2_surf_get(u32 sid, u32 owner, int *rc)
 {
+    if (sid == gfx2_surfs[2].sid && sid) return &gfx2_surfs[2];
     if (sid != surf.sid || (owner != surf.owner && !(surf.flags & GFX2_SF_ALIAS))) {
         *rc = OS32_ERR_INVAL; return 0;
     }

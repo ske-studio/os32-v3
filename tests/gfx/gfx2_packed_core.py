@@ -9,7 +9,7 @@ from tests.support.gfx2_host import main, run_cases, settle
 UNITS = [
     "sys/hal/gfx/gfx_present.c", "sys/hal/gfx/gfx_dirty.c", "sys/hal/gfx/gfx_scroll.c",
     *[f"sys/hal/gfx/v2/{name}.c" for name in (
-        "session", "surface", "enum", "display", "session_palette", "draw_bind", "layer_head", "layer_present", "cursor_blend", "draw_dirty",
+        "session", "surface", "enum", "display", "session_palette", "draw_bind", "layer_head", "layer_direct", "layer_present", "cursor_blend", "draw_dirty",
         "owner_release", "modeset", "v1_bridge", "lock", "palette_state", "submit", "transfer_rows", "extended_2d", "plan_actual", "format", "sw_fill", "sw_copy", "sw_mono", "sw_ckey", "sw_rop", "sw_readback", "sw_hostdata",
         "sw_table", "sw_line", "sw_stretch", "sw_alpha", "sw_rop4", "extended", "video_caps", "video_ext", "video_plan", "video_upload", "video_blit", "video_sample", "window_copy")],
     "lib/divdi3.c", "sys/kern/exec/appslot.c", "sys/kern/kstring_c.c",

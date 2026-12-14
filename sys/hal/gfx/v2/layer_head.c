@@ -226,7 +226,12 @@ void gfx2_layer_owner_exit(u32 owner)
         struct gfx2_adapter *a = &gfx2_adapters[i];
         for (u32 j = 0; j < a->heads; ++j) {
             struct layer_head *h = a->head[j].binding.layers;
-            if (!h || h->cursor_owner != owner) continue;
+            if (!h) continue;
+            if (h->locked_surf && h->locked_surf->staging_owner == owner) {
+                h->locked_surf = NULL;
+                h->locked.nheads = 0;
+            }
+            if (h->cursor_owner != owner) continue;
             struct layer_pages old = h->current[1].cursor;
             if (a->state == GFX2_AD_OK &&
                 layer_set(h, 1, &(struct layer_candidate){0}, GFX2_RELEASE_DL)) continue;
@@ -235,4 +240,29 @@ void gfx2_layer_owner_exit(u32 owner)
             pages_free(&old);
         }
     }
+}
+
+static __attribute__((noinline)) int overlaps(const struct gfx2_surf *s, const struct gfx2_surf *scan)
+{
+    if (!scan || s->pool != scan->pool || s->adapter != scan->adapter) return 0;
+    if (s->pool == GFX2_POOL_GART) return s == scan;
+    unsigned long long x = s->pool == GFX2_POOL_VRAM ? s->gpu_off : (uptr)s->kva;
+    unsigned long long y = scan->pool == GFX2_POOL_VRAM ? scan->gpu_off : (uptr)scan->kva;
+    return x < y + scan->bytes && y < x + s->bytes;
+}
+
+int layer_scan_head(struct gfx2_adapter *a, const struct gfx2_surf *s, u32 except, u32 *head)
+{
+    for (u32 i = 0; i < a->heads; ++i) {
+        if (i == except) continue;
+        const struct gfx2_head *h = &a->head[i];
+        const struct gfx2_surf *scan = h->scan_sid ? &gfx2_surfs[h->scan_sid % GFX2_MAX_SURFACES]
+            : gfx2_find_alias(a->index, i, GFX2_ROLE_DISPLAY);
+        if (overlaps(s, scan) ||
+            (h->pend_sid && overlaps(s, &gfx2_surfs[h->pend_sid % GFX2_MAX_SURFACES]))) {
+            *head = i;
+            return 1;
+        }
+    }
+    return 0;
 }

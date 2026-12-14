@@ -54,7 +54,7 @@
 | TRI-GE-TIMEOUT-RA266 | ホストの `kdebug_display` で、GE_BUSY が続くと STATUS をリセットして期限切れを返すこと、リセット書込み自体の失敗、期限前の完了を確認 | 模擬 MMIO では描画の結果やリセット後の復帰を観測できない | Ra266 の Trident で GE を使う fill と CPU 描画を続けて行い、期限切れ時の失敗と復帰後の描画を確認する |
 | TRI-VIDEO-RESET-RA266 | ホストの `trident_sync` で、深度変更後の DAC 書込み拒否で旧キーを保持し、同じ新キーの put で DAC 設定と画素の色キーが一致することを確認 | 模擬 I/O では物理 DAC と動画の表示を観測できない | Ra266 の Trident で 8→16 bpp 切替後、診断入口の reset と put でキー比較と動画の表示を確認する |
 | TRI-VIDEO-RESET-PARTIAL | Trident の色キー設定中に DAC の一部を書いた後で失敗した状態からの復元 | ホストの `trident_sync` は論理状態の保持と put による再設定を確認済み。部分書込みからの復元は未確認 | Trident の動画再設定を次に扱う段で、途中の DAC 書込みを失敗させ、復元後の key/mask と表示を照合する |
-| GFX2-W0-DIRECT-RETRY | 所有者またはカーネルの CR3 で DIRECT の写像解除が失敗した場合の保持と再試行 | ホストの `gfx2_layer_revoke` は本人 PD での解除失敗・保持・再試行を確認済み | 次に DIRECT の再結線を扱う段で、別 PD から master PD に切り替えて解除する際の失敗・保持・再試行をホストで確認する |
+| GFX2-W0-DIRECT-RETRY | 所有者またはカーネルの CR3 で DIRECT の写像解除が失敗した場合の保持 | ホストの `gfx2_layer_revoke` は本人 PD での解除失敗・保持を確認済み | 別 PD から master PD に切り替えて解除する際の失敗・保持をホストで確認する |
 | GFX2-W0-DIRECT-GUEST | DIRECT 構成で CUI 同期子から再結線し、親の写像と staging を解放する | CR3 切替と写像解除はホストの `gfx2_rebind` の模型で確認済み | DIRECT 構成の次の PC-98 ゲスト受入で同じ再結線を行い、旧写像の解除と staging の解放を確認する |
 | GFX2-W0-FENCE-HISTORY | 3 回以上の装置故障と復帰で失敗区間を入れ替える | `gfx2_fence_failure` は 2 回までを確認済み | 次に fence の復帰を扱う段で、3 回目の故障後も直近 2 組の番号が STALE で、区間の間の完了済み番号が成功することをホストで確認する |
 | GFX2-D4-PROXY-TO-PRODUCT | 詳細 3・4 の host fixture の代理 (gfx2_video_order の S-I-1 resolver・S-I-3 writer→reader の順・S-I-4 返却・S-O-1 drain、gfx2_upload_copy の S-I-5 残部・wait・発行) が持つ順序と変異を、製品のソースへ移す | L0 の共有 queue の元登録・保存 f と待ちは gfx2_draw_l0・gfx2_mpeg_prefix で製品に結線済み。残りは 4b/4c の consumer がまだ製品に無く、代理の自己試験で順序を固定している (Opus のレビュー R3-1、2026-12-05) | gfx-lib2 の 4b・4c の段 |

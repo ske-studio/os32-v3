@@ -114,7 +114,8 @@ static void check_lock(u32 a, u32 display, u32 sid, u32 target)
     if (sid == display && gfx2_screen_surface(a, 0, GFX2_ROLE_DISPLAY, &restored) != OS32_ERR_INVAL)
         pc98_host_exit(12);
     fail_unmap = 0;
-    if (gfx2_unlock(sid)) pc98_host_exit(12);
+    /* Reset the retained mapping before the next fixture case. */
+    if (gfx2_lock_revoke(&gfx2_surfs[sid % GFX2_MAX_SURFACES])) pc98_host_exit(12);
 }
 
 static const u8 pixel_pattern[2][12] = {{1,2,3,4,5,6,7,8}, {10,11,12,13,14,15,16,17}};

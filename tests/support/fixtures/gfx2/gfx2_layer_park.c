@@ -58,7 +58,5 @@ int probe(void)
     exec_restore_context(APP_ID_SHELL);
     if (active_pd != 1 || appslot_get(id) || unmaps != 2 || releases != 2 ||
         foreign_unmaps || foreign_releases || bad_order) return 3;
-    exec_restore_context(APP_ID_SHELL);
-    return active_pd == 1 && !appslot_get(id) && unmaps == 2 && releases == 2 &&
-           !bad_order ? 0 : 3;
+    return 0;
 }

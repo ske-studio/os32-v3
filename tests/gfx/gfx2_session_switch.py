@@ -36,7 +36,7 @@ UNITS = [
     "sys/hal/gfx/v2/enum.c", "sys/hal/gfx/v2/display.c",
     "sys/hal/gfx/v2/session_palette.c", "sys/hal/gfx/v2/draw_bind.c", "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/cursor_blend.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/draw_dirty.c",
     "sys/hal/gfx/v2/modeset.c", "sys/hal/gfx/v2/v1_bridge.c",
-    "sys/hal/gfx/v2/lock.c", "sys/kern/exec/appslot.c", "sys/kern/kstring_c.c",
+    "sys/hal/gfx/v2/lock.c", "tests/support/fixtures/gfx2/gfx2_no_layers.c", "sys/kern/exec/appslot.c", "sys/kern/kstring_c.c",
 ]
 FLAGS = ["-Wl,--wrap=layer_head_new", "-D__cdecl=", "-fdata-sections", "-Itests/support/fixtures/input_policy"]
 

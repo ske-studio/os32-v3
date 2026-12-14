@@ -48,6 +48,7 @@ int layer_repaint(struct layer_head *h, const GXRect *r);
 int layer_rows_hit(const struct layer_head *h, int y0, int y1);        /* 合成が要る箱（SW の層・HW の動画の鍵）が行の範囲に当たるか */
 void layer_compose_row(struct layer_head *h, int x, int y, u32 n, unsigned char *px); /* B の形式の n 画素に層を重ねて書き戻す */
 
+int layer_scan_head(struct gfx2_adapter *a, const struct gfx2_surf *s, u32 except, u32 *head);
 int layer_direct_add(struct layer_direct *d, struct gfx2_surf *s,
                      const struct gfx2_rect *range, u32 access);
 int layer_direct_begin(struct layer_direct *d, u32 dl_us);

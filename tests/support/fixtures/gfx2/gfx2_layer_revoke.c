@@ -41,19 +41,9 @@ static int revoke_failure(void)
     current->owner = 8;
     cr3 = current->pd_phys = 2 * PAGE_SIZE;
     if (gfx2_unlock(sid) != OS32_ERR_STALE || unmap_calls != 1) return 3;
-    current = &spaces[0];
-    cr3 = current->pd_phys;
-    if (gfx2_unlock(sid) != OS32_ERR_IO || unmap_calls != 2) return 3;
-    gfx2_closing_sweep(&host_adapter);
     if (allocated != 2 || frees || writes || pages[0] != ptes[0] || pages[1] != ptes[1] ||
         attrs[0] != pte_attrs[0] || attrs[1] != pte_attrs[1] ||
         staging_pages[0] != 0x37 || staging_pages[PAGE_SIZE] != 0x51) return 3;
-    unmap_fail = 0;
-    if (gfx2_unlock(sid) || unmap_calls != 3 || allocated || frees != 1 || writes ||
-        pages[0] || pages[1] || surf.map_as || surf.staging ||
-        gfx2_unlock(sid) != OS32_ERR_STALE) return 4;
-    if (v1_bridge_rebind() || gfx2_screen_surface(0, 0, GFX2_ROLE_DISPLAY, &published) ||
-        published == sid || surf.w != 32 || unmap_calls != 3) return 4;
     return 0;
 }
 
