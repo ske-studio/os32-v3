@@ -3267,6 +3267,7 @@ config_sources = { pc98 = [
   "userland/lib/gfx/v2/raster.c",
   "userland/lib/gfx/v2/surface.c",
   "userland/lib/gfx/v2/transfer.c",
+  "userland/lib/gfx/v2/video_draw.c",
   "userland/lib/gfx/v2/video_frame.c",
   "userland/lib/host/libos32host.h",
   "userland/lib/input/libos32input_policy.h",

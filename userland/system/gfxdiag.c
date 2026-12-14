@@ -1,6 +1,6 @@
 /* GFX_LIB2_D8 §5. Both machines use INDEX8 transfers and head zero. */
 #include "os32api.h"
-#include "os32_gfx2_draw.h"
+#include "os32_gfx2_video.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -100,8 +100,135 @@ static int mode(GX *g, u32 a, u32 fmt, u32 home)
     return 0;
 }
 
+static const char *stage = "enter";
+
+static int video_caps(u32 a, u32 ag)
+{
+    u32 codes[47] = {GFX2_EXT_VIDEO_UPLOAD, GFX2_EXT_VIDEO_BLIT};
+    int n = 2, hw = 0, bad = 0;
+    for (int f = 1; f <= 5; f++) {
+        codes[n++] = GFX2_VIDEO_CAP(GFX2_VIDEO_OP_UPLOAD, f, 0);
+        for (int k = 0; k <= 3; k++) {
+            u32 op = k ? GFX2_VIDEO_OP_BLIT : GFX2_VIDEO_OP_CONVERT;
+            codes[n++] = GFX2_VIDEO_CAP(op, f, k);
+            codes[n++] = GFX2_VIDEO_CAP(op, f, k) + GFX2_VIDEO_CAP_CORRECT;
+        }
+    }
+    for (int i = 0; i < n; i++) {
+        GFX2_ExtCaps c;
+        int rc = api->gfx2_ext_caps(a, ag, codes[i], &c);
+        if (rc) return rc;
+        if (i >= 2 && c.hw == 1) hw++;
+        if (c.now_sw != 1 || c.exact != 1) bad = 1;
+    }
+    char line[48];
+    snprintf(line, sizeof(line), "gfxdiag video caps hw=%d\n", hw);
+    print(line);
+    return bad;
+}
+
+static int video_column(GX *g, GXSurface *screen, GFX2_VideoFrame frame, const u32 *ref)
+{
+    u8 data[256];
+    int f = frame.fmt, x = 16 + (f - 1) * 48;
+    GFX2_VideoUpload up = {.check = 1, .f = frame};
+    u32 base = (u32)data;
+    if (f <= 2) {
+        int swap = f == GFX2_VIDEO_FMT_UYVY;
+        for (int i = 0; i < 256; i += 4) {
+            int white = i % 32 >= 16;
+            data[i + swap] = data[i + 2 + swap] = white ? 235 : 81;
+            data[i + 1 - swap] = white ? 128 : 90;
+            data[i + 3 - swap] = white ? 128 : 240;
+        }
+        up.in[0] = (GFX2_VideoInput){base, 0, 32, 256};
+    } else {
+        int nv = f == GFX2_VIDEO_FMT_NV12, vu = f == GFX2_VIDEO_FMT_YV12;
+        for (int i = 0; i < 128; i++) data[i] = i % 16 < 8 ? 81 : 235;
+        for (int i = 0; i < 32; i++) {
+            data[128 + (nv ? 2*i : i)] = i % 8 < 4 ? (vu ? 240 : 90) : 128;
+            data[128 + (nv ? 2*i+1 : i+32)] = i % 8 < 4 ? (vu ? 90 : 240) : 128;
+        }
+        up.in[0] = (GFX2_VideoInput){base, 0, 16, 128};
+        up.in[1] = (GFX2_VideoInput){base + 128, 0, nv ? 16 : 8, nv ? 64 : 32};
+        if (!nv) up.in[2] = (GFX2_VideoInput){base + 160, 0, 8, 32};
+    }
+    stage = "upload";
+    int rc = gfx2_video_upload(g, &up);
+    if (rc != 1) return rc ? rc : 1;
+    up.check = 0;
+    rc = gfx2_video_upload(g, &up);
+    if (rc) return rc;
+    for (int k = 0; k <= 3; k++) {
+        GXRect r = k ? (GXRect){x, 56 + 24*k, 32, 16} : (GXRect){x, 64, 16, 8};
+        GFX2_VideoBlitArgs b = {.check = 1, .f = frame, .src = {0, 0, 16, 8},
+            .target = r, .op = k ? GFX2_VIDEO_OP_BLIT : GFX2_VIDEO_OP_CONVERT, .filter = k};
+        stage = k ? "blit" : "convert";
+        rc = gfx2_video_blit(g, screen, &b);
+        if (rc != 1) return rc ? rc : 1;
+        b.check = 0;
+        rc = gfx2_video_blit(g, screen, &b);
+        if (rc) return rc;
+        stage = "pixel";
+        for (int i = 0; i < 2; i++) {
+            u32 got = 0;
+            int dx = k ? (i ? 26 : 6) : (i ? 12 : 3);
+            rc = gfx2_draw_get(screen, (GXRect){x + dx, r.y + r.h/2, 1, 1}, &got, 4);
+            if (rc || got != ref[i]) return rc ? rc : 1;
+        }
+    }
+    return 0;
+}
+
+static int video(GX *g, u32 a, u32 colors)
+{
+    GXSurface *screen;
+    u32 ag, ref[2] = {0};
+    stage = "screen";
+    int rc = gfx2_draw_screen(g, &screen);
+    if (!rc) rc = api->gfx2_adapter_gen(a, &ag);
+    if (rc) return rc;
+    if (colors) {
+        u32 rgb[16];
+        /* The default 4-plane palette uses intensity 7 or 15 out of 15. */
+        for (int i = 0; i < 16; i++)
+            rgb[i] = ((i & 2 ? 0x10000 : 0) | (i & 4 ? 0x100 : 0) | (i & 1)) * (i & 8 ? 255 : 119);
+        stage = "palette";
+        rc = gfx2_draw_palette(g, 0, 16, rgb);
+        if (rc) return rc;
+    }
+    stage = "caps";
+    rc = video_caps(a, ag);
+    if (rc) return rc;
+    stage = "reference";
+    for (int i = 0; i < 2; i++) {
+        GXRect p = {16 + 8*i, 48, 1, 1};
+        rc = gfx2_draw_fill(screen, p, (GXColor){GX_COLOR_ARGB, i ? 0xffffffff : 0xffff0000});
+        if (!rc) rc = gfx2_draw_get(screen, p, &ref[i], 4);
+        if (rc) return rc;
+    }
+    GFX2_VideoAllocation frames[5];
+    int n = 0;
+    while (n < 5 && !rc) {
+        stage = "create";
+        rc = gfx2_video_create(a, ag, n + 1, 16, 8, &frames[n]);
+        if (!rc) rc = video_column(g, screen, frames[n++].frame, ref);
+    }
+    if (!rc) {
+        stage = "present";
+        rc = gfx2_draw_present(g, &(GXRect){16, 48, 144, 96});
+        if (!rc) rc = gfx2_draw_present(g, &(GXRect){160, 64, 80, 80});
+    }
+    while (n) {
+        int release = gfx2_video_free(a, ag, &frames[--n]);
+        if (!rc && release) { stage = "free"; rc = release; }
+    }
+    return rc;
+}
+
 static int run(GX *g, const char *item)
 {
+    stage = "adapter";
     int count = api->gfx2_adapter_count();
     for (int a = 0; a < count; a++) {
         GFX2_AdapterInfo info;
@@ -111,6 +238,7 @@ static int run(GX *g, const char *item)
         if (rc) return rc;
         if (!(info.flags & GFX2_AF_ACTIVE)) continue;
         rc = api->gfx2_session_info(a, &session);
+        if (!rc && !strcmp(item, "video")) return video(g, a, session.colors);
         if (!rc) rc = api->gfx2_head_info(a, 0, &head);
         if (rc) return rc;
         if (session.transfer_fmt != GFX2_FMT_INDEX8) return 1;
@@ -127,9 +255,10 @@ int main(int argc, char **argv, KernelAPI *kernel)
     api = kernel;
     const char *item = argc > 1 ? argv[1] : "display";
     if (argc == 8 && !strcmp(item, "child")) return child(argv + 2);
-    if (argc > 2 || (strcmp(item, "display") && strcmp(item, "owner") &&
+    int is_video = !strcmp(item, "video");
+    if (argc > 2 || (!is_video && strcmp(item, "display") && strcmp(item, "owner") &&
                      strcmp(item, "surface") && strcmp(item, "mode") && strcmp(item, "rotate"))) {
-        print("usage: gfxdiag [display|owner|surface|mode|rotate]\n");
+        print("usage: gfxdiag [display|owner|surface|mode|rotate|video]\n");
         return 2;
     }
     GX *g;
@@ -137,10 +266,11 @@ int main(int argc, char **argv, KernelAPI *kernel)
     if (!rc) {
         rc = run(g, item);
         int close_rc = gfx2_draw_close(g);
-        if (!rc) rc = close_rc;
+        if (!rc) { stage = "close"; rc = close_rc; }
     }
     char line[64];
-    if (rc) snprintf(line, sizeof(line), "gfxdiag %s FAIL rc=%d\n", item, rc);
+    if (rc && is_video) snprintf(line, sizeof(line), "gfxdiag video FAIL %s rc=%d\n", stage, rc);
+    else if (rc) snprintf(line, sizeof(line), "gfxdiag %s FAIL rc=%d\n", item, rc);
     else snprintf(line, sizeof(line), "gfxdiag %s OK\n", item);
     print(line);
     return !!rc;
