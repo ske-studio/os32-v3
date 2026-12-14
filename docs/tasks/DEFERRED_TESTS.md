@@ -26,6 +26,8 @@
 | 決定による持越し | H-7、S-4、E11-A3 | 再開時ゲート (H-7) / U6 で足さない (E11-A3) |
 | 記録 | R7-4 | — |
 
+12-15 取り下げ: ARCH-KAPI-SPLIT (設計② の実装) はユーザー決定 U70 で取り下げ。PowerMac の像の上限は DMA の池を像の外へ移す設計で別に解く。
+
 12-04 閉鎖: SND-SOFT-GAP と NP21W-CS4231-RATE はユーザー「これは問題がなくなっていると思います」。窓 1 の追加採取 2 回は未実施のまま打ち切り、DMA レートの追加の切り分けも終了した。既採取分は pc98emu の `~/art/zs4e/out/samples.json`。zsnes の起動時の途切れは zsnes 側の A2 で扱う。
 
 ## 2. 渡す — 後続の段
@@ -83,7 +85,6 @@
 | PPC-G4-7400-REAL | 実機の G4 (PowerMac3,3、7400 400 MHz) で OS32 を HDD にインストールして HDD から起動する (目的地、U49 — PC-98 と同じ)。QEMU では 7400・7410・7450・7455 とも powermac が shell.bin → EOT → LINK HEAP まで (登録 ppc_boot_74xx)。2026-11-30 00:52 の OF の telnet からの一時 boot (main df2f6f9、os32-b04-df2f6f9d.elf、1.89 MB) は OF 3.4f1 が TFTP の全量を受けた後「ADLER32 mis-match load-size=0」で読み込まず — 像の形 (PT_LOAD 2 本) か大きさと見て、上限は探らず 2 段の起動 (U46) で避ける | インストールの手段の OF 経由 (2 段の起動の第 1 段 = PC-98 の FD 起動に当たる最小の構成、起動した後に仮想 CD (netcd) をマウントしてインストール元) が main に入っていない (wt/int-ppc 6add114 は本線の sol 要修正)。OF の telnet への接続の道具は Web の API から逐次コマンドを受ける形に直す (U49、前回の失敗は許す行を絞る台本の切り替え) | 2 段の起動が main に入ったら: OF の telnet から第 1 段を 1 回だけ起動 → 最小の構成 (ver・rshell は確かめの道具) → 仮想 CD からいま付いている HDD へインストール → telnet から HDD を 1 回だけ起動して ver (NVRAM の起動先は変えない、[D2] は ROLES §6 で承認済み)。電源の入れ直しはユーザー |
 | SND-HAL-RA266-IF0 | 旧 IRQ10 像では 8 経路観測済み（最大 211/215 µs）、PCM IRQ の計測が残る。記録: `~/os32-tmp/run/snd-irq10-diag2/ev/if0.serial`、同所 `verify_if0.txt` | Ra266 の INT5 配線が原因（SND-IRQ10-RA266） | 製品 S4 の版に対応する診断像で IRQ12 を含め、欠測 0・全対象経路 count>0・最大 ≤1,450 µs・verify_if0 rc=0 で閉じる |
 | ARCH-BOOT-SKEL | 起動の骨格を共通の層へ (① [ARCH_BOOT_SKELETON_DESIGN](../decisions/ARCH_BOOT_SKELETON_DESIGN.md)) の実装 | ユーザー決定 2026-11-24「実装はしないでね」— 設計まで | ユーザーの指示で着手 |
-| ARCH-KAPI-SPLIT | KAPI の表と配置を機種ごとに (② [ARCH_KAPI_SPLIT_DESIGN](../decisions/ARCH_KAPI_SPLIT_DESIGN.md)) の実装 | 同上 | 同上 |
 | ES1370-PCM | QEMU の PCM の試験の装置 ES1370 ([ES1370_DESIGN](../decisions/sound/ES1370_DESIGN.md)) の実装 | 同上 | 同上 |
 | PCAT-1 | x86 の PC/AT への対応 (見積り 2026-11-24: CUI 5 段 1,370〜2,540 行、GUI 6 段 1,570〜2,940 行) | 着手はユーザーの判断待ち | ユーザーの指示で着手 |
 | USB-STAT-1 | 1E (h)、PC-98 のシェルで `usbstat` を確認 | U36。PowerMac 7450 は kdebug 有無とマウス抜き差しを確認済み (2026-11-29、実装報告 `stat-report.md`)。PC-98 も同じ表示と計数の変化を照合する | PC-98 の次回 OHCI 起動受入 |
