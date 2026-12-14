@@ -14,7 +14,7 @@ from tests.support.media import Failure, main, make
 OUT = Path("build/out")
 ELFS = (OUT / "kernel.elf", OUT / "r1/kernel.elf")
 ARCHIVE = (OUT / "opna/kernel/target/i386-os32-opna-kernel/release/libos32_opna.a").resolve()
-MEMBER = re.compile(r"(?:os32_opna|core|compiler_builtins)-[0-9a-f]+\.[^/()]+\.rcgu\.o")
+MEMBER = re.compile(r"(?:os32_opna|core|compiler_builtins)(?:-[0-9a-f]+)?\.[^/()]+\.rcgu\.o")
 SECTION = re.compile(r"^ (\.\S+)\s+(0x[\da-f]+)\s+(0x[\da-f]+) (\S+)$", re.M)
 SYMBOL = re.compile(r"^\s*(0x[\da-f]+)\s+(\S+)\s*$", re.M)
 
