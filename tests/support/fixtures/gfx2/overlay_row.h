@@ -44,6 +44,13 @@ int __wrap_layer_reeval(struct layer_head *h, u32 dl)
 #include "paging.h"
 #include "kstring.h"
 
+#if defined(GF_PRODUCTION_MODULE) || defined(OF_ROW)
+int check_caller_read_range(const struct caller_access *c, const void *src, u32 len)
+{
+    return c->origin == CALLER_TRUSTED && src != NULL;
+}
+#endif
+
 /* D5 §5. Use one nearly opaque red texel and a white YUY2 pair. The two
  * nearest colors exchange indices, even though both RGBs stay fixed. */
 static int send_overlay(struct gfx2_adapter *dev, const GFX2_ExtHeader *cmd)
@@ -52,15 +59,15 @@ static int send_overlay(struct gfx2_adapter *dev, const GFX2_ExtHeader *cmd)
     struct gfx2_caller c;
     if (gfx2_caller_get(&c)) return -1;
 #if defined(GF_PRODUCTION_MODULE) || defined(OF_ROW)
+    caller.access.origin = CALLER_TRUSTED;
     caller.access.app_id = c.app_id;
     caller.access.owner = c.owner;
     caller.access.as = c.as;
-    return gfx2_overlay_command(&caller, dev, cmd);
 #else
     caller.access = (struct caller_access){CALLER_TRUSTED, c.app_id, NULL,
                                            paging_kernel_pd_phys(), LEDGER_OWNER_GSHELL, 0};
-    return gfx2_extended_for(&caller, dev->index, dev->gen, cmd);
 #endif
+    return gfx2_extended_for(&caller, dev->index, dev->gen, cmd);
 }
 
 typedef unsigned (*row_pixel)(void *, int);

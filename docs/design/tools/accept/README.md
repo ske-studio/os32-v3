@@ -37,6 +37,39 @@ PowerMac は QEMU の of_fb を選び、起動ログで実際の提供者を確�
 4. P6 は十字だけが消え、下の縞が連続する。P7 は縞も消え、番号 2 の矩形が欠けずに残る。終了後は CUI に戻り、SET の照会が 1、最終行が `gxlayer PASS rc=0 points=7` であることを確認する。画面との差異があれば失敗とする。
 
 この列は SDK の全画面経路を通す。色交換と OSRI の遮蔽はホストの別の列で採点する。
-GUI では WM のカーソルを動画の内外へ往復し、パレットを切り替えた直後と動画を閉じた後も採取する。
-旧位置の残像、カーソルの背面への潜り込み、閉じた跡の色違いがないことを確かめる。
-対応する動画クライアントを用意できない構成は WM の列を未確認とする。
+
+### 提供者の確認
+
+PC-98 は `/etc/system.cfg` に `GUI=0` と下表の設定を別行で書き、再起動する。
+`make kernel-gfx-measure-diag` の計測像では起動から描画開始までシリアルを記録し、
+対象の初期化行 `[gfx] init gen=… be=… started=1` の `be` を照合する。行がなければ未確認とする。
+
+| 提供者 | 設定 | be |
+|---|---|---|
+| 標準4面 | GFX=pc98 | pc98-planar |
+| PEGC | GFX=pegc | pegc-256 |
+| Cirrus | GFX=cirrus | cirrus-gd54xx |
+| Trident | GFX=trident | trident |
+| GeForce | GFX=geforce | geforce |
+
+PowerMac は of_fb 固定で、PC-98 の GFX 指定は不要。
+
+### WM の部分 COMMIT（PowerMac の受入専用像）
+
+[PowerMac の GUI ゲスト受入](../ppc_gui_accept.md) に従って `PPC_GUI_TRIAL=m2` の ISO を組み、
+`python3 -B tools/ops/ppc_gui_accept.py --iso "$iso" --out "$out"` を実行する。
+gshell が `/bin/guiprob.bin m2` を起動する。スクリプトが次のキー操作と撮影を行う。
+
+1. `M2 PAINT` で窓の内側は白。画面上の左上は (232,170)、大きさは 176×74。
+2. a を押したままにすると `M2 CLIP`。窓内の (32,32) から 32×32 だけが青 (0,0,168) になる。
+3. a を離すと `M2 PARTIAL COMMIT`。青い正方形だけが黒になり、周囲は白のまま残る。
+
+### ホスト検査との照合
+
+| 入口 | 検査 | 確かめる範囲 |
+|---|---|---|
+| SDK の GX | `gfx2_video_sdk` | 標準4面・of_fb の模型で動画の部分確定と物理 front。PC-98 の WM 表は別の模型で転送と回収を確認 |
+| WM の COMMIT | `gfx2_wm_commit` | 両 endian で実 handler の可視断片と確定。GX は代替 |
+| 拡張 dispatcher | `gfx2_pc98_pixels`、`gfx2_pegc_draw`、`gfx2_cirrus_draw`、`gfx2_trident_draw`、`gfx2_gf_display`、`gfx2_of_session` | 6 提供者で SET、移動、色交換、OFF の画素。交換後の白は番号 7、赤系のカーソルは番号 6。of_fb では赤成分 255 と 128 を照合 |
+
+SDK・WM から全提供者の出力までの通しと、製品 WM 上の動画とカーソルの色交換は未確認。

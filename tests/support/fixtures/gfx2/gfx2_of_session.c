@@ -104,10 +104,14 @@ static void osri_layers(void)
     check(base_pair(h,636,2,3,4) && mode_entry(0,sid,0) &&
           !memcmp(before,h->current,sizeof(before)) && base_pair(h,636,2,3,4) &&
           physical[2*P+636]==128 && physical[2*P+637]==255,"OF invalid mode unchanged");
+    movie.target.x=635;
+    check(!send_overlay(a,&movie.h) && !gfx2_cursor_move(0,0,635,2) &&
+          physical[2*P+635]==128 && physical[2*P+636]==255 &&
+          physical[2*P+637]==4,"OF moved before exchange");
     colors[6]=0x800000;
     colors[7]=0xffffff;
-    check(!gfx2_palette(0,6,2,colors+6) && physical[2*P+636]==128 &&
-          physical[2*P+637]==255,"OF exchanged indices");
+    check(!gfx2_palette(0,6,2,colors+6) && physical[2*P+635]==128 &&
+          physical[2*P+636]==255 && physical[2*P+637]==4,"OF exchanged indices");
     struct OsriImage img={0};
     struct OsriViewRun ctl={0};
     osri_probe='x';
@@ -131,7 +135,7 @@ int pm_osri_key(void)
 {
 #ifdef MODE_LAYERS
     if (osri_probe=='x') {
-        ++movie.target.x;
+        movie.target.x=637;
         check(!send_overlay(a,&movie.h) && !gfx2_cursor_move(0,0,637,2),"OF hidden moves");
         u8 dirty=4;
         draw[2*S+639]=4;
