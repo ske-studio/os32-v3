@@ -42,7 +42,7 @@ def verify(config):
         wrap = "-Wl,--wrap=layer_reeval,--wrap=layer_repaint_change,--wrap=display_provider_public_init_ok"
         subprocess.run(["gcc", *FLAGS, "-DMODE_LAYERS", wrap, *units, "-o", exe], cwd=ROOT, check=True)
         failed = []
-        for case in "abcdefghijklmnopqrstuvw":
+        for case in "abcdefghijklmnopqrstuvwx":
             result = subprocess.run(["qemu-i386", exe, case], timeout=30)
             print(f"case {case}: exit {result.returncode}", flush=True)
             if result.returncode:

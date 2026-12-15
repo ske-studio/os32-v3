@@ -473,6 +473,7 @@ void _start(void)
     kmemset(pages + next_page*PAGE_SIZE, 0, 4);
     if (gfx2_present_draw(a, 0, 3, 1, 2, 2)) pc98_host_exit(4);
     layers->current[1] = (struct layer_candidate){0};
+    if (!exchange_row(a,display,3,1,vram+CIRRUS_PITCH,packed_pixel,1,2)) pc98_host_exit(39);
     if (!white_overlay(layers,3,1,vram+CIRRUS_PITCH+3)) pc98_host_exit(4);
     u8 *confirmed = P2V(layers->base.pfn << 12);
     if (confirmed[1*layers->base_pitch+3*layers->cpp] != pixels[0][0]) pc98_host_exit(3);

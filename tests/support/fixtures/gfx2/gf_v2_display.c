@@ -9,7 +9,7 @@ static struct gf4_test_ops ops;
 static struct gf2_chan ch;
 static struct gf_foundation foundation;
 static u32 ticks, pal_calls, mode_id, saved_off, saved_id, saved_gen, fail_mode;
-static u8 palette[768];
+static u8 palette[768], lut[2][768];
 static int fail_lut = -1;
 static int start_rc;
 const struct gf4_test_ops *gf_v2_disp(void) { return &ops; }
@@ -19,7 +19,7 @@ int gf_v2_rc(int rc) { return rc == GF4_ESTATE ? OS32_ERR_IO : rc; }
 u32 gf_v2_route_index(const struct gf4_ctx *c0, const struct gf4_route *r) { (void)c0; (void)r; return 0; }
 void __cdecl kprintf(u8 attr, const char *fmt, ...) { (void)attr; (void)fmt; }
 void gf_irq_snapshot(struct gf_foundation *f, struct gf_irq_stats *s) { (void)f; *s=(struct gf_irq_stats){0}; s->vblank[0]=ticks; }
-i32 gf4_palette_set(struct gf4_ctx *c0,u8 h,u32 first,u32 count,const u8 *rgb) { (void)c0; pal_calls++; if (fail_lut == h) return OS32_ERR_IO; for (u32 i=0;i<count*3;i++) palette[first*3+i]=rgb[i]; return 0; }
+i32 gf4_palette_set(struct gf4_ctx *c0,u8 h,u32 first,u32 count,const u8 *rgb) { (void)c0; pal_calls++; if (fail_lut == h) return OS32_ERR_IO; for (u32 i=0;i<count*3;i++) lut[h][first*3+i]=palette[first*3+i]=rgb[i]; return 0; }
 i32 gf4_flip_complete(struct gf4_ctx *c0,u8 h,u32 dl) { (void)dl; c0->hold[h].pending=0; return 0; }
 static int set_mode(struct gf4_ctx *c0,const struct gf4_route *r,u32 id,const struct gf3_surface *s,const u8 *rgb,u32 dl)
 {
@@ -66,6 +66,11 @@ static int test(void)
     CHECK(!gf_v2_palette(g,10,2,colors) && pal_calls==1 && g->pal[30]==0x12 && g->pal[35]==0xef,4);
     pal_calls=0;
     s.fmt=GFX2_FMT_INDEX8; CHECK(!gf_v2_mode_set(g,0,1,&m,&s) && pal_calls==1 && palette[30]==0x12 && palette[35]==0xef,5);
+    const u32 swapped[]={0xabcdef,0x123456};
+    CHECK(!gf_v2_palette(g,10,2,swapped),5);
+    for (unsigned h=0;h<2;++h)
+        for (unsigned i=0;i<6;++i) CHECK(lut[h][30+i]==expected[(i+3)%6],5);
+    CHECK(!gf_v2_palette(g,10,2,colors),5);
     pal_calls=0; fail_lut=1;
     u32 changed=0x010203;
     CHECK(gf_v2_palette(g,10,1,&changed)==OS32_ERR_IO && pal_calls==2 &&

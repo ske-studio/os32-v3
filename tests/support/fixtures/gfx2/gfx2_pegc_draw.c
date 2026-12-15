@@ -324,6 +324,7 @@ void _start(void)
         if (gfx2_palette(a, 32+i, 1, &color) || !pegc_host_dac(32+i, color) ||
             gfx2_palette_get(a, 32+i, 1, &actual) || actual != color) pc98_host_exit(8);
     }
+    if (!exchange_row(a,display,7,3,front+3*PEGC_PITCH,packed_pixel,data[0],data[1])) pc98_host_exit(39);
     u32 sid;
     u8 window_data[6] = {1, 2, 3, 4, 5, 255};
     if (gfx2_surface_create(a, 3, 2, GFX2_FMT_INDEX8, GFX2_POOL_SYSMEM,
@@ -343,6 +344,6 @@ void _start(void)
     sparse(a, gen, draw, 1);
     copy_area(a, gen, draw);
     unsigned frees = page_frees;
-    if (gfx_leave_for(owner, a) || page_frees != frees + 2) pc98_host_exit(9);
+    if (gfx_leave_for(owner, a) || page_frees != frees + 3 /* DRAW, B, hidden cursor */) pc98_host_exit(9);
     pc98_host_exit(0);
 }

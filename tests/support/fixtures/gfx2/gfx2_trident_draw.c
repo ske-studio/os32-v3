@@ -10,6 +10,13 @@
 #include "sys/hal/gfx/sync/sync_int.h"
 
 static struct trident_fake chip;
+#ifdef MODE_LAYERS
+static int trident_power(unsigned step)
+{
+    return (chip.gr[0x23] & 3) == (step ? 0 : 3) &&
+           (chip.ext_dac[4] & 3) == (step ? 3 : 0);
+}
+#endif
 u8 trident_aperture[TRI_BAR0_DECODE_BYTES] __attribute__((aligned(PAGE_SIZE)));
 GfxBackend gfx_backend_trident;
 volatile u32 tick_count, kctx_irq_depth, kctx_exc_depth;
@@ -684,7 +691,9 @@ void _start(void)
         gfx2_lock(draw, GFX2_LOCK_READONLY, &lock_va, &lock_pitch) != OS32_ERR_NOSYS ||
         gfx2_lock(draw, GFX2_LOCK_DISCARD, &lock_va, &lock_pitch) != OS32_ERR_NOSYS) pc98_host_exit(6);
     struct gfx2_binding *binding = &gfx2_active()->head[0].binding;
+    if (!exchange_row(a,display,3,0,front,packed_pixel,byte,0)) pc98_host_exit(39);
     u32 contrast[] = {0, 0xffffff};
+    power_ready = trident_power;
     if (!mode_entry(a, display, 1) || gfx2_palette(a, 0, 2, contrast)) pc98_host_exit(13);
     const u32 formats[] = {GFX2_FMT_INDEX8, GFX2_FMT_RGB565, GFX2_FMT_XRGB8888};
     for (unsigned i = 0; i < 3; ++i) {

@@ -1,3 +1,4 @@
+#define OF_ROW
 #include "overlay_row.h"
 #include "layer_private.h"
 #include "gfx2_of_model.inc"
@@ -68,6 +69,57 @@ static u8 get(int x,int y) {
 }
 volatile u32 tick_count;
 static int osri_probe;
+#ifdef MODE_LAYERS
+int copy_caller_bytes(const struct caller_access *c, const void *src, void *dst, u32 n)
+{
+    kmemcpy(dst,src,n);
+    return 1;
+}
+
+static GFX2_VideoOverlaySet movie;
+static void osri_layers(void)
+{
+    u32 pair, arrow;
+    u32 colors[256] = {[3]=0x030000,[4]=0x040000,[6]=0xffffff,[7]=0x800000};
+    commit(636,2,3);
+    commit(637,2,4);
+    check(!gfx2_palette(0,0,256,colors) && physical[2*P+636]==3 &&
+          !gfx2_surface_create(0,1,1,GFX2_FMT_XRGB8888,GFX2_POOL_SYSMEM,GFX2_USE_RENDER2D,&pair),
+          "OF confirmed background");
+    struct gfx2_surf *p=&gfx2_surfs[pair % GFX2_MAX_SURFACES];
+    kmemcpy(p->kva,(u8[]){235,128,235,128},4);
+    movie=(GFX2_VideoOverlaySet){.h={GFX2_EXT_OVERLAY_SET,sizeof(movie)},
+        .f={.fmt=1,.w=2,.h=1,.p={{pair,p->gen}}},.src={0,0,2,1},
+        .target={636,2,2,1},.filter=1};
+    check(!send_overlay(a,&movie.h) && physical[2*P+636]==255 &&
+          !gfx2_surface_create(0,1,1,GFX2_FMT_ARGB8888,GFX2_POOL_SYSMEM,GFX2_USE_RENDER2D,&arrow),
+          "OF movie");
+    *(u32 *)gfx2_surfs[arrow % GFX2_MAX_SURFACES].kva=0xff800000;
+    check(!gfx2_cursor_image(0,0,arrow) && !gfx2_surface_free(arrow) &&
+          !gfx2_cursor_move(0,0,636,2) && !gfx2_cursor_show(0,0,1) &&
+          physical[2*P+636]==128 && physical[2*P+637]==255,"OF cursor");
+    struct layer_head *h=a->head[0].binding.layers;
+    struct layer_candidate before[2];
+    kmemcpy(before,h->current,sizeof(before));
+    check(base_pair(h,636,2,3,4) && mode_entry(0,sid,0) &&
+          !memcmp(before,h->current,sizeof(before)) && base_pair(h,636,2,3,4) &&
+          physical[2*P+636]==128 && physical[2*P+637]==255,"OF invalid mode unchanged");
+    colors[6]=0x800000;
+    colors[7]=0xffffff;
+    check(!gfx2_palette(0,6,2,colors+6) && physical[2*P+636]==128 &&
+          physical[2*P+637]==255,"OF exchanged indices");
+    struct OsriImage img={0};
+    struct OsriViewRun ctl={0};
+    osri_probe='x';
+    check(gfx_backend_of_fb.osri_show(&img,&ctl)==GFX_OSRI_SHOW_CANCELLED &&
+          physical[2*P+636]==3 && physical[2*P+637]==128 && physical[2*P+638]==255 &&
+          physical[2*P+639]==0 && physical[1]==0xab,"OF reveal saved composition");
+    GFX2_VideoOverlayOff off={.h={GFX2_EXT_OVERLAY_OFF,sizeof(off)}};
+    check(!send_overlay(a,&off.h) && physical[2*P+637]==128 && physical[2*P+638]==0 &&
+          !gfx2_cursor_show(0,0,0) && physical[2*P+637]==3 && physical[2*P+636]==3 &&
+          !gfx2_surface_free(pair),"OF restore confirmed background");
+}
+#endif
 static struct gfx_kernel_fb decoded;
 static u8 plane[GFX_PLANE_SZ];
 const struct gfx_kernel_fb *pm_osri_decoded(unsigned long long *gen)
@@ -77,6 +129,19 @@ const struct gfx_kernel_fb *pm_osri_decoded(unsigned long long *gen)
 }
 int pm_osri_key(void)
 {
+#ifdef MODE_LAYERS
+    if (osri_probe=='x') {
+        ++movie.target.x;
+        check(!send_overlay(a,&movie.h) && !gfx2_cursor_move(0,0,637,2),"OF hidden moves");
+        u8 dirty=4;
+        draw[2*S+639]=4;
+        check(!submit(sid,639,2,&dirty,1),"OF unconfirmed neighbor");
+        commit(637,2,3);
+        for (int x=636;x<640;++x) check(!physical[2*P+x],"OF masked lane");
+        check(physical[1]==0xab,"OF protected row");
+        return 0;
+    }
+#endif
     if (!osri_probe) __builtin_trap();
     if (osri_probe=='t') {
         u32 table[256];
@@ -416,6 +481,7 @@ void drive(int which)
     clean_present();
     check(!get(0,2) && physical[2*P]==7,"bind leaves front");
 #ifndef GFX2_VIDEO_ALLOC_OF
+    if (which=='x') { osri_layers(); passed(); }
     if (which=='u' || which=='v' || which=='w') parent_layers(which);
 #endif
     if (which=='a') {

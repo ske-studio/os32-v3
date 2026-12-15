@@ -174,6 +174,14 @@ static void check_batch(u32 a, u32 gen, u32 draw)
         pc98_host_exit(10);
 }
 
+static unsigned plane_pixel(void *unused, int x)
+{
+    unsigned index = 0;
+    for (int p=0; p<4; ++p)
+        if (banks[dp][p][2*GFX_BPL] & (0x80 >> x)) index |= 1u << p;
+    return index;
+}
+
 static void check_sparse(u32 a, u32 gen, u32 draw)
 {
     u8 mask = 0x66;
@@ -192,6 +200,11 @@ static void check_sparse(u32 a, u32 gen, u32 draw)
         binding->dirty[off] != 0x06 ||
         gfx2_present_draw(a, 0, 5, 2, 2, 1) || banks[dp][0][off] != mask)
         pc98_host_exit(11);
+#ifdef MODE_LAYERS
+    u32 scan;
+    if (gfx2_screen_surface(a,0,GFX2_ROLE_DISPLAY,&scan)) pc98_host_exit(20);
+    if (!exchange_row(a,scan,1,2,NULL,plane_pixel,3,3)) pc98_host_exit(6);
+#endif
 }
 
 static void copies_case(u32 a, u32 gen, u32 draw)

@@ -74,6 +74,7 @@ static int cursor_read(void *p, u32 bar, u32 reg, u32 width, u32 *v)
 }
 static int cursor_write(void *p, u32 bar, u32 reg, u32 width, u32 v)
 {
+    if (reg == 0x600800 || reg == 0x602800) scan_start[(reg >> 13) & 1] = v;
     if (reg == 0x6013d4) cr_index = v;
     if (reg == 0x6013d5 && cr_index == 0x31) cursor_ctl = v;
     return 0;
@@ -312,7 +313,16 @@ static void palette_session(unsigned width, unsigned height)
     passed();
 }
 
-enum { width=640, height=32, pitch=704 };
+enum { width=640, height=32, pitch=RECOVERY==13 ? 640 : 704 };
+#ifdef MODE_LAYERS
+#include "published.h"
+#include "sys/dev/video/geforce/internal.h"
+int copy_caller_bytes(const struct caller_access *c,const void *src,void *dst,u32 n)
+{
+    kmemcpy(dst,src,n);
+    return 1;
+}
+#endif
 
 static void setup_gf_display(void)
 {
@@ -325,8 +335,9 @@ static void setup_gf_display(void)
     accel.ready=true; accel.epoch=1;
     gf_v2_inst.g3=&accel; gf_v2_inst.ch=&channel; gf_v2_inst.epoch=1;
     channel.B=foundation.imem.vram_bytes=sizeof(scan);
+    /* Keep the home reservation padded even for the aligned mode. */
     if (gf_vram_registry_init(&channel) ||
-        gf_vram_reserve(&channel,&home,0,pitch*height,&home)) __builtin_trap();
+        gf_vram_reserve(&channel,&home,0,704*height,&home)) __builtin_trap();
     state.head[0].enabled=1;
     state.head[0].route=routes[0];
     scan_start[0]=scan_start[1]=0;
@@ -349,11 +360,28 @@ static void setup_gf_display(void)
     state.modes[4].id=HEAD1_MODE;
     state.mode_connector[4]=routes[1].connector;
     state.nmodes=5;
-    v2=gf_backend_v2;
-    DISPLAY_FALLBACK_BACKEND->layers=&gf_cursor_layers;
-    DISPLAY_FALLBACK_BACKEND->native_ops=&gf_draw_ops;
-    DISPLAY_FALLBACK_BACKEND->native_provider=&gf_v2_inst;
-    DISPLAY_FALLBACK_BACKEND->native_release=gf_draw_release;
+#ifdef MODE_LAYERS
+    if (RECOVERY==13) {
+        check(published.v2 && published.layers && published.native_ops &&
+              scan_ops.set_mode && scan_ops.dpms_set,"GF published slots");
+        *DISPLAY_FALLBACK_BACKEND=published;
+        DISPLAY_FALLBACK_BACKEND->name="fixture";
+        DISPLAY_FALLBACK_BACKEND->mode_count=1;
+        DISPLAY_FALLBACK_BACKEND->modes=&mode;
+        DISPLAY_FALLBACK_BACKEND->init=initialize;
+        DISPLAY_FALLBACK_BACKEND->shutdown=shutdown;
+        DISPLAY_FALLBACK_BACKEND->present_rect=present;
+        DISPLAY_FALLBACK_BACKEND->set_palette=set_palette;
+        v2=*published.v2;
+    } else
+#endif
+    {
+        v2=gf_backend_v2;
+        DISPLAY_FALLBACK_BACKEND->layers=&gf_cursor_layers;
+        DISPLAY_FALLBACK_BACKEND->native_ops=&gf_draw_ops;
+        DISPLAY_FALLBACK_BACKEND->native_provider=&gf_v2_inst;
+        DISPLAY_FALLBACK_BACKEND->native_release=gf_draw_release;
+    }
     home_image=state.head[0];
     DISPLAY_FALLBACK_BACKEND->enter=enter_home;
     DISPLAY_FALLBACK_BACKEND->query=query_palette;
@@ -388,15 +416,31 @@ i32 gf4_tv_dpms(struct gf4_ctx *c,const struct gf4_route *r,enum gf4_dpms m,u32 
 { __builtin_trap(); }
 i32 gf4_tv_load(struct gf4_ctx *c,const struct gf4_route *r,const struct gfinit_mode *m,u32 dl)
 { __builtin_trap(); }
-int gf4_mode_calc(const struct gf4_mode *m,const struct gf4_route *r,
-                  const struct gfinit_mode_saved *s,const struct gfinit_pll_limits *l,
-                  const struct gf3_surface *f,struct gfinit_mode *out) { __builtin_trap(); }
-int gf4_mode_load(struct gf4_ctx *c,u8 h,const struct gfinit_mode *m,u32 dl) { __builtin_trap(); }
-i32 gf4_pllsel_calc(const struct gf4_head_image h[GF4_HEADS],u32 *out) { __builtin_trap(); }
+static struct gf_display_context legacy;
+static i32 script(void *p,const struct gf4_route *r,u32 khz,u32 dl) { return 0; }
+i32 gf4_lut_load(struct gf4_ctx *c,u8 head) { return 0; }
+i32 gf4_pll_calc(const struct gf4_mode *m,const struct gf4_route *r,
+                 const struct gfinit_mode_saved *s,const struct gfinit_pll_limits *l,
+                 struct gfinit_mode *out) { return 0; }
+i32 gf4_pllsel_calc(const struct gf4_head_image h[GF4_HEADS],u32 *out) { *out=0; return 0; }
+static int gf_power(unsigned step)
+{
+    return state.head[0].dpms==(step ? GF4_ON : GF4_OFF) && channel.heads==(step ? 3 : 2);
+}
 
 static void mode_layers(struct gfx2_adapter *a, u32 raw, u32 candidate)
 {
     static const struct gf4_links links={.admission=admission,.failed=failed_tx};
+    static const struct gf4_exec_ops exec={.tmds_script=script};
+    display.exec=&exec;
+    display.legacy=&legacy;
+    display.limits_valid[0]=display.limits_valid[1]=true;
+    for (unsigned i=0;i<state.nmodes;++i) {
+        struct gf4_mode *m=&state.modes[i];
+        m->pitch=m->t.hd;
+        m->t.hs=656; m->t.he=752; m->t.vs=42; m->t.ve=44; m->t.vt=77;
+    }
+    slot=&scan_ops;
     display.links=&links;
     display.epoch=channel.epoch;
     display.reusable=true;
@@ -412,6 +456,11 @@ static void mode_layers(struct gfx2_adapter *a, u32 raw, u32 candidate)
           "GF second scan");
     struct layer_head *other=a->head[1].binding.layers;
     u32 sibling=scan_start[1];
+    check(sibling && sibling==state.head[1].front.off,"GF sibling scan register");
+    second_row=scan+sibling;
+    check(exchange_row(0,small,0,0,scan,packed_pixel,1,2),"GF exchange");
+    head_masks=0;
+    power_ready=gf_power;
     check(!gfx2_palette_apply(0,7,1,&white) && !edge_video(old,(GXRect){511,1,2,1}) &&
           mode_entry(0,small,1) && state.head[0].dpms==GF4_ON && head_masks==23,"GF power");
     refuse_base=1;
