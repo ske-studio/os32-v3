@@ -2,6 +2,7 @@
 #include "extended.h"
 #include "os32_gfx2_ext2d.h"
 #include "video.h"
+#include "overlay.h"
 #include "os32_gfx2_mpeg.h"
 #include "exec_caller_contract.h"
 #include "reserved_caps.h"
@@ -45,6 +46,8 @@ int gfx2_extended_for(const struct gfx2_ext_caller *caller, u32 a, u32 gen,
         return OS32_ERR_INVAL;
     if (header.code == GFX2_EXT_MASKED_ROP || header.code == GFX2_EXT_COMPOSITE)
         return gfx2_ext_2d(caller, adapter, cmd);
+    if (header.code == GFX2_EXT_OVERLAY_SET || header.code == GFX2_EXT_OVERLAY_OFF)
+        return gfx2_overlay_command(caller, adapter, cmd);
     if (header.code == GFX2_EXT_VIDEO_UPLOAD)
         return gfx2_ext_video_upload(caller, adapter, cmd);
     if (header.code == GFX2_EXT_VIDEO_BLIT)
@@ -59,7 +62,11 @@ int gfx2_ext_caps_for(const struct gfx2_ext_caller *caller, u32 a, u32 gen,
     struct gfx2_adapter *adapter = gfx2_adapter_get(a);
     int rc = adapter_status(adapter, gen);
     if (rc) return rc;
-    if (code == GFX2_EXT_VIDEO_UPLOAD || code == GFX2_EXT_VIDEO_BLIT ||
+    if (code == GFX2_EXT_OVERLAY_SET || code == GFX2_EXT_OVERLAY_OFF ||
+        (code >= 0x10400u && code < 0x10500u)) {
+        rc = gfx2_overlay_caps(caller, adapter, code, &caps);
+        if (rc) return rc;
+    } else if (code == GFX2_EXT_VIDEO_UPLOAD || code == GFX2_EXT_VIDEO_BLIT ||
         (code >= 0x10000u && code < 0x12000u)) {
         rc = gfx2_video_caps(caller, adapter, code, &caps);
         if (rc) return rc;

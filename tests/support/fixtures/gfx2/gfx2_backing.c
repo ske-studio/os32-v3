@@ -69,6 +69,7 @@ void kfree(void *p) { if (p != read_tile) __builtin_trap(); }
 
 #ifndef GFX2_OVERLAP_FIXTURE
 void *kmalloc(u32 size) { return size <= sizeof(read_tile) ? read_tile : NULL; }
+void *kzalloc(u32 size) { __builtin_trap(); }
 #endif
 
 #ifdef GFX2_PIXEL_POOL_FIXTURE

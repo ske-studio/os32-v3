@@ -6,6 +6,7 @@
 
 static u8 scratch[32768];
 static int allocated, deny_alloc;
+void *kzalloc(u32 size) { __builtin_trap(); }
 void *kmalloc(u32 size)
 {
     if (deny_alloc || size > sizeof(scratch)) return NULL;

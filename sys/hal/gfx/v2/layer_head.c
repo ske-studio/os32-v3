@@ -1,3 +1,4 @@
+#include "overlay.h"
 #include "gfx2_int.h"
 #include "gfx2_exec.h"
 #include "gfx2_fmt.h"
@@ -69,6 +70,7 @@ static void drop_current(struct layer_head *h)
 {
     pages_free(&h->current[1].cursor);
     h->cursor_owner = 0;
+    overlay_drop(h->overlay);
     h->overlay = NULL;
     kmemset(h->current, 0, sizeof(h->current));
 }
@@ -166,7 +168,7 @@ static int transition(struct layer_head *h, u32 kind, const struct layer_candida
     }
     if (a->fence.issued != a->fence.completed) {
         rc = gfx2_fence_wait_k(a, a->fence.issued, dl_us);
-        if (rc) goto reject;
+        if (rc) { rc = OS32_ERR_IO; goto reject; }
     }
     for (int i = 1; i >= 0; --i) {
         struct layer_res old = h->res[i];
@@ -230,6 +232,13 @@ void gfx2_layer_owner_exit(u32 owner)
             if (h->locked_surf && h->locked_surf->staging_owner == owner) {
                 h->locked_surf = NULL;
                 h->locked.nheads = 0;
+            }
+            if (h->overlay && h->overlay->owner == owner) {
+                if (a->state == GFX2_AD_OK &&
+                    layer_set(h, 0, &(struct layer_candidate){0}, GFX2_RELEASE_DL)) continue;
+                h->current[0] = (struct layer_candidate){0};
+                overlay_drop(h->overlay);
+                h->overlay = NULL;
             }
             if (h->cursor_owner != owner) continue;
             struct layer_pages old = h->current[1].cursor;

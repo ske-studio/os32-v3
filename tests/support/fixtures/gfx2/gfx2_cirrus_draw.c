@@ -1,3 +1,4 @@
+#include "overlay_row.h"
 #include "layer_private.h"
 #define GFX2_PC98_DEFINE_BASE
 #include "gfx2_pc98_base.inc"
@@ -470,6 +471,7 @@ void _start(void)
     kmemset(pages + next_page*PAGE_SIZE, 0, 4);
     if (gfx2_present_draw(a, 0, 3, 1, 2, 2)) pc98_host_exit(4);
     layers->current[1] = (struct layer_candidate){0};
+    if (!white_overlay(layers,3,1,vram+CIRRUS_PITCH+3)) pc98_host_exit(4);
     u8 *confirmed = P2V(layers->base.pfn << 12);
     if (confirmed[1*layers->base_pitch+3*layers->cpp] != pixels[0][0]) pc98_host_exit(3);
     for (unsigned i = 0; i < CIRRUS_SURFACE_SIZE; ++i) {

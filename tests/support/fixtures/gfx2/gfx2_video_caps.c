@@ -42,7 +42,8 @@ static void check(const struct gfx2_adapter *a, u32 code, int hw, int failure)
             out->now_sw != 33 || out->exact != 44) pc98_host_exit(8);
     } else {
         if (rc || out->hw != (u32)hw) pc98_host_exit(failure);
-        if (out->now_hw || out->now_sw != 1 || out->exact != 1) pc98_host_exit(10);
+        u32 active = (code >> 8) != 0x104;
+        if (out->now_hw || out->now_sw != active || out->exact != active) pc98_host_exit(10);
     }
 }
 
@@ -73,14 +74,14 @@ void _start(void)
     if (gf && a->v1->video_hw != &gf_video_hw_ops) pc98_host_exit(4);
     if (a->v1->video_pci_id != PCI_ID) pc98_host_exit(5);
 
-    /* S-R-2, independent wire numbers. All holes including overlay/MPEG stay invalid. */
+    /* S-R-2, independent wire numbers. Only uncorrected overlay combinations are valid. */
     static const u32 hw_codes[] = {0x10210,0x10220,0x10250,0x10311,0x10312,
                                    0x10321,0x10322,0x10352,0x10353};
     for (u32 code = 0x10000; code < 0x12000; ++code) {
         u32 op = (code >> 8) & 15, fmt = (code >> 4) & 15, k = code & 15;
         bool valid = fmt >= 1 && fmt <= 5 &&
             ((op == 1 && !k && code < 0x11000) || (op == 2 && !k) ||
-             (op == 3 && k >= 1 && k <= 3));
+             ((op == 3 || (op == 4 && code < 0x11000)) && k >= 1 && k <= 3));
         int hw = valid ? 0 : -1;
         for (u32 i = 0; i < 9; ++i)
             if (supported && code == hw_codes[i]) hw = 1;

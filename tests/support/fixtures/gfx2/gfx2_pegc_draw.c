@@ -1,3 +1,4 @@
+#include "overlay_row.h"
 #include "layer_private.h"
 #define GFX2_PC98_DEFINE_BASE
 #include "gfx2_pc98_base.inc"
@@ -262,6 +263,7 @@ void _start(void)
         gfx2_present_draw(a, 0, 5, 2, 1, 1) || front[2*PEGC_PITCH+5] != pixel)
         pc98_host_exit(2);
     layers->current[1] = (struct layer_candidate){0};
+    if (!white_overlay(layers,5,2,front+2*PEGC_PITCH+5)) pc98_host_exit(2);
     u8 *confirmed = P2V(layers->base.pfn << 12);
     if (confirmed[2*layers->base_pitch+5] != pixel) pc98_host_exit(3);
     transfer(a, gen, draw, 0, 7, data);

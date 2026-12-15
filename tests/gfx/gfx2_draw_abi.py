@@ -152,7 +152,7 @@ def verify_slots(config, cc, flags, work):
     sources = ["kapi_generated.c", "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/video_caps.c", "reserved_caps.c",
                *[f"sys/hal/gfx/v2/{name}.c" for name in
                  ("extended_2d", "masked_rop", "composite", "sw_line", "sw_readback", "sw_rop",
-                  "format", "surface", "video_ext", "video_plan", "video_upload", "video_blit", "video_sample")],
+                  "format", "surface", "video_ext", "video_plan", "video_upload", "video_blit", "video_sample", "overlay", "video_snapshot")],
                "shell_service.c", "ring3_str.c", "sys/hal/gfx/v2/backend_reg.c",
                "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/transfer_rows.c", "sys/hal/gfx/v2/plan_actual.c",
                "sys/hal/gfx/v2/enum.c", "sys/hal/gfx/v2/window_copy.c", "sys/hal/gfx/v2/sw_table.c",

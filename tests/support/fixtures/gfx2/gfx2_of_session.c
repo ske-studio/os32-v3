@@ -1,3 +1,4 @@
+#include "overlay_row.h"
 #include "layer_private.h"
 #include "gfx2_of_model.inc"
 #include "sys/hal/gfx/v2/gfx2_sw.h"
@@ -332,6 +333,7 @@ void drive(int which)
         struct layer_head *layers = a->head[0].binding.layers;
         u8 *confirmed = P2V(layers->base.pfn << 12);
         check(!confirmed[2*W] && confirmed[2*W+1]==3, "partial base");
+        if (!white_overlay(layers,1,2,physical+2*P+1)) check(0,"OF video");
         check(get(0,2)==8 && !gfx2_present_draw(0,0,0,2,1,1) && physical[2*P]==8 &&
               confirmed[2*W]==8,"remaining dirty");
         draw[2*S+1]=6;

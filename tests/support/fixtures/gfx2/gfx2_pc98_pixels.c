@@ -1,3 +1,4 @@
+#include "overlay.h"
 #define GFX2_PC98_DEFINE_BASE
 #include "gfx2_pc98_base.inc"
 #include "extended.h"
@@ -452,6 +453,14 @@ static void layered(u32 a, u32 gen, u32 draw)
         if (ctx->saved[p][GFX_BPL] != (p == 1 ? 255 : 0) ||
             banks[dp][p][GFX_BPL] != (u8[]){0xc0,0x3f,0,0}[p]) pc98_host_exit(24);
     if (layer_set(h, 1, &(struct layer_candidate){0}, 1000000)) pc98_host_exit(20);
+    static const u8 pair[] = {235,128,235,128};
+    struct overlay_state video = {.image={.fmt=1,.w=1,.h=1,.n=1,.snapshot={pair},.pitch={4}},
+        .blit={.src={0,0,1,1},.target={0,1,1,1},.op=3,.filter=1}};
+    h->colors.logical[3] = 0xffffff;
+    struct layer_candidate c = {.visible=1,.box={0,1,1,1},.video=&video.image};
+    if (layer_set(h,0,&c,1000000) || banks[dp][0][GFX_BPL]!=0x80 || ctx->saved[0][GFX_BPL] ||
+        layer_set(h,0,&(struct layer_candidate){0},1000000) || banks[dp][0][GFX_BPL])
+        pc98_host_exit(24);
 }
 
 void _start(void)

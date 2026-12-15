@@ -1,3 +1,5 @@
+#include "overlay.h"
+#include "gfx2_sw.h"
 #include "gfx2_int.h"
 #include "layer_private.h"
 #include "paging.h"
@@ -13,7 +15,8 @@ static int hit(const struct layer_candidate *c, u32 how, int y0, int y1)
 
 int layer_rows_hit(const struct layer_head *h, int y0, int y1)
 {
-    return hit(&h->current[0], GFX2_HOW_HW, y0, y1) ||
+    return hit(&h->current[0], GFX2_HOW_SW, y0, y1) ||
+           hit(&h->current[0], GFX2_HOW_HW, y0, y1) ||
            hit(&h->current[1], GFX2_HOW_SW, y0, y1);
 }
 
@@ -25,6 +28,27 @@ static void compose(struct layer_head *h, const struct layer_candidate *layers,
         int l = b.x > x ? b.x : x, r = b.x + b.w;
         if (r > x + (int)n) r = x + (int)n;
         if (l < r) kmemset(px + (l - x) * h->cpp, 0, (r - l) * h->cpp);
+    }
+    if (hit(&layers[0], GFX2_HOW_SW, y, y + 1)) {
+        const struct video_read_view *v = layers[0].video;
+        // image is the first member, including during a candidate repaint.
+        const struct overlay_state *s = (const struct overlay_state *)v;
+        GXRect b = layers[0].box;
+        int l = b.x > x ? b.x : x, r = b.x + b.w;
+        if (r > x + (int)n) r = x + (int)n;
+        u32 fmt = h->cpp == 1 ? GFX2_FMT_INDEX8 : h->bind->alias->fmt;
+        const struct layer_colors *colors = layers[0].colors;
+        while (l < r) {
+            u32 argb[GFX2_VIDEO_BAND];
+            int count = r - l > GFX2_VIDEO_BAND ? GFX2_VIDEO_BAND : r - l;
+            video_sample_row(NULL, v, &s->blit, l, y, count, argb);
+            for (int i = 0; i < count; ++i, ++l) {
+                u32 raw;
+                if (h->cpp == 1) raw = gfx2_px_quantize(argb[i], colors->logical, colors->count);
+                else gfx2_from_argb(fmt, argb[i], &raw);
+                gfx2_px_write(px + (l - x) * h->cpp, fmt, raw);
+            }
+        }
     }
     if (hit(&layers[1], GFX2_HOW_SW, y, y + 1))
         cursor_blend(h, &layers[1], x, y, n, px);

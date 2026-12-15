@@ -22,13 +22,22 @@ def _compiler(gc_sections):
     ]
 
 
+def layer_sources(sources):
+    paths = set(map(str, sources))
+    root = "sys/hal/gfx/v2/"
+    if not paths.intersection(root + name + ".c" for name in ("extended", "layer_head", "layer_present")):
+        return sources
+    units = ("overlay", "video_snapshot", "video_sample", "video_plan")
+    return [*sources, *(root + name + ".c" for name in units if root + name + ".c" not in paths)]
+
+
 def run_host(fixture, sources, observations, *, gc_sections=False, cflags=(), capture_stdout=False):
     with tempfile.TemporaryDirectory() as temporary:
         exe = Path(temporary) / "probe"
         subprocess.run([
             *_compiler(gc_sections),
             *cflags, "-I.", "-Isys/hal/gfx/v2", *include_flags(ROOT),
-            f"tests/support/fixtures/gfx2/{fixture}.c", *sources, "-o", exe,
+            f"tests/support/fixtures/gfx2/{fixture}.c", *layer_sources(sources), "-o", exe,
         ], cwd=ROOT, check=True)
         result = subprocess.run(["qemu-i386", exe], timeout=30,
                                 stdout=subprocess.PIPE if capture_stdout else None)
@@ -62,6 +71,7 @@ def run_cases(fixture, cases, *, gc_sections=False, jobs=None):
     if not cases:
         return []
 
+    cases = [(layer_sources(src), flags, marks) for src, flags, marks in cases]
     names = set()
     units = {}
     for sources, flags, marks in cases:

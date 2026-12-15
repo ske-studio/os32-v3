@@ -372,6 +372,7 @@ OWN_FILE += sys/hal/gfx/v2/draw_bind.c|共通実装|-
 OWN_FILE += sys/hal/gfx/v2/layer_direct.c|共通実装|-
 OWN_FILE += sys/hal/gfx/v2/layer_head.c|共通実装|-
 OWN_FILE += sys/hal/gfx/v2/layer_present.c|共通実装|-
+OWN_FILE += sys/hal/gfx/v2/overlay.c|共通実装|-
 OWN_FILE += sys/hal/gfx/v2/cursor_blend.c|共通実装|-
 OWN_FILE += sys/hal/gfx/v2/draw_dirty.c|共通実装|-
 OWN_FILE += sys/hal/gfx/v2/session_palette.c|共通実装|-

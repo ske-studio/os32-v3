@@ -57,7 +57,7 @@ int copy_caller_bytes(const struct caller_access *c, const void *src, void *dst,
         if (c->origin != expected_origin ||
             (expected_origin == CALLER_USER ? c->owner != 11 : !wm_identity(c))) bad_copy++;
         if (offset == 0 && len == sizeof(GFX2_ExtHeader)) reads++;
-        else if (offset == sizeof(GFX2_ExtHeader) && len == residual) tail_reads++;
+        else if (offset == 0 && len == residual + sizeof(GFX2_ExtHeader)) tail_reads++;
         else {
             bad_copy++;
             return 0;
@@ -244,8 +244,8 @@ static int overlay_length(void)
                     reset_access(origins[i], &overlay, n == 3 ? size - 1 : size, size - 8);
                     save_state();
                     int rc = extension_call(origins[i], 1, 8, &overlay.header);
-                    if (rc != (lengths[n] == size ? OS32_ERR_NOSYS : OS32_ERR_INVAL) ||
-                        reads != 1 || tail_reads || bad_copy ||
+                    if (rc != OS32_ERR_INVAL ||
+                        !reads || tail_reads != (lengths[n] == size) || bad_copy ||
                         waits || transfers || issues) return 7;
                     if (!state_unchanged()) return 8;
                 }

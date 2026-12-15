@@ -7,12 +7,12 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from tests.support.gfx2_host import BACKING_SOURCES, run_host
+from tests.support.gfx2_host import BACKING_SOURCES, layer_sources, run_host
 from tests.support.media import Failure, main
 from tools.ops.kernel_includes import include_flags
 
-SOURCES = [*BACKING_SOURCES, "sys/hal/gfx/v2/palette_state.c", "sys/hal/gfx/palette.c",
-           "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/enum.c"]
+SOURCES = layer_sources([*BACKING_SOURCES, "sys/hal/gfx/v2/palette_state.c", "sys/hal/gfx/palette.c",
+           "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/enum.c"])
 POOL_ERRORS = {10: "SYSMEM format creation", 11: "SYSMEM pixel roundtrip", 12: "public format caps",
                13: "invalid format", 14: "unsupported pool format", 15: "exhausted VRAM"}
 

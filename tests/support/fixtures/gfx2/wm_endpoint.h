@@ -6,6 +6,23 @@
 #include "sys/kern/exec/exec_font_lease.h"
 #include "sys/kern/exec/shell_service.h"
 #include "sys/kern/mm/paging.h"
+#ifndef GFX2_FIXTURE_REAL_DISPLAY
+/* Length and reservation probes have no attached head. */
+#include "layer_private.h"
+i32 gfx_screen_owner(void) { __builtin_trap(); }
+int appslot_gui_present_ok(void) { __builtin_trap(); }
+void *kzalloc(u32 bytes) { __builtin_trap(); }
+void kfree(void *p) { __builtin_trap(); }
+void *kmemcpy(void *dst, const void *src, u32 n) { __builtin_trap(); }
+u32 pgalloc_arena_end(void) { __builtin_trap(); }
+int pgalloc_alloc_n_owner(u32 owner, int n, u32 first, u32 end, u32 flags, u32 *pfn)
+{ __builtin_trap(); }
+int pgalloc_free_n_owner(u32 owner, u32 pfn, int n) { __builtin_trap(); }
+int layer_set(struct layer_head *h, u32 k, const struct layer_candidate *c, u32 dl)
+{ __builtin_trap(); }
+GXRect layer_clip(const struct layer_head *h, GXRect box) { __builtin_trap(); }
+#endif
+
 
 int gfx2_ext_video_upload(const struct gfx2_ext_caller *c, struct gfx2_adapter *a,
                           const GFX2_ExtHeader *cmd)

@@ -26,6 +26,7 @@ int copy_caller_bytes(const struct caller_access *c, const void *p, void *dst, u
 
 static u8 arena[5][16385];
 static u32 sizes[5], live, denied, damaged;
+void *kzalloc(u32 n) { __builtin_trap(); }
 void *kmalloc(u32 n)
 {
     if (live + 1 == denied || n > 16383 || live == 5) return NULL;

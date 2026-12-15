@@ -10,7 +10,7 @@ from tests.support.media import make
 def verify(config):
     run_host("gfx2_gf_detach", [
         "sys/hal/gfx/v2/backend_reg.c",
-        "sys/hal/gfx/v2/draw_bind.c", "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/cursor_blend.c",
+        "sys/hal/gfx/v2/draw_bind.c", "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/cursor_blend.c",
         "sys/hal/gfx/v2/draw_dirty.c",
         "sys/hal/gfx/v2/surface.c",
         "sys/hal/gfx/v2/fence.c",

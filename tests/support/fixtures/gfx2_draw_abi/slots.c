@@ -175,6 +175,9 @@ AppSlot *appslot_get(int id) { return id == APP_ID_SHELL ? &shell : 0; }
 int res_owner_get(void) { return owner; }
 int ring3_call_from_user(void) { return ring3_guard_active(ring3_in_syscall, ring3_wm_depth); }
 u32 paging_kernel_pd_phys(void) { return 0x123000; }
+void *kzalloc(u32) { __builtin_trap(); }
+u32 pgalloc_arena_end(void) { __builtin_trap(); }
+int pgalloc_alloc_n_owner(u32, int, u32, u32, u32, u32 *) { __builtin_trap(); }
 int pgalloc_free_n_owner(u32, u32, int) { __builtin_trap(); }
 
 /* Publishing the real table also retains unrelated font entries. */
@@ -597,11 +600,13 @@ int probe(void)
                        code == 4 ? 88 : code == 5 ? 16 : code == 6 ? 412 : code == 7 ? 148 : 8;
         for (u32 i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
             if (code == 3 || code == 7) video_payload(code);
+            if (code == 4 || code == 5) available = 8;
             payload.h = (GFX2_ExtHeader){code, lengths[i]};
             int want = code > 2 && reserved && lengths[i] == expected ? OS32_ERR_NOSYS : OS32_ERR_INVAL;
             if ((code == 3 || code == 7) && lengths[i] == expected) want = OS32_ERR_STALE;
+            if (code == 4 || code == 5) want = OS32_ERR_INVAL;
             reads = 0;
-            if (extended(0, code) != want || (code >= 4 && code <= 6 && reads != 1)) return 4;
+            if (extended(0, code) != want || (code == 6 && reads != 1)) return 4;
         }
         slot_caps = (GFX2_ExtCaps){11, 22, 33, 44};
         if (reserved || code == 8) {

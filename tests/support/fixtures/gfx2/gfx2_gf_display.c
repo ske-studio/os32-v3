@@ -1,3 +1,4 @@
+#include "overlay_row.h"
 #include "layer_private.h"
 /* Exercise the public DRAW entry points using the GeForce device callbacks. */
 #include "sys/platform/pc98/video/pc98_kind.h"
@@ -394,6 +395,7 @@ void _start(void)
     for (int pass=0;pass<2;++pass) {
         struct layer_head *layers = gfx2_active()->head[0].binding.layers;
         check(!gfx2_present_draw(0,0,pass ? 12 : 3,1,2,2),"GF present");
+        if (!white_overlay(layers,3,1,scan+pitch+3)) check(0,"GF video");
         u8 *confirmed = P2V(layers->base.pfn << 12);
         check(confirmed[layers->base_pitch+3]==data[0] &&
               confirmed[layers->base_pitch+12]==(pass ? data[0] : 0), "GF confirmed");

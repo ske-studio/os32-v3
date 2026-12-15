@@ -61,6 +61,7 @@ static const struct gfx_provider g_backend_list[] = {
     { .v1 = &gfx_backend_trident, .kind = GFX2_KIND_TRIDENT, .sync = trident_sync, .fixed_scan = true,
       .software_ops = &gfx2_v1_shim, .apply_palette = trident_session_palette,
       .driver = "trident", .connector_type = GFX2_CONN_VGA,
+      .overlay_hw = 3,
       .shim_scanout_formats = (1UL << GFX2_FMT_INDEX8) | (1UL << GFX2_FMT_RGB565) | (1UL << GFX2_FMT_XRGB8888) }, /* Explicit selection only. */
     { .v1 = &gfx_backend_geforce, .kind = GFX2_KIND_GEFORCE, .sync = geforce_sync, .scan_pool = GFX2_POOL_VRAM,
       .ext2d_hw = (1u << GFX2_EXT_MASKED_ROP) | (1u << GFX2_EXT_COMPOSITE),

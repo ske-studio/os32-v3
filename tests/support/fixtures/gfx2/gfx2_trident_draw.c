@@ -1,3 +1,4 @@
+#include "overlay_row.h"
 #include "layer_private.h"
 #include "extended.h"
 #include "os32_gfx2_ext2d.h"
@@ -145,6 +146,7 @@ static void pixels(u32 a, u32 gen, u32 draw)
     kmemset(pages + next_page*PAGE_SIZE, 0, 4);
     if (gfx2_present_draw(a, 0, 3, y, 2, 2)) pc98_host_exit(5);
     layers->current[1] = (struct layer_candidate){0};
+    if (!white_overlay(layers,3,y,front+3*v->cpp)) pc98_host_exit(5);
     u8 *confirmed = P2V(layers->base.pfn << 12);
     if (confirmed[y*layers->base_pitch+3*layers->cpp] != pixel_pattern[0][0]) pc98_host_exit(3);
     for (int j = 0; j < 2; ++j)

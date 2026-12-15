@@ -12,7 +12,7 @@ from tools.ops.kernel_includes import include_flags
 def verify_ext(config, fixture, errors, extra=()):
     units = [*BACKING_SOURCES, "sys/hal/gfx/palette.c", *extra,
              *[f"sys/hal/gfx/v2/{unit}.c" for unit in
-               ("extended", "video_caps", "video_ext", "video_plan", "video_upload", "video_blit", "video_sample", "reserved_caps",
+               ("extended", "overlay", "video_snapshot", "video_caps", "video_ext", "video_plan", "video_upload", "video_blit", "video_sample", "reserved_caps",
                 "session", "enum", "palette_state", "caps")],
              "tests/support/fixtures/input_policy/entry.S"]
     if config == "pc98":
