@@ -21,6 +21,7 @@
 #include "sys/hal/time/tick_clock.h"
 #include "types.h"
 #include "memmap.h"
+#include "platform_ppc_memmap.h"
 #include "platform_kboot_layout.h"
 #include "kprintf.h"
 #include "kernel_boot.h"
@@ -33,6 +34,7 @@
 #include "via_window.h"
 #include "kboot_log.h"
 #include "lan_boot.h"
+#include "usb_boot.h"
 #include "mpic.h"
 #include "ppc_trap.h"
 #include "ppc_oea.h"
@@ -68,7 +70,6 @@
 #include "shell_loop_ops.h"
 #include "input_boot.h"
 #include "hostfs.h"
-#include "usb_boot.h"
 #if KBOOT_LINK
 #include "sys/platform/powermac/link_platform.h"
 #include "sys/kern/idle_work.h"

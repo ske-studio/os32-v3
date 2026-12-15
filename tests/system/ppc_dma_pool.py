@@ -1,0 +1,89 @@
+"""Check PowerMac DMA ownership and mappings before device publication."""
+import os
+from pathlib import Path
+import re
+import sys
+import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tests.support.media import Failure, PPC_MAKE, make
+from tests.support.ppc_fixture import PM, edit
+from tests.support.ppc_vm import guest
+
+
+def observe(fault):
+    case = "occupied" if fault else "normal"
+    out = Path(os.environ["OS32_VERIFY_OUT"]) / case
+    saved = {}
+
+    def patch(path, *changes):
+        source = saved[path] = path.read_text()
+        for old, new in changes:
+            source = edit(source, old, new)
+        path.write_text(source)
+
+    start = 'kprintf(7, "DMA start\\r\\n"); '
+    try:
+        boot = PM / "ppc_kernel.c"
+        lan = "lan_started = pm_lan_start(&lan_boot) == LAN_OK;"
+        usb = "pm_usb_boot(info->tb_hz);"
+        if fault:
+            site = "int reserved ="
+            patch(PM / "pci_boot_memory.inc", (site, """
+    if (!pgalloc_alloc_n_owner(LEDGER_OWNER_BOOT, 1, first, first+1, LEDGER_BOTTOM_UP, &pfn))
+        kboot_stop("probe_injection");
+    int reserved ="""))
+            patch(boot, (lan, start + lan), (usb, start + usb))
+        else:
+            probe = Path("tests/support/fixtures/ppc_dma_pool.inc").resolve()
+            include = '#include "pci_boot_memory.inc"'
+            heap = "kmalloc_init(P2V(heap_pfn * PAGE_SIZE), PM_CONSOLE_HEAP_BYTES);"
+            span = "void probe_span(const char *, u32, u32, u32);"
+            patch(boot, (include, f'#include "{probe}"\n{include}'),
+                  (heap, '{ probe_span("heap", heap_pfn, PM_CONSOLE_HEAP_BYTES / PAGE_SIZE, '
+                         'PM_CONSOLE_HEAP_BYTES); ' + heap + ' }'),
+                  (usb, 'recycle_usb(); ' + usb + ' check_running(lan_started);'))
+            patch(PM / "pci_boot_memory.inc", ("if (!reserved", "check_reservation(); if (!reserved"))
+            patch(PM / "root_image.c", ("u8 *dst =", span + ' probe_span("root", pfn, pages, length); u8 *dst ='))
+            patch(PM / "display_provider.c", ("bind_client();", span +
+                  ' probe_span("shadow", pfn, pages, bytes + offset); bind_client();'))
+            patch(Path("sys/dev/net/gem/gem_ring.c"),
+                  ("g->dma = *d;", "extern void probe_rings(volatile u8 *, int); probe_rings(base, 1); g->dma = *d;"),
+                  ("g->ring_prepare_step = 4;", "extern void probe_rings(volatile u8 *, int); "
+                   "probe_rings(base, 0); g->ring_prepare_step = 4;"))
+            patch(Path("sys/dev/usb/usb_dmamem.c"), ('    }\n    m->hcca =',
+                  '        extern void probe_usb(void *); probe_usb(d->va);\n    }\n    m->hcca ='))
+        make(*PPC_MAKE, "IMAGE=kboot-link-sh", f"KB_OUT={out}", "all", "private-iso")
+    finally:
+        for path, source in saved.items():
+            path.write_text(source)
+
+    def verify(text):
+        fatal = re.search(r"FATAL kboot (\w+)[\r\n]", text)
+        if fault and "DMA start" in text:
+            raise Failure("driver started with occupied GEM pool")
+        if fatal:
+            if fault and fatal[1] == "gem_dma_reserve":
+                print(fatal[0].strip())
+                return None
+            raise Failure(fatal[1])
+        if "DMA running" not in text:
+            return "DMA boot result"
+        for marker in ("DMA reserved", "DMA heap pfn=", "DMA root pfn=", "DMA shadow pfn=", "USB HC bdf="):
+            if fault or marker not in text:
+                raise Failure("unexpected boot or missing " + marker)
+        print(*re.findall(r"DMA (?:heap|root|shadow) pfn=.*", text), sep="\n", flush=True)
+
+    devices = ["-nic", "none", "-usb", "-device", "usb-kbd", "-device", "sungem,mac=52:54:00:12:34:56"]
+    with guest(out / "boot.iso", "7450", Path("evidence") / case,
+               devices=devices, deadline=time.monotonic()+100) as vm:
+        vm.wait(verify)
+
+
+if __name__ == "__main__" and sys.argv[-1] == "verify":
+    try:
+        observe(False)
+        observe(True)
+    except Failure as exc:
+        print(exc)
+        sys.exit(1)

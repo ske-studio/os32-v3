@@ -1,6 +1,7 @@
 /* OpenBSD sys/dev/ic/gem.c:146-175: coherent control DMA allocation. */
 #include "lan_boot.h"
 #include "sys/dev/net/gem/gem.h"
+#include "memmap.h"
 #include "platform_ppc_memmap.h"
 #include "sys/kern/mm/paging.h"
 #include "arch_io.h"
@@ -15,7 +16,7 @@ _Static_assert(DMA_BLOCK % GEM_BUF_SIZE == 0, "buffer boundary");
 _Static_assert(GEM_POOL_TX_BUF == DMA_BLOCK && GEM_POOL_RX_BUF % DMA_BLOCK == 0, "buffer alignment");
 _Static_assert(GEM_POOL_TX_BUF + GEM_TX_RING_COUNT * GEM_BUF_SIZE == GEM_POOL_RX_BUF, "TX region");
 _Static_assert(GEM_POOL_RX_BUF + GEM_RX_RING_COUNT * GEM_BUF_SIZE == DMA_BYTES, "RX region");
-static u8 pool[DMA_BYTES] __attribute__((aligned(DMA_BLOCK)));
+_Static_assert(PM_GEM_POOL_BASE % DMA_BLOCK == 0, "GEM alignment");
 static struct pm_gmac_boot saved;
 static struct gem_dma result;
 static int attempted, status;
@@ -25,6 +26,7 @@ int ppc_dma_sync(void *cpu, u32 bytes, enum dma_sync op);
 
 int pm_gmac_dma_sync(void *cpu, u32 bytes, enum dma_sync op)
 {
+    u8 *pool = P2V(PM_GEM_POOL_BASE);
     if ((unsigned long)cpu - (unsigned long)pool < DMA_BLOCK) {
         ppc_sync();
         return 0;
@@ -58,7 +60,8 @@ int pm_gmac_dma_init(const struct pm_gmac_boot *boot, struct gem_dma *out)
     }
     attempted = 1;
     saved = *boot;
-    pa = pm_v2p_ram(pool);
+    u8 *pool = P2V(PM_GEM_POOL_BASE);
+    pa = V2P(pool);
     status = pm_dma_bus(pa, DMA_BYTES, &bus);
     if (status != LAN_OK) return status;
     for (u32 off = 0; off < DMA_BLOCK; off += PPC_CACHE_LINE)

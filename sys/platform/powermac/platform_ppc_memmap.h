@@ -2,6 +2,11 @@
 #define OS32_PPC_MEMMAP_H
 #include "ppc_oea.h"
 #include "platform_of_layout.h"
+/* USB uses the permanent DMA reservation. GEM follows it in boot-owned RAM. */
+#define PM_USB_POOL_BASE MEM_DMA_POOL_BASE
+#define PM_GEM_POOL_BASE (MEM_DMA_POOL_END + 1)
+#define PM_GEM_POOL_END(bytes) (PM_GEM_POOL_BASE + (bytes))
+
 /* Only reserved RAM below PM_BAT_RAM_END is identity mapped. */
 static inline void *pm_p2v_ram(u32 pa) { return (void *)pa; }
 static inline u32 pm_v2p_ram(const void *p) { return (u32)p; }

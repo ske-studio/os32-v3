@@ -10,6 +10,7 @@
 #include "sys/hal/input/in2_int.h"
 #include "mouse_pointer_contract.h"
 #include "usb_platform.h"
+#include "memmap.h"
 #include "platform_ppc_memmap.h"
 #include "sys/kern/mm/paging.h"
 #include "sys/kern/mm/kmalloc.h"
@@ -18,7 +19,9 @@
 #include "kprintf.h"
 #include <stdarg.h>
 
-static u8 pool[PM_USB_DMA_BYTES] __attribute__((aligned(PM_USB_DMA_BYTES)));
+_Static_assert(PM_USB_POOL_BASE % 0x10000u == 0, "USB alignment");
+_Static_assert(PM_USB_DMA_BYTES == MEM_DMA_POOL_SIZE, "USB reservation");
+_Static_assert(PM_USB_PAGE == PAGE_SIZE, "USB page size");
 static u8 used[PM_USB_DMA_BYTES / PM_USB_PAGE];
 
 static u32 tb_frequency;
@@ -70,9 +73,10 @@ int usbp_dma_alloc(u32 bytes, u32 align, struct usb_dma *out)
 {
     if (!out || !bytes || bytes > PM_USB_DMA_BYTES || !align ||
         (align & (align - 1)) || align > PM_USB_DMA_BYTES) return -1;
+    u8 *pool = P2V(PM_USB_POOL_BASE);
     u32 pages = (bytes + PM_USB_PAGE - 1) / PM_USB_PAGE;
     for (u32 i = 0; i + pages <= sizeof(used); i++) {
-        u32 pa = pm_v2p_ram(pool + i * PM_USB_PAGE), j;
+        u32 pa = V2P(pool + i * PM_USB_PAGE), j;
         if (pa & (align - 1)) continue;
         for (j = 0; j < pages && !used[i+j]; j++) {}
         if (j != pages) continue;

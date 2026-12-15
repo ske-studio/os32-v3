@@ -24876,3 +24876,31 @@ mutations = [
  { id = "midi_all_release", config = "pc98", when = "after_build", replace = "tools/host_agent.py", old = "if self.midi.owner and self.midi.owner[2] == rid:", new = "if self.midi.owner:", fail = "MIDI Link exchange" },
  { id = "midi_exit", config = "pc98", when = "after_build", replace = "sys/net/link_host_api.inc", old = "link_free_handle(&link_h[i], i);", new = "continue;", fail = "MIDI Link release" },
 ]
+
+[[check]]
+id = "ppc_dma_pool"
+ppc_seconds = { link-sh = 300 }
+spec = { path = "docs/design/include/memmap.md", section = "3-4. P2V / V2P への集約" }
+subsystem = "system"
+level = "L4"
+sources = ["make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py",
+    "tests/support/fixtures/ppc_dma_pool.inc", "sys/platform/powermac/platform_ppc_memmap.h",
+    "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/pci_boot_memory.inc",
+    "sys/platform/powermac/gmac_dma.c", "sys/platform/powermac/usb_platform.c",
+    "sys/platform/powermac/root_image.c", "sys/platform/powermac/display_provider.c",
+    "sys/dev/net/gem/gem_ring.c", "sys/dev/usb/usb_dmamem.c"]
+environment = "qemu-ppc-net"
+arch = { ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
+needs = []
+expect = "USB 永久予約と GEM BOOT 所有、初期 WB と使用時 PCD の範囲、再取得頁と ring のゼロ初期化、GEM 予約競合時の起動停止"
+limits = "mac99 7450 の OHCI 1 台と GEM。実機のキャッシュ動作は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "short", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/pci_boot_memory.inc", old = "LEDGER_OWNER_BOOT, n, first,", new = "LEDGER_OWNER_BOOT, n - 1, first,", fail = "probe_owner" },
+    { id = "shift", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/pci_boot_memory.inc", old = "n, first, first + n,", new = "n, first + 1, first + n + 1,", fail = "probe_owner" },
+    { id = "usb_wb", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/usb_platform.c", old = "pages, PAGE_RW | PTE_PCD", new = "pages, PAGE_RW", fail = "probe_usb_pte" },
+    { id = "gem_pcd", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/gmac_dma.c", old = "pa + DMA_BLOCK, pa,", new = "pa + DMA_BYTES, pa,", fail = "probe_gem_pte" },
+    { id = "usb_dirty", config = "link-sh", when = "after_build", replace = "sys/dev/usb/usb_dmamem.c", old = "ohci_zero(d->va, d->size);", new = "(void)d;", fail = "probe_usb_zero" },
+    { id = "ring_dirty", config = "link-sh", when = "after_build", replace = "sys/dev/net/gem/gem_ring.c", old = "base[i] = 0;", new = "(void)base;", fail = "probe_ring_zero" },
+]

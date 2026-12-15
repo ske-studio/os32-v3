@@ -16,4 +16,18 @@ static void pci_boot_memory(const struct pm_kboot_info *info, const struct ppc_b
         break;
     }
     if (!memory_boot_init(KBOOT_MEM_KB)) kboot_stop("memory_boot_init");
+
+    _Static_assert(GEM_POOL_SIZE % PAGE_SIZE == 0, "GEM whole pages");
+    _Static_assert(PM_GEM_POOL_END(GEM_POOL_SIZE) <= MEM_PHYS_WORKSPACE_FLOOR, "GEM workspace");
+    _Static_assert(PM_GEM_POOL_END(GEM_POOL_SIZE) <= PM_USB_DMA_WINDOW, "UniNorth DMA window");
+    if (!memory_boot_dma_available()) kboot_stop("usb_dma_unavailable");
+    const u32 first = PM_GEM_POOL_BASE / PAGE_SIZE;
+    const u32 n = GEM_POOL_SIZE / PAGE_SIZE;
+    u32 pfn;
+    int reserved = pgalloc_alloc_n_owner(LEDGER_OWNER_BOOT, n, first, first + n,
+                                         LEDGER_BOTTOM_UP, &pfn);
+    if (!reserved || pfn != first) kboot_stop("gem_dma_reserve");
+    if (!paging_verify_identity(PM_USB_POOL_BASE / PAGE_SIZE, PM_USB_DMA_BYTES / PAGE_SIZE,
+                                P2V(PM_USB_POOL_BASE)))
+        kboot_stop("usb_dma_mapping");
 }
