@@ -1,5 +1,6 @@
 #include "gx_internal.h"
 #include "../libos32gfx2.h"
+#include <stdlib.h>
 
 struct GXSprite {
     GXSurface *image, *bg;
@@ -60,16 +61,19 @@ int gfx2_draw_sprite_save(GXSurface *d,int x,int y,GXSprite *spr)
     if (right > (int)d->desc.w) right = d->desc.w;
     if (bottom > (int)d->desc.h) bottom = d->desc.h;
     GXRect r = {x,y,right-x,bottom-y};
-    GX *g = spr->bg->gx;
-    void *pixels;
-    u32 pitch;
-    rc = gx_sync(g);
-    if (!rc) rc = GX_CALL(g,lock,spr->bg->desc.sid,GFX2_LOCK_DISCARD,&pixels,&pitch);
+    GXRect bg = {0,0,r.w,r.h};
+    struct gfx2_fmt_info info;
+    rc = gfx2_fmt_info(spr->bg->desc.fmt,&info);
     if (rc) return rc;
+    /* READBACK needs writable USER memory outside the GFX2 lock mapping. */
+    u32 pitch = r.w*info.cpp;
+    void *pixels = malloc(pitch*r.h);
+    if (!pixels) return OS32_ERR_NOSPC;
     rc = gfx2_draw_get(d,r,pixels,pitch);
-    int release = GX_CALL(g,unlock,spr->bg->desc.sid);
-    if (!rc && !release) spr->saved = (GXRect){0,0,r.w,r.h};
-    return rc ? rc : release;
+    if (!rc) rc = gfx2_draw_put(spr->bg,bg,pixels,pitch);
+    free(pixels);
+    if (!rc) spr->saved = bg;
+    return rc;
 }
 
 int gfx2_draw_sprite_restore(GXSurface *d,int x,int y,GXSprite *spr)

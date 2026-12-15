@@ -10,7 +10,8 @@ from tests.support.media import main
 def verify(config):
     display_check(config, "gfx2_sdk_golden",
                   ("context", "surface", "queue", "transfer", "color", "fallback", "band", "affine", "canvas200", "raster", "sprite"),
-                  extra=("userland/lib/math/trig.c",), cflags=("-U_FORTIFY_SOURCE", "-Wl,--wrap=caller_access_get_user",))
+                  extra=("userland/lib/math/trig.c",), cflags=("-U_FORTIFY_SOURCE", "-Wl,--wrap=caller_access_get_user",
+                      "-Wl,--wrap=ring3_user_range_ok,--wrap=ring3_user_range_writable",))
 
 
 if __name__ == "__main__":

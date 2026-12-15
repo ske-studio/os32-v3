@@ -14,6 +14,20 @@ int __wrap_caller_access_get_user(struct caller_access *c)
 int paging_gfx2_map(struct addrspace *as,u32 va,u32 pa,u32 n,u32 flags) { __builtin_trap(); }
 #endif
 
+/* SDK stack and queue are accessible, locked SYSMEM is outside USER memory. */
+int __wrap_ring3_user_range_ok(u32 p,u32 n)
+{
+#ifndef SDK_OF
+    if (p-(u32)pages < sizeof(pages)) return 0;
+#endif
+    return !!p;
+}
+
+int __wrap_ring3_user_range_writable(u32 p,u32 n)
+{
+    return __wrap_ring3_user_range_ok(p,n);
+}
+
 /* Zero-filled, single-run SDK heap. */
 static u8 arena[512*1024] __attribute__((aligned(16)));
 static unsigned arena_used;
@@ -155,7 +169,13 @@ void _start(void)
 #endif
     bind_display();
     check(!gfx2_session_info(gx.a,&gx.session),"session");
+#ifndef SDK_OF
+    ring3_in_syscall = 1;
+#endif
     sprite();
+#ifndef SDK_OF
+    ring3_in_syscall = 0;
+#endif
     rotate();
     canvas200();
     raster();
