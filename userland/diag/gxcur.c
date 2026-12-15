@@ -1,6 +1,9 @@
 /* GFX_LIB2_D5 §5. The WM restores the stationary pointer on normal exit. */
 #include "os32_gui_client.h"
 
+extern int os32gui_set_base_clip(u32 surface, GuiRect16 rect);
+extern void os32gui_clear_base_clip(void);
+
 int main(int argc, char **argv, KernelAPI *api)
 {
     (void)argc;
@@ -51,9 +54,16 @@ int main(int argc, char **argv, KernelAPI *api)
         if (paint) {
             u32 s = os32gui_window_surface(id);
             if (!s) return 8;
-            for (int half = 0; half < 2; half++) {
-                GuiRect16 r = {half * 80, 0, 80, 96};
-                os32gui_fill_rect(s, r, (half ^ swapped ? GUI_COLOR_TEXT : GUI_COLOR_WINDOW) << 8);
+            for (int i = 0; i < n; i++) {
+                GuiEvent *e = &events[i];
+                if (e->window != id || e->kind != GUI_EV_PAINT) continue;
+                if (os32gui_set_base_clip(s, e->payload.rect)) return 10;
+                for (int half = 0; half < 2; half++) {
+                    GuiRect16 r = {half * 80, 0, 80, 96};
+                    u32 color = half ^ swapped ? GUI_COLOR_TEXT : GUI_COLOR_WINDOW;
+                    os32gui_fill_rect(s, r, color << 8);
+                }
+                os32gui_clear_base_clip();
             }
             if (os32gui_commit(id) < 0) return 9;
         }

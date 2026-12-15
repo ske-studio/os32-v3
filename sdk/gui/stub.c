@@ -1,4 +1,4 @@
-/* SDK として配らない、guiprob 専用。 */
+/* SDK として配らない、guiprob・gxcur 専用。 */
 #include "os32_gui_client.h"
 
 __asm__(".globl __os32_shlib_dependency\n.set __os32_shlib_dependency, 1");
@@ -54,6 +54,18 @@ int os32gui_win_client_rect(u32 window, GuiRect16 *out)
 {
     if (!table) return -1;
     return ((int (*)(u32, GuiRect16 *))table[25])(window, out);
+}
+
+int os32gui_set_base_clip(u32 surface, GuiRect16 rect)
+{
+    if (!table) return -1;
+    return ((int (*)(u32, GuiRect16))table[33])(surface, rect);
+}
+
+void os32gui_clear_base_clip(void)
+{
+    if (!table) return;
+    ((void (*)(void))table[34])();
 }
 
 void os32gui_fill_rect(u32 surface, GuiRect16 rect, u32 style)
