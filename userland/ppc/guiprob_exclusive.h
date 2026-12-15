@@ -80,16 +80,16 @@ static int exclusive_trial(const char *role)
     if (pos.mode == 2) {
         seamless_dev = mouse;
         if (!focus_q && !exit_p) {
-            GFX_ScreenInfo screen;
-            api->gfx_screen_info(&screen);
+            GFX2_HeadInfo screen;
+            if (api->gfx2_head_info(0, 0, &screen)) return 22;
             char line[80];
             snprintf(line, sizeof(line), "D-GUI seamless %u %u\n",
-                     (unsigned)screen.width, (unsigned)screen.height);
+                     (unsigned)screen.w, (unsigned)screen.h);
             api->serial_puts(line);
             do {
                 api->gui_call(GUI_OP_WAIT, 1);
                 api->mouse_poll(&pos);
-            } while (pos.x != screen.width / 2 || pos.y != screen.height / 2);
+            } while (pos.x != screen.w / 2 || pos.y != screen.h / 2);
         }
     } else if (!focus_q && !exit_p) {
         api->serial_puts("D-GUI relative\n");

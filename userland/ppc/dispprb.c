@@ -1,6 +1,4 @@
-/* Stage 5c A5/A6: OF INDEX8 mode, CLIENT surface descriptor and OF
- * four-byte transfer accounting, including the reserved rows. Scroll follows
- * the circular scanout contract in docs/KAPI_SPEC.md (gfx_hardware_scroll). */
+/* Stage 5c A5/A6: OF INDEX8, CLIENT and DRAW transfer accounting. */
 #include "display_probe_stats.h"
 #include "../../sys/include/app_ids.h"
 #include <stdio.h>
@@ -58,10 +56,11 @@ static int lifecycle(KernelAPI *api, const char *mode)
         return report(api, "child display restored\n", 0);
     }
     if (!strcmp(mode, "shutdown")) {
-        api->gfx_shutdown();
+        if (api->gfx2_display_leave(0) != OS32_ERR_INVAL) return 21;
         return report(api, "shutdown only\n", 0);
     }
-    api->gfx_init();
+    GX *g;
+    if (gfx2_draw_enter(0, &g)) return 21;
     if (api->gfx2_adapter_gen(0, &gen) || gen == mark) return 21;
     int rc = create_tile(api, &sid);
     if (rc == OS32_ERR_NOSYS) return report(api, "tile provider absent\n", 22);
@@ -88,7 +87,7 @@ static int lifecycle(KernelAPI *api, const char *mode)
     if (api->exec_last_result(&kind, &code) || kind != EXEC_KIND_EXITED || code != 7) return 28;
     if (api->gfx2_adapter_gen(0, &after)) return 29;
     if (after != gen) return report(api, "child changed generation\n", 30);
-    api->gfx_shutdown();
+    if (gfx2_draw_close(g)) return 31;
     return report(api, "tile drawn\n", 0);
 }
 
@@ -103,15 +102,30 @@ static void checkpoint(KernelAPI *api, volatile u8 *shadow, int key)
     *word = saved;
 }
 
-static void present_six(KernelAPI *api)
+static int screen_owner(KernelAPI *api)
 {
-    static GFX_RasterPalTable raster = {.count = 1};
-    api->gfx_add_dirty_rect(704, 560, 8, 16);
-    api->gfx_present_dirty();
-    api->gfx_present_rect(704, 560, 8, 16);
-    api->gfx_present_nosync();
-    api->gfx_present_raster(&raster);
-    api->gfx_present();
+    GFX2_SessionInfo info;
+    return api->gfx2_session_info(0, &info) ? -1 : (int)info.owner_app;
+}
+
+/* Rotate DRAW one row, saving the exposed row before the overlapping copy. */
+static int scroll(GX *g, GXSurface *screen, int up)
+{
+    u8 row[800];
+    GXRect first = {0, up ? 0 : 599, 800, 1};
+    GXRect last = {0, up ? 599 : 0, 800, 1};
+    GXRect src = {0, up ? 1 : 0, 800, 599};
+    GXRect dst = {0, up ? 0 : 1, 800, 599};
+    return gfx2_draw_get(screen, first, row, sizeof(row)) ||
+           gfx2_draw_copy(screen, dst, screen, src, NULL) ||
+           gfx2_draw_put(screen, last, row, sizeof(row)) ||
+           gfx2_draw_present(g, NULL);
+}
+
+static int paint(GX *g, GXSurface *screen, GXRect r, u8 color)
+{
+    return gfx2_draw_fill(screen, r, (GXColor){GX_COLOR_INDEX, color}) ||
+           gfx2_draw_present(g, &r);
 }
 
 static int present_probe(KernelAPI *api, const char *mode, u8 white)
@@ -120,22 +134,18 @@ static int present_probe(KernelAPI *api, const char *mode, u8 white)
     OS32_LeaseView view;
     GFX2_SurfaceDesc desc;
     u32 sid = 0xa5a5a5a5, app, owner, generation;
-    if (!strcmp(mode, "v1-scroll-child")) {
-        api->gfx_hardware_scroll(1);
-        return 0;
-    }
-    int child = !strcmp(mode, "v1-child");
     if (api->caller_identity(&app, &owner, &generation)) return 40;
-    if (child) {
-        if (api->gfx_screen_owner() == (int)app ||
-            api->gfx_screen_owner() == APP_ID_SHELL) return 41;
-        present_six(api);
-        return 0;
+    if (!strcmp(mode, "v1-child") || !strcmp(mode, "v1-scroll-child")) {
+        int current = screen_owner(api);
+        if (current < 0 || current == (int)app || current == APP_ID_SHELL) return 41;
+        return api->gfx2_present_draw(0, 0, 704, 560, 8, 16) == OS32_ERR_BUSY ? 0 : 41;
     }
+    GX *g;
+    GXSurface *screen, *canvas;
     int shutdown = !strcmp(mode, "v1-shutdown");
-    if (!strcmp(mode, "v1-init")) api->gfx_init_200();
-    else api->gfx_init();
-    if (api->gfx_screen_owner() != (int)app)
+    int rc = !strcmp(mode, "v1-init") ? gfx2_draw_enter_200(&g, &canvas)
+                                      : gfx2_draw_enter(0, &g);
+    if (rc || screen_owner(api) != (int)app || gfx2_draw_screen(g, &screen))
         return report(api, "DISPLAY init absent\n", 42);
     if (api->gfx2_screen_surface(0, 0, GFX2_ROLE_CLIENT, &sid) ||
         api->gfx2_surface_desc(sid, &desc) || desc.w != 800 || desc.h != 600)
@@ -149,52 +159,54 @@ static int present_probe(KernelAPI *api, const char *mode, u8 white)
     if (!strcmp(mode, "v1-scroll") || !strcmp(mode, "v1-scroll-restore")) {
         for (int y = 0; y < 600; y++)
             memset(shadow + y * pitch + 704, y % 7 == 1 || y % 7 == 4 ? white : white ^ 255, 4);
-        api->gfx_present_rect(704, 0, 4, 600);
+        if (gfx2_draw_put(screen, (GXRect){704, 0, 4, 600}, shadow + 704, pitch) ||
+            gfx2_draw_present(g, NULL)) return 54;
         checkpoint(api, shadow, 'b');
-        api->gfx_hardware_scroll(1);
+        if (scroll(g, screen, 1)) return 54;
         checkpoint(api, shadow, 'u');
-        memset(shadow + 300 * pitch + 704, white, 4);
-        api->gfx_present_rect(705, 300, 1, 1);
+        if (paint(g, screen, (GXRect){705, 299, 1, 1}, white)) return 54;
         checkpoint(api, shadow, 'p');
-        api->gfx_hardware_scroll(-1);
+        if (scroll(g, screen, 0)) return 54;
         checkpoint(api, shadow, 'd');
         api->exec_run("/bin/dispprb.bin v1-scroll-child");
         int kind, code;
         if (api->exec_last_result(&kind, &code) || kind != EXEC_KIND_EXITED || code) return 54;
         checkpoint(api, shadow, 'c');
-        if (!strcmp(mode, "v1-scroll")) return api->surface_unlease(view.token) ? 48 : 0;
+        if (!strcmp(mode, "v1-scroll")) return api->surface_unlease(view.token) || gfx2_draw_close(g) ? 48 : 0;
 #ifdef KDEBUG_MEASURE
         DisplayProbeStats stats;
         GFX_Stats delta;
         probe_stats_begin(api, &stats);
         u32 start = stats.status ? 0 : api->get_tick();
 #endif
-        for (int i = 0; i < 4; i++) api->gfx_hardware_scroll(1);
+        for (int i = 0; i < 4; i++) if (scroll(g, screen, 1)) return 54;
 #ifdef KDEBUG_MEASURE
         u32 elapsed = stats.status ? 0 : api->get_tick() - start;
         int stats_rc = probe_stats_end(api, &stats, &delta);
         if (stats_rc && stats_rc != OS32_ERR_NOSYS) return 55;
         /* The OF probe mode reserves the top 64 rows and copies each visible
-         * row on every scroll. A scroll itself is not a present commit. */
+         * row on every scroll. Each rotation now commits DRAW once. */
         if (!stats_rc && (delta.present_bytes != 4u * desc.w * (desc.h - 64u) ||
-                          delta.commits != 0)) return 55;
+                          delta.commits != 4)) return 55;
 #endif
         if (api->surface_unlease(view.token)) return 48;
-        api->gfx_shutdown();
-        api->gfx_hardware_scroll(1);
+        if (gfx2_draw_close(g) ||
+            api->gfx2_present_draw(0, 0, 0, 0, 800, 600) != OS32_ERR_BUSY) return 48;
         if (api->surface_query(OS32_SURFACE_CLIENT, &q) || q.count != 1 ||
             api->surface_lease(OS32_SURFACE_CLIENT, &q.desc[0].ref, OS32_SURFACE_RW, &view))
             return 46;
         checkpoint(api, (u8 *)view.planes[0], 't');
         if (api->surface_unlease(view.token)) return 48;
-        api->gfx_init();
+        if (gfx2_draw_enter(0, &g) || gfx2_draw_screen(g, &screen)) return 46;
         if (api->surface_query(OS32_SURFACE_CLIENT, &q) || q.count != 1 ||
             api->surface_lease(OS32_SURFACE_CLIENT, &q.desc[0].ref, OS32_SURFACE_RW, &view))
             return 46;
         shadow = (u8 *)view.planes[0];
         memset(shadow + 65 * q.desc[0].pitch + 704, white, 4);
         memset(shadow + 66 * q.desc[0].pitch + 704, white ^ 255, 4);
-        api->gfx_present_rect(704, 65, 4, 2);
+        if (gfx2_draw_put(screen, (GXRect){704, 65, 4, 2},
+                          shadow + 65 * q.desc[0].pitch + 704, q.desc[0].pitch) ||
+            gfx2_draw_present(g, NULL)) return 46;
         checkpoint(api, shadow, 'r');
 #ifdef KDEBUG_MEASURE
         if (!stats_rc) {
@@ -204,90 +216,87 @@ static int present_probe(KernelAPI *api, const char *mode, u8 white)
             report(api, timing, 0);
         }
 #endif
-        return api->surface_unlease(view.token) ? 48 : 0;
+        return api->surface_unlease(view.token) || gfx2_draw_close(g) ? 48 : 0;
     }
     if (!strcmp(mode, "v1-framebuffer")) {
-        GFX_ScreenInfo info = {0};
-        GFX_Framebuffer fb = {0};
+        GFX2_SessionInfo info;
+        GFX2_HeadInfo head;
 #ifdef KDEBUG_MEASURE
         DisplayProbeStats stats;
 #endif
-        api->gfx_screen_info(&info);
-        if (info.width != 800 || info.height != 600 || info.bpp != 8 ||
-            info.format != GFX_FMT_PACKED8 || info.lease_mask ||
+        if (api->gfx2_head_info(0, 0, &head) || head.w != 800 || head.h != 600 ||
+            api->gfx2_session_info(0, &info) || info.display_fmt != GFX2_FMT_INDEX8 ||
+            info.colors != 256 || info.lease_mask ||
             info.lease_first != 16 || info.lease_count != 240) return 49;
-        api->gfx_get_framebuffer(&fb);
-        if (!fb.planes[0] || fb.planes[1] || fb.planes[2] || fb.planes[3] ||
-            fb.width != desc.w || fb.height != desc.h || (u32)fb.pitch != pitch)
+        if (!shadow || q.desc[0].planes != 1 || q.desc[0].width != desc.w ||
+            q.desc[0].height != desc.h || desc.pitch != pitch)
             return report(api, "DISPLAY framebuffer failed\n", 50);
-        shadow = fb.planes[0];
+        if (gfx2_draw_present(g, NULL)) return 50;
 #ifdef KDEBUG_MEASURE
         probe_stats_begin(api, &stats);
 #endif
-        api->gfx_present_rect(705, 560, 6, 2);
+        if (paint(g, screen, (GXRect){705, 560, 6, 2}, white)) return 52;
 #ifdef KDEBUG_MEASURE
         if (!probe_stats_match(api, &stats, 16, 1))
             return report(api, "DISPLAY counters failed\n", 52);
         probe_stats_begin(api, &stats);
 #endif
-        api->gfx_present_rect(705, 0, 6, 1);
+        if (paint(g, screen, (GXRect){705, 0, 6, 1}, white)) return 53;
 #ifdef KDEBUG_MEASURE
         if (!probe_stats_match(api, &stats, 0, 1)) return 53;
 #endif
         /* At the existing screen checkpoint, the rightmost pixel in row
          * 579 is white. Its neighbour and the next row remain inverted. */
-        u8 *edge = shadow + 579 * pitch;
-        memset(edge + 768, white ^ 255, 32);
-        edge[pitch + 799] = white ^ 255;
-        api->gfx_present_rect(768, 579, 32, 2);
-        api->gfx_present_dirty();
-        edge[799] = white;
-        api->gfx_add_dirty_rect(799, 579, 1, 1);
+        u8 edge[64];
+        GXRect band = {768, 579, 32, 2};
+        if (paint(g, screen, band, white ^ 255) ||
+            gfx2_draw_get(screen, band, edge, 32)) return 53;
+        edge[31] = white;
+        if (gfx2_draw_put(screen, (GXRect){768, 579, 32, 1}, edge, 32)) return 53;
 #ifdef KDEBUG_MEASURE
         probe_stats_begin(api, &stats);
 #endif
-        api->gfx_present_dirty();
+        if (gfx2_draw_present(g, NULL)) return 53;
 #ifdef KDEBUG_MEASURE
         if (!probe_stats_match(api, &stats, 32, 1)) return 53;
         probe_stats_begin(api, &stats);
 #endif
-        api->gfx_present_dirty();
+        if (gfx2_draw_present(g, NULL)) return 53;
 #ifdef KDEBUG_MEASURE
         if (!probe_stats_match(api, &stats, 0, 0)) return 53;
 #endif
-        if (edge[798] != (white ^ 255) ||
-            edge[799] != white || edge[pitch + 799] != (white ^ 255)) return 53;
+        if (gfx2_draw_get(screen, band, edge, 32) || edge[30] != (white ^ 255) ||
+            edge[31] != white || edge[63] != (white ^ 255)) return 53;
     }
-    for (int y = 560; y < 576; y++)
-        memset(shadow + y * pitch + 704, white ^ 255, 96);
-    api->gfx_present_rect(704, 560, 96, 16);
+    GXRect block = {704, 560, 96, 16};
+    if (paint(g, screen, block, white ^ 255)) return 45;
     if (shutdown) {
         if (api->surface_unlease(view.token)) return 45;
-        api->gfx_shutdown();
+        if (gfx2_draw_close(g)) return 45;
         if (api->surface_query(OS32_SURFACE_CLIENT, &q) || q.count != 1 ||
             api->surface_lease(OS32_SURFACE_CLIENT, &q.desc[0].ref, OS32_SURFACE_RW, &view))
             return 46;
         shadow = (u8 *)view.planes[0];
-        pitch = q.desc[0].pitch;
     }
     checkpoint(api, shadow, 'b');
-    for (int y = 560; y < 576; y++)
-        memset(shadow + y * pitch + 704, white, 96);
-    if (shutdown) present_six(api);
+    if (shutdown) {
+        if (api->gfx2_present_draw(0, 0, 704, 560, 8, 16) != OS32_ERR_BUSY) return 47;
+    } else if (gfx2_draw_fill(screen, block, (GXColor){GX_COLOR_INDEX, white}) ||
+               gfx2_draw_flush(g)) return 47;
     else if (!strcmp(mode, "v1-owner")) {
         int kind, code;
         api->exec_run("/bin/dispprb.bin v1-child");
         if (api->exec_last_result(&kind, &code) || kind != EXEC_KIND_EXITED || code)
             return 47;
-    } else if (!strcmp(mode, "v1-init") || !strcmp(mode, "v1-framebuffer")) api->gfx_present_rect(704, 560, 8, 16);
-    else if (!strcmp(mode, "v1-full")) api->gfx_present();
-    else {
+    } else {
         int edge = !strcmp(mode, "v1-edge");
-        api->gfx_add_dirty_rect(edge ? 799 : 704, 560, edge ? 1 : 64, 16);
-        api->gfx_present_dirty();
+        int small = !strcmp(mode, "v1-init") || !strcmp(mode, "v1-framebuffer");
+        GXRect r = {edge ? 799 : 704, 560, edge ? 1 : small ? 8 : 64, 16};
+        if (gfx2_draw_present(g, !strcmp(mode, "v1-full") ? NULL : &r)) return 47;
     }
     checkpoint(api, shadow, 'e');
-    return api->surface_unlease(view.token) ? 48 : 0;
+    if (api->surface_unlease(view.token)) return 48;
+    return shutdown ? 0 : gfx2_draw_close(g);
 }
 
 int main(int argc, char **argv, KernelAPI *api)
@@ -299,25 +308,27 @@ int main(int argc, char **argv, KernelAPI *api)
     GFX2_HeadInfo before, after;
 
     if (argc == 2 && !strcmp(argv[1], "osri-fault")) {
-        api->gfx_osri_show((const char *)1, 1);
+        api->osri_show((const char *)1, 1);
         return report(api, "OSRI fault returned\n", 55);
     }
     /* The shell appends the newline when an external command exits successfully. */
     if (argc == 2 && !strcmp(argv[1], "osri-fixed")) {
-        api->gfx_init();
-        int rc = api->gfx_osri_show("/bin/fixed.osr", 1);
+        GX *g;
+        if (gfx2_draw_enter(0, &g)) return 54;
+        int rc = api->osri_show("/bin/fixed.osr", 1);
+        if (gfx2_draw_close(g)) return 54;
         return rc == GFX_OSRI_SHOW_CANCELLED ? report(api, "OSRI ESC", 0)
                                             : report(api, "OSRI fixed failed\n", 54);
     }
     if (argc == 2 && !strcmp(argv[1], "osri")) {
         const char *path = "/bin/rows.osr";
-        /* The CUI already has a live scanout. gfx_init would clear its marker. */
-        int rc = api->gfx_osri_show(path, 2000);
+        /* The CUI already has a live scanout. Entering GX would clear its marker. */
+        int rc = api->osri_show(path, 2000);
         if (rc == OS32_ERR_NOSYS) return report(api, "OSRI NOSYS", 0);
         if (rc != GFX_OSRI_SHOW_DONE ||
-            api->gfx_osri_show("", 1) != OS32_ERR_INVAL ||
-            api->gfx_osri_show(path, 0) != OS32_ERR_INVAL ||
-            api->gfx_osri_show(path, GFX_OSRI_SHOW_MAX_MS + 1) != OS32_ERR_INVAL)
+            api->osri_show("", 1) != OS32_ERR_INVAL ||
+            api->osri_show(path, 0) != OS32_ERR_INVAL ||
+            api->osri_show(path, GFX_OSRI_SHOW_MAX_MS + 1) != OS32_ERR_INVAL)
             return report(api, "OSRI failed\n", 53);
         /* Hold the terminal still until the host samples the restored scanout. */
         while ((api->kbd_getkey() & 0xff) != 'r') {}
@@ -326,7 +337,7 @@ int main(int argc, char **argv, KernelAPI *api)
     if ((argc == 2 || argc == 3) && !strncmp(argv[1], "v1-", 3))
         return present_probe(api, argv[1], argc == 3 && !strcmp(argv[2], "255") ? 255 : 0);
     if (argc == 2 && strcmp(argv[1], "head")) return lifecycle(api, argv[1]);
-    if (api->gfx_screen_owner() != APP_ID_SHELL)
+    if (screen_owner(api) != APP_ID_SHELL)
         return report(api, "DISPLAY owner failed\n", 1);
     if (api->gfx2_head_info(0, 0, &before) || !before.attached)
         return report(api, "DISPLAY OF head missing\n", 2);
@@ -349,7 +360,7 @@ int main(int argc, char **argv, KernelAPI *api)
     if (api->gfx2_head_info(0, 0, &after) ||
         before.mode_id != after.mode_id || before.connector_mask != after.connector_mask ||
         before.w != after.w || before.h != after.h || before.attached != after.attached ||
-        api->gfx_screen_owner() != APP_ID_SHELL)
+        screen_owner(api) != APP_ID_SHELL)
         return report(api, "DISPLAY state changed\n", 6);
     report_head(api, &before);
     return report(api, "DISPLAY OK\n", 0);

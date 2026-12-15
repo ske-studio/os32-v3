@@ -14,7 +14,6 @@
 
 extern i32 kdebug_call(u32 op, void *buf, u32 size);
 struct kdebug kdebug;
-extern int gfx_stats(void *out);
 static struct trident_fake device;
 static struct trident_device driver;
 static struct trident_fake_event trace[16];
@@ -53,12 +52,12 @@ static int loader_state(void)
 static int snapshot(void)
 {
     GFX_Stats out = {11, 22, 33, 44};
-    if (gfx_stats(NULL) != OS32_ERR_INVAL) return 1;
+    if (EXPECT_MEASURE && kdebug_call(GFX_STATS_QUERY, NULL, sizeof(out)) != OS32_ERR_INVAL) return 9;
     gfx_counters = (GfxCounters){17, 29, 37, 47};
     const u32 states[] = {KDEBUG_OFF, KDEBUG_INIT_FAILED, KDEBUG_RUNNING};
     for (unsigned i = 0; i < sizeof(states)/sizeof(states[0]); ++i) {
         kdebug.state = states[i];
-        int rc = gfx_stats(&out);
+        int rc = kdebug_call(GFX_STATS_QUERY, &out, sizeof(out));
         if (EXPECT_MEASURE && states[i] == KDEBUG_RUNNING) {
             if (rc || out.present_bytes != 17 || out.hw_ops != 29 ||
                 out.io_accesses != 37 || out.commits != 47) return 2;

@@ -2,7 +2,7 @@
 use core::fmt::{self, Write};
 use crate::{input, modal, ring, session, startmenu, wm::GuiState};
 use os32api::gui::proto::GUI_SESSION_SWITCH_CUI;
-use os32api::gui::types::Stats;
+use os32api::gui::types::{Stats, GFX_STATS_QUERY};
 use crate::gx;
 include!(concat!(env!("OUT_DIR"), "/diag_points.rs"));
 include!(concat!(env!("OUT_DIR"), "/remote_control.rs"));
@@ -298,7 +298,8 @@ fn execute(st: &mut GuiState, id: &[u8], body: &[u8]) {
                 reply(id, format_args!("px na"));
             } else {
                 let mut stats = Stats::ZERO;
-                if (api.gfx_stats)((&raw mut stats).cast()) != 0 {
+                if (api.kdebug_call)(GFX_STATS_QUERY, (&raw mut stats).cast(),
+                                     core::mem::size_of::<Stats>() as u32) != 0 {
                     error(id, "stats unavailable (diagnostic image required)", 3);
                     return;
                 }

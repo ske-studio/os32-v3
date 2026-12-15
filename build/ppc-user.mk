@@ -113,6 +113,7 @@ $(addprefix $(PPC_USER_OUT)/,gfx2ext.o gxlayer.o gxcur.o gxfull.o): $(PPC_USER_O
 	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
 
 $(PPC_USER_OUT)/gxcur.elf: $(PPC_CLIENT_OBJ) $(PPC_CLIENT_LIB) $(PPC_GFX2)
+$(addprefix $(PPC_USER_OUT)/,dispprb.elf gfx2prob.elf surfprob.elf v89probe.elf): $(PPC_GFX2)
 $(PPC_USER_OUT)/gxfull.elf $(PPC_USER_OUT)/gfx2ext.elf $(PPC_USER_OUT)/gxlayer.elf: $(PPC_GFX2)
 
 $(PPC_USER_OUT)/gfxdiag.o: userland/system/gfxdiag.c userland/system/gfxdiag_mpeg.h $(SDK_KAPI_HDR) \

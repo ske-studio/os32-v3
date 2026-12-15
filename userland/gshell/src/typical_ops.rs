@@ -1,6 +1,6 @@
 //! P0a: input-to-present acceptance script, excluded from product images.
 use core::fmt::{self, Write};
-use os32api::gui::types::Stats as GfxStats;
+use os32api::gui::types::{Stats as GfxStats, GFX_STATS_QUERY};
 use crate::{gserial, ring, wm::{self, GuiState}};
 
 const NAMES: [&str; 6] = ["move", "scroll", "menu", "desktop", "char", "list"];
@@ -56,7 +56,10 @@ fn now() -> Option<u64> {
 }
 fn stats() -> Option<GfxStats> {
     let mut s = GfxStats::ZERO;
-    let rc = unsafe { (os32api::api().gfx_stats)((&raw mut s).cast()) };
+    let rc = unsafe {
+        (os32api::api().kdebug_call)(GFX_STATS_QUERY, (&raw mut s).cast(),
+                                    core::mem::size_of::<GfxStats>() as u32)
+    };
     (rc == 0).then_some(s)
 }
 struct Line { bytes: [u8; 200], len: usize }

@@ -34,8 +34,17 @@ use os32_font::{
     raster::{PixelSize, Placement, RasterScratch},
     reader::{Error, Face, Result, Source},
 };
-use os32api::gfx;
+use os32api::gfx2::*;
 use os32api::KernelAPI;
+
+extern "C" {
+    fn gfx2_draw_kcg_utf8(d: *mut GXSurface, x: i32, y: i32, text: *const u8,
+                          scale: i32, fg: GXColor, bg: *const GXColor) -> i32;
+}
+
+fn index(value: u32) -> GXColor {
+    GXColor { kind: GX_COLOR_INDEX, value }
+}
 
 const SHINONOME: &[u8] = b"/data/JF-Dot-Shinonome16.ttf\0";
 const INCONSOLATA: &[u8] = b"/data/Inconsolata-Regular.ttf\0";
@@ -393,25 +402,8 @@ fn fd_mode() {
 
 /* ---------------- 見本の描画 ---------------- */
 
-fn draw(x: i32, baseline: i32, p: &Placement, color: u8) {
-    for row in 0..i32::from(p.height) {
-        for col in 0..i32::from(p.width) {
-            let at = row as usize * usize::from(p.pitch) + col as usize / 8;
-            if bits().get(at).copied().unwrap_or(0) & (0x80 >> (col % 8)) == 0 {
-                continue;
-            }
-            let px = x + i32::from(p.left) + col;
-            let py = baseline - i32::from(p.top) + row;
-            if (0..SCREEN_W).contains(&px) && (0..SCREEN_H).contains(&py) {
-                unsafe { gfx::gfx_pixel(px, py, color) };
-            }
-        }
-    }
-}
-
-/// 欧文は Inconsolata (あれば)、それ以外と欠字は東雲。戻りは送り後の x。
-fn draw_text(ja: &mut Face<FdSource>, latin: &mut Option<&mut Face<FdSource>>, x: i32, baseline: i32,
-             text: &str, size: PixelSize, color: u8) -> i32 {
+fn draw_text(d: *mut GXSurface, ja: &mut Face<FdSource>, latin: &mut Option<&mut Face<FdSource>>, x: i32, baseline: i32,
+             text: &str, size: PixelSize, color: u8) -> bool {
     let mut pen = x << 6;
     for ch in text.chars() {
         let cp = ch as u32;
@@ -421,21 +413,27 @@ fn draw_text(ja: &mut Face<FdSource>, latin: &mut Option<&mut Face<FdSource>>, x
         }
         .or_else(|| render(ja, cp, size));
         if let Some(p) = placed {
-            draw((pen + 32) >> 6, baseline, &p, color);
+            let r = GXRect { x: ((pen + 32) >> 6) + i32::from(p.left),
+                             y: baseline - i32::from(p.top),
+                             w: i32::from(p.width), h: i32::from(p.height) };
+            if r.w > 0 && r.h > 0 && unsafe {
+                gfx2_draw_mono(d, r, bits().as_ptr().cast(), u32::from(p.pitch),
+                               index(color.into()), core::ptr::null())
+            } != 0 { return false; }
             pen += p.advance;
         } else {
             pen += (8 * size.factor() as i32) << 6;
         }
     }
-    (pen + 32) >> 6
+    true
 }
 
-fn show(ja: &mut Face<FdSource>, latin: &mut Option<&mut Face<FdSource>>) {
+fn show(d: *mut GXSurface, ja: &mut Face<FdSource>, latin: &mut Option<&mut Face<FdSource>>) -> bool {
     unsafe {
-        gfx::gfx_clear(0);
-        gfx::gfx_fill_rect(0, 0, SCREEN_W, 20, 1);
-        gfx::kcg_set_scale(1);
-        gfx::kcg_draw_utf8(8, 4, b"T7b-a5 1bpp raster: JF Dot Shinonome16 / Inconsolata\0".as_ptr(), 7, 1);
+        if gfx2_draw_fill(d, GXRect { x: 0, y: 0, w: SCREEN_W, h: SCREEN_H }, index(0)) != 0
+            || gfx2_draw_fill(d, GXRect { x: 0, y: 0, w: SCREEN_W, h: 20 }, index(1)) != 0
+            || gfx2_draw_kcg_utf8(d, 8, 4, b"T7b-a5 1bpp raster: JF Dot Shinonome16 / Inconsolata\0".as_ptr(),
+                                  1, index(7), &index(1)) != 0 { return false; }
     }
     let lines16 = [
         "16px: \u{8B70} \u{9B31} \u{8594}\u{8587} \u{6A5F}\u{68B0} \u{8A2D}\u{5B9A}",
@@ -444,15 +442,15 @@ fn show(ja: &mut Face<FdSource>, latin: &mut Option<&mut Face<FdSource>>) {
     ];
     let mut y = 44;
     for line in lines16 {
-        draw_text(ja, latin, 16, y, line, PixelSize::Px16, 15);
+        if !draw_text(d, ja, latin, 16, y, line, PixelSize::Px16, 15) { return false; }
         y += 20;
     }
     y += 24;
     for line in ["32px: \u{8B70}\u{9B31}\u{8594}\u{8587}\u{6A5F}\u{68B0}", "32px: \u{8A2D}\u{5B9A} OS32 \u{00C5}\u{00E7}"] {
-        draw_text(ja, latin, 16, y, line, PixelSize::Px32, 15);
+        if !draw_text(d, ja, latin, 16, y, line, PixelSize::Px32, 15) { return false; }
         y += 40;
     }
-    gfx::present();
+    true
 }
 
 /* ================================================================ */
@@ -499,15 +497,19 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, api: *mut KernelAPI) -
 
     os32api::print(b"Press any key to start...\r\n\0");
     os32api::wait_key();
-    unsafe {
-        gfx::libos32gfx_init(api);
-    }
-    show(ja, &mut latin);
-    os32api::wait_key();
-    gfx::shutdown();
+    let mut g = core::ptr::null_mut();
+    let mut d = core::ptr::null_mut();
+    let ok = unsafe {
+        if gfx2_draw_enter(0, &mut g) != 0 { false } else {
+            let shown = gfx2_draw_screen(g, &mut d) == 0 && show(d, ja, &mut latin)
+                && gfx2_draw_present(g, core::ptr::null()) == 0;
+            if shown { os32api::wait_key(); }
+            gfx2_draw_close(g) == 0 && shown
+        }
+    };
     ja.close();
     if let Some(face) = latin {
         face.close();
     }
-    0
+    i32::from(!ok)
 }

@@ -2,15 +2,24 @@
  * hello_gfx — GFX "Hello World!" テストプログラム (Rust)
  *
  * OS32外部プログラムとしてRustで記述した最初のGFXデモ。
- * os32api クレート経由で KernelAPI と libos32gfx (C) を利用する。
+ * os32api クレート経由で KernelAPI と libos32gfx2 (C) を利用する。
  */
 #![no_std]
 #![no_main]
 
 extern crate os32api;
 
-use os32api::gfx;
+use os32api::gfx2::*;
 use os32api::KernelAPI;
+
+extern "C" {
+    fn gfx2_draw_kcg_utf8(d: *mut GXSurface, x: i32, y: i32, text: *const u8,
+                          scale: i32, fg: GXColor, bg: *const GXColor) -> i32;
+}
+
+fn index(value: u32) -> GXColor {
+    GXColor { kind: GX_COLOR_INDEX, value }
+}
 
 /* ================================================================ */
 /*  メイン関数                                                       */
@@ -28,45 +37,35 @@ pub extern "C" fn main(
     os32api::os32_init(api);
 
     unsafe {
-        let a = os32api::api();
-
-        /* GFXモード初期化 (400ラインモード) */
-        gfx::libos32gfx_init(api);
-
-        /* 背景をクリア (色0 = 黒) */
-        gfx::gfx_clear(0);
-
-        /* 背景装飾: カラーバー */
-        gfx::gfx_fill_rect(0, 0,   640, 60, 8);   /* 黒 */
-        gfx::gfx_fill_rect(0, 60,  640, 60, 10);  /* 明赤 */
-        gfx::gfx_fill_rect(0, 120, 640, 60, 11);  /* 明紫 */
-        gfx::gfx_fill_rect(0, 180, 640, 60, 12);  /* 明緑 */
-        gfx::gfx_fill_rect(0, 240, 640, 60, 13);  /* 明水色 */
-        gfx::gfx_fill_rect(0, 300, 640, 100, 1);  /* 青 */
-
-        /* 中央に黒背景の矩形パネル */
-        gfx::gfx_fill_rect(120, 130, 400, 140, 0);
-        gfx::gfx_rect(118, 128, 404, 144, 7);
-        gfx::gfx_rect(116, 126, 408, 148, 6);
-
-        /* テキスト描画: "Hello World!" (拡大) */
-        gfx::kcg_set_scale(2);
-        gfx::kcg_draw_utf8(172, 160, b"Hello World!\0".as_ptr(), 7, 0);
-
-        /* テキスト描画: "Rust on OS32 / PC-9801" (通常サイズ) */
-        gfx::kcg_set_scale(1);
-        gfx::kcg_draw_utf8(208, 220, b"Rust on OS32 / PC-9801\0".as_ptr(), 6, 0);
-
-        /* VRAM転送 */
-        (a.gfx_add_dirty_rect)(0, 0, 640, 400);
-        (a.gfx_present_dirty)();
-
-        /* キー入力待ち */
-        (a.kbd_getchar)();
-
-        /* GFXモード終了 → テキスト画面復帰 */
-        (a.gfx_shutdown)();
-        (a.tvram_clear)();
+        let mut g = core::ptr::null_mut();
+        if gfx2_draw_enter(0, &mut g) != 0 { return 1; }
+        let mut d = core::ptr::null_mut();
+        let ok = gfx2_draw_screen(g, &mut d) == 0 && paint(d)
+            && gfx2_draw_present(g, core::ptr::null()) == 0;
+        if ok { (os32api::api().kbd_getchar)(); }
+        let rc = gfx2_draw_close(g);
+        (os32api::api().tvram_clear)();
+        i32::from(!ok || rc != 0)
     }
-    0
+}
+
+unsafe fn paint(d: *mut GXSurface) -> bool {
+    for (x, y, w, h, color) in [
+        (0, 0, 640, 60, 8), (0, 60, 640, 60, 10), (0, 120, 640, 60, 11),
+        (0, 180, 640, 60, 12), (0, 240, 640, 60, 13), (0, 300, 640, 100, 1),
+        (120, 130, 400, 140, 0),
+    ] {
+        if gfx2_draw_fill(d, GXRect { x, y, w, h }, index(color)) != 0 { return false; }
+    }
+    for (x, y, color) in [(118, 128, 7), (116, 126, 6)] {
+        let right = 639 - x;
+        let bottom = 399 - y;
+        for (a, b, u, v) in [(x,y,right,y), (x,bottom,right,bottom),
+                             (x,y,x,bottom), (right,y,right,bottom)] {
+            if gfx2_draw_line(d, a, b, u, v, index(color)) != 0 { return false; }
+        }
+    }
+    gfx2_draw_kcg_utf8(d, 172, 160, b"Hello World!\0".as_ptr(), 2, index(7), &index(0)) == 0
+        && gfx2_draw_kcg_utf8(d, 208, 220, b"Rust on OS32 / PC-9801\0".as_ptr(),
+                              1, index(6), &index(0)) == 0
 }

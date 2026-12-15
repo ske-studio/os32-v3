@@ -2,6 +2,8 @@
 #define DISPLAY_PROBE_STATS_H
 
 #include "os32api.h"
+#include "../../sys/include/gfx_measure_wire.h"
+#include "os32_gfx2_draw.h"
 
 #ifdef KDEBUG_MEASURE
 typedef struct {
@@ -11,7 +13,7 @@ typedef struct {
 
 static inline void probe_stats_begin(KernelAPI *api, DisplayProbeStats *s)
 {
-    s->status = api->gfx_stats(&s->before);
+    s->status = api->kdebug_call(GFX_STATS_QUERY, &s->before, sizeof(GFX_Stats));
     if (s->status == OS32_ERR_NOSYS) {
         MemStat mem;
         if (api->mem_stat(0, &mem, sizeof(mem)) != sizeof(mem) || mem.kdebug_state == 1)
@@ -22,7 +24,7 @@ static inline void probe_stats_begin(KernelAPI *api, DisplayProbeStats *s)
 static inline int probe_stats_end(KernelAPI *api, const DisplayProbeStats *s, GFX_Stats *delta)
 {
     GFX_Stats after;
-    int rc = api->gfx_stats(&after);
+    int rc = api->kdebug_call(GFX_STATS_QUERY, &after, sizeof(GFX_Stats));
     if (rc != s->status) return OS32_ERR_IO;
     if (rc) return rc;
     delta->present_bytes = after.present_bytes - s->before.present_bytes;

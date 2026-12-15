@@ -77,9 +77,11 @@ struct Lease {
 impl Lease {
     /// 14 色を 2 回に分けて借りる (1〜6 と 8〜15。7 と 0 は不可侵)。
     fn try_lease(&mut self) {
+        // libos32gui queries the GX adapter selected at INIT.
         let info = g::screen_info();
         /* 16 色バックエンドは lease_mask のビットで貸せる index を示す (契約 G8)。 */
-        if info.lease_mask != 0 && (info.lease_mask & 0x0002) == 0 {
+        if info.width == 0 || info.height == 0
+            || (info.lease_mask != 0 && (info.lease_mask & 0x0002) == 0) {
             self.last = os32api::gui::proto::OS32_ERR_INVAL;
             self.tried = true;
             return;

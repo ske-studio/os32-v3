@@ -60,8 +60,6 @@ pub fn run(api: *mut KernelAPI) -> i32 {
         Some(c) => c,
         None => return GuiErr::INVAL.code(),
     };
-    // After the once-only claim, initialize this static Unicode consumer.
-    unsafe { os32api::gfx::libos32gfx_attach(api); }
     if let Err(e) = libos32gui::init(api) {
         return e.code();
     }
@@ -973,17 +971,11 @@ impl App for DisplayApp<'_> {
     }
 }
 
-extern "C" {
-    // lib/utf8.h: u16 unicode_to_jis(u32 codepoint).
-    // The SDK stub calls the kernel-owned Unicode lookup through KAPI.
-    // A missing root table retains kana arithmetic and returns zero for kanji.
-    fn unicode_to_jis(codepoint: u32) -> u16;
-}
 struct GuestGlyphs;
 impl Glyphs for GuestGlyphs {
     fn jis(&mut self, c: char) -> Option<u16> {
-        // SAFETY: guest mapping and C ABI supplied by existing OS32 program path.
-        boundary::valid_jis(unsafe { unicode_to_jis(c as u32) })
+        // SAFETY: libos32gui::init initialized the KAPI table.
+        boundary::valid_jis(unsafe { (os32api::api().unicode_to_jis)(c as u32) })
     }
     fn ank(&mut self, code: u8) -> [u8; 16] {
         let mut out = [0; 16];

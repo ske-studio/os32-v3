@@ -1,5 +1,6 @@
 /* KAPI_CAPACITY_V89_DESIGN sections 1 and 4. Read the published wire offsets. */
 #include "os32api.h"
+#include "os32_gfx2_draw.h"
 #include <stdio.h>
 
 int main(int argc, char **argv, KernelAPI *api)
@@ -39,10 +40,11 @@ int main(int argc, char **argv, KernelAPI *api)
         api->shell_putchar('\n', 7);
         return 1;
     }
-    api->gfx_init();
+    GX *g;
+    if (gfx2_draw_enter(0, &g)) return 1;
     int result = api->io_pump(0);
     snprintf(line, sizeof(line), "V89 return=%d heap=%u shm=%u\n",
              result, (unsigned)table[0x608 / 4], (unsigned)table[0x60c / 4]);
     for (char *p = line; *p; ++p) api->shell_putchar(*p, 7);
-    return 0;
+    return gfx2_draw_close(g);
 }

@@ -689,12 +689,12 @@ $(1)_rust: $$(CRT0_OBJ) $(2)/$(1).bin
 endef
 
 # --- Rustプログラム登録 ---
-$(eval $(call DEFINE_RUST_PROGRAM,hello_gfx,userland/diag,$$(GFX_OBJ)))
+$(eval $(call DEFINE_RUST_PROGRAM,hello_gfx,userland/diag,$$(GFX2_OBJ)))
 $(eval $(call DEFINE_RUST_PROGRAM,alloc_demo,userland/diag,))
 $(eval $(call DEFINE_RUST_PROGRAM,trim_back_rs,userland/diag,))
 programs: trim_back_rs_rust
 $(eval $(call DEFINE_RUST_PROGRAM,math_test_rs,userland/diag,))
-$(eval $(call DEFINE_RUST_PROGRAM,font_test,userland/diag,$$(GFX_OBJ)))
+$(eval $(call DEFINE_RUST_PROGRAM,font_test,userland/diag,$$(GFX2_OBJ)))
 # gshell 配下の GUI アプリは libos32gui_stub をリンクし、描画とウィジェットの本体は
 # 共有ライブラリ /sys/lib/libos32gui.shlib (下) にある。
 # 全画面の gdi_test は所有 GX を直接扱う。
@@ -702,7 +702,7 @@ $(eval $(call DEFINE_RUST_PROGRAM,gui_demo,userland/diag,))
 # v1.2 の client API 試験 (C4): MessageBox/File/Input の modal_result、session_launch、icon16。stub のみ
 $(eval $(call DEFINE_RUST_PROGRAM,v12_api_test,userland/diag,))
 # T5a: 静的 Unicode consumer も gfx の v76 KAPI stub を使う。
-$(eval $(call DEFINE_RUST_PROGRAM,t5a_display,userland/diag,$$(GFX_OBJ)))
+$(eval $(call DEFINE_RUST_PROGRAM,t5a_display,userland/diag,))
 programs: t5a_display_rust
 # v1.2 File Manager (C5): Win3.1 風 2 ペイン、SESSION_REQUEST で起動依頼。stub のみ
 $(eval $(call DEFINE_RUST_PROGRAM,filer,userland/system,))

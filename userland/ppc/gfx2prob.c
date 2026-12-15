@@ -1,5 +1,4 @@
-/* Stage 5c A7/A8. OF displays the INDEX8 shadow on present and the
- * fixed-size SYSMEM scanout on mode_set/flip. See PPC_KAPI_FILL_DESIGN. */
+/* Stage 5c A7/A8. Verify partial DRAW commits and mode changes on OF. */
 #include "display_probe_stats.h"
 #include <string.h>
 
@@ -25,81 +24,75 @@ static void checkpoint(KernelAPI *api, u8 *shadow, int key)
     *word = saved;
 }
 
-static int drawing(KernelAPI *api, u8 white)
+/* CLIENT carries the host rendezvous only. DRAW has separate storage. */
+static int client(KernelAPI *api, OS32_LeaseView *view)
 {
-    GFX_Framebuffer fb = {0};
+    OS32_SurfaceQueryResult q;
+    return api->surface_query(OS32_SURFACE_CLIENT, &q) || q.count != 1 ||
+           api->surface_lease(OS32_SURFACE_CLIENT, &q.desc[0].ref, OS32_SURFACE_RW, view);
+}
+
+static int drawing(KernelAPI *api, GX *g, u8 white)
+{
+    GXSurface *screen;
+    OS32_LeaseView view;
 #ifdef KDEBUG_MEASURE
     DisplayProbeStats stats;
 #endif
-    u32 alias, gen, done, fence, scan, small;
-    GFX2_Op fill = {.op = GFX2_OP_FILL, .dx = 705, .dy = 560,
-                    .dw = 14, .dh = 2, .rop = GFX2_ROP_PATCOPY, .fg = {.v = white}};
-    api->gfx_init();
-    api->gfx_get_framebuffer(&fb);
-    if (!fb.planes[0] || fb.pitch < 800) return 20;
-    u8 *shadow = fb.planes[0], *row = shadow + 560 * fb.pitch;
-    for (int y = 0; y < 2; y++) memset(row + y * fb.pitch + 700, white ^ 255, 24);
-    api->gfx_present_rect(700, 560, 24, 2);
-    if (api->gfx2_screen_surface(0, 0, GFX2_ROLE_DISPLAY, &alias) ||
-        api->gfx2_adapter_gen(0, &gen)) return 21;
-    /* v1_bridge_end records a full DISPLAY write for the setup present. */
-    if (api->gfx2_present(0, 0, 0, 0, FB_WIDTH, FB_HEIGHT)) return 23;
-    fill.dst = alias;
-    if (api->gfx2_submit(0, &fill, 1, gen, &done, &fence) || done != 1 ||
-        api->gfx2_fence_wait(0, fence, 1000)) return 22;
+    GXRect area = {700, 560, 24, 2}, fill = {705, 560, 14, 2};
+    GXColor fg = {GX_COLOR_INDEX, white}, bg = {GX_COLOR_INDEX, white ^ 255};
+    if (gfx2_draw_screen(g, &screen) || client(api, &view)) return 20;
+    u8 *shadow = (u8 *)view.planes[0];
+    if (gfx2_draw_fill(screen, area, bg) || gfx2_draw_present(g, NULL)) return 21;
+    if (gfx2_draw_fill(screen, fill, fg) || gfx2_draw_flush(g)) return 22;
     checkpoint(api, shadow, 'b');
 #ifdef KDEBUG_MEASURE
     probe_stats_begin(api, &stats);
 #endif
-    if (api->gfx2_present(0, 0, 705, 560, 6, 2)) return 23;
+    if (gfx2_draw_present(g, &(GXRect){705, 560, 6, 2})) return 23;
 #ifdef KDEBUG_MEASURE
     if (!probe_stats_match(api, &stats, 16, 1))
         return report(api, "GFX2 present counters failed\n", 24);
 #endif
     checkpoint(api, shadow, 'p');
-    if (api->gfx2_present(0, 0, 705, 560, 14, 2)) return 25;
+    if (gfx2_draw_present(g, &fill)) return 25;
+    u8 row[48];
+    if (gfx2_draw_get(screen, area, row, 24)) return 26;
     for (int y = 0; y < 2; y++)
         for (int x = 700; x < 724; x++)
-            if (row[y * fb.pitch + x] != (x >= 705 && x < 719 ? white : (white ^ 255)))
+            if (row[y * 24 + x - 700] != (x >= 705 && x < 719 ? white : (white ^ 255)))
                 return 26;
 #ifdef KDEBUG_MEASURE
     probe_stats_begin(api, &stats);
 #endif
-    if (api->gfx2_present(0, 0, 705, 560, 14, 2)) return 27;
+    if (gfx2_draw_present(g, &fill)) return 27;
 #ifdef KDEBUG_MEASURE
     if (!probe_stats_match(api, &stats, 0, 0)) return 27;
 #endif
     checkpoint(api, shadow, 'e');
-    fill.dy = 0;
-    if (api->gfx2_submit(0, &fill, 1, gen, &done, &fence) || done != 1 ||
-        api->gfx2_fence_wait(0, fence, 1000)) return 35;
+    fill.y = 0;
+    if (gfx2_draw_fill(screen, fill, fg)) return 35;
 #ifdef KDEBUG_MEASURE
     probe_stats_begin(api, &stats);
 #endif
-    if (api->gfx2_present(0, 0, 705, 0, 14, 2)) return 35;
+    if (gfx2_draw_present(g, &fill)) return 35;
 #ifdef KDEBUG_MEASURE
     if (!probe_stats_match(api, &stats, 0, 1)) return 35;
 #endif
-    fill.dy = 560;
-    if (api->gfx2_surface_create(0, 800, 600, GFX2_FMT_INDEX8, GFX2_POOL_SYSMEM,
-                                 GFX2_USE_SCANOUT | GFX2_USE_RENDER2D, &scan) ||
-        api->gfx2_surface_create(0, 8, 2, GFX2_FMT_INDEX8, GFX2_POOL_SYSMEM,
+    if (api->surface_unlease(view.token)) return 28;
+    u32 small;
+    if (api->gfx2_surface_create(0, 8, 2, GFX2_FMT_INDEX8, GFX2_POOL_SYSMEM,
                                  GFX2_USE_SCANOUT, &small)) return 28;
-    if (api->gfx2_mode_set(0, 0, 1, 2, scan) != OS32_ERR_INVAL ||
-        api->gfx2_mode_set(0, 0, 1, 1, small) != OS32_ERR_INVAL) return 29;
-    fill.dst = scan;
-    fill.dx = 700;
-    fill.dw = 24;
-    if (api->gfx2_submit(0, &fill, 1, gen, &done, &fence) || done != 1 ||
-        api->gfx2_mode_set(0, 0, 1, 1, scan)) return 30;
-    if (api->gfx2_flip(0, 0, scan, GFX2_FLIP_VBLANK, 1000) != OS32_ERR_NOSYS) return 29;
+    if (gfx2_draw_mode(g, 2) != OS32_ERR_INVAL ||
+        api->gfx2_mode_set(0, 0, 1, 1, small) != OS32_ERR_INVAL ||
+        api->gfx2_surface_free(small)) return 29;
+    if (gfx2_draw_mode(g, 1) || gfx2_draw_screen(g, &screen) || client(api, &view) ||
+        gfx2_draw_fill(screen, area, fg) || gfx2_draw_present(g, &area)) return 30;
+    shadow = (u8 *)view.planes[0];
     checkpoint(api, shadow, 'm');
-    fill.fg.v = white ^ 255;
-    if (api->gfx2_submit(0, &fill, 1, gen, &done, &fence) || done != 1 ||
-        api->gfx2_flip(0, 0, scan, 0, 1000)) return 31;
+    if (gfx2_draw_fill(screen, area, bg) || gfx2_draw_present(g, &area)) return 31;
     checkpoint(api, shadow, 'f');
-    api->gfx_shutdown();
-    return report(api, "GFX2 drawing OK\n", 0);
+    return api->surface_unlease(view.token) ? 31 : 0;
 }
 
 int main(int argc, char **argv, KernelAPI *api)
@@ -116,43 +109,47 @@ int main(int argc, char **argv, KernelAPI *api)
     const u32 sysmem = (2u << GFX2_FMT_L8) - (1u << GFX2_FMT_INDEX8);
 
     if (argc == 2 && !strcmp(argv[1], "lease")) {
-        /* A9d: after gfx_shutdown the returned framebuffer lease is revoked,
-         * so this store must be refused by the page protection. */
-        GFX_Framebuffer fb = {0};
-        const char *marker = "lease released\n";
-        api->gfx_init();
-        api->gfx_get_framebuffer(&fb);
-        volatile u32 *plane = (volatile u32 *)fb.planes[0];
-        api->gfx_shutdown();
-        if (!plane) return 1;
-        while (*marker) api->shell_putchar(*marker++, ATTR_WHITE);
+        /* A9d: close revokes the CLIENT mapping. */
+        OS32_LeaseView view;
+        GX *g;
+        if (gfx2_draw_enter(0, &g) || client(api, &view)) return 1;
+        volatile u32 *plane = (volatile u32 *)view.planes[0];
+        if (!plane || gfx2_draw_close(g)) return 1;
+        report(api, "lease released\n", 0);
         *plane = 0;
         return 0;
     }
-    if (argc == 3 && !strcmp(argv[1], "draw"))
-        return drawing(api, !strcmp(argv[2], "255") ? 255 : 0);
+    if (argc == 3 && !strcmp(argv[1], "draw")) {
+        GX *g;
+        if (gfx2_draw_enter(0, &g)) return 20;
+        int rc = drawing(api, g, !strcmp(argv[2], "255") ? 255 : 0);
+        int closed = gfx2_draw_close(g);
+        if (rc || closed) return rc ? rc : 31;
+        return report(api, "GFX2 drawing OK\n", 0);
+    }
     if (argc == 2 && (!strcmp(argv[1], "shutdown") || !strcmp(argv[1], "shutdown-off"))) {
         u32 scan;
-        api->gfx_init();
+        GX *g;
+        if (gfx2_draw_enter(0, &g)) return 33;
         if (api->gfx2_surface_create(0, 800, 600, GFX2_FMT_INDEX8, GFX2_POOL_SYSMEM,
                                      GFX2_USE_SCANOUT, &scan)) return 33;
-        api->gfx_shutdown();
+        if (gfx2_draw_close(g)) return 34;
         if (api->gfx2_mode_set(0, 0, 1, 1, scan) != OS32_ERR_BUSY ||
-            api->gfx2_flip(0, 0, scan, 0, 1000) != OS32_ERR_BUSY ||
-            api->gfx2_present(0, 0, 704, 560, 8, 2) != OS32_ERR_BUSY) return 34;
+            api->gfx2_present_draw(0, 0, 704, 560, 8, 2) != OS32_ERR_BUSY) return 34;
         if (!strcmp(argv[1], "shutdown-off")) return 0;
         report(api, "GFX2 display restored\n", 0);
         while ((api->kbd_getkey() & 255) != 'r') {}
         return 0;
     }
     if (argc == 2 && !strcmp(argv[1], "owner"))
-        return api->gfx2_present(0, 0, 0, 0, 0, 0) == OS32_ERR_BUSY ? 0 : 32;
+        return api->gfx2_present_draw(0, 0, 0, 0, 0, 0) == OS32_ERR_BUSY ? 0 : 32;
     if (argc == 2 && !strcmp(argv[1], "owned-child")) {
         int kind, code;
-        api->gfx_init();
+        GX *g;
+        if (gfx2_draw_enter(0, &g)) return 33;
         api->exec_run("/bin/gfx2prob.bin owner");
         if (api->exec_last_result(&kind, &code) || kind != EXEC_KIND_EXITED || code) return 36;
-        api->gfx_shutdown();
+        if (gfx2_draw_close(g)) return 34;
         return 0;
     }
     if (api->gfx2_adapter_count() != 1)

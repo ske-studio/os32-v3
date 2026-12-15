@@ -1,4 +1,5 @@
 #include "os32api.h"
+#include "os32_gfx2_draw.h"
 #include <string.h>
 
 /* Private controls supplied by the acceptance image. */
@@ -26,7 +27,8 @@ int main(int argc, char **argv, KernelAPI *api)
     if (argc == 2 && !strcmp(argv[1], "leave")) {
         if (api->surface_query(role, &before) != OS32_ERR_INVAL)
             return report(api, "SURFACE still published after exit\n", 1);
-        api->gfx_init();
+        GX *g;
+        if (gfx2_draw_enter(0, &g)) return 1;
     }
     rc = api->surface_query(role, &before);
     if (rc == OS32_ERR_NOSYS)
