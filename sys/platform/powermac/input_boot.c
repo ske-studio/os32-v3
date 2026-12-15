@@ -8,6 +8,7 @@
 #endif
 #include "input_service.h"
 #include "clock_source.h"
+#include "kernel_tick.h"
 #include "sys/hal/input/in2_int.h"
 #include "con_sink.h"
 #include "sys/kern/exec/exec.h"
@@ -16,6 +17,15 @@ static u32 wait_ticks(void) { u32 lo = 0, hi; platform_clock_read_us(&lo, &hi); 
 static u32 wait_timeout(void) { return 30000000u; }
 static void wait_step(void) { idle_wait_step(); }
 static int gui_active(void) { return kbd_gui_mode; }
+static void park_kbd(int interruptible)
+{
+    (void)interruptible;
+    (void)exec_park_kbd();
+}
+static void park_poll(void)
+{
+    (void)exec_park_poll(tick_count); /* 10ms tick, as PC-98 */
+}
 static int inject_peek(void)
 {
     u8 b;
@@ -34,6 +44,7 @@ static const struct InputLegacyProvider provider = {
     .terminal_try = NULL, .terminal_peek = NULL, .terminal_enabled = NULL,
     .wait_ticks = wait_ticks, .wait_timeout_ticks = wait_timeout,
     .capture_active = con_sink_capture_active, .wait_pending = ring3_wait_pending,
+    .park_kbd = park_kbd, .park_poll = park_poll,
     .wait_step = wait_step,
 };
 static int key(void) { return input_legacy_wait(IL_KEY, 0); }

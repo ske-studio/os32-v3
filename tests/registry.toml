@@ -13954,6 +13954,24 @@ mutations = [
 ]
 
 [[check]]
+id = "input_powermac_park"
+spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "5. 文字端末 bridge と互換" }
+subsystem = "input"
+level = "L1"
+sources = ["sys/platform/powermac/input_boot.c", "sys/hal/input/input_service.c", "sys/hal/input/in2_int.h", "sys/kern/input_legacy.c", "sys/kern/input_wait.c", "sys/include/kernel_tick.h", "tests/support/input_powermac_park.c"]
+environment = "python"
+arch = { host = ["local"] }
+needs = []
+expect = "PowerMac の GUI で注入が空なら wait は park_kbd、try は 10ms の tick_count で park_poll を呼び、peek・local・非 GUI では譲らない"
+limits = "時計・注入・USB・exec をホストで模擬し、WM への切替と復帰は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "pm_drop_park_kbd", config = "local", when = "after_build", replace = "sys/platform/powermac/input_boot.c", old = ".park_kbd = park_kbd,", new = ".park_kbd = NULL,", fail = "PowerMac legacy park probe 1" },
+    { id = "pm_drop_park_poll", config = "local", when = "after_build", replace = "sys/platform/powermac/input_boot.c", old = ".park_poll = park_poll,", new = ".park_poll = NULL,", fail = "PowerMac legacy park probe 2" },
+    { id = "pm_poll_microseconds", config = "local", when = "after_build", replace = "sys/platform/powermac/input_boot.c", old = "exec_park_poll(tick_count)", new = "exec_park_poll(wait_ticks())", fail = "PowerMac legacy park probe 3" },
+]
+
+[[check]]
 id = "input_kbd_diag"
 x86_seconds = { pc98 = 10 }
 spec = { path = "docs/KAPI_SPEC.md", section = "キーボード 8251 の診断 (v62)" }
