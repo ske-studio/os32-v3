@@ -92,11 +92,18 @@ void main(int argc, char **argv, KernelAPI *api)
 
     api->kprintf(ATTR_WHITE, "Tilemap Phase 1 Demo\r\n");
 
-    tilemap_init(api);
+    GX *g;
+    GXSurface *screen;
+    if (gfx2_draw_enter(0, &g)) return;
+    if (gfx2_draw_screen(g, &screen)) {
+        gfx2_draw_close(g);
+        return;
+    }
+    tilemap_init(api, g, screen);
 
     /* 画面を黒でクリアして初期化 */
-    gfx_clear(0);
-    gfx_present();
+    gfx2_draw_fill(screen, (GXRect){0, 0, 640, 400}, (GXColor){GX_COLOR_INDEX, 0});
+    gfx2_draw_present(g, NULL);
 
     /* オフセットを中央寄りに */
     tilemap_set_origin(128, 8);
@@ -138,7 +145,7 @@ void main(int argc, char **argv, KernelAPI *api)
 
     /* メインループ */
     while (1) {
-        int c = libos32gfx_trygetchar();
+        int c = api->kbd_trygetchar();
         if (c == 0x1B) break; /* ESC */
 
         if (c == 'w' || c == 'a' || c == 's' || c == 'd') {
@@ -158,8 +165,9 @@ void main(int argc, char **argv, KernelAPI *api)
             tilemap_present();
             end_tick = api->get_tick();
         }
-        libos32gfx_halt();
+        api->sys_halt();
     }
 
     tilemap_shutdown();
+    gfx2_draw_close(g);
 }

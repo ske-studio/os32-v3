@@ -404,7 +404,6 @@ static int run_cmd_internal(int argc, char **argv) {
         (void)rc;
         /* 断った行は "not found" でも "crashed" でもない — 何も言い足さない */
         if (!was_refused && sh_refused_peek()) return SH_STATUS_USAGE;
-        sh_gfx_restore();
         run_cmd_report(kind, code, argv[0], 1);
         return sh_status_from_kind(kind, code);
     }
@@ -420,7 +419,6 @@ static int run_cmd_internal(int argc, char **argv) {
     } else if (kind != EXEC_KIND_NOT_FOUND) {
         /* EXITED / FAULT / ABORTED / NOMEM / GENERAL は **どんな値でも止まる**
          * (事実 2 の修正 — 子が exit(-1) を返しても「無かった」と読まない)。 */
-        sh_gfx_restore();
         run_cmd_report(kind, code, argv[0], 0);
         return sh_status_from_kind(kind, code);
     }
@@ -430,7 +428,6 @@ static int run_cmd_internal(int argc, char **argv) {
     (void)rc;
     if (!was_refused && sh_refused_peek()) return SH_STATUS_USAGE;
     if (kind != EXEC_KIND_NOT_FOUND && kind != EXEC_KIND_NONE) {
-        sh_gfx_restore();
         run_cmd_report(kind, code, argv[0], 0);
         return sh_status_from_kind(kind, code);
     }

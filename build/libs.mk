@@ -35,10 +35,9 @@ INC_libos32host     = -Iuserland/lib/host
 
 # 描画層
 INC_libos32gfx      = -Iuserland/lib/gfx $(INC_libos32math)
-INC_libos32ui       = -Iuserland/lib/ui $(INC_libos32gfx)
-INC_libos32filer    = -Iuserland/lib/filer $(INC_libos32gfx)
-INC_libos32md       = -Iuserland/lib/md $(INC_libos32gfx)
-INC_libos32tilemap  = -Iuserland/lib/tilemap $(INC_libos32gfx) $(INC_libos32asset)
+INC_libos32gfx2     = -Iuserland/lib/gfx
+INC_libos32filer    = -Iuserland/lib/filer $(INC_libos32gfx2)
+INC_libos32tilemap  = -Iuserland/lib/tilemap $(INC_libos32gfx2) $(INC_libos32asset)
 
 # 入力・汎用ロジック
 INC_libos32input    = -Iuserland/lib/input $(INC_libos32math)
@@ -159,10 +158,6 @@ lib-libos32db: $(LIBDIR)/libos32db.a
 $(eval $(call DEFINE_LIB,libos32input,userland/lib/input,,))
 LIBINPUT_OBJ = $(LIBDIR)/libos32input.a
 
-# libos32ui — microUI (rxi) OS32移植版
-$(eval $(call DEFINE_LIB,libos32ui,userland/lib/ui,,))
-LIBUI_OBJ = $(LIBDIR)/libos32ui.a
-
 # libos32asset — アセット管理
 $(eval $(call DEFINE_LIB,libos32asset,userland/lib/asset,,))
 LIBASSET_OBJ = $(LIBDIR)/libos32asset.a
@@ -189,7 +184,7 @@ TILEMAP_SRC = $(wildcard userland/lib/tilemap/*.c)
 TILEMAP_ASM_SRC = $(wildcard userland/lib/tilemap/*.asm)
 TILEMAP_ASM_OBJ = $(TILEMAP_ASM_SRC:.asm=.o)
 TILEMAP_ARCHIVE_OBJ = $(TILEMAP_SRC:.c=.o) $(TILEMAP_ASM_OBJ)
-TILEMAP_OBJ = $(LIBDIR)/libos32tilemap.a
+TILEMAP_OBJ = $(LIBDIR)/libos32tilemap.a $(GFX2_OBJ)
 ALL_LIB_OBJ += $(TILEMAP_ARCHIVE_OBJ)
 
 $(LIBDIR)/libos32tilemap.a: $(TILEMAP_ARCHIVE_OBJ)
@@ -231,21 +226,6 @@ $(LIBDIR)/libzinflate.a: $(ZLIB_INFLATE_OBJ)
 $(eval $(call DEFINE_LIB,libos32mgx,userland/lib/mgx,,))
 LIBMGX_OBJ = $(LIBDIR)/libos32mgx.a $(LIBDIR)/libzinflate.a
 
-# libos32md — Markdownパーサー + レンダラー
-userland/lib/md/md_parse.o: userland/lib/md/md_parse.c userland/lib/md/libos32md.h | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) $(INC_libos32md) -c $< -o $@
-
-userland/lib/md/md_render.o: userland/lib/md/md_render.c userland/lib/md/md_render.h userland/lib/md/libos32md.h | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) $(INC_libos32md) $(INC_libos32filer) -c $< -o $@
-
-MDLIB_ARCHIVE_OBJ = userland/lib/md/md_parse.o userland/lib/md/md_render.o
-MDLIB_OBJ = $(LIBDIR)/libos32md.a
-ALL_LIB_OBJ += $(MDLIB_ARCHIVE_OBJ)
-
-$(LIBDIR)/libos32md.a: $(MDLIB_ARCHIVE_OBJ)
-	@rm -f $@
-	$(AR) rcsD $@ $^
-
 # libos32filer — GFXファイラーライブラリ + TVRAM描画
 userland/lib/filer/filer_core.o: userland/lib/filer/filer_core.c userland/lib/filer/libos32filer.h sdk/include/os32/ls.h | $(ABI_CONTRACT_ORDER)
 	$(CC) $(PROGRAM_FLAGS) $(INC_libos32filer) -c $< -o $@
@@ -257,7 +237,7 @@ userland/lib/filer/filer_draw.o: userland/lib/filer/filer_draw.c userland/lib/fi
 # 1 つのアーカイブに入れる。両者はシンボルが重ならないので、ld は
 # 参照された方のメンバだけを引き込む。
 FILER_ARCHIVE_OBJ = userland/lib/filer/filer_core.o userland/lib/filer/filer_draw.o
-FILER_OBJ = $(LIBDIR)/libos32filer.a
+FILER_OBJ = $(LIBDIR)/libos32filer.a $(GFX2_OBJ)
 FILER_DRAW_OBJ = $(LIBDIR)/libos32filer.a
 ALL_LIB_OBJ += $(FILER_ARCHIVE_OBJ)
 
@@ -275,9 +255,7 @@ ALL_LIB_ARCHIVES = $(LIBDIR)/libos32sndl.a $(LIBDIR)/libmmtime.a $(LIBDIR)/libos
                    $(LIBDIR)/libos32save.a \
                    $(LIBDIR)/libos32mgx.a \
                    $(LIBDIR)/libzinflate.a \
-                   $(LIBDIR)/libos32ui.a \
                    $(LIBDIR)/libos32filer.a \
-                   $(LIBDIR)/libos32md.a \
                    $(LIBDIR)/libos32tilemap.a \
                    $(LIBDIR)/libos32input.a \
                    $(LIBDIR)/libos32ecs.a \
@@ -291,13 +269,13 @@ clean-libs:
 	rm -f $(LIBDIR)/*.a
 	rm -f userland/lib/math/*.o
 	rm -f userland/lib/input/*.o userland/lib/asset/*.o
-	rm -f userland/lib/ecs/*.o userland/lib/ui/*.o
+	rm -f userland/lib/ecs/*.o
 	rm -f userland/lib/gfx/*.o userland/lib/gfx/asm/*.o
 	rm -f userland/lib/gfx/draw/*.o userland/lib/gfx/text/*.o userland/lib/gfx/geom/*.o
 	rm -f userland/lib/gfx/v2/*.o sys/hal/gfx/v2/format.o
 	rm -f userland/lib/tilemap/*.o
 	rm -f userland/lib/db/*.o
-	rm -f userland/lib/md/*.o userland/lib/filer/*.o
+	rm -f userland/lib/filer/*.o
 	rm -f userland/lib/save/*.o
 	rm -f userland/lib/mgx/*.o lib/zlib/*.o
 	rm -f userland/lib/cfg/*.o

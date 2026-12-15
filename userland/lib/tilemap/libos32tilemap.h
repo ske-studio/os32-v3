@@ -2,7 +2,7 @@
 #define __LIBTILEMAP_H
 
 #include "os32api.h"
-#include "libos32gfx.h"
+#include "libos32gfx2.h"
 #include "libos32asset.h"
 
 /* 定数 */
@@ -18,9 +18,7 @@
    スクロールの糊しろを 1 タイルずつ足したもの。
 
    ビルド時に -DTILEMAP_COLS=... で上書きできる。プレーンは BSS の静的
-   配列なので、大きくするとメモリ使用量が (COLS*ROWS) に比例して増える。
-   TILEMAP_COLS は偶数であること — 合成器がカバレッジマスクを 2 タイル
-   ペア単位で持つため (tilemap_compose.c の COV_PAIRS)。 */
+   配列なので、大きくするとメモリ使用量が (COLS*ROWS) に比例して増える。 */
 #ifndef TILEMAP_COLS
 #define TILEMAP_COLS    26
 #endif
@@ -50,7 +48,7 @@
 
 /* タイル定義 */
 typedef struct {
-    u8 planes[4][TILE_PLANE_SZ];  /* プレーン別 (gfx_blit互換) */
+    u8 packed[TILE_TOTAL_SZ];     /* 左画素が上位4ビット */
     u8 opacity;                   /* 事前計算済み不透明度 */
 } TileDef;
 
@@ -63,8 +61,8 @@ typedef struct {
     u8  visible;      /* 表示ON/OFF */
 } BGPlane;
 
-/* ===== 初期化・終了 ===== */
-void tilemap_init(KernelAPI *api);
+/* g とその画面または本人の面 dst は終了まで呼び手が保持する。 */
+void tilemap_init(KernelAPI *api, GX *g, GXSurface *dst);
 void tilemap_shutdown(void);
 
 /* ===== タイル定義 ===== */
@@ -88,13 +86,13 @@ void tilemap_scroll(int bg, int sx, int sy);
 
 /* ===== 合成 ===== */
 void tilemap_compose_btf(void);       /* Back-to-Front (汎用) */
-void tilemap_compose_btf_fast(void);  /* Back-to-Front (2タイルDWORD転送) */
+void tilemap_compose_btf_fast(void);  /* Back-to-Front (2タイル単位) */
 void tilemap_compose_ftb(void);       /* Front-to-Back (カバレッジマスク) */
 void tilemap_compose_scroll(void);    /* 差分スクロール (BBシフト+端列描画) */
 
 /* ===== 表示 ===== */
 void tilemap_force_redraw(void);  /* 全タイルを強制ダーティ化 */
-/* dirty rectのみVRAM転送 (gfx_present_dirty呼び出し) */
+/* 画面は present、本人の面は flush のみ */
 void tilemap_present(void);
 
 /* ===== 画面配置 ===== */
@@ -106,7 +104,7 @@ void tilemap_set_origin(int ox, int oy);
 void tilemap_set_clip(int x, int y, int w, int h);
 
 /* ===== HWスクロール ===== */
-/* 全プレーン同方向スクロール (GDC SCROLLコマンド経由) */
+/* 全プレーン同方向スクロール (面内コピーと露出行再描画) */
 void tilemap_scroll_hw(int lines);
 void tilemap_scroll_sync(void);
 

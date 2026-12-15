@@ -440,9 +440,16 @@ void main(int argc, char **argv, KernelAPI *api)
 
     printf("=== Tilemap Benchmark ===\n");
 
-    tilemap_init(api);
-    gfx_clear(0);
-    gfx_present();
+    GX *g;
+    GXSurface *screen;
+    if (gfx2_draw_enter(0, &g)) return;
+    if (gfx2_draw_screen(g, &screen)) {
+        gfx2_draw_close(g);
+        return;
+    }
+    tilemap_init(api, g, screen);
+    gfx2_draw_fill(screen, (GXRect){0, 0, 640, 400}, (GXColor){GX_COLOR_INDEX, 0});
+    gfx2_draw_present(g, NULL);
     tilemap_set_origin(128, 8);
 
     /* タイル定義 */
@@ -471,9 +478,10 @@ void main(int argc, char **argv, KernelAPI *api)
     }
 
     /* クリーンアップ */
-    gfx_clear(0);
-    gfx_present();
+    gfx2_draw_fill(screen, (GXRect){0, 0, 640, 400}, (GXColor){GX_COLOR_INDEX, 0});
+    gfx2_draw_present(g, NULL);
     tilemap_shutdown();
+    gfx2_draw_close(g);
 
     printf("\nDone. Press any key.\n");
     api->kbd_getchar();

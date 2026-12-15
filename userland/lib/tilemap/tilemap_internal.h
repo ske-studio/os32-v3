@@ -5,6 +5,9 @@
 
 typedef struct {
     KernelAPI *kapi;
+    GX *g;
+    GXSurface *dst;
+    GXRect clip;
     TileDef *tiles;       /* [MAX_TILES] */
     BGPlane *bg_planes;   /* [BG_COUNT] */
     int origin_x;

@@ -3,20 +3,21 @@
 /*  FILER_CORE.C - GFXファイラー コアロジック + GFX描画                      */
 /*                                                                          */
 /*  ディレクトリ走査、カーソル操作、GFXオーバーレイ描画を一体で実装。        */
-/*  libos32gfxに依存。                                                      */
+/*  libos32gfx2に依存。                                                      */
 /* ======================================================================== */
 
 #include <string.h>
 #include <stdio.h>
 #include "libos32filer.h"
-#include "libos32gfx.h"
-#include "gfx_direct_internal.h"
+#include "libos32gfx2.h"
+
 
 /* ======================================================================== */
 /*  内部状態                                                                */
 /* ======================================================================== */
 
 static KernelAPI *f_api;
+static GX *f_display;
 static FilerState filer;
 
 /* 色定数 (呼び出し元のパレットに依存) */
@@ -165,21 +166,30 @@ static void format_size(char *buf, u32 size)
     }
 }
 
-static void draw_filer_panel(void)
+static void panel_fill(GXSurface *d, int x, int y, int w, int h, u8 color)
+{
+    gfx2_draw_fill(d, (GXRect){x, y, w, h}, (GXColor){GX_COLOR_INDEX, color});
+}
+
+static void panel_text(GXSurface *d, int x, int y, const char *text, u8 color)
+{
+    gfx2_draw_kcg_utf8(d, x, y, text, 1, (GXColor){GX_COLOR_INDEX, color}, NULL);
+}
+
+static void draw_filer_panel(GXSurface *d)
 {
     int i, idx;
     int ly;
     char buf[80];
 
     /* パネル背景 */
-    gfx_fill_rect(FP_X, FP_Y, FP_W, FP_H, FC_PANEL_BG);
-    gfx_rect(FP_X, FP_Y, FP_W, FP_H, FC_BORDER);
-    gfx_rect(FP_X + 1, FP_Y + 1, FP_W - 2, FP_H - 2, FC_BORDER);
+    panel_fill(d, FP_X, FP_Y, FP_W, FP_H, FC_BORDER);
+    panel_fill(d, FP_X + 2, FP_Y + 2, FP_W - 4, FP_H - 4, FC_PANEL_BG);
 
     /* ヘッダ: カレントディレクトリ */
-    gfx_fill_rect(FP_X + 2, FP_Y + 2, FP_W - 4, FP_HEADER_H, FC_CURSOR_BG);
+    panel_fill(d, FP_X + 2, FP_Y + 2, FP_W - 4, FP_HEADER_H, FC_CURSOR_BG);
     sprintf(buf, " %s", filer.current_dir);
-    kcg_draw_utf8(FP_X + FP_PAD, FP_Y + 4, buf, FC_TITLE, 0xFF);
+    panel_text(d, FP_X + FP_PAD, FP_Y + 4, buf, FC_TITLE);
 
     /* エントリ件数 (載せられなかった分は数だけ出す — 票 T23) */
     if (filer.dropped_count > 0)
@@ -187,7 +197,7 @@ static void draw_filer_panel(void)
                 filer.entry_count, filer.dropped_count);
     else
         sprintf(buf, " %d items", filer.entry_count);
-    kcg_draw_utf8(FP_X + FP_W - 100, FP_Y + 4, buf, FC_HINT, 0xFF);
+    panel_text(d, FP_X + FP_W - 100, FP_Y + 4, buf, FC_HINT);
 
     /* エントリ一覧 */
     for (i = 0; i < FP_VISIBLE; i++) {
@@ -198,7 +208,7 @@ static void draw_filer_panel(void)
 
         /* カーソル行ハイライト */
         if (idx == filer.cursor_idx) {
-            gfx_fill_rect(FP_X + 2, ly, FP_W - 4, FP_LINE_H, FC_CURSOR_BG);
+            panel_fill(d, FP_X + 2, ly, FP_W - 4, FP_LINE_H, FC_CURSOR_BG);
         }
 
         {
@@ -207,20 +217,20 @@ static void draw_filer_panel(void)
 
             if (e->is_dir) {
                 /* ディレクトリ: [DIR] + 名前 */
-                kcg_draw_utf8(FP_X + FP_PAD, ly + 1,
-                              "<DIR>", FC_DIR_NAME, 0xFF);
+                panel_text(d, FP_X + FP_PAD, ly + 1,
+                              "<DIR>", FC_DIR_NAME);
                 name_color = FC_DIR_NAME;
             } else {
                 /* ファイル: サイズ + 名前 */
                 char sz[16];
                 format_size(sz, e->size);
-                kcg_draw_utf8(FP_X + FP_PAD, ly + 1,
-                              sz, FC_SIZE, 0xFF);
+                panel_text(d, FP_X + FP_PAD, ly + 1,
+                              sz, FC_SIZE);
                 name_color = FC_FILE_NAME;
             }
 
-            kcg_draw_utf8(FP_X + FP_PAD + 64, ly + 1,
-                          e->name, name_color, 0xFF);
+            panel_text(d, FP_X + FP_PAD + 64, ly + 1,
+                          e->name, name_color);
         }
     }
 
@@ -234,25 +244,26 @@ static void draw_filer_panel(void)
         thumb_y = FP_Y + FP_HEADER_H +
                   (filer.scroll_top * bar_h) / filer.entry_count;
 
-        gfx_fill_rect(FP_X + FP_W - 6, thumb_y, 4, thumb_h, FC_BORDER);
+        panel_fill(d, FP_X + FP_W - 6, thumb_y, 4, thumb_h, FC_BORDER);
     }
 
     /* フッタ: キーヒント */
-    gfx_fill_rect(FP_X + 2, FP_Y + FP_H - FP_FOOTER_H,
+    panel_fill(d, FP_X + 2, FP_Y + FP_H - FP_FOOTER_H,
                   FP_W - 4, FP_FOOTER_H, FC_CURSOR_BG);
-    kcg_draw_utf8(FP_X + FP_PAD,
+    panel_text(d, FP_X + FP_PAD,
                   FP_Y + FP_H - FP_FOOTER_H + 2,
                   "Up/Down:Select  Enter:Open  ESC:Cancel",
-                  FC_HINT, 0xFF);
+                  FC_HINT);
 }
 
 /* ======================================================================== */
 /*  API実装                                                                  */
 /* ======================================================================== */
 
-void filer_init(KernelAPI *api)
+void filer_init(KernelAPI *api, GX *display)
 {
     f_api = api;
+    f_display = display;
     memset(&filer, 0, sizeof(filer));
 }
 
@@ -273,10 +284,10 @@ int filer_open(const char *dir, const char *filter)
         int key, kd, kc;
 
         /* 描画 */
-        draw_filer_panel();
-        gfx_present();
-        if (gfx_direct) (void)gfx_flush();
-        f_api->gfx_present_dirty();
+        GXSurface *screen;
+        if (gfx2_draw_screen(f_display, &screen)) break;
+        draw_filer_panel(screen);
+        if (gfx2_draw_present(f_display, NULL)) break;
 
         /* キー入力 */
         key = f_api->kbd_getkey();
@@ -363,6 +374,8 @@ int filer_open(const char *dir, const char *filter)
             }
         }
     }
+    filer.active = 0;
+    return 0;
 }
 
 const char *filer_get_selected_path(void)

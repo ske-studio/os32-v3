@@ -5,7 +5,7 @@
 /*  VZのfiler.cからロジックを分離し、GFX描画で再実装。                      */
 /*                                                                          */
 /*  使い方:                                                                 */
-/*    filer_init(api);                                                      */
+/*    filer_init(api, display);                                                      */
 /*    result = filer_open("/", filter);  <- モーダルUI開始                   */
 /*    if (result) path = filer_get_selected_path();                         */
 /* ======================================================================== */
@@ -14,6 +14,7 @@
 #define LIBFILER_H
 
 #include "os32api.h"
+#include <os32/os32_gfx2_draw.h>
 
 /* 定数 */
 #define FILER_MAX_ENTRIES  128
@@ -48,7 +49,7 @@ typedef struct {
 /* ======================================================================== */
 
 /* 初期化 */
-void filer_init(KernelAPI *api);
+void filer_init(KernelAPI *api, GX *display);
 
 /*
  * filer_open - モーダルファイル選択UIを表示

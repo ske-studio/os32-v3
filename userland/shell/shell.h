@@ -304,20 +304,6 @@ void sh_pipe_free(int slot);
 #define sh_pipe_free(slot)     (g_api->sys_pipe_free(slot))
 #endif
 
-/* ------------------------------------------------------------------------ */
-/*  sh_gfx_restore — 子がグラフィクスを使った後の後始末                      */
-/*                                                                          */
-/*  CUI では子が VRAM を握ったまま戻ることがあるので表示をテキストへ戻す。   */
-/*  GUI 中に画面を持っているのは WM で、CPL=3 の sh.bin が gfx_shutdown を    */
-/*  呼ぶと (所有者検査が無いので) GUI ごと表示が止まる。だから sh.bin では    */
-/*  何もしない。常駐側の展開は以前の g_api->gfx_shutdown() と同一トークン。  */
-/* ------------------------------------------------------------------------ */
-#ifdef SHELL_AS_APP
-#define sh_gfx_restore() ((void)0)
-#else
-#define sh_gfx_restore() (g_api->gfx_shutdown())
-#endif
-
 /* スクリプトエンジン (cmd_script.c) */
 int script_source_file(const char *path);
 

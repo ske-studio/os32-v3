@@ -369,7 +369,6 @@ static void fl_exec_program(const char *cmdline)
 {
     g_api->tvram_clear();
     sh_launch(cmdline);
-    sh_gfx_restore();
     fl_scan_dir();
 }
 

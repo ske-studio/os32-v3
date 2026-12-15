@@ -66,8 +66,12 @@ void tilemap_scroll(int bg, int sx, int sy)
 
 void tilemap_scroll_hw(int lines)
 {
-    if (!_tilemap.kapi) return;
-    _tilemap.kapi->gfx_hardware_scroll(lines);
+    if (!_tilemap.bg_planes) return;
+    for (int i = 0; i < BG_COUNT; i++) {
+        BGPlane *bg = &_tilemap.bg_planes[i];
+        tilemap_scroll(i, bg->scroll_x, (bg->scroll_y + lines % (TILEMAP_ROWS * TILE_H)) % (TILEMAP_ROWS * TILE_H));
+    }
+    tilemap_compose_scroll();
 }
 
 void tilemap_scroll_sync(void)
