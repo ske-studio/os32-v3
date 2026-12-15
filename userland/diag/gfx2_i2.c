@@ -5,6 +5,7 @@
 #define ATTR 0x07
 #define SIDE 64u
 #define ROWS 4u
+#define SYNC_SHADOW 1u
 #define WAIT_MS 1000u
 static int exercise(KernelAPI *api, GX *g, u32 adapter, u32 gen);
 static u32 crc(const u8 *p, u32 n);
@@ -111,6 +112,19 @@ static int exercise(KernelAPI *api, GX *g, u32 adapter, u32 gen)
     CALL("draw", api->gfx2_screen_surface(adapter, 0, GFX2_ROLE_DRAW, &draw));
     CALL("draw-desc", api->gfx2_surface_desc(draw, &desc));
     REQUIRE("draw-index8", desc.fmt == GFX2_FMT_INDEX8 && desc.w >= SIDE && desc.h >= ROWS);
+    /* On SHADOW, raw DISPLAY reads the old CLIENT, not the physical front.
+     * DRAW present must leave those independent pixels untouched. */
+    GFX2_Caps caps;
+    u32 display;
+    u8 raw[SIDE * ROWS];
+    CALL("caps", api->gfx2_caps(adapter, &caps, sizeof(caps)));
+    CALL("display", api->gfx2_screen_surface(adapter, 0, GFX2_ROLE_DISPLAY, &display));
+    if (caps.sync_mode == SYNC_SHADOW) {
+        ops[0] = (GFX2_Op){.op=GFX2_OP_READBACK, .src=display, .sw=SIDE, .sh=ROWS,
+                           .pitch=SIDE, .data=(u32)raw};
+        CALL("display-before", api->gfx2_submit(adapter, ops, 1, gen, &done, &fence));
+        REQUIRE("display-before-done", done == 1);
+    }
     memset(wanted, 5, sizeof(wanted));
     ops[0] = (GFX2_Op){.op=GFX2_OP_HOSTDATA, .dst=draw, .dw=SIDE, .dh=ROWS,
                        .pitch=SIDE, .data=(u32)wanted};
@@ -128,13 +142,12 @@ static int exercise(KernelAPI *api, GX *g, u32 adapter, u32 gen)
     api->kprintf(ATTR, "gfx2_i2 bridge crc=%x expected=%x\n", crc(screen, sizeof(screen)),
                  crc(wanted, sizeof(wanted)));
     REQUIRE("bridge-pixels", done == 1 && !memcmp(screen, wanted, sizeof(screen)));
-    u32 display;
-    CALL("display", api->gfx2_screen_surface(adapter, 0, GFX2_ROLE_DISPLAY, &display));
+    if (caps.sync_mode == SYNC_SHADOW) memcpy(wanted, raw, sizeof(wanted));
     ops[0].src = display;
     CALL("display-readback", api->gfx2_submit(adapter, ops, 1, gen, &done, &fence));
-    api->kprintf(ATTR, "gfx2_i2 screen crc=%x expected=%x\n", crc(screen, sizeof(screen)),
+    api->kprintf(ATTR, "gfx2_i2 raw-display crc=%x expected=%x\n", crc(screen, sizeof(screen)),
                  crc(wanted, sizeof(wanted)));
-    REQUIRE("screen-pixels", done == 1 && !memcmp(screen, wanted, sizeof(screen)));
+    REQUIRE("raw-display-pixels", done == 1 && !memcmp(screen, wanted, sizeof(screen)));
     result = 0;
 out:
     if (sid && (rc = api->gfx2_surface_free(sid))) result = fail(api, "free", rc);

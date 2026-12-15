@@ -182,9 +182,9 @@ int main(int argc, char **argv, KernelAPI *api)
         caps.cpu_direct != 1 || caps.sync_mode != SYNC_SHADOW || caps.sync_profile[0])
         return report(api, "GFX2 caps failed\n", 7);
 
-    /* The public query rejects block zero when the connector has no EDID. */
+    /* A fixed connector without EDID reports NOSYS for block zero. */
     memset(edid, 0xa5, sizeof(edid));
-    if (api->gfx2_connector_edid(0, 0, 0, edid) != OS32_ERR_INVAL)
+    if (api->gfx2_connector_edid(0, 0, 0, edid) != OS32_ERR_NOSYS)
         return report(api, "GFX2 EDID result failed\n", 8);
     for (unsigned i = 0; i < sizeof(edid); i++)
         if (edid[i] != 0xa5)
