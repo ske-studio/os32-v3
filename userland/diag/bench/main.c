@@ -39,19 +39,6 @@ static void log_result(const char *test_name, u32 ticks, const char *desc) {
     }
 }
 
-static void cleanup_gfx(GX *g, GXSurface *screen) {
-    /* 描画結果を表示するため一時待機 */
-    wait_ms(3000);
-
-    /* GFXプレーンをクリアしてシャットダウン */
-    gfx2_draw_fill(screen, (GXRect){0, 0, 640, 480}, (GXColor){GX_COLOR_INDEX, 0});
-    gfx2_draw_present(g, NULL);
-    gfx2_draw_close(g);
-
-    /* テキストVRAMを復旧 */
-    kapi->tvram_clear();
-}
-
 static void test_memory(void) {
     u32 start, end;
     int i, j;
@@ -76,65 +63,65 @@ static void test_memory(void) {
     log_result("Memory Test Done", end - start, "100 * 10 * 4KB alloc/free/memset");
 }
 
-static void test_gfx(void) {
-    u32 start, end;
-    int i;
-
-    kapi->kprintf(COL_WHITE, "--- Graphics (GFX) Test ---\r\n");
-
-    /* GFXサブシステム初期化 (GDC START, パレット, バックバッファクリア) */
+static int test_graphics(int kcg) {
+    const char *name = kcg ? "KCG" : "Graphics";
     GX *g;
     GXSurface *screen;
-    if (gfx2_draw_enter(0, &g)) return;
-    if (gfx2_draw_screen(g, &screen)) {
-        gfx2_draw_close(g);
-        return;
-    }
-
-    start = kapi->get_tick();
-    gfx2_draw_fill(screen, (GXRect){0, 0, 640, 480}, (GXColor){GX_COLOR_INDEX, 0});
-    for (i = 0; i < 500; i++) {
-        GXColor color = {GX_COLOR_INDEX, (i % 15) + 1};
-        gfx2_draw_line(screen, i % 640, 0, 639 - (i % 640), 399, color);
-        gfx2_draw_fill(screen, (GXRect){(i * 7) % 600, (i * 13) % 350, 40, 40}, color);
-    }
-    gfx2_draw_present(g, NULL);
-    end = kapi->get_tick();
-
-    cleanup_gfx(g, screen);
-
-    log_result("Graphics Test Done", end - start, "500 lines & rects & Screenshot");
-}
-
-static void test_kcg(void) {
-    u32 start, end;
-    int y;
-
-    kapi->kprintf(COL_WHITE, "--- KCG Text Rendering Test ---\r\n");
-
-    /* KCGテストにもGFX初期化が必要 (バックバッファに描画する) */
-    GX *g;
-    GXSurface *screen;
-    if (gfx2_draw_enter(0, &g)) return;
-    if (gfx2_draw_screen(g, &screen)) {
-        gfx2_draw_close(g);
-        return;
-    }
-    kapi->kcg_init();
-
-    start = kapi->get_tick();
-    gfx2_draw_fill(screen, (GXRect){0, 0, 640, 480}, (GXColor){GX_COLOR_INDEX, 0});
+    GXRect full = {0, 0, 640, 480};
     GXColor bg = {GX_COLOR_INDEX, 0};
-    for (y = 0; y < 400; y += 16) {
-        gfx2_draw_kcg_utf8(screen, 0, y, "OS32 Benchmark KCG Rendering Test - ABC",
-                           1, (GXColor){GX_COLOR_INDEX, 7}, &bg);
+    u32 start = 0, end = 0;
+    int rc, close_rc;
+
+    kapi->kprintf(COL_WHITE, kcg ? "--- KCG Text Rendering Test ---\r\n"
+                                : "--- Graphics (GFX) Test ---\r\n");
+    rc = gfx2_draw_enter(0, &g);
+    if (rc) goto failed;
+    rc = gfx2_draw_screen(g, &screen);
+    if (rc) goto close;
+    if (kcg) kapi->kcg_init();
+
+    start = kapi->get_tick();
+    rc = gfx2_draw_fill(screen, full, bg);
+    if (rc) goto close;
+    if (kcg) {
+        for (int y = 0; y < 400; y += 16) {
+            rc = gfx2_draw_kcg_utf8(screen, 0, y, "OS32 Benchmark KCG Rendering Test - ABC",
+                                    1, (GXColor){GX_COLOR_INDEX, 7}, &bg);
+            if (rc < 0) goto close;
+        }
+    } else {
+        for (int i = 0; i < 500; i++) {
+            GXColor color = {GX_COLOR_INDEX, (i % 15) + 1};
+            rc = gfx2_draw_line(screen, i % 640, 0, 639 - (i % 640), 399, color);
+            if (rc) goto close;
+            rc = gfx2_draw_fill(screen, (GXRect){(i * 7) % 600, (i * 13) % 350, 40, 40}, color);
+            if (rc) goto close;
+        }
     }
-    gfx2_draw_present(g, NULL);
+    rc = gfx2_draw_present(g, NULL);
     end = kapi->get_tick();
+    if (rc) goto close;
 
-    cleanup_gfx(g, screen);
-
-    log_result("KCG Test Done", end - start, "Fullscreen text");
+    wait_ms(3000);
+    rc = gfx2_draw_fill(screen, full, bg);
+    if (!rc) rc = gfx2_draw_present(g, NULL);
+close:
+    close_rc = gfx2_draw_close(g);
+    kapi->tvram_clear();
+    if (!rc) rc = close_rc;
+    if (!rc) {
+        if (kcg) log_result("KCG Test Done", end - start, "Fullscreen text");
+        else log_result("Graphics Test Done", end - start, "500 lines & rects & Screenshot");
+        return 0;
+    }
+failed:
+    kapi->kprintf(COL_RED, "%s Test failed rc=%d\r\n", name, rc);
+    if (log_fd >= 0) {
+        char buf[64];
+        int len = sprintf(buf, "%s Test failed rc=%d\r\n", name, rc);
+        kapi->sys_write(log_fd, buf, len);
+    }
+    return rc;
 }
 
 static void test_vfs(void) {
@@ -179,15 +166,7 @@ static void test_vfs(void) {
 }
 
 int main(int argc, char *argv[], KernelAPI *api) {
-    int i;
-    void (*tests[])(void) = {
-        test_memory,
-        test_gfx,
-        test_kcg,
-        test_vfs,
-        NULL
-    };
-
+    int rc;
     if (!api) {
         return -1;
     }
@@ -197,17 +176,23 @@ int main(int argc, char *argv[], KernelAPI *api) {
     
     api->kprintf(COL_WHITE, "OS32 Benchmark Started.\r\n");
     
-    for (i = 0; tests[i] != NULL; i++) {
-        if (i > 0) {
-            wait_5sec();
-        }
-        tests[i]();
+    test_memory();
+    wait_5sec();
+    rc = test_graphics(0);
+    if (!rc) {
+        wait_5sec();
+        rc = test_graphics(1);
     }
-    
+    if (!rc) {
+        wait_5sec();
+        test_vfs();
+    }
+
     if (log_fd >= 0) {
         kapi->sys_close(log_fd);
     }
     
+    if (rc) return 1;
     api->kprintf(COL_CYAN, "\r\nAll benchmarks completed.\r\n");
     
     return 0;

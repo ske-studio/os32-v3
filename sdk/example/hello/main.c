@@ -9,9 +9,9 @@
 #include "os32_gfx2_draw.h"
 
 /* main() はソース中の最初の関数でなければならない (crt0 が先頭へ飛ぶ) */
-void main(int argc, char **argv, KernelAPI *api)
+int main(int argc, char **argv, KernelAPI *api)
 {
-    int i;
+    int i, result = 1;
     u32 start;
     (void)argc; (void)argv;
 
@@ -19,7 +19,7 @@ void main(int argc, char **argv, KernelAPI *api)
 
     GX *g;
     GXSurface *screen;
-    if (gfx2_draw_enter(0, &g)) return;
+    if (gfx2_draw_enter(0, &g)) return 1;
     if (gfx2_draw_screen(g, &screen)) goto close;
     api->kprintf(KLOG_ATTR, "hello3p: gfx ready\n");
 
@@ -37,8 +37,10 @@ void main(int argc, char **argv, KernelAPI *api)
     while ((u32)(api->get_tick() - start) < 500) {
         /* 保持 */
     }
-
+    result = 0;
 close:
-    gfx2_draw_close(g);
+    if (gfx2_draw_close(g)) result = 1;
+    if (result) return result;
     api->kprintf(KLOG_ATTR, "hello3p: done\n");
+    return 0;
 }
