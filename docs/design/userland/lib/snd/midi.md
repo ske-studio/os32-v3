@@ -26,3 +26,14 @@ short と long は確定した status を共有し、RESET 成功で消す。
 
 OPEN と未読要求が占有中の NO_SLOT は同じ rid で再試行し、発音は一度。
 SEND の解放では音を保ち、owner 終了で一度消音する。
+
+## ppc_sndl_image
+
+PowerMac のツリー内 USER 用 libos32sndl.a は公開ヘッダを共用し、音像の依存印と
+世代刻印を持つ。音像は 0x80080000 から 0x80100000 未満に収める。
+外側 64 バイトは LE の PPC32 | SHLIB、入口 0。先頭頁の内表は BE で版 1、
+protocol は現行値、32 欄は SDK 順の命令番地とする。予約入口は NOSYS を返す。
+先頭頁を含む RO と頁境界からの data・ゼロ補完の長さを ELF・raw と照合する。
+map と入力記録で libc の採用メンバーと実パス、刻印対象の divdi3.o を確認し、
+libgcc を含めない。protocol だけの LE 化と MIDI open・close の交換をそれぞれ検出する。
+この段では配布 SDK と製品媒体への収録は行わない。

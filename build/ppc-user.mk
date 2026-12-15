@@ -30,6 +30,43 @@ PPC_USER_LIBS = -L$(dir $(PPC_USER_LIBC)) -L$(dir $(PPC_USER_LIBGCC)) $(PPC_USER
 PPC_USER_FLOAT ?= -u _printf_float
 PPC_GUARDED_LD = python3 sdk/link_guard.py --target $(SDK_TARGET) --ar $(LD:%-ld=%-ar) $(LD)
 PPC_USER_LINK = $(PPC_GUARDED_LD) -m $(SDK_TARGET_ELF_EMULATION) --gc-sections -z noexecstack -T $(SDK_TARGET_APP_LINK) $(PPC_USER_FLOAT)
+ifeq ($(IMAGE),powermac)
+PPC_SND := $(PPC_USER_OUT)/snd
+PPC_SND_LIB := $(PPC_SND)/libos32snd
+PPC_SND_OBJ := $(addprefix $(PPC_SND)/,header.o mix.o render.o pump.o chip.o midi.o midi_host.o divdi3.o)
+PPC_SND_INTERNAL := sndl_mix_render sndl_mix_finish sndl_mix_played sndl_mix_position
+
+all: $(PPC_USER_OUT)/libos32sndl.a $(PPC_SND_LIB).shlib
+
+$(PPC_USER_OUT)/libos32sndl.a: $(PPC_USER_OUT)/sndl/stub.o
+	@rm -f $@
+	$(AR) rcsD $@ $<
+
+$(PPC_USER_OUT)/sndl/stub.o: sdk/sndl/stub.c
+$(PPC_SND)/divdi3.o: lib/divdi3.c
+$(filter-out $(PPC_SND)/header.o $(PPC_SND)/divdi3.o,$(PPC_SND_OBJ)): $(PPC_SND)/%.o: userland/lib/snd/%.c
+$(filter-out $(PPC_SND)/header.o,$(PPC_SND_OBJ)) $(PPC_USER_OUT)/sndl/stub.o: build/ppc-user.mk $(SDK_KAPI_HDR)
+	@mkdir -p $(@D)
+	$(CC) $(PPC_USER_FLAGS) -Isys/include -ffunction-sections -MMD -MP -c $(filter %.c,$^) -o $@
+
+-include $(PPC_SND_OBJ:.o=.d) $(PPC_USER_OUT)/sndl/stub.d
+
+$(PPC_SND)/header.o: userland/lib/snd/header_ppc.S userland/lib/snd/entries.inc sdk/os32x_hdr.py sdk/os32_generations.py build/ppc-user.mk
+	@mkdir -p $(@D)
+	python3 -B -c 'import sys; sys.path.insert(0,"sdk"); import os32x_hdr as h; print(".include \"$<\"\n.section .os32_generations,\"\",@progbits\n.long %d,%d,%d,%d" % (h.OS32X_HDR_VERSION,h.OS32_KAPI_ABI_GENERATION,h.OS32_MEMORY_LAYOUT_GENERATION,h.OS32_SHLIB_PROTOCOL))' > $(@D)/header-stamped.S
+	$(CC) $(PPC_USER_MACHINE) -c $(@D)/header-stamped.S -o $@
+
+$(PPC_SND)/%.elf $(PPC_SND)/%.inputs.json $(PPC_SND)/%.map &: $(PPC_SND_OBJ) $(PPC_USER_LIBC) sdk/link/ppc/shlib.ld sdk/link_guard.py sdk/allocator/check_link_target.py sdk/target_profile.py build/ppc-user.mk
+	$(PPC_GUARDED_LD) -m elf32ppc --no-undefined --gc-sections -z noexecstack -T sdk/link/ppc/shlib.ld \
+	    -Map=$(PPC_SND)/$*.map -o $(PPC_SND)/$*.elf $(addprefix -u ,$(PPC_SND_INTERNAL)) $(PPC_SND_OBJ) -L$(dir $(PPC_USER_LIBC)) -lc
+
+$(PPC_SND_LIB).raw: $(PPC_SND_LIB).elf
+	$(OBJCOPY) -O binary $< $@
+
+$(PPC_SND_LIB).shlib: $(PPC_SND_LIB).raw $(PPC_SND_LIB).elf $(PPC_SND_LIB).inputs.json $(PPC_SND_LIB).map tools/mkshlib.py sdk/os32x_hdr.py sdk/os32_generations.py userland/lib/snd/entries.inc sdk/include/os32/os32_sndl_table.h
+	python3 -B tools/mkshlib.py $< $@ --elf $(PPC_SND_LIB).elf --entries userland/lib/snd/entries.inc --target $(SDK_TARGET)
+endif
+
 
 $(PPC_USER_OUT)/syscalls.o: sdk/crt/syscalls.c sdk/allocator/nano_adapter.h userland/lib/rt/ls.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
 	$(CC) $(PPC_USER_FLAGS) -c $< -o $@

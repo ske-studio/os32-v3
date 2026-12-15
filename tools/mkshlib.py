@@ -152,7 +152,7 @@ def check_table(verbose=True):
 
 
 # ====================================================================
-#  2. ELF (32bit LE) の最小リーダ
+#  2. ELF (32bit) の最小リーダ
 # ====================================================================
 
 class Elf32(H.Elf32):
@@ -218,6 +218,7 @@ def main():
     elf_path = None
     entries = None
     gui_probe = None
+    target = "x86-pc98"
     min_api = 1
     i = 2
     while i < len(argv):
@@ -229,6 +230,9 @@ def main():
             i += 2
         elif argv[i] == '--gui-probe' and i + 1 < len(argv):
             gui_probe = argv[i + 1]
+            i += 2
+        elif argv[i] == '--target' and i + 1 < len(argv):
+            target = argv[i + 1]
             i += 2
         elif argv[i] == '--api' and i + 1 < len(argv):
             min_api = int(argv[i + 1], 0)
@@ -250,7 +254,22 @@ def main():
         sys.exit(1)
     names, want_version, want_nfunc = checked
 
+    flags = OS32X_FLAG_SHLIB
+    ppc = target == "ppc-powermac"
+    if ppc:
+        if not entries:
+            die("PowerMac requires --entries")
+        from target_profile import PROFILES, check_elf_identity
+        try:
+            check_elf_identity(elf_path, PROFILES[target])
+        except ValueError as e:
+            die(str(e))
+        flags |= H.OS32X_FLAG_PPC32
+    elif target != "x86-pc98":
+        die("unknown target " + target)
     elf = Elf32(elf_path)
+    if not ppc and elf.endian != '<':
+        die("expected little-endian ELF")
     with open(in_path, 'rb') as f:
         raw = bytearray(f.read())
     # ELF との内容照合は**穴埋め (fix) の前の**中身で行う (下で先頭 32B を
@@ -281,7 +300,7 @@ def main():
 
     # --- 先頭 32B の検算 / 穴埋め ---
     magic, version, nfunc, vaddr, dpages, tpages, r0, r1 = \
-        struct.unpack_from('<8I', raw, 0)
+        struct.unpack_from(elf.endian + '8I', raw, 0)
     if magic != OS32_SHLIB_MAGIC:
         die(f"magic が違います: {magic:#x} (期待 {OS32_SHLIB_MAGIC:#x})")
     if version != want_version:
@@ -300,13 +319,15 @@ def main():
     vaddr = fix('data_vaddr', vaddr, data_start)
     dpages = fix('data_pages', dpages, data_pages)
     tpages = fix('text_pages', tpages, text_pages)
-    struct.pack_into('<8I', raw, 0, OS32_SHLIB_MAGIC, version, nfunc,
+    if ppc and (r0 not in (0, H.OS32_SHLIB_PROTOCOL) or r1):
+        die("invalid sound protocol or reserved field")
+    struct.pack_into(elf.endian + '8I', raw, 0, OS32_SHLIB_MAGIC, version, nfunc,
                      vaddr, dpages, tpages, H.OS32_SHLIB_PROTOCOL, r1)
 
     # --- entry[i] が i 番目のシンボルのアドレスか ---
     bad = []
     for i, sym in enumerate(names):
-        (got,) = struct.unpack_from('<I', raw, OS32_SHLIB_ENTRY_OFF + i * 4)
+        (got,) = struct.unpack_from(elf.endian + 'I', raw, OS32_SHLIB_ENTRY_OFF + i * 4)
         want = elf.symbols.get(sym)
         if want is None:
             bad.append(f"#{i} {sym}: ELF にシンボルがありません")
@@ -328,11 +349,12 @@ def main():
     # --- OS32X ヘッダ v5 (エントリは使わない: 入口はジャンプ表) ---
     #   load_addr     = base (カーネルは見ないが v2 の欄として正しく埋める)
     #   kapi_data_off = os32api の刻印 (票 TASK_KAPI_DATA_FIELDS)
-    bss = elf.bss_size()
+    # Include any alignment gap before NOLOAD in the zero-filled range.
+    bss = elf.symbols['__bss_end'] - image_end if ppc else elf.bss_size()
     try:
         kapi_data_off = H.read_kapi_layout(elf)
         H.check_raw_matches_elf(elf, raw_as_read, in_path)
-        header = H.build_header(OS32X_FLAG_SHLIB, 0, len(raw), bss, 0,
+        header = H.build_header(flags, 0, len(raw), bss, 0,
                                 min_api, base, kapi_data_off, data_start - base, shlib_protocol=H.OS32_SHLIB_PROTOCOL)
     except H.HeaderError as e:
         die(str(e))
