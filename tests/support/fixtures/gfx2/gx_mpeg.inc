@@ -176,18 +176,23 @@ static int sdk_raw(struct gfx2_adapter *a,GX *g,GFX2_MpegBlock cmd,const u32 src
     }
     int lookup;
     struct gfx2_surf *in=gfx2_surf_get(src[0],app.owner,&lookup);
-    struct gfx2_surf *out=gfx2_surf_get(cmd.dst.p[0].sid,app.owner,&lookup);
-    if (!in || !out) return 56;
+    if (!in) return 56;
     in->kva[0]=17;
-    kmemset(out->kva,0xa5,out->bytes);
+    struct gfx2_surf *out[3];
+    for (int i=0; i<3; ++i) {
+        out[i]=gfx2_surf_get(cmd.dst.p[i].sid,app.owner,&lookup);
+        if (!out[i]) return 56;
+        kmemset(out[i]->kva,0xa5,out[i]->bytes);
+    }
     u32 wrong;
     if (gfx2_surface_create(a->index,1,1,GFX2_FMT_XRGB8888,GFX2_POOL_SYSMEM,
                             GFX2_USE_RENDER2D,&wrong) || gfx2_surface_desc(wrong,&d)) return 56;
     GFX2_VideoRef last=cmd.src[0].p[2];
     cmd.src[0].p[2]=(GFX2_VideoRef){wrong,d.gen};
     if (gfx2_mpeg_block(g,&cmd)!=OS32_ERR_INVAL || gfx2_surface_free(wrong)) return 56;
-    for (u32 i=0; i<out->bytes; ++i)
-        if (out->kva[i]!=0xa5) return 56;
+    for (int p=0; p<3; ++p)
+        for (u32 i=0; i<out[p]->bytes; ++i)
+            if (out[p]->kva[i]!=0xa5) return 56;
     cmd.src[0].p[2]=last;
 
     const GfxBackendV2 *saved=a->be;
@@ -201,7 +206,7 @@ static int sdk_raw(struct gfx2_adapter *a,GX *g,GFX2_MpegBlock cmd,const u32 src
     int failed=gfx2_submit(a->index,&op,1,a->gen,&done,&f) || done!=1 ||
         !f || in->last_write!=f || reference!=in->kva || in->kva[0]!=17 || raw_waited ||
         gfx2_mpeg_block(g,&cmd) || sdk_wait_calls!=nw || raw_waited!=1 ||
-        raw_completed!=f || out->kva[0]!=93;
+        raw_completed!=f || out[0]->kva[0]!=93;
     a->be=saved;
     return failed ? 57 : 0;
 }

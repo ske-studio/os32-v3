@@ -59,7 +59,9 @@ static int submit(u32 a,const GFX2_Op *ops,u32 n,u32 ag,u32 *done,u32 *f)
             observe('B');
             if (n!=(scenario==INVALID ? 2 : 3) || ops[0].dx || ops[1].dx!=1) bad=1;
             *f=11;
-            return ops[1].dw ? OS32_ERR_NOSYS : OS32_ERR_INVAL;
+            // As in gfx2_mpeg_prefix, the second emit rejects a validated FILL.
+            if (ops[1].dw!=1 || ops[1].dh!=1) bad=1;
+            return scenario==INVALID ? OS32_ERR_INVAL : OS32_ERR_NOSYS;
         }
         if (ops->dx==1) observe('S');
         else {
@@ -328,7 +330,6 @@ static int prior(GX *g,enum scenario test,const char *order)
     for (int i=0; i<n; ++i) {
         GFX2_Op op={.op=GFX2_OP_FILL,.dst=4,.rop=GFX2_ROP_PATCOPY,.fg.v=93,
                     .dx=i,.dw=1,.dh=1};
-        if (test==INVALID && i==1) op.dw=0;
         if (gx_enqueue(g,op,NULL,0)) return 1;
     }
     int rc=gfx2_mpeg_block(g,&c);
