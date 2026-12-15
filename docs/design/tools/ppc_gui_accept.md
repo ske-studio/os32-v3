@@ -63,3 +63,18 @@ python3 -B tools/ops/ppc_gui_accept.py --iso "$iso" --out "$out"
 CPU 名のディレクトリに判定と観測値 (result.json)、各段の PNG、serial.log と qemu.log を残す。
 領域の `box` は画面座標、`diff` は領域内の不一致を囲む矩形 (一致なら null)。判定に失敗すると
 終了値は 1 で、可能なら failure.png も残す。
+
+## カーソルの層の受入 (詳細5 の 5d-2)
+
+[詳細5](../../decisions/gui/GFX_LIB2_D5_DESIGN.md) の 5d-2 の両機種で同じ手順 (Start → Run... で `gxcur`・`gxfull` を起動) を PowerMac で通すには、
+上の guiprob の受入の像とは別に、通常版の gshell を入れた像を組む。`PPC_C_GUI=1` の gshell は
+`c_gui_accept` でデスクトップの直後に guiprob を起動するので、gshell だけ `PPC_C_GUI=0` で組んで差し替える
+(カーネルの WM の起動は `PPC_C_GUI=1` のまま)。1 本目の make を先に回す (2 本目は gshell を組み直さない)。
+
+```sh
+out=build/out/ppc-5d2
+gui=$out/desktop/gshell.bin
+make -j10 ARCH=ppc PLATFORM=powermac IMAGE=powermac PPC_USER_OUT=$out/desktop PPC_C_GUI=0 "$gui"
+make -j10 ARCH=ppc PLATFORM=powermac IMAGE=powermac KB_OUT=$out PPC_C_GUI=1 KB_GUI_BINS="$gui" \
+  KB_ROOT_BINS="$out/user/gfx2ext.bin $out/user/gxcur.bin $out/user/gxfull.bin" all
+```
