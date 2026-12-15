@@ -18835,6 +18835,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "5　受�
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "userland/lib/gfx/libos32gfx2.h", "userland/lib/gfx/v2/sprite.c",
   "sys/hal/gfx/v2/cursor_layer.c", "sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h",
   "tests/support/fixtures/gfx2/gfx2_no_layers.c", "sys/hal/gfx/v2/layer_direct.c",
   "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/cursor_blend.c", "sys/hal/gfx/v2/layer_private.h",
@@ -18941,10 +18942,11 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "実 SDK と HAL で非対称 3×2 の回転・2 倍・端の clip・透明穴と周囲の dirty、同面の移動、論理 200 行の四隅と全表示域、ラスタ開始行と保存入力の再確定を照合する。標準 4 面の表示 bank と of_fb の保護行外の front を読む。"
+expect = "旧 packed 実装の sprite 描画と下地復元の配列、実 SDK と HAL での非対称 3×2 の回転・2 倍・端の clip・透明穴と周囲の dirty、同面の移動、論理 200 行の四隅と全表示域、ラスタ開始行と保存入力の再確定を照合する。標準 4 面の表示 bank と of_fb の保護行外の front を読む。"
 limits = "qemu-i386 上の I/O 模型。単一アドレス空間で SYSMEM の lock は KVA を使用し、USER ページの検査と実機の画面採取は含まない。200 行は既存の表示への拡大を検査する。"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_sdk_golden_sprite", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/sprite.c", old = "GXRect r = {x,y,spr->bounds.w", new = "GXRect r = {x+1,y,spr->bounds.w", fail = "FAIL sprite pixels" },
   { id = "gfx2_sdk_golden_sine", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/affine.c", old = "dv = 2*isin(angle)/scale", new = "dv = -2*isin(angle)/scale", fail = "FAIL rotation dirty" },
   { id = "gfx2_sdk_golden_last", config = "powermac", when = "after_build", replace = "userland/lib/gfx/v2/canvas200.c", old = "if (sy != prev)", new = "if (sy == 199) continue; if (sy != prev)", fail = "FAIL canvas front" },
   { id = "gfx2_sdk_golden_line", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/raster.c", old = "t->entries[entry].line == y", new = "t->entries[entry].line + 1 == y", fail = "FAIL raster front" },

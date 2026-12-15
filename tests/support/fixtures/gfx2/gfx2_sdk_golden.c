@@ -1,3 +1,4 @@
+#include "userland/lib/gfx/libos32gfx2.h"
 #include "gfx2_sdk_display.inc"
 
 /* One address space: let lock return the SYSMEM kernel address. */
@@ -31,6 +32,28 @@ static GXSurface *create(int w,int h)
     GXSurface *s;
     check(!gfx2_draw_create(&gx,w,h,GFX2_FMT_INDEX8,GX_USAGE_CPU,&s),"create");
     return s;
+}
+
+static void sprite(void)
+{
+    /* gfx_sprite.c + gfx_blt.c, packed 8x2 framebuffer, x=3, key=0. */
+    const u8 source[] = {1,0,2,6,0,13};
+    const u8 drawn[] = {15,14,13,1,11,2,9,8,7,6,5,6,3,13,1,0};
+    const u8 background[] = {15,14,13,12,11,10,9,8,7,6,5,4,3,2,1,0};
+    u8 got[16];
+    GXSprite *spr;
+    GXSurface *src = create(3,2), *d = create(8,2);
+    GXRect box = {0,0,8,2};
+    check(!gfx2_draw_put(src,(GXRect){0,0,3,2},source,3) &&
+          !gfx2_draw_sprite_create(&gx,src,(GXColor){GX_COLOR_INDEX,0},&spr) &&
+          !gfx2_draw_free(src),"sprite snapshot");
+    check(!gfx2_draw_put(d,box,background,8) && !gfx2_draw_sprite_save(d,3,0,spr) &&
+          !gfx2_draw_sprite_put(d,3,0,spr) && !gfx2_draw_get(d,box,got,8) &&
+          !memcmp(got,drawn,sizeof(got)),"FAIL sprite pixels");
+    check(!gfx2_draw_fill(d,box,(GXColor){GX_COLOR_INDEX,0}) &&
+          !gfx2_draw_sprite_restore(d,3,0,spr) && !gfx2_draw_get(d,box,got,8) &&
+          !memcmp(got,background,sizeof(got)),"FAIL sprite restore");
+    check(!gfx2_draw_sprite_free(spr) && !gfx2_draw_free(d),"free sprite");
 }
 
 static void rotate(void)
@@ -132,6 +155,7 @@ void _start(void)
 #endif
     bind_display();
     check(!gfx2_session_info(gx.a,&gx.session),"session");
+    sprite();
     rotate();
     canvas200();
     raster();

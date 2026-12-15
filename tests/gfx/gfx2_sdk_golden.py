@@ -9,7 +9,7 @@ from tests.support.media import main
 
 def verify(config):
     display_check(config, "gfx2_sdk_golden",
-                  ("context", "surface", "queue", "transfer", "color", "fallback", "band", "affine", "canvas200", "raster"),
+                  ("context", "surface", "queue", "transfer", "color", "fallback", "band", "affine", "canvas200", "raster", "sprite"),
                   extra=("userland/lib/math/trig.c",), cflags=("-U_FORTIFY_SOURCE", "-Wl,--wrap=caller_access_get_user",))
 
 

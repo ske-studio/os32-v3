@@ -1288,6 +1288,7 @@ OWN_COMPILE += userland/lib/gfx/v2/layers.c|pc98|powermac
 OWN_COMPILE += userland/lib/gfx/v2/queue.c|pc98|powermac
 OWN_COMPILE += userland/lib/gfx/v2/video_draw.c|pc98|powermac
 OWN_COMPILE += userland/lib/gfx/v2/raster.c|pc98|powermac
+OWN_COMPILE += userland/lib/gfx/v2/sprite.c|pc98|powermac
 OWN_COMPILE += userland/lib/gfx/v2/surface.c|pc98|powermac
 OWN_COMPILE += userland/lib/gfx/v2/transfer.c|pc98|powermac
 OWN_COMPILE += userland/lib/gfx/v2/mpeg_block.c|pc98|powermac
