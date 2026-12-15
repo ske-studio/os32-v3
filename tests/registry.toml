@@ -23125,6 +23125,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "製品接
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "sys/hal/gfx/v2/cursor_layer.c",
   "sys/dev/video/geforce/layer_cursor.c",
   "sys/dev/video/geforce/display/cursor.c",
   "sys/dev/video/geforce/display/calc.h","tests/support/fixtures/gfx2/overlay_row.h", "sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c",
@@ -23349,10 +23350,11 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "兄弟の dirty と B の独立も確認。公開 DRAW の部分確定・透過穴・窓・重複 COPY、両 head の画素、home 復帰、LUT 故障時の走査面の復元、GART の再開失敗から leave までを観測"
+expect = "初回 DRAW 確定時の raw カーソル停止、兄弟の dirty と B の独立も確認。公開 DRAW の部分確定・透過穴・窓・重複 COPY、両 head の画素、home 復帰、LUT 故障時の走査面の復元、GART の再開失敗から leave までを観測"
 limits = "RAM DRAW。表示の物理設定と DMA・ページはホスト模型。"
 gates = ["push", "main"]
 mutations = [
+  { id = "gf_raw_hide", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/layer_head.c", old = "if (a->v1->cursor_show) a->v1->cursor_show(h->head, 0);", new = "(void)a;", fail = "FAIL GF display" },
   { id = "gf_cursor_late_unbind", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_bind.c", old = "layer_head_adopt(old, next);\n    gfx2_binding_invalidate(old);\n    gfx2_binding_release(a, old);\n    next->screen.draw.adapter = a->index;\n    next->screen.draw.head = head;\n    next->screen.draw.role = GFX2_ROLE_DRAW;\n    gfx2_draw_publish(next->alias, &next->screen.draw);\n    *old = *next;\n    bind_layers(a, old);", new = "layer_head_adopt(old, next);\n    bind_layers(a, next);\n    gfx2_binding_invalidate(old);\n    gfx2_binding_release(a, old);\n    next->screen.draw.adapter = a->index;\n    next->screen.draw.head = head;\n    next->screen.draw.role = GFX2_ROLE_DRAW;\n    gfx2_draw_publish(next->alias, &next->screen.draw);\n    *old = *next;", fail = "FAIL GF display" },
   { id = "gfx2_direct_both_dirty", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_dirty.c", old = "    mark(ctx, r, 1);", new = "    mark(ctx, r, 1);\n    struct gfx2_binding *other = &gfx2_active()->head[0].binding;\n    if (ctx != other && other->dirty) mark(other, r, 1);", fail = "GF sibling dirty" },
   { id = "gf_colour_shadow_on_fault", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/session_palette.c", old = "int rc = a->provider->apply_palette(a->v1->native_provider, first, count, colors);", new = "int rc = a->provider->apply_palette(a->v1->native_provider, first, count, colors);\n    gfx2_pal_set(first, count, colors);", fail = "GF palette fault shadow" },

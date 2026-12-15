@@ -62,7 +62,24 @@ static int read_ddc(struct gf4_ctx *c,u8 bus,u8 block,u8 *bytes,u32 dl)
     bytes[127]=(u8)(6-128-extensions);
     return 0;
 }
-static const struct gf4_test_ops display_ops = {.ctx=&display,.set_mode=set_scan,.ddc_read=read_ddc};
+static int raw_show(u8 head, int show)
+{
+    return gf4_cursor_show(&display, head, show != 0);
+}
+static u32 cr_index, cursor_ctl;
+static int cursor_read(void *p, u32 bar, u32 reg, u32 width, u32 *v)
+{
+    *v = reg == 0x6013d5 && cr_index == 0x31 ? cursor_ctl : 0;
+    return 0;
+}
+static int cursor_write(void *p, u32 bar, u32 reg, u32 width, u32 v)
+{
+    if (reg == 0x6013d4) cr_index = v;
+    if (reg == 0x6013d5 && cr_index == 0x31) cursor_ctl = v;
+    return 0;
+}
+static const struct gf4_test_ops display_ops = {.ctx=&display,.set_mode=set_scan,.ddc_read=read_ddc,
+    .cursor_show=gf4_cursor_show};
 static const struct gf4_test_ops *slot=&display_ops;
 static struct gf_vram_reservation_node home;
 extern const GfxBackendV2 gf_backend_v2;
@@ -377,10 +394,22 @@ void _start(void)
     check(!draw_pages && gfx2_screen_surface(0,1,GFX2_ROLE_DRAW,&unused)==OS32_ERR_NOSYS,
           "GF disabled head");
     if (RECOVERY>=9) palette_session(width,height);
+    if (RECOVERY == 0) {
+        /* Model an uploaded raw image before the first DRAW. */
+        DISPLAY_FALLBACK_BACKEND->cursor_show = raw_show;
+        foundation.io.read = cursor_read;
+        foundation.io.write = cursor_write;
+        display.epoch = channel.epoch;
+        display.reusable = true;
+        state.head[0].cursor_valid = true;
+        check(!gfx2_cursor_show(0,0,1) && (cursor_ctl & 1), "GF raw show");
+    }
     capacity=0;
     check(gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&d)==OS32_ERR_NOSPC && !d,"GF bind NOSPC");
     capacity=sizeof(scratch)/PAGE_SIZE;
+    if (RECOVERY == 0) check(cursor_ctl & 1, "GF raw before commit");
     check(!gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&d),"GF bind");
+    if (RECOVERY == 0) check(!(cursor_ctl & 1), "GF raw hide");
     u8 data[6]={0x34,0x56,0,0,0x78,0x9a}, got[6];
     GFX2_Op get={.op=GFX2_OP_READBACK,.src=d,.sx=3,.sy=1,.sw=2,.sh=2,.pitch=4,.data=(uptr)got};
     kmemset(got,0x83,sizeof(got));

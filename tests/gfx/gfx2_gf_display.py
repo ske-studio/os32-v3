@@ -20,7 +20,7 @@ def verify(config):
     flags = ["-DCASE=2", "-DOF_FIXTURE=0", "-Wl,--wrap=layer_head_new", "-D__cdecl=", "-DOS32_GEFORCE_MODULE",
              "-Wl,--wrap=pgalloc_alloc_n_owner,--wrap=pgalloc_free_n_owner",
              "-fdata-sections", "-Itests/support/fixtures/input_policy"]
-    cases = [(UNITS, flags, [f"-DRECOVERY={case}"]) for case in range(13)]
+    cases = [(UNITS + ["sys/hal/gfx/v2/cursor_layer.c"], flags, [f"-DRECOVERY={case}"]) for case in range(13)]
     for result in run_cases("gfx2_gf_display", cases, gc_sections=True):
         settle(result, {1: "GF display"})
 
