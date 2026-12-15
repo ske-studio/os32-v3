@@ -7,6 +7,10 @@
 #include "kstring.h"
 
 struct gfx2_adapter gfx2_adapters[GFX2_MAX_ADAPTERS];
+struct gfx2_adapter *gfx2_adapter_get(u32 id) { return id ? NULL : gfx2_adapters; }
+int gfx2_caller_get(struct gfx2_caller *caller) { caller->app_id = 1; caller->owner = 1; return 0; }
+i32 gfx_screen_owner(void) { return 1; }
+int appslot_gui_present_ok(void) { return 1; }
 u32 gfx2_pal[256];
 int gfx2_session_colors(struct gfx2_adapter *a, const u32 **pal, u32 *colors) { __builtin_trap(); }
 int gfx2_fence_wait_k(struct gfx2_adapter *a, u32 f, u32 dl) { __builtin_trap(); }
@@ -85,6 +89,10 @@ static int run_cursor(void)
     struct layer_io observed = gf_cursor_layers;
     observed.prepare = observe_prepare;
     ops.ctx = &c;
+    ops.dpms_set = gf4_dpms_set;
+    static const GfxBackendV2 power = {.dpms=gf_v2_dpms};
+    gfx2_adapters[0] = (struct gfx2_adapter){.be=&power,.heads=2,.flags=GFX2_AF_ACTIVE,.state=GFX2_AD_OK};
+    gfx2_adapters[0].head[0].binding.layers = &layer[0];
     foundation.io.read = read_mmio;
     foundation.io.write = write_mmio;
     foundation.io.timing.clock_us = clock_us;
@@ -111,9 +119,15 @@ static int run_cursor(void)
         if (gf_cursor_layers.prepare(&draw[i],&p,&layer[i].res[1],1000000) || writes || maps) return 1;
         if (set(i,0,1) || shows[i]!=1 || ram[i][0]!=pixels[0][0] || pos[i]!=0x20001) return 1;
     }
+    maps = 0;
+    if (gfx2_dpms(0,0,GFX2_DPMS_ON) || !(ctl[0]&1) || shows[1]!=1 ||
+        gfx2_cursor_move(0,0,2,2) || !(ctl[0]&1) || pos[0]!=0x20002) return 1;
+    if (gfx2_dpms(0,0,GFX2_DPMS_OFF) || (ctl[0]&1) ||
+        gfx2_dpms(0,0,GFX2_DPMS_ON) || !(ctl[0]&1)) return 1;
+    shows[0] = 0;
     prepares = maps = moves = writes = 0;
     if (set(0,0,3) || prepares!=1 || maps || moves!=1 || writes!=1 || pos[0]!=0x20003) return 1;
-    if (set(0,2,4) || maps!=1 || early || shows[0]!=2 || ram[0][0]!=pixels[2][0] ||
+    if (set(0,2,4) || maps!=1 || early || shows[0]!=1 || ram[0][0]!=pixels[2][0] ||
         pos[0]!=0x20004) return 1;
     if (set(0,1,5) || (ctl[0]&1) || (front[0][2][5]&0xffffff)!=0x402010) return 1;
     if (set(0,2,6) || !(ctl[0]&1) || front[0][2][5] || ram[0][0]!=pixels[2][0]) return 1;

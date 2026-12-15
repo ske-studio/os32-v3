@@ -71,6 +71,7 @@ int gf4_dpms_set(struct gf4_ctx *ctx,u8 head,enum gf4_dpms mode,u32 dl)
     if (rc) return rc;
     if ((unsigned)mode>GF4_OFF) return GF4_EINVAL;
     if (!ctx->state->head[head].enabled) return GF4_ESTATE;
+    if (ctx->state->head[head].dpms==mode) return 0;
     rc=gf4_change_begin(ctx,dl);
     if (rc) return rc;
     struct gf4_head_image *h=&ctx->state->next[head];
@@ -87,6 +88,8 @@ int gf4_dpms_set(struct gf4_ctx *ctx,u8 head,enum gf4_dpms mode,u32 dl)
     }
     if (!rc && !ctx->cursor_layer[head] && mode==GF4_ON && !h->blank && h->cursor_visible && h->cursor_valid)
         rc=gf4_cursor_apply(ctx,head,true);
+    /* change_begin hid the cursor. HAL owns the request and reissues show. */
+    if (!rc && ctx->cursor_layer[head] && mode==GF4_ON) h->cursor_visible=false;
     return gf4_change_end(ctx,head,rc);
 }
 i32 gf4_blank_set(struct gf4_ctx *ctx,u8 head,bool blank,u32 dl)

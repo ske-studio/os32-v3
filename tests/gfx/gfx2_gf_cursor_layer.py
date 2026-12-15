@@ -19,5 +19,6 @@ if __name__ == "__main__":
         "sys/dev/video/geforce/gf_v2_display.c",
         "sys/dev/video/geforce/gf_v2_life.c",
         "sys/hal/gfx/v2/modeset.c",
+        "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/cursor_layer.c",
     ], {1: "GF cursor"}, gc_sections=True,
                cflags=["-Wl,-e,cursor_start", '-fdata-sections', '-DGF_PRODUCTION_MODULE', '-D__cdecl='])
