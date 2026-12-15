@@ -6864,7 +6864,6 @@ config_sources = { pc98 = [
   "userland/diag/gfx2_i3.c",
   "userland/diag/gfx2_rh.c",
   "userland/diag/gfx2draw.c",
-  "userland/diag/mpegc.c",
   "userland/diag/gfx2ext.c",
   "userland/diag/gfx_demo200.c",
   "userland/diag/gui_busy.c",
@@ -6910,6 +6909,7 @@ config_sources = { pc98 = [
   "userland/diag/mgx_test.c",
   "userland/diag/mmtimetest.c",
   "userland/diag/mouse_test.c",
+  "userland/diag/mpegc.c",
   "userland/diag/nop.c",
   "userland/diag/pcm_play.c",
   "userland/diag/pcm_test.c",
@@ -8476,7 +8476,6 @@ config_sources = { pc98 = [
   "userland/diag/gfx2_i3.c",
   "userland/diag/gfx2_rh.c",
   "userland/diag/gfx2draw.c",
-  "userland/diag/mpegc.c",
   "userland/diag/gfx2ext.c",
   "userland/diag/gfx_demo200.c",
   "userland/diag/gui_busy.c",
@@ -8522,6 +8521,7 @@ config_sources = { pc98 = [
   "userland/diag/mgx_test.c",
   "userland/diag/mmtimetest.c",
   "userland/diag/mouse_test.c",
+  "userland/diag/mpegc.c",
   "userland/diag/nop.c",
   "userland/diag/pcm_play.c",
   "userland/diag/pcm_test.c",
@@ -8827,6 +8827,9 @@ config_sources = { pc98 = [
   "userland/rust/libos32gui_stub/src/window.rs",
   "userland/rust/math_test_rs/Cargo.toml",
   "userland/rust/math_test_rs/src/lib.rs",
+  "userland/rust/mpegrs/Cargo.toml",
+  "userland/rust/mpegrs/src/body.rs",
+  "userland/rust/mpegrs/src/lib.rs",
   "userland/rust/os32_math/Cargo.toml",
   "userland/rust/os32_math/src/atan2.rs",
   "userland/rust/os32_math/src/fix16.rs",
@@ -25956,7 +25959,7 @@ mutations = [
 [[check]]
 id = "gfx2_mpeg_children"
 x86_seconds = { pc98 = 60 }
-spec = { path = "docs/decisions/gui/GFX_LIB2_D6_DESIGN.md", section = "5　受入項目 → 順序・host fixture・変異" }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D6_DESIGN.md", section = "6f の診断とゲスト" }
 subsystem = "gfx"
 level = "L2"
 sources = [
