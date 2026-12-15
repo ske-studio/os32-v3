@@ -20,7 +20,7 @@ def exercise(vm, op, late):
     execute_seq = None
     acknowledge = sender.ack
 
-    def ack(sess, epoch, seq, window):
+    def ack(sess, epoch, seq, window, now=None):
         nonlocal last_ack, execute_seq
         if (sess, epoch) == (sender.sess, sender.epoch) and seq < sender.next_seq:
             last_ack = seq
@@ -28,7 +28,7 @@ def exercise(vm, op, late):
             for number, payload in sender.inflight:
                 if pending and payload is pending["execute"]:
                     execute_seq = number
-        acknowledge(sess, epoch, seq, window)
+        acknowledge(sess, epoch, seq, window, now)
 
     sender.ack = ack
 
