@@ -2270,6 +2270,7 @@ config_sources = { pc98 = [
   "sys/platform/powermac/system.c",
   "sys/platform/powermac/terminal_input.c",
   "sys/platform/powermac/tick_budget.c",
+  "sys/platform/powermac/usb_boot.h",
   "sys/platform/powermac/via_tree.c",
   "sys/platform/powermac/via_window.h",
   "tests/support/product.py",
