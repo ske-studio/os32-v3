@@ -36,7 +36,30 @@ static void test_layer(u32 a, u32 display)
     io.write16 = observe_cursor;
     d->io = &io;
     u32 draw;
+    if (TRI_RAW_CURSOR) {
+        u32 sid;
+        if (gfx2_surface_create(a, 2, 1, GFX2_FMT_ARGB8888, GFX2_POOL_SYSMEM,
+                                GFX2_USE_RENDER2D, &sid)) pc98_host_exit(37);
+        u32 *pixels = (u32 *)gfx2_surfs[sid % GFX2_MAX_SURFACES].kva;
+        pixels[0] = 0xff000000;
+        pixels[1] = 0xffffffff;
+        const struct GfxCursorImage image = {
+            .argb_pm=pixels, .bytes=8, .pitch=8, .width=2, .height=1,
+        };
+        if (gfx_backend_trident.cursor_image(0, &image) || gfx2_cursor_move(a, 0, 2, 3) ||
+            gfx2_cursor_show(a, 0, 1) || shows != 1) pc98_host_exit(37);
+        old_calls = mode_calls;
+        if (gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw) ||
+            mode_calls != old_calls || hides != 1 || shows != 1) pc98_host_exit(36);
+        hides = shows = 0;
+        if (gfx2_cursor_show(a, 0, 0) || gfx2_cursor_show(a, 0, 1) != OS32_ERR_INVAL ||
+            gfx2_cursor_image(a, 0, sid) || shows || gfx2_cursor_show(a, 0, 1) ||
+            shows != 1 || hides || gfx2_cursor_show(a, 0, 0) || hides != 1)
+            pc98_host_exit(38);
+        pc98_host_exit(0);
+    }
     if (gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(30);
+    hides = 0;
     struct layer_head *h = gfx2_active()->head[0].binding.layers;
     struct layer_candidate c = {.visible=1, .kind=1, .x=2, .y=3, .w=3, .h=1,
         .box={2,3,3,1}, .colors=&h->colors};

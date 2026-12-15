@@ -22509,10 +22509,11 @@ sources = ["tests/gfx/gfx2_trident_draw.py", "tests/support/fixtures/gfx2/gfx2_t
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "Trident の二色 HW・第三色 SW・二色 HW と実 mode 切替で、予約返却前の hide、位置確定後の show、画像と色の採用、DAC 最近番号と SW 指定を照合する。"
+expect = "初回 DRAW で raw 表示が消え、層の画像設定後に表示・非表示が効く。Trident の二色 HW・第三色 SW・二色 HW と実 mode 切替で、予約返却前の hide、位置確定後の show、画像と色の採用、DAC 最近番号と SW 指定を照合する。"
 limits = "VRAM・DAC・レジスタは host 模型。実機の表示とタイミングは対象外。"
 gates = ["push", "main"]
 mutations = [
+  { id = "tri_raw_hide", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/layer_head.c", old = "if (a->v1->cursor_show) a->v1->cursor_show(h->head, 0);", new = "(void)a;", fail = "FAIL Trident cursor raw hide" },
   { id = "tri_layer_hide", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/layer_cursor.c", old = "device, false) ?", new = "device, true) ?", fail = "FAIL Trident cursor hide" },
   { id = "tri_layer_third", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/cursor.c", old = "if (count == 2) return TRI_E_NOSYS;", new = "if (count == 2) continue;", fail = "FAIL Trident cursor third" },
   { id = "tri_layer_dac", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/layer_cursor.c", old = "if (pair.pixel[i] !=", new = "if (0 && pair.pixel[i] !=", fail = "FAIL Trident cursor DAC" },

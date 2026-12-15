@@ -67,6 +67,10 @@ void layer_head_adopt(struct gfx2_binding *old, struct gfx2_binding *next)
         prev->overlay = NULL;
         prev->cursor_owner = 0;
         kmemset(prev->current, 0, sizeof(prev->current));
+    } else {
+        /* The first DRAW starts hidden, even if raw left the cursor visible. */
+        struct gfx2_adapter *a = gfx2_adapter_get(h->a);
+        if (a->v1->cursor_show) a->v1->cursor_show(h->head, 0);
     }
 }
 
