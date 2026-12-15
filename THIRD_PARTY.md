@@ -8,7 +8,7 @@ OS32 本体は MIT ([LICENSE](LICENSE))。ここに挙げるのはリポジト�
 
 | 部品 | 版 | ライセンス | 置き場 | 改変 | 原文の所在 |
 |---|---|---|---|---|---|
-| SDL_GameControllerDB | 7593c5fe37f730b9a0dba7f60e1cb2d22ee6e4de | zlib | `assets/padmap/` | 試験用 10 行抜粋、PMAP 変換（P0 は未配布） | [LICENSE](assets/padmap/LICENSE) |
+| SDL_GameControllerDB | 7593c5fe37f730b9a0dba7f60e1cb2d22ee6e4de | zlib | `assets/padmap/` | 試験用 10 行抜粋、PC-98 NORMAL の /boot/usb.mod に PMAP 変換表（P1 は 0 件）。原文 /sys/licenses/padmap/LICENSE、改変記録 /sys/licenses/padmap/README.OS32 | [LICENSE](assets/padmap/LICENSE) |
 | SQLite | 3.53.0 | Public Domain (blessing) | `lib/sqlite3/sqlite3.{c,h}` (amalgamation) + OS32 の設定・VFS (`os32_sqlite_config.h`、`os32_sqlite_vfs.c`) | amalgamation 本体は無改変。設定と VFS は OS32 の自作 | `sqlite3.c` 冒頭の blessing |
 | zlib (inflate のみ) | 1.2.11 | zlib License | `lib/zlib/` (inflate.c inffast.c inftrees.c adler32.c zutil.c と対応ヘッダ) | **無改変** (条項 2 の「改変版の明示」は不要)。deflate / gzip / crc32 は取り込んでいない | `lib/zlib/zlib.h` 冒頭、経緯は `lib/zlib/README.OS32` |
 | microtar (rxi) | 0.1.0 (master 27076e1、2017) | MIT | `lib/microtar/microtar.{c,h}` | `microtar.c` に 4 点 (`MTAR_NO_STDIO`、octal 読み、フィールド長の上限、512B 単位の書き込み)。`microtar.h` は無改変。詳細は `lib/microtar/README.OS32` | `lib/microtar/LICENSE` |

@@ -94,6 +94,15 @@ filesystem:
     - host: build/out/usb.mod
       guest: /boot/usb.mod
       tags: [programs]
+    - host: THIRD_PARTY.md
+      guest: /sys/licenses/THIRD_PARTY.md
+      tags: [docs]
+    - host: assets/padmap/LICENSE
+      guest: /sys/licenses/padmap/LICENSE
+      tags: [docs]
+    - host: assets/padmap/README.OS32
+      guest: /sys/licenses/padmap/README.OS32
+      tags: [docs]
     # --- Paired Cirrus/WAB (also on FD) ---
     # Optional forced Trident backend; gui only, outside BOOT/MINIMAL/FD.
     - host: build/out/trident.mod

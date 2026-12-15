@@ -1,0 +1,1 @@
+# No USB HID mappings verified yet. See README.OS32 for admission criteria.

@@ -26032,3 +26032,20 @@ mutations = [
     { id = "reserved", config = "powermac", when = "after_build", replace = "sys/platform/powermac/rh_observe.h", old = "(PM_RH_BAND ? PM_RH_FB_ROWS : 0U)", new = "64U", fail = "prompt position" },
     { id = "open", config = "powermac", when = "after_build", replace = "sys/platform/powermac/rh_observe.h", old = "(PM_RH_BAND ? PM_RH_FB_ROWS : 0U)", new = "0U", fail = "prompt position" },
 ]
+
+[[check]]
+id = "pad2_map_c_host"
+x86_seconds = { pc98 = 1 }
+spec = { path = "docs/decisions/sound/PADMAP_P0_DESIGN.md", section = "段 P0 の詳細 (2026-12-13)" }
+subsystem = "input"
+level = "L1"
+sources = ["sys/dev/usb/pad2_map.c", "sys/dev/usb/pad2_map.h", "sys/dev/usb/pad2_table.S", "sys/include/endian_le.h", "sdk/include/os32/os32_in2.h", "tools/gen_padmap.py", "tests/input/pad2_map_host.py", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/padmap/map.c"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "埋込表の完全一致と全欄、別版・空表で出力不変、未受信と中立、反転と半軸の境界、斜め、個数超過を照合"
+limits = "自作の表と報告を使用。製品像の収録位置、実機の報告配置と通知は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "pad2_c_ignore_invert", config = "pc98", when = "after_build", replace = "sys/dev/usb/pad2_map.c", old = "(src & 0x80) != 0", new = "0", fail = "pad2 inverted +a2 at zero expected 255" },
+]
