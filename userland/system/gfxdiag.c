@@ -12,6 +12,8 @@ static void print(const char *s)
     while (*s) api->shell_putchar(*s++, ATTR_WHITE);
 }
 
+#include "gfxdiag_mpeg.h"
+
 static int child(char **args)
 {
     int a = atoi(args[0]), head = atoi(args[1]);
@@ -272,10 +274,11 @@ int main(int argc, char **argv, KernelAPI *kernel)
     api = kernel;
     const char *item = argc > 1 ? argv[1] : "display";
     if (argc == 8 && !strcmp(item, "child")) return child(argv + 2);
+    if (argc == 2 && !strcmp(item, "mpeg")) return mpegdiag();
     int is_video = !strcmp(item, "video");
     if (argc > 2 || (!is_video && strcmp(item, "display") && strcmp(item, "owner") &&
                      strcmp(item, "surface") && strcmp(item, "mode") && strcmp(item, "rotate"))) {
-        print("usage: gfxdiag [display|owner|surface|mode|rotate|video]\n");
+        print("usage: gfxdiag [display|owner|surface|mode|rotate|video|mpeg]\n");
         return 2;
     }
     GX *g;

@@ -1,15 +1,15 @@
 /* D6 §5: real GX queue, byte-addressed surfaces with guarded rows. */
 #include "userland/lib/gfx/v2/mpeg_int.h"
 
-enum { PITCH=24, HEIGHT=32, GUARD=0xa5 };
+enum { PITCH=40, HEIGHT=32, GUARD=0xa5 };
 static struct surface {
     GFX2_SurfaceDesc d;
     u8 data[HEIGHT][PITCH];
     int locked;
-} surfaces[7];
+} surfaces[11];
 static u8 expected[4][HEIGHT][PITCH];
 static u32 generation=7, descs, locks, submits, adapters, held[3], depth;
-static int bad;
+static int bad, diagnosing;
 enum scenario { NORMAL, PENDING, SINGLE, SOFTWARE, UNRESOLVED, INVALID };
 static enum scenario scenario;
 static const char *events;
@@ -26,7 +26,7 @@ static int adapter(u32 a,u32 *g) { ++adapters; *g=generation; return 0; }
 static int desc(u32 sid,GFX2_SurfaceDesc *d)
 {
     ++descs;
-    if (!sid || sid>6) return OS32_ERR_INVAL;
+    if (!sid || sid>10) return OS32_ERR_INVAL;
     *d=surfaces[sid].d;
     return 0;
 }
@@ -34,9 +34,9 @@ static int lock(u32 sid,u32 flags,void **va,u32 *pitch)
 {
     observe(sid==1 ? 'D' : 'R');
     ++locks;
-    if (!sid || sid>6 || depth>=3) return OS32_ERR_INVAL;
+    if (!sid || sid>10 || depth>=3) return OS32_ERR_INVAL;
     if (surfaces[sid].locked) return OS32_ERR_BUSY;
-    if (flags!=(sid<=3 ? 0 : GFX2_LOCK_READONLY)) bad=1;
+    if (!diagnosing && flags!=(sid<=3 ? 0 : GFX2_LOCK_READONLY)) bad=1;
     held[depth++]=sid;
     surfaces[sid].locked=1;
     *va=surfaces[sid].data;
@@ -51,6 +51,8 @@ static int unlock(u32 sid)
 }
 static int submit(u32 a,const GFX2_Op *ops,u32 n,u32 ag,u32 *done,u32 *f)
 {
+    if (diagnosing && (n!=1 || ops->op!=GFX2_OP_FILL || ops->dx || ops->dy ||
+                       ops->dw!=8 || ops->dh!=8 || ops->fg.v!=1)) bad=1;
     ++submits;
     if (scenario!=NORMAL) {
         *done=1;
@@ -107,7 +109,7 @@ KernelAPI *kapi=&api;
 static int enter(u32 mode,u32 *a,u32 *ag) { *a=0; *ag=generation; return 0; }
 static int session(u32 a,GFX2_SessionInfo *s)
 {
-    *s=(GFX2_SessionInfo){.adapter_gen=generation};
+    *s=(GFX2_SessionInfo){.adapter_gen=generation,.transfer_fmt=GFX2_FMT_INDEX8};
     return 0;
 }
 static int caps(u32 a,GFX2_Caps *c,u32 n) { *c=(GFX2_Caps){.heads=1}; return 0; }
@@ -380,6 +382,159 @@ static int ownership(GX *g)
     return 0;
 }
 
+#include <stdarg.h>
+#include <stdio.h>
+#undef snprintf
+static void print(const char *s);
+#include "userland/system/gfxdiag_mpeg.h"
+
+static int fault, item, top, readback, blit, presented, keys, closed, lines, calls, allocs;
+
+void *__real_calloc(size_t, size_t);
+void *__wrap_calloc(size_t n, size_t size)
+{
+    if (++allocs == fault && fault <= 2) return NULL;
+    return __real_calloc(n,size);
+}
+int __real_gfx2_mpeg_block(GX *,const Block *);
+int __wrap_gfx2_mpeg_block(GX *g,const Block *b)
+{
+    ++calls;
+    return __real_gfx2_mpeg_block(g,b);
+}
+
+static int palette(u32 a,u32 start,u32 n,u32 *rgb) { return 0; }
+int __real_gfx2_draw_close(GX *);
+int __wrap_gfx2_draw_close(GX *g)
+{
+    if (fault==1 || fault==2) bad=1;
+    return __real_gfx2_draw_close(g);
+}
+static int count(void) { return 1; }
+static int info(u32 a,GFX2_AdapterInfo *out) { out->flags=GFX2_AF_ACTIVE; return 0; }
+static int create(u32 a,u16 w,u16 h,u8 fmt,u8 pool,u8 use,u32 *sid)
+{
+    if (item==HALF_PEL && fault==3 && top==7) return OS32_ERR_NOSPC;
+    if (top>=10) return OS32_ERR_NOSPC;
+    *sid=++top;
+    surfaces[top].d=(GFX2_SurfaceDesc){.sid=top,.gen=9,.w=w,.h=h,.fmt=fmt,
+        .pitch=PITCH,.bytes=PITCH*h,.pool=pool};
+    return 0;
+}
+static int diag_lock(u32 sid,u32 flags,void **va,u32 *pitch)
+{
+    if (item==HALF_PEL && fault==4 && sid==8 && !flags) return OS32_ERR_NOSPC;
+    if (sid==2 && flags==GFX2_LOCK_READONLY) ++readback;
+    return lock(sid,flags,va,pitch);
+}
+static int release(u32 a,u32 ag,u32 sid,u32 sg,u32 *gone)
+{
+    if (depth || sid!=top || (item==WIDE32 && !presented)) bad=1;
+    *gone=1;
+    if (--top==1) {
+        int failed=item==HALF_PEL && fault>=3;
+        if (readback!=!failed || calls!=(failed ? 0 : item==INTER ? 4 : 2)) bad=1;
+        ++item;
+        readback=calls=0;
+    }
+    return 0;
+}
+static int extended(u32 a,u32 ag,const GFX2_ExtHeader *cmd)
+{
+    const GFX2_VideoBlit *b=(const void *)cmd;
+    if (depth || item!=WIDE32 || b->src.w!=17 || b->src.h!=16 || b->f.w!=32 ||
+        b->op!=GFX2_VIDEO_OP_CONVERT || b->target.x!=8 || b->target.y!=8 ||
+        b->target.w!=17 || b->target.h!=16 || b->check || b->filter || b->correct) bad=1;
+    ++blit;
+    return 0;
+}
+static int present(u32 a,u32 h,i16 x,i16 y,u16 w,u16 height)
+{
+    if (blit!=1 || top!=7 || depth || x!=8 || y!=8 || w!=17 || height!=16) bad=1;
+    ++presented;
+    return 0;
+}
+static int key(void) { if (closed || !presented) bad=1; return ++keys; }
+static int leave(u32 a) { ++closed; return 0; }
+
+/* Only %s and two-digit %d (including -4) occur in these runs. */
+int snprintf(char *out,size_t size,const char *fmt,...)
+{
+    va_list ap;
+    va_start(ap,fmt);
+    char *p=out;
+    while (*fmt) {
+        if (*fmt!='%') *p++=*fmt++;
+        else if (*++fmt=='s') {
+            const char *s=va_arg(ap,const char *);
+            while (*s) *p++=*s++;
+            ++fmt;
+        } else {
+            int v=va_arg(ap,int);
+            if (v<0) { *p++='-'; v=-v; }
+            if (v>=10) *p++='0'+v/10;
+            *p++='0'+v%10;
+            ++fmt;
+        }
+    }
+    va_end(ap);
+    *p=0;
+    return p-out;
+}
+static void print(const char *s)
+{
+    static const char *names[]={"level-dc","dequant-inter","dequant-even","signed-ac",
+        "half-pel","field-split","dual-prime","cb-i420","cb-yv12","cb-nv12","yuv422","empty","wide32"};
+    char pass[80];
+    const char *want;
+    if (fault==1 || fault==2) want="mpegdiag: FAIL gfx2_draw_enter rc=-4\n";
+    else {
+        if (closed!=1) bad=1;
+        if (lines>=13) want=fault ? "mpegdiag: FAIL 12/13\n" : "mpegdiag: PASS 13/13\n";
+        else if (fault && lines==4) want="mpeg half-pel: FAIL rc=-4 at=0\n";
+        else {
+            snprintf(pass,sizeof(pass),"mpeg %s: PASS\n",names[lines]);
+            want=pass;
+        }
+    }
+    while (*s && *s==*want) { ++s; ++want; }
+    if (*s || *want) bad=1;
+    ++lines;
+}
+
+static int diagnostic(void)
+{
+    diagnosing=1;
+    scenario=NORMAL;
+    events=NULL;
+    surfaces[1].d=(GFX2_SurfaceDesc){.sid=1,.gen=9,.w=640,.h=480,.fmt=GFX2_FMT_INDEX8};
+    api.gfx2_palette_get=palette;
+    api.gfx2_adapter_count=count;
+    api.gfx2_adapter_info=info;
+    api.gfx2_display_enter=enter;
+    api.gfx2_display_leave=leave;
+    api.gfx2_caps=caps;
+    api.gfx2_head_info=head;
+    api.gfx2_session_info=session;
+    api.gfx2_screen_surface=screen;
+    api.gfx2_surface_create=create;
+    api.gfx2_surface_free_ref=release;
+    api.gfx2_lock=diag_lock;
+    api.gfx2_extended=extended;
+    api.gfx2_present_draw=present;
+    api.kbd_getkey=key;
+    for (fault=0; fault<=4; ++fault) {
+        item=readback=blit=presented=keys=closed=lines=calls=allocs=0;
+        top=1;
+        submits=0;
+        int early=fault==1 || fault==2;
+        if (mpegdiag()!=!!fault || bad || depth || top!=1 || keys!=!fault ||
+            closed!=!early || lines!=(early ? 1 : 14) || item!=(early ? 0 : 13) ||
+            presented!=!early || submits!=!early) return 17+fault;
+    }
+    return 0;
+}
+
 void _start(void)
 {
     static struct gx_queue queue;
@@ -389,5 +544,6 @@ void _start(void)
     if (!rc) rc=ownership(&g);
     GX *resident;
     if (!rc && (gx_enter_wm(&wm,0,&resident) || inter(resident))) rc=10;
+    if (!rc) rc=diagnostic();
     __asm__ volatile("int $0x80" : : "a"(1), "b"(rc));
 }

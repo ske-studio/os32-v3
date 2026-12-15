@@ -115,7 +115,8 @@ $(addprefix $(PPC_USER_OUT)/,gfx2ext.o gxlayer.o gxcur.o gxfull.o): $(PPC_USER_O
 $(PPC_USER_OUT)/gxcur.elf: $(PPC_CLIENT_OBJ) $(PPC_CLIENT_LIB) $(PPC_GFX2)
 $(PPC_USER_OUT)/gxfull.elf $(PPC_USER_OUT)/gfx2ext.elf $(PPC_USER_OUT)/gxlayer.elf: $(PPC_GFX2)
 
-$(PPC_USER_OUT)/gfxdiag.o: userland/system/gfxdiag.c $(SDK_KAPI_HDR) sdk/include/os32/os32_gfx2_video.h | $(PPC_USER_OUT)
+$(PPC_USER_OUT)/gfxdiag.o: userland/system/gfxdiag.c userland/system/gfxdiag_mpeg.h $(SDK_KAPI_HDR) \
+        sdk/include/os32/os32_gfx2_video.h sdk/include/os32/os32_gfx2_mpeg.h | $(PPC_USER_OUT)
 	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
 
 $(PPC_USER_OUT)/gfxdiag.elf: $(PPC_GFX2)

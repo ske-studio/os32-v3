@@ -3346,6 +3346,7 @@ config_sources = { pc98 = [
   "userland/shell/ui.c",
   "userland/system/cdinst.c",
   "userland/system/gfxdiag.c",
+  "userland/system/gfxdiag_mpeg.h",
   "userland/system/inst_disk.c",
   "userland/system/inst_disk.h",
   "userland/system/inst_hdd.c",
@@ -7104,6 +7105,7 @@ config_sources = { pc98 = [
   "userland/shell/ui.c",
   "userland/system/cdinst.c",
   "userland/system/gfxdiag.c",
+  "userland/system/gfxdiag_mpeg.h",
   "userland/system/hsync.c",
   "userland/system/hsync_bootold.inc",
   "userland/system/hsync_fep.inc",
@@ -8891,6 +8893,7 @@ config_sources = { pc98 = [
   "userland/shell/ui.c",
   "userland/system/cdinst.c",
   "userland/system/gfxdiag.c",
+  "userland/system/gfxdiag_mpeg.h",
   "userland/system/hsync.c",
   "userland/system/hsync_bootold.inc",
   "userland/system/hsync_fep.inc",
@@ -17382,6 +17385,9 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D6_DESIGN.md", section = "5　受�
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "userland/system/gfxdiag_mpeg.h", "sys/hal/gfx/v2/format.c",
+  "userland/lib/gfx/v2/video_frame.c", "userland/lib/gfx/v2/video_draw.c",
+  "userland/lib/gfx/v2/surface.c", "userland/lib/gfx/v2/transfer.c", "userland/lib/gfx/v2/color.c",
   "userland/lib/gfx/v2/mpeg_iq.c", "userland/lib/gfx/v2/mpeg_idct.c", "userland/lib/gfx/v2/mpeg_predict.c",
   "build/config.mk", "lib/gfx2_video.h", "tests/support/fixtures/gfx2/gx_heap.c",
   "userland/lib/gfx/v2/queue.c",
@@ -17419,10 +17425,12 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "USER で先行描画の完了・部分 NOSYS の再試行と失敗・INVAL 後の同期、共有面の lock 種別と逆順解放、BUSY 後の再取得を確認する。USER の公開入口で照会・世代・空・対象外の戻りと無変更、3 段の復元と物理行・色差の格納を照合し、常駐でも DEQUANT の加算を確認する。"
+expect = "診断13件の出力・読戻し・表示順と入口および half-pel の確保失敗を照合する。USER で先行描画の完了・部分 NOSYS の再試行と失敗・INVAL 後の同期、共有面の lock 種別と逆順解放、BUSY 後の再取得を確認する。USER の公開入口で照会・世代・空・対象外の戻りと無変更、3 段の復元と物理行・色差の格納を照合し、常駐でも DEQUANT の加算を確認する。"
 limits = "i386 のサービス表模型。実 HAL の待機と表示は対象外。"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_mpeg_diag_pixel", config = "pc98", when = "after_build", replace = "userland/system/gfxdiag_mpeg.h", old = "89,90,94,98", new = "88,90,94,98", fail = "FAIL diagnostic" },
+  { id = "gfx2_mpeg_diag_read", config = "pc98", when = "after_build", replace = "userland/system/gfxdiag_mpeg.h", old = "if (mpeg_planes(i, 0,", new = "if (0 && mpeg_planes(i, 0,", fail = "FAIL diagnostic" },
   { id = "gfx2_mpeg_pending", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "int rc = gx_sync(g);", new = "int rc = c->stage == GFX2_MPEG_STAGE_ZERO ? 0 : gx_sync(g);", fail = "FAIL pending" },
   { id = "gfx2_mpeg_abort_retry", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/queue.c", old = "if (rc != OS32_ERR_NOSYS || done >= n) break;", new = "if (rc || done >= n) break;", fail = "FAIL retry" },
   { id = "gfx2_mpeg_unresolved", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "gx_sync(g);\n    if (rc) return rc;", new = "gx_sync(g);\n    if (rc && rc != OS32_ERR_NOSYS) return rc;", fail = "FAIL unresolved" },
@@ -25942,6 +25950,7 @@ level = "L1"
 sources = [
   "make:all", "build/programs.mk", "build/app.conf", "build/ppc-user.mk",
   "build/targets/ppc-powermac.mk", "userland/deploy.yaml", "userland/system/gfxdiag.c",
+  "userland/system/gfxdiag_mpeg.h",
   "sdk/include/os32/os32_unit_stamp.h",
   "sdk/include/os32/os32api.h",
   "sdk/include/os32/os32_kapi_shared.h",
