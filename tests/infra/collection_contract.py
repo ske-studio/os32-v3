@@ -233,10 +233,11 @@ def verify_fixed_plans(rows, inventory):
     layer = {(name, cfg) for name in ("gfx2_layer_base", "gfx2_overlay", "gfx2_cursor_layer")
              for cfg in ("pc98", "powermac")}
     layer.add(("gfx2_layer_completion", "pc98"))
-    video = {(name, cfg) for name in ("gfx2_video_alloc", "gfx2_video_caps", "gfx2_video_sdk")
+    video = {(name, cfg) for name in ("gfx2_video_alloc", "gfx2_video_caps", "gfx2_video_sdk", "gfx2_sdk_golden")
              for cfg in ("pc98", "powermac")}
     display = session | {("gfx_provider_boundary", "powermac"), ("gfx2_video_alloc", "powermac"),
-                         ("gfx2_video_sdk", "powermac"), ("ppc_fb_band", "host")}
+                         ("gfx2_video_sdk", "powermac"), ("gfx2_sdk_golden", "powermac"),
+                         ("ppc_fb_band", "host")}
     packed = {("gfx2_packed_core", "pc98"), ("gfx2_draw_backing", "pc98"),
               ("gfx2_draw_backing", "powermac"), ("gfx2_transfer_edges", "pc98"),
               ("gfx2_transfer_edges", "powermac")}
@@ -434,7 +435,7 @@ def verify_fixed_plans(rows, inventory):
                                  "gfx2_session_switch", "gfx2_packed_core", "gfx2_draw_backing", "gfx2_transfer_edges", "gfx2_pc98_bind",
                                  "gfx2_plan_actual", "gfx2_pc98_pixels", "gfx2_pc98_window", "gfx2_pegc_draw", "gfx2_cirrus_draw",
                                  "gfx2_trident_draw", "gfx2_trident_layer", "gfx2_gf_display", "gfx2_gf_route", "gfx2_of_session", "gfx2_video_alloc",
-                                 "gfx2_video_caps", "gfx2_video_sdk", "gfx2_layer_base", "gfx2_overlay", "gfx2_cursor_layer", "gfx2_layer_completion"):
+                                 "gfx2_video_caps", "gfx2_video_sdk", "gfx2_sdk_golden", "gfx2_layer_base", "gfx2_overlay", "gfx2_cursor_layer", "gfx2_layer_completion"):
                     block = block.replace('  "' + gfx_path + '",\n', '')
                 changed.append(block)
             new_text = "[[check]]".join([blocks[0], *changed])

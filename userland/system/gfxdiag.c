@@ -54,22 +54,39 @@ static int display(GX *g, u32 a, GFX2_HeadInfo *head, int owner)
 static int surface(GX *g, int rotate)
 {
     GXSurface *src, *screen;
-    GXRect local = {0, 0, 3, 3}, area = {16, 80, 3, 3};
-    u8 pixels[] = {1, 2, 3, 4, 0, 6, 7, 8, 9}, got[9];
-    int rc = gfx2_draw_create(g, 3, 3, GFX2_FMT_INDEX8, GX_USAGE_CPU, &src);
+    GXRect local = {0, 0, 3, 2};
+    u8 pixels[] = {1, 2, 3, 4, 0, 6}, got[6];
+    int rc = gfx2_draw_create(g, 3, 2, GFX2_FMT_INDEX8, GX_USAGE_CPU, &src);
     if (rc) return rc;
     rc = gfx2_draw_put(src, local, pixels, 3);
     if (!rc) rc = gfx2_draw_get(src, local, got, 3);
     if (!rc && memcmp(pixels, got, sizeof(got))) rc = 1;
     if (!rc && rotate) {
-        /* Quarter turn, fixed-point step 255/256. Key zero preserves 15. */
-        const u8 expected[] = {2, 15, 15, 2, 15, 15, 1, 4, 4};
+        /* Same crops as gfx2_sdk_golden. The last one loses its left column. */
+        static const struct { int cx, angle, scale; u8 expected[6]; } cases[] = {
+            {17, 0, 256, {1, 2, 2, 4, 14, 15}},
+            {25, 128, 256, {2, 15, 15, 2, 15, 15}},
+            {33, 256, 256, {15, 15, 4, 15, 15, 4}},
+            {41, 64, 512, {2, 2, 15, 1, 15, 15}},
+            {0, 0, 256, {2, 2, 15, 15}}
+        };
         rc = gfx2_draw_screen(g, &screen);
-        if (!rc) rc = gfx2_draw_fill(screen, area, (GXColor){GX_COLOR_INDEX, 15});
-        if (!rc) rc = gfx2_draw_rotated(screen, 17, 81, src, 128);
-        if (!rc) rc = gfx2_draw_get(screen, area, got, 3);
-        if (!rc && memcmp(expected, got, sizeof(got))) rc = 1;
-        if (!rc) rc = gfx2_draw_present(g, &area);
+        for (unsigned i = 0; !rc && i < sizeof(cases)/sizeof(cases[0]); i++) {
+            int cx = cases[i].cx;
+            GXRect area = {cx ? cx - 1 : 0, 80, cx ? 3 : 2, 2};
+            GXRect box = {cx ? cx - 2 : 0, 79, cx ? 5 : 3, 4};
+            rc = gfx2_draw_fill(screen, box, (GXColor){GX_COLOR_INDEX, 15});
+            if (!rc && !i) rc = gfx2_draw_fill(screen, (GXRect){cx, 81, 1, 1}, (GXColor){GX_COLOR_INDEX, 14});
+            if (!rc && cases[i].scale == 256)
+                rc = gfx2_draw_rotated(screen, cx, 81, src, cases[i].angle);
+            else if (!rc)
+                rc = gfx2_draw_affine(screen, cx, 81, src, cases[i].angle, cases[i].scale,
+                                      (GXColor){GX_COLOR_INDEX, 0});
+            if (!rc) rc = gfx2_draw_get(screen, area, got, area.w);
+            if (!rc && memcmp(cases[i].expected, got, area.w * area.h)) rc = 1;
+            if (!rc) rc = gfx2_draw_present(g, &box);
+        }
+        if (!rc) api->kbd_getkey(); /* Capture all five crops before close. */
     }
     int release = gfx2_draw_free(src);
     return rc ? rc : release;

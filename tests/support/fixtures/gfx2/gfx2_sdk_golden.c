@@ -1,0 +1,139 @@
+#include "gfx2_sdk_display.inc"
+
+/* One address space: let lock return the SYSMEM kernel address. */
+int __real_caller_access_get_user(struct caller_access *);
+int __wrap_caller_access_get_user(struct caller_access *c)
+{
+    int rc = __real_caller_access_get_user(c);
+    c->as = NULL;
+    return rc;
+}
+
+#ifndef SDK_OF
+int paging_gfx2_map(struct addrspace *as,u32 va,u32 pa,u32 n,u32 flags) { __builtin_trap(); }
+#endif
+
+/* Zero-filled, single-run SDK heap. */
+static u8 arena[512*1024] __attribute__((aligned(16)));
+static unsigned arena_used;
+void *malloc(unsigned n)
+{
+    check(n <= sizeof(arena)-arena_used,"SDK heap");
+    void *p = arena+arena_used;
+    arena_used += (n+15)&~15u;
+    return p;
+}
+void *calloc(unsigned n,unsigned size) { return malloc(n*size); }
+void free(void *p) {}
+
+static GXSurface *create(int w,int h)
+{
+    GXSurface *s;
+    check(!gfx2_draw_create(&gx,w,h,GFX2_FMT_INDEX8,GX_USAGE_CPU,&s),"create");
+    return s;
+}
+
+static void rotate(void)
+{
+    GXSurface *s = create(3,2);
+    u8 pixels[] = {1,2,3,4,0,6};
+    GXRect local = {0,0,3,2};
+    check(!gfx2_draw_put(s,local,pixels,3),"source");
+    static const struct { int cx, angle; u8 want[6]; } cases[] = {
+        {17,0,{1,2,2,4,15,15}}, {25,128,{2,15,15,2,15,15}},
+        {33,256,{15,15,4,15,15,4}}, {41,64,{2,2,15,1,15,15}},
+        {0,0,{1,2,2,4,15,15}}
+    };
+    for (unsigned i=0;i<5;i++) {
+        int cx=cases[i].cx;
+        GXRect box={cx ? cx-2 : 0,79,cx ? 5 : 3,4};
+        check(!gfx2_draw_fill(&screen,box,(GXColor){GX_COLOR_INDEX,15}) &&
+              !gfx2_draw_present(&gx,&box),"sentinel");
+        /* One keyed pixel is already dirty, its neighbour is clean. */
+        if (!i) check(!gfx2_draw_fill(&screen,(GXRect){cx,81,1,1},
+                                      (GXColor){GX_COLOR_INDEX,14}),"pending hole");
+        int rc = i==3 ? gfx2_draw_affine(&screen,cx,81,s,64,512,(GXColor){GX_COLOR_INDEX,0})
+                      : gfx2_draw_rotated(&screen,cx,81,s,cases[i].angle);
+        check(!rc && !gfx2_draw_flush(&gx),"rotation");
+        const u8 *dirty=gfx2_active()->head[0].binding.dirty;
+        for (int pass=0;pass<2;pass++) {
+            if (pass) check(!gfx2_draw_present(&gx,&box),"commit");
+            for (int y=79;y<=82;y++) for (int x=box.x;x<box.x+box.w;x++) {
+                int col=x-cx+1;
+                int want=y>=80 && y<=81 && col>=0 && col<3 ? cases[i].want[3*(y-80)+col] : 15;
+                if (!i && x==cx && y==81) want=14;
+                if (pass) check(front(x,y)==want,"FAIL rotation front");
+                else check(!!(dirty[y*((screen.desc.w+7)/8)+x/8] & (128>>(x%8))) ==
+                           (want!=15),"FAIL rotation dirty");
+            }
+        }
+    }
+    /* Right shift on the same surface must sample the original second pixel. */
+    u8 got[6];
+    const u8 shifted[]={1,1,2,4,4,6};
+    check(!gfx2_draw_rotated(s,2,1,s,0) && !gfx2_draw_get(s,local,got,3) &&
+          !memcmp(got,shifted,sizeof(got)),"same surface");
+    check(!gfx2_draw_free(s),"free");
+}
+
+static void canvas200(void)
+{
+    GXSurface *s=create(640,200);
+    check(!gfx2_draw_fill(s,(GXRect){0,0,640,200},(GXColor){GX_COLOR_INDEX,7}),"canvas");
+    for (int i=0;i<4;i++)
+        check(!gfx2_draw_fill(s,(GXRect){639*(i&1),199*(i/2),1,1},
+                              (GXColor){GX_COLOR_INDEX,i+1}),"corner");
+    check(!gfx2_draw_present_200(&gx,s),"present 200");
+    int w=screen.desc.w, h=screen.desc.h;
+    for (int y=0;y<h;y++) {
+#ifdef SDK_OF
+        if (y<2) continue; /* Protected console rows. Row 2 still samples source row 0. */
+#endif
+        for (int x=0;x<w;x++) {
+            int sx=x*640/w, sy=y*200/h;
+            int edge=(sx==0 || sx==639) && (sy==0 || sy==199);
+            check(front(x,y)==(edge ? 1+(sx==639)+2*(sy==199) : 7),"FAIL canvas front");
+        }
+    }
+    check(!gfx2_draw_free(s),"free canvas");
+}
+
+static void raster(void)
+{
+    static const u32 colors[]={0xff0000,0x00ff00,0x0000ff};
+    int w=screen.desc.w, h=screen.desc.h;
+    GXSurface *s=create(w,h);
+    GXRaster *r;
+    check(!gfx2_palette_apply(gx.a,1,3,colors) &&
+          !gfx2_draw_fill(s,(GXRect){0,0,w,h},(GXColor){GX_COLOR_INDEX,1}) &&
+          !gfx2_draw_raster_open(&gx,&r),"raster setup");
+    for (int pass=0;pass<2;pass++) {
+        int line=100+pass;
+        check(!gfx2_draw_raster_clear(r) &&
+              !gfx2_draw_raster_add(r,line,1,(GXColor){GX_COLOR_ARGB,0xff00ff00}) &&
+              !gfx2_draw_raster_add(r,line+1,1,(GXColor){GX_COLOR_ARGB,0xff0000ff}) &&
+              !gfx2_draw_raster_present(r,pass ? NULL : s),"raster present");
+        for (int y=line-1;y<=line+2;y++)
+            for (int x=0;x<w;x++)
+                check(front(x,y)==(y<line ? 1 : y==line ? 2 : 3),"FAIL raster front");
+    }
+    check(!gfx2_draw_raster_close(r) && !gfx2_draw_free(s),"free raster");
+}
+
+void _start(void)
+{
+    api.gfx2_palette_get=gfx2_palette_get;
+    api.gfx2_check_actual=gfx2_check_actual;
+    api.gfx2_lock=gfx2_lock;
+    api.gfx2_unlock=gfx2_unlock;
+#ifdef SDK_OF
+    /* Firmware palette for the three exact raster colours. */
+    for (int i=0;i<3;i++) clut[i+1][i]=255;
+#endif
+    bind_display();
+    check(!gfx2_session_info(gx.a,&gx.session),"session");
+    rotate();
+    canvas200();
+    raster();
+    passed();
+}
