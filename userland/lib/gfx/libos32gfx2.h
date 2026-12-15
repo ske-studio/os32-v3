@@ -13,4 +13,10 @@ int gfx2_draw_sprite_put(GXSurface *d,int x,int y,GXSprite *spr);
 int gfx2_draw_sprite_save(GXSurface *d,int x,int y,GXSprite *spr);
 int gfx2_draw_sprite_restore(GXSurface *d,int x,int y,GXSprite *spr);
 
+/* KCG clamps scale to 1..4. UTF-8 returns the last line width or a negative error. */
+int gfx2_draw_putchar(GXSurface *d,int x,int y,int ch,GXColor c);
+int gfx2_draw_kcg_ank(GXSurface *d,int x,int y,unsigned char ch,int scale,GXColor fg,const GXColor *bg);
+int gfx2_draw_kcg_kanji(GXSurface *d,int x,int y,unsigned short jis,int scale,GXColor fg,const GXColor *bg);
+int gfx2_draw_kcg_utf8(GXSurface *d,int x,int y,const char *utf8,int scale,GXColor fg,const GXColor *bg);
+
 #endif
