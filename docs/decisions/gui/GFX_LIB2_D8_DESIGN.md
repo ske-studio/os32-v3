@@ -566,7 +566,7 @@ affine の実装は旧角度 LUT と整数の増分（userland/lib/gfx/draw/gfx_
 |gfx_putchar|gfx2_draw_putchar(GXSurface *d,int x,int y,int ch,GXColor c)。gfx_puts・gfx_printf は今の木に呼び手が無いので移さない。|
 |gfx_create_sprite・gfx_free_sprite・gfx_draw_sprite・gfx_sprite_save_bg・gfx_sprite_restore_bg|gfx2_draw_sprite_create(GX *g,…)・gfx2_draw_sprite_free・gfx2_draw_sprite_put(GXSurface *d,…)・gfx2_draw_sprite_save・gfx2_draw_sprite_restore。下地は本人の S に get で控える。|
 
-userland/lib/filer・tilemap は、初期化の口に宛先の面の引数を 1 つ足し（呼び手の main が取った画面か本人の S）、中の描画を上の形に替える（M2c-5）。背景や画面の状態を lib が自分で開く事はしない。userland/lib/ui と userland/lib/md は今の木に呼び手が無いので移さない（PM 決定 2026-12-11）。旧 lib に依っていて R1-3 の後は組めなくなるので、M2c-5 で build と配布から外す（§4）。
+userland/lib/filer・tilemap は、初期化の口に宛先の面の引数を 1 つ足し、中の描画を上の形に替える（M2c-5）。宛先は、tilemap が呼び手の main が取った画面か本人の S、filer は画面だけ（gfx2_draw_present は画面だけを確定し、filer は入力を待つ間画面を占めるので、呼び手が S を画面へ写す機会が無い。PM 決定 2026-12-16、確定のコールバックは呼び手が無いので足さない）。shell の filer（cmd_filer）は filer_draw の文字の画面（TVRAM）で GX の対象外。GX にした filer_open の呼び手は外部の apps（H-7 で保留）で、受入はその再開の時。背景や画面の状態を lib が自分で開く事はしない。userland/lib/ui と userland/lib/md は今の木に呼び手が無いので移さない（PM 決定 2026-12-11）。旧 lib に依っていて R1-3 の後は組めなくなるので、M2c-5 で build と配布から外す（§4）。
 
 **診断の採取元。** 旧の診断の口を読んでいる物は、次の採取元に替える。製品の像に測定の口は足さない。
 
