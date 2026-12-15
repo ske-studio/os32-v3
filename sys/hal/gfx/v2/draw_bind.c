@@ -199,6 +199,13 @@ void gfx2_bind_abort(struct gfx2_adapter *a, struct gfx2_binding *next)
     release_backing(next->backing);
 }
 
+static void bind_layers(struct gfx2_adapter *a, struct gfx2_binding *b)
+{
+    struct layer_head *h = b->layers;
+    h->io = a->v1->layers;
+    if (h->io) h->io->bind(a->v1->native_provider, h->head, h->bind_ctx, h);
+}
+
 void gfx2_bind_commit(struct gfx2_adapter *a, u32 head, struct gfx2_binding *next)
 {
     struct gfx2_binding *old = &a->head[head].binding;
@@ -210,6 +217,7 @@ void gfx2_bind_commit(struct gfx2_adapter *a, u32 head, struct gfx2_binding *nex
     next->screen.draw.role = GFX2_ROLE_DRAW;
     gfx2_draw_publish(next->alias, &next->screen.draw);
     *old = *next;
+    bind_layers(a, old);
 }
 
 int gfx2_bind_draw(struct gfx2_adapter *a, u32 head, const GFX2_ModeInfo *m)
@@ -265,7 +273,8 @@ int gfx2_bind_draw(struct gfx2_adapter *a, u32 head, const GFX2_ModeInfo *m)
     next.screen.draw.role = GFX2_ROLE_DRAW;
     gfx2_draw_publish(next.alias, &next.screen.draw);
     *old = next;
-    return 0;
+    bind_layers(a, old);
+    return layer_reeval(old->layers, GFX2_MODESET_DL);
 
 unchanged:
     gfx2_binding_invalidate(&next);

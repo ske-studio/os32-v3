@@ -57,7 +57,6 @@ int layer_head_new(struct gfx2_adapter *a, u32 head, struct gfx2_binding *next)
 void layer_head_adopt(struct gfx2_binding *old, struct gfx2_binding *next)
 {
     struct layer_head *h = next->layers, *prev = old->layers;
-    GfxBackend *v1 = gfx2_adapters[h->a].v1;
     h->bind = old; /* Permanent slot, populated by the caller after invalidation. */
     h->bind_ctx = next->screen.ctx;
     if (prev) {
@@ -66,10 +65,23 @@ void layer_head_adopt(struct gfx2_binding *old, struct gfx2_binding *next)
         kmemcpy(h->current, prev->current, sizeof(h->current));
         for (int i = 0; i < 2; ++i) h->current[i].colors = &h->colors;
         prev->overlay = NULL;
+        prev->cursor_owner = 0;
         kmemset(prev->current, 0, sizeof(prev->current));
     }
-    h->io = v1->layers;
-    if (h->io) h->io->bind(v1->native_provider, h->head, h->bind_ctx, h);
+}
+
+int layer_head_stop(struct layer_head *h, u32 dl_us)
+{
+    for (int i = 1; i >= 0; --i) {
+        if (!h->res[i].issued) continue;
+        if (h->io->stop(h->bind_ctx, &h->res[i], dl_us)) {
+            gfx2_adapter_lost(&gfx2_adapters[h->a], 0);
+            return OS32_ERR_IO;
+        }
+        h->io->release(h->bind_ctx, &h->res[i]);
+        h->res[i] = (struct layer_res){0};
+    }
+    return 0;
 }
 
 static void drop_current(struct layer_head *h)
@@ -99,26 +111,12 @@ void gfx2_layer_lost(struct gfx2_adapter *a)
     }
 }
 
-static int stop_layers(struct layer_head *h)
-{
-    for (int i = 1; i >= 0; --i) {
-        if (!h->res[i].issued) continue;
-        if (h->io->stop(h->bind_ctx, &h->res[i], GFX2_RELEASE_DL)) {
-            gfx2_adapter_lost(&gfx2_adapters[h->a], 0);
-            return OS32_ERR_IO;
-        }
-        h->io->release(h->bind_ctx, &h->res[i]);
-        h->res[i] = (struct layer_res){0};
-    }
-    return 0;
-}
-
 int gfx2_layer_park(struct gfx2_adapter *a)
 {
     for (u32 i = 0; i < a->heads; ++i) {
         struct layer_head *h = a->head[i].binding.layers;
         if (!h) continue;
-        if (stop_layers(h)) return OS32_ERR_IO;
+        if (layer_head_stop(h, GFX2_RELEASE_DL)) return OS32_ERR_IO;
         parked[i] = (struct parked_layers){h->overlay, {h->current[0], h->current[1]},
                                             h->cursor_owner};
         h->overlay = NULL;
@@ -134,7 +132,7 @@ void layer_head_free(struct gfx2_binding *b)
     if (!h) return;
     struct gfx2_adapter *a = &gfx2_adapters[h->a];
     if (a->state == GFX2_AD_OK && h->ag == a->gen && h->io) {
-        if (!stop_layers(h)) h->io->unbind(h->bind_ctx);
+        if (!layer_head_stop(h, GFX2_RELEASE_DL)) h->io->unbind(h->bind_ctx);
     }
     drop_current(h);
     pages_free(&h->base);
@@ -174,6 +172,10 @@ static int transition(struct layer_head *h, u32 kind, struct layer_candidate c[2
     struct layer_res res[2] = {0};
     int rc;
     if (!h->colors.count) layer_colors_set(h, 0, 0, NULL);
+    if (kind == 2) {
+        c[0].box = c[0].params.target;
+        c[1].box = (GXRect){c[1].x, c[1].y, c[1].w, c[1].h};
+    }
     for (u32 i = 0; i < 2; ++i) {
         c[i].kind = i;
         c[i].mode = h->bind->mode_id;
@@ -239,6 +241,8 @@ int layer_set(struct layer_head *h, u32 kind, const struct layer_candidate *next
 
 int layer_reeval(struct layer_head *h, u32 dl_us)
 {
+    /* No display work to order against earlier DRAW fences. */
+    if (!h->current[0].visible && !h->current[1].visible) return 0;
     return layer_set(h, 2, NULL, dl_us);
 }
 
@@ -249,8 +253,6 @@ int gfx2_layer_unpark(struct gfx2_adapter *a)
         if (!h) continue;
         struct parked_layers *p = &parked[i];
         struct layer_candidate c[2] = {p->current[0], p->current[1]};
-        c[0].box = c[0].params.target;
-        c[1].box = (GXRect){c[1].x, c[1].y, c[1].w, c[1].h};
         if (transition(h, 2, c, GFX2_RELEASE_DL)) {
             if (a->state == GFX2_AD_OK) gfx2_adapter_lost(a, 0);
             return OS32_ERR_IO;

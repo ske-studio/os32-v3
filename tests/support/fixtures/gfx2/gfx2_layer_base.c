@@ -3,12 +3,16 @@
 #include "layer_private.h"
 
 static unsigned registrations, unbinds;
+static struct layer_head *managed;
 static void register_head(void *p, u32 head, void *ctx, struct layer_head *h)
 {
     check(!head && ctx == ram && h->bind_ctx == ctx, "layer context");
+    check(!managed && h->bind == &dev->head[head].binding && h->bind->layers == h,
+          "old unbound and new installed");
+    managed = h;
     ++registrations;
 }
-static void unregister_head(void *ctx) { ++unbinds; }
+static void unregister_head(void *ctx) { managed = NULL; ++unbinds; }
 enum { NORMAL, STOP_FAIL, ROW_FAIL, DISPLAY_FAIL, COLOR_FAIL, COLOR_REJECT };
 static unsigned trace, pixels, written, prior;
 static int prepare_rc, fault;
@@ -17,7 +21,7 @@ static u32 old_pfn;
 
 static int choose(void *ctx, const struct layer_candidate *c, u32 *how)
 {
-    check(registrations == 1, "bind before check");
+    check(managed && managed == dev->head[0].binding.layers && (trace != 6 || base_live == 1), "bind before check");
     trace = trace * 10 + 1;
     if (written) {
         check(gfx2_pal[2] == prior && c->colors->logical[2] == written &&
@@ -40,7 +44,7 @@ static int reserve(void *ctx, const struct layer_candidate *c, struct layer_res 
 static int show_layer(void *ctx, const struct layer_candidate *c, struct layer_res *r, u32 dl)
 {
     trace = trace * 10 + 3;
-    check(observed->current[1].cursor.pfn == old_pfn, "old image through display");
+    if (observed) check(observed->current[1].cursor.pfn == old_pfn, "old image through display");
     r->issued = 1;
     return fault == DISPLAY_FAIL ? OS32_ERR_IO : 0;
 }
@@ -218,8 +222,27 @@ static void changes(struct layer_head *h)
 }
 #endif
 
+static int apply_mode(void *ctx, u32 head, u32 mask, const GFX2_ModeInfo *m,
+                      const struct gfx2_surf *s)
+{
+    check(trace == 45 && !managed->res[0].issued, "stop and release before apply");
+    trace = 6;
+    return mode_error;
+}
+
+static int power(void *ctx, u32 head, u32 state)
+{
+    check(!trace, "DPMS before display");
+    trace = 7;
+    return state ? OS32_ERR_INVAL : 0;
+}
+
 void _start(void)
 {
+    v2.enum_mode = modes_for;
+    v2.enum_conn = connector;
+    v2.mode_set = apply_mode;
+    v2.dpms = power;
     DISPLAY_FALLBACK_BACKEND->native_ops = &ops;
     DISPLAY_FALLBACK_BACKEND->native_release = release_model;
     setup(SIZE);
@@ -241,14 +264,34 @@ void _start(void)
     changes(b->layers);
 #endif
     present_pixels(b);
-    b->layers->current[0].visible = 1;
+    provider.scan_pool = 0;
+    dev->head[0].mode_id = 2;
+    scan_id = gfx2_find_alias(0, 0, GFX2_ROLE_DISPLAY)->sid;
+    struct layer_candidate video = {.visible=1, .box={2,2,1,1}, .params.target={2,2,3,1}};
+    check(!layer_set(managed, 0, &video, 1000000), "initial hardware layer");
+    struct layer_head *prev = managed;
+    trace = 0;
+    refuse_base = 1;
+    check(rebind() == OS32_ERR_NOSPC && !trace && managed == prev && managed->res[0].issued,
+          "prepare failure keeps display");
+    refuse_base = 0;
+    mode_error = OS32_ERR_BUSY;
+    check(rebind() == OS32_ERR_BUSY && trace == 6123 && managed == prev &&
+          managed->current[0].box.w == 3, "abort then restore original target");
+    mode_error = 0;
+    trace = 0;
     b->layers->current[1].x = 19;
+    b->layers->current[1].box = (GXRect){0};
     b->layers->cursor_owner = 9;
-    m.id = 2;
-    check(!gfx2_bind_draw(dev, 0, &m) && b->layers->bind == b &&
-          b->layers->current[0].visible && b->layers->current[1].x == 19 &&
+    check(!rebind() && trace == 6123 && managed == b->layers && managed != prev &&
+          b->layers->bind == b &&
+          b->layers->current[0].visible && b->layers->current[1].box.x == 19 && b->layers->current[1].box.w == 2 &&
           b->layers->cursor_owner == 9 && registrations == 2 && unbinds == 1 &&
           base_live == 1 && layer_live == 2, "mode transfer");
+    trace = 0;
+    check(gfx2_dpms(0,0,1) == OS32_ERR_INVAL && trace == 7, "DPMS rejection");
+    trace = 0;
+    check(!gfx2_dpms(0,0,0) && trace == 7123, "DPMS success");
     gfx2_adapter_lost(dev, 1);
     check(!b->layers->current[0].visible && !b->layers->cursor_owner, "lost current");
     gfx2_binding_invalidate(b);

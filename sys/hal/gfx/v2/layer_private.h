@@ -41,6 +41,8 @@ int cursor_layer_move(struct layer_head *h, i32 x, i32 y);
 int cursor_layer_show(struct layer_head *h, u32 show);
 int layer_head_new(struct gfx2_adapter *a, u32 head, struct gfx2_binding *next);
 void layer_head_adopt(struct gfx2_binding *old, struct gfx2_binding *next);
+#define GFX2_MODESET_DL 1000000u
+int layer_head_stop(struct layer_head *h, u32 dl_us);
 void layer_head_free(struct gfx2_binding *b);
 int gfx2_layer_park(struct gfx2_adapter *a);
 int gfx2_layer_unpark(struct gfx2_adapter *a);

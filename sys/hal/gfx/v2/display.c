@@ -175,7 +175,10 @@ int gfx2_dpms(u32 id, u32 head, u32 state)
 {
     struct gfx2_adapter *a; struct gfx2_caller c;
     int rc = context(id, head, 1, &a, &c);
-    return rc ? rc : a->be->dpms(a->ctx, head, state);
+    if (rc) return rc;
+    rc = a->be->dpms(a->ctx, head, state);
+    struct layer_head *h = a->head[head].binding.layers;
+    return !rc && h ? layer_reeval(h, DISPLAY_DL_US) : rc;
 }
 
 int gfx2_present(u32 id, u32 head, i16 x, i16 y, u16 w, u16 h)

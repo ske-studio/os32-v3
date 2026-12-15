@@ -18,6 +18,13 @@ static struct gfx_provider provider = {.scan_pool = GFX2_POOL_VRAM};
 static int stop(void *ctx) { stops++; return 0; }
 
 /* These modes have no native DRAW. */
+#include "layer_private.h"
+int gfx2_fence_wait_k(struct gfx2_adapter *a, u32 f, u32 dl) { __builtin_trap(); }
+int layer_repaint_change(struct layer_head *h, const struct layer_candidate *c, u32 kind)
+{ __builtin_trap(); }
+u32 gfx2_pal[256];
+struct gfx2_adapter gfx2_adapters[GFX2_MAX_ADAPTERS];
+void *kmemcpy(void *dst, const void *src, u32 n) { __builtin_trap(); }
 int gfx2_bind_prepare(struct gfx2_adapter *a, u32 h, const GFX2_ModeInfo *m,
                       struct gfx2_binding *next) { __builtin_trap(); }
 void gfx2_bind_abort(struct gfx2_adapter *a, struct gfx2_binding *next) { __builtin_trap(); }

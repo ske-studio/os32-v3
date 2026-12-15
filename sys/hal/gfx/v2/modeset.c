@@ -5,8 +5,6 @@
 #include "../gfx_policy.h"
 #include "../gfx_internal.h"
 
-#define GFX2_MODESET_DL 1000000u
-
 static int connectors_ok(struct gfx2_adapter *a, u32 head, u32 mask)
 {
     GFX2_ConnectorInfo c[32];
@@ -69,12 +67,19 @@ int gfx2_mode_set(u32 index, u32 head, u32 conn_mask, u32 mode_id, u32 sid)
     else if (fixed) rc = gfx2_raw_ready(a, head);
     else rc = 0;
     if (rc) return rc;
-    rc = gfx2_mode_apply(a, head, conn_mask, &mode, s);
-    if (bound) {
-        if (rc) gfx2_bind_abort(a, &next);
-        else gfx2_bind_commit(a, head, &next);
+    struct gfx2_binding *b = &a->head[head].binding;
+    if (bound && a->state == GFX2_AD_OK && b->layers)
+        rc = layer_head_stop(b->layers, GFX2_MODESET_DL);
+    if (!rc) rc = gfx2_mode_apply(a, head, conn_mask, &mode, s);
+    if (!bound) return rc;
+    if (rc) {
+        gfx2_bind_abort(a, &next);
+        if (a->state == GFX2_AD_OK && b->layers)
+            (void)layer_reeval(b->layers, GFX2_MODESET_DL);
+        return rc;
     }
-    return rc;
+    gfx2_bind_commit(a, head, &next);
+    return layer_reeval(b->layers, GFX2_MODESET_DL);
 }
 
 int gfx2_mode_apply(struct gfx2_adapter *a, u32 head, u32 conn_mask,

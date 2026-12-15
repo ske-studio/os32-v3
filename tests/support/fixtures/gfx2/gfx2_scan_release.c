@@ -7,6 +7,13 @@ int gfx2_bind_draw(struct gfx2_adapter *a, u32 head, const GFX2_ModeInfo *mode)
 const GfxBackendV2 gfx2_lost_be = {0};
 /* The head owns no DRAW binding, takes ordinary VRAM candidates, is not the
  * software shim, and its mode failures are rejections before the switch. */
+#include "layer_private.h"
+int gfx2_fence_wait_k(struct gfx2_adapter *a, u32 f, u32 dl) { __builtin_trap(); }
+int layer_repaint_change(struct layer_head *h, const struct layer_candidate *c, u32 kind)
+{ __builtin_trap(); }
+u32 gfx2_pal[256];
+struct gfx2_adapter gfx2_adapters[GFX2_MAX_ADAPTERS];
+void *kmemcpy(void *dst, const void *src, u32 n) { __builtin_trap(); }
 int gfx2_bind_prepare(struct gfx2_adapter *a, u32 head, const GFX2_ModeInfo *mode,
                       struct gfx2_binding *next) { __builtin_trap(); }
 void gfx2_bind_abort(struct gfx2_adapter *a, struct gfx2_binding *next) { __builtin_trap(); }

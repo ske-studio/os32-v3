@@ -82,8 +82,17 @@ int gfx_reinit_surface_roles(int finish, int display_only)
     role_reinits++;
     return finish ? v1_bridge_rebind() : 0;
 }
+u32 gfx2_pal[256];
 #ifndef GFX2_REAL_BIND
 /* No head of this endpoint owns a DRAW binding or selects a fixed scan. */
+#include "layer_private.h"
+int gfx2_fence_wait_k(struct gfx2_adapter *a, u32 f, u32 dl) { __builtin_trap(); }
+int layer_repaint_change(struct layer_head *h, const struct layer_candidate *c, u32 kind)
+{ __builtin_trap(); }
+struct gfx2_adapter gfx2_adapters[GFX2_MAX_ADAPTERS];
+#ifndef GFX2_REAL_POLICY
+void *kmemcpy(void *dst, const void *src, u32 n) { __builtin_trap(); }
+#endif
 int gfx2_bind_prepare(struct gfx2_adapter *a, u32 head, const GFX2_ModeInfo *m,
                       struct gfx2_binding *next) { __builtin_trap(); }
 void gfx2_bind_abort(struct gfx2_adapter *a, struct gfx2_binding *next) { __builtin_trap(); }
