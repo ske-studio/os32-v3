@@ -16,7 +16,7 @@ C_PLATFORM += sys/platform/pc98/usb_resident.c sys/platform/pc98/usb_load.c sys/
 C_ORDER_TAIL += sys/platform/pc98/usb_resident.c sys/platform/pc98/usb_load.c sys/hal/input/usb_input.c
 # Relocatable USB body; pairing and installation belong to the image rules.
 PC98_USB_BODY_SOURCES = sys/platform/pc98/usb_module.c sys/platform/pc98/usb_module_runtime.c sys/input/keymaps/hid_jp.c $(filter-out sys/dev/usb/ehci_quiesce.c sys/hal/input/usb_input.c,$(C_COMMON_USB))
-PC98_USB_BODY_SOURCES += sys/dev/usb/pad2_map.c
+PC98_USB_BODY_SOURCES += sys/dev/usb/pad2_map.c sys/dev/usb/xgip_pad.c
 PC98_USB_BODY_OBJECTS = $(addprefix $(BUILD_OUT)/usb/,$(PC98_USB_BODY_SOURCES:.c=.o))
 PC98_USB_BODY_OBJECTS += $(BUILD_OUT)/usb/sys/dev/usb/pad2_table.o
 $(BUILD_OUT)/padmap.bin: assets/padmap/devices.txt tools/gen_padmap.py

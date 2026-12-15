@@ -1,7 +1,7 @@
 # USB body and typed imports, paired separately with each PC-98 kernel.
 USB_OUT := $(BUILD_OUT)/usb
 USB_GEN := $(addprefix $(USB_OUT)/,usb_imports.h usb_imports.json usb_import_slots.c usb_import_stubs.S usb_provider_types.c usb_kexports.c)
-USB_DEF_SOURCES := sys/hal/input/usb_input.h sys/kern/mm/dma_pool.h sys/hal/input/in2_int.h sys/kern/mm/kmalloc.h sys/kern/kstring.h sys/include/kprintf.h sys/kern/module/module_runtime.h sys/platform/pc98/usb_resident.h sys/include/usb_platform.h sys/dev/usb/usb_core.h
+USB_DEF_SOURCES := sys/hal/input/usb_input.h sys/kern/mm/dma_pool.h sys/hal/input/in2_int.h sdk/include/os32/os32_in2.h sys/kern/mm/kmalloc.h sys/kern/kstring.h sys/include/kprintf.h sys/kern/module/module_runtime.h sys/platform/pc98/usb_resident.h sys/include/usb_platform.h sys/dev/usb/usb_core.h
 $(USB_GEN) &: tools/gen_sqlite_imports.py tools/gen_kdebug_imports.py tools/module_schema.py tools/prototypes/usb_imports.def $(USB_DEF_SOURCES)
 	python3 tools/gen_sqlite_imports.py --module usb --out-dir $(USB_OUT)
 

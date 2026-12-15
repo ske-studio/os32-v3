@@ -866,6 +866,7 @@ OWN_COMPILE += sys/dev/usb/ohci_roothub.c|pc98
 OWN_COMPILE += sys/dev/usb/ohci_sched.c|pc98
 OWN_COMPILE += sys/dev/usb/ohci_unlink.c|pc98
 OWN_COMPILE += sys/dev/usb/pad2_map.c|pc98
+OWN_COMPILE += sys/dev/usb/xgip_pad.c|pc98
 OWN_COMPILE += sys/dev/usb/pad2_table.S|pc98
 OWN_COMPILE += sys/dev/usb/usb_cfgparse.c|pc98
 OWN_COMPILE += sys/dev/usb/usb_classes.c|pc98
