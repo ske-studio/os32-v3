@@ -75,7 +75,7 @@ def observe(fault):
         print(*re.findall(r"DMA (?:heap|root|shadow) pfn=.*", text), sep="\n", flush=True)
 
     devices = ["-nic", "none", "-usb", "-device", "usb-kbd", "-device", "sungem,mac=52:54:00:12:34:56"]
-    with guest(out / "boot.iso", "7450", Path("evidence") / case,
+    with guest(out / "boot.iso", "7450", Path("evidence") / "link-sh" / case,
                devices=devices, deadline=time.monotonic()+100) as vm:
         vm.wait(verify)
 

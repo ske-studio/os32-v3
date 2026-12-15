@@ -1,6 +1,6 @@
 #include "usb_platform.h"
 
-static u32 recycled, usb_pages, rings_ready;
+static u32 recycled, usb_pages, rings_ready, usb_ready;
 
 static void check_mapping(u32 pa, int uncached)
 {
@@ -60,6 +60,23 @@ void probe_usb(void *va)
     usb_pages++;
 }
 
+/* QEMU's two half-reset waits can outlast the initial LAN poll window.
+ * Check the mappings when the second of the two devices is ready. */
+static void check_mappings(void)
+{
+    if (!rings_ready || !usb_ready) return;
+    for (u32 p = 0x7f0; p < 0x860; p++)
+        check_mapping(p * PAGE_SIZE, p < 0x800 ? p < 0x7f0 + usb_pages : p < 0x810);
+    kprintf(7, "DMA running\r\n");
+}
+
+static void check_running(int lan)
+{
+    if (!lan || usb_pages != 2) kboot_stop("probe_start");
+    usb_ready = 1;
+    check_mappings();
+}
+
 void probe_rings(volatile u8 *base, int prepare)
 {
     if (V2P(base) != 0x800000) kboot_stop("probe_ring_base");
@@ -73,12 +90,5 @@ void probe_rings(volatile u8 *base, int prepare)
             kboot_stop("probe_ring_zero");
     }
     rings_ready = !prepare;
-}
-
-static void check_running(int lan)
-{
-    if (!lan || !rings_ready || usb_pages != 2) kboot_stop("probe_start");
-    for (u32 p = 0x7f0; p < 0x860; p++)
-        check_mapping(p * PAGE_SIZE, p < 0x800 ? p < 0x7f0 + usb_pages : p < 0x810);
-    kprintf(7, "DMA running\r\n");
+    check_mappings();
 }
