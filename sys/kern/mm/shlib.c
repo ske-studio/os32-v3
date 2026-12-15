@@ -1,5 +1,6 @@
 /* T2c: noncontiguous shlib originals; only private AS aliases are USER. */
 #include "shlib.h"
+#include "arch_exec_cache.h"
 #include "config.h"
 #include "io.h"
 #include "idle_work.h"
@@ -58,7 +59,9 @@ static int load_image(struct shlib_image *image, int (*cancelled)(void))
         image->reject = SHLIB_REJECT_LAYOUT;
         goto fail;
     }
-    if (oh.flags != OS32X_FLAG_SHLIB || oh.load_addr != image->base ||
+    u32 flags = oh.flags;
+    if (image->base == MEM_SHLIB_SND_BASE) flags &= ~OS32X_FLAG_PPC32;
+    if (flags != OS32X_FLAG_SHLIB || oh.load_addr != image->base ||
         oh.entry_offset != 0 || oh.text_size < PAGE_SIZE ||
         !oh.code_size || (oh.code_size & (PAGE_SIZE - 1)) || oh.code_size > oh.text_size ||
         oh.text_size > capacity || oh.bss_size > capacity - oh.text_size)
@@ -94,6 +97,8 @@ static int load_image(struct shlib_image *image, int (*cancelled)(void))
             entry >= image->base + sh->text_pages * PAGE_SIZE) goto fail;
     }
     if (cancelled && cancelled()) goto fail;
+    for (i = 1; i < sh->text_pages; i++)
+        arch_exec_publish(P2V(image->pages[i]), PAGE_SIZE);
     image->text_pages = sh->text_pages;
     image->data_pages = sh->data_pages;
     image->data_vaddr = sh->data_vaddr;

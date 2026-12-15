@@ -74,7 +74,10 @@ def verify(config):
 
     data, end = sym["__shlib_data_start"], sym["__shlib_data_end"]
     code = data - BASE
-    zero = sym["__bss_end"] - BASE - len(raw)
+    bss = elf.section(".bss")
+    require(bss and bss["type"] == 8 and bss["addr"] == sym["__bss_start"]
+            and bss["addr"] + bss["size"] == sym["__bss_end"], "sound BSS extent")
+    zero = bss["addr"] + bss["size"] - BASE - len(raw)
     text = elf.section(".text")
     require(sym["__shlib_base"] == sym["__os32_shlib_header"] == BASE
             and text["addr"] == BASE + PAGE and text["addr"] + text["size"] <= data

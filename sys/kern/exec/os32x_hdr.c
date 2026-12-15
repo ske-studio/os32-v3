@@ -40,7 +40,8 @@ int os32x_layout_check(const OS32Header *hdr, u32 read_len, u32 kernel_off)
         return OS32X_LAYOUT_OLD;
     if ((hdr->flags & OS32X_FLAG_SND) &&
         (!(hdr->flags & OS32X_FLAG_RING3) ||
-         (hdr->flags & (OS32X_FLAG_SHLIB | OS32X_FLAG_PPC32)) ||
+         (hdr->flags & OS32X_FLAG_SHLIB) ||
+         ((hdr->flags & OS32X_FLAG_PPC32) && (hdr->flags & OS32X_FLAG_WITH_GUI)) ||
          hdr->shlib_protocol != OS32_SHLIB_PROTOCOL))
         return OS32X_LAYOUT_PROTOCOL;
     if (hdr->kapi_data_off != kernel_off)

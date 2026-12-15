@@ -620,6 +620,7 @@ OWN_BUILD_ROLE += sys/kern/exec/absent/exec_gfx.c|feature-disabled exec hook sel
 OWN_BUILD_ROLE += sys/kern/exec/absent/exec_gui.c|feature-disabled exec hook selected by hooks.mk
 OWN_BUILD_ROLE += sys/kern/exec/absent/exec_ime.c|feature-disabled exec hook selected by hooks.mk
 OWN_BUILD_ROLE += sys/kern/exec/absent/exec_kapi_db.c|feature-disabled exec hook selected by hooks.mk
+OWN_BUILD_ROLE += sys/kern/exec/absent/exec_shlib.c|feature-disabled exec hook selected by hooks.mk
 OWN_BUILD_ROLE += sys/kern/exec/absent/exec_surface.c|feature-disabled exec hook selected by hooks.mk
 OWN_BUILD_ROLE += sys/kern/font_guard_fixture.c|diagnostic build or standalone test fixture
 OWN_BUILD_ROLE += sys/kern/kdebug/snd_gap.c|SND_GAP_BUILD diagnostic

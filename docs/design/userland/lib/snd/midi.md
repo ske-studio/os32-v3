@@ -37,3 +37,14 @@ protocol は現行値、32 欄は SDK 順の命令番地とする。予約入口
 map と入力記録で libc の採用メンバーと実パス、刻印対象の divdi3.o を確認し、
 libgcc を含めない。protocol だけの LE 化と MIDI open・close の交換をそれぞれ検出する。
 この段では配布 SDK と製品媒体への収録は行わない。
+
+## ppc_sndl_exec
+
+PowerMac の通常アプリで音 stub の依存印があれば RING3・SND と現 protocol を付ける。
+CUI_ONLY と GFX は許し、GUI 共有依存の併記、常駐 shell、compat probe、SHLIB への音依存は拒否する。
+読込み側でも PPC32 の SND に WITH_GUI がある場合、RING3 がない場合、protocol が 0 の場合を拒否する。
+通常の非依存アプリでも非ゼロの protocol 不一致は拒否する。
+
+7450 の HDD 単独起動で製品 shell から音像の直接実行は拒否し、音アプリを 2 回、非依存アプリを 1 回起動する。
+実音像と BSS を 2 頁増やした試験像の各々で、表・コードは USER RO の原本、data/BSS は USER RW の私有複製となる。
+初期化前の sound_api は毎回ゼロで、stub から初期化できる。終了後も原本を再使用し、非依存アプリには写像しない。

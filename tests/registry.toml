@@ -26214,3 +26214,24 @@ mutations = [
  { id = "ppc_sndl_protocol_le", config = "powermac", when = "after_build", replace = "tools/mkshlib.py", old = "f.write(raw)", new = "f.write(raw[:24] + raw[24:28][::-1] + raw[28:])", fail = "sound BE header" },
  { id = "ppc_sndl_swap", config = "powermac", when = "after_build", replace = "tools/mkshlib.py", old = "f.write(raw)", new = "f.write(raw[:112] + raw[128:132] + raw[116:128] + raw[112:116] + raw[132:])", fail = "sound entry order" },
 ]
+
+[[check]]
+id = "ppc_sndl_exec"
+ppc_seconds = { powermac = 120 }
+spec = { path = "docs/design/userland/lib/snd/midi.md", section = "ppc_sndl_exec" }
+subsystem = "system"
+level = "L4"
+sources = ["sdk/mkos32x.py", "sys/kern/exec/os32x_hdr.c", "sys/kern/mm/shlib.c", "sys/kern/exec/exec_launch.inc", "sys/kern/exec/exec_image_map.inc", "build/sources/common.mk", "build/sources/hooks.mk", "build/ppc-user.mk", "tests/support/fixtures/ppc_sndl", "tests/support/ppc_sndl_root.py", "tests/support/ppc_hdd_install.py", "tests/support/ppc_vm.py", "tests/system/ppc_sndl_image.py", "tools/ppc/product_media.py", "sdk/os32x_hdr.py", "sdk/sndl/stub.c", "userland/lib/snd", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "sys/arch/ppc/arch_exec_image.h", "sys/arch/ppc/kernel_mmu.S", "tests/support/media.py"]
+environment = "qemu-ppc"
+arch = { ppc = ["powermac"] }
+needs = []
+expect = "音依存の包装と読込み判定、7450 HDD での直接実行拒否、原本再使用と私有頁初期化、非依存の写像なし"
+limits = "確保失敗の注入と実音、全媒体からの導入は対象外"
+gates = ["push", "main"]
+mutations = [
+ { id = "snd_ppc_all", config = "powermac", when = "after_build", replace = "sys/kern/exec/os32x_hdr.c", old = " && (hdr->flags & OS32X_FLAG_WITH_GUI)", new = " && 1", fail = "sound layout case 1" },
+ { id = "snd_ppc_gui", config = "powermac", when = "after_build", replace = "sys/kern/exec/os32x_hdr.c", old = "((hdr->flags & OS32X_FLAG_PPC32) && (hdr->flags & OS32X_FLAG_WITH_GUI)) ||", new = "0 ||", fail = "sound layout case 2" },
+ { id = "snd_ppc_ring", config = "powermac", when = "after_build", replace = "sys/kern/exec/os32x_hdr.c", old = "!(hdr->flags & OS32X_FLAG_RING3) ||", new = "0 ||", fail = "sound layout case 3" },
+ { id = "snd_ppc_zero", config = "powermac", when = "after_build", replace = "sys/kern/exec/os32x_hdr.c", old = "         hdr->shlib_protocol != OS32_SHLIB_PROTOCOL))", new = "         0))", fail = "sound layout case 4" },
+ { id = "snd_ppc_mismatch", config = "powermac", when = "after_build", replace = "sys/kern/exec/os32x_hdr.c", old = "(hdr->shlib_protocol && hdr->shlib_protocol != OS32_SHLIB_PROTOCOL) ||", new = "0 ||", fail = "sound layout case 5" },
+]
