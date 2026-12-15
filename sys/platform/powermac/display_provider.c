@@ -147,11 +147,12 @@ void display_provider_boot_reserve(int pref, void (*bind_client)(void))
     sf.backing = LEDGER_SB_MMIO; sf.role = LEDGER_ROLE_DISPLAY;
     sf.cache = LEDGER_CACHE_UC; sf.perm_max = LEDGER_PERM_NONE;
     if (!ledger_surface_create(&sf, 0)) return;
+    const u32 top = PM_RH_TOP;
     saved = (struct of_fb_desc){.display = (volatile u8 *)dev->fb_va,
         .clut = pm_rh_full_colors()->clut, .palette_allowed = display_provider_present_ok,
         .shadow = P2V(pfn * PAGE_SIZE), .width = fb->width, .height = fb->height,
         .pitch = fb->stride, .bytes = bytes, .shadow_pitch = fb->stride,
-        .shadow_bytes = pages * PAGE_SIZE, .protected_rows = fb->height < PM_RH_FB_ROWS ? fb->height : PM_RH_FB_ROWS};
+        .shadow_bytes = pages * PAGE_SIZE, .protected_rows = fb->height < top ? fb->height : top};
     gfx_backend_of_fb.prepare = prepare;
     gfx_backend_of_fb.init = init;
     gfx_backend_of_fb.enter = enter;

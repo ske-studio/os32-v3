@@ -137,6 +137,8 @@ KB_FLAGS := $(KB_MEASURE) $(if $(filter 1,$(FEATURE_KDEBUG)),-DUSB_STAT_DIAG) -D
  -O2 -Wall -Wextra -Werror -Werror=vla -Werror=implicit-int \
  -Werror=implicit-function-declaration -ffunction-sections -fdata-sections \
  -D__cdecl= -D__KERNEL_BUILD__ $(HOOK_DEFS) -DOS32_FEATURE_IDE=$(FEATURE_IDE) -DOS32_FEATURE_LOOP=$(FEATURE_LOOP) -DOS32_FEATURE_USERSHELL=$(FEATURE_USERSHELL) -DKBOOT_NEGATIVE=$(NEGATIVE) $(KB_C_LEGACY) -MMD -MP $(KB_INC)
+PPC_RH_BAND ?= 0
+KB_FLAGS += -DPM_RH_BAND=$(if $(filter 1-1,$(FEATURE_KDEBUG)-$(PPC_RH_BAND)),1,0)
 
 ifeq ($(FEATURE_USB),1)
 $(KB_OUT)/sys/hal/input/legacy_ring.o $(KB_OUT)/sys/hal/input/legacy_keymap.o: private KB_TU_FLAGS += -DINPUT_COOKED_MODS=1

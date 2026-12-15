@@ -45,7 +45,8 @@ static u8 usb_mouse_snapshot(i16 *dx, i16 *dy, u8 *buttons, i16 *x, i16 *y)
 static void usb_mouse_text_cell(i16 x, i16 y, int *cx, int *cy)
 {
     *cx = x < 0 ? -1 : x / 8;
-    *cy = y < (int)PM_RH_FB_ROWS ? -1 : (y - (int)PM_RH_FB_ROWS) / 16;
+    const int top = (int)PM_RH_TOP;
+    *cy = y < top ? -1 : (y - top) / 16;
 }
 
 static const MousePointerBackend usb_mouse_backend = {

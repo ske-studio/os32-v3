@@ -58,7 +58,7 @@ int pm_console_text_start(void)
     }
     if (!rc) {
         step = "attach";
-        rc = pm_console_attach(&target, &kcg_file_api, PM_RH_FB_ROWS);
+        rc = pm_console_attach(&target, &kcg_file_api, PM_RH_TOP);
         if (!rc && !con_backend_safe()) rc = -1;
     }
     if (!rc) {

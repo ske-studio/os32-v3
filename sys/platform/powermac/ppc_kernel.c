@@ -297,7 +297,7 @@ void platform_boot_machine(void)
 {
     const struct ppc_boot_devices *dev = ppc_boot_devices();
     const struct pm_kboot_info *info = ppc_boot_info();
-    pm_rh_bind(dev->fb_va);
+    pm_rh_bind(PM_RH_BAND ? dev->fb_va : 0);
     pm_rh_stage(1);
     if (!info || pm_log_escc_init(dev->escc_csr_va, dev->escc_data_va) != 0)
     {

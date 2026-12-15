@@ -236,7 +236,7 @@ def verify_fixed_plans(rows, inventory):
     video = {(name, cfg) for name in ("gfx2_video_alloc", "gfx2_video_caps", "gfx2_video_sdk")
              for cfg in ("pc98", "powermac")}
     display = session | {("gfx_provider_boundary", "powermac"), ("gfx2_video_alloc", "powermac"),
-                         ("gfx2_video_sdk", "powermac")}
+                         ("gfx2_video_sdk", "powermac"), ("ppc_fb_band", "host")}
     packed = {("gfx2_packed_core", "pc98"), ("gfx2_draw_backing", "pc98"),
               ("gfx2_draw_backing", "powermac"), ("gfx2_transfer_edges", "pc98"),
               ("gfx2_transfer_edges", "powermac")}

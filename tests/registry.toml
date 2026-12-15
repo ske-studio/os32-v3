@@ -22003,6 +22003,7 @@ gates = ["push", "main"]
 mutations = [
   { id = "of_pixels_front_shift", config = "powermac", when = "after_build", replace = "sys/dev/video/of_fb/backend_of_fb.c", old = "fb.width + x, in, n", new = "fb.width + x - 1, in, n", fail = "OF row span" },
   { id = "gfx2_of_span", config = "powermac", when = "after_build", replace = "sys/dev/video/of_fb/backend_of_fb.c", old = "if (src) kmemcpy(saved + row * fb.width + x, src + row * pitch + x, right - x);", new = "if (src) kmemcpy(indices, src + row * pitch + first, end - first);", fail = "exact saved span" },
+  { id = "of_skip_first", config = "powermac", when = "after_build", replace = "sys/dev/video/of_fb/backend_of_fb.c", old = "if ((u32)dest_row < fb.protected_rows) continue;", new = "if (!dest_row || (u32)dest_row < fb.protected_rows) continue;", fail = "first DRAW pixel" },
   { id = "gfx2_of_origin", config = "powermac", when = "after_build", replace = "sys/dev/video/of_fb/backend_of_fb.c", old = "if ((u32)dest_row < fb.protected_rows) continue;", new = "if (row < fb.protected_rows) continue;", fail = "origin protection" },
   { id = "gfx2_of_rgb444", config = "powermac", when = "after_build", replace = "sys/dev/video/of_fb/backend_of_fb.c", old = "changed |= map_color(first + i, (c >> 16) & 255, (c >> 8) & 255, c & 255);", new = "changed |= map_color(first + i, ((c >> 20) & 15) * 17, ((c >> 12) & 15) * 17, ((c >> 4) & 15) * 17);", fail = "RGB888 nearest index" },
   { id = "gfx2_of_palette_grant", config = "powermac", when = "after_build", replace = "sys/dev/video/of_fb/backend_of_fb.c", old = "if (!colors || first >= 256", new = "if (!fb.palette_allowed || !fb.palette_allowed()) return OS32_ERR_BUSY;\n    if (!colors || first >= 256", fail = "palette while grant closed" },
@@ -25320,4 +25321,34 @@ mutations = [
     { id = "gem_pcd", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/gmac_dma.c", old = "pa + DMA_BLOCK, pa,", new = "pa + DMA_BYTES, pa,", fail = "probe_gem_pte" },
     { id = "usb_dirty", config = "link-sh", when = "after_build", replace = "sys/dev/usb/usb_dmamem.c", old = "ohci_zero(d->va, d->size);", new = "(void)d;", fail = "probe_usb_zero" },
     { id = "ring_dirty", config = "link-sh", when = "after_build", replace = "sys/dev/net/gem/gem_ring.c", old = "base[i] = 0;", new = "(void)base;", fail = "probe_ring_zero" },
+]
+
+[[check]]
+id = "ppc_fb_band"
+spec = { path = "docs/decisions/ppc/PPC_FB_BAND_DESIGN.md", section = "6. 受入と試験" }
+subsystem = "gfx"
+level = "L4"
+sources = ["make:all", "make:private-iso", "build/targets/ppc-powermac.mk",
+    "tests/support/ppc_vm.py", "tests/support/gfx2_host.py", "tests/support/media.py",
+    "tests/support/fixtures/fm_control/check.h", "sys/kern/kstring_c.c", "sys/kern/console/fbcon.c",
+    "sys/platform/powermac/rh_observe.h", "sys/platform/powermac/rh_observe.c",
+    "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/display_provider.c",
+    "sys/platform/powermac/console_text.c", "sys/platform/powermac/usb_platform.c"]
+environment = "qemu-ppc"
+arch = { ppc = ["host", "powermac"] }
+weekly_only = ["powermac"]
+needs = []
+expect = "通常ビルドの再生成、三条件の予約・端末・USB・bind、段と PHY の画素、7400 の clear 後のプロンプト位置と帯保持"
+limits = "host は機種側の式と USB 変換、実採取と描画を検査。実像の PPM は週次 mac99 800×600 のみ"
+gates = ["push", "main"]
+mutations = [
+    { id = "provider", config = "host", when = "after_build", replace = "sys/platform/powermac/display_provider.c", old = "const u32 top = PM_RH_TOP;", new = "const u32 top = 64;", fail = "provider rows" },
+    { id = "attach", config = "host", when = "after_build", replace = "sys/platform/powermac/console_text.c", old = "&kcg_file_api, PM_RH_TOP", new = "&kcg_file_api, 64", fail = "console top" },
+    { id = "usb_reserved", config = "host", when = "after_build", replace = "sys/platform/powermac/usb_platform.c", old = "(int)PM_RH_TOP", new = "64", fail = "USB cell" },
+    { id = "usb_open", config = "host", when = "after_build", replace = "sys/platform/powermac/usb_platform.c", old = "(int)PM_RH_TOP", new = "0", fail = "USB cell" },
+    { id = "bind", config = "host", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "PM_RH_BAND ? dev->fb_va : 0", new = "dev->fb_va", fail = "bind address" },
+    { id = "no_top", config = "host", when = "after_build", replace = "sys/platform/powermac/rh_observe.h", old = "(PM_RH_BAND ? PM_RH_FB_ROWS : 0U)", new = "0U", fail = "provider rows" },
+    { id = "no_gate", config = "host", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "1-1,$(FEATURE_KDEBUG)-$(PPC_RH_BAND)", new = "1,$(PPC_RH_BAND)", fail = "bind address" },
+    { id = "reserved", config = "powermac", when = "after_build", replace = "sys/platform/powermac/rh_observe.h", old = "(PM_RH_BAND ? PM_RH_FB_ROWS : 0U)", new = "64U", fail = "prompt position" },
+    { id = "open", config = "powermac", when = "after_build", replace = "sys/platform/powermac/rh_observe.h", old = "(PM_RH_BAND ? PM_RH_FB_ROWS : 0U)", new = "0U", fail = "prompt position" },
 ]

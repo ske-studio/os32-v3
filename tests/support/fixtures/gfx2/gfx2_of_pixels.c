@@ -113,5 +113,17 @@ void _start(void)
     be->native_release(out.ctx);
     of_fb_unbind();
     check(!used, "released pages");
+
+    d.protected_rows = 0;
+    kmemset(aperture, 0xab, sizeof(aperture));
+    check(!of_fb_bind(&d) &&
+          !ops->bind_screen(be->native_provider, 0, &mode, &out), "unprotected bind");
+    const struct gfx2_rect first = {0, 0, 1, 1};
+    check(!ops->rows(out.ctx, 1, &first, span, WIDTH) &&
+          !ops->present(out.ctx, &first) && aperture[0][0] == 17 &&
+          aperture[0][1] == 0 && aperture[1][0] == 0, "first DRAW pixel");
+    be->native_release(out.ctx);
+    of_fb_unbind();
+    check(!used, "released unprotected pages");
     passed();
 }
