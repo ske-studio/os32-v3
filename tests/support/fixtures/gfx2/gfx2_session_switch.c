@@ -287,6 +287,15 @@ void shell_print(const char *s, u8 attr) { claim_error = s; }
 void kapi_sys_exit(int status) { check(0, "unexpected exit"); }
 void gui_display_failed(void) { faults++; }
 /* Layer storage is independent of the snapshot and DRAW budgets under test. */
+#ifdef OBSERVE_PARENT
+static unsigned unparks;
+int __real_gfx2_layer_unpark(struct gfx2_adapter *);
+int __wrap_gfx2_layer_unpark(struct gfx2_adapter *a)
+{
+    ++unparks;
+    return __real_gfx2_layer_unpark(a);
+}
+#endif
 static int taking_layer, refuse_base;
 static u8 layer_heap[8][HEAP_BYTES] __attribute__((aligned(16)));
 static u8 bases[4][FRAME_BYTES * 4] __attribute__((aligned(PAGE_SIZE)));
@@ -991,6 +1000,9 @@ void _start(void)
         check(appslot_gfx_owner() == APP_ID_SHELL, "failed child start returns ownership");
         appslot_switch_to(APP_ID_SHELL);
         if (CASE == 27) {
+#ifdef OBSERVE_PARENT
+            check(unparks == 1, "cancelled start restores layers once");
+#endif
             check(!faults && scan[0] == 7 && draw[0] == 4 && palette[0].r == 11 &&
                   DISPLAY_V1_PRESENT_OK(), "rollback restores physical parent grant");
             appslot_switch_to(APP_ID_MIN);

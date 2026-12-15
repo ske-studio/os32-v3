@@ -742,6 +742,10 @@ __attribute__((weak)) u32 gfx2_div255(u32 t)
 
 __attribute__((weak)) void gfx2_wm_enter(int active) { (void)active; }
 
+__attribute__((weak)) int gfx2_layer_park(struct gfx2_adapter *a) { (void)a; return 0; }
+__attribute__((weak)) int gfx2_layer_unpark(struct gfx2_adapter *a) { (void)a; return 0; }
+__attribute__((weak)) void gfx2_layer_park_drop(void) {}
+
 __attribute__((weak)) void gfx2_layer_lost(struct gfx2_adapter *a)
 {
     (void)a;

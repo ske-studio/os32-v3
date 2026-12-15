@@ -9,6 +9,12 @@
 
 #define GFX2_RELEASE_DL 1000000u
 
+static struct parked_layers {
+    struct overlay_state *overlay;
+    struct layer_candidate current[2];
+    u32 cursor_owner;
+} parked[2];
+
 int pages_alloc(struct layer_pages *p, u32 bytes)
 {
     u32 n = (bytes + PAGE_SIZE - 1) / PAGE_SIZE, pfn;
@@ -75,12 +81,51 @@ static void drop_current(struct layer_head *h)
     kmemset(h->current, 0, sizeof(h->current));
 }
 
+void gfx2_layer_park_drop(void)
+{
+    for (u32 i = 0; i < 2; ++i) {
+        pages_free(&parked[i].current[1].cursor);
+        overlay_drop(parked[i].overlay);
+        parked[i] = (struct parked_layers){0};
+    }
+}
+
 void gfx2_layer_lost(struct gfx2_adapter *a)
 {
+    gfx2_layer_park_drop();
     for (u32 i = 0; i < a->heads; ++i) {
         struct layer_head *h = a->head[i].binding.layers;
         if (h) drop_current(h);
     }
+}
+
+static int stop_layers(struct layer_head *h)
+{
+    for (int i = 1; i >= 0; --i) {
+        if (!h->res[i].issued) continue;
+        if (h->io->stop(h->bind_ctx, &h->res[i], GFX2_RELEASE_DL)) {
+            gfx2_adapter_lost(&gfx2_adapters[h->a], 0);
+            return OS32_ERR_IO;
+        }
+        h->io->release(h->bind_ctx, &h->res[i]);
+        h->res[i] = (struct layer_res){0};
+    }
+    return 0;
+}
+
+int gfx2_layer_park(struct gfx2_adapter *a)
+{
+    for (u32 i = 0; i < a->heads; ++i) {
+        struct layer_head *h = a->head[i].binding.layers;
+        if (!h) continue;
+        if (stop_layers(h)) return OS32_ERR_IO;
+        parked[i] = (struct parked_layers){h->overlay, {h->current[0], h->current[1]},
+                                            h->cursor_owner};
+        h->overlay = NULL;
+        h->cursor_owner = 0;
+        kmemset(h->current, 0, sizeof(h->current));
+    }
+    return 0;
 }
 
 void layer_head_free(struct gfx2_binding *b)
@@ -89,15 +134,7 @@ void layer_head_free(struct gfx2_binding *b)
     if (!h) return;
     struct gfx2_adapter *a = &gfx2_adapters[h->a];
     if (a->state == GFX2_AD_OK && h->ag == a->gen && h->io) {
-        for (int i = 1; i >= 0; --i) {
-            if (!h->res[i].issued) continue;
-            if (h->io->stop(h->bind_ctx, &h->res[i], GFX2_RELEASE_DL)) {
-                gfx2_adapter_lost(a, 0);
-                break;
-            }
-            h->io->release(h->bind_ctx, &h->res[i]);
-        }
-        if (a->state == GFX2_AD_OK) h->io->unbind(h->bind_ctx);
+        if (!stop_layers(h)) h->io->unbind(h->bind_ctx);
     }
     drop_current(h);
     pages_free(&h->base);
@@ -131,15 +168,12 @@ static void layer_colors_set(struct layer_head *h, u32 first, u32 count, const u
     kmemcpy(p->dac, p->logical, sizeof(p->dac));
 }
 
-static int transition(struct layer_head *h, u32 kind, const struct layer_candidate *next,
-                      u32 dl_us)
+static int transition(struct layer_head *h, u32 kind, struct layer_candidate c[2], u32 dl_us)
 {
     struct gfx2_adapter *a = &gfx2_adapters[h->a];
-    struct layer_candidate c[2] = {h->current[0], h->current[1]};
     struct layer_res res[2] = {0};
     int rc;
     if (!h->colors.count) layer_colors_set(h, 0, 0, NULL);
-    if (next) c[kind] = *next;
     for (u32 i = 0; i < 2; ++i) {
         c[i].kind = i;
         c[i].mode = h->bind->mode_id;
@@ -182,7 +216,7 @@ static int transition(struct layer_head *h, u32 kind, const struct layer_candida
     for (int i = 0; i < 2; ++i)
         if (c[i].how == GFX2_HOW_HW &&
             h->io->display(h->bind_ctx, &c[i], &res[i], dl_us)) goto lost;
-    kmemcpy(h->current, c, sizeof(c));
+    kmemcpy(h->current, c, sizeof(h->current));
     kmemcpy(h->res, res, sizeof(res));
     return 0;
 
@@ -198,12 +232,34 @@ lost:
 
 int layer_set(struct layer_head *h, u32 kind, const struct layer_candidate *next, u32 dl_us)
 {
-    return transition(h, kind, next, dl_us);
+    struct layer_candidate c[2] = {h->current[0], h->current[1]};
+    if (next) c[kind] = *next;
+    return transition(h, kind, c, dl_us);
 }
 
 int layer_reeval(struct layer_head *h, u32 dl_us)
 {
-    return transition(h, 2, NULL, dl_us);
+    return layer_set(h, 2, NULL, dl_us);
+}
+
+int gfx2_layer_unpark(struct gfx2_adapter *a)
+{
+    for (u32 i = 0; i < a->heads; ++i) {
+        struct layer_head *h = a->head[i].binding.layers;
+        if (!h) continue;
+        struct parked_layers *p = &parked[i];
+        struct layer_candidate c[2] = {p->current[0], p->current[1]};
+        c[0].box = c[0].params.target;
+        c[1].box = (GXRect){c[1].x, c[1].y, c[1].w, c[1].h};
+        if (transition(h, 2, c, GFX2_RELEASE_DL)) {
+            if (a->state == GFX2_AD_OK) gfx2_adapter_lost(a, 0);
+            return OS32_ERR_IO;
+        }
+        h->overlay = p->overlay;
+        h->cursor_owner = p->cursor_owner;
+        *p = (struct parked_layers){0};
+    }
+    return 0;
 }
 
 int gfx2_layer_recolor(struct gfx2_adapter *a, u32 first, u32 count, const u32 *effective)

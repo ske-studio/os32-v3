@@ -42,6 +42,9 @@ int cursor_layer_show(struct layer_head *h, u32 show);
 int layer_head_new(struct gfx2_adapter *a, u32 head, struct gfx2_binding *next);
 void layer_head_adopt(struct gfx2_binding *old, struct gfx2_binding *next);
 void layer_head_free(struct gfx2_binding *b);
+int gfx2_layer_park(struct gfx2_adapter *a);
+int gfx2_layer_unpark(struct gfx2_adapter *a);
+void gfx2_layer_park_drop(void);
 void gfx2_layer_lost(struct gfx2_adapter *a);
 int layer_present(struct layer_head *h, const GXRect *r, const void *candidate, u32 pitch); /* candidate が NULL なら DRAW を rows で採る */
 int layer_set(struct layer_head *h, u32 kind, const struct layer_candidate *next, u32 dl_us);

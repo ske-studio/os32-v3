@@ -268,6 +268,101 @@ static void raw_palette(int which)
     passed();
 }
 
+#ifndef GFX2_VIDEO_ALLOC_OF
+#include "sys/kern/exec/shell_service.h"
+void font_lease_close_shell(void) {}
+
+static struct overlay_state *parent_video;
+static u32 parent_cursor, restoring, repaints, grants;
+int __real_layer_repaint_change(struct layer_head *, const struct layer_candidate *, u32);
+int __wrap_layer_repaint_change(struct layer_head *h, const struct layer_candidate *c, u32 kind)
+{
+    if (restoring) {
+        check(kind == 2 && c[0].video == &parent_video->image &&
+              c[1].cursor.pfn == parent_cursor, "single parent transition");
+        ++repaints;
+    }
+    return __real_layer_repaint_change(h, c, kind);
+}
+
+int __real_display_provider_public_init_ok(int);
+int __wrap_display_provider_public_init_ok(int id)
+{
+    if (restoring) {
+        struct layer_head *h = a->head[0].binding.layers;
+        check(id == APP_ID_SHELL && repaints == 1 && h && h->overlay == parent_video &&
+              h->current[0].video == &parent_video->image && physical[2*P+1] == 255 &&
+              h->current[1].cursor.pfn == parent_cursor && !h->current[1].visible &&
+              h->cursor_owner == LEDGER_OWNER_GSHELL, "layers before grant");
+        ++grants;
+    }
+    return __real_display_provider_public_init_ok(id);
+}
+
+static unsigned image_live(u32 pfn)
+{
+    for (unsigned i = 0; i < 8; ++i)
+        if (P2V(pfn * PAGE_SIZE) == store[i]) return used[i];
+    return 0;
+}
+
+static void parent_layers(int which)
+{
+    struct layer_head *h = a->head[0].binding.layers;
+    struct layer_pages video, cursor;
+    u32 white = 0xffffff;
+    check(!gfx2_palette(0,255,1,&white) && !pages_alloc(&video,4) &&
+          !pages_alloc(&cursor,4), "parent layer pages");
+    parent_cursor = cursor.pfn;
+    kmemcpy(P2V(video.pfn << 12), (u8[]){235,128,235,128}, 4);
+    kmemset(P2V(cursor.pfn << 12), 255, 4);
+    GXRect box = {1,2,1,1};
+    parent_video = kzalloc(sizeof(*parent_video));
+    *parent_video = (struct overlay_state){
+        .owner=LEDGER_OWNER_GSHELL,
+        .image={.fmt=1,.w=1,.h=1,.n=1,.snapshot={P2V(video.pfn << 12)},.pitch={4},
+                .alloc_owner=video.owner,.pfn=video.pfn,.npages=video.n},
+        .blit={.src={0,0,1,1},.target=box,.op=3,.filter=1}
+    };
+    h->overlay = parent_video;
+    h->cursor_owner = LEDGER_OWNER_GSHELL;
+    check(!layer_set(h,0,&(struct layer_candidate){.visible=1,.box=box,
+          .params.target=box,.video=&parent_video->image},1000) &&
+          !layer_set(h,1,&(struct layer_candidate){.cursor=cursor,.w=1,.h=1},1000),
+          "parent layers");
+    check(!enter_child() && image_live(video.pfn) && image_live(cursor.pfn), "parked images");
+    u32 child;
+    check(!gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&child), "child bind");
+    h = a->head[0].binding.layers;
+    check(!h->overlay && !h->current[0].video && !h->current[1].cursor.n &&
+          !h->cursor_owner, "empty child layers");
+    if (which == 'v') check(!gfx_exit_stop(APP_ID_MIN,5), "child STOP");
+    restoring = 1;
+    refuse_pages = which == 'w';
+    int rc = gfx_resume_parent(APP_ID_SHELL,APP_ID_MIN,5);
+    restoring = refuse_pages = 0;
+    appslot_gfx_owner_exit(APP_ID_MIN);
+    owner = APP_ID_SHELL;
+    appslot_switch_to(owner);
+    if (which == 'w') {
+        check(rc == OS32_ERR_IO && !grants && !repaints &&
+              !image_live(video.pfn) && !image_live(cursor.pfn), "drop parked images");
+        check(!start_display(0) && !enter_child() &&
+              gfx_resume_parent(APP_ID_SHELL,APP_ID_MIN,5)==1, "next empty handoff");
+    } else {
+        h = a->head[0].binding.layers;
+        check(rc == 1 && grants == 1 && image_live(video.pfn) && image_live(cursor.pfn),
+              "parent images restored");
+        check(!cursor_layer_move(h,3,2) && !cursor_layer_show(h,1) &&
+              physical[2*P+3] == 255, "restored arrow");
+        shell_service_retire();
+        check(!image_live(video.pfn) && !image_live(cursor.pfn) &&
+              !h->overlay && !h->cursor_owner, "retired parent images");
+    }
+    passed();
+}
+#endif
+
 void drive(int which)
 {
     static GfxBackendV2 ops;
@@ -320,6 +415,9 @@ void drive(int which)
     check(gfx_counters.present_bytes == before, "initial bind wrote physical memory");
     clean_present();
     check(!get(0,2) && physical[2*P]==7,"bind leaves front");
+#ifndef GFX2_VIDEO_ALLOC_OF
+    if (which=='u' || which=='v' || which=='w') parent_layers(which);
+#endif
     if (which=='a') {
         u8 v=8, n=3;
         check(!submit(sid,0,2,&v,1) && !submit(sid,1,2,&n,1),"two PUTs");

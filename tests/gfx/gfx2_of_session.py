@@ -38,9 +38,11 @@ def verify(config):
         subprocess.run(["gcc", *FLAGS, "-DKDEBUG_MEASURE", "-c", backend, "-o", measured],
                        cwd=ROOT, check=True)
         units = [measured if unit == backend else unit for unit in SOURCES]
-        subprocess.run(["gcc", *FLAGS, *units, "-o", exe], cwd=ROOT, check=True)
+        units.extend(["sys/kern/exec/shell_service.c", "sys/hal/gfx/v2/cursor_layer.c"])
+        wrap = "-Wl,--wrap=layer_repaint_change,--wrap=display_provider_public_init_ok"
+        subprocess.run(["gcc", *FLAGS, wrap, *units, "-o", exe], cwd=ROOT, check=True)
         failed = []
-        for case in "abcdefghijklmnopqrst":
+        for case in "abcdefghijklmnopqrstuvw":
             result = subprocess.run(["qemu-i386", exe, case], timeout=30)
             print(f"case {case}: exit {result.returncode}", flush=True)
             if result.returncode:

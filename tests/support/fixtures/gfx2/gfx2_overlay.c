@@ -176,7 +176,31 @@ void _start(void)
     set.target.x = W;
     check(!run(&set.h,0) && !scan[0] && base_live==2, "empty replacement");
     set.target.x = -1;
-    check(!run(&set.h,0), "retain");
+    dev->heads = 2;
+    mask = 3;
+    check(!gfx2_bind_draw(dev,1,&m), "second head");
+    struct gfx2_binding *second = &dev->head[1].binding;
+    h->bind->alias->w = 1;
+    check(!run(&set.h,0) && h->current[0].box.w==1, "retain");
+    struct overlay_state *retained = h->overlay;
+    set.head = off.head = 1;
+    check(!run(&set.h,0) && base_live==4 && second->layers->overlay!=retained,
+          "two snapshots of same sid");
+    check(!run(&off.h,0) && !second->layers->overlay && h->overlay==retained,
+          "second head off");
+    set.head = off.head = 0;
+    kmemset(data,16,sizeof(data));
+    check(!gfx2_layer_park(dev) && !h->overlay && !h->current[0].video &&
+          base_live==3, "park retains snapshot");
+    h->bind->alias->w = W;
+    check(!gfx2_layer_unpark(dev) && !second->layers->overlay && scan[0]==2 &&
+          h->overlay==retained && h->current[0].video==&retained->image &&
+          h->current[0].box.x==0 && h->current[0].box.w==2, "same sid restore");
+    gfx2_layer_park_drop();
+    check(base_live==3, "park cleared after transfer");
+    gfx2_binding_invalidate(second);
+    gfx2_binding_release(dev,second);
+    dev->heads = mask = 1;
     gfx2_layer_owner_exit(owner+1);
     check(base_live==2, "other owner");
     gfx2_layer_owner_exit(owner);

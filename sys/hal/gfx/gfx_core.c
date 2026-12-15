@@ -1,6 +1,7 @@
 #include "kdebug_measure.h"
 #include "gfx_lifecycle.h"
 #include "v2/session.h"
+#include "v2/layer_private.h"
 #include "gfx_present_contract.h"
 #include "sys/input/input_context.h"
 #include "serial_diag.h"
@@ -363,6 +364,7 @@ struct parent_display {
 static void drop_parent(void *saved)
 {
     struct parent_display *image = saved;
+    gfx2_layer_park_drop();
     if (image->packed) {
         struct packed_parent *packed = (struct packed_parent *)image->pixels;
         for (u32 h = 0; h < 2; h++)
@@ -464,7 +466,7 @@ static int capture_parent(void **out)
     } else if (has_scan) {
         rc = provider->session_read_scan(pixels + bytes, bytes);
     }
-    if (rc) {
+    if (rc || (a && gfx2_layer_park(a))) {
         drop_parent(image);
         return OS32_ERR_IO;
     }
@@ -549,6 +551,14 @@ static int restore_raw_parent(struct parent_display *image, int count, const u8 
     return 0;
 }
 
+static int publish_parent(struct gfx2_adapter *a)
+{
+    if (gfx2_layer_unpark(a)) return OS32_ERR_IO;
+    if (!publish_display(APP_ID_SHELL)) return 0;
+    gfx2_adapter_lost(a, 0);
+    return OS32_ERR_IO;
+}
+
 static int restore_packed_parent(struct parent_display *image, struct gfx2_adapter *a)
 {
     int wait_rc = 0;
@@ -595,7 +605,7 @@ static int restore_packed_parent(struct parent_display *image, struct gfx2_adapt
         if (gfx2_commit_bound(b, (GXRect){0, 0, all.w, all.h})) goto failed;
     }
     dirty_queue = image->dirty;
-    if (!publish_display(APP_ID_SHELL)) return 0;
+    return publish_parent(a);
 failed:
     for (u32 h = 0; h < a->heads; h++) {
         gfx2_binding_invalidate(&a->head[h].binding);
@@ -633,8 +643,7 @@ static int restore_parent(void *saved)
     }
     kmemcpy(bb[0], image->pixels, image->bytes);
     dirty_queue = image->dirty;
-    if (!publish_display(APP_ID_SHELL)) return 0;
-    if (!image->has_draw) return OS32_ERR_IO;
+    return publish_parent(a);
 failed_binding:
     gfx2_binding_invalidate(&a->head[0].binding);
     gfx2_binding_release(a, &a->head[0].binding);

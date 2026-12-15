@@ -18414,10 +18414,11 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "専有面の切替・拒否・CUI 復帰で色の順・寸法・sid と資源の返却を照合。300 KiB の取得・返却、製品 CLIENT の sid 世代と未確定画素、明示矩形の転送、native 表のない DRAW の NOSYS、現世代 grant、明示 leave、CUI の復帰と失敗時 rollback、旧 init の予約診断、rebind 失敗時の停止状態、標準4面の親復帰で400行の原点0・399・137と200行の原点137で復帰flip時の SAD/SL・DP/WP・物理行順と両 bank の確定像、未確定 CLIENT・dirty の保持、prev_dirty 空と次の差分転送"
+expect = "起動取消でも親の層を一度復帰。専有面の切替・拒否・CUI 復帰で色の順・寸法・sid と資源の返却を照合。300 KiB の取得・返却、製品 CLIENT の sid 世代と未確定画素、明示矩形の転送、native 表のない DRAW の NOSYS、現世代 grant、明示 leave、CUI の復帰と失敗時 rollback、旧 init の予約診断、rebind 失敗時の停止状態、標準4面の親復帰で400行の原点0・399・137と200行の原点137で復帰flip時の SAD/SL・DP/WP・物理行順と両 bank の確定像、未確定 CLIENT・dirty の保持、prev_dirty 空と次の差分転送"
 limits = "ホストの試験用 provider と qemu-user で検査する。実表示はゲストで照合する。"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_cancel_no_unpark", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "if (gfx2_layer_unpark(a))", new = "if (0)", fail = "FAIL child start rollback" },
   { id = "gfx2_cui_keeps_draw_context", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core_shutdown.inc", old = "for (u32 h = 0; h < a0->heads; h++) gfx2_binding_release(a0, &a0->head[h].binding);", new = "(void)a0;", fail = "CUI leave retires DRAW and returns dirty and context" },
   { id = "gfx2_modeset_skips_palette_restore", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_bind.c", old = "if (changing) rc = gfx2_restore_palette16(a, (const u8 *)colors);", new = "if (changing) rc = 0;", fail = "restore RGB444 before regeneration" },
   { id = "gfx2_modeset_keeps_old_draw", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_bind.c", old = "    gfx2_binding_invalidate(old);\n    gfx2_binding_release(a, old);\n    if (changing", new = "    (void)old;\n    gfx2_binding_release(a, old);\n    if (changing", fail = "mode_set retires old DISPLAY CLIENT DRAW" },
@@ -18432,14 +18433,14 @@ mutations = [
   { id = "gfx2_claim_reports_no_declaration", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "Error: gfx_init without GFX reservation", new = "Error: gfx_init without GFX declaration -> kill app", fail = "FAIL declared child reports missing reservation" },
   { id = "gfx2_session_heap_limit", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "if (!pgalloc_alloc_n_owner(LEDGER_OWNER_KERNEL, pages,", new = "if (bytes > 192u * 1024u || !pgalloc_alloc_n_owner(LEDGER_OWNER_KERNEL, pages,", fail = "FAIL 300 KiB parent snapshot" },
   { id = "gfx2_session_public_present", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "\n    if (gfx_present_restore()) return OS32_ERR_IO;", new = "\n    gfx_present();", fail = "FAIL parent scan, draw and grant restoration" },
-  { id = "gfx2_session_current_grant", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "if (!publish_display(APP_ID_SHELL)) return 0;\n    if (!image->has_draw)", new = "if (!publish_display(appslot_gfx_owner())) return 0;\n    if (!image->has_draw)", fail = "FAIL OF parent grant on current adapter generation" },
+  { id = "gfx2_session_current_grant", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "if (!publish_display(APP_ID_SHELL)) return 0;", new = "if (!publish_display(appslot_gfx_owner())) return 0;", fail = "FAIL OF parent grant on current adapter generation" },
   { id = "gfx2_session_stop_cui", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "if (!gfx_started || display_provider_console_owns_scanout()) return 0;", new = "if (!gfx_started) return 0;", fail = "FAIL CUI scanout survives shell exit" },
   { id = "gfx2_session_recursive_cui", config = "pc98", when = "after_build", replace = "sys/platform/powermac/console_text.c", old = "pm_text_was_up = 0;\n    gfx_init();", new = "gfx_init();", fail = "FAIL OF console fallback runs once" },
   { id = "gfx2_session_leave_alias", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "int rc = v1_bridge_retire(a);", new = "int rc = 0;", fail = "FAIL child grant closed at leave" },
   { id = "gfx2_session_leave_grant", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "    appslot_gfx_access(0);\n    display_provider_raster_reset();\n    int rc = v1_bridge_retire(a);", new = "    display_provider_raster_reset();\n    int rc = v1_bridge_retire(a);", fail = "FAIL child grant closed at leave" },
   { id = "gfx2_session_busy_after_io", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/session.c", old = "if (rc) ops->console();\n    /* The snapshot", new = "if (rc) { ops->console(); return rc; }\n    /* The snapshot", fail = "FAIL failed session releases detached snapshot" },
   { id = "gfx2_session_restore_bind", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "if (start_display(image->legacy200) ||", new = "if ((start_display(image->legacy200), 0) ||", fail = "FAIL restore bind failure" },
-  { id = "gfx2_session_restore_grant_io", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "if (!publish_display(APP_ID_SHELL)) return 0;\n    if (!image->has_draw)", new = "(void)publish_display(APP_ID_SHELL); return 0;\n    if (!image->has_draw)", fail = "FAIL OF restore grant failure" },
+  { id = "gfx2_session_restore_grant_io", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "if (!publish_display(APP_ID_SHELL)) return 0;", new = "(void)publish_display(APP_ID_SHELL); return 0;", fail = "FAIL OF restore grant failure" },
   { id = "gfx2_session_restore_present_io", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "\n    if (gfx_present_restore()) return OS32_ERR_IO;", new = "\n    (void)gfx_present_restore();", fail = "FAIL physical restore failure" },
   { id = "gfx2_session_rollback_skip", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/session.c", old = "if (ops->restore(image)) {", new = "if (0) {", fail = "FAIL child start rollback" },
   { id = "gfx2_session_reuses_reservation", config = "pc98", when = "after_build", replace = "sys/kern/exec/appslot.c", old = "handoff.child = 0;\n    return 1;", new = "return 1;", fail = "FAIL 300 KiB parent snapshot" },
@@ -20297,10 +20298,11 @@ sources = ["sys/hal/gfx/v2/reserved_caps.c", "sys/hal/gfx/v2/overlay.c", "sys/ha
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "全15組の能力、照会、SET、OFF、待ちの優先、解決回数、部分表示と返却、動画上端をまたぐ DRAW の front・B と OFF 後の front、復旧後の入力面の STALE を確認する。"
+expect = "同じ sid の保管と復帰で snapshot と clip と返却を照合。全15組の能力、照会、SET、OFF、待ちの優先、解決回数、部分表示と返却、動画上端をまたぐ DRAW の front・B と OFF 後の front、復旧後の入力面の STALE を確認する。"
 limits = "模型の表示装置で HAL を通す。実機の停止確認は含まない。"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_park_free_snapshot", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/layer_head.c", old = "parked[i] = (struct parked_layers){h->overlay", new = "drop_current(h);\n        parked[i] = (struct parked_layers){h->overlay", fail = "FAIL overlay contract" },
   { id = "gfx2_overlay_band", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/layer_present.c", old = "if (hit(&h->current[0], GFX2_HOW_SW, y, end)) end = h->current[0].box.y;", new = "(void)y;", fail = "FAIL overlay contract" },
   { id = "gfx2_overlay_texture", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/overlay.c", old = "a->provider->overlay_hw : 0", new = "a->provider->overlay_hw | 1 : 0", fail = "FAIL overlay contract" },
   { id = "gfx2_overlay_last", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_plan.c", old = "if (s->gen != f->p[i].gen)", new = "if (i + 1 < out->n && s->gen != f->p[i].gen)", fail = "FAIL overlay contract" },
@@ -22015,7 +22017,8 @@ ppc_seconds = { powermac = 30 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "製品接続後の受入" }
 subsystem = "gfx"
 level = "L2"
-sources = ["tests/support/fixtures/gfx2/overlay_row.h", "sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video.h", "sys/hal/gfx/v2/video_snapshot.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_sample.c",
+sources = ["sys/hal/gfx/v2/cursor_layer.c", "sys/kern/exec/shell_service.c", "sys/kern/exec/shell_service.h",
+  "tests/support/fixtures/gfx2/overlay_row.h", "sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video.h", "sys/hal/gfx/v2/video_snapshot.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_sample.c",
   "sys/hal/gfx/v2/layer_direct.c",
   "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/cursor_blend.c", "sys/hal/gfx/v2/layer_private.h",
   "lib/divdi3.c",
@@ -22202,10 +22205,14 @@ sources = ["tests/support/fixtures/gfx2/overlay_row.h", "sys/hal/gfx/v2/overlay.
 environment = "linux-ppc-cross"
 arch = { ppc = ["powermac"] }
 needs = []
-expect = "製品の enter・submit・present・切替・復帰を通し、論理番号・物理画素・色・参照・世代を照合"
+expect = "通常終了・STOP で grant 前の両層と owner、復帰後の矢印と終了時の回収、bind 確保不足での返却を照合。製品の enter・submit・present・切替・復帰を通し、論理番号・物理画素・色・参照・世代を照合"
 limits = "host の RAM 上の引渡しと CPU。鍵 COPY の通常 S の pitch は製品が返す値。WM と SDK・実画面は別段"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_park_skip_owner", config = "powermac", when = "after_build", replace = "sys/hal/gfx/v2/layer_head.c", old = "h->cursor_owner = p->cursor_owner;", new = "h->cursor_owner = 0;", fail = "layers before grant" },
+  { id = "gfx2_park_skip_drop", config = "powermac", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "    gfx2_layer_park_drop();", new = "    (void)saved;", fail = "drop parked images" },
+  { id = "gfx2_park_grant_first", config = "powermac", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "if (gfx2_layer_unpark(a)) return OS32_ERR_IO;", new = "if (!publish_display(APP_ID_SHELL)) return gfx2_layer_unpark(a);", fail = "layers before grant" },
+  { id = "gfx2_park_child_image", config = "powermac", when = "after_build", replace = "sys/hal/gfx/v2/layer_head.c", old = "    next->layers = h;", new = "    next->layers = h;\n    h->current[1] = parked[head].current[1];", fail = "empty child layers" },
   { id = "gfxdiag_powermac_owner", config = "powermac", when = "after_build", replace = "sys/hal/gfx/v2/display.c", old = "context(id, head, 1, &a, &caller)", new = "context(id, head, 0, &a, &caller)", fail = "OF foreign present" },
   { id = "gfxdiag_parent_skip", config = "powermac", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_of_session.c", old = "!gfx2_present_draw(0,0,1,2,1,1) &&", new = "1 &&", fail = "partial word" },
   { id = "gfxdiag_parent_full", config = "powermac", when = "after_build", replace = "tests/support/fixtures/gfx2/gfx2_of_session.c", old = "!gfx2_present_draw(0,0,1,2,1,1) &&", new = "!gfx2_present_draw(0,0,0,0,W,H) &&", fail = "partial word" },
