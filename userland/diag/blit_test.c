@@ -21,8 +21,9 @@ int main(int argc, char **argv, KernelAPI *api)
 
     GFX2_SessionInfo si;
     u32 sid;
-    int a, n = api->gfx2_adapter_count();
+    int a, n;
     if (gfx2_draw_enter(0, &g)) return 1;
+    n = api->gfx2_adapter_count();
     for (a = 0; a < n; a++)
         if (!api->gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &sid)) break;
     if (a >= n || api->gfx2_session_info(a, &si) || gfx2_draw_screen(g, &screen)) {

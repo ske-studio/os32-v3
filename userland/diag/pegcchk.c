@@ -57,17 +57,22 @@ int main(int argc, char **argv, KernelAPI *api)
     if (secs < 1) secs = 1;
     if (secs > 30) secs = 30;
 
-    int a, n = api->gfx2_adapter_count();
+    int a, n;
+    if (gfx2_draw_enter(0, &g)) return 1;
+    n = api->gfx2_adapter_count();
     for (a = 0; a < n; a++)
         if (!api->gfx2_adapter_info(a, &info) && (info.flags & GFX2_AF_ACTIVE)) break;
-    if (a >= n) return 1;
+    if (a >= n) {
+        gfx2_draw_close(g);
+        return 1;
+    }
     if (strcmp(info.driver, "pegc")) {
+        if (gfx2_draw_close(g)) return 1;
         printf("pegcchk: SKIP backend is %s, not pegc (gfxmode pegc, then reset)\n", info.driver);
         return 2;
     }
 
     printf("pegcchk: entering 640x480 for %d s\n", secs);
-    if (gfx2_draw_enter(0, &g)) return 1;
     if (api->gfx2_head_info(a, 0, &head) || gfx2_draw_screen(g, &screen)) {
         gfx2_draw_close(g);
         return 1;

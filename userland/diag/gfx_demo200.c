@@ -59,8 +59,7 @@ static int build_assets(void)
                  gfx2_draw_fill(surf, (GXRect){4, 7, 8, 1}, INDEX(15)) ||
                  gfx2_draw_fill(surf, (GXRect){7, 4, 1, 8}, INDEX(15)) ||
                  gfx2_draw_sprite_create(g, surf, INDEX(0), &entities[i].spr);
-        gfx2_draw_free(surf);
-        if (rc) return 1;
+        if (gfx2_draw_free(surf) || rc) return 1;
     }
     return 0;
 }
@@ -70,14 +69,14 @@ static int setup_scene(void)
 {
     int i;
 
-    gfx2_draw_fill(screen, (GXRect){0, 0, 640, 200}, INDEX(0));
+    if (gfx2_draw_fill(screen, (GXRect){0, 0, 640, 200}, INDEX(0))) return 1;
 
     /* ステージ枠 */
-    gfx2_draw_fill(screen, (GXRect){STAGE_X - 1, STAGE_Y - 1, STAGE_W + 2, 1}, INDEX(7));
-    gfx2_draw_fill(screen, (GXRect){STAGE_X - 1, STAGE_Y + STAGE_H, STAGE_W + 2, 1}, INDEX(7));
-    gfx2_draw_fill(screen, (GXRect){STAGE_X - 1, STAGE_Y - 1, 1, STAGE_H + 2}, INDEX(7));
-    gfx2_draw_fill(screen, (GXRect){STAGE_X + STAGE_W, STAGE_Y - 1, 1, STAGE_H + 2}, INDEX(7));
-    gfx2_draw_kcg_utf8(screen, STAGE_X, 2, "640x200 Mode - Sprite Test", 1, INDEX(14), &INDEX(0));
+    if (gfx2_draw_fill(screen, (GXRect){STAGE_X - 1, STAGE_Y - 1, STAGE_W + 2, 1}, INDEX(7))) return 1;
+    if (gfx2_draw_fill(screen, (GXRect){STAGE_X - 1, STAGE_Y + STAGE_H, STAGE_W + 2, 1}, INDEX(7))) return 1;
+    if (gfx2_draw_fill(screen, (GXRect){STAGE_X - 1, STAGE_Y - 1, 1, STAGE_H + 2}, INDEX(7))) return 1;
+    if (gfx2_draw_fill(screen, (GXRect){STAGE_X + STAGE_W, STAGE_Y - 1, 1, STAGE_H + 2}, INDEX(7))) return 1;
+    if (gfx2_draw_kcg_utf8(screen, STAGE_X, 2, "640x200 Mode - Sprite Test", 1, INDEX(14), &INDEX(0)) < 0) return 1;
 
     /* 初回のVRAM転送 */
     if (gfx2_draw_present_200(g, screen)) return 1;
@@ -95,7 +94,7 @@ static int setup_scene(void)
 }
 
 /* ======== メインループ ======== */
-void main(int argc, char **argv, KernelAPI *api)
+int main(int argc, char **argv, KernelAPI *api)
 {
     int fps, fps_frames;
     u32 last_tick, fps_tick;
@@ -104,7 +103,8 @@ void main(int argc, char **argv, KernelAPI *api)
     (void)argc; (void)argv;
 
     /* 200ラインモードで初期化 */
-    if (gfx2_draw_enter_200(&g, &screen)) return;
+    int status = 1;
+    if (gfx2_draw_enter_200(&g, &screen)) return 1;
     api->kcg_init();
     if (build_assets()) goto done;
     if (setup_scene()) goto done;
@@ -120,7 +120,7 @@ void main(int argc, char **argv, KernelAPI *api)
 
         /* ESCキーで終了 */
         while ((ch = api->kbd_trygetchar()) >= 0) {
-            if (ch == 0x1B) goto done;
+            if (ch == 0x1B) { status = 0; goto done; }
         }
 
         /* 背景復旧 */
@@ -156,9 +156,9 @@ void main(int argc, char **argv, KernelAPI *api)
             fps_tick = api->get_tick();
 
             /* FPS表示 */
-            gfx2_draw_fill(screen, (GXRect){STAGE_X, STAGE_H + STAGE_Y + 4, 100, 12}, INDEX(0));
+            if (gfx2_draw_fill(screen, (GXRect){STAGE_X, STAGE_H + STAGE_Y + 4, 100, 12}, INDEX(0))) goto done;
             sprintf(fps_buf, "FPS: %d", fps);
-            gfx2_draw_kcg_utf8(screen, STAGE_X, STAGE_H + STAGE_Y + 4, fps_buf, 1, INDEX(10), &INDEX(0));
+            if (gfx2_draw_kcg_utf8(screen, STAGE_X, STAGE_H + STAGE_Y + 4, fps_buf, 1, INDEX(10), &INDEX(0)) < 0) goto done;
             if (gfx2_draw_present_200(g, screen)) goto done;
         }
 
@@ -172,11 +172,12 @@ void main(int argc, char **argv, KernelAPI *api)
 done:
     api->kprintf(ATTR_WHITE, "[DBG] goto done reached\r\n");
     for (int i = 0; i < N_ENTITIES; i++)
-        if (entities[i].spr) gfx2_draw_sprite_free(entities[i].spr);
-    gfx2_draw_free(screen);
-    gfx2_draw_close(g);
+        if (entities[i].spr && gfx2_draw_sprite_free(entities[i].spr)) status = 1;
+    if (gfx2_draw_free(screen)) status = 1;
+    if (gfx2_draw_close(g)) status = 1;
     api->kprintf(ATTR_WHITE, "[DBG] gfx2_draw_close done\r\n");
     api->tvram_clear();
     api->kprintf(ATTR_WHITE, "[DBG] tvram_clear done\r\n");
     api->kprintf(ATTR_WHITE, "[DBG] returning from main\r\n");
+    return status;
 }

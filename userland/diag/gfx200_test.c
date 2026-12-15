@@ -25,50 +25,53 @@ static const u8 pal16[16][3] = {
 /* ======================================================================== */
 /*  カラーバーテスト: 16色のカラーバーを描画                                 */
 /* ======================================================================== */
-static void test_color_bars(void)
+static int test_color_bars(void)
 {
     int i;
     int bar_w = 640 / 16;  /* 各バー 40px */
 
     for (i = 0; i < 16; i++) {
-        gfx2_draw_fill(screen, (GXRect){i * bar_w, 0, bar_w, 50}, INDEX((u8)i));
+        if (gfx2_draw_fill(screen, (GXRect){i * bar_w, 0, bar_w, 50}, INDEX((u8)i))) return 1;
     }
+    return 0;
 }
 
 /* ======================================================================== */
 /*  矩形・ライン描画テスト                                                  */
 /* ======================================================================== */
-static void test_primitives(void)
+static int test_primitives(void)
 {
     int i;
 
     /* 外枠 */
-    gfx2_draw_fill(screen, (GXRect){0, 0, 640, 1}, INDEX(7));
-    gfx2_draw_fill(screen, (GXRect){0, 199, 640, 1}, INDEX(7));
-    gfx2_draw_fill(screen, (GXRect){0, 0, 1, 200}, INDEX(7));
-    gfx2_draw_fill(screen, (GXRect){639, 0, 1, 200}, INDEX(7));
+    if (gfx2_draw_fill(screen, (GXRect){0, 0, 640, 1}, INDEX(7))) return 1;
+    if (gfx2_draw_fill(screen, (GXRect){0, 199, 640, 1}, INDEX(7))) return 1;
+    if (gfx2_draw_fill(screen, (GXRect){0, 0, 1, 200}, INDEX(7))) return 1;
+    if (gfx2_draw_fill(screen, (GXRect){639, 0, 1, 200}, INDEX(7))) return 1;
 
     /* 矩形 */
-    gfx2_draw_fill(screen, (GXRect){10, 60, 100, 60}, INDEX(8));   /* 赤 */
-    gfx2_draw_fill(screen, (GXRect){120, 60, 100, 60}, INDEX(11));  /* 緑 */
-    gfx2_draw_fill(screen, (GXRect){230, 60, 100, 60}, INDEX(12));  /* 水色 */
-    gfx2_draw_fill(screen, (GXRect){340, 60, 100, 60}, INDEX(10));  /* 黄 */
-    gfx2_draw_fill(screen, (GXRect){450, 60, 100, 60}, INDEX(13));  /* 青 */
-    gfx2_draw_fill(screen, (GXRect){560, 60, 70, 60}, INDEX(14));   /* 紫 */
+    if (gfx2_draw_fill(screen, (GXRect){10, 60, 100, 60}, INDEX(8))) return 1;   /* 赤 */
+    if (gfx2_draw_fill(screen, (GXRect){120, 60, 100, 60}, INDEX(11))) return 1;  /* 緑 */
+    if (gfx2_draw_fill(screen, (GXRect){230, 60, 100, 60}, INDEX(12))) return 1;  /* 水色 */
+    if (gfx2_draw_fill(screen, (GXRect){340, 60, 100, 60}, INDEX(10))) return 1;  /* 黄 */
+    if (gfx2_draw_fill(screen, (GXRect){450, 60, 100, 60}, INDEX(13))) return 1;  /* 青 */
+    if (gfx2_draw_fill(screen, (GXRect){560, 60, 70, 60}, INDEX(14))) return 1;   /* 紫 */
 
     /* 斜めライン */
     for (i = 0; i < 10; i++) {
-        gfx2_draw_line(screen, 0, 130 + i * 7, 639, 130 + i * 3, INDEX(1 + i % 15));
+        if (gfx2_draw_line(screen, 0, 130 + i * 7, 639, 130 + i * 3, INDEX(1 + i % 15))) return 1;
     }
+    return 0;
 }
 
 /* ======================================================================== */
 /*  テキスト描画テスト                                                      */
 /* ======================================================================== */
-static void test_text(void)
+static int test_text(void)
 {
-    gfx2_draw_kcg_utf8(screen, 10, 180, "640x200 LINE MODE TEST", 1, INDEX(7), &INDEX(0));
-    gfx2_draw_kcg_utf8(screen, 400, 180, "Press any key...", 1, INDEX(6), &INDEX(0));
+    if (gfx2_draw_kcg_utf8(screen, 10, 180, "640x200 LINE MODE TEST", 1, INDEX(7), &INDEX(0)) < 0) return 1;
+    if (gfx2_draw_kcg_utf8(screen, 400, 180, "Press any key...", 1, INDEX(6), &INDEX(0)) < 0) return 1;
+    return 0;
 }
 
 /* ======================================================================== */
@@ -89,16 +92,16 @@ static int test_fps_benchmark(void)
     running = 1;
 
     /* 背景をクリア */
-    gfx2_draw_fill(screen, (GXRect){0, 0, 640, 200}, INDEX(0));
+    if (gfx2_draw_fill(screen, (GXRect){0, 0, 640, 200}, INDEX(0))) return 1;
 
     while (running) {
         int key;
 
         /* 背景 */
-        gfx2_draw_fill(screen, (GXRect){0, 0, 640, 200}, INDEX(1));
+        if (gfx2_draw_fill(screen, (GXRect){0, 0, 640, 200}, INDEX(1))) return 1;
 
         /* 移動するバー */
-        gfx2_draw_fill(screen, (GXRect){x, 30, 80, 140}, INDEX(10));
+        if (gfx2_draw_fill(screen, (GXRect){x, 30, 80, 140}, INDEX(10))) return 1;
 
         x += dx;
         if (x + 80 >= 640 || x <= 0) dx = -dx;
@@ -124,7 +127,7 @@ static int test_fps_benchmark(void)
                 buf[5] = '0' + fps;
                 buf[6] = '\0';
             }
-            gfx2_draw_kcg_utf8(screen, 10, 5, buf, 2, INDEX(7), &INDEX(1));
+            if (gfx2_draw_kcg_utf8(screen, 10, 5, buf, 2, INDEX(7), &INDEX(1)) < 0) return 1;
         }
 
         /* キャンバス転送 */
@@ -151,7 +154,7 @@ static int test_fps_benchmark(void)
 /* ======================================================================== */
 /*  メイン                                                                  */
 /* ======================================================================== */
-void __cdecl main(int argc, char **argv, KernelAPI *kapi)
+int __cdecl main(int argc, char **argv, KernelAPI *kapi)
 {
     int i;
 
@@ -163,7 +166,7 @@ void __cdecl main(int argc, char **argv, KernelAPI *kapi)
     api->kprintf(ATTR_WHITE, "Initializing 640x200 mode...\r\n");
 
     /* 200ラインモードで初期化 */
-    if (gfx2_draw_enter_200(&g, &screen)) return;
+    if (gfx2_draw_enter_200(&g, &screen)) return 1;
     api->kprintf(ATTR_GREEN, "Canvas: 640x200\r\n");
     api->kcg_init();
     u32 rgb[16];
@@ -173,10 +176,10 @@ void __cdecl main(int argc, char **argv, KernelAPI *kapi)
     if (rc) goto done;
 
     /* テスト描画 */
-    gfx2_draw_fill(screen, (GXRect){0, 0, 640, 200}, INDEX(0));
-    test_color_bars();
-    test_primitives();
-    test_text();
+    if (gfx2_draw_fill(screen, (GXRect){0, 0, 640, 200}, INDEX(0))) { rc = 1; goto done; }
+    if (test_color_bars()) { rc = 1; goto done; }
+    if (test_primitives()) { rc = 1; goto done; }
+    if (test_text()) { rc = 1; goto done; }
 
     /* VRAM転送 */
     if ((rc = gfx2_draw_present_200(g, screen))) goto done;
@@ -188,10 +191,11 @@ void __cdecl main(int argc, char **argv, KernelAPI *kapi)
     rc = test_fps_benchmark();
 
 done:
-    gfx2_draw_free(screen);
-    gfx2_draw_close(g);
+    if (gfx2_draw_free(screen) && !rc) rc = 1;
+    if (gfx2_draw_close(g) && !rc) rc = 1;
     api->tvram_clear();
 
-    if (rc) { api->kprintf(ATTR_RED, "GX error %d\r\n", rc); return; }
+    if (rc) { api->kprintf(ATTR_RED, "GX error %d\r\n", rc); return 1; }
     api->kprintf(ATTR_GREEN, "GFX 200-line mode test completed.\r\n");
+    return 0;
 }

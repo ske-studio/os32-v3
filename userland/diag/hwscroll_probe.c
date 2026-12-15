@@ -32,23 +32,24 @@ static int pause_at(int height, int step, int lines, int offset,
     }
 }
 
-static void draw_rows(int height)
+static int draw_rows(int height)
 {
     int y, bit;
     for (y = 0; y < height; y++) {
-        gfx2_draw_fill(screen, (GXRect){0, y, 640, 1}, INDEX((u8)(1 + y % 15)));
+        if (gfx2_draw_fill(screen, (GXRect){0, y, 640, 1}, INDEX((u8)(1 + y % 15)))) return -1;
         for (bit = 0; bit < 9; bit++) {
-            gfx2_draw_fill(screen, (GXRect){32 + bit * 32, y, 32, 1}, INDEX((y & (1 << (8 - bit))) ? 15 : 0));
+            if (gfx2_draw_fill(screen, (GXRect){32 + bit * 32, y, 32, 1}, INDEX((y & (1 << (8 - bit))) ? 15 : 0))) return -1;
         }
-        gfx2_draw_fill(screen, (GXRect){0, y, 8, 1}, INDEX((y & 1) ? 15 : 0));
-        gfx2_draw_fill(screen, (GXRect){632, y, 8, 1}, INDEX((y & 1) ? 0 : 15));
+        if (gfx2_draw_fill(screen, (GXRect){0, y, 8, 1}, INDEX((y & 1) ? 15 : 0))) return -1;
+        if (gfx2_draw_fill(screen, (GXRect){632, y, 8, 1}, INDEX((y & 1) ? 0 : 15))) return -1;
 
     }
     for (y = 0; y + 16 <= height; y += 16) {
         char number[12];
         snprintf(number, sizeof(number), "row %03d", y);
-        gfx2_draw_kcg_utf8(screen, 352, y, number, 1, INDEX(15), &INDEX(0));
+        if (gfx2_draw_kcg_utf8(screen, 352, y, number, 1, INDEX(15), &INDEX(0)) < 0) return -1;
     }
+    return 0;
 }
 
 static int present(int height)
@@ -63,9 +64,9 @@ static int observe(int height, GXSurface *wrap)
     int i, offset = 0;
     u32 gray[16];
     for (i = 0; i < 16; i++) gray[i] = 0x111111u * i;
-    if (gfx2_draw_palette(g, 0, 16, gray)) return 0;
-    draw_rows(height);
-    if (present(height)) return 0;
+    if (gfx2_draw_palette(g, 0, 16, gray)) return -1;
+    if (draw_rows(height)) return -1;
+    if (present(height)) return -1;
     if (!pause_at(height, 0, 0, 0, "INIT")) return 0;
     for (i = 0; i < 7; i++) {
         int p;
@@ -76,15 +77,15 @@ static int observe(int height, GXSurface *wrap)
             if (gfx2_draw_copy(wrap, top, screen, top, NULL) ||
                 gfx2_draw_copy(screen, (GXRect){0, 0, 640, rest.h}, screen, rest, NULL) ||
                 gfx2_draw_copy(screen, (GXRect){0, rest.h, 640, delta}, wrap, top, NULL) ||
-                present(height)) return 0;
+                present(height)) return -1;
         }
         offset = (offset + delta) % height;
         if (!pause_at(height, i + 1, values[i], offset, "CALL")) return 0;
         for (p = 1; p <= 2; p++) {
             /* A small changed marker forces a dirty present, hence a flip
              * on the planar backend. Keep the row code and edges intact. */
-            gfx2_draw_fill(screen, (GXRect){560, 32, 48, 16}, INDEX((u8)(p == 1 ? 15 : 4)));
-            if (present(height)) return 0;
+            if (gfx2_draw_fill(screen, (GXRect){560, 32, 48, 16}, INDEX((u8)(p == 1 ? 15 : 4)))) return -1;
+            if (present(height)) return -1;
             if (!pause_at(height, i + 1, values[i], offset,
                           p == 1 ? "PRESENT1" : "PRESENT2")) return 0;
         }
@@ -95,11 +96,11 @@ static int observe(int height, GXSurface *wrap)
 static int probe_mode(int height)
 {
     GXSurface *wrap;
-    int next = 0;
+    int next = -1;
     if (height == 200) {
-        if (gfx2_draw_enter_200(&g, &screen)) return 0;
+        if (gfx2_draw_enter_200(&g, &screen)) return -1;
     } else {
-        if (gfx2_draw_enter(0, &g)) return 0;
+        if (gfx2_draw_enter(0, &g)) return -1;
         GFX2_HeadInfo head;
         int a, n = api->gfx2_adapter_count();
         u32 sid;
@@ -110,20 +111,22 @@ static int probe_mode(int height)
     }
     if (!gfx2_draw_create(g, 640, height, GFX2_FMT_INDEX8, GX_USAGE_CPU, &wrap)) {
         next = observe(height, wrap);
-        gfx2_draw_free(wrap);
+        if (gfx2_draw_free(wrap)) next = -1;
     }
-    if (height == 200) gfx2_draw_free(screen);
+    if (height == 200 && gfx2_draw_free(screen)) next = -1;
 done:
-    return !gfx2_draw_close(g) && next;
+    return gfx2_draw_close(g) ? -1 : next;
 }
 
-void __cdecl main(int argc, char **argv, KernelAPI *kapi)
+int __cdecl main(int argc, char **argv, KernelAPI *kapi)
 {
     (void)argc;
     (void)argv;
     api = kapi;
     api->kcg_init();
-    if (probe_mode(200)) (void)probe_mode(400);
+    int next = probe_mode(200);
+    if (next > 0) next = probe_mode(400);
     api->tvram_clear();
     api->kprintf(ATTR_WHITE, "hwscroll_probe ended (guest comparison required).\r\n");
+    return next < 0 ? 1 : 0;
 }

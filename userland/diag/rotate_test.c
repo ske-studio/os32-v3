@@ -59,7 +59,7 @@ static void pattern_arrow(Pattern *s)
 }
 
 /* カラフルなストライプ背景 */
-static void draw_background(void)
+static int draw_background(void)
 {
     int y, ci;
     static const u8 stripe_colors[] = {
@@ -69,41 +69,43 @@ static void draw_background(void)
 
     for (y = VP_Y; y < VP_Y + VP_H; y++) {
         ci = ((y - VP_Y) / 8) % num_colors;
-        gfx2_draw_fill(screen, (GXRect){VP_X, y, VP_W, 1}, INDEX(stripe_colors[ci]));
+        if (gfx2_draw_fill(screen, (GXRect){VP_X, y, VP_W, 1}, INDEX(stripe_colors[ci]))) return 1;
     }
 
     /* 中央に大きなグレー矩形 (透過がよく見える目印) */
-    gfx2_draw_fill(screen, (GXRect){VP_X + VP_W / 2 - 40, VP_Y + VP_H / 2 - 40, 80, 80}, INDEX(8));
+    if (gfx2_draw_fill(screen, (GXRect){VP_X + VP_W / 2 - 40, VP_Y + VP_H / 2 - 40, 80, 80}, INDEX(8))) return 1;
+    return 0;
 }
 
 /* FPSバー表示 */
-static void draw_fps(int fps)
+static int draw_fps(int fps)
 {
     int bw;
     u8 c;
     char buf[16];
 
-    gfx2_draw_fill(screen, (GXRect){VP_X, VP_Y + VP_H + 4, VP_W, 12}, INDEX(0));
+    if (gfx2_draw_fill(screen, (GXRect){VP_X, VP_Y + VP_H + 4, VP_W, 12}, INDEX(0))) return 1;
     bw = fps * 5;
     if (bw > VP_W) bw = VP_W;
     if (bw > 0) {
         c = (fps >= 55) ? 10 : (fps >= 30) ? 14 : 12;
-        gfx2_draw_fill(screen, (GXRect){VP_X, VP_Y + VP_H + 4, bw, 8}, INDEX(c));
+        if (gfx2_draw_fill(screen, (GXRect){VP_X, VP_Y + VP_H + 4, bw, 8}, INDEX(c))) return 1;
     }
 
     /* 目盛り */
-    gfx2_draw_fill(screen, (GXRect){VP_X + 150, VP_Y + VP_H + 4, 1, 8}, INDEX(8));
-    gfx2_draw_fill(screen, (GXRect){VP_X + 300, VP_Y + VP_H + 4, 1, 8}, INDEX(7));
+    if (gfx2_draw_fill(screen, (GXRect){VP_X + 150, VP_Y + VP_H + 4, 1, 8}, INDEX(8))) return 1;
+    if (gfx2_draw_fill(screen, (GXRect){VP_X + 300, VP_Y + VP_H + 4, 1, 8}, INDEX(7))) return 1;
 
     sprintf(buf, "%d fps", fps);
-    gfx2_draw_kcg_utf8(screen, VP_X + VP_W + 4, VP_Y + VP_H + 4, buf, 1, INDEX(15), &INDEX(0));
+    if (gfx2_draw_kcg_utf8(screen, VP_X + VP_W + 4, VP_Y + VP_H + 4, buf, 1, INDEX(15), &INDEX(0)) < 0) return 1;
+    return 0;
 }
 
 /* ======================================================================== */
 /*  メイン                                                                  */
 /* ======================================================================== */
 
-void main(int argc, char **argv, KernelAPI *api)
+int main(int argc, char **argv, KernelAPI *api)
 {
     u32 last_tick, fps_tick;
     int fps, fps_frames;
@@ -114,7 +116,8 @@ void main(int argc, char **argv, KernelAPI *api)
     api->kprintf(ATTR_WHITE,
         "rotate_test: 8.8fp rotation test (any key to exit)\r\n");
 
-    if (gfx2_draw_enter(0, &g)) return;
+    int status = 1;
+    if (gfx2_draw_enter(0, &g)) return 1;
     if (gfx2_draw_screen(g, &screen)) goto done;
     api->kcg_init();
 
@@ -129,14 +132,14 @@ void main(int argc, char **argv, KernelAPI *api)
     spr_y = VP_Y + VP_H / 2;
 
     /* 画面初期化 */
-    gfx2_draw_fill(screen, (GXRect){0, 0, 640, 400}, INDEX(0));
-    gfx2_draw_fill(screen, (GXRect){VP_X - 1, VP_Y - 1, VP_W + 2, 1}, INDEX(7));
-    gfx2_draw_fill(screen, (GXRect){VP_X - 1, VP_Y + VP_H, VP_W + 2, 1}, INDEX(7));
-    gfx2_draw_fill(screen, (GXRect){VP_X - 1, VP_Y - 1, 1, VP_H + 2}, INDEX(7));
-    gfx2_draw_fill(screen, (GXRect){VP_X + VP_W, VP_Y - 1, 1, VP_H + 2}, INDEX(7));
-    draw_background();
-    gfx2_draw_kcg_utf8(screen, VP_X, VP_Y - 16,
-                  "gfx_blit_rotated 8.8fp Test", 1, INDEX(15), &INDEX(0));
+    if (gfx2_draw_fill(screen, (GXRect){0, 0, 640, 400}, INDEX(0))) goto done;
+    if (gfx2_draw_fill(screen, (GXRect){VP_X - 1, VP_Y - 1, VP_W + 2, 1}, INDEX(7))) goto done;
+    if (gfx2_draw_fill(screen, (GXRect){VP_X - 1, VP_Y + VP_H, VP_W + 2, 1}, INDEX(7))) goto done;
+    if (gfx2_draw_fill(screen, (GXRect){VP_X - 1, VP_Y - 1, 1, VP_H + 2}, INDEX(7))) goto done;
+    if (gfx2_draw_fill(screen, (GXRect){VP_X + VP_W, VP_Y - 1, 1, VP_H + 2}, INDEX(7))) goto done;
+    if (draw_background()) goto done;
+    if (gfx2_draw_kcg_utf8(screen, VP_X, VP_Y - 16,
+                  "gfx_blit_rotated 8.8fp Test", 1, INDEX(15), &INDEX(0)) < 0) goto done;
 
     /* 初回描画 */
     GXRect bounds = {spr_x - SPR_SZ / 2, spr_y - SPR_SZ / 2, SPR_SZ, SPR_SZ};
@@ -176,7 +179,7 @@ void main(int argc, char **argv, KernelAPI *api)
             fps = fps_frames;
             fps_frames = 0;
             fps_tick = api->get_tick();
-            draw_fps(fps);
+            if (draw_fps(fps)) goto done;
         }
 
         if (gfx2_draw_present(g, NULL)) goto done;
@@ -188,9 +191,11 @@ void main(int argc, char **argv, KernelAPI *api)
         last_tick = api->get_tick();
     }
 
-    gfx2_draw_fill(screen, (GXRect){0, 0, 640, 400}, INDEX(0));
+    if (gfx2_draw_fill(screen, (GXRect){0, 0, 640, 400}, INDEX(0))) goto done;
     if (gfx2_draw_present(g, NULL)) goto done;
+    status = 0;
 done:
-    gfx2_draw_close(g);
+    if (gfx2_draw_close(g)) status = 1;
     api->kprintf(ATTR_WHITE, "rotate_test exited.\r\n");
+    return status;
 }

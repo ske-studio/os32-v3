@@ -140,7 +140,7 @@ static void pattern_diamond(Pattern *s, u8 color)
 }
 
 /* ---- 背景描画 (カラフルな横ストライプ + 矩形) ---- */
-static void draw_background(void)
+static int draw_background(void)
 {
     int y;
     static const u8 stripe_colors[] = {1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14};
@@ -149,45 +149,47 @@ static void draw_background(void)
     /* ビューポート内をストライプで塗る */
     for (y = VP_Y; y < VP_Y + VP_H; y++) {
         int ci = ((y - VP_Y) / 8) % num_colors;
-        gfx2_draw_fill(screen, (GXRect){VP_X, y, VP_W, 1}, INDEX(stripe_colors[ci]));
+        if (gfx2_draw_fill(screen, (GXRect){VP_X, y, VP_W, 1}, INDEX(stripe_colors[ci]))) return 1;
     }
 
     /* 中央に大きな白矩形 (透過がよく見える目印) */
-    gfx2_draw_fill(screen, (GXRect){VP_X + VP_W / 2 - 40, VP_Y + VP_H / 2 - 40, 80, 80}, INDEX(15));
+    if (gfx2_draw_fill(screen, (GXRect){VP_X + VP_W / 2 - 40, VP_Y + VP_H / 2 - 40, 80, 80}, INDEX(15))) return 1;
 
     /* 角に小さな色付き矩形 */
-    gfx2_draw_fill(screen, (GXRect){VP_X + 8, VP_Y + 8, 32, 32}, INDEX(7));
-    gfx2_draw_fill(screen, (GXRect){VP_X + VP_W - 40, VP_Y + 8, 32, 32}, INDEX(10));
-    gfx2_draw_fill(screen, (GXRect){VP_X + 8, VP_Y + VP_H - 40, 32, 32}, INDEX(12));
-    gfx2_draw_fill(screen, (GXRect){VP_X + VP_W - 40, VP_Y + VP_H - 40, 32, 32}, INDEX(14));
+    if (gfx2_draw_fill(screen, (GXRect){VP_X + 8, VP_Y + 8, 32, 32}, INDEX(7))) return 1;
+    if (gfx2_draw_fill(screen, (GXRect){VP_X + VP_W - 40, VP_Y + 8, 32, 32}, INDEX(10))) return 1;
+    if (gfx2_draw_fill(screen, (GXRect){VP_X + 8, VP_Y + VP_H - 40, 32, 32}, INDEX(12))) return 1;
+    if (gfx2_draw_fill(screen, (GXRect){VP_X + VP_W - 40, VP_Y + VP_H - 40, 32, 32}, INDEX(14))) return 1;
+    return 0;
 }
 
 /* ---- FPSバー描画 ---- */
-static void draw_fps(int fps)
+static int draw_fps(int fps)
 {
     int bw;
     u8 c;
     char buf[16];
 
-    gfx2_draw_fill(screen, (GXRect){VP_X, VP_Y + VP_H + 4, VP_W, 12}, INDEX(0));
+    if (gfx2_draw_fill(screen, (GXRect){VP_X, VP_Y + VP_H + 4, VP_W, 12}, INDEX(0))) return 1;
     bw = fps * 5;
     if (bw > VP_W) bw = VP_W;
     if (bw > 0) {
         c = (fps >= 55) ? 10 : (fps >= 30) ? 14 : 12;
-        gfx2_draw_fill(screen, (GXRect){VP_X, VP_Y + VP_H + 4, bw, 8}, INDEX(c));
+        if (gfx2_draw_fill(screen, (GXRect){VP_X, VP_Y + VP_H + 4, bw, 8}, INDEX(c))) return 1;
     }
 
     /* 目盛り */
-    gfx2_draw_fill(screen, (GXRect){VP_X + 150, VP_Y + VP_H + 4, 1, 8}, INDEX(8));
-    gfx2_draw_fill(screen, (GXRect){VP_X + 300, VP_Y + VP_H + 4, 1, 8}, INDEX(7));
+    if (gfx2_draw_fill(screen, (GXRect){VP_X + 150, VP_Y + VP_H + 4, 1, 8}, INDEX(8))) return 1;
+    if (gfx2_draw_fill(screen, (GXRect){VP_X + 300, VP_Y + VP_H + 4, 1, 8}, INDEX(7))) return 1;
 
     /* FPS数値 */
     sprintf(buf, "%d fps", fps);
-    gfx2_draw_kcg_utf8(screen, VP_X + VP_W + 4, VP_Y + VP_H + 4, buf, 1, INDEX(15), &INDEX(0));
+    if (gfx2_draw_kcg_utf8(screen, VP_X + VP_W + 4, VP_Y + VP_H + 4, buf, 1, INDEX(15), &INDEX(0)) < 0) return 1;
+    return 0;
 }
 
 /* ---- メイン ---- */
-void main(int argc, char **argv, KernelAPI *api)
+int main(int argc, char **argv, KernelAPI *api)
 {
     u32 last_tick, fps_tick;
     int fps, fps_frames;
@@ -196,7 +198,8 @@ void main(int argc, char **argv, KernelAPI *api)
     kapi = api;
     api->kprintf(ATTR_WHITE, "blit_test2: visual transparency test (any key to exit)\r\n");
 
-    if (gfx2_draw_enter(0, &g)) return;
+    int status = 1;
+    if (gfx2_draw_enter(0, &g)) return 1;
     if (gfx2_draw_screen(g, &screen)) goto done;
     api->kcg_init();
 
@@ -250,8 +253,7 @@ void main(int argc, char **argv, KernelAPI *api)
         if (gfx2_draw_create(g, s->w, s->h, GFX2_FMT_INDEX8, GX_USAGE_CPU, &image)) goto done;
         int rc = gfx2_draw_put(image, (GXRect){0, 0, s->w, s->h}, s->pixels, s->w);
         if (!rc) rc = gfx2_draw_sprite_create(g, image, INDEX(0), &tiles[i].sprite);
-        gfx2_draw_free(image);
-        if (rc) goto done;
+        if (gfx2_draw_free(image) || rc) goto done;
         /* 8ピクセル境界にアライン (バイト境界高速パスに入るため) */
         tiles[i].x &= ~7;
         tiles[i].old_x = tiles[i].x;
@@ -259,19 +261,19 @@ void main(int argc, char **argv, KernelAPI *api)
     }
 
     /* ---- 初期描画 ---- */
-    gfx2_draw_fill(screen, (GXRect){0, 0, 640, 400}, INDEX(0));
+    if (gfx2_draw_fill(screen, (GXRect){0, 0, 640, 400}, INDEX(0))) goto done;
 
     /* ビューポート枠線 */
-    gfx2_draw_fill(screen, (GXRect){VP_X - 1, VP_Y - 1, VP_W + 2, 1}, INDEX(7));
-    gfx2_draw_fill(screen, (GXRect){VP_X - 1, VP_Y + VP_H, VP_W + 2, 1}, INDEX(7));
-    gfx2_draw_fill(screen, (GXRect){VP_X - 1, VP_Y - 1, 1, VP_H + 2}, INDEX(7));
-    gfx2_draw_fill(screen, (GXRect){VP_X + VP_W, VP_Y - 1, 1, VP_H + 2}, INDEX(7));
+    if (gfx2_draw_fill(screen, (GXRect){VP_X - 1, VP_Y - 1, VP_W + 2, 1}, INDEX(7))) goto done;
+    if (gfx2_draw_fill(screen, (GXRect){VP_X - 1, VP_Y + VP_H, VP_W + 2, 1}, INDEX(7))) goto done;
+    if (gfx2_draw_fill(screen, (GXRect){VP_X - 1, VP_Y - 1, 1, VP_H + 2}, INDEX(7))) goto done;
+    if (gfx2_draw_fill(screen, (GXRect){VP_X + VP_W, VP_Y - 1, 1, VP_H + 2}, INDEX(7))) goto done;
 
     /* 背景 */
-    draw_background();
+    if (draw_background()) goto done;
 
     /* タイトル */
-    gfx2_draw_kcg_utf8(screen, VP_X, VP_Y - 16, "gfx_blit_transparent Visual Test", 1, INDEX(15), &INDEX(0));
+    if (gfx2_draw_kcg_utf8(screen, VP_X, VP_Y - 16, "gfx_blit_transparent Visual Test", 1, INDEX(15), &INDEX(0)) < 0) goto done;
 
     /* 初回の背景退避 + 描画 */
     for (i = 0; i < NUM_TILES; i++) {
@@ -347,7 +349,7 @@ void main(int argc, char **argv, KernelAPI *api)
             fps = fps_frames;
             fps_frames = 0;
             fps_tick = api->get_tick();
-            draw_fps(fps);
+            if (draw_fps(fps)) goto done;
         }
 
         if (gfx2_draw_present(g, NULL)) goto done;
@@ -359,11 +361,13 @@ void main(int argc, char **argv, KernelAPI *api)
         last_tick = api->get_tick();
     }
 
-    gfx2_draw_fill(screen, (GXRect){0, 0, 640, 400}, INDEX(0));
+    if (gfx2_draw_fill(screen, (GXRect){0, 0, 640, 400}, INDEX(0))) goto done;
     if (gfx2_draw_present(g, NULL)) goto done;
+    status = 0;
 done:
     for (i = 0; i < NUM_TILES; i++)
-        if (tiles[i].sprite) gfx2_draw_sprite_free(tiles[i].sprite);
-    gfx2_draw_close(g);
+        if (tiles[i].sprite && gfx2_draw_sprite_free(tiles[i].sprite)) status = 1;
+    if (gfx2_draw_close(g)) status = 1;
     api->kprintf(ATTR_WHITE, "blit_test2 exited.\r\n");
+    return status;
 }
