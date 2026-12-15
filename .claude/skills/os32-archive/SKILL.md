@@ -53,7 +53,7 @@ python3 -B tools/doc_delink_archive.py --dry-run     # 現行 → アーカイ�
 python3 -B tools/doc_delink_archive.py               # 文字に戻す
 ```
 
-- 籠は領域 + 版 (`docs/archive/README.md` の表)。表と、`docs/INDEX.md` の行 (所在を文字で `(アーカイブ: \`docs/archive/…\`)`) は手で直す。
+- 籠は領域 + 版。所在は `docs/archive/README.md` の籠の表だけに記す。`docs/INDEX.md` からは移した文書の行を消す。現行の文書と同じ行なら、移した文書の添え書きだけを消す。
 - ソースの註は `--ext` で書き換えない (契約のヘッダは註も ABI の世代のハッシュに入る)。
 
 ## 4. 検査

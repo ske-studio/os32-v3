@@ -21,7 +21,7 @@
 | 引いている所 | 探し方 | 要約の後の形 |
 |---|---|---|
 | 検査の出所 | `git grep -n "<票の名前>" -- tests/registry.toml` | spec に現行設計のパスと節を書く。登録と節を lint で確かめる |
-| 仕様・索引・ほかの票・スキル (`docs/`・`.claude/skills/`) | `git grep -n "<票の名前>" -- docs .claude ':!docs/archive'` | 仕様として引いている所は設計書か仕様の節へ。所在だけの言及は文字で `(アーカイブ: \`docs/archive/…\`)` |
+| 仕様・索引・ほかの票・スキル (`docs/`・`.claude/skills/`) | `git grep -n "<票の名前>" -- docs .claude ':!docs/archive'` | 仕様として引いている所は設計書か仕様の節へ。 `docs/INDEX.md` の扱いは移動手順の 6 を参照 |
 | 持越しの台帳の行 | `git grep -n "<票の名前>" -- docs/tasks/DEFERRED_TESTS.md` | 行が票を開かずに読める形か確かめる。読めなければ、その節を先に仕様へ移す |
 | ソースの註・道具の docstring | `git grep -n "<票のパス>" -- '*.c' '*.h' '*.inc' '*.asm' '*.py'` | 来歴の記録として残してよい (新しく足さない)。契約のヘッダは註も含めて ABI の世代のハッシュに入るので触らない |
 
@@ -46,7 +46,7 @@
 3. 新しい設計書を索引 (置き場の `README.md`、無ければ `docs/design/README.md`) に足す。
 4. `python3 tools/move_docs.py --into docs/archive/<籠> <票> … --dry-run` で書き換えを見てから、`--dry-run` を外して移す。
 5. `python3 tools/doc_delink_archive.py --dry-run` で現行 → アーカイブのリンクを見て、文字に戻す。
-6. `docs/archive/README.md` の籠の表と、`docs/INDEX.md` の行 (所在を文字で) を直す。
+6. 所在は `docs/archive/README.md` の籠の表だけに記す。`docs/INDEX.md` からは移した文書の行を消す。現行の文書と同じ行なら、移した文書の添え書きだけを消す。
 7. `python3 tools/ops/check_archive_refs.py --write-baseline` (来歴の註が増減した時)。
 8. 検査: 登録検査 docs_links・docs_navigation・docs_status・docs_source_refs と `python3 -B -m tests.infra.ci lint`。新しい文書は先に `git add -N` (追跡されていない文書は検査に入らない)。
 
