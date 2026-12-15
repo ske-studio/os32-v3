@@ -122,17 +122,41 @@ $(PPC_USER_OUT)/gfxdiag.o: userland/system/gfxdiag.c userland/system/gfxdiag_mpe
 
 $(PPC_USER_OUT)/gfxdiag.elf: $(PPC_GFX2)
 
+PPC_MPEG_APPS := $(addprefix $(PPC_USER_OUT)/,mpegcs mpegrs)
+PPC_MPEG_CARGO := $(PPC_USER_OUT)/mpegrs-cargo
+PPC_MPEG_LIB := $(PPC_MPEG_CARGO)/powerpc-os32-none/release/libmpegrs.a
+
+.PHONY: gfxdiag-mpeg ppc-mpegrs-cargo
+gfxdiag-mpeg: $(addsuffix .bin,$(PPC_MPEG_APPS))
+
+$(PPC_USER_OUT)/mpegcs.o: userland/diag/mpegc.c userland/system/gfxdiag_mpeg.h $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
+	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
+
+$(PPC_USER_OUT)/mpegcs.elf: $(PPC_GFX2)
+$(addsuffix .elf,$(PPC_MPEG_APPS)): private PPC_USER_LINK += -Map=$(@:.elf=.map)
+
+$(PPC_MPEG_LIB): ppc-mpegrs-cargo
+	cd userland/rust && PATH="$(PPC_CROSS_DIR)/bin:$$PATH" OS32_PPC_RESIDENT=1 OS32_SDK_TARGET=$(SDK_TARGET) RUSTC_WRAPPER=$(CURDIR)/sdk/rustc_stamp.py cargo build --release -p mpegrs --target ../../sdk/rust/powerpc-os32-none.json --target-dir $(abspath $(PPC_MPEG_CARGO))
+
+$(PPC_USER_OUT)/mpegrs.elf: $(PPC_USER_CRT) $(PPC_MPEG_LIB) $(PPC_GFX2) $(SDK_TARGET_APP_LINK) sdk/link_guard.py sdk/allocator/check_link_target.py $(PPC_USER_NANO) $(PPC_USER_NANO:.a=.json)
+	$(PPC_USER_LINK) -o $@ $(PPC_USER_CRT) $(PPC_MPEG_LIB) $(PPC_GFX2) $(PPC_USER_LIBS)
+
+PPC_USER_APPS += $(PPC_USER_OUT)/mpegcs
 PPC_USER_APPS += $(PPC_USER_OUT)/gfxdiag $(PPC_USER_OUT)/gfx2ext $(PPC_USER_OUT)/gxlayer $(PPC_USER_OUT)/gxcur $(PPC_USER_OUT)/gxfull $(PPC_USER_OUT)/snd2test $(PPC_GUIPROB) $(PPC_USER_OUT)/memstat $(PPC_USER_OUT)/atadeny $(PPC_USER_OUT)/learnprb
 $(addsuffix .elf,$(PPC_USER_APPS)): $(PPC_USER_OUT)/%.elf: $(PPC_USER_CRT) $(PPC_USER_OUT)/%.o $(SDK_TARGET_APP_LINK) sdk/link_guard.py sdk/allocator/check_link_target.py $(PPC_USER_NANO) $(PPC_USER_NANO:.a=.json)
 	$(PPC_USER_LINK) -o $@ $(filter %.o,$^) $(filter $(PPC_CLIENT_LIB) $(PPC_GFX2),$^) $(PPC_USER_LIBS)
 
+PPC_USER_APPS += $(PPC_USER_OUT)/mpegrs
 $(addsuffix .raw,$(PPC_USER_APPS)): $(PPC_USER_OUT)/%.raw: $(PPC_USER_OUT)/%.elf
 	$(OBJCOPY) -O binary $< $@
 
 $(PPC_USER_OUT)/gfxdiag.bin: $(PPC_USER_OUT)/gfxdiag.raw $(PPC_USER_OUT)/gfxdiag.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
 	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/gfxdiag.elf --gfx
 
-$(addsuffix .bin,$(filter-out $(PPC_USER_OUT)/gfxdiag,$(PPC_USER_APPS))): $(PPC_USER_OUT)/%.bin: $(PPC_USER_OUT)/%.raw $(PPC_USER_OUT)/%.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
+$(addsuffix .bin,$(PPC_MPEG_APPS)): $(PPC_USER_OUT)/%.bin: $(PPC_USER_OUT)/%.raw $(PPC_USER_OUT)/%.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
+	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/$*.elf --gfx
+
+$(addsuffix .bin,$(filter-out $(PPC_USER_OUT)/gfxdiag $(PPC_MPEG_APPS),$(PPC_USER_APPS))): $(PPC_USER_OUT)/%.bin: $(PPC_USER_OUT)/%.raw $(PPC_USER_OUT)/%.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
 	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/$*.elf $(if $(filter gxfull,$*),--gfx)
 
 PPC_INST_DIR := $(PPC_USER_OUT)/installer
