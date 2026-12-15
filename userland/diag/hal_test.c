@@ -1,68 +1,58 @@
-/* ======================================================================== */
-/*  HAL_TEST.C — GUI HAL 枠 (KAPI v40〜42) の実機確認                         */
-/*                                                                          */
-/*  gfx_screen_info の内容と、CPU バックエンドで gfx_hw_fill_rect /          */
-/*  gfx_hw_blit が OS32_ERR_NOSYS を返すことを表示する。                      */
-/* ======================================================================== */
-
+/* Check the actual DRAW plan independently of GX execution and readback. */
 #include "os32api.h"
+#include "os32_gfx2_draw.h"
+
+#define GFX_STATS_QUERY 0x47585354U
 
 void main(int argc, char **argv, KernelAPI *api)
 {
-    GFX_ScreenInfo si;
-    int r1, r2, has_hw;
-
+    GX *g;
+    GXSurface *screen;
+    GFX2_SessionInfo si;
+    GFX2_SurfaceDesc desc;
+    GFX2_AdapterInfo info = {0};
+    u32 sid, fill_how = 0, copy_how = 0;
+    int ok = 0, a, n = api->gfx2_adapter_count();
     (void)argc; (void)argv;
-
-    if (api->version < 40) {
-        api->kprintf(0x41, "KAPI v%d < 40: HAL entries absent\n", api->version);
-        return;
-    }
-    api->gfx_screen_info(&si);
-    /* 選ばれたバックエンド名。GFX_ScreenInfo には名前が無いので format と
-     * 能力ビットから引く (票 H2b: gfxmode がどれを選んだかを 1 行で見る)。
-     * 票 H3 で 3 枚目 (Cirrus) が入った: パックド 8bpp で HW_FILL/HW_BLT が
-     * 立っているのはアクセラレータだけ。 */
-    has_hw = (si.flags & (GFX_CAP_HW_FILL | GFX_CAP_HW_BLT)) ? 1 : 0;
-    api->kprintf(0xE1, "backend %s (%s)\n",
-                 (si.format != GFX_FMT_PACKED8) ? "pc98"
-                                                : (has_hw ? "cirrus" : "pegc"),
-                 (si.format == GFX_FMT_PACKED8) ? "packed 8bpp" : "planar 4bpp");
-    api->kprintf(0xE1, "screen %dx%d bpp=%d fmt=%d flags=0x%x lease_mask=0x%x first=%d count=%d\n",
-                 si.width, si.height, si.bpp, si.format, si.flags,
-                 si.lease_mask, si.lease_first, si.lease_count);
-    /* アクセラレータの塗り / 転送は gfx_init() が作った描画面 (クライアント面)
-     * にしか行えないので、HW_FILL が立つ機種では init → 描画 → shutdown で測る
-     * (init 前は Cirrus も NOSYS を返す。票 H3 の G5 後半で実測)。
-     * 矩形は CPU 直書きの閾値 (backend_cirrus の 256 画素) より大きくして、
-     * 2D エンジン経路が hw_ops を刻むことまで見る。 */
-    if (has_hw) {
-        api->gfx_init();
+    if (gfx2_draw_enter(0, &g)) goto report;
+    for (a = 0; a < n; a++)
+        if (!api->gfx2_adapter_info(a, &info) && (info.flags & GFX2_AF_ACTIVE)) break;
+    if (a >= n || api->gfx2_session_info(a, &si) || si.transfer_fmt != GFX2_FMT_INDEX8 ||
+        api->gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &sid) ||
+        api->gfx2_surface_desc(sid, &desc) || gfx2_draw_screen(g, &screen)) goto close;
+    GFX2_Op fill = {.op=GFX2_OP_FILL, .rop=GFX2_ROP_PATCOPY, .dst=sid, .dw=32, .dh=32, .fg={.v=1}};
+    GFX2_Op copy = {.op=GFX2_OP_COPY, .rop=GFX2_ROP_SRCCOPY, .dst=sid, .src=sid,
+                    .dx=64, .dw=32, .dh=32, .sw=32, .sh=32};
+    int f = api->gfx2_check_actual(a, si.adapter_gen, &fill, &fill_how);
+    int c = api->gfx2_check_actual(a, si.adapter_gen, &copy, &copy_how);
+    u32 expected = desc.pool == GFX2_POOL_VRAM ? GFX2_HOW_HW : GFX2_HOW_SW;
+    GXRect src = {0, 0, 32, 32}, dst = {64, 0, 32, 32};
+    u8 pixels[32 * 32];
 #ifdef KDEBUG_MEASURE
-        GFX_Stats st0, st1;
-        int before = api->gfx_stats(&st0);
+    GFX_Stats st0, st1;
+    int before = api->kdebug_call(GFX_STATS_QUERY, &st0, sizeof(st0));
 #endif
-        r1 = api->gfx_hw_fill_rect(0, 0, 32, 32, 1);
-        r2 = api->gfx_hw_blit(64, 0, 0, 0, 32, 32);
+    int r1 = gfx2_draw_fill(screen, src, (GXColor){GX_COLOR_INDEX, 1});
+    int r2 = gfx2_draw_copy(screen, dst, screen, src, NULL);
+    int flush = gfx2_draw_flush(g);
 #ifdef KDEBUG_MEASURE
-        int after = api->gfx_stats(&st1);
+    int after = api->kdebug_call(GFX_STATS_QUERY, &st1, sizeof(st1));
 #endif
-        api->gfx_shutdown();
+    int match = !gfx2_draw_get(screen, src, pixels, 32);
+    for (int i = 0; match && i < 1024; i++) match = pixels[i] == 1;
+    if (gfx2_draw_get(screen, dst, pixels, 32)) match = 0;
+    for (int i = 0; match && i < 1024; i++) match = pixels[i] == 1;
+    ok = !f && !c && fill_how == expected && copy_how == expected && !r1 && !r2 && !flush && match;
+    api->kprintf(0xE1, "backend %s screen %dx%d fmt=%u lease_mask=0x%x first=%u count=%u\n",
+                 info.driver, desc.w, desc.h, si.display_fmt, si.lease_mask, si.lease_first, si.lease_count);
+    api->kprintf(0xE1, "how fill=%u copy=%u expected=%u GX fill=%d copy=%d flush=%d pixels=%d\n",
+                 fill_how, copy_how, expected, r1, r2, flush, match);
 #ifdef KDEBUG_MEASURE
-        if (!before && !after)
-            api->kprintf(0xE1, "hw_ops %u -> %u (expect +2)\n", st0.hw_ops, st1.hw_ops);
+    if (!before && !after)
+        api->kprintf(0xE1, "hw_ops %u -> %u\n", st0.hw_ops, st1.hw_ops);
 #endif
-    } else {
-        r1 = api->gfx_hw_fill_rect(0, 0, 8, 8, 1);
-        r2 = api->gfx_hw_blit(0, 0, 8, 8, 8, 8);
-    }
-    /* 能力ビットと戻り値が一致していることが合格条件 (契約 G5):
-     *   HW_FILL/HW_BLT が立つ → 0 が返る (アクセラレータが受けた)
-     *   立たない             → OS32_ERR_NOSYS (共有ライブラリが CPU 実装へ) */
-    api->kprintf(0xE1, "hw_fill_rect=%d hw_blit=%d (expect %d)\n",
-                 r1, r2, has_hw ? 0 : OS32_ERR_NOSYS);
-    api->kprintf((has_hw ? (r1 == 0 && r2 == 0)
-                         : (r1 == OS32_ERR_NOSYS && r2 == OS32_ERR_NOSYS))
-                     ? 0xC1 : 0x41,
-                 "%s", "hal_test done\n");
+close:
+    if (gfx2_draw_close(g)) ok = 0;
+report:
+    api->kprintf(ok ? 0xC1 : 0x41, "%s", "hal_test done\n");
 }

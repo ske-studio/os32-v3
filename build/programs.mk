@@ -20,8 +20,8 @@ BASE_PROGRAMS_BIN = $(C_BASE_PROGRAMS:.c=.bin) userland/shell.bin userland/diag/
 userland/diag/trim_back.elf userland/diag/trim_front.elf: PROGRAM_FLAGS += -Isdk/allocator
 userland/diag/trim_back.elf userland/diag/trim_front.elf: sdk/allocator/nano_adapter.h
 
-userland/diag/hal_test.elf: private PROGRAM_FLAGS += $(KDEBUG_MEASURE_FLAG)
-userland/diag/hal_test.elf userland/diag/gdi_test.elf: FORCE
+userland/diag/hal_test.o: private PROGRAM_FLAGS += $(KDEBUG_MEASURE_FLAG)
+userland/diag/hal_test.o userland/diag/gdi_test.elf: FORCE
 
 userland/diag/pcm_play.elf: userland/diag/pcm_wav.h
 
@@ -294,8 +294,8 @@ BENCH_S2X_OBJ = $(BENCH_S2X_SRC:.c=.o)
 userland/diag/bench_scale2x/%.o: userland/diag/bench_scale2x/%.c | $(ABI_CONTRACT_ORDER)
 	$(CC) $(PROGRAM_FLAGS) $(INC_libos32gfx) -c $< -o $@
 
-userland/diag/bench_scale2x.elf: sdk/link/app.ld $(CRT0_OBJ) $(BENCH_S2X_OBJ) $(GFX_OBJ)
-	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) $(BENCH_S2X_OBJ) $(LGRP_BEG) $(GFX_OBJ) $(LGRP_END) -lc -lgcc
+userland/diag/bench_scale2x.elf: sdk/link/app.ld $(CRT0_OBJ) $(BENCH_S2X_OBJ) $(GFX2_OBJ)
+	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) $(BENCH_S2X_OBJ) $(LGRP_BEG) $(GFX2_OBJ) $(LGRP_END) -lc -lgcc
 
 bench_scale2x: $(CRT0_OBJ) userland/diag/bench_scale2x.bin
 
@@ -420,15 +420,17 @@ $(eval $(call DEFINE_TEST,gxlayer,$$(GFX2_OBJ),,userland/diag))
 $(eval $(call DEFINE_TEST,gfx2_i1,$$(GFX2_OBJ),,userland/diag))
 $(eval $(call DEFINE_TEST,gfx2_i3,$$(GFX2_OBJ),,userland/diag))
 $(eval $(call DEFINE_TEST,gfx2_rh,$$(GFX2_OBJ),,userland/diag))
-$(eval $(call DEFINE_TEST,gfx2_i2,$$(GFX_OBJ),$$(INC_libos32gfx),userland/diag))
+$(eval $(call DEFINE_TEST,hal_test,$$(GFX2_OBJ),,userland/diag))
+$(eval $(call DEFINE_TEST,pegcchk,$$(GFX2_OBJ),,userland/diag))
+$(eval $(call DEFINE_TEST,gfx2_i2,$$(GFX2_OBJ),$$(INC_libos32gfx),userland/diag))
 
-$(eval $(call DEFINE_TEST,hwscroll_probe,$$(GFX_OBJ),$$(INC_libos32gfx),userland/diag))
+$(eval $(call DEFINE_TEST,hwscroll_probe,$$(GFX2_OBJ),$$(INC_libos32gfx),userland/diag))
 
-$(eval $(call DEFINE_TEST,gfx200_test,$$(GFX_OBJ),$$(INC_libos32gfx),userland/diag))
-$(eval $(call DEFINE_TEST,gfx_demo200,$$(GFX_OBJ),$$(INC_libos32gfx),userland/diag))
-$(eval $(call DEFINE_TEST,blit_test,$$(GFX_OBJ),$$(INC_libos32gfx),userland/diag))
-$(eval $(call DEFINE_TEST,blit_test2,$$(GFX_OBJ),$$(INC_libos32gfx),userland/diag))
-$(eval $(call DEFINE_TEST,rotate_test,$$(GFX_OBJ),$$(INC_libos32gfx),userland/diag))
+$(eval $(call DEFINE_TEST,gfx200_test,$$(GFX2_OBJ),$$(INC_libos32gfx),userland/diag))
+$(eval $(call DEFINE_TEST,gfx_demo200,$$(GFX2_OBJ),$$(INC_libos32gfx),userland/diag))
+$(eval $(call DEFINE_TEST,blit_test,$$(GFX2_OBJ),$$(INC_libos32gfx),userland/diag))
+$(eval $(call DEFINE_TEST,blit_test2,$$(GFX2_OBJ),$$(INC_libos32gfx),userland/diag))
+$(eval $(call DEFINE_TEST,rotate_test,$$(GFX2_OBJ),$$(INC_libos32gfx),userland/diag))
 $(eval $(call DEFINE_TEST,demo_tile,$$(TILEMAP_OBJ) $$(LIBASSET_OBJ),$$(INC_libos32tilemap),userland/diag))
 $(eval $(call DEFINE_TEST,tile_bench,$$(TILEMAP_OBJ) $$(LIBASSET_OBJ),$$(INC_libos32tilemap),userland/diag))
 $(eval $(call DEFINE_TEST,db_test,$$(LIBOS32DB_OBJ),$$(INC_libos32db),userland/diag))

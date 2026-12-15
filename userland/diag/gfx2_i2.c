@@ -1,31 +1,43 @@
-/* I2 guest acceptance: SW pixels, fences, U1 and the v1 CLIENT bridge. */
+/* I2 guest acceptance: SW pixels, fences, U1 and the GX DRAW bridge. */
 #include "v2/os32gfx2u.h"
-#include "libgfx_attach_internal.h"
 #include <string.h>
 
 #define ATTR 0x07
 #define SIDE 64u
 #define ROWS 4u
 #define WAIT_MS 1000u
-static int exercise(KernelAPI *api, u32 adapter, u32 gen);
+static int exercise(KernelAPI *api, GX *g, u32 adapter, u32 gen);
 static u32 crc(const u8 *p, u32 n);
 static int fail(KernelAPI *api, const char *stage, int rc);
 
 /* OS32X requires main to be the first function. Run from the CUI shell. */
 int main(int argc, char **argv, KernelAPI *api)
 {
-    u32 adapter, gen;
+    u32 adapter, gen, sid;
     int rc = 1;
     (void)argc; (void)argv;
-    api->gfx_init();
+    GX *g;
+    if ((rc = gfx2_draw_enter(0, &g))) return fail(api, "enter", rc);
+    rc = 1;
     for (adapter = 0; adapter < 4; adapter++) {
-        u32 sid;
-        if (!api->gfx2_screen_surface(adapter, 0, GFX2_ROLE_CLIENT, &sid)) break;
+        if (!api->gfx2_screen_surface(adapter, 0, GFX2_ROLE_DRAW, &sid)) break;
     }
-    if (adapter == 4) fail(api, "active-client", 1);
+    if (adapter == 4) fail(api, "active-draw", 1);
     else if ((rc = api->gfx2_adapter_gen(adapter, &gen))) fail(api, "generation", rc);
-    else rc = exercise(api, adapter, gen);
-    api->gfx_shutdown();
+    else rc = exercise(api, g, adapter, gen);
+    if (gfx2_draw_close(g)) rc = 1;
+    /* Re-enter even on fixed-mode PEGC, where setting the same mode is a no-op. */
+    if (!rc) {
+        GXSurface *canvas;
+        GFX2_SurfaceDesc desc;
+        if ((rc = gfx2_draw_enter_200(&g, &canvas))) fail(api, "enter-200", rc);
+        else {
+            if (api->gfx2_surface_desc(sid, &desc) != OS32_ERR_STALE)
+                rc = fail(api, "alias-stale", 1);
+            if (gfx2_draw_free(canvas)) rc = 1;
+            if (gfx2_draw_close(g)) rc = 1;
+        }
+    }
     api->kprintf(ATTR, "gfx2_i2 %s rc=%d\n", rc ? "FAIL" : "PASS", rc);
     return rc ? 1 : 0;
 }
@@ -46,7 +58,7 @@ static u32 crc(const u8 *p, u32 n)
     return ~c;
 }
 
-static int exercise(KernelAPI *api, u32 adapter, u32 gen)
+static int exercise(KernelAPI *api, GX *g, u32 adapter, u32 gen)
 {
     u32 sid = 0, done, fence, completed, failed, packed, pitch;
     u32 pixels[SIDE * ROWS], expected[SIDE * ROWS];
@@ -93,26 +105,26 @@ static int exercise(KernelAPI *api, u32 adapter, u32 gen)
     REQUIRE("mapped-pixels", same);
     rc = api->mem_stat(0, &after, sizeof(after));
     REQUIRE("mem-after", rc == (int)sizeof(after) && after.audit_fail == before.audit_fail);
-    /* Interleave v2 writes to the real CLIENT and v1 SHADOW fill/present.
+    /* Interleave v2 writes to DRAW and GX fill/present.
      * NP21/W PEGC is INDEX8. The CRC includes both writers' pixels. */
-    u32 client;
-    CALL("client", api->gfx2_screen_surface(adapter, 0, GFX2_ROLE_CLIENT, &client));
-    CALL("client-desc", api->gfx2_surface_desc(client, &desc));
-    REQUIRE("client-index8", desc.fmt == GFX2_FMT_INDEX8 && desc.w >= SIDE && desc.h >= ROWS);
+    u32 draw;
+    CALL("draw", api->gfx2_screen_surface(adapter, 0, GFX2_ROLE_DRAW, &draw));
+    CALL("draw-desc", api->gfx2_surface_desc(draw, &desc));
+    REQUIRE("draw-index8", desc.fmt == GFX2_FMT_INDEX8 && desc.w >= SIDE && desc.h >= ROWS);
     memset(wanted, 5, sizeof(wanted));
-    ops[0] = (GFX2_Op){.op=GFX2_OP_HOSTDATA, .dst=client, .dw=SIDE, .dh=ROWS,
+    ops[0] = (GFX2_Op){.op=GFX2_OP_HOSTDATA, .dst=draw, .dw=SIDE, .dh=ROWS,
                        .pitch=SIDE, .data=(u32)wanted};
-    CALL("client-upload", api->gfx2_submit(adapter, ops, 1, gen, &done, &fence));
-    REQUIRE("client-done", done == 1);
-    gfx_api = api;
-    CALL("v1-attach", libos32gfx_attach_checked());
-    gfx_fill_rect(0, 0, 4, 1, 7);
-    libos32gfx_detach();
-    api->gfx_present_rect(0, 0, SIDE, ROWS);
+    CALL("draw-upload", api->gfx2_submit(adapter, ops, 1, gen, &done, &fence));
+    REQUIRE("draw-done", done == 1);
+    GXSurface *surface;
+    GXRect area = {0, 0, SIDE, ROWS};
+    CALL("screen", gfx2_draw_screen(g, &surface));
+    CALL("fill", gfx2_draw_fill(surface, (GXRect){0, 0, 4, 1}, (GXColor){GX_COLOR_INDEX, 7}));
+    CALL("present", gfx2_draw_present(g, &area));
     memset(wanted, 7, 4);
-    ops[0] = (GFX2_Op){.op=GFX2_OP_READBACK, .src=client, .sw=SIDE, .sh=ROWS,
+    ops[0] = (GFX2_Op){.op=GFX2_OP_READBACK, .src=draw, .sw=SIDE, .sh=ROWS,
                        .pitch=SIDE, .data=(u32)screen};
-    CALL("client-readback", api->gfx2_submit(adapter, ops, 1, gen, &done, &fence));
+    CALL("draw-readback", api->gfx2_submit(adapter, ops, 1, gen, &done, &fence));
     api->kprintf(ATTR, "gfx2_i2 bridge crc=%x expected=%x\n", crc(screen, sizeof(screen)),
                  crc(wanted, sizeof(wanted)));
     REQUIRE("bridge-pixels", done == 1 && !memcmp(screen, wanted, sizeof(screen)));
@@ -123,9 +135,6 @@ static int exercise(KernelAPI *api, u32 adapter, u32 gen)
     api->kprintf(ATTR, "gfx2_i2 screen crc=%x expected=%x\n", crc(screen, sizeof(screen)),
                  crc(wanted, sizeof(wanted)));
     REQUIRE("screen-pixels", done == 1 && !memcmp(screen, wanted, sizeof(screen)));
-    /* Reinitialization must invalidate the borrowed sid. */
-    api->gfx_init_200();
-    REQUIRE("alias-stale", api->gfx2_surface_desc(client, &desc) == OS32_ERR_STALE);
     result = 0;
 out:
     if (sid && (rc = api->gfx2_surface_free(sid))) result = fail(api, "free", rc);

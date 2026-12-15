@@ -1,10 +1,14 @@
-/* Public-API-only, fixed-step PC-98 hardware scroll observation harness.
+/* Public-API-only, fixed-step PC-98 GX scroll observation harness.
  * Row code at x=32..319 is binary y, MSB first; each bit is 32 pixels.
  * TVRAM labels do not present or alter the graphics buffer being observed.
  */
 #include "os32api.h"
-#include "libos32gfx.h"
+#include "libos32gfx2.h"
 #include <stdio.h>
+
+static GX *g;
+static GXSurface *screen;
+#define INDEX(c) ((GXColor){GX_COLOR_INDEX, (c)})
 
 static KernelAPI *api;
 
@@ -22,7 +26,7 @@ static int pause_at(int height, int step, int lines, int offset,
     }
     for (; x < 80; x++) api->tvram_putchar_at(x, 0, ' ', ATTR_WHITE);
     for (;;) {
-        int key = libos32gfx_getchar();
+        int key = api->kbd_getchar();
         if (key == 27) return 0;
         if (key == ' ') return 1;
     }
@@ -31,55 +35,56 @@ static int pause_at(int height, int step, int lines, int offset,
 static void draw_rows(int height)
 {
     int y, bit;
-    gfx_clear(0);
     for (y = 0; y < height; y++) {
-        gfx_fill_rect(0, y, 640, 1, (u8)(1 + y % 15));
+        gfx2_draw_fill(screen, (GXRect){0, y, 640, 1}, INDEX((u8)(1 + y % 15)));
         for (bit = 0; bit < 9; bit++) {
-            gfx_fill_rect(32 + bit * 32, y, 32, 1,
-                          (y & (1 << (8 - bit))) ? 15 : 0);
+            gfx2_draw_fill(screen, (GXRect){32 + bit * 32, y, 32, 1}, INDEX((y & (1 << (8 - bit))) ? 15 : 0));
         }
-        gfx_fill_rect(0, y, 8, 1, (y & 1) ? 15 : 0);
-        gfx_fill_rect(632, y, 8, 1, (y & 1) ? 0 : 15);
+        gfx2_draw_fill(screen, (GXRect){0, y, 8, 1}, INDEX((y & 1) ? 15 : 0));
+        gfx2_draw_fill(screen, (GXRect){632, y, 8, 1}, INDEX((y & 1) ? 0 : 15));
 
     }
     for (y = 0; y + 16 <= height; y += 16) {
         char number[12];
         snprintf(number, sizeof(number), "row %03d", y);
-        kcg_draw_utf8(352, y, number, 15, 0);
+        gfx2_draw_kcg_utf8(screen, 352, y, number, 1, INDEX(15), &INDEX(0));
     }
 }
 
-static int probe_mode(int height)
+static int present(int height)
+{
+    return height == 200 ? gfx2_draw_present_200(g, screen) : gfx2_draw_present(g, NULL);
+}
+
+static int observe(int height, GXSurface *wrap)
 {
     int values[7] = {-1, 0, 1, height - 1, height, height + 1,
                      -3 * height - 1};
     int i, offset = 0;
-    if (height == 200) api->gfx_init_200();
-    else api->gfx_init();
-    if (libos32gfx_attach_checked() != 0) return 0;
-    if (gfx_fb.width != 640 || gfx_fb.height != height) return 0;
-    /* Deterministic grayscale, shared by both revisions. */
-    for (i = 0; i < 16; i++) api->gfx_set_palette(i, i, i, i);
+    u32 gray[16];
+    for (i = 0; i < 16; i++) gray[i] = 0x111111u * i;
+    if (gfx2_draw_palette(g, 0, 16, gray)) return 0;
     draw_rows(height);
-    /* Populate both present targets before the first scroll observation. */
-    for (i = 0; i < 2; i++) {
-        api->gfx_add_dirty_rect(0, 0, 640, height);
-        api->gfx_present_dirty();
-    }
-    /* Drain the previous full-screen dirty snapshot before scroll begins. */
-    api->gfx_present_dirty();
+    if (present(height)) return 0;
     if (!pause_at(height, 0, 0, 0, "INIT")) return 0;
     for (i = 0; i < 7; i++) {
         int p;
-        api->gfx_hardware_scroll(values[i]);
-        offset = (offset + values[i] % height + height) % height;
+        int delta = (values[i] % height + height) % height;
+        if (delta) {
+            GXRect top = {0, 0, 640, delta};
+            GXRect rest = {0, delta, 640, height - delta};
+            if (gfx2_draw_copy(wrap, top, screen, top, NULL) ||
+                gfx2_draw_copy(screen, (GXRect){0, 0, 640, rest.h}, screen, rest, NULL) ||
+                gfx2_draw_copy(screen, (GXRect){0, rest.h, 640, delta}, wrap, top, NULL) ||
+                present(height)) return 0;
+        }
+        offset = (offset + delta) % height;
         if (!pause_at(height, i + 1, values[i], offset, "CALL")) return 0;
         for (p = 1; p <= 2; p++) {
             /* A small changed marker forces a dirty present, hence a flip
              * on the planar backend. Keep the row code and edges intact. */
-            gfx_fill_rect(560, 32, 48, 16, (u8)(p == 1 ? 15 : 4));
-            api->gfx_add_dirty_rect(560, 32, 48, 16);
-            api->gfx_present_dirty();
+            gfx2_draw_fill(screen, (GXRect){560, 32, 48, 16}, INDEX((u8)(p == 1 ? 15 : 4)));
+            if (present(height)) return 0;
             if (!pause_at(height, i + 1, values[i], offset,
                           p == 1 ? "PRESENT1" : "PRESENT2")) return 0;
         }
@@ -87,19 +92,38 @@ static int probe_mode(int height)
     return 1;
 }
 
+static int probe_mode(int height)
+{
+    GXSurface *wrap;
+    int next = 0;
+    if (height == 200) {
+        if (gfx2_draw_enter_200(&g, &screen)) return 0;
+    } else {
+        if (gfx2_draw_enter(0, &g)) return 0;
+        GFX2_HeadInfo head;
+        int a, n = api->gfx2_adapter_count();
+        u32 sid;
+        for (a = 0; a < n; a++)
+            if (!api->gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &sid)) break;
+        if (a >= n || api->gfx2_head_info(a, 0, &head) || head.w != 640 ||
+            head.h != height || gfx2_draw_screen(g, &screen)) goto done;
+    }
+    if (!gfx2_draw_create(g, 640, height, GFX2_FMT_INDEX8, GX_USAGE_CPU, &wrap)) {
+        next = observe(height, wrap);
+        gfx2_draw_free(wrap);
+    }
+    if (height == 200) gfx2_draw_free(screen);
+done:
+    return !gfx2_draw_close(g) && next;
+}
+
 void __cdecl main(int argc, char **argv, KernelAPI *kapi)
 {
     (void)argc;
     (void)argv;
     api = kapi;
-    libos32gfx_init(api);
-    if (probe_mode(200)) {
-        api->gfx_shutdown();
-        (void)probe_mode(400);
-    }
-    api->gfx_shutdown();
-    api->gfx_init();
-    api->gfx_shutdown();
+    api->kcg_init();
+    if (probe_mode(200)) (void)probe_mode(400);
     api->tvram_clear();
     api->kprintf(ATTR_WHITE, "hwscroll_probe ended (guest comparison required).\r\n");
 }

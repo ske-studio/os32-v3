@@ -1,12 +1,16 @@
 /* ======================================================================== */
-/*  GFX_DEMO200.C — libos32gfx 200ラインモード統合テスト                    */
+/*  GFX_DEMO200.C — libos32gfx2 200ラインモード統合テスト                    */
 /*                                                                          */
-/*  gfx_demo.c の200ラインモード版。スプライト+ダーティレクト転送で         */
+/*  gfx_demo.c の200ラインモード版。スプライトとキャンバス転送で         */
 /*  640x200モードの描画性能を検証する。                                     */
 /* ======================================================================== */
 
 #include "os32api.h"
-#include "libos32gfx.h"
+#include "libos32gfx2.h"
+
+static GX *g;
+static GXSurface *screen;
+#define INDEX(c) ((GXColor){GX_COLOR_INDEX, (c)})
 
 #define SPRINTF_MAX 64
 extern int sprintf(char *str, const char *format, ...);
@@ -32,51 +36,51 @@ static int rnd(int max)
 typedef struct {
     int x, y;
     int dx, dy;
-    GFX_Sprite *spr;
+    GXSprite *spr;
 } Entity;
 
 static Entity entities[N_ENTITIES];
 
 /* ======== テストアセットの生成 ======== */
-static void build_assets(void)
+static int build_assets(void)
 {
     static const u8 colors[] = {9, 10, 12, 14, 11, 13, 9, 10};
     int i;
 
     for (i = 0; i < N_ENTITIES; i++) {
-        GFX_Surface *surf = gfx_create_surface(SPRITE_SIZE, SPRITE_SIZE);
-        if (surf) {
-            u8 color = colors[i % 8];
-            gfx_surface_clear(surf, 0);
-
-            gfx_surface_fill_rect(surf, 0, 0, 16, 16, color);
-            gfx_surface_fill_rect(surf, 0, 0, 16, 1, 15);
-            gfx_surface_fill_rect(surf, 0, 15, 16, 1, 15);
-            gfx_surface_fill_rect(surf, 0, 0, 1, 16, 15);
-            gfx_surface_fill_rect(surf, 15, 0, 1, 16, 15);
-            gfx_surface_fill_rect(surf, 4, 7, 8, 1, 15);
-            gfx_surface_fill_rect(surf, 7, 4, 1, 8, 15);
-
-            entities[i].spr = gfx_create_sprite(surf, 0);
-            gfx_free_surface(surf);
-        }
+        GXSurface *surf;
+        if (gfx2_draw_create(g, SPRITE_SIZE, SPRITE_SIZE, GFX2_FMT_INDEX8, GX_USAGE_CPU, &surf)) return 1;
+        u8 color = colors[i % 8];
+        int rc = gfx2_draw_fill(surf, (GXRect){0, 0, 16, 16}, INDEX(color)) ||
+                 gfx2_draw_fill(surf, (GXRect){0, 0, 16, 1}, INDEX(15)) ||
+                 gfx2_draw_fill(surf, (GXRect){0, 15, 16, 1}, INDEX(15)) ||
+                 gfx2_draw_fill(surf, (GXRect){0, 0, 1, 16}, INDEX(15)) ||
+                 gfx2_draw_fill(surf, (GXRect){15, 0, 1, 16}, INDEX(15)) ||
+                 gfx2_draw_fill(surf, (GXRect){4, 7, 8, 1}, INDEX(15)) ||
+                 gfx2_draw_fill(surf, (GXRect){7, 4, 1, 8}, INDEX(15)) ||
+                 gfx2_draw_sprite_create(g, surf, INDEX(0), &entities[i].spr);
+        gfx2_draw_free(surf);
+        if (rc) return 1;
     }
+    return 0;
 }
 
 /* ======== シーン構築 ======== */
-static void setup_scene(KernelAPI *api)
+static int setup_scene(void)
 {
     int i;
 
-    gfx_clear(0);
+    gfx2_draw_fill(screen, (GXRect){0, 0, 640, 200}, INDEX(0));
 
     /* ステージ枠 */
-    gfx_rect(STAGE_X - 1, STAGE_Y - 1, STAGE_W + 2, STAGE_H + 2, 7);
-    kcg_set_scale(1);
-    kcg_draw_utf8(STAGE_X, 2, "640x200 Mode - Sprite Test", 14, 0);
+    gfx2_draw_fill(screen, (GXRect){STAGE_X - 1, STAGE_Y - 1, STAGE_W + 2, 1}, INDEX(7));
+    gfx2_draw_fill(screen, (GXRect){STAGE_X - 1, STAGE_Y + STAGE_H, STAGE_W + 2, 1}, INDEX(7));
+    gfx2_draw_fill(screen, (GXRect){STAGE_X - 1, STAGE_Y - 1, 1, STAGE_H + 2}, INDEX(7));
+    gfx2_draw_fill(screen, (GXRect){STAGE_X + STAGE_W, STAGE_Y - 1, 1, STAGE_H + 2}, INDEX(7));
+    gfx2_draw_kcg_utf8(screen, STAGE_X, 2, "640x200 Mode - Sprite Test", 1, INDEX(14), &INDEX(0));
 
     /* 初回のVRAM転送 */
-    gfx_present();
+    if (gfx2_draw_present_200(g, screen)) return 1;
 
     /* エンティティ初期化 */
     for (i = 0; i < N_ENTITIES; i++) {
@@ -85,8 +89,9 @@ static void setup_scene(KernelAPI *api)
         entities[i].dx = (rnd(2) ? 2 : -2);
         entities[i].dy = (rnd(2) ? 2 : -2);
 
-        gfx_sprite_save_bg(entities[i].x, entities[i].y, entities[i].spr);
+        if (gfx2_draw_sprite_save(screen, entities[i].x, entities[i].y, entities[i].spr)) return 1;
     }
+    return 0;
 }
 
 /* ======== メインループ ======== */
@@ -99,15 +104,10 @@ void main(int argc, char **argv, KernelAPI *api)
     (void)argc; (void)argv;
 
     /* 200ラインモードで初期化 */
-    libos32gfx_init(api);
-    api->gfx_init_200();
-    (void)libos32gfx_attach_checked();
-
+    if (gfx2_draw_enter_200(&g, &screen)) return;
     api->kcg_init();
-    kcg_set_scale(1);
-
-    build_assets();
-    setup_scene(api);
+    if (build_assets()) goto done;
+    if (setup_scene()) goto done;
 
     fps = 0;
     fps_frames = 0;
@@ -119,13 +119,13 @@ void main(int argc, char **argv, KernelAPI *api)
         int ch;
 
         /* ESCキーで終了 */
-        while ((ch = libos32gfx_trygetchar()) >= 0) {
+        while ((ch = api->kbd_trygetchar()) >= 0) {
             if (ch == 0x1B) goto done;
         }
 
         /* 背景復旧 */
         for (i = 0; i < N_ENTITIES; i++) {
-            gfx_sprite_restore_bg(entities[i].x, entities[i].y, entities[i].spr);
+            if (gfx2_draw_sprite_restore(screen, entities[i].x, entities[i].y, entities[i].spr)) goto done;
         }
 
         /* 座標更新 */
@@ -138,16 +138,16 @@ void main(int argc, char **argv, KernelAPI *api)
 
         /* 背景退避 */
         for (i = 0; i < N_ENTITIES; i++) {
-            gfx_sprite_save_bg(entities[i].x, entities[i].y, entities[i].spr);
+            if (gfx2_draw_sprite_save(screen, entities[i].x, entities[i].y, entities[i].spr)) goto done;
         }
 
         /* スプライト描画 */
         for (i = 0; i < N_ENTITIES; i++) {
-            gfx_draw_sprite(entities[i].x, entities[i].y, entities[i].spr);
+            if (gfx2_draw_sprite_put(screen, entities[i].x, entities[i].y, entities[i].spr)) goto done;
         }
 
-        /* VRAM転送 (ダーティレクトのみ) */
-        api->gfx_present_dirty();
+        /* キャンバス転送 */
+        if (gfx2_draw_present_200(g, screen)) goto done;
 
         fps_frames++;
         if (api->get_tick() - fps_tick >= 100) {
@@ -156,23 +156,26 @@ void main(int argc, char **argv, KernelAPI *api)
             fps_tick = api->get_tick();
 
             /* FPS表示 */
-            gfx_fill_rect(STAGE_X, STAGE_H + STAGE_Y + 4, 100, 12, 0);
+            gfx2_draw_fill(screen, (GXRect){STAGE_X, STAGE_H + STAGE_Y + 4, 100, 12}, INDEX(0));
             sprintf(fps_buf, "FPS: %d", fps);
-            kcg_draw_utf8(STAGE_X, STAGE_H + STAGE_Y + 4, fps_buf, 10, 0);
-            api->gfx_present_rect(STAGE_X, STAGE_H + STAGE_Y + 4, 100, 12);
+            gfx2_draw_kcg_utf8(screen, STAGE_X, STAGE_H + STAGE_Y + 4, fps_buf, 1, INDEX(10), &INDEX(0));
+            if (gfx2_draw_present_200(g, screen)) goto done;
         }
 
         /* フレーム待機 */
         while (api->get_tick() == last_tick) {
-            libos32gfx_halt();
+            api->sys_halt();
         }
         last_tick = api->get_tick();
     }
 
 done:
     api->kprintf(ATTR_WHITE, "[DBG] goto done reached\r\n");
-    libos32gfx_shutdown();
-    api->kprintf(ATTR_WHITE, "[DBG] libos32gfx_shutdown done\r\n");
+    for (int i = 0; i < N_ENTITIES; i++)
+        if (entities[i].spr) gfx2_draw_sprite_free(entities[i].spr);
+    gfx2_draw_free(screen);
+    gfx2_draw_close(g);
+    api->kprintf(ATTR_WHITE, "[DBG] gfx2_draw_close done\r\n");
     api->tvram_clear();
     api->kprintf(ATTR_WHITE, "[DBG] tvram_clear done\r\n");
     api->kprintf(ATTR_WHITE, "[DBG] returning from main\r\n");

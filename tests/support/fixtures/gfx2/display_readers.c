@@ -9,16 +9,48 @@
 static int status[2], reads, running, queries, init_calls, shutdown_calls;
 static int fills, blits, reports, done, failure;
 static unsigned bytes;
-static void screen(void *out)
+static int count(void) { return 1; }
+static int adapter(u32 a, GFX2_AdapterInfo *o)
 {
-    *(GFX_ScreenInfo *)out = (GFX_ScreenInfo){
-        .flags = GFX_CAP_HW_FILL | GFX_CAP_HW_BLT, .format = GFX_FMT_PACKED8
-    };
+    o->flags = GFX2_AF_ACTIVE;
+    o->driver[0] = 0;
+    return 0;
 }
-static void init(void) { init_calls++; }
-static void shutdown(void) { shutdown_calls++; }
-static int fill(int x, int y, int w, int h, u8 color) { fills++; return 0; }
-static int blit(int dx, int dy, int sx, int sy, int w, int h) { blits++; return 0; }
+static int session(u32 a, GFX2_SessionInfo *o)
+{
+    *o = (GFX2_SessionInfo){.transfer_fmt=GFX2_FMT_INDEX8};
+    return 0;
+}
+static int surface(u32 a, u32 head, u32 role, u32 *sid)
+{
+    *sid = 1;
+    return role != GFX2_ROLE_DRAW;
+}
+static int describe(u32 sid, GFX2_SurfaceDesc *o)
+{
+    *o = (GFX2_SurfaceDesc){.pool=GFX2_POOL_VRAM, .w=640, .h=480};
+    return 0;
+}
+static int plan(u32 a, u32 gen, const GFX2_Op *op, u32 *how)
+{
+    *how = GFX2_HOW_HW;
+    return op->dst != 1 || (op->op != GFX2_OP_FILL && op->op != GFX2_OP_COPY);
+}
+int gfx2_draw_enter(u32 mode, GX **g) { init_calls++; *g = (GX *)&running; return 0; }
+int gfx2_draw_screen(GX *g, GXSurface **s) { *s = (GXSurface *)g; return 0; }
+int gfx2_draw_close(GX *g) { shutdown_calls++; return 0; }
+int gfx2_draw_fill(GXSurface *s, GXRect r, GXColor color) { fills++; return 0; }
+int gfx2_draw_copy(GXSurface *d, GXRect dr, GXSurface *s, GXRect sr, const GXColor *key)
+{
+    blits++;
+    return 0;
+}
+int gfx2_draw_flush(GX *g) { return 0; }
+int gfx2_draw_get(GXSurface *s, GXRect r, void *out, u32 pitch)
+{
+    for (int i = 0; i < r.h * r.w; i++) ((u8 *)out)[i] = 1;
+    return 0;
+}
 static int stats(void *out)
 {
     int i = reads++;
@@ -26,6 +58,11 @@ static int stats(void *out)
     if (!status[i])
         *(GFX_Stats *)out = (GFX_Stats){ .present_bytes = bytes * i, .commits = i, .hw_ops = 2 * i };
     return status[i];
+}
+static i32 debug(u32 op, void *out, u32 size)
+{
+    if (op != 0x47585354U || size != sizeof(GFX_Stats)) return OS32_ERR_INVAL;
+    return stats(out);
 }
 static i32 mem_stat(i32 owner, void *out, u32 size)
 {
@@ -46,9 +83,10 @@ static void print(u8 attr, const char *fmt, ...)
     if (attr == 0xc1) done++;
 }
 static KernelAPI api = {
-    .version = KAPI_VERSION, .gfx_screen_info = screen, .kprintf = print,
-    .gfx_init = init, .gfx_shutdown = shutdown, .gfx_stats = stats,
-    .gfx_hw_fill_rect = fill, .gfx_hw_blit = blit, .mem_stat = mem_stat
+    .version = KAPI_VERSION, .kprintf = print, .gfx_stats = stats, .mem_stat = mem_stat,
+    .gfx2_adapter_count = count, .gfx2_adapter_info = adapter, .gfx2_session_info = session,
+    .gfx2_screen_surface = surface, .gfx2_surface_desc = describe, .gfx2_check_actual = plan,
+    .kdebug_call = debug
 };
 static int check(void)
 {

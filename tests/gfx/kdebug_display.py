@@ -19,7 +19,8 @@ def verify_probe_build(measure):
         flags.append("-DKDEBUG_MEASURE")
     for source in ("ppc/dispprb", "ppc/gfx2prob", "diag/hal_test"):
         probe = subprocess.check_output([*flags, f"userland/{source}.c"], text=True)
-        if bool(re.search(r"->\s*gfx_stats\s*\(", probe)) != measure:
+        reader = "kdebug_call" if source == "diag/hal_test" else "gfx_stats"
+        if bool(re.search(rf"->\s*{reader}\s*\(", probe)) != measure:
             raise Failure(f"{source} stats observation")
         if source == "ppc/dispprb" and len(re.findall(r"->\s*get_tick\s*\(", probe)) != (2 if measure else 0):
             raise Failure("scroll probe clock reads")

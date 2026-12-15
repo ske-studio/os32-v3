@@ -9,8 +9,11 @@
  */
 
 #include "os32api.h"
-#include "libos32gfx.h"
-#include <string.h>
+#include "libos32gfx2.h"
+
+static GX *g;
+static GXSurface *screen;
+#define INDEX(c) ((GXColor){GX_COLOR_INDEX, (c)})
 
 extern int sprintf(char *str, const char *format, ...);
 
@@ -25,75 +28,23 @@ static KernelAPI *kapi;
 /* ---- タイル数 ---- */
 #define NUM_TILES 6
 
-/* ---- タイルオブジェクト ---- */
+typedef struct { int w, h; u8 pixels[32 * 32]; } Pattern;
 typedef struct {
-    GFX_Surface surf;
-    int x, y;
-    int vx, vy;
-    int old_x, old_y;
-    u8 *bg_buf;
+    Pattern surf;
+    int x, y, vx, vy, old_x, old_y;
+    GXSprite *sprite;
 } TileObj;
-
 static TileObj tiles[NUM_TILES];
 
-/* ---- タイルプレーンデータ (グローバル) ---- */
-/* 16x16: pitch=2, total=2*16=32 bytes/plane, *4=128 */
-static u8 tdata_16a[16 * 2 * 4];
-static u8 tdata_16b[16 * 2 * 4];
-static u8 tdata_16c[16 * 2 * 4];
-
-/* 32x32: pitch=4, total=4*32=128 bytes/plane, *4=512 */
-static u8 tdata_32a[32 * 4 * 4];
-static u8 tdata_32b[32 * 4 * 4];
-static u8 tdata_32c[32 * 4 * 4];
-
-/* ---- 背景退避バッファ ---- */
-/* save_rect: wb = ((x+w+7)/8) - (x/8), バイトアライン済なので pitch * h * 4 */
-static u8 bgbuf_16a[2 * 16 * 4];
-static u8 bgbuf_16b[2 * 16 * 4];
-static u8 bgbuf_16c[2 * 16 * 4];
-static u8 bgbuf_32a[4 * 32 * 4];
-static u8 bgbuf_32b[4 * 32 * 4];
-static u8 bgbuf_32c[4 * 32 * 4];
-
-/* ---- サーフェス初期化 (全透明にクリア) ---- */
-static void init_surface(GFX_Surface *s, u8 *buf, int size)
+static void surf_pixel(Pattern *s, int x, int y, u8 color)
 {
-    int p;
-    int pitch = size / 8;
-    int total = pitch * size;
-
-    s->w = size;
-    s->h = size;
-    s->pitch = pitch;
-    s->_pool_idx = -1;
-    for (p = 0; p < 4; p++) {
-        s->planes[p] = buf + p * total;
-        memset(s->planes[p], 0, total);
-    }
-}
-
-/* ---- サーフェスにピクセルを描画 ---- */
-static void surf_pixel(GFX_Surface *s, int x, int y, u8 color)
-{
-    int off, p;
-    u8 bit;
-
-    if (x < 0 || x >= s->w || y < 0 || y >= s->h) return;
-    off = y * s->pitch + (x >> 3);
-    bit = 0x80 >> (x & 7);
-    for (p = 0; p < 4; p++) {
-        if (color & (1 << p))
-            s->planes[p][off] |= bit;
-        else
-            s->planes[p][off] &= ~bit;
-    }
+    if (x >= 0 && x < s->w && y >= 0 && y < s->h) s->pixels[y * s->w + x] = color;
 }
 
 /* ==== タイルパターン生成 ==== */
 
 /* 枠線のみ (内部は透明) */
-static void pattern_frame(GFX_Surface *s, u8 color)
+static void pattern_frame(Pattern *s, u8 color)
 {
     int x, y;
     for (x = 0; x < s->w; x++) {
@@ -111,7 +62,7 @@ static void pattern_frame(GFX_Surface *s, u8 color)
 }
 
 /* 十字 (中央に太い十字、他は透明) */
-static void pattern_cross(GFX_Surface *s, u8 color)
+static void pattern_cross(Pattern *s, u8 color)
 {
     int i, cx, cy;
     cx = s->w / 2;
@@ -129,7 +80,7 @@ static void pattern_cross(GFX_Surface *s, u8 color)
 }
 
 /* 市松模様 (4x4ブロック) */
-static void pattern_checker(GFX_Surface *s, u8 color, int block)
+static void pattern_checker(Pattern *s, u8 color, int block)
 {
     int x, y;
     for (y = 0; y < s->h; y++) {
@@ -141,7 +92,7 @@ static void pattern_checker(GFX_Surface *s, u8 color, int block)
 }
 
 /* 斜めストライプ */
-static void pattern_diagonal(GFX_Surface *s, u8 color)
+static void pattern_diagonal(Pattern *s, u8 color)
 {
     int x, y;
     for (y = 0; y < s->h; y++) {
@@ -153,7 +104,7 @@ static void pattern_diagonal(GFX_Surface *s, u8 color)
 }
 
 /* 塗りつぶし丸 (近似) */
-static void pattern_circle(GFX_Surface *s, u8 color)
+static void pattern_circle(Pattern *s, u8 color)
 {
     int x, y, cx, cy, r, dx, dy;
     cx = s->w / 2;
@@ -170,7 +121,7 @@ static void pattern_circle(GFX_Surface *s, u8 color)
 }
 
 /* ベタ塗りダイヤ */
-static void pattern_diamond(GFX_Surface *s, u8 color)
+static void pattern_diamond(Pattern *s, u8 color)
 {
     int x, y, cx, cy, r;
     cx = s->w / 2;
@@ -198,17 +149,17 @@ static void draw_background(void)
     /* ビューポート内をストライプで塗る */
     for (y = VP_Y; y < VP_Y + VP_H; y++) {
         int ci = ((y - VP_Y) / 8) % num_colors;
-        gfx_hline(VP_X, y, VP_W, stripe_colors[ci]);
+        gfx2_draw_fill(screen, (GXRect){VP_X, y, VP_W, 1}, INDEX(stripe_colors[ci]));
     }
 
     /* 中央に大きな白矩形 (透過がよく見える目印) */
-    gfx_fill_rect(VP_X + VP_W / 2 - 40, VP_Y + VP_H / 2 - 40, 80, 80, 15);
+    gfx2_draw_fill(screen, (GXRect){VP_X + VP_W / 2 - 40, VP_Y + VP_H / 2 - 40, 80, 80}, INDEX(15));
 
     /* 角に小さな色付き矩形 */
-    gfx_fill_rect(VP_X + 8, VP_Y + 8, 32, 32, 7);
-    gfx_fill_rect(VP_X + VP_W - 40, VP_Y + 8, 32, 32, 10);
-    gfx_fill_rect(VP_X + 8, VP_Y + VP_H - 40, 32, 32, 12);
-    gfx_fill_rect(VP_X + VP_W - 40, VP_Y + VP_H - 40, 32, 32, 14);
+    gfx2_draw_fill(screen, (GXRect){VP_X + 8, VP_Y + 8, 32, 32}, INDEX(7));
+    gfx2_draw_fill(screen, (GXRect){VP_X + VP_W - 40, VP_Y + 8, 32, 32}, INDEX(10));
+    gfx2_draw_fill(screen, (GXRect){VP_X + 8, VP_Y + VP_H - 40, 32, 32}, INDEX(12));
+    gfx2_draw_fill(screen, (GXRect){VP_X + VP_W - 40, VP_Y + VP_H - 40, 32, 32}, INDEX(14));
 }
 
 /* ---- FPSバー描画 ---- */
@@ -218,22 +169,21 @@ static void draw_fps(int fps)
     u8 c;
     char buf[16];
 
-    gfx_fill_rect(VP_X, VP_Y + VP_H + 4, VP_W, 12, 0);
+    gfx2_draw_fill(screen, (GXRect){VP_X, VP_Y + VP_H + 4, VP_W, 12}, INDEX(0));
     bw = fps * 5;
     if (bw > VP_W) bw = VP_W;
     if (bw > 0) {
         c = (fps >= 55) ? 10 : (fps >= 30) ? 14 : 12;
-        gfx_fill_rect(VP_X, VP_Y + VP_H + 4, bw, 8, c);
+        gfx2_draw_fill(screen, (GXRect){VP_X, VP_Y + VP_H + 4, bw, 8}, INDEX(c));
     }
 
     /* 目盛り */
-    gfx_vline(VP_X + 150, VP_Y + VP_H + 4, 8, 8);
-    gfx_vline(VP_X + 300, VP_Y + VP_H + 4, 8, 7);
+    gfx2_draw_fill(screen, (GXRect){VP_X + 150, VP_Y + VP_H + 4, 1, 8}, INDEX(8));
+    gfx2_draw_fill(screen, (GXRect){VP_X + 300, VP_Y + VP_H + 4, 1, 8}, INDEX(7));
 
     /* FPS数値 */
     sprintf(buf, "%d fps", fps);
-    kcg_draw_utf8(VP_X + VP_W + 4, VP_Y + VP_H + 4, buf, 15, 0);
-    kapi->gfx_add_dirty_rect(VP_X, VP_Y + VP_H + 3, VP_W + 60, 14);
+    gfx2_draw_kcg_utf8(screen, VP_X + VP_W + 4, VP_Y + VP_H + 4, buf, 1, INDEX(15), &INDEX(0));
 }
 
 /* ---- メイン ---- */
@@ -246,40 +196,34 @@ void main(int argc, char **argv, KernelAPI *api)
     kapi = api;
     api->kprintf(ATTR_WHITE, "blit_test2: visual transparency test (any key to exit)\r\n");
 
-    libos32gfx_init(api);
+    if (gfx2_draw_enter(0, &g)) return;
+    if (gfx2_draw_screen(g, &screen)) goto done;
     api->kcg_init();
-    kcg_set_scale(1);
 
     /* ---- タイル生成 ---- */
     /* 0: 16x16 枠線 (白) */
-    init_surface(&tiles[0].surf, tdata_16a, 16);
+    tiles[0].surf.w = tiles[0].surf.h = 16;
     pattern_frame(&tiles[0].surf, 15);
-    tiles[0].bg_buf = bgbuf_16a;
 
     /* 1: 16x16 十字 (赤) */
-    init_surface(&tiles[1].surf, tdata_16b, 16);
+    tiles[1].surf.w = tiles[1].surf.h = 16;
     pattern_cross(&tiles[1].surf, 4);
-    tiles[1].bg_buf = bgbuf_16b;
 
     /* 2: 16x16 丸 (シアン) */
-    init_surface(&tiles[2].surf, tdata_16c, 16);
+    tiles[2].surf.w = tiles[2].surf.h = 16;
     pattern_circle(&tiles[2].surf, 3);
-    tiles[2].bg_buf = bgbuf_16c;
 
     /* 3: 32x32 市松模様 (緑) */
-    init_surface(&tiles[3].surf, tdata_32a, 32);
+    tiles[3].surf.w = tiles[3].surf.h = 32;
     pattern_checker(&tiles[3].surf, 2, 4);
-    tiles[3].bg_buf = bgbuf_32a;
 
     /* 4: 32x32 斜めストライプ (マゼンタ) */
-    init_surface(&tiles[4].surf, tdata_32b, 32);
+    tiles[4].surf.w = tiles[4].surf.h = 32;
     pattern_diagonal(&tiles[4].surf, 5);
-    tiles[4].bg_buf = bgbuf_32b;
 
     /* 5: 32x32 ダイヤモンド (黄) */
-    init_surface(&tiles[5].surf, tdata_32c, 32);
+    tiles[5].surf.w = tiles[5].surf.h = 32;
     pattern_diamond(&tiles[5].surf, 14);
-    tiles[5].bg_buf = bgbuf_32c;
 
     /* ---- 初期位置・速度 ---- */
     tiles[0].x = VP_X + 16;  tiles[0].y = VP_Y + 16;
@@ -301,6 +245,13 @@ void main(int argc, char **argv, KernelAPI *api)
     tiles[5].vx = -1; tiles[5].vy = -2;
 
     for (i = 0; i < NUM_TILES; i++) {
+        Pattern *s = &tiles[i].surf;
+        GXSurface *image;
+        if (gfx2_draw_create(g, s->w, s->h, GFX2_FMT_INDEX8, GX_USAGE_CPU, &image)) goto done;
+        int rc = gfx2_draw_put(image, (GXRect){0, 0, s->w, s->h}, s->pixels, s->w);
+        if (!rc) rc = gfx2_draw_sprite_create(g, image, INDEX(0), &tiles[i].sprite);
+        gfx2_draw_free(image);
+        if (rc) goto done;
         /* 8ピクセル境界にアライン (バイト境界高速パスに入るため) */
         tiles[i].x &= ~7;
         tiles[i].old_x = tiles[i].x;
@@ -308,27 +259,29 @@ void main(int argc, char **argv, KernelAPI *api)
     }
 
     /* ---- 初期描画 ---- */
-    gfx_clear(0);
+    gfx2_draw_fill(screen, (GXRect){0, 0, 640, 400}, INDEX(0));
 
     /* ビューポート枠線 */
-    gfx_rect(VP_X - 1, VP_Y - 1, VP_W + 2, VP_H + 2, 7);
+    gfx2_draw_fill(screen, (GXRect){VP_X - 1, VP_Y - 1, VP_W + 2, 1}, INDEX(7));
+    gfx2_draw_fill(screen, (GXRect){VP_X - 1, VP_Y + VP_H, VP_W + 2, 1}, INDEX(7));
+    gfx2_draw_fill(screen, (GXRect){VP_X - 1, VP_Y - 1, 1, VP_H + 2}, INDEX(7));
+    gfx2_draw_fill(screen, (GXRect){VP_X + VP_W, VP_Y - 1, 1, VP_H + 2}, INDEX(7));
 
     /* 背景 */
     draw_background();
 
     /* タイトル */
-    kcg_draw_utf8(VP_X, VP_Y - 16, "gfx_blit_transparent Visual Test", 15, 0);
+    gfx2_draw_kcg_utf8(screen, VP_X, VP_Y - 16, "gfx_blit_transparent Visual Test", 1, INDEX(15), &INDEX(0));
 
     /* 初回の背景退避 + 描画 */
     for (i = 0; i < NUM_TILES; i++) {
-        gfx_save_rect(tiles[i].x, tiles[i].y,
-                       tiles[i].surf.w, tiles[i].surf.h, tiles[i].bg_buf);
+        if (gfx2_draw_sprite_save(screen, tiles[i].x, tiles[i].y, tiles[i].sprite)) goto done;
     }
     for (i = 0; i < NUM_TILES; i++) {
-        gfx_blit_transparent(tiles[i].x, tiles[i].y, &tiles[i].surf, NULL);
+        if (gfx2_draw_sprite_put(screen, tiles[i].x, tiles[i].y, tiles[i].sprite)) goto done;
     }
 
-    gfx_present();
+    if (gfx2_draw_present(g, NULL)) goto done;
 
     last_tick = api->get_tick();
     fps_tick = last_tick;
@@ -337,12 +290,11 @@ void main(int argc, char **argv, KernelAPI *api)
 
     /* ---- メインループ ---- */
     while (1) {
-        if (libos32gfx_trygetchar() != -1) break;
+        if (api->kbd_trygetchar() != -1) break;
 
         /* Phase 1: 旧位置の背景を書き戻す (逆順) */
         for (i = NUM_TILES - 1; i >= 0; i--) {
-            gfx_restore_rect(tiles[i].old_x, tiles[i].old_y,
-                              tiles[i].surf.w, tiles[i].surf.h, tiles[i].bg_buf);
+            if (gfx2_draw_sprite_restore(screen, tiles[i].old_x, tiles[i].old_y, tiles[i].sprite)) goto done;
         }
 
         /* Phase 2: 座標更新 + バウンス */
@@ -375,21 +327,15 @@ void main(int argc, char **argv, KernelAPI *api)
 
         /* Phase 3: 新位置の背景を退避 */
         for (i = 0; i < NUM_TILES; i++) {
-            gfx_save_rect(tiles[i].x, tiles[i].y,
-                           tiles[i].surf.w, tiles[i].surf.h, tiles[i].bg_buf);
+            if (gfx2_draw_sprite_save(screen, tiles[i].x, tiles[i].y, tiles[i].sprite)) goto done;
         }
 
         /* Phase 4: 描画 (gfx_blit_transparent) */
         for (i = 0; i < NUM_TILES; i++) {
-            gfx_blit_transparent(tiles[i].x, tiles[i].y, &tiles[i].surf, NULL);
+            if (gfx2_draw_sprite_put(screen, tiles[i].x, tiles[i].y, tiles[i].sprite)) goto done;
         }
 
-        /* Phase 5: ダーティレクト登録 + VRAM転送 */
         for (i = 0; i < NUM_TILES; i++) {
-            int w = tiles[i].surf.w;
-            int h = tiles[i].surf.h;
-            kapi->gfx_add_dirty_rect(tiles[i].old_x, tiles[i].old_y, w, h);
-            kapi->gfx_add_dirty_rect(tiles[i].x, tiles[i].y, w, h);
             tiles[i].old_x = tiles[i].x;
             tiles[i].old_y = tiles[i].y;
         }
@@ -404,17 +350,20 @@ void main(int argc, char **argv, KernelAPI *api)
             draw_fps(fps);
         }
 
-        api->gfx_present_dirty();
+        if (gfx2_draw_present(g, NULL)) goto done;
 
         /* 100Hz同期 */
         while (api->get_tick() == last_tick) {
-            libos32gfx_halt();
+            api->sys_halt();
         }
         last_tick = api->get_tick();
     }
 
-    gfx_clear(0);
-    gfx_present();
-    libos32gfx_shutdown();
+    gfx2_draw_fill(screen, (GXRect){0, 0, 640, 400}, INDEX(0));
+    if (gfx2_draw_present(g, NULL)) goto done;
+done:
+    for (i = 0; i < NUM_TILES; i++)
+        if (tiles[i].sprite) gfx2_draw_sprite_free(tiles[i].sprite);
+    gfx2_draw_close(g);
     api->kprintf(ATTR_WHITE, "blit_test2 exited.\r\n");
 }

@@ -1,37 +1,13 @@
-/*
- * blit_test.c — gfx_blit_transparent テストプログラム
- *
- * テスト内容:
- *   1. 正確性検証: gfx_blit_colorkey(旧)と gfx_blit_transparent(新)の
- *      描画結果をピクセル単位で比較し、全ピクセル一致を確認する
- *   2. 性能比較: 同じ描画を反復実行し、tick数を比較する
- *
- * 対象サイズ: 16x16, 32x32 (バイト境界条件を網羅)
- * パターン: 全透明 / 全不透明 / 市松模様(部分透明)
- */
-
+/* GX keyed copy against an independent INDEX8 reference, including subrects. */
 #include "os32api.h"
-#include "libos32gfx.h"
+#include "os32_gfx2_draw.h"
 #include "rt/testresult.h"
-#include <string.h>
-
-extern int sprintf(char *str, const char *format, ...);
 
 static KernelAPI *kapi;
-
-/* ---- サーフェス用バッファ (グローバルでスタックオーバーフロー回避) ---- */
-static u8 buf_16[16 * 2 * 4];   /* 16x16: pitch=2, 4planes */
-static u8 buf_32[32 * 4 * 4];   /* 32x32: pitch=4, 4planes */
-
-/* BB全体のスナップショット用 (80 * 400 * 4planes = 128000 bytes) */
-static u8 snap_a[4][80 * 400];
-static u8 snap_b[4][80 * 400];
-
-static void setup_surface(GFX_Surface *surf, u8 *buf, int size, int pattern);
-static void snapshot_bb(u8 dst[4][80 * 400]);
-static int compare_snapshots(int dx, int dy, int w, int h);
-static int run_test(const char *label, int size, int pattern, int dx, int dy);
-static void run_benchmark(int size, int pattern);
+static GX *g;
+static GXSurface *screen;
+static int run_test(const char *label, int size, int pattern, int dx, int dy, int w);
+static int run_benchmark(int size, int pattern);
 
 /* ---- メイン ---- */
 int main(int argc, char **argv, KernelAPI *api)
@@ -41,11 +17,20 @@ int main(int argc, char **argv, KernelAPI *api)
     (void)argc; (void)argv;
 
     kapi = api;
-    api->kprintf(ATTR_WHITE, "=== gfx_blit_transparent Test ===\r\n\r\n");
+    api->kprintf(ATTR_WHITE, "=== GX keyed copy Test ===\r\n\r\n");
 
-    libos32gfx_init(api);
-    if (gfx_packed) {
-        libos32gfx_shutdown();
+    GFX2_SessionInfo si;
+    u32 sid;
+    int a, n = api->gfx2_adapter_count();
+    if (gfx2_draw_enter(0, &g)) return 1;
+    for (a = 0; a < n; a++)
+        if (!api->gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &sid)) break;
+    if (a >= n || api->gfx2_session_info(a, &si) || gfx2_draw_screen(g, &screen)) {
+        gfx2_draw_close(g);
+        return 1;
+    }
+    if (si.display_fmt != GFX2_FMT_PLANAR4) {
+        gfx2_draw_close(g);
         return os32_test_summary_skip(api, "blit_test", "packed framebuffer (planar test)");
     }
 
@@ -53,50 +38,22 @@ int main(int argc, char **argv, KernelAPI *api)
     api->kprintf(ATTR_CYAN, "[Correctness Tests]\r\n");
 
     /* 16x16 テスト */
-    total_fail += run_test("16x16 transparent",  16, 0, 100, 100);
-    total_fail += run_test("16x16 opaque",       16, 1, 100, 100);
-    total_fail += run_test("16x16 checker",      16, 2, 100, 100);
+    total_fail += run_test("16x16 transparent",  16, 0, 100, 100, 16);
+    total_fail += run_test("16x16 opaque",       16, 1, 100, 100, 16);
+    total_fail += run_test("16x16 checker",      16, 2, 100, 100, 16);
 
     /* 32x32 テスト (32bit パスを通る) */
-    total_fail += run_test("32x32 transparent",  32, 0, 100, 100);
-    total_fail += run_test("32x32 opaque",       32, 1, 100, 100);
-    total_fail += run_test("32x32 checker",      32, 2, 100, 100);
+    total_fail += run_test("32x32 transparent",  32, 0, 100, 100, 32);
+    total_fail += run_test("32x32 opaque",       32, 1, 100, 100, 32);
+    total_fail += run_test("32x32 checker",      32, 2, 100, 100, 32);
 
     /* 境界テスト: バイト境界位置 */
-    total_fail += run_test("16x16 at (0,0)",     16, 2,   0,   0);
-    total_fail += run_test("16x16 at (624,384)", 16, 2, 624, 384);
-    total_fail += run_test("32x32 at (0,0)",     32, 2,   0,   0);
-    total_fail += run_test("32x32 at (608,368)", 32, 2, 608, 368);
+    total_fail += run_test("16x16 at (0,0)",     16, 2,   0,   0, 16);
+    total_fail += run_test("16x16 at (624,384)", 16, 2, 624, 384, 16);
+    total_fail += run_test("32x32 at (0,0)",     32, 2,   0,   0, 32);
+    total_fail += run_test("32x32 at (608,368)", 32, 2, 608, 368, 32);
 
-    /* src_rect テスト (部分矩形) */
-    {
-        GFX_Surface surf;
-        GFX_Rect rect;
-        int mismatch;
-
-        setup_surface(&surf, buf_32, 32, 2);
-        rect.x = 0; rect.y = 0; rect.w = 16; rect.h = 16;
-
-        api->kprintf(ATTR_WHITE, "  src_rect 16x16 from 32x32 ... ");
-
-        gfx_clear(1);
-        gfx_blit_colorkey(200, 200, &surf, &rect, 0);
-        gfx_present();
-        snapshot_bb(snap_a);
-
-        gfx_clear(1);
-        gfx_blit_transparent(200, 200, &surf, &rect);
-        gfx_present();
-        snapshot_bb(snap_b);
-
-        mismatch = compare_snapshots(200, 200, 16, 16);
-        if (mismatch == 0) {
-            api->kprintf(ATTR_GREEN, "OK\r\n");
-        } else {
-            api->kprintf(ATTR_RED, "FAIL (%d)\r\n", mismatch);
-            total_fail += mismatch;
-        }
-    }
+    total_fail += run_test("src_rect 16x16 from 32x32", 32, 2, 200, 200, 16);
 
     /* ---- 結果サマリー ---- */
     api->kprintf(ATTR_WHITE, "\r\n");
@@ -108,183 +65,68 @@ int main(int argc, char **argv, KernelAPI *api)
 
     /* ---- ベンチマーク ---- */
     api->kprintf(ATTR_CYAN, "[Benchmark (ticks, lower=better)]\r\n");
-    run_benchmark(16, 1);  /* 全不透明 */
-    run_benchmark(16, 2);  /* 市松模様 */
-    run_benchmark(32, 1);
-    run_benchmark(32, 2);
+    total_fail += run_benchmark(16, 1);  /* 全不透明 */
+    total_fail += run_benchmark(16, 2);  /* 市松模様 */
+    total_fail += run_benchmark(32, 1);
+    total_fail += run_benchmark(32, 2);
 
     /* クリーンアップ */
-    gfx_clear(0);
-    gfx_present();
-    libos32gfx_shutdown();
+    gfx2_draw_fill(screen, (GXRect){0, 0, 640, 400}, (GXColor){GX_COLOR_INDEX, 0});
+    if (gfx2_draw_present(g, NULL)) total_fail++;
+    if (gfx2_draw_close(g)) total_fail++;
 
     api->kprintf(ATTR_WHITE, "\r\nDone. Press any key.\r\n");
-    libos32gfx_getchar();
+    api->kbd_getchar();
     return os32_test_summary(api, "blit_test", total_fail ? 0 : 1, 1);
 }
 
-/* ---- サーフェス構築 ---- */
-static void setup_surface(GFX_Surface *surf, u8 *buf, int size, int pattern)
+static int setup_surface(GXSurface **src, int size, int pattern)
 {
-    int p, i;
-    int pitch = size / 8;
-    int total = pitch * size;
-
-    surf->w = size;
-    surf->h = size;
-    surf->pitch = pitch;
-    surf->_pool_idx = -1;
-
-    for (p = 0; p < 4; p++) {
-        surf->planes[p] = buf + (p * total);
-    }
-
-    /* パターン別のデータ書き込み */
-    for (i = 0; i < total; i++) {
-        int y = i / pitch;
-        u8 val;
-
-        switch (pattern) {
-        case 0: /* 全透明 (color=0) */
-            val = 0x00;
-            break;
-        case 1: /* 全不透明 */
-            val = 0xFF;
-            break;
-        case 2: /* 市松模様 (交互に透明/不透明) */
-            val = (y & 1) ? 0xAA : 0x55;
-            break;
-        default:
-            val = 0x00;
-            break;
-        }
-
-        /* 色7 (白: plane0,1,2 ON) で描画 */
-        surf->planes[0][i] = val;
-        surf->planes[1][i] = val;
-        surf->planes[2][i] = val;
-        surf->planes[3][i] = 0;  /* plane3 = 0 */
-    }
+    u8 pixels[32 * 32];
+    for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
+            pixels[y * size + x] = pattern == 1 || (pattern == 2 && ((x ^ y) & 1)) ? 7 : 0;
+    if (gfx2_draw_create(g, size, size, GFX2_FMT_INDEX8, GX_USAGE_CPU, src)) return 1;
+    return gfx2_draw_put(*src, (GXRect){0, 0, size, size}, pixels, size);
 }
 
-/* ---- BB スナップショット取得 ---- */
-static void snapshot_bb(u8 dst[4][80 * 400])
+static int run_test(const char *label, int size, int pattern, int dx, int dy, int w)
 {
-    int p;
-    for (p = 0; p < 4; p++) {
-        memcpy(dst[p], gfx_fb.planes[p], 80 * 400);
-    }
-}
-
-/* ---- BB スナップショット比較 ---- */
-static int compare_snapshots(int dx, int dy, int w, int h)
-{
-    int p, y, x;
-    int pitch = 80;
-    int mismatch = 0;
-
-    for (p = 0; p < 4; p++) {
-        for (y = dy; y < dy + h && y < 400; y++) {
-            for (x = dx; x < dx + w && x < 640; x++) {
-                int off = y * pitch + (x >> 3);
-                u8 bit = 0x80 >> (x & 7);
-                u8 a = snap_a[p][off] & bit;
-                u8 b = snap_b[p][off] & bit;
-                if (a != b) {
-                    if (mismatch < 5) {
-                        kapi->kprintf(ATTR_RED,
-                            "  MISMATCH: plane%d x=%d y=%d old=0x%02X new=0x%02X\r\n",
-                            p, x, y, snap_a[p][off], snap_b[p][off]);
-                    }
-                    mismatch++;
-                }
+    GXSurface *src = NULL;
+    GXRect area = {dx, dy, size, size};
+    GXColor key = {GX_COLOR_INDEX, 0};
+    u8 pixels[32 * 32];
+    int mismatch = setup_surface(&src, size, pattern) ||
+        gfx2_draw_fill(screen, area, (GXColor){GX_COLOR_INDEX, 1}) ||
+        gfx2_draw_copy(screen, (GXRect){dx, dy, w, w}, src, (GXRect){0, 0, w, w}, &key) ||
+        gfx2_draw_present(g, &area) || gfx2_draw_get(screen, area, pixels, size);
+    if (!mismatch) {
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++) {
+                int opaque = pattern == 1 || (pattern == 2 && (x + y) % 2);
+                u8 expected = x < w && y < w && opaque ? 7 : 1;
+                if (pixels[y * size + x] != expected) mismatch++;
             }
-        }
     }
+    if (src && gfx2_draw_free(src)) mismatch++;
+    kapi->kprintf(mismatch ? ATTR_RED : ATTR_GREEN, "  %s ... %s\r\n", label, mismatch ? "FAIL" : "OK");
     return mismatch;
 }
 
-/* ---- 1テストケース実行 ---- */
-static int run_test(const char *label, int size, int pattern, int dx, int dy)
+static int run_benchmark(int size, int pattern)
 {
-    GFX_Surface surf;
-    u8 *buf;
-    int mismatch;
-
-    buf = (size == 16) ? buf_16 : buf_32;
-    setup_surface(&surf, buf, size, pattern);
-
-    kapi->kprintf(ATTR_WHITE, "  %s: size=%dx%d pat=%d pos=(%d,%d) ... ",
-                  label, size, size, pattern, dx, dy);
-
-    /* (A) gfx_blit_colorkey で描画 → スナップショット */
-    gfx_clear(1);  /* 背景を青(1)で塗る */
-    gfx_blit_colorkey(dx, dy, &surf, NULL, 0);
-    gfx_present();
-    snapshot_bb(snap_a);
-
-    /* (B) gfx_blit_transparent で描画 → スナップショット */
-    gfx_clear(1);
-    gfx_blit_transparent(dx, dy, &surf, NULL);
-    gfx_present();
-    snapshot_bb(snap_b);
-
-    /* 比較 */
-    mismatch = compare_snapshots(dx, dy, size, size);
-
-    if (mismatch == 0) {
-        kapi->kprintf(ATTR_GREEN, "OK\r\n");
-    } else {
-        kapi->kprintf(ATTR_RED, "FAIL (%d mismatches)\r\n", mismatch);
-    }
-
-    return mismatch;
-}
-
-/* ---- ベンチマーク ---- */
-static void run_benchmark(int size, int pattern)
-{
-    GFX_Surface surf;
-    u8 *buf;
-    u32 start, end;
-    int i;
-    int iterations;
-    u32 t_old, t_new;
-    int ratio_x10;
-
-    /* 旧関数はピクセル単位なので大タイルは反復回数を減らす */
-    iterations = (size <= 16) ? 1000 : 200;
-
-    buf = (size == 16) ? buf_16 : buf_32;
-    setup_surface(&surf, buf, size, pattern);
-
-    kapi->kprintf(ATTR_WHITE, "  Bench %dx%d pat=%d x%d: ", size, size, pattern, iterations);
-
-    /* 旧: gfx_blit_colorkey */
-    gfx_clear(0);
-    start = kapi->get_tick();
-    for (i = 0; i < iterations; i++) {
-        gfx_blit_colorkey(100, 100, &surf, NULL, 0);
-    }
-    end = kapi->get_tick();
-    t_old = end - start;
-
-    /* 新: gfx_blit_transparent */
-    gfx_clear(0);
-    start = kapi->get_tick();
-    for (i = 0; i < iterations; i++) {
-        gfx_blit_transparent(100, 100, &surf, NULL);
-    }
-    end = kapi->get_tick();
-    t_new = end - start;
-
-    kapi->kprintf(ATTR_CYAN, "old=%lu new=%lu", t_old, t_new);
-
-    if (t_new > 0 && t_new < t_old) {
-        ratio_x10 = (int)((t_old * 10) / t_new);
-        kapi->kprintf(ATTR_GREEN, " (%d.%dx faster)\r\n",
-                      ratio_x10 / 10, ratio_x10 % 10);
-    } else {
-        kapi->kprintf(ATTR_YELLOW, " (no speedup)\r\n");
-    }
+    GXSurface *src = NULL;
+    GXColor key = {GX_COLOR_INDEX, 0};
+    GXRect dst = {100, 100, size, size}, area = {0, 0, size, size};
+    int iterations = size == 16 ? 1000 : 200;
+    int rc = setup_surface(&src, size, pattern);
+    if (!rc) rc = gfx2_draw_flush(g);
+    u32 start = kapi->get_tick();
+    for (int i = 0; !rc && i < iterations; i++)
+        rc = gfx2_draw_copy(screen, dst, src, area, &key);
+    if (!rc) rc = gfx2_draw_flush(g);
+    kapi->kprintf(ATTR_WHITE, "  Bench %dx%d pat=%d x%d: GX=%lu rc=%d\r\n",
+                  size, size, pattern, iterations, kapi->get_tick() - start, rc);
+    if (src && gfx2_draw_free(src)) return 1;
+    return rc != 0;
 }
