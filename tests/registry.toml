@@ -6864,6 +6864,7 @@ config_sources = { pc98 = [
   "userland/diag/gfx2_i3.c",
   "userland/diag/gfx2_rh.c",
   "userland/diag/gfx2draw.c",
+  "userland/diag/mpegc.c",
   "userland/diag/gfx2ext.c",
   "userland/diag/gfx_demo200.c",
   "userland/diag/gui_busy.c",
@@ -8475,6 +8476,7 @@ config_sources = { pc98 = [
   "userland/diag/gfx2_i3.c",
   "userland/diag/gfx2_rh.c",
   "userland/diag/gfx2draw.c",
+  "userland/diag/mpegc.c",
   "userland/diag/gfx2ext.c",
   "userland/diag/gfx_demo200.c",
   "userland/diag/gui_busy.c",
@@ -25949,6 +25951,51 @@ gates = ["push", "main"]
 mutations = [
   { id = "guiprob_short_poll", config = "powermac", when = "after_build", replace = "userland/ppc/guiprob.c", old = "os32gui_poll(batch, GUI_RING_CAPACITY,", new = "os32gui_poll(batch, 1,", fail = "guiprob failed rc=2" },
   { id = "guiprob_idle_wait", config = "powermac", when = "after_build", replace = "userland/ppc/guiprob.c", old = "if (!poll_wm() || os32gui_wait(1) < 0) return 0;", new = "if (os32gui_wait(1) < 0) return 0;", fail = "guiprob failed rc=1" },
+]
+
+[[check]]
+id = "gfx2_mpeg_children"
+x86_seconds = { pc98 = 60 }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D6_DESIGN.md", section = "5　受入項目 → 順序・host fixture・変異" }
+subsystem = "gfx"
+level = "L2"
+sources = [
+  "build/programs.mk", "build/app.conf", "tests/support/media.py",
+  "userland/diag/mpegc.c", "userland/system/gfxdiag_mpeg.h",
+  "userland/rust/Cargo.toml", "userland/rust/Cargo.lock",
+  "userland/rust/mpegrs/Cargo.toml", "userland/rust/mpegrs/src/lib.rs",
+  "userland/rust/mpegrs/src/body.rs", "sdk/rust/os32api/src/gfx2.rs",
+  "sdk/rust/os32api/src/gfx2_video.rs", "sdk/rust/os32api/src/gfx2_mpeg.rs",
+  "userland/lib/gfx/v2/mpeg_block.c", "userland/lib/gfx/v2/mpeg_idct.c",
+  "sdk/include/os32/os32_gfx2_video.h",
+  "sdk/include/os32/os32_unit_stamp.h",
+  "sdk/include/os32/os32api.h",
+  "sdk/include/os32/os32_kapi_shared.h",
+  "sdk/include/os32/os32_ver_info.h",
+  "sdk/include/os32/os32_host_notice.h",
+  "sdk/include/os32/os32_generations.h",
+  "sdk/include/os32/os32_surface.h",
+  "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_snd2.h",
+  "sdk/include/os32/os32_in2.h",
+  "sdk/include/os32/os32_v86s.h",
+  "sdk/include/os32/os32_opna_snapshot.h",
+  "sdk/include/os32/os32_gfx2.h",
+  "sdk/include/os32/os32_kbd_policy.h",
+  "sdk/include/os32/os32_kapi_generated.h",
+  "sdk/include/os32/os32_gfx2_draw.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
+  "sdk/mkos32x.py", "sdk/os32x_hdr.py", "sdk/os32_generations.py",
+]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "mpegcs と mpegrs の map に mpeg_block.o と mpeg_idct.o があり、OS32X の GFX が立ち shlib_protocol が 0。"
+limits = "13 件の復元結果と表示はゲスト受入で確認する。"
+gates = ["push", "main"]
+mutations = [
+  { id = "mpegcs_no_gfx", config = "pc98", when = "after_build", replace = "build/app.conf", old = "userland/diag/mpegcs                      98        0 gfx", new = "userland/diag/mpegcs                      98        0", fail = "mpegcs missing GFX" },
+  { id = "mpegrs_no_gfx", config = "pc98", when = "after_build", replace = "build/app.conf", old = "userland/diag/mpegrs                      98        0 gfx", new = "userland/diag/mpegrs                      98        0", fail = "mpegrs missing GFX" },
 ]
 
 [[check]]

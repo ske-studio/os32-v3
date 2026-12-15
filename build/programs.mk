@@ -4,7 +4,7 @@
 
 # === ベースプログラム (単体ソースファイル → 自動ビルド) ===
 C_CMDS = $(wildcard userland/cmds/*.c)
-C_TESTS = $(filter-out userland/diag/tickprobe.c userland/diag/ata_deny.c userland/diag/learn_probe.c userland/diag/gfx2_i2.c userland/diag/gfx2ext.c userland/diag/gxlayer.c userland/diag/gxcur.c userland/diag/gxfull.c userland/diag/hwscroll_probe.c userland/diag/gfx200_test.c userland/diag/gfx_demo200.c userland/diag/blit_test.c userland/diag/blit_test2.c userland/diag/demo_tile.c userland/diag/tile_bench.c userland/diag/rotate_test.c userland/diag/db_test.c userland/diag/dbq.c userland/diag/e2test.c userland/diag/math_test.c userland/diag/input_test.c userland/diag/asset_test.c userland/diag/asset_demo.c userland/diag/ecs_test.c userland/diag/save_test.c userland/diag/mgx_test.c userland/diag/kbd_echo.c userland/diag/ring3_hello.c userland/diag/ring3_fault.c userland/diag/ring3_guard.c userland/diag/kstr_bench.c, $(wildcard userland/diag/*.c))
+C_TESTS = $(filter-out userland/diag/mpegc.c userland/diag/tickprobe.c userland/diag/ata_deny.c userland/diag/learn_probe.c userland/diag/gfx2_i2.c userland/diag/gfx2ext.c userland/diag/gxlayer.c userland/diag/gxcur.c userland/diag/gxfull.c userland/diag/hwscroll_probe.c userland/diag/gfx200_test.c userland/diag/gfx_demo200.c userland/diag/blit_test.c userland/diag/blit_test2.c userland/diag/demo_tile.c userland/diag/tile_bench.c userland/diag/rotate_test.c userland/diag/db_test.c userland/diag/dbq.c userland/diag/e2test.c userland/diag/math_test.c userland/diag/input_test.c userland/diag/asset_test.c userland/diag/asset_demo.c userland/diag/ecs_test.c userland/diag/save_test.c userland/diag/mgx_test.c userland/diag/kbd_echo.c userland/diag/ring3_hello.c userland/diag/ring3_fault.c userland/diag/ring3_guard.c userland/diag/kstr_bench.c, $(wildcard userland/diag/*.c))
 C_SYSTEM = $(filter-out userland/system/gfxdiag.c userland/system/lz4.c userland/system/cdinst.c $(INST_SHARED_SRC), $(wildcard userland/system/*.c))
 # cdinst / install が共有する hd0 の検査と書き込み (票 TASK_HDD_INSTALL 段 2)。
 # main を持たないので単体のプログラムにはしない (下の INST_OBJ でリンクする)
@@ -689,6 +689,19 @@ $(1)_rust: $$(CRT0_OBJ) $(2)/$(1).bin
 endef
 
 # --- Rustプログラム登録 ---
+userland/diag/mpegcs.o: userland/diag/mpegc.c userland/system/gfxdiag_mpeg.h | $(ABI_CONTRACT_ORDER)
+	$(CC) $(PROGRAM_FLAGS) -c $< -o $@
+
+userland/diag/mpegcs.elf: sdk/link/app.ld $(CRT0_OBJ) userland/diag/mpegcs.o $(GFX2_OBJ)
+	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/diag/mpegcs.o $(LGRP_BEG) $(GFX2_OBJ) $(LGRP_END) -lc -lgcc
+
+$(eval $(call DEFINE_RUST_PROGRAM,mpegrs,userland/diag,$$(GFX2_OBJ)))
+userland/diag/mpegcs.elf userland/diag/mpegrs.elf: private PROGRAM_LDFLAGS += -Map=$(@:.elf=.map)
+
+.PHONY: gfxdiag-mpeg
+programs: gfxdiag-mpeg
+gfxdiag-mpeg: userland/diag/mpegcs.bin userland/diag/mpegrs.bin
+
 $(eval $(call DEFINE_RUST_PROGRAM,hello_gfx,userland/diag,$$(GFX2_OBJ)))
 $(eval $(call DEFINE_RUST_PROGRAM,alloc_demo,userland/diag,))
 $(eval $(call DEFINE_RUST_PROGRAM,trim_back_rs,userland/diag,))

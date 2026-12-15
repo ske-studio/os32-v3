@@ -115,6 +115,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "mpegrs"
+version = "0.1.0"
+dependencies = [
+ "os32api",
+]
+
+[[package]]
 name = "os32-font"
 version = "0.1.0"
 

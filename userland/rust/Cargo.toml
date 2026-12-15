@@ -5,6 +5,7 @@ members = [
     # できない)。各クレートからは path 依存として参照する。
     "os32_math",
     "hello_gfx",
+    "mpegrs",
     "alloc_demo",
     "trim_back_rs",
     "math_test_rs",
