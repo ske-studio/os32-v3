@@ -106,7 +106,9 @@ int gf_load_row(struct gf_display_context *c, const struct gfinit_mode *m, u32 r
 }
 int gf_init_wait(struct gf_init_context *c, u32 us) { return GF4_ESTATE; }
 i32 gf4_lut_load(struct gf4_ctx *c, u8 h) { return 0; }
+#ifndef GF_CURSOR_LAYER_TEST
 i32 gf4_cursor_apply(struct gf4_ctx *c, u8 h, bool visible) { return 0; }
+#endif
 i32 gf4_heads_apply(struct gf4_ctx *c, u32 heads) { return 0; }
 i32 gf4_flip_complete(struct gf4_ctx *c, u8 h, u32 dl) { return GF4_ESTATE; }
 i32 gf4_analog_load(struct gf4_ctx *c, const struct gf4_route *r, const struct gfinit_mode *m, u32 dl)
@@ -223,7 +225,9 @@ void _start(void)
     __asm__ volatile("int $0x80"::"a"(1),"b"(rc));
     __builtin_unreachable();
 }
+#ifndef GF_CURSOR_LAYER_TEST
 void *memset(void *p,int v,unsigned n){unsigned char *q=p;while(n--)*q++=v;return p;}
+#endif
 
 #define GF_MODESET_PUBLISH() (++published)
 #include "gf_modeset_endpoint.h"

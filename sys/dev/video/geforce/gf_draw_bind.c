@@ -3,12 +3,6 @@
 #include "display/api.h"
 #include "kmalloc.h"
 
-struct gf_draw {
-    u32 head;
-    struct gfx2_surf *surf;
-    struct gfx2_surf ram;
-};
-
 static int native_mode(void *provider, u32 head, u32 fmt, u32 index, GFX2_ModeInfo *out)
 {
     return OS32_ERR_INVAL;

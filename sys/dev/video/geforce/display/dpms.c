@@ -85,9 +85,9 @@ int gf4_dpms_set(struct gf4_ctx *ctx,u8 head,enum gf4_dpms mode,u32 dl)
         default: rc=GF4_EUNSUPPORTED; break;
         }
     }
-    if (!rc && mode==GF4_ON && !h->blank && h->cursor_visible && h->cursor_valid)
+    if (!rc && !ctx->cursor_layer[head] && mode==GF4_ON && !h->blank && h->cursor_visible && h->cursor_valid)
         rc=gf4_cursor_apply(ctx,head,true);
-    return gf4_change_end(ctx,rc);
+    return gf4_change_end(ctx,head,rc);
 }
 i32 gf4_blank_set(struct gf4_ctx *ctx,u8 head,bool blank,u32 dl)
 {
@@ -99,7 +99,9 @@ i32 gf4_blank_set(struct gf4_ctx *ctx,u8 head,bool blank,u32 dl)
     struct gf4_head_image *h=&ctx->state->next[head];
     h->blank=blank;
     rc=dp_screen(&ctx->ch->f->io,head,blank || h->dpms!=GF4_ON);
-    if (!rc && !blank && h->dpms==GF4_ON && h->cursor_visible && h->cursor_valid)
+    if (!rc && !blank && ctx->cursor_layer[head])
+        rc=gf4_cursor_restore(ctx,head);
+    else if (!rc && !blank && h->dpms==GF4_ON && h->cursor_visible && h->cursor_valid)
         rc=gf4_cursor_apply(ctx,head,true);
-    return gf4_change_end(ctx,rc);
+    return gf4_change_end(ctx,head,rc);
 }

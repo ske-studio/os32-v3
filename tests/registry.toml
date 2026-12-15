@@ -16846,6 +16846,8 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "順序 + 
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "sys/hal/gfx/v2/layer_private.h",
+  "sdk/include/os32/os32_gfx2_draw.h",
   "sdk/include/os32/os32_generations.h",  "sdk/include/os32/os32_gfx2.h",  "sdk/include/os32/os32_host_notice.h",
   "sdk/include/os32/os32_in2.h",  "sdk/include/os32/os32_kapi_generated.h",
   "sdk/include/os32/os32_kapi_shared.h",  "sdk/include/os32/os32_kbd_policy.h",  "sdk/include/os32/os32_ls.h",
@@ -17759,13 +17761,13 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "実 flip 発行と復元へ渡った絶対期限を採取。元 end までの wrap と end での満了を実完了関数で照合。"
-limits = "U32_MAX µs と復元時の期限再生成は 5f の期待 RED。実復元は採取した引数のまま実行する。"
+expect = "公開 flip の ms を符号付き半周までに制限し、同じ呼出しの最終待ちの残り時間と一周後の満了を照合。"
+limits = "時計と vblank は host 模型。"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_layer_deadline_ms_overflow", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/display.c", old = "u32 dl = deadline_ms > U32_MAX / 1000u ? U32_MAX : deadline_ms * 1000u;\n    if (rc) return rc;\n    if (!a->head[head].scan_sid)", new = "u32 dl = deadline_ms * 1000u;\n    if (rc) return rc;\n    if (!a->head[head].scan_sid)", fail = "FAIL long flip budget" },
+  { id = "gfx2_layer_deadline_ms_overflow", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/display.c", old = "unsigned long long us = (unsigned long long)deadline_ms * 1000u;", new = "unsigned long long us = deadline_ms * 1000u;", fail = "FAIL long flip budget" },
   { id = "gfx2_layer_deadline_unsigned_clock", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/display/flip.c", old = "(i32)(*now - dl) >= 0", new = "*now >= dl", fail = "FAIL original deadline across wrap" },
-  { id = "gfx2_layer_deadline_recovery_end_changed", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_display.c", old = "if (!rc) rc = gf4_flip_complete(c, head, dl);", new = "if (!rc) rc = gf4_flip_complete(c, head, dl + 1);", fail = "FAIL original deadline across wrap" },
+  { id = "gfx2_layer_deadline_recovery_end_changed", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/display/flip.c", old = "rc = sync ? gf4_flip_complete(c, head, dl) : 0;", new = "if (sync) { io->timing.clock_us(io->opaque, &dl); dl += GF3_TIMEOUT_US; } rc = sync ? gf4_flip_complete(c, head, dl) : 0;", fail = "FAIL original deadline across wrap" },
 ]
 
 [[check]]
@@ -21033,12 +21035,163 @@ mutations = [
 ]
 
 [[check]]
+id = "gfx2_gf_cursor_layer"
+x86_seconds = { pc98 = 20 }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D5_DESIGN.md", section = "5　順序 + host の fixture の試験" }
+subsystem = "gfx"
+level = "L2"
+sources = [
+  "build/config.mk",
+  "lib/divdi3.c",
+  "lib/gfx2_pixel.h",
+  "sdk/include/os32/os32_generations.h",
+  "sdk/include/os32/os32_gfx2.h",
+  "sdk/include/os32/os32_gfx2_draw.h",
+  "sdk/include/os32/os32_host_notice.h",
+  "sdk/include/os32/os32_in2.h",
+  "sdk/include/os32/os32_kapi_generated.h",
+  "sdk/include/os32/os32_kapi_shared.h",
+  "sdk/include/os32/os32_kbd_policy.h",
+  "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h",
+  "sdk/include/os32/os32_snd2.h",
+  "sdk/include/os32/os32_surface.h",
+  "sdk/include/os32/os32_v86s.h",
+  "sdk/include/os32/os32_ver_info.h",
+  "sys/arch/x86/arch_copy.h",
+  "sys/arch/x86/arch_io.h",
+  "sys/arch/x86/x86_flags.h",
+  "sys/dev/pci/pci_decode.h",
+  "sys/dev/video/geforce/accel.h",
+  "sys/dev/video/geforce/accel_service.h",
+  "sys/dev/video/geforce/command.h",
+  "sys/dev/video/geforce/diag/gfinit_decode.h",
+  "sys/dev/video/geforce/diag/gfinit_pll.h",
+  "sys/dev/video/geforce/diag/gfinit_wire.h",
+  "sys/dev/video/geforce/diag/recover.h",
+  "sys/dev/video/geforce/diag/recover_gf.h",
+  "sys/dev/video/geforce/display/api.h",
+  "sys/dev/video/geforce/display/calc.h",
+  "sys/dev/video/geforce/display/cursor.c",
+  "sys/dev/video/geforce/display/data.h",
+  "sys/dev/video/geforce/display/dpms.c",
+  "sys/dev/video/geforce/display/modeset.c",
+  "sys/dev/video/geforce/display/save.c",
+  "sys/dev/video/geforce/display/stage.h",
+  "sys/dev/video/geforce/display/timeout.h",
+  "sys/dev/video/geforce/display/tmds.c",
+  "sys/dev/video/geforce/display/transaction.c",
+  "sys/dev/video/geforce/feature5.h",
+  "sys/dev/video/geforce/foundation.h",
+  "sys/dev/video/geforce/geforce_module.h",
+  "sys/dev/video/geforce/gf_draw_transfer.h",
+  "sys/dev/video/geforce/gf_load_state.h",
+  "sys/dev/video/geforce/gf_v2.h",
+  "sys/dev/video/geforce/gf_v2_display.c",
+  "sys/dev/video/geforce/gf_v2_life.c",
+  "sys/dev/video/geforce/gfinit_mode.h",
+  "sys/dev/video/geforce/internal.h",
+  "sys/dev/video/geforce/layer_cursor.c",
+  "sys/dev/video/geforce/production.h",
+  "sys/dev/video/geforce/scripts.h",
+  "sys/dev/video/geforce/stop_state.h",
+  "sys/dev/video/geforce/vram_layout.h",
+  "sys/dev/video/geforce/vram_view.h",
+  "sys/hal/gfx/gfx.h",
+  "sys/hal/gfx/gfx_hal2.h",
+  "sys/hal/gfx/gfx_internal.h",
+  "sys/hal/gfx/gfx_policy.h",
+  "sys/hal/gfx/palette.h",
+  "sys/hal/gfx/v2/cursor_blend.c",
+  "sys/hal/gfx/v2/draw_bind.h",
+  "sys/hal/gfx/v2/format.c",
+  "sys/hal/gfx/v2/gfx2_fmt.h",
+  "sys/hal/gfx/v2/gfx2_int.h",
+  "sys/hal/gfx/v2/gfx2_sw.h",
+  "sys/hal/gfx/v2/layer_head.c",
+  "sys/hal/gfx/v2/layer_present.c",
+  "sys/hal/gfx/v2/layer_private.h",
+  "sys/hal/gfx/v2/modeset.c",
+  "sys/hal/gfx/v2/overlay.c",
+  "sys/hal/gfx/v2/overlay.h",
+  "sys/hal/gfx/v2/session.h",
+  "sys/hal/gfx/v2/video.h",
+  "sys/hal/gfx/v2/video_plan.c",
+  "sys/hal/gfx/v2/video_sample.c",
+  "sys/hal/gfx/v2/video_snapshot.c",
+  "sys/include/appmem_types.h",
+  "sys/include/callconv.h",
+  "sys/include/copy_units.h",
+  "sys/include/display_provider.h",
+  "sys/include/geforce_contract.h",
+  "sys/include/gf5_result_contract.h",
+  "sys/include/gfinit_contract.h",
+  "sys/include/gfx_format.h",
+  "sys/include/gfx_hal.h",
+  "sys/include/gfx_mode.h",
+  "sys/include/gfx_sync.h",
+  "sys/include/io.h",
+  "sys/include/kdebug_measure.h",
+  "sys/include/kprintf.h",
+  "sys/include/memmap.h",
+  "sys/include/pci_decode_contract.h",
+  "sys/include/pci_dev_contract.h",
+  "sys/include/recover_window_contract.h",
+  "sys/include/sys.h",
+  "sys/include/types.h",
+  "sys/include/video_service.h",
+  "sys/kern/exec/surface_limits.h",
+  "sys/kern/kstring.h",
+  "sys/kern/kstring_c.c",
+  "sys/kern/mm/paging.h",
+  "sys/kern/mm/pgalloc.h",
+  "sys/kern/mm/physmem.h",
+  "sys/kern/module/module_image.h",
+  "sys/kern/module/module_runtime.h",
+  "sys/kern/module/module_schema.h",
+  "sys/platform/pc98/pc98.h",
+  "sys/platform/pc98/platform_display_fallback.h",
+  "sys/platform/pc98/platform_gfx_init.h",
+  "sys/platform/pc98/platform_io.h",
+  "sys/platform/pc98/platform_pic.h",
+  "tests/support/fixtures/gfx2/expected_red.h",
+  "tests/support/fixtures/gfx2/gf_modeset_endpoint.h",
+  "tests/support/fixtures/gfx2/gfx2_gf_cursor_layer.c",
+  "tests/support/fixtures/gfx2/gfx2_gf_pll.c",
+  "tests/support/gfx2_host.py",
+  "tests/support/media.py",
+  "tools/ops/kernel_includes.py",
+]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "両 head の HW・SW 切替、画像と位置、prepare の無出力、mode・DPMS・blank の表示順を VRAM・MMIO・front で照合。"
+limits = "アナログ出力の host 模型。実機の走査は対象外。"
+gates = ["push", "main"]
+mutations = [
+  { id = "gf_cursor_image", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/display/cursor.c", old = "if (!c->cursor_layer[head])", new = "if (1)", fail = "FAIL GF cursor" },
+  { id = "gf_cursor_mode", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/display/modeset.c", old = "if (!rc && !ctx->cursor_layer[head])", new = "if (!rc)", fail = "FAIL GF cursor" },
+  { id = "gf_cursor_power", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/display/dpms.c", old = "!ctx->cursor_layer[head] && mode==GF4_ON", new = "mode==GF4_ON", fail = "FAIL GF cursor" },
+  { id = "gf_cursor_blank", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/display/dpms.c", old = "!blank && ctx->cursor_layer[head]", new = "!blank && 0", fail = "FAIL GF cursor" },
+  { id = "gf_cursor_target", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/display/transaction.c", old = "head==target ? 0 : gf4_cursor_restore(c,head)", new = "gf4_cursor_restore(c,head)", fail = "FAIL GF cursor" },
+  { id = "gf_cursor_sibling", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/display/transaction.c", old = "head==target ? 0 : gf4_cursor_restore(c,head)", new = "0", fail = "FAIL GF cursor" },
+  { id = "gf_cursor_public", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/display/transaction.c", old = "return gf4_cursor_apply(c,head,true);", new = "return gf4_cursor_show(c,head,true);", fail = "FAIL GF cursor" },
+  { id = "gf_cursor_stale", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/display/transaction.c", old = "!layer->current[1].visible", new = "!h->cursor_visible", fail = "FAIL GF cursor" },
+  { id = "gf_cursor_prepare", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/layer_cursor.c", old = "const u32 *pixels = P2V(p->cursor.pfn << 12);", new = "const u32 *pixels = P2V(p->cursor.pfn << 12);\n    gf4_cursor_image(d->display,d->head,&(struct gf4_cursor){pixels,p->cursor.bytes,p->w*4,p->w,p->h,0,0},dl);", fail = "FAIL GF cursor" },
+  { id = "gf_cursor_reuse", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/layer_head.c", old = "rc = h->io->prepare(h->bind_ctx, &c[i], &res[i], dl_us);", new = "rc = res[i].issued ? 0 : h->io->prepare(h->bind_ctx, &c[i], &res[i], dl_us);", fail = "FAIL GF cursor" },
+  { id = "gf_cursor_previous", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/layer_cursor.c", old = "bool upload = pixels != r->device_res;", new = "bool upload = !r->issued;", fail = "FAIL GF cursor" },
+  { id = "gf_cursor_position", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/layer_cursor.c", old = "gf4_cursor_move(c, d->head, p->x, p->y)", new = "gf4_cursor_move(c, d->head, c->state->head[d->head].x, p->y)", fail = "FAIL GF cursor" },
+]
+
+[[check]]
 id = "gfx2_gf_pll"
 x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "製品接続後の受入" }
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "sys/hal/gfx/v2/layer_private.h",
+  "sdk/include/os32/os32_gfx2_draw.h",
   "lib/gfx2_pixel.h",
   "sys/kern/kstring.h",
   "sdk/include/os32/os32_generations.h",
@@ -22968,7 +23121,10 @@ x86_seconds = { pc98 = 81 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "製品接続後の受入" }
 subsystem = "gfx"
 level = "L2"
-sources = ["tests/support/fixtures/gfx2/overlay_row.h", "sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c",
+sources = [
+  "sys/dev/video/geforce/layer_cursor.c",
+  "sys/dev/video/geforce/display/cursor.c",
+  "sys/dev/video/geforce/display/calc.h","tests/support/fixtures/gfx2/overlay_row.h", "sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c",
   "sys/hal/gfx/v2/layer_direct.c",
   "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/cursor_blend.c", "sys/hal/gfx/v2/layer_private.h",
   "sys/hal/gfx/v2/video_ext.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_blit.c", "sys/hal/gfx/v2/video_sample.c", "sys/hal/gfx/v2/video_upload.c", "lib/gfx2_video.h",
@@ -23194,6 +23350,7 @@ expect = "兄弟の dirty と B の独立も確認。公開 DRAW の部分確定
 limits = "RAM DRAW。表示の物理設定と DMA・ページはホスト模型。"
 gates = ["push", "main"]
 mutations = [
+  { id = "gf_cursor_late_unbind", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_bind.c", old = "layer_head_adopt(old, next);\n    gfx2_binding_invalidate(old);\n    gfx2_binding_release(a, old);\n    next->screen.draw.adapter = a->index;\n    next->screen.draw.head = head;\n    next->screen.draw.role = GFX2_ROLE_DRAW;\n    gfx2_draw_publish(next->alias, &next->screen.draw);\n    *old = *next;\n    bind_layers(a, old);", new = "layer_head_adopt(old, next);\n    bind_layers(a, next);\n    gfx2_binding_invalidate(old);\n    gfx2_binding_release(a, old);\n    next->screen.draw.adapter = a->index;\n    next->screen.draw.head = head;\n    next->screen.draw.role = GFX2_ROLE_DRAW;\n    gfx2_draw_publish(next->alias, &next->screen.draw);\n    *old = *next;", fail = "FAIL GF display" },
   { id = "gfx2_direct_both_dirty", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_dirty.c", old = "    mark(ctx, r, 1);", new = "    mark(ctx, r, 1);\n    struct gfx2_binding *other = &gfx2_active()->head[0].binding;\n    if (ctx != other && other->dirty) mark(other, r, 1);", fail = "GF sibling dirty" },
   { id = "gf_colour_shadow_on_fault", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/session_palette.c", old = "int rc = a->provider->apply_palette(a->v1->native_provider, first, count, colors);", new = "int rc = a->provider->apply_palette(a->v1->native_provider, first, count, colors);\n    gfx2_pal_set(first, count, colors);", fail = "GF palette fault shadow" },
   { id = "gf_colour_raw_zero", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "info.colors != 16", new = "info.colors == 256", fail = "GF raw TrueColor parent palette" },
@@ -23221,7 +23378,10 @@ x86_seconds = { pc98 = 16 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D3_DESIGN.md", section = "5　受入　順序・host fixture・変異" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c",
+sources = [
+  "sys/dev/video/geforce/layer_cursor.c",
+  "sys/dev/video/geforce/display/cursor.c",
+  "sys/dev/video/geforce/display/calc.h","sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c",
   "sys/hal/gfx/v2/layer_direct.c",
   "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/cursor_blend.c", "sys/hal/gfx/v2/layer_private.h",
   "sys/hal/gfx/v2/video_ext.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_blit.c", "sys/hal/gfx/v2/video_sample.c", "sys/hal/gfx/v2/video_upload.c", "lib/gfx2_video.h",
@@ -23521,7 +23681,10 @@ id = "gfx2_gf_preflight"
 spec = { path = "docs/decisions/gui/GFX_LIB2_D3_DESIGN.md", section = "5　受入　順序・host fixture・変異" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c",
+sources = [
+  "sys/dev/video/geforce/layer_cursor.c",
+  "sys/dev/video/geforce/display/cursor.c",
+  "sys/dev/video/geforce/display/calc.h","sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c",
   "sys/hal/gfx/v2/layer_direct.c",
   "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/cursor_blend.c", "sys/hal/gfx/v2/layer_private.h",
   "sys/hal/gfx/v2/video_ext.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_blit.c", "sys/hal/gfx/v2/video_sample.c", "sys/hal/gfx/v2/video_upload.c", "lib/gfx2_video.h",
@@ -24460,7 +24623,10 @@ ppc_seconds = { powermac = 52 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D3_DESIGN.md", section = "5　受入　順序・host fixture・変異" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c",
+sources = [
+  "sys/dev/video/geforce/layer_cursor.c",
+  "sys/dev/video/geforce/display/cursor.c",
+  "sys/dev/video/geforce/display/calc.h","sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c",
   "tests/support/fixtures/gfx2/gfx2_no_layers.c", "sys/hal/gfx/v2/layer_direct.c",
   "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/cursor_blend.c", "sys/hal/gfx/v2/layer_private.h",
   "sys/hal/gfx/v2/video_ext.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_blit.c", "sys/hal/gfx/v2/video_sample.c", "sys/hal/gfx/v2/video_upload.c", "lib/gfx2_video.h",

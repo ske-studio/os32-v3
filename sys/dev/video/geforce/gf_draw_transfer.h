@@ -3,6 +3,14 @@
 #define GF_DRAW_TRANSFER_H
 #include "gf_v2.h"
 
+struct gf_draw {
+    u32 head;
+    struct gf4_ctx *display;
+    struct gfx2_surf *surf;
+    struct gfx2_surf ram;
+};
+
+extern const struct layer_io gf_cursor_layers;
 extern const struct native_ops gf_draw_ops;
 void gf_draw_release(void *ctx);
 

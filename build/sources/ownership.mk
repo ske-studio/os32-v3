@@ -968,6 +968,7 @@ OWN_COMPILE += sys/dev/video/geforce/geforce_body.c|pc98
 OWN_COMPILE += sys/dev/video/geforce/geforce_dma.c|pc98
 OWN_COMPILE += sys/dev/video/geforce/gf_direct.c|pc98
 OWN_COMPILE += sys/dev/video/geforce/gf_draw_bind.c|pc98
+OWN_COMPILE += sys/dev/video/geforce/layer_cursor.c|pc98
 OWN_COMPILE += sys/dev/video/geforce/gf_draw_transfer.c|pc98
 OWN_COMPILE += sys/dev/video/geforce/gf_hook.c|pc98
 OWN_COMPILE += sys/dev/video/geforce/gf_load_state.c|pc98

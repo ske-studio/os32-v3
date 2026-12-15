@@ -330,6 +330,7 @@ static void setup_gf_display(void)
     state.mode_connector[4]=routes[1].connector;
     state.nmodes=5;
     v2=gf_backend_v2;
+    DISPLAY_FALLBACK_BACKEND->layers=&gf_cursor_layers;
     DISPLAY_FALLBACK_BACKEND->native_ops=&gf_draw_ops;
     DISPLAY_FALLBACK_BACKEND->native_provider=&gf_v2_inst;
     DISPLAY_FALLBACK_BACKEND->native_release=gf_draw_release;
@@ -516,6 +517,8 @@ void _start(void)
           gfx2_flip(0,1,second,0,1)==OS32_ERR_INVAL &&
           gfx2_flip(0,1,candidate,0,1)==OS32_ERR_BUSY,"GF head roles");
     struct gfx2_binding *first = &adapter->head[0].binding;
+    check(display.cursor_layer[0] == first->layers &&
+          display.cursor_layer[1] == adapter->head[1].binding.layers, "GF cursor heads");
     u8 *base0 = P2V(first->layers->base.pfn << 12);
     unsigned offset = (width+7)/8 + 3;
     put.dx=25; submit(put);
@@ -570,11 +573,13 @@ void _start(void)
                                GFX2_USE_SCANOUT,&candidate) &&
           !gfx2_mode_set(0,0,1,1,candidate),"GF head zero candidate");
     check(!gfx2_mode_set(0,0,1,1,raw),"GF home mode");
+    check(display.cursor_layer[0] && display.cursor_layer[0] == first->layers, "GF cursor rebind");
     check(!state.head[0].front.off && gfx2_surface_desc(d,&(GFX2_SurfaceDesc){0})==OS32_ERR_STALE,
           "GF home restore");
     gui=0;
     check(!gfx2_display_leave(0) && !draw_pages &&
           gfx2_surface_desc(d,&(GFX2_SurfaceDesc){0})==OS32_ERR_STALE,"GF release");
+    check(!display.cursor_layer[0] && !display.cursor_layer[1], "GF cursor unbind");
     passed();
 }
 

@@ -820,6 +820,7 @@ GfxBackend gfx_backend_geforce = {
     .present_rect = geforce_present, .set_palette = geforce_set_palette,
     .enter = geforce_enter, .leave = geforce_leave,
 #ifdef OS32_GEFORCE_MODULE
+    .layers = &gf_cursor_layers,
     .native_ops = &gf_draw_ops, .native_provider = &gf_v2_inst, .native_release = gf_draw_release,
     .video_hw = &gf_video_hw_ops,
     .direct_ok = geforce_direct_ok, .direct_ops = &gf_direct_ops,

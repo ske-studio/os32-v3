@@ -162,7 +162,7 @@ static i32 cursor_input(const struct gf4_cursor *im,u32 *pos,const struct gf4_he
     }
     return cursor_position(s->x,s->y,im->hot_x,im->hot_y,pos);
 }
-static i32 cursor_deadline(struct gf4_ctx *c,u32 dl)
+i32 gf4_cursor_deadline(struct gf4_ctx *c,u32 dl)
 {
     struct gf_io *io=&c->ch->f->io;
     u32 now;
@@ -198,7 +198,7 @@ int gf4_cursor_image(struct gf4_ctx *c,u8 head,const struct gf4_cursor *im,u32 d
     if (s->cursor.off&(GF4_CURSOR_ALIGN-1U)) return cursor_result(c,GF4_ERANGE);
     rc=gf_vram_match(c->ch,s->cursor.owner,s->cursor.reservation_id,
                      s->cursor.generation,s->cursor.off,GF4_CURSOR_BYTES,&live);
-    if (!rc) rc=cursor_deadline(c,dl);
+    if (!rc) rc=gf4_cursor_deadline(c,dl);
     if (!rc) rc=gf4_cursor_apply(c,head,false);
     if (rc) return cursor_result(c,rc);
     volatile u8 *va;
@@ -219,11 +219,12 @@ int gf4_cursor_image(struct gf4_ctx *c,u8 head,const struct gf4_cursor *im,u32 d
     }
     /* End CPU borrowing before the register sequence or re-show. */
     rc=gf4_cursor_close(c,view);
-    if (!rc) rc=cursor_deadline(c,dl);
+    if (!rc) rc=gf4_cursor_deadline(c,dl);
     if (!rc) rc=cursor_offset(c,head,s->cursor.off,s->mode.t.flags,pos);
     if (rc) return cursor_result(c,rc);
     s->cursor_valid=true;
-    rc=gf4_cursor_apply(c,head,s->cursor_visible && s->dpms==GF4_ON && !s->blank);
+    if (!c->cursor_layer[head])
+        rc=gf4_cursor_apply(c,head,s->cursor_visible && s->dpms==GF4_ON && !s->blank);
     if (rc) {
         s->cursor_valid=false;
         (void)gf4_cursor_apply(c,head,false);

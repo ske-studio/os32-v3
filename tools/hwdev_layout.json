@@ -1753,6 +1753,7 @@
       "changing",
       "cleanup_pending",
       "cursor",
+      "cursor_layer",
       "cursor_view",
       "data",
       "dcb",

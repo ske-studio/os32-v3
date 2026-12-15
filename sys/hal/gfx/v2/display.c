@@ -59,7 +59,8 @@ int gfx2_flip(u32 id, u32 head, u32 sid, u32 flags, u32 deadline_ms)
 {
     struct gfx2_adapter *a; struct gfx2_caller c; struct gfx2_surf *s;
     int rc = context(id, head, 1, &a, &c);
-    u32 dl = deadline_ms > U32_MAX / 1000u ? U32_MAX : deadline_ms * 1000u;
+    unsigned long long us = (unsigned long long)deadline_ms * 1000u;
+    u32 dl = us > 0x7fffffffu ? 0x7fffffffu : (u32)us;
     if (rc) return rc;
     if (!a->head[head].scan_sid) return OS32_ERR_INVAL;
     gfx2_flip_poll(a);

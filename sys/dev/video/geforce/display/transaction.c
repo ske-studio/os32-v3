@@ -28,6 +28,7 @@
  * F2 fences replace DRM BO pinning; no reservation is freed here. */
 #ifdef GF_PRODUCTION_MODULE
 #include "api.h"
+#include "sys/hal/gfx/v2/layer_private.h"
 #include "../foundation.h"
 #include "stage.h"
 
@@ -42,8 +43,19 @@ static bool tx_publish(const struct gf4_ctx *c)
     /* Includes F5's saved_closed && !diagnostic_saved ownership predicate. */
     return !(c->saved_closed && c->diagnostic_saved == NULL);
 }
-static int tx_cursor(struct gf4_ctx *c,u8 head)
+i32 gf4_cursor_restore(struct gf4_ctx *c,u8 head)
 {
+    const struct layer_head *layer=c->cursor_layer[head];
+    const struct gf4_head_image *h=&c->state->next[head];
+    if (!layer->res[1].issued || !layer->current[1].visible ||
+        layer->current[1].how!=GFX2_HOW_HW || !h->enabled || h->blank ||
+        h->dpms!=GF4_ON || (h->mode.t.flags&GF4_DBLSCAN)) return 0;
+    return gf4_cursor_apply(c,head,true);
+}
+static int tx_cursor(struct gf4_ctx *c,u8 head,u8 target)
+{
+    if (c->cursor_layer[head])
+        return head==target ? 0 : gf4_cursor_restore(c,head);
     const struct gf4_head_image *h=&c->state->next[head];
     return gf4_cursor_apply(c,head,h->enabled && h->cursor_visible &&
                             h->cursor_valid && !h->blank && h->dpms==GF4_ON);
@@ -100,7 +112,7 @@ i32 gf4_change_begin(struct gf4_ctx *c,u32 dl)
         int recovery=0;
         for (u8 i=0;i<=hidden;i++) {
             if (!s->next[i].enabled) continue;
-            int r=tx_cursor(c,i);
+            int r=tx_cursor(c,i,GF4_HEADS);
             if (!recovery) recovery=r;
         }
         c->changing=false;
@@ -153,7 +165,7 @@ static int tx_restore(struct gf4_ctx *c)
         }
         if (!rc) rc=tx_encoder(c,&h->route,&s->work[i],h->dpms);
         if (!rc) rc=tx_encoder(c,&h->route,0,h->dpms);
-        if (!rc) rc=tx_cursor(c,i);
+        if (!rc) rc=tx_cursor(c,i,GF4_HEADS);
     }
     if (!rc) {
         c->ch->f->wanted_fifo=s->rollback.wanted_fifo;
@@ -164,7 +176,7 @@ static int tx_restore(struct gf4_ctx *c)
     if (!rc && c->legacy) c->legacy->blank=s->rollback.head[0].blank;
     return rc;
 }
-i32 gf4_change_end(struct gf4_ctx *c,i32 operation_rc)
+i32 gf4_change_end(struct gf4_ctx *c,u8 target,i32 operation_rc)
 {
     if (!c || !c->state || !c->changing) return GF4_ESTATE;
     struct gf4_state *s=c->state;
@@ -175,7 +187,7 @@ i32 gf4_change_end(struct gf4_ctx *c,i32 operation_rc)
     if (!rc) rc=gf4_heads_apply(c,heads);
     /* A change on head B must also undo the temporary hide on head A. */
     for (u8 i=0;!rc && i<GF4_HEADS;i++)
-        if (s->next[i].enabled) rc=tx_cursor(c,i);
+        if (s->next[i].enabled) rc=tx_cursor(c,i,target);
     if (!rc && tx_publish(c)) rc=tx_admission(c,true);
     if (rc) {
         int recovery=tx_restore(c);

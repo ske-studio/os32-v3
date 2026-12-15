@@ -1,4 +1,4 @@
-"""最大 ms の実 flip を書込直後の IO にし、wrap を越す完了と元期限での満了を観測する。"""
+"""Check saturated flip budgets and the remaining wait across wrap."""
 from pathlib import Path
 import sys
 
@@ -20,5 +20,5 @@ if __name__ == "__main__":
             2: "original deadline across wrap",
         },
         gc_sections=True,
-        cflags=("-Wl,-e,deadline_start", "-Wl,--wrap=gf4_flip", "-Wl,--wrap=gf4_flip_complete"),
+        cflags=("-Wl,-e,deadline_start", "-Wl,--wrap=gf4_flip"),
     )
