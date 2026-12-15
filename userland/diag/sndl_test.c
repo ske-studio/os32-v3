@@ -1,11 +1,14 @@
 #include "sndl.h"
+#include <string.h>
+
+static int midi_test(int argc, char **argv, KernelAPI *api);
 
 int main(int argc, char **argv, KernelAPI *api)
 {
     SND2_Fmt fmt = {22050, 16, 1, SND2_ENC_S16LE, 0};
     short tone[] = {4096, -4096}, out[4] = {0};
     unsigned long voice, buffer, done, how;
-    if (argc != 1) return 1;
+    if (argc != 1) return midi_test(argc, argv, api);
     if (sndl_init(api) || sndl_voice_new(&fmt, &voice) ||
         sndl_voice_submit(voice, tone, sizeof(tone), 0, &buffer) ||
         sndl_voice_set(voice, fmt.rate, 0, 0) || sndl_voice_play(voice) || sndl_render(out, 2, fmt.rate) ||
@@ -16,3 +19,5 @@ int main(int argc, char **argv, KernelAPI *api)
     api->kprintf(7, "sndl_test PASS\n");
     return 0;
 }
+
+#include "sndl_midi.inc"

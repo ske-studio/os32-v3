@@ -408,6 +408,7 @@ endef
 # --- テストプログラム登録 ---
 
 $(eval $(call DEFINE_TEST,sndl_test,$$(LIBDIR)/libos32sndl.a,,userland/diag))
+userland/diag/sndl_test.o: userland/diag/sndl_midi.inc
 $(eval $(call DEFINE_TEST,mmtimetest,$$(LIBMMTIME_OBJ),$$(INC_libmmtime),userland/diag))
 
 $(eval $(call DEFINE_TEST,gfxdiag,$$(GFX2_OBJ),,userland/system))
