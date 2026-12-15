@@ -11,6 +11,7 @@ description: 変更したパスから回すべき登録検査の id を出す (C
 python3 -B .claude/skills/os32-touched-checks/touched_checks.py            # merge-base(origin/main) からの差分 + 未追跡
 python3 -B .claude/skills/os32-touched-checks/touched_checks.py <パス ...>  # パスを名指し
 python3 -B .claude/skills/os32-touched-checks/touched_checks.py --base <REV> --all
+python3 -B .claude/skills/os32-touched-checks/touched_checks.py --base <REV> --weekly-rows   # 候補の受入で pc98emu に渡す週次専用の行 (ROLES §0)
 ```
 
 ## 出力の読み方

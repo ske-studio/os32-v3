@@ -45,6 +45,24 @@
             "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/after_compact.sh"
           }
         ]
+      },
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/after_compact.sh"
+          }
+        ]
+      },
+      {
+        "matcher": "resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/after_compact.sh"
+          }
+        ]
       }
     ],
     "PostToolUse": [

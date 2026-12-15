@@ -27,6 +27,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | 引き継ぎ (次の PM への申し送り)・現在地と残件 | [tasks/agents/HANDOVER_2026-10-25.md](tasks/agents/HANDOVER_2026-10-25.md) (入口の 1 枚、50 行以内・上書き。進捗の本文は持たない) | 前回は `docs/archive/agents/HANDOVER_2026-10-08.md` |
 | 文書の書き方 (置くもの・置かないもの・正典の 1 か所) | [POLICY_DEV.md §9](POLICY_DEV.md) | CLAUDE.md (1 行) |
 | エージェント運用体制 (役割・起動・規約・統合の枝と一括の受入) | [tasks/agents/ROLES.md](tasks/agents/ROLES.md) (§0 が現行の 1 表、統合の枝と一括の受入は §4-2。経緯は持たない) | CLAUDE.md (体制 1 段落 + リンク)。経緯は `docs/archive/agents/ROLES_HISTORY_2026-10-06.md`、見直しの根拠は `docs/archive/agents/REVIEW_2026-10-06.md` |
+| PM の運用の要点 (圧縮の後と開始時にフックが出す 1 枚) | [tasks/agents/PM_BRIEF.md](tasks/agents/PM_BRIEF.md) (する事と指し先だけ、60 行以内) | `.claude/hooks/after_compact.sh` が出す。本文は ROLES・POLICY_DEV §10・各スキル |
 | PM の環境と道具 (返答の言語・置き場・実機の道具・codex と CI の待ちの罠) | [tasks/agents/PM_ENV.md](tasks/agents/PM_ENV.md) | PM の memory から 2026-11-29 に移した |
 | 機能ごとのブランチで並列に実装する (触るファイルの一覧・共有の登録ファイルの持ち主・上限の予算・結線は直列) | [tasks/agents/PARALLEL_BRANCHES.md](tasks/agents/PARALLEL_BRANCHES.md) | ROLES §0 (案内のみ) |
 | 手本がある移植の進め方 (コンパイルを全部の実装の後に・設計の段の点検・依頼に必ず書くこと・踏んだこと) | [tasks/agents/PORT_FLOW.md](tasks/agents/PORT_FLOW.md) | ROLES §0 (1 行)、スキル `os32-delegate` (案内のみ) |
@@ -268,6 +269,7 @@ OS の肥大化したコードを削る段 (表を詰める・カーネル常駐
 | `docs/archive/agents/ROLES_HISTORY_2026-10-06.md` | 体制の経緯 (2026-09-09〜10-06 の日付つき指示と、3 役へ畳む前の ROLES 本文) |
 | `docs/archive/agents/HANDOVER_2026-09-29.md` | **fork 時点の申し送り (2026-09-29、完了記録)** — v2.1 のタグの時点の現在地、v3 の fork の段取り (決定済み、2026-09-30 に実施)、残件表、道具、罠。表だけ。次の引き継ぎは os32-v3 で新しく起こす |
 | [tasks/agents/ROLES.md](tasks/agents/ROLES.md) | **体制の正典** (現行) — §0 の 1 表が現行の体制 (3 役)、§1〜§5 が細則・起動・規約・合否・レビュー依頼 |
+| [tasks/agents/PM_BRIEF.md](tasks/agents/PM_BRIEF.md) | PM の運用の要点 (現行) — 圧縮の後と開始時にフックが出す。する事と指し先だけ |
 | `docs/archive/agents/HANDOVER_2026-09-22.md` | 引き継ぎ 2026-09-22〜25 (完了記録) — 実機初日 (FD 起動・シリアル 115200・PCI 列挙・LAN の橋) から HDD 起動まで、日ごとの追記 |
 | `docs/archive/agents/HANDOVER_2026-09-18.md` / `docs/archive/agents/HANDOVER_2026-09-16.md` | それ以前の引き継ぎ (完了記録) — 09-16 は残件 (H2 / H4 / arch 移設 / kstring 判断 / ゲスト試験ランナー / ARM / LAN 実機 / 小物) の推奨順・決裁点 |
 | `docs/archive/agents/HANDOVER_v14.md` | v1.4 の引き継ぎ — **撤回 (2026-09-14)**。アプリ層を別エージェントへ渡す案は取りやめ |

@@ -33,6 +33,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base")
     ap.add_argument("--all", action="store_true", help="CI の影響選択の全件も出す")
+    ap.add_argument("--weekly-rows", action="store_true", help="直接の行のうち週次専用 (weekly_only) の「<id> <構成>」だけを出す (候補の受入で pc98emu に渡す一覧、ROLES §0)")
     ap.add_argument("paths", nargs="*")
     args = ap.parse_args()
     paths = args.paths or changed(args.base)
@@ -45,6 +46,12 @@ def main():
     for path in paths:
         for check_id, config in direct_checks(rows, path):
             direct[check_id].add(config)
+    if args.weekly_rows:
+        weekly = {row["id"]: set(row.get("weekly_only", ())) for row in rows}
+        for check_id in sorted(direct):
+            for config in sorted(direct[check_id] & weekly.get(check_id, set())):
+                print(f"{check_id} {config}")
+        return 0
     print(f"■ 直接 (sources・本体・変異がこのパスを名指し): {len(direct)} 件 — 実装者が回す「触った検査」")
     for check_id in sorted(direct):
         print(f"python3 -B -m tests.infra.ci run --check {check_id}   # {', '.join(sorted(direct[check_id]))}")
