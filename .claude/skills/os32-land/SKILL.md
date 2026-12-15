@@ -157,6 +157,6 @@ git -C "$main_tree" push origin main
 - 票の状態行に段の着地と受入の証拠の所在。延ばした試験は `docs/tasks/DEFERRED_TESTS.md` に 1 行。
 - 台帳の行を閉じるとき: 証拠 (RESULT.md) を確かめ、閉鎖台帳 (アーカイブ: `docs/archive/v3/DEFERRED_CLOSED.md`) の末尾へ
   `| ID | 中身 | 日付 | 証拠の所在 — 何で閉じたか |` を足し、現行の台帳から行を消して状態行を更新。
-- 節目では HANDOVER の §1 (KAPI の版など) と §2 (次の一手) を書き換える。
+- 節目では HANDOVER の次の一手と判断待ちだけを 15 行以内で上書きする。現在地は `.claude/hooks/after_compact.sh` が git から表示する。
 
 取り込み前に最新 attempt の plan.json で main の基点、対象の媒体・検査、対象外の理由を確認する。plan が欠けた run は取り込めない。
