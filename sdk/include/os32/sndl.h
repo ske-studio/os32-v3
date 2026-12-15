@@ -50,4 +50,21 @@ int sndl_chip_open(const SNDL_ChipReq *rq, u32 *handle, SNDL_ChipGot *got);
 int sndl_chip_write(u32 handle, const SND2_RegW *w, u32 n, u32 at_us);
 int sndl_chip_read(u32 handle, u32 bank, u32 what, u32 reg);
 int sndl_chip_close(u32 handle);
+
+/* Device 0 is Host MIDI. Set size before info. count/info use cached
+ * availability while open. Calls are synchronous and can delay sndl_pump.
+ * short packs status, d1, d2, zero from low to high (unused bytes zero),
+ * at_us must be zero. Only note off/on, CC, program and bend (8/9/B/C/E).
+ * long takes 1..512 bytes of complete events. Keep an incomplete tail for
+ * the next call. Running status spans short/long until reset or close.
+ * No SysEx, real time or pressure. Use reset for GM initialization.
+ * close invalidates the handle even on failure. */
+typedef struct { u32 size, kind; char name[32]; } SNDL_MidiInfo;
+int sndl_midi_count(void);
+int sndl_midi_info(u32 i, SNDL_MidiInfo *o);
+int sndl_midi_open(u32 i, u32 *h);
+int sndl_midi_short(u32 h, u32 msg, u32 at_us);
+int sndl_midi_long(u32 h, const void *p, u32 n);
+int sndl_midi_reset(u32 h);
+int sndl_midi_close(u32 h);
 #endif

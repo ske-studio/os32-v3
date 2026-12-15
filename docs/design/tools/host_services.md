@@ -41,6 +41,8 @@ generation <u32>
 
 ## MIDI 所有・期限
 
+PC-98 の公開 API と試験条件は [Host MIDI の同期 API](../userland/lib/snd/midi.md) に記す。
+
 `os32.midi` 版1 は LIST の末尾に常設する。設定の midi は真偽値、既定 false。
 [通信仕様と受入条件](../../decisions/sound/MIDI_HOST_DESIGN.md) §3〜6、§8 に従う。
 PROBE は準備済みで正窓かつ直近の ALIVE 確認から10秒未満なら rid を4バイト LE で返す。

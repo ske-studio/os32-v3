@@ -18,7 +18,8 @@ $(OPNA_KERNEL_DIR)/layout.ok: $(OPNA_KERNEL_ARCHIVE) tools/gen_opna_layout.py li
 
 SND_DIR := userland/lib/snd
 SND_OBJ := $(SND_DIR)/mix.o $(SND_DIR)/render.o $(SND_DIR)/pump.o $(SND_DIR)/chip.o
-SND_OBJ += $(SND_DIR)/divdi3_pic.o
+SND_OBJ += $(SND_DIR)/midi.o $(SND_DIR)/midi_host.o $(SND_DIR)/divdi3_pic.o
+$(SND_DIR)/midi.o $(SND_DIR)/midi_host.o: $(SND_DIR)/midi_int.h $(SND_DIR)/live.h sdk/include/os32/sndl.h
 ALL_LIB_OBJ += $(SND_OBJ)
 # L2/L3 call these private interfaces inside the shared library.
 SND_INTERNAL := sndl_mix_render sndl_mix_finish sndl_mix_played sndl_mix_position

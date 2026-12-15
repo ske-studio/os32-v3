@@ -7021,6 +7021,9 @@ config_sources = { pc98 = [
   "userland/lib/save/save_meta.c",
   "userland/lib/snd/chip.c",
   "userland/lib/snd/live.h",
+  "userland/lib/snd/midi.c",
+  "userland/lib/snd/midi_host.c",
+  "userland/lib/snd/midi_int.h",
   "userland/lib/snd/mix.c",
   "userland/lib/snd/mix.h",
   "userland/lib/snd/pump.c",
@@ -8689,6 +8692,9 @@ config_sources = { pc98 = [
   "userland/lib/snd/entries.inc",
   "userland/lib/snd/header.asm",
   "userland/lib/snd/live.h",
+  "userland/lib/snd/midi.c",
+  "userland/lib/snd/midi_host.c",
+  "userland/lib/snd/midi_int.h",
   "userland/lib/snd/mix.c",
   "userland/lib/snd/mix.h",
   "userland/lib/snd/pump.c",
@@ -24790,4 +24796,83 @@ gates = ["push", "main"]
 mutations = [
   { id = "gfxdiag_pc98_omit", config = "pc98", when = "after_build", replace = "build/out/deploy-set.json", old = "/bin/gfxdiag.bin", new = "/bin/omitted.bin", fail = "missing /bin/gfxdiag.bin" },
   { id = "gfxdiag_ppc_decl", config = "powermac", when = "after_build", replace = "build/ppc-user.mk", old = "gfxdiag.elf --gfx", new = "gfxdiag.elf", fail = "gfxdiag OS32X GFX missing" },
+]
+
+[[check]]
+id = "midi_host"
+x86_seconds = { pc98 = 3 }
+spec = { path = "docs/design/userland/lib/snd/midi.md", section = "midi_host" }
+subsystem = "sound"
+level = "L2"
+sources = ["userland/lib/snd/midi.c", "userland/lib/snd/midi_host.c", "userland/lib/snd/midi_int.h", "userland/lib/snd/live.h", "sdk/include/os32/sndl.h", "tests/support/fixtures/midi"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "PROBE 分割読み、エラー対応、期限、OPEN 保持と時刻指定の拒否"
+limits = "i386 のホスト試験。実機と実音は段 D で確認"
+gates = ["push", "main"]
+mutations = [
+ { id = "midi_short_read", config = "pc98", when = "after_build", replace = "userland/lib/snd/midi_host.c", old = "off += rc;", new = "off = 4;", fail = "MIDI host contract" },
+ { id = "midi_old_peer", config = "pc98", when = "after_build", replace = "userland/lib/snd/midi_host.c", old = "length ? OS32_ERR_IO : OS32_ERR_NOSYS", new = "OS32_ERR_IO", fail = "MIDI host contract" },
+ { id = "midi_early_close", config = "pc98", when = "after_build", replace = "userland/lib/snd/midi_host.c", old = "held = h;", new = "held = h; sound_api->host_close(h);", fail = "MIDI host contract" },
+ { id = "midi_scheduled", config = "pc98", when = "after_build", replace = "userland/lib/snd/midi.c", old = "if (at_us)", new = "if (0)", fail = "MIDI host contract" },
+]
+
+[[check]]
+id = "midi_api"
+x86_seconds = { pc98 = 3 }
+spec = { path = "docs/design/userland/lib/snd/midi.md", section = "midi_api" }
+subsystem = "sound"
+level = "L2"
+sources = ["userland/lib/snd/midi.c", "userland/lib/snd/midi_host.c", "userland/lib/snd/midi_int.h", "userland/lib/snd/live.h", "sdk/include/os32/sndl.h", "tests/support/fixtures/midi", "tests/sound/midi_host.py"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "running status、失効、時刻の優先順"
+limits = "i386 のホスト試験。実機と実音は段 D で確認"
+gates = ["push", "main"]
+mutations = [
+ { id = "midi_truncate", config = "pc98", when = "after_build", replace = "userland/lib/snd/midi.c", old = "if (n - i < count) return OS32_ERR_INVAL;", new = "if (n - i < count) break;", fail = "MIDI API contract" },
+ { id = "midi_pressure", config = "pc98", when = "after_build", replace = "userland/lib/snd/midi.c", old = "if (bytes[i] >= 0xf0)", new = "if (unsupported(bytes[i]))", fail = "MIDI API contract" },
+ { id = "midi_commit_invalid", config = "pc98", when = "after_build", replace = "userland/lib/snd/midi.c", old = "if (unsupported(status)) return OS32_ERR_NOSYS;", new = "if (unsupported(status)) { running = status; return OS32_ERR_NOSYS; }", fail = "MIDI API contract" },
+ { id = "midi_keep_reset", config = "pc98", when = "after_build", replace = "userland/lib/snd/midi.c", old = "running = 0;\n    return 0;\n}\n\nint sndl_midi_close", new = "return 0;\n}\n\nint sndl_midi_close", fail = "MIDI API contract" },
+ { id = "midi_deadline_first", config = "pc98", when = "after_build", replace = "userland/lib/snd/midi_host.c", old = "if (rc != OS32_ERR_AGAIN", new = "if (sound_api->get_tick() - start >= 100) return OS32_ERR_TIMEOUT;\n    if (rc != OS32_ERR_AGAIN", fail = "MIDI API contract" },
+ { id = "midi_retain", config = "pc98", when = "after_build", replace = "userland/lib/snd/midi.c", old = "current = 0;", new = "current = serial;", fail = "MIDI API contract" },
+]
+
+[[check]]
+id = "midi_abi"
+x86_seconds = { pc98 = 3 }
+spec = { path = "docs/design/userland/lib/snd/midi.md", section = "midi_abi" }
+subsystem = "sound"
+level = "L2"
+sources = ["userland/lib/snd/midi.c", "userland/lib/snd/midi_host.c", "userland/lib/snd/midi_int.h", "userland/lib/snd/live.h", "sdk/include/os32/sndl.h", "tests/support/fixtures/midi", "sdk/sndl/stub.c", "sdk/include/os32/os32_sndl_table.h", "userland/lib/snd", "tools/mkshlib.py", "sdk/link/shlib.ld", "lib/divdi3.c", "tests/sound/midi_host.py"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "現行 SDK と共有像で既存の音声処理と MIDI の各入口を確認"
+limits = "i386 のホスト試験。実機と実音は段 D で確認"
+gates = ["push", "main"]
+mutations = [
+ { id = "midi_legacy_slot", config = "pc98", when = "after_build", replace = "sdk/sndl/stub.c", old = "table[SNDL_E_CHIP_CLOSE]", new = "table[SNDL_E_VOICE_STOP]", fail = "MIDI image compatibility" },
+]
+
+[[check]]
+id = "midi_link"
+x86_seconds = { pc98 = 3 }
+spec = { path = "docs/design/userland/lib/snd/midi.md", section = "midi_link" }
+subsystem = "sound"
+level = "L2"
+sources = ["userland/lib/snd/midi.c", "userland/lib/snd/midi_host.c", "userland/lib/snd/midi_int.h", "userland/lib/snd/live.h", "sdk/include/os32/sndl.h", "tests/support/fixtures/midi", "sys/net/link_rx.inc", "sys/net/link_host_api.inc", "sys/net/link.c", "sys/net/link_notify.c", "sys/net/link.h", "tests/sound/host_agent_midi.py", "tools/host_agent.py", "tools/host_midi.py", "tools/host_notify.py", "tools/host_services.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/host_linux.py", "tools/host_sfs_link.py", "tools/lanfs_host.py", "tests/sound/midi_host.py"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "NO_SLOT 後の同 rid 再送と owner 終了時の一度だけの消音"
+limits = "i386 のホスト試験。実機と実音は段 D で確認"
+gates = ["push", "main"]
+mutations = [
+ { id = "midi_no_slot", config = "pc98", when = "after_build", replace = "sys/net/link_rx.inc", old = "case LINK_CTL_NO_SLOT: {", new = "case LINK_CTL_NO_SLOT: { e->state = LINK_H_DONE; return;", fail = "MIDI Link exchange" },
+ { id = "midi_retry_rid", config = "pc98", when = "after_build", replace = "sys/net/link_rx.inc", old = "e->req_due = 1;", new = "e->rid = link_next_rid++; e->req_due = 1;", fail = "MIDI Link exchange" },
+ { id = "midi_all_release", config = "pc98", when = "after_build", replace = "tools/host_agent.py", old = "if self.midi.owner and self.midi.owner[2] == rid:", new = "if self.midi.owner:", fail = "MIDI Link exchange" },
+ { id = "midi_exit", config = "pc98", when = "after_build", replace = "sys/net/link_host_api.inc", old = "link_free_handle(&link_h[i], i);", new = "continue;", fail = "MIDI Link release" },
 ]

@@ -144,3 +144,60 @@ int sndl_chip_close(u32 handle)
     if (!table) return -1;
     return ((int (*)(u32 handle))table[SNDL_E_CHIP_CLOSE])(handle);
 }
+
+static const u32 *midi_table(u32 index)
+{
+    const u32 *table = sndl_table(kapi);
+    const OS32ShlibHeader *header = (const OS32ShlibHeader *)SNDL_BASE;
+    if (!table || header->nfunc <= index) return 0;
+    return table;
+}
+
+int sndl_midi_count(void)
+{
+    const u32 *table = midi_table(SNDL_E_MIDI_COUNT);
+    if (!table) return OS32_ERR_NOSYS;
+    return ((int (*)(void))table[SNDL_E_MIDI_COUNT])();
+}
+
+int sndl_midi_info(u32 i, SNDL_MidiInfo *o)
+{
+    const u32 *table = midi_table(SNDL_E_MIDI_INFO);
+    if (!table) return OS32_ERR_NOSYS;
+    return ((int (*)(u32 i, SNDL_MidiInfo *o))table[SNDL_E_MIDI_INFO])(i, o);
+}
+
+int sndl_midi_open(u32 i, u32 *h)
+{
+    const u32 *table = midi_table(SNDL_E_MIDI_OPEN);
+    if (!table) return OS32_ERR_NOSYS;
+    return ((int (*)(u32 i, u32 *h))table[SNDL_E_MIDI_OPEN])(i, h);
+}
+
+int sndl_midi_short(u32 h, u32 msg, u32 at_us)
+{
+    const u32 *table = midi_table(SNDL_E_MIDI_SHORT);
+    if (!table) return OS32_ERR_NOSYS;
+    return ((int (*)(u32 h, u32 msg, u32 at_us))table[SNDL_E_MIDI_SHORT])(h, msg, at_us);
+}
+
+int sndl_midi_long(u32 h, const void *p, u32 n)
+{
+    const u32 *table = midi_table(SNDL_E_MIDI_LONG);
+    if (!table) return OS32_ERR_NOSYS;
+    return ((int (*)(u32 h, const void *p, u32 n))table[SNDL_E_MIDI_LONG])(h, p, n);
+}
+
+int sndl_midi_reset(u32 h)
+{
+    const u32 *table = midi_table(SNDL_E_MIDI_RESET);
+    if (!table) return OS32_ERR_NOSYS;
+    return ((int (*)(u32 h))table[SNDL_E_MIDI_RESET])(h);
+}
+
+int sndl_midi_close(u32 h)
+{
+    const u32 *table = midi_table(SNDL_E_MIDI_CLOSE);
+    if (!table) return OS32_ERR_NOSYS;
+    return ((int (*)(u32 h))table[SNDL_E_MIDI_CLOSE])(h);
+}
