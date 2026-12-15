@@ -357,7 +357,7 @@ static void bench_scroll(int iterations)
     }
     end = kapi->get_tick();
     t_btf = end - start;
-    print_result("btf (full redraw)", t_btf);
+    print_result("btf BG0 H-full redraw", t_btf);
     if (iterations > 0) {
         printf("  avg: %lu ms/frame\n",
                       (t_btf * 10) / (u32)iterations);
@@ -365,6 +365,8 @@ static void bench_scroll(int iterations)
 
     /* --- 差分スクロール --- */
     setup_scenario_b();
+    tilemap_scroll(0, 0, 0);
+    tilemap_scroll(1, 0, 0);
     tilemap_force_redraw();
     tilemap_compose_btf();
     tilemap_present();
@@ -372,7 +374,9 @@ static void bench_scroll(int iterations)
     start = kapi->get_tick();
     for (i = 0; i < iterations; i++) {
         /* 16px単位 (1タイル幅) でスクロール — 8px境界保証 */
-        tilemap_scroll(0, (i * 16) % (TILEMAP_COLS * TILE_W), 0);
+        int x = ((i + 1) * 16) % (TILEMAP_COLS * TILE_W);
+        tilemap_scroll(0, x, 0);
+        tilemap_scroll(1, x, 0);
         tilemap_compose_scroll();
         tilemap_present();
     }
@@ -387,14 +391,16 @@ static void bench_scroll(int iterations)
     /* --- 垂直差分スクロール --- */
     setup_scenario_b();
     tilemap_scroll(0, 0, 0);
-    tilemap_scroll_sync();
+    tilemap_scroll(1, 0, 0);
     tilemap_force_redraw();
     tilemap_compose_btf();
     tilemap_present();
 
     start = kapi->get_tick();
     for (i = 0; i < iterations; i++) {
-        tilemap_scroll(0, 0, (i * 16) % (TILEMAP_ROWS * TILE_H));
+        int y = ((i + 1) * 16) % (TILEMAP_ROWS * TILE_H);
+        tilemap_scroll(0, 0, y);
+        tilemap_scroll(1, 0, y);
         tilemap_compose_scroll();
         tilemap_present();
     }

@@ -1,5 +1,6 @@
 #include "userland/lib/gfx/libos32gfx2.h"
 #include "gfx2_sdk_display.inc"
+#include "userland/lib/tilemap/libos32tilemap.h"
 
 /* One address space: let lock return the SYSMEM kernel address. */
 int __real_caller_access_get_user(struct caller_access *);
@@ -29,7 +30,7 @@ int __wrap_ring3_user_range_writable(u32 p,u32 n)
 }
 
 /* Zero-filled, single-run SDK heap. */
-static u8 arena[512*1024] __attribute__((aligned(16)));
+static u8 arena[1024*1024] __attribute__((aligned(16)));
 static unsigned arena_used;
 void *malloc(unsigned n)
 {
@@ -98,8 +99,11 @@ static void kcg(void)
     for (int s=1;s<=2;s++) {
         const u8 *bits = s == 1 ? scale1 : scale2;
         check(!gfx2_draw_fill(d,box,(GXColor){GX_COLOR_INDEX,5}) &&
-              gfx2_draw_kcg_utf8(d,1,1,"Aあ",s,fg,s == 1 ? &bg : NULL) == 24*s &&
-              !gfx2_draw_get(d,box,got,50),"KCG draw");
+              gfx2_draw_kcg_utf8(d,1,1,"Aあ",s,fg,s == 1 ? &bg : NULL) == 24*s,"KCG draw");
+        if (s == 2)
+            check(queue.count == 3 && queue.ops[1].pitch == s &&
+                  queue.ops[2].pitch == 2*s,"FAIL KCG pitch");
+        check(!gfx2_draw_get(d,box,got,50),"KCG read");
         for (int y=0;y<34;y++)
             for (int x=0;x<50;x++) {
                 int want = 5;
@@ -223,6 +227,47 @@ static void raster(void)
     check(!gfx2_draw_raster_close(r) && !gfx2_draw_free(s),"free raster");
 }
 
+static void *tile_alloc(u32 bytes) { return malloc(bytes); }
+
+static void tiles(GXSurface *dst)
+{
+    u8 data[TILE_TOTAL_SZ], got[16][32];
+    api.mem_alloc=tile_alloc;
+    api.mem_free=free;
+    tilemap_init(&api,&gx,dst);
+    tilemap_set_origin(0,16);
+    tilemap_set_clip(0,16,32,16);
+    for (int i=1;i<=3;i++) {
+        kmemset(data,i*0x11,sizeof(data));
+        tilemap_define(i,data);
+        tilemap_set(0,i-1,0,i);
+    }
+    tilemap_set_visible(1,1);
+    tilemap_compose_btf();
+    for (int step=0;step<2;step++) {
+        if (step) {
+            tilemap_scroll(0,16,0);
+            tilemap_scroll(1,16,0);
+            tilemap_compose_scroll();
+            check(queue.count && queue.ops[0].op == GFX2_OP_COPY &&
+                  queue.ops[0].src == dst->desc.sid && queue.ops[0].dst == dst->desc.sid,
+                  "FAIL tile copy");
+        }
+        tilemap_present();
+        if (dst != &screen) {
+            /* Readback itself flushes, so check completion before reading. */
+            check(!queue.count,"FAIL tile flush");
+            check(!gfx2_draw_get(dst,(GXRect){0,16,32,16},got,32),"tile read");
+        }
+        for (int y=0;y<16;y++)
+            for (int x=0;x<32;x++) {
+                unsigned pixel=dst == &screen ? front(x,y+16) : got[y][x];
+                check(pixel == 1+step+x/16,"FAIL tile pixels");
+            }
+    }
+    tilemap_shutdown();
+}
+
 void _start(void)
 {
     api.gfx2_palette_get=gfx2_palette_get;
@@ -246,5 +291,9 @@ void _start(void)
     rotate();
     canvas200();
     raster();
+    tiles(&screen);
+    GXSurface *d=create(32,32);
+    tiles(d);
+    check(!gfx2_draw_free(d),"free tiles");
     passed();
 }
