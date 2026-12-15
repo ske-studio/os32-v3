@@ -35,5 +35,6 @@ void tvram_scroll(void) { con_backend_scroll(TVRAM_ROWS - g_scroll_reserve); }
 ```
 
 - start時sink_disable→kbd_inject_discard→GUIだった場合だけclear→enableを保存。clearはV86でも書く現挙動を勝手に抑止しない。
+- 起動ループは GUI シェルを載せる前に `console_text_gdc_stop()` (sink を有効)、CUI シェルの前に `console_text_gdc_start()` を呼ぶ。両機種で同じ (PC-98 は `sys/platform/pc98/kernel.c` の `pc98_shell_loading`、PowerMac は `sys/platform/powermac/shell_loop_ops.c` の `prepare`)。GUI 中に sink が有効でないと、全画面の子の表示で親の DRAW が退避されず、子の終了で PowerMac の FB が文字の画面に作り直される (req306)。gfx-powermac-shell が PowerMac の切替を検査する。
 
 - `shell_putchar`・`shell_print` は ESC 列を解釈せず通常の文字として描画する。mirror/sink/bootlog へは元の byte 列を送る。console-cui-route-host が ESC 列の描画と mirror の byte 列を検査する。

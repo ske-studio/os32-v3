@@ -14305,7 +14305,7 @@ mutations = [
 
 [[check]]
 id = "gfx_powermac_shell"
-spec = { path = "docs/POLICY_DEV.md", section = "§10. 設計の前提 (ユーザー決定の一覧)" }
+spec = { path = "docs/design/kernel/console/console.md", section = "内部設計と契約 (D1)" }
 subsystem = "gfx"
 level = "L1"
 sources = ["sys/platform/powermac/shell_loop_ops.c", "sys/platform/powermac/shell_loop_ops.h", "sys/platform/powermac/rh_observe.h", "sys/include/shell_loop.h", "sys/dev/video/of_fb/backend_of_fb.h", "sys/kern/console/font_source_kcg.h", "tests/support/gfx_powermac_shell.c"]
