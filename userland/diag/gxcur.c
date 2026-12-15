@@ -26,6 +26,7 @@ int main(int argc, char **argv, KernelAPI *api)
         int paint = 0;
         for (int i = 0; i < n; i++) {
             GuiEvent *e = &events[i];
+            if (e->kind == GUI_EV_QUIT) return 0;
             if (e->window != id) continue;
             if (e->kind == GUI_EV_CLOSE) return 0;
             if (e->kind == GUI_EV_PAINT) paint = 1;
