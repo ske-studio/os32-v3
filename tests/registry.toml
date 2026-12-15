@@ -15366,7 +15366,7 @@ mutations = [
 [[check]]
 id = "devres_contract"
 x86_seconds = { pc98 = 3 }
-spec = { path = "docs/decisions/settings/DEVICE_RESERVATION_DESIGN.md", section = "今の main への埋め直し (2026-12-13)" }
+spec = { path = "docs/decisions/settings/DEVICE_RESERVATION_DESIGN.md", section = "8. 受入と試験" }
 subsystem = "system"
 level = "L2"
 sources = ["sys/include/device_reservation.h", "sys/include/types.h", "sys/include/callconv.h", "tests/support/fixtures/install_replace/start.S", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/kselftest/devres_contract.c", "tests/support/kselftest_host.py", "tools/ops/kernel_includes.py", "tests/support/media.py", "build/config.mk",
@@ -15385,7 +15385,7 @@ mutations = [
 [[check]]
 id = "devres_ledger_commit"
 x86_seconds = { pc98 = 2 }
-spec = { path = "docs/decisions/settings/DEVICE_RESERVATION_DESIGN.md", section = "今の main への埋め直し (2026-12-13)" }
+spec = { path = "docs/decisions/settings/DEVICE_RESERVATION_DESIGN.md", section = "8. 受入と試験" }
 subsystem = "system"
 level = "L2"
 sources = [
@@ -15435,7 +15435,7 @@ mutations = [
 [[check]]
 id = "pci_resource_match"
 x86_seconds = { pc98 = 8 }
-spec = { path = "docs/decisions/settings/DEVICE_RESERVATION_DESIGN.md", section = "今の main への埋め直し (2026-12-13)" }
+spec = { path = "docs/decisions/settings/DEVICE_RESERVATION_DESIGN.md", section = "既存部分の整理" }
 subsystem = "system"
 level = "L2"
 sources = [
@@ -15495,7 +15495,7 @@ mutations = [
 [[check]]
 id = "devres_ledger_layout"
 x86_seconds = { pc98 = 2 }
-spec = { path = "docs/decisions/settings/DEVICE_RESERVATION_DESIGN.md", section = "今の main への埋め直し (2026-12-13)" }
+spec = { path = "docs/decisions/settings/DEVICE_RESERVATION_DESIGN.md", section = "8. 受入と試験" }
 subsystem = "system"
 level = "L2"
 sources = [
@@ -17443,7 +17443,7 @@ mutations = [
 [[check]]
 id = "gfx2_mpeg_prefix"
 x86_seconds = { pc98 = 83 }
-spec = { path = "docs/decisions/gui/GFX_LIB2_D6_DESIGN.md", section = "実装の最初の段　順序 + host の fixture の試験" }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D6_DESIGN.md", section = "取り込み済みの入口と核" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_sample.c",
@@ -17915,7 +17915,7 @@ mutations = [
 [[check]]
 id = "gfx2_mpeg_wait"
 x86_seconds = { pc98 = 2 }
-spec = { path = "docs/decisions/gui/GFX_LIB2_D6_DESIGN.md", section = "実装の最初の段　順序 + host の fixture の試験" }
+spec = { path = "docs/decisions/gui/GFX_LIB2_D6_DESIGN.md", section = "取り込み済みの入口と核" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_sample.c",
@@ -18131,7 +18131,7 @@ mutations = [
 [[check]]
 id = "gfx2_mpeg_export"
 x86_seconds = { pc98 = 50 }
-spec = { path = "docs/decisions/gui/GFX_LIB2_D6_DESIGN.md", section = "実装の最初の段　順序 + host の fixture の試験" }
+spec = { path = "docs/decisions/gui/GFX_LIB2_SHARED.md", section = "製品の包装" }
 subsystem = "gfx"
 level = "L2"
 sources = [

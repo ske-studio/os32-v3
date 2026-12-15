@@ -401,48 +401,34 @@ int in2_wm_state(IN2_WmState *o);   /* KAPI。WM (GUI_SHELL_OWNER) だけ */
 - CTRL+STOP は ISR の中断要求 (kbd.c) のまま、GRPH+TAB は WM の kbdnav のまま。切替で前景が替われば独占は解ける (§5-6)。
 
 ### 5-4. 入口 (sys/hal/input/in2_int.h、P1-9)
+
+<!-- 既存見出しを保持し、パッド宣言と寿命だけを差し替える。他の入力元は維持。 -->
+
 ```c
-#define IN2_MAX_DEV 16
-int  in2_src_alloc(u8 dev_kind, u8 source, const IN2_DevInfo *info); /* 戻り dev 1..IN2_MAX_DEV、全枠使用中なら FULL */
-void in2_src_key(u8 dev, u8 sc, int down, u8 mods);   /* 割込みから可。dev ごとの押下表で繰り返しの make は捨てる */
-void in2_src_move(u8 dev, i16 dx, i16 dy, u16 flags);
-void in2_src_abs(u8 dev, u16 x, u16 y);
-void in2_src_button(u8 dev, u8 down_mask);  void in2_src_wheel(u8 dev, i16 delta);
-void in2_src_release(u8 dev);   /* 抜去: 押下とボタンの離しを積んで枠を返す */
-void in2_tick(void);            /* 論理 tick から。シームレスの採取 */
-u32  in2_time_ms(void);
-int  in2_pad_attach(u8 dev, const IN2_PadCaps *caps,
-                    void (*rumble)(void *ctx, u16 l, u16 r), void *ctx);   /* 戻り slot */
+int in2_pad_attach(u8 dev, const IN2_PadCaps *caps,
+                   void (*rumble)(void *ctx, u16 l, u16 r), void *ctx);
 void in2_pad_report_native(int slot, const IN2_Gamepad *g);
 void in2_pad_detach(int slot);
 ```
-- 入力元の上限は `IN2_MAX_DEV` の 1 か所で持ち、装置表・dev ごとの押下表・割当ての探索はこの定数を使う。`IN2_Event`・`IN2_DevInfo` の dev は u8 のまま、割り当てる番号は `1..IN2_MAX_DEV`。XInput のパッド枠は別の上限 `IN2_MAX_PADS` (§5-1)。
-| 源 | 採る所 (merge の前、src ごと) |
-|---|---|
-| 本体の鍵盤 | kbd.c の `kbd_deliver` の前に `kbd_hal_key(scancode)` (src 0)。USB 1D の後は `kbd_merge_event(src, sc, down)` の頭 (src 0 と USB の src の両方がここを通る) |
-| USB の鍵盤 | 同上 (usbp_input_key → kbd_merge_event)。合成後の `kbd_deliver_internal` では採らない (二重採取しない)。繰り返し (`usbp_input_key_repeat`) は in2 へ流さない |
-| バスマウス | ISR (mouse_bus.c) から `in2_src_move/button` |
-| USB のマウス | `usbp_input_mouse(src, …)` で mouse_ext と in2 の両方へ (src → dev は 1 対 1) |
-| シームレス (NP21/W) | `in2_tick` が seamless_mouse_poll を読む。最初の 1 回は基準だけ。差があれば ABS と、mouse.c と同じ換算の画素の差で MOVE (flags SEAMLESS)。CUI でも tick が回すので更新源がある |
-- 割込みでする事: リングへ積む・押下表・パッドの状態の写し。遅らせる事: 振動の送り (USB の usb_service の文脈)・列挙。
 
-部品からはこの 3 口と既存の `int input_src_register(u8 kind, u8 origin, u16 *generation)`、`void input_src_release(u8 src, u16 generation)` を型付き import する。USB 側が登録で得た dev と generation を保持する。登録失敗なら attach せず、attach が負値なら同じ組で release し仮状態を戻す。成功時は返された slot に対応づける。
+P2 で部品から §5-4 のパッド関数と既存の `int input_src_register(u8 kind, u8 origin, u16 *generation)`、`void input_src_release(u8 src, u16 generation)` を型付き import する。USB 側が登録で得た dev と generation を保持する。登録成功後に in2_pad_attach を呼び、成功時は返された slot に対応づける。
 
 N5 は 4 枠の dev・能力の写し・前回状態・packet・振動先と前景制御を持つ。GIP/XUSB と P5 の apply 成功時は完成状態だけを report_native に渡す。割当て・raw・axis_seen は USB 側に閉じる。N5 はボタン差分がある時に既存の in2 リングへ PADBTN（x=buttons、y=changed）を積む。現行 input_capture はパッドを受け付けない。振動はコールバックで予約し usb_service で送る。
 
+- 最初の振動対応段（予定 P2）が pad2_core.c に内部関数 `void in2_pad_stop_all(void)` を新設し in2_int.h に宣言する。in2_reclaim.c:15–32 の割込み禁止区間で in2_on_focus は交代ごと、in2_reclaim は owner が前景の時だけ呼ぶ。全接続枠の rumble があれば ctx と左右 0 を渡し、未送信の強度を 0 に置換する。前景判定のある公開 API は経由しない。通常終了の回収と交代（exec_finish.inc:236,247）が続いても同じ停止予約になり、usb_service が送る。
+- P2 から全クラスで、-USB_E_BUSY は継続時だけに使う。確保失敗・枠満杯・登録失敗では報告と出力予約を止め、取得済み slot があれば in2_pad_detach、登録済みなら dev・generation で input_src_release の順に返す。所有する制御要求を取り消し、確保済み転送の解体を開始してから BUSY 以外の負値を返す。失敗時にコアは detach を呼ばない。usb_class_unsetup_done 後の release で取得済みの解析領域・合成状態・割当て、最後に ctx を解放する（usb_core.h:163–174、usb_enum.c:190–210）。
 - 抜去時は報告を止め、保留出力を取り消す。N5 の detach で押下中の離しを通知し、振動先を解除して枠を返す。USB 側は保持した dev・generation で input_src_release する。ここでいう振動停止は予約取消しと送り先解除を指す。既に DEV_DETACHED なので停止転送は送らない。
 - 通常のクラス detach で所有する制御要求を取り消し、転送の解体を開始する。usb_class_unsetup_done 後のクラス release で初めて ctx と合成状態・割当てを解放する。
-- HC 故障の gone でも上位の解除を行い、未返却の枠と dev を一度だけ返す。転送には触れず、sc・ctx・DMA は隔離したまま保持する。後続の release に依存しない。
 
 ### 5-5. XInput 以外の寄せ方と種類の計画 (I2・I3・I10)
+
 - SDL_GameControllerDB (zlib) の抜粋収録と変換物の配布は 2026-12-13 に承認済み。固定版、原文通知・改変記録、試験用 10 行と製品用の採録条件は [P0 の確定設計](PADMAP_P0_DESIGN.md) 本文 §1・追記 1 §1 に従う。
-- P0 の `tools/gen_padmap.py` が PMAP v1 (12 B＋64 B×最大 64 件) を生成する。P1 は PC-98 の usb.mod に製品表を 1 回だけ収録し、LE で読む。見出し・長さ・キーの昇順と一意性・予約欄・符号を検証し、不正なら表全体を無効にする。一般 HID は版・インターフェース・コレクション・Report ID 別の配置まで一意に照合できた場合だけ採用する (追記 1 §4)。
-- 欠番・未受信・半軸の範囲外は反転前に 0。受信済みの 0 は換算する。32 bit で全域は v=x、正側は 2x−32768（32767 のみ 32767）、負側は min(65535,−2x)−32768。トリガ・ボタンは bit 7 で v=−1−v としてからそれぞれ (v+32768)>>8、v>=0（ボタンは半軸のみ）。デジタル入力は真偽またはトリガ 0/255。スティックは全域だけで、bit 7 と Y 変換の XOR が真なら min(32767,−x)、偽なら x。デッドゾーンなし。 (符号表は本文 §2)
+- PMAP v1 の生成・収録・探索と HID の採用条件は [パッドの設計](PADMAP_P0_DESIGN.md) 追記 1 §4、符号と換算は同本文 §2 に従う。
 ```c
 typedef struct Pad2Map { u16 vid, pid, ver, flags; u8 btn_src[16]; u8 axis_src[6]; u8 rsv[34]; } Pad2Map; /* 64B */
 typedef struct Pad2Raw { u32 nbtn, naxis, nhat, btn; i16 axis[8]; u8 hat[2]; u16 rsv; } Pad2Raw;  /* 36B */
 ```
-- 順: Xbox One/Series (GIP) → Xbox 360 (XUSB、固定 20B) → 一般の HID (報告の解析器、FreeBSD hid.c を手本) → 古い物は padmap に載せるだけ。PC-98 の SSG ポートの 2 ボタンは作らない。
+対応順は同設計の段の表に従う。一般 HID の解析は FreeBSD hid.c を手本とする。古い機種は表への採録に限る。PC-98 の SSG ポートの 2 ボタンは作らない。
 
 ### 5-6. 回収と前景の交代 (P1-10)
 ```c
@@ -758,8 +744,7 @@ u32 snd2_fmq_drain(SND2_FmQ *q, SND2_FmEv *out, u32 max);
 | S9 | sys/dev/sound/cs4231/pcm_hw.c (SndBackend、pcm_cs4231.c の装置の列・証拠・IRQ を残し中核を S3〜S5 へ移す。pcm_body.c の表を差し替え) | — | 装置の内部 | 250 | IS | 段 B |
 | K1 | sys/kapi/kapi_snd2.c | S* | — | 200 | IS | 段 B |
 | E1 | sys/kern/exec/exec_finish.inc ((6b) を snd2_reclaim、(6c) in2_reclaim) | S5・N7 | — | 4 | IA/IS | — |
-| P0〜P5 | P0 tools/gen_padmap.py（ホスト）、P1 padmap.bin・pad2_map.c、P2 xgip_pad.c、P3 xusb_pad.c、P4 hid_report.c、P5 hid_pad.c（C は sys/dev/usb/） | P0 独立、接続は §5-4 の 5 口 | 表・割当て・ID 別状態・転送は USB 側（PC-98 の usb.mod） | 1,300 | [IP](#ip-の受入条件) | P1 以降は PC-98 のみ、USB 段 1 の後。[P1](#p1-の受入条件) |
-| PowerMac | 今は手を入れない (2026-12-13) | — | — | — | — | — |
+| P0〜P5 | [パッドの段の表](PADMAP_P0_DESIGN.md#パッドの段) | P0 独立、P1 以降は USB 段 1 の後 | PC-98 の usb.mod | — | [IP](#ip-の受入条件) | [P1](#p1-の受入条件) |
 | L1 | userland/lib/snd/mix.c (voice の表・16.16・dB 表・飽和の足し算・stop/reset/delete) | — | voice の表 | 380 | IL | 照らし直し |
 | L2 | userland/lib/snd/fmvoice.c (コアの FFI の adapter・§7-4 の時刻・samples の読み・read/status) | lib/os32_opna | — | 300 | IL | 照らし直し・コア段 D |
 | L3 | userland/lib/snd/pump.c (scratch の再送・初回の start・完了の対応 §7-3・close) | L1・L2・snd2_stream_* | 完了の表 | 280 | IL | IS |
@@ -793,19 +778,19 @@ u32 snd2_fmq_drain(SND2_FmQ *q, SND2_FmEv *out, u32 max);
 
 #### P1 の受入条件
 
-1. PC-98 で[P0 の確定設計](PADMAP_P0_DESIGN.md) 本文 §5 の P1 実関数試験と独立の反転変異を通す。壊れた表では表全体だけを無効にし、鍵盤・マウスを維持し native 経路を遮断しない。各起動媒体でシェル入力と既存マウス操作を確認する。
-2. 同一構成で変更前、N5 後、P1 後を分け、リンクマップの所有・二重収録、kernel 各節と圧縮後、部品長・ロード後占有、媒体使用量・空きを製品表と最大 64 件で測る。スタブ・再配置・整列・梱包を含め、usb.mod は image・mem 各 65,536 B、load span 81,920 B、再配置 2,048 件以内。機種側 DMA プールは別計上。P2〜P5 でも再測定し、超過時は内訳と不足量を PM に戻し保留する。
+1. [パッドの設計](PADMAP_P0_DESIGN.md) 本文 §5 の P1 実関数試験と反転変異を通す。各起動媒体でシェル入力と既存マウス操作を確認する。
+2. スタブ・再配置・整列・梱包を含め、usb.mod は image・mem 各 65,536 B、load span 81,920 B、再配置 2,048 件以内。機種側 DMA プールは別枠。超過時は不足量を PM に戻し保留する。
 3. PC-98 は通常・R1 の対を確認する。NORMAL に部品と文書を含め、起動 FD と MINIMAL には部品・表・専用文書の追加 0 B。カーネル増分込みで FD の空き 64 KiB 以上と各媒体上限を守る。
 4. 各製品の収録表を生成物と全バイト照合する。ゲスト一覧から /sys/licenses/padmap/ の原文・改変記録を参照でき、README.OS32 と一致する。パッドの実機操作は IP で判定する。
 
 #### IP の受入条件
 
-PC-98 実機で in2_test を使い、表示・エラー・状態・イベントを確認する。
+P2 担当が PC-98 用 userland/diag/in2_test.c を新設し、build/programs.mk の C_TESTS → programs_base で組む。build/app.conf、PC-98 の対象一覧と所有登録に加え、実機試験用 NORMAL に収録する。後続の接続段で対象機を追加し IP 担当が実機で実施する。シェルから起動し、各枠の in2_pad_caps・in2_pad_state、in2_read の戻りと値を反復表示し、左右強度を指定して in2_pad_vibrate の戻りを表示する。
 
 1. 未接続 4 枠を照会後、GIP・XUSB・照合済み HID を順に接続する。未照合 HID は登録されない。
 2. 各パッドでボタンの押下・保持・離し、軸・トリガを操作し、状態・packet と PADBTN の buttons/changed、変化のない時の重複通知なしを確認する。
-3. 前景を切り替え、前景制御と振動の停止を確認する。能力に応じて振動の開始・停止または非対応の応答を確認する。
-4. 押下中・振動予約中に抜去し、離し、振動予約の取消しと送り先の解除（停止転送なし）、未接続への復帰、再接続で枠と dev が再利用できることを確認する。HC 故障の gone も別途 §5-4 の返却と隔離を確認する。
+3. 前景で振動対応機の非ゼロ開始と左右 0 の停止、非対応機の非ゼロ指定で戻り 0・無作用を確認する。対応機で再度振動させ、ゲストから子アプリを起動して前景交代時の停止を確認し、子の終了後に入力が戻ることを確かめる。再度振動させ、明示停止せずゲストを通常終了してシェルに戻った時も停止することを確認する。交代と回収の各呼出しは振動対応段の host 試験で個別に確認する。
+4. 押下中・振動予約中に抜去し、離し、振動予約の取消しと送り先の解除（停止転送なし）、未接続への復帰、再接続で枠と dev が再利用できることを確認する。
 
 ### 13-2. host (libc 無し) と変異 (製品の行を 1 つ変えて RED)
 | 反例・確かめる事 | 試験 | 変異 |
@@ -857,7 +842,8 @@ PC-98 実機で in2_test を使い、表示・エラー・状態・イベント�
 | Host MIDI の CLOSE・切断時の消音と所有回収 | tests/sound/host_agent_midi_test.py | 切断の処理を外す |
 | X4 では UI の状態機械に触らない、X3 で取消と release の合成 (R2-P2-5) | gshell の host 試験 (excl.rs) | X4 でドラッグを終える |
 | 声の足し算の飽和・16.16 の位相 | sndl_mix_host | 飽和を外す |
-| GameControllerDB の 10 行の写し | pad2_map_host | 反転の bit を無視 |
+| [パッドの設計](PADMAP_P0_DESIGN.md) 本文 §5 の生成結果 | pad2_map_host | 反転の bit を無視 |
+| 同本文 §5 の P1 探索・換算 | pad2_map_c_host | apply の bit 7 判定を常に偽にする |
 
 ### 13-3. NP21/W
 - 音 (段 B の後): 既知の波形 (1kHz の正弦と区間ごとの印のクリック) を period 256・lead 3 で 30 秒、/api/sound の取得と照合して欠け・重なりが無い・underrun 0。書いた時刻と印が鳴った時刻の差が 30ms 未満 (位置の計算が誤っても取得側で分かる)。書込みを 200ms 止めて再開 → underrun が数えられ、played ≤ written、再開後に印がそろう。位置の欠測 (`emu_pause` で 150ms 止める) → epoch+1 で続く。IF=0 の**全区間** (初回の充填 = 16KB の 0 埋め + 写し、pause の消去、作り直し、advance の写し、teardown) の最大時間を `pcm_e4_diag` の形で記録する (R3-P2-4)。
