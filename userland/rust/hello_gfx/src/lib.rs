@@ -65,7 +65,7 @@ unsafe fn paint(d: *mut GXSurface) -> bool {
             if gfx2_draw_line(d, a, b, u, v, index(color)) != 0 { return false; }
         }
     }
-    gfx2_draw_kcg_utf8(d, 172, 160, b"Hello World!\0".as_ptr(), 2, index(7), &index(0)) == 0
+    gfx2_draw_kcg_utf8(d, 172, 160, b"Hello World!\0".as_ptr(), 2, index(7), &index(0)) >= 0
         && gfx2_draw_kcg_utf8(d, 208, 220, b"Rust on OS32 / PC-9801\0".as_ptr(),
-                              1, index(6), &index(0)) == 0
+                              1, index(6), &index(0)) >= 0
 }

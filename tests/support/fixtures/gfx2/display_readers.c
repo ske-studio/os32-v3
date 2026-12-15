@@ -39,16 +39,25 @@ static int plan(u32 a, u32 gen, const GFX2_Op *op, u32 *how)
 int gfx2_draw_enter(u32 mode, GX **g) { init_calls++; *g = (GX *)&running; return 0; }
 int gfx2_draw_screen(GX *g, GXSurface **s) { *s = (GXSurface *)g; return 0; }
 int gfx2_draw_close(GX *g) { shutdown_calls++; return 0; }
-int gfx2_draw_fill(GXSurface *s, GXRect r, GXColor color) { fills++; return 0; }
+/* HAL draws the same pattern on every row. */
+static u8 row[96];
+int gfx2_draw_fill(GXSurface *s, GXRect r, GXColor color)
+{
+    fills++;
+    for (int x = 0; x < r.w; x++) row[r.x + x] = color.value;
+    return 0;
+}
 int gfx2_draw_copy(GXSurface *d, GXRect dr, GXSurface *s, GXRect sr, const GXColor *key)
 {
     blits++;
+    for (int x = sr.w - 1; x >= 0; x--) row[dr.x + x] = row[sr.x + x];
     return 0;
 }
 int gfx2_draw_flush(GX *g) { return 0; }
 int gfx2_draw_get(GXSurface *s, GXRect r, void *out, u32 pitch)
 {
-    for (int i = 0; i < r.h * r.w; i++) ((u8 *)out)[i] = 1;
+    for (int y = 0; y < r.h; y++)
+        for (int x = 0; x < r.w; x++) ((u8 *)out)[y * pitch + x] = row[r.x + x];
     return 0;
 }
 static int stats(void *out)
@@ -94,9 +103,9 @@ static int check(void)
         status[0] = mask & 1 ? OS32_ERR_NOSYS : 0;
         status[1] = mask & 2 ? OS32_ERR_NOSYS : 0;
         reads = reports = init_calls = shutdown_calls = fills = blits = done = failure = 0;
-        hal_test_main(0, 0, &api);
+        if (hal_test_main(0, 0, &api)) return 1;
         if (init_calls != 1 || shutdown_calls != 1 ||
-            fills != 1 || blits != 1 || done != 1) return 1;
+            fills != 2 || blits != 2 || done != 1) return 1;
 #ifdef KDEBUG_MEASURE
         if (reads != 2) return 1;
         if (reports != (mask == 0) || failure) return 2;

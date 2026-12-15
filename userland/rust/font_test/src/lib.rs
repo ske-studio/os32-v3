@@ -433,7 +433,7 @@ fn show(d: *mut GXSurface, ja: &mut Face<FdSource>, latin: &mut Option<&mut Face
         if gfx2_draw_fill(d, GXRect { x: 0, y: 0, w: SCREEN_W, h: SCREEN_H }, index(0)) != 0
             || gfx2_draw_fill(d, GXRect { x: 0, y: 0, w: SCREEN_W, h: 20 }, index(1)) != 0
             || gfx2_draw_kcg_utf8(d, 8, 4, b"T7b-a5 1bpp raster: JF Dot Shinonome16 / Inconsolata\0".as_ptr(),
-                                  1, index(7), &index(1)) != 0 { return false; }
+                                  1, index(7), &index(1)) < 0 { return false; }
     }
     let lines16 = [
         "16px: \u{8B70} \u{9B31} \u{8594}\u{8587} \u{6A5F}\u{68B0} \u{8A2D}\u{5B9A}",
