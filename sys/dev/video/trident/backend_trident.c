@@ -62,6 +62,7 @@
  */
 #define TRI_HAL_COPY_ROP 3u
 #define TRI_HAL_DAC_BITS 6u
+extern const struct layer_io tri_layers;
 static struct trident_device device;
 static int display_rc; /* mandatory HAL failures, separate from optional diagnostics */
 static const struct TridentDiagnosticOps diagnostics;
@@ -634,6 +635,7 @@ static const struct TridentDiagnosticOps diagnostics = {
 };
 
 GfxBackend trident_backend_ops = {
+    .layers = &tri_layers,
     .native_ops = &trident_draw_ops, .native_provider = &device, .native_release = trident_draw_release,
     .name = "trident", .probe = probe, .prepare = prepare, .init = init,
     .query = query, .shutdown = shutdown, .present_rect = present,

@@ -52,7 +52,7 @@
 #define DAC_MAX 63u /* VGA palette: six bits per channel. */
 #define TRY(op) do { int rc_ = (op); if (rc_) return rc_; } while (0)
 
-static bool cursor_supported(const struct trident_device *d)
+bool tri_cursor_supported(const struct trident_device *d)
 {
     return d->cursor.available && !d->settings.sw_cursor &&
            !(d->mode.mux && d->mode.selected.bpp == 8);
@@ -83,18 +83,21 @@ int tri_cursor_init(struct trident_device *d)
 /* X cursor-framework equivalent: inputs are RGB, output is a display pixel.
  * Expand six-bit DAC channels to eight bits before squared RGB distance.
  * Strict < retains the first palette entry on ties; no DAC I/O here. */
-static u32 cursor_pixel(const struct trident_device *d, u32 rgb)
+static u32 cursor_pixel(const u8 dac[][3], const u32 *effective, u8 bpp, u8 depth, u32 rgb)
 {
     u32 r = (rgb >> RGB_RED_SHIFT) & U8_MAX;
     u32 g = (rgb >> RGB_GREEN_SHIFT) & U8_MAX;
     u32 b = rgb & U8_MAX;
-    if (d->mode.selected.bpp == 8) {
+    if (bpp == 8) {
         u32 best = 0, distance = U32_MAX;
         for (u32 i = 0; i < TRI_DAC_COLORS; ++i) {
             i32 delta[3];
             u32 channel[3] = {r, g, b};
             for (u32 c = 0; c < 3; ++c) {
-                u32 v = d->dac[i][c] & DAC_MAX;
+                /* Effective RGB is already rounded to the DAC grid. */
+                u32 v = effective ? effective[i] >> (RGB_RED_SHIFT - c * BITS_PER_BYTE + 2)
+                                  : dac[i][c];
+                v &= DAC_MAX;
                 delta[c] = (i32)channel[c] - (i32)((v << 2) | (v >> 4));
             }
             u32 next = (u32)(delta[0] * delta[0] + delta[1] * delta[1] +
@@ -106,18 +109,18 @@ static u32 cursor_pixel(const struct trident_device *d, u32 rgb)
         }
         return best;
     }
-    if (d->mode.selected.depth == 15)
+    if (depth == 15)
         return ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
-    if (d->mode.selected.depth == 16)
+    if (depth == 16)
         return ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3);
     return rgb & RGB_MASK; /* packed24 and XRGB8888: B/G/R/0. */
 }
 
-int tri_cursor_convert(struct trident_device *d, const struct GfxCursorImage *im)
+int tri_cursor_pixels(const struct GfxCursorImage *im, const u8 dac[][3],
+                      const u32 *effective, u8 bpp, u8 depth, struct tri_cursor_pair *pair)
 {
-    u32 colors[2] = {0, 0}, count = 0;
-    if (!d || !im || !im->argb_pm) return TRI_E_INVAL;
-    if (!cursor_supported(d)) return TRI_E_NOSYS;
+    u32 *colors = pair->rgb, count = 0;
+    colors[0] = colors[1] = 0;
     if (!im->width || !im->height || im->width > TRI_CURSOR_WIDTH ||
         im->height > TRI_CURSOR_HEIGHT) return TRI_E_NOSYS;
     /* Bound each row before pointer arithmetic, including the final row. */
@@ -141,7 +144,20 @@ int tri_cursor_convert(struct trident_device *d, const struct GfxCursorImage *im
             colors[count++] = rgb;
         }
     }
+    pair->count = count;
     if (count == 1) colors[1] = colors[0];
+    for (u32 i = 0; i < 2; ++i)
+        pair->pixel[i] = cursor_pixel(dac, effective, bpp, depth, colors[i]);
+    return TRI_OK;
+}
+
+int tri_cursor_convert(struct trident_device *d, const struct GfxCursorImage *im)
+{
+    struct tri_cursor_pair pair;
+    if (!d || !im || !im->argb_pm) return TRI_E_INVAL;
+    if (!tri_cursor_supported(d)) return TRI_E_NOSYS;
+    TRY(tri_cursor_pixels(im, d->dac, NULL, d->mode.selected.bpp,
+                          d->mode.selected.depth, &pair));
     for (u32 i = 0; i < TRI_CURSOR_IMAGE_BYTES; ++i) d->cursor.image[i] = 0;
     for (u32 y = 0; y < im->height; ++y) {
         const u8 *row = (const u8 *)im->argb_pm + y * im->pitch;
@@ -154,18 +170,18 @@ int tri_cursor_convert(struct trident_device *d, const struct GfxCursorImage *im
                        (x % BITS_PER_U32) / BITS_PER_BYTE;
             u8 bit = (u8)(1u << (BITS_PER_BYTE - 1u - x % BITS_PER_BYTE));
             d->cursor.image[byte] |= bit; /* swapped: mask word first */
-            if (rgb == colors[1]) d->cursor.image[byte + CUR_PLANE_WORD_BYTES] |= bit;
+            if (rgb == pair.rgb[1]) d->cursor.image[byte + CUR_PLANE_WORD_BYTES] |= bit;
         }
     }
-    d->cursor.bg = cursor_pixel(d, colors[0]);
-    d->cursor.fg = cursor_pixel(d, colors[1]);
+    d->cursor.bg = pair.pixel[0];
+    d->cursor.fg = pair.pixel[1];
     return TRI_OK;
 }
 
 int tri_cursor_colors(struct trident_device *d, u32 bg, u32 fg)
 {
     if (!d) return TRI_E_INVAL;
-    if (!cursor_supported(d)) return TRI_E_NOSYS;
+    if (!tri_cursor_supported(d)) return TRI_E_NOSYS;
     /* C:1091-1103: all foreground bytes before any background bytes. */
     for (u32 byte = 0; byte < sizeof(u32); ++byte)
         TRY(trident_indexed_write(d, d->cur_vga_base, CUR_FG + byte,
@@ -179,7 +195,7 @@ int tri_cursor_colors(struct trident_device *d, u32 bg, u32 fg)
 int tri_cursor_image(struct trident_device *d, const struct GfxCursorImage *im)
 {
     if (!d || !im) return TRI_E_INVAL;
-    if (!cursor_supported(d)) return TRI_E_NOSYS;
+    if (!tri_cursor_supported(d)) return TRI_E_NOSYS;
     /* Conversion is a separate HAL step; this callback loads its scratch.
      * Sync has a fresh operation-local deadline in F1, never retained here. */
     TRY(tri_sync(d));
@@ -201,7 +217,7 @@ int tri_cursor_image(struct trident_device *d, const struct GfxCursorImage *im)
 int tri_cursor_move(struct trident_device *d, i32 x, i32 y)
 {
     if (!d) return TRI_E_INVAL;
-    if (!cursor_supported(d)) return TRI_E_NOSYS;
+    if (!tri_cursor_supported(d)) return TRI_E_NOSYS;
     /* Unsigned negation preserves the reference's low byte even at INT_MIN.
      * Hotspot subtraction belongs to the HAL caller, per the frozen contract. */
     TRY(trident_indexed_write(d, d->cur_vga_base, CUR_X_ORIGIN,
@@ -221,7 +237,7 @@ int tri_cursor_move(struct trident_device *d, i32 x, i32 y)
 int tri_cursor_show(struct trident_device *d, bool show)
 {
     if (!d) return TRI_E_INVAL;
-    if (!cursor_supported(d)) return TRI_E_NOSYS;
+    if (!tri_cursor_supported(d)) return TRI_E_NOSYS;
     return trident_indexed_write(d, d->cur_vga_base, CUR_CONTROL,
                                   show ? CUR_SHOW_64 : CUR_HIDE_64);
 }

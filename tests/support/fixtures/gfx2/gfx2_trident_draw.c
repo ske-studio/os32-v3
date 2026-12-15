@@ -511,6 +511,10 @@ static void parent_roundtrip(u32 a, u32 gen, u32 draw)
     }
 }
 
+#ifdef TRI_LAYER_TEST
+static void test_layer(u32 a, u32 display);
+#endif
+
 void _start(void)
 {
     pc98_base_init();
@@ -540,6 +544,9 @@ void _start(void)
     if (gfx2_screen_surface(a, 0, GFX2_ROLE_DISPLAY, &display) ||
         gfx2_screen_surface(a, 0, GFX2_ROLE_CLIENT, &raw) ||
         gfx2_mode_get(a, 0, GFX2_FMT_INDEX8, 1, &m) || m.reserved) pc98_host_exit(6);
+#ifdef TRI_LAYER_TEST
+    test_layer(a, display);
+#endif
     if (TRI_DIRECT) {
         if (gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(4);
         void *va;

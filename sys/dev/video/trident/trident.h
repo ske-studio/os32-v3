@@ -458,6 +458,10 @@ int tri_pattern_upload(struct trident_device *, const u8 rows[8], u32 *off);
  * Sync. The GfxCursorImage argument is retained exactly as in design §4.
  * Unsupported size/alpha/colors or MUX+8 returns TRI_E_NOSYS for SW fallback. */
 int tri_cursor_init(struct trident_device *);
+struct tri_cursor_pair { u32 rgb[2], pixel[2], count; };
+bool tri_cursor_supported(const struct trident_device *);
+int tri_cursor_pixels(const struct GfxCursorImage *, const u8 dac[][3],
+                      const u32 *effective, u8 bpp, u8 depth, struct tri_cursor_pair *pair);
 int tri_cursor_convert(struct trident_device *, const struct GfxCursorImage *);
 int tri_cursor_image(struct trident_device *, const struct GfxCursorImage *);
 int tri_cursor_colors(struct trident_device *, u32 bg, u32 fg);

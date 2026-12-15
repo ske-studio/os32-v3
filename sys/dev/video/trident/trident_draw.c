@@ -2,14 +2,8 @@
 #include "trident.h"
 #include "kdebug_measure.h"
 #include "trident_module.h"
-#include "sys/hal/gfx/v2/gfx2_int.h"
+#include "trident_draw.h"
 #include "kmalloc.h"
-
-struct tri_draw {
-    struct trident_device *device;
-    struct tri_surface surface;
-    struct gfx2_surf ram;
-};
 
 static int native_mode(void *provider, u32 head, u32 fmt, u32 index, GFX2_ModeInfo *out)
 {

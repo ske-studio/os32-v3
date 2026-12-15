@@ -5,7 +5,7 @@ TRIDENT_DEF_SOURCES := sys/dev/video/trident/trident_kind.h sys/include/debug_pr
 $(TRIDENT_GEN) &: tools/gen_sqlite_imports.py tools/gen_kdebug_imports.py tools/module_schema.py tools/prototypes/trident_imports.def $(TRIDENT_DEF_SOURCES)
 	python3 tools/gen_sqlite_imports.py --module trident --out-dir $(TRIDENT_OUT)
 
-TRIDENT_PARTS := trident_body trident_draw backend_trident probe regs default_dac state_save state_restore pc98_init vram mode_640 route_ra266 present palette screen video accel cursor ddc1 dpms lifecycle
+TRIDENT_PARTS := trident_body trident_draw backend_trident probe regs default_dac state_save state_restore pc98_init vram mode_640 route_ra266 present palette screen video accel cursor layer_cursor ddc1 dpms lifecycle
 TRIDENT_OBJS := $(addprefix $(TRIDENT_OUT)/,$(addsuffix .o,$(TRIDENT_PARTS)) trident_import_slots.o trident_import_stubs.o)
 TRIDENT_INC := $(KDEBUG_MEASURE_FLAG) $(INC_KERNEL) -I. -I$(TRIDENT_OUT)
 $(addprefix $(TRIDENT_OUT)/,$(addsuffix .o,$(filter-out route_ra266,$(TRIDENT_PARTS)))): $(TRIDENT_OUT)/%.o: sys/dev/video/trident/%.c $(TRIDENT_GEN) build/config.mk build/trident-module.mk
