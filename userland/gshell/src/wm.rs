@@ -1018,8 +1018,8 @@ pub fn composite_rect(st: &GuiState, r: Rect) {
     startmenu::draw(st, clip);
 }
 
-/// 画面全体を合成して present する (起動時・フルスクリーン GFX からの復帰)。
-/// **全画面 present は WM だけ** (契約 G4)。カーソルは描き直す。
+/// 画面全体を合成して present する (起動時・GX 再入場時)。
+/// **全画面 present は WM だけ** (契約 G4)。
 pub fn composite_full(st: &mut GuiState) {
     /* 全画面 GFX 中は 1 画素も書かない (票 T8 D4a)。復帰は所有者が 1 に
      * 戻ってから (`crate::restore_screen`)。 */
@@ -1027,22 +1027,20 @@ pub fn composite_full(st: &mut GuiState) {
         return;
     }
     let whole = Rect::new(0, 0, st.screen_w, st.screen_h);
-    cursor::discard(st); /* 下地は全部塗り替わる */
     if gx::current().empty { gx::fill(whole, st.cfg.desktop_color); }
     composite_rect(st, whole);
     st.screen_dirty.clear();
     /* FEP の未確定行 / 候補窓は下地ごと消えたので次の周で描き直す。 */
     fep::mark_redraw();
-    cursor::show(st);
     queue_present(st, whole);
     if flush_present() == 0 { gx::current().empty = false; }
+    cursor::show(st);
 }
 
 /// WM の最前面物 (モーダル / FEP の候補窓 / タスクバー / Start メニュー) のうち、
 /// `regions` のどれかに掛かって**描き直しが要るもの**の矩形 (下から順に modal,
 /// taskbar, startmenu, fep。要らないものは空)。描き直した物が後の物を上書きし得るので、
-/// 描き直す物の矩形も判定範囲に足していく。描かずに決めるので、呼ぶ側はこれを見て
-/// カーソルの退避を先に決められる (Codex レビュー 3 回目: カーソルは最後に 1 回)。
+/// 描き直す物の矩形も判定範囲に足していく。
 ///
 /// **重なり順は X3 の合成と同じ**: `composite_rect` がモーダル → タスクバー →
 /// メニューを描き、FEP (未確定行 / 候補窓) はその後に `redraw_now` / `post_cycle` が
@@ -1078,7 +1076,7 @@ pub fn overlays_to_refresh(st: &GuiState, regions: &[Rect]) -> [Rect; 4] {
     out
 }
 
-/// [`overlays_to_refresh`] が返した物を描き直して present に積む (カーソルは呼ぶ側)。
+/// [`overlays_to_refresh`] が返した物を描き直して present に積む。
 pub fn refresh_overlays(st: &mut GuiState, list: &[Rect; 4]) {
     if !list[0].is_empty() && modal::refresh_if_hit(st, list[0]) {
         queue_present(st, list[0]);
@@ -1135,8 +1133,6 @@ pub fn flush_screen_dirty(st: &mut GuiState) -> i32 {
     if st.screen_dirty.is_empty() && !dragging {
         return flush_present();
     }
-    /* 下地を描き替えるので、まずカーソルを外して下地を戻す。 */
-    cursor::hide(st);
 
     let n = st.screen_dirty.len;
     let fr = fep::rect();
@@ -1166,9 +1162,6 @@ pub fn flush_screen_dirty(st: &mut GuiState) -> i32 {
         queue_present(st, f);
     }
 
-    cursor::show(st);
-    let cr = cursor::rect(st);
-    queue_present(st, cr);
     flush_present()
 }
 

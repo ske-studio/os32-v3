@@ -1,0 +1,19 @@
+/* GFX_LIB2_D5 §5. Exercise the fullscreen handoff and ordinary child exit. */
+#include "os32api.h"
+#include "os32_gfx2_draw.h"
+
+int main(int argc, char **argv, KernelAPI *api)
+{
+    (void)argc;
+    (void)argv;
+    GX *g;
+    GXSurface *draw;
+    int rc = gfx2_draw_enter(0, &g);
+    if (rc) return rc;
+    rc = gfx2_draw_screen(g, &draw);
+    if (!rc) rc = gfx2_draw_fill(draw, (GXRect){100, 100, 320, 160}, (GXColor){GX_COLOR_INDEX, 7});
+    if (!rc) rc = gfx2_draw_present(g, NULL);
+    if (!rc) while ((api->kbd_getkey() & 255) != 27) {}
+    int close_rc = gfx2_draw_close(g);
+    return rc ? rc : close_rc;
+}

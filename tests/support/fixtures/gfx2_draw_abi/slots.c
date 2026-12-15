@@ -1,5 +1,6 @@
 #include "kprintf.h"
 #include "gfx2_int.h"
+#include "layer_private.h"
 #include "extended.h"
 #include "os32_gfx2_video.h"
 #include "os32_gfx2_ext2d.h"
@@ -275,16 +276,15 @@ static SHELL_TEXT int get_wm_table(void)
         unsigned ext_lookups = lookups; \
         int gen_rc = wm->adapter_gen(3, reserved); \
         int absent_rc = wm->adapter_gen(0, reserved + 1); \
-        int reserved_rc = wm->cursor_image(3, 0, 0); \
         wm_header = wm_out = 0; \
         if (gen_rc || absent_rc != OS32_ERR_INVAL || reserved[0] != 17 || reserved[1] != 0xabcdef01 || \
             header.code != GFX2_EXT_3D_DRAW || header.bytes != sizeof(header)) return 1; \
         if (valid) \
-            return ext_rc != OS32_ERR_NOSYS || caps_rc || reserved_rc != OS32_ERR_NOSYS || \
+            return ext_rc != OS32_ERR_NOSYS || caps_rc || \
                    ext_lookups != 2 || reads != 1 || writes != 1 || \
                    out.hw || out.now_hw || out.now_sw || out.exact; \
         return ext_rc != OS32_ERR_INVAL || caps_rc != OS32_ERR_INVAL || \
-               reserved_rc != OS32_ERR_INVAL || ext_lookups || reads || writes || \
+               ext_lookups || reads || writes || \
                out.hw != 11 || out.now_hw != 22 || out.now_sw != 33 || out.exact != 44; \
     }
 
@@ -427,6 +427,20 @@ static SHELL_TEXT int wm_video_lengths(void)
     return 0;
 }
 
+static struct layer_head cursor_head;
+int cursor_layer_image(struct layer_head *h, u32 owner, u32 sid)
+{
+    return h == &cursor_head && owner == LEDGER_OWNER_GSHELL && sid == 42 ? 0 : -1;
+}
+int cursor_layer_move(struct layer_head *h, i32 x, i32 y)
+{
+    return h == &cursor_head && x == -7 && y == 19 ? 0 : -1;
+}
+int cursor_layer_show(struct layer_head *h, u32 show)
+{
+    return h == &cursor_head && show == 1 ? 0 : -1;
+}
+
 static int wm_probe(void)
 {
     shell_service_publish((u32)__start_wm_shell_text,
@@ -437,6 +451,10 @@ static int wm_probe(void)
     u32 how = 99, done = 99, fence = 99;
     ring3_in_syscall = 1;
     ring3_wm_depth = 1;
+    gfx2_adapters[3].head[0].binding.layers = &cursor_head;
+    if (wm->cursor_image(3, 0, 42) || wm->cursor_move(3, 0, -7, 19) ||
+        wm->cursor_show(3, 0, 1)) return 26;
+    gfx2_adapters[3].head[0].binding.layers = NULL;
     if (wm->check_actual(3,17,&op,&how) || how != GFX2_HOW_SW ||
         wm->submit(3,NULL,0,17,&done,&fence) || done || fence) return 80;
     ring3_wm_depth = 0;

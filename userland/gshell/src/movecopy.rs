@@ -1,6 +1,6 @@
 //! 窓移動の複写 (§3-5)。呼出し元の結線は W2。
 //! index は解決済みの窓。座標の制限・最大化解除は呼出し元が行う。
-use crate::{cursor, damage, kbdnav, visible, wm};
+use crate::{damage, kbdnav, visible, wm};
 use crate::wm::{GuiState, Rect, RectSet, MAX_VIS};
 
 fn intersect(a: &RectSet, b: &RectSet) -> (RectSet, bool) {
@@ -48,7 +48,6 @@ pub fn move_window(st: &mut GuiState, index: usize, x: i32, y: i32) {
     let old_outer = st.windows[index].outer();
     let old_org = st.windows[index].client_origin();
     let old_vis = st.windows[index].vis;
-    cursor::hide(st);
     // wm::drop_drag_frame と同じ終了処理。既存の公開口だけを使う。
     let frame = st.drag_frame;
     st.drag_index = -1;
@@ -109,5 +108,4 @@ pub fn move_window(st: &mut GuiState, index: usize, x: i32, y: i32) {
     st.dirty_screen(old_outer);
     st.dirty_screen(st.windows[index].outer());
     st.windows[index].configure_pending = true;
-    cursor::show(st);
 }

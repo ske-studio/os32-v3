@@ -601,7 +601,7 @@ fn capture_mouse(st: &mut GuiState, ctx: Ctx, end_batch: bool) {
         if st.drag_index >= 0 && !kbdnav::kmove_busy(st) {
             update_drag(st, mx, my);
         } else if moved {
-            /* カーソルの移動は損傷に含めない (別経路で退避・再描画)。 */
+            /* カーソルの移動は損傷に含めない (カーソル層で移動)。 */
             cursor::move_to(st, mx, my);
         }
         // 新しい押下で前面が変わる前に、Pump が保留した離しを元の相手に返す。
@@ -816,11 +816,7 @@ fn wm_button_down(st: &mut GuiState, mx: i32, my: i32) {
         st.drag_dx = mx - w.x;
         st.drag_dy = my - w.y;
         st.drag_frame = w.outer();
-        cursor::hide(st);
         draw_live_frame(st, &[]);
-        cursor::show(st);
-        let cr = cursor::rect(st);
-        wm::queue_present(st, cr);
         wm::flush_present();
         return;
     }
@@ -916,30 +912,22 @@ fn update_drag(st: &mut GuiState, mx: i32, my: i32) {
 }
 
 /// ドラッグ枠を `new_frame` へ描き替える (マウスのドラッグとキーボードの
-/// 移動・サイズの共通経路)。旧枠を下地で消し、新枠とカーソルを 1 回で present。
+/// 移動・サイズの共通経路)。旧枠を下地で消し、新枠を 1 回で present。
 pub fn redraw_frame(st: &mut GuiState, new_frame: Rect) {
     let old_frame = st.drag_frame;
-    let old_cursor = cursor::rect(st);
-    let cursor_moved = st.mouse_x != st.cursor.x || st.mouse_y != st.cursor.y;
-    if new_frame == old_frame && !cursor_moved {
+    cursor::move_to(st, st.mouse_x, st.mouse_y);
+    if new_frame == old_frame {
         return;
     }
     st.drag_frame = new_frame;
-    /* 旧枠を下地で消し、新枠を描いて、両者の縁とカーソルを 1 回で present。 */
-    cursor::hide(st);
+    /* 旧枠を下地で消し、新枠を描いて、両者の縁を 1 回で present。 */
     erase_frame_edges(st, old_frame);
     expose_frame_edges(st, old_frame);
     /* 旧枠の消去 (下地の再合成) は FEP の候補窓を描かないので、旧枠の縁も
      * 最前面物の判定に入れる。 */
     let old_edges = if old_frame.is_empty() { [Rect::EMPTY; 4] } else { frame_edges(old_frame) };
     draw_live_frame(st, &old_edges);
-    st.cursor.x = st.mouse_x;
-    st.cursor.y = st.mouse_y;
-    cursor::show(st);
     queue_frame_edges(st, old_frame);
-    wm::queue_present(st, old_cursor);
-    let cr = cursor::rect(st);
-    wm::queue_present(st, cr);
     wm::flush_present();
 }
 
@@ -951,11 +939,7 @@ pub fn begin_frame(st: &mut GuiState, idx: usize) {
     st.drag_dx = 0;
     st.drag_dy = 0;
     st.drag_frame = w.outer();
-    cursor::hide(st);
     draw_live_frame(st, &[]);
-    cursor::show(st);
-    let cr = cursor::rect(st);
-    wm::queue_present(st, cr);
     wm::flush_present();
 }
 
@@ -1176,7 +1160,7 @@ pub fn live_frame_edges_hit(st: &GuiState, touched: Rect) -> Option<[Rect; 4]> {
     }
 }
 
-/// 今のドラッグ枠を描いて縁を present に積む (最前面物・カーソルは呼ぶ側)。
+/// 今のドラッグ枠を描いて縁を present に積む (最前面物は呼ぶ側)。
 pub fn draw_live_outline(st: &GuiState) {
     let f = st.drag_frame;
     crate::chrome::draw_drag_outline(f.x, f.y, f.w, f.h, crate::lease::mono(st));
@@ -1187,7 +1171,6 @@ pub fn draw_live_outline(st: &GuiState) {
 /// タスクバー / メニュー / FEP の候補窓) を上に描き直す。重なり順は
 /// 「アプリ < 枠 < 最前面物 < カーソル」で、X2 (COMMIT) と X3 で揃える
 /// (Codex レビュー 3 回目 P2: 枠の縁が FEP の候補窓に線を残していた)。
-/// カーソルは呼ぶ側が先に hide し、最後に show する。
 pub fn draw_live_frame(st: &mut GuiState, extra: &[Rect]) {
     if st.drag_index < 0 || st.drag_frame.is_empty() {
         return;

@@ -58,7 +58,7 @@
 #![allow(dead_code)]
 
 use crate::wm::{GuiState, Rect};
-use crate::{cursor, damage, input, modal, ring, text, wm};
+use crate::{damage, input, modal, ring, text, wm};
 use crate::gx;
 use os32api::gui::proto::{GUI_COLOR_ACCENT, GUI_COLOR_CLOSE, GUI_COLOR_LINK, GUI_COLOR_OK,
                           GUI_COLOR_TEXT, GUI_COLOR_WARN, GUI_COLOR_WINDOW, GUI_MAX_WINDOWS};
@@ -825,13 +825,9 @@ pub fn post_cycle(st: &mut GuiState) {
             return;
         }
     }
-    cursor::hide(st);
     draw(st);
-    cursor::show(st);
     let r = state().shown;
     wm::queue_present(st, r);
-    let cr = cursor::rect(st);
-    wm::queue_present(st, cr);
     wm::flush_present();
 }
 

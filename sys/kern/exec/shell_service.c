@@ -168,19 +168,6 @@ static int wm_caller(struct gfx2_ext_caller *caller, u32 ret_addr)
     return 1;
 }
 
-static __attribute__((noinline)) int wm_reserved(u32 slot, u32 ret_addr)
-{
-    (void)slot; /* All reserved slots currently return the same status. */
-    return wm_context(ret_addr) ? OS32_ERR_NOSYS : OS32_ERR_INVAL;
-}
-
-/* Keep each reservation callable through its declared prototype. */
-#define WM_RESERVED(slot, name, args) \
-    static __attribute__((noinline)) int wm_##name args \
-    { \
-        return wm_reserved(slot, (u32)__builtin_return_address(0)); \
-    }
-
 static __attribute__((noinline)) int wm_display_enter(u32 mode, u32 *adapter, u32 *gen)
 {
     if (!wm_context((u32)__builtin_return_address(0))) return OS32_ERR_INVAL;
@@ -241,9 +228,9 @@ static __attribute__((noinline)) int wm_ext_caps(u32 a, u32 gen, u32 code, GFX2_
     return gfx2_ext_caps_for(&caller, a, gen, code, out);
 }
 
-WM_RESERVED(25, cursor_image, (u32, u32, u32))
-WM_RESERVED(26, cursor_move, (u32, u32, i32, i32))
-WM_RESERVED(27, cursor_show, (u32, u32, u32))
+WM_THUNK(cursor_image, (u32 a, u32 head, u32 sid), (a, head, sid))
+WM_THUNK(cursor_move, (u32 a, u32 head, i32 x, i32 y), (a, head, x, y))
+WM_THUNK(cursor_show, (u32 a, u32 head, u32 show), (a, head, show))
 WM_THUNK(bind_window, (u32 window, u32 a, u32 ag, u32 sid, u32 sg, u32 w, u32 h),
          (window, a, ag, sid, sg, w, h))
 WM_THUNK(copy_window, (u32 window, GXRect src, int dx, int dy), (window, src, dx, dy))
@@ -256,7 +243,6 @@ static int wm_palette_replace(u32 a, u32 count, const u32 *rgb)
     return rc;
 }
 #undef WM_THUNK
-#undef WM_RESERVED
 
 static __attribute__((noinline)) int wm_handoff_arm(u32 a, u32 enable)
 {

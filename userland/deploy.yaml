@@ -83,6 +83,12 @@ filesystem:
     - host: userland/diag/gfx2ext.bin
       guest: /usr/bin/
       tags: [test]
+    - host: userland/diag/gxcur.bin
+      guest: /usr/bin/
+      tags: [test]
+    - host: userland/diag/gxfull.bin
+      guest: /usr/bin/
+      tags: [test]
     - host: userland/diag/gfx2_i3.bin
       guest: /usr/bin/
       tags: [test]

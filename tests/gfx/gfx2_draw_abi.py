@@ -210,9 +210,10 @@ def verify_slots(config, cc, flags, work):
                        19: "slot 356 palette sentinel", 20: "slot 357 session sentinel",
                        21: "slot 358 OSRI forwarding", 22: "slot 361 how sentinel",
                        23: "slot 362 invalid head", 24: "WM palette replacement through the legacy shim",
-                       25: "WM palette replacement through dedicated apply"}.get(
+                       25: "WM palette replacement through dedicated apply",
+                       26: "WM cursor layer"}.get(
                            result.returncode, f"slot call failed {result.returncode}"))
-    print(f"{config} slots 354–363 and WM slots 2/19/23/24/25/31 verified")
+    print(f"{config} slots 354–363 and WM slots 2/19/23/24/25/26/27/31 verified")
 
 
 def guard(fn):

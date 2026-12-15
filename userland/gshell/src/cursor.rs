@@ -1,24 +1,5 @@
-//! cursor.rs — マウスカーソル (票 W1 の作業 7)。
-//!
-//! 「移動は損傷に含めない」= カーソルはウィンドウの dirty / issued とは別経路で
-//! 下地を退避・復元する。実体は 10×16 の固定ビットマップと、その下にあった
-//! バックバッファ 160 画素の退避配列 (固定長、alloc なし)。
-//!
-//! 状態は 3 つ:
-//!   - `shown = false`            … 画面にカーソルは無く、`saved` は無効。
-//!   - `shown = true, valid`      … 画面にカーソルがあり、`saved` に下地がある。
-//!   - `discard()` の直後         … 画面上のカーソルは他者 (アプリの COMMIT や
-//!                                   WM の再合成) に潰された。`saved` は捨てる。
-//!
-//! 呼ぶ側の作法 (契約 T8):
-//!   - 何かをバックバッファへ描く前に [`hide`]、描いた後に [`show`]。
-//!   - アプリが自分のクライアント面を描いた後 (COMMIT) は下地が変わっているので
-//!     [`discard`] してから [`show`] (退避し直す)。
-//!   - present は呼ぶ側が `wm::queue_present` + `wm::flush_present` でまとめる。
-
-use crate::gx;
-use crate::wm::{GuiState, Rect};
-use os32api::gui::proto::{GUI_COLOR_TEXT, GUI_COLOR_WINDOW};
+//! WM の矢印は head 0 のカーソル層に置く。
+use crate::{gx, wm::{GuiState, Rect}};
 
 pub const CUR_W: i32 = 10;
 pub const CUR_H: i32 = 16;
@@ -50,104 +31,54 @@ pub struct Cursor {
     pub shown: bool,
     pub x: i32,
     pub y: i32,
-    saved: [u8; NPIX * 4],
+    shape: Option<&'static [u8; NPIX]>,
 }
 
 impl Cursor {
-    pub const EMPTY: Cursor = Cursor { shown: false, x: 0, y: 0, saved: [0; NPIX * 4] };
+    pub const EMPTY: Cursor = Cursor { shown: false, x: 0, y: 0, shape: None };
 }
 
-/// 現在のカーソル矩形 (画面座標)。
-#[inline]
-pub fn rect(st: &GuiState) -> Rect {
-    Rect::new(st.cursor.x, st.cursor.y, CUR_W, CUR_H)
+/// 新しい GX には前の画像も表示要求も引き継がれない。
+pub fn install(st: &mut GuiState) {
+    st.cursor.shape = None;
+    st.cursor.shown = false;
+    replace(st, &SHAPE);
 }
 
-fn clipped(st: &GuiState) -> Rect {
-    rect(st).intersect(&Rect::new(0, 0, st.screen_w, st.screen_h))
-}
-
-/// 下地を退避してカーソルを描く。既に出ていれば何もしない。
-pub fn show(st: &mut GuiState) {
-    /* 全画面 GFX 中は画面を持っていない (票 T8 D4a)。復帰の `composite_full` が
-     * 描き直す (そのときは門が開いている)。 */
-    if !st.excl.cursor_allowed() || crate::fullscreen::active() {
-        return;
-    }
-    if st.cursor.shown {
-        return;
-    }
-    let r = clipped(st);
-    if r.is_empty() { return; }
-    let rc = unsafe { gx::get(r, st.cursor.saved.as_mut_ptr(), r.w as u32 * gx::cpp()) };
-    if rc < 0 { return; }
-    for (shape, color) in [(1, GUI_COLOR_TEXT), (2, GUI_COLOR_WINDOW)] {
-        let mut bits = [0u8; 2 * CUR_H as usize];
-        for k in 0..NPIX {
-            if SHAPE[k] == shape {
-                bits[(k / CUR_W as usize) * 2 + (k % CUR_W as usize) / 8] |=
-                    0x80 >> (k % CUR_W as usize % 8);
-            }
+pub fn replace(st: &mut GuiState, shape: &'static [u8; NPIX]) {
+    let Some(s) = gx::cursor_create(CUR_W, CUR_H) else { return; };
+    let mut pixels = [0u8; NPIX * 4];
+    for (pixel, &kind) in pixels.chunks_exact_mut(4).zip(shape) {
+        match kind {
+            1 => pixel[3] = 255,
+            2 => pixel.fill(255),
+            _ => {}
         }
-        unsafe { gx::mono(r, bits.as_ptr(), 2, color, None); }
     }
-    st.cursor.shown = true;
+    let r = Rect::new(0, 0, CUR_W, CUR_H);
+    let rc = unsafe { gx::cursor_image(s, r, &pixels) };
+    // image が複製を持つ。交換できなかった時も一時面を返す。
+    unsafe { gx::cursor_free(s); }
+    if rc == 0 { st.cursor.shape = Some(shape); }
 }
 
-/// 退避した下地を戻してカーソルを消す。出ていなければ何もしない。
+pub fn show(st: &mut GuiState) {
+    move_to(st, st.mouse_x, st.mouse_y);
+}
+
 pub fn hide(st: &mut GuiState) {
-    if !st.cursor.shown {
-        return;
+    if st.cursor.shown && gx::cursor_show(false) == 0 {
+        st.cursor.shown = false;
     }
-    let r = clipped(st);
-    if !r.is_empty() {
-        unsafe { gx::put(r, st.cursor.saved.as_ptr(), r.w as u32 * gx::cpp()); }
-    }
-    st.cursor.shown = false;
 }
 
-/// 下地が他者に書き潰されたので退避を捨てる (復元しない)。
-/// アプリの COMMIT や WM の全面再合成の直後に使う。
-#[inline]
-pub fn discard(st: &mut GuiState) {
-    st.cursor.shown = false;
-}
-
-/// カーソルを (x,y) へ動かす。バックバッファの更新と present までを行う
-/// (X3 / X4 のどちらからでも呼べる最小の描画)。動きが無ければ何もしない。
 pub fn move_to(st: &mut GuiState, x: i32, y: i32) {
-    /* 全画面 GFX 中は画面を持っていない (票 T8 D4a)。present は門で止まるが、
-     * バックバッファへの画素書き込み自体を行わない。 */
-    if crate::fullscreen::active() {
-        return;
+    if crate::fullscreen::active() { return; }
+    if st.cursor.shown && st.cursor.x == x && st.cursor.y == y { return; }
+    if st.cursor.shape.is_some() && st.excl.cursor_allowed() {
+        if gx::cursor_move(x, y) < 0 { return; }
+        if !st.cursor.shown { st.cursor.shown = gx::cursor_show(true) == 0; }
     }
-    if st.cursor.shown && st.cursor.x == x && st.cursor.y == y {
-        return;
-    }
-    let old = rect(st);
-    let was_shown = st.cursor.shown;
-    hide(st);
     st.cursor.x = x;
     st.cursor.y = y;
-    show(st);
-    if was_shown {
-        crate::wm::queue_present(st, old);
-    }
-    let newr = rect(st);
-    crate::wm::queue_present(st, newr);
-    crate::wm::flush_present();
-}
-
-/// 与えられた矩形がカーソルに掛かるなら、退避を捨てて描き直す。
-/// present はしない (呼ぶ側が queue / flush する)。掛かったら true。
-pub fn refresh_if_hit(st: &mut GuiState, r: Rect) -> bool {
-    if !st.cursor.shown {
-        return false;
-    }
-    if !rect(st).intersects(&r) {
-        return false;
-    }
-    discard(st);
-    show(st);
-    true
 }

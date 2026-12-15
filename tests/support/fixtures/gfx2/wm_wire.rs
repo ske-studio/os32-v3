@@ -95,6 +95,7 @@ static __os32_aux: usize = 0;
 macro_rules! traps {
     ($($f:ident),*) => { $(#[no_mangle] extern "C" fn $f() -> ! { loop {} })* };
 }
+traps!(gfx2_draw_cursor_image, gfx2_draw_cursor_move, gfx2_draw_cursor_show);
 fn full(width: i32, height: i32) -> bool {
     let dirty = &wm::g().windows[0].dirty;
     let r = dirty.rects[0];

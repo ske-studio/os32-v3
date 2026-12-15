@@ -3,26 +3,7 @@ include!("wm_wire.rs");
 traps!(gfx2_draw_copy, gfx2_draw_fill, gfx2_draw_line,
        gfx2_draw_palette, os32_resident_sbrk_stats, unicode_to_ank);
 
-// カーソルの下地の復元 → 転送 → 退避 → 2 色の描画 → 確定。
-static mut CURSOR_STEP: usize = 0;
-#[no_mangle]
-unsafe extern "C" fn gfx2_draw_put(_: *mut GXSurface, _: GXRect, _: *const core::ffi::c_void, _: u32) -> i32 {
-    WRONG |= CURSOR_STEP != 1 || COPIES != 0;
-    CURSOR_STEP += 1;
-    0
-}
-#[no_mangle]
-unsafe extern "C" fn gfx2_draw_get(_: *mut GXSurface, _: GXRect, _: *mut core::ffi::c_void, _: u32) -> i32 {
-    WRONG |= CURSOR_STEP != 2 || PRESENTS != 1;
-    CURSOR_STEP += 1;
-    0
-}
-#[no_mangle]
-unsafe extern "C" fn gfx2_draw_mono(_: *mut GXSurface, _: GXRect, _: *const core::ffi::c_void,
-                                   _: u32, _: os32api::gfx2::GXColor, _: *const os32api::gfx2::GXColor) -> i32 {
-    CURSOR_STEP += 1;
-    0
-}
+traps!(gfx2_draw_get, gfx2_draw_put, gfx2_draw_mono);
 
 const WHOLE: Rect = Rect { x: 0, y: 0, w: 576, h: 384 };
 const BAD: i32 = OS32_ERR_INVAL;
@@ -48,7 +29,7 @@ fn same(a: Rect, b: Rect) -> bool {
 
 unsafe extern "C" fn copy(id: u32, src: GXRect, x: i32, y: i32) -> i32 {
     WRONG |= id != WINDOW || (x, y) != (src.x + ORIGIN_X, src.y + 30)
-        || COPIES != PRESENTS || FLUSHES != if CURSOR_STEP == 2 { 2 } else { 1 };
+        || COPIES != PRESENTS || FLUSHES != 1;
     SOURCE[COPIES] = Rect::new(src.x, src.y, src.w, src.h);
     COPIES += 1;
     if COPIES == FAIL_COPY { RC } else { 0 }
@@ -56,11 +37,6 @@ unsafe extern "C" fn copy(id: u32, src: GXRect, x: i32, y: i32) -> i32 {
 
 #[no_mangle]
 unsafe extern "C" fn gfx2_draw_present(_: *mut GX, r: *const GXRect) -> i32 {
-    if CURSOR_STEP == 5 {
-        WRONG |= !same(Rect::new((*r).x, (*r).y, (*r).w, (*r).h), crate::cursor::rect(wm::g()));
-        CURSOR_STEP += 1;
-        return 0;
-    }
     PRESENTS += 1;
     let dst = Rect::new((*r).x, (*r).y, (*r).w, (*r).h);
     WRONG |= PRESENTS != COPIES || !same(dst, SOURCE[PRESENTS-1].translate(ORIGIN_X, 30));
@@ -207,18 +183,16 @@ unsafe fn cases() -> i32 {
             !(0..3).all(|i| same(SOURCE[i], pieces[i+1])) || !same(SOURCE[3], c) { return 41; }
     }
 
-    // 1 画素だけ重なる。次の断片が失敗してもカーソルを戻す。
+    // 1 画素だけ重なる。次の断片が失敗してもカーソル層は変更しない。
     for fail in [false, true] {
         issued(&[Rect::new(0,0,1,1), b][..1 + fail as usize]);
         reset();
         wm::g().cursor.x = 12;
         wm::g().cursor.y = 30;
         wm::g().cursor.shown = true;
-        CURSOR_STEP = 1;
         if fail { FAIL_COPY = 2; }
         let expected = if fail { BAD } else { 0 };
-        if commit() != expected || WRONG || CURSOR_STEP != 6 || !wm::g().cursor.shown { return 61; }
-        CURSOR_STEP = 0;
+        if commit() != expected || WRONG || PRESENTS != 1 || !wm::g().cursor.shown { return 61; }
         wm::g().cursor.shown = false;
         wm::g().cursor.x = 640;
     }

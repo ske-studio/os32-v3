@@ -102,14 +102,6 @@ pub fn is_pegc() -> bool {
     rc == 0 && caps.backend_kind == GFX2_KIND_PEGC
 }
 
-pub fn cpp() -> u32 {
-    match current().fmt {
-        INDEX8 => 1,
-        2 | 5 | 6 => 2, // RGB565, XRGB1555, ARGB1555
-        _ => 4,
-    }
-}
-
 fn area(r: Rect) -> GXRect { GXRect { x: r.x, y: r.y, w: r.w, h: r.h } }
 fn index(c: u8) -> GXColor { GXColor { kind: GX_COLOR_INDEX, value: c as u32 } }
 
@@ -132,9 +124,6 @@ pub unsafe fn mono(r: Rect, bits: *const u8, pitch: u32, fg: u8, bg: Option<u8>)
     let bg = bg.map(index);
     gfx2_draw_mono(current().screen, area(r), bits.cast(), pitch, index(fg),
                    bg.as_ref().map_or(ptr::null(), ptr::from_ref));
-}
-pub unsafe fn put(r: Rect, px: *const u8, pitch: u32) {
-    gfx2_draw_put(current().screen, area(r), px.cast(), pitch);
 }
 pub unsafe fn get(r: Rect, px: *mut u8, pitch: u32) -> i32 {
     gfx2_draw_get(current().screen, area(r), px.cast(), pitch)
@@ -177,4 +166,25 @@ pub fn flush() -> i32 {
         p.len -= 1;
     }
     0
+}
+
+pub fn cursor_create(w: i32, h: i32) -> Option<*mut GXSurface> {
+    const ARGB8888: u32 = 4; // os32_gfx2.h
+    let mut s = ptr::null_mut();
+    let rc = unsafe { gfx2_draw_create(current().g, w, h, ARGB8888, GX_USAGE_CPU, &mut s) };
+    (rc == 0).then_some(s)
+}
+
+pub unsafe fn cursor_image(s: *mut GXSurface, r: Rect, pixels: &[u8]) -> i32 {
+    let rc = gfx2_draw_put(s, area(r), pixels.as_ptr().cast(), r.w as u32 * 4);
+    if rc < 0 { return rc; }
+    gfx2_draw_cursor_image(current().g, 0, s)
+}
+
+pub unsafe fn cursor_free(s: *mut GXSurface) { gfx2_draw_free(s); }
+pub fn cursor_move(x: i32, y: i32) -> i32 {
+    unsafe { gfx2_draw_cursor_move(current().g, 0, x, y) }
+}
+pub fn cursor_show(show: bool) -> i32 {
+    unsafe { gfx2_draw_cursor_show(current().g, 0, show as u32) }
 }

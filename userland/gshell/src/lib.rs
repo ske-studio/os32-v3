@@ -31,7 +31,7 @@
 //! | `startmenu.rs` | Start メニューと右クリックメニュー (D2 / D4) |
 //! | `session.rs` | SessionAction・sticky Quit・トップレベル handoff (V12-S) |
 //! | `settings.rs` | 設定レジストリ (`/etc/settings.db`) の読み書きと予約 (S4) |
-//! | `cursor.rs`  | マウスカーソル (損傷とは別経路の退避・再描画) |
+//! | `cursor.rs`  | マウスカーソル (カーソル層) |
 //! | `input.rs`   | 入力取り込み → Key / Text / Pointer / Button (T3 / U2a) |
 //! | `kbdnav.rs`  | キーボードだけの WM 操作とマウスキー (票 KBD_NAV) |
 //! | `fep.rs`     | 日本語入力 (U2a)。cooked 待ち行列 = FEP、未確定行と候補窓 |
@@ -222,8 +222,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, api: *mut KernelAPI)
     st.mouse_y = st.screen_h / 2;
     st.real_x = st.mouse_x;
     st.real_y = st.mouse_y;
-    st.cursor.x = st.mouse_x;
-    st.cursor.y = st.mouse_y;
+    cursor::install(st);
     /* カナをロックしたまま GUI に入った場合 (票 KBD_NAV §1-5)。 */
     kbdnav::init(st);
     st.inited = true;
@@ -462,10 +461,12 @@ fn run_program(st: &mut wm::GuiState, path: &[u8; 256], via: LaunchVia) -> i32 {
             return RUN_REFUSED;
         }
         os32x::Kind::FullScreen => {
-            /* reserve は全面を確定する。通常起動では次の移動が旧位置も
-             * 確定できるよう、カーソルの表示と退避した下地を保つ。 */
+            // 親の画像を非表示のまま保管する。通常の窓では表示を保つ。
             if !active { cursor::hide(st); }
-            if let Err(rc) = fullscreen::reserve(st) { return rc; }
+            if let Err(rc) = fullscreen::reserve(st) {
+                if !active { cursor::show(st); }
+                return rc;
+            }
         }
         os32x::Kind::Plain => {}
     }
@@ -479,6 +480,7 @@ fn run_program(st: &mut wm::GuiState, path: &[u8; 256], via: LaunchVia) -> i32 {
     multiapp::end_start(rc);
     if matches!(kind, os32x::Kind::FullScreen) {
         fullscreen::launch_returned(rc);
+        if rc < 0 && !fullscreen::active() { cursor::show(st); }
     }
     if rc < 0 {
         return rc;
@@ -498,12 +500,17 @@ fn restore_screen(st: &mut wm::GuiState) {
     // kernel が戻した DRAW には既に親の画面がある。
     gx::current().empty = false;
     window_bind::after_restore(st);
+    cursor::show(st);
     visible::recompute_and_expose(st);
 }
 
 pub(crate) fn after_exec(st: &mut wm::GuiState) -> bool {
-    if fullscreen::observe(st.quit) == fullscreen::Change::Restored {
-        restore_screen(st);
+    let pending = fullscreen::restore_pending();
+    match fullscreen::observe(st.quit) {
+        fullscreen::Change::Restored => restore_screen(st),
+        // 子が DRAW を取得せず終了した場合、親の GX はそのまま使える。
+        fullscreen::Change::None if pending => cursor::show(st),
+        _ => {}
     }
     fullscreen::active()
 }
@@ -687,6 +694,7 @@ fn switch_cui(st: &mut wm::GuiState) -> bool {
         fep::install();
         st.inited = true;
         wm::install_system_palette();
+        cursor::install(st);
         visible::recompute_and_expose(st);
         wm::composite_full(st);
         session::clear();

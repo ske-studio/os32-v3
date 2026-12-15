@@ -64,6 +64,10 @@ mod wm {
 
 }
 mod cursor {
+    pub fn show(_: &mut super::wm::GuiState) {
+        assert!(!super::fullscreen::active());
+        super::record("show");
+    }
     pub fn hide(st: &mut super::wm::GuiState) {
         assert!(!st.quit && !super::fullscreen::active());
     }
@@ -206,12 +210,12 @@ fn main() {
     for (step, n) in [(4, 1), (1, 3), (2, 4), (5, 5)] {
         FAIL_STEP.set(step);
         assert_eq!(launch(2), -step);
-        assert_eq!(trace(), order[..n]);
+        assert_eq!(trace(), [&order[..n], &["show"]].concat());
         FAIL_STEP.set(0);
         drawing(true);
     }
     assert_eq!(launch(-8), -8);
-    assert_eq!(trace(), ["dirty", "queue", "flush", "quiesce", "arm", "exec", "cancel"]);
+    assert_eq!(trace(), ["dirty", "queue", "flush", "quiesce", "arm", "exec", "cancel", "show"]);
     drawing(true);
     park();
     assert_eq!(launch(3), ffi::OS32_ERR_BUSY);
@@ -222,24 +226,24 @@ fn main() {
     drawing(false);
     exit(0);
     assert!(!after_exec(wm::g()));
-    assert!(trace().is_empty());
+    assert_eq!(trace(), ["show"]);
     drawing(true);
 
     assert_eq!(launch(0), 0);
-    assert_eq!(trace(), ["dirty", "queue", "flush", "quiesce", "arm", "exec", "visible"]);
+    assert_eq!(trace(), ["dirty", "queue", "flush", "quiesce", "arm", "exec", "visible", "show"]);
     drawing(true);
     EXIT_ARG.set(1 << 31);
     assert_eq!(launch(0), 0);
     assert_eq!(trace(), ["dirty", "queue", "flush", "quiesce", "arm", "exec", "visible",
-                         "rebind", "bind", "visible"]);
+                         "rebind", "bind", "show", "visible"]);
     drawing(true);
 
     park();
     exit(1 << 31);
     assert_eq!(launch(-8), -8);
     assert!(!after_exec(wm::g()));
-    assert_eq!(trace(), ["rebind", "bind", "visible", "dirty", "queue", "flush",
-                         "quiesce", "arm", "exec", "cancel"]);
+    assert_eq!(trace(), ["rebind", "bind", "show", "visible", "dirty", "queue", "flush",
+                         "quiesce", "arm", "exec", "cancel", "show"]);
     assert!(!gx::current().empty);
     drawing(true);
 

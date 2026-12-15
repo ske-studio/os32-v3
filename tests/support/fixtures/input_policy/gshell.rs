@@ -95,7 +95,7 @@ mod wm {
     #[derive(Default)]
     pub struct Nav { pub sw_active: bool, pub sw_n: usize, pub sw_sel: usize, pub sw_ids: [u32; GUI_MAX_WINDOWS] }
     pub struct GuiState {
-        pub kn: Nav,
+        pub kn: Nav, pub mouse_x: i32, pub mouse_y: i32,
         pub inited: bool, pub in_pump: bool, pub now: u32, pub last_kbd_dropped: u32,
         pub excl: excl::State, pub windows: [Window; GUI_MAX_WINDOWS], pub cursor: cursor::Cursor, pub screen_w: i32, pub screen_h: i32,
         pub pending_raw: [i32;128], pub pending_rank: [u8;128], pub pending_raw_n: usize,
@@ -133,32 +133,17 @@ mod wm {
 mod cursor;
 mod ffi { pub const OS32_ERR_BUSY: i32 = -17; }
 mod gx {
-    use super::wm::Rect;
-    thread_local! { static PIXELS: std::cell::RefCell<[u8; 256]> = const { std::cell::RefCell::new([0; 256]) }; }
-    pub fn cpp() -> u32 { 1 }
-    pub fn first() -> u8 { PIXELS.with(|p| p.borrow()[0]) }
-    fn each(r: Rect, pitch: u32, mut op: impl FnMut(&mut u8, usize, usize)) {
-        PIXELS.with(|p| {
-            let mut p = p.borrow_mut();
-            for y in 0..r.h {
-                for x in 0..r.w {
-                    op(&mut p[((r.y+y)*16+r.x+x) as usize], y as usize * pitch as usize, x as usize);
-                }
-            }
-        });
-    }
-    pub unsafe fn get(r: Rect, dst: *mut u8, pitch: u32) -> i32 {
-        each(r, pitch, |p, row, x| *dst.add(row+x) = *p);
+    thread_local! { pub static CALLS: std::cell::RefCell<Vec<(i32,i32,i32)>> = Default::default(); }
+    pub fn cursor_create(_: i32, _: i32) -> Option<()> { Some(()) }
+    pub unsafe fn cursor_image(_: (), _: super::wm::Rect, _: &[u8]) -> i32 { 0 }
+    pub unsafe fn cursor_free(_: ()) {}
+    pub fn cursor_move(x: i32, y: i32) -> i32 {
+        CALLS.with(|c| c.borrow_mut().push((2,x,y)));
         0
     }
-    pub unsafe fn put(r: Rect, src: *const u8, pitch: u32) {
-        each(r, pitch, |p, row, x| *p = *src.add(row+x));
-    }
-    pub unsafe fn mono(r: Rect, bits: *const u8, pitch: u32, fg: u8, bg: Option<u8>) {
-        assert!(bg.is_none());
-        each(r, pitch, |p, row, x| {
-            if *bits.add(row+x/8) & (0x80 >> (x%8)) != 0 { *p = fg; }
-        });
+    pub fn cursor_show(show: bool) -> i32 {
+        CALLS.with(|c| c.borrow_mut().push((show as i32,0,0)));
+        0
     }
 }
 mod multiapp {
@@ -350,7 +335,7 @@ fn window_state() -> wm::GuiState {
         held_keys: [false;128], stop_suppressed: false, stop_tick: 0,
         abort_seen: false, switching: false, switches: 0,
         drag_index: -1, prev_buttons: 0, click_button: 0, delivered_button: 0,
-        front: 0, cursor: cursor::Cursor::EMPTY, screen_w: 16, screen_h: 16, space: 2.into(), events: Default::default(),
+        front: 0, mouse_x: 0, mouse_y: 0, cursor: cursor::Cursor::EMPTY, screen_w: 16, screen_h: 16, space: 2.into(), events: Default::default(),
     }
 }
 #[cfg(not(legacy_gui))]
@@ -450,21 +435,21 @@ fn main() {
         }
     }
 
+    cursor::install(&mut st);
     cursor::show(&mut st);
-    assert_eq!(gx::first(), GUI_COLOR_TEXT);
     st.drag_index = 1;
     FLAGS.set(excl::MOUSE);
     excl::observe(&mut st);
     excl::settle(&mut st);
     assert_eq!(st.drag_index, -1);
     assert!(!st.cursor.shown);
-    assert_eq!(gx::first(), 0);
+    gx::CALLS.with(|c| assert_eq!(c.take(), [(2,0,0),(1,0,0),(0,0,0)]));
     FLAGS.set(0);
     excl::observe(&mut st);
     excl::settle(&mut st);
     excl::restore_mouse_baseline(&mut st, 0, 0, 0);
     assert!(st.cursor.shown);
-    assert_eq!(gx::first(), GUI_COLOR_TEXT);
+    gx::CALLS.with(|c| assert_eq!(c.take(), [(2,0,0),(1,0,0)]));
 
 }
 

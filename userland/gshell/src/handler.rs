@@ -22,7 +22,7 @@ mod scroll_op;
 
 use crate::wm::{self, GuiState, Rect, RectSet, MAX_DMG, MAX_VIS};
 use crate::{
-    cursor, damage, gx, input, lease, modal, multiapp, reqs, ring, session, slot, timer, visible,
+    damage, gx, input, lease, modal, multiapp, reqs, ring, session, slot, timer, visible,
 };
 use os32api::gui::proto::{
     GuiRect16, GuiReqModalResult, GuiReqSession, GuiRespModalResult, GuiString, GuiWinSpec,
@@ -524,7 +524,6 @@ fn op_commit(st: &mut GuiState, owner: i32, _slot_no: usize, arg: u32) -> i32 {
         .map(move |v| r.intersect(v)).filter(|part| !part.is_empty());
 
     // 先頭の断片で失敗すれば元の要素を残せる。2 番目以降は残部 + 後続。
-    let mut cursor_hidden = false;
     let n = win.issued.len;
     for (i, &r) in win.issued.as_slice().iter().enumerate() {
         let m = fragments(r).count();
@@ -541,15 +540,6 @@ fn op_commit(st: &mut GuiState, owner: i32, _slot_no: usize, arg: u32) -> i32 {
         let mut result = 0;
         while let Some(&src) = parts.peek() {
             let dst = src.translate(cox, coy);
-            // 部分的に重なる時も、下地を全て戻してから欄29で上書きする。
-            if st.cursor.shown && dst.intersects(&cursor::rect(st)) {
-                cursor::hide(st);
-                cursor_hidden = true;
-                result = gx::flush_draw();
-                if result < 0 {
-                    break;
-                }
-            }
             result = transfer(st, idx, src, dst);
             if result < 0 { break; }
             touched = touched.union(&dst);
@@ -577,25 +567,18 @@ fn op_commit(st: &mut GuiState, owner: i32, _slot_no: usize, arg: u32) -> i32 {
                 for (j, part) in parts.enumerate() { issued.rects[j] = part; }
                 issued.len = left + n - i - 1;
             }
-            finish_commit(st, touched, cursor_hidden);
+            finish_commit(st, touched);
             return result;
         }
     }
     st.windows[idx].issued.clear();
-    finish_commit(st, touched, cursor_hidden);
+    finish_commit(st, touched);
     0
 }
 
-fn finish_commit(st: &mut GuiState, touched: Rect, cursor_hidden: bool) {
-    if touched.is_empty() && !cursor_hidden { return; }
-    /* アプリの描画の上に WM が描き直す物: ドラッグ枠 → 最前面物 (モーダル /
-     * タスクバー / メニュー / FEP の候補窓) → カーソル の順 (X3 と同じ重なり順。
-     * `wm::overlays_to_refresh` の注記)。
-     *
-     * 判定範囲は touched ∪ 実際に描き直す枠の縁 ∪ 描き直す最前面物。枠は全周を
-     * 描くので、touched に掛からない縁が最前面物を上書きすることがある (Codex
-     * レビュー 3 回目 P2)。カーソルは**最後に 1 回だけ**描く — 途中で出すと後の
-     * 最前面物の描き直しに消される。 */
+fn finish_commit(st: &mut GuiState, touched: Rect) {
+    if touched.is_empty() { return; }
+    // 枠の全周が最前面物に掛かる場合も描き直す。
     let edges = input::live_frame_edges_hit(st, touched);
     let mut regions = [Rect::EMPTY; 5];
     regions[0] = touched;
@@ -603,20 +586,10 @@ fn finish_commit(st: &mut GuiState, touched: Rect, cursor_hidden: bool) {
         regions[1..5].copy_from_slice(&es);
     }
     let overlays = wm::overlays_to_refresh(st, &regions);
-    let cr = cursor::rect(st);
-    let cursor_hit = st.cursor.shown
-        && (regions.iter().any(|r| !r.is_empty() && r.intersects(&cr))
-            || overlays.iter().any(|r| !r.is_empty() && r.intersects(&cr)));
-    if cursor_hit { cursor::hide(st); }
     if edges.is_some() {
         input::draw_live_outline(st);
     }
     wm::refresh_overlays(st, &overlays);
-    if cursor_hidden || cursor_hit {
-        cursor::show(st);
-        let cr = cursor::rect(st);
-        wm::queue_present(st, cr);
-    }
     wm::flush_present(); /* ← 1 周 1 回の commit (契約 P) */
 }
 

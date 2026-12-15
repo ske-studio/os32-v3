@@ -1,5 +1,5 @@
 //! GUI_OP_SCROLL: §3-6 の有効画素だけを複写し、残りを Paint に戻す。
-use crate::{cursor, damage, fep, gx, input, modal, reqs, slot, startmenu, taskbar, visible, wm};
+use crate::{damage, fep, gx, input, modal, reqs, slot, startmenu, taskbar, visible, wm};
 use crate::wm::{GuiState, Rect, RectSet};
 
 fn clip(set: &RectSet, rect: Rect) -> RectSet {
@@ -24,7 +24,6 @@ fn scroll(st: &mut GuiState, idx: usize, rect: Rect, dx: i32, dy: i32) -> i32 {
     let org = st.windows[idx].client_origin();
     let rv = clip(&st.windows[idx].vis, rect);
     if rv.is_empty() { return 0; }
-    cursor::hide(st);
     let mut rc = gx::flush_draw();
     let (mut valid, mut complete) = visible::region_subtract_region(&rv, &st.windows[idx].dirty);
     let (next, all) = visible::region_subtract_region(&valid, &st.windows[idx].issued);
@@ -67,8 +66,6 @@ fn scroll(st: &mut GuiState, idx: usize, rect: Rect, dx: i32, dy: i32) -> i32 {
     }
     let overlays = wm::overlays_to_refresh(st, &regions);
     wm::refresh_overlays(st, &overlays);
-    cursor::show(st);
-    wm::queue_present(st, cursor::rect(st));
     wm::flush_present();
     rc
 }

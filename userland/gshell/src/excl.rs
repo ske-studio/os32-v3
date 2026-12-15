@@ -94,10 +94,7 @@ pub fn observe(st: &mut wm::GuiState) {
         st.excl.sample = Some(next);
     }
     if !st.excl.open(MOUSE) && st.cursor.shown {
-        let rect = crate::cursor::rect(st);
         crate::cursor::hide(st);
-        wm::queue_present(st, rect);
-        wm::flush_present();
     }
 }
 

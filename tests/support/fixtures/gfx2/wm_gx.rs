@@ -12,7 +12,12 @@ struct Trace {
     draws: Vec<(&'static str, [i32; 4], u32)>,
     format: u32,
     palette: Vec<u32>,
-    // Track the cursor tip at Run separately on DRAW and the visible screen.
+    returns: usize,
+    staged: Vec<u8>,
+    image: Vec<u8>,
+    pos: (i32, i32),
+    shown: bool,
+    // Track the base pixel at Run on DRAW and after present.
     draw_tip: u8,
     front_tip: u8,
 }
@@ -135,11 +140,46 @@ unsafe extern "C" fn gfx2_draw_get(s: *mut GXSurface, r: GXRect, px: *mut c_void
     record(s, "get", r, pitch)
 }
 #[no_mangle]
+unsafe extern "C" fn gfx2_draw_create(g: *mut GX, w: i32, h: i32, fmt: u32, usage: u32,
+                                      out: *mut *mut GXSurface) -> i32 {
+    assert_eq!((g,w,h,fmt,usage), (OWNER,10,16,4,GX_USAGE_CPU));
+    if trace(|t| t.fail_op == Some("create")) { return OS32_ERR_NOSPC; }
+    *out = IMAGE;
+    0
+}
+const IMAGE: *mut GXSurface = 3 as _;
+#[no_mangle]
 unsafe extern "C" fn gfx2_draw_put(s: *mut GXSurface, r: GXRect, px: *const c_void, pitch: u32) -> i32 {
-    if (r.x, r.y) == RUN {
-        trace(|t| t.draw_tip = *px.cast::<u8>());
-    }
-    record(s, "put", r, pitch)
+    assert_eq!((s,r.x,r.y,r.w,r.h,pitch), (IMAGE,0,0,10,16,40));
+    trace(|t| t.staged = std::slice::from_raw_parts(px.cast(), 640).to_vec());
+    0
+}
+#[no_mangle]
+extern "C" fn gfx2_draw_cursor_image(g: *mut GX, head: u32, s: *const GXSurface) -> i32 {
+    assert_eq!((g,head,s), (OWNER,0,IMAGE.cast_const()));
+    trace(|t| {
+        if t.fail_op == Some("image") { return OS32_ERR_NOSPC; }
+        t.image.clone_from(&t.staged);
+        0
+    })
+}
+#[no_mangle]
+extern "C" fn gfx2_draw_free(s: *mut GXSurface) -> i32 {
+    assert_eq!(s, IMAGE);
+    trace(|t| { t.returns += 1; t.staged.clear(); });
+    0
+}
+#[no_mangle]
+extern "C" fn gfx2_draw_cursor_move(g: *mut GX, head: u32, x: i32, y: i32) -> i32 {
+    assert_eq!((g,head), (OWNER,0));
+    trace(|t| t.pos = (x,y));
+    0
+}
+#[no_mangle]
+extern "C" fn gfx2_draw_cursor_show(g: *mut GX, head: u32, show: u32) -> i32 {
+    assert_eq!((g,head), (OWNER,0));
+    trace(|t| { assert!(!t.image.is_empty()); t.shown = show != 0; });
+    0
 }
 #[no_mangle]
 unsafe extern "C" fn gfx2_draw_mono(s: *mut GXSurface, r: GXRect, px: *const c_void, pitch: u32,
@@ -179,8 +219,9 @@ fn run_cursor(st: &mut wm::GuiState) {
     assert!(session::copy_path(&mut path) > 0);
     session::clear();
     let bg = st.cfg.desktop_color;
-    trace(|t| assert_ne!(t.front_tip, bg));
+    trace(|t| assert!(t.shown && t.pos == RUN && t.front_tip == bg));
     assert_eq!(crate::run_program(st, &path, crate::LaunchVia::Wm), 0);
+    assert!(trace(|t| t.shown), "Run cursor residue");
     // A pump can move the cursor before the next desktop composition.
     for (x, y) in [(0, 0), (320, 240), (400, 150)] {
         cursor::move_to(st, x, y);
@@ -240,22 +281,49 @@ fn draw_and_present() {
     gx::line(1, 2, 3, 4, 6);
     gx::copy(a, a);
     trace(|t| assert_eq!(t.draws, [("fill", [1,2,3,4], 5), ("line", [1,2,3,4], 6), ("copy", [1,2,3,4], 0)]));
-    st.cursor.x = 637;
-    st.cursor.y = 478;
-    trace(|t| { t.draws.clear(); t.fail_op = Some("get"); });
-    cursor::show(&mut st);
-    cursor::hide(&mut st);
-    trace(|t| {
-        assert_eq!(t.draws, [("get", [637,478,3,2], 3)], "failed cursor get");
-        t.fail_op = None;
-    });
-    for (fmt, pitch) in [(1, 3), (2, 6), (3, 12)] {
-        trace(|t| { t.format = fmt; t.draws.clear(); });
-        assert_eq!(gx::refresh_info(), 0);
-        cursor::show(&mut st);
+    for op in ["create", "image"] {
+        for reenter in [false, true] {
+            if reenter {
+                cursor::install(&mut st);
+                cursor::move_to(&mut st, 12, 13);
+                cursor::hide(&mut st);
+                assert_eq!(gx::close(), 0);
+                assert_eq!(gx::enter(), 0);
+                wm::install_system_palette();
+            }
+            trace(|t| {
+                t.draws.clear();
+                t.image.clear();
+                t.returns = 0;
+                t.fail_op = Some(op);
+            });
+            cursor::install(&mut st);
+            cursor::move_to(&mut st, 31, 32);
+            assert_eq!((st.cursor.x, st.cursor.y, st.cursor.shown), (31,32,false));
+            trace(|t| {
+                assert!(!t.shown && t.image.is_empty() && t.draws.is_empty());
+                assert_eq!(t.returns, (op == "image") as usize, "cursor surface returns");
+                t.fail_op = None;
+            });
+        }
+        cursor::install(&mut st);
+        cursor::move_to(&mut st, 637, 478);
+        let old = trace(|t| {
+            assert_eq!(&t.image[..8], &[0,0,0,255,0,0,0,0]);
+            assert_eq!(&t.image[84..88], &[255;4]);
+            t.fail_op = Some(op);
+            t.returns = 0;
+            t.image.clone()
+        });
+        cursor::replace(&mut st, &[2;160]);
+        assert_eq!((st.cursor.x, st.cursor.y, st.cursor.shown), (637,478,true));
+        trace(|t| {
+            assert_eq!(t.returns, (op == "image") as usize, "cursor surface returns");
+            assert!(t.image == old && t.shown && t.pos == (637,478));
+            assert!(t.draws.is_empty() && t.presents.is_empty());
+            t.fail_op = None;
+        });
         cursor::hide(&mut st);
-        let r = [637,478,3,2];
-        trace(|t| assert_eq!(t.draws, [("get",r,pitch), ("mono",r,2), ("mono",r,2), ("put",r,pitch)]));
     }
     super::reserve(&mut st).unwrap();
     trace(|t| t.presents.clear());
