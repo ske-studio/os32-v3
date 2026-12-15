@@ -8,6 +8,8 @@
 #include "sys/dev/video/of_fb/backend_of_fb.h"
 #include "sys/kern/console/font_source_kcg.h"
 #include "rh_observe.h"
+extern void console_text_gdc_stop(void);
+extern void console_text_gdc_start(void);
 #endif
 
 static int gui_default(void)
@@ -26,9 +28,12 @@ static int prepare(int gui)
         gfx_prepare_backend();
         if (of_fb_ready() && g_backend == &gfx_backend_of_fb) {
             gfx_client_to_gshell();
+            /* PC-98 と同じく con_sink を有効にし、全画面の子に親の表示を退避させる。 */
+            console_text_gdc_stop();
             return 0;
         }
     }
+    console_text_gdc_start();
 #endif
     return gui ? 2 : 0;
 }

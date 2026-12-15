@@ -14304,6 +14304,23 @@ mutations = [
     { id = "ignore_image_pair", config = "pc98", when = "after_build", replace = "sys/kern/module/module_image.c", old = "h[MI_PAIR_CRC] != policy->pair_image_crc", new = "0", fail = "wrong resident pair" }]
 
 [[check]]
+id = "gfx_powermac_shell"
+spec = { path = "docs/POLICY_DEV.md", section = "§10. 設計の前提 (ユーザー決定の一覧)" }
+subsystem = "gfx"
+level = "L1"
+sources = ["sys/platform/powermac/shell_loop_ops.c", "sys/platform/powermac/shell_loop_ops.h", "sys/platform/powermac/rh_observe.h", "sys/include/shell_loop.h", "sys/dev/video/of_fb/backend_of_fb.h", "sys/kern/console/font_source_kcg.h", "tests/support/gfx_powermac_shell.c"]
+environment = "python"
+arch = { host = ["local"] }
+needs = []
+expect = "PC-98 と同じく GUI 起動で console シンクを有効にし、CUI 起動と GUI 準備失敗で解除する"
+limits = "console と表示装置を模擬し、全画面の子の終了後の実表示は QEMU で確認する"
+gates = ["push", "main"]
+mutations = [
+    { id = "pm_shell_no_sink", config = "local", when = "after_build", replace = "sys/platform/powermac/shell_loop_ops.c", old = "            console_text_gdc_stop();", new = "    (void)0;", fail = "PowerMac console switch 1" },
+    { id = "pm_shell_keep_sink", config = "local", when = "after_build", replace = "sys/platform/powermac/shell_loop_ops.c", old = "    console_text_gdc_start();", new = "    (void)0;", fail = "PowerMac console switch 2" },
+]
+
+[[check]]
 id = "gfx_provider_boundary"
 config_sources = { pc98 = [
   "build/arch/x86-sources.mk",
