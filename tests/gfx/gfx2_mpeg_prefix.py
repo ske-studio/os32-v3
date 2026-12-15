@@ -51,6 +51,8 @@ if __name__ == "__main__":
             52: "dense dirty region commits once",
             53: "standalone keyed queries never submit",
             55: "borrowed MPEG reconstruction",
+            56: "last plane format",
+            57: "raw writer",
             54: "raw pattern batch stays indivisible",
         },
         gc_sections=True,

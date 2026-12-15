@@ -17419,10 +17419,16 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "USER の公開入口で照会・世代・空・対象外の戻りと無変更、3 段の復元と物理行・色差の格納を照合し、常駐でも DEQUANT の加算を確認する。"
+expect = "USER で先行描画の完了・部分 NOSYS の再試行と失敗・INVAL 後の同期、共有面の lock 種別と逆順解放、BUSY 後の再取得を確認する。USER の公開入口で照会・世代・空・対象外の戻りと無変更、3 段の復元と物理行・色差の格納を照合し、常駐でも DEQUANT の加算を確認する。"
 limits = "i386 のサービス表模型。実 HAL の待機と表示は対象外。"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_mpeg_pending", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "int rc = gx_sync(g);", new = "int rc = c->stage == GFX2_MPEG_STAGE_ZERO ? 0 : gx_sync(g);", fail = "FAIL pending" },
+  { id = "gfx2_mpeg_abort_retry", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/queue.c", old = "if (rc != OS32_ERR_NOSYS || done >= n) break;", new = "if (rc || done >= n) break;", fail = "FAIL retry" },
+  { id = "gfx2_mpeg_unresolved", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "gx_sync(g);\n    if (rc) return rc;", new = "gx_sync(g);\n    if (rc && rc != OS32_ERR_NOSYS) return rc;", fail = "FAIL unresolved" },
+  { id = "gfx2_mpeg_invalid", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "gx_sync(g);\n    if (rc) return rc;", new = "gx_sync(g);\n    if (rc && rc != OS32_ERR_INVAL) return rc;", fail = "FAIL invalid" },
+  { id = "gfx2_mpeg_shared_ro", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "sid, f ? GFX2_LOCK_READONLY", new = "sid, (f || c->pred == GFX2_MPEG_PRED_DUAL_PRIME) ? GFX2_LOCK_READONLY", fail = "FAIL shared" },
+  { id = "gfx2_mpeg_busy_leak", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "if (rc < 0) goto done;", new = "if (rc == OS32_ERR_BUSY) return rc;\n        if (rc < 0) goto done;", fail = "FAIL busy" },
   { id = "gfx2_mpeg_intra_bias", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "int v = residual", new = "int v = (c->pred ? 0 : 128) + residual", fail = "FAIL level" },
   { id = "gfx2_mpeg_skip_iq", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "mpeg_idct(coeff, residual)", new = "mpeg_idct(c->coeff, residual)", fail = "FAIL level" },
   { id = "gfx2_mpeg_transpose", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "residual[j * 8 + i]", new = "residual[i * 8 + j]", fail = "FAIL level" },
@@ -17581,10 +17587,12 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "空 queue の借用 GX で 再送せず保存 f を待ち、MPEG DEQUANT の結果を格納する。実 submit の64件と先頭1件後の INVAL で prefix fence・kick を照合し、USER/WM の実入口で MPEG 412 B は NOSYS、8・411・413 B は INVAL、各ヘッダ1回で待ち・発行なしを照合する。D8 の公開 SDK から命令形式・色・帯・行境界と部分失敗時の発行／保存 f を実 submit で照合する。"
+expect = "最後の参照の形式違いで格納せず、raw 書込みを lock で待ち ZERO で 93 を復元する。空 queue の借用 GX で 再送せず保存 f を待ち、MPEG DEQUANT の結果を格納する。実 submit の64件と先頭1件後の INVAL で prefix fence・kick を照合し、USER/WM の実入口で MPEG 412 B は NOSYS、8・411・413 B は INVAL、各ヘッダ1回で待ち・発行なしを照合する。D8 の公開 SDK から命令形式・色・帯・行境界と部分失敗時の発行／保存 f を実 submit で照合する。"
 limits = "WM の submit は所有不一致で BUSY、wait・query は同じ fence の完了を返す。所有・借用 GX の元登録と保存 f は SDK と実 submit/wait で検査する。実357と caps 失敗時の leave を検査する。SDK の残りの表示は fixture で供給し、鍵付き COPY の実面照会と柄束の拒否は実 HAL で検査する。"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_mpeg_late_format", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "rc = describe(g, frames, &supported);", new = "rc = describe(g, frames, &supported);\n    if (rc == OS32_ERR_INVAL && !cmd->check && sh.count) execute(g, cmd, &sh, frames);", fail = "FAIL last plane format" },
+  { id = "gfx2_mpeg_early_sample", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/lock.c", old = "rc = gfx2_cpu_begin(s, access, GFX2_LOCK_DL_US);", new = "rc = access == GFX2_CPU_R ? 0 : gfx2_cpu_begin(s, access, GFX2_LOCK_DL_US);", fail = "FAIL raw writer" },
   { id = "gfx2_mpeg_late_sync", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "int rc = gx_sync(g);", new = "int rc = 0;\n#define restore(p, s) do { restore(p, s); rc = gx_sync(g); } while (0)", fail = "FAIL borrowed MPEG reconstruction" },
   { id = "gfx2_mpeg_skip_saved", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/queue.c", old = "return rc ? rc : gx_wait_saved(g, g->owner->queue);", new = "return rc;", fail = "FAIL borrowed MPEG reconstruction" },
   { id = "gfx2_draw_key_low_bits", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "pixel < op->skey.v || pixel > op->skey.x", new = "(pixel & 15) < op->skey.v || (pixel & 15) > op->skey.x", fail = "FAIL READBACK feeds keyed HOSTDATA" },
@@ -18013,12 +18021,11 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "共有 backing の MPEG 412 B は USER/WM でヘッダ1回・NOSYS、待ち・state・stop なし、画素不変。別列の実 HAL で writer→reader の待ちと writer IO 後の停止を照合。"
-limits = "MPEG の消費者は未実装。raw 359 は先頭 8 B だけを読む。待ちの順と故障は gfx2_cpu_begin の直呼びで確認。"
+expect = "共有 backing の MPEG 412 B は USER/WM でヘッダ1回・NOSYS、待ち・state・stop なし、画素不変。別列の実 HAL で writer→reader の待ちを照合。"
+limits = "raw 359 は先頭 8 B だけを読む。待ちの順は gfx2_cpu_begin の直呼びで確認。"
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_mpeg_wait_read_only", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/fence.c", old = "if (!rc && (access & GFX2_CPU_W)) rc = gfx2_fence_wait_k(a, s->last_read, dl_us);", new = "if (!rc && !(access & GFX2_CPU_W)) rc = gfx2_fence_wait_k(a, s->last_read, dl_us);", fail = "FAIL shared plane reader dependency" },
-  { id = "gfx2_mpeg_wait_continue_after_fault", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/fence.c", old = "if (!rc && (access & GFX2_CPU_W)) rc = gfx2_fence_wait_k(a, s->last_read, dl_us);", new = "if (access & GFX2_CPU_W) rc = gfx2_fence_wait_k(a, s->last_read, dl_us);", fail = "FAIL reader waited after writer IO" },
 ]
 
 [[check]]

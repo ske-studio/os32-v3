@@ -10,6 +10,16 @@ static struct surface {
 static u8 expected[4][HEIGHT][PITCH];
 static u32 generation=7, descs, locks, submits, adapters, held[3], depth;
 static int bad;
+enum scenario { NORMAL, PENDING, SINGLE, SOFTWARE, UNRESOLVED, INVALID };
+static enum scenario scenario;
+static const char *events;
+
+static void observe(char event)
+{
+    if (!events) return;
+    if (*events!=event) bad=1;
+    else ++events;
+}
 
 static int identity(u32 *a,u32 *l,u32 *g) { *a=*l=*g=1; return 0; }
 static int adapter(u32 a,u32 *g) { ++adapters; *g=generation; return 0; }
@@ -22,8 +32,10 @@ static int desc(u32 sid,GFX2_SurfaceDesc *d)
 }
 static int lock(u32 sid,u32 flags,void **va,u32 *pitch)
 {
+    observe(sid==1 ? 'D' : 'R');
     ++locks;
-    if (!sid || sid>6 || depth>=3 || surfaces[sid].locked) return OS32_ERR_INVAL;
+    if (!sid || sid>6 || depth>=3) return OS32_ERR_INVAL;
+    if (surfaces[sid].locked) return OS32_ERR_BUSY;
     if (flags!=(sid<=3 ? 0 : GFX2_LOCK_READONLY)) bad=1;
     held[depth++]=sid;
     surfaces[sid].locked=1;
@@ -40,15 +52,54 @@ static int unlock(u32 sid)
 static int submit(u32 a,const GFX2_Op *ops,u32 n,u32 ag,u32 *done,u32 *f)
 {
     ++submits;
+    if (scenario!=NORMAL) {
+        *done=1;
+        *f=0;
+        if (n>1) {
+            observe('B');
+            if (n!=(scenario==INVALID ? 2 : 3) || ops[0].dx || ops[1].dx!=1) bad=1;
+            *f=11;
+            return ops[1].dw ? OS32_ERR_NOSYS : OS32_ERR_INVAL;
+        }
+        if (ops->dx==1) observe('S');
+        else {
+            observe('T');
+            if (ops->dx!=(scenario==PENDING ? 0 : 2)) bad=1;
+            *f=12;
+        }
+        return 0;
+    }
     *done=n;
     *f=0;
     return 0;
 }
-int gx_op_fallback(GX *g,const GFX2_Op *op) { return OS32_ERR_NOSYS; }
+static int wait(u32 a,u32 f,u32 dl)
+{
+    observe(f==11 ? 'W' : 'F');
+    if (f!=11 && f!=12) bad=1;
+    if (f==12 || scenario==INVALID) surfaces[4].data[0][0]=93;
+    return 0;
+}
+
+static int actual(u32 a,u32 ag,const GFX2_Op *op,u32 *how)
+{
+    observe('C');
+    if (op->dx!=1) bad=1;
+    *how=scenario==SINGLE ? GFX2_HOW_SW : GFX2_HOW_NOSUPPORT;
+    return 0;
+}
+
+int gx_op_fallback(GX *g,const GFX2_Op *op)
+{
+    observe('A');
+    if (op->dx!=1) bad=1;
+    return scenario==SOFTWARE ? 0 : OS32_ERR_NOSYS;
+}
 
 static KernelAPI api = {
     .caller_identity=identity, .gfx2_adapter_gen=adapter, .gfx2_surface_desc=desc,
-    .gfx2_lock=lock, .gfx2_unlock=unlock, .gfx2_submit=submit
+    .gfx2_lock=lock, .gfx2_unlock=unlock, .gfx2_submit=submit,
+    .gfx2_fence_wait=wait, .gfx2_check_actual=actual
 };
 KernelAPI *kapi=&api;
 static int enter(u32 mode,u32 *a,u32 *ag) { *a=0; *ag=generation; return 0; }
@@ -259,12 +310,82 @@ static int pixels(GX *g)
     return 0;
 }
 
+static Block zero(void)
+{
+    Block c=block(3,16,16,1);
+    c.stage=GFX2_MPEG_STAGE_ZERO;
+    c.coeff[0]=0;
+    return c;
+}
+
+static int prior(GX *g,enum scenario test,const char *order)
+{
+    Block c=zero();
+    surfaces[4].data[0][0]=17;
+    scenario=test;
+    events=order;
+    int n=test==PENDING ? 1 : test==INVALID ? 2 : 3;
+    for (int i=0; i<n; ++i) {
+        GFX2_Op op={.op=GFX2_OP_FILL,.dst=4,.rop=GFX2_ROP_PATCOPY,.fg.v=93,
+                    .dx=i,.dw=1,.dh=1};
+        if (test==INVALID && i==1) op.dw=0;
+        if (gx_enqueue(g,op,NULL,0)) return 1;
+    }
+    int rc=gfx2_mpeg_block(g,&c);
+    if (g->queue->count) return 1;
+    if (test==UNRESOLVED) return rc!=OS32_ERR_NOSYS || *events || changed();
+    if (test==INVALID) {
+        if (rc!=OS32_ERR_INVAL || changed() || *events!='W') return 1;
+        rc=gfx2_mpeg_block(g,&c);
+    }
+    square(0,100);
+    expected[1][0][0]=93;
+    return rc || *events || changed();
+}
+
+static int ownership(GX *g)
+{
+    // Batch, Wait, Check (361), Single submit or Application fallback,
+    // Tail, Final wait, Destination and Reference locks.
+    if (prior(g,PENDING,"TFDR")) return 11;
+    if (prior(g,SINGLE,"BWCSTFDR") || prior(g,SOFTWARE,"BWCATFDR")) return 12;
+    if (prior(g,UNRESOLVED,"BWCA")) return 13;
+    if (prior(g,INVALID,"BWDR")) return 14;
+    scenario=NORMAL;
+    events="DR";
+    Block c=zero();
+    c.picture=2;
+    c.dct=1;
+    c.pred=GFX2_MPEG_PRED_DUAL_PRIME;
+    c.src[1]=c.dst;
+    c.tap[0][0].parity=1;
+    c.tap[0][1].ref=2;
+    for (int j=0; j<8; ++j) {
+        for (int x=0; x<16; ++x)
+            expected[1][2*j][x]=surfaces[1].data[2*j][x]=60+2*j;
+        for (int x=0; x<8; ++x) expected[1][2*j+1][x]=80+j;
+    }
+    if (gfx2_mpeg_block(g,&c) || *events || changed()) return 15;
+
+    events=NULL;
+    c=zero();
+    void *va;
+    u32 pitch;
+    if (lock(4,GFX2_LOCK_READONLY,&va,&pitch)) return 16;
+    events="DR";
+    if (gfx2_mpeg_block(g,&c)!=OS32_ERR_BUSY || *events || depth!=1) return 16;
+    events=NULL;
+    if (lock(1,0,&va,&pitch) || unlock(1) || unlock(4) || changed()) return 16;
+    return 0;
+}
+
 void _start(void)
 {
     static struct gx_queue queue;
     GX g={.api=&api,.owner=&g,.queue=&queue,.ag=7,.app=1,.ledger=1,.generation=1};
     int rc=boundaries(&g);
     if (!rc) rc=pixels(&g);
+    if (!rc) rc=ownership(&g);
     GX *resident;
     if (!rc && (gx_enter_wm(&wm,0,&resident) || inter(resident))) rc=10;
     __asm__ volatile("int $0x80" : : "a"(1), "b"(rc));

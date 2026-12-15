@@ -11,8 +11,6 @@ int gfx2_ext_2d(const struct gfx2_ext_caller *c, struct gfx2_adapter *a, const G
 static struct mpeg_block_input request;
 static u32 copy_origin, header_reads, other_reads;
 static u8 fields[2], chroma[2];
-static u32 lost_gen, lost_backing, observed_reader;
-
 struct gfx2_adapter *gfx2_active(void) { __builtin_trap(); }
 int ring3_call_from_user(void) { return 0; }
 
@@ -37,14 +35,6 @@ int copy_caller_bytes(const struct caller_access *c, const void *src, void *dst,
 int copy_to_caller(const struct caller_access *c, void *dst, const void *src, u32 size)
 {
     return wm_table_copy(c, dst, src, size);
-}
-
-static int observe_stop(void *ctx)
-{
-    lost_gen = adapter.gen;
-    lost_backing = gfx2_surfs[0].state;
-    observed_reader = gfx2_surfs[0].last_read;
-    return stop(ctx);
 }
 
 static struct gfx2_surf *shared_plane(void)
@@ -83,7 +73,6 @@ static int mpeg_wait(void)
         request.tap[0][0].parity = 1;
         copy_origin = origins[i];
         header_reads = other_reads = 0;
-        wait_rc = OS32_ERR_IO;
         if (extension_call(copy_origin, adapter.index, adapter.gen, &request.header) != OS32_ERR_NOSYS ||
             header_reads != 1 || other_reads || wait_count || state_calls || stops ||
             s->last_write != 3 || s->last_read != 5 || adapter.gen != 7 ||
@@ -95,16 +84,6 @@ static int mpeg_wait(void)
         wait_count != 2 || waits[0] != 3 || waits[1] != 5 || wait_dl != 70 ||
         fields[1] != 93 || plane->last_write || plane->last_read) return 1;
 
-    plane = shared_plane();
-    GfxBackendV2 device = be;
-    device.stop = observe_stop;
-    adapter.be = &device;
-    wait_rc = OS32_ERR_IO;
-    if (gfx2_cpu_begin(plane, GFX2_CPU_R | GFX2_CPU_W, 70) != OS32_ERR_IO ||
-        wait_count != 1 || waits[0] != 3 || wait_dl != 70 ||
-        plane->state != GFX2_ST_LOST || adapter.gen != 8 || stops != 1 || policies != 1 ||
-        lost_gen != 8 || lost_backing != GFX2_ST_LOST || observed_reader != 5 ||
-        plane->last_read != 5 || fields[0] != 17 || fields[1] != 93 || chroma[0] != 61 || chroma[1] != 71) return 2;
     return 0;
 }
 

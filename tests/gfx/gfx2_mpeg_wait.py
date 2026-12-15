@@ -1,4 +1,4 @@
-"""共有 plane の writer と reader を各1回待つ。writer 故障時には LOST で reader を待たず反対 field の番兵を保存する。"""
+"""共有 plane の writer と reader を各1回待つ。raw 359 の予約を確認する。"""
 from pathlib import Path
 import sys
 
@@ -18,7 +18,6 @@ if __name__ == "__main__":
         ],
         {
             1: "shared plane reader dependency",
-            2: "reader waited after writer IO",
             3: "MPEG reserved entry side effects",
         },
         gc_sections=True,

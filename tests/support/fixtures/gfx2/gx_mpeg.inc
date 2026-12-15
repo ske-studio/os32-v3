@@ -145,7 +145,68 @@ static KernelAPI sdk_api = {
 };
 KernelAPI *kapi = &sdk_api;
 
-static int sdk_prefix(struct gfx2_adapter *a,u32 sid,const u32 dst[3])
+static u32 raw_completed, raw_waited;
+
+static int raw_state(void *ctx,u32 *completed,u32 *failed)
+{
+    *completed=raw_completed;
+    *failed=0;
+    return 0;
+}
+
+static int raw_wait(void *ctx,u32 f,u32 dl)
+{
+    raw_waited++;
+    reference[0]=93;
+    raw_completed=f;
+    return 0;
+}
+
+static int sdk_raw(struct gfx2_adapter *a,GX *g,GFX2_MpegBlock cmd,const u32 src[3])
+{
+    cmd.stage=GFX2_MPEG_STAGE_ZERO;
+    cmd.coeff[0]=0;
+    cmd.pred=GFX2_MPEG_PRED_FRAME;
+    cmd.tap[0][0].ref=1;
+    cmd.src[0]=cmd.dst;
+    GFX2_SurfaceDesc d;
+    for (int i=0; i<3; ++i) {
+        if (gfx2_surface_desc(src[i],&d)) return 56;
+        cmd.src[0].p[i]=(GFX2_VideoRef){src[i],d.gen};
+    }
+    int lookup;
+    struct gfx2_surf *in=gfx2_surf_get(src[0],app.owner,&lookup);
+    struct gfx2_surf *out=gfx2_surf_get(cmd.dst.p[0].sid,app.owner,&lookup);
+    if (!in || !out) return 56;
+    in->kva[0]=17;
+    kmemset(out->kva,0xa5,out->bytes);
+    u32 wrong;
+    if (gfx2_surface_create(a->index,1,1,GFX2_FMT_XRGB8888,GFX2_POOL_SYSMEM,
+                            GFX2_USE_RENDER2D,&wrong) || gfx2_surface_desc(wrong,&d)) return 56;
+    GFX2_VideoRef last=cmd.src[0].p[2];
+    cmd.src[0].p[2]=(GFX2_VideoRef){wrong,d.gen};
+    if (gfx2_mpeg_block(g,&cmd)!=OS32_ERR_INVAL || gfx2_surface_free(wrong)) return 56;
+    for (u32 i=0; i<out->bytes; ++i)
+        if (out->kva[i]!=0xa5) return 56;
+    cmd.src[0].p[2]=last;
+
+    const GfxBackendV2 *saved=a->be;
+    GfxBackendV2 delayed=*saved;
+    delayed.fence_state=raw_state;
+    delayed.fence_wait=raw_wait;
+    raw_completed=a->fence.issued;
+    a->be=&delayed;
+    GFX2_Op op={.op=GFX2_OP_FILL,.dst=src[0],.rop=GFX2_ROP_PATCOPY,.fg.v=93,.dw=1,.dh=1};
+    u32 done,f,nw=sdk_wait_calls;
+    int failed=gfx2_submit(a->index,&op,1,a->gen,&done,&f) || done!=1 ||
+        !f || in->last_write!=f || reference!=in->kva || in->kva[0]!=17 || raw_waited ||
+        gfx2_mpeg_block(g,&cmd) || sdk_wait_calls!=nw || raw_waited!=1 ||
+        raw_completed!=f || out->kva[0]!=93;
+    a->be=saved;
+    return failed ? 57 : 0;
+}
+
+static int sdk_prefix(struct gfx2_adapter *a,const u32 src[3],const u32 dst[3])
 {
     GX *owner, *borrow;
     GXSurface *screen;
@@ -154,7 +215,7 @@ static int sdk_prefix(struct gfx2_adapter *a,u32 sid,const u32 dst[3])
     owner=NULL;
     if (gfx2_draw_enter(0,&owner)!=OS32_ERR_IO || owner || fail_caps ||
         leave_calls!=1 || left_adapter!=a->index) return 26;
-    sdk_draw_sid = sid;
+    sdk_draw_sid = src[0];
     if (gfx2_draw_enter(0,&owner) || owner->session.owner_app!=(u32)gfx_screen_owner() ||
         owner->session.adapter_gen!=a->gen || gfx2_draw_borrow_display(owner,&borrow) ||
         gfx2_draw_screen(borrow,&screen)) return 21;
@@ -195,6 +256,8 @@ static int sdk_prefix(struct gfx2_adapter *a,u32 sid,const u32 dst[3])
         gx_wait_prior(borrow,a->index+1,a->gen,0)!=OS32_ERR_STALE ||
         gx_wait_prior(borrow,a->index,a->gen,marked)!=OS32_ERR_STALE ||
         sdk_identities!=calls+7 || sdk_wait_calls!=nw+1) return 25;
+    rc=sdk_raw(a,borrow,cmd,src);
+    if (rc) return rc;
     return gfx2_draw_close(borrow) || gfx2_draw_close(owner) ? 25 : 0;
 }
 
