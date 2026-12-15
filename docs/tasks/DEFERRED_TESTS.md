@@ -26,6 +26,8 @@
 | 決定による持越し | H-7、S-4、E11-A3 | 再開時ゲート (H-7) / U6 で足さない (E11-A3) |
 | 記録 | R7-4 | — |
 
+12-15 取り下げ: GFX2-TRI-SELECT-CLOSE (Trident の選択の失敗をわざと起こす確かめ) はユーザー決定 U72 で外す (装置の故障への手当てをしない、U71)。
+
 12-15 取り下げ: ARCH-KAPI-SPLIT (設計② の実装) はユーザー決定 U70 で取り下げ。PowerMac の像の上限は DMA の池を像の外へ移す設計で別に解く。
 
 12-04 閉鎖: SND-SOFT-GAP と NP21W-CS4231-RATE はユーザー「これは問題がなくなっていると思います」。窓 1 の追加採取 2 回は未実施のまま打ち切り、DMA レートの追加の切り分けも終了した。既採取分は pc98emu の `~/art/zs4e/out/samples.json`。zsnes の起動時の途切れは zsnes 側の A2 で扱う。
@@ -194,7 +196,6 @@
 | CI-DROP-GEFORCE-1 | `geforce-host` は模擬 MMIO で gfx の表示と GPU 資源の取得・解放を検証。**ユーザー決定 2026-11-22「これを外して」** (CI 実測 384 秒)。単独実行用の test_geforce.py と組の C は残り、sep5-wc-host も gf_wc.c を組む | 改善 (決定による持越し) | GeForce の初期化・表示 (`kdebug/gfinit*`・`hwdev/gf/`・`drivers/video/geforce/`) を触る段の前に、軽い形で戻すかを決める |
 | HS-P3 | Host Services のレビューの軽い指摘 3 件: (a) sfs_client.c はホストの T_ERR を status を見ずに全部 STALE に扱う (今は max_payload の取り決めで届かない) (b) 常駐の scope の開始の ensure が失敗したときの表示が `session not started (-18)` だけで HOSTDOWN か TIMEOUT か出ない (c) 常駐の transport の行の NIC 名が 82557 に固定 (tools/rshell_serial.py の lan_result も 82557 に固定なので両方一緒に) | 軽い直し (P3) | Host Services に次に触る段 |
 | KDBG-P3 | kdebug の採取点 段 C の軽い指摘: `probe list` が 0 件のとき名前の無い行を出す、ADD・DRAIN の後の STATUS の kdebug_call の失敗で終端の行を出さずに返る (hwb_probe.c・`hwb_probe_execute()`) | 軽い直し (P3) | HW-BASIC の probe に次に触る段 |
-| GFX2-TRI-SELECT-CLOSE | Trident の選択が別の理由 (configure の失敗・資源の不足) で落ちた時に、active のままの Trident を閉じる処理が今のコードに見当たらない (詳細2「K1b Cirrus・Trident」の照会の段の記録の③、fable のコードの読みだけで走行は未確認)。今の経路ではその入力は起きない。**ユーザー決定 2026-12-11「⑥受入れ・⑦後で確かめる (推奨)」** | 確かめ (決定による持越し) | Trident の段 E を再開する時か R1 の前に、configure の失敗を fixture で注入して走らせて確かめ、閉じない事が起きればその段で直す |
 | TRI-P3 | Trident の退避の構成で、起動時の P→B の作り直しが割込み停止の中で 1.2MB の kmemset (resources.c:173-174、P100 で数十 ms と推定、未計測) | 計測と軽い直し (P3) | Trident の次の段か、起動時間の計測の回 |
 | GFX-P3 | GeForce の DIRECT の受入 (2026-11-09) で気づいた小さな件: (a) edit_gui は argv を使わず、Run の窓から「edit_gui.bin <file>」で開けない (src/lib.rs の main) — Open の窓からは開ける (b) GeForce の受入の残り P3 (REVIEW.wave3・wave4 の記録: カーソルの hide の PUT が key=-1 で 160 画素を戻す、ウィジェットの枠の外の 2 行、HC の熱の pause 中の lost の繰り返しなど) (c) 実機の道具の gserial leave が cui done の前に時間切れで rc=1 になることがある | 持越し | GFX_ACCEL_HAL の次の段 (設計に専念する期間の後) |
 
