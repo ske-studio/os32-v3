@@ -20289,10 +20289,11 @@ sources = ["sys/hal/gfx/v2/reserved_caps.c", "sys/hal/gfx/v2/overlay.c", "sys/ha
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "全15組の能力、照会、SET、OFF、待ちの優先、解決回数、部分表示と返却、復旧後の入力面の STALE を確認する。"
+expect = "全15組の能力、照会、SET、OFF、待ちの優先、解決回数、部分表示と返却、動画上端をまたぐ DRAW の front・B と OFF 後の front、復旧後の入力面の STALE を確認する。"
 limits = "模型の表示装置で HAL を通す。実機の停止確認は含まない。"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_overlay_band", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/layer_present.c", old = "if (hit(&h->current[0], GFX2_HOW_SW, y, end)) end = h->current[0].box.y;", new = "(void)y;", fail = "FAIL overlay contract" },
   { id = "gfx2_overlay_texture", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/overlay.c", old = "a->provider->overlay_hw : 0", new = "a->provider->overlay_hw | 1 : 0", fail = "FAIL overlay contract" },
   { id = "gfx2_overlay_last", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_plan.c", old = "if (s->gen != f->p[i].gen)", new = "if (i + 1 < out->n && s->gen != f->p[i].gen)", fail = "FAIL overlay contract" },
   { id = "gfx2_overlay_disabled", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/overlay.c", old = "!attached(a, i) || !h", new = "!h", fail = "FAIL overlay contract" },

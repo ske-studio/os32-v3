@@ -177,6 +177,7 @@ int layer_present(struct layer_head *h, const GXRect *r, const void *candidate, 
             int end = r->y + r->h;
             if (h->base.n) {
                 if (hit(&h->current[0], GFX2_HOW_HW, y, end)) end = h->current[0].box.y;
+                if (hit(&h->current[0], GFX2_HOW_SW, y, end)) end = h->current[0].box.y;
                 if (hit(&h->current[1], GFX2_HOW_SW, y, end)) end = h->current[1].box.y;
             }
             band.h = end - y;

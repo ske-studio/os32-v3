@@ -53,6 +53,11 @@ static int choose(void *ctx, const struct layer_candidate *c, u32 *how)
 
 static const struct layer_io io = {.check = choose};
 
+static int band(void *ctx, const struct gfx2_rect *r)
+{
+    return transfer(ctx, 0, r, scan + r->y*W+r->x, W);
+}
+
 static int line(void *ctx, int x, int y, u32 n, const void *in)
 {
     outputs += n;
@@ -101,6 +106,7 @@ static void frame(u32 f, u32 k)
 
 void _start(void)
 {
+    ops.present = band;
     ops.front_row = line;
     DISPLAY_FALLBACK_BACKEND->native_ops = &ops;
     DISPLAY_FALLBACK_BACKEND->native_release = release_model;
@@ -146,6 +152,18 @@ void _start(void)
         check(!layer_present(h,&(GXRect){0,0,1,1},NULL,0) && scan[0]==1, "snapshot");
         check(run(&off.h,1)==1 && !run(&off.h,0) && base_live==1, "off");
     }
+    frame(1,1);
+    set.target.y = 10;
+    check(!run(&set.h,0), "band overlay");
+    struct gfx2_rect r = {0,9,1,3};
+    u8 draw[] = {3,4,5};
+    u8 *base = P2V(h->base.pfn << 12);
+    check(!transfer(h->bind_ctx,1,&r,draw,1), "write DRAW");
+    gfx2_dirty_mark(&dev->head[0].binding,&r);
+    check(!gfx2_present_draw(0,0,0,9,1,3) &&
+          scan[9*W]==3 && scan[10*W]==1 && scan[11*W]==1, "overlay across band");
+    check(base[9*W]==3 && base[10*W]==4 && base[11*W]==5, "band base");
+    check(!run(&off.h,0) && scan[9*W]==3 && scan[10*W]==4 && scan[11*W]==5, "band off");
     frame(1,1);
     taking_layer = 1;
     check(!gfx2_sysmem_alloc(plane,owner), "input backing");
