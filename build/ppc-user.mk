@@ -4,7 +4,7 @@ PPC_USER_OUT ?= build/out/ppc-user
 PPC_USER_CRT := $(addprefix $(PPC_USER_OUT)/,$(notdir $(SDK_TARGET_CRT_USER)))
 PPC_USER_FLAGS := $(filter-out -mcpu=7450 -msoft-float,$(USER_CFLAGS)) $(PPC_USER_ABI) -fno-common -I sdk/include -I sdk/include/os32 -Wno-attributes
 
-PPC_GFX2_SRC := $(wildcard userland/lib/gfx/v2/*.c) sys/hal/gfx/v2/format.c userland/lib/math/trig.c
+PPC_GFX2_SRC := $(wildcard userland/lib/gfx/v2/*.c) sys/hal/gfx/v2/format.c userland/lib/math/trig.c lib/utf8.c
 PPC_GFX2_OBJ := $(addprefix $(PPC_USER_OUT)/gfx2/,$(PPC_GFX2_SRC:.c=.o))
 PPC_GFX2 := $(PPC_USER_OUT)/libos32gfx2.a
 ifeq ($(IMAGE),powermac)

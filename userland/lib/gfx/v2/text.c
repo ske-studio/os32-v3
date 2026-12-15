@@ -120,15 +120,16 @@ static int glyph(GXSurface *d,int x,int y,const u8 *pat,int width,int scale,
     u8 bits[8 * 64] = {0};
     GXRect r = {x,y,width*scale,16*scale};
     if (scale == 1) return gfx2_draw_mono(d,r,pat,width/8,fg,bg);
+    int pitch = width * scale / 8;
     for (int row = 0; row < 16; row++)
         for (int col = 0; col < width; col++)
             if (pat[row * (width / 8) + col / 8] & (0x80 >> (col & 7)))
                 for (int sy = 0; sy < scale; sy++)
                     for (int sx = 0; sx < scale; sx++) {
                         int px = col * scale + sx;
-                        bits[(row * scale + sy) * 8 + px / 8] |= 0x80 >> (px & 7);
+                        bits[(row * scale + sy) * pitch + px / 8] |= 0x80 >> (px & 7);
                     }
-    return gfx2_draw_mono(d,r,bits,8,fg,bg);
+    return gfx2_draw_mono(d,r,bits,pitch,fg,bg);
 }
 
 int gfx2_draw_kcg_ank(GXSurface *d,int x,int y,unsigned char ch,int scale,GXColor fg,const GXColor *bg)

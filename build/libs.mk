@@ -102,14 +102,13 @@ GFX_SRC = $(wildcard userland/lib/gfx/*.c) \
           sys/hal/gfx/v2/format.c
 GFX2_SRC = $(wildcard userland/lib/gfx/v2/*.c) sys/hal/gfx/v2/format.c userland/lib/math/trig.c
 GFX2_OBJ = $(LIBDIR)/libos32gfx2.a
-$(GFX2_OBJ): $(GFX2_SRC:.c=.o)
+$(GFX2_OBJ): $(GFX2_SRC:.c=.o) lib/utf8_prog.o
 	@rm -f $@
 	$(AR) rcsD $@ $^
 
 ASM_GFX_SRC = $(wildcard userland/lib/gfx/asm/*.asm)
 ASM_GFX_OBJ = $(ASM_GFX_SRC:.asm=.o)
-# lib/utf8_prog.o もここに入れる。ユーザー空間で utf8 を引くのは gfx の
-# 文字描画 (lconsole.c / gfx_kcg.c) だけなので、gfx の一部として配る。
+# 旧 gfx の文字描画も USER 用の UTF-8 変換を同梱する。
 GFX_ARCHIVE_OBJ = $(GFX_SRC:.c=.o) $(ASM_GFX_OBJ) lib/utf8_prog.o
 GFX_OBJ = $(LIBDIR)/libos32gfx.a $(LIBMATH_OBJ)
 ALL_LIB_OBJ += $(GFX2_SRC:.c=.o) $(GFX_SRC:.c=.o) $(ASM_GFX_OBJ)
