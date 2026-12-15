@@ -88,8 +88,12 @@ static int sdk_palette(u32 a,u32 first,u32 n,u32 *p)
     p[9]=0x00ff00;
     return 0;
 }
+static struct gfx2_surf *wait_plane;
+static int pixel_at_wait;
+
 static int sdk_wait(u32 a,u32 f,u32 dl)
 {
+    if (wait_plane) pixel_at_wait=wait_plane->kva[0];
     sdk_wait_calls++;
     sdk_wait_adapter = a;
     sdk_waited = f;
@@ -175,7 +179,13 @@ static int sdk_prefix(struct gfx2_adapter *a,u32 sid,const u32 dst[3])
         return 25;
     int lookup;
     struct gfx2_surf *plane=gfx2_surf_get(dst[0],app.owner,&lookup);
-    if (gfx2_mpeg_block(borrow,&cmd) || !plane || plane->kva[0]!=10 ||
+    if (!plane) return 55;
+    plane->kva[0]=77;
+    wait_plane=plane;
+    pixel_at_wait=-1;
+    int rc=gfx2_mpeg_block(borrow,&cmd);
+    wait_plane=NULL;
+    if (rc || pixel_at_wait!=77 || plane->kva[0]!=10 ||
         sdk_submits!=submits || sdk_wait_calls!=nw+1) return 55;
     if (sdk_identities!=calls+3 ||
         sdk_waited != marked || sdk_wait_adapter != a->index || waits ||

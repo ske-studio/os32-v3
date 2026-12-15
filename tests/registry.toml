@@ -17424,8 +17424,11 @@ limits = "i386 のサービス表模型。実 HAL の待機と表示は対象外
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_mpeg_intra_bias", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "int v = residual", new = "int v = (c->pred ? 0 : 128) + residual", fail = "FAIL level" },
+  { id = "gfx2_mpeg_skip_iq", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "mpeg_idct(coeff, residual)", new = "mpeg_idct(c->coeff, residual)", fail = "FAIL level" },
+  { id = "gfx2_mpeg_transpose", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "residual[j * 8 + i]", new = "residual[i * 8 + j]", fail = "FAIL level" },
   { id = "gfx2_mpeg_zero_bias", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "short residual[64] = {0}", new = "short residual[64] = {1}", fail = "FAIL zero" },
   { id = "gfx2_mpeg_dct_pred", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "mpeg_predict(plan, x, y)", new = "mpeg_predict(plan, x, c->dct ? y / 2 : y)", fail = "FAIL placement" },
+  { id = "gfx2_mpeg_field_parity", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "mpeg_predict(plan, x, y)", new = "mpeg_predict(plan, x, c->pred == GFX2_MPEG_PRED_FIELD && !c->dct ? y & ~1u : y)", fail = "FAIL placement" },
   { id = "gfx2_mpeg_cb_swap", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "plane = 3 - plane", new = "plane = c->component", fail = "FAIL chroma" },
   { id = "gfx2_mpeg_422_sw", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "if (cmd->dst.fmt <= 2) return unsupported;", new = "if (cmd->dst.fmt <= 2) return GFX2_HOW_SW;", fail = "FAIL entry" },
   { id = "gfx2_mpeg_422_sync", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "if (cmd->dst.fmt <= 2) return unsupported;", new = "if (cmd->dst.fmt <= 2) { gx_sync(g); return unsupported; }", fail = "FAIL entry" },
@@ -17582,6 +17585,7 @@ expect = "空 queue の借用 GX で 再送せず保存 f を待ち、MPEG DEQUA
 limits = "WM の submit は所有不一致で BUSY、wait・query は同じ fence の完了を返す。所有・借用 GX の元登録と保存 f は SDK と実 submit/wait で検査する。実357と caps 失敗時の leave を検査する。SDK の残りの表示は fixture で供給し、鍵付き COPY の実面照会と柄束の拒否は実 HAL で検査する。"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_mpeg_late_sync", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "int rc = gx_sync(g);", new = "int rc = 0;\n#define restore(p, s) do { restore(p, s); rc = gx_sync(g); } while (0)", fail = "FAIL borrowed MPEG reconstruction" },
   { id = "gfx2_mpeg_skip_saved", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/queue.c", old = "return rc ? rc : gx_wait_saved(g, g->owner->queue);", new = "return rc;", fail = "FAIL borrowed MPEG reconstruction" },
   { id = "gfx2_draw_key_low_bits", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "pixel < op->skey.v || pixel > op->skey.x", new = "(pixel & 15) < op->skey.v || (pixel & 15) > op->skey.x", fail = "FAIL READBACK feeds keyed HOSTDATA" },
   { id = "gfx2_dirty_clear_busy", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_dirty.c", old = "clean.h = b->layers->done;", new = "clean.h = rc == OS32_ERR_BUSY ? r->h : b->layers->done;", fail = "FAIL partial present order and retry" },

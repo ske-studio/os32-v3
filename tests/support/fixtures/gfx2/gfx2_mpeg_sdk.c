@@ -182,6 +182,13 @@ static int pixels(GX *g)
     c.coeff[0]=1024;
     square(0,128);
     if (pair(g,&c,1,0) || submits!=1) return 5;
+    // §2: horizontal AC4 doubles to 128, sum stays odd. T[x][4] gives ±16.
+    c.coeff[0]=1023;
+    c.coeff[4]=64;
+    for (int y=0; y<8; ++y)
+        for (int x=0; x<8; ++x)
+            expected[1][y][x]=(x%4==0 || x%4==3) ? 144 : 112;
+    if (pair(g,&c,1,0)) return 5;
     if (inter(g)) return 6;
     c=block(3,16,16,1);
     c.coeff[0]=8;
@@ -199,18 +206,30 @@ static int pixels(GX *g)
     square(0,100);
     if (pair(g,&c,1,0)) return 7;
 
-    for (int dct=0; dct<2; ++dct) {
-        c=block(3,16,16,1);
-        c.stage=2;
-        c.coeff[0]=0;
-        c.dct=dct;
-        c.block=dct ? 2 : 0;
-        for (int y=0; y<16; ++y)
-            for (int x=0; x<8; ++x) {
-                surfaces[4].data[y][x]=y;
-                if (dct ? y%2 : y<8) expected[1][y][x]=y;
+    for (int field=0; field<2; ++field) {
+        for (int dct=0; dct<2; ++dct) {
+            c=block(3,16,16,1);
+            c.stage=2;
+            c.coeff[0]=0;
+            c.dct=dct;
+            for (int part=0; part<2; ++part) {
+                c.block=2*part;
+                if (field) {
+                    // §5: swap fields, leaving unused partitions zero for field DCT.
+                    c.pred=GFX2_MPEG_PRED_FIELD;
+                    int even=!dct || part==0;
+                    c.tap[0][0]=(GFX2_MpegTap){even,even,0,0};
+                    c.tap[1][0].ref=!dct || part==1;
+                }
+                for (int y=0; y<16; ++y)
+                    for (int x=0; x<8; ++x) {
+                        surfaces[4].data[y][x]=20+y;
+                        if ((dct ? y%2 : y/8)==part)
+                            expected[1][y][x]=20+(y^field);
+                    }
+                if (pair(g,&c,1,0)) return 8;
             }
-        if (pair(g,&c,1,0)) return 8;
+        }
     }
     c=block(3,16,32,1);
     c.stage=2;
