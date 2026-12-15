@@ -9,7 +9,7 @@
 
 #define GFX2_RELEASE_DL 1000000u
 
-static int pages_alloc(struct layer_pages *p, u32 bytes)
+int pages_alloc(struct layer_pages *p, u32 bytes)
 {
     u32 n = (bytes + PAGE_SIZE - 1) / PAGE_SIZE, pfn;
     if (!pgalloc_alloc_n_owner(LEDGER_OWNER_KERNEL, (int)n, MEM_PHYS_EXEC_FLOOR / PAGE_SIZE,
@@ -20,7 +20,7 @@ static int pages_alloc(struct layer_pages *p, u32 bytes)
     return 0;
 }
 
-static void pages_free(struct layer_pages *p)
+void pages_free(struct layer_pages *p)
 {
     if (p->n) pgalloc_free_n_owner(p->owner, p->pfn, (int)p->n);
     *p = (struct layer_pages){0};

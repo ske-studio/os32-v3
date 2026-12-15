@@ -31,7 +31,8 @@ int pgalloc_free_n_owner(u32 owner, u32 pfn, int n)
 }
 
 struct gfx2_adapter *gfx2_active(void) { __builtin_trap(); }
-struct gfx2_adapter *gfx2_adapter_get(u32 index) { __builtin_trap(); }
+static struct gfx2_adapter adapter = {.v1 = &gfx_backend_of_fb, .state = GFX2_AD_OK};
+struct gfx2_adapter *gfx2_adapter_get(u32 index) { return index ? NULL : &adapter; }
 void palette_shadow_set(int index, u8 r, u8 g, u8 b) { __builtin_trap(); }
 int v1_bridge_begin(u32 role, u32 access) { __builtin_trap(); }
 void v1_bridge_end(u32 role, u32 access, u32 fence) { __builtin_trap(); }
@@ -60,6 +61,12 @@ void _start(void)
     shadow[2][0] = 7;
     check(!of_fb_present(0, 2, 1, 1), "raw present");
     GFX2_ModeInfo mode = {.id = 1, .w = WIDTH, .h = HEIGHT, .fmt = GFX2_FMT_INDEX8};
+    static u8 pixels[HEIGHT][WIDTH * 4];
+    struct gfx2_surf argb = {.w = WIDTH, .h = HEIGHT, .fmt = GFX2_FMT_ARGB8888,
+        .pool = GFX2_POOL_SYSMEM, .state = GFX2_ST_IDLE, .kva = pixels[0],
+        .pitch = sizeof(pixels[0]), .bytes = sizeof(pixels)};
+    check(be->v2->mode_set(be->v2->ctx, 0, 1, &mode, &argb) == OS32_ERR_INVAL,
+          "ARGB scanout");
     struct native_screen out;
     check(!ops->bind_screen(be->native_provider, 0, &mode, &out), "bind");
     u8 bytes[4] = {99, 99, 99, 99};

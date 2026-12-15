@@ -142,6 +142,8 @@ int gfx2_cursor_image(u32 id, u32 head, u32 sid)
     struct gfx2_adapter *a; struct gfx2_caller c; struct gfx2_surf *s;
     int rc = context(id, head, 1, &a, &c);
     if (rc) return rc;
+    struct layer_head *h = a->head[head].binding.layers;
+    if (h) return cursor_layer_image(h, c.owner, sid);
     s = gfx2_surf_get(sid, c.owner, &rc);
     if (!s) return rc;
     if (s->adapter != id || s->fmt != GFX2_FMT_ARGB8888 ||
@@ -157,13 +159,17 @@ int gfx2_cursor_move(u32 id, u32 head, i32 x, i32 y)
 {
     struct gfx2_adapter *a; struct gfx2_caller c;
     int rc = context(id, head, 1, &a, &c);
-    return rc ? rc : a->be->cursor_move(a->ctx, head, x, y);
+    if (rc) return rc;
+    struct layer_head *h = a->head[head].binding.layers;
+    return h ? cursor_layer_move(h, x, y) : a->be->cursor_move(a->ctx, head, x, y);
 }
 int gfx2_cursor_show(u32 id, u32 head, u32 show)
 {
     struct gfx2_adapter *a; struct gfx2_caller c;
     int rc = context(id, head, 1, &a, &c);
-    return rc ? rc : a->be->cursor_show(a->ctx, head, show);
+    if (rc) return rc;
+    struct layer_head *h = a->head[head].binding.layers;
+    return h ? cursor_layer_show(h, show) : a->be->cursor_show(a->ctx, head, show);
 }
 int gfx2_dpms(u32 id, u32 head, u32 state)
 {

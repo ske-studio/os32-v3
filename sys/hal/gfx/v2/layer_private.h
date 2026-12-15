@@ -34,6 +34,11 @@ struct layer_head { u32 a, ag, head; struct gfx2_binding *bind; void *bind_ctx; 
     struct overlay_state *overlay; u32 cursor_owner;   /* cursor_owner: image を呼んだ owner */
     struct layer_direct locked; struct gfx2_surf *locked_surf; };
     /* locked: DIRECT の lock から unlock までの作業域（項は 1 つ。add・begin・finish にそのまま渡す）。locked_surf: lock した面、NULL は空き */
+int pages_alloc(struct layer_pages *p, u32 bytes);
+void pages_free(struct layer_pages *p);
+int cursor_layer_image(struct layer_head *h, u32 owner, u32 sid);
+int cursor_layer_move(struct layer_head *h, i32 x, i32 y);
+int cursor_layer_show(struct layer_head *h, u32 show);
 int layer_head_new(struct gfx2_adapter *a, u32 head, struct gfx2_binding *next);
 void layer_head_adopt(struct gfx2_binding *old, struct gfx2_binding *next);
 void layer_head_free(struct gfx2_binding *b);
