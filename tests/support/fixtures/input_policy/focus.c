@@ -6,7 +6,14 @@
 
 u32 in2_ring_dropped(void) { return 0; }
 unsigned input_test_irq;
-static unsigned lost, physical;
+static unsigned lost, physical, stops;
+
+void in2_pad_stop_all(void)
+{
+    if (!input_test_irq) __builtin_trap();
+    ++stops;
+}
+
 static u8 reasons[32];
 int res_owner_get(void) { return 1; }
 int av_focus_owner(void) { return 1; }
@@ -95,10 +102,15 @@ int probe(void)
     legacy_raw_take();
     if (in2_excl_drop_raw(42, 0) || in2_unacquire()) return 5;
     if (in2_wm_state(&state) || state.excl || state.gen != 3 || lost != 3) return 6;
+    if (stops) return 201;
     in2_on_focus(1, 2);
+    if (stops != 1) return 202;
     if (lost != 2 || reasons[0] != IN2_LOST_FOCUS || reasons[1] != IN2_LOST_EXCL) return 7;
     if (in2_acquire(IN2_EXCL_KBD)) return 8;
+    in2_reclaim(2);
+    if (stops != 1) return 203;
     in2_reclaim(1);
+    if (stops != 2) return 204;
     if (lost != 1 || reasons[0] != IN2_LOST_EXCL || in2_excl_keyboard()) return 9;
     for (unsigned i = 0; i < KBD_BUF_SIZE; ++i) legacy_raw_push(42, 0, 0);
     for (unsigned i = 0; i < 2; ++i) {

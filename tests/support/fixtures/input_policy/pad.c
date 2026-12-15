@@ -69,5 +69,18 @@ int probe(void)
     CHECK(in2_pad_attach(7, &caps, 0, 0) == 0);
     CHECK(!in2_pad_state(0, &s) && !memcmp(&s, &zero, sizeof(s)));
     CHECK(!in2_pad_vibrate(0, &v) && calls == 1);
+    /* Leave a hole and a non-rumbling pad between two pending requests. */
+    IN2_Vibration last = v;
+    in2_pad_detach(0);
+    in2_pad_detach(2);
+    in2_pad_detach(3);
+    CHECK(in2_pad_attach(7, &caps, rumble, &output) == 0);
+    CHECK(in2_pad_attach(2, &caps, 0, 0) == 2);
+    CHECK(in2_pad_attach(3, &caps, rumble, &last) == 3);
+    in2_pad_detach(2);
+    CHECK(!in2_pad_vibrate(0, &v) && !in2_pad_vibrate(3, &v));
+    owner = 2;
+    in2_pad_stop_all();
+    CHECK_ID(205, calls == 5 && !output.left && !output.right && !last.left && !last.right);
     return input_test_irq;
 }

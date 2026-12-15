@@ -11878,7 +11878,7 @@ sources = ["sys/hal/input/input_work.c", "sys/hal/input/input_work.h", "tests/in
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "端末の ACTION は満杯後の make・repeat・break で byte に漏れず、先着128件の順を保持。割当打鍵を一件読み、byte と repeat の重複がなく、文脈変更で未読を破棄。KBD→MOUSE で保持を採取し、解放世代が進むと次の make を通す。取得前の raw を捨て、取得後の GRPH+Tab は WM の読取前に解除しても1回、解除後の同じ打鍵も Key から1回。窓で独占中0、解除後1押下、満杯時の repeat と break、未写像の文字・単独切替、方針交換前の破棄を観測"
+expect = "交代と前景回収だけで割込み禁止中に振動停止を予約。端末の ACTION は満杯後の make・repeat・break で byte に漏れず、先着128件の順を保持。割当打鍵を一件読み、byte と repeat の重複がなく、文脈変更で未読を破棄。KBD→MOUSE で保持を採取し、解放世代が進むと次の make を通す。取得前の raw を捨て、取得後の GRPH+Tab は WM の読取前に解除しても1回、解除後の同じ打鍵も Key から1回。窓で独占中0、解除後1押下、満杯時の repeat と break、未写像の文字・単独切替、方針交換前の破棄を観測"
 limits = "両機種の設定で HID を採取し、key_read と raw の戻り値をホストの WM に渡す。実機 IRQ、描画、切替先の選択は対象外"
 gates = ["push", "main"]
 mutations = [{ id = "full_action_to_byte", config = "pc98", when = "after_build", replace = "sys/input/input_policy.c", old = "    input_delivery_action(&dst, &event);", new = "    if (!input_delivery_action(&dst, &event)) return 0;", fail = "exclusive transition changed delivery" },
@@ -11900,6 +11900,9 @@ mutations = [{ id = "full_action_to_byte", config = "pc98", when = "after_build"
     { id = "first_break_advances", config = "pc98", when = "after_build", replace = "sys/hal/input/kbd_merge.c", old = "!down && cnt[sc] == 0", new = "!down", fail = "exclusive transition changed delivery" },
     { id = "pc98_acquire_closed", config = "pc98", when = "after_build", replace = "sys/platform/pc98/platform_input_caps.h", old = "IN2_PUBLIC_EXCLUSIVE 1", new = "IN2_PUBLIC_EXCLUSIVE 0", fail = "exclusive transition changed delivery" },
     { id = "powermac_acquire_closed", config = "pc98", when = "after_build", replace = "sys/platform/powermac/platform_input_caps.h", old = "IN2_PUBLIC_EXCLUSIVE 1", new = "IN2_PUBLIC_EXCLUSIVE 0", fail = "exclusive transition changed delivery" },
+    { id = "skip_focus_stop", config = "pc98", when = "after_build", replace = "sys/hal/input/in2_reclaim.c", old = "    in2_pad_stop_all();\n    in2_ring_lost", new = "    in2_ring_lost", fail = "pad stop assertion 202 failed" },
+    { id = "background_stop", config = "pc98", when = "after_build", replace = "sys/hal/input/in2_reclaim.c", old = "        in2_pad_stop_all();\n    }", new = "    }\n    in2_pad_stop_all();", fail = "pad stop assertion 203 failed" },
+    { id = "skip_reclaim_stop", config = "pc98", when = "after_build", replace = "sys/hal/input/in2_reclaim.c", old = "        in2_pad_stop_all();", new = "        (void)0;", fail = "pad stop assertion 204 failed" },
     { id = "focus_lost_reordered", config = "pc98", when = "after_build", replace = "sys/hal/input/in2_reclaim.c", old = "in2_ring_lost(IN2_LOST_FOCUS);\n    in2_excl_focus(old);", new = "in2_excl_focus(old);\n    in2_ring_lost(IN2_LOST_FOCUS);", fail = "exclusive transition changed delivery" },
     { id = "suppress_key_stop", config = "pc98", when = "after_build", replace = "sys/hal/input/in2_excl.c", old = "sc == KEY_STOP", new = "0", fail = "exclusive transition changed delivery" },
     { id = "suppress_key_ctrl", config = "pc98", when = "after_build", replace = "sys/hal/input/in2_excl.c", old = "sc == KEY_CTRL", new = "0", fail = "exclusive transition changed delivery" },
@@ -25622,10 +25625,11 @@ sources = ["sys/hal/input/pad2_core.c", "sys/hal/input/in2_int.h", "sys/hal/inpu
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "4枠の能力の写し、状態変化時だけの packet 更新、in2_read のボタン差分、非前景の全零と振動 BUSY 無作用、抜去時の離しと停止転送なし、枠再利用を確認"
+expect = "4枠の能力の写し、状態変化時だけの packet 更新、in2_read のボタン差分、非前景の全零と振動 BUSY 無作用、抜去時の離しと停止転送なし、非前景でも内部停止で全振動先を左右0に更新、枠再利用を確認"
 limits = "時刻・前景・振動予約先と IRQ は代役。USB 転送と reclaim は対象外"
 gates = ["push", "main"]
 mutations = [
+    { id = "stop_first_only", config = "pc98", when = "after_build", replace = "sys/hal/input/pad2_core.c", old = "if (p->dev && p->rumble)", new = "if (i == 0 && p->dev && p->rumble)", fail = "pad assertion 205 failed" },
     { id = "background_rumble_zero", config = "pc98", when = "after_build", replace = "sys/hal/input/pad2_core.c", old = "if (!foreground()) return OS32_ERR_BUSY;", new = "if (!foreground()) { if (pad2_slots[slot].rumble) pad2_slots[slot].rumble(pad2_slots[slot].ctx, 0, 0); return OS32_ERR_BUSY; }", fail = "pad assertion 201 failed" },
     { id = "repeat_packet", config = "pc98", when = "after_build", replace = "sys/hal/input/pad2_core.c", old = "p->dev && memcmp(&s->pad, g, sizeof(*g))", new = "p->dev", fail = "pad assertion 202 failed" },
     { id = "lose_delta", config = "powermac", when = "after_build", replace = "sys/hal/input/pad2_core.c", old = "s->pad.buttons ^ g->buttons", new = "g->buttons & ~s->pad.buttons", fail = "pad assertion 203 failed" },

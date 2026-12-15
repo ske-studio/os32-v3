@@ -74,6 +74,15 @@ void in2_pad_detach(int slot)
     irq_restore(flags);
 }
 
+/* Caller holds interrupts disabled. Queue stops even after focus changed. */
+void in2_pad_stop_all(void)
+{
+    for (int i = 0; i < IN2_MAX_PADS; ++i) {
+        struct PadSlot *p = &pad2_slots[i];
+        if (p->dev && p->rumble) p->rumble(p->ctx, 0, 0);
+    }
+}
+
 int in2_pad_state(u32 slot, IN2_PadState *o)
 {
     if (slot >= IN2_MAX_PADS || !o) return OS32_ERR_INVAL;

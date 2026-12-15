@@ -34,6 +34,8 @@ def verify(config):
                             "sys/hal/input/legacy_keymap.c", "sys/input/keymaps/hid_jp.c",
                             fixture / "entry.S", fixture / "focus.c", "-o", exe], check=True)
             run = subprocess.run(["qemu-i386", exe], stdout=subprocess.PIPE)
+            if run.returncode in (201, 202, 203, 204):
+                raise Failure(f"pad stop assertion {run.returncode} failed")
             if run.returncode or subprocess.run([gui, "focus"], input=run.stdout).returncode:
                 raise Failure("exclusive transition changed delivery")
 

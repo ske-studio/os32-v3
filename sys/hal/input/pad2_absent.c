@@ -1,4 +1,7 @@
 #include "av_contract.h"
+#include "in2_int.h"
+
+void in2_pad_stop_all(void) {}
 
 extern int res_owner_get(void);
 

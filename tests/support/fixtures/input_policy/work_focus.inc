@@ -6,6 +6,7 @@ volatile int ring3_wm_depth;
 void in2_ring_clear(void) {}
 void in2_ring_lost(u8 why) { (void)why; }
 void mouse_ext_read(i32 *x, i32 *y) { *x = *y = 0; }
+void in2_pad_stop_all(void) {}
 i32 mouse_ext_read_wheel(void) { return 0; }
 
 static int check_foreground(void)
