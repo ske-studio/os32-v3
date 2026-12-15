@@ -38,26 +38,6 @@ static int advance(void *unused, u32 delay)
     return 0;
 }
 
-struct gfx2_surf gfx2_surfs[GFX2_MAX_SURFACES];
-static const GfxBackendV2 hal_ops = {.flip = gf_v2_flip, .flip_done = gf_v2_flip_done};
-static struct gfx2_adapter hal = {.be=&hal_ops, .ctx=&backend, .heads=1,
-    .flags=GFX2_AF_ACTIVE, .head={{.scan_sid=1024}}};
-static u32 budget;
-struct gfx2_adapter *gfx2_adapter_get(u32 id) { return id ? NULL : &hal; }
-int gfx2_caller_get(struct gfx2_caller *caller) { caller->app_id = 1; caller->owner = 1; return 0; }
-i32 gfx_screen_owner(void) { return 1; }
-int appslot_gui_present_ok(void) { return 1; }
-struct gfx2_surf *gfx2_surf_get(u32 sid, u32 owner, int *rc)
-{
-    *rc = OS32_ERR_INVAL;
-    return sid == target.sid && owner == 1 ? &target : NULL;
-}
-int gfx2_surf_quiesce(struct gfx2_surf *s, u32 dl) { budget = dl; return 0; }
-void gfx2_scan_ref_get(struct gfx2_surf *s) { s->scan_ref++; }
-void gfx2_scan_ref_put(struct gfx2_surf *s) { s->scan_ref--; }
-void gfx2_scan_ref_swap(struct gfx2_adapter *a, u32 h, struct gfx2_surf *s) {}
-void gfx_policy_scan_changed(void) {}
-
 static int long_flip(void)
 {
     foundation.running = true;
@@ -71,7 +51,7 @@ static int long_flip(void)
     backend.node[0].value = (struct gf_vram_reservation){
         .owner = &target, .reservation_id = 2, .generation = 1
     };
-    target.usage = GFX2_USE_SCANOUT;
+    if (!bound_flip()) return 3;
     const u32 ms[] = {2147483, 2147484, 4294968, U32_MAX, 1};
     const u32 us[] = {2147483000, 2147483647, 2147483647, 2147483647, 1000};
     for (unsigned i = 0; i < 5; ++i) {
@@ -98,5 +78,3 @@ void deadline_start(void)
     __asm__ volatile("int $0x80" :: "a"(1), "b"(long_flip()));
     __builtin_unreachable();
 }
-
-struct gfx2_surf *gfx2_find_alias(u32 a, u32 h, u32 role) { return NULL; }

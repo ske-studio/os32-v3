@@ -9,7 +9,7 @@ from tests.support.gfx2_host import main, run_cases, settle
 DEVICE = "sys/dev/video/cirrus/"
 PRODUCT = [*SOURCES, *(DEVICE + name for name in
            ("cirrus_body.c", "backend_cirrus.c", "cirrus_draw.c", "wab_cirrus.c"))]
-OPTIONS = [*FLAGS, "-DOS32_CIRRUS_MODULE", "-Wl,--wrap=pc98_host_window",
+OPTIONS = [*FLAGS, "-DMODE_LAYERS", "-Wl,--wrap=layer_reeval", "-DOS32_CIRRUS_MODULE", "-Wl,--wrap=pc98_host_window",
            "-Wl,--wrap=pc98_host_physical"]
 OBSERVATIONS = {
     1: "Cirrus enter", 2: "Cirrus first bind", 3: "unexpected I/O",

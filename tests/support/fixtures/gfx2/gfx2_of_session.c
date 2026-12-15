@@ -474,9 +474,37 @@ void drive(int which)
               !gfx2_mode_set(0,0,1,1,s->sid) && calls==1,"normal S after lock refusal");
     } else if (which=='e' || which=='h') {
         candidate[2*s->pitch]=6;
+#ifdef MODE_LAYERS
+        struct gfx2_binding *b = &a->head[0].binding;
+        struct layer_head *old = b->layers;
+        u32 white=0xffffff;
+        check(!gfx2_palette(0,255,1,&white) && !edge_video(old,(GXRect){4,2,1,1}) &&
+              mode_entry(0,s->sid,0) && physical[2*P+4]==255, "OF mode entry");
+        refuse_pages=1;
+        check(gfx2_mode_set(0,0,1,1,s->sid)==OS32_ERR_NOSPC && !calls &&
+              !reevaluations && b->layers==old && physical[2*P+4]==255, "OF mode allocation");
+        refuse_pages=0;
+#endif
         check(!gfx2_mode_set(0,0,1,1,s->sid) && calls==1 && physical[2*P]==6,"scan replacement");
         GFX2_HeadInfo hi;
         check(!gfx2_head_info(0,0,&hi) && hi.scanout_sid==s->sid && s->scan_ref==1,"scan reference");
+#ifdef MODE_LAYERS
+        check(reevaluations==1 && reevaluated==b->layers && b->layers!=old,"OF new layers");
+        u8 *base=P2V(b->layers->base.pfn<<12);
+        u32 next;
+        u8 pending=9;
+        check(!gfx2_surface_create(0,W,H,1,GFX2_POOL_SYSMEM,GFX2_USE_SCANOUT,&next) &&
+              !gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&sid),"OF flip surfaces");
+        commit(1,2,8);
+        check(!submit(sid,2,2,&pending,1),"OF pending");
+        u32 output=gfx_counters.present_bytes;
+        check(gfx2_flip(0,0,next,0,1)==OS32_ERR_BUSY && !a->head[0].pend_sid &&
+              s->scan_ref==1 && physical[2*P]==6 && base[2*W+1]==8 && b->dirty[2*((W+7)/8)]==0x20 &&
+              physical[2*P+1]==8 && physical[2*P+4]==255 &&
+              output==gfx_counters.present_bytes,"OF bound flip");
+        check(!layer_set(b->layers,0,&(struct layer_candidate){0},1000000) &&
+              !gfx2_surface_free(next),"OF remove layer");
+#endif
         if (which=='h') {
             check(!gfx2_surface_free(s->sid) && s->state==GFX2_ST_CLOSING,"scan CLOSING");
         } else {

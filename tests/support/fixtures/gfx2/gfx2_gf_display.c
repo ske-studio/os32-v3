@@ -79,6 +79,9 @@ static int cursor_write(void *p, u32 bar, u32 reg, u32 width, u32 v)
     return 0;
 }
 static const struct gf4_test_ops display_ops = {.ctx=&display,.set_mode=set_scan,.ddc_read=read_ddc,
+#ifdef MODE_LAYERS
+    .dpms_set=gf4_dpms_set,
+#endif
     .cursor_show=gf4_cursor_show};
 static const struct gf4_test_ops *slot=&display_ops;
 static struct gf_vram_reservation_node home;
@@ -367,6 +370,76 @@ static void setup_gf_display(void)
     kmemset(scan,0x93,sizeof(scan));
 }
 
+#ifdef MODE_LAYERS
+void __cdecl kprintf(u8 attr, const char *fmt, ...) {}
+static int wait_clock(void *p, u32 us) { return 0; }
+static i32 admission(void *p, bool open) { return 0; }
+static i32 failed_tx(void *p, i32 rc, u32 dl) { __builtin_trap(); }
+static unsigned head_masks;
+i32 gf4_heads_apply(struct gf4_ctx *c, u32 mask)
+{
+    head_masks = 10 * head_masks + mask;
+    c->ch->heads = mask;
+    return 0;
+}
+
+/* Only internal TMDS is present. No rollback or TV encoder in this case. */
+i32 gf4_tv_dpms(struct gf4_ctx *c,const struct gf4_route *r,enum gf4_dpms m,u32 dl)
+{ __builtin_trap(); }
+i32 gf4_tv_load(struct gf4_ctx *c,const struct gf4_route *r,const struct gfinit_mode *m,u32 dl)
+{ __builtin_trap(); }
+int gf4_mode_calc(const struct gf4_mode *m,const struct gf4_route *r,
+                  const struct gfinit_mode_saved *s,const struct gfinit_pll_limits *l,
+                  const struct gf3_surface *f,struct gfinit_mode *out) { __builtin_trap(); }
+int gf4_mode_load(struct gf4_ctx *c,u8 h,const struct gfinit_mode *m,u32 dl) { __builtin_trap(); }
+i32 gf4_pllsel_calc(const struct gf4_head_image h[GF4_HEADS],u32 *out) { __builtin_trap(); }
+
+static void mode_layers(struct gfx2_adapter *a, u32 raw, u32 candidate)
+{
+    static const struct gf4_links links={.admission=admission,.failed=failed_tx};
+    display.links=&links;
+    display.epoch=channel.epoch;
+    display.reusable=true;
+    foundation.io.read=cursor_read;
+    foundation.io.write=cursor_write;
+    foundation.io.timing.wait_us=wait_clock;
+    u32 small, draw, white=0xffffff;
+    struct gfx2_binding *b=&a->head[0].binding;
+    struct layer_head *old=b->layers;
+    check(!gfx2_mode_set(0,1,2,HEAD1_MODE,candidate) &&
+          !gfx2_screen_surface(0,1,GFX2_ROLE_DRAW,&draw) &&
+          !gfx2_surface_create(0,512,height,GFX2_FMT_INDEX8,GFX2_POOL_VRAM,GFX2_USE_SCANOUT,&small),
+          "GF second scan");
+    struct layer_head *other=a->head[1].binding.layers;
+    u32 sibling=scan_start[1];
+    check(!gfx2_palette_apply(0,7,1,&white) && !edge_video(old,(GXRect){511,1,2,1}) &&
+          mode_entry(0,small,1) && state.head[0].dpms==GF4_ON && head_masks==23,"GF power");
+    refuse_base=1;
+    reevaluations=0;
+    check(gfx2_mode_set(0,0,1,4,small)==OS32_ERR_NOSPC && !reevaluations &&
+          b->layers==old && !scan_start[0] && scan[pitch+512]==7,"GF allocation");
+    refuse_base=0;
+    check(!gfx2_mode_set(0,0,1,4,small) && reevaluations==1 && reevaluated==b->layers &&
+          b->layers!=old && b->layers->current[0].box.w==1 &&
+          scan[scan_start[0]+state.head[0].front.pitch+511]==7,"GF shrink");
+    u32 start=scan_start[0];
+    u8 *base=P2V(b->layers->base.pfn<<12);
+    check(!gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&draw), "GF small DRAW");
+    u8 data[]={5,6};
+    submit((GFX2_Op){.op=GFX2_OP_HOSTDATA,.dst=draw,.dw=2,.dh=1,.pitch=2,.data=(uptr)data});
+    check(!gfx2_present_draw(0,0,0,0,1,1), "GF partial before flip");
+    unsigned before=emits;
+    check(gfx2_flip(0,0,raw,0,1)==OS32_ERR_BUSY && emits==before && scan_start[0]==start &&
+          !a->head[0].pend_sid && b->dirty[0]==0x40 && base[0]==5 && scan[start]==5 &&
+          scan[start+state.head[0].front.pitch+511]==7,"GF bound flip");
+    check(!gfx2_mode_set(0,0,1,1,raw) && reevaluations==2 && reevaluated==b->layers &&
+          b->layers->current[0].box.w==2 && scan[pitch+512]==7 &&
+          a->head[1].binding.layers==other && scan_start[1]==sibling &&
+          display.cursor_layer[1]==other && a->head[1].scan_sid==candidate,"GF expand");
+    passed();
+}
+#endif
+
 void _start(void)
 {
     setup_gf_display();
@@ -393,7 +466,7 @@ void _start(void)
     u32 d=0, unused;
     check(!draw_pages && gfx2_screen_surface(0,1,GFX2_ROLE_DRAW,&unused)==OS32_ERR_NOSYS,
           "GF disabled head");
-    if (RECOVERY>=9) palette_session(width,height);
+    if (RECOVERY>=9 && RECOVERY<=12) palette_session(width,height);
     if (RECOVERY == 0) {
         /* Model an uploaded raw image before the first DRAW. */
         DISPLAY_FALLBACK_BACKEND->cursor_show = raw_show;
@@ -440,6 +513,9 @@ void _start(void)
     check(!gfx2_screen_surface(0,0,GFX2_ROLE_DISPLAY,&raw),"GF home sid");
     check(!gfx2_surface_create(0,width,height,GFX2_FMT_INDEX8,GFX2_POOL_VRAM,
                                GFX2_USE_SCANOUT,&candidate),"GF scan candidate");
+#ifdef MODE_LAYERS
+    if (RECOVERY==13) mode_layers(adapter,raw,candidate);
+#endif
     if (RECOVERY==1 || RECOVERY==2 || RECOVERY==8) recovery(d,candidate);
     u32 generation=adapter->gen, color=0x127ffe;
     check(!gfx2_palette_apply(0,43,1,&color),"GF palette setup");

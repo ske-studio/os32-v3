@@ -1,4 +1,4 @@
-#include "overlay.h"
+#include "overlay_row.h"
 #define GFX2_PC98_DEFINE_BASE
 #include "gfx2_pc98_base.inc"
 #include "extended.h"
@@ -478,6 +478,32 @@ void _start(void)
     if (gfx_osri_view("test.osri", 0, owner) != OS32_ERR_BUSY || loads != 1 || shows != 1 ||
         !same_screen(ctx)) pc98_host_exit(9);
     check_pixels(a, gen, draw, 400);
+#ifdef MODE_LAYERS
+    struct gfx2_binding *b = &gfx2_active()->head[0].binding;
+    u32 white = 0xffffff;
+    if (gfx2_screen_surface(a,0,GFX2_ROLE_DISPLAY,&display) || !mode_entry(a,display,0) ||
+        gfx2_palette(a,7,1,&white) || edge_video(b->layers,(GXRect){0,199,1,2}))
+        pc98_host_exit(20);
+    struct layer_candidate cursor = {.visible=1,.box={1,200,1,1},.x=1,.y=200,.w=1,.h=1};
+    if (pages_alloc(&cursor.cursor,4)) pc98_host_exit(20);
+    *(u32 *)P2V(cursor.cursor.pfn << 12) = 0xffffffff;
+    if (layer_set(b->layers,1,&cursor,1000000)) pc98_host_exit(20);
+    snapshot(ctx);
+    unsigned writes = wp_writes;
+    if (gfx2_flip(a,0,display,0,1) != OS32_ERR_INVAL || wp_writes != writes ||
+        !same_screen(ctx)) pc98_host_exit(20);
+    reevaluations = 0;
+    if (gfx2_mode_set(a,0,1,2,display) || reevaluations != 1 || reevaluated != b->layers ||
+        b->layers->current[0].box.h != 1 || b->layers->current[1].box.w ||
+        gfx2_screen_surface(a,0,GFX2_ROLE_DISPLAY,&display) ||
+        gfx2_mode_set(a,0,1,1,display) || reevaluations != 2 || reevaluated != b->layers ||
+        b->layers->current[0].box.h != 2 || b->layers->current[1].box.w != 1)
+        pc98_host_exit(20);
+    if ((banks[dp][0][200*GFX_BPL] & 0xc0) != 0xc0) pc98_host_exit(6);
+    if (layer_set(b->layers,1,&(struct layer_candidate){0},1000000) ||
+        layer_set(b->layers,0,&(struct layer_candidate){0},1000000)) pc98_host_exit(20);
+    pages_free(&cursor.cursor);
+#endif
     if (gfx2_screen_surface(a, 0, GFX2_ROLE_DISPLAY, &display) ||
         gfx2_mode_set(a, 0, 1, 2, display) ||
         gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(2);

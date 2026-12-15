@@ -19,4 +19,4 @@ if __name__ == "__main__":
                 19: "PC-98 foreign present", 20: "PC-98 layer setup or raw",
                 21: "PC-98 CLIENT layer", 22: "PC-98 repaint rows",
                 23: "PC-98 masked layer", 24: "PC-98 DP layer"},
-               gc_sections=True, cflags=FLAGS)
+               gc_sections=True, cflags=[*FLAGS, "-DMODE_LAYERS", "-Wl,--wrap=layer_reeval"])

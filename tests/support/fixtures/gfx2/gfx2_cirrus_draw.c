@@ -463,7 +463,9 @@ void _start(void)
     submit(a, gen, put, 4);
     put.dx = 13;
     submit(a, gen, put, 4);
+    if (!mode_entry(a, display, 0)) pc98_host_exit(10);
     check_fixed_mode(a, display, raw, draw);
+    if (reevaluations) pc98_host_exit(10);
     struct layer_head *layers = gfx2_active()->head[0].binding.layers;
     layers->current[1] = (struct layer_candidate){.visible=1, .how=GFX2_HOW_SW,
         .x=3, .y=1, .w=1, .h=1, .box={3,1,1,1}, .cursor={.pfn=V2P(pages)/PAGE_SIZE+next_page}};

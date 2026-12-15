@@ -23,4 +23,4 @@ if __name__ == "__main__":
                 15: "PEGC sparse MONO", 16: "PEGC keyed COPY",
                 17: "PEGC overlapping COPY", 18: "PEGC DRAW to surface",
                 19: "SHADOW raw present"},
-               gc_sections=True, cflags=[*FLAGS, "-DPEGC_HOST_DRAW", "-Wl,--wrap=gfxsync_write_rows"])
+               gc_sections=True, cflags=[*FLAGS, "-DMODE_LAYERS", "-Wl,--wrap=layer_reeval", "-DPEGC_HOST_DRAW", "-Wl,--wrap=gfxsync_write_rows"])

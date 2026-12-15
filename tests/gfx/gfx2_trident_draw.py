@@ -12,7 +12,7 @@ PARTS = ("trident_body backend_trident trident_draw probe regs default_dac state
 UNITS = [*SOURCES, *(f"sys/dev/video/trident/{name}.c" for name in PARTS),
          "sys/platform/pc98/video/route_ra266.c", "tests/support/fixtures/gfx2/trident_device_fake.c",
          *(f"sys/hal/gfx/sync/sync_{name}.c" for name in ("bind", "gap", "storage", "write"))]
-OPTIONS = [*FLAGS, "-DTRIDENT_HOST_DRAW", "-Wl,--wrap=trident_regs_bind,--wrap=paging_lease_unmap",
+OPTIONS = [*FLAGS, "-DMODE_LAYERS", "-Wl,--wrap=layer_reeval", "-DTRIDENT_HOST_DRAW", "-Wl,--wrap=trident_regs_bind,--wrap=paging_lease_unmap",
            "-Wl,--wrap=ring3_user_range_ok,--wrap=ring3_user_range_writable",
            "-Wl,--wrap=tri_video_stop,--wrap=tri_mode_set,--wrap=gfxsync_write_rows"]
 

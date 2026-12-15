@@ -17,10 +17,13 @@ UNITS = [*(f"sys/hal/gfx/v2/{p}.c" for p in HAL), *(f"sys/dev/video/geforce/{p}.
          "lib/divdi3.c", "sys/kern/exec/appslot.c", "sys/kern/kstring_c.c"]
 
 def verify(config):
-    flags = ["-DCASE=2", "-DOF_FIXTURE=0", "-Wl,--wrap=layer_head_new", "-D__cdecl=", "-DOS32_GEFORCE_MODULE",
+    flags = ["-DGF_PRODUCTION_MODULE", "-DMODE_LAYERS", "-Wl,--wrap=layer_reeval", "-DCASE=2", "-DOF_FIXTURE=0", "-Wl,--wrap=layer_head_new", "-D__cdecl=", "-DOS32_GEFORCE_MODULE",
              "-Wl,--wrap=pgalloc_alloc_n_owner,--wrap=pgalloc_free_n_owner",
              "-fdata-sections", "-Itests/support/fixtures/input_policy"]
-    cases = [(UNITS + ["sys/hal/gfx/v2/cursor_layer.c"], flags, [f"-DRECOVERY={case}"]) for case in range(13)]
+    units = [*UNITS, "sys/hal/gfx/v2/cursor_layer.c",
+             *(f"sys/dev/video/geforce/display/{unit}.c"
+               for unit in ("dpms", "transaction", "output", "tmds"))]
+    cases = [(units, flags, [f"-DRECOVERY={case}"]) for case in range(14)]
     for result in run_cases("gfx2_gf_display", cases, gc_sections=True):
         settle(result, {1: "GF display"})
 

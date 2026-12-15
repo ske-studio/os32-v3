@@ -270,21 +270,23 @@ void _start(void)
     struct layer_candidate video = {.visible=1, .box={2,2,1,1}, .params.target={2,2,3,1}};
     check(!layer_set(managed, 0, &video, 1000000), "initial hardware layer");
     struct layer_head *prev = managed;
+    u8 *base = P2V(prev->base.pfn << 12);
+    check(base[W+1] == 11, "confirmed before mode");
     trace = 0;
     refuse_base = 1;
-    check(rebind() == OS32_ERR_NOSPC && !trace && managed == prev && managed->res[0].issued,
+    check(rebind() == OS32_ERR_NOSPC && !trace && managed == prev && base[W+1] == 11 && managed->res[0].issued,
           "prepare failure keeps display");
     refuse_base = 0;
     mode_error = OS32_ERR_BUSY;
     check(rebind() == OS32_ERR_BUSY && trace == 6123 && managed == prev &&
-          managed->current[0].box.w == 3, "abort then restore original target");
+          managed->res[0].issued && base[W+1] == 11 && managed->current[0].box.w == 3, "abort then restore original target");
     mode_error = 0;
     trace = 0;
     b->layers->current[1].x = 19;
     b->layers->current[1].box = (GXRect){0};
     b->layers->cursor_owner = 9;
     check(!rebind() && trace == 6123 && managed == b->layers && managed != prev &&
-          b->layers->bind == b &&
+          b->layers->bind == b && !((u8 *)P2V(managed->base.pfn << 12))[W+1] &&
           b->layers->current[0].visible && b->layers->current[1].box.x == 19 && b->layers->current[1].box.w == 2 &&
           b->layers->cursor_owner == 9 && registrations == 2 && unbinds == 1 &&
           base_live == 1 && layer_live == 2, "mode transfer");

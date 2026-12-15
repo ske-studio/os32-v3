@@ -683,6 +683,9 @@ void _start(void)
         gfx2_lock(draw, 0, &lock_va, &lock_pitch) != OS32_ERR_NOSYS ||
         gfx2_lock(draw, GFX2_LOCK_READONLY, &lock_va, &lock_pitch) != OS32_ERR_NOSYS ||
         gfx2_lock(draw, GFX2_LOCK_DISCARD, &lock_va, &lock_pitch) != OS32_ERR_NOSYS) pc98_host_exit(6);
+    struct gfx2_binding *binding = &gfx2_active()->head[0].binding;
+    u32 contrast[] = {0, 0xffffff};
+    if (!mode_entry(a, display, 1) || gfx2_palette(a, 0, 2, contrast)) pc98_host_exit(13);
     const u32 formats[] = {GFX2_FMT_INDEX8, GFX2_FMT_RGB565, GFX2_FMT_XRGB8888};
     for (unsigned i = 0; i < 3; ++i) {
         if (!!gfx_backend_trident.fill_rect != (TRI_DIRECT && i == 0) ||
@@ -700,6 +703,15 @@ void _start(void)
         if (gfx2_mode_get(a, 0, formats[(i+1)%3], i % 2 + 1, &m) ||
             gfx2_screen_surface(a, 0, GFX2_ROLE_CLIENT, &raw)) pc98_host_exit(6);
         old_draw = draw;
+        if (i == 1) {
+            struct layer_head *old = binding->layers;
+            if (edge_video(old,(GXRect){3,370,1,1})) pc98_host_exit(6);
+            fail_page_alloc = page_allocs + 1;
+            reevaluations = 0;
+            if (gfx2_mode_set(a,0,1,m.id,display) != OS32_ERR_NOSPC || reevaluations ||
+                binding->layers != old || !old->current[0].box.w) pc98_host_exit(6);
+        }
+        reevaluations = 0;
         if (gfx2_mode_set(a, 0, 1, m.id, display) ||
             gfx2_surface_desc(raw, &desc) != OS32_ERR_STALE ||
             gfx2_surface_desc(display, &desc) != OS32_ERR_STALE ||
@@ -707,6 +719,11 @@ void _start(void)
             gfx2_screen_surface(a, 0, GFX2_ROLE_DISPLAY, &display) ||
             gfx2_surface_desc(display, &desc) || desc.w != m.w || desc.h != m.h ||
             gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(6);
+        if (reevaluations != 1 || reevaluated != binding->layers) pc98_host_exit(6);
+        if (i == 1 && binding->layers->current[0].box.w) pc98_host_exit(6);
+        if (i == 2 && (!binding->layers->current[0].box.w ||
+            trident_aperture[resources.display.off+370*resources.display.pitch+3] != 1 ||
+            layer_set(binding->layers,0,&(struct layer_candidate){0},1000000))) pc98_host_exit(6);
         const struct ledger_surface *sf = &ledger_surfaces[resources.client_sid];
         if (gfx2_screen_surface(a, 0, GFX2_ROLE_CLIENT, &raw) ||
             gfx2_surface_desc(raw, &desc) || desc.w != sf->width || desc.h != sf->height ||

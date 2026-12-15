@@ -268,13 +268,14 @@ void _start(void)
     if (confirmed[2*layers->base_pitch+5] != pixel) pc98_host_exit(3);
     transfer(a, gen, draw, 0, 7, data);
     transfer(a, gen, draw, 0, 19, data);
+    if (!mode_entry(a, display, 0)) pc98_host_exit(11);
     u32 current, pitch;
     void *va;
     u32 raw;
     if (gfx2_screen_surface(a, 0, GFX2_ROLE_CLIENT, &raw) ||
         gfx2_lock(raw, 0, &va, &pitch) != OS32_ERR_INVAL ||
         gfx2_lock(display, 0, &va, &pitch) != OS32_ERR_INVAL ||
-        gfx2_mode_set(a, 0, 1, 1, display) ||
+        gfx2_mode_set(a, 0, 1, 1, display) || reevaluations ||
         gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &current) || current != draw ||
         gfx2_mode_set(a, 0, 1, 1, draw) != OS32_ERR_INVAL ||
         gfx2_flip(a, 0, draw, 0, 1) != OS32_ERR_INVAL ||

@@ -39,8 +39,8 @@ def verify(config):
                        cwd=ROOT, check=True)
         units = [measured if unit == backend else unit for unit in SOURCES]
         units.extend(["sys/kern/exec/shell_service.c", "sys/hal/gfx/v2/cursor_layer.c"])
-        wrap = "-Wl,--wrap=layer_repaint_change,--wrap=display_provider_public_init_ok"
-        subprocess.run(["gcc", *FLAGS, wrap, *units, "-o", exe], cwd=ROOT, check=True)
+        wrap = "-Wl,--wrap=layer_reeval,--wrap=layer_repaint_change,--wrap=display_provider_public_init_ok"
+        subprocess.run(["gcc", *FLAGS, "-DMODE_LAYERS", wrap, *units, "-o", exe], cwd=ROOT, check=True)
         failed = []
         for case in "abcdefghijklmnopqrstuvw":
             result = subprocess.run(["qemu-i386", exe, case], timeout=30)

@@ -44,6 +44,39 @@ static int write_base(void *p, u32 bar, u32 off, u32 width, u32 v)
     base = v;
     return 0;
 }
+struct gfx2_surf gfx2_surfs[GFX2_MAX_SURFACES];
+static const GfxBackendV2 hal_ops = {.flip = gf_v2_flip, .flip_done = gf_v2_flip_done};
+static struct gfx2_adapter hal = {.be=&hal_ops, .ctx=&backend, .heads=1,
+    .flags=GFX2_AF_ACTIVE, .head={{.scan_sid=1024}}};
+static u32 budget;
+struct gfx2_adapter *gfx2_adapter_get(u32 id) { return id ? NULL : &hal; }
+int gfx2_caller_get(struct gfx2_caller *caller) { caller->app_id = 1; caller->owner = 1; return 0; }
+i32 gfx_screen_owner(void) { return 1; }
+int appslot_gui_present_ok(void) { return 1; }
+struct gfx2_surf *gfx2_surf_get(u32 sid, u32 owner, int *rc)
+{
+    *rc = OS32_ERR_INVAL;
+    return sid == target.sid && owner == 1 ? &target : NULL;
+}
+int gfx2_surf_quiesce(struct gfx2_surf *s, u32 dl) { budget = dl; return 0; }
+void gfx2_scan_ref_get(struct gfx2_surf *s) { s->scan_ref++; }
+void gfx2_scan_ref_put(struct gfx2_surf *s) { s->scan_ref--; }
+void gfx2_scan_ref_swap(struct gfx2_adapter *a, u32 h, struct gfx2_surf *s) {}
+void gfx_policy_scan_changed(void) {}
+
+struct gfx2_surf *gfx2_find_alias(u32 a, u32 h, u32 role) { return NULL; }
+
+static int bound_flip(void)
+{
+    struct gfx2_surf draw = {0};
+    target.usage = GFX2_USE_SCANOUT;
+    hal.head[0].binding.alias = &draw;
+    int rc = gfx2_flip(0, 0, target.sid, 0, 1);
+    hal.head[0].binding.alias = NULL;
+    return rc == OS32_ERR_BUSY && !budget && !writes && !target.scan_ref &&
+           !hal.head[0].pend_sid && !backend.head[0].pend_sid;
+}
+
 static int run(void)
 {
     u32 retired = 0;
@@ -61,6 +94,7 @@ static int run(void)
     backend.node[0].value = (struct gf_vram_reservation){
         .owner = &target, .reservation_id = 2, .generation = 1
     };
+    if (!bound_flip()) return 8;
     state.head[0].dpms = GF4_OFF;
     u32 seen=0x1234;
     if (gf_v2_flip(&backend,0,&target,0,100)!=OS32_ERR_NOSYS ||
