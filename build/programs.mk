@@ -280,10 +280,10 @@ BENCH_SRC = userland/diag/bench/main.c
 BENCH_OBJ = $(BENCH_SRC:.c=.o)
 
 userland/diag/bench/%.o: userland/diag/bench/%.c | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) $(INC_libos32gfx) -c $< -o $@
+	$(CC) $(PROGRAM_FLAGS) $(INC_libos32gfx2) -c $< -o $@
 
-userland/diag/bench.elf: sdk/link/app.ld $(CRT0_OBJ) $(BENCH_OBJ) $(GFX_OBJ)
-	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) $(BENCH_OBJ) $(LGRP_BEG) $(GFX_OBJ) $(LGRP_END) -lc -lgcc
+userland/diag/bench.elf: sdk/link/app.ld $(CRT0_OBJ) $(BENCH_OBJ) $(GFX2_OBJ)
+	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) $(BENCH_OBJ) $(LGRP_BEG) $(GFX2_OBJ) $(LGRP_END) -lc -lgcc
 
 bench: $(CRT0_OBJ) userland/diag/bench.bin
 
@@ -417,6 +417,9 @@ $(eval $(call DEFINE_TEST,gxcur,$$(BUILD_OUT)/gui_stub.o $$(GFX2_OBJ),,userland/
 $(eval $(call DEFINE_TEST,gxfull,$$(GFX2_OBJ),,userland/diag))
 $(eval $(call DEFINE_TEST,gfx2ext,$$(GFX2_OBJ),,userland/diag))
 $(eval $(call DEFINE_TEST,gxlayer,$$(GFX2_OBJ),,userland/diag))
+$(eval $(call DEFINE_TEST,gfx2_i1,$$(GFX2_OBJ),,userland/diag))
+$(eval $(call DEFINE_TEST,gfx2_i3,$$(GFX2_OBJ),,userland/diag))
+$(eval $(call DEFINE_TEST,gfx2_rh,$$(GFX2_OBJ),,userland/diag))
 $(eval $(call DEFINE_TEST,gfx2_i2,$$(GFX_OBJ),$$(INC_libos32gfx),userland/diag))
 
 $(eval $(call DEFINE_TEST,hwscroll_probe,$$(GFX_OBJ),$$(INC_libos32gfx),userland/diag))

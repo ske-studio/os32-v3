@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "os32api.h"
-#include "libos32gfx.h"
+#include "libos32gfx2.h"
 
 static KernelAPI *kapi = NULL;
 static int log_fd = -1;
@@ -39,14 +39,14 @@ static void log_result(const char *test_name, u32 ticks, const char *desc) {
     }
 }
 
-static void cleanup_gfx(void) {
+static void cleanup_gfx(GX *g, GXSurface *screen) {
     /* 描画結果を表示するため一時待機 */
     wait_ms(3000);
 
     /* GFXプレーンをクリアしてシャットダウン */
-    gfx_clear(0);
-    gfx_present();
-    libos32gfx_shutdown();
+    gfx2_draw_fill(screen, (GXRect){0, 0, 640, 480}, (GXColor){GX_COLOR_INDEX, 0});
+    gfx2_draw_present(g, NULL);
+    gfx2_draw_close(g);
 
     /* テキストVRAMを復旧 */
     kapi->tvram_clear();
@@ -83,22 +83,25 @@ static void test_gfx(void) {
     kapi->kprintf(COL_WHITE, "--- Graphics (GFX) Test ---\r\n");
 
     /* GFXサブシステム初期化 (GDC START, パレット, バックバッファクリア) */
-    libos32gfx_init(kapi);
+    GX *g;
+    GXSurface *screen;
+    if (gfx2_draw_enter(0, &g)) return;
+    if (gfx2_draw_screen(g, &screen)) {
+        gfx2_draw_close(g);
+        return;
+    }
 
     start = kapi->get_tick();
-    gfx_clear(0);
+    gfx2_draw_fill(screen, (GXRect){0, 0, 640, 480}, (GXColor){GX_COLOR_INDEX, 0});
     for (i = 0; i < 500; i++) {
-        gfx_line(i % 640, 0, 639 - (i % 640), 399, (i % 15) + 1);
-        gfx_fill_rect((i * 7) % 600, (i * 13) % 350, 40, 40, (i % 15) + 1);
+        GXColor color = {GX_COLOR_INDEX, (i % 15) + 1};
+        gfx2_draw_line(screen, i % 640, 0, 639 - (i % 640), 399, color);
+        gfx2_draw_fill(screen, (GXRect){(i * 7) % 600, (i * 13) % 350, 40, 40}, color);
     }
-    gfx_present();
-    
-    /* GFX出力のテストとしてスクリーンショットを書き出し */
-    /* kapi->gfx_screenshot("0:/GFX.VDP"); */
-    
+    gfx2_draw_present(g, NULL);
     end = kapi->get_tick();
 
-    cleanup_gfx();
+    cleanup_gfx(g, screen);
 
     log_result("Graphics Test Done", end - start, "500 lines & rects & Screenshot");
 }
@@ -110,18 +113,26 @@ static void test_kcg(void) {
     kapi->kprintf(COL_WHITE, "--- KCG Text Rendering Test ---\r\n");
 
     /* KCGテストにもGFX初期化が必要 (バックバッファに描画する) */
-    libos32gfx_init(kapi);
+    GX *g;
+    GXSurface *screen;
+    if (gfx2_draw_enter(0, &g)) return;
+    if (gfx2_draw_screen(g, &screen)) {
+        gfx2_draw_close(g);
+        return;
+    }
     kapi->kcg_init();
 
     start = kapi->get_tick();
-    gfx_clear(0);
+    gfx2_draw_fill(screen, (GXRect){0, 0, 640, 480}, (GXColor){GX_COLOR_INDEX, 0});
+    GXColor bg = {GX_COLOR_INDEX, 0};
     for (y = 0; y < 400; y += 16) {
-        kcg_draw_utf8(0, y, "OS32 Benchmark KCG Rendering Test - ABC", 7, 0);
+        gfx2_draw_kcg_utf8(screen, 0, y, "OS32 Benchmark KCG Rendering Test - ABC",
+                           1, (GXColor){GX_COLOR_INDEX, 7}, &bg);
     }
-    gfx_present();
+    gfx2_draw_present(g, NULL);
     end = kapi->get_tick();
 
-    cleanup_gfx();
+    cleanup_gfx(g, screen);
 
     log_result("KCG Test Done", end - start, "Fullscreen text");
 }

@@ -60,7 +60,7 @@ LDFLAGS =
 # crt (上の CRT) は profile の並びのまま、全部を先頭にリンクする (x86-pc98 は 4 つ)。
 
 # 使う SDK ライブラリ。--start-group で囲むので並び順は問わない。
-LIBS = -los32gfx -los32math
+LIBS = -los32gfx2 -los32math
 
 all: $(APP).bin
 

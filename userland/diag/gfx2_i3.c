@@ -1,5 +1,6 @@
 /* I3 guest acceptance. Run from CUI; GeForce exercises VRAM scanout. */
 #include "os32api.h"
+#include "os32_gfx2_draw.h"
 
 #define ATTR 7
 #define WAIT_MS 1000u
@@ -11,7 +12,9 @@ int main(int argc, char **argv, KernelAPI *api)
 {
     int rc = 1;
     (void)argc; (void)argv;
-    api->gfx_init();
+    GX *g;
+    int enter = gfx2_draw_enter(0, &g);
+    if (enter) return fail(api, "enter", enter);
     int n = api->gfx2_adapter_count();
     api->kprintf(ATTR, "gfx2_i3 adapters=%d\n", n);
     for (int a = 0; a < n; a++) {
@@ -21,7 +24,8 @@ int main(int argc, char **argv, KernelAPI *api)
                      a, info.name, info.heads, info.connectors);
         if (info.flags & GFX2_AF_ACTIVE) { rc = exercise(api, a, &info); break; }
     }
-    api->gfx_shutdown();
+    int close_rc = gfx2_draw_close(g);
+    if (!rc) rc = close_rc;
     api->kprintf(ATTR, "gfx2_i3 %s rc=%d\n", rc ? "FAIL" : "PASS", rc);
     return rc ? 1 : 0;
 }

@@ -1,5 +1,6 @@
 /* I1 guest acceptance: mappings, audit while locked and real exec teardown. */
 #include "os32api.h"
+#include "os32_gfx2_draw.h"
 #include "memmap.h"
 #include "../../sys/include/gfx_measure_wire.h"
 #include <string.h>
@@ -21,7 +22,9 @@ int main(int argc, char **argv, KernelAPI *api)
         api->kprintf(ATTR, "gfx2_i1 child %s rc=%d\n", rc ? "FAIL" : "PASS", rc);
         return rc;
     }
-    api->gfx_init();
+    GX *g;
+    int enter = gfx2_draw_enter(0, &g);
+    if (enter) return failed(api, "enter", enter);
     rc = exercise(api, 0);
     if (!rc) rc = child(api, CHILD); /* warm loader/accounting before baseline */
     if (!rc) {
@@ -44,7 +47,8 @@ int main(int argc, char **argv, KernelAPI *api)
                      before.audit_fail, after.audit_fail);
         rc = failed(api, "parent-accounting", 1);
     }
-    api->gfx_shutdown();
+    int close_rc = gfx2_draw_close(g);
+    if (!rc) rc = close_rc;
     api->kprintf(ATTR, "gfx2_i1 %s rc=%d\n", rc ? "FAIL" : "PASS", rc);
     return rc ? 1 : 0;
 }

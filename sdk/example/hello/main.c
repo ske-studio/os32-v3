@@ -6,7 +6,7 @@
 /*      make OS32_SDK=$(pwd)/os32-sdk-39                                    */
 /* ======================================================================== */
 #include "os32api.h"
-#include "libos32gfx.h"
+#include "os32_gfx2_draw.h"
 
 /* main() はソース中の最初の関数でなければならない (crt0 が先頭へ飛ぶ) */
 void main(int argc, char **argv, KernelAPI *api)
@@ -17,18 +17,19 @@ void main(int argc, char **argv, KernelAPI *api)
 
     api->kprintf(KLOG_ATTR, "hello3p: start\n");
 
-    libos32gfx_init(api);
+    GX *g;
+    GXSurface *screen;
+    if (gfx2_draw_enter(0, &g)) return;
+    if (gfx2_draw_screen(g, &screen)) goto close;
     api->kprintf(KLOG_ATTR, "hello3p: gfx ready\n");
 
-    gfx_clear(0);
+    if (gfx2_draw_fill(screen, (GXRect){0, 0, 640, 480}, (GXColor){GX_COLOR_INDEX, 0}))
+        goto close;
     for (i = 0; i < 16; i++) {
-        gfx_fill_rect(40 + i * 34, 160, 30, 80, (u8)i);
+        if (gfx2_draw_fill(screen, (GXRect){40 + i * 34, 160, 30, 80},
+                           (GXColor){GX_COLOR_INDEX, i})) goto close;
     }
-
-    /* gfx_present() はダーティ矩形を登録するだけ。
-       実際に VRAM へ転送するのは KAPI の gfx_present_dirty()。 */
-    gfx_present();
-    api->gfx_present_dirty();
+    if (gfx2_draw_present(g, NULL)) goto close;
     api->kprintf(KLOG_ATTR, "hello3p: presented\n");
 
     /* 5 秒表示を保持 (ジフィ 100Hz) */
@@ -37,6 +38,7 @@ void main(int argc, char **argv, KernelAPI *api)
         /* 保持 */
     }
 
-    libos32gfx_shutdown();
+close:
+    gfx2_draw_close(g);
     api->kprintf(KLOG_ATTR, "hello3p: done\n");
 }

@@ -1,23 +1,27 @@
 /* HAL v2 real-hardware acceptance. Run from CUI. */
 #include "os32api.h"
+#include "os32_gfx2_draw.h"
 #define ATTR 7
 #define WAIT_MS 1000u
-static int exercise(KernelAPI *api, u32 a, GFX2_AdapterInfo *info);
+static int exercise(KernelAPI *api, u32 a, GFX2_AdapterInfo *info, GX **gx);
 static int fail(KernelAPI *api, const char *stage, int rc);
 int main(int argc, char **argv, KernelAPI *api)
 {
     int result = 1, n; (void)argc; (void)argv;
-    api->gfx_init(); n = api->gfx2_adapter_count();
+    GX *g;
+    int enter = gfx2_draw_enter(0, &g);
+    if (enter) return fail(api, "enter", enter);
+    n = api->gfx2_adapter_count();
     for (int i = 0; i < n; i++) {
         GFX2_AdapterInfo info;
         if (api->gfx2_adapter_info(i, &info)) { fail(api, "adapter", i); break; }
         if (!(info.flags & GFX2_AF_ACTIVE)) continue;
         if (info.backend_kind != OS32_SURFACE_GEFORCE && info.backend_kind != OS32_SURFACE_TRIDENT) {
             api->kprintf(ATTR, "gfx2_rh SKIP backend=%u\n", info.backend_kind); result = 0;
-        } else result = exercise(api, i, &info);
+        } else result = exercise(api, i, &info, &g);
         break;
     }
-    api->gfx_shutdown();
+    if (g && gfx2_draw_close(g)) result = 1;
     api->kprintf(ATTR, "gfx2_rh %s rc=%d\n", result ? "FAIL" : "PASS", result);
     return result;
 }
@@ -78,7 +82,7 @@ static const struct { u8 op,rop,flags,fmt,pool,expected_gf,expected_tr; } check_
             {6,0,0,1,2,1,1},{5,0,0,1,1,2,1},{5,0,0,1,2,1,1},
             {9,0,0,1,1,0,1},{7,0,0,1,1,0,1},{8,0,0,1,1,0,1}
         };
-static int exercise(KernelAPI *api, u32 a, GFX2_AdapterInfo *info)
+static int exercise(KernelAPI *api, u32 a, GFX2_AdapterInfo *info, GX **gx)
 {
     int rc=0, result=1, gf=info->backend_kind==OS32_SURFACE_GEFORCE;
     u32 gen=0, oldgen, ids[4]={0}, token=0, fence=0, done, how;
@@ -243,7 +247,11 @@ static int exercise(KernelAPI *api, u32 a, GFX2_AdapterInfo *info)
         if (gf) { u32 ticks=api->get_tick()-start; api->kprintf(ATTR,"gfx2_rh vblank n=16 ticks=%u us_per=%u seen_delta=%u\n",ticks,ticks*10000/16,seen-first); }
         CALL("display-unlease",api->surface_unlease(token)); token=0;
     }
-    oldgen=gen; api->gfx_shutdown(); api->gfx_init();
+    oldgen=gen;
+    rc = gfx2_draw_close(*gx);
+    *gx = NULL;
+    if (rc) { result = fail(api, "close", rc); goto out; }
+    CALL("reinit-enter", gfx2_draw_enter(0, gx));
     {
         int found=-1, n=api->gfx2_adapter_count(); GFX2_AdapterInfo next;
         for (int i=0;i<n;i++) { CALL("reinit-info",api->gfx2_adapter_info(i,&next)); if (next.flags&GFX2_AF_ACTIVE) { found=i; break; } }
