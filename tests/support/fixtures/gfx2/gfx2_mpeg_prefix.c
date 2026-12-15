@@ -169,7 +169,7 @@ static int mpeg_prefix(void)
     if (open_wm() || setup_device(&a, dst, src)) return 3;
     int rc = sequence(a, dst, src, false);
     if (!rc) rc = sequence(a, dst, src, true);
-    if (!rc) rc = sdk_prefix(a,src[0]);
+    if (!rc) rc = sdk_prefix(a,src[0],dst);
     if (!rc) rc = sdk_drawing(a,dst[0]);
     if (!rc) rc = sdk_errors(a,dst[0]);
     if (!rc) rc = planar_submission();

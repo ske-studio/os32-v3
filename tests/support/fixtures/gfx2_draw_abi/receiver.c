@@ -291,6 +291,34 @@ int gfx2_video_blit(GX *g, GXSurface *dst, const GFX2_VideoBlitArgs *args)
            args == (const GFX2_VideoBlitArgs *)0x5500 ? -34 : 1;
 }
 
+#ifdef MPEG_CORE_PROBE
+#include "userland/lib/gfx/v2/mpeg_int.h"
+
+static int mpeg_core(void)
+{
+    static const short ac[64] = {[1]=-65};
+    static const short expected[] = {-11,-10,-6,-2,2,6,10,11};
+    short out[64];
+    mpeg_idct(ac, out);
+    for (int i = 0; i < 64; ++i)
+        if (out[i] != expected[i % 8]) return 11;
+
+    static const Block level = {.scale=16, .coeff={1,-4}, .matrix={[0 ... 63]=16}};
+    mpeg_iq(&level, out);
+    if (out[0] != 1 || out[1] != -64) return 12;
+
+    static const Block frame = {.pred=GFX2_MPEG_PRED_FRAME};
+    static u8 uv[] = {21, 197, 44, 138};
+    static struct mpeg_plan plan = {
+        .cmd=&frame, .rows=8,
+        .part={{.count=1, .tap={{.src={uv,4,2,1,2,0}}}}}
+    };
+    if (mpeg_predict(&plan, 1, 0) != 44) return 13;
+    plan.part[0].tap[0].src.byte = 1;
+    return mpeg_predict(&plan, 1, 0) == 138 ? 0 : 14;
+}
+#endif
+
 int probe(void)
 {
     static const WmGfx from_c = { .version = 1, .size = sizeof(WmGfx), .copy_window = c_copy };
@@ -300,6 +328,10 @@ int probe(void)
     if (from_rust.copy_window(59, r, -67, 73) != -11) return 1;
     if (rust_fill(0, r, c) != -17) return 2;
     if (rust_extended(&composite.h) != -29) return 9;
+#ifdef MPEG_CORE_PROBE
+    int rc = mpeg_core();
+    if (rc) return rc;
+#endif
     if (rust_video()) return 10;
     return rust_call(&from_c);
 }

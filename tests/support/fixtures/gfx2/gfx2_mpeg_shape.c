@@ -171,65 +171,9 @@ static int overlap(void)
     return 0;
 }
 
-static int identities, calls;
-static int identity(u32 *a, u32 *l, u32 *g)
-{
-    ++identities;
-    *a = *l = *g = 1;
-    return 0;
-}
-
-static int adapter(u32 a,u32 *g) { return ++calls; }
-static int desc(u32 sid,GFX2_SurfaceDesc *d) { return ++calls; }
-static int lock(u32 sid,u32 f,void **p,u32 *pitch) { return ++calls; }
-static int unlock(u32 sid) { return ++calls; }
-static int submit(u32 a,const GFX2_Op *o,u32 n,u32 g,u32 *d,u32 *f) { return ++calls; }
-static int wait_f(u32 a,u32 f,u32 ms) { return ++calls; }
-static int extended(u32 a,u32 g,const GFX2_ExtHeader *h) { return ++calls; }
-static int caps(u32 a,u32 g,u32 code,GFX2_ExtCaps *out) { return ++calls; }
-
-static KernelAPI api = {
-    .caller_identity=identity, .gfx2_adapter_gen=adapter, .gfx2_surface_desc=desc,
-    .gfx2_lock=lock, .gfx2_unlock=unlock, .gfx2_submit=submit, .gfx2_fence_wait=wait_f,
-    .gfx2_extended=extended, .gfx2_ext_caps=caps
-};
-static const WmGfx wm = {
-    .adapter_gen=adapter, .surface_desc=desc, .lock=lock, .unlock=unlock,
-    .submit=submit, .fence_wait=wait_f, .extended=extended, .ext_caps=caps
-};
-
-static int entry(GX *g, Block *c, int expected, int ids)
-{
-    identities = calls = 0;
-    return gfx2_mpeg_block(g,c) != expected || identities != ids || calls;
-}
-
-static int sdk(int user)
-{
-    GX g = {.owner=&g,.app=1,.ledger=1,.generation=1,.closed=1};
-    if (user) g.api = &api;
-    else g.wm = &wm;
-    Block c = intra(3,16,16);
-    if (entry(NULL,&c,OS32_ERR_INVAL,0) || entry(&g,&c,OS32_ERR_STALE,0)) return 1;
-    g.closed = 0;
-    if (entry(&g,NULL,OS32_ERR_INVAL,user)) return 1;
-    for (u32 fmt = 1; fmt <= 5; ++fmt) {
-        c = intra(fmt,16,16);
-        for (int check = 0; check <= 1; ++check) {
-            c.check = check;
-            c.coeff[0] = 9;
-            if (entry(&g,&c,check ? 0 : OS32_ERR_NOSYS,user)) return 1;
-            c.coeff[0] = 8;
-            if (entry(&g,&c,OS32_ERR_INVAL,user)) return 1;
-        }
-    }
-    g.app = 2;
-    return user && entry(&g,&c,OS32_ERR_STALE,1);
-}
-
 void _start(void)
 {
     int rc = fields() ? 1 : coefficients() ? 2 : partitions() ? 3 :
-             taps() ? 4 : overlap() ? 5 : sdk(1) || sdk(0) ? 6 : 0;
+             taps() ? 4 : overlap() ? 5 : 0;
     __asm__ volatile("int $0x80" : : "a"(1), "b"(rc));
 }

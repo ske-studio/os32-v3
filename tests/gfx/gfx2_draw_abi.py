@@ -500,7 +500,9 @@ def verify(config, media_dir=None, *, mut_target=None):
         if key is not None:
             guard(lambda: completed(dest, key, marker, rust))
         flags = ["-mcpu=750", "-mhard-float", "-mcall-sysv", "-mno-eabi", "-msdata=none", "-D__PPC__"] if ppc else ["-march=i386"]
-        subprocess.run([cc, *flags, "-Os", "-std=gnu89", "-ffreestanding", "-nostdlib",
+        subprocess.run([cc, *flags, "-Os", "-std=gnu11", "-ffreestanding", "-nostdlib",
+                        "-I.", "-DMPEG_CORE_PROBE",
+                        *[f"userland/lib/gfx/v2/mpeg_{unit}.c" for unit in ("iq", "idct", "predict")],
                         "-Wl,--gc-sections", "-Wl,-e,_start", "-Isys/include", "-Isdk/include/os32",
                         "-Isys/kern/exec", ROOT / "tests/support/fixtures/input_policy/entry.S",
                         FIXTURE / "receiver.c", rust, "-lgcc", "-o", work / "probe"], cwd=ROOT, check=True)

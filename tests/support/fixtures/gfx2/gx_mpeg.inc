@@ -141,7 +141,7 @@ static KernelAPI sdk_api = {
 };
 KernelAPI *kapi = &sdk_api;
 
-static int sdk_prefix(struct gfx2_adapter *a,u32 sid)
+static int sdk_prefix(struct gfx2_adapter *a,u32 sid,const u32 dst[3])
 {
     GX *owner, *borrow;
     GXSurface *screen;
@@ -163,26 +163,28 @@ static int sdk_prefix(struct gfx2_adapter *a,u32 sid)
     if (gfx2_draw_flush(owner) || emitted != FULL_BATCH+1 || kicks != 2) return 24;
     GFX2_MpegBlock cmd = {
         .h={GFX2_EXT_MPEG_BLOCK, sizeof(cmd)},
-        .dst={.fmt=3,.w=16,.h=16,.p={{1,1},{2,1},{3,1}}},
-        .src={{.fmt=3,.w=16,.h=16,.p={{4,1},{5,1},{6,1}}}},
-        .pred=GFX2_MPEG_PRED_FRAME, .stage=GFX2_MPEG_STAGE_ZERO,
-        .tap={{{.ref=1}}}
+        .dst={.fmt=3,.w=2,.h=2}, .stage=GFX2_MPEG_STAGE_DEQUANT, .coeff={81}
     };
-    u32 submits=sdk_submits, waited=sdk_wait_calls, ids=sdk_identities;
-    if (gfx2_mpeg_block(borrow,&cmd)!=OS32_ERR_NOSYS ||
-        sdk_submits!=submits || sdk_wait_calls!=waited || sdk_identities!=ids+1)
-        return 55;
-    u32 saved, calls=sdk_identities, nw=sdk_wait_calls;
-    if (gx_flush_prior(borrow,a->index,a->gen,&saved) || saved != marked || !saved ||
-        gx_wait_prior(borrow,a->index,a->gen,saved) ||
-        sdk_identities!=calls+2 || sdk_wait_calls!=nw+1 ||
+    for (int i=0; i<3; ++i) {
+        GFX2_SurfaceDesc d;
+        if (gfx2_surface_desc(dst[i],&d)) return 55;
+        cmd.dst.p[i]=(GFX2_VideoRef){dst[i],d.gen};
+    }
+    u32 saved, calls=sdk_identities, nw=sdk_wait_calls, submits=sdk_submits;
+    if (gx_flush_prior(borrow,a->index,a->gen,&saved) || saved != marked || !saved)
+        return 25;
+    int lookup;
+    struct gfx2_surf *plane=gfx2_surf_get(dst[0],app.owner,&lookup);
+    if (gfx2_mpeg_block(borrow,&cmd) || !plane || plane->kva[0]!=10 ||
+        sdk_submits!=submits || sdk_wait_calls!=nw+1) return 55;
+    if (sdk_identities!=calls+3 ||
         sdk_waited != marked || sdk_wait_adapter != a->index || waits ||
         emitted != FULL_BATCH+1 || kicks != 2) return 25;
     if (gx_flush_prior(owner,a->index,a->gen,&saved) || saved ||
         gx_flush_prior(owner,a->index,a->gen+1,&saved)!=OS32_ERR_STALE ||
         gx_wait_prior(borrow,a->index+1,a->gen,0)!=OS32_ERR_STALE ||
         gx_wait_prior(borrow,a->index,a->gen,marked)!=OS32_ERR_STALE ||
-        sdk_identities!=calls+6 || sdk_wait_calls!=nw+1) return 25;
+        sdk_identities!=calls+7 || sdk_wait_calls!=nw+1) return 25;
     return gfx2_draw_close(borrow) || gfx2_draw_close(owner) ? 25 : 0;
 }
 
