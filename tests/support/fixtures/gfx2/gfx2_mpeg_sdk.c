@@ -424,7 +424,11 @@ static int create(u32 a,u16 w,u16 h,u8 fmt,u8 pool,u8 use,u32 *sid)
 static int diag_lock(u32 sid,u32 flags,void **va,u32 *pitch)
 {
     if (item==HALF_PEL && fault==4 && sid==8 && !flags) return OS32_ERR_NOSPC;
-    if (sid==2 && flags==GFX2_LOCK_READONLY) ++readback;
+    if (sid>=2 && sid<=4 && flags==GFX2_LOCK_READONLY) {
+        int bit=1<<(sid-2);
+        if (readback & bit) bad=1;
+        readback|=bit;
+    }
     return lock(sid,flags,va,pitch);
 }
 static int release(u32 a,u32 ag,u32 sid,u32 sg,u32 *gone)
@@ -433,7 +437,8 @@ static int release(u32 a,u32 ag,u32 sid,u32 sg,u32 *gone)
     *gone=1;
     if (--top==1) {
         int failed=item==HALF_PEL && fault>=3;
-        if (readback!=!failed || calls!=(failed ? 0 : item==INTER ? 4 : 2)) bad=1;
+        int expected=failed ? 0 : item==YUV422 ? 1 : item==CB_NV12 ? 3 : 7;
+        if (readback!=expected || calls!=(failed ? 0 : item==INTER ? 4 : 2)) bad=1;
         ++item;
         readback=calls=0;
     }

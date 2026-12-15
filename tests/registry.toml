@@ -17389,7 +17389,7 @@ sources = [
   "userland/lib/gfx/v2/video_frame.c", "userland/lib/gfx/v2/video_draw.c",
   "userland/lib/gfx/v2/surface.c", "userland/lib/gfx/v2/transfer.c", "userland/lib/gfx/v2/color.c",
   "userland/lib/gfx/v2/mpeg_iq.c", "userland/lib/gfx/v2/mpeg_idct.c", "userland/lib/gfx/v2/mpeg_predict.c",
-  "build/config.mk", "lib/gfx2_video.h", "tests/support/fixtures/gfx2/gx_heap.c",
+  "build/config.mk", "lib/gfx2_pixel.h", "lib/gfx2_video.h", "tests/support/fixtures/gfx2/gx_heap.c",
   "userland/lib/gfx/v2/queue.c",
   "sdk/include/os32/os32_generations.h",
   "sdk/include/os32/os32_gfx2.h",
@@ -17431,6 +17431,7 @@ gates = ["push", "main"]
 mutations = [
   { id = "gfx2_mpeg_diag_pixel", config = "pc98", when = "after_build", replace = "userland/system/gfxdiag_mpeg.h", old = "89,90,94,98", new = "88,90,94,98", fail = "FAIL diagnostic" },
   { id = "gfx2_mpeg_diag_read", config = "pc98", when = "after_build", replace = "userland/system/gfxdiag_mpeg.h", old = "if (mpeg_planes(i, 0,", new = "if (0 && mpeg_planes(i, 0,", fail = "FAIL diagnostic" },
+  { id = "gfx2_mpeg_diag_chroma", config = "pc98", when = "after_build", replace = "userland/system/gfxdiag_mpeg.h", old = "p < 3 && frame->p[p].sid", new = "p < (verify ? 1 : 3) && frame->p[p].sid", fail = "FAIL diagnostic" },
   { id = "gfx2_mpeg_pending", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "int rc = gx_sync(g);", new = "int rc = c->stage == GFX2_MPEG_STAGE_ZERO ? 0 : gx_sync(g);", fail = "FAIL pending" },
   { id = "gfx2_mpeg_abort_retry", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/queue.c", old = "if (rc != OS32_ERR_NOSYS || done >= n) break;", new = "if (rc || done >= n) break;", fail = "FAIL retry" },
   { id = "gfx2_mpeg_unresolved", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "gx_sync(g);\n    if (rc) return rc;", new = "gx_sync(g);\n    if (rc && rc != OS32_ERR_NOSYS) return rc;", fail = "FAIL unresolved" },
@@ -25967,6 +25968,7 @@ sources = [
   "sdk/include/os32/os32_kbd_policy.h",
   "sdk/include/os32/os32_kapi_generated.h",
   "sdk/include/os32/os32_gfx2_draw.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
   "sdk/mkos32x.py", "sdk/os32x_hdr.py", "sdk/os32_generations.py",
   "tools/gen_deploy_set.py", "tests/support/media.py",
 ]
