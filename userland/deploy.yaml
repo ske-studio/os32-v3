@@ -401,6 +401,9 @@ filesystem:
     - host: userland/diag/math_test.bin
       guest: /usr/bin/
       tags: [test]
+    - host: userland/diag/in2_test.bin
+      guest: /usr/bin/
+      tags: [programs]
     - host: userland/diag/input_test.bin
       guest: /usr/bin/
       tags: [test]

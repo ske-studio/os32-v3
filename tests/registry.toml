@@ -16635,6 +16635,8 @@ expect = "MS-GIPUSB §3.1.5.4 と §3.1.5.6.1、espp の電文例に基づき Po
 limits = "USB 転送と上位層を代役にする。機器の応答と実ロードは対象外"
 gates = ["push", "main"]
 mutations = [
+    { id = "keep_requests", config = "pc98", when = "after_build", replace = "sys/dev/usb/xgip_pad.c", old = "p->pending = p->led = p->ack = p->power = 0;", new = "p->pending = p->led = 0;", fail = "xgip assertion 76 failed" },
+    { id = "resume_before_start", config = "pc98", when = "after_build", replace = "sys/dev/usb/xgip_pad.c", old = "    if (usb_xfer_start(out) < 0) return;\n    p->sending = 1;\n    *request = 0;\n    if (seq && ++(*seq) == 0) *seq = 1;\n    if ((request == &p->ack || request == &p->power) && !p->power)\n        xgip_scan(p);", new = "    p->sending = 1;\n    *request = 0;\n    if (seq && ++(*seq) == 0) *seq = 1;\n    if ((request == &p->ack || request == &p->power) && !p->power)\n        xgip_scan(p);\n    if (usb_xfer_start(out) < 0) return;", fail = "xgip assertion 74 failed" },
     { id = "extra_pid", config = "pc98", when = "after_build", replace = "sys/dev/usb/xgip_pad.c", old = "xgip_le16(d->ddesc + 10) != 0x02d1", new = "(xgip_le16(d->ddesc + 10) != 0x02d1 && xgip_le16(d->ddesc + 10) != 0x02ea)", fail = "xgip assertion 47 failed" },
     { id = "small_ep", config = "pc98", when = "after_build", replace = "sys/dev/usb/xgip_pad.c", old = "xgip_le16(p + 4) == 64", new = "xgip_le16(p + 4) >= 32", fail = "xgip assertion 48 failed" },
     { id = "map_nomem", config = "pc98", when = "after_build", replace = "sys/dev/usb/xgip_pad.c", old = "rc == -USB_E_BUSY ?", new = "rc == -USB_E_BUSY || rc == -USB_E_NOMEM ?", fail = "xgip assertion 38 failed" },
@@ -16694,3 +16696,21 @@ limits = "偽音源を使う。実音源と全 mode は両機種の手動受入"
 gates = ["push", "main"]
 mutations = [
  { id = "snd_owner_exit", config = "powermac", when = "after_build", replace = "sys/kern/exec/exec_finish.inc", old = "    exec_host_owner_exit(id);", new = "    /* omit host reclaim */", fail = "missing exit OPEN RELEASE" }]
+
+[[check]]
+id = "in2_diag_host"
+x86_seconds = { pc98 = 40 }
+spec = { path = "docs/decisions/sound/AV_HAL_DESIGN.md", section = "5-1. ゲームパッド (XInput の形、I1・I7)" }
+subsystem = "input"
+level = "L1"
+sources = ["make:all", "build/app.conf", "build/packages.yaml", "build/programs.mk", "userland/deploy.yaml", "tools/mkpkg.py", "userland/diag/in2_test.c", "sdk/include/os32/os32api.h", "sdk/include/os32/os32_in2.h", "sdk/include/os32/os32_kapi_generated.h", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/input_policy/in2_diag.c"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "P2e 診断の 4 枠、抜去時の離しと dev、入力中の poll、十進境界と 127 B、拒否文言、振動と子の返値、通常終了、NORMAL のみに同一バイナリ 1 本を照合"
+limits = "KAPI は代役。実機の振動と画面は手動受入"
+gates = ["push", "main"]
+mutations = [
+    { id = "allow_65536", config = "pc98", when = "after_build", replace = "userland/diag/in2_test.c", old = "int left = decimal(word(&line), 65535);", new = "int left = decimal(word(&line), 65536);", fail = "in2 diagnostic script" },
+    { id = "lose_release", config = "pc98", when = "after_build", replace = "userland/diag/in2_test.c", old = "e->dev, e->type", new = "0, e->type", fail = "in2 diagnostic script" },
+]

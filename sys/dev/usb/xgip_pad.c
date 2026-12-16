@@ -2,7 +2,7 @@
  * 3.1.5.5.5-7, 3.1.5.6.1 and 3.1.5.6.1.1.
  * esp-cpp/espp 949952d20649cd5f0b6ee338153e7929004e5760 (MIT),
  * components/xbox_host/include/gip.hpp:48-59,69-126,138-196 and
- * components/xbox_host/src/xbox_host.cpp:73-81,417-427,578-590.
+ * components/xbox_host/src/xbox_host.cpp:73-81,417-427,578-590,606-614.
  */
 #include "types.h"
 #include "kstring.h"

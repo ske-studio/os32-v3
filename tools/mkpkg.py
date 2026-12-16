@@ -386,7 +386,7 @@ def build_from_yaml(yaml_paths, output_dir, base_dir):
 
 # PKG のベース名の上限。ISO 9660 の 8.3 に収め、分割の連番 1 桁を足せるように
 PKG_BASE_NAME_MAX = 7
-# userland/tests/ 由来の行は DEBUG へ (試験バイナリが NORMAL に混ざらないように)
+# userland/diag/ の試験は DEBUG へ。実機で使うパッド診断だけ NORMAL に収録。
 TEST_HOST_PREFIX = 'userland/diag/'
 TEST_TAG = 'test'
 
@@ -445,7 +445,8 @@ def plan_packages(plan, base_dir, manifest=None):
     for e in manifest['filesystem']['files']:
         where = f"{e.get('_manifest', '?')}: {e['host']}"
         tags = e.get('tags') or []
-        if e['host'].startswith(TEST_HOST_PREFIX) and TEST_TAG not in tags:
+        normal_diag = e['host'] == 'userland/diag/in2_test.bin' and tags == ['programs']
+        if e['host'].startswith(TEST_HOST_PREFIX) and TEST_TAG not in tags and not normal_diag:
             problems.append(f"{where}: {TEST_HOST_PREFIX} 由来なのにタグが "
                             f"{tags} ({TEST_TAG!r} にすること)")
         targets = sorted({tag_to_pkg[t] for t in tags if t in tag_to_pkg})

@@ -138,6 +138,7 @@ int in2_pad_attach(u8 dev, const IN2_PadCaps *caps,
 
 static int starts, armed, busy, length, reports;
 static IN2_Gamepad state;
+static int in_starts, ack_in, ack_reports;
 
 void in2_pad_report_native(int slot, const IN2_Gamepad *g)
 {
@@ -152,6 +153,7 @@ int usb_xfer_start(struct usb_xfer *x)
     ++starts;
     if (x == &storage.in) {
         bad |= armed || x->len != 64 || !x->short_ok;
+        ++in_starts;
         armed = 1;
         return failure == 6 ? -USB_E_CTX : 0;
     }
@@ -159,6 +161,10 @@ int usb_xfer_start(struct usb_xfer *x)
     busy = 1;
     length = x->len;
     kmemcpy(sent, x->buf.va, length);
+    if (sent[0] == 1) {
+        ack_in = in_starts;
+        ack_reports = reports;
+    }
     return failure == 7 ? -USB_E_BUSY : 0;
 }
 
@@ -242,7 +248,9 @@ static int stream(struct usb_dev *d, struct usb_iface *f)
     kmemcpy(rx + 5, input, 18);
     receive(23);
     if (armed || reports != 4) return 65;
+    int held = in_starts;
     SEND(reply, 66);
+    if (ack_reports != 4 || ack_in != held || in_starts != held + 1) return 74;
     if (!armed || reports != 5) return 67;
     finish();
     kmemcpy(rx, input, 18);
@@ -267,6 +275,11 @@ static int stream(struct usb_dev *d, struct usb_iface *f)
     }
 #undef SEND
     c->tick(d, f, 0);
+    /* Detach with both ACK and repeat Power still queued. */
+    kmemcpy(rx, hello, 32);
+    rx[1] = 0x30;
+    receive(32);
+    if (armed || !storage.ack || !storage.power) return 75;
     return busy || bad ? 73 : 0;
 }
 
@@ -364,12 +377,13 @@ static int lifecycle(void)
                 if (step != 12 || freed) return 41;
             }
             vibrate(target, 12, 34);
-            int before = starts;
+            int before = starts, notified = reports;
             c->detach(&d, &f);
+            if (storage.ack || storage.power) return 76;
             storage.in.done(&storage.in);
             storage.out.done(&storage.out);
             c->tick(&d, &f, 0);
-            if (starts != before || storage.pending) return 40;
+            if (starts != before || reports != notified || storage.pending) return 40;
         }
         if (bad || step != order[failure] || freed) return 42;
         c->release(&d, &f);
