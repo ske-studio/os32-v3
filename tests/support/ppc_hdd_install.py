@@ -3,7 +3,9 @@ from pathlib import Path
 import hashlib
 import re
 import struct
+import subprocess
 import sys
+import tempfile
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -247,7 +249,20 @@ def diagnose_firmware(cpu, machine, directory, drive, product):
         vm.wait(stopped)
 
 
-def product_shell(cpu, machine, directory, drive, product, motd):
+def installed_sound(disk, product):
+    # installed() has checked the APM and the ext2 start at LBA 16448.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / "root.ext2"
+        with disk.open("rb") as image:
+            image.seek(16448 * 512)
+            root.write_bytes(image.read())
+        for name in ("/sys/lib/libos32snd.shlib", "/usr/bin/sndl_test.bin"):
+            data = subprocess.check_output(["debugfs", "-R", "cat " + name, root])
+            if not data or data != (product / "user" / Path(name).name).read_bytes():
+                raise Failure("installed file differs: " + name)
+
+
+def product_shell(cpu, machine, directory, drive, product, motd, *, sound=False):
     start = time.monotonic()
     deadline = start + 150
     devices = [*drive, "-nic", "none", "-usb", "-device", "usb-kbd"]
@@ -289,6 +304,17 @@ def product_shell(cpu, machine, directory, drive, product, motd):
                 raise Failure("installed /etc/motd differs from product")
             if label == "hd0" and "umount: /hd0: not mounted" not in output:
                 raise Failure("unexpected second /hd0 mount")
+        if sound:
+            vm.keys("sndl", deadline)
+            vm.key("tab", (), deadline)
+            vm.key("backspace", (), deadline)
+            echo = PROMPT + " sndl_test"
+            observe(vm, "sndl-input", lambda s: s.endswith(echo))
+            vm.keys("\n", deadline)
+            display = observe(vm, "sndl", lambda s: echo + "\n" in s and s.endswith(PROMPT))
+            if display.rsplit(echo + "\n", 1)[1].removesuffix(PROMPT).strip() != "sndl_test PASS":
+                raise Failure("sndl_test output: " + display[-240:])
+            exit_status(vm, None, 0)
         elapsed(cpu, "ver/ls/motd/umount", start)
 
 
@@ -315,7 +341,7 @@ def disk_drive(disk):
     return ["-drive", f"file={disk},format=raw,if=ide,index=0"]
 
 
-def verify_disk(config, cpu, machine, disk, directory):
+def verify_disk(config, cpu, machine, disk, directory, *, sound=False):
     start = time.monotonic()
     product = ppc_output(config)
     root = product / "root.iso"
@@ -323,11 +349,13 @@ def verify_disk(config, cpu, machine, disk, directory):
     if not motd:
         raise Failure("empty reference /etc/motd")
     plan_fields = installed(disk)
+    if sound:
+        installed_sound(disk, product)
     print(cpu, "installed plan offsets", plan_fields, flush=True)
     elapsed(cpu, "APM/HFS/ext2/ELF comparison", start)
     drive = disk_drive(disk)
     try:
-        product_shell(cpu, machine, directory / "hdd", drive, product, motd)
+        product_shell(cpu, machine, directory / "hdd", drive, product, motd, sound=sound)
     except FirmwareTimeout:
         start = time.monotonic()
         try:

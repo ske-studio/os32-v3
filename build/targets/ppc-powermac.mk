@@ -45,6 +45,9 @@ KB_MUCOM_PORT_NOTICE := lib/mucom88/README.OS32
 endif
 ROOT_BINS = $(strip $(KB_ROOT_BINS) $(KB_GUI_BINS) $(KB_MUCOM_BIN) $(KB_GFXDIAG_BIN))
 KB_INSTALLERS := $(if $(filter 1,$(FEATURE_IDE)),$(addprefix $(KB_SH_OUT)/,install.bin cdinst.bin))
+ifeq ($(IMAGE),powermac)
+KB_SND_BINS := $(addprefix $(KB_SH_OUT)/,libos32snd.shlib sndl_test.bin)
+endif
 KB_ROOT_SHELL = $(KB_SH_OUT)/shell.bin
 ROOT_OBJCOPY := $(KB_OBJCOPY)
 ROOT_ELF_FORMAT := elf32-powerpc
@@ -442,12 +445,13 @@ endif
 # 替えて同じ Makefile を呼ぶ (呼ばれた側は置き場が一致するので、そのまま組む)。
 .PHONY: kb-user
 ifeq ($(KB_SH_OUT),$(PPC_USER_OUT))
-kb-user: $(ROOT_BINS) $(KB_ROOT_SHELL) $(KB_INSTALLERS)
+kb-user: $(ROOT_BINS) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_SND_BINS)
 else
 kb-user:
-	$(MAKE) ARCH=ppc PLATFORM=powermac IMAGE=$(IMAGE) PPC_USER_OUT=$(KB_SH_OUT) $(ROOT_BINS) $(KB_ROOT_SHELL) $(KB_INSTALLERS)
+	$(MAKE) ARCH=ppc PLATFORM=powermac IMAGE=$(IMAGE) PPC_USER_OUT=$(KB_SH_OUT) $(ROOT_BINS) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_SND_BINS)
 
-$(ROOT_BINS) $(KB_ROOT_SHELL) $(KB_INSTALLERS): kb-user
+# 並列時も再帰 make が更新した実ファイルの時刻を親で読み直す。
+$(ROOT_BINS) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_SND_BINS): kb-user ;
 endif
 
 ifeq ($(IMAGE),powermac)

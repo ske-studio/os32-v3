@@ -407,7 +407,9 @@ endef
 
 # --- テストプログラム登録 ---
 
-$(eval $(call DEFINE_TEST,sndl_test,$$(LIBDIR)/libos32sndl.a,,userland/diag))
+$(eval $(call DEFINE_TEST,sndl_test,userland/x86/sndl_fault.o $$(LIBDIR)/libos32sndl.a,,userland/diag))
+userland/x86/sndl_fault.o: userland/x86/sndl_fault.c | $(ABI_CONTRACT_ORDER)
+	$(CC) $(PROGRAM_FLAGS) -c $< -o $@
 userland/diag/sndl_test.o: userland/diag/sndl_midi.inc
 $(eval $(call DEFINE_TEST,mmtimetest,$$(LIBMMTIME_OBJ),$$(INC_libmmtime),userland/diag))
 

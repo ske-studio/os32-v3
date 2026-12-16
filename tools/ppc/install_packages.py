@@ -17,7 +17,7 @@ def build_commit(elf):
     return elf.section_data(section)[start:start + symbol['size']].split(b'\0')[0]
 
 
-def installer_packages(volume_path, root_iso, loader, product, dictionary, kernel, manifest, extra_paths, cd, scratch):
+def installer_packages(volume_path, root_iso, loader, product, dictionary, kernel, manifest, sound, diag, extra_paths, cd, scratch):
     # Both installers consume the same paired distribution. The ELF symbols
     # are translated to offsets in the actual HFS data forks at build time.
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -77,6 +77,10 @@ def installer_packages(volume_path, root_iso, loader, product, dictionary, kerne
         if dest in required and local.stat().st_size == 0:
             raise ValueError(f'empty required product root file: {dest}')
         files.append((dest, local))
+    files.extend([
+        ('/sys/lib/libos32snd.shlib', sound),
+        ('/usr/bin/sndl_test.bin', diag),
+    ])
     desc = cd/'PLAN.BIN'
     crc = zlib.crc32(volume, zlib.crc32(struct.pack('>2I', *offsets)))
     desc.write_bytes(struct.pack('>5I', 0x504d4231, len(volume), crc, *offsets))
@@ -87,10 +91,10 @@ def installer_packages(volume_path, root_iso, loader, product, dictionary, kerne
 
 
 if __name__ == '__main__':
-    volume, root, loader, product, dictionary, kernel, manifest = map(Path, sys.argv[1:8])
+    volume, root, loader, product, dictionary, kernel, manifest, sound, diag = map(Path, sys.argv[1:10])
     with tempfile.TemporaryDirectory(dir=volume.parent) as tmp:
         work = Path(tmp)
-        installer_packages(volume, root, loader, product, dictionary, kernel, manifest, sys.argv[8:],
+        installer_packages(volume, root, loader, product, dictionary, kernel, manifest, sound, diag, sys.argv[10:],
                            work, work/'root')
         for name in ('PLAN.BIN', 'BOOT.PKG', 'MINIMAL.PKG'):
             (work/name).replace(volume.parent/name)

@@ -11,7 +11,7 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.system.ppc_sndl_image import BASE, H, LIB, OUT, PAGE, require
 from tests.support.media import PPC_MAKE, main, make, ppc_output
-from tests.support.ppc_hdd_install import PROMPT, disk_drive, guest, observe
+from tests.support.ppc_hdd_install import PROMPT, disk_drive, exit_status, guest, observe
 from tests.support.ppc_sndl_probe import Ledger, initial_values, injected
 from tests.support.ppc_sndl_root import sound_disk
 
@@ -185,6 +185,7 @@ def exercise(product, directory, image, failure=None):
             display = observe(vm, f"exit{n}", lambda s: s.endswith(PROMPT))
             require(ledger.returned() == original, "original retention")
             require("probe done" in display.rsplit(echo, 1)[1], "stub call")
+            exit_status(vm, None, 0)
 
 
 def verify(config):

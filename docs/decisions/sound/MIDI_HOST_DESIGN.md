@@ -186,13 +186,13 @@ D・E の実装時は §9 の手動受入と別に、新規・変更ファイル
 ## 9　D の診断と手動受入
 - pc98emu の NP21/W から host agent 経由で FluidSynth を鳴らす。実機は個別承認後に Ubuntu ノートを相手に行う。各配備先では段 A の成立を前提とする。
 - NP21/W は同一候補の test タグ入り HDD NHD（userland/deploy.yaml（test タグ））、共有像と /usr/bin/sndl_test.bin、snd.fm=none。WSL supervisor の np21w backend、frame-endpoint 127.0.0.1:8026 に NP2NETSOCK から接続。設定、版、像 hash と音量を保存。
-- 引数なしは従来どおり。MIDI 診断は文字列が正確に `midi 0` または `midi 0 MODE` の場合だけ受理し、MODE は close（省略時も同じ）、reset、exit、stop、fault のいずれか。欠落、0 以外の表記、未知の mode、余分な引数は Host Services を呼ぶ前に `usage: sndl_test midi 0 [close|reset|exit|stop|fault]` を表示し非成功で戻る。
+- 引数なしは S16LE の左右複製を照合して `sndl_test PASS` を表示する。両機種とも正常終了は 0、usage・不在・数値 FAIL は 1。MIDI 診断は文字列が正確に `midi 0` または `midi 0 MODE` の場合だけ受理し、MODE は close（省略時も同じ）、reset、exit、stop、fault のいずれか。欠落、0 以外の表記、未知の mode、余分な引数は Host Services を呼ぶ前に `usage: sndl_test midi 0 [close|reset|exit|stop|fault]` を表示し非成功で戻る。
 - 不在試験は共有像と診断を載せたまま supervisor を `"midi": false` で起動し、Link 接続後に `sndl_test midi 0` を実行。count の 0 では判別せず、最初の `sndl_midi_open(0, &h)` が OS32_ERR_NOSYS の時だけ `MIDI 0 unavailable (Host MIDI)`、他の負値（後続操作を含む）は数値の失敗コードを表示し、ともに非成功で終了する。以下の演奏は MIDI 有効で行う。
 - 既定の close で CC0/32 → program 16、A4 と和音、running status、ペダル保持、bend を実送する。発音は段 A と同じく対象の Pulse 稼働ストリームと FluidSynth のシェル応答で判定する。聴取は受入条件に含めず、必要時だけユーザーに個別に依頼する。
 - 同じ走行の開始から再取得・再発音まで、画面と supervisor ログを操作順に保存する。OPEN 成功ごとに診断が `MIDI 0 OPEN` を出す。発音ごとに stream の世代・子 PID・出力先を控え、同じ Pulse 環境で pactl の既定 sink、sinks、sink-inputs を照会し、子 PID と出力先が一致する非休止ストリームが一つあることとその ID を記録する（tools/host_midi_synth.py の pulse_stream）。発音・消音とも stdout のコマンド復唱から対応する echo 終端の正常応答までを保存する。
 - 各 mode は OPEN 成功 → 発音バッチ完了 → noteoff を送らず音を保持 → 下記操作 → §6 の消音バッチ完了の順で確認する。所有を外す場合は `mute confirmed` も確認し、シェル復帰と消音完了の両方を待って次の `sndl_test midi 0` の OPEN 成功 → 発音バッチ完了を記録する。再取得確認用の演奏は close で終える。
 - close は明示的に閉じ、exit は閉じずに return。reset は消音バッチ完了（mute confirmed は不要）→ 同じ h で再発音完了 → close → 消音完了。通常完了の表示は `MIDI 0 PASS`。exit の回収は復帰後の記録まで含めて判定する。
-- stop は発音後に sys_yield の入力待ちループに入り、初回 yield から戻った時に一度だけ `MIDI 0 WAIT` を出す。印を確認してゲストへ CTRL+STOP を送り、シェル復帰直後の `$?` が 130 であることを記録する。fault は診断内で発音後に `userland/diag/faulttest.c` の #DE 方式（`divl` によるゼロ除算）で例外を起こし、シェル復帰直後の `$?` が 139 であることを記録する。両方とも終了の契機とシェルへの復帰を画面に残し、PASS 表示を求めず外部記録で判定する。
+- stop は発音後に sys_yield の入力待ちループに入り、初回 yield から戻った時に一度だけ `MIDI 0 WAIT` を出す。印を確認してゲストへ CTRL+STOP を送り、シェル復帰直後の `$?` が 130 であることを記録する。fault は両機種とも発音後に `MIDI 0 raising fault` を表示する。段 D の画面照合もこの予告を使う。PC-98 は #DE（`divl` によるゼロ除算）、PowerMac は DSI（main 先頭の読取専用頁への書込み）を起こし、シェル復帰直後の `$?` が 139 であることを記録する。両方とも終了の契機とシェルへの復帰を画面に残し、PASS 表示を求めず外部記録で判定する。
 
 ## 後続 E　PowerMac の設計の欠け
 D 時点の対応表は「Host MIDI 利用不可（sndl 共有像・SDK 未提供）」。以下を別途設計してから E を実装に出す。右欄は推奨案。

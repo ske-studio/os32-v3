@@ -21,7 +21,7 @@ def verify(config):
     DIRECTORY.mkdir(parents=True, exist_ok=True)
     disk = DIRECTORY / "hdd.raw"
     install_disk(config, CPU, MACHINE, disk, DIRECTORY / "fd")
-    verify_disk(config, CPU, MACHINE, disk, DIRECTORY)
+    verify_disk(config, CPU, MACHINE, disk, DIRECTORY, sound=True)
 
 
 if __name__ == "__main__":

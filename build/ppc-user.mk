@@ -36,6 +36,19 @@ PPC_SND_LIB := $(PPC_SND)/libos32snd
 PPC_SND_OBJ := $(addprefix $(PPC_SND)/,header.o mix.o render.o pump.o chip.o midi.o midi_host.o divdi3.o)
 PPC_SND_INTERNAL := sndl_mix_render sndl_mix_finish sndl_mix_played sndl_mix_position
 
+$(PPC_USER_OUT)/libos32snd.shlib: $(PPC_SND_LIB).shlib
+	cp $< $@
+
+$(PPC_USER_OUT)/sndl_test.o: userland/diag/sndl_test.c userland/diag/sndl_midi.inc $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
+	$(CC) $(PPC_USER_FLAGS) -MMD -MP -c $< -o $@
+
+$(PPC_USER_OUT)/sndl_fault.o: userland/ppc/sndl_fault.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
+	$(CC) $(PPC_USER_FLAGS) -MMD -MP -c $< -o $@
+
+-include $(PPC_USER_OUT)/sndl_test.d $(PPC_USER_OUT)/sndl_fault.d
+$(PPC_USER_OUT)/sndl_test.elf: $(PPC_USER_CRT) $(addprefix $(PPC_USER_OUT)/,sndl_test.o sndl_fault.o libos32sndl.a) $(SDK_TARGET_APP_LINK) sdk/link_guard.py sdk/allocator/check_link_target.py $(PPC_USER_NANO) $(PPC_USER_NANO:.a=.json)
+	$(PPC_USER_LINK) -o $@ $(filter %.o %/libos32sndl.a,$^) $(PPC_USER_LIBS)
+
 all: $(PPC_USER_OUT)/libos32sndl.a $(PPC_SND_LIB).shlib
 
 $(PPC_USER_OUT)/libos32sndl.a: $(PPC_USER_OUT)/sndl/stub.o
@@ -183,6 +196,9 @@ PPC_USER_APPS += $(PPC_USER_OUT)/gfxdiag $(PPC_USER_OUT)/gfx2ext $(PPC_USER_OUT)
 $(addsuffix .elf,$(PPC_USER_APPS)): $(PPC_USER_OUT)/%.elf: $(PPC_USER_CRT) $(PPC_USER_OUT)/%.o $(SDK_TARGET_APP_LINK) sdk/link_guard.py sdk/allocator/check_link_target.py $(PPC_USER_NANO) $(PPC_USER_NANO:.a=.json)
 	$(PPC_USER_LINK) -o $@ $(filter %.o,$^) $(filter $(PPC_CLIENT_LIB) $(PPC_GFX2),$^) $(PPC_USER_LIBS)
 
+ifeq ($(IMAGE),powermac)
+PPC_USER_APPS += $(PPC_USER_OUT)/sndl_test
+endif
 PPC_USER_APPS += $(PPC_USER_OUT)/mpegrs
 $(addsuffix .raw,$(PPC_USER_APPS)): $(PPC_USER_OUT)/%.raw: $(PPC_USER_OUT)/%.elf
 	$(OBJCOPY) -O binary $< $@

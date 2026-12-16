@@ -54,3 +54,11 @@ CUI_ONLY と GFX は許し、GUI 共有依存の併記、常駐 shell、compat p
 シェル復帰時に fd が閉じ、原本失敗なら未公開で SHLIB 所有頁数は起動前と同じ、
 私有失敗なら公開済み原本だけを維持し、同じ音アプリを再起動できることを確認する。
 通常終了と失敗のどちらでも終了した AS の所有頁は 0、exec_as_leftover_pages は増えない。
+
+## ppc_sndl_product
+
+PowerMac 製品の HDD 用 MINIMAL.PKG に /sys/lib/libos32snd.shlib と
+/usr/bin/sndl_test.bin を収録する。空の出力先から -j4 で製品 USER を一度だけ呼び、
+共用 CRT と nano の archive・receipt を一度だけ生成する。片方ずつ更新しても
+両方の展開内容が入力と一致すること。7450 の週次導入では ext2 上の両ファイルと
+HDD シェルの引数なし sndl_test の PASS・終了値 0 を確認する。

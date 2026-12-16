@@ -51,13 +51,8 @@ static int midi_test(int argc, char **argv, KernelAPI *api)
     }
 
     if (!strcmp(mode, "fault")) {
-        api->kprintf(7, "MIDI 0 raising #DE\n");
-        __asm__ __volatile__(
-            "movl $1, %%eax\n\t"
-            "xorl %%edx, %%edx\n\t"
-            "xorl %%ecx, %%ecx\n\t"
-            "divl %%ecx"
-            : : : "eax", "ecx", "edx", "cc", "memory");
+        api->kprintf(7, "MIDI 0 raising fault\n");
+        sndl_raise_fault();
         return 1;
     }
     if (strcmp(mode, "exit")) {
