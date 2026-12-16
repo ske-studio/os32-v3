@@ -82,23 +82,21 @@ U65: 毎回は FD・HDD の ver、hsync、selftest、boot.log と PowerMac の�
 
 - **検査体制と文書の変更は、実装より先に main へ入れる** (ユーザー 2026-12-02「検査体制とドキュメントの変更は実装より先にマージするようにしてください。」、DECISIONS U56)。CI・登録・検査の道具・文書の枝 (wt/docs など) が溜まっていたら、実装の候補を作る前にそれだけの候補で取り込む。実装の候補はその後の main から作る (実装の候補に文書の枝を混ぜない)。
 - レビューが「取り込み可」か。要修正なら直してから (軽い指摘は PM が直すか、次の段の依頼に書いて設計票の末尾に「送り項目」として残す)。
-- 作業木に未コミットが無いか (`git -C ~/wt/os32-v3/<名> status --short`)。PM が直したら作業木でコミットしてから merge。
+- 作業木に未コミットが無いか (`git -C ~/wt/os32-v3/<名> status --short`)。PM が直したら作業木でコミットしてから候補を作る。
 - 直しのログは**最後の変更より後**のものだけ合格に数える。PM が直したら、その直しに当たる試験を自分で回す
   (`python3 -B -m tests.infra.ci run --check <id>`、足した・触った検査は `--mutate` 付き)。
 
-## 2. merge
+## 2. 候補の組み立て
+
+移行後は PM が最新の origin/main の完全 SHA を基点に、清潔な detached HEAD の候補作業木を用意する。両クロス環境を設定し、候補ルート、基点の完全 SHA、適用順の `段名=完全SHA`（親が一つのコミットごとに一つ）を渡す。
 
 ```bash
-cd /home/hight/os32-v3
-git switch wt/int-<日付><記号>
-git merge --no-ff -q wt/<名> -m "<段>: <中身> — <書き手> 実装、<レビュアー> レビュー取り込み可
-
-Co-Authored-By: …
-Claude-Session: …"
-git worktree remove --force ~/wt/os32-v3/<名> && git branch -d wt/<名>
+~/os32-tmp/bin/build_candidate.py "$candidate" "$base" "A=$sha_a" "B=$sha_b"
 ```
 
-衝突したら止まって原因を見る (並列の段が同じファイルを触った)。`-X ours/theirs` で潰さない。
+道具は各親との差分から `tests/registry.config_sources.toml` だけを除き、順に `git apply --3way --index` する。競合時は PM が別途解決したコミット列を用意し、同じ基点の清潔な作業木で先頭からやり直す。生成表は手で解決しない。
+
+全段の登録・補足・製品の追加削除を索引で確認し、全生成 1 回の差分を確認する（各回 `yes`）。PM は段・内容・実装者・レビュー結果と Co-Authored-By、Claude-Session を記してコミットする。文書だけでも全件照合・lint・plan が成功した末尾の `SHA OK` の SHA だけを §3 で使う。
 
 ## 3. 検査
 
@@ -110,7 +108,8 @@ GitHub の CI (ユーザー決定 2026-11-05、メインストリームを含む
 | すべての取り込み | 候補 SHA を `wt/int-*` に push し、計画で媒体を作る各機種の今回の起動記録を揃えて `python3 -B tools/ci/land_gate.py <SHA> --evidence <JSON>` の成功を確かめる。 |
 
 - 待ちには上限を付ける。取り込み直しは PARALLEL_BRANCHES §3 の G と M の手順に従う。
-- 並列の枝が先に main に入ったら、main を取り込んで push し直し、CI を通し直す。
+- 並列の枝が先に main に入ったら、新しい基点から §2 の全段を組み直して同じ枝に push し、CI を通し直す。
+- PM は候補作業木で `git push -f origin <SHA>:refs/heads/wt/int-<日付><記号>` を実行する。
 - **候補の枝は流れごとに同じ名前を使い続ける** ([PARALLEL_BRANCHES](../../../docs/tasks/agents/PARALLEL_BRANCHES.md) §1 の 0、ユーザー指示 2026-11-28): 載せ直し・回し直しは同じ枝に force-push し、`wt/int-<日付><記号>` の記号を増やさない。コードの候補の受入中は文書だけを main に入れず、`wt/docs` に溜める。候補の取り込み後、次の候補を作る前にまとめて入れる (§1、U56)。揃った候補は続けて入れ、基点のずれによる回し直しを減らす。
 
 ## 3-1. ゲストの受入と実機は CI の成果物から
@@ -120,8 +119,8 @@ GitHub の CI (ユーザー決定 2026-11-05、メインストリームを含む
 ## 4. 落ちたとき
 
 1. 失敗したジョブのログと集計結果から検査 ID・構成・失敗理由を読む。
-2. 候補の作業木で直し、`python3 -B -m tests.infra.ci run --check <id>` で確かめる。変異の失敗なら `--mutate` を付ける。
-3. 直した候補を push し、§3 の証拠を取り直す。
+2. 段の作業木で直し、`python3 -B -m tests.infra.ci run --check <id>` で確かめる。変異の失敗なら `--mutate` を付ける。
+3. 修正コミットを含めて §2 から組み直した候補を push し、§3 の証拠を取り直す。
 4. CI でだけ落ちて手元で再現しないときは、substream (Ubuntu 24.04・gcc 13・qemu 8.2、GitHub の runner と同じ) で再現する (`ssh substream`、2026-11-05 の gcc 13 の件)。
 
 今までに踏んだもの:
