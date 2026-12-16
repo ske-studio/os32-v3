@@ -4992,6 +4992,7 @@ mutations = [
 
 [[check]]
 id = "stage2"
+x86_seconds = { pc98 = 46 }
 spec = { path = "docs/03_disk.md", section = "既設 HDD の第二段の保守" }
 subsystem = "fs"
 level = "L2"
@@ -8772,7 +8773,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_mpeg_export"
-x86_seconds = { pc98 = 50 }
+x86_seconds = { pc98 = 182 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_SHARED.md", section = "製品の包装" }
 subsystem = "gfx"
 level = "L2"
@@ -10810,7 +10811,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_overlay"
-x86_seconds = { pc98 = 5 }
+x86_seconds = { pc98 = 68 }
 ppc_seconds = { powermac = 4 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D5_DESIGN.md", section = "5　順序 + host の fixture の試験" }
 subsystem = "gfx"
@@ -16099,7 +16100,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_wm_bind"
-x86_seconds = { pc98 = 17 }
+x86_seconds = { pc98 = 159 }
 ppc_seconds = { powermac = 14 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "M2・R1 の枝番ごとの受入" }
 subsystem = "gfx"
@@ -16208,7 +16209,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_wm_lease"
-x86_seconds = { pc98 = 17 }
+x86_seconds = { pc98 = 96 }
 ppc_seconds = { powermac = 15 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "M2・R1 の枝番ごとの受入" }
 subsystem = "gfx"
@@ -16240,7 +16241,7 @@ mutations = [
 
 [[check]]
 id = "gfx2_wm_commit"
-x86_seconds = { pc98 = 19 }
+x86_seconds = { pc98 = 150 }
 ppc_seconds = { powermac = 16 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "M2・R1 の枝番ごとの受入" }
 subsystem = "gfx"

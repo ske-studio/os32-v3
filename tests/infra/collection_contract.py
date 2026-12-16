@@ -955,7 +955,7 @@ def verify_x86_workflow(workflow):
     plan = jobs["plan"]
     script = next(step["run"] for step in plan["steps"] if step.get("id") == "plan")
     check('--github-output "$GITHUB_OUTPUT"' in script, "missing plan outputs")
-    for phase, limit in (("early", 7), ("late", 1)):
+    for phase, limit in (("early", 12), ("late", 1)):
         key = "x86_" + phase
         job = jobs["checks-x86-" + phase]
         inputs = dict(bundle="${{ matrix.bundle }}", kapi_base="${{ needs.plan.outputs.kapi_base }}",
