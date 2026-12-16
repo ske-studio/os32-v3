@@ -246,7 +246,8 @@ static int video(GX *g, u32 a, u32 colors)
     return rc;
 }
 
-static char driver_line[64];
+enum { DRIVER_LINE_CAPACITY = 64, STAGING_SIDE = 8 };
+static char driver_line[DRIVER_LINE_CAPACITY];
 
 static int reserved_3d(u32 a, const GFX2_AdapterInfo *info)
 {
@@ -258,8 +259,8 @@ static int reserved_3d(u32 a, const GFX2_AdapterInfo *info)
 
     u32 sid, gen, completed, failed, after, failed_after;
     GFX2_SurfaceDesc desc;
-    int rc = api->gfx2_surface_create(a, 8, 8, GFX2_FMT_INDEX8, GFX2_POOL_SYSMEM,
-                                      GFX2_USE_STAGING, &sid);
+    int rc = api->gfx2_surface_create(a, STAGING_SIDE, STAGING_SIDE, GFX2_FMT_INDEX8,
+                                      GFX2_POOL_SYSMEM, GFX2_USE_STAGING, &sid);
     if (rc) return rc;
     rc = api->gfx2_surface_desc(sid, &desc);
     int release = api->gfx2_surface_free(sid);
@@ -270,7 +271,12 @@ static int reserved_3d(u32 a, const GFX2_AdapterInfo *info)
     rc = api->gfx2_adapter_gen(a, &gen);
     if (!rc) rc = api->gfx2_fence_query(a, &completed, &failed);
     if (rc) return rc;
-    static const u32 codes[] = {8, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42};
+    static const u32 codes[] = {
+        GFX2_EXT_TILED_SURFACE, GFX2_EXT_3D_DRAW, GFX2_EXT_3D_RASTER,
+        GFX2_EXT_3D_VERTEX, GFX2_EXT_3D_TEXTURE, GFX2_EXT_3D_PROGRAM,
+        GFX2_EXT_3D_CONSTANT, GFX2_EXT_3D_TARGET, GFX2_EXT_3D_CLEAR,
+        GFX2_EXT_3D_DEPTH_STENCIL, GFX2_EXT_3D_BLEND, GFX2_EXT_3D_QUERY
+    };
     for (u32 i = 0; i < sizeof(codes) / sizeof(codes[0]); i++) {
         GFX2_ExtCaps caps;
         rc = api->gfx2_ext_caps(a, gen, codes[i], &caps);
@@ -279,7 +285,7 @@ static int reserved_3d(u32 a, const GFX2_AdapterInfo *info)
     }
     for (u32 i = 0; i < sizeof(codes) / sizeof(codes[0]); i++) {
         GFX2_ExtHeader cmd = {codes[i], sizeof(GFX2_ExtHeader)};
-        int want = codes[i] == 8 ? OS32_ERR_INVAL : OS32_ERR_NOSYS;
+        int want = codes[i] == GFX2_EXT_TILED_SURFACE ? OS32_ERR_INVAL : OS32_ERR_NOSYS;
         rc = api->gfx2_extended(a, gen, &cmd);
         if (rc != want) return rc ? rc : 1;
     }
