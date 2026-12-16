@@ -25,23 +25,7 @@ void _start(int argc, char **argv)
     volatile unsigned int   *pc98_bb    = (volatile unsigned int *)0x6A000UL;
     char sel = (argc > 1 && argv[1]) ? argv[1][0] : 0;
 
-    if (sel == 'l' || sel == 'f') {
-        /* F: legitimate CLIENT survives, the same VA faults after shutdown. */
-        GFX_Framebuffer fb = {0};
-        (void)r3_call(KAPI_SLOT_GFX_INIT, 0);
-        (void)r3_call(KAPI_SLOT_GFX_GET_FRAMEBUFFER, (unsigned long)&fb);
-        if (!fb.planes[0]) r3_exit(1);
-        volatile unsigned char *client = fb.planes[0];
-        r3_arm(mark, 0x3F53454CUL, (unsigned long)client); /* LES? */
-        *client = 0;
-        mark[1] = R3_SURV;
-        (void)r3_call(KAPI_SLOT_GFX_SHUTDOWN, 0);
-        if (sel == 'f') {
-            mark[1] = 0;
-            r3_arm(mark, 0x3F564552UL, (unsigned long)client); /* REV? */
-            *client = 0;
-        }
-    } else if (sel == 'b') {
+    if (sel == 'b') {
         /* ---- ケース E: 9801 主記憶バックバッファ (supervisor、error 7 で kill) ---- */
         /* 0x3F3F4242 = LE 42 42 3F 3F = "BB??" */
         r3_arm(mark, 0x3F3F4242UL, (unsigned long)pc98_bb);
@@ -69,7 +53,6 @@ void _start(int argc, char **argv)
     }
 
     /* ここに来た = 書けた。b2 後のケース E は kill が正解で、ここに来たら退行。
-     * F の有効 lease は生存が正解、それ以外は保護が効いていない (退行)。
      * 0x56525553 = LE "SURV" */
     mark[1] = R3_SURV;
 

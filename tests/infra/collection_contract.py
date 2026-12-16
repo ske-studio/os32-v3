@@ -165,7 +165,7 @@ FIXED_MUTATIONS = {
         "unknown_status"
     ).split(),
     ("collection_contract", "local"): (
-        "allow_linked_root ignore_local_selection drop_empty_bundle x86_pack_target light_first "
+        "omit_r1_userland allow_linked_root ignore_local_selection drop_empty_bundle x86_pack_target light_first "
         "share_unmeasured repack_filtered allow_linked_row omit_evidence_upload build_docs_media "
         "ignore_deleted_ownership ignore_deleted_media_inputs omit_net_image forward_red "
         "first_missing_only drop_userland_check drop_declared_configs drop_spec_input drop_shared_program "
@@ -225,6 +225,7 @@ def verify_fixed_plans(rows, inventory):
     K = {("link_layers", "pc98")}
     B = {("build_sources", "pc98")}
     Q = {("ring3_instructions", "pc98")}
+    retired = {("gfx2_r1_retired", "local")}
     gui_client = {("gfx2_gui_client", cfg) for cfg in ("pc98", "powermac")}
     R = {("registry_fields", "local"), ("test_registration", "local")}
     G = R | {("collection_contract", "local"), ("landing_evidence", "local")}
@@ -404,6 +405,8 @@ def verify_fixed_plans(rows, inventory):
                         stream.write("\n# fixture\n")
                 head = commit()
                 products = (pc98, powerpc, userland, sdk)
+                if paths.startswith(("userland/", "sys/", "lib/", "tests/fs/", "build/sources/")):
+                    expected = expected | retired
                 result = plan(base, head, expected, products)
                 plan(base, head, expected - I if expected != all_main else expected, products, "push")
                 if paths == "sys/platform/powermac/display_provider.c":
@@ -411,11 +414,11 @@ def verify_fixed_plans(rows, inventory):
                          patch("tools.ownership_images.image_dependencies", side_effect=AssertionError("unexpected media graph")):
                         _, related = select_checks(rows, rows, {paths: "M"}, inventory, {}, result,
                                                    "main", media_paths=set())
-                    check(related[paths] == display, "display functional check")
+                    check(related[paths] == display | retired, "display functional check")
                 if paths == gdt + " " + iso:
                     _, related = select_checks(rows, rows, {p: "M" for p in (gdt, iso)}, inventory, {},
                                                result, "main")
-                    check(not related[iso] and not related[gdt], "unrelated functional check")
+                    check(not related[iso] and related[gdt] == retired, "unexpected functional check for ISO or GDT")
                 if paths == gdt:
                     plan(base, head, all_main, full_products, force=True)
                     plan(base, head, all_keys, full_products, "weekly")
@@ -469,11 +472,11 @@ def verify_fixed_plans(rows, inventory):
             write(GENERATED, generated.replace('  "' + gfx_path + '",\n', ''))
             head = commit()
             new_rows = merged(new_text)
-            result = plan(base, head, M | I | B | R | L | C | K | gfx | session | bind | packed | video | layer,
+            result = plan(base, head, M | I | B | R | L | C | K | retired | gfx | session | bind | packed | video | layer,
                           full_products, candidate_rows=new_rows)
             deleted, _ = select_checks(new_rows, rows, {gfx_path:"D"}, read_inventory(root, head),
                                        {gfx_path:read_inventory(root, base)}, result, "main", media_paths=set())
-            check({tuple(k) for k in deleted["entries"]} - weekly == M | I | B | L | C | K | gfx | session | bind | packed | video | layer,
+            check({tuple(k) for k in deleted["entries"]} - weekly == M | I | B | L | C | K | retired | gfx | session | bind | packed | video | layer,
                   "old source registration lost")
             reset()
             renamed = "sys/arch/x86/kernel/renamed.c"
@@ -492,9 +495,9 @@ def verify_fixed_plans(rows, inventory):
             write(GENERATED, updated)
             b = commit()
             new_rows = merged(registry_text)
-            plan(base, b, M | I | L | C | K | R, full_products, candidate_rows=new_rows)
+            plan(base, b, M | I | L | C | K | R | retired, full_products, candidate_rows=new_rows)
             write(header, "/* now used */")
-            plan(b, commit(), M | I | L | C, full_products, candidate_rows=new_rows)
+            plan(b, commit(), M | I | L | C | retired, full_products, candidate_rows=new_rows)
 
             # Registration edits apply to the candidate, independent of body additions/deletions.
             fixture_block = next(block for block in blocks if block.startswith('\nid = "docs_status"'))
@@ -747,8 +750,9 @@ def verify_selection():
     result, entries = plan("userland/cmds/cal.c")
     check(result["pc98"] == "distribution" and result["powerpc"] == [] and result["userland"]
           and not result["sdk"], "userland products")
-    check(entries == {(name, "pc98") for name in ("ring3_instructions", "c_dialect",
-                                                  "x86_media_build", "build_identity")}, "userland checks")
+    expected = {(name, "pc98") for name in ("ring3_instructions", "c_dialect",
+                                            "x86_media_build", "build_identity")}
+    check(entries == expected | {("gfx2_r1_retired", "local")}, "userland checks")
     result, entries = plan("userland/shell/cmd_dir.c")
     check(result["pc98"] == "distribution" and set(result["powerpc"]) == {"sh", "link-sh", "powermac"}
           and ("ppc_boot", "powermac") in entries and ("ppc_boot", "core") not in entries,

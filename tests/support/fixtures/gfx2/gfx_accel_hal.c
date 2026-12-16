@@ -17,7 +17,6 @@ static void finish(int rc)
     finish(1); \
 } } while (0)
 
-#include "os32_kapi_slots.h"
 #include "os32_kapi_shared.h"
 #include "sys/hal/gfx/v2/gfx2_int.h"
 static u32 bridge_access;
@@ -214,8 +213,6 @@ void _start(void)
     u32 done = 19;
     u8 pixel = 7;
     CHECK(KAPI_VERSION >= 83);
-    CHECK(__builtin_offsetof(KernelAPI, gfx_hw_submit) == 8 + 4 * KAPI_SLOT_GFX_HW_SUBMIT);
-    CHECK(__builtin_offsetof(KernelAPI, gfx_hw_get) == 8 + 4 * KAPI_SLOT_GFX_HW_GET);
     CHECK(sizeof(GFX_Cmd) == 32);
     CHECK(__builtin_offsetof(GFX_Cmd, color) == 16);
     CHECK(__builtin_offsetof(GFX_Cmd, key) == 20);

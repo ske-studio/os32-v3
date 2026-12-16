@@ -92,7 +92,7 @@ static void print(u8 attr, const char *fmt, ...)
     if (attr == 0xc1) done++;
 }
 static KernelAPI api = {
-    .version = KAPI_VERSION, .kprintf = print, .gfx_stats = stats, .mem_stat = mem_stat,
+    .version = KAPI_VERSION, .kprintf = print, .mem_stat = mem_stat,
     .gfx2_adapter_count = count, .gfx2_adapter_info = adapter, .gfx2_session_info = session,
     .gfx2_screen_surface = surface, .gfx2_surface_desc = describe, .gfx2_check_actual = plan,
     .kdebug_call = debug

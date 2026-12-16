@@ -151,10 +151,11 @@ sources = ["tests/infra/ci.py", "tests/support/impact.py", "tools/ownership_imag
 environment = "python-yaml"
 arch = { host = ["local"] }
 needs = []
-expect = "変更ファイルが入る宣言済みの像と仕様文書を読む検査を選び、PowerPC の束を全件時の重みで決め、独立した失敗の後も全件を集計し、欠落と禁じた再利用を拒む"
+expect = "userland 変更時の gfx2_r1_retired を含め、変更ファイルが入る宣言済みの像と仕様文書を読む検査を選び、PowerPC の束を全件時の重みで決め、独立した失敗の後も全件を集計し、欠落と禁じた再利用を拒む"
 limits = "ローカルの実行器・集計器まで"
 gates = ["push", "main"]
-mutations = [{ id = "allow_linked_root", config = "local", replace = "tests/infra/ci.py", old = "if destination.is_symlink():", new = "if destination.is_symlink() and destination.parent != output:", fail = "accepted linked component evidence", when = "after_build" },
+mutations = [{ id = "omit_r1_userland", config = "local", when = "after_build", replace = "tests/registry.toml", old = "sources = [\"userland\", \"sdk\", \"sys\", \"lib\", \"tests/support\", \"tests/gfx\", \"tests/fs\", \"build\", \"tools/mkshlib.py\", \"Makefile\"]", new = 'sources = ["sdk", "sys", "lib", "tests/support", "tests/gfx", "tests/fs", "build", "tools/mkshlib.py", "Makefile"]', fail = "userland checks" },
+             { id = "allow_linked_root", config = "local", replace = "tests/infra/ci.py", old = "if destination.is_symlink():", new = "if destination.is_symlink() and destination.parent != output:", fail = "accepted linked component evidence", when = "after_build" },
              { id = "ignore_local_selection", config = "local", replace = "tests/infra/ci.py", old = 'if bundle.partition("-")[0] in cpus:', new = "if True:", fail = "local x86 selection", when = "after_build" },
              { id = "drop_empty_bundle", config = "local", replace = "tests/infra/ci.py", old = "if not plan:\n        pending.write_text", new = "if False:\n        pending.write_text", fail = "local runner failed for docs/INDEX.md", when = "after_build" },
              { id = "x86_pack_target", config = "local", replace = "tests/infra/ci.py", old = 'return pack_groups(groups, "x86", 300)', new = 'return pack_groups(groups, "x86", 720)', fail = "x86 weight order and isolation", when = "after_build" },
@@ -188,7 +189,7 @@ mutations = [{ id = "allow_linked_root", config = "local", replace = "tests/infr
              { id = "skip_unwired_source", config = "local", when = "after_build", replace = "tests/support/impact.py", old = "status in (\"A\", \"D\") and owner", new = "status == \"D\" and owner", fail = "main rows:" },
              { id = "drop_program_on_full_media", config = "local", when = "after_build", replace = "tests/support/impact.py", old = "selected = direct.copy()", new = "selected = direct.copy()\n            if products.get(\"sdk\"):\n                selected.discard((\"ring3_instructions\",\"pc98\"))", fail = "main rows:" },
              { id = "hal_on_both_cpus", config = "local", when = "after_build", replace = "tests/support/impact.py", old = "selected = direct.copy()", new = "selected = direct.copy()\n            if (\"hal_contracts\",\"powermac\") in direct:\n                selected.add((\"hal_contracts\",\"pc98\"))", fail = "main rows:" },
-             { id = "assign_mixed_function", config = "local", when = "after_build", replace = "tests/support/impact.py", old = "    if full:\n        keys = available", new = "    if len(changes) > 1:\n        for path in related:\n            related[path].update(keys)\n    if full:\n        keys = available", fail = "unrelated functional check" },
+             { id = "assign_mixed_function", config = "local", when = "after_build", replace = "tests/support/impact.py", old = "    if full:\n        keys = available", new = "    if len(changes) > 1:\n        for path in related:\n            related[path].update(keys)\n    if full:\n        keys = available", fail = "unexpected functional check for ISO or GDT" },
              { id = "use_candidate_for_deleted_source", config = "local", when = "after_build", replace = "tests/support/impact.py", old = "inputs = old_rows if status == \"D\" else rows", new = "inputs = rows", fail = "old source registration lost" },
              { id = "stop_on_old_declaration", config = "local", when = "after_build", replace = "tests/support/impact.py", old = "unknown_media = True", new = "raise", fail = "old declaration unexpectedly required" },
              { id = "allow_bad_candidate_declaration", config = "local", when = "after_build", replace = "tests/support/impact.py", old = "current = revision_media_inputs(root, sha)", new = "try:\n        current = revision_media_inputs(root, sha)\n    except ValueError:\n        current = []", fail = "accepted invalid candidate media declaration" },
@@ -3164,12 +3165,12 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sdk/include/os32/os32_kapi_shared.h", "sdk/include/os32/os32_kapi_slots.h", "sys/hal/gfx/gfx_dirty.h", "sys/hal/gfx/gfx_hw_mono_cpu.h", "sys/hal/gfx/gfx_internal.h", "sys/hal/gfx/gfx_policy.h", "sys/include/gfx_hal.h", "sys/include/kdebug_resident_contract.h", "sys/kern/exec/exec.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/gfx_hw_submit.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx_accel_hal.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sdk/include/os32/os32_kapi_shared.h", "sys/hal/gfx/gfx_dirty.h", "sys/hal/gfx/gfx_hw_mono_cpu.h", "sys/hal/gfx/gfx_internal.h", "sys/hal/gfx/gfx_policy.h", "sys/include/gfx_hal.h", "sys/include/kdebug_resident_contract.h", "sys/kern/exec/exec.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/gfx_hw_submit.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx_accel_hal.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
 needs = []
-expect = "gfx_hw_submit・gfx_hw_get の位置が生成マクロと一致し、古い表示世代の発行を拒否する"
+expect = "古い表示世代の発行を拒否する"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
 gates = ["push", "main"]
 mutations = [
@@ -3617,7 +3618,7 @@ environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
 needs = []
-expect = "有限受信器での全面画素の分割排出、GOP1 の打切り tick 数・scroll の全回・方向別集計・丸め後の矩形和・plane/page の画素・失敗矩形の再送と全画素一致・guard 不一致の形状の拒否。撤去前と現行の INDEX8 JSON を各 50 入力で比較できる。表示統計の欠測でも HAL の描画・復帰を行い、読み手が成功値を表示しない"
+expect = "有限受信器での全面画素の分割排出、GOP1 の打切り tick 数・scroll の全回・方向別集計・丸め後の矩形和・plane/page の画素・失敗矩形の再送と全画素一致・guard 不一致の形状の拒否。撤去前と現行の INDEX8 JSON を各 50 入力で比較できる。kdebug 経由の表示統計の欠測でも HAL の描画・復帰を行い、読み手が成功値を表示しない"
 limits = "ホストの plane 写像と合成ログを使う。実機の速度・画素は別測定"
 gates = ["push", "main"]
 mutations = [
@@ -6872,7 +6873,7 @@ sources = ["sdk/include/os32/os32_kapi_slots.h", "sys/hal/gfx/v2/overlay.c", "sy
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "詳細6 §5 6e-1 の両 CPU の IQ・IDCT・NV12 生バイト、6a-1 の MPEG 2型・定数・能力番号20値と USER・WM のgfx2_extended正長412 B・gfx2_ext_caps基本6と細分、詳細4 §5 4a-2 の動画4口の Rust→C、gfx2_surface_free_ref の gone と回収、4a-1 の動画7型の配置と USER・WM の正長、詳細3 §5 F-3a の Rust 宣言の面の順序・C への 5 引数と負 rc、A の 2D 型・定数・宣言と正長、常駐表の隣接欄を照合。両 CPU の静的探針と PC-98 の GUI shlib で値渡し・負 rc が一致。K0a の10口 を実呼出しし番兵と OSRI 転送を照合。WM 欄23・24の通常／同世代／不正文脈、詳細5 §5 の欄25〜27から層への委譲、欄31の旧 shim と専用適用口の色、ext2 原本の有無による子入口を照合"
+expect = "詳細6 §5 6e-1 の両 CPU の IQ・IDCT・NV12 生バイト、6a-1 の MPEG 2型・定数・能力番号20値と USER・WM のgfx2_extended正長412 B・gfx2_ext_caps基本6と細分、詳細4 §5 4a-2 の動画4口の Rust→C、gfx2_surface_free_ref の gone と回収、4a-1 の動画7型の配置と USER・WM の正長、詳細3 §5 F-3a の Rust 宣言の面の順序・C への 5 引数と負 rc、A の 2D 型・定数・宣言と正長、常駐表の隣接欄を照合。両 CPU の静的探針と PC-98 の GUI shlib で値渡し・負 rc が一致。K0a の10口 を実呼出しし番兵と osri_show 単独の引数・回数・戻りを照合。WM 欄23・24の通常／同世代／不正文脈、詳細5 §5 の欄25〜27から層への委譲、欄31の旧 shim と専用適用口の色、ext2 原本の有無による子入口を照合"
 limits = "qemu-user。PC-98 の依存判定関数・製品 shlib loader・ext2 を使い、MMU はホストページで代用。試験媒体のゲスト exec と画面は受入で確認"
 gates = ["push", "main"]
 mutations = [
@@ -6916,7 +6917,7 @@ mutations = [
   { id = "gfx2_reserved_write_rgb", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/display.c", old = "int rc = context(id, 0, 0, &a, &caller);\n    if (rc) return rc;", new = "int rc = context(id, 0, 0, &a, &caller);\n    if (rc) { if (rgb) *rgb = 0; return rc; }", fail = "gfx2_palette_get palette sentinel" },
   { id = "gfx2_reserved_write_out", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/session.c", old = "if (!a || !out) return OS32_ERR_INVAL;", new = "if (!a || !out) { if (out) out->lease_count = 0; return OS32_ERR_INVAL; }", fail = "gfx2_session_info session sentinel" },
   { id = "gfx2_reserved_write_how", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "if (!rc) *how = ex.how;", new = "*how = rc ? 0 : ex.how;", fail = "gfx2_check_actual how sentinel" },
-  { id = "gfx2_osri_forwarding", config = "pc98", when = "after_build", replace = "sys/kapi/kapi_generated.c", old = "wrap_osri_show(const char *path, u32 duration_ms)\n{", new = "wrap_osri_show(const char *path, u32 duration_ms)\n{\n    duration_ms += 1;", fail = "osri_show OSRI forwarding" },
+  { id = "gfx2_osri_forwarding", config = "pc98", when = "after_build", replace = "sys/kapi/kapi_generated.c", old = "wrap_osri_show(const char *path, u32 duration_ms)\n{", new = "wrap_osri_show(const char *path, u32 duration_ms)\n{\n    duration_ms += 1;", fail = "osri_show arguments, call count or return" },
 ]
 
 [[check]]
@@ -8813,7 +8814,7 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "製品の定義・ELF・包装を照合。欄1と124の相互排他、全画面描画、破棄拒否、失効、欄119の再試行と所有GXの生存を確認。実 packer の件数・版・誤シンボルの固有拒否と、独立探針の4/126・R1再包装を照合。"
+expect = "初期化時の session 照会ゼロと製品の定義・ELF・包装を照合。欄1と124の相互排他、全画面描画、破棄拒否、失効、欄119の再試行と所有GXの生存を確認。実 packer の件数・版・誤シンボルの固有拒否と、独立探針の4/126・R1再包装を照合。"
 limits = "製品表を模擬KAPIで実行。欄125、R1 stamp 付き製品原本と6fの実 ZERO 行先画素は未実装。独立探針は包装と呼出しの対照。"
 gates = ["push", "main"]
 mutations = [
@@ -16879,6 +16880,33 @@ mutations = [
   { id = "pc98_legacy_sad", config = "pc98", when = "after_build", replace = "sys/platform/pc98/gfx_scroll.c", old = "height, 0, page, 1", new = "height, 1, page, 1", fail = "FAIL origin" },
   { id = "pc98_legacy_flip", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/legacy_display.c", old = "pc98_select_origin(vram_scroll_y,", new = "pc98_select_origin(0,", fail = "FAIL origin" },
   { id = "pc98_legacy_restore", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/legacy_display.c", old = "restore_pages(ctx, NULL);", new = "/* omit restore */", fail = "FAIL end" },
+]
+
+[[check]]
+id = "gfx2_r1_retired"
+spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "5　受入項目 → 試験と変異" }
+subsystem = "gfx"
+level = "L1"
+sources = ["userland", "sdk", "sys", "lib", "tests/support", "tests/gfx", "tests/fs", "build", "tools/mkshlib.py", "Makefile"]
+environment = "python"
+arch = { host = ["local"] }
+needs = []
+expect = "R1-1 の存続側で旧23欄・slot・旧 wrapper・Rust gfx・shlib 入出力の参照がゼロ。surfprob は CLIENT 画面を取得する。"
+limits = "ソースの名前を照合。生成定義、§5 の旧実装本体と kernel 内部の同名関数は数えない。像のリンク結果は R1-2。"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx2_r1_fixture", config = "local", when = "after_build", replace = "tests/support/fixtures/gfx2_draw_abi/slots.c", old = "table.osri_show(path,", new = "table.gfx_osri_show(path,", fail = "slots.c: retired reference .gfx_osri_show" },
+  { id = "gfx2_r1_rust", config = "local", when = "after_build", replace = "sdk/rust/os32api/src/lib.rs", old = "pub mod gfx2;", new = "pub mod gfx2;\nfn stale() { gfx::init(); }\n", fail = "lib.rs: retired reference gfx::" },
+  { id = "gfx2_r1_offset", config = "local", when = "after_build", replace = "tests/support/fixtures/gfx2_draw_abi/probe.rs", old = "offset_of!(kapi_generated::KernelAPI, gfx2_submit)", new = "offset_of!(kapi_generated::KernelAPI, gfx_hw_submit)", fail = "probe.rs: retired reference offset_of!(kapi_generated::KernelAPI, gfx_hw_submit" },
+  { id = "gfx2_r1_slot", config = "local", when = "after_build", replace = "userland/diag/ring3_guard.c", old = "OS32_KAPI_LAYOUT_STAMP();", new = "OS32_KAPI_LAYOUT_STAMP();\nint old_slot = KAPI_SLOT_GFX_INIT;\n", fail = "ring3_guard.c: retired reference KAPI_SLOT_GFX_INIT" },
+  { id = "gfx2_r1_wrapper", config = "local", when = "after_build", replace = "userland/lib/gfx/v2/color.c", old = "int gfx2_color_pack(", new = "\nvoid stale(void) { gfx_clear(0); }\nint gfx2_color_pack(", fail = "color.c: retired reference gfx_clear" },
+  { id = "gfx2_r1_export", config = "local", when = "after_build", replace = "tests/support/fixtures/gfx2_draw_abi/exports.json", old = "gfx2_draw_fill", new = "gfx_fill_rect", fail = "exports.json: retired reference gfx_fill_rect" },
+  { id = "gfx2_r1_import", config = "local", when = "after_build", replace = "sdk/rust/os32api/src/gui/stub.rs", old = "use core::ffi::c_void;", new = "use core::ffi::c_void;\nextern \"C\" { fn libos32gfx_check() -> i32; }", fail = "stub.rs: retired reference libos32gfx_check" },
+  { id = "gfx2_r1_root", config = "local", when = "after_build", replace = "tests/gfx/gfx2_draw_abi.py", old = "roots = []", new = "roots = [\"-u\", \"wrap_gfx_osri_show\"]", fail = "gfx2_draw_abi.py: retired reference wrap_gfx_osri_show" },
+  { id = "gfx2_r1_assembled", config = "local", when = "after_build", replace = "tests/gfx/gfx2_draw_abi.py", old = 'names = ("gfx2_display_enter",', new = 'names = ("gfx_osri_show", "gfx2_display_enter",', fail = "gfx2_draw_abi.py: retired reference wrap_gfx_osri_show" },
+  { id = "gfx2_r1_inline", config = "local", when = "after_build", replace = "userland/lib/gfx/libos32gfx.h", old = "void gfx_clear(u8 color);", new = "void gfx_clear(u8 color);\nstatic inline void stale(void) { gfx_clear(0); }", fail = "libos32gfx.h: retired reference gfx_clear" },
+  { id = "gfx2_r1_bundle", config = "local", when = "after_build", replace = "userland/ppc/surfprob.c", old = "u32 sid;", new = "u32 sid; (void)api->gfx_surface_lease;", fail = "surfprob.c: retired reference ->gfx_surface_lease" },
+  { id = "gfx2_r1_surfprob", config = "local", when = "after_build", replace = "userland/ppc/surfprob.c", old = "GFX2_ROLE_CLIENT", new = "GFX2_ROLE_DISPLAY", fail = "surfprob missing CLIENT screen acquisition" },
 ]
 
 [[check]]

@@ -149,12 +149,11 @@ def verify_slots(config, cc, flags, work):
         if len(re.findall(r"\sshlib_init$", boot, re.M)) != 1 or len(re.findall(
                 r"^\s+0x[0-9a-f]+\s+shlib_init$", link_map, re.M)) != 1:
             raise Failure("PC-98 boot loader call")
-    # Retain the K0a entries and the legacy OSRI entry for comparison.
+    # Retain the K0a entries.
     (work / "slot_addresses.inc").write_text("".join(
         f"if (((void **)kapi)[{slot + 2}] != (void *)wrap_{name}) return {code};\n"
         for code, (name, slot) in enumerate(positions.items(), 32)))
     symbols = ["console_printf", *["wrap_" + row["name"] for row in spec if row["name"] not in names]]
-    symbols.remove("wrap_gfx_osri_show")
     (work / "other_slots.S").write_text("".join(f".globl {name}\n.set {name},0\n" for name in symbols))
     inputs = []
     sources = ["kapi_generated.c", "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/video_caps.c", "reserved_caps.c",
@@ -186,7 +185,6 @@ def verify_slots(config, cc, flags, work):
             roots = []
             for name in names:
                 roots.extend(["-u", "wrap_" + name])
-            roots.extend(["-u", "wrap_gfx_osri_show"])
             subprocess.run([cc.with_name(cc.name.replace("gcc", "ld")), "-r",
                             "--gc-sections", *roots, obj, "-o", retained], check=True)
             obj = retained
@@ -217,7 +215,7 @@ def verify_slots(config, cc, flags, work):
                        15: "WM same-generation pump rejected", 16: "WM retired service accepted",
                        17: "WM stale generation accepted", 18: "gfx2_display_leave reservation",
                        19: "gfx2_palette_get palette sentinel", 20: "gfx2_session_info session sentinel",
-                       21: "osri_show OSRI forwarding", 22: "gfx2_check_actual how sentinel",
+                       21: "osri_show arguments, call count or return", 22: "gfx2_check_actual how sentinel",
                        23: "gfx2_present_draw invalid head", 24: "WM palette replacement through the legacy shim",
                        25: "WM palette replacement through dedicated apply",
                        26: "WM cursor layer"}.get(

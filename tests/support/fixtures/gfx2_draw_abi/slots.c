@@ -607,9 +607,7 @@ int probe(void)
     if (table.gfx2_session_info(0, &session.value) != OS32_ERR_INVAL ||
         __builtin_memcmp(&session, &saved_session, sizeof(session))) return 20;
     if (table.osri_show(path, 0x87654321) != OS32_ERR_IO || osri_calls != 1 ||
-        osri_path != path || osri_duration != 0x87654321 ||
-        table.gfx_osri_show(path, 0x12345678) != OS32_ERR_IO || osri_calls != 2 ||
-        osri_path != path || osri_duration != 0x12345678) return 21;
+        osri_path != path || osri_duration != 0x87654321) return 21;
     if (table.gfx2_check_actual(3, 17, &shape, words) != OS32_ERR_INVAL ||
         words[0] != 0xcafebabe || words[1] != 0x1234abcd) return 22;
     if (table.gfx2_present_draw(3, 1, -7, 11, 13, 17) != OS32_ERR_INVAL) return 23;

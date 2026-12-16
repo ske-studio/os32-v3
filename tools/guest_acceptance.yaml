@@ -617,35 +617,6 @@
     frame_bytes_max: 8006
   evidence: ~/os32-tmp/evidence/<日付>/<case id>/
 
-- id: e11c2-F-live
-  gate: e11
-  contract: userland/diag/ring3_marker.h
-  mode: manual
-  prereq: "17MB, CUI, newly deployed c2 kernel and programs; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
-  entry: ring3_guard lease
-  observe:
-  - SHM marker F+, fault_kill_count, lease PTE, shell/ver
-  expect:
-    tag: LES?
-    completion: SURV
-    kill_delta: 0
-    target: CLIENT lease VA from gfx_get_framebuffer planes[0]
-  evidence: ~/os32-tmp/evidence/<日付>/<case id>/
-- id: e11c2-F-revoke
-  gate: e11
-  contract: userland/diag/ring3_marker.h
-  mode: manual
-  prereq: "17MB, CUI, newly deployed c2 kernel and programs; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
-  entry: ring3_guard free
-  observe:
-  - SHM marker F-, fault_kill_count, serial PF target, shell/ver
-  expect:
-    tag: REV?
-    completion: 0
-    armed: ARMD
-    kill_delta: 1
-    serial_addr: marker.target
-  evidence: ~/os32-tmp/evidence/<日付>/<case id>/
 - id: e11c2-consumers
   gate: e11
   contract: docs/KAPI_SPEC.md#4-10-v70-surface-値-abi列挙-window本人識別-e11c1
@@ -699,13 +670,12 @@
   contract: docs/09_exec.md#ring3-の-user-写像-exec_run-が-as-を作るときに立てるもの
   mode: manual
   prereq: "PM integrated generation-3 build deployed; new kernel.map; 17MB current ini; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
-  entry: ring3_guard bb; ring3_guard lease; ring3_guard free; v86 -d; v86 -b
+  entry: ring3_guard bb; v86 -d; v86 -b
   observe:
   - Confirm boot kselftest_pass=289 and kselftest_fail=0; map_user_keep still counts one check; f13a adds mem_stat:TRUSTED AS extents (288+1, source expectation; collect the actual boot result)
   - Use tools/ops/pt0_snapshot.py with the deployed kernel.map before and after applications and V86
   - Inspect every PTE for font 0x1000-0x49fff, Unicode 0x4a000-0x69fff, BB 0x6a000-0x89fff and TVRAM/BRG 0xa0000-0xbffff; USER must be clear
   - E marker BB?? has ARMD, completion zero, target 0x6a000; serial PF error 7 and fault_kill_count delta one
-  - F lease survives with SURV and no kill; F free faults at recorded lease VA after shutdown
   - Observe audit_runs rising and audit_fail=0 at master, AS and post-exec stages, including both V86 returns; shell/ver respond
   - Run db_test and db_v50_test and require their existing PASS totals
   expect:
@@ -763,8 +733,7 @@
   - Use rebuilt generation-3 binaries and matching kernel.map; record hashes, __bss_end, backend and RAM.
   - Run gfx200_test/gfx_demo200, Japanese gdi_test/t5a_display and present; GUI -> CUI -> GUI; window
     -> fullscreen DISPLAY -> window.
-  - Ordinary GUI low VRAM/device direct writes must kill; E low BB must kill while F+ legitimate CLIENT
-    survives and F- revoked lease kills.
+  - Ordinary GUI low VRAM/device direct writes must kill; E low BB must kill.
   - 'Boot kselftest S/T/U: two ASes, private leases and one-sided revoke preserve the other AS; all resources
     returned and fail=0.'
   - After V86 test/disk/STOP return compare alias_cache UC across master/AS/device/lease, restore PDE
@@ -1716,11 +1685,11 @@
   contract: userland/diag/ring3_guard.c
   mode: manual
   prereq: "R1a: L-h (KAPI 74 / MemStat 200B) の manifest・サイズ・SHA256・kernel.map を束縛、本 NHD の deploy-kernel は [D2] 個別承認と [D1]。17MB、gfxmode pegc → /etc/system.cfg 読み戻し → emu_reset (/api/reset) → hal_test 1 行目 PEGC 一致。CUI 常駐 shell。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
-  entry: ring3_guard; ring3_guard shlib; ring3_guard bb; ring3_guard lease; ring3_guard free
+  entry: ring3_guard; ring3_guard shlib; ring3_guard bb
   observe:
   - A は ring3_guard 自身の256KiB stack 底直下 PTE NP → err=6。B は boot の shlib 読込み行と対象 AS の P/U/RO を先に確認 → err=7、未ロード NP の kill は代用しない。E
     は低位 BB の err=7。
-  - F+ は正規 CLIENT lease の SURV、F- は revoke 後の kill。各試行の PF addr/err と fault_kill/reclaim/owner/leftover の差分、次の ver を保存。
+  - 各試行の PF addr/err と fault_kill/reclaim/owner/leftover の差分、次の ver を保存。
   - '観測対応: ver / L-h manifest / hal_test で SHA・hash・size・RAM・backend、mem で kselftest / audit_runs・fail / phys_free_pages /
     lease_active / leftover_pages / ledger ops / KHEAP・kstack high-water。CUI は mem <id> の owner_pages、GUI は gshell 診断キー CTRL+GRPH+f･10
     の全 slot 行 (id/state/owner_pages/exec_heap_used/trim_pending)。owner-start/exit で owner・gen・pages/leftover・irq/exc の実測値、fault
@@ -1730,8 +1699,6 @@
     B_pf_error: 7
     E_pf_error: 7
     kill_delta_per_A_B_E: 1
-    F_live: SURV
-    F_revoked_kill_delta: 1
     owner_pages_after: 0
     leftover_pages: 0
   evidence: ~/os32-tmp/evidence/<日付>/h-R1a-guard/

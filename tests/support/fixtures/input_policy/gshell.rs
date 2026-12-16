@@ -37,7 +37,6 @@ pub mod av {
 }
 pub struct Api {
     pub av_focus_set: unsafe fn(i32) -> i32,
-    pub gfx_screen_owner: unsafe fn() -> i32,
     pub kbd_inject: unsafe fn(*const u8, i32) -> i32,
     pub kbd_dropped_count: unsafe fn() -> u32,
     pub exec_abort_clear: unsafe fn() -> i32,
@@ -51,7 +50,6 @@ pub struct Api {
 pub fn api() -> Api {
     Api {
         av_focus_set: |_| if multiapp::FAIL_NEXT.swap(false, std::sync::atomic::Ordering::Relaxed) { -1 } else { 0 },
-        gfx_screen_owner: || unreachable!(),
         kbd_inject: |_, _| unreachable!(),
         kbd_dropped_count: || 0,
         exec_abort_clear: || { multiapp::STOP_TRACE.with(|t| t.borrow_mut().push(0)); 0 },

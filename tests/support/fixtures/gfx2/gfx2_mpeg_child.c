@@ -21,16 +21,6 @@ static void *allocate(u32 bytes)
     return p;
 }
 
-static void screen_info(void *out)
-{
-    GFX_ScreenInfo *s = out;
-    attached++;
-    s->flags = GFX_CAP_DIRECT;
-    s->reserved[0] = 1;
-    s->width = s->height = 8;
-    s->format = GFX_FMT_PACKED8;
-}
-
 static const u32 *load(const u8 *image, const u8 *end)
 {
     const u32 *outer = (const u32 *)image;
@@ -68,6 +58,7 @@ static int head(u32 a, u32 h, GFX2_HeadInfo *out)
 }
 static int session(u32 a, GFX2_SessionInfo *out)
 {
+    attached++;
     *out = (GFX2_SessionInfo){.adapter_gen=1, .transfer_fmt=GFX2_FMT_INDEX8};
     return 0;
 }
@@ -139,7 +130,7 @@ static int borrow_screen(const u32 *table)
 static int child(void)
 {
     static KernelAPI api = {.version = KAPI_VERSION, .mem_alloc = allocate,
-        .gfx_screen_info = screen_info, .mem_free = release, .caller_identity = identity,
+        .mem_free = release, .caller_identity = identity,
         .gui_call = init, .gfx2_adapter_gen = generation, .gfx2_display_enter = enter,
         .gfx2_display_leave = leave, .gfx2_caps = caps, .gfx2_head_info = head,
         .gfx2_session_info = session, .gfx2_screen_surface = draw, .gfx2_surface_desc = desc,
