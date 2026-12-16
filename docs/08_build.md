@@ -1134,10 +1134,12 @@ GitHub Actionsでの新規構築はf1a作業中は未実施、PMがCI runで確�
 ~/os32-tmp/bin/build_candidate.py "$candidate" "$base" "A=$sha_a" "B=$sha_b"
 ```
 
-1. 道具は段の通常コミットを順に適用する。各親との差分から `tests/registry.config_sources.toml` だけを除き、`git apply --3way --index` を使う。競合時は停止し、解決済みの列で同じ基点から作り直す。
+1. 道具は段の通常コミットを順に適用する。各親との差分から `tests/registry.config_sources.toml` だけを除き、`git apply --3way --index` を使う。
+   - 衝突などで停止したら、候補専用の detached HEAD の作業木で破棄する変更と未追跡ファイルを確認し、`git reset --hard <基点>`、`git clean -fd` の順で戻す。
+   - 衝突した段の枝を前の段の先端（最初の段なら基点）に載せ直して衝突を解く。生成表は後で再生成するのでどちらを採ってもよい。解決後の完全 SHA で段の列を更新し、同じ基点から全段をやり直す。
 2. 索引の追加・削除と未反映の有無を確認し、両クロス環境で `python3 -B -m tools.ci.config_sources` を一度実行する。生成差分を確認して索引に加え、候補コミットを確定する。
 3. 文書だけの候補・載せ直しも、清潔な HEAD の完全 SHA を記録し、選択計画にかかわらず `python3 -B -m tools.ci.config_sources --check` を全件実行する。SHA・終了値・ログを残す。失敗時は push せず再生成と確認からやり直す。
-4. 同じ SHA で lint、plan まで成功したら、PM が末尾の `SHA OK` の SHA を同じ候補枝に push する。main が進んだら新基点の清潔な detached HEAD で全段を先頭から組み直し、全生成・全件照合を含む手順を繰り返す。途中の変更や SHA 不一致があれば照合をやり直す。
+4. 同じ SHA で lint、plan まで成功したら、PM が末尾の `<SHA> OK` の SHA を同じ候補枝に push する。main が進んだら新基点の清潔な detached HEAD で全段を先頭から組み直し、全生成・全件照合を含む手順を繰り返す。途中の変更や SHA 不一致があれば照合をやり直す。
 
 GHCR イメージの公開は [CI イメージ設計](decisions/tools/CI_IMAGE_DESIGN.md) を参照。restructure-build の artifacts・powerpc・x86 と PPC の検査の束は、plan が照会したこのイメージのコンテナの中で動く (作業木は `/__w/os32-v3/os32-v3`)。イメージが引けない時と、入力の鍵 (`tools/ci/image/inputs.txt`) に合うタグが無い時は、plan のログに `ci_image=none (VM setup)` が出て、元の VM の setup で動く。host の束・plan・collect は VM のまま。
 

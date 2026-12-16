@@ -94,9 +94,12 @@ U65: 毎回は FD・HDD の ver、hsync、selftest、boot.log と PowerMac の�
 ~/os32-tmp/bin/build_candidate.py "$candidate" "$base" "A=$sha_a" "B=$sha_b"
 ```
 
-道具は各親との差分から `tests/registry.config_sources.toml` だけを除き、順に `git apply --3way --index` する。競合時は PM が別途解決したコミット列を用意し、同じ基点の清潔な作業木で先頭からやり直す。生成表は手で解決しない。
+道具は各親との差分から `tests/registry.config_sources.toml` だけを除き、順に `git apply --3way --index` する。
 
-全段の登録・補足・製品の追加削除を索引で確認し、全生成 1 回の差分を確認する（各回 `yes`）。PM は段・内容・実装者・レビュー結果と Co-Authored-By、Claude-Session を記してコミットする。文書だけでも全件照合・lint・plan が成功した末尾の `SHA OK` の SHA だけを §3 で使う。
+- 衝突などで停止したら、候補専用の detached HEAD の作業木で破棄する変更と未追跡ファイルを確認し、`git reset --hard <基点>`、`git clean -fd` の順で戻す。
+- 衝突した段の枝を前の段の先端（最初の段なら基点）に載せ直して衝突を解く。生成表は後で再生成するのでどちらを採ってもよい。解決後の完全 SHA で段の列を更新し、同じ基点から全段をやり直す。
+
+全段の登録・補足・製品の追加削除を索引で確認し、全生成 1 回の差分を確認する（各回 `yes`）。PM は段・内容・実装者・レビュー結果と Co-Authored-By、Claude-Session を記してコミットする。文書だけでも全件照合・lint・plan が成功した末尾の `<SHA> OK` の SHA だけを §3 で使う。
 
 ## 3. 検査
 
@@ -147,6 +150,7 @@ git -C "$main_tree" merge --ff-only "$sha" &&
 git -C "$main_tree" push origin main
 ```
 
+- main の早送りと push が成功したら、取り込んだ段ごとに `git worktree remove ~/wt/os32-v3/<名>` で作業木を外し、`git branch -D wt/<名>` で枝を削除する。
 - `candidate` は清潔な候補作業木、`evidence` は絶対パス。本線からの取得は `--candidate-tree "$candidate"` と `--evidence "$evidence"` を指定する。初回取り込み前は候補版 ci_fetch.sh を本線から呼ぶ。基点が進んだら新基点の候補 push と起動証拠を取り直す。
 - 変更した動作ごとに当該パスの関係行と expect を確かめる。該当行がなければ同じ候補 SHA の利用入口・構成・期待・結果・ログを記録する。比較器と PowerMac HAL の指定実行は [CI 設計 §10](../../../docs/design/tools/ci/ci_v2.md#10-変更の所属による選択u29) に従う。
 - 取り消された attempt は成功に数えない。
