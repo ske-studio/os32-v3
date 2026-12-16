@@ -245,6 +245,48 @@ static int video(GX *g, u32 a, u32 colors)
     return rc;
 }
 
+static char driver_line[64];
+
+static int reserved_3d(u32 a, const GFX2_AdapterInfo *info)
+{
+    const char *driver = info->driver;
+    u32 hw = !strcmp(driver, "geforce");
+    if (!hw && strcmp(driver, "pc98") && strcmp(driver, "pegc") &&
+        strcmp(driver, "cirrus") && strcmp(driver, "trident") && strcmp(driver, "of_fb"))
+        return 1;
+
+    u32 sid, gen, completed, failed, after, failed_after;
+    GFX2_SurfaceDesc desc;
+    int rc = api->gfx2_surface_create(a, 8, 8, GFX2_FMT_INDEX8, GFX2_POOL_SYSMEM,
+                                      GFX2_USE_STAGING, &sid);
+    if (rc) return rc;
+    rc = api->gfx2_surface_desc(sid, &desc);
+    int release = api->gfx2_surface_free(sid);
+    if (rc) return rc;
+    if (release) return release;
+    if (desc.tiling || desc.bytes != desc.pitch * desc.h) return 1;
+
+    rc = api->gfx2_adapter_gen(a, &gen);
+    if (!rc) rc = api->gfx2_fence_query(a, &completed, &failed);
+    if (rc) return rc;
+    static const u32 codes[] = {8, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42};
+    for (u32 i = 0; i < sizeof(codes) / sizeof(codes[0]); i++) {
+        GFX2_ExtCaps caps;
+        rc = api->gfx2_ext_caps(a, gen, codes[i], &caps);
+        if (rc) return rc;
+        if (caps.hw != hw || caps.now_hw || caps.now_sw || caps.exact) return 1;
+    }
+    for (u32 i = 0; i < sizeof(codes) / sizeof(codes[0]); i++) {
+        GFX2_ExtHeader cmd = {codes[i], sizeof(GFX2_ExtHeader)};
+        int want = codes[i] == 8 ? OS32_ERR_INVAL : OS32_ERR_NOSYS;
+        rc = api->gfx2_extended(a, gen, &cmd);
+        if (rc != want) return rc ? rc : 1;
+    }
+    rc = api->gfx2_fence_query(a, &after, &failed_after);
+    if (rc) return rc;
+    return completed != after || failed != failed_after;
+}
+
 static int run(GX *g, const char *item)
 {
     stage = "adapter";
@@ -256,6 +298,11 @@ static int run(GX *g, const char *item)
         int rc = api->gfx2_adapter_info(a, &info);
         if (rc) return rc;
         if (!(info.flags & GFX2_AF_ACTIVE)) continue;
+        if (!strcmp(item, "3d")) {
+            rc = reserved_3d(a, &info);
+            snprintf(driver_line, sizeof(driver_line), "gfxdiag 3d driver=%s\n", info.driver);
+            return rc;
+        }
         rc = api->gfx2_session_info(a, &session);
         if (!rc && !strcmp(item, "video")) return video(g, a, session.colors);
         if (!rc) rc = api->gfx2_head_info(a, 0, &head);
@@ -276,9 +323,9 @@ int main(int argc, char **argv, KernelAPI *kernel)
     if (argc == 8 && !strcmp(item, "child")) return child(argv + 2);
     if (argc == 2 && !strcmp(item, "mpeg")) return mpegdiag();
     int is_video = !strcmp(item, "video");
-    if (argc > 2 || (!is_video && strcmp(item, "display") && strcmp(item, "owner") &&
+    if (argc > 2 || (!is_video && strcmp(item, "3d") && strcmp(item, "display") && strcmp(item, "owner") &&
                      strcmp(item, "surface") && strcmp(item, "mode") && strcmp(item, "rotate"))) {
-        print("usage: gfxdiag [display|owner|surface|mode|rotate|video|mpeg]\n");
+        print("usage: gfxdiag [display|owner|surface|mode|rotate|video|mpeg|3d]\n");
         return 2;
     }
     GX *g;
@@ -293,6 +340,7 @@ int main(int argc, char **argv, KernelAPI *kernel)
         snprintf(line, sizeof(line), "gfxdiag video caps hw=%d\n", video_hw);
         print(line);
     }
+    if (driver_line[0]) print(driver_line);
     if (rc && is_video) snprintf(line, sizeof(line), "gfxdiag video FAIL %s rc=%d\n", stage, rc);
     else if (rc) snprintf(line, sizeof(line), "gfxdiag %s FAIL rc=%d\n", item, rc);
     else snprintf(line, sizeof(line), "gfxdiag %s OK\n", item);

@@ -8249,19 +8249,23 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/kern/exec/shell_service.c", "sys/kern/exec/shell_service.h", "sys/kern/exec/surface_limits.h",
   "sys/kern/gui.h", "sys/kern/mm/paging.h", "sys/kern/mm/pgalloc.h", "sys/kern/mm/physmem.h",
   "sys/kern/r1_fixture.h", "sys/platform/pc98/platform_display_fallback.h",
-  "tests/support/fixtures/gfx2/expected_red.h", "tests/support/fixtures/gfx2/gfx2_reserved_status.c",
+  "tests/support/fixtures/gfx2/gfx2_reserved_status.c",
   "tests/support/fixtures/gfx2/wm_endpoint.h", "tests/support/gfx2_host.py", "tests/support/media.py",
   "tools/ops/kernel_includes.py",
 ]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "実359/360の状態・capability 転送、USER/WM で SET/OFF の長さと check・資源と queue の不変、MPEG の8 B拒否・412 B予約と副作用なし、UPLOAD の誤長拒否と基本能力を照合。"
-limits = "SET/OFF は正長の全体の写しと無効 head まで。表示と回収は gfx2_overlay、予約の提供者の能力全0は D7a の期待 RED。"
+expect = "実359/360の状態・capability 転送、USER/WM で SET/OFF の長さと check・資源と queue の不変、MPEG の8 B拒否・412 B予約と副作用なし、UPLOAD の誤長拒否と基本能力を照合。359 の番号・長さの境界と、注入なしの実360で提供者の独立した能力欄から得る全12件の四つ組を照合。"
+limits = "SET/OFF は正長の全体の写しと無効 head まで。表示と回収は gfx2_overlay。"
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_reserved_status_lost_before_gen", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "if (adapter->gen != gen) return OS32_ERR_STALE;", new = "if (adapter->state != GFX2_AD_OK) return OS32_ERR_IO;\n    if (adapter->gen != gen) return OS32_ERR_STALE;", fail = "FAIL reserved command status or input reads" },
   { id = "gfx2_reserved_status_early_output", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "    GFX2_ExtCaps caps = {0};\n    struct gfx2_adapter *adapter = gfx2_adapter_get(a);\n    int rc = adapter_status(adapter, gen);", new = "    GFX2_ExtCaps caps = {0};\n    struct gfx2_adapter *adapter = gfx2_adapter_get(a);\n    int rc = adapter_status(adapter, gen);\n    if (rc) copy_to_caller(&caller->access, out, &caps, sizeof(caps));", fail = "FAIL reserved query status or output writes" },
+  { id = "gfx2_reserved_status_accept_tile", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "!reserved_command(header.code)", new = "(header.code != 8 && !reserved_command(header.code))", fail = "FAIL reserved command status or input reads" },
+  { id = "gfx2_reserved_status_bad_3d_length", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "header.bytes != command_bytes(header.code)", new = "((header.code < 32 || header.code > 42) && header.bytes != command_bytes(header.code))", fail = "FAIL reserved command status or input reads" },
+  { id = "gfx2_reserved_status_bit0", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/reserved_caps.c", old = "(code - GFX2_EXT_3D_DRAW)", new = "0", fail = "FAIL provider capability routing" },
+  { id = "gfx2_reserved_status_now", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/reserved_caps.c", old = ".hw = hw", new = ".hw = hw, .now_hw = hw", fail = "FAIL provider capability routing" },
   { id = "gfx2_reserved_status_texture_alias", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "gfx2_reserved_caps(adapter->provider, code, &caps);", new = "gfx2_reserved_caps(adapter->provider, code == 8 ? 35 : code, &caps);", fail = "FAIL provider capability routing" },
   { id = "gfx2_reserved_status_overlay_size", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "return sizeof(GFX2_VideoOverlaySet);", new = "return sizeof(GFX2_ExtHeader);", fail = "FAIL overlay length read residual" },
   { id = "gfx2_reserved_status_overlay_tail", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "return gfx2_overlay_command(caller, adapter, cmd);", new = "return OS32_ERR_INVAL;", fail = "FAIL overlay length read residual" },

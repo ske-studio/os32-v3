@@ -28,6 +28,8 @@ struct gfx_provider {
     /* Optional committed pixels in the selected CLIENT layout. */
     int (*session_read_scan)(u8 *pixels, u32 bytes);
     int (*apply_palette)(void *provider, u32 first, u32 count, const u32 *effective_rgb);
+    u32 tiled_surface_hw; /* code 8 */
+    u32 reserved_3d_hw;   /* bit 0 = DRAW, bit 10 = QUERY */
 };
 
 const struct gfx_provider *display_provider_for(const GfxBackend *backend);

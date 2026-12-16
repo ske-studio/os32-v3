@@ -2,7 +2,6 @@
 #include "reserved_caps.h"
 #include "gfx2_int.h"
 #include "display_provider.h"
-#include "expected_red.h"
 #include "wm_endpoint.h"
 
 struct gfx2_adapter *gfx2_active(void) { __builtin_trap(); }
@@ -93,6 +92,7 @@ void __wrap_gfx2_reserved_caps(const struct gfx_provider *p, u32 code, GFX2_ExtC
     queries++;
     seen_provider = p;
     seen_code = code;
+    if (!p) return;
     __real_gfx2_reserved_caps(p, code, caps);
     if (inject_caps) *caps = (GFX2_ExtCaps){3, 5, 7, 9};
 }
@@ -117,7 +117,23 @@ static int provider_routing(void)
     queries = writes = 0;
     if (gfx2_ext_caps_for(&caller, 1, 8, 31, &output.caps) != OS32_ERR_INVAL ||
         queries || writes) return 5;
-    EXPECTED_RED("D7a: reserved provider returns zero; wire routing and output copy verified");
+    static const struct gfx_provider examples[] = {
+        {.tiled_surface_hw = 1}, {.reserved_3d_hw = 0x2aa}
+    };
+    for (u32 i = 0; i < 2; i++) {
+        adapters[1].provider = &examples[i];
+        for (u32 code = 8; code <= 42; code = code == 8 ? 32 : code + 1) {
+            u32 hw = i ? code % 2 : code == 8;
+            output.caps = (GFX2_ExtCaps){11, 22, 33, 44};
+            if (gfx2_ext_caps_for(&caller, 1, 8, code, &output.caps) ||
+                output.caps.hw != hw || output.caps.now_hw ||
+                output.caps.now_sw || output.caps.exact) {
+                adapters[1].provider = &provider;
+                return 5;
+            }
+        }
+    }
+    adapters[1].provider = &provider;
     return 0;
 }
 
@@ -193,6 +209,17 @@ static int side_effects(void)
         if (gfx2_ext_caps_for(&caller, 1, 8, code, &output.caps) || output.caps.hw ||
             output.caps.now_hw || output.caps.now_sw != 1 || output.caps.exact != 1) return 2;
     }
+    const u32 boundary[] = {8, 31, 32, 42, 43};
+    for (u32 i = 0; i < 5; i++) {
+        for (u32 bytes = 7; bytes <= 9; bytes++) {
+            u32 code = boundary[i];
+            if (bytes == 8 && (code == 32 || code == 42)) continue; /* covered below */
+            command = (GFX2_ExtHeader){code, bytes};
+            reads = 0;
+            if (gfx2_extended_for(&caller, 1, 8, &command) != OS32_ERR_INVAL ||
+                reads != 1) return 1;
+        }
+    }
     const u32 lengths[] = {8, 412};
     for (u32 i = 0; i < 2; i++) {
         command = (GFX2_ExtHeader){GFX2_EXT_MPEG_BLOCK, lengths[i]};
@@ -213,8 +240,8 @@ static int side_effects(void)
             continue;
         }
         GFX2_ExtHeader saved = command;
-        if (gfx2_extended_for(&caller, 1, 8, &command) != OS32_ERR_NOSYS ||
-            transfers || issues || waits ||
+        if (gfx2_extended_for(&caller, 1, 8, &command) != OS32_ERR_NOSYS) return 1;
+        if (transfers || issues || waits ||
             !state_unchanged() ||
             !unchanged(&saved, &command, sizeof(saved))) return 4;
     }
