@@ -20,11 +20,13 @@ def build(config):
 def package(product, first=False):
     user = product / "user"
     proc = subprocess.run(["make", "-j4", *PPC_MAKE, "IMAGE=powermac", "install-product-packages"],
-                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                          capture_output=True, text=True)
     if proc.returncode:
         print(proc.stdout)
+        print(proc.stderr, file=sys.stderr)
         raise Failure("product build")
     if first:
+        # make echoes recipes on stdout. Cargo can repeat MAKEFLAGS in stderr warnings.
         lines = proc.stdout.splitlines()
         for marker in (f"PPC_USER_OUT={user} ", f" -o {user}/crt0.o", f" -o {user}/crt0_c.o",
                        f" -o {user}/syscalls.o", f" -o {user}/help.o",
