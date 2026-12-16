@@ -81,7 +81,7 @@ RUST_KEYWORDS = frozenset((
 RUST_RAW_UNSAFE = frozenset(("crate", "self", "Self", "super"))
 
 
-def parse_arg(arg_str, slot):
+def parse_arg(arg_str, api_name):
     """
     C引数文字列 (例: "u32 size", "const char *fmt") を
     (name, rust_type) タプルに変換する
@@ -111,7 +111,7 @@ def parse_arg(arg_str, slot):
         name = "r#" + name
 
     # The earlier gfx2_check_op slot keeps its published opaque Rust pointer.
-    if slot in (274, 361) and type_part == "const GFX2_Op *":
+    if api_name in ("gfx2_submit", "gfx2_check_actual") and type_part == "const GFX2_Op *":
         rust_type = "*const crate::gfx2::GFX2_Op"
     else:
         rust_type = c_type_to_rust(type_part)
@@ -151,7 +151,7 @@ def generate_rust(data, output_path):
         for a in args:
             if a == "...":
                 break
-            pname, ptype = parse_arg(a, i)
+            pname, ptype = parse_arg(a, name)
             rust_args.append("{}: {}".format(pname, ptype))
 
         args_str = ", ".join(rust_args)

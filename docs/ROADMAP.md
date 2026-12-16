@@ -39,7 +39,7 @@ API は Win16 の再現ではなく、その欠点を 386 で払える範囲の�
 
 | 既存資産 | GUIシェルでの活用 |
 |---------|-----------------|
-| libos32gfx | client drawing の下敷き。planar / packed8 の差を吸収 |
+| libos32gfx2 | client drawing の下敷き。planar / packed8 の差を吸収 |
 | KAPI `gfx_screen_info` / `gfx_hw_*` | backend capability / hardware fill / blit |
 | KCG cache | ANK + 漢字の GFX text |
 | mouse sprite | GUI cursor |

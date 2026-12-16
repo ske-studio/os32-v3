@@ -363,9 +363,6 @@ $(PPC_USER_OUT)/shell.bin: $(PPC_USER_OUT)/shell.raw $(PPC_USER_OUT)/shell.elf s
 
 # The acceptance GUI uses the same resident CRT and fixed heap as the C shell.
 PPC_GUI_SRC := \
-	$(wildcard userland/lib/gfx/*.c) \
-	$(wildcard userland/lib/gfx/draw/*.c) \
-	$(wildcard userland/lib/gfx/text/*.c) \
 	$(wildcard userland/lib/cfg/*.c) \
 	lib/utf8.c
 PPC_GUI_OBJ := $(addprefix $(PPC_RES_DIR)/,$(PPC_GUI_SRC:.c=.o))

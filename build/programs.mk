@@ -255,11 +255,11 @@ $(GSHELL_LIB): FORCE $(RUST_KAPI_RS)
 	@if [ "$$(cat $(GSHELL_FEATURE_STAMP) 2>/dev/null)" != "[$(GSHELL_FEATURES)]" ]; then \
 		echo "[$(GSHELL_FEATURES)]" > $(GSHELL_FEATURE_STAMP); touch $@; fi
 
-$(RESIDENT_OUT)/gshell.elf: $(BUILD_OUT)/app_sys.ld $(CRT0_RESIDENT_OBJ) $(GSHELL_LIB) $(GFX_OBJ) $(GFX2_OBJ) $(LIBCFG_OBJ)
+$(RESIDENT_OUT)/gshell.elf: $(BUILD_OUT)/app_sys.ld $(CRT0_RESIDENT_OBJ) $(GSHELL_LIB) $(LIBMATH_OBJ) $(GFX2_OBJ) $(LIBCFG_OBJ)
 	@mkdir -p $(@D)
 	$(LD) -m elf_i386 -T $(BUILD_OUT)/app_sys.ld -nostdlib --nmagic --gc-sections --allow-multiple-definition \
 		-L$(LIBDIR) -L$(CROSS_DIR)/i386-elf/lib -L$(CROSS_DIR)/lib/gcc/i386-elf/13.2.0 \
-		-o $@ $(CRT0_RESIDENT_OBJ) $(LGRP_BEG) $(GFX_OBJ) $(GFX2_OBJ) $(LIBCFG_OBJ) $(GSHELL_LIB) $(LGRP_END) -lc -lgcc
+		-o $@ $(CRT0_RESIDENT_OBJ) $(LGRP_BEG) $(LIBMATH_OBJ) $(GFX2_OBJ) $(LIBCFG_OBJ) $(GSHELL_LIB) $(LGRP_END) -lc -lgcc
 
 gshell: $(CRT0_RESIDENT_OBJ) userland/gshell.bin
 
@@ -526,10 +526,6 @@ $(eval $(call DEFINE_TEST,kbd_echo,,,userland/diag))
 # アプリは apps/Makefile が SDK 経由でビルドする。ここでは定義を持たない。
 # 標準アプリは別リポジトリ ske-studio/os32-apps (SDK 経由ビルド)。
 
-# libos32gfx/ui.o (gfx_demo が参照)
-userland/lib/gfx/ui.o: userland/lib/gfx/ui.c | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) $(INC_libos32gfx) -c $< -o $@
-
 # === SQLite Standalone Test ===
 SQLITE_SA_DIR = userland/diag/sqlite_standalone
 SQLITE_SA_CFLAGS = \
@@ -780,7 +776,7 @@ $(RUST_KAPI_RS): sdk/kapi.json sdk/kapi_rust_gen.py
 # DEFINE_RUST_PROGRAM — Rustプログラム定義テンプレート
 # $(1) = Rustクレート名 (Cargoワークスペースメンバー名)
 # $(2) = 出力先ディレクトリ (例: userland/tests)
-# $(3) = 追加リンクOBJ (例: $(GFX_OBJ))
+# $(3) = 追加リンクOBJ (例: $(LIBMATH_OBJ))
 # ---------------------------------------------------------------------------
 define DEFINE_RUST_PROGRAM
 $(RUST_TARGET_DIR)/lib$(1).a: FORCE $(RUST_KAPI_RS)
@@ -857,11 +853,11 @@ $(SHLIB_GUI_LIB): FORCE $(RUST_KAPI_RS)
 $(BUILD_OUT)/gx_shlib_context.o: userland/lib/gfx/v2/context.c userland/lib/gfx/v2/gx_internal.h | $(ABI_CONTRACT_ORDER)
 	$(CC) $(PROGRAM_FLAGS) $(INC_libos32gfx) -Ilib -Isys/kern -DGX_SHLIB -c $< -o $@
 
-userland/libos32gui.elf: sdk/link/shlib.ld $(BUILD_OUT)/gx_shlib_context.o $(SHLIB_GUI_LIB) $(GFX_OBJ) $(GFX2_OBJ) $(LIBCFG_OBJ) $(LIBHOST_OBJ)
+userland/libos32gui.elf: sdk/link/shlib.ld $(BUILD_OUT)/gx_shlib_context.o $(SHLIB_GUI_LIB) $(LIBMATH_OBJ) $(GFX2_OBJ) $(LIBCFG_OBJ) $(LIBHOST_OBJ)
 	$(LD) -m elf_i386 -T sdk/link/shlib.ld -nostdlib --nmagic --gc-sections \
 		--allow-multiple-definition -L$(LIBDIR) -L$(CROSS_DIR)/i386-elf/lib \
 		-L$(CROSS_DIR)/lib/gcc/i386-elf/13.2.0 -o $@ \
-		$(BUILD_OUT)/gx_shlib_context.o $(LGRP_BEG) $(GFX_OBJ) $(GFX2_OBJ) $(LIBCFG_OBJ) $(LIBHOST_OBJ) $(SHLIB_GUI_LIB) $(LGRP_END) -lc -lgcc
+		$(BUILD_OUT)/gx_shlib_context.o $(LGRP_BEG) $(LIBMATH_OBJ) $(GFX2_OBJ) $(LIBCFG_OBJ) $(LIBHOST_OBJ) $(SHLIB_GUI_LIB) $(LGRP_END) -lc -lgcc
 
 userland/libos32gui.raw: userland/libos32gui.elf
 	$(OBJCOPY) -O binary $< $@

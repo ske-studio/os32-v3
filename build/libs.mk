@@ -92,51 +92,20 @@ $(eval $(call DEFINE_LIB,libos32sndl,sdk/sndl,-ffunction-sections,))
 $(eval $(call DEFINE_LIB,libos32math,userland/lib/math,,))
 LIBMATH_OBJ = $(LIBDIR)/libos32math.a
 
-# libos32gfx — グラフィックスライブラリ (ASMソース含む, 特殊処理)
-GFX_SRC = $(wildcard userland/lib/gfx/*.c) \
-          $(wildcard userland/lib/gfx/draw/*.c) \
-          $(wildcard userland/lib/gfx/text/*.c) \
-          $(wildcard userland/lib/gfx/geom/*.c) \
-          userland/lib/gfx/v2/color.c \
-          sys/hal/gfx/v2/format.c
 GFX2_SRC = $(wildcard userland/lib/gfx/v2/*.c) sys/hal/gfx/v2/format.c userland/lib/math/trig.c
 GFX2_OBJ = $(LIBDIR)/libos32gfx2.a
 $(GFX2_OBJ): $(GFX2_SRC:.c=.o) lib/utf8_prog.o
 	@rm -f $@
 	$(AR) rcsD $@ $^
 
-ASM_GFX_SRC = $(wildcard userland/lib/gfx/asm/*.asm)
-ASM_GFX_OBJ = $(ASM_GFX_SRC:.asm=.o)
-# 旧 gfx の文字描画も USER 用の UTF-8 変換を同梱する。
-GFX_ARCHIVE_OBJ = $(GFX_SRC:.c=.o) $(ASM_GFX_OBJ) lib/utf8_prog.o
-GFX_OBJ = $(LIBDIR)/libos32gfx.a $(LIBMATH_OBJ)
-ALL_LIB_OBJ += $(GFX2_SRC:.c=.o) $(GFX_SRC:.c=.o) $(ASM_GFX_OBJ)
-
-$(LIBDIR)/libos32gfx.a: $(GFX_ARCHIVE_OBJ)
-	@rm -f $@
-	$(AR) rcsD $@ $^
+ALL_LIB_OBJ += $(GFX2_SRC:.c=.o)
 
 userland/lib/gfx/%.o: userland/lib/gfx/%.c | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) $(INC_libos32gfx) -Ilib -Isys/kern -c $< -o $@
-
-userland/lib/gfx/draw/%.o: userland/lib/gfx/draw/%.c | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) $(INC_libos32gfx) -Ilib -Isys/kern -c $< -o $@
-
-userland/lib/gfx/text/%.o: userland/lib/gfx/text/%.c | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) $(INC_libos32gfx) -Ilib -Isys/kern -c $< -o $@
-
-userland/lib/gfx/geom/%.o: userland/lib/gfx/geom/%.c | $(ABI_CONTRACT_ORDER)
 	$(CC) $(PROGRAM_FLAGS) $(INC_libos32gfx) -Ilib -Isys/kern -c $< -o $@
 
 # Separate from build/out/obj/sys/hal/gfx/v2/format.o (the kernel copy).
 sys/hal/gfx/v2/format.o: sys/hal/gfx/v2/format.c sys/hal/gfx/v2/gfx2_fmt.h | $(ABI_CONTRACT_ORDER)
 	$(CC) $(PROGRAM_FLAGS) -c $< -o $@
-
-userland/lib/gfx/asm/%.o: userland/lib/gfx/asm/%.asm userland/lib/gfx/asm/gfx_const.inc
-	$(AS) -p sdk/crt/generations.inc -f elf32 -Iuserland/lib/gfx/asm/ $< -o $@
-
-lib-libos32gfx: $(LIBDIR)/libos32gfx.a
-.PHONY: lib-libos32gfx
 
 # libos32db — SQLite ユーザー空間ライブラリ
 LIBOS32DB_SRC = userland/lib/db/libos32db.c
@@ -249,7 +218,7 @@ $(LIBDIR)/libos32filer.a: $(FILER_ARCHIVE_OBJ)
 # 全ライブラリのアーカイブを作る。SDK 切り出し時はこの LIBDIR がそのまま
 # sysroot の lib/ になる。
 ALL_LIB_ARCHIVES = $(LIBDIR)/libos32sndl.a $(LIBDIR)/libmmtime.a $(LIBDIR)/libos32math.a \
-                   $(GFX2_OBJ) $(LIBDIR)/libos32gfx.a \
+                   $(GFX2_OBJ) \
                    $(LIBDIR)/libos32db.a \
                    $(LIBDIR)/libos32asset.a \
                    $(LIBDIR)/libos32save.a \
@@ -270,8 +239,6 @@ clean-libs:
 	rm -f userland/lib/math/*.o
 	rm -f userland/lib/input/*.o userland/lib/asset/*.o
 	rm -f userland/lib/ecs/*.o
-	rm -f userland/lib/gfx/*.o userland/lib/gfx/asm/*.o
-	rm -f userland/lib/gfx/draw/*.o userland/lib/gfx/text/*.o userland/lib/gfx/geom/*.o
 	rm -f userland/lib/gfx/v2/*.o sys/hal/gfx/v2/format.o
 	rm -f userland/lib/tilemap/*.o
 	rm -f userland/lib/db/*.o

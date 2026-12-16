@@ -39,7 +39,7 @@ sdk: $(PC98_LIB) $(ALL_LIB_ARCHIVES) $(NANO_LIB) $(CRT0_USER_OBJ) $(DBG_OBJ) $(S
 	done
 	@mkdir -p $(SDK_OUT)/include/rt
 	cp userland/lib/rt/*.h                $(SDK_OUT)/include/rt/
-	@# 共有 C の公開ヘッダ。実装は libos32gfx.a に入っている (utf8_prog.o)。
+	@# 共有 C の公開ヘッダ。実装は libos32gfx2.a に入っている (utf8_prog.o)。
 	cp lib/utf8.h                         $(SDK_OUT)/include/
 	cp $(PC98_LIB) $(ALL_LIB_ARCHIVES) $(NANO_LIB) $(SDK_OUT)/lib/
 	cp $(filter %.o,$(CRT0_USER_OBJ)) $(DBG_OBJ)            $(SDK_OUT)/crt/

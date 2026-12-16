@@ -16,7 +16,7 @@
 
 ## 新しい SDK との関係
 
-新しい SDK の checked attach (`userland/lib/gfx/libos32gfx_core.c`) は query と lease を自分で呼び、この橋を呼ばない (二重取得しない)。CPL0 (gshell を含む) と v70 未満の KAPI だけが `gfx_get_framebuffer` を使う。
+v102 までの SDK の checked attach (`userland/lib/gfx/libos32gfx_core.c`) は query と lease を自分で呼び、この橋を呼ばない (二重取得しない)。CPL0 (gshell を含む) と v70 未満の KAPI だけが `gfx_get_framebuffer` を使う。
 
 ## 検査
 

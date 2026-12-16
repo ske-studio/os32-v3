@@ -110,11 +110,11 @@ Makefile が同じ流れを回す。OS のソースツリーは参照しない�
 
 === GUI シェルと共有ライブラリ (2026-09-06) ===
 userland/gshell (Rust, cargo)  → libgshell.a
-  + crt0 + libos32gfx (GFX_OBJ) → ld -T sdk/link/app_sys.ld → userland/gshell.bin (シェル帯 0x400000、make gshell)
+  + crt0 + libos32gfx2 (GFX2_OBJ) → ld -T sdk/link/app_sys.ld → userland/gshell.bin (シェル帯 0x400000、make gshell)
 userland/rust/libos32gui       → ld -T sdk/link/shlib.ld     → userland/libos32gui.elf/.raw
                 → tools/mkshlib.py --api 42 → userland/libos32gui.shlib (/sys/lib、make shlib)
                    (ジャンプ表は末尾追記のみ)
-GUI アプリ      → libos32gui_stub (ジャンプ表への薄いスタブ) を静的リンク、libos32gfx は入れない
+GUI アプリ      → libos32gui_stub (ジャンプ表への薄いスタブ) を静的リンク、描画を直接呼ぶ場合は libos32gfx2 もリンク
 ```
 
 **PC-98 の像と媒体の容量**
@@ -736,7 +736,7 @@ git submodule update --init     # 初回 / clone 直後
 make external                  # apps + game (make apps / make game で個別)
 ```
 
-H-7 の条件を満たして再開が承認された後 (票 T2H_EXTERNAL_GATE) は KAPI または SDK のライブラリ (libos32gfx 等) を変えたときも両方を再ビルドする。
+H-7 の条件を満たして再開が承認された後 (票 T2H_EXTERNAL_GATE) は KAPI または SDK のライブラリ (libos32gfx2 等) を変えたときも両方を再ビルドする。
 アプリは静的リンクなので、旧 `.bin` に新ライブラリの変更は反映されない。
 再ビルドだけでは submodule のコミットもポインタも変わらない。submodule 側のソース変更で
 参照先が変わった場合にだけ、検証した組み合わせのポインタを親リポジトリで更新する。
@@ -881,7 +881,7 @@ mkpkg が先に断る)。**`core` / `base` に足した物は `fd.exclude` 以�
 
 `gfx` は「このプログラムは画面を丸ごと取る」という宣言 (票 T8 D1a)。`gfx_init` /
 `gfx_init_200` を呼ぶプログラム — 直接でも `tilemap_init` のようにライブラリ経由でも — に立てる。
-`libos32gfx_attach` だけで gshell の面に取り付く GUI アプリには立てない。立て忘れると GUI 中の
+全画面モードに入らず gshell のウィンドウ内で描く GUI アプリには立てない。立て忘れると GUI 中の
 起動で画面の所有権を取れず、WM が上書きするか カーネルが `gfx_init` を蹴る (蹴られたアプリは
 そのまま畳まれる — 断っただけでは描画 KAPI で描き続けて GUI を壊すため)。
 

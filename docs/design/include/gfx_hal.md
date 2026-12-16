@@ -13,7 +13,7 @@ GUI/グラフィックコンソール→RAM CLIENT→`gfx_present/dirty`→`back
 
 present は gshell (CPL=0) が窓へ直接、Cirrus は BLT 呼び出し。**v1 の描画モデル (R1〜R3) を変えない**
 
-カーネルの最小限 = モード設定 / probe / enter / leave、窓の写像 (supervisor+PCD)、present / flip / VSYNC、能力表、HW エンジンの薄い口、**lease**。外へ出すもの = BB の所有 (gshell)、描画 (libos32gfx)、合成・カーソル・ドラッグ枠・FEP 窓 (gshell)。
+カーネルの最小限 = モード設定 / probe / enter / leave、窓の写像 (supervisor+PCD)、present / flip / VSYNC、能力表、HW エンジンの薄い口、**lease**。外へ出すもの = BB の所有 (gshell)、描画 (libos32gfx2)、合成・カーソル・ドラッグ枠・FEP 窓 (gshell)。
 
 ```c
 /* sys/include/gfx_hal.h / sys/hal/gfx/gfx_core.c: no probe, no mode switch */

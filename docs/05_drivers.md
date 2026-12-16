@@ -119,9 +119,9 @@ YM2203 (OPN) FM音源チップ制御。FM 3ch + SSG 3ch。
 
 KAPI の `serial_puts` は共通の port service で文字列を走査し、各バイトの送信前に共通の実行制御で USER 中断要求と GUI の STOP を確認する。送信は `serial_putchar` を使い、送信を試みた 16 バイトごとに PC-98 後端で `io_wait` を 2 回行う。
 
-### §5-5 グラフィック (gfx/ HAL / libos32gfx)
+### §5-5 グラフィック (gfx/ HAL / libos32gfx2)
 
-CPU直接描画＋バックバッファ方式。カーネル層 (`gfx/`) はバックバッファ管理とVRAM転送を担当し、高レベルな描画機能は外部プログラム用ライブラリ `libos32gfx` (`userland/lib/gfx/`) に分離されている。
+CPU直接描画＋バックバッファ方式。カーネル層 (`gfx/`) はバックバッファ管理とVRAM転送を担当し、高レベルな描画機能は外部プログラム用ライブラリ `libos32gfx2.a` (`userland/lib/gfx/v2/`) に分離されている。全画面描画は [SDK の例](../sdk/README.md) を参照。
 
 **HAL バックエンド表 (GUI v1.1、2026-09-06 現行)**: `sys/include/gfx_hal.h` の `GfxBackend`
 (probe / init / query / present_rect / set_palette / fill_rect / blit / enter / leave / shutdown、
@@ -219,7 +219,7 @@ PC-9801 の VRAM は各プレーンに物理 2 バンク (64KB) あり、A4h (�
 | `gfx_fill_rect(x,y,w,h,c)` | 矩形塗りつぶし (カーネル内部用) |
 | `gfx_draw_sprite(x,y,spr)` | スプライト描画 (カーネル内部用) |
 
-**libos32gfx (外部プログラム用ライブラリ) 主要機能**:
+**旧 libos32gfx のモジュール (v102 まで)**:
 
 | モジュール | 説明 |
 |------------|------|
@@ -421,8 +421,8 @@ FPU非依存の整数数学ライブラリ。KernelAPIへの依存なし。純�
 ```
 libos32math  (依存なし — 最も基底のライブラリ)
      ↑
-     ├── libos32gfx   (math + KAPI)
-     ├── libos32tilemap (math + gfx)
+     ├── libos32gfx2  (trig.c + KAPI)
+     ├── libos32tilemap (math + gfx2)
      └── ゲーム本体    (math + 任意のlib)
 ```
 

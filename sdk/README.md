@@ -14,10 +14,10 @@ OS のソースツリーを持たなくても、この SDK だけでアプリを
 
 | | |
 |---|---|
-| `include/` | プラットフォームライブラリの公開ヘッダ (`libos32gfx.h` など) |
+| `include/` | プラットフォームライブラリの公開ヘッダ (`libos32gfx2.h` など) |
 | `include/os32/` | KernelAPI の契約 (`os32api.h`, `os32_kapi_shared.h`) |
 | `include/rt/` | ランタイム小物 (`dbgserial.h`, `pkg.h`) |
-| `lib/` | 静的アーカイブ (`libos32gfx.a` など 25 本) |
+| `lib/` | 静的アーカイブ (`libos32gfx2.a` など) |
 | `crt/` | スタートアップ (`crt0.o`, `crt0_c.o`, `syscalls.o`, `help.o`) |
 | `link/` | リンカスクリプト (`app.ld`) |
 | `bin/mkos32x.py` | OS32X 実行ファイルヘッダ (v5、64B) の付加。`bin/os32x_hdr.py` を同じ場所に置いて使う |

@@ -1,7 +1,6 @@
 """Validate product GUI packaging and a distinct ILP32 slot-125 probe."""
 import json
 from pathlib import Path
-import shutil
 import struct
 import subprocess
 import sys
@@ -59,23 +58,6 @@ def corrupted_product_headers(work, raw, elf, version, count):
         struct.pack_into("<I", data, offset, invalid)
         damaged.write_bytes(data)
         reject(cmd, message, reason)
-
-
-def r1_tools(work):
-    tree = work / "r1"
-    for source in ("tools/mkshlib.py", "sdk/os32x_hdr.py", "sdk/link_guard.py",
-                   "sdk/target_profile.py", "sdk/link/shlib.ld",
-                   mkshlib.SHLIB_RS, mkshlib.STUB_RS, mkshlib.PROTO_RS):
-        source = ROOT / source
-        dest = tree / source.relative_to(ROOT)
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(source, dest)
-    spec = json.loads((ROOT / "sdk/kapi.json").read_text())
-    spec["generations"].update(kapi_abi=5, shlib_protocol=3)
-    source = work / "r1-kapi.json"
-    source.write_text(json.dumps(spec))
-    subprocess.run([sys.executable, "sdk/gen_kapi.py", source, "--out-dir", tree], check=True)
-    return tree
 
 
 def independent_probe(work, tree, names):
@@ -163,37 +145,27 @@ def verify(config):
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         corrupted_product_headers(work, raw, elf_path, version, count)
-        r1 = r1_tools(work)
         current_product = work / "product.shlib"
         subprocess.run(package_command(ROOT, raw_path, elf_path, current_product, "--api", "51"),
                        check=True)
         if current_product.read_bytes() != product.read_bytes():
             raise Failure("product repack differs from shipped shlib")
-        reject(package_command(r1, raw_path, elf_path, work / "product-r1.shlib", "--api", "51"),
-               "incompatible per-unit generations; rebuild", "R1 accepts old product ELF stamps")
+        damaged_elf = work / "bad-stamp.elf"
+        data = bytearray(elf_path.read_bytes())
+        note = actual_elf.section(".os32_generations")
+        struct.pack_into("<I", data, note["offset"] + 4, abi + 1)
+        damaged_elf.write_bytes(data)
+        reject(package_command(ROOT, raw_path, damaged_elf, work / "bad.shlib", "--api", "51"),
+               "incompatible per-unit generations; rebuild", "product stamp mismatch accepted")
 
-        probe_names = names
-        for tree, package_abi, package_protocol, label in [
-            (ROOT, abi, protocol, "probe"), (r1, 5, 3, "probe-r1")
-        ]:
-            output = work / label
-            output.mkdir()
-            probe_raw, probe_elf, names, definition = independent_probe(output, tree, probe_names)
-            elf = mkshlib.Elf32(str(probe_elf))
-            packed = output / "probe.shlib"
-            subprocess.run(package_command(tree, probe_raw, probe_elf, packed,
-                                           "--gui-probe", definition), check=True)
-            check_package(probe_raw.read_bytes(), packed.read_bytes(), elf,
-                          names, 4, package_abi, package_protocol)
-            if tree == ROOT:
-                raw_path, elf_path = probe_raw, probe_elf
-                original_elf = elf
-                original_definition = definition
-                raw = probe_raw.read_bytes()
-            elif probe_raw.read_bytes() != raw:
-                raise Failure("MPEG slot or shared text changed after R1 rebuild")
-        run_child(work, work / "probe/probe.shlib", product, version, count, actual_elf.symbols)
-        print("XFAIL 6a/6f: R1 product repack requires R1-stamped product ELF and real MPEG slot")
+        raw_path, elf_path, names, original_definition = independent_probe(work, ROOT, names)
+        original_elf = mkshlib.Elf32(str(elf_path))
+        packed = work / "probe.shlib"
+        subprocess.run(package_command(ROOT, raw_path, elf_path, packed,
+                                       "--gui-probe", original_definition), check=True)
+        raw = raw_path.read_bytes()
+        check_package(raw, packed.read_bytes(), original_elf, names, 4, abi, protocol)
+        run_child(work, packed, product, version, count, actual_elf.symbols)
 
         damaged = bytearray(raw)
         wrong = original_elf.symbols[names[124]]

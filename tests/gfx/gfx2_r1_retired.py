@@ -1,7 +1,9 @@
-"""D8 §5 R1-1: surviving consumers must build without the retired drawing API."""
+"""D8 §5 R1-2: surviving consumers must build without the retired drawing API."""
 import ast
+import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -15,20 +17,12 @@ gfx_present_nosync gfx_present_raster gfx_screen_info gfx_hw_fill_rect gfx_hw_bl
 gfx_stats gfx_lease_palette gfx_screen_owner gfx_surface_lease gfx_osri_show
 gfx_hw_submit gfx_hw_get
 """.split()
-LIB = Path("userland/lib/gfx")
-OLD = {LIB / name for name in (
-    "libos32gfx.c", "libos32gfx_core.c", "text/gfx_font.c", "text/gfx_kcg.c", "text/lconsole.c",
-    *(f"draw/gfx_{n}.c" for n in "blt cmd copy draw dump raster rotate sprite surface".split()),
-    *(f"geom/gfx_{n}.c" for n in "bezier circle fill math".split()),
-    *(f"asm/asm_{n}.asm" for n in "blit draw sprite".split()),
-)}
 GENERATED = set(map(Path, (
     "sys/dev/hwdev/generated/hwdev_contract.h",
     "sdk/include/os32/os32_kapi_generated.h", "sdk/include/os32/os32_kapi_slots.h",
     "sdk/rust/os32api/src/kapi_generated.rs", "sys/kapi/kapi_generated.c",
     "sys/kern/exec/exec_kapi_init.inc", "sys/include/kapi_call_generated.h",
 )))
-OLD_RUST = {Path("sdk/rust/os32api/src/lib.rs")}
 PROBE = Path("userland/ppc/surfprob.c")
 FIELD = r"(?:" + "|".join(FIELDS) + r")\b"
 REFERENCE = re.compile(
@@ -39,23 +33,7 @@ COMMENTS = re.compile(r'("(?:\\.|[^"\\])*")|//[^\n]*|/\*.*?\*/', re.S)
 
 
 def source(path):
-    text = COMMENTS.sub(lambda m: m[1] or " ", path.read_text(errors="surrogateescape"))
-    if path in OLD_RUST:
-        module = re.search(r"\bmod\s+gfx\s*\{", text)
-        if module:
-            depth = 1
-            for token in re.finditer(r'"(?:\\.|[^"\\])*"|[{}]', text[module.end():]):
-                depth += (token[0] == "{") - (token[0] == "}")
-                if not depth:
-                    return text[:module.start()] + text[module.end() + token.end():]
-            raise Failure("unterminated Rust mod gfx")
-    return text
-
-
-HEADERS = {LIB / name for name in (
-    "libos32gfx.h", "gfx_font.h", "lconsole.h", "libgfx_attach_internal.h",
-    "libgfx_internal.h", "gfx_direct_internal.h",
-)}
+    return COMMENTS.sub(lambda m: m[1] or " ", path.read_text(errors="surrogateescape"))
 
 
 # Snapshot of R1-1 header declarations and ASM globals, retained after R1-2.
@@ -109,17 +87,6 @@ def assembled_roots(path):
 
 
 def c_references(path, code):
-    if path in HEADERS:
-        code = re.sub(r"\bstruct\s+gfx_attach_port\b", "", code)
-        code = re.sub(r"(?m)^\s*extern\s+[^;={}]+;", "", code)
-        code = re.sub(r"(?m)^(?!return\b)(?:\w+[ \t]+)+\**\w+\s*\([^;{}()]*\)\s*;", "", code)
-        if path == LIB / "libgfx_internal.h":
-            # Existing packed pixel helpers use the private framebuffer and ASM span.
-            code = code.replace("#define gfx_packed 1", "")
-            code = re.sub(r"static inline \w+ gfx_(?:span_raw|p_put|p_get)\([^)]*\)\s*\{.*?^\}",
-                          lambda m: re.sub(r"\bgfx_fb(?=\.)|if \(gfx_packed\)|"
-                          r"asm_gfx_hline\(gfx_fb\.planes, base, x, x2, color\);", "", m[0]),
-                          code, flags=re.M | re.S)
     local = set(re.findall(r"\bstatic\s+(?:\w+\s+)+\**(\w+)\s*\([^;{}]*\)\s*\{", code))
     return WRAPPER.sub(lambda m: "" if m[0] in local else m[0], code)
 
@@ -130,17 +97,70 @@ def inputs():
         if name not in ("Makefile", "tools/mkshlib.py") and not name.startswith((
                 "userland/", "sdk/", "sys/", "lib/", "tests/support/", "tests/gfx/", "tests/fs/", "build/")):
             continue
-        if path in OLD or path in GENERATED or name.startswith("lib/os32_opna/upstream/"):
+        if not path.is_file() or name.startswith("lib/os32_opna/upstream/"):
             continue
         if path.suffix in (".c", ".h", ".rs", ".inc", ".asm", ".S", ".def", ".mk", ".ld", ".py") or (
                 path.name == "Makefile" or path.name.endswith(("imports.json", "exports.json"))):
             yield path
 
 
+def name_is_retired(path):
+    return path.parent == Path("userland/lib/gfx") and path.name in {
+        "libos32gfx.c", "libos32gfx_core.c", "libos32gfx.h", "gfx_font.h", "lconsole.h",
+        "libgfx_attach_internal.h", "libgfx_internal.h", "gfx_direct_internal.h",
+    }
+
+
+def verify_map(name, symbols):
+    # Global symbols from nm or a GNU ld map of the user image.
+    match = WRAPPER.search(symbols)
+    if match:
+        raise Failure(f"{name}: retired map symbol {match[0]}")
+    if not re.search(r"\bgfx2_draw_enter\b", symbols):
+        raise Failure(f"{name}: missing gfx2_draw_enter")
+
+
+def verify_products(ppc_out, ppc_user):
+    # Run after both product builds. PC-98 has no saved gshell or GUI link map.
+    for elf in (Path("userland/gshell.elf"), Path("userland/libos32gui.elf")):
+        verify_map(elf, subprocess.check_output(["nm", "-g", "--defined-only", elf], text=True))
+    link_map = ppc_user / "gshell.map"
+    verify_map(link_map, link_map.read_text())
+    for path in GENERATED | {Path("sys/include/ppc_kapi_adapter_generated.h")}:
+        if path.parts[:3] == ("sys", "dev", "hwdev") or path.suffix == ".rs":
+            continue
+        verify_definition(ppc_out / "gen" / path, source(ppc_out / "gen" / path))
+    for root in (Path("build/sdk"), ppc_user):
+        for path in root.rglob("*"):
+            if path.name in ("libos32gfx.a", "libos32gfx.h", "gfx_font.h", "lconsole.h"):
+                raise Failure(f"{path}: retired distribution file")
+        if not any(root.rglob("libos32gfx2.a")):
+            raise Failure(f"{root}: missing gfx2 library")
+
+
+def verify_definition(path, text):
+    match = re.search(r"\b" + FIELD, text) or REFERENCE.search(text)
+    if match:
+        raise Failure(f"{path}: retired definition {match[0]}")
+
+
 def verify(config):
+    verify_map("fixture", "0x00400000 gfx2_draw_enter")
+    for name in ("build/libs.mk", "build/programs.mk", "build/ppc-user.mk", "build/sdk.mk"):
+        if re.search(r"libos32gfx\.a|\b(?:ASM_)?GFX_(?:SRC|OBJ)\b|userland/lib/gfx/(?:asm|draw|text|geom)/",
+                     Path(name).read_text()):
+            raise Failure(f"{name}: retired library input")
+    for entry in json.loads(Path("sdk/kapi.json").read_text())["api"]:
+        if entry["name"] in FIELDS:
+            raise Failure("retired API " + entry["name"])
     failures = []
     for path in inputs():
+        if name_is_retired(path):
+            raise Failure(f"{path}: retired library input")
         text = source(path)
+        if path in GENERATED:
+            verify_definition(path, text)
+            continue
         if path.suffix == ".py":
             # Linker roots in host probes, including -u passed as a separate argument.
             code = " ".join(re.findall(r"""['"](wrap_gfx_\w+|libos32gfx_\w+)['"]""", text))
@@ -155,7 +175,8 @@ def verify(config):
         code += " " + " ".join(links)
         match = REFERENCE.search(code)
         if not match and path.suffix == ".rs":
-            match = RUST_USE.search(code) or re.search(r"\b" + FIELD + r"\s*:(?!:)", code)
+            match = (re.search(r"\bmod\s+gfx\b", code) or RUST_USE.search(code)
+                     or re.search(r"\b" + FIELD + r"\s*:(?!:)", code))
         if not match:
             # Bare calls inside the kernel resolve to providers. A host fixture
             # including the core also calls its internal gfx_present directly.
@@ -176,4 +197,7 @@ def verify(config):
 
 
 if __name__ == "__main__":
-    main(lambda config: None, verify)
+    if len(sys.argv) == 4 and sys.argv[1] == "--products":
+        verify_products(Path(sys.argv[2]), Path(sys.argv[3]))
+    else:
+        main(lambda config: None, verify)

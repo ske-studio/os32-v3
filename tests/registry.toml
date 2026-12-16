@@ -507,7 +507,7 @@ needs = []
 expect = "公開スロットと欄が明示基点と互換"
 limits = "公開定義の比較"
 gates = ["push", "main"]
-mutations = [{ id = "changed_slot", config = "pc98", when = "after_build", replace = "sdk/kapi.json", old = "\"name\": \"gfx_init\",", new = "\"name\": \"renamed_gfx_init\",", fail = "incompatible slot gfx_init" }]
+mutations = [{ id = "changed_slot", config = "pc98", when = "after_build", replace = "sdk/kapi.json", old = "\"name\": \"get_tick\",", new = "\"name\": \"renamed_get_tick\",", fail = "incompatible slot" }]
 
 [[check]]
 id = "kapi_sync"
@@ -8814,8 +8814,8 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "初期化時の session 照会ゼロと製品の定義・ELF・包装を照合。欄1と124の相互排他、全画面描画、破棄拒否、失効、欄119の再試行と所有GXの生存を確認。実 packer の件数・版・誤シンボルの固有拒否と、独立探針の4/126・R1再包装を照合。"
-limits = "製品表を模擬KAPIで実行。欄125、R1 stamp 付き製品原本と6fの実 ZERO 行先画素は未実装。独立探針は包装と呼出しの対照。"
+expect = "初期化時の session 照会ゼロと製品の定義・ELF・包装を照合。欄1と124の相互排他、全画面描画、破棄拒否、失効、欄119の再試行と所有GXの生存を確認。実 packer の件数・版・誤シンボルの固有拒否と、独立探針の4/126、現世代の製品再包装と配布物のバイト一致・刻印不一致の拒否を照合。"
+limits = "製品表を模擬KAPIで実行。欄125と6fの実 ZERO 行先画素は未実装。独立探針は包装と呼出しの対照。"
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_shlib_client_busy", config = "pc98", when = "after_build", replace = "userland/rust/libos32gui/src/shlib.rs", old = "if !crate::gstate::st().gx.is_null() {", new = "if false {", fail = "FAIL client during borrow" },
@@ -16891,8 +16891,8 @@ sources = ["userland", "sdk", "sys", "lib", "tests/support", "tests/gfx", "tests
 environment = "python"
 arch = { host = ["local"] }
 needs = []
-expect = "R1-1 の存続側で旧23欄・slot・旧 wrapper・Rust gfx・shlib 入出力の参照がゼロ。surfprob は CLIENT 画面を取得する。"
-limits = "ソースの名前を照合。生成定義、§5 の旧実装本体と kernel 内部の同名関数は数えない。像のリンク結果は R1-2。"
+expect = "R1-2 の定義・生成表と利用側で旧23欄・slot・旧 wrapper・Rust gfx・shlib 入出力の参照がゼロ。surfprob は CLIENT 画面を取得する。"
+limits = "ソースの名前を照合。kernel 内部の同名関数は数えない。製品のリンク結果は両機種の再構築時に照合。"
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_r1_fixture", config = "local", when = "after_build", replace = "tests/support/fixtures/gfx2_draw_abi/slots.c", old = "table.osri_show(path,", new = "table.gfx_osri_show(path,", fail = "slots.c: retired reference .gfx_osri_show" },
@@ -16904,7 +16904,8 @@ mutations = [
   { id = "gfx2_r1_import", config = "local", when = "after_build", replace = "sdk/rust/os32api/src/gui/stub.rs", old = "use core::ffi::c_void;", new = "use core::ffi::c_void;\nextern \"C\" { fn libos32gfx_check() -> i32; }", fail = "stub.rs: retired reference libos32gfx_check" },
   { id = "gfx2_r1_root", config = "local", when = "after_build", replace = "tests/gfx/gfx2_draw_abi.py", old = "roots = []", new = "roots = [\"-u\", \"wrap_gfx_osri_show\"]", fail = "gfx2_draw_abi.py: retired reference wrap_gfx_osri_show" },
   { id = "gfx2_r1_assembled", config = "local", when = "after_build", replace = "tests/gfx/gfx2_draw_abi.py", old = 'names = ("gfx2_display_enter",', new = 'names = ("gfx_osri_show", "gfx2_display_enter",', fail = "gfx2_draw_abi.py: retired reference wrap_gfx_osri_show" },
-  { id = "gfx2_r1_inline", config = "local", when = "after_build", replace = "userland/lib/gfx/libos32gfx.h", old = "void gfx_clear(u8 color);", new = "void gfx_clear(u8 color);\nstatic inline void stale(void) { gfx_clear(0); }", fail = "libos32gfx.h: retired reference gfx_clear" },
+  { id = "gfx2_r1_map", config = "local", when = "after_build", replace = "tests/gfx/gfx2_r1_retired.py", old = "0x00400000 gfx2_draw_enter", new = "0x00400000 gfx2_draw_enter\\n0x00400010 gfx_clear", fail = "fixture: retired map symbol gfx_clear" },
+  { id = "gfx2_r1_schema", config = "local", when = "after_build", replace = "sdk/kapi.json", old = '  "api": [', new = '  "api": [{"name": "gfx_init"},', fail = "retired API gfx_init" },
   { id = "gfx2_r1_bundle", config = "local", when = "after_build", replace = "userland/ppc/surfprob.c", old = "u32 sid;", new = "u32 sid; (void)api->gfx_surface_lease;", fail = "surfprob.c: retired reference ->gfx_surface_lease" },
   { id = "gfx2_r1_surfprob", config = "local", when = "after_build", replace = "userland/ppc/surfprob.c", old = "GFX2_ROLE_CLIENT", new = "GFX2_ROLE_DISPLAY", fail = "surfprob missing CLIENT screen acquisition" },
 ]

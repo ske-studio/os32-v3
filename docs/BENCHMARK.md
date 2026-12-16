@@ -14,13 +14,12 @@ OS32システムにおける統合ベンチマークプログラム仕様書
 メモリ（ヒープ）のアロケーション機能と、簡単なCPUテスト（memsetの速度）を評価します。
 * 処理内容: 4KBごとの動的メモリ確保（`mem_alloc`）、値クリア（`memset`）、および解放（`mem_free`）を1,000回繰り返します。
 
-### 2. Graphics (GFX) Test (`test_gfx`)
-GDC（グラフィックディスプレイコントローラ）およびバックバッファ層での描画性能を直接評価します。
-* 処理内容: GFXサブシステムの初期化後、バックバッファへの描画（直線・矩形塗りつぶしをそれぞれ500個生成）と物理VRAMへの転送（`gfx_present`）を行います。描画プリミティブは `libos32gfx` ライブラリまたはフレームバッファ直接操作で実行されます。テスト終了後にGFXリソースを破棄します。
+### 2. Graphics (GFX) Test (`test_graphics(0)`)
+libos32gfx2 で DRAW 面に直線と塗りつぶし矩形を各500個描き、`gfx2_draw_present` で表示を確定します。
 
-### 3. KCG Text Rendering Test (`test_kcg`)
+### 3. KCG Text Rendering Test (`test_graphics(1)`)
 KCG（漢字ROM）からのフォント読み出し、およびUTF-8からShift_JISへの変換オーバーヘッドとテキストレンダリング速度を評価します。
-* 処理内容: 画面全域に対して `kcg_draw_utf8` を用い、ASCIIおよびマルチバイト文字を含むテキストを連続してバックバッファに描画します。
+* 処理内容: 画面全域に対して `gfx2_draw_kcg_utf8` を用い、ASCIIおよびマルチバイト文字を含むテキストを連続して DRAW 面に描画します。
 
 ### 4. VFS (File System) Test (`test_vfs`)
 VFSのスタックおよびFAT12ドライバなどのストレージIOの負荷・レイテンシを評価します。
