@@ -17,6 +17,11 @@ pub(super) fn request(st: &mut GuiState, owner: i32, slot_no: usize, _arg: u32) 
     if !st.windows[idx].bind.bound { return super::OS32_ERR_STALE; }
     let rect = Rect::new(req.rect.x as i32, req.rect.y as i32,
                          req.rect.w as i32, req.rect.h as i32);
+    if crate::fullscreen::active() {
+        // 本人面は移動済み。露出分と移動先の両方を再描画する。
+        damage::add_dirty(&mut st.windows[idx], rect);
+        return 0;
+    }
     scroll(st, idx, rect, req.dx as i32, req.dy as i32)
 }
 

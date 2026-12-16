@@ -52,9 +52,9 @@ mod wm {
     pub fn flush_screen_dirty(_: &mut GuiState) -> i32 { super::test_event(4) }
     pub fn composite_full(_: &mut GuiState) { super::record("composite"); }
 
-    pub struct GuiState { pub screen_w: i32, pub screen_h: i32, pub inited: bool, pub now: u32, pub quit: bool, pub abort_seen: bool }
+    pub struct GuiState { pub screen_w: i32, pub screen_h: i32, pub inited: bool, pub now: u32, pub quit: bool, pub abort_seen: bool, pub suppress_repeat: [bool; 256] }
     pub fn g() -> &'static mut GuiState {
-        static mut STATE: GuiState = GuiState { screen_w: 640, screen_h: 480, inited: true, now: 0, quit: false, abort_seen: false };
+        static mut STATE: GuiState = GuiState { screen_w: 640, screen_h: 480, inited: true, now: 0, quit: false, abort_seen: false, suppress_repeat: [false; 256] };
         unsafe { &mut *core::ptr::addr_of_mut!(STATE) }
     }
     impl GuiState {
@@ -223,9 +223,11 @@ fn main() {
     assert_eq!(gshell_gui_handler(80, 0, 3), 0);
     assert_eq!(trace(), ["visible"]);
     assert!(after_exec(wm::g()));
+    assert!(!wm::g().suppress_repeat[0]);
     drawing(false);
     exit(0);
     assert!(!after_exec(wm::g()));
+    assert!(wm::g().suppress_repeat[0]);
     assert_eq!(trace(), ["show"]);
     drawing(true);
 
@@ -233,10 +235,12 @@ fn main() {
     assert_eq!(trace(), ["dirty", "queue", "flush", "quiesce", "arm", "exec", "visible", "show"]);
     drawing(true);
     EXIT_ARG.set(1 << 31);
+    wm::g().suppress_repeat.fill(false);
     assert_eq!(launch(0), 0);
     assert_eq!(trace(), ["dirty", "queue", "flush", "quiesce", "arm", "exec", "visible",
                          "rebind", "bind", "show", "visible"]);
     drawing(true);
+    assert!(wm::g().suppress_repeat[0]);
 
     park();
     exit(1 << 31);

@@ -3461,7 +3461,7 @@ mutations = [
     { id = "count_raw_mirror", config = "link-sh", when = "after_build", replace = "sys/hal/input/legacy_ring.c", old = "if (!ikm_policy_ready() || in2_excl_keyboard()) kbd_raw_dropped", new = "kbd_raw_dropped", fail = "public policy ABI or v2 LE mismatch" },
     { id = "ignore_full_key", config = "pc98", when = "after_build", replace = "sys/input/input_delivery.c", old = "    input_gui_key_lost();", new = "    /* lost */", fail = "public policy ABI or v2 LE mismatch" },
     { id = "defer_single_switch", config = "pc98", when = "after_build", replace = "userland/gshell/src/kbdnav.rs", old = "if !chord && st.kn.sw_active", new = "if chord && st.kn.sw_active", fail = "legacy GUI window delivery mismatch" },
-    { id = "replay_raw_after_keys", config = "pc98", when = "after_build", replace = "userland/gshell/src/raw_keyboard.rs", old = "_ => -1,", new = "_ => unsafe { (os32api::api().kbd_trygetrawkey)() },", fail = "legacy GUI window delivery mismatch" },
+    { id = "replay_raw_after_keys", config = "pc98", when = "after_build", replace = "userland/gshell/src/raw_keyboard.rs", old = "_ => None,", new = "_ => { let raw = unsafe { (os32api::api().kbd_trygetrawkey)() }; (raw >= 0).then_some(raw) },", fail = "legacy GUI window delivery mismatch" },
     { id = "retain_old_context_keys", config = "pc98", when = "after_build", replace = "sys/input/input_context.c", old = "if (!rc && changed && owner == foreground_owner)", new = "if (0 && !rc && changed && owner == foreground_owner)", fail = "public policy ABI or v2 LE mismatch" },
 { id = "keep_pre_publish_keys", config = "pc98", when = "after_build", replace = "sys/input/input_policy.c", old = "active = table;\n    input_delivery_flush();", new = "active = table;", fail = "public policy ABI or v2 LE mismatch" },
 { id = "mac_command_tab_unbound", config = "link-sh", when = "after_build", replace = "sys/input/input_policy.c", old = "case 0x0f: if (profile == 4) *action = 16;", new = "case 0x0f: if (profile == 4) *action = 0;", fail = "public policy ABI or v2 LE mismatch" },
@@ -3537,7 +3537,7 @@ mutations = [{ id = "full_action_to_byte", config = "pc98", when = "after_build"
     { id = "include_post_release_mirrors", config = "pc98", when = "after_build", replace = "sys/hal/input/legacy_ring.c", old = "return released_count != 0;", new = "return kbd_raw_count != 0;", fail = "exclusive transition changed delivery" },
     { id = "replay_pre_acquire_controls", config = "pc98", when = "after_build", replace = "sys/hal/input/in2_excl.c", old = "legacy_raw_flush();", new = "kbd_raw_purge_keep();", fail = "exclusive transition changed delivery" },
     { id = "retain_keys_at_acquire", config = "pc98", when = "after_build", replace = "sys/hal/input/in2_excl.c", old = "input_delivery_flush();", new = "if (!owner) input_delivery_flush();", fail = "exclusive transition changed delivery" },
-    { id = "duplicate_window_raw", config = "pc98", when = "after_build", replace = "userland/gshell/src/raw_keyboard.rs", old = "_ => -1,", new = "_ => unsafe { (os32api::api().kbd_trygetrawkey)() },", fail = "exclusive transition changed delivery" },
+    { id = "duplicate_window_raw", config = "pc98", when = "after_build", replace = "userland/gshell/src/raw_keyboard.rs", old = "_ => None,", new = "_ => { let raw = unsafe { (os32api::api().kbd_trygetrawkey)() }; (raw >= 0).then_some(raw) },", fail = "exclusive transition changed delivery" },
     { id = "emit_unmapped_window_key", config = "pc98", when = "after_build", replace = "userland/gshell/src/excl.rs", old = "let _delivered = if scan < 128", new = "let _delivered = if true", fail = "exclusive transition changed delivery" },
     { id = "wait_for_modifier_on_single_switch", config = "pc98", when = "after_build", replace = "userland/gshell/src/kbdnav.rs", old = "if !chord && st.kn.sw_active", new = "if chord && st.kn.sw_active", fail = "exclusive transition changed delivery" },
     { id = "lose_break_after_repeats", config = "pc98", when = "after_build", replace = "sys/input/input_delivery.c", old = "if (key_count < CAPACITY) return 1;", new = "if (key_count < CAPACITY) return 1; else return 0;", fail = "exclusive transition changed delivery" },
@@ -3567,10 +3567,11 @@ sources = ["userland/gshell/src/excl.rs", "userland/gshell/src/raw_keyboard.rs",
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "焦点通知失敗から再試行し、旧窓の release を一件ずつ再送。通常窓は独占中ゼロ・解除後一件。ドラッグ取消と静止カーソル復帰を確認。退避・配送満杯でも STOP と二つの切替を処理する"
+expect = "焦点通知失敗から再試行し、旧窓の release を一件ずつ再送。通常窓は独占中ゼロ・解除後一件。ドラッグ取消と静止カーソル復帰を確認。退避・配送満杯でも STOP と二つの切替を処理する。D8 §2.6 の復帰後は Esc の反復を新しい押下まで抑える。"
 limits = "WM の ring と焦点通知は host fixture"
 gates = ["push", "main"]
-mutations = [{ id = "keep_old_window_tab", config = "pc98", when = "after_build", replace = "userland/gshell/src/raw_keyboard.rs", old = "boundary_control(st.pending_raw[i])", new = "wm_scan(st.pending_raw[i] as u8 & 127)", fail = "incorrect old-window release" },
+mutations = [{ id = "resume_allow_repeat", config = "pc98", when = "after_build", replace = "userland/gshell/src/raw_keyboard.rs", old = "if *blocked && raw & REPEAT != 0", new = "if false", fail = "incorrect old-window release" },
+    { id = "keep_old_window_tab", config = "pc98", when = "after_build", replace = "userland/gshell/src/raw_keyboard.rs", old = "boundary_control(st.pending_raw[i])", new = "wm_scan(st.pending_raw[i] as u8 & 127)", fail = "incorrect old-window release" },
     { id = "skip_hidden_stationary_cursor", config = "pc98", when = "after_build", replace = "userland/gshell/src/cursor.rs", old = "if st.cursor.shown && st.cursor.x == x", new = "if st.cursor.x == x", fail = "incorrect old-window release" },
     { id = "repeat_wm_stop", config = "pc98", when = "after_build", replace = "userland/gshell/src/stop_dispatch.rs", old = "st.abort_seen = false;", new = "// leave STOP pending", fail = "incorrect old-window release" },
     { id = "skip_static_cursor", config = "pc98", when = "after_build", replace = "userland/gshell/src/excl.rs", old = "crate::cursor::move_to(st, mx, my);", new = "// leave cursor hidden", fail = "incorrect old-window release" },
@@ -16168,10 +16169,20 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "同じ a/ag で全面 PAINT、失効で解除し park と WAIT を起こす。27 後は眠り、窓だけの子の終了は他窓に影響しない。"
-limits = "復帰入口 after_restore と実 handler。GX・機器周回は代替。実復元からの接続と画素の保存は後段。"
+expect = "同じ a/ag で全面 PAINT、失効で解除し park と WAIT を起こす。27 後は眠り、窓だけの子の終了は他窓に影響しない。全画面中は PAINT と転送を保留し、取消・未取得終了・実復元で再配送、旧 PAINT と Configure 位置、再確定画素を照合。"
+limits = "実 handler と復帰処理。機器周回・起動種別・GX は代替し、画素は標本点で照合。"
 gates = ["push", "main"]
 mutations = [
+  { id = "resume_poll", config = "pc98", when = "after_build", replace = "userland/gshell/src/handler.rs", old = "if !crate::fullscreen::active() { emit_paints(st, owner, slot_no); }", new = "emit_paints(st, owner, slot_no);", fail = "WM wire failed rc=28" },
+  { id = "resume_wait_paint", config = "powermac", when = "after_build", replace = "userland/gshell/src/handler.rs", old = "!crate::fullscreen::active() && damage::has_deliverable_paint", new = "damage::has_deliverable_paint", fail = "WM wire failed rc=27" },
+  { id = "resume_derived_paint", config = "pc98", when = "after_build", replace = "userland/gshell/src/multiapp.rs", old = "!crate::fullscreen::active() && damage::has_deliverable_paint", new = "damage::has_deliverable_paint", fail = "WM wire failed rc=26" },
+  { id = "resume_commit", config = "powermac", when = "after_build", replace = "userland/gshell/src/handler.rs", old = "if crate::fullscreen::active() {", new = "if false {", fail = "WM wire failed rc=29" },
+  { id = "resume_scroll", config = "pc98", when = "after_build", replace = "userland/gshell/src/scroll_op.rs", old = "if crate::fullscreen::active() {", new = "if false {", fail = "WM wire failed rc=31" },
+  { id = "resume_unread", config = "powermac", when = "after_build", replace = "userland/gshell/src/handler.rs", old = "ring::remove_paint(st, slot_no, arg);", new = "// retain unread", fail = "WM wire failed rc=51" },
+  { id = "resume_issued", config = "pc98", when = "after_build", replace = "userland/gshell/src/handler.rs", old = "damage::add_dirty(win, win.issued.rects[i]);", new = "// lose issued", fail = "WM wire failed rc=34" },
+  { id = "resume_moved", config = "powermac", when = "after_build", replace = "userland/gshell/src/scroll_op.rs", old = "damage::add_dirty(&mut st.windows[idx], rect);", new = "// lose moved area", fail = "WM wire failed rc=35" },
+  { id = "resume_early", config = "pc98", when = "after_build", replace = "userland/gshell/src/fullscreen.rs", old = "fs.restored = true;", new = "fs.restored = true; fs.active = false;", fail = "WM wire failed rc=40" },
+  { id = "resume_arm", config = "powermac", when = "after_build", replace = "userland/gshell/src/fullscreen.rs", old = "handoff_arm(0);", new = "// leave armed", fail = "WM wire failed rc=22" },
   { id = "resume_paint", config = "pc98", when = "after_build", replace = "userland/gshell/src/window_bind.rs", old = "crate::ring::remove_paint(st, slot, st.windows[i].id(i));", new = "// retain stale PAINT", fail = "WM wire failed rc=18" },
   { id = "resume_derived", config = "pc98", when = "after_build", replace = "userland/gshell/src/multiapp.rs", old = "crate::window_bind::wake_pending(st, id)", new = "false", fail = "WM wire failed rc=7" },
   { id = "resume_wait", config = "powermac", when = "after_build", replace = "userland/gshell/src/handler.rs", old = "crate::window_bind::wake_pending(st, owner)", new = "false", fail = "WM wire failed rc=8" },
@@ -16285,7 +16296,7 @@ mutations = [
   { id = "commit_continue", config = "pc98", when = "after_build", replace = "userland/gshell/src/handler.rs", old = "if result < 0 { break; }", new = "if result < 0 { parts.next(); continue; }", fail = "WM wire failed rc=39" },
   { id = "commit_stale", config = "pc98", when = "after_build", replace = "userland/gshell/src/handler.rs", old = "crate::window_bind::drop_bind(st, idx, true);", new = "// keep stale binding", fail = "WM wire failed rc=70" },
   { id = "commit_scroll_loss", config = "pc98", when = "after_build", replace = "userland/gshell/src/scroll_op.rs", old = "if rc < 0 { paint = rv; break; }", new = "if rc < 0 { break; }", fail = "WM wire failed rc=48" },
-  { id = "commit_zero", config = "pc98", when = "after_build", replace = "userland/gshell/src/handler.rs", old = "if arg == 0 { return OS32_ERR_INVAL; }", new = "if arg == 0 { for i in 0..GUI_MAX_WINDOWS { let w = &st.windows[i]; if w.used && w.owner == owner { let id = w.id(i); let rc = op_commit(st, owner, _slot_no, id); if rc < 0 { return rc; } } } return 0; }", fail = "WM wire failed rc=32" },
+  { id = "commit_zero", config = "pc98", when = "after_build", replace = "userland/gshell/src/handler.rs", old = "if arg == 0 { return OS32_ERR_INVAL; }", new = "if arg == 0 { for i in 0..GUI_MAX_WINDOWS { let w = &st.windows[i]; if w.used && w.owner == owner { let id = w.id(i); let rc = op_commit(st, owner, slot_no, id); if rc < 0 { return rc; } } } return 0; }", fail = "WM wire failed rc=32" },
   { id = "commit_whole", config = "pc98", when = "after_build", replace = "userland/gshell/src/handler.rs", old = "if done == 0 {", new = "if true {", fail = "WM wire failed rc=40" },
   { id = "commit_late", config = "pc98", when = "after_build", replace = "userland/gshell/src/handler.rs", old = "    for (i, &r) in win.issued.as_slice().iter().enumerate() {\n        let m = fragments(r).count();\n        if m >= 2 && n - 1 - i + (m - 1) > MAX_VIS { return OS32_ERR_NOSPC; }\n    }\n    let rc = gx::flush_draw();\n    if rc < 0 { return rc; }\n\n    let mut touched = Rect::EMPTY;\n    for i in 0..n {\n        let r = st.windows[idx].issued.rects[i];\n", new = "    let rc = gx::flush_draw();\n    if rc < 0 { return rc; }\n\n    let mut touched = Rect::EMPTY;\n    for i in 0..n {\n        let r = st.windows[idx].issued.rects[i];\n        let m = fragments(r).count();\n        if m >= 2 && n - 1 - i + (m - 1) > MAX_VIS { return OS32_ERR_NOSPC; }\n", fail = "WM wire failed rc=42" },
   { id = "commit_scroll_issued", config = "powermac", when = "after_build", replace = "userland/gshell/src/scroll_op.rs", old = "&st.windows[idx].issued", new = "&RectSet::EMPTY", fail = "WM wire failed rc=47" },

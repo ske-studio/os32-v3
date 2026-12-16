@@ -13,7 +13,10 @@ const EXCLUSIVE: i32 = 1 << 28;
 const EVALUATED: i32 = 1 << 29;
 const SWITCH_MOD: i32 = 1 << 30;
 
-fn read_keyboard() -> i32 {
+// Private deferred word only. Convert raw errors before using the sign bit.
+const REPEAT: i32 = 1 << 31;
+
+fn read_keyboard() -> Option<i32> {
     use crate::ffi::OS32_ERR_BUSY;
     let mut key = KbdPolicyKey::default();
     match unsafe { (os32api::api().kbd_policy_key_read)(&mut key, 1) } {
@@ -29,14 +32,16 @@ fn read_keyboard() -> i32 {
                 key.keysym & 127
             } else { 0 };
             let switching = key.logical_mods & (KBD_POLICY_MOD_ALT | KBD_POLICY_MOD_COMMAND) != 0;
-            (flags as i32 & 0x1ff) | ((key.physical_mods as i32 & 127) << 9) |
+            let repeat = if flags & KBD_POLICY_SC_REPEAT != 0 { REPEAT } else { 0 };
+            Some(repeat | (flags as i32 & 0x1ff) | ((key.physical_mods as i32 & 127) << 9) |
                 ((ch as i32) << 16) | ((key.action as i32) << 24) | EVALUATED |
-                if switching { SWITCH_MOD } else { 0 }
+                if switching { SWITCH_MOD } else { 0 })
         }
-        OS32_ERR_BUSY => (unsafe { (os32api::api().kbd_trygetrawkey)() }) | EXCLUSIVE,
-        os32api::gui::proto::OS32_ERR_NOSYS =>
-            unsafe { (os32api::api().kbd_trygetrawkey)() },
-        _ => -1,
+        rc @ (OS32_ERR_BUSY | os32api::gui::proto::OS32_ERR_NOSYS) => {
+            let raw = unsafe { (os32api::api().kbd_trygetrawkey)() };
+            (raw >= 0).then_some(if rc == OS32_ERR_BUSY { raw | EXCLUSIVE } else { raw })
+        }
+        _ => None,
     }
 }
 
@@ -209,11 +214,11 @@ pub(super) fn next(st: &mut GuiState, ctx: Ctx, space_ok: bool, captured: &mut b
         st.pending_raw_n -= 1;
         r
     } else {
-        read_keyboard()
+        match read_keyboard() {
+            Some(raw) => raw,
+            None => return Step::End,
+        }
     };
-    if raw < 0 {
-        return Step::End;
-    }
     *captured = true;
     let scan = raw as u8;
     let evaluated = raw & EVALUATED != 0;
@@ -244,6 +249,12 @@ pub(super) fn next(st: &mut GuiState, ctx: Ctx, space_ok: bool, captured: &mut b
     if defer || (ctx == Ctx::Pump && (wm_action || kbdnav::is_wm_raw(st, raw))) {
         defer_raw(st, raw);
         return Step::Consumed;
+    }
+    // Apply in delivery order, including keys deferred before fullscreen exit.
+    if evaluated && down {
+        let blocked = &mut st.suppress_repeat[scan as usize];
+        if *blocked && raw & REPEAT != 0 { return Step::Consumed; }
+        *blocked = false;
     }
     if !from_pending {
         if mods & MOD_GRPH == 0 || (scan == SC_GRPH && !down) {

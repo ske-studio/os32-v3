@@ -242,7 +242,7 @@ fn op_poll(st: &mut GuiState, owner: i32, slot_no: usize, _arg: u32) -> i32 {
     emit_configures(st, owner, slot_no);
     let now = st.now;
     timer::fire_expired(st, slot_no, owner, now);
-    emit_paints(st, owner, slot_no);
+    if !crate::fullscreen::active() { emit_paints(st, owner, slot_no); }
 
     /* (2) 戻り値 = tail − head。seq を進め、今回渡した dropped を控える。 */
     let mut h = slot::read_header(st, slot_no);
@@ -486,7 +486,7 @@ fn wake_ready(st: &GuiState, owner: i32, slot_no: usize) -> bool {
             if configure_ready(st, w) {
                 return true;
             }
-            if damage::has_deliverable_paint(w) {
+            if !crate::fullscreen::active() && damage::has_deliverable_paint(w) {
                 return true;
             }
         }
@@ -508,13 +508,22 @@ fn transfer(st: &mut GuiState, idx: usize, src: Rect, dst: Rect) -> i32 {
     gx::present(dst)
 }
 
-fn op_commit(st: &mut GuiState, owner: i32, _slot_no: usize, arg: u32) -> i32 {
+fn op_commit(st: &mut GuiState, owner: i32, slot_no: usize, arg: u32) -> i32 {
     if arg == 0 { return OS32_ERR_INVAL; }
     let idx = match owned_index(st, owner, arg) {
         Err(e) => return e,
         Ok(i) if !st.windows[i].bind.bound => return OS32_ERR_STALE,
         Ok(i) => i,
     };
+    if crate::fullscreen::active() {
+        let win = &mut st.windows[idx];
+        for i in 0..win.issued.len {
+            damage::add_dirty(win, win.issued.rects[i]);
+        }
+        win.issued.clear();
+        ring::remove_paint(st, slot_no, arg);
+        return 0;
+    }
     let rc = lease::reconcile(st);
     if rc < 0 { return rc; }
     let win = &st.windows[idx];

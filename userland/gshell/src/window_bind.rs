@@ -118,10 +118,10 @@ pub fn after_restore(st: &mut GuiState) {
         if !b.bound { continue; }
         st.windows[i].issued.clear();
         damage::set_dirty_full(&mut st.windows[i]);
+        if let Some(slot) = st.slot_of_owner(st.windows[i].owner) {
+            crate::ring::remove_paint(st, slot, st.windows[i].id(i));
+        }
         if b.a != a || b.ag != ag {
-            if let Some(slot) = st.slot_of_owner(st.windows[i].owner) {
-                crate::ring::remove_paint(st, slot, st.windows[i].id(i));
-            }
             drop_bind(st, i, true);
         }
     }

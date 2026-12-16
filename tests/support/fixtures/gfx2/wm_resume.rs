@@ -3,7 +3,7 @@ use crate::{multiapp, ring, window_bind::after_restore};
 
 static mut HALTS: u32 = 0;
 
-fn configure(api: &mut KernelAPI, _: &mut WmGfx) {
+fn configure(api: &mut KernelAPI, t: &mut WmGfx) {
     extern "C" fn empty() -> u32 {
         0
     }
@@ -23,6 +23,20 @@ fn configure(api: &mut KernelAPI, _: &mut WmGfx) {
     extern "C" fn no_launch() -> i32 {
         0
     }
+    unsafe extern "C" fn arm(_: u32, enable: u32) -> i32 {
+        ARMED = enable != 0;
+        0
+    }
+    unsafe extern "C" fn fail(_: *const u8) -> i32 {
+        if ARMED && crate::fullscreen::active() {
+            -8
+        } else {
+            -9
+        }
+    }
+    api.exec_start = fail;
+    t.handoff_arm = arm;
+    t.copy_window = copy;
     api.exec_app_state = parked;
     api.launch_pending = no_launch;
     api.get_tick = clock;
@@ -49,9 +63,15 @@ unsafe fn cases() -> i32 {
     if call(1, 3, 3) != 1 {
         return 13;
     }
-    slot::req_ptr(wm::g(), 1).cast_mut().cast::<GuiWinSpec>().write_unaligned(spec);
+    slot::req_ptr(wm::g(), 1)
+        .cast_mut()
+        .cast::<GuiWinSpec>()
+        .write_unaligned(spec);
     let child = call(16, 0, 3) as u32;
-    if !wm::g().win_by_id(child).is_some_and(|i| wm::g().windows[i].owner == 3) {
+    if !wm::g()
+        .win_by_id(child)
+        .is_some_and(|i| wm::g().windows[i].owner == 3)
+    {
         return 14;
     }
     let issued = wm::g().windows[0].issued;
@@ -167,7 +187,21 @@ unsafe fn cases() -> i32 {
     {
         return 18;
     }
-    0
+    consume();
+    // Consume the successor without accepting the proposed resize.
+    if call(2, 0, 2) != 1 {
+        return 19;
+    }
+    consume();
+    bind_req.write_unaligned([id, 8, 10, 14, 13, 100, 80]);
+    if call(26, 0, 2) != 0 || call(2, 0, 2) != 1 {
+        return 20;
+    }
+    consume();
+    if call(4, id, 2) != 0 {
+        return 21;
+    }
+    handoff(id)
 }
 
 fn consume() {
@@ -182,9 +216,297 @@ traps!(
     gfx2_draw_line,
     gfx2_draw_mono,
     gfx2_draw_palette,
-    gfx2_draw_present,
     gfx2_draw_put,
-    gfx2_draw_flush,
     os32_resident_sbrk_stats,
     unicode_to_ank
 );
+
+use crate::{damage, fullscreen};
+static mut ARMED: bool = false;
+static mut TRANSFERS: (usize, usize, usize) = (0, 0, 0);
+// Sample the first damage, exposed strip and moved destination separately.
+const POINTS: [(i32, i32); 3] = [(3, 3), (66, 5), (94, 5)];
+static mut SURFACE: u8 = 0;
+static mut DRAW: u8 = 0;
+static mut FRONT: u8 = 0;
+
+fn samples(r: Rect) -> u8 {
+    let mut mask = 0;
+    for (i, (x, y)) in POINTS.into_iter().enumerate() {
+        if r.intersects(&Rect::new(x, y, 1, 1)) {
+            mask |= 1 << i;
+        }
+    }
+    mask
+}
+
+unsafe extern "C" fn copy(id: u32, src: GXRect, x: i32, y: i32) -> i32 {
+    let win = &wm::g().windows[0];
+    if id != win.id(0) || (x - src.x, y - src.y) != win.client_origin() {
+        return -1;
+    }
+    TRANSFERS.0 += 1;
+    let mask = samples(Rect::new(src.x, src.y, src.w, src.h));
+    DRAW = (DRAW & !mask) | (SURFACE & mask);
+    0
+}
+
+#[no_mangle]
+unsafe extern "C" fn gfx2_draw_present(_: *mut GX, r: *const GXRect) -> i32 {
+    TRANSFERS.1 += 1;
+    let (x, y) = wm::g().windows[0].client_origin();
+    let mask = samples(Rect::new((*r).x - x, (*r).y - y, (*r).w, (*r).h));
+    FRONT = (FRONT & !mask) | (DRAW & mask);
+    0
+}
+
+#[no_mangle]
+unsafe extern "C" fn gfx2_draw_flush(_: *mut GX) -> i32 {
+    TRANSFERS.2 += 1;
+    0
+}
+
+#[no_mangle]
+extern "C" fn gx_quiesce(_: *mut GX) -> i32 {
+    0
+}
+
+unsafe fn event(offset: u16) -> GuiEvent {
+    let pos = slot::read_header(wm::g(), 0).ring_head.wrapping_add(offset);
+    slot::ring_ptr(wm::g(), 0)
+        .cast::<GuiEvent>()
+        .add(pos as usize % GUI_RING_CAPACITY as usize)
+        .read_unaligned()
+}
+
+unsafe fn paint_mask() -> u8 {
+    let mut mask = 0;
+    for i in 0..ring::pending(wm::g(), 0) {
+        let e = event(i);
+        if e.kind == GUI_EV_PAINT {
+            let [x, y, w, h] = e.payload.as_ptr().cast::<[i16; 4]>().read_unaligned();
+            mask |= samples(Rect::new(x as i32, y as i32, w as i32, h as i32));
+        }
+    }
+    mask
+}
+
+fn clean_desktop() {
+    let st = wm::g();
+    st.chrome_active = st.front_id();
+    st.screen_dirty.clear();
+}
+
+unsafe fn park() -> bool {
+    clean_desktop();
+    if fullscreen::reserve(wm::g()).is_err() || !ARMED {
+        return false;
+    }
+    fullscreen::launch_returned(3);
+    TRANSFERS = (0, 0, 0);
+    fullscreen::active()
+}
+
+unsafe fn scroll(id: u32) -> i32 {
+    let req = crate::reqs::GuiReqScroll {
+        window: id,
+        rect: GuiRect16 {
+            x: 64,
+            y: 0,
+            w: 36,
+            h: 32,
+        },
+        dx: 8,
+        dy: 0,
+    };
+    slot::req_ptr(wm::g(), 0)
+        .cast_mut()
+        .cast::<crate::reqs::GuiReqScroll>()
+        .write_unaligned(req);
+    call(GUI_OP_SCROLL, 0, 2)
+}
+
+unsafe fn handoff(id: u32) -> i32 {
+    let left = Rect::new(0, 0, 32, 32);
+    let right = Rect::new(64, 0, 36, 32);
+    damage::add_dirty(&mut wm::g().windows[0], left);
+    clean_desktop();
+    if crate::run_program(wm::g(), &[0; 256], crate::LaunchVia::Table) != -8
+        || ARMED
+        || fullscreen::active()
+    {
+        return 22;
+    }
+    if call(2, 0, 2) != 1 || paint_mask() != 1 {
+        return 23;
+    }
+    consume();
+    if call(4, id, 2) != 0 {
+        return 24;
+    }
+
+    damage::add_dirty(&mut wm::g().windows[0], left);
+    if call(2, 0, 2) != 1 || !park() {
+        return 25;
+    }
+    consume();
+    damage::add_dirty(&mut wm::g().windows[0], Rect::new(0, 64, 32, 16));
+    if multiapp::derived_ready(wm::g(), 2) {
+        return 26;
+    }
+    let before = HALTS;
+    if call(GUI_OP_WAIT, 0, 2) != 1 || HALTS != before + 1 {
+        return 27;
+    }
+    if call(2, 0, 2) != 1 || event(0).kind != GUI_EV_KEY || events(GUI_EV_PAINT) != 0 {
+        return 28;
+    }
+    consume();
+    if call(4, id, 2) != 0 || TRANSFERS != (0, 0, 0) || !wm::g().windows[0].issued.is_empty() {
+        return 29;
+    }
+    let dirty = wm::g().windows[0].dirty;
+    if call(4, id, 2) != 0 || dirty.as_slice() != wm::g().windows[0].dirty.as_slice() {
+        return 30;
+    }
+    if scroll(id) != 0 || TRANSFERS != (0, 0, 0) {
+        return 31;
+    }
+    ARMED = false;
+    if call(GUI_OP_OWNER_EXIT, 0, 3) != 0
+        || !fullscreen::active()
+        || call(2, 0, 2) != 0
+        || TRANSFERS != (0, 0, 0)
+        || crate::after_exec(wm::g())
+    {
+        return 32;
+    }
+    if !multiapp::derived_ready(wm::g(), 2)
+        || call(GUI_OP_WAIT, 0, 2) != 0
+        || HALTS != before + 1
+        || call(2, 0, 2) < 1
+    {
+        return 33;
+    }
+    SURFACE = paint_mask();
+    if SURFACE & 1 == 0 {
+        return 34;
+    }
+    if SURFACE != 7 {
+        return 35;
+    }
+    consume();
+    if call(4, id, 2) != 0 || FRONT != 7 || TRANSFERS.0 == 0 || TRANSFERS.1 == 0 {
+        return 36;
+    }
+
+    // Short POLL followed by deferred COMMIT, same-generation and stale restore.
+    for mode in 0..4 {
+        damage::add_dirty(&mut wm::g().windows[0], left);
+        damage::add_dirty(&mut wm::g().windows[0], right);
+        if call(2, 0, 2) != 2 || events(GUI_EV_PAINT) != 2 {
+            return 37;
+        }
+        let mut h = slot::read_header(wm::g(), 0);
+        h.ring_head += 1;
+        slot::write_header(wm::g(), 0, &h);
+        let mut key: GuiEvent = core::mem::zeroed();
+        key.kind = GUI_EV_KEY;
+        ring::append(wm::g(), 0, &key);
+        let outer = wm::g().windows[0].outer();
+        wm::set_outer(wm::g(), 0, Rect::new(0, 0, 124, 122), false, outer);
+        if call(2, 0, 2) != 3 || event(2).kind != GUI_EV_CONFIGURE || !park() {
+            return 38;
+        }
+        if mode == 0 && call(4, id, 2) != 0 {
+            return 39;
+        }
+        if mode == 0 && events(GUI_EV_PAINT) != 0 {
+            return 51;
+        }
+        ARMED = false;
+        if call(GUI_OP_OWNER_EXIT, if mode == 0 { 0 } else { 1 << 31 }, 3) != 0
+            || !fullscreen::active()
+            || call(2, 0, 2) < 0
+            || events(GUI_EV_PAINT) != if mode == 0 { 0 } else { 1 }
+            || TRANSFERS != (0, 0, 0)
+        {
+            return 40;
+        }
+        // Probe the interval between notification and observe with real damage.
+        // Mode 3 keeps the issued damage until after OWNER_EXIT.
+        if mode == 3
+            && (wm::g().windows[0].issued.is_empty()
+                || call(4, id, 2) != 0
+                || TRANSFERS != (0, 0, 0)
+                || !wm::g().windows[0].issued.is_empty())
+        {
+            return 53;
+        }
+        if scroll(id) != 0
+            || call(2, 0, 2) != if mode == 0 || mode == 3 { 2 } else { 3 }
+            || TRANSFERS != (0, 0, 0)
+        {
+            return 50;
+        }
+        if mode == 2 {
+            current().ag += 1;
+        }
+        let change = fullscreen::observe(false);
+        if fullscreen::active() {
+            return 41;
+        }
+        if mode != 0 {
+            if change != fullscreen::Change::Restored {
+                return 42;
+            }
+            crate::restore_screen(wm::g());
+            if fullscreen::active() || !full(100, 80) {
+                return 43;
+            }
+        }
+        if ring::pending(wm::g(), 0) != 2
+            || event(0).kind != GUI_EV_KEY
+            || event(1).kind != GUI_EV_CONFIGURE
+            || wm::g().windows[0].sent.map(|(_, p)| p) != Some(h.ring_head + 1)
+        {
+            return 44;
+        }
+        if mode == 2 {
+            if wm::g().windows[0].bind.bound {
+                return 45;
+            }
+            slot::req_ptr(wm::g(), 0)
+                .cast_mut()
+                .cast::<[u32; 7]>()
+                .write_unaligned([id, 8, 11, 15, 13, 100, 80]);
+            if call(26, 0, 2) != 0 {
+                return 46;
+            }
+        }
+        if ring::pending(wm::g(), 0) != 2 || events(GUI_EV_PAINT) != 0 {
+            return 52;
+        }
+        consume();
+        if call(2, 0, 2) < 1 || paint_mask() != 7 {
+            return 47;
+        }
+        if mode != 0
+            && (events(GUI_EV_PAINT) != 1
+                || event(0)
+                    .payload
+                    .as_ptr()
+                    .cast::<[i16; 4]>()
+                    .read_unaligned()
+                    != [0, 0, 100, 80])
+        {
+            return 48;
+        }
+        consume();
+        SURFACE ^= 7;
+        if call(4, id, 2) != 0 || FRONT != SURFACE {
+            return 49;
+        }
+    }
+    0
+}

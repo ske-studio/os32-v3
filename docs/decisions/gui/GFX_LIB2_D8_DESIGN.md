@@ -371,10 +371,25 @@ pub next: Option<Proposal>,  pub sent: Option<(Proposal, u16)>,
 #### 復帰（M2a-5・M2b-1）
 
 - 内部80 の handler は印を付けるだけ（今の parent_restored・child_exited の位置。描かない）。
-- 実行点は top-level。lib.rs の run_program・after_exec が fullscreen.rs の observe を見て restore_screen を呼ぶ今の形のまま、restore_screen の中身を次の順にする。gx::rebind → 負なら CUI へ（下）→ window_bind の after_restore → 可視域の計算。全面の合成・下地の塗り・色の入れ直しはしない（§2.2。kernel が戻した DRAW と色をそのまま使う）。溜まった screen_dirty は次の周が出す。
-- after_restore は、bound=1 の各窓の控えた a/ag を gx の a/ag と比べる。同じなら issued を空にして全面 dirty。違えば drop_bind(wake=true)（全面 dirty は残る）。
+- 実行点は top-level。lib.rs の run_program・after_exec が fullscreen.rs の observe で active を落として窓の描画保留を解き、Restored なら続けて restore_screen を呼ぶ。窓の要求を途中に挟まず、現行の順を保つ。gx::rebind → 負なら CUI へ（下）→ window_bind の after_restore → cursor::show → 可視域の計算。全面の合成・下地の塗り・色の入れ直しはしない（§2.2。kernel が戻した DRAW と色をそのまま使う）。溜まった screen_dirty は次の周が出す。
+- after_restore は bound=1 の各窓で issued を空にして全面を dirty にし、同世代・異世代とも未読 PAINT を除いて Configure の位置を補正する（下記）。窓が控えた a/ag が gx の a/ag と違う時だけ、続いて drop_bind(wake=true)（全面 dirty は残る）。
 - wake_pending は「その owner に wake=1 の窓がある」。handler.rs の op_wait の即時復帰と multiapp.rs の derived_ready の両方に足す。
 - 取り直しが負の時は、kernel の表示の故障と同じ枝（handler.rs の入口の SWITCH_CUI の処理と同じ 3 行: quit を立てる、session を消す、session の set_wm）で CUI へ渡す。以後 WM は描かない。
+
+**確定設計の追記 (2026-12-17、PM 決定、出所 req331・req332・req333)**
+
+共通の WM は、§2.2 の譲渡前の全部の確定を済ませて全画面の予約が成立した時から、次のように窓の描画を保留する。
+
+- 全画面の子が active の間（取得前の park を含む）、POLL は窓の dirty を issued に移さず、新しい PAINT を発行しない。ほかのイベントは通常どおり配り、リングの件数を返す。WAIT の即時復帰と derived_ready の起床判定からも PAINT だけを外す。損傷だけなら待ち続け、ほかの起床条件や期限で WAIT が戻る時は従来どおりリングの保留件数（空なら 0）を返す。
+- COMMIT（op 4）と SCROLL（op 82）は既存の arg・窓の持ち主・bound の照合を通った後、GX の flush・窓から DRAW への COPY・確定の前で譲渡中の処理に分ける。譲渡中の COMMIT は issued を dirty に戻して消し、0 を返す。issued が空でも 0 を返し、損傷は足さない。通常時は欄29 による STALE と登録解除の扱いを変えない。
+- 譲渡中の SCROLL は、先行する COMMIT で issued が空になっていても本人面 S が動くので、要求矩形を client の bounds で切った全域（移動先と露出分）を dirty に積んで 0 を返す。子が未取得で park した後の終了でもこの損傷を残し、再開後の PAINT で描き直す。
+- 譲渡中の COMMIT で issued を消す時と、同世代・異世代の実復元で issued を消して全面を dirty にする時は、短い POLL でリングに残った同じ窓の未読 PAINT も除く。ほかのイベントの順を保って詰め、各窓の sent の位置を、対応する Configure より前で除いた件数だけ戻す。
+- 内部80 の通知後も observe が active を落とすまで同じ保留と戻り値を維持する。実復元では解除直後に上記の restore_screen を実行し、可視域の計算を終えてから窓の要求を処理する。同世代は全面 dirty、異世代は再 BIND 後に全面 dirty から PAINT を配る。未取得のままの終了・起動取消では after_restore を通らないので、それぞれ park 中の損傷を含む dirty、予約前からの dirty を残す。いずれも再開後の POLL で可視の損傷を PAINT として渡し、描き直した窓の COMMIT で確定する。
+- 全画面の子から戻り observe が active を落としたら、WM は各 scan の新しい押下（反復でない make）まで、その scan の反復を戻り先へ配らない。新しい押下と離しは従来どおり通す（PM 決定 2026-12-17、sol P2）。
+- gshell は既存の policy の反復印を退避時にも保持する。新しい口は設けず、KAPI・WM 表（S-P-3）・policy の予約 bit は変えない。BUSY/NOSYS で印のない raw は従来どおり扱う。
+- 子の間の最初の make が未読で残れば戻り先に届き得る。通常は子が Esc を消費して終了するので、この場合は扱わない。
+
+全画面の子が 15 秒残る件は未解決・別に追う。
 
 #### 全画面の譲渡（M2b-1）
 
@@ -388,19 +403,19 @@ pub fn reserve(st: &mut GuiState) -> Result<(), i32> {
        (3) gx の table の handoff_arm(a,1)。
        どれかが負ならその rc（arm は 0 回か、(3) の失敗）。成功で active・reservation を立てる。 */
 }
-pub fn observe(quit: bool) -> Change;  /* active でなければ None。restored なら印と active を落として Restored。
+pub fn observe(quit: bool) -> Change;  /* active でなければ None。active で quit なら Fullscreen。restored なら印と active を落として Restored。
                                  released なら、quit でない時だけ印と active を落として None（描画を再開するだけ）。
                                  ほかは Fullscreen */
 pub fn restore_pending() -> bool;  /* active で予約が無く、restored か released（multiapp.rs が使う） */
 ```
 
 - 表は gx が起動で取った 1 つ（required は 144）を使い、reserve は取得口を呼び直さない。
-- 起動の取消（launch_returned の負、準備の失敗）は handoff_arm(a,0) の後に active を落とす。付け直す面は無い。
+- 起動の取消（launch_returned の負、準備の失敗）は handoff_arm(a,0) の後に active を落とす。exec_start < 0 は子が走る前の失敗で、予約から取消まで別の窓は動けない。面は付け直さず、予約前の dirty を保って負の rc を返す。
 - input.rs の全画面の打鍵の宛先は fullscreen.rs の owner。multiapp.rs の fullscreen_restore_pending は restore_pending。
 
 |経路|印を付ける所|予約|描画|色の貸出|CUI|
 |---|---|---|---|---|---|
-|実復元（内部80 の bit31）|parent_restored が restored|落とす|restore_screen の後に再開|記録を保つ（kernel が実効の表を戻す）|—|
+|実復元（内部80 の bit31）|parent_restored が restored|落とす|observe で active を落として保留解除 → restore_screen（rebind 成功 → after_restore → カーソル表示 → 可視域の計算）→ 窓の要求を再開|記録を保つ（kernel が実効の表を戻す）|—|
 |未取得の終了（内部80 の bit31 なしで fs の owner、起動の戻りが 0）|child_exited・launch_returned が released|落とす（kernel が取消済み）|次の observe で再開。画面は譲る前のまま|保つ|—|
 |復元の失敗（kernel の gui_display_failed）|handler.rs の入口が quit|落とす|再開しない（quit の間、observe は active を落とさない）|捨てる|既存の SWITCH_CUI → switch_cui → gx::close|
 
@@ -706,6 +721,8 @@ KAPI-Break: KernelAPI.kbd_trygetchar 旧描画口の削除と分野別再配置�
 |M2 wire|INIT 0/2→VERSION、op ごとに slot の持ち主、未知 op、内部80拒否、6/32/33 NOSYS を両 endian で照合 → 割当後に版検査/32再利用。 81 は既存の epoch の検査のまま、正 epoch で一度成功し誤 epoch は拒否 → epoch の消費を外す。|
 |M2 BIND|本人の S で 26 が成功（正常系）。両世代、fmt/寸法を各一つ崩す。他人の窓への 26・19 は今の INVAL で、欄28 の呼出し0。resize 失敗は旧 issued/面、成功は client が旧 S を一度返す → 交換前に旧面を落とす。 最大化/復帰の NOSPC→同じ操作を再試行、期限なし WAIT とリング満杯後に sub=1 一度→19成功後 sub=0 一度 → maximized 先行更新／append 失敗で配送済みにする。 park 中に A をリングへ配送し、同寸法・別外形の B を次案へ置く。A の19は A の3項目だけを確定。別走行で A を未読のまま POLL→保持、消費して19なし→次 POLL で取り下げ→B の19が B を確定。C/Rust とも overflow＋raw＋提案 A の同一バッチで各 callback に同寸法の自発 resize を要求させ、最初の19が A の内部応答であることを照合。別走行で候補 NOSPC の後、旧外形/maximized/restore 不変と RESIZE_FAILED 1件、次の本人 POLL で A 取下げ → on_raw/on_overflow を先に配送／NOSPC で外形を先に変える。確定 pending が一度も立たない次案も満杯解除後一度届く → 配送済み案を上書き／POLL の候補を確定 pending だけに戻す。 直接取得も共通 POLL を通し、片窓 NOSPC の負 rc と ID、別窓の通常イベントを C/Rust とも各1件 → 単一の負 rc で POLL を終了／手動 head 更新に戻す。|
 |M2 復帰|子の間に adapter の世代を進めて a/ag が変わる復帰。窓が再 BIND する前の画面が、譲る直前の画面と窓の client の画素まで全画素で一致 → 復帰の後に全面を下地で塗る。 WM が起動で DRAW を取った直後に窓を 1 つ開き、その窓が client の一部だけを COMMIT した状態で全画面の子を起動→復帰。譲る直前の画面の採取と復帰の後の画面が全画素で一致 → 最初の描画で全面を塗らない（窓の外形を抜く）／全部の確定を dirty の合成だけにして最初の全面の合成を外す。 同世代では同じ S に全面 PAINT、失効では無入力・期限なしの park から27→26へ → derived_ready と WAIT 即時の各条件を個別除去。 保存 ag の不一致→27 の bound=0 → 保存 ag の比較を外す。 別 AS の2窓で片方だけ面が失効→その窓の COMMIT が STALE、次の27が bound=0、他方の窓は存続。 窓だけの子の内部80で他窓の bound/issued 不変 → 戻り0にも実復元 bit を立てる。|
+|M2 全画面中の窓（§2.6 の追記）|製品の POLL で PAINT を発行してから譲る。別の可視損傷だけでは WAIT は戻らず derived_ready は偽。入力で起こすと POLL は入力を返し、新規 PAINT は 0 件。既発行分の COMMIT と有効な SCROLL は各 0、譲渡中（戻りの途中を含む）の窓からの COPY（欄29）と確定（欄22）は各 0 回。復帰後は WAIT が戻り、POLL で PAINT を受けて COMMIT が 0、COPY と確定が成功し、描き直した画素が見える。fixture で内部80 直後は保留中（新規 PAINT・窓の COPY・確定が各 0）、observe が Restored を返した時点と復元完了時は解除済みと照合する。after_restore → カーソル表示 → 可視域の計算の順も見る。短い POLL で同じ窓の PAINT を一部だけ読み、譲渡中の COMMIT、同世代の実復元、異世代の実復元を別々に試す。再発行前に旧 PAINT の残りが 0 件で、ほかのイベントの順と sent が指す Configure が不変。異世代では再 BIND 後の POLL にも旧 PAINT が届かず、全面 dirty から新しく発行される。未取得で park した子が取得せず終了する走行では、park 中に離れた可視域で既発行分の COMMIT、空の COMMIT（0、dirty 不変）、SCROLL の順に呼び、追加の INVALIDATE なしで再開後の PAINT と確定画素を COMMIT の領域と SCROLL の移動先・露出分の各々で照合する。起動取消は別の走行で予約前に可視の dirty を置き、exec_start の負の rc がそのまま返り、arm と active が解除され、追加の INVALIDATE なしで次の POLL がその領域の PAINT を返すことを照合する。→ PAINT の発行・WAIT・derived_ready・COMMIT・SCROLL の保留を一つずつ外す／短い POLL の旧 PAINT を残す／COMMIT の dirty への戻しを消す／SCROLL の dirty への追加を消す／内部80 で保留を解除する／取消時に arm を残す。各変異を個別に落とす。|
+|M2 全画面からの復帰操作|PC-98・PowerMac G4 の各機で gxcur を 2 枚開き、窓をドラッグしてから gxfull を起動する。Esc 短打・Esc 長押し・CTRL+STOP を別々の回で試し、各手順を反復する。毎回、復帰後に両窓とタスクバーの両項目が残り、各窓にフォーカスを移して Space で描き直せることを確かめる。長押しは復帰後も反復が続くまで保持し、両窓が残ることと、離してから新たに Esc を押すと前面の窓だけが閉じることを確かめる。|
 |M2 COMMIT/SCROLL|重なる2窓、rows の経路で front・backing・issued を別々に照合（標準4面と packed の 2 つの提供者。窓の面は SYSMEM に限るので装置の COPY の経路は無い、§2.6）、SCROLL は露出分 PAINT → 遮蔽除外を削る/issued 全消去/別人を通常 submit で許す。 4面転送の最終行に16で書込み0 → 最終行の事前検査を省く。2番目の矩形の copy_window を装置の故障でない負 rc にし、COMMIT がその rc を返す。1番目だけが確定済みで issued から除かれ、残りは転送0・確定0、WM の damage と PAINT の発行は増えない。アプリが COMMIT を呼び直すと残りが確定 → 失敗分の issued を消す／WM が残りを自分で確定する。 WM の damage に透明穴付き MONO を置き、確定後も穴の画素と dirty が変わらない → 矩形の全面を dirty にする。 82 を負 rc にし、client の 5→PAINT→4 で移動域が描き直る → client の 5 を除く。owner 回収では窓破棄が slot 返却に先行 → 順を逆にする。|
 |M2 色|重複/離れた lease、末尾1色/越境/周回、of_fb の OSRI 解除後の保存画素 → A復元前に B 元色を採取/失敗前に通知。 2 つ目の head の更新の故障は IO・adapter は LOST・通知0・論理表と lease は旧のまま（詳細2 §5） → 1 つ目の成功で通知する。|
 |M2 SDK 固有操作|§3 の回転/affine/論理200行/ラスタを共通入力で確定画素と照合 → LUT の符号反転/最終行除外/開始行の反映を一行遅らせる。|

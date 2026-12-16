@@ -506,7 +506,11 @@ fn restore_screen(st: &mut wm::GuiState) {
 
 pub(crate) fn after_exec(st: &mut wm::GuiState) -> bool {
     let pending = fullscreen::restore_pending();
-    match fullscreen::observe(st.quit) {
+    let change = fullscreen::observe(st.quit);
+    if pending && !fullscreen::active() {
+        st.suppress_repeat.fill(true);
+    }
+    match change {
         fullscreen::Change::Restored => restore_screen(st),
         // 子が DRAW を取得せず終了した場合、親の GX はそのまま使える。
         fullscreen::Change::None if pending => cursor::show(st),

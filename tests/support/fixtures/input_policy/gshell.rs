@@ -97,6 +97,7 @@ mod wm {
         pub inited: bool, pub in_pump: bool, pub now: u32, pub last_kbd_dropped: u32,
         pub excl: excl::State, pub windows: [Window; GUI_MAX_WINDOWS], pub cursor: cursor::Cursor, pub screen_w: i32, pub screen_h: i32,
         pub pending_raw: [i32;128], pub pending_rank: [u8;128], pub pending_raw_n: usize,
+        pub suppress_repeat: [bool; 256],
         pub pending_tab: bool, pub pending_switch: bool, pub pending_raw_dropped: u32,
         pub held_keys: [bool;128], pub stop_suppressed: bool, pub stop_tick: u32,
         pub abort_seen: bool, pub switching: bool, pub switches: usize,
@@ -329,6 +330,7 @@ fn window_state() -> wm::GuiState {
         kn: Default::default(), inited: true, in_pump: false, now: 0, last_kbd_dropped: 0,
         excl: excl::State::NEW, windows: [wm::Window {owner: 2, id: 10}, wm::Window {owner: 3, id: 11}, wm::Window {owner: 0, id: 0}],
         pending_raw: [0;128], pending_rank: [0;128], pending_raw_n: 0,
+        suppress_repeat: [false; 256],
         pending_tab: false, pending_switch: false, pending_raw_dropped: 0,
         held_keys: [false;128], stop_suppressed: false, stop_tick: 0,
         abort_seen: false, switching: false, switches: 0,
@@ -432,6 +434,35 @@ fn main() {
             assert!(delivered.is_empty());
         }
     }
+
+    // D8 §2.6: Esc held across fullscreen exit, release, then a fresh press.
+    POLICY.set(true);
+    raw_keyboard::defer_raw(&mut st, SC_SHIFT as i32);
+    KEY.set(Some(kbd_policy::KbdPolicyKey { sc_down_repeat: 0x300, ..Default::default() }));
+    raw_keyboard::next(&mut st, Ctx::Pump, true, &mut captured);
+    assert_eq!(st.pending_raw_n, 2);
+    let mut released = false;
+    st.suppress_repeat.fill(true);
+    let start = st.events.borrow().len();
+    for (flags, count) in [(0x300, 0), (0x300, 0), (0, 0), (0x100, 1), (0x300, 2)] {
+        KEY.set(Some(kbd_policy::KbdPolicyKey { sc_down_repeat: flags, ..Default::default() }));
+        loop {
+            match raw_keyboard::next(&mut st, Ctx::Wait, true, &mut captured) {
+                raw_keyboard::Step::End => break,
+                raw_keyboard::Step::Consumed => continue,
+                raw_keyboard::Step::Deliver(scan, down, _, _) => {
+                    released |= scan == 0 && !down;
+                    excl::deliver_window_key(&mut st, 1, 12, scan, down, 0, 0);
+                }
+            }
+        }
+        assert_eq!(st.events.borrow().len() - start, count);
+    }
+    assert!(released); // excl drops breaks without a matching window make.
+    let keys: Vec<_> = st.events.borrow()[start..].iter()
+        .map(|e| (e.window, e.kind, e.payload[0], e.sub)).collect();
+    assert_eq!(keys, [(12, GUI_EV_KEY, 0, 1), (12, GUI_EV_KEY, 0, 1)]);
+    POLICY.set(false);
 
     cursor::install(&mut st);
     cursor::show(&mut st);
