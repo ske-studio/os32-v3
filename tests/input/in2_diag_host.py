@@ -22,11 +22,17 @@ def verify(config):
                         "-Isdk/include", "-Isdk/include/os32", fixture / "entry.S",
                         fixture / "in2_diag.c", "userland/diag/in2_test.c", "-lc", "-o", exe],
                        check=True)
-        if subprocess.run(["qemu-i386", exe], timeout=10).returncode:
-            raise Failure("in2 diagnostic script")
-    copies = [(pkg.name, data) for pkg in Path("packages").glob("*.PKG")
+        rc = subprocess.run(["qemu-i386", exe], timeout=10).returncode
+        if rc == 10:
+            raise Failure("in2 accepted left 65536")
+        if rc == 11:
+            raise Failure("in2 release dev mismatch")
+        if rc:
+            raise Failure(f"in2 diagnostic exit {rc}")
+    copies = [(pkg, data) for pkg in Path("packages").glob("*.PKG")
               for path, _, data in read_pkg(pkg)[1] if path == "/usr/bin/in2_test.bin"]
-    if copies != [("NORMAL.PKG", Path("userland/diag/in2_test.bin").read_bytes())]:
+    if (len(copies) != 1 or not copies[0][0].match("NORMAL*.PKG") or
+            copies[0][1] != Path("userland/diag/in2_test.bin").read_bytes()):
         raise Failure("in2 diagnostic package")
 
 

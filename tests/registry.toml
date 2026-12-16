@@ -16707,10 +16707,10 @@ sources = ["make:all", "build/app.conf", "build/packages.yaml", "build/programs.
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "P2e 診断の 4 枠、抜去時の離しと dev、入力中の poll、十進境界と 127 B、拒否文言、振動と子の返値、通常終了、NORMAL のみに同一バイナリ 1 本を照合"
+expect = "P2e 診断の 4 枠、抜去時の離しと dev、入力途中のキーなし周回を含む poll、十進境界と 127 B、拒否文言、振動と子の返値、通常終了、NORMAL のみに同一バイナリ 1 本を照合"
 limits = "KAPI は代役。実機の振動と画面は手動受入"
 gates = ["push", "main"]
 mutations = [
-    { id = "allow_65536", config = "pc98", when = "after_build", replace = "userland/diag/in2_test.c", old = "int left = decimal(word(&line), 65535);", new = "int left = decimal(word(&line), 65536);", fail = "in2 diagnostic script" },
-    { id = "lose_release", config = "pc98", when = "after_build", replace = "userland/diag/in2_test.c", old = "e->dev, e->type", new = "0, e->type", fail = "in2 diagnostic script" },
+    { id = "allow_65536", config = "pc98", when = "after_build", replace = "userland/diag/in2_test.c", old = "int left = decimal(word(&line), 65535);", new = "int left = decimal(word(&line), 65536);", fail = "in2 accepted left 65536" },
+    { id = "lose_release", config = "pc98", when = "after_build", replace = "userland/diag/in2_test.c", old = "e->dev, e->type", new = "0, e->type", fail = "in2 release dev mismatch" },
 ]
