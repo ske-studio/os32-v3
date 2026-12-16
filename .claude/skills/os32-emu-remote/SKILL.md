@@ -33,6 +33,7 @@ description: NP21/W の受入 (エミュレータの試験) を、別の機械�
 
 ```
 [os32pm → pc98emu] 依頼 <N>: <何の受入か>
+開始: push と同時に pc98emu で対象の週次専用行を開始し、配布物が取れ次第、起動とゲスト項目を始める。CI 完了後に同じ run の最新 attempt の VERIFIED (計画のジョブと collect の成功) を確認し、受入の記録を揃えて land_gate を回す。CI 失敗時は受入結果を破棄して候補を組み直す。
 版: <枝> <SHA> (restructure-build の run id <id>、最新 attempt <番号>、配布物 os32-<枝>-<SHA7>-a<attempt>)。使い捨ての枠を使う。
 起動 FD だけの場合 (BUILD_INFO が (boot FD)): 候補の FD で起動し、ver だけを実行する。
 配備 (HDD 向け): 配布物の hostdrv.tar.gz を枠の HostDrv に置く → ゲストで hsync --no-backup --fep-off → "copied=0 errors=0" まで hsync → 要れば hsync sys → reset → ver。
@@ -47,8 +48,8 @@ description: NP21/W の受入 (エミュレータの試験) を、別の機械�
 - 候補 SHA を `wt/int-*` に push し、`restructure-build` の同じ run の最新 attempt が選択計画の集計まで成功したことを確かめる。選択計画の対象機種の起動記録を揃えて `python3 -B tools/ci/land_gate.py <SHA> --evidence <JSON>` を回す。 依頼の run 番号と成果物名を指定して gh run download で取得し、同じ run の verified-<SHA>-a<n> の札の有無と、配布物の artifact_id・媒体名・sha256・到達点とログを報告する。
 - 文書だけで媒体の無い main の受入では、依頼元で `tools/ci_fetch.sh --sha <SHA> --media-ancestor --dry-run` を使い、表示された媒体 SHA・run・attempt を渡す。PowerMac 像を使う場合は指定 run に対象の像があることも確かめる。
 - **PowerMac の起動の記録も pc98emu に頼む** (ユーザー 2026-12-03「PPCもpc98emuで回せるはずでが。」)。同じ依頼に、選択計画にある `ppc-<image>-<SHA>-a<attempt>` の像 (core は KBOOT READY、powermac は LINK HEAP) を QEMU の 7450 と 7455 で起動する項目を入れ、媒体の sha256・artifact_id・到達点・ログの所在を返させる。PM の手元の QEMU は、pc98emu が使えない時の予備。
-- **pc98emu は複数の候補を並列で回せる** (ユーザー 2026-12-03「複数の候補をpc98emuは並列で回せます。」)。CI が通った候補の受入は、前の依頼の返事を待たずに出す (依頼番号は別々に)。main への取り込みは順に行う。
-- **定型の受入は pc98emu の台本 `[SLOT=N] ~/art/tools/acc.sh <reqNN> <run> <前の reqNN> [d88 の sha256] [core の sha256] [powermac の sha256]`** (SLOT は 2〜5、既定 2、bootrec108b.sh・fullinstall108b.sh も同じ SLOT に従う) (2026-12-03 に pc98emu が作成): VERIFIED の確認 → 取得 → FD の ver → PowerMac 2 像 × 2 CPU → HDD の起動記録。core・powermac の sha256 にはそれぞれの boot.iso の値を渡す (req186)。依頼は「req 番号・run・sha256」と、その候補に固有の項目だけ書く。ほかの道具: `~/art/tools/d88tonfd.py`・`nfdcheck.sh` (NFD の像と全セクタ照合)、`~/art/tools/v86mouse/` (V86 のバスマウスの試験の IPL、D88 と NFD、`v86mouse.py` で /api/mouse から照合、HDD 起動で v86 -b)。
+- **pc98emu は複数の候補を並列で回せる** (ユーザー 2026-12-03「複数の候補をpc98emuは並列で回せます。」)。候補の受入は push 時に、前の依頼の返事を待たずに出す (依頼番号は別々に)。main への取り込みは順に行う。
+- **定型の受入は pc98emu の台本 `[SLOT=N] ~/art/tools/acc.sh <reqNN> <run> <前の reqNN> [d88 の sha256] [core の sha256] [powermac の sha256]`** (SLOT は 2〜5、既定 2、bootrec108b.sh・fullinstall108b.sh も同じ SLOT に従う) (2026-12-03 に pc98emu が作成): 取得 → FD の ver → PowerMac 2 像 × 2 CPU → HDD の起動記録 → CI 完了後に VERIFIED の確認、の順で頼む。台本が先に VERIFIED を待つ場合は取得と起動を分けて先に行う。core・powermac の sha256 にはそれぞれの boot.iso の値を渡す (req186)。push 時は req 番号・候補 SHA・対象行を渡し、run・attempt・配布物名・sha256 は判明次第同じ依頼に追記する。ほかの道具: `~/art/tools/d88tonfd.py`・`nfdcheck.sh` (NFD の像と全セクタ照合)、`~/art/tools/v86mouse/` (V86 のバスマウスの試験の IPL、D88 と NFD、`v86mouse.py` で /api/mouse から照合、HDD 起動で v86 -b)。
 - **QEMU は同時に 2 本まで** (ユーザー 2026-12-03「qemuの枠を減らしましょうか。2にします」— 並列にした時間帯に PowerMac の時間に敏感な検査が 7 本、QEMU の観測の期限切れや USB の待ち時間切れで落ち、HDD のインストールの 1 本が約 1,850〜2,030 秒と 1 本ずつの時の約 3 倍): acc.sh の PowerMac の段は core の 2 本 (7450+7455) → powermac の 2 本の順。週次の自動も既定の並列は 2。負荷の目安はユーザー「QEMUでの並列に比べて余裕がある、並列数をもっととっても良い、QEMU1枠に付きPC98は6枠ぐらい割り当てても良い」。PM の解釈では QEMU を使わない時は NP21/W の枠 2〜8 を使える。時間に敏感な検査 (QEMU の観測の期限・USB の待ち) は、並列の負荷で落ちたら 1 本ずつで回し直して環境かコードかを決める。
 - 時間を比べる走行は操作ごとに同じ並列本数に揃え、開始から終了まで本数が一定の試行だけ採用する。req189 の char・方式 0 の outer p50 は 2 本で +0.084%、単独同士の差は 0.015%。4 本で差が 0.5% を超えたら採時は 2 本にし、方式の選定では 0.5% 未満を差なしとする。
 - **週次の登録検査も pc98emu で回す** (ユーザー 2026-12-03「本来は週次のCIもpc98emuで回すべきです。」、DECISIONS U62): `--gate weekly` の検査 (PowerMac のインストール・UDP の要る物など) は、PM の手元でなく pc98emu に候補の SHA と検査の id・構成・通常/--mutate の一覧で頼む。実行条件は 08_build §8-4。PC-98 の枠は同時に動く QEMU の本数に合わせる。

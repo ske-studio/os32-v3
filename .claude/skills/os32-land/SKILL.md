@@ -96,6 +96,7 @@ U65: 毎回は FD・HDD の ver、hsync、selftest、boot.log と PowerMac の�
 
 道具は各親との差分から `tests/registry.config_sources.toml` だけを除き、順に `git apply --3way --index` する。
 
+- 衝突が `tests/registry.toml` だけで、全ての塊で diff3 の基点が空、両側が同じ位置に行を追加しただけなら、道具が候補側、適用する段の順に両方を残す。TOML の解析、id の重複がないこと、`python3 -B -m tests.infra.ci lint` の成功を確認して続ける。条件外の衝突や検査の失敗では停止する。
 - 衝突などで停止したら、候補専用の detached HEAD の作業木で破棄する変更と未追跡ファイルを確認し、`git reset --hard <基点>`、`git clean -fd` の順で戻す。
 - 衝突した段の枝を前の段の先端（最初の段なら基点）に載せ直して衝突を解く。生成表は後で再生成するのでどちらを採ってもよい。解決後の完全 SHA で段の列を更新し、同じ基点から全段をやり直す。
 
@@ -117,7 +118,9 @@ GitHub の CI (ユーザー決定 2026-11-05、メインストリームを含む
 
 ## 3-1. ゲストの受入と実機は CI の成果物から
 
-`tools/ci_fetch.sh --sha <SHA> --wait` で PC-98 の媒体を取る。PowerMac は同じ run の最新 attempt の VERIFIED を確認し、計画にある `ppc-<image>-<SHA>-a<attempt>` を取得する。対象機種ごとに媒体・sha256・artifact_id・到達点・ログを記録する。
+push と同時に pc98emu で対象の週次専用行を開始し、配布物が取れ次第、起動とゲスト項目を始める。CI 完了後に同じ run の最新 attempt の VERIFIED (計画のジョブと collect の成功) を確認し、受入の記録を揃えて land_gate を回す。CI 失敗時は受入結果を破棄して候補を組み直す。
+
+PC-98 と計画の PowerMac 像 (`ppc-<image>-<SHA>-a<attempt>`) はそれぞれ `gh run download <run> -n <配布物名>` で取得する。別の attempt の記録は使わない。対象機種ごとに媒体・sha256・artifact_id・到達点・ログを記録する。
 
 ## 4. 落ちたとき
 

@@ -23,6 +23,7 @@
 ## 5. 候補と受入 (ROLES §4-2、スキル os32-land・os32-emu-remote)
 - 束ねる → `python3 -B -m tools.ci.config_sources --check` (古ければ作り直す) → docs_* と lint → 両機種の make all → push。
 - pc98emu へ: 毎回の項目と、**候補が触った週次専用の行だけ** (`touched_checks.py --base <main> --weekly-rows`)。
+- push と同時に pc98emu で対象の週次専用行を開始し、配布物が取れ次第、起動とゲスト項目を始める。CI 完了後に同じ run の最新 attempt の VERIFIED (計画のジョブと collect の成功) を確認し、受入の記録を揃えて land_gate を回す。CI 失敗時は受入結果を破棄して候補を組み直す。
 - plan が full でも全 235 行は候補で回さない。全件は 1 日 1 回 main で (合否に使わない)。
 - 週次専用は PM・実装者の手元で回さない (U62)。land_gate は pc98emu で回してよい。
 - 受入の進みは pc98emu の `~/art/<依頼>/progress.txt` を ssh で読む。
