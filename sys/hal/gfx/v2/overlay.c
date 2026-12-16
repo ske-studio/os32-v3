@@ -87,6 +87,7 @@ static int set_video(const struct caller_access *access, struct gfx2_adapter *a,
 int gfx2_overlay_command(const struct gfx2_ext_caller *caller, struct gfx2_adapter *a,
                          const GFX2_ExtHeader *cmd)
 {
+    if (display_busy(0)) return OS32_ERR_BUSY;
     GFX2_ExtHeader header;
     GFX2_VideoOverlaySet set;
     GFX2_VideoOverlayOff off;

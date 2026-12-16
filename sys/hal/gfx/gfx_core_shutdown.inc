@@ -16,6 +16,7 @@ static int shutdown_display(void)
             return gfx2_session_stop(caller.app_id, appslot_get(caller.app_id)->exec_gen);
         }
     }
+    if (pc98_display_stop) pc98_display_stop();
     struct gfx2_adapter *a0 = gfx2_active();
     bool bound = false, stopped = false;
     for (u32 h = 0; a0 && h < a0->heads; h++) {
@@ -65,5 +66,6 @@ rebind:
 
 void gfx_shutdown(void)
 {
+    if (display_busy(0)) return;
     (void)shutdown_display();
 }

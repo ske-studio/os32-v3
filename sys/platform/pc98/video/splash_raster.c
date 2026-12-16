@@ -2,6 +2,7 @@
  * I/O reference: FreeBSD releng/10.4 sys/pc98/cbus/gdc.c:655,685,831
  * (BSD-3-Clause); hardware/phase derivation: RASTER_SPLASH_DESIGN sections 2/5. */
 #include "splash_raster.h"
+#include "../../../hal/gfx/pc98_display.h"
 #include "gfx_osri.h"
 #include "palette.h"
 #include "io.h"
@@ -257,16 +258,23 @@ drop:
     return 1;
 }
 
-int pc98_splash_raster_table(struct SplashRaster *s, const GFX_RasterPalTable *t)
+static void load_colors(const u32 *rgb)
+{
+    for (int i = 0; i < 16; ++i)
+        color(i, (rgb[i] >> 16) / 17, ((rgb[i] >> 8) & 255) / 17, (rgb[i] & 255) / 17);
+}
+
+static int play_table(struct SplashRaster *s, const struct pc98_table *t,
+                      const u32 *rgb, int *missed)
 {
     unsigned long long rise, fall, now, open_until;
-    u8 handled[GFX_RASTER_MAX_ENTRIES] = {0};
-    u8 counted[GFX_RASTER_MAX_ENTRIES] = {0};
+    u8 handled[PC98_ROW_MAX] = {0};
+    u8 counted[PC98_ROW_MAX] = {0};
     int first = 0;
     if (!_irq_enabled() || !s->dynamic_ok || !t || t->count <= 0 ||
-        t->count > GFX_RASTER_MAX_ENTRIES) return result(s, SPLASH_RASTER_NO_SYNC);
+        t->count > PC98_ROW_MAX) return result(s, SPLASH_RASTER_NO_SYNC);
     for (int i = 0; i < t->count; i++) {
-        const GFX_RasterPalEntry *e = &t->entries[i];
+        const struct pc98_color *e = &t->entries[i];
         if (e->line >= SPLASH_RASTER_VISIBLE_LINES || e->pal_idx >= OSRI_COLORS ||
             (i && e->line < t->entries[i-1].line + SPLASH_RASTER_MIN_GAP))
             return result(s, SPLASH_RASTER_NO_SYNC);
@@ -278,21 +286,23 @@ int pc98_splash_raster_table(struct SplashRaster *s, const GFX_RasterPalTable *t
                   lines_us(s, s->active0_lines + t->entries[i].line));
 #endif
     if (new_vsync(&rise)) return result(s, SPLASH_RASTER_NO_SYNC);
+    if (rgb) load_colors(rgb);
     if (t->entries[0].line == 0) {
-        const GFX_RasterPalEntry *e = &t->entries[0];
+        const struct pc98_color *e = &t->entries[0];
         DIAG(diag_plan(0, 0, e->pal_idx, rise); diag_event_begin(0));
         color(e->pal_idx, e->r, e->g, e->b);
         DIAG(diag_event_end(0));
         first = 1;
     }
     int capture = capture_fall(s, rise, &fall, &open_until);
+    if (missed) *missed = capture != 0;
     if (capture < 0) return result(s, SPLASH_RASTER_NO_SYNC);
     s->frame++;
     DIAG(diag_origin = capture ? rise + s->high_us : fall);
     if (capture) { s->unapplied += t->count - first; return result(s, 0); }
     for (int i = first; i < t->count; i++) {
         if (handled[i]) continue;
-        const GFX_RasterPalEntry *e = &t->entries[i];
+        const struct pc98_color *e = &t->entries[i];
         unsigned long long target = fall + lines_us(s, s->active0_lines + e->line);
         unsigned long long start = target - lines_us(s, 1);
         unsigned long long visible_end = fall + lines_us(s, s->active0_lines + SPLASH_RASTER_VISIBLE_LINES);
@@ -303,7 +313,7 @@ int pc98_splash_raster_table(struct SplashRaster *s, const GFX_RasterPalTable *t
             int selected = i;
             /* Coalesce an overdue index to its latest due value. */
             for (int j = i + 1; j < t->count; j++) {
-                const GFX_RasterPalEntry *next = &t->entries[j];
+                const struct pc98_color *next = &t->entries[j];
                 if (fall + lines_us(s, s->active0_lines + next->line) > now) break;
                 if (!handled[j] && next->pal_idx == e->pal_idx) {
                     if (!handled[selected]) { handled[selected] = 1; s->unapplied++; }
@@ -341,4 +351,48 @@ int pc98_splash_raster_table(struct SplashRaster *s, const GFX_RasterPalTable *t
         }
     }
     return result(s, SPLASH_RASTER_OK);
+}
+
+/* The foreground player borrows this scratch space only during a call. */
+static struct pc98_table table;
+
+int pc98_splash_raster_table(struct SplashRaster *s, const GFX_RasterPalTable *t)
+{
+    if (!t || t->count <= 0 || t->count > GFX_RASTER_MAX_ENTRIES)
+        return result(s, SPLASH_RASTER_NO_SYNC);
+    table.count = t->count;
+    for (int i = 0; i < t->count; ++i) {
+        const GFX_RasterPalEntry *e = &t->entries[i];
+        table.entries[i] = (struct pc98_color){e->line, e->pal_idx, e->r, e->g, e->b};
+    }
+    return play_table(s, &table, NULL, NULL);
+}
+
+int pc98_raster_play(const PC98Row *rows, u32 count, const u32 *rgb)
+{
+    for (u32 i = 0; i < count; ++i) {
+        PC98Row e = rows[i];
+        if (e.line >= SPLASH_RASTER_VISIBLE_LINES || e.index >= 16 ||
+            e.r >= 16 || e.g >= 16 || e.b >= 16 ||
+            (i && e.line < rows[i-1].line + SPLASH_RASTER_MIN_GAP))
+            return OS32_ERR_INVAL;
+        table.entries[i] = (struct pc98_color){e.line, e.index, e.r, e.g, e.b};
+    }
+    table.count = count;
+    struct SplashRaster *s = &raster;
+    if (!s->dynamic_ok && s->last_result == SPLASH_RASTER_NO_SYNC) s->checked = 0;
+    if (!s->checked && pc98_splash_raster_begin(s)) {
+        s->checked = 0;
+        return OS32_ERR_IO;
+    }
+    if (!s->dynamic_ok) return OS32_ERR_NOSYS;
+    u32 dropped = s->dropped, unapplied = s->unapplied;
+    int missed = 0;
+    unsigned long long now;
+    int failed = play_table(s, &table, rgb, &missed) || missed ||
+                 dropped != s->dropped || unapplied != s->unapplied ||
+                 now_us(&now) || wait_bit(GDC_STAT_VSYNC, 1,
+                                          now + SPLASH_RASTER_SYNC_TIMEOUT_US, &now);
+    load_colors(rgb);
+    return failed ? OS32_ERR_IO : 0;
 }

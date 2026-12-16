@@ -20,6 +20,11 @@ int pc98_native_present(void *ctx, const struct gfx2_rect *r);
 int planar_apply_palette(void *provider, u32 first, u32 count, const u32 *effective_rgb);
 extern const struct native_ops pc98_native_ops;
 void gfx_vsync_wait(void);
+void pc98_select_origin(int y, int height, int page);
+static inline u8 planar_mask(int x, int first, int last, u8 left, u8 right)
+{
+    return (x == first ? left : 0xff) & (x == last ? right : 0xff);
+}
 
 static inline struct pc98_planar_ctx *pc98_planar_ctx(void)
 {

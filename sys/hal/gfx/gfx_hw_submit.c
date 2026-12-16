@@ -73,6 +73,7 @@ static int submit_one(const GFX_Cmd *cmd, int user, int width, int height)
 
 int gfx_hw_submit(const GFX_Cmd *cmds, u32 n, u32 gen, u32 *done)
 {
+    if (display_busy(0)) return OS32_ERR_BUSY;
     int user = ring3_call_from_user();
     GFX_ScreenInfo info = {0};
     int rc;
@@ -100,6 +101,7 @@ int gfx_hw_submit(const GFX_Cmd *cmds, u32 n, u32 gen, u32 *done)
 
 int gfx_hw_get(int x, int y, int w, int h, u8 *dst, u32 pitch, u32 gen)
 {
+    if (display_busy(0)) return OS32_ERR_BUSY;
     int user = ring3_call_from_user();
     GFX_ScreenInfo info = {0};
     int ox = x, oy = y, rc;

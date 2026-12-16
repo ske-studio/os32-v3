@@ -93,6 +93,7 @@ static int present_dirty_packed(void)
 
 void __cdecl gfx_add_dirty_rect(int x, int y, int w, int h)
 {
+    if (display_busy(0)) return;
     if (bb_b && DISPLAY_V1_PRESENT_OK()) gfx_dirty_add(&dirty_queue, DISPLAY_V1_WIDTH, gfx_current_height, x, y, w, h);
 }
 
@@ -109,6 +110,7 @@ static void present_dirty(int sync)
 /* ======================================================================== */
 void __cdecl gfx_present_dirty(void)
 {
+    if (display_busy(0)) return;
     KDEBUG_ACCOUNT(u32 before = gfx_counters.present_bytes);
     if (bb_b && !DISPLAY_V1_PRESENT_OK()) return;
     present_dirty(1);
@@ -124,6 +126,7 @@ void __cdecl gfx_present_dirty(void)
 /* ======================================================================== */
 void __cdecl gfx_present_nosync(void)
 {
+    if (display_busy(0)) return;
     KDEBUG_ACCOUNT(u32 before = gfx_counters.present_bytes);
     if (bb_b && !DISPLAY_V1_PRESENT_OK()) return;
     present_dirty(0);
@@ -135,6 +138,7 @@ void __cdecl gfx_present_nosync(void)
 /* ======================================================================== */
 void __cdecl gfx_present(void)
 {
+    if (display_busy(0)) return;
     KDEBUG_ACCOUNT(u32 before = gfx_counters.present_bytes);
     if (!bb_b) goto diag;
     if (!DISPLAY_V1_PRESENT_OK()) return;
@@ -172,6 +176,7 @@ int gfx_present_restore(void)
 
 void __cdecl gfx_present_rect(int rx, int ry, int rw, int rh)
 {
+    if (display_busy(0)) return;
     KDEBUG_ACCOUNT(u32 before = gfx_counters.present_bytes);
     if (!bb_b) goto diag;
     if (!DISPLAY_V1_PRESENT_OK()) return;

@@ -127,6 +127,8 @@ static void display_provider_console_return(void) { returns++; }
 static void gfx_reinit_surfaces(int finish) { finishes += finish; }
 static void gfx_select_mode(GfxBackend *be, int legacy200) {}
 static void gfx_bind_client(void) {}
+#include "sys/hal/gfx/pc98_display.h"
+#pragma weak pc98_display_stop
 #include "sys/hal/gfx/gfx_core_shutdown.inc"
 
 static int run(void)

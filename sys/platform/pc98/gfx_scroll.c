@@ -9,7 +9,7 @@ void gfx_vsync_wait(void)
 }
 
 /* y is a normalized logical VRAM row; only this provider encodes GDC PRAM. */
-void display_scroll(int y, int height, int flip, int page)
+static void program_origin(int y, int height, int flip, int page, int select_page)
 {
     int sad1, sl1, sad2, sl2;
     int line_mul;
@@ -49,7 +49,21 @@ void display_scroll(int y, int height, int flip, int page)
 
     _out(GDC_GFX_CMD, GDC_CMD_SCROLL);
     gfx_vsync_wait();
+    if (select_page) _out(GDC_DISP_PAGE, page);
     for (i = 0; i < GDC_SCROLL_PART_BYTES * GDC_SCROLL_PARTS; i++) {
         _out(GDC_GFX_PARAM, params[i]);
     }
+}
+
+void display_scroll(int y, int height, int flip, int page)
+{
+    program_origin(y, height, flip, page, 0);
+}
+
+void pc98_select_origin(int y, int height, int page)
+{
+    program_origin(y, height, 0, page, 1);
+    _out(GDC_ACCESS_PAGE, page ^ 1);
+    gfx_display_page = page;
+    vram_scroll_y = y;
 }

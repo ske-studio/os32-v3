@@ -371,6 +371,7 @@ static const u8 kapi_fixed_count[] = {
     5, /* gfx2_surface_free_ref */
     1, /* ide_flush */
     1, /* hd0_root_lba */
+    4, /* pc98_display */
 };
 static const u8 kapi_fixed_kind[][KAPI_FIXED_MAX] = {
     { 0 }, /* gfx_init */
@@ -739,5 +740,6 @@ static const u8 kapi_fixed_kind[][KAPI_FIXED_MAX] = {
     { KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER }, /* gfx2_surface_free_ref */
     { KAPI_VALUE_INTEGER }, /* ide_flush */
     { KAPI_VALUE_POINTER }, /* hd0_root_lba */
+    { KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER }, /* pc98_display */
 };
 #endif

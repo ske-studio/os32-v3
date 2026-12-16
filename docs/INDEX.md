@@ -35,7 +35,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | 新しい検査を書く・登録する | [検査の書き方](design/tools/checks/tests_v2.md) | [登録の 13 項と結果](design/tools/checks/registry_v2.md) |
 | CI を作る時・改修する時の決まり (関門・全部回す・表とログ・登録から引く・用意は 1 か所・同じ入口・改修の順) | [POLICY_CI.md](POLICY_CI.md) | 新 CI の結果と取り込みの設計は [ci_v2.md](design/tools/ci/ci_v2.md)、欠点の実測と手本の形は [design/tools/ci/gate.md](design/tools/ci/gate.md)、既存の check・build を直す票は [tasks/v3/TASK_CI_REWORK.md](tasks/v3/TASK_CI_REWORK.md)、08_build §8-6 (案内のみ) |
 | PCI 装置の扱い (手本・不在・待ち・初期化・番地・PC-98・試験) | [POLICY_PCIDEV.md](POLICY_PCIDEV.md) | PORT_FLOW §4、WORK_GUIDE、POLICY_DEBUG §4、05_drivers (案内のみ) |
-| 実行形式 (`os32x_format`) が変わる版の実機への入れ方 | [REALHW_FORMAT_UPDATE.md](REALHW_FORMAT_UPDATE.md) | スキル os32-realhw-update の世代の表 (案内のみ) |
+| 世代 (`kapi_abi`・`shlib_protocol`)・実行形式 (`os32x_format`) が変わる版の実機への入れ方 | [REALHW_FORMAT_UPDATE.md](REALHW_FORMAT_UPDATE.md) | スキル os32-realhw-update の世代の表 (案内のみ) |
 | 延ばした試験・SKIP・ホストだけの合格・未結線 (持越し) | [tasks/DEFERRED_TESTS.md](tasks/DEFERRED_TESTS.md) (未完了だけを持つ。終わった行は消す) | 各票・引き継ぎは参照のみ。同じ延期を票や memory に写さない |
 | 番地・帯域 | [sys/include/memmap.h](../sys/include/memmap.h) (定義)、[02_memory.md §2-1](02_memory.md) (説明)、`build/out/MEMMAP.md` (実ビルドの生成地図、`make docs-gen`) | CLAUDE.md は入口のみ |
 | KAPI の一覧・オフセット・版 | [sdk/kapi.json](../sdk/kapi.json) → [KAPI_SPEC.md §4](KAPI_SPEC.md#4-kernelapi-構造体レイアウト) | README.md / このファイル / KAPI_SPEC.md の版番号 (CLAUDE.md は版数を持たない) |
@@ -139,8 +139,8 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | [POLICY_ARCHIVE.md](POLICY_ARCHIVE.md) | **アーカイブのポリシー** — 要約してから移す (移す物と時、要約する物、要約の書き方、移す順、検査) |
 | [POLICY_CI.md](POLICY_CI.md) | **CI ポリシー** — CI を作る時の決まり (G1〜G13)、既存の CI を改修する時の決まり (R1〜R8)、入れる前の確かめ |
 | [POLICY_PCIDEV.md](POLICY_PCIDEV.md) | **PCI デバイス開発の注意点** — 手本のある移植で守る装置の扱い |
-| [REALHW_FORMAT_UPDATE.md](REALHW_FORMAT_UPDATE.md) | **実行形式が変わる版を実機に入れる** — 古い cp で /boot と /sys を写して再起動、新しい hsync を配備元から動かす |
-| [KAPI_SPEC.md](KAPI_SPEC.md) | KernelAPI v101 仕様書 — 388 エントリの表 (ヘッダ 2 + 関数表の容量 384 (使用 366、うち予約 1) + データフィールド 2、データ欄は 0x608 に固定) + API追加手順 |
+| [REALHW_FORMAT_UPDATE.md](REALHW_FORMAT_UPDATE.md) | **世代 (`kapi_abi`・`shlib_protocol`)・実行形式が変わる版を Ra266 に入れる** — 古い cp で /boot・shell.bin・libos32gui.shlib を写して再起動、新しい hsync を配備元から動かす |
+| [KAPI_SPEC.md](KAPI_SPEC.md) | KernelAPI v102 仕様書 — 388 エントリの表 (ヘッダ 2 + 関数表の容量 384 (使用 367、うち予約 1) + データフィールド 2、データ欄は 0x608 に固定) + API追加手順 |
 | [WORK_GUIDE.md](WORK_GUIDE.md) | **作業別の入口** (索引) — やりたいことから読む所 / 触る所 / 検証へ。2026-10-23 に DEVELOPMENT §1 から切り出した |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | **開発案内** — ファイル → 役割 → 仕様のファイル地図 (§2)。仕様本文は持たない |
 | [ROADMAP.md](ROADMAP.md) | リリースロードマップ — §0 は版数の対応表と fork の決定 ([decisions/VERSIONS.md](decisions/VERSIONS.md) §1・§2) への案内、v1.x GUI の記録、v3 以降の長期項目 |

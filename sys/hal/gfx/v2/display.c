@@ -16,6 +16,7 @@ static struct gfx2_surf *by_sid(u32 sid)
 static int context(u32 id, u32 head, int owner, struct gfx2_adapter **out,
                    struct gfx2_caller *c)
 {
+    if (owner && display_busy(0)) return OS32_ERR_BUSY;
     struct gfx2_adapter *a = gfx2_adapter_get(id);
     int rc = gfx2_caller_get(c);
     if (rc) return rc;
@@ -184,6 +185,7 @@ int gfx2_dpms(u32 id, u32 head, u32 state)
 
 int gfx2_present(u32 id, u32 head, i16 x, i16 y, u16 w, u16 h)
 {
+    if (display_busy(0)) return OS32_ERR_BUSY;
     struct gfx2_adapter *a; struct gfx2_caller c; struct gfx2_surf *s = NULL;
     GfxSyncCtx *ctx; u32 mode, cpp; i32 l, t, r, b;
     int rc = context(id, head, 0, &a, &c);

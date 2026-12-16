@@ -1,7 +1,7 @@
 # 詳細8 確定稿（全体レビュー反映）　WM・描画ライブラリの移行と旧 KAPI の引退
 
 > 出所: gfx-lib2 の d8/DESIGN.final.md（2026-12-05、fable reviewer 全体承認、P1 0件）。
-> 状態: **現行 (2026-12-16)** — 2026-12-05 の版が確定 (fixture 先行) (境目の表 SHARED v4 に合わせた r6、sol の確かめ CHECK.r6、PM が末尾の行を反映)。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。2026-12-11 に、K1c・K1a・K1b・L0・詳細3 の段 A と B-1 が入った後の main（713df4ef5）に合わせて、段 M2・R1 を埋め直した（§2.6 と末尾の「今の main への埋め直し」）。承認と確定は 2026-12-05 の版に対する物。2026-12-06 の版は sol のレビュー r1〜r4（要修正）の直しと同じ日のユーザー決定 3 件を反映した物。M2・R1 の埋め直しは確定 (2026-12-11、sol 照合 4 回、ユーザー決定で 4 回目と op 19)。 2026-12-16 に PC-98 の旧描画機能の後継を §3 に追記し、§4 の R1-1 の前に L1・L2 を追加した。
+> 状態: **現行 (2026-12-16)** — 2026-12-05 の版が確定 (fixture 先行) (境目の表 SHARED v4 に合わせた r6、sol の確かめ CHECK.r6、PM が末尾の行を反映)。 2026-12-06 にユーザー指示でシングルタスクの棚卸しをして本文を書き換えた（末尾の節）。2026-12-11 に、K1c・K1a・K1b・L0・詳細3 の段 A と B-1 が入った後の main（713df4ef5）に合わせて、段 M2・R1 を埋め直した（§2.6 と末尾の「今の main への埋め直し」）。承認と確定は 2026-12-05 の版に対する物。2026-12-06 の版は sol のレビュー r1〜r4（要修正）の直しと同じ日のユーザー決定 3 件を反映した物。M2・R1 の埋め直しは確定 (2026-12-11、sol 照合 4 回、ユーザー決定で 4 回目と op 19)。 2026-12-16 に PC-98 の旧描画機能の後継を §3 に追記し、§4 の R1-1 の前に L1・L2 を追加した。 R1 は 2026-12-16 に確定 (sol r3 Approve)。
 基点 main 3e9748338。
 
 ## r5→r6 の変更
@@ -10,7 +10,7 @@
 - 同一 POLL の面交換を最初の host fixture と変異にした。C/Rust の窓別失敗通知と手動 POLL の移行先を定めた。
 - K0a の両機種の試験媒体と原本の比較条件を定め、Trident shim の欠けを台帳候補にした。
 
-[段0](GFX_LIB2_DESIGN.md) A/B/C を採用する。完了条件は両像の同一利用者手順、全23スロットの移行元ゼロ、旧世代のロード拒否、§5 の正常系・失敗系・変異の完走。R1 は詳細1〜7と全呼び手の受入後に行う。本稿に記す試験は実装段の合格条件である。
+[段0](GFX_LIB2_DESIGN.md) A/B/C を採用する。完了条件は両像の同一利用者手順、旧描画23口の現役呼出ゼロ、現世代の全再構築、§5 の正常系・失敗系・変異の完走。R1 は詳細1〜7と全呼び手の受入後に行う。本稿に記す試験は実装段の合格条件である。
 
 ## 1　実物の確認
 
@@ -258,7 +258,7 @@ pub fn palette16(rgb444: &[GuiRgb; 16]) -> i32;   /* gfx2_draw_palette(g,0,16,×
 - カーソルは今と同じソフトの形（下地を get で控え、mono で描き、put で戻す）を DRAW に対して行う。欄25〜27 は 5d まで使わない。下地は DRAW の転送の形式のまま持つ。cursor.rs の Cursor の saved を画素数×4 B にし、控える矩形はカーソルの矩形を画面で切った物（空なら何もしない）。get と put は同じ切った矩形で、pitch は切った幅×cpp（cpp は gx の fmt から 1・2・4。標準4面は INDEX8 の 1）。カーソルの位置は画面の中なので切れるのは右と下だけで、形の mono は切った幅・高さの矩形に今の bits と pitch のまま出す（前景と縁の 2 回、背景なし）。
 - 起動は lib.rs の main が gx::enter を呼ぶ（今の gfx の init の位置）。負なら rc を serial に出して gui_register の前に -1 で戻る。wm.rs の read_screen_info は gx の w・h・lease の欄を写す。install_system_palette は palette16。REGEN の枝（libos32gfx_check・libos32gfx_take_regen）を外す。save_palette・restore_palette と lib.rs の run_program の色の退避は M2b-1 が外す（それまで今の形のまま残す）。
 - CUI への切替（lib.rs の switch_cui）と main の終了は、今の gfx_shutdown の位置で、色の貸出を解いてから（M2b-2）gx::close。設定の書込みに失敗して GUI に戻る枝は gx::enter をやり直す。
-- リンクは変えない。x86 は今も GFX2_OBJ を、PowerMac は PPC_GFX2 を gshell にリンクしている。旧 archive は unicode_to_ank（lib/utf8_prog.o）のために R1-3 まで残る。
+- リンクは変えない。x86 は今も GFX2_OBJ を、PowerMac は PPC_GFX2 を gshell にリンクしている。R1-2 で旧 archive を外しても、unicode_to_ank（lib/utf8_prog.o）は libos32gfx2.a に残す。
 
 **確定の列。** 合成待ちは今の screen_dirty、確定待ちは gx の pending（上限 16。溢れたら先頭と外接を取る。present_draw は dirty の画素しか出さないので、広げても害は無い）。
 
@@ -474,15 +474,11 @@ PowerMac は shlib を持たない（2026-12-05 のユーザーの選択）。�
 
 #### R1 の境目
 
-- schema の 23 位置（0・1・2・3・82・83・88〜94・168・169・170・173・174・192・242・257・261・262）の項目を次の形にする。番号 N ごとに名前だけが違う。
+**決定の出所（2026-12-16、ユーザー決定）**　R1-2 で KAPI を分野ごとに並べ替える。後方互換の確認は不要。公開 gfx2_flip は残す。
 
-```json
-{ "name": "gfx_reserved_0", "retired": {"since": 99, "result": "OS32_ERR_NOSYS"}, "ret": "int", "args": [] }
-```
-
-- since は R1 の機能版（直前＋1。上の 99 は例）。生成は今の sdk/gen_kapi.py の retired の枝をそのまま使い、wrapper は `int __cdecl wrap_gfx_reserved_0(void) { return OS32_ERR_NOSYS; }` になる（共通の C の target は作らない）。C のヘッダは `int (*gfx_reserved_0)(void);`、Rust は引数なし・戻り i32 の欄。位置の照合は既存の kapi_abi（基点の表を R1 で差し替える）。
-- kernel の中の関数は R1-2 では消さない。変えるのは schema と生成物だけ。旧 257 と 358 が共に呼んでいた kapi_osri_show は 358 が使い続ける。旧の実体のうち、R1-2 の後の link map で kernel の中からの参照が無くなった物だけを R1-3 がソースから外す（判定は R1-1 の検査が出す一覧。残る物は残す）。
-- 世代は sdk/kapi.json の generations の kapi_abi を 4→5、shlib_protocol は 3 のまま。作り直す範囲は全部の OS32X と全部の shlib（GUI と音源の両方。protocol は共通）。make clean → make all で揃う。
+- 旧描画23口を削除し、旧位置を予約しない。対象名と順序は §4、現世代の両機種の再構築と受入は §5 に従う。
+- 公開 gfx2_flip（並べ替え前の283）と gfx2_palette（同285）は削除対象の23口に含めず、レガシーとして名前・形・動作を保つ。
+- kernel 内部の旧実体は R1-2 後に参照を調べ、未参照の物だけを R1-3 で外す。
 - raw の親の退避と復元（sys/hal/gfx/gfx_core.c の capture_parent・restore_parent の、binding を持たない親の枝と session_read_scan）と、その試験（gfx2_session_switch の原点・未確定 2 画素の場合）は R1-4 が外す（詳細1 の末尾の「後で削る候補」）。
 
 ## 3　旧入口の棚卸しと大きさ
@@ -548,7 +544,7 @@ affine の実装は旧角度 LUT と整数の増分（userland/lib/gfx/draw/gfx_
 |全画面の取得と終了|0・1・2|libos32gfx_init・libos32gfx_attach・libos32gfx_attach_checked・libos32gfx_check・libos32gfx_shutdown|userland/diag の C の探針、userland/rust の hello_gfx・font_test・t5a_display・gdi_test、userland/ppc の dispprb・gfx2prob・surfprob・v89probe、sdk/example/hello、userland/shell の cmd_filer.c|main が gfx2_draw_enter（200 行は gfx2_draw_enter_200）で所有 GX を取り、gfx2_draw_close で返す。userland/shell/shell.h の sh_gfx_restore は外す（close が leave する）。|gdi_test は M2b-5。ほかは M2c-6・M2c-7|
 |確定|3・83・91・92・93|gfx_present・gfx_flush・gfx_copy_rect の通知|同上と userland/lib/tilemap・userland/lib/filer|gfx2_draw_present（全面は NULL、部分は矩形）。手で積む dirty は外す（書いた画素が dirty になる）。|gdi_test は M2b-5。ほかは M2c-5・M2c-6・M2c-7|
 |基本の図形|169・170・261・262|gfx_clear・gfx_pixel・gfx_get_pixel・gfx_hline・gfx_vline・gfx_line・gfx_rect・gfx_fill_rect・gfx_copy_rect と gfx_cmd の一群|同上と userland/lib/filer|呼び手が gfx2_draw_fill・line・put・get・copy を宛先の面に直に呼ぶ。|M2c-5・M2c-6・M2c-7|
-|高位の図形|—|gfx_fill_tri・gfx_circle・gfx_fill_circle・gfx_ellipse・gfx_fill_ellipse・gfx_arc・gfx_circle_thick・gfx_bezier2・gfx_bezier3・gfx_bezier3_thick・gfx_scanline_fill と辺の表の一群、lconsole の一群|今の木に呼び手は無い|移さない（PM 決定 2026-12-11。呼び手の無い機能を足さない、[POLICY_DEV](../../POLICY_DEV.md) §10）。R1-3 で旧 archive と一緒に無くなる。外部の apps・game が要る時は H-7 の再開の時に決める。|—|
+|高位の図形|—|gfx_fill_tri・gfx_circle・gfx_fill_circle・gfx_ellipse・gfx_fill_ellipse・gfx_arc・gfx_circle_thick・gfx_bezier2・gfx_bezier3・gfx_bezier3_thick・gfx_scanline_fill と辺の表の一群、lconsole の一群|今の木に呼び手は無い|移さない（PM 決定 2026-12-11。呼び手の無い機能を足さない、[POLICY_DEV](../../POLICY_DEV.md) §10）。R1-2 で旧 archive と一緒に無くなる。外部の apps・game が要る時は H-7 の再開の時に決める。|—|
 |面・sprite・保存と復元|90・242|gfx_create_surface ほか面の一群、gfx_blit・gfx_blit_colorkey・gfx_blit_transparent、gfx_save_rect・gfx_restore_rect、gfx_create_sprite ほか sprite の一群|userland/diag の blit_test・blit_test2・bench_scale2x、userland/lib/tilemap|面は gfx2_draw_create（本人の S）、blit は gfx2_draw_copy（鍵は raw_key）、保存と復元は get・put（バッファは呼び手）。sprite は下の形。画面の直の番地（90）と面の貸出（242）は使わない。|M2c-3・M2c-5・M2c-6|
 |文字|—|gfx_draw_font・kcg_set_scale・kcg_draw_ank・kcg_draw_kanji・kcg_draw_utf8・gfx_putchar|userland/diag、userland/lib/filer|下の形（宛先と倍率を引数で渡す）。|M2c-4|
 |色|88・89・174|—|userland/diag の gfx200_test・hwscroll_probe、userland/lib/tilemap、userland/lib/gfx の gfx_dump.c、userland/rust の gdi_test|gfx2_draw_palette（旧 RGB444 は ×17）、読みは KAPI の gfx2_palette_get。174 は WM だけが使っていた口で、§2.6 の色の貸出が置き換える。|gdi_test は M2b-5。ほかは M2c-5・M2c-6・M2c-7|
@@ -566,7 +562,7 @@ affine の実装は旧角度 LUT と整数の増分（userland/lib/gfx/draw/gfx_
 |gfx_putchar|gfx2_draw_putchar(GXSurface *d,int x,int y,int ch,GXColor c)。gfx_puts・gfx_printf は今の木に呼び手が無いので移さない。|
 |gfx_create_sprite・gfx_free_sprite・gfx_draw_sprite・gfx_sprite_save_bg・gfx_sprite_restore_bg|gfx2_draw_sprite_create(GX *g,…)・gfx2_draw_sprite_free・gfx2_draw_sprite_put(GXSurface *d,…)・gfx2_draw_sprite_save・gfx2_draw_sprite_restore。下地は本人の S に get で控える。|
 
-userland/lib/filer・tilemap は、初期化の口に宛先の面の引数を 1 つ足し、中の描画を上の形に替える（M2c-5）。宛先は、tilemap が呼び手の main が取った画面か本人の S、filer は画面だけ（gfx2_draw_present は画面だけを確定し、filer は入力を待つ間画面を占めるので、呼び手が S を画面へ写す機会が無い。PM 決定 2026-12-16、確定のコールバックは呼び手が無いので足さない）。shell の filer（cmd_filer）は filer_draw の文字の画面（TVRAM）で GX の対象外。GX にした filer_open の呼び手は外部の apps（H-7 で保留）で、受入はその再開の時。背景や画面の状態を lib が自分で開く事はしない。userland/lib/ui と userland/lib/md は今の木に呼び手が無いので移さない（PM 決定 2026-12-11）。旧 lib に依っていて R1-3 の後は組めなくなるので、M2c-5 で build と配布から外す（§4）。
+userland/lib/filer・tilemap は、初期化の口に宛先の面の引数を 1 つ足し、中の描画を上の形に替える（M2c-5）。宛先は、tilemap が呼び手の main が取った画面か本人の S、filer は画面だけ（gfx2_draw_present は画面だけを確定し、filer は入力を待つ間画面を占めるので、呼び手が S を画面へ写す機会が無い。PM 決定 2026-12-16、確定のコールバックは呼び手が無いので足さない）。shell の filer（cmd_filer）は filer_draw の文字の画面（TVRAM）で GX の対象外。GX にした filer_open の呼び手は外部の apps（H-7 で保留）で、受入はその再開の時。背景や画面の状態を lib が自分で開く事はしない。userland/lib/ui と userland/lib/md は今の木に呼び手が無いので移さない（PM 決定 2026-12-11）。旧 lib に依っていて R1-2 の後は組めなくなるので、M2c-5 で build と配布から外す（§4）。
 
 **診断の採取元。** 旧の診断の口を読んでいる物は、次の採取元に替える。製品の像に測定の口は足さない。
 
@@ -603,13 +599,13 @@ gfxdiag のソースは userland/system/gfxdiag.c に置く（userland/diag の�
 |M2a（L0、詳細1〜3の受入後）|os32_gui_shared.h、gui/proto.rs 各約30行（版3、op 19/26/27、kind 17）。詳細1が K1c で供給する window_copy.c の BIND/COPY（欄28〜30）に WM handler を接続。userland/gshell/src/window_bind.rs 約100行新設（BIND の記録、27 の応答、復帰後の a/ag の比較、17 と reclaim_owner からの unbind_window）。wm.rs の描画と確定を resident 表の submit・present_draw へ移す。input.rs は提案/確定の配送、handler.rs、slot.rs、kbdnav.rs、multiapp.rs、scroll_op.rs を接続する。WM 表に欄は足さない。kernel の gui.c は 81 を今のまま保つ。枝番は下の「M2・R1 の枝番」（M2a-1〜M2a-5）。|
 |M2b（M2a）|同 gshell/src/lease.rs 約90行、fullscreen.rs/lib.rs 各約30行。持越しの GFX2-K0B-WM-MUTATIONS（reserve の BUSY の守り、child_exited の予約落とし、launch_returned の owner、fullscreen_restore_pending の awaiting の 4 変異）は、fullscreen.rs に手を入れるこの段が試験の差分で足す（K1c は gshell を変えない）。取得済みの子の 2 回目の gfx_init の文言と戻りは今のまま。userland/rust/libos32gui/src/app.rs（確定 Configure の配送）・window.rs/client.rs（C/Rust 共通 POLL の提案処理） 各約65行、gstate.rs/draw.rs/surface.rs/scroll.rs/shlib.rs と sdk/rust/os32api/src/gui/stub.rs は本人面・同じ表への接続各10〜40行。枝番は下の表（M2b-1〜M2b-6 と M2-統合）。行数は下の表の見積もりが今の main に合わせた値。|
 |M2c（利用操作の受入順）|§3の各 C/Rust 呼び手と lib の tilemap・filer、gfx の文字と sprite のうち呼び手が使う分を利用機能単位で移す（各10〜80行）。呼び手の無い lib/ui・lib/md と gfx の図形（geom）は移さずに外す（PM 決定 2026-12-11。§3、下の M2c-3〜M2c-5）。userland/system/gfxdiag.c 新設約170行。既存の両機種の通常像組立に共通のソースの ELF を登録し、各リンク map と像内実体を照合する。SDK の配布は build/sdk.mk の今の規則のまま（libos32gfx2.a とヘッダが入る。sdk/example/hello は M2c-6 で GX に移す）。枝番は下の表（M2c-1〜M2c-7）。|
-|R1（最後、並列不可）|schema の23位置を gfx_reserved_番号 に改称、同型の i32(void) NOSYS target へ。予約口は引数/ポインタを読まず出力不変。旧 void のバイナリは世代検査で入口前に拒否。旧 C/Rust wrappers・旧 archive/ASM・import/export を外し、共用する算術/機種内描画は各持ち主へ残す。枝番は下の表（R1-1〜R1-4）。|
+|R1（最後、直列）|番号依存を外し、全利用者の移行後に旧描画23口を削除し、残る関数を分野順に詰める。旧ライブラリを外して両機種の全成果物を作り直し、不要になった内部処理を整理する。|
 
-K0a/M2/6a/R1 の製品表・包装と import の照合は [境目の表 v4](GFX_LIB2_SHARED.md) の S-P-1〜S-P-2。実行時の版の照合は既存の各 1 回を使い、足さない。exec の読み込み（sys/kern/exec/os32x_hdr.c（os32x_layout_check）の KAPI ABI 世代と shlib protocol）、shlib の登録（sys/kern/mm/shlib.c）、client の bind の export 版、GUI の INIT の arg。件数と順序は包装の時に mkshlib が確かめる。R1 は全移行後に schema→生成→両 CPU の OS32X 更新、PC-98 の shlib 再包装・loader 同期を行い、機能版も直前+1。K0a の ABI 3・protocol 2 から M2 で ABI 4・protocol 3 に上げ、6a でも維持する。R1 は ABI 5・protocol 3 で製品 export 版 3・125 欄を再包装する。静的子は protocol 0。これで旧世代のバイナリは exec の読み込みで拒否される。移行中の gfx_osri_show と新358は同じ実 target。apps/game は H-7 の再開承認に従う。
+K0a/M2/6a/R1 の製品表・包装と import の照合は [境目の表 v4](GFX_LIB2_SHARED.md) の S-P-1〜S-P-2。実行時の版の照合は既存の各 1 回を使い、足さない。exec の読み込み（sys/kern/exec/os32x_hdr.c（os32x_layout_check）の KAPI ABI 世代と shlib protocol）、shlib の登録（sys/kern/mm/shlib.c）、client の bind の export 版、GUI の INIT の arg。件数と順序は包装の時に mkshlib が確かめる。K0a の ABI 3・protocol 2 から M2 で ABI 4・protocol 3 に上げ、6a でも維持する。R1 は ABI 5、shlib protocol 3、静的子の protocol 0。PC-98 の GUI 製品表は版3・125欄のまま再包装し loader と揃える。版4・126欄は独立探針用。exec、shlib、bind、GUI INIT の既存の照合は変えない。外部 apps/game は H-7 再開承認時に再構築する。
 
-### M2・R1 の枝番（今の main に合わせた割り付け）
+### M2 の枝番（今の main に合わせた割り付け）
 
-上の表の M2a・M2b・M2c・R1 の行を、半日〜1 日の枝番に割る。境目の形は §2.6、受入は §5 の「M2・R1 の枝番ごとの受入」、既存の検査は §6。行数は目安。
+上の表の M2a・M2b・M2c の行を、半日〜1 日の枝番に割る。境目の形は §2.6、受入は §5 の「M2・R1 の枝番ごとの受入」、既存の検査は §6。行数は目安。
 
 登録の規則（今の main）。
 - userland/gshell/src と userland/rust/libos32gui/src の新しい .rs は、親（lib.rs）に mod の 1 行を足す。build/sources/ownership.mk は置き場の規則に入るので行を足さない。
@@ -644,10 +640,57 @@ K0a/M2/6a/R1 の製品表・包装と import の照合は [境目の表 v4](GFX_
 |M2c-7　Rust と PowerMac の診断、残りの数えの読み手（M2c-6）|userland/gshell の gserial.rs・typical_ops.rs の数えの読みを kdebug_call へ（口は M2a-2 で入っている）。userland/rust の hello_gfx・font_test・t5a_display・lease_test、userland/ppc の dispprb.c・gfx2prob.c・surfprob.c・v89probe.c・display_probe_stats.h・guiprob_exclusive.h（各 10〜80 行）。|
 |L1　PC-98 専用ライブラリ（M2c-7 と詳細4〜6 のゲスト受入の後）|[PC98_LEGACY_DESIGN](PC98_LEGACY_DESIGN.md) §4 に従い、表示 HAL と停止処理、末尾の専用 KAPI、libos32pc98.a の順に実装し、両機種を再ビルドする。|
 |L2　両機種の診断（L1）|[PC98_LEGACY_DESIGN](PC98_LEGACY_DESIGN.md) §4〜5 の gfxdiag legacy で PC-98 の専用描画と通常 GX への復帰、PowerMac の NOSYS と出力不変を確かめる。|
-|R1-1　引退の検査（以下は順に 1 本ずつ）|着手の条件は L2 の合格と詳細7（D7a・D7b）の受入。新設検査 gfx2_r1_retired（§5）。この枝番では旧 23 名の現役の呼出し 0 件だけを判定し、残りの判定は R1-2・R1-3 で有効にする。新設の両 CPU の探針 userland/diag/gfx2_r1.c 約 40 行。ゲストへの届け方もこの枝番で入れる: PC-98 は userland/deploy.yaml に /usr/bin/ と試験の札の行、PowerMac は受入の像を KB_ROOT_BINS に gfx2_r1.bin を渡して組む（tools/sound/snd2/README.md の snd2test と同じ make の形。依頼文にその 1 行を書く）。|
-|R1-2　schema・生成・世代（R1-1）|sdk/kapi.json の 23 位置と generations・version。生成物（sys/kapi/kapi_generated.c、sys/kern/exec/exec_kapi_init.inc、sdk/include/os32/os32_kapi_generated.h、sdk/rust/os32api の kapi_generated.rs ほか）は生成器で作り直し、手で直さない。kapi_abi の基点の表。新設検査 gfx2_r1_generations。make clean → 両機種の make all。|
-|R1-3　旧 lib の除去（R1-2）|build/libs.mk の GFX_SRC・ASM_GFX_SRC・libos32gfx.a の規則を外し、lib/utf8_prog.o を libos32gfx2.a に入れる。build/programs.mk の gshell と libos32gui のリンクから GFX_OBJ を外す。build/ppc-user.mk の PPC_GUI_SRC から userland/lib/gfx の旧ソースを外す。userland/lib/gfx の libos32gfx_core.c・libos32gfx.h・gfx_font.h・lconsole.h・内部ヘッダと draw・geom・text・asm を削除。sdk/rust/os32api/src/lib.rs の mod gfx の旧 extern を外す。ownership.mk と registry.toml の sources の該当行。kernel の旧の実体は、R1-1 の検査の一覧で参照が 0 の物だけ外す。|
-|R1-4　raw の親の枝の片付け（R1-3）|sys/hal/gfx/gfx_core.c の capture_parent・restore_parent の binding を持たない親の枝と session_read_scan の結線、gfx2_session_switch の該当の場合と変異（詳細1 の末尾の「後で削る候補」）。|
+
+### R1-2 の並べ替え規則と破断の境目
+
+対象は直前の sdk/kapi.json の api。次の23名だけを除く。
+
+- gfx_init、gfx_init_200、gfx_shutdown、gfx_present、gfx_hardware_scroll、gfx_present_rect
+- gfx_set_palette、gfx_get_palette、gfx_get_framebuffer、gfx_add_dirty_rect、gfx_present_dirty、gfx_present_nosync、gfx_present_raster
+- gfx_screen_info、gfx_hw_fill_rect、gfx_hw_blit、gfx_stats、gfx_lease_palette、gfx_screen_owner
+- gfx_surface_lease、gfx_osri_show、gfx_hw_submit、gfx_hw_get
+
+残りを下表の上から最初に一致した分野に入れ、分野内は直前の api の相対順を保つ。末尾の * は前方一致。各要素は丸ごと移し、署名・引数の検査・target・body を維持する。直前に未分類の追加があれば所属をこの表に明記してから並べる。生成器は配列順で採番し、今後の通常追加は再整列せず末尾に限る。
+
+|分野（順）|関数名|
+|---|---|
+|システム・時刻・診断|sys_reboot、sys_halt、`sys_time*`、sys_get_build_info、sys_ver_info、sys_yield、get_tick、rtc_read、kprintf、kdebug_call、caller_identity、boot_token_get、`io_*`|
+|記憶|`mem_*`、`kmalloc_*`、`paging_*`、`sys_shm_*`、sys_get_mem_kb、sys_ram_kb|
+|実行・起動|`exec_*`、`launch_*`、sys_exit、sys_switch_shell|
+|ファイル・パス・標準入出力|残りの `sys_*`、`path_*`、`vfs_*`|
+|装置・媒体・導入|`dev_*`、`pci_*`、`ide_*`、`hd0_*`、`hdd_*`、`boot_image_*`、`loop_*`、`ext2_*`、`sfs_*`、`install_*`|
+|データベース|`db_*`|
+|ホスト・通信|`host_*`、`np2_*`、`serial_*`、`rshell_*`|
+|端末・文字|`tvram_*`、`shell_*`、`console_*`、`con_sink_*`、`kcg_*`、`font_*`、unicode_to_jis|
+|入力|`kbd_*`、`mouse_*`、`ime_*`、`in2_*`|
+|音・AV|`fm_*`、`ssg_*`、`buz_*`、`pcm_*`、`snd_*`、`snd2_*`、`av_*`|
+|表示・GUI|`surface_*`、`gui_*`、`gfx2_*`、osri_show、pc98_display|
+|V86|`v86_*`、`v86s_*`|
+
+gfx2_flip と gfx2_palette はレガシーとして名前・形・動作を保つ。osri_show は kapi_osri_show へ渡す。L1 の pc98_display も両機種に残す。v86s_reserved_329 は既存名のまま V86 内で移動し NOSYS を維持する。名の数字は旧位置の由来に限る。
+
+旧23口の予約名・代替 wrapper は作らない。関数数は直前の件数−23。調査時の366口に L1 の1口だけ加われば344口、空き40口。末尾の [KAPI_FUNC_COUNT, KAPI_FUNC_CAPACITY) は kapi_reserved[]、実表はゼロ、ユーザー経由は既存の範囲判定。§4-0 の容量384、sbrk_heap_limit の 0x608、shm_base の 0x60C、CRT 実名 os32_kapi_v89 を保つ。
+
+### R1 の枝番
+
+合流順は L1（v102 で pc98_display を末尾追加）→ L2 合格 → R1-1 → R1-2。間に別の版上げがなければ R1-2 は v103。
+
+|段（前提）|変更|
+|---|---|
+|R1-0　番号依存の解消|公開定義を保ったまま §6 の検査・変異・fixture・診断・現行文書を名前に直す。KAPI_SPEC の公開表を定義から出せる形にする。|
+|R1-1　利用者の移行完了（R1-0、L2 合格、M2c の旧口移行完了（M2c-7 を含む）、詳細7 D7a・D7b 受入後）|§6 の旧名依存を解消し gfx2_r1_retired を登録。R1-2 で撤去する実装内の参照だけを §5 の一覧で一時除外し、存続側からの旧欄・旧実装への参照ゼロを判定する。両機種のゲストは既存の利用者を使う。旧番号用の gfx2_r1.c、配備行、専用像は作らない。|
+|R1-2　削除・並べ替え・再生成（R1-1）|§5 の一時除外を廃止し、上記の順に api を更新し version を直前＋1、os32_kapi_shared.h の KAPI_VERSION を同値、generations.kapi_abi を4→5とする。os32x_format 5、memory_layout 4、shlib_protocol 3 は維持。既存の公開構造体の定義は残す。下記の記録・生成・文書・変異変更を同一コミットにまとめる。build/libs.mk の GFX_SRC、ASM_GFX_SRC、libos32gfx.a を外し、libos32gfx2.a の既存の lib/utf8_prog.o 依存を維持。build/programs.mk の gshell・libos32gui から GFX_OBJ（必要な LIBMATH_OBJ は残す）、build/ppc-user.mk の PPC_GUI_SRC から旧ソースを外す。userland/lib/gfx の旧 core、libos32gfx.h、gfx_font.h、lconsole.h、旧内部ヘッダ、draw・geom・text・asm と sdk/rust/os32api/src/lib.rs の mod gfx 全体を除く。旧 C・ASM をビルドと配布から外し、所有・配布・登録を同期。§5 の手順で両機種を再構築する。kernel 内部の実体はこの段では残す。|
+|R1-3　未参照の内部実体の整理（R1-2）|L1・L2 込みで参照を取り直し未参照の旧実体だけを削除。起動・OSRI・共用算術・提供者内部・v2・専用 lib は残す。|
+|R1-4　親の復帰（R1-3）|sys/hal/gfx/gfx_core.c の capture_parent・restore_parent から binding のない raw 親用分岐と専用の session_read_scan の結線を除く。binding 付き WM と専用表示からの復帰を残す。|
+
+**破断の記録**　[ABI]・KAPI_SPEC §3-4 に従い、直前の api を走査し、同じ添字の新要素がないか公開署名（名前を含む）が異なる旧名と、両 CPU の配置で消失・移動する旧欄名の和集合を採る。削除23名だけでは足りない。各名について次の形式で1行ずつ出し、破断コミットと PM が畳んだ候補の本文に同じ全行を置く。例は一部。
+
+```
+KAPI-Break: KernelAPI.gfx_init 旧描画口の削除と分野別再配置（ユーザー決定 2026-12-16）
+KAPI-Break: KernelAPI.kbd_trygetchar 旧描画口の削除と分野別再配置（ユーザー決定 2026-12-16）
+```
+
+**生成**　sdk/gen_kapi.py と sdk/kapi_rust_gen.py の生成経路で sys/kapi/kapi_generated.c、exec_kapi_init.inc、kapi_call_generated.h、PPC adapter、C の公開表・slot・世代・unit stamp、Rust の表・世代、Python・CRT・link の世代定義、両 CPU のリンカ台本の印を更新する。生成物は手で直さない。KAPI_SPEC の現在版・§3-2 の実装行・§4-0 の予約説明と公開表を同期し、旧23口の現行仕様を取り下げる。
 
 ## 5　受入項目 → 試験と変異
 
@@ -669,7 +712,7 @@ K0a/M2/6a/R1 の製品表・包装と import の照合は [境目の表 v4](GFX_
 |両像 GUI|通常像で窓作成→PAINT→部分 COMMIT→resize→STOP と単独全画面→CUI。PC-9821/PPC で同じ操作・通知・終了結果 → 一方の包装から GFX 宣言を除去。|
 |両像 gfxdiag owner|親 enter→中央2×2 R と周囲を物理色 A で確定→R と隣接1画素に異色 B を描き flush のみ→exec_run（sdk/kapi.json（exec_run））で別 ID の owner-child に a/head/R を数値で渡す。子は enter せず raw present と present_draw に同じ R を渡す。present_draw は別 owner で BUSY。raw present は今の grant の判定のまま（owner は照合しない。PC-98 の CUI で grant が通れば 0・表示不変、通らなければ BUSY。詳細1 §5 P）。どちらでも実 scan の R は A のまま。親は exec_last_result（sdk/kapi.json（exec_last_result）、既存の子検査 userland/diag/gfx2_i1.c（child））の正常/0 と実 scan R=A を照合→同 R を親 present_draw→fence 完了→R=B/周囲=A→leave/CUI。host は plane/VRAM/firmware FB、guest は検査用 kdebug または二時点の外部画面採取。→ 子の present_draw の owner 検査除去、親の転送除去、部分を全面にする変異を別々に実行。|
 |両像 gfxdiag display/surface/mode/rotate|無引数=display、表示は部分確定、surface は作成→put/get→free、mode は列挙/有効 mode 往復、rotate は非対称入力の確定画素。OK は「gfxdiag 項目 OK」/0、FAIL と rc/1、未知引数 usage/2。PPC は保護行外を使用。→ 一像だけ収録除外/rotate のキーを上書き。|
-|R1 引退|23名のソース参照・生成表・Rust FFI・shlib import/export・両像 map を照合し現役呼出0。両 CPU clean→all、旧世代 OS32X と PC-98 の旧 shlib はロード時拒否、現世代から全予約番号で NOSYS。→ 旧 target 1件残置/旧世代を許可。|
+|R1 引退|現役の旧呼出し・旧公開欄・旧 lib 依存がゼロ。現世代の全再構築、両像の起動と共通操作を下記で確認。旧世代の受入・拒否試験は置かない。|
 
 ### M2・R1 の枝番ごとの受入
 
@@ -693,9 +736,33 @@ K0a/M2/6a/R1 の製品表・包装と import の照合は [境目の表 v4](GFX_
 |M2c-2　gfx2_sdk_golden|実 SDK と実 HAL を、標準4面の host の I/O 模型（gfx2_pc98_pixels の土台）と of_fb の模型（gfx2_of_session の土台）に結ぶ（fixture の KernelAPI の gfx2 の欄に実 HAL の同名の関数）。§3 の表の入力（非対称 3×2 の 0・128・256 方向と 2 倍と端の clip、200 行の先頭・199 行目・左右端、行ごとの色の境界）を front の画素と照合する。持越し GFX2-L0-PIXEL-GOLDEN を閉じる。 → §5 の M2 SDK 固有操作の 3 変異。 ゲストは gfxdiag の rotate の画面の採取。|
 |M2c-3・M2c-4（gfx2_sdk_golden に足す）|KCG の半角と全角の 1 字ずつ（倍率 1 と 2）・sprite の描画と下地の保存と復元を、移す前の実装で作った既知の配列と照合する。 → 書込みの座標を 1 ずらす。|
 |M2c-5〜M2c-7|両機種の make all。make sdk の出力だけで sdk/example/hello が組める（M2c-6。旧 archive をリンクしない）。lib/ui・lib/md を外した後も make all と make sdk が通り、配布に 2 つの archive とヘッダが入らない（M2c-5）。各プログラムのゲストの今の受入が同じ結果になる。kdebug_display は、数えの読み方を kdebug_call の経路に付け替えて今の期待のまま通る（製品の像は出力を保持、計測の像は全欄）。|
-|R1-1〜R1-3　gfx2_r1_retired、ゲスト gfx2_r1|旧 23 名のソースの参照 0 件、schema の 23 位置の形、生成した wrapper が NOSYS の直返しで Rust の欄が引数なし、shlib の import・export に旧名 0 件、両像の map に旧 lib の記号 0 件、kernel の旧の実体で未参照の物の一覧が空。ゲストの gfx2_r1 は両 CPU で 23 番号を呼び全部 NOSYS（届け方は §4 の R1-1）。 → schema の 1 位置を旧の項目に戻す／生成器の retired の枝で戻り値を捨てる。|
-|R1-2　gfx2_r1_generations|sys/kern/exec/os32x_hdr.c の os32x_layout_check を直に組み、ABI が旧・protocol が新の子は ABI の拒否、ABI が新・protocol が旧の子は protocol の拒否、現世代は通る。shlib の原本の protocol が旧なら sys/kern/mm/shlib.c の登録が拒む。 → ABI の比較を外す／protocol の比較を外す（別々に落ちる）。|
-|R1-4|gfx2_session_switch の残る場合と、binding を持つ親の復帰（gfx2_pc98_bind・gfx2_packed_core）が今のまま通る。|
+|R1-0|旧順のまま名前で対象を選べる。C・Rust の位置と実 dispatch、引数・戻りの照合を維持。変更した検査の変異が狙った理由で落ちる。|
+|R1-1　gfx2_r1_retired|C・Rust・診断・fixture の欄参照、slot マクロ、旧 wrapper のリンク要求、shlib import/export を調べる。M2c-7 の userland/ppc/surfprob.c も対象とし、gfx_surface_lease の4呼出しがすべて移行済みであることを確認。内部同名関数、生成定義、撤去対象一覧の記載は呼出しに数えない。下の一覧を参照元にだけ適用し、存続側から旧 wrapper・Rust の gfx への参照も検出する。→ fixture に旧欄参照を1件戻す。lib.rs の mod gfx 外から旧口を呼ぶ変異も拒否する。|
+|R1-2|一時除外を空にし、同検査を schema、生成した C・Rust 表、wrapper、初期化・PPC 表まで広げる。旧名・代替予約ゼロ。直前との差は指定の削除と安定した分野順への移動だけと照合。→ 旧項目を1件再挿入。両機種のビルド入力に撤去予定の旧 C・ASM がなく、両像の map に旧 lib 記号がなく、配布物に旧 archive・ヘッダがなく、Rust の mod gfx・旧 extern がないことと専用 lib のリンク先を確認。→ 旧 lib 記号を map の入力に戻す。§6 の既存検査と下記の再構築・配布照合を行う。|
+|R1-3|同検査で未参照の旧内部実体の残置ゼロを確認。|
+|R1-4|gfx2_session_switch の残る場合、gfx2_pc98_bind・gfx2_packed_core の binding 付き親の復帰、PC-98 専用表示終了後の WM 再描画を確認。|
+
+**R1-1 限りの参照元の除外一覧**　C・ASM は userland/lib/gfx/ からの相対パスで、波括弧内は各ファイル名に展開して完全一致で判定する。
+
+- `libos32gfx.c`、`libos32gfx_core.c`
+- `draw/gfx_{blt,cmd,copy,draw,dump,raster,rotate,sprite,surface}.c`
+- `geom/gfx_{bezier,circle,fill,math}.c`
+- `text/gfx_font.c`、`text/gfx_kcg.c`、`text/lconsole.c`
+- `asm/asm_{blit,draw,sprite}.asm`
+- Rust は `sdk/rust/os32api/src/lib.rs` の `mod gfx` 本体だけ。ファイルの残りと、旧ライブラリにも入る v2/color.c・sys/hal/gfx/v2/format.c は検査に残す。
+
+**R1-2 の再構築・配布照合**
+
+- PC-98 は make clean → make all。build/out/generations-manifest.json の ABI 5 を確認し、配布一覧と実際の配布物・像の収録内容を突き合わせる。
+- PowerMac は KB_OUT と KB_SH_OUT に別々の空ディレクトリを用意し、IMAGE=powermac の製品 all の呼出しにも `PPC_USER_OUT=$(KB_SH_OUT)`（make 変数表記）を明示する。SDK archive・音源 shlib を ISO 用と同じ空の出力先で再構築し、 kernel・利用者側・製品 ISO を作り直す。
+- 両機種とも実際の配布物・像から収録した全 OS32X・shlib を取り出し、各ヘッダの世代欄を同じ候補の生成定義と照合する（KAPI ABI 5、shlib protocol 3、静的子は 0）。世代表だけで合格にしない。
+- gfx2_mpeg_export で現世代の GUI 製品を再包装し、配布した shlib とバイト一致を確認。版4の独立探針も維持する。負例は現世代の ELF の unit stamp だけを変えて包装時の不一致を確認する。旧 OS32X・shlib の loader での受入・拒否は対象外。
+
+**ゲスト受入（PM）**　R1-2 で kernel・常駐部・SDK・診断を含む全 OS32X、GUI・音源を含む全 shlib を作り直し、同じ候補の loader と像を使う。撤去完了後も最終成果物で次を確認する。
+
+- PC-98 と PowerMac で起動し、シェルの入力と ls、GUI の窓作成・入力・部分描画・resize・終了、全画面子から親の再描画、CUI への復帰を同じ操作順で見る。両者でコマンド名、操作、案内、終了後の入力先を揃える。OSRI 表示と音源再生・停止も見る。
+- 両者で gfxdiag owner・rotate・legacy を実行。親の復帰と画面更新を採取する。legacy は L2 の対応 PC-98 で部分提示・原点・行色・GX 復帰、非対応表示と PowerMac で「この表示では利用できません」を確認する。機種固有の実装差を利用者の別コマンドにしない。
+- 実機 Ra266 の更新は docs/REALHW_FORMAT_UPDATE.md に従う。
 
 ### 実装の依頼に添える送り項目
 
@@ -711,7 +778,7 @@ sol の照合 r4（2026-12-11）が枝番の依頼に添える物とした 3 件
 
 |段|触る検査と基準|
 |---|---|
-|K0a/R1|kapi_sync、kapi_abi、gfx2_abi、gfx2_kapi_guard。tests/registry.toml（kapi_sync・gfx2_abi・gfx2_kapi_guard） の生成表、extent、予約フィールドを確認。23番号は schema 配列位置を固定し、旧関数名を期待する箇所だけ R1 で置換。|
+|K0a/R1|kapi_sync、kapi_abi、gfx2_abi、gfx2_kapi_guard。公開名・署名・extent・予約フィールドを守る。KAPI の番号は生成した定義から取る。WM 欄、GUI op、shlib export、構造体内部の位置は各契約のまま。|
 |K0b|appslot_policy、gfx2_alias_owner、gfx2_owner_release、gfx2_quiesce、gfx2_quarantine_owner、gfx2_rebind、gfx2_scan_release、gfx2_modeset_failure。tests/gfx/gfx2_owner_release.py（verify） は teardown 関数抽出、tests/registry.toml（gfx2_owner_release） は旧解放行を変異の目印にする。退出経路の結合後も実 AS と参照の順序を壊す変異に付け替える。|
 |L0|gfx2_gart_visible、gfx2_backing_submit、gfx2_staging_failure、gfx2_lost、gfx2_pattern、gfx2_user_color。tests/registry.toml（gfx2_user_color） の距離二乗と同距離最小番号を維持。SDK の新実面 queue/転送も入力に追加。|
 |M2|gshell_excl、gfx2_final_i1/i2/i3、gfx2_module_abi/text、kdebug_display。tests/registry.toml（gfx2_final_i1・gfx2_final_i3・gfx2_module_abi・gfx2_module_text・gshell_excl・kdebug_display） の roster/strong target、module 版と text 所属、製品像の観測分離を維持。tests/support/gfx2_final.py（input_sections・validate・verify） の map と provider 表は対象リンクと一緒に更新。|
@@ -733,9 +800,21 @@ M2・R1 の枝番ごとに触る既存の検査と、その固定。差分から
 |M2c-1|c_dialect・ring3_instructions のプログラムの一覧、配備の定義の検査（make check-manifests・make check-packages-host）。|
 |M2c-2|DEFERRED_TESTS.md の GFX2-L0-PIXEL-GOLDEN を閉じる。|
 |M2c-6・M2c-7|kdebug_display（変異 product_hal_test_stats・product_gfx2prob_stats・product_dispprb_stats・read_unpublished_gfx_stats の置換先を kdebug_call の経路に）、gfx_measure（typical_ops.rs）、c_dialect・ring3_instructions。|
-|R1-2|kapi_sync、kapi_abi（基点の表）、gfx2_kapi_guard、gfx2_mpeg_export（ABI 5・protocol 3 で製品版 3・125 欄を再包装。版 4・126 欄は独立探針のみ）、docs/KAPI_SPEC.md の公開の表。|
-|R1-3|gfx2_final_i1・gfx2_final_i2・gfx2_final_i3（tests/support/gfx2_final.py の名簿から、外した kernel の旧の実体を引く）、src_owner・build_sources・link_layers。|
-|R1-4|gfx2_session_switch（場合 34 と変異 gfx2_session_late_scroll ほか raw の親の物を外す）。DEFERRED_TESTS.md の GFX2-K0B-ORIGIN-FOLLOWUP は対象の枝が無くなるので、PM が閉じ方を決める。|
+|R1-0|下記の名前への移行。変更した検査は登録の sources・basis・失敗文・変異を一緒に更新。|
+|R1-1|ring3_guard.c の旧 framebuffer 専用 l/f と ring3_marker.h・受入側の対応行を外し、他の保護試験を残す。gfx_accel_hal.c の旧2口の位置検査を除く。gfx2_draw_abi.py の旧 OSRI の symbols.remove と -u、slots.c の旧口比較を外し osri_show 単独の引数・回数・戻りを照合。display_readers.c、gfx2_exit_guest.c、gfx2_mpeg_child.c の旧欄を除き、必要な観測を kdebug・GX・session 情報に移す。|
+|R1-2|kapi_abi の changed_slot は gfx_init から get_tick の名前変更へ付け替え、失敗文は番号を含めず「incompatible slot」に一致させる。gfx2_mpeg_export.py の仮世代用 r1_tools・probe-r1 と対応する XFAIL を外し、§5 の現世代の製品再包装・版4探針・刻印不一致を検査する。tests/registry.toml の gfx2_mpeg_export（8816–8817行）も同期し、expect の仮の R1 再包装を現世代の製品再包装・配布物とのバイト一致・刻印不一致の拒否に替え、独立探針の4/126を残す。limits の未実装一覧から R1 stamp 付き製品原本だけを外す。gfx2_r1_generations は設けない。gfx2_final_i1・i2・i3 の tests/support/gfx2_final.py 名簿を実体に合わせ、src_owner・build_sources・include_layers・link_layers を確認。|
+|R1-3|内部実体の整理後も同じ名簿と層の検査を確認。|
+|R1-4|gfx2_session_switch の場合34、gfx2_session_late_scroll ほか raw 親専用の変異を外す。GFX2-K0B-ORIGIN-FOLLOWUP は対象消滅を PM に報告。|
+
+### R1-0 の名前への移行
+
+- tests/gfx/gfx2_draw_abi.py は期待する10名を独立に保持し、api を列挙して名前ごとに一意の位置を得る。連続範囲の切出しをやめ、リンク先・slot_addresses.inc・OSRI の特例・診断に同じ名前を使う。slots.c の PPC 呼出しと C の位置は KAPI_SLOT_*、probe.rs の位置は schema から試験用に得た名前付き定数と offset_of! で比べる。
+- input_policy/wrapper.c の9口の位置は offsetof と生成マクロで照合し、記録・期待も生成マクロにする。wire.c:668–669 の両端の固定値比較は削除し、位置照合を wrapper.c に集約する。wire.c の実 provider 検査は維持する。userland/ppc/v89probe.c の sys_ls 分岐を生成マクロにする。sys/kapi/kapi_db_selftest.inc は DB・host 各対象の offsetof と生成マクロを比べ、各対象が slot_count 未満であることを確認。末尾追記を許す。gfx_accel_hal.c の番号比較は R1-0 で名前参照にし R1-1 で外す。
+- tests/registry.toml の gfx2_ext_caps_short・gfx2_osri_forwarding は KAPI_HIT の数値に依存せず対象 wrapper 内で一意な引数式を変える。必要なら名前で関数を限定して置換する。gfx2_video_free_target・gfx2_ppc_caps_code を含む fail、expect、limits、fixture の表示も名前に揃える。changed_slot の失敗文はこの段で番号を外す。
+- 番号検索とは別に GFX_LIB2_D8_DESIGN.md §3 の表の裸の KAPI 番号を棚卸しし、関数名に直す。sdk/README.md:71–81 の旧 lib と gfx_present_dirty の説明・使用例も一覧に含め、現行の描画手順に更新する。
+- sdk/rust/os32api/src/ls.rs、userland/lib/rt/ls.c、exec_syscall.inc のコメント、現行の設計・試験台帳・KAPI_SPEC 本文は関数名で参照。履歴は当時の版と分かるよう区別する。KAPI_SPEC の散在する関数行を一表へ集め、解説は名前で参照する。sdk/kapi.json の順・型・引数から §3-5 の Offset・フィールド・プロトタイプ行を機械出力し、データ2行は固定配置を保つ。kapi_sync の順・署名・両 CPU の実測位置との照合を残す。
+
+**既存検査の実施者**　週次専用の kapi_abi・kapi_sync・gfx2_kapi_guard は PM が候補で --check を名指しし、対象構成と変更した変異を回す。OS32_KAPI_BASE は §3-4 の比較元の完全 SHA。基点表の差し替えはない。未コミット差分の本文は空なので破断承認の照合は候補コミットで行う。§3-5 の独立した清浄再生成比較は main 取り込み候補で行う。
 
 ## 既存の直し (台帳の候補)
 
@@ -863,11 +942,11 @@ M2・R1 の枝番ごとに触る既存の検査と、その固定。差分から
 |34|§5 M2c-2|golden は gfx2_sdk_golden（実 SDK と実 HAL を標準4面と of_fb の模型に結ぶ）。ゲストは gfxdiag の rotate の画面の採取。|
 |35|§4 M2c-1 と登録の規則|gfxdiag は userland/system。x86 は DEFINE_TEST・app.conf の gfx・deploy.yaml の /bin。PowerMac は compile の規則・--gfx の包装・ROOT_BINS。|
 |36|§4 M2c-1、§5 M2c-1|owner の子は同じ ELF を引数 child で起動する。両像の収録と GFX の印は新設の gfx2_gfxdiag_image が見る。|
-|37|§2.6「R1 の境目」、§4 R1-3・R1-4|R1-2 は schema と生成物だけを変える。kernel の旧の実体は、参照が 0 になった物だけ R1-3 が外す。raw の親の枝は R1-4。|
-|38|§2.6「R1 の境目」|schema の項目の形（retired の result に OS32_ERR_NOSYS、ret は int、args は空）と、今の生成器の retired の枝が出す wrapper。位置の照合は kapi_abi。|
-|39|§4 R1-3|外す物（x86 の旧 archive と ASM、PowerMac の resident の旧ソース、Rust の旧 extern、旧ヘッダ）と残す物（lib/utf8_prog.o は libos32gfx2.a へ）。|
-|40|§2.6「R1 の境目」、§5 R1-2|作り直す範囲は全部の OS32X と全部の shlib（GUI と音源）。ABI だけ旧・protocol だけ旧の 2 つの拒否を gfx2_r1_generations で別々に見る。|
-|41|§5 R1-1〜R1-3|検査 gfx2_r1_retired（参照・schema・生成物・shlib・map）とゲストの gfx2_r1（23 番号の実呼出し）。残置の変異は schema の 1 位置を旧に戻す。|
+|37|§2.6・§4|R1-2 で旧23口を削除し、未参照の kernel 内部実体は R1-3、raw 親の枝は R1-4 で外す。|
+|38|§4 R1-2|分野順に詰め、消失・移動・署名変更を破断として記録する。|
+|39|§4 R1-2|旧 archive・ASM・ヘッダと Rust の旧 gfx を除き、libos32gfx2.a の lib/utf8_prog.o 依存を保つ。|
+|40|§5 R1-2|全 OS32X と全 shlib を再構築し、両像と配布物の世代欄を照合する。|
+|41|§5 R1-1〜R1-3|gfx2_r1_retired の参照元の除外は R1-1 限り。両機種の既存の利用者で受け入れる。|
 
 確かめ（設計者。2026-12-11、作業木 wt/docs-gfx2-d8-fill、main 713df4ef5）: コードは grep と該当の関数の読みで照合した。ビルドと host の検査は回していない（設計稿。試験の結果は実装の段に帰属する）。
 
@@ -883,9 +962,9 @@ sol の照合 r1（~/os32-tmp/run/gfx2-d8-fill-rv1/REVIEW.r1.log。リポジト�
 - (g) P2: SCROLL の失敗の後の op 5 も負なら op 5 の rc を返す（§2.4 のまま）。場合を gfx2_gui_client に足した。
 - (h) P2: 数えの口（GFX_STATS_QUERY、16 B、計測が止まっていれば NOSYS）と DRAW の確定の数えを、op 6 の予約と同じ M2a-2 に移し、gui_bench の読みも同じ枝番にした。受入は kdebug_display に足す。
 - (i) P2: R1-1 の着手の条件に、Trident の選択失敗の確認を加えたが、2026-12-15 の取り下げ（U72）で条件から外した（§4）。
-- (j) P2: gfx2_r1 の届け方（PC-98 は deploy.yaml の試験の行、PowerMac は KB_ROOT_BINS で組む受入の像）を R1-1 に入れた（§4）。
+- (j) P2: 2026-12-16 の確定で旧番号用のゲスト配備を取り下げた（§4）。
 - 決め (4): rows の 1 経路はそのまま。NOSPC は残りの列の空きが足りない時だけ残した（(e)）。残りの列は r3 でやめ、今の形は下の (m)(n)。
-- 決め (7): PM 決定で、移すのは呼び手が使う sprite と文字だけにした。図形（円・楕円・弧・ベジェ・走査線の塗り・辺の表）と lconsole・gfx_puts・gfx_printf は移さず、R1-3 で旧 archive と一緒に無くなる（§3、§4 M2c-3・M2c-4、§5）。
+- 決め (7): PM 決定で、移すのは呼び手が使う sprite と文字だけにした。図形（円・楕円・弧・ベジェ・走査線の塗り・辺の表）と lconsole・gfx_puts・gfx_printf は移さず、R1-2 で旧 archive と一緒に無くなる（§3、§4 M2c-3・M2c-4、§5）。
 
 反論は 0 件。
 

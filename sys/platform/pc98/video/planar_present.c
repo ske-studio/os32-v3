@@ -89,9 +89,7 @@ int pc98_native_present(void *ptr, const struct gfx2_rect *r)
         for (int p = 0; p < GVRAM_PLANES; p++) {
             volatile u8 *front = display_planar_plane(p);
             for (int x = first; x <= last; x++) {
-                u8 mask = 0xff;
-                if (x == first) mask &= left_mask;
-                if (x == last) mask &= right_mask;
+                u8 mask = planar_mask(x, first, last, left_mask, right_mask);
                 int off = y * GFX_BPL + x;
                 u8 value = (ctx->saved[p][off] & ~mask) | (ctx->draw[p][off] & mask);
                 if (!hit) front[off] = value;

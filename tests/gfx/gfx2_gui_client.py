@@ -32,7 +32,7 @@ def verify(config):
         env = os.environ.copy()
         env.pop("CARGO_MAKEFLAGS", None)
         gx = [f"userland/lib/gfx/v2/{name}.c" for name in
-              ("context", "surface", "transfer", "color", "queue", "fallback", "band", "extended")]
+              ("context", "exclusive", "surface", "transfer", "color", "queue", "fallback", "band", "extended")]
         platform = ["-Isys/platform/powermac", "-Isys/arch/ppc"] if ppc else ["-Isys/platform/pc98", "-Isys/arch/x86"]
         pixels = ["-std=gnu11", "-ffreestanding", "-O2", "-ffunction-sections", "-D__cdecl=",
                   "-I.", "-Isys/hal/gfx/v2", *platform, *include_flags(ROOT),

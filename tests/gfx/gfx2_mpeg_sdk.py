@@ -12,7 +12,7 @@ if __name__ == "__main__":
         "gfx2_mpeg_sdk",
         [f"userland/lib/gfx/v2/{unit}.c" for unit in (
             "video_frame", "video_draw", "surface", "transfer", "color",
-            "context", "queue", "mpeg_block", "mpeg_shape", "mpeg_iq", "mpeg_idct", "mpeg_predict")]
+            "context", "exclusive", "queue", "mpeg_block", "mpeg_shape", "mpeg_iq", "mpeg_idct", "mpeg_predict")]
         + ["sys/hal/gfx/v2/format.c", "tests/support/fixtures/gfx2/gx_heap.c"],
         {1: "entry", 2: "generation", 3: "empty", 4: "storage", 5: "level",
          6: "inter", 7: "zero", 8: "placement", 9: "chroma", 10: "WM",

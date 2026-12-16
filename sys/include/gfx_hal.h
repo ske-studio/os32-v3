@@ -16,6 +16,8 @@
 #include "types.h"             /* u8, u16, u32 */
 #include "os32_kapi_shared.h"  /* GFX_ScreenInfo, GFX_FMT_*, GFX_CAP_* */
 #include "gfx_mode.h"
+
+int pc98_display(u32 op, u32 sid, u32 addr, u32 bytes);
 #include "../hal/gfx/gfx.h"        /* Existing GFX_HEIGHT_200 mode constant. */
 
 /* ------------------------------------------------------------------------ */

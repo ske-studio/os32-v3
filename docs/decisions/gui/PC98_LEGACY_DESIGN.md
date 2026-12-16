@@ -67,8 +67,8 @@ userland/lib/pc98/ の pc98_begin、pc98_present、pc98_scroll、pc98_raster、p
 SDK は GX_OWNER に限定。kernel は appslot.c の appslot_gfx_claim・handoff_consume と v2/session.c の gfx2_session_start で成立した現在の所有者・head・実 binding・本人画面を毎回照合。CUI の全画面本人か、WM の reserve → flush・quiesce → handoff_arm を消費して取得済みの子に限る。session_info だけで許可しない。WM 自身、窓、借用、予約のみ、他人、二重開始、専用状態のない操作は BUSY。
 
 1. 呼び手はカーソルを隠し overlay を解除する。表示中の層があれば begin は BUSY。非表示カーソルの設定は維持し、end 後も明示的に show するまで隠す。
-2. begin の外で context.c の gx_quiesce（本人・借用の lock 解消と同期）、通常 GX の全 dirty の提示、完了待ちを順に行う。各段の失敗はそのエラーを返し begin に進まない。gx_quiesce → gx_sync → queue.c の flush_queue は submit 失敗でも束の件数・バイト数を0にする。呼び手が必要な描画要求を組み直す。SDK に束の再送は足さない。通常提示（gfx2_commit_bound）の途中失敗に限り、提示済み run を戻さず残る dirty を再試行する。完了待ち失敗時も完了確認まで開始しない。
-3. begin 自体は未確定分、lock、未完了処理があれば BUSY。lib の事前検査後に作業面を確保し、kernel で条件を再確認し出力範囲を検査する。確保失敗は NOSPC、失敗時は部分確保を解放。begin 内で flush しない。失敗時の画面・dirty・履歴・所有は呼出し直前のまま。
+2. 専用 lib の pc98_begin の前半で内部宣言を使い、context.c の gx_quiesce（本人・借用の lock 解消と同期）、通常 GX の全 dirty の提示、完了待ちを順に行う。各段の失敗はそのエラーを返し KAPI の begin（op 1）を呼ばない。必要な要求を組み直した後、呼び手は同じ pc98_begin を呼び直せる。gx_quiesce → gx_sync → queue.c の flush_queue は submit 失敗でも束の件数・バイト数を0にする。呼び手が必要な描画要求を組み直す。SDK に束の再送は足さない。通常提示（gfx2_commit_bound）の途中失敗に限り、提示済み run を戻さず残る dirty を再試行する。完了待ち失敗時も完了確認まで開始しない。
+3. KAPI の begin 自体は未確定分、lock、未完了処理があれば BUSY。lib の事前検査後に作業面を確保し、kernel で条件を再確認し出力範囲を検査する。確保失敗は NOSPC、失敗時は部分確保を解放。KAPI の begin 内で flush しない。準備成功後の確保失敗では準備完了時、KAPI の begin 失敗ではその呼出し直前の画面・dirty・履歴・所有を保つ。
 4. pc98_planar_ctx の saved を保持し、開始時の表示ページ P と GX の静止16色を記録。saved を作業面と両 VRAM ページへ複写し、表示 P、アクセス P xor 1、原点0（下記の専用 PRAM 式で Q=P、Y=0）、前回矩形なしで開始。復元用の全面バッファは増やさない。
 
 ### 公開 SDK と直接 KAPI
@@ -95,7 +95,10 @@ pc98_display の引数は op、画面 ID、記述子のユーザーアドレス�
 
 前回分は現在の表から行ごとに最大80バイトずつ読み、A6h を裏に戻して裏へ補う。次に今回分だけ作業面から裏へ書く。双方とも planar_present.c の pc98_native_present と同じ左右マスクを使い、同一バイトなら積を取り、対象外は裏の既存値を残す。前回分に重なる未指定の RAM 変更は漏れない。両列が空なら I/O なし。前回だけでも1回交換する。成功時だけ今回列を次の前回列とする。拒否時は前回列を維持し、呼び手が今回列を訂正して再試行できる。
 
-scroll は lib で行差を H で剰余化してから現在値に足し、0〜H−1 に正規化。kernel も絶対原点 Y を検査。scroll は現ページ、反転は新ページ Q を使う。gfx_scroll.c の display_scroll の設定処理を共有し、70h 発行、帰線待ち、A4h=Q、SAD/SL の2区間を A0h に送出、A6h=Q xor 1 の順で gfx_display_page と原点を確定する。基点 b=Q×40×H、区間は (b+40Y, (H−Y)×400/H)、(b, Y×400/H)。単独の _flip_page では済ませない。帰線内に収まるかは実測事項。
+scroll は lib で行差を H で剰余化してから現在値に足し、0〜H−1 に正規化。kernel も絶対原点 Y を検査。scroll は現ページ、反転は新ページ Q を使う。gfx_scroll.c の display_scroll の設定処理を共有し、70h 発行、帰線待ち、A4h=Q、SAD/SL の2区間を A0h に送出、A6h=Q xor 1 の順で gfx_display_page と原点を確定する。区間 (SAD, SL) は (40Y, (H−Y)×400/H)、(0, Y×400/H)。ページ分を加算せず、反転時も非ゼロの原点を保つ。単独の _flip_page では済ませない。帰線内に収まるかは実測事項。
+
+各面の1ページは 32768 B で、A4h が表示ページを選ぶ。旧式のページ1への加算で読み始めが画像の直後になり、req318 の200行の黒画面と400行の折返し後の横ずれを説明できると推定する。
+L2 のゲストで200・400行それぞれの両ページについて原点0と折返しを確かめる。
 
 ### 表示経路と終了
 
@@ -108,7 +111,7 @@ begin 成功時に所有 GX に作業面と専用状態を持たせる。借用�
 - R1-1 まで旧初期化・提示・スクロール・色・直接転送も同じ所有判定で拒否し、void は無操作。旧 shutdown で専用状態を破棄させない。257/358 は gfx_osri_view の gfx2_planar_bound 拒否を維持。
 - gfx_core.c の enter_display 冒頭で旧 init と GX enter を gfx_kapi_claim → appslot_gfx_claim より前に拒否する。gfx_enter_for の APP_ID_SHELL 直通枝にも start_display 前に同じ判定を置く。CUI の同期起動でも owner 更新・表示開始を許さず、画面を取らない子の起動は制限しない。park/yield 中も所有を維持し WM は描画停止を続ける。
 
-end は saved を両ページに強制転送し、専用時のページ加算を外し、通常 GX 用に display_scroll(0,H,0,0) 相当の PRAM（SAD1=SAD2=0、SL1=400、SL2=0）を設定する。原点0、A4h と gfx_display_page は P、A6h は P xor 1 とし、静止16色を DAC に戻す。通常 present は呼ばない。GX の draw・saved・空の dirty は変えず、専用状態・履歴を解除して lib が面を解放。次の通常部分提示は P に直書きする。
+end は saved を両ページに強制転送し、通常 GX 用に display_scroll(0,H,0,0) 相当の PRAM（SAD1=SAD2=0、SL1=400、SL2=0）を設定する。原点0、A4h と gfx_display_page は P、A6h は P xor 1 とし、静止16色を DAC に戻す。通常 present は呼ばない。GX の draw・saved・空の dirty は変えず、専用状態・履歴を解除して lib が面を解放。次の通常部分提示は P に直書きする。
 
 leave、通常退出、異常終了、park 後の STOP では GUI の stop_display と CUI の shutdown_display の両方で、所有確認・経路選択後、最初の invalidate と raster reset の双方より前に共通の解除処理を呼ぶ。専用中だけ履歴と専用状態を破棄し、原点を通常 PRAM・論理0に戻す。子の再転送と開始時 DP/DAC への書戻しは省く。GUI は D1 §2.1 通り gfx_resume_parent → restore_parent で binding 付き親を1回復元。start_display の DP=0/WP=1 から全面確定1回で DP=1/WP=0、親の画素・静止色・原点0を得る。譲渡前の DP を戻す処理は追加しない。CUI は通常 shutdown のページ0・表示停止に進み、色は専用再生が復元済みの静止色を保ち、以降はコンソールに従う。停止後の gfx_exit_stop で再解除しない。
 
@@ -121,6 +124,7 @@ SDK は手動 end 成功時、または gx_close が所有 GX の closed を立�
 splash_raster.c の既存上限200件（GFX_RASTER_MAX_ENTRIES） までの1件以上、物理行0〜399、昇順で 2行（SPLASH_RASTER_MIN_GAP）以上、番号・RGB 各0〜15 を全件検査。専用初回は pc98_splash_raster_begin の測定完了時だけ checked を確定する。既存状態で checked でも dynamic_ok=0 かつ NO_SYNC なら未測定として扱う。測定中の NO_SYNC は IO で未測定に戻し、次回再測定。測定完了で OK かつ dynamic_ok=0 の時だけ走査条件非対応の NOSYS。適用中の失敗は有効な測定値を維持する。pc98_splash_raster_table の内部処理に任意の結果出力を設け、今回の capture_fall 取りこぼし、未適用・破棄の有無だけを知らせる。時刻と late は既存診断に限る。既存 OSRI 呼出しは出力なしで従来の戻り値を維持する。
 
 専用再生は帰線開始時に静止色をロードしてから行0を適用する。同期失敗、捕捉漏れ、未適用・破棄は IO とし、途中適用でも直ちに静止色を全復元して返す。遅延だけで全件適用できた場合は成功。成功時も次の帰線開始まで待ち静止色を復元して返す。末尾色を翌フレームに残さない。この待ちの失敗も同じ IO 扱い。連続再生のフレーム間隔は未測定。
+復元は既存の wait_bit で VSYNC の high を待ち、既に high なら直ちに行う。割込みなどで帰線全体をまたぐ遅延は前提外とし、その場合は表示に末尾色が1フレーム残り得るが次の提示で戻る。
 
 ## 4　D8 §4〜6 への差込み
 
@@ -144,12 +148,12 @@ L1 で build/targets/x86-pc98.mk の標準 PC-9821 構成（標準4面、640×20
 
 |段|作業と受入|
 |---|---|
-|M2c-6/7 前の旧経路（未採取）|hwscroll_probe は `63acaa840^`、dispprb は `2c66b5748^` を使う。それぞれの版の診断と gfx_vram.c、gfx_scroll.c、splash_raster.c から入力配列、期待ページ、I/O 順と色を試験データに固定。旧94の前回分も含める。旧像の実行記録も未採取。PM が各版の記録を機種・モード別に別保存し、ソースからの期待を観測値に数えない|
+|M2c-6/7 前の旧経路|PC-98 の呼び手は `63acaa840^` の hwscroll_probe（82・92）、gfx200_test（93・92）、gfx_demo200（92）。dispprb は PowerMac 用。req318（版 A `d15cc36e4`、pc98emu の `~/art/req318/A/`）で採取済み。診断と gfx_vram.c、gfx_scroll.c、splash_raster.c から入力列、期待ページ、I/O 順と色を試験データに固定し、観測値と区別する。94 present_raster は PC-98 の呼び手も記録もなく、前回分を含め L2 のゲストで確認する|
 |L1（M2c-7 と詳細4〜6 のゲスト受入の後）|HAL と停止処理 → 末尾 KAPI・両 CPU の生成物 → lib の順。機能版は直前＋1、ABI 世代維持。build/sdk.mk で C89 公開ヘッダと x86 専用 archive を SDK に配布。旧公開名・旧型への依存を避け、再生上限・表型は内部共有定義へ分離し、公開済み GFX_RasterPalTable のサイズ・各フィールドの配置は維持。[HW1] の旧提示名を通常 GX と専用 HAL の提示入口に更新。両機種 make clean → make all|
 |L2|userland/system/gfxdiag.c に共通の gfxdiag legacy を追加。build/programs.mk の gfxdiag には gfxdiag_legacy.o と専用 lib を接続し、build/ppc-user.mk の gfxdiag.elf に NOSYS 提供者の .o を依存追加し実リンクの filter %.o に通す。build/targets/ppc-powermac.mk の KB_GFXDIAG_BIN は像への投入先。main は通常の GX 取得前に legacy を分岐し、PowerMac は取得せず NOSYS、PC-98 は GX 取得成功後なら非対応・失敗時も close してから共通表示。通常の hwscroll_probe・dispprb・WM・tilemap は D8 の共通 GX 移植を維持。両機種を再ビルドし PM が両ゲストに配備、同じコマンドを実行|
-|R1-1|着手までに L2 に合格し、詳細7（D7a・D7b）の受入を終える。旧23名の参照ゼロ、両ゲスト配備を維持|
-|R1-2|D8 §2.6・§4〜6 の承認済み破断として23位置を予約化。直前の機能版＋1、ABI 世代4→5、KAPI-Break: の記録を同一コミットにまとめる。PC-98 の shlib と loader を同期し、両機種 make clean → make all、両 CPU の KAPI 再生成を反映し GUI・音源を含む全 shlib と全 OS32X を再構築。旧23件の NOSYS と新設口を別検査|
-|R1-3|L1・L2 込みの候補から参照一覧を再生成し旧 archive・ASM・ヘッダを削除。起動・OSRI・新提供者の内部処理を残し、両像の map で旧依存ゼロと専用 lib のリンク先を確認|
+|R1-1|D8 §4・§5 の着手条件と旧23口の参照検査に従い、両機種の既存の利用者で受け入れる|
+|R1-2|旧23口と旧 lib を削除し、残る関数を分野順に詰める。KAPI-Break: の記録を同一コミットにまとめる。行の形と再構築・検査は [D8](GFX_LIB2_D8_DESIGN.md) §4・§5 の R1-2 に従う|
+|R1-3|L1・L2 込みの候補で参照を調べ、未参照の旧内部実体だけを外す。起動・OSRI・新提供者の内部処理を残す|
 |R1-4|raw 親枝を削除し、専用状態から binding 付き WM への復帰を追加検査|
 
 POLICY_DEV §1・2・10 に沿って通常の描画・スクロール・行色合成は両機種共通 GX とする。シェル・GUI は共通のまま、開発者が任意に選ぶ物理機能だけを分ける。L2 は PC-98 で pc98_begin の出力実寸を確認し、借用 pixels の B 面先頭の bit7 だけ反転、PC98Rect {0,0,1,1} を pc98_present に1件渡し、左上1画素だけの変化と部分反転を確認。続いて 循環原点 → 行色 → end → GX 部分提示を実行。非対応表示と PowerMac はともに「この表示では利用できません」と表示する。L2 の PowerMac では共通文言の試験と別に、生成された追加 KAPI を実際に呼ぶ（op=1、sid=0、640×400、128000 バイトの既知値入り出力面、記述子長16）。GX 取得なしで NOSYS、出力全バイト不変を照合する。PM に NP21/W で譲渡・復帰、実機で A4h の反映時点、裂け、原点との整合、走査タイミングの確認を依頼する。
@@ -160,15 +164,15 @@ POLICY_DEV §1・2・10 に沿って通常の描画・スクロール・行色�
 |---|---|
 |模様から開始し同一バイトの1画素だけ更新。隣に未指定変更を置き、次回も両ページを比較|初期像の引継ぎ省略、端マスク省略、前回分を RAM から再読|
 |離れた矩形を交互に3回更新、空を2回。末尾の不正矩形・短い面・範囲外の表は I/O ゼロで訂正後に再試行可能|前回列破棄、A6h 表固定、全件検査前の転送、失敗時の履歴更新|
-|独立 RAM の束で gx_quiesce 時に gfx2_work_reserve を失敗させる。エラー返却、束は空、未描画、begin 呼出し0回。呼び手が再投入し同期・提示・待ち成功後だけ開始|失敗を無視して開始、SDK の自動再送|
+|独立 RAM の束で gx_quiesce 時に gfx2_work_reserve を失敗させる。エラー返却、束は空、未描画、KAPI の begin 呼出し0回。呼び手が再投入して同じ pc98_begin を呼び直し、同期・提示・待ち成功後だけ開始|失敗を無視して開始、SDK の自動再送|
 |各 op の bytes 不一致、実寸違い、面長過不足で INVAL、出力・I/O 不変。正しい DRAW sid で再試行|固定長照合省略、scanout_sid を採用|
 |dirty を残して直接 begin は BUSY、未確定分保持|暗黙の確定、dirty 判定削除|
-|事前確定成功後に確保失敗を注入し NOSPC、確定後の像・空 dirty・所有・履歴不変。通常提示の複数 run の途中失敗では begin 未到達、済んだ分を保持し残る dirty だけ再試行|確保前の暗黙 flush、失敗後の開始|
+|事前確定成功後に確保失敗を注入し NOSPC、確定後の像・空 dirty・所有・履歴不変。通常提示の複数 run の途中失敗では KAPI の begin 未到達、済んだ分を保持し残る dirty だけ再試行|確保前の暗黙 flush、失敗後の開始|
 |有効な先頭から末尾越えの begin 出力と present 入力を各 INVAL、転送・I/O・履歴変更なし、同じプロセスで訂正成功|先頭だけ検査、生成 guard による強制終了|
 |CUI の同期子は非描画なら完走、描画なら GX enter は BUSY、旧 init は無操作、親の owner・binding・両ページ不変|claim 後に拒否|
 |所有・借用とも RAM 更新を積んで画面 fill・present・palette を個別に試す。各 BUSY 時点で flush 0回、束保持、RAM 未変更。明示同期で RAM 更新を1回確定し leave 成功。直接の混在束は全件不実行|present・palette で同期後に拒否、flush 時だけ拒否、先頭 RAM 分を先行実行|
 |予約・窓・他人・表示層ありを拒否。専用中の cursor show/move、overlay、旧口、mode 切替で層・表・DAC 不変|所有照合省略、カーソル拒否省略（隠れた位置の変更も検出）、旧色変更を許可|
-|P=0/1 各200/400行で負差・折返し後に非ゼロ原点で連続2反転。空 dirty で end 直後に通常 PRAM、部分直書き後も P、次の全面で P xor 1。両面・A4h/A6h・SAD/SL・DAC を照合|ページ加算省略、反転時の SAD 更新省略、SL 倍率削除、強制転送省略、end にページ付き SAD を残す、通常部分も反転|
+|P=0/1 各200/400行で負差・折返し後に非ゼロ原点で連続2反転。空 dirty で end 直後に通常 PRAM、部分直書き後も P、次の全面で P xor 1。両面・A4h/A6h・SAD/SL・DAC を照合|ページ加算の混入、反転時の SAD 更新省略、SL 倍率削除、強制転送省略、end にページ付き SAD を残す、通常部分も反転|
 |初回同期失敗は IO → 次回再測定成功、測定済み非対応は NOSYS、適用失敗後は測定値再利用|NO_SYNC を非対応で固定、毎回再測定|
 |行0・399、間隔違反、行0後の捕捉漏れ、遅延のみ、終端未適用、翌フレームの DAC と画像・履歴不変、OSRI 従来結果|間隔検査削除、遅延のみで失敗、捕捉漏れを成功扱い、色復元削除、再生時に再反転|
 |手動 end 後の退出、CUI leave → 同一プロセスで再取得・begin → 退出、end なし退出・異常終了、park → STOP で各取得につき停止・解除・面回収各1回。GUI 親は譲渡前 DP=0/1 の両方で親の画素・静止色・原点0、復帰後 DP=1/WP=0、復帰1回、CUI は表示・アクセスともページ0・原点0・静止色で停止|譲渡前 DP を再設定、親を二重提示、shutdown 側解除削除、解除を invalidate 後に移動、原点復元削除|

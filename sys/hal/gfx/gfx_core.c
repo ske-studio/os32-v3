@@ -10,6 +10,8 @@
 #include "gfx_policy.h"
 #include "gfx_hal.h"
 #include "v2/gfx2_int.h"
+#include "pc98_display.h"
+#pragma weak pc98_display_stop
 #include "gfx_emergency.h"
 #include "display_restore.h"
 #include "display_provider.h"
@@ -476,6 +478,7 @@ static int capture_parent(void **out)
 
 static int stop_display(void)
 {
+    if (pc98_display_stop) pc98_display_stop();
     struct gfx2_adapter *a = gfx2_active();
     if (!a) return OS32_ERR_IO;
     appslot_gfx_access(0);
@@ -656,6 +659,7 @@ static const struct gfx2_session_ops session_ops = {
 
 static int enter_display(u32 legacy200)
 {
+    if (display_busy(0)) return OS32_ERR_BUSY;
     int id = res_owner_get();
     int rc = gfx_kapi_claim();
     if (rc) return rc;
@@ -682,6 +686,7 @@ void gfx_kapi_init_200(void)
 
 int gfx_enter_for(int id, u32 mode, u32 *adapter, u32 *gen)
 {
+    if (display_busy(0)) return OS32_ERR_BUSY;
     if (!adapter || !gen || mode > 2 ||
         (uptr)adapter - (uptr)gen < sizeof(*gen) ||
         (uptr)gen - (uptr)adapter < sizeof(*adapter)) return OS32_ERR_INVAL;

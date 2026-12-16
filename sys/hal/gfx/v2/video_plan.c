@@ -36,6 +36,7 @@ int video_plan_input(u32 a, u32 ag, const struct caller_access *caller,
     out->how = GFX2_HOW_SW;
     for (u32 i = 0; i < out->n; i++) {
         int rc;
+        if (display_busy(f->p[i].sid)) return OS32_ERR_BUSY;
         struct gfx2_surf *s = gfx2_surf_get(f->p[i].sid, caller->owner, &rc);
         if (!s) return rc == OS32_ERR_INVAL ? OS32_ERR_BUSY : OS32_ERR_STALE;
         if (s->gen != f->p[i].gen) return OS32_ERR_STALE;
@@ -71,6 +72,7 @@ static int plan_blit(const struct video_request *req, struct video_plan *out)
     }
     int rc = video_plan_input(req->a, req->ag, &req->caller, &b->f, out);
     if (rc) return rc;
+    if (display_busy(b->dst.sid)) return OS32_ERR_BUSY;
     struct gfx2_surf *s = gfx2_surf_get(b->dst.sid, req->caller.owner, &rc);
     if (!s) return rc == OS32_ERR_STALE ? OS32_ERR_STALE : OS32_ERR_BUSY;
     if (s->gen != b->dst.gen) return OS32_ERR_STALE;

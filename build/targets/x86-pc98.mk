@@ -2,6 +2,8 @@
 include build/boot.mk
 include build/kernel-objects.mk
 include build/kernel.mk
+# Standard PC-9821 product guarantees two planar VRAM pages.
+$(KERNEL_OBJ_PREFIX)sys/platform/pc98/video/backend_pc98.o: private KERNEL_CFLAGS += -DPC98_TWO_PAGES
 # Feature files declare paths early; include product rules only here.
 include $(foreach feature,$(filter $(MODULE_FEATURES),$(MODULE_ORDER_LEGACY)),$(MODULE_MK_$(feature)))
 include build/usb-module.mk

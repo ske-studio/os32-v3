@@ -163,3 +163,15 @@ GfxBackend gfx_backend_pc98 = {
     .native_provider = NULL,
     .native_release = planar_release
 };
+
+#ifdef PC98_TWO_PAGES
+#include "../../../hal/gfx/pc98_display.h"
+int legacy_supported(struct gfx2_binding *b);
+int legacy_run(u32 op, const PC98Args *args);
+void legacy_stop(void);
+
+/* Keep the HWDEV GfxBackend layout unchanged. */
+const struct pc98_display_ops pc98_display_provider = {
+    &gfx_backend_pc98, legacy_supported, legacy_run, legacy_stop
+};
+#endif

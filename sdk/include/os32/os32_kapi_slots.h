@@ -370,8 +370,9 @@
 #define KAPI_SLOT_GFX2_SURFACE_FREE_REF 363
 #define KAPI_SLOT_IDE_FLUSH 364
 #define KAPI_SLOT_HD0_ROOT_LBA 365
+#define KAPI_SLOT_PC98_DISPLAY 366
 
-#define KAPI_SLOT_COUNT 366
+#define KAPI_SLOT_COUNT 367
 #define KAPI_FUNC_CAPACITY 384
 #define KAPI_DATA_FIELDS_OFF 0x608
 #define OS32_KAPI_LAYOUT_STAMP() __asm__(".pushsection .os32_kapi_layout,\"\",@progbits\n\t.p2align 2\n\t.long 0x608\n\t.popsection")

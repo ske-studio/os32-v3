@@ -245,6 +245,7 @@ int layer_set(struct layer_head *h, u32 kind, const struct layer_candidate *next
 
 int layer_reeval(struct layer_head *h, u32 dl_us)
 {
+    if (display_busy(0)) return OS32_ERR_BUSY;
     /* No display work to order against earlier DRAW fences. */
     if (!h->current[0].visible && !h->current[1].visible) return 0;
     return layer_set(h, 2, NULL, dl_us);

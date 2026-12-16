@@ -42,7 +42,7 @@
 
 ### [HW1] EGC / GRCG / GDC 描画コマンドを使わない
 
-**規則**: EGC / GRCG / GDC の描画コマンドを使わず、バックバッファから `gfx_present()` → `gfx_present_dirty()` を通す。98 標準と PEGC は CPU で VRAM に書き、Cirrus は HAL のバックエンド内で自分の描画機能を使ってよい。
+**規則**: EGC / GRCG / GDC の描画コマンドを使わず、通常 GX は `gfx2_draw_present()` → `gfx2_commit_bound()`、PC-98 専用は `pc98_present()` → `pc98_display()` を通す。98 標準と PEGC は CPU で VRAM に書き、Cirrus は HAL のバックエンド内で自分の描画機能を使ってよい。
 
 **理由**: 直接書き込みの性能とエミュレータ互換性を保つ。
 

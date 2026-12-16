@@ -18,6 +18,8 @@ int gfx2_draw_extended(GX *g, GXSurface *dst, GXSurface *src,
 
     if (!g || !cmd) return OS32_ERR_INVAL;
     int overlay = cmd->code == GFX2_EXT_OVERLAY_SET || cmd->code == GFX2_EXT_OVERLAY_OFF;
+    if ((overlay && gx_exclusive(g)) || gx_screen_busy(dst) ||
+        gx_screen_busy(src) || gx_screen_busy(aux)) return OS32_ERR_BUSY;
     u32 check = 0;
     if (overlay) {
         u32 bytes = cmd->code == GFX2_EXT_OVERLAY_SET ?

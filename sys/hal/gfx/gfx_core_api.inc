@@ -45,6 +45,7 @@ void __cdecl gfx_screen_info(void *out)
 /* ======================================================================== */
 void __cdecl gfx_set_palette_hal(int idx, u8 r, u8 g, u8 b)
 {
+    if (display_busy(0)) return;
     u8 rgb[GFX_RGB_COMPONENTS];
     rgb[GFX_RGB_R] = r; rgb[GFX_RGB_G] = g; rgb[GFX_RGB_B] = b;
     struct gfx2_adapter *a = gfx2_active();
@@ -67,6 +68,7 @@ void __cdecl gfx_set_palette_hal(int idx, u8 r, u8 g, u8 b)
 /* ======================================================================== */
 int __cdecl gfx_hw_fill_rect(int x, int y, int w, int h, u8 color)
 {
+    if (display_busy(0)) return OS32_ERR_BUSY;
     if (g_backend && g_backend->fill_rect) {
         u32 role = g_backend->policy == GFX_POLICY_DIRECT ? GFX2_ROLE_DISPLAY : GFX2_ROLE_CLIENT;
         /* SHADOW's DISPLAY alias can borrow the same RAM as CLIENT. */
@@ -84,6 +86,7 @@ int __cdecl gfx_hw_fill_rect(int x, int y, int w, int h, u8 color)
 
 int __cdecl gfx_hw_blit(int dx, int dy, int sx, int sy, int w, int h)
 {
+    if (display_busy(0)) return OS32_ERR_BUSY;
     if (g_backend && g_backend->blit) {
         u32 role = g_backend->policy == GFX_POLICY_DIRECT ? GFX2_ROLE_DISPLAY : GFX2_ROLE_CLIENT;
         /* SHADOW's DISPLAY alias can borrow the same RAM as CLIENT. */
@@ -129,6 +132,7 @@ int __cdecl gfx_stats(void *out)
 /* ======================================================================== */
 int __cdecl gfx_lease_palette(int first, int count, const u8 *rgb)
 {
+    if (display_busy(0)) return OS32_ERR_BUSY;
     GFX_ScreenInfo si;
     int i;
 

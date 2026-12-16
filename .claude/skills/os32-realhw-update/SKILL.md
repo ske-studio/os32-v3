@@ -28,12 +28,11 @@ HDD 起動の更新は hsync で既存ファイルを同期する。起動 HDD �
    | 変わったもの | 扱い |
    |---|---|
    | `OS32_MEMORY_LAYOUT_GENERATION` | 配置の作り替え。この手順では入れない。ユーザーに手順を示して別に決める |
-   | KAPI の版 (`KAPI_VERSION` / `OS32X_MIN_API`) が上がった (追記だけ) | 実機の旧い hsync は「配備物の版がカーネルより新しい」と全体同期を断る (`userland/system/hsync.c` の kapi_version 照合、`/boot` だけは通す)。**boot を先に入れて再起動**してから全体を入れる |
-   | 実行形式 (`os32x_format`、OS32X ヘッダの形) が変わった | 古い hsync が配備元を断り、新しいカーネルは古いアプリを断るので、この手順では入らない。[REALHW_FORMAT_UPDATE](../../../docs/REALHW_FORMAT_UPDATE.md) (古い cp で /boot と /sys を写して再起動 → 新しい hsync を配備元から) |
-   | `kapi_abi` の世代か `shlib_protocol` が変わった (破断を承認した版、2026-12-14 の M2-統合で 3→4) | 古い hsync は配備元の世代の違いを boot の計画から断り (`userland/system/hsync.c` の running_generation_gate、`kapi_abi_mismatch`)、新しいカーネルも世代の違う古いアプリを断る (`sys/kern/exec/os32x_hdr.c`)。新しい hsync は要求の版が上なので古いカーネルでは動かない。実行形式が変わった時と同じく [REALHW_FORMAT_UPDATE](../../../docs/REALHW_FORMAT_UPDATE.md) の手順 (古い cp で /boot・/sys/shell.bin・libos32gui.shlib を写して再起動 → 新しい hsync を /host から) |
-   | どちらも同じ | 同じ順でよい (boot → 再起動 → 全体) |
+   | 世代・形式が同じで KAPI の版 (`KAPI_VERSION` / `OS32X_MIN_API`) が上がった (追記だけ) | 実機の旧い hsync は「配備物の版がカーネルより新しい」と全体同期を断る (`userland/system/hsync.c` の kapi_version 照合、`/boot` だけは通す)。**boot を先に入れて再起動**してから全体を入れる |
+   | `kapi_abi`・`shlib_protocol`・`os32x_format` のいずれかが変わった (配置は同じ) | 古い hsync は boot の計画から断ることがある。§1 の更新手順を [REALHW_FORMAT_UPDATE](../../../docs/REALHW_FORMAT_UPDATE.md) §2 に差し替える。古い cp で /boot・/sys/shell.bin・libos32gui.shlib を写して再起動し、新しい hsync を /host から動かす |
+   | 世代・形式・版が同じ | 普段の順でよい (boot → 再起動 → 全体) |
    互換の無い更新 (配置・ABI が変わる版) は、実機に入れる前に手順をユーザーに示す。
-4. **旧いユーザーランドが新しいカーネルで動くか**: boot の後の 1 回目の再起動から全体同期までは、
+4. 普段の更新で **旧いユーザーランドが新しいカーネルで動くか**: boot の後の 1 回目の再起動から全体同期までは、
    新カーネル + 旧ユーザーランドで動く。アプリの要求する KAPI がカーネル以下なら受け付ける
    (`sys/kern/exec/os32x_hdr.c`)。shell の起動時の積み方や service 表を変えた版は、旧 crt0・旧 gshell が
    壊れないことを差分で確かめておく。
@@ -64,7 +63,7 @@ OS32 実機 (Ra266) を os32-v3 main <SHA> に更新してください。ユー�
   `rshell_serial.py --sfs-lan … cmd "sfs run hsync boot"`) は
   [TASK_LAN_82557](../../../docs/tasks/realhw/TASK_LAN_82557.md) の状態行。LAN が使えないときは
   シリアル版 (`--serve-host <hostdrv>`) で同じ順 ([RA266](../../../docs/decisions/realhw/RA266.md) §0 の引用)。
-- `hsync boot` は `/boot/vmkernel.old` を残す。戻すときは旧カーネルで起動できる (hsync の bootold)。
+- `hsync boot` は `/boot/vmkernel.old` を残す。HDD ローダ (`boot/boot_main.c`) が読むのは `/boot/vmkernel.lz4` だけで、退避した .old は選ばない。
 
 ## 2. 結果の受け取り (PM)
 
@@ -94,7 +93,7 @@ OS32 実機 (Ra266) を os32-v3 main <SHA> に更新してください。ユー�
 - **実機に入れる像は、その像そのものを NP21/W で起動してから** (2026-11-01): 常用の像の受入だけ回して、診断用の像 (make kernel-splash-diag など別の BUILD_OUT の一式) を NP21/W で一度も起動せずに実機へ入れ、起動のスプラッシュで #PF (probe が写像の無い BIOS の領域を P2V_IO で読んだ) → HDD から起動できなくなり FD 起動が要った。別の構成の像は、検査の作業木で deploy-nhd して NP21/W で ver まで来るのを見てから送る。
 
 - 文書だけの変更でも候補 SHA の媒体を取る。
-- 全体同期を先にすると旧 hsync が 1 件も書かずに断る (KAPI が上がった版)。必ず boot が先。
+- 世代・形式が同じで KAPI の版だけが上がる場合は、全体同期を先にすると旧 hsync が 1 件も書かずに断るため、必ず boot が先。
 - **KAPI が上がる版の 1 回目の全体の hsync は、新しい hsync を /host から動かす**: `sfs run /host/sbin/hsync.bin [-n] [--fep-off]` (`sfs run hsync` はディスク上の旧い /sbin/hsync.bin を動かし、新しいオプションを知らない — 2026-11-05 の `--fep-off` で `unknown option`)。
 - 全体の hsync は `--fep-off` を付ける (開いている FEP の辞書 `/db/fep.db` を BUSY で置き換えられないため、ユーザー決定 2026-11-05)。DICT_META で学習データが別の DB に分かれるまでは、置き換えのたびに学習した語が消える。
 - 全体の `hsync` は `/sys` を既定で外す (`userland/system/hsync.c`)。shell のコマンドや共有ライブラリを変えた版で `hsync sys` を抜かすと、新しいカーネルに古い shell のまま動く (2026-10-24、route-test の Usage が出ないことで気づいた)。

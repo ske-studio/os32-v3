@@ -59,6 +59,7 @@ static int present(struct gfx2_binding *b, const struct gfx2_rect *r)
 
 int gfx2_commit_bound(struct gfx2_binding *b, GXRect dst)
 {
+    if (display_busy(0)) return OS32_ERR_BUSY;
     if (!gfx_clip_screen(&dst.x, &dst.y, &dst.w, &dst.h, b->screen.draw.w, b->screen.draw.h))
         return 0;
     struct gfx2_rect r = {dst.x, dst.y, dst.w, dst.h};

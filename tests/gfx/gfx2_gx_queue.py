@@ -14,7 +14,7 @@ from tools.ops.kernel_includes import include_flags
 SOURCES = ["tests/support/fixtures/input_policy/entry.S", *BACKING_SOURCES, "sys/hal/gfx/palette.c",
            *[f"sys/hal/gfx/v2/{name}.c" for name in ("session", "enum", "palette_state", "caps", "extended", "overlay", "video_snapshot", "video_caps", "video_ext", "video_plan", "video_upload", "video_blit", "video_sample")],
            *[f"userland/lib/gfx/v2/{name}.c" for name in
-             ("context", "band", "fallback", "queue", "surface", "transfer", "color")]]
+             ("context", "exclusive", "band", "fallback", "queue", "surface", "transfer", "color")]]
 ERRORS = {1: "open and caller identity", 2: "capacity flush and borrowed synchronization",
           3: "owned PUT and MONO bytes", 4: "prefix error and next synchronization",
           5: "keyed fallback after prefix", 6: "visible keyed copy uses HAL SW",

@@ -1336,8 +1336,8 @@ offset	KernelAPI.io_policy_set	1184
 member_size	KernelAPI.io_policy_set	4
 offset	KernelAPI.io_pump	1196
 member_size	KernelAPI.io_pump	4
-offset	KernelAPI.kapi_reserved	1472
-member_size	KernelAPI.kapi_reserved	72
+offset	KernelAPI.kapi_reserved	1476
+member_size	KernelAPI.kapi_reserved	68
 offset	KernelAPI.kbd_diag	924
 member_size	KernelAPI.kbd_diag	4
 offset	KernelAPI.kbd_diag_log	960
@@ -1474,6 +1474,8 @@ offset	KernelAPI.path_set_cwd	232
 member_size	KernelAPI.path_set_cwd	4
 offset	KernelAPI.path_set_drive	228
 member_size	KernelAPI.path_set_drive	4
+offset	KernelAPI.pc98_display	1472
+member_size	KernelAPI.pc98_display	4
 offset	KernelAPI.pci_bind_info	900
 member_size	KernelAPI.pci_bind_info	4
 offset	KernelAPI.pci_cfg_read32	892

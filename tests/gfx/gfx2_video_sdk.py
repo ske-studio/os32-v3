@@ -18,7 +18,7 @@ def wm_check():
 
 
 def verify(config):
-    display_check(config, "gfx2_video_sdk", ("context", "surface", "queue", "video_frame", "video_draw"))
+    display_check(config, "gfx2_video_sdk", ("context", "exclusive", "surface", "queue", "video_frame", "video_draw"))
     if config == "pc98":
         wm_check()
 

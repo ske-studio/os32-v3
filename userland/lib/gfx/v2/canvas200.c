@@ -30,6 +30,7 @@ int gfx2_draw_enter_200(GX **out,GXSurface **canvas)
 
 int gfx2_draw_present_200(GX *g,GXSurface *canvas)
 {
+    if (gx_exclusive(g)) return OS32_ERR_BUSY;
     GXSurface *d;
     int rc = gx_surface_live(canvas);
     if (!rc) rc = gfx2_draw_screen(g,&d);

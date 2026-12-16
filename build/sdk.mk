@@ -16,7 +16,15 @@ SDK_LIB_HEADER_DIRS = math gfx db input asset tilemap filer mgx save ecs cfg mmt
 # ヘッダ・Rust バインディング・ドキュメントはすべてここから導出する。
 KAPI_VERSION := $(shell python3 -c "import json;print(json.load(open('sdk/kapi.json'))['version'])")
 
-sdk: $(ALL_LIB_ARCHIVES) $(NANO_LIB) $(CRT0_USER_OBJ) $(DBG_OBJ) $(SDK_KAPI_HDR)
+PC98_LIB = $(LIBDIR)/libos32pc98.a
+ALL_LIB_OBJ += userland/lib/pc98/display.o
+userland/lib/pc98/display.o: userland/lib/pc98/display.c | $(ABI_CONTRACT_ORDER)
+	$(CC) $(PROGRAM_FLAGS) $(INC_libos32gfx2) -Ilib -Isys/kern -c $< -o $@
+
+$(PC98_LIB): userland/lib/pc98/display.o
+	$(AR) rcsD $@ $^
+
+sdk: $(PC98_LIB) $(ALL_LIB_ARCHIVES) $(NANO_LIB) $(CRT0_USER_OBJ) $(DBG_OBJ) $(SDK_KAPI_HDR)
 	@rm -rf $(SDK_OUT)
 	@mkdir -p $(SDK_OUT)/include/os32 $(SDK_OUT)/lib $(SDK_OUT)/crt \
 	          $(SDK_OUT)/link $(SDK_OUT)/bin $(SDK_OUT)/rust
@@ -33,7 +41,7 @@ sdk: $(ALL_LIB_ARCHIVES) $(NANO_LIB) $(CRT0_USER_OBJ) $(DBG_OBJ) $(SDK_KAPI_HDR)
 	cp userland/lib/rt/*.h                $(SDK_OUT)/include/rt/
 	@# 共有 C の公開ヘッダ。実装は libos32gfx.a に入っている (utf8_prog.o)。
 	cp lib/utf8.h                         $(SDK_OUT)/include/
-	cp $(ALL_LIB_ARCHIVES) $(NANO_LIB) $(SDK_OUT)/lib/
+	cp $(PC98_LIB) $(ALL_LIB_ARCHIVES) $(NANO_LIB) $(SDK_OUT)/lib/
 	cp $(filter %.o,$(CRT0_USER_OBJ)) $(DBG_OBJ)            $(SDK_OUT)/crt/
 	cp sdk/crt/generations.inc            $(SDK_OUT)/crt/
 	cp sdk/link/*.ld                     $(SDK_OUT)/link/

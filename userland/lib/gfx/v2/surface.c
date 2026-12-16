@@ -7,6 +7,7 @@ int gx_surface_live(GXSurface *s)
     if (!s) return OS32_ERR_INVAL;
     int rc = gx_live(s->gx);
     if (!rc && s->screen && s != s->gx->screen) rc = OS32_ERR_STALE;
+    if (!rc && gx_screen_busy(s)) return OS32_ERR_BUSY;
     return rc;
 }
 
@@ -121,6 +122,7 @@ int gx_pack(GXSurface *s,GXColor c,u32 *out)
 
 int gfx2_draw_palette(GX *g,u32 first,u32 n,const u32 *rgb)
 {
+    if (gx_exclusive(g)) return OS32_ERR_BUSY;
     int rc = gx_live(g);
     if (rc) return rc;
     if (g->kind == GX_ATTACH || (n && !rgb)) return OS32_ERR_INVAL;
@@ -130,6 +132,7 @@ int gfx2_draw_palette(GX *g,u32 first,u32 n,const u32 *rgb)
 
 int gfx2_draw_present(GX *g,const GXRect *r)
 {
+    if (gx_exclusive(g)) return OS32_ERR_BUSY;
     GXSurface *s;
     int rc = gfx2_draw_screen(g,&s);
     if (rc) return rc;

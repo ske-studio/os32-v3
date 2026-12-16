@@ -233,6 +233,7 @@ static int close_only(GX *g, int rc)
 
 int gfx2_draw_mode(GX *g, u32 id)
 {
+    if (gx_exclusive(g)) return OS32_ERR_BUSY;
     int rc = gx_live(g);
     if (rc) return rc;
     if (g->kind != GX_OWNER) return OS32_ERR_BUSY;
@@ -336,6 +337,8 @@ int gx_close(GX **handle)
         if (rc && rc != OS32_ERR_IO) return first ? first : rc;
         invalidate_borrowers(g);
         g->closed = 1;
+        gx_release(g->pc98);
+        g->pc98 = NULL;
         if (!first) first = rc;
     }
     if (first) {

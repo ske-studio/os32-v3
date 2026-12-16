@@ -31,6 +31,7 @@ struct GX {
     struct gx_queue *queue;
     u32 candidate, pending_candidate;
     int closed;
+    struct pc98_state *pc98;
 };
 #define GX_CALL(g, name, ...) ((g)->wm ? (g)->wm->name(__VA_ARGS__) : (g)->api->gfx2_##name(__VA_ARGS__))
 int gx_enter_wm(const WmGfx *ops,u32 mode,GX **out);
@@ -39,6 +40,8 @@ int gx_quiesce(GX *g);
 int gx_screen_rebind(GX *g);
 int gx_head_now(GX *g,GFX2_HeadInfo *out);
 int gx_bound_identity(GXSurface *s,u32 *a,u32 *ag,u32 *sid,u32 *sg);
+int gx_exclusive(const GX *g);
+int gx_screen_busy(const GXSurface *s);
 int gx_live(GX *g);
 int gx_close(GX **handle);
 int gx_surface_live(GXSurface *s);

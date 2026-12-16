@@ -2,6 +2,12 @@
 #ifndef GFX_V2_GFX2_INT_H
 #define GFX_V2_GFX2_INT_H
 #include "types.h"
+/* Standalone HAL fixtures may omit the optional display service. */
+extern int gfx_display_exclusive(u32 sid) __attribute__((weak));
+static inline int display_busy(u32 sid)
+{
+    return gfx_display_exclusive && gfx_display_exclusive(sid);
+}
 #include "gfx_hal.h"
 #include "gfx_hal2.h"
 #include "draw_bind.h"

@@ -22,6 +22,7 @@ static int connectors_ok(struct gfx2_adapter *a, u32 head, u32 mask)
 
 int gfx2_mode_set(u32 index, u32 head, u32 conn_mask, u32 mode_id, u32 sid)
 {
+    if (display_busy(0)) return OS32_ERR_BUSY;
     struct gfx2_adapter *a = gfx2_adapter_get(index);
     struct gfx2_caller caller;
     struct gfx2_surf *s;

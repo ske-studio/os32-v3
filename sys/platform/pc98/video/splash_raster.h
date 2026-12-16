@@ -3,6 +3,7 @@
 
 #include "types.h"
 #include "os32_kapi_shared.h"
+#include "pc98_display_abi.h"
 
 /* Subsystem timing, from pegc.h's 400-line SYNC and nominal horizontal Hz.
  * SYNC: AL=P7|((P8&3)<<8), VS=(P3>>5)|((P4&3)<<3), VFP=P6, VBP=P8>>2.
@@ -88,6 +89,7 @@ struct SplashRaster *pc98_splash_raster_state(void);
 void pc98_splash_raster_reset(void);
 int pc98_splash_raster_begin(struct SplashRaster *s);
 int pc98_splash_raster_frame(struct SplashRaster *s, const struct OsriImage *image);
+int pc98_raster_play(const PC98Row *rows, u32 count, const u32 *rgb);
 int pc98_splash_raster_table(struct SplashRaster *s, const GFX_RasterPalTable *t);
 
 #ifdef SPLASH_RASTER_DIAG

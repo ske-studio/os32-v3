@@ -70,7 +70,7 @@ extern int kapi_osri_show(const char *path, u32 duration_ms);
 #include "kapi_profile.h"
 
 #ifdef KAPI_PROFILE
-volatile u32 kapi_hits[366];
+volatile u32 kapi_hits[367];
 #endif
 
 /* 各スロットの cdecl 引数バイト数 (固定分)。int 0x80 ディスパッチャが
@@ -442,6 +442,7 @@ const u16 kapi_argsize[KAPI_FUNC_COUNT] = {
     20,  /* gfx2_surface_free_ref */
     4,  /* ide_flush */
     4,  /* hd0_root_lba */
+    16,  /* pc98_display */
 };
 
 /* 各スロットの固定引数のうち早期検査するポインタのビットマスク (bit k = 引数 k)。
@@ -813,6 +814,7 @@ const u16 kapi_argptr[KAPI_FUNC_COUNT] = {
     0x0000,  /* gfx2_surface_free_ref */
     0x0000,  /* ide_flush */
     0x0000,  /* hd0_root_lba */
+    0x0000,  /* pc98_display */
 };
 
 /* ---- 出力ポインタの書き込み可検査 (票 TASK_KAPI_OUTPUT_GUARD) --------
@@ -3726,5 +3728,11 @@ int __cdecl wrap_hd0_root_lba(u32 *out)
         ring3_fault_kill();   /* 戻らない */
     }
     return ext2_hd0_root_lba(out);
+}
+
+int __cdecl wrap_pc98_display(u32 op, u32 sid, u32 addr, u32 bytes)
+{
+    KAPI_HIT(366);
+    return pc98_display(op, sid, addr, bytes);
 }
 

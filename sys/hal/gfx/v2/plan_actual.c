@@ -104,6 +104,7 @@ static struct gfx2_rect intersect(struct gfx2_rect r, struct gfx2_rect b)
 int gfx2_plan_surface(struct gfx2_adapter *a, u32 sid, u32 owner, int write,
                    struct gfx2_surf **out, struct gfx2_view *v)
 {
+    if (display_busy(sid)) return OS32_ERR_BUSY;
     int rc;
     GfxSyncCtx *ctx;
     u32 mode;

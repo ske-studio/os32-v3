@@ -179,6 +179,7 @@ int gfx2_lock_revoke(struct gfx2_surf *s)
 
 int gfx2_lock(u32 sid, u32 flags, void **va, u32 *pitch)
 {
+    if (display_busy(sid)) return OS32_ERR_BUSY;
     struct gfx2_caller c;
     struct gfx2_surf *s;
     struct gfx2_adapter *a;

@@ -796,6 +796,7 @@
       "path_parse",
       "path_set_cwd",
       "path_set_drive",
+      "pc98_display",
       "pci_bind_info",
       "pci_cfg_read32",
       "pci_count",
