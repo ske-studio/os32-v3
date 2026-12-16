@@ -327,6 +327,7 @@ v3 の入力になる設計提案 3 本は上の「v3」節。
 | ドキュメント | 内容 |
 |-------------|------|
 | [TASK_GFX_LIB2](tasks/gui/TASK_GFX_LIB2.md) | 第2世代描画ライブラリの確定設計、実装順、起動像の実測 |
+| [PC98_LEGACY_DESIGN](decisions/gui/PC98_LEGACY_DESIGN.md) | PC-98 の旧描画機能を残す専用ライブラリ libos32pc98.a と専用 KAPI、L1・L2 の受入条件 |
 | [gfx_hal.md](design/include/gfx_hal.md) | **GUI の HAL 設計** — 再描画モデル、HAL/バックエンド表 |
 | [os32_gui_shared.md](design/sdk/include/os32/os32_gui_shared.md) | libos32gui 凍結インターフェース契約 (2026-09-04 凍結) |
 | [tasks/gui/TASKS.md](tasks/gui/TASKS.md) | v1.1 作業分担票とゲート表 — v1.1 の票 (12 本) の索引 |
