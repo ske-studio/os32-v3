@@ -96,7 +96,7 @@ U65: 毎回は FD・HDD の ver、hsync、selftest、boot.log と PowerMac の�
 
 道具は各親との差分から `tests/registry.config_sources.toml` だけを除き、順に `git apply --3way --index` する。
 
-- 衝突が `tests/registry.toml` だけで、全ての塊で diff3 の基点が空、両側が同じ位置に行を追加しただけなら、道具が候補側、適用する段の順に両方を残す。TOML の解析、id の重複がないこと、`python3 -B -m tests.infra.ci lint` の成功を確認して続ける。条件外の衝突や検査の失敗では停止する。
+- 衝突が `tests/registry.toml` だけで、全ての塊で diff3 の基点が空、両側が同じ位置に行を追加しただけなら、道具が候補側、適用する段の順に両方を残す。TOML を解析し、id の重複がないことを確認して続ける。`python3 -B -m tests.infra.ci lint` は全段の適用後に生成表を再生成し、候補を確定して全件照合に成功してから実行する。条件外の衝突や検査の失敗では停止する。
 - 衝突などで停止したら、候補専用の detached HEAD の作業木で破棄する変更と未追跡ファイルを確認し、`git reset --hard <基点>`、`git clean -fd` の順で戻す。
 - 衝突した段の枝を前の段の先端（最初の段なら基点）に載せ直して衝突を解く。生成表は後で再生成するのでどちらを採ってもよい。解決後の完全 SHA で段の列を更新し、同じ基点から全段をやり直す。
 
