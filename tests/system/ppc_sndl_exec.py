@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.system.ppc_sndl_image import BASE, H, LIB, OUT, PAGE, require
 from tests.support.media import PPC_MAKE, main, make, ppc_output
 from tests.support.ppc_hdd_install import PROMPT, disk_drive, guest, observe
+from tests.support.ppc_sndl_probe import Ledger, initial_values, injected
 from tests.support.ppc_sndl_root import sound_disk
 
 FIX = Path("tests/support/fixtures/ppc_sndl")
@@ -117,15 +118,14 @@ def inspect_pages(stream, kernel, app, library, plain):
         for i, entry in enumerate(entries):
             require(entry & 7 == (5 if i < text else 7), "sound permissions")
             require(((entry & -PAGE) == frames[i]) == (i < text), "sound backing")
-        api = H.Elf32(LIB.with_suffix(".elf")).symbols["sound_api"]
-        require(word((pte(api) & -PAGE) + api % PAGE) == 0, "private initial value")
+        initial_values(lambda va: word((pte(va) & -PAGE) + va % PAGE), private, text)
     gate = app["resume_probe"]
     addr = (pte(gate) & -PAGE) + gate % PAGE
     require(packet(stream, f"M{addr:x},4:00000001") == "OK", "resume probe")
     return frames
 
 
-def exercise(product, directory, image):
+def exercise(product, directory, image, failure=None):
     disk = sound_disk(product, directory, image, PROBE / "sound.bin", PROBE / "plain.bin")
     library = image.read_bytes()
     kernel = H.Elf32(directory / "PRODUCT.ELF").symbols
@@ -142,7 +142,10 @@ def exercise(product, directory, image):
             time.sleep(.1)
         observe(vm, "prompt", lambda s: s.endswith(PROMPT))
         original = None
-        for n, line in enumerate(("exec /sys/lib/libos32snd.shlib", "sndl_test", "sndl_test", "plain")):
+        ledger = Ledger(vm, deadline, library)
+        lines = ("sndl_test", "sndl_test") if failure else (
+            "exec /sys/lib/libos32snd.shlib", "sndl_test", "sndl_test", "plain")
+        for n, line in enumerate(lines):
             if line == "sndl_test":
                 # Complete the installed name without assuming a US underscore key.
                 vm.keys("sndl", deadline)
@@ -153,14 +156,19 @@ def exercise(product, directory, image):
             echo = PROMPT + " " + line
             observe(vm, f"input{n}", lambda s: s.endswith(echo))
             vm.keys("\n", deadline)
-            if not n:
+            if not n and not failure:
                 display = observe(vm, "reject", lambda s: echo + "\n" in s and s.endswith(PROMPT))
                 require("exec: invalid executable" in display, "direct sound exec " + display[-240:])
                 continue
             display = observe(vm, f"run{n}", lambda s: echo + "\n" in s and
                               (s.endswith("probe ready") or s.endswith(PROMPT)))
+            if not n and failure:
+                require(display.endswith(PROMPT), "injected exec succeeded")
+                original = ledger.returned(failure)
+                continue
             require(display.endswith("probe ready"), "probe launch " + display[-240:])
             app = H.Elf32(PROBE / ("plain.elf" if line == "plain" else "sound.elf"))
+            ledger.active()
             stream = DebugPipe(path)
             try:
                 vm.command("stop", deadline)
@@ -175,6 +183,7 @@ def exercise(product, directory, image):
             finally:
                 stream.close()
             display = observe(vm, f"exit{n}", lambda s: s.endswith(PROMPT))
+            require(ledger.returned() == original, "original retention")
             require("probe done" in display.rsplit(echo, 1)[1], "stub call")
 
 
@@ -183,13 +192,16 @@ def verify(config):
     with tempfile.TemporaryDirectory(dir=".") as tmp:
         directory = Path(tmp)
         real = LIB.with_suffix(".shlib")
-        exercise(ppc_output(config), directory / "real", real)
         extra = bytearray(real.read_bytes())
         # Extend only the zero-filled tail and its page count.
         for fmt, offset, delta in (("<I", 24, 2 * PAGE), (">I", 80, 2)):
             struct.pack_into(fmt, extra, offset, struct.unpack_from(fmt, extra, offset)[0] + delta)
         fixture = directory / "extra.shlib"
         fixture.write_bytes(extra)
+        for stage in ("private", "original"):
+            product = injected(ppc_output(config), directory / (stage + "-kernel"), stage)
+            exercise(product, directory / stage, fixture, stage)
+        exercise(ppc_output(config), directory / "real", real)
         exercise(ppc_output(config), directory / "extra", fixture)
 
 

@@ -26222,16 +26222,16 @@ mutations = [
 
 [[check]]
 id = "ppc_sndl_exec"
-ppc_seconds = { powermac = 120 }
+ppc_seconds = { powermac = 240 }
 spec = { path = "docs/design/userland/lib/snd/midi.md", section = "ppc_sndl_exec" }
 subsystem = "system"
 level = "L4"
-sources = ["sdk/mkos32x.py", "sys/kern/exec/os32x_hdr.c", "sys/kern/mm/shlib.c", "sys/kern/exec/exec_launch.inc", "sys/kern/exec/exec_image_map.inc", "build/sources/common.mk", "build/sources/hooks.mk", "build/ppc-user.mk", "tests/support/fixtures/ppc_sndl", "tests/support/ppc_sndl_root.py", "tests/support/ppc_hdd_install.py", "tests/support/ppc_vm.py", "tests/system/ppc_sndl_image.py", "tools/ppc/product_media.py", "sdk/os32x_hdr.py", "sdk/sndl/stub.c", "userland/lib/snd", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "sys/arch/ppc/arch_exec_image.h", "sys/arch/ppc/kernel_mmu.S", "tests/support/media.py"]
+sources = ["tests/support/ppc_sndl_probe.py", "sys/kern/exec/exec_finish.inc", "sys/kern/mm/pgalloc.h", "sys/fs/vfs_fd.c", "sys/fs/vfs.h", "sdk/mkos32x.py", "sys/kern/exec/os32x_hdr.c", "sys/kern/mm/shlib.c", "sys/kern/exec/exec_launch.inc", "sys/kern/exec/exec_image_map.inc", "build/sources/common.mk", "build/sources/hooks.mk", "build/ppc-user.mk", "tests/support/fixtures/ppc_sndl", "tests/support/ppc_sndl_root.py", "tests/support/ppc_hdd_install.py", "tests/support/ppc_vm.py", "tests/system/ppc_sndl_image.py", "tools/ppc/product_media.py", "sdk/os32x_hdr.py", "sdk/sndl/stub.c", "userland/lib/snd", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "sys/arch/ppc/arch_exec_image.h", "sys/arch/ppc/kernel_mmu.S", "tests/support/media.py"]
 environment = "qemu-ppc"
 arch = { ppc = ["powermac"] }
 needs = []
-expect = "音依存の包装と読込み判定、7450 HDD での直接実行拒否、原本再使用と私有頁初期化、非依存の写像なし"
-limits = "確保失敗の注入と実音、全媒体からの導入は対象外"
+expect = "音依存の包装と読込み判定、7450 HDD での直接実行拒否、原本再使用と私有頁初期化、非依存の写像なし、確保失敗後の回収と再起動"
+limits = "実音、全媒体からの導入は対象外"
 gates = ["push", "main"]
 mutations = [
  { id = "snd_ppc_all", config = "powermac", when = "after_build", replace = "sys/kern/exec/os32x_hdr.c", old = " && (hdr->flags & OS32X_FLAG_WITH_GUI)", new = " && 1", fail = "sound layout case 1" },
@@ -26239,6 +26239,7 @@ mutations = [
  { id = "snd_ppc_ring", config = "powermac", when = "after_build", replace = "sys/kern/exec/os32x_hdr.c", old = "!(hdr->flags & OS32X_FLAG_RING3) ||", new = "0 ||", fail = "sound layout case 3" },
  { id = "snd_ppc_zero", config = "powermac", when = "after_build", replace = "sys/kern/exec/os32x_hdr.c", old = "         hdr->shlib_protocol != OS32_SHLIB_PROTOCOL))", new = "         0))", fail = "sound layout case 4" },
  { id = "snd_ppc_mismatch", config = "powermac", when = "after_build", replace = "sys/kern/exec/os32x_hdr.c", old = "(hdr->shlib_protocol && hdr->shlib_protocol != OS32_SHLIB_PROTOCOL) ||", new = "0 ||", fail = "sound layout case 5" },
+ { id = "snd_private_leak", config = "powermac", when = "after_build", replace = "sys/kern/mm/shlib.c", old = "    paging_addrspace_free_user_range(as, image->data_vaddr,", new = "    if (image != &sound) paging_addrspace_free_user_range(as, image->data_vaddr,", fail = "sound private page leak" },
 ]
 
 [[check]]
