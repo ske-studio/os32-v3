@@ -765,6 +765,7 @@ OWN_COMPILE += build/out/ppc-user/link-sh/crt0-stamped.S|link-sh|sh
 OWN_COMPILE += build/out/ppc-user/crt0-stamped.S|powermac
 OWN_COMPILE += build/out/ppc-user/snd/header-stamped.S|powermac
 OWN_COMPILE += build/out/ppc-powermac/user/crt0-stamped.S|powermac
+OWN_COMPILE += build/out/ppc-powermac/user/snd/header-stamped.S|powermac
 OWN_COMPILE += build/out/sqlite-proto/os32_sqlite_vfs.c|pc98
 OWN_COMPILE += build/out/sqlite-proto/sqlite_import_slots.c|pc98
 OWN_COMPILE += build/out/sqlite-proto/sqlite_import_stubs.S|pc98

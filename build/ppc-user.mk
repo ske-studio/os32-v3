@@ -171,6 +171,7 @@ all: $(PPC_GUIPROB).bin
 ifneq ($(PPC_USER_OUT),$(KB_SH_OUT))
 KB_GENERATED_OWNERS += $(PPC_USER_OUT)/crt0-stamped.S|CPU固有実装|ppc
 endif
+KB_GENERATED_OWNERS += $(foreach dir,$(sort $(PPC_USER_OUT) $(KB_SH_OUT)),$(dir)/snd/header-stamped.S|共通実装|-)
 endif
 PPC_CLIENT_DIR := $(PPC_USER_OUT)/gui-client
 PPC_CLIENT_LIB := $(PPC_CLIENT_DIR)/cargo/powerpc-os32-none/release/liblibos32gui.a
