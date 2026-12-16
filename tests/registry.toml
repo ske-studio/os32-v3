@@ -26243,25 +26243,38 @@ mutations = [
 
 [[check]]
 id = "xgip_host"
-x86_seconds = { pc98 = 1 }
+x86_seconds = { pc98 = 41 }
 spec = { path = "docs/decisions/sound/AV_HAL_DESIGN.md", section = "5-1. ゲームパッド (XInput の形、I1・I7)" }
 subsystem = "input"
 level = "L1"
-sources = ["sys/dev/usb/xgip_pad.c", "sys/dev/usb/usb_core.h", "sys/hal/input/in2_int.h", "sdk/include/os32/os32_in2.h", "sys/kern/kstring_c.c", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/input_policy/xgip.c"]
-environment = "linux-cross"
+sources = ["make:all", "build/platform/pc98.mk", "build/usb-module.mk", "tools/prototypes/usb_imports.def", "tools/mkmod.py", "tools/module_schema.py", "sys/dev/usb/usb_classes.c", "sys/dev/usb/usb_internal.h", "sys/dev/usb/xgip_pad.c", "sys/dev/usb/usb_core.h", "sys/hal/input/in2_int.h", "sdk/include/os32/os32_in2.h", "sys/kern/kstring_c.c", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/input_policy/xgip.c"]
+environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "MS-GIPUSB §3.1.5.4 と §3.1.5.6.1、espp の電文例に基づき Power・LED・ACK・振動開始と停止の全バイト、基本と拡張の入力の14ボタン、トリガの丸めと4軸、長さと options の境界、1537 の照合・初回転送・確保失敗の返却順・再接続を照合"
-limits = "クラスを直接呼び USB 転送と上位層を代役にする。製品表と機器の応答は対象外"
+expect = "MS-GIPUSB §3.1.5.4 と §3.1.5.6.1、espp の電文例に基づき Power・LED・ACK・振動開始と停止の全バイト、基本と拡張の入力の14ボタン、トリガの丸めと4軸、長さと options の境界、1537 の照合・初回転送・確保失敗の返却順・再接続、製品表からの連結受信と再投入・送信順・番号循環、通常と R1 の USB import と対の CRC を照合"
+limits = "USB 転送と上位層を代役にする。機器の応答と実ロードは対象外"
 gates = ["push", "main"]
 mutations = [
+    { id = "extra_pid", config = "pc98", when = "after_build", replace = "sys/dev/usb/xgip_pad.c", old = "xgip_le16(d->ddesc + 10) != 0x02d1", new = "(xgip_le16(d->ddesc + 10) != 0x02d1 && xgip_le16(d->ddesc + 10) != 0x02ea)", fail = "xgip assertion 47 failed" },
+    { id = "small_ep", config = "pc98", when = "after_build", replace = "sys/dev/usb/xgip_pad.c", old = "xgip_le16(p + 4) == 64", new = "xgip_le16(p + 4) >= 32", fail = "xgip assertion 48 failed" },
+    { id = "map_nomem", config = "pc98", when = "after_build", replace = "sys/dev/usb/xgip_pad.c", old = "rc == -USB_E_BUSY ?", new = "rc == -USB_E_BUSY || rc == -USB_E_NOMEM ?", fail = "xgip assertion 38 failed" },
+    { id = "skip_led", config = "pc98", when = "after_build", replace = "sys/dev/usb/xgip_pad.c", old = ".led = 1,", new = ".led = 0,", fail = "xgip assertion 51 failed" },
+    { id = "early_resume", config = "pc98", when = "after_build", replace = "sys/dev/usb/xgip_pad.c", old = "&& !p->power)", new = ")", fail = "xgip assertion 54 failed" },
+    { id = "forget_stop", config = "pc98", when = "after_build", replace = "sys/dev/usb/xgip_pad.c", old = "p->sending = 0;", new = "p->sending = p->pending = 0;", fail = "xgip assertion 58 failed" },
+    { id = "share_sequence", config = "pc98", when = "after_build", replace = "sys/dev/usb/xgip_pad.c", old = "seq = &p->vib_seq;", new = "seq = &p->seq;", fail = "xgip assertion 57 failed" },
+    { id = "ignore_short", config = "pc98", when = "after_build", replace = "sys/dev/usb/xgip_pad.c", old = " || x->error == USB_X_SHORT", new = " || 0", fail = "xgip assertion 59 failed" },
+    { id = "skip_unknown", config = "pc98", when = "after_build", replace = "sys/dev/usb/xgip_pad.c", old = "h[1] == 0x30)", new = "(h[1] == 0x30 && h[0] != 0x7e))", fail = "xgip assertion 65 failed" },
+    { id = "skip_hello_hold", config = "pc98", when = "after_build", replace = "sys/dev/usb/xgip_pad.c", old = "p->ack || p->power", new = "p->ack", fail = "xgip assertion 69 failed" },
+    { id = "allow_zero", config = "pc98", when = "after_build", replace = "sys/dev/usb/xgip_pad.c", old = "*seq = 1;", new = "*seq = 0;", fail = "xgip assertion 70 failed" },
+    { id = "missing_detach", config = "pc98", when = "after_build", replace = "tools/prototypes/usb_imports.def", old = ",\n    {\n      \"symbol\": \"in2_pad_detach\",\n      \"source\": \"sys/hal/input/in2_int.h\",\n      \"context\": \"normal\",\n      \"irq\": true\n    }\n  ]", new = "\n  ]", fail = "USB pad imports" },
+    { id = "normal_kernel", config = "pc98", when = "after_build", replace = "build/usb-module.mk", old = "$(call pack_usb,$(R1_OUT)/vmkernel.lz4)", new = "$(call pack_usb,$(BUILD_OUT)/vmkernel.lz4)", fail = "USB kernel pair" },
     { id = "slot_busy", config = "pc98", when = "after_build", replace = "sys/dev/usb/xgip_pad.c", old = "-USB_E_INVAL : -USB_E_NOMEM", new = "-USB_E_INVAL : -USB_E_BUSY", fail = "xgip assertion 38 failed" },
     { id = "wrong_gen", config = "pc98", when = "after_build", replace = "sys/dev/usb/xgip_pad.c", old = "p->dev, p->generation", new = "p->dev, 0", fail = "xgip assertion 42 failed" },
     { id = "skip_out", config = "pc98", when = "after_build", replace = "sys/dev/usb/xgip_pad.c", old = "if (p->out_setup)", new = "if (0)", fail = "xgip assertion 42 failed" },
     { id = "resume_busy", config = "pc98", when = "after_build", replace = "sys/dev/usb/xgip_pad.c", old = "rc == -USB_E_BUSY ? -USB_E_INVAL : rc", new = "rc", fail = "xgip assertion 38 failed" },
-    { id = "other_pid", config = "pc98", when = "after_build", replace = "sys/dev/usb/xgip_pad.c", old = "!= 0x02d1", new = "!= 0x02ea", fail = "xgip assertion 36 failed" },
+    { id = "other_pid", config = "pc98", when = "after_build", replace = "sys/dev/usb/xgip_pad.c", old = "!= 0x02d1", new = "!= 0x02ea", fail = "xgip assertion 47 failed" },
     { id = "ack_seq", config = "pc98", when = "after_build", replace = "sys/dev/usb/xgip_pad.c", old = "header[2]", new = "1", fail = "xgip assertion 3 failed" },
-    { id = "keep_duration", config = "pc98", when = "after_build", replace = "sys/dev/usb/xgip_pad.c", old = "active ? 0xff : 0", new = "0xff", fail = "xgip assertion 6 failed" },
+    { id = "keep_duration", config = "pc98", when = "after_build", replace = "sys/dev/usb/xgip_pad.c", old = "active ? 0xff : 0x00", new = "0xff", fail = "xgip assertion 6 failed" },
     { id = "swap_left", config = "pc98", when = "after_build", replace = "sys/dev/usb/xgip_pad.c", old = "IN2_BTN_LSHOULDER, IN2_BTN_RSHOULDER, IN2_BTN_LTHUMB", new = "IN2_BTN_LTHUMB, IN2_BTN_RSHOULDER, IN2_BTN_LSHOULDER", fail = "xgip assertion 22 failed" },
     { id = "invert_y", config = "pc98", when = "after_build", replace = "sys/dev/usb/xgip_pad.c", old = ".ly = (i16)", new = ".ly = -(i16)", fail = "xgip assertion 7 failed" },
     { id = "long_base", config = "pc98", when = "after_build", replace = "sys/dev/usb/xgip_pad.c", old = "p[3] != 0x0e", new = "p[3] != 0x0f", fail = "xgip assertion 7 failed" },

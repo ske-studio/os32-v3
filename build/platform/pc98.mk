@@ -24,6 +24,7 @@ $(BUILD_OUT)/padmap.bin: assets/padmap/devices.txt tools/gen_padmap.py
 $(BUILD_OUT)/usb/sys/dev/usb/pad2_table.o: sys/dev/usb/pad2_table.S $(BUILD_OUT)/padmap.bin
 	@mkdir -p $(@D)
 	$(CC) -Wa,-I$(BUILD_OUT) -c $< -o $@
+$(BUILD_OUT)/usb/sys/dev/usb/usb_classes.o: private CFLAGS_BASE += -DUSB_XGIP_PAD
 $(BUILD_OUT)/usb/%.o: %.c
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS_BASE) -Os $(INC_KERNEL) -c $< -o $@

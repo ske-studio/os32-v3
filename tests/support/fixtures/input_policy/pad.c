@@ -82,5 +82,7 @@ int probe(void)
     owner = 2;
     in2_pad_stop_all();
     CHECK_ID(205, calls == 5 && !output.left && !output.right && !last.left && !last.right);
+    in2_pad_stop_all();
+    CHECK_ID(206, calls == 7 && !output.left && !output.right && !last.left && !last.right);
     return input_test_irq;
 }

@@ -13,14 +13,14 @@
 
 static int xgip_power(u8 *out, u8 seq)
 {
-    const u8 msg[] = {0x05, 0x20, seq, 1, 0};
+    const u8 msg[] = {0x05, 0x20, seq, 0x01, 0x00};
     kmemcpy(out, msg, sizeof(msg));
     return sizeof(msg);
 }
 
 static inline int xgip_led(u8 *out, u8 seq)
 {
-    const u8 msg[] = {0x0a, 0x20, seq, 3, 0, 1, 0x14};
+    const u8 msg[] = {0x0a, 0x20, seq, 0x03, 0x00, 0x01, 0x14};
     kmemcpy(out, msg, sizeof(msg));
     return sizeof(msg);
 }
@@ -28,7 +28,7 @@ static inline int xgip_led(u8 *out, u8 seq)
 /* Saved four-byte header of a complete primary-device message. */
 static inline int xgip_ack(u8 *out, const u8 *header)
 {
-    const u8 msg[13] = {1, 0x20, header[2], 9, 0,
+    const u8 msg[13] = {0x01, 0x20, header[2], 0x09, 0x00,
                         header[0], header[1] & 0xef, header[3]};
     kmemcpy(out, msg, sizeof(msg));
     return sizeof(msg);
@@ -38,9 +38,9 @@ static inline int xgip_vibration(u8 *out, u8 seq, u16 left, u16 right)
 {
     int active = left || right;
     const u8 msg[] = {
-        9, 0, seq, 9, 0, 0x0f, 0, 0,
+        0x09, 0x00, seq, 0x09, 0x00, 0x0f, 0x00, 0x00,
         (left * 100u + 32767) / 65535, (right * 100u + 32767) / 65535,
-        active ? 0xff : 0, 0, active ? 0xeb : 0
+        active ? 0xff : 0x00, 0x00, active ? 0xeb : 0x00
     };
     kmemcpy(out, msg, sizeof(msg));
     return sizeof(msg);
@@ -84,6 +84,7 @@ static inline int xgip_input(const u8 *p, unsigned remaining, IN2_Gamepad *g)
 struct xgip_pad {
     struct usb_xfer in, out;
     int slot;
+    u8 cursor, header[4], led, ack, power;
     u16 generation, left, right;
     u8 dev, seq, vib_seq, pending, sending, stopped, in_setup, out_setup;
 };
@@ -134,7 +135,7 @@ static void xgip_gone(struct usb_dev *d, struct usb_iface *f)
     (void)d;
     if (!p || p->stopped) return;
     p->stopped = 1;
-    p->pending = 0;
+    p->pending = p->led = p->ack = p->power = 0;
     if (p->slot >= 0) in2_pad_detach(p->slot);
     if (p->dev) input_src_release(p->dev, p->generation);
     p->slot = -1;
@@ -159,10 +160,73 @@ static void xgip_release(struct usb_dev *d, struct usb_iface *f)
     f->sc = 0;
 }
 
+/* Keep the IN buffer until every reply for this message has started. */
+static void xgip_scan(struct xgip_pad *p)
+{
+    struct usb_xfer *in = &p->in;
+    while (in->actual - p->cursor >= 4) {
+        const u8 *h = (const u8 *)in->buf.va + p->cursor;
+        unsigned remaining = in->actual - p->cursor;
+        if ((h[1] & 0xc0) || (h[3] & 0x80) || h[3] > remaining - 4) break;
+        p->cursor += 4 + h[3];
+        IN2_Gamepad g;
+        if (xgip_input(h, remaining, &g))
+            in2_pad_report_native(p->slot, &g);
+        if (h[0] == 0x02 && (h[1] & 0xef) == 0x20 && h[3] == 0x1c)
+            p->power = 1;
+        if (h[1] == 0x10 || h[1] == 0x30) {
+            kmemcpy(p->header, h, sizeof(p->header));
+            p->ack = 1;
+        }
+        if (p->ack || p->power) return;
+    }
+    in->len = 64;
+    in->short_ok = 1;
+    (void)usb_xfer_start(in);
+}
+
 static void xgip_done(struct usb_xfer *x)
 {
     struct xgip_pad *p = x->ctx;
+    if (p->stopped) return;
     if (x == &p->out) p->sending = 0;
+    else if (x->error == USB_X_OK || x->error == USB_X_SHORT) {
+        p->cursor = 0;
+        xgip_scan(p);
+    }
+}
+
+static void xgip_tick(struct usb_dev *d, struct usb_iface *f, u32 now_ms)
+{
+    struct xgip_pad *p = f->sc;
+    (void)d;
+    (void)now_ms;
+    if (p->stopped || p->sending) return;
+    struct usb_xfer *out = &p->out;
+    u8 *seq = &p->seq;
+    u8 *request;
+    if (p->led) {
+        request = &p->led;
+        out->len = xgip_led(out->buf.va, *seq);
+    } else if (p->ack) {
+        request = &p->ack;
+        seq = 0;
+        out->len = xgip_ack(out->buf.va, p->header);
+    } else if (p->power) {
+        request = &p->power;
+        out->len = xgip_power(out->buf.va, *seq);
+    } else if (p->pending) {
+        request = &p->pending;
+        seq = &p->vib_seq;
+        out->len = xgip_vibration(out->buf.va, *seq, p->left, p->right);
+    } else return;
+
+    if (usb_xfer_start(out) < 0) return;
+    p->sending = 1;
+    *request = 0;
+    if (seq && ++(*seq) == 0) *seq = 1;
+    if ((request == &p->ack || request == &p->power) && !p->power)
+        xgip_scan(p);
 }
 
 static int xgip_attach(struct usb_dev *d, struct usb_iface *f)
@@ -172,7 +236,7 @@ static int xgip_attach(struct usb_dev *d, struct usb_iface *f)
     struct xgip_pad *p = usbp_mem_alloc(sizeof(*p));
     if (!p) return -USB_E_NOMEM;
     f->sc = p;
-    *p = (struct xgip_pad){ .slot = -1, .seq = 1, .vib_seq = 1 };
+    *p = (struct xgip_pad){ .slot = -1, .led = 1, .seq = 1, .vib_seq = 1 };
     int rc = usb_xfer_setup(d, f, in, 64, &p->in);
     if (rc < 0) goto fail;
     p->in_setup = 1;
@@ -213,5 +277,5 @@ fail:
 
 const struct usb_class xgip_pad_class = {
     .match = xgip_match, .attach = xgip_attach, .detach = xgip_detach,
-    .gone = xgip_gone, .release = xgip_release
+    .tick = xgip_tick, .gone = xgip_gone, .release = xgip_release
 };
