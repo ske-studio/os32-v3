@@ -417,16 +417,20 @@ def execute(candidate, row, cpu, config, mutations, env, log, outcomes, destinat
 
 ### 9.3 許す印の決まり
 
-並列にしてよい行は、登録の任意の欄 `parallel_mutations = true` で宣言する。欄が無い行は働き手 1 人 (今と同じ)。
+2026-12-16 W2 で、下記 F-1 の対象に週次の `link_layers/powermac` を追加した。印は `parallel_mutations = "powermac"`。通常の build と verify の後、成果物を含む木を働き手ごとに複製する。各変異で Make の展開・再リンク・宣言の照合をやり直す。`build/out/check-link` も木ごとに分かれる。上限は jobs・8・変異数の最小値。pc98 と core は直列のまま。
+週次を `workflow_dispatch` で hosted runner 上で実行する場合も、`link_layers/powermac` の変異は 4 並列 (元の木と写し 3 個) で回す。
+
+通常の並列化は、登録の任意の欄 `parallel_mutations = true` で宣言する。欄が無い行は働き手 1 人 (今と同じ)。
 
 `tests/support/registry.py` の `validate` が次を求める (lint と registry_fields が落とす):
 
-1. 値は `true` だけ (false や数は書かせない。要らない行は欄を書かない)。
+1. 原則として値は `true` だけ (false や数は書かせない。要らない行は欄を書かない)。
 2. `environment` が `python` か `python-yaml`。
 3. `arch` が `host` だけ。
+4. 1〜3 の例外として、infra の `link_layers` (`linux-cross`) で `arch.ppc` と `weekly_only` の両方に `powermac` がある場合だけ、構成名の印 `parallel_mutations = "powermac"` を許す。
 
 2 と 3 が「まず Python だけの行」。今の登録で当てはまるのは 13 本で、変異が多いのは collection_contract (40 本、1,824 秒) だけ。次は landing_evidence (18 本、計 51 秒) で、付ける利が無い。**F-2 で印を付けるのは collection_contract の 1 本**。
-cross・QEMU の行 (`linux-*-cross`・`qemu-ppc*`) に広げるのは別の判断 (§11)。
+上記の例外以外の cross・QEMU の行 (`linux-*-cross`・`qemu-ppc*`) に広げるのは別の判断 (§11)。
 
 [起動を省く模擬](LANDING_TRIAL.md) は landing_evidence に印を 1 行足す別候補だけで行う。
 配布・公開と検査は両案で維持し、起動と保管・再照合を含む PM の作業時間と待ち時間を同じ run で比べる。
@@ -434,7 +438,7 @@ cross・QEMU の行 (`linux-*-cross`・`qemu-ppc*`) に広げるのは別の判�
 
 ### 9.4 揺れる検査を除く条件
 
-印を付ける行は、lint の 3 条件に加えて、次を満たす事を付ける段で確かめて報告に書く。1 つでも外れたら付けない。
+印を付ける行は、§9.3 の lint の条件に加えて、次を満たす事を付ける段で確かめて報告に書く。1 つでも外れたら付けない。
 
 | # | 条件 | 確かめ方 |
 |---:|---|---|

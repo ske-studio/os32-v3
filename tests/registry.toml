@@ -83,6 +83,9 @@ mutations = [{ id = "allow_unsafe_config", config = "local", replace = "tests/su
              { id = "extra_generated_id", config = "local", when = "after_build", replace = "tests/support/registry.py", old = "tables.keys() == expected", new = "tables.keys() >= expected", fail = "unexpected generated IDs" },
              { id = "partial_config_sources", config = "local", when = "after_build", replace = "tests/support/registry.py", old = "inputs.keys() == configs", new = "inputs.keys() <= configs", fail = "invalid config_sources keys accepted" },
              { id = "logical_config_source", config = "local", when = "after_build", replace = "tests/support/registry.py", old = "for ch in \"\\\\*?[]:\\0\"", new = "for ch in \"\\\\*?[]\\0\"", fail = "invalid config_sources path accepted" },
+             { id = "parallel_without_name", config = "local", when = "after_build", replace = "tests/support/registry.py", old = "and name == \"link_layers\"", new = "and True", fail = "parallel_mutations outside python rows" },
+             { id = "parallel_without_weekly", config = "local", when = "after_build", replace = "tests/support/registry.py", old = "and \"powermac\" in row.get(\"weekly_only\", [])", new = "and True", fail = "parallel_mutations outside python rows" },
+             { id = "parallel_without_environment", config = "local", when = "after_build", replace = "tests/support/registry.py", old = "and row[\"environment\"] == \"linux-cross\"", new = "and True", fail = "parallel_mutations outside python rows" },
              { id = "parallel_on_cross", config = "local", when = "after_build", replace = "tests/support/registry.py", old = "and row[\"environment\"] in (\"python\", \"python-yaml\")", new = "and True", fail = "parallel_mutations outside python rows" }]
 
 [[check]]
@@ -197,7 +200,8 @@ mutations = [{ id = "allow_linked_root", config = "local", replace = "tests/infr
              { id = "mute_bundle_budget", config = "local", when = "after_build", replace = "tests/infra/ci.py", old = "if seconds > BUNDLE_SECONDS:", new = "if False:", fail = "bundle budget warning missing" },
              { id = "unordered_outcomes", config = "local", when = "after_build", replace = "tests/infra/ci.py", old = "pool.map(one, mutations)", new = "reversed(list(pool.map(one, mutations)))", fail = "mutation outcome order" },
              { id = "share_mutation_tree", config = "local", when = "after_build", replace = "tests/infra/ci.py", old = "trees.append(extra)", new = "trees.append(tree)", fail = "mutation trees are shared" },
-             { id = "ignore_parallel_mark", config = "local", when = "after_build", replace = "tests/infra/ci.py", old = "if row.get(\"parallel_mutations\")", new = "if True", fail = "unmarked row ran in parallel" },
+             { id = "ignore_parallel_mark", config = "local", when = "after_build", replace = "tests/infra/ci.py", old = "if row.get(\"parallel_mutations\") in (True, config)", new = "if True", fail = "unmarked row ran in parallel" },
+             { id = "truthy_parallel_mark", config = "local", when = "after_build", replace = "tests/infra/ci.py", old = "if row.get(\"parallel_mutations\") in (True, config)", new = "if row.get(\"parallel_mutations\")", fail = "unmarked row ran in parallel" },
              { id = "sum_mutation_seconds", config = "local", when = "after_build", replace = "tests/infra/ci.py", old = "- timing.get(\"mutation_wall\", 0.0)", new = "- sum(m[\"seconds\"] for m in outcomes.values())", fail = "negative normal seconds" }]
 
 [[check]]
@@ -348,6 +352,7 @@ mutations = [{ id = "sqlite_vfs_wrong_cpu", config = "powermac", when = "after_b
 
 [[check]]
 id = "link_layers"
+parallel_mutations = "powermac"
 config_sources = true
 x86_seconds = { pc98 = 146 }
 ppc_seconds = { core = 68, powermac = 889 }

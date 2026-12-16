@@ -62,9 +62,6 @@ def validate(checks, root=None):
         demand((root is None or (root / path).is_file()) and string(spec["section"]), "missing spec")
         arch = row["arch"]
         demand(isinstance(arch, dict) and arch and arch.keys() <= {"x86", "ppc", "host"}, "invalid arch")
-        if "parallel_mutations" in row:
-            demand(row["parallel_mutations"] is True and arch.keys() == {"host"}
-                   and row["environment"] in ("python", "python-yaml"), "invalid parallel_mutations")
         for cpu in ("x86", "ppc"):
             weights = row.get(f"{cpu}_seconds", {})
             demand(isinstance(weights, dict) and weights.keys() <= set(arch.get(cpu, ()))
@@ -85,6 +82,14 @@ def validate(checks, root=None):
                        and not any(ch in p for ch in "\\*?[]:\0") for p in paths), f"{name}: invalid config_sources paths")
         if "weekly_only" in row:
             demand(strings(row["weekly_only"]) and set(row["weekly_only"]) <= configs, "invalid weekly_only")
+        if "parallel_mutations" in row:
+            mark = row["parallel_mutations"]
+            host = (mark is True and arch.keys() == {"host"}
+                    and row["environment"] in ("python", "python-yaml"))
+            power = (mark == "powermac" and name == "link_layers" and owner == "infra"
+                     and row["environment"] == "linux-cross" and "powermac" in arch.get("ppc", [])
+                     and "powermac" in row.get("weekly_only", []))
+            demand(host or power, "invalid parallel_mutations")
         if "deferred" in row:
             deferral = row["deferred"]
             demand(isinstance(deferral, dict) and deferral.keys() == {"ledger", "config", "gates"},

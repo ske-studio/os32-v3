@@ -46,10 +46,17 @@ def verify(config):
         raise Failure("invalid pc98_distribution accepted")
     marked = dict(host, parallel_mutations=True)
     validate([marked], root)
-    for changes in (dict(environment="linux-x86-cross"), dict(arch={"x86": ["local"]}),
-                    dict(parallel_mutations=False), dict(parallel_mutations=1)):
+    link = next(row for row in rows if row["id"] == "link_layers")
+    validate([dict(link, parallel_mutations="powermac")], root)
+    invalid = [dict(marked, **changes) for changes in (
+        dict(environment="linux-x86-cross"), dict(arch={"x86": ["local"]}),
+        dict(parallel_mutations=False), dict(parallel_mutations=1))]
+    invalid.extend(dict(link, parallel_mutations=value) for value in (True, "core", "pc98"))
+    invalid.extend(dict(link, **changes) for changes in (
+        dict(id="include_layers"), dict(weekly_only=["core"]), dict(environment="linux-x86-cross")))
+    for candidate in invalid:
         try:
-            validate([marked | changes], root)
+            validate([candidate], root)
         except ValueError as exc:
             if str(exc) == "invalid parallel_mutations":
                 continue

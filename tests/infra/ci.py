@@ -418,7 +418,9 @@ def execute(candidate, row, cpu, config, mutations, env, log, outcomes, destinat
         if not mutations:
             return "PASS", "build and verify passed"
         began = time.monotonic()
-        workers = min(jobs, 8, len(mutations)) if row.get("parallel_mutations") else 1
+        workers = 1
+        if row.get("parallel_mutations") in (True, config):
+            workers = min(jobs, 8, len(mutations))
         try:
             with ExitStack() as stack:
                 trees = [tree]

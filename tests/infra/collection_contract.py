@@ -175,7 +175,7 @@ FIXED_MUTATIONS = {
         "drop_descriptor_header skip_unwired_source drop_program_on_full_media hal_on_both_cpus "
         "assign_mixed_function use_candidate_for_deleted_source stop_on_old_declaration "
         "allow_bad_candidate_declaration drop_new_include_layer drop_new_include_dialect drop_generated_scope candidate_base_table "
-        "mute_weight_over mute_bundle_budget unordered_outcomes share_mutation_tree ignore_parallel_mark sum_mutation_seconds"
+        "mute_weight_over mute_bundle_budget unordered_outcomes share_mutation_tree ignore_parallel_mark truthy_parallel_mark sum_mutation_seconds"
     ).split(),
     ("landing_trial_workflow", "pc98"): (
         "skip_unified skip_iso_compare mask_iso_failure drop_ci_image"
@@ -190,7 +190,8 @@ FIXED_MUTATIONS = {
     ).split(),
     ("registry_fields", "local"): (
         "allow_unsafe_config allow_oversized_weight lint_accepts_missing partial_config_sources "
-        "logical_config_source parallel_on_cross extra_generated_id"
+        "logical_config_source "
+        "parallel_without_name parallel_without_weekly parallel_without_environment parallel_on_cross extra_generated_id"
     ).split(),
     ("test_registration", "local"): (
         "unregistered_test registered_body_missing registered_section_missing"
@@ -1182,9 +1183,9 @@ def verify_mutation_workers(root):
     body.parent.mkdir(parents=True)
     body.write_text("pass")
     invoke = subprocess.run
-    for marked in (False, True):
-        if marked:
-            row["parallel_mutations"] = True
+    for mark, marked in ((None, False), ("powermac", False), ("local", True), (True, True)):
+        if mark is not None:
+            row["parallel_mutations"] = mark
         trees = []
         clock = 0
         lock = threading.Lock()
@@ -1195,7 +1196,7 @@ def verify_mutation_workers(root):
             if cmd[-1] == "verify" and kwargs["stdout"] == subprocess.PIPE:
                 trees.append(kwargs["cwd"])
                 if marked:
-                    barrier.wait()
+                    barrier.wait(timeout=10)
                     with lock:
                         clock += 100
                 return subprocess.CompletedProcess(cmd, 1, "detected")

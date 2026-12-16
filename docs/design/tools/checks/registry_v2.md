@@ -22,7 +22,7 @@
 | 12 所要 | seconds | 実行器が各結果に書く実測秒。登録の手書きは 12 項で、所要の予想値は不要 |
 | 13 変異 | mutations | 1 個以上の宣言。ID は全登録で一意。適用構成・操作対象・操作の時点と内容・検出すべき失敗を指定 |
 
-任意欄 `parallel_mutations = true` は、環境が `python` または `python-yaml` で arch が host のみの行に変異の並列実行を許す。省略した行は直列で回す。
+任意欄 `parallel_mutations = true` は、環境が `python` または `python-yaml` で arch が host のみの行に変異の並列実行を許す。週次専用の静的検査 `infra/link_layers` (linux-cross) に限り、`parallel_mutations = "powermac"` で ppc の powermac 構成だけを並列にできる。他の構成と欄を省略した行は直列で回す。
 
 ### PowerPC の構成別重み（ppc_seconds）
 
