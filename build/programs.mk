@@ -4,8 +4,48 @@
 
 # === ベースプログラム (単体ソースファイル → 自動ビルド) ===
 C_CMDS = $(wildcard userland/cmds/*.c)
-C_TESTS = $(filter-out userland/diag/mpegc.c userland/diag/tickprobe.c userland/diag/ata_deny.c userland/diag/learn_probe.c userland/diag/gfx2_i2.c userland/diag/gfx2ext.c userland/diag/gxlayer.c userland/diag/gxcur.c userland/diag/gxfull.c userland/diag/hwscroll_probe.c userland/diag/gfx200_test.c userland/diag/gfx_demo200.c userland/diag/blit_test.c userland/diag/blit_test2.c userland/diag/demo_tile.c userland/diag/tile_bench.c userland/diag/rotate_test.c userland/diag/db_test.c userland/diag/dbq.c userland/diag/e2test.c userland/diag/math_test.c userland/diag/input_test.c userland/diag/asset_test.c userland/diag/asset_demo.c userland/diag/ecs_test.c userland/diag/save_test.c userland/diag/mgx_test.c userland/diag/kbd_echo.c userland/diag/ring3_hello.c userland/diag/ring3_fault.c userland/diag/ring3_guard.c userland/diag/kstr_bench.c, $(wildcard userland/diag/*.c))
-C_SYSTEM = $(filter-out userland/system/gfxdiag.c userland/system/lz4.c userland/system/cdinst.c $(INST_SHARED_SRC), $(wildcard userland/system/*.c))
+C_TESTS = \
+	$(filter-out \
+	userland/diag/mpegc.c \
+	userland/diag/tickprobe.c \
+	userland/diag/ata_deny.c \
+	userland/diag/learn_probe.c \
+	userland/diag/gfx2_i2.c \
+	userland/diag/gfx2ext.c \
+	userland/diag/gxlayer.c \
+	userland/diag/gxcur.c \
+	userland/diag/gxfull.c \
+	userland/diag/hwscroll_probe.c \
+	userland/diag/gfx200_test.c \
+	userland/diag/gfx_demo200.c \
+	userland/diag/blit_test.c \
+	userland/diag/blit_test2.c \
+	userland/diag/demo_tile.c \
+	userland/diag/tile_bench.c \
+	userland/diag/rotate_test.c \
+	userland/diag/db_test.c \
+	userland/diag/dbq.c \
+	userland/diag/e2test.c \
+	userland/diag/math_test.c \
+	userland/diag/input_test.c \
+	userland/diag/asset_test.c \
+	userland/diag/asset_demo.c \
+	userland/diag/ecs_test.c \
+	userland/diag/save_test.c \
+	userland/diag/mgx_test.c \
+	userland/diag/kbd_echo.c \
+	userland/diag/ring3_hello.c \
+	userland/diag/ring3_fault.c \
+	userland/diag/ring3_guard.c \
+	userland/diag/kstr_bench.c, \
+	$(wildcard userland/diag/*.c))
+C_SYSTEM = \
+	$(filter-out \
+	userland/system/gfxdiag.c \
+	userland/system/lz4.c \
+	userland/system/cdinst.c \
+	$(INST_SHARED_SRC), \
+	$(wildcard userland/system/*.c))
 # cdinst / install が共有する hd0 の検査と書き込み (票 TASK_HDD_INSTALL 段 2)。
 # main を持たないので単体のプログラムにはしない (下の INST_OBJ でリンクする)
 INST_SHARED_SRC = userland/system/inst_disk.c userland/system/inst_hdd.c
@@ -78,8 +118,15 @@ endif
 
 # === Shell Module ===
 SHELL_SRC = $(wildcard userland/shell/*.c)
-INST_HDRS = sys/platform/$(PLATFORM)/platform_install_layout.h sys/include/platform_install_boot.h userland/system/inst_hdd.h userland/system/inst_disk.h \
-            userland/shell/hdprep_plan.h sys/fs/pc98pt.h sys/fs/ext2/ext2_layout.h $(SDK_KAPI_HDR)
+INST_HDRS = \
+	sys/platform/$(PLATFORM)/platform_install_layout.h \
+	sys/include/platform_install_boot.h \
+	userland/system/inst_hdd.h \
+	userland/system/inst_disk.h \
+	userland/shell/hdprep_plan.h \
+	sys/fs/pc98pt.h \
+	sys/fs/ext2/ext2_layout.h \
+	$(SDK_KAPI_HDR)
 SHELL_INSTALL_OBJ = hd_drive.o install_plan.o install_hdprep.o
 SHELL_OBJ = $(SHELL_SRC:.c=.o) $(addprefix userland/shell/,$(SHELL_INSTALL_OBJ))
 
@@ -91,7 +138,25 @@ $(addprefix userland/shell/,$(SHELL_INSTALL_OBJ)): userland/shell/%.o: sys/platf
 # sys/include/memmap.h: cmd_sys.c の `mem` が常駐帯の定数を印字する (FONTPERF F3b で
 # 帯を再割りしたとき、これが無いと旧い番地を印字する shell.bin が出来た)。
 # lib/crc32_core.inc: cmd_peek.c の CRC32 (hsync・ローダと同じ核)。
-SHELL_DEPS = sys/include/usb_stat_contract.h sys/include/probe_contract.h sys/include/hwb_contract.h userland/shell/hwb.h sys/include/gf_command_contract.h sys/include/gf_foundation_contract.h sys/include/gfinit_contract.h sys/include/recover_contract.h sys/include/tri_command_contract.h sys/include/gf5_result_contract.h sys/include/pci_decode_contract.h sdk/include/os32/ls.h userland/shell/shell.h userland/shell/hdprep_plan.h sys/fs/pc98pt.h sys/include/memmap.h lib/crc32_core.inc $(wildcard userland/shell/*.inc)
+SHELL_DEPS = \
+	sys/include/usb_stat_contract.h \
+	sys/include/probe_contract.h \
+	sys/include/hwb_contract.h \
+	userland/shell/hwb.h \
+	sys/include/gf_command_contract.h \
+	sys/include/gf_foundation_contract.h \
+	sys/include/gfinit_contract.h \
+	sys/include/recover_contract.h \
+	sys/include/tri_command_contract.h \
+	sys/include/gf5_result_contract.h \
+	sys/include/pci_decode_contract.h \
+	sdk/include/os32/ls.h \
+	userland/shell/shell.h \
+	userland/shell/hdprep_plan.h \
+	sys/fs/pc98pt.h \
+	sys/include/memmap.h \
+	lib/crc32_core.inc \
+	$(wildcard userland/shell/*.inc)
 
 userland/shell/%.o: userland/shell/%.c $(SHELL_DEPS) | $(ABI_CONTRACT_ORDER)
 	$(CC) $(PROGRAM_FLAGS) -Iuserland/shell $(INC_libos32filer) -c $< -o $@
@@ -258,9 +323,15 @@ userland/system/install_disk.o: sys/platform/$(PLATFORM)/install_disk.c $(INST_H
 userland/system/install_target.o: sys/platform/$(PLATFORM)/install_target.c $(INST_HDRS) | $(ABI_CONTRACT_ORDER)
 	$(CC) $(PROGRAM_FLAGS) -c $< -o $@
 
-INST_OBJ = userland/system/install_target.o userland/system/install_disk.o userland/shell/install_plan.o userland/system/inst_hdd.o userland/system/inst_disk.o \
-           userland/system/hdprep_plan_inst.o userland/system/pc98pt_inst.o \
-           userland/system/ext2_layout_user.o
+INST_OBJ = \
+	userland/system/install_target.o \
+	userland/system/install_disk.o \
+	userland/shell/install_plan.o \
+	userland/system/inst_hdd.o \
+	userland/system/inst_disk.o \
+	userland/system/hdprep_plan_inst.o \
+	userland/system/pc98pt_inst.o \
+	userland/system/ext2_layout_user.o
 
 userland/system/install_target.o: sys/include/ide_contract.h sys/include/types.h
 userland/system/install_target.o userland/shell/install_hdprep.o $(SH_OBJDIR)/install_hdprep.o: sys/platform/$(PLATFORM)/install_geometry.h
@@ -458,7 +529,26 @@ userland/lib/gfx/ui.o: userland/lib/gfx/ui.c | $(ABI_CONTRACT_ORDER)
 
 # === SQLite Standalone Test ===
 SQLITE_SA_DIR = userland/diag/sqlite_standalone
-SQLITE_SA_CFLAGS = $(C_STD_SQLITE) -m32 -march=i386 -ffreestanding -fno-pie -fno-stack-protector -nostdlib -mno-red-zone -O1 -fcommon -Wno-long-long $(C_DIALECT_ERRORS) -I. -Isys/include $(SDK_INC) -Iuserland/lib -Ilib/sqlite3 -include lib/sqlite3/os32_sqlite_config.h -I$(CROSS_DIR)/i386-elf/include
+SQLITE_SA_CFLAGS = \
+	$(C_STD_SQLITE) \
+	-m32 \
+	-march=i386 \
+	-ffreestanding \
+	-fno-pie \
+	-fno-stack-protector \
+	-nostdlib \
+	-mno-red-zone \
+	-O1 \
+	-fcommon \
+	-Wno-long-long \
+	$(C_DIALECT_ERRORS) \
+	-I. \
+	-Isys/include \
+	$(SDK_INC) \
+	-Iuserland/lib \
+	-Ilib/sqlite3 \
+	-include lib/sqlite3/os32_sqlite_config.h \
+	-I$(CROSS_DIR)/i386-elf/include
 SQLITE_SA_CFLAGS += -include sdk/include/os32/os32_unit_stamp.h
 
 $(SQLITE_SA_DIR)/sqlite3_user.o: lib/sqlite3/sqlite3.c lib/sqlite3/os32_sqlite_config.h | $(ABI_CONTRACT_ORDER)
@@ -470,7 +560,9 @@ $(SQLITE_SA_DIR)/sqlite_user_vfs.o: $(SQLITE_SA_DIR)/sqlite_user_vfs.c lib/sqlit
 $(SQLITE_SA_DIR)/sqlite_standalone.o: $(SQLITE_SA_DIR)/sqlite_standalone.c lib/sqlite3/os32_sqlite_config.h | $(ABI_CONTRACT_ORDER)
 	$(CC) $(SQLITE_SA_CFLAGS) -c $< -o $@
 
-SQLITE_SA_OBJ = $(CRT0_OBJ) $(DBG_OBJ) \
+SQLITE_SA_OBJ = \
+	$(CRT0_OBJ) \
+	$(DBG_OBJ) \
 	$(SQLITE_SA_DIR)/sqlite_standalone.o \
 	$(SQLITE_SA_DIR)/sqlite_user_vfs.o \
 	$(SQLITE_SA_DIR)/sqlite3_user.o
@@ -520,8 +612,20 @@ userland/diag/cfg_bench.elf: sdk/link/app.ld $(CRT0_OBJ) userland/diag/cfg_bench
 # 名前の表はここが管理元。sys/kern/kstring_asm.asm の global が増減したら
 # ここと userland/diag/kstr_bench.c の kb_build_table を直す
 # ホストの計測枠試験は TT2 (2026-10-24) で削除。実機の計測器は保持。
-KSTR_BENCH_FUNCS = kmemcpy memcpy kmemset memset kstrlen strlen kstrcmp \
-                   strcmp kstrncmp strncmp kstrcpy kstrncpy memcmp
+KSTR_BENCH_FUNCS = \
+	kmemcpy \
+	memcpy \
+	kmemset \
+	memset \
+	kstrlen \
+	strlen \
+	kstrcmp \
+	strcmp \
+	kstrncmp \
+	strncmp \
+	kstrcpy \
+	kstrncpy \
+	memcmp
 
 userland/diag/kstr_asm_a.o: sys/kern/kstring_asm.asm
 	$(AS) -p sdk/crt/generations.inc -f elf32 $< -o userland/diag/kstr_asm_raw.o
@@ -790,7 +894,62 @@ $(BUILD_OUT)/fmscore.img: userland/diag/soft86_score.asm
 $(BUILD_OUT)/int80.img: tools/gen_v86_int80.py
 	python3 $< --out $@
 
-programs: gfxdiag mmtimetest gfx2_i2 gfx2ext gxlayer gxcur gxfull hwscroll_probe libs $(DBG_OBJ) programs_base sh bench cdinst lz4_cmd bench_scale2x faultprobe ring3_hello ring3_fault ring3_guard hello_r3 gfx200_test gfx_demo200 blit_test blit_test2 demo_tile tile_bench rotate_test db_test dbq e2test sqlite_standalone math_test input_test kbd_echo asset_test asset_demo ecs_test save_test mgx_test kstr_bench hello_gfx_rust alloc_demo_rust math_test_rs_rust font_test_rust gui_demo_rust gdi_test_rust lease_test_rust gui_bench_rust v12_api_test_rust filer_rust edit_gui_rust about_rust gshell shlib
+programs: \
+	gfxdiag \
+	mmtimetest \
+	gfx2_i2 \
+	gfx2ext \
+	gxlayer \
+	gxcur \
+	gxfull \
+	hwscroll_probe \
+	libs \
+	$(DBG_OBJ) \
+	programs_base \
+	sh \
+	bench \
+	cdinst \
+	lz4_cmd \
+	bench_scale2x \
+	faultprobe \
+	ring3_hello \
+	ring3_fault \
+	ring3_guard \
+	hello_r3 \
+	gfx200_test \
+	gfx_demo200 \
+	blit_test \
+	blit_test2 \
+	demo_tile \
+	tile_bench \
+	rotate_test \
+	db_test \
+	dbq \
+	e2test \
+	sqlite_standalone \
+	math_test \
+	input_test \
+	kbd_echo \
+	asset_test \
+	asset_demo \
+	ecs_test \
+	save_test \
+	mgx_test \
+	kstr_bench \
+	hello_gfx_rust \
+	alloc_demo_rust \
+	math_test_rs_rust \
+	font_test_rust \
+	gui_demo_rust \
+	gdi_test_rust \
+	lease_test_rust \
+	gui_bench_rust \
+	v12_api_test_rust \
+	filer_rust \
+	edit_gui_rust \
+	about_rust \
+	gshell \
+	shlib
 
 # === KAPI ヘッダ依存 ===
 userland/%.o: $(SDK_KAPI_HDR)

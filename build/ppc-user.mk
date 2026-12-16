@@ -2,9 +2,19 @@
 ifeq ($(SDK_TARGET_CALL_ABI),powerpc-sysv)
 PPC_USER_OUT ?= build/out/ppc-user
 PPC_USER_CRT := $(addprefix $(PPC_USER_OUT)/,$(notdir $(SDK_TARGET_CRT_USER)))
-PPC_USER_FLAGS := $(filter-out -mcpu=7450 -msoft-float,$(USER_CFLAGS)) $(PPC_USER_ABI) -fno-common -I sdk/include -I sdk/include/os32 -Wno-attributes
+PPC_USER_FLAGS := \
+	$(filter-out -mcpu=7450 -msoft-float,$(USER_CFLAGS)) \
+	$(PPC_USER_ABI) \
+	-fno-common \
+	-I sdk/include \
+	-I sdk/include/os32 \
+	-Wno-attributes
 
-PPC_GFX2_SRC := $(wildcard userland/lib/gfx/v2/*.c) sys/hal/gfx/v2/format.c userland/lib/math/trig.c lib/utf8.c
+PPC_GFX2_SRC := \
+	$(wildcard userland/lib/gfx/v2/*.c) \
+	sys/hal/gfx/v2/format.c \
+	userland/lib/math/trig.c \
+	lib/utf8.c
 PPC_GFX2_OBJ := $(addprefix $(PPC_USER_OUT)/gfx2/,$(PPC_GFX2_SRC:.c=.o))
 PPC_GFX2 := $(PPC_USER_OUT)/libos32gfx2.a
 ifeq ($(IMAGE),powermac)
@@ -33,7 +43,16 @@ PPC_USER_LINK = $(PPC_GUARDED_LD) -m $(SDK_TARGET_ELF_EMULATION) --gc-sections -
 ifeq ($(IMAGE),powermac)
 PPC_SND := $(PPC_USER_OUT)/snd
 PPC_SND_LIB := $(PPC_SND)/libos32snd
-PPC_SND_OBJ := $(addprefix $(PPC_SND)/,header.o mix.o render.o pump.o chip.o midi.o midi_host.o divdi3.o)
+PPC_SND_OBJ := \
+	$(addprefix $(PPC_SND)/, \
+	header.o \
+	mix.o \
+	render.o \
+	pump.o \
+	chip.o \
+	midi.o \
+	midi_host.o \
+	divdi3.o)
 PPC_SND_INTERNAL := sndl_mix_render sndl_mix_finish sndl_mix_played sndl_mix_position
 
 $(PPC_USER_OUT)/libos32snd.shlib: $(PPC_SND_LIB).shlib
@@ -90,7 +109,34 @@ $(PPC_USER_OUT)/help.o: sdk/crt/help.c sdk/include/os32/help.h $(SDK_KAPI_HDR) |
 $(PPC_USER_NANO) $(PPC_USER_NANO:.a=.json) &: sdk/allocator/build_nano_target.py sdk/allocator/nano_adapter.c sdk/allocator/nano_adapter.h sdk/allocator/nano_inputs.json tools/check_nano_inputs_target.py tools/check_nano_inputs.py $(PPC_USER_OUT)/syscalls.o
 	python3 -B sdk/allocator/build_nano_target.py --cross-dir $(PPC_CROSS_DIR) $(@D) --crt $(PPC_USER_OUT)/syscalls.o
 
-PPC_USER_APPS := $(addprefix $(PPC_USER_OUT)/,hello fault nest outprobe nlprobe celltest shmprobe infoprob pciprob pathprob dbprob kcgprob bootprob fontprob surfprob sysiprob verprob portprob rtcprob loopprb gfx2prob dispprb in2prob mousprob sfsprob v89probe)
+PPC_USER_APPS := \
+	$(addprefix $(PPC_USER_OUT)/, \
+	hello \
+	fault \
+	nest \
+	outprobe \
+	nlprobe \
+	celltest \
+	shmprobe \
+	infoprob \
+	pciprob \
+	pathprob \
+	dbprob \
+	kcgprob \
+	bootprob \
+	fontprob \
+	surfprob \
+	sysiprob \
+	verprob \
+	portprob \
+	rtcprob \
+	loopprb \
+	gfx2prob \
+	dispprb \
+	in2prob \
+	mousprob \
+	sfsprob \
+	v89probe)
 
 .PHONY: hello ppc-fault ppc-nest
 hello: $(PPC_USER_OUT)/hello.bin
@@ -163,7 +209,11 @@ $(addprefix $(PPC_USER_OUT)/,gfx2ext.o gxlayer.o gxcur.o gxfull.o): $(PPC_USER_O
 	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
 
 $(PPC_USER_OUT)/gxcur.elf: $(PPC_CLIENT_OBJ) $(PPC_CLIENT_LIB) $(PPC_GFX2)
-$(addprefix $(PPC_USER_OUT)/,dispprb.elf gfx2prob.elf surfprob.elf v89probe.elf): $(PPC_GFX2)
+$(addprefix $(PPC_USER_OUT)/, \
+	dispprb.elf \
+	gfx2prob.elf \
+	surfprob.elf \
+	v89probe.elf): $(PPC_GFX2)
 $(PPC_USER_OUT)/gxfull.elf $(PPC_USER_OUT)/gfx2ext.elf $(PPC_USER_OUT)/gxlayer.elf: $(PPC_GFX2)
 
 $(PPC_USER_OUT)/gfxdiag.o: userland/system/gfxdiag.c userland/system/gfxdiag_mpeg.h $(SDK_KAPI_HDR) \
@@ -192,7 +242,17 @@ $(PPC_USER_OUT)/mpegrs.elf: $(PPC_USER_CRT) $(PPC_MPEG_LIB) $(PPC_GFX2) $(SDK_TA
 	$(PPC_USER_LINK) -o $@ $(PPC_USER_CRT) $(PPC_MPEG_LIB) $(PPC_GFX2) $(PPC_USER_LIBS)
 
 PPC_USER_APPS += $(PPC_USER_OUT)/mpegcs
-PPC_USER_APPS += $(PPC_USER_OUT)/gfxdiag $(PPC_USER_OUT)/gfx2ext $(PPC_USER_OUT)/gxlayer $(PPC_USER_OUT)/gxcur $(PPC_USER_OUT)/gxfull $(PPC_USER_OUT)/snd2test $(PPC_GUIPROB) $(PPC_USER_OUT)/memstat $(PPC_USER_OUT)/atadeny $(PPC_USER_OUT)/learnprb
+PPC_USER_APPS += \
+	$(PPC_USER_OUT)/gfxdiag \
+	$(PPC_USER_OUT)/gfx2ext \
+	$(PPC_USER_OUT)/gxlayer \
+	$(PPC_USER_OUT)/gxcur \
+	$(PPC_USER_OUT)/gxfull \
+	$(PPC_USER_OUT)/snd2test \
+	$(PPC_GUIPROB) \
+	$(PPC_USER_OUT)/memstat \
+	$(PPC_USER_OUT)/atadeny \
+	$(PPC_USER_OUT)/learnprb
 $(addsuffix .elf,$(PPC_USER_APPS)): $(PPC_USER_OUT)/%.elf: $(PPC_USER_CRT) $(PPC_USER_OUT)/%.o $(SDK_TARGET_APP_LINK) sdk/link_guard.py sdk/allocator/check_link_target.py $(PPC_USER_NANO) $(PPC_USER_NANO:.a=.json)
 	$(PPC_USER_LINK) -o $@ $(filter %.o,$^) $(filter $(PPC_CLIENT_LIB) $(PPC_GFX2),$^) $(PPC_USER_LIBS)
 
@@ -213,9 +273,18 @@ $(addsuffix .bin,$(filter-out $(PPC_USER_OUT)/gfxdiag $(PPC_MPEG_APPS),$(PPC_USE
 	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/$*.elf $(if $(filter gxfull,$*),--gfx)
 
 PPC_INST_DIR := $(PPC_USER_OUT)/installer
-PPC_INST_SRC := sys/platform/powermac/install_target.c userland/system/inst_hdd.c userland/system/inst_disk.c userland/shell/hdprep_plan.c sys/fs/ext2/ext2_layout.c
+PPC_INST_SRC := \
+	sys/platform/powermac/install_target.c \
+	userland/system/inst_hdd.c \
+	userland/system/inst_disk.c \
+	userland/shell/hdprep_plan.c \
+	sys/fs/ext2/ext2_layout.c
 PPC_INST_COMMON := $(addprefix $(PPC_INST_DIR)/,$(PPC_INST_SRC:.c=.o))
-PPC_INST_EXTRA := userland/system/install.c userland/system/cdinst.c userland/lib/rt/pkg.c userland/lib/rt/dbgserial.c
+PPC_INST_EXTRA := \
+	userland/system/install.c \
+	userland/system/cdinst.c \
+	userland/lib/rt/pkg.c \
+	userland/lib/rt/dbgserial.c
 $(PPC_INST_DIR)/userland/system/install.o $(PPC_INST_DIR)/userland/lib/rt/pkg.o: private PPC_USER_FLAGS += -DOS32_VERIFY_INSTALLED_FILES
 $(PPC_INST_COMMON) $(addprefix $(PPC_INST_DIR)/,$(PPC_INST_EXTRA:.c=.o)): $(PPC_INST_DIR)/%.o: %.c build/ppc-user.mk $(PPC_INST_MUT_FILE)
 	@mkdir -p $(@D)
@@ -253,9 +322,15 @@ $(PPC_USER_OUT)/fp_probe.bin: $(PPC_USER_OUT)/fp_probe.raw $(PPC_USER_OUT)/fp_pr
 
 # The resident shell uses the fixed break backend and the complete command set.
 PPC_RES_DIR := $(PPC_USER_OUT)/resident
-PPC_RES_SRC := $(wildcard userland/shell/*.c) $(wildcard userland/lib/save/*.c) \
- sys/dev/pci/pci_decode.c sys/fs/pc98pt.c userland/lib/filer/filer_draw.c \
- userland/lib/filer/filer_core.c sdk/crt/syscalls.c sdk/allocator/nano_adapter.c
+PPC_RES_SRC := \
+	$(wildcard userland/shell/*.c) \
+	$(wildcard userland/lib/save/*.c) \
+	sys/dev/pci/pci_decode.c \
+	sys/fs/pc98pt.c \
+	userland/lib/filer/filer_draw.c \
+	userland/lib/filer/filer_core.c \
+	sdk/crt/syscalls.c \
+	sdk/allocator/nano_adapter.c
 PPC_RES_SRC += sys/platform/powermac/hd_drive.c
 PPC_RES_SRC += $(if $(filter 1,$(FEATURE_IDE)),sys/platform/powermac/install_target.c)
 PPC_RES_OBJ := $(addprefix $(PPC_RES_DIR)/,$(PPC_RES_SRC:.c=.o))
@@ -283,7 +358,12 @@ $(PPC_USER_OUT)/shell.bin: $(PPC_USER_OUT)/shell.raw $(PPC_USER_OUT)/shell.elf s
 	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/shell.elf --heap 0
 
 # The acceptance GUI uses the same resident CRT and fixed heap as the C shell.
-PPC_GUI_SRC := $(wildcard userland/lib/gfx/*.c) $(wildcard userland/lib/gfx/draw/*.c) $(wildcard userland/lib/gfx/text/*.c) $(wildcard userland/lib/cfg/*.c) lib/utf8.c
+PPC_GUI_SRC := \
+	$(wildcard userland/lib/gfx/*.c) \
+	$(wildcard userland/lib/gfx/draw/*.c) \
+	$(wildcard userland/lib/gfx/text/*.c) \
+	$(wildcard userland/lib/cfg/*.c) \
+	lib/utf8.c
 PPC_GUI_OBJ := $(addprefix $(PPC_RES_DIR)/,$(PPC_GUI_SRC:.c=.o))
 $(PPC_GUI_OBJ): $(PPC_RES_DIR)/%.o: %.c build/ppc-user.mk $(SDK_KAPI_HDR)
 	@mkdir -p $(@D)
@@ -327,7 +407,26 @@ PPC_SH_MUT_FILE ?=
 PPC_SH_RUNTIME_SRC ?= userland/ppc/sh/newlib_runtime.c
 PPC_SH_RT := $(addprefix $(PPC_SH_DIR)/,runtime.o)
 PPC_SH_PROFILE ?= userland/ppc/sh/profile.h
-PPC_SH_FLAGS := -Iplatform/powermac -Isys/platform/powermac -include $(PPC_SH_PROFILE) $(PPC_USER_FLAGS) -I. -Iinclude -Isys/include -Isys/hal/time -Isys/hal/gfx -Isys/hal/input -Isys/platform/pc98 -Isys/hal/sound -Isys/arch/x86 -Isdk/include -Iuserland/lib -Iuserland/shell -Iuserland/lib/filer -Iuserland/lib/gfx -Idrivers
+PPC_SH_FLAGS := \
+	-Iplatform/powermac \
+	-Isys/platform/powermac \
+	-include $(PPC_SH_PROFILE) \
+	$(PPC_USER_FLAGS) \
+	-I. \
+	-Iinclude \
+	-Isys/include \
+	-Isys/hal/time \
+	-Isys/hal/gfx \
+	-Isys/hal/input \
+	-Isys/platform/pc98 \
+	-Isys/hal/sound \
+	-Isys/arch/x86 \
+	-Isdk/include \
+	-Iuserland/lib \
+	-Iuserland/shell \
+	-Iuserland/lib/filer \
+	-Iuserland/lib/gfx \
+	-Idrivers
 
 $(PPC_RES_DIR)/userland/shell/ui.o $(PPC_SH_DIR)/shell/ui.o: userland/lib/input/libos32input_policy.h userland/lib/input/libos32input_prompt.h sys/platform/powermac/platform_input_caps.h
 $(PPC_RES_DIR)/userland/shell/main.o $(PPC_SH_DIR)/shell/main.o: userland/shell/sh_exec.inc userland/shell/sh_policy.inc userland/lib/input/libos32input_policy.h
