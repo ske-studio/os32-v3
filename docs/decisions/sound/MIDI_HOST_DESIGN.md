@@ -1,13 +1,13 @@
 # SYNTH L4　Host Services からホストの FluidSynth を鳴らす
 > 状態: 確定 (2026-12-16、U71・U72 の直し)
-> 段 D は確定。後続 E は設計の欠けを整理する段階。
+> PC-98 は段 D、PowerMac は段 E3b まで実装済み。確認範囲は段 E の表を参照。
 
 ## ユーザー決定
 - L4 だけを実装し、L7 は作らない。OS32 は MIDI バイト列を運び、ソフトウェア MIDI 音源を実装しない。
 - 時刻指定は即時だけとする。
 - ホスト側は WSL または Ubuntu の supervisor の下で動かす。
 - ホストの FluidSynth に標準入出力の対話シェル経由で発音を指示する（ユーザー決定 2026-12-14）。PortMidi は使わない。
-- 今回の提供は PC-98。PowerMac は後続の段 E で提供する。
+- PC-98 に続き、段 E で PowerMac の HDD を対象に加える。
 - pc98emu と実機の接続相手の Ubuntu ノートには、どちらにも FluidSynth が導入済み。
 
 確定時の main は 4c35601d8。§1 以下のソース参照は第3稿の照合基点 7b42c39d26c92624f6dd82a796d92e78e7a70877 による。
@@ -141,7 +141,7 @@ S=userland/lib/snd、H=sdk/include/os32、T=tests/sound、F=tests/support/fixtur
 |C|T/midi_host.py、T/midi_api.py、T/midi_abi.py、T/midi_link.py、F/host.c、F/api.c、F/link.c（新）|host32、包装互換、実 link 往復|
 |D|既存の supervisor ログ、Pulse 照会、診断画面|§9 の手動記録。採取スクリプトの新設なし|
 |D・後続 E|tests/registry.toml の現行 B 登録|host_agent_midi → T/host_agent_midi.py、midi_tcp → T/midi_tcp.py。上記と §8 の _test.py は旧名|
-|後続 E|後続 E 節の設計の欠け|実装ファイルと登録は設計後に決める|
+|後続 E|PowerMac の共有像・exec・診断|段 E の表と [SDK 契約](../../design/userland/lib/snd/midi.md) を参照|
 |A〜C（履歴）|tests/registry.toml|spec、入力、新規検査と変異、隔離配置|
 |確定後|§1の TASK、AV、台帳、docs/design/tools/host_services.md、docs/design/userland/lib/snd/midi.md|決定・段表、通信仕様、SDK 契約と受入根拠|
 |D の台帳|docs/tasks/DEFERRED_TESTS.md の SYNTH-L4|通常の終了・消音・所有の回収・不在表示|
@@ -175,7 +175,7 @@ D は成立済みの A〜C の記録を使い、E を待たずに進める。
 |midi_abi|基点保存の旧 SDK＋新像、新 SDK＋旧像（新口全て NOSYS）、新同士を各別プロセスで実ロード。包装は32欄のみ|予約戻り値変更、旧口番号変更|
 |midi_link|下記の同一走行で発音1回、owner 終了で消音1回|NO_SLOT 業務応答化、rid変更、全 RELEASE で消音、OPEN 回収削除|
 |D（NP21/W）|§9 の通常演奏、消音・回収、不在時表示を手動で確認|なし|
-|後続 E（PowerMac）|§9 相当の手動受入は後続 E 節の設計後に具体化|なし|
+|後続 E（PowerMac）|製品 HDD と試験 HDD の区別は段 E の表を参照|実音源は未確認|
 F/link.c は sys/net/link.c と link_notify.c を host32 で実リンク。NIC をパイプ経由で実 HostAgent.handle/tick＋偽子に接続し双方の時刻を進める。
 別走行で ALIVE と他通信を通し OPEN RELEASE だけ初回破棄→再送で回収、初回＋再送5回破棄→新 epoch の CONFIRM で旧台帳破棄前に回収。各消音1回、遅着した旧 RELEASE で新音中断0。変異は再送抑止と CONFIRM 時回収削除。
 通常 owner 終了は sys/net/link_host_api.inc（link_free_handle） の20 tick 間隔、sys/net/link.c（link_timers） の上限5で再同期開始まで初送から標準120 tick。
@@ -188,21 +188,31 @@ D・E の実装時は §9 の手動受入と別に、新規・変更ファイル
 - NP21/W は同一候補の test タグ入り HDD NHD（userland/deploy.yaml（test タグ））、共有像と /usr/bin/sndl_test.bin、snd.fm=none。WSL supervisor の np21w backend、frame-endpoint 127.0.0.1:8026 に NP2NETSOCK から接続。設定、版、像 hash と音量を保存。
 - 引数なしは S16LE の左右複製を照合して `sndl_test PASS` を表示する。両機種とも正常終了は 0、usage・不在・数値 FAIL は 1。MIDI 診断は文字列が正確に `midi 0` または `midi 0 MODE` の場合だけ受理し、MODE は close（省略時も同じ）、reset、exit、stop、fault のいずれか。欠落、0 以外の表記、未知の mode、余分な引数は Host Services を呼ぶ前に `usage: sndl_test midi 0 [close|reset|exit|stop|fault]` を表示し非成功で戻る。
 - 不在試験は共有像と診断を載せたまま supervisor を `"midi": false` で起動し、Link 接続後に `sndl_test midi 0` を実行。count の 0 では判別せず、最初の `sndl_midi_open(0, &h)` が OS32_ERR_NOSYS の時だけ `MIDI 0 unavailable (Host MIDI)`、他の負値（後続操作を含む）は数値の失敗コードを表示し、ともに非成功で終了する。以下の演奏は MIDI 有効で行う。
-- 既定の close で CC0/32 → program 16、A4 と和音、running status、ペダル保持、bend を実送する。発音は段 A と同じく対象の Pulse 稼働ストリームと FluidSynth のシェル応答で判定する。聴取は受入条件に含めず、必要時だけユーザーに個別に依頼する。
+- 既定の close で CC0/32 → program 16、A4 と和音、running status、ペダル保持、bend を実送する。発音は段 A と同じく対象の Pulse 稼働ストリームと FluidSynth のシェル応答で判定する。ユーザー決定により MIDI の聴取は行わない。
 - 同じ走行の開始から再取得・再発音まで、画面と supervisor ログを操作順に保存する。OPEN 成功ごとに診断が `MIDI 0 OPEN` を出す。発音ごとに stream の世代・子 PID・出力先を控え、同じ Pulse 環境で pactl の既定 sink、sinks、sink-inputs を照会し、子 PID と出力先が一致する非休止ストリームが一つあることとその ID を記録する（tools/host_midi_synth.py の pulse_stream）。発音・消音とも stdout のコマンド復唱から対応する echo 終端の正常応答までを保存する。
 - 各 mode は OPEN 成功 → 発音バッチ完了 → noteoff を送らず音を保持 → 下記操作 → §6 の消音バッチ完了の順で確認する。所有を外す場合は `mute confirmed` も確認し、シェル復帰と消音完了の両方を待って次の `sndl_test midi 0` の OPEN 成功 → 発音バッチ完了を記録する。再取得確認用の演奏は close で終える。
 - close は明示的に閉じ、exit は閉じずに return。reset は消音バッチ完了（mute confirmed は不要）→ 同じ h で再発音完了 → close → 消音完了。通常完了の表示は `MIDI 0 PASS`。exit の回収は復帰後の記録まで含めて判定する。
 - stop は発音後に sys_yield の入力待ちループに入り、初回 yield から戻った時に一度だけ `MIDI 0 WAIT` を出す。印を確認してゲストへ CTRL+STOP を送り、シェル復帰直後の `$?` が 130 であることを記録する。fault は両機種とも発音後に `MIDI 0 raising fault` を表示する。段 D の画面照合もこの予告を使う。PC-98 は #DE（`divl` によるゼロ除算）、PowerMac は DSI（main 先頭の読取専用頁への書込み）を起こし、シェル復帰直後の `$?` が 139 であることを記録する。両方とも終了の契機とシェルへの復帰を画面に残し、PASS 表示を求めず外部記録で判定する。
 
-## 後続 E　PowerMac の設計の欠け
-D 時点の対応表は「Host MIDI 利用不可（sndl 共有像・SDK 未提供）」。以下を別途設計してから E を実装に出す。右欄は推奨案。
-|決めること|推奨と確認先|
-|---|---|
-|共有像の形式、ヘッダと関数表それぞれのバイト順、呼出規約|build/os32snd.mk と tools/mkshlib.py の i386・LE 前提を洗い出し、x86 と表番号を共用できる PPC 用包装を検討。§3 の通信の LE とは分ける|
-|PPC32 と音声依存の許可条件|stub の __os32_snd_dependency を拒否する sdk/mkos32x.py の main と os32x_layout_check（sys/kern/exec/os32x_hdr.c）の条件を対で見直し、対応可能な組合せを決める|
-|exec の取得、配置、解放、製品構成の shlib フック|x86 の exec_sound_acquire の経路を基に、PPC の配置先・表参照・終了時の解放を確認し、build/sources/hooks.mk と sys/conf/images/powermac.mk で共用範囲を決める|
-|PPC アプリのビルドと製品媒体への収録|build/ppc-user.mk と build/ppc-install-boot.mk から SDK stub、診断、共有像の依存と収録先を追い、製品媒体からの起動確認を設計する|
-|機種別の手動受入|PC-98 と PowerMac の列で候補媒体、Link の接続、STOP キー、例外の起こし方を対照する。§9 に対し USB の Ctrl+Pause と userland/ppc/fault.c を候補に、コマンド・引数・既定値・表示・不在条件・復帰の期待を共通にする案を推奨|
+## 段 E　PowerMac の対象媒体と確認範囲
+
+以下の表は各段の実装時の検査結果を示す。
+
+|段と検査|対象|確認したこと|
+|---|---|---|
+|E1　ppc_sndl_image|ツリー内 USER の stub と共有像|依存印・世代刻印、LE の外包み、BE の音表 32 欄、ELF の .bss とゼロ補完長|
+|E2a・E2b　ppc_sndl_exec|QEMU 7450 の試験用 ext2 HDD|初回取得と再使用、私有頁の初期化・回収、非依存時の写像なし、原本・私有頁の確保失敗後の再起動|
+|E3a　ppc_sndl_product|製品 HDD 用 MINIMAL.PKG|/sys/lib/libos32snd.shlib と /usr/bin/sndl_test.bin の収録と更新時の内容一致|
+|E3b　ppc_sndl_host|QEMU 7450 の試験 HDD、パイプ接続の HostAgent と偽音源|誤引数で要求なし、不在表示、exit 後の再取得、PROBE・OPEN・SEND・RELEASE の通信|
+
+E3a・E3b を含む候補 int-1216f（main 49a8c6778）は CI 成功後、2026-12-16 に pc98emu の受入 req313 で ACCEPTED。
+週次検査の変更対象は ppc_sndl_host・ppc_sndl_product を含む 39/39 行が PASS。
+
+製品媒体からの新規導入は tests/support/ppc_hdd_install.py の install_disk を使う。
+導入後の HDD 単独起動と引数なし sndl_test の終了値 0 は週次 ppc_hdd_install_7450 の確認項目で、ここでは未確認。
+§9 の手動手順では PC-98 の test 入り HDD NHD・NP2NETSOCK・CTRL+STOP・#DE に対し、
+PowerMac は導入済み ext2 HDD・sungem 経由の Link・USB Ctrl+Pause・RO 書込みによる DSI を使う。
+この経路の stop・fault と実音源での発音・消音は未確認。
 
 ## 10　決定事項と受入条件
 1. FluidSynth は標準入出力でつなぐ（ユーザー決定 2026-12-14）。WSL・Ubuntu とも§5 の起動案で段 A を確認する。公開待受への自動切替なし。

@@ -464,7 +464,7 @@ SDK の `<os32/sndl.h>` を読み、`-los32sndl` をリンクする。スタブ�
 | 音 | SND（0x0080） | 2 |
 | GUI と音 | SND と WITH_GUI（0x0100） | 2 |
 
-音の最初の要求で exec は `/sys/lib/libos32snd.shlib` を読む。音枠は `0x80080000` から `0x80100000` の直前まで。ロード済み GUI が 128 頁を超える場合は音のファイルを開く前に拒否する。GUI 単独では従来どおり 256 頁まで使用できる。音の RO 原本は常駐し、data/BSS は利用する AS ごとに複製する。exec は原本公開後の空き頁を確認してから起動 ID を予約する。PowerPC は音依存を入口前に拒否する。
+音の最初の要求で exec は `/sys/lib/libos32snd.shlib` を読む。音枠は `0x80080000` から `0x80100000` の直前まで。ロード済み GUI が 128 頁を超える場合は音のファイルを開く前に拒否する。GUI 単独では従来どおり 256 頁まで使用できる。音の RO 原本は常駐し、data/BSS は利用する AS ごとに複製する。exec は原本公開後の空き頁を確認してから起動 ID を予約する。PowerMac は RING3 の音依存に対応し、GUI 共有依存との併記を拒否する（[SNDL_LOAD_DESIGN](SNDL_LOAD_DESIGN.md)）。
 
 音表 v1 の番号 0〜7 は voice の new、submit、set、play、stop、reset、delete、done、8 は init、9 は render。`sndl_render(pcm, frames, rate)` は 1〜1024 frame を指定レートのステレオ s16le として呼び手のバッファへ書く。この経路の完了はメモリへの描画完了を表す。`sndl_test` はモノラルの正負 2 サンプルから左右 4 サンプルを照合する。装置への転送と実再生位置は §7-1・§7-3 の対象。
 
@@ -748,7 +748,7 @@ u32 snd2_fmq_drain(SND2_FmQ *q, SND2_FmEv *out, u32 max);
 | L1 | userland/lib/snd/mix.c (voice の表・16.16・dB 表・飽和の足し算・stop/reset/delete) | — | voice の表 | 380 | IL | 照らし直し |
 | L2 | userland/lib/snd/fmvoice.c (コアの FFI の adapter・§7-4 の時刻・samples の読み・read/status) | lib/os32_opna | — | 300 | IL | 照らし直し・コア段 D |
 | L3 | userland/lib/snd/pump.c (scratch の再送・初回の start・完了の対応 §7-3・close) | L1・L2・snd2_stream_* | 完了の表 | 280 | IL | IS |
-| L4 | Host MIDI (MIDI_HOST_DESIGN §7) | Host Services | owner と消音 | 再見積 | IL | 段 A から |
+| L4 | Host MIDI (MIDI_HOST_DESIGN §7) | Host Services | owner と消音 | E3b まで実装 | IL | PowerMac の製品 HDD 用パッケージと偽音源での確認は [段 E](MIDI_HOST_DESIGN.md) |
 | L5 | build/os32snd.mk・sdk の Rust の静的ライブラリの target (SYNTH の段 D の置き換え)。C の規則は profile の char/enum の旗と `\| $(ABI_CONTRACT_ORDER)` を持ち、`check-type-contract` を受入に (末尾の追記) | — | — | 120 | IL | 照らし直し |
 | Q1 | sound/hal/snd2_fmq.c (V86 の FM の溜め場、seq) | — | 溜め場 | 90 | IL | AV0 |
 | R0a | §7-6 の表の KAPI の行: kapi.json の retired・sdk/gen_kapi.py の retired の body・生成物 | — | — | 80 | IA | AV0 と同じ版上げ |

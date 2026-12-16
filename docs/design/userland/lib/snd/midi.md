@@ -1,6 +1,6 @@
 # Host MIDI の同期 API
 
-[確定設計](../../../../decisions/sound/MIDI_HOST_DESIGN.md) §2〜4、§6、§8 に従う。PC-98 の共有音源表で装置 0 を扱う。PowerMac での提供と実音の判定は別段。
+[確定設計](../../../../decisions/sound/MIDI_HOST_DESIGN.md) §2〜4、§6、§8 に従う。PC-98 と PowerMac の共有音源表で装置 0 を扱う。PowerMac の ppc_sndl_host は偽音源で確認する。
 
 ## midi_host
 
@@ -36,7 +36,7 @@ protocol は現行値、32 欄は SDK 順の命令番地とする。予約入口
 先頭頁を含む RO と頁境界からの data・ゼロ補完の長さを ELF・raw と照合する。
 map と入力記録で libc の採用メンバーと実パス、刻印対象の divdi3.o を確認し、
 libgcc を含めない。protocol だけの LE 化と MIDI open・close の交換をそれぞれ検出する。
-この段では配布 SDK と製品媒体への収録は行わない。
+PPC 用の配布 SDK は提供しない。製品 HDD 用の収録は ppc_sndl_product で確認する。
 
 ## ppc_sndl_exec
 

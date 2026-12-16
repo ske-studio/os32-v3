@@ -144,10 +144,10 @@ L1 で build/targets/x86-pc98.mk の標準 PC-9821 構成（標準4面、640×20
 
 |段|作業と受入|
 |---|---|
-|M2c-6/7 前|ade3cf7bd の hwscroll_probe・dispprb と gfx_vram.c、gfx_scroll.c、splash_raster.c から入力配列、期待ページ、I/O 順と色を試験データに固定。旧94の前回分も含める。PM が取得する旧像の実行記録は機種・モード別に別保存し、ソースからの期待を観測値に数えない|
-|L1（M2c-7・詳細4〜7 受入後）|HAL と停止処理 → 末尾 KAPI・両 CPU の生成物 → lib の順。機能版は直前＋1、ABI 世代維持。build/sdk.mk で C89 公開ヘッダと x86 専用 archive を SDK に配布。旧公開名・旧型への依存を避け、再生上限・表型は内部共有定義へ分離し、公開済み GFX_RasterPalTable のサイズ・各フィールドの配置は維持。[HW1] の旧提示名を通常 GX と専用 HAL の提示入口に更新。両機種 make clean → make all|
+|M2c-6/7 前の旧経路（未採取）|hwscroll_probe は `63acaa840^`、dispprb は `2c66b5748^` を使う。それぞれの版の診断と gfx_vram.c、gfx_scroll.c、splash_raster.c から入力配列、期待ページ、I/O 順と色を試験データに固定。旧94の前回分も含める。旧像の実行記録も未採取。PM が各版の記録を機種・モード別に別保存し、ソースからの期待を観測値に数えない|
+|L1（M2c-7 と詳細4〜6 のゲスト受入の後）|HAL と停止処理 → 末尾 KAPI・両 CPU の生成物 → lib の順。機能版は直前＋1、ABI 世代維持。build/sdk.mk で C89 公開ヘッダと x86 専用 archive を SDK に配布。旧公開名・旧型への依存を避け、再生上限・表型は内部共有定義へ分離し、公開済み GFX_RasterPalTable のサイズ・各フィールドの配置は維持。[HW1] の旧提示名を通常 GX と専用 HAL の提示入口に更新。両機種 make clean → make all|
 |L2|userland/system/gfxdiag.c に共通の gfxdiag legacy を追加。build/programs.mk の gfxdiag には gfxdiag_legacy.o と専用 lib を接続し、build/ppc-user.mk の gfxdiag.elf に NOSYS 提供者の .o を依存追加し実リンクの filter %.o に通す。build/targets/ppc-powermac.mk の KB_GFXDIAG_BIN は像への投入先。main は通常の GX 取得前に legacy を分岐し、PowerMac は取得せず NOSYS、PC-98 は GX 取得成功後なら非対応・失敗時も close してから共通表示。通常の hwscroll_probe・dispprb・WM・tilemap は D8 の共通 GX 移植を維持。両機種を再ビルドし PM が両ゲストに配備、同じコマンドを実行|
-|R1-1|L2 合格を追加。GFX2-TRI-SELECT-CLOSE、旧23名の参照ゼロ、両ゲスト配備を維持|
+|R1-1|着手までに L2 に合格し、詳細7（D7a・D7b）の受入を終える。旧23名の参照ゼロ、両ゲスト配備を維持|
 |R1-2|D8 §2.6・§4〜6 の承認済み破断として23位置を予約化。直前の機能版＋1、ABI 世代4→5、KAPI-Break: の記録を同一コミットにまとめる。PC-98 の shlib と loader を同期し、両機種 make clean → make all、両 CPU の KAPI 再生成を反映し GUI・音源を含む全 shlib と全 OS32X を再構築。旧23件の NOSYS と新設口を別検査|
 |R1-3|L1・L2 込みの候補から参照一覧を再生成し旧 archive・ASM・ヘッダを削除。起動・OSRI・新提供者の内部処理を残し、両像の map で旧依存ゼロと専用 lib のリンク先を確認|
 |R1-4|raw 親枝を削除し、専用状態から binding 付き WM への復帰を追加検査|

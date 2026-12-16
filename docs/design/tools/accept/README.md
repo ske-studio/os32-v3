@@ -28,8 +28,9 @@ rshell_recover の open_port/exchange を使い、受信を底の raw へ記録�
 [詳細5 §5](../../../decisions/gui/GFX_LIB2_D5_DESIGN.md) の画面受入は取り込み後に PM が行う。
 5f-ゲストで `gxlayer` を収録した M2 以後の像を使う。5f-3 の像だけでは実行できない。
 5f-ゲストの後、PowerMac で `gxlayer 30` を起動する受入像は、通常は空の `KB_ROOT_BINS` に `gxlayer` を加えて組む（`build/targets/ppc-powermac.mk`）。
-PC-98 は NP21/W で標準4面・PEGC・Cirrus、対応する実機で Trident・GeForce、
+PC-98 は NP21/W で標準4面・PEGC・Cirrus、
 PowerMac は QEMU の of_fb を選び、起動ログで実際の提供者を確かめる。
+Trident・GeForce の実機確認は受入に含めない。
 提供者が違う回は未確認と記録する。像の SHA、提供者、mode、各点の画面と終了ログを組にして残す。
 
 1. CUI から `gxlayer 30` を起動する。head 0 の画面を各点で採取し、30 秒以内に `n` で次へ進む。
@@ -50,8 +51,6 @@ PC-98 は `/etc/system.cfg` に `GUI=0` と下表の設定を別行で書き、�
 | 標準4面 | GFX=pc98 | pc98-planar |
 | PEGC | GFX=pegc | pegc-256 |
 | Cirrus | GFX=cirrus | cirrus-gd54xx |
-| Trident | GFX=trident | trident |
-| GeForce | GFX=geforce | geforce |
 
 PowerMac は of_fb 固定で、PC-98 の GFX 指定は不要。
 
