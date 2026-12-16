@@ -39,7 +39,7 @@
 
 ## 8. 見張りと定期の確認
 - 終わりの見張りは `~/os32-tmp/bin/watch_any.sh` (名前の一覧なし) を run_in_background で。
-- 30 分ごとの確認は cron の文面どおり。決め事が PM_PENDING か正典にあるかも見る。
+- 30 分ごとの確認は [PM_ENV §6](PM_ENV.md#6-pm-の定期の確認-30-分ごと) の手順で。決め事が PM_PENDING か正典にあるかも見る。
 
 ## 9. 作業ごとに Skill として呼ぶ (grep でなく)
 - 候補を出す = os32-land・os32-emu-remote、実装を頼む = os32-delegate、設計 = os32-design-rally。

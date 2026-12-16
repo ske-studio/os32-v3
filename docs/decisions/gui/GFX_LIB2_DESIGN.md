@@ -22,22 +22,22 @@
 
 ## A　公開 ABI
 
-PC-9821 と PowerMac G4 は ILP32、native endian、C ABI。公開 C ヘッダは GNU89、Rust は extern "C" と repr(C)。W は unsigned long/u32、I は int/i32。const 入力は *const、出力は *mut。sdk/kapi.json を正典とし、基点の末尾353に続く K0 の機能版は98、容量384。
+PC-9821 と PowerMac G4 は ILP32、native endian、C ABI。公開 C ヘッダは GNU89、Rust は extern "C" と repr(C)。W は unsigned long/u32、I は int/i32。const 入力は *const、出力は *mut。sdk/kapi.json を正典とし、 K0 の機能版は98、容量384。
 
-|slot|署名（戻り I）|公開契約|
-|---|---|---|
-|354|gfx2_display_enter(W mode,W *adapter,W *gen)|out 各4B、相互非重複、成功時だけ公開。|
-|355|gfx2_display_leave(W adapter)|out なし。各口で呼出者を解決。|
-|356|gfx2_palette_get(W a,W first,W count,W *rgb)|out len=count,unit=4。count=0,first=0,NULL は有効色数。|
-|357|gfx2_session_info(W a,GFX2_SessionInfo *out)|out 32B。順に W owner_app,adapter_gen,display_fmt,transfer_fmt,colors,lease_mask,lease_first,lease_count。offset 0,4,8,12,16,20,24,28。adapter が登録済みなら成功し、LOST の間も読める。呼び手は照合しない。owner_app は画面の owner、adapter_gen は今の世代、display_fmt は head 0 の今の mode の fmt（専有4面は 0）。出所は、head 0 の今の mode の欄が非 0 ならその mode の fmt（既存の mode_find）、0 なら既存の sys/include/gfx_hal.h（gfx_backend_mode）が返す mode の format（選択中の mode が無い提供者では、この関数は今のとおり既定の mode を返す）。transfer_fmt は rows の形式で、display_fmt が 0 か INDEX8 なら INDEX8、ほかは display_fmt。colors と lease の 3 欄は display_fmt から定数で返す（0 は 16 と 0xFF7E/0/0、INDEX8 は 256 と 0/16/240、ほかは全部 0）。これが色の N と貸せる範囲の出所で、K1c-確定の session_palette.c は 357 でこの値を読む（別の表には結ばない。詳細1 §2.4、詳細2 §2.6）。K1c の間の packed は上の定数のまま。head をまたぐ規則（head 0 が TrueColor でも head 1 が INDEX8 なら colors=256・lease 0/16/240）は K1b-核から（詳細2 §2.6・§4）。adapter が LOST の間は、owner_app と adapter_gen だけを埋め、残りの 6 欄は 0（解除された部品の v1 を読まない）。adapter が OK でも mode の出所が無い時（head 0 の今の mode の欄が 0 で gfx_backend_mode も NULL を返す時と、欄が非 0 でも mode_find が該当なしの時。どちらも mode の表を空にした提供者だけで、of_fb の子の leave が表示を止めてから親の復帰までの間）は、同じく owner_app と adapter_gen だけを埋めて 6 欄 0 で成功する。最後の mode を控える欄は足さない。今は NOSYS の予約で、実体は K1c-登録が入れる（詳細1 §4）。|
-|358|osri_show(const char *path,W duration_ms)|slot 257 同様 path は in.target=true、target=kapi_osri_show。|
-|359|gfx2_extended(W a,W gen,const GFX2_ExtHeader *cmd)|新設 GFX2_ExtHeader（C/Rust 共通）は W code,bytes の8B、in size=8。code@0、bytes@4。payload は各詳細票。|
-|360|gfx2_ext_caps(W a,W gen,W code,GFX2_ExtCaps *out)|out 16B、W hw,now_hw,now_sw,exact。offset 0,4,8,12、各0/1。hw は当該装置で証拠あり、now は現在の提供経路の存在、exact は公開の厳密結果を提供可。個々の面での発行可否は別途判定。|
-|361|gfx2_check_actual(W a,W gen,const GFX2_Op *op,W *how)|in 80B/out 4B。実 sid・owner・pool・範囲・alias を submit と同じ planner で解決する読み取り専用照会。割当・発行・fence・dirty の変更なし。how を書くのは 0 を返す時だけで、負 rc では出力に触れない。|
-|362|gfx2_present_draw(W a,W head,i16 x,i16 y,u16 w,u16 h)|引数は gfx2_present と同型。所有者の有効 grant で、現 DRAW の dirty を現 front へ同期確定。入口は既存の context を owner の照合つきで通す（raw の gfx2_present は owner を照合しない。詳細1 §2.3 の手順 1）。|
-|363|gfx2_surface_free_ref(W a,W alloc_ag,W sid,W sg,W *gone)|USER 専用、out 4 B。K0a の版98で予約し4aまでは NOSYS・out 不変。4a は受理時に 0/gone=1、消滅は STALE/1、生存する所属・世代違いは STALE/0、他 owner は BUSY/0。出力範囲は回収前に検証。|
+|署名（戻り I）|公開契約|
+|---|---|
+|gfx2_display_enter(W mode,W *adapter,W *gen)|out 各4B、相互非重複、成功時だけ公開。|
+|gfx2_display_leave(W adapter)|out なし。各口で呼出者を解決。|
+|gfx2_palette_get(W a,W first,W count,W *rgb)|out len=count,unit=4。count=0,first=0,NULL は有効色数。|
+|gfx2_session_info(W a,GFX2_SessionInfo *out)|out 32B。順に W owner_app,adapter_gen,display_fmt,transfer_fmt,colors,lease_mask,lease_first,lease_count。offset 0,4,8,12,16,20,24,28。adapter が登録済みなら成功し、LOST の間も読める。呼び手は照合しない。owner_app は画面の owner、adapter_gen は今の世代、display_fmt は head 0 の今の mode の fmt（専有4面は 0）。出所は、head 0 の今の mode の欄が非 0 ならその mode の fmt（既存の mode_find）、0 なら既存の sys/include/gfx_hal.h（gfx_backend_mode）が返す mode の format（選択中の mode が無い提供者では、この関数は今のとおり既定の mode を返す）。transfer_fmt は rows の形式で、display_fmt が 0 か INDEX8 なら INDEX8、ほかは display_fmt。colors と lease の 3 欄は display_fmt から定数で返す（0 は 16 と 0xFF7E/0/0、INDEX8 は 256 と 0/16/240、ほかは全部 0）。これが色の N と貸せる範囲の出所で、K1c-確定の session_palette.c は gfx2_session_info でこの値を読む（別の表には結ばない。詳細1 §2.4、詳細2 §2.6）。K1c の間の packed は上の定数のまま。head をまたぐ規則（head 0 が TrueColor でも head 1 が INDEX8 なら colors=256・lease 0/16/240）は K1b-核から（詳細2 §2.6・§4）。adapter が LOST の間は、owner_app と adapter_gen だけを埋め、残りの 6 欄は 0（解除された部品の v1 を読まない）。adapter が OK でも mode の出所が無い時（head 0 の今の mode の欄が 0 で gfx_backend_mode も NULL を返す時と、欄が非 0 でも mode_find が該当なしの時。どちらも mode の表を空にした提供者だけで、of_fb の子の leave が表示を止めてから親の復帰までの間）は、同じく owner_app と adapter_gen だけを埋めて 6 欄 0 で成功する。最後の mode を控える欄は足さない。今は NOSYS の予約で、実体は K1c-登録が入れる（詳細1 §4）。|
+|osri_show(const char *path,W duration_ms)|gfx_osri_show 同様 path は in.target=true、target=kapi_osri_show。|
+|gfx2_extended(W a,W gen,const GFX2_ExtHeader *cmd)|新設 GFX2_ExtHeader（C/Rust 共通）は W code,bytes の8B、in size=8。code@0、bytes@4。payload は各詳細票。|
+|gfx2_ext_caps(W a,W gen,W code,GFX2_ExtCaps *out)|out 16B、W hw,now_hw,now_sw,exact。offset 0,4,8,12、各0/1。hw は当該装置で証拠あり、now は現在の提供経路の存在、exact は公開の厳密結果を提供可。個々の面での発行可否は別途判定。|
+|gfx2_check_actual(W a,W gen,const GFX2_Op *op,W *how)|in 80B/out 4B。実 sid・owner・pool・範囲・alias を submit と同じ planner で解決する読み取り専用照会。割当・発行・fence・dirty の変更なし。how を書くのは 0 を返す時だけで、負 rc では出力に触れない。|
+|gfx2_present_draw(W a,W head,i16 x,i16 y,u16 w,u16 h)|引数は gfx2_present と同型。所有者の有効 grant で、現 DRAW の dirty を現 front へ同期確定。入口は既存の context を owner の照合つきで通す（raw の gfx2_present は owner を照合しない。詳細1 §2.3 の手順 1）。|
+|gfx2_surface_free_ref(W a,W alloc_ag,W sid,W sg,W *gone)|USER 専用、out 4 B。K0a の版98で予約し4aまでは NOSYS・out 不変。4a は受理時に 0/gone=1、消滅は STALE/1、生存する所属・世代違いは STALE/0、他 owner は BUSY/0。出力範囲は回収前に検証。|
 
-USER の呼出しは、本体の前に既存の生成 wrapper（sys/kapi/kapi_generated.c）を通る。wrapper は出力先の範囲（357 の out、361 の how、submit の done・fence、356 の rgb）と構造体の入力の範囲（361 の op 80 B、359 の cmd 8 B、submit の ops）を先に確かめ、外れていれば呼び手を kill する（戻らない。356 は count>256 の INVAL も wrapper が先、詳細1 §2.4）。上の表と各詳細・境目の表が書く rc の順は、wrapper を通った後の本体の順で、照合する所は HAL の直呼び（host の fixture）と WM の表の thunk。USER の不正な出力先は、本体の INVAL ではなく kill になる（今の動き。KAPI の宣言と wrapper は変えない）。op の中の data（HOSTDATA の入力、READBACK の出力先、SET_PATTERN の柄）の範囲は本体が確かめて INVAL。
+USER の呼出しは、本体の前に既存の生成 wrapper（sys/kapi/kapi_generated.c）を通る。wrapper は出力先の範囲（gfx2_session_info の out、gfx2_check_actual の how、submit の done・fence、gfx2_palette_get の rgb）と構造体の入力の範囲（gfx2_check_actual の op 80 B、gfx2_extended の cmd 8 B、submit の ops）を先に確かめ、外れていれば呼び手を kill する（戻らない。gfx2_palette_get は count>256 の INVAL も wrapper が先、詳細1 §2.4）。上の表と各詳細・境目の表が書く rc の順は、wrapper を通った後の本体の順で、照合する所は HAL の直呼び（host の fixture）と WM の表の thunk。USER の不正な出力先は、本体の INVAL ではなく kill になる（今の動き。KAPI の宣言と wrapper は変えない）。op の中の data（HOSTDATA の入力、READBACK の出力先、SET_PATTERN の柄）の範囲は本体が確かめて INVAL。
 
 SDK の描画口（slot なし）。put/mono は呼出しから戻るまでに入力を取り込み、get は同期する。GXRect は16B（x@0,y@4,w@8,h@12）、GXColor は8B（kind@0,value@4）。Rust も同じ opaque ハンドルと値渡し型を使う。
 ```c
@@ -181,4 +181,4 @@ run_native と rows は、戻った時に完了している。完了を待たな
 | A | INIT 以外の op ごとの版の照合 | INIT の 1 回。窓の持ち主は WM が 1 回照合する |
 
 ### 埋めた欠け
-- A・C（2026-12-06、K1c の洗い出し 35 件。詳細1 の同じ日の項目と同じ基準）: USER の呼出しは生成 wrapper が先で、不正な出力先は本体の INVAL ではなく kill（今の動き）。各文書の rc の順は本体の順。361 は負 rc で how を書かない。色表の「adapter に 1 つ」の実体はシステムに 1 配列の影。
+- A・C（2026-12-06、K1c の洗い出し 35 件。詳細1 の同じ日の項目と同じ基準）: USER の呼出しは生成 wrapper が先で、不正な出力先は本体の INVAL ではなく kill（今の動き）。各文書の rc の順は本体の順。gfx2_check_actual は負 rc で how を書かない。色表の「adapter に 1 つ」の実体はシステムに 1 配列の影。

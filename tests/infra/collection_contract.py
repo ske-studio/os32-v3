@@ -244,7 +244,7 @@ def verify_fixed_plans(rows, inventory):
     packed = {("gfx2_packed_core", "pc98"), ("gfx2_draw_backing", "pc98"),
               ("gfx2_draw_backing", "powermac"), ("gfx2_transfer_edges", "pc98"),
               ("gfx2_transfer_edges", "powermac")}
-    bind = {("gfx2_plan_actual", "pc98"), ("gfx2_pc98_bind", "pc98"), ("gfx2_pc98_pixels", "pc98"),
+    bind = {("pc98_legacy", "pc98"), ("gfx2_plan_actual", "pc98"), ("gfx2_pc98_bind", "pc98"), ("gfx2_pc98_pixels", "pc98"),
             ("gfx2_pc98_window", "pc98"), ("gfx2_pegc_draw", "pc98"), ("gfx2_cirrus_draw", "pc98"),
             ("gfx2_trident_draw", "pc98"), ("gfx2_trident_layer", "pc98"), ("gfx2_gf_display", "pc98"), ("gfx2_gf_route", "pc98")}
     H, P, T = "distribution", list(PPC), ["sh", "link-sh", "powermac"]
@@ -458,7 +458,7 @@ def verify_fixed_plans(rows, inventory):
             for block in blocks[1:]:
                 row, = tomllib.loads("[[check]]" + block)["check"]
                 if row["id"] in ("include_layers", "c_dialect", "link_layers", "gfx_provider_boundary",
-                                 "gfx2_session_switch", "gfx2_packed_core", "gfx2_draw_backing", "gfx2_transfer_edges", "gfx2_pc98_bind",
+                                 "gfx2_session_switch", "gfx2_packed_core", "gfx2_draw_backing", "gfx2_transfer_edges", "gfx2_pc98_bind", "pc98_legacy",
                                  "gfx2_plan_actual", "gfx2_pc98_pixels", "gfx2_pc98_window", "gfx2_pegc_draw", "gfx2_cirrus_draw",
                                  "gfx2_trident_draw", "gfx2_trident_layer", "gfx2_gf_display", "gfx2_gf_route", "gfx2_of_session", "gfx2_video_alloc",
                                  "gfx2_video_caps", "gfx2_video_sdk", "gfx2_sdk_golden", "gfx2_layer_base", "gfx2_overlay", "gfx2_cursor_layer", "gfx2_layer_completion"):

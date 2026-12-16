@@ -26,7 +26,7 @@
 | kdebug/kpeek_allow.c:12,55 | 現行木には GeForce の許可行と照合が残る。HW-BASIC と peek -m では撤去する。 |
 | sys/arch/x86/kdebug/kdebug_window.c (recover_window_hal_init()) | 共用窓・元 PTE 保存・PCD・必要時 RW・IF 保存復元。単回 len≤4096、最大2ページ、失敗時 cleanup。 |
 | sys/include/memmap.h (MEM_DEVICE_APERTURE_BASE) | 一時窓 VA は 0xFE000000。物理番地をそのままポインタへ変換しない。 |
-| sdk/kapi.json、sys/platform/pc98/kdebug/kpeek.c | KAPI slot 253 `kdebug_call` → ops slot 19 `dbg_call`。公開 KAPI の追加不要。 |
+| sdk/kapi.json、sys/platform/pc98/kdebug/kpeek.c | KAPI `kdebug_call` → ops slot 19 `dbg_call`。公開 KAPI の追加不要。 |
 | sys/platform/pc98/kdebug/kdebug_main.c | recovery_call が振分け、未知の通常 op は kpeek_call へ。HW op を独立分岐として追加。 |
 | userland/shell/cmd_pci.c | lspci は構成空間 read32 で復号、BAR サイズ測定なし。pcidump は既存観測に継続使用。 |
 | sys/dev/pci/pci.h | config #1、CF8/CFC 対を IF 保存で保護。write16 は W1C 回避のため32bit RMWで代用不可。 |

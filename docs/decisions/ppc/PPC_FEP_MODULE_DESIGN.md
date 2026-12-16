@@ -16,7 +16,7 @@
 4. ATA P2 の生 ATA 7 口は IDE 像だけであり、hdd_geom_info はそこでも absent。hdprep の前提は別途満たす。
 5. MACHCFG は root 初期化直後に /etc/machine.cfg を読んで確定する。FEP 起動時の再読込を設けない。
 6. KAPI v89 の ABI 世代 2、384 口、2 頁 trampoline を基準にする。
-7. KAPI v90 の slot 298–336 を含む現行表から生成し、IME は既存 slot の target だけを接続する。
+7. KAPI v90 の AV 39 口 を含む現行表から生成し、IME は既存 slot の target だけを接続する。
 8. 2026-11-22 の設計基点は入力 M5〜S4・7c の in2 と FEP 私有 ops v6。B-P の v5 指定はそれ以前の基点。現行の契約は [部品 schema の FEP 行](../../../tools/module_schema.py) を参照。
 9. C04 共通の debug_probe_snapshot と依存検査が main に入った。
 10. PPC の L2・kdebug 窓口は wip/ppc-c04-diag を含む wt/int-ppc-1122b の統合結果を待って使う。

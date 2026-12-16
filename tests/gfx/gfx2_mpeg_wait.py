@@ -1,4 +1,4 @@
-"""共有 plane の writer と reader を各1回待つ。raw 359 の予約を確認する。"""
+"""共有 plane の writer と reader を各1回待つ。raw gfx2_extended の予約を確認する。"""
 from pathlib import Path
 import sys
 

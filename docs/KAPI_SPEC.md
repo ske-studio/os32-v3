@@ -64,6 +64,7 @@ make programs
 3. 再生成して差分が意図した追加のみであることを確認する:
    ```bash
    python3 sdk/gen_kapi.py && python3 sdk/kapi_rust_gen.py
+   python3 -B tests/tools/kapi_sync.py --write-table
    git diff --stat
    ```
    生成対象: `sdk/include/os32/os32_kapi_generated.h` / `sdk/include/os32/os32_kapi_slots.h`
@@ -72,7 +73,7 @@ make programs
    `sys/kern/exec/exec_kapi_init.inc` / `sdk/rust/os32api/src/kapi_generated.rs`。
    登録検査 `kapi_sync` が生成物と kapi.json の一致を検査する。
 4. カーネル側に実体を実装する。
-5. 本仕様書のオフセット表を更新し、新APIに依存するプログラムの
+5. §3-5 の生成差分と §1 の版・件数を確認し、新APIに依存するプログラムの
    `build/app.conf` の要求バージョンを引き上げる。
 6. [ABI] に従い `make clean` → `make all` を実行する。変更した API の試験と
    `python3 -B -m tests.infra.ci lint` を行い、担当別の検査は
@@ -88,6 +89,8 @@ make programs
 KAPI は append-only で版番号は単調増加。複数の計画が独立に「次版」を想定すると
 版番号だけが衝突する (関数スロットは末尾追記なので実体は衝突しない)。実装着手時に
 迷わないよう、**予約を下表で一元管理する。ここが版番号割り当ての正典。**
+
+表中のスロット番号とオフセットは各版の導入時点の記録。現行配置は §3-5 の関数表を参照する。
 
 | 版 | 状態 | 追加内容 | 出典 |
 |---|---|---|---|
@@ -207,22 +210,22 @@ COMMIT 失敗時は同じ owner と handle の予約が残っている場合に�
 処理中の I/O が残る場合は古い handle を失効させ、RECOVERING で新規予約を拒み、
 I/O 解放後の再試行で原本を復元する。管理 sector 以外の旧データは復元の対象外。
 
-`hd0_root_lba(out)`（v101、slot 365）は PC-98 のルートが hd0 の ext2 の時だけ、
+`hd0_root_lba(out)`（v101）は PC-98 のルートが hd0 の ext2 の時だけ、
 マウント時に確定した区画の開始 LBA（512 B 単位）を返す。成功は 0。
 区画表の再読や書込みは行わない。未マウント・別のルートは `OS32_ERR_NOMOUNT`、
 PowerMac は区画内の相対位置を使うため `OS32_ERR_NOSYS`。失敗時は出力を変更しない。
 
 ### 生ディスク書込みの授権 (KAPI-DISK-AUTH)
 
-`ide_write_sector` (slot 64) / `ide_write_sectors` (65) / `dev_blk_write` (157) /
-`ext2_format` (58) / `ext2_format_at` (230) は、授権のない
+`ide_write_sector` / `ide_write_sectors` / `dev_blk_write` /
+`ext2_format` / `ext2_format_at` は、授権のない
 呼出しを既存の失敗値 `-1` で拒否し、デバイスを呼ばない。公開の型・slot・版・
 OS32X flag は変えない。読み取りの契約は変わらない。
 `ext2_format` と `ext2_format_at` のドライブ指定は [v88 の drv](#ext2-loop-drv) を参照。
 wrap 内では授権をバッファ範囲検査より先に判定するため、無授権なら不正バッファでも kill せず `-1` を返す。
 `ide_write_sectors(drv, lba, 0, NULL)` は授権なしで `-1`、ありで `0` を返す
 問い合わせでもある。0 セクタ時は drv/lba によらずデバイスを呼ばない。
-`ide_flush(drv)`（v100、slot 364）も同じ授権を要し、無許可なら装置を呼ばず `-1` を返す。
+`ide_flush(drv)`（v100）も同じ授権を要し、無許可なら装置を呼ばず `-1` を返す。
 PC-98 は指定した IDE ドライブを IDENTIFY し、対応表示があれば ATA FLUSH CACHE を発行する。
 成功は 0。対応表示がなく発行を省いた場合だけ `IDE_ERR_NO_FLUSH`（-5）を返す。
 IDENTIFY の読出し失敗（`IDE_ERR_IDENTIFY`、-6）を含む他の負値は失敗として扱う。
@@ -368,157 +371,12 @@ CI が比較元を明示する。main 取り込み候補は直前の main の SH
 
 候補版の通常ビルドで KAPI 定義から公開スロット、表、C・Rust の宣言、CRT 実名・最低版・世代と配置刻印を生成し、そのビルドで得た成果物を使って候補の配布内容と照合する。独立した清浄ビルドによる再生成比較は main への取り込み候補だけで行う。本書の公開版・署名・順序・オフセット表も同じ定義に一致すること。対象 CPU の C・Rust の型として公開構造体の幅・整列・欄位置を確認し、その CPU の契約値と比べる。別 CPU の配置を流用しない。公開項目を増減・変更して比較基点と同じ版なら失敗する。公開定義に変化がない内部実装の修正には版上げを求めない。README や索引に数字を手で転記することは合格条件に含めない。
 
-## §4 KernelAPI 構造体レイアウト
+リポジトリ直下で `python3 -B tests/tools/kapi_sync.py --write-table` を実行すると、次の関数表だけを更新する。先頭の magic と version は各 4 バイト、関数ポインタも両 CPU で 4 バイト。固定配置のデータ欄は §4 の「データフィールド」を参照。
 
-### §4-0 データ欄の固定配置とヘッダ v3 (v63、票 TASK_KAPI_DATA_FIELDS)
-
-v62 まではデータ欄 (`sbrk_heap_limit` / `shm_base`) を関数表の**直後**に置いていたので、
-関数を 1 つ足すたびにオフセットが 4 バイト動き、旧バイナリが黙って別の値を読んでいた
-(v61 のアプリを v62 で走らせると malloc が全部 ENOMEM)。v63 から:
-
-| 項目 | 値 | 正典 |
-|---|---|---|
-| 関数表の容量 R | **384** スロット (`KAPI_FUNC_CAPACITY`) | `sdk/kapi.json` の `func_capacity` |
-| データ欄の先頭 | **0x608** = 8 + 4 × R (`KAPI_DATA_FIELDS_OFF`) | `sdk/gen_kapi.py` が生成 |
-| 予約スロット | 329 は旧口を予約したもので、実表の wrapper が `OS32_ERR_NOSYS` を返す。末尾の 367〜383 は実表が 0。ユーザー表のスタブから入ると dispatch が `slot >= KAPI_FUNC_COUNT` で拒否する。 | [実表の初期化](../sys/kern/exec/exec_kapi_init.inc)・[wrapper](../sys/kapi/kapi_generated.c)・[dispatch](../sys/kern/exec/exec_syscall.inc) |
-| ユーザー表の配置 | 第 1 頁に表 (0x000〜0x60f) と文字列 (0x610〜0x70f)。第 2 頁にスタブ (0x1000〜0x1bff) と sys_ls shim (0x1c00〜0x1cbf)。両頁とも USER/RO。 | `sys/kern/exec/ring3_str.h` |
-
-関数を足すときは `kapi_reserved[]` が 1 本減るだけで、データ欄は動かない。**関数数が R を
-超えたら `gen_kapi.py` が生成を拒否する** — そのときは次の R を決める票を起こす (目安は
-VERSIONS §2)。
-
-**OS32X ヘッダ v3** (48 バイト、`OS32Header`): v2 の末尾に `kapi_data_off` (0x2C) を足した。
-値は包装時ではなく**コードが実際に使った配置**から取る — crt0 (`sdk/crt/crt0_c.c`) と
-Rust の os32api が ELF の**非ロード**のセクション `.os32_kapi_layout` に
-`KAPI_DATA_FIELDS_OFF` を 1 語置き (`OS32_KAPI_LAYOUT_STAMP()`)、`sdk/mkos32x.py` /
-`tools/mkshlib.py` (共通モジュール `sdk/os32x_hdr.py`) がそれをヘッダへ写す。
-刻印が無い・食い違う ELF は生成で断る。v3 の `min_api_ver` は 63 未満なら 63 に上げる
-(v3 の照合を持たない旧カーネルが受け入れないように)。
-
-照合する側 (`sys/kern/exec/os32x_hdr.c` の `os32x_layout_check`): 実読込長 ≥ 48・`version` ≥ 3・
-`header_size` ≥ 48・`kapi_data_off` == `KAPI_DATA_FIELDS_OFF`。
-
-| 誰が | 違ったら |
-|---|---|
-| exec (アプリ) | `Error: rebuild required (KAPI data layout)` で起動しない |
-| 常駐シェル (`/sys/shell.bin`) | FDD の shell を試し、それも違えば `FATAL: shell.bin: rebuild required (KAPI data layout)` と作り直しの案内を出して停止 (走らせても malloc が壊れる) |
-| gshell | CUI shell へ落ちる (`gshell: rebuild required (KAPI data layout) -> CUI shell`) |
-| `sys/kern/mm/shlib.c` (`libos32gui.shlib`) | 載せない (GUI shlib 無効)。GUI を選んでいても CUI shell で起動する |
-| `libos32gui.shlib` 自身 | `os32gui_shlib_init` は `api->version < 63` (旧カーネル) なら `os32_init` の**前に** `OS32_ERR_VERSION` で返し、以後の全エクスポートは初期化成功フラグの門で失敗を返す |
-
-**作り直し忘れの検出**: crt の大域変数 `kapi` の実名は `os32_kapi_v89`
-(生成ヘッダの `#define kapi OS32_KAPI_CRT_SYMBOL`、`__KERNEL_BUILD__` では無効)。
-v62 以前にコンパイルしたオブジェクトは `kapi` を参照したままなので、新しい crt と
-リンクすると未定義参照で落ちる。名前は `sdk/kapi.json` の `crt_kapi_symbol` で、
-配置が変わるときにだけ変える。
-
-### T2c: OS32X v4 と生成する世代 (KAPI v69)
-
-v4 のヘッダは **60B**。v5 は 0x3c に code_size を加えた **64B**。v3 の先頭48Bを保ち、0x30 `kapi_abi_generation`、
-0x34 `memory_layout_generation`、0x38 `shlib_protocol` を加えた。
-上の v3 の緩い版照合は旧実装の説明で、現在は magic・version・header_size・
-KAPI配置・ABI世代・メモリ世代が完全一致、読込長64B以上、既知flagだけを要求する。
-shlibプロトコルは完全一致、非依存アプリだけ0。min_api_verは同じ世代内で機能版以下。
-`stack_size=0` は256KiB、明示値はページ切上げ・最低16KiB。signed overflow、
-帯の容量超過、argvフレームが収まらない要求を拒否する。
-
-4世代の現在値は [`sdk/kapi.json`](../sdk/kapi.json) の `generations`、
-KAPI の現在版は同ファイルの `version` を正典とする。shlib protocol は完全一致なので、
-protocol 1 の app と 2 の shlib、2 の app と 1 の shlib は両方向で入口前に拒否する。
-世代を変えるときも [ABI] の生成と [ABI] の `make clean` → `make all` を行う。
-`sdk/gen_kapi.py` は C (`os32_generations.h` / `os32_unit_stamp.h`)、
-Python (`os32_generations.py`)、NASM (`crt/generations.inc`)、リンカ契約、
-Rust (`generations.rs`) を生成する。生成物を手で変更しない。
-C はコンパイル時に `-include os32_unit_stamp.h`、asm は生成した note/ref、
-Rust は `RUSTC_WRAPPER=.../rustc_stamp.py` で crate/hash を LTO 前に検査する。
-`link_guard.py i386-elf-ld ...` は実際に選択された .o / archive member を照合し、
-`.inputs.json` を作る。包装器はその hash と最終ELFのnoteを照合する。
-世代非依存の newlib/libgcc は正確な toolchain パスを台帳に残す。
-配布 SDK の hello の Makefile に、このコンパイル・リンク規則の使用例がある。
-`make all` は `build/out/generations-manifest.json` に成果物群の build ID・4世代・
-hash・リンク入力を記録する。空の apps/game は除外と明記し、外部も再ビルド済みとはしない。
-
-### ヘッダ
-
-| Offset | フィールド | 説明 |
-|--------|-----------|------|
-| 0x00 | magic | 0x4B415049 ("KAPI") |
-| 0x04 | version | APIバージョン (現在値は [`sdk/kapi.json`](../sdk/kapi.json) の `version`) |
-
-### 公開 NUL 入力・可変引数の担当表 (X-1)
-
-`sdk/kapi.json` の全 `const char *` 入力と `...` を照合する。長さ付き 2 口は最下行に分け、出力専用 `char *` は含めない。`void *` の出力、callback/ctx、長さ付きバイト列も NUL 入力ではない。GUI の mailbox 内の文字列は GUI プロトコルの長さ・範囲契約で扱い、この表の直接 NUL 入力と区別する。ページ 0 の NP 化は T7。
-
-| 公開入口 (括弧内は複数の NUL 引数) | 担当・接続先 | 扱い |
-|---|---|---|
-| `kprintf` (fmt / `%s` / `...`) | T4b-8 表示群、`sys/kapi/kapi_print.c` → `kvprintf` | 今回 B1 接続。契約は [下記](#kprintf-の-cpl3-入力境界-t4b-8) |
-| `sys_unlink`, `sys_unlink_target`, `sys_same_file` (first/second), `sys_rename` (oldpath/newpath), `sys_mkdir`, `sys_rmdir`, `sys_chdir`, `sys_open`, `sys_stat`, `sys_redirect_fd` | T4b-8 パス群、生成 wrapper → VFS/redirect | B1 接続済み。保存 USER caller で全入力を写してから wrapper へ |
-| `sys_mount` (prefix/dev/fs), `sys_umount`, `sys_umount_checked`, `sys_is_mounted`, `vfs_devname` | T4b-8 マウント群、生成 wrapper → VFS | B1 接続済み。prefix/dev/fs の全入力を写してから副作用へ |
-| `path_set_drive`, `path_set_cwd`, `path_parse` | T4b-8 パス群、`lib/path.c` | B1 接続済み。validator/共有 cwd 更新より前にコピー |
-| `kcg_load_font`, `loop_attach`, `dev_blk_read`, `dev_blk_write`, `v86_disktest`, `v86_boot`, `v86_boot2` (path/second), `sys_switch_shell` | T4b-8 装置・起動パス群、各 target | B1 接続済み。`v86_boot2` の second=NULL の意味も維持 |
-| `exec_run`, `exec_start`, `launch_req` | T4b-8 コマンド群、`sys/kern/exec/exec.c`, `sys/kern/exec/launch.c` | B1 接続済み。コマンド全体を写してから起動/要求登録へ |
-| `serial_puts`, `shell_print_utf8`, `fm_play_mml`, `snd_bgm_play` | T4b-8 文字列出力・MML 群、各 target | B1 接続済み。出力/音源操作前にコピー、STOP/fault の所有者回収で staging を返す |
-| `sys_ls`, `sys_ls_window` | T2e の私的 ls shim / `sys/kern/exec/ring3_ls.c` | USER の旧 callback 入口は拒否。window/旧 shim は B1 コピーで 256B 内の NUL を必須とし、上限で補わない |
-| `sys_set_mtime` | `sys/kapi/kapi_sysinfo.c` | B1 range＋1B コピー済み。256B 上限、拒否時 VFS 呼出しなし。今回変更なし |
-| `db_open`, `db_open_existing`, `db_exec`, `db_prepare`, `db_prepare_only` | T4b-1 / `sys/kapi/kapi_db.c` | B1 コピー済み。DB path/SQL の既定上限・拒否時不変を維持 |
-| `ime_user_list` (prefix) | T5a-1 / `sys/kern/ime/ime.c` → `sys/kern/ime/ime_dict.c` | B2 接続。256B NUL、NULL/空 prefix は全件、1〜64件。無効引数/copy=-1、SQL=-4、正常のみ件数。kernel staging→finalize/leave→B1 copyout |
-| `ime_user_delete` (yomi/kanji) | T5a-1 / 同上 | B2 接続。各256Bを全コピー。yomi NULL/空=-1、kanji NULL/正常な空のみ同じ読みの全候補。copy失敗=-1、SQL=-2/-3、成功0 |
-| `ime_user_export` (path) | T5a-1 / 同上 | B2 接続。256B NUL、NULL/空/copy失敗=-1、拒否時create/truncate=0。SQL/I/O=-2〜-5、成功0 |
-| `font_source_open` (path) | T7b-b1 / `sys/kern/console/font_source.c` | B1 コピー済み。門 (CPL=3 の dispatch 中・caller owner 一致) の後に VFS_MAX_PATH の NUL を必須で写し、写せなければ kill + INVAL、拒否時 FD を開かない |
-| `gfx_osri_show` (path) | KAPI v80 / `sys/kapi/kapi_osri.c` → `sys/kern/gfx/osri/gfx_osri_view.c` | B1 コピー済み。VFS_MAX_PATH の NUL を 1 byte ずつ copy_caller_bytes で写し、帯の外・写せない USER は kill + INVAL、非終端・空は INVAL、拒否時はファイルを開かない |
-| `db_bind_text`, `host_open` | 長さ付き入力 (NUL 不要)、既存 DB/host facade | X-1 の NUL 群から除外。各 target の B1 range/copy 契約を維持 |
-
-T4b-8 の上記各群は host の境界・副作用前拒否・生ポインタ変異を検査する。ゲスト受入は PM が行う。入力上限と staging 寿命は [下記](#残る公開文字列の-cpl3-入力境界-t4b-8b)。FEP / ページ 0 を含む X-1 全体の閉鎖を意味しない。
-
-### kprintf の CPL3 入力境界 (T4b-8)
-
-公開スロット・宣言・64B の引数窓は従来どおり。CPL3 の int80 入口で B1 の保存 caller を使い、固定 2 語、format、書式が消費する引数語、非 NULL の `%s` をカーネル staging へコピーし、全成功後に出力する。未使用の引数語や NUL の次ページは読まない。format は NUL 込み 1024B、各 `%s` は NUL 込み 4096B、可変引数は 14 語まで (`sys/include/kapi_print.h`、既存 64B 窓から固定 8B を引いた値とビルド時照合)。上限ちょうどの NUL は成功、上限内未終端・欠落ページ・範囲外・引数窓超過・staging 確保失敗は出力せず、確保済み staging を返してから caller を fault-kill する。
-
-`%s` の NULL は従来どおり `(null)`。`%%` と末尾 `%` は引数を消費せず、未知指定子は従来どおり 1 語消費する。フラグ・幅・単一 `l` の解釈を renderer と共有し、通常の文字・UTF-8・属性変換を維持する。不完全な修飾子 (`%0` 等) は format の NUL で停止する。CPL0 の内部ログは直接 `kprintf` を呼び、USER コピーと割当を行わない。コピーした `%s` は出力完了後に全て解放する。全公開 NUL 入口の担当は[上の表](#公開-nul-入力可変引数の担当表-x-1)。
-
-### 残る公開文字列の CPL3 入力境界 (T4b-8b)
-
-[担当表](#公開-nul-入力可変引数の担当表-x-1) のパス・マウント・装置パス・起動コマンド・文字列出力/MML の各入口は、int80 → `sys/kapi/kapi_strings.c` で保存 USER caller の `copy_caller_bytes` / `copy_caller_cstr` を使う。固定引数の必要な語だけをコピーし、全 NUL 入力の staging が成功してから既存 wrapper を呼ぶ。複数入力の後方での失敗も、VFS の問い合わせ・validator・cwd/redirect/マウント表の更新・装置操作・起動・表示・音源操作より前に拒否する。CPL0 の内部呼出しは従来の直接 wrapper を使う。スロット・宣言・公開 ABI/配置世代は不変。
-
-| 入力 | NUL 込みの上限 |
-|---|---:|
-| パス・装置名・マウントの prefix/dev/fs・`path_*` | `VFS_MAX_PATH` (256B) |
-| `exec_run` / `exec_start` のコマンド | `KAPI_STRING_CAP` (4096B) |
-| `launch_req` のコマンド | `LAUNCH_CMDLINE_MAX` (256B) |
-| `serial_puts` / `shell_print_utf8` / `fm_play_mml` / `snd_bgm_play` | `KAPI_STRING_CAP` (4096B) |
-
-ページの最後または上限の最後の NUL は成功し、その次を読まない。欠落ページ・範囲外・上限内未終端・確保失敗は全 staging を返してから fault-kill する。`sys_ls_window` と旧 ls shim のパスも 256B 内の NUL を必須にし、上限で NUL を補わない。旧 `sys_ls` の USER callback 入口は引き続き拒否する。FEP は T5a-1、ページ 0 の NP 化は T7。
-
-VFS パスの NULL=cwd、`sys_redirect_fd` の NULL 拒否の戻り値、`sys_mount` の prefix/dev/fs と `sys_umount_checked` の prefix の NULL=`VFS_ERR_INVAL`、`dev_blk_write` の書込権限なしの `-1`、`loop_attach` / `sys_switch_shell` / `exec_start` / `launch_req` の NULL 拒否、V86 の NULL=ディスク無しと `v86_boot2` の second=NULL は、NULL をそのまま target に渡して保つ。NULL と非 NULL が混ざる場合も、非 NULL の全入力を写してから target を呼ぶ。通常の UTF-8・属性・MML・引数語は変更せず渡す。文字列のポインタを保持する target は既存の所有バッファへコピーする。staging は呼出し中だけ有効で、正常復帰・拒否で解放する。STOP/fault 等の非局所脱出では `exec_reclaim_resources` の先頭でその app ID の staging を回収する。親子の `exec_run` は別 ID の staging を使うため、子の回収で親のコマンドを返さない。1 呼出し最大 3 本、最大 4096B + allocator overhead (マウントは 3×256B)。
-
-### API関数 (自動生成 — os32_kapi_generated.h 準拠)
-
-> **`sys_getcwd` (0x7C) が返すポインタの寿命** (票 T9 §12 R1、2026-09-13):
-> CPL=3 の呼び手には **KAPI トランポリンページ内の写し** が返る (カーネル帯の
-> `sys/fs/vfs.c` の static `cwd` は USER ビットが無く、CPL=3 が読むと #PF → fault
-> kill になるため)。写しは **呼ばれるたびに同じ 1 本を上書き**するので、
-> 呼び手は **次の KAPI 呼び出しより前に読み切る** こと (保持したいなら自分の
-> バッファへ写す)。CPL=0 の呼び手 (常駐シェル) には従来どおり static `cwd` が
-> そのまま返る。スロット・引数・戻り型は不変で、KAPI の版も上げていない
-> (`sdk/kapi.json` の target を `vfs_cwd` → `vfs_cwd_user` に差し替えただけ)。
->
-> **`vfs_devname` (0x80) も同じ** (票 TASK_HDD_INSTALL 段 2、2026-09-24): 返す
-> `dev_name` はカーネル帯のマウント表にあり、CPL=3 の cdinst が読んで fault kill
-> された。target を `vfs_devname` → `vfs_devname_user` に差し替え、CPL=3 には
-> **`sys_getcwd` と同じ 1 本の写し**を返す (どちらを呼んでももう一方の返り値は
-> 上書きされる — 次の KAPI 呼び出しより前に読み切る)。スロット・引数・戻り型・版は不変。
->
-> **`path_get_drive` / `path_get_cwd` も同じ** (同票のレビュー往復 2): `lib/path.c` の
-> `cur_drive` / `cur_cwd` はカーネル帯の static。target を `path_get_drive_user` /
-> `path_get_cwd_user` に差し替え、CPL=3 には**同じ 1 本の写し**を返す。これで
-> `const char *` を返す KAPI 6 本はすべて CPL=3 が読める場所を返す (`sys_getcwd` /
-> `vfs_devname` / `path_get_drive` / `path_get_cwd` = トランポリンの写し、`db_last_error` /
-> `db_column_text` = 共有メモリ)。**4 本の写しは共用**なので、どれかを呼べば他の 3 本の
-> 返り値は上書きされる。kselftest の
-> `test_tramp_user_str` が実機で返り番地を見る。
+<!-- KAPI functions begin -->
 
 | Offset | フィールド | プロトタイプ |
-|--------|-----------|------|
+|---|---|---|
 | 0x08 | gfx_init | `void(void)` |
 | 0x0C | gfx_init_200 | `void(void)` |
 | 0x10 | gfx_shutdown | `void(void)` |
@@ -659,12 +517,391 @@ VFS パスの NULL=cwd、`sys_redirect_fd` の NULL 拒否の戻り値、`sys_mo
 | 0x22C | mouse_cursor_set_mode | `void(int mode)` |
 | 0x230 | mouse_cursor_show | `void(void)` |
 | 0x234 | mouse_cursor_hide | `void(void)` |
+| 0x238 | db_open | `int(const char *path)` |
+| 0x23C | db_close | `int(int handle)` |
+| 0x240 | db_exec | `int(int handle, const char *sql)` |
+| 0x244 | db_prepare | `int(int handle, const char *sql)` |
+| 0x248 | db_step | `int(int handle)` |
+| 0x24C | db_column_int | `int(int handle, int col)` |
+| 0x250 | db_column_text | `const char *(int handle, int col)` |
+| 0x254 | db_finalize | `int(int handle)` |
+| 0x258 | db_last_error | `const char *(int handle)` |
+| 0x25C | db_mem_used | `u32(void)` |
+| 0x260 | kcg_load_font | `int(const char *path)` |
+| 0x264 | ide_get_info | `int(int drv, void *info)` |
+| 0x268 | sys_get_build_info | `void(char *buf, int size)` |
+| 0x26C | loop_attach | `int(const char *path, int slot)` |
+| 0x270 | loop_detach | `void(int slot)` |
+| 0x274 | loop_status | `int(int slot, u32 *total, int *bps)` |
+| 0x278 | dev_blk_read | `int(const char *dev_name, u32 lba, int count, void *buf)` |
+| 0x27C | dev_blk_write | `int(const char *dev_name, u32 lba, int count, const void *buf)` |
+| 0x280 | ime_switch_dict | `int(int variant)` |
+| 0x284 | ime_user_list | `int(const char *yomi_prefix, void *out, int max)` |
+| 0x288 | ime_user_delete | `int(const char *yomi, const char *kanji)` |
+| 0x28C | ime_user_export | `int(const char *path)` |
+| 0x290 | ime_user_clear | `int(void)` |
+| 0x294 | ime_trygetkey | `int(void)` |
+| 0x298 | v86_selftest | `int(void)` |
+| 0x29C | v86_disktest | `int(const char *path)` |
+| 0x2A0 | v86_boot | `int(const char *path)` |
+| 0x2A4 | v86_boot2 | `int(const char *path, const char *second)` |
+| 0x2A8 | gfx_screen_info | `void(void *out)` |
+| 0x2AC | gfx_hw_fill_rect | `int(int x, int y, int w, int h, u8 color)` |
+| 0x2B0 | gfx_hw_blit | `int(int dx, int dy, int sx, int sy, int w, int h)` |
+| 0x2B4 | gui_call | `int(u32 op, u32 arg)` |
+| 0x2B8 | gui_register | `int(void *handler, void *pump)` |
+| 0x2BC | gfx_stats | `int(void *out)` |
+| 0x2C0 | gfx_lease_palette | `int(int first, int count, const u8 *rgb)` |
+| 0x2C4 | sys_switch_shell | `int(const char *path)` |
+| 0x2C8 | kbd_dropped_count | `u32(void)` |
+| 0x2CC | kbd_trygetrawkey | `int(void)` |
+| 0x2D0 | ime_feed_key | `int(int keydata)` |
+| 0x2D4 | ime_set_render | `void(void *table)` |
+| 0x2D8 | exec_start | `i32(const char *cmdline)` |
+| 0x2DC | exec_resume | `i32(i32 app_id, i32 wait_ret)` |
+| 0x2E0 | exec_park | `i32(void)` |
+| 0x2E4 | exec_kill | `i32(i32 app_id)` |
+| 0x2E8 | exec_app_state | `i32(i32 app_id)` |
+| 0x2EC | snd_focus | `i32(int app_id)` |
+| 0x2F0 | exec_abort_clear | `i32(void)` |
+| 0x2F4 | con_sink_read | `i32(void *buf, u32 cap)` |
+| 0x2F8 | con_sink_stat | `i32(u32 *pending, u32 *dropped)` |
+| 0x2FC | sys_ram_kb | `u32(void)` |
+| 0x300 | kbd_inject | `i32(const u8 *utf8, u32 len)` |
+| 0x304 | kbd_inject_pending | `u32(void)` |
+| 0x308 | gfx_screen_owner | `i32(void)` |
+| 0x30C | launch_req | `i32(const char *cmdline)` |
+| 0x310 | launch_pending | `i32(void)` |
+| 0x314 | launch_take | `i32(char *buf, u32 cap, i32 *requester, i32 *kind, i32 *arg)` |
+| 0x318 | launch_report | `i32(i32 token, i32 rc)` |
+| 0x31C | launch_poll | `i32(i32 token, i32 *status)` |
+| 0x320 | launch_cancel | `i32(i32 token)` |
+| 0x324 | launch_child | `i32(i32 id)` |
+| 0x328 | sys_yield | `i32(void)` |
+| 0x32C | db_open_existing | `int(const char *path, int writable)` |
+| 0x330 | db_prepare_only | `int(int handle, const char *sql)` |
+| 0x334 | db_bind_int | `int(int handle, int index, int value)` |
+| 0x338 | db_bind_text | `int(int handle, int index, const char *text, int length)` |
+| 0x33C | db_bind_blob | `int(int handle, int index, const void *data, int length)` |
+| 0x340 | db_bind_null | `int(int handle, int index)` |
+| 0x344 | db_error_code | `int(int handle)` |
+| 0x348 | host_open | `i32(const char *req, u32 len)` |
+| 0x34C | host_status | `i32(i32 h, u32 *status, u32 *length)` |
+| 0x350 | host_read | `i32(i32 h, void *buf, u32 cap)` |
+| 0x354 | host_write | `i32(i32 h, const void *buf, u32 len)` |
+| 0x358 | host_close | `i32(i32 h)` |
+| 0x35C | sys_set_mtime | `int(const char *path, u32 mtime)` |
+| 0x360 | kbd_peekkey | `int(void)` |
+| 0x364 | exec_last_result | `int(int *kind, int *code)` |
+| 0x368 | serial_init_vfast | `int(u32 baud)` |
+| 0x36C | serial_get_status | `int(u32 *mode, u32 *baud, u32 *fifo)` |
+| 0x370 | kbd_trygetchar_local | `int(void)` |
+| 0x374 | pci_count | `int(void)` |
+| 0x378 | pci_get | `int(u32 idx, void *out)` |
+| 0x37C | pci_cfg_read32 | `u32(u32 bus, u32 dev, u32 fn, u32 reg)` |
+| 0x380 | sys_time_now | `int(u32 *lo, u32 *hi)` |
+| 0x384 | pci_bind_info | `int(u32 idx, void *out)` |
+| 0x388 | pcm_open | `int(u32 rate)` |
+| 0x38C | pcm_write | `int(const void *buf, u32 bytes)` |
+| 0x390 | pcm_status | `int(u32 *free_bytes, u32 *counters)` |
+| 0x394 | pcm_close | `int(void)` |
+| 0x398 | pcm_set_volume | `int(u32 percent)` |
+| 0x39C | kbd_diag | `int(KbdDiag *out)` |
+| 0x3A0 | ext2_format_at | `int(int drv, u32 start_lba, u32 length)` |
+| 0x3A4 | dev_mount_count | `int(int drv)` |
+| 0x3A8 | sys_umount_checked | `int(const char *prefix)` |
+| 0x3AC | hdd_geom_info | `int(int drv, HddGeom *out)` |
+| 0x3B0 | boot_image_info | `int(BootImageInfo *out)` |
+| 0x3B4 | sfs_begin | `int(void)` |
+| 0x3B8 | sfs_end | `int(int exit_code)` |
+| 0x3BC | serial_diag | `int(SerialDiag *out)` |
+| 0x3C0 | kbd_diag_log | `int(u32 after_seq, KbdDiagLogEnt *out, int max)` |
+| 0x3C4 | v86_gdc_capture | `int(int mode, V86Gcap *out)` |
+| 0x3C8 | surface_query | `int(u32 role, OS32_SurfaceQueryResult *out)` |
+| 0x3CC | surface_lease | `int(u32 role, const OS32_SurfaceRef *ref, u32 access, OS32_LeaseView *out)` |
+| 0x3D0 | gfx_surface_lease | `int(u32 role, const OS32_SurfaceRef *refs, u32 count, u32 access, OS32_LeaseResult *out)` |
+| 0x3D4 | surface_unlease | `int(u32 token)` |
+| 0x3D8 | sys_ls_window | `int(const char *path, u32 skip, OS32_LsPacket *out)` |
+| 0x3DC | caller_identity | `int(u32 *app, u32 *owner, u32 *generation)` |
+| 0x3E0 | mem_map | `void *(u32 bytes, void *hint, u32 flags)` |
+| 0x3E4 | mem_unmap | `int(void *base, u32 bytes)` |
+| 0x3E8 | mem_stat | `i32(i32 app_id, void *out, u32 size)` |
+| 0x3EC | unicode_to_jis | `u16(u32 cp)` |
+| 0x3F0 | font_source_open | `i32(const char *path, u32 *out_id, u32 *out_size)` |
+| 0x3F4 | font_source_read_at | `i32(u32 id, u32 offset, void *dst, u32 len)` |
+| 0x3F8 | font_source_close | `i32(u32 id)` |
+| 0x3FC | kdebug_call | `i32(u32 op, void *buf, u32 size)` |
+| 0x400 | sys_ver_info | `int(void *out, u32 size)` |
+| 0x404 | exec_stop_culprit | `i32(void)` |
+| 0x408 | ime_dict_info | `int(int key, int offset, char *out, int capacity)` |
+| 0x40C | gfx_osri_show | `int(const char *path, u32 duration_ms)` |
+| 0x410 | ime_dict_suspend | `int(int on)` |
+| 0x414 | host_notice_read | `int(u32 generation, u32 service, HostNotice *out)` |
+| 0x418 | host_notice_serial | `u32(void)` |
+| 0x41C | gfx_hw_submit | `int(const GFX_Cmd *cmds, u32 n, u32 gen, u32 *done)` |
+| 0x420 | gfx_hw_get | `int(int x, int y, int w, int h, u8 *dst, u32 pitch, u32 gen)` |
+| 0x424 | gfx2_adapter_count | `int(void)` |
+| 0x428 | gfx2_adapter_info | `int(u32 a, GFX2_AdapterInfo *o)` |
+| 0x42C | gfx2_adapter_gen | `int(u32 a, u32 *gen)` |
+| 0x430 | gfx2_caps | `int(u32 a, GFX2_Caps *o, u32 size)` |
+| 0x434 | gfx2_check_op | `int(u32 a, const GFX2_Op *shape, u32 sfmt, u32 dfmt, u32 spool, u32 dpool, u32 *how)` |
+| 0x438 | gfx2_surface_create | `int(u32 a, u16 w, u16 h, u8 fmt, u8 pool, u8 usage, u32 *sid)` |
+| 0x43C | gfx2_surface_free | `int(u32 sid)` |
+| 0x440 | gfx2_surface_desc | `int(u32 sid, GFX2_SurfaceDesc *o)` |
+| 0x444 | gfx2_screen_surface | `int(u32 a, u32 head, u32 role, u32 *sid)` |
+| 0x448 | gfx2_lock | `int(u32 sid, u32 flags, void **va, u32 *pitch)` |
+| 0x44C | gfx2_unlock | `int(u32 sid)` |
+| 0x450 | gfx2_submit | `int(u32 a, const GFX2_Op *ops, u32 n, u32 gen, u32 *done, u32 *fence)` |
+| 0x454 | gfx2_fence_wait | `int(u32 a, u32 fence, u32 deadline_ms)` |
+| 0x458 | gfx2_fence_query | `int(u32 a, u32 *completed, u32 *failed_upto)` |
+| 0x45C | gfx2_head_info | `int(u32 a, u32 head, GFX2_HeadInfo *o)` |
+| 0x460 | gfx2_connector_info | `int(u32 a, u32 c, GFX2_ConnectorInfo *o)` |
+| 0x464 | gfx2_connector_edid | `int(u32 a, u32 c, u32 block, u8 *out128)` |
+| 0x468 | gfx2_mode_count | `int(u32 a, u32 head, u32 fmt)` |
+| 0x46C | gfx2_mode_get | `int(u32 a, u32 head, u32 fmt, u32 i, GFX2_ModeInfo *o)` |
+| 0x470 | gfx2_mode_set | `int(u32 a, u32 head, u32 conn_mask, u32 mode_id, u32 sid)` |
+| 0x474 | gfx2_flip | `int(u32 a, u32 head, u32 sid, u32 flags, u32 deadline_ms)` |
+| 0x478 | gfx2_vblank_wait | `int(u32 a, u32 head, u32 after, u32 deadline_ms, u32 *seen)` |
+| 0x47C | gfx2_palette | `int(u32 a, u32 first, u32 count, const u32 *xrgb)` |
+| 0x480 | gfx2_gamma | `int(u32 a, u32 head, const u16 *rgb768)` |
+| 0x484 | gfx2_cursor_image | `int(u32 a, u32 head, u32 sid)` |
+| 0x488 | gfx2_cursor_move | `int(u32 a, u32 head, i32 x, i32 y)` |
+| 0x48C | gfx2_cursor_show | `int(u32 a, u32 head, u32 show)` |
+| 0x490 | gfx2_dpms | `int(u32 a, u32 head, u32 state)` |
+| 0x494 | gfx2_present | `int(u32 a, u32 head, i16 x, i16 y, u16 w, u16 h)` |
+| 0x498 | con_sink_capture | `int(u32 op)` |
+| 0x49C | boot_token_get | `void(u8 *out)` |
+| 0x4A0 | io_policy_set | `int(const void *bytes, unsigned int len)` |
+| 0x4A4 | io_policy_get | `int(void *bytes, unsigned int cap, unsigned int *needed)` |
+| 0x4A8 | io_policy_reset | `int(void)` |
+| 0x4AC | io_pump | `int(unsigned int budget_us)` |
+| 0x4B0 | snd2_dev_count | `int(void)` |
+| 0x4B4 | snd2_dev_info | `int(u32 dev, SND2_DevInfo *o)` |
+| 0x4B8 | snd2_caps | `int(u32 dev, SND2_Caps *o, u32 size)` |
+| 0x4BC | snd2_dsp_unit | `int(u32 dev, u32 unit, SND2_DspUnit *o)` |
+| 0x4C0 | snd2_dsp_param | `int(u32 dev, u32 unit, u32 i, SND2_DspParam *o)` |
+| 0x4C4 | snd2_dsp_insert | `int(u32 stream, u32 unit, const i32 *params, u32 n)` |
+| 0x4C8 | snd2_dsp_process | `int(u32 dev, u32 unit, const i32 *params, u32 n, const void *in, void *out, u32 frames, u32 fmt_index)` |
+| 0x4CC | snd2_stream_open | `int(const SND2_StreamDesc *d, u32 *stream)` |
+| 0x4D0 | snd2_stream_write | `int(u32 stream, const void *buf, u32 bytes)` |
+| 0x4D4 | snd2_stream_start | `int(u32 stream)` |
+| 0x4D8 | snd2_stream_pause | `int(u32 stream)` |
+| 0x4DC | snd2_stream_pos | `int(u32 stream, SND2_Pos *o)` |
+| 0x4E0 | snd2_stream_wait | `int(u32 stream, u32 frame, u32 timeout_ms)` |
+| 0x4E4 | snd2_stream_volume | `int(u32 stream, u32 left, u32 right)` |
+| 0x4E8 | snd2_stream_close | `int(u32 stream, u32 how)` |
+| 0x4EC | av_focus_set | `int(int owner)` |
+| 0x4F0 | av_focus_get | `int(void)` |
+| 0x4F4 | in2_pad_state | `int(u32 slot, IN2_PadState *o)` |
+| 0x4F8 | in2_pad_caps | `int(u32 slot, IN2_PadCaps *o)` |
+| 0x4FC | in2_pad_vibrate | `int(u32 slot, const IN2_Vibration *v)` |
+| 0x500 | in2_dev_count | `int(void)` |
+| 0x504 | in2_dev_info | `int(u32 i, IN2_DevInfo *o)` |
+| 0x508 | in2_read | `int(IN2_Event *out, u32 max)` |
+| 0x50C | in2_key_state | `int(u8 *out)` |
+| 0x510 | in2_mouse_state | `int(IN2_MouseState *o)` |
+| 0x514 | in2_acquire | `int(u32 flags)` |
+| 0x518 | in2_unacquire | `int(void)` |
+| 0x51C | in2_status | `int(IN2_Status *o)` |
+| 0x520 | in2_wm_state | `int(IN2_WmState *o)` |
+| 0x524 | v86s_begin | `int(const V86_Begin *b, u32 *sid)` |
+| 0x528 | v86s_run | `int(u32 sid, const V86_RunIn *in, V86_Exit *ex)` |
+| 0x52C | v86s_reserved_329 | `int(void)` |
+| 0x530 | v86s_end | `int(u32 sid)` |
+| 0x534 | snd2_chip_caps | `int(u32 dev, SND2_ChipCaps *o, u32 size)` |
+| 0x538 | snd2_chip_open | `int(u32 dev, u32 *h)` |
+| 0x53C | snd2_chip_write | `int(u32 h, const SND2_RegW *w, u32 n)` |
+| 0x540 | snd2_chip_read | `int(u32 h, u32 bank, u32 what, u32 reg)` |
+| 0x544 | snd2_chip_reset | `int(u32 h)` |
+| 0x548 | snd2_chip_close | `int(u32 h)` |
+| 0x54C | install_begin | `int(const InstallPlanV1 *plan, u32 *handle)` |
+| 0x550 | install_rescan | `int(u32 handle)` |
+| 0x554 | install_end | `int(u32 handle, u32 outcome)` |
+| 0x558 | kbd_policy_set | `int(const void *wire, u32 length)` |
+| 0x55C | kbd_policy_get | `int(void *wire, u32 capacity, u32 *needed)` |
+| 0x560 | kbd_policy_reset | `int(void)` |
+| 0x564 | kbd_policy_context_set | `int(u32 context, u32 flags)` |
+| 0x568 | kbd_policy_command_begin | `int(void)` |
+| 0x56C | kbd_policy_command_end | `int(void)` |
+| 0x570 | kbd_policy_delivery_set | `int(u32 mode)` |
+| 0x574 | kbd_policy_action_read | `int(KbdPolicyAction *out, u32 max)` |
+| 0x578 | kbd_policy_key_read | `int(KbdPolicyKey *out, u32 max)` |
+| 0x57C | sys_unlink_target | `int(const char *path)` |
+| 0x580 | sys_same_file | `int(const char *first, const char *second)` |
+| 0x584 | install_begin_replace | `int(const InstallPlanV1 *plan, u32 *handle)` |
+| 0x588 | v86s_run_batch | `int(u32 sid, const void *in, void *batch)` |
+| 0x58C | snd2_chip_run | `int(u32 h)` |
+| 0x590 | gfx2_display_enter | `int(u32 mode, u32 *adapter, u32 *gen)` |
+| 0x594 | gfx2_display_leave | `int(u32 adapter)` |
+| 0x598 | gfx2_palette_get | `int(u32 a, u32 first, u32 count, u32 *rgb)` |
+| 0x59C | gfx2_session_info | `int(u32 a, GFX2_SessionInfo *out)` |
+| 0x5A0 | osri_show | `int(const char *path, u32 duration_ms)` |
+| 0x5A4 | gfx2_extended | `int(u32 a, u32 gen, const GFX2_ExtHeader *cmd)` |
+| 0x5A8 | gfx2_ext_caps | `int(u32 a, u32 gen, u32 code, GFX2_ExtCaps *out)` |
+| 0x5AC | gfx2_check_actual | `int(u32 a, u32 gen, const GFX2_Op *op, u32 *how)` |
+| 0x5B0 | gfx2_present_draw | `int(u32 a, u32 head, i16 x, i16 y, u16 w, u16 h)` |
+| 0x5B4 | gfx2_surface_free_ref | `int(u32 a, u32 alloc_ag, u32 sid, u32 sg, u32 *gone)` |
+| 0x5B8 | ide_flush | `int(int drv)` |
+| 0x5BC | hd0_root_lba | `int(u32 *out)` |
+| 0x5C0 | pc98_display | `int(u32 op, u32 sid, u32 addr, u32 bytes)` |
+
+<!-- KAPI functions end -->
+
+## §4 KernelAPI 構造体レイアウト
+
+### §4-0 データ欄の固定配置とヘッダ v3 (v63、票 TASK_KAPI_DATA_FIELDS)
+
+v62 まではデータ欄 (`sbrk_heap_limit` / `shm_base`) を関数表の**直後**に置いていたので、
+関数を 1 つ足すたびにオフセットが 4 バイト動き、旧バイナリが黙って別の値を読んでいた
+(v61 のアプリを v62 で走らせると malloc が全部 ENOMEM)。v63 から:
+
+| 項目 | 値 | 正典 |
+|---|---|---|
+| 関数表の容量 R | **384** スロット (`KAPI_FUNC_CAPACITY`) | `sdk/kapi.json` の `func_capacity` |
+| データ欄の先頭 | **0x608** = 8 + 4 × R (`KAPI_DATA_FIELDS_OFF`) | `sdk/gen_kapi.py` が生成 |
+| 予約スロット | `v86s_reserved_329` は旧口を予約したもので、実表の wrapper が `OS32_ERR_NOSYS` を返す。末尾の `kapi_reserved[]` は実表が 0。ユーザー表のスタブから入ると dispatch が `slot >= KAPI_FUNC_COUNT` で拒否する。 | [実表の初期化](../sys/kern/exec/exec_kapi_init.inc)・[wrapper](../sys/kapi/kapi_generated.c)・[dispatch](../sys/kern/exec/exec_syscall.inc) |
+| ユーザー表の配置 | 第 1 頁に表 (0x000〜0x60f) と文字列 (0x610〜0x70f)。第 2 頁にスタブ (0x1000〜0x1bff) と sys_ls shim (0x1c00〜0x1cbf)。両頁とも USER/RO。 | `sys/kern/exec/ring3_str.h` |
+
+関数を足すときは `kapi_reserved[]` が 1 本減るだけで、データ欄は動かない。**関数数が R を
+超えたら `gen_kapi.py` が生成を拒否する** — そのときは次の R を決める票を起こす (目安は
+VERSIONS §2)。
+
+**OS32X ヘッダ v3** (48 バイト、`OS32Header`): v2 の末尾に `kapi_data_off` (0x2C) を足した。
+値は包装時ではなく**コードが実際に使った配置**から取る — crt0 (`sdk/crt/crt0_c.c`) と
+Rust の os32api が ELF の**非ロード**のセクション `.os32_kapi_layout` に
+`KAPI_DATA_FIELDS_OFF` を 1 語置き (`OS32_KAPI_LAYOUT_STAMP()`)、`sdk/mkos32x.py` /
+`tools/mkshlib.py` (共通モジュール `sdk/os32x_hdr.py`) がそれをヘッダへ写す。
+刻印が無い・食い違う ELF は生成で断る。v3 の `min_api_ver` は 63 未満なら 63 に上げる
+(v3 の照合を持たない旧カーネルが受け入れないように)。
+
+照合する側 (`sys/kern/exec/os32x_hdr.c` の `os32x_layout_check`): 実読込長 ≥ 48・`version` ≥ 3・
+`header_size` ≥ 48・`kapi_data_off` == `KAPI_DATA_FIELDS_OFF`。
+
+| 誰が | 違ったら |
+|---|---|
+| exec (アプリ) | `Error: rebuild required (KAPI data layout)` で起動しない |
+| 常駐シェル (`/sys/shell.bin`) | FDD の shell を試し、それも違えば `FATAL: shell.bin: rebuild required (KAPI data layout)` と作り直しの案内を出して停止 (走らせても malloc が壊れる) |
+| gshell | CUI shell へ落ちる (`gshell: rebuild required (KAPI data layout) -> CUI shell`) |
+| `sys/kern/mm/shlib.c` (`libos32gui.shlib`) | 載せない (GUI shlib 無効)。GUI を選んでいても CUI shell で起動する |
+| `libos32gui.shlib` 自身 | `os32gui_shlib_init` は `api->version < 63` (旧カーネル) なら `os32_init` の**前に** `OS32_ERR_VERSION` で返し、以後の全エクスポートは初期化成功フラグの門で失敗を返す |
+
+**作り直し忘れの検出**: crt の大域変数 `kapi` の実名は `os32_kapi_v89`
+(生成ヘッダの `#define kapi OS32_KAPI_CRT_SYMBOL`、`__KERNEL_BUILD__` では無効)。
+v62 以前にコンパイルしたオブジェクトは `kapi` を参照したままなので、新しい crt と
+リンクすると未定義参照で落ちる。名前は `sdk/kapi.json` の `crt_kapi_symbol` で、
+配置が変わるときにだけ変える。
+
+### T2c: OS32X v4 と生成する世代 (KAPI v69)
+
+v4 のヘッダは **60B**。v5 は 0x3c に code_size を加えた **64B**。v3 の先頭48Bを保ち、0x30 `kapi_abi_generation`、
+0x34 `memory_layout_generation`、0x38 `shlib_protocol` を加えた。
+上の v3 の緩い版照合は旧実装の説明で、現在は magic・version・header_size・
+KAPI配置・ABI世代・メモリ世代が完全一致、読込長64B以上、既知flagだけを要求する。
+shlibプロトコルは完全一致、非依存アプリだけ0。min_api_verは同じ世代内で機能版以下。
+`stack_size=0` は256KiB、明示値はページ切上げ・最低16KiB。signed overflow、
+帯の容量超過、argvフレームが収まらない要求を拒否する。
+
+4世代の現在値は [`sdk/kapi.json`](../sdk/kapi.json) の `generations`、
+KAPI の現在版は同ファイルの `version` を正典とする。shlib protocol は完全一致なので、
+protocol 1 の app と 2 の shlib、2 の app と 1 の shlib は両方向で入口前に拒否する。
+世代を変えるときも [ABI] の生成と [ABI] の `make clean` → `make all` を行う。
+`sdk/gen_kapi.py` は C (`os32_generations.h` / `os32_unit_stamp.h`)、
+Python (`os32_generations.py`)、NASM (`crt/generations.inc`)、リンカ契約、
+Rust (`generations.rs`) を生成する。生成物を手で変更しない。
+C はコンパイル時に `-include os32_unit_stamp.h`、asm は生成した note/ref、
+Rust は `RUSTC_WRAPPER=.../rustc_stamp.py` で crate/hash を LTO 前に検査する。
+`link_guard.py i386-elf-ld ...` は実際に選択された .o / archive member を照合し、
+`.inputs.json` を作る。包装器はその hash と最終ELFのnoteを照合する。
+世代非依存の newlib/libgcc は正確な toolchain パスを台帳に残す。
+配布 SDK の hello の Makefile に、このコンパイル・リンク規則の使用例がある。
+`make all` は `build/out/generations-manifest.json` に成果物群の build ID・4世代・
+hash・リンク入力を記録する。空の apps/game は除外と明記し、外部も再ビルド済みとはしない。
+
+### ヘッダ
+
+| Offset | フィールド | 説明 |
+|--------|-----------|------|
+| 0x00 | magic | 0x4B415049 ("KAPI") |
+| 0x04 | version | APIバージョン (現在値は [`sdk/kapi.json`](../sdk/kapi.json) の `version`) |
+
+### 公開 NUL 入力・可変引数の担当表 (X-1)
+
+`sdk/kapi.json` の全 `const char *` 入力と `...` を照合する。長さ付き 2 口は最下行に分け、出力専用 `char *` は含めない。`void *` の出力、callback/ctx、長さ付きバイト列も NUL 入力ではない。GUI の mailbox 内の文字列は GUI プロトコルの長さ・範囲契約で扱い、この表の直接 NUL 入力と区別する。ページ 0 の NP 化は T7。
+
+| 公開入口 (括弧内は複数の NUL 引数) | 担当・接続先 | 扱い |
+|---|---|---|
+| `kprintf` (fmt / `%s` / `...`) | T4b-8 表示群、`sys/kapi/kapi_print.c` → `kvprintf` | 今回 B1 接続。契約は [下記](#kprintf-の-cpl3-入力境界-t4b-8) |
+| `sys_unlink`, `sys_unlink_target`, `sys_same_file` (first/second), `sys_rename` (oldpath/newpath), `sys_mkdir`, `sys_rmdir`, `sys_chdir`, `sys_open`, `sys_stat`, `sys_redirect_fd` | T4b-8 パス群、生成 wrapper → VFS/redirect | B1 接続済み。保存 USER caller で全入力を写してから wrapper へ |
+| `sys_mount` (prefix/dev/fs), `sys_umount`, `sys_umount_checked`, `sys_is_mounted`, `vfs_devname` | T4b-8 マウント群、生成 wrapper → VFS | B1 接続済み。prefix/dev/fs の全入力を写してから副作用へ |
+| `path_set_drive`, `path_set_cwd`, `path_parse` | T4b-8 パス群、`lib/path.c` | B1 接続済み。validator/共有 cwd 更新より前にコピー |
+| `kcg_load_font`, `loop_attach`, `dev_blk_read`, `dev_blk_write`, `v86_disktest`, `v86_boot`, `v86_boot2` (path/second), `sys_switch_shell` | T4b-8 装置・起動パス群、各 target | B1 接続済み。`v86_boot2` の second=NULL の意味も維持 |
+| `exec_run`, `exec_start`, `launch_req` | T4b-8 コマンド群、`sys/kern/exec/exec.c`, `sys/kern/exec/launch.c` | B1 接続済み。コマンド全体を写してから起動/要求登録へ |
+| `serial_puts`, `shell_print_utf8`, `fm_play_mml`, `snd_bgm_play` | T4b-8 文字列出力・MML 群、各 target | B1 接続済み。出力/音源操作前にコピー、STOP/fault の所有者回収で staging を返す |
+| `sys_ls`, `sys_ls_window` | T2e の私的 ls shim / `sys/kern/exec/ring3_ls.c` | USER の旧 callback 入口は拒否。window/旧 shim は B1 コピーで 256B 内の NUL を必須とし、上限で補わない |
+| `sys_set_mtime` | `sys/kapi/kapi_sysinfo.c` | B1 range＋1B コピー済み。256B 上限、拒否時 VFS 呼出しなし。今回変更なし |
+| `db_open`, `db_open_existing`, `db_exec`, `db_prepare`, `db_prepare_only` | T4b-1 / `sys/kapi/kapi_db.c` | B1 コピー済み。DB path/SQL の既定上限・拒否時不変を維持 |
+| `ime_user_list` (prefix) | T5a-1 / `sys/kern/ime/ime.c` → `sys/kern/ime/ime_dict.c` | B2 接続。256B NUL、NULL/空 prefix は全件、1〜64件。無効引数/copy=-1、SQL=-4、正常のみ件数。kernel staging→finalize/leave→B1 copyout |
+| `ime_user_delete` (yomi/kanji) | T5a-1 / 同上 | B2 接続。各256Bを全コピー。yomi NULL/空=-1、kanji NULL/正常な空のみ同じ読みの全候補。copy失敗=-1、SQL=-2/-3、成功0 |
+| `ime_user_export` (path) | T5a-1 / 同上 | B2 接続。256B NUL、NULL/空/copy失敗=-1、拒否時create/truncate=0。SQL/I/O=-2〜-5、成功0 |
+| `font_source_open` (path) | T7b-b1 / `sys/kern/console/font_source.c` | B1 コピー済み。門 (CPL=3 の dispatch 中・caller owner 一致) の後に VFS_MAX_PATH の NUL を必須で写し、写せなければ kill + INVAL、拒否時 FD を開かない |
+| `gfx_osri_show` (path) | KAPI v80 / `sys/kapi/kapi_osri.c` → `sys/kern/gfx/osri/gfx_osri_view.c` | B1 コピー済み。VFS_MAX_PATH の NUL を 1 byte ずつ copy_caller_bytes で写し、帯の外・写せない USER は kill + INVAL、非終端・空は INVAL、拒否時はファイルを開かない |
+| `db_bind_text`, `host_open` | 長さ付き入力 (NUL 不要)、既存 DB/host facade | X-1 の NUL 群から除外。各 target の B1 range/copy 契約を維持 |
+
+T4b-8 の上記各群は host の境界・副作用前拒否・生ポインタ変異を検査する。ゲスト受入は PM が行う。入力上限と staging 寿命は [下記](#残る公開文字列の-cpl3-入力境界-t4b-8b)。FEP / ページ 0 を含む X-1 全体の閉鎖を意味しない。
+
+### kprintf の CPL3 入力境界 (T4b-8)
+
+公開スロット・宣言・64B の引数窓は従来どおり。CPL3 の int80 入口で B1 の保存 caller を使い、固定 2 語、format、書式が消費する引数語、非 NULL の `%s` をカーネル staging へコピーし、全成功後に出力する。未使用の引数語や NUL の次ページは読まない。format は NUL 込み 1024B、各 `%s` は NUL 込み 4096B、可変引数は 14 語まで (`sys/include/kapi_print.h`、既存 64B 窓から固定 8B を引いた値とビルド時照合)。上限ちょうどの NUL は成功、上限内未終端・欠落ページ・範囲外・引数窓超過・staging 確保失敗は出力せず、確保済み staging を返してから caller を fault-kill する。
+
+`%s` の NULL は従来どおり `(null)`。`%%` と末尾 `%` は引数を消費せず、未知指定子は従来どおり 1 語消費する。フラグ・幅・単一 `l` の解釈を renderer と共有し、通常の文字・UTF-8・属性変換を維持する。不完全な修飾子 (`%0` 等) は format の NUL で停止する。CPL0 の内部ログは直接 `kprintf` を呼び、USER コピーと割当を行わない。コピーした `%s` は出力完了後に全て解放する。全公開 NUL 入口の担当は[上の表](#公開-nul-入力可変引数の担当表-x-1)。
+
+### 残る公開文字列の CPL3 入力境界 (T4b-8b)
+
+[担当表](#公開-nul-入力可変引数の担当表-x-1) のパス・マウント・装置パス・起動コマンド・文字列出力/MML の各入口は、int80 → `sys/kapi/kapi_strings.c` で保存 USER caller の `copy_caller_bytes` / `copy_caller_cstr` を使う。固定引数の必要な語だけをコピーし、全 NUL 入力の staging が成功してから既存 wrapper を呼ぶ。複数入力の後方での失敗も、VFS の問い合わせ・validator・cwd/redirect/マウント表の更新・装置操作・起動・表示・音源操作より前に拒否する。CPL0 の内部呼出しは従来の直接 wrapper を使う。スロット・宣言・公開 ABI/配置世代は不変。
+
+| 入力 | NUL 込みの上限 |
+|---|---:|
+| パス・装置名・マウントの prefix/dev/fs・`path_*` | `VFS_MAX_PATH` (256B) |
+| `exec_run` / `exec_start` のコマンド | `KAPI_STRING_CAP` (4096B) |
+| `launch_req` のコマンド | `LAUNCH_CMDLINE_MAX` (256B) |
+| `serial_puts` / `shell_print_utf8` / `fm_play_mml` / `snd_bgm_play` | `KAPI_STRING_CAP` (4096B) |
+
+ページの最後または上限の最後の NUL は成功し、その次を読まない。欠落ページ・範囲外・上限内未終端・確保失敗は全 staging を返してから fault-kill する。`sys_ls_window` と旧 ls shim のパスも 256B 内の NUL を必須にし、上限で NUL を補わない。旧 `sys_ls` の USER callback 入口は引き続き拒否する。FEP は T5a-1、ページ 0 の NP 化は T7。
+
+VFS パスの NULL=cwd、`sys_redirect_fd` の NULL 拒否の戻り値、`sys_mount` の prefix/dev/fs と `sys_umount_checked` の prefix の NULL=`VFS_ERR_INVAL`、`dev_blk_write` の書込権限なしの `-1`、`loop_attach` / `sys_switch_shell` / `exec_start` / `launch_req` の NULL 拒否、V86 の NULL=ディスク無しと `v86_boot2` の second=NULL は、NULL をそのまま target に渡して保つ。NULL と非 NULL が混ざる場合も、非 NULL の全入力を写してから target を呼ぶ。通常の UTF-8・属性・MML・引数語は変更せず渡す。文字列のポインタを保持する target は既存の所有バッファへコピーする。staging は呼出し中だけ有効で、正常復帰・拒否で解放する。STOP/fault 等の非局所脱出では `exec_reclaim_resources` の先頭でその app ID の staging を回収する。親子の `exec_run` は別 ID の staging を使うため、子の回収で親のコマンドを返さない。1 呼出し最大 3 本、最大 4096B + allocator overhead (マウントは 3×256B)。
+
+### API関数 (自動生成 — os32_kapi_generated.h 準拠)
+
+> **`sys_getcwd` (0x7C) が返すポインタの寿命** (票 T9 §12 R1、2026-09-13):
+> CPL=3 の呼び手には **KAPI トランポリンページ内の写し** が返る (カーネル帯の
+> `sys/fs/vfs.c` の static `cwd` は USER ビットが無く、CPL=3 が読むと #PF → fault
+> kill になるため)。写しは **呼ばれるたびに同じ 1 本を上書き**するので、
+> 呼び手は **次の KAPI 呼び出しより前に読み切る** こと (保持したいなら自分の
+> バッファへ写す)。CPL=0 の呼び手 (常駐シェル) には従来どおり static `cwd` が
+> そのまま返る。スロット・引数・戻り型は不変で、KAPI の版も上げていない
+> (`sdk/kapi.json` の target を `vfs_cwd` → `vfs_cwd_user` に差し替えただけ)。
+>
+> **`vfs_devname` (0x80) も同じ** (票 TASK_HDD_INSTALL 段 2、2026-09-24): 返す
+> `dev_name` はカーネル帯のマウント表にあり、CPL=3 の cdinst が読んで fault kill
+> された。target を `vfs_devname` → `vfs_devname_user` に差し替え、CPL=3 には
+> **`sys_getcwd` と同じ 1 本の写し**を返す (どちらを呼んでももう一方の返り値は
+> 上書きされる — 次の KAPI 呼び出しより前に読み切る)。スロット・引数・戻り型・版は不変。
+>
+> **`path_get_drive` / `path_get_cwd` も同じ** (同票のレビュー往復 2): `lib/path.c` の
+> `cur_drive` / `cur_cwd` はカーネル帯の static。target を `path_get_drive_user` /
+> `path_get_cwd_user` に差し替え、CPL=3 には**同じ 1 本の写し**を返す。これで
+> `const char *` を返す KAPI 6 本はすべて CPL=3 が読める場所を返す (`sys_getcwd` /
+> `vfs_devname` / `path_get_drive` / `path_get_cwd` = トランポリンの写し、`db_last_error` /
+> `db_column_text` = 共有メモリ)。**4 本の写しは共用**なので、どれかを呼べば他の 3 本の
+> 返り値は上書きされる。kselftest の
+> `test_tramp_user_str` が実機で返り番地を見る。
+
 
 PowerMac の `gfx_hardware_scroll(lines)` は最後に提示した INDEX8 像を論理行単位で循環表示する。正数で上、負数で下へ移り、端を越えた行は反対端に現れる。
 物理先頭の保護帯は固定し、未提示の CLIENT の変更は表示しない。初期化前と提示権の失効後は画面も原点も保持する。
 OF には vblank 同期がなく、転送中の画面が見えることがある。
 
-`kprintf` (0x28) の attr は PC-98 流の `ATTR_*` か、ログ行の `KLOG_ATTR` (0x07、PC/AT 流。入口で PC-98 の属性に読み替える)。
+`kprintf` の attr は PC-98 流の `ATTR_*` か、ログ行の `KLOG_ATTR` (0x07、PC/AT 流。入口で PC-98 の属性に読み替える)。
 
 ### DB API (v29-v31)
 
@@ -683,87 +920,34 @@ FD 起動の辞書なしは `SQLITE_ONLY` とし、recover-settings のため `d
 - `os32_sqlite_group_finish` が FREE に戻すのは「`sqlite3_close` OK・その group の FD が 0・xClose / lease の sticky な失敗無し」のときだけで、どれかが外れたら QUARANTINED にして再起動まで残す。KAPI の `db_close` では未 commit の ROLLBACK の失敗も QUARANTINED にする。`sqlite3_finalize` が評価エラー (制約違反など) を返しても statement は消えているので、それだけでは隔離しない (エラーは `db_last_error` に残り、close と回収が済めば FREE、`sys/kapi/kapi_db.c`・`sys/kern/ime/ime_dict.c`)。RESIDENT のいずれかが QUARANTINED の間は RESIDENT の新しい acquire を `SQLITE_BUSY` で断る (残る slot を借りて標準起動を続けない)。
 - 起動時は settings が RESIDENT 1 本を acquire → open (RO) → close → finish で返してから FEP を始める。FEP は辞書 RO と学習 RW に RESIDENT 2 本を使う (学習無効時は辞書の 1 本)。3 本目は切り替え時の一時 probe に使う (`sys/kern/ime/ime_dict.c`)。
 
-| Offset | フィールド | プロトタイプ |
-|--------|-----------|------|
-| 0x238 | db_open | `int(const char *path)` |
-| 0x23C | db_close | `int(int handle)` |
-| 0x240 | db_exec | `int(int handle, const char *sql)` |
-| 0x244 | db_prepare | `int(int handle, const char *sql)` |
-| 0x248 | db_step | `int(int handle)` |
-| 0x24C | db_column_int | `int(int handle, int col)` |
-| 0x250 | db_column_text | `const char *(int handle, int col)` |
-| 0x254 | db_finalize | `int(int handle)` |
-| 0x258 | db_last_error | `const char *(int handle)` |
-| 0x25C | db_mem_used | `u32(void)` |
+`db_open`、`db_close`、`db_exec`、`db_prepare`、`db_step`、`db_column_int`、`db_column_text`、`db_finalize`、`db_last_error`、`db_mem_used`。
 
 ### フォント (v32)
 
-| Offset | フィールド | プロトタイプ |
-|--------|-----------|------|
-| 0x260 | kcg_load_font | `int(const char *path)` |
+`kcg_load_font`。
 
 ### デバイス / ループバック / システム情報 (v33)
 
-| Offset | フィールド | プロトタイプ |
-|--------|-----------|------|
-| 0x264 | ide_get_info | `int(int drv, void *info)` |
-| 0x268 | sys_get_build_info | `void(char *buf, int size)` |
-| 0x26C | loop_attach | `int(const char *path, int slot)` |
-| 0x270 | loop_detach | `void(int slot)` |
-| 0x274 | loop_status | `int(int slot, u32 *total, int *bps)` |
-| 0x278 | dev_blk_read | `int(const char *dev_name, u32 lba, int count, void *buf)` |
-| 0x27C | dev_blk_write | `int(const char *dev_name, u32 lba, int count, const void *buf)` |
+`ide_get_info`、`sys_get_build_info`、`loop_attach`、`loop_detach`、`loop_status`、`dev_blk_read`、`dev_blk_write`。
 
 ### FEP 辞書管理 / ノンブロッキング入力 (v35)
 
-| Offset | フィールド | プロトタイプ |
-|--------|-----------|------|
-| 0x280 | ime_switch_dict | `int(int variant)` |
-| 0x284 | ime_user_list | `int(const char *yomi_prefix, void *out, int max)` |
-| 0x288 | ime_user_delete | `int(const char *yomi, const char *kanji)` |
-| 0x28C | ime_user_export | `int(const char *path)` |
-| 0x290 | ime_user_clear | `int(void)` |
-| 0x294 | ime_trygetkey | `int(void)` |
+`ime_switch_dict`、`ime_user_list`、`ime_user_delete`、`ime_user_export`、`ime_user_clear`、`ime_trygetkey`。
 
 ### V86 / VDM (v36-v39)
 
-| Offset | フィールド | プロトタイプ |
-|--------|-----------|------|
-| 0x298 | v86_selftest | `int(void)` |
-| 0x29C | v86_disktest | `int(const char *path)` |
-| 0x2A0 | v86_boot | `int(const char *path)` |
-| 0x2A4 | v86_boot2 | `int(const char *path, const char *second)` |
+`v86_selftest`、`v86_disktest`、`v86_boot`、`v86_boot2`。
 
 `v86_boot` は HDD イメージ (NHD/HDI) から、`v86_boot2` は 2 イメージ構成で
 V86 ゲストを起動する。MS-DOS 5.00A の起動確認に使う。
 
 ### GUI HAL 枠 (v40)
 
-| Offset | フィールド | プロトタイプ |
-|--------|-----------|------|
-| 0x2A8 | gfx_screen_info | `void(void *out)` |
-| 0x2AC | gfx_hw_fill_rect | `int(int x, int y, int w, int h, u8 color)` |
-| 0x2B0 | gfx_hw_blit | `int(int dx, int dy, int sx, int sy, int w, int h)` |
-| 0x2B4 | gui_call | `int(u32 op, u32 arg)` |
-| 0x2B8 | gui_register | `int(void *handler, void *pump)` |
-| 0x2BC | gfx_stats | `int(void *out)` |
-| 0x2C0 | gfx_lease_palette | `int(int first, int count, const u8 *rgb)` |
-| 0x2C4 | sys_switch_shell | `int(const char *path)` |
-| 0x2C8 | kbd_dropped_count | `u32(void)` |
-| 0x2CC | kbd_trygetrawkey | `int(void)` |
-| 0x2D0 | ime_feed_key | `int(int keydata)` |
-| 0x2D4 | ime_set_render | `void(void *table)` |
+`gfx_screen_info`、`gfx_hw_fill_rect`、`gfx_hw_blit`、`gui_call`、`gui_register`、`gfx_stats`、`gfx_lease_palette`、`sys_switch_shell`、`kbd_dropped_count`、`kbd_trygetrawkey`、`ime_feed_key`、`ime_set_render`。
 
 ### アプリ 4 本の同時実行 + 音の排他 (v44)
 
-| Offset | フィールド | プロトタイプ |
-|--------|-----------|------|
-| 0x2D8 | exec_start | `i32(const char *cmdline)` |
-| 0x2DC | exec_resume | `i32(i32 app_id, i32 wait_ret)` |
-| 0x2E0 | exec_park | `i32(void)` |
-| 0x2E4 | exec_kill | `i32(i32 app_id)` |
-| 0x2E8 | exec_app_state | `i32(i32 app_id)` |
-| 0x2EC | snd_focus | `i32(int app_id)` |
+`exec_start`、`exec_resume`、`exec_park`、`exec_kill`、`exec_app_state`、`snd_focus`。
 
 いずれも **owner 1 (シェル帯 = gshell / CUI シェル) からのみ**。判定は `gui_register` と同じ形で、
 それ以外からは `OS32_ERR_INVAL`。設計の正典は
@@ -812,9 +996,7 @@ FEP 対応版にあたる (エディタ等のメインループから使う)。
 
 ### CTRL+STOP の宛先切り替え (v45)
 
-| Offset | フィールド | プロトタイプ |
-|--------|-----------|------|
-| 0x2F0 | exec_abort_clear | `i32(void)` |
+`exec_abort_clear`。
 
 - `exec_abort_clear()`: IRQ1 が立てた CTRL+STOP の要求を降ろす。**owner 1 (シェル帯) からのみ**で、
   それ以外は `OS32_ERR_INVAL`。0 = 降ろした / 要求が無かった。
@@ -829,18 +1011,11 @@ FEP 対応版にあたる (エディタ等のメインループから使う)。
 
 ### console シンクと実 RAM 量 (v46)
 
-| Offset | フィールド | プロトタイプ |
-|--------|-----------|------|
-| 0x2F4 | con_sink_read | `i32(void *buf, u32 cap)` |
-| 0x2F8 | con_sink_stat | `i32(u32 *pending, u32 *dropped)` |
-| 0x2FC | sys_ram_kb | `u32(void)` |
+`con_sink_read`、`con_sink_stat`、`sys_ram_kb`。
 
 ### 打鍵の注入 (v47)
 
-| Offset | フィールド | プロトタイプ |
-|--------|-----------|------|
-| 0x300 | kbd_inject | `i32(const u8 *utf8, u32 len)` |
-| 0x304 | kbd_inject_pending | `u32(void)` |
+`kbd_inject`、`kbd_inject_pending`。
 
 GUI モード中 (gshell が全画面 GFX を握っている間) は IRQ1 が cooked リングに積まないので、
 CUI プログラムが `kbd_getchar()` を呼ぶとカーネルの `hlt` ループに入って**戻らない** —
@@ -921,9 +1096,7 @@ v46 はそれを**カーネル内の 8KB のリング (シンク)** に溜め、
 
 ### 画面の所有者 (v48)
 
-| Offset | フィールド | プロトタイプ |
-|--------|-----------|------|
-| 0x308 | gfx_screen_owner | `i32(void)` |
+`gfx_screen_owner`。
 
 全画面 GFX は「1 枚の画面を丸ごと持っていく」操作なので、**持ち主をカーネルが 1 つだけ覚える**。
 票 `docs/archive/gui_v13/TASK_T8_fullscreen_gfx.md` §2 の D1 / D1a / D3。
@@ -952,33 +1125,16 @@ v46 はそれを**カーネル内の 8KB のリング (シンク)** に溜め、
 
 ### 起動要求表 (v49)
 
-| Offset | フィールド | プロトタイプ |
-|--------|-----------|------|
-| 0x30C | launch_req | `i32(const char *cmdline)` |
-| 0x310 | launch_pending | `i32(void)` |
-| 0x314 | launch_take | `i32(char *buf, u32 cap, i32 *requester, i32 *kind, i32 *arg)` |
-| 0x318 | launch_report | `i32(i32 token, i32 rc)` |
-| 0x31C | launch_poll | `i32(i32 token, i32 *status)` |
-| 0x320 | launch_cancel | `i32(i32 token)` |
-| 0x324 | launch_child | `i32(i32 id)` |
-| 0x328 | sys_yield | `i32(void)` |
+`launch_req`、`launch_pending`、`launch_take`、`launch_report`、`launch_poll`、`launch_cancel`、`launch_child`、`sys_yield`。
 
 ### 設定レジストリの基盤 (v50)
 
-既存 `db_*` 10 本 (0x238〜0x25C) は 1 つも動かない ([ABI])。追加は末尾だけで、
+既存 `db_*` 10 本 は 1 つも動かない ([ABI])。追加は末尾だけで、
 新しい handle にも既存の `db_step` / `db_finalize` / `db_close` をそのまま使う
 (反復は再 prepare。reset API は足さない)。票
 `docs/archive/settings/TASK_S0.md` §1a、実体は `sys/kapi/kapi_db.c`。
 
-| Offset | フィールド | プロトタイプ |
-|--------|-----------|------|
-| 0x32C | db_open_existing | `int(const char *path, int writable)` |
-| 0x330 | db_prepare_only | `int(int handle, const char *sql)` |
-| 0x334 | db_bind_int | `int(int handle, int index, int value)` |
-| 0x338 | db_bind_text | `int(int handle, int index, const char *text, int length)` |
-| 0x33C | db_bind_blob | `int(int handle, int index, const void *data, int length)` |
-| 0x340 | db_bind_null | `int(int handle, int index)` |
-| 0x344 | db_error_code | `int(int handle)` |
+`db_open_existing`、`db_prepare_only`、`db_bind_int`、`db_bind_text`、`db_bind_blob`、`db_bind_null`、`db_error_code`。
 
 ### Host Services (v51)
 
@@ -988,19 +1144,11 @@ v46 はそれを**カーネル内の 8KB のリング (シンク)** に溜め、
 `docs/archive/network/TASK_N0.md` §1a、実体は
 `sys/kapi/kapi_host.c` (検証と写し) + `sys/net/link.c` (状態機械)。
 
-| Offset | フィールド | プロトタイプ |
-|--------|-----------|------|
-| 0x348 | host_open | `i32(const char *req, u32 len)` |
-| 0x34C | host_status | `i32(i32 h, u32 *status, u32 *length)` |
-| 0x350 | host_read | `i32(i32 h, void *buf, u32 cap)` |
-| 0x354 | host_write | `i32(i32 h, const void *buf, u32 len)` |
-| 0x358 | host_close | `i32(i32 h)` |
+`host_open`、`host_status`、`host_read`、`host_write`、`host_close`。
 
 ### 更新日時の保存 (v52)
 
-| Offset | フィールド | プロトタイプ |
-|--------|-----------|------|
-| 0x35C | sys_set_mtime | `int(const char *path, u32 mtime)` |
+`sys_set_mtime`。
 
 - `mtime` は **UNIX Epoch 秒 (UTC)**。`0` は現行 ABI の「不明」の印なので `INVAL` で断る
   (`OS32_Stat` に時刻の有効性ビットが無いため。不明を書けると次の同期で「証拠が無い」状態を
@@ -1018,9 +1166,7 @@ v46 はそれを**カーネル内の 8KB のリング (シンク)** に溜め、
 
 ### 覗くだけのキー取得 (v54)
 
-| Offset | フィールド | プロトタイプ |
-|--------|-----------|------|
-| 0x360 | kbd_peekkey | `int(void)` |
+`kbd_peekkey`。
 
 - 戻り値は `kbd_trygetkey` と同じ形 (上位 = スキャンコード、下位 = ASCII。GUI 中は下位 8bit
   だけで、スキャンコードは 0)。キューが空なら `-1`。
@@ -1036,9 +1182,7 @@ v46 はそれを**カーネル内の 8KB のリング (シンク)** に溜め、
 
 ### 直前の同期起動の結果 (v55)
 
-| Offset | フィールド | プロトタイプ |
-|--------|-----------|------|
-| 0x364 | exec_last_result | `int(int *kind, int *code)` |
+`exec_last_result`。
 
 - 直前の **`exec_run`** (塞ぐ同期起動) の結果を「種別 + 値」で返す。戻り値は
   `0` = 記録あり / `OS32_ERR_INVAL` = 記録なし。記録が無いときは `*kind = EXEC_KIND_NONE`、
@@ -1058,12 +1202,9 @@ v46 はそれを**カーネル内の 8KB のリング (シンク)** に溜め、
 
 ### 実機のシリアルを 115200bps へ (v56)
 
-| Offset | フィールド | プロトタイプ |
-|--------|-----------|------|
-| 0x368 | serial_init_vfast | `int(u32 baud)` |
-| 0x36C | serial_get_status | `int(u32 *mode, u32 *baud, u32 *fifo)` |
+`serial_init_vfast`、`serial_get_status`。
 
-- **既存の `serial_init` (slot 33 = 0x08C) は意味も引数も変えていない。** 従来どおり互換モード
+- **既存の `serial_init` は意味も引数も変えていない。** 従来どおり互換モード
   (8251 + 8253 カウンタ#2) で初期化する。起動時の既定 9600 がこの経路を通る
   (票 TASK_SERIAL_VFAST の決裁「実機で通った経路を守る」)。
 - `serial_init_vfast` は **V･FAST モード (`013Ah` bit7)** で初期化する。入れるのは
@@ -1102,9 +1243,7 @@ v46 はそれを**カーネル内の 8KB のリング (シンク)** に溜め、
 
 ### ローカル打鍵だけの読み口 (v57)
 
-| Offset | フィールド | プロトタイプ |
-|--------|-----------|------|
-| 0x370 | kbd_trygetchar_local | `int(void)` |
+`kbd_trygetchar_local`。
 
 - **cooked リングだけを見る。** `rshell_active` でもシリアルを見ず、GUI 中の
   注入リングも見ない (GUI 中の cooked リングは常に空なので `-1`)。
@@ -1117,9 +1256,9 @@ v46 はそれを**カーネル内の 8KB のリング (シンク)** に溜め、
   「シリアルを 1 回読む → 空ならローカルを 1 回読む」と書ける口が要る。
   2 度読みのあいだに届いたバイトが由来の印を落とす窓が消える
   (`docs/archive/realhw_v21/TASK_SERIAL_VFAST.md` 往復 3 ④)。
-- 同じ日に L-A (PCI 列挙) も版を取ったので、**着地時にそちらを v58 へ送った**。この節のスロット 0x370 はそのまま。
+- 同じ日に L-A (PCI 列挙) も版を取ったので、**着地時にそちらを v58 へ送った**。当時の `kbd_trygetchar_local` の位置 はそのまま。
 
-**併せて `serial_putchar` (slot 36 = 0x98) の戻り値を `void` → `int` に広げた。**
+**併せて `serial_putchar` の戻り値を `void` → `int` に広げた。**
 
 | 値 | 意味 |
 |---|---|
@@ -1136,11 +1275,7 @@ v46 はそれを**カーネル内の 8KB のリング (シンク)** に溜め、
   は戻り値を無視してよい。
 ### 実機の PCI 列挙 (v58)
 
-| Offset | フィールド | プロトタイプ |
-|--------|-----------|------|
-| 0x374 | pci_count | `int(void)` |
-| 0x378 | pci_get | `int(u32 idx, void *out)` |
-| 0x37C | pci_cfg_read32 | `u32(u32 bus, u32 dev, u32 fn, u32 reg)` |
+`pci_count`、`pci_get`、`pci_cfg_read32`。
 
 - 起動時に `pci_init()` (`kernel.c`、**`ide_init()` の直前**) が 1 回だけ走り、
   コンフィギュレーションメカニズム #1 で bus 0 を走査する。ブリッヂの配下は
@@ -1176,9 +1311,7 @@ v46 はそれを**カーネル内の 8KB のリング (シンク)** に溜め、
 
 ### µs 時計 (v59)
 
-| Offset | フィールド | プロトタイプ |
-|--------|-----------|------|
-| 0x380 | sys_time_now | `int(u32 *lo, u32 *hi)` |
+`sys_time_now`。
 
 - `us = tick × period_us + (reload − count) × period_us ÷ reload`。積は **64 ビット**で
   組む (u32 だと 429496 tick = **71 分**で時刻が 0 に戻る)。`tick_count` の u32 周回
@@ -1206,9 +1339,7 @@ v46 はそれを**カーネル内の 8KB のリング (シンク)** に溜め、
 
 ### PCI 結線の診断 (v60)
 
-| Offset | フィールド | プロトタイプ |
-|--------|-----------|------|
-| 0x384 | pci_bind_info | `int(u32 idx, void *out)` |
+`pci_bind_info`。
 
 - `idx` は **`pci_get` (v58) と同じ列挙順**。`pci_count()` 件まで。
 - 写すのは **8 バイトちょうど** (`PCI_BIND_INFO_SIZE`)。既存の `pci_get` の
@@ -1245,13 +1376,7 @@ v46 はそれを**カーネル内の 8KB のリング (シンク)** に溜め、
 
 ### CS4231 (MATE-X PCM) の再生 (v61)
 
-| Offset | フィールド | プロトタイプ |
-|--------|-----------|------|
-| 0x388 | pcm_open | `int(u32 rate)` |
-| 0x38C | pcm_write | `int(const void *buf, u32 bytes)` |
-| 0x390 | pcm_status | `int(u32 *free_bytes, u32 *counters)` |
-| 0x394 | pcm_close | `int(void)` |
-| 0x398 | pcm_set_volume | `int(u32 percent)` |
+`pcm_open`、`pcm_write`、`pcm_status`、`pcm_close`、`pcm_set_volume`。
 
 16 ビット・ステレオ・**44.1k と 22.05kHz だけ**の再生。単位は **frame**
 (左右 1 組 = 4 バイト)。録音・ミキサ (出力減衰以外)・PIO・V86 への提供は無い。
@@ -1291,9 +1416,7 @@ v46 はそれを**カーネル内の 8KB のリング (シンク)** に溜め、
 
 ### キーボード 8251 の診断 (v62)
 
-| Offset | フィールド | プロトタイプ |
-|--------|-----------|------|
-| 0x39C | kbd_diag | `int(KbdDiag *out)` |
+`kbd_diag`。
 
 `kbd_diag`・`kbd_diag_log`・`gfx_stats` は、製品像または kdebug が RUNNING でない時、有効な要求に
 `OS32_ERR_NOSYS` を返し、出力を保持する。PowerMac の入力診断二口は常に未提供。
@@ -1325,12 +1448,7 @@ CPL=3 の出力範囲検査と PC-98 入力・共通表示の直接入口の引�
 
 ### HDD の一時置き場 (v64)
 
-| Offset | フィールド | プロトタイプ |
-|--------|-----------|------|
-| 0x3A0 | ext2_format_at | `int(int drv, u32 start_lba, u32 length)` |
-| 0x3A4 | dev_mount_count | `int(int drv)` |
-| 0x3A8 | sys_umount_checked | `int(const char *prefix)` |
-| 0x3AC | hdd_geom_info | `int(int drv, HddGeom *out)` |
+`ext2_format_at`、`dev_mount_count`、`sys_umount_checked`、`hdd_geom_info`。
 
 票 TASK_HDD_INSTALL (アーカイブ: `docs/archive/realhw_v21/TASK_HDD_INSTALL.md`) 段 1。シェルの `hdprep`
 (空の hd0 に OS32 の一時置き場を作る) が使う。インストーラは段 2 でこれに乗る。
@@ -1385,9 +1503,7 @@ LBA28、無ければ word 53 bit0 の現在の CHS、それも無ければ既定
 
 ### 起動したイメージの識別 (v65)
 
-| Offset | フィールド | プロトタイプ |
-|--------|-----------|------|
-| 0x3B0 | boot_image_info | `int(BootImageInfo *out)` |
+`boot_image_info`。
 
 票 TASK_SERIAL_HOSTFS (アーカイブ: `docs/archive/realhw_v21/TASK_SERIAL_HOSTFS.md`) 部品 A-4 (§1-v3「`.old` の識別は
 カーネルイメージの CRC」)。シェルの `ver` と、部品 B の `hsync` (`/boot/vmkernel.lz4` を
@@ -1420,11 +1536,7 @@ LBA28、無ければ word 53 bit0 の現在の CHS、それも無ければ既定
 
 ### シリアル越しの /host (v66)
 
-| Offset | フィールド | プロトタイプ |
-|--------|-----------|------|
-| 0x3B4 | sfs_begin | `int(void)` |
-| 0x3B8 | sfs_end | `int(int exit_code)` |
-| 0x3BC | serial_diag | `int(SerialDiag *out)` |
+`sfs_begin`、`sfs_end`、`serial_diag`。
 
 票 TASK_SERIAL_HOSTFS (アーカイブ: `docs/archive/realhw_v21/TASK_SERIAL_HOSTFS.md`) 部品 B (§1-v3)。呼ぶのは
 常駐シェルの `sfs run <コマンド行>` だけ (owner 1 以外は `OS32_ERR_INVAL`)。
@@ -1457,9 +1569,7 @@ LBA28、無ければ word 53 bit0 の現在の CHS、それも無ければ既定
 
 ### キーボードの受信記録 (v67)
 
-| Offset | フィールド | プロトタイプ |
-|--------|-----------|------|
-| 0x3C0 | kbd_diag_log | `int(u32 after_seq, KbdDiagLogEnt *out, int max)` |
+`kbd_diag_log`。
 
 票 TASK_KBD_NAV §3 の準備。実機のカナ / CAPS が「ロックで make、
 解除で break」か「押すたびに make だけ」かを、受信 1 バイトごとの記録で見る
@@ -1487,9 +1597,7 @@ LBA28、無ければ word 53 bit0 の現在の CHS、それも無ければ既定
 
 ### 実機の ROM の INT 18h の I/O 記録 (v68)
 
-| Offset | フィールド | プロトタイプ |
-|--------|-----------|------|
-| 0x3C4 | v86_gdc_capture | `int(int mode, V86Gcap *out)` |
+`v86_gdc_capture`。
 
 票 TASK_PEGC480_REALHW §3 段 1。実機 PC-9821Ra266 の PEGC 640x480 で
 桁がずれる件で、`sys/platform/pc98/pegc.h` の 480 ラインの SYNC (NP21/W 由来) が実機の ROM と同じかを**数値で**決めるための
@@ -1669,14 +1777,7 @@ CPL=3 は生成 wrap が全出力範囲を検査してから target を呼ぶ。
 
 ### §4-10 v70: surface 値 ABI・列挙 window・本人識別 (e11c1)
 
-| Offset | フィールド | プロトタイプ |
-|--------|-----------|------|
-| 0x3C8 | surface_query | `int(u32 role, OS32_SurfaceQueryResult *out)` |
-| 0x3CC | surface_lease | `int(u32 role, const OS32_SurfaceRef *ref, u32 access, OS32_LeaseView *out)` |
-| 0x3D0 | gfx_surface_lease | `int(u32 role, const OS32_SurfaceRef *refs, u32 count, u32 access, OS32_LeaseResult *out)` |
-| 0x3D4 | surface_unlease | `int(u32 token)` |
-| 0x3D8 | sys_ls_window | `int(const char *path, u32 skip, OS32_LsPacket *out)` |
-| 0x3DC | caller_identity | `int(u32 *app, u32 *owner, u32 *generation)` |
+`surface_query`、`surface_lease`、`gfx_surface_lease`、`surface_unlease`、`sys_ls_window`、`caller_identity`。
 
 公開型は `os32_surface.h` / `os32_ls.h` (`os32_kapi_shared.h` からも include)。
 `OS32_SurfaceRef` は sid/generation の 8B、`OS32_SurfaceDesc` は 60B、`OS32_SurfaceQueryResult` は 244B、
@@ -1724,7 +1825,7 @@ query/lease と互換 framebuffer を取り直す。再利用された同じ数�
 `OS32_LsPacket` は 3708B (count/result/done + 264B の OS32_LsEntry ×14)。名前は 256B の NUL 終端、size は u32、type は u8、残り3Bはゼロ。
 WM/TRUSTED または保存 USER の識別が無効なら INVAL (kill しない)。path=NULL は cwd。skip は列挙の先頭から飛ばす件数。戻り 0 は packet のコピー成功であり、FS の結果は `out->result` に返す。
 `done==0` なら次は skip+count、`done==1` は末尾。FS エラーは result の負値で伝える。バッチ間の snapshot は保証しない。
-従来の slot 12 `sys_ls` は CPL3 shim と私的 int80 `0x8000000c` 経由で同じ列挙本体を使い、callback は USER 側で実行する。
+従来の `sys_ls` は CPL3 shim と私的 int80 `0x8000000c` 経由で同じ列挙本体を使い、callback は USER 側で実行する。
 
 C の `ls.h` / `userland/lib/rt/ls.c` の `os32_ls(path, cb, ctx)` は CRT の
 `kapi` を使い、窓の件数だけ skip を進めて USER 空間で `DirCallback` を呼ぶ。
@@ -1783,7 +1884,7 @@ resident C CRT にはこの欄を組み込まず、gshell の Rust flag も偽�
 ver / About 用に、実行中カーネルの版・装置の保存値・識別情報・診断の行を返す。
 公開型は `sdk/include/os32/os32_ver_info.h` (`os32_kapi_shared.h` から include)。
 
-- slot 254 / offset 0x400、`int sys_ver_info(void *out, u32 size)`。
+- `int sys_ver_info(void *out, u32 size)`。
 - `out` は `OS32_VerInfo`、`size` は正確に `sizeof(OS32_VerInfo)` (1364 バイト)。
   NULL またはサイズ不一致は `OS32_ERR_INVAL`、書込みなし。成功は 0。
   生成ラッパーの既存 out 範囲検査を適用する。
@@ -1805,12 +1906,12 @@ ver / About 用に、実行中カーネルの版・装置の保存値・識別�
 
 ### §4-16 v80 の 3 本 (exec_stop_culprit / ime_dict_info / gfx_osri_show)
 
-- `exec_stop_culprit` (slot 255 / 0x404、`i32(void)`): GUI の KAPI-loop の STOP で
+- `exec_stop_culprit` (`i32(void)`): GUI の KAPI-loop の STOP で
   `parked_from_stop` の WAIT_POLL に退避した張本人の ID (2〜5) を返す。居なければ 0、owner 1 (WM)
   以外は `OS32_ERR_INVAL`。状態は動かさない。WM は CTRL+STOP の宛先を決める前にこれを引き、
   0 でなければその ID を `exec_kill` する ([09_exec.md](09_exec.md)「GUI の KAPI-loop の STOP」)。
   `exec_app_state` は STOP 由来の退避と通常の WAIT_POLL を同じ 4 で返すので区別に使えない。
-- `ime_dict_info` (slot 256 / 0x408): 選択中のシステム辞書のメタ情報 20 キー (`IME_DICT_INFO_*`) を
+- `ime_dict_info`: 選択中のシステム辞書のメタ情報 20 キー (`IME_DICT_INFO_*`) を
   UTF-8 の文字列で `offset` から最大 `capacity - 1` byte 写す (NUL 込み、`IME_DICT_INFO_CAP` = 256 を
   超える capacity は 256 として扱う)。戻り = 写した byte 数 (0 = 終わり) / `NOSYS` (FEP なし) /
   `AGAIN` (辞書なし) / `INVAL` / `NOTFOUND` (未収録) / `IO` / `STALE` / `BUSY` (接続の隔離)。FEP 部品の ops slot 21 (`dict_info`、
@@ -1820,7 +1921,7 @@ ver / About 用に、実行中カーネルの版・装置の保存値・識別�
   POS_TABLE_VERSION、COST_SCALE、MEM_RESERVE_KB=192、CACHE_PAGES=16 と固定パスの VARIANT は
   既定値を返す (従来の NOTFOUND から変更)。その他の未収録キーは NOTFOUND。
   形式 1 の必須キーが読めない・欠けた場合は IO、接続隔離中は BUSY。STATUS も STALE を返し、開き直さない。
-- `gfx_osri_show` (slot 257 / 0x40C): `.osri` をカーネルが全画面で再生する同期の口。`gfx_init` の後に呼ぶ。
+- `gfx_osri_show`: `.osri` をカーネルが全画面で再生する同期の口。`gfx_init` の後に呼ぶ。
   `duration_ms` は 1〜`GFX_OSRI_SHOW_MAX_MS` (動的画像の初期枠、Esc 以外のキーで締切を
   max(今の締切, 今 + `GFX_OSRI_SHOW_EXTEND_MS`) へ延長、固定の画像は Esc まで)。戻り = 0 (枠の終わり) /
   1 (Esc・CTRL+STOP) / `INVAL` / `NOTFOUND` / `IO` / `NOSPC` / `NOSYS` (非対応の表示経路) / `BUSY` / `AGAIN`。
@@ -1832,11 +1933,6 @@ ver / About 用に、実行中カーネルの版・装置の保存値・識別�
   正典は [OSRI_VIEWER_DESIGN](decisions/gui/OSRI_VIEWER_DESIGN.md) §3。ビューアーのアプリは GeForce の後。
 
 ### §4-17 Host Services 通知 (v82)
-
-| slot | オフセット | 関数 | 型 |
-|---|---|---|---|
-| 259 | 0x414 | `host_notice_read` | `int(u32 generation, u32 service, HostNotice *out)` |
-| 260 | 0x418 | `host_notice_serial` | `u32(void)` |
 
 `HostNotice` は公開 C89 型 (`os32_host_notice.h`)、256 バイト。
 `host_notice_read` は一致する最古の通知を1件写し、成功時だけ消費する。
@@ -1852,9 +1948,7 @@ B5 (gshell) と SDK の利用側は別段。今回、新 API を呼ぶ既存ア�
 
 ### 予約スロット (v63〜)
 
-0x4B0〜0x4B4 (slot 298〜299、2 本、v87 時点) は `kapi_reserved[]`。関数を足すと先頭から使う
-(§4-0)。カーネルの表は `kapi_reserved_nosys` (`OS32_ERR_NOSYS`)、トランポリンは
-int 0x80 のスタブで、CPL=3 からの呼び出しはアプリを kill する。
+関数表の未使用部分は `kapi_reserved[]`。関数を足すと先頭から使う。実表の初期値とユーザー表の扱いは §4-0 を参照する。
 
 ### データフィールド (構造体末尾、v89 から 0x608 に固定)
 
@@ -1994,9 +2088,7 @@ v28で追加。カーネル管理のマウスカーソル表示を制御する�
 
 ### §4-10 mem_map (v71)
 
-| オフセット | 名前 | 型 |
-|---|---|---|
-| 0x3E0 | mem_map | `void *(u32 bytes, void *hint, u32 flags)` |
+`mem_map`。
 
 保存された呼出元が USER の場合だけ、その AS に ANON の private USER/RW ページを確保する。
 追加授権 flag は不要。WM・TRUSTED・本人照合失敗は kill せず NULL を返す。
@@ -2012,9 +2104,7 @@ VA・固定表・物理/PT不足は全て NULL で、内部の原因分類は保
 
 ### §4-11 mem_unmap (v71)
 
-| オフセット | 名前 | 型 |
-|---|---|---|
-| 0x3E4 | mem_unmap | `int(void *base, u32 bytes)` |
+`mem_unmap`。
 
 保存された USER 呼出元自身の AS にのみ作用し、追加授権 flag は不要。
 WM・TRUSTED・本人照合失敗は kill せず `OS32_ERR_INVAL`。
@@ -2032,11 +2122,9 @@ hint/base はアドレス値の入力 (`out: none` と `in: [{arg: hint/base, ta
 
 ### §4-12 mem_stat (v72、v73/v74/v75 末尾追記)
 
-| オフセット | 名前 | 型 |
-|---|---|---|
-| 0x3E8 | mem_stat | `i32(i32 app_id, void *out, u32 size)` |
+`mem_stat`。
 
-slot 248。`out` は `len=size` の生成ラッパで先に書込み範囲を検査する。
+`out` は `len=size` の生成ラッパで先に書込み範囲を検査する。
 ラッパの検査を通った後、`out == NULL` または `size < MEMSTAT_MIN` (0 を含む) は `OS32_ERR_INVAL` で出力不変。
 それ以外は `min(size, sizeof(MemStat))` バイトだけ写し、その長さを戻り値と先頭 `size` に返す。
 構造体の拡張は末尾追記だけ。現行 ILP32 では `MEMSTAT_MIN=44`、`sizeof(MemStat)=220`。
@@ -2138,11 +2226,9 @@ gshell の CTRL+GRPH+f･10 は全 app slot (2〜5) の id/state/owner_pages/exe
 
 ### §4-13 unicode_to_jis (v76)
 
-| オフセット | 名前 | 型 |
-|---|---|---|
-| 0x3EC | unicode_to_jis | `u16(u32 cp)` |
+`unicode_to_jis`。
 
-slot 249。ひらがな U+3041..3093 とカタカナ U+30A1..30F6 は算術変換し、
+ひらがな U+3041..3093 とカタカナ U+30A1..30F6 は算術変換し、
 他は起動時に `/sys/unicode.bin` から kernel 所有の7頁へ読んだ7,063組を二分探索する。
 未収録・BMP外・表が無い場合は0（かな算術は表が無くても有効）。表ポインタは公開しない。
 予約済み surface role 4 の query は `OS32_ERR_INVAL`。ファイル形式・読込・失敗・媒体の契約は下記
@@ -2190,13 +2276,9 @@ FS に依存しない stat/read・検証・探索を共通化する。CD/HostDrv
 
 ### §4-14 font_source_open / font_source_read_at / font_source_close (v77)
 
-| オフセット | 名前 | 型 |
-|---|---|---|
-| 0x3F0 | font_source_open | `i32(const char *path, u32 *out_id, u32 *out_size)` |
-| 0x3F4 | font_source_read_at | `i32(u32 id, u32 offset, void *dst, u32 len)` |
-| 0x3F8 | font_source_close | `i32(u32 id)` |
+`font_source_open`、`font_source_read_at`、`font_source_close`。
 
-slot 250〜252。app (CPL=3) の font の read lease (T7b-b1、実体 `sys/kern/console/font_source.c`)。
+app (CPL=3) の font の read lease (T7b-b1、実体 `sys/kern/console/font_source.c`)。
 呼べるのはユーザーアプリからの syscall の処理中だけで、caller の app_id が資源 owner と一致すること
 (x86 では CPL=3 の dispatch 中。WM 中・カーネルからの直呼び・常駐 shell は `OS32_ERR_INVAL`。shell は KAPI でなく内部入口を使う)。
 open は O_RDONLY で開き、実体の unlink・置き換え rename を `OS32_ERR_BUSY` にする (pinned)。
@@ -2219,126 +2301,9 @@ private import 表は `sys/kern/module/kdebug_imports.def` が正で、317 件
 生成器で契約と ABI 指紋を再生成する。
 
 
-| オフセット | 名前 | 型 |
-|---|---|---|
-| 0x3FC | kdebug_call | `i32(u32 op, void *buf, u32 size)` |
-| 0x400 | sys_ver_info | `int(void *out, u32 size)` |
-| 0x404 | exec_stop_culprit | `i32(void)` |
-| 0x408 | ime_dict_info | `int(int key, int offset, char *out, int capacity)` |
-| 0x40C | gfx_osri_show | `int(const char *path, u32 duration_ms)` |
-| 0x410 | ime_dict_suspend | `int(int on)` |
-| 0x414 | host_notice_read | `int(u32 generation, u32 service, HostNotice *out)` |
-| 0x418 | host_notice_serial | `u32(void)` |
-| 0x41C | gfx_hw_submit | `int(const GFX_Cmd *cmds, u32 n, u32 gen, u32 *done)` |
-| 0x420 | gfx_hw_get | `int(int x, int y, int w, int h, u8 *dst, u32 pitch, u32 gen)` |
-| 0x424 | gfx2_adapter_count | `int(void)` |
-| 0x428 | gfx2_adapter_info | `int(u32 a, GFX2_AdapterInfo *o)` |
-| 0x42C | gfx2_adapter_gen | `int(u32 a, u32 *gen)` |
-| 0x430 | gfx2_caps | `int(u32 a, GFX2_Caps *o, u32 size)` |
-| 0x434 | gfx2_check_op | `int(u32 a, const GFX2_Op *shape, u32 sfmt, u32 dfmt, u32 spool, u32 dpool, u32 *how)` |
-| 0x438 | gfx2_surface_create | `int(u32 a, u16 w, u16 h, u8 fmt, u8 pool, u8 usage, u32 *sid)` |
-| 0x43C | gfx2_surface_free | `int(u32 sid)` |
-| 0x440 | gfx2_surface_desc | `int(u32 sid, GFX2_SurfaceDesc *o)` |
-| 0x444 | gfx2_screen_surface | `int(u32 a, u32 head, u32 role, u32 *sid)` |
-| 0x448 | gfx2_lock | `int(u32 sid, u32 flags, void **va, u32 *pitch)` |
-| 0x44C | gfx2_unlock | `int(u32 sid)` |
-| 0x450 | gfx2_submit | `int(u32 a, const GFX2_Op *ops, u32 n, u32 gen, u32 *done, u32 *fence)` |
-| 0x454 | gfx2_fence_wait | `int(u32 a, u32 fence, u32 deadline_ms)` |
-| 0x458 | gfx2_fence_query | `int(u32 a, u32 *completed, u32 *failed_upto)` |
-| 0x45C | gfx2_head_info | `int(u32 a, u32 head, GFX2_HeadInfo *o)` |
-| 0x460 | gfx2_connector_info | `int(u32 a, u32 c, GFX2_ConnectorInfo *o)` |
-| 0x464 | gfx2_connector_edid | `int(u32 a, u32 c, u32 block, u8 *out128)` |
-| 0x468 | gfx2_mode_count | `int(u32 a, u32 head, u32 fmt)` |
-| 0x46C | gfx2_mode_get | `int(u32 a, u32 head, u32 fmt, u32 i, GFX2_ModeInfo *o)` |
-| 0x470 | gfx2_mode_set | `int(u32 a, u32 head, u32 conn_mask, u32 mode_id, u32 sid)` |
-| 0x474 | gfx2_flip | `int(u32 a, u32 head, u32 sid, u32 flags, u32 deadline_ms)` |
-| 0x478 | gfx2_vblank_wait | `int(u32 a, u32 head, u32 after, u32 deadline_ms, u32 *seen)` |
-| 0x47C | gfx2_palette | `int(u32 a, u32 first, u32 count, const u32 *xrgb)` |
-| 0x480 | gfx2_gamma | `int(u32 a, u32 head, const u16 *rgb768)` |
-| 0x484 | gfx2_cursor_image | `int(u32 a, u32 head, u32 sid)` |
-| 0x488 | gfx2_cursor_move | `int(u32 a, u32 head, i32 x, i32 y)` |
-| 0x48C | gfx2_cursor_show | `int(u32 a, u32 head, u32 show)` |
-| 0x490 | gfx2_dpms | `int(u32 a, u32 head, u32 state)` |
-| 0x494 | gfx2_present | `int(u32 a, u32 head, i16 x, i16 y, u16 w, u16 h)` |
-| 0x498 | con_sink_capture | `int(u32 op)` |
-| 0x49C | boot_token_get | `void(u8 *out)` |
-| 0x4A0 | io_policy_set | `int(const void *bytes, unsigned int len)` |
-| 0x4A4 | io_policy_get | `int(void *bytes, unsigned int cap, unsigned int *needed)` |
-| 0x4A8 | io_policy_reset | `int(void)` |
-| 0x4AC | io_pump | `int(unsigned int budget_us)` |
-| 0x4B0 | snd2_dev_count | `int(void)` |
-| 0x4B4 | snd2_dev_info | `int(u32 dev, SND2_DevInfo *o)` |
-| 0x4B8 | snd2_caps | `int(u32 dev, SND2_Caps *o, u32 size)` |
-| 0x4BC | snd2_dsp_unit | `int(u32 dev, u32 unit, SND2_DspUnit *o)` |
-| 0x4C0 | snd2_dsp_param | `int(u32 dev, u32 unit, u32 i, SND2_DspParam *o)` |
-| 0x4C4 | snd2_dsp_insert | `int(u32 stream, u32 unit, const i32 *params, u32 n)` |
-| 0x4C8 | snd2_dsp_process | `int(u32 dev, u32 unit, const i32 *params, u32 n, const void *in, void *out, u32 frames, u32 fmt_index)` |
-| 0x4CC | snd2_stream_open | `int(const SND2_StreamDesc *d, u32 *stream)` |
-| 0x4D0 | snd2_stream_write | `int(u32 stream, const void *buf, u32 bytes)` |
-| 0x4D4 | snd2_stream_start | `int(u32 stream)` |
-| 0x4D8 | snd2_stream_pause | `int(u32 stream)` |
-| 0x4DC | snd2_stream_pos | `int(u32 stream, SND2_Pos *o)` |
-| 0x4E0 | snd2_stream_wait | `int(u32 stream, u32 frame, u32 timeout_ms)` |
-| 0x4E4 | snd2_stream_volume | `int(u32 stream, u32 left, u32 right)` |
-| 0x4E8 | snd2_stream_close | `int(u32 stream, u32 how)` |
-| 0x4EC | av_focus_set | `int(int owner)` |
-| 0x4F0 | av_focus_get | `int(void)` |
-| 0x4F4 | in2_pad_state | `int(u32 slot, IN2_PadState *o)` |
-| 0x4F8 | in2_pad_caps | `int(u32 slot, IN2_PadCaps *o)` |
-| 0x4FC | in2_pad_vibrate | `int(u32 slot, const IN2_Vibration *v)` |
-| 0x500 | in2_dev_count | `int(void)` |
-| 0x504 | in2_dev_info | `int(u32 i, IN2_DevInfo *o)` |
-| 0x508 | in2_read | `int(IN2_Event *out, u32 max)` |
-| 0x50C | in2_key_state | `int(u8 *out)` |
-| 0x510 | in2_mouse_state | `int(IN2_MouseState *o)` |
-| 0x514 | in2_acquire | `int(u32 flags)` |
-| 0x518 | in2_unacquire | `int(void)` |
-| 0x51C | in2_status | `int(IN2_Status *o)` |
-| 0x520 | in2_wm_state | `int(IN2_WmState *o)` |
-| 0x524 | v86s_begin | `int(const V86_Begin *b, u32 *sid)` |
-| 0x528 | v86s_run | `int(u32 sid, const V86_RunIn *in, V86_Exit *ex)` |
-| 0x52C | v86s_reserved_329 | `int(void)` |
-| 0x530 | v86s_end | `int(u32 sid)` |
-| 0x534 | snd2_chip_caps | `int(u32 dev, SND2_ChipCaps *o, u32 size)` |
-| 0x538 | snd2_chip_open | `int(u32 dev, u32 *h)` |
-| 0x53C | snd2_chip_write | `int(u32 h, const SND2_RegW *w, u32 n)` |
-| 0x540 | snd2_chip_read | `int(u32 h, u32 bank, u32 what, u32 reg)` |
-| 0x544 | snd2_chip_reset | `int(u32 h)` |
-| 0x548 | snd2_chip_close | `int(u32 h)` |
-| 0x54c | install_begin | `int(const InstallPlanV1 *plan, u32 *handle)` |
-| 0x550 | install_rescan | `int(u32 handle)` |
-| 0x554 | install_end | `int(u32 handle, u32 outcome)` |
-| 0x558 | kbd_policy_set | `int(const void *wire, u32 length)` |
-| 0x55C | kbd_policy_get | `int(void *wire, u32 capacity, u32 *needed)` |
-| 0x560 | kbd_policy_reset | `int(void)` |
-| 0x564 | kbd_policy_context_set | `int(u32 context, u32 flags)` |
-| 0x568 | kbd_policy_command_begin | `int(void)` |
-| 0x56C | kbd_policy_command_end | `int(void)` |
-| 0x570 | kbd_policy_delivery_set | `int(u32 mode)` |
-| 0x574 | kbd_policy_action_read | `int(KbdPolicyAction *out, u32 max)` |
-| 0x578 | kbd_policy_key_read | `int(KbdPolicyKey *out, u32 max)` |
-| 0x57C | sys_unlink_target | `int(const char *path)` |
-| 0x580 | sys_same_file | `int(const char *first, const char *second)` |
-| 0x584 | install_begin_replace | `int(const InstallPlanV1 *plan, u32 *handle)` |
-| 0x588 | v86s_run_batch | `int(u32 sid, const void *in, void *batch)` |
-| 0x58C | snd2_chip_run | `int(u32 h)` |
-| 0x590 | gfx2_display_enter | `int(u32 mode, u32 *adapter, u32 *gen)` |
-| 0x594 | gfx2_display_leave | `int(u32 adapter)` |
-| 0x598 | gfx2_palette_get | `int(u32 a, u32 first, u32 count, u32 *rgb)` |
-| 0x59C | gfx2_session_info | `int(u32 a, GFX2_SessionInfo *out)` |
-| 0x5A0 | osri_show | `int(const char *path, u32 duration_ms)` |
-| 0x5A4 | gfx2_extended | `int(u32 a, u32 gen, const GFX2_ExtHeader *cmd)` |
-| 0x5A8 | gfx2_ext_caps | `int(u32 a, u32 gen, u32 code, GFX2_ExtCaps *out)` |
-| 0x5AC | gfx2_check_actual | `int(u32 a, u32 gen, const GFX2_Op *op, u32 *how)` |
-| 0x5B0 | gfx2_present_draw | `int(u32 a, u32 head, i16 x, i16 y, u16 w, u16 h)` |
-| 0x5B4 | gfx2_surface_free_ref | `int(u32 a, u32 alloc_ag, u32 sid, u32 sg, u32 *gone)` |
-| 0x5B8 | ide_flush | `int(int drv)` |
-| 0x5BC | hd0_root_lba | `int(u32 *out)` |
-| 0x5C0 | pc98_display | `int(u32 op, u32 sid, u32 addr, u32 bytes)` |
-
 - `gfx2_check_op` と `gfx2_submit` は同じ規則に従う (照会が可と答えた操作は実行も通る)。**INDEX8 宛ての ALPHA は照会で 0/NOSUPPORT、実行で `OS32_ERR_NOSYS` (何も描かない)** — 以前は照会が SW で可・実行で NOSYS の不一致が x86 (PEGC) にもあった (GFX2-ALPHA-INDEX8-1、PowerPC の調べで見つけた、直しは 39d87fb53、NP21/W 依頼 47 で x86 の回帰なし、2026-11-24)。
 
-slot 253。kdebug 部品 (`/boot/kdebug.bin`、`KDEBUG=1` のときだけ読む) の ops slot 19
+kdebug 部品 (`/boot/kdebug.bin`、`KDEBUG=1` のときだけ読む) の ops slot 19
 `dbg_call` へそのまま渡す受け口 (`sys/kern/module/kdebug_call.c`)。部品が動いていない・slot 19 が
 空なら `OS32_ERR_NOSYS`。`buf` は `size` バイトの入出力 (生成ラッパの出力検査)。
 op は `KDEBUG_OP_*` (`os32_kapi_shared.h`)、peek の要求は `KdebugPeek` (1064 バイト、
@@ -2347,7 +2312,7 @@ peek のゲスト側の構文は [07_shell.md](07_shell.md)、ホスト側の採
 
 ### I/O policy と pump (v87)
 
-slot 294〜297。設定は IOT1 の LE byte 列で、公開構造体への cast はしない。
+設定は IOT1 の LE byte 列で、公開構造体への cast はしない。
 `io_policy_get` は必要長を返し、容量不足は FULL、部分コピーなし。
 4 口とも FG1 限定、IRQ・例外・排他中は BUSY。pump は予算 0 で INVAL、
 上限 500µs に丸めて 1 巡回し callback 数を返す。時計未提供は NOSYS。

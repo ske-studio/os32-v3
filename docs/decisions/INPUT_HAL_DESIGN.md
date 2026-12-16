@@ -264,20 +264,20 @@ if (old != down) {
 
 ### 10.1 公開表と実装の境界
 
-v91 の末尾は slot 339。次表の順で v92 の関数を追加する案とする。全口の接頭辞は `kbd_policy_`、戻り型は int。表中の u32 は SDK の符号なし32ビット型を表す。set 系は成功時 0、read は非同期で取得件数（空なら 0）、失敗は負の OS32 エラー。owner と exec_gen は syscall の呼出元から確定する。ユーザーが他の実行単位や常駐設定用 owner 0 を指定する引数は設けない。
+次表は v92 で追加した関数。全口の接頭辞は `kbd_policy_`、戻り型は int。表中の u32 は SDK の符号なし32ビット型を表す。set 系は成功時 0、read は非同期で取得件数（空なら 0）、失敗は負の OS32 エラー。owner と exec_gen は syscall の呼出元から確定する。ユーザーが他の実行単位や常駐設定用 owner 0 を指定する引数は設けない。
 
-|slot|口と引数|観測できる結果|
-|---|---|---|
-|340|set(const void *wire, u32 length)|FG1 で ikm_policy_set。表全体の検証に成功してから世代を更新|
-|341|get(void *wire, u32 capacity, u32 *needed)|ikm_policy_get の正規化済み差分表。容量不足は FULL、needed のみ更新。NULL,0 で必要量取得|
-|342|reset(void)|ikm_policy_reset。最初の set/reset 成功時だけ復帰先を保存|
-|343|context_set(u32 context, u32 flags)|input_context_owner_set。宣言するだけで前景と command_gen は変化しない|
-|344–345|command_begin(void)、command_end(void)|input_context_owner_begin/end。旧 pending を破棄し、u32 の command_gen を通常加算して RUNNING+ISIG に入る。コマンドの有無は command_active で判定する。end は保存した文脈・flags に戻す。二重 begin / 対のない end は失敗|
-|346|delivery_set(u32 mode)|owner 単位の BYTE=0（既定）/ACTION=1。切替時は compose・未配送入力を消し、表示復帰の後始末を完遂|
-|347|action_read(Action *out, u32 max)|ACTION の端末通知。u32 順に action, command_gen, time_ms, value の16 B。同じ消費入力を byte にも積まない|
-|348|key_read(Key *out, u32 max)|前景を仲介する WM が読む評価済み make/break/repeat。割当操作と文字を採取時の世代で一度だけ処理|
+|口と引数|観測できる結果|
+|---|---|
+|set(const void *wire, u32 length)|FG1 で ikm_policy_set。表全体の検証に成功してから世代を更新|
+|get(void *wire, u32 capacity, u32 *needed)|ikm_policy_get の正規化済み差分表。容量不足は FULL、needed のみ更新。NULL,0 で必要量取得|
+|reset(void)|ikm_policy_reset。最初の set/reset 成功時だけ復帰先を保存|
+|context_set(u32 context, u32 flags)|input_context_owner_set。宣言するだけで前景と command_gen は変化しない|
+|command_begin(void)、command_end(void)|input_context_owner_begin/end。旧 pending を破棄し、u32 の command_gen を通常加算して RUNNING+ISIG に入る。コマンドの有無は command_active で判定する。end は保存した文脈・flags に戻す。二重 begin / 対のない end は失敗|
+|delivery_set(u32 mode)|owner 単位の BYTE=0（既定）/ACTION=1。切替時は compose・未配送入力を消し、表示復帰の後始末を完遂|
+|action_read(Action *out, u32 max)|ACTION の端末通知。u32 順に action, command_gen, time_ms, value の16 B。同じ消費入力を byte にも積まない|
+|key_read(Key *out, u32 max)|前景を仲介する WM が読む評価済み make/break/repeat。割当操作と文字を採取時の世代で一度だけ処理|
 
-slot 347/348 の SDK 型名は KbdPolicyAction / KbdPolicyKey。context・flags・delivery の ID は本節、操作 ID・TERM.index は KEYMAP 末尾の「操作ID (1列挙)」と TERM 列挙、keysym・kind・map・profile と IKM1 の配置は KEYMAP §2–5 の列挙と v2 を正とし、BIND の旧 v1 wire 表に優先する。C と Rust に同じ定数を出す。
+kbd_policy_action_read / kbd_policy_key_read の SDK 型名は KbdPolicyAction / KbdPolicyKey。context・flags・delivery の ID は本節、操作 ID・TERM.index は KEYMAP 末尾の「操作ID (1列挙)」と TERM 列挙、keysym・kind・map・profile と IKM1 の配置は KEYMAP §2–5 の列挙と v2 を正とし、BIND の旧 v1 wire 表に優先する。C と Rust に同じ定数を出す。
 
 生成器の argument_guard_c の順序を採る。① invalid_length で引数の形を検査、② out 全域の書込権・in 全域の読取権を検査、③ target で provider、登録世代・呼出権限、独占、配送モードをこの順に判定する。①はポインタを参照せず、非空範囲の最終 byte が u32 に収まるかを長さの上限確認後に調べる。get の重複は両範囲の最終 byte を用いて判定する。
 

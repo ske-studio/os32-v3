@@ -6,6 +6,7 @@
 #include <string.h>
 
 static KernelAPI *api;
+int gfxdiag_legacy(KernelAPI *api, int step);
 
 static void print(const char *s)
 {
@@ -322,10 +323,16 @@ int main(int argc, char **argv, KernelAPI *kernel)
     const char *item = argc > 1 ? argv[1] : "display";
     if (argc == 8 && !strcmp(item, "child")) return child(argv + 2);
     if (argc == 2 && !strcmp(item, "mpeg")) return mpegdiag();
+    if (!strcmp(item, "legacy") && (argc == 2 || (argc == 3 && !strcmp(argv[2], "step")))) {
+        int rc = gfxdiag_legacy(api, argc == 3);
+        if (rc == OS32_ERR_NOSYS) print("gfxdiag legacy NOSYS\n");
+        else print(rc ? "gfxdiag legacy FAIL\n" : "gfxdiag legacy OK\n");
+        return !!rc;
+    }
     int is_video = !strcmp(item, "video");
     if (argc > 2 || (!is_video && strcmp(item, "3d") && strcmp(item, "display") && strcmp(item, "owner") &&
                      strcmp(item, "surface") && strcmp(item, "mode") && strcmp(item, "rotate"))) {
-        print("usage: gfxdiag [display|owner|surface|mode|rotate|video|mpeg|3d]\n");
+        print("usage: gfxdiag [display|owner|surface|mode|rotate|video|mpeg|3d|legacy [step]]\n");
         return 2;
     }
     GX *g;

@@ -221,7 +221,10 @@ $(PPC_USER_OUT)/gfxdiag.o: userland/system/gfxdiag.c userland/system/gfxdiag_mpe
         sdk/include/os32/os32_gfx2_video.h sdk/include/os32/os32_gfx2_mpeg.h | $(PPC_USER_OUT)
 	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
 
-$(PPC_USER_OUT)/gfxdiag.elf: $(PPC_GFX2)
+$(PPC_USER_OUT)/gfxdiag_legacy_nosys.o: userland/system/gfxdiag_legacy_nosys.c $(SDK_KAPI_HDR) sdk/include/os32/pc98_display_abi.h | $(PPC_USER_OUT)
+	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
+
+$(PPC_USER_OUT)/gfxdiag.elf: $(PPC_USER_OUT)/gfxdiag_legacy_nosys.o $(PPC_GFX2)
 
 PPC_MPEG_APPS := $(addprefix $(PPC_USER_OUT)/,mpegcs mpegrs)
 PPC_MPEG_CARGO := $(PPC_USER_OUT)/mpegrs-cargo

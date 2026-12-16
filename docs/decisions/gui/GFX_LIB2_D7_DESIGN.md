@@ -6,7 +6,7 @@
 
 ## 1　公開する範囲
 
-[境目の表](GFX_LIB2_SHARED.md) S-L-8、S-L-32〜42、S-R-1 に従う。アプリは slot 360 で装置にある機能と今使える機能を区別できる。両機種とも 3D は予約のまま。描画、ソフト代行、query の結果、tiled 面の作成、payload の定義は追加しない。
+[境目の表](GFX_LIB2_SHARED.md) S-L-8、S-L-32〜42、S-R-1 に従う。アプリは gfx2_ext_caps で装置にある機能と今使える機能を区別できる。両機種とも 3D は予約のまま。描画、ソフト代行、query の結果、tiled 面の作成、payload の定義は追加しない。
 
 K0a（1dbd216c5）の SDK C/Rust 型、生成 wrapper、WM 表、共通入口は導入済み。sdk/include/os32/os32_gfx2.h の GFX2_ExtHeader は code, bytes の8B、GFX2_ExtCaps は hw, now_hw, now_sw, exact の16B。各欄は native endian の32bit。KAPI 版、公開構造体、module の操作表は変えない。
 
@@ -14,7 +14,7 @@ K0a（1dbd216c5）の SDK C/Rust 型、生成 wrapper、WM 表、共通入口は
 
 固定資料の根は ~/os32-tmp/refs/geforce6200/。N は NVIDIA 著 xf86-video-nv 8234bce の src、E は envytools f102b82、M は Mesa 633e786cbd68 の src/gallium/drivers/nouveau/nv30、X は xf86-video-nouveau 4ee596fb3a3f の src。いずれもここで用いる資料は MIT。下表の XML 行は E/rnndb/graph/nv30-40_3d.xml、Mesa 行は M/nv30_screen.c。
 
-N/nv_driver.c:325 の製品 ID と E/docs/hw/pciid.rst:561、E/docs/hw/gpu.rst:221 を照合すると 0221 は NV44A、chipset は 0x4a。X/nv40_exa.c:572,584–590 の 4x mask は bit 10 を含み NV44_3D_CLASS を選ぶ。E/rnndb/fifo/nv_object.xml:202 の class 番号は 0x4497。メーカーの open-gpu-doc 9fdf5c406200 のclasses/host/cl446e.h:32–49 はチャネル DMA の定義。Curie 3D の method 定義はこの版の収録範囲外。M/nv30_screen.c:48,484–493 も chipset 0x4a を NV44 class に割り当てる。下表の実使用箇所は能力の根拠であり、359 の stub は装置操作を発行しない。
+N/nv_driver.c:325 の製品 ID と E/docs/hw/pciid.rst:561、E/docs/hw/gpu.rst:221 を照合すると 0221 は NV44A、chipset は 0x4a。X/nv40_exa.c:572,584–590 の 4x mask は bit 10 を含み NV44_3D_CLASS を選ぶ。E/rnndb/fifo/nv_object.xml:202 の class 番号は 0x4497。メーカーの open-gpu-doc 9fdf5c406200 のclasses/host/cl446e.h:32–49 はチャネル DMA の定義。Curie 3D の method 定義はこの版の収録範囲外。M/nv30_screen.c:48,484–493 も chipset 0x4a を NV44 class に割り当てる。下表の実使用箇所は能力の根拠であり、gfx2_extended の stub は装置操作を発行しない。
 
 レビューで固定資料から 0221 → NV44A → 0x4497 と Mesa の代表的な上限を照合した。全資料の再照合と実機測定は未実施。
 
@@ -37,9 +37,9 @@ hw=1 はその分類で下記の機能を確認した意味。数値は資料が
 
 ### 1.2　現役の提供者と利用者入口
 
-360 の四つ組は (hw, now_hw, now_sw, exact) 順。code 8 と32〜42 の計12件について、基点の仮本体では全提供者で全12件が (0,0,0,0)。D7a 以降は GeForce の全12件が (1,0,0,0)、他の全提供者の全12件が (0,0,0,0)。D7b でも D7a と同じ値を使う。359 の結果は全段共通。
+gfx2_ext_caps の四つ組は (hw, now_hw, now_sw, exact) 順。code 8 と32〜42 の計12件について、基点の仮本体では全提供者で全12件が (0,0,0,0)。D7a 以降は GeForce の全12件が (1,0,0,0)、他の全提供者の全12件が (0,0,0,0)。D7b でも D7a と同じ値を使う。gfx2_extended の結果は全段共通。
 
-|機種と製品表|GFX2_KIND_ 以下（driver）|D7a・D7b の360 の code 8 と 32〜42 各々|359 の code 8 / 32〜42（8B）|
+|機種と製品表|GFX2_KIND_ 以下（driver）|D7a・D7b のgfx2_ext_caps の code 8 と 32〜42 各々|gfx2_extended の code 8 / 32〜42（8B）|
 |---|---|---|---|
 |PC-98、sys/platform/pc98/gfx_selector.c の g_backend_list|PC98（pc98、4面）|0,0,0,0|INVAL / NOSYS|
 |同、packed|PEGC（pegc）、CIRRUS（cirrus）、TRIDENT（trident）|0,0,0,0|INVAL / NOSYS|
@@ -69,19 +69,19 @@ u32 hw = code == GFX2_EXT_TILED_SURFACE ? provider->tiled_surface_hw
 
 ### 2.1　順序 + host の fixture の試験
 
-以下の INVAL と判定の優先順は extended.c 本体のもの。公開 USER の359/360 では生成 wrapper が先に範囲を検査し、359 のヘッダを読めない場合や360 の出力範囲に書けない場合は本体に入らず終了する。
+以下の INVAL と判定の優先順は extended.c 本体のもの。公開 USER のgfx2_extended/gfx2_ext_caps では生成 wrapper が先に範囲を検査し、gfx2_extended のヘッダを読めない場合やgfx2_ext_caps の出力範囲に書けない場合は本体に入らず終了する。
 
 USER の gfx2_extended / gfx2_ext_caps は caller_access_get_user に失敗すれば INVAL。WM と共有する *_for では gfx2_adapter_get → adapter_status の順に未登録 INVAL、世代違い STALE、OK 以外（LOST、LOST_HELD）IO、非 ACTIVE NOSYS を判定する。以下の略号は OS32_ERR_*。この順を担当内で繰り返さない。
 
-- 359 は copy_caller_bytes で header を読み、読めない、command_bytes と不一致、reserved_command が偽なら INVAL。有効な呼出し文脈で状態検査を通った後、8 と未知番号は常に INVAL。32〜42 は bytes=8 のみ末尾の NOSYS。provider の能力に依存せず、面・queue・fence・入力を変えず、確保、待ち、発行をしない。
-- 360 は8と32〜42だけを gfx2_reserved_caps(adapter->provider, code, &caps) に渡す。成功した四つ組を copy_to_caller で書き戻して0、コピー失敗は INVAL。未知番号は INVAL。入口の拒否で出力を書かない。
-- tests/support/fixtures/gfx2/gfx2_reserved_status.c と tests/gfx/gfx2_reserved_status.py の実 dispatcher 試験を維持する。observe の旧世代と状態の優先順、番兵、side_effects の未完了 fence を含む直接比較、overlay_length を残す。既存の32〜42の正長試験に加え、D7a で359 の8・31・32・42・43と長さ7・8・9の組のうち未確認の組を追加する。32・42 の8B は NOSYS、残りは INVAL。rc 不一致は fixture の終了値1（FAIL reserved command status or input reads）とする。内部比較の間に poll する fence_query を呼ばない。
+- gfx2_extended は copy_caller_bytes で header を読み、読めない、command_bytes と不一致、reserved_command が偽なら INVAL。有効な呼出し文脈で状態検査を通った後、8 と未知番号は常に INVAL。32〜42 は bytes=8 のみ末尾の NOSYS。provider の能力に依存せず、面・queue・fence・入力を変えず、確保、待ち、発行をしない。
+- gfx2_ext_caps は8と32〜42だけを gfx2_reserved_caps(adapter->provider, code, &caps) に渡す。成功した四つ組を copy_to_caller で書き戻して0、コピー失敗は INVAL。未知番号は INVAL。入口の拒否で出力を書かない。
+- tests/support/fixtures/gfx2/gfx2_reserved_status.c と tests/gfx/gfx2_reserved_status.py の実 dispatcher 試験を維持する。observe の旧世代と状態の優先順、番兵、side_effects の未完了 fence を含む直接比較、overlay_length を残す。既存の32〜42の正長試験に加え、D7a でgfx2_extended の8・31・32・42・43と長さ7・8・9の組のうち未確認の組を追加する。32・42 の8B は NOSYS、残りは INVAL。rc 不一致は fixture の終了値1（FAIL reserved command status or input reads）とする。内部比較の間に poll する fence_query を呼ばない。
 - fixture の __wrap_gfx2_reserved_caps は queries++ と seen_provider・seen_code の記録の直後に `if (!p) return;` を置く。NULL では実関数も注入も通さない。拒否時の呼出しは observe(2, 0, OS32_ERR_INVAL) でも queries の超過として終了値2で検出できる。
-- provider_routing の EXPECTED_RED を外す。既存の零 provider と注入値 (3,5,7,9) による転送確認を残し、注入を切って adapters[1].provider を静的な二例 (1,0)、(0,0x2aa) に順に替える。実360で8と32〜42を各一巡し、前者は8のみ、後者は33,35,37,39,41のみ hw=1、他の欄はすべて0。失敗は既存の5。終了時に元の provider に戻す。不要になった expected_red.h の直接 include と登録入力を整理する。
+- provider_routing の EXPECTED_RED を外す。既存の零 provider と注入値 (3,5,7,9) による転送確認を残し、注入を切って adapters[1].provider を静的な二例 (1,0)、(0,0x2aa) に順に替える。実gfx2_ext_capsで8と32〜42を各一巡し、前者は8のみ、後者は33,35,37,39,41のみ hw=1、他の欄はすべて0。失敗は既存の5。終了時に元の provider に戻す。不要になった expected_red.h の直接 include と登録入力を整理する。
 
 ## 3　段と規模
 
-D7a・D7b の製品期待値は §1.2 に従う。両段とも §6 で close 前の info.driver を記録する。D7a で gfx2_reserved_status の limits・expect と359 の変異も更新する。
+D7a・D7b の製品期待値は §1.2 に従う。両段とも §6 で close 前の info.driver を記録する。D7a で gfx2_reserved_status の limits・expect とgfx2_extended の変異も更新する。
 
 行数は変更・追加の概算。登録の依存ファイル列も含む。
 
@@ -94,7 +94,7 @@ ILP32 で提供者1件あたり8B、PC-98 の表40B、PowerMac の of と unsupp
 
 ## 4　既存の分担
 
-K1c・K1a・K1b、L0、詳細3、M2c-1〜7、詳細4〜6 が入った基点の extended.c を維持する。1・2 は gfx2_ext_2d、3・7 は gfx2_ext_video_upload / gfx2_ext_video_blit、4・5 は gfx2_overlay_command。6 は sizeof(GFX2_MpegBlock)（412B）で NOSYS。360 の1・2は ext2d の欄、overlay と video の基本・細分は gfx2_overlay_caps / gfx2_video_caps、6は零。1〜7を8Bの仮命令に戻さない。361 の gfx2_check_actual、実面の計画、session、palette、画面の保持・解放には手を入れない。gfx2_draw_abi と gfx2_kapi_guard が扱う ABI と wrapper の再実装も不要。
+K1c・K1a・K1b、L0、詳細3、M2c-1〜7、詳細4〜6 が入った基点の extended.c を維持する。1・2 は gfx2_ext_2d、3・7 は gfx2_ext_video_upload / gfx2_ext_video_blit、4・5 は gfx2_overlay_command。6 は sizeof(GFX2_MpegBlock)（412B）で NOSYS。gfx2_ext_caps の1・2は ext2d の欄、overlay と video の基本・細分は gfx2_overlay_caps / gfx2_video_caps、6は零。1〜7を8Bの仮命令に戻さない。gfx2_check_actual、実面の計画、session、palette、画面の保持・解放には手を入れない。gfx2_draw_abi と gfx2_kapi_guard が扱う ABI と wrapper の再実装も不要。
 
 ## 5　製品表の照合と変異
 
@@ -104,12 +104,12 @@ D7b は tests/gfx/gfx_provider_boundary.py の main / run_host に合わせ、ho
 
 tests/registry.toml の gfx 群で L2、spec は本書の §2.1（既存見出しを保持）と §5（新規）。sources に各実入力、提供者定義、公開型、fixture、依存ヘッダを含める。新規 runner は verify で再コンパイルし、以下は after_build で各々独立に変更する。
 
-D7a で gfx2_reserved_status の limits から「予約の提供者の能力全0は D7a の期待 RED」を削除し、overlay の制限は残す。expect に「359 の番号・長さの境界と、注入なしの実360で提供者の独立した能力欄から得る全12件の四つ組を照合」を追記する。既存の gfx2_reserved_status_rejected_provider_call は §2.1 の wrapper で計数し、終了値2、FAIL reserved query status or output writes を要求する。
+D7a で gfx2_reserved_status の limits から「予約の提供者の能力全0は D7a の期待 RED」を削除し、overlay の制限は残す。expect に「gfx2_extended の番号・長さの境界と、注入なしの実gfx2_ext_capsで提供者の独立した能力欄から得る全12件の四つ組を照合」を追記する。既存の gfx2_reserved_status_rejected_provider_call は §2.1 の wrapper で計数し、終了値2、FAIL reserved query status or output writes を要求する。
 
 |登録 id / config|追加する変異 id と変更|期待する失敗|
 |---|---|---|
-|gfx2_reserved_status / pc98|gfx2_reserved_status_accept_tile で extended.c の359 の reserved_command 判定から code 8 を除外し、8B を NOSYS に通す|終了値1、FAIL reserved command status or input reads|
-|gfx2_reserved_status / pc98|gfx2_reserved_status_bad_3d_length で359 の code 32〜42 に限り command_bytes との比較を省き、7・9B を NOSYS に通す|終了値1、FAIL reserved command status or input reads|
+|gfx2_reserved_status / pc98|gfx2_reserved_status_accept_tile で extended.c のgfx2_extended の reserved_command 判定から code 8 を除外し、8B を NOSYS に通す|終了値1、FAIL reserved command status or input reads|
+|gfx2_reserved_status / pc98|gfx2_reserved_status_bad_3d_length でgfx2_extended の code 32〜42 に限り command_bytes との比較を省き、7・9B を NOSYS に通す|終了値1、FAIL reserved command status or input reads|
 |gfx2_reserved_status / pc98|gfx2_reserved_status_bit0 で常に bit 0、gfx2_reserved_status_now で now_hw に hw を複写|各 FAIL provider capability routing。既存 gfx2_reserved_status_texture_alias は8を35に変える経路を引き続き検出|
 |gfx2_reserved_3d / pc98|gfx2_reserved_3d_query で GF の 0x7ffu を 0x3ffu にする|42の hw が欠けて FAIL GeForce reserved caps|
 |gfx2_reserved_3d / powermac|gfx2_reserved_3d_of で of の tiled_surface_hw を1にする|8の hw が立ち FAIL OF reserved caps|
@@ -122,7 +122,7 @@ D7a で userland/system/gfxdiag.c の main の許可項目と usage の末尾に
 
 1. PM が先行描画と flip の完了した通常像のシェルで `gfxdiag 3d` を実行する。新規 GX で描画を積まない。公開 gfx2_surface_create で小さい INDEX8、SYSMEM、STAGING 面を作り、gfx2_surface_desc で §2 の linear 条件を照合する。作成成功後は照合失敗でも gfx2_surface_free する。確保・解放失敗は失敗として返す。
 2. gfx2_adapter_gen で現世代を取得。gfx2_fence_query で poll・更新・sweep 後の completed と failed_upto を保存する。先行発行の完了は試験の前提で、query 自体は待ちではない。
-3. api->gfx2_ext_caps（360）に8、32〜42（35も一度）を渡して rc=0 と全欄を照合。次に api->gfx2_extended（359）へ同じ番号順で bytes=sizeof(GFX2_ExtHeader) を渡し §1.2 の rc を照合。最後に gfx2_fence_query の成功と両値の前後一致を確認する。間に描画・表示・モード変更・ログ出力を挟まない。
+3. api->gfx2_ext_capsに8、32〜42（35も一度）を渡して rc=0 と全欄を照合。次に api->gfx2_extendedへ同じ番号順で bytes=sizeof(GFX2_ExtHeader) を渡し §1.2 の rc を照合。最後に gfx2_fence_query の成功と両値の前後一致を確認する。間に描画・表示・モード変更・ログ出力を挟まない。
 4. 最後の fence_query の比較後、gfx2_draw_close の前に、今回の ACTIVE の info.driver を使って両機種共通の行 `gfxdiag 3d driver=%s` を改行まで組み立て、main に戻っても残るバッファに保存する。途中失敗でも取得済みなら照会を打ち切った時点で同じ行を保存する。取得前の失敗では行を作らない。
 5. 既存の gfx2_draw_close と終了処理を通す。close の成否にかかわらず、保存した行があれば close 後に既存の OK/FAIL と同じ print で結果行の直前に出す。両機種とも成功は `gfxdiag 3d OK` と終了0、不一致は rc=1、予期しない API エラーはその rc を残し `gfxdiag 3d FAIL rc=…` と終了1。usage 違反は2。
 

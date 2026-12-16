@@ -1,41 +1,34 @@
-/* DB slot layout and v50 contract self-tests. */
-/* ======================================================================== */
-/*  db_slot_layout_ok — KAPI 表の slot 配置が v50 / v51 の形を保っているか    */
-/*                                                                          */
-/*  見るのは **既存スロットの位置**であって、表の長さではない。              */
-/*                                                                          */
-/*  ここは以前 `KAPI_SLOT_COUNT != KAPI_SLOT_HOST_CLOSE + 1` と書いていた。   */
-/*  それは「host_close の後ろに 1 本も足されていないこと」を要求するので、    */
-/*  **[ABI] が正当と定めた末尾追記のたびに必ず落ちる**。実際 2026-09-15 に   */
-/*  票 H3 の `sys_set_mtime` (slot 213) で `make check` が落ちた。           */
-/*  この項の意図は「追記した 7 本が 201..207 に居て、既存の `db_*` が        */
-/*  動いていない」であって、表がそこで終わっていることではない。             */
-/*                                                                          */
-/*  だから長さは **下限だけ** 見る。slot_count を引数で受けるのは、          */
-/*  「KAPI をもう 1 本足したら」をホスト試験から直に試せるようにするため      */
-/*  (kapi_db_v50_host.c (旧版 efcd32cfb5e9) の slot_layout_append)。                 */
-/*                                                                          */
-/*  数値の直書きはしない ([C4]) — 位置は全部 os32_kapi_slots.h の定数から     */
-/*  導く。合っていなければ外部プログラムは「別の関数を呼ぶ」という最も静かな  */
-/*  壊れ方をする。                                                          */
-/* ======================================================================== */
+#include "os32_kapi_shared.h"
+
+/* v50 DB and v51 host entries may move together with the generated table.
+ * Later additions do not affect this lower bound. */
 int db_slot_layout_ok(int slot_count)
 {
-    /* 表は少なくとも既知の末尾 slot を含む長さがある (**上限は見ない**) */
-    if (slot_count <= KAPI_SLOT_HOST_CLOSE) return 0;
-
-    /* v50 で追記した 7 本が 201..207 に居る */
-    if (KAPI_SLOT_DB_OPEN_EXISTING != 201) return 0;
-    if (KAPI_SLOT_DB_ERROR_CODE != 207) return 0;          /* db 帯の末尾 */
-
-    /* 既存 10 本は動いていない */
-    if (KAPI_SLOT_DB_OPEN != 140) return 0;
-
-    /* v51 の host 帯 5 本が 208..212 に居る。以前は「件数 == host_close + 1」
-     * が間接的に押さえていただけだったので、**位置を明示して**見る。 */
-    if (KAPI_SLOT_HOST_OPEN != 208) return 0;
-    if (KAPI_SLOT_HOST_CLOSE != 212) return 0;
-
+#define CHECK_SLOT(field, slot) \
+    if ((slot) >= slot_count || __builtin_offsetof(KernelAPI, field) != 8 + 4 * (slot)) return 0
+    CHECK_SLOT(db_open, KAPI_SLOT_DB_OPEN);
+    CHECK_SLOT(db_close, KAPI_SLOT_DB_CLOSE);
+    CHECK_SLOT(db_exec, KAPI_SLOT_DB_EXEC);
+    CHECK_SLOT(db_prepare, KAPI_SLOT_DB_PREPARE);
+    CHECK_SLOT(db_step, KAPI_SLOT_DB_STEP);
+    CHECK_SLOT(db_column_int, KAPI_SLOT_DB_COLUMN_INT);
+    CHECK_SLOT(db_column_text, KAPI_SLOT_DB_COLUMN_TEXT);
+    CHECK_SLOT(db_finalize, KAPI_SLOT_DB_FINALIZE);
+    CHECK_SLOT(db_last_error, KAPI_SLOT_DB_LAST_ERROR);
+    CHECK_SLOT(db_mem_used, KAPI_SLOT_DB_MEM_USED);
+    CHECK_SLOT(db_open_existing, KAPI_SLOT_DB_OPEN_EXISTING);
+    CHECK_SLOT(db_prepare_only, KAPI_SLOT_DB_PREPARE_ONLY);
+    CHECK_SLOT(db_bind_int, KAPI_SLOT_DB_BIND_INT);
+    CHECK_SLOT(db_bind_text, KAPI_SLOT_DB_BIND_TEXT);
+    CHECK_SLOT(db_bind_blob, KAPI_SLOT_DB_BIND_BLOB);
+    CHECK_SLOT(db_bind_null, KAPI_SLOT_DB_BIND_NULL);
+    CHECK_SLOT(db_error_code, KAPI_SLOT_DB_ERROR_CODE);
+    CHECK_SLOT(host_open, KAPI_SLOT_HOST_OPEN);
+    CHECK_SLOT(host_status, KAPI_SLOT_HOST_STATUS);
+    CHECK_SLOT(host_read, KAPI_SLOT_HOST_READ);
+    CHECK_SLOT(host_write, KAPI_SLOT_HOST_WRITE);
+    CHECK_SLOT(host_close, KAPI_SLOT_HOST_CLOSE);
+#undef CHECK_SLOT
     return 1;
 }
 

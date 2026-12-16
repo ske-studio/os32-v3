@@ -121,7 +121,7 @@ void exec_syscall_dispatch(struct arch_syscall *view)
     arch_kapi_source(&src, &call);
 
     /* Private value-copy entry used by the CPL3 sys_ls shim. No USER callback
-     * address crosses this boundary; raw public slot 12 is guarded as well. */
+     * address crosses this boundary; raw public sys_ls is guarded as well. */
     if (slot == RING3_LS_CALL) {
         ring3_in_syscall = 1;
         if (!arch_kapi_read_block(&src, 0, 3, &values)) {

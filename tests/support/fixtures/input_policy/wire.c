@@ -1,7 +1,6 @@
 #include "input_policy.h"
 #include "os32_kapi_shared.h"
 #include "policy_table.h"
-#include "os32_kapi_slots.h"
 #include "appslot.h"
 #include "io.h"
 #include "in2_int.h"
@@ -665,8 +664,7 @@ static int test_provider(void)
     u8 readback[sizeof base];
     u32 needed;
     bind_policy(&api);
-    if (KAPI_VERSION < 92 || KAPI_SLOT_KBD_POLICY_SET != 340 ||
-        KAPI_SLOT_KBD_POLICY_KEY_READ != 348 || check_guards() ||
+    if (KAPI_VERSION < 92 || check_guards() ||
         check_get_fault(0) || check_get_fault(1)) return 19;
     if (check_unavailable(base, sizeof base)) return 2;
     user = 1;

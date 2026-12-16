@@ -106,6 +106,17 @@ def loader_probe(work):
     print("PC-98 ext2 GUI dependency: missing entry=0, present entry/init/copy/fill=1")
 
 
+def slot_positions(names):
+    spec = json.loads((ROOT / "sdk/kapi.json").read_text())["api"]
+    positions = {}
+    for name in names:
+        matches = [i for i, row in enumerate(spec) if row["name"] == name]
+        if len(matches) != 1:
+            raise Failure(f"expected one KAPI entry for {name}, found {len(matches)}")
+        positions[name] = matches[0]
+    return spec, positions
+
+
 def verify_slots(config, cc, flags, work):
     ppc = config == "powermac"
     objects, _ = recipes(config)
@@ -116,20 +127,18 @@ def verify_slots(config, cc, flags, work):
     wrappers = by_name["kapi_generated.c"][0]
     relocations = subprocess.check_output([objdump, "-dr", wrappers], text=True)
     init = subprocess.check_output([objdump, "-r", by_name["exec.c"][0]], text=True)
-    spec = json.loads((ROOT / "sdk/kapi.json").read_text())["api"]
     names = ("gfx2_display_enter", "gfx2_display_leave", "gfx2_palette_get", "gfx2_session_info",
              "osri_show", "gfx2_extended", "gfx2_ext_caps", "gfx2_check_actual", "gfx2_present_draw",
              "gfx2_surface_free_ref")
-    if tuple(row["name"] for row in spec[354:364]) != names:
-        raise Failure("K0a slot order")
-    for slot, row in enumerate(spec[354:364], 354):
-        wrapper = "wrap_" + row["name"]
-        target = "kapi_osri_show" if slot == 358 else row["name"]
+    spec, positions = slot_positions(names)
+    for name in names:
+        wrapper = "wrap_" + name
+        target = "kapi_osri_show" if name == "osri_show" else name
         body = relocations.split("<" + wrapper + ">:", 1)[1].split("\n\n", 1)[0]
         if (not re.search(r"\s" + wrapper + "$", init, re.M) or
                 not re.search(r"\s" + target + "$", body, re.M) or
                 not re.search(r"^\s+0x[0-9a-f]+\s+" + target + "$", link_map, re.M)):
-            raise Failure(f"slot {slot} missing linked target {target}")
+            raise Failure(f"{name} missing linked target {target}")
     if not ppc:
         _, args = objects["build/out/obj/sys/platform/pc98/kernel.o"]
         boot_obj = work / "boot.o"
@@ -141,10 +150,9 @@ def verify_slots(config, cc, flags, work):
                 r"^\s+0x[0-9a-f]+\s+shlib_init$", link_map, re.M)) != 1:
             raise Failure("PC-98 boot loader call")
     # Retain the K0a entries and the legacy OSRI entry for comparison.
-    observed = spec[354:364]
     (work / "slot_addresses.inc").write_text("".join(
-        f"if (((void **)kapi)[{slot + 2}] != (void *)wrap_{row['name']}) return 7;\n"
-        for slot, row in enumerate(observed, 354)))
+        f"if (((void **)kapi)[{slot + 2}] != (void *)wrap_{name}) return {code};\n"
+        for code, (name, slot) in enumerate(positions.items(), 32)))
     symbols = ["console_printf", *["wrap_" + row["name"] for row in spec if row["name"] not in names]]
     symbols.remove("wrap_gfx_osri_show")
     (work / "other_slots.S").write_text("".join(f".globl {name}\n.set {name},0\n" for name in symbols))
@@ -176,8 +184,8 @@ def verify_slots(config, cc, flags, work):
         if suffix == "kapi_generated.c":
             retained = work / "wrappers.o"
             roots = []
-            for row in observed:
-                roots.extend(["-u", "wrap_" + row["name"]])
+            for name in names:
+                roots.extend(["-u", "wrap_" + name])
             roots.extend(["-u", "wrap_gfx_osri_show"])
             subprocess.run([cc.with_name(cc.name.replace("gcc", "ld")), "-r",
                             "--gc-sections", *roots, obj, "-o", retained], check=True)
@@ -201,19 +209,20 @@ def verify_slots(config, cc, flags, work):
                     *inputs, "-lc", "-lgcc", "-Wl,--wrap=gfx2_adapter_get", "-o", work / "slots"], check=True)
     result = subprocess.run(["qemu-ppc" if ppc else "qemu-i386", work / "slots"], timeout=30)
     if result.returncode:
-        raise Failure({1: "slot 363 release", 4: "extended command length or code", 5: "slot 360 code mismatch",
-                       7: "slot address mismatch", 10: "WM table acquisition",
+        raise Failure({1: "gfx2_surface_free_ref release", 4: "extended command length or code", 5: "gfx2_ext_caps code mismatch",
+                       **{i: f"{name} address mismatch" for i, name in enumerate(names, 32)},
+                       10: "WM table acquisition",
                        11: "WM normal shell text context", 12: "WM invalid normal context",
                        13: "WM unmarked context accepted", 14: "WM same-generation handler rejected",
                        15: "WM same-generation pump rejected", 16: "WM retired service accepted",
-                       17: "WM stale generation accepted", 18: "slot 355 reservation",
-                       19: "slot 356 palette sentinel", 20: "slot 357 session sentinel",
-                       21: "slot 358 OSRI forwarding", 22: "slot 361 how sentinel",
-                       23: "slot 362 invalid head", 24: "WM palette replacement through the legacy shim",
+                       17: "WM stale generation accepted", 18: "gfx2_display_leave reservation",
+                       19: "gfx2_palette_get palette sentinel", 20: "gfx2_session_info session sentinel",
+                       21: "osri_show OSRI forwarding", 22: "gfx2_check_actual how sentinel",
+                       23: "gfx2_present_draw invalid head", 24: "WM palette replacement through the legacy shim",
                        25: "WM palette replacement through dedicated apply",
                        26: "WM cursor layer"}.get(
                            result.returncode, f"slot call failed {result.returncode}"))
-    print(f"{config} slots 354–363 and WM slots 2/19/23/24/25/26/27/31 verified")
+    print(f"{config} {', '.join(names)} and WM slots 2/19/23/24/25/26/27/31 verified")
 
 
 def guard(fn):
@@ -471,6 +480,9 @@ def verify(config, media_dir=None, *, mut_target=None):
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         generate_exports(work)
+        _, slots = slot_positions(["gfx2_submit"])
+        (work / "probe_slots.rs").write_text(
+            f"const KAPI_SLOT_GFX2_SUBMIT: usize = {slots['gfx2_submit']};\n")
         header = (ROOT / "sys/kern/exec/shell_service.h").read_text()
         constants = re.findall(r"^#define (SHELL_SERVICE_\w+) (0x[\da-fA-F]+|\d+)u$", header, re.M)
         (work / "shell_service.rs").write_text("".join(

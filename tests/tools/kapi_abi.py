@@ -41,7 +41,7 @@ def compare(old, new, label, message):
         if current == previous:
             continue
         if kind in ("slot", "field"):
-            changes = [(f"{kind} {n} {item[0]}", item, current[n] if n < len(current) else None)
+            changes = [(f"{kind} {item[0]}", item, current[n] if n < len(current) else None)
                        for n, item in enumerate(previous) if n >= len(current) or current[n] != item]
         elif kind == "kapi_abi" and current > previous:
             changes = []

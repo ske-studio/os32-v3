@@ -1,3 +1,4 @@
+#include "os32_kapi_slots.h"
 /* KAPI_CAPACITY_V89_DESIGN sections 1 and 4. Read the published wire offsets. */
 #include "os32api.h"
 #include "os32_gfx2_draw.h"
@@ -25,7 +26,7 @@ int main(int argc, char **argv, KernelAPI *api)
     for (unsigned slot = 0; slot < KAPI_FUNC_CAPACITY; ++slot) {
         u32 entry = base + 0x1000 + 8 * slot;
         /* sys_ls publishes its private shim instead of the ordinary stub. */
-        u32 target = slot == 12 ? base + 0x1c00 : entry;
+        u32 target = slot == KAPI_SLOT_SYS_LS ? base + 0x1c00 : entry;
         if (table[2 + slot] != target) { error = "stub entry"; break; }
         volatile const u32 *stub = (volatile const u32 *)entry;
         if (stub[0] != (0x38000000u | slot)) { error = "stub immediate"; break; }

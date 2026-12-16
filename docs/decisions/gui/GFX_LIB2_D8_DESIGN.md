@@ -21,7 +21,7 @@
 |終了|sys/kern/exec/exec_finish.inc（exec_teardown_app・exec_notify_owned・exec_finish） の AS 解放・通知・正常/異常の枝、sys/kern/exec/exec_schedule.inc（exec_kill_one） の park 済み STOP。sys/kern/gui.c（gui_call・gui_owner_exit） は USER 呼出・内部終了・trim の分岐。|
 |resident|sys/kern/exec/shell_service.c（shell_plain_context・shell_read_context・shell_service_publish・shell_service_retire・shell_service_wm_mark） と userland/gshell/src/ffi.rs（ShellService・__os32_aux・shell_service_state） の世代付き service。sys/hal/gfx/v2/backend_reg.c（gfx2_caller_get） の caller 解決を USER/WM の入口に分ける。|
 |実面と発行|sys/hal/gfx/v2/surface.c（gfx2_surf_new・gfx2_surf_alias・gfx2_surf_alias_update・gfx2_surf_destroy・gfx2_surface_create・gfx2_surface_free・gfx2_surface_desc・gfx2_screen_surface） が実面/alias の寿命を扱う。sys/hal/gfx/v2/submit.c（surface・check_one・run_one・gfx2_submit） が owner lookup・検査・発行。別 owner の窓コピーのために通常 lookup を緩めると本人制限が消える。|
-|描画 SDK|sdk/include/os32/os32_gfx2.h（GFX2_Op・GFX2_SurfaceDesc・GFX2_ModeInfo・gfx2_adapter_count・gfx2_present） に Op、SurfaceDesc、ModeInfo、raw 群。userland/lib/gfx/v2/color.c（gfx2_color_pack） の色 packing を共用。段0 A の GX/GXSurface/GXRect/GXColor・draw 群・354〜363、B の WM 表は新設。以下の draw 名は A の gfx2_draw_ 接頭辞を省く。|
+|描画 SDK|sdk/include/os32/os32_gfx2.h（GFX2_Op・GFX2_SurfaceDesc・GFX2_ModeInfo・gfx2_adapter_count・gfx2_present） に Op、SurfaceDesc、ModeInfo、raw 群。userland/lib/gfx/v2/color.c（gfx2_color_pack） の色 packing を共用。段0 A の GX/GXSurface/GXRect/GXColor・draw 群・段0 A の10口、B の WM 表は新設。以下の draw 名は A の gfx2_draw_ 接頭辞を省く。|
 |窓|sdk/include/os32/os32_gui_shared.h（GUI_PROTO_VERSION・GUI_OP_NONE・GUI_OP_TRIM_DONE・GuiRgb・GuiSlotHeader・GuiWinSpec・GuiReqLease・GUI_OP_SCROLL） と sdk/rust/os32api/src/gui/proto.rs（GUI_OP_NONE・GUI_OP_OWNER_EXIT）。userland/gshell/src/handler.rs（gshell_gui_handler・TABLE・op_init・emit_configures・op_wait・wake_ready・op_commit・op_lease_palette）、同 userland/gshell/src/multiapp.rs（derived_ready・ready） が版・待ち・issued を扱う。現 INIT は arg=0 を許す。現 COMMIT の arg=0 は本人全窓。|
 |色・描画先|userland/gshell/src/lease.rs（request・range_ok・reconcile・reapply・apply・release_window） は絶対 index を16要素に制限し連続区間ごとに更新する。userland/rust/libos32gui/src/gstate.rs（refresh_screen_info）、userland/rust/libos32gui/src/client.rs（commit・lease_palette）、userland/rust/libos32gui/src/shlib.rs（os32gui_shlib_init・os32gui_commit・os32gui_lease_palette） が旧画面情報・COMMIT・lease を公開する。|
 |実表示|sys/hal/gfx/gfx_core_init.inc（gfx_init_mode）、sys/hal/gfx/gfx_core_shutdown.inc（gfx_shutdown） は旧モード経路。sys/hal/gfx/gfx_present.c（gfx_present_raster） は機種の raster 経路に渡す。sys/dev/video/of_fb/backend_of_fb.c（saved・of_fb_bind・transfer・of_fb_copy・of_fb_present） は保存画像と物理 FB を扱う。詳細1・2の提供者が scan/色/rows の物理実装を所有する。詳細8で操作する HW レジスタは0個。[HW3] の根拠は詳細1「[HW3] の適用範囲」（詳細1 §1）、詳細2「ハードの出所」（詳細2 §1）を各票の確定稿の同節へ引き継ぐ。|
@@ -31,7 +31,7 @@
 
 ### 2.1　K0 の最初の ABI 試験
 
-SDK C は GNU89、Rust は repr(C)/extern "C"、両 CPU は ILP32・native endian。354〜363 は容量384、機能版98。引数・コピー長・rc ごとの out・実 target は A を生成元へ転記する。363 は4aまで NOSYS・out 不変。361/362 の予約 stub は初段のみ NOSYS、K1c で同じ型の実装を結ぶ。359/360 の thunk は [境目の表 v4](GFX_LIB2_SHARED.md) の S-I-5、番号・長さは S-L-0〜S-L-8、S-L-32〜S-L-42、登録と実面照会は S-R-1〜S-R-4 を試験の基準にする。
+SDK C は GNU89、Rust は repr(C)/extern "C"、両 CPU は ILP32・native endian。段0 A の10口は容量384、機能版98。引数・コピー長・rc ごとの out・実 target は A を生成元へ転記する。gfx2_surface_free_ref は4aまで NOSYS・out 不変。gfx2_check_actual/gfx2_present_draw の予約 stub は初段のみ NOSYS、K1c で同じ型の実装を結ぶ。gfx2_extended/gfx2_ext_caps の thunk は [境目の表 v4](GFX_LIB2_SHARED.md) の S-I-5、番号・長さは S-L-0〜S-L-8、S-L-32〜S-L-42、登録と実面照会は S-R-1〜S-R-4 を試験の基準にする。
 
 ```c
 /* 新設。W=unsigned long、I=int。関数表の全32欄と順序は段0 B。 */
@@ -100,7 +100,7 @@ I gx_screen_refresh(GX *owner); /* session_info → screen_surface(DRAW) → des
 I gx_bound_identity(GXSurface *s,W *a,W *ag,W *sid,W *sg); /* SDK/GUI 内部 */
 ```
 
-enter→session_info→screen(DRAW)、途中失敗は取得済み session を同じ表で leave。session_info（KAPI 357）の実体と、WM の表の予約の欄は、下の「WM の表の欄の担当」のとおり K1c が入れる。それまで GX の通常の enter は製品では通らない。attach は本人の通常面だけ。screen/free、別 AS の borrow、借用の mode/leave を拒否。借用 close は flush と返却。所有 mode/leave は借用を無効化し、物理成功の後に新 sid を取り直す。初期 out は全手順成功時にだけ書く。面の帰属は [境目の表 v4](GFX_LIB2_SHARED.md) の S-C-1。SDK は呼出しのたびに呼び手を照合し直さない。WM の G 作成は、AS が無いので既存の INVAL（sys/hal/gfx/v2/surface.c（gfx2_surf_new））。GART 操作は NOSYS。
+enter→session_info→screen(DRAW)、途中失敗は取得済み session を同じ表で leave。session_info（gfx2_session_info）の実体と、WM の表の予約の欄は、下の「WM の表の欄の担当」のとおり K1c が入れる。それまで GX の通常の enter は製品では通らない。attach は本人の通常面だけ。screen/free、別 AS の borrow、借用の mode/leave を拒否。借用 close は flush と返却。所有 mode/leave は借用を無効化し、物理成功の後に新 sid を取り直す。初期 out は全手順成功時にだけ書く。面の帰属は [境目の表 v4](GFX_LIB2_SHARED.md) の S-C-1。SDK は呼出しのたびに呼び手を照合し直さない。WM の G 作成は、AS が無いので既存の INVAL（sys/hal/gfx/v2/surface.c（gfx2_surf_new））。GART 操作は NOSYS。
 
 **WM の表の欄の担当。** 今の表（sys/kern/exec/shell_service.c）は、欄 0・1・23・24・32・33 だけが実体で、残りは予約。予約の欄は下の表の段が thunk に差し替える。呼び手の確かめは、取得口 gfx_table_get の 1 回だけ（[境目の表 v4](GFX_LIB2_SHARED.md) の S-C-1）。新しい thunk は、戻り番地や文脈を確かめ直さず、固定の WM の呼び手（TRUSTED、APP_ID_SHELL、owner は LEDGER_OWNER_GSHELL、kernel の PD、AS なし）を HAL の static の 1 欄に置いて、同名の公開の関数を呼び、戻る前に欄を空に戻す。handler の中の fault kill で thunk から戻らなかった時のために、既存の ring3_context_clear（sys/kern/exec/exec.c。直接の終了と例外からの移譲が、資源の回収・親の表示の復元・WM への終了の通知より前に通る）に、thunk が使う同じ設定の口でこの欄を空に戻す 1 行を足す。syscall の入口には足さない（fault から次の syscall までの間に欄が残るので、入口だけでは足りない。clear に入れれば入口の分は要らない）。設定の口は HAL（sys/hal/gfx/v2/backend_reg.c）に置き、代替の定義（sys/hal/gfx/v2/a0_weak.c）にも空の物を足す。gfx2_caller_get（sys/hal/gfx/v2/backend_reg.c）は、この欄が空でなければその呼び手を返す。USER の保存 frame を読むか固定の呼び手を返すかの分け目はこの 1 か所で、gfx2_caller_get を呼ぶ共通の判定（sys/hal/gfx/v2/display.c の context など）は呼び手の出所を見ない。呼び元は変えない。gfx2_submit の入力の範囲の検査は今のコードのまま（USER からの呼出しの時だけ行う形で、WM の文脈では今も通らない。K1c が変える所は無い）。走るのは 1 本なので欄は 1 つで足りる。関数ごとに呼び手を引数に取る版（_for）は足さない。実装済みの実体の欄（0・1・23・24・32・33）が持つ文脈の確かめは今のままで、この段では触らない（末尾の「後で削る候補」）。実体の関数がまだ予約の stub の間は、thunk はその NOSYS をそのまま返す。thunk に差し替えた欄は、thunk 自身の文脈の照合では呼出しの位置で戻りが変わらない（予約の欄の「表の中の文脈は NOSYS、外の文脈は INVAL」は thunk には無い）。呼ぶ先の実体が今持つ USER の入力の範囲の検査（ring3_call_from_user が真の時、submit.c の done/fence、extended.c と check_one の柄）はそのまま残る。通常の shell・handler・pump の呼出しは TRUSTED で通り、syscall の中で WM の外（wm_depth=0）から WM の帯を渡した欄15・16 は今のとおり INVAL・出力不変。この予約の文脈の期待を欄2 で見ている既存の gfx2_draw_abi は、K1c-登録が 2 つに分ける。欄2 は装置の登録の状態と出力（呼出しの位置に依らない）、5d まで予約のままの欄 25 は文脈ごとの rc だけ（欄 25 は出力の引数を持たないので、番兵の照合は無い。詳細1 §6）。欄 12 の lock は、呼び手が AS を持たない時（WM）は gfx2_map を呼ばず、面の kva を返す。既存の lock の状態（LOCKED）・pitch・CPU の同期（gfx2_cpu_begin）はそのまま通す。WM の作業帯の S は kva を持つ（sys/hal/gfx/v2/sysmem.c）。kva の無い面（GF の通常 V など）は NOSYS。unlock は今のコードのまま（通常面の unlock は map を解かない）。AS を持たない呼び手の alias の lock は、staging を確保する前に NOSYS。この NOSYS は既存の alias の確かめ（DIRECT でなければ INVAL、sys/hal/gfx/v2/lock.c（gfx2_lock））の後ろに置くので、DIRECT の ctx を出さない標準4面では、WM の alias の lock も今の INVAL のまま（詳細1 §2.3）。DRAW の lock は呼び手に依らず NOSYS（詳細2 §2.4）。WM が lock するのは作業帯の S だけ。WM が欄 9 で作った面（owner は LEDGER_OWNER_GSHELL、AS なし）は、WM が自分で free する。shell の交代で残った分を片付ける 1 関数（その owner の面を既存の gfx2_surf_destroy で返す）は、gshell が欄 9 を使い始める M2a が shell_service_retire（sys/kern/exec/shell_service.c）に入れる。K1c は入れない（gshell が今使う欄は handoff_arm だけ）。
 
@@ -109,20 +109,20 @@ enter→session_info→screen(DRAW)、途中失敗は取得済み session を同
 |0・1|display_enter・display_leave|K0b（実装済み）|—|sys/hal/gfx/gfx_core.c（gfx_enter_for・gfx_leave_for）|
 |2|adapter_gen|K1c-登録|NOSYS|sys/hal/gfx/v2/backend_reg.c（gfx2_adapter_gen）|
 |3|caps|K1c-登録|NOSYS|sys/hal/gfx/v2/caps.c（gfx2_caps）|
-|4|session_info|K1c-登録|NOSYS|gfx2_session_info。KAPI 357 の実体で、K1c-登録が v2/session.c に置く（今は v2/extended.c の予約の stub）。中身は段0 A。|
+|4|session_info|K1c-登録|NOSYS|gfx2_session_info の実体は、K1c-登録が v2/session.c に置く（今は v2/extended.c の予約の stub）。中身は段0 A。|
 |5・6|mode_count・mode_get|K1c-登録|NOSYS|sys/hal/gfx/v2/enum.c（gfx2_mode_count・gfx2_mode_get）|
 |7|mode_set|K1c-登録|NOSYS|sys/hal/gfx/v2/modeset.c（gfx2_mode_set）。binding を持つ head の再 bind は、fmt=0 の mode の分を K1c-bind が、packed の分を K1b-核が同じ関数に入れる（詳細2 §4）。|
 |8|screen_surface|K1c-登録|NOSYS|sys/hal/gfx/v2/surface.c（gfx2_screen_surface）。DRAW の role の bind は K1c-bind が同じ関数に入れる。|
 |9・10・11|surface_create・surface_desc・surface_free|K1c-登録|NOSYS|sys/hal/gfx/v2/surface.c（gfx2_surface_create・gfx2_surface_desc・gfx2_surface_free）|
 |12・13|lock・unlock|K1c-登録|NOSYS|sys/hal/gfx/v2/lock.c（gfx2_lock・gfx2_unlock）。WM は kva（上の段）。|
 |14|check_op|K1c-登録|NOSYS|sys/hal/gfx/v2/check_op.c（gfx2_check_op）|
-|15|check_actual|K1c-登録|NOSYS|gfx2_check_actual。KAPI 361。今は予約の stub で、実体は K1c-発行（詳細1 §4）。|
+|15|check_actual|K1c-登録|NOSYS|gfx2_check_actual。今は予約の stub で、実体は K1c-発行（詳細1 §4）。|
 |16|submit|K1c-登録|NOSYS|sys/hal/gfx/v2/submit.c（gfx2_submit）|
 |17・18|fence_wait・fence_query|K1c-登録|NOSYS|sys/hal/gfx/v2/fence.c（gfx2_fence_wait・gfx2_fence_query）|
-|19|palette_get|K1c-登録|NOSYS|gfx2_palette_get。KAPI 356。今は予約の stub で、実体は K1c-確定（session の色、詳細1 §2.4）。thunk は生成 wrapper を通らず本体を呼ぶ。本体の context は gfx2_caller_get が返す固定の WM の呼び手で通る（USER の frame は要らない）。|
+|19|palette_get|K1c-登録|NOSYS|gfx2_palette_get。今は予約の stub で、実体は K1c-確定（session の色、詳細1 §2.4）。thunk は生成 wrapper を通らず本体を呼ぶ。本体の context は gfx2_caller_get が返す固定の WM の呼び手で通る（USER の frame は要らない）。|
 |20|palette|K1c-登録|NOSYS|sys/hal/gfx/v2/display.c（gfx2_palette）|
 |21|present|K1c-登録|NOSYS|sys/hal/gfx/v2/display.c（gfx2_present）|
-|22|present_draw|K1c-登録|NOSYS|gfx2_present_draw。KAPI 362。今は予約の stub で、実体は K1c-確定。入口の context（owner の照合つき）は、欄19 と同じく固定の WM の呼び手で通る（詳細1 §2.3 の手順 1）。|
+|22|present_draw|K1c-登録|NOSYS|gfx2_present_draw。今は予約の stub で、実体は K1c-確定。入口の context（owner の照合つき）は、欄19 と同じく固定の WM の呼び手で通る（詳細1 §2.3 の手順 1）。|
 |23・24|extended・ext_caps|K0a（実装済み）|—|sys/hal/gfx/v2/extended.c（gfx2_extended_for・gfx2_ext_caps_for）|
 |25・26・27|cursor_image・cursor_move・cursor_show|詳細5 の 5d|NOSYS|sys/hal/gfx/v2/display.c（gfx2_cursor_image・gfx2_cursor_move・gfx2_cursor_show）。カーソルの本体（cursor_layer.c）を入れる 5d が、3 口の委譲と一緒に差し替える。5d が済むまでは予約のまま。K1c と 5c は触らない。|
 |28・29・30|bind_window・copy_window・unbind_window|K1c-確定|NOSYS|gfx2_bind_window・gfx2_copy_window・gfx2_unbind_window。K1c-確定が新設する v2/window_copy.c（詳細1 §2.4）。公開の KAPI は無く、呼べるのはこの表だけ。bind_window は 7 引数のままで、S の持ち主を照合しない（§2.4）。|
@@ -378,7 +378,7 @@ pub next: Option<Proposal>,  pub sent: Option<(Proposal, u16)>,
 
 #### 全画面の譲渡（M2b-1）
 
-fullscreen.rs の Fs から palette を外し、restored・released の 2 つの印を足す。所有者の KAPI（旧 192）は読まない。
+fullscreen.rs の Fs から palette を外し、restored・released の 2 つの印を足す。所有者の KAPI（旧 gfx_screen_owner）は読まない。
 
 ```rust
 pub fn reserve(st: &mut GuiState) -> Result<(), i32> {
@@ -485,31 +485,31 @@ PowerMac は shlib を持たない（2026-12-05 のユーザーの選択）。�
 
 以下の番号は sdk/kapi.json の api 配列の添字。各行の出所は schema の項目と基点で SDK/userland が当該欄を直接参照する各ファイルの先頭箇所。生成物は schema から更新する。上位ラッパと最終リンクの確認は §5 の R1 に含む。
 
-|slot / 旧名（gfx_ 接頭辞）|直接参照（同一ファイルは最初の行）|後継|
+|旧 KAPI 名|直接参照（同一ファイルは最初の行）|後継|
 |---|---|---|
-|0 init (sdk/kapi.json（gfx_init）)|userland/diag/gfx200_test.c（main）、userland/diag/gfx2_i1.c（main）、userland/diag/gfx2_i2.c（main）、userland/diag/gfx2_i3.c（main）、userland/diag/gfx2_rh.c（main）、userland/diag/hal_test.c（main）、userland/diag/hwscroll_probe.c（probe_mode）、userland/diag/pegcchk.c（main）、userland/lib/gfx/libos32gfx_core.c（libos32gfx_init）、userland/ppc/dispprb.c（lifecycle）、userland/ppc/gfx2prob.c（drawing）、userland/ppc/surfprob.c（main）、userland/ppc/v89probe.c（main）|enter(0) で所有 GX|
-|1 init_200 (sdk/kapi.json（gfx_init_200）)|userland/diag/gfx200_test.c（main）、userland/diag/gfx2_i2.c（GFX2_POOL_SYSMEM）、userland/diag/gfx_demo200.c（main）、userland/diag/hwscroll_probe.c（probe_mode）、userland/ppc/dispprb.c（present_probe）|200行の列挙→該当 mode を enter、後述の論理200行を代替|
-|2 shutdown (sdk/kapi.json（gfx_shutdown）)|userland/diag/gfx200_test.c（main）、userland/diag/gfx2_i1.c（main）、userland/diag/gfx2_i2.c（main）、userland/diag/gfx2_i3.c（main）、userland/diag/gfx2_rh.c（main）、userland/diag/hal_test.c（main）、userland/diag/hwscroll_probe.c（main）、userland/diag/pegcchk.c（main）、userland/diag/shutdown_probe.c（main）、userland/gshell/src/lib.rs（switch_cui）、userland/lib/gfx/libos32gfx_core.c（libos32gfx_shutdown）、userland/ppc/dispprb.c（lifecycle）、userland/ppc/gfx2prob.c（GFX2_USE_SCANOUT）、userland/rust/hello_gfx/src/lib.rs（main）、userland/shell/shell.h（sh_pipe_free）|所有 GX の close→leave|
-|3 present (sdk/kapi.json（gfx_present）)|userland/diag/pegcchk.c（main）、userland/ppc/dispprb.c（present_six）|present(NULL) で同期確定|
-|82 hardware_scroll (sdk/kapi.json（gfx_hardware_scroll）)|userland/diag/hwscroll_probe.c（probe_mode）、userland/lib/tilemap/tilemap_bg.c（tilemap_scroll_hw）、userland/ppc/dispprb.c（present_probe）|本人面の重複対応 copy と露出行再描画、原点の循環は呼び手で保持。PC-98 固有機能の後継は [PC98_LEGACY_DESIGN](PC98_LEGACY_DESIGN.md) の専用ライブラリ。|
-|83 present_rect (sdk/kapi.json（gfx_present_rect）)|userland/diag/bench_scale2x/main.c（test_present_rect）、userland/diag/gfx2_i2.c（GFX2_POOL_SYSMEM）、userland/diag/gfx_demo200.c（main）、userland/ppc/dispprb.c（present_six）、userland/ppc/gfx2prob.c（drawing）|present(&r) で交差だけ確定|
-|88 set_palette (sdk/kapi.json（gfx_set_palette）)|userland/diag/gfx200_test.c（main）、userland/diag/hwscroll_probe.c（probe_mode）、userland/gshell/src/wm.rs（install_system_palette）、userland/lib/gfx/draw/gfx_dump.c（gfx_load_vdp）、userland/lib/tilemap/tilemap_core.c（tilemap_set_palette）、userland/rust/gdi_test/src/lib.rs（main）|draw_palette、旧 RGB444 は×17|
-|89 get_palette (sdk/kapi.json（gfx_get_palette）)|userland/gshell/src/wm.rs（save_palette）、userland/lib/gfx/draw/gfx_dump.c（gfx_screenshot）|palette_get で論理表取得|
-|90 get_framebuffer (sdk/kapi.json（gfx_get_framebuffer）)|userland/diag/bench_scale2x/main.c（test_scale2x_to_bb）、userland/diag/pegcchk.c（main）、userland/lib/gfx/libos32gfx_core.c（gfx_refresh）、userland/ppc/dispprb.c（present_probe）、userland/ppc/gfx2prob.c（drawing）|画面は screen、CPU 操作は通常 S の lock または put/get|
-|91 add_dirty_rect (sdk/kapi.json（gfx_add_dirty_rect）)|userland/diag/bench_scale2x/main.c（test_dirty_rect）、userland/diag/blit_test2.c（draw_fps）、userland/diag/gfx200_test.c（test_fps_benchmark）、userland/diag/hwscroll_probe.c（probe_mode）、userland/diag/rotate_test.c（draw_fps）、userland/gshell/src/wm.rs（queue_present）、userland/lib/gfx/draw/gfx_copy.c（gfx_copy_rect）、userland/lib/gfx/draw/gfx_draw.c（gfx_clear）、userland/lib/gfx/draw/gfx_dump.c（gfx_load_vdp）、userland/lib/gfx/draw/gfx_raster.c（gfx_present_with_raster）、userland/lib/gfx/draw/gfx_rotate.c（gfx_blit_affine）、userland/lib/gfx/draw/gfx_sprite.c（gfx_draw_sprite）、userland/lib/gfx/draw/gfx_surface.c（gfx_blit）、userland/lib/gfx/geom/gfx_circle.c（gfx_circle）、userland/lib/gfx/geom/gfx_fill.c（gfx_scanline_fill）、userland/lib/gfx/libos32gfx_core.c（gfx_present）、userland/lib/gfx/text/gfx_font.c（gfx_putchar）、userland/lib/gfx/text/gfx_kcg.c（direct_one）、userland/lib/tilemap/tilemap_compose.c（flush_drawn_dirty）、userland/ppc/dispprb.c（present_six）、userland/rust/gdi_test/src/fontbench.rs（run）、userland/rust/gdi_test/src/lib.rs（main）、userland/rust/hello_gfx/src/lib.rs（main）|実書込みの run_native/rows 通知へ統合、呼び手の手動 dirty 指定を削除|
-|92 present_dirty (sdk/kapi.json（gfx_present_dirty）)|sdk/example/hello/main.c（main）、sdk/rust/os32api/src/lib.rs（present）、userland/diag/bench_scale2x/main.c（test_dirty_rect）、userland/diag/blit_test2.c（main）、userland/diag/gfx200_test.c（main）、userland/diag/gfx_demo200.c（main）、userland/diag/hwscroll_probe.c（probe_mode）、userland/diag/rotate_test.c（main）、userland/gshell/src/wm.rs（flush_present）、userland/lib/filer/filer_core.c（filer_open）、userland/lib/tilemap/tilemap_compose.c（tilemap_present）、userland/ppc/dispprb.c（present_six）、userland/rust/gdi_test/src/fontbench.rs（run）、userland/rust/gdi_test/src/lib.rs（main）、userland/rust/hello_gfx/src/lib.rs（main）|present(NULL)。PC-98 固有機能の後継は [PC98_LEGACY_DESIGN](PC98_LEGACY_DESIGN.md) の専用ライブラリ。|
-|93 present_nosync (sdk/kapi.json（gfx_present_nosync）)|userland/diag/gfx200_test.c（test_fps_benchmark）、userland/ppc/dispprb.c（present_six）|同期 present に統合。PC-98 固有機能の後継は [PC98_LEGACY_DESIGN](PC98_LEGACY_DESIGN.md) の専用ライブラリ。|
-|94 present_raster (sdk/kapi.json（gfx_present_raster）)|userland/lib/gfx/draw/gfx_raster.c（gfx_present_raster_only）、userland/ppc/dispprb.c（present_six）|下記の行別色画像合成へ。PC-98 固有機能の後継は [PC98_LEGACY_DESIGN](PC98_LEGACY_DESIGN.md) の専用ライブラリ。|
-|168 screen_info (sdk/kapi.json（gfx_screen_info）)|userland/diag/hal_test.c（main）、userland/diag/kapi_cost.c（main）、userland/diag/pegcchk.c（main）、userland/gshell/src/gserial.rs（execute）、userland/gshell/src/wm.rs（ScreenInfo）、userland/lib/gfx/libos32gfx_core.c（gfx_refresh）、userland/ppc/dispprb.c（present_probe）、userland/ppc/guiprob_exclusive.h（exclusive_trial）、userland/rust/libos32gui/src/gstate.rs（refresh_screen_info）|session_info＋screen の desc＋mode_get|
-|169 hw_fill_rect (sdk/kapi.json（gfx_hw_fill_rect）)|userland/diag/hal_test.c（main）|fill（HW 適合は詳細3の実面判定）|
-|170 hw_blit (sdk/kapi.json（gfx_hw_blit）)|userland/diag/hal_test.c（main）|copy（同一面重複も検査）|
-|173 stats (sdk/kapi.json（gfx_stats）)|userland/diag/hal_test.c（main）、userland/gshell/src/gserial.rs（execute）、userland/gshell/src/handler.rs（op_stats）、userland/gshell/src/typical_ops.rs（stats）、userland/ppc/display_probe_stats.h（probe_stats_begin）、userland/rust/gdi_test/src/lib.rs（draw_stats）、userland/rust/libos32gui/src/draw.rs（try_stats）|製品の診断は gfxdiag の結果照合、既存観測専用項目は kdebug に移す|
-|174 lease_palette (sdk/kapi.json（gfx_lease_palette）)|userland/gshell/src/lease.rs（apply）|WM op7→palette_replace の一括更新|
-|192 screen_owner (sdk/kapi.json（gfx_screen_owner）)|userland/diag/shutdown_probe.c（main）、userland/gshell/src/fullscreen.rs（observe）、userland/gshell/src/input.rs（capture_keyboard_observed）、userland/gshell/src/multiapp.rs（fullscreen_restore_pending）、userland/ppc/dispprb.c（present_probe）|session_info.owner_app、WM の一回譲渡状態|
-|242 surface_lease (sdk/kapi.json（gfx_surface_lease）)|userland/ppc/surfprob.c（main）|窓は本人 S/26、同 AS 全画面共有は borrow_display、raw の画面は screen_surface の role/権限照合|
-|257 osri_show (sdk/kapi.json（gfx_osri_show）)|userland/ppc/dispprb.c（main）|slot358 osri_show、同じ path/duration|
-|261 hw_submit (sdk/kapi.json（gfx_hw_submit）)|userland/lib/gfx/draw/gfx_cmd.c（gfx_flush）|GX queue→submit の done/fence、残部を明示処理|
-|262 hw_get (sdk/kapi.json（gfx_hw_get）)|userland/lib/gfx/draw/gfx_cmd.c（gfx_cmd_get）|同期 get（READBACK）|
+|gfx_init|userland/diag/gfx200_test.c（main）、userland/diag/gfx2_i1.c（main）、userland/diag/gfx2_i2.c（main）、userland/diag/gfx2_i3.c（main）、userland/diag/gfx2_rh.c（main）、userland/diag/hal_test.c（main）、userland/diag/hwscroll_probe.c（probe_mode）、userland/diag/pegcchk.c（main）、userland/lib/gfx/libos32gfx_core.c（libos32gfx_init）、userland/ppc/dispprb.c（lifecycle）、userland/ppc/gfx2prob.c（drawing）、userland/ppc/surfprob.c（main）、userland/ppc/v89probe.c（main）|enter(0) で所有 GX|
+|gfx_init_200|userland/diag/gfx200_test.c（main）、userland/diag/gfx2_i2.c（GFX2_POOL_SYSMEM）、userland/diag/gfx_demo200.c（main）、userland/diag/hwscroll_probe.c（probe_mode）、userland/ppc/dispprb.c（present_probe）|200行の列挙→該当 mode を enter、後述の論理200行を代替|
+|gfx_shutdown|userland/diag/gfx200_test.c（main）、userland/diag/gfx2_i1.c（main）、userland/diag/gfx2_i2.c（main）、userland/diag/gfx2_i3.c（main）、userland/diag/gfx2_rh.c（main）、userland/diag/hal_test.c（main）、userland/diag/hwscroll_probe.c（main）、userland/diag/pegcchk.c（main）、userland/diag/shutdown_probe.c（main）、userland/gshell/src/lib.rs（switch_cui）、userland/lib/gfx/libos32gfx_core.c（libos32gfx_shutdown）、userland/ppc/dispprb.c（lifecycle）、userland/ppc/gfx2prob.c（GFX2_USE_SCANOUT）、userland/rust/hello_gfx/src/lib.rs（main）、userland/shell/shell.h（sh_pipe_free）|所有 GX の close→leave|
+|gfx_present|userland/diag/pegcchk.c（main）、userland/ppc/dispprb.c（present_six）|present(NULL) で同期確定|
+|gfx_hardware_scroll|userland/diag/hwscroll_probe.c（probe_mode）、userland/lib/tilemap/tilemap_bg.c（tilemap_scroll_hw）、userland/ppc/dispprb.c（present_probe）|本人面の重複対応 copy と露出行再描画、原点の循環は呼び手で保持。PC-98 固有機能の後継は [PC98_LEGACY_DESIGN](PC98_LEGACY_DESIGN.md) の専用ライブラリ。|
+|gfx_present_rect|userland/diag/bench_scale2x/main.c（test_present_rect）、userland/diag/gfx2_i2.c（GFX2_POOL_SYSMEM）、userland/diag/gfx_demo200.c（main）、userland/ppc/dispprb.c（present_six）、userland/ppc/gfx2prob.c（drawing）|present(&r) で交差だけ確定|
+|gfx_set_palette|userland/diag/gfx200_test.c（main）、userland/diag/hwscroll_probe.c（probe_mode）、userland/gshell/src/wm.rs（install_system_palette）、userland/lib/gfx/draw/gfx_dump.c（gfx_load_vdp）、userland/lib/tilemap/tilemap_core.c（tilemap_set_palette）、userland/rust/gdi_test/src/lib.rs（main）|draw_palette、旧 RGB444 は×17|
+|gfx_get_palette|userland/gshell/src/wm.rs（save_palette）、userland/lib/gfx/draw/gfx_dump.c（gfx_screenshot）|palette_get で論理表取得|
+|gfx_get_framebuffer|userland/diag/bench_scale2x/main.c（test_scale2x_to_bb）、userland/diag/pegcchk.c（main）、userland/lib/gfx/libos32gfx_core.c（gfx_refresh）、userland/ppc/dispprb.c（present_probe）、userland/ppc/gfx2prob.c（drawing）|画面は screen、CPU 操作は通常 S の lock または put/get|
+|gfx_add_dirty_rect|userland/diag/bench_scale2x/main.c（test_dirty_rect）、userland/diag/blit_test2.c（draw_fps）、userland/diag/gfx200_test.c（test_fps_benchmark）、userland/diag/hwscroll_probe.c（probe_mode）、userland/diag/rotate_test.c（draw_fps）、userland/gshell/src/wm.rs（queue_present）、userland/lib/gfx/draw/gfx_copy.c（gfx_copy_rect）、userland/lib/gfx/draw/gfx_draw.c（gfx_clear）、userland/lib/gfx/draw/gfx_dump.c（gfx_load_vdp）、userland/lib/gfx/draw/gfx_raster.c（gfx_present_with_raster）、userland/lib/gfx/draw/gfx_rotate.c（gfx_blit_affine）、userland/lib/gfx/draw/gfx_sprite.c（gfx_draw_sprite）、userland/lib/gfx/draw/gfx_surface.c（gfx_blit）、userland/lib/gfx/geom/gfx_circle.c（gfx_circle）、userland/lib/gfx/geom/gfx_fill.c（gfx_scanline_fill）、userland/lib/gfx/libos32gfx_core.c（gfx_present）、userland/lib/gfx/text/gfx_font.c（gfx_putchar）、userland/lib/gfx/text/gfx_kcg.c（direct_one）、userland/lib/tilemap/tilemap_compose.c（flush_drawn_dirty）、userland/ppc/dispprb.c（present_six）、userland/rust/gdi_test/src/fontbench.rs（run）、userland/rust/gdi_test/src/lib.rs（main）、userland/rust/hello_gfx/src/lib.rs（main）|実書込みの run_native/rows 通知へ統合、呼び手の手動 dirty 指定を削除|
+|gfx_present_dirty|sdk/example/hello/main.c（main）、sdk/rust/os32api/src/lib.rs（present）、userland/diag/bench_scale2x/main.c（test_dirty_rect）、userland/diag/blit_test2.c（main）、userland/diag/gfx200_test.c（main）、userland/diag/gfx_demo200.c（main）、userland/diag/hwscroll_probe.c（probe_mode）、userland/diag/rotate_test.c（main）、userland/gshell/src/wm.rs（flush_present）、userland/lib/filer/filer_core.c（filer_open）、userland/lib/tilemap/tilemap_compose.c（tilemap_present）、userland/ppc/dispprb.c（present_six）、userland/rust/gdi_test/src/fontbench.rs（run）、userland/rust/gdi_test/src/lib.rs（main）、userland/rust/hello_gfx/src/lib.rs（main）|present(NULL)。PC-98 固有機能の後継は [PC98_LEGACY_DESIGN](PC98_LEGACY_DESIGN.md) の専用ライブラリ。|
+|gfx_present_nosync|userland/diag/gfx200_test.c（test_fps_benchmark）、userland/ppc/dispprb.c（present_six）|同期 present に統合。PC-98 固有機能の後継は [PC98_LEGACY_DESIGN](PC98_LEGACY_DESIGN.md) の専用ライブラリ。|
+|gfx_present_raster|userland/lib/gfx/draw/gfx_raster.c（gfx_present_raster_only）、userland/ppc/dispprb.c（present_six）|下記の行別色画像合成へ。PC-98 固有機能の後継は [PC98_LEGACY_DESIGN](PC98_LEGACY_DESIGN.md) の専用ライブラリ。|
+|gfx_screen_info|userland/diag/hal_test.c（main）、userland/diag/kapi_cost.c（main）、userland/diag/pegcchk.c（main）、userland/gshell/src/gserial.rs（execute）、userland/gshell/src/wm.rs（ScreenInfo）、userland/lib/gfx/libos32gfx_core.c（gfx_refresh）、userland/ppc/dispprb.c（present_probe）、userland/ppc/guiprob_exclusive.h（exclusive_trial）、userland/rust/libos32gui/src/gstate.rs（refresh_screen_info）|session_info＋screen の desc＋mode_get|
+|gfx_hw_fill_rect|userland/diag/hal_test.c（main）|fill（HW 適合は詳細3の実面判定）|
+|gfx_hw_blit|userland/diag/hal_test.c（main）|copy（同一面重複も検査）|
+|gfx_stats|userland/diag/hal_test.c（main）、userland/gshell/src/gserial.rs（execute）、userland/gshell/src/handler.rs（op_stats）、userland/gshell/src/typical_ops.rs（stats）、userland/ppc/display_probe_stats.h（probe_stats_begin）、userland/rust/gdi_test/src/lib.rs（draw_stats）、userland/rust/libos32gui/src/draw.rs（try_stats）|製品の診断は gfxdiag の結果照合、既存観測専用項目は kdebug に移す|
+|gfx_lease_palette|userland/gshell/src/lease.rs（apply）|WM op7→palette_replace の一括更新|
+|gfx_screen_owner|userland/diag/shutdown_probe.c（main）、userland/gshell/src/fullscreen.rs（observe）、userland/gshell/src/input.rs（capture_keyboard_observed）、userland/gshell/src/multiapp.rs（fullscreen_restore_pending）、userland/ppc/dispprb.c（present_probe）|session_info.owner_app、WM の一回譲渡状態|
+|gfx_surface_lease|userland/ppc/surfprob.c（main）|窓は本人 S/26、同 AS 全画面共有は borrow_display、raw の画面は screen_surface の role/権限照合|
+|gfx_osri_show|userland/ppc/dispprb.c（main）|osri_show、同じ path/duration|
+|gfx_hw_submit|userland/lib/gfx/draw/gfx_cmd.c（gfx_flush）|GX queue→submit の done/fence、残部を明示処理|
+|gfx_hw_get|userland/lib/gfx/draw/gfx_cmd.c（gfx_cmd_get）|同期 get（READBACK）|
 
 ### ライブラリ固有の後継
 
@@ -537,21 +537,21 @@ affine の実装は旧角度 LUT と整数の増分（userland/lib/gfx/draw/gfx_
 
 ### 利用機能別の移行（M2c）
 
-§3 の最初の表は KAPI の番号ごとの直接参照。移す単位は利用機能で、旧 KAPI の直呼びと、同じ機能の旧 lib（userland/lib/gfx の libos32gfx.h・gfx_font.h・lconsole.h）の入口を分けて並べる。GX と面の持ち主は「画面を取るプログラムの main」の 1 つで、lib は面を自分で開かず、呼び手から宛先を受け取る。接続は両 CPU とも静的な libos32gfx2.a。PC-98 の窓のアプリだけ libos32gui.shlib（§2.6 の client）。
+§3 の最初の表は KAPI の関数名ごとの直接参照。移す単位は利用機能で、旧 KAPI の直呼びと、同じ機能の旧 lib（userland/lib/gfx の libos32gfx.h・gfx_font.h・lconsole.h）の入口を分けて並べる。GX と面の持ち主は「画面を取るプログラムの main」の 1 つで、lib は面を自分で開かず、呼び手から宛先を受け取る。接続は両 CPU とも静的な libos32gfx2.a。PC-98 の窓のアプリだけ libos32gui.shlib（§2.6 の client）。
 
-|利用機能|旧 KAPI（番号）|旧 lib の入口|今の木の呼び手|新しい形と持ち主|枝番|
+|利用機能|旧 KAPI 名|旧 lib の入口|今の木の呼び手|新しい形と持ち主|枝番|
 |---|---|---|---|---|---|
-|全画面の取得と終了|0・1・2|libos32gfx_init・libos32gfx_attach・libos32gfx_attach_checked・libos32gfx_check・libos32gfx_shutdown|userland/diag の C の探針、userland/rust の hello_gfx・font_test・t5a_display・gdi_test、userland/ppc の dispprb・gfx2prob・surfprob・v89probe、sdk/example/hello、userland/shell の cmd_filer.c|main が gfx2_draw_enter（200 行は gfx2_draw_enter_200）で所有 GX を取り、gfx2_draw_close で返す。userland/shell/shell.h の sh_gfx_restore は外す（close が leave する）。|gdi_test は M2b-5。ほかは M2c-6・M2c-7|
-|確定|3・83・91・92・93|gfx_present・gfx_flush・gfx_copy_rect の通知|同上と userland/lib/tilemap・userland/lib/filer|gfx2_draw_present（全面は NULL、部分は矩形）。手で積む dirty は外す（書いた画素が dirty になる）。|gdi_test は M2b-5。ほかは M2c-5・M2c-6・M2c-7|
-|基本の図形|169・170・261・262|gfx_clear・gfx_pixel・gfx_get_pixel・gfx_hline・gfx_vline・gfx_line・gfx_rect・gfx_fill_rect・gfx_copy_rect と gfx_cmd の一群|同上と userland/lib/filer|呼び手が gfx2_draw_fill・line・put・get・copy を宛先の面に直に呼ぶ。|M2c-5・M2c-6・M2c-7|
+|全画面の取得と終了|gfx_init・gfx_init_200・gfx_shutdown|libos32gfx_init・libos32gfx_attach・libos32gfx_attach_checked・libos32gfx_check・libos32gfx_shutdown|userland/diag の C の探針、userland/rust の hello_gfx・font_test・t5a_display・gdi_test、userland/ppc の dispprb・gfx2prob・surfprob・v89probe、sdk/example/hello、userland/shell の cmd_filer.c|main が gfx2_draw_enter（200 行は gfx2_draw_enter_200）で所有 GX を取り、gfx2_draw_close で返す。userland/shell/shell.h の sh_gfx_restore は外す（close が leave する）。|gdi_test は M2b-5。ほかは M2c-6・M2c-7|
+|確定|gfx_present・gfx_present_rect・gfx_add_dirty_rect・gfx_present_dirty・gfx_present_nosync|gfx_present・gfx_flush・gfx_copy_rect の通知|同上と userland/lib/tilemap・userland/lib/filer|gfx2_draw_present（全面は NULL、部分は矩形）。手で積む dirty は外す（書いた画素が dirty になる）。|gdi_test は M2b-5。ほかは M2c-5・M2c-6・M2c-7|
+|基本の図形|gfx_hw_fill_rect・gfx_hw_blit・gfx_hw_submit・gfx_hw_get|gfx_clear・gfx_pixel・gfx_get_pixel・gfx_hline・gfx_vline・gfx_line・gfx_rect・gfx_fill_rect・gfx_copy_rect と gfx_cmd の一群|同上と userland/lib/filer|呼び手が gfx2_draw_fill・line・put・get・copy を宛先の面に直に呼ぶ。|M2c-5・M2c-6・M2c-7|
 |高位の図形|—|gfx_fill_tri・gfx_circle・gfx_fill_circle・gfx_ellipse・gfx_fill_ellipse・gfx_arc・gfx_circle_thick・gfx_bezier2・gfx_bezier3・gfx_bezier3_thick・gfx_scanline_fill と辺の表の一群、lconsole の一群|今の木に呼び手は無い|移さない（PM 決定 2026-12-11。呼び手の無い機能を足さない、[POLICY_DEV](../../POLICY_DEV.md) §10）。R1-2 で旧 archive と一緒に無くなる。外部の apps・game が要る時は H-7 の再開の時に決める。|—|
-|面・sprite・保存と復元|90・242|gfx_create_surface ほか面の一群、gfx_blit・gfx_blit_colorkey・gfx_blit_transparent、gfx_save_rect・gfx_restore_rect、gfx_create_sprite ほか sprite の一群|userland/diag の blit_test・blit_test2・bench_scale2x、userland/lib/tilemap|面は gfx2_draw_create（本人の S）、blit は gfx2_draw_copy（鍵は raw_key）、保存と復元は get・put（バッファは呼び手）。sprite は下の形。画面の直の番地（90）と面の貸出（242）は使わない。|M2c-3・M2c-5・M2c-6|
+|面・sprite・保存と復元|gfx_get_framebuffer・gfx_surface_lease|gfx_create_surface ほか面の一群、gfx_blit・gfx_blit_colorkey・gfx_blit_transparent、gfx_save_rect・gfx_restore_rect、gfx_create_sprite ほか sprite の一群|userland/diag の blit_test・blit_test2・bench_scale2x、userland/lib/tilemap|面は gfx2_draw_create（本人の S）、blit は gfx2_draw_copy（鍵は raw_key）、保存と復元は get・put（バッファは呼び手）。sprite は下の形。画面の直の番地（gfx_get_framebuffer）と面の貸出（gfx_surface_lease）は使わない。|M2c-3・M2c-5・M2c-6|
 |文字|—|gfx_draw_font・kcg_set_scale・kcg_draw_ank・kcg_draw_kanji・kcg_draw_utf8・gfx_putchar|userland/diag、userland/lib/filer|下の形（宛先と倍率を引数で渡す）。|M2c-4|
-|色|88・89・174|—|userland/diag の gfx200_test・hwscroll_probe、userland/lib/tilemap、userland/lib/gfx の gfx_dump.c、userland/rust の gdi_test|gfx2_draw_palette（旧 RGB444 は ×17）、読みは KAPI の gfx2_palette_get。174 は WM だけが使っていた口で、§2.6 の色の貸出が置き換える。|gdi_test は M2b-5。ほかは M2c-5・M2c-6・M2c-7|
-|回転・200 行・行ごとの色|1・94|gfx_blit_rotated・gfx_blit_affine・gfx_raster_clear・gfx_raster_add・gfx_present_raster_only・gfx_present_with_raster|userland/diag の rotate_test・gfx200_test・gfx_demo200|上の「ライブラリ固有の後継」（L0 で実装済み）。|M2c-2・M2c-6|
-|画面の移動|82|—|userland/diag の hwscroll_probe、userland/lib/tilemap の tilemap_bg.c、userland/ppc の dispprb|本人の面の重なる copy と露出行の描き直し。原点の循環は呼び手が持つ。|M2c-5・M2c-6・M2c-7|
-|画面の情報と所有者|168・192|—|下の「診断の採取元」|同左|M2c-7|
-|OSRI の表示|257|—|userland/ppc の dispprb|358（同じ path と duration）|M2c-7|
+|色|gfx_set_palette・gfx_get_palette・gfx_lease_palette|—|userland/diag の gfx200_test・hwscroll_probe、userland/lib/tilemap、userland/lib/gfx の gfx_dump.c、userland/rust の gdi_test|gfx2_draw_palette（旧 RGB444 は ×17）、読みは KAPI の gfx2_palette_get。gfx_lease_palette は WM だけが使っていた口で、§2.6 の色の貸出が置き換える。|gdi_test は M2b-5。ほかは M2c-5・M2c-6・M2c-7|
+|回転・200 行・行ごとの色|gfx_init_200・gfx_present_raster|gfx_blit_rotated・gfx_blit_affine・gfx_raster_clear・gfx_raster_add・gfx_present_raster_only・gfx_present_with_raster|userland/diag の rotate_test・gfx200_test・gfx_demo200|上の「ライブラリ固有の後継」（L0 で実装済み）。|M2c-2・M2c-6|
+|画面の移動|gfx_hardware_scroll|—|userland/diag の hwscroll_probe、userland/lib/tilemap の tilemap_bg.c、userland/ppc の dispprb|本人の面の重なる copy と露出行の描き直し。原点の循環は呼び手が持つ。|M2c-5・M2c-6・M2c-7|
+|画面の情報と所有者|gfx_screen_info・gfx_screen_owner|—|下の「診断の採取元」|同左|M2c-7|
+|OSRI の表示|gfx_osri_show|—|userland/ppc の dispprb|osri_show（同じ path と duration）|M2c-7|
 
 **高位の関数の形。** 移すのは、今の木の呼び手が使っている sprite と文字、その中で要る共通の部だけ。宣言は新設 userland/lib/gfx/libos32gfx2.h（GNU89。build/sdk.mk の今の規則で SDK に入る）、実体は userland/lib/gfx/v2 の新設 text.c・sprite.c（両 CPU の libos32gfx2.a に wildcard で入る）。規則は 1 つ: 旧名の gfx_ を gfx2_draw_ に替え、第 1 引数に宛先の GXSurface を足し、色は GXColor にする。中の画素の書込みを gfx2_draw_fill・line・put・get・mono・copy に替えるだけで、算法は今のソースのまま移す。暗黙の状態（現在の画面、倍率、dirty の抑止）は持たない。
 
@@ -568,13 +568,13 @@ userland/lib/filer・tilemap は、初期化の口に宛先の面の引数を 1 
 
 |旧の項目|今の読み手|新しい採取元|枝番|
 |---|---|---|---|
-|173 の 4 つの数え（present_bytes・hw_ops・io_accesses・commits）|userland/gshell の gserial.rs（px）・typical_ops.rs（GOP1）、userland/rust の gui_bench・gdi_test、userland/diag の hal_test.c、userland/ppc の display_probe_stats.h（dispprb・gfx2prob）|既存の KAPI の kdebug_call に op を 1 つ足す（sys/include/gfx_measure_wire.h に GFX_STATS_QUERY、buf は GFX_Stats の 16 B）。受けるのは共通の sys/kern/module/kdebug_call.c の 1 行で、計測の像（KDEBUG_MEASURE）の時だけ今の gfx_stats の中身を返す。製品の像は今の kdebug_call の戻りのまま。読み手は呼出しを 1 つ替える。DRAW の確定の数えは §2.6「GUI wire の型」。|口と数えは M2a-2。読み手は、gui_bench が M2a-2、gdi_test が M2b-5、残り（KAPI の 173 を直に読んでいる物）が M2c-7。|
+|gfx_stats の 4 つの数え（present_bytes・hw_ops・io_accesses・commits）|userland/gshell の gserial.rs（px）・typical_ops.rs（GOP1）、userland/rust の gui_bench・gdi_test、userland/diag の hal_test.c、userland/ppc の display_probe_stats.h（dispprb・gfx2prob）|既存の KAPI の kdebug_call に op を 1 つ足す（sys/include/gfx_measure_wire.h に GFX_STATS_QUERY、buf は GFX_Stats の 16 B）。受けるのは共通の sys/kern/module/kdebug_call.c の 1 行で、計測の像（KDEBUG_MEASURE）の時だけ今の gfx_stats の中身を返す。製品の像は今の kdebug_call の戻りのまま。読み手は呼出しを 1 つ替える。DRAW の確定の数えは §2.6「GUI wire の型」。|口と数えは M2a-2。読み手は、gui_bench が M2a-2、gdi_test が M2b-5、残り（KAPI の gfx_stats を直に読んでいる物）が M2c-7。|
 |op 6 と shlib の欄16・47|userland/rust の gui_bench（client の stats）|gui_bench が kdebug_call を直に呼ぶ。|op 6 の予約と同じ M2a-2（欄16・47 の予約は M2b-5）|
-|192（画面の所有者）|userland/gshell の fullscreen.rs・input.rs・multiapp.rs|WM の中の全画面の状態（§2.6）。|M2b-1|
-|192|userland/diag の shutdown_probe.c、userland/ppc の dispprb.c|KAPI の gfx2_session_info の owner_app。|M2c-6・M2c-7|
-|168（画面の情報）|userland/gshell の wm.rs・gserial.rs|gx の w・h・fmt と貸出の欄（§2.6）。|M2a-1|
-|168|userland/rust/libos32gui の gstate.rs|§2.6 の client の「画面の情報」。|M2b-3|
-|168|userland/diag の hal_test.c・kapi_cost.c・pegcchk.c、userland/ppc の dispprb.c・guiprob_exclusive.h|KAPI の gfx2_head_info（w・h・mode_id）と gfx2_session_info（形式・色数）。|M2c-6・M2c-7|
+|gfx_screen_owner（画面の所有者）|userland/gshell の fullscreen.rs・input.rs・multiapp.rs|WM の中の全画面の状態（§2.6）。|M2b-1|
+|gfx_screen_owner|userland/diag の shutdown_probe.c、userland/ppc の dispprb.c|KAPI の gfx2_session_info の owner_app。|M2c-6・M2c-7|
+|gfx_screen_info（画面の情報）|userland/gshell の wm.rs・gserial.rs|gx の w・h・fmt と貸出の欄（§2.6）。|M2a-1|
+|gfx_screen_info|userland/rust/libos32gui の gstate.rs|§2.6 の client の「画面の情報」。|M2b-3|
+|gfx_screen_info|userland/diag の hal_test.c・kapi_cost.c・pegcchk.c、userland/ppc の dispprb.c・guiprob_exclusive.h|KAPI の gfx2_head_info（w・h・mode_id）と gfx2_session_info（形式・色数）。|M2c-6・M2c-7|
 
 gfxdiag のソースは userland/system/gfxdiag.c に置く（userland/diag の物は userland/deploy.yaml で試験の札に限る規則なので、通常の像に入らない）。
 
@@ -593,7 +593,7 @@ gfxdiag のソースは userland/system/gfxdiag.c に置く（userland/diag の�
 |段（依存）|ファイル・規模（行数概算）|
 |---|---|
 |順序 fixture（最初）|§5 冒頭の host fixture とその変異だけを登録し、正常例が通り変異が落ちることを確認する。製品の変更は K0a から始める。|
-|K0a（順序 fixture 後）|実装済み（main）。sdk/kapi.json 354〜363 の追加10欄と版98、slot 274 (gfx2_submit) の入力の Rust *const 生成と型付き SDK 宣言、sdk/include/os32/os32_gfx2_draw.h と Rust 対応宣言。sys/kern/exec/shell_service.h/c と userland/gshell/src/ffi.rs に表の取得口・版・32欄。§2.1 の静的探針を両機種、shlib 探針を PC-98 の試験像に置いた。|
+|K0a（順序 fixture 後）|実装済み（main）。sdk/kapi.json の K0a 追加10欄と版98、gfx2_submit の入力の Rust *const 生成と型付き SDK 宣言、sdk/include/os32/os32_gfx2_draw.h と Rust 対応宣言。sys/kern/exec/shell_service.h/c と userland/gshell/src/ffi.rs に表の取得口・版・32欄。§2.1 の静的探針を両機種、shlib 探針を PC-98 の試験像に置いた。|
 |K0b（K0a）|実装済み（main）。sys/hal/gfx/v2/session.c・session.h（譲渡・停止・親の復帰）、sys/hal/gfx/gfx_core.c（capture_parent・restore_parent・gfx_exit_stop・gfx_enter_for・gfx_leave_for）、sys/kern/exec/appslot.c（appslot_gfx_arm・appslot_gfx_commit）、exec_finish.inc と exec_schedule.inc（通常終了/park の kill）、lease.c（退出の取消）、shell_service.c（欄32 handoff_arm・欄33 head_info）。色表の全更新は詳細1が K1c-確定で実装する。設計より多い実装は末尾「シングルタスクの棚卸し」の候補に並べ、この段では直さない。|
 |L0（K0a 後、結合は1〜3後）|実装済み（main）。userland/lib/gfx/v2/{context,surface,transfer,affine,raster,canvas200,queue,color}.c。queue.c は詳細3と共有し、詳細8の context と借用 GX はその実体を使う。両 SDK の高位 wrapper、build/libs.mk、programs.mk、ppc-user.mk の機種別（共有は PC-98 のみ） の最終リンクは結合の段で行う。|
 |M2a（L0、詳細1〜3の受入後）|os32_gui_shared.h、gui/proto.rs 各約30行（版3、op 19/26/27、kind 17）。詳細1が K1c で供給する window_copy.c の BIND/COPY（欄28〜30）に WM handler を接続。userland/gshell/src/window_bind.rs 約100行新設（BIND の記録、27 の応答、復帰後の a/ag の比較、17 と reclaim_owner からの unbind_window）。wm.rs の描画と確定を resident 表の submit・present_draw へ移す。input.rs は提案/確定の配送、handler.rs、slot.rs、kbdnav.rs、multiapp.rs、scroll_op.rs を接続する。WM 表に欄は足さない。kernel の gui.c は 81 を今のまま保つ。枝番は下の「M2・R1 の枝番」（M2a-1〜M2a-5）。|
@@ -697,7 +697,7 @@ KAPI-Break: KernelAPI.kbd_trygetchar 旧描画口の削除と分野別再配置�
 |受入（新設 fixture は該当段で登録）|合格条件 → 落とす変異|
 |---|---|
 |順序 + host の fixture の試験（最初の段）|同窓の確定 Configure A、異寸法の提案 B、A の旧 PAINT、別窓の通常イベントを同じ POLL に置く。B の応答19成功時に面・寸法が B に一致し、A の Configure/PAINT の配送数は各0、別窓は1。次に B の確定 Configure→B の全面 PAINT を各1回、新面と B の layout で受ける。短い out で B の直後に取得を区切る走行では、次回取得でも未読の旧 PAINT の配送は0。変異は同窓の旧 Configure または旧 PAINT を配送に残すもの、新 PAINT を新確定通知に先行させるものを個別に落とす。|
-|K0a ABI|§2.1 の全境界で実呼出、354〜363の target、363 の有効 out は NOSYS で番兵不変、slot 274 (gfx2_submit) の const 入力を C/Rust で照合、非重複 out、80B Op 不変 → 値渡し欄順交換/戻り符号変更。 PowerMac の map で描画の静的リンクを確認。PC-98 の link map に実 loader が1本。PC-98 の ext2 root で同じ絶対パスを VFS open し、原本ありでは open 成功・GUI 単独依存子の入口/init/探針各1回、原本なしでは open が未検出・依存拒否・入口0回 → WITH_GUI 単独刻印／原本 CPU 不一致／PC-98 の起動時 shlib_init 除去。|
+|K0a ABI|§2.1 の全境界で実呼出、段0 A の10口の target、gfx2_surface_free_ref の有効 out は NOSYS で番兵不変、gfx2_submit の const 入力を C/Rust で照合、非重複 out、80B Op 不変 → 値渡し欄順交換/戻り符号変更。 PowerMac の map で描画の静的リンクを確認。PC-98 の link map に実 loader が1本。PC-98 の ext2 root で同じ絶対パスを VFS open し、原本ありでは open 成功・GUI 単独依存子の入口/init/探針各1回、原本なしでは open が未検出・依存拒否・入口0回 → WITH_GUI 単独刻印／原本 CPU 不一致／PC-98 の起動時 shlib_init 除去。|
 |K0b 譲渡|親 flush/unlock の各失敗で起動0、起動失敗・未取得終了後の次の子は拒否、対象子だけ旧 init/新 enter の一方一回 → exec_gen 照合または arm 消費を除去。取得前 park では予約と描画停止を保ち、再開後の旧 init が取得する → park で予約を取消／描画を再開。|
 |K0b 切替|停止・bind・grant の故障を各 head に注入し §2.2 の grant/sid と実 scan/色を突合 → 物理復元を owner ビット更新だけに置換。 binding を持たない親は（標準4面の case 34。packed の模型の case 2・22 は明示の矩形の観測のまま、§2.2）、確定画像と異なる CLIENT の 2 画素（別の 32 画素の語。x=320 の未登録の変更と x=480 の登録済みの dirty、§2.2）を読む→次の旧 present で登録済みの側だけ表示、未登録の側は旧確定値 → CLIENT を確定画像に置換／dirty 引継ぎだけ除去。 標準4面の親復帰は原点0と非0で SAD/SL・DP/WP・物理行順と両ページの確定像、未確定 CLIENT と dirty の保持を照合 → 原点を戻さない／片ページだけ戻す／SAD のページを戻さない。 binding を持つ親は、全部確定してから譲り、head ごとの mode・色・DRAW の像が戻って画素番号は譲る前と同じ、標準4面の色は影の 16 色、dirty は空（head 0 の 4面の親は K1c・K1a、head ごとの復帰は K1b-核から）。親の復帰の途中の失敗は、その時までに作った binding の解放（bind の失敗は0回、bind の後の確定の失敗は1回。どちらも装置の故障でない負 rc を入れた時の数で、装置の故障は LOST・LOST_HELD の既定の規則のまま）・IO・grant なし・console の枝（詳細1 §5 R、詳細2 §5） → bind より先に grant を開く／head 0 だけ戻す。 WM の全部の確定を失敗させると arm 0回・子の起動0件 → 確定の前に arm する／確定の失敗の後に起動する。 Ra266 の route で cell の確かめだけ失敗させると、route の戻りは負で console は閉じる（詳細1 §5 R。2026-12-08 の決定で、CUI の leave の戻りは今のまま変えず、route の口を直に呼んで照合する） → console_safe を落とさない。<br>実 provider の 2 画素の照合は K1c と機種 provider の結合後に行う（PM 決定 2026-12-05、段の順と詳細1 §4・詳細2 §4 の割り当てに合わせる）。|
 |K0b 終了|明示 leave、正常、STOP、fault、INIT なし、窓のみの各出口で AS の解放1回、親復元1回、子資源回収を照合。親再始動不能では gui_display_failed が slot 不要の登録済み内部 WM callback で CUI へ切替え、USER op66 は通常の本人検査を通す。fixture は slot なしの故障→CUI と同条件の USER 拒否を別々に検査 → drain 前に AS 解放/WM から再 init。 通常終了・park STOP とも旧 shutdown 相当の面取消を通し、最後の RW DISPLAY token の成功取消1・旧 hook 0・親復元1。全取消に残した RW token でも同じ回数を照合。旧 head 転送0・dirty 増加0 → 面単位だけ通常 release／退出時の旧 bridge_end 残置。[境目の表 v4](GFX_LIB2_SHARED.md) の S-O-2 に対し、別 AS の PD からの park STOP→master 入口で解除・AS 解放各1回 → 旧 PD で解除。停止の IO（装置の故障）では adapter が LOST、当人の GART 面と AS の解放は0 → 故障の後に解放する。シェルの close→正常終了と未 close→fault/abort は各 CUI 復元1 → 最終 lease の旧 hook 残置／gui_owner_exit の gfx_shutdown 残置。|
@@ -761,7 +761,7 @@ KAPI-Break: KernelAPI.kbd_trygetchar 旧描画口の削除と分野別再配置�
 **ゲスト受入（PM）**　R1-2 で kernel・常駐部・SDK・診断を含む全 OS32X、GUI・音源を含む全 shlib を作り直し、同じ候補の loader と像を使う。撤去完了後も最終成果物で次を確認する。
 
 - PC-98 と PowerMac で起動し、シェルの入力と ls、GUI の窓作成・入力・部分描画・resize・終了、全画面子から親の再描画、CUI への復帰を同じ操作順で見る。両者でコマンド名、操作、案内、終了後の入力先を揃える。OSRI 表示と音源再生・停止も見る。
-- 両者で gfxdiag owner・rotate・legacy を実行。親の復帰と画面更新を採取する。legacy は L2 の対応 PC-98 で部分提示・原点・行色・GX 復帰、非対応表示と PowerMac で「この表示では利用できません」を確認する。機種固有の実装差を利用者の別コマンドにしない。
+- 両者で gfxdiag owner・rotate・legacy を実行。親の復帰と画面更新を採取する。legacy は L2 の対応 PC-98 で部分提示・原点・行色・GX 復帰、非対応表示と PowerMac で「gfxdiag legacy NOSYS」を確認する。機種固有の実装差を利用者の別コマンドにしない。
 - 実機 Ra266 の更新は docs/REALHW_FORMAT_UPDATE.md に従う。
 
 ### 実装の依頼に添える送り項目
@@ -854,7 +854,7 @@ M2・R1 の枝番ごとに触る既存の検査と、その固定。差分から
 - §2.3・§5（2026-12-06、K1c の再開 26 の停止）: head_info が DISPLAY の alias の sid を返す条件が「head の scan_sid が 0」だけで、候補面方式の GF・of_fb にも掛かる書き方だった（PowerMac で文字コンソールを開かない初回の enter の scanout_sid が、今の 0 から DISPLAY の sid に変わる）→ 固定 scan の head（標準4面・PEGC・Cirrus・Trident）だけに限り、GF・of_fb は今の 0 のまま（PM 決定、今のコードの動きを変えない方）。見分けは struct gfx_provider の fixed_scan の 1 欄で、今ある欄では PEGC と of_fb が分かれない。scan_pool の担当は K1b-核のまま。受入は詳細1 §5 の M 列挙の行。
 - §2.2・§2.3・§4・§5（2026-12-06、K1c の洗い出し 35 件。詳細1 の同じ日の項目と同じ基準）: 欄31 の入口の本体は display.c で、thunk は count を N と比べない。thunk に差し替えた欄は呼出しの位置で戻りが変わらないので、gfx2_draw_abi は欄2 で登録の状態と出力を、欄 25 で予約の文脈ごとの rc を照合する（K1c-登録）。raw 親の 2 画素は別の 32 画素の語（x=320 と x=480）で、隣り合う画素の確定は DRAW の受入。親の復帰の失敗の解放の回数は装置の故障でない注入の値。DRAW の sid の mode_set の INVAL は OK の間。持越しの WM の 4 変異は M2b。M2 COMMIT の呼び直しの受入は装置の故障でない負 rc。
 - §2.3・§2.4（2026-12-06 の総点検、詳細1 と同じ基準）: 他人の窓の戻りは owned_index の今の INVAL（BUSY と書いていた）、submit の範囲の検査と unlock は今のコードのままで変える所が無い、gfx2_caller_get の呼び元の数（13 と書いていた。実物は 11）を外した、fault kill で thunk から戻らない時の欄の戻しは ring3_context_clear の 1 行（sol の照合で、syscall の入口から移した）、4面の WM の alias の lock は今の INVAL。
-- §2.3・§5（K1c の範囲を絞った 2026-12-06）: packed の bind と head ごとの親の復帰は K1b-核（詳細2 §4）。この文書の K1c の行（WM の表の thunk、357、window_copy.c）は共通の核で、範囲は変わらない。WM が packed の機種で DRAW を取れるのは K1b の後。
+- §2.3・§5（K1c の範囲を絞った 2026-12-06）: packed の bind と head ごとの親の復帰は K1b-核（詳細2 §4）。この文書の K1c の行（WM の表の thunk、gfx2_session_info、window_copy.c）は共通の核で、範囲は変わらない。WM が packed の機種で DRAW を取れるのは K1b の後。
 - §2.3（sol の照合の直し 2026-12-06）: WM の欄19・22 が既存の context を通れる理由が無かった → 呼び手の分け目は gfx2_caller_get の 1 か所で、context は出所を見ない。欄19 の thunk は生成 wrapper を通らない。
 - §2.2・§5（K1c の停止 2026-12-06（4 回目）の直し）: binding を持つ親の復帰の順の書き方が詳細1・2 と違っていた（bind の後に色）→ 全 head の mode → 色 → bind・書戻し・確定に揃えた。4面の復帰の直後は DP=1/WP=0。受入の「bind の失敗は作った binding の解放」を、失敗の所ごとの回数に分けた。
 - §2.2・§2.3・§2.4（K1c の総点検 2026-12-06）: WM の G 作成の戻りを既存の INVAL に、AS の無い呼び手の alias の lock と DRAW の lock は NOSYS、WM の面の片付けの段（M2a）、窓 COPY の形式の変換を外した。

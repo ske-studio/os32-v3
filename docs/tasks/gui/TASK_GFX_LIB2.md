@@ -17,7 +17,7 @@
 - 2026-12-06、窓 COPY が途中で失敗して写らなかった残りは「WMは関与しない」。WM は残りを確定も記録もしない。アプリは失敗の rc を受け取り、自分で確定し直す。欄 34 も、その代わりになる物も足さない。（詳細8 §2.4、S-C-2）
 - 2026-12-06、初めて描画の面を取った時の画面は「最初の present まで残す (推奨)」。描画の面は 0 で始め、画面はアプリが最初に明示的に present するまで前のままにする。（詳細1・詳細2 §2.1）
 - 2026-12-06、色の表を head ごとに持つか装置に 1 つ持つかは「装置に 1 つ (推奨)」。色の表は adapter に 1 つで、2 画面で別の色は持たない。公開の色の口と提供者の口は head を取らない今の形のまま。（詳細2 §2.6、S-O-4）
-- 2026-12-08、標準4面の DRAW を専有している間の OSRI の表示は「BUSY で断る (推奨)」。標準4面の DRAW を専有している間の OSRI の表示 (KAPI 257・358) は BUSY。PowerMac の of_fb は専有のまま出す設計で、機種の間の見え方の違いは受け入れ。（[詳細1](../../decisions/gui/GFX_LIB2_D1_DESIGN.md) §2.3）
+- 2026-12-08、標準4面の DRAW を専有している間の OSRI の表示は「BUSY で断る (推奨)」。標準4面の DRAW を専有している間の OSRI の表示 (gfx_osri_show・osri_show) は BUSY。PowerMac の of_fb は専有のまま出す設計で、機種の間の見え方の違いは受け入れ。（[詳細1](../../decisions/gui/GFX_LIB2_D1_DESIGN.md) §2.3）
 - 2026-12-08、標準4面の DRAW を専有している間の旧 API の違い (PAGE_FLIP の印、旧 present、scroll とラスタ) は「１．で良いが旧KAPIは基本的に最後はずしますよ？その場合に後方互換の確認は取りません。」
   PM の解釈: 「１．」は違いを受け入れる案。旧 KAPI の撤去 (下の「基本引退させる。が、時期は最後」) の段では、旧の呼び手の後方互換を確かめる試験・受入を置かない。K1a でも、変わる動きは設計に書くだけにし、旧 API の動きを守るための仕組みや試験を足さない。ここで除くのは「旧 API の動きの維持」で、下の「K1a の実装者が先に読む所」の受入（旧入口から専有中の front・saved・SAD・DAC を守る事）は別の物として置く。（[詳細1](../../decisions/gui/GFX_LIB2_D1_DESIGN.md) §2.3）
 - 2026-12-08、K1a-統合の後、新しい色の口 (gfx2_palette) に 17 の倍数でない値を入れた時、DRAW を取っていなくても切捨てから四捨五入に変わる事は「受け入れる (推奨)」。旧 KAPI の色は変わらない。（[詳細1](../../decisions/gui/GFX_LIB2_D1_DESIGN.md) §2.4）
@@ -66,9 +66,9 @@
 |---|---|---|
 | 波 0 | 既存の不具合を直し、同じ構成で PC-98 の像を測り直す。 | §2 |
 | 各詳細の最初の段 | host fixture と変異を先に作る。製品像の増分は 0 B。 | [境目の表](../../decisions/gui/GFX_LIB2_SHARED.md) |
-| K0a | 版98の10欄を生成し、359/360 の照会・実行と3Dの予約口を固定する。 | [詳細7](../../decisions/gui/GFX_LIB2_D7_DESIGN.md) |
+| K0a | 版98の10欄を生成し、gfx2_extended/gfx2_ext_caps の照会・実行と3Dの予約口を固定する。 | [詳細7](../../decisions/gui/GFX_LIB2_D7_DESIGN.md) |
 | K0b | 表示の所有、譲渡、復帰、退出を session で扱う。 | [詳細8](../../decisions/gui/GFX_LIB2_D8_DESIGN.md) |
-| K1c | 共通の核（登録、標準4面の bind の枠、dirty、発行、部分確定、窓 COPY、色、WM の表、357）を実装する。持つ機種は PC-98 の標準4面だけで、packed（PEGC・Cirrus・Trident・GF・of_fb）の bind・mode の切替・raw の失効・2 つ目の head・部品の解除は K1b の最初の段（K1b-核）に回した（2026-12-06）。K1c の間の packed は今の動きのまま（native 表が無く、screen_surface(DRAW) は NOSYS で DRAW は取れない。[詳細1](../../decisions/gui/GFX_LIB2_D1_DESIGN.md) §4 の冒頭、[詳細2](../../decisions/gui/GFX_LIB2_D2_DESIGN.md) §4）。機種 provider 結合後に、binding を持たない親の復帰直後の未確定 2 画素（別の 32 画素の語）・片側 present・もう一方の dirty（K0b の持越し）と、binding を持つ親の復帰（全面が確定済み）を実表示と照合する。 | [境目の表](../../decisions/gui/GFX_LIB2_SHARED.md) |
+| K1c | 共通の核（登録、標準4面の bind の枠、dirty、発行、部分確定、窓 COPY、色、WM の表、gfx2_session_info）を実装する。持つ機種は PC-98 の標準4面だけで、packed（PEGC・Cirrus・Trident・GF・of_fb）の bind・mode の切替・raw の失効・2 つ目の head・部品の解除は K1b の最初の段（K1b-核）に回した（2026-12-06）。K1c の間の packed は今の動きのまま（native 表が無く、screen_surface(DRAW) は NOSYS で DRAW は取れない。[詳細1](../../decisions/gui/GFX_LIB2_D1_DESIGN.md) §4 の冒頭、[詳細2](../../decisions/gui/GFX_LIB2_D2_DESIGN.md) §4）。機種 provider 結合後に、binding を持たない親の復帰直後の未確定 2 画素（別の 32 画素の語）・片側 present・もう一方の dirty（K0b の持越し）と、binding を持つ親の復帰（全面が確定済み）を実表示と照合する。 | [境目の表](../../decisions/gui/GFX_LIB2_SHARED.md) |
 | K1a ∥ K1b | PC-98 の独立した4面提供者と packed 提供者を並行して実装する。K1a の最初の段は K1a-台（3 つの host fixture の共通の土台と、起動の列 → raw の 1 つの場合。製品像の増分は 0 B）。K1b は K1b-核（packed の共通の bind・mode の切替・head ごとの親の復帰）が最初で、その後に提供者ごとの段。K1b-核の「決めること」6 件は 2026-12-09 に決めた（詳細2 §4 の「K1b-核の 6 件の決定」。ユーザーへの問いは無い。fixture の細部は詳細1 §5 の冒頭と同じ止まり方で、実装者の一覧を設計者が 1 回で埋める）。 | [詳細1](../../decisions/gui/GFX_LIB2_D1_DESIGN.md)・[詳細2](../../decisions/gui/GFX_LIB2_D2_DESIGN.md) |
 | L0 | SDK の GX、実面の queue と転送を実装する。 | [詳細8](../../decisions/gui/GFX_LIB2_D8_DESIGN.md) |
 | 詳細 3 | 2D の画素演算と、装置で発行できない命令のソフト処理を実装する。 | [詳細3](../../decisions/gui/GFX_LIB2_D3_DESIGN.md) |
@@ -91,7 +91,7 @@
 - 段は K1a-台 → mode → rows → draw → present → 統合。最初の K1a-台は 3 つの host fixture の共通の土台だけを作り、実際の HAL と今の main にある PC-98 の側をリンクして、既存のコードだけで届く「起動の列 → raw」の 1 つの場合を通す（製品の .c は足さず、像は増えない）。次の 4 段は製品の .c を足して土台のリンクに加えるだけで検査を新設せず、host fixture（gfx2_pc98_bind・gfx2_pc98_pixels・gfx2_pc98_window）の受入の場合と変異は統合の段でまとめて登録する（K1a-台の「起動の列 → raw」の場合とその変異 1 つだけは K1a-台で登録）。
 - K1a-台で設計に無い物（fixture の I/O 模型・リンクの細部）が出た時、実装者は埋めず、1 つごとに止まりもしない。リンクを最後まで流し、未定義の記号の全部と fixture が触った I/O の番地の全部を 1 枚の一覧で報告する。設計者が 1 回で埋め、sol はその 1 回分だけを見る。製品の振る舞いを変える物だけ通常の往復に戻す（詳細1 §5 の冒頭）。
 - DRAW と saved は連続ページ 1 つで取る（kheap は 192 KiB で入らない）。front の正は既存の gfx_display_page の 1 つ。提供者の rows・run・present は失敗の戻りを持たない。
-- 専有の間の OSRI の表示（KAPI 257・358）は BUSY（§0 の 2026-12-08 のユーザー決定）。足す 1 行は K1a-統合に入れる。
+- 専有の間の OSRI の表示（gfx_osri_show・osri_show）は BUSY（§0 の 2026-12-08 のユーザー決定）。足す 1 行は K1a-統合に入れる。
 - DRAW を取った owner が旧 API も呼ぶ時に見える違い（PAGE_FLIP bit、旧 present の帰線の待ち、scroll とラスタの無動作）と、結線の後の v2 の色の丸め（DRAW を取っていない raw の時も）は、詳細1 §2.3・§2.4 に並べた（どちらも §0 の 2026-12-08 のユーザー決定で受け入れ）。専有の間の旧 API の動きそのもの（PAGE_FLIP の印、帰線の待ち）は受入に置かない。旧入口が専有の画面と saved を壊さない事（旧 present の後に隣の 1 bit を確定して front と saved が一致、旧 scroll・旧ラスタの後に SAD・DAC・両 bank・saved が前のまま）は、新しい専有の約束の側の確かめとして受入に置く（詳細1 §5 の P 旧入口の行）。色の丸めは新しい口の振る舞いなので受入に置く（旧 set/get の値と結線前後の同値は判定しない）。CUI の leave の戻りは今のまま変えない。
 - 持越しは [DEFERRED_TESTS](../DEFERRED_TESTS.md) の gfx2 の行を今の設計に書き換えた。GFX2-K1C-P3 は K1a-統合が引き受ける。
 - ゲストの観測（詳細1 §5 の手順 1〜3）はプログラム gfx2draw で回す。仕様は詳細1 §5 の「ゲストの観測プログラム」、段は詳細1 §4 の K1a-ゲスト（2026-12-08。実装者は NP21/W を操作せず、走行は取り込みの後に PM が pc98emu に頼む）。

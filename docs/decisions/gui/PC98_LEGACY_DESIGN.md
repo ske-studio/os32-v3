@@ -16,7 +16,7 @@
 
 ## 1　何が失われるか
 
-D8 は docs/decisions/gui/GFX_LIB2_D8_DESIGN.md。§3 の直接参照から代表例を抜粋した。右端は D8 の計画を含む。番号は sdk/kapi.json の添字。ハード欄は標準 16 色での動作。共通の名前を持つ口にも機種固有の動作がある。
+D8 は docs/decisions/gui/GFX_LIB2_D8_DESIGN.md。§3 の直接参照から代表例を抜粋した。右端は D8 の計画を含む。番号は基点 ade3cf7bd の sdk/kapi.json の添字 (R1-2 の並べ替えで変わる。今の位置は名前で引く)。ハード欄は標準 16 色での動作。共通の名前を持つ口にも機種固有の動作がある。
 
 |位置と機能|実体|呼び手の例|GX 等の後継と差|
 |---|---|---|---|
@@ -34,10 +34,10 @@ D8 は docs/decisions/gui/GFX_LIB2_D8_DESIGN.md。§3 の直接参照から代�
 ### 旧 archive と実装の境界
 
 - userland/lib/gfx/draw/gfx_raster.c の gfx_raster_clear/add は RAM 上の表操作。上記2種の提示と合わせて移す候補。gfx_dump.c の gfx_screenshot/load_vdp は VDP1 の 32000 B×4、RAW/PackBits 等を扱うファイル互換機能。両組の上位呼出しは今回検索した userland 内に見当たらない。D8 に同形式の直接後継は見当たらず、今回の物理操作には含めない。
-- text/gfx_kcg.c の kcg_draw_ank/kanji/utf8 と kcg_set_scale は diag・filer の文字描画。字形取得は別の kcg_read_* 経由で23位置外。D8 M2c-4 の gfx2_draw_kcg_* へ。4面用の画素処理・ASM は RAM の並びへの依存。sprite・文字は M2c-3/4、図形や lconsole 等の未使用機能は D8 の整理を維持する。
+- text/gfx_kcg.c の kcg_draw_ank/kanji/utf8 と kcg_set_scale は diag・filer の文字描画。字形取得は別の kcg_read_* 経由で旧23口の対象外。D8 M2c-4 の gfx2_draw_kcg_* へ。4面用の画素処理・ASM は RAM の並びへの依存。sprite・文字は M2c-3/4、図形や lconsole 等の未使用機能は D8 の整理を維持する。
 - sys/platform/pc98/pc98.h の GVRAM_PLANE_B/R/G/I は A8000h、B0000h、B8000h、E0000h 各32 KiB。gfx_init.c の pc98_start_selected_mode、video/gfx_vram.c の gfx_planar_present_dirty・_flip_page・gfx_planar_present_raster、gfx_scroll.c の display_scroll が根拠。SCROLL と CSRFORM は表示設定で [HW1] の描画コマンドに該当しない。
 - sys/hal/gfx/gfx_scroll.c の gfx_hardware_scroll と gfx_present.c の gfx_present_raster は gfx2_planar_bound() なら戻る。旧口を残すだけでは GX と併用できない。video/splash_raster.c の pc98_splash_raster_table は動的再生可否、割込み、行間隔等に条件があり、旧提示は同期失敗時に静止画が残り得る。
-- sys/hal/gfx/v2/draw_dirty.c の gfx2_commit_bound と video/planar_present.c の pc98_native_present では全面が実際に確定対象のときだけ裏へ全転送、帰線待ち、反転。部分は A6h を一時的に表へ向ける。公開 gfx2_flip（283）は23位置外。/home/hight/os32-tmp/run/flip-hw/REPORT.md §2–3 によると標準4面では INVAL または NOSYS。REPORT §3 の番号は schema の api 配列で訂正。285 は gfx2_palette。両者の扱いは変えない。
+- sys/hal/gfx/v2/draw_dirty.c の gfx2_commit_bound と video/planar_present.c の pc98_native_present では全面が実際に確定対象のときだけ裏へ全転送、帰線待ち、反転。部分は A6h を一時的に表へ向ける。公開 gfx2_flip（並べ替え前の 283）は旧23口の対象外。/home/hight/os32-tmp/run/flip-hw/REPORT.md §2–3 によると標準4面では INVAL または NOSYS。REPORT §3 の番号は schema の api 配列で訂正。並べ替え前の 285 は gfx2_palette。両者の扱いは変えない。
 - PACK の「許可表も無く」は訂正。sys/arch/x86/kernel/exec_entry.c の uflags は IOPL=0、tss.c は tss_iomap_select(1) と tss_iomap_deny_all() で初期化。sys/platform/pc98/legacy/v86_io.c に tss_iomap_allow の利用がある。通常の描画アプリに当該ポートの許可はない。
 
 ### 第2回レビューで再照合した現状
@@ -108,7 +108,7 @@ begin 成功時に所有 GX に作業面と専用状態を持たせる。借用�
 
 - GX の画面 lock・描画・submit・present から draw_dirty.c の gfx2_commit_bound、pc98_native_present に至る経路、flip・mode 切替・パレット変更・再譲渡を止める。借用経由も同じ対象判定にする。
 - display.c の gfx2_cursor_image/move/show、gfx2_overlay_command と層の再評価を止める。cursor_layer.c の apply → layer_set → layer_present.c の front_row → pc98_front_row による再合成も発生させない。
-- R1-1 まで旧初期化・提示・スクロール・色・直接転送も同じ所有判定で拒否し、void は無操作。旧 shutdown で専用状態を破棄させない。257/358 は gfx_osri_view の gfx2_planar_bound 拒否を維持。
+- R1-1 まで旧初期化・提示・スクロール・色・直接転送も同じ所有判定で拒否し、void は無操作。旧 shutdown で専用状態を破棄させない。gfx_osri_show・osri_show は gfx_osri_view の gfx2_planar_bound 拒否を維持。
 - gfx_core.c の enter_display 冒頭で旧 init と GX enter を gfx_kapi_claim → appslot_gfx_claim より前に拒否する。gfx_enter_for の APP_ID_SHELL 直通枝にも start_display 前に同じ判定を置く。CUI の同期起動でも owner 更新・表示開始を許さず、画面を取らない子の起動は制限しない。park/yield 中も所有を維持し WM は描画停止を続ける。
 
 end は saved を両ページに強制転送し、通常 GX 用に display_scroll(0,H,0,0) 相当の PRAM（SAD1=SAD2=0、SL1=400、SL2=0）を設定する。原点0、A4h と gfx_display_page は P、A6h は P xor 1 とし、静止16色を DAC に戻す。通常 present は呼ばない。GX の draw・saved・空の dirty は変えず、専用状態・履歴を解除して lib が面を解放。次の通常部分提示は P に直書きする。
@@ -150,13 +150,13 @@ L1 で build/targets/x86-pc98.mk の標準 PC-9821 構成（標準4面、640×20
 |---|---|
 |M2c-6/7 前の旧経路|PC-98 の呼び手は `63acaa840^` の hwscroll_probe（82・92）、gfx200_test（93・92）、gfx_demo200（92）。dispprb は PowerMac 用。req318（版 A `d15cc36e4`、pc98emu の `~/art/req318/A/`）で採取済み。診断と gfx_vram.c、gfx_scroll.c、splash_raster.c から入力列、期待ページ、I/O 順と色を試験データに固定し、観測値と区別する。94 present_raster は PC-98 の呼び手も記録もなく、前回分を含め L2 のゲストで確認する|
 |L1（M2c-7 と詳細4〜6 のゲスト受入の後）|HAL と停止処理 → 末尾 KAPI・両 CPU の生成物 → lib の順。機能版は直前＋1、ABI 世代維持。build/sdk.mk で C89 公開ヘッダと x86 専用 archive を SDK に配布。旧公開名・旧型への依存を避け、再生上限・表型は内部共有定義へ分離し、公開済み GFX_RasterPalTable のサイズ・各フィールドの配置は維持。[HW1] の旧提示名を通常 GX と専用 HAL の提示入口に更新。両機種 make clean → make all|
-|L2|userland/system/gfxdiag.c に共通の gfxdiag legacy を追加。build/programs.mk の gfxdiag には gfxdiag_legacy.o と専用 lib を接続し、build/ppc-user.mk の gfxdiag.elf に NOSYS 提供者の .o を依存追加し実リンクの filter %.o に通す。build/targets/ppc-powermac.mk の KB_GFXDIAG_BIN は像への投入先。main は通常の GX 取得前に legacy を分岐し、PowerMac は取得せず NOSYS、PC-98 は GX 取得成功後なら非対応・失敗時も close してから共通表示。通常の hwscroll_probe・dispprb・WM・tilemap は D8 の共通 GX 移植を維持。両機種を再ビルドし PM が両ゲストに配備、同じコマンドを実行|
+|L2|userland/system/gfxdiag.c に共通の gfxdiag legacy を追加。build/programs.mk の gfxdiag には gfxdiag_legacy.o と専用 lib を接続し、build/ppc-user.mk の gfxdiag.elf に NOSYS 提供者の .o を依存追加し実リンクの filter %.o に通す。build/targets/ppc-powermac.mk の KB_GFXDIAG_BIN は像への投入先。main は通常の GX 取得前に legacy を分岐し、PowerMac は取得せず NOSYS、PC-98 は GX 取得成功後なら非対応・失敗時も close してから共通表示。通常の hwscroll_probe・dispprb・WM・tilemap は D8 の共通 GX 移植を維持。両機種を再ビルドし PM が両ゲストに配備、同じコマンドを実行。`gfxdiag legacy step` は停止点ごとに期待のページ・SAD/SL を 1 行出してキーを待つ (ゲストの採取用、既定は待たない)。行色が NOSYS の高さは「raster NOSYS」を 1 行出して end・部分提示・次の高さへ進み、OK・終了 0 とする (受入は行の有無で全機能対応を判定)|
 |R1-1|D8 §4・§5 の着手条件と旧23口の参照検査に従い、両機種の既存の利用者で受け入れる|
 |R1-2|旧23口と旧 lib を削除し、残る関数を分野順に詰める。KAPI-Break: の記録を同一コミットにまとめる。行の形と再構築・検査は [D8](GFX_LIB2_D8_DESIGN.md) §4・§5 の R1-2 に従う|
 |R1-3|L1・L2 込みの候補で参照を調べ、未参照の旧内部実体だけを外す。起動・OSRI・新提供者の内部処理を残す|
 |R1-4|raw 親枝を削除し、専用状態から binding 付き WM への復帰を追加検査|
 
-POLICY_DEV §1・2・10 に沿って通常の描画・スクロール・行色合成は両機種共通 GX とする。シェル・GUI は共通のまま、開発者が任意に選ぶ物理機能だけを分ける。L2 は PC-98 で pc98_begin の出力実寸を確認し、借用 pixels の B 面先頭の bit7 だけ反転、PC98Rect {0,0,1,1} を pc98_present に1件渡し、左上1画素だけの変化と部分反転を確認。続いて 循環原点 → 行色 → end → GX 部分提示を実行。非対応表示と PowerMac はともに「この表示では利用できません」と表示する。L2 の PowerMac では共通文言の試験と別に、生成された追加 KAPI を実際に呼ぶ（op=1、sid=0、640×400、128000 バイトの既知値入り出力面、記述子長16）。GX 取得なしで NOSYS、出力全バイト不変を照合する。PM に NP21/W で譲渡・復帰、実機で A4h の反映時点、裂け、原点との整合、走査タイミングの確認を依頼する。
+POLICY_DEV §1・2・10 に沿って通常の描画・スクロール・行色合成は両機種共通 GX とする。シェル・GUI は共通のまま、開発者が任意に選ぶ物理機能だけを分ける。L2 は PC-98 で pc98_begin の出力実寸を確認し、借用 pixels の B 面先頭の bit7 だけ反転、PC98Rect {0,0,1,1} を pc98_present に1件渡し、左上1画素だけの変化と部分反転を確認。続いて 循環原点 → 行色 → end → GX 部分提示を実行。step では帯4本と目印を描き直して全面提示し、同じ絵で原点0のままページが反転することを確認する。非対応表示と PowerMac はともに「gfxdiag legacy NOSYS」と表示し終了値1を返す。L2 の PowerMac では共通文言の試験と別に、生成された追加 KAPI を実際に呼ぶ（op=1、sid=0、640×400、128000 バイトの既知値入り出力面、記述子長16）。GX 取得なしで NOSYS、出力全バイト不変を照合する。PM に NP21/W で譲渡・復帰、実機で A4h の反映時点、裂け、原点との整合、走査タイミングの確認を依頼する。
 
 新規 host 検査を登録し、各変異を独立に --mutate で検出する。
 

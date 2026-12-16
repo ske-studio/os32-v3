@@ -33,7 +33,7 @@
 #define KPEEK_DEFAULT_LEN   0x10UL
 #define KPEEK_ROW_BYTES     16U
 #define KPEEK_HEX_DIGITS    8U
-#define KPEEK_KAPI_MIN      78U        /* kdebug_call (slot 253) の版 */
+#define KPEEK_KAPI_MIN      78U        /* kdebug_call の版 */
 #define KPEEK_STATUS_UNSET  0xFFFFFFFFUL
 #define KPEEK_ADDR_LAST     0xFFFFFFFFUL  /* 32 ビット空間の最後の番地 */
 /* 1 行: 番地 8 + ": " + 16 x " XX" + "  |s=XX\n" + NUL */

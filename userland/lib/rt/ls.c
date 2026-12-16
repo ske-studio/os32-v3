@@ -36,7 +36,7 @@ static __attribute__((noinline)) int ls_windows(const char *path, DirCallback cb
             cb(&entry, ctx);
         }
         /* A backend error can accompany a full window: deliver the
-         * remaining collected entries before returning it, as slot 12 does. */
+         * remaining collected entries before returning it, as sys_ls does. */
         if (packet.done) return packet.result;
         if (!packet.count || skip > ~(u32)0 - packet.count)
             return OS32_ERR_INVAL;
@@ -48,7 +48,7 @@ int os32_ls(const char *path, DirCallback cb, void *ctx)
 {
     int use_legacy = 0;
     int rc = ls_windows(path, cb, ctx, &use_legacy);
-    /* Release the large window frame before slot 12: the resident CPL0
+    /* Release the large window frame before sys_ls: the resident CPL0
      * shell has only a 40KB stack, shared with legacy FS and callbacks. */
     if (use_legacy) return kapi->sys_ls(path, (void *)cb, ctx);
     return rc;

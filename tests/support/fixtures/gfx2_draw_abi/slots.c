@@ -4,6 +4,7 @@
 #include "extended.h"
 #include "os32_gfx2_video.h"
 #include "os32_gfx2_ext2d.h"
+#include "os32_kapi_slots.h"
 #include "os32_kapi_shared.h"
 #include "appslot.h"
 #include "exec_font_guard.h"
@@ -22,7 +23,7 @@
 #include "ppc_frame.h"
 #endif
 
-_Static_assert(__builtin_offsetof(KernelAPI, gfx2_submit) == 8 + 4 * 274, "submit slot");
+_Static_assert(__builtin_offsetof(KernelAPI, gfx2_submit) == 8 + 4 * KAPI_SLOT_GFX2_SUBMIT, "submit slot");
 _Static_assert(__builtin_types_compatible_p(__typeof__(((KernelAPI *)0)->gfx2_submit),
                int (*)(u32, const GFX2_Op *, u32, u32, u32 *, u32 *)), "submit type");
 
@@ -560,7 +561,7 @@ static int extended(int query, u32 code)
     struct arch_syscall call = {.native = &frame};
     struct kapi_arg_source src;
     struct kapi_values values;
-    frame.gpr[0] = query ? 360 : 359;
+    frame.gpr[0] = query ? KAPI_SLOT_GFX2_EXT_CAPS : KAPI_SLOT_GFX2_EXTENDED;
     frame.gpr[3] = 3;
     frame.gpr[4] = 17;
     frame.gpr[5] = query ? code : (u32)&payload.h;
@@ -581,7 +582,8 @@ int probe(void)
                                            .provider = &legacy_provider,
                                            .ctx = &gfx2_adapters[3], .gen = 17,
                                            .flags = GFX2_AF_ACTIVE, .heads = 1};
-    if (initialize(&table)) return 7;
+    int init_rc = initialize(&table);
+    if (init_rc) return init_rc;
     if (table.gfx2_surface_free_ref(1, 2, 3, 4, &gone_words[1]) != OS32_ERR_STALE ||
         gone_words[0] != 0x12345678 || gone_words[1] != 1 || gone_words[2] != 0x87654321) return 1;
     target = (struct gfx2_surf){.sid=1, .gen=4, .adapter=3, .alloc_ag=16,

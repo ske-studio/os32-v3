@@ -142,7 +142,7 @@ result_ready:
 - `sys/kapi/kapi_strings.c` はvaluesを受け、文字列の範囲検証・コピー・解放を維持しarch invokeへ。`sys/platform/pc98/legacy/v86_call.c` はpin→checked copy→呼出→cleanupの現契約を維持するadapter。`sys/include/legacy_guest.h` のcall口もsourceからgate後に論理valuesを取得する形に同期し、none providerを追従。
 - `kapi_print` はfixed2引数（色/format）をread、formatをstageし、rendererが消費する型についてのみva_next。14引数上限・format1024・string4096・NULL%s・失敗時一文字も出さず全解放を維持。cursorはUSER境界、`kvprintf` のu32列は検証済み整数/ポインタ値の内部境界。builtin va_listをUSERメモリだとして直接使用しない。
 - stub backendは `sys/arch/x86/kernel/syscall_code.c`。8B stub、予約stub、LS192B、現string scratch位置を同値で返す。全区間の重複/overflowと合計PAGE_SIZE以内を検査。x86 publishはno-op、PPC後段はD-cache writeback/I-cache invalidate/orderが必要な実装口。共通はemit成功→publish→USER table利用の順。
-- LS：`exec/ring3_ls.S`→`sys/arch/x86/kernel/ring3_ls.S` に同命令列で移設。`sys/kern/exec/ring3_ls.c` をvalues(path,skip,out)で受ける。公開slot12のcallback拒否とprivate RING3_LS_CALLは維持。FSがunwindした後CPL3でcallback、nested listing/park/killでもkernel cursorを残さない。
+- LS：`exec/ring3_ls.S`→`sys/arch/x86/kernel/ring3_ls.S` に同命令列で移設。`sys/kern/exec/ring3_ls.c` をvalues(path,skip,out)で受ける。公開 sys_lsのcallback拒否とprivate RING3_LS_CALLは維持。FSがunwindした後CPL3でcallback、nested listing/park/killでもkernel cursorを残さない。
 ```c
 /* sys/include/ksetjmp.h: arch_jmp_storage.hは容量と整列だけを供給 */
 typedef struct { unsigned char opaque[ARCH_JMP_BYTES]; }

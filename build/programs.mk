@@ -41,7 +41,7 @@ C_TESTS = \
 	$(wildcard userland/diag/*.c))
 C_SYSTEM = \
 	$(filter-out \
-	userland/system/gfxdiag.c \
+	userland/system/gfxdiag.c userland/system/gfxdiag_legacy%.c \
 	userland/system/lz4.c \
 	userland/system/cdinst.c \
 	$(INST_SHARED_SRC), \
@@ -484,7 +484,10 @@ userland/x86/sndl_fault.o: userland/x86/sndl_fault.c | $(ABI_CONTRACT_ORDER)
 userland/diag/sndl_test.o: userland/diag/sndl_midi.inc
 $(eval $(call DEFINE_TEST,mmtimetest,$$(LIBMMTIME_OBJ),$$(INC_libmmtime),userland/diag))
 
-$(eval $(call DEFINE_TEST,gfxdiag,$$(GFX2_OBJ),,userland/system))
+$(eval $(call DEFINE_TEST,gfxdiag,userland/system/gfxdiag_legacy.o $$(LIBDIR)/libos32pc98.a $$(GFX2_OBJ),,userland/system))
+userland/system/gfxdiag_legacy.o: userland/system/gfxdiag_legacy.c sdk/include/os32/pc98.h sdk/include/os32/pc98_display_abi.h | $(ABI_CONTRACT_ORDER)
+	$(CC) $(PROGRAM_FLAGS) -c $< -o $@
+
 userland/system/gfxdiag.o: sdk/include/os32/os32_gfx2_video.h
 $(eval $(call DEFINE_TEST,gxcur,$$(BUILD_OUT)/gui_stub.o $$(GFX2_OBJ),,userland/diag))
 $(eval $(call DEFINE_TEST,gxfull,$$(GFX2_OBJ),,userland/diag))

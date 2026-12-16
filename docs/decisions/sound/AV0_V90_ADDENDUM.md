@@ -34,7 +34,7 @@
 番号は本体の C 宣言順（§3 音、§4 前景、§5 入力、§9 V86）、続いて追補の宣言順とする。
 全行の戻り型は int。表中の N は OS32_ERR_NOSYS。仮の実体は入力を参照せず、出力・装置・所有状態に触れない。
 
-| slot | 名前 | 引数型と順序 | 仮の戻り |
+| v90 当時の slot | 名前 | 引数型と順序 | 仮の戻り |
 |---:|---|---|---|
 | 298 | `snd2_dev_count` | `void` | N |
 | 299 | `snd2_dev_info` | `u32 dev, SND2_DevInfo *o` | N |
@@ -125,7 +125,7 @@ R0a → AV0 → R0b・R0c の順に統合する。R0b は以下の FM → V86 �
 ## 4. 受入と変異
 
 - [ABI] の最終変更後に make clean → make all。make ppc-ci-image で共通ソースのコンパイルと PowerPC リンクを確認する。外部 apps/game は H-7 の再開決定後に再構築する。
-- 両対象で公開ヘッダを GNU89 と Rust から使い、sizeof と offsetof を照合する。両機種で公開 C/Rust 表から slot 304 に識別可能な8引数を渡し、試験 target で順序・値を照合する。321 は可変 u8 ポインタを渡す。例は IN2_Event 16 B（seq は 4、flags は 12）、SND2_Caps 256 B、V86_Begin/RunIn/Exit 136/32/48 B。
+- 両対象で公開ヘッダを GNU89 と Rust から使い、sizeof と offsetof を照合する。両機種で公開 C/Rust 表から `snd2_dsp_process` に識別可能な8引数を渡し、試験 target で順序・値を照合する。`in2_key_state` は可変 u8 ポインタを渡す。例は IN2_Event 16 B（seq は 4、flags は 12）、SND2_Caps 256 B、V86_Begin/RunIn/Exit 136/32/48 B。
 - ABI 試験で 297 の io_pump、39 口すべての型・番号・戻りを確認し、出力に詰めた番兵が残ることを確認する。変異は隣接 slot の入替え、仮口の成功返し、出力への 1 byte 書込み。
 - 範囲試験は AV0 で上限ちょうど・超過、321 の末尾と 329 の第2出力だけが範囲外の場合、304 の仮口 NOSYS を確認する。実体化時は 304 の積の桁あふれ・片側だけ範囲外で処理開始前に拒否されることを確認し、積の縮小・last_seq 検査除去を変異にする。
 - 入力の実体化時には物理入力1件を WM と公開 read がどちらの順でも各1件だけ読み、LOST 65535・65536 で公開 count がともに65535になることを確認する。さらに generation と seq を異なる値にし、末尾の第 16 枠、再割当て、LOST と STOP を含めて変換を試す。変異は seq を generation に置換、探索上限を 15 に縮小。
@@ -155,7 +155,7 @@ tools/build_compare.sh の build/out 全対象（.o/.elf/.bin/.mod/.lz4/.a、kde
 以下は本文に優先する。
 - **P1 R0a の廃止の口の CPL3 の検査**: 43・118 を kapi_strings から外すのに加え、生成器が出す kapi_argptr の `retired` の口のマスクを 0 にし、廃止の wrapper の前に CPL3 のポインタの検査が走らないようにする。許容の帯の外の番地を渡しても両方の口が復帰することを受入と変異に入れる。
 - **P1 範囲の検査の順**: 生成器に「全域の検査より前の長さの検査」を足し、上限・整列の違反を範囲の検査より先に INVAL にする。長さの違反と範囲の違反が重なった場合も INVAL になることを受入に入れる。
-- **P1 V5 への引き渡し**: PC-98 の exec_legacy_call_dispatch が処理済みを返すと通常の wrapper に進まないので、V5 の CPL3 の道でも同じ生成のガードを通す。slot 329 の last_seq だけが範囲外の場合を、実体化の後にも確かめる。
+- **P1 V5 への引き渡し**: PC-98 の exec_legacy_call_dispatch が処理済みを返すと通常の wrapper に進まないので、V5 の CPL3 の道でも同じ生成のガードを通す。v90 当時の slot 329 の last_seq だけが範囲外の場合を、実体化の後にも確かめる。
 - **P1 R0b のリンクの単位**: FM の側で snd_set_master の提供を外す変更と、V86 の import と往復の呼び出しの切り替えを、同じリンクの単位 (同じ段) にまとめる。
 - **P1 R0c と入力の順**: 初回の配備に要る F1 は原設計 §12 で N 系の in2_on_focus に依存する。R0c の前景の切り替えと初回の配備は、M5〜S4 の着地の後の F1・in2_on_focus の接続に従属させる (R0c は M5〜S4 と N の F1 の後)。AV0 の宣言・R0a・R0b は M5〜S4 を待たない。
 

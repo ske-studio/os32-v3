@@ -70,20 +70,29 @@ SDK を差し替えたら旧オブジェクトを混ぜず、全て作り直し�
 
 ### グラフィックスの注意
 
-`gfx_present()` は**ダーティ矩形を登録するだけ**で、VRAM への転送は
-行わない。実際に画面へ出すには `api->gfx_present_dirty()` を呼ぶ。
+全画面描画には `libos32gfx2.a` をリンクする。既定のモードに入り、借りた
+DRAW 面に描いた矩形を `gfx2_draw_present` で確定する。途中で失敗しても
+取得済みのセッションは閉じる。
 
 ```c
-libos32gfx_init(api);
-gfx_clear(0);
-gfx_fill_rect(40, 160, 30, 80, 7);
-gfx_present();              /* 全画面をダーティに */
-api->gfx_present_dirty();   /* ここで初めて転送される */
-```
+#include <os32_gfx2_draw.h>
 
-描画プリミティブは自動でダーティ矩形を登録するので、変化した部分だけ
-描けば転送量が減る。16MHz 級の実機では全画面転送のコストが支配的なので、
-これが効く。
+int draw_box(void)
+{
+    GX *g;
+    GXSurface *screen;
+    GXRect rect = {40, 160, 30, 80};
+    GXColor color = {GX_COLOR_INDEX, 7};
+    int close_rc;
+    int rc = gfx2_draw_enter(0, &g);
+    if (rc) return rc;
+    rc = gfx2_draw_screen(g, &screen);
+    if (!rc) rc = gfx2_draw_fill(screen, rect, color);
+    if (!rc) rc = gfx2_draw_present(g, &rect);
+    close_rc = gfx2_draw_close(g);
+    return rc ? rc : close_rc;
+}
+```
 
 ### 鍵盤ポリシー (KAPI v92)
 

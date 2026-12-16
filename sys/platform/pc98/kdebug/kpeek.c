@@ -1,7 +1,7 @@
 /* ======================================================================== */
 /*  KPEEK.C — kdebug_call の peek 本体 (TASK_KPEEK §2-4)                      */
 /*                                                                          */
-/*  KAPI kdebug_call (slot 253) → kdebug ops slot 19 dbg_call → kpeek_call。 */
+/*  KAPI kdebug_call → kdebug ops slot 19 dbg_call → kpeek_call。 */
 /*  読むだけで、書く口は持たない。1 回の呼び出しで最大 KDEBUG_PEEK_CHUNK    */
 /*  バイトを KdebugPeek.data へ写し、結果は status / fail_addr。              */
 /*                                                                          */

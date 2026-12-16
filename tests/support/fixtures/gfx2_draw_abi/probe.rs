@@ -26,7 +26,9 @@ pub mod install;
 #[path = "../../../../sdk/rust/os32api/src/kapi_generated.rs"]
 pub mod kapi_generated;
 
-const _: () = assert!(core::mem::offset_of!(kapi_generated::KernelAPI, gfx2_submit) == 8 + 4 * 274);
+include!(concat!(env!("OUT_DIR"), "/probe_slots.rs"));
+const _: () = assert!(core::mem::offset_of!(kapi_generated::KernelAPI, gfx2_submit)
+                      == 8 + 4 * KAPI_SLOT_GFX2_SUBMIT);
 fn slot_types(api: &kapi_generated::KernelAPI, legacy_shape: *mut u8) {
     let _ = || unsafe { (api.gfx2_check_op)(0, legacy_shape, 0, 0, 0, 0, core::ptr::null_mut()) };
     let _: unsafe extern "C" fn(u32, *const gfx2::GFX2_Op, u32, u32, *mut u32, *mut u32) -> i32 =

@@ -3,7 +3,7 @@
 
 #include "os32_gfx2_mpeg.h"
 
-/* Independent wire input for raw 359 only. */
+/* Independent wire input for raw gfx2_extended only. */
 struct mpeg_frame_input {
     u32 fmt, w, h, refs[3][2];
 };

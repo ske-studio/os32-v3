@@ -224,10 +224,10 @@ Rust は prefix・整列余白込みで `mem_alloc` に渡る実 byte 数で分�
 
 ### `sys_ls` の CPL3 callback
 
-公開 slot 12 の ABI と版は維持する。USER 表の slot 12 は、通常の8バイトの
+公開 `sys_ls` の ABI と版は維持する。USER 表の `sys_ls` は、通常の8バイトの
 スタブに代えて、文字列写し場の後ろに置く RO+USER の shim を指す。
 shim は private int80 selector `RING3_LS_CALL` で14件ずつ値を受け取り、
-**CPL3 に戻ってから**元の callback を元の `ctx` で呼ぶ。公開 slot 12 を
+**CPL3 に戻ってから**元の callback を元の `ctx` で呼ぶ。公開 `sys_ls` を
 直接 int80 で呼ぶ USER は kill し、TRUSTED のラッパー直呼びは従来どおり。
 
 内部入口は caller access で引数・パスを取り込み、非再入の内部入口が持つカーネルの static 領域へ

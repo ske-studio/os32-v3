@@ -1,4 +1,4 @@
-/* D4 §5. Observe USER 359 through the actual planner, sampler and fences. */
+/* D4 §5. Observe USER gfx2_extended through the actual planner, sampler and fences. */
 #define GFX2_FIXTURE_REAL_DISPLAY
 #define _start backing_fixture_entry
 #include "gfx2_backing.c"

@@ -3,6 +3,8 @@
 > 出所: `~/os32-tmp/run/kapi-cap-design/DESIGN.final.md`
 > 状態: **現行 (2026-11-21)** — KAPI v89 の表の容量と配布世代。実装は 2026-11-21 に main に入った (10c6a5d3c、CI の check・build success、NP21/W の受入 PASS)。
 
+本書の番号は v89 と v90 の切替時点の記録。現行の関数位置は [KAPI 仕様書](../KAPI_SPEC.md) §3-5 を参照する。
+
 ## r2→r3 の変更
 
 - P3 配置表に v88 の容量・予約口・データ変位を併記した。

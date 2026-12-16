@@ -116,7 +116,7 @@ static struct gfx2_surf *make_surface(u32 fmt, u32 w, u32 h)
 
 #define STR1(n) #n
 #define STR(n) STR1(n)
-#define query(op,rc,how) check_query(op, rc, how, "361 line " STR(__LINE__))
+#define query(op,rc,how) check_query(op, rc, how, "gfx2_check_actual line " STR(__LINE__))
 
 static void check_query(const GFX2_Op *op,int expected,u32 route,const char *label)
 {
@@ -126,7 +126,7 @@ static void check_query(const GFX2_Op *op,int expected,u32 route,const char *lab
     kmemcpy(old,staging,sizeof(old));
     check(gfx2_check_actual(0,gfx2_active()->gen,op,&how)==expected &&
           (expected || how==route),label);
-    check(emits==packets && waits==fence_waits && !memcmp(old,staging,sizeof(old)),"361 purity");
+    check(emits==packets && waits==fence_waits && !memcmp(old,staging,sizeof(old)),"gfx2_check_actual purity");
 }
 
 static void transfer_cases(void)

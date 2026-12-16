@@ -25,6 +25,8 @@
 | Windows の Python | `C:\WATCOM\.venv\Scripts\python.exe` (uv、pillow・pyserial)。WSL のパスは `wslpath -w` で渡す |
 | WSL のネットワーク | NAT (2026-10-16、WSL 3 の mirrored は不具合とユーザー判断)。WSL から Windows の 127.0.0.1 は直接届かないので、NP21/W へは `tools/np21w_mcp/np21w_client.py` (直接 → 失敗なら `/mnt/c/Windows/System32/curl.exe`) を通す。新しい道具も urllib を直接使わない。`.wslconfig` は PC 全体の設定なのでユーザーの指示なしに変えない |
 | NP21/W の ai-debug フォーク | `/home/hight/np21w-src` が正 (説明は同じ所の `docs/`)。`make build` で Windows の MSBuild まで、`make deploy` で exe を更新。Windows 側のミラーは編集しない。ソースは CP932・CRLF (新しいファイルは ASCII だけ) |
+| 定期の確認 (§6) | `~/os32-tmp/bin/pm_status.sh` で依頼・CI・pc98emu の状況と `~/os32-tmp/run/PM_PENDING.md` の箇条書き (`- ` で始まる行) の数を集める。 |
+| 終わった依頼の受け取り | PM が `~/os32-tmp/bin/pm_take.sh <名> [作業木の名]` を実行する。作業木の名は既定で依頼名。`run/<名>/impl.log` の末尾が `rc=` で始まると最後の報告を表示する。作業木に変更があれば状態別の件数と差分の規模を表示し、`run/<名>/COMMIT_MSG.txt` (無ければ作業木名の run のもの) に帰属の 2 行を加えた文で `git add -A` と commit を行う。作業木が無いか変更が無ければ commit を省く。最後に `~/os32-tmp/run/<名>/.taken` を置く。 |
 | host agent | ゲスト試験の host_test が「SKIP no host agent」なら、SKIP のまま報告せず PM が起こす (ユーザー指摘 2026-10-27): `D=~/os32-tmp/host_agent; mkdir -p $D/{state,print,spool}; nohup python3 tools/host_agent.py --listen 127.0.0.1:8026 --state-dir $D/state --print-dir $D/print --spool-dir $D/spool --clip file:$D/clip.txt > $D/agent.log 2>&1 &`。`/api/net` の connected と agent.log の ESTABLISHED を見てから試験。承認は要らない |
 | 古い host agent のサービス | WSL に `/opt/os32/tools/host_agent.py` の常駐 (11-14 の版) が 8026 を先に取る事がある。LAN の試験の前にどちらがつながったかを log で確かめ、リポジトリの agent を使う時は先に待ち受けさせてから NP21/W を起こす。サービスの入れ替えは sudo が要るのでユーザーに頼む |
 | ローカル LLM の操作役 | `tools/emu_agent/` (FLM の 127.0.0.1:52625、`gemma4-it:e4b`)。未ロードのモデル名を投げると自動ダウンロードが始まる、`qwen3.5:9b` は文字化け、無応答は flm が落ちている。合否はモデルの自己申告でなく `steps.jsonl` の obs と `obs_failures` で PM が見る |
@@ -58,3 +60,13 @@
 - **CI の待ちはスキル [os32-ci-read](../../../.claude/skills/os32-ci-read/SKILL.md) の「候補の run を待つ」の手順で** (2026-12-08、ユーザー「待ち方はスキル化されてませんか？」): 自前のループを書かない。手元に jq が無く、`| jq` の待ちは何も返さないまま空回りした。絞り込みは `gh … --jq` を使う。
 - **`gh run list --commit SHA` は run があっても空を返す事がある** (2026-11-19〜20、待ちが 18 時間回っていた)。SHA は `--json headSha --jq` で絞る (手元に jq は無い)。待ちは `for i in $(seq 1 45); do …completed で break; sleep 120; done` を裏で走らせ、`gh run watch` を何本も回さない (API の上限)。毎時 `ps` で古い待ちが残っていないかを見る。
 - NP21/W のキーの注入は、窓を前に出さないと届かない事がある。`/api/key` は `hold=250` 程度。
+
+## 6. PM の定期の確認 (30 分ごと)
+
+ユーザー決定 2026-12-16「最初の処理を機械的に処理することを考えて」。次の 1〜3 は §2 の `pm_status.sh` で集める。
+
+1. 直近 12 時間に更新された依頼の `impl.log` で起動 (`model:` 行)、更新からの分数、末尾の `rc=` を見る。終了済みは未処理のものだけを並べ、終了記録が無ければ `codex_run.sh` のプロセスの有無を見る。
+2. CI の直近 8 件から `main` と `wt/int-*` の run を最大 5 件見る。
+3. pc98emu の直近の `req*` と `daily-*` について、それぞれ `progress.txt` の先頭 3 行を見る。
+
+終わった依頼は §2 の `pm_take.sh` で受け取る。レビューに出すか、どの段を候補に組むか、受入の合否、取り込みは PM が判断する。

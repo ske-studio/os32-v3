@@ -151,7 +151,7 @@ X0＝nw×mbx、Y0＝nh×mby。各 (i,j) の x と物理行 y は「係数の配�
 
 ### 能力、実行順、失敗
 
-raw 359 の code 6 は正長 412 B で NOSYS、誤長は INVAL。読むのは header のみ。raw 360 は基本 6 の全欄が 0、細分は INVAL（[境目の表](GFX_LIB2_SHARED.md) S-R-1）。SDK は raw の拡張口を通らない。
+raw gfx2_extended の code 6 は正長 412 B で NOSYS、誤長は INVAL。読むのは header のみ。raw gfx2_ext_caps は基本 6 の全欄が 0、細分は INVAL（[境目の表](GFX_LIB2_SHARED.md) S-R-1）。SDK は raw の拡張口を通らない。
 
 HOW_NOSUPPORT は 0、HOW_SW は 1。以下で対にした戻りは check=1／check=0 の順。次の順で最初に該当する戻りを採る。6a-2 では手順 0 の世代照合を行わず、形の検査を通れば全形式で HOW_NOSUPPORT／NOSYS。以下は 6e 以降の手順。
 
@@ -307,7 +307,7 @@ gfx2_mpeg_sdk は実際の U/mpeg_block.c と U/queue.c を USER の KernelAPI �
 |6e-1　gfx2_mpeg_prefix の借用 GX|所有側の満杯 flush 後、空 queue から保存 f の完了を待って復元する。|空 queue で保存 f を捨てる|
 |6e-1　gfx2_draw_abi の両 CPU の探針|核を GNU11 で結び、IDCT の coeff[1]=−65、IQ の intra [0]=1・[1]=−4（W=16、scale=16）で [1]=−64、NV12 の Cb・Cr を生バイトで確認する。|係数を一律 little endian で読む|
 |6e-2　未送信の先行描画|submit 後の待ち完了で参照を 17 から 93 に変える。ZERO の出力は 93。|gx_sync を省く|
-|6e-2　USER の先行バッチの成功部分に続く副作用前 NOSYS|SDK 入口から保存 f の待ち → 361 → 単発 submit または gx_op_fallback の成功 → 残りの送信と同期 → 復元の順を確認する。fallback が NOSYS なら残りを捨てて NOSYS、lock・格納なし。|途中の NOSYS で一律に打ち切る、未解決でも復元する|
+|6e-2　USER の先行バッチの成功部分に続く副作用前 NOSYS|SDK 入口から保存 f の待ち → gfx2_check_actual → 単発 submit または gx_op_fallback の成功 → 残りの送信と同期 → 復元の順を確認する。fallback が NOSYS なら残りを捨てて NOSYS、lock・格納なし。|途中の NOSYS で一律に打ち切る、未解決でも復元する|
 |6e-2　先行描画の途中の INVAL|有効な先頭部分の後に誤った描画を置く。当回は格納せず INVAL。次の同期は保存 f を待ってから復元する。|同期の失敗後も復元する|
 |6e-2　反対 field と共有 plane|DUAL_PRIME の第 1 field を保ち、共有する dst は読書き、別の参照は READONLY。取得と逆順に返す。|共有面を READONLY にする|
 |6e-2　参照面を先に lock して実行|BUSY で dst と padding は不変。取得済みの dst を再び lock できる。|取得済みの lock を返さない|

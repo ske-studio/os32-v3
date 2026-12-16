@@ -204,12 +204,12 @@ void _start(void)
     before=rows;
     fill.fg.v=8;
     check(!masked(fill,255) && rows==before && b->backing->last_write==completed &&
-          !gfx2_present_draw(0,0,0,0,W,H) && shows==3,"359 clipped dirty");
-    check(!issue(get) && result[W+2]==8 && !result[W+5],"359 pixels");
+          !gfx2_present_draw(0,0,0,0,W,H) && shows==3,"gfx2_extended clipped dirty");
+    check(!issue(get) && result[W+2]==8 && !result[W+5],"gfx2_extended pixels");
     GFX2_Op copy = {.op=GFX2_OP_COPY,.src=sid,.dst=scan_id,.rop=GFX2_ROP_SRCCOPY,
         .sw=3,.dw=3,.sh=1,.dh=1};
     check(!masked(copy,255) && b->backing->last_read==completed &&
-          !gfx2_present_draw(0,0,0,0,W,H) && shows==3,"359 source only");
+          !gfx2_present_draw(0,0,0,0,W,H) && shows==3,"gfx2_extended source only");
     before=emitted;
     unsigned row_count=rows;
     fill.fg.v=11;
@@ -232,7 +232,7 @@ void _start(void)
     copy.flags=GFX2_F_SRCKEY; copy.skey.v=copy.skey.x=9;
     before=emitted;
     row_count=rows;
-    check(!masked(copy,255) && emitted==before && rows==row_count+2,"keyed 359");
+    check(!masked(copy,255) && emitted==before && rows==row_count+2,"keyed gfx2_extended");
     before=rows;
     check(!issue(fill) && !issue(copy) && rows>before && !pending,"keyed rows");
     u8 bit=0x80;

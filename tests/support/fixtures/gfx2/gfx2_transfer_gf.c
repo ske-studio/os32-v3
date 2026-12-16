@@ -82,7 +82,7 @@ static void execute(const GFX2_ExtHeader *cmd,int expected,unsigned count)
     struct gfx2_ext_caller caller={.access={.owner=owner,.app_id=owner}};
     begin();
     u32 f=gfx2_active()->fence.issued;
-    check(gfx2_extended_for(&caller,0,gfx2_active()->gen,cmd)==expected,"raw 359 result");
+    check(gfx2_extended_for(&caller,0,gfx2_active()->gen,cmd)==expected,"raw gfx2_extended result");
     if (expected) check(gfx2_active()->fence.issued==f && gfx2_active()->state==GFX2_AD_OK,
                         "rejection state");
     end(count);

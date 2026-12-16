@@ -1,4 +1,4 @@
-"""現役切替後の旧世代・現世代、OK/LOST/LOST_HELD、未登録で実359/360を呼び、戻り値・コピー件数・四つ組と前後の番兵を照合する。"""
+"""現役切替後の旧世代・現世代、OK/LOST/LOST_HELD、未登録で実 gfx2_extended/gfx2_ext_capsを呼び、戻り値・コピー件数・四つ組と前後の番兵を照合する。"""
 from pathlib import Path
 import sys
 

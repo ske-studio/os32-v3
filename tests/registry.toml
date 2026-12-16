@@ -506,7 +506,7 @@ needs = []
 expect = "公開スロットと欄が明示基点と互換"
 limits = "公開定義の比較"
 gates = ["push", "main"]
-mutations = [{ id = "changed_slot", config = "pc98", when = "after_build", replace = "sdk/kapi.json", old = "\"name\": \"gfx_init\",", new = "\"name\": \"renamed_gfx_init\",", fail = "incompatible slot 0" }]
+mutations = [{ id = "changed_slot", config = "pc98", when = "after_build", replace = "sdk/kapi.json", old = "\"name\": \"gfx_init\",", new = "\"name\": \"renamed_gfx_init\",", fail = "incompatible slot gfx_init" }]
 
 [[check]]
 id = "kapi_sync"
@@ -515,12 +515,12 @@ ppc_seconds = { link-sh = 15 }
 spec = { path = "docs/KAPI_SPEC.md", section = "§3-5 公開定義と生成物の同期" }
 subsystem = "tools"
 level = "L0"
-sources = ["sdk/kapi.json", "sdk/gen_kapi.py", "sdk/kapi_rust_gen.py", "sdk/include/os32", "sdk/rust/os32api", "docs/KAPI_SPEC.md"]
+sources = ["sdk/kapi.json", "sdk/gen_kapi.py", "sdk/kapi_rust_gen.py", "sdk/include/os32", "sdk/rust/os32api", "docs/KAPI_SPEC.md", "tests/support/kapi_layout.py", "tests/tools/kapi_abi.py"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
 weekly_only = ["link-sh", "pc98"]
 needs = []
-expect = "公開定義と配布物・仕様の表が一致する"
+expect = "§3-5 の関数表の名前・順・署名と固定データ欄の型が定義に一致し、位置が各 CPU の実測と一致する。配布物は再生成結果と一致する"
 limits = "生成した C・Rust と仕様の公開表"
 gates = ["push", "main"]
 mutations = [{ id = "changed_data_offset", config = "pc98", when = "after_build", replace = "sdk/include/os32/os32_kapi_slots.h", old = "#define KAPI_DATA_FIELDS_OFF 0x608", new = "#define KAPI_DATA_FIELDS_OFF 0x60c", fail = "generated definition differs: sdk/include/os32/os32_kapi_slots.h" }]
@@ -3164,12 +3164,12 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sdk/include/os32/os32_kapi_slots.h", "sys/hal/gfx/gfx_dirty.h", "sys/hal/gfx/gfx_hw_mono_cpu.h", "sys/hal/gfx/gfx_internal.h", "sys/hal/gfx/gfx_policy.h", "sys/include/gfx_hal.h", "sys/include/kdebug_resident_contract.h", "sys/kern/exec/exec.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/gfx_hw_submit.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx_accel_hal.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sdk/include/os32/os32_kapi_shared.h", "sdk/include/os32/os32_kapi_slots.h", "sys/hal/gfx/gfx_dirty.h", "sys/hal/gfx/gfx_hw_mono_cpu.h", "sys/hal/gfx/gfx_internal.h", "sys/hal/gfx/gfx_policy.h", "sys/include/gfx_hal.h", "sys/include/kdebug_resident_contract.h", "sys/kern/exec/exec.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/gfx_hw_submit.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx_accel_hal.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
 needs = []
-expect = "stale display generation rejects submission"
+expect = "gfx_hw_submit・gfx_hw_get の位置が生成マクロと一致し、古い表示世代の発行を拒否する"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
 gates = ["push", "main"]
 mutations = [
@@ -3307,7 +3307,7 @@ environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
 needs = []
-expect = "wrapper pointer extent"
+expect = "gfx2_ext_caps などの生成 wrapper が出力の全範囲を検査する"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
 gates = ["push", "main"]
 mutations = [
@@ -3317,7 +3317,7 @@ mutations = [
   { id = "gfx2_kapi_guard_palette", config = "pc98", when = "after_build", replace = "sys/kapi/kapi_generated.c", old = "kapi_out_mul(KAPI_OUT_LEN(xrgb, count), 4u)", new = "1", fail = "FAIL wrapper pointer extent" },
   { id = "gfx2_kapi_guard_ops", config = "pc98", when = "after_build", replace = "sys/kapi/kapi_generated.c", old = "kapi_out_mul(KAPI_OUT_LEN(ops, n), (u32)(sizeof(GFX2_Op)))", new = "1", fail = "FAIL wrapper pointer extent" },
   { id = "gfx2_ext_cmd_short", config = "pc98", when = "after_build", replace = "sys/kapi/kapi_generated.c", old = "KAPI_OUT_LEN(cmd, 8u)", new = "KAPI_OUT_LEN(cmd, 7u)", fail = "FAIL wrapper pointer extent" },
-  { id = "gfx2_ext_caps_short", config = "pc98", when = "after_build", replace = "sys/kapi/kapi_generated.c", old = "KAPI_HIT(360);\n    /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */\n    if (!ring3_user_ranges_writable((u32)out, KAPI_OUT_LEN(out, 16u)", new = "KAPI_HIT(360);\n    if (!ring3_user_ranges_writable((u32)out, KAPI_OUT_LEN(out, 15u)", fail = "FAIL wrapper pointer extent" },
+  { id = "gfx2_ext_caps_short", config = "pc98", when = "after_build", replace = "sys/kapi/kapi_generated.c", old = "KAPI_OUT_LEN(out, 16u),\n                                    (u32)0, 0u)) {\n        ring3_fault_kill();   /* 戻らない */\n    }\n    return gfx2_ext_caps", new = "KAPI_OUT_LEN(out, 15u),\n                                    (u32)0, 0u)) {\n        ring3_fault_kill();   /* 戻らない */\n    }\n    return gfx2_ext_caps", fail = "FAIL wrapper pointer extent" },
 ]
 
 [[check]]
@@ -4094,12 +4094,12 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "10.4 実装順と受渡し" }
 subsystem = "input"
 level = "L1"
-sources = ["userland/lib/input/libos32input_policy.h", "sdk/include/os32/os32_kapi_generated.h", "sdk/include/os32/os32_kapi_shared.h", "sdk/include/os32/os32_kbd_policy.h", "tests/support/fixtures/input_policy/wrapper.c", "tests/support/fixtures/input_policy/entry.S"]
+sources = ["sdk/include/os32/os32_kapi_slots.h", "userland/lib/input/libos32input_policy.h", "sdk/include/os32/os32_kapi_generated.h", "sdk/include/os32/os32_kapi_shared.h", "sdk/include/os32/os32_kbd_policy.h", "tests/support/fixtures/input_policy/wrapper.c", "tests/support/fixtures/input_policy/entry.S"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
 needs = []
-expect = "v92 の九口が slot 340〜348 を各一回呼ぶ。正常・不正引数とも値とポインタを保持し、件数と負のエラーをそのまま返す"
+expect = "v92 の九口が対応する kbd_policy_* を各一回呼ぶ。正常・不正引数とも値とポインタを保持し、件数と負のエラーをそのまま返す"
 limits = "32 ビットの記録用 provider で引渡しを観測。実 provider の検査順と出力は input_policy_abi が扱う"
 gates = ["push", "main"]
 mutations = [
@@ -6734,7 +6734,7 @@ ppc_seconds = { powermac = 130 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "2.1　K0 の最初の ABI 試験" }
 subsystem = "gfx"
 level = "L1"
-sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c",
+sources = ["sdk/include/os32/os32_kapi_slots.h", "sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c",
   "sys/hal/gfx/v2/layer_direct.c",
   "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/cursor_blend.c", "sys/hal/gfx/v2/layer_private.h",
   "sys/hal/gfx/v2/video_ext.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_blit.c", "sys/hal/gfx/v2/video_sample.c", "sys/hal/gfx/v2/video_upload.c",
@@ -6872,12 +6872,12 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "詳細6 §5 6e-1 の両 CPU の IQ・IDCT・NV12 生バイト、6a-1 の MPEG 2型・定数・能力番号20値と USER・WM の359正長412 B・360基本6と細分、詳細4 §5 4a-2 の動画4口の Rust→C、slot 363 の gone と回収、4a-1 の動画7型の配置と USER・WM の正長、詳細3 §5 F-3a の Rust 宣言の面の順序・C への 5 引数と負 rc、A の 2D 型・定数・宣言と正長、常駐表の隣接欄を照合。両 CPU の静的探針と PC-98 の GUI shlib で値渡し・負 rc が一致。354〜363 を実呼出しし番兵と OSRI 転送を照合。WM 欄23・24の通常／同世代／不正文脈、詳細5 §5 の欄25〜27から層への委譲、欄31の旧 shim と専用適用口の色、ext2 原本の有無による子入口を照合"
+expect = "詳細6 §5 6e-1 の両 CPU の IQ・IDCT・NV12 生バイト、6a-1 の MPEG 2型・定数・能力番号20値と USER・WM のgfx2_extended正長412 B・gfx2_ext_caps基本6と細分、詳細4 §5 4a-2 の動画4口の Rust→C、gfx2_surface_free_ref の gone と回収、4a-1 の動画7型の配置と USER・WM の正長、詳細3 §5 F-3a の Rust 宣言の面の順序・C への 5 引数と負 rc、A の 2D 型・定数・宣言と正長、常駐表の隣接欄を照合。両 CPU の静的探針と PC-98 の GUI shlib で値渡し・負 rc が一致。K0a の10口 を実呼出しし番兵と OSRI 転送を照合。WM 欄23・24の通常／同世代／不正文脈、詳細5 §5 の欄25〜27から層への委譲、欄31の旧 shim と専用適用口の色、ext2 原本の有無による子入口を照合"
 limits = "qemu-user。PC-98 の依存判定関数・製品 shlib loader・ext2 を使い、MMU はホストページで代用。試験媒体のゲスト exec と画面は受入で確認"
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_mpeg_coeff_le", config = "powermac", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_idct.c", old = "in[v * 8 + u] *", new = "(short)__builtin_bswap16(in[v * 8 + u]) *", fail = "FAIL drawing value ABI" },
-  { id = "gfx2_video_free_target", config = "pc98", when = "after_build", replace = "sys/kapi/kapi_generated.c", old = "return gfx2_surface_free_ref(a, alloc_ag, sid, sg, gone);", new = "return gfx2_surface_free(sid);", fail = "slot 363 release" },
+  { id = "gfx2_video_free_target", config = "pc98", when = "after_build", replace = "sys/kapi/kapi_generated.c", old = "return gfx2_surface_free_ref(a, alloc_ag, sid, sg, gone);", new = "return gfx2_surface_free(sid);", fail = "gfx2_surface_free_ref release" },
   { id = "gfx2_mpeg_c_order_pc98", config = "pc98", when = "after_build", replace = "sdk/include/os32/os32_gfx2_mpeg.h", old = "signed short coeff[64];\n    unsigned char matrix[64];", new = "unsigned char matrix[64];\n    signed short coeff[64];", fail = "GFX2_MpegBlock.coeff" },
   { id = "gfx2_mpeg_rust_order_pc98", config = "pc98", when = "after_build", replace = "sdk/rust/os32api/src/gfx2_mpeg.rs", old = "pub coeff: [i16; 64],\n    pub matrix: [u8; 64],", new = "pub matrix: [u8; 64],\n    pub coeff: [i16; 64],", fail = "GFX2_MpegBlock.coeff offset" },
   { id = "gfx2_mpeg_c_order_powermac", config = "powermac", when = "after_build", replace = "sdk/include/os32/os32_gfx2_mpeg.h", old = "signed short coeff[64];\n    unsigned char matrix[64];", new = "unsigned char matrix[64];\n    signed short coeff[64];", fail = "GFX2_MpegBlock.coeff" },
@@ -6892,12 +6892,12 @@ mutations = [
   { id = "gfx2_ext2d_wm_neighbor", config = "pc98", when = "after_build", replace = "sys/kern/exec/shell_service.h", old = "    int (*extended)(u32 a, u32 gen, const GFX2_ExtHeader *cmd);\n    int (*ext_caps)(u32 a, u32 gen, u32 code, GFX2_ExtCaps *out);", new = "    int (*ext_caps)(u32 a, u32 gen, u32 code, GFX2_ExtCaps *out);\n    int (*extended)(u32 a, u32 gen, const GFX2_ExtHeader *cmd);", fail = "WmGfx.extended" },
   { id = "gfx2_legacy_shim_rounds", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/v1_shim.c", old = "rgb[3 * i] = (xrgb[i] >> 20) & 15;", new = "rgb[3 * i] = (((xrgb[i] >> 16) & 255) + 8) / 17;", fail = "WM palette replacement through the legacy shim" },
   { id = "gfx2_dedicated_palette_truncates", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/session_palette.c", old = "(((component & 255) + 8) / 17) * 17", new = "((component & 255) >> 4) * 17", fail = "WM palette replacement through dedicated apply" },
-  { id = "gfx2_slot_swap_pc98", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_kapi_init.inc", old = "    kapi->gfx2_extended = wrap_gfx2_extended;\n    kapi->gfx2_ext_caps = wrap_gfx2_ext_caps;", new = "    kapi->gfx2_extended = (__typeof__(kapi->gfx2_extended))(void (*)(void))wrap_gfx2_ext_caps;\n    kapi->gfx2_ext_caps = (__typeof__(kapi->gfx2_ext_caps))(void (*)(void))wrap_gfx2_extended;", fail = "slot address mismatch" },
+  { id = "gfx2_slot_swap_pc98", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_kapi_init.inc", old = "    kapi->gfx2_extended = wrap_gfx2_extended;\n    kapi->gfx2_ext_caps = wrap_gfx2_ext_caps;", new = "    kapi->gfx2_extended = (__typeof__(kapi->gfx2_extended))(void (*)(void))wrap_gfx2_ext_caps;\n    kapi->gfx2_ext_caps = (__typeof__(kapi->gfx2_ext_caps))(void (*)(void))wrap_gfx2_extended;", fail = "gfx2_extended address mismatch" },
   { id = "gfx2_ext_offset_pc98", config = "pc98", when = "after_build", replace = "sdk/rust/os32api/src/gfx2.rs", old = "    pub now_hw: u32,\n    pub now_sw: u32,", new = "    pub now_sw: u32,\n    pub now_hw: u32,", fail = "ExtCaps.now_hw offset" },
-  { id = "gfx2_slot_swap_powermac", config = "powermac", when = "after_build", replace = "sys/kern/exec/exec_kapi_init.inc", old = "    kapi->gfx2_extended = wrap_gfx2_extended;\n    kapi->gfx2_ext_caps = wrap_gfx2_ext_caps;", new = "    kapi->gfx2_extended = (__typeof__(kapi->gfx2_extended))(void (*)(void))wrap_gfx2_ext_caps;\n    kapi->gfx2_ext_caps = (__typeof__(kapi->gfx2_ext_caps))(void (*)(void))wrap_gfx2_extended;", fail = "slot address mismatch" },
+  { id = "gfx2_slot_swap_powermac", config = "powermac", when = "after_build", replace = "sys/kern/exec/exec_kapi_init.inc", old = "    kapi->gfx2_extended = wrap_gfx2_extended;\n    kapi->gfx2_ext_caps = wrap_gfx2_ext_caps;", new = "    kapi->gfx2_extended = (__typeof__(kapi->gfx2_extended))(void (*)(void))wrap_gfx2_ext_caps;\n    kapi->gfx2_ext_caps = (__typeof__(kapi->gfx2_ext_caps))(void (*)(void))wrap_gfx2_extended;", fail = "gfx2_extended address mismatch" },
   { id = "gfx2_ext_offset_powermac", config = "powermac", when = "after_build", replace = "sdk/rust/os32api/src/gfx2.rs", old = "    pub now_hw: u32,\n    pub now_sw: u32,", new = "    pub now_sw: u32,\n    pub now_hw: u32,", fail = "ExtCaps.now_hw offset" },
-  { id = "gfx2_ppc_caps_code", config = "powermac", when = "after_build", replace = "build/out/ppc-powermac/gen/sys/include/ppc_kapi_adapter_generated.h", old = "api->gfx2_ext_caps((u32)values->value[0], (u32)values->value[1], (u32)values->value[2]", new = "api->gfx2_ext_caps((u32)values->value[0], (u32)values->value[1], (u32)values->value[1]", fail = "slot 360 code mismatch" },
-  { id = "gfx2_reserved_first", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "code >= GFX2_EXT_MASKED_ROP", new = "code > GFX2_EXT_MASKED_ROP", fail = "slot 360 code mismatch" },
+  { id = "gfx2_ppc_caps_code", config = "powermac", when = "after_build", replace = "build/out/ppc-powermac/gen/sys/include/ppc_kapi_adapter_generated.h", old = "api->gfx2_ext_caps((u32)values->value[0], (u32)values->value[1], (u32)values->value[2]", new = "api->gfx2_ext_caps((u32)values->value[0], (u32)values->value[1], (u32)values->value[1]", fail = "gfx2_ext_caps code mismatch" },
+  { id = "gfx2_reserved_first", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "code >= GFX2_EXT_MASKED_ROP", new = "code > GFX2_EXT_MASKED_ROP", fail = "gfx2_ext_caps code mismatch" },
   { id = "gfx2_reserved_last", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "code <= GFX2_EXT_VIDEO_BLIT", new = "code < GFX2_EXT_VIDEO_BLIT", fail = "extended command length or code" },
   { id = "gfx2_reserved_length", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "header.bytes != command_bytes(header.code)", new = "header.bytes != command_bytes(header.code) && header.bytes != 9", fail = "extended command length or code" },
   { id = "gfx2_gui_only_flag", config = "pc98", when = "after_build", replace = "sdk/mkos32x.py", old = "if shlib_dependency and load_addr", new = "if shlib_dependency: flags |= H.OS32X_FLAG_WITH_GUI\n        if shlib_dependency and load_addr", fail = "loop lifecycle step 42" },
@@ -6913,10 +6913,10 @@ mutations = [
   { id = "gfx2_wm_normal_no_text", config = "pc98", when = "after_build", replace = "sys/kern/exec/shell_service.c", old = "return shell_caller_ok(ret_addr, &reason) && shell_plain_context();", new = "return shell_caller_ok(g_shell_text_lo, &reason) && shell_plain_context();", fail = "WM normal shell text context" },
   { id = "gfx2_wm_normal_no_context", config = "pc98", when = "after_build", replace = "sys/kern/exec/shell_service.c", old = "return shell_caller_ok(ret_addr, &reason) && shell_plain_context();", new = "return shell_caller_ok(ret_addr, &reason);", fail = "WM invalid normal context" },
   { id = "gfx2_wm_replace_first", config = "pc98", when = "after_build", replace = "sys/kern/exec/shell_service.c", old = "gfx2_palette_apply(a, 0, count, rgb)", new = "gfx2_palette_apply(a, 1, count, rgb)", fail = "WM palette replacement" },
-  { id = "gfx2_reserved_write_rgb", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/display.c", old = "int rc = context(id, 0, 0, &a, &caller);\n    if (rc) return rc;", new = "int rc = context(id, 0, 0, &a, &caller);\n    if (rc) { if (rgb) *rgb = 0; return rc; }", fail = "slot 356 palette sentinel" },
-  { id = "gfx2_reserved_write_out", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/session.c", old = "if (!a || !out) return OS32_ERR_INVAL;", new = "if (!a || !out) { if (out) out->lease_count = 0; return OS32_ERR_INVAL; }", fail = "slot 357 session sentinel" },
-  { id = "gfx2_reserved_write_how", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "if (!rc) *how = ex.how;", new = "*how = rc ? 0 : ex.how;", fail = "slot 361 how sentinel" },
-  { id = "gfx2_osri_forwarding", config = "pc98", when = "after_build", replace = "sys/kapi/kapi_generated.c", old = "KAPI_HIT(358);\n    return kapi_osri_show(path, duration_ms);", new = "KAPI_HIT(358);\n    return kapi_osri_show(path, duration_ms + 1);", fail = "slot 358 OSRI forwarding" },
+  { id = "gfx2_reserved_write_rgb", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/display.c", old = "int rc = context(id, 0, 0, &a, &caller);\n    if (rc) return rc;", new = "int rc = context(id, 0, 0, &a, &caller);\n    if (rc) { if (rgb) *rgb = 0; return rc; }", fail = "gfx2_palette_get palette sentinel" },
+  { id = "gfx2_reserved_write_out", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/session.c", old = "if (!a || !out) return OS32_ERR_INVAL;", new = "if (!a || !out) { if (out) out->lease_count = 0; return OS32_ERR_INVAL; }", fail = "gfx2_session_info session sentinel" },
+  { id = "gfx2_reserved_write_how", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "if (!rc) *how = ex.how;", new = "*how = rc ? 0 : ex.how;", fail = "gfx2_check_actual how sentinel" },
+  { id = "gfx2_osri_forwarding", config = "pc98", when = "after_build", replace = "sys/kapi/kapi_generated.c", old = "wrap_osri_show(const char *path, u32 duration_ms)\n{", new = "wrap_osri_show(const char *path, u32 duration_ms)\n{\n    duration_ms += 1;", fail = "osri_show OSRI forwarding" },
 ]
 
 [[check]]
@@ -7009,7 +7009,7 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h",
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "USER と固定 WM の実359で誤長・末尾不足・短 pitch・行範囲不足を拒否し、非整列の照会・実行、実面の4 Bセルと旧snapshotを照合"
+expect = "USER と固定 WM の実 gfx2_extendedで誤長・末尾不足・短 pitch・行範囲不足を拒否し、非整列の照会・実行、実面の4 Bセルと旧snapshotを照合"
 limits = "SYSMEM と読取範囲の模型。V・G の経路は対象外。"
 gates = ["push", "main"]
 mutations = [
@@ -7034,7 +7034,7 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h",
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "USER 359 のG→S・S→G の画素と余白、不可視 G・V の拒否、補正後の RGB565、交差外の保存、scan・DRAW の所有と grant、64画素帯ごとの dirty、元と DRAW backing の先行待ちと rows 故障の停止を照合"
+expect = "USER gfx2_extended のG→S・S→G の画素と余白、不可視 G・V の拒否、補正後の RGB565、交差外の保存、scan・DRAW の所有と grant、64画素帯ごとの dirty、元と DRAW backing の先行待ちと rows 故障の停止を照合"
 limits = "PC-98 host。native_ops とセッション、面の配置は模型。実画面への present は対象外。"
 gates = ["push", "main"]
 mutations = [
@@ -7067,7 +7067,7 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h",
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "USER の実359で S・V・G の SW 照会と422・NV12の実 map 読戻し、不可視・入力不正・先行 fence 失敗時の転送0と全 plane の保存を確認"
+expect = "USER の実 gfx2_extendedで S・V・G の SW 照会と422・NV12の実 map 読戻し、不可視・入力不正・先行 fence 失敗時の転送0と全 plane の保存を確認"
 limits = "PC-98 host。提供者・ページ・caller は模型。実機の待ち時間は対象外。"
 gates = ["push", "main"]
 mutations = [
@@ -7090,7 +7090,7 @@ environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
 expect = "実 Frame の世代・本人・lock・重複・alias、pending と scan の拒否、UPLOAD の map 重複、入力範囲と行ごとの probe、経路と照会の副作用を照合。snapshot の待ち後の全行、再解決・再待ちなしの fill、失敗時の出力保持、元の面の解放後の画素とページの一回返却を照合。"
-limits = "実 planner と snapshot を直呼びし実 pgalloc を使用。読める番地と fence は模型。359 からの発行、実 UPLOAD と layer 表示は対象外。"
+limits = "実 planner と snapshot を直呼びし実 pgalloc を使用。読める番地と fence は模型。gfx2_extended からの発行、実 UPLOAD と layer 表示は対象外。"
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_video_first_gen", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_plan.c", old = "s->gen != f->p[i].gen", new = "!i && s->gen != f->p[i].gen", fail = "FAIL plane generation" },
@@ -7319,7 +7319,7 @@ environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
 expect = "発行前の旧 head 維持と alias 失敗時の実 head/scan 参照/CLIENT・DISPLAY の公開を照合。専有中の DISPLAY 束を拒否し出力・lease・token を保つ"
-limits = "alias エラーの握り潰しと先行公開は期待 RED。binding の無い head の present_draw は STALE。357 は現在の世代と INDEX8 を返す"
+limits = "alias エラーの握り潰しと先行公開は期待 RED。binding の無い head の present_draw は STALE。gfx2_session_info は現在の世代と INDEX8 を返す"
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_bridge_raw_reinit", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/modeset.c", old = "(void)gfx_reinit_surface_roles(1, 0);", new = "(void)v1_bridge_rebind();", fail = "FAIL alias failure publication" },
@@ -8256,7 +8256,7 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "実359/360の状態・capability 転送、USER/WM で SET/OFF の長さと check・資源と queue の不変、MPEG の8 B拒否・412 B予約と副作用なし、UPLOAD の誤長拒否と基本能力を照合。359 の番号・長さの境界と、注入なしの実360で提供者の独立した能力欄から得る全12件の四つ組を照合。"
+expect = "実 gfx2_extended/gfx2_ext_capsの状態・capability 転送、USER/WM で SET/OFF の長さと check・資源と queue の不変、MPEG の8 B拒否・412 B予約と副作用なし、UPLOAD の誤長拒否と基本能力を照合。gfx2_extended の番号・長さの境界と、注入なしの実 gfx2_ext_capsで提供者の独立した能力欄から得る全12件の四つ組を照合。"
 limits = "SET/OFF は正長の全体の写しと無効 head まで。表示と回収は gfx2_overlay。"
 gates = ["push", "main"]
 mutations = [
@@ -8614,7 +8614,7 @@ environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
 expect = "共有 backing の MPEG 412 B は USER/WM でヘッダ1回・NOSYS、待ち・state・stop なし、画素不変。別列の実 HAL で writer→reader の待ちを照合。"
-limits = "raw 359 は先頭 8 B だけを読む。待ちの順は gfx2_cpu_begin の直呼びで確認。"
+limits = "raw gfx2_extended は先頭 8 B だけを読む。待ちの順は gfx2_cpu_begin の直呼びで確認。"
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_mpeg_wait_read_only", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/fence.c", old = "if (!rc && (access & GFX2_CPU_W)) rc = gfx2_fence_wait_k(a, s->last_read, dl_us);", new = "if (!rc && !(access & GFX2_CPU_W)) rc = gfx2_fence_wait_k(a, s->last_read, dl_us);", fail = "FAIL shared plane reader dependency" },
@@ -9100,7 +9100,7 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "F-3a の公開入口から面の役・所有・sid と私有入力、同期後の WM 欄23 または USER 359 の 1 回、発行前 NOSYS だけ T 1 回、疎な PUT 途中故障で IO・LOST・再送なしを照合する。"
+expect = "F-3a の公開入口から面の役・所有・sid と私有入力、同期後の WM 欄23 または USER gfx2_extended の 1 回、発行前 NOSYS だけ T 1 回、疎な PUT 途中故障で IO・LOST・再送なしを照合する。"
 limits = "両 CPU の host。表・KAPI と DRAW の辺は模型。疎な転送は実 HAL、発行前 NOSYS 後の T は GET と部分マスク後の PUT を模型で照合。"
 gates = ["push", "main"]
 mutations = [
@@ -9287,7 +9287,7 @@ environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
 expect = "SDK の公開入口から満杯・空・借用、入力の所有、先行発行と保存 fence、NOSYS 後の待ち・照会・単発・残りの束の順と回数、実 HAL の鍵付き単発 SW の宛先画素、失敗時の打ち切りを両 CPU で照合する。"
-limits = "prefix の受理と拒否は遅延完了の模型。可視面の単発 SW は実 361 と実 submit。T は実装の GET・PUT と画素を観測。転送不可の NOSYS は gfx2_draw_l0、単独の実面照会と raw 柄束は gfx2_mpeg_prefix で確認する。"
+limits = "prefix の受理と拒否は遅延完了の模型。可視面の単発 SW は実 gfx2_check_actual と実 submit。T は実装の GET・PUT と画素を観測。転送不可の NOSYS は gfx2_draw_l0、単独の実面照会と raw 柄束は gfx2_mpeg_prefix で確認する。"
 gates = ["push", "main"]
 mutations = [
   { id = "wrong_keyed_output", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/sw_ckey.c", old = "df.cpp, ex->dv.fmt, out);", new = "df.cpp, ex->dv.fmt, out ^ 1);", fail = "FAIL visible keyed copy uses HAL SW" },
@@ -10129,7 +10129,7 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "361 と submit の適合・戻り、末尾の拒否時の未発行と直前の fence、4面の転送と束内の柄を照合する。"
+expect = "gfx2_check_actual と submit の適合・戻り、末尾の拒否時の未発行と直前の fence、4面の転送と束内の柄を照合する。"
 limits = "物理表示と装置故障は対象外。backend の判定・発行は模型。"
 gates = ["push", "main"]
 mutations = [
@@ -10797,7 +10797,7 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "DIRECT の DRAW を fence 発行・kick・待ちの順で公開前にゼロ化し、不適合なら RAM に戻す。再設定・失効・隔離と回復、80B と 359 の書込み範囲、rows・present の待ちと完了した依存の消去を検証する。"
+expect = "DIRECT の DRAW を fence 発行・kick・待ちの順で公開前にゼロ化し、不適合なら RAM に戻す。再設定・失効・隔離と回復、80B と gfx2_extended の書込み範囲、rows・present の待ちと完了した依存の消去を検証する。"
 limits = "ILP32 の模型提供者。GF の bind と実機の DMA は対象外。"
 gates = ["push", "main"]
 mutations = [
@@ -12269,7 +12269,7 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "361 と submit で INDEX8 の FILL・MONO の範囲外の色番号を INVAL とし、透明な背景色は無視する。INDEX8 の疎な区間・重複 COPY・異 pitch と、RGB565・XRGB の全命令を通常面の SW と照合"
+expect = "gfx2_check_actual と submit で INDEX8 の FILL・MONO の範囲外の色番号を INVAL とし、透明な背景色は無視する。INDEX8 の疎な区間・重複 COPY・異 pitch と、RGB565・XRGB の全命令を通常面の SW と照合"
 limits = "両 CPU の host の配列と rows を使用。実表示の確定は提供者の段で確認"
 gates = ["push", "main"]
 mutations = [
@@ -13616,7 +13616,7 @@ sources = ["tests/support/fixtures/gfx2/overlay_row.h", "sys/hal/gfx/v2/overlay.
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "D5 §5。部分確定した背景、動画とカーソルの移動、無効 mode 前後の層と B、色交換と非表示後の画素を照合。再評価時の DPMS レジスタも照合。DRAW で OFF→ON の各再評価と確保不足、縮小で隠れた動画の再表示を確認。DIRECT の DISPLAY への FILL と R・RW lock の画素も確認。詳細5 §2.1 の front_row の出力区間と隣接画素を確認。Trident の公開 DRAW・異寸法切替・部分確定・親復帰・解除失敗と回復を、実際のモジュール表と台帳の configure を通して検査する。slot 359 の MASKED_ROP 後も R・RW lock で画素を保持。"
+expect = "D5 §5。部分確定した背景、動画とカーソルの移動、無効 mode 前後の層と B、色交換と非表示後の画素を照合。再評価時の DPMS レジスタも照合。DRAW で OFF→ON の各再評価と確保不足、縮小で隠れた動画の再表示を確認。DIRECT の DISPLAY への FILL と R・RW lock の画素も確認。詳細5 §2.1 の front_row の出力区間と隣接画素を確認。Trident の公開 DRAW・異寸法切替・部分確定・親復帰・解除失敗と回復を、実際のモジュール表と台帳の configure を通して検査する。gfx2_extended の MASKED_ROP 後も R・RW lock で画素を保持。"
 limits = "ポート、VRAM、ページ台帳の下位操作、解除と故障の注入は host 模型。SDK・WM の操作列と実機の発色は対象外。"
 gates = ["push", "main"]
 mutations = [
@@ -14616,7 +14616,7 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "GF admission, 361 routes, transferred pixels and command state agree for the empty and test-qualified tables. A clipped-out FILL succeeds without waiting on a pending HW write."
+expect = "GF admission, gfx2_check_actual routes, transferred pixels and command state agree for the empty and test-qualified tables. A clipped-out FILL succeeds without waiting on a pending HW write."
 limits = "Host packet model. Physical pixel qualification is required before adding a production table entry."
 gates = ["push", "main"]
 weekly_only = ["pc98"]
@@ -14897,7 +14897,7 @@ ppc_seconds = { powermac = 46 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D3_DESIGN.md", section = "5　受入　順序・host fixture・変異" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c",
+sources = ["sdk/include/os32/os32_kapi_slots.h", "sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c",
   "sys/hal/gfx/v2/layer_direct.c",
   "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/cursor_blend.c", "sys/hal/gfx/v2/layer_private.h",
   "sys/hal/gfx/v2/video_ext.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_blit.c", "sys/hal/gfx/v2/video_sample.c", "sys/hal/gfx/v2/video_upload.c", "lib/gfx2_video.h",
@@ -15166,7 +15166,7 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "両 CPU で公開 create・PUT・COPY/ROP4/合成・GET の byte 列、公開 359 で 13 規則と成分 coverage の既知色、A8 の六つの値で定色と面の一致、ARGB1555 の透明色、4 面 alias の拒否を照合。"
+expect = "両 CPU で公開 create・PUT・COPY/ROP4/合成・GET の byte 列、公開 gfx2_extended で 13 規則と成分 coverage の既知色、A8 の六つの値で定色と面の一致、ARGB1555 の透明色、4 面 alias の拒否を照合。"
 limits = "host の ILP32 面と同期 CPU 経路。"
 gates = ["push", "main"]
 mutations = [
@@ -15306,7 +15306,7 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "公開359のmask、GF判定・SW、全幅のpacked DRAW・可視性、360と同期完了、4 面 alias の拒否を照合。"
+expect = "公開gfx2_extendedのmask、GF判定・SW、全幅のpacked DRAW・可視性、gfx2_ext_capsと同期完了、4 面 alias の拒否を照合。"
 limits = "ILP32 の模型提供者。許可表と発行・待ちを模型にして GF の実 planner を通す。"
 gates = ["push", "main"]
 mutations = [
@@ -15574,7 +15574,7 @@ sources = [
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "359 の事前拒否・待ち・退避・4 面の重複 COPY・疎な区間と途中故障、拡縮の標本と予約量。80B STRETCH の 361・走査 1 の照会と 6 回の GET・rows、画素と拒否を照合。PC-98 は GF の実判定と PCI・IFC の転送列、多行 GET を含む照会と実行の形の集合、80B READBACK の行と余白も照合。"
+expect = "gfx2_extended の事前拒否・待ち・退避・4 面の重複 COPY・疎な区間と途中故障、拡縮の標本と予約量。80B STRETCH の gfx2_check_actual・走査 1 の照会と 6 回の GET・rows、画素と拒否を照合。PC-98 は GF の実判定と PCI・IFC の転送列、多行 GET を含む照会と実行の形の集合、80B READBACK の行と余白も照合。"
 limits = "両 CPU の ILP32 host。GF は PC-98 のパケット模型。拡縮は模型の不可視 V から DRAW へ、実機は対象外。"
 gates = ["push", "main"]
 mutations = [
@@ -15972,7 +15972,7 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h",
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "実部品初期化と登録後の 360 で 0221 の 9 組、別 ID と表なしの 0、基本の OR、細分 45 組と無効番号の出力不変を照合。"
+expect = "実部品初期化と登録後の gfx2_ext_caps で 0221 の 9 組、別 ID と表なしの 0、基本の OR、細分 45 組と無効番号の出力不変を照合。"
 limits = "両構成とも i386 host 上の同じ PC-98 模型。初期化の下位は模型。実機と動画の発行は対象外。"
 gates = ["push", "main"]
 mutations = [
@@ -16571,6 +16571,263 @@ mutations = [
     { id = "no_gate", config = "host", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "1-1,$(FEATURE_KDEBUG)-$(PPC_RH_BAND)", new = "1,$(PPC_RH_BAND)", fail = "bind address" },
     { id = "reserved", config = "powermac", when = "after_build", replace = "sys/platform/powermac/rh_observe.h", old = "(PM_RH_BAND ? PM_RH_FB_ROWS : 0U)", new = "64U", fail = "prompt position" },
     { id = "open", config = "powermac", when = "after_build", replace = "sys/platform/powermac/rh_observe.h", old = "(PM_RH_BAND ? PM_RH_FB_ROWS : 0U)", new = "0U", fail = "prompt position" },
+]
+
+[[check]]
+id = "pc98_legacy"
+spec = { path = "docs/decisions/gui/PC98_LEGACY_DESIGN.md", section = "4　D8 §4〜6 への差込み" }
+subsystem = "gfx"
+level = "L2"
+sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c",
+  "sys/hal/gfx/v2/layer_direct.c",
+  "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/cursor_blend.c", "sys/hal/gfx/v2/layer_private.h",
+  "sys/hal/gfx/v2/video_ext.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_blit.c", "sys/hal/gfx/v2/video_sample.c", "sys/hal/gfx/v2/video_upload.c", "lib/gfx2_video.h",
+  "sys/hal/gfx/v2/video.h", "sys/hal/gfx/v2/video_caps.c",
+  "lib/gfx2_pixel.h",
+  "sdk/include/os32/os32_gfx2_ext2d.h",
+  "sdk/include/os32/os32_gfx2_video.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
+  "lib/divdi3.c",
+  "lib/pc98_cell.h",
+  "lib/serial_diag.h",
+  "sdk/include/os32/os32_generations.h",
+  "sdk/include/os32/os32_gfx2.h",
+  "sdk/include/os32/os32_gfx2_draw.h",
+  "sdk/include/os32/os32_gui_shared.h",
+  "sdk/include/os32/os32_host_notice.h",
+  "sdk/include/os32/os32_in2.h",
+  "sdk/include/os32/os32_kapi_generated.h",
+  "sdk/include/os32/os32_kapi_shared.h",
+  "sdk/include/os32/os32_kbd_policy.h",
+  "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h",
+  "sdk/include/os32/os32_snd2.h",
+  "sdk/include/os32/os32_surface.h",
+  "sdk/include/os32/os32_v86s.h",
+  "sdk/include/os32/os32_ver_info.h",
+  "sys/arch/x86/arch_abi.h",
+  "sys/arch/x86/arch_copy.h",
+  "sys/arch/x86/arch_cpu.h",
+  "sys/arch/x86/arch_exec_storage.h",
+  "sys/arch/x86/arch_jmp_storage.h",
+  "sys/arch/x86/kernel/gdt.h",
+  "sys/arch/x86/kernel/tss.h",
+  "sys/arch/x86/x86_flags.h",
+  "sys/dev/video/cirrus/cirrus_display.h",
+  "sys/dev/video/cirrus/cirrus_kind.h",
+  "sys/dev/video/geforce/geforce_kind.h",
+  "sys/dev/video/geforce/geforce_module.h",
+  "sys/dev/video/geforce/stop_state.h",
+  "sys/dev/video/trident/trident_display.h",
+  "sys/dev/video/trident/trident_kind.h",
+  "sys/fs/fd_redirect.h",
+  "sys/fs/vfs.h",
+  "sys/fs/vfs_stdin.h",
+  "sys/hal/gfx/gfx.h",
+  "sys/hal/gfx/gfx_core.c",
+  "sys/hal/gfx/gfx_core_api.inc",
+  "sys/hal/gfx/gfx_core_bridge.inc",
+  "sys/hal/gfx/gfx_core_framebuffer.inc",
+  "sys/hal/gfx/gfx_core_init.inc",
+  "sys/hal/gfx/gfx_core_shutdown.inc",
+  "sys/hal/gfx/gfx_core_surface.inc",
+  "sys/hal/gfx/gfx_dirty.c",
+  "sys/hal/gfx/gfx_dirty.h",
+  "sys/hal/gfx/gfx_emergency.h",
+  "sys/hal/gfx/gfx_hal2.h",
+  "sys/hal/gfx/gfx_internal.h",
+  "sys/hal/gfx/gfx_policy.c",
+  "sys/hal/gfx/gfx_policy.h",
+  "sys/hal/gfx/gfx_present.c",
+  "sys/hal/gfx/gfx_present_contract.h",
+  "sys/hal/gfx/gfx_scroll.c",
+  "sys/hal/gfx/palette.c",
+  "sys/hal/gfx/palette.h",
+  "sys/hal/gfx/v2/a0_weak.c",
+  "sys/hal/gfx/v2/backend_reg.c",
+  "sys/hal/gfx/v2/caps.c",
+  "sys/hal/gfx/v2/check_op.c",
+  "sys/hal/gfx/v2/display.c",
+  "sys/hal/gfx/v2/draw_bind.c",
+  "sys/hal/gfx/v2/draw_bind.h",
+  "sys/hal/gfx/v2/draw_dirty.c",
+  "sys/hal/gfx/v2/enum.c",
+  "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/extended.h",
+  "sys/hal/gfx/v2/fence.c",
+  "sys/hal/gfx/v2/format.c",
+  "sys/hal/gfx/v2/gart.c",
+  "sys/hal/gfx/v2/gfx2_exec.h",
+  "sys/hal/gfx/v2/gfx2_fmt.h",
+  "sys/hal/gfx/v2/gfx2_int.h",
+  "sys/hal/gfx/v2/gfx2_sw.h",
+  "sys/hal/gfx/v2/lock.c",
+  "sys/hal/gfx/v2/map_audit.c",
+  "sys/hal/gfx/v2/modeset.c",
+  "sys/hal/gfx/v2/owner_release.c",
+  "sys/hal/gfx/v2/palette_state.c",
+  "sys/hal/gfx/v2/reserved_caps.c",
+  "sys/hal/gfx/v2/reserved_caps.h",
+  "sys/hal/gfx/v2/session.c",
+  "sys/hal/gfx/v2/session.h",
+  "sys/hal/gfx/v2/session_palette.c",
+  "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/transfer_rows.c", "sys/hal/gfx/v2/plan_actual.c",
+  "sys/hal/gfx/v2/surface.c",
+  "sys/hal/gfx/v2/sw_alpha.c",
+  "sys/hal/gfx/v2/sw_ckey.c",
+  "sys/hal/gfx/v2/sw_copy.c",
+  "sys/hal/gfx/v2/sw_fill.c",
+  "sys/hal/gfx/v2/sw_hostdata.c",
+  "sys/hal/gfx/v2/sw_line.c",
+  "sys/hal/gfx/v2/sw_mono.c",
+  "sys/hal/gfx/v2/sw_readback.c",
+  "sys/hal/gfx/v2/sw_rop.c",
+  "sys/hal/gfx/v2/sw_rop4.c",
+  "sys/hal/gfx/v2/sw_stretch.c",
+  "sys/hal/gfx/v2/sw_table.c",
+  "sys/hal/gfx/v2/sysmem.c",
+  "sys/hal/gfx/v2/v1_bridge.c",
+  "sys/hal/gfx/v2/v1_shim.c",
+  "sys/hal/gfx/v2/vram_heap.c",
+  "sys/hal/gfx/v2/window_copy.c",
+  "sys/include/abi.h",
+  "sys/include/app_ids.h",
+  "sys/include/appmem_types.h",
+  "sys/include/callconv.h",
+  "sys/include/con_sink.h",
+  "sys/include/console.h",
+  "sys/include/copy_units.h",
+  "sys/include/cpu.h",
+  "sys/include/display_provider.h",
+  "sys/include/dma_contract.h",
+  "sys/include/exec_arch.h",
+  "sys/include/exec_caller_contract.h",
+  "sys/include/font_fault_contract.h",
+  "sys/include/geforce_contract.h",
+  "sys/include/gfx_format.h",
+  "sys/include/gfx_hal.h",
+  "sys/include/gfx_lifecycle.h",
+  "sys/include/gfx_measure_wire.h",
+  "sys/include/gfx_mode.h",
+  "sys/include/gfx_sync.h",
+  "sys/include/io.h",
+  "sys/include/kcg_contract.h",
+  "sys/include/kdebug_measure.h",
+  "sys/include/kdebug_resident_contract.h",
+  "sys/include/kprintf.h",
+  "sys/include/kselftest_probe.h",
+  "sys/include/ksetjmp.h",
+  "sys/include/legacy_guest.h",
+  "sys/include/memmap.h",
+  "sys/include/osri_view_contract.h",
+  "sys/include/platform_display.h",
+  "sys/include/redir_access.h",
+  "sys/include/sys.h",
+  "sys/include/types.h",
+  "sys/include/user_read_contract.h",
+  "sys/include/video_service.h",
+  "sys/input/input_context.h",
+  "sys/kern/console/console_dual.h",
+  "sys/kern/console/display_restore.h",
+  "sys/kern/console/font_guard.h",
+  "sys/kern/console/font_source.h",
+  "sys/kern/exec/appslot.c",
+  "sys/kern/exec/appslot.h",
+  "sys/kern/exec/appslot_park.inc",
+  "sys/kern/exec/appslot_selftest.inc",
+  "sys/kern/exec/appslot_transition.inc",
+  "sys/kern/exec/exec.h",
+  "sys/kern/exec/exec_font_guard.h",
+  "sys/kern/exec/exec_font_lease.h",
+  "sys/kern/exec/exec_hooks.h",
+  "sys/kern/exec/exec_surface.h",
+  "sys/kern/exec/lease.c",
+  "sys/kern/exec/lease.h",
+  "sys/kern/exec/ring3_str.c",
+  "sys/kern/exec/ring3_str.h",
+  "sys/kern/exec/shell_service.c",
+  "sys/kern/exec/shell_service.h",
+  "sys/kern/exec/surface_limits.h",
+  "sys/kern/exec/surface_query.c",
+  "sys/kern/exec/surface_query.h",
+  "sys/kern/exec/system_surface.h",
+  "sys/kern/gfx/osri/gfx_osri_view.h",
+  "sys/kern/gui.h",
+  "sys/kern/kstring.h",
+  "sys/kern/kstring_c.c",
+  "sys/kern/mm/kmalloc.h",
+  "sys/kern/mm/paging.h",
+  "sys/kern/mm/paging_app.h",
+  "sys/kern/mm/pgalloc.h",
+  "sys/kern/mm/physmem.h",
+  "sys/kern/mm/shlib.h",
+  "sys/kern/module/module_image.h",
+  "sys/kern/module/module_runtime.h",
+  "sys/kern/module/module_schema.h",
+  "sys/kern/r1_fixture.h",
+  "sys/platform/pc98/bios_snapshot.h",
+  "sys/platform/pc98/display.c",
+  "sys/platform/pc98/display_bundle.c",
+  "sys/platform/pc98/display_private.h",
+  "sys/platform/pc98/gfx_config.h",
+  "sys/platform/pc98/gfx_init.c",
+  "sys/platform/pc98/gfx_scroll.c",
+  "sys/platform/pc98/gfx_selector.c",
+  "sys/platform/pc98/gfx_selector_lifecycle.inc",
+  "sys/platform/pc98/pc98.h",
+  "sys/platform/pc98/pegc.h",
+  "sys/platform/pc98/platform_display_fallback.h",
+  "sys/platform/pc98/platform_gfx_init.h",
+  "sys/platform/pc98/platform_pic.h",
+  "sys/platform/pc98/video/backend_pc98.c",
+  "sys/platform/pc98/video/gfx_vram.c",
+  "sys/platform/pc98/video/pc98_kind.h",
+  "sys/platform/pc98/video/pc98_route.c",
+  "sys/platform/pc98/video/pc98_route.h",
+  "sys/platform/pc98/video/pc98_video.h",
+  "sys/platform/pc98/video/pegc_kind.h",
+  "sys/platform/pc98/video/planar_draw.c",
+  "sys/platform/pc98/video/planar_mode.c",
+  "sys/platform/pc98/video/planar_native.h",
+  "sys/platform/pc98/video/planar_present.c",
+  "sys/platform/pc98/video/planar_rows.c",
+  "sys/platform/pc98/video/splash_raster.h",
+  "tests/support/fixtures/gfx2/gfx2_pc98_base.inc",
+  "tests/gfx/gfx2_pc98_bind.py",
+  "tests/support/fixtures/gfx2/pc98_legacy.c",
+  "userland/system/gfxdiag_legacy.c", "userland/system/gfxdiag_legacy_nosys.c",
+  "userland/lib/pc98/display.c", "sdk/include/os32/pc98.h", "sdk/include/os32/os32api.h",
+  "userland/lib/gfx/v2/gx_internal.h", "userland/lib/gfx/v2/os32gfx2u.h",
+  "userland/lib/gfx/v2/context.c", "userland/lib/gfx/v2/exclusive.c",
+  "userland/lib/gfx/v2/surface.c", "userland/lib/gfx/v2/queue.c",
+  "userland/lib/gfx/v2/transfer.c", "userland/lib/gfx/v2/color.c",
+  "userland/lib/gfx/v2/fallback.c", "userland/lib/gfx/v2/band.c",
+  "sys/hal/gfx/pc98_display.c", "sys/hal/gfx/pc98_display.h",
+  "sys/platform/pc98/video/legacy_display.c", "sdk/include/os32/pc98_display_abi.h",
+  "tests/support/fixtures/input_policy/arch_io.h",
+  "tests/support/fixtures/input_policy/platform_io.h",
+  "tests/support/gfx2_host.py",
+  "tools/ops/kernel_includes.py",
+]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "200・400 行の両ページで初期像、1画素のマスク、拒否時の無転送、前回分補修、折返しの SAD/SL、end と親の復帰を照合する。診断の12画面の全画素、行色表、非対応時の面末尾の破壊検出を確認する。"
+limits = "A6 の窓は host で模擬し、行色は IO 失敗を注入。実際の走査と色はゲストで確認する。"
+gates = ["push", "main"]
+mutations = [
+  { id = "pc98_legacy_dot", config = "pc98", when = "after_build", replace = "userland/system/gfxdiag_legacy.c", old = "pixels[0] ^= 0x80", new = "pixels[0] ^= 0x40", fail = "FAIL pixels" },
+  { id = "pc98_legacy_line", config = "pc98", when = "after_build", replace = "userland/system/gfxdiag_legacy.c", old = "{399,15,0,15,0}", new = "{199,15,0,15,0}", fail = "FAIL rows" },
+  { id = "pc98_legacy_nosys", config = "pc98", when = "after_build", replace = "userland/system/gfxdiag_legacy_nosys.c", old = "i < sizeof(pixels)", new = "i + 1 < sizeof(pixels)", fail = "FAIL NOSYS" },
+  { id = "pc98_legacy_size", config = "pc98", when = "after_build", replace = "sys/hal/gfx/pc98_display.c", old = "bytes != sizes[op]", new = "bytes > sizes[op]", fail = "FAIL reject" },
+  { id = "pc98_legacy_last", config = "pc98", when = "after_build", replace = "sys/hal/gfx/pc98_display.c", old = "i < count; ++i", new = "i + 1 < count; ++i", fail = "FAIL reject" },
+  { id = "pc98_legacy_copy", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/legacy_display.c", old = "!page && out", new = "0 && out", fail = "FAIL begin" },
+  { id = "pc98_legacy_mask", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/legacy_display.c", old = "planar_mask(x, first, last, left, right)", new = "0xff", fail = "FAIL mask" },
+  { id = "pc98_legacy_repair", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/legacy_display.c", old = "p.previous + i, NULL", new = "p.previous + i, (const u8 *)p.pixels", fail = "FAIL repair" },
+  { id = "pc98_legacy_history", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/legacy_display.c", old = "i < p.prev_count", new = "i < 0", fail = "FAIL repair" },
+  { id = "pc98_legacy_sad", config = "pc98", when = "after_build", replace = "sys/platform/pc98/gfx_scroll.c", old = "height, 0, page, 1", new = "height, 1, page, 1", fail = "FAIL origin" },
+  { id = "pc98_legacy_flip", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/legacy_display.c", old = "pc98_select_origin(vram_scroll_y,", new = "pc98_select_origin(0,", fail = "FAIL origin" },
+  { id = "pc98_legacy_restore", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/legacy_display.c", old = "restore_pages(ctx, NULL);", new = "/* omit restore */", fail = "FAIL end" },
 ]
 
 [[check]]

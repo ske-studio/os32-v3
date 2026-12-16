@@ -698,6 +698,6 @@ __asm__(".globl _start\n_start: mov 8(%esp),%eax\n movzbl (%eax),%eax\n push %ea
 
 int gfx2_gart_alloc(struct gfx2_adapter *a,struct gfx2_surf *s,u32 owner) {__builtin_trap();}
 
-/* These 80-byte submissions never run a 359 pixel operation. */
+/* These 80-byte submissions never run a gfx2_extended pixel operation. */
 int gfx2_run_masked(const struct gfx2_exec *e, struct gfx2_rect *t) { __builtin_trap(); }
 int gfx2_run_composite(const struct gfx2_ext_exec *r, struct gfx2_rect *t) { __builtin_trap(); }

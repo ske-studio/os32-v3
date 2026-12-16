@@ -41,7 +41,7 @@ pub unsafe fn os32_ls(path: *const u8,
         let packet = storage.assume_init_ref();
         if packet.count as usize > OS32_LS_BATCH { return OS32_ERR_INVAL; }
         for i in 0..packet.count as usize { cb(&packet.entries[i], ctx); }
-        // Match slot 12: an FS error with done=0 still has another window.
+        // Match sys_ls: an FS error with done=0 still has another window.
         if packet.done != 0 { return packet.result; }
         if packet.count == 0 { return OS32_ERR_INVAL; }
         skip = match skip.checked_add(packet.count) { Some(n) => n, None => return OS32_ERR_INVAL };

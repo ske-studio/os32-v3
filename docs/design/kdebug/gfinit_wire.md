@@ -16,7 +16,7 @@ private な `sys/dev/video/geforce/diag/gfinit_wire.h` を shell (`cmd_gfinit.c`
 
 ## GF6200_S7_SHELL
 
-- `userland/shell/cmd_recover.c` と `sys/kern/kdebug/recover_wire.h` がprivate wire＋既存kdebug_callの先例。導入版78・slot253を使い、KAPIは変えない。
+- `userland/shell/cmd_recover.c` と `sys/kern/kdebug/recover_wire.h` がprivate wire＋既存kdebug_callの先例。導入版78の kdebug_callを使い、KAPIは変えない。
 
 ## 2 wire とコマンド
 

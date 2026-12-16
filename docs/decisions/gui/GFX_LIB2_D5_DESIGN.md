@@ -71,14 +71,14 @@ SET の plane 検証・待ち・snapshot は [境目の表 v4](GFX_LIB2_SHARED.m
 カーソルは 1..64 × 1..64 の任意矩形、ARGB8888 PM（LE の B,G,R,A、各色≤A）、原点が hotspot (0,0)。装置の物理上限と独立にこの範囲を両 CPU で提供し、sdk/include/os32/os32_gfx2.h（GFX2_Caps） の提供可能寸法・形式を更新。本人の通常面を同期読出しできることを確認し、最後の有効バイトまでを検査して行ごとに複製。画像は呼出し成功後 free 可。image は位置と可視要求を保持。初期は (0,0)、画像なし・非表示。move は全 i32 を受理、show(1) の画像なしは INVAL、show(0) は冪等。画面外では要求を保持して物理表示を消し、戻れば再表示する。
 通常 S の ARGB8888 の割当（sys/hal/gfx/v2/surface.c（gfx2_surf_new））と S の CPU PUT/読取りは、詳細3 の段 C-2 で全機種に入る。5d は sys/dev/video/of_fb/of_fb_v2.c（shim_caps）を変えず、走査の形式は INDEX8 のまま。scan/mode の適合条件は各提供者で判定。
 
-slot 360 の番号・公開段・集計は [境目の表 v4](GFX_LIB2_SHARED.md) の S-R-2、S-R-3。既存80B命令の slot 361 に overlay の payload を渡さない。
+gfx2_ext_caps の番号・公開段・集計は [境目の表 v4](GFX_LIB2_SHARED.md) の S-R-2、S-R-3。既存80B命令の gfx2_check_actual に overlay の payload を渡さない。
 head 無指定の各欄は独立に集約する。hw は adapter の検出・形式の根拠、now_hw/now_sw は enabled head に登録済みの該当経路の OR、exact は同一 head に厳密な経路が一つ以上あるかの OR。OFF の HW 経路は停止・着地確認が実装され対象 mode で物理 plane が利用可能な時だけ数える。
 以下の固定値は対象 mode の enabled head に SW 登録済みの場合。各 head の経路は登録・現在 mode 適合の両方を要する。enabled 0件または全経路が未登録か不適合なら hw は検出値のまま、残り3欄は0。片 head のみ有効ならその head の値だけを OR。対象 head が無効なら実面照会・実行は head 検証で INVAL、有効だが適合口なしなら OFF も NOSUPPORT。
 |検出と実行経路|能力値と境界|
 |---|---|
 |4面、PEGC、Cirrus、of_fb、10de:0221|保持型 SET/OFF は 0/0/1/1。物理動画面の検出なし。カーソルは GF の適合画像に HW、ほかは SW。物理コネクタ・TV の検出は詳細2の値を維持。|
 |9682、YUY2・nearest|active 9682 の識別と T/video.c の YUY2 専用面選択が hw=1 の根拠。SW 登録後 1/0/1/1。直接 YUY2 は初版全 mode で now_hw=0。実面 how=SW、実行は snapshot を整数変換する。|
-|9682、他の14組・OFF|他の SET は 0/0/1/1、OFF は 1/0/1/1。hw の根拠は下の「360」。|
+|9682、他の14組・OFF|他の SET は 0/0/1/1、OFF は 1/0/1/1。hw の根拠は下の「gfx2_ext_caps」。|
 |予約段|SET/OFF の check・能力は [境目の表 v4](GFX_LIB2_SHARED.md) の S-L-4、S-L-5、S-R-3。|
 |実面・空交差・OFF|適法でも転送不能な plane は照会 NOSUPPORT／実行は NOSYS。空 SET は全 plane が適合すれば SW／snapshot 保持・出力0。OFF は SW 表示中なら SW／B 再描画、未設定なら SW／成功0・出力0。|
 
@@ -94,7 +94,7 @@ head 無指定の各欄は独立に集約する。hw は adapter の検出・形
 - GX のカーソル 3 口の宣言は os32_gfx2_draw.h の末尾と、gfx2.rs の既存の extern "C" の並び。GX・GXSurface の Rust の型は gfx2.rs に既にある。
 - gfx2_draw_extended の宣言は sdk/include/os32/os32_gfx2_ext2d.h と sdk/rust/os32api/src/gfx2_ext2d.rs に既にある（詳細3 の段 A）。5a は宣言を足さない。
 
-**359 の code 4・5 の戻り。**
+**gfx2_extended の code 4・5 の戻り。**
 
 |段|入口の動き|
 |---|---|
@@ -119,11 +119,11 @@ USER の生成 wrapper が範囲を見るのは header の 8 B まで（今の�
 
 **層を持つ head。** 層（動画とカーソルの組・B・layer_head）を持つのは、binding のある head（DRAW を取った head）だけ。bind する時点は今の 3 つのまま（S-O-4）で、SET とカーソルの口は bind しない。§2 の「SW 登録済み」の「登録」は、その head に binding がある事を指す。binding の無い head（raw だけで使う head）は次のとおり。
 
-- SET・OFF: 照会は HOW_NOSUPPORT、実行は NOSYS。360 の now_sw・exact に数えない。
+- SET・OFF: 照会は HOW_NOSUPPORT、実行は NOSYS。gfx2_ext_caps の now_sw・exact に数えない。
 - raw のカーソル 3 口: 今のとおり装置の口（a->be の cursor_image・cursor_move・cursor_show）へ委譲する。寸法の検査は adapter の中の caps の値（今の V/display.c の式）。
 - raw の present: 今のまま。
 
-**360（5c-1）。** V/extended.c の gfx2_ext_caps_for が、code 4・5 と B(4,F,k) の 15 値を V/overlay.c の gfx2_overlay_caps へ渡す（5b までは今のとおり基本 4・5 は全 0、細分は INVAL）。
+**gfx2_ext_caps（5c-1）。** V/extended.c の gfx2_ext_caps_for が、code 4・5 と B(4,F,k) の 15 値を V/overlay.c の gfx2_overlay_caps へ渡す（5b までは今のとおり基本 4・5 は全 0、細分は INVAL）。
 
 - hw: struct gfx_provider（sys/include/display_provider.h）に u8 overlay_hw を足す（kernel の側の提供者の表の欄で、詳細3 の ext2d_hw と同じ置き方。S-R-5 の「部品が渡す欄」には当たらない）。bit0 が YUY2・nearest の専用面、bit1 が停止口。sys/platform/pc98/gfx_selector.c の Trident の行だけ両方を立てる。B(4,1,1) の hw は bit0、ほかの 14 値は 0、基本 4 は bit0、基本 5 は bit1。
 - now_hw は保持型 SET・OFF とも全 mode で 0。5e の装置表はカーソルだけを HW の候補にする。
@@ -315,7 +315,7 @@ int layer_scan_head(struct gfx2_adapter *a,const struct gfx2_surf *s,W except,W 
 
 **DIRECT の submit（5b-7）。** 新設 V/layer_direct.c に S-I-6 の 3 口を置く。V/submit.c の gfx2_submit は次の順。
 
-1. 走査 1 の後、命令ごとに面を add する。宛先は clip（面座標の書込み域）で W。元は、等寸の命令が clip を元の座標へ平行移動した矩形、拡縮（STRETCH・ALPHA）が元の矩形の全体、READBACK は元を clip で R。359 の拡張は、宛先が clip、元と mask がそれぞれの矩形。DRAW の role の面と、どの head の scan にも当たらない面は、add が何もせずに 0 を返す。当たった head の locked_surf が NULL でなければ BUSY（発行 0、done=0）。range が NULL の時は全面（今の呼び手は必ず矩形を渡す）。
+1. 走査 1 の後、命令ごとに面を add する。宛先は clip（面座標の書込み域）で W。元は、等寸の命令が clip を元の座標へ平行移動した矩形、拡縮（STRETCH・ALPHA）が元の矩形の全体、READBACK は元を clip で R。gfx2_extended の拡張は、宛先が clip、元と mask がそれぞれの矩形。DRAW の role の面と、どの head の scan にも当たらない面は、add が何もせずに 0 を返す。当たった head の locked_surf が NULL でなければ BUSY（発行 0、done=0）。range が NULL の時は全面（今の呼び手は必ず矩形を渡す）。
 2. 作業域に head が 1 つでもあれば begin(GFX2_SUBMIT_DL)。確保と先行の fence の待ちの負はそのまま返す（発行 0）。その後、当たった head の発行済みの HW の層を stop し（予約は残す）、読み書きの域・止めた層の旧箱・取得域を B から出し直す（layer_repaint を、層を外した状態で）。途中の負は装置の故障で IO・LOST。
 3. 走査 2 と束末の kick（詳細3 の D-a の形）。
 4. begin を呼んだ束は、戻る前に finish(d, rc, 最新の発行済み f, GFX2_SUBMIT_DL) を必ず 1 回。走査 1 で拒否した束（begin の前）は finish を呼ばない。
@@ -448,7 +448,7 @@ head ごとに画像を設定した時だけ cursor 最大16 KiB、動画は詳�
 |5b-5　5b-3 の後（5b-4 と並行可）|P/planar_present.c の部分 store と全面の DP に合成の行 約 45 行、P/gfx_vram.c の旧 present の binding の枝に layer_repaint の呼出し 約 6 行（§2.1「標準4面」）。|
 |5b-6　5b-4 の後（5b-5 と並行可）|＋layer_scan_head（§2.1「backing の照合」、5b-1 から移した）。＋V/layer_direct.c 約 110 行（S-I-6 の 3 口）。V/lock.c の gfx2_lock・gfx2_unlock・gfx2_lock_revoke（§2.1「DIRECT の lock と unlock」。約 +50・−10 行。本人の旧 sid の再解除の枝を外す）。|
 |5b-7　5b-6・詳細3 の D-a の後|V/submit.c に add・begin・finish 約 18 行、V/modeset.c と V/display.c の gfx2_flip に兄弟の scan の照合 各 3 行（§2.1「backing の照合」「DIRECT の submit」）。|
-|5c-1　5a-1・5b-4・5b-5・5b-7・詳細4 の 4b・4d の後|＋V/overlay.c 約 140 行（gfx2_overlay_command・gfx2_overlay_caps）、＋V/overlay.h 約 15 行（overlay_state と 2 つの宣言）。V/extended.c に code 4・5 の担当と 360 の分岐 約 10 行。V/layer_present.c の合成に動画の行 約 30 行（video_sample_row → 量子化）。sys/include/display_provider.h に overlay_hw、sys/platform/pc98/gfx_selector.c の Trident の行に 1 行。V/layer_head.c の gfx2_layer_owner_exit と gfx2_layer_lost に動画の部（overlay_state の owner の照合と snapshot の返却）約 20 行（SET を公開する枝番で、回収も一緒に入れる。§2.2「持ち主の終了と LOST」）。|
+|5c-1　5a-1・5b-4・5b-5・5b-7・詳細4 の 4b・4d の後|＋V/overlay.c 約 140 行（gfx2_overlay_command・gfx2_overlay_caps）、＋V/overlay.h 約 15 行（overlay_state と 2 つの宣言）。V/extended.c に code 4・5 の担当と gfx2_ext_caps の分岐 約 10 行。V/layer_present.c の合成に動画の行 約 30 行（video_sample_row → 量子化）。sys/include/display_provider.h に overlay_hw、sys/platform/pc98/gfx_selector.c の Trident の行に 1 行。V/layer_head.c の gfx2_layer_owner_exit と gfx2_layer_lost に動画の部（overlay_state の owner の照合と snapshot の返却）約 20 行（SET を公開する枝番で、回収も一緒に入れる。§2.2「持ち主の終了と LOST」）。|
 |5d-1　5b-4・5b-5・5b-7 の後（5c と並行可）|＋V/cursor_layer.c 約 110 行（面の解決、画像の検査と写し、3 口の本体）。V/display.c の 3 口を「binding があれば cursor_layer、無ければ今の委譲」に分ける 約 9 行。V/caps.c の公開の写しに 3 行。image の成功で layer_head の cursor_owner に呼び手の owner を書く（片付けは 5b-4 が入れてある）。|
 |5f-1　5c-1・5d-1 の後|V/layer_head.c に 両候補の共通遷移と gfx2_layer_park・gfx2_layer_unpark・gfx2_layer_park_drop。sys/hal/gfx/gfx_core.c の capture_parent・restore_parent・restore_packed_parent・drop_parent に呼出し 約 12 行（§2.2「親の譲渡と復帰」）。|
 |5d-2　5d-1・M2・5f-1 の後|sys/kern/exec/shell_service.c の欄 25〜27 を WM_THUNK に差し替え（3 行）。userland/gshell/src/gx.rs にカーソルの 3 つの口（gfx2_draw_cursor_image・move・show を呼ぶ）。userland/gshell/src/cursor.rs は、DRAW に下地を控えて描く形（get・mono・put）をやめ、起動と形の切替の時に ARGB8888 の S へ形を描いて image、移動は move、表示と非表示は show（約 −60・+40 行）。handler.rs の COMMIT 前半の交差時 hide と末尾の下地用 hide・再描画・カーソル用 present を外す。lib.rs の初回と switch_cui の設定保存失敗後の gx::enter 成功時はパレット設定後、初回合成前に画像を設定する。restore_screen の gx::rebind 成功時は unpark 済みの画像を使い、window_bind::after_restore 後に排他がなければ入力を待たず move・show(1) で矢印を戻す。新規 enter 時は一時 S の確保または image の画像確保が NOSPC なら、未設定・shown=false で下地だけを表示し gshell は起動を続ける。未設定中は移動先だけ記録し show しない。交換時の同じ失敗では形・位置・可視と画面を旧状態に保つ。形の記録は image 成功後だけ更新。取得済み S は成功・失敗とも一度返し、未取得なら返却なし。§5 の試験用 gxcur（Plain）と gxfull（FullScreen と判定されるヘッダを付ける）を userland/diag/ の同名 .c に置き、5f-ゲストの gxlayer と同じ両 CPU の登録・収録手順をこの段で行う。|
@@ -528,7 +528,7 @@ fixture は B/DRAW/front を別配列とし、HW plane 模型は鍵・座標・e
 |5b-5|gfx2_pc98_pixels（場合を足す）|結線段の表の「4面 raw DISPLAY、旧 CLIENT、DRAW の部分 store と全面 DP」の行。部分 store の端 bit は B と層、saved は B だけ。全面 DP の後の表の bank は新 B と層、saved は新 B だけ。旧 present の後、層の箱は出し直され saved は CLIENT の値。|裏の bank に素の DRAW だけを書く。saved に層を書く。旧 present の後の出し直しを省く。|
 |5b-6|gfx2_layer_direct（新設）、gfx2_layer_revoke・gfx2_layer_park・gfx2_sync_lock・gfx2_staging_failure・gfx2_staging_release・gfx2_map_rollback・gfx2_rebind（追従）|先行表の「DISPLAY の alias を DIRECT で lock したまま…」の行の lock の部と通常の rebind。結線段の表の「DIRECT の R lock、RW unlock」「部分 map の失敗」の行（R の staging は B の値で層を含まない）。binding の無い head の lock は今のまま（front の読み・直接の map）。|staging を合成済みの front から読む。locked_surf を見ない。部分 map で転送する。|
 |5b-7|gfx2_layer_direct、gfx2_submit_scan・gfx2_gf_flip・gfx2_scan_release（追従）、gfx2_gf_display|lock 中の submit の BUSY。結線段の表の「GF の 2 head…」「先頭書込み、次が副作用前の拒否」「head 0 scan→head 1 scan COPY」の行。走査 1 の拒否は begin・finish とも 0 回。begin の後は finish が必ず 1 回。range が NULL の add は全面を戻す（fixture が直に呼ぶ）。|未発行の拒否で旧 B に戻す。宛先だけ準備する。保留の scan の比較を省く。dirty の印を両 head に付ける。|
-|5c-1|gfx2_overlay（新設）、gfx2_reserved_status・gfx2_owner_release・gfx2_session_exit（追従）、提供者ごとの検査（動画の行）|結線段の表の「全15組を caps→check→SET→OFF」「enabled 0件→片 head のみ…」「奇数の crop と負原点」の行。門の順（§2）: 無効な head は INVAL、持ち主でなければ BUSY、binding の無い head と、転送できない plane を含む Frame は、照会 0・実行 NOSYS。正長を名乗って残部が読めない命令は INVAL。Frame の解決（video_plan_input）は SET 1 回につき 1 回。回収: SET の直後の leave（失効の手）・持ち主の終了のそれぞれで、snapshot のページが 1 回だけ返る（保管の部は 5f-1）。360 は Trident の hw が B(4,1,1)・基本 4・基本 5 で 1、ほかは 0。5a-1 と同じ payload が実行される。|NV44A の textured を保持型の hw に足す。末尾の plane の検査を飛ばす。無効な head を OR する。binding の無い head を数える。clip の後を原点にする。snapshot を live の plane に替える。終了の時に overlay の owner を見ない。|
+|5c-1|gfx2_overlay（新設）、gfx2_reserved_status・gfx2_owner_release・gfx2_session_exit（追従）、提供者ごとの検査（動画の行）|結線段の表の「全15組を caps→check→SET→OFF」「enabled 0件→片 head のみ…」「奇数の crop と負原点」の行。門の順（§2）: 無効な head は INVAL、持ち主でなければ BUSY、binding の無い head と、転送できない plane を含む Frame は、照会 0・実行 NOSYS。正長を名乗って残部が読めない命令は INVAL。Frame の解決（video_plan_input）は SET 1 回につき 1 回。回収: SET の直後の leave（失効の手）・持ち主の終了のそれぞれで、snapshot のページが 1 回だけ返る（保管の部は 5f-1）。gfx2_ext_caps は Trident の hw が B(4,1,1)・基本 4・基本 5 で 1、ほかは 0。5a-1 と同じ payload が実行される。|NV44A の textured を保持型の hw に足す。末尾の plane の検査を飛ばす。無効な head を OR する。binding の無い head を数える。clip の後を原点にする。snapshot を live の plane に替える。終了の時に overlay の owner を見ない。|
 |5d-1|gfx2_cursor_layer（新設）、gfx2_caps_size（追従）、gfx2_of_pixels（ARGB8888 の S）|結線段の表の「1×64、64×1、半透明…」「両 CPU の caps→通常 ARGB8888 S…」の行。実 image で異なる形に交換し画素を確認する。初回と可視・非表示中の交換で画像確保不足は NOSPC、初回は像なし、交換は旧形・位置・可視を保持。面の解決は §2 の手順 3。解放済みは STALE、形式違いと KVA の無い ARGB8888 V 面は INVAL。binding の無い head は装置の口が 1 回呼ばれ、層は 0。公開の caps は 64・64・ARGB8888、adapter の中の caps は不変。of_fb で ARGB8888 の S を mode_set に渡すと INVAL。|alpha=0 を再量子化する。端点を 32 bit で足す。画像を sid のまま借りる。binding の無い head でも層に入れる。|
 |5d-2|gfx2_draw_abi（追従）、gshell_excl（追従）|欄 25〜27 が thunk になり、WM の文脈から 3 口が通る。予約の文脈の期待（表の中 NOSYS・外 INVAL）は、予約の欄が無くなるので照合と変異ごと外す。gshell は、移動で DRAW を描き直さない（get・put が 0 回）。初回・GX 再入場と交換で一時 S・画像の確保不足を別々に通し §4 の画面・状態・返却数を確認。PM は両機種とも起動像の gfx2ext と同じ場所に置いた gxcur を gshell の Start → Run... から起動。前面の客領域 160×96 の左右を白黒に分け、中央境界を左から右へ横切り、右半分で静止。Space で白黒を交換し COMMIT、Enter で in2_acquire(IN2_EXCL_MOUSE) 成功と非表示を確認。Esc で明示解除せず通常終了し、移動入力の前に同じ位置で矢印の再表示を確認してから左へ移動。次に同じ場所の gxfull を Start → Run... で起動し、 DRAW を取得し、Esc で子を通常終了。親の画面と静止した矢印が戻り、移動元にも残像がないこと。形の交換は 5d-1。|thunk を予約に戻す。S の返却を省く。静止時の show を省く。|
 |5e-共通|gfx2_layer_base（実 HAL・模型の HW 層）|表示中の mode_set で確保不足なら旧表示のまま stop 0、prepare 成功なら stop→release→apply。切替前拒否は abort→旧 head、成功は adopt→旧 unbind→新 bind→新 head で現要求を一度再評価。DPMS 成功時も一度。|stop を遅らせる。拒否時の再表示を省く。bind 順を逆にする。|
@@ -624,7 +624,7 @@ fixture は B/DRAW/front を別配列とし、HW plane 模型は鍵・座標・e
 
 ## 先行段の補足（2026-12-14）
 
-- **5a-2 の実装レビュー (sol、2026-12-14) で決めた 1 点** (PM が設計者として決定、sol の推奨のとおり): extended の code 4・5 の `check` は公開 payload の値域 (0・1) だけを受ける。GX は範囲外の check を、長さの誤りと同じ位置で (GX の生存の確かめより前に)、同期も dispatch もせずに INVAL で返す (5c-1 の kernel の門とは別に、GX でも公開の値域を守る)。5a の raw 359 の扱いは変えない。
+- **5a-2 の実装レビュー (sol、2026-12-14) で決めた 1 点** (PM が設計者として決定、sol の推奨のとおり): extended の code 4・5 の `check` は公開 payload の値域 (0・1) だけを受ける。GX は範囲外の check を、長さの誤りと同じ位置で (GX の生存の確かめより前に)、同期も dispatch もせずに INVAL で返す (5c-1 の kernel の門とは別に、GX でも公開の値域を守る)。5a の raw gfx2_extended の扱いは変えない。
 - **5b-1 で決めた 1 点 (2026-12-14、PM が設計者として決定、astra の推奨案 A)**: §2.1 の `layer_io.bind` は失敗しない登録の処理とし、戻り型を `void` にする (`void (*bind)(void *provider,W head,void *bind_ctx,struct layer_head *h);`)。§2.1 の表「gfx2_adapter_unregister」の「提供者の bind は、前の head の記録を無条件に置き換える」と同じ考え方で、登録処理（5e-共通 で adopt から分離） に失敗の経路を作らない。装置の確保など失敗し得る処理は prepare・display に置く。
 - **5b-1 の像の削り (2026-12-14、PM が設計者として決定、sol の 5b-1 のレビューの P3 の案)**: 5b-1 の後、CI の build_identity の像 (build/out/r1/vmkernel.lz4) が 520,345 B になり、当時の公開の上限 MAX_IMAGE_SIZE 520,192 B (U52 の段 1 で据え置き、上げるのは段 2 と Ra266 の移行の後) を 153 B 超えた。layer_scan_head (V/layer_head.c、5b-1 の製品には呼び出し元が無い) を、最初の呼び出し元がある段 (§2.1 の「backing の照合」の add・mode_set・flip のうち、最も早く入る段。5b-6 の DIRECT の lock) へ移し、5b-1 の製品からは外す。5b-1 の断片の宣言と、その段の検査の期待はそれに合わせる。
 

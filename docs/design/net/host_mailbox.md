@@ -21,7 +21,7 @@
 - ALIVE: 受理するたびに観測の通番 `observation++` と世代を同じ cli 区間で更新し `valid=1`。リングに入れるのは世代の最初の 1 通だけ。同じ世代の ALIVE は、まだ読まれていなければその 1 通を上書きし、読まれていれば最新の枠だけを更新する。定期の ALIVE で普通の知らせを押し出さない。
 - 観測はメールボックスの確保の失敗・アプリの消費・link の再同期では消えない。旧い長さの HELLO では `valid` を立てない。
 
-## 取り出す (KAPI v82、slot 259・260)
+## 取り出す (KAPI v82、host_notice_read・host_notice_serial)
 
 ```c
 int kapi_host_notice_read(u32 generation, u32 service, HostNotice *out); /* KAPI 名 host_notice_read */

@@ -16,6 +16,25 @@ from tests.support.media import Failure, main
 OUT = Path("build/out/check-kapi")
 
 
+BEGIN = "<!-- KAPI functions begin -->"
+END = "<!-- KAPI functions end -->"
+
+
+def write_table():
+    spec = Path.cwd() / "docs/KAPI_SPEC.md"
+    text = spec.read_text()
+    if text.count(BEGIN) != 1 or text.count(END) != 1:
+        raise SystemExit("expected one KAPI function table")
+    before, table = text.split(BEGIN)
+    _, after = table.split(END)
+    api = json.loads((Path.cwd() / "sdk/kapi.json").read_text())["api"]
+    rows = [BEGIN, "", "| Offset | フィールド | プロトタイプ |", "|---|---|---|"]
+    for index, fn in enumerate(api):
+        args = ", ".join(fn["args"]) or "void"
+        rows.append(f"| 0x{8 + 4 * index:02X} | {fn['name']} | `{fn['ret']}({args})` |")
+    spec.write_text(before + "\n".join([*rows, "", END]) + after)
+
+
 def build(config):
     out = OUT / config
     root = Path.cwd()
@@ -71,8 +90,11 @@ def verify(config):
     for index, fn in enumerate(data["api"]):
         signature = fn["ret"] + "(" + (", ".join(fn["args"]) or "void") + ")"
         if rows[index] != (layout["KernelAPI"][fn["name"]], fn["name"], signature):
-            raise Failure(f"public specification differs: slot {index} {fn['name']} {signature}")
+            raise Failure(f"public specification differs: {fn['name']} {signature}")
 
 
 if __name__ == "__main__":
-    main(build, verify)
+    if sys.argv[1:] == ["--write-table"]:
+        write_table()
+    else:
+        main(build, verify)

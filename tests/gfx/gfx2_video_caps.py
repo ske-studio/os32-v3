@@ -1,4 +1,4 @@
-"""Slot 360 video capabilities through the registered GeForce module table."""
+"""gfx2_ext_caps video capabilities through the registered GeForce module table."""
 from pathlib import Path
 import sys
 

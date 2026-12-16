@@ -348,7 +348,7 @@ static int prior(GX *g,enum scenario test,const char *order)
 
 static int ownership(GX *g)
 {
-    // Batch, Wait, Check (361), Single submit or Application fallback,
+    // Batch, Wait, Check (gfx2_check_actual), Single submit or Application fallback,
     // Tail, Final wait, Destination and Reference locks.
     if (prior(g,PENDING,"TFDR")) return 11;
     if (prior(g,SINGLE,"BWCSTFDR") || prior(g,SOFTWARE,"BWCATFDR")) return 12;
