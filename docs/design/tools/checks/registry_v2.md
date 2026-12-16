@@ -2,7 +2,7 @@
 
 > 状態: P1-5 確定 (2026-11-26、sol 確定可)。
 
-候補 SHA の `tests/registry.toml` を正本とする。TOML は標準の tomllib でコードを実行せずに表と配列を読める。1 契約が 1 個の `[[check]]` に対応し、本体のパスは所属と ID から決まる。本体の配置は tests_v2.md「本体と入力の置き場」に従う。
+候補 SHA の手書き登録 `tests/registry.toml` と生成表 `tests/registry.config_sources.toml` を合わせて正本とする。TOML は標準の tomllib でコードを実行せずに表と配列を読める。1 契約が 1 個の `[[check]]` に対応し、本体のパスは所属と ID から決まる。本体の配置は tests_v2.md「本体と入力の置き場」に従う。
 
 ## 仕様 §8 の 13 項
 
@@ -31,6 +31,12 @@ x86 の構成には任意の `x86_seconds` 表を付け、以下と同じ測定�
 1. hosted の `restructure-build` で conclusion が `success` の run を選ぶ。[workflow の collect ジョブ](../../../../.github/workflows/restructure-build.yml) は `if: always()` で失敗時も成果物を保存する。成功した attempt N の成果物 `summary-<N>` の `summary.json` だけを使い、`identity.attempt` が N に一致し、`identity.mutate` が true、`rc` が 0 で、対象行の全必須変異が RED であることを確認する。
 2. 対象の `(id, config)` に一致する `rows[]` の `status` が `PASS` であることを確認する。その行の `seconds` と同じ行の `mutations` にある全変異の `seconds` を合計し、最後に切り上げた正の整数を `tests/registry.toml` の該当検査の `ppc_seconds.<構成>` に書く。run 45992489854 の attempt 1 では、`ppc_boot_clock/core` の正常 6.37 秒と変異 5.91、6.24、5.81 秒の合計は約 24.3 秒で、登録値は 25 秒になる。
 3. 更新の前後で `python3 -B -m tests.infra.ci plan --full --gate push --mutate` を実行し、`(id, config)` の集合と各行の必須変異の集合が一致することを確認する。各行の束への割り当てと束ごとの登録重みを表にする。更新を入れた枝の新しい成功 run で、同じ手順で選んだ `summary.json` の `durations` にある各 `bundle-<束名>` の所要を記録する。更新前後の登録重みと実測秒を [ci_v2.md §6 全件の所要](../ci/ci_v2.md#6-全件の所要) の表に記録する。
+
+### 構成別入力
+
+手書き登録の最上位は `[[check]]` のみ。構成別に選ぶ ID には `config_sources = true` を指定する。省略時は sources を使う。false と登録内の配列表は受け付けない。
+生成表には指定した ID ごとに同名の表を置き、arch の全構成をキーに追跡相対パスの配列を持たせる。両ファイルを必須とし、ID の過不足や不正な構成・パスは計画前に拒否する。
+更新方法は [CI 設計](../ci/ci_v2.md#構成別入力の更新) に従う。
 
 ## 本体と登録の双方向照合
 

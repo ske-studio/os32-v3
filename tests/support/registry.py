@@ -79,10 +79,10 @@ def validate(checks, root=None):
                    "invalid pc98_distribution")
         if "config_sources" in row:
             inputs = row["config_sources"]
-            demand(isinstance(inputs, dict) and inputs.keys() == configs, "invalid config_sources configs")
+            demand(isinstance(inputs, dict) and inputs.keys() == configs, f"{name}: invalid config_sources configs")
             for paths in inputs.values():
                 demand(strings(paths, empty=True) and all(relative(p) and p != "."
-                       and not any(ch in p for ch in "\\*?[]:\0") for p in paths), "invalid config_sources paths")
+                       and not any(ch in p for ch in "\\*?[]:\0") for p in paths), f"{name}: invalid config_sources paths")
         if "weekly_only" in row:
             demand(strings(row["weekly_only"]) and set(row["weekly_only"]) <= configs, "invalid weekly_only")
         if "deferred" in row:
@@ -132,12 +132,39 @@ def exemption(row, config, gate):
     return None
 
 
-def load(root):
-    with (root / "tests/registry.toml").open("rb") as stream:
-        data = tomllib.load(stream)
+REGISTRY = "tests/registry.toml"
+GENERATED = "tests/registry.config_sources.toml"
+
+
+def declarations(text):
+    data = tomllib.loads(text)
     demand(data.keys() == {"check"}, "expected check table")
-    check_inventory(data["check"], root)
-    return validate(data["check"], root)
+    demand(isinstance(data["check"], list), "expected [[check]]")
+    for row in data["check"]:
+        demand(isinstance(row, dict) and identifier(row.get("id")), "invalid check id")
+        if "config_sources" in row:
+            demand(row["config_sources"] is True, f"{REGISTRY}: {row['id']}: expected config_sources = true")
+    return data["check"]
+
+
+def joined(text, generated):
+    rows = declarations(text)
+    tables = tomllib.loads(generated)
+    expected = {row["id"] for row in rows if "config_sources" in row}
+    demand(tables.keys() == expected, f"{GENERATED}: unexpected or missing IDs {sorted(expected ^ tables.keys())}")
+    for row in rows:
+        if "config_sources" in row:
+            row["config_sources"] = tables[row["id"]]
+    return rows
+
+
+def load(root):
+    try:
+        rows = joined((root / REGISTRY).read_text(), (root / GENERATED).read_text())
+        check_inventory(rows, root)
+        return validate(rows, root)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+        raise ValueError(f"{REGISTRY} + {GENERATED}: {exc}") from exc
 
 
 # Entrypoint and its isolated runner tests, which are not check bodies.

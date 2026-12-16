@@ -1,11 +1,10 @@
 """Select registered configurations and their distribution media for one Git diff."""
 import json
-import tomllib
 import yaml
 from fnmatch import fnmatchcase
 from pathlib import Path
 from subprocess import CalledProcessError
-from tests.support.registry import exemption, validate
+from tests.support.registry import GENERATED, REGISTRY, exemption, joined, validate
 from tools.ownership import Inventory, OwnershipError, git
 
 PPC = ("core", "link", "sh", "link-sh", "powermac", "neg1")
@@ -61,7 +60,7 @@ def scope(path, inventory, direct, product_inputs):
     name = Path(path).name
     if path.startswith(("tests/", "tools/ci/")):
         # A shared helper can have indirect consumers outside registry.sources.
-        if path == "tests/registry.toml" or path.startswith("tests/support/"):
+        if path in (REGISTRY, GENERATED) or path.startswith("tests/support/"):
             return "full"
         return "checks" if direct or path == "tests/infra/ci.py" else "full"
     if (owner["public"] or owner["header_role"] == "fixed_contract" or path in inventory.tables["OWN_CONTRACT"]
@@ -275,7 +274,7 @@ def check_scope(path, owner, direct, deployed):
     if owner is None:
         return "full"
     name = Path(path).name
-    if path == "tests/registry.toml":
+    if path in (REGISTRY, GENERATED):
         return "registry"
     if Path(path).parent == Path("build/sources") and name.endswith(".mk"):
         return "sources"
@@ -387,11 +386,10 @@ def comparison(root, rows, base, sha, force, gate="main"):
                   for pattern in ((current if s != "D" else []) + (old_patterns if s != "A" else [])))}
     unknown_registry = False
     try:
-        data = tomllib.loads(git(root, "show", f"{base}:tests/registry.toml").decode())
-        if data.keys() != {"check"}:
-            raise ValueError("expected check table")
-        old_rows = validate(data["check"])
-    except (CalledProcessError, ValueError, TypeError, KeyError):
+        text = git(root, "show", f"{base}:{REGISTRY}").decode()
+        generated = git(root, "show", f"{base}:{GENERATED}").decode()
+        old_rows = validate(joined(text, generated))
+    except (CalledProcessError, ValueError, TypeError, KeyError, AttributeError):
         old_rows = []
         unknown_registry = True
     force |= gate == "weekly" or unknown_media

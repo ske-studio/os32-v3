@@ -10,7 +10,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.infra import ci
 from tests.infra.collection_contract import check
-from tests.support.impact import scope, select_checks, registered_keys
+from tests.support.impact import check_scope, scope, select_checks, registered_keys
 from tests.support.media import main
 from tools.ownership import Inventory
 
@@ -59,6 +59,9 @@ def verify(config):
         result, _ = select_checks(rows, rows, {"docs/INDEX.md": "M"}, inventory, {},
                                   dict(pc98="none"), gate, force, media_paths=set())
         check([tuple(k) for k in result["entries"]] == registered_keys(rows), "explicit full selection")
+    for path in ("tests/registry.toml", "tests/registry.config_sources.toml"):
+        check(scope(path, inventory, True, ()) == "full", path)
+        check(check_scope(path, inventory.lookup(path), True, False) == "registry", path)
     verify_local_plan()
 
 

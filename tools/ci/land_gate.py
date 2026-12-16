@@ -10,7 +10,6 @@ import os
 import re
 import subprocess
 import sys
-import tomllib
 from urllib.parse import urlencode
 from pathlib import Path
 
@@ -19,7 +18,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tests.support.impact import PPC, comparison, weekly_configurations
-from tests.support.registry import exemption, load, validate
+from tests.support.registry import GENERATED, exemption, joined, load, validate
 
 
 def command(*args, timeout=30):
@@ -154,11 +153,9 @@ def trial_rows(previous, sha):
     if before.replace(header, header + b"parallel_mutations = true\n") != after:
         raise ValueError("unexpected trial edit")
     versions = []
-    for blob, marked in ((before, False), (after, True)):
-        data = tomllib.loads(blob.decode())
-        if data.keys() != {"check"}:
-            raise ValueError("expected check table")
-        rows = validate(data["check"])
+    for rev, blob, marked in ((previous, before, False), (sha, after, True)):
+        generated = command("git", "show", f"{rev}:{GENERATED}")
+        rows = validate(joined(blob.decode(), generated.decode()))
         row, = (r for r in rows if r["id"] == "landing_evidence")
         if (row["arch"] != {"host": ["local"]} or row["environment"] != "python-yaml"
                 or ("parallel_mutations" in row) != marked):

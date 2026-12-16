@@ -395,6 +395,8 @@ python3 tools/gen_memmap.py --manifest --check
 <a id="検査の3段"></a>
 #### 登録検査の回し方
 
+手書き登録と生成表を同じ候補で更新する。追跡入力を揃えてから [構成別入力の更新](design/tools/ci/ci_v2.md#構成別入力の更新) を行う。
+
 登録検査の本数は `lint` が数える登録 ID の数。構成ごとの行数と変異の件数は別に数え、実行対象はその回の選択計画で確認する。
 
 対象の契約を [登録仕様](design/tools/checks/registry_v2.md) と `tests/registry.toml` で確認し、`python3 -B -m tests.infra.ci run --check <id>` を回す。追加・変更した検査は `--mutate` 付きで回し、登録は `python3 -B -m tests.infra.ci lint` で照合する。担当ごとの完了条件は [ROLES §0](tasks/agents/ROLES.md)。
@@ -1123,6 +1125,13 @@ GitHub Actionsでの新規構築はf1a作業中は未実施、PMがCI runで確�
 システムの `libc.a` の手編集・allocator公開切替は行わない。
 
 ### §8-6 GitHub Actions での本体ビルド
+
+#### 候補の push 前の照合
+
+1. PM は清潔な基点から段の通常コミットを順に適用する。各親との差分から `tests/registry.config_sources.toml` だけを除き、`git apply --3way --index` を使う。競合時は停止し、解決済みの列で同じ基点から作り直す。
+2. 索引の追加・削除と未反映の有無を確認し、両クロス環境で `python3 -B -m tools.ci.config_sources` を一度実行する。生成差分を確認して索引に加え、候補コミットを確定する。
+3. 文書だけの候補・載せ直しも、清潔な HEAD の完全 SHA を記録し、選択計画にかかわらず `python3 -B -m tools.ci.config_sources --check` を全件実行する。SHA・終了値・ログを残す。失敗時は push せず再生成と確認からやり直す。
+4. 同じ SHA で lint、plan を通してから push する。途中の変更や SHA 不一致があれば照合をやり直す。
 
 GHCR イメージの公開は [CI イメージ設計](decisions/tools/CI_IMAGE_DESIGN.md) を参照。restructure-build の artifacts・powerpc・x86 と PPC の検査の束は、plan が照会したこのイメージのコンテナの中で動く (作業木は `/__w/os32-v3/os32-v3`)。イメージが引けない時と、入力の鍵 (`tools/ci/image/inputs.txt`) に合うタグが無い時は、plan のログに `ci_image=none (VM setup)` が出て、元の VM の setup で動く。host の束・plan・collect は VM のまま。
 

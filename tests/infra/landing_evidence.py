@@ -262,6 +262,7 @@ def verify_candidate_fetch():
         write(main_tree, "docs/product.md", "deployed")
         write(main_tree, "docs/spec.md", "# Fixture\n")
         write(main_tree, "tests/tools/example.py", "pass\n")
+        write(main_tree, "tests/registry.config_sources.toml", "")
         write(main_tree, "tests/registry.toml", """[[check]]
 id = "example"
 subsystem = "tools"
@@ -614,6 +615,8 @@ def verify_trial(tree, folder, write, commit, run, boots, media_archives, publis
         reject_edit("delete")
         git(tree, "update-index", "--cacheinfo", "160000", b.encode(), "module")
         reject_edit("submodule")
+        write(tree, "tests/registry.config_sources.toml", "# extra change")
+        reject_edit("generated table")
         registry.chmod(0o755)
         reject_edit("registry mode")
         for text in (marked+" ", marked.replace("sources = [", 'sources = ["added", ', 1),
