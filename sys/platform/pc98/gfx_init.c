@@ -61,25 +61,6 @@ u8 *display_planar_plane(unsigned index)
     return (u8 *)P2V(planes[index]);
 }
 
-/* Capture the visible bank in CLIENT row order, keeping DP fixed. */
-int pc98_session_read_scan(u8 *pixels, u32 bytes)
-{
-    u32 origin = vram_scroll_y * GFX_BPL;
-    u32 tail = gfx_current_height * GFX_BPL - origin;
-    int front = gfx_display_page;
-
-    kmemset(pixels, 0, bytes);
-    _out(GDC_ACCESS_PAGE, front ? GDC_PAGE_1 : GDC_PAGE_0);
-    for (unsigned i = 0; i < GVRAM_PLANES; i++) {
-        const u8 *plane = display_planar_plane(i);
-        kmemcpy(pixels, plane + origin, tail);
-        kmemcpy(pixels + tail, plane, origin);
-        pixels += GFX_PLANE_SZ;
-    }
-    _out(GDC_ACCESS_PAGE, (gfx_flip_enabled && !front) ? GDC_PAGE_1 : GDC_PAGE_0);
-    return 0;
-}
-
 /* 標準 planar モード専用。CPU 直書きで両ページの表示領域を消す [HW1]。
  * UNDOCUMENTED io_disp.md「VRAMプレーン切り換え」: A6h が CPU の書込先。
  * 戻りは描画ページ1。呼び手は初期化を続けるか直ちに shutdown する。 */

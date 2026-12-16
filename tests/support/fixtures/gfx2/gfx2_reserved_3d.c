@@ -23,7 +23,6 @@ int pc98_start_selected_mode(int legacy200, u8 *const planes[], u32 bytes)
 {
     __builtin_trap();
 }
-int pc98_session_read_scan(u8 *pixels, u32 bytes) { __builtin_trap(); }
 #endif
 
 /* GFX_LIB2_D7_DESIGN §1.2: one tuple per provider for all twelve codes. */

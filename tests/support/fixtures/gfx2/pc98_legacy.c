@@ -238,5 +238,13 @@ void _start(void)
     appslot_switch_to(APP_ID_SHELL);
     if (dp != 1 || wp || vram_scroll_y || banks[dp][0][0] != 0x80 ||
         banks[dp][2][0] != 0x80) pc98_host_exit(9);
+    /* The resumed WM can update a neighbor without losing the restored pixel. */
+    fill.dx = 1;
+    fill.fg.v = 2;
+    if (gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &fill.dst) ||
+        gfx2_submit(a, &fill, 1, gfx2_active()->gen, &done, &fence) || done != 1 ||
+        gfx2_present_draw(a, 0, 1, 0, 1, 1) ||
+        banks[dp][0][0] != 0x80 || banks[dp][1][0] != 0x40 ||
+        banks[dp][2][0] != 0x80 || banks[dp][3][0]) pc98_host_exit(9);
     pc98_host_exit(0);
 }

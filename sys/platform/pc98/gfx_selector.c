@@ -74,8 +74,7 @@ static const struct gfx_provider g_backend_list[] = {
       .apply_palette = pegc_session_palette, .driver = "pegc", .connector_type = GFX2_CONN_PC98_ANALOG },   /* 9821 PEGC 256 色 (H2)。9801 では probe が 0 */
     { .v1 = &gfx_backend_pc98, .kind = GFX2_KIND_PC98, .sync = pc98_sync, .fixed_scan = true,
       .software_ops = &gfx2_v1_shim,  .driver = "pc98", .connector_type = GFX2_CONN_PC98_ANALOG,
-      .apply_palette = planar_apply_palette, .display_per_plane = true, .start_selected_mode = pc98_start_selected_mode,
-      .session_read_scan = pc98_session_read_scan }    /* 9801 標準グラフィック (H1)。最後の受け皿 */
+      .apply_palette = planar_apply_palette, .display_per_plane = true, .start_selected_mode = pc98_start_selected_mode }    /* 9801 標準グラフィック (H1)。最後の受け皿 */
 };
 
 const struct gfx_provider *display_provider_for(const GfxBackend *be)

@@ -270,17 +270,16 @@ static void palette_session(unsigned width, unsigned height)
 {
     const char *name=RECOVERY==9 ? "GF TrueColor parent palette" :
                      RECOVERY==10 ? "GF legacy palette kept" :
-                     RECOVERY==11 ? "GF raw parent palette" : "GF raw TrueColor parent palette";
+                     RECOVERY==11 ? "GF INDEX8 parent palette" : "GF TrueColor parent palette";
     u32 home_sid, target, sid, color=0x197bce, got;
     struct gfx2_adapter *a=gfx2_active();
-    if (RECOVERY>=11) provider.session_read_scan=NULL;
     gfx_set_palette_hal(3,2,4,6);
     check(!gfx2_palette(0,20,1,&color) &&
           !gfx2_screen_surface(0,0,GFX2_ROLE_DISPLAY,&home_sid),name);
     if (RECOVERY!=11)
         check(!gfx2_surface_create(0,width,height,GFX2_FMT_RGB565,GFX2_POOL_VRAM,GFX2_USE_SCANOUT,&target) &&
               !gfx2_mode_set(0,0,1,2,target),name);
-    if (RECOVERY==9) check(!gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&sid),name);
+    if (RECOVERY!=10) check(!gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&sid),name);
     if (RECOVERY==10) {
         unsigned before=lut_calls, gen=a->gen;
         gfx_set_palette_hal(3,7,8,9);
@@ -295,7 +294,7 @@ static void palette_session(unsigned width, unsigned height)
         owner=APP_ID_SHELL;
         appslot_switch_to(owner);
     }
-    if (RECOVERY<=10) {
+    if (RECOVERY!=11) {
         check(!gfx2_screen_surface(0,0,GFX2_ROLE_DISPLAY,&home_sid) &&
               !gfx2_mode_set(0,0,1,1,home_sid),name);
     }
@@ -515,7 +514,7 @@ void _start(void)
     u32 d=0, unused;
     check(!draw_pages && gfx2_screen_surface(0,1,GFX2_ROLE_DRAW,&unused)==OS32_ERR_NOSYS,
           "GF disabled head");
-    if (RECOVERY>=9 && RECOVERY<=12) palette_session(width,height);
+    if (RECOVERY>=9 && RECOVERY<=11) palette_session(width,height);
     if (RECOVERY == 0) {
         /* Model an uploaded raw image before the first DRAW. */
         DISPLAY_FALLBACK_BACKEND->cursor_show = raw_show;

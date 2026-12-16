@@ -23,7 +23,7 @@ def verify(config):
     failures = []
     for case, result in enumerate(run_cases("gfx2_packed_core", cases, gc_sections=True), 1):
         reason = "packed display transition" if case < 40 else {
-            48: "raw parent palette", 49: "TrueColor parent palette",
+            48: "INDEX8 parent palette", 49: "TrueColor parent palette",
         }.get(case, f"packed drawing case {case}")
         try:
             settle(result, {1: reason})

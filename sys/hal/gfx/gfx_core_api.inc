@@ -62,47 +62,6 @@ void __cdecl gfx_set_palette_hal(int idx, u8 r, u8 g, u8 b)
 }
 
 /* ======================================================================== */
-/*  KAPI: ハードウェア塗り / 転送 (アクセラレータ系バックエンド用の枠)        */
-/*  バックエンドが fill_rect / blit を持てばそれへ、無ければ OS32_ERR_NOSYS。 */
-/*  呼ぶ側は GFX_CAP_HW_* を見て CPU 実装へフォールバックする。               */
-/* ======================================================================== */
-int __cdecl gfx_hw_fill_rect(int x, int y, int w, int h, u8 color)
-{
-    if (display_busy(0)) return OS32_ERR_BUSY;
-    if (g_backend && g_backend->fill_rect) {
-        u32 role = g_backend->policy == GFX_POLICY_DIRECT ? GFX2_ROLE_DISPLAY : GFX2_ROLE_CLIENT;
-        /* SHADOW's DISPLAY alias can borrow the same RAM as CLIENT. */
-        if (role == GFX2_ROLE_CLIENT)
-            (void)v1_bridge_begin(GFX2_ROLE_DISPLAY, GFX2_CPU_R | GFX2_CPU_W);
-        (void)v1_bridge_begin(role, GFX2_CPU_R | GFX2_CPU_W);
-        int rc = g_backend->fill_rect(x, y, w, h, color);
-        v1_bridge_end(role, GFX2_CPU_R | GFX2_CPU_W, 0);
-        if (role == GFX2_ROLE_CLIENT)
-            v1_bridge_end(GFX2_ROLE_DISPLAY, GFX2_CPU_R | GFX2_CPU_W, 0);
-        return rc;
-    }
-    return OS32_ERR_NOSYS;
-}
-
-int __cdecl gfx_hw_blit(int dx, int dy, int sx, int sy, int w, int h)
-{
-    if (display_busy(0)) return OS32_ERR_BUSY;
-    if (g_backend && g_backend->blit) {
-        u32 role = g_backend->policy == GFX_POLICY_DIRECT ? GFX2_ROLE_DISPLAY : GFX2_ROLE_CLIENT;
-        /* SHADOW's DISPLAY alias can borrow the same RAM as CLIENT. */
-        if (role == GFX2_ROLE_CLIENT)
-            (void)v1_bridge_begin(GFX2_ROLE_DISPLAY, GFX2_CPU_R | GFX2_CPU_W);
-        (void)v1_bridge_begin(role, GFX2_CPU_R | GFX2_CPU_W);
-        int rc = g_backend->blit(dx, dy, sx, sy, w, h);
-        v1_bridge_end(role, GFX2_CPU_R | GFX2_CPU_W, 0);
-        if (role == GFX2_ROLE_CLIENT)
-            v1_bridge_end(GFX2_ROLE_DISPLAY, GFX2_CPU_R | GFX2_CPU_W, 0);
-        return rc;
-    }
-    return OS32_ERR_NOSYS;
-}
-
-/* ======================================================================== */
 /*  KAPI (v41): 描画カウンタの取得 (契約 G7 / DESIGN §8)。                   */
 /*  GFX_Stats を埋める。K1 が kapi.json に載せる弱既定 (NOSYS 返し) を、この   */
 /*  強シンボルがリンク時に上書きする。                                       */

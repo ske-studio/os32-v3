@@ -613,9 +613,9 @@ void _start(void)
     set_colors(a);
     check_legacy_color(a);
     if (TRI_PARENT_CASE) {
+        if (gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(19);
         if (TRI_PARENT_CASE == 2) {
-            if (gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw) ||
-                gfx2_mode_get(a, 0, GFX2_FMT_RGB565, 1, &m) ||
+            if (gfx2_mode_get(a, 0, GFX2_FMT_RGB565, 1, &m) ||
                 gfx2_mode_set(a, 0, 1, m.id, display)) pc98_host_exit(6);
         }
         u32 parent_pitch = resources.client_surface.pitch;

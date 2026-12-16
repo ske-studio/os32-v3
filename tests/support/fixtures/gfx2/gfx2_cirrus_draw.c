@@ -264,12 +264,12 @@ static void palette_cases(u32 a)
 
 static void parent_roundtrip(u32 a, u32 parent_gen)
 {
-    const int bound = CIRRUS_CASE == 4;
+    const int paint = CIRRUS_CASE == 4;
     u8 pixels[RW*RH];
     u32 draw;
-    if (bound) {
+    if (gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(19);
+    if (paint) {
         for (unsigned i = 0; i < sizeof(pixels); ++i) pixels[i] = i + 1;
-        if (gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(19);
         put_area(a, parent_gen, draw, pixels, 19);
         kmemcpy(saved_vis, vram, sizeof(saved_vis));
     }
@@ -285,7 +285,7 @@ static void parent_roundtrip(u32 a, u32 parent_gen)
     u32 child_a, gen, white = 0xffffff;
     if (gfx_enter_for(APP_ID_MIN, 1, &child_a, &gen) ||
         gfx2_palette(child_a, 20, 1, &white)) pc98_host_exit(19);
-    if (bound) {
+    if (paint) {
         u8 child_pixels[RW*RH];
         kmemset(child_pixels, 0x59, sizeof(child_pixels));
         if (gfx2_screen_surface(child_a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(19);
@@ -297,7 +297,7 @@ static void parent_roundtrip(u32 a, u32 parent_gen)
     appslot_switch_to(APP_ID_SHELL);
     check_colors(a);
     check_legacy(a);
-    if (bound) {
+    if (paint) {
         if (gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(19);
         check_area(a, gfx2_active()->gen, draw, pixels, 19);
         if (memcmp(saved_vis, vram, sizeof(saved_vis))) pc98_host_exit(19);

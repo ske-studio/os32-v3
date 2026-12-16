@@ -1,4 +1,4 @@
-"""D8 §5 R1-2: surviving consumers must build without the retired drawing API."""
+"""D8 §5 R1-2/R1-3/R1-4: check retired drawing API consumers and implementations."""
 import ast
 import json
 from pathlib import Path
@@ -17,6 +17,12 @@ gfx_present_nosync gfx_present_raster gfx_screen_info gfx_hw_fill_rect gfx_hw_bl
 gfx_stats gfx_lease_palette gfx_screen_owner gfx_surface_lease gfx_osri_show
 gfx_hw_submit gfx_hw_get
 """.split()
+# R1-3 keeps HWDEV prototypes and other providers used by host tests.
+RETIRED_BODY = re.compile(
+    r"\b(gfx_init_200|gfx_kapi_init_200|gfx_hw_fill_rect|gfx_hw_blit)\b"
+    r"\s*\([^();{}]*\)\s*\{")
+RETIRED_NAME = re.compile(
+    r"\b(?:restore_raw_parent|gfx_present_restore|pc98_session_read_scan|session_read_scan)\b")
 GENERATED = set(map(Path, (
     "sys/dev/hwdev/generated/hwdev_contract.h",
     "sdk/include/os32/os32_kapi_generated.h", "sdk/include/os32/os32_kapi_slots.h",
@@ -95,7 +101,7 @@ def inputs():
     for name in paths(Path.cwd()):
         path = Path(name)
         if name not in ("Makefile", "tools/mkshlib.py") and not name.startswith((
-                "userland/", "sdk/", "sys/", "lib/", "tests/support/", "tests/gfx/", "tests/fs/", "build/")):
+                "boot/", "userland/", "sdk/", "sys/", "lib/", "tests/support/", "tests/gfx/", "tests/fs/", "build/")):
             continue
         if not path.is_file() or name.startswith("lib/os32_opna/upstream/"):
             continue
@@ -168,6 +174,13 @@ def verify(config):
                 code += " " + " ".join(assembled_roots(path))
         else:
             code = re.sub(r'"(?:\\.|[^"\\])*"', '""', text)
+        if path.parts[0] in ("boot", "sys", "lib", "sdk", "userland") and path.suffix in (".c", ".h", ".inc"):
+            retired = RETIRED_NAME.search(code)
+            if retired:
+                failures.append(f"{path}: retired name {retired[0]}")
+            body = RETIRED_BODY.search(code)
+            if body:
+                failures.append(f"{path}: retired implementation {body[1]}")
         # Rust shlib tables include assembler directives inside global_asm!.
         links = re.findall(r"""(?:\.long\s+|(?:-u|--undefined)[\s,'"=]+)(\w+)""", text)
         if path.suffix in (".rs", ".json") and path.parts[0] != "sys":

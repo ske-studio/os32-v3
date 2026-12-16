@@ -25,8 +25,6 @@ struct gfx_provider {
     bool shutdown_on_switch, stop_before_detach, fixed_scan;
     u8 ext2d_hw, ext2d_now; /* Bits indexed by GFX2_EXT_* code. */
     u8 overlay_hw; /* bit 0: YUY2 nearest, bit 1: stop */
-    /* Optional committed pixels in the selected CLIENT layout. */
-    int (*session_read_scan)(u8 *pixels, u32 bytes);
     int (*apply_palette)(void *provider, u32 first, u32 count, const u32 *effective_rgb);
     u32 tiled_surface_hw; /* code 8 */
     u32 reserved_3d_hw;   /* bit 0 = DRAW, bit 10 = QUERY */

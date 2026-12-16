@@ -71,20 +71,17 @@ static void parent_colors(u32 display_sid)
     u32 saved[256], value, draw_sid;
     provider.fixed_scan = true;
     provider.scan_pool = 0;
-    if (TEST == 48) provider.session_read_scan = NULL;
     provider.apply_palette = capture_colors;
     check(!gfx2_palette(0, 20, 1, &parent), "set parent color");
     check(!gfx2_palette_get(0, 0, 256, saved), "read parent palette");
     if (TEST == 49) {
         check(!gfx2_mode_set(0, 0, 1, 3, display_sid), "TrueColor parent mode");
-        check(!gfx2_screen_surface(0, 0, GFX2_ROLE_DRAW, &draw_sid), "TrueColor DRAW");
+
         check(!gfx2_palette_get(0, 0, 0, NULL), "TrueColor palette size");
     }
+    check(!gfx2_screen_surface(0, 0, GFX2_ROLE_DRAW, &draw_sid), "parent DRAW");
     check(!enter_child(), "child enter");
     if (TEST == 48) {
-        const struct parent_display *image = (const struct parent_display *)scratch;
-        check(!memcmp(saved, image->pixels + image->bytes, sizeof(saved)),
-              "saved palette immediately follows CLIENT");
         check(!gfx2_palette(0, 20, 1, &child), "change child color");
     }
     check(!gfx2_display_leave(0), "child leave");
@@ -93,7 +90,7 @@ static void parent_colors(u32 display_sid)
     check(restored_count == 1 && !memcmp(saved, restored_palette, sizeof(saved)),
           "provider receives saved palette");
     if (TEST == 48)
-        check(!gfx2_palette_get(0, 20, 1, &value) && value == parent, "raw parent GET");
+        check(!gfx2_palette_get(0, 20, 1, &value) && value == parent, "INDEX8 parent GET");
 }
 
 static int bscreen(void *ctx,u32 h,const GFX2_ModeInfo *m,struct native_screen *out)

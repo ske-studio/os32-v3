@@ -44,7 +44,7 @@ def verify_display(directory):
     units = [*UNITS, "sys/dev/video/geforce/gf_load_state.c", "sys/hal/gfx/v2/cursor_layer.c",
              *(f"sys/dev/video/geforce/display/{unit}.c"
                for unit in ("dpms", "transaction", "output", "tmds", "modeset", "format", "fifo", "timing", "modes"))]
-    cases = [(units, flags, [f"-DRECOVERY={case}"]) for case in range(14)]
+    cases = [(units, flags, [f"-DRECOVERY={case}"]) for case in [*range(12), 13]]
     for result in run_cases("gfx2_gf_display", cases, gc_sections=True):
         settle(result, {1: "GF display"})
 

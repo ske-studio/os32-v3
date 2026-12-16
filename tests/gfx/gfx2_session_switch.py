@@ -24,7 +24,6 @@ CASES = {
     31: "OF console fallback runs once",
     32: "rebind failure clears active state",
     33: "declared child reports missing reservation",
-    34: "planar parent banks and dirty history",
     35: "failed DRAW capture preserves parent binding",
     36: "bound DRAW mode_set preserves or retires resources",
 }
@@ -56,21 +55,17 @@ def verify(config):
         cases = []
         observations = []
         for case, observation in CASES.items():
-            modes = ((400, 0), (400, 399), (400, 137), (200, 137)) if case == 34 else ((0, 0),)
-            for height, origin in modes:
-                flags = FLAGS
-                marks = [f"-DCASE={case}"]
-                if case in (34, 35, 36):
-                    marks += [f"-DPARENT_ORIGIN={origin}", f"-DPARENT_HEIGHT={height}"]
-                if case in (3, 22, 24, 31):
-                    flags = [*FLAGS, "-include", "gfx_hal.h",
-                             "-include", "sys/platform/powermac/platform_display_fallback.h"]
-                    marks += ["-DOF_FIXTURE=1", f'-DGFX2_PROVIDER_BODY="{body}"']
-                else:
-                    marks.append("-DOF_FIXTURE=0")
-                sources = [*UNITS, "sys/hal/gfx/v2/palette_state.c"] if case == 36 else UNITS
-                cases.append((sources, flags, marks))
-                observations.append({1: observation})
+            flags = FLAGS
+            marks = [f"-DCASE={case}"]
+            if case in (3, 22, 24, 31):
+                flags = [*FLAGS, "-include", "gfx_hal.h",
+                         "-include", "sys/platform/powermac/platform_display_fallback.h"]
+                marks += ["-DOF_FIXTURE=1", f'-DGFX2_PROVIDER_BODY="{body}"']
+            else:
+                marks.append("-DOF_FIXTURE=0")
+            sources = [*UNITS, "sys/hal/gfx/v2/palette_state.c"]
+            cases.append((sources, flags, marks))
+            observations.append({1: observation})
 
         failures = []
         for result, reasons in zip(run_cases("gfx2_session_switch", cases, gc_sections=True), observations):

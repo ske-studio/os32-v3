@@ -301,22 +301,25 @@ static void raw_palette(int which)
     check(!of_fb_present(0,2,2,1),"raw palette pixels");
     u32 got;
     if (which=='r') {
+        check(!gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&sid), "parent DRAW");
+        commit(0,2,3);
+        commit(1,2,16);
         u32 saved[256], low=0x7f0000, high=0xa30000, child=0x0c0000;
         check(!gfx2_palette(0,3,1,&low) && !gfx2_palette(0,16,1,&high) &&
               !gfx2_palette_get(0,0,256,saved) && physical[2*P]==127 &&
-              physical[2*P+1]==163,"raw parent colors");
+              physical[2*P+1]==163,"bound parent colors");
         check(!enter_child() && !gfx2_palette(0,3,1,&child) &&
               !gfx2_palette(0,16,1,&child),"raw child colors");
         parent_palette=saved;
-        check(gfx_resume_parent(APP_ID_SHELL,APP_ID_MIN,5)==1,"raw restore");
+        check(gfx_resume_parent(APP_ID_SHELL,APP_ID_MIN,5)==1,"bound restore");
         parent_palette=NULL;
-        check(restore_palette_calls==1,"raw restore palette call count");
+        check(restore_palette_calls==1,"bound restore palette call count");
         appslot_gfx_owner_exit(APP_ID_MIN);
         owner=APP_ID_SHELL;
         appslot_switch_to(owner);
         check(!gfx2_palette_get(0,3,1,&got) && got==low && physical[2*P]==127 &&
               !gfx2_palette_get(0,16,1,&got) && got==high && physical[2*P+1]==163,
-              "raw restored colors");
+              "bound restored colors");
     } else {
         check(!gfx_lease_palette(16,1,(u8[]){9,0,0}) &&
               !gfx2_palette_get(0,16,1,&got) && got==0x990000 &&
@@ -416,7 +419,7 @@ static void parent_layers(int which)
     if (which == 'w') {
         check(rc == OS32_ERR_IO && !grants && !repaints &&
               !image_live(video.pfn) && !image_live(cursor.pfn), "drop parked images");
-        check(!start_display(0) && !enter_child() &&
+        check(!start_display(0) && !gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&child) && !enter_child() &&
               gfx_resume_parent(APP_ID_SHELL,APP_ID_MIN,5)==1, "next empty handoff");
     } else {
         h = a->head[0].binding.layers;
