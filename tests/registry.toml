@@ -26320,7 +26320,7 @@ ppc_seconds = { powermac = 180 }
 spec = { path = "docs/design/userland/lib/snd/midi.md", section = "ppc_sndl_product" }
 subsystem = "system"
 level = "L2"
-sources = ["make:private-iso", "build/ppc-user.mk", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "tools/ppc/install_packages.py", "tools/mkpkg.py", "userland/diag/sndl_test.c", "userland/diag/sndl_midi.inc", "userland/ppc/sndl_fault.c", "userland/lib/snd", "sdk/sndl/stub.c", "tests/support/media.py"]
+sources = ["make:private-iso", "build/ppc-user.mk", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "tools/ppc/install_packages.py", "tools/mkpkg.py", "userland/diag/sndl_test.c", "userland/diag/sndl_midi.inc", "userland/ppc/sndl_fault.c", "userland/lib/snd", "sdk/sndl/stub.c", "sdk/mkos32x.py", "tools/mkshlib.py", "sdk/include/os32/sndl.h", "tests/support/media.py"]
 environment = "linux-ppc-cross"
 arch = { ppc = ["powermac"] }
 needs = []
@@ -26332,3 +26332,19 @@ mutations = [
  { id = "snd_pkg_diag", config = "powermac", when = "after_build", replace = "tools/ppc/install_packages.py", old = "('/usr/bin/sndl_test.bin', diag),", new = "# omit diagnostic", fail = "missing or stale /usr/bin/sndl_test.bin" },
  { id = "snd_dep_lib", config = "powermac", when = "after_build", replace = "build/ppc-install-boot.mk", old = "$(KB_SND_BINS) tools/ppc/root_pair.py", new = "$(lastword $(KB_SND_BINS)) tools/ppc/root_pair.py", fail = "missing or stale /sys/lib/libos32snd.shlib" },
  { id = "snd_dep_diag", config = "powermac", when = "after_build", replace = "build/ppc-install-boot.mk", old = "$(KB_SND_BINS) tools/ppc/root_pair.py", new = "$(firstword $(KB_SND_BINS)) tools/ppc/root_pair.py", fail = "missing or stale /usr/bin/sndl_test.bin" }]
+
+[[check]]
+id = "ppc_sndl_host"
+ppc_seconds = { powermac = 180 }
+spec = { path = "docs/design/userland/lib/snd/midi.md", section = "midi_link" }
+subsystem = "system"
+level = "L2"
+sources = ["build/ppc-user.mk", "build/targets/ppc-powermac.mk", "build/ppc-install-boot.mk", "sdk/mkos32x.py", "tools/mkshlib.py", "sdk/include/os32/sndl.h", "sdk/sndl/stub.c", "userland/lib/snd", "userland/diag/sndl_test.c", "userland/diag/sndl_midi.inc", "userland/ppc/sndl_fault.c", "sys/kern/exec/exec_finish.inc", "sys/kern/exec/exec_reclaim.h", "sys/net/link.c", "sys/net/link_host_api.inc", "sys/net/link_rx.inc", "sys/net/link_notify.c", "tests/support/ppc_sndl_root.py", "tests/support/ppc_hdd_install.py", "tests/support/ppc_vm.py", "tests/support/ppc_peer.py", "tests/support/media.py", "tests/sound/host_agent_midi.py", "tools/ppc/product_media.py", "tools/ppc_lan_host.py", "tools/host_agent.py", "tools/host_midi.py", "tools/host_notify.py", "tools/host_services.py", "tools/host_operator_socket.py", "tools/host_rshell.py", "tools/host_linux.py", "tools/host_sfs_link.py", "tools/lanfs_host.py"]
+environment = "qemu-ppc"
+arch = { ppc = ["powermac"] }
+needs = []
+expect = "7450 HDD で誤引数の MIDI 要求なし、不在、PROBE rid と OPEN token、SEND、exit 時の OPEN RELEASE と再取得を照合"
+limits = "偽音源を使う。実音源と全 mode は両機種の手動受入"
+gates = ["push", "main"]
+mutations = [
+ { id = "snd_owner_exit", config = "powermac", when = "after_build", replace = "sys/kern/exec/exec_finish.inc", old = "    exec_host_owner_exit(id);", new = "    /* omit host reclaim */", fail = "missing exit OPEN RELEASE" }]

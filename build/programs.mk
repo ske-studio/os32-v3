@@ -798,7 +798,7 @@ $(shell find userland -name '*.o' 2>/dev/null): $(SDK_KAPI_HDR)
 
 # === プログラムクリーン ===
 clean-programs: clean-rust clean-gshell
-	rm -f $(FAULTPROBE_OBJ)
+	rm -f $(FAULTPROBE_OBJ) userland/x86/sndl_fault.o
 	rm -f userland/diag/mmtimetest.o userland/diag/mmtimetest.elf userland/diag/mmtimetest.raw userland/diag/mmtimetest.bin
 	rm -f userland/cmds/*.o userland/cmds/*.elf userland/cmds/*.raw userland/cmds/*.bin
 	rm -f userland/diag/*.o userland/diag/*.elf userland/diag/*.raw userland/diag/*.bin
