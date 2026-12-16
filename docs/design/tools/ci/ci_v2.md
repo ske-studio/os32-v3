@@ -381,6 +381,8 @@ collect は要約末尾と `summary.json` の `weight_warnings` に同じ知ら�
 | `verify_weight_warnings` | 0.001 |
 | `verify_placement` | 0.001 未満 |
 
+2026-12-16 C2: x86 の先発を 7 → 12 枠に。登録し直した x86_seconds は stage2 46・gfx2_overlay 68・gfx2_wm_bind 159・gfx2_wm_commit 150・gfx2_wm_lease 96・gfx2_mpeg_export 182 (各 1 標本、run 49680303908・49689554685 など。取り込み後の最初の成功 run で見直す)。模擬の終わりは約 12 分 16 秒 (推定)。
+
 ## §7 旧経路の停止と撤去
 
 P3 の移動で check・build・sep・selfhost-probe の起動を止める。新 CI は新登録だけを実行する。P7-4 では P0-4 の保存値と新 CI の所要・件数を [gate.md](gate.md) に記録する。
