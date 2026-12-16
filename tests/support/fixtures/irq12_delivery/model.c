@@ -3,6 +3,7 @@
 #ifdef CLOCK_GUEST
 #include "vfs.h"
 #include "v86_sound.h"
+#include "machcfg_contract.h"
 #endif
 #include "sys/platform/pc98/legacy/v86_mem.h"
 #include "sys/platform/pc98/legacy/v86.h"
@@ -375,6 +376,13 @@ void kfree(void *ptr)
         heap_busy = 0;
     }
 }
+#ifdef CLOCK_GUEST
+const struct machcfg *machcfg_get(void)
+{
+    static const struct machcfg cfg = {.snd_flags = SND2_DEV_FM_SOFT | SND2_DEV_SOFT_CPU};
+    return &cfg;
+}
+#endif
 int kapi_snd2_dev_info(u32 index, SND2_DevInfo *info)
 {
     if (index) return -1;
@@ -854,6 +862,7 @@ static void interrupted_boots(void)
 }
 #else
 #include "v86_sound.h"
+#include "machcfg_contract.h"
 int v86_sound_io(struct boot_fm *fm, u16 port, int writing, u8 data, u32 *out) { __builtin_trap(); }
 void soft_opna_release(struct soft_opna *fm) { __builtin_trap(); }
 #endif

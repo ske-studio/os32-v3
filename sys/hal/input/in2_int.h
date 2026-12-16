@@ -166,13 +166,8 @@ struct InputLegacyProvider {
     int (*peek_key)(void);
     int (*gui_active)(void);
     int (*terminal_enabled)(void);
-    void (*park_poll)(void);
-    void (*park_kbd)(int interruptible);
     u32 (*wait_ticks)(void);
     u32 (*wait_timeout_ticks)(void); /* 30 seconds in wait_ticks units */
-    int (*capture_active)(void);
-    int (*wait_pending)(void);
-    void (*wait_step)(void); /* foreground work and idle */
     void (*wait_prepare)(void); /* Optional CUI pre-read work; never called in GUI. */
     /* Optional ordered IME delivery, installed by the resident provider. */
     int (*capture_ime)(const struct KmKey *, u8, const struct KmEvalResult *);

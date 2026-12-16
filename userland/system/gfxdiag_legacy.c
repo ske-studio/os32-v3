@@ -33,8 +33,9 @@ static int paint_bands(GXSurface *screen, u32 h)
     return rc;
 }
 
-static int probe(KernelAPI *api, GX *g, u32 h, int step)
+static int probe(KernelAPI *api, GX *g, u32 h, int step, const char **where)
 {
+    *where = "begin";
     GXSurface *screen;
     int rc = gfx2_draw_screen(g, &screen);
     if (!rc) rc = paint_bands(screen, h);
@@ -44,47 +45,58 @@ static int probe(KernelAPI *api, GX *g, u32 h, int step)
     if (!v.pixels || v.width != PC98_DISPLAY_WIDTH || v.height != h) rc = 1;
     PC98Rect dot = {0,0,1,1};
     if (!rc) {
-        stop_at(api, step, h, "begin", 0, 0);
+        stop_at(api, step, h, *where, 0, 0);
+        *where = "dot";
         v.pixels[0] ^= 0x80;
         rc = pc98_present(g, &dot, 1);
     }
-    if (!rc) stop_at(api, step, h, "dot", 1, 0);
-    if (!rc) rc = pc98_scroll(g, -1);
-    if (!rc) stop_at(api, step, h, "wrap", 1, 1);
+    if (!rc) stop_at(api, step, h, *where, 1, 0);
+    if (!rc) {
+        *where = "wrap";
+        rc = pc98_scroll(g, -1);
+    }
+    if (!rc) stop_at(api, step, h, *where, 1, 1);
     /* Keep the dot and flip twice at the wrapped origin. */
     for (int i = 0; !rc && i < 2; i++) {
+        *where = i ? "flip2" : "flip1";
         rc = pc98_present(g, &dot, 1);
-        if (!rc) stop_at(api, step, h, i ? "flip2" : "flip1", i, 1);
+        if (!rc) stop_at(api, step, h, *where, i, 1);
     }
     PC98Row rows[] = {{0,15,15,0,0}, {399,15,0,15,0}};
     if (!rc) {
+        *where = "raster";
         rc = pc98_raster(g, rows, 2);
         if (rc == OS32_ERR_NOSYS) {
             output(api, h == HEIGHT ? "400 raster NOSYS\n" : "200 raster NOSYS\n");
             rc = 0;
         } else if (!rc && step) {
-            stop_at(api, step, h, "raster", 1, 1);
+            stop_at(api, step, h, *where, 1, 1);
         }
     }
+    if (!rc) *where = "end";
     int end = pc98_end(g);
     if (rc || end) return rc ? rc : end;
-    if (step) stop_at(api, step, h, "end", 0, 0);
+    if (step) stop_at(api, step, h, *where, 0, 0);
+    *where = "partial";
     GXRect mark = {560,32,16,16};
     rc = gfx2_draw_fill(screen, mark, (GXColor){GX_COLOR_INDEX, 15});
     if (!rc) rc = gfx2_draw_present(g, &mark);
-    if (!rc) stop_at(api, step, h, "partial", 0, 0);
+    if (!rc) stop_at(api, step, h, *where, 0, 0);
     if (!rc && step) {
+        *where = "full";
         /* The partial present consumed the dirty region. */
         rc = paint_bands(screen, h);
         if (!rc) rc = gfx2_draw_fill(screen, mark, (GXColor){GX_COLOR_INDEX, 15});
         if (!rc) rc = gfx2_draw_present(g, NULL);
-        if (!rc) stop_at(api, step, h, "full", 1, 0);
+        if (!rc) stop_at(api, step, h, *where, 1, 0);
     }
     return rc;
 }
 
-static int modes(KernelAPI *api, GX *g, int step)
+static int modes(KernelAPI *api, GX *g, int step, const char **where,
+                 int *height, int *last_height)
 {
+    *where = "adapter";
     int n = api->gfx2_adapter_count();
     if (n < 0) return n;
     for (int a = 0; a < n; a++) {
@@ -92,13 +104,17 @@ static int modes(KernelAPI *api, GX *g, int step)
         int rc = api->gfx2_adapter_info(a, &info);
         if (rc) return rc;
         if (!(info.flags & GFX2_AF_ACTIVE)) continue;
+        *where = "session";
         GFX2_SessionInfo session;
         rc = api->gfx2_session_info(a, &session);
         if (rc) return rc;
         if (session.display_fmt != GFX2_FMT_PLANAR4) return OS32_ERR_NOSYS;
+        *where = "mode_count";
         int count = api->gfx2_mode_count(a, 0, GFX2_FMT_PLANAR4);
         if (count < 0) return count;
         for (int h = 200; h <= HEIGHT; h += 200) {
+            *where = "mode";
+            *height = 0;
             int i;
             for (i = 0; i < count; i++) {
                 GFX2_ModeInfo m;
@@ -106,7 +122,10 @@ static int modes(KernelAPI *api, GX *g, int step)
                 if (rc) return rc;
                 if (m.w != PC98_DISPLAY_WIDTH || m.h != h) continue;
                 rc = gfx2_draw_mode(g, m.id);
-                if (!rc) rc = probe(api, g, h, step);
+                if (rc) return rc;
+                *height = h;
+                *last_height = h;
+                rc = probe(api, g, h, step, where);
                 if (rc) return rc;
                 break;
             }
@@ -117,12 +136,19 @@ static int modes(KernelAPI *api, GX *g, int step)
     return OS32_ERR_NOSYS;
 }
 
-int gfxdiag_legacy(KernelAPI *api, int step)
+int gfxdiag_legacy(KernelAPI *api, int step, const char **where, int *height)
 {
+    *where = "enter";
+    *height = 0;
     GX *g;
     int rc = gfx2_draw_enter(0, &g);
     if (rc) return rc;
-    rc = modes(api, g, step);
+    int last_height = 0;
+    rc = modes(api, g, step, where, height, &last_height);
     int close_rc = gfx2_draw_close(g);
+    if (close_rc) {
+        *where = "close";
+        *height = last_height;
+    }
     return close_rc ? close_rc : rc;
 }

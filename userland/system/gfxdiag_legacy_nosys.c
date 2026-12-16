@@ -2,9 +2,11 @@
 #include "pc98_display_abi.h"
 #include <string.h>
 
-int gfxdiag_legacy(KernelAPI *api, int step)
+int gfxdiag_legacy(KernelAPI *api, int step, const char **where, int *height)
 {
     (void)step;
+    *where = NULL;
+    *height = 0;
     enum { HEIGHT = 400 };
     static unsigned char pixels[PC98_DISPLAY_ROW_BYTES * HEIGHT];
     memset(pixels, 0xa5, sizeof(pixels));

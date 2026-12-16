@@ -1,6 +1,6 @@
 # HAL の実装に戻るための作業プラン — fable reviewer (2026-12-03)
 
-> 状態: **現行 (2026-12-03)** — HAL 分離の作業順と残件。
+> 状態: **現行 (2026-12-17)** — HAL 分離の作業順と残件。**HAL 中心期の分離は完了** (ユーザー 2026-12-17「推奨Aで」: 下の 3 条件を満たし、gfx-lib2 の R1 が main に入った時点 003a0dcbb で完了とする。受入・実機の確認は[持越し台帳](../DEFERRED_TESTS.md)で並行し、HAL に乗せる装置 (パッド P3〜P5・Trident の GE など) は HAL の口の実装として続ける)。
 
 ユーザーの依頼 (2026-12-02、fable reviewer のセッション): 「現在の状態からHALの実装に戻ろうと思いますが、HALとデバイスの関係が分離しているところしていないところがあると思います。分離が終わっているところは並列で実装できると思いますので作業プランを作成してください。また、CIなどはHALのレベル（サウンド、グラフィックなど）で実装しきってからCI回すことを考えています。」
 案を見せた後のユーザーの答え: 「OK。」「PM に送って」 (当初の 3 つの問いに、私の勧めの形で OK と受け取った。PM が実施の前に読み違いが無いか確かめてよい)。
@@ -9,17 +9,17 @@
 
 「分離が終わっている」の定義 (3 つとも): (a) HAL に登録の口があり装置がその実装として登録している、(b) HAL のファイルが装置・機種の固有の物を知らない、(c) 上の層 (kern・KAPI・FS・シェル・GUI) が装置の関数を直に呼ばない。
 
-## 1. 分離の現状 (2026-12-04、main 410b130c2)
+## 1. 分離の現状 (2026-12-17、main 003a0dcbb)
 
 | 領域 | 登録・移行した経路 | 残っている直結と受入 |
 |---|---|---|
-| 時計 | 両機種の RTC は ClockOps に登録 | ver_collect.c の CPU 計測表示は PC-98 の診断を直接呼ぶ。診断だけの登録表は増やさない。 |
+| 時計 | 両機種の RTC は ClockOps に登録 | 対象経路は分離済み (ver_collect.c は platform_ver_backend と clock_cpu_measured 経由、31abc6102)。 |
 | 入力 A | IME の入力取得と機種別 keymap 登録を移行 | 対象経路は分離済み。E-p/L は main (50f643e、req176)。G/R・S4/G4 の受入は未確認。 |
 | 音 B | PC-98 の CS4231・FM・仮想 OPNA が登録され、段 4 の MUCOM は chip 経由 | 旧 FM/SSG の 6 口は [AV_HAL 設計](../../decisions/sound/AV_HAL_DESIGN.md) の決めで残し、所有は snd2_chip_implicit で HAL を通る (済)。ブザーは機種の口 platform_buzzer_on/off (済)。v1 の PCM は snd2 の上の shim 1 本 (snd2_v1.c、5e28946) で、pcm_cs4231.c の別経路は無い (済)。欠音の観測は閉鎖 ([持越し台帳](../DEFERRED_TESTS.md))。PowerMac PCM は別票。 |
 | シリアル C | SerialFS と IME 辞書は PortOps 経由 | 対象経路は分離済み。 |
-| 網 C | SerialFS は net_rx_state を使い、GEM は独立枠 | nic.h の公開 ID は装置名の固定列挙。LAN 表示の受入が残る。 |
-| 表示 D/E1〜E3 | 登録と選択は機種側、kern の前景処理は HAL 経由 | 旧文字 ROM の KAPI kcg_read_ank/kanji は sys/dev/video/kcg/kcg.c の包みから、登録された KCG 部品 (kcg_read_provider.inc の public_api) を通る。残るのは包みの置き場が sys/dev にあることだけ。Cirrus の CUI↔GUI は受入済み (req181、GFX-HAL-CIRRUS を閉鎖)。S1 は閉鎖 ([PLANAR4 設計の結論](../../decisions/gui/GFX_S1_PLANAR_DESIGN.md#結論-2026-12-04))。残りは GFX-VER-TARGET (ver の文言)。 |
-| 第2世代描画 | [TASK_GFX_LIB2](../gui/TASK_GFX_LIB2.md) に段0・境目・詳細1〜8を確定 | 実装順と起動像の実測は同票 §1・§2。 |
+| 網 C | SerialFS は net_rx_state を使い、GEM は独立枠。NIC の ID は名前の登録 | PC-98 の SerialFS の LAN 後端 (sfs_session_fg.c) が lan.mod の口を契約ヘッダ経由で呼ぶのは §4 の扱い。LAN 表示の受入が残る。 |
+| 表示 D/E1〜E3 | 登録と選択は機種側、kern の前景処理は HAL 経由 | 旧文字 ROM の KAPI kcg_read_ank/kanji は sys/dev/video/kcg/kcg.c の包みから、登録された KCG 部品 (kcg_read_provider.inc の public_api) を通る。残るのは包みの置き場が sys/dev にあることだけ。Cirrus の CUI↔GUI は受入済み (req181、GFX-HAL-CIRRUS を閉鎖)。S1 は閉鎖 ([PLANAR4 設計の結論](../../decisions/gui/GFX_S1_PLANAR_DESIGN.md#結論-2026-12-04))。GFX-VER-TARGET は閉鎖 (12-04)。GeForce の熱停止の GUI への引き渡しは HAL の gfx_display_failed 経由に寄せる (2026-12-17)。 |
+| 第2世代描画 | [TASK_GFX_LIB2](../gui/TASK_GFX_LIB2.md) の段0・境目・詳細1〜8、R1-0〜R1-4 は main (KAPI v103・kapi_abi 5、旧描画 23 口と raw 親の退避・復帰を撤去) | 受入と実機の行は持越し台帳。 |
 | 記憶装置 1〜3 | FDC/IDE 登録、FAT・ISO の媒体世代、loop、旧 IDE と PowerMac 導入は Device 経由 | CD 交換直後の初回 mount (edeee60、req172・173) と HDPREP 4b の明示番号 (9450feb、req186・187) は main。 |
 
 ## 2. 第一波の結果
@@ -38,6 +38,13 @@ A は IME と keymap、C は SerialFS・辞書と GEM の分離を完了。B は
 - リンク時に名前で結ぶ口 (µs の時計 clock_source.h、USB のホスト usb_platform.h、PCI、コンソール con_backend_*): 機種に実体が 1 つしか無く、登録の表に変えても仕組みが増えるだけ (U50・POLICY_DEV §10)。
 - PowerMac の音: 装置が無い。
 - KCG の KAPI の包み (sys/dev/video/kcg/kcg.c): KAPI は登録された KCG 部品を通り、分離の 3 条件は満たしている。置き場を移しても持ち主の表とビルドの一覧が変わるだけ (ユーザー 2026-12-04「手を入れない」)。
+- PC-98 の SerialFS の LAN 後端 (sys/fs/serialfs/sfs_session_fg.c が lan.mod の lan_module_session_acquire/release と sfs_lan_* の包みを契約ヘッダ経由で呼ぶ): PC-98 だけの像に入る後端で、LAN の装置は機種に 1 つ。KCG の包みと同じ置き場だけの扱い (ユーザー 2026-12-17「推奨Aで」)。
+- 協調切替の安全点を装置が直に呼ぶ所 (sys/dev/char/serial.c の ring3_wait_pending・ring3_abort_check、soft_opna_run.c の exec_sys_yield。HAL の snd2_stream.c・snd2_pos.c も同じ形): 前景 1 本・協調切替で、待ちの中で中止と譲りを見る所は 1 つしかない。
+- ソフト装置が資源のファイルを読む所 (soft_opna.c・soft_opna_chip.c の rhythm.pak): 装置の実体がソフトで、資源はファイルにしか無い。
+- V86 の KAPI 実装 (sys/platform/pc98/legacy/v86.c の appslot_abort_request・shell_print): V86 からソフト OPNA と同じく、ゲストの扱いは機種の中で閉じる。
+- PC-98 の OSRI 表示の使用中の照会 (kern/gfx/osri/gfx_osri_view_internal.h → platform_osri.h のマクロ → pcm_state・serialfs_is_mounted): PC-98 の像を同一に保つため式を残している。
+- 登録の口を使う物 (vfs_register_fs・net_adapter_register_named)、loop の裏付けファイル、lan.mod に同梱した FS (sfs_lan・sfs_block・netcd)、sys/dev に置いた KAPI の本体 (device_ide・device_loop・device_pci・device_kcg、fm_module の res_owner_get)、装置から機種への横向きの呼び出し (pc98_route_*・platform_display_kcg_code・pc98_tsc_read_us・sysclk_*): 上の層を直に呼んでいないか、置き場だけの扱い。
+出所: Opus の洗い出し (2026-12-17、main 003a0dcbb、`~/os32-tmp/run/hal-bypass-opus/REVIEW.md`)。
 
 ## 5. CI の回し方 (今の決まりの範囲)
 

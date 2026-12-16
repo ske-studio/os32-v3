@@ -56,13 +56,14 @@ static int uart_irq(void)
 {
     static const struct InputLegacyProvider provider = {
         .terminal_enabled = terminal_on, .terminal_try = serial_trygetchar,
-        .terminal_peek = serial_peekchar, .wait_step = no_wait, .wait_pending = uart_pending,
+        .terminal_peek = serial_peekchar,
         .read_cooked = input_read_cooked,
     };
     static const u8 etx[] = {3};
     static const u8 input[] = {'a', 'b', 3};
     const unsigned user_cs = 3, kernel_cs = 0, vm_flag = 1u << 17;
     KbdPolicySnapshot child;
+    wait_pending = uart_pending;
     input_legacy_register(&provider);
     rshell_active = 1;
     executing = 3;
@@ -119,6 +120,7 @@ static int uart_irq(void)
     if (uart_receive(etx, sizeof etx, user_cs, 0) || serial_trygetchar() != 3) return 123;
 
     input_legacy_register(0);
+    wait_pending = pending;
     executing = 0;
     return input_context_owner_release(3, 2) ? 123 : 0;
 }

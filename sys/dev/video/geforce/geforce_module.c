@@ -16,14 +16,12 @@
 #include "gf_production.h"
 #include "pc98_route.h"
 #include "../../../fs/vfs.h"
-#include "../../../kern/exec/appslot.h"
 #include "serial_diag.h"
 #include "io.h"
 #include "time_units.h"
 #include "display/api.h"
 #include "leave_log.h"
 #include "con_sink.h"
-#include "gui.h"
 
 extern const u32 geforce_kexports[];
 extern const struct module_symbol_contract geforce_import_contracts[], geforce_export_contracts[];
@@ -116,12 +114,7 @@ static void heat_stop_consume(void)
     }
     heat_bridge.stop_state.state=GF5_STOPPED;
     /* Stop and route precede the existing GUI -> CUI handoff. */
-    if (recover_app) {
-        gfx_display_stopped();
-        AppSlot *app=appslot_get(appslot_cur());
-        if (app && app->state!=APP_STATE_FREE) app->abort_req=1;
-    }
-    if (con_sink_is_enabled()) gui_display_failed();
+    gfx_display_heat_stopped(recover_app);
     heat_notice_pending=true;
     geforce_heat_notice();
 }

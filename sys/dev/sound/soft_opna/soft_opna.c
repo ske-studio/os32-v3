@@ -1,4 +1,5 @@
 #include "soft_opna_contract.h"
+#include "machcfg_contract.h"
 #include "vfs.h"
 #include "pgalloc.h"
 #include "paging.h"
@@ -64,9 +65,10 @@ int soft_opna_open(struct soft_opna *fm)
     SND2_Fmt fmt = {0};
     SND2_DevInfo info;
     u32 mode = 0;
-    int devices = kapi_snd2_dev_count();
+    int devices = snd2_dev_count();
     for (int i = 0; i < devices; ++i) {
-        if (kapi_snd2_dev_info(i, &info)) continue;
+        if (snd2_dev_info(i, &info)) continue;
+        info.flags |= machcfg_get()->snd_flags;
         mode = info.flags & SND2_DEV_FM_MASK;
         if (info.kind != SND2_KIND_PCM_OUT ||
             !(info.flags & SND2_DEV_SOFT_CPU)) continue;

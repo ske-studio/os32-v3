@@ -1,5 +1,8 @@
 /* Nonblocking character-terminal selection; providers remain resident. */
 #include "../hal/input/in2_int.h"
+#include "exec/exec.h"
+#include "exec_wait_contract.h"
+#include "kernel_tick.h"
 #if OS32_HOOK_IME
 #include "../input/input_context.h"
 #endif
@@ -29,7 +32,7 @@ enum InputReadStep input_legacy_byte(enum InputByteSource source, int peek, int 
         return *key < 0 ? IR_EMPTY : IR_KEY;
     }
     unsigned flags = irq_save();
-    if (interruptible && legacy->wait_pending && legacy->wait_pending()) {
+    if (interruptible && ring3_wait_pending()) {
         irq_restore(flags);
         return IR_INTERRUPTED;
     }
@@ -56,7 +59,7 @@ static int legacy_read(int mode, int peek, int cancel, int *recheck)
     if (p->gui_active && p->gui_active()) {
         if (mode == IL_LOCAL_CHAR) return -1;
         if (input_legacy_byte(IL_GUI_EVALUATED, peek, 0, 0, &key) == IR_KEY) return key;
-        if (!peek && p->park_poll) p->park_poll();
+        if (!peek) (void)exec_park_poll(tick_count);
         return -1;
     }
     if (mode != IL_LOCAL_CHAR && p->terminal_enabled && p->terminal_enabled()) {

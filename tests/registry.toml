@@ -3442,7 +3442,7 @@ mutations = [
     { id = "uart_reevaluate_pop", config = "pc98", when = "after_build", replace = "sys/kern/input_legacy.c", old = "    *key = read_byte();\n    irq_restore(flags);", new = "    *key = read_byte();\n    extern int ikm_capture_terminal_byte(u8, u32);\n    if (*key >= 0 && ikm_capture_terminal_byte(*key, in2_time_ms())) *key = -1;\n    irq_restore(flags);", fail = "mismatch (probe 120)" },
     { id = "reinterpret_gui", config = "link-sh", when = "after_build", replace = "sys/kern/input_legacy.c", old = "        *key = read_byte();\n        return *key < 0 ? IR_EMPTY : IR_KEY;", new = "        *key = read_byte();\n        extern int ikm_capture_terminal_byte(u8, u32);\n        if (gui && !peek && *key >= 0 && ikm_capture_terminal_byte(*key, in2_time_ms())) *key = -1;\n        return *key < 0 ? IR_EMPTY : IR_KEY;", fail = "mismatch (probe 115)" },
     { id = "uart_skip_ime_cancel", config = "pc98", when = "after_build", replace = "sys/input/input_policy.c", old = "if (byte == 3 && input_ime_cancel_foreground()) return 1;", new = "/* skip FEP cancellation */", fail = "mismatch (probe 117)" },
-    { id = "uart_pop_with_interrupt", config = "pc98", when = "after_build", replace = "sys/kern/input_legacy.c", old = "if (interruptible && legacy->wait_pending && legacy->wait_pending()) {", new = "if (0) {", fail = "mismatch (probe 115)" },
+    { id = "uart_pop_with_interrupt", config = "pc98", when = "after_build", replace = "sys/kern/input_legacy.c", old = "if (interruptible && ring3_wait_pending()) {", new = "if (0) {", fail = "mismatch (probe 115)" },
     { id = "retain_plain_edit", config = "pc98", when = "after_build", replace = "sys/input/input_policy.c", old = "    legacy_cooked_discard_current();", new = "    /* keep current reader */", fail = "mismatch (probe 113)" },
     { id = "retain_byte_with_parked_edit", config = "pc98", when = "after_build", replace = "sys/hal/input/legacy_ring.c", old = "void legacy_cooked_discard_current(void) { discard_slots(cooked); }", new = "void legacy_cooked_discard_current(void) { if (!edit) discard_slots(cooked); }", fail = "mismatch (probe 113)" },
     { id = "retain_fep_composition", config = "pc98", when = "after_build", replace = "sys/input/input_policy.c", old = "    input_ime_discard_composition();", new = "    /* keep old FEP composition */", fail = "mismatch (probe 113)" },
@@ -4347,8 +4347,8 @@ mutations = [
     { id = "action_only", config = "pc98", when = "after_build", replace = "sys/input/input_policy.c", old = "if (!action_mode && !running)", new = "if (!action_mode)", fail = "mismatch (probe 114)" },
     { id = "legacy_etx", config = "pc98", when = "after_build", replace = "sys/input/input_policy.c", old = "    if (action == KBD_POLICY_ACTION_INTERRUPT) {", new = "    if (running && result->kind == KM_LEGACY_CONTROL && result->op == 3) action = KBD_POLICY_ACTION_INTERRUPT;\n    if (action == KBD_POLICY_ACTION_INTERRUPT) {", fail = "mismatch (probe 114)" },
     { id = "held_capture", config = "pc98", when = "after_build", replace = "sys/hal/input/kbd_merge.c", old = "if (!old && ikm_capture_terminal", new = "if (ikm_capture_terminal", fail = "mismatch (probe 114)" },
-    { id = "ex_pop_after_irq", config = "pc98", when = "after_build", replace = "sys/kern/input_wait.c", old = "if (interruptible && p->wait_pending && p->wait_pending()) {", new = "if (0) {", fail = "mismatch (probe 114)" },
-    { id = "ex_wait_consumes_byte", config = "pc98", when = "after_build", replace = "sys/kern/input_wait.c", old = "if (interruptible && p->wait_pending && p->wait_pending()) return IR_INTERRUPTED;\n        int key;", new = "int key;", fail = "mismatch (probe 114)" },
+    { id = "ex_pop_after_irq", config = "pc98", when = "after_build", replace = "sys/kern/input_wait.c", old = "if (interruptible && ring3_wait_pending()) {", new = "if (0) {", fail = "mismatch (probe 114)" },
+    { id = "ex_wait_consumes_byte", config = "pc98", when = "after_build", replace = "sys/kern/input_wait.c", old = "if (interruptible && ring3_wait_pending()) return IR_INTERRUPTED;\n        int key;", new = "int key;", fail = "mismatch (probe 114)" },
     { id = "ime_stop_only", config = "pc98", when = "after_build", replace = "sys/hal/input/kbd_merge.c", old = "(result->compat_sc != KEY_STOP && !(result->kind == KM_CHAR && result->sym == 3))", new = "(result->compat_sc != KEY_STOP)", fail = "mismatch (probe 114)" },
     { id = "ime_fallthrough", config = "pc98", when = "after_build", replace = "sys/hal/input/kbd_merge.c", old = "suppressed[key->src - 1][key->keycode >> 3] |= 1u << (key->keycode & 7);\n    return 1;", new = "suppressed[key->src - 1][key->keycode >> 3] |= 1u << (key->keycode & 7);\n    return 0;", fail = "mismatch (probe 114)" },
 ]
@@ -5434,9 +5434,9 @@ expect = "PowerMac の GUI で注入が空なら wait は park_kbd、try は 10m
 limits = "時計・注入・USB・exec をホストで模擬し、WM への切替と復帰は対象外"
 gates = ["push", "main"]
 mutations = [
-    { id = "pm_drop_park_kbd", config = "local", when = "after_build", replace = "sys/platform/powermac/input_boot.c", old = ".park_kbd = park_kbd,", new = ".park_kbd = NULL,", fail = "PowerMac legacy park probe 1" },
-    { id = "pm_drop_park_poll", config = "local", when = "after_build", replace = "sys/platform/powermac/input_boot.c", old = ".park_poll = park_poll,", new = ".park_poll = NULL,", fail = "PowerMac legacy park probe 2" },
-    { id = "pm_poll_microseconds", config = "local", when = "after_build", replace = "sys/platform/powermac/input_boot.c", old = "exec_park_poll(tick_count)", new = "exec_park_poll(wait_ticks())", fail = "PowerMac legacy park probe 3" },
+    { id = "pm_drop_park_kbd", config = "local", when = "after_build", replace = "sys/kern/input_wait.c", old = "(void)exec_park_kbd();", new = "(void)0;", fail = "PowerMac legacy park probe 1" },
+    { id = "pm_drop_park_poll", config = "local", when = "after_build", replace = "sys/kern/input_legacy.c", old = "(void)exec_park_poll(tick_count);", new = "(void)0;", fail = "PowerMac legacy park probe 2" },
+    { id = "pm_poll_microseconds", config = "local", when = "after_build", replace = "sys/kern/input_legacy.c", old = "exec_park_poll(tick_count)", new = "exec_park_poll(p->wait_ticks())", fail = "PowerMac legacy park probe 3" },
 ]
 
 [[check]]
@@ -5840,6 +5840,24 @@ mutations = [
     { id = "iso_accept_block_size", config = "local", when = "after_build", replace = "tools/ci/compare_install_iso.py", old = "if block_size != ISO_SECTOR_SIZE:", new = "if False:", fail = "bad-block-size comparison" },
     { id = "iso_ignore_partition_range", config = "local", when = "after_build", replace = "tools/ci/compare_install_iso.py", old = "result[f'boot/Apple partition {index} range'] = entry[8:16] + entry[80:88]", new = "pass", fail = "partition-range comparison" },
     { id = "iso_ignore_hfs_resource_fork", config = "local", when = "after_build", replace = "tools/ci/compare_install_iso.py", old = "digest(binary[offset:offset + resource])", new = "''", fail = "resource-fork comparison" },
+]
+
+[[check]]
+id = "hal_routes"
+spec = { path = "docs/POLICY_DEV.md", section = "HAL 中心期: 装置は HAL の口の実装として作る (ユーザー決定 2026-11-14)" }
+subsystem = "infra"
+level = "L1"
+sources = ["sys/hal/input/in2_int.h", "sys/dev/video/trident/trident_module.c", "sys/dev/sound/soft_opna/soft_opna.c"]
+environment = "python"
+arch = { host = ["local"] }
+needs = []
+expect = "入力 provider に kern の待機処理を渡さず、Trident は appslot、ソフト OPNA は KAPI の列挙関数を直接参照しない"
+limits = "旧経路の識別子を照合し、別名や実行時の動作は扱わない"
+gates = ["push", "main"]
+mutations = [
+    { id = "legacy_park_hook", config = "local", when = "after_build", replace = "sys/hal/input/in2_int.h", old = "struct InputLegacyProvider {", new = "struct InputLegacyProvider { void (*park_poll)(void);", fail = "HAL bypass park_poll" },
+    { id = "trident_direct_owner", config = "local", when = "after_build", replace = "sys/dev/video/trident/trident_module.c", old = ".display_owner=display_owner", new = ".display_owner=appslot_gfx_owner", fail = "HAL bypass appslot_gfx_owner" },
+    { id = "opna_public_devices", config = "local", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna.c", old = "snd2_dev_count()", new = "kapi_snd2_dev_count()", fail = "HAL bypass kapi_snd2_dev_count" },
 ]
 
 [[check]]
@@ -16898,6 +16916,23 @@ mutations = [
   { id = "gfx2_r1_schema", config = "local", when = "after_build", replace = "sdk/kapi.json", old = '  "api": [', new = '  "api": [{"name": "gfx_init"},', fail = "retired API gfx_init" },
   { id = "gfx2_r1_bundle", config = "local", when = "after_build", replace = "userland/ppc/surfprob.c", old = "u32 sid;", new = "u32 sid; (void)api->gfx_surface_lease;", fail = "surfprob.c: retired reference ->gfx_surface_lease" },
   { id = "gfx2_r1_surfprob", config = "local", when = "after_build", replace = "userland/ppc/surfprob.c", old = "GFX2_ROLE_CLIENT", new = "GFX2_ROLE_DISPLAY", fail = "surfprob missing CLIENT screen acquisition" },
+]
+
+[[check]]
+id = "gfx2_gf_heat"
+x86_seconds = { pc98 = 1 }
+spec = { path = "docs/decisions/realhw/GF_GUARD_THERM_DESIGN.md", section = "8. 実装の境界" }
+subsystem = "gfx"
+level = "L2"
+sources = ["sys/dev/video/geforce/geforce_module.c", "sys/hal/gfx/gfx_core.c", "tests/support/fixtures/gfx2/gfx2_gf_heat.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "熱停止は HAL を通し、使用中だけ表示を閉じて現アプリに終了を要求する。GUI への通知は使用状態に依らない"
+limits = "装置側は呼出しの静的照合。HAL はホストで模擬スロットと通知を観測し、実機の停止と CUI 復帰は対象外"
+gates = ["push", "main"]
+mutations = [
+  { id = "gf_heat_direct_gui", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/geforce_module.c", old = "gfx_display_heat_stopped(recover_app);", new = "if (con_sink_is_enabled()) gui_display_failed();", fail = "FAIL direct heat handoff" },
 ]
 
 [[check]]

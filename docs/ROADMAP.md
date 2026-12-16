@@ -258,6 +258,8 @@ v3 の新しい設計へ進む前に、現行系で判明した実機依存の�
 
 CD 交換直後の初回 mount、入力 E-p/L、Cirrus の往復、HDPREP の両機種結線は 12-04 までに main。表示 S1 と KAPI の束は閉鎖。HAL の残件は [作業プラン](tasks/v3/HAL_PLAN.md)、次の受入は [引き継ぎ](tasks/agents/HANDOVER_2026-10-25.md) §2。
 
+**2026-12-17: 分離は完了** (gfx-lib2 の R1 が main に入った 003a0dcbb、ユーザー「推奨Aで」)。受入・実機の確認は持越し台帳で並行し、HAL に乗せる装置は HAL の口の実装として続ける。後に回していた [性能の段の計画](tasks/v3/PERF_PROFILE_PLAN.md)・[移植の候補](tasks/v3/PORT_CANDIDATES.md)・[CI の手直し](tasks/v3/TASK_CI_REWORK.md) は再開する (HAL の続きと重なる所は順を決めてから)。外部の apps/game は H-7 の 8 項目を揃えて再開する。
+
 ### 協調型マルチタスク
 
 **協調型の複数アプリ (最大 4 本、PD 切替、譲り合いは `OP_WAIT` だけ) は契約 T2a のとおり v1.3 で実装する**

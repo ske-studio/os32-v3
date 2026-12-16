@@ -360,14 +360,20 @@ static int terminal_on(void)
 }
 static int gui_on(void) { return bridge_gui; }
 static int pending(void) { return input_interrupt_pending_for(1, appslots[1].exec_gen, 1); }
-static void no_wait(void) { __builtin_trap(); }
+static int (*wait_pending)(void) = pending;
+int ring3_wait_pending(void) { return wait_pending(); }
+int exec_park_kbd(void) { return 0; }
+int exec_park_poll(u32 tick) { return 0; }
+#ifdef __PPC__
+int con_sink_capture_active(void) { return 0; }
+#endif
+void idle_wait_step(void) { __builtin_trap(); }
 
 static int bridge_bytes(void)
 {
     static const struct InputLegacyProvider provider = {
         .terminal_enabled = terminal_on, .terminal_try = terminal_take, .terminal_peek = terminal_peek,
         .gui_active = gui_on, .inject_try = inject_take, .inject_peek = inject_peek,
-        .wait_step = no_wait, .wait_pending = pending,
 #ifndef __PPC__
         .read_cooked = input_read_cooked,
 #endif
@@ -436,11 +442,6 @@ static int hid_tap(u8 usage)
 }
 
 #ifdef CHECK_EXEC_CAPTURE
-static int command_wait_pending(void)
-{
-    return input_interrupt_pending_for(1, appslots[1].exec_gen, 1);
-}
-static void unexpected_wait(void) { __builtin_trap(); }
 static void interrupt_before_pop(void)
 {
     KbdPolicySnapshot s;
@@ -527,7 +528,6 @@ static int running_capture(void)
     key.down = 1;
     KbdPolicyAction event;
     static const struct InputLegacyProvider wait = {.try_key = legacy_cooked_take,
-        .wait_step = unexpected_wait, .wait_pending = command_wait_pending,
         .wait_prepare = interrupt_before_pop, .read_cooked = input_read_cooked};
     input_legacy_register(&wait);
     executing = 2;

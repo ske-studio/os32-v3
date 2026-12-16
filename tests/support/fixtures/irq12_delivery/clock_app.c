@@ -170,11 +170,11 @@ int clock_boot(unsigned rate, int kernel)
 }
 
 int snd2_dev_count(void) { return 1; }
-int kapi_snd2_dev_count(void) { return 1; }
 int snd2_dev_info(u32 index, SND2_DevInfo *out)
 {
     if (index) return -1;
     out->kind = SND2_KIND_PCM_OUT;
+    out->flags = SND2_DEV_READY;
     out->dev = 0;
     return 0;
 }

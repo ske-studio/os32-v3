@@ -1,5 +1,9 @@
 /* Shared terminal wait; the provider owns the clock and all platform work. */
 #include "../hal/input/in2_int.h"
+#include "exec/exec.h"
+#include "exec_wait_contract.h"
+#include "idle_work.h"
+#include "con_sink.h"
 
 #if OS32_HOOK_IME
 #include "../input/input_context.h"
@@ -15,7 +19,7 @@ enum InputReadStep input_read_cooked(int cancel, int interruptible, int *key)
     const struct InputLegacyProvider *p = input_legacy_provider();
     /* An IRQ can publish VINTR after foreground USB work but before the
      * cooked read. Decide and pop under the same exclusion. */
-    if (interruptible && p->wait_pending && p->wait_pending()) {
+    if (interruptible && ring3_wait_pending()) {
         irq_restore(flags);
         return IR_INTERRUPTED;
     }
@@ -47,7 +51,7 @@ static enum InputReadStep legacy_wait(int mode, int interruptible, int cancel, i
     u32 start, timeout;
     int capture, timed, gui;
 
-    if (!p || !p->wait_step) return IR_INTERRUPTED;
+    if (!p) return IR_INTERRUPTED;
     gui = p->gui_active && p->gui_active();
     if (resume) start = *start_tick;
     else {
@@ -56,7 +60,7 @@ static enum InputReadStep legacy_wait(int mode, int interruptible, int cancel, i
     }
     /* Provider supplies KBD_RSHELL_TIMEOUT_SEC (30) in its clock units. */
     timeout = p->wait_timeout_ticks ? p->wait_timeout_ticks() : 0;
-    capture = p->capture_active && p->capture_active();
+    capture = con_sink_capture_active();
     timed = !gui && (capture || (mode == IL_CHAR && p->terminal_enabled &&
                                  p->terminal_enabled()));
     for (;;) {
@@ -66,11 +70,11 @@ static enum InputReadStep legacy_wait(int mode, int interruptible, int cancel, i
             return IR_KEY;
         }
         resume = 0;
-        if (interruptible && p->wait_pending && p->wait_pending()) return IR_INTERRUPTED;
+        if (interruptible && ring3_wait_pending()) return IR_INTERRUPTED;
         int key;
         if (gui) {
             if (input_legacy_byte(IL_GUI_EVALUATED, 0, 0, 0, &key) == IR_KEY) { *out = key; return IR_KEY; }
-            if (p->park_kbd) p->park_kbd(interruptible);
+            (void)exec_park_kbd();
         } else {
             if (p->wait_prepare) p->wait_prepare();
             if (p->read_cooked) {
@@ -90,11 +94,11 @@ static enum InputReadStep legacy_wait(int mode, int interruptible, int cancel, i
                 if (step == IR_KEY) { *out = key; return IR_KEY; }
             }
         }
-        if (interruptible && p->wait_pending && p->wait_pending()) return IR_INTERRUPTED;
-        p->wait_step();
+        if (interruptible && ring3_wait_pending()) return IR_INTERRUPTED;
+        idle_wait_step();
         if (timed && timeout && p->wait_ticks &&
             (u32)(p->wait_ticks() - start) >= timeout) {
-            *out = mode == IL_KEY ? 0x1b : (p->capture_active && p->capture_active() ? '\r' : ' ');
+            *out = mode == IL_KEY ? 0x1b : (con_sink_capture_active() ? '\r' : ' ');
             return IR_KEY;
         }
     }

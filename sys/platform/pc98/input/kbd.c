@@ -1,4 +1,3 @@
-#include "sys/kern/idle_work.h"
 /* ======================================================================== */
 /*  KBD.C — PC-98 キーボードドライバ                                       */
 /*                                                                          */
@@ -37,8 +36,6 @@ int fep_services_public(void);
 #include "../../../dev/input/kbd_dlog.h"     /* KAPI v67 kbd_diag_log: 受信のたびの記録 */
 #endif
 
-extern volatile int exec_nest_level;  /* sys/kern/exec/exec.c */
-
 /* 外部: irq_enable (idt.c で定義) */
 extern void irq_enable(unsigned int irq);
 
@@ -56,21 +53,6 @@ extern int rshell_active;
  * -Iexec を持たないので irq_enable と同じ流儀で extern 宣言する。 */
 extern void ring3_abort_request(void);
 extern void ring3_abort_check(void);
-extern int ring3_wait_pending(void);
-
-/* 外部: 第 2 の park 点 (sys/kern/exec/exec.c、票 K7 D1)。GUI モードで注入リングが
- * 空のとき、走っている CPL=3 アプリを WAIT_KEY で止めて WM へ戻す。
- * 成立すれば **戻らない** (longjmp)。0 = 止められなかった (CPL=0 の呼び手 /
- * syscall の外 / CUI の入れ子の子) → 従来の hlt 待ちへ落ちる。
- * drivers/ は -Iexec を持たないので irq_enable と同じ流儀で extern 宣言する。 */
-extern int exec_park_kbd(void);
-
-/* 外部: 第 3 の park 点 (sys/kern/exec/exec.c、票 T8 §7 D8)。GUI モードで注入リングが
- * 空のとき、**1 周だけ** WM へ譲る。成立すれば戻らない (longjmp)。
- * 0 = 譲れなかった (間引き中 / CPL=0 の呼び手 / syscall の外 / CUI の入れ子の
- * 子) → 呼び手はそのまま -1 を返す。 */
-extern int exec_park_poll(u32 now_tick);
-
 /* 外部: PIT の tick (sys/arch/x86/kernel/idt.c、100Hz)。D8 の間引き「10ms に 1 回まで」を
  * 数え、rshell のキー待ちの経過時間にも使う。drivers/ は -Ikernel を持たないので irq_enable と
  * 同じ流儀で extern 宣言する。 */
@@ -446,22 +428,9 @@ static int kbd_legacy_inject_peek(void)
     return kbd_inject_peek(&b) ? (int)b : -1;
 }
 /* The x86 adapter supplies its native PIT clock; the bridge has no clock. */
-static void kbd_legacy_park_poll(void)
-{
-    (void)exec_park_poll(tick_count);
-}
 static void kbd_foreground_poll(void);
 static u32 kbd_legacy_wait_ticks(void) { return tick_count; }
 static u32 kbd_legacy_wait_timeout(void) { return KBD_RSHELL_TIMEOUT_SEC * PIT_HZ; }
-static void kbd_legacy_park_kbd(int interruptible)
-{
-    (void)interruptible;
-    (void)exec_park_kbd();
-}
-static void kbd_legacy_wait_step(void)
-{
-    idle_wait_step();
-}
 #if OS32_HOOK_IME
 static int kbd_capture_ime(const KmKey *key, u8 old, const KmEvalResult *result)
 {
@@ -480,10 +449,8 @@ static const struct InputLegacyProvider kbd_legacy_provider = {
     .inject_try = kbd_gui_trygetbyte, .inject_peek = kbd_legacy_inject_peek,
     .try_key = kbd_local_trykey, .peek_key = kbd_local_peekkey,
     .gui_active = kbd_legacy_gui, .terminal_enabled = kbd_legacy_terminal_enabled,
-    .park_poll = kbd_legacy_park_poll, .park_kbd = kbd_legacy_park_kbd,
     .wait_ticks = kbd_legacy_wait_ticks, .wait_timeout_ticks = kbd_legacy_wait_timeout,
-    .capture_active = con_sink_capture_active, .wait_pending = ring3_wait_pending,
-    .wait_step = kbd_legacy_wait_step, .wait_prepare = kbd_foreground_poll,
+    .wait_prepare = kbd_foreground_poll,
 };
 
 #include "kbd_fgpoll.inc"

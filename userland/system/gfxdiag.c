@@ -6,7 +6,7 @@
 #include <string.h>
 
 static KernelAPI *api;
-int gfxdiag_legacy(KernelAPI *api, int step);
+int gfxdiag_legacy(KernelAPI *api, int step, const char **where, int *height);
 
 static void print(const char *s)
 {
@@ -330,9 +330,15 @@ int main(int argc, char **argv, KernelAPI *kernel)
     if (argc == 8 && !strcmp(item, "child")) return child(argv + 2);
     if (argc == 2 && !strcmp(item, "mpeg")) return mpegdiag();
     if (!strcmp(item, "legacy") && (argc == 2 || (argc == 3 && !strcmp(argv[2], "step")))) {
-        int rc = gfxdiag_legacy(api, argc == 3);
+        const char *where;
+        int height;
+        int rc = gfxdiag_legacy(api, argc == 3, &where, &height);
         if (rc == OS32_ERR_NOSYS) print("gfxdiag legacy NOSYS\n");
-        else print(rc ? "gfxdiag legacy FAIL\n" : "gfxdiag legacy OK\n");
+        else if (rc && where) {
+            char line[64];
+            snprintf(line, sizeof(line), "gfxdiag legacy FAIL %s h=%d rc=%d\n", where, height, rc);
+            print(line);
+        } else print(rc ? "gfxdiag legacy FAIL\n" : "gfxdiag legacy OK\n");
         return !!rc;
     }
     int is_video = !strcmp(item, "video");

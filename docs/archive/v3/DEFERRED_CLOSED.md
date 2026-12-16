@@ -654,3 +654,5 @@ PowerMac 製品構成の include・link・弱シンボル違反は各 0 件。�
 | GFX2-W0-KICK | 発行済みの前半があっても装置の停止後は束末の kick を省く | 2026-12-05 | `gfx2_batch_snapshot` |
 | GFX2-W0-SCANOUT-FMT | v1 shim は現在の面寸法と利用できる走査形式の和を返す | 2026-12-05 | `gfx2_enum_bounds` |
 | GFX2-W0-DIRECT-REVOKE | ホスト模型で、CUI 同期子からの DIRECT alias 再結線で親の写像と staging を解放。DIRECT 構成のゲスト確認は GFX2-W0-DIRECT-GUEST に持越し | 2026-12-05 | `gfx2_rebind` |
+| GFX2-K0B-ORIGIN-FOLLOWUP | 実機で原点が 0 でない 400 行の親の SAD を照合する | 2026-12-17 | 対象消滅 — R1-4 (int-1217a、003a0dcbb、req331 ACCEPTED) で raw 親の退避・復帰を撤去し、非ゼロ原点の raw 親を復元する経路が無くなった。実機の SAD は観測していない |
+| GFX2-K0B-SCAN-PROVIDER | packed 系の製品の session_read_scan で DRAW と確定画素を別々に退避・復元する | 2026-12-17 | 対象消滅 — R1-4 で session_read_scan の provider 欄と pc98_session_read_scan を撤去し、親の復帰は binding のある DRAW に限った (gfx2_r1_retired が再混入を検出) |

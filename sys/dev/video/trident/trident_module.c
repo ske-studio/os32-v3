@@ -11,7 +11,7 @@
 #include "gfx_internal.h"
 #include "sys/hal/gfx/gfx_emergency.h"
 #include "sys/hal/gfx/v2/gfx2_int.h"
-#include "sys/kern/exec/appslot.h"
+#include "sys/hal/gfx/gfx.h"
 #include "kprintf.h"
 #include "sys/kern/kstring.h"
 
@@ -37,10 +37,11 @@ static int arm(int (*restore)(void *), void *opaque, u32 owner)
     if (!rc) armed = true;
     return rc;
 }
+static int display_owner(void) { return (int)gfx_screen_owner(); }
 static TridentModuleContext context = {
     .backend=&candidate, .counters=&gfx_counters, .arm=arm,
     .height=&gfx_current_height, .flip=&gfx_flip_enabled, .page=&gfx_display_page,
-    .display_owner=appslot_gfx_owner, .size=TRIDENT_MODULE_CONTEXT_SIZE,
+    .display_owner=display_owner, .size=TRIDENT_MODULE_CONTEXT_SIZE,
     .diagnostic_out=&diagnostic_candidate
 };
 static int resident_ro(const struct module_record *r, const void *p, u32 bytes)

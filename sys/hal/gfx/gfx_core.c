@@ -679,6 +679,22 @@ void gfx_display_stopped(void)
     gfx_reinit_surfaces(0);
 }
 
+static void notify_display_failure(void)
+{
+    /* Queue the WM's existing SessionAction; CPL0 never consumes abort_req. */
+    if (con_sink_is_enabled()) gui_display_failed();
+}
+
+void gfx_display_heat_stopped(bool was_active)
+{
+    if (was_active) {
+        gfx_display_stopped();
+        AppSlot *app = appslot_get(appslot_cur());
+        if (app && app->state != APP_STATE_FREE) app->abort_req = 1;
+    }
+    notify_display_failure();
+}
+
 void gfx_display_failed(void)
 {
     appslot_gfx_access(0);
@@ -687,8 +703,7 @@ void gfx_display_failed(void)
     if (a) (void)v1_bridge_retire(a);
     gfx2_planar_head_mode(a, 0);
     gfx_display_stopped();
-    /* Queue the WM's existing SessionAction; CPL0 never consumes abort_req. */
-    if (con_sink_is_enabled()) gui_display_failed();
+    notify_display_failure();
 }
 
 #include "gfx_core_bridge.inc"

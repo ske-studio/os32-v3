@@ -70,7 +70,7 @@ struct TridentDiagnosticOps {
 };
 #define TRIDENT_DIAGNOSTIC_OPS_SIZE ((u32)sizeof(struct TridentDiagnosticOps))
 /* All loans (including backend, counters and scalar addresses) are kernel
- * resident. resources is immutable after publication. display_owner calls appslot_gfx_owner()
+ * resident. resources is immutable after publication. display_owner calls gfx_screen_owner()
  * for the current exec display owner, distinct from DEVICE resource owner.
  * Loader validates initialize/prepare/restore text and pins before arm.
  * prepare only inspects descriptors; it must not invoke Init or indexed I/O.

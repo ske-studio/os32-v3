@@ -6,7 +6,7 @@
 #include "pc98_display_abi.h"
 #include "userland/lib/gfx/v2/gx_internal.h"
 
-int gfxdiag_legacy(KernelAPI *api, int step);
+int gfxdiag_legacy(KernelAPI *api, int step, const char **where, int *height);
 static unsigned captures, rasters, first_page;
 static u8 arena[512*1024] __attribute__((aligned(16)));
 static unsigned used;
@@ -193,10 +193,13 @@ static int unsupported(u32 op, u32 sid, u32 addr, u32 bytes)
 
 void _start(void)
 {
+    const char *where;
+    int height;
     if (CHILD_MODE == 3) {
         static KernelAPI stub = {.pc98_display=unsupported};
-        if (gfxdiag_legacy(&stub, 0) != OS32_ERR_NOSYS || gfxdiag_legacy(&stub, 0) != 1 ||
-            gfxdiag_legacy(&stub, 0) != 1 || calls != 3) pc98_host_exit(16);
+        if (gfxdiag_legacy(&stub, 0, &where, &height) != OS32_ERR_NOSYS ||
+            gfxdiag_legacy(&stub, 0, &where, &height) != 1 ||
+            gfxdiag_legacy(&stub, 0, &where, &height) != 1 || calls != 3) pc98_host_exit(16);
         pc98_host_exit(0);
     }
     u32 a, gen, draw;
@@ -221,7 +224,7 @@ void _start(void)
     appslot_gfx_commit(APP_ID_MIN);
     appslot_switch_to(APP_ID_MIN);
     if (!mode) {
-        int rc = gfxdiag_legacy(kapi, LEGACY_STEP);
+        int rc = gfxdiag_legacy(kapi, LEGACY_STEP, &where, &height);
         if (rc) pc98_host_exit(50-rc);
         if (captures != 2*STOPS || rasters != 2) pc98_host_exit(15);
     } else {
