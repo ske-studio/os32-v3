@@ -102,8 +102,19 @@ for run in json.load(sys.stdin):
 }
 
 media_state() {
+    local redirected=0
     while true; do
         RUN=$(gh api "repos/$REPO/actions/runs/$RUN_ID") || exit 1
+        if [[ "$redirected" == 1 ]]; then
+            read -r HEAD_BRANCH CREATED < <(python3 -c '
+import json, sys
+r = json.load(sys.stdin)
+if (r["head_sha"] != sys.argv[1] or not r["head_branch"].startswith("wt/int-")
+        or r["event"] != "push" or r["path"] != ".github/workflows/" + sys.argv[2]
+        or r["status"] != "completed" or r["conclusion"] != "success"):
+    sys.exit("ci_fetch.sh: invalid candidate run")
+print(r["head_branch"], r["created_at"])' "$HEAD_SHA" "$WORKFLOW" <<< "$RUN") || exit 1
+        fi
         read -r ATTEMPT STATUS < <(python3 -c 'import json,sys
 r=json.load(sys.stdin)
 print(r["run_attempt"],r["status"])' <<< "$RUN") || exit 1
@@ -111,6 +122,13 @@ print(r["run_attempt"],r["status"])' <<< "$RUN") || exit 1
         MARKER="verified-$HEAD_SHA-a$ATTEMPT"
         NAMES=$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/artifacts?per_page=100" \
             --jq '.artifacts[] | select(.expired == false) | .name') || exit 1
+        # A fast-forward main push publishes only the integration run ID.
+        if [[ "$HEAD_BRANCH" == main && "$STATUS" == completed ]] &&
+           grep -Eq "^reuse-a$ATTEMPT-run-[0-9]+$" <<< "$NAMES"; then
+            RUN_ID=$(sed -n "s/^reuse-a$ATTEMPT-run-\([0-9]*\)$/\1/p" <<< "$NAMES")
+            redirected=1
+            continue
+        fi
         STATE=MISSING
         if grep -Fxq "$ART" <<< "$NAMES"; then
             STATE=BUILT

@@ -269,10 +269,14 @@ jobs:
           path: out/
           if-no-files-found: error
   plan:
+    permissions:
+      contents: read
+      actions: read
     env:
       GATE: ${{ github.event_name != 'push' && 'weekly' || (startsWith(github.ref_name, 'wt/int-') || github.ref_name == 'main') && 'main' || 'push' }}
     runs-on: ubuntu-latest
     outputs:
+      candidate: ${{ steps.reuse.outputs.candidate }}
       pc98: ${{ steps.plan.outputs.pc98 }}
       powerpc: ${{ steps.plan.outputs.powerpc }}
       sdk: ${{ steps.plan.outputs.sdk }}
@@ -302,9 +306,29 @@ jobs:
           echo "OS32_CI_BASE=$base" >> "$GITHUB_ENV"
           echo "OS32_KAPI_BASE=$base" >> "$GITHUB_ENV"
       - run: python3 -m pip install markdown-it-py PyYAML
+      - id: reuse
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if result=$(python3 -B tools/ci/reuse_candidate.py); then
+            if [[ -n "$result" ]]; then
+              echo "$result" >> "$GITHUB_OUTPUT"
+              echo "$result" | tee "$RUNNER_TEMP/candidate.txt" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          else
+            echo "::warning::Candidate lookup failed; running the full plan"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.reuse.outputs.candidate != ''
+        with:
+          name: reuse-a${{ github.run_attempt }}-run-${{ steps.reuse.outputs.candidate }}
+          path: ${{ runner.temp }}/candidate.txt
+          if-no-files-found: error
       # The published image for this tree's environment inputs, pinned by digest.
       # Empty (tag not published, or GHCR unreachable) runs the jobs on the VM setup.
       - id: image
+        if: steps.reuse.outputs.candidate == ''
         run: |
           key=$(tools/ci/image/key.sh) && ref=$(timeout 300 python3 -B tools/ci/image/registry.py consumer "$key") || {
             echo "::warning::CI image lookup failed; using the VM setup"; ref=; }
@@ -312,16 +336,22 @@ jobs:
           echo "ci_image=${ref:-none (VM setup)}"
       - id: plan
         run: |
+          if [[ -n "${{ steps.reuse.outputs.candidate }}" ]]; then
+            printf '%s\n' pc98=none 'powerpc=[]' 'bundles=[]' 'x86_early=[]' 'x86_late=[]' 'ppc_bundles=[]' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           bundles=$(python3 -B -m tests.infra.ci plan --gate "$GATE" --mutate --output "$RUNNER_TEMP/planned" --github-output "$GITHUB_OUTPUT")
           jq -r '.selection | "pc98=\(.pc98)", "userland=\(.userland)", "sdk=\(.sdk)", "powerpc=\(.powerpc|tojson)"' "$RUNNER_TEMP/planned/plan.json" >> "$GITHUB_OUTPUT"
           echo "ppc_bundles=$(jq -c '[.[] | select(startswith("ppc-"))]' <<< "$bundles")" >> "$GITHUB_OUTPUT"
           echo "bundles=$bundles" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
+        if: steps.reuse.outputs.candidate == ''
         with:
           name: plan-${{ github.run_attempt }}
           path: ${{ runner.temp }}/planned/plan.json
           if-no-files-found: error
       - run: python3 -B -m tests.infra.ci lint
+        if: steps.reuse.outputs.candidate == ''
   checks-host:
     needs: [plan]
     if: contains(fromJSON(needs.plan.outputs.bundles), 'host')
@@ -381,7 +411,7 @@ jobs:
       kapi_base: ${{ needs.plan.outputs.kapi_base }}
   collect:
     needs: [plan, artifacts, powerpc, checks-host, checks-x86-early, checks-x86-late, checks-ppc]
-    if: always()
+    if: always() && needs.plan.outputs.candidate == ''
     runs-on: ubuntu-latest
     env:
       OS32_CI_COLLECT: "1"

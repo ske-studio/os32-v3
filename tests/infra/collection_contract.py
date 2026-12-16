@@ -975,7 +975,8 @@ def verify_x86_workflow(workflow):
     collector = jobs["collect"]
     check(set(collector["needs"]) == {"plan", "artifacts", "powerpc", "checks-host", "checks-ppc",
                                       "checks-x86-early", "checks-x86-late"}
-          and collector["if"] == "always()" and collector["env"]["OS32_CI_COLLECT"] == "1"
+          and collector["if"] == "always() && needs.plan.outputs.candidate == ''"
+          and collector["env"]["OS32_CI_COLLECT"] == "1"
           and collector["env"]["OS32_JOB_RESULTS"] == "${{ toJSON(needs) }}"
           and any(step.get("with", {}).get("pattern") == "checks-${{ github.run_attempt }}-*"
                   and step["with"]["merge-multiple"] for step in collector["steps"]), "invalid CI collect")
