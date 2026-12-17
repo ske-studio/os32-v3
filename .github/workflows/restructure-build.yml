@@ -19,7 +19,7 @@ concurrency:
 jobs:
   tick-s1:
     if: github.event_name == 'workflow_dispatch' && inputs.diag_tick_s1
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 150
     env:
       OS32_ACCEPT_IPA_LICENSE: "1"
@@ -222,7 +222,7 @@ jobs:
   powerpc:
     needs: plan
     if: needs.plan.outputs.powerpc != '[]'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     container: ${{ needs.plan.outputs.ci_image }}
     defaults: {run: {shell: bash}}
     timeout-minutes: 150
@@ -276,7 +276,7 @@ jobs:
       actions: read
     env:
       GATE: ${{ github.event_name != 'push' && 'weekly' || (startsWith(github.ref_name, 'wt/int-') || github.ref_name == 'main') && 'main' || 'push' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       candidate: ${{ steps.reuse.outputs.candidate }}
       pc98: ${{ steps.plan.outputs.pc98 }}
@@ -414,7 +414,7 @@ jobs:
   collect:
     needs: [plan, artifacts, powerpc, checks-host, checks-x86-early, checks-x86-late, checks-ppc]
     if: always() && needs.plan.outputs.candidate == ''
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       OS32_CI_COLLECT: "1"
       OS32_JOB_RESULTS: ${{ toJSON(needs) }}

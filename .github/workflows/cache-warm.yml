@@ -16,12 +16,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # ubuntu-24.04 serves artifacts and the reusable workflow's checks jobs.
+          # Every restructure-build job runs on ubuntu-24.04 (ubuntu-latest moved to 26.04).
           - runner: ubuntu-24.04
             mode: 'true'
-          # ubuntu-latest serves powerpc and tick-s1.
-          - runner: ubuntu-latest
-            mode: apt-only
     runs-on: ${{ matrix.runner }}
     # Allow 60 minutes each for apt and the cold i386 build, plus cache I/O.
     timeout-minutes: 150
