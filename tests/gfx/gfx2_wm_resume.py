@@ -10,6 +10,18 @@ from tests.support.media import main
 
 def prepare(src):
     idle_cycle(src)
+    wm = src / "wm.rs"
+    text = wm.read_text()
+    old = "    let _ = (st, ctx);"
+    assert old in text, f"{wm}: missing {old!r}"
+    wm.write_text(text.replace(old,
+        "    st.now = unsafe { (os32api::api().get_tick)() }; let _ = ctx;", 1))
+    # Let the simulated park enter the real WM top-level STOP handler.
+    multi = src / "multiapp.rs"
+    text = multi.read_text()
+    old = "fn drain_top_level()"
+    assert old in text, f"{multi}: missing {old!r}"
+    multi.write_text(text.replace(old, "pub(crate) fn drain_top_level()"))
     # Host substitutes for the executable header and kernel DRAW acquisition.
     for name, signature, result in [
         ("os32x", "pub fn classify_path(path: &[u8]) -> Kind", "Kind::FullScreen"),

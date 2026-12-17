@@ -10,6 +10,14 @@
 #include "pegc.h"
 #include "sys.h"
 
+#ifdef KDEBUG_MEASURE
+#include "kdebug_measure.h"
+#include "kernel_tick.h"
+#include "serial_diag.h"
+#include "tsc_clock.h"
+#endif
+
+#define RASTER_RETRIES 3u
 #define MEASURE_PERIODS 8u
 #define POLL_LIMIT 1000000u
 #define PERCENT 100u
@@ -386,13 +394,46 @@ int pc98_raster_play(const PC98Row *rows, u32 count, const u32 *rgb)
         return OS32_ERR_IO;
     }
     if (!s->dynamic_ok) return OS32_ERR_NOSYS;
-    u32 dropped = s->dropped, unapplied = s->unapplied;
-    int missed = 0;
-    unsigned long long now;
-    int failed = play_table(s, &table, rgb, &missed) || missed ||
-                 dropped != s->dropped || unapplied != s->unapplied ||
-                 now_us(&now) || wait_bit(GDC_STAT_VSYNC, 1,
-                                          now + SPLASH_RASTER_SYNC_TIMEOUT_US, &now);
-    load_colors(rgb);
-    return failed ? OS32_ERR_IO : 0;
+    for (u32 retry = 0; ; ++retry) {
+        u32 dropped = s->dropped, unapplied = s->unapplied;
+        int missed = 0;
+        unsigned long long now;
+#ifdef KDEBUG_MEASURE
+        unsigned long long begin, end;
+        u32 late = s->late, ticks = tick_count;
+        int trace = kdebug_measure_running() && !serial_gate_active();
+        int timed = trace && !now_us(&begin);
+#endif
+        int rc = play_table(s, &table, rgb, &missed);
+#ifdef KDEBUG_MEASURE
+        timed = timed && !now_us(&end);
+        ticks = tick_count - ticks;
+#endif
+        int lost = missed || dropped != s->dropped || unapplied != s->unapplied;
+        int failed = rc || lost || now_us(&now) ||
+                     wait_bit(GDC_STAT_VSYNC, 1, now + SPLASH_RASTER_SYNC_TIMEOUT_US, &now);
+        int again = !rc && lost && retry < RASTER_RETRIES;
+        /* Even a missed falling edge can leave the line-zero color active. */
+        load_colors(rgb);
+#ifdef KDEBUG_MEASURE
+        if (trace) {
+            serial_puts_polled("[raster] rc="); serial_diag_i32(rc);
+            serial_puts_polled(" missed="); serial_diag_i32(missed);
+            serial_puts_polled(" dropped="); serial_diag_u32(s->dropped - dropped);
+            serial_puts_polled(" unapplied="); serial_diag_u32(s->unapplied - unapplied);
+            serial_puts_polled(" late="); serial_diag_u32(s->late - late);
+            serial_puts_polled(" retry="); serial_diag_u32(retry);
+            serial_puts_polled(" high_us="); serial_diag_u32(s->high_us);
+            serial_puts_polled(" tsc="); serial_diag_i32(pc98_tsc_ready());
+            serial_puts_polled(" us=");
+            if (timed) serial_diag_i32((int)(end - begin));
+            else serial_puts_polled("?");
+            serial_puts_polled(" ticks="); serial_diag_u32(ticks);
+            serial_puts_polled(" io="); serial_diag_i32(failed && !again);
+            serial_puts_polled("\r\n");
+        }
+#endif
+        if (again) continue;
+        return failed ? OS32_ERR_IO : 0;
+    }
 }

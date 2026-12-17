@@ -3,12 +3,51 @@ use crate::{multiapp, ring, window_bind::after_restore};
 
 static mut HALTS: u32 = 0;
 
+static mut STOP_ON_HALT: bool = false;
+static mut ABORT_REQ: bool = false;
+static mut CULPRIT: i32 = 0;
+static mut FAIL_ONCE: bool = false;
+static mut CHILD: i32 = 0;
+static mut FREE_THREE: bool = false;
+static mut KILLED: i32 = 0;
+
+unsafe extern "C" fn yield_to_wm() -> i32 {
+    // Model the switch to owner 1 and subsequent return to the waiting window.
+    if ABORT_REQ {
+        multiapp::drain_top_level();
+    }
+    0
+}
+
+unsafe extern "C" fn clear_abort() -> i32 {
+    ABORT_REQ = false;
+    0
+}
+
+unsafe extern "C" fn kill(id: i32) -> i32 {
+    if id == 3 && FREE_THREE {
+        KILLED = OS32_ERR_INVAL;
+        return OS32_ERR_INVAL;
+    }
+    if FAIL_ONCE && id == 3 && !ABORT_REQ {
+        FAIL_ONCE = false;
+        return -1;
+    }
+    KILLED = if ABORT_REQ || KILLED != 0 { -1 } else { id };
+    0
+}
+
 fn configure(api: &mut KernelAPI, t: &mut WmGfx) {
     extern "C" fn empty() -> u32 {
         0
     }
     unsafe extern "C" fn halt() {
         HALTS += 1;
+        if STOP_ON_HALT {
+            ABORT_REQ = true;
+            wm::g().abort_seen = true;
+            return;
+        }
         // Give an indefinite WAIT an input only once it actually sleeps.
         let mut e: GuiEvent = core::mem::zeroed();
         e.kind = GUI_EV_KEY;
@@ -17,8 +56,9 @@ fn configure(api: &mut KernelAPI, t: &mut WmGfx) {
     extern "C" fn clock() -> u32 {
         unsafe { 1 + HALTS }
     }
-    extern "C" fn parked(_: i32) -> i32 {
-        2
+    extern "C" fn parked(id: i32) -> i32 {
+        if id == 3 && unsafe { FREE_THREE } { return multiapp::APP_STATE_FREE; }
+        if id == 3 && unsafe { STOP_ON_HALT } { multiapp::APP_STATE_WAIT_KEY } else { 2 }
     }
     extern "C" fn no_launch() -> i32 {
         0
@@ -34,6 +74,13 @@ fn configure(api: &mut KernelAPI, t: &mut WmGfx) {
             -9
         }
     }
+    api.exec_park = yield_to_wm;
+    api.exec_abort_clear = clear_abort;
+    unsafe extern "C" fn culprit() -> i32 { CULPRIT }
+    api.exec_stop_culprit = culprit;
+    unsafe extern "C" fn child(id: i32) -> i32 { if id == 2 { CHILD } else { 0 } }
+    api.launch_child = child;
+    api.exec_kill = kill;
     api.exec_start = fail;
     t.handoff_arm = arm;
     t.copy_window = copy;
@@ -507,6 +554,82 @@ unsafe fn handoff(id: u32) -> i32 {
         if call(4, id, 2) != 0 || FRONT != SURFACE {
             return 49;
         }
+    }
+    // STOP arrives on the exact tick that expires the window's WAIT(1).
+    if !park() {
+        return 53;
+    }
+    multiapp::on_start(3);
+    multiapp::note_parked(3, None);
+    multiapp::mark_resumed(2);
+    STOP_ON_HALT = true;
+    let before = HALTS;
+    call(GUI_OP_WAIT, 1, 2);
+    // A pending abort at syscall exit would also terminate the window.
+    if HALTS != before + 1 || ABORT_REQ || KILLED != 3
+        || !multiapp::is_tracked(2) || multiapp::is_tracked(3)
+        || wm::g().win_by_id(id).is_none()
+    {
+        return 54;
+    }
+    // A STOP outside op_wait parks the window while the fullscreen child waits for a key.
+    multiapp::on_start(3);
+    multiapp::note_parked(3, None);
+    multiapp::note_parked(2, None);
+    KILLED = 0;
+    ABORT_REQ = true;
+    CULPRIT = 2;
+    FAIL_ONCE = true;
+    wm::g().abort_seen = true;
+    if multiapp::abort_target(wm::g()) != 3 {
+        return 55;
+    }
+    multiapp::top_level_abort(wm::g());
+    if !multiapp::drain_top_level() || ABORT_REQ || CULPRIT != 2 || FAIL_ONCE
+        || KILLED != 0 || !multiapp::is_tracked(3)
+    {
+        return 56;
+    }
+    if !multiapp::drain_top_level() || CULPRIT != 2 || KILLED != 3 || multiapp::is_tracked(3)
+        || !multiapp::is_tracked(2) || wm::g().win_by_id(id).is_none()
+    {
+        return 57;
+    }
+    ARMED = false;
+    STOP_ON_HALT = false;
+    if call(GUI_OP_OWNER_EXIT, 0, 3) != 0 || crate::after_exec(wm::g()) || fullscreen::active() {
+        return 58;
+    }
+    multiapp::mark_resumed(2);
+    CULPRIT = 0;
+    let mut key: GuiEvent = core::mem::zeroed();
+    key.kind = GUI_EV_KEY;
+    ring::append(wm::g(), 0, &key);
+    if call(2, 0, 2) < 1 || events(GUI_EV_KEY) != 1 {
+        return 59;
+    }
+    // The focused window's child exits between reservation and drain.
+    consume();
+    multiapp::on_start(3);
+    CHILD = 3;
+    ABORT_REQ = true;
+    multiapp::redirect_abort(wm::g(), 2);
+    CHILD = 0;
+    FREE_THREE = true;
+    KILLED = 0;
+    multiapp::note_parked(2, None);
+    ring::append(wm::g(), 0, &key);
+    if !multiapp::drain_top_level() || ABORT_REQ || KILLED != OS32_ERR_INVAL
+        || multiapp::is_tracked(3)
+    {
+        return 60;
+    }
+    if multiapp::drain_top_level() || multiapp::pick(wm::g()) != 2 {
+        return 61;
+    }
+    multiapp::mark_resumed(2);
+    if call(2, 0, 2) < 1 || events(GUI_EV_KEY) != 1 {
+        return 62;
     }
     0
 }

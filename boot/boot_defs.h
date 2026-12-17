@@ -109,8 +109,7 @@ typedef unsigned long  u32;
 #define BOOTINFO_IMG_KEY       0x43474D49UL  /* 'I','M','G','C' (LE) */
 
 /* メモリアドレス */
-#define LOAD_BUF           LAYOUT_MEM_BOOT_COMPRESSED_BASE   /* vmkernel.lz4 一時読み込み先 */
-#define LOW_IMAGE_SIZE     (508*KIB)  /* 低位直読み 0x10000-0x8EFFF */
+#define LOAD_BUF           LAYOUT_MEM_BOOT_COMPRESSED_BASE   /* A20 検査用の低位番地 */
 #define MAX_IMAGE_SIZE     (638*KIB)  /* 標準 2HD の必須部品 + 64 KiB の余白を確保 */
 
 /* ASMから呼ばれるセクタ読み込み関数 (loader_hdd_new.asm で定義) */
@@ -136,9 +135,7 @@ static inline u32 hdd_image_capacity(u32 window_bytes)
 }
 void boot_size_error(u32 length, u32 limit);
 int boot_a20_ready(void);
-unsigned boot_ram_units(void);
 int ext2m_read_file(u32 ino, u8 **buf, u32 *length);
-#define EXT2M_ERR_RAM (-4)
 #define EXT2M_ERR_A20 (-5)
 #define EXT2M_ERR_TOO_BIG  (-2)   /* i_size > max_size (切り詰めない、N8) */
 #define EXT2M_ERR_SHORT    (-3)   /* 穴で最後まで読めない */

@@ -17,8 +17,7 @@
 ;; 票: docs/archive/realhw_v21/TASK_SERIAL_HOSTFS.md 部品 A-4 / §1-v3「FD ローダ」
 ;;
 ;; VMKRNL.LZ4のメモリ配置 (リアルモード読み込み):
-;;   低位窓に収まる像は直接読む。大像は 64 KiB ずつ同じ窓に読み、
-;;   PM で集積域へ転送する。どちらも全量取得後に一括検証する。
+;;   64 KiB ずつ同じ窓に読み、PM で集積域へ転送し、全量取得後に一括検証する。
 ;;
 ;; ジオメトリ (下の %ifdef FD144 の表、正典は tools/mkfat12.py の GEOMETRIES):
 ;;   2HD 1232KB: FAT 1-2 / ルートDir 5-10 / データ 11〜 (1024B/セクタ)
@@ -34,11 +33,6 @@ cpu 386
 %include "boot/gdt_defs.inc"
 %include "boot/hex_defs.inc"
 
-BIOS_WORK_MEM_128KB EQU 0x401
-;; EXPMMSZ (sys/platform/pc98/pc98.h), contiguous RAM below system space.
-MIN_RAM_UNITS EQU (LAYOUT_MEM_BOOT_STAGING_BASE + LAYOUT_MEM_BOOT_STAGING_SIZE - MEM_1MB) / (128*KIB)
-MAX_RAM_UNITS EQU (LAYOUT_MEM_SYSTEM_SPACE_BASE - MEM_1MB) / (128*KIB)
-LOW_IMAGE_SIZE EQU 508*KIB    ;; 低位直読み 0x10000〜0x8EFFF
 %include "boot/boot_probe.inc"
 
 ; Canonical: sys/include/bootinfo.h (checked by test_boot_named_constants.py).
@@ -209,9 +203,6 @@ loader_start:
         ;; 辿って全部 [2, MAX_CLUSTER) にあり、その次が EOC であること。
         ;; ============================================================
         mov     edx, [var_size]
-        mov     bl, [BIOS_WORK_MEM_128KB]
-        call    fd_limit
-        mov     [var_limit], ecx
         movzx   eax, word [var_cluster]
         mov     esi, FAT_BUF
         call    fat_chain_check
@@ -222,14 +213,14 @@ loader_start:
         ;; ============================================================
         ;; VMKRNL.LZ4をメモリにロード (検査済みのチェーンを同じ fat12_next32 で辿る)
         ;; ============================================================
-        mov     word [var_load_seg], MEM_BOOT_COMPRESSED_BASE >> RM_SEGMENT_SHIFT
         xor     bp, bp
 
 .load_kern:
         mov     ax, [var_cluster]
         sub     ax, FAT12_FIRST_CLUSTER
         add     ax, DATA_START
-        mov     es, [var_load_seg]
+        mov     dx, MEM_BOOT_COMPRESSED_BASE >> RM_SEGMENT_SHIFT
+        mov     es, dx
         push    bp
         call    read_sect16
         pop     bp
@@ -244,24 +235,14 @@ loader_start:
 
         ;; 64KB境界チェック (0x200 も 0x400 も 0x10000 を割り切るので
         ;; bp が 0 に戻ったところがちょうど境界)
-        or      bp, bp
         jnz     .load_kern
-        cmp     dword [var_size], LOW_IMAGE_SIZE
-        ja      .enter_pm
-        add     word [var_load_seg], RM_SEGMENT_WINDOW_BYTES >> RM_SEGMENT_SHIFT
-        jmp     .load_kern
+        jmp     .enter_pm
 
 .fat_bad:
         ;; EAX = FATCHK_* (1〜5)
         mov     si, msg_badsize
         cmp     ax, FATCHK_SIZE
         jne     .chain_error
-        cmp     dword [var_size], 0
-        je      .show_size
-        cmp     dword [var_limit], MAX_IMAGE_SIZE
-        je      .show_size
-        mov     si, msg_ram
-.show_size:
         mov     ax, TVRAM_CHAR_BASE >> RM_SEGMENT_SHIFT
         mov     es, ax
         mov     di, 2 * TVRAM_BPR
@@ -269,7 +250,7 @@ loader_start:
         mov     eax, [var_size]
         call    hex16
         add     di, TVRAM_CELL_BYTES
-        mov     eax, [var_limit]
+        mov     eax, MAX_IMAGE_SIZE
         call    hex16
         jmp     .fat_halt
 .chain_error:
@@ -329,10 +310,7 @@ pm_entry32:
         mov     esp, MEM_BOOT_STACK_TOP
 
         cld
-        mov     ebx, MEM_BOOT_COMPRESSED_BASE
-        cmp     dword [var_size], LOW_IMAGE_SIZE
-        jbe     .verify
-        mov     ecx, ebx
+        mov     ecx, MEM_BOOT_COMPRESSED_BASE
         mov     edx, MEM_1MB + MEM_BOOT_COMPRESSED_BASE
         call    boot_a20_compare
         test    eax, eax
@@ -343,13 +321,11 @@ pm_entry32:
         mov     [var_copied], eax
         cmp     eax, [var_size]
         jb      .resume
-        mov     ebx, LAYOUT_MEM_BOOT_STAGING_BASE
-.verify:
         ;; === VK32 v2 の検査 + LZ4展開 (pm_vk32_boot) ===
         push    dword vk32_img_crc              ;; out_crc
         push    dword VK32_LOAD_MIN             ;; window = 帯の先頭そのもの
         push    dword [var_size]                ;; ファイル長 (ディレクトリの値)
-        push    ebx                            ;; file
+        push    dword LAYOUT_MEM_BOOT_STAGING_BASE  ;; file
         call    pm_vk32_boot
         add     esp, 16
         test    eax, eax
@@ -1006,18 +982,6 @@ hex16:
         ret
 
 ;; >>> FAT_HOST_BEGIN
-;; BL = EXPMMSZ. ECX is the input limit for fat_chain_check.
-fd_limit:
-        mov     ecx, MAX_IMAGE_SIZE
-        cmp     bl, MIN_RAM_UNITS
-        jb      .low
-        cmp     bl, MAX_RAM_UNITS
-        jbe     .done
-.low:
-        mov     ecx, LOW_IMAGE_SIZE
-.done:
-        ret
-
 ;; ============================================================
 ;; FAT12 チェーンの検査と次クラスタ。**32 ビットのレジスタとアドレッシング
 ;; だけ**で書く — ローダは実モード (bits 16、386 の 66h/67h 前置で同じ意味)、
@@ -1048,7 +1012,7 @@ fat12_next32:
         mov     eax, edx
         ret
 
-;; fat_chain_check — EAX = 開始クラスタ、EDX = ファイル長、ESI = FAT の先頭、ECX = 上限
+;; fat_chain_check — EAX = 開始クラスタ、EDX = ファイル長、ESI = FAT の先頭
 ;;   → EAX = FATCHK_*、ECX = 読むクラスタ数 (= ceil(長さ / SECT_SZ))
 ;;   メモリは読むだけ。壊す: なし (EBX EDX ESI は保存)
 fat_chain_check:
@@ -1058,7 +1022,7 @@ fat_chain_check:
         mov     ebp, FATCHK_SIZE
         test    edx, edx
         jz      .out
-        cmp     edx, ecx
+        cmp     edx, MAX_IMAGE_SIZE
         ja      .out
         lea     ecx, [edx + SECT_SZ - 1]
         shr     ecx, SECT_SHIFT
@@ -1153,9 +1117,7 @@ msg_nokernel:   db 'VMKRNL.LZ4 not found!', 0
 msg_diskerr:    db 'Disk Error!', 0
 msg_ok32:       db 'Kernel loaded. Booting...', 0
 msg_badsize:    db 'VMKRNL.LZ4 size/limit: ', 0
-msg_ram:        db 'RAM size/limit: ', 0
-msg_a20:        db 'A20: low limit 508 KiB', 0
-var_limit:      dd 0
+msg_a20:        db 'A20 disabled', 0
 var_copied:     dd 0
 msg_fatshort:   db 'VMKRNL.LZ4: FAT chain ends early', 0
 msg_fatstart:   db 'VMKRNL.LZ4: bad start cluster', 0
@@ -1181,6 +1143,5 @@ m_vk_12:        db 'VK32: entry CRC mismatch', 0
 
 var_cluster:    dw 0
 var_size:       dd 0            ;; VMKRNL.LZ4 の長さ (u32。2 つの dw の隣接に頼らない)
-var_load_seg:   dw 0
 var_left:       dw 0            ;; まだ読むクラスタ数
 vk32_img_crc:   dd 0

@@ -19,7 +19,6 @@ PHYSICAL = {"paging_set_page": 1, "paging_map_range": 2, "paging_map_phys": 1,
 # Identity accesses before the PC-98 enables paging (C5).
 BOOT = {
     ("wr32_low", b"*(volatileu32*)addr=v;"),
-    ("boot_main", b"file_base=(u8*)LOAD_BUF;"),
     ("boot_main", b"rc=vk32_boot(file_base,(u32)file_size,(u8*)VK32_LOAD_MIN,&img_crc);"),
 }
 

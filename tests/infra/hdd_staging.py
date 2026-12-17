@@ -160,7 +160,31 @@ def fd_objects(folder):
     text = source.split('section .text')[0] + '\nbits 32\n'
     for section in ('VK32', 'FAT'):
         text += source.split(f';; >>> {section}_HOST_BEGIN')[1].split(f';; <<< {section}_HOST_END')[0]
-    text += '\nglobal fd_limit, fat_chain_check, fd_copy_window, pm_vk32_boot\n'
+    # Keep the PM path after segment/stack setup through the VK32 call.
+    # Return to the host for the next RM window or after decoding.
+    entry = source.split('pm_entry32:', 1)[1].split('mov     esp, MEM_BOOT_STACK_TOP', 1)[1]
+    text += """
+global fat_chain_check, pm_entry32
+extern var_size, var_copied, vk32_img_crc, vk32_input
+pm_entry32:
+        push    esi
+        push    edi
+""" + entry.split('add     esp, 16', 1)[0] + """
+        add     esp, 16
+        jmp     .done
+.resume:
+        mov     eax, 1
+        jmp     .done
+.a20_error:
+        mov     eax, 2
+.done:
+        pop     edi
+        pop     esi
+        ret
+"""
+    text = text.replace('pm_vk32_boot:', """pm_vk32_boot:
+        mov     eax, [esp+4]
+        mov     [vk32_input], eax""", 1)
     asm = folder / 'fd.asm'
     asm.write_text(text)
     subprocess.run(['cpp', '-P', '-traditional-cpp', '-imacros', 'build/out/memmap_layout.h',
@@ -199,8 +223,9 @@ def verify(config):
     bps, spc = struct.unpack_from('<HB', fd.read_bytes(), 11)
     cluster = bps * spc
     budget = kernel_budget(len(image), free, cluster)
-    old = 508 * 1024
-    public = read_max_image_size('boot/boot_defs.h')
+    public = 638 * 1024  # docs/02_memory.md §2-1
+    if read_max_image_size('boot/boot_defs.h') != public:
+        raise Failure('PC-98 public image limit')
     symbols = subprocess.check_output(['nm', 'boot/loader_hdd.elf'], text=True)
     limit = next(int(line.split()[0], 16) for line in symbols.splitlines()
                  if line.endswith(' hdd_image_limit'))
@@ -209,7 +234,7 @@ def verify(config):
     for contents, sector in ((files, 1024), (files144, 512)):
         length = len(contents['/LOADER.BIN'])
         if not 0 < (length + sector - 1) // sector * sector <= 0x10000 - 0x8000:
-            raise Failure('FD loader overlaps low image window')
+            raise Failure('FD loader overlaps FD transfer window')
     with tempfile.TemporaryDirectory() as temp:
         folder = Path(temp)
         from gen_memmap import Macros, read_defines
@@ -249,18 +274,17 @@ def verify(config):
                             '-Isys/platform/pc98', '-include', 'build/out/memmap_layout.h',
                             'tests/support/fixtures/hdd_staging/loader.c', 'boot/ext2_mini.c',
                             *kernel_objects, 'boot/lz4_mini.c', 'boot/vk32_boot.c', 'sys/fs/pc98pt.c', helper,
-                            '-Wl,--wrap=boot_ram_units,--section-start=.low=0x10000',
+                            '-Wl,--section-start=.window=0x10000',
                             '-Wl,--section-start=.output=0x100000,--section-start=.high=0x500000',
                             f'-Wl,--defsym=hdd_image_limit={limit}', fd_obj,
                             f'-DFD_SECTOR_SHIFT={shift}', '-o', exe], check=True)
-        cases = [(end + delta, 0x28, '') for end in dict.fromkeys((old, 9 * 65536, limit, public))
-                 for delta in (-1, 0, 1)]
-        cases += [(old+1, ram, '') for ram in (0x27, 0x29, 0xff)]
-        cases += [(public+1, 0x27, ''), (old, 0x27, ''), *((old+1, 0x28, fault) for fault in
-                                    ('short', 'crc', 'range', 'entry-crc', 'alias', 'reclose'))]
-        cases.insert(0, (len(image), 0x28, 'product'))
+        cases = [(511, ''), (1000, ''), (len(image), 'product')]
+        cases += [(end + delta, '') for end in dict.fromkeys((65536, 508 * 1024, 9 * 65536, limit, public))
+                  for delta in (-1, 0, 1)]
+        cases += [(size, fault) for size in (1000, 529 * 1024)
+                  for fault in ('short', 'crc', 'range', 'entry-crc', 'alias', 'reclose')]
         reference_pages = None
-        for size, ram, fault in cases:
+        for size, fault in cases:
             if fault == 'product':
                 data = image
                 header, = struct.unpack_from('<I', image, 4)
@@ -269,35 +293,37 @@ def verify(config):
                 data, crc = padded(image if len(image) <= size else fixture, size, fault)
             disk = disk_image(data, fault == 'short')
             rc, copied, selected, close = 0, size, 0, 0
-            if size > old and not 0x28 <= ram <= 0x70:
-                rc, copied, selected = -6, 0, old
-            elif size > limit:
+            if size > limit:
                 rc, copied, selected = -6, 0, limit
             elif fault in ('alias', 'reclose'):
                 close = 1 if fault == 'alias' else (size+1023)//1024
-                rc, copied, selected = -6, (close-1)*1024, old
+                rc, copied, selected = -6, (close-1)*1024, limit
             elif fault == 'short':
                 rc, copied = -3, ((size-1)//1024)*1024
             elif fault in ('crc', 'range', 'entry-crc'):
                 rc = -5
-            message = {0: 0, -3: 4}.get(rc)
+            message = {0: 0, -3: 3}.get(rc)
             if rc == -6:
-                message = 1 if selected == limit else 3 if close else 2
+                message = 2 if close else 1
             if rc == -5:
-                message = {'crc': 5, 'range': 6, 'entry-crc': 7}[fault]
-            params = struct.pack('<9I', len(disk), size, crc, ram, close, copied,
+                message = {'crc': 4, 'range': 5, 'entry-crc': 6}[fault]
+            params = struct.pack('<8I', len(disk), size, crc, close, copied,
                                  rc & 0xffffffff, selected, message)
             for exe in executables:
                 result = subprocess.run(['qemu-i386', exe], input=params+disk, capture_output=True, timeout=30)
+                if result.returncode == 25:
+                    raise Failure(f'FD VK32 input outside staging: {exe.name} {size=}')
+                if result.returncode == 26:
+                    raise Failure(f'HDD RAM gate rejected valid image at 0x401=0x78: {size=}')
                 if result.returncode:
-                    raise Failure(f'HDD boundary or copy: {exe.name} {size=} {ram=} {fault=} rc={result.returncode}')
+                    raise Failure(f'HDD boundary or copy: {exe.name} {size=} {fault=} rc={result.returncode}')
                 if not rc:
                     pages, = struct.unpack('<I', result.stdout)
                     if reference_pages is None:
                         reference_pages = pages
                     if pages != reference_pages:
                         raise Failure(f'free page count differs: {size=} {pages=} {reference_pages=}')
-        print(f'{reference_pages=} at 12 MiB; {len(cases)} HDD and FD (2HD, 144) cases passed, {old=} {budget=} {free=}')
+        print(f'{reference_pages=} at 12 MiB; {len(cases)} HDD and FD (2HD, 144) cases passed, {budget=} {free=}')
 
 
 if __name__ == '__main__':

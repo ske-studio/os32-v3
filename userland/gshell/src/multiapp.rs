@@ -1163,15 +1163,21 @@ fn drain_top_level() -> bool {
         mm.abort_clear_req = false;
         // op_wait could only query as the application owner (ERR_INVAL).
         // Resolve again as WM before clearing the request or resuming anyone.
-        let culprit = stop_culprit();
-        let target = if culprit != 0 { culprit } else { mm.abort_kill_target };
+        let priority = stop_priority();
+        let target = if priority != 0 { priority } else { mm.abort_kill_target };
         mm.abort_kill_target = 0;
         unsafe {
             (os32api::api().exec_abort_clear)();
         }
         if target >= APP_ID_MIN && target <= APP_ID_MAX {
-            if kill_for_request(target) >= 0 {
+            let rc = kill_for_request(target);
+            if rc >= 0 {
                 forget(target);
+            } else if rc == crate::ffi::OS32_ERR_BUSY || app_state(target) != APP_STATE_FREE {
+                // 取消後も STOP park の張本人は再開まで引ける。次の周も優先先を
+                // 引き直し、優先先がなければ予約した宛先で再試行する。
+                m().abort_kill_target = target;
+                m().abort_clear_req = true;
             }
             return true;
         }
@@ -1284,7 +1290,7 @@ pub fn abort_targets_current(st: &GuiState, cur: i32) -> bool {
     f == 0 || f == cur
 }
 
-/// CTRL+STOP の宛先 (0 = 宛先なし)。STOP park の張本人は連鎖を辿らず返す。
+/// CTRL+STOP の宛先 (0 = 宛先なし)。全画面でないときは STOP park の張本人を優先する。
 ///
 /// 頭は**フォーカス窓のアプリ** (契約 T6)。**全画面 GFX 中だけは画面の
 /// 所有者** (票 T8 D4d) — 画面を持っているプログラムは窓を持たないので、
@@ -1294,12 +1300,11 @@ pub fn abort_targets_current(st: &GuiState, cur: i32) -> bool {
 /// 端末 → `sh` → 子 と積み上がっているとき、頭 (端末) を畳むと `sh` と子が
 /// 孤児になる。畳むのは末尾 1 本で、`sh` はその `DONE` を受けて `sh> ` に戻る。
 pub fn abort_target(st: &GuiState) -> i32 {
-    let culprit = stop_culprit();
-    if culprit != 0 {
-        return culprit;
+    let priority = stop_priority();
+    if priority != 0 {
+        return priority;
     }
-    let owner = crate::fullscreen::owner();
-    let head = if owner != 0 { owner } else { st.front_owner() };
+    let head = st.front_owner();
     if head == 0 {
         return 0;
     }
@@ -1307,7 +1312,12 @@ pub fn abort_target(st: &GuiState) -> i32 {
 }
 
 /// owner 1 以外 (op_wait 内) の ERR_INVAL は宛先として使わない。
-fn stop_culprit() -> i32 {
+fn stop_priority() -> i32 {
+    // 背面の窓が STOP で park しても、取り消しで起こし、畳むのは全画面の末尾だけ。
+    let owner = crate::fullscreen::owner();
+    if owner != 0 {
+        return chain_tail(owner);
+    }
     let id = unsafe { (os32api::api().exec_stop_culprit)() };
     if id >= APP_ID_MIN && id <= APP_ID_MAX { id } else { 0 }
 }

@@ -322,10 +322,10 @@ static int sh_is_cui_only(int argc, char **argv)
 }
 #endif
 
-/* 子が戻ったあとの 1 行 (従来の文言をそのまま保つ)。
- *   with_notfound = 1 … 2a (パス直指定)。見つからなければ "not found" を出す。
- * `[Process crashed]` は **fault のときだけ** — CTRL+STOP で畳んだ場合は
- * 種別が ABORTED なので、落ちたと言わない。 */
+/* 子が戻ったあとの表示。
+ * EXITED で EXEC_SUCCESS なら改行のみ、FAULT と ABORTED は "[Process crashed]"。
+ * NOT_FOUND は with_notfound = 1 (2a、パス直指定) のときだけ "名前: not found"。
+ * それ以外は何も出さない。 */
 static void run_cmd_report(int kind, int code, const char *name, int with_notfound)
 {
     if (kind == EXEC_KIND_EXITED && code == EXEC_SUCCESS) {

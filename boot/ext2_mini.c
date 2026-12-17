@@ -214,7 +214,7 @@ int ext2m_read_file(u32 ino, u8 **buf, u32 *length)
     u32 *blocks;
     u32 fblk;
     u32 remain;
-    u8 *base = *buf;
+    u8 *base = (u8 *)P2V_BOOT(MEM_BOOT_STAGING_BASE);
     u8 *dst;
     int i;
 
@@ -223,16 +223,6 @@ int ext2m_read_file(u32 ino, u8 **buf, u32 *length)
     blocks    = (u32 *)&inode_raw[EXT2_INODE_BLOCKS_OFF]; /* i_block */
 
     *length = file_size;
-    if (file_size > LOW_IMAGE_SIZE) {
-        /* Direct BIOS boot with continuous extended RAM below the PC-98
-         * system window. EXPMMSZ counts 128 KiB units above 1 MiB. */
-        unsigned units = boot_ram_units();
-        unsigned minimum = (LAYOUT_MEM_BOOT_STAGING_BASE + LAYOUT_MEM_BOOT_STAGING_SIZE
-                            - VK32_LOAD_MIN) / (BIOS_MEM_UNIT_KIB * KIB);
-        unsigned maximum = (MEM_SYSTEM_SPACE_BASE - MEM_1MB) / (BIOS_MEM_UNIT_KIB * KIB);
-        if (units < minimum || units > maximum) return EXT2M_ERR_RAM;
-        base = (u8 *)P2V_BOOT(MEM_BOOT_STAGING_BASE);
-    }
     if (file_size > hdd_image_capacity(LAYOUT_MEM_BOOT_STAGING_SIZE))
         return EXT2M_ERR_TOO_BIG;
     dst = base;
@@ -245,7 +235,7 @@ int ext2m_read_file(u32 ino, u8 **buf, u32 *length)
         if (pblk == 0) break;
         read_block(pblk, blk_buf);
 
-        if (file_size > LOW_IMAGE_SIZE && !boot_a20_ready()) return EXT2M_ERR_A20;
+        if (!boot_a20_ready()) return EXT2M_ERR_A20;
         for (i = 0; i < (int)copy_len; i++)
             dst[i] = blk_buf[i];
 

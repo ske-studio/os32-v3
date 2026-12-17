@@ -442,6 +442,9 @@ fn op_wait(st: &mut GuiState, owner: i32, slot_no: usize, arg: u32) -> i32 {
                  * 本人が負っている要求を降ろし、宛先を畳む。 */
                 multiapp::redirect_abort(st, owner);
             }
+            /* 同じ周で期限や wake が成立しても、syscall 出口で本人が
+             * abort_req を受ける前に maybe_park で WM に予約を渡す。 */
+            continue;
         }
         if wake_ready(st, owner, slot_no) || crate::window_bind::wake_pending(st, owner) {
             break;

@@ -562,7 +562,7 @@ expect = "物理引数と恒等番地の直接キャストを変換口に限定�
 limits = "選択済み C の同一式。独立アセンブリと整数の代入をまたぐ追跡は対象外"
 gates = ["push", "main"]
 mutations = [{ id = "raw_opna_state", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna.c", old = "fm->state = P2V(fm->state_phys);", new = "fm->state = (void *)fm->state_phys;", fail = "soft_opna_open: raw physical cast" },
- { id = "boot_extra_cast", config = "pc98", when = "after_build", replace = "boot/boot_main.c", old = "file_base = (u8 *)LOAD_BUF;", new = "file_base = (u8 *)LOAD_BUF;\n    file_base = (u8 *)(LOAD_BUF + 1);", fail = "boot_main: raw physical cast" },
+ { id = "boot_extra_cast", config = "pc98", when = "after_build", replace = "boot/boot_main.c", old = "u8 *file_base;", new = "u8 *file_base;\n    file_base = (u8 *)(LOAD_BUF + 1);", fail = "boot_main: raw physical cast" },
  { id = "raw_page_directory", config = "link-sh", when = "after_build", replace = "sys/kern/mm/paging.c", old = "pd = P2V(as->pd_phys);", new = "pd = (u32 *)as->pd_phys;", fail = "paging_as_audit: raw physical cast" },
  { id = "raw_page_table", config = "pc98", when = "after_build", replace = "sys/kern/mm/paging_boot.inc", old = "page_directory[i] = V2P(page_tables[i]) | PAGE_RW;", new = "page_directory[i] = (u32)page_tables[i] | PAGE_RW;", fail = "paging_init: raw physical cast" },
  { id = "user_address_as_phys", config = "pc98", when = "after_build", replace = "sys/kern/mm/paging_addrspace.inc", old = "return V2P(page_directory);", new = "return V2P((void *)MEM_EXEC_LOAD_ADDR);", fail = "V2P on USER or lease address" }]
@@ -3751,10 +3751,11 @@ sources = ["sys/platform/pc98/video/splash_raster_run.c", "sys/platform/pc98/vid
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "固定・動的画像とも各フレームの開始前に他サービスが1回進み、動的画像は協調後の取消・延長と残時間を反映し、描画完了・取消後のパレットとテキストが復元される"
+expect = "固定・動的画像とも各フレームの開始前に他サービスが1回進み、動的画像は協調後の取消・延長と残時間を反映し、描画完了・取消後のパレットとテキストが復元される。PC98Row は色を戻して最大3回再試行し、同期期限切れは即IO"
 limits = "GDC の VSYNC・HBLANK と時刻は fixture。実 player の全パレット OUT と行1の色変更を照合。実機の走査線タイミングは対象外"
 gates = ["push", "main"]
 mutations = [
+    { id = "no_raster_retry", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/splash_raster.c", old = "#define RASTER_RETRIES 3u", new = "#define RASTER_RETRIES 0u", fail = "OSRI frame probe 8" },
     { id = "wrong_row_color", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/splash_raster_plan.c", old = "r->value[r->count++] = (rgb >> 4) & GFX_PALETTE_COMPONENT_MASK;", new = "r->value[r->count++] = 0;", fail = "OSRI frame probe 2" },
     { id = "skip_fixed", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pc98_osri.c", old = "idle_work_run();\n            if (pc98_splash_raster_frame", new = "if (pc98_splash_raster_frame", fail = "OSRI frame probe" },
     { id = "skip_dynamic", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pc98_osri.c", old = "idle_work_run();\n            if (pc98_osri_poll", new = "if (pc98_osri_poll", fail = "OSRI frame probe" },
@@ -5572,7 +5573,7 @@ sources = ["make:images/os32_boot.d88", "make:images/os32_boot144.img", "boot/bo
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "両 FD の HDD 第二段が 1〜8192 B で実体と一致。2HD 予算・公開上限とリンク値、生成・導入・HDD・両 FD の上限と 64 KiB 窓の前後でのコピー長、展開とエラーを照合"
+expect = "両 FD の HDD 第二段が 1〜8192 B で実体と一致。2HD 予算・公開上限とリンク値、生成・導入・HDD・両 FD の上限、511 B からの FD の VK32 入力番地、集積域へのコピー長と A20 検査、展開とエラーを照合"
 limits = "BIOS と I/O ポートは模擬。FD のモード切替とシェル到達は起動試験で確認"
 gates = ["push", "main"]
 weekly_only = ["pc98"]
@@ -5581,8 +5582,11 @@ mutations = [
     { id = "hdd_stage2_fd144", config = "pc98", when = "after_build", replace = "tests/infra/hdd_staging.py", old = "('1.44 MB', files144)", new = "('1.44 MB', {**files144, '/SYS/LOADER_H.BIN': bytes(len(loader))})", fail = "rescue FD stage 2 length or contents: 1.44 MB" },
     { id = "hdd_stage2_mismatch", config = "pc98", when = "after_build", append = "boot/loader_hdd.bin", fail = "rescue FD stage 2 length or contents" },
     { id = "hdd_fd_reserve", config = "pc98", when = "after_build", replace = "tools/mkfat12.py", old = "free + (occupied - reserve) * cluster_bytes", new = "free + occupied * cluster_bytes", fail = "linked 2HD budget" },
-    { id = "fd_limit_equal", config = "pc98", when = "after_build", replace = "boot/loader_fat_new.asm", old = "cmp     edx, ecx\n        ja      .out", new = "cmp     edx, ecx\n        jae     .out", fail = "rc=21" },
+    { id = "fd_limit_equal", config = "pc98", when = "after_build", replace = "boot/loader_fat_new.asm", old = "cmp     edx, MAX_IMAGE_SIZE\n        ja      .out", new = "cmp     edx, MAX_IMAGE_SIZE\n        jae     .out", fail = "rc=21" },
     { id = "fd_window_tail", config = "pc98", when = "after_build", replace = "boot/loader_fat_new.asm", old = "add     eax, ecx\n        cld\n        rep     movsb", new = "add     eax, ecx\n        add     ecx, 511\n        and     ecx, -512\n        cld\n        rep     movsb", fail = "rc=22" },
+    { id = "fd_small_low", config = "pc98", when = "after_build", replace = "boot/loader_fat_new.asm", old = "push    dword LAYOUT_MEM_BOOT_STAGING_BASE  ;; file", new = "mov eax, LAYOUT_MEM_BOOT_STAGING_BASE\n        cmp dword [var_size], 512\n        jae .use_file\n        mov eax, MEM_BOOT_COMPRESSED_BASE\n.use_file:\n        push eax", fail = "FD VK32 input outside staging" },
+    { id = "hdd_small_low", config = "pc98", when = "after_build", replace = "boot/ext2_mini.c", old = "dst = base;", new = "if (file_size <= 508 * KIB) base = (u8 *)LOAD_BUF; dst = base;", fail = "rc=4" },
+    { id = "hdd_ram_gate", config = "pc98", when = "after_build", replace = "boot/ext2_mini.c", old = "dst = base;", new = "extern u8 bios_read_401(void); if (bios_read_401() > 0x70) return -4; dst = base;", fail = "HDD RAM gate rejected valid image at 0x401=0x78" },
     { id = "hdd_budget_equal", config = "pc98", when = "after_build", replace = "boot/ext2_mini.c", old = "file_size > hdd_image_capacity(LAYOUT_MEM_BOOT_STAGING_SIZE)", new = "file_size >= hdd_image_capacity(LAYOUT_MEM_BOOT_STAGING_SIZE)", fail = "HDD boundary or copy" },
     { id = "hdd_copy_sector_slack", config = "pc98", when = "after_build", replace = "boot/ext2_mini.c", old = "i < (int)copy_len", new = "i < EXT2_BLOCK_SIZE", fail = "HDD boundary or copy" }]
 
@@ -16169,10 +16173,14 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "同じ a/ag で全面 PAINT、失効で解除し park と WAIT を起こす。27 後は眠り、窓だけの子の終了は他窓に影響しない。全画面中は PAINT と転送を保留し、取消・未取得終了・実復元で再配送、旧 PAINT と Configure 位置、再確定画素を照合。"
-limits = "実 handler と復帰処理。機器周回・起動種別・GX は代替し、画素は標本点で照合。"
+expect = "同じ a/ag で全面 PAINT、失効で解除し park と WAIT を起こす。27 後は眠り、窓だけの子の終了は他窓に影響しない。全画面中は PAINT と転送を保留し、取消・未取得終了・実復元で再配送、旧 PAINT と Configure 位置、再確定画素を照合。窓の WAIT 期限と STOP が重なる場合も、窓が STOP park した場合も全画面の子だけを終了。kill 失敗時は BUSY か生存中なら再試行し、FREE で INVAL なら次の周に窓を起こす。復元後に窓がキーを受信。"
+limits = "実 handler と復帰処理。STOP の park と syscall 出口は模擬。機器周回・起動種別・GX は代替し、画素は標本点で照合。"
 gates = ["push", "main"]
 mutations = [
+  { id = "resume_stop_window", config = "pc98", when = "after_build", replace = "userland/gshell/src/multiapp.rs", old = "return chain_tail(owner);", new = "let id = unsafe { (os32api::api().exec_stop_culprit)() }; return if id > 0 { id } else { chain_tail(owner) };", fail = "WM wire failed rc=55" },
+  { id = "resume_stop_free", config = "pc98", when = "after_build", replace = "userland/gshell/src/multiapp.rs", old = "else if rc == crate::ffi::OS32_ERR_BUSY || app_state(target) != APP_STATE_FREE {", new = "else {", fail = "WM wire failed rc=61" },
+  { id = "resume_stop_retry", config = "powermac", when = "after_build", replace = "userland/gshell/src/multiapp.rs", old = "m().abort_kill_target = target;\n                m().abort_clear_req = true;", new = "// drop reservation", fail = "WM wire failed rc=57" },
+  { id = "resume_stop_deadline", config = "powermac", when = "after_build", replace = "userland/gshell/src/handler.rs", old = "            continue;\n        }\n        if wake_ready(st, owner, slot_no)", new = "        }\n        if wake_ready(st, owner, slot_no)", fail = "WM wire failed rc=54" },
   { id = "resume_poll", config = "pc98", when = "after_build", replace = "userland/gshell/src/handler.rs", old = "if !crate::fullscreen::active() { emit_paints(st, owner, slot_no); }", new = "emit_paints(st, owner, slot_no);", fail = "WM wire failed rc=28" },
   { id = "resume_wait_paint", config = "powermac", when = "after_build", replace = "userland/gshell/src/handler.rs", old = "!crate::fullscreen::active() && damage::has_deliverable_paint", new = "damage::has_deliverable_paint", fail = "WM wire failed rc=27" },
   { id = "resume_derived_paint", config = "pc98", when = "after_build", replace = "userland/gshell/src/multiapp.rs", old = "!crate::fullscreen::active() && damage::has_deliverable_paint", new = "damage::has_deliverable_paint", fail = "WM wire failed rc=26" },

@@ -14,6 +14,8 @@ static struct PlV2Plan plan;
 static u16 saved_text[OSRI_TEXT_CELLS];
 static unsigned frames, serviced, bad, cleared, presented;
 static unsigned sample, writes, row_writes, selected;
+static int legacy;
+static unsigned drops, phase, red, timeout_phase;
 static u8 palette[OSRI_COLORS];
 
 void *kmalloc(u32 bytes) { return bytes == sizeof plan ? (void *)&plan : saved_text; }
@@ -54,6 +56,24 @@ static void service(void)
 unsigned osri_status(unsigned port)
 {
     if (port != GDC_GFX_STAT) __builtin_trap();
+    if (legacy) {
+        if (phase == timeout_phase) sample += SPLASH_RASTER_SYNC_TIMEOUT_US + 1;
+        switch (phase++) {
+        case 0:
+            if (red) ++bad; /* Restored before waiting for the next rise. */
+            ++frames;
+            return 0;
+        case 1: return GDC_STAT_VSYNC;
+        case 2:
+            if (red != 7) ++bad;
+            if (frames > drops) return GDC_STAT_VSYNC;
+            phase = 0;
+            return 0;
+        case 3: return 0;
+        case 4: return GDC_STAT_VSYNC;
+        default: __builtin_trap();
+        }
+    }
     unsigned length = image.count ? 5 + 2 * SPLASH_RASTER_VISIBLE_LINES : 2;
     unsigned phase = sample++ % length;
     if (!phase) {
@@ -67,6 +87,11 @@ unsigned osri_status(unsigned port)
 
 void osri_out(unsigned port, unsigned value)
 {
+    if (legacy) {
+        if (port == PAL_IDX_PORT) selected = value;
+        if (port == PAL_R_PORT && selected == 4) red = value;
+        return;
+    }
     if (port == GDC_ACCESS_PAGE) return;
     unsigned pos = writes++ % (image.count ? 68 : 64);
     if (pos < 64) {
@@ -110,6 +135,30 @@ int probe(void)
         if (frames != (boundary == EXTEND ? 1u : 0u) || bad ||
             rc != (boundary == EMPTY ? OS32_ERR_AGAIN : GFX_OSRI_SHOW_CANCELLED))
             return 3 + boundary;
+    }
+    /* Use the player's own state, bypassing the viewer's wrapped state.
+     * Disable IRQs just for lookup to skip initial mode measurement. */
+    extern struct SplashRaster *__real_pc98_splash_raster_state(void);
+    input_test_irq = 1;
+    struct SplashRaster *s = __real_pc98_splash_raster_state();
+    input_test_irq = 0;
+    *s = (struct SplashRaster){.checked = 1, .dynamic_ok = 1, .high_us = 40,
+        .line_num_us = 40, .line_den = 1};
+    legacy = 1;
+    const PC98Row row = {.line = 0, .index = 4, .r = 7};
+    const u32 rgb[16] = {0};
+    timeout_phase = 5;
+    for (drops = 0; drops <= 4; ++drops) {
+        frames = phase = sample = 0;
+        int rc = pc98_raster_play(&row, 1, rgb);
+        if (rc != (drops == 4 ? OS32_ERR_IO : 0) || bad || red ||
+            frames != (drops == 4 ? 4 : drops + 1)) return 8;
+    }
+    drops = 0;
+    for (timeout_phase = 1; timeout_phase <= 4; timeout_phase += 3) {
+        frames = phase = sample = 0;
+        if (pc98_raster_play(&row, 1, rgb) != OS32_ERR_IO ||
+            frames != 1 || red || bad) return 9;
     }
     return 0;
 }

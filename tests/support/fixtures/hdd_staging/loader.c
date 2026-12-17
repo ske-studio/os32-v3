@@ -1,4 +1,4 @@
-/* Boot C runs with its normal low, staging, and output addresses. Redirect
+/* Boot C runs with its normal window, staging, and output addresses. Redirect
  * the bootinfo page (below the Linux minimum mapping) to an ordinary array. */
 #include "boot/boot_defs.h"
 static u32 info[64];
@@ -9,12 +9,12 @@ u32 handoff_free_pages(void);
 #undef KIB
 #include "platform_memory.h"
 
-static u8 low[LOW_IMAGE_SIZE + 1] __attribute__((section(".low")));
+static u8 window[65536] __attribute__((section(".window")));
 static u8 high[LAYOUT_MEM_BOOT_STAGING_SIZE + 1] __attribute__((section(".high")));
 static u8 output[VK32_LOAD_END - VK32_LOAD_MIN] __attribute__((section(".output")));
 static u8 disk[2 * 1024 * 1024];
 static struct {
-    u32 disk_bytes, size, crc, ram, close_at, copy_bytes, expected_rc, limit, message;
+    u32 disk_bytes, size, crc, close_at, copy_bytes, expected_rc, limit, message;
 } scenario;
 enum { UNWRITTEN = 0xcc };
 static u32 probes, error_length, error_limit;
@@ -41,23 +41,22 @@ void boot_read_sector_asm(u32 sector, u8 *dst)
     if (sector >= scenario.disk_bytes / 512) stop(11);
     for (int i = 0; i < 512; ++i) dst[i] = disk[sector * 512 + i];
 }
-unsigned __wrap_boot_ram_units(void) { return scenario.ram; }
 
 int boot_a20_ready(void)
 {
-    u8 *peer = ++probes == scenario.close_at ? low : output + LOAD_BUF;
-    u8 *probe = low;
-    u8 saved = *low;
+    u8 *peer = ++probes == scenario.close_at ? window : output + LOAD_BUF;
+    u8 *probe = window;
+    u8 saved = *window;
     int ready;
     __asm__ volatile ("call boot_a20_compare" : "=a"(ready), "+c"(probe), "+d"(peer)
                       : : "memory", "cc");
-    if (*low != saved || output[LOAD_BUF] != 0) stop(12);
+    if (*window != saved || output[LOAD_BUF] != 0) stop(12);
     return ready;
 }
 static unsigned diagnostic;
 void boot_print_asm(u32 row, const char *s)
 {
-    static const char *const names[] = {"size", "RAM", "A20", "File read FAIL!",
+    static const char *const names[] = {"size", "A20", "File read FAIL!",
         "VK32: image CRC mismatch", "VK32: load address out of range", "VK32: entry CRC mismatch"};
     (void)row;
     for (unsigned i = 0; i < sizeof(names)/sizeof(names[0]); i++) {
@@ -72,9 +71,11 @@ void boot_size_error(u32 length, u32 limit)
     error_limit = limit;
 }
 
-/* Same image and RAM declaration as the HDD run. Exercise the actual
+/* Same image as the HDD run. Exercise the actual
  * FD chain check, PM window copy and VK32 decoder for each sector size. */
-extern int pm_vk32_boot(const u8 *, u32, u8 *, u32 *);
+extern int pm_entry32(void);
+u32 var_size, var_copied, vk32_img_crc;
+const u8 *vk32_input;
 static u8 fat[4608];
 static void check_fd(unsigned shift)
 {
@@ -88,13 +89,13 @@ static void check_fd(unsigned shift)
         fat[offset + 1] |= next >> 8;
     }
     u32 result, count;
-    for (int broken = 0; broken <= 1; ++broken) {
+    for (int broken = 0; broken <= (sectors > 1); ++broken) {
         if (broken) fat[3] = fat[4] = 0xff;
-        __asm__ volatile ("call fd_limit; call fat_chain_check"
+        __asm__ volatile ("call fat_chain_check"
                           : "=a"(result), "=c"(count)
-                          : "a"(2), "b"(scenario.ram), "d"(size), "S"(fat)
+                          : "a"(2), "d"(size), "S"(fat)
                           : "memory", "cc");
-        if (size > MAX_IMAGE_SIZE || scenario.message == 2) {
+        if (size > MAX_IMAGE_SIZE) {
             if (result != 1) stop(20);
             return;
         }
@@ -102,28 +103,32 @@ static void check_fd(unsigned shift)
     }
     if (scenario.close_at || scenario.expected_rc == (u32)-3) return;
     u8 *image = disk + 2 * 512 + 16 * 1024;
-    u8 *input = size > LOW_IMAGE_SIZE ? high : low;
-    if (input == low) {
-        for (u32 i = 0; i < size; ++i) low[i] = image[i];
-    } else {
-        u32 pos = 0;
-        while (pos < size) {
-            u32 n = size - pos;
-            if (n > 65536) n = 65536;
-            for (u32 i = 0; i < 65536; ++i) low[i] = i < n ? image[pos+i] : 0;
-            u32 end = pos + n;
-            __asm__ volatile ("call fd_copy_window" : "+a"(pos) : "d"(size)
-                              : "esi", "edi", "ecx", "memory", "cc");
-            if (pos != end || high[end] != UNWRITTEN) stop(22);
-        }
+    var_size = size;
+    int rc;
+    for (u32 pos = 0; pos < size; ) {
+        u32 n = size - pos;
+        if (n > sizeof(window)) n = sizeof(window);
+        for (u32 i = 0; i < sizeof(window); ++i) window[i] = i < n ? image[pos+i] : 0;
+        rc = pm_entry32();
+        pos += n;
+        if (vk32_input && vk32_input != high) stop(25);
+        if (var_copied != pos || high[pos] != UNWRITTEN) stop(22);
+        if (pos < size && (rc != 1 || vk32_input)) stop(24);
     }
-    for (u32 i = 0; i < size; ++i) if (input[i] != image[i]) stop(23);
-    u32 crc = 0;
-    int rc = pm_vk32_boot(input, size, output, &crc);
-    int expected = scenario.message == 5 ? VK32_ERR_FILE_CRC :
-                   scenario.message == 6 ? VK32_ERR_DST :
-                   scenario.message == 7 ? VK32_ERR_ENTRY_CRC : 0;
-    if (rc != expected || (!rc && crc != scenario.crc)) stop(24);
+    if (vk32_input != high) stop(25);
+    for (u32 i = 0; i < size; ++i) if (high[i] != image[i]) stop(23);
+    int expected = scenario.message == 4 ? VK32_ERR_FILE_CRC :
+                   scenario.message == 5 ? VK32_ERR_DST :
+                   scenario.message == 6 ? VK32_ERR_ENTRY_CRC : 0;
+    if (rc != expected || (!rc && vk32_img_crc != scenario.crc)) stop(24);
+}
+
+/* The RAM gate mutation reads the BIOS byte through this host substitute. */
+static int ram_checked;
+u8 bios_read_401(void)
+{
+    ram_checked = 1;
+    return 0x78;
 }
 
 void _start(void)
@@ -131,26 +136,23 @@ void _start(void)
     read_exact(&scenario, sizeof(scenario));
     if (scenario.disk_bytes > sizeof(disk)) stop(13);
     read_exact(disk, scenario.disk_bytes);
-    for (u32 i = 0; i < sizeof(low); i++) low[i] = UNWRITTEN;
+    for (u32 i = 0; i < sizeof(window); i++) window[i] = UNWRITTEN;
     for (u32 i = 0; i < sizeof(high); i++) high[i] = UNWRITTEN;
     int rc = boot_main();
+    if (!scenario.expected_rc && ram_checked && rc == BOOT_ERR_READ) stop(26);
     if (rc != (int)scenario.expected_rc || diagnostic != scenario.message) stop(1);
     if (scenario.limit && (error_length != scenario.size || error_limit != scenario.limit)) stop(2);
     if (platform_boot_staging_in_use()) stop(3);
-    u8 *dest = scenario.size > LOW_IMAGE_SIZE ? high : low;
-    u8 *other = dest == high ? low : high;
-    u32 used_capacity = dest == high ? sizeof(high) : sizeof(low);
-    u32 unused_capacity = dest == high ? sizeof(low) : sizeof(high);
-    for (u32 i = scenario.copy_bytes; i < used_capacity; i++)
-        if (dest[i] != UNWRITTEN) stop(4);
-    for (u32 i = 0; i < unused_capacity; i++)
-        if (other[i] != UNWRITTEN) stop(4);
+    for (u32 i = scenario.copy_bytes; i < sizeof(high); i++)
+        if (high[i] != UNWRITTEN) stop(4);
+    for (u32 i = 0; i < sizeof(window); i++)
+        if (window[i] != UNWRITTEN) stop(4);
     for (u32 i = 0; i < scenario.copy_bytes; i++)
-        if (dest[i] != disk[2 * 512 + 16 * 1024 + i]) stop(5);
+        if (high[i] != disk[2 * 512 + 16 * 1024 + i]) stop(5);
     if (rc) {
         /* The entry CRC is checked after decode. All other tested errors
          * precede the first write to the output window. */
-        u32 written = diagnostic == 7 ? *(u32 *)(dest + VK32_COMMON_SIZE + VK32_ENTRY_OFF_RAW_SIZE) : 0;
+        u32 written = diagnostic == 6 ? *(u32 *)(high + VK32_COMMON_SIZE + VK32_ENTRY_OFF_RAW_SIZE) : 0;
         for (u32 i = written; i < sizeof(output); i++) if (output[i]) stop(6);
         if (info[BI_OFF_IMG_CHECK/4]) stop(7);
     } else if (info[BI_OFF_IMG_SIZE/4] != scenario.size ||
