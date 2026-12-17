@@ -21,9 +21,12 @@
 - 設計・レビュー・文書は出せるだけ並べてよい (ユーザー 2026-12-16)。
 
 ## 5. 候補と受入 (ROLES §4-2、スキル os32-land・os32-emu-remote)
-- 束ねる → `python3 -B -m tools.ci.config_sources --check` (古ければ作り直す) → docs_* と lint → 両機種の make all → push。
-- pc98emu へ: 毎回の項目と、**候補が触った週次専用の行だけ** (`touched_checks.py --base <main> --weekly-rows`)。
-- push と同時に pc98emu で対象の週次専用行を開始し、配布物が取れ次第、起動とゲスト項目を始める。CI 完了後に同じ run の最新 attempt の VERIFIED (計画のジョブと collect の成功) を確認し、受入の記録を揃えて land_gate を回す。CI 失敗時は受入結果を破棄して候補を組み直す。
+- 束ねる → `python3 -B -m tools.ci.config_sources --check` (古ければ作り直す) → docs_* と lint → push。
+- コードを含む候補は push の前に両機種の make all (`omake -j10 all`・`omake -j10 ARCH=ppc PLATFORM=powermac all`)。
+- 文書だけの候補は make all を回さない (U75)。手順はスキル os32-land-docs。
+- pc98emu へ: 毎回の項目と、**候補が触った週次専用の行だけ**
+  (`python3 -B .claude/skills/os32-touched-checks/touched_checks.py --base <main> --weekly-rows`)。
+- push と同時に受入を始める流れの正典は ROLES §0「取り込みの順」。
 - plan が full でも全 235 行は候補で回さない。全件は 1 日 1 回 main で (合否に使わない)。
 - 週次専用は PM・実装者の手元で回さない (U62)。land_gate は pc98emu で回してよい。
 - 受入の進みは pc98emu の `~/art/<依頼>/progress.txt` を ssh で読む。
@@ -39,8 +42,10 @@
 
 ## 8. 見張りと定期の確認
 - 終わりの見張りは `~/os32-tmp/bin/watch_any.sh` (名前の一覧なし) を run_in_background で。
-- 30 分ごとの確認は [PM_ENV §6](PM_ENV.md#6-pm-の定期の確認-30-分ごと) の手順で。決め事が PM_PENDING か正典にあるかも見る。
+- 30 分ごとの確認はスキル os32-pm-tick (正典は [PM_ENV §6](PM_ENV.md#6-pm-の定期の確認-30-分ごと))。
+- 別の機械のセッションの承認待ちは ListAgents で見て、その場でユーザーに知らせる。
 
 ## 9. 作業ごとに Skill として呼ぶ (grep でなく)
-- 候補を出す = os32-land・os32-emu-remote、実装を頼む = os32-delegate、設計 = os32-design-rally。
+- 候補を出す = os32-land・os32-emu-remote、文書だけの候補 = os32-land-docs、実装を頼む = os32-delegate。
+- 設計 = os32-design-rally、台帳の行 = os32-ledger、実機の確かめ = os32-realhw-check、定期の確認 = os32-pm-tick。
 - ユーザーが決めた = os32-decision-fold、触った検査 = os32-touched-checks、CI を読む = os32-ci-read。

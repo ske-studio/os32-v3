@@ -37,16 +37,16 @@
 
 - 正典は [RA266](../../decisions/realhw/RA266.md) (基準構成 §1-1 — 2026-10-15 のスナップショット、ユーザー指示「しばらくカードの差し替えが無いのでこの構成でスナップショット」。結果が基準と違えば、先にユーザーへ構成を変えたかを確かめる) と、スキル os32-realhw-update。
 - ホストは Ubuntu のノート (つけっぱなし、ユーザー 2026-11-14)。Remote Control のセッション名は変わるので `ListAgents` で確かめてから頼む。シリアルは `/dev/ttyUSB0` (FTDI)、`tools/rshell_serial.py` (9600 8N1・クロス、`--fast 115200`、最初に `sync`)。
-- 画面はノートのカメラ (`http://hight-pc-vj24lfwz1srg:8080/api/frames` → `/frames/<名前>`)。ユーザー決定 (2026-10-31)「崩れがわかったり写った写ってないが分かれば十分」— 画面確認の要る受入は PM がカメラで判定してよい ([RA266](../../decisions/realhw/RA266.md) §3-1)。
+- 画面はノートのカメラ (`http://hight-pc-vj24lfwz1srg:8080/api/frames` → `/frames/<名前>`)。ユーザー決定 (2026-10-31)「崩れがわかったり写った写ってないが分かれば十分」— 画面確認の要る受入は PM がカメラで判定してよい ([RA266](../../decisions/realhw/RA266.md) §3-1)。ノートに残った証拠 (写真・ログ) は ssh で取らず、ノートの報告で判定する (U76、スキル os32-realhw-check)。
 - 観測のページの音は、ノートの録音の装置の権限が要る (2026-11-29: 遠隔のログインだけだと `/dev/snd` の ACL が付かず無音。`sudo setfacl -m u:hight:rw /dev/snd/*` で一時に、恒久は `usermod -aG audio hight` と再起動 — どちらもユーザーの操作)。
 
 ## 4. codex の実装者・レビュアーの出し方の罠 (PM が踏んだ物)
 
-正典の手順はスキル [os32-delegate](../../../.claude/skills/os32-delegate/SKILL.md) §2-1 (起動は `~/os32-tmp/bin/codex_run.sh`、見張りは `~/os32-tmp/bin/watch_new.sh <段>/impl.log` を裏で)。
+正典の手順はスキル [os32-delegate](../../../.claude/skills/os32-delegate/SKILL.md) §2-1 (起動は `~/os32-tmp/bin/codex_run.sh`、見張りは `~/os32-tmp/bin/watch_any.sh` を裏で、PM_BRIEF §8)。
 
 - **モデルは正式な ID** (表は [ROLES](ROLES.md) §2、確かめ方は `codex debug models`)。略称は rc=1。`resume` も `-m` を付ける (ユーザー指摘 2026-11-18)。
-- **見張りは途中も** (ユーザー指示 2026-11-04): watch_new.sh は new (終わった)・stall (10 分伸びない)・alert (混雑)・tick (15 分) を知らせる。 **tick と stall は終わりではない** — 張り直す (2026-12-04、tick を終わりと読み違え、自前の pgrep の待ちに切り替えて sol の 2 件を 1〜2 時間見落とした)。tick と stall では `~/os32-tmp/bin/progress.sh <段>` で差分の量とログの最後を見て、ずれていれば止めて出し直す。
-- **nohup で切り離した codex は終わっても知らせが来ない** (2026-11-04 に 2 時間半気づかなかった) — 必ず codex_run.sh と watch_new.sh を使う。ログの `rc=` を grep する待ちは、試験の出力の `rc=0` と取り違える。
+- **見張りは watch_any.sh** (名前の一覧なし、2026-12-16 承認): 終わった段 (impl.log の最後が `rc=`) を知らせて終わる。知らせが来たら中身を見て、まだ走る段があれば張り直す。**途中も見る** (ユーザー指示 2026-11-04): 伸びない段は定期の確認 (`pm_status.sh` の「N 分更新なし」) で見つけ、`~/os32-tmp/bin/progress.sh <段>` で差分の量とログの最後を見て、ずれていれば止めて出し直す。
+- **nohup で切り離した codex は終わっても知らせが来ない** (2026-11-04 に 2 時間半気づかなかった) — 必ず codex_run.sh と watch_any.sh を使う。ログの `rc=` を grep する待ちは、試験の出力の `rc=0` と取り違える。
 - **`--add-dir` は書き込みも許す** (2026-11-04、照らすために渡した別の段の作業木が書き換えられた)。渡すのは書いてよい場所 (自分の run の置き場) だけ。読ませるだけなら merge するか `git show <枝>:<パス>` で読めと書く。メーカー資料のミラーも渡さない (読むだけなら渡さなくても読める)。
 - **codex の sandbox は api.github.com に届かない** — CI の実測など GitHub の run・artifacts を読む段は、PM が `gh` で取って run の置き場に置き、依頼に「gh は叩かない、このデータを使う」と書く。
 - **merge と codex の起動を同じ Bash で続けない** (2026-11-20 に 2 回、衝突したままの作業木で起動した)。merge は単独で回し、`git diff --name-only --diff-filter=U` が空・`git status --short` が 0 行を確かめてから、別の Bash で起動する。
@@ -58,15 +58,16 @@
 
 - **プロセスを止めるのと起動するのを同じ Bash の呼び出しに入れない** — `pgrep -f`・`ps | grep` の型が自分のコマンド行に一致して自分が止まる (exit 144、2026-10-31〜11-01 に 3 回)。止める時は PID を見てから別の呼び出しで `kill`。待ちに `until [ "$(pgrep -fc …)" = 0 ]` を書くと待ちの bash 自身に一致して永久に回る。コミットを待ちの仕掛けに任せず PM が手で行う。
 - **CI の待ちはスキル [os32-ci-read](../../../.claude/skills/os32-ci-read/SKILL.md) の「候補の run を待つ」の手順で** (2026-12-08、ユーザー「待ち方はスキル化されてませんか？」): 自前のループを書かない。手元に jq が無く、`| jq` の待ちは何も返さないまま空回りした。絞り込みは `gh … --jq` を使う。
-- **`gh run list --commit SHA` は run があっても空を返す事がある** (2026-11-19〜20、待ちが 18 時間回っていた)。SHA は `--json headSha --jq` で絞る (手元に jq は無い)。待ちは `for i in $(seq 1 45); do …completed で break; sleep 120; done` を裏で走らせ、`gh run watch` を何本も回さない (API の上限)。毎時 `ps` で古い待ちが残っていないかを見る。
+- **`gh run list --commit SHA` は run があっても空を返す事がある** (2026-11-19〜20、待ちが 18 時間回っていた)。SHA は `--json headSha --jq` で絞る (手元に jq は無い)。待ちの形は os32-ci-read の 1 本 (`gh run watch` を何本も回さない、API の上限)。毎時 `ps` で古い待ちが残っていないかを見る。
 - NP21/W のキーの注入は、窓を前に出さないと届かない事がある。`/api/key` は `hold=250` 程度。
 
 ## 6. PM の定期の確認 (30 分ごと)
 
-ユーザー決定 2026-12-16「最初の処理を機械的に処理することを考えて」。次の 1〜3 は §2 の `pm_status.sh` で集める。
+ユーザー決定 2026-12-16「最初の処理を機械的に処理することを考えて」。次の 1〜3 は §2 の `pm_status.sh` で集める。毎回の順はスキル os32-pm-tick。
 
 1. 直近 12 時間に更新された依頼の `impl.log` で起動 (`model:` 行)、更新からの分数、末尾の `rc=` を見る。終了済みは未処理のものだけを並べ、終了記録が無ければ `codex_run.sh` のプロセスの有無を見る。
 2. CI の直近 8 件から `main` と `wt/int-*` の run を最大 5 件見る。
 3. pc98emu の直近の `req*` と `daily-*` について、それぞれ `progress.txt` の先頭 3 行を見る。
+4. `ListAgents` で別の機械のセッション (pc98emu・実機ノート・os32powerpc) の状態を見る。向こうで承認待ちなら、その場でユーザーに知らせる (道具からは呼べないので PM の手順)。
 
 終わった依頼は §2 の `pm_take.sh` で受け取る。レビューに出すか、どの段を候補に組むか、受入の合否、取り込みは PM が判断する。
